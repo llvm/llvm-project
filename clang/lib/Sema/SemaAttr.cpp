@@ -52,6 +52,11 @@ Sema::PragmaStackSentinelRAII::~PragmaStackSentinelRAII() {
 }
 
 void Sema::AddAlignmentAttributesForRecord(RecordDecl *RD) {
+  // HLSL packs every struct, and so does -fpack-struct, as in GCC.
+  if ((getLangOpts().HLSL || getLangOpts().PackAllStructs) &&
+      !RD->hasAttr<PackedAttr>())
+    RD->addAttr(PackedAttr::CreateImplicit(Context));
+
   AlignPackInfo InfoVal = AlignPackStack.CurrentValue;
   AlignPackInfo::Mode M = InfoVal.getAlignMode();
   bool IsPackSet = InfoVal.IsPackSet();
@@ -317,49 +322,117 @@ void Sema::inferLifetimeBoundAttribute(FunctionDecl *FD) {
 
 void Sema::inferLifetimeCaptureByAttribute(FunctionDecl *FD) {
   auto *MD = dyn_cast_if_present<CXXMethodDecl>(FD);
-  if (!MD || !MD->getParent()->isInStdNamespace())
+  if (!MD || !MD->getParent()->isInStdNamespace() || MD->isDependentContext())
     return;
-  auto Annotate = [this](const FunctionDecl *MD) {
-    // Do not infer if any parameter is explicitly annotated.
-    for (ParmVarDecl *PVD : MD->parameters())
-      if (PVD->hasAttr<LifetimeCaptureByAttr>())
+  // Do not infer if any parameter is already annotated.
+  for (ParmVarDecl *PVD : MD->parameters())
+    if (PVD->hasAttr<LifetimeCaptureByAttr>())
+      return;
+
+  auto LookupMemberType = [&](StringRef Name) -> QualType {
+    for (const NamedDecl *ND :
+         MD->getParent()->lookup(&Context.Idents.get(Name)))
+      if (const auto *TD = dyn_cast<TypedefNameDecl>(ND))
+        return TD->getUnderlyingType();
+    return QualType();
+  };
+
+  // Apply [[clang::lifetime_capture_by(this)]] to reference parameters.
+  // When StoredTy is known (via value_type/key_type/mapped_type), require it
+  // to be a gsl::Pointer so owning containers (e.g. basic_string::insert,
+  // vector<string>::emplace_back(sv), set<string>::insert(sv), and
+  // map<K, string>::insert_or_assign(k, sv)) are not falsely annotated, and
+  // also accept gsl::Owner forwarding arguments. When RequireStoredTy is false
+  // and StoredTy is absent (e.g. minimal stubs), fall back to annotating
+  // gsl::Pointer reference parameters only.
+  auto MaybeAnnotateParam = [&](QualType StoredTy, ParmVarDecl *PVD,
+                                bool RequireStoredTy) {
+    if (!PVD->getType()->isReferenceType())
+      return;
+    if (StoredTy.isNull()) {
+      if (RequireStoredTy)
         return;
-    for (ParmVarDecl *PVD : MD->parameters()) {
-      // Methods in standard containers that capture values typically accept
-      // reference-type parameters, e.g., `void push_back(const T& value)`.
-      // We only apply the lifetime_capture_by attribute to parameters of
-      // pointer-like reference types (`const T&`, `T&&`).
-      if (PVD->getType()->isReferenceType() &&
-          lifetimes::isGslPointerType(PVD->getType().getNonReferenceType())) {
-        int CaptureByThis[] = {LifetimeCaptureByAttr::This};
-        PVD->addAttr(
-            LifetimeCaptureByAttr::CreateImplicit(Context, CaptureByThis, 1));
-      }
+    } else if (!lifetimes::isGslPointerType(StoredTy)) {
+      return;
+    }
+    QualType ArgTy = PVD->getType().getNonReferenceType();
+    if (lifetimes::isGslPointerType(ArgTy) ||
+        (!StoredTy.isNull() && lifetimes::isGslOwnerType(ArgTy))) {
+      int CaptureByThis[] = {LifetimeCaptureByAttr::This};
+      PVD->addAttr(
+          LifetimeCaptureByAttr::CreateImplicit(Context, CaptureByThis, 1));
     }
   };
 
   if (!MD->getIdentifier()) {
     static const llvm::StringSet<> MapLikeContainer{
-        "map",
-        "multimap",
-        "unordered_map",
-        "unordered_multimap",
+        "map",      "multimap",      "unordered_map", "unordered_multimap",
+        "flat_map", "flat_multimap",
     };
     // Infer for the map's operator []:
     //    std::map<string_view, ...> m;
     //    m[ReturnString(..)] = ...; // !dangling references in m.
     if (MD->getOverloadedOperator() == OO_Subscript &&
-        MapLikeContainer.contains(MD->getParent()->getName()))
-      Annotate(MD);
+        (!LookupMemberType("mapped_type").isNull() ||
+         MapLikeContainer.contains(MD->getParent()->getName()))) {
+      QualType KeyTy = LookupMemberType("key_type");
+      for (ParmVarDecl *PVD : MD->parameters())
+        MaybeAnnotateParam(KeyTy, PVD, /*RequireStoredTy=*/false);
+    }
     return;
   }
-  static const llvm::StringSet<> CapturingMethods{
-      "insert", "insert_or_assign", "push", "push_front", "push_back"};
-  if (!CapturingMethods.contains(MD->getName()))
+
+  static const llvm::StringSet<> CapturingMethods{"insert", "push",
+                                                  "push_front", "push_back"};
+  if (CapturingMethods.contains(MD->getName())) {
+    if (MD->getName() == "insert" &&
+        MD->getParent()->getName() == "basic_string")
+      return;
+    QualType ElemTy = LookupMemberType("value_type");
+    for (ParmVarDecl *PVD : MD->parameters())
+      MaybeAnnotateParam(ElemTy, PVD, /*RequireStoredTy=*/false);
     return;
-  if (MD->getName() == "insert" && MD->getParent()->getName() == "basic_string")
+  }
+
+  static const llvm::StringSet<> ForwardingCapturingMethods{
+      "emplace",      "emplace_after", "emplace_back",    "emplace_front",
+      "emplace_hint", "try_emplace",   "insert_or_assign"};
+  if (!ForwardingCapturingMethods.contains(MD->getName()))
     return;
-  Annotate(MD);
+
+  // Skip a leading by-value parameter such as an iterator position/hint
+  // (vector::emplace, forward_list::emplace_after, map::emplace_hint, hinted
+  // try_emplace / insert_or_assign) or std::initializer_list
+  // (optional::emplace). This assumes the stored value/key is never passed by
+  // value in the first position (emplace forwards via Args&&... and
+  // try_emplace/insert_or_assign take key_type by reference).
+  ArrayRef<ParmVarDecl *> ValueParams = MD->parameters();
+  if (!ValueParams.empty() &&
+      !ValueParams.front()->getType()->isReferenceType())
+    ValueParams = ValueParams.drop_front();
+
+  if (QualType MappedTy = LookupMemberType("mapped_type"); !MappedTy.isNull()) {
+    QualType KeyTy = LookupMemberType("key_type");
+    if (MD->getName() == "try_emplace" || MD->getName() == "insert_or_assign") {
+      if (!ValueParams.empty()) {
+        MaybeAnnotateParam(KeyTy, ValueParams.front(),
+                           /*RequireStoredTy=*/true);
+        for (ParmVarDecl *PVD : ValueParams.drop_front())
+          MaybeAnnotateParam(MappedTy, PVD, /*RequireStoredTy=*/true);
+      }
+    } else if (ValueParams.size() == 2) {
+      // map::emplace and map::emplace_hint forward to std::pair's 2-arg
+      // constructor (key, mapped); skip 0/1-arg and 3-arg piecewise_construct
+      // forms.
+      MaybeAnnotateParam(KeyTy, ValueParams[0], /*RequireStoredTy=*/true);
+      MaybeAnnotateParam(MappedTy, ValueParams[1], /*RequireStoredTy=*/true);
+    }
+    return;
+  }
+
+  QualType ElemTy = LookupMemberType("value_type");
+  for (ParmVarDecl *PVD : ValueParams)
+    MaybeAnnotateParam(ElemTy, PVD, /*RequireStoredTy=*/true);
 }
 
 void Sema::inferNullableClassAttribute(CXXRecordDecl *CRD) {
@@ -480,6 +553,12 @@ void Sema::ActOnPragmaClangSection(SourceLocation PragmaLoc,
 
 void Sema::ActOnPragmaPack(SourceLocation PragmaLoc, PragmaMsStackAction Action,
                            StringRef SlotLabel, Expr *Alignment) {
+  // As in GCC, #pragma pack is ignored with -fpack-struct.
+  if (getLangOpts().PackAllStructs) {
+    Diag(PragmaLoc, diag::warn_pragma_pack_fpack_struct);
+    return;
+  }
+
   bool IsXLPragma = getLangOpts().XLPragmaPack;
   // XL pragma pack does not support identifier syntax.
   if (IsXLPragma && !SlotLabel.empty()) {
@@ -929,12 +1008,42 @@ void Sema::ActOnPragmaMSSection(SourceLocation PragmaLocation,
 }
 
 void Sema::ActOnPragmaMSInitSeg(SourceLocation PragmaLocation,
-                                StringLiteral *SegmentName) {
+                                StringLiteral *SegmentName,
+                                IdentifierLoc *Func) {
   // There's no stack to maintain, so we just have a current section.  When we
   // see the default section, reset our current section back to null so we stop
   // tacking on unnecessary attributes.
-  CurInitSeg = SegmentName->getString() == ".CRT$XCU" ? nullptr : SegmentName;
-  CurInitSegLoc = PragmaLocation;
+  CurInitSeg.Segment =
+      SegmentName->getString() == ".CRT$XCU" ? nullptr : SegmentName;
+  CurInitSeg.PragmaLocation = PragmaLocation;
+  CurInitSeg.Func = nullptr;
+
+  if (Func) {
+    DeclarationNameInfo NameInfo(Func->getIdentifierInfo(), Func->getLoc());
+    LookupResult R(*this, NameInfo, LookupOrdinaryName);
+    LookupName(R, TUScope);
+
+    FunctionDecl *FD = R.getAsSingle<FunctionDecl>();
+    if (!FD) {
+      Diag(Func->getLoc(), diag::err_undeclared_var_use)
+          << Func->getIdentifierInfo();
+      return;
+    }
+
+    // the required type is: int __cdecl myexit (void (__cdecl *pf)(void))
+    QualType FnTy = FD->getType();
+    const auto *Proto = FnTy->getAs<FunctionProtoType>();
+    bool Valid = Proto && Proto->getReturnType()->isIntegerType() &&
+                 Proto->getNumParams() == 1 &&
+                 Proto->getParamType(0)->isFunctionPointerType();
+    if (!Valid) {
+      Diag(Func->getLoc(), diag::err_pragma_init_seg_bad_func_type)
+          << FD->getDeclName();
+      return;
+    }
+
+    CurInitSeg.Func = FD;
+  }
 }
 
 void Sema::ActOnPragmaMSAllocText(
@@ -1620,8 +1729,12 @@ void Sema::PopPragmaVisibility(bool IsNamespaceEnd, SourceLocation EndLoc) {
     FreeVisContext();
 }
 
-template <typename Ty>
-static bool checkCommonAttributeFeatures(Sema &S, const Ty *Node,
+// 'Subject' is the entity the attribute appertains to: a Decl, a Stmt, or a
+// QualType. Attr.td subject lists currently only accept declarations and
+// statements, so the appertainment and mutual exclusion checks for a QualType
+// are stubs that always succeed.
+template <typename SubjectTy>
+static bool checkCommonAttributeFeatures(Sema &S, SubjectTy Subject,
                                          const ParsedAttr &A,
                                          bool SkipArgCountCheck) {
   // Several attributes carry different semantics than the parsing requires, so
@@ -1636,11 +1749,11 @@ static bool checkCommonAttributeFeatures(Sema &S, const Ty *Node,
   if (!A.diagnoseLangOpts(S))
     return true;
   // Check whether the attribute appertains to the given subject.
-  if (!A.diagnoseAppertainsTo(S, Node))
+  if (!A.diagnoseAppertainsTo(S, Subject))
     return true;
   // Check whether the attribute is mutually exclusive with other attributes
   // that have already been applied to the declaration.
-  if (!A.diagnoseMutualExclusion(S, Node))
+  if (!A.diagnoseMutualExclusion(S, Subject))
     return true;
   // Check whether the attribute exists in the target architecture.
   if (S.CheckAttrTarget(A))
@@ -1675,4 +1788,8 @@ bool Sema::checkCommonAttributeFeatures(const Decl *D, const ParsedAttr &A,
 bool Sema::checkCommonAttributeFeatures(const Stmt *S, const ParsedAttr &A,
                                         bool SkipArgCountCheck) {
   return ::checkCommonAttributeFeatures(*this, S, A, SkipArgCountCheck);
+}
+bool Sema::checkCommonAttributeFeatures(QualType T, const ParsedAttr &A,
+                                        bool SkipArgCountCheck) {
+  return ::checkCommonAttributeFeatures(*this, T, A, SkipArgCountCheck);
 }

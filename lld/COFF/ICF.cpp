@@ -22,6 +22,7 @@
 #include "Chunks.h"
 #include "Symbols.h"
 #include "lld/Common/Timer.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/Support/Parallel.h"
 #include "llvm/Support/TimeProfiler.h"
 #include "llvm/Support/xxhash.h"
@@ -32,19 +33,35 @@
 using namespace llvm;
 
 namespace lld::coff {
+// Propagation mixes a self-referencing section's hash with itself, so mix(h, h)
+// must not be a constant.
+static uint64_t mix(uint64_t h, uint64_t v) {
+  return (h + v) * 0x9e3779b97f4a7c15;
+}
+
+// Ignore associated metadata sections that don't participate in ICF, such as
+// debug info and CFGuard metadata.
+static bool considerForICF(const SectionChunk &assoc) {
+  StringRef name = assoc.getSectionName();
+  return !(name.starts_with(".debug") || name == ".gfids$y" ||
+           name == ".giats$y" || name == ".gljmp$y");
+}
 
 class ICF {
 public:
-  ICF(COFFLinkerContext &c) : ctx(c){};
+  ICF(COFFLinkerContext &c) : ctx(c) {}
   void run();
 
 private:
-  void segregate(size_t begin, size_t end, bool constant);
+  template <bool constant> void segregate(size_t begin, size_t end);
 
   bool assocEquals(const SectionChunk *a, const SectionChunk *b);
 
-  bool equalsConstant(const SectionChunk *a, const SectionChunk *b);
-  bool equalsVariable(const SectionChunk *a, const SectionChunk *b);
+  template <bool constant>
+  bool sectionsEqual(const SectionChunk *a, const SectionChunk *b);
+
+  void hashRelocs(const SectionChunk &sc, uint64_t &h,
+                  SmallVectorImpl<uint32_t> &edges);
 
   bool isEligible(SectionChunk *c);
 
@@ -75,7 +92,8 @@ private:
 // of the Visual C++ linker.
 bool ICF::isEligible(SectionChunk *c) {
   // Non-comdat chunks, dead chunks, and writable chunks are not eligible.
-  bool writable = c->getOutputCharacteristics() & llvm::COFF::IMAGE_SCN_MEM_WRITE;
+  bool writable =
+      c->getOutputCharacteristics() & llvm::COFF::IMAGE_SCN_MEM_WRITE;
   if (!c->isCOMDAT() || !c->live || writable)
     return false;
 
@@ -101,15 +119,13 @@ bool ICF::isEligible(SectionChunk *c) {
 }
 
 // Split an equivalence class into smaller classes.
-void ICF::segregate(size_t begin, size_t end, bool constant) {
+template <bool constant> void ICF::segregate(size_t begin, size_t end) {
   while (begin < end) {
     // Divide [Begin, End) into two. Let Mid be the start index of the
     // second group.
     auto bound = std::stable_partition(
         chunks.begin() + begin + 1, chunks.begin() + end, [&](SectionChunk *s) {
-          if (constant)
-            return equalsConstant(chunks[begin], s);
-          return equalsVariable(chunks[begin], s);
+          return sectionsEqual<constant>(chunks[begin], s);
         });
     size_t mid = bound - chunks.begin();
 
@@ -126,15 +142,9 @@ void ICF::segregate(size_t begin, size_t end, bool constant) {
   }
 }
 
-// Returns true if two sections' associative children are equal.
+// Returns true if two sections' associative children, i.e. exception handling
+// metadata such as .pdata and .xdata, are equal.
 bool ICF::assocEquals(const SectionChunk *a, const SectionChunk *b) {
-  // Ignore associated metadata sections that don't participate in ICF, such as
-  // debug info and CFGuard metadata.
-  auto considerForICF = [](const SectionChunk &assoc) {
-    StringRef Name = assoc.getSectionName();
-    return !(Name.starts_with(".debug") || Name == ".gfids$y" ||
-             Name == ".giats$y" || Name == ".gljmp$y");
-  };
   auto ra = make_filter_range(a->children(), considerForICF);
   auto rb = make_filter_range(b->children(), considerForICF);
   return std::equal(ra.begin(), ra.end(), rb.begin(), rb.end(),
@@ -143,65 +153,85 @@ bool ICF::assocEquals(const SectionChunk *a, const SectionChunk *b) {
                     });
 }
 
-// Compare "non-moving" part of two sections, namely everything
-// except relocation targets.
-bool ICF::equalsConstant(const SectionChunk *a, const SectionChunk *b) {
-  if (a->relocsSize != b->relocsSize)
-    return false;
-
-  // Compare relocations.
-  auto eq = [&](const coff_relocation &r1, const coff_relocation &r2) {
-    if (r1.Type != r2.Type ||
-        r1.VirtualAddress != r2.VirtualAddress) {
-      return false;
-    }
-    Symbol *b1 = a->file->getSymbol(r1.SymbolTableIndex);
-    Symbol *b2 = b->file->getSymbol(r2.SymbolTableIndex);
-    if (b1 == b2)
-      return true;
-    if (auto *d1 = dyn_cast<DefinedRegular>(b1))
-      if (auto *d2 = dyn_cast<DefinedRegular>(b2))
-        return d1->getValue() == d2->getValue() &&
-               d1->getChunk()->eqClass[cnt % 2] == d2->getChunk()->eqClass[cnt % 2];
-    return false;
-  };
-  if (!std::equal(a->getRelocs().begin(), a->getRelocs().end(),
-                  b->getRelocs().begin(), eq))
-    return false;
-
-  // Compare section attributes and contents.
-  return a->getOutputCharacteristics() == b->getOutputCharacteristics() &&
-         a->getSectionName() == b->getSectionName() &&
-         a->header->SizeOfRawData == b->header->SizeOfRawData &&
-         a->checksum == b->checksum && a->getContents() == b->getContents() &&
-         a->getMachine() == b->getMachine() && assocEquals(a, b);
-}
-
-// Compare "moving" part of two sections, namely relocation targets.
-bool ICF::equalsVariable(const SectionChunk *a, const SectionChunk *b) {
-  // Compare relocations.
+// Compare the "non-moving" or "moving" parts of two sections.
+template <bool constant>
+bool ICF::sectionsEqual(const SectionChunk *a, const SectionChunk *b) {
   auto eqSym = [&](Symbol *b1, Symbol *b2) {
     if (b1 == b2)
       return true;
-    if (auto *d1 = dyn_cast<DefinedRegular>(b1))
-      if (auto *d2 = dyn_cast<DefinedRegular>(b2))
-        return d1->getChunk()->eqClass[cnt % 2] == d2->getChunk()->eqClass[cnt % 2];
-    return false;
-  };
-  auto eq = [&](const coff_relocation &r1, const coff_relocation &r2) {
-    Symbol *b1 = a->file->getSymbol(r1.SymbolTableIndex);
-    Symbol *b2 = b->file->getSymbol(r2.SymbolTableIndex);
-    return eqSym(b1, b2);
+    auto *d1 = dyn_cast<DefinedRegular>(b1);
+    auto *d2 = dyn_cast<DefinedRegular>(b2);
+    if (!d1 || !d2)
+      return false;
+    if constexpr (constant)
+      if (d1->getValue() != d2->getValue())
+        return false;
+    return d1->getChunk()->eqClass[cnt % 2] == d2->getChunk()->eqClass[cnt % 2];
   };
 
-  Symbol *e1 = a->getEntryThunk();
-  Symbol *e2 = b->getEntryThunk();
-  if ((e1 || e2) && (!e1 || !e2 || !eqSym(e1, e2)))
+  auto eqReloc = [&](const coff_relocation &r1, const coff_relocation &r2) {
+    if constexpr (constant)
+      if (r1.Type != r2.Type || r1.VirtualAddress != r2.VirtualAddress)
+        return false;
+    return eqSym(a->file->getSymbol(r1.SymbolTableIndex),
+                 b->file->getSymbol(r2.SymbolTableIndex));
+  };
+  if (!llvm::equal(a->getRelocs(), b->getRelocs(), eqReloc))
     return false;
 
-  return std::equal(a->getRelocs().begin(), a->getRelocs().end(),
-                    b->getRelocs().begin(), eq) &&
-         assocEquals(a, b);
+  if constexpr (constant) {
+    return a->getOutputCharacteristics() == b->getOutputCharacteristics() &&
+           a->getSectionName() == b->getSectionName() &&
+           a->header->SizeOfRawData == b->header->SizeOfRawData &&
+           a->checksum == b->checksum && a->getContents() == b->getContents() &&
+           a->getMachine() == b->getMachine() && assocEquals(a, b);
+  } else {
+    Symbol *e1 = a->getEntryThunk();
+    Symbol *e2 = b->getEntryThunk();
+    if ((e1 || e2) && (!e1 || !e2 || !eqSym(e1, e2)))
+      return false;
+
+    // Check associated children sections, i.e. exception handling data, for
+    // equality.
+    return assocEquals(a, b);
+  }
+}
+
+// Hash what sectionsEqual<true> compares, plus the class of a non-candidate
+// target, which never changes. Candidate targets are recorded as edges instead.
+void ICF::hashRelocs(const SectionChunk &sc, uint64_t &h,
+                     SmallVectorImpl<uint32_t> &edges) {
+  h = mix(h, sc.getOutputCharacteristics());
+  h = mix(h, xxh3_64bits(sc.getSectionName()));
+  h = mix(h, sc.header->SizeOfRawData);
+  h = mix(h, sc.checksum);
+  h = mix(h, sc.getMachine());
+  auto hashChunk = [&](const SectionChunk *target) {
+    if (target->eqClass[0] & (1U << 31))
+      edges.push_back(target->eqClass[0] & ~(1U << 31));
+    else
+      h = mix(h, target->eqClass[0]);
+  };
+  for (const coff_relocation &r : sc.getRelocs()) {
+    h = mix(h, r.Type);
+    h = mix(h, r.VirtualAddress);
+    Symbol *sym = sc.file->getSymbol(r.SymbolTableIndex);
+    if (auto *d = dyn_cast_or_null<DefinedRegular>(sym)) {
+      h = mix(h, d->getValue());
+      hashChunk(d->getChunk());
+    } else {
+      h = mix(h, sym ? xxh3_64bits(sym->getName()) : 0);
+    }
+  }
+  if (Defined *e = sc.getEntryThunk()) {
+    if (auto *d = dyn_cast<DefinedRegular>(e))
+      hashChunk(d->getChunk());
+    else
+      h = mix(h, xxh3_64bits(e->getName()));
+  }
+  for (const SectionChunk &c : sc.children())
+    if (considerForICF(c))
+      hashChunk(&c);
 }
 
 // Find the first Chunk after Begin that has a different class from Begin.
@@ -262,10 +292,14 @@ void ICF::run() {
   uint32_t nextId = 1;
   for (Chunk *c : ctx.driver.getChunks()) {
     if (auto *sc = dyn_cast<SectionChunk>(c)) {
-      if (isEligible(sc))
+      if (isEligible(sc)) {
+        // Candidates hold their index, tagged with the MSB, until hashing
+        // completes.
+        sc->eqClass[0] = chunks.size() | (1U << 31);
         chunks.push_back(sc);
-      else
+      } else {
         sc->eqClass[0] = nextId++;
+      }
     }
   }
 
@@ -276,53 +310,100 @@ void ICF::run() {
       for (SectionChunk *sc : mc->sections)
         sc->eqClass[0] = nextId++;
 
-  // Initially, we use hash values to partition sections.
-  parallelForEach(chunks, [&](SectionChunk *sc) {
-    sc->eqClass[0] = xxh3_64bits(sc->getContents());
+  assert(chunks.size() <= (1U << 31) && nextId < (1U << 31) &&
+         "the MSB marks a candidate and the low bits index chunks");
+
+  // Hash sections in blocks. An edge is a relocation or associated section
+  // referencing a candidate, recorded as the target's index. Each block
+  // appends its sections' edges to its own buffer; edgeEnd[i] is where
+  // section i's edges end within that buffer.
+  constexpr size_t blockSize = 1024;
+  size_t numChunks = chunks.size();
+  size_t numBlocks = divideCeil(numChunks, blockSize);
+  SmallVector<uint64_t, 0> hashes(numChunks, llvm::for_overwrite);
+  SmallVector<uint32_t, 0> edgeEnd(numChunks, llvm::for_overwrite);
+  SmallVector<SmallVector<uint32_t, 0>, 0> blockEdges(numBlocks);
+  parallelFor(0, numBlocks, [&](size_t b) {
+    SmallVectorImpl<uint32_t> &edges = blockEdges[b];
+    size_t begin = b * blockSize, end = std::min(begin + blockSize, numChunks);
+    for (size_t i = begin; i != end; ++i) {
+      SectionChunk *sc = chunks[i];
+      uint64_t h = xxh3_64bits(sc->getContents());
+      hashRelocs(*sc, h, edges);
+      hashes[i] = h;
+      edgeEnd[i] = edges.size();
+    }
   });
 
-  // Combine the hashes of the sections referenced by each section into its
-  // hash.
-  for (unsigned cnt = 0; cnt != 2; ++cnt) {
-    parallelForEach(chunks, [&](SectionChunk *sc) {
-      uint32_t hash = sc->eqClass[cnt % 2];
-      for (Symbol *b : sc->symbols())
-        if (auto *sym = dyn_cast_or_null<DefinedRegular>(b))
-          hash += sym->getChunk()->eqClass[cnt % 2];
-      // Set MSB to 1 to avoid collisions with non-hash classes.
-      sc->eqClass[(cnt + 1) % 2] = hash | (1U << 31);
+  // Propagate hashes over edges for 7 rounds. Each round saves up to one
+  // segregate() pass. 7 is empirical: Chromium's chrome.dll then needs 3 passes
+  // instead of 8.
+  SmallVector<uint64_t, 0> nextHashes(numChunks, llvm::for_overwrite);
+  for (int round = 7; round--;) {
+    parallelFor(0, numBlocks, [&](size_t b) {
+      ArrayRef<uint32_t> edges = blockEdges[b];
+      size_t begin = b * blockSize,
+             end = std::min(begin + blockSize, numChunks), j = 0;
+      for (size_t i = begin; i != end; ++i) {
+        uint64_t h = hashes[i];
+        for (size_t e = edgeEnd[i]; j != e; ++j)
+          h = mix(h, hashes[edges[j]]);
+        nextHashes[i] = h;
+      }
     });
+    std::swap(hashes, nextHashes);
   }
 
   // From now on, sections in Chunks are ordered so that sections in
   // the same group are consecutive in the vector.
-  llvm::stable_sort(chunks, [](const SectionChunk *a, const SectionChunk *b) {
-    return a->eqClass[0] < b->eqClass[0];
+  SmallVector<uint64_t, 0> keys(numChunks, llvm::for_overwrite);
+  parallelFor(0, numChunks, [&](size_t i) {
+    // mix()'s low bits depend only on the inputs' low bits. Fold the high half,
+    // and set MSB to 1 to avoid collisions with non-hash classes.
+    uint32_t h = (hashes[i] ^ hashes[i] >> 32) | (1U << 31);
+    chunks[i]->eqClass[0] = h;
+    keys[i] = uint64_t(h) << 32 | i;
   });
+  parallelSort(keys.begin(), keys.end());
+  // Keep the candidates in input order for logging.
+  std::vector<SectionChunk *> inputOrder(numChunks);
+  inputOrder.swap(chunks);
+  parallelFor(0, numChunks,
+              [&](size_t i) { chunks[i] = inputOrder[uint32_t(keys[i])]; });
 
   // Compare static contents and assign unique IDs for each static content.
-  forEachClass([&](size_t begin, size_t end) { segregate(begin, end, true); });
+  forEachClass([&](size_t begin, size_t end) { segregate<true>(begin, end); });
 
   // Split groups by comparing relocations until convergence is obtained.
   do {
     repeat = false;
     forEachClass(
-        [&](size_t begin, size_t end) { segregate(begin, end, false); });
+        [&](size_t begin, size_t end) { segregate<false>(begin, end); });
   } while (repeat);
 
   Log(ctx) << "ICF needed " << Twine(cnt) << " iterations";
 
   // Merge sections in the same classes.
   forEachClass([&](size_t begin, size_t end) {
-    if (end - begin == 1)
-      return;
-
-    Log(ctx) << "Selected " << chunks[begin]->getDebugName();
-    for (size_t i = begin + 1; i < end; ++i) {
-      Log(ctx) << "  Removed " << chunks[i]->getDebugName();
+    for (size_t i = begin + 1; i < end; ++i)
       chunks[begin]->replace(chunks[i]);
-    }
   });
+
+  // Log classes in input order, independent of the hash.
+  if (ctx.config.verbose) {
+    DenseMap<SectionChunk *, SmallVector<SectionChunk *, 0>> folded;
+    for (SectionChunk *sc : inputOrder)
+      if (sc->repl != sc)
+        folded[sc->repl].push_back(sc);
+    for (SectionChunk *sc : inputOrder) {
+      auto it = folded.find(sc);
+      if (it == folded.end())
+        continue;
+      Log(ctx) << "Selected " << sc->getDebugName();
+      for (SectionChunk *removed : it->second)
+        Log(ctx) << "  Removed " << removed->getDebugName();
+    }
+  }
 }
 
 // Entry point to ICF.

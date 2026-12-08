@@ -128,26 +128,26 @@ define i64 @kshiftl_v64i1_1(<64 x i8> %x, <64 x i8> %y) {
 ; KNL-NEXT:    valignd {{.*#+}} zmm0 = zmm4[15],zmm0[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]
 ; KNL-NEXT:    vpternlogd {{.*#+}} zmm5 {%k1} {z} = -1
 ; KNL-NEXT:    valignd {{.*#+}} zmm4 = zmm5[15],zmm4[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]
-; KNL-NEXT:    kshiftlw $1, %k1, %k3
+; KNL-NEXT:    kshiftlw $1, %k1, %k2
 ; KNL-NEXT:    vextracti64x4 $1, %zmm1, %ymm5
 ; KNL-NEXT:    vpcmpeqb %ymm2, %ymm5, %ymm5
 ; KNL-NEXT:    vextracti128 $1, %ymm5, %xmm6
 ; KNL-NEXT:    vpmovsxbd %xmm6, %zmm6
 ; KNL-NEXT:    vptestmd %zmm6, %zmm6, %k1
 ; KNL-NEXT:    vpmovsxbd %xmm5, %zmm5
-; KNL-NEXT:    vptestmd %zmm5, %zmm5, %k2
+; KNL-NEXT:    vptestmd %zmm5, %zmm5, %k3
 ; KNL-NEXT:    vpcmpeqb %ymm2, %ymm1, %ymm1
 ; KNL-NEXT:    vextracti128 $1, %ymm1, %xmm2
 ; KNL-NEXT:    vpmovsxbd %xmm2, %zmm2
 ; KNL-NEXT:    vptestmd %zmm2, %zmm2, %k4
 ; KNL-NEXT:    vpmovsxbd %xmm1, %zmm1
-; KNL-NEXT:    vptestmd %zmm1, %zmm1, %k0 {%k3}
+; KNL-NEXT:    vptestmd %zmm1, %zmm1, %k0 {%k2}
 ; KNL-NEXT:    kmovw %k0, %eax
 ; KNL-NEXT:    vptestmd %zmm4, %zmm4, %k0 {%k4}
 ; KNL-NEXT:    kmovw %k0, %ecx
 ; KNL-NEXT:    shll $16, %ecx
 ; KNL-NEXT:    orl %eax, %ecx
-; KNL-NEXT:    vptestmd %zmm0, %zmm0, %k0 {%k2}
+; KNL-NEXT:    vptestmd %zmm0, %zmm0, %k0 {%k3}
 ; KNL-NEXT:    kmovw %k0, %edx
 ; KNL-NEXT:    vptestmd %zmm3, %zmm3, %k0 {%k1}
 ; KNL-NEXT:    kmovw %k0, %eax
@@ -424,27 +424,27 @@ define i64 @kshiftr_v64i1_1(<64 x i8> %x, <64 x i8> %y) {
 ; KNL-NEXT:    valignd {{.*#+}} zmm0 = zmm5[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15],zmm0[0]
 ; KNL-NEXT:    vpternlogd {{.*#+}} zmm5 {%k1} {z} = -1
 ; KNL-NEXT:    valignd {{.*#+}} zmm3 = zmm3[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15],zmm5[0]
-; KNL-NEXT:    kshiftrw $1, %k1, %k3
+; KNL-NEXT:    kshiftrw $1, %k1, %k2
 ; KNL-NEXT:    vpcmpeqb %ymm2, %ymm1, %ymm5
 ; KNL-NEXT:    vextracti128 $1, %ymm5, %xmm6
 ; KNL-NEXT:    vpmovsxbd %xmm6, %zmm6
 ; KNL-NEXT:    vptestmd %zmm6, %zmm6, %k1
 ; KNL-NEXT:    vpmovsxbd %xmm5, %zmm5
-; KNL-NEXT:    vptestmd %zmm5, %zmm5, %k2
+; KNL-NEXT:    vptestmd %zmm5, %zmm5, %k3
 ; KNL-NEXT:    vextracti64x4 $1, %zmm1, %ymm1
 ; KNL-NEXT:    vpcmpeqb %ymm2, %ymm1, %ymm1
 ; KNL-NEXT:    vpmovsxbd %xmm1, %zmm2
 ; KNL-NEXT:    vptestmd %zmm2, %zmm2, %k4
 ; KNL-NEXT:    vextracti128 $1, %ymm1, %xmm1
 ; KNL-NEXT:    vpmovsxbd %xmm1, %zmm1
-; KNL-NEXT:    vptestmd %zmm1, %zmm1, %k0 {%k3}
+; KNL-NEXT:    vptestmd %zmm1, %zmm1, %k0 {%k2}
 ; KNL-NEXT:    kmovw %k0, %eax
 ; KNL-NEXT:    shll $16, %eax
 ; KNL-NEXT:    vptestmd %zmm3, %zmm3, %k0 {%k4}
 ; KNL-NEXT:    kmovw %k0, %ecx
 ; KNL-NEXT:    orl %eax, %ecx
 ; KNL-NEXT:    shlq $32, %rcx
-; KNL-NEXT:    vptestmd %zmm0, %zmm0, %k0 {%k2}
+; KNL-NEXT:    vptestmd %zmm0, %zmm0, %k0 {%k3}
 ; KNL-NEXT:    kmovw %k0, %edx
 ; KNL-NEXT:    vptestmd %zmm4, %zmm4, %k0 {%k1}
 ; KNL-NEXT:    kmovw %k0, %eax
@@ -701,4 +701,34 @@ define i8 @kshiftr_v8i1_234567uu(<8 x i64> %x, <8 x i64> %y) {
   %d = and <8 x i1> %b, %c
   %e = bitcast <8 x i1> %d to i8
   ret i8 %e
+}
+
+define i16 @PR235657(<32 x i16> %a0) {
+; KNL-LABEL: PR235657:
+; KNL:       # %bb.0:
+; KNL-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; KNL-NEXT:    vpcmpeqw %ymm1, %ymm0, %ymm0
+; KNL-NEXT:    vpmovsxwd %ymm0, %zmm0
+; KNL-NEXT:    vptestmd %zmm0, %zmm0, %k0
+; KNL-NEXT:    kshiftrw $8, %k0, %k0
+; KNL-NEXT:    kmovw %k0, %eax
+; KNL-NEXT:    # kill: def $ax killed $ax killed $eax
+; KNL-NEXT:    vzeroupper
+; KNL-NEXT:    retq
+;
+; SKX-LABEL: PR235657:
+; SKX:       # %bb.0:
+; SKX-NEXT:    vptestnmw %zmm0, %zmm0, %k0
+; SKX-NEXT:    kshiftrw $8, %k0, %k0
+; SKX-NEXT:    kmovd %k0, %eax
+; SKX-NEXT:    # kill: def $ax killed $ax killed $eax
+; SKX-NEXT:    vzeroupper
+; SKX-NEXT:    retq
+  %cmp = icmp eq <32 x i16> %a0, zeroinitializer
+  %bc = bitcast <32 x i1> %cmp to <2 x i16>
+  %conv = extractelement <2 x i16> %bc, i64 0
+  %mask = bitcast i16 %conv to <16 x i1>
+  %kshiftr = shufflevector <16 x i1> %mask, <16 x i1> zeroinitializer, <16 x i32> <i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15, i32 16, i32 17, i32 18, i32 19, i32 20, i32 21, i32 22, i32 23>
+  %res = bitcast <16 x i1> %kshiftr to i16
+  ret i16 %res
 }

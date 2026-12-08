@@ -35,22 +35,23 @@ using namespace llvm::pdb;
 
 namespace {
 struct CreateMethodDecl : public TypeVisitorCallbacks {
-  CreateMethodDecl(PdbIndex &m_index, TypeSystemClang &m_clang,
+  CreateMethodDecl(PdbIndex &m_index, PdbAstBuilderClang &m_ast_builder,
                    TypeIndex func_type_index,
                    clang::FunctionDecl *&function_decl,
                    lldb::opaque_compiler_type_t parent_ty,
-                   llvm::StringRef proc_name, ConstString mangled_name,
+                   llvm::StringRef proc_name, llvm::StringRef asm_label,
                    CompilerType func_ct)
-      : m_index(m_index), m_clang(m_clang), func_type_index(func_type_index),
-        function_decl(function_decl), parent_ty(parent_ty),
-        proc_name(proc_name), mangled_name(mangled_name), func_ct(func_ct) {}
+      : m_index(m_index), m_ast_builder(m_ast_builder),
+        func_type_index(func_type_index), function_decl(function_decl),
+        parent_ty(parent_ty), proc_name(proc_name), asm_label(asm_label),
+        func_ct(func_ct) {}
   PdbIndex &m_index;
-  TypeSystemClang &m_clang;
+  PdbAstBuilderClang &m_ast_builder;
   TypeIndex func_type_index;
   clang::FunctionDecl *&function_decl;
   lldb::opaque_compiler_type_t parent_ty;
   llvm::StringRef proc_name;
-  ConstString mangled_name;
+  llvm::StringRef asm_label;
   CompilerType func_ct;
 
   llvm::Error visitKnownMember(CVMemberRecord &cvr,
@@ -93,11 +94,9 @@ struct CreateMethodDecl : public TypeVisitorCallbacks {
     bool is_static = attrs.isStatic();
     bool is_artificial = (options & MethodOptions::CompilerGenerated) ==
                          MethodOptions::CompilerGenerated;
-    function_decl = m_clang.AddMethodToCXXRecordType(
-        parent_ty, proc_name, mangled_name, func_ct,
-        /*is_virtual=*/is_virtual, /*is_static=*/is_static,
-        /*is_inline=*/false, /*is_explicit=*/false,
-        /*is_attr_used=*/false, /*is_artificial=*/is_artificial);
+    function_decl = m_ast_builder.GetOrCreateMethodDecl(
+        parent_ty, proc_name, asm_label, func_ct, is_virtual, is_static,
+        is_artificial);
   }
 };
 } // namespace
@@ -349,14 +348,12 @@ PdbAstBuilderClang::CreateDeclInfoForUndecoratedName(llvm::StringRef name) {
 
   // It might be a class name, try that first.
   std::vector<TypeIndex> types = index.tpi().findRecordsByName(scope_name);
-  while (!types.empty()) {
-    clang::QualType qt = GetOrCreateClangType(types.back());
+  for (TypeIndex ti : llvm::reverse(types)) {
+    clang::QualType qt = GetOrCreateClangType(ti);
     if (qt.isNull())
       continue;
-    clang::TagDecl *tag = qt->getAsTagDecl();
-    if (tag)
+    if (clang::TagDecl *tag = qt->getAsTagDecl())
       return {clang::TagDecl::castToDeclContext(tag), std::string(uname)};
-    types.pop_back();
   }
 
   // If that fails, treat it as a series of namespaces.
@@ -576,8 +573,8 @@ bool PdbAstBuilderClang::CompleteTagDecl(clang::TagDecl &tag) {
   // Visit all members of this class, then perform any finalization necessary
   // to complete the class.
   CompilerType ct = ToCompilerType(tag_qt);
-  UdtRecordCompleter completer(best_ti, ct, tag, *this, index, m_decl_to_status,
-                               m_cxx_record_map);
+  UdtRecordCompleter completer(best_ti, ct, tag, *this, index,
+                               m_decl_to_status);
   llvm::Error error =
       llvm::codeview::visitMemberRecordStream(field_list.Data, completer);
   completer.complete();
@@ -698,18 +695,19 @@ PdbAstBuilderClang::CreateModifierType(const ModifierRecord &modifier) {
   return unmodified_type;
 }
 
-clang::QualType PdbAstBuilderClang::CreateRecordType(PdbTypeSymId id,
-                                                     const TagRecord &record) {
+clang::QualType
+PdbAstBuilderClang::CreateRecordType(PdbTypeSymId id,
+                                     const CVTagRecord &record) {
   clang::DeclContext *context = nullptr;
   std::string uname;
-  std::tie(context, uname) = CreateDeclInfoForType(record, id.index);
+  std::tie(context, uname) = CreateDeclInfoForType(record.asTag(), id.index);
   if (!context)
     return {};
 
-  clang::TagTypeKind ttk = TranslateUdtKind(record);
+  clang::TagTypeKind ttk = TranslateUdtKind(record.asTag());
   ClangASTMetadata metadata;
   metadata.SetUserID(toOpaqueUid(id));
-  metadata.SetIsDynamicCXXType(false);
+  metadata.SetIsDynamicCXXType(IsDynamicTagRecord(record));
 
   CompilerType ct = m_clang.CreateRecordType(
       context, OptionalClangModuleID(), uname, llvm::to_underlying(ttk),
@@ -898,11 +896,9 @@ clang::QualType PdbAstBuilderClang::CreateType(PdbTypeSymId type) {
 
   if (IsTagRecord(cvt)) {
     CVTagRecord tag = CVTagRecord::create(cvt);
-    if (tag.kind() == CVTagRecord::Union)
-      return CreateRecordType(type.index, tag.asUnion());
     if (tag.kind() == CVTagRecord::Enum)
       return CreateEnumType(type.index, tag.asEnum());
-    return CreateRecordType(type.index, tag.asClass());
+    return CreateRecordType(type.index, tag);
   }
 
   if (cvt.kind() == LF_ARRAY) {
@@ -914,6 +910,17 @@ clang::QualType PdbAstBuilderClang::CreateType(PdbTypeSymId type) {
       return {};
     }
     return CreateArrayType(ar);
+  }
+
+  if (cvt.kind() == LF_ALIAS) {
+    AliasRecord ar;
+    llvm::Error err = TypeDeserializer::deserializeAs<AliasRecord>(cvt, ar);
+    if (err) {
+      LLDB_LOG_ERROR(GetLog(LLDBLog::Symbols), std::move(err),
+                     "Failed to deserialize {1} as Alias: {0}", type.index);
+      return {};
+    }
+    return CreateAliasType(type, ar);
   }
 
   if (cvt.kind() == LF_PROCEDURE) {
@@ -990,6 +997,13 @@ clang::QualType PdbAstBuilderClang::GetOrCreateClangType(PdbTypeSymId type) {
     DeclStatus &status = m_decl_to_status[tag];
     status.uid = uid;
     status.resolved = false;
+
+    if (auto *enum_decl = llvm::dyn_cast<clang::EnumDecl>(tag)) {
+      if (!CompleteTagDecl(*enum_decl)) {
+        TypeSystemClang::CompleteTagDeclarationDefinition(ToCompilerType(qt));
+        m_decl_to_status[enum_decl].resolved = true;
+      }
+    }
   }
   return qt;
 }
@@ -999,6 +1013,20 @@ CompilerType PdbAstBuilderClang::GetOrCreateType(PdbTypeSymId type) {
   if (qt.isNull())
     return {};
   return ToCompilerType(qt);
+}
+
+clang::CXXMethodDecl *PdbAstBuilderClang::GetOrCreateMethodDecl(
+    lldb::opaque_compiler_type_t parent_ty, llvm::StringRef name,
+    llvm::StringRef asm_label, const CompilerType &method_ct, bool is_virtual,
+    bool is_static, bool is_artificial) {
+  clang::CXXMethodDecl *&method_decl = m_cxx_method_decls[{
+      parent_ty, ConstString(name), method_ct.GetOpaqueQualType()}];
+  if (!method_decl)
+    method_decl = m_clang.AddMethodToCXXRecordType(
+        parent_ty, name, asm_label, method_ct, is_virtual, is_static,
+        /*is_inline=*/false, /*is_explicit=*/false,
+        /*is_attr_used=*/false, is_artificial);
+  return method_decl;
 }
 
 clang::FunctionDecl *PdbAstBuilderClang::CreateFunctionDecl(
@@ -1016,13 +1044,12 @@ clang::FunctionDecl *PdbAstBuilderClang::CreateFunctionDecl(
             llvm::cast<clang::TypeDecl>(parent));
     lldb::opaque_compiler_type_t parent_opaque_ty =
         ToCompilerType(parent_qt).GetOpaqueQualType();
-    // FIXME: Remove this workaround.
-    auto iter = m_cxx_record_map.find(parent_opaque_ty);
-    if (iter != m_cxx_record_map.end()) {
-      if (iter->getSecond().contains({func_name, func_ct})) {
-        return nullptr;
-      }
-    }
+    // The method may already have been added while completing the class.
+    auto iter =
+        m_cxx_method_decls.find({parent_opaque_ty, ConstString(func_name),
+                                 func_ct.GetOpaqueQualType()});
+    if (iter != m_cxx_method_decls.end())
+      return iter->second;
 
     CVType cvt = index.tpi().getType(func_ti);
     MemberFunctionRecord func_record(static_cast<TypeRecordKind>(cvt.kind()));
@@ -1055,8 +1082,7 @@ clang::FunctionDecl *PdbAstBuilderClang::CreateFunctionDecl(
       }
     }
 
-    ConstString mangled_name(
-        pdb->FindMangledFunctionName(func_id).value_or(llvm::StringRef()));
+    std::string asm_label = pdb->GetFunctionCallLabel(func_id);
 
     if (!tag_record.FieldList.isSimple()) {
       CVType field_list_cvt = index.tpi().getType(tag_record.FieldList);
@@ -1064,25 +1090,22 @@ clang::FunctionDecl *PdbAstBuilderClang::CreateFunctionDecl(
       if (llvm::Error error = TypeDeserializer::deserializeAs<FieldListRecord>(
               field_list_cvt, field_list))
         llvm::consumeError(std::move(error));
-      CreateMethodDecl process(index, m_clang, func_ti, function_decl,
-                               parent_opaque_ty, func_name, mangled_name,
-                               func_ct);
+      CreateMethodDecl process(index, *this, func_ti, function_decl,
+                               parent_opaque_ty, func_name, asm_label, func_ct);
       if (llvm::Error err = visitMemberRecordStream(field_list.Data, process))
         llvm::consumeError(std::move(err));
     }
 
-    if (!function_decl) {
-      function_decl = m_clang.AddMethodToCXXRecordType(
-          parent_opaque_ty, func_name, mangled_name, func_ct,
-          /*is_virtual=*/false, /*is_static=*/false,
-          /*is_inline=*/false, /*is_explicit=*/false,
-          /*is_attr_used=*/false, /*is_artificial=*/false);
-    }
-    m_cxx_record_map[parent_opaque_ty].insert({func_name, func_ct});
+    if (!function_decl)
+      function_decl = GetOrCreateMethodDecl(
+          parent_opaque_ty, func_name, asm_label, func_ct,
+          /*is_virtual=*/false, /*is_static=*/false, /*is_artificial=*/false);
   } else {
+    SymbolFileNativePDB *pdb = static_cast<SymbolFileNativePDB *>(
+        m_clang.GetSymbolFile()->GetBackingSymbolFile());
     function_decl = m_clang.CreateFunctionDeclaration(
         parent, OptionalClangModuleID(), func_name, func_ct, func_storage,
-        is_inline, /*asm_label=*/{});
+        is_inline, pdb->GetFunctionCallLabel(func_id));
     CreateFunctionParameters(func_id, *function_decl, param_count);
   }
   return function_decl;
@@ -1425,7 +1448,7 @@ clang::QualType PdbAstBuilderClang::CreateEnumType(PdbTypeSymId id,
   Declaration declaration;
   CompilerType enum_ct = m_clang.CreateEnumerationType(
       uname, decl_context, OptionalClangModuleID(), declaration,
-      ToCompilerType(underlying_type), er.isScoped());
+      ToCompilerType(underlying_type), /*is_scoped=*/false);
 
   TypeSystemClang::StartTagDeclarationDefinition(enum_ct);
   TypeSystemClang::SetHasExternalStorage(enum_ct.GetOpaqueQualType(), true);
@@ -1448,6 +1471,33 @@ clang::QualType PdbAstBuilderClang::CreateArrayType(const ArrayRecord &ar) {
   CompilerType array_ct = m_clang.CreateArrayType(ToCompilerType(element_type),
                                                   element_count, false);
   return clang::QualType::getFromOpaquePtr(array_ct.GetOpaqueQualType());
+}
+
+clang::QualType PdbAstBuilderClang::CreateAliasType(PdbTypeSymId id,
+                                                    const AliasRecord &ar) {
+  auto [scope, uname] = CreateDeclInfoForUndecoratedName(ar.Name);
+  clang::QualType qt = GetOrCreateClangType(ar.UnderlyingType);
+  if (qt.isNull() || !scope)
+    return {};
+
+  // If this is a nested typedef, prefer to use the one from the record type to
+  // avoid creating a duplicate typedef.
+  if (auto *tag = llvm::dyn_cast<clang::TagDecl>(scope)) {
+    clang::CanQualType qt = m_clang.getASTContext().getCanonicalTagType(tag);
+    if (qt) {
+      CompilerType nested =
+          m_clang.GetDirectNestedTypeWithName(qt.getAsOpaquePtr(), uname);
+      if (nested) {
+        clang::QualType nested_qt = FromCompilerType(nested);
+        if (nested_qt->isTypedefNameType())
+          return nested_qt;
+      }
+    }
+  }
+
+  CompilerType ct = m_clang.CreateTypedef(qt.getAsOpaquePtr(), uname.c_str(),
+                                          ToCompilerDeclContext(scope), 0);
+  return FromCompilerType(ct);
 }
 
 clang::QualType PdbAstBuilderClang::CreateFunctionType(
@@ -1732,6 +1782,8 @@ clang::QualType PdbAstBuilderClang::FromCompilerType(CompilerType ct) {
 
 CompilerDeclContext
 PdbAstBuilderClang::ToCompilerDeclContext(clang::DeclContext *context) {
+  if (!context)
+    return CompilerDeclContext();
   return m_clang.CreateDeclContext(context);
 }
 
@@ -1744,6 +1796,25 @@ clang::Decl *PdbAstBuilderClang::FromCompilerDecl(CompilerDecl decl) {
 clang::DeclContext *
 PdbAstBuilderClang::FromCompilerDeclContext(CompilerDeclContext context) {
   return static_cast<clang::DeclContext *>(context.GetOpaqueDeclContext());
+}
+
+std::string PdbAstBuilderClang::GetQualifiedName(llvm::StringRef name) {
+  std::string result;
+  while (!name.empty()) {
+    size_t pos = name.find('`');
+    result += name.take_front(pos);
+    if (pos == llvm::StringRef::npos)
+      break;
+    name = name.drop_front(pos);
+    if (name.consume_front("`anonymous namespace'") ||
+        name.consume_front("`anonymous-namespace'")) {
+      result += "(anonymous namespace)";
+    } else {
+      result += name.front();
+      name = name.drop_front();
+    }
+  }
+  return result;
 }
 
 void PdbAstBuilderClang::Dump(Stream &stream, llvm::StringRef filter,
@@ -1778,4 +1849,48 @@ PdbAstBuilderClang::FindNamespaceDecl(CompilerDeclContext parent_ctx,
       return FindNamespaceDecl(ToCompilerDeclContext(namespace_decl), name);
 
   return {};
+}
+
+bool PdbAstBuilderClang::IsDynamicTagRecord(const CVTagRecord &tag) {
+  // Unions or enums can't be dynamic.
+  if (tag.contextKind() != CompilerContextKind::ClassOrStruct)
+    return false;
+
+  // If a class has a vtable, it is dynamic.
+  if (!tag.asClass().getVTableShape().isNoneType())
+    return true;
+
+  // Otherwise, check if there are any (possibly indirect) virtual bases on the
+  // type.
+  SymbolFileNativePDB *pdb = static_cast<SymbolFileNativePDB *>(
+      m_clang.GetSymbolFile()->GetBackingSymbolFile());
+  PdbIndex &index = pdb->GetIndex();
+
+  std::optional<CVType> cvt = index.tpi().tryGetType(tag.asTag().FieldList);
+  if (!cvt)
+    return false;
+
+  FieldListRecord fl;
+  if (llvm::Error ec =
+          TypeDeserializer::deserializeAs<FieldListRecord>(*cvt, fl)) {
+    llvm::consumeError(std::move(ec));
+    return false;
+  }
+
+  struct Visitor : public TypeVisitorCallbacks {
+    llvm::Error visitKnownMember(CVMemberRecord &CVM,
+                                 VirtualBaseClassRecord &Record) override {
+      m_has_vbase = true;
+      return llvm::Error::success();
+    }
+
+    bool m_has_vbase = false;
+  };
+
+  Visitor visitor;
+  llvm::Error ec = llvm::codeview::visitMemberRecordStream(fl.Data, visitor);
+  if (ec)
+    llvm::consumeError(std::move(ec));
+
+  return visitor.m_has_vbase;
 }

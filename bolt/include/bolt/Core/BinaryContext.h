@@ -24,6 +24,7 @@
 #include "llvm/ADT/AddressRanges.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/EquivalenceClasses.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
@@ -41,7 +42,6 @@
 #include "llvm/MC/MCSectionMachO.h"
 #include "llvm/MC/MCStreamer.h"
 #include "llvm/MC/MCSymbol.h"
-#include "llvm/MC/MCTargetOptions.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Support/ErrorOr.h"
 #include "llvm/Support/RWMutex.h"
@@ -68,6 +68,7 @@ using namespace object;
 
 namespace bolt {
 
+class BinaryBasicBlock;
 class BinaryFunction;
 
 using BinaryFunctionListType = std::vector<BinaryFunction *>;
@@ -319,6 +320,13 @@ public:
     MIB = std::move(TargetBuilder);
   }
 
+  /// Set up target-specific relocation handling.
+  void initializeRelocationHandler(std::unique_ptr<RelocationHandler> Handler) {
+    assert(Handler && "expected a relocation handler");
+    assert(!RelocHandler && "relocation handler is already initialized");
+    RelocHandler = std::move(Handler);
+  }
+
   /// Return function fragments to skip.
   const std::unordered_set<BinaryFunction *> &getFragmentsToSkip() {
     return FragmentsToSkip;
@@ -417,6 +425,9 @@ public:
   using binary_data_iterator = BinaryDataMapType::iterator;
   using binary_data_const_iterator = BinaryDataMapType::const_iterator;
   BinaryDataMapType BinaryDataMap;
+
+  /// Subset of BinaryDataMap holding vtables, see BinaryData::isVTable().
+  BinaryDataMapType VTableMap;
 
   using FilteredBinaryDataConstIterator =
       FilterIterator<binary_data_const_iterator>;
@@ -525,6 +536,10 @@ public:
 
   /// Deregister JumpTable registered at a given \p Address and delete it.
   void deleteJumpTable(uint64_t Address);
+
+  /// Remove \p BF from parents of the jump table at \p Address. Delete the
+  /// jump table if it has no parents left.
+  void detachJumpTable(BinaryFunction &BF, uint64_t Address);
 
   unsigned getDWARFEncodingSize(unsigned Encoding) {
     if (Encoding == dwarf::DW_EH_PE_omit)
@@ -728,7 +743,6 @@ public:
   std::unique_ptr<DWARFContext> DwCtx;
 
   std::unique_ptr<Triple> TheTriple;
-
   std::shared_ptr<orc::SymbolStringPool> SSP;
 
   const Target *TheTarget;
@@ -750,6 +764,8 @@ public:
   std::unique_ptr<const MCInstrAnalysis> MIA;
 
   std::unique_ptr<MCPlusBuilder> MIB;
+
+  std::unique_ptr<RelocationHandler> RelocHandler;
 
   std::unique_ptr<const MCRegisterInfo> MRI;
 
@@ -850,10 +866,25 @@ public:
     uint64_t PseudoProbeLooseMatchedSampleCount{0};
     ///   the count of call matched samples
     uint64_t CallMatchedSampleCount{0};
+
+    /// Profile quality metrics as printed: fractions at the configured
+    /// percentile over the hottest NumFunctions functions (0 if not computed).
+    struct ProfileQualityStats {
+      uint64_t NumFunctions{0};
+      double CFGDiscontinuity{0};
+      double CallGraphFlowGap{0};
+      double CFGFlowGap{0};
+      double CFGFlowGapWorst{0};
+      double EHUsageBBEC{0};
+      double EHUsageInvokeEC{0};
+    } ProfileQuality;
   } Stats;
 
   // Original binary execution count stats.
   DynoStats InitialDynoStats;
+
+  // Execution count stats after optimizations, set with -dyno-stats.
+  DynoStats FinalDynoStats;
 
   // Address of the first allocated segment.
   uint64_t FirstAllocAddress{std::numeric_limits<uint64_t>::max()};
@@ -883,6 +914,9 @@ public:
   bool PreserveBlocksAlignment{false};
   bool UseCompactAligner{true};
   bool X86AlignBranchBoundaryHotOnly{true};
+
+  /// Return whether to emit alignment for a basic block.
+  bool shouldEmitBlockAlignment(const BinaryBasicBlock &BB) const;
 
   /// Fold \p Alignment into the running max for the main code section (when
   /// \p InMainSection) and/or the cold code section (when \p InColdSection),
@@ -949,6 +983,10 @@ public:
   /// and are referenced from BinaryFunction.
   std::list<std::pair<BinaryFunction *, uint64_t>> InterproceduralReferences;
 
+  /// Invalid external branch targets discovered during validation.
+  DenseSet<std::pair<BinaryFunction *, uint64_t>>
+      InvalidInterproceduralReferences;
+
   /// DWARF encoding. Available encoding types defined in BinaryFormat/Dwarf.h
   /// enum Constants, e.g. DW_EH_PE_omit.
   unsigned LSDAEncoding = dwarf::DW_EH_PE_omit;
@@ -981,6 +1019,11 @@ public:
   bool isELF() const { return TheTriple->isOSBinFormatELF(); }
 
   bool isMachO() const { return TheTriple->isOSBinFormatMachO(); }
+
+  const RelocationHandler &getRelocationHandler() const {
+    assert(RelocHandler && "relocation handler is not initialized");
+    return *RelocHandler;
+  }
 
   bool isAArch64() const {
     return TheTriple->getArch() == llvm::Triple::aarch64;
@@ -1047,6 +1090,7 @@ public:
     for (auto &Entry : BinaryDataMap)
       delete Entry.second;
     BinaryDataMap.clear();
+    VTableMap.clear();
   }
 
   /// Process \p Address reference from code in function \BF.
@@ -1061,8 +1105,9 @@ public:
   /// point.
   ///
   /// This function also performs validations: If \p Address points to an
-  /// invalid instruction or lies within a constant island, return nullptr and
-  /// mark both \p Source and \p Target as ignored.
+  /// invalid instruction or lies within a constant island, return nullptr. The
+  /// caller is responsible for marking \p Source and \p Target as ignored
+  /// after all relevant references have been validated.
   MCSymbol *handleExternalBranchTarget(uint64_t Address, BinaryFunction &Source,
                                        BinaryFunction &Target);
 
@@ -1120,6 +1165,11 @@ public:
     return const_cast<BinaryData *>(
         getBinaryDataContainingAddressImpl(Address));
   }
+
+  /// Return the vtable containing \p Address or nullptr. Unlike
+  /// getBinaryDataContainingAddress(), symbols that start inside the vtable,
+  /// such as WPD __typeid_* aliases, do not hide it.
+  const BinaryData *getVTableContainingAddress(uint64_t Address) const;
 
   /// Return BinaryData for the given \p Name or nullptr if no
   /// global symbol with that name exists.
@@ -1205,6 +1255,9 @@ public:
   const char *getInjectedColdCodeSectionName() const {
     return ".text.injected.cold";
   }
+
+  /// Return true if \p A should be emitted before \p B in code section order.
+  bool compareSectionNames(StringRef A, StringRef B) const;
 
   ErrorOr<BinarySection &> getGdbIndexSection() const {
     return getUniqueSectionByName(".gdb_index");
@@ -1460,9 +1513,10 @@ public:
   }
 
   /// Register dynamic relocation at \p Address.
-  void addDynamicRelocation(uint64_t Address, MCSymbol *Symbol, uint32_t Type,
-                            uint64_t Addend, uint64_t Value = 0,
-                            bool IsRELR = false);
+  void addDynamicRelocation(
+      uint64_t Address, MCSymbol *Symbol, uint32_t Type, uint64_t Addend,
+      uint64_t Value = 0, bool IsRELR = false,
+      uint32_t JmpRelocationIndex = Relocation::NoJmpRelocationIndex);
 
   /// Return a dynamic relocation registered at a given \p Address, or nullptr
   /// if there is no dynamic relocation at such address.
@@ -1655,7 +1709,7 @@ public:
   createStreamer(llvm::raw_pwrite_stream &OS) const {
     MCCodeEmitter *MCE = TheTarget->createMCCodeEmitter(*MII, *Ctx);
     MCAsmBackend *MAB =
-        TheTarget->createMCAsmBackend(*STI, *MRI, MCTargetOptions());
+        TheTarget->createMCAsmBackend(*STI, *MRI, Ctx->getTargetOptions());
     std::unique_ptr<MCObjectWriter> OW = MAB->createObjectWriter(OS);
     std::unique_ptr<MCStreamer> Streamer(TheTarget->createMCObjectStreamer(
         *TheTriple, *Ctx, std::unique_ptr<MCAsmBackend>(MAB), std::move(OW),

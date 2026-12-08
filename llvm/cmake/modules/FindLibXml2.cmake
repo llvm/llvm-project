@@ -75,29 +75,50 @@ find_package_handle_standard_args(LibXml2
 )
 
 if(LibXml2_FOUND)
+  # Static libraries need their transitive dependencies for linking.
+  set(LIBXML2_STATIC_DEPS)
+  foreach(lib IN LISTS PC_LIBXML_STATIC_LIBRARIES)
+    if(NOT lib STREQUAL "xml2")
+      list(APPEND LIBXML2_STATIC_DEPS ${lib})
+    endif()
+  endforeach()
+
   if(NOT TARGET LibXml2::LibXml2)
     add_library(LibXml2::LibXml2 UNKNOWN IMPORTED)
     set_target_properties(LibXml2::LibXml2 PROPERTIES
         INTERFACE_INCLUDE_DIRECTORIES "${LIBXML2_INCLUDE_DIR}"
         INTERFACE_COMPILE_OPTIONS "${LIBXML2_DEFINITIONS}"
         IMPORTED_LOCATION "${LIBXML2_LIBRARY}")
+    # A prefix containing only a static libxml2 also supplies the default target.
+    if(LIBXML2_LIBRARY STREQUAL LIBXML2_STATIC_LIBRARY)
+       if(LIBXML2_STATIC_DEPS)
+         set_property(TARGET LibXml2::LibXml2 APPEND PROPERTY
+           INTERFACE_LINK_LIBRARIES "${LIBXML2_STATIC_DEPS}")
+       endif()
+       set_property(TARGET LibXml2::LibXml2 APPEND PROPERTY
+           INTERFACE_COMPILE_DEFINITIONS LIBXML_STATIC)
+       if(WIN32)
+         # On Windows, static libxml2 requires bcrypt.lib.
+         set_property(TARGET LibXml2::LibXml2 APPEND PROPERTY
+             INTERFACE_LINK_LIBRARIES "$<LINK_ONLY:bcrypt>")
+       endif()
+    endif()
   endif()
   if(LIBXML2_STATIC_LIBRARY AND NOT TARGET LibXml2::LibXml2Static)
     add_library(LibXml2::LibXml2Static STATIC IMPORTED)
     set_target_properties(LibXml2::LibXml2Static PROPERTIES
         INTERFACE_INCLUDE_DIRECTORIES "${LIBXML2_INCLUDE_DIR}"
         INTERFACE_COMPILE_OPTIONS "${LIBXML2_DEFINITIONS}"
+        INTERFACE_COMPILE_DEFINITIONS LIBXML_STATIC
         IMPORTED_LOCATION "${LIBXML2_STATIC_LIBRARY}")
-    # Static libraries need their transitive dependencies for linking.
-    set(LIBXML2_STATIC_DEPS)
-    foreach(lib IN LISTS PC_LIBXML_STATIC_LIBRARIES)
-      if(NOT lib STREQUAL "xml2")
-        list(APPEND LIBXML2_STATIC_DEPS ${lib})
-      endif()
-    endforeach()
     if(LIBXML2_STATIC_DEPS)
       set_target_properties(LibXml2::LibXml2Static PROPERTIES
           INTERFACE_LINK_LIBRARIES "${LIBXML2_STATIC_DEPS}")
+    endif()
+    if(WIN32)
+        # On Windows, static libxml2 requires bcrypt.lib.
+        set_property(TARGET LibXml2::LibXml2Static APPEND PROPERTY
+            INTERFACE_LINK_LIBRARIES "$<LINK_ONLY:bcrypt>")
     endif()
   endif()
 endif()

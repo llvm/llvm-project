@@ -1,10 +1,12 @@
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -Wno-unused-value -fclangir -emit-cir -mmlir --mlir-print-ir-before=cir-lowering-prepare %s -o -  2>&1 | FileCheck --check-prefixes=CIR-BEFORE-LPP %s
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -Wno-unused-value -fclangir -emit-cir %s -o %t.cir
-// RUN: FileCheck --input-file=%t.cir %s -check-prefix=CIR
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -Wno-unused-value -fclangir -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck --input-file=%t-cir.ll %s -check-prefix=LLVM
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -Wno-unused-value -emit-llvm %s -o %t.ll
-// RUN: FileCheck --input-file=%t.ll %s -check-prefix=OGCG
+// RUN: %clang_cc1 -std=c++23 -triple x86_64-unknown-linux-gnu -fclangir -fcxx-exceptions -fexceptions -emit-cir %s -o %t.eh.cir
+// RUN: FileCheck --input-file=%t.eh.cir %s --check-prefixes=TEMP,TEMP-EH
+// RUN: %clang_cc1 -std=c++23 -triple x86_64-unknown-linux-gnu -Wno-unused-value -fclangir -emit-cir -mmlir --mlir-print-ir-before=cir-lowering-prepare %s -o -  2>&1 | FileCheck --check-prefixes=CIR-BEFORE-LPP %s
+// RUN: %clang_cc1 -std=c++23 -triple x86_64-unknown-linux-gnu -Wno-unused-value -fclangir -emit-cir %s -o %t.cir
+// RUN: FileCheck --input-file=%t.cir %s --check-prefixes=CIR,TEMP,TEMP-NOEH
+// RUN: %clang_cc1 -std=c++23 -triple x86_64-unknown-linux-gnu -Wno-unused-value -fclangir -emit-llvm %s -o %t-cir.ll
+// RUN: FileCheck --input-file=%t-cir.ll %s --check-prefixes=LLVM,TEMP-IR,TEMP-LLVM
+// RUN: %clang_cc1 -std=c++23 -triple x86_64-unknown-linux-gnu -Wno-unused-value -emit-llvm %s -o %t.ll
+// RUN: FileCheck --input-file=%t.ll %s --check-prefixes=OGCG,TEMP-IR
 
 struct S {
     S();
@@ -27,14 +29,14 @@ void foo() {
 // CIR:   %[[ARRAY:.*]] = cir.alloca "s" {{.*}} init : !cir.ptr<!cir.array<!rec_S x 42>>
 // CIR:   %[[CONST42:.*]] = cir.const #cir.int<42> : !u64i
 // CIR:   %[[DECAY:.*]] = cir.cast array_to_ptrdecay %[[ARRAY]] : !cir.ptr<!cir.array<!rec_S x 42>> -> !cir.ptr<!rec_S>
-// CIR:   %[[END_PTR:.*]] = cir.ptr_stride %[[DECAY]], %[[CONST42]] : (!cir.ptr<!rec_S>, !u64i) -> !cir.ptr<!rec_S>
+// CIR:   %[[END_PTR:.*]] = cir.ptr_stride inbounds %[[DECAY]], %[[CONST42]] : (!cir.ptr<!rec_S>, !u64i) -> !cir.ptr<!rec_S>
 // CIR:   %[[ITER:.*]] = cir.alloca "__array_idx" {{.*}} : !cir.ptr<!cir.ptr<!rec_S>>
 // CIR:   cir.store %[[DECAY]], %[[ITER]] : !cir.ptr<!rec_S>, !cir.ptr<!cir.ptr<!rec_S>>
 // CIR:   cir.do {
 // CIR:     %[[CURRENT:.*]] = cir.load %[[ITER]] : !cir.ptr<!cir.ptr<!rec_S>>, !cir.ptr<!rec_S>
 // CIR:     cir.call @_ZN1SC1Ev(%[[CURRENT]]) : (!cir.ptr<!rec_S>{{.*}}) -> ()
 // CIR:     %[[CONST1:.*]] = cir.const #cir.int<1> : !u64i
-// CIR:     %[[NEXT:.*]] = cir.ptr_stride %[[CURRENT]], %[[CONST1]] : (!cir.ptr<!rec_S>, !u64i) -> !cir.ptr<!rec_S>
+// CIR:     %[[NEXT:.*]] = cir.ptr_stride inbounds %[[CURRENT]], %[[CONST1]] : (!cir.ptr<!rec_S>, !u64i) -> !cir.ptr<!rec_S>
 // CIR:     cir.store %[[NEXT]], %[[ITER]] : !cir.ptr<!rec_S>, !cir.ptr<!cir.ptr<!rec_S>>
 // CIR:     cir.yield
 // CIR:   } while {
@@ -48,7 +50,7 @@ void foo() {
 // LLVM: define dso_local void @_Z3foov()
 // LLVM: %[[ARRAY:.*]] = alloca [42 x %struct.S]
 // LLVM: %[[START:.*]] = getelementptr %struct.S, ptr %[[ARRAY]], i32 0
-// LLVM: %[[END:.*]] = getelementptr %struct.S, ptr %[[START]], i64 42
+// LLVM: %[[END:.*]] = getelementptr inbounds %struct.S, ptr %[[START]], i64 42
 // LLVM: %[[ITER:.*]] = alloca ptr
 // LLVM: store ptr %[[START]], ptr %[[ITER]]
 // LLVM: br label %[[LOOP:.*]]
@@ -59,7 +61,7 @@ void foo() {
 // LLVM: [[LOOP]]:
 // LLVM: %[[CURRENT:.*]] = load ptr, ptr %[[ITER]]
 // LLVM: call void @_ZN1SC1Ev(ptr{{.*}} %[[CURRENT]])
-// LLVM: %[[NEXT:.*]] = getelementptr %struct.S, ptr %[[CURRENT]], i64 1
+// LLVM: %[[NEXT:.*]] = getelementptr inbounds %struct.S, ptr %[[CURRENT]], i64 1
 // LLVM: store ptr %[[NEXT]], ptr %[[ITER]]
 // LLVM: br label %[[COND]]
 // LLVM: [[EXIT]]:
@@ -67,13 +69,13 @@ void foo() {
 
 // OGCG: define dso_local void @_Z3foov()
 // OGCG: %[[ARRAY:.*]] = alloca [42 x %struct.S]
-// OGCG: %[[START:.*]] = getelementptr{{.*}} %struct.S{{.*}}
-// OGCG: %[[END:.*]] = getelementptr{{.*}} %struct.S{{.*}} i64 42
+// OGCG: %[[START:.*]] = getelementptr inbounds [42 x %struct.S], ptr %[[ARRAY]], i32 0, i32 0
+// OGCG: %[[END:.*]] = getelementptr inbounds %struct.S{{.*}} i64 42
 // OGCG: br label %[[LOOP:.*]]
 // OGCG: [[LOOP]]:
 // OGCG: %[[CURRENT:.*]] = phi ptr [ %[[START]], %{{.*}} ], [ %[[NEXT:.*]], %[[LOOP]] ]
 // OGCG: call void @_ZN1SC1Ev(ptr{{.*}})
-// OGCG: %[[NEXT]] = getelementptr{{.*}} %struct.S{{.*}} i64 1
+// OGCG: %[[NEXT]] = getelementptr inbounds %struct.S{{.*}} i64 1
 // OGCG: %[[DONE:.*]] = icmp eq ptr %[[NEXT]], %[[END]]
 // OGCG: br i1 %[[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
 // OGCG: [[EXIT]]:
@@ -94,15 +96,11 @@ void zero_sized() {
 // CIR-NOT:   cir.call @_ZN1SC1Ev
 // CIR:       cir.return
 
-// LLVM:     define dso_local void @_Z10zero_sizedv()
-// LLVM:       alloca [0 x %struct.S]
-// LLVM-NOT:   call void @_ZN1SC1Ev
-// LLVM:       ret void
+// TEMP-IR:     define dso_local void @_Z10zero_sizedv()
+// TEMP-IR:       alloca [0 x %struct.S]
+// TEMP-IR-NOT:   call void @_ZN1SC1Ev
+// TEMP-IR:       ret void
 
-// OGCG:     define dso_local void @_Z10zero_sizedv()
-// OGCG:       alloca [0 x %struct.S]
-// OGCG-NOT:   call void @_ZN1SC1Ev
-// OGCG:       ret void
 
 void multi_dimensional() {
     S s[3][5];
@@ -121,14 +119,14 @@ void multi_dimensional() {
 // CIR:       %[[S:.*]] = cir.alloca "s" {{.*}} init : !cir.ptr<!cir.array<!cir.array<!rec_S x 5> x 3>>
 // CIR:       %[[CONST15:.*]] = cir.const #cir.int<15> : !u64i
 // CIR:       %[[DECAY:.*]] = cir.cast array_to_ptrdecay {{.*}} : !cir.ptr<!cir.array<!rec_S x 15>> -> !cir.ptr<!rec_S>
-// CIR:       %[[END_PTR:.*]] = cir.ptr_stride %[[DECAY]], %[[CONST15]] : (!cir.ptr<!rec_S>, !u64i) -> !cir.ptr<!rec_S>
+// CIR:       %[[END_PTR:.*]] = cir.ptr_stride inbounds %[[DECAY]], %[[CONST15]] : (!cir.ptr<!rec_S>, !u64i) -> !cir.ptr<!rec_S>
 // CIR:       %[[ITER:.*]] = cir.alloca "__array_idx" {{.*}} : !cir.ptr<!cir.ptr<!rec_S>>
 // CIR:       cir.store %[[DECAY]], %[[ITER]] : !cir.ptr<!rec_S>, !cir.ptr<!cir.ptr<!rec_S>>
 // CIR:       cir.do {
 // CIR:         %[[CURRENT:.*]] = cir.load %[[ITER]] : !cir.ptr<!cir.ptr<!rec_S>>, !cir.ptr<!rec_S>
 // CIR:         cir.call @_ZN1SC1Ev(%[[CURRENT]]) : (!cir.ptr<!rec_S>{{.*}}) -> ()
 // CIR:         %[[CONST1:.*]] = cir.const #cir.int<1> : !u64i
-// CIR:         %[[NEXT:.*]] = cir.ptr_stride %[[CURRENT]], %[[CONST1]] : (!cir.ptr<!rec_S>, !u64i) -> !cir.ptr<!rec_S>
+// CIR:         %[[NEXT:.*]] = cir.ptr_stride inbounds %[[CURRENT]], %[[CONST1]] : (!cir.ptr<!rec_S>, !u64i) -> !cir.ptr<!rec_S>
 // CIR:         cir.store %[[NEXT]], %[[ITER]] : !cir.ptr<!rec_S>, !cir.ptr<!cir.ptr<!rec_S>>
 // CIR:         cir.yield
 // CIR:       } while {
@@ -141,7 +139,7 @@ void multi_dimensional() {
 // LLVM:     define{{.*}} @_Z17multi_dimensionalv()
 // LLVM:       %[[S:.*]] = alloca [3 x [5 x %struct.S]]
 // LLVM:       %[[START:.*]] = getelementptr %struct.S, ptr %[[S]], i32 0
-// LLVM:       %[[END:.*]] = getelementptr %struct.S, ptr %[[START]], i64 15
+// LLVM:       %[[END:.*]] = getelementptr inbounds %struct.S, ptr %[[START]], i64 15
 // LLVM:       %[[ITER:.*]] = alloca ptr
 // LLVM:       store ptr %[[START]], ptr %[[ITER]]
 // LLVM:       br label %[[LOOP:.*]]
@@ -152,7 +150,7 @@ void multi_dimensional() {
 // LLVM:     [[LOOP]]:
 // LLVM:       %[[CURRENT:.*]] = load ptr, ptr %[[ITER]]
 // LLVM:       call void @_ZN1SC1Ev(ptr{{.*}} %[[CURRENT]])
-// LLVM:       %[[NEXT:.*]] = getelementptr %struct.S, ptr %[[CURRENT]], i64 1
+// LLVM:       %[[NEXT:.*]] = getelementptr inbounds %struct.S, ptr %[[CURRENT]], i64 1
 // LLVM:       store ptr %[[NEXT]], ptr %[[ITER]]
 // LLVM:       br label %[[COND]]
 // LLVM:     [[EXIT]]:
@@ -160,13 +158,13 @@ void multi_dimensional() {
 
 // OGCG:     define{{.*}} @_Z17multi_dimensionalv()
 // OGCG:       %[[S:.*]] = alloca [3 x [5 x %struct.S]]
-// OGCG:       %[[START:.*]] = getelementptr{{.*}} %struct.S{{.*}}
-// OGCG:       %[[END:.*]] = getelementptr{{.*}} %struct.S{{.*}} i64 15
+// OGCG:       %[[START:.*]] = getelementptr inbounds [3 x [5 x %struct.S]], ptr %[[S]], i32 0, i32 0, i32 0
+// OGCG:       %[[END:.*]] = getelementptr inbounds %struct.S{{.*}} i64 15
 // OGCG:       br label %[[LOOP:.*]]
 // OGCG:     [[LOOP]]:
 // OGCG:       %[[CURRENT:.*]] = phi ptr [ %[[START]], %{{.*}} ], [ %[[NEXT:.*]], %[[LOOP]] ]
 // OGCG:       call void @_ZN1SC1Ev(ptr{{.*}})
-// OGCG:       %[[NEXT]] = getelementptr{{.*}} %struct.S{{.*}} i64 1
+// OGCG:       %[[NEXT]] = getelementptr inbounds %struct.S{{.*}} i64 1
 // OGCG:       %[[DONE:.*]] = icmp eq ptr %[[NEXT]], %[[END]]
 // OGCG:       br i1 %[[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
 // OGCG:     [[EXIT]]:
@@ -213,7 +211,7 @@ void TempInArray() {
 // CIR-NEXT:       cir.yield
 // CIR-NEXT:     }
 // CIR-NEXT:     %[[CONST1:.*]] = cir.const #cir.int<1> : !u64i
-// CIR-NEXT:     %[[NEXT:.*]] = cir.ptr_stride %[[CURRENT]], %[[CONST1]] : (!cir.ptr<!rec_CausesTemp>, !u64i) -> !cir.ptr<!rec_CausesTemp>
+// CIR-NEXT:     %[[NEXT:.*]] = cir.ptr_stride inbounds %[[CURRENT]], %[[CONST1]] : (!cir.ptr<!rec_CausesTemp>, !u64i) -> !cir.ptr<!rec_CausesTemp>
 // CIR-NEXT:     cir.store %[[NEXT]], %[[ITER]] : !cir.ptr<!rec_CausesTemp>, !cir.ptr<!cir.ptr<!rec_CausesTemp>>
 // CIR-NEXT:     cir.yield
 // CIR-NEXT:   } while {
@@ -298,7 +296,7 @@ void Temp2InArray() {
 // CIR-NEXT:         cir.yield
 // CIR-NEXT:     }
 // CIR-NEXT:     %[[CONST1:.*]] = cir.const #cir.int<1> : !u64i
-// CIR-NEXT:     %[[NEXT:.*]] = cir.ptr_stride %[[CURRENT]], %[[CONST1]] : (!cir.ptr<!rec_CausesTemp2>, !u64i) -> !cir.ptr<!rec_CausesTemp2>
+// CIR-NEXT:     %[[NEXT:.*]] = cir.ptr_stride inbounds %[[CURRENT]], %[[CONST1]] : (!cir.ptr<!rec_CausesTemp2>, !u64i) -> !cir.ptr<!rec_CausesTemp2>
 // CIR-NEXT:     cir.store %[[NEXT]], %[[ITER]] : !cir.ptr<!rec_CausesTemp2>, !cir.ptr<!cir.ptr<!rec_CausesTemp2>>
 // CIR-NEXT:     cir.yield
 // CIR-NEXT:   } while {
@@ -311,7 +309,7 @@ void Temp2InArray() {
 // CIR:         cir.do {
 // CIR-NEXT:       %[[LOAD_IDX:.*]] = cir.load %[[IDX]] : !cir.ptr<!cir.ptr<!rec_CausesTemp2>>, !cir.ptr<!rec_CausesTemp2>
 // CIR-NEXT:       %[[NEG_1:.*]] = cir.const #cir.int<-1> : !s64i
-// CIR-NEXT:       %[[STRIDE:.*]] = cir.ptr_stride %[[LOAD_IDX]], %[[NEG_1]]
+// CIR-NEXT:       %[[STRIDE:.*]] = cir.ptr_stride inbounds %[[LOAD_IDX]], %[[NEG_1]]
 // CIR:            cir.call @_ZN11CausesTemp2D1Ev(%[[STRIDE]]) nothrow 
 // CIR-NEXT:       cir.yield
 // CIR-NEXT:     } while {
@@ -319,8 +317,8 @@ void Temp2InArray() {
 
 
 // LLVM-LABEL: define {{.*}}void @_Z12Temp2InArrayv()
-// LLVM:       %[[DTOR_ITR:.*]] = alloca ptr
 // LLVM:       %[[TMP:.*]] = alloca %struct.Temp2
+// LLVM:       %[[DTOR_ITR:.*]] = alloca ptr
 // LLVM:       %[[ITER:.*]] = alloca ptr
 // LLVM:       br label %[[DO_BR:.*]]
 // LLVM:       [[DO_BR]]:
@@ -332,7 +330,7 @@ void Temp2InArray() {
 // LLVM:       br label %[[CLEANUP_BR:.*]]
 // LLVM:       [[CLEANUP_BR]]:
 // LLVM:       call void @_ZN5Temp2D1Ev({{.*}}[[TMP]])
-// LLVM:       %[[DTOR_ELT:.*]] = getelementptr %struct.CausesTemp2, ptr %{{.*}}, i64 -1
+// LLVM:       %[[DTOR_ELT:.*]] = getelementptr inbounds %struct.CausesTemp2, ptr %{{.*}}, i64 -1
 // LLVM:       call void @_ZN11CausesTemp2D1Ev(ptr {{.*}}%[[DTOR_ELT]])
 
 // OGCG-LABEL: define {{.*}}void @_Z12Temp2InArrayv()
@@ -345,3 +343,182 @@ void Temp2InArray() {
 // OGCG-NEXT:  call void @_ZN5Temp2D1Ev({{.*}}[[TMP]])
 // OGCG:       %[[DTOR_ELT:.*]] = getelementptr inbounds %struct.CausesTemp2, ptr %{{.*}}, i64 -1
 // OGCG-NEXT:  call void @_ZN11CausesTemp2D1Ev(ptr {{.*}}%[[DTOR_ELT]])
+
+// Constructor default arguments are destroyed before the next array element.
+// Filler and capture-copy loops have the same boundary. Lifetime-extended
+// temporaries retain their enclosing cleanup ownership.
+
+struct ArgTemp {
+  ArgTemp(int);
+  ~ArgTemp();
+};
+
+extern "C" bool flag();
+extern "C" int g(const ArgTemp &);
+extern "C" void use(int);
+
+struct E {
+  E(const ArgTemp & = ArgTemp(1));
+  ~E();
+};
+
+struct F {
+  F(int = flag() ? g(ArgTemp(2)) : 0);
+  ~F();
+};
+
+extern "C" int take(F *);
+
+// TEMP-LABEL: cir.func {{.*}} @new_in_conditional(
+// TEMP: %[[TMP:.*]] = cir.alloca "ref.tmp0"
+// TEMP: %[[FLAG:.*]] = cir.alloca "cleanup.cond"
+// TEMP: cir.ternary(
+// TEMP: cir.do {
+// TEMP: cir.call @flag()
+// TEMP: %[[FALSE:.*]] = cir.const #false
+// TEMP-NEXT: cir.store %[[FALSE]], %[[FLAG]]
+// TEMP: cir.ternary(
+// TEMP: cir.call @_ZN7ArgTempC1Ei(%[[TMP]],
+// TEMP-NEXT: %[[TRUE:.*]] = cir.const #true
+// TEMP-NEXT: cir.store %[[TRUE]], %[[FLAG]]
+// TEMP: cir.call @_ZN1FC1Ei(
+// TEMP-NOEH: } cleanup normal {
+// TEMP-EH: } cleanup all {
+// TEMP: %[[LIVE:.*]] = cir.load {{.*}} %[[FLAG]]
+// TEMP-NEXT: cir.if %[[LIVE]] {
+// TEMP-NEXT: cir.call @_ZN7ArgTempD1Ev(%[[TMP]])
+// TEMP: } while {
+// TEMP: cir.call @take(
+// TEMP: cir.call @use(
+
+// TEMP-IR-LABEL: define {{.*}} void @new_in_conditional(
+// TEMP-IR: call void @_ZN7ArgTempC1Ei(ptr {{.*}} %[[TMP:[^,]+]], i32 {{.*}} 2)
+// TEMP-IR: call void @_ZN1FC1Ei(
+// TEMP-IR: call void @_ZN7ArgTempD1Ev(ptr {{.*}} %[[TMP]])
+// TEMP-IR: call i32 @take(
+// TEMP-IR: call void @use(
+
+extern "C" void new_in_conditional(bool b) { use(b ? take(new F[2]) : 0); }
+
+struct E3 {
+  E e[3];
+};
+
+extern "C" int take3(const E3 &);
+
+// TEMP-LABEL: cir.func {{.*}} @filler_in_conditional(
+// TEMP: %[[EXPLICIT:.*]] = cir.alloca "ref.tmp1"
+// TEMP: cir.ternary(
+// TEMP: cir.call @_ZN7ArgTempC1Ei(%[[EXPLICIT]],
+// TEMP: cir.do {
+// TEMP: cir.call @_ZN7ArgTempC1Ei(%[[TMP:[^,]+]],
+// TEMP: cir.cleanup.scope {
+// TEMP: cir.call @_ZN1EC1ERK7ArgTemp(
+// TEMP-NOEH: } cleanup normal {
+// TEMP-EH: } cleanup all {
+// TEMP-NEXT: cir.call @_ZN7ArgTempD1Ev(%[[TMP]])
+// TEMP: } while {
+// TEMP: cir.call @take3(
+// TEMP: cir.call @use(
+// TEMP: cir.call @_ZN2E3D1Ev(
+// TEMP: cir.call @_ZN7ArgTempD1Ev(%[[EXPLICIT]])
+
+// TEMP-IR-LABEL: define {{.*}} void @filler_in_conditional(
+// TEMP-IR: call void @_ZN7ArgTempC1Ei(ptr {{.*}} %[[EXPLICIT:[^,]+]], i32 {{.*}} 5)
+// TEMP-IR: call void @_ZN7ArgTempC1Ei(ptr {{.*}} %[[TMP:[^,]+]], i32 {{.*}} 1)
+// TEMP-IR: call void @_ZN1EC1ERK7ArgTemp(
+// TEMP-IR: call void @_ZN7ArgTempD1Ev(ptr {{.*}} %[[TMP]])
+// TEMP-IR: call i32 @take3(
+// TEMP-IR: call void @use(
+// TEMP-IR: call void @_ZN2E3D1Ev(
+// TEMP-IR: call void @_ZN7ArgTempD1Ev(ptr {{.*}} %[[EXPLICIT]])
+
+extern "C" void filler_in_conditional(bool b) { use(b ? take3(E3{{E(ArgTemp(5))}}) : 0); }
+
+struct C {
+  C();
+  C(const C &, const ArgTemp & = ArgTemp(3));
+  ~C();
+};
+
+// TEMP-LABEL: cir.func {{.*}} @capture(
+// TEMP: %[[TMP:.*]] = cir.alloca "ref.tmp0"
+// TEMP: cir.do {
+// TEMP: cir.call @_ZN7ArgTempC1Ei(%[[TMP]],
+// TEMP: cir.cleanup.scope {
+// TEMP: cir.call @_ZN1CC1ERKS_RK7ArgTemp(
+// TEMP-NOEH: } cleanup normal {
+// TEMP-EH: } cleanup all {
+// TEMP-NEXT: cir.call @_ZN7ArgTempD1Ev(%[[TMP]])
+// TEMP: } while {
+
+// TEMP-IR-LABEL: define {{.*}} void @capture(
+// TEMP-IR: call void @_ZN7ArgTempC1Ei(ptr {{.*}} %[[TMP:.*]], i32 {{.*}} 3)
+// TEMP-IR: call void @_ZN1CC1ERKS_RK7ArgTemp(
+// TEMP-IR: call void @_ZN7ArgTempD1Ev(ptr {{.*}} %[[TMP]])
+
+extern "C" void capture() {
+  C arr[2];
+  (void)[arr] {};
+}
+
+struct R {
+  const ArgTemp &s = ArgTemp(4);
+  int x;
+};
+
+extern "C" void use_r(R *);
+
+// TEMP-LABEL: cir.func {{.*}} @extended_member_filler(
+// TEMP: %[[TMP:.*]] = cir.alloca "ref.tmp0"
+// TEMP: cir.do {
+// TEMP: cir.call @_ZN7ArgTempC1Ei(%[[TMP]],
+// TEMP: } while {
+// TEMP: cir.call @use_r(
+// TEMP-NOEH: } cleanup normal {
+// TEMP-EH: } cleanup all {
+// TEMP-NEXT: cir.call @_ZN7ArgTempD1Ev(%[[TMP]])
+
+// TEMP-LLVM-LABEL: define {{.*}} void @extended_member_filler(
+// TEMP-LLVM: call void @_ZN7ArgTempC1Ei(ptr {{.*}} %[[TMP:.*]], i32 {{.*}} 4)
+// TEMP-LLVM-NOT: call void @_ZN7ArgTempD1Ev
+// TEMP-LLVM: call void @use_r(
+// TEMP-LLVM: call void @_ZN7ArgTempD1Ev(ptr {{.*}} %[[TMP]])
+
+extern "C" void extended_member_filler() {
+  R a[2] = {};
+  use_r(a);
+}
+
+struct Range {
+  int *begin();
+  int *end();
+};
+
+extern "C" Range take_range(E *);
+
+// TEMP-LABEL: cir.func {{.*}} @extended_default_arg(
+// TEMP: %[[TMP:.*]] = cir.alloca "ref.tmp1"
+// TEMP: cir.do {
+// TEMP: cir.call @_ZN7ArgTempC1Ei(%[[TMP]],
+// TEMP: cir.call @_ZN1EC1ERK7ArgTemp(
+// TEMP: } while {
+// TEMP: cir.call @take_range(
+// TEMP: cir.for : cond {
+// TEMP: cir.call @use(
+// TEMP: } step {
+// TEMP-NOEH: } cleanup normal {
+// TEMP-EH: } cleanup all {
+// TEMP-NEXT: cir.call @_ZN7ArgTempD1Ev(%[[TMP]])
+
+// TEMP-LLVM-LABEL: define {{.*}} void @extended_default_arg(
+// TEMP-LLVM: call void @_ZN7ArgTempC1Ei(ptr {{.*}} %[[TMP:.*]], i32 {{.*}} 1)
+// TEMP-LLVM: call void @take_range(
+// TEMP-LLVM-NOT: call void @_ZN7ArgTempD1Ev
+// TEMP-LLVM: call void @use(
+// TEMP-LLVM: call void @_ZN7ArgTempD1Ev(ptr {{.*}} %[[TMP]])
+
+extern "C" void extended_default_arg() {
+  for (int i : take_range(new E[2]))
+    use(i);
+}

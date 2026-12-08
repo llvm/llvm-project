@@ -58,7 +58,9 @@ define <vscale x 32 x i1> @vector_interleave_nxv32i1_nxv16i1(<vscale x 16 x i1> 
 ; ZVZIP-NEXT:    vmerge.vim v12, v10, 1, v0
 ; ZVZIP-NEXT:    vmv1r.v v0, v9
 ; ZVZIP-NEXT:    vmerge.vim v14, v10, 1, v0
+; ZVZIP-NEXT:    vsetvli a0, zero, e8, m4, ta, ma
 ; ZVZIP-NEXT:    vzip.vv v8, v14, v12
+; ZVZIP-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
 ; ZVZIP-NEXT:    vmsne.vi v12, v10, 0
 ; ZVZIP-NEXT:    vmsne.vi v0, v8, 0
 ; ZVZIP-NEXT:    csrr a0, vlenb
@@ -92,7 +94,7 @@ define <vscale x 32 x i8> @vector_interleave_nxv32i8_nxv16i8(<vscale x 16 x i8> 
 ;
 ; ZVZIP-LABEL: vector_interleave_nxv32i8_nxv16i8:
 ; ZVZIP:       # %bb.0:
-; ZVZIP-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
+; ZVZIP-NEXT:    vsetvli a0, zero, e8, m4, ta, ma
 ; ZVZIP-NEXT:    vmv2r.v v12, v10
 ; ZVZIP-NEXT:    vmv2r.v v14, v8
 ; ZVZIP-NEXT:    vzip.vv v8, v14, v12
@@ -123,7 +125,7 @@ define <vscale x 16 x i16> @vector_interleave_nxv16i16_nxv8i16(<vscale x 8 x i16
 ;
 ; ZVZIP-LABEL: vector_interleave_nxv16i16_nxv8i16:
 ; ZVZIP:       # %bb.0:
-; ZVZIP-NEXT:    vsetvli a0, zero, e16, m2, ta, ma
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
 ; ZVZIP-NEXT:    vmv2r.v v12, v10
 ; ZVZIP-NEXT:    vmv2r.v v14, v8
 ; ZVZIP-NEXT:    vzip.vv v8, v14, v12
@@ -155,7 +157,7 @@ define <vscale x 8 x i32> @vector_interleave_nxv8i32_nxv4i32(<vscale x 4 x i32> 
 ;
 ; ZVZIP-LABEL: vector_interleave_nxv8i32_nxv4i32:
 ; ZVZIP:       # %bb.0:
-; ZVZIP-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m4, ta, ma
 ; ZVZIP-NEXT:    vmv2r.v v12, v10
 ; ZVZIP-NEXT:    vmv2r.v v14, v8
 ; ZVZIP-NEXT:    vzip.vv v8, v14, v12
@@ -197,7 +199,7 @@ define <vscale x 4 x i64> @vector_interleave_nxv4i64_nxv2i64(<vscale x 2 x i64> 
 ;
 ; ZVZIP-LABEL: vector_interleave_nxv4i64_nxv2i64:
 ; ZVZIP:       # %bb.0:
-; ZVZIP-NEXT:    vsetvli a0, zero, e64, m2, ta, ma
+; ZVZIP-NEXT:    vsetvli a0, zero, e64, m4, ta, ma
 ; ZVZIP-NEXT:    vmv2r.v v12, v10
 ; ZVZIP-NEXT:    vmv2r.v v14, v8
 ; ZVZIP-NEXT:    vzip.vv v8, v14, v12
@@ -258,13 +260,9 @@ define <vscale x 128 x i1> @vector_interleave_nxv128i1_nxv64i1(<vscale x 64 x i1
 ; ZVZIP-NEXT:    vmerge.vim v16, v24, 1, v0
 ; ZVZIP-NEXT:    vmv1r.v v0, v9
 ; ZVZIP-NEXT:    vmerge.vim v8, v24, 1, v0
-; ZVZIP-NEXT:    vsetvli a0, zero, e8, m4, ta, ma
 ; ZVZIP-NEXT:    vzip.vv v24, v8, v16
-; ZVZIP-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
 ; ZVZIP-NEXT:    vmsne.vi v0, v24, 0
-; ZVZIP-NEXT:    vsetvli a0, zero, e8, m4, ta, ma
 ; ZVZIP-NEXT:    vzip.vv v24, v12, v20
-; ZVZIP-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
 ; ZVZIP-NEXT:    vmsne.vi v8, v24, 0
 ; ZVZIP-NEXT:    ret
   %res = call <vscale x 128 x i1> @llvm.vector.interleave2.nxv128i1(<vscale x 64 x i1> %a, <vscale x 64 x i1> %b)
@@ -297,11 +295,11 @@ define <vscale x 128 x i8> @vector_interleave_nxv128i8_nxv64i8(<vscale x 64 x i8
 ;
 ; ZVZIP-LABEL: vector_interleave_nxv128i8_nxv64i8:
 ; ZVZIP:       # %bb.0:
-; ZVZIP-NEXT:    vsetvli a0, zero, e8, m4, ta, ma
+; ZVZIP-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
 ; ZVZIP-NEXT:    vzip.vv v24, v8, v16
 ; ZVZIP-NEXT:    vzip.vv v0, v12, v20
-; ZVZIP-NEXT:    vmv8r.v v8, v24
-; ZVZIP-NEXT:    vmv8r.v v16, v0
+; ZVZIP-NEXT:    vmv.v.v v8, v24
+; ZVZIP-NEXT:    vmv.v.v v16, v0
 ; ZVZIP-NEXT:    ret
   %res = call <vscale x 128 x i8> @llvm.vector.interleave2.nxv128i8(<vscale x 64 x i8> %a, <vscale x 64 x i8> %b)
   ret <vscale x 128 x i8> %res
@@ -333,11 +331,11 @@ define <vscale x 64 x i16> @vector_interleave_nxv64i16_nxv32i16(<vscale x 32 x i
 ;
 ; ZVZIP-LABEL: vector_interleave_nxv64i16_nxv32i16:
 ; ZVZIP:       # %bb.0:
-; ZVZIP-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m8, ta, ma
 ; ZVZIP-NEXT:    vzip.vv v24, v8, v16
 ; ZVZIP-NEXT:    vzip.vv v0, v12, v20
-; ZVZIP-NEXT:    vmv8r.v v8, v24
-; ZVZIP-NEXT:    vmv8r.v v16, v0
+; ZVZIP-NEXT:    vmv.v.v v8, v24
+; ZVZIP-NEXT:    vmv.v.v v16, v0
 ; ZVZIP-NEXT:    ret
   %res = call <vscale x 64 x i16> @llvm.vector.interleave2.nxv64i16(<vscale x 32 x i16> %a, <vscale x 32 x i16> %b)
   ret <vscale x 64 x i16> %res
@@ -370,11 +368,11 @@ define <vscale x 32 x i32> @vector_interleave_nxv32i32_nxv16i32(<vscale x 16 x i
 ;
 ; ZVZIP-LABEL: vector_interleave_nxv32i32_nxv16i32:
 ; ZVZIP:       # %bb.0:
-; ZVZIP-NEXT:    vsetvli a0, zero, e32, m4, ta, ma
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m8, ta, ma
 ; ZVZIP-NEXT:    vzip.vv v24, v8, v16
 ; ZVZIP-NEXT:    vzip.vv v0, v12, v20
-; ZVZIP-NEXT:    vmv8r.v v8, v24
-; ZVZIP-NEXT:    vmv8r.v v16, v0
+; ZVZIP-NEXT:    vmv.v.v v8, v24
+; ZVZIP-NEXT:    vmv.v.v v16, v0
 ; ZVZIP-NEXT:    ret
   %res = call <vscale x 32 x i32> @llvm.vector.interleave2.nxv32i32(<vscale x 16 x i32> %a, <vscale x 16 x i32> %b)
   ret <vscale x 32 x i32> %res
@@ -425,11 +423,11 @@ define <vscale x 16 x i64> @vector_interleave_nxv16i64_nxv8i64(<vscale x 8 x i64
 ;
 ; ZVZIP-LABEL: vector_interleave_nxv16i64_nxv8i64:
 ; ZVZIP:       # %bb.0:
-; ZVZIP-NEXT:    vsetvli a0, zero, e64, m4, ta, ma
+; ZVZIP-NEXT:    vsetvli a0, zero, e64, m8, ta, ma
 ; ZVZIP-NEXT:    vzip.vv v24, v8, v16
 ; ZVZIP-NEXT:    vzip.vv v0, v12, v20
-; ZVZIP-NEXT:    vmv8r.v v8, v24
-; ZVZIP-NEXT:    vmv8r.v v16, v0
+; ZVZIP-NEXT:    vmv.v.v v8, v24
+; ZVZIP-NEXT:    vmv.v.v v16, v0
 ; ZVZIP-NEXT:    ret
   %res = call <vscale x 16 x i64> @llvm.vector.interleave2.nxv16i64(<vscale x 8 x i64> %a, <vscale x 8 x i64> %b)
   ret <vscale x 16 x i64> %res
@@ -772,50 +770,50 @@ define <vscale x 6 x i64> @vector_interleave_nxv6i64_nxv2i64(<vscale x 2 x i64> 
 }
 
 define <vscale x 64 x i1> @vector_interleave_nxv64i1_nxv16i1(<vscale x 16 x i1> %a, <vscale x 16 x i1> %b, <vscale x 16 x i1> %c, <vscale x 16 x i1> %d) nounwind {
-; CHECK-LABEL: vector_interleave_nxv64i1_nxv16i1:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
-; CHECK-NEXT:    vmv1r.v v11, v0
-; CHECK-NEXT:    vmv.v.i v12, 0
-; CHECK-NEXT:    vmv1r.v v0, v8
-; CHECK-NEXT:    vmerge.vim v16, v12, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v11
-; CHECK-NEXT:    vmerge.vim v14, v12, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v9
-; CHECK-NEXT:    vmerge.vim v18, v12, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v10
-; CHECK-NEXT:    vmerge.vim v20, v12, 1, v0
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsseg4e8.v v14, (a0)
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    slli a2, a1, 1
-; CHECK-NEXT:    add a3, a0, a2
-; CHECK-NEXT:    add a4, a3, a2
-; CHECK-NEXT:    add a2, a4, a2
-; CHECK-NEXT:    vl2r.v v8, (a2)
-; CHECK-NEXT:    vmsne.vi v10, v8, 0
-; CHECK-NEXT:    vl2r.v v8, (a4)
-; CHECK-NEXT:    vmsne.vi v11, v8, 0
-; CHECK-NEXT:    vl2r.v v8, (a3)
-; CHECK-NEXT:    vmsne.vi v12, v8, 0
-; CHECK-NEXT:    vl2r.v v8, (a0)
-; CHECK-NEXT:    vmsne.vi v0, v8, 0
-; CHECK-NEXT:    srli a0, a1, 2
-; CHECK-NEXT:    vsetvli a2, zero, e8, mf2, ta, ma
-; CHECK-NEXT:    vslideup.vx v11, v10, a0
-; CHECK-NEXT:    vslideup.vx v0, v12, a0
-; CHECK-NEXT:    srli a1, a1, 1
-; CHECK-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
-; CHECK-NEXT:    vslideup.vx v0, v11, a1
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv64i1_nxv16i1:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
+; V-NEXT:    vmv1r.v v11, v0
+; V-NEXT:    vmv.v.i v12, 0
+; V-NEXT:    vmv1r.v v0, v8
+; V-NEXT:    vmerge.vim v16, v12, 1, v0
+; V-NEXT:    vmv1r.v v0, v11
+; V-NEXT:    vmerge.vim v14, v12, 1, v0
+; V-NEXT:    vmv1r.v v0, v9
+; V-NEXT:    vmerge.vim v18, v12, 1, v0
+; V-NEXT:    vmv1r.v v0, v10
+; V-NEXT:    vmerge.vim v20, v12, 1, v0
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsseg4e8.v v14, (a0)
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    slli a2, a1, 1
+; V-NEXT:    add a3, a0, a2
+; V-NEXT:    add a4, a3, a2
+; V-NEXT:    add a2, a4, a2
+; V-NEXT:    vl2r.v v8, (a2)
+; V-NEXT:    vmsne.vi v10, v8, 0
+; V-NEXT:    vl2r.v v8, (a4)
+; V-NEXT:    vmsne.vi v11, v8, 0
+; V-NEXT:    vl2r.v v8, (a3)
+; V-NEXT:    vmsne.vi v12, v8, 0
+; V-NEXT:    vl2r.v v8, (a0)
+; V-NEXT:    vmsne.vi v0, v8, 0
+; V-NEXT:    srli a0, a1, 2
+; V-NEXT:    vsetvli a2, zero, e8, mf2, ta, ma
+; V-NEXT:    vslideup.vx v11, v10, a0
+; V-NEXT:    vslideup.vx v0, v12, a0
+; V-NEXT:    srli a1, a1, 1
+; V-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
+; V-NEXT:    vslideup.vx v0, v11, a1
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv64i1_nxv16i1:
 ; ZVBB:       # %bb.0:
@@ -861,35 +859,80 @@ define <vscale x 64 x i1> @vector_interleave_nxv64i1_nxv16i1(<vscale x 16 x i1> 
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv64i1_nxv16i1:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
+; ZVZIP-NEXT:    vmv1r.v v11, v0
+; ZVZIP-NEXT:    vmv.v.i v20, 0
+; ZVZIP-NEXT:    vmv1r.v v0, v10
+; ZVZIP-NEXT:    vmerge.vim v16, v20, 1, v0
+; ZVZIP-NEXT:    vmv1r.v v0, v8
+; ZVZIP-NEXT:    vmerge.vim v18, v20, 1, v0
+; ZVZIP-NEXT:    vsetvli a0, zero, e8, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v12, v18, v16
+; ZVZIP-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
+; ZVZIP-NEXT:    vmsne.vi v8, v14, 0
+; ZVZIP-NEXT:    vmsne.vi v0, v12, 0
+; ZVZIP-NEXT:    csrr a0, vlenb
+; ZVZIP-NEXT:    srli a1, a0, 2
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, mf2, ta, ma
+; ZVZIP-NEXT:    vslideup.vx v0, v8, a1
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, m4, ta, ma
+; ZVZIP-NEXT:    vmv.v.i v12, 0
+; ZVZIP-NEXT:    vmerge.vim v16, v12, 1, v0
+; ZVZIP-NEXT:    vmv1r.v v0, v9
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, m2, ta, ma
+; ZVZIP-NEXT:    vmerge.vim v22, v20, 1, v0
+; ZVZIP-NEXT:    vmv1r.v v0, v11
+; ZVZIP-NEXT:    vmerge.vim v20, v20, 1, v0
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v20, v22
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, m2, ta, ma
+; ZVZIP-NEXT:    vmsne.vi v20, v10, 0
+; ZVZIP-NEXT:    vmsne.vi v0, v8, 0
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, mf2, ta, ma
+; ZVZIP-NEXT:    vslideup.vx v0, v20, a1
+; ZVZIP-NEXT:    vsetvli a1, zero, e8, m4, ta, ma
+; ZVZIP-NEXT:    vmerge.vim v20, v12, 1, v0
+; ZVZIP-NEXT:    vsetvli a1, zero, e8, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v20, v16
+; ZVZIP-NEXT:    vsetvli a1, zero, e8, m4, ta, ma
+; ZVZIP-NEXT:    vmsne.vi v16, v12, 0
+; ZVZIP-NEXT:    vmsne.vi v0, v8, 0
+; ZVZIP-NEXT:    srli a0, a0, 1
+; ZVZIP-NEXT:    vsetvli a1, zero, e8, m1, ta, ma
+; ZVZIP-NEXT:    vslideup.vx v0, v16, a0
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 64 x i1> @llvm.vector.interleave4.nxv64i1(<vscale x 16 x i1> %a, <vscale x 16 x i1> %b, <vscale x 16 x i1> %c, <vscale x 16 x i1> %d)
   ret <vscale x 64 x i1> %res
 }
 
 define <vscale x 64 x i8> @vector_interleave_nxv64i8_nxv16i8(<vscale x 16 x i8> %a, <vscale x 16 x i8> %b, <vscale x 16 x i8> %c, <vscale x 16 x i8> %d) nounwind {
 ;
-; CHECK-LABEL: vector_interleave_nxv64i8_nxv16i8:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsetvli a1, zero, e8, m2, ta, ma
-; CHECK-NEXT:    vsseg4e8.v v8, (a0)
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    slli a1, a1, 1
-; CHECK-NEXT:    add a2, a0, a1
-; CHECK-NEXT:    add a3, a2, a1
-; CHECK-NEXT:    vl2r.v v12, (a3)
-; CHECK-NEXT:    add a1, a3, a1
-; CHECK-NEXT:    vl2r.v v14, (a1)
-; CHECK-NEXT:    vl2r.v v8, (a0)
-; CHECK-NEXT:    vl2r.v v10, (a2)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv64i8_nxv16i8:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsetvli a1, zero, e8, m2, ta, ma
+; V-NEXT:    vsseg4e8.v v8, (a0)
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    slli a1, a1, 1
+; V-NEXT:    add a2, a0, a1
+; V-NEXT:    add a3, a2, a1
+; V-NEXT:    vl2r.v v12, (a3)
+; V-NEXT:    add a1, a3, a1
+; V-NEXT:    vl2r.v v14, (a1)
+; V-NEXT:    vl2r.v v8, (a0)
+; V-NEXT:    vl2r.v v10, (a2)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv64i8_nxv16i8:
 ; ZVBB:       # %bb.0:
@@ -914,33 +957,42 @@ define <vscale x 64 x i8> @vector_interleave_nxv64i8_nxv16i8(<vscale x 16 x i8> 
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv64i8_nxv16i8:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e8, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v16, v10, v14
+; ZVZIP-NEXT:    vzip.vv v20, v8, v12
+; ZVZIP-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v20, v16
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 64 x i8> @llvm.vector.interleave4.nxv64i8(<vscale x 16 x i8> %a, <vscale x 16 x i8> %b, <vscale x 16 x i8> %c, <vscale x 16 x i8> %d)
   ret <vscale x 64 x i8> %res
 }
 
 define <vscale x 32 x i8> @vector_interleave_nxv32i8_nxv8i8(<vscale x 8 x i8> %a, <vscale x 8 x i8> %b, <vscale x 8 x i8> %c, <vscale x 8 x i8> %d) nounwind {
-; CHECK-LABEL: vector_interleave_nxv32i8_nxv8i8:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 2
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsetvli a1, zero, e8, m1, ta, ma
-; CHECK-NEXT:    vsseg4e8.v v8, (a0)
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    add a2, a0, a1
-; CHECK-NEXT:    add a3, a2, a1
-; CHECK-NEXT:    vl1r.v v10, (a3)
-; CHECK-NEXT:    add a1, a3, a1
-; CHECK-NEXT:    vl1r.v v11, (a1)
-; CHECK-NEXT:    vl1r.v v8, (a0)
-; CHECK-NEXT:    vl1r.v v9, (a2)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 2
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv32i8_nxv8i8:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 2
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsetvli a1, zero, e8, m1, ta, ma
+; V-NEXT:    vsseg4e8.v v8, (a0)
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    add a2, a0, a1
+; V-NEXT:    add a3, a2, a1
+; V-NEXT:    vl1r.v v10, (a3)
+; V-NEXT:    add a1, a3, a1
+; V-NEXT:    vl1r.v v11, (a1)
+; V-NEXT:    vl1r.v v8, (a0)
+; V-NEXT:    vl1r.v v9, (a2)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 2
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv32i8_nxv8i8:
 ; ZVBB:       # %bb.0:
@@ -964,35 +1016,44 @@ define <vscale x 32 x i8> @vector_interleave_nxv32i8_nxv8i8(<vscale x 8 x i8> %a
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv32i8_nxv8i8:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
+; ZVZIP-NEXT:    vzip.vv v12, v9, v11
+; ZVZIP-NEXT:    vzip.vv v14, v8, v10
+; ZVZIP-NEXT:    vsetvli a0, zero, e8, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v14, v12
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 32 x i8> @llvm.vector.interleave4.nxv32i8(<vscale x 8 x i8> %a, <vscale x 8 x i8> %b, <vscale x 8 x i8> %c, <vscale x 8 x i8> %d)
   ret <vscale x 32 x i8> %res
 }
 
 define <vscale x 16 x i32> @vector_interleave_nxv16i32_nxv4i32(<vscale x 4 x i32> %a, <vscale x 4 x i32> %b, <vscale x 4 x i32> %c, <vscale x 4 x i32> %d) nounwind {
 ;
-; CHECK-LABEL: vector_interleave_nxv16i32_nxv4i32:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsetvli a1, zero, e32, m2, ta, ma
-; CHECK-NEXT:    vsseg4e32.v v8, (a0)
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    slli a1, a1, 1
-; CHECK-NEXT:    add a2, a0, a1
-; CHECK-NEXT:    add a3, a2, a1
-; CHECK-NEXT:    vl2re32.v v12, (a3)
-; CHECK-NEXT:    add a1, a3, a1
-; CHECK-NEXT:    vl2re32.v v14, (a1)
-; CHECK-NEXT:    vl2re32.v v8, (a0)
-; CHECK-NEXT:    vl2re32.v v10, (a2)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv16i32_nxv4i32:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsetvli a1, zero, e32, m2, ta, ma
+; V-NEXT:    vsseg4e32.v v8, (a0)
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    slli a1, a1, 1
+; V-NEXT:    add a2, a0, a1
+; V-NEXT:    add a3, a2, a1
+; V-NEXT:    vl2re32.v v12, (a3)
+; V-NEXT:    add a1, a3, a1
+; V-NEXT:    vl2re32.v v14, (a1)
+; V-NEXT:    vl2re32.v v8, (a0)
+; V-NEXT:    vl2re32.v v10, (a2)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv16i32_nxv4i32:
 ; ZVBB:       # %bb.0:
@@ -1017,35 +1078,44 @@ define <vscale x 16 x i32> @vector_interleave_nxv16i32_nxv4i32(<vscale x 4 x i32
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv16i32_nxv4i32:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v16, v10, v14
+; ZVZIP-NEXT:    vzip.vv v20, v8, v12
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v20, v16
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 16 x i32> @llvm.vector.interleave4.nxv4i32(<vscale x 4 x i32> %a, <vscale x 4 x i32> %b, <vscale x 4 x i32> %c, <vscale x 4 x i32> %d)
   ret <vscale x 16 x i32> %res
 }
 
 define <vscale x 8 x i64> @vector_interleave_nxv8i64_nxv2i64(<vscale x 2 x i64> %a, <vscale x 2 x i64> %b, <vscale x 2 x i64> %c, <vscale x 2 x i64> %d) nounwind {
 ;
-; CHECK-LABEL: vector_interleave_nxv8i64_nxv2i64:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsetvli a1, zero, e64, m2, ta, ma
-; CHECK-NEXT:    vsseg4e64.v v8, (a0)
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    slli a1, a1, 1
-; CHECK-NEXT:    add a2, a0, a1
-; CHECK-NEXT:    add a3, a2, a1
-; CHECK-NEXT:    vl2re64.v v12, (a3)
-; CHECK-NEXT:    add a1, a3, a1
-; CHECK-NEXT:    vl2re64.v v14, (a1)
-; CHECK-NEXT:    vl2re64.v v8, (a0)
-; CHECK-NEXT:    vl2re64.v v10, (a2)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv8i64_nxv2i64:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsetvli a1, zero, e64, m2, ta, ma
+; V-NEXT:    vsseg4e64.v v8, (a0)
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    slli a1, a1, 1
+; V-NEXT:    add a2, a0, a1
+; V-NEXT:    add a3, a2, a1
+; V-NEXT:    vl2re64.v v12, (a3)
+; V-NEXT:    add a1, a3, a1
+; V-NEXT:    vl2re64.v v14, (a1)
+; V-NEXT:    vl2re64.v v8, (a0)
+; V-NEXT:    vl2re64.v v10, (a2)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv8i64_nxv2i64:
 ; ZVBB:       # %bb.0:
@@ -1070,6 +1140,15 @@ define <vscale x 8 x i64> @vector_interleave_nxv8i64_nxv2i64(<vscale x 2 x i64> 
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv8i64_nxv2i64:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e64, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v16, v10, v14
+; ZVZIP-NEXT:    vzip.vv v20, v8, v12
+; ZVZIP-NEXT:    vsetvli a0, zero, e64, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v20, v16
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 8 x i64> @llvm.vector.interleave4.nxv8i64(<vscale x 2 x i64> %a, <vscale x 2 x i64> %b, <vscale x 2 x i64> %c, <vscale x 2 x i64> %d)
   ret <vscale x 8 x i64> %res
 }
@@ -1249,13 +1328,16 @@ define <vscale x 80 x i8> @vector_interleave_nxv80i8_nxv16i8(<vscale x 16 x i8> 
 ; RV32-NEXT:    vmv1r.v v26, v20
 ; RV32-NEXT:    vmv1r.v v23, v10
 ; RV32-NEXT:    vmv1r.v v25, v14
-; RV32-NEXT:    addi a0, sp, 64
+; RV32-NEXT:    csrr a0, vlenb
+; RV32-NEXT:    slli a0, a0, 4
+; RV32-NEXT:    add a0, sp, a0
+; RV32-NEXT:    addi a0, a0, 64
 ; RV32-NEXT:    vsseg5e8.v v22, (a0)
 ; RV32-NEXT:    vmv1r.v v18, v11
 ; RV32-NEXT:    vmv1r.v v20, v15
 ; RV32-NEXT:    csrr a1, vlenb
-; RV32-NEXT:    slli a2, a1, 2
-; RV32-NEXT:    add a1, a2, a1
+; RV32-NEXT:    li a2, 21
+; RV32-NEXT:    mul a1, a1, a2
 ; RV32-NEXT:    add a1, sp, a1
 ; RV32-NEXT:    addi a1, a1, 64
 ; RV32-NEXT:    vsseg5e8.v v17, (a1)
@@ -1279,11 +1361,7 @@ define <vscale x 80 x i8> @vector_interleave_nxv80i8_nxv16i8(<vscale x 16 x i8> 
 ; RV32-NEXT:    add a0, a0, a2
 ; RV32-NEXT:    vl1r.v v17, (a0)
 ; RV32-NEXT:    slli a2, a2, 3
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    li a1, 10
-; RV32-NEXT:    mul a0, a0, a1
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 64
+; RV32-NEXT:    addi a0, sp, 64
 ; RV32-NEXT:    add a2, a0, a2
 ; RV32-NEXT:    vs2r.v v16, (a2)
 ; RV32-NEXT:    vs8r.v v8, (a0)
@@ -1315,13 +1393,16 @@ define <vscale x 80 x i8> @vector_interleave_nxv80i8_nxv16i8(<vscale x 16 x i8> 
 ; RV64-NEXT:    vmv1r.v v26, v20
 ; RV64-NEXT:    vmv1r.v v23, v10
 ; RV64-NEXT:    vmv1r.v v25, v14
-; RV64-NEXT:    addi a0, sp, 64
+; RV64-NEXT:    csrr a0, vlenb
+; RV64-NEXT:    slli a0, a0, 4
+; RV64-NEXT:    add a0, sp, a0
+; RV64-NEXT:    addi a0, a0, 64
 ; RV64-NEXT:    vsseg5e8.v v22, (a0)
 ; RV64-NEXT:    vmv1r.v v18, v11
 ; RV64-NEXT:    vmv1r.v v20, v15
 ; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a2, a1, 2
-; RV64-NEXT:    add a1, a2, a1
+; RV64-NEXT:    li a2, 21
+; RV64-NEXT:    mul a1, a1, a2
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 64
 ; RV64-NEXT:    vsseg5e8.v v17, (a1)
@@ -1345,11 +1426,7 @@ define <vscale x 80 x i8> @vector_interleave_nxv80i8_nxv16i8(<vscale x 16 x i8> 
 ; RV64-NEXT:    add a0, a0, a2
 ; RV64-NEXT:    vl1r.v v17, (a0)
 ; RV64-NEXT:    slli a2, a2, 3
-; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    li a1, 10
-; RV64-NEXT:    mul a0, a0, a1
-; RV64-NEXT:    add a0, sp, a0
-; RV64-NEXT:    addi a0, a0, 64
+; RV64-NEXT:    addi a0, sp, 64
 ; RV64-NEXT:    add a2, a0, a2
 ; RV64-NEXT:    vs2r.v v16, (a2)
 ; RV64-NEXT:    vs8r.v v8, (a0)
@@ -1381,13 +1458,16 @@ define <vscale x 80 x i8> @vector_interleave_nxv80i8_nxv16i8(<vscale x 16 x i8> 
 ; ZVBB-RV32-NEXT:    vmv1r.v v26, v20
 ; ZVBB-RV32-NEXT:    vmv1r.v v23, v10
 ; ZVBB-RV32-NEXT:    vmv1r.v v25, v14
-; ZVBB-RV32-NEXT:    addi a0, sp, 64
+; ZVBB-RV32-NEXT:    csrr a0, vlenb
+; ZVBB-RV32-NEXT:    slli a0, a0, 4
+; ZVBB-RV32-NEXT:    add a0, sp, a0
+; ZVBB-RV32-NEXT:    addi a0, a0, 64
 ; ZVBB-RV32-NEXT:    vsseg5e8.v v22, (a0)
 ; ZVBB-RV32-NEXT:    vmv1r.v v18, v11
 ; ZVBB-RV32-NEXT:    vmv1r.v v20, v15
 ; ZVBB-RV32-NEXT:    csrr a1, vlenb
-; ZVBB-RV32-NEXT:    slli a2, a1, 2
-; ZVBB-RV32-NEXT:    add a1, a2, a1
+; ZVBB-RV32-NEXT:    li a2, 21
+; ZVBB-RV32-NEXT:    mul a1, a1, a2
 ; ZVBB-RV32-NEXT:    add a1, sp, a1
 ; ZVBB-RV32-NEXT:    addi a1, a1, 64
 ; ZVBB-RV32-NEXT:    vsseg5e8.v v17, (a1)
@@ -1411,11 +1491,7 @@ define <vscale x 80 x i8> @vector_interleave_nxv80i8_nxv16i8(<vscale x 16 x i8> 
 ; ZVBB-RV32-NEXT:    add a0, a0, a2
 ; ZVBB-RV32-NEXT:    vl1r.v v17, (a0)
 ; ZVBB-RV32-NEXT:    slli a2, a2, 3
-; ZVBB-RV32-NEXT:    csrr a0, vlenb
-; ZVBB-RV32-NEXT:    li a1, 10
-; ZVBB-RV32-NEXT:    mul a0, a0, a1
-; ZVBB-RV32-NEXT:    add a0, sp, a0
-; ZVBB-RV32-NEXT:    addi a0, a0, 64
+; ZVBB-RV32-NEXT:    addi a0, sp, 64
 ; ZVBB-RV32-NEXT:    add a2, a0, a2
 ; ZVBB-RV32-NEXT:    vs2r.v v16, (a2)
 ; ZVBB-RV32-NEXT:    vs8r.v v8, (a0)
@@ -1447,13 +1523,16 @@ define <vscale x 80 x i8> @vector_interleave_nxv80i8_nxv16i8(<vscale x 16 x i8> 
 ; ZVBB-RV64-NEXT:    vmv1r.v v26, v20
 ; ZVBB-RV64-NEXT:    vmv1r.v v23, v10
 ; ZVBB-RV64-NEXT:    vmv1r.v v25, v14
-; ZVBB-RV64-NEXT:    addi a0, sp, 64
+; ZVBB-RV64-NEXT:    csrr a0, vlenb
+; ZVBB-RV64-NEXT:    slli a0, a0, 4
+; ZVBB-RV64-NEXT:    add a0, sp, a0
+; ZVBB-RV64-NEXT:    addi a0, a0, 64
 ; ZVBB-RV64-NEXT:    vsseg5e8.v v22, (a0)
 ; ZVBB-RV64-NEXT:    vmv1r.v v18, v11
 ; ZVBB-RV64-NEXT:    vmv1r.v v20, v15
 ; ZVBB-RV64-NEXT:    csrr a1, vlenb
-; ZVBB-RV64-NEXT:    slli a2, a1, 2
-; ZVBB-RV64-NEXT:    add a1, a2, a1
+; ZVBB-RV64-NEXT:    li a2, 21
+; ZVBB-RV64-NEXT:    mul a1, a1, a2
 ; ZVBB-RV64-NEXT:    add a1, sp, a1
 ; ZVBB-RV64-NEXT:    addi a1, a1, 64
 ; ZVBB-RV64-NEXT:    vsseg5e8.v v17, (a1)
@@ -1477,11 +1556,7 @@ define <vscale x 80 x i8> @vector_interleave_nxv80i8_nxv16i8(<vscale x 16 x i8> 
 ; ZVBB-RV64-NEXT:    add a0, a0, a2
 ; ZVBB-RV64-NEXT:    vl1r.v v17, (a0)
 ; ZVBB-RV64-NEXT:    slli a2, a2, 3
-; ZVBB-RV64-NEXT:    csrr a0, vlenb
-; ZVBB-RV64-NEXT:    li a1, 10
-; ZVBB-RV64-NEXT:    mul a0, a0, a1
-; ZVBB-RV64-NEXT:    add a0, sp, a0
-; ZVBB-RV64-NEXT:    addi a0, a0, 64
+; ZVBB-RV64-NEXT:    addi a0, sp, 64
 ; ZVBB-RV64-NEXT:    add a2, a0, a2
 ; ZVBB-RV64-NEXT:    vs2r.v v16, (a2)
 ; ZVBB-RV64-NEXT:    vs8r.v v8, (a0)
@@ -1513,13 +1588,16 @@ define <vscale x 80 x i8> @vector_interleave_nxv80i8_nxv16i8(<vscale x 16 x i8> 
 ; ZVZIP-NEXT:    vmv1r.v v26, v20
 ; ZVZIP-NEXT:    vmv1r.v v23, v10
 ; ZVZIP-NEXT:    vmv1r.v v25, v14
-; ZVZIP-NEXT:    addi a0, sp, 64
+; ZVZIP-NEXT:    csrr a0, vlenb
+; ZVZIP-NEXT:    slli a0, a0, 4
+; ZVZIP-NEXT:    add a0, sp, a0
+; ZVZIP-NEXT:    addi a0, a0, 64
 ; ZVZIP-NEXT:    vsseg5e8.v v22, (a0)
 ; ZVZIP-NEXT:    vmv1r.v v18, v11
 ; ZVZIP-NEXT:    vmv1r.v v20, v15
 ; ZVZIP-NEXT:    csrr a1, vlenb
-; ZVZIP-NEXT:    slli a2, a1, 2
-; ZVZIP-NEXT:    add a1, a2, a1
+; ZVZIP-NEXT:    li a2, 21
+; ZVZIP-NEXT:    mul a1, a1, a2
 ; ZVZIP-NEXT:    add a1, sp, a1
 ; ZVZIP-NEXT:    addi a1, a1, 64
 ; ZVZIP-NEXT:    vsseg5e8.v v17, (a1)
@@ -1543,11 +1621,7 @@ define <vscale x 80 x i8> @vector_interleave_nxv80i8_nxv16i8(<vscale x 16 x i8> 
 ; ZVZIP-NEXT:    add a0, a0, a2
 ; ZVZIP-NEXT:    vl1r.v v17, (a0)
 ; ZVZIP-NEXT:    slli a2, a2, 3
-; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    li a1, 10
-; ZVZIP-NEXT:    mul a0, a0, a1
-; ZVZIP-NEXT:    add a0, sp, a0
-; ZVZIP-NEXT:    addi a0, a0, 64
+; ZVZIP-NEXT:    addi a0, sp, 64
 ; ZVZIP-NEXT:    add a2, a0, a2
 ; ZVZIP-NEXT:    vs2r.v v16, (a2)
 ; ZVZIP-NEXT:    vs8r.v v8, (a0)
@@ -1644,13 +1718,16 @@ define <vscale x 20 x i32> @vector_interleave_nxv20i32_nxv4i32(<vscale x 4 x i32
 ; RV32-NEXT:    vmv1r.v v26, v20
 ; RV32-NEXT:    vmv1r.v v23, v10
 ; RV32-NEXT:    vmv1r.v v25, v14
-; RV32-NEXT:    addi a0, sp, 64
+; RV32-NEXT:    csrr a0, vlenb
+; RV32-NEXT:    slli a0, a0, 4
+; RV32-NEXT:    add a0, sp, a0
+; RV32-NEXT:    addi a0, a0, 64
 ; RV32-NEXT:    vsseg5e32.v v22, (a0)
 ; RV32-NEXT:    vmv1r.v v18, v11
 ; RV32-NEXT:    vmv1r.v v20, v15
 ; RV32-NEXT:    csrr a1, vlenb
-; RV32-NEXT:    slli a2, a1, 2
-; RV32-NEXT:    add a1, a2, a1
+; RV32-NEXT:    li a2, 21
+; RV32-NEXT:    mul a1, a1, a2
 ; RV32-NEXT:    add a1, sp, a1
 ; RV32-NEXT:    addi a1, a1, 64
 ; RV32-NEXT:    vsseg5e32.v v17, (a1)
@@ -1674,11 +1751,7 @@ define <vscale x 20 x i32> @vector_interleave_nxv20i32_nxv4i32(<vscale x 4 x i32
 ; RV32-NEXT:    add a0, a0, a2
 ; RV32-NEXT:    vl1re32.v v17, (a0)
 ; RV32-NEXT:    slli a2, a2, 3
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    li a1, 10
-; RV32-NEXT:    mul a0, a0, a1
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 64
+; RV32-NEXT:    addi a0, sp, 64
 ; RV32-NEXT:    add a2, a0, a2
 ; RV32-NEXT:    vs2r.v v16, (a2)
 ; RV32-NEXT:    vs8r.v v8, (a0)
@@ -1710,13 +1783,16 @@ define <vscale x 20 x i32> @vector_interleave_nxv20i32_nxv4i32(<vscale x 4 x i32
 ; RV64-NEXT:    vmv1r.v v26, v20
 ; RV64-NEXT:    vmv1r.v v23, v10
 ; RV64-NEXT:    vmv1r.v v25, v14
-; RV64-NEXT:    addi a0, sp, 64
+; RV64-NEXT:    csrr a0, vlenb
+; RV64-NEXT:    slli a0, a0, 4
+; RV64-NEXT:    add a0, sp, a0
+; RV64-NEXT:    addi a0, a0, 64
 ; RV64-NEXT:    vsseg5e32.v v22, (a0)
 ; RV64-NEXT:    vmv1r.v v18, v11
 ; RV64-NEXT:    vmv1r.v v20, v15
 ; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a2, a1, 2
-; RV64-NEXT:    add a1, a2, a1
+; RV64-NEXT:    li a2, 21
+; RV64-NEXT:    mul a1, a1, a2
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 64
 ; RV64-NEXT:    vsseg5e32.v v17, (a1)
@@ -1740,11 +1816,7 @@ define <vscale x 20 x i32> @vector_interleave_nxv20i32_nxv4i32(<vscale x 4 x i32
 ; RV64-NEXT:    add a0, a0, a2
 ; RV64-NEXT:    vl1re32.v v17, (a0)
 ; RV64-NEXT:    slli a2, a2, 3
-; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    li a1, 10
-; RV64-NEXT:    mul a0, a0, a1
-; RV64-NEXT:    add a0, sp, a0
-; RV64-NEXT:    addi a0, a0, 64
+; RV64-NEXT:    addi a0, sp, 64
 ; RV64-NEXT:    add a2, a0, a2
 ; RV64-NEXT:    vs2r.v v16, (a2)
 ; RV64-NEXT:    vs8r.v v8, (a0)
@@ -1776,13 +1848,16 @@ define <vscale x 20 x i32> @vector_interleave_nxv20i32_nxv4i32(<vscale x 4 x i32
 ; ZVBB-RV32-NEXT:    vmv1r.v v26, v20
 ; ZVBB-RV32-NEXT:    vmv1r.v v23, v10
 ; ZVBB-RV32-NEXT:    vmv1r.v v25, v14
-; ZVBB-RV32-NEXT:    addi a0, sp, 64
+; ZVBB-RV32-NEXT:    csrr a0, vlenb
+; ZVBB-RV32-NEXT:    slli a0, a0, 4
+; ZVBB-RV32-NEXT:    add a0, sp, a0
+; ZVBB-RV32-NEXT:    addi a0, a0, 64
 ; ZVBB-RV32-NEXT:    vsseg5e32.v v22, (a0)
 ; ZVBB-RV32-NEXT:    vmv1r.v v18, v11
 ; ZVBB-RV32-NEXT:    vmv1r.v v20, v15
 ; ZVBB-RV32-NEXT:    csrr a1, vlenb
-; ZVBB-RV32-NEXT:    slli a2, a1, 2
-; ZVBB-RV32-NEXT:    add a1, a2, a1
+; ZVBB-RV32-NEXT:    li a2, 21
+; ZVBB-RV32-NEXT:    mul a1, a1, a2
 ; ZVBB-RV32-NEXT:    add a1, sp, a1
 ; ZVBB-RV32-NEXT:    addi a1, a1, 64
 ; ZVBB-RV32-NEXT:    vsseg5e32.v v17, (a1)
@@ -1806,11 +1881,7 @@ define <vscale x 20 x i32> @vector_interleave_nxv20i32_nxv4i32(<vscale x 4 x i32
 ; ZVBB-RV32-NEXT:    add a0, a0, a2
 ; ZVBB-RV32-NEXT:    vl1re32.v v17, (a0)
 ; ZVBB-RV32-NEXT:    slli a2, a2, 3
-; ZVBB-RV32-NEXT:    csrr a0, vlenb
-; ZVBB-RV32-NEXT:    li a1, 10
-; ZVBB-RV32-NEXT:    mul a0, a0, a1
-; ZVBB-RV32-NEXT:    add a0, sp, a0
-; ZVBB-RV32-NEXT:    addi a0, a0, 64
+; ZVBB-RV32-NEXT:    addi a0, sp, 64
 ; ZVBB-RV32-NEXT:    add a2, a0, a2
 ; ZVBB-RV32-NEXT:    vs2r.v v16, (a2)
 ; ZVBB-RV32-NEXT:    vs8r.v v8, (a0)
@@ -1842,13 +1913,16 @@ define <vscale x 20 x i32> @vector_interleave_nxv20i32_nxv4i32(<vscale x 4 x i32
 ; ZVBB-RV64-NEXT:    vmv1r.v v26, v20
 ; ZVBB-RV64-NEXT:    vmv1r.v v23, v10
 ; ZVBB-RV64-NEXT:    vmv1r.v v25, v14
-; ZVBB-RV64-NEXT:    addi a0, sp, 64
+; ZVBB-RV64-NEXT:    csrr a0, vlenb
+; ZVBB-RV64-NEXT:    slli a0, a0, 4
+; ZVBB-RV64-NEXT:    add a0, sp, a0
+; ZVBB-RV64-NEXT:    addi a0, a0, 64
 ; ZVBB-RV64-NEXT:    vsseg5e32.v v22, (a0)
 ; ZVBB-RV64-NEXT:    vmv1r.v v18, v11
 ; ZVBB-RV64-NEXT:    vmv1r.v v20, v15
 ; ZVBB-RV64-NEXT:    csrr a1, vlenb
-; ZVBB-RV64-NEXT:    slli a2, a1, 2
-; ZVBB-RV64-NEXT:    add a1, a2, a1
+; ZVBB-RV64-NEXT:    li a2, 21
+; ZVBB-RV64-NEXT:    mul a1, a1, a2
 ; ZVBB-RV64-NEXT:    add a1, sp, a1
 ; ZVBB-RV64-NEXT:    addi a1, a1, 64
 ; ZVBB-RV64-NEXT:    vsseg5e32.v v17, (a1)
@@ -1872,11 +1946,7 @@ define <vscale x 20 x i32> @vector_interleave_nxv20i32_nxv4i32(<vscale x 4 x i32
 ; ZVBB-RV64-NEXT:    add a0, a0, a2
 ; ZVBB-RV64-NEXT:    vl1re32.v v17, (a0)
 ; ZVBB-RV64-NEXT:    slli a2, a2, 3
-; ZVBB-RV64-NEXT:    csrr a0, vlenb
-; ZVBB-RV64-NEXT:    li a1, 10
-; ZVBB-RV64-NEXT:    mul a0, a0, a1
-; ZVBB-RV64-NEXT:    add a0, sp, a0
-; ZVBB-RV64-NEXT:    addi a0, a0, 64
+; ZVBB-RV64-NEXT:    addi a0, sp, 64
 ; ZVBB-RV64-NEXT:    add a2, a0, a2
 ; ZVBB-RV64-NEXT:    vs2r.v v16, (a2)
 ; ZVBB-RV64-NEXT:    vs8r.v v8, (a0)
@@ -1908,13 +1978,16 @@ define <vscale x 20 x i32> @vector_interleave_nxv20i32_nxv4i32(<vscale x 4 x i32
 ; ZVZIP-NEXT:    vmv1r.v v26, v20
 ; ZVZIP-NEXT:    vmv1r.v v23, v10
 ; ZVZIP-NEXT:    vmv1r.v v25, v14
-; ZVZIP-NEXT:    addi a0, sp, 64
+; ZVZIP-NEXT:    csrr a0, vlenb
+; ZVZIP-NEXT:    slli a0, a0, 4
+; ZVZIP-NEXT:    add a0, sp, a0
+; ZVZIP-NEXT:    addi a0, a0, 64
 ; ZVZIP-NEXT:    vsseg5e32.v v22, (a0)
 ; ZVZIP-NEXT:    vmv1r.v v18, v11
 ; ZVZIP-NEXT:    vmv1r.v v20, v15
 ; ZVZIP-NEXT:    csrr a1, vlenb
-; ZVZIP-NEXT:    slli a2, a1, 2
-; ZVZIP-NEXT:    add a1, a2, a1
+; ZVZIP-NEXT:    li a2, 21
+; ZVZIP-NEXT:    mul a1, a1, a2
 ; ZVZIP-NEXT:    add a1, sp, a1
 ; ZVZIP-NEXT:    addi a1, a1, 64
 ; ZVZIP-NEXT:    vsseg5e32.v v17, (a1)
@@ -1938,11 +2011,7 @@ define <vscale x 20 x i32> @vector_interleave_nxv20i32_nxv4i32(<vscale x 4 x i32
 ; ZVZIP-NEXT:    add a0, a0, a2
 ; ZVZIP-NEXT:    vl1re32.v v17, (a0)
 ; ZVZIP-NEXT:    slli a2, a2, 3
-; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    li a1, 10
-; ZVZIP-NEXT:    mul a0, a0, a1
-; ZVZIP-NEXT:    add a0, sp, a0
-; ZVZIP-NEXT:    addi a0, a0, 64
+; ZVZIP-NEXT:    addi a0, sp, 64
 ; ZVZIP-NEXT:    add a2, a0, a2
 ; ZVZIP-NEXT:    vs2r.v v16, (a2)
 ; ZVZIP-NEXT:    vs8r.v v8, (a0)
@@ -1980,13 +2049,16 @@ define <vscale x 10 x i64> @vector_interleave_nxv10i64_nxv2i64(<vscale x 2 x i64
 ; RV32-NEXT:    vmv1r.v v26, v20
 ; RV32-NEXT:    vmv1r.v v23, v10
 ; RV32-NEXT:    vmv1r.v v25, v14
-; RV32-NEXT:    addi a0, sp, 64
+; RV32-NEXT:    csrr a0, vlenb
+; RV32-NEXT:    slli a0, a0, 4
+; RV32-NEXT:    add a0, sp, a0
+; RV32-NEXT:    addi a0, a0, 64
 ; RV32-NEXT:    vsseg5e64.v v22, (a0)
 ; RV32-NEXT:    vmv1r.v v18, v11
 ; RV32-NEXT:    vmv1r.v v20, v15
 ; RV32-NEXT:    csrr a1, vlenb
-; RV32-NEXT:    slli a2, a1, 2
-; RV32-NEXT:    add a1, a2, a1
+; RV32-NEXT:    li a2, 21
+; RV32-NEXT:    mul a1, a1, a2
 ; RV32-NEXT:    add a1, sp, a1
 ; RV32-NEXT:    addi a1, a1, 64
 ; RV32-NEXT:    vsseg5e64.v v17, (a1)
@@ -2010,11 +2082,7 @@ define <vscale x 10 x i64> @vector_interleave_nxv10i64_nxv2i64(<vscale x 2 x i64
 ; RV32-NEXT:    add a0, a0, a2
 ; RV32-NEXT:    vl1re64.v v17, (a0)
 ; RV32-NEXT:    slli a2, a2, 3
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    li a1, 10
-; RV32-NEXT:    mul a0, a0, a1
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 64
+; RV32-NEXT:    addi a0, sp, 64
 ; RV32-NEXT:    add a2, a0, a2
 ; RV32-NEXT:    vs2r.v v16, (a2)
 ; RV32-NEXT:    vs8r.v v8, (a0)
@@ -2046,13 +2114,16 @@ define <vscale x 10 x i64> @vector_interleave_nxv10i64_nxv2i64(<vscale x 2 x i64
 ; RV64-NEXT:    vmv1r.v v26, v20
 ; RV64-NEXT:    vmv1r.v v23, v10
 ; RV64-NEXT:    vmv1r.v v25, v14
-; RV64-NEXT:    addi a0, sp, 64
+; RV64-NEXT:    csrr a0, vlenb
+; RV64-NEXT:    slli a0, a0, 4
+; RV64-NEXT:    add a0, sp, a0
+; RV64-NEXT:    addi a0, a0, 64
 ; RV64-NEXT:    vsseg5e64.v v22, (a0)
 ; RV64-NEXT:    vmv1r.v v18, v11
 ; RV64-NEXT:    vmv1r.v v20, v15
 ; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a2, a1, 2
-; RV64-NEXT:    add a1, a2, a1
+; RV64-NEXT:    li a2, 21
+; RV64-NEXT:    mul a1, a1, a2
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 64
 ; RV64-NEXT:    vsseg5e64.v v17, (a1)
@@ -2076,11 +2147,7 @@ define <vscale x 10 x i64> @vector_interleave_nxv10i64_nxv2i64(<vscale x 2 x i64
 ; RV64-NEXT:    add a0, a0, a2
 ; RV64-NEXT:    vl1re64.v v17, (a0)
 ; RV64-NEXT:    slli a2, a2, 3
-; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    li a1, 10
-; RV64-NEXT:    mul a0, a0, a1
-; RV64-NEXT:    add a0, sp, a0
-; RV64-NEXT:    addi a0, a0, 64
+; RV64-NEXT:    addi a0, sp, 64
 ; RV64-NEXT:    add a2, a0, a2
 ; RV64-NEXT:    vs2r.v v16, (a2)
 ; RV64-NEXT:    vs8r.v v8, (a0)
@@ -2112,13 +2179,16 @@ define <vscale x 10 x i64> @vector_interleave_nxv10i64_nxv2i64(<vscale x 2 x i64
 ; ZVBB-RV32-NEXT:    vmv1r.v v26, v20
 ; ZVBB-RV32-NEXT:    vmv1r.v v23, v10
 ; ZVBB-RV32-NEXT:    vmv1r.v v25, v14
-; ZVBB-RV32-NEXT:    addi a0, sp, 64
+; ZVBB-RV32-NEXT:    csrr a0, vlenb
+; ZVBB-RV32-NEXT:    slli a0, a0, 4
+; ZVBB-RV32-NEXT:    add a0, sp, a0
+; ZVBB-RV32-NEXT:    addi a0, a0, 64
 ; ZVBB-RV32-NEXT:    vsseg5e64.v v22, (a0)
 ; ZVBB-RV32-NEXT:    vmv1r.v v18, v11
 ; ZVBB-RV32-NEXT:    vmv1r.v v20, v15
 ; ZVBB-RV32-NEXT:    csrr a1, vlenb
-; ZVBB-RV32-NEXT:    slli a2, a1, 2
-; ZVBB-RV32-NEXT:    add a1, a2, a1
+; ZVBB-RV32-NEXT:    li a2, 21
+; ZVBB-RV32-NEXT:    mul a1, a1, a2
 ; ZVBB-RV32-NEXT:    add a1, sp, a1
 ; ZVBB-RV32-NEXT:    addi a1, a1, 64
 ; ZVBB-RV32-NEXT:    vsseg5e64.v v17, (a1)
@@ -2142,11 +2212,7 @@ define <vscale x 10 x i64> @vector_interleave_nxv10i64_nxv2i64(<vscale x 2 x i64
 ; ZVBB-RV32-NEXT:    add a0, a0, a2
 ; ZVBB-RV32-NEXT:    vl1re64.v v17, (a0)
 ; ZVBB-RV32-NEXT:    slli a2, a2, 3
-; ZVBB-RV32-NEXT:    csrr a0, vlenb
-; ZVBB-RV32-NEXT:    li a1, 10
-; ZVBB-RV32-NEXT:    mul a0, a0, a1
-; ZVBB-RV32-NEXT:    add a0, sp, a0
-; ZVBB-RV32-NEXT:    addi a0, a0, 64
+; ZVBB-RV32-NEXT:    addi a0, sp, 64
 ; ZVBB-RV32-NEXT:    add a2, a0, a2
 ; ZVBB-RV32-NEXT:    vs2r.v v16, (a2)
 ; ZVBB-RV32-NEXT:    vs8r.v v8, (a0)
@@ -2178,13 +2244,16 @@ define <vscale x 10 x i64> @vector_interleave_nxv10i64_nxv2i64(<vscale x 2 x i64
 ; ZVBB-RV64-NEXT:    vmv1r.v v26, v20
 ; ZVBB-RV64-NEXT:    vmv1r.v v23, v10
 ; ZVBB-RV64-NEXT:    vmv1r.v v25, v14
-; ZVBB-RV64-NEXT:    addi a0, sp, 64
+; ZVBB-RV64-NEXT:    csrr a0, vlenb
+; ZVBB-RV64-NEXT:    slli a0, a0, 4
+; ZVBB-RV64-NEXT:    add a0, sp, a0
+; ZVBB-RV64-NEXT:    addi a0, a0, 64
 ; ZVBB-RV64-NEXT:    vsseg5e64.v v22, (a0)
 ; ZVBB-RV64-NEXT:    vmv1r.v v18, v11
 ; ZVBB-RV64-NEXT:    vmv1r.v v20, v15
 ; ZVBB-RV64-NEXT:    csrr a1, vlenb
-; ZVBB-RV64-NEXT:    slli a2, a1, 2
-; ZVBB-RV64-NEXT:    add a1, a2, a1
+; ZVBB-RV64-NEXT:    li a2, 21
+; ZVBB-RV64-NEXT:    mul a1, a1, a2
 ; ZVBB-RV64-NEXT:    add a1, sp, a1
 ; ZVBB-RV64-NEXT:    addi a1, a1, 64
 ; ZVBB-RV64-NEXT:    vsseg5e64.v v17, (a1)
@@ -2208,11 +2277,7 @@ define <vscale x 10 x i64> @vector_interleave_nxv10i64_nxv2i64(<vscale x 2 x i64
 ; ZVBB-RV64-NEXT:    add a0, a0, a2
 ; ZVBB-RV64-NEXT:    vl1re64.v v17, (a0)
 ; ZVBB-RV64-NEXT:    slli a2, a2, 3
-; ZVBB-RV64-NEXT:    csrr a0, vlenb
-; ZVBB-RV64-NEXT:    li a1, 10
-; ZVBB-RV64-NEXT:    mul a0, a0, a1
-; ZVBB-RV64-NEXT:    add a0, sp, a0
-; ZVBB-RV64-NEXT:    addi a0, a0, 64
+; ZVBB-RV64-NEXT:    addi a0, sp, 64
 ; ZVBB-RV64-NEXT:    add a2, a0, a2
 ; ZVBB-RV64-NEXT:    vs2r.v v16, (a2)
 ; ZVBB-RV64-NEXT:    vs8r.v v8, (a0)
@@ -2244,13 +2309,16 @@ define <vscale x 10 x i64> @vector_interleave_nxv10i64_nxv2i64(<vscale x 2 x i64
 ; ZVZIP-NEXT:    vmv1r.v v26, v20
 ; ZVZIP-NEXT:    vmv1r.v v23, v10
 ; ZVZIP-NEXT:    vmv1r.v v25, v14
-; ZVZIP-NEXT:    addi a0, sp, 64
+; ZVZIP-NEXT:    csrr a0, vlenb
+; ZVZIP-NEXT:    slli a0, a0, 4
+; ZVZIP-NEXT:    add a0, sp, a0
+; ZVZIP-NEXT:    addi a0, a0, 64
 ; ZVZIP-NEXT:    vsseg5e64.v v22, (a0)
 ; ZVZIP-NEXT:    vmv1r.v v18, v11
 ; ZVZIP-NEXT:    vmv1r.v v20, v15
 ; ZVZIP-NEXT:    csrr a1, vlenb
-; ZVZIP-NEXT:    slli a2, a1, 2
-; ZVZIP-NEXT:    add a1, a2, a1
+; ZVZIP-NEXT:    li a2, 21
+; ZVZIP-NEXT:    mul a1, a1, a2
 ; ZVZIP-NEXT:    add a1, sp, a1
 ; ZVZIP-NEXT:    addi a1, a1, 64
 ; ZVZIP-NEXT:    vsseg5e64.v v17, (a1)
@@ -2274,11 +2342,7 @@ define <vscale x 10 x i64> @vector_interleave_nxv10i64_nxv2i64(<vscale x 2 x i64
 ; ZVZIP-NEXT:    add a0, a0, a2
 ; ZVZIP-NEXT:    vl1re64.v v17, (a0)
 ; ZVZIP-NEXT:    slli a2, a2, 3
-; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    li a1, 10
-; ZVZIP-NEXT:    mul a0, a0, a1
-; ZVZIP-NEXT:    add a0, sp, a0
-; ZVZIP-NEXT:    addi a0, a0, 64
+; ZVZIP-NEXT:    addi a0, sp, 64
 ; ZVZIP-NEXT:    add a2, a0, a2
 ; ZVZIP-NEXT:    vs2r.v v16, (a2)
 ; ZVZIP-NEXT:    vs8r.v v8, (a0)
@@ -2490,7 +2554,7 @@ define <vscale x 96 x i8> @vector_interleave_nxv96i8_nxv16i8(<vscale x 16 x i8> 
 ; RV32-NEXT:    vmv1r.v v25, v17
 ; RV32-NEXT:    vmv1r.v v26, v19
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    li a1, 6
+; RV32-NEXT:    li a1, 22
 ; RV32-NEXT:    mul a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 64
@@ -2500,7 +2564,10 @@ define <vscale x 96 x i8> @vector_interleave_nxv96i8_nxv16i8(<vscale x 16 x i8> 
 ; RV32-NEXT:    vmv1r.v v23, v14
 ; RV32-NEXT:    vmv1r.v v24, v16
 ; RV32-NEXT:    vmv1r.v v25, v18
-; RV32-NEXT:    addi a1, sp, 64
+; RV32-NEXT:    csrr a1, vlenb
+; RV32-NEXT:    slli a1, a1, 4
+; RV32-NEXT:    add a1, sp, a1
+; RV32-NEXT:    addi a1, a1, 64
 ; RV32-NEXT:    vsseg6e8.v v20, (a1)
 ; RV32-NEXT:    vl1r.v v14, (a0)
 ; RV32-NEXT:    csrr a2, vlenb
@@ -2526,11 +2593,7 @@ define <vscale x 96 x i8> @vector_interleave_nxv96i8_nxv16i8(<vscale x 16 x i8> 
 ; RV32-NEXT:    vl1r.v v16, (a0)
 ; RV32-NEXT:    vl1r.v v17, (a1)
 ; RV32-NEXT:    slli a2, a2, 3
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    li a1, 12
-; RV32-NEXT:    mul a0, a0, a1
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 64
+; RV32-NEXT:    addi a0, sp, 64
 ; RV32-NEXT:    add a2, a0, a2
 ; RV32-NEXT:    vs4r.v v16, (a2)
 ; RV32-NEXT:    vs8r.v v8, (a0)
@@ -2561,7 +2624,7 @@ define <vscale x 96 x i8> @vector_interleave_nxv96i8_nxv16i8(<vscale x 16 x i8> 
 ; RV64-NEXT:    vmv1r.v v25, v17
 ; RV64-NEXT:    vmv1r.v v26, v19
 ; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    li a1, 6
+; RV64-NEXT:    li a1, 22
 ; RV64-NEXT:    mul a0, a0, a1
 ; RV64-NEXT:    add a0, sp, a0
 ; RV64-NEXT:    addi a0, a0, 64
@@ -2571,7 +2634,10 @@ define <vscale x 96 x i8> @vector_interleave_nxv96i8_nxv16i8(<vscale x 16 x i8> 
 ; RV64-NEXT:    vmv1r.v v23, v14
 ; RV64-NEXT:    vmv1r.v v24, v16
 ; RV64-NEXT:    vmv1r.v v25, v18
-; RV64-NEXT:    addi a1, sp, 64
+; RV64-NEXT:    csrr a1, vlenb
+; RV64-NEXT:    slli a1, a1, 4
+; RV64-NEXT:    add a1, sp, a1
+; RV64-NEXT:    addi a1, a1, 64
 ; RV64-NEXT:    vsseg6e8.v v20, (a1)
 ; RV64-NEXT:    vl1r.v v14, (a0)
 ; RV64-NEXT:    csrr a2, vlenb
@@ -2597,11 +2663,7 @@ define <vscale x 96 x i8> @vector_interleave_nxv96i8_nxv16i8(<vscale x 16 x i8> 
 ; RV64-NEXT:    vl1r.v v16, (a0)
 ; RV64-NEXT:    vl1r.v v17, (a1)
 ; RV64-NEXT:    slli a2, a2, 3
-; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    li a1, 12
-; RV64-NEXT:    mul a0, a0, a1
-; RV64-NEXT:    add a0, sp, a0
-; RV64-NEXT:    addi a0, a0, 64
+; RV64-NEXT:    addi a0, sp, 64
 ; RV64-NEXT:    add a2, a0, a2
 ; RV64-NEXT:    vs4r.v v16, (a2)
 ; RV64-NEXT:    vs8r.v v8, (a0)
@@ -2632,7 +2694,7 @@ define <vscale x 96 x i8> @vector_interleave_nxv96i8_nxv16i8(<vscale x 16 x i8> 
 ; ZVBB-RV32-NEXT:    vmv1r.v v25, v17
 ; ZVBB-RV32-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV32-NEXT:    csrr a0, vlenb
-; ZVBB-RV32-NEXT:    li a1, 6
+; ZVBB-RV32-NEXT:    li a1, 22
 ; ZVBB-RV32-NEXT:    mul a0, a0, a1
 ; ZVBB-RV32-NEXT:    add a0, sp, a0
 ; ZVBB-RV32-NEXT:    addi a0, a0, 64
@@ -2642,7 +2704,10 @@ define <vscale x 96 x i8> @vector_interleave_nxv96i8_nxv16i8(<vscale x 16 x i8> 
 ; ZVBB-RV32-NEXT:    vmv1r.v v23, v14
 ; ZVBB-RV32-NEXT:    vmv1r.v v24, v16
 ; ZVBB-RV32-NEXT:    vmv1r.v v25, v18
-; ZVBB-RV32-NEXT:    addi a1, sp, 64
+; ZVBB-RV32-NEXT:    csrr a1, vlenb
+; ZVBB-RV32-NEXT:    slli a1, a1, 4
+; ZVBB-RV32-NEXT:    add a1, sp, a1
+; ZVBB-RV32-NEXT:    addi a1, a1, 64
 ; ZVBB-RV32-NEXT:    vsseg6e8.v v20, (a1)
 ; ZVBB-RV32-NEXT:    vl1r.v v14, (a0)
 ; ZVBB-RV32-NEXT:    csrr a2, vlenb
@@ -2668,11 +2733,7 @@ define <vscale x 96 x i8> @vector_interleave_nxv96i8_nxv16i8(<vscale x 16 x i8> 
 ; ZVBB-RV32-NEXT:    vl1r.v v16, (a0)
 ; ZVBB-RV32-NEXT:    vl1r.v v17, (a1)
 ; ZVBB-RV32-NEXT:    slli a2, a2, 3
-; ZVBB-RV32-NEXT:    csrr a0, vlenb
-; ZVBB-RV32-NEXT:    li a1, 12
-; ZVBB-RV32-NEXT:    mul a0, a0, a1
-; ZVBB-RV32-NEXT:    add a0, sp, a0
-; ZVBB-RV32-NEXT:    addi a0, a0, 64
+; ZVBB-RV32-NEXT:    addi a0, sp, 64
 ; ZVBB-RV32-NEXT:    add a2, a0, a2
 ; ZVBB-RV32-NEXT:    vs4r.v v16, (a2)
 ; ZVBB-RV32-NEXT:    vs8r.v v8, (a0)
@@ -2703,7 +2764,7 @@ define <vscale x 96 x i8> @vector_interleave_nxv96i8_nxv16i8(<vscale x 16 x i8> 
 ; ZVBB-RV64-NEXT:    vmv1r.v v25, v17
 ; ZVBB-RV64-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV64-NEXT:    csrr a0, vlenb
-; ZVBB-RV64-NEXT:    li a1, 6
+; ZVBB-RV64-NEXT:    li a1, 22
 ; ZVBB-RV64-NEXT:    mul a0, a0, a1
 ; ZVBB-RV64-NEXT:    add a0, sp, a0
 ; ZVBB-RV64-NEXT:    addi a0, a0, 64
@@ -2713,7 +2774,10 @@ define <vscale x 96 x i8> @vector_interleave_nxv96i8_nxv16i8(<vscale x 16 x i8> 
 ; ZVBB-RV64-NEXT:    vmv1r.v v23, v14
 ; ZVBB-RV64-NEXT:    vmv1r.v v24, v16
 ; ZVBB-RV64-NEXT:    vmv1r.v v25, v18
-; ZVBB-RV64-NEXT:    addi a1, sp, 64
+; ZVBB-RV64-NEXT:    csrr a1, vlenb
+; ZVBB-RV64-NEXT:    slli a1, a1, 4
+; ZVBB-RV64-NEXT:    add a1, sp, a1
+; ZVBB-RV64-NEXT:    addi a1, a1, 64
 ; ZVBB-RV64-NEXT:    vsseg6e8.v v20, (a1)
 ; ZVBB-RV64-NEXT:    vl1r.v v14, (a0)
 ; ZVBB-RV64-NEXT:    csrr a2, vlenb
@@ -2739,11 +2803,7 @@ define <vscale x 96 x i8> @vector_interleave_nxv96i8_nxv16i8(<vscale x 16 x i8> 
 ; ZVBB-RV64-NEXT:    vl1r.v v16, (a0)
 ; ZVBB-RV64-NEXT:    vl1r.v v17, (a1)
 ; ZVBB-RV64-NEXT:    slli a2, a2, 3
-; ZVBB-RV64-NEXT:    csrr a0, vlenb
-; ZVBB-RV64-NEXT:    li a1, 12
-; ZVBB-RV64-NEXT:    mul a0, a0, a1
-; ZVBB-RV64-NEXT:    add a0, sp, a0
-; ZVBB-RV64-NEXT:    addi a0, a0, 64
+; ZVBB-RV64-NEXT:    addi a0, sp, 64
 ; ZVBB-RV64-NEXT:    add a2, a0, a2
 ; ZVBB-RV64-NEXT:    vs4r.v v16, (a2)
 ; ZVBB-RV64-NEXT:    vs8r.v v8, (a0)
@@ -2774,7 +2834,7 @@ define <vscale x 96 x i8> @vector_interleave_nxv96i8_nxv16i8(<vscale x 16 x i8> 
 ; ZVZIP-NEXT:    vmv1r.v v25, v17
 ; ZVZIP-NEXT:    vmv1r.v v26, v19
 ; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    li a1, 6
+; ZVZIP-NEXT:    li a1, 22
 ; ZVZIP-NEXT:    mul a0, a0, a1
 ; ZVZIP-NEXT:    add a0, sp, a0
 ; ZVZIP-NEXT:    addi a0, a0, 64
@@ -2784,7 +2844,10 @@ define <vscale x 96 x i8> @vector_interleave_nxv96i8_nxv16i8(<vscale x 16 x i8> 
 ; ZVZIP-NEXT:    vmv1r.v v23, v14
 ; ZVZIP-NEXT:    vmv1r.v v24, v16
 ; ZVZIP-NEXT:    vmv1r.v v25, v18
-; ZVZIP-NEXT:    addi a1, sp, 64
+; ZVZIP-NEXT:    csrr a1, vlenb
+; ZVZIP-NEXT:    slli a1, a1, 4
+; ZVZIP-NEXT:    add a1, sp, a1
+; ZVZIP-NEXT:    addi a1, a1, 64
 ; ZVZIP-NEXT:    vsseg6e8.v v20, (a1)
 ; ZVZIP-NEXT:    vl1r.v v14, (a0)
 ; ZVZIP-NEXT:    csrr a2, vlenb
@@ -2810,11 +2873,7 @@ define <vscale x 96 x i8> @vector_interleave_nxv96i8_nxv16i8(<vscale x 16 x i8> 
 ; ZVZIP-NEXT:    vl1r.v v16, (a0)
 ; ZVZIP-NEXT:    vl1r.v v17, (a1)
 ; ZVZIP-NEXT:    slli a2, a2, 3
-; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    li a1, 12
-; ZVZIP-NEXT:    mul a0, a0, a1
-; ZVZIP-NEXT:    add a0, sp, a0
-; ZVZIP-NEXT:    addi a0, a0, 64
+; ZVZIP-NEXT:    addi a0, sp, 64
 ; ZVZIP-NEXT:    add a2, a0, a2
 ; ZVZIP-NEXT:    vs4r.v v16, (a2)
 ; ZVZIP-NEXT:    vs8r.v v8, (a0)
@@ -2912,7 +2971,7 @@ define <vscale x 24 x i32> @vector_interleave_nxv24i32_nxv4i32(<vscale x 4 x i32
 ; RV32-NEXT:    vmv1r.v v25, v17
 ; RV32-NEXT:    vmv1r.v v26, v19
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    li a1, 6
+; RV32-NEXT:    li a1, 22
 ; RV32-NEXT:    mul a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 64
@@ -2922,7 +2981,10 @@ define <vscale x 24 x i32> @vector_interleave_nxv24i32_nxv4i32(<vscale x 4 x i32
 ; RV32-NEXT:    vmv1r.v v23, v14
 ; RV32-NEXT:    vmv1r.v v24, v16
 ; RV32-NEXT:    vmv1r.v v25, v18
-; RV32-NEXT:    addi a1, sp, 64
+; RV32-NEXT:    csrr a1, vlenb
+; RV32-NEXT:    slli a1, a1, 4
+; RV32-NEXT:    add a1, sp, a1
+; RV32-NEXT:    addi a1, a1, 64
 ; RV32-NEXT:    vsseg6e32.v v20, (a1)
 ; RV32-NEXT:    vl1re32.v v14, (a0)
 ; RV32-NEXT:    csrr a2, vlenb
@@ -2948,11 +3010,7 @@ define <vscale x 24 x i32> @vector_interleave_nxv24i32_nxv4i32(<vscale x 4 x i32
 ; RV32-NEXT:    vl1re32.v v16, (a0)
 ; RV32-NEXT:    vl1re32.v v17, (a1)
 ; RV32-NEXT:    slli a2, a2, 3
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    li a1, 12
-; RV32-NEXT:    mul a0, a0, a1
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 64
+; RV32-NEXT:    addi a0, sp, 64
 ; RV32-NEXT:    add a2, a0, a2
 ; RV32-NEXT:    vs4r.v v16, (a2)
 ; RV32-NEXT:    vs8r.v v8, (a0)
@@ -2983,7 +3041,7 @@ define <vscale x 24 x i32> @vector_interleave_nxv24i32_nxv4i32(<vscale x 4 x i32
 ; RV64-NEXT:    vmv1r.v v25, v17
 ; RV64-NEXT:    vmv1r.v v26, v19
 ; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    li a1, 6
+; RV64-NEXT:    li a1, 22
 ; RV64-NEXT:    mul a0, a0, a1
 ; RV64-NEXT:    add a0, sp, a0
 ; RV64-NEXT:    addi a0, a0, 64
@@ -2993,7 +3051,10 @@ define <vscale x 24 x i32> @vector_interleave_nxv24i32_nxv4i32(<vscale x 4 x i32
 ; RV64-NEXT:    vmv1r.v v23, v14
 ; RV64-NEXT:    vmv1r.v v24, v16
 ; RV64-NEXT:    vmv1r.v v25, v18
-; RV64-NEXT:    addi a1, sp, 64
+; RV64-NEXT:    csrr a1, vlenb
+; RV64-NEXT:    slli a1, a1, 4
+; RV64-NEXT:    add a1, sp, a1
+; RV64-NEXT:    addi a1, a1, 64
 ; RV64-NEXT:    vsseg6e32.v v20, (a1)
 ; RV64-NEXT:    vl1re32.v v14, (a0)
 ; RV64-NEXT:    csrr a2, vlenb
@@ -3019,11 +3080,7 @@ define <vscale x 24 x i32> @vector_interleave_nxv24i32_nxv4i32(<vscale x 4 x i32
 ; RV64-NEXT:    vl1re32.v v16, (a0)
 ; RV64-NEXT:    vl1re32.v v17, (a1)
 ; RV64-NEXT:    slli a2, a2, 3
-; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    li a1, 12
-; RV64-NEXT:    mul a0, a0, a1
-; RV64-NEXT:    add a0, sp, a0
-; RV64-NEXT:    addi a0, a0, 64
+; RV64-NEXT:    addi a0, sp, 64
 ; RV64-NEXT:    add a2, a0, a2
 ; RV64-NEXT:    vs4r.v v16, (a2)
 ; RV64-NEXT:    vs8r.v v8, (a0)
@@ -3054,7 +3111,7 @@ define <vscale x 24 x i32> @vector_interleave_nxv24i32_nxv4i32(<vscale x 4 x i32
 ; ZVBB-RV32-NEXT:    vmv1r.v v25, v17
 ; ZVBB-RV32-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV32-NEXT:    csrr a0, vlenb
-; ZVBB-RV32-NEXT:    li a1, 6
+; ZVBB-RV32-NEXT:    li a1, 22
 ; ZVBB-RV32-NEXT:    mul a0, a0, a1
 ; ZVBB-RV32-NEXT:    add a0, sp, a0
 ; ZVBB-RV32-NEXT:    addi a0, a0, 64
@@ -3064,7 +3121,10 @@ define <vscale x 24 x i32> @vector_interleave_nxv24i32_nxv4i32(<vscale x 4 x i32
 ; ZVBB-RV32-NEXT:    vmv1r.v v23, v14
 ; ZVBB-RV32-NEXT:    vmv1r.v v24, v16
 ; ZVBB-RV32-NEXT:    vmv1r.v v25, v18
-; ZVBB-RV32-NEXT:    addi a1, sp, 64
+; ZVBB-RV32-NEXT:    csrr a1, vlenb
+; ZVBB-RV32-NEXT:    slli a1, a1, 4
+; ZVBB-RV32-NEXT:    add a1, sp, a1
+; ZVBB-RV32-NEXT:    addi a1, a1, 64
 ; ZVBB-RV32-NEXT:    vsseg6e32.v v20, (a1)
 ; ZVBB-RV32-NEXT:    vl1re32.v v14, (a0)
 ; ZVBB-RV32-NEXT:    csrr a2, vlenb
@@ -3090,11 +3150,7 @@ define <vscale x 24 x i32> @vector_interleave_nxv24i32_nxv4i32(<vscale x 4 x i32
 ; ZVBB-RV32-NEXT:    vl1re32.v v16, (a0)
 ; ZVBB-RV32-NEXT:    vl1re32.v v17, (a1)
 ; ZVBB-RV32-NEXT:    slli a2, a2, 3
-; ZVBB-RV32-NEXT:    csrr a0, vlenb
-; ZVBB-RV32-NEXT:    li a1, 12
-; ZVBB-RV32-NEXT:    mul a0, a0, a1
-; ZVBB-RV32-NEXT:    add a0, sp, a0
-; ZVBB-RV32-NEXT:    addi a0, a0, 64
+; ZVBB-RV32-NEXT:    addi a0, sp, 64
 ; ZVBB-RV32-NEXT:    add a2, a0, a2
 ; ZVBB-RV32-NEXT:    vs4r.v v16, (a2)
 ; ZVBB-RV32-NEXT:    vs8r.v v8, (a0)
@@ -3125,7 +3181,7 @@ define <vscale x 24 x i32> @vector_interleave_nxv24i32_nxv4i32(<vscale x 4 x i32
 ; ZVBB-RV64-NEXT:    vmv1r.v v25, v17
 ; ZVBB-RV64-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV64-NEXT:    csrr a0, vlenb
-; ZVBB-RV64-NEXT:    li a1, 6
+; ZVBB-RV64-NEXT:    li a1, 22
 ; ZVBB-RV64-NEXT:    mul a0, a0, a1
 ; ZVBB-RV64-NEXT:    add a0, sp, a0
 ; ZVBB-RV64-NEXT:    addi a0, a0, 64
@@ -3135,7 +3191,10 @@ define <vscale x 24 x i32> @vector_interleave_nxv24i32_nxv4i32(<vscale x 4 x i32
 ; ZVBB-RV64-NEXT:    vmv1r.v v23, v14
 ; ZVBB-RV64-NEXT:    vmv1r.v v24, v16
 ; ZVBB-RV64-NEXT:    vmv1r.v v25, v18
-; ZVBB-RV64-NEXT:    addi a1, sp, 64
+; ZVBB-RV64-NEXT:    csrr a1, vlenb
+; ZVBB-RV64-NEXT:    slli a1, a1, 4
+; ZVBB-RV64-NEXT:    add a1, sp, a1
+; ZVBB-RV64-NEXT:    addi a1, a1, 64
 ; ZVBB-RV64-NEXT:    vsseg6e32.v v20, (a1)
 ; ZVBB-RV64-NEXT:    vl1re32.v v14, (a0)
 ; ZVBB-RV64-NEXT:    csrr a2, vlenb
@@ -3161,11 +3220,7 @@ define <vscale x 24 x i32> @vector_interleave_nxv24i32_nxv4i32(<vscale x 4 x i32
 ; ZVBB-RV64-NEXT:    vl1re32.v v16, (a0)
 ; ZVBB-RV64-NEXT:    vl1re32.v v17, (a1)
 ; ZVBB-RV64-NEXT:    slli a2, a2, 3
-; ZVBB-RV64-NEXT:    csrr a0, vlenb
-; ZVBB-RV64-NEXT:    li a1, 12
-; ZVBB-RV64-NEXT:    mul a0, a0, a1
-; ZVBB-RV64-NEXT:    add a0, sp, a0
-; ZVBB-RV64-NEXT:    addi a0, a0, 64
+; ZVBB-RV64-NEXT:    addi a0, sp, 64
 ; ZVBB-RV64-NEXT:    add a2, a0, a2
 ; ZVBB-RV64-NEXT:    vs4r.v v16, (a2)
 ; ZVBB-RV64-NEXT:    vs8r.v v8, (a0)
@@ -3196,7 +3251,7 @@ define <vscale x 24 x i32> @vector_interleave_nxv24i32_nxv4i32(<vscale x 4 x i32
 ; ZVZIP-NEXT:    vmv1r.v v25, v17
 ; ZVZIP-NEXT:    vmv1r.v v26, v19
 ; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    li a1, 6
+; ZVZIP-NEXT:    li a1, 22
 ; ZVZIP-NEXT:    mul a0, a0, a1
 ; ZVZIP-NEXT:    add a0, sp, a0
 ; ZVZIP-NEXT:    addi a0, a0, 64
@@ -3206,7 +3261,10 @@ define <vscale x 24 x i32> @vector_interleave_nxv24i32_nxv4i32(<vscale x 4 x i32
 ; ZVZIP-NEXT:    vmv1r.v v23, v14
 ; ZVZIP-NEXT:    vmv1r.v v24, v16
 ; ZVZIP-NEXT:    vmv1r.v v25, v18
-; ZVZIP-NEXT:    addi a1, sp, 64
+; ZVZIP-NEXT:    csrr a1, vlenb
+; ZVZIP-NEXT:    slli a1, a1, 4
+; ZVZIP-NEXT:    add a1, sp, a1
+; ZVZIP-NEXT:    addi a1, a1, 64
 ; ZVZIP-NEXT:    vsseg6e32.v v20, (a1)
 ; ZVZIP-NEXT:    vl1re32.v v14, (a0)
 ; ZVZIP-NEXT:    csrr a2, vlenb
@@ -3232,11 +3290,7 @@ define <vscale x 24 x i32> @vector_interleave_nxv24i32_nxv4i32(<vscale x 4 x i32
 ; ZVZIP-NEXT:    vl1re32.v v16, (a0)
 ; ZVZIP-NEXT:    vl1re32.v v17, (a1)
 ; ZVZIP-NEXT:    slli a2, a2, 3
-; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    li a1, 12
-; ZVZIP-NEXT:    mul a0, a0, a1
-; ZVZIP-NEXT:    add a0, sp, a0
-; ZVZIP-NEXT:    addi a0, a0, 64
+; ZVZIP-NEXT:    addi a0, sp, 64
 ; ZVZIP-NEXT:    add a2, a0, a2
 ; ZVZIP-NEXT:    vs4r.v v16, (a2)
 ; ZVZIP-NEXT:    vs8r.v v8, (a0)
@@ -3272,7 +3326,7 @@ define <vscale x 12 x i64> @vector_interleave_nxv12i64_nxv2i64(<vscale x 2 x i64
 ; RV32-NEXT:    vmv1r.v v25, v17
 ; RV32-NEXT:    vmv1r.v v26, v19
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    li a1, 6
+; RV32-NEXT:    li a1, 22
 ; RV32-NEXT:    mul a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 64
@@ -3282,7 +3336,10 @@ define <vscale x 12 x i64> @vector_interleave_nxv12i64_nxv2i64(<vscale x 2 x i64
 ; RV32-NEXT:    vmv1r.v v23, v14
 ; RV32-NEXT:    vmv1r.v v24, v16
 ; RV32-NEXT:    vmv1r.v v25, v18
-; RV32-NEXT:    addi a1, sp, 64
+; RV32-NEXT:    csrr a1, vlenb
+; RV32-NEXT:    slli a1, a1, 4
+; RV32-NEXT:    add a1, sp, a1
+; RV32-NEXT:    addi a1, a1, 64
 ; RV32-NEXT:    vsseg6e64.v v20, (a1)
 ; RV32-NEXT:    vl1re64.v v14, (a0)
 ; RV32-NEXT:    csrr a2, vlenb
@@ -3308,11 +3365,7 @@ define <vscale x 12 x i64> @vector_interleave_nxv12i64_nxv2i64(<vscale x 2 x i64
 ; RV32-NEXT:    vl1re64.v v16, (a0)
 ; RV32-NEXT:    vl1re64.v v17, (a1)
 ; RV32-NEXT:    slli a2, a2, 3
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    li a1, 12
-; RV32-NEXT:    mul a0, a0, a1
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 64
+; RV32-NEXT:    addi a0, sp, 64
 ; RV32-NEXT:    add a2, a0, a2
 ; RV32-NEXT:    vs4r.v v16, (a2)
 ; RV32-NEXT:    vs8r.v v8, (a0)
@@ -3343,7 +3396,7 @@ define <vscale x 12 x i64> @vector_interleave_nxv12i64_nxv2i64(<vscale x 2 x i64
 ; RV64-NEXT:    vmv1r.v v25, v17
 ; RV64-NEXT:    vmv1r.v v26, v19
 ; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    li a1, 6
+; RV64-NEXT:    li a1, 22
 ; RV64-NEXT:    mul a0, a0, a1
 ; RV64-NEXT:    add a0, sp, a0
 ; RV64-NEXT:    addi a0, a0, 64
@@ -3353,7 +3406,10 @@ define <vscale x 12 x i64> @vector_interleave_nxv12i64_nxv2i64(<vscale x 2 x i64
 ; RV64-NEXT:    vmv1r.v v23, v14
 ; RV64-NEXT:    vmv1r.v v24, v16
 ; RV64-NEXT:    vmv1r.v v25, v18
-; RV64-NEXT:    addi a1, sp, 64
+; RV64-NEXT:    csrr a1, vlenb
+; RV64-NEXT:    slli a1, a1, 4
+; RV64-NEXT:    add a1, sp, a1
+; RV64-NEXT:    addi a1, a1, 64
 ; RV64-NEXT:    vsseg6e64.v v20, (a1)
 ; RV64-NEXT:    vl1re64.v v14, (a0)
 ; RV64-NEXT:    csrr a2, vlenb
@@ -3379,11 +3435,7 @@ define <vscale x 12 x i64> @vector_interleave_nxv12i64_nxv2i64(<vscale x 2 x i64
 ; RV64-NEXT:    vl1re64.v v16, (a0)
 ; RV64-NEXT:    vl1re64.v v17, (a1)
 ; RV64-NEXT:    slli a2, a2, 3
-; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    li a1, 12
-; RV64-NEXT:    mul a0, a0, a1
-; RV64-NEXT:    add a0, sp, a0
-; RV64-NEXT:    addi a0, a0, 64
+; RV64-NEXT:    addi a0, sp, 64
 ; RV64-NEXT:    add a2, a0, a2
 ; RV64-NEXT:    vs4r.v v16, (a2)
 ; RV64-NEXT:    vs8r.v v8, (a0)
@@ -3414,7 +3466,7 @@ define <vscale x 12 x i64> @vector_interleave_nxv12i64_nxv2i64(<vscale x 2 x i64
 ; ZVBB-RV32-NEXT:    vmv1r.v v25, v17
 ; ZVBB-RV32-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV32-NEXT:    csrr a0, vlenb
-; ZVBB-RV32-NEXT:    li a1, 6
+; ZVBB-RV32-NEXT:    li a1, 22
 ; ZVBB-RV32-NEXT:    mul a0, a0, a1
 ; ZVBB-RV32-NEXT:    add a0, sp, a0
 ; ZVBB-RV32-NEXT:    addi a0, a0, 64
@@ -3424,7 +3476,10 @@ define <vscale x 12 x i64> @vector_interleave_nxv12i64_nxv2i64(<vscale x 2 x i64
 ; ZVBB-RV32-NEXT:    vmv1r.v v23, v14
 ; ZVBB-RV32-NEXT:    vmv1r.v v24, v16
 ; ZVBB-RV32-NEXT:    vmv1r.v v25, v18
-; ZVBB-RV32-NEXT:    addi a1, sp, 64
+; ZVBB-RV32-NEXT:    csrr a1, vlenb
+; ZVBB-RV32-NEXT:    slli a1, a1, 4
+; ZVBB-RV32-NEXT:    add a1, sp, a1
+; ZVBB-RV32-NEXT:    addi a1, a1, 64
 ; ZVBB-RV32-NEXT:    vsseg6e64.v v20, (a1)
 ; ZVBB-RV32-NEXT:    vl1re64.v v14, (a0)
 ; ZVBB-RV32-NEXT:    csrr a2, vlenb
@@ -3450,11 +3505,7 @@ define <vscale x 12 x i64> @vector_interleave_nxv12i64_nxv2i64(<vscale x 2 x i64
 ; ZVBB-RV32-NEXT:    vl1re64.v v16, (a0)
 ; ZVBB-RV32-NEXT:    vl1re64.v v17, (a1)
 ; ZVBB-RV32-NEXT:    slli a2, a2, 3
-; ZVBB-RV32-NEXT:    csrr a0, vlenb
-; ZVBB-RV32-NEXT:    li a1, 12
-; ZVBB-RV32-NEXT:    mul a0, a0, a1
-; ZVBB-RV32-NEXT:    add a0, sp, a0
-; ZVBB-RV32-NEXT:    addi a0, a0, 64
+; ZVBB-RV32-NEXT:    addi a0, sp, 64
 ; ZVBB-RV32-NEXT:    add a2, a0, a2
 ; ZVBB-RV32-NEXT:    vs4r.v v16, (a2)
 ; ZVBB-RV32-NEXT:    vs8r.v v8, (a0)
@@ -3485,7 +3536,7 @@ define <vscale x 12 x i64> @vector_interleave_nxv12i64_nxv2i64(<vscale x 2 x i64
 ; ZVBB-RV64-NEXT:    vmv1r.v v25, v17
 ; ZVBB-RV64-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV64-NEXT:    csrr a0, vlenb
-; ZVBB-RV64-NEXT:    li a1, 6
+; ZVBB-RV64-NEXT:    li a1, 22
 ; ZVBB-RV64-NEXT:    mul a0, a0, a1
 ; ZVBB-RV64-NEXT:    add a0, sp, a0
 ; ZVBB-RV64-NEXT:    addi a0, a0, 64
@@ -3495,7 +3546,10 @@ define <vscale x 12 x i64> @vector_interleave_nxv12i64_nxv2i64(<vscale x 2 x i64
 ; ZVBB-RV64-NEXT:    vmv1r.v v23, v14
 ; ZVBB-RV64-NEXT:    vmv1r.v v24, v16
 ; ZVBB-RV64-NEXT:    vmv1r.v v25, v18
-; ZVBB-RV64-NEXT:    addi a1, sp, 64
+; ZVBB-RV64-NEXT:    csrr a1, vlenb
+; ZVBB-RV64-NEXT:    slli a1, a1, 4
+; ZVBB-RV64-NEXT:    add a1, sp, a1
+; ZVBB-RV64-NEXT:    addi a1, a1, 64
 ; ZVBB-RV64-NEXT:    vsseg6e64.v v20, (a1)
 ; ZVBB-RV64-NEXT:    vl1re64.v v14, (a0)
 ; ZVBB-RV64-NEXT:    csrr a2, vlenb
@@ -3521,11 +3575,7 @@ define <vscale x 12 x i64> @vector_interleave_nxv12i64_nxv2i64(<vscale x 2 x i64
 ; ZVBB-RV64-NEXT:    vl1re64.v v16, (a0)
 ; ZVBB-RV64-NEXT:    vl1re64.v v17, (a1)
 ; ZVBB-RV64-NEXT:    slli a2, a2, 3
-; ZVBB-RV64-NEXT:    csrr a0, vlenb
-; ZVBB-RV64-NEXT:    li a1, 12
-; ZVBB-RV64-NEXT:    mul a0, a0, a1
-; ZVBB-RV64-NEXT:    add a0, sp, a0
-; ZVBB-RV64-NEXT:    addi a0, a0, 64
+; ZVBB-RV64-NEXT:    addi a0, sp, 64
 ; ZVBB-RV64-NEXT:    add a2, a0, a2
 ; ZVBB-RV64-NEXT:    vs4r.v v16, (a2)
 ; ZVBB-RV64-NEXT:    vs8r.v v8, (a0)
@@ -3556,7 +3606,7 @@ define <vscale x 12 x i64> @vector_interleave_nxv12i64_nxv2i64(<vscale x 2 x i64
 ; ZVZIP-NEXT:    vmv1r.v v25, v17
 ; ZVZIP-NEXT:    vmv1r.v v26, v19
 ; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    li a1, 6
+; ZVZIP-NEXT:    li a1, 22
 ; ZVZIP-NEXT:    mul a0, a0, a1
 ; ZVZIP-NEXT:    add a0, sp, a0
 ; ZVZIP-NEXT:    addi a0, a0, 64
@@ -3566,7 +3616,10 @@ define <vscale x 12 x i64> @vector_interleave_nxv12i64_nxv2i64(<vscale x 2 x i64
 ; ZVZIP-NEXT:    vmv1r.v v23, v14
 ; ZVZIP-NEXT:    vmv1r.v v24, v16
 ; ZVZIP-NEXT:    vmv1r.v v25, v18
-; ZVZIP-NEXT:    addi a1, sp, 64
+; ZVZIP-NEXT:    csrr a1, vlenb
+; ZVZIP-NEXT:    slli a1, a1, 4
+; ZVZIP-NEXT:    add a1, sp, a1
+; ZVZIP-NEXT:    addi a1, a1, 64
 ; ZVZIP-NEXT:    vsseg6e64.v v20, (a1)
 ; ZVZIP-NEXT:    vl1re64.v v14, (a0)
 ; ZVZIP-NEXT:    csrr a2, vlenb
@@ -3592,11 +3645,7 @@ define <vscale x 12 x i64> @vector_interleave_nxv12i64_nxv2i64(<vscale x 2 x i64
 ; ZVZIP-NEXT:    vl1re64.v v16, (a0)
 ; ZVZIP-NEXT:    vl1re64.v v17, (a1)
 ; ZVZIP-NEXT:    slli a2, a2, 3
-; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    li a1, 12
-; ZVZIP-NEXT:    mul a0, a0, a1
-; ZVZIP-NEXT:    add a0, sp, a0
-; ZVZIP-NEXT:    addi a0, a0, 64
+; ZVZIP-NEXT:    addi a0, sp, 64
 ; ZVZIP-NEXT:    add a2, a0, a2
 ; ZVZIP-NEXT:    vs4r.v v16, (a2)
 ; ZVZIP-NEXT:    vs8r.v v8, (a0)
@@ -3824,14 +3873,17 @@ define <vscale x 112 x i8> @vector_interleave_nxv112i8_nxv16i8(<vscale x 16 x i8
 ; RV32-NEXT:    vmv1r.v v2, v10
 ; RV32-NEXT:    vmv1r.v v4, v14
 ; RV32-NEXT:    vmv1r.v v6, v18
-; RV32-NEXT:    addi a1, sp, 64
+; RV32-NEXT:    csrr a1, vlenb
+; RV32-NEXT:    slli a1, a1, 4
+; RV32-NEXT:    add a1, sp, a1
+; RV32-NEXT:    addi a1, a1, 64
 ; RV32-NEXT:    vsseg7e8.v v1, (a1)
 ; RV32-NEXT:    vmv1r.v v22, v11
 ; RV32-NEXT:    vmv1r.v v24, v15
 ; RV32-NEXT:    vmv1r.v v26, v19
 ; RV32-NEXT:    csrr a2, vlenb
-; RV32-NEXT:    slli a0, a2, 3
-; RV32-NEXT:    sub a2, a0, a2
+; RV32-NEXT:    li a0, 23
+; RV32-NEXT:    mul a2, a2, a0
 ; RV32-NEXT:    add a2, sp, a2
 ; RV32-NEXT:    addi a2, a2, 64
 ; RV32-NEXT:    vsseg7e8.v v21, (a2)
@@ -3862,20 +3914,15 @@ define <vscale x 112 x i8> @vector_interleave_nxv112i8_nxv16i8(<vscale x 16 x i8
 ; RV32-NEXT:    vl1r.v v20, (a3)
 ; RV32-NEXT:    add a3, a3, a0
 ; RV32-NEXT:    vl1r.v v21, (a3)
-; RV32-NEXT:    slli a1, a0, 2
-; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    add a1, a0, a1
-; RV32-NEXT:    csrr a2, vlenb
-; RV32-NEXT:    li a3, 14
-; RV32-NEXT:    mul a2, a2, a3
-; RV32-NEXT:    add a2, sp, a2
-; RV32-NEXT:    addi a2, a2, 64
+; RV32-NEXT:    slli a1, a0, 3
+; RV32-NEXT:    addi a2, sp, 64
 ; RV32-NEXT:    add a1, a2, a1
-; RV32-NEXT:    vs2r.v v20, (a1)
-; RV32-NEXT:    add a0, a2, a0
-; RV32-NEXT:    vs4r.v v16, (a0)
+; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    add a0, a1, a0
+; RV32-NEXT:    vs2r.v v20, (a0)
+; RV32-NEXT:    vs4r.v v16, (a1)
 ; RV32-NEXT:    vs8r.v v8, (a2)
-; RV32-NEXT:    vl8r.v v16, (a0)
+; RV32-NEXT:    vl8r.v v16, (a1)
 ; RV32-NEXT:    vl8r.v v8, (a2)
 ; RV32-NEXT:    addi sp, s0, -80
 ; RV32-NEXT:    lw ra, 76(sp) # 4-byte Folded Reload
@@ -3905,14 +3952,17 @@ define <vscale x 112 x i8> @vector_interleave_nxv112i8_nxv16i8(<vscale x 16 x i8
 ; RV64-NEXT:    vmv1r.v v2, v10
 ; RV64-NEXT:    vmv1r.v v4, v14
 ; RV64-NEXT:    vmv1r.v v6, v18
-; RV64-NEXT:    addi a1, sp, 64
+; RV64-NEXT:    csrr a1, vlenb
+; RV64-NEXT:    slli a1, a1, 4
+; RV64-NEXT:    add a1, sp, a1
+; RV64-NEXT:    addi a1, a1, 64
 ; RV64-NEXT:    vsseg7e8.v v1, (a1)
 ; RV64-NEXT:    vmv1r.v v22, v11
 ; RV64-NEXT:    vmv1r.v v24, v15
 ; RV64-NEXT:    vmv1r.v v26, v19
 ; RV64-NEXT:    csrr a2, vlenb
-; RV64-NEXT:    slli a0, a2, 3
-; RV64-NEXT:    sub a2, a0, a2
+; RV64-NEXT:    li a0, 23
+; RV64-NEXT:    mul a2, a2, a0
 ; RV64-NEXT:    add a2, sp, a2
 ; RV64-NEXT:    addi a2, a2, 64
 ; RV64-NEXT:    vsseg7e8.v v21, (a2)
@@ -3943,20 +3993,15 @@ define <vscale x 112 x i8> @vector_interleave_nxv112i8_nxv16i8(<vscale x 16 x i8
 ; RV64-NEXT:    vl1r.v v20, (a3)
 ; RV64-NEXT:    add a3, a3, a0
 ; RV64-NEXT:    vl1r.v v21, (a3)
-; RV64-NEXT:    slli a1, a0, 2
-; RV64-NEXT:    slli a0, a0, 3
-; RV64-NEXT:    add a1, a0, a1
-; RV64-NEXT:    csrr a2, vlenb
-; RV64-NEXT:    li a3, 14
-; RV64-NEXT:    mul a2, a2, a3
-; RV64-NEXT:    add a2, sp, a2
-; RV64-NEXT:    addi a2, a2, 64
+; RV64-NEXT:    slli a1, a0, 3
+; RV64-NEXT:    addi a2, sp, 64
 ; RV64-NEXT:    add a1, a2, a1
-; RV64-NEXT:    vs2r.v v20, (a1)
-; RV64-NEXT:    add a0, a2, a0
-; RV64-NEXT:    vs4r.v v16, (a0)
+; RV64-NEXT:    slli a0, a0, 2
+; RV64-NEXT:    add a0, a1, a0
+; RV64-NEXT:    vs2r.v v20, (a0)
+; RV64-NEXT:    vs4r.v v16, (a1)
 ; RV64-NEXT:    vs8r.v v8, (a2)
-; RV64-NEXT:    vl8r.v v16, (a0)
+; RV64-NEXT:    vl8r.v v16, (a1)
 ; RV64-NEXT:    vl8r.v v8, (a2)
 ; RV64-NEXT:    addi sp, s0, -80
 ; RV64-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -3986,14 +4031,17 @@ define <vscale x 112 x i8> @vector_interleave_nxv112i8_nxv16i8(<vscale x 16 x i8
 ; ZVBB-RV32-NEXT:    vmv1r.v v2, v10
 ; ZVBB-RV32-NEXT:    vmv1r.v v4, v14
 ; ZVBB-RV32-NEXT:    vmv1r.v v6, v18
-; ZVBB-RV32-NEXT:    addi a1, sp, 64
+; ZVBB-RV32-NEXT:    csrr a1, vlenb
+; ZVBB-RV32-NEXT:    slli a1, a1, 4
+; ZVBB-RV32-NEXT:    add a1, sp, a1
+; ZVBB-RV32-NEXT:    addi a1, a1, 64
 ; ZVBB-RV32-NEXT:    vsseg7e8.v v1, (a1)
 ; ZVBB-RV32-NEXT:    vmv1r.v v22, v11
 ; ZVBB-RV32-NEXT:    vmv1r.v v24, v15
 ; ZVBB-RV32-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV32-NEXT:    csrr a2, vlenb
-; ZVBB-RV32-NEXT:    slli a0, a2, 3
-; ZVBB-RV32-NEXT:    sub a2, a0, a2
+; ZVBB-RV32-NEXT:    li a0, 23
+; ZVBB-RV32-NEXT:    mul a2, a2, a0
 ; ZVBB-RV32-NEXT:    add a2, sp, a2
 ; ZVBB-RV32-NEXT:    addi a2, a2, 64
 ; ZVBB-RV32-NEXT:    vsseg7e8.v v21, (a2)
@@ -4024,20 +4072,15 @@ define <vscale x 112 x i8> @vector_interleave_nxv112i8_nxv16i8(<vscale x 16 x i8
 ; ZVBB-RV32-NEXT:    vl1r.v v20, (a3)
 ; ZVBB-RV32-NEXT:    add a3, a3, a0
 ; ZVBB-RV32-NEXT:    vl1r.v v21, (a3)
-; ZVBB-RV32-NEXT:    slli a1, a0, 2
-; ZVBB-RV32-NEXT:    slli a0, a0, 3
-; ZVBB-RV32-NEXT:    add a1, a0, a1
-; ZVBB-RV32-NEXT:    csrr a2, vlenb
-; ZVBB-RV32-NEXT:    li a3, 14
-; ZVBB-RV32-NEXT:    mul a2, a2, a3
-; ZVBB-RV32-NEXT:    add a2, sp, a2
-; ZVBB-RV32-NEXT:    addi a2, a2, 64
+; ZVBB-RV32-NEXT:    slli a1, a0, 3
+; ZVBB-RV32-NEXT:    addi a2, sp, 64
 ; ZVBB-RV32-NEXT:    add a1, a2, a1
-; ZVBB-RV32-NEXT:    vs2r.v v20, (a1)
-; ZVBB-RV32-NEXT:    add a0, a2, a0
-; ZVBB-RV32-NEXT:    vs4r.v v16, (a0)
+; ZVBB-RV32-NEXT:    slli a0, a0, 2
+; ZVBB-RV32-NEXT:    add a0, a1, a0
+; ZVBB-RV32-NEXT:    vs2r.v v20, (a0)
+; ZVBB-RV32-NEXT:    vs4r.v v16, (a1)
 ; ZVBB-RV32-NEXT:    vs8r.v v8, (a2)
-; ZVBB-RV32-NEXT:    vl8r.v v16, (a0)
+; ZVBB-RV32-NEXT:    vl8r.v v16, (a1)
 ; ZVBB-RV32-NEXT:    vl8r.v v8, (a2)
 ; ZVBB-RV32-NEXT:    addi sp, s0, -80
 ; ZVBB-RV32-NEXT:    lw ra, 76(sp) # 4-byte Folded Reload
@@ -4067,14 +4110,17 @@ define <vscale x 112 x i8> @vector_interleave_nxv112i8_nxv16i8(<vscale x 16 x i8
 ; ZVBB-RV64-NEXT:    vmv1r.v v2, v10
 ; ZVBB-RV64-NEXT:    vmv1r.v v4, v14
 ; ZVBB-RV64-NEXT:    vmv1r.v v6, v18
-; ZVBB-RV64-NEXT:    addi a1, sp, 64
+; ZVBB-RV64-NEXT:    csrr a1, vlenb
+; ZVBB-RV64-NEXT:    slli a1, a1, 4
+; ZVBB-RV64-NEXT:    add a1, sp, a1
+; ZVBB-RV64-NEXT:    addi a1, a1, 64
 ; ZVBB-RV64-NEXT:    vsseg7e8.v v1, (a1)
 ; ZVBB-RV64-NEXT:    vmv1r.v v22, v11
 ; ZVBB-RV64-NEXT:    vmv1r.v v24, v15
 ; ZVBB-RV64-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV64-NEXT:    csrr a2, vlenb
-; ZVBB-RV64-NEXT:    slli a0, a2, 3
-; ZVBB-RV64-NEXT:    sub a2, a0, a2
+; ZVBB-RV64-NEXT:    li a0, 23
+; ZVBB-RV64-NEXT:    mul a2, a2, a0
 ; ZVBB-RV64-NEXT:    add a2, sp, a2
 ; ZVBB-RV64-NEXT:    addi a2, a2, 64
 ; ZVBB-RV64-NEXT:    vsseg7e8.v v21, (a2)
@@ -4105,20 +4151,15 @@ define <vscale x 112 x i8> @vector_interleave_nxv112i8_nxv16i8(<vscale x 16 x i8
 ; ZVBB-RV64-NEXT:    vl1r.v v20, (a3)
 ; ZVBB-RV64-NEXT:    add a3, a3, a0
 ; ZVBB-RV64-NEXT:    vl1r.v v21, (a3)
-; ZVBB-RV64-NEXT:    slli a1, a0, 2
-; ZVBB-RV64-NEXT:    slli a0, a0, 3
-; ZVBB-RV64-NEXT:    add a1, a0, a1
-; ZVBB-RV64-NEXT:    csrr a2, vlenb
-; ZVBB-RV64-NEXT:    li a3, 14
-; ZVBB-RV64-NEXT:    mul a2, a2, a3
-; ZVBB-RV64-NEXT:    add a2, sp, a2
-; ZVBB-RV64-NEXT:    addi a2, a2, 64
+; ZVBB-RV64-NEXT:    slli a1, a0, 3
+; ZVBB-RV64-NEXT:    addi a2, sp, 64
 ; ZVBB-RV64-NEXT:    add a1, a2, a1
-; ZVBB-RV64-NEXT:    vs2r.v v20, (a1)
-; ZVBB-RV64-NEXT:    add a0, a2, a0
-; ZVBB-RV64-NEXT:    vs4r.v v16, (a0)
+; ZVBB-RV64-NEXT:    slli a0, a0, 2
+; ZVBB-RV64-NEXT:    add a0, a1, a0
+; ZVBB-RV64-NEXT:    vs2r.v v20, (a0)
+; ZVBB-RV64-NEXT:    vs4r.v v16, (a1)
 ; ZVBB-RV64-NEXT:    vs8r.v v8, (a2)
-; ZVBB-RV64-NEXT:    vl8r.v v16, (a0)
+; ZVBB-RV64-NEXT:    vl8r.v v16, (a1)
 ; ZVBB-RV64-NEXT:    vl8r.v v8, (a2)
 ; ZVBB-RV64-NEXT:    addi sp, s0, -80
 ; ZVBB-RV64-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -4148,14 +4189,17 @@ define <vscale x 112 x i8> @vector_interleave_nxv112i8_nxv16i8(<vscale x 16 x i8
 ; ZVZIP-NEXT:    vmv1r.v v2, v10
 ; ZVZIP-NEXT:    vmv1r.v v4, v14
 ; ZVZIP-NEXT:    vmv1r.v v6, v18
-; ZVZIP-NEXT:    addi a1, sp, 64
+; ZVZIP-NEXT:    csrr a1, vlenb
+; ZVZIP-NEXT:    slli a1, a1, 4
+; ZVZIP-NEXT:    add a1, sp, a1
+; ZVZIP-NEXT:    addi a1, a1, 64
 ; ZVZIP-NEXT:    vsseg7e8.v v1, (a1)
 ; ZVZIP-NEXT:    vmv1r.v v22, v11
 ; ZVZIP-NEXT:    vmv1r.v v24, v15
 ; ZVZIP-NEXT:    vmv1r.v v26, v19
 ; ZVZIP-NEXT:    csrr a2, vlenb
-; ZVZIP-NEXT:    slli a0, a2, 3
-; ZVZIP-NEXT:    sub a2, a0, a2
+; ZVZIP-NEXT:    li a0, 23
+; ZVZIP-NEXT:    mul a2, a2, a0
 ; ZVZIP-NEXT:    add a2, sp, a2
 ; ZVZIP-NEXT:    addi a2, a2, 64
 ; ZVZIP-NEXT:    vsseg7e8.v v21, (a2)
@@ -4186,20 +4230,15 @@ define <vscale x 112 x i8> @vector_interleave_nxv112i8_nxv16i8(<vscale x 16 x i8
 ; ZVZIP-NEXT:    vl1r.v v20, (a3)
 ; ZVZIP-NEXT:    add a3, a3, a0
 ; ZVZIP-NEXT:    vl1r.v v21, (a3)
-; ZVZIP-NEXT:    slli a1, a0, 2
-; ZVZIP-NEXT:    slli a0, a0, 3
-; ZVZIP-NEXT:    add a1, a0, a1
-; ZVZIP-NEXT:    csrr a2, vlenb
-; ZVZIP-NEXT:    li a3, 14
-; ZVZIP-NEXT:    mul a2, a2, a3
-; ZVZIP-NEXT:    add a2, sp, a2
-; ZVZIP-NEXT:    addi a2, a2, 64
+; ZVZIP-NEXT:    slli a1, a0, 3
+; ZVZIP-NEXT:    addi a2, sp, 64
 ; ZVZIP-NEXT:    add a1, a2, a1
-; ZVZIP-NEXT:    vs2r.v v20, (a1)
-; ZVZIP-NEXT:    add a0, a2, a0
-; ZVZIP-NEXT:    vs4r.v v16, (a0)
+; ZVZIP-NEXT:    slli a0, a0, 2
+; ZVZIP-NEXT:    add a0, a1, a0
+; ZVZIP-NEXT:    vs2r.v v20, (a0)
+; ZVZIP-NEXT:    vs4r.v v16, (a1)
 ; ZVZIP-NEXT:    vs8r.v v8, (a2)
-; ZVZIP-NEXT:    vl8r.v v16, (a0)
+; ZVZIP-NEXT:    vl8r.v v16, (a1)
 ; ZVZIP-NEXT:    vl8r.v v8, (a2)
 ; ZVZIP-NEXT:    addi sp, s0, -80
 ; ZVZIP-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -4235,14 +4274,17 @@ define <vscale x 56 x i16> @vector_interleave_nxv56i16_nxv8i16(<vscale x 8 x i16
 ; RV32-NEXT:    vmv1r.v v2, v10
 ; RV32-NEXT:    vmv1r.v v4, v14
 ; RV32-NEXT:    vmv1r.v v6, v18
-; RV32-NEXT:    addi a1, sp, 64
+; RV32-NEXT:    csrr a1, vlenb
+; RV32-NEXT:    slli a1, a1, 4
+; RV32-NEXT:    add a1, sp, a1
+; RV32-NEXT:    addi a1, a1, 64
 ; RV32-NEXT:    vsseg7e16.v v1, (a1)
 ; RV32-NEXT:    vmv1r.v v22, v11
 ; RV32-NEXT:    vmv1r.v v24, v15
 ; RV32-NEXT:    vmv1r.v v26, v19
 ; RV32-NEXT:    csrr a2, vlenb
-; RV32-NEXT:    slli a0, a2, 3
-; RV32-NEXT:    sub a2, a0, a2
+; RV32-NEXT:    li a0, 23
+; RV32-NEXT:    mul a2, a2, a0
 ; RV32-NEXT:    add a2, sp, a2
 ; RV32-NEXT:    addi a2, a2, 64
 ; RV32-NEXT:    vsseg7e16.v v21, (a2)
@@ -4273,20 +4315,15 @@ define <vscale x 56 x i16> @vector_interleave_nxv56i16_nxv8i16(<vscale x 8 x i16
 ; RV32-NEXT:    vl1re16.v v20, (a3)
 ; RV32-NEXT:    add a3, a3, a0
 ; RV32-NEXT:    vl1re16.v v21, (a3)
-; RV32-NEXT:    slli a1, a0, 2
-; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    add a1, a0, a1
-; RV32-NEXT:    csrr a2, vlenb
-; RV32-NEXT:    li a3, 14
-; RV32-NEXT:    mul a2, a2, a3
-; RV32-NEXT:    add a2, sp, a2
-; RV32-NEXT:    addi a2, a2, 64
+; RV32-NEXT:    slli a1, a0, 3
+; RV32-NEXT:    addi a2, sp, 64
 ; RV32-NEXT:    add a1, a2, a1
-; RV32-NEXT:    vs2r.v v20, (a1)
-; RV32-NEXT:    add a0, a2, a0
-; RV32-NEXT:    vs4r.v v16, (a0)
+; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    add a0, a1, a0
+; RV32-NEXT:    vs2r.v v20, (a0)
+; RV32-NEXT:    vs4r.v v16, (a1)
 ; RV32-NEXT:    vs8r.v v8, (a2)
-; RV32-NEXT:    vl8re16.v v16, (a0)
+; RV32-NEXT:    vl8re16.v v16, (a1)
 ; RV32-NEXT:    vl8re16.v v8, (a2)
 ; RV32-NEXT:    addi sp, s0, -80
 ; RV32-NEXT:    lw ra, 76(sp) # 4-byte Folded Reload
@@ -4316,14 +4353,17 @@ define <vscale x 56 x i16> @vector_interleave_nxv56i16_nxv8i16(<vscale x 8 x i16
 ; RV64-NEXT:    vmv1r.v v2, v10
 ; RV64-NEXT:    vmv1r.v v4, v14
 ; RV64-NEXT:    vmv1r.v v6, v18
-; RV64-NEXT:    addi a1, sp, 64
+; RV64-NEXT:    csrr a1, vlenb
+; RV64-NEXT:    slli a1, a1, 4
+; RV64-NEXT:    add a1, sp, a1
+; RV64-NEXT:    addi a1, a1, 64
 ; RV64-NEXT:    vsseg7e16.v v1, (a1)
 ; RV64-NEXT:    vmv1r.v v22, v11
 ; RV64-NEXT:    vmv1r.v v24, v15
 ; RV64-NEXT:    vmv1r.v v26, v19
 ; RV64-NEXT:    csrr a2, vlenb
-; RV64-NEXT:    slli a0, a2, 3
-; RV64-NEXT:    sub a2, a0, a2
+; RV64-NEXT:    li a0, 23
+; RV64-NEXT:    mul a2, a2, a0
 ; RV64-NEXT:    add a2, sp, a2
 ; RV64-NEXT:    addi a2, a2, 64
 ; RV64-NEXT:    vsseg7e16.v v21, (a2)
@@ -4354,20 +4394,15 @@ define <vscale x 56 x i16> @vector_interleave_nxv56i16_nxv8i16(<vscale x 8 x i16
 ; RV64-NEXT:    vl1re16.v v20, (a3)
 ; RV64-NEXT:    add a3, a3, a0
 ; RV64-NEXT:    vl1re16.v v21, (a3)
-; RV64-NEXT:    slli a1, a0, 2
-; RV64-NEXT:    slli a0, a0, 3
-; RV64-NEXT:    add a1, a0, a1
-; RV64-NEXT:    csrr a2, vlenb
-; RV64-NEXT:    li a3, 14
-; RV64-NEXT:    mul a2, a2, a3
-; RV64-NEXT:    add a2, sp, a2
-; RV64-NEXT:    addi a2, a2, 64
+; RV64-NEXT:    slli a1, a0, 3
+; RV64-NEXT:    addi a2, sp, 64
 ; RV64-NEXT:    add a1, a2, a1
-; RV64-NEXT:    vs2r.v v20, (a1)
-; RV64-NEXT:    add a0, a2, a0
-; RV64-NEXT:    vs4r.v v16, (a0)
+; RV64-NEXT:    slli a0, a0, 2
+; RV64-NEXT:    add a0, a1, a0
+; RV64-NEXT:    vs2r.v v20, (a0)
+; RV64-NEXT:    vs4r.v v16, (a1)
 ; RV64-NEXT:    vs8r.v v8, (a2)
-; RV64-NEXT:    vl8re16.v v16, (a0)
+; RV64-NEXT:    vl8re16.v v16, (a1)
 ; RV64-NEXT:    vl8re16.v v8, (a2)
 ; RV64-NEXT:    addi sp, s0, -80
 ; RV64-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -4397,14 +4432,17 @@ define <vscale x 56 x i16> @vector_interleave_nxv56i16_nxv8i16(<vscale x 8 x i16
 ; ZVBB-RV32-NEXT:    vmv1r.v v2, v10
 ; ZVBB-RV32-NEXT:    vmv1r.v v4, v14
 ; ZVBB-RV32-NEXT:    vmv1r.v v6, v18
-; ZVBB-RV32-NEXT:    addi a1, sp, 64
+; ZVBB-RV32-NEXT:    csrr a1, vlenb
+; ZVBB-RV32-NEXT:    slli a1, a1, 4
+; ZVBB-RV32-NEXT:    add a1, sp, a1
+; ZVBB-RV32-NEXT:    addi a1, a1, 64
 ; ZVBB-RV32-NEXT:    vsseg7e16.v v1, (a1)
 ; ZVBB-RV32-NEXT:    vmv1r.v v22, v11
 ; ZVBB-RV32-NEXT:    vmv1r.v v24, v15
 ; ZVBB-RV32-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV32-NEXT:    csrr a2, vlenb
-; ZVBB-RV32-NEXT:    slli a0, a2, 3
-; ZVBB-RV32-NEXT:    sub a2, a0, a2
+; ZVBB-RV32-NEXT:    li a0, 23
+; ZVBB-RV32-NEXT:    mul a2, a2, a0
 ; ZVBB-RV32-NEXT:    add a2, sp, a2
 ; ZVBB-RV32-NEXT:    addi a2, a2, 64
 ; ZVBB-RV32-NEXT:    vsseg7e16.v v21, (a2)
@@ -4435,20 +4473,15 @@ define <vscale x 56 x i16> @vector_interleave_nxv56i16_nxv8i16(<vscale x 8 x i16
 ; ZVBB-RV32-NEXT:    vl1re16.v v20, (a3)
 ; ZVBB-RV32-NEXT:    add a3, a3, a0
 ; ZVBB-RV32-NEXT:    vl1re16.v v21, (a3)
-; ZVBB-RV32-NEXT:    slli a1, a0, 2
-; ZVBB-RV32-NEXT:    slli a0, a0, 3
-; ZVBB-RV32-NEXT:    add a1, a0, a1
-; ZVBB-RV32-NEXT:    csrr a2, vlenb
-; ZVBB-RV32-NEXT:    li a3, 14
-; ZVBB-RV32-NEXT:    mul a2, a2, a3
-; ZVBB-RV32-NEXT:    add a2, sp, a2
-; ZVBB-RV32-NEXT:    addi a2, a2, 64
+; ZVBB-RV32-NEXT:    slli a1, a0, 3
+; ZVBB-RV32-NEXT:    addi a2, sp, 64
 ; ZVBB-RV32-NEXT:    add a1, a2, a1
-; ZVBB-RV32-NEXT:    vs2r.v v20, (a1)
-; ZVBB-RV32-NEXT:    add a0, a2, a0
-; ZVBB-RV32-NEXT:    vs4r.v v16, (a0)
+; ZVBB-RV32-NEXT:    slli a0, a0, 2
+; ZVBB-RV32-NEXT:    add a0, a1, a0
+; ZVBB-RV32-NEXT:    vs2r.v v20, (a0)
+; ZVBB-RV32-NEXT:    vs4r.v v16, (a1)
 ; ZVBB-RV32-NEXT:    vs8r.v v8, (a2)
-; ZVBB-RV32-NEXT:    vl8re16.v v16, (a0)
+; ZVBB-RV32-NEXT:    vl8re16.v v16, (a1)
 ; ZVBB-RV32-NEXT:    vl8re16.v v8, (a2)
 ; ZVBB-RV32-NEXT:    addi sp, s0, -80
 ; ZVBB-RV32-NEXT:    lw ra, 76(sp) # 4-byte Folded Reload
@@ -4478,14 +4511,17 @@ define <vscale x 56 x i16> @vector_interleave_nxv56i16_nxv8i16(<vscale x 8 x i16
 ; ZVBB-RV64-NEXT:    vmv1r.v v2, v10
 ; ZVBB-RV64-NEXT:    vmv1r.v v4, v14
 ; ZVBB-RV64-NEXT:    vmv1r.v v6, v18
-; ZVBB-RV64-NEXT:    addi a1, sp, 64
+; ZVBB-RV64-NEXT:    csrr a1, vlenb
+; ZVBB-RV64-NEXT:    slli a1, a1, 4
+; ZVBB-RV64-NEXT:    add a1, sp, a1
+; ZVBB-RV64-NEXT:    addi a1, a1, 64
 ; ZVBB-RV64-NEXT:    vsseg7e16.v v1, (a1)
 ; ZVBB-RV64-NEXT:    vmv1r.v v22, v11
 ; ZVBB-RV64-NEXT:    vmv1r.v v24, v15
 ; ZVBB-RV64-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV64-NEXT:    csrr a2, vlenb
-; ZVBB-RV64-NEXT:    slli a0, a2, 3
-; ZVBB-RV64-NEXT:    sub a2, a0, a2
+; ZVBB-RV64-NEXT:    li a0, 23
+; ZVBB-RV64-NEXT:    mul a2, a2, a0
 ; ZVBB-RV64-NEXT:    add a2, sp, a2
 ; ZVBB-RV64-NEXT:    addi a2, a2, 64
 ; ZVBB-RV64-NEXT:    vsseg7e16.v v21, (a2)
@@ -4516,20 +4552,15 @@ define <vscale x 56 x i16> @vector_interleave_nxv56i16_nxv8i16(<vscale x 8 x i16
 ; ZVBB-RV64-NEXT:    vl1re16.v v20, (a3)
 ; ZVBB-RV64-NEXT:    add a3, a3, a0
 ; ZVBB-RV64-NEXT:    vl1re16.v v21, (a3)
-; ZVBB-RV64-NEXT:    slli a1, a0, 2
-; ZVBB-RV64-NEXT:    slli a0, a0, 3
-; ZVBB-RV64-NEXT:    add a1, a0, a1
-; ZVBB-RV64-NEXT:    csrr a2, vlenb
-; ZVBB-RV64-NEXT:    li a3, 14
-; ZVBB-RV64-NEXT:    mul a2, a2, a3
-; ZVBB-RV64-NEXT:    add a2, sp, a2
-; ZVBB-RV64-NEXT:    addi a2, a2, 64
+; ZVBB-RV64-NEXT:    slli a1, a0, 3
+; ZVBB-RV64-NEXT:    addi a2, sp, 64
 ; ZVBB-RV64-NEXT:    add a1, a2, a1
-; ZVBB-RV64-NEXT:    vs2r.v v20, (a1)
-; ZVBB-RV64-NEXT:    add a0, a2, a0
-; ZVBB-RV64-NEXT:    vs4r.v v16, (a0)
+; ZVBB-RV64-NEXT:    slli a0, a0, 2
+; ZVBB-RV64-NEXT:    add a0, a1, a0
+; ZVBB-RV64-NEXT:    vs2r.v v20, (a0)
+; ZVBB-RV64-NEXT:    vs4r.v v16, (a1)
 ; ZVBB-RV64-NEXT:    vs8r.v v8, (a2)
-; ZVBB-RV64-NEXT:    vl8re16.v v16, (a0)
+; ZVBB-RV64-NEXT:    vl8re16.v v16, (a1)
 ; ZVBB-RV64-NEXT:    vl8re16.v v8, (a2)
 ; ZVBB-RV64-NEXT:    addi sp, s0, -80
 ; ZVBB-RV64-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -4559,14 +4590,17 @@ define <vscale x 56 x i16> @vector_interleave_nxv56i16_nxv8i16(<vscale x 8 x i16
 ; ZVZIP-NEXT:    vmv1r.v v2, v10
 ; ZVZIP-NEXT:    vmv1r.v v4, v14
 ; ZVZIP-NEXT:    vmv1r.v v6, v18
-; ZVZIP-NEXT:    addi a1, sp, 64
+; ZVZIP-NEXT:    csrr a1, vlenb
+; ZVZIP-NEXT:    slli a1, a1, 4
+; ZVZIP-NEXT:    add a1, sp, a1
+; ZVZIP-NEXT:    addi a1, a1, 64
 ; ZVZIP-NEXT:    vsseg7e16.v v1, (a1)
 ; ZVZIP-NEXT:    vmv1r.v v22, v11
 ; ZVZIP-NEXT:    vmv1r.v v24, v15
 ; ZVZIP-NEXT:    vmv1r.v v26, v19
 ; ZVZIP-NEXT:    csrr a2, vlenb
-; ZVZIP-NEXT:    slli a0, a2, 3
-; ZVZIP-NEXT:    sub a2, a0, a2
+; ZVZIP-NEXT:    li a0, 23
+; ZVZIP-NEXT:    mul a2, a2, a0
 ; ZVZIP-NEXT:    add a2, sp, a2
 ; ZVZIP-NEXT:    addi a2, a2, 64
 ; ZVZIP-NEXT:    vsseg7e16.v v21, (a2)
@@ -4597,20 +4631,15 @@ define <vscale x 56 x i16> @vector_interleave_nxv56i16_nxv8i16(<vscale x 8 x i16
 ; ZVZIP-NEXT:    vl1re16.v v20, (a3)
 ; ZVZIP-NEXT:    add a3, a3, a0
 ; ZVZIP-NEXT:    vl1re16.v v21, (a3)
-; ZVZIP-NEXT:    slli a1, a0, 2
-; ZVZIP-NEXT:    slli a0, a0, 3
-; ZVZIP-NEXT:    add a1, a0, a1
-; ZVZIP-NEXT:    csrr a2, vlenb
-; ZVZIP-NEXT:    li a3, 14
-; ZVZIP-NEXT:    mul a2, a2, a3
-; ZVZIP-NEXT:    add a2, sp, a2
-; ZVZIP-NEXT:    addi a2, a2, 64
+; ZVZIP-NEXT:    slli a1, a0, 3
+; ZVZIP-NEXT:    addi a2, sp, 64
 ; ZVZIP-NEXT:    add a1, a2, a1
-; ZVZIP-NEXT:    vs2r.v v20, (a1)
-; ZVZIP-NEXT:    add a0, a2, a0
-; ZVZIP-NEXT:    vs4r.v v16, (a0)
+; ZVZIP-NEXT:    slli a0, a0, 2
+; ZVZIP-NEXT:    add a0, a1, a0
+; ZVZIP-NEXT:    vs2r.v v20, (a0)
+; ZVZIP-NEXT:    vs4r.v v16, (a1)
 ; ZVZIP-NEXT:    vs8r.v v8, (a2)
-; ZVZIP-NEXT:    vl8re16.v v16, (a0)
+; ZVZIP-NEXT:    vl8re16.v v16, (a1)
 ; ZVZIP-NEXT:    vl8re16.v v8, (a2)
 ; ZVZIP-NEXT:    addi sp, s0, -80
 ; ZVZIP-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -4646,14 +4675,17 @@ define <vscale x 28 x i32> @vector_interleave_nxv28i32_nxv4i32(<vscale x 4 x i32
 ; RV32-NEXT:    vmv1r.v v2, v10
 ; RV32-NEXT:    vmv1r.v v4, v14
 ; RV32-NEXT:    vmv1r.v v6, v18
-; RV32-NEXT:    addi a1, sp, 64
+; RV32-NEXT:    csrr a1, vlenb
+; RV32-NEXT:    slli a1, a1, 4
+; RV32-NEXT:    add a1, sp, a1
+; RV32-NEXT:    addi a1, a1, 64
 ; RV32-NEXT:    vsseg7e32.v v1, (a1)
 ; RV32-NEXT:    vmv1r.v v22, v11
 ; RV32-NEXT:    vmv1r.v v24, v15
 ; RV32-NEXT:    vmv1r.v v26, v19
 ; RV32-NEXT:    csrr a2, vlenb
-; RV32-NEXT:    slli a0, a2, 3
-; RV32-NEXT:    sub a2, a0, a2
+; RV32-NEXT:    li a0, 23
+; RV32-NEXT:    mul a2, a2, a0
 ; RV32-NEXT:    add a2, sp, a2
 ; RV32-NEXT:    addi a2, a2, 64
 ; RV32-NEXT:    vsseg7e32.v v21, (a2)
@@ -4684,20 +4716,15 @@ define <vscale x 28 x i32> @vector_interleave_nxv28i32_nxv4i32(<vscale x 4 x i32
 ; RV32-NEXT:    vl1re32.v v20, (a3)
 ; RV32-NEXT:    add a3, a3, a0
 ; RV32-NEXT:    vl1re32.v v21, (a3)
-; RV32-NEXT:    slli a1, a0, 2
-; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    add a1, a0, a1
-; RV32-NEXT:    csrr a2, vlenb
-; RV32-NEXT:    li a3, 14
-; RV32-NEXT:    mul a2, a2, a3
-; RV32-NEXT:    add a2, sp, a2
-; RV32-NEXT:    addi a2, a2, 64
+; RV32-NEXT:    slli a1, a0, 3
+; RV32-NEXT:    addi a2, sp, 64
 ; RV32-NEXT:    add a1, a2, a1
-; RV32-NEXT:    vs2r.v v20, (a1)
-; RV32-NEXT:    add a0, a2, a0
-; RV32-NEXT:    vs4r.v v16, (a0)
+; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    add a0, a1, a0
+; RV32-NEXT:    vs2r.v v20, (a0)
+; RV32-NEXT:    vs4r.v v16, (a1)
 ; RV32-NEXT:    vs8r.v v8, (a2)
-; RV32-NEXT:    vl8re32.v v16, (a0)
+; RV32-NEXT:    vl8re32.v v16, (a1)
 ; RV32-NEXT:    vl8re32.v v8, (a2)
 ; RV32-NEXT:    addi sp, s0, -80
 ; RV32-NEXT:    lw ra, 76(sp) # 4-byte Folded Reload
@@ -4727,14 +4754,17 @@ define <vscale x 28 x i32> @vector_interleave_nxv28i32_nxv4i32(<vscale x 4 x i32
 ; RV64-NEXT:    vmv1r.v v2, v10
 ; RV64-NEXT:    vmv1r.v v4, v14
 ; RV64-NEXT:    vmv1r.v v6, v18
-; RV64-NEXT:    addi a1, sp, 64
+; RV64-NEXT:    csrr a1, vlenb
+; RV64-NEXT:    slli a1, a1, 4
+; RV64-NEXT:    add a1, sp, a1
+; RV64-NEXT:    addi a1, a1, 64
 ; RV64-NEXT:    vsseg7e32.v v1, (a1)
 ; RV64-NEXT:    vmv1r.v v22, v11
 ; RV64-NEXT:    vmv1r.v v24, v15
 ; RV64-NEXT:    vmv1r.v v26, v19
 ; RV64-NEXT:    csrr a2, vlenb
-; RV64-NEXT:    slli a0, a2, 3
-; RV64-NEXT:    sub a2, a0, a2
+; RV64-NEXT:    li a0, 23
+; RV64-NEXT:    mul a2, a2, a0
 ; RV64-NEXT:    add a2, sp, a2
 ; RV64-NEXT:    addi a2, a2, 64
 ; RV64-NEXT:    vsseg7e32.v v21, (a2)
@@ -4765,20 +4795,15 @@ define <vscale x 28 x i32> @vector_interleave_nxv28i32_nxv4i32(<vscale x 4 x i32
 ; RV64-NEXT:    vl1re32.v v20, (a3)
 ; RV64-NEXT:    add a3, a3, a0
 ; RV64-NEXT:    vl1re32.v v21, (a3)
-; RV64-NEXT:    slli a1, a0, 2
-; RV64-NEXT:    slli a0, a0, 3
-; RV64-NEXT:    add a1, a0, a1
-; RV64-NEXT:    csrr a2, vlenb
-; RV64-NEXT:    li a3, 14
-; RV64-NEXT:    mul a2, a2, a3
-; RV64-NEXT:    add a2, sp, a2
-; RV64-NEXT:    addi a2, a2, 64
+; RV64-NEXT:    slli a1, a0, 3
+; RV64-NEXT:    addi a2, sp, 64
 ; RV64-NEXT:    add a1, a2, a1
-; RV64-NEXT:    vs2r.v v20, (a1)
-; RV64-NEXT:    add a0, a2, a0
-; RV64-NEXT:    vs4r.v v16, (a0)
+; RV64-NEXT:    slli a0, a0, 2
+; RV64-NEXT:    add a0, a1, a0
+; RV64-NEXT:    vs2r.v v20, (a0)
+; RV64-NEXT:    vs4r.v v16, (a1)
 ; RV64-NEXT:    vs8r.v v8, (a2)
-; RV64-NEXT:    vl8re32.v v16, (a0)
+; RV64-NEXT:    vl8re32.v v16, (a1)
 ; RV64-NEXT:    vl8re32.v v8, (a2)
 ; RV64-NEXT:    addi sp, s0, -80
 ; RV64-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -4808,14 +4833,17 @@ define <vscale x 28 x i32> @vector_interleave_nxv28i32_nxv4i32(<vscale x 4 x i32
 ; ZVBB-RV32-NEXT:    vmv1r.v v2, v10
 ; ZVBB-RV32-NEXT:    vmv1r.v v4, v14
 ; ZVBB-RV32-NEXT:    vmv1r.v v6, v18
-; ZVBB-RV32-NEXT:    addi a1, sp, 64
+; ZVBB-RV32-NEXT:    csrr a1, vlenb
+; ZVBB-RV32-NEXT:    slli a1, a1, 4
+; ZVBB-RV32-NEXT:    add a1, sp, a1
+; ZVBB-RV32-NEXT:    addi a1, a1, 64
 ; ZVBB-RV32-NEXT:    vsseg7e32.v v1, (a1)
 ; ZVBB-RV32-NEXT:    vmv1r.v v22, v11
 ; ZVBB-RV32-NEXT:    vmv1r.v v24, v15
 ; ZVBB-RV32-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV32-NEXT:    csrr a2, vlenb
-; ZVBB-RV32-NEXT:    slli a0, a2, 3
-; ZVBB-RV32-NEXT:    sub a2, a0, a2
+; ZVBB-RV32-NEXT:    li a0, 23
+; ZVBB-RV32-NEXT:    mul a2, a2, a0
 ; ZVBB-RV32-NEXT:    add a2, sp, a2
 ; ZVBB-RV32-NEXT:    addi a2, a2, 64
 ; ZVBB-RV32-NEXT:    vsseg7e32.v v21, (a2)
@@ -4846,20 +4874,15 @@ define <vscale x 28 x i32> @vector_interleave_nxv28i32_nxv4i32(<vscale x 4 x i32
 ; ZVBB-RV32-NEXT:    vl1re32.v v20, (a3)
 ; ZVBB-RV32-NEXT:    add a3, a3, a0
 ; ZVBB-RV32-NEXT:    vl1re32.v v21, (a3)
-; ZVBB-RV32-NEXT:    slli a1, a0, 2
-; ZVBB-RV32-NEXT:    slli a0, a0, 3
-; ZVBB-RV32-NEXT:    add a1, a0, a1
-; ZVBB-RV32-NEXT:    csrr a2, vlenb
-; ZVBB-RV32-NEXT:    li a3, 14
-; ZVBB-RV32-NEXT:    mul a2, a2, a3
-; ZVBB-RV32-NEXT:    add a2, sp, a2
-; ZVBB-RV32-NEXT:    addi a2, a2, 64
+; ZVBB-RV32-NEXT:    slli a1, a0, 3
+; ZVBB-RV32-NEXT:    addi a2, sp, 64
 ; ZVBB-RV32-NEXT:    add a1, a2, a1
-; ZVBB-RV32-NEXT:    vs2r.v v20, (a1)
-; ZVBB-RV32-NEXT:    add a0, a2, a0
-; ZVBB-RV32-NEXT:    vs4r.v v16, (a0)
+; ZVBB-RV32-NEXT:    slli a0, a0, 2
+; ZVBB-RV32-NEXT:    add a0, a1, a0
+; ZVBB-RV32-NEXT:    vs2r.v v20, (a0)
+; ZVBB-RV32-NEXT:    vs4r.v v16, (a1)
 ; ZVBB-RV32-NEXT:    vs8r.v v8, (a2)
-; ZVBB-RV32-NEXT:    vl8re32.v v16, (a0)
+; ZVBB-RV32-NEXT:    vl8re32.v v16, (a1)
 ; ZVBB-RV32-NEXT:    vl8re32.v v8, (a2)
 ; ZVBB-RV32-NEXT:    addi sp, s0, -80
 ; ZVBB-RV32-NEXT:    lw ra, 76(sp) # 4-byte Folded Reload
@@ -4889,14 +4912,17 @@ define <vscale x 28 x i32> @vector_interleave_nxv28i32_nxv4i32(<vscale x 4 x i32
 ; ZVBB-RV64-NEXT:    vmv1r.v v2, v10
 ; ZVBB-RV64-NEXT:    vmv1r.v v4, v14
 ; ZVBB-RV64-NEXT:    vmv1r.v v6, v18
-; ZVBB-RV64-NEXT:    addi a1, sp, 64
+; ZVBB-RV64-NEXT:    csrr a1, vlenb
+; ZVBB-RV64-NEXT:    slli a1, a1, 4
+; ZVBB-RV64-NEXT:    add a1, sp, a1
+; ZVBB-RV64-NEXT:    addi a1, a1, 64
 ; ZVBB-RV64-NEXT:    vsseg7e32.v v1, (a1)
 ; ZVBB-RV64-NEXT:    vmv1r.v v22, v11
 ; ZVBB-RV64-NEXT:    vmv1r.v v24, v15
 ; ZVBB-RV64-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV64-NEXT:    csrr a2, vlenb
-; ZVBB-RV64-NEXT:    slli a0, a2, 3
-; ZVBB-RV64-NEXT:    sub a2, a0, a2
+; ZVBB-RV64-NEXT:    li a0, 23
+; ZVBB-RV64-NEXT:    mul a2, a2, a0
 ; ZVBB-RV64-NEXT:    add a2, sp, a2
 ; ZVBB-RV64-NEXT:    addi a2, a2, 64
 ; ZVBB-RV64-NEXT:    vsseg7e32.v v21, (a2)
@@ -4927,20 +4953,15 @@ define <vscale x 28 x i32> @vector_interleave_nxv28i32_nxv4i32(<vscale x 4 x i32
 ; ZVBB-RV64-NEXT:    vl1re32.v v20, (a3)
 ; ZVBB-RV64-NEXT:    add a3, a3, a0
 ; ZVBB-RV64-NEXT:    vl1re32.v v21, (a3)
-; ZVBB-RV64-NEXT:    slli a1, a0, 2
-; ZVBB-RV64-NEXT:    slli a0, a0, 3
-; ZVBB-RV64-NEXT:    add a1, a0, a1
-; ZVBB-RV64-NEXT:    csrr a2, vlenb
-; ZVBB-RV64-NEXT:    li a3, 14
-; ZVBB-RV64-NEXT:    mul a2, a2, a3
-; ZVBB-RV64-NEXT:    add a2, sp, a2
-; ZVBB-RV64-NEXT:    addi a2, a2, 64
+; ZVBB-RV64-NEXT:    slli a1, a0, 3
+; ZVBB-RV64-NEXT:    addi a2, sp, 64
 ; ZVBB-RV64-NEXT:    add a1, a2, a1
-; ZVBB-RV64-NEXT:    vs2r.v v20, (a1)
-; ZVBB-RV64-NEXT:    add a0, a2, a0
-; ZVBB-RV64-NEXT:    vs4r.v v16, (a0)
+; ZVBB-RV64-NEXT:    slli a0, a0, 2
+; ZVBB-RV64-NEXT:    add a0, a1, a0
+; ZVBB-RV64-NEXT:    vs2r.v v20, (a0)
+; ZVBB-RV64-NEXT:    vs4r.v v16, (a1)
 ; ZVBB-RV64-NEXT:    vs8r.v v8, (a2)
-; ZVBB-RV64-NEXT:    vl8re32.v v16, (a0)
+; ZVBB-RV64-NEXT:    vl8re32.v v16, (a1)
 ; ZVBB-RV64-NEXT:    vl8re32.v v8, (a2)
 ; ZVBB-RV64-NEXT:    addi sp, s0, -80
 ; ZVBB-RV64-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -4970,14 +4991,17 @@ define <vscale x 28 x i32> @vector_interleave_nxv28i32_nxv4i32(<vscale x 4 x i32
 ; ZVZIP-NEXT:    vmv1r.v v2, v10
 ; ZVZIP-NEXT:    vmv1r.v v4, v14
 ; ZVZIP-NEXT:    vmv1r.v v6, v18
-; ZVZIP-NEXT:    addi a1, sp, 64
+; ZVZIP-NEXT:    csrr a1, vlenb
+; ZVZIP-NEXT:    slli a1, a1, 4
+; ZVZIP-NEXT:    add a1, sp, a1
+; ZVZIP-NEXT:    addi a1, a1, 64
 ; ZVZIP-NEXT:    vsseg7e32.v v1, (a1)
 ; ZVZIP-NEXT:    vmv1r.v v22, v11
 ; ZVZIP-NEXT:    vmv1r.v v24, v15
 ; ZVZIP-NEXT:    vmv1r.v v26, v19
 ; ZVZIP-NEXT:    csrr a2, vlenb
-; ZVZIP-NEXT:    slli a0, a2, 3
-; ZVZIP-NEXT:    sub a2, a0, a2
+; ZVZIP-NEXT:    li a0, 23
+; ZVZIP-NEXT:    mul a2, a2, a0
 ; ZVZIP-NEXT:    add a2, sp, a2
 ; ZVZIP-NEXT:    addi a2, a2, 64
 ; ZVZIP-NEXT:    vsseg7e32.v v21, (a2)
@@ -5008,20 +5032,15 @@ define <vscale x 28 x i32> @vector_interleave_nxv28i32_nxv4i32(<vscale x 4 x i32
 ; ZVZIP-NEXT:    vl1re32.v v20, (a3)
 ; ZVZIP-NEXT:    add a3, a3, a0
 ; ZVZIP-NEXT:    vl1re32.v v21, (a3)
-; ZVZIP-NEXT:    slli a1, a0, 2
-; ZVZIP-NEXT:    slli a0, a0, 3
-; ZVZIP-NEXT:    add a1, a0, a1
-; ZVZIP-NEXT:    csrr a2, vlenb
-; ZVZIP-NEXT:    li a3, 14
-; ZVZIP-NEXT:    mul a2, a2, a3
-; ZVZIP-NEXT:    add a2, sp, a2
-; ZVZIP-NEXT:    addi a2, a2, 64
+; ZVZIP-NEXT:    slli a1, a0, 3
+; ZVZIP-NEXT:    addi a2, sp, 64
 ; ZVZIP-NEXT:    add a1, a2, a1
-; ZVZIP-NEXT:    vs2r.v v20, (a1)
-; ZVZIP-NEXT:    add a0, a2, a0
-; ZVZIP-NEXT:    vs4r.v v16, (a0)
+; ZVZIP-NEXT:    slli a0, a0, 2
+; ZVZIP-NEXT:    add a0, a1, a0
+; ZVZIP-NEXT:    vs2r.v v20, (a0)
+; ZVZIP-NEXT:    vs4r.v v16, (a1)
 ; ZVZIP-NEXT:    vs8r.v v8, (a2)
-; ZVZIP-NEXT:    vl8re32.v v16, (a0)
+; ZVZIP-NEXT:    vl8re32.v v16, (a1)
 ; ZVZIP-NEXT:    vl8re32.v v8, (a2)
 ; ZVZIP-NEXT:    addi sp, s0, -80
 ; ZVZIP-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -5056,14 +5075,17 @@ define <vscale x 14 x i64> @vector_interleave_nxv14i64_nxv2i64(<vscale x 2 x i64
 ; RV32-NEXT:    vmv1r.v v2, v10
 ; RV32-NEXT:    vmv1r.v v4, v14
 ; RV32-NEXT:    vmv1r.v v6, v18
-; RV32-NEXT:    addi a1, sp, 64
+; RV32-NEXT:    csrr a1, vlenb
+; RV32-NEXT:    slli a1, a1, 4
+; RV32-NEXT:    add a1, sp, a1
+; RV32-NEXT:    addi a1, a1, 64
 ; RV32-NEXT:    vsseg7e64.v v1, (a1)
 ; RV32-NEXT:    vmv1r.v v22, v11
 ; RV32-NEXT:    vmv1r.v v24, v15
 ; RV32-NEXT:    vmv1r.v v26, v19
 ; RV32-NEXT:    csrr a2, vlenb
-; RV32-NEXT:    slli a0, a2, 3
-; RV32-NEXT:    sub a2, a0, a2
+; RV32-NEXT:    li a0, 23
+; RV32-NEXT:    mul a2, a2, a0
 ; RV32-NEXT:    add a2, sp, a2
 ; RV32-NEXT:    addi a2, a2, 64
 ; RV32-NEXT:    vsseg7e64.v v21, (a2)
@@ -5094,20 +5116,15 @@ define <vscale x 14 x i64> @vector_interleave_nxv14i64_nxv2i64(<vscale x 2 x i64
 ; RV32-NEXT:    vl1re64.v v20, (a3)
 ; RV32-NEXT:    add a3, a3, a0
 ; RV32-NEXT:    vl1re64.v v21, (a3)
-; RV32-NEXT:    slli a1, a0, 2
-; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    add a1, a0, a1
-; RV32-NEXT:    csrr a2, vlenb
-; RV32-NEXT:    li a3, 14
-; RV32-NEXT:    mul a2, a2, a3
-; RV32-NEXT:    add a2, sp, a2
-; RV32-NEXT:    addi a2, a2, 64
+; RV32-NEXT:    slli a1, a0, 3
+; RV32-NEXT:    addi a2, sp, 64
 ; RV32-NEXT:    add a1, a2, a1
-; RV32-NEXT:    vs2r.v v20, (a1)
-; RV32-NEXT:    add a0, a2, a0
-; RV32-NEXT:    vs4r.v v16, (a0)
+; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    add a0, a1, a0
+; RV32-NEXT:    vs2r.v v20, (a0)
+; RV32-NEXT:    vs4r.v v16, (a1)
 ; RV32-NEXT:    vs8r.v v8, (a2)
-; RV32-NEXT:    vl8re64.v v16, (a0)
+; RV32-NEXT:    vl8re64.v v16, (a1)
 ; RV32-NEXT:    vl8re64.v v8, (a2)
 ; RV32-NEXT:    addi sp, s0, -80
 ; RV32-NEXT:    lw ra, 76(sp) # 4-byte Folded Reload
@@ -5137,14 +5154,17 @@ define <vscale x 14 x i64> @vector_interleave_nxv14i64_nxv2i64(<vscale x 2 x i64
 ; RV64-NEXT:    vmv1r.v v2, v10
 ; RV64-NEXT:    vmv1r.v v4, v14
 ; RV64-NEXT:    vmv1r.v v6, v18
-; RV64-NEXT:    addi a1, sp, 64
+; RV64-NEXT:    csrr a1, vlenb
+; RV64-NEXT:    slli a1, a1, 4
+; RV64-NEXT:    add a1, sp, a1
+; RV64-NEXT:    addi a1, a1, 64
 ; RV64-NEXT:    vsseg7e64.v v1, (a1)
 ; RV64-NEXT:    vmv1r.v v22, v11
 ; RV64-NEXT:    vmv1r.v v24, v15
 ; RV64-NEXT:    vmv1r.v v26, v19
 ; RV64-NEXT:    csrr a2, vlenb
-; RV64-NEXT:    slli a0, a2, 3
-; RV64-NEXT:    sub a2, a0, a2
+; RV64-NEXT:    li a0, 23
+; RV64-NEXT:    mul a2, a2, a0
 ; RV64-NEXT:    add a2, sp, a2
 ; RV64-NEXT:    addi a2, a2, 64
 ; RV64-NEXT:    vsseg7e64.v v21, (a2)
@@ -5175,20 +5195,15 @@ define <vscale x 14 x i64> @vector_interleave_nxv14i64_nxv2i64(<vscale x 2 x i64
 ; RV64-NEXT:    vl1re64.v v20, (a3)
 ; RV64-NEXT:    add a3, a3, a0
 ; RV64-NEXT:    vl1re64.v v21, (a3)
-; RV64-NEXT:    slli a1, a0, 2
-; RV64-NEXT:    slli a0, a0, 3
-; RV64-NEXT:    add a1, a0, a1
-; RV64-NEXT:    csrr a2, vlenb
-; RV64-NEXT:    li a3, 14
-; RV64-NEXT:    mul a2, a2, a3
-; RV64-NEXT:    add a2, sp, a2
-; RV64-NEXT:    addi a2, a2, 64
+; RV64-NEXT:    slli a1, a0, 3
+; RV64-NEXT:    addi a2, sp, 64
 ; RV64-NEXT:    add a1, a2, a1
-; RV64-NEXT:    vs2r.v v20, (a1)
-; RV64-NEXT:    add a0, a2, a0
-; RV64-NEXT:    vs4r.v v16, (a0)
+; RV64-NEXT:    slli a0, a0, 2
+; RV64-NEXT:    add a0, a1, a0
+; RV64-NEXT:    vs2r.v v20, (a0)
+; RV64-NEXT:    vs4r.v v16, (a1)
 ; RV64-NEXT:    vs8r.v v8, (a2)
-; RV64-NEXT:    vl8re64.v v16, (a0)
+; RV64-NEXT:    vl8re64.v v16, (a1)
 ; RV64-NEXT:    vl8re64.v v8, (a2)
 ; RV64-NEXT:    addi sp, s0, -80
 ; RV64-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -5218,14 +5233,17 @@ define <vscale x 14 x i64> @vector_interleave_nxv14i64_nxv2i64(<vscale x 2 x i64
 ; ZVBB-RV32-NEXT:    vmv1r.v v2, v10
 ; ZVBB-RV32-NEXT:    vmv1r.v v4, v14
 ; ZVBB-RV32-NEXT:    vmv1r.v v6, v18
-; ZVBB-RV32-NEXT:    addi a1, sp, 64
+; ZVBB-RV32-NEXT:    csrr a1, vlenb
+; ZVBB-RV32-NEXT:    slli a1, a1, 4
+; ZVBB-RV32-NEXT:    add a1, sp, a1
+; ZVBB-RV32-NEXT:    addi a1, a1, 64
 ; ZVBB-RV32-NEXT:    vsseg7e64.v v1, (a1)
 ; ZVBB-RV32-NEXT:    vmv1r.v v22, v11
 ; ZVBB-RV32-NEXT:    vmv1r.v v24, v15
 ; ZVBB-RV32-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV32-NEXT:    csrr a2, vlenb
-; ZVBB-RV32-NEXT:    slli a0, a2, 3
-; ZVBB-RV32-NEXT:    sub a2, a0, a2
+; ZVBB-RV32-NEXT:    li a0, 23
+; ZVBB-RV32-NEXT:    mul a2, a2, a0
 ; ZVBB-RV32-NEXT:    add a2, sp, a2
 ; ZVBB-RV32-NEXT:    addi a2, a2, 64
 ; ZVBB-RV32-NEXT:    vsseg7e64.v v21, (a2)
@@ -5256,20 +5274,15 @@ define <vscale x 14 x i64> @vector_interleave_nxv14i64_nxv2i64(<vscale x 2 x i64
 ; ZVBB-RV32-NEXT:    vl1re64.v v20, (a3)
 ; ZVBB-RV32-NEXT:    add a3, a3, a0
 ; ZVBB-RV32-NEXT:    vl1re64.v v21, (a3)
-; ZVBB-RV32-NEXT:    slli a1, a0, 2
-; ZVBB-RV32-NEXT:    slli a0, a0, 3
-; ZVBB-RV32-NEXT:    add a1, a0, a1
-; ZVBB-RV32-NEXT:    csrr a2, vlenb
-; ZVBB-RV32-NEXT:    li a3, 14
-; ZVBB-RV32-NEXT:    mul a2, a2, a3
-; ZVBB-RV32-NEXT:    add a2, sp, a2
-; ZVBB-RV32-NEXT:    addi a2, a2, 64
+; ZVBB-RV32-NEXT:    slli a1, a0, 3
+; ZVBB-RV32-NEXT:    addi a2, sp, 64
 ; ZVBB-RV32-NEXT:    add a1, a2, a1
-; ZVBB-RV32-NEXT:    vs2r.v v20, (a1)
-; ZVBB-RV32-NEXT:    add a0, a2, a0
-; ZVBB-RV32-NEXT:    vs4r.v v16, (a0)
+; ZVBB-RV32-NEXT:    slli a0, a0, 2
+; ZVBB-RV32-NEXT:    add a0, a1, a0
+; ZVBB-RV32-NEXT:    vs2r.v v20, (a0)
+; ZVBB-RV32-NEXT:    vs4r.v v16, (a1)
 ; ZVBB-RV32-NEXT:    vs8r.v v8, (a2)
-; ZVBB-RV32-NEXT:    vl8re64.v v16, (a0)
+; ZVBB-RV32-NEXT:    vl8re64.v v16, (a1)
 ; ZVBB-RV32-NEXT:    vl8re64.v v8, (a2)
 ; ZVBB-RV32-NEXT:    addi sp, s0, -80
 ; ZVBB-RV32-NEXT:    lw ra, 76(sp) # 4-byte Folded Reload
@@ -5299,14 +5312,17 @@ define <vscale x 14 x i64> @vector_interleave_nxv14i64_nxv2i64(<vscale x 2 x i64
 ; ZVBB-RV64-NEXT:    vmv1r.v v2, v10
 ; ZVBB-RV64-NEXT:    vmv1r.v v4, v14
 ; ZVBB-RV64-NEXT:    vmv1r.v v6, v18
-; ZVBB-RV64-NEXT:    addi a1, sp, 64
+; ZVBB-RV64-NEXT:    csrr a1, vlenb
+; ZVBB-RV64-NEXT:    slli a1, a1, 4
+; ZVBB-RV64-NEXT:    add a1, sp, a1
+; ZVBB-RV64-NEXT:    addi a1, a1, 64
 ; ZVBB-RV64-NEXT:    vsseg7e64.v v1, (a1)
 ; ZVBB-RV64-NEXT:    vmv1r.v v22, v11
 ; ZVBB-RV64-NEXT:    vmv1r.v v24, v15
 ; ZVBB-RV64-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV64-NEXT:    csrr a2, vlenb
-; ZVBB-RV64-NEXT:    slli a0, a2, 3
-; ZVBB-RV64-NEXT:    sub a2, a0, a2
+; ZVBB-RV64-NEXT:    li a0, 23
+; ZVBB-RV64-NEXT:    mul a2, a2, a0
 ; ZVBB-RV64-NEXT:    add a2, sp, a2
 ; ZVBB-RV64-NEXT:    addi a2, a2, 64
 ; ZVBB-RV64-NEXT:    vsseg7e64.v v21, (a2)
@@ -5337,20 +5353,15 @@ define <vscale x 14 x i64> @vector_interleave_nxv14i64_nxv2i64(<vscale x 2 x i64
 ; ZVBB-RV64-NEXT:    vl1re64.v v20, (a3)
 ; ZVBB-RV64-NEXT:    add a3, a3, a0
 ; ZVBB-RV64-NEXT:    vl1re64.v v21, (a3)
-; ZVBB-RV64-NEXT:    slli a1, a0, 2
-; ZVBB-RV64-NEXT:    slli a0, a0, 3
-; ZVBB-RV64-NEXT:    add a1, a0, a1
-; ZVBB-RV64-NEXT:    csrr a2, vlenb
-; ZVBB-RV64-NEXT:    li a3, 14
-; ZVBB-RV64-NEXT:    mul a2, a2, a3
-; ZVBB-RV64-NEXT:    add a2, sp, a2
-; ZVBB-RV64-NEXT:    addi a2, a2, 64
+; ZVBB-RV64-NEXT:    slli a1, a0, 3
+; ZVBB-RV64-NEXT:    addi a2, sp, 64
 ; ZVBB-RV64-NEXT:    add a1, a2, a1
-; ZVBB-RV64-NEXT:    vs2r.v v20, (a1)
-; ZVBB-RV64-NEXT:    add a0, a2, a0
-; ZVBB-RV64-NEXT:    vs4r.v v16, (a0)
+; ZVBB-RV64-NEXT:    slli a0, a0, 2
+; ZVBB-RV64-NEXT:    add a0, a1, a0
+; ZVBB-RV64-NEXT:    vs2r.v v20, (a0)
+; ZVBB-RV64-NEXT:    vs4r.v v16, (a1)
 ; ZVBB-RV64-NEXT:    vs8r.v v8, (a2)
-; ZVBB-RV64-NEXT:    vl8re64.v v16, (a0)
+; ZVBB-RV64-NEXT:    vl8re64.v v16, (a1)
 ; ZVBB-RV64-NEXT:    vl8re64.v v8, (a2)
 ; ZVBB-RV64-NEXT:    addi sp, s0, -80
 ; ZVBB-RV64-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -5380,14 +5391,17 @@ define <vscale x 14 x i64> @vector_interleave_nxv14i64_nxv2i64(<vscale x 2 x i64
 ; ZVZIP-NEXT:    vmv1r.v v2, v10
 ; ZVZIP-NEXT:    vmv1r.v v4, v14
 ; ZVZIP-NEXT:    vmv1r.v v6, v18
-; ZVZIP-NEXT:    addi a1, sp, 64
+; ZVZIP-NEXT:    csrr a1, vlenb
+; ZVZIP-NEXT:    slli a1, a1, 4
+; ZVZIP-NEXT:    add a1, sp, a1
+; ZVZIP-NEXT:    addi a1, a1, 64
 ; ZVZIP-NEXT:    vsseg7e64.v v1, (a1)
 ; ZVZIP-NEXT:    vmv1r.v v22, v11
 ; ZVZIP-NEXT:    vmv1r.v v24, v15
 ; ZVZIP-NEXT:    vmv1r.v v26, v19
 ; ZVZIP-NEXT:    csrr a2, vlenb
-; ZVZIP-NEXT:    slli a0, a2, 3
-; ZVZIP-NEXT:    sub a2, a0, a2
+; ZVZIP-NEXT:    li a0, 23
+; ZVZIP-NEXT:    mul a2, a2, a0
 ; ZVZIP-NEXT:    add a2, sp, a2
 ; ZVZIP-NEXT:    addi a2, a2, 64
 ; ZVZIP-NEXT:    vsseg7e64.v v21, (a2)
@@ -5418,20 +5432,15 @@ define <vscale x 14 x i64> @vector_interleave_nxv14i64_nxv2i64(<vscale x 2 x i64
 ; ZVZIP-NEXT:    vl1re64.v v20, (a3)
 ; ZVZIP-NEXT:    add a3, a3, a0
 ; ZVZIP-NEXT:    vl1re64.v v21, (a3)
-; ZVZIP-NEXT:    slli a1, a0, 2
-; ZVZIP-NEXT:    slli a0, a0, 3
-; ZVZIP-NEXT:    add a1, a0, a1
-; ZVZIP-NEXT:    csrr a2, vlenb
-; ZVZIP-NEXT:    li a3, 14
-; ZVZIP-NEXT:    mul a2, a2, a3
-; ZVZIP-NEXT:    add a2, sp, a2
-; ZVZIP-NEXT:    addi a2, a2, 64
+; ZVZIP-NEXT:    slli a1, a0, 3
+; ZVZIP-NEXT:    addi a2, sp, 64
 ; ZVZIP-NEXT:    add a1, a2, a1
-; ZVZIP-NEXT:    vs2r.v v20, (a1)
-; ZVZIP-NEXT:    add a0, a2, a0
-; ZVZIP-NEXT:    vs4r.v v16, (a0)
+; ZVZIP-NEXT:    slli a0, a0, 2
+; ZVZIP-NEXT:    add a0, a1, a0
+; ZVZIP-NEXT:    vs2r.v v20, (a0)
+; ZVZIP-NEXT:    vs4r.v v16, (a1)
 ; ZVZIP-NEXT:    vs8r.v v8, (a2)
-; ZVZIP-NEXT:    vl8re64.v v16, (a0)
+; ZVZIP-NEXT:    vl8re64.v v16, (a1)
 ; ZVZIP-NEXT:    vl8re64.v v8, (a2)
 ; ZVZIP-NEXT:    addi sp, s0, -80
 ; ZVZIP-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -5443,104 +5452,104 @@ define <vscale x 14 x i64> @vector_interleave_nxv14i64_nxv2i64(<vscale x 2 x i64
 }
 
 define <vscale x 128 x i1> @vector_interleave_nxv128i1_nxv16i1(<vscale x 16 x i1> %a, <vscale x 16 x i1> %b, <vscale x 16 x i1> %c, <vscale x 16 x i1> %d, <vscale x 16 x i1> %e, <vscale x 16 x i1> %f, <vscale x 16 x i1> %g, <vscale x 16 x i1> %h) nounwind {
-; CHECK-LABEL: vector_interleave_nxv128i1_nxv16i1:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
-; CHECK-NEXT:    vmv.v.i v26, 0
-; CHECK-NEXT:    vmerge.vim v16, v26, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v8
-; CHECK-NEXT:    vmv1r.v v1, v17
-; CHECK-NEXT:    vmerge.vim v24, v26, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v9
-; CHECK-NEXT:    vmerge.vim v18, v26, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v10
-; CHECK-NEXT:    vmerge.vim v28, v26, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v11
-; CHECK-NEXT:    vmv1r.v v2, v25
-; CHECK-NEXT:    vmv1r.v v3, v19
-; CHECK-NEXT:    vmerge.vim v20, v26, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v12
-; CHECK-NEXT:    vmerge.vim v10, v26, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v13
-; CHECK-NEXT:    vmv1r.v v4, v29
-; CHECK-NEXT:    vmv1r.v v5, v21
-; CHECK-NEXT:    vmerge.vim v22, v26, 1, v0
-; CHECK-NEXT:    vmv1r.v v0, v14
-; CHECK-NEXT:    vmerge.vim v12, v26, 1, v0
-; CHECK-NEXT:    vmv1r.v v6, v11
-; CHECK-NEXT:    vmv1r.v v7, v23
-; CHECK-NEXT:    vmv1r.v v8, v13
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    slli a1, a1, 3
-; CHECK-NEXT:    add a1, sp, a1
-; CHECK-NEXT:    addi a1, a1, 16
-; CHECK-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
-; CHECK-NEXT:    vsseg8e8.v v1, (a1)
-; CHECK-NEXT:    vmv1r.v v17, v24
-; CHECK-NEXT:    vmv1r.v v19, v28
-; CHECK-NEXT:    vmv1r.v v21, v10
-; CHECK-NEXT:    vmv1r.v v23, v12
-; CHECK-NEXT:    addi a2, sp, 16
-; CHECK-NEXT:    vsseg8e8.v v16, (a2)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    add a3, a1, a0
-; CHECK-NEXT:    add a4, a3, a0
-; CHECK-NEXT:    vl1r.v v8, (a4)
-; CHECK-NEXT:    add a4, a4, a0
-; CHECK-NEXT:    vl1r.v v9, (a4)
-; CHECK-NEXT:    vl1r.v v10, (a1)
-; CHECK-NEXT:    add a4, a4, a0
-; CHECK-NEXT:    vl1r.v v11, (a3)
-; CHECK-NEXT:    add a1, a4, a0
-; CHECK-NEXT:    add a3, a1, a0
-; CHECK-NEXT:    vl1r.v v12, (a3)
-; CHECK-NEXT:    add a3, a3, a0
-; CHECK-NEXT:    vl1r.v v13, (a3)
-; CHECK-NEXT:    add a3, a2, a0
-; CHECK-NEXT:    add a5, a3, a0
-; CHECK-NEXT:    vl1r.v v14, (a5)
-; CHECK-NEXT:    vsetvli a6, zero, e8, m2, ta, ma
-; CHECK-NEXT:    vmsne.vi v16, v8, 0
-; CHECK-NEXT:    add a5, a5, a0
-; CHECK-NEXT:    vl1r.v v15, (a5)
-; CHECK-NEXT:    vmsne.vi v8, v10, 0
-; CHECK-NEXT:    vl1r.v v10, (a2)
-; CHECK-NEXT:    add a5, a5, a0
-; CHECK-NEXT:    vl1r.v v11, (a3)
-; CHECK-NEXT:    vmsne.vi v9, v12, 0
-; CHECK-NEXT:    add a2, a5, a0
-; CHECK-NEXT:    add a3, a2, a0
-; CHECK-NEXT:    vl1r.v v12, (a3)
-; CHECK-NEXT:    vmsne.vi v17, v14, 0
-; CHECK-NEXT:    add a3, a3, a0
-; CHECK-NEXT:    vl1r.v v13, (a3)
-; CHECK-NEXT:    vmsne.vi v0, v10, 0
-; CHECK-NEXT:    vl1r.v v10, (a5)
-; CHECK-NEXT:    vl1r.v v11, (a2)
-; CHECK-NEXT:    vmsne.vi v14, v12, 0
-; CHECK-NEXT:    vl1r.v v12, (a4)
-; CHECK-NEXT:    vmsne.vi v15, v10, 0
-; CHECK-NEXT:    vl1r.v v13, (a1)
-; CHECK-NEXT:    vmsne.vi v10, v12, 0
-; CHECK-NEXT:    srli a1, a0, 2
-; CHECK-NEXT:    vsetvli a2, zero, e8, mf2, ta, ma
-; CHECK-NEXT:    vslideup.vx v15, v14, a1
-; CHECK-NEXT:    vslideup.vx v0, v17, a1
-; CHECK-NEXT:    vslideup.vx v10, v9, a1
-; CHECK-NEXT:    vslideup.vx v8, v16, a1
-; CHECK-NEXT:    srli a0, a0, 1
-; CHECK-NEXT:    vsetvli a1, zero, e8, m1, ta, ma
-; CHECK-NEXT:    vslideup.vx v0, v15, a0
-; CHECK-NEXT:    vslideup.vx v8, v10, a0
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv128i1_nxv16i1:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 4
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
+; V-NEXT:    vmv.v.i v26, 0
+; V-NEXT:    vmerge.vim v16, v26, 1, v0
+; V-NEXT:    vmv1r.v v0, v8
+; V-NEXT:    vmv1r.v v1, v17
+; V-NEXT:    vmerge.vim v24, v26, 1, v0
+; V-NEXT:    vmv1r.v v0, v9
+; V-NEXT:    vmerge.vim v18, v26, 1, v0
+; V-NEXT:    vmv1r.v v0, v10
+; V-NEXT:    vmerge.vim v28, v26, 1, v0
+; V-NEXT:    vmv1r.v v0, v11
+; V-NEXT:    vmv1r.v v2, v25
+; V-NEXT:    vmv1r.v v3, v19
+; V-NEXT:    vmerge.vim v20, v26, 1, v0
+; V-NEXT:    vmv1r.v v0, v12
+; V-NEXT:    vmerge.vim v10, v26, 1, v0
+; V-NEXT:    vmv1r.v v0, v13
+; V-NEXT:    vmv1r.v v4, v29
+; V-NEXT:    vmv1r.v v5, v21
+; V-NEXT:    vmerge.vim v22, v26, 1, v0
+; V-NEXT:    vmv1r.v v0, v14
+; V-NEXT:    vmerge.vim v12, v26, 1, v0
+; V-NEXT:    vmv1r.v v6, v11
+; V-NEXT:    vmv1r.v v7, v23
+; V-NEXT:    vmv1r.v v8, v13
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    slli a1, a1, 3
+; V-NEXT:    add a1, sp, a1
+; V-NEXT:    addi a1, a1, 16
+; V-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
+; V-NEXT:    vsseg8e8.v v1, (a1)
+; V-NEXT:    vmv1r.v v17, v24
+; V-NEXT:    vmv1r.v v19, v28
+; V-NEXT:    vmv1r.v v21, v10
+; V-NEXT:    vmv1r.v v23, v12
+; V-NEXT:    addi a2, sp, 16
+; V-NEXT:    vsseg8e8.v v16, (a2)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    add a3, a1, a0
+; V-NEXT:    add a4, a3, a0
+; V-NEXT:    vl1r.v v8, (a4)
+; V-NEXT:    add a4, a4, a0
+; V-NEXT:    vl1r.v v9, (a4)
+; V-NEXT:    vl1r.v v10, (a1)
+; V-NEXT:    add a4, a4, a0
+; V-NEXT:    vl1r.v v11, (a3)
+; V-NEXT:    add a1, a4, a0
+; V-NEXT:    add a3, a1, a0
+; V-NEXT:    vl1r.v v12, (a3)
+; V-NEXT:    add a3, a3, a0
+; V-NEXT:    vl1r.v v13, (a3)
+; V-NEXT:    add a3, a2, a0
+; V-NEXT:    add a5, a3, a0
+; V-NEXT:    vl1r.v v14, (a5)
+; V-NEXT:    vsetvli a6, zero, e8, m2, ta, ma
+; V-NEXT:    vmsne.vi v16, v8, 0
+; V-NEXT:    add a5, a5, a0
+; V-NEXT:    vl1r.v v15, (a5)
+; V-NEXT:    vmsne.vi v8, v10, 0
+; V-NEXT:    vl1r.v v10, (a2)
+; V-NEXT:    add a5, a5, a0
+; V-NEXT:    vl1r.v v11, (a3)
+; V-NEXT:    vmsne.vi v9, v12, 0
+; V-NEXT:    add a2, a5, a0
+; V-NEXT:    add a3, a2, a0
+; V-NEXT:    vl1r.v v12, (a3)
+; V-NEXT:    vmsne.vi v17, v14, 0
+; V-NEXT:    add a3, a3, a0
+; V-NEXT:    vl1r.v v13, (a3)
+; V-NEXT:    vmsne.vi v0, v10, 0
+; V-NEXT:    vl1r.v v10, (a5)
+; V-NEXT:    vl1r.v v11, (a2)
+; V-NEXT:    vmsne.vi v14, v12, 0
+; V-NEXT:    vl1r.v v12, (a4)
+; V-NEXT:    vmsne.vi v15, v10, 0
+; V-NEXT:    vl1r.v v13, (a1)
+; V-NEXT:    vmsne.vi v10, v12, 0
+; V-NEXT:    srli a1, a0, 2
+; V-NEXT:    vsetvli a2, zero, e8, mf2, ta, ma
+; V-NEXT:    vslideup.vx v15, v14, a1
+; V-NEXT:    vslideup.vx v0, v17, a1
+; V-NEXT:    vslideup.vx v10, v9, a1
+; V-NEXT:    vslideup.vx v8, v16, a1
+; V-NEXT:    srli a0, a0, 1
+; V-NEXT:    vsetvli a1, zero, e8, m1, ta, ma
+; V-NEXT:    vslideup.vx v0, v15, a0
+; V-NEXT:    vslideup.vx v8, v10, a0
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 4
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv128i1_nxv16i1:
 ; ZVBB:       # %bb.0:
@@ -5640,6 +5649,98 @@ define <vscale x 128 x i1> @vector_interleave_nxv128i1_nxv16i1(<vscale x 16 x i1
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv128i1_nxv16i1:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
+; ZVZIP-NEXT:    vmv1r.v v15, v14
+; ZVZIP-NEXT:    vmv1r.v v14, v8
+; ZVZIP-NEXT:    vmv1r.v v8, v0
+; ZVZIP-NEXT:    vmv.v.i v2, 0
+; ZVZIP-NEXT:    vmv1r.v v0, v15
+; ZVZIP-NEXT:    vmerge.vim v20, v2, 1, v0
+; ZVZIP-NEXT:    vmv1r.v v0, v10
+; ZVZIP-NEXT:    vmerge.vim v22, v2, 1, v0
+; ZVZIP-NEXT:    vsetvli a0, zero, e8, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v16, v22, v20
+; ZVZIP-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
+; ZVZIP-NEXT:    vmsne.vi v10, v18, 0
+; ZVZIP-NEXT:    vmsne.vi v0, v16, 0
+; ZVZIP-NEXT:    csrr a1, vlenb
+; ZVZIP-NEXT:    srli a0, a1, 2
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, mf2, ta, ma
+; ZVZIP-NEXT:    vslideup.vx v0, v10, a0
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, m4, ta, ma
+; ZVZIP-NEXT:    vmv.v.i v4, 0
+; ZVZIP-NEXT:    vmerge.vim v16, v4, 1, v0
+; ZVZIP-NEXT:    vmv1r.v v0, v12
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, m2, ta, ma
+; ZVZIP-NEXT:    vmerge.vim v24, v2, 1, v0
+; ZVZIP-NEXT:    vmv1r.v v0, v14
+; ZVZIP-NEXT:    vmerge.vim v14, v2, 1, v0
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v20, v14, v24
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, m2, ta, ma
+; ZVZIP-NEXT:    vmsne.vi v10, v22, 0
+; ZVZIP-NEXT:    vmsne.vi v0, v20, 0
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, mf2, ta, ma
+; ZVZIP-NEXT:    vslideup.vx v0, v10, a0
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, m4, ta, ma
+; ZVZIP-NEXT:    vmerge.vim v20, v4, 1, v0
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v24, v20, v16
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, m4, ta, ma
+; ZVZIP-NEXT:    vmsne.vi v10, v28, 0
+; ZVZIP-NEXT:    vmsne.vi v0, v24, 0
+; ZVZIP-NEXT:    srli a1, a1, 1
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, m1, ta, ma
+; ZVZIP-NEXT:    vslideup.vx v0, v10, a1
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, m8, ta, ma
+; ZVZIP-NEXT:    vmv.v.i v16, 0
+; ZVZIP-NEXT:    vmerge.vim v24, v16, 1, v0
+; ZVZIP-NEXT:    vmv1r.v v0, v13
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, m2, ta, ma
+; ZVZIP-NEXT:    vmerge.vim v16, v2, 1, v0
+; ZVZIP-NEXT:    vmv1r.v v0, v9
+; ZVZIP-NEXT:    vmerge.vim v18, v2, 1, v0
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v12, v18, v16
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, m2, ta, ma
+; ZVZIP-NEXT:    vmsne.vi v9, v14, 0
+; ZVZIP-NEXT:    vmsne.vi v0, v12, 0
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, mf2, ta, ma
+; ZVZIP-NEXT:    vslideup.vx v0, v9, a0
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, m4, ta, ma
+; ZVZIP-NEXT:    vmerge.vim v16, v4, 1, v0
+; ZVZIP-NEXT:    vmv1r.v v0, v11
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, m2, ta, ma
+; ZVZIP-NEXT:    vmerge.vim v12, v2, 1, v0
+; ZVZIP-NEXT:    vmv1r.v v0, v8
+; ZVZIP-NEXT:    vmerge.vim v14, v2, 1, v0
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v14, v12
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, m2, ta, ma
+; ZVZIP-NEXT:    vmsne.vi v12, v10, 0
+; ZVZIP-NEXT:    vmsne.vi v0, v8, 0
+; ZVZIP-NEXT:    vsetvli a2, zero, e8, mf2, ta, ma
+; ZVZIP-NEXT:    vslideup.vx v0, v12, a0
+; ZVZIP-NEXT:    vsetvli a0, zero, e8, m4, ta, ma
+; ZVZIP-NEXT:    vmerge.vim v20, v4, 1, v0
+; ZVZIP-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v20, v16
+; ZVZIP-NEXT:    vsetvli a0, zero, e8, m4, ta, ma
+; ZVZIP-NEXT:    vmsne.vi v16, v12, 0
+; ZVZIP-NEXT:    vmsne.vi v0, v8, 0
+; ZVZIP-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
+; ZVZIP-NEXT:    vslideup.vx v0, v16, a1
+; ZVZIP-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
+; ZVZIP-NEXT:    vmv.v.i v8, 0
+; ZVZIP-NEXT:    vmerge.vim v8, v8, 1, v0
+; ZVZIP-NEXT:    vzip.vv v16, v8, v24
+; ZVZIP-NEXT:    vmsne.vi v0, v16, 0
+; ZVZIP-NEXT:    vzip.vv v16, v12, v28
+; ZVZIP-NEXT:    vmsne.vi v8, v16, 0
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 128 x i1> @llvm.vector.interleave8.nxv128i1(<vscale x 16 x i1> %a, <vscale x 16 x i1> %b, <vscale x 16 x i1> %c, <vscale x 16 x i1> %d, <vscale x 16 x i1> %e, <vscale x 16 x i1> %f, <vscale x 16 x i1> %g, <vscale x 16 x i1> %h)
   ret <vscale x 128 x i1> %res
 }
@@ -5647,72 +5748,72 @@ define <vscale x 128 x i1> @vector_interleave_nxv128i1_nxv16i1(<vscale x 16 x i1
 
 define <vscale x 128 x i8> @vector_interleave_nxv128i8_nxv16i8(<vscale x 16 x i8> %a, <vscale x 16 x i8> %b, <vscale x 16 x i8> %c, <vscale x 16 x i8> %d, <vscale x 16 x i8> %e, <vscale x 16 x i8> %f, <vscale x 16 x i8> %g, <vscale x 16 x i8> %h) nounwind {
 ;
-; CHECK-LABEL: vector_interleave_nxv128i8_nxv16i8:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
-; CHECK-NEXT:    vmv2r.v v30, v20
-; CHECK-NEXT:    vmv2r.v v28, v16
-; CHECK-NEXT:    vmv2r.v v26, v12
-; CHECK-NEXT:    vmv2r.v v24, v8
-; CHECK-NEXT:    vmv1r.v v1, v25
-; CHECK-NEXT:    vmv1r.v v2, v11
-; CHECK-NEXT:    vmv1r.v v3, v27
-; CHECK-NEXT:    vmv1r.v v4, v15
-; CHECK-NEXT:    vmv1r.v v5, v29
-; CHECK-NEXT:    vmv1r.v v6, v19
-; CHECK-NEXT:    vmv1r.v v7, v31
-; CHECK-NEXT:    vmv1r.v v8, v23
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    slli a1, a1, 3
-; CHECK-NEXT:    add a1, sp, a1
-; CHECK-NEXT:    addi a1, a1, 16
-; CHECK-NEXT:    vsseg8e8.v v1, (a1)
-; CHECK-NEXT:    vmv1r.v v25, v10
-; CHECK-NEXT:    vmv1r.v v27, v14
-; CHECK-NEXT:    vmv1r.v v29, v18
-; CHECK-NEXT:    vmv1r.v v31, v22
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsseg8e8.v v24, (a0)
-; CHECK-NEXT:    csrr a2, vlenb
-; CHECK-NEXT:    add a3, a1, a2
-; CHECK-NEXT:    add a4, a3, a2
-; CHECK-NEXT:    add a5, a4, a2
-; CHECK-NEXT:    add a6, a5, a2
-; CHECK-NEXT:    add a7, a6, a2
-; CHECK-NEXT:    add t0, a7, a2
-; CHECK-NEXT:    vl1r.v v22, (t0)
-; CHECK-NEXT:    add t0, t0, a2
-; CHECK-NEXT:    vl1r.v v23, (t0)
-; CHECK-NEXT:    vl1r.v v20, (a6)
-; CHECK-NEXT:    vl1r.v v21, (a7)
-; CHECK-NEXT:    vl1r.v v18, (a4)
-; CHECK-NEXT:    vl1r.v v19, (a5)
-; CHECK-NEXT:    vl1r.v v16, (a1)
-; CHECK-NEXT:    add a1, a0, a2
-; CHECK-NEXT:    add a4, a1, a2
-; CHECK-NEXT:    add a5, a4, a2
-; CHECK-NEXT:    vl1r.v v17, (a3)
-; CHECK-NEXT:    add a3, a5, a2
-; CHECK-NEXT:    add a6, a3, a2
-; CHECK-NEXT:    add a7, a6, a2
-; CHECK-NEXT:    vl1r.v v14, (a7)
-; CHECK-NEXT:    add a2, a7, a2
-; CHECK-NEXT:    vl1r.v v15, (a2)
-; CHECK-NEXT:    vl1r.v v12, (a3)
-; CHECK-NEXT:    vl1r.v v13, (a6)
-; CHECK-NEXT:    vl1r.v v10, (a4)
-; CHECK-NEXT:    vl1r.v v11, (a5)
-; CHECK-NEXT:    vl1r.v v8, (a0)
-; CHECK-NEXT:    vl1r.v v9, (a1)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv128i8_nxv16i8:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 4
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
+; V-NEXT:    vmv2r.v v30, v20
+; V-NEXT:    vmv2r.v v28, v16
+; V-NEXT:    vmv2r.v v26, v12
+; V-NEXT:    vmv2r.v v24, v8
+; V-NEXT:    vmv1r.v v1, v25
+; V-NEXT:    vmv1r.v v2, v11
+; V-NEXT:    vmv1r.v v3, v27
+; V-NEXT:    vmv1r.v v4, v15
+; V-NEXT:    vmv1r.v v5, v29
+; V-NEXT:    vmv1r.v v6, v19
+; V-NEXT:    vmv1r.v v7, v31
+; V-NEXT:    vmv1r.v v8, v23
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    slli a1, a1, 3
+; V-NEXT:    add a1, sp, a1
+; V-NEXT:    addi a1, a1, 16
+; V-NEXT:    vsseg8e8.v v1, (a1)
+; V-NEXT:    vmv1r.v v25, v10
+; V-NEXT:    vmv1r.v v27, v14
+; V-NEXT:    vmv1r.v v29, v18
+; V-NEXT:    vmv1r.v v31, v22
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsseg8e8.v v24, (a0)
+; V-NEXT:    csrr a2, vlenb
+; V-NEXT:    add a3, a1, a2
+; V-NEXT:    add a4, a3, a2
+; V-NEXT:    add a5, a4, a2
+; V-NEXT:    add a6, a5, a2
+; V-NEXT:    add a7, a6, a2
+; V-NEXT:    add t0, a7, a2
+; V-NEXT:    vl1r.v v22, (t0)
+; V-NEXT:    add t0, t0, a2
+; V-NEXT:    vl1r.v v23, (t0)
+; V-NEXT:    vl1r.v v20, (a6)
+; V-NEXT:    vl1r.v v21, (a7)
+; V-NEXT:    vl1r.v v18, (a4)
+; V-NEXT:    vl1r.v v19, (a5)
+; V-NEXT:    vl1r.v v16, (a1)
+; V-NEXT:    add a1, a0, a2
+; V-NEXT:    add a4, a1, a2
+; V-NEXT:    add a5, a4, a2
+; V-NEXT:    vl1r.v v17, (a3)
+; V-NEXT:    add a3, a5, a2
+; V-NEXT:    add a6, a3, a2
+; V-NEXT:    add a7, a6, a2
+; V-NEXT:    vl1r.v v14, (a7)
+; V-NEXT:    add a2, a7, a2
+; V-NEXT:    vl1r.v v15, (a2)
+; V-NEXT:    vl1r.v v12, (a3)
+; V-NEXT:    vl1r.v v13, (a6)
+; V-NEXT:    vl1r.v v10, (a4)
+; V-NEXT:    vl1r.v v11, (a5)
+; V-NEXT:    vl1r.v v8, (a0)
+; V-NEXT:    vl1r.v v9, (a1)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 4
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv128i8_nxv16i8:
 ; ZVBB:       # %bb.0:
@@ -5780,6 +5881,24 @@ define <vscale x 128 x i8> @vector_interleave_nxv128i8_nxv16i8(<vscale x 16 x i8
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv128i8_nxv16i8:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e8, m4, ta, ma
+; ZVZIP-NEXT:    vmv2r.v v24, v22
+; ZVZIP-NEXT:    vmv2r.v v22, v8
+; ZVZIP-NEXT:    vzip.vv v4, v14, v24
+; ZVZIP-NEXT:    vzip.vv v0, v10, v18
+; ZVZIP-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v24, v0, v4
+; ZVZIP-NEXT:    vsetvli a0, zero, e8, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v12, v20
+; ZVZIP-NEXT:    vzip.vv v12, v22, v16
+; ZVZIP-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v0, v12, v8
+; ZVZIP-NEXT:    vzip.vv v8, v0, v24
+; ZVZIP-NEXT:    vzip.vv v16, v4, v28
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 128 x i8> @llvm.vector.interleave8.nxv128i8(<vscale x 16 x i8> %a, <vscale x 16 x i8> %b, <vscale x 16 x i8> %c, <vscale x 16 x i8> %d, <vscale x 16 x i8> %e, <vscale x 16 x i8> %f, <vscale x 16 x i8> %g, <vscale x 16 x i8> %h)
   ret <vscale x 128 x i8> %res
 }
@@ -5787,72 +5906,72 @@ define <vscale x 128 x i8> @vector_interleave_nxv128i8_nxv16i8(<vscale x 16 x i8
 
 define <vscale x 64 x i16> @vector_interleave_nxv64i16_nxv8i16(<vscale x 8 x i16> %a, <vscale x 8 x i16> %b, <vscale x 8 x i16> %c, <vscale x 8 x i16> %d, <vscale x 8 x i16> %e, <vscale x 8 x i16> %f, <vscale x 8 x i16> %g, <vscale x 8 x i16> %h) nounwind {
 ;
-; CHECK-LABEL: vector_interleave_nxv64i16_nxv8i16:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
-; CHECK-NEXT:    vmv2r.v v30, v20
-; CHECK-NEXT:    vmv2r.v v28, v16
-; CHECK-NEXT:    vmv2r.v v26, v12
-; CHECK-NEXT:    vmv2r.v v24, v8
-; CHECK-NEXT:    vmv1r.v v1, v25
-; CHECK-NEXT:    vmv1r.v v2, v11
-; CHECK-NEXT:    vmv1r.v v3, v27
-; CHECK-NEXT:    vmv1r.v v4, v15
-; CHECK-NEXT:    vmv1r.v v5, v29
-; CHECK-NEXT:    vmv1r.v v6, v19
-; CHECK-NEXT:    vmv1r.v v7, v31
-; CHECK-NEXT:    vmv1r.v v8, v23
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    slli a1, a1, 3
-; CHECK-NEXT:    add a1, sp, a1
-; CHECK-NEXT:    addi a1, a1, 16
-; CHECK-NEXT:    vsseg8e16.v v1, (a1)
-; CHECK-NEXT:    vmv1r.v v25, v10
-; CHECK-NEXT:    vmv1r.v v27, v14
-; CHECK-NEXT:    vmv1r.v v29, v18
-; CHECK-NEXT:    vmv1r.v v31, v22
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsseg8e16.v v24, (a0)
-; CHECK-NEXT:    csrr a2, vlenb
-; CHECK-NEXT:    add a3, a1, a2
-; CHECK-NEXT:    add a4, a3, a2
-; CHECK-NEXT:    add a5, a4, a2
-; CHECK-NEXT:    add a6, a5, a2
-; CHECK-NEXT:    add a7, a6, a2
-; CHECK-NEXT:    add t0, a7, a2
-; CHECK-NEXT:    vl1re16.v v22, (t0)
-; CHECK-NEXT:    add t0, t0, a2
-; CHECK-NEXT:    vl1re16.v v23, (t0)
-; CHECK-NEXT:    vl1re16.v v20, (a6)
-; CHECK-NEXT:    vl1re16.v v21, (a7)
-; CHECK-NEXT:    vl1re16.v v18, (a4)
-; CHECK-NEXT:    vl1re16.v v19, (a5)
-; CHECK-NEXT:    vl1re16.v v16, (a1)
-; CHECK-NEXT:    add a1, a0, a2
-; CHECK-NEXT:    add a4, a1, a2
-; CHECK-NEXT:    add a5, a4, a2
-; CHECK-NEXT:    vl1re16.v v17, (a3)
-; CHECK-NEXT:    add a3, a5, a2
-; CHECK-NEXT:    add a6, a3, a2
-; CHECK-NEXT:    add a7, a6, a2
-; CHECK-NEXT:    vl1re16.v v14, (a7)
-; CHECK-NEXT:    add a2, a7, a2
-; CHECK-NEXT:    vl1re16.v v15, (a2)
-; CHECK-NEXT:    vl1re16.v v12, (a3)
-; CHECK-NEXT:    vl1re16.v v13, (a6)
-; CHECK-NEXT:    vl1re16.v v10, (a4)
-; CHECK-NEXT:    vl1re16.v v11, (a5)
-; CHECK-NEXT:    vl1re16.v v8, (a0)
-; CHECK-NEXT:    vl1re16.v v9, (a1)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv64i16_nxv8i16:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 4
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
+; V-NEXT:    vmv2r.v v30, v20
+; V-NEXT:    vmv2r.v v28, v16
+; V-NEXT:    vmv2r.v v26, v12
+; V-NEXT:    vmv2r.v v24, v8
+; V-NEXT:    vmv1r.v v1, v25
+; V-NEXT:    vmv1r.v v2, v11
+; V-NEXT:    vmv1r.v v3, v27
+; V-NEXT:    vmv1r.v v4, v15
+; V-NEXT:    vmv1r.v v5, v29
+; V-NEXT:    vmv1r.v v6, v19
+; V-NEXT:    vmv1r.v v7, v31
+; V-NEXT:    vmv1r.v v8, v23
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    slli a1, a1, 3
+; V-NEXT:    add a1, sp, a1
+; V-NEXT:    addi a1, a1, 16
+; V-NEXT:    vsseg8e16.v v1, (a1)
+; V-NEXT:    vmv1r.v v25, v10
+; V-NEXT:    vmv1r.v v27, v14
+; V-NEXT:    vmv1r.v v29, v18
+; V-NEXT:    vmv1r.v v31, v22
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsseg8e16.v v24, (a0)
+; V-NEXT:    csrr a2, vlenb
+; V-NEXT:    add a3, a1, a2
+; V-NEXT:    add a4, a3, a2
+; V-NEXT:    add a5, a4, a2
+; V-NEXT:    add a6, a5, a2
+; V-NEXT:    add a7, a6, a2
+; V-NEXT:    add t0, a7, a2
+; V-NEXT:    vl1re16.v v22, (t0)
+; V-NEXT:    add t0, t0, a2
+; V-NEXT:    vl1re16.v v23, (t0)
+; V-NEXT:    vl1re16.v v20, (a6)
+; V-NEXT:    vl1re16.v v21, (a7)
+; V-NEXT:    vl1re16.v v18, (a4)
+; V-NEXT:    vl1re16.v v19, (a5)
+; V-NEXT:    vl1re16.v v16, (a1)
+; V-NEXT:    add a1, a0, a2
+; V-NEXT:    add a4, a1, a2
+; V-NEXT:    add a5, a4, a2
+; V-NEXT:    vl1re16.v v17, (a3)
+; V-NEXT:    add a3, a5, a2
+; V-NEXT:    add a6, a3, a2
+; V-NEXT:    add a7, a6, a2
+; V-NEXT:    vl1re16.v v14, (a7)
+; V-NEXT:    add a2, a7, a2
+; V-NEXT:    vl1re16.v v15, (a2)
+; V-NEXT:    vl1re16.v v12, (a3)
+; V-NEXT:    vl1re16.v v13, (a6)
+; V-NEXT:    vl1re16.v v10, (a4)
+; V-NEXT:    vl1re16.v v11, (a5)
+; V-NEXT:    vl1re16.v v8, (a0)
+; V-NEXT:    vl1re16.v v9, (a1)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 4
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv64i16_nxv8i16:
 ; ZVBB:       # %bb.0:
@@ -5920,6 +6039,24 @@ define <vscale x 64 x i16> @vector_interleave_nxv64i16_nxv8i16(<vscale x 8 x i16
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv64i16_nxv8i16:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
+; ZVZIP-NEXT:    vmv2r.v v24, v22
+; ZVZIP-NEXT:    vmv2r.v v22, v8
+; ZVZIP-NEXT:    vzip.vv v4, v14, v24
+; ZVZIP-NEXT:    vzip.vv v0, v10, v18
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v24, v0, v4
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v12, v20
+; ZVZIP-NEXT:    vzip.vv v12, v22, v16
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v0, v12, v8
+; ZVZIP-NEXT:    vzip.vv v8, v0, v24
+; ZVZIP-NEXT:    vzip.vv v16, v4, v28
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 64 x i16> @llvm.vector.interleave8.nxv64i16(<vscale x 8 x i16> %a, <vscale x 8 x i16> %b, <vscale x 8 x i16> %c, <vscale x 8 x i16> %d, <vscale x 8 x i16> %e, <vscale x 8 x i16> %f, <vscale x 8 x i16> %g, <vscale x 8 x i16> %h)
   ret <vscale x 64 x i16> %res
 }
@@ -5927,72 +6064,72 @@ define <vscale x 64 x i16> @vector_interleave_nxv64i16_nxv8i16(<vscale x 8 x i16
 
 define <vscale x 32 x i32> @vector_interleave_nxv32i32_nxv4i32(<vscale x 4 x i32> %a, <vscale x 4 x i32> %b, <vscale x 4 x i32> %c, <vscale x 4 x i32> %d, <vscale x 4 x i32> %e, <vscale x 4 x i32> %f, <vscale x 4 x i32> %g, <vscale x 4 x i32> %h) nounwind {
 ;
-; CHECK-LABEL: vector_interleave_nxv32i32_nxv4i32:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vmv2r.v v30, v20
-; CHECK-NEXT:    vmv2r.v v28, v16
-; CHECK-NEXT:    vmv2r.v v26, v12
-; CHECK-NEXT:    vmv2r.v v24, v8
-; CHECK-NEXT:    vmv1r.v v1, v25
-; CHECK-NEXT:    vmv1r.v v2, v11
-; CHECK-NEXT:    vmv1r.v v3, v27
-; CHECK-NEXT:    vmv1r.v v4, v15
-; CHECK-NEXT:    vmv1r.v v5, v29
-; CHECK-NEXT:    vmv1r.v v6, v19
-; CHECK-NEXT:    vmv1r.v v7, v31
-; CHECK-NEXT:    vmv1r.v v8, v23
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    slli a1, a1, 3
-; CHECK-NEXT:    add a1, sp, a1
-; CHECK-NEXT:    addi a1, a1, 16
-; CHECK-NEXT:    vsseg8e32.v v1, (a1)
-; CHECK-NEXT:    vmv1r.v v25, v10
-; CHECK-NEXT:    vmv1r.v v27, v14
-; CHECK-NEXT:    vmv1r.v v29, v18
-; CHECK-NEXT:    vmv1r.v v31, v22
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsseg8e32.v v24, (a0)
-; CHECK-NEXT:    csrr a2, vlenb
-; CHECK-NEXT:    add a3, a1, a2
-; CHECK-NEXT:    add a4, a3, a2
-; CHECK-NEXT:    add a5, a4, a2
-; CHECK-NEXT:    add a6, a5, a2
-; CHECK-NEXT:    add a7, a6, a2
-; CHECK-NEXT:    add t0, a7, a2
-; CHECK-NEXT:    vl1re32.v v22, (t0)
-; CHECK-NEXT:    add t0, t0, a2
-; CHECK-NEXT:    vl1re32.v v23, (t0)
-; CHECK-NEXT:    vl1re32.v v20, (a6)
-; CHECK-NEXT:    vl1re32.v v21, (a7)
-; CHECK-NEXT:    vl1re32.v v18, (a4)
-; CHECK-NEXT:    vl1re32.v v19, (a5)
-; CHECK-NEXT:    vl1re32.v v16, (a1)
-; CHECK-NEXT:    add a1, a0, a2
-; CHECK-NEXT:    add a4, a1, a2
-; CHECK-NEXT:    add a5, a4, a2
-; CHECK-NEXT:    vl1re32.v v17, (a3)
-; CHECK-NEXT:    add a3, a5, a2
-; CHECK-NEXT:    add a6, a3, a2
-; CHECK-NEXT:    add a7, a6, a2
-; CHECK-NEXT:    vl1re32.v v14, (a7)
-; CHECK-NEXT:    add a2, a7, a2
-; CHECK-NEXT:    vl1re32.v v15, (a2)
-; CHECK-NEXT:    vl1re32.v v12, (a3)
-; CHECK-NEXT:    vl1re32.v v13, (a6)
-; CHECK-NEXT:    vl1re32.v v10, (a4)
-; CHECK-NEXT:    vl1re32.v v11, (a5)
-; CHECK-NEXT:    vl1re32.v v8, (a0)
-; CHECK-NEXT:    vl1re32.v v9, (a1)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv32i32_nxv4i32:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 4
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
+; V-NEXT:    vmv2r.v v30, v20
+; V-NEXT:    vmv2r.v v28, v16
+; V-NEXT:    vmv2r.v v26, v12
+; V-NEXT:    vmv2r.v v24, v8
+; V-NEXT:    vmv1r.v v1, v25
+; V-NEXT:    vmv1r.v v2, v11
+; V-NEXT:    vmv1r.v v3, v27
+; V-NEXT:    vmv1r.v v4, v15
+; V-NEXT:    vmv1r.v v5, v29
+; V-NEXT:    vmv1r.v v6, v19
+; V-NEXT:    vmv1r.v v7, v31
+; V-NEXT:    vmv1r.v v8, v23
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    slli a1, a1, 3
+; V-NEXT:    add a1, sp, a1
+; V-NEXT:    addi a1, a1, 16
+; V-NEXT:    vsseg8e32.v v1, (a1)
+; V-NEXT:    vmv1r.v v25, v10
+; V-NEXT:    vmv1r.v v27, v14
+; V-NEXT:    vmv1r.v v29, v18
+; V-NEXT:    vmv1r.v v31, v22
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsseg8e32.v v24, (a0)
+; V-NEXT:    csrr a2, vlenb
+; V-NEXT:    add a3, a1, a2
+; V-NEXT:    add a4, a3, a2
+; V-NEXT:    add a5, a4, a2
+; V-NEXT:    add a6, a5, a2
+; V-NEXT:    add a7, a6, a2
+; V-NEXT:    add t0, a7, a2
+; V-NEXT:    vl1re32.v v22, (t0)
+; V-NEXT:    add t0, t0, a2
+; V-NEXT:    vl1re32.v v23, (t0)
+; V-NEXT:    vl1re32.v v20, (a6)
+; V-NEXT:    vl1re32.v v21, (a7)
+; V-NEXT:    vl1re32.v v18, (a4)
+; V-NEXT:    vl1re32.v v19, (a5)
+; V-NEXT:    vl1re32.v v16, (a1)
+; V-NEXT:    add a1, a0, a2
+; V-NEXT:    add a4, a1, a2
+; V-NEXT:    add a5, a4, a2
+; V-NEXT:    vl1re32.v v17, (a3)
+; V-NEXT:    add a3, a5, a2
+; V-NEXT:    add a6, a3, a2
+; V-NEXT:    add a7, a6, a2
+; V-NEXT:    vl1re32.v v14, (a7)
+; V-NEXT:    add a2, a7, a2
+; V-NEXT:    vl1re32.v v15, (a2)
+; V-NEXT:    vl1re32.v v12, (a3)
+; V-NEXT:    vl1re32.v v13, (a6)
+; V-NEXT:    vl1re32.v v10, (a4)
+; V-NEXT:    vl1re32.v v11, (a5)
+; V-NEXT:    vl1re32.v v8, (a0)
+; V-NEXT:    vl1re32.v v9, (a1)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 4
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv32i32_nxv4i32:
 ; ZVBB:       # %bb.0:
@@ -6060,78 +6197,96 @@ define <vscale x 32 x i32> @vector_interleave_nxv32i32_nxv4i32(<vscale x 4 x i32
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv32i32_nxv4i32:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m4, ta, ma
+; ZVZIP-NEXT:    vmv2r.v v24, v22
+; ZVZIP-NEXT:    vmv2r.v v22, v8
+; ZVZIP-NEXT:    vzip.vv v4, v14, v24
+; ZVZIP-NEXT:    vzip.vv v0, v10, v18
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v24, v0, v4
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v12, v20
+; ZVZIP-NEXT:    vzip.vv v12, v22, v16
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v0, v12, v8
+; ZVZIP-NEXT:    vzip.vv v8, v0, v24
+; ZVZIP-NEXT:    vzip.vv v16, v4, v28
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 32 x i32> @llvm.vector.interleave8.nxv32i32(<vscale x 4 x i32> %a, <vscale x 4 x i32> %b, <vscale x 4 x i32> %c, <vscale x 4 x i32> %d, <vscale x 4 x i32> %e, <vscale x 4 x i32> %f, <vscale x 4 x i32> %g, <vscale x 4 x i32> %h)
   ret <vscale x 32 x i32> %res
 }
 
 define <vscale x 16 x i64> @vector_interleave_nxv16i64_nxv2i64(<vscale x 2 x i64> %a, <vscale x 2 x i64> %b, <vscale x 2 x i64> %c, <vscale x 2 x i64> %d, <vscale x 2 x i64> %e, <vscale x 2 x i64> %f, <vscale x 2 x i64> %g, <vscale x 2 x i64> %h) nounwind {
 ;
-; CHECK-LABEL: vector_interleave_nxv16i64_nxv2i64:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    vsetvli a0, zero, e64, m1, ta, ma
-; CHECK-NEXT:    vmv2r.v v30, v20
-; CHECK-NEXT:    vmv2r.v v28, v16
-; CHECK-NEXT:    vmv2r.v v26, v12
-; CHECK-NEXT:    vmv2r.v v24, v8
-; CHECK-NEXT:    vmv1r.v v1, v25
-; CHECK-NEXT:    vmv1r.v v2, v11
-; CHECK-NEXT:    vmv1r.v v3, v27
-; CHECK-NEXT:    vmv1r.v v4, v15
-; CHECK-NEXT:    vmv1r.v v5, v29
-; CHECK-NEXT:    vmv1r.v v6, v19
-; CHECK-NEXT:    vmv1r.v v7, v31
-; CHECK-NEXT:    vmv1r.v v8, v23
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    slli a1, a1, 3
-; CHECK-NEXT:    add a1, sp, a1
-; CHECK-NEXT:    addi a1, a1, 16
-; CHECK-NEXT:    vsseg8e64.v v1, (a1)
-; CHECK-NEXT:    vmv1r.v v25, v10
-; CHECK-NEXT:    vmv1r.v v27, v14
-; CHECK-NEXT:    vmv1r.v v29, v18
-; CHECK-NEXT:    vmv1r.v v31, v22
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsseg8e64.v v24, (a0)
-; CHECK-NEXT:    csrr a2, vlenb
-; CHECK-NEXT:    add a3, a1, a2
-; CHECK-NEXT:    add a4, a3, a2
-; CHECK-NEXT:    add a5, a4, a2
-; CHECK-NEXT:    add a6, a5, a2
-; CHECK-NEXT:    add a7, a6, a2
-; CHECK-NEXT:    add t0, a7, a2
-; CHECK-NEXT:    vl1re64.v v22, (t0)
-; CHECK-NEXT:    add t0, t0, a2
-; CHECK-NEXT:    vl1re64.v v23, (t0)
-; CHECK-NEXT:    vl1re64.v v20, (a6)
-; CHECK-NEXT:    vl1re64.v v21, (a7)
-; CHECK-NEXT:    vl1re64.v v18, (a4)
-; CHECK-NEXT:    vl1re64.v v19, (a5)
-; CHECK-NEXT:    vl1re64.v v16, (a1)
-; CHECK-NEXT:    add a1, a0, a2
-; CHECK-NEXT:    add a4, a1, a2
-; CHECK-NEXT:    add a5, a4, a2
-; CHECK-NEXT:    vl1re64.v v17, (a3)
-; CHECK-NEXT:    add a3, a5, a2
-; CHECK-NEXT:    add a6, a3, a2
-; CHECK-NEXT:    add a7, a6, a2
-; CHECK-NEXT:    vl1re64.v v14, (a7)
-; CHECK-NEXT:    add a2, a7, a2
-; CHECK-NEXT:    vl1re64.v v15, (a2)
-; CHECK-NEXT:    vl1re64.v v12, (a3)
-; CHECK-NEXT:    vl1re64.v v13, (a6)
-; CHECK-NEXT:    vl1re64.v v10, (a4)
-; CHECK-NEXT:    vl1re64.v v11, (a5)
-; CHECK-NEXT:    vl1re64.v v8, (a0)
-; CHECK-NEXT:    vl1re64.v v9, (a1)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv16i64_nxv2i64:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 4
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    vsetvli a0, zero, e64, m1, ta, ma
+; V-NEXT:    vmv2r.v v30, v20
+; V-NEXT:    vmv2r.v v28, v16
+; V-NEXT:    vmv2r.v v26, v12
+; V-NEXT:    vmv2r.v v24, v8
+; V-NEXT:    vmv1r.v v1, v25
+; V-NEXT:    vmv1r.v v2, v11
+; V-NEXT:    vmv1r.v v3, v27
+; V-NEXT:    vmv1r.v v4, v15
+; V-NEXT:    vmv1r.v v5, v29
+; V-NEXT:    vmv1r.v v6, v19
+; V-NEXT:    vmv1r.v v7, v31
+; V-NEXT:    vmv1r.v v8, v23
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    slli a1, a1, 3
+; V-NEXT:    add a1, sp, a1
+; V-NEXT:    addi a1, a1, 16
+; V-NEXT:    vsseg8e64.v v1, (a1)
+; V-NEXT:    vmv1r.v v25, v10
+; V-NEXT:    vmv1r.v v27, v14
+; V-NEXT:    vmv1r.v v29, v18
+; V-NEXT:    vmv1r.v v31, v22
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsseg8e64.v v24, (a0)
+; V-NEXT:    csrr a2, vlenb
+; V-NEXT:    add a3, a1, a2
+; V-NEXT:    add a4, a3, a2
+; V-NEXT:    add a5, a4, a2
+; V-NEXT:    add a6, a5, a2
+; V-NEXT:    add a7, a6, a2
+; V-NEXT:    add t0, a7, a2
+; V-NEXT:    vl1re64.v v22, (t0)
+; V-NEXT:    add t0, t0, a2
+; V-NEXT:    vl1re64.v v23, (t0)
+; V-NEXT:    vl1re64.v v20, (a6)
+; V-NEXT:    vl1re64.v v21, (a7)
+; V-NEXT:    vl1re64.v v18, (a4)
+; V-NEXT:    vl1re64.v v19, (a5)
+; V-NEXT:    vl1re64.v v16, (a1)
+; V-NEXT:    add a1, a0, a2
+; V-NEXT:    add a4, a1, a2
+; V-NEXT:    add a5, a4, a2
+; V-NEXT:    vl1re64.v v17, (a3)
+; V-NEXT:    add a3, a5, a2
+; V-NEXT:    add a6, a3, a2
+; V-NEXT:    add a7, a6, a2
+; V-NEXT:    vl1re64.v v14, (a7)
+; V-NEXT:    add a2, a7, a2
+; V-NEXT:    vl1re64.v v15, (a2)
+; V-NEXT:    vl1re64.v v12, (a3)
+; V-NEXT:    vl1re64.v v13, (a6)
+; V-NEXT:    vl1re64.v v10, (a4)
+; V-NEXT:    vl1re64.v v11, (a5)
+; V-NEXT:    vl1re64.v v8, (a0)
+; V-NEXT:    vl1re64.v v9, (a1)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 4
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv16i64_nxv2i64:
 ; ZVBB:       # %bb.0:
@@ -6199,6 +6354,24 @@ define <vscale x 16 x i64> @vector_interleave_nxv16i64_nxv2i64(<vscale x 2 x i64
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv16i64_nxv2i64:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e64, m4, ta, ma
+; ZVZIP-NEXT:    vmv2r.v v24, v22
+; ZVZIP-NEXT:    vmv2r.v v22, v8
+; ZVZIP-NEXT:    vzip.vv v4, v14, v24
+; ZVZIP-NEXT:    vzip.vv v0, v10, v18
+; ZVZIP-NEXT:    vsetvli a0, zero, e64, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v24, v0, v4
+; ZVZIP-NEXT:    vsetvli a0, zero, e64, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v12, v20
+; ZVZIP-NEXT:    vzip.vv v12, v22, v16
+; ZVZIP-NEXT:    vsetvli a0, zero, e64, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v0, v12, v8
+; ZVZIP-NEXT:    vzip.vv v8, v0, v24
+; ZVZIP-NEXT:    vzip.vv v16, v4, v28
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 16 x i64> @llvm.vector.interleave8.nxv16i64(<vscale x 2 x i64> %a, <vscale x 2 x i64> %b, <vscale x 2 x i64> %c, <vscale x 2 x i64> %d, <vscale x 2 x i64> %e, <vscale x 2 x i64> %f, <vscale x 2 x i64> %g, <vscale x 2 x i64> %h)
   ret <vscale x 16 x i64> %res
 }
@@ -6235,13 +6408,8 @@ define <vscale x 4 x bfloat> @vector_interleave_nxv4bf16_nxv2bf16(<vscale x 2 x 
 ;
 ; ZVZIP-LABEL: vector_interleave_nxv4bf16_nxv2bf16:
 ; ZVZIP:       # %bb.0:
-; ZVZIP-NEXT:    vsetvli a0, zero, e16, mf2, ta, ma
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
 ; ZVZIP-NEXT:    vzip.vv v10, v8, v9
-; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    srli a0, a0, 2
-; ZVZIP-NEXT:    vsetvli a1, zero, e16, m1, ta, ma
-; ZVZIP-NEXT:    vslidedown.vx v8, v10, a0
-; ZVZIP-NEXT:    vslideup.vx v10, v8, a0
 ; ZVZIP-NEXT:    vmv.v.v v8, v10
 ; ZVZIP-NEXT:    ret
   %res = call <vscale x 4 x bfloat> @llvm.vector.interleave2.nxv4bf16(<vscale x 2 x bfloat> %a, <vscale x 2 x bfloat> %b)
@@ -6270,7 +6438,7 @@ define <vscale x 8 x bfloat> @vector_interleave_nxv8bf16_nxv4bf16(<vscale x 4 x 
 ;
 ; ZVZIP-LABEL: vector_interleave_nxv8bf16_nxv4bf16:
 ; ZVZIP:       # %bb.0:
-; ZVZIP-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m2, ta, ma
 ; ZVZIP-NEXT:    vmv1r.v v10, v9
 ; ZVZIP-NEXT:    vmv1r.v v11, v8
 ; ZVZIP-NEXT:    vzip.vv v8, v11, v10
@@ -6309,13 +6477,8 @@ define <vscale x 4 x half> @vector_interleave_nxv4f16_nxv2f16(<vscale x 2 x half
 ;
 ; ZVZIP-LABEL: vector_interleave_nxv4f16_nxv2f16:
 ; ZVZIP:       # %bb.0:
-; ZVZIP-NEXT:    vsetvli a0, zero, e16, mf2, ta, ma
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
 ; ZVZIP-NEXT:    vzip.vv v10, v8, v9
-; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    srli a0, a0, 2
-; ZVZIP-NEXT:    vsetvli a1, zero, e16, m1, ta, ma
-; ZVZIP-NEXT:    vslidedown.vx v8, v10, a0
-; ZVZIP-NEXT:    vslideup.vx v10, v8, a0
 ; ZVZIP-NEXT:    vmv.v.v v8, v10
 ; ZVZIP-NEXT:    ret
   %res = call <vscale x 4 x half> @llvm.vector.interleave2.nxv4f16(<vscale x 2 x half> %a, <vscale x 2 x half> %b)
@@ -6344,7 +6507,7 @@ define <vscale x 8 x half> @vector_interleave_nxv8f16_nxv4f16(<vscale x 4 x half
 ;
 ; ZVZIP-LABEL: vector_interleave_nxv8f16_nxv4f16:
 ; ZVZIP:       # %bb.0:
-; ZVZIP-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m2, ta, ma
 ; ZVZIP-NEXT:    vmv1r.v v10, v9
 ; ZVZIP-NEXT:    vmv1r.v v11, v8
 ; ZVZIP-NEXT:    vzip.vv v8, v11, v10
@@ -6376,7 +6539,7 @@ define <vscale x 4 x float> @vector_interleave_nxv4f32_nxv2f32(<vscale x 2 x flo
 ;
 ; ZVZIP-LABEL: vector_interleave_nxv4f32_nxv2f32:
 ; ZVZIP:       # %bb.0:
-; ZVZIP-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
 ; ZVZIP-NEXT:    vmv1r.v v10, v9
 ; ZVZIP-NEXT:    vmv1r.v v11, v8
 ; ZVZIP-NEXT:    vzip.vv v8, v11, v10
@@ -6407,7 +6570,7 @@ define <vscale x 16 x bfloat> @vector_interleave_nxv16bf16_nxv8bf16(<vscale x 8 
 ;
 ; ZVZIP-LABEL: vector_interleave_nxv16bf16_nxv8bf16:
 ; ZVZIP:       # %bb.0:
-; ZVZIP-NEXT:    vsetvli a0, zero, e16, m2, ta, ma
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
 ; ZVZIP-NEXT:    vmv2r.v v12, v10
 ; ZVZIP-NEXT:    vmv2r.v v14, v8
 ; ZVZIP-NEXT:    vzip.vv v8, v14, v12
@@ -6438,7 +6601,7 @@ define <vscale x 16 x half> @vector_interleave_nxv16f16_nxv8f16(<vscale x 8 x ha
 ;
 ; ZVZIP-LABEL: vector_interleave_nxv16f16_nxv8f16:
 ; ZVZIP:       # %bb.0:
-; ZVZIP-NEXT:    vsetvli a0, zero, e16, m2, ta, ma
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
 ; ZVZIP-NEXT:    vmv2r.v v12, v10
 ; ZVZIP-NEXT:    vmv2r.v v14, v8
 ; ZVZIP-NEXT:    vzip.vv v8, v14, v12
@@ -6470,7 +6633,7 @@ define <vscale x 8 x float> @vector_interleave_nxv8f32_nxv4f32(<vscale x 4 x flo
 ;
 ; ZVZIP-LABEL: vector_interleave_nxv8f32_nxv4f32:
 ; ZVZIP:       # %bb.0:
-; ZVZIP-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m4, ta, ma
 ; ZVZIP-NEXT:    vmv2r.v v12, v10
 ; ZVZIP-NEXT:    vmv2r.v v14, v8
 ; ZVZIP-NEXT:    vzip.vv v8, v14, v12
@@ -6512,7 +6675,7 @@ define <vscale x 4 x double> @vector_interleave_nxv4f64_nxv2f64(<vscale x 2 x do
 ;
 ; ZVZIP-LABEL: vector_interleave_nxv4f64_nxv2f64:
 ; ZVZIP:       # %bb.0:
-; ZVZIP-NEXT:    vsetvli a0, zero, e64, m2, ta, ma
+; ZVZIP-NEXT:    vsetvli a0, zero, e64, m4, ta, ma
 ; ZVZIP-NEXT:    vmv2r.v v12, v10
 ; ZVZIP-NEXT:    vmv2r.v v14, v8
 ; ZVZIP-NEXT:    vzip.vv v8, v14, v12
@@ -6549,11 +6712,11 @@ define <vscale x 64 x bfloat> @vector_interleave_nxv64bf16_nxv32bf16(<vscale x 3
 ;
 ; ZVZIP-LABEL: vector_interleave_nxv64bf16_nxv32bf16:
 ; ZVZIP:       # %bb.0:
-; ZVZIP-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m8, ta, ma
 ; ZVZIP-NEXT:    vzip.vv v24, v8, v16
 ; ZVZIP-NEXT:    vzip.vv v0, v12, v20
-; ZVZIP-NEXT:    vmv8r.v v8, v24
-; ZVZIP-NEXT:    vmv8r.v v16, v0
+; ZVZIP-NEXT:    vmv.v.v v8, v24
+; ZVZIP-NEXT:    vmv.v.v v16, v0
 ; ZVZIP-NEXT:    ret
   %res = call <vscale x 64 x bfloat> @llvm.vector.interleave2.nxv64bf16(<vscale x 32 x bfloat> %a, <vscale x 32 x bfloat> %b)
   ret <vscale x 64 x bfloat> %res
@@ -6585,11 +6748,11 @@ define <vscale x 64 x half> @vector_interleave_nxv64f16_nxv32f16(<vscale x 32 x 
 ;
 ; ZVZIP-LABEL: vector_interleave_nxv64f16_nxv32f16:
 ; ZVZIP:       # %bb.0:
-; ZVZIP-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m8, ta, ma
 ; ZVZIP-NEXT:    vzip.vv v24, v8, v16
 ; ZVZIP-NEXT:    vzip.vv v0, v12, v20
-; ZVZIP-NEXT:    vmv8r.v v8, v24
-; ZVZIP-NEXT:    vmv8r.v v16, v0
+; ZVZIP-NEXT:    vmv.v.v v8, v24
+; ZVZIP-NEXT:    vmv.v.v v16, v0
 ; ZVZIP-NEXT:    ret
   %res = call <vscale x 64 x half> @llvm.vector.interleave2.nxv64f16(<vscale x 32 x half> %a, <vscale x 32 x half> %b)
   ret <vscale x 64 x half> %res
@@ -6622,11 +6785,11 @@ define <vscale x 32 x float> @vector_interleave_nxv32f32_nxv16f32(<vscale x 16 x
 ;
 ; ZVZIP-LABEL: vector_interleave_nxv32f32_nxv16f32:
 ; ZVZIP:       # %bb.0:
-; ZVZIP-NEXT:    vsetvli a0, zero, e32, m4, ta, ma
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m8, ta, ma
 ; ZVZIP-NEXT:    vzip.vv v24, v8, v16
 ; ZVZIP-NEXT:    vzip.vv v0, v12, v20
-; ZVZIP-NEXT:    vmv8r.v v8, v24
-; ZVZIP-NEXT:    vmv8r.v v16, v0
+; ZVZIP-NEXT:    vmv.v.v v8, v24
+; ZVZIP-NEXT:    vmv.v.v v16, v0
 ; ZVZIP-NEXT:    ret
   %res = call <vscale x 32 x float> @llvm.vector.interleave2.nxv32f32(<vscale x 16 x float> %a, <vscale x 16 x float> %b)
   ret <vscale x 32 x float> %res
@@ -6677,11 +6840,11 @@ define <vscale x 16 x double> @vector_interleave_nxv16f64_nxv8f64(<vscale x 8 x 
 ;
 ; ZVZIP-LABEL: vector_interleave_nxv16f64_nxv8f64:
 ; ZVZIP:       # %bb.0:
-; ZVZIP-NEXT:    vsetvli a0, zero, e64, m4, ta, ma
+; ZVZIP-NEXT:    vsetvli a0, zero, e64, m8, ta, ma
 ; ZVZIP-NEXT:    vzip.vv v24, v8, v16
 ; ZVZIP-NEXT:    vzip.vv v0, v12, v20
-; ZVZIP-NEXT:    vmv8r.v v8, v24
-; ZVZIP-NEXT:    vmv8r.v v16, v0
+; ZVZIP-NEXT:    vmv.v.v v8, v24
+; ZVZIP-NEXT:    vmv.v.v v16, v0
 ; ZVZIP-NEXT:    ret
   %res = call <vscale x 16 x double> @llvm.vector.interleave2.nxv16f64(<vscale x 8 x double> %a, <vscale x 8 x double> %b)
   ret <vscale x 16 x double> %res
@@ -7264,35 +7427,35 @@ define <vscale x 6 x double> @vector_interleave_nxv6f64_nxv2f64(<vscale x 2 x do
 }
 
 define <vscale x 8 x half> @vector_interleave_nxv8f16_nxv2f16(<vscale x 2 x half> %v0, <vscale x 2 x half> %v1, <vscale x 2 x half> %v2, <vscale x 2 x half> %v3) nounwind {
-; CHECK-LABEL: vector_interleave_nxv8f16_nxv2f16:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 1
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsetvli a1, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vsseg4e16.v v8, (a0)
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    srli a2, a1, 1
-; CHECK-NEXT:    add a3, a0, a2
-; CHECK-NEXT:    add a4, a3, a2
-; CHECK-NEXT:    add a2, a4, a2
-; CHECK-NEXT:    vle16.v v8, (a2)
-; CHECK-NEXT:    vle16.v v9, (a4)
-; CHECK-NEXT:    vle16.v v10, (a3)
-; CHECK-NEXT:    srli a1, a1, 2
-; CHECK-NEXT:    vsetvli a2, zero, e16, m1, ta, ma
-; CHECK-NEXT:    vslideup.vx v9, v8, a1
-; CHECK-NEXT:    vsetvli a2, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vle16.v v8, (a0)
-; CHECK-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
-; CHECK-NEXT:    vslideup.vx v8, v10, a1
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 1
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv8f16_nxv2f16:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 1
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsetvli a1, zero, e16, mf2, ta, ma
+; V-NEXT:    vsseg4e16.v v8, (a0)
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    srli a2, a1, 1
+; V-NEXT:    add a3, a0, a2
+; V-NEXT:    add a4, a3, a2
+; V-NEXT:    add a2, a4, a2
+; V-NEXT:    vle16.v v8, (a2)
+; V-NEXT:    vle16.v v9, (a4)
+; V-NEXT:    vle16.v v10, (a3)
+; V-NEXT:    srli a1, a1, 2
+; V-NEXT:    vsetvli a2, zero, e16, m1, ta, ma
+; V-NEXT:    vslideup.vx v9, v8, a1
+; V-NEXT:    vsetvli a2, zero, e16, mf2, ta, ma
+; V-NEXT:    vle16.v v8, (a0)
+; V-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
+; V-NEXT:    vslideup.vx v8, v10, a1
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 1
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv8f16_nxv2f16:
 ; ZVBB:       # %bb.0:
@@ -7323,33 +7486,42 @@ define <vscale x 8 x half> @vector_interleave_nxv8f16_nxv2f16(<vscale x 2 x half
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv8f16_nxv2f16:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
+; ZVZIP-NEXT:    vzip.vv v12, v9, v11
+; ZVZIP-NEXT:    vzip.vv v11, v8, v10
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m2, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v11, v12
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 8 x half> @llvm.vector.interleave4.nxv8f16(<vscale x 2 x half> %v0, <vscale x 2 x half> %v1, <vscale x 2 x half> %v2, <vscale x 2 x half> %v3)
   ret <vscale x 8 x half> %res
 }
 
 define <vscale x 16 x half> @vector_interleave_nxv16f16_nxv4f16(<vscale x 4 x half> %v0, <vscale x 4 x half> %v1, <vscale x 4 x half> %v2, <vscale x 4 x half> %v3) nounwind {
-; CHECK-LABEL: vector_interleave_nxv16f16_nxv4f16:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 2
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsetvli a1, zero, e16, m1, ta, ma
-; CHECK-NEXT:    vsseg4e16.v v8, (a0)
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    add a2, a0, a1
-; CHECK-NEXT:    add a3, a2, a1
-; CHECK-NEXT:    vl1re16.v v10, (a3)
-; CHECK-NEXT:    add a1, a3, a1
-; CHECK-NEXT:    vl1re16.v v11, (a1)
-; CHECK-NEXT:    vl1re16.v v8, (a0)
-; CHECK-NEXT:    vl1re16.v v9, (a2)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 2
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv16f16_nxv4f16:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 2
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsetvli a1, zero, e16, m1, ta, ma
+; V-NEXT:    vsseg4e16.v v8, (a0)
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    add a2, a0, a1
+; V-NEXT:    add a3, a2, a1
+; V-NEXT:    vl1re16.v v10, (a3)
+; V-NEXT:    add a1, a3, a1
+; V-NEXT:    vl1re16.v v11, (a1)
+; V-NEXT:    vl1re16.v v8, (a0)
+; V-NEXT:    vl1re16.v v9, (a2)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 2
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv16f16_nxv4f16:
 ; ZVBB:       # %bb.0:
@@ -7373,34 +7545,43 @@ define <vscale x 16 x half> @vector_interleave_nxv16f16_nxv4f16(<vscale x 4 x ha
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv16f16_nxv4f16:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m2, ta, ma
+; ZVZIP-NEXT:    vzip.vv v12, v9, v11
+; ZVZIP-NEXT:    vzip.vv v14, v8, v10
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v14, v12
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 16 x half> @llvm.vector.interleave4.nxv16f16(<vscale x 4 x half> %v0, <vscale x 4 x half> %v1, <vscale x 4 x half> %v2, <vscale x 4 x half> %v3)
   ret <vscale x 16 x half> %res
 }
 
 define <vscale x 32 x half> @vector_interleave_nxv32f16_nxv8f16(<vscale x 8 x half> %v0, <vscale x 8 x half> %v1, <vscale x 8 x half> %v2, <vscale x 8 x half> %v3) nounwind {
-; CHECK-LABEL: vector_interleave_nxv32f16_nxv8f16:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsetvli a1, zero, e16, m2, ta, ma
-; CHECK-NEXT:    vsseg4e16.v v8, (a0)
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    slli a1, a1, 1
-; CHECK-NEXT:    add a2, a0, a1
-; CHECK-NEXT:    add a3, a2, a1
-; CHECK-NEXT:    vl2re16.v v12, (a3)
-; CHECK-NEXT:    add a1, a3, a1
-; CHECK-NEXT:    vl2re16.v v14, (a1)
-; CHECK-NEXT:    vl2re16.v v8, (a0)
-; CHECK-NEXT:    vl2re16.v v10, (a2)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv32f16_nxv8f16:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsetvli a1, zero, e16, m2, ta, ma
+; V-NEXT:    vsseg4e16.v v8, (a0)
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    slli a1, a1, 1
+; V-NEXT:    add a2, a0, a1
+; V-NEXT:    add a3, a2, a1
+; V-NEXT:    vl2re16.v v12, (a3)
+; V-NEXT:    add a1, a3, a1
+; V-NEXT:    vl2re16.v v14, (a1)
+; V-NEXT:    vl2re16.v v8, (a0)
+; V-NEXT:    vl2re16.v v10, (a2)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv32f16_nxv8f16:
 ; ZVBB:       # %bb.0:
@@ -7425,40 +7606,49 @@ define <vscale x 32 x half> @vector_interleave_nxv32f16_nxv8f16(<vscale x 8 x ha
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv32f16_nxv8f16:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v16, v10, v14
+; ZVZIP-NEXT:    vzip.vv v20, v8, v12
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v20, v16
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 32 x half> @llvm.vector.interleave4.nxv32f16(<vscale x 8 x half> %v0, <vscale x 8 x half> %v1, <vscale x 8 x half> %v2, <vscale x 8 x half> %v3)
   ret <vscale x 32 x half> %res
 }
 
 define <vscale x 8 x bfloat> @vector_interleave_nxv8bf16_nxv2bf16(<vscale x 2 x bfloat> %v0, <vscale x 2 x bfloat> %v1, <vscale x 2 x bfloat> %v2, <vscale x 2 x bfloat> %v3) nounwind {
-; CHECK-LABEL: vector_interleave_nxv8bf16_nxv2bf16:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 1
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsetvli a1, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vsseg4e16.v v8, (a0)
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    srli a2, a1, 1
-; CHECK-NEXT:    add a3, a0, a2
-; CHECK-NEXT:    add a4, a3, a2
-; CHECK-NEXT:    add a2, a4, a2
-; CHECK-NEXT:    vle16.v v8, (a2)
-; CHECK-NEXT:    vle16.v v9, (a4)
-; CHECK-NEXT:    vle16.v v10, (a3)
-; CHECK-NEXT:    srli a1, a1, 2
-; CHECK-NEXT:    vsetvli a2, zero, e16, m1, ta, ma
-; CHECK-NEXT:    vslideup.vx v9, v8, a1
-; CHECK-NEXT:    vsetvli a2, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vle16.v v8, (a0)
-; CHECK-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
-; CHECK-NEXT:    vslideup.vx v8, v10, a1
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 1
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv8bf16_nxv2bf16:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 1
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsetvli a1, zero, e16, mf2, ta, ma
+; V-NEXT:    vsseg4e16.v v8, (a0)
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    srli a2, a1, 1
+; V-NEXT:    add a3, a0, a2
+; V-NEXT:    add a4, a3, a2
+; V-NEXT:    add a2, a4, a2
+; V-NEXT:    vle16.v v8, (a2)
+; V-NEXT:    vle16.v v9, (a4)
+; V-NEXT:    vle16.v v10, (a3)
+; V-NEXT:    srli a1, a1, 2
+; V-NEXT:    vsetvli a2, zero, e16, m1, ta, ma
+; V-NEXT:    vslideup.vx v9, v8, a1
+; V-NEXT:    vsetvli a2, zero, e16, mf2, ta, ma
+; V-NEXT:    vle16.v v8, (a0)
+; V-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
+; V-NEXT:    vslideup.vx v8, v10, a1
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 1
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv8bf16_nxv2bf16:
 ; ZVBB:       # %bb.0:
@@ -7489,33 +7679,42 @@ define <vscale x 8 x bfloat> @vector_interleave_nxv8bf16_nxv2bf16(<vscale x 2 x 
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv8bf16_nxv2bf16:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
+; ZVZIP-NEXT:    vzip.vv v12, v9, v11
+; ZVZIP-NEXT:    vzip.vv v11, v8, v10
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m2, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v11, v12
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 8 x bfloat> @llvm.vector.interleave4.nxv8bf16(<vscale x 2 x bfloat> %v0, <vscale x 2 x bfloat> %v1, <vscale x 2 x bfloat> %v2, <vscale x 2 x bfloat> %v3)
   ret <vscale x 8 x bfloat> %res
 }
 
 define <vscale x 16 x bfloat> @vector_interleave_nxv16bf16_nxv4bf16(<vscale x 4 x bfloat> %v0, <vscale x 4 x bfloat> %v1, <vscale x 4 x bfloat> %v2, <vscale x 4 x bfloat> %v3) nounwind {
-; CHECK-LABEL: vector_interleave_nxv16bf16_nxv4bf16:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 2
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsetvli a1, zero, e16, m1, ta, ma
-; CHECK-NEXT:    vsseg4e16.v v8, (a0)
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    add a2, a0, a1
-; CHECK-NEXT:    add a3, a2, a1
-; CHECK-NEXT:    vl1re16.v v10, (a3)
-; CHECK-NEXT:    add a1, a3, a1
-; CHECK-NEXT:    vl1re16.v v11, (a1)
-; CHECK-NEXT:    vl1re16.v v8, (a0)
-; CHECK-NEXT:    vl1re16.v v9, (a2)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 2
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv16bf16_nxv4bf16:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 2
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsetvli a1, zero, e16, m1, ta, ma
+; V-NEXT:    vsseg4e16.v v8, (a0)
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    add a2, a0, a1
+; V-NEXT:    add a3, a2, a1
+; V-NEXT:    vl1re16.v v10, (a3)
+; V-NEXT:    add a1, a3, a1
+; V-NEXT:    vl1re16.v v11, (a1)
+; V-NEXT:    vl1re16.v v8, (a0)
+; V-NEXT:    vl1re16.v v9, (a2)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 2
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv16bf16_nxv4bf16:
 ; ZVBB:       # %bb.0:
@@ -7539,34 +7738,43 @@ define <vscale x 16 x bfloat> @vector_interleave_nxv16bf16_nxv4bf16(<vscale x 4 
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv16bf16_nxv4bf16:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m2, ta, ma
+; ZVZIP-NEXT:    vzip.vv v12, v9, v11
+; ZVZIP-NEXT:    vzip.vv v14, v8, v10
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v14, v12
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 16 x bfloat> @llvm.vector.interleave4.nxv16bf16(<vscale x 4 x bfloat> %v0, <vscale x 4 x bfloat> %v1, <vscale x 4 x bfloat> %v2, <vscale x 4 x bfloat> %v3)
   ret <vscale x 16 x bfloat> %res
 }
 
 define <vscale x 32 x bfloat> @vector_interleave_nxv32bf16_nxv8bf16(<vscale x 8 x bfloat> %v0, <vscale x 8 x bfloat> %v1, <vscale x 8 x bfloat> %v2, <vscale x 8 x bfloat> %v3) nounwind {
-; CHECK-LABEL: vector_interleave_nxv32bf16_nxv8bf16:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsetvli a1, zero, e16, m2, ta, ma
-; CHECK-NEXT:    vsseg4e16.v v8, (a0)
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    slli a1, a1, 1
-; CHECK-NEXT:    add a2, a0, a1
-; CHECK-NEXT:    add a3, a2, a1
-; CHECK-NEXT:    vl2re16.v v12, (a3)
-; CHECK-NEXT:    add a1, a3, a1
-; CHECK-NEXT:    vl2re16.v v14, (a1)
-; CHECK-NEXT:    vl2re16.v v8, (a0)
-; CHECK-NEXT:    vl2re16.v v10, (a2)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv32bf16_nxv8bf16:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsetvli a1, zero, e16, m2, ta, ma
+; V-NEXT:    vsseg4e16.v v8, (a0)
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    slli a1, a1, 1
+; V-NEXT:    add a2, a0, a1
+; V-NEXT:    add a3, a2, a1
+; V-NEXT:    vl2re16.v v12, (a3)
+; V-NEXT:    add a1, a3, a1
+; V-NEXT:    vl2re16.v v14, (a1)
+; V-NEXT:    vl2re16.v v8, (a0)
+; V-NEXT:    vl2re16.v v10, (a2)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv32bf16_nxv8bf16:
 ; ZVBB:       # %bb.0:
@@ -7591,40 +7799,49 @@ define <vscale x 32 x bfloat> @vector_interleave_nxv32bf16_nxv8bf16(<vscale x 8 
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv32bf16_nxv8bf16:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v16, v10, v14
+; ZVZIP-NEXT:    vzip.vv v20, v8, v12
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v20, v16
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 32 x bfloat> @llvm.vector.interleave4.nxv32bf16(<vscale x 8 x bfloat> %v0, <vscale x 8 x bfloat> %v1, <vscale x 8 x bfloat> %v2, <vscale x 8 x bfloat> %v3)
   ret <vscale x 32 x bfloat> %res
 }
 
 define <vscale x 4 x float> @vector_interleave_nxv4f32_nxv1f32(<vscale x 1 x float> %v0, <vscale x 1 x float> %v1, <vscale x 1 x float> %v2, <vscale x 1 x float> %v3) nounwind {
-; CHECK-LABEL: vector_interleave_nxv4f32_nxv1f32:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 1
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsetvli a1, zero, e32, mf2, ta, ma
-; CHECK-NEXT:    vsseg4e32.v v8, (a0)
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    srli a2, a1, 1
-; CHECK-NEXT:    add a3, a0, a2
-; CHECK-NEXT:    add a4, a3, a2
-; CHECK-NEXT:    add a2, a4, a2
-; CHECK-NEXT:    vle32.v v8, (a2)
-; CHECK-NEXT:    vle32.v v9, (a4)
-; CHECK-NEXT:    vle32.v v10, (a3)
-; CHECK-NEXT:    srli a1, a1, 3
-; CHECK-NEXT:    vsetvli a2, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vslideup.vx v9, v8, a1
-; CHECK-NEXT:    vsetvli a2, zero, e32, mf2, ta, ma
-; CHECK-NEXT:    vle32.v v8, (a0)
-; CHECK-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vslideup.vx v8, v10, a1
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 1
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv4f32_nxv1f32:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 1
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsetvli a1, zero, e32, mf2, ta, ma
+; V-NEXT:    vsseg4e32.v v8, (a0)
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    srli a2, a1, 1
+; V-NEXT:    add a3, a0, a2
+; V-NEXT:    add a4, a3, a2
+; V-NEXT:    add a2, a4, a2
+; V-NEXT:    vle32.v v8, (a2)
+; V-NEXT:    vle32.v v9, (a4)
+; V-NEXT:    vle32.v v10, (a3)
+; V-NEXT:    srli a1, a1, 3
+; V-NEXT:    vsetvli a2, zero, e32, m1, ta, ma
+; V-NEXT:    vslideup.vx v9, v8, a1
+; V-NEXT:    vsetvli a2, zero, e32, mf2, ta, ma
+; V-NEXT:    vle32.v v8, (a0)
+; V-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
+; V-NEXT:    vslideup.vx v8, v10, a1
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 1
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv4f32_nxv1f32:
 ; ZVBB:       # %bb.0:
@@ -7655,33 +7872,42 @@ define <vscale x 4 x float> @vector_interleave_nxv4f32_nxv1f32(<vscale x 1 x flo
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv4f32_nxv1f32:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
+; ZVZIP-NEXT:    vzip.vv v12, v9, v11
+; ZVZIP-NEXT:    vzip.vv v11, v8, v10
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v11, v12
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 4 x float> @llvm.vector.interleave4.nxv4f32(<vscale x 1 x float> %v0, <vscale x 1 x float> %v1, <vscale x 1 x float> %v2, <vscale x 1 x float> %v3)
   ret <vscale x 4 x float> %res
 }
 
 define <vscale x 8 x float> @vector_interleave_nxv8f32_nxv2f32(<vscale x 2 x float> %v0, <vscale x 2 x float> %v1, <vscale x 2 x float> %v2, <vscale x 2 x float> %v3) nounwind {
-; CHECK-LABEL: vector_interleave_nxv8f32_nxv2f32:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 2
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsetvli a1, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vsseg4e32.v v8, (a0)
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    add a2, a0, a1
-; CHECK-NEXT:    add a3, a2, a1
-; CHECK-NEXT:    vl1re32.v v10, (a3)
-; CHECK-NEXT:    add a1, a3, a1
-; CHECK-NEXT:    vl1re32.v v11, (a1)
-; CHECK-NEXT:    vl1re32.v v8, (a0)
-; CHECK-NEXT:    vl1re32.v v9, (a2)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 2
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv8f32_nxv2f32:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 2
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsetvli a1, zero, e32, m1, ta, ma
+; V-NEXT:    vsseg4e32.v v8, (a0)
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    add a2, a0, a1
+; V-NEXT:    add a3, a2, a1
+; V-NEXT:    vl1re32.v v10, (a3)
+; V-NEXT:    add a1, a3, a1
+; V-NEXT:    vl1re32.v v11, (a1)
+; V-NEXT:    vl1re32.v v8, (a0)
+; V-NEXT:    vl1re32.v v9, (a2)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 2
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv8f32_nxv2f32:
 ; ZVBB:       # %bb.0:
@@ -7705,34 +7931,43 @@ define <vscale x 8 x float> @vector_interleave_nxv8f32_nxv2f32(<vscale x 2 x flo
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv8f32_nxv2f32:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; ZVZIP-NEXT:    vzip.vv v12, v9, v11
+; ZVZIP-NEXT:    vzip.vv v14, v8, v10
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v14, v12
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 8 x float> @llvm.vector.interleave4.nxv8f32(<vscale x 2 x float> %v0, <vscale x 2 x float> %v1, <vscale x 2 x float> %v2, <vscale x 2 x float> %v3)
   ret <vscale x 8 x float> %res
 }
 
 define <vscale x 16 x float> @vector_interleave_nxv16f32_nxv4f32(<vscale x 4 x float> %v0, <vscale x 4 x float> %v1, <vscale x 4 x float> %v2, <vscale x 4 x float> %v3) nounwind {
-; CHECK-LABEL: vector_interleave_nxv16f32_nxv4f32:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsetvli a1, zero, e32, m2, ta, ma
-; CHECK-NEXT:    vsseg4e32.v v8, (a0)
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    slli a1, a1, 1
-; CHECK-NEXT:    add a2, a0, a1
-; CHECK-NEXT:    add a3, a2, a1
-; CHECK-NEXT:    vl2re32.v v12, (a3)
-; CHECK-NEXT:    add a1, a3, a1
-; CHECK-NEXT:    vl2re32.v v14, (a1)
-; CHECK-NEXT:    vl2re32.v v8, (a0)
-; CHECK-NEXT:    vl2re32.v v10, (a2)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv16f32_nxv4f32:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsetvli a1, zero, e32, m2, ta, ma
+; V-NEXT:    vsseg4e32.v v8, (a0)
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    slli a1, a1, 1
+; V-NEXT:    add a2, a0, a1
+; V-NEXT:    add a3, a2, a1
+; V-NEXT:    vl2re32.v v12, (a3)
+; V-NEXT:    add a1, a3, a1
+; V-NEXT:    vl2re32.v v14, (a1)
+; V-NEXT:    vl2re32.v v8, (a0)
+; V-NEXT:    vl2re32.v v10, (a2)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv16f32_nxv4f32:
 ; ZVBB:       # %bb.0:
@@ -7757,33 +7992,42 @@ define <vscale x 16 x float> @vector_interleave_nxv16f32_nxv4f32(<vscale x 4 x f
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv16f32_nxv4f32:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v16, v10, v14
+; ZVZIP-NEXT:    vzip.vv v20, v8, v12
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v20, v16
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 16 x float> @llvm.vector.interleave4.nxv16f32(<vscale x 4 x float> %v0, <vscale x 4 x float> %v1, <vscale x 4 x float> %v2, <vscale x 4 x float> %v3)
   ret <vscale x 16 x float> %res
 }
 
 define <vscale x 4 x double> @vector_interleave_nxv4f64_nxv1f64(<vscale x 1 x double> %v0, <vscale x 1 x double> %v1, <vscale x 1 x double> %v2, <vscale x 1 x double> %v3) nounwind {
-; CHECK-LABEL: vector_interleave_nxv4f64_nxv1f64:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 2
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsetvli a1, zero, e64, m1, ta, ma
-; CHECK-NEXT:    vsseg4e64.v v8, (a0)
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    add a2, a0, a1
-; CHECK-NEXT:    add a3, a2, a1
-; CHECK-NEXT:    vl1re64.v v10, (a3)
-; CHECK-NEXT:    add a1, a3, a1
-; CHECK-NEXT:    vl1re64.v v11, (a1)
-; CHECK-NEXT:    vl1re64.v v8, (a0)
-; CHECK-NEXT:    vl1re64.v v9, (a2)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 2
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv4f64_nxv1f64:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 2
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsetvli a1, zero, e64, m1, ta, ma
+; V-NEXT:    vsseg4e64.v v8, (a0)
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    add a2, a0, a1
+; V-NEXT:    add a3, a2, a1
+; V-NEXT:    vl1re64.v v10, (a3)
+; V-NEXT:    add a1, a3, a1
+; V-NEXT:    vl1re64.v v11, (a1)
+; V-NEXT:    vl1re64.v v8, (a0)
+; V-NEXT:    vl1re64.v v9, (a2)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 2
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv4f64_nxv1f64:
 ; ZVBB:       # %bb.0:
@@ -7807,34 +8051,43 @@ define <vscale x 4 x double> @vector_interleave_nxv4f64_nxv1f64(<vscale x 1 x do
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv4f64_nxv1f64:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e64, m2, ta, ma
+; ZVZIP-NEXT:    vzip.vv v12, v9, v11
+; ZVZIP-NEXT:    vzip.vv v14, v8, v10
+; ZVZIP-NEXT:    vsetvli a0, zero, e64, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v14, v12
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 4 x double> @llvm.vector.interleave4.nxv4f64(<vscale x 1 x double> %v0, <vscale x 1 x double> %v1, <vscale x 1 x double> %v2, <vscale x 1 x double> %v3)
   ret <vscale x 4 x double> %res
 }
 
 define <vscale x 8 x double> @vector_interleave_nxv8f64_nxv2f64(<vscale x 2 x double> %v0, <vscale x 2 x double> %v1, <vscale x 2 x double> %v2, <vscale x 2 x double> %v3) nounwind {
-; CHECK-LABEL: vector_interleave_nxv8f64_nxv2f64:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsetvli a1, zero, e64, m2, ta, ma
-; CHECK-NEXT:    vsseg4e64.v v8, (a0)
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    slli a1, a1, 1
-; CHECK-NEXT:    add a2, a0, a1
-; CHECK-NEXT:    add a3, a2, a1
-; CHECK-NEXT:    vl2re64.v v12, (a3)
-; CHECK-NEXT:    add a1, a3, a1
-; CHECK-NEXT:    vl2re64.v v14, (a1)
-; CHECK-NEXT:    vl2re64.v v8, (a0)
-; CHECK-NEXT:    vl2re64.v v10, (a2)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv8f64_nxv2f64:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsetvli a1, zero, e64, m2, ta, ma
+; V-NEXT:    vsseg4e64.v v8, (a0)
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    slli a1, a1, 1
+; V-NEXT:    add a2, a0, a1
+; V-NEXT:    add a3, a2, a1
+; V-NEXT:    vl2re64.v v12, (a3)
+; V-NEXT:    add a1, a3, a1
+; V-NEXT:    vl2re64.v v14, (a1)
+; V-NEXT:    vl2re64.v v8, (a0)
+; V-NEXT:    vl2re64.v v10, (a2)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv8f64_nxv2f64:
 ; ZVBB:       # %bb.0:
@@ -7859,6 +8112,15 @@ define <vscale x 8 x double> @vector_interleave_nxv8f64_nxv2f64(<vscale x 2 x do
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv8f64_nxv2f64:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e64, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v16, v10, v14
+; ZVZIP-NEXT:    vzip.vv v20, v8, v12
+; ZVZIP-NEXT:    vsetvli a0, zero, e64, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v20, v16
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 8 x double> @llvm.vector.interleave4.nxv6f64(<vscale x 2 x double> %v0, <vscale x 2 x double> %v1, <vscale x 2 x double> %v2, <vscale x 2 x double> %v3)
   ret <vscale x 8 x double> %res
 }
@@ -8016,13 +8278,16 @@ define <vscale x 40 x half> @vector_interleave_nxv40f16_nxv8f16(<vscale x 8 x ha
 ; RV32-NEXT:    vmv1r.v v26, v20
 ; RV32-NEXT:    vmv1r.v v23, v10
 ; RV32-NEXT:    vmv1r.v v25, v14
-; RV32-NEXT:    addi a0, sp, 64
+; RV32-NEXT:    csrr a0, vlenb
+; RV32-NEXT:    slli a0, a0, 4
+; RV32-NEXT:    add a0, sp, a0
+; RV32-NEXT:    addi a0, a0, 64
 ; RV32-NEXT:    vsseg5e16.v v22, (a0)
 ; RV32-NEXT:    vmv1r.v v18, v11
 ; RV32-NEXT:    vmv1r.v v20, v15
 ; RV32-NEXT:    csrr a1, vlenb
-; RV32-NEXT:    slli a2, a1, 2
-; RV32-NEXT:    add a1, a2, a1
+; RV32-NEXT:    li a2, 21
+; RV32-NEXT:    mul a1, a1, a2
 ; RV32-NEXT:    add a1, sp, a1
 ; RV32-NEXT:    addi a1, a1, 64
 ; RV32-NEXT:    vsseg5e16.v v17, (a1)
@@ -8046,11 +8311,7 @@ define <vscale x 40 x half> @vector_interleave_nxv40f16_nxv8f16(<vscale x 8 x ha
 ; RV32-NEXT:    add a0, a0, a2
 ; RV32-NEXT:    vl1re16.v v17, (a0)
 ; RV32-NEXT:    slli a2, a2, 3
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    li a1, 10
-; RV32-NEXT:    mul a0, a0, a1
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 64
+; RV32-NEXT:    addi a0, sp, 64
 ; RV32-NEXT:    add a2, a0, a2
 ; RV32-NEXT:    vs2r.v v16, (a2)
 ; RV32-NEXT:    vs8r.v v8, (a0)
@@ -8082,13 +8343,16 @@ define <vscale x 40 x half> @vector_interleave_nxv40f16_nxv8f16(<vscale x 8 x ha
 ; RV64-NEXT:    vmv1r.v v26, v20
 ; RV64-NEXT:    vmv1r.v v23, v10
 ; RV64-NEXT:    vmv1r.v v25, v14
-; RV64-NEXT:    addi a0, sp, 64
+; RV64-NEXT:    csrr a0, vlenb
+; RV64-NEXT:    slli a0, a0, 4
+; RV64-NEXT:    add a0, sp, a0
+; RV64-NEXT:    addi a0, a0, 64
 ; RV64-NEXT:    vsseg5e16.v v22, (a0)
 ; RV64-NEXT:    vmv1r.v v18, v11
 ; RV64-NEXT:    vmv1r.v v20, v15
 ; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a2, a1, 2
-; RV64-NEXT:    add a1, a2, a1
+; RV64-NEXT:    li a2, 21
+; RV64-NEXT:    mul a1, a1, a2
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 64
 ; RV64-NEXT:    vsseg5e16.v v17, (a1)
@@ -8112,11 +8376,7 @@ define <vscale x 40 x half> @vector_interleave_nxv40f16_nxv8f16(<vscale x 8 x ha
 ; RV64-NEXT:    add a0, a0, a2
 ; RV64-NEXT:    vl1re16.v v17, (a0)
 ; RV64-NEXT:    slli a2, a2, 3
-; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    li a1, 10
-; RV64-NEXT:    mul a0, a0, a1
-; RV64-NEXT:    add a0, sp, a0
-; RV64-NEXT:    addi a0, a0, 64
+; RV64-NEXT:    addi a0, sp, 64
 ; RV64-NEXT:    add a2, a0, a2
 ; RV64-NEXT:    vs2r.v v16, (a2)
 ; RV64-NEXT:    vs8r.v v8, (a0)
@@ -8148,13 +8408,16 @@ define <vscale x 40 x half> @vector_interleave_nxv40f16_nxv8f16(<vscale x 8 x ha
 ; ZVBB-RV32-NEXT:    vmv1r.v v26, v20
 ; ZVBB-RV32-NEXT:    vmv1r.v v23, v10
 ; ZVBB-RV32-NEXT:    vmv1r.v v25, v14
-; ZVBB-RV32-NEXT:    addi a0, sp, 64
+; ZVBB-RV32-NEXT:    csrr a0, vlenb
+; ZVBB-RV32-NEXT:    slli a0, a0, 4
+; ZVBB-RV32-NEXT:    add a0, sp, a0
+; ZVBB-RV32-NEXT:    addi a0, a0, 64
 ; ZVBB-RV32-NEXT:    vsseg5e16.v v22, (a0)
 ; ZVBB-RV32-NEXT:    vmv1r.v v18, v11
 ; ZVBB-RV32-NEXT:    vmv1r.v v20, v15
 ; ZVBB-RV32-NEXT:    csrr a1, vlenb
-; ZVBB-RV32-NEXT:    slli a2, a1, 2
-; ZVBB-RV32-NEXT:    add a1, a2, a1
+; ZVBB-RV32-NEXT:    li a2, 21
+; ZVBB-RV32-NEXT:    mul a1, a1, a2
 ; ZVBB-RV32-NEXT:    add a1, sp, a1
 ; ZVBB-RV32-NEXT:    addi a1, a1, 64
 ; ZVBB-RV32-NEXT:    vsseg5e16.v v17, (a1)
@@ -8178,11 +8441,7 @@ define <vscale x 40 x half> @vector_interleave_nxv40f16_nxv8f16(<vscale x 8 x ha
 ; ZVBB-RV32-NEXT:    add a0, a0, a2
 ; ZVBB-RV32-NEXT:    vl1re16.v v17, (a0)
 ; ZVBB-RV32-NEXT:    slli a2, a2, 3
-; ZVBB-RV32-NEXT:    csrr a0, vlenb
-; ZVBB-RV32-NEXT:    li a1, 10
-; ZVBB-RV32-NEXT:    mul a0, a0, a1
-; ZVBB-RV32-NEXT:    add a0, sp, a0
-; ZVBB-RV32-NEXT:    addi a0, a0, 64
+; ZVBB-RV32-NEXT:    addi a0, sp, 64
 ; ZVBB-RV32-NEXT:    add a2, a0, a2
 ; ZVBB-RV32-NEXT:    vs2r.v v16, (a2)
 ; ZVBB-RV32-NEXT:    vs8r.v v8, (a0)
@@ -8214,13 +8473,16 @@ define <vscale x 40 x half> @vector_interleave_nxv40f16_nxv8f16(<vscale x 8 x ha
 ; ZVBB-RV64-NEXT:    vmv1r.v v26, v20
 ; ZVBB-RV64-NEXT:    vmv1r.v v23, v10
 ; ZVBB-RV64-NEXT:    vmv1r.v v25, v14
-; ZVBB-RV64-NEXT:    addi a0, sp, 64
+; ZVBB-RV64-NEXT:    csrr a0, vlenb
+; ZVBB-RV64-NEXT:    slli a0, a0, 4
+; ZVBB-RV64-NEXT:    add a0, sp, a0
+; ZVBB-RV64-NEXT:    addi a0, a0, 64
 ; ZVBB-RV64-NEXT:    vsseg5e16.v v22, (a0)
 ; ZVBB-RV64-NEXT:    vmv1r.v v18, v11
 ; ZVBB-RV64-NEXT:    vmv1r.v v20, v15
 ; ZVBB-RV64-NEXT:    csrr a1, vlenb
-; ZVBB-RV64-NEXT:    slli a2, a1, 2
-; ZVBB-RV64-NEXT:    add a1, a2, a1
+; ZVBB-RV64-NEXT:    li a2, 21
+; ZVBB-RV64-NEXT:    mul a1, a1, a2
 ; ZVBB-RV64-NEXT:    add a1, sp, a1
 ; ZVBB-RV64-NEXT:    addi a1, a1, 64
 ; ZVBB-RV64-NEXT:    vsseg5e16.v v17, (a1)
@@ -8244,11 +8506,7 @@ define <vscale x 40 x half> @vector_interleave_nxv40f16_nxv8f16(<vscale x 8 x ha
 ; ZVBB-RV64-NEXT:    add a0, a0, a2
 ; ZVBB-RV64-NEXT:    vl1re16.v v17, (a0)
 ; ZVBB-RV64-NEXT:    slli a2, a2, 3
-; ZVBB-RV64-NEXT:    csrr a0, vlenb
-; ZVBB-RV64-NEXT:    li a1, 10
-; ZVBB-RV64-NEXT:    mul a0, a0, a1
-; ZVBB-RV64-NEXT:    add a0, sp, a0
-; ZVBB-RV64-NEXT:    addi a0, a0, 64
+; ZVBB-RV64-NEXT:    addi a0, sp, 64
 ; ZVBB-RV64-NEXT:    add a2, a0, a2
 ; ZVBB-RV64-NEXT:    vs2r.v v16, (a2)
 ; ZVBB-RV64-NEXT:    vs8r.v v8, (a0)
@@ -8280,13 +8538,16 @@ define <vscale x 40 x half> @vector_interleave_nxv40f16_nxv8f16(<vscale x 8 x ha
 ; ZVZIP-NEXT:    vmv1r.v v26, v20
 ; ZVZIP-NEXT:    vmv1r.v v23, v10
 ; ZVZIP-NEXT:    vmv1r.v v25, v14
-; ZVZIP-NEXT:    addi a0, sp, 64
+; ZVZIP-NEXT:    csrr a0, vlenb
+; ZVZIP-NEXT:    slli a0, a0, 4
+; ZVZIP-NEXT:    add a0, sp, a0
+; ZVZIP-NEXT:    addi a0, a0, 64
 ; ZVZIP-NEXT:    vsseg5e16.v v22, (a0)
 ; ZVZIP-NEXT:    vmv1r.v v18, v11
 ; ZVZIP-NEXT:    vmv1r.v v20, v15
 ; ZVZIP-NEXT:    csrr a1, vlenb
-; ZVZIP-NEXT:    slli a2, a1, 2
-; ZVZIP-NEXT:    add a1, a2, a1
+; ZVZIP-NEXT:    li a2, 21
+; ZVZIP-NEXT:    mul a1, a1, a2
 ; ZVZIP-NEXT:    add a1, sp, a1
 ; ZVZIP-NEXT:    addi a1, a1, 64
 ; ZVZIP-NEXT:    vsseg5e16.v v17, (a1)
@@ -8310,11 +8571,7 @@ define <vscale x 40 x half> @vector_interleave_nxv40f16_nxv8f16(<vscale x 8 x ha
 ; ZVZIP-NEXT:    add a0, a0, a2
 ; ZVZIP-NEXT:    vl1re16.v v17, (a0)
 ; ZVZIP-NEXT:    slli a2, a2, 3
-; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    li a1, 10
-; ZVZIP-NEXT:    mul a0, a0, a1
-; ZVZIP-NEXT:    add a0, sp, a0
-; ZVZIP-NEXT:    addi a0, a0, 64
+; ZVZIP-NEXT:    addi a0, sp, 64
 ; ZVZIP-NEXT:    add a2, a0, a2
 ; ZVZIP-NEXT:    vs2r.v v16, (a2)
 ; ZVZIP-NEXT:    vs8r.v v8, (a0)
@@ -8482,13 +8739,16 @@ define <vscale x 40 x bfloat> @vector_interleave_nxv40bf16_nxv8bf16(<vscale x 8 
 ; RV32-NEXT:    vmv1r.v v26, v20
 ; RV32-NEXT:    vmv1r.v v23, v10
 ; RV32-NEXT:    vmv1r.v v25, v14
-; RV32-NEXT:    addi a0, sp, 64
+; RV32-NEXT:    csrr a0, vlenb
+; RV32-NEXT:    slli a0, a0, 4
+; RV32-NEXT:    add a0, sp, a0
+; RV32-NEXT:    addi a0, a0, 64
 ; RV32-NEXT:    vsseg5e16.v v22, (a0)
 ; RV32-NEXT:    vmv1r.v v18, v11
 ; RV32-NEXT:    vmv1r.v v20, v15
 ; RV32-NEXT:    csrr a1, vlenb
-; RV32-NEXT:    slli a2, a1, 2
-; RV32-NEXT:    add a1, a2, a1
+; RV32-NEXT:    li a2, 21
+; RV32-NEXT:    mul a1, a1, a2
 ; RV32-NEXT:    add a1, sp, a1
 ; RV32-NEXT:    addi a1, a1, 64
 ; RV32-NEXT:    vsseg5e16.v v17, (a1)
@@ -8512,11 +8772,7 @@ define <vscale x 40 x bfloat> @vector_interleave_nxv40bf16_nxv8bf16(<vscale x 8 
 ; RV32-NEXT:    add a0, a0, a2
 ; RV32-NEXT:    vl1re16.v v17, (a0)
 ; RV32-NEXT:    slli a2, a2, 3
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    li a1, 10
-; RV32-NEXT:    mul a0, a0, a1
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 64
+; RV32-NEXT:    addi a0, sp, 64
 ; RV32-NEXT:    add a2, a0, a2
 ; RV32-NEXT:    vs2r.v v16, (a2)
 ; RV32-NEXT:    vs8r.v v8, (a0)
@@ -8548,13 +8804,16 @@ define <vscale x 40 x bfloat> @vector_interleave_nxv40bf16_nxv8bf16(<vscale x 8 
 ; RV64-NEXT:    vmv1r.v v26, v20
 ; RV64-NEXT:    vmv1r.v v23, v10
 ; RV64-NEXT:    vmv1r.v v25, v14
-; RV64-NEXT:    addi a0, sp, 64
+; RV64-NEXT:    csrr a0, vlenb
+; RV64-NEXT:    slli a0, a0, 4
+; RV64-NEXT:    add a0, sp, a0
+; RV64-NEXT:    addi a0, a0, 64
 ; RV64-NEXT:    vsseg5e16.v v22, (a0)
 ; RV64-NEXT:    vmv1r.v v18, v11
 ; RV64-NEXT:    vmv1r.v v20, v15
 ; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a2, a1, 2
-; RV64-NEXT:    add a1, a2, a1
+; RV64-NEXT:    li a2, 21
+; RV64-NEXT:    mul a1, a1, a2
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 64
 ; RV64-NEXT:    vsseg5e16.v v17, (a1)
@@ -8578,11 +8837,7 @@ define <vscale x 40 x bfloat> @vector_interleave_nxv40bf16_nxv8bf16(<vscale x 8 
 ; RV64-NEXT:    add a0, a0, a2
 ; RV64-NEXT:    vl1re16.v v17, (a0)
 ; RV64-NEXT:    slli a2, a2, 3
-; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    li a1, 10
-; RV64-NEXT:    mul a0, a0, a1
-; RV64-NEXT:    add a0, sp, a0
-; RV64-NEXT:    addi a0, a0, 64
+; RV64-NEXT:    addi a0, sp, 64
 ; RV64-NEXT:    add a2, a0, a2
 ; RV64-NEXT:    vs2r.v v16, (a2)
 ; RV64-NEXT:    vs8r.v v8, (a0)
@@ -8614,13 +8869,16 @@ define <vscale x 40 x bfloat> @vector_interleave_nxv40bf16_nxv8bf16(<vscale x 8 
 ; ZVBB-RV32-NEXT:    vmv1r.v v26, v20
 ; ZVBB-RV32-NEXT:    vmv1r.v v23, v10
 ; ZVBB-RV32-NEXT:    vmv1r.v v25, v14
-; ZVBB-RV32-NEXT:    addi a0, sp, 64
+; ZVBB-RV32-NEXT:    csrr a0, vlenb
+; ZVBB-RV32-NEXT:    slli a0, a0, 4
+; ZVBB-RV32-NEXT:    add a0, sp, a0
+; ZVBB-RV32-NEXT:    addi a0, a0, 64
 ; ZVBB-RV32-NEXT:    vsseg5e16.v v22, (a0)
 ; ZVBB-RV32-NEXT:    vmv1r.v v18, v11
 ; ZVBB-RV32-NEXT:    vmv1r.v v20, v15
 ; ZVBB-RV32-NEXT:    csrr a1, vlenb
-; ZVBB-RV32-NEXT:    slli a2, a1, 2
-; ZVBB-RV32-NEXT:    add a1, a2, a1
+; ZVBB-RV32-NEXT:    li a2, 21
+; ZVBB-RV32-NEXT:    mul a1, a1, a2
 ; ZVBB-RV32-NEXT:    add a1, sp, a1
 ; ZVBB-RV32-NEXT:    addi a1, a1, 64
 ; ZVBB-RV32-NEXT:    vsseg5e16.v v17, (a1)
@@ -8644,11 +8902,7 @@ define <vscale x 40 x bfloat> @vector_interleave_nxv40bf16_nxv8bf16(<vscale x 8 
 ; ZVBB-RV32-NEXT:    add a0, a0, a2
 ; ZVBB-RV32-NEXT:    vl1re16.v v17, (a0)
 ; ZVBB-RV32-NEXT:    slli a2, a2, 3
-; ZVBB-RV32-NEXT:    csrr a0, vlenb
-; ZVBB-RV32-NEXT:    li a1, 10
-; ZVBB-RV32-NEXT:    mul a0, a0, a1
-; ZVBB-RV32-NEXT:    add a0, sp, a0
-; ZVBB-RV32-NEXT:    addi a0, a0, 64
+; ZVBB-RV32-NEXT:    addi a0, sp, 64
 ; ZVBB-RV32-NEXT:    add a2, a0, a2
 ; ZVBB-RV32-NEXT:    vs2r.v v16, (a2)
 ; ZVBB-RV32-NEXT:    vs8r.v v8, (a0)
@@ -8680,13 +8934,16 @@ define <vscale x 40 x bfloat> @vector_interleave_nxv40bf16_nxv8bf16(<vscale x 8 
 ; ZVBB-RV64-NEXT:    vmv1r.v v26, v20
 ; ZVBB-RV64-NEXT:    vmv1r.v v23, v10
 ; ZVBB-RV64-NEXT:    vmv1r.v v25, v14
-; ZVBB-RV64-NEXT:    addi a0, sp, 64
+; ZVBB-RV64-NEXT:    csrr a0, vlenb
+; ZVBB-RV64-NEXT:    slli a0, a0, 4
+; ZVBB-RV64-NEXT:    add a0, sp, a0
+; ZVBB-RV64-NEXT:    addi a0, a0, 64
 ; ZVBB-RV64-NEXT:    vsseg5e16.v v22, (a0)
 ; ZVBB-RV64-NEXT:    vmv1r.v v18, v11
 ; ZVBB-RV64-NEXT:    vmv1r.v v20, v15
 ; ZVBB-RV64-NEXT:    csrr a1, vlenb
-; ZVBB-RV64-NEXT:    slli a2, a1, 2
-; ZVBB-RV64-NEXT:    add a1, a2, a1
+; ZVBB-RV64-NEXT:    li a2, 21
+; ZVBB-RV64-NEXT:    mul a1, a1, a2
 ; ZVBB-RV64-NEXT:    add a1, sp, a1
 ; ZVBB-RV64-NEXT:    addi a1, a1, 64
 ; ZVBB-RV64-NEXT:    vsseg5e16.v v17, (a1)
@@ -8710,11 +8967,7 @@ define <vscale x 40 x bfloat> @vector_interleave_nxv40bf16_nxv8bf16(<vscale x 8 
 ; ZVBB-RV64-NEXT:    add a0, a0, a2
 ; ZVBB-RV64-NEXT:    vl1re16.v v17, (a0)
 ; ZVBB-RV64-NEXT:    slli a2, a2, 3
-; ZVBB-RV64-NEXT:    csrr a0, vlenb
-; ZVBB-RV64-NEXT:    li a1, 10
-; ZVBB-RV64-NEXT:    mul a0, a0, a1
-; ZVBB-RV64-NEXT:    add a0, sp, a0
-; ZVBB-RV64-NEXT:    addi a0, a0, 64
+; ZVBB-RV64-NEXT:    addi a0, sp, 64
 ; ZVBB-RV64-NEXT:    add a2, a0, a2
 ; ZVBB-RV64-NEXT:    vs2r.v v16, (a2)
 ; ZVBB-RV64-NEXT:    vs8r.v v8, (a0)
@@ -8746,13 +8999,16 @@ define <vscale x 40 x bfloat> @vector_interleave_nxv40bf16_nxv8bf16(<vscale x 8 
 ; ZVZIP-NEXT:    vmv1r.v v26, v20
 ; ZVZIP-NEXT:    vmv1r.v v23, v10
 ; ZVZIP-NEXT:    vmv1r.v v25, v14
-; ZVZIP-NEXT:    addi a0, sp, 64
+; ZVZIP-NEXT:    csrr a0, vlenb
+; ZVZIP-NEXT:    slli a0, a0, 4
+; ZVZIP-NEXT:    add a0, sp, a0
+; ZVZIP-NEXT:    addi a0, a0, 64
 ; ZVZIP-NEXT:    vsseg5e16.v v22, (a0)
 ; ZVZIP-NEXT:    vmv1r.v v18, v11
 ; ZVZIP-NEXT:    vmv1r.v v20, v15
 ; ZVZIP-NEXT:    csrr a1, vlenb
-; ZVZIP-NEXT:    slli a2, a1, 2
-; ZVZIP-NEXT:    add a1, a2, a1
+; ZVZIP-NEXT:    li a2, 21
+; ZVZIP-NEXT:    mul a1, a1, a2
 ; ZVZIP-NEXT:    add a1, sp, a1
 ; ZVZIP-NEXT:    addi a1, a1, 64
 ; ZVZIP-NEXT:    vsseg5e16.v v17, (a1)
@@ -8776,11 +9032,7 @@ define <vscale x 40 x bfloat> @vector_interleave_nxv40bf16_nxv8bf16(<vscale x 8 
 ; ZVZIP-NEXT:    add a0, a0, a2
 ; ZVZIP-NEXT:    vl1re16.v v17, (a0)
 ; ZVZIP-NEXT:    slli a2, a2, 3
-; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    li a1, 10
-; ZVZIP-NEXT:    mul a0, a0, a1
-; ZVZIP-NEXT:    add a0, sp, a0
-; ZVZIP-NEXT:    addi a0, a0, 64
+; ZVZIP-NEXT:    addi a0, sp, 64
 ; ZVZIP-NEXT:    add a2, a0, a2
 ; ZVZIP-NEXT:    vs2r.v v16, (a2)
 ; ZVZIP-NEXT:    vs8r.v v8, (a0)
@@ -8948,13 +9200,16 @@ define <vscale x 20 x float> @vector_interleave_nxv20f32_nxv4f32(<vscale x 4 x f
 ; RV32-NEXT:    vmv1r.v v26, v20
 ; RV32-NEXT:    vmv1r.v v23, v10
 ; RV32-NEXT:    vmv1r.v v25, v14
-; RV32-NEXT:    addi a0, sp, 64
+; RV32-NEXT:    csrr a0, vlenb
+; RV32-NEXT:    slli a0, a0, 4
+; RV32-NEXT:    add a0, sp, a0
+; RV32-NEXT:    addi a0, a0, 64
 ; RV32-NEXT:    vsseg5e32.v v22, (a0)
 ; RV32-NEXT:    vmv1r.v v18, v11
 ; RV32-NEXT:    vmv1r.v v20, v15
 ; RV32-NEXT:    csrr a1, vlenb
-; RV32-NEXT:    slli a2, a1, 2
-; RV32-NEXT:    add a1, a2, a1
+; RV32-NEXT:    li a2, 21
+; RV32-NEXT:    mul a1, a1, a2
 ; RV32-NEXT:    add a1, sp, a1
 ; RV32-NEXT:    addi a1, a1, 64
 ; RV32-NEXT:    vsseg5e32.v v17, (a1)
@@ -8978,11 +9233,7 @@ define <vscale x 20 x float> @vector_interleave_nxv20f32_nxv4f32(<vscale x 4 x f
 ; RV32-NEXT:    add a0, a0, a2
 ; RV32-NEXT:    vl1re32.v v17, (a0)
 ; RV32-NEXT:    slli a2, a2, 3
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    li a1, 10
-; RV32-NEXT:    mul a0, a0, a1
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 64
+; RV32-NEXT:    addi a0, sp, 64
 ; RV32-NEXT:    add a2, a0, a2
 ; RV32-NEXT:    vs2r.v v16, (a2)
 ; RV32-NEXT:    vs8r.v v8, (a0)
@@ -9014,13 +9265,16 @@ define <vscale x 20 x float> @vector_interleave_nxv20f32_nxv4f32(<vscale x 4 x f
 ; RV64-NEXT:    vmv1r.v v26, v20
 ; RV64-NEXT:    vmv1r.v v23, v10
 ; RV64-NEXT:    vmv1r.v v25, v14
-; RV64-NEXT:    addi a0, sp, 64
+; RV64-NEXT:    csrr a0, vlenb
+; RV64-NEXT:    slli a0, a0, 4
+; RV64-NEXT:    add a0, sp, a0
+; RV64-NEXT:    addi a0, a0, 64
 ; RV64-NEXT:    vsseg5e32.v v22, (a0)
 ; RV64-NEXT:    vmv1r.v v18, v11
 ; RV64-NEXT:    vmv1r.v v20, v15
 ; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a2, a1, 2
-; RV64-NEXT:    add a1, a2, a1
+; RV64-NEXT:    li a2, 21
+; RV64-NEXT:    mul a1, a1, a2
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 64
 ; RV64-NEXT:    vsseg5e32.v v17, (a1)
@@ -9044,11 +9298,7 @@ define <vscale x 20 x float> @vector_interleave_nxv20f32_nxv4f32(<vscale x 4 x f
 ; RV64-NEXT:    add a0, a0, a2
 ; RV64-NEXT:    vl1re32.v v17, (a0)
 ; RV64-NEXT:    slli a2, a2, 3
-; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    li a1, 10
-; RV64-NEXT:    mul a0, a0, a1
-; RV64-NEXT:    add a0, sp, a0
-; RV64-NEXT:    addi a0, a0, 64
+; RV64-NEXT:    addi a0, sp, 64
 ; RV64-NEXT:    add a2, a0, a2
 ; RV64-NEXT:    vs2r.v v16, (a2)
 ; RV64-NEXT:    vs8r.v v8, (a0)
@@ -9080,13 +9330,16 @@ define <vscale x 20 x float> @vector_interleave_nxv20f32_nxv4f32(<vscale x 4 x f
 ; ZVBB-RV32-NEXT:    vmv1r.v v26, v20
 ; ZVBB-RV32-NEXT:    vmv1r.v v23, v10
 ; ZVBB-RV32-NEXT:    vmv1r.v v25, v14
-; ZVBB-RV32-NEXT:    addi a0, sp, 64
+; ZVBB-RV32-NEXT:    csrr a0, vlenb
+; ZVBB-RV32-NEXT:    slli a0, a0, 4
+; ZVBB-RV32-NEXT:    add a0, sp, a0
+; ZVBB-RV32-NEXT:    addi a0, a0, 64
 ; ZVBB-RV32-NEXT:    vsseg5e32.v v22, (a0)
 ; ZVBB-RV32-NEXT:    vmv1r.v v18, v11
 ; ZVBB-RV32-NEXT:    vmv1r.v v20, v15
 ; ZVBB-RV32-NEXT:    csrr a1, vlenb
-; ZVBB-RV32-NEXT:    slli a2, a1, 2
-; ZVBB-RV32-NEXT:    add a1, a2, a1
+; ZVBB-RV32-NEXT:    li a2, 21
+; ZVBB-RV32-NEXT:    mul a1, a1, a2
 ; ZVBB-RV32-NEXT:    add a1, sp, a1
 ; ZVBB-RV32-NEXT:    addi a1, a1, 64
 ; ZVBB-RV32-NEXT:    vsseg5e32.v v17, (a1)
@@ -9110,11 +9363,7 @@ define <vscale x 20 x float> @vector_interleave_nxv20f32_nxv4f32(<vscale x 4 x f
 ; ZVBB-RV32-NEXT:    add a0, a0, a2
 ; ZVBB-RV32-NEXT:    vl1re32.v v17, (a0)
 ; ZVBB-RV32-NEXT:    slli a2, a2, 3
-; ZVBB-RV32-NEXT:    csrr a0, vlenb
-; ZVBB-RV32-NEXT:    li a1, 10
-; ZVBB-RV32-NEXT:    mul a0, a0, a1
-; ZVBB-RV32-NEXT:    add a0, sp, a0
-; ZVBB-RV32-NEXT:    addi a0, a0, 64
+; ZVBB-RV32-NEXT:    addi a0, sp, 64
 ; ZVBB-RV32-NEXT:    add a2, a0, a2
 ; ZVBB-RV32-NEXT:    vs2r.v v16, (a2)
 ; ZVBB-RV32-NEXT:    vs8r.v v8, (a0)
@@ -9146,13 +9395,16 @@ define <vscale x 20 x float> @vector_interleave_nxv20f32_nxv4f32(<vscale x 4 x f
 ; ZVBB-RV64-NEXT:    vmv1r.v v26, v20
 ; ZVBB-RV64-NEXT:    vmv1r.v v23, v10
 ; ZVBB-RV64-NEXT:    vmv1r.v v25, v14
-; ZVBB-RV64-NEXT:    addi a0, sp, 64
+; ZVBB-RV64-NEXT:    csrr a0, vlenb
+; ZVBB-RV64-NEXT:    slli a0, a0, 4
+; ZVBB-RV64-NEXT:    add a0, sp, a0
+; ZVBB-RV64-NEXT:    addi a0, a0, 64
 ; ZVBB-RV64-NEXT:    vsseg5e32.v v22, (a0)
 ; ZVBB-RV64-NEXT:    vmv1r.v v18, v11
 ; ZVBB-RV64-NEXT:    vmv1r.v v20, v15
 ; ZVBB-RV64-NEXT:    csrr a1, vlenb
-; ZVBB-RV64-NEXT:    slli a2, a1, 2
-; ZVBB-RV64-NEXT:    add a1, a2, a1
+; ZVBB-RV64-NEXT:    li a2, 21
+; ZVBB-RV64-NEXT:    mul a1, a1, a2
 ; ZVBB-RV64-NEXT:    add a1, sp, a1
 ; ZVBB-RV64-NEXT:    addi a1, a1, 64
 ; ZVBB-RV64-NEXT:    vsseg5e32.v v17, (a1)
@@ -9176,11 +9428,7 @@ define <vscale x 20 x float> @vector_interleave_nxv20f32_nxv4f32(<vscale x 4 x f
 ; ZVBB-RV64-NEXT:    add a0, a0, a2
 ; ZVBB-RV64-NEXT:    vl1re32.v v17, (a0)
 ; ZVBB-RV64-NEXT:    slli a2, a2, 3
-; ZVBB-RV64-NEXT:    csrr a0, vlenb
-; ZVBB-RV64-NEXT:    li a1, 10
-; ZVBB-RV64-NEXT:    mul a0, a0, a1
-; ZVBB-RV64-NEXT:    add a0, sp, a0
-; ZVBB-RV64-NEXT:    addi a0, a0, 64
+; ZVBB-RV64-NEXT:    addi a0, sp, 64
 ; ZVBB-RV64-NEXT:    add a2, a0, a2
 ; ZVBB-RV64-NEXT:    vs2r.v v16, (a2)
 ; ZVBB-RV64-NEXT:    vs8r.v v8, (a0)
@@ -9212,13 +9460,16 @@ define <vscale x 20 x float> @vector_interleave_nxv20f32_nxv4f32(<vscale x 4 x f
 ; ZVZIP-NEXT:    vmv1r.v v26, v20
 ; ZVZIP-NEXT:    vmv1r.v v23, v10
 ; ZVZIP-NEXT:    vmv1r.v v25, v14
-; ZVZIP-NEXT:    addi a0, sp, 64
+; ZVZIP-NEXT:    csrr a0, vlenb
+; ZVZIP-NEXT:    slli a0, a0, 4
+; ZVZIP-NEXT:    add a0, sp, a0
+; ZVZIP-NEXT:    addi a0, a0, 64
 ; ZVZIP-NEXT:    vsseg5e32.v v22, (a0)
 ; ZVZIP-NEXT:    vmv1r.v v18, v11
 ; ZVZIP-NEXT:    vmv1r.v v20, v15
 ; ZVZIP-NEXT:    csrr a1, vlenb
-; ZVZIP-NEXT:    slli a2, a1, 2
-; ZVZIP-NEXT:    add a1, a2, a1
+; ZVZIP-NEXT:    li a2, 21
+; ZVZIP-NEXT:    mul a1, a1, a2
 ; ZVZIP-NEXT:    add a1, sp, a1
 ; ZVZIP-NEXT:    addi a1, a1, 64
 ; ZVZIP-NEXT:    vsseg5e32.v v17, (a1)
@@ -9242,11 +9493,7 @@ define <vscale x 20 x float> @vector_interleave_nxv20f32_nxv4f32(<vscale x 4 x f
 ; ZVZIP-NEXT:    add a0, a0, a2
 ; ZVZIP-NEXT:    vl1re32.v v17, (a0)
 ; ZVZIP-NEXT:    slli a2, a2, 3
-; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    li a1, 10
-; ZVZIP-NEXT:    mul a0, a0, a1
-; ZVZIP-NEXT:    add a0, sp, a0
-; ZVZIP-NEXT:    addi a0, a0, 64
+; ZVZIP-NEXT:    addi a0, sp, 64
 ; ZVZIP-NEXT:    add a2, a0, a2
 ; ZVZIP-NEXT:    vs2r.v v16, (a2)
 ; ZVZIP-NEXT:    vs8r.v v8, (a0)
@@ -9340,13 +9587,16 @@ define <vscale x 10 x double> @vector_interleave_nxv10f64_nxv2f64(<vscale x 2 x 
 ; RV32-NEXT:    vmv1r.v v26, v20
 ; RV32-NEXT:    vmv1r.v v23, v10
 ; RV32-NEXT:    vmv1r.v v25, v14
-; RV32-NEXT:    addi a0, sp, 64
+; RV32-NEXT:    csrr a0, vlenb
+; RV32-NEXT:    slli a0, a0, 4
+; RV32-NEXT:    add a0, sp, a0
+; RV32-NEXT:    addi a0, a0, 64
 ; RV32-NEXT:    vsseg5e64.v v22, (a0)
 ; RV32-NEXT:    vmv1r.v v18, v11
 ; RV32-NEXT:    vmv1r.v v20, v15
 ; RV32-NEXT:    csrr a1, vlenb
-; RV32-NEXT:    slli a2, a1, 2
-; RV32-NEXT:    add a1, a2, a1
+; RV32-NEXT:    li a2, 21
+; RV32-NEXT:    mul a1, a1, a2
 ; RV32-NEXT:    add a1, sp, a1
 ; RV32-NEXT:    addi a1, a1, 64
 ; RV32-NEXT:    vsseg5e64.v v17, (a1)
@@ -9370,11 +9620,7 @@ define <vscale x 10 x double> @vector_interleave_nxv10f64_nxv2f64(<vscale x 2 x 
 ; RV32-NEXT:    add a0, a0, a2
 ; RV32-NEXT:    vl1re64.v v17, (a0)
 ; RV32-NEXT:    slli a2, a2, 3
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    li a1, 10
-; RV32-NEXT:    mul a0, a0, a1
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 64
+; RV32-NEXT:    addi a0, sp, 64
 ; RV32-NEXT:    add a2, a0, a2
 ; RV32-NEXT:    vs2r.v v16, (a2)
 ; RV32-NEXT:    vs8r.v v8, (a0)
@@ -9406,13 +9652,16 @@ define <vscale x 10 x double> @vector_interleave_nxv10f64_nxv2f64(<vscale x 2 x 
 ; RV64-NEXT:    vmv1r.v v26, v20
 ; RV64-NEXT:    vmv1r.v v23, v10
 ; RV64-NEXT:    vmv1r.v v25, v14
-; RV64-NEXT:    addi a0, sp, 64
+; RV64-NEXT:    csrr a0, vlenb
+; RV64-NEXT:    slli a0, a0, 4
+; RV64-NEXT:    add a0, sp, a0
+; RV64-NEXT:    addi a0, a0, 64
 ; RV64-NEXT:    vsseg5e64.v v22, (a0)
 ; RV64-NEXT:    vmv1r.v v18, v11
 ; RV64-NEXT:    vmv1r.v v20, v15
 ; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a2, a1, 2
-; RV64-NEXT:    add a1, a2, a1
+; RV64-NEXT:    li a2, 21
+; RV64-NEXT:    mul a1, a1, a2
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 64
 ; RV64-NEXT:    vsseg5e64.v v17, (a1)
@@ -9436,11 +9685,7 @@ define <vscale x 10 x double> @vector_interleave_nxv10f64_nxv2f64(<vscale x 2 x 
 ; RV64-NEXT:    add a0, a0, a2
 ; RV64-NEXT:    vl1re64.v v17, (a0)
 ; RV64-NEXT:    slli a2, a2, 3
-; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    li a1, 10
-; RV64-NEXT:    mul a0, a0, a1
-; RV64-NEXT:    add a0, sp, a0
-; RV64-NEXT:    addi a0, a0, 64
+; RV64-NEXT:    addi a0, sp, 64
 ; RV64-NEXT:    add a2, a0, a2
 ; RV64-NEXT:    vs2r.v v16, (a2)
 ; RV64-NEXT:    vs8r.v v8, (a0)
@@ -9472,13 +9717,16 @@ define <vscale x 10 x double> @vector_interleave_nxv10f64_nxv2f64(<vscale x 2 x 
 ; ZVBB-RV32-NEXT:    vmv1r.v v26, v20
 ; ZVBB-RV32-NEXT:    vmv1r.v v23, v10
 ; ZVBB-RV32-NEXT:    vmv1r.v v25, v14
-; ZVBB-RV32-NEXT:    addi a0, sp, 64
+; ZVBB-RV32-NEXT:    csrr a0, vlenb
+; ZVBB-RV32-NEXT:    slli a0, a0, 4
+; ZVBB-RV32-NEXT:    add a0, sp, a0
+; ZVBB-RV32-NEXT:    addi a0, a0, 64
 ; ZVBB-RV32-NEXT:    vsseg5e64.v v22, (a0)
 ; ZVBB-RV32-NEXT:    vmv1r.v v18, v11
 ; ZVBB-RV32-NEXT:    vmv1r.v v20, v15
 ; ZVBB-RV32-NEXT:    csrr a1, vlenb
-; ZVBB-RV32-NEXT:    slli a2, a1, 2
-; ZVBB-RV32-NEXT:    add a1, a2, a1
+; ZVBB-RV32-NEXT:    li a2, 21
+; ZVBB-RV32-NEXT:    mul a1, a1, a2
 ; ZVBB-RV32-NEXT:    add a1, sp, a1
 ; ZVBB-RV32-NEXT:    addi a1, a1, 64
 ; ZVBB-RV32-NEXT:    vsseg5e64.v v17, (a1)
@@ -9502,11 +9750,7 @@ define <vscale x 10 x double> @vector_interleave_nxv10f64_nxv2f64(<vscale x 2 x 
 ; ZVBB-RV32-NEXT:    add a0, a0, a2
 ; ZVBB-RV32-NEXT:    vl1re64.v v17, (a0)
 ; ZVBB-RV32-NEXT:    slli a2, a2, 3
-; ZVBB-RV32-NEXT:    csrr a0, vlenb
-; ZVBB-RV32-NEXT:    li a1, 10
-; ZVBB-RV32-NEXT:    mul a0, a0, a1
-; ZVBB-RV32-NEXT:    add a0, sp, a0
-; ZVBB-RV32-NEXT:    addi a0, a0, 64
+; ZVBB-RV32-NEXT:    addi a0, sp, 64
 ; ZVBB-RV32-NEXT:    add a2, a0, a2
 ; ZVBB-RV32-NEXT:    vs2r.v v16, (a2)
 ; ZVBB-RV32-NEXT:    vs8r.v v8, (a0)
@@ -9538,13 +9782,16 @@ define <vscale x 10 x double> @vector_interleave_nxv10f64_nxv2f64(<vscale x 2 x 
 ; ZVBB-RV64-NEXT:    vmv1r.v v26, v20
 ; ZVBB-RV64-NEXT:    vmv1r.v v23, v10
 ; ZVBB-RV64-NEXT:    vmv1r.v v25, v14
-; ZVBB-RV64-NEXT:    addi a0, sp, 64
+; ZVBB-RV64-NEXT:    csrr a0, vlenb
+; ZVBB-RV64-NEXT:    slli a0, a0, 4
+; ZVBB-RV64-NEXT:    add a0, sp, a0
+; ZVBB-RV64-NEXT:    addi a0, a0, 64
 ; ZVBB-RV64-NEXT:    vsseg5e64.v v22, (a0)
 ; ZVBB-RV64-NEXT:    vmv1r.v v18, v11
 ; ZVBB-RV64-NEXT:    vmv1r.v v20, v15
 ; ZVBB-RV64-NEXT:    csrr a1, vlenb
-; ZVBB-RV64-NEXT:    slli a2, a1, 2
-; ZVBB-RV64-NEXT:    add a1, a2, a1
+; ZVBB-RV64-NEXT:    li a2, 21
+; ZVBB-RV64-NEXT:    mul a1, a1, a2
 ; ZVBB-RV64-NEXT:    add a1, sp, a1
 ; ZVBB-RV64-NEXT:    addi a1, a1, 64
 ; ZVBB-RV64-NEXT:    vsseg5e64.v v17, (a1)
@@ -9568,11 +9815,7 @@ define <vscale x 10 x double> @vector_interleave_nxv10f64_nxv2f64(<vscale x 2 x 
 ; ZVBB-RV64-NEXT:    add a0, a0, a2
 ; ZVBB-RV64-NEXT:    vl1re64.v v17, (a0)
 ; ZVBB-RV64-NEXT:    slli a2, a2, 3
-; ZVBB-RV64-NEXT:    csrr a0, vlenb
-; ZVBB-RV64-NEXT:    li a1, 10
-; ZVBB-RV64-NEXT:    mul a0, a0, a1
-; ZVBB-RV64-NEXT:    add a0, sp, a0
-; ZVBB-RV64-NEXT:    addi a0, a0, 64
+; ZVBB-RV64-NEXT:    addi a0, sp, 64
 ; ZVBB-RV64-NEXT:    add a2, a0, a2
 ; ZVBB-RV64-NEXT:    vs2r.v v16, (a2)
 ; ZVBB-RV64-NEXT:    vs8r.v v8, (a0)
@@ -9604,13 +9847,16 @@ define <vscale x 10 x double> @vector_interleave_nxv10f64_nxv2f64(<vscale x 2 x 
 ; ZVZIP-NEXT:    vmv1r.v v26, v20
 ; ZVZIP-NEXT:    vmv1r.v v23, v10
 ; ZVZIP-NEXT:    vmv1r.v v25, v14
-; ZVZIP-NEXT:    addi a0, sp, 64
+; ZVZIP-NEXT:    csrr a0, vlenb
+; ZVZIP-NEXT:    slli a0, a0, 4
+; ZVZIP-NEXT:    add a0, sp, a0
+; ZVZIP-NEXT:    addi a0, a0, 64
 ; ZVZIP-NEXT:    vsseg5e64.v v22, (a0)
 ; ZVZIP-NEXT:    vmv1r.v v18, v11
 ; ZVZIP-NEXT:    vmv1r.v v20, v15
 ; ZVZIP-NEXT:    csrr a1, vlenb
-; ZVZIP-NEXT:    slli a2, a1, 2
-; ZVZIP-NEXT:    add a1, a2, a1
+; ZVZIP-NEXT:    li a2, 21
+; ZVZIP-NEXT:    mul a1, a1, a2
 ; ZVZIP-NEXT:    add a1, sp, a1
 ; ZVZIP-NEXT:    addi a1, a1, 64
 ; ZVZIP-NEXT:    vsseg5e64.v v17, (a1)
@@ -9634,11 +9880,7 @@ define <vscale x 10 x double> @vector_interleave_nxv10f64_nxv2f64(<vscale x 2 x 
 ; ZVZIP-NEXT:    add a0, a0, a2
 ; ZVZIP-NEXT:    vl1re64.v v17, (a0)
 ; ZVZIP-NEXT:    slli a2, a2, 3
-; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    li a1, 10
-; ZVZIP-NEXT:    mul a0, a0, a1
-; ZVZIP-NEXT:    add a0, sp, a0
-; ZVZIP-NEXT:    addi a0, a0, 64
+; ZVZIP-NEXT:    addi a0, sp, 64
 ; ZVZIP-NEXT:    add a2, a0, a2
 ; ZVZIP-NEXT:    vs2r.v v16, (a2)
 ; ZVZIP-NEXT:    vs8r.v v8, (a0)
@@ -9817,7 +10059,7 @@ define <vscale x 48 x half> @vector_interleave_nxv48f16_nxv8f16(<vscale x 8 x ha
 ; RV32-NEXT:    vmv1r.v v25, v17
 ; RV32-NEXT:    vmv1r.v v26, v19
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    li a1, 6
+; RV32-NEXT:    li a1, 22
 ; RV32-NEXT:    mul a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 64
@@ -9827,7 +10069,10 @@ define <vscale x 48 x half> @vector_interleave_nxv48f16_nxv8f16(<vscale x 8 x ha
 ; RV32-NEXT:    vmv1r.v v23, v14
 ; RV32-NEXT:    vmv1r.v v24, v16
 ; RV32-NEXT:    vmv1r.v v25, v18
-; RV32-NEXT:    addi a1, sp, 64
+; RV32-NEXT:    csrr a1, vlenb
+; RV32-NEXT:    slli a1, a1, 4
+; RV32-NEXT:    add a1, sp, a1
+; RV32-NEXT:    addi a1, a1, 64
 ; RV32-NEXT:    vsseg6e16.v v20, (a1)
 ; RV32-NEXT:    vl1re16.v v14, (a0)
 ; RV32-NEXT:    csrr a2, vlenb
@@ -9853,11 +10098,7 @@ define <vscale x 48 x half> @vector_interleave_nxv48f16_nxv8f16(<vscale x 8 x ha
 ; RV32-NEXT:    vl1re16.v v16, (a0)
 ; RV32-NEXT:    vl1re16.v v17, (a1)
 ; RV32-NEXT:    slli a2, a2, 3
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    li a1, 12
-; RV32-NEXT:    mul a0, a0, a1
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 64
+; RV32-NEXT:    addi a0, sp, 64
 ; RV32-NEXT:    add a2, a0, a2
 ; RV32-NEXT:    vs4r.v v16, (a2)
 ; RV32-NEXT:    vs8r.v v8, (a0)
@@ -9888,7 +10129,7 @@ define <vscale x 48 x half> @vector_interleave_nxv48f16_nxv8f16(<vscale x 8 x ha
 ; RV64-NEXT:    vmv1r.v v25, v17
 ; RV64-NEXT:    vmv1r.v v26, v19
 ; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    li a1, 6
+; RV64-NEXT:    li a1, 22
 ; RV64-NEXT:    mul a0, a0, a1
 ; RV64-NEXT:    add a0, sp, a0
 ; RV64-NEXT:    addi a0, a0, 64
@@ -9898,7 +10139,10 @@ define <vscale x 48 x half> @vector_interleave_nxv48f16_nxv8f16(<vscale x 8 x ha
 ; RV64-NEXT:    vmv1r.v v23, v14
 ; RV64-NEXT:    vmv1r.v v24, v16
 ; RV64-NEXT:    vmv1r.v v25, v18
-; RV64-NEXT:    addi a1, sp, 64
+; RV64-NEXT:    csrr a1, vlenb
+; RV64-NEXT:    slli a1, a1, 4
+; RV64-NEXT:    add a1, sp, a1
+; RV64-NEXT:    addi a1, a1, 64
 ; RV64-NEXT:    vsseg6e16.v v20, (a1)
 ; RV64-NEXT:    vl1re16.v v14, (a0)
 ; RV64-NEXT:    csrr a2, vlenb
@@ -9924,11 +10168,7 @@ define <vscale x 48 x half> @vector_interleave_nxv48f16_nxv8f16(<vscale x 8 x ha
 ; RV64-NEXT:    vl1re16.v v16, (a0)
 ; RV64-NEXT:    vl1re16.v v17, (a1)
 ; RV64-NEXT:    slli a2, a2, 3
-; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    li a1, 12
-; RV64-NEXT:    mul a0, a0, a1
-; RV64-NEXT:    add a0, sp, a0
-; RV64-NEXT:    addi a0, a0, 64
+; RV64-NEXT:    addi a0, sp, 64
 ; RV64-NEXT:    add a2, a0, a2
 ; RV64-NEXT:    vs4r.v v16, (a2)
 ; RV64-NEXT:    vs8r.v v8, (a0)
@@ -9959,7 +10199,7 @@ define <vscale x 48 x half> @vector_interleave_nxv48f16_nxv8f16(<vscale x 8 x ha
 ; ZVBB-RV32-NEXT:    vmv1r.v v25, v17
 ; ZVBB-RV32-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV32-NEXT:    csrr a0, vlenb
-; ZVBB-RV32-NEXT:    li a1, 6
+; ZVBB-RV32-NEXT:    li a1, 22
 ; ZVBB-RV32-NEXT:    mul a0, a0, a1
 ; ZVBB-RV32-NEXT:    add a0, sp, a0
 ; ZVBB-RV32-NEXT:    addi a0, a0, 64
@@ -9969,7 +10209,10 @@ define <vscale x 48 x half> @vector_interleave_nxv48f16_nxv8f16(<vscale x 8 x ha
 ; ZVBB-RV32-NEXT:    vmv1r.v v23, v14
 ; ZVBB-RV32-NEXT:    vmv1r.v v24, v16
 ; ZVBB-RV32-NEXT:    vmv1r.v v25, v18
-; ZVBB-RV32-NEXT:    addi a1, sp, 64
+; ZVBB-RV32-NEXT:    csrr a1, vlenb
+; ZVBB-RV32-NEXT:    slli a1, a1, 4
+; ZVBB-RV32-NEXT:    add a1, sp, a1
+; ZVBB-RV32-NEXT:    addi a1, a1, 64
 ; ZVBB-RV32-NEXT:    vsseg6e16.v v20, (a1)
 ; ZVBB-RV32-NEXT:    vl1re16.v v14, (a0)
 ; ZVBB-RV32-NEXT:    csrr a2, vlenb
@@ -9995,11 +10238,7 @@ define <vscale x 48 x half> @vector_interleave_nxv48f16_nxv8f16(<vscale x 8 x ha
 ; ZVBB-RV32-NEXT:    vl1re16.v v16, (a0)
 ; ZVBB-RV32-NEXT:    vl1re16.v v17, (a1)
 ; ZVBB-RV32-NEXT:    slli a2, a2, 3
-; ZVBB-RV32-NEXT:    csrr a0, vlenb
-; ZVBB-RV32-NEXT:    li a1, 12
-; ZVBB-RV32-NEXT:    mul a0, a0, a1
-; ZVBB-RV32-NEXT:    add a0, sp, a0
-; ZVBB-RV32-NEXT:    addi a0, a0, 64
+; ZVBB-RV32-NEXT:    addi a0, sp, 64
 ; ZVBB-RV32-NEXT:    add a2, a0, a2
 ; ZVBB-RV32-NEXT:    vs4r.v v16, (a2)
 ; ZVBB-RV32-NEXT:    vs8r.v v8, (a0)
@@ -10030,7 +10269,7 @@ define <vscale x 48 x half> @vector_interleave_nxv48f16_nxv8f16(<vscale x 8 x ha
 ; ZVBB-RV64-NEXT:    vmv1r.v v25, v17
 ; ZVBB-RV64-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV64-NEXT:    csrr a0, vlenb
-; ZVBB-RV64-NEXT:    li a1, 6
+; ZVBB-RV64-NEXT:    li a1, 22
 ; ZVBB-RV64-NEXT:    mul a0, a0, a1
 ; ZVBB-RV64-NEXT:    add a0, sp, a0
 ; ZVBB-RV64-NEXT:    addi a0, a0, 64
@@ -10040,7 +10279,10 @@ define <vscale x 48 x half> @vector_interleave_nxv48f16_nxv8f16(<vscale x 8 x ha
 ; ZVBB-RV64-NEXT:    vmv1r.v v23, v14
 ; ZVBB-RV64-NEXT:    vmv1r.v v24, v16
 ; ZVBB-RV64-NEXT:    vmv1r.v v25, v18
-; ZVBB-RV64-NEXT:    addi a1, sp, 64
+; ZVBB-RV64-NEXT:    csrr a1, vlenb
+; ZVBB-RV64-NEXT:    slli a1, a1, 4
+; ZVBB-RV64-NEXT:    add a1, sp, a1
+; ZVBB-RV64-NEXT:    addi a1, a1, 64
 ; ZVBB-RV64-NEXT:    vsseg6e16.v v20, (a1)
 ; ZVBB-RV64-NEXT:    vl1re16.v v14, (a0)
 ; ZVBB-RV64-NEXT:    csrr a2, vlenb
@@ -10066,11 +10308,7 @@ define <vscale x 48 x half> @vector_interleave_nxv48f16_nxv8f16(<vscale x 8 x ha
 ; ZVBB-RV64-NEXT:    vl1re16.v v16, (a0)
 ; ZVBB-RV64-NEXT:    vl1re16.v v17, (a1)
 ; ZVBB-RV64-NEXT:    slli a2, a2, 3
-; ZVBB-RV64-NEXT:    csrr a0, vlenb
-; ZVBB-RV64-NEXT:    li a1, 12
-; ZVBB-RV64-NEXT:    mul a0, a0, a1
-; ZVBB-RV64-NEXT:    add a0, sp, a0
-; ZVBB-RV64-NEXT:    addi a0, a0, 64
+; ZVBB-RV64-NEXT:    addi a0, sp, 64
 ; ZVBB-RV64-NEXT:    add a2, a0, a2
 ; ZVBB-RV64-NEXT:    vs4r.v v16, (a2)
 ; ZVBB-RV64-NEXT:    vs8r.v v8, (a0)
@@ -10101,7 +10339,7 @@ define <vscale x 48 x half> @vector_interleave_nxv48f16_nxv8f16(<vscale x 8 x ha
 ; ZVZIP-NEXT:    vmv1r.v v25, v17
 ; ZVZIP-NEXT:    vmv1r.v v26, v19
 ; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    li a1, 6
+; ZVZIP-NEXT:    li a1, 22
 ; ZVZIP-NEXT:    mul a0, a0, a1
 ; ZVZIP-NEXT:    add a0, sp, a0
 ; ZVZIP-NEXT:    addi a0, a0, 64
@@ -10111,7 +10349,10 @@ define <vscale x 48 x half> @vector_interleave_nxv48f16_nxv8f16(<vscale x 8 x ha
 ; ZVZIP-NEXT:    vmv1r.v v23, v14
 ; ZVZIP-NEXT:    vmv1r.v v24, v16
 ; ZVZIP-NEXT:    vmv1r.v v25, v18
-; ZVZIP-NEXT:    addi a1, sp, 64
+; ZVZIP-NEXT:    csrr a1, vlenb
+; ZVZIP-NEXT:    slli a1, a1, 4
+; ZVZIP-NEXT:    add a1, sp, a1
+; ZVZIP-NEXT:    addi a1, a1, 64
 ; ZVZIP-NEXT:    vsseg6e16.v v20, (a1)
 ; ZVZIP-NEXT:    vl1re16.v v14, (a0)
 ; ZVZIP-NEXT:    csrr a2, vlenb
@@ -10137,11 +10378,7 @@ define <vscale x 48 x half> @vector_interleave_nxv48f16_nxv8f16(<vscale x 8 x ha
 ; ZVZIP-NEXT:    vl1re16.v v16, (a0)
 ; ZVZIP-NEXT:    vl1re16.v v17, (a1)
 ; ZVZIP-NEXT:    slli a2, a2, 3
-; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    li a1, 12
-; ZVZIP-NEXT:    mul a0, a0, a1
-; ZVZIP-NEXT:    add a0, sp, a0
-; ZVZIP-NEXT:    addi a0, a0, 64
+; ZVZIP-NEXT:    addi a0, sp, 64
 ; ZVZIP-NEXT:    add a2, a0, a2
 ; ZVZIP-NEXT:    vs4r.v v16, (a2)
 ; ZVZIP-NEXT:    vs8r.v v8, (a0)
@@ -10320,7 +10557,7 @@ define <vscale x 48 x bfloat> @vector_interleave_nxv48bf16_nxv8bf16(<vscale x 8 
 ; RV32-NEXT:    vmv1r.v v25, v17
 ; RV32-NEXT:    vmv1r.v v26, v19
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    li a1, 6
+; RV32-NEXT:    li a1, 22
 ; RV32-NEXT:    mul a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 64
@@ -10330,7 +10567,10 @@ define <vscale x 48 x bfloat> @vector_interleave_nxv48bf16_nxv8bf16(<vscale x 8 
 ; RV32-NEXT:    vmv1r.v v23, v14
 ; RV32-NEXT:    vmv1r.v v24, v16
 ; RV32-NEXT:    vmv1r.v v25, v18
-; RV32-NEXT:    addi a1, sp, 64
+; RV32-NEXT:    csrr a1, vlenb
+; RV32-NEXT:    slli a1, a1, 4
+; RV32-NEXT:    add a1, sp, a1
+; RV32-NEXT:    addi a1, a1, 64
 ; RV32-NEXT:    vsseg6e16.v v20, (a1)
 ; RV32-NEXT:    vl1re16.v v14, (a0)
 ; RV32-NEXT:    csrr a2, vlenb
@@ -10356,11 +10596,7 @@ define <vscale x 48 x bfloat> @vector_interleave_nxv48bf16_nxv8bf16(<vscale x 8 
 ; RV32-NEXT:    vl1re16.v v16, (a0)
 ; RV32-NEXT:    vl1re16.v v17, (a1)
 ; RV32-NEXT:    slli a2, a2, 3
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    li a1, 12
-; RV32-NEXT:    mul a0, a0, a1
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 64
+; RV32-NEXT:    addi a0, sp, 64
 ; RV32-NEXT:    add a2, a0, a2
 ; RV32-NEXT:    vs4r.v v16, (a2)
 ; RV32-NEXT:    vs8r.v v8, (a0)
@@ -10391,7 +10627,7 @@ define <vscale x 48 x bfloat> @vector_interleave_nxv48bf16_nxv8bf16(<vscale x 8 
 ; RV64-NEXT:    vmv1r.v v25, v17
 ; RV64-NEXT:    vmv1r.v v26, v19
 ; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    li a1, 6
+; RV64-NEXT:    li a1, 22
 ; RV64-NEXT:    mul a0, a0, a1
 ; RV64-NEXT:    add a0, sp, a0
 ; RV64-NEXT:    addi a0, a0, 64
@@ -10401,7 +10637,10 @@ define <vscale x 48 x bfloat> @vector_interleave_nxv48bf16_nxv8bf16(<vscale x 8 
 ; RV64-NEXT:    vmv1r.v v23, v14
 ; RV64-NEXT:    vmv1r.v v24, v16
 ; RV64-NEXT:    vmv1r.v v25, v18
-; RV64-NEXT:    addi a1, sp, 64
+; RV64-NEXT:    csrr a1, vlenb
+; RV64-NEXT:    slli a1, a1, 4
+; RV64-NEXT:    add a1, sp, a1
+; RV64-NEXT:    addi a1, a1, 64
 ; RV64-NEXT:    vsseg6e16.v v20, (a1)
 ; RV64-NEXT:    vl1re16.v v14, (a0)
 ; RV64-NEXT:    csrr a2, vlenb
@@ -10427,11 +10666,7 @@ define <vscale x 48 x bfloat> @vector_interleave_nxv48bf16_nxv8bf16(<vscale x 8 
 ; RV64-NEXT:    vl1re16.v v16, (a0)
 ; RV64-NEXT:    vl1re16.v v17, (a1)
 ; RV64-NEXT:    slli a2, a2, 3
-; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    li a1, 12
-; RV64-NEXT:    mul a0, a0, a1
-; RV64-NEXT:    add a0, sp, a0
-; RV64-NEXT:    addi a0, a0, 64
+; RV64-NEXT:    addi a0, sp, 64
 ; RV64-NEXT:    add a2, a0, a2
 ; RV64-NEXT:    vs4r.v v16, (a2)
 ; RV64-NEXT:    vs8r.v v8, (a0)
@@ -10462,7 +10697,7 @@ define <vscale x 48 x bfloat> @vector_interleave_nxv48bf16_nxv8bf16(<vscale x 8 
 ; ZVBB-RV32-NEXT:    vmv1r.v v25, v17
 ; ZVBB-RV32-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV32-NEXT:    csrr a0, vlenb
-; ZVBB-RV32-NEXT:    li a1, 6
+; ZVBB-RV32-NEXT:    li a1, 22
 ; ZVBB-RV32-NEXT:    mul a0, a0, a1
 ; ZVBB-RV32-NEXT:    add a0, sp, a0
 ; ZVBB-RV32-NEXT:    addi a0, a0, 64
@@ -10472,7 +10707,10 @@ define <vscale x 48 x bfloat> @vector_interleave_nxv48bf16_nxv8bf16(<vscale x 8 
 ; ZVBB-RV32-NEXT:    vmv1r.v v23, v14
 ; ZVBB-RV32-NEXT:    vmv1r.v v24, v16
 ; ZVBB-RV32-NEXT:    vmv1r.v v25, v18
-; ZVBB-RV32-NEXT:    addi a1, sp, 64
+; ZVBB-RV32-NEXT:    csrr a1, vlenb
+; ZVBB-RV32-NEXT:    slli a1, a1, 4
+; ZVBB-RV32-NEXT:    add a1, sp, a1
+; ZVBB-RV32-NEXT:    addi a1, a1, 64
 ; ZVBB-RV32-NEXT:    vsseg6e16.v v20, (a1)
 ; ZVBB-RV32-NEXT:    vl1re16.v v14, (a0)
 ; ZVBB-RV32-NEXT:    csrr a2, vlenb
@@ -10498,11 +10736,7 @@ define <vscale x 48 x bfloat> @vector_interleave_nxv48bf16_nxv8bf16(<vscale x 8 
 ; ZVBB-RV32-NEXT:    vl1re16.v v16, (a0)
 ; ZVBB-RV32-NEXT:    vl1re16.v v17, (a1)
 ; ZVBB-RV32-NEXT:    slli a2, a2, 3
-; ZVBB-RV32-NEXT:    csrr a0, vlenb
-; ZVBB-RV32-NEXT:    li a1, 12
-; ZVBB-RV32-NEXT:    mul a0, a0, a1
-; ZVBB-RV32-NEXT:    add a0, sp, a0
-; ZVBB-RV32-NEXT:    addi a0, a0, 64
+; ZVBB-RV32-NEXT:    addi a0, sp, 64
 ; ZVBB-RV32-NEXT:    add a2, a0, a2
 ; ZVBB-RV32-NEXT:    vs4r.v v16, (a2)
 ; ZVBB-RV32-NEXT:    vs8r.v v8, (a0)
@@ -10533,7 +10767,7 @@ define <vscale x 48 x bfloat> @vector_interleave_nxv48bf16_nxv8bf16(<vscale x 8 
 ; ZVBB-RV64-NEXT:    vmv1r.v v25, v17
 ; ZVBB-RV64-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV64-NEXT:    csrr a0, vlenb
-; ZVBB-RV64-NEXT:    li a1, 6
+; ZVBB-RV64-NEXT:    li a1, 22
 ; ZVBB-RV64-NEXT:    mul a0, a0, a1
 ; ZVBB-RV64-NEXT:    add a0, sp, a0
 ; ZVBB-RV64-NEXT:    addi a0, a0, 64
@@ -10543,7 +10777,10 @@ define <vscale x 48 x bfloat> @vector_interleave_nxv48bf16_nxv8bf16(<vscale x 8 
 ; ZVBB-RV64-NEXT:    vmv1r.v v23, v14
 ; ZVBB-RV64-NEXT:    vmv1r.v v24, v16
 ; ZVBB-RV64-NEXT:    vmv1r.v v25, v18
-; ZVBB-RV64-NEXT:    addi a1, sp, 64
+; ZVBB-RV64-NEXT:    csrr a1, vlenb
+; ZVBB-RV64-NEXT:    slli a1, a1, 4
+; ZVBB-RV64-NEXT:    add a1, sp, a1
+; ZVBB-RV64-NEXT:    addi a1, a1, 64
 ; ZVBB-RV64-NEXT:    vsseg6e16.v v20, (a1)
 ; ZVBB-RV64-NEXT:    vl1re16.v v14, (a0)
 ; ZVBB-RV64-NEXT:    csrr a2, vlenb
@@ -10569,11 +10806,7 @@ define <vscale x 48 x bfloat> @vector_interleave_nxv48bf16_nxv8bf16(<vscale x 8 
 ; ZVBB-RV64-NEXT:    vl1re16.v v16, (a0)
 ; ZVBB-RV64-NEXT:    vl1re16.v v17, (a1)
 ; ZVBB-RV64-NEXT:    slli a2, a2, 3
-; ZVBB-RV64-NEXT:    csrr a0, vlenb
-; ZVBB-RV64-NEXT:    li a1, 12
-; ZVBB-RV64-NEXT:    mul a0, a0, a1
-; ZVBB-RV64-NEXT:    add a0, sp, a0
-; ZVBB-RV64-NEXT:    addi a0, a0, 64
+; ZVBB-RV64-NEXT:    addi a0, sp, 64
 ; ZVBB-RV64-NEXT:    add a2, a0, a2
 ; ZVBB-RV64-NEXT:    vs4r.v v16, (a2)
 ; ZVBB-RV64-NEXT:    vs8r.v v8, (a0)
@@ -10604,7 +10837,7 @@ define <vscale x 48 x bfloat> @vector_interleave_nxv48bf16_nxv8bf16(<vscale x 8 
 ; ZVZIP-NEXT:    vmv1r.v v25, v17
 ; ZVZIP-NEXT:    vmv1r.v v26, v19
 ; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    li a1, 6
+; ZVZIP-NEXT:    li a1, 22
 ; ZVZIP-NEXT:    mul a0, a0, a1
 ; ZVZIP-NEXT:    add a0, sp, a0
 ; ZVZIP-NEXT:    addi a0, a0, 64
@@ -10614,7 +10847,10 @@ define <vscale x 48 x bfloat> @vector_interleave_nxv48bf16_nxv8bf16(<vscale x 8 
 ; ZVZIP-NEXT:    vmv1r.v v23, v14
 ; ZVZIP-NEXT:    vmv1r.v v24, v16
 ; ZVZIP-NEXT:    vmv1r.v v25, v18
-; ZVZIP-NEXT:    addi a1, sp, 64
+; ZVZIP-NEXT:    csrr a1, vlenb
+; ZVZIP-NEXT:    slli a1, a1, 4
+; ZVZIP-NEXT:    add a1, sp, a1
+; ZVZIP-NEXT:    addi a1, a1, 64
 ; ZVZIP-NEXT:    vsseg6e16.v v20, (a1)
 ; ZVZIP-NEXT:    vl1re16.v v14, (a0)
 ; ZVZIP-NEXT:    csrr a2, vlenb
@@ -10640,11 +10876,7 @@ define <vscale x 48 x bfloat> @vector_interleave_nxv48bf16_nxv8bf16(<vscale x 8 
 ; ZVZIP-NEXT:    vl1re16.v v16, (a0)
 ; ZVZIP-NEXT:    vl1re16.v v17, (a1)
 ; ZVZIP-NEXT:    slli a2, a2, 3
-; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    li a1, 12
-; ZVZIP-NEXT:    mul a0, a0, a1
-; ZVZIP-NEXT:    add a0, sp, a0
-; ZVZIP-NEXT:    addi a0, a0, 64
+; ZVZIP-NEXT:    addi a0, sp, 64
 ; ZVZIP-NEXT:    add a2, a0, a2
 ; ZVZIP-NEXT:    vs4r.v v16, (a2)
 ; ZVZIP-NEXT:    vs8r.v v8, (a0)
@@ -10823,7 +11055,7 @@ define <vscale x 24 x float> @vector_interleave_nxv24f32_nxv4f32(<vscale x 4 x f
 ; RV32-NEXT:    vmv1r.v v25, v17
 ; RV32-NEXT:    vmv1r.v v26, v19
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    li a1, 6
+; RV32-NEXT:    li a1, 22
 ; RV32-NEXT:    mul a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 64
@@ -10833,7 +11065,10 @@ define <vscale x 24 x float> @vector_interleave_nxv24f32_nxv4f32(<vscale x 4 x f
 ; RV32-NEXT:    vmv1r.v v23, v14
 ; RV32-NEXT:    vmv1r.v v24, v16
 ; RV32-NEXT:    vmv1r.v v25, v18
-; RV32-NEXT:    addi a1, sp, 64
+; RV32-NEXT:    csrr a1, vlenb
+; RV32-NEXT:    slli a1, a1, 4
+; RV32-NEXT:    add a1, sp, a1
+; RV32-NEXT:    addi a1, a1, 64
 ; RV32-NEXT:    vsseg6e32.v v20, (a1)
 ; RV32-NEXT:    vl1re32.v v14, (a0)
 ; RV32-NEXT:    csrr a2, vlenb
@@ -10859,11 +11094,7 @@ define <vscale x 24 x float> @vector_interleave_nxv24f32_nxv4f32(<vscale x 4 x f
 ; RV32-NEXT:    vl1re32.v v16, (a0)
 ; RV32-NEXT:    vl1re32.v v17, (a1)
 ; RV32-NEXT:    slli a2, a2, 3
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    li a1, 12
-; RV32-NEXT:    mul a0, a0, a1
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 64
+; RV32-NEXT:    addi a0, sp, 64
 ; RV32-NEXT:    add a2, a0, a2
 ; RV32-NEXT:    vs4r.v v16, (a2)
 ; RV32-NEXT:    vs8r.v v8, (a0)
@@ -10894,7 +11125,7 @@ define <vscale x 24 x float> @vector_interleave_nxv24f32_nxv4f32(<vscale x 4 x f
 ; RV64-NEXT:    vmv1r.v v25, v17
 ; RV64-NEXT:    vmv1r.v v26, v19
 ; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    li a1, 6
+; RV64-NEXT:    li a1, 22
 ; RV64-NEXT:    mul a0, a0, a1
 ; RV64-NEXT:    add a0, sp, a0
 ; RV64-NEXT:    addi a0, a0, 64
@@ -10904,7 +11135,10 @@ define <vscale x 24 x float> @vector_interleave_nxv24f32_nxv4f32(<vscale x 4 x f
 ; RV64-NEXT:    vmv1r.v v23, v14
 ; RV64-NEXT:    vmv1r.v v24, v16
 ; RV64-NEXT:    vmv1r.v v25, v18
-; RV64-NEXT:    addi a1, sp, 64
+; RV64-NEXT:    csrr a1, vlenb
+; RV64-NEXT:    slli a1, a1, 4
+; RV64-NEXT:    add a1, sp, a1
+; RV64-NEXT:    addi a1, a1, 64
 ; RV64-NEXT:    vsseg6e32.v v20, (a1)
 ; RV64-NEXT:    vl1re32.v v14, (a0)
 ; RV64-NEXT:    csrr a2, vlenb
@@ -10930,11 +11164,7 @@ define <vscale x 24 x float> @vector_interleave_nxv24f32_nxv4f32(<vscale x 4 x f
 ; RV64-NEXT:    vl1re32.v v16, (a0)
 ; RV64-NEXT:    vl1re32.v v17, (a1)
 ; RV64-NEXT:    slli a2, a2, 3
-; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    li a1, 12
-; RV64-NEXT:    mul a0, a0, a1
-; RV64-NEXT:    add a0, sp, a0
-; RV64-NEXT:    addi a0, a0, 64
+; RV64-NEXT:    addi a0, sp, 64
 ; RV64-NEXT:    add a2, a0, a2
 ; RV64-NEXT:    vs4r.v v16, (a2)
 ; RV64-NEXT:    vs8r.v v8, (a0)
@@ -10965,7 +11195,7 @@ define <vscale x 24 x float> @vector_interleave_nxv24f32_nxv4f32(<vscale x 4 x f
 ; ZVBB-RV32-NEXT:    vmv1r.v v25, v17
 ; ZVBB-RV32-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV32-NEXT:    csrr a0, vlenb
-; ZVBB-RV32-NEXT:    li a1, 6
+; ZVBB-RV32-NEXT:    li a1, 22
 ; ZVBB-RV32-NEXT:    mul a0, a0, a1
 ; ZVBB-RV32-NEXT:    add a0, sp, a0
 ; ZVBB-RV32-NEXT:    addi a0, a0, 64
@@ -10975,7 +11205,10 @@ define <vscale x 24 x float> @vector_interleave_nxv24f32_nxv4f32(<vscale x 4 x f
 ; ZVBB-RV32-NEXT:    vmv1r.v v23, v14
 ; ZVBB-RV32-NEXT:    vmv1r.v v24, v16
 ; ZVBB-RV32-NEXT:    vmv1r.v v25, v18
-; ZVBB-RV32-NEXT:    addi a1, sp, 64
+; ZVBB-RV32-NEXT:    csrr a1, vlenb
+; ZVBB-RV32-NEXT:    slli a1, a1, 4
+; ZVBB-RV32-NEXT:    add a1, sp, a1
+; ZVBB-RV32-NEXT:    addi a1, a1, 64
 ; ZVBB-RV32-NEXT:    vsseg6e32.v v20, (a1)
 ; ZVBB-RV32-NEXT:    vl1re32.v v14, (a0)
 ; ZVBB-RV32-NEXT:    csrr a2, vlenb
@@ -11001,11 +11234,7 @@ define <vscale x 24 x float> @vector_interleave_nxv24f32_nxv4f32(<vscale x 4 x f
 ; ZVBB-RV32-NEXT:    vl1re32.v v16, (a0)
 ; ZVBB-RV32-NEXT:    vl1re32.v v17, (a1)
 ; ZVBB-RV32-NEXT:    slli a2, a2, 3
-; ZVBB-RV32-NEXT:    csrr a0, vlenb
-; ZVBB-RV32-NEXT:    li a1, 12
-; ZVBB-RV32-NEXT:    mul a0, a0, a1
-; ZVBB-RV32-NEXT:    add a0, sp, a0
-; ZVBB-RV32-NEXT:    addi a0, a0, 64
+; ZVBB-RV32-NEXT:    addi a0, sp, 64
 ; ZVBB-RV32-NEXT:    add a2, a0, a2
 ; ZVBB-RV32-NEXT:    vs4r.v v16, (a2)
 ; ZVBB-RV32-NEXT:    vs8r.v v8, (a0)
@@ -11036,7 +11265,7 @@ define <vscale x 24 x float> @vector_interleave_nxv24f32_nxv4f32(<vscale x 4 x f
 ; ZVBB-RV64-NEXT:    vmv1r.v v25, v17
 ; ZVBB-RV64-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV64-NEXT:    csrr a0, vlenb
-; ZVBB-RV64-NEXT:    li a1, 6
+; ZVBB-RV64-NEXT:    li a1, 22
 ; ZVBB-RV64-NEXT:    mul a0, a0, a1
 ; ZVBB-RV64-NEXT:    add a0, sp, a0
 ; ZVBB-RV64-NEXT:    addi a0, a0, 64
@@ -11046,7 +11275,10 @@ define <vscale x 24 x float> @vector_interleave_nxv24f32_nxv4f32(<vscale x 4 x f
 ; ZVBB-RV64-NEXT:    vmv1r.v v23, v14
 ; ZVBB-RV64-NEXT:    vmv1r.v v24, v16
 ; ZVBB-RV64-NEXT:    vmv1r.v v25, v18
-; ZVBB-RV64-NEXT:    addi a1, sp, 64
+; ZVBB-RV64-NEXT:    csrr a1, vlenb
+; ZVBB-RV64-NEXT:    slli a1, a1, 4
+; ZVBB-RV64-NEXT:    add a1, sp, a1
+; ZVBB-RV64-NEXT:    addi a1, a1, 64
 ; ZVBB-RV64-NEXT:    vsseg6e32.v v20, (a1)
 ; ZVBB-RV64-NEXT:    vl1re32.v v14, (a0)
 ; ZVBB-RV64-NEXT:    csrr a2, vlenb
@@ -11072,11 +11304,7 @@ define <vscale x 24 x float> @vector_interleave_nxv24f32_nxv4f32(<vscale x 4 x f
 ; ZVBB-RV64-NEXT:    vl1re32.v v16, (a0)
 ; ZVBB-RV64-NEXT:    vl1re32.v v17, (a1)
 ; ZVBB-RV64-NEXT:    slli a2, a2, 3
-; ZVBB-RV64-NEXT:    csrr a0, vlenb
-; ZVBB-RV64-NEXT:    li a1, 12
-; ZVBB-RV64-NEXT:    mul a0, a0, a1
-; ZVBB-RV64-NEXT:    add a0, sp, a0
-; ZVBB-RV64-NEXT:    addi a0, a0, 64
+; ZVBB-RV64-NEXT:    addi a0, sp, 64
 ; ZVBB-RV64-NEXT:    add a2, a0, a2
 ; ZVBB-RV64-NEXT:    vs4r.v v16, (a2)
 ; ZVBB-RV64-NEXT:    vs8r.v v8, (a0)
@@ -11107,7 +11335,7 @@ define <vscale x 24 x float> @vector_interleave_nxv24f32_nxv4f32(<vscale x 4 x f
 ; ZVZIP-NEXT:    vmv1r.v v25, v17
 ; ZVZIP-NEXT:    vmv1r.v v26, v19
 ; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    li a1, 6
+; ZVZIP-NEXT:    li a1, 22
 ; ZVZIP-NEXT:    mul a0, a0, a1
 ; ZVZIP-NEXT:    add a0, sp, a0
 ; ZVZIP-NEXT:    addi a0, a0, 64
@@ -11117,7 +11345,10 @@ define <vscale x 24 x float> @vector_interleave_nxv24f32_nxv4f32(<vscale x 4 x f
 ; ZVZIP-NEXT:    vmv1r.v v23, v14
 ; ZVZIP-NEXT:    vmv1r.v v24, v16
 ; ZVZIP-NEXT:    vmv1r.v v25, v18
-; ZVZIP-NEXT:    addi a1, sp, 64
+; ZVZIP-NEXT:    csrr a1, vlenb
+; ZVZIP-NEXT:    slli a1, a1, 4
+; ZVZIP-NEXT:    add a1, sp, a1
+; ZVZIP-NEXT:    addi a1, a1, 64
 ; ZVZIP-NEXT:    vsseg6e32.v v20, (a1)
 ; ZVZIP-NEXT:    vl1re32.v v14, (a0)
 ; ZVZIP-NEXT:    csrr a2, vlenb
@@ -11143,11 +11374,7 @@ define <vscale x 24 x float> @vector_interleave_nxv24f32_nxv4f32(<vscale x 4 x f
 ; ZVZIP-NEXT:    vl1re32.v v16, (a0)
 ; ZVZIP-NEXT:    vl1re32.v v17, (a1)
 ; ZVZIP-NEXT:    slli a2, a2, 3
-; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    li a1, 12
-; ZVZIP-NEXT:    mul a0, a0, a1
-; ZVZIP-NEXT:    add a0, sp, a0
-; ZVZIP-NEXT:    addi a0, a0, 64
+; ZVZIP-NEXT:    addi a0, sp, 64
 ; ZVZIP-NEXT:    add a2, a0, a2
 ; ZVZIP-NEXT:    vs4r.v v16, (a2)
 ; ZVZIP-NEXT:    vs8r.v v8, (a0)
@@ -11244,7 +11471,7 @@ define <vscale x 12 x double> @vector_interleave_nxv12f64_nxv2f64(<vscale x 2 x 
 ; RV32-NEXT:    vmv1r.v v25, v17
 ; RV32-NEXT:    vmv1r.v v26, v19
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    li a1, 6
+; RV32-NEXT:    li a1, 22
 ; RV32-NEXT:    mul a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 64
@@ -11254,7 +11481,10 @@ define <vscale x 12 x double> @vector_interleave_nxv12f64_nxv2f64(<vscale x 2 x 
 ; RV32-NEXT:    vmv1r.v v23, v14
 ; RV32-NEXT:    vmv1r.v v24, v16
 ; RV32-NEXT:    vmv1r.v v25, v18
-; RV32-NEXT:    addi a1, sp, 64
+; RV32-NEXT:    csrr a1, vlenb
+; RV32-NEXT:    slli a1, a1, 4
+; RV32-NEXT:    add a1, sp, a1
+; RV32-NEXT:    addi a1, a1, 64
 ; RV32-NEXT:    vsseg6e64.v v20, (a1)
 ; RV32-NEXT:    vl1re64.v v14, (a0)
 ; RV32-NEXT:    csrr a2, vlenb
@@ -11280,11 +11510,7 @@ define <vscale x 12 x double> @vector_interleave_nxv12f64_nxv2f64(<vscale x 2 x 
 ; RV32-NEXT:    vl1re64.v v16, (a0)
 ; RV32-NEXT:    vl1re64.v v17, (a1)
 ; RV32-NEXT:    slli a2, a2, 3
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    li a1, 12
-; RV32-NEXT:    mul a0, a0, a1
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 64
+; RV32-NEXT:    addi a0, sp, 64
 ; RV32-NEXT:    add a2, a0, a2
 ; RV32-NEXT:    vs4r.v v16, (a2)
 ; RV32-NEXT:    vs8r.v v8, (a0)
@@ -11315,7 +11541,7 @@ define <vscale x 12 x double> @vector_interleave_nxv12f64_nxv2f64(<vscale x 2 x 
 ; RV64-NEXT:    vmv1r.v v25, v17
 ; RV64-NEXT:    vmv1r.v v26, v19
 ; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    li a1, 6
+; RV64-NEXT:    li a1, 22
 ; RV64-NEXT:    mul a0, a0, a1
 ; RV64-NEXT:    add a0, sp, a0
 ; RV64-NEXT:    addi a0, a0, 64
@@ -11325,7 +11551,10 @@ define <vscale x 12 x double> @vector_interleave_nxv12f64_nxv2f64(<vscale x 2 x 
 ; RV64-NEXT:    vmv1r.v v23, v14
 ; RV64-NEXT:    vmv1r.v v24, v16
 ; RV64-NEXT:    vmv1r.v v25, v18
-; RV64-NEXT:    addi a1, sp, 64
+; RV64-NEXT:    csrr a1, vlenb
+; RV64-NEXT:    slli a1, a1, 4
+; RV64-NEXT:    add a1, sp, a1
+; RV64-NEXT:    addi a1, a1, 64
 ; RV64-NEXT:    vsseg6e64.v v20, (a1)
 ; RV64-NEXT:    vl1re64.v v14, (a0)
 ; RV64-NEXT:    csrr a2, vlenb
@@ -11351,11 +11580,7 @@ define <vscale x 12 x double> @vector_interleave_nxv12f64_nxv2f64(<vscale x 2 x 
 ; RV64-NEXT:    vl1re64.v v16, (a0)
 ; RV64-NEXT:    vl1re64.v v17, (a1)
 ; RV64-NEXT:    slli a2, a2, 3
-; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    li a1, 12
-; RV64-NEXT:    mul a0, a0, a1
-; RV64-NEXT:    add a0, sp, a0
-; RV64-NEXT:    addi a0, a0, 64
+; RV64-NEXT:    addi a0, sp, 64
 ; RV64-NEXT:    add a2, a0, a2
 ; RV64-NEXT:    vs4r.v v16, (a2)
 ; RV64-NEXT:    vs8r.v v8, (a0)
@@ -11386,7 +11611,7 @@ define <vscale x 12 x double> @vector_interleave_nxv12f64_nxv2f64(<vscale x 2 x 
 ; ZVBB-RV32-NEXT:    vmv1r.v v25, v17
 ; ZVBB-RV32-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV32-NEXT:    csrr a0, vlenb
-; ZVBB-RV32-NEXT:    li a1, 6
+; ZVBB-RV32-NEXT:    li a1, 22
 ; ZVBB-RV32-NEXT:    mul a0, a0, a1
 ; ZVBB-RV32-NEXT:    add a0, sp, a0
 ; ZVBB-RV32-NEXT:    addi a0, a0, 64
@@ -11396,7 +11621,10 @@ define <vscale x 12 x double> @vector_interleave_nxv12f64_nxv2f64(<vscale x 2 x 
 ; ZVBB-RV32-NEXT:    vmv1r.v v23, v14
 ; ZVBB-RV32-NEXT:    vmv1r.v v24, v16
 ; ZVBB-RV32-NEXT:    vmv1r.v v25, v18
-; ZVBB-RV32-NEXT:    addi a1, sp, 64
+; ZVBB-RV32-NEXT:    csrr a1, vlenb
+; ZVBB-RV32-NEXT:    slli a1, a1, 4
+; ZVBB-RV32-NEXT:    add a1, sp, a1
+; ZVBB-RV32-NEXT:    addi a1, a1, 64
 ; ZVBB-RV32-NEXT:    vsseg6e64.v v20, (a1)
 ; ZVBB-RV32-NEXT:    vl1re64.v v14, (a0)
 ; ZVBB-RV32-NEXT:    csrr a2, vlenb
@@ -11422,11 +11650,7 @@ define <vscale x 12 x double> @vector_interleave_nxv12f64_nxv2f64(<vscale x 2 x 
 ; ZVBB-RV32-NEXT:    vl1re64.v v16, (a0)
 ; ZVBB-RV32-NEXT:    vl1re64.v v17, (a1)
 ; ZVBB-RV32-NEXT:    slli a2, a2, 3
-; ZVBB-RV32-NEXT:    csrr a0, vlenb
-; ZVBB-RV32-NEXT:    li a1, 12
-; ZVBB-RV32-NEXT:    mul a0, a0, a1
-; ZVBB-RV32-NEXT:    add a0, sp, a0
-; ZVBB-RV32-NEXT:    addi a0, a0, 64
+; ZVBB-RV32-NEXT:    addi a0, sp, 64
 ; ZVBB-RV32-NEXT:    add a2, a0, a2
 ; ZVBB-RV32-NEXT:    vs4r.v v16, (a2)
 ; ZVBB-RV32-NEXT:    vs8r.v v8, (a0)
@@ -11457,7 +11681,7 @@ define <vscale x 12 x double> @vector_interleave_nxv12f64_nxv2f64(<vscale x 2 x 
 ; ZVBB-RV64-NEXT:    vmv1r.v v25, v17
 ; ZVBB-RV64-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV64-NEXT:    csrr a0, vlenb
-; ZVBB-RV64-NEXT:    li a1, 6
+; ZVBB-RV64-NEXT:    li a1, 22
 ; ZVBB-RV64-NEXT:    mul a0, a0, a1
 ; ZVBB-RV64-NEXT:    add a0, sp, a0
 ; ZVBB-RV64-NEXT:    addi a0, a0, 64
@@ -11467,7 +11691,10 @@ define <vscale x 12 x double> @vector_interleave_nxv12f64_nxv2f64(<vscale x 2 x 
 ; ZVBB-RV64-NEXT:    vmv1r.v v23, v14
 ; ZVBB-RV64-NEXT:    vmv1r.v v24, v16
 ; ZVBB-RV64-NEXT:    vmv1r.v v25, v18
-; ZVBB-RV64-NEXT:    addi a1, sp, 64
+; ZVBB-RV64-NEXT:    csrr a1, vlenb
+; ZVBB-RV64-NEXT:    slli a1, a1, 4
+; ZVBB-RV64-NEXT:    add a1, sp, a1
+; ZVBB-RV64-NEXT:    addi a1, a1, 64
 ; ZVBB-RV64-NEXT:    vsseg6e64.v v20, (a1)
 ; ZVBB-RV64-NEXT:    vl1re64.v v14, (a0)
 ; ZVBB-RV64-NEXT:    csrr a2, vlenb
@@ -11493,11 +11720,7 @@ define <vscale x 12 x double> @vector_interleave_nxv12f64_nxv2f64(<vscale x 2 x 
 ; ZVBB-RV64-NEXT:    vl1re64.v v16, (a0)
 ; ZVBB-RV64-NEXT:    vl1re64.v v17, (a1)
 ; ZVBB-RV64-NEXT:    slli a2, a2, 3
-; ZVBB-RV64-NEXT:    csrr a0, vlenb
-; ZVBB-RV64-NEXT:    li a1, 12
-; ZVBB-RV64-NEXT:    mul a0, a0, a1
-; ZVBB-RV64-NEXT:    add a0, sp, a0
-; ZVBB-RV64-NEXT:    addi a0, a0, 64
+; ZVBB-RV64-NEXT:    addi a0, sp, 64
 ; ZVBB-RV64-NEXT:    add a2, a0, a2
 ; ZVBB-RV64-NEXT:    vs4r.v v16, (a2)
 ; ZVBB-RV64-NEXT:    vs8r.v v8, (a0)
@@ -11528,7 +11751,7 @@ define <vscale x 12 x double> @vector_interleave_nxv12f64_nxv2f64(<vscale x 2 x 
 ; ZVZIP-NEXT:    vmv1r.v v25, v17
 ; ZVZIP-NEXT:    vmv1r.v v26, v19
 ; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    li a1, 6
+; ZVZIP-NEXT:    li a1, 22
 ; ZVZIP-NEXT:    mul a0, a0, a1
 ; ZVZIP-NEXT:    add a0, sp, a0
 ; ZVZIP-NEXT:    addi a0, a0, 64
@@ -11538,7 +11761,10 @@ define <vscale x 12 x double> @vector_interleave_nxv12f64_nxv2f64(<vscale x 2 x 
 ; ZVZIP-NEXT:    vmv1r.v v23, v14
 ; ZVZIP-NEXT:    vmv1r.v v24, v16
 ; ZVZIP-NEXT:    vmv1r.v v25, v18
-; ZVZIP-NEXT:    addi a1, sp, 64
+; ZVZIP-NEXT:    csrr a1, vlenb
+; ZVZIP-NEXT:    slli a1, a1, 4
+; ZVZIP-NEXT:    add a1, sp, a1
+; ZVZIP-NEXT:    addi a1, a1, 64
 ; ZVZIP-NEXT:    vsseg6e64.v v20, (a1)
 ; ZVZIP-NEXT:    vl1re64.v v14, (a0)
 ; ZVZIP-NEXT:    csrr a2, vlenb
@@ -11564,11 +11790,7 @@ define <vscale x 12 x double> @vector_interleave_nxv12f64_nxv2f64(<vscale x 2 x 
 ; ZVZIP-NEXT:    vl1re64.v v16, (a0)
 ; ZVZIP-NEXT:    vl1re64.v v17, (a1)
 ; ZVZIP-NEXT:    slli a2, a2, 3
-; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    li a1, 12
-; ZVZIP-NEXT:    mul a0, a0, a1
-; ZVZIP-NEXT:    add a0, sp, a0
-; ZVZIP-NEXT:    addi a0, a0, 64
+; ZVZIP-NEXT:    addi a0, sp, 64
 ; ZVZIP-NEXT:    add a2, a0, a2
 ; ZVZIP-NEXT:    vs4r.v v16, (a2)
 ; ZVZIP-NEXT:    vs8r.v v8, (a0)
@@ -11754,14 +11976,17 @@ define <vscale x 56 x half> @vector_interleave_nxv56f16_nxv8f16(<vscale x 8 x ha
 ; RV32-NEXT:    vmv1r.v v2, v10
 ; RV32-NEXT:    vmv1r.v v4, v14
 ; RV32-NEXT:    vmv1r.v v6, v18
-; RV32-NEXT:    addi a1, sp, 64
+; RV32-NEXT:    csrr a1, vlenb
+; RV32-NEXT:    slli a1, a1, 4
+; RV32-NEXT:    add a1, sp, a1
+; RV32-NEXT:    addi a1, a1, 64
 ; RV32-NEXT:    vsseg7e16.v v1, (a1)
 ; RV32-NEXT:    vmv1r.v v22, v11
 ; RV32-NEXT:    vmv1r.v v24, v15
 ; RV32-NEXT:    vmv1r.v v26, v19
 ; RV32-NEXT:    csrr a2, vlenb
-; RV32-NEXT:    slli a0, a2, 3
-; RV32-NEXT:    sub a2, a0, a2
+; RV32-NEXT:    li a0, 23
+; RV32-NEXT:    mul a2, a2, a0
 ; RV32-NEXT:    add a2, sp, a2
 ; RV32-NEXT:    addi a2, a2, 64
 ; RV32-NEXT:    vsseg7e16.v v21, (a2)
@@ -11792,20 +12017,15 @@ define <vscale x 56 x half> @vector_interleave_nxv56f16_nxv8f16(<vscale x 8 x ha
 ; RV32-NEXT:    vl1re16.v v20, (a3)
 ; RV32-NEXT:    add a3, a3, a0
 ; RV32-NEXT:    vl1re16.v v21, (a3)
-; RV32-NEXT:    slli a1, a0, 2
-; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    add a1, a0, a1
-; RV32-NEXT:    csrr a2, vlenb
-; RV32-NEXT:    li a3, 14
-; RV32-NEXT:    mul a2, a2, a3
-; RV32-NEXT:    add a2, sp, a2
-; RV32-NEXT:    addi a2, a2, 64
+; RV32-NEXT:    slli a1, a0, 3
+; RV32-NEXT:    addi a2, sp, 64
 ; RV32-NEXT:    add a1, a2, a1
-; RV32-NEXT:    vs2r.v v20, (a1)
-; RV32-NEXT:    add a0, a2, a0
-; RV32-NEXT:    vs4r.v v16, (a0)
+; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    add a0, a1, a0
+; RV32-NEXT:    vs2r.v v20, (a0)
+; RV32-NEXT:    vs4r.v v16, (a1)
 ; RV32-NEXT:    vs8r.v v8, (a2)
-; RV32-NEXT:    vl8re16.v v16, (a0)
+; RV32-NEXT:    vl8re16.v v16, (a1)
 ; RV32-NEXT:    vl8re16.v v8, (a2)
 ; RV32-NEXT:    addi sp, s0, -80
 ; RV32-NEXT:    lw ra, 76(sp) # 4-byte Folded Reload
@@ -11835,14 +12055,17 @@ define <vscale x 56 x half> @vector_interleave_nxv56f16_nxv8f16(<vscale x 8 x ha
 ; RV64-NEXT:    vmv1r.v v2, v10
 ; RV64-NEXT:    vmv1r.v v4, v14
 ; RV64-NEXT:    vmv1r.v v6, v18
-; RV64-NEXT:    addi a1, sp, 64
+; RV64-NEXT:    csrr a1, vlenb
+; RV64-NEXT:    slli a1, a1, 4
+; RV64-NEXT:    add a1, sp, a1
+; RV64-NEXT:    addi a1, a1, 64
 ; RV64-NEXT:    vsseg7e16.v v1, (a1)
 ; RV64-NEXT:    vmv1r.v v22, v11
 ; RV64-NEXT:    vmv1r.v v24, v15
 ; RV64-NEXT:    vmv1r.v v26, v19
 ; RV64-NEXT:    csrr a2, vlenb
-; RV64-NEXT:    slli a0, a2, 3
-; RV64-NEXT:    sub a2, a0, a2
+; RV64-NEXT:    li a0, 23
+; RV64-NEXT:    mul a2, a2, a0
 ; RV64-NEXT:    add a2, sp, a2
 ; RV64-NEXT:    addi a2, a2, 64
 ; RV64-NEXT:    vsseg7e16.v v21, (a2)
@@ -11873,20 +12096,15 @@ define <vscale x 56 x half> @vector_interleave_nxv56f16_nxv8f16(<vscale x 8 x ha
 ; RV64-NEXT:    vl1re16.v v20, (a3)
 ; RV64-NEXT:    add a3, a3, a0
 ; RV64-NEXT:    vl1re16.v v21, (a3)
-; RV64-NEXT:    slli a1, a0, 2
-; RV64-NEXT:    slli a0, a0, 3
-; RV64-NEXT:    add a1, a0, a1
-; RV64-NEXT:    csrr a2, vlenb
-; RV64-NEXT:    li a3, 14
-; RV64-NEXT:    mul a2, a2, a3
-; RV64-NEXT:    add a2, sp, a2
-; RV64-NEXT:    addi a2, a2, 64
+; RV64-NEXT:    slli a1, a0, 3
+; RV64-NEXT:    addi a2, sp, 64
 ; RV64-NEXT:    add a1, a2, a1
-; RV64-NEXT:    vs2r.v v20, (a1)
-; RV64-NEXT:    add a0, a2, a0
-; RV64-NEXT:    vs4r.v v16, (a0)
+; RV64-NEXT:    slli a0, a0, 2
+; RV64-NEXT:    add a0, a1, a0
+; RV64-NEXT:    vs2r.v v20, (a0)
+; RV64-NEXT:    vs4r.v v16, (a1)
 ; RV64-NEXT:    vs8r.v v8, (a2)
-; RV64-NEXT:    vl8re16.v v16, (a0)
+; RV64-NEXT:    vl8re16.v v16, (a1)
 ; RV64-NEXT:    vl8re16.v v8, (a2)
 ; RV64-NEXT:    addi sp, s0, -80
 ; RV64-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -11916,14 +12134,17 @@ define <vscale x 56 x half> @vector_interleave_nxv56f16_nxv8f16(<vscale x 8 x ha
 ; ZVBB-RV32-NEXT:    vmv1r.v v2, v10
 ; ZVBB-RV32-NEXT:    vmv1r.v v4, v14
 ; ZVBB-RV32-NEXT:    vmv1r.v v6, v18
-; ZVBB-RV32-NEXT:    addi a1, sp, 64
+; ZVBB-RV32-NEXT:    csrr a1, vlenb
+; ZVBB-RV32-NEXT:    slli a1, a1, 4
+; ZVBB-RV32-NEXT:    add a1, sp, a1
+; ZVBB-RV32-NEXT:    addi a1, a1, 64
 ; ZVBB-RV32-NEXT:    vsseg7e16.v v1, (a1)
 ; ZVBB-RV32-NEXT:    vmv1r.v v22, v11
 ; ZVBB-RV32-NEXT:    vmv1r.v v24, v15
 ; ZVBB-RV32-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV32-NEXT:    csrr a2, vlenb
-; ZVBB-RV32-NEXT:    slli a0, a2, 3
-; ZVBB-RV32-NEXT:    sub a2, a0, a2
+; ZVBB-RV32-NEXT:    li a0, 23
+; ZVBB-RV32-NEXT:    mul a2, a2, a0
 ; ZVBB-RV32-NEXT:    add a2, sp, a2
 ; ZVBB-RV32-NEXT:    addi a2, a2, 64
 ; ZVBB-RV32-NEXT:    vsseg7e16.v v21, (a2)
@@ -11954,20 +12175,15 @@ define <vscale x 56 x half> @vector_interleave_nxv56f16_nxv8f16(<vscale x 8 x ha
 ; ZVBB-RV32-NEXT:    vl1re16.v v20, (a3)
 ; ZVBB-RV32-NEXT:    add a3, a3, a0
 ; ZVBB-RV32-NEXT:    vl1re16.v v21, (a3)
-; ZVBB-RV32-NEXT:    slli a1, a0, 2
-; ZVBB-RV32-NEXT:    slli a0, a0, 3
-; ZVBB-RV32-NEXT:    add a1, a0, a1
-; ZVBB-RV32-NEXT:    csrr a2, vlenb
-; ZVBB-RV32-NEXT:    li a3, 14
-; ZVBB-RV32-NEXT:    mul a2, a2, a3
-; ZVBB-RV32-NEXT:    add a2, sp, a2
-; ZVBB-RV32-NEXT:    addi a2, a2, 64
+; ZVBB-RV32-NEXT:    slli a1, a0, 3
+; ZVBB-RV32-NEXT:    addi a2, sp, 64
 ; ZVBB-RV32-NEXT:    add a1, a2, a1
-; ZVBB-RV32-NEXT:    vs2r.v v20, (a1)
-; ZVBB-RV32-NEXT:    add a0, a2, a0
-; ZVBB-RV32-NEXT:    vs4r.v v16, (a0)
+; ZVBB-RV32-NEXT:    slli a0, a0, 2
+; ZVBB-RV32-NEXT:    add a0, a1, a0
+; ZVBB-RV32-NEXT:    vs2r.v v20, (a0)
+; ZVBB-RV32-NEXT:    vs4r.v v16, (a1)
 ; ZVBB-RV32-NEXT:    vs8r.v v8, (a2)
-; ZVBB-RV32-NEXT:    vl8re16.v v16, (a0)
+; ZVBB-RV32-NEXT:    vl8re16.v v16, (a1)
 ; ZVBB-RV32-NEXT:    vl8re16.v v8, (a2)
 ; ZVBB-RV32-NEXT:    addi sp, s0, -80
 ; ZVBB-RV32-NEXT:    lw ra, 76(sp) # 4-byte Folded Reload
@@ -11997,14 +12213,17 @@ define <vscale x 56 x half> @vector_interleave_nxv56f16_nxv8f16(<vscale x 8 x ha
 ; ZVBB-RV64-NEXT:    vmv1r.v v2, v10
 ; ZVBB-RV64-NEXT:    vmv1r.v v4, v14
 ; ZVBB-RV64-NEXT:    vmv1r.v v6, v18
-; ZVBB-RV64-NEXT:    addi a1, sp, 64
+; ZVBB-RV64-NEXT:    csrr a1, vlenb
+; ZVBB-RV64-NEXT:    slli a1, a1, 4
+; ZVBB-RV64-NEXT:    add a1, sp, a1
+; ZVBB-RV64-NEXT:    addi a1, a1, 64
 ; ZVBB-RV64-NEXT:    vsseg7e16.v v1, (a1)
 ; ZVBB-RV64-NEXT:    vmv1r.v v22, v11
 ; ZVBB-RV64-NEXT:    vmv1r.v v24, v15
 ; ZVBB-RV64-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV64-NEXT:    csrr a2, vlenb
-; ZVBB-RV64-NEXT:    slli a0, a2, 3
-; ZVBB-RV64-NEXT:    sub a2, a0, a2
+; ZVBB-RV64-NEXT:    li a0, 23
+; ZVBB-RV64-NEXT:    mul a2, a2, a0
 ; ZVBB-RV64-NEXT:    add a2, sp, a2
 ; ZVBB-RV64-NEXT:    addi a2, a2, 64
 ; ZVBB-RV64-NEXT:    vsseg7e16.v v21, (a2)
@@ -12035,20 +12254,15 @@ define <vscale x 56 x half> @vector_interleave_nxv56f16_nxv8f16(<vscale x 8 x ha
 ; ZVBB-RV64-NEXT:    vl1re16.v v20, (a3)
 ; ZVBB-RV64-NEXT:    add a3, a3, a0
 ; ZVBB-RV64-NEXT:    vl1re16.v v21, (a3)
-; ZVBB-RV64-NEXT:    slli a1, a0, 2
-; ZVBB-RV64-NEXT:    slli a0, a0, 3
-; ZVBB-RV64-NEXT:    add a1, a0, a1
-; ZVBB-RV64-NEXT:    csrr a2, vlenb
-; ZVBB-RV64-NEXT:    li a3, 14
-; ZVBB-RV64-NEXT:    mul a2, a2, a3
-; ZVBB-RV64-NEXT:    add a2, sp, a2
-; ZVBB-RV64-NEXT:    addi a2, a2, 64
+; ZVBB-RV64-NEXT:    slli a1, a0, 3
+; ZVBB-RV64-NEXT:    addi a2, sp, 64
 ; ZVBB-RV64-NEXT:    add a1, a2, a1
-; ZVBB-RV64-NEXT:    vs2r.v v20, (a1)
-; ZVBB-RV64-NEXT:    add a0, a2, a0
-; ZVBB-RV64-NEXT:    vs4r.v v16, (a0)
+; ZVBB-RV64-NEXT:    slli a0, a0, 2
+; ZVBB-RV64-NEXT:    add a0, a1, a0
+; ZVBB-RV64-NEXT:    vs2r.v v20, (a0)
+; ZVBB-RV64-NEXT:    vs4r.v v16, (a1)
 ; ZVBB-RV64-NEXT:    vs8r.v v8, (a2)
-; ZVBB-RV64-NEXT:    vl8re16.v v16, (a0)
+; ZVBB-RV64-NEXT:    vl8re16.v v16, (a1)
 ; ZVBB-RV64-NEXT:    vl8re16.v v8, (a2)
 ; ZVBB-RV64-NEXT:    addi sp, s0, -80
 ; ZVBB-RV64-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -12078,14 +12292,17 @@ define <vscale x 56 x half> @vector_interleave_nxv56f16_nxv8f16(<vscale x 8 x ha
 ; ZVZIP-NEXT:    vmv1r.v v2, v10
 ; ZVZIP-NEXT:    vmv1r.v v4, v14
 ; ZVZIP-NEXT:    vmv1r.v v6, v18
-; ZVZIP-NEXT:    addi a1, sp, 64
+; ZVZIP-NEXT:    csrr a1, vlenb
+; ZVZIP-NEXT:    slli a1, a1, 4
+; ZVZIP-NEXT:    add a1, sp, a1
+; ZVZIP-NEXT:    addi a1, a1, 64
 ; ZVZIP-NEXT:    vsseg7e16.v v1, (a1)
 ; ZVZIP-NEXT:    vmv1r.v v22, v11
 ; ZVZIP-NEXT:    vmv1r.v v24, v15
 ; ZVZIP-NEXT:    vmv1r.v v26, v19
 ; ZVZIP-NEXT:    csrr a2, vlenb
-; ZVZIP-NEXT:    slli a0, a2, 3
-; ZVZIP-NEXT:    sub a2, a0, a2
+; ZVZIP-NEXT:    li a0, 23
+; ZVZIP-NEXT:    mul a2, a2, a0
 ; ZVZIP-NEXT:    add a2, sp, a2
 ; ZVZIP-NEXT:    addi a2, a2, 64
 ; ZVZIP-NEXT:    vsseg7e16.v v21, (a2)
@@ -12116,20 +12333,15 @@ define <vscale x 56 x half> @vector_interleave_nxv56f16_nxv8f16(<vscale x 8 x ha
 ; ZVZIP-NEXT:    vl1re16.v v20, (a3)
 ; ZVZIP-NEXT:    add a3, a3, a0
 ; ZVZIP-NEXT:    vl1re16.v v21, (a3)
-; ZVZIP-NEXT:    slli a1, a0, 2
-; ZVZIP-NEXT:    slli a0, a0, 3
-; ZVZIP-NEXT:    add a1, a0, a1
-; ZVZIP-NEXT:    csrr a2, vlenb
-; ZVZIP-NEXT:    li a3, 14
-; ZVZIP-NEXT:    mul a2, a2, a3
-; ZVZIP-NEXT:    add a2, sp, a2
-; ZVZIP-NEXT:    addi a2, a2, 64
+; ZVZIP-NEXT:    slli a1, a0, 3
+; ZVZIP-NEXT:    addi a2, sp, 64
 ; ZVZIP-NEXT:    add a1, a2, a1
-; ZVZIP-NEXT:    vs2r.v v20, (a1)
-; ZVZIP-NEXT:    add a0, a2, a0
-; ZVZIP-NEXT:    vs4r.v v16, (a0)
+; ZVZIP-NEXT:    slli a0, a0, 2
+; ZVZIP-NEXT:    add a0, a1, a0
+; ZVZIP-NEXT:    vs2r.v v20, (a0)
+; ZVZIP-NEXT:    vs4r.v v16, (a1)
 ; ZVZIP-NEXT:    vs8r.v v8, (a2)
-; ZVZIP-NEXT:    vl8re16.v v16, (a0)
+; ZVZIP-NEXT:    vl8re16.v v16, (a1)
 ; ZVZIP-NEXT:    vl8re16.v v8, (a2)
 ; ZVZIP-NEXT:    addi sp, s0, -80
 ; ZVZIP-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -12311,14 +12523,17 @@ define <vscale x 56 x bfloat> @vector_interleave_nxv56bf16_nxv8bf16(<vscale x 8 
 ; RV32-NEXT:    vmv1r.v v2, v10
 ; RV32-NEXT:    vmv1r.v v4, v14
 ; RV32-NEXT:    vmv1r.v v6, v18
-; RV32-NEXT:    addi a1, sp, 64
+; RV32-NEXT:    csrr a1, vlenb
+; RV32-NEXT:    slli a1, a1, 4
+; RV32-NEXT:    add a1, sp, a1
+; RV32-NEXT:    addi a1, a1, 64
 ; RV32-NEXT:    vsseg7e16.v v1, (a1)
 ; RV32-NEXT:    vmv1r.v v22, v11
 ; RV32-NEXT:    vmv1r.v v24, v15
 ; RV32-NEXT:    vmv1r.v v26, v19
 ; RV32-NEXT:    csrr a2, vlenb
-; RV32-NEXT:    slli a0, a2, 3
-; RV32-NEXT:    sub a2, a0, a2
+; RV32-NEXT:    li a0, 23
+; RV32-NEXT:    mul a2, a2, a0
 ; RV32-NEXT:    add a2, sp, a2
 ; RV32-NEXT:    addi a2, a2, 64
 ; RV32-NEXT:    vsseg7e16.v v21, (a2)
@@ -12349,20 +12564,15 @@ define <vscale x 56 x bfloat> @vector_interleave_nxv56bf16_nxv8bf16(<vscale x 8 
 ; RV32-NEXT:    vl1re16.v v20, (a3)
 ; RV32-NEXT:    add a3, a3, a0
 ; RV32-NEXT:    vl1re16.v v21, (a3)
-; RV32-NEXT:    slli a1, a0, 2
-; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    add a1, a0, a1
-; RV32-NEXT:    csrr a2, vlenb
-; RV32-NEXT:    li a3, 14
-; RV32-NEXT:    mul a2, a2, a3
-; RV32-NEXT:    add a2, sp, a2
-; RV32-NEXT:    addi a2, a2, 64
+; RV32-NEXT:    slli a1, a0, 3
+; RV32-NEXT:    addi a2, sp, 64
 ; RV32-NEXT:    add a1, a2, a1
-; RV32-NEXT:    vs2r.v v20, (a1)
-; RV32-NEXT:    add a0, a2, a0
-; RV32-NEXT:    vs4r.v v16, (a0)
+; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    add a0, a1, a0
+; RV32-NEXT:    vs2r.v v20, (a0)
+; RV32-NEXT:    vs4r.v v16, (a1)
 ; RV32-NEXT:    vs8r.v v8, (a2)
-; RV32-NEXT:    vl8re16.v v16, (a0)
+; RV32-NEXT:    vl8re16.v v16, (a1)
 ; RV32-NEXT:    vl8re16.v v8, (a2)
 ; RV32-NEXT:    addi sp, s0, -80
 ; RV32-NEXT:    lw ra, 76(sp) # 4-byte Folded Reload
@@ -12392,14 +12602,17 @@ define <vscale x 56 x bfloat> @vector_interleave_nxv56bf16_nxv8bf16(<vscale x 8 
 ; RV64-NEXT:    vmv1r.v v2, v10
 ; RV64-NEXT:    vmv1r.v v4, v14
 ; RV64-NEXT:    vmv1r.v v6, v18
-; RV64-NEXT:    addi a1, sp, 64
+; RV64-NEXT:    csrr a1, vlenb
+; RV64-NEXT:    slli a1, a1, 4
+; RV64-NEXT:    add a1, sp, a1
+; RV64-NEXT:    addi a1, a1, 64
 ; RV64-NEXT:    vsseg7e16.v v1, (a1)
 ; RV64-NEXT:    vmv1r.v v22, v11
 ; RV64-NEXT:    vmv1r.v v24, v15
 ; RV64-NEXT:    vmv1r.v v26, v19
 ; RV64-NEXT:    csrr a2, vlenb
-; RV64-NEXT:    slli a0, a2, 3
-; RV64-NEXT:    sub a2, a0, a2
+; RV64-NEXT:    li a0, 23
+; RV64-NEXT:    mul a2, a2, a0
 ; RV64-NEXT:    add a2, sp, a2
 ; RV64-NEXT:    addi a2, a2, 64
 ; RV64-NEXT:    vsseg7e16.v v21, (a2)
@@ -12430,20 +12643,15 @@ define <vscale x 56 x bfloat> @vector_interleave_nxv56bf16_nxv8bf16(<vscale x 8 
 ; RV64-NEXT:    vl1re16.v v20, (a3)
 ; RV64-NEXT:    add a3, a3, a0
 ; RV64-NEXT:    vl1re16.v v21, (a3)
-; RV64-NEXT:    slli a1, a0, 2
-; RV64-NEXT:    slli a0, a0, 3
-; RV64-NEXT:    add a1, a0, a1
-; RV64-NEXT:    csrr a2, vlenb
-; RV64-NEXT:    li a3, 14
-; RV64-NEXT:    mul a2, a2, a3
-; RV64-NEXT:    add a2, sp, a2
-; RV64-NEXT:    addi a2, a2, 64
+; RV64-NEXT:    slli a1, a0, 3
+; RV64-NEXT:    addi a2, sp, 64
 ; RV64-NEXT:    add a1, a2, a1
-; RV64-NEXT:    vs2r.v v20, (a1)
-; RV64-NEXT:    add a0, a2, a0
-; RV64-NEXT:    vs4r.v v16, (a0)
+; RV64-NEXT:    slli a0, a0, 2
+; RV64-NEXT:    add a0, a1, a0
+; RV64-NEXT:    vs2r.v v20, (a0)
+; RV64-NEXT:    vs4r.v v16, (a1)
 ; RV64-NEXT:    vs8r.v v8, (a2)
-; RV64-NEXT:    vl8re16.v v16, (a0)
+; RV64-NEXT:    vl8re16.v v16, (a1)
 ; RV64-NEXT:    vl8re16.v v8, (a2)
 ; RV64-NEXT:    addi sp, s0, -80
 ; RV64-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -12473,14 +12681,17 @@ define <vscale x 56 x bfloat> @vector_interleave_nxv56bf16_nxv8bf16(<vscale x 8 
 ; ZVBB-RV32-NEXT:    vmv1r.v v2, v10
 ; ZVBB-RV32-NEXT:    vmv1r.v v4, v14
 ; ZVBB-RV32-NEXT:    vmv1r.v v6, v18
-; ZVBB-RV32-NEXT:    addi a1, sp, 64
+; ZVBB-RV32-NEXT:    csrr a1, vlenb
+; ZVBB-RV32-NEXT:    slli a1, a1, 4
+; ZVBB-RV32-NEXT:    add a1, sp, a1
+; ZVBB-RV32-NEXT:    addi a1, a1, 64
 ; ZVBB-RV32-NEXT:    vsseg7e16.v v1, (a1)
 ; ZVBB-RV32-NEXT:    vmv1r.v v22, v11
 ; ZVBB-RV32-NEXT:    vmv1r.v v24, v15
 ; ZVBB-RV32-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV32-NEXT:    csrr a2, vlenb
-; ZVBB-RV32-NEXT:    slli a0, a2, 3
-; ZVBB-RV32-NEXT:    sub a2, a0, a2
+; ZVBB-RV32-NEXT:    li a0, 23
+; ZVBB-RV32-NEXT:    mul a2, a2, a0
 ; ZVBB-RV32-NEXT:    add a2, sp, a2
 ; ZVBB-RV32-NEXT:    addi a2, a2, 64
 ; ZVBB-RV32-NEXT:    vsseg7e16.v v21, (a2)
@@ -12511,20 +12722,15 @@ define <vscale x 56 x bfloat> @vector_interleave_nxv56bf16_nxv8bf16(<vscale x 8 
 ; ZVBB-RV32-NEXT:    vl1re16.v v20, (a3)
 ; ZVBB-RV32-NEXT:    add a3, a3, a0
 ; ZVBB-RV32-NEXT:    vl1re16.v v21, (a3)
-; ZVBB-RV32-NEXT:    slli a1, a0, 2
-; ZVBB-RV32-NEXT:    slli a0, a0, 3
-; ZVBB-RV32-NEXT:    add a1, a0, a1
-; ZVBB-RV32-NEXT:    csrr a2, vlenb
-; ZVBB-RV32-NEXT:    li a3, 14
-; ZVBB-RV32-NEXT:    mul a2, a2, a3
-; ZVBB-RV32-NEXT:    add a2, sp, a2
-; ZVBB-RV32-NEXT:    addi a2, a2, 64
+; ZVBB-RV32-NEXT:    slli a1, a0, 3
+; ZVBB-RV32-NEXT:    addi a2, sp, 64
 ; ZVBB-RV32-NEXT:    add a1, a2, a1
-; ZVBB-RV32-NEXT:    vs2r.v v20, (a1)
-; ZVBB-RV32-NEXT:    add a0, a2, a0
-; ZVBB-RV32-NEXT:    vs4r.v v16, (a0)
+; ZVBB-RV32-NEXT:    slli a0, a0, 2
+; ZVBB-RV32-NEXT:    add a0, a1, a0
+; ZVBB-RV32-NEXT:    vs2r.v v20, (a0)
+; ZVBB-RV32-NEXT:    vs4r.v v16, (a1)
 ; ZVBB-RV32-NEXT:    vs8r.v v8, (a2)
-; ZVBB-RV32-NEXT:    vl8re16.v v16, (a0)
+; ZVBB-RV32-NEXT:    vl8re16.v v16, (a1)
 ; ZVBB-RV32-NEXT:    vl8re16.v v8, (a2)
 ; ZVBB-RV32-NEXT:    addi sp, s0, -80
 ; ZVBB-RV32-NEXT:    lw ra, 76(sp) # 4-byte Folded Reload
@@ -12554,14 +12760,17 @@ define <vscale x 56 x bfloat> @vector_interleave_nxv56bf16_nxv8bf16(<vscale x 8 
 ; ZVBB-RV64-NEXT:    vmv1r.v v2, v10
 ; ZVBB-RV64-NEXT:    vmv1r.v v4, v14
 ; ZVBB-RV64-NEXT:    vmv1r.v v6, v18
-; ZVBB-RV64-NEXT:    addi a1, sp, 64
+; ZVBB-RV64-NEXT:    csrr a1, vlenb
+; ZVBB-RV64-NEXT:    slli a1, a1, 4
+; ZVBB-RV64-NEXT:    add a1, sp, a1
+; ZVBB-RV64-NEXT:    addi a1, a1, 64
 ; ZVBB-RV64-NEXT:    vsseg7e16.v v1, (a1)
 ; ZVBB-RV64-NEXT:    vmv1r.v v22, v11
 ; ZVBB-RV64-NEXT:    vmv1r.v v24, v15
 ; ZVBB-RV64-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV64-NEXT:    csrr a2, vlenb
-; ZVBB-RV64-NEXT:    slli a0, a2, 3
-; ZVBB-RV64-NEXT:    sub a2, a0, a2
+; ZVBB-RV64-NEXT:    li a0, 23
+; ZVBB-RV64-NEXT:    mul a2, a2, a0
 ; ZVBB-RV64-NEXT:    add a2, sp, a2
 ; ZVBB-RV64-NEXT:    addi a2, a2, 64
 ; ZVBB-RV64-NEXT:    vsseg7e16.v v21, (a2)
@@ -12592,20 +12801,15 @@ define <vscale x 56 x bfloat> @vector_interleave_nxv56bf16_nxv8bf16(<vscale x 8 
 ; ZVBB-RV64-NEXT:    vl1re16.v v20, (a3)
 ; ZVBB-RV64-NEXT:    add a3, a3, a0
 ; ZVBB-RV64-NEXT:    vl1re16.v v21, (a3)
-; ZVBB-RV64-NEXT:    slli a1, a0, 2
-; ZVBB-RV64-NEXT:    slli a0, a0, 3
-; ZVBB-RV64-NEXT:    add a1, a0, a1
-; ZVBB-RV64-NEXT:    csrr a2, vlenb
-; ZVBB-RV64-NEXT:    li a3, 14
-; ZVBB-RV64-NEXT:    mul a2, a2, a3
-; ZVBB-RV64-NEXT:    add a2, sp, a2
-; ZVBB-RV64-NEXT:    addi a2, a2, 64
+; ZVBB-RV64-NEXT:    slli a1, a0, 3
+; ZVBB-RV64-NEXT:    addi a2, sp, 64
 ; ZVBB-RV64-NEXT:    add a1, a2, a1
-; ZVBB-RV64-NEXT:    vs2r.v v20, (a1)
-; ZVBB-RV64-NEXT:    add a0, a2, a0
-; ZVBB-RV64-NEXT:    vs4r.v v16, (a0)
+; ZVBB-RV64-NEXT:    slli a0, a0, 2
+; ZVBB-RV64-NEXT:    add a0, a1, a0
+; ZVBB-RV64-NEXT:    vs2r.v v20, (a0)
+; ZVBB-RV64-NEXT:    vs4r.v v16, (a1)
 ; ZVBB-RV64-NEXT:    vs8r.v v8, (a2)
-; ZVBB-RV64-NEXT:    vl8re16.v v16, (a0)
+; ZVBB-RV64-NEXT:    vl8re16.v v16, (a1)
 ; ZVBB-RV64-NEXT:    vl8re16.v v8, (a2)
 ; ZVBB-RV64-NEXT:    addi sp, s0, -80
 ; ZVBB-RV64-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -12635,14 +12839,17 @@ define <vscale x 56 x bfloat> @vector_interleave_nxv56bf16_nxv8bf16(<vscale x 8 
 ; ZVZIP-NEXT:    vmv1r.v v2, v10
 ; ZVZIP-NEXT:    vmv1r.v v4, v14
 ; ZVZIP-NEXT:    vmv1r.v v6, v18
-; ZVZIP-NEXT:    addi a1, sp, 64
+; ZVZIP-NEXT:    csrr a1, vlenb
+; ZVZIP-NEXT:    slli a1, a1, 4
+; ZVZIP-NEXT:    add a1, sp, a1
+; ZVZIP-NEXT:    addi a1, a1, 64
 ; ZVZIP-NEXT:    vsseg7e16.v v1, (a1)
 ; ZVZIP-NEXT:    vmv1r.v v22, v11
 ; ZVZIP-NEXT:    vmv1r.v v24, v15
 ; ZVZIP-NEXT:    vmv1r.v v26, v19
 ; ZVZIP-NEXT:    csrr a2, vlenb
-; ZVZIP-NEXT:    slli a0, a2, 3
-; ZVZIP-NEXT:    sub a2, a0, a2
+; ZVZIP-NEXT:    li a0, 23
+; ZVZIP-NEXT:    mul a2, a2, a0
 ; ZVZIP-NEXT:    add a2, sp, a2
 ; ZVZIP-NEXT:    addi a2, a2, 64
 ; ZVZIP-NEXT:    vsseg7e16.v v21, (a2)
@@ -12673,20 +12880,15 @@ define <vscale x 56 x bfloat> @vector_interleave_nxv56bf16_nxv8bf16(<vscale x 8 
 ; ZVZIP-NEXT:    vl1re16.v v20, (a3)
 ; ZVZIP-NEXT:    add a3, a3, a0
 ; ZVZIP-NEXT:    vl1re16.v v21, (a3)
-; ZVZIP-NEXT:    slli a1, a0, 2
-; ZVZIP-NEXT:    slli a0, a0, 3
-; ZVZIP-NEXT:    add a1, a0, a1
-; ZVZIP-NEXT:    csrr a2, vlenb
-; ZVZIP-NEXT:    li a3, 14
-; ZVZIP-NEXT:    mul a2, a2, a3
-; ZVZIP-NEXT:    add a2, sp, a2
-; ZVZIP-NEXT:    addi a2, a2, 64
+; ZVZIP-NEXT:    slli a1, a0, 3
+; ZVZIP-NEXT:    addi a2, sp, 64
 ; ZVZIP-NEXT:    add a1, a2, a1
-; ZVZIP-NEXT:    vs2r.v v20, (a1)
-; ZVZIP-NEXT:    add a0, a2, a0
-; ZVZIP-NEXT:    vs4r.v v16, (a0)
+; ZVZIP-NEXT:    slli a0, a0, 2
+; ZVZIP-NEXT:    add a0, a1, a0
+; ZVZIP-NEXT:    vs2r.v v20, (a0)
+; ZVZIP-NEXT:    vs4r.v v16, (a1)
 ; ZVZIP-NEXT:    vs8r.v v8, (a2)
-; ZVZIP-NEXT:    vl8re16.v v16, (a0)
+; ZVZIP-NEXT:    vl8re16.v v16, (a1)
 ; ZVZIP-NEXT:    vl8re16.v v8, (a2)
 ; ZVZIP-NEXT:    addi sp, s0, -80
 ; ZVZIP-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -12868,14 +13070,17 @@ define <vscale x 28 x float> @vector_interleave_nxv28f32_nxv4f32(<vscale x 4 x f
 ; RV32-NEXT:    vmv1r.v v2, v10
 ; RV32-NEXT:    vmv1r.v v4, v14
 ; RV32-NEXT:    vmv1r.v v6, v18
-; RV32-NEXT:    addi a1, sp, 64
+; RV32-NEXT:    csrr a1, vlenb
+; RV32-NEXT:    slli a1, a1, 4
+; RV32-NEXT:    add a1, sp, a1
+; RV32-NEXT:    addi a1, a1, 64
 ; RV32-NEXT:    vsseg7e32.v v1, (a1)
 ; RV32-NEXT:    vmv1r.v v22, v11
 ; RV32-NEXT:    vmv1r.v v24, v15
 ; RV32-NEXT:    vmv1r.v v26, v19
 ; RV32-NEXT:    csrr a2, vlenb
-; RV32-NEXT:    slli a0, a2, 3
-; RV32-NEXT:    sub a2, a0, a2
+; RV32-NEXT:    li a0, 23
+; RV32-NEXT:    mul a2, a2, a0
 ; RV32-NEXT:    add a2, sp, a2
 ; RV32-NEXT:    addi a2, a2, 64
 ; RV32-NEXT:    vsseg7e32.v v21, (a2)
@@ -12906,20 +13111,15 @@ define <vscale x 28 x float> @vector_interleave_nxv28f32_nxv4f32(<vscale x 4 x f
 ; RV32-NEXT:    vl1re32.v v20, (a3)
 ; RV32-NEXT:    add a3, a3, a0
 ; RV32-NEXT:    vl1re32.v v21, (a3)
-; RV32-NEXT:    slli a1, a0, 2
-; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    add a1, a0, a1
-; RV32-NEXT:    csrr a2, vlenb
-; RV32-NEXT:    li a3, 14
-; RV32-NEXT:    mul a2, a2, a3
-; RV32-NEXT:    add a2, sp, a2
-; RV32-NEXT:    addi a2, a2, 64
+; RV32-NEXT:    slli a1, a0, 3
+; RV32-NEXT:    addi a2, sp, 64
 ; RV32-NEXT:    add a1, a2, a1
-; RV32-NEXT:    vs2r.v v20, (a1)
-; RV32-NEXT:    add a0, a2, a0
-; RV32-NEXT:    vs4r.v v16, (a0)
+; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    add a0, a1, a0
+; RV32-NEXT:    vs2r.v v20, (a0)
+; RV32-NEXT:    vs4r.v v16, (a1)
 ; RV32-NEXT:    vs8r.v v8, (a2)
-; RV32-NEXT:    vl8re32.v v16, (a0)
+; RV32-NEXT:    vl8re32.v v16, (a1)
 ; RV32-NEXT:    vl8re32.v v8, (a2)
 ; RV32-NEXT:    addi sp, s0, -80
 ; RV32-NEXT:    lw ra, 76(sp) # 4-byte Folded Reload
@@ -12949,14 +13149,17 @@ define <vscale x 28 x float> @vector_interleave_nxv28f32_nxv4f32(<vscale x 4 x f
 ; RV64-NEXT:    vmv1r.v v2, v10
 ; RV64-NEXT:    vmv1r.v v4, v14
 ; RV64-NEXT:    vmv1r.v v6, v18
-; RV64-NEXT:    addi a1, sp, 64
+; RV64-NEXT:    csrr a1, vlenb
+; RV64-NEXT:    slli a1, a1, 4
+; RV64-NEXT:    add a1, sp, a1
+; RV64-NEXT:    addi a1, a1, 64
 ; RV64-NEXT:    vsseg7e32.v v1, (a1)
 ; RV64-NEXT:    vmv1r.v v22, v11
 ; RV64-NEXT:    vmv1r.v v24, v15
 ; RV64-NEXT:    vmv1r.v v26, v19
 ; RV64-NEXT:    csrr a2, vlenb
-; RV64-NEXT:    slli a0, a2, 3
-; RV64-NEXT:    sub a2, a0, a2
+; RV64-NEXT:    li a0, 23
+; RV64-NEXT:    mul a2, a2, a0
 ; RV64-NEXT:    add a2, sp, a2
 ; RV64-NEXT:    addi a2, a2, 64
 ; RV64-NEXT:    vsseg7e32.v v21, (a2)
@@ -12987,20 +13190,15 @@ define <vscale x 28 x float> @vector_interleave_nxv28f32_nxv4f32(<vscale x 4 x f
 ; RV64-NEXT:    vl1re32.v v20, (a3)
 ; RV64-NEXT:    add a3, a3, a0
 ; RV64-NEXT:    vl1re32.v v21, (a3)
-; RV64-NEXT:    slli a1, a0, 2
-; RV64-NEXT:    slli a0, a0, 3
-; RV64-NEXT:    add a1, a0, a1
-; RV64-NEXT:    csrr a2, vlenb
-; RV64-NEXT:    li a3, 14
-; RV64-NEXT:    mul a2, a2, a3
-; RV64-NEXT:    add a2, sp, a2
-; RV64-NEXT:    addi a2, a2, 64
+; RV64-NEXT:    slli a1, a0, 3
+; RV64-NEXT:    addi a2, sp, 64
 ; RV64-NEXT:    add a1, a2, a1
-; RV64-NEXT:    vs2r.v v20, (a1)
-; RV64-NEXT:    add a0, a2, a0
-; RV64-NEXT:    vs4r.v v16, (a0)
+; RV64-NEXT:    slli a0, a0, 2
+; RV64-NEXT:    add a0, a1, a0
+; RV64-NEXT:    vs2r.v v20, (a0)
+; RV64-NEXT:    vs4r.v v16, (a1)
 ; RV64-NEXT:    vs8r.v v8, (a2)
-; RV64-NEXT:    vl8re32.v v16, (a0)
+; RV64-NEXT:    vl8re32.v v16, (a1)
 ; RV64-NEXT:    vl8re32.v v8, (a2)
 ; RV64-NEXT:    addi sp, s0, -80
 ; RV64-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -13030,14 +13228,17 @@ define <vscale x 28 x float> @vector_interleave_nxv28f32_nxv4f32(<vscale x 4 x f
 ; ZVBB-RV32-NEXT:    vmv1r.v v2, v10
 ; ZVBB-RV32-NEXT:    vmv1r.v v4, v14
 ; ZVBB-RV32-NEXT:    vmv1r.v v6, v18
-; ZVBB-RV32-NEXT:    addi a1, sp, 64
+; ZVBB-RV32-NEXT:    csrr a1, vlenb
+; ZVBB-RV32-NEXT:    slli a1, a1, 4
+; ZVBB-RV32-NEXT:    add a1, sp, a1
+; ZVBB-RV32-NEXT:    addi a1, a1, 64
 ; ZVBB-RV32-NEXT:    vsseg7e32.v v1, (a1)
 ; ZVBB-RV32-NEXT:    vmv1r.v v22, v11
 ; ZVBB-RV32-NEXT:    vmv1r.v v24, v15
 ; ZVBB-RV32-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV32-NEXT:    csrr a2, vlenb
-; ZVBB-RV32-NEXT:    slli a0, a2, 3
-; ZVBB-RV32-NEXT:    sub a2, a0, a2
+; ZVBB-RV32-NEXT:    li a0, 23
+; ZVBB-RV32-NEXT:    mul a2, a2, a0
 ; ZVBB-RV32-NEXT:    add a2, sp, a2
 ; ZVBB-RV32-NEXT:    addi a2, a2, 64
 ; ZVBB-RV32-NEXT:    vsseg7e32.v v21, (a2)
@@ -13068,20 +13269,15 @@ define <vscale x 28 x float> @vector_interleave_nxv28f32_nxv4f32(<vscale x 4 x f
 ; ZVBB-RV32-NEXT:    vl1re32.v v20, (a3)
 ; ZVBB-RV32-NEXT:    add a3, a3, a0
 ; ZVBB-RV32-NEXT:    vl1re32.v v21, (a3)
-; ZVBB-RV32-NEXT:    slli a1, a0, 2
-; ZVBB-RV32-NEXT:    slli a0, a0, 3
-; ZVBB-RV32-NEXT:    add a1, a0, a1
-; ZVBB-RV32-NEXT:    csrr a2, vlenb
-; ZVBB-RV32-NEXT:    li a3, 14
-; ZVBB-RV32-NEXT:    mul a2, a2, a3
-; ZVBB-RV32-NEXT:    add a2, sp, a2
-; ZVBB-RV32-NEXT:    addi a2, a2, 64
+; ZVBB-RV32-NEXT:    slli a1, a0, 3
+; ZVBB-RV32-NEXT:    addi a2, sp, 64
 ; ZVBB-RV32-NEXT:    add a1, a2, a1
-; ZVBB-RV32-NEXT:    vs2r.v v20, (a1)
-; ZVBB-RV32-NEXT:    add a0, a2, a0
-; ZVBB-RV32-NEXT:    vs4r.v v16, (a0)
+; ZVBB-RV32-NEXT:    slli a0, a0, 2
+; ZVBB-RV32-NEXT:    add a0, a1, a0
+; ZVBB-RV32-NEXT:    vs2r.v v20, (a0)
+; ZVBB-RV32-NEXT:    vs4r.v v16, (a1)
 ; ZVBB-RV32-NEXT:    vs8r.v v8, (a2)
-; ZVBB-RV32-NEXT:    vl8re32.v v16, (a0)
+; ZVBB-RV32-NEXT:    vl8re32.v v16, (a1)
 ; ZVBB-RV32-NEXT:    vl8re32.v v8, (a2)
 ; ZVBB-RV32-NEXT:    addi sp, s0, -80
 ; ZVBB-RV32-NEXT:    lw ra, 76(sp) # 4-byte Folded Reload
@@ -13111,14 +13307,17 @@ define <vscale x 28 x float> @vector_interleave_nxv28f32_nxv4f32(<vscale x 4 x f
 ; ZVBB-RV64-NEXT:    vmv1r.v v2, v10
 ; ZVBB-RV64-NEXT:    vmv1r.v v4, v14
 ; ZVBB-RV64-NEXT:    vmv1r.v v6, v18
-; ZVBB-RV64-NEXT:    addi a1, sp, 64
+; ZVBB-RV64-NEXT:    csrr a1, vlenb
+; ZVBB-RV64-NEXT:    slli a1, a1, 4
+; ZVBB-RV64-NEXT:    add a1, sp, a1
+; ZVBB-RV64-NEXT:    addi a1, a1, 64
 ; ZVBB-RV64-NEXT:    vsseg7e32.v v1, (a1)
 ; ZVBB-RV64-NEXT:    vmv1r.v v22, v11
 ; ZVBB-RV64-NEXT:    vmv1r.v v24, v15
 ; ZVBB-RV64-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV64-NEXT:    csrr a2, vlenb
-; ZVBB-RV64-NEXT:    slli a0, a2, 3
-; ZVBB-RV64-NEXT:    sub a2, a0, a2
+; ZVBB-RV64-NEXT:    li a0, 23
+; ZVBB-RV64-NEXT:    mul a2, a2, a0
 ; ZVBB-RV64-NEXT:    add a2, sp, a2
 ; ZVBB-RV64-NEXT:    addi a2, a2, 64
 ; ZVBB-RV64-NEXT:    vsseg7e32.v v21, (a2)
@@ -13149,20 +13348,15 @@ define <vscale x 28 x float> @vector_interleave_nxv28f32_nxv4f32(<vscale x 4 x f
 ; ZVBB-RV64-NEXT:    vl1re32.v v20, (a3)
 ; ZVBB-RV64-NEXT:    add a3, a3, a0
 ; ZVBB-RV64-NEXT:    vl1re32.v v21, (a3)
-; ZVBB-RV64-NEXT:    slli a1, a0, 2
-; ZVBB-RV64-NEXT:    slli a0, a0, 3
-; ZVBB-RV64-NEXT:    add a1, a0, a1
-; ZVBB-RV64-NEXT:    csrr a2, vlenb
-; ZVBB-RV64-NEXT:    li a3, 14
-; ZVBB-RV64-NEXT:    mul a2, a2, a3
-; ZVBB-RV64-NEXT:    add a2, sp, a2
-; ZVBB-RV64-NEXT:    addi a2, a2, 64
+; ZVBB-RV64-NEXT:    slli a1, a0, 3
+; ZVBB-RV64-NEXT:    addi a2, sp, 64
 ; ZVBB-RV64-NEXT:    add a1, a2, a1
-; ZVBB-RV64-NEXT:    vs2r.v v20, (a1)
-; ZVBB-RV64-NEXT:    add a0, a2, a0
-; ZVBB-RV64-NEXT:    vs4r.v v16, (a0)
+; ZVBB-RV64-NEXT:    slli a0, a0, 2
+; ZVBB-RV64-NEXT:    add a0, a1, a0
+; ZVBB-RV64-NEXT:    vs2r.v v20, (a0)
+; ZVBB-RV64-NEXT:    vs4r.v v16, (a1)
 ; ZVBB-RV64-NEXT:    vs8r.v v8, (a2)
-; ZVBB-RV64-NEXT:    vl8re32.v v16, (a0)
+; ZVBB-RV64-NEXT:    vl8re32.v v16, (a1)
 ; ZVBB-RV64-NEXT:    vl8re32.v v8, (a2)
 ; ZVBB-RV64-NEXT:    addi sp, s0, -80
 ; ZVBB-RV64-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -13192,14 +13386,17 @@ define <vscale x 28 x float> @vector_interleave_nxv28f32_nxv4f32(<vscale x 4 x f
 ; ZVZIP-NEXT:    vmv1r.v v2, v10
 ; ZVZIP-NEXT:    vmv1r.v v4, v14
 ; ZVZIP-NEXT:    vmv1r.v v6, v18
-; ZVZIP-NEXT:    addi a1, sp, 64
+; ZVZIP-NEXT:    csrr a1, vlenb
+; ZVZIP-NEXT:    slli a1, a1, 4
+; ZVZIP-NEXT:    add a1, sp, a1
+; ZVZIP-NEXT:    addi a1, a1, 64
 ; ZVZIP-NEXT:    vsseg7e32.v v1, (a1)
 ; ZVZIP-NEXT:    vmv1r.v v22, v11
 ; ZVZIP-NEXT:    vmv1r.v v24, v15
 ; ZVZIP-NEXT:    vmv1r.v v26, v19
 ; ZVZIP-NEXT:    csrr a2, vlenb
-; ZVZIP-NEXT:    slli a0, a2, 3
-; ZVZIP-NEXT:    sub a2, a0, a2
+; ZVZIP-NEXT:    li a0, 23
+; ZVZIP-NEXT:    mul a2, a2, a0
 ; ZVZIP-NEXT:    add a2, sp, a2
 ; ZVZIP-NEXT:    addi a2, a2, 64
 ; ZVZIP-NEXT:    vsseg7e32.v v21, (a2)
@@ -13230,20 +13427,15 @@ define <vscale x 28 x float> @vector_interleave_nxv28f32_nxv4f32(<vscale x 4 x f
 ; ZVZIP-NEXT:    vl1re32.v v20, (a3)
 ; ZVZIP-NEXT:    add a3, a3, a0
 ; ZVZIP-NEXT:    vl1re32.v v21, (a3)
-; ZVZIP-NEXT:    slli a1, a0, 2
-; ZVZIP-NEXT:    slli a0, a0, 3
-; ZVZIP-NEXT:    add a1, a0, a1
-; ZVZIP-NEXT:    csrr a2, vlenb
-; ZVZIP-NEXT:    li a3, 14
-; ZVZIP-NEXT:    mul a2, a2, a3
-; ZVZIP-NEXT:    add a2, sp, a2
-; ZVZIP-NEXT:    addi a2, a2, 64
+; ZVZIP-NEXT:    slli a1, a0, 3
+; ZVZIP-NEXT:    addi a2, sp, 64
 ; ZVZIP-NEXT:    add a1, a2, a1
-; ZVZIP-NEXT:    vs2r.v v20, (a1)
-; ZVZIP-NEXT:    add a0, a2, a0
-; ZVZIP-NEXT:    vs4r.v v16, (a0)
+; ZVZIP-NEXT:    slli a0, a0, 2
+; ZVZIP-NEXT:    add a0, a1, a0
+; ZVZIP-NEXT:    vs2r.v v20, (a0)
+; ZVZIP-NEXT:    vs4r.v v16, (a1)
 ; ZVZIP-NEXT:    vs8r.v v8, (a2)
-; ZVZIP-NEXT:    vl8re32.v v16, (a0)
+; ZVZIP-NEXT:    vl8re32.v v16, (a1)
 ; ZVZIP-NEXT:    vl8re32.v v8, (a2)
 ; ZVZIP-NEXT:    addi sp, s0, -80
 ; ZVZIP-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -13343,14 +13535,17 @@ define <vscale x 14 x double> @vector_interleave_nxv14f64_nxv2f64(<vscale x 2 x 
 ; RV32-NEXT:    vmv1r.v v2, v10
 ; RV32-NEXT:    vmv1r.v v4, v14
 ; RV32-NEXT:    vmv1r.v v6, v18
-; RV32-NEXT:    addi a1, sp, 64
+; RV32-NEXT:    csrr a1, vlenb
+; RV32-NEXT:    slli a1, a1, 4
+; RV32-NEXT:    add a1, sp, a1
+; RV32-NEXT:    addi a1, a1, 64
 ; RV32-NEXT:    vsseg7e64.v v1, (a1)
 ; RV32-NEXT:    vmv1r.v v22, v11
 ; RV32-NEXT:    vmv1r.v v24, v15
 ; RV32-NEXT:    vmv1r.v v26, v19
 ; RV32-NEXT:    csrr a2, vlenb
-; RV32-NEXT:    slli a0, a2, 3
-; RV32-NEXT:    sub a2, a0, a2
+; RV32-NEXT:    li a0, 23
+; RV32-NEXT:    mul a2, a2, a0
 ; RV32-NEXT:    add a2, sp, a2
 ; RV32-NEXT:    addi a2, a2, 64
 ; RV32-NEXT:    vsseg7e64.v v21, (a2)
@@ -13381,20 +13576,15 @@ define <vscale x 14 x double> @vector_interleave_nxv14f64_nxv2f64(<vscale x 2 x 
 ; RV32-NEXT:    vl1re64.v v20, (a3)
 ; RV32-NEXT:    add a3, a3, a0
 ; RV32-NEXT:    vl1re64.v v21, (a3)
-; RV32-NEXT:    slli a1, a0, 2
-; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    add a1, a0, a1
-; RV32-NEXT:    csrr a2, vlenb
-; RV32-NEXT:    li a3, 14
-; RV32-NEXT:    mul a2, a2, a3
-; RV32-NEXT:    add a2, sp, a2
-; RV32-NEXT:    addi a2, a2, 64
+; RV32-NEXT:    slli a1, a0, 3
+; RV32-NEXT:    addi a2, sp, 64
 ; RV32-NEXT:    add a1, a2, a1
-; RV32-NEXT:    vs2r.v v20, (a1)
-; RV32-NEXT:    add a0, a2, a0
-; RV32-NEXT:    vs4r.v v16, (a0)
+; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    add a0, a1, a0
+; RV32-NEXT:    vs2r.v v20, (a0)
+; RV32-NEXT:    vs4r.v v16, (a1)
 ; RV32-NEXT:    vs8r.v v8, (a2)
-; RV32-NEXT:    vl8re64.v v16, (a0)
+; RV32-NEXT:    vl8re64.v v16, (a1)
 ; RV32-NEXT:    vl8re64.v v8, (a2)
 ; RV32-NEXT:    addi sp, s0, -80
 ; RV32-NEXT:    lw ra, 76(sp) # 4-byte Folded Reload
@@ -13424,14 +13614,17 @@ define <vscale x 14 x double> @vector_interleave_nxv14f64_nxv2f64(<vscale x 2 x 
 ; RV64-NEXT:    vmv1r.v v2, v10
 ; RV64-NEXT:    vmv1r.v v4, v14
 ; RV64-NEXT:    vmv1r.v v6, v18
-; RV64-NEXT:    addi a1, sp, 64
+; RV64-NEXT:    csrr a1, vlenb
+; RV64-NEXT:    slli a1, a1, 4
+; RV64-NEXT:    add a1, sp, a1
+; RV64-NEXT:    addi a1, a1, 64
 ; RV64-NEXT:    vsseg7e64.v v1, (a1)
 ; RV64-NEXT:    vmv1r.v v22, v11
 ; RV64-NEXT:    vmv1r.v v24, v15
 ; RV64-NEXT:    vmv1r.v v26, v19
 ; RV64-NEXT:    csrr a2, vlenb
-; RV64-NEXT:    slli a0, a2, 3
-; RV64-NEXT:    sub a2, a0, a2
+; RV64-NEXT:    li a0, 23
+; RV64-NEXT:    mul a2, a2, a0
 ; RV64-NEXT:    add a2, sp, a2
 ; RV64-NEXT:    addi a2, a2, 64
 ; RV64-NEXT:    vsseg7e64.v v21, (a2)
@@ -13462,20 +13655,15 @@ define <vscale x 14 x double> @vector_interleave_nxv14f64_nxv2f64(<vscale x 2 x 
 ; RV64-NEXT:    vl1re64.v v20, (a3)
 ; RV64-NEXT:    add a3, a3, a0
 ; RV64-NEXT:    vl1re64.v v21, (a3)
-; RV64-NEXT:    slli a1, a0, 2
-; RV64-NEXT:    slli a0, a0, 3
-; RV64-NEXT:    add a1, a0, a1
-; RV64-NEXT:    csrr a2, vlenb
-; RV64-NEXT:    li a3, 14
-; RV64-NEXT:    mul a2, a2, a3
-; RV64-NEXT:    add a2, sp, a2
-; RV64-NEXT:    addi a2, a2, 64
+; RV64-NEXT:    slli a1, a0, 3
+; RV64-NEXT:    addi a2, sp, 64
 ; RV64-NEXT:    add a1, a2, a1
-; RV64-NEXT:    vs2r.v v20, (a1)
-; RV64-NEXT:    add a0, a2, a0
-; RV64-NEXT:    vs4r.v v16, (a0)
+; RV64-NEXT:    slli a0, a0, 2
+; RV64-NEXT:    add a0, a1, a0
+; RV64-NEXT:    vs2r.v v20, (a0)
+; RV64-NEXT:    vs4r.v v16, (a1)
 ; RV64-NEXT:    vs8r.v v8, (a2)
-; RV64-NEXT:    vl8re64.v v16, (a0)
+; RV64-NEXT:    vl8re64.v v16, (a1)
 ; RV64-NEXT:    vl8re64.v v8, (a2)
 ; RV64-NEXT:    addi sp, s0, -80
 ; RV64-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -13505,14 +13693,17 @@ define <vscale x 14 x double> @vector_interleave_nxv14f64_nxv2f64(<vscale x 2 x 
 ; ZVBB-RV32-NEXT:    vmv1r.v v2, v10
 ; ZVBB-RV32-NEXT:    vmv1r.v v4, v14
 ; ZVBB-RV32-NEXT:    vmv1r.v v6, v18
-; ZVBB-RV32-NEXT:    addi a1, sp, 64
+; ZVBB-RV32-NEXT:    csrr a1, vlenb
+; ZVBB-RV32-NEXT:    slli a1, a1, 4
+; ZVBB-RV32-NEXT:    add a1, sp, a1
+; ZVBB-RV32-NEXT:    addi a1, a1, 64
 ; ZVBB-RV32-NEXT:    vsseg7e64.v v1, (a1)
 ; ZVBB-RV32-NEXT:    vmv1r.v v22, v11
 ; ZVBB-RV32-NEXT:    vmv1r.v v24, v15
 ; ZVBB-RV32-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV32-NEXT:    csrr a2, vlenb
-; ZVBB-RV32-NEXT:    slli a0, a2, 3
-; ZVBB-RV32-NEXT:    sub a2, a0, a2
+; ZVBB-RV32-NEXT:    li a0, 23
+; ZVBB-RV32-NEXT:    mul a2, a2, a0
 ; ZVBB-RV32-NEXT:    add a2, sp, a2
 ; ZVBB-RV32-NEXT:    addi a2, a2, 64
 ; ZVBB-RV32-NEXT:    vsseg7e64.v v21, (a2)
@@ -13543,20 +13734,15 @@ define <vscale x 14 x double> @vector_interleave_nxv14f64_nxv2f64(<vscale x 2 x 
 ; ZVBB-RV32-NEXT:    vl1re64.v v20, (a3)
 ; ZVBB-RV32-NEXT:    add a3, a3, a0
 ; ZVBB-RV32-NEXT:    vl1re64.v v21, (a3)
-; ZVBB-RV32-NEXT:    slli a1, a0, 2
-; ZVBB-RV32-NEXT:    slli a0, a0, 3
-; ZVBB-RV32-NEXT:    add a1, a0, a1
-; ZVBB-RV32-NEXT:    csrr a2, vlenb
-; ZVBB-RV32-NEXT:    li a3, 14
-; ZVBB-RV32-NEXT:    mul a2, a2, a3
-; ZVBB-RV32-NEXT:    add a2, sp, a2
-; ZVBB-RV32-NEXT:    addi a2, a2, 64
+; ZVBB-RV32-NEXT:    slli a1, a0, 3
+; ZVBB-RV32-NEXT:    addi a2, sp, 64
 ; ZVBB-RV32-NEXT:    add a1, a2, a1
-; ZVBB-RV32-NEXT:    vs2r.v v20, (a1)
-; ZVBB-RV32-NEXT:    add a0, a2, a0
-; ZVBB-RV32-NEXT:    vs4r.v v16, (a0)
+; ZVBB-RV32-NEXT:    slli a0, a0, 2
+; ZVBB-RV32-NEXT:    add a0, a1, a0
+; ZVBB-RV32-NEXT:    vs2r.v v20, (a0)
+; ZVBB-RV32-NEXT:    vs4r.v v16, (a1)
 ; ZVBB-RV32-NEXT:    vs8r.v v8, (a2)
-; ZVBB-RV32-NEXT:    vl8re64.v v16, (a0)
+; ZVBB-RV32-NEXT:    vl8re64.v v16, (a1)
 ; ZVBB-RV32-NEXT:    vl8re64.v v8, (a2)
 ; ZVBB-RV32-NEXT:    addi sp, s0, -80
 ; ZVBB-RV32-NEXT:    lw ra, 76(sp) # 4-byte Folded Reload
@@ -13586,14 +13772,17 @@ define <vscale x 14 x double> @vector_interleave_nxv14f64_nxv2f64(<vscale x 2 x 
 ; ZVBB-RV64-NEXT:    vmv1r.v v2, v10
 ; ZVBB-RV64-NEXT:    vmv1r.v v4, v14
 ; ZVBB-RV64-NEXT:    vmv1r.v v6, v18
-; ZVBB-RV64-NEXT:    addi a1, sp, 64
+; ZVBB-RV64-NEXT:    csrr a1, vlenb
+; ZVBB-RV64-NEXT:    slli a1, a1, 4
+; ZVBB-RV64-NEXT:    add a1, sp, a1
+; ZVBB-RV64-NEXT:    addi a1, a1, 64
 ; ZVBB-RV64-NEXT:    vsseg7e64.v v1, (a1)
 ; ZVBB-RV64-NEXT:    vmv1r.v v22, v11
 ; ZVBB-RV64-NEXT:    vmv1r.v v24, v15
 ; ZVBB-RV64-NEXT:    vmv1r.v v26, v19
 ; ZVBB-RV64-NEXT:    csrr a2, vlenb
-; ZVBB-RV64-NEXT:    slli a0, a2, 3
-; ZVBB-RV64-NEXT:    sub a2, a0, a2
+; ZVBB-RV64-NEXT:    li a0, 23
+; ZVBB-RV64-NEXT:    mul a2, a2, a0
 ; ZVBB-RV64-NEXT:    add a2, sp, a2
 ; ZVBB-RV64-NEXT:    addi a2, a2, 64
 ; ZVBB-RV64-NEXT:    vsseg7e64.v v21, (a2)
@@ -13624,20 +13813,15 @@ define <vscale x 14 x double> @vector_interleave_nxv14f64_nxv2f64(<vscale x 2 x 
 ; ZVBB-RV64-NEXT:    vl1re64.v v20, (a3)
 ; ZVBB-RV64-NEXT:    add a3, a3, a0
 ; ZVBB-RV64-NEXT:    vl1re64.v v21, (a3)
-; ZVBB-RV64-NEXT:    slli a1, a0, 2
-; ZVBB-RV64-NEXT:    slli a0, a0, 3
-; ZVBB-RV64-NEXT:    add a1, a0, a1
-; ZVBB-RV64-NEXT:    csrr a2, vlenb
-; ZVBB-RV64-NEXT:    li a3, 14
-; ZVBB-RV64-NEXT:    mul a2, a2, a3
-; ZVBB-RV64-NEXT:    add a2, sp, a2
-; ZVBB-RV64-NEXT:    addi a2, a2, 64
+; ZVBB-RV64-NEXT:    slli a1, a0, 3
+; ZVBB-RV64-NEXT:    addi a2, sp, 64
 ; ZVBB-RV64-NEXT:    add a1, a2, a1
-; ZVBB-RV64-NEXT:    vs2r.v v20, (a1)
-; ZVBB-RV64-NEXT:    add a0, a2, a0
-; ZVBB-RV64-NEXT:    vs4r.v v16, (a0)
+; ZVBB-RV64-NEXT:    slli a0, a0, 2
+; ZVBB-RV64-NEXT:    add a0, a1, a0
+; ZVBB-RV64-NEXT:    vs2r.v v20, (a0)
+; ZVBB-RV64-NEXT:    vs4r.v v16, (a1)
 ; ZVBB-RV64-NEXT:    vs8r.v v8, (a2)
-; ZVBB-RV64-NEXT:    vl8re64.v v16, (a0)
+; ZVBB-RV64-NEXT:    vl8re64.v v16, (a1)
 ; ZVBB-RV64-NEXT:    vl8re64.v v8, (a2)
 ; ZVBB-RV64-NEXT:    addi sp, s0, -80
 ; ZVBB-RV64-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -13667,14 +13851,17 @@ define <vscale x 14 x double> @vector_interleave_nxv14f64_nxv2f64(<vscale x 2 x 
 ; ZVZIP-NEXT:    vmv1r.v v2, v10
 ; ZVZIP-NEXT:    vmv1r.v v4, v14
 ; ZVZIP-NEXT:    vmv1r.v v6, v18
-; ZVZIP-NEXT:    addi a1, sp, 64
+; ZVZIP-NEXT:    csrr a1, vlenb
+; ZVZIP-NEXT:    slli a1, a1, 4
+; ZVZIP-NEXT:    add a1, sp, a1
+; ZVZIP-NEXT:    addi a1, a1, 64
 ; ZVZIP-NEXT:    vsseg7e64.v v1, (a1)
 ; ZVZIP-NEXT:    vmv1r.v v22, v11
 ; ZVZIP-NEXT:    vmv1r.v v24, v15
 ; ZVZIP-NEXT:    vmv1r.v v26, v19
 ; ZVZIP-NEXT:    csrr a2, vlenb
-; ZVZIP-NEXT:    slli a0, a2, 3
-; ZVZIP-NEXT:    sub a2, a0, a2
+; ZVZIP-NEXT:    li a0, 23
+; ZVZIP-NEXT:    mul a2, a2, a0
 ; ZVZIP-NEXT:    add a2, sp, a2
 ; ZVZIP-NEXT:    addi a2, a2, 64
 ; ZVZIP-NEXT:    vsseg7e64.v v21, (a2)
@@ -13705,20 +13892,15 @@ define <vscale x 14 x double> @vector_interleave_nxv14f64_nxv2f64(<vscale x 2 x 
 ; ZVZIP-NEXT:    vl1re64.v v20, (a3)
 ; ZVZIP-NEXT:    add a3, a3, a0
 ; ZVZIP-NEXT:    vl1re64.v v21, (a3)
-; ZVZIP-NEXT:    slli a1, a0, 2
-; ZVZIP-NEXT:    slli a0, a0, 3
-; ZVZIP-NEXT:    add a1, a0, a1
-; ZVZIP-NEXT:    csrr a2, vlenb
-; ZVZIP-NEXT:    li a3, 14
-; ZVZIP-NEXT:    mul a2, a2, a3
-; ZVZIP-NEXT:    add a2, sp, a2
-; ZVZIP-NEXT:    addi a2, a2, 64
+; ZVZIP-NEXT:    slli a1, a0, 3
+; ZVZIP-NEXT:    addi a2, sp, 64
 ; ZVZIP-NEXT:    add a1, a2, a1
-; ZVZIP-NEXT:    vs2r.v v20, (a1)
-; ZVZIP-NEXT:    add a0, a2, a0
-; ZVZIP-NEXT:    vs4r.v v16, (a0)
+; ZVZIP-NEXT:    slli a0, a0, 2
+; ZVZIP-NEXT:    add a0, a1, a0
+; ZVZIP-NEXT:    vs2r.v v20, (a0)
+; ZVZIP-NEXT:    vs4r.v v16, (a1)
 ; ZVZIP-NEXT:    vs8r.v v8, (a2)
-; ZVZIP-NEXT:    vl8re64.v v16, (a0)
+; ZVZIP-NEXT:    vl8re64.v v16, (a1)
 ; ZVZIP-NEXT:    vl8re64.v v8, (a2)
 ; ZVZIP-NEXT:    addi sp, s0, -80
 ; ZVZIP-NEXT:    ld ra, 72(sp) # 8-byte Folded Reload
@@ -13730,49 +13912,49 @@ define <vscale x 14 x double> @vector_interleave_nxv14f64_nxv2f64(<vscale x 2 x 
 }
 
 define <vscale x 16 x half> @vector_interleave_nxv16f16_nxv2f16(<vscale x 2 x half> %v0, <vscale x 2 x half> %v1, <vscale x 2 x half> %v2, <vscale x 2 x half> %v3, <vscale x 2 x half> %v4, <vscale x 2 x half> %v5, <vscale x 2 x half> %v6, <vscale x 2 x half> %v7) nounwind {
-; CHECK-LABEL: vector_interleave_nxv16f16_nxv2f16:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 2
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsetvli a1, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vsseg8e16.v v8, (a0)
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    srli a2, a1, 1
-; CHECK-NEXT:    add a3, a0, a2
-; CHECK-NEXT:    add a4, a3, a2
-; CHECK-NEXT:    add a5, a4, a2
-; CHECK-NEXT:    add a6, a5, a2
-; CHECK-NEXT:    add a7, a6, a2
-; CHECK-NEXT:    add t0, a7, a2
-; CHECK-NEXT:    add a2, t0, a2
-; CHECK-NEXT:    vle16.v v8, (a2)
-; CHECK-NEXT:    vle16.v v11, (t0)
-; CHECK-NEXT:    vle16.v v9, (a7)
-; CHECK-NEXT:    srli a1, a1, 2
-; CHECK-NEXT:    vsetvli a2, zero, e16, m1, ta, ma
-; CHECK-NEXT:    vslideup.vx v11, v8, a1
-; CHECK-NEXT:    vsetvli a2, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vle16.v v10, (a6)
-; CHECK-NEXT:    vle16.v v8, (a5)
-; CHECK-NEXT:    vsetvli a2, zero, e16, m1, ta, ma
-; CHECK-NEXT:    vslideup.vx v10, v9, a1
-; CHECK-NEXT:    vsetvli a2, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vle16.v v9, (a4)
-; CHECK-NEXT:    vle16.v v12, (a3)
-; CHECK-NEXT:    vsetvli a2, zero, e16, m1, ta, ma
-; CHECK-NEXT:    vslideup.vx v9, v8, a1
-; CHECK-NEXT:    vsetvli a2, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vle16.v v8, (a0)
-; CHECK-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
-; CHECK-NEXT:    vslideup.vx v8, v12, a1
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 2
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv16f16_nxv2f16:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 2
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsetvli a1, zero, e16, mf2, ta, ma
+; V-NEXT:    vsseg8e16.v v8, (a0)
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    srli a2, a1, 1
+; V-NEXT:    add a3, a0, a2
+; V-NEXT:    add a4, a3, a2
+; V-NEXT:    add a5, a4, a2
+; V-NEXT:    add a6, a5, a2
+; V-NEXT:    add a7, a6, a2
+; V-NEXT:    add t0, a7, a2
+; V-NEXT:    add a2, t0, a2
+; V-NEXT:    vle16.v v8, (a2)
+; V-NEXT:    vle16.v v11, (t0)
+; V-NEXT:    vle16.v v9, (a7)
+; V-NEXT:    srli a1, a1, 2
+; V-NEXT:    vsetvli a2, zero, e16, m1, ta, ma
+; V-NEXT:    vslideup.vx v11, v8, a1
+; V-NEXT:    vsetvli a2, zero, e16, mf2, ta, ma
+; V-NEXT:    vle16.v v10, (a6)
+; V-NEXT:    vle16.v v8, (a5)
+; V-NEXT:    vsetvli a2, zero, e16, m1, ta, ma
+; V-NEXT:    vslideup.vx v10, v9, a1
+; V-NEXT:    vsetvli a2, zero, e16, mf2, ta, ma
+; V-NEXT:    vle16.v v9, (a4)
+; V-NEXT:    vle16.v v12, (a3)
+; V-NEXT:    vsetvli a2, zero, e16, m1, ta, ma
+; V-NEXT:    vslideup.vx v9, v8, a1
+; V-NEXT:    vsetvli a2, zero, e16, mf2, ta, ma
+; V-NEXT:    vle16.v v8, (a0)
+; V-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
+; V-NEXT:    vslideup.vx v8, v12, a1
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 2
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv16f16_nxv2f16:
 ; ZVBB:       # %bb.0:
@@ -13817,41 +13999,55 @@ define <vscale x 16 x half> @vector_interleave_nxv16f16_nxv2f16(<vscale x 2 x ha
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv16f16_nxv2f16:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
+; ZVZIP-NEXT:    vzip.vv v16, v11, v15
+; ZVZIP-NEXT:    vzip.vv v11, v9, v13
+; ZVZIP-NEXT:    vzip.vv v9, v10, v14
+; ZVZIP-NEXT:    vzip.vv v10, v8, v12
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m2, ta, ma
+; ZVZIP-NEXT:    vzip.vv v12, v11, v16
+; ZVZIP-NEXT:    vzip.vv v14, v10, v9
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v14, v12
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 16 x half> @llvm.vector.interleave8.nxv16f16(<vscale x 2 x half> %v0, <vscale x 2 x half> %v1, <vscale x 2 x half> %v2, <vscale x 2 x half> %v3, <vscale x 2 x half> %v4, <vscale x 2 x half> %v5, <vscale x 2 x half> %v6, <vscale x 2 x half> %v7)
   ret <vscale x 16 x half> %res
 }
 
 define <vscale x 32 x half> @vector_interleave_nxv32f16_nxv4f16(<vscale x 4 x half> %v0, <vscale x 4 x half> %v1, <vscale x 4 x half> %v2, <vscale x 4 x half> %v3, <vscale x 4 x half> %v4, <vscale x 4 x half> %v5, <vscale x 4 x half> %v6, <vscale x 4 x half> %v7) nounwind {
-; CHECK-LABEL: vector_interleave_nxv32f16_nxv4f16:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsetvli a1, zero, e16, m1, ta, ma
-; CHECK-NEXT:    vsseg8e16.v v8, (a0)
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    add a2, a0, a1
-; CHECK-NEXT:    add a3, a2, a1
-; CHECK-NEXT:    add a4, a3, a1
-; CHECK-NEXT:    add a5, a4, a1
-; CHECK-NEXT:    add a6, a5, a1
-; CHECK-NEXT:    add a7, a6, a1
-; CHECK-NEXT:    vl1re16.v v14, (a7)
-; CHECK-NEXT:    add a1, a7, a1
-; CHECK-NEXT:    vl1re16.v v15, (a1)
-; CHECK-NEXT:    vl1re16.v v12, (a5)
-; CHECK-NEXT:    vl1re16.v v13, (a6)
-; CHECK-NEXT:    vl1re16.v v10, (a3)
-; CHECK-NEXT:    vl1re16.v v11, (a4)
-; CHECK-NEXT:    vl1re16.v v8, (a0)
-; CHECK-NEXT:    vl1re16.v v9, (a2)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv32f16_nxv4f16:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsetvli a1, zero, e16, m1, ta, ma
+; V-NEXT:    vsseg8e16.v v8, (a0)
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    add a2, a0, a1
+; V-NEXT:    add a3, a2, a1
+; V-NEXT:    add a4, a3, a1
+; V-NEXT:    add a5, a4, a1
+; V-NEXT:    add a6, a5, a1
+; V-NEXT:    add a7, a6, a1
+; V-NEXT:    vl1re16.v v14, (a7)
+; V-NEXT:    add a1, a7, a1
+; V-NEXT:    vl1re16.v v15, (a1)
+; V-NEXT:    vl1re16.v v12, (a5)
+; V-NEXT:    vl1re16.v v13, (a6)
+; V-NEXT:    vl1re16.v v10, (a3)
+; V-NEXT:    vl1re16.v v11, (a4)
+; V-NEXT:    vl1re16.v v8, (a0)
+; V-NEXT:    vl1re16.v v9, (a2)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv32f16_nxv4f16:
 ; ZVBB:       # %bb.0:
@@ -13883,77 +14079,93 @@ define <vscale x 32 x half> @vector_interleave_nxv32f16_nxv4f16(<vscale x 4 x ha
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv32f16_nxv4f16:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m2, ta, ma
+; ZVZIP-NEXT:    vzip.vv v20, v11, v15
+; ZVZIP-NEXT:    vzip.vv v22, v9, v13
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v16, v22, v20
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m2, ta, ma
+; ZVZIP-NEXT:    vzip.vv v24, v10, v14
+; ZVZIP-NEXT:    vzip.vv v10, v8, v12
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v20, v10, v24
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v20, v16
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 32 x half> @llvm.vector.interleave8.nxv32f16(<vscale x 4 x half> %v0, <vscale x 4 x half> %v1, <vscale x 4 x half> %v2, <vscale x 4 x half> %v3, <vscale x 4 x half> %v4, <vscale x 4 x half> %v5, <vscale x 4 x half> %v6, <vscale x 4 x half> %v7)
   ret <vscale x 32 x half> %res
 }
 
 define <vscale x 64 x half> @vector_interleave_nxv64f16_nxv8f16(<vscale x 8 x half> %v0, <vscale x 8 x half> %v1, <vscale x 8 x half> %v2, <vscale x 8 x half> %v3, <vscale x 8 x half> %v4, <vscale x 8 x half> %v5, <vscale x 8 x half> %v6, <vscale x 8 x half> %v7) nounwind {
-; CHECK-LABEL: vector_interleave_nxv64f16_nxv8f16:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
-; CHECK-NEXT:    vmv2r.v v30, v20
-; CHECK-NEXT:    vmv2r.v v28, v16
-; CHECK-NEXT:    vmv2r.v v26, v12
-; CHECK-NEXT:    vmv2r.v v24, v8
-; CHECK-NEXT:    vmv1r.v v1, v25
-; CHECK-NEXT:    vmv1r.v v2, v11
-; CHECK-NEXT:    vmv1r.v v3, v27
-; CHECK-NEXT:    vmv1r.v v4, v15
-; CHECK-NEXT:    vmv1r.v v5, v29
-; CHECK-NEXT:    vmv1r.v v6, v19
-; CHECK-NEXT:    vmv1r.v v7, v31
-; CHECK-NEXT:    vmv1r.v v8, v23
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    slli a1, a1, 3
-; CHECK-NEXT:    add a1, sp, a1
-; CHECK-NEXT:    addi a1, a1, 16
-; CHECK-NEXT:    vsseg8e16.v v1, (a1)
-; CHECK-NEXT:    vmv1r.v v25, v10
-; CHECK-NEXT:    vmv1r.v v27, v14
-; CHECK-NEXT:    vmv1r.v v29, v18
-; CHECK-NEXT:    vmv1r.v v31, v22
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsseg8e16.v v24, (a0)
-; CHECK-NEXT:    csrr a2, vlenb
-; CHECK-NEXT:    add a3, a1, a2
-; CHECK-NEXT:    add a4, a3, a2
-; CHECK-NEXT:    add a5, a4, a2
-; CHECK-NEXT:    add a6, a5, a2
-; CHECK-NEXT:    add a7, a6, a2
-; CHECK-NEXT:    add t0, a7, a2
-; CHECK-NEXT:    vl1re16.v v22, (t0)
-; CHECK-NEXT:    add t0, t0, a2
-; CHECK-NEXT:    vl1re16.v v23, (t0)
-; CHECK-NEXT:    vl1re16.v v20, (a6)
-; CHECK-NEXT:    vl1re16.v v21, (a7)
-; CHECK-NEXT:    vl1re16.v v18, (a4)
-; CHECK-NEXT:    vl1re16.v v19, (a5)
-; CHECK-NEXT:    vl1re16.v v16, (a1)
-; CHECK-NEXT:    add a1, a0, a2
-; CHECK-NEXT:    add a4, a1, a2
-; CHECK-NEXT:    add a5, a4, a2
-; CHECK-NEXT:    vl1re16.v v17, (a3)
-; CHECK-NEXT:    add a3, a5, a2
-; CHECK-NEXT:    add a6, a3, a2
-; CHECK-NEXT:    add a7, a6, a2
-; CHECK-NEXT:    vl1re16.v v14, (a7)
-; CHECK-NEXT:    add a2, a7, a2
-; CHECK-NEXT:    vl1re16.v v15, (a2)
-; CHECK-NEXT:    vl1re16.v v12, (a3)
-; CHECK-NEXT:    vl1re16.v v13, (a6)
-; CHECK-NEXT:    vl1re16.v v10, (a4)
-; CHECK-NEXT:    vl1re16.v v11, (a5)
-; CHECK-NEXT:    vl1re16.v v8, (a0)
-; CHECK-NEXT:    vl1re16.v v9, (a1)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv64f16_nxv8f16:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 4
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
+; V-NEXT:    vmv2r.v v30, v20
+; V-NEXT:    vmv2r.v v28, v16
+; V-NEXT:    vmv2r.v v26, v12
+; V-NEXT:    vmv2r.v v24, v8
+; V-NEXT:    vmv1r.v v1, v25
+; V-NEXT:    vmv1r.v v2, v11
+; V-NEXT:    vmv1r.v v3, v27
+; V-NEXT:    vmv1r.v v4, v15
+; V-NEXT:    vmv1r.v v5, v29
+; V-NEXT:    vmv1r.v v6, v19
+; V-NEXT:    vmv1r.v v7, v31
+; V-NEXT:    vmv1r.v v8, v23
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    slli a1, a1, 3
+; V-NEXT:    add a1, sp, a1
+; V-NEXT:    addi a1, a1, 16
+; V-NEXT:    vsseg8e16.v v1, (a1)
+; V-NEXT:    vmv1r.v v25, v10
+; V-NEXT:    vmv1r.v v27, v14
+; V-NEXT:    vmv1r.v v29, v18
+; V-NEXT:    vmv1r.v v31, v22
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsseg8e16.v v24, (a0)
+; V-NEXT:    csrr a2, vlenb
+; V-NEXT:    add a3, a1, a2
+; V-NEXT:    add a4, a3, a2
+; V-NEXT:    add a5, a4, a2
+; V-NEXT:    add a6, a5, a2
+; V-NEXT:    add a7, a6, a2
+; V-NEXT:    add t0, a7, a2
+; V-NEXT:    vl1re16.v v22, (t0)
+; V-NEXT:    add t0, t0, a2
+; V-NEXT:    vl1re16.v v23, (t0)
+; V-NEXT:    vl1re16.v v20, (a6)
+; V-NEXT:    vl1re16.v v21, (a7)
+; V-NEXT:    vl1re16.v v18, (a4)
+; V-NEXT:    vl1re16.v v19, (a5)
+; V-NEXT:    vl1re16.v v16, (a1)
+; V-NEXT:    add a1, a0, a2
+; V-NEXT:    add a4, a1, a2
+; V-NEXT:    add a5, a4, a2
+; V-NEXT:    vl1re16.v v17, (a3)
+; V-NEXT:    add a3, a5, a2
+; V-NEXT:    add a6, a3, a2
+; V-NEXT:    add a7, a6, a2
+; V-NEXT:    vl1re16.v v14, (a7)
+; V-NEXT:    add a2, a7, a2
+; V-NEXT:    vl1re16.v v15, (a2)
+; V-NEXT:    vl1re16.v v12, (a3)
+; V-NEXT:    vl1re16.v v13, (a6)
+; V-NEXT:    vl1re16.v v10, (a4)
+; V-NEXT:    vl1re16.v v11, (a5)
+; V-NEXT:    vl1re16.v v8, (a0)
+; V-NEXT:    vl1re16.v v9, (a1)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 4
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv64f16_nxv8f16:
 ; ZVBB:       # %bb.0:
@@ -14021,54 +14233,72 @@ define <vscale x 64 x half> @vector_interleave_nxv64f16_nxv8f16(<vscale x 8 x ha
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv64f16_nxv8f16:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
+; ZVZIP-NEXT:    vmv2r.v v24, v22
+; ZVZIP-NEXT:    vmv2r.v v22, v8
+; ZVZIP-NEXT:    vzip.vv v4, v14, v24
+; ZVZIP-NEXT:    vzip.vv v0, v10, v18
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v24, v0, v4
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v12, v20
+; ZVZIP-NEXT:    vzip.vv v12, v22, v16
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v0, v12, v8
+; ZVZIP-NEXT:    vzip.vv v8, v0, v24
+; ZVZIP-NEXT:    vzip.vv v16, v4, v28
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 64 x half> @llvm.vector.interleave8.nxv64f16(<vscale x 8 x half> %v0, <vscale x 8 x half> %v1, <vscale x 8 x half> %v2, <vscale x 8 x half> %v3, <vscale x 8 x half> %v4, <vscale x 8 x half> %v5, <vscale x 8 x half> %v6, <vscale x 8 x half> %v7)
   ret <vscale x 64 x half> %res
 }
 
 define <vscale x 16 x bfloat> @vector_interleave_nxv16bf16_nxv2bf16(<vscale x 2 x bfloat> %v0, <vscale x 2 x bfloat> %v1, <vscale x 2 x bfloat> %v2, <vscale x 2 x bfloat> %v3, <vscale x 2 x bfloat> %v4, <vscale x 2 x bfloat> %v5, <vscale x 2 x bfloat> %v6, <vscale x 2 x bfloat> %v7) nounwind {
-; CHECK-LABEL: vector_interleave_nxv16bf16_nxv2bf16:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 2
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsetvli a1, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vsseg8e16.v v8, (a0)
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    srli a2, a1, 1
-; CHECK-NEXT:    add a3, a0, a2
-; CHECK-NEXT:    add a4, a3, a2
-; CHECK-NEXT:    add a5, a4, a2
-; CHECK-NEXT:    add a6, a5, a2
-; CHECK-NEXT:    add a7, a6, a2
-; CHECK-NEXT:    add t0, a7, a2
-; CHECK-NEXT:    add a2, t0, a2
-; CHECK-NEXT:    vle16.v v8, (a2)
-; CHECK-NEXT:    vle16.v v11, (t0)
-; CHECK-NEXT:    vle16.v v9, (a7)
-; CHECK-NEXT:    srli a1, a1, 2
-; CHECK-NEXT:    vsetvli a2, zero, e16, m1, ta, ma
-; CHECK-NEXT:    vslideup.vx v11, v8, a1
-; CHECK-NEXT:    vsetvli a2, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vle16.v v10, (a6)
-; CHECK-NEXT:    vle16.v v8, (a5)
-; CHECK-NEXT:    vsetvli a2, zero, e16, m1, ta, ma
-; CHECK-NEXT:    vslideup.vx v10, v9, a1
-; CHECK-NEXT:    vsetvli a2, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vle16.v v9, (a4)
-; CHECK-NEXT:    vle16.v v12, (a3)
-; CHECK-NEXT:    vsetvli a2, zero, e16, m1, ta, ma
-; CHECK-NEXT:    vslideup.vx v9, v8, a1
-; CHECK-NEXT:    vsetvli a2, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vle16.v v8, (a0)
-; CHECK-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
-; CHECK-NEXT:    vslideup.vx v8, v12, a1
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 2
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv16bf16_nxv2bf16:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 2
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsetvli a1, zero, e16, mf2, ta, ma
+; V-NEXT:    vsseg8e16.v v8, (a0)
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    srli a2, a1, 1
+; V-NEXT:    add a3, a0, a2
+; V-NEXT:    add a4, a3, a2
+; V-NEXT:    add a5, a4, a2
+; V-NEXT:    add a6, a5, a2
+; V-NEXT:    add a7, a6, a2
+; V-NEXT:    add t0, a7, a2
+; V-NEXT:    add a2, t0, a2
+; V-NEXT:    vle16.v v8, (a2)
+; V-NEXT:    vle16.v v11, (t0)
+; V-NEXT:    vle16.v v9, (a7)
+; V-NEXT:    srli a1, a1, 2
+; V-NEXT:    vsetvli a2, zero, e16, m1, ta, ma
+; V-NEXT:    vslideup.vx v11, v8, a1
+; V-NEXT:    vsetvli a2, zero, e16, mf2, ta, ma
+; V-NEXT:    vle16.v v10, (a6)
+; V-NEXT:    vle16.v v8, (a5)
+; V-NEXT:    vsetvli a2, zero, e16, m1, ta, ma
+; V-NEXT:    vslideup.vx v10, v9, a1
+; V-NEXT:    vsetvli a2, zero, e16, mf2, ta, ma
+; V-NEXT:    vle16.v v9, (a4)
+; V-NEXT:    vle16.v v12, (a3)
+; V-NEXT:    vsetvli a2, zero, e16, m1, ta, ma
+; V-NEXT:    vslideup.vx v9, v8, a1
+; V-NEXT:    vsetvli a2, zero, e16, mf2, ta, ma
+; V-NEXT:    vle16.v v8, (a0)
+; V-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
+; V-NEXT:    vslideup.vx v8, v12, a1
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 2
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv16bf16_nxv2bf16:
 ; ZVBB:       # %bb.0:
@@ -14113,41 +14343,55 @@ define <vscale x 16 x bfloat> @vector_interleave_nxv16bf16_nxv2bf16(<vscale x 2 
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv16bf16_nxv2bf16:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
+; ZVZIP-NEXT:    vzip.vv v16, v11, v15
+; ZVZIP-NEXT:    vzip.vv v11, v9, v13
+; ZVZIP-NEXT:    vzip.vv v9, v10, v14
+; ZVZIP-NEXT:    vzip.vv v10, v8, v12
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m2, ta, ma
+; ZVZIP-NEXT:    vzip.vv v12, v11, v16
+; ZVZIP-NEXT:    vzip.vv v14, v10, v9
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v14, v12
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 16 x bfloat> @llvm.vector.interleave8.nxv16bf16(<vscale x 2 x bfloat> %v0, <vscale x 2 x bfloat> %v1, <vscale x 2 x bfloat> %v2, <vscale x 2 x bfloat> %v3, <vscale x 2 x bfloat> %v4, <vscale x 2 x bfloat> %v5, <vscale x 2 x bfloat> %v6, <vscale x 2 x bfloat> %v7)
   ret <vscale x 16 x bfloat> %res
 }
 
 define <vscale x 32 x bfloat> @vector_interleave_nxv32bf16_nxv4bf16(<vscale x 4 x bfloat> %v0, <vscale x 4 x bfloat> %v1, <vscale x 4 x bfloat> %v2, <vscale x 4 x bfloat> %v3, <vscale x 4 x bfloat> %v4, <vscale x 4 x bfloat> %v5, <vscale x 4 x bfloat> %v6, <vscale x 4 x bfloat> %v7) nounwind {
-; CHECK-LABEL: vector_interleave_nxv32bf16_nxv4bf16:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsetvli a1, zero, e16, m1, ta, ma
-; CHECK-NEXT:    vsseg8e16.v v8, (a0)
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    add a2, a0, a1
-; CHECK-NEXT:    add a3, a2, a1
-; CHECK-NEXT:    add a4, a3, a1
-; CHECK-NEXT:    add a5, a4, a1
-; CHECK-NEXT:    add a6, a5, a1
-; CHECK-NEXT:    add a7, a6, a1
-; CHECK-NEXT:    vl1re16.v v14, (a7)
-; CHECK-NEXT:    add a1, a7, a1
-; CHECK-NEXT:    vl1re16.v v15, (a1)
-; CHECK-NEXT:    vl1re16.v v12, (a5)
-; CHECK-NEXT:    vl1re16.v v13, (a6)
-; CHECK-NEXT:    vl1re16.v v10, (a3)
-; CHECK-NEXT:    vl1re16.v v11, (a4)
-; CHECK-NEXT:    vl1re16.v v8, (a0)
-; CHECK-NEXT:    vl1re16.v v9, (a2)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv32bf16_nxv4bf16:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsetvli a1, zero, e16, m1, ta, ma
+; V-NEXT:    vsseg8e16.v v8, (a0)
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    add a2, a0, a1
+; V-NEXT:    add a3, a2, a1
+; V-NEXT:    add a4, a3, a1
+; V-NEXT:    add a5, a4, a1
+; V-NEXT:    add a6, a5, a1
+; V-NEXT:    add a7, a6, a1
+; V-NEXT:    vl1re16.v v14, (a7)
+; V-NEXT:    add a1, a7, a1
+; V-NEXT:    vl1re16.v v15, (a1)
+; V-NEXT:    vl1re16.v v12, (a5)
+; V-NEXT:    vl1re16.v v13, (a6)
+; V-NEXT:    vl1re16.v v10, (a3)
+; V-NEXT:    vl1re16.v v11, (a4)
+; V-NEXT:    vl1re16.v v8, (a0)
+; V-NEXT:    vl1re16.v v9, (a2)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv32bf16_nxv4bf16:
 ; ZVBB:       # %bb.0:
@@ -14179,77 +14423,93 @@ define <vscale x 32 x bfloat> @vector_interleave_nxv32bf16_nxv4bf16(<vscale x 4 
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv32bf16_nxv4bf16:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m2, ta, ma
+; ZVZIP-NEXT:    vzip.vv v20, v11, v15
+; ZVZIP-NEXT:    vzip.vv v22, v9, v13
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v16, v22, v20
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m2, ta, ma
+; ZVZIP-NEXT:    vzip.vv v24, v10, v14
+; ZVZIP-NEXT:    vzip.vv v10, v8, v12
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v20, v10, v24
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v20, v16
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 32 x bfloat> @llvm.vector.interleave8.nxv32bf16(<vscale x 4 x bfloat> %v0, <vscale x 4 x bfloat> %v1, <vscale x 4 x bfloat> %v2, <vscale x 4 x bfloat> %v3, <vscale x 4 x bfloat> %v4, <vscale x 4 x bfloat> %v5, <vscale x 4 x bfloat> %v6, <vscale x 4 x bfloat> %v7)
   ret <vscale x 32 x bfloat> %res
 }
 
 define <vscale x 64 x bfloat> @vector_interleave_nxv64bf16_nxv8bf16(<vscale x 8 x bfloat> %v0, <vscale x 8 x bfloat> %v1, <vscale x 8 x bfloat> %v2, <vscale x 8 x bfloat> %v3, <vscale x 8 x bfloat> %v4, <vscale x 8 x bfloat> %v5, <vscale x 8 x bfloat> %v6, <vscale x 8 x bfloat> %v7) nounwind {
-; CHECK-LABEL: vector_interleave_nxv64bf16_nxv8bf16:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
-; CHECK-NEXT:    vmv2r.v v30, v20
-; CHECK-NEXT:    vmv2r.v v28, v16
-; CHECK-NEXT:    vmv2r.v v26, v12
-; CHECK-NEXT:    vmv2r.v v24, v8
-; CHECK-NEXT:    vmv1r.v v1, v25
-; CHECK-NEXT:    vmv1r.v v2, v11
-; CHECK-NEXT:    vmv1r.v v3, v27
-; CHECK-NEXT:    vmv1r.v v4, v15
-; CHECK-NEXT:    vmv1r.v v5, v29
-; CHECK-NEXT:    vmv1r.v v6, v19
-; CHECK-NEXT:    vmv1r.v v7, v31
-; CHECK-NEXT:    vmv1r.v v8, v23
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    slli a1, a1, 3
-; CHECK-NEXT:    add a1, sp, a1
-; CHECK-NEXT:    addi a1, a1, 16
-; CHECK-NEXT:    vsseg8e16.v v1, (a1)
-; CHECK-NEXT:    vmv1r.v v25, v10
-; CHECK-NEXT:    vmv1r.v v27, v14
-; CHECK-NEXT:    vmv1r.v v29, v18
-; CHECK-NEXT:    vmv1r.v v31, v22
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsseg8e16.v v24, (a0)
-; CHECK-NEXT:    csrr a2, vlenb
-; CHECK-NEXT:    add a3, a1, a2
-; CHECK-NEXT:    add a4, a3, a2
-; CHECK-NEXT:    add a5, a4, a2
-; CHECK-NEXT:    add a6, a5, a2
-; CHECK-NEXT:    add a7, a6, a2
-; CHECK-NEXT:    add t0, a7, a2
-; CHECK-NEXT:    vl1re16.v v22, (t0)
-; CHECK-NEXT:    add t0, t0, a2
-; CHECK-NEXT:    vl1re16.v v23, (t0)
-; CHECK-NEXT:    vl1re16.v v20, (a6)
-; CHECK-NEXT:    vl1re16.v v21, (a7)
-; CHECK-NEXT:    vl1re16.v v18, (a4)
-; CHECK-NEXT:    vl1re16.v v19, (a5)
-; CHECK-NEXT:    vl1re16.v v16, (a1)
-; CHECK-NEXT:    add a1, a0, a2
-; CHECK-NEXT:    add a4, a1, a2
-; CHECK-NEXT:    add a5, a4, a2
-; CHECK-NEXT:    vl1re16.v v17, (a3)
-; CHECK-NEXT:    add a3, a5, a2
-; CHECK-NEXT:    add a6, a3, a2
-; CHECK-NEXT:    add a7, a6, a2
-; CHECK-NEXT:    vl1re16.v v14, (a7)
-; CHECK-NEXT:    add a2, a7, a2
-; CHECK-NEXT:    vl1re16.v v15, (a2)
-; CHECK-NEXT:    vl1re16.v v12, (a3)
-; CHECK-NEXT:    vl1re16.v v13, (a6)
-; CHECK-NEXT:    vl1re16.v v10, (a4)
-; CHECK-NEXT:    vl1re16.v v11, (a5)
-; CHECK-NEXT:    vl1re16.v v8, (a0)
-; CHECK-NEXT:    vl1re16.v v9, (a1)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv64bf16_nxv8bf16:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 4
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
+; V-NEXT:    vmv2r.v v30, v20
+; V-NEXT:    vmv2r.v v28, v16
+; V-NEXT:    vmv2r.v v26, v12
+; V-NEXT:    vmv2r.v v24, v8
+; V-NEXT:    vmv1r.v v1, v25
+; V-NEXT:    vmv1r.v v2, v11
+; V-NEXT:    vmv1r.v v3, v27
+; V-NEXT:    vmv1r.v v4, v15
+; V-NEXT:    vmv1r.v v5, v29
+; V-NEXT:    vmv1r.v v6, v19
+; V-NEXT:    vmv1r.v v7, v31
+; V-NEXT:    vmv1r.v v8, v23
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    slli a1, a1, 3
+; V-NEXT:    add a1, sp, a1
+; V-NEXT:    addi a1, a1, 16
+; V-NEXT:    vsseg8e16.v v1, (a1)
+; V-NEXT:    vmv1r.v v25, v10
+; V-NEXT:    vmv1r.v v27, v14
+; V-NEXT:    vmv1r.v v29, v18
+; V-NEXT:    vmv1r.v v31, v22
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsseg8e16.v v24, (a0)
+; V-NEXT:    csrr a2, vlenb
+; V-NEXT:    add a3, a1, a2
+; V-NEXT:    add a4, a3, a2
+; V-NEXT:    add a5, a4, a2
+; V-NEXT:    add a6, a5, a2
+; V-NEXT:    add a7, a6, a2
+; V-NEXT:    add t0, a7, a2
+; V-NEXT:    vl1re16.v v22, (t0)
+; V-NEXT:    add t0, t0, a2
+; V-NEXT:    vl1re16.v v23, (t0)
+; V-NEXT:    vl1re16.v v20, (a6)
+; V-NEXT:    vl1re16.v v21, (a7)
+; V-NEXT:    vl1re16.v v18, (a4)
+; V-NEXT:    vl1re16.v v19, (a5)
+; V-NEXT:    vl1re16.v v16, (a1)
+; V-NEXT:    add a1, a0, a2
+; V-NEXT:    add a4, a1, a2
+; V-NEXT:    add a5, a4, a2
+; V-NEXT:    vl1re16.v v17, (a3)
+; V-NEXT:    add a3, a5, a2
+; V-NEXT:    add a6, a3, a2
+; V-NEXT:    add a7, a6, a2
+; V-NEXT:    vl1re16.v v14, (a7)
+; V-NEXT:    add a2, a7, a2
+; V-NEXT:    vl1re16.v v15, (a2)
+; V-NEXT:    vl1re16.v v12, (a3)
+; V-NEXT:    vl1re16.v v13, (a6)
+; V-NEXT:    vl1re16.v v10, (a4)
+; V-NEXT:    vl1re16.v v11, (a5)
+; V-NEXT:    vl1re16.v v8, (a0)
+; V-NEXT:    vl1re16.v v9, (a1)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 4
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv64bf16_nxv8bf16:
 ; ZVBB:       # %bb.0:
@@ -14317,54 +14577,72 @@ define <vscale x 64 x bfloat> @vector_interleave_nxv64bf16_nxv8bf16(<vscale x 8 
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv64bf16_nxv8bf16:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
+; ZVZIP-NEXT:    vmv2r.v v24, v22
+; ZVZIP-NEXT:    vmv2r.v v22, v8
+; ZVZIP-NEXT:    vzip.vv v4, v14, v24
+; ZVZIP-NEXT:    vzip.vv v0, v10, v18
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v24, v0, v4
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v12, v20
+; ZVZIP-NEXT:    vzip.vv v12, v22, v16
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v0, v12, v8
+; ZVZIP-NEXT:    vzip.vv v8, v0, v24
+; ZVZIP-NEXT:    vzip.vv v16, v4, v28
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 64 x bfloat> @llvm.vector.interleave8.nxv64bf16(<vscale x 8 x bfloat> %v0, <vscale x 8 x bfloat> %v1, <vscale x 8 x bfloat> %v2, <vscale x 8 x bfloat> %v3, <vscale x 8 x bfloat> %v4, <vscale x 8 x bfloat> %v5, <vscale x 8 x bfloat> %v6, <vscale x 8 x bfloat> %v7)
   ret <vscale x 64 x bfloat> %res
 }
 
 define <vscale x 8 x float> @vector_interleave_nxv8f32_nxv1f32(<vscale x 1 x float> %v0, <vscale x 1 x float> %v1, <vscale x 1 x float> %v2, <vscale x 1 x float> %v3, <vscale x 1 x float> %v4, <vscale x 1 x float> %v5, <vscale x 1 x float> %v6, <vscale x 1 x float> %v8) nounwind {
-; CHECK-LABEL: vector_interleave_nxv8f32_nxv1f32:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 2
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsetvli a1, zero, e32, mf2, ta, ma
-; CHECK-NEXT:    vsseg8e32.v v8, (a0)
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    srli a2, a1, 1
-; CHECK-NEXT:    add a3, a0, a2
-; CHECK-NEXT:    add a4, a3, a2
-; CHECK-NEXT:    add a5, a4, a2
-; CHECK-NEXT:    add a6, a5, a2
-; CHECK-NEXT:    add a7, a6, a2
-; CHECK-NEXT:    add t0, a7, a2
-; CHECK-NEXT:    add a2, t0, a2
-; CHECK-NEXT:    vle32.v v8, (a2)
-; CHECK-NEXT:    vle32.v v11, (t0)
-; CHECK-NEXT:    vle32.v v9, (a7)
-; CHECK-NEXT:    srli a1, a1, 3
-; CHECK-NEXT:    vsetvli a2, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vslideup.vx v11, v8, a1
-; CHECK-NEXT:    vsetvli a2, zero, e32, mf2, ta, ma
-; CHECK-NEXT:    vle32.v v10, (a6)
-; CHECK-NEXT:    vle32.v v8, (a5)
-; CHECK-NEXT:    vsetvli a2, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vslideup.vx v10, v9, a1
-; CHECK-NEXT:    vsetvli a2, zero, e32, mf2, ta, ma
-; CHECK-NEXT:    vle32.v v9, (a4)
-; CHECK-NEXT:    vle32.v v12, (a3)
-; CHECK-NEXT:    vsetvli a2, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vslideup.vx v9, v8, a1
-; CHECK-NEXT:    vsetvli a2, zero, e32, mf2, ta, ma
-; CHECK-NEXT:    vle32.v v8, (a0)
-; CHECK-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vslideup.vx v8, v12, a1
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 2
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv8f32_nxv1f32:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 2
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsetvli a1, zero, e32, mf2, ta, ma
+; V-NEXT:    vsseg8e32.v v8, (a0)
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    srli a2, a1, 1
+; V-NEXT:    add a3, a0, a2
+; V-NEXT:    add a4, a3, a2
+; V-NEXT:    add a5, a4, a2
+; V-NEXT:    add a6, a5, a2
+; V-NEXT:    add a7, a6, a2
+; V-NEXT:    add t0, a7, a2
+; V-NEXT:    add a2, t0, a2
+; V-NEXT:    vle32.v v8, (a2)
+; V-NEXT:    vle32.v v11, (t0)
+; V-NEXT:    vle32.v v9, (a7)
+; V-NEXT:    srli a1, a1, 3
+; V-NEXT:    vsetvli a2, zero, e32, m1, ta, ma
+; V-NEXT:    vslideup.vx v11, v8, a1
+; V-NEXT:    vsetvli a2, zero, e32, mf2, ta, ma
+; V-NEXT:    vle32.v v10, (a6)
+; V-NEXT:    vle32.v v8, (a5)
+; V-NEXT:    vsetvli a2, zero, e32, m1, ta, ma
+; V-NEXT:    vslideup.vx v10, v9, a1
+; V-NEXT:    vsetvli a2, zero, e32, mf2, ta, ma
+; V-NEXT:    vle32.v v9, (a4)
+; V-NEXT:    vle32.v v12, (a3)
+; V-NEXT:    vsetvli a2, zero, e32, m1, ta, ma
+; V-NEXT:    vslideup.vx v9, v8, a1
+; V-NEXT:    vsetvli a2, zero, e32, mf2, ta, ma
+; V-NEXT:    vle32.v v8, (a0)
+; V-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
+; V-NEXT:    vslideup.vx v8, v12, a1
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 2
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv8f32_nxv1f32:
 ; ZVBB:       # %bb.0:
@@ -14409,41 +14687,55 @@ define <vscale x 8 x float> @vector_interleave_nxv8f32_nxv1f32(<vscale x 1 x flo
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv8f32_nxv1f32:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
+; ZVZIP-NEXT:    vzip.vv v16, v11, v15
+; ZVZIP-NEXT:    vzip.vv v11, v9, v13
+; ZVZIP-NEXT:    vzip.vv v9, v10, v14
+; ZVZIP-NEXT:    vzip.vv v10, v8, v12
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; ZVZIP-NEXT:    vzip.vv v12, v11, v16
+; ZVZIP-NEXT:    vzip.vv v14, v10, v9
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v14, v12
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 8 x float> @llvm.vector.interleave8.nxv8f32(<vscale x 1 x float> %v0, <vscale x 1 x float> %v1, <vscale x 1 x float> %v2, <vscale x 1 x float> %v3, <vscale x 1 x float> %v4, <vscale x 1 x float> %v5, <vscale x 1 x float> %v6, <vscale x 1 x float> %v8)
   ret <vscale x 8 x float> %res
 }
 
 define <vscale x 16 x float> @vector_interleave_nxv16f32_nxv2f32(<vscale x 2 x float> %v0, <vscale x 2 x float> %v1, <vscale x 2 x float> %v2, <vscale x 2 x float> %v3, <vscale x 2 x float> %v4, <vscale x 2 x float> %v5, <vscale x 2 x float> %v6, <vscale x 2 x float> %v7) nounwind {
-; CHECK-LABEL: vector_interleave_nxv16f32_nxv2f32:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsetvli a1, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vsseg8e32.v v8, (a0)
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    add a2, a0, a1
-; CHECK-NEXT:    add a3, a2, a1
-; CHECK-NEXT:    add a4, a3, a1
-; CHECK-NEXT:    add a5, a4, a1
-; CHECK-NEXT:    add a6, a5, a1
-; CHECK-NEXT:    add a7, a6, a1
-; CHECK-NEXT:    vl1re32.v v14, (a7)
-; CHECK-NEXT:    add a1, a7, a1
-; CHECK-NEXT:    vl1re32.v v15, (a1)
-; CHECK-NEXT:    vl1re32.v v12, (a5)
-; CHECK-NEXT:    vl1re32.v v13, (a6)
-; CHECK-NEXT:    vl1re32.v v10, (a3)
-; CHECK-NEXT:    vl1re32.v v11, (a4)
-; CHECK-NEXT:    vl1re32.v v8, (a0)
-; CHECK-NEXT:    vl1re32.v v9, (a2)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv16f32_nxv2f32:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsetvli a1, zero, e32, m1, ta, ma
+; V-NEXT:    vsseg8e32.v v8, (a0)
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    add a2, a0, a1
+; V-NEXT:    add a3, a2, a1
+; V-NEXT:    add a4, a3, a1
+; V-NEXT:    add a5, a4, a1
+; V-NEXT:    add a6, a5, a1
+; V-NEXT:    add a7, a6, a1
+; V-NEXT:    vl1re32.v v14, (a7)
+; V-NEXT:    add a1, a7, a1
+; V-NEXT:    vl1re32.v v15, (a1)
+; V-NEXT:    vl1re32.v v12, (a5)
+; V-NEXT:    vl1re32.v v13, (a6)
+; V-NEXT:    vl1re32.v v10, (a3)
+; V-NEXT:    vl1re32.v v11, (a4)
+; V-NEXT:    vl1re32.v v8, (a0)
+; V-NEXT:    vl1re32.v v9, (a2)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv16f32_nxv2f32:
 ; ZVBB:       # %bb.0:
@@ -14475,77 +14767,93 @@ define <vscale x 16 x float> @vector_interleave_nxv16f32_nxv2f32(<vscale x 2 x f
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv16f32_nxv2f32:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; ZVZIP-NEXT:    vzip.vv v20, v11, v15
+; ZVZIP-NEXT:    vzip.vv v22, v9, v13
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v16, v22, v20
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; ZVZIP-NEXT:    vzip.vv v24, v10, v14
+; ZVZIP-NEXT:    vzip.vv v10, v8, v12
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v20, v10, v24
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v20, v16
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 16 x float> @llvm.vector.interleave8.nxv16f32(<vscale x 2 x float> %v0, <vscale x 2 x float> %v1, <vscale x 2 x float> %v2, <vscale x 2 x float> %v3, <vscale x 2 x float> %v4, <vscale x 2 x float> %v5, <vscale x 2 x float> %v6, <vscale x 2 x float> %v7)
   ret <vscale x 16 x float> %res
 }
 
 define <vscale x 32 x float> @vector_interleave_nxv32f32_nxv4f32(<vscale x 4 x float> %v0, <vscale x 4 x float> %v1, <vscale x 4 x float> %v2, <vscale x 4 x float> %v3, <vscale x 4 x float> %v4, <vscale x 4 x float> %v5, <vscale x 4 x float> %v6, <vscale x 4 x float> %v7) nounwind {
-; CHECK-LABEL: vector_interleave_nxv32f32_nxv4f32:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vmv2r.v v30, v20
-; CHECK-NEXT:    vmv2r.v v28, v16
-; CHECK-NEXT:    vmv2r.v v26, v12
-; CHECK-NEXT:    vmv2r.v v24, v8
-; CHECK-NEXT:    vmv1r.v v1, v25
-; CHECK-NEXT:    vmv1r.v v2, v11
-; CHECK-NEXT:    vmv1r.v v3, v27
-; CHECK-NEXT:    vmv1r.v v4, v15
-; CHECK-NEXT:    vmv1r.v v5, v29
-; CHECK-NEXT:    vmv1r.v v6, v19
-; CHECK-NEXT:    vmv1r.v v7, v31
-; CHECK-NEXT:    vmv1r.v v8, v23
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    slli a1, a1, 3
-; CHECK-NEXT:    add a1, sp, a1
-; CHECK-NEXT:    addi a1, a1, 16
-; CHECK-NEXT:    vsseg8e32.v v1, (a1)
-; CHECK-NEXT:    vmv1r.v v25, v10
-; CHECK-NEXT:    vmv1r.v v27, v14
-; CHECK-NEXT:    vmv1r.v v29, v18
-; CHECK-NEXT:    vmv1r.v v31, v22
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsseg8e32.v v24, (a0)
-; CHECK-NEXT:    csrr a2, vlenb
-; CHECK-NEXT:    add a3, a1, a2
-; CHECK-NEXT:    add a4, a3, a2
-; CHECK-NEXT:    add a5, a4, a2
-; CHECK-NEXT:    add a6, a5, a2
-; CHECK-NEXT:    add a7, a6, a2
-; CHECK-NEXT:    add t0, a7, a2
-; CHECK-NEXT:    vl1re32.v v22, (t0)
-; CHECK-NEXT:    add t0, t0, a2
-; CHECK-NEXT:    vl1re32.v v23, (t0)
-; CHECK-NEXT:    vl1re32.v v20, (a6)
-; CHECK-NEXT:    vl1re32.v v21, (a7)
-; CHECK-NEXT:    vl1re32.v v18, (a4)
-; CHECK-NEXT:    vl1re32.v v19, (a5)
-; CHECK-NEXT:    vl1re32.v v16, (a1)
-; CHECK-NEXT:    add a1, a0, a2
-; CHECK-NEXT:    add a4, a1, a2
-; CHECK-NEXT:    add a5, a4, a2
-; CHECK-NEXT:    vl1re32.v v17, (a3)
-; CHECK-NEXT:    add a3, a5, a2
-; CHECK-NEXT:    add a6, a3, a2
-; CHECK-NEXT:    add a7, a6, a2
-; CHECK-NEXT:    vl1re32.v v14, (a7)
-; CHECK-NEXT:    add a2, a7, a2
-; CHECK-NEXT:    vl1re32.v v15, (a2)
-; CHECK-NEXT:    vl1re32.v v12, (a3)
-; CHECK-NEXT:    vl1re32.v v13, (a6)
-; CHECK-NEXT:    vl1re32.v v10, (a4)
-; CHECK-NEXT:    vl1re32.v v11, (a5)
-; CHECK-NEXT:    vl1re32.v v8, (a0)
-; CHECK-NEXT:    vl1re32.v v9, (a1)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv32f32_nxv4f32:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 4
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
+; V-NEXT:    vmv2r.v v30, v20
+; V-NEXT:    vmv2r.v v28, v16
+; V-NEXT:    vmv2r.v v26, v12
+; V-NEXT:    vmv2r.v v24, v8
+; V-NEXT:    vmv1r.v v1, v25
+; V-NEXT:    vmv1r.v v2, v11
+; V-NEXT:    vmv1r.v v3, v27
+; V-NEXT:    vmv1r.v v4, v15
+; V-NEXT:    vmv1r.v v5, v29
+; V-NEXT:    vmv1r.v v6, v19
+; V-NEXT:    vmv1r.v v7, v31
+; V-NEXT:    vmv1r.v v8, v23
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    slli a1, a1, 3
+; V-NEXT:    add a1, sp, a1
+; V-NEXT:    addi a1, a1, 16
+; V-NEXT:    vsseg8e32.v v1, (a1)
+; V-NEXT:    vmv1r.v v25, v10
+; V-NEXT:    vmv1r.v v27, v14
+; V-NEXT:    vmv1r.v v29, v18
+; V-NEXT:    vmv1r.v v31, v22
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsseg8e32.v v24, (a0)
+; V-NEXT:    csrr a2, vlenb
+; V-NEXT:    add a3, a1, a2
+; V-NEXT:    add a4, a3, a2
+; V-NEXT:    add a5, a4, a2
+; V-NEXT:    add a6, a5, a2
+; V-NEXT:    add a7, a6, a2
+; V-NEXT:    add t0, a7, a2
+; V-NEXT:    vl1re32.v v22, (t0)
+; V-NEXT:    add t0, t0, a2
+; V-NEXT:    vl1re32.v v23, (t0)
+; V-NEXT:    vl1re32.v v20, (a6)
+; V-NEXT:    vl1re32.v v21, (a7)
+; V-NEXT:    vl1re32.v v18, (a4)
+; V-NEXT:    vl1re32.v v19, (a5)
+; V-NEXT:    vl1re32.v v16, (a1)
+; V-NEXT:    add a1, a0, a2
+; V-NEXT:    add a4, a1, a2
+; V-NEXT:    add a5, a4, a2
+; V-NEXT:    vl1re32.v v17, (a3)
+; V-NEXT:    add a3, a5, a2
+; V-NEXT:    add a6, a3, a2
+; V-NEXT:    add a7, a6, a2
+; V-NEXT:    vl1re32.v v14, (a7)
+; V-NEXT:    add a2, a7, a2
+; V-NEXT:    vl1re32.v v15, (a2)
+; V-NEXT:    vl1re32.v v12, (a3)
+; V-NEXT:    vl1re32.v v13, (a6)
+; V-NEXT:    vl1re32.v v10, (a4)
+; V-NEXT:    vl1re32.v v11, (a5)
+; V-NEXT:    vl1re32.v v8, (a0)
+; V-NEXT:    vl1re32.v v9, (a1)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 4
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv32f32_nxv4f32:
 ; ZVBB:       # %bb.0:
@@ -14613,41 +14921,59 @@ define <vscale x 32 x float> @vector_interleave_nxv32f32_nxv4f32(<vscale x 4 x f
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv32f32_nxv4f32:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m4, ta, ma
+; ZVZIP-NEXT:    vmv2r.v v24, v22
+; ZVZIP-NEXT:    vmv2r.v v22, v8
+; ZVZIP-NEXT:    vzip.vv v4, v14, v24
+; ZVZIP-NEXT:    vzip.vv v0, v10, v18
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v24, v0, v4
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v12, v20
+; ZVZIP-NEXT:    vzip.vv v12, v22, v16
+; ZVZIP-NEXT:    vsetvli a0, zero, e32, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v0, v12, v8
+; ZVZIP-NEXT:    vzip.vv v8, v0, v24
+; ZVZIP-NEXT:    vzip.vv v16, v4, v28
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 32 x float> @llvm.vector.interleave8.nxv32f32(<vscale x 4 x float> %v0, <vscale x 4 x float> %v1, <vscale x 4 x float> %v2, <vscale x 4 x float> %v3, <vscale x 4 x float> %v4, <vscale x 4 x float> %v5, <vscale x 4 x float> %v6, <vscale x 4 x float> %v7)
   ret <vscale x 32 x float> %res
 }
 
 define <vscale x 8 x double> @vector_interleave_nxv8f64_nxv1f64(<vscale x 1 x double> %v0, <vscale x 1 x double> %v1, <vscale x 1 x double> %v2, <vscale x 1 x double> %v3, <vscale x 1 x double> %v4, <vscale x 1 x double> %v5, <vscale x 1 x double> %v6, <vscale x 1 x double> %v8) nounwind {
-; CHECK-LABEL: vector_interleave_nxv8f64_nxv1f64:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsetvli a1, zero, e64, m1, ta, ma
-; CHECK-NEXT:    vsseg8e64.v v8, (a0)
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    add a2, a0, a1
-; CHECK-NEXT:    add a3, a2, a1
-; CHECK-NEXT:    add a4, a3, a1
-; CHECK-NEXT:    add a5, a4, a1
-; CHECK-NEXT:    add a6, a5, a1
-; CHECK-NEXT:    add a7, a6, a1
-; CHECK-NEXT:    vl1re64.v v14, (a7)
-; CHECK-NEXT:    add a1, a7, a1
-; CHECK-NEXT:    vl1re64.v v15, (a1)
-; CHECK-NEXT:    vl1re64.v v12, (a5)
-; CHECK-NEXT:    vl1re64.v v13, (a6)
-; CHECK-NEXT:    vl1re64.v v10, (a3)
-; CHECK-NEXT:    vl1re64.v v11, (a4)
-; CHECK-NEXT:    vl1re64.v v8, (a0)
-; CHECK-NEXT:    vl1re64.v v9, (a2)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv8f64_nxv1f64:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsetvli a1, zero, e64, m1, ta, ma
+; V-NEXT:    vsseg8e64.v v8, (a0)
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    add a2, a0, a1
+; V-NEXT:    add a3, a2, a1
+; V-NEXT:    add a4, a3, a1
+; V-NEXT:    add a5, a4, a1
+; V-NEXT:    add a6, a5, a1
+; V-NEXT:    add a7, a6, a1
+; V-NEXT:    vl1re64.v v14, (a7)
+; V-NEXT:    add a1, a7, a1
+; V-NEXT:    vl1re64.v v15, (a1)
+; V-NEXT:    vl1re64.v v12, (a5)
+; V-NEXT:    vl1re64.v v13, (a6)
+; V-NEXT:    vl1re64.v v10, (a3)
+; V-NEXT:    vl1re64.v v11, (a4)
+; V-NEXT:    vl1re64.v v8, (a0)
+; V-NEXT:    vl1re64.v v9, (a2)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 3
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv8f64_nxv1f64:
 ; ZVBB:       # %bb.0:
@@ -14679,77 +15005,93 @@ define <vscale x 8 x double> @vector_interleave_nxv8f64_nxv1f64(<vscale x 1 x do
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv8f64_nxv1f64:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e64, m2, ta, ma
+; ZVZIP-NEXT:    vzip.vv v20, v11, v15
+; ZVZIP-NEXT:    vzip.vv v22, v9, v13
+; ZVZIP-NEXT:    vsetvli a0, zero, e64, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v16, v22, v20
+; ZVZIP-NEXT:    vsetvli a0, zero, e64, m2, ta, ma
+; ZVZIP-NEXT:    vzip.vv v24, v10, v14
+; ZVZIP-NEXT:    vzip.vv v10, v8, v12
+; ZVZIP-NEXT:    vsetvli a0, zero, e64, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v20, v10, v24
+; ZVZIP-NEXT:    vsetvli a0, zero, e64, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v20, v16
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 8 x double> @llvm.vector.interleave8.nxv8f64(<vscale x 1 x double> %v0, <vscale x 1 x double> %v1, <vscale x 1 x double> %v2, <vscale x 1 x double> %v3, <vscale x 1 x double> %v4, <vscale x 1 x double> %v5, <vscale x 1 x double> %v6, <vscale x 1 x double> %v8)
   ret <vscale x 8 x double> %res
 }
 
 define <vscale x 16 x double> @vector_interleave_nxv16f64_nxv2f64(<vscale x 2 x double> %v0, <vscale x 2 x double> %v1, <vscale x 2 x double> %v2, <vscale x 2 x double> %v3, <vscale x 2 x double> %v4, <vscale x 2 x double> %v5, <vscale x 2 x double> %v6, <vscale x 2 x double> %v7) nounwind {
-; CHECK-LABEL: vector_interleave_nxv16f64_nxv2f64:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    vsetvli a0, zero, e64, m1, ta, ma
-; CHECK-NEXT:    vmv2r.v v30, v20
-; CHECK-NEXT:    vmv2r.v v28, v16
-; CHECK-NEXT:    vmv2r.v v26, v12
-; CHECK-NEXT:    vmv2r.v v24, v8
-; CHECK-NEXT:    vmv1r.v v1, v25
-; CHECK-NEXT:    vmv1r.v v2, v11
-; CHECK-NEXT:    vmv1r.v v3, v27
-; CHECK-NEXT:    vmv1r.v v4, v15
-; CHECK-NEXT:    vmv1r.v v5, v29
-; CHECK-NEXT:    vmv1r.v v6, v19
-; CHECK-NEXT:    vmv1r.v v7, v31
-; CHECK-NEXT:    vmv1r.v v8, v23
-; CHECK-NEXT:    csrr a1, vlenb
-; CHECK-NEXT:    slli a1, a1, 3
-; CHECK-NEXT:    add a1, sp, a1
-; CHECK-NEXT:    addi a1, a1, 16
-; CHECK-NEXT:    vsseg8e64.v v1, (a1)
-; CHECK-NEXT:    vmv1r.v v25, v10
-; CHECK-NEXT:    vmv1r.v v27, v14
-; CHECK-NEXT:    vmv1r.v v29, v18
-; CHECK-NEXT:    vmv1r.v v31, v22
-; CHECK-NEXT:    addi a0, sp, 16
-; CHECK-NEXT:    vsseg8e64.v v24, (a0)
-; CHECK-NEXT:    csrr a2, vlenb
-; CHECK-NEXT:    add a3, a1, a2
-; CHECK-NEXT:    add a4, a3, a2
-; CHECK-NEXT:    add a5, a4, a2
-; CHECK-NEXT:    add a6, a5, a2
-; CHECK-NEXT:    add a7, a6, a2
-; CHECK-NEXT:    add t0, a7, a2
-; CHECK-NEXT:    vl1re64.v v22, (t0)
-; CHECK-NEXT:    add t0, t0, a2
-; CHECK-NEXT:    vl1re64.v v23, (t0)
-; CHECK-NEXT:    vl1re64.v v20, (a6)
-; CHECK-NEXT:    vl1re64.v v21, (a7)
-; CHECK-NEXT:    vl1re64.v v18, (a4)
-; CHECK-NEXT:    vl1re64.v v19, (a5)
-; CHECK-NEXT:    vl1re64.v v16, (a1)
-; CHECK-NEXT:    add a1, a0, a2
-; CHECK-NEXT:    add a4, a1, a2
-; CHECK-NEXT:    add a5, a4, a2
-; CHECK-NEXT:    vl1re64.v v17, (a3)
-; CHECK-NEXT:    add a3, a5, a2
-; CHECK-NEXT:    add a6, a3, a2
-; CHECK-NEXT:    add a7, a6, a2
-; CHECK-NEXT:    vl1re64.v v14, (a7)
-; CHECK-NEXT:    add a2, a7, a2
-; CHECK-NEXT:    vl1re64.v v15, (a2)
-; CHECK-NEXT:    vl1re64.v v12, (a3)
-; CHECK-NEXT:    vl1re64.v v13, (a6)
-; CHECK-NEXT:    vl1re64.v v10, (a4)
-; CHECK-NEXT:    vl1re64.v v11, (a5)
-; CHECK-NEXT:    vl1re64.v v8, (a0)
-; CHECK-NEXT:    vl1re64.v v9, (a1)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    add sp, sp, a0
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; V-LABEL: vector_interleave_nxv16f64_nxv2f64:
+; V:       # %bb.0:
+; V-NEXT:    addi sp, sp, -16
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 4
+; V-NEXT:    sub sp, sp, a0
+; V-NEXT:    vsetvli a0, zero, e64, m1, ta, ma
+; V-NEXT:    vmv2r.v v30, v20
+; V-NEXT:    vmv2r.v v28, v16
+; V-NEXT:    vmv2r.v v26, v12
+; V-NEXT:    vmv2r.v v24, v8
+; V-NEXT:    vmv1r.v v1, v25
+; V-NEXT:    vmv1r.v v2, v11
+; V-NEXT:    vmv1r.v v3, v27
+; V-NEXT:    vmv1r.v v4, v15
+; V-NEXT:    vmv1r.v v5, v29
+; V-NEXT:    vmv1r.v v6, v19
+; V-NEXT:    vmv1r.v v7, v31
+; V-NEXT:    vmv1r.v v8, v23
+; V-NEXT:    csrr a1, vlenb
+; V-NEXT:    slli a1, a1, 3
+; V-NEXT:    add a1, sp, a1
+; V-NEXT:    addi a1, a1, 16
+; V-NEXT:    vsseg8e64.v v1, (a1)
+; V-NEXT:    vmv1r.v v25, v10
+; V-NEXT:    vmv1r.v v27, v14
+; V-NEXT:    vmv1r.v v29, v18
+; V-NEXT:    vmv1r.v v31, v22
+; V-NEXT:    addi a0, sp, 16
+; V-NEXT:    vsseg8e64.v v24, (a0)
+; V-NEXT:    csrr a2, vlenb
+; V-NEXT:    add a3, a1, a2
+; V-NEXT:    add a4, a3, a2
+; V-NEXT:    add a5, a4, a2
+; V-NEXT:    add a6, a5, a2
+; V-NEXT:    add a7, a6, a2
+; V-NEXT:    add t0, a7, a2
+; V-NEXT:    vl1re64.v v22, (t0)
+; V-NEXT:    add t0, t0, a2
+; V-NEXT:    vl1re64.v v23, (t0)
+; V-NEXT:    vl1re64.v v20, (a6)
+; V-NEXT:    vl1re64.v v21, (a7)
+; V-NEXT:    vl1re64.v v18, (a4)
+; V-NEXT:    vl1re64.v v19, (a5)
+; V-NEXT:    vl1re64.v v16, (a1)
+; V-NEXT:    add a1, a0, a2
+; V-NEXT:    add a4, a1, a2
+; V-NEXT:    add a5, a4, a2
+; V-NEXT:    vl1re64.v v17, (a3)
+; V-NEXT:    add a3, a5, a2
+; V-NEXT:    add a6, a3, a2
+; V-NEXT:    add a7, a6, a2
+; V-NEXT:    vl1re64.v v14, (a7)
+; V-NEXT:    add a2, a7, a2
+; V-NEXT:    vl1re64.v v15, (a2)
+; V-NEXT:    vl1re64.v v12, (a3)
+; V-NEXT:    vl1re64.v v13, (a6)
+; V-NEXT:    vl1re64.v v10, (a4)
+; V-NEXT:    vl1re64.v v11, (a5)
+; V-NEXT:    vl1re64.v v8, (a0)
+; V-NEXT:    vl1re64.v v9, (a1)
+; V-NEXT:    csrr a0, vlenb
+; V-NEXT:    slli a0, a0, 4
+; V-NEXT:    add sp, sp, a0
+; V-NEXT:    addi sp, sp, 16
+; V-NEXT:    ret
 ;
 ; ZVBB-LABEL: vector_interleave_nxv16f64_nxv2f64:
 ; ZVBB:       # %bb.0:
@@ -14817,6 +15159,24 @@ define <vscale x 16 x double> @vector_interleave_nxv16f64_nxv2f64(<vscale x 2 x 
 ; ZVBB-NEXT:    add sp, sp, a0
 ; ZVBB-NEXT:    addi sp, sp, 16
 ; ZVBB-NEXT:    ret
+;
+; ZVZIP-LABEL: vector_interleave_nxv16f64_nxv2f64:
+; ZVZIP:       # %bb.0:
+; ZVZIP-NEXT:    vsetvli a0, zero, e64, m4, ta, ma
+; ZVZIP-NEXT:    vmv2r.v v24, v22
+; ZVZIP-NEXT:    vmv2r.v v22, v8
+; ZVZIP-NEXT:    vzip.vv v4, v14, v24
+; ZVZIP-NEXT:    vzip.vv v0, v10, v18
+; ZVZIP-NEXT:    vsetvli a0, zero, e64, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v24, v0, v4
+; ZVZIP-NEXT:    vsetvli a0, zero, e64, m4, ta, ma
+; ZVZIP-NEXT:    vzip.vv v8, v12, v20
+; ZVZIP-NEXT:    vzip.vv v12, v22, v16
+; ZVZIP-NEXT:    vsetvli a0, zero, e64, m8, ta, ma
+; ZVZIP-NEXT:    vzip.vv v0, v12, v8
+; ZVZIP-NEXT:    vzip.vv v8, v0, v24
+; ZVZIP-NEXT:    vzip.vv v16, v4, v28
+; ZVZIP-NEXT:    ret
   %res = call <vscale x 16 x double> @llvm.vector.interleave8.nxv16f64(<vscale x 2 x double> %v0, <vscale x 2 x double> %v1, <vscale x 2 x double> %v2, <vscale x 2 x double> %v3, <vscale x 2 x double> %v4, <vscale x 2 x double> %v5, <vscale x 2 x double> %v6, <vscale x 2 x double> %v7)
   ret <vscale x 16 x double> %res
 }
@@ -14872,12 +15232,8 @@ define <vscale x 4 x i16> @interleave2_diff_const_splat_nxv4i16() {
 ; ZVZIP-NEXT:    vsetvli a0, zero, e16, mf2, ta, ma
 ; ZVZIP-NEXT:    vmv.v.i v9, 4
 ; ZVZIP-NEXT:    vmv.v.i v10, 3
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
 ; ZVZIP-NEXT:    vzip.vv v8, v10, v9
-; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    srli a0, a0, 2
-; ZVZIP-NEXT:    vsetvli a1, zero, e16, m1, ta, ma
-; ZVZIP-NEXT:    vslidedown.vx v9, v8, a0
-; ZVZIP-NEXT:    vslideup.vx v8, v9, a0
 ; ZVZIP-NEXT:    ret
   %retval = call <vscale x 4 x i16> @llvm.vector.interleave2.v4i16(<vscale x 2 x i16> splat(i16 3), <vscale x 2 x i16> splat(i16 4))
   ret <vscale x 4 x i16> %retval
@@ -14934,12 +15290,8 @@ define <vscale x 4 x i16> @interleave2_diff_nonconst_splat_nxv4i16(i16 %a, i16 %
 ; ZVZIP-NEXT:    vsetvli a2, zero, e16, mf2, ta, ma
 ; ZVZIP-NEXT:    vmv.v.x v9, a0
 ; ZVZIP-NEXT:    vmv.v.x v10, a1
+; ZVZIP-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
 ; ZVZIP-NEXT:    vzip.vv v8, v9, v10
-; ZVZIP-NEXT:    csrr a0, vlenb
-; ZVZIP-NEXT:    srli a0, a0, 2
-; ZVZIP-NEXT:    vsetvli a1, zero, e16, m1, ta, ma
-; ZVZIP-NEXT:    vslidedown.vx v9, v8, a0
-; ZVZIP-NEXT:    vslideup.vx v8, v9, a0
 ; ZVZIP-NEXT:    ret
   %ins1 = insertelement <vscale x 2 x i16> poison, i16 %a, i32 0
   %splat1 = shufflevector <vscale x 2 x i16> %ins1, <vscale x 2 x i16> poison, <vscale x 2 x i32> zeroinitializer

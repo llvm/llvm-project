@@ -18,7 +18,6 @@
 #include "mlir/Analysis/DataFlow/DeadCodeAnalysis.h"
 #include "mlir/Analysis/DataFlow/IntegerRangeAnalysis.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
-#include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/IR/IRMapping.h"
 #include "mlir/IR/Matchers.h"
 #include "mlir/IR/PatternMatch.h"
@@ -51,6 +50,28 @@ static std::optional<APInt> getMaybeConstantValue(DataFlowSolver &solver,
   return inferredRange.getConstantValue();
 }
 
+/// Return the inferred constant value for `value` if it can be represented as
+/// an `IntegerAttr` or `DenseIntElementsAttr` of `value`'s type.
+static std::optional<APInt>
+getMaterializableConstantValue(DataFlowSolver &solver, Value value) {
+  Type type = value.getType();
+  // IntegerAttr and DenseIntElementsAttr require integer or index types, and
+  // shaped types must have a static shape.
+  if (!getElementTypeOrSelf(type).isIntOrIndex())
+    return std::nullopt;
+  if (auto shaped = dyn_cast<ShapedType>(type);
+      shaped && !shaped.hasStaticShape())
+    return std::nullopt;
+  std::optional<APInt> maybeConstValue = getMaybeConstantValue(solver, value);
+  if (!maybeConstValue)
+    return std::nullopt;
+  // The inferred APInt bitwidth must match the storage width of the IR type.
+  unsigned storageWidth = ConstantIntRanges::getStorageBitwidth(type);
+  if (storageWidth != 0 && maybeConstValue->getBitWidth() != storageWidth)
+    return std::nullopt;
+  return maybeConstValue;
+}
+
 static void copyIntegerRange(DataFlowSolver &solver, Value oldVal,
                              Value newVal) {
   auto *oldState = solver.lookupState<IntegerValueRangeLattice>(oldVal);
@@ -66,21 +87,12 @@ LogicalResult maybeReplaceWithConstant(DataFlowSolver &solver,
                                        RewriterBase &rewriter, Value value) {
   if (value.use_empty())
     return failure();
-  std::optional<APInt> maybeConstValue = getMaybeConstantValue(solver, value);
-  if (!maybeConstValue.has_value())
+  std::optional<APInt> maybeConstValue =
+      getMaterializableConstantValue(solver, value);
+  if (!maybeConstValue)
     return failure();
 
   Type type = value.getType();
-  // If the type or element type is non-integral, the attribute constructor
-  // will crash, so eagerly check for an integer type to avoid this.
-  if (!getElementTypeOrSelf(type).isIntOrIndex())
-    return failure();
-
-  // Bail out if the inferred APInt bitwidth does not match the storage width
-  // of the IR type; IntegerAttr::get would assert otherwise.
-  unsigned storageWidth = ConstantIntRanges::getStorageBitwidth(type);
-  if (storageWidth != 0 && maybeConstValue->getBitWidth() != storageWidth)
-    return failure();
 
   Location loc = value.getLoc();
   Operation *maybeDefiningOp = value.getDefiningOp();
@@ -129,10 +141,9 @@ protected:
   DataFlowSolver &s;
 };
 
-/// Rewrite any results of `op` that were inferred to be constant integers to
-/// and replace their uses with that constant. Return success() if all results
-/// where thus replaced and the operation is erased. Also replace any block
-/// arguments with their constant values.
+/// Replace uses of `op`'s results and region block arguments inferred to be
+/// constant with materialized constants. Erase `op` if replacing its results
+/// leaves it trivially dead, and return success if any value was replaced.
 struct MaterializeKnownConstantValues : public RewritePattern {
   MaterializeKnownConstantValues(MLIRContext *context, DataFlowSolver &s)
       : RewritePattern::RewritePattern(Pattern::MatchAnyOpTypeTag(),
@@ -144,43 +155,14 @@ struct MaterializeKnownConstantValues : public RewritePattern {
     if (matchPattern(op, m_Constant()))
       return failure();
 
-    // We need to check isIntOrIndex() and APInt bitwidth compatibility here
-    // as well to avoid infinite loops in the greedy pattern rewriter. If we
-    // only check in maybeReplaceWithConstant, this lambda might still return
-    // true for values that cannot be materialized, causing the pattern to
-    // match and claim success without making any changes, leading to
-    // non-convergence.
-    auto needsReplacing = [&](Value v) {
-      if (!getElementTypeOrSelf(v.getType()).isIntOrIndex())
-        return false;
-      std::optional<APInt> maybeConstValue = getMaybeConstantValue(solver, v);
-      if (!maybeConstValue.has_value() || v.use_empty())
-        return false;
-      unsigned storageWidth =
-          ConstantIntRanges::getStorageBitwidth(v.getType());
-      return storageWidth == 0 ||
-             maybeConstValue->getBitWidth() == storageWidth;
-    };
-    bool hasConstantResults = llvm::any_of(op->getResults(), needsReplacing);
-    if (op->getNumRegions() == 0)
-      if (!hasConstantResults)
-        return failure();
-    bool hasConstantRegionArgs = false;
-    for (Region &region : op->getRegions()) {
-      for (Block &block : region.getBlocks()) {
-        hasConstantRegionArgs |=
-            llvm::any_of(block.getArguments(), needsReplacing);
-      }
-    }
-    if (!hasConstantResults && !hasConstantRegionArgs)
-      return failure();
-
+    bool replacedAny = false;
     bool replacedAll = (op->getNumResults() != 0);
-    for (Value v : op->getResults())
-      replacedAll &=
-          (succeeded(maybeReplaceWithConstant(solver, rewriter, v)) ||
-           v.use_empty());
-    if (replacedAll && isOpTriviallyDead(op)) {
+    for (Value v : op->getResults()) {
+      bool replaced = succeeded(maybeReplaceWithConstant(solver, rewriter, v));
+      replacedAny |= replaced;
+      replacedAll &= (replaced || v.use_empty());
+    }
+    if (replacedAny && replacedAll && isOpTriviallyDead(op)) {
       rewriter.eraseOp(op);
       return success();
     }
@@ -190,12 +172,13 @@ struct MaterializeKnownConstantValues : public RewritePattern {
       for (Block &block : region.getBlocks()) {
         rewriter.setInsertionPointToStart(&block);
         for (BlockArgument &arg : block.getArguments()) {
-          (void)maybeReplaceWithConstant(solver, rewriter, arg);
+          replacedAny |=
+              succeeded(maybeReplaceWithConstant(solver, rewriter, arg));
         }
       }
     }
 
-    return success();
+    return success(replacedAny);
   }
 
 private:
@@ -211,23 +194,31 @@ struct DeleteTrivialRem : public OpRewritePattern<RemOp> {
                                 PatternRewriter &rewriter) const override {
     Value lhs = op.getOperand(0);
     Value rhs = op.getOperand(1);
-    auto maybeModulus = getConstantIntValue(rhs);
-    if (!maybeModulus.has_value())
+    // TODO: Support index types once integer range inference can use the target
+    // index bitwidth, e.g. from DLTI.
+    if (isa<IndexType>(getElementTypeOrSelf(lhs.getType())))
       return failure();
-    int64_t modulus = *maybeModulus;
-    if (modulus <= 0)
+    APInt modulus;
+    bool isUnsigned = isa<RemUIOp>(op);
+    // Any nonzero bit pattern is a valid unsigned modulus. Keep the existing
+    // positive-modulus restriction for signed remainder.
+    if (!matchPattern(rhs, m_ConstantInt(&modulus)) || modulus.isZero() ||
+        (!isUnsigned && modulus.isNegative()))
       return failure();
     auto *maybeLhsRange = solver.lookupState<IntegerValueRangeLattice>(lhs);
     if (!maybeLhsRange || maybeLhsRange->getValue().isUninitialized())
       return failure();
     const ConstantIntRanges &lhsRange = maybeLhsRange->getValue().getValue();
-    const APInt &min = isa<RemUIOp>(op) ? lhsRange.umin() : lhsRange.smin();
-    const APInt &max = isa<RemUIOp>(op) ? lhsRange.umax() : lhsRange.smax();
-    // The minima and maxima here are given as closed ranges, we must be
-    // strictly less than the modulus.
-    if (min.isNegative() || min.uge(modulus))
+    const APInt &min = isUnsigned ? lhsRange.umin() : lhsRange.smin();
+    const APInt &max = isUnsigned ? lhsRange.umax() : lhsRange.smax();
+    if (min.getBitWidth() != modulus.getBitWidth() ||
+        max.getBitWidth() != modulus.getBitWidth())
       return failure();
-    if (max.isNegative() || max.uge(modulus))
+    // The minima and maxima here are given as closed ranges, we must be
+    // non-negative for signed remainder and strictly less than the modulus.
+    if ((!isUnsigned && min.isNegative()) || min.uge(modulus))
+      return failure();
+    if ((!isUnsigned && max.isNegative()) || max.uge(modulus))
       return failure();
     if (!min.ule(max))
       return failure();
@@ -352,7 +343,7 @@ struct NarrowElementwise final : OpTraitRewritePattern<OpTrait::Elementwise> {
                     ArrayRef<unsigned> target)
       : OpTraitRewritePattern(context), solver(s), targetBitwidths(target) {}
 
-  using OpTraitRewritePattern::OpTraitRewritePattern;
+  using Base::Base;
   LogicalResult matchAndRewrite(Operation *op,
                                 PatternRewriter &rewriter) const override {
     if (op->getNumResults() == 0)
@@ -383,14 +374,15 @@ struct NarrowElementwise final : OpTraitRewritePattern<OpTrait::Elementwise> {
         if (castKind == CastKind::None)
           break;
       }
-      // For operations that explicitly treat the values as signed, we should
-      // only do signed casts, if those are deemed possible as such based on the
-      // value range.
+      // Constrain the cast kind to preserve the interpretation required by the
+      // operation.
       auto castKindForOp =
           llvm::TypeSwitch<Operation *, CastKind>(op)
               .Case<arith::DivSIOp, arith::CeilDivSIOp, arith::FloorDivSIOp,
                     arith::RemSIOp, arith::MaxSIOp, arith::MinSIOp,
                     arith::ShRSIOp>([](auto) { return CastKind::Signed; })
+              .Case<arith::DivUIOp, arith::CeilDivUIOp, arith::RemUIOp,
+                    arith::ShRUIOp>([](auto) { return CastKind::Unsigned; })
               .Default(CastKind::Both);
       castKind = mergeCastKinds(castKind, castKindForOp);
       if (castKind == CastKind::None)
@@ -420,6 +412,19 @@ struct NarrowElementwise final : OpTraitRewritePattern<OpTrait::Elementwise> {
       rewriter.modifyOpInPlace(newOp, [&]() {
         for (OpResult res : newOp->getResults()) {
           res.setType(targetType);
+        }
+        // Retain an overflow flag only when the casts preserve operand and
+        // result values in the flag's signed or unsigned interpretation.
+        if (auto overflowOp =
+                dyn_cast<arith::ArithIntegerOverflowFlagsInterface>(newOp)) {
+          auto flags = overflowOp.getOverflowAttr().getValue();
+          if (castKind == CastKind::Unsigned)
+            flags = bitEnumClear(flags, IntegerOverflowFlags::nsw);
+          else if (castKind == CastKind::Signed)
+            flags = bitEnumClear(flags, IntegerOverflowFlags::nuw);
+          newOp->setAttr(
+              overflowOp.getIntegerOverflowAttrName(),
+              IntegerOverflowFlagsAttr::get(rewriter.getContext(), flags));
         }
       });
       SmallVector<Value> newResults;

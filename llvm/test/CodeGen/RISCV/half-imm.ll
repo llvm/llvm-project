@@ -87,7 +87,7 @@ define half @half_imm_op(half %a) nounwind {
   ret half %1
 }
 
-define half @half_positive_zero(ptr %pf) nounwind {
+define half @half_positive_zero() nounwind {
 ; CHECK-LABEL: half_positive_zero:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    fmv.h.x fa0, zero
@@ -110,7 +110,7 @@ define half @half_positive_zero(ptr %pf) nounwind {
   ret half 0.0
 }
 
-define half @half_negative_zero(ptr %pf) nounwind {
+define half @half_negative_zero() nounwind {
 ; CHECK-LABEL: half_negative_zero:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    lui a0, 1048568
@@ -133,4 +133,46 @@ define half @half_negative_zero(ptr %pf) nounwind {
 ; CHECKIZHINXMIN-NEXT:    lui a0, 1048568
 ; CHECKIZHINXMIN-NEXT:    ret
   ret half -0.0
+}
+
+define half @poison() nounwind {
+; CHECK-LABEL: poison:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    fmv.h.x fa0, zero
+; CHECK-NEXT:    ret
+;
+; CHECKIZHINX-LABEL: poison:
+; CHECKIZHINX:       # %bb.0:
+; CHECKIZHINX-NEXT:    ret
+;
+; CHECKIZFHMIN-LABEL: poison:
+; CHECKIZFHMIN:       # %bb.0:
+; CHECKIZFHMIN-NEXT:    fmv.h.x fa0, zero
+; CHECKIZFHMIN-NEXT:    ret
+;
+; CHECKIZHINXMIN-LABEL: poison:
+; CHECKIZHINXMIN:       # %bb.0:
+; CHECKIZHINXMIN-NEXT:    ret
+  ret half poison
+}
+
+define half @undef() nounwind {
+; CHECK-LABEL: undef:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    fmv.h.x fa0, zero
+; CHECK-NEXT:    ret
+;
+; CHECKIZHINX-LABEL: undef:
+; CHECKIZHINX:       # %bb.0:
+; CHECKIZHINX-NEXT:    ret
+;
+; CHECKIZFHMIN-LABEL: undef:
+; CHECKIZFHMIN:       # %bb.0:
+; CHECKIZFHMIN-NEXT:    fmv.h.x fa0, zero
+; CHECKIZFHMIN-NEXT:    ret
+;
+; CHECKIZHINXMIN-LABEL: undef:
+; CHECKIZHINXMIN:       # %bb.0:
+; CHECKIZHINXMIN-NEXT:    ret
+  ret half undef
 }

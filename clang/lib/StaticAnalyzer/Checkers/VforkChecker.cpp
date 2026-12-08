@@ -118,12 +118,12 @@ bool VforkChecker::isCallExplicitelyAllowed(const IdentifierInfo *II,
       VforkAllowlist.insert(&AC.Idents.get(*id));
   }
 
-  return VforkAllowlist.count(II);
+  return VforkAllowlist.contains(II);
 }
 
 void VforkChecker::reportBug(const char *What, CheckerContext &C,
                              const char *Details) const {
-  if (ExplodedNode *N = C.generateErrorNode(C.getState())) {
+  if (ExplodedNode *N = C.addSink(C.getState())) {
     SmallString<256> buf;
     llvm::raw_svector_ostream os(buf);
 

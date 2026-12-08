@@ -867,13 +867,13 @@
 // RUN:   -o - | FileCheck --check-prefix=CHECK-ZHINXMIN-EXT %s
 // CHECK-ZHINXMIN-EXT: __riscv_zhinxmin 1000000{{$}}
 
-// RUN: %clang --target=riscv32 -menable-experimental-extensions \
-// RUN:   -march=rv32i_zibi0p1 -E -dM %s \
+// RUN: %clang --target=riscv32-unknown-linux-gnu \
+// RUN:   -march=rv32izibi1p0 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-ZIBI-EXT %s
-// RUN: %clang --target=riscv64 -menable-experimental-extensions \
-// RUN:   -march=rv64i_zibi0p1 -E -dM %s \
+// RUN: %clang --target=riscv64-unknown-linux-gnu \
+// RUN:   -march=rv64izibi1p0 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-ZIBI-EXT %s
-// CHECK-ZIBI-EXT: __riscv_zibi
+// CHECK-ZIBI-EXT: __riscv_zibi 1000000{{$}}
 
 // RUN: %clang --target=riscv32-unknown-linux-gnu \
 // RUN:   -march=rv32izic64b -E -dM %s \
@@ -1339,21 +1339,21 @@
 // CHECK-SMCNTRPMF-EXT: __riscv_smcntrpmf  1000000{{$}}
 
 // RUN: %clang --target=riscv32 -menable-experimental-extensions \
-// RUN:   -march=rv32i_smcsps0p20 -E -dM %s \
+// RUN:   -march=rv32i_smcsps0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SMCSPS-EXT %s
 // RUN: %clang --target=riscv64 -menable-experimental-extensions \
-// RUN:   -march=rv64i_smcsps0p20 -E -dM %s \
+// RUN:   -march=rv64i_smcsps0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SMCSPS-EXT %s
-// CHECK-SMCSPS-EXT: __riscv_smcsps 20000{{$}}
+// CHECK-SMCSPS-EXT: __riscv_smcsps 21000{{$}}
 
 // RUN: %clang --target=riscv32 -menable-experimental-extensions \
-// RUN:   -march=rv32i_sscsps0p20 -E -dM %s \
+// RUN:   -march=rv32i_sscsps0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SSCSPS-EXT %s
 // RUN: %clang --target=riscv64 -menable-experimental-extensions \
-// RUN:   -march=rv64i_sscsps0p20 -E -dM %s \
+// RUN:   -march=rv64i_sscsps0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SSCSPS-EXT %s
-// CHECK-SSCSPS-EXT: __riscv_smcsps 20000{{$}}
-// CHECK-SSCSPS-EXT: __riscv_sscsps 20000{{$}}
+// CHECK-SSCSPS-EXT: __riscv_smcsps 21000{{$}}
+// CHECK-SSCSPS-EXT: __riscv_sscsps 21000{{$}}
 
 // RUN: %clang --target=riscv32 \
 // RUN:   -march=rv32ismcsrind1p0 -E -dM %s \
@@ -1442,96 +1442,96 @@
 // CHECK-SMEPMP-EXT: __riscv_smepmp  1000000{{$}}
 
 // RUN: %clang --target=riscv32 -menable-experimental-extensions \
-// RUN:   -march=rv32i_smidctrl0p20 -E -dM %s \
+// RUN:   -march=rv32i_smidctrl0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SMIDCTRL-EXT %s
 // RUN: %clang --target=riscv64 -menable-experimental-extensions \
-// RUN:   -march=rv64i_smidctrl0p20 -E -dM %s \
+// RUN:   -march=rv64i_smidctrl0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SMIDCTRL-EXT %s
 // CHECK-SMIDCTRL-EXT: __riscv_smaia 1000000{{$}}
 // CHECK-SMIDCTRL-EXT: __riscv_smcsrind 1000000{{$}}
-// CHECK-SMIDCTRL-EXT: __riscv_smidctrl 20000{{$}}
+// CHECK-SMIDCTRL-EXT: __riscv_smidctrl 21000{{$}}
 
 // RUN: %clang --target=riscv32 -menable-experimental-extensions \
-// RUN:   -march=rv32i_ssidctrl0p20 -E -dM %s \
+// RUN:   -march=rv32i_ssidctrl0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SSIDCTRL-EXT %s
 // RUN: %clang --target=riscv64 -menable-experimental-extensions \
-// RUN:   -march=rv64i_ssidctrl0p20 -E -dM %s \
+// RUN:   -march=rv64i_ssidctrl0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SSIDCTRL-EXT %s
 // CHECK-SSIDCTRL-EXT: __riscv_ssaia 1000000{{$}}
 // CHECK-SSIDCTRL-EXT: __riscv_sscsrind 1000000{{$}}
-// CHECK-SSIDCTRL-EXT: __riscv_ssidctrl 20000{{$}}
+// CHECK-SSIDCTRL-EXT: __riscv_ssidctrl 21000{{$}}
 
 // RUN: %clang --target=riscv32 -menable-experimental-extensions \
-// RUN:   -march=rv32i_smijt0p20 -E -dM %s \
+// RUN:   -march=rv32i_smijt0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SMIJT-EXT %s
 // RUN: %clang --target=riscv64 -menable-experimental-extensions \
-// RUN:   -march=rv64i_smijt0p20 -E -dM %s \
+// RUN:   -march=rv64i_smijt0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SMIJT-EXT %s
-// CHECK-SMIJT-EXT: __riscv_smijt 20000{{$}}
+// CHECK-SMIJT-EXT: __riscv_smijt 21000{{$}}
 
 // RUN: %clang --target=riscv32 -menable-experimental-extensions \
-// RUN:   -march=rv32i_ssijt0p20 -E -dM %s \
+// RUN:   -march=rv32i_ssijt0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SSIJT-EXT %s
 // RUN: %clang --target=riscv64 -menable-experimental-extensions \
-// RUN:   -march=rv64i_ssijt0p20 -E -dM %s \
+// RUN:   -march=rv64i_ssijt0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SSIJT-EXT %s
-// CHECK-SSIJT-EXT: __riscv_ssijt 20000{{$}}
+// CHECK-SSIJT-EXT: __riscv_ssijt 21000{{$}}
 
 // RUN: %clang --target=riscv32 -menable-experimental-extensions \
-// RUN:   -march=rv32i_smehv0p20 -E -dM %s \
+// RUN:   -march=rv32i_smehv0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SMEHV-EXT %s
 // RUN: %clang --target=riscv64 -menable-experimental-extensions \
-// RUN:   -march=rv64i_smehv0p20 -E -dM %s \
+// RUN:   -march=rv64i_smehv0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SMEHV-EXT %s
-// CHECK-SMEHV-EXT: __riscv_smehv 20000{{$}}
-// CHECK-SMEHV-EXT: __riscv_smijt 20000{{$}}
+// CHECK-SMEHV-EXT: __riscv_smehv 21000{{$}}
+// CHECK-SMEHV-EXT: __riscv_smijt 21000{{$}}
 
 // RUN: %clang --target=riscv32 -menable-experimental-extensions \
-// RUN:   -march=rv32i_ssehv0p20 -E -dM %s \
+// RUN:   -march=rv32i_ssehv0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SSEHV-EXT %s
 // RUN: %clang --target=riscv64 -menable-experimental-extensions \
-// RUN:   -march=rv64i_ssehv0p20 -E -dM %s \
+// RUN:   -march=rv64i_ssehv0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SSEHV-EXT %s
-// CHECK-SSEHV-EXT: __riscv_ssehv 20000{{$}}
-// CHECK-SSEHV-EXT: __riscv_ssijt 20000{{$}}
+// CHECK-SSEHV-EXT: __riscv_ssehv 21000{{$}}
+// CHECK-SSEHV-EXT: __riscv_ssijt 21000{{$}}
 
 // RUN: %clang --target=riscv32 -menable-experimental-extensions \
-// RUN:   -march=rv32i_smip0p20 -E -dM %s \
+// RUN:   -march=rv32i_smip0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SMIP-EXT %s
 // RUN: %clang --target=riscv64 -menable-experimental-extensions \
-// RUN:   -march=rv64i_smip0p20 -E -dM %s \
+// RUN:   -march=rv64i_smip0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SMIP-EXT %s
-// CHECK-SMIP-EXT: __riscv_smip 20000{{$}}
+// CHECK-SMIP-EXT: __riscv_smip 21000{{$}}
 
 // RUN: %clang --target=riscv32 -menable-experimental-extensions \
-// RUN:   -march=rv32i_ssip0p20 -E -dM %s \
+// RUN:   -march=rv32i_ssip0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SSIP-EXT %s
 // RUN: %clang --target=riscv64 -menable-experimental-extensions \
-// RUN:   -march=rv64i_ssip0p20 -E -dM %s \
+// RUN:   -march=rv64i_ssip0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SSIP-EXT %s
-// CHECK-SSIP-EXT: __riscv_ssip 20000{{$}}
+// CHECK-SSIP-EXT: __riscv_ssip 21000{{$}}
 
 // RUN: %clang --target=riscv32 -menable-experimental-extensions \
-// RUN:   -march=rv32i_smnip0p20 -E -dM %s \
+// RUN:   -march=rv32i_smnip0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SMNIP-EXT %s
 // RUN: %clang --target=riscv64 -menable-experimental-extensions \
-// RUN:   -march=rv64i_smnip0p20 -E -dM %s \
+// RUN:   -march=rv64i_smnip0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SMNIP-EXT %s
 // CHECK-SMNIP-EXT: __riscv_smaia 1000000{{$}}
 // CHECK-SMNIP-EXT: __riscv_smcsrind 1000000{{$}}
-// CHECK-SMNIP-EXT: __riscv_smidctrl 20000{{$}}
-// CHECK-SMNIP-EXT: __riscv_smnip 20000{{$}}
+// CHECK-SMNIP-EXT: __riscv_smidctrl 21000{{$}}
+// CHECK-SMNIP-EXT: __riscv_smnip 21000{{$}}
 
 // RUN: %clang --target=riscv32 -menable-experimental-extensions \
-// RUN:   -march=rv32i_ssnip0p20 -E -dM %s \
+// RUN:   -march=rv32i_ssnip0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SSNIP-EXT %s
 // RUN: %clang --target=riscv64 -menable-experimental-extensions \
-// RUN:   -march=rv64i_ssnip0p20 -E -dM %s \
+// RUN:   -march=rv64i_ssnip0p21 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SSNIP-EXT %s
 // CHECK-SSNIP-EXT: __riscv_ssaia 1000000{{$}}
 // CHECK-SSNIP-EXT: __riscv_sscsrind 1000000{{$}}
-// CHECK-SSNIP-EXT: __riscv_ssidctrl 20000{{$}}
-// CHECK-SSNIP-EXT: __riscv_ssnip 20000{{$}}
+// CHECK-SSNIP-EXT: __riscv_ssidctrl 21000{{$}}
+// CHECK-SSNIP-EXT: __riscv_ssnip 21000{{$}}
 
 // RUN: %clang --target=riscv32 -menable-experimental-extensions \
 // RUN: -march=rv32ismpmpmt0p6 -x c -E -dM %s \
@@ -1799,12 +1799,12 @@
 // CHECK-ZVFBFA-EXT: __riscv_zvfbfa 1000{{$}}
 
 // RUN: %clang --target=riscv32 -menable-experimental-extensions \
-// RUN:   -march=rv32ifzvfofp8min0p2 -E -dM %s \
+// RUN:   -march=rv32ifzvfofp8min0p9 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-ZVFOFP8MIN-EXT %s
 // RUN: %clang --target=riscv64 -menable-experimental-extensions \
-// RUN:   -march=rv64ifzvfofp8min0p2 -E -dM %s \
+// RUN:   -march=rv64ifzvfofp8min0p9 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-ZVFOFP8MIN-EXT %s
-// CHECK-ZVFOFP8MIN-EXT: __riscv_zvfofp8min 2000{{$}}
+// CHECK-ZVFOFP8MIN-EXT: __riscv_zvfofp8min 9000{{$}}
 
 // RUN: %clang --target=riscv32 -menable-experimental-extensions \
 // RUN:   -march=rv32i_zve32x_zvbc32e0p7 -E -dM %s \
@@ -1879,12 +1879,12 @@
 // CHECK-ZVFWDOTA16BF-EXT: __riscv_zvfwdota16bf 2000{{$}}
 
 // RUN: %clang --target=riscv32 -menable-experimental-extensions \
-// RUN:   -march=rv32i_zve32x_zvzip0p1 -E -dM %s \
-// RUN:   -o - | FileCheck --check-prefix=CHECK-ZVZVIP-EXT %s
+// RUN:   -march=rv32i_zve32x_zvzip0p3 -E -dM %s \
+// RUN:   -o - | FileCheck --check-prefix=CHECK-ZVZIP-EXT %s
 // RUN: %clang --target=riscv64 -menable-experimental-extensions \
-// RUN:   -march=rv64i_zve32x_zvzip0p1 -E -dM %s \
-// RUN:   -o - | FileCheck --check-prefix=CHECK-ZVZVIP-EXT %s
-// CHECK-ZVZVIP-EXT: __riscv_zvzip 1000{{$}}
+// RUN:   -march=rv64i_zve32x_zvzip0p3 -E -dM %s \
+// RUN:   -o - | FileCheck --check-prefix=CHECK-ZVZIP-EXT %s
+// CHECK-ZVZIP-EXT: __riscv_zvzip 3000{{$}}
 
 // RUN: %clang -target riscv32 -menable-experimental-extensions \
 // RUN:   -march=rv32izicfiss1p0 -E -dM %s \

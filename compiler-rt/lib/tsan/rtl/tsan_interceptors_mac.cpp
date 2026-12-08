@@ -20,6 +20,7 @@
 #  include <os/lock.h>
 #  include <sys/ucontext.h>
 
+#  include "BlocksRuntime/Block.h"
 #  include "interception/interception.h"
 #  include "sanitizer_common/sanitizer_addrhashmap.h"
 #  include "tsan_interceptors.h"
@@ -274,14 +275,26 @@ TSAN_INTERCEPTOR(void, os_lock_unlock, void *lock) {
   REAL(os_lock_unlock)(lock);
 }
 
+// With ignore_noninstrumented_modules=0 the user asked us not to treat
+// uninstrumented code differently, so every caller counts as instrumented.
+static bool IsCalledFromInstrumentedCode(uptr caller_pc) {
+  return !flags()->ignore_noninstrumented_modules ||
+         libignore()->IsPcInstrumented(caller_pc);
+}
+
 TSAN_INTERCEPTOR(void, os_unfair_lock_lock, os_unfair_lock_t lock) {
   if (!cur_thread()->is_inited || cur_thread()->is_dead) {
     return REAL(os_unfair_lock_lock)(lock);
   }
   SCOPED_TSAN_INTERCEPTOR(os_unfair_lock_lock, lock);
-  MutexPreLock(thr, pc, (uptr)lock);
-  REAL(os_unfair_lock_lock)(lock);
-  MutexPostLock(thr, pc, (uptr)lock);
+  if (IsCalledFromInstrumentedCode(GET_CALLER_PC())) {
+    MutexPreLock(thr, pc, (uptr)lock);
+    REAL(os_unfair_lock_lock)(lock);
+    MutexPostLock(thr, pc, (uptr)lock);
+  } else {
+    REAL(os_unfair_lock_lock)(lock);
+    Acquire(thr, pc, (uptr)lock);
+  }
 }
 
 // os_unfair_lock_lock_with_flags was introduced in macOS 15
@@ -297,9 +310,22 @@ TSAN_INTERCEPTOR(void, os_unfair_lock_lock_with_flags, os_unfair_lock_t lock,
     return REAL(os_unfair_lock_lock_with_flags)(lock, flags);
   }
   SCOPED_TSAN_INTERCEPTOR(os_unfair_lock_lock_with_flags, lock, flags);
-  MutexPreLock(thr, pc, (uptr)lock);
-  REAL(os_unfair_lock_lock_with_flags)(lock, flags);
-  MutexPostLock(thr, pc, (uptr)lock);
+#    if SANITIZER_IOSSIM
+  // Sometimes this call is forwarded to lock_with_options, which we also
+  // intercept. Avoid the confusion by ignoring interceptors temporarily.
+  cur_thread()->ignore_interceptors++;
+#    endif
+  if (IsCalledFromInstrumentedCode(GET_CALLER_PC())) {
+    MutexPreLock(thr, pc, (uptr)lock);
+    REAL(os_unfair_lock_lock_with_flags)(lock, flags);
+    MutexPostLock(thr, pc, (uptr)lock);
+  } else {
+    REAL(os_unfair_lock_lock_with_flags)(lock, flags);
+    Acquire(thr, pc, (uptr)lock);
+  }
+#    if SANITIZER_IOSSIM
+  cur_thread()->ignore_interceptors--;
+#    endif
 }
 #    pragma clang diagnostic pop
 #  endif
@@ -310,9 +336,14 @@ TSAN_INTERCEPTOR(void, os_unfair_lock_lock_with_options, os_unfair_lock_t lock,
     return REAL(os_unfair_lock_lock_with_options)(lock, options);
   }
   SCOPED_TSAN_INTERCEPTOR(os_unfair_lock_lock_with_options, lock, options);
-  MutexPreLock(thr, pc, (uptr)lock);
-  REAL(os_unfair_lock_lock_with_options)(lock, options);
-  MutexPostLock(thr, pc, (uptr)lock);
+  if (IsCalledFromInstrumentedCode(GET_CALLER_PC())) {
+    MutexPreLock(thr, pc, (uptr)lock);
+    REAL(os_unfair_lock_lock_with_options)(lock, options);
+    MutexPostLock(thr, pc, (uptr)lock);
+  } else {
+    REAL(os_unfair_lock_lock_with_options)(lock, options);
+    Acquire(thr, pc, (uptr)lock);
+  }
 }
 
 TSAN_INTERCEPTOR(bool, os_unfair_lock_trylock, os_unfair_lock_t lock) {
@@ -321,8 +352,12 @@ TSAN_INTERCEPTOR(bool, os_unfair_lock_trylock, os_unfair_lock_t lock) {
   }
   SCOPED_TSAN_INTERCEPTOR(os_unfair_lock_trylock, lock);
   bool result = REAL(os_unfair_lock_trylock)(lock);
-  if (result)
-    MutexPostLock(thr, pc, (uptr)lock, MutexFlagTryLock);
+  if (result) {
+    if (IsCalledFromInstrumentedCode(GET_CALLER_PC()))
+      MutexPostLock(thr, pc, (uptr)lock, MutexFlagTryLock);
+    else
+      Acquire(thr, pc, (uptr)lock);
+  }
   return result;
 }
 
@@ -331,7 +366,17 @@ TSAN_INTERCEPTOR(void, os_unfair_lock_unlock, os_unfair_lock_t lock) {
     return REAL(os_unfair_lock_unlock)(lock);
   }
   SCOPED_TSAN_INTERCEPTOR(os_unfair_lock_unlock, lock);
-  MutexUnlock(thr, pc, (uptr)lock);
+
+  // Some system libraries take locks in a manner that is opaque to TSan. The
+  // deadlock detector will then report 'unlock of an unlocked mutex'. If TSan
+  // was not aware of this lock being taken, then don't report it to the
+  // deadlock detector - instead just mark it as a Release.
+  SyncVar* s = ctx->metamap.GetSyncIfExists((uptr)lock);
+  bool lock_held_by_current_thread = s && s->owner_tid == cur_thread()->tid;
+  if (lock_held_by_current_thread)
+    MutexUnlock(thr, pc, (uptr)lock);
+  else
+    Release(thr, pc, (uptr)lock);
   REAL(os_unfair_lock_unlock)(lock);
 }
 
@@ -341,29 +386,31 @@ TSAN_INTERCEPTOR(void, xpc_connection_set_event_handler,
                  xpc_connection_t connection, xpc_handler_t handler) {
   SCOPED_TSAN_INTERCEPTOR(xpc_connection_set_event_handler, connection,
                           handler);
-  Release(thr, pc, (uptr)connection);
-  xpc_handler_t new_handler = ^(xpc_object_t object) {
+  xpc_handler_t new_handler = Block_copy(^(xpc_object_t object) {
     {
       SCOPED_INTERCEPTOR_RAW(xpc_connection_set_event_handler);
       Acquire(thr, pc, (uptr)connection);
     }
     handler(object);
-  };
+  });
+  Release(thr, pc, (uptr)connection);
   REAL(xpc_connection_set_event_handler)(connection, new_handler);
+  Block_release(new_handler);
 }
 
 TSAN_INTERCEPTOR(void, xpc_connection_send_barrier, xpc_connection_t connection,
                  dispatch_block_t barrier) {
   SCOPED_TSAN_INTERCEPTOR(xpc_connection_send_barrier, connection, barrier);
-  Release(thr, pc, (uptr)connection);
-  dispatch_block_t new_barrier = ^() {
+  dispatch_block_t new_barrier = Block_copy(^() {
     {
       SCOPED_INTERCEPTOR_RAW(xpc_connection_send_barrier);
       Acquire(thr, pc, (uptr)connection);
     }
     barrier();
-  };
+  });
+  Release(thr, pc, (uptr)connection);
   REAL(xpc_connection_send_barrier)(connection, new_barrier);
+  Block_release(new_barrier);
 }
 
 TSAN_INTERCEPTOR(void, xpc_connection_send_message_with_reply,
@@ -371,16 +418,17 @@ TSAN_INTERCEPTOR(void, xpc_connection_send_message_with_reply,
                  dispatch_queue_t replyq, xpc_handler_t handler) {
   SCOPED_TSAN_INTERCEPTOR(xpc_connection_send_message_with_reply, connection,
                           message, replyq, handler);
-  Release(thr, pc, (uptr)connection);
-  xpc_handler_t new_handler = ^(xpc_object_t object) {
+  xpc_handler_t new_handler = Block_copy(^(xpc_object_t object) {
     {
       SCOPED_INTERCEPTOR_RAW(xpc_connection_send_message_with_reply);
       Acquire(thr, pc, (uptr)connection);
     }
     handler(object);
-  };
+  });
+  Release(thr, pc, (uptr)connection);
   REAL(xpc_connection_send_message_with_reply)
   (connection, message, replyq, new_handler);
+  Block_release(new_handler);
 }
 
 TSAN_INTERCEPTOR(void, xpc_connection_cancel, xpc_connection_t connection) {
@@ -436,7 +484,13 @@ TSAN_INTERCEPTOR(int, objc_sync_enter, id obj) {
   MutexPreLock(thr, pc, addr, MutexFlagWriteReentrant);
   int result = REAL(objc_sync_enter)(obj);
   CHECK_EQ(result, OBJC_SYNC_SUCCESS);
+  // MutexPostLock first records a 1-byte read access to addr, before doing
+  // clock.Acquire on addr. This read 'races' with writes reported by
+  // Foundation via calls to `__tsan_external_write`; suppress to avoid false
+  // positives.
+  ThreadIgnoreBegin(thr, 0);
   MutexPostLock(thr, pc, addr, MutexFlagWriteReentrant);
+  ThreadIgnoreEnd(thr);
   return result;
 }
 

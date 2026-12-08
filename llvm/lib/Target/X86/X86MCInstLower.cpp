@@ -26,14 +26,15 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/BinaryFormat/ELF.h"
 #include "llvm/CodeGen/MachineBranchProbabilityInfo.h"
 #include "llvm/CodeGen/MachineConstantPool.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineModuleInfoImpls.h"
 #include "llvm/CodeGen/MachineOperand.h"
 #include "llvm/CodeGen/StackMaps.h"
-#include "llvm/CodeGen/WinEHFuncInfo.h"
 #include "llvm/IR/DataLayout.h"
+#include "llvm/IR/Function.h"
 #include "llvm/IR/GlobalValue.h"
 #include "llvm/IR/Mangler.h"
 #include "llvm/MC/MCAsmInfo.h"
@@ -44,9 +45,11 @@
 #include "llvm/MC/MCInst.h"
 #include "llvm/MC/MCInstBuilder.h"
 #include "llvm/MC/MCSection.h"
+#include "llvm/MC/MCSectionELF.h"
 #include "llvm/MC/MCStreamer.h"
 #include "llvm/MC/MCSymbol.h"
 #include "llvm/MC/TargetRegistry.h"
+#include "llvm/Support/ErrorHandling.h"
 #include "llvm/Target/TargetLoweringObjectFile.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/Transforms/CFGuard.h"
@@ -55,14 +58,6 @@
 #include <string>
 
 using namespace llvm;
-
-static cl::opt<bool> EnableBranchHint("enable-branch-hint",
-                                      cl::desc("Enable branch hint."),
-                                      cl::init(false), cl::Hidden);
-static cl::opt<unsigned> BranchHintProbabilityThreshold(
-    "branch-hint-probability-threshold",
-    cl::desc("The probability threshold of enabling branch hint."),
-    cl::init(50), cl::Hidden);
 
 namespace {
 
@@ -669,9 +664,8 @@ static unsigned emitNop(MCStreamer &OS, unsigned NumBytes,
   // target cpu.  15-bytes is the longest single NOP instruction, but some
   // platforms can't decode the longest forms efficiently.
   unsigned MaxNopLength = 1;
+  unsigned BaseReg = X86::RAX;
   if (Subtarget->is64Bit()) {
-    // FIXME: We can use NOOPL on 32-bit targets with FeatureNOPL, but the
-    // IndexReg/BaseReg below need to be updated.
     if (Subtarget->hasFeature(X86::TuningFast7ByteNOP))
       MaxNopLength = 7;
     else if (Subtarget->hasFeature(X86::TuningFast15ByteNOP))
@@ -680,16 +674,18 @@ static unsigned emitNop(MCStreamer &OS, unsigned NumBytes,
       MaxNopLength = 11;
     else
       MaxNopLength = 10;
-  } if (Subtarget->is32Bit())
+  } else if (Subtarget->is32Bit() && Subtarget->hasFeature(X86::FeatureNOPL)) {
+    BaseReg = X86::EAX;
+    MaxNopLength = 10;
+  } else if (Subtarget->is32Bit())
     MaxNopLength = 2;
 
   // Cap a single nop emission at the profitable value for the target
   NumBytes = std::min(NumBytes, MaxNopLength);
 
   unsigned NopSize;
-  unsigned Opc, BaseReg, ScaleVal, IndexReg, Displacement, SegmentReg;
+  unsigned Opc, ScaleVal, IndexReg, Displacement, SegmentReg;
   IndexReg = Displacement = SegmentReg = 0;
-  BaseReg = X86::RAX;
   ScaleVal = 1;
   switch (NumBytes) {
   case 0:
@@ -716,13 +712,13 @@ static unsigned emitNop(MCStreamer &OS, unsigned NumBytes,
     NopSize = 5;
     Opc = X86::NOOPL;
     Displacement = 8;
-    IndexReg = X86::RAX;
+    IndexReg = BaseReg;
     break;
   case 6:
     NopSize = 6;
     Opc = X86::NOOPW;
     Displacement = 8;
-    IndexReg = X86::RAX;
+    IndexReg = BaseReg;
     break;
   case 7:
     NopSize = 7;
@@ -733,19 +729,19 @@ static unsigned emitNop(MCStreamer &OS, unsigned NumBytes,
     NopSize = 8;
     Opc = X86::NOOPL;
     Displacement = 512;
-    IndexReg = X86::RAX;
+    IndexReg = BaseReg;
     break;
   case 9:
     NopSize = 9;
     Opc = X86::NOOPW;
     Displacement = 512;
-    IndexReg = X86::RAX;
+    IndexReg = BaseReg;
     break;
   default:
     NopSize = 10;
     Opc = X86::NOOPW;
     Displacement = 512;
-    IndexReg = X86::RAX;
+    IndexReg = BaseReg;
     SegmentReg = X86::CS;
     break;
   }
@@ -841,11 +837,8 @@ void X86AsmPrinter::LowerSTATEPOINT(const MachineInstr &MI,
     CallInst.setOpcode(CallOpcode);
     CallInst.addOperand(CallTargetMCOp);
     OutStreamer->emitInstruction(CallInst, getSubtargetInfo());
-    maybeEmitNopAfterCallForWindowsEH(&MI);
   }
 
-  // Record our statepoint node in the same section used by STACKMAP
-  // and PATCHPOINT
   auto &Ctx = OutStreamer->getContext();
   MCSymbol *MILabel = Ctx.createTempSymbol();
   OutStreamer->emitLabel(MILabel);
@@ -892,6 +885,24 @@ void X86AsmPrinter::LowerFENTRY_CALL(const MachineInstr &MI,
                                      X86MCInstLower &MCIL) {
   bool Is64Bits = Subtarget->is64Bit();
   MCContext &Ctx = OutStreamer->getContext();
+
+  if (MF->getFunction().hasFnAttribute("mrecord-mcount")) {
+    MCSymbol *DotSym = OutContext.createTempSymbol();
+    OutStreamer->pushSection();
+    OutStreamer->switchSection(
+        Ctx.getELFSection("__mcount_loc", ELF::SHT_PROGBITS, ELF::SHF_ALLOC));
+    OutStreamer->emitSymbolValue(DotSym, Is64Bits ? 8 : 4);
+    OutStreamer->popSection();
+    OutStreamer->emitLabel(DotSym);
+  }
+
+  if (MF->getFunction().hasFnAttribute("mnop-mcount")) {
+    // Insert a NOP stream which can be rewritten into a 5-byte CALL
+    // instruction at runtime.
+    emitX86Nops(*OutStreamer, 5, Subtarget);
+    return;
+  }
+
   MCSymbol *fentry = Ctx.getOrCreateSymbol("__fentry__");
   const MCSymbolRefExpr *Op = MCSymbolRefExpr::create(fentry, Ctx);
 
@@ -959,7 +970,8 @@ void X86AsmPrinter::LowerASAN_CHECK_MEMACCESS(const MachineInstr &MI) {
   uint64_t ShadowBase;
   int MappingScale;
   bool OrShadowOffset;
-  getAddressSanitizerParams(TM.getTargetTriple(), 64, AccessInfo.CompileKernel,
+  getAddressSanitizerParams(MF->getFunction().getContext(),
+                            TM.getTargetTriple(), 64, AccessInfo.CompileKernel,
                             &ShadowBase, &MappingScale, &OrShadowOffset);
 
   StringRef Name = AccessInfo.IsWrite ? "store" : "load";
@@ -984,9 +996,8 @@ void X86AsmPrinter::LowerPATCHABLE_OP(const MachineInstr &MI,
 
   NoAutoPaddingScope NoPadScope(*OutStreamer);
 
-  auto NextMI = std::find_if(std::next(MI.getIterator()),
-                             MI.getParent()->end().getInstrIterator(),
-                             [](auto &II) { return !II.isMetaInstruction(); });
+  auto NextMI = skipMetaInstructionsForward(std::next(MI.getIterator()),
+                                            MI.getParent()->instr_end());
 
   SmallString<256> Code;
   unsigned MinSize = MI.getOperand(0).getImm();
@@ -2008,6 +2019,10 @@ static void addConstantComments(const MachineInstr *MI,
     CASE_ARITH_RM(PADDW)
     CASE_ARITH_RM(PADDD)
     CASE_ARITH_RM(PADDQ)
+    CASE_ARITH_RM(PSUBB)
+    CASE_ARITH_RM(PSUBW)
+    CASE_ARITH_RM(PSUBD)
+    CASE_ARITH_RM(PSUBQ)
     CASE_ARITH_RM(PMADDUBSW)
     CASE_ARITH_RM(PMADDWD)
     CASE_ARITH_RM(PMULDQ)
@@ -2302,9 +2317,6 @@ void X86AsmPrinter::emitInstruction(const MachineInstr *MI) {
       OutStreamer->AddComment("EVEX TO EVEX Compression ", false);
   }
 
-  // We use this to suppress NOP padding for Windows EH.
-  bool IsTailJump = false;
-
   switch (MI->getOpcode()) {
   case TargetOpcode::DBG_VALUE:
     llvm_unreachable("Should be handled target independently");
@@ -2359,7 +2371,6 @@ void X86AsmPrinter::emitInstruction(const MachineInstr *MI) {
 
     // Lower this as normal, but add a comment.
     OutStreamer->AddComment("TAILCALL");
-    IsTailJump = true;
     break;
 
   case X86::TAILJMPr:
@@ -2375,7 +2386,6 @@ void X86AsmPrinter::emitInstruction(const MachineInstr *MI) {
 
     // Lower these as normal, but add some comments.
     OutStreamer->AddComment("TAILCALL");
-    IsTailJump = true;
     break;
 
   case X86::TAILJMPm64_REX:
@@ -2385,7 +2395,6 @@ void X86AsmPrinter::emitInstruction(const MachineInstr *MI) {
     }
 
     OutStreamer->AddComment("TAILCALL");
-    IsTailJump = true;
     break;
 
   case X86::TAILJMPr64_REX: {
@@ -2398,7 +2407,6 @@ void X86AsmPrinter::emitInstruction(const MachineInstr *MI) {
     }
 
     OutStreamer->AddComment("TAILCALL");
-    IsTailJump = true;
     break;
   }
 
@@ -2604,6 +2612,16 @@ void X86AsmPrinter::emitInstruction(const MachineInstr *MI) {
       EmitAndCountInstruction(MCInstBuilder(X86::CS_PREFIX));
 
     if (EnableImportCallOptimization && isImportedFunction(MI->getOperand(0))) {
+      // The optimized and unoptimized sequences have different return PCs,
+      // so they cannot share a longjmp target.
+      if (const auto *Callee =
+              dyn_cast<Function>(MI->getOperand(0).getGlobal());
+          Callee && Callee->hasFnAttribute(Attribute::ReturnsTwice))
+        reportFatalUsageError(
+            "import call optimization does not support calls to returns_twice "
+            "function '" +
+            Callee->getName() + "'");
+
       emitLabelAndRecordForImportCallOptimization(
           IMAGE_RETPOLINE_AMD64_IMPORT_CALL);
 
@@ -2615,7 +2633,6 @@ void X86AsmPrinter::emitInstruction(const MachineInstr *MI) {
       EmitAndCountInstruction(MCInstBuilder(X86::REX64_PREFIX));
       emitCallInstruction(TmpInst);
       emitNop(*OutStreamer, 5, Subtarget);
-      maybeEmitNopAfterCallForWindowsEH(MI);
       return;
     }
 
@@ -2636,7 +2653,6 @@ void X86AsmPrinter::emitInstruction(const MachineInstr *MI) {
       // For Import Call Optimization to work, we need a 3-byte nop after the
       // call instruction.
       emitNop(*OutStreamer, 3, Subtarget);
-      maybeEmitNopAfterCallForWindowsEH(MI);
       return;
     }
     break;
@@ -2652,13 +2668,14 @@ void X86AsmPrinter::emitInstruction(const MachineInstr *MI) {
     // Two instruction prefixes (2EH for branch not-taken and 3EH for branch
     // taken) are used as branch hints. Here we add branch taken prefix for
     // jump instruction with higher probability than threshold.
-    if (getSubtarget().hasBranchHint() && EnableBranchHint) {
-      const MachineBranchProbabilityInfo *MBPI =
-          &getAnalysis<MachineBranchProbabilityInfoWrapperPass>().getMBPI();
+    if (getSubtarget().hasBranchHint() &&
+        getSubtarget().getCLOpts().enable_branch_hint) {
+      const MachineBranchProbabilityInfo *MBPI = GetMBPI(*MF);
       MachineBasicBlock *DestBB = MI->getOperand(0).getMBB();
       BranchProbability EdgeProb =
           MBPI->getEdgeProbability(MI->getParent(), DestBB);
-      BranchProbability Threshold(BranchHintProbabilityThreshold, 100);
+      BranchProbability Threshold(
+          getSubtarget().getCLOpts().branch_hint_probability_threshold, 100);
       if (EdgeProb > Threshold)
         EmitAndCountInstruction(MCInstBuilder(X86::DS_PREFIX));
     }
@@ -2679,26 +2696,10 @@ void X86AsmPrinter::emitInstruction(const MachineInstr *MI) {
 
   if (MI->isCall()) {
     emitCallInstruction(TmpInst);
-    // Since tail calls transfer control without leaving a stack frame, there is
-    // never a need for NOP padding tail calls.
-    if (!IsTailJump)
-      maybeEmitNopAfterCallForWindowsEH(MI);
     return;
   }
 
   EmitAndCountInstruction(TmpInst);
-}
-
-void X86AsmPrinter::emitInlineAsmEnd(const MCSubtargetInfo &StartInfo,
-                                     const MCSubtargetInfo *EndInfo,
-                                     const MachineInstr *MI) {
-  if (MI) {
-    // If unwinding inline asm ends on a call, wineh may require insertion of
-    // a nop.
-    unsigned ExtraInfo = MI->getOperand(InlineAsm::MIOp_ExtraInfo).getImm();
-    if (ExtraInfo & InlineAsm::Extra_MayUnwind)
-      maybeEmitNopAfterCallForWindowsEH(MI);
-  }
 }
 
 void X86AsmPrinter::emitCallInstruction(const llvm::MCInst &MCI) {
@@ -2714,164 +2715,6 @@ void X86AsmPrinter::emitCallInstruction(const llvm::MCInst &MCI) {
   SMShadowTracker.emitShadowPadding(*OutStreamer, getSubtargetInfo());
   // Then emit the call
   OutStreamer->emitInstruction(MCI, getSubtargetInfo());
-}
-
-// Determines whether a NOP is required after a CALL, so that Windows EH
-// IP2State tables have the correct information.
-//
-// On most Windows platforms (AMD64, ARM64, ARM32, IA64, but *not* x86-32),
-// exception handling works by looking up instruction pointers in lookup
-// tables. These lookup tables are stored in .xdata sections in executables.
-// One element of the lookup tables are the "IP2State" tables (Instruction
-// Pointer to State).
-//
-// If a function has any instructions that require cleanup during exception
-// unwinding, then it will have an IP2State table. Each entry in the IP2State
-// table describes a range of bytes in the function's instruction stream, and
-// associates an "EH state number" with that range of instructions. A value of
-// -1 means "the null state", which does not require any code to execute.
-// A value other than -1 is an index into the State table.
-//
-// The entries in the IP2State table contain byte offsets within the instruction
-// stream of the function. The Windows ABI requires that these offsets are
-// aligned to instruction boundaries; they are not permitted to point to a byte
-// that is not the first byte of an instruction.
-//
-// Unfortunately, CALL instructions present a problem during unwinding. CALL
-// instructions push the address of the instruction after the CALL instruction,
-// so that execution can resume after the CALL. If the CALL is the last
-// instruction within an IP2State region, then the return address (on the stack)
-// points to the *next* IP2State region. This means that the unwinder will
-// use the wrong cleanup funclet during unwinding.
-//
-// To fix this problem, the Windows AMD64 ABI requires that CALL instructions
-// are never placed at the end of an IP2State region. Stated equivalently, the
-// end of a CALL instruction cannot be aligned to an IP2State boundary.  If a
-// CALL instruction would occur at the end of an IP2State region, then the
-// compiler must insert a NOP instruction after the CALL. The NOP instruction
-// is placed in the same EH region as the CALL instruction, so that the return
-// address points to the NOP and the unwinder will locate the correct region.
-//
-// NOP padding is only necessary on Windows AMD64 targets. On ARM64 and ARM32,
-// instructions have a fixed size so the unwinder knows how to "back up" by
-// one instruction.
-//
-// Interaction with Import Call Optimization (ICO):
-//
-// Import Call Optimization (ICO) is a compiler + OS feature on Windows which
-// improves the performance and security of DLL imports. ICO relies on using a
-// specific CALL idiom that can be replaced by the OS DLL loader. This removes
-// a load and indirect CALL and replaces it with a single direct CALL.
-//
-// To achieve this, ICO also inserts NOPs after the CALL instruction. If the
-// end of the CALL is aligned with an EH state transition, we *also* insert
-// a single-byte NOP.  **Both forms of NOPs must be preserved.**  They cannot
-// be combined into a single larger NOP; nor can the second NOP be removed.
-//
-// This is necessary because, if ICO is active and the call site is modified
-// by the loader, the loader will end up overwriting the NOPs that were inserted
-// for ICO. That means that those NOPs cannot be used for the correct
-// termination of the exception handling region (the IP2State transition),
-// so we still need an additional NOP instruction.  The NOPs cannot be combined
-// into a longer NOP (which is ordinarily desirable) because then ICO would
-// split one instruction, producing a malformed instruction after the ICO call.
-void X86AsmPrinter::maybeEmitNopAfterCallForWindowsEH(const MachineInstr *MI) {
-  // We only need to insert NOPs after CALLs when targeting Windows on AMD64.
-  // (Don't let the name fool you: Itanium refers to table-based exception
-  // handling, not the Itanium architecture.)
-  if (MAI.getExceptionHandlingType() != ExceptionHandling::WinEH ||
-      MAI.getWinEHEncodingType() != WinEH::EncodingType::Itanium) {
-    return;
-  }
-
-  bool HasEHPersonality = MF->getWinEHFuncInfo() != nullptr;
-
-  // Set up MBB iterator, initially positioned on the same MBB as MI.
-  MachineFunction::const_iterator MFI(MI->getParent());
-  MachineFunction::const_iterator MFE(MF->end());
-
-  // Set up instruction iterator, positioned immediately *after* MI.
-  MachineBasicBlock::const_iterator MBBI(MI);
-  MachineBasicBlock::const_iterator MBBE = MI->getParent()->end();
-  ++MBBI; // Step over MI
-
-  // This loop iterates MBBs
-  for (;;) {
-    // This loop iterates instructions
-    for (; MBBI != MBBE; ++MBBI) {
-      // Check the instruction that follows this CALL.
-      const MachineInstr &NextMI = *MBBI;
-
-      // If there is an EH_LABEL after this CALL, then there is an EH state
-      // transition after this CALL. This is exactly the situation which
-      // requires NOP padding.
-      if (NextMI.isEHLabel()) {
-        if (HasEHPersonality) {
-          EmitAndCountInstruction(MCInstBuilder(X86::NOOP));
-          return;
-        }
-        // We actually want to continue, in case there is an SEH_BeginEpilogue
-        // instruction after the EH_LABEL. In some situations, IR is produced
-        // that contains EH_LABEL pseudo-instructions, even when we are not
-        // generating IP2State tables. We still need to insert a NOP before
-        // SEH_BeginEpilogue in that case.
-        continue;
-      }
-
-      // Somewhat similarly, if the CALL is the last instruction before the
-      // SEH prologue, then we also need a NOP. This is necessary because the
-      // Windows stack unwinder will not invoke a function's exception handler
-      // if the instruction pointer is in the function prologue or epilogue.
-      //
-      // We always emit a NOP before SEH_BeginEpilogue, even if there is no
-      // personality function (unwind info) for this frame. This is the same
-      // behavior as MSVC.
-      if (NextMI.getOpcode() == X86::SEH_BeginEpilogue) {
-        EmitAndCountInstruction(MCInstBuilder(X86::NOOP));
-        return;
-      }
-
-      if (!NextMI.isPseudo() && !NextMI.isMetaInstruction()) {
-        // We found a real instruction. During the CALL, the return IP will
-        // point to this instruction. Since this instruction has the same EH
-        // state as the call itself (because there is no intervening EH_LABEL),
-        // the IP2State table will be accurate; there is no need to insert a
-        // NOP.
-        return;
-      }
-
-      // The next instruction is a pseudo-op. Ignore it and keep searching.
-      // Because these instructions do not generate any machine code, they
-      // cannot prevent the IP2State table from pointing at the wrong
-      // instruction during a CALL.
-    }
-
-    // We've reached the end of this MBB. Find the next MBB in program order.
-    // MBB order should be finalized by this point, so falling across MBBs is
-    // expected.
-    ++MFI;
-    if (MFI == MFE) {
-      // No more blocks; we've reached the end of the function. This should
-      // only happen with no-return functions, but double-check to be sure.
-      if (HasEHPersonality) {
-        // If the CALL has no successors, then it is a noreturn function.
-        // Insert an INT3 instead of a NOP. This accomplishes the same purpose,
-        // but is more clear to read. Also, analysis tools will understand
-        // that they should not continue disassembling after the CALL (unless
-        // there are other branches to that label).
-        if (MI->getParent()->succ_empty())
-          EmitAndCountInstruction(MCInstBuilder(X86::INT3));
-        else
-          EmitAndCountInstruction(MCInstBuilder(X86::NOOP));
-      }
-      return;
-    }
-
-    // Set up iterator to scan the next basic block.
-    const MachineBasicBlock *NextMBB = &*MFI;
-    MBBI = NextMBB->instr_begin();
-    MBBE = NextMBB->instr_end();
-  }
 }
 
 void X86AsmPrinter::emitLabelAndRecordForImportCallOptimization(

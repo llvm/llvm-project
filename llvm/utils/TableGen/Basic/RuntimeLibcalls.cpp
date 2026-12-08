@@ -18,12 +18,17 @@ std::string AvailabilityPredicate::lowerCondDag(const Record *Owner,
                                                 const Init *Val,
                                                 bool ParenIfBinOp) {
   // Leaf: a LibcallPredicate whose Cond is a C++ boolean over `TT`.
-  auto EmitLeaf = [&](const Init &Leaf, raw_ostream &OS) -> bool {
+  auto EmitLeaf = [&](const Init &Leaf, bool Paren, raw_ostream &OS) -> bool {
     const auto *DI = dyn_cast<DefInit>(&Leaf);
     if (!DI || !DI->getDef()->isSubClassOf("LibcallPredicate"))
       PrintFatalError(Owner, "predicate dag leaf '" + Leaf.getAsString() +
                                  "' is not a LibcallPredicate");
-    OS << DI->getDef()->getValueAsString("Cond");
+    // The condition may use operators with lower precedence than && and ||.
+    StringRef Cond = DI->getDef()->getValueAsString("Cond");
+    if (Paren)
+      OS << '(' << Cond << ')';
+    else
+      OS << Cond;
     return false;
   };
 
@@ -39,7 +44,8 @@ RuntimeLibcalls::RuntimeLibcalls(const RecordKeeper &Records) {
 
   RuntimeLibcallDefList.reserve(AllRuntimeLibcalls.size());
 
-  size_t CallTypeEnumVal = 0;
+  // RTLIB::UNKNOWN_LIBCALL is 0.
+  size_t CallTypeEnumVal = 1;
   for (const Record *RuntimeLibcallDef : AllRuntimeLibcalls) {
     RuntimeLibcallDefList.emplace_back(RuntimeLibcallDef, CallTypeEnumVal++);
     Def2RuntimeLibcall[RuntimeLibcallDef] = &RuntimeLibcallDefList.back();
@@ -69,15 +75,9 @@ RuntimeLibcalls::RuntimeLibcalls(const RecordKeeper &Records) {
 
     const RuntimeLibcallImpl &LibCallImpl = RuntimeLibcallImplDefList.back();
     Def2RuntimeLibcallImpl[LibCallImplDef] = &LibCallImpl;
-
-    if (LibCallImpl.isDefault()) {
-      const RuntimeLibcall *Provides = LibCallImpl.getProvides();
-      if (!Provides)
-        PrintFatalError(LibCallImplDef->getLoc(),
-                        "default implementations must provide a libcall");
-      LibCallToDefaultImpl[Provides] = &LibCallImpl;
-    }
   }
+
+  FuncArgTypeList = Records.getAllDerivedDefinitions("FuncArgType");
 }
 
 void LibcallPredicateExpander::expand(SetTheory &ST, const Record *Def,

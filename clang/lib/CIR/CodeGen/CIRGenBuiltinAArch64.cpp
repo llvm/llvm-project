@@ -16,6 +16,7 @@
 #include "clang/Basic/TargetBuiltins.h"
 #include "clang/CIR/Dialect/IR/CIRTypes.h"
 #include "clang/CIR/MissingFeatures.h"
+#include "clang/CodeGenUtils/TargetUtils.h"
 
 // TODO(cir): once all builtins are covered, decide whether we still
 // need to use LLVM intrinsics or if there's a better approach to follow. Right
@@ -36,7 +37,7 @@ using namespace clang::aarch64;
 
 // Generate vscale * scalingFactor
 static mlir::Value genVscaleTimesFactor(mlir::Location loc,
-                                        CIRGenBuilderTy builder,
+                                        CIRGenBuilderTy &builder,
                                         mlir::Type cirTy,
                                         int32_t scalingFactor) {
   mlir::Value vscale = builder.emitIntrinsicCallOp(loc, "vscale", cirTy);
@@ -90,53 +91,16 @@ static llvm::StringRef getLLVMIntrNameNoPrefix(llvm::Intrinsic::ID intrID) {
   return llvmIntrName.drop_front(/*strlen("llvm.")=*/5);
 }
 
-//===----------------------------------------------------------------------===//
-//  NEON helpers
-//===----------------------------------------------------------------------===//
-/// Return true if BuiltinID is an overloaded Neon intrinsic with an extra
-/// argument that specifies the vector type. The additional argument is meant
-/// for Sema checking (see `CheckNeonBuiltinFunctionCall`) and this function
-/// should be kept consistent with the logic in Sema.
-/// TODO: Make this return false for SISD builtins.
-/// TODO(cir): Share this with ARM.cpp
-static bool hasExtraNeonArgument(unsigned builtinID) {
-  // Required by the headers included below, but not in this particular
-  // function.
-  [[maybe_unused]] int PtrArgNum = -1;
-  [[maybe_unused]] bool HasConstPtr = false;
-
-  // The mask encodes the type. We don't care about the actual value. Instead,
-  // we just check whether its been set.
-  uint64_t mask = 0;
-  switch (builtinID) {
-#define GET_NEON_OVERLOAD_CHECK
-#include "clang/Basic/arm_fp16.inc"
-#include "clang/Basic/arm_neon.inc"
-#undef GET_NEON_OVERLOAD_CHECK
-  // Non-neon builtins for controling VFP that take extra argument for
-  // discriminating the type.
-  case ARM::BI__builtin_arm_vcvtr_f:
-  case ARM::BI__builtin_arm_vcvtr_d:
-    mask = 1;
-  }
-  switch (builtinID) {
-  default:
-    break;
-  }
-
-  return mask != 0;
-}
-
 static cir::VectorType getFloatNeonType(CIRGenFunction &cgf,
                                         NeonTypeFlags intTypeFlags) {
   int isQuad = intTypeFlags.isQuad();
   switch (intTypeFlags.getEltType()) {
   case NeonTypeFlags::Int16:
-    return cir::VectorType::get(cgf.fP16Ty, (4 << isQuad));
+    return cir::VectorType::getFixed(cgf.fP16Ty, (4ULL << isQuad));
   case NeonTypeFlags::Int32:
-    return cir::VectorType::get(cgf.floatTy, (2 << isQuad));
+    return cir::VectorType::getFixed(cgf.floatTy, (2ULL << isQuad));
   case NeonTypeFlags::Int64:
-    return cir::VectorType::get(cgf.doubleTy, (1 << isQuad));
+    return cir::VectorType::getFixed(cgf.doubleTy, (1ULL << isQuad));
   default:
     llvm_unreachable("Type can't be converted to floating-point!");
   }
@@ -204,12 +168,27 @@ emitNeonCallToOp(CIRGenModule &cgm, CIRGenBuilderTy &builder,
                              builder.getStringAttr(intrinsicName.value()),
                              funcResTy, args)
         .getResult();
-  } else {
+  }
+  if constexpr (std::is_same_v<Operation, cir::FMAOp>) {
+    assert(args.size() == 3 && "fma expects three operands");
+    return Operation::create(builder, loc, funcResTy, args[0], args[1], args[2],
+                             builder.getConstrainedFPAttr(),
+                             builder.getFastMathFlagsAttr())
+        .getResult();
+  }
+  if constexpr (std::is_same_v<Operation, cir::SqrtOp>) {
+    assert(args.size() == 1 && "sqrt expects one operand");
+    return Operation::create(builder, loc, funcResTy, args[0],
+                             builder.getConstrainedFPAttr())
+        .getResult();
+  }
+  if constexpr (!std::is_same_v<Operation, cir::LLVMIntrinsicCallOp> &&
+                !std::is_same_v<Operation, cir::FMAOp> &&
+                !std::is_same_v<Operation, cir::SqrtOp>)
     return Operation::create(
                builder, loc, mlir::TypeRange{funcResTy}, args,
                cir::getDefaultProperties<Operation>(builder.getContext()))
         .getResult();
-  }
 }
 
 // TODO(cir): Remove `cgm` from the list of arguments once all NYI(s) are gone.
@@ -232,7 +211,7 @@ static mlir::Value emitNeonCall(CIRGenModule &cgm, CIRGenBuilderTy &builder,
 static cir::VectorType getNeonPairwiseWidenInputType(cir::VectorType resType,
                                                      bool usgn) {
   mlir::Type elemTy = resType.getElementType();
-  uint64_t resLanes = resType.getSize();
+  uint64_t resLanes = resType.getFixedSize();
   auto intTy = mlir::dyn_cast<cir::IntType>(elemTy);
   assert(intTy && "vpaddl result type must be an integer vector");
 
@@ -242,7 +221,7 @@ static cir::VectorType getNeonPairwiseWidenInputType(cir::VectorType resType,
 
   unsigned argWidth = resWidth / 2;
   unsigned argLanes = resLanes * 2;
-  cir::VectorType result = cir::VectorType::get(
+  cir::VectorType result = cir::VectorType::getFixed(
       cir::IntType::get(resType.getContext(), argWidth, /* is_signed */ !usgn),
       argLanes);
   return result;
@@ -278,7 +257,7 @@ deriveNeonSISDIntrinsicOperandTypes(CIRGenFunction &cgf, unsigned modifier,
   auto wrapAsVector = [&](mlir::Type ty) -> cir::VectorType {
     unsigned bits = cgf.cgm.getDataLayout().getTypeSizeInBits(ty);
     unsigned elts = vectorSize ? vectorSize / bits : 1;
-    return cir::VectorType::get(ty, elts);
+    return cir::VectorType::getFixed(ty, elts);
   };
 
   // Determine the vectorized data type.
@@ -303,7 +282,8 @@ deriveNeonSISDIntrinsicOperandTypes(CIRGenFunction &cgf, unsigned modifier,
     auto resVecTy = mlir::dyn_cast<cir::VectorType>(funcResTy);
     assert(resVecTy &&
            "SISD LLVM argument reconstruction requires a vector result");
-    vecArgTy = cir::VectorType::get(arg0Ty, resVecTy.getSize());
+    vecArgTy =
+        cir::VectorType::get(arg0Ty, resVecTy.getSize(), resVecTy.getKind());
   }
 
   // True if `ty` is arg0's type, or an integer of the same width that only
@@ -363,9 +343,8 @@ static void vecExtendIntValue(CIRGenFunction &cgf, cir::VectorType argVTy,
   // Cast the scalar data operand to the vector element type before inserting
   // it into lane 0.
   arg = builder.createIntCast(arg, eltTy);
-  mlir::Value zero = builder.getConstInt(loc, cgf.sizeTy, 0);
   mlir::Value poison = builder.getConstant(loc, cir::PoisonAttr::get(argVTy));
-  arg = cir::VecInsertOp::create(builder, loc, poison, arg, zero);
+  arg = builder.createInsertElement(loc, poison, arg, cgf.sizeTy, 0);
 }
 
 static mlir::Value
@@ -635,10 +614,8 @@ emitCommonNeonSISDBuiltinExpr(CIRGenFunction &cgf,
 
   if (cgf.cgm.getDataLayout().getTypeSizeInBits(resultTy) <
       cgf.cgm.getDataLayout().getTypeSizeInBits(funcResTy)) {
-
     assert(mlir::isa<cir::VectorType>(result.getType()));
-    return cir::VecExtractOp::create(builder, loc, result,
-                                     builder.getConstInt(loc, cgf.sizeTy, 0));
+    return builder.createExtractElement(loc, result, cgf.sizeTy, 0);
   }
 
   return builder.createBitcast(loc, result, resultTy);
@@ -647,14 +624,15 @@ emitCommonNeonSISDBuiltinExpr(CIRGenFunction &cgf,
 //===----------------------------------------------------------------------===//
 //  Emit-helpers
 //===----------------------------------------------------------------------===//
+template <typename CmpKindTy>
 static mlir::Value
 emitAArch64CompareBuiltinExpr(CIRGenFunction &cgf, CIRGenBuilderTy &builder,
                               mlir::Location loc, mlir::Value src,
-                              mlir::Type retTy, const cir::CmpOpKind kind) {
+                              mlir::Type retTy, const CmpKindTy kind) {
 
   bool scalarCmp = !isa<cir::VectorType>(src.getType());
   if (!scalarCmp) {
-    assert(!cast<cir::VectorType>(retTy).getIsScalable() &&
+    assert(!cast<cir::VectorType>(retTy).isScalable() &&
            "This is only intended for fixed-width vectors");
     // Vector types are cast to i8 vectors. Recover original type.
     src = builder.createBitcast(src, retTy);
@@ -662,17 +640,28 @@ emitAArch64CompareBuiltinExpr(CIRGenFunction &cgf, CIRGenBuilderTy &builder,
 
   mlir::Value zero = builder.getNullValue(src.getType(), loc);
 
-  if (!scalarCmp)
-    return builder.createVecCompare(loc, kind, src, zero);
+  if (!scalarCmp) {
+    if constexpr (std::is_same<CmpKindTy, cir::FCmpOpKind>::value)
+      return builder.createVecFCompare(loc, kind, src, zero);
+    else
+      return builder.createVecCompare(loc, kind, src, zero);
+  }
 
-  // For scalars, cast !cir.bool to !cir.int<s, 1> so that the compare
-  // result is sign- rather zero-extended when casting to the output
-  // retType.
-  mlir::Value cmp = builder.createCast(
-      loc, cir::CastKind::bool_to_int,
-      builder.createCompare(loc, kind, src, zero), builder.getSIntNTy(1));
+  // FIXME FCmpOpKind is only supported for vector comparisons now, modify the
+  // if when scalar comparisons are supported too;
+  if constexpr (std::is_same<CmpKindTy, cir::CmpOpKind>::value) {
+    // For scalars, cast !cir.bool to !cir.int<s, 1> so that the compare
+    // result is sign- rather zero-extended when casting to the output
+    // retType.
+    mlir::Value cmp = builder.createCast(
+        loc, cir::CastKind::bool_to_int,
+        builder.createCompare(loc, kind, src, zero), builder.getSIntNTy(1));
 
-  return builder.createCast(loc, cir::CastKind::integral, cmp, retTy);
+    return builder.createCast(loc, cir::CastKind::integral, cmp, retTy);
+  }
+
+  llvm_unreachable("Should not end up here");
+  return {};
 }
 
 static cir::VectorType getNeonType(CIRGenFunction *cgf, NeonTypeFlags typeFlags,
@@ -683,46 +672,46 @@ static cir::VectorType getNeonType(CIRGenFunction *cgf, NeonTypeFlags typeFlags,
   switch (typeFlags.getEltType()) {
   case NeonTypeFlags::Int8:
   case NeonTypeFlags::Poly8:
-    return cir::VectorType::get(typeFlags.isUnsigned() ? cgf->uInt8Ty
-                                                       : cgf->sInt8Ty,
-                                v1Ty ? 1 : (8 << isQuad));
+    return cir::VectorType::getFixed(typeFlags.isUnsigned() ? cgf->uInt8Ty
+                                                            : cgf->sInt8Ty,
+                                     v1Ty ? 1 : (8 << isQuad));
   case NeonTypeFlags::MFloat8:
-    return cir::VectorType::get(cgf->uInt8Ty, v1Ty ? 1 : (8 << isQuad));
+    return cir::VectorType::getFixed(cgf->mFloat8Ty, v1Ty ? 1 : (8 << isQuad));
   case NeonTypeFlags::Int16:
   case NeonTypeFlags::Poly16:
-    return cir::VectorType::get(typeFlags.isUnsigned() ? cgf->uInt16Ty
-                                                       : cgf->sInt16Ty,
-                                v1Ty ? 1 : (4 << isQuad));
+    return cir::VectorType::getFixed(typeFlags.isUnsigned() ? cgf->uInt16Ty
+                                                            : cgf->sInt16Ty,
+                                     v1Ty ? 1 : (4 << isQuad));
   case NeonTypeFlags::BFloat16:
     if (allowBFloatArgsAndRet)
-      return cir::VectorType::get(cgf->getCIRGenModule().bFloat16Ty,
-                                  v1Ty ? 1 : (4 << isQuad));
-    return cir::VectorType::get(cgf->uInt16Ty, v1Ty ? 1 : (4 << isQuad));
+      return cir::VectorType::getFixed(cgf->getCIRGenModule().bFloat16Ty,
+                                       v1Ty ? 1 : (4 << isQuad));
+    return cir::VectorType::getFixed(cgf->uInt16Ty, v1Ty ? 1 : (4 << isQuad));
   case NeonTypeFlags::Float16:
     if (hasLegalHalfType)
-      return cir::VectorType::get(cgf->getCIRGenModule().fP16Ty,
-                                  v1Ty ? 1 : (4 << isQuad));
-    return cir::VectorType::get(cgf->uInt16Ty, v1Ty ? 1 : (4 << isQuad));
+      return cir::VectorType::getFixed(cgf->getCIRGenModule().fP16Ty,
+                                       v1Ty ? 1 : (4 << isQuad));
+    return cir::VectorType::getFixed(cgf->uInt16Ty, v1Ty ? 1 : (4 << isQuad));
   case NeonTypeFlags::Int32:
-    return cir::VectorType::get(typeFlags.isUnsigned() ? cgf->uInt32Ty
-                                                       : cgf->sInt32Ty,
-                                v1Ty ? 1 : (2 << isQuad));
+    return cir::VectorType::getFixed(typeFlags.isUnsigned() ? cgf->uInt32Ty
+                                                            : cgf->sInt32Ty,
+                                     v1Ty ? 1 : (2 << isQuad));
   case NeonTypeFlags::Int64:
   case NeonTypeFlags::Poly64:
-    return cir::VectorType::get(typeFlags.isUnsigned() ? cgf->uInt64Ty
-                                                       : cgf->sInt64Ty,
-                                v1Ty ? 1 : (1 << isQuad));
+    return cir::VectorType::getFixed(typeFlags.isUnsigned() ? cgf->uInt64Ty
+                                                            : cgf->sInt64Ty,
+                                     v1Ty ? 1 : (1 << isQuad));
   case NeonTypeFlags::Poly128:
     // FIXME: i128 and f128 doesn't get fully support in Clang and llvm.
     // There is a lot of i128 and f128 API missing.
     // so we use v16i8 to represent poly128 and get pattern matched.
-    return cir::VectorType::get(cgf->uInt8Ty, 16);
+    return cir::VectorType::getFixed(cgf->uInt8Ty, 16);
   case NeonTypeFlags::Float32:
-    return cir::VectorType::get(cgf->getCIRGenModule().floatTy,
-                                v1Ty ? 1 : (2 << isQuad));
+    return cir::VectorType::getFixed(cgf->getCIRGenModule().floatTy,
+                                     v1Ty ? 1 : (2 << isQuad));
   case NeonTypeFlags::Float64:
-    return cir::VectorType::get(cgf->getCIRGenModule().doubleTy,
-                                v1Ty ? 1 : (1 << isQuad));
+    return cir::VectorType::getFixed(cgf->getCIRGenModule().doubleTy,
+                                     v1Ty ? 1 : (1 << isQuad));
   }
   llvm_unreachable("Unknown vector element type!");
 }
@@ -746,7 +735,7 @@ static cir::VectorType getSignChangedVectorType(CIRGenBuilderTy &builder,
   auto elemTy = mlir::cast<cir::IntType>(vecTy.getElementType());
   elemTy = elemTy.isSigned() ? builder.getUIntNTy(elemTy.getWidth())
                              : builder.getSIntNTy(elemTy.getWidth());
-  return cir::VectorType::get(elemTy, vecTy.getSize());
+  return cir::VectorType::get(elemTy, vecTy.getSize(), vecTy.getKind());
 }
 
 static mlir::Value emitCommonNeonShift(CIRGenBuilderTy &builder,
@@ -789,13 +778,18 @@ static mlir::Value emitNeonRShiftImm(CIRGenFunction &cgf, mlir::Value shiftVec,
 
 static cir::VectorType getIntVecFromVecTy(CIRGenBuilderTy &builder,
                                           cir::VectorType vecTy) {
+  if (mlir::isa<cir::MFloat8Type>(vecTy.getElementType()))
+    return cir::VectorType::get(builder.getSInt8Ty(), vecTy.getSize(),
+                                vecTy.getKind());
   if (!cir::isAnyFloatingPointType(vecTy.getElementType()))
     return vecTy;
 
   if (mlir::isa<cir::SingleType>(vecTy.getElementType()))
-    return cir::VectorType::get(builder.getSInt32Ty(), vecTy.getSize());
+    return cir::VectorType::get(builder.getSInt32Ty(), vecTy.getSize(),
+                                vecTy.getKind());
   if (mlir::isa<cir::DoubleType>(vecTy.getElementType()))
-    return cir::VectorType::get(builder.getSInt64Ty(), vecTy.getSize());
+    return cir::VectorType::get(builder.getSInt64Ty(), vecTy.getSize(),
+                                vecTy.getKind());
   llvm_unreachable(
       "Unsupported element type in getVecOfIntTypeWithSameEltWidth");
 }
@@ -827,26 +821,65 @@ static cir::RecordType getNeonMultiVecTy(CIRGenBuilderTy &builder,
                                  cir::RecordType::getAllDataKinds(members));
 }
 
+/// Call the multi-vector NEON load intrinsic `llvmIntrinsic` with `args` of
+/// `argTypes` and store the resulting `numVecs`-vector aggregate to the
+/// destination pointer `dest`. Mirrors the `CreateCall` +
+/// `CreateDefaultAlignedStore` pair used for `vld1_xN` in
+/// `EmitCommonNeonBuiltinExpr` and for `vld[234]{,_dup,_lane}` in
+/// `EmitAArch64BuiltinExpr` (ARM.cpp).
+static mlir::Value
+emitNeonMultiVecLoadCall(CIRGenFunction &cgf, mlir::Value dest,
+                         llvm::SmallVector<mlir::Type> argTypes,
+                         llvm::SmallVectorImpl<mlir::Value> &args,
+                         llvm::Intrinsic::ID llvmIntrinsic, mlir::Type ty,
+                         unsigned numVecs, mlir::Location loc) {
+  CIRGenBuilderTy &builder = cgf.getBuilder();
+  cir::RecordType recTy = getNeonMultiVecTy(builder, ty, numVecs);
+  mlir::Value result =
+      emitNeonCall(cgf.getCIRGenModule(), builder, std::move(argTypes), args,
+                   getLLVMIntrNameNoPrefix(llvmIntrinsic), recTy, loc);
+  Address destAddr(builder.createPtrBitcast(dest, recTy), recTy,
+                   clang::CharUnits::fromQuantity(
+                       cgf.cgm.getDataLayout().getABITypeAlign(recTy)));
+  builder.createStore(loc, result, destAddr);
+  return nullptr;
+}
+
 /// Emit a multi-vector NEON load: call `llvmIntrinsic` on the source pointer
 /// `ops[1]` and store the resulting aggregate to the destination pointer
-/// `ops[0]`. Mirrors the `CreateCall` + `CreateDefaultAlignedStore` pair in
-/// `EmitCommonNeonBuiltinExpr` (ARM.cpp).
+/// `ops[0]`.
 static mlir::Value emitNeonMultiVecLoad(CIRGenFunction &cgf,
                                         llvm::ArrayRef<mlir::Value> ops,
                                         unsigned llvmIntrinsic, mlir::Type ty,
                                         unsigned numVecs, mlir::Location loc) {
-  CIRGenBuilderTy &builder = cgf.getBuilder();
-  cir::RecordType recTy = getNeonMultiVecTy(builder, ty, numVecs);
   llvm::SmallVector<mlir::Value> srcOp = {ops[1]};
-  mlir::Value result = emitNeonCall(
-      cgf.getCIRGenModule(), builder, {builder.getVoidPtrTy()}, srcOp,
-      getLLVMIntrNameNoPrefix(static_cast<llvm::Intrinsic::ID>(llvmIntrinsic)),
-      recTy, loc);
-  Address dest(builder.createPtrBitcast(ops[0], recTy), recTy,
-               clang::CharUnits::fromQuantity(
-                   cgf.cgm.getDataLayout().getABITypeAlign(recTy)));
-  builder.createStore(loc, result, dest);
-  return nullptr;
+  return emitNeonMultiVecLoadCall(
+      cgf, ops[0], {cgf.getBuilder().getVoidPtrTy()}, srcOp,
+      static_cast<llvm::Intrinsic::ID>(llvmIntrinsic), ty, numVecs, loc);
+}
+
+/// Emit a multi-vector NEON load-lane: call `llvmIntrinsic` on the `numVecs`
+/// vector operands, the lane index, and the source pointer `ops[1]`, then
+/// store the resulting aggregate to the destination pointer `ops[0]`.
+/// `ops` on entry is `[dest, addr, vec0, ..., vec(numVecs-1), lane]`.
+static mlir::Value emitNeonMultiVecLoadLane(CIRGenFunction &cgf,
+                                            llvm::ArrayRef<mlir::Value> ops,
+                                            llvm::Intrinsic::ID llvmIntrinsic,
+                                            mlir::Type ty, unsigned numVecs,
+                                            mlir::Location loc) {
+  assert(ops.size() == numVecs + 3 && "expected [dest, addr, vecs..., lane]");
+  CIRGenBuilderTy &builder = cgf.getBuilder();
+  // Reorder to [vec0, ..., vec(numVecs-1), lane, addr] for the intrinsic call.
+  llvm::SmallVector<mlir::Value> callOps(ops.begin() + 2, ops.end());
+  callOps.push_back(ops[1]);
+  // The lane is a Sema-range-checked non-negative constant, so this
+  // sign-extending cast is equivalent to classic CodeGen's CreateZExt.
+  callOps[numVecs] = builder.createIntCast(callOps[numVecs], cgf.sInt64Ty);
+  llvm::SmallVector<mlir::Type> argTypes(numVecs, ty);
+  argTypes.push_back(cgf.sInt64Ty);
+  argTypes.push_back(builder.getVoidPtrTy());
+  return emitNeonMultiVecLoadCall(cgf, ops[0], std::move(argTypes), callOps,
+                                  llvmIntrinsic, ty, numVecs, loc);
 }
 
 static mlir::Value emitCommonNeonBuiltinExpr(
@@ -870,6 +903,7 @@ static mlir::Value emitCommonNeonBuiltinExpr(
   const bool hasLegalHalfType = cgf.getTarget().hasFastHalfType();
   const bool usgn = neonType.isUnsigned();
   const bool isQuad = neonType.isQuad();
+  const bool floating = neonType.isFloatingPoint();
 
   // The value of allowBFloatArgsAndRet is true for AArch64, but it should
   // come from ABI info.
@@ -889,7 +923,7 @@ static mlir::Value emitCommonNeonBuiltinExpr(
   case NEON::BI__builtin_neon_splat_laneq_v:
   case NEON::BI__builtin_neon_splatq_lane_v:
   case NEON::BI__builtin_neon_splatq_laneq_v: {
-    uint64_t numElements = vTy.getSize();
+    uint64_t numElements = vTy.getFixedSize();
     if (builtinID == NEON::BI__builtin_neon_splatq_lane_v)
       numElements *= 2;
     if (builtinID == NEON::BI__builtin_neon_splat_laneq_v)
@@ -909,7 +943,7 @@ static mlir::Value emitCommonNeonBuiltinExpr(
   case NEON::BI__builtin_neon_vaddq_v: {
     unsigned numBytes = (builtinID == NEON::BI__builtin_neon_vaddq_v) ? 16 : 8;
     cir::VectorType byteTy =
-        cir::VectorType::get(cgf.getBuilder().getUInt8Ty(), numBytes);
+        cir::VectorType::getFixed(cgf.getBuilder().getUInt8Ty(), numBytes);
     ops[0] = cgf.getBuilder().createBitcast(ops[0], byteTy);
     ops[1] = cgf.getBuilder().createBitcast(ops[1], byteTy);
     mlir::Value result = cgf.getBuilder().createXor(loc, ops[0], ops[1]);
@@ -977,6 +1011,9 @@ static mlir::Value emitCommonNeonBuiltinExpr(
     return mlir::Value{};
   case NEON::BI__builtin_neon_vceqz_v:
   case NEON::BI__builtin_neon_vceqzq_v:
+    if (floating)
+      return emitAArch64CompareBuiltinExpr(cgf, cgf.getBuilder(), loc, ops[0],
+                                           vTy, cir::FCmpOpKind::oeq);
     return emitAArch64CompareBuiltinExpr(cgf, cgf.getBuilder(), loc, ops[0],
                                          vTy, cir::CmpOpKind::eq);
   case NEON::BI__builtin_neon_vcgez_v:
@@ -1127,8 +1164,8 @@ static mlir::Value emitCommonNeonBuiltinExpr(
   case NEON::BI__builtin_neon_vcvtx_f32_v: {
     llvm::StringRef llvmIntrName = getLLVMIntrNameNoPrefix(
         static_cast<llvm::Intrinsic::ID>(llvmIntrinsic));
-    auto v2f64 = cir::VectorType::get(cgf.cgm.doubleTy, 2);
-    auto v2f32 = cir::VectorType::get(cgf.cgm.floatTy, 2);
+    auto v2f64 = cir::VectorType::getFixed(cgf.cgm.doubleTy, 2);
+    auto v2f32 = cir::VectorType::getFixed(cgf.cgm.floatTy, 2);
     return emitNeonCall(cgf.getCIRGenModule(), cgf.getBuilder(),
                         /*argTypes=*/{v2f64}, ops, llvmIntrName,
                         /*funcResTy=*/v2f32, loc);
@@ -1287,11 +1324,17 @@ static mlir::Value emitCommonNeonBuiltinExpr(
     return emitCommonNeonShift(builder, loc, vTy, extended, ops[1],
                                /*shiftLeft=*/true);
   }
-  case NEON::BI__builtin_neon_vshrn_n_v:
-    cgf.cgm.errorNYI(expr->getSourceRange(),
-                     std::string("unimplemented AArch64 builtin call: ") +
-                         ctx.BuiltinInfo.getName(builtinID));
-    return mlir::Value{};
+  case NEON::BI__builtin_neon_vshrn_n_v: {
+    CIRGenBuilderTy &builder = cgf.getBuilder();
+    cir::VectorType wideVecTy =
+        builder.getExtendedOrTruncatedElementVectorType(vTy,
+                                                        /*isExtended=*/true,
+                                                        /*isSigned=*/!usgn);
+    mlir::Value src = builder.createBitcast(ops[0], wideVecTy);
+    mlir::Value shifted = emitCommonNeonShift(builder, loc, wideVecTy, src,
+                                              ops[1], /*shiftLeft=*/false);
+    return builder.createIntCast(shifted, vTy);
+  }
   case NEON::BI__builtin_neon_vshr_n_v:
   case NEON::BI__builtin_neon_vshrq_n_v:
     return emitNeonRShiftImm(cgf, ops[0], ops[1], vTy, isUnsigned, loc);
@@ -1488,8 +1531,8 @@ mlir::Value CIRGenFunction::emitSVEPredicateCast(mlir::Value pred,
 
   // TODO: Handle "aarch64.svcount" once we get round to supporting SME.
 
-  auto retTy = cir::VectorType::get(builder.getUIntNTy(1), minNumElts,
-                                    /*is_scalable=*/true);
+  auto retTy = cir::VectorType::getScalable(builder.getUIntNTy(1), minNumElts,
+                                            cir::VectorAbiKind::SVEPredicate);
   if (pred.getType() == retTy)
     return pred;
 
@@ -1556,6 +1599,55 @@ static unsigned getSVEMinEltCount(clang::SVETypeFlags::EltType sveType) {
   }
 }
 
+cir::VectorType CIRGenFunction::getSVEType(const SVETypeFlags &typeFlags) {
+  switch (typeFlags.getEltType()) {
+  default:
+    llvm_unreachable("Invalid SVETypeFlag!");
+
+  case SVETypeFlags::EltTyInt8:
+    return cir::VectorType::getScalable(builder.getUInt8Ty(), 16,
+                                        cir::VectorAbiKind::SVEData);
+  case SVETypeFlags::EltTyInt16:
+    return cir::VectorType::getScalable(builder.getUInt16Ty(), 8,
+                                        cir::VectorAbiKind::SVEData);
+  case SVETypeFlags::EltTyInt32:
+    return cir::VectorType::getScalable(builder.getUInt32Ty(), 4,
+                                        cir::VectorAbiKind::SVEData);
+  case SVETypeFlags::EltTyInt64:
+    return cir::VectorType::getScalable(builder.getUInt64Ty(), 2,
+                                        cir::VectorAbiKind::SVEData);
+
+  case SVETypeFlags::EltTyMFloat8:
+    return cir::VectorType::getScalable(builder.getMFloat8Ty(), 16,
+                                        cir::VectorAbiKind::SVEData);
+  case SVETypeFlags::EltTyFloat16:
+    return cir::VectorType::getScalable(builder.getFp16Ty(), 8,
+                                        cir::VectorAbiKind::SVEData);
+  case SVETypeFlags::EltTyBFloat16:
+    return cir::VectorType::getScalable(builder.getBfloat16Ty(), 8,
+                                        cir::VectorAbiKind::SVEData);
+  case SVETypeFlags::EltTyFloat32:
+    return cir::VectorType::getScalable(builder.getSingleTy(), 4,
+                                        cir::VectorAbiKind::SVEData);
+  case SVETypeFlags::EltTyFloat64:
+    return cir::VectorType::getScalable(builder.getDoubleTy(), 2,
+                                        cir::VectorAbiKind::SVEData);
+
+  case SVETypeFlags::EltTyBool8:
+    return cir::VectorType::getScalable(builder.getUIntNTy(1), 16,
+                                        cir::VectorAbiKind::SVEPredicate);
+  case SVETypeFlags::EltTyBool16:
+    return cir::VectorType::getScalable(builder.getUIntNTy(1), 8,
+                                        cir::VectorAbiKind::SVEPredicate);
+  case SVETypeFlags::EltTyBool32:
+    return cir::VectorType::getScalable(builder.getUIntNTy(1), 4,
+                                        cir::VectorAbiKind::SVEPredicate);
+  case SVETypeFlags::EltTyBool64:
+    return cir::VectorType::getScalable(builder.getUIntNTy(1), 2,
+                                        cir::VectorAbiKind::SVEPredicate);
+  }
+}
+
 // TODO(cir): Share with OGCG
 constexpr unsigned sveBitsPerBlock = 128;
 
@@ -1563,7 +1655,8 @@ static cir::VectorType getSVEVectorForElementType(CIRGenModule &cgm,
                                                   mlir::Type eltTy) {
   unsigned numElts =
       sveBitsPerBlock / cgm.getDataLayout().getTypeSizeInBits(eltTy);
-  return cir::VectorType::get(eltTy, numElts, /*is_scalable=*/true);
+  return cir::VectorType::getScalable(eltTy, numElts,
+                                      cir::VectorAbiKind::SVEData);
 }
 
 //===----------------------------------------------------------------------===//
@@ -1739,11 +1832,29 @@ CIRGenFunction::emitAArch64SVEBuiltinExpr(unsigned builtinID,
   case SVE::BI__builtin_sve_svpmullb_u64:
   case SVE::BI__builtin_sve_svpmullb_n_u16:
   case SVE::BI__builtin_sve_svpmullb_n_u64:
+    cgm.errorNYI(expr->getSourceRange(),
+                 std::string("unimplemented AArch64 builtin call: ") +
+                     getContext().BuiltinInfo.getName(builtinID));
+    return mlir::Value{};
 
   case SVE::BI__builtin_sve_svdup_n_b8:
   case SVE::BI__builtin_sve_svdup_n_b16:
   case SVE::BI__builtin_sve_svdup_n_b32:
-  case SVE::BI__builtin_sve_svdup_n_b64:
+  case SVE::BI__builtin_sve_svdup_n_b64: {
+    // Cast from cir.bool (input type) to cir.int<u, 1> (element type of the
+    // result vector).
+    auto dup = builder.createBitcast(ops[0], builder.getUIntNTy(1));
+
+    // Splat
+    dup = cir::VecSplatOp::create(builder, loc, getSVEType(typeFlags), dup);
+
+    // Cast to svbool_t, i.e. <vscale x 16 x i1>. The actual result could be
+    // e.g. <vscale x 8 x i1> (for b16), but only svbool_t (i.e. full
+    // predicate register) is "storable" (as per SVE ABI).
+    return builtinID == SVE::BI__builtin_sve_svdup_n_b8
+               ? dup
+               : emitSVEPredicateCast(dup, 16, loc);
+  }
 
   case SVE::BI__builtin_sve_svdupq_n_b8:
   case SVE::BI__builtin_sve_svdupq_n_b16:
@@ -1761,7 +1872,15 @@ CIRGenFunction::emitAArch64SVEBuiltinExpr(unsigned builtinID,
   case SVE::BI__builtin_sve_svdupq_n_u32:
   case SVE::BI__builtin_sve_svdupq_n_f32:
   case SVE::BI__builtin_sve_svdupq_n_s32:
+    cgm.errorNYI(expr->getSourceRange(),
+                 std::string("unimplemented AArch64 builtin call: ") +
+                     getContext().BuiltinInfo.getName(builtinID));
+    return mlir::Value{};
+
   case SVE::BI__builtin_sve_svpfalse_b:
+    return builder.getNullValue(convertType(expr->getType()),
+                                getLoc(expr->getExprLoc()));
+
   case SVE::BI__builtin_sve_svpfalse_c:
     cgm.errorNYI(expr->getSourceRange(),
                  std::string("unimplemented AArch64 builtin call: ") +
@@ -2177,6 +2296,175 @@ static const std::pair<unsigned, unsigned> neonEquivalentIntrinsicMap[] = {
     {NEON::BI__builtin_neon_vstl1q_lane_p64,
      NEON::BI__builtin_neon_vstl1q_lane_s64},
 };
+
+/// Concatenate pairs of 64-bit lookup tables in `tables` into 128-bit tables,
+/// padding an odd trailing table with zeros, and call the AArch64 TBL/TBX
+/// intrinsic `intrName` with `[extOp,] tables..., indexOp`.
+static mlir::Value packTBLDVectorList(CIRGenFunction &cgf,
+                                      llvm::ArrayRef<mlir::Value> tables,
+                                      mlir::Value extOp, mlir::Value indexOp,
+                                      cir::VectorType resTy,
+                                      llvm::StringRef intrName,
+                                      mlir::Location loc) {
+  CIRGenBuilderTy &builder = cgf.getBuilder();
+  llvm::SmallVector<mlir::Value> tblOps;
+  if (extOp)
+    tblOps.push_back(builder.createBitcast(extOp, resTy));
+
+  auto tblTy = mlir::cast<cir::VectorType>(tables[0].getType());
+  llvm::SmallVector<int64_t, 16> indices;
+  for (unsigned i = 0, e = tblTy.getFixedSize(); i != e; ++i) {
+    indices.push_back(2 * i);
+    indices.push_back(2 * i + 1);
+  }
+
+  unsigned pairPos = 0, end = tables.size() - 1;
+  while (pairPos < end) {
+    tblOps.push_back(builder.createVecShuffle(loc, tables[pairPos],
+                                              tables[pairPos + 1], indices));
+    pairPos += 2;
+  }
+
+  // If there's an odd number of 64-bit lookup table, fill the high 64-bit
+  // of the 128-bit lookup table with zero.
+  if (pairPos == end) {
+    mlir::Value zeroTbl = builder.getNullValue(tblTy, loc);
+    tblOps.push_back(
+        builder.createVecShuffle(loc, tables[pairPos], zeroTbl, indices));
+  }
+
+  tblOps.push_back(builder.createBitcast(indexOp, resTy));
+  return builder.emitIntrinsicCallOp(loc, intrName, resTy, tblOps);
+}
+
+/// Emit `(mask & fallback) | (~mask & tblRes)`, where `mask` is set in each
+/// lane whose index is at least `numTblElts`. vtbx1 and vtbx3 use this because
+/// their tables are zero-padded to a multiple of 128 bits.
+static mlir::Value emitTBXSelect(CIRGenFunction &cgf, mlir::Value fallback,
+                                 mlir::Value indices, mlir::Value tblRes,
+                                 cir::VectorType ty, uint64_t numTblElts,
+                                 mlir::Location loc) {
+  CIRGenBuilderTy &builder = cgf.getBuilder();
+  cir::VectorType uTy =
+      cir::VectorType::getFixed(builder.getUInt8Ty(), ty.getFixedSize());
+  mlir::Value limit = cir::VecSplatOp::create(
+      builder, loc, uTy,
+      builder.getConstInt(loc, builder.getUInt8Ty(), numTblElts));
+  mlir::Value cmp = builder.createVecCompare(
+      loc, cir::CmpOpKind::ge, builder.createBitcast(indices, uTy), limit);
+  cmp = builder.createBitcast(cmp, ty);
+  mlir::Value eltsFromInput =
+      builder.createAnd(loc, cmp, builder.createBitcast(fallback, ty));
+  mlir::Value eltsFromTbl =
+      builder.createAnd(loc, builder.createNot(cmp), tblRes);
+  return builder.createOr(loc, eltsFromInput, eltsFromTbl);
+}
+
+static std::optional<mlir::Value>
+emitAArch64TblBuiltinExpr(CIRGenFunction &cgf, unsigned builtinID,
+                          const CallExpr *expr,
+                          llvm::SmallVectorImpl<mlir::Value> &ops) {
+  llvm::StringRef intrName;
+  switch (builtinID) {
+  default:
+    return std::nullopt;
+  case NEON::BI__builtin_neon_vtbl1_v:
+  case NEON::BI__builtin_neon_vtbl2_v:
+  case NEON::BI__builtin_neon_vtbl3_v:
+  case NEON::BI__builtin_neon_vtbl4_v:
+  case NEON::BI__builtin_neon_vtbx1_v:
+  case NEON::BI__builtin_neon_vtbx2_v:
+  case NEON::BI__builtin_neon_vtbx3_v:
+  case NEON::BI__builtin_neon_vtbx4_v:
+    break;
+  case NEON::BI__builtin_neon_vqtbl1_v:
+  case NEON::BI__builtin_neon_vqtbl1q_v:
+    intrName = "aarch64.neon.tbl1";
+    break;
+  case NEON::BI__builtin_neon_vqtbl2_v:
+  case NEON::BI__builtin_neon_vqtbl2q_v:
+    intrName = "aarch64.neon.tbl2";
+    break;
+  case NEON::BI__builtin_neon_vqtbl3_v:
+  case NEON::BI__builtin_neon_vqtbl3q_v:
+    intrName = "aarch64.neon.tbl3";
+    break;
+  case NEON::BI__builtin_neon_vqtbl4_v:
+  case NEON::BI__builtin_neon_vqtbl4q_v:
+    intrName = "aarch64.neon.tbl4";
+    break;
+  case NEON::BI__builtin_neon_vqtbx1_v:
+  case NEON::BI__builtin_neon_vqtbx1q_v:
+    intrName = "aarch64.neon.tbx1";
+    break;
+  case NEON::BI__builtin_neon_vqtbx2_v:
+  case NEON::BI__builtin_neon_vqtbx2q_v:
+    intrName = "aarch64.neon.tbx2";
+    break;
+  case NEON::BI__builtin_neon_vqtbx3_v:
+  case NEON::BI__builtin_neon_vqtbx3q_v:
+    intrName = "aarch64.neon.tbx3";
+    break;
+  case NEON::BI__builtin_neon_vqtbx4_v:
+  case NEON::BI__builtin_neon_vqtbx4q_v:
+    intrName = "aarch64.neon.tbx4";
+    break;
+  }
+
+  assert(expr->getNumArgs() >= 3);
+  const Expr *arg = expr->getArg(expr->getNumArgs() - 1);
+  std::optional<llvm::APSInt> result =
+      arg->getIntegerConstantExpr(cgf.getContext());
+  if (!result)
+    return std::nullopt;
+
+  cir::VectorType ty = getNeonType(&cgf, NeonTypeFlags(result->getZExtValue()));
+  mlir::Location loc = cgf.getLoc(expr->getExprLoc());
+  llvm::ArrayRef<mlir::Value> opsRef(ops);
+
+  switch (builtinID) {
+  case NEON::BI__builtin_neon_vtbl1_v:
+    return packTBLDVectorList(cgf, opsRef.slice(0, 1), nullptr, ops[1], ty,
+                              "aarch64.neon.tbl1", loc);
+  case NEON::BI__builtin_neon_vtbl2_v:
+    return packTBLDVectorList(cgf, opsRef.slice(0, 2), nullptr, ops[2], ty,
+                              "aarch64.neon.tbl1", loc);
+  case NEON::BI__builtin_neon_vtbl3_v:
+    return packTBLDVectorList(cgf, opsRef.slice(0, 3), nullptr, ops[3], ty,
+                              "aarch64.neon.tbl2", loc);
+  case NEON::BI__builtin_neon_vtbl4_v:
+    return packTBLDVectorList(cgf, opsRef.slice(0, 4), nullptr, ops[4], ty,
+                              "aarch64.neon.tbl2", loc);
+  case NEON::BI__builtin_neon_vtbx1_v: {
+    mlir::Value tblRes = packTBLDVectorList(
+        cgf, opsRef.slice(1, 1), nullptr, ops[2], ty, "aarch64.neon.tbl1", loc);
+    return emitTBXSelect(cgf, ops[0], ops[2], tblRes, ty, 8, loc);
+  }
+  case NEON::BI__builtin_neon_vtbx2_v:
+    return packTBLDVectorList(cgf, opsRef.slice(1, 2), ops[0], ops[3], ty,
+                              "aarch64.neon.tbx1", loc);
+  case NEON::BI__builtin_neon_vtbx3_v: {
+    mlir::Value tblRes = packTBLDVectorList(
+        cgf, opsRef.slice(1, 3), nullptr, ops[4], ty, "aarch64.neon.tbl2", loc);
+    return emitTBXSelect(cgf, ops[0], ops[4], tblRes, ty, 24, loc);
+  }
+  case NEON::BI__builtin_neon_vtbx4_v:
+    return packTBLDVectorList(cgf, opsRef.slice(1, 4), ops[0], ops[5], ty,
+                              "aarch64.neon.tbx2", loc);
+  default:
+    break;
+  }
+
+  // The vqtbl/vqtbx operands already have the types of the LLVM intrinsic's
+  // parameters, except that the extension and index vectors take the result
+  // type.
+  CIRGenBuilderTy &builder = cgf.getBuilder();
+  bool isTbx = intrName.starts_with("aarch64.neon.tbx");
+  if (isTbx)
+    ops[0] = builder.createBitcast(ops[0], ty);
+  ops.back() = builder.createBitcast(ops.back(), ty);
+  return builder.emitIntrinsicCallOp(loc, intrName, ty, ops);
+}
 
 std::optional<mlir::Value>
 CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
@@ -2610,6 +2898,8 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
   // evaluation.
   assert(!cir::MissingFeatures::msvcBuiltins());
 
+  CIRGenFPOptionsRAII fpOptsRAII(*this, expr);
+
   // Some intrinsics are equivalent - if they are use the base intrinsic ID.
   auto it = llvm::find_if(neonEquivalentIntrinsicMap, [builtinID](auto &p) {
     return p.first == builtinID;
@@ -2634,7 +2924,7 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
 
   // Skip extra arguments used to discriminate vector types and that are
   // intended for Sema checking.
-  bool hasExtraArg = hasExtraNeonArgument(builtinID);
+  bool hasExtraArg = CodeGenUtils::hasExtraNeonArgument(builtinID);
   unsigned numArgs = expr->getNumArgs() - (hasExtraArg ? 1 : 0);
   for (unsigned i = 0, e = numArgs; i != e; i++) {
     if (i == 0) {
@@ -2693,8 +2983,6 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
   // defer to common code if it's been added to our special map.
   assert(!cir::MissingFeatures::aarch64SIMDIntrinsics());
 
-  assert(!cir::MissingFeatures::aarch64TblBuiltinExpr());
-
   const Expr *arg = expr->getArg(expr->getNumArgs() - 1);
   NeonTypeFlags type(0);
   // A trailing constant integer is used for discriminating overloaded builtin
@@ -2718,6 +3006,10 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
         builtin->AltLLVMIntrinsic, builtin->NameHint, builtin->TypeModifier,
         expr, ops);
 
+  if (std::optional<mlir::Value> v =
+          emitAArch64TblBuiltinExpr(*this, builtinID, expr, ops))
+    return v;
+
   // Handle non-overloaded intrinsics first.
   switch (builtinID) {
   default:
@@ -2728,7 +3020,8 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
                                          std::nullopt, halfTy, loc);
   }
   case NEON::BI__builtin_neon_vaddq_p128: {
-    cir::VectorType byteTy = cir::VectorType::get(builder.getUInt8Ty(), 16);
+    cir::VectorType byteTy =
+        cir::VectorType::getFixed(builder.getUInt8Ty(), 16);
     ops[0] = builder.createBitcast(ops[0], byteTy);
     ops[1] = builder.createBitcast(ops[1], byteTy);
     mlir::Value result = builder.createXor(loc, ops[0], ops[1]);
@@ -2866,7 +3159,7 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
   case NEON::BI__builtin_neon_vset_lane_mf8:
   case NEON::BI__builtin_neon_vsetq_lane_mf8:
   case NEON::BI__builtin_neon_vsetq_lane_f64:
-    return cir::VecInsertOp::create(builder, loc, ops[1], ops[0], ops[2]);
+    return builder.createInsertElement(loc, ops[1], ops[0], ops[2]);
   case NEON::BI__builtin_neon_vget_lane_i8:
   case NEON::BI__builtin_neon_vdupb_lane_i8:
   case NEON::BI__builtin_neon_vgetq_lane_i8:
@@ -2895,8 +3188,7 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
   case NEON::BI__builtin_neon_vdups_laneq_f32:
   case NEON::BI__builtin_neon_vgetq_lane_f64:
   case NEON::BI__builtin_neon_vdupd_laneq_f64:
-    return cir::VecExtractOp::create(builder, loc, ops[0],
-                                     emitScalarExpr(expr->getArg(1)));
+    return builder.createExtractElement(loc, ops[0], ops[1]);
   case NEON::BI__builtin_neon_vaddh_f16:
     return builder.createFAdd(loc, ops[0], ops[1]);
   case NEON::BI__builtin_neon_vsubh_f16:
@@ -3050,7 +3342,7 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
   case NEON::BI__builtin_neon_vgetq_lane_bf16:
   case NEON::BI__builtin_neon_vduph_laneq_bf16:
   case NEON::BI__builtin_neon_vduph_laneq_f16: {
-    return cir::VecExtractOp::create(builder, loc, ops[0], ops[1]);
+    return builder.createExtractElement(loc, ops[0], ops[1]);
   }
   case NEON::BI__builtin_neon_vcvt_bf16_f32:
   case NEON::BI__builtin_neon_vcvtq_low_bf16_f32:
@@ -3060,14 +3352,14 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
                      getContext().BuiltinInfo.getName(builtinID));
     return mlir::Value{};
   case NEON::BI__builtin_neon_vcvt_f16_f32: {
-    auto v4f32 = cir::VectorType::get(cgm.floatTy, 4);
-    auto v4f16 = cir::VectorType::get(cgm.fP16Ty, 4);
+    auto v4f32 = cir::VectorType::getFixed(cgm.floatTy, 4);
+    auto v4f16 = cir::VectorType::getFixed(cgm.fP16Ty, 4);
     return builder.createFloatingCast(builder.createBitcast(ops[0], v4f32),
                                       v4f16);
   }
   case NEON::BI__builtin_neon_vcvt_f32_f16: {
-    auto v4f32 = cir::VectorType::get(cgm.floatTy, 4);
-    auto v4f16 = cir::VectorType::get(cgm.fP16Ty, 4);
+    auto v4f32 = cir::VectorType::getFixed(cgm.floatTy, 4);
+    auto v4f16 = cir::VectorType::getFixed(cgm.fP16Ty, 4);
     return builder.createFloatingCast(builder.createBitcast(ops[0], v4f16),
                                       v4f32);
   }
@@ -3114,12 +3406,13 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
     // For vfmaq_lane, the lane source operand is the non-quad vector, so it has
     // half as many lanes as the quad result vector. For vfma_lane, it has the
     // same shape as the result vector.
-    cir::VectorType sourceTy = cir::VectorType::get(
+    cir::VectorType sourceTy = cir::VectorType::getFixed(
         ty.getElementType(), builtinID == NEON::BI__builtin_neon_vfmaq_lane_v
-                                 ? ty.getSize() / 2
-                                 : ty.getSize());
+                                 ? ty.getFixedSize() / 2
+                                 : ty.getFixedSize());
     mlir::Value laneSource = builder.createBitcast(ops[2], sourceTy);
-    laneSource = emitNeonSplat(builder, loc, laneSource, ops[3], ty.getSize());
+    laneSource =
+        emitNeonSplat(builder, loc, laneSource, ops[3], ty.getFixedSize());
 
     llvm::SmallVector<mlir::Value> fmaOps = {multiplicand, laneSource, addend};
     return emitNeonCallToOp<cir::FMAOp>(cgm, builder, {ty, ty, ty}, fmaOps,
@@ -3132,11 +3425,9 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
       mlir::Value multiplicand = builder.createBitcast(ops[1], cgm.doubleTy);
       // The laneq source operand is float64x2_t, so the source vector has two
       // double lanes.
-      cir::VectorType sourceTy = cir::VectorType::get(cgm.doubleTy, 2);
+      cir::VectorType sourceTy = cir::VectorType::getFixed(cgm.doubleTy, 2);
       mlir::Value laneSource = builder.createBitcast(ops[2], sourceTy);
-      laneSource = builder.createExtractElement(
-          loc, laneSource,
-          static_cast<uint64_t>(getIntValueFromConstOp(ops[3])));
+      laneSource = builder.createExtractElement(loc, laneSource, ops[3]);
 
       llvm::SmallVector<mlir::Value> fmaOps = {multiplicand, laneSource,
                                                addend};
@@ -3152,9 +3443,10 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
     // The laneq source operand is the quad vector, so it has twice as many
     // lanes as the non-quad result vector.
     cir::VectorType sourceTy =
-        cir::VectorType::get(ty.getElementType(), ty.getSize() * 2);
+        cir::VectorType::getFixed(ty.getElementType(), ty.getFixedSize() * 2);
     mlir::Value laneSource = builder.createBitcast(ops[2], sourceTy);
-    laneSource = emitNeonSplat(builder, loc, laneSource, ops[3], ty.getSize());
+    laneSource =
+        emitNeonSplat(builder, loc, laneSource, ops[3], ty.getFixedSize());
 
     llvm::SmallVector<mlir::Value> fmaOps = {laneSource, multiplicand, addend};
     return emitNeonCallToOp<cir::FMAOp>(cgm, builder, {ty, ty, ty}, fmaOps,
@@ -3164,7 +3456,8 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
     mlir::Value addend = builder.createBitcast(ops[0], ty);
     mlir::Value multiplicand = builder.createBitcast(ops[1], ty);
     mlir::Value laneSource = builder.createBitcast(ops[2], ty);
-    laneSource = emitNeonSplat(builder, loc, laneSource, ops[3], ty.getSize());
+    laneSource =
+        emitNeonSplat(builder, loc, laneSource, ops[3], ty.getFixedSize());
 
     llvm::SmallVector<mlir::Value> fmaOps = {laneSource, multiplicand, addend};
     return emitNeonCallToOp<cir::FMAOp>(cgm, builder, {ty, ty, ty}, fmaOps,
@@ -3175,8 +3468,7 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
   case NEON::BI__builtin_neon_vfmah_laneq_f16:
   case NEON::BI__builtin_neon_vfmas_laneq_f32: {
     // Scalar lane/laneq forms use one selected element from the lane source.
-    mlir::Value laneSource = builder.createExtractElement(
-        loc, ops[2], static_cast<uint64_t>(getIntValueFromConstOp(ops[3])));
+    mlir::Value laneSource = builder.createExtractElement(loc, ops[2], ops[3]);
 
     llvm::SmallVector<mlir::Value> fmaOps = {ops[1], laneSource, ops[0]};
     mlir::Type ty = convertType(expr->getType());
@@ -3187,8 +3479,7 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
   case NEON::BI__builtin_neon_vfmad_laneq_f64: {
     // The lane source operand is float64x1_t for lane forms and float64x2_t
     // for laneq forms.
-    mlir::Value laneSource = builder.createExtractElement(
-        loc, ops[2], static_cast<uint64_t>(getIntValueFromConstOp(ops[3])));
+    mlir::Value laneSource = builder.createExtractElement(loc, ops[2], ops[3]);
 
     llvm::SmallVector<mlir::Value> fmaOps = {ops[1], laneSource, ops[0]};
     return emitNeonCallToOp<cir::FMAOp>(
@@ -3205,7 +3496,7 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
   }
   case NEON::BI__builtin_neon_vmax_v:
   case NEON::BI__builtin_neon_vmaxq_v:
-    intrName = usgn ? "aarch64.neon.umax" : "aarch64.neon.smax";
+    intrName = usgn ? "umax" : "smax";
     if (cir::isFPOrVectorOfFPType(ty))
       intrName = "aarch64.neon.fmax";
     return emitNeonCall(cgm, builder, {ty, ty}, ops, intrName, ty, loc);
@@ -3215,7 +3506,7 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
   }
   case NEON::BI__builtin_neon_vmin_v:
   case NEON::BI__builtin_neon_vminq_v:
-    intrName = usgn ? "aarch64.neon.umin" : "aarch64.neon.smin";
+    intrName = usgn ? "umin" : "smin";
     if (cir::isFPOrVectorOfFPType(ty))
       intrName = "aarch64.neon.fmin";
     return emitNeonCall(cgm, builder, {ty, ty}, ops, intrName, ty, loc);
@@ -3297,11 +3588,12 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
     return emitNeonCall(cgm, builder, {argTy, sInt32Ty}, ops, intrName, ty,
                         loc);
   }
-  case NEON::BI__builtin_neon_vrshrn_n_v:
-    cgm.errorNYI(expr->getSourceRange(),
-                 std::string("unimplemented AArch64 builtin call: ") +
-                     getContext().BuiltinInfo.getName(builtinID));
-    return mlir::Value{};
+  case NEON::BI__builtin_neon_vrshrn_n_v: {
+    cir::VectorType argTy = builder.getExtendedOrTruncatedElementVectorType(
+        ty, /*isExtended=*/true, /*isSigned=*/!usgn);
+    return emitNeonCall(cgm, builder, {argTy, sInt32Ty}, ops,
+                        "aarch64.neon.rshrn", ty, loc);
+  }
   case NEON::BI__builtin_neon_vqrshrn_n_v: {
     cir::VectorType argTy = builder.getExtendedOrTruncatedElementVectorType(
         ty, /*isExtended=*/true, /*isSigned=*/!usgn);
@@ -3395,14 +3687,14 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
         this, NeonTypeFlags(NeonTypeFlags::Float64, false, type.isQuad()));
     return builder.createCast(loc, cir::CastKind::int_to_float, ops[0], ty);
   case NEON::BI__builtin_neon_vcvt_f64_f32: {
-    auto v2f32 = cir::VectorType::get(cgm.floatTy, 2);
-    auto v2f64 = cir::VectorType::get(cgm.doubleTy, 2);
+    auto v2f32 = cir::VectorType::getFixed(cgm.floatTy, 2);
+    auto v2f64 = cir::VectorType::getFixed(cgm.doubleTy, 2);
     return builder.createFloatingCast(builder.createBitcast(ops[0], v2f32),
                                       v2f64);
   }
   case NEON::BI__builtin_neon_vcvt_f32_f64: {
-    auto v2f32 = cir::VectorType::get(cgm.floatTy, 2);
-    auto v2f64 = cir::VectorType::get(cgm.doubleTy, 2);
+    auto v2f32 = cir::VectorType::getFixed(cgm.floatTy, 2);
+    auto v2f64 = cir::VectorType::getFixed(cgm.doubleTy, 2);
     return builder.createFloatingCast(builder.createBitcast(ops[0], v2f64),
                                       v2f32);
   }
@@ -3531,7 +3823,6 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
   }
   case NEON::BI__builtin_neon_vsqrt_v:
   case NEON::BI__builtin_neon_vsqrtq_v:
-    assert(!cir::MissingFeatures::emitConstrainedFPCall());
     return emitNeonCallToOp<cir::SqrtOp>(cgm, builder, {ty}, ops, std::nullopt,
                                          ty, loc);
   case NEON::BI__builtin_neon_vrbit_v:
@@ -3629,7 +3920,7 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
     ops[1] = builder.createBitcast(ops[1], ty);
     mlir::Value scalar = builder.createLoad(
         loc, ptrOp0.withElementType(builder, ty.getElementType()));
-    return cir::VecInsertOp::create(builder, loc, ops[1], scalar, ops[2]);
+    return builder.createInsertElement(loc, ops[1], scalar, ops[2]);
   }
   case NEON::BI__builtin_neon_vld1_dup_v:
   case NEON::BI__builtin_neon_vld1q_dup_v: {
@@ -3645,37 +3936,58 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
     return mlir::Value{};
   case NEON::BI__builtin_neon_vst1_lane_v:
   case NEON::BI__builtin_neon_vst1q_lane_v: {
-    ops[1] = builder.createBitcast(ops[1], ty);
-    mlir::Value scalar = builder.createExtractElement(
-        loc, ops[1], static_cast<uint64_t>(getIntValueFromConstOp(ops[2])));
+    // An mfp8 lane is stored as an i8.
+    cir::VectorType vecTy = ty;
+    if (mlir::isa<cir::MFloat8Type>(ty.getElementType()))
+      vecTy = getIntVecFromVecTy(builder, ty);
+    ops[1] = builder.createBitcast(ops[1], vecTy);
+    mlir::Value scalar = builder.createExtractElement(loc, ops[1], ops[2]);
     builder.createStore(loc, scalar,
                         ptrOp0.withElementType(builder, scalar.getType()));
     return nullptr;
   }
   case NEON::BI__builtin_neon_vstl1_lane_s64:
   case NEON::BI__builtin_neon_vstl1q_lane_s64:
-  case NEON::BI__builtin_neon_vld2_v:
-  case NEON::BI__builtin_neon_vld2q_v:
-  case NEON::BI__builtin_neon_vld3_v:
-  case NEON::BI__builtin_neon_vld3q_v:
-  case NEON::BI__builtin_neon_vld4_v:
-  case NEON::BI__builtin_neon_vld4q_v:
-  case NEON::BI__builtin_neon_vld2_dup_v:
-  case NEON::BI__builtin_neon_vld2q_dup_v:
-  case NEON::BI__builtin_neon_vld3_dup_v:
-  case NEON::BI__builtin_neon_vld3q_dup_v:
-  case NEON::BI__builtin_neon_vld4_dup_v:
-  case NEON::BI__builtin_neon_vld4q_dup_v:
-  case NEON::BI__builtin_neon_vld2_lane_v:
-  case NEON::BI__builtin_neon_vld2q_lane_v:
-  case NEON::BI__builtin_neon_vld3_lane_v:
-  case NEON::BI__builtin_neon_vld3q_lane_v:
-  case NEON::BI__builtin_neon_vld4_lane_v:
-  case NEON::BI__builtin_neon_vld4q_lane_v:
     cgm.errorNYI(expr->getSourceRange(),
                  std::string("unimplemented AArch64 builtin call: ") +
                      getContext().BuiltinInfo.getName(builtinID));
     return mlir::Value{};
+  case NEON::BI__builtin_neon_vld2_v:
+  case NEON::BI__builtin_neon_vld2q_v:
+    return emitNeonMultiVecLoad(*this, ops, llvm::Intrinsic::aarch64_neon_ld2,
+                                ty, 2, loc);
+  case NEON::BI__builtin_neon_vld3_v:
+  case NEON::BI__builtin_neon_vld3q_v:
+    return emitNeonMultiVecLoad(*this, ops, llvm::Intrinsic::aarch64_neon_ld3,
+                                ty, 3, loc);
+  case NEON::BI__builtin_neon_vld4_v:
+  case NEON::BI__builtin_neon_vld4q_v:
+    return emitNeonMultiVecLoad(*this, ops, llvm::Intrinsic::aarch64_neon_ld4,
+                                ty, 4, loc);
+  case NEON::BI__builtin_neon_vld2_dup_v:
+  case NEON::BI__builtin_neon_vld2q_dup_v:
+    return emitNeonMultiVecLoad(*this, ops, llvm::Intrinsic::aarch64_neon_ld2r,
+                                ty, 2, loc);
+  case NEON::BI__builtin_neon_vld3_dup_v:
+  case NEON::BI__builtin_neon_vld3q_dup_v:
+    return emitNeonMultiVecLoad(*this, ops, llvm::Intrinsic::aarch64_neon_ld3r,
+                                ty, 3, loc);
+  case NEON::BI__builtin_neon_vld4_dup_v:
+  case NEON::BI__builtin_neon_vld4q_dup_v:
+    return emitNeonMultiVecLoad(*this, ops, llvm::Intrinsic::aarch64_neon_ld4r,
+                                ty, 4, loc);
+  case NEON::BI__builtin_neon_vld2_lane_v:
+  case NEON::BI__builtin_neon_vld2q_lane_v:
+    return emitNeonMultiVecLoadLane(
+        *this, ops, llvm::Intrinsic::aarch64_neon_ld2lane, ty, 2, loc);
+  case NEON::BI__builtin_neon_vld3_lane_v:
+  case NEON::BI__builtin_neon_vld3q_lane_v:
+    return emitNeonMultiVecLoadLane(
+        *this, ops, llvm::Intrinsic::aarch64_neon_ld3lane, ty, 3, loc);
+  case NEON::BI__builtin_neon_vld4_lane_v:
+  case NEON::BI__builtin_neon_vld4q_lane_v:
+    return emitNeonMultiVecLoadLane(
+        *this, ops, llvm::Intrinsic::aarch64_neon_ld4lane, ty, 4, loc);
   case NEON::BI__builtin_neon_vst2_v:
   case NEON::BI__builtin_neon_vst2q_v: {
     // The builtin call has the pointer first, but the AArch64 st2 intrinsic
@@ -3739,12 +4051,13 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
 
     for (unsigned vi = 0; vi != 2; ++vi) {
       llvm::SmallVector<int64_t, 16> indices;
-      for (unsigned i = 0, e = ty.getSize(); i != e; i += 2) {
+      for (unsigned i = 0, e = ty.getFixedSize(); i != e; i += 2) {
         indices.push_back(i + vi);
         indices.push_back(i + e + vi);
       }
       cir::ConstantOp idx = builder.getConstInt(loc, builder.getSInt32Ty(), vi);
-      mlir::Value addr = builder.createPtrStride(loc, baseAddr, idx);
+      mlir::Value addr = builder.createPtrStride(loc, baseAddr, idx,
+                                                 cir::PtrOffsetFlags::InBounds);
       sv = builder.createVecShuffle(loc, ops[1], ops[2], indices);
       (void)builder.CIRBaseBuilderTy::createStore(loc, sv, addr);
     }
@@ -3760,11 +4073,12 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
     mlir::Value sv;
     for (unsigned vi = 0; vi != 2; ++vi) {
       llvm::SmallVector<int64_t, 16> indices;
-      for (unsigned i = 0, e = ty.getSize(); i != e; ++i) {
+      for (unsigned i = 0, e = ty.getFixedSize(); i != e; ++i) {
         indices.push_back(2 * i + vi);
       }
       cir::ConstantOp idx = builder.getConstInt(loc, builder.getSInt32Ty(), vi);
-      mlir::Value addr = builder.createPtrStride(loc, baseAddr, idx);
+      mlir::Value addr = builder.createPtrStride(loc, baseAddr, idx,
+                                                 cir::PtrOffsetFlags::InBounds);
       sv = builder.createVecShuffle(loc, ops[1], ops[2], indices);
       (void)builder.CIRBaseBuilderTy::createStore(loc, sv, addr);
     }
@@ -3780,29 +4094,18 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
     mlir::Value sv;
     for (unsigned vi = 0; vi != 2; ++vi) {
       llvm::SmallVector<int64_t, 16> indices;
-      for (unsigned i = 0, e = ty.getSize(); i != e; i += 2) {
+      for (unsigned i = 0, e = ty.getFixedSize(); i != e; i += 2) {
         indices.push_back((i + vi * e) >> 1);
         indices.push_back(((i + vi * e) >> 1) + e);
       }
       cir::ConstantOp idx = builder.getConstInt(loc, builder.getSInt32Ty(), vi);
-      mlir::Value addr = builder.createPtrStride(loc, baseAddr, idx);
+      mlir::Value addr = builder.createPtrStride(loc, baseAddr, idx,
+                                                 cir::PtrOffsetFlags::InBounds);
       sv = builder.createVecShuffle(loc, ops[1], ops[2], indices);
       (void)builder.CIRBaseBuilderTy::createStore(loc, sv, addr);
     }
     return sv;
   }
-  case NEON::BI__builtin_neon_vqtbl1q_v:
-  case NEON::BI__builtin_neon_vqtbl2q_v:
-  case NEON::BI__builtin_neon_vqtbl3q_v:
-  case NEON::BI__builtin_neon_vqtbl4q_v:
-  case NEON::BI__builtin_neon_vqtbx1q_v:
-  case NEON::BI__builtin_neon_vqtbx2q_v:
-  case NEON::BI__builtin_neon_vqtbx3q_v:
-  case NEON::BI__builtin_neon_vqtbx4q_v:
-    cgm.errorNYI(expr->getSourceRange(),
-                 std::string("unimplemented AArch64 builtin call: ") +
-                     getContext().BuiltinInfo.getName(builtinID));
-    return mlir::Value{};
   case NEON::BI__builtin_neon_vsqadd_v:
   case NEON::BI__builtin_neon_vsqaddq_v:
     return emitNeonCall(cgm, builder, {ty, ty}, ops, "aarch64.neon.usqadd", ty,

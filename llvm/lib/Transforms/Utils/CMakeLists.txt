@@ -67,6 +67,7 @@ add_llvm_component_library(LLVMTransformUtils
   MemoryOpRemark.cpp
   MemoryTaggingSupport.cpp
   Mem2Reg.cpp
+  MetadataUtils.cpp
   MetaRenamer.cpp
   MisExpect.cpp
   ModuleUtils.cpp
@@ -91,7 +92,6 @@ add_llvm_component_library(LLVMTransformUtils
   SizeOpts.cpp
   SplitModule.cpp
   SplitModuleByCategory.cpp
-  SplitModuleCommon.cpp
   StripNonLineTableDebugInfo.cpp
   SymbolRewriter.cpp
   UnifyLoopExits.cpp

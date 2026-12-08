@@ -119,10 +119,14 @@ TEST_F(ScalarEvolutionsTest, SCEVUnknownRAUW) {
   V2->replaceAllUsesWith(V1);
   V1->replaceAllUsesWith(V0);
 
-  // After the RAUWs, these should all be pointing to V0.
+  // After the RAUWs, existing SCEVUnknown nodes must still refer to their
+  // original values because RAUW does not delete them.
   EXPECT_EQ(cast<SCEVUnknown>(M0->getOperand(1))->getValue(), V0);
-  EXPECT_EQ(cast<SCEVUnknown>(M1->getOperand(1))->getValue(), V0);
-  EXPECT_EQ(cast<SCEVUnknown>(M2->getOperand(1))->getValue(), V0);
+  EXPECT_EQ(cast<SCEVUnknown>(M1->getOperand(1))->getValue(), V1);
+  EXPECT_EQ(cast<SCEVUnknown>(M2->getOperand(1))->getValue(), V2);
+  EXPECT_EQ(SE.getSCEV(V0), S0);
+  EXPECT_EQ(SE.getSCEV(V1), S1);
+  EXPECT_EQ(SE.getSCEV(V2), S2);
 }
 
 TEST_F(ScalarEvolutionsTest, SimplifiedPHI) {
@@ -375,16 +379,13 @@ TEST_F(ScalarEvolutionsTest, CompareValueComplexity) {
   auto *MulB = BinaryOperator::CreateMul(Y, X, "", EntryBB);
   ReturnInst::Create(Context, nullptr, EntryBB);
 
-  // This test isn't checking for correctness.  Today making A and B resolve to
-  // the same SCEV would require deeper searching in CompareValueComplexity,
-  // which will slow down compilation.  However, this test can fail (with LLVM's
-  // behavior still being correct) if we ever have a smarter
-  // CompareValueComplexity that is both fast and more accurate.
-
+  // CompareValueComplexity cannot distinguish X and Y within its depth limit,
+  // but SCEV operand order is a total order, so A and B still resolve to the
+  // same SCEV.
   ScalarEvolution SE = buildSE(*F);
   const SCEV *A = SE.getSCEV(MulA);
   const SCEV *B = SE.getSCEV(MulB);
-  EXPECT_NE(A, B);
+  EXPECT_EQ(A, B);
 }
 
 TEST_F(ScalarEvolutionsTest, SCEVAddExpr) {
@@ -430,18 +431,18 @@ TEST_F(ScalarEvolutionsTest, SCEVAddExpr) {
   EXPECT_EQ(AddWithNUW->getNoWrapFlags(), SCEV::FlagNUW);
 
   const SCEV *AddWithAnyWrap =
-      SE.getAddExpr(SE.getSCEV(A3), SE.getSCEV(A4), SCEV::FlagAnyWrap);
+      SE.getAddExpr(SE.getSCEV(A3), SE.getSCEV(A4), SCEV::FlagNone);
   auto *AddWithAnyWrapNUW = cast<SCEVAddExpr>(
       SE.getAddExpr(AddWithAnyWrap, SE.getSCEV(A5), SCEV::FlagNUW));
   EXPECT_EQ(AddWithAnyWrapNUW->getNumOperands(), 3u);
-  EXPECT_EQ(AddWithAnyWrapNUW->getNoWrapFlags(), SCEV::FlagAnyWrap);
+  EXPECT_EQ(AddWithAnyWrapNUW->getNoWrapFlags(), SCEV::FlagNone);
 
   const SCEV *AddWithNSW = SE.getAddExpr(
       SE.getSCEV(A2), SE.getConstant(APInt(32, 99)), SCEV::FlagNSW);
   auto *AddWithNSW_NUW = cast<SCEVAddExpr>(
       SE.getAddExpr(AddWithNSW, SE.getSCEV(A5), SCEV::FlagNUW));
   EXPECT_EQ(AddWithNSW_NUW->getNumOperands(), 3u);
-  EXPECT_EQ(AddWithNSW_NUW->getNoWrapFlags(), SCEV::FlagAnyWrap);
+  EXPECT_EQ(AddWithNSW_NUW->getNoWrapFlags(), SCEV::FlagNone);
 
   const SCEV *AddWithNSWNUW =
       SE.getAddExpr(SE.getSCEV(A2), SE.getSCEV(A4),
@@ -455,7 +456,7 @@ TEST_F(ScalarEvolutionsTest, SCEVAddExpr) {
       SE.getAddExpr(AddWithNSW, SE.getSCEV(A6),
                     ScalarEvolution::setFlags(SCEV::FlagNUW, SCEV::FlagNSW)));
   EXPECT_EQ(AddWithNSW_NSWNUW->getNumOperands(), 3u);
-  EXPECT_EQ(AddWithNSW_NSWNUW->getNoWrapFlags(), SCEV::FlagAnyWrap);
+  EXPECT_EQ(AddWithNSW_NSWNUW->getNoWrapFlags(), SCEV::FlagNone);
 }
 
 static Instruction &GetInstByName(Function &F, StringRef Name) {
@@ -546,12 +547,12 @@ TEST_F(ScalarEvolutionsTest, SCEVNormalization) {
     auto GetAddRec = [&SE](const Loop *L,
                            std::initializer_list<const SCEV *> Ops) {
       SmallVector<SCEVUse, 4> OpsCopy(Ops.begin(), Ops.end());
-      return SE.getAddRecExpr(OpsCopy, L, SCEV::FlagAnyWrap);
+      return SE.getAddRecExpr(OpsCopy, L, SCEV::FlagNone);
     };
 
     auto GetAdd = [&SE](std::initializer_list<const SCEV *> Ops) {
       SmallVector<SCEVUse, 4> OpsCopy(Ops.begin(), Ops.end());
-      return SE.getAddExpr(OpsCopy, SCEV::FlagAnyWrap);
+      return SE.getAddExpr(OpsCopy, SCEV::FlagNone);
     };
 
     // We first populate the AddRecs vector with a few "interesting" SCEV
@@ -781,7 +782,7 @@ TEST_F(ScalarEvolutionsTest, SCEVExitLimitForgetLoop) {
   // that is relevant to this test.
   const SCEV *Five = SE.getConstant(APInt(/*numBits=*/64, 5));
   const SCEV *AR =
-      SE.getAddRecExpr(Five, SE.getOne(T_int64), Loop, SCEV::FlagAnyWrap);
+      SE.getAddRecExpr(Five, SE.getOne(T_int64), Loop, SCEV::FlagNone);
   const SCEV *ARAtLoopExit = SE.getSCEVAtScope(AR, nullptr);
   EXPECT_FALSE(isa<SCEVCouldNotCompute>(ARAtLoopExit));
   EXPECT_TRUE(isa<SCEVConstant>(ARAtLoopExit));
@@ -1327,10 +1328,10 @@ TEST_F(ScalarEvolutionsTest, SCEVUseDropsRedundantFlags) {
     EXPECT_EQ(SCEVUse(MaxMixedFlags).getCanonical(), MaxRedundantFlags);
 
     // Expressions that cannot carry no-wrap flags themselves must not get use
-    // flags either, while FlagAnyWrap remains fine for them.
+    // flags either, while FlagNone remains fine for them.
     const SCEV *ZExt =
         SE.getZeroExtendExpr(X, Type::getInt64Ty(F.getContext()));
-    EXPECT_FALSE(SCEVUse(ZExt, SCEV::FlagAnyWrap).hasUseFlags());
+    EXPECT_FALSE(SCEVUse(ZExt, SCEV::FlagNone).hasUseFlags());
 #ifndef NDEBUG
     EXPECT_DEATH((void)SCEVUse(ZExt, SCEV::FlagNUW),
                  "use flags require an expression that can carry no-wrap");
@@ -1555,45 +1556,6 @@ TEST_F(ScalarEvolutionsTest, ProveImplicationViaNarrowing) {
     // EXPECT_TRUE(SE.isBasicBlockEntryGuardedByCond(Backedge,
     //                                               ICmpInst::ICMP_UGT,
     //                                               IV, Zero));
-  });
-}
-
-TEST_F(ScalarEvolutionsTest, ImpliedCond) {
-  LLVMContext C;
-  SMDiagnostic Err;
-  std::unique_ptr<Module> M = parseAssemblyString(
-      "define void @foo(i32 %len) { "
-      "entry: "
-      "  br label %loop "
-      "loop: "
-      "  %iv = phi i32 [ 0, %entry], [%iv.next, %loop] "
-      "  %iv.next = add nsw i32 %iv, 1 "
-      "  %cmp = icmp slt i32 %iv, %len "
-      "  br i1 %cmp, label %loop, label %exit "
-      "exit:"
-      "  ret void "
-      "}",
-      Err, C);
-
-  ASSERT_TRUE(M && "Could not parse module?");
-  ASSERT_TRUE(!verifyModule(*M) && "Must have been well formed!");
-
-  runWithSE(*M, "foo", [](Function &F, LoopInfo &LI, ScalarEvolution &SE) {
-    Instruction *IV = getInstructionByName(F, "iv");
-    Type *Ty = IV->getType();
-    const SCEV *Zero = SE.getZero(Ty);
-    const SCEV *MinusOne = SE.getMinusOne(Ty);
-    // {0,+,1}<nuw><nsw>
-    const SCEV *AddRec_0_1 = SE.getSCEV(IV);
-    // {0,+,-1}<nw>
-    const SCEV *AddRec_0_N1 = SE.getNegativeSCEV(AddRec_0_1);
-
-    // {0,+,1}<nuw><nsw> > 0  ->  {0,+,-1}<nw> < 0
-    EXPECT_TRUE(isImpliedCond(SE, ICmpInst::ICMP_SLT, AddRec_0_N1, Zero,
-                                  ICmpInst::ICMP_SGT, AddRec_0_1, Zero));
-    // {0,+,-1}<nw> < -1  ->  {0,+,1}<nuw><nsw> > 0
-    EXPECT_TRUE(isImpliedCond(SE, ICmpInst::ICMP_SGT, AddRec_0_1, Zero,
-                                  ICmpInst::ICMP_SLT, AddRec_0_N1, MinusOne));
   });
 }
 
@@ -2204,7 +2166,7 @@ TEST_F(ScalarEvolutionsTest, PrintUseFlagsOfOperands) {
     SCEVUse UDiv = SE.getUDivExpr(NUWAdd, NSWAdd4);
     EXPECT_EQ(Rendered(UDiv), "((%a + %b)<u nuw> /u (4 + %a)<u nsw>)");
 
-    SCEVUse AR = SE.getAddRecExpr(NUWAdd, NSWAdd4, L, SCEV::FlagAnyWrap);
+    SCEVUse AR = SE.getAddRecExpr(NUWAdd, NSWAdd4, L, SCEV::FlagNone);
     EXPECT_EQ(Rendered(AR), "{(%a + %b)<u nuw>,+,(4 + %a)<u nsw>}<%loop>");
 
     // Casts print their operand as a use as well.
@@ -2261,8 +2223,8 @@ TEST_F(ScalarEvolutionsTest, OperandUseFlagsArePartOfIdentity) {
     EXPECT_NE(SE.getMulExpr(MulNSW, Z), SE.getMulExpr(Add, Z));
     EXPECT_NE(SE.getUDivExpr(MulNSW, Z), SE.getUDivExpr(Add, Z));
     EXPECT_NE(SE.getUMaxExpr(MulNSW, Z), SE.getUMaxExpr(Add, Z));
-    EXPECT_NE(SE.getAddRecExpr(MulNSW, Z, L, SCEV::FlagAnyWrap),
-              SE.getAddRecExpr(Add, Z, L, SCEV::FlagAnyWrap));
+    EXPECT_NE(SE.getAddRecExpr(MulNSW, Z, L, SCEV::FlagNone),
+              SE.getAddRecExpr(Add, Z, L, SCEV::FlagNone));
     SmallVector<SCEVUse, 2> FlaggedSeqOps = {MulNSW, Z};
     SmallVector<SCEVUse, 2> BareSeqOps = {Add, Z};
     EXPECT_NE(SE.getUMinExpr(FlaggedSeqOps, /*Sequential=*/true),
@@ -2313,7 +2275,7 @@ TEST_F(ScalarEvolutionsTest, CastsOfUsesWithNoWrapFlags) {
     auto CheckCast = [&Add](const SCEV *Cast, const SCEV *Canon) {
       SCEVUse Op = cast<SCEVCastExpr>(Cast)->getOperand();
       EXPECT_EQ(Op.getPointer(), Add.getPointer());
-      EXPECT_EQ(Op.getUseNoWrapFlags(), SCEV::FlagNUW | SCEV::FlagNW);
+      EXPECT_EQ(Op.getUseNoWrapFlags(), SCEV::FlagNUW);
       EXPECT_NE(Cast, Canon);
     };
     CheckCast(SE.getTruncateExpr(NUWAdd, I16), SE.getTruncateExpr(Add, I16));
@@ -2398,25 +2360,25 @@ TEST_F(ScalarEvolutionsTest, AddExprUseFlags) {
     Type *I32 = A->getType();
 
     // The sum is built as-is, so the use carries the requested flags.
-    SCEVUse Sum = SE.getAddExpr(A, B, {SCEV::FlagAnyWrap, SCEV::FlagNUW});
+    SCEVUse Sum = SE.getAddExpr(A, B, {SCEV::FlagNone, SCEV::FlagNUW});
     EXPECT_TRUE(Sum.hasUseFlags());
-    EXPECT_EQ(Sum.getUseNoWrapFlags(), SCEV::FlagNUW | SCEV::FlagNW);
+    EXPECT_EQ(Sum.getUseNoWrapFlags(), SCEV::FlagNUW);
 
     // Same as Sun, but without NUW use flags.
     const SCEV *BareSum = SE.getAddExpr(A, B);
     EXPECT_EQ(Sum.getPointer(), BareSum);
     EXPECT_EQ(cast<SCEVAddExpr>(BareSum)->getNoWrapFlags(SCEV::FlagNUW),
-              SCEV::FlagAnyWrap);
+              SCEV::FlagNone);
     EXPECT_EQ(Sum.getCanonical(), BareSum);
     EXPECT_FALSE(SCEVUse(BareSum).hasUseFlags());
 
     // Operands get sorted by complexity, so their order does not matter.
-    EXPECT_EQ(SE.getAddExpr(B, A, {SCEV::FlagAnyWrap, SCEV::FlagNUW}), Sum);
+    EXPECT_EQ(SE.getAddExpr(B, A, {SCEV::FlagNone, SCEV::FlagNUW}), Sum);
 
     // The same holds for sums of more than two operands.
     SmallVector<SCEVUse, 3> Ops = {Cc, B, A};
-    SCEVUse Sum3 = SE.getAddExpr(Ops, {SCEV::FlagAnyWrap, SCEV::FlagNSW});
-    EXPECT_EQ(Sum3.getUseNoWrapFlags(), SCEV::FlagNSW | SCEV::FlagNW);
+    SCEVUse Sum3 = SE.getAddExpr(Ops, {SCEV::FlagNone, SCEV::FlagNSW});
+    EXPECT_EQ(Sum3.getUseNoWrapFlags(), SCEV::FlagNSW);
     EXPECT_EQ(Sum3.getCanonical(), SE.getAddExpr(A, B, Cc));
 
     // Flags the expression already carries add nothing to the use.
@@ -2429,16 +2391,16 @@ TEST_F(ScalarEvolutionsTest, AddExprUseFlags) {
     // the requested sum, so none of them may carry its flags.
     auto CheckNoUseFlags = [](SCEVUse U) {
       EXPECT_FALSE(U.hasUseFlags());
-      EXPECT_EQ(U.getUseNoWrapFlags(), SCEV::FlagAnyWrap);
+      EXPECT_EQ(U.getUseNoWrapFlags(), SCEV::FlagNone);
     };
     CheckNoUseFlags(SE.getAddExpr(SE.getConstant(APInt(32, 1)),
                                   SE.getConstant(APInt(32, 2)),
-                                  {SCEV::FlagAnyWrap, SCEV::FlagNUW}));
+                                  {SCEV::FlagNone, SCEV::FlagNUW}));
     CheckNoUseFlags(
-        SE.getAddExpr(A, SE.getZero(I32), {SCEV::FlagAnyWrap, SCEV::FlagNUW}));
+        SE.getAddExpr(A, SE.getZero(I32), {SCEV::FlagNone, SCEV::FlagNUW}));
     CheckNoUseFlags(SE.getAddExpr(A, SE.getAddExpr(B, Cc),
-                                  {SCEV::FlagAnyWrap, SCEV::FlagNUW}));
-    CheckNoUseFlags(SE.getAddExpr(A, A, {SCEV::FlagAnyWrap, SCEV::FlagNUW}));
+                                  {SCEV::FlagNone, SCEV::FlagNUW}));
+    CheckNoUseFlags(SE.getAddExpr(A, A, {SCEV::FlagNone, SCEV::FlagNUW}));
 
     // SCEV flags are valid for all subsets and orders of the operands, so
     // use-specific flags can be preserved when folding constants. the requested
@@ -2446,16 +2408,322 @@ TEST_F(ScalarEvolutionsTest, AddExprUseFlags) {
     SmallVector<SCEVUse, 3> FoldedOps = {SE.getConstant(APInt(32, 1)),
                                          SE.getConstant(APInt(32, 2)), A};
     SCEVUse FoldedSum = SE.getAddExpr(
-        FoldedOps, {SCEV::FlagAnyWrap, SCEV::FlagNUW | SCEV::FlagNSW});
+        FoldedOps, {SCEV::FlagNone, SCEV::FlagNUW | SCEV::FlagNSW});
     EXPECT_EQ(FoldedSum.getCanonical(),
               SE.getAddExpr(SE.getConstant(I32, 3), A));
-    EXPECT_EQ(FoldedSum.getUseNoWrapFlags(),
-              SCEV::FlagNUW | SCEV::FlagNSW | SCEV::FlagNW);
+    EXPECT_EQ(FoldedSum.getUseNoWrapFlags(), SCEV::FlagNUW | SCEV::FlagNSW);
 
 #ifndef NDEBUG
-    EXPECT_DEATH((void)SE.getAddExpr(A, B, {SCEV::FlagAnyWrap, SCEV::FlagNW}),
+    EXPECT_DEATH((void)SE.getAddExpr(A, B, {SCEV::FlagNone, SCEV::FlagNW}),
                  "only nuw or nsw allowed");
 #endif
+  });
+}
+
+TEST_F(ScalarEvolutionsTest, MulExprUseFlags) {
+  LLVMContext C;
+  SMDiagnostic Err;
+  std::unique_ptr<Module> M = parseAssemblyString(
+      R"(define void @f(i32 %a, i32 %b, i32 %c) {
+      entry:
+        br label %loop
+
+      loop:
+        %iv = phi i32 [ 0, %entry ], [ %iv.next, %loop ]
+        %iv.next = add i32 %iv, 1
+        %cond = icmp ult i32 %iv.next, 10
+        br i1 %cond, label %loop, label %exit
+
+      exit:
+        ret void
+      })",
+      Err, C);
+
+  if (!M) {
+    Err.print("ScalarEvolutionTest", errs());
+    ASSERT_TRUE(M && "Could not parse module?");
+  }
+  ASSERT_TRUE(!verifyModule(*M, &errs()) && "Must have been well formed!");
+
+  runWithSE(*M, "f", [](Function &F, LoopInfo &LI, ScalarEvolution &SE) {
+    const SCEV *A = SE.getSCEV(getArgByName(F, "a"));
+    const SCEV *B = SE.getSCEV(getArgByName(F, "b"));
+    const SCEV *Cc = SE.getSCEV(getArgByName(F, "c"));
+    const SCEV *IV = SE.getSCEV(getInstructionByName(F, "iv"));
+    ASSERT_TRUE(isa<SCEVAddRecExpr>(IV));
+    Type *I32 = A->getType();
+    const SCEV *Two = SE.getConstant(I32, 2);
+    const SCEV *Three = SE.getConstant(I32, 3);
+
+    // The product is built as-is, use carries the requested flags.
+    SCEVUse Prod = SE.getMulExpr(A, B, {SCEV::FlagNone, SCEV::FlagNUW});
+    EXPECT_TRUE(Prod.hasUseFlags());
+    EXPECT_EQ(Prod.getUseNoWrapFlags(), SCEV::FlagNUW);
+
+    // Same as Prod, but without NUW use flags.
+    const SCEV *BareProd = SE.getMulExpr(A, B);
+    EXPECT_EQ(Prod.getPointer(), BareProd);
+    EXPECT_EQ(cast<SCEVMulExpr>(BareProd)->getNoWrapFlags(SCEV::FlagNUW),
+              SCEV::FlagNone);
+    EXPECT_EQ(Prod.getCanonical(), BareProd);
+    EXPECT_FALSE(SCEVUse(BareProd).hasUseFlags());
+
+    // Operands get sorted by complexity, so their order does not matter.
+    EXPECT_EQ(SE.getMulExpr(B, A, {SCEV::FlagNone, SCEV::FlagNUW}), Prod);
+
+    // The same holds for products of more than two operands.
+    SmallVector<SCEVUse, 3> Ops = {Cc, B, A};
+    SCEVUse Prod3 = SE.getMulExpr(Ops, {SCEV::FlagNone, SCEV::FlagNSW});
+    EXPECT_EQ(Prod3.getUseNoWrapFlags(), SCEV::FlagNSW);
+    EXPECT_EQ(Prod3.getCanonical(), SE.getMulExpr(A, B, Cc));
+
+    // Flags the expression already carries add nothing to the use.
+    SCEVUse NUWProd = SE.getMulExpr(A, Cc, {SCEV::FlagNUW, SCEV::FlagNUW});
+    ASSERT_TRUE(cast<SCEVMulExpr>(NUWProd.getPointer())->hasNoUnsignedWrap());
+    EXPECT_FALSE(NUWProd.hasUseFlags());
+
+    // A product folded to a single operand, a flattened nested product and a
+    // constant distributed over a sum or into a recurrence all describe a
+    // different computation than the requested product, so none of them may
+    // carry its flags.
+    auto CheckNoUseFlags = [](SCEVUse U) {
+      EXPECT_FALSE(U.hasUseFlags());
+      EXPECT_EQ(U.getUseNoWrapFlags(), SCEV::FlagNone);
+    };
+    CheckNoUseFlags(SE.getMulExpr(Two, Three, {SCEV::FlagNone, SCEV::FlagNUW}));
+    CheckNoUseFlags(
+        SE.getMulExpr(A, SE.getOne(I32), {SCEV::FlagNone, SCEV::FlagNUW}));
+    CheckNoUseFlags(
+        SE.getMulExpr(A, SE.getZero(I32), {SCEV::FlagNone, SCEV::FlagNUW}));
+    CheckNoUseFlags(SE.getMulExpr(A, SE.getMulExpr(B, Cc),
+                                  {SCEV::FlagNone, SCEV::FlagNUW}));
+    CheckNoUseFlags(SE.getMulExpr(Two, SE.getAddExpr(SE.getOne(I32), A),
+                                  {SCEV::FlagNone, SCEV::FlagNUW}));
+    CheckNoUseFlags(SE.getMulExpr(Two, IV, {SCEV::FlagNone, SCEV::FlagNUW}));
+
+    // SCEV flags are valid for all subsets and orders of the operands, so
+    // use-specific flags can be preserved when folding constants.
+    SmallVector<SCEVUse, 3> FoldedOps = {Two, Three, A};
+    SCEVUse FoldedProd = SE.getMulExpr(
+        FoldedOps, {SCEV::FlagNone, SCEV::FlagNUW | SCEV::FlagNSW});
+    EXPECT_EQ(FoldedProd.getCanonical(),
+              SE.getMulExpr(SE.getConstant(I32, 6), A));
+    EXPECT_EQ(FoldedProd.getUseNoWrapFlags(), SCEV::FlagNUW | SCEV::FlagNSW);
+
+#ifndef NDEBUG
+    EXPECT_DEATH((void)SE.getMulExpr(A, B, {SCEV::FlagNone, SCEV::FlagNW}),
+                 "only nuw or nsw allowed");
+#endif
+  });
+}
+
+TEST_F(ScalarEvolutionsTest, AddRecExprUseFlags) {
+  LLVMContext C;
+  SMDiagnostic Err;
+  std::unique_ptr<Module> M = parseAssemblyString(
+      R"(define void @f(i32 %a, i32 %b, i32 %c) {
+      entry:
+        br label %loop.1
+
+      loop.1:
+        %iv.1 = phi i32 [ 0, %entry ], [ %iv.1.next, %loop.1 ]
+        %iv.1.next = add i32 %iv.1, 1
+        %cond.1 = icmp ult i32 %iv.1.next, 10
+        br i1 %cond.1, label %loop.1, label %loop.2
+
+      loop.2:
+        %iv.2 = phi i32 [ 0, %loop.1 ], [ %iv.2.next, %loop.2 ]
+        %iv.2.next = add i32 %iv.2, 1
+        %cond.2 = icmp ult i32 %iv.2.next, 10
+        br i1 %cond.2, label %loop.2, label %exit
+
+      exit:
+        ret void
+      })",
+      Err, C);
+
+  if (!M) {
+    Err.print("ScalarEvolutionTest", errs());
+    ASSERT_TRUE(M && "Could not parse module?");
+  }
+  ASSERT_TRUE(!verifyModule(*M, &errs()) && "Must have been well formed!");
+
+  runWithSE(*M, "f", [](Function &F, LoopInfo &LI, ScalarEvolution &SE) {
+    const SCEV *A = SE.getSCEV(getArgByName(F, "a"));
+    const SCEV *B = SE.getSCEV(getArgByName(F, "b"));
+    const SCEV *Cc = SE.getSCEV(getArgByName(F, "c"));
+    Type *I32 = A->getType();
+    const Loop *L1 =
+        LI.getLoopFor(getInstructionByName(F, "iv.1")->getParent());
+    const Loop *L2 =
+        LI.getLoopFor(getInstructionByName(F, "iv.2")->getParent());
+
+    // The recurrence is built as-is, so the use carries the requested flags.
+    SCEVUse AR = SE.getAddRecExpr(A, B, L1, {SCEV::FlagNone, SCEV::FlagNUW});
+    EXPECT_TRUE(AR.hasUseFlags());
+    EXPECT_EQ(AR.getUseNoWrapFlags(), SCEV::FlagNUW);
+
+    // Same as AR, but without NUW use flags.
+    const SCEV *BareAR = SE.getAddRecExpr(A, B, L1, SCEV::FlagNone);
+    EXPECT_EQ(AR.getPointer(), BareAR);
+    EXPECT_EQ(cast<SCEVAddRecExpr>(BareAR)->getNoWrapFlags(), SCEV::FlagNone);
+    EXPECT_EQ(AR.getCanonical(), BareAR);
+
+    // Recurrence are not commutative, different operand orders must not re-use
+    // UseFlags.
+    SCEVUse Swapped =
+        SE.getAddRecExpr(B, A, L1, {SCEV::FlagNone, SCEV::FlagNSW});
+    EXPECT_NE(Swapped.getPointer(), AR.getPointer());
+    EXPECT_EQ(Swapped.getUseNoWrapFlags(), SCEV::FlagNSW);
+
+    // The same holds for recurrences with more than two operands.
+    SmallVector<SCEVUse, 3> Ops = {A, B, Cc};
+    SCEVUse AR3 = SE.getAddRecExpr(Ops, L1, {SCEV::FlagNone, SCEV::FlagNSW});
+    EXPECT_EQ(AR3.getUseNoWrapFlags(), SCEV::FlagNSW);
+    SmallVector<SCEVUse, 3> BareOps = {A, B, Cc};
+    EXPECT_EQ(AR3.getCanonical(),
+              SE.getAddRecExpr(BareOps, L1, SCEV::FlagNone));
+
+    // Flags the expression already carries add nothing to the use.
+    SCEVUse NUWAR = SE.getAddRecExpr(A, Cc, L1, {SCEV::FlagNUW, SCEV::FlagNUW});
+    ASSERT_TRUE(cast<SCEVAddRecExpr>(NUWAR.getPointer())->hasNoUnsignedWrap());
+    EXPECT_FALSE(NUWAR.hasUseFlags());
+
+    // A recurrence folded away to its start value, one shortened by a zero
+    // trailing operand and one with its step flattened in all describe
+    // different AddRec, so none of them may carry the provided use flags.
+    auto CheckNoUseFlags = [](SCEVUse U) {
+      EXPECT_FALSE(U.hasUseFlags());
+      EXPECT_EQ(U.getUseNoWrapFlags(), SCEV::FlagNone);
+    };
+    CheckNoUseFlags(SE.getAddRecExpr(A, SE.getZero(I32), L1,
+                                     {SCEV::FlagNone, SCEV::FlagNUW}));
+    SmallVector<SCEVUse, 3> OpsWithZeroStep = {A, B, SE.getZero(I32)};
+    CheckNoUseFlags(
+        SE.getAddRecExpr(OpsWithZeroStep, L1, {SCEV::FlagNone, SCEV::FlagNUW}));
+    const SCEV *StepAR = SE.getAddRecExpr(B, Cc, L1, SCEV::FlagNone);
+    CheckNoUseFlags(
+        SE.getAddRecExpr(A, StepAR, L1, {SCEV::FlagNone, SCEV::FlagNUW}));
+
+    // A zero step folds the recurrence away, use flags must not be applied to
+    // the result.
+    CheckNoUseFlags(SE.getAddRecExpr(BareAR, SE.getZero(I32), L2,
+                                     {SCEV::FlagNone, SCEV::FlagNUW}));
+
+#ifndef NDEBUG
+    EXPECT_DEATH(
+        (void)SE.getAddRecExpr(A, B, L1, {SCEV::FlagNone, SCEV::FlagNW}),
+        "only nuw or nsw allowed");
+#endif
+  });
+}
+
+TEST_F(ScalarEvolutionsTest, UseFlagsMayCauseUB) {
+  LLVMContext C;
+  SMDiagnostic Err;
+  std::unique_ptr<Module> M = parseAssemblyString(
+      "define void @foo(i32 noundef %a, i32 noundef %x) { ret void }", Err, C);
+  ASSERT_TRUE(M && "Could not parse module?");
+
+  runWithSE(*M, "foo", [](Function &F, LoopInfo &LI, ScalarEvolution &SE) {
+    const SCEV *A = SE.getSCEV(getArgByName(F, "a"));
+    const SCEV *X = SE.getSCEV(getArgByName(F, "x"));
+    Type *Ty = A->getType();
+    // The use flags on (9 + %a) may not hold where the udiv is evaluated.
+    SCEVUse Sum = SE.getAddExpr(SE.getConstant(Ty, 9), A,
+                                {SCEV::FlagNone, SCEV::FlagNUW});
+    const SCEV *Divisor = SE.getUMaxExpr(SE.getOne(Ty), Sum);
+    EXPECT_FALSE(SE.isGuaranteedNotToCauseUB(SE.getUDivExpr(X, Divisor)));
+    EXPECT_TRUE(SE.isGuaranteedNotToCauseUB(
+        SE.getUDivExpr(X, Divisor->getCanonical())));
+  });
+}
+
+TEST_F(ScalarEvolutionsTest, FoldAwayZExtAndSExtWithUseWrapFlags) {
+  LLVMContext C;
+  SMDiagnostic Err;
+  std::unique_ptr<Module> M = parseAssemblyString(
+      R"(define void @f(i64 %n) {
+      entry:
+        br label %loop
+
+      loop:
+        %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+        %iv.next = add nuw nsw i64 %iv, 1
+        %exitcond.not = icmp eq i64 %iv.next, %n
+        br i1 %exitcond.not, label %exit, label %loop
+
+      exit:
+        ret void
+      })",
+      Err, C);
+
+  if (!M) {
+    Err.print("ScalarEvolutionTest", errs());
+    ASSERT_TRUE(M && "Could not parse module?");
+  }
+  ASSERT_TRUE(!verifyModule(*M, &errs()) && "Must have been well formed!");
+
+  runWithSE(*M, "f", [](Function &F, LoopInfo &LI, ScalarEvolution &SE) {
+    Instruction *IV = getInstructionByName(F, "iv");
+    const Loop *L = LI.getLoopFor(IV->getParent());
+
+    Type *I32 = Type::getInt32Ty(F.getContext());
+    Type *I64 = Type::getInt64Ty(F.getContext());
+
+    const SCEV *ZeroI32 = SE.getZero(I32);
+    const SCEV *OneI32 = SE.getOne(I32);
+
+    const SCEV *ZeroI64 = SE.getZero(I64);
+    const SCEV *OneI64 = SE.getOne(I64);
+    auto *AddRecI64 =
+        cast<SCEVAddRecExpr>(SE.getAddRecExpr(ZeroI64, OneI64, L, {}));
+    const SCEV *AddRecI32 = SE.getAddRecExpr(ZeroI32, OneI32, L, {});
+
+    // Create an i32 AddRec with NUW use wrap flags.
+    SCEVUse AddRecNUWI32(AddRecI32, SCEVFlags::FlagNUW);
+
+    // Create an i32 AddRec with NSW use wrap flags.
+    SCEVUse AddRecNSWI32(AddRecI32, SCEVFlags::FlagNSW);
+
+    // Create an i32 AddRec with NSW NUW use wrap flags.
+    SCEVUse AddRecNSWNUWI32(AddRecI32, SCEVFlags::FlagNSW | SCEVFlags::FlagNUW);
+
+    // Extend the SCEVUses to i64.
+    SCEVUse ZExtSCEVUseAR = SE.getZeroExtendExpr(AddRecNUWI32, I64);
+    SCEVUse SExtSCEVUseAR = SE.getSignExtendExpr(AddRecNSWI32, I64);
+    SCEVUse ZExtSCEVUseNswNuwAR = SE.getSignExtendExpr(AddRecNSWNUWI32, I64);
+
+    // The SCEV expression should not have any flags.
+    EXPECT_EQ(cast<SCEVAddRecExpr>(AddRecNSWI32)->getNoWrapFlags(),
+              SCEVFlags::FlagNone);
+
+    // The AddRec should be extend to I64, with use flags propagated.
+    EXPECT_EQ(AddRecI64->getNoWrapFlags(), SCEVFlags::FlagNone);
+    EXPECT_EQ(ZExtSCEVUseAR, SCEVUse(AddRecI64, SCEVFlags::FlagNUW));
+    EXPECT_EQ(SExtSCEVUseAR, SCEVUse(AddRecI64, SCEVFlags::FlagNSW));
+    EXPECT_EQ(ZExtSCEVUseNswNuwAR,
+              SCEVUse(AddRecI64, SCEVFlags::FlagNSW | SCEVFlags::FlagNUW));
+
+    Type *I8 = Type::getInt8Ty(F.getContext());
+    Type *I9 = Type::getIntNTy(F.getContext(), 9);
+
+    // SCEV for {-128,+,1}<nsw><u nuw>.
+    SCEVUse NegAddRecI8 =
+        SE.getAddRecExpr(SE.getConstant(I8, -128, true), SE.getOne(I8), L,
+                         {SCEVFlags::FlagNSW, SCEVFlags::FlagNUW});
+
+    SCEVUse I9AddRec =
+        SE.getAddRecExpr(SE.getConstant(I9, 128), SE.getOne(I9), L,
+                         {SCEVFlags::FlagNone, SCEVFlags::FlagNUW});
+
+    // Extend the i8 AddRec to i9. The reasoning was based on the use flags, so
+    // the global <nsw> should not be propagated.
+    SCEVUse ZExtToI9 = SE.getZeroExtendExpr(NegAddRecI8, I9);
+
+    EXPECT_EQ(cast<SCEVAddRecExpr>(I9AddRec)->getNoWrapFlags(),
+              SCEVFlags::FlagNone);
+    EXPECT_EQ(ZExtToI9, I9AddRec);
   });
 }
 }  // end namespace llvm

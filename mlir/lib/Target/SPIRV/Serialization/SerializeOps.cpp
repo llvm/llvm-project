@@ -14,6 +14,7 @@
 
 #include "mlir/Dialect/SPIRV/IR/SPIRVAttributes.h"
 #include "mlir/Dialect/SPIRV/IR/SPIRVEnums.h"
+#include "mlir/Dialect/SPIRV/IR/TargetAndABI.h"
 #include "mlir/IR/RegionGraphTraits.h"
 #include "mlir/Target/SPIRV/SPIRVBinaryUtils.h"
 #include "mlir/Target/SPIRV/SPIRVExtInstSets.h"
@@ -268,6 +269,17 @@ LogicalResult Serializer::processFuncParameter(spirv::FuncOp op) {
     // Process decoration attributes of arguments.
     auto funcOp = cast<FunctionOpInterface>(*op);
     for (auto argAttr : funcOp.getArgAttrs(idx)) {
+      if (argAttr.getName() == spirv::getFuncParamAlignmentAttrName() ||
+          argAttr.getName() == spirv::getFuncParamAttrName()) {
+        auto decoration =
+            argAttr.getName() == spirv::getFuncParamAlignmentAttrName()
+                ? Decoration::Alignment
+                : Decoration::FuncParamAttr;
+        if (failed(processDecorationAttr(op.getLoc(), argValueID, decoration,
+                                         argAttr.getValue())))
+          return failure();
+        continue;
+      }
       if (argAttr.getName() != DecorationAttr::name)
         continue;
 
@@ -312,6 +324,13 @@ LogicalResult Serializer::processFuncOp(spirv::FuncOp op) {
   operands.push_back(static_cast<uint32_t>(op.getFunctionControl()));
   operands.push_back(fnTypeID);
   encodeInstructionInto(functionHeader, spirv::Opcode::OpFunction, operands);
+
+  if (!resultTypes.empty()) {
+    if (Attribute attr = op.getResultAttr(0, spirv::getFuncParamAttrName()))
+      if (failed(processDecorationAttr(op.getLoc(), funcID,
+                                       Decoration::FuncParamAttr, attr)))
+        return failure();
+  }
 
   // Add function name.
   if (failed(processName(funcID, op.getName()))) {
@@ -413,6 +432,8 @@ LogicalResult Serializer::processFuncOp(spirv::FuncOp op) {
   functions.append(functionBody.begin(), functionBody.end());
   functionHeader.clear();
   functionBody.clear();
+  valueIDMap.clear();
+  blockIDMap.clear();
 
   return success();
 }
@@ -454,7 +475,7 @@ LogicalResult Serializer::encodeDebugInfoGraphInst(spirv::GraphARMOp op,
   operands.push_back(stringID);
 
   if (failed(encodeExtensionInstruction(
-          nullptr, extDebugInfo,
+          nullptr, extGraphDebugInfo,
           static_cast<uint32_t>(GraphDebugInfoExtInst::DebugGraph), operands,
           graphsDebugInfo)))
     return failure();
@@ -494,7 +515,7 @@ Serializer::encodeDebugInfoOperationInst(uint32_t debugGraphID,
   operands.append(instructionIDs);
 
   if (failed(encodeExtensionInstruction(
-          nullptr, extDebugInfo,
+          nullptr, extGraphDebugInfo,
           static_cast<uint32_t>(GraphDebugInfoExtInst::DebugOperation),
           operands, graphsDebugInfo)))
     return failure();
@@ -524,7 +545,7 @@ LogicalResult Serializer::encodeDebugInfoTensorInst(Value tensor) {
   operands.push_back(stringID);
 
   if (failed(encodeExtensionInstruction(
-          nullptr, extDebugInfo,
+          nullptr, extGraphDebugInfo,
           static_cast<uint32_t>(GraphDebugInfoExtInst::DebugTensor), operands,
           graphsDebugInfo)))
     return failure();
@@ -722,6 +743,15 @@ Serializer::processGlobalVariableOp(spirv::GlobalVariableOp varOp) {
   // Encode StorageClass.
   operands.push_back(static_cast<uint32_t>(varOp.storageClass()));
 
+  // Encode the data type of an untyped variable.
+  if (std::optional<Type> dataType = varOp.getDataType()) {
+    uint32_t dataTypeID = 0;
+    if (failed(processType(varOp.getLoc(), *dataType, dataTypeID)))
+      return failure();
+    operands.push_back(dataTypeID);
+  }
+  elidedAttrs.push_back(varOp.getDataTypeAttrName());
+
   // Encode initialization.
   StringRef initAttrName = varOp.getInitializerAttrName().getValue();
   if (std::optional<StringRef> initSymbolName = varOp.getInitializer()) {
@@ -746,7 +776,10 @@ Serializer::processGlobalVariableOp(spirv::GlobalVariableOp varOp) {
 
   if (failed(emitDebugLine(typesGlobalValues, varOp.getLoc())))
     return failure();
-  encodeInstructionInto(typesGlobalValues, spirv::Opcode::OpVariable, operands);
+  spirv::Opcode opcode = isa<spirv::UntypedPointerType>(varOp.getType())
+                             ? spirv::Opcode::OpUntypedVariableKHR
+                             : spirv::Opcode::OpVariable;
+  encodeInstructionInto(typesGlobalValues, opcode, operands);
   elidedAttrs.push_back(initAttrName);
 
   // Encode decorations.
@@ -766,6 +799,9 @@ Serializer::processGlobalVariableOp(spirv::GlobalVariableOp varOp) {
 }
 
 LogicalResult Serializer::processSelectionOp(spirv::SelectionOp selectionOp) {
+  if (selectionOp.getBody().empty())
+    return success();
+
   // Assign <id>s to all blocks so that branches inside the SelectionOp can
   // resolve properly.
   auto &body = selectionOp.getBody();
@@ -836,6 +872,9 @@ LogicalResult Serializer::processSelectionOp(spirv::SelectionOp selectionOp) {
 }
 
 LogicalResult Serializer::processLoopOp(spirv::LoopOp loopOp) {
+  if (loopOp.getBody().empty())
+    return success();
+
   // Assign <id>s to all blocks so that branches inside the LoopOp can resolve
   // properly. We don't need to assign for the entry block, which is just for
   // satisfying MLIR region's structural requirement.
@@ -935,15 +974,29 @@ LogicalResult Serializer::processBranchOp(spirv::BranchOp branchOp) {
 }
 
 LogicalResult Serializer::processSwitchOp(spirv::SwitchOp switchOp) {
-  uint32_t selectorID = getValueID(switchOp.getSelector());
+  Value selector = switchOp.getSelector();
+  uint32_t selectorID = getValueID(selector);
   uint32_t defaultLabelID = getOrCreateBlockID(switchOp.getDefaultTarget());
   SmallVector<uint32_t> arguments{selectorID, defaultLabelID};
 
   std::optional<mlir::DenseIntElementsAttr> literals = switchOp.getLiterals();
   BlockRange targets = switchOp.getTargets();
   if (literals) {
+    Type selectorType = selector.getType();
+    unsigned bitWidth = selectorType.getIntOrFloatBitWidth();
+    bool isSigned = selectorType.isSignedInteger();
     for (auto [literal, target] : llvm::zip_equal(*literals, targets)) {
-      arguments.push_back(literal.getLimitedValue());
+      if (bitWidth <= 32) {
+        // Sub-word literals occupy the low-order bits of the word and are
+        // sign-extended for signed selector types, zero-extended otherwise.
+        arguments.push_back(
+            isSigned ? static_cast<uint32_t>(literal.getSExtValue())
+                     : static_cast<uint32_t>(literal.getZExtValue()));
+      } else {
+        // Wider literals span multiple words, low-order word first.
+        for (unsigned offset = 0; offset < bitWidth; offset += 32)
+          arguments.push_back(literal.extractBitsAsZExtValue(32, offset));
+      }
       uint32_t targetLabelID = getOrCreateBlockID(target);
       arguments.push_back(targetLabelID);
     }
@@ -1058,16 +1111,42 @@ Serializer::processOp<spirv::ExecutionModeIdOp>(spirv::ExecutionModeIdOp op) {
   operands.push_back(funcID);
   operands.push_back(static_cast<uint32_t>(op.getExecutionMode()));
 
-  for (Attribute refVal : op.getValues().getValue()) {
-    uint32_t id = getSpecConstID(cast<FlatSymbolRefAttr>(refVal).getValue());
-    if (!id)
-      return op.emitError("unknown <id> for specialization constant ")
-             << cast<FlatSymbolRefAttr>(refVal).getValue();
-
+  for (Attribute value : op.getValues().getValue()) {
+    uint32_t id = 0;
+    if (auto typeAttr = dyn_cast<TypeAttr>(value)) {
+      if (failed(processType(op.getLoc(), typeAttr.getValue(), id)))
+        return failure();
+    } else if (auto refVal = dyn_cast<FlatSymbolRefAttr>(value)) {
+      id = getSpecConstID(refVal.getValue());
+      if (!id)
+        return op.emitError("unknown <id> for specialization constant ")
+               << refVal.getValue();
+    } else {
+      id = prepareConstantScalar(op.getLoc(), value);
+      if (!id)
+        return op.emitError("unsupported value operand: ") << value;
+    }
     operands.push_back(id);
   }
   encodeInstructionInto(executionModes, spirv::Opcode::OpExecutionModeId,
                         operands);
+  return success();
+}
+
+template <>
+LogicalResult Serializer::processOp<spirv::INTELConstantFunctionPointerOp>(
+    spirv::INTELConstantFunctionPointerOp op) {
+  uint32_t &id = functionPointerIDMap[op.getFunction()];
+  if (!id) {
+    id = getNextID();
+    uint32_t typeID = 0;
+    if (failed(processType(op.getLoc(), op.getType(), typeID)))
+      return failure();
+    encodeInstructionInto(
+        typesGlobalValues, spirv::Opcode::OpConstantFunctionPointerINTEL,
+        {typeID, id, getOrCreateFunctionID(op.getFunction())});
+  }
+  valueIDMap[op.getResult()] = id;
   return success();
 }
 
@@ -1095,6 +1174,38 @@ Serializer::processOp<spirv::FunctionCallOp>(spirv::FunctionCallOp op) {
     valueIDMap[op.getResult(0)] = funcCallID;
 
   encodeInstructionInto(functionBody, spirv::Opcode::OpFunctionCall, operands);
+  for (auto attr : op->getDiscardableAttrs())
+    if (failed(processDecoration(op.getLoc(), funcCallID, attr)))
+      return failure();
+  return success();
+}
+
+template <>
+LogicalResult Serializer::processOp<spirv::INTELFunctionPointerCallOp>(
+    spirv::INTELFunctionPointerCallOp op) {
+  uint32_t resTypeID = 0;
+  Value returnValue = op.getReturnValue();
+  Type resultTy = returnValue ? returnValue.getType() : getVoidType();
+  if (failed(processType(op.getLoc(), resultTy, resTypeID)))
+    return failure();
+
+  uint32_t callID = getNextID();
+  SmallVector<uint32_t, 8> operands{resTypeID, callID};
+  for (Value value : op->getOperands()) {
+    uint32_t valueID = getValueID(value);
+    assert(valueID &&
+           "cannot find a value for spirv.INTEL.FunctionPointerCall");
+    operands.push_back(valueID);
+  }
+
+  if (returnValue)
+    valueIDMap[returnValue] = callID;
+
+  encodeInstructionInto(functionBody, spirv::Opcode::OpFunctionPointerCallINTEL,
+                        operands);
+  for (NamedAttribute attr : op->getDiscardableAttrs())
+    if (failed(processDecoration(op.getLoc(), callID, attr)))
+      return failure();
   return success();
 }
 
@@ -1163,6 +1274,21 @@ LogicalResult Serializer::processOp<spirv::GenericCastToPtrExplicitOp>(
   operands.push_back(static_cast<uint32_t>(resultStorage));
   encodeInstructionInto(functionBody, spirv::Opcode::OpGenericCastToPtrExplicit,
                         operands);
+  return success();
+}
+
+template <>
+LogicalResult Serializer::processOp<spirv::KHRAbortOp>(spirv::KHRAbortOp op) {
+  Value message = op.getMessage();
+  uint32_t messageTypeID = 0;
+  if (failed(processType(op.getLoc(), message.getType(), messageTypeID)))
+    return failure();
+  uint32_t messageID = getValueID(message);
+  assert(messageID && "use before def!");
+  if (failed(emitDebugLine(functionBody, op.getLoc())))
+    return failure();
+  encodeInstructionInto(functionBody, spirv::Opcode::OpAbortKHR,
+                        {messageTypeID, messageID});
   return success();
 }
 
