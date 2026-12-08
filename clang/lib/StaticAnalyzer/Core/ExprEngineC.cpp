@@ -594,8 +594,6 @@ void ExprEngine::VisitDeclStmt(const DeclStmt *DS, ExplodedNode *Pred,
     // Decls without InitExpr are not initialized explicitly.
     if (const Expr *InitEx = VD->getInit()) {
 
-      // Note in the State that the initialization has occurred.
-      ExplodedNode *UpdatedN = N;
       SVal InitVal = State->getSVal(InitEx, SF);
 
       assert(DS->isSingleDecl());
@@ -603,7 +601,7 @@ void ExprEngine::VisitDeclStmt(const DeclStmt *DS, ExplodedNode *Pred,
         State = finishObjectConstruction(State, DS, SF);
         // We constructed the object directly in the variable.
         // No need to bind anything.
-        dstEvaluated.insert(Engine.makePostStmtNode(DS, State, UpdatedN));
+        dstEvaluated.insert(Engine.makePostStmtNode(DS, State, N));
       } else {
         // Recover some path-sensitivity if a scalar value evaluated to
         // UnknownVal.
@@ -618,8 +616,7 @@ void ExprEngine::VisitDeclStmt(const DeclStmt *DS, ExplodedNode *Pred,
               getNumVisitedCurrent());
         }
 
-        evalBind(dstEvaluated, DS, UpdatedN, State->getLValue(VD, SF), InitVal,
-                 true);
+        evalBind(dstEvaluated, DS, N, State->getLValue(VD, SF), InitVal, true);
       }
     }
     else {
