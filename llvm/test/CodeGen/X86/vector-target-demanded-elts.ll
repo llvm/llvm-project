@@ -67,13 +67,7 @@ define <16 x i16> @demanded_low_pmulhrsw512_256(<32 x i16> %x0, <32 x i16> %x1, 
 define <2 x i64> @andnp_propagate_knownzero(<16 x i8> %a, <2 x i64> %b, <2 x i64> %s) {
 ; CHECK-LABEL: andnp_propagate_knownzero:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vpxor %xmm3, %xmm3, %xmm3
-; CHECK-NEXT:    vpcmpeqb %xmm3, %xmm0, %xmm0
-; CHECK-NEXT:    vpandn {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
-; CHECK-NEXT:    vpsrlvq %xmm2, %xmm0, %xmm0
-; CHECK-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,0,1]
-; CHECK-NEXT:    vpsrldq {{.*#+}} xmm1 = xmm1[8,9,10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero
-; CHECK-NEXT:    vpand %xmm1, %xmm0, %xmm0
+; CHECK-NEXT:    vxorps %xmm0, %xmm0, %xmm0
 ; CHECK-NEXT:    retq
   %cmp = icmp ne <16 x i8> %a, zeroinitializer
   %sext = sext <16 x i1> %cmp to <16 x i8>
@@ -92,8 +86,7 @@ define <2 x i64> @andnp_lhs_zero(i64 %x, <2 x i64> %b, <2 x i64> %s) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vmovq %rdi, %xmm2
 ; CHECK-NEXT:    vpsrlvq %xmm1, %xmm2, %xmm1
-; CHECK-NEXT:    vpandn %xmm0, %xmm1, %xmm2
-; CHECK-NEXT:    vpunpckhqdq {{.*#+}} xmm0 = xmm2[1],xmm0[1]
+; CHECK-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
 ; CHECK-NEXT:    vpaddq %xmm1, %xmm0, %xmm0
 ; CHECK-NEXT:    retq
   %v0 = insertelement <2 x i64> zeroinitializer, i64 %x, i32 0
@@ -108,11 +101,8 @@ define <2 x i64> @andnp_lhs_zero(i64 %x, <2 x i64> %b, <2 x i64> %s) {
 define <2 x i64> @andnp_rhs_poison(<16 x i8> %a, <2 x i64> %s) {
 ; CHECK-LABEL: andnp_rhs_poison:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vpxor %xmm2, %xmm2, %xmm2
-; CHECK-NEXT:    vpcmpeqb %xmm2, %xmm0, %xmm0
-; CHECK-NEXT:    vpandn {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
-; CHECK-NEXT:    vpsrlvq %xmm1, %xmm0, %xmm0
-; CHECK-NEXT:    vpunpckhqdq {{.*#+}} xmm0 = xmm0[1],xmm1[1]
+; CHECK-NEXT:    vxorps %xmm0, %xmm0, %xmm0
+; CHECK-NEXT:    vblendps {{.*#+}} xmm0 = xmm0[0,1],xmm1[2,3]
 ; CHECK-NEXT:    retq
   %cmp = icmp ne <16 x i8> %a, zeroinitializer
   %sext = sext <16 x i1> %cmp to <16 x i8>
