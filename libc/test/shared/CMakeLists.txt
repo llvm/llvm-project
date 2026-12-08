@@ -104,6 +104,7 @@ else()
       libc.src.__support.math.ceilf
       libc.src.__support.math.ceilf128
       libc.src.__support.math.ceilf16
+      libc.src.__support.math.ceilf80
       libc.src.__support.math.ceill
       libc.src.__support.math.copysign
       libc.src.__support.math.copysignbf16
@@ -593,6 +594,7 @@ else()
       libc.src.__support.math.ceilf
       libc.src.__support.math.ceilf128
       libc.src.__support.math.ceilf16
+      libc.src.__support.math.ceilf80
       libc.src.__support.math.ceill
       libc.src.__support.math.copysign
       libc.src.__support.math.copysignbf16

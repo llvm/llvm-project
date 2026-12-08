@@ -76,6 +76,7 @@
 #include "math/ceilf.h"
 #include "math/ceilf128.h"
 #include "math/ceilf16.h"
+#include "math/ceilf80.h"
 #include "math/ceill.h"
 #include "math/copysign.h"
 #include "math/copysignbf16.h"

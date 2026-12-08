@@ -595,6 +595,7 @@ alias(
         "ceilf",
         "ceill",
         "ceilf128",
+        "ceilf80",
         "ceilf16",
         "copysign",
         "copysignbf16",
