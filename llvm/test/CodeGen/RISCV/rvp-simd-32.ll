@@ -4538,10 +4538,7 @@ define i8 @PR244552(i1 %cond) {
 define <2 x i16> @mm_psati_8_v2i16(<2 x i16> %x) {
 ; CHECK-LABEL: mm_psati_8_v2i16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    pli.h a1, 127
-; CHECK-NEXT:    pmin.h a0, a0, a1
-; CHECK-NEXT:    pli.h a1, -128
-; CHECK-NEXT:    pmax.h a0, a0, a1
+; CHECK-NEXT:    psati.h a0, a0, 8
 ; CHECK-NEXT:    ret
   %a = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %x, <2 x i16> splat (i16 127))
   %b = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %a, <2 x i16> splat (i16 -128))
@@ -4551,10 +4548,7 @@ define <2 x i16> @mm_psati_8_v2i16(<2 x i16> %x) {
 define <2 x i16> @mm_psati_8_commuted_v2i16(<2 x i16> %x) {
 ; CHECK-LABEL: mm_psati_8_commuted_v2i16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    pli.h a1, -128
-; CHECK-NEXT:    pmax.h a0, a0, a1
-; CHECK-NEXT:    pli.h a1, 127
-; CHECK-NEXT:    pmin.h a0, a0, a1
+; CHECK-NEXT:    psati.h a0, a0, 8
 ; CHECK-NEXT:    ret
   %a = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %x, <2 x i16> splat (i16 -128))
   %b = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %a, <2 x i16> splat (i16 127))
@@ -4564,9 +4558,7 @@ define <2 x i16> @mm_psati_8_commuted_v2i16(<2 x i16> %x) {
 define <2 x i16> @mm_psati_1_v2i16(<2 x i16> %x) {
 ; CHECK-LABEL: mm_psati_1_v2i16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    li a1, -1
-; CHECK-NEXT:    pmin.h a0, a0, zero
-; CHECK-NEXT:    pmax.h a0, a0, a1
+; CHECK-NEXT:    psati.h a0, a0, 1
 ; CHECK-NEXT:    ret
   %a = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %x, <2 x i16> zeroinitializer)
   %b = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %a, <2 x i16> splat (i16 -1))
@@ -4576,12 +4568,7 @@ define <2 x i16> @mm_psati_1_v2i16(<2 x i16> %x) {
 define <2 x i16> @mm_psati_15_v2i16(<2 x i16> %x) {
 ; CHECK-LABEL: mm_psati_15_v2i16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    lui a1, 4
-; CHECK-NEXT:    addi a1, a1, -1
-; CHECK-NEXT:    pmv.hs a1, a1
-; CHECK-NEXT:    pmin.h a0, a0, a1
-; CHECK-NEXT:    plui.h a1, -256
-; CHECK-NEXT:    pmax.h a0, a0, a1
+; CHECK-NEXT:    psati.h a0, a0, 15
 ; CHECK-NEXT:    ret
   %a = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %x, <2 x i16> splat (i16 16383))
   %b = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %a, <2 x i16> splat (i16 -16384))
@@ -4600,9 +4587,7 @@ define <2 x i16> @mm_psati_16_v2i16(<2 x i16> %x) {
 define <2 x i16> @mm_pusati_8_v2i16(<2 x i16> %x) {
 ; CHECK-LABEL: mm_pusati_8_v2i16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    pli.h a1, 255
-; CHECK-NEXT:    pmin.h a0, a0, a1
-; CHECK-NEXT:    pmax.h a0, a0, zero
+; CHECK-NEXT:    pusati.h a0, a0, 8
 ; CHECK-NEXT:    ret
   %a = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %x, <2 x i16> splat (i16 255))
   %b = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %a, <2 x i16> zeroinitializer)
@@ -4612,9 +4597,7 @@ define <2 x i16> @mm_pusati_8_v2i16(<2 x i16> %x) {
 define <2 x i16> @mm_pusati_8_commuted_v2i16(<2 x i16> %x) {
 ; CHECK-LABEL: mm_pusati_8_commuted_v2i16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    pli.h a1, 255
-; CHECK-NEXT:    pmax.h a0, a0, zero
-; CHECK-NEXT:    pmin.h a0, a0, a1
+; CHECK-NEXT:    pusati.h a0, a0, 8
 ; CHECK-NEXT:    ret
   %a = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %x, <2 x i16> zeroinitializer)
   %b = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %a, <2 x i16> splat (i16 255))
@@ -4624,9 +4607,7 @@ define <2 x i16> @mm_pusati_8_commuted_v2i16(<2 x i16> %x) {
 define <2 x i16> @mm_pusati_1_v2i16(<2 x i16> %x) {
 ; CHECK-LABEL: mm_pusati_1_v2i16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    pli.h a1, 1
-; CHECK-NEXT:    pmax.h a0, a0, zero
-; CHECK-NEXT:    pmin.h a0, a0, a1
+; CHECK-NEXT:    pusati.h a0, a0, 1
 ; CHECK-NEXT:    ret
   %a = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %x, <2 x i16> zeroinitializer)
   %b = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %a, <2 x i16> splat (i16 1))
@@ -4636,11 +4617,7 @@ define <2 x i16> @mm_pusati_1_v2i16(<2 x i16> %x) {
 define <2 x i16> @mm_pusati_14_v2i16(<2 x i16> %x) {
 ; CHECK-LABEL: mm_pusati_14_v2i16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    lui a1, 4
-; CHECK-NEXT:    addi a1, a1, -1
-; CHECK-NEXT:    pmv.hs a1, a1
-; CHECK-NEXT:    pmin.h a0, a0, a1
-; CHECK-NEXT:    pmax.h a0, a0, zero
+; CHECK-NEXT:    pusati.h a0, a0, 14
 ; CHECK-NEXT:    ret
   %a = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %x, <2 x i16> splat (i16 16383))
   %b = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %a, <2 x i16> zeroinitializer)

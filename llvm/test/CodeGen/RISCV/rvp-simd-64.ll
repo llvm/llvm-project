@@ -10232,18 +10232,12 @@ define <2 x i32> @test_select_cmp_const_v2i32(<2 x i32> %a, <2 x i32> %c) {
 define <4 x i16> @mm_psati_8_v4i16(<4 x i16> %x) {
 ; RV32-LABEL: mm_psati_8_v4i16:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    pli.dh a2, 127
-; RV32-NEXT:    pmin.dh a0, a0, a2
-; RV32-NEXT:    pli.dh a2, -128
-; RV32-NEXT:    pmax.dh a0, a0, a2
+; RV32-NEXT:    psati.dh a0, a0, 8
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: mm_psati_8_v4i16:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    pli.h a1, 127
-; RV64-NEXT:    pmin.h a0, a0, a1
-; RV64-NEXT:    pli.h a1, -128
-; RV64-NEXT:    pmax.h a0, a0, a1
+; RV64-NEXT:    psati.h a0, a0, 8
 ; RV64-NEXT:    ret
   %a = call <4 x i16> @llvm.smin.v4i16(<4 x i16> %x, <4 x i16> splat (i16 127))
   %b = call <4 x i16> @llvm.smax.v4i16(<4 x i16> %a, <4 x i16> splat (i16 -128))
@@ -10253,16 +10247,12 @@ define <4 x i16> @mm_psati_8_v4i16(<4 x i16> %x) {
 define <4 x i16> @mm_pusati_8_v4i16(<4 x i16> %x) {
 ; RV32-LABEL: mm_pusati_8_v4i16:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    pli.dh a2, 255
-; RV32-NEXT:    pmin.dh a0, a0, a2
-; RV32-NEXT:    pmax.dh a0, a0, zero
+; RV32-NEXT:    pusati.dh a0, a0, 8
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: mm_pusati_8_v4i16:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    pli.h a1, 255
-; RV64-NEXT:    pmin.h a0, a0, a1
-; RV64-NEXT:    pmax.h a0, a0, zero
+; RV64-NEXT:    pusati.h a0, a0, 8
 ; RV64-NEXT:    ret
   %a = call <4 x i16> @llvm.smin.v4i16(<4 x i16> %x, <4 x i16> splat (i16 255))
   %b = call <4 x i16> @llvm.smax.v4i16(<4 x i16> %a, <4 x i16> zeroinitializer)
@@ -10272,24 +10262,12 @@ define <4 x i16> @mm_pusati_8_v4i16(<4 x i16> %x) {
 define <2 x i32> @mm_psati_16_v2i32(<2 x i32> %x) {
 ; RV32-LABEL: mm_psati_16_v2i32:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lui a2, 8
-; RV32-NEXT:    addi a2, a2, -1
-; RV32-NEXT:    mv a3, a2
-; RV32-NEXT:    lui a4, 1048568
-; RV32-NEXT:    pmin.dw a0, a0, a2
-; RV32-NEXT:    mv a5, a4
-; RV32-NEXT:    pmax.dw a0, a0, a4
+; RV32-NEXT:    psati.dw a0, a0, 16
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: mm_psati_16_v2i32:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    lui a1, 8
-; RV64-NEXT:    addi a1, a1, -1
-; RV64-NEXT:    pmv.ws a1, a1
-; RV64-NEXT:    lui a2, 1048568
-; RV64-NEXT:    pmin.w a0, a0, a1
-; RV64-NEXT:    pmv.ws a1, a2
-; RV64-NEXT:    pmax.w a0, a0, a1
+; RV64-NEXT:    psati.w a0, a0, 16
 ; RV64-NEXT:    ret
   %a = call <2 x i32> @llvm.smin.v2i32(<2 x i32> %x, <2 x i32> splat (i32 32767))
   %b = call <2 x i32> @llvm.smax.v2i32(<2 x i32> %a, <2 x i32> splat (i32 -32768))
@@ -10299,23 +10277,12 @@ define <2 x i32> @mm_psati_16_v2i32(<2 x i32> %x) {
 define <2 x i32> @mm_psati_31_v2i32(<2 x i32> %x) {
 ; RV32-LABEL: mm_psati_31_v2i32:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lui a2, 786432
-; RV32-NEXT:    lui a4, 262144
-; RV32-NEXT:    mv a3, a2
-; RV32-NEXT:    addi a4, a4, -1
-; RV32-NEXT:    pmax.dw a0, a0, a2
-; RV32-NEXT:    mv a5, a4
-; RV32-NEXT:    pmin.dw a0, a0, a4
+; RV32-NEXT:    psati.dw a0, a0, 31
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: mm_psati_31_v2i32:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    lui a1, 262144
-; RV64-NEXT:    plui.w a2, -256
-; RV64-NEXT:    addi a1, a1, -1
-; RV64-NEXT:    pmax.w a0, a0, a2
-; RV64-NEXT:    pmv.ws a1, a1
-; RV64-NEXT:    pmin.w a0, a0, a1
+; RV64-NEXT:    psati.w a0, a0, 31
 ; RV64-NEXT:    ret
   %a = call <2 x i32> @llvm.smax.v2i32(<2 x i32> %x, <2 x i32> splat (i32 -1073741824))
   %b = call <2 x i32> @llvm.smin.v2i32(<2 x i32> %a, <2 x i32> splat (i32 1073741823))
@@ -10325,20 +10292,12 @@ define <2 x i32> @mm_psati_31_v2i32(<2 x i32> %x) {
 define <2 x i32> @mm_pusati_16_v2i32(<2 x i32> %x) {
 ; RV32-LABEL: mm_pusati_16_v2i32:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lui a2, 16
-; RV32-NEXT:    addi a2, a2, -1
-; RV32-NEXT:    mv a3, a2
-; RV32-NEXT:    pmin.dw a0, a0, a2
-; RV32-NEXT:    pmax.dw a0, a0, zero
+; RV32-NEXT:    pusati.dw a0, a0, 16
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: mm_pusati_16_v2i32:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    lui a1, 16
-; RV64-NEXT:    addi a1, a1, -1
-; RV64-NEXT:    pmv.ws a1, a1
-; RV64-NEXT:    pmin.w a0, a0, a1
-; RV64-NEXT:    pmax.w a0, a0, zero
+; RV64-NEXT:    pusati.w a0, a0, 16
 ; RV64-NEXT:    ret
   %a = call <2 x i32> @llvm.smin.v2i32(<2 x i32> %x, <2 x i32> splat (i32 65535))
   %b = call <2 x i32> @llvm.smax.v2i32(<2 x i32> %a, <2 x i32> zeroinitializer)
@@ -10348,20 +10307,12 @@ define <2 x i32> @mm_pusati_16_v2i32(<2 x i32> %x) {
 define <2 x i32> @mm_pusati_30_v2i32(<2 x i32> %x) {
 ; RV32-LABEL: mm_pusati_30_v2i32:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lui a2, 262144
-; RV32-NEXT:    addi a2, a2, -1
-; RV32-NEXT:    mv a3, a2
-; RV32-NEXT:    pmin.dw a0, a0, a2
-; RV32-NEXT:    pmax.dw a0, a0, zero
+; RV32-NEXT:    pusati.dw a0, a0, 30
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: mm_pusati_30_v2i32:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    lui a1, 262144
-; RV64-NEXT:    addi a1, a1, -1
-; RV64-NEXT:    pmv.ws a1, a1
-; RV64-NEXT:    pmin.w a0, a0, a1
-; RV64-NEXT:    pmax.w a0, a0, zero
+; RV64-NEXT:    pusati.w a0, a0, 30
 ; RV64-NEXT:    ret
   %a = call <2 x i32> @llvm.smin.v2i32(<2 x i32> %x, <2 x i32> splat (i32 1073741823))
   %b = call <2 x i32> @llvm.smax.v2i32(<2 x i32> %a, <2 x i32> zeroinitializer)
