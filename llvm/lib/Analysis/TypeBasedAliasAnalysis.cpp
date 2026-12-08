@@ -732,6 +732,10 @@ void TypeBasedAAWrapperPass::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.setPreservesAll();
 }
 
+MDNode *AAMDNodes::shiftTBAA(MDNode *MD, size_t Offset) {
+  return shiftTBAA(MD, std::optional<uint64_t>(Offset));
+}
+
 MDNode *AAMDNodes::shiftTBAA(MDNode *MD, std::optional<uint64_t> Offset) {
   // Fast path if there's no offset
   if (Offset == 0)
@@ -765,6 +769,10 @@ static std::optional<uint64_t> getTBAAStructFieldAsInt64(const MDOperand &Op) {
   return CI ? CI->getValue().tryZExtValue() : std::nullopt;
 }
 
+MDNode *AAMDNodes::shiftTBAAStruct(MDNode *MD, size_t Offset) {
+  return shiftTBAAStruct(MD, std::optional<uint64_t>(Offset));
+}
+
 MDNode *AAMDNodes::shiftTBAAStruct(MDNode *MD, std::optional<uint64_t> Offset) {
   // The triples cannot be rebased onto an unknown offset.
   if (!Offset)
@@ -796,6 +804,11 @@ MDNode *AAMDNodes::shiftTBAAStruct(MDNode *MD, std::optional<uint64_t> Offset) {
     Sub.push_back(MD->getOperand(i + 2));
   }
   return MDNode::get(MD->getContext(), Sub);
+}
+
+MDNode *AAMDNodes::extendToTBAA(MDNode *MD, ssize_t Len) {
+  return extendToTBAA(MD,
+                      Len < 0 ? std::nullopt : std::optional<uint64_t>(Len));
 }
 
 MDNode *AAMDNodes::extendToTBAA(MDNode *MD, std::optional<uint64_t> Len) {

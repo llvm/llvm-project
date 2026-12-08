@@ -792,15 +792,25 @@ struct AAMDNodes {
   /// The tag specifying the noalias address spaces.
   MDNode *NoAliasAddrSpace = nullptr;
 
+  // Shift tbaa Metadata node to start off bytes later
+  LLVM_ABI static MDNode *shiftTBAA(MDNode *M, size_t off);
+
   // Shift tbaa Metadata node to start Offset bytes later. An offset of
   // std::nullopt denotes an unknown offset. Returns nullptr if the tag does
   // not describe the shifted access.
   LLVM_ABI static MDNode *shiftTBAA(MDNode *M, std::optional<uint64_t> Offset);
 
+  // Shift tbaa.struct Metadata node to start off bytes later
+  LLVM_ABI static MDNode *shiftTBAAStruct(MDNode *M, size_t off);
+
   // Shift tbaa.struct Metadata node to start Offset bytes later. An offset of
   // std::nullopt denotes an unknown offset, for which nullptr is returned.
   LLVM_ABI static MDNode *shiftTBAAStruct(MDNode *M,
                                           std::optional<uint64_t> Offset);
+
+  // Extend tbaa Metadata node to apply to a series of bytes of length len.
+  // A size of -1 denotes an unknown size.
+  LLVM_ABI static MDNode *extendToTBAA(MDNode *TBAA, ssize_t len);
 
   // Extend tbaa Metadata node to apply to a series of bytes of length Len.
   // A size of std::nullopt denotes an unknown size.
@@ -831,6 +841,12 @@ struct AAMDNodes {
     return Result;
   }
 
+  /// Create a new AAMDNode that describes this AAMDNode after applying a
+  /// constant offset to the start of the pointer.
+  AAMDNodes shift(size_t Offset) const {
+    return shift(std::optional<uint64_t>(Offset));
+  }
+
   /// Create a new AAMDNode that describes this AAMDNode after applying an
   /// offset to the start of the pointer. An offset of std::nullopt denotes an
   /// unknown offset.
@@ -848,6 +864,13 @@ struct AAMDNodes {
   /// Like shift(std::optional<uint64_t>), using the unsigned value of
   /// \p Offset if it is a constant integer and an unknown offset otherwise.
   LLVM_ABI AAMDNodes shift(Value *Offset) const;
+
+  /// Create a new AAMDNode that describes this AAMDNode after extending it to
+  /// apply to a series of bytes of length Len. A size of -1 denotes an unknown
+  /// size.
+  AAMDNodes extendTo(ssize_t Len) const {
+    return extendTo(Len < 0 ? std::nullopt : std::optional<uint64_t>(Len));
+  }
 
   /// Create a new AAMDNode that describes this AAMDNode after extending it to
   /// apply to a series of bytes of length Len. A size of std::nullopt denotes
