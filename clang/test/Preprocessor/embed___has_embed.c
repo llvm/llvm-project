@@ -77,3 +77,9 @@ LE__
 #else 
 #error 20
 #endif
+
+#if __has_embed(<single_byte.txt> limit(2)) != __STDC_EMBED_FOUND__
+#error 21
+#elif __has_embed(<single_byte.txt> clang::offset(1) limit(2)) != __STDC_EMBED_EMPTY__
+#error 22
+#endif

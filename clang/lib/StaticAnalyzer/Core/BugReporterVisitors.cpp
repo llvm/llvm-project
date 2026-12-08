@@ -346,14 +346,14 @@ static bool wasRegionOfInterestModifiedAt(const SubRegion *RegionOfInterest,
 // Implementation of BugReporterVisitor.
 //===----------------------------------------------------------------------===//
 
-PathDiagnosticPieceRef BugReporterVisitor::getEndPath(BugReporterContext &,
-                                                      const ExplodedNode *,
-                                                      PathSensitiveBugReport &) {
+PathDiagnosticPieceRef
+BugReporterVisitor::getEndPath(const ExplodedNode *, BugReporterContext &,
+                               PathSensitiveBugReport &) {
   return nullptr;
 }
 
-void BugReporterVisitor::finalizeVisitor(BugReporterContext &,
-                                         const ExplodedNode *,
+void BugReporterVisitor::finalizeVisitor(const ExplodedNode *,
+                                         BugReporterContext &,
                                          PathSensitiveBugReport &) {}
 
 PathDiagnosticPieceRef
@@ -520,14 +520,17 @@ static bool potentiallyWritesIntoIvar(const Decl *Parent,
                                       const ObjCIvarDecl *Ivar) {
   using namespace ast_matchers;
   const char *IvarBind = "Ivar";
-  if (!Parent || !Parent->hasBody())
+  if (!Parent)
+    return false;
+  Stmt *Body = Parent->getBody();
+  if (!Body)
     return false;
   StatementMatcher WriteIntoIvarM = binaryOperator(
       hasOperatorName("="),
       hasLHS(ignoringParenImpCasts(
           objcIvarRefExpr(hasDeclaration(equalsNode(Ivar))).bind(IvarBind))));
   StatementMatcher ParentM = stmt(hasDescendant(WriteIntoIvarM));
-  auto Matches = match(ParentM, *Parent->getBody(), Parent->getASTContext());
+  auto Matches = match(ParentM, *Body, Parent->getASTContext());
   for (BoundNodes &Match : Matches) {
     auto IvarRef = Match.getNodeAs<ObjCIvarRefExpr>(IvarBind);
     if (IvarRef->isFreeIvar())
@@ -737,7 +740,7 @@ bool NoStoreFuncVisitor::prettyPrintRegionName(const RegionVector &FieldChain,
     R = cast<SubRegion>(R)->getSuperRegion();
   }
   std::reverse(RegionSequence.begin(), RegionSequence.end());
-  RegionSequence.append(FieldChain.begin(), FieldChain.end());
+  llvm::append_range(RegionSequence, FieldChain);
 
   StringRef Sep;
   for (const MemRegion *R : RegionSequence) {
@@ -1115,7 +1118,7 @@ public:
     llvm_unreachable("Invalid visit mode!");
   }
 
-  void finalizeVisitor(BugReporterContext &, const ExplodedNode *,
+  void finalizeVisitor(const ExplodedNode *, BugReporterContext &,
                        PathSensitiveBugReport &BR) override {
     if (EnableNullFPSuppression && ShouldInvalidate)
       BR.markInvalid(ReturnVisitor::getTag(), CalleeSF);
@@ -1705,10 +1708,6 @@ PathDiagnosticPieceRef StoreSiteFinder::VisitNode(const ExplodedNode *Succ,
   if (Options.Kind == TrackingKind::Condition && OriginSF &&
       !OriginSF->isParentOf(StoreSite->getStackFrame()))
     return nullptr;
-
-  // Okay, we've found the binding. Emit an appropriate message.
-  SmallString<256> sbuf;
-  llvm::raw_svector_ostream os(sbuf);
 
   StoreInfo SI = {StoreInfo::Assignment, // default kind
                   StoreSite,
@@ -2899,13 +2898,15 @@ ConditionBRVisitor::VisitTrueTest(const Expr *Cond, BugReporterContext &BRC,
 }
 
 bool ConditionBRVisitor::patternMatch(const Expr *Ex, const Expr *ParentEx,
-                                      raw_ostream &Out, BugReporterContext &BRC,
-                                      PathSensitiveBugReport &report,
+                                      const Expr *OtherEx, raw_ostream &Out,
+                                      BugReporterContext &BRC,
+                                      PathSensitiveBugReport &Report,
                                       const ExplodedNode *N,
-                                      std::optional<bool> &prunable,
+                                      std::optional<bool> &Prunable,
                                       bool IsSameFieldName) {
   const Expr *OriginalExpr = Ex;
   Ex = Ex->IgnoreParenCasts();
+  OtherEx = OtherEx->IgnoreParenCasts();
 
   if (isa<GNUNullExpr, ObjCBoolLiteralExpr, CXXBoolLiteralExpr, IntegerLiteral,
           FloatingLiteral>(Ex)) {
@@ -2933,13 +2934,13 @@ bool ConditionBRVisitor::patternMatch(const Expr *Ex, const Expr *ParentEx,
       if (const MemRegion *R =
               state->getLValue(cast<VarDecl>(DR->getDecl()), N->getStackFrame())
                   .getAsRegion()) {
-        if (report.isInteresting(R))
-          prunable = false;
+        if (Report.isInteresting(R))
+          Prunable = false;
         else {
           const ProgramState *state = N->getState().get();
           SVal V = state->getSVal(R);
-          if (report.isInteresting(V))
-            prunable = false;
+          if (Report.isInteresting(V))
+            Prunable = false;
         }
       }
     }
@@ -2964,7 +2965,9 @@ bool ConditionBRVisitor::patternMatch(const Expr *Ex, const Expr *ParentEx,
       }
     }
 
-    Out << IL->getValue();
+    bool IsAnySigned = Ex->getType()->isSignedIntegerOrEnumerationType() ||
+                       OtherEx->getType()->isSignedIntegerOrEnumerationType();
+    IL->getValue().print(Out, /*isSigned=*/IsAnySigned);
     return false;
   }
 
@@ -3003,10 +3006,12 @@ PathDiagnosticPieceRef ConditionBRVisitor::VisitTrueTest(
   SmallString<128> LhsString, RhsString;
   {
     llvm::raw_svector_ostream OutLHS(LhsString), OutRHS(RhsString);
-    const bool isVarLHS = patternMatch(BExpr->getLHS(), BExpr, OutLHS, BRC, R,
-                                       N, shouldPrune, IsSameFieldName);
-    const bool isVarRHS = patternMatch(BExpr->getRHS(), BExpr, OutRHS, BRC, R,
-                                       N, shouldPrune, IsSameFieldName);
+    const bool isVarLHS =
+        patternMatch(BExpr->getLHS(), BExpr, BExpr->getRHS(), OutLHS, BRC, R, N,
+                     shouldPrune, IsSameFieldName);
+    const bool isVarRHS =
+        patternMatch(BExpr->getRHS(), BExpr, BExpr->getLHS(), OutRHS, BRC, R, N,
+                     shouldPrune, IsSameFieldName);
 
     shouldInvert = !isVarLHS && isVarRHS;
   }
@@ -3245,92 +3250,6 @@ bool ConditionBRVisitor::isPieceMessageGeneric(
     const PathDiagnosticPiece *Piece) {
   return Piece->getString() == GenericTrueMessage ||
          Piece->getString() == GenericFalseMessage;
-}
-
-//===----------------------------------------------------------------------===//
-// Implementation of LikelyFalsePositiveSuppressionBRVisitor.
-//===----------------------------------------------------------------------===//
-
-void LikelyFalsePositiveSuppressionBRVisitor::finalizeVisitor(
-    BugReporterContext &BRC, const ExplodedNode *N,
-    PathSensitiveBugReport &BR) {
-  // Here we suppress false positives coming from system headers. This list is
-  // based on known issues.
-  const AnalyzerOptions &Options = BRC.getAnalyzerOptions();
-  const Decl *D = N->getStackFrame()->getDecl();
-
-  if (AnalysisDeclContext::isInStdNamespace(D)) {
-    // Skip reports within the 'std' namespace. Although these can sometimes be
-    // the user's fault, we currently don't report them very well, and
-    // Note that this will not help for any other data structure libraries, like
-    // TR1, Boost, or llvm/ADT.
-    if (Options.ShouldSuppressFromCXXStandardLibrary) {
-      BR.markInvalid(getTag(), nullptr);
-      return;
-    } else {
-      // If the complete 'std' suppression is not enabled, suppress reports
-      // from the 'std' namespace that are known to produce false positives.
-
-      // The analyzer issues a false use-after-free when std::list::pop_front
-      // or std::list::pop_back are called multiple times because we cannot
-      // reason about the internal invariants of the data structure.
-      if (const auto *MD = dyn_cast<CXXMethodDecl>(D)) {
-        const CXXRecordDecl *CD = MD->getParent();
-        if (CD->getName() == "list") {
-          BR.markInvalid(getTag(), nullptr);
-          return;
-        }
-      }
-
-      // The analyzer issues a false positive when the constructor of
-      // std::__independent_bits_engine from algorithms is used.
-      if (const auto *MD = dyn_cast<CXXConstructorDecl>(D)) {
-        const CXXRecordDecl *CD = MD->getParent();
-        if (CD->getName() == "__independent_bits_engine") {
-          BR.markInvalid(getTag(), nullptr);
-          return;
-        }
-      }
-
-      for (const auto *SF = N->getStackFrame(); SF; SF = SF->getParent()) {
-        const auto *MD = dyn_cast<CXXMethodDecl>(SF->getDecl());
-        if (!MD)
-          continue;
-
-        const CXXRecordDecl *CD = MD->getParent();
-        // The analyzer issues a false positive on
-        //   std::basic_string<uint8_t> v; v.push_back(1);
-        // and
-        //   std::u16string s; s += u'a';
-        // because we cannot reason about the internal invariants of the
-        // data structure.
-        if (CD->getName() == "basic_string") {
-          BR.markInvalid(getTag(), nullptr);
-          return;
-        }
-
-        // The analyzer issues a false positive on
-        //    std::shared_ptr<int> p(new int(1)); p = nullptr;
-        // because it does not reason properly about temporary destructors.
-        if (CD->getName() == "shared_ptr") {
-          BR.markInvalid(getTag(), nullptr);
-          return;
-        }
-      }
-    }
-  }
-
-  // Skip reports within the sys/queue.h macros as we do not have the ability to
-  // reason about data structure shapes.
-  const SourceManager &SM = BRC.getSourceManager();
-  FullSourceLoc Loc = BR.getLocation().asLocation();
-  while (Loc.isMacroID()) {
-    Loc = Loc.getSpellingLoc();
-    if (SM.getFilename(Loc).ends_with("sys/queue.h")) {
-      BR.markInvalid(getTag(), nullptr);
-      return;
-    }
-  }
 }
 
 //===----------------------------------------------------------------------===//

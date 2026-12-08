@@ -261,7 +261,8 @@ struct BufferizationOptions {
   /// Cast function: Convert a buffer value to a new value with the specified
   /// type. This method is typically used when a simple cast-like operation is
   /// sufficient to convert the buffer value, for example, when layout maps
-  /// between buffer value and resulting type do not match.
+  /// between buffer value and resulting type do not match. Returns failure if
+  /// the value cannot be cast to that type.
   using CastFn =
       std::function<FailureOr<Value>(OpBuilder &, Location, Type, Value)>;
   /// Initializer function for analysis state.
@@ -303,23 +304,6 @@ struct BufferizationOptions {
   /// Return `true` if the given op should be bufferized.
   bool isOpAllowed(Operation *op) const;
 
-  /// Helper functions for allocation and memory copying.
-  std::optional<AllocationFn> allocationFn;
-  std::optional<MemCpyFn> memCpyFn;
-  std::optional<CastFn> castFn;
-
-  /// Create a memref allocation with the given type and dynamic extents.
-  FailureOr<Value> createAlloc(OpBuilder &b, Location loc, MemRefType type,
-                               ValueRange dynShape) const;
-
-  /// Creates a memcpy between two given buffers.
-  LogicalResult createMemCpy(OpBuilder &b, Location loc, Value from,
-                             Value to) const;
-
-  /// Creates a cast function from a buffer value to a new type.
-  FailureOr<Value> createCast(OpBuilder &b, Location loc, Type dest,
-                              Value value) const;
-
   /// Specifies whether not bufferizable ops are allowed in the input. If so,
   /// bufferization.to_buffer and bufferization.to_tensor ops are inserted at
   /// the boundaries.
@@ -329,10 +313,11 @@ struct BufferizationOptions {
   /// bufferized or not.
   bool bufferizeFunctionBoundaries = false;
 
-  // Specifies whether to account for parallel regions in RaW analysis. If true,
-  // then writes inside of parallel regions that write to buffers defined
-  // outside of the parallel region will be given a new buffer.
-  bool checkParallelRegions = true;
+  /// Whether the IR may contain a parallel region. When unset, the analysis
+  /// walks the IR to compute it.
+  /// Note: If the IR contains a parallel region, but this flag is set to
+  /// "false", the bufferization may produce incorrect IR.
+  std::optional<bool> mayHaveParallelRegions = std::nullopt;
 
   /// This function controls buffer types on function signatures. Sets
   /// `functionArgTypeConverterFn` and `inferFunctionResultLayout` accordingly.
@@ -352,6 +337,15 @@ struct BufferizationOptions {
   /// external functions, because the generated function signatures will be less
   /// predictable.
   void setFunctionBoundaryTypeConversion(LayoutMapOption layoutMapOption);
+
+  /// Create a memref allocation with the given type and dynamic extents.
+  AllocationFn allocationFn = nullptr;
+
+  /// Creates a memcpy between two given buffers.
+  MemCpyFn memCpyFn = nullptr;
+
+  /// Creates a cast function from a buffer value to a new type.
+  CastFn castFn = nullptr;
 
   /// Type conversion from tensors to buffers. This type conversion is used to
   /// determine bufferized function argument and result types.
@@ -638,6 +632,12 @@ allocateTensorForShapedValue(OpBuilder &b, Location loc, Value shapedValue,
 FailureOr<Value> getBuffer(RewriterBase &rewriter, Value value,
                            const BufferizationOptions &options,
                            const BufferizationState &state);
+
+/// Cast `buffer` to `type` with the options' cast function. Returns `buffer`
+/// itself if it already has that type. Reports an error at `loc` and returns
+/// failure if the cast is refused.
+FailureOr<Value> castBuffer(OpBuilder &b, Location loc, Value buffer, Type type,
+                            const BufferizationOptions &options);
 
 /// Return the buffer type for a given Value (tensor) after bufferization
 /// without bufferizing any IR.

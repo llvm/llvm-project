@@ -1103,6 +1103,7 @@ public:
   }
   std::unique_ptr<MemoryBuffer> getHybridObjectView() const;
   std::optional<MemoryBufferRef> findHybridObjectSection() const;
+  std::unique_ptr<MemoryBuffer> stripHybridSection() const;
 
   import_directory_iterator import_directory_begin() const;
   import_directory_iterator import_directory_end() const;
@@ -1480,6 +1481,9 @@ class SectionStrippedError
 public:
   SectionStrippedError() { setErrorCode(object_error::section_stripped); }
 };
+
+LLVM_ABI StringRef getCOFFRelocationTypeName(Triple::ArchType Arch,
+                                             uint16_t Type);
 
 } // end namespace object
 

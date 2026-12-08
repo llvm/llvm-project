@@ -10,7 +10,7 @@ define i1 @test1(float %x) {
 ; CHECK:       if.then:
 ; CHECK-NEXT:    ret i1 false
 ; CHECK:       if.else:
-; CHECK-NEXT:    [[RET:%.*]] = call i1 @llvm.is.fpclass.f32(float [[X]], i32 780)
+; CHECK-NEXT:    [[RET:%.*]] = call i1 @llvm.is.fpclass.f32(float [[X]], /* (inf norm) */ i32 780)
 ; CHECK-NEXT:    ret i1 [[RET]]
 ;
 entry:
@@ -88,7 +88,7 @@ entry:
   br i1 %cmp, label %if.then, label %if.else
 if.then:
   %abs = call float @llvm.fabs.f32(float %x)
-  %ret = fcmp oeq float %abs, 0x7FF0000000000000
+  %ret = fcmp oeq float %abs, +inf
   ret i1 %ret
 if.else:
   ret i1 false
@@ -131,7 +131,7 @@ define i1 @test5(double %x, i1 %cond) {
 ; CHECK:       if.then:
 ; CHECK-NEXT:    ret i1 false
 ; CHECK:       if.end:
-; CHECK-NEXT:    [[TMP0:%.*]] = tail call i1 @llvm.is.fpclass.f64(double [[X]], i32 408)
+; CHECK-NEXT:    [[TMP0:%.*]] = tail call i1 @llvm.is.fpclass.f64(double [[X]], /* (sub norm) */ i32 408)
 ; CHECK-NEXT:    br label [[EXIT]]
 ; CHECK:       exit:
 ; CHECK-NEXT:    [[RET:%.*]] = phi i1 [ true, [[ENTRY:%.*]] ], [ [[TMP0]], [[IF_END]] ]
@@ -183,13 +183,13 @@ land.end:
 define i1 @test7(float %x) {
 ; CHECK-LABEL: define i1 @test7(
 ; CHECK-SAME: float [[X:%.*]]) {
-; CHECK-NEXT:    [[COND:%.*]] = call i1 @llvm.is.fpclass.f32(float [[X]], i32 345)
+; CHECK-NEXT:    [[COND:%.*]] = call i1 @llvm.is.fpclass.f32(float [[X]], /* (snan pzero nsub norm) */ i32 345)
 ; CHECK-NEXT:    br i1 [[COND]], label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
 ; CHECK:       if.then:
-; CHECK-NEXT:    [[RET1:%.*]] = call i1 @llvm.is.fpclass.f32(float [[X]], i32 328)
+; CHECK-NEXT:    [[RET1:%.*]] = call i1 @llvm.is.fpclass.f32(float [[X]], /* (pzero norm) */ i32 328)
 ; CHECK-NEXT:    ret i1 [[RET1]]
 ; CHECK:       if.else:
-; CHECK-NEXT:    [[RET2:%.*]] = call i1 @llvm.is.fpclass.f32(float [[X]], i32 128)
+; CHECK-NEXT:    [[RET2:%.*]] = call i1 @llvm.is.fpclass.f32(float [[X]], /* (psub) */ i32 128)
 ; CHECK-NEXT:    ret i1 [[RET2]]
 ;
   %cond = call i1 @llvm.is.fpclass.f32(float %x, i32 345)
@@ -212,11 +212,11 @@ define i1 @test8(float %x) {
 ; CHECK:       if.then:
 ; CHECK-NEXT:    ret i1 true
 ; CHECK:       if.else:
-; CHECK-NEXT:    [[RET2:%.*]] = call i1 @llvm.is.fpclass.f32(float [[X]], i32 59)
+; CHECK-NEXT:    [[RET2:%.*]] = call i1 @llvm.is.fpclass.f32(float [[X]], /* (nan nzero nsub nnorm) */ i32 59)
 ; CHECK-NEXT:    ret i1 [[RET2]]
 ;
   %abs = call float @llvm.fabs.f32(float %x)
-  %cond = fcmp oeq float %abs, 0x7FF0000000000000
+  %cond = fcmp oeq float %abs, +inf
   br i1 %cond, label %if.then, label %if.else
 if.then:
   %ret1 = call i1 @llvm.is.fpclass.f32(float %x, i32 575)
@@ -239,7 +239,7 @@ define i1 @test9(float %x) {
   %cond = fcmp olt float %x, -1.0
   br i1 %cond, label %if.then, label %if.else
 if.then:
-  %ret1 = fcmp oeq float %x, 0x7FF0000000000000
+  %ret1 = fcmp oeq float %x, +inf
   ret i1 %ret1
 if.else:
   ret i1 false
@@ -259,7 +259,7 @@ define i1 @test10(float %x) {
   %neg = fneg float %x
   br i1 %cond, label %if.then, label %if.else
 if.then:
-  %ret1 = fcmp oeq float %neg, 0xFFF0000000000000
+  %ret1 = fcmp oeq float %neg, -inf
   ret i1 %ret1
 if.else:
   ret i1 false
@@ -281,7 +281,7 @@ define i1 @test11_and(float %x, i1 %cond2) {
   %and = and i1 %cond, %cond2
   br i1 %and, label %if.then, label %if.else
 if.then:
-  %ret1 = fcmp oeq float %neg, 0xFFF0000000000000
+  %ret1 = fcmp oeq float %neg, -inf
   ret i1 %ret1
 if.else:
   ret i1 false
@@ -297,7 +297,7 @@ define i1 @test12_or(float %x, i1 %cond2) {
 ; CHECK:       if.then:
 ; CHECK-NEXT:    ret i1 false
 ; CHECK:       if.else:
-; CHECK-NEXT:    [[RET:%.*]] = call i1 @llvm.is.fpclass.f32(float [[X]], i32 780)
+; CHECK-NEXT:    [[RET:%.*]] = call i1 @llvm.is.fpclass.f32(float [[X]], /* (inf norm) */ i32 780)
 ; CHECK-NEXT:    ret i1 [[RET]]
 ;
 entry:
@@ -324,7 +324,7 @@ define i1 @test1_no_dominating(float %x, i1 %c) {
 ; CHECK:       if.then:
 ; CHECK-NEXT:    ret i1 false
 ; CHECK:       if.else:
-; CHECK-NEXT:    [[RET:%.*]] = call i1 @llvm.is.fpclass.f32(float [[X]], i32 783)
+; CHECK-NEXT:    [[RET:%.*]] = call i1 @llvm.is.fpclass.f32(float [[X]], /* (nan inf norm) */ i32 783)
 ; CHECK-NEXT:    ret i1 [[RET]]
 ;
 entry0:
@@ -492,7 +492,7 @@ define i1 @pr118257_is_fpclass(half %v0, half %v1) {
 ; CHECK-SAME: half [[V0:%.*]], half [[V1:%.*]]) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[CMP1:%.*]] = fcmp une half [[V1]], 0.000000e+00
-; CHECK-NEXT:    [[CMP2:%.*]] = call i1 @llvm.is.fpclass.f16(half [[V0]], i32 35)
+; CHECK-NEXT:    [[CMP2:%.*]] = call i1 @llvm.is.fpclass.f16(half [[V0]], /* (nan nzero) */ i32 35)
 ; CHECK-NEXT:    [[OR_COND:%.*]] = or i1 [[CMP1]], [[CMP2]]
 ; CHECK-NEXT:    br i1 [[OR_COND]], label [[IF_END:%.*]], label [[IF_ELSE:%.*]]
 ; CHECK:       if.else:
@@ -537,10 +537,92 @@ define i1 @test_inv_and(float %x, i1 %cond2) {
   %and = and i1 %not, %cond2
   br i1 %and, label %if.then, label %if.else
 if.then:
-  %ret1 = fcmp oeq float %neg, 0xFFF0000000000000
+  %ret1 = fcmp oeq float %neg, -inf
   ret i1 %ret1
 if.else:
   ret i1 false
+}
+
+define i1 @PR232565(double %numerator) {
+; CHECK-LABEL: define i1 @PR232565(
+; CHECK-SAME: double [[NUMERATOR:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[QUOTIENT:%.*]] = fdiv double [[NUMERATOR]], 0.000000e+00
+; CHECK-NEXT:    [[RESULT:%.*]] = call double @llvm.fmuladd.f64(double [[QUOTIENT]], double 2.000000e+00, double 0.000000e+00)
+; CHECK-NEXT:    [[NEGATIVE_OR_NAN:%.*]] = fcmp ult double [[RESULT]], 0.000000e+00
+; CHECK-NEXT:    br i1 [[NEGATIVE_OR_NAN]], label [[NEGATIVE:%.*]], label [[EXIT:%.*]]
+; CHECK:       negative:
+; CHECK-NEXT:    [[NONPOSITIVE:%.*]] = fcmp ole double [[RESULT]], 0.000000e+00
+; CHECK-NEXT:    ret i1 [[NONPOSITIVE]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %quotient = fdiv double %numerator, 0.0
+  %result = call double @llvm.fmuladd.f64(double %quotient, double 2.0, double 0.0)
+  %negative_or_nan = fcmp ult double %result, 0.0
+  br i1 %negative_or_nan, label %negative, label %exit
+negative:
+  %nonpositive = fcmp ole double %result, 0.0
+  ret i1 %nonpositive
+exit:
+  ret i1 false
+}
+
+; The dominating condition rules out an infinite result, but that does not
+; mean the fmuladd operands are not infinite. +0.0 * +inf is NaN.
+define i1 @issue246208_fmuladd(i32 %i) {
+; CHECK-LABEL: define i1 @issue246208_fmuladd(
+; CHECK-SAME: i32 [[I:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[C:%.*]] = uitofp i32 [[I]] to double
+; CHECK-NEXT:    [[X:%.*]] = call double @llvm.fmuladd.f64(double [[C]], double +inf, double +inf)
+; CHECK-NEXT:    [[OR:%.*]] = fcmp ueq double [[X]], 1.000000e+300
+; CHECK-NEXT:    br i1 [[OR]], label [[F:%.*]], label [[T:%.*]]
+; CHECK:       t:
+; CHECK-NEXT:    ret i1 true
+; CHECK:       f:
+; CHECK-NEXT:    [[N:%.*]] = fcmp uno double [[X]], 0.000000e+00
+; CHECK-NEXT:    ret i1 [[N]]
+;
+entry:
+  %c = uitofp i32 %i to double
+  %x = call double @llvm.fmuladd.f64(double +inf, double %c, double +inf)
+  %c1 = fcmp ogt double %x, 1.0e300
+  %c2 = fcmp olt double %x, 1.0e300
+  %or = select i1 %c1, i1 true, i1 %c2
+  br i1 %or, label %t, label %f
+t:
+  ret i1 true
+f:
+  %n = fcmp une double %x, %x
+  ret i1 %n
+}
+
+define i1 @issue246208_fma(i32 %i) {
+; CHECK-LABEL: define i1 @issue246208_fma(
+; CHECK-SAME: i32 [[I:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[C:%.*]] = uitofp i32 [[I]] to double
+; CHECK-NEXT:    [[X:%.*]] = call double @llvm.fma.f64(double [[C]], double +inf, double 0.000000e+00)
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ueq double [[X]], 1.000000e+300
+; CHECK-NEXT:    br i1 [[CMP]], label [[F:%.*]], label [[T:%.*]]
+; CHECK:       t:
+; CHECK-NEXT:    ret i1 true
+; CHECK:       f:
+; CHECK-NEXT:    [[N:%.*]] = fcmp uno double [[X]], 0.000000e+00
+; CHECK-NEXT:    ret i1 [[N]]
+;
+entry:
+  %c = uitofp i32 %i to double
+  %x = call double @llvm.fma.f64(double +inf, double %c, double 0.0)
+  %cmp = fcmp ueq double %x, 1.0e300
+  br i1 %cmp, label %f, label %t
+t:
+  ret i1 true
+f:
+  %n = fcmp uno double %x, 0.0
+  ret i1 %n
 }
 
 declare void @use(i1)

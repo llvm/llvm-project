@@ -34,7 +34,6 @@
 #ifndef LLVM_ANALYSIS_LAZYCALLGRAPH_H
 #define LLVM_ANALYSIS_LAZYCALLGRAPH_H
 
-#include "llvm/ADT/Any.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/PointerIntPair.h"
@@ -43,7 +42,7 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/iterator.h"
 #include "llvm/ADT/iterator_range.h"
-#include "llvm/Analysis/TargetLibraryInfo.h"
+#include "llvm/IR/IRUnitRef.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/Support/Allocator.h"
 #include "llvm/Support/Compiler.h"
@@ -59,6 +58,7 @@ namespace llvm {
 class Constant;
 template <class GraphType> struct GraphTraits;
 class Module;
+class TargetLibraryInfo;
 
 /// A lazily constructed view of the call graph of a module.
 ///
@@ -319,7 +319,7 @@ public:
 
     Function &getFunction() const { return *F; }
 
-    StringRef getName() const { return F->getName(); }
+    LLVM_ABI StringRef getName() const;
 
     /// Equality is defined as address equality.
     bool operator==(const Node &N) const { return this == &N; }
@@ -396,7 +396,7 @@ public:
 
     /// Print the name of this node's function.
     friend raw_ostream &operator<<(raw_ostream &OS, const Node &N) {
-      return OS << N.F->getName();
+      return OS << N.getName();
     }
 
     /// Dump the name of this node's function to stderr.
@@ -1085,7 +1085,8 @@ public:
   /// function.
   ///
   /// The original function must reference (not call) all new functions.
-  /// All new functions must reference (not call) each other.
+  /// The new functions may reference (not call) each other. They are treated
+  /// as mutually ref-recursive even if they do not reference each other.
   LLVM_ABI void
   addSplitRefRecursiveFunctions(Function &OriginalFunction,
                                 ArrayRef<Function *> NewFunctions);
@@ -1255,6 +1256,10 @@ template <> struct GraphTraits<LazyCallGraph *> {
   static ChildIteratorType child_end(NodeRef N) { return (*N)->end(); }
 };
 
+template <> struct IRUnitKindTraits<LazyCallGraph::SCC> {
+  static constexpr IRUnitKind Kind = IRUnitKind::LazyCallGraphSCC;
+};
+
 /// An analysis pass which computes the call graph for a module.
 class LazyCallGraphAnalysis : public AnalysisInfoMixin<LazyCallGraphAnalysis> {
   friend AnalysisInfoMixin<LazyCallGraphAnalysis>;
@@ -1269,14 +1274,7 @@ public:
   ///
   /// This just builds the set of entry points to the call graph. The rest is
   /// built lazily as it is walked.
-  LazyCallGraph run(Module &M, ModuleAnalysisManager &AM) {
-    FunctionAnalysisManager &FAM =
-        AM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
-    auto GetTLI = [&FAM](Function &F) -> TargetLibraryInfo & {
-      return FAM.getResult<TargetLibraryAnalysis>(F);
-    };
-    return LazyCallGraph(M, GetTLI);
-  }
+  LLVM_ABI LazyCallGraph run(Module &M, ModuleAnalysisManager &AM);
 };
 
 /// A pass which prints the call graph to a \c raw_ostream.
@@ -1304,9 +1302,6 @@ public:
 
   LLVM_ABI PreservedAnalyses run(Module &M, ModuleAnalysisManager &AM);
 };
-
-extern template struct LLVM_TEMPLATE_ABI
-    Any::TypeId<const LazyCallGraph::SCC *>;
 } // end namespace llvm
 
 #endif // LLVM_ANALYSIS_LAZYCALLGRAPH_H

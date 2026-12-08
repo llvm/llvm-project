@@ -18,6 +18,7 @@
 #include "clang/Basic/Specifiers.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/Support/JSON.h"
+#include "llvm/Support/Parallel.h"
 
 using namespace llvm;
 using namespace llvm::json;
@@ -104,6 +105,12 @@ const char *JSONGenerator::Format = "json";
 static void insertNonEmpty(StringRef Key, StringRef Value, Object &Obj) {
   if (!Value.empty())
     Obj[Key] = Value;
+}
+
+static json::Value safeJSONString(StringRef S) {
+  if (LLVM_LIKELY(json::isUTF8(S)))
+    return S;
+  return json::fixUTF8(S);
 }
 
 static std::string infoTypeToString(InfoType IT) {
@@ -233,7 +240,7 @@ static Object serializeComment(const CommentInfo &I, Object &Description) {
   switch (I.Kind) {
   case CommentKind::CK_TextComment: {
     if (!I.Text.empty())
-      Obj.insert({commentKindToString(I.Kind), I.Text});
+      Obj.insert({commentKindToString(I.Kind), safeJSONString(I.Text)});
     return Obj;
   }
 
@@ -258,7 +265,7 @@ static Object serializeComment(const CommentInfo &I, Object &Description) {
     auto &ARef = *ArgsArr.getAsArray();
     ARef.reserve(I.Args.size());
     for (const auto &Arg : I.Args)
-      ARef.emplace_back(Arg);
+      ARef.emplace_back(safeJSONString(Arg));
     Child.insert({"Command", I.Name});
     Child.insert({"Args", ArgsArr});
     Child.insert({"Children", ChildArr});
@@ -292,7 +299,7 @@ static Object serializeComment(const CommentInfo &I, Object &Description) {
 
   case CommentKind::CK_VerbatimBlockLineComment:
   case CommentKind::CK_VerbatimLineComment: {
-    Child.insert({"Text", I.Text});
+    Child.insert({"Text", safeJSONString(I.Text)});
     Child.insert({"Children", ChildArr});
     Obj.insert({commentKindToString(I.Kind), ChildVal});
     return Obj;
@@ -333,7 +340,7 @@ static Object serializeComment(const CommentInfo &I, Object &Description) {
   }
 
   case CommentKind::CK_Unknown: {
-    Obj.insert({commentKindToString(I.Kind), I.Text});
+    Obj.insert({commentKindToString(I.Kind), safeJSONString(I.Text)});
     return Obj;
   }
   }
@@ -1023,25 +1030,37 @@ Error JSONGenerator::generateDocumentation(StringRef RootDir,
     Info->DocumentationFileName = internString(FileName);
   }
 
-  if (CDCtx.Format == OutputFormatTy::md_mustache) {
+  if (CDCtx.Format == OutputFormatTy::md) {
     Markdown = true;
     if (auto Err = serializeAllFiles(CDCtx, RootDir))
       return Err;
   }
 
+  // Compute all contexts up front so the file I/O below can run concurrently
+  // without racing on the map.
+  SmallVector<const StringMapEntry<std::vector<Info *>> *, 0> FileGroups;
+  FileGroups.reserve(FileToInfos.size());
   for (const auto &Group : FileToInfos) {
-    std::error_code FileErr;
-    raw_fd_ostream InfoOS(Group.getKey(), FileErr, sys::fs::OF_Text);
-    if (FileErr)
-      return createFileError("cannot open file " + Group.getKey(), FileErr);
-
-    for (const auto &Info : Group.getValue()) {
+    FileGroups.push_back(&Group);
+    for (auto *Info : Group.getValue())
       if (Info->IT == InfoType::IT_record || Info->IT == InfoType::IT_namespace)
         serializeContexts(Info, Infos);
-      if (Error Err = generateDocForInfo(Info, InfoOS, CDCtx))
-        return Err;
-    }
   }
+
+  // Each output file is independent, so write them in parallel.
+  if (Error Err = llvm::parallelForEachError(
+          FileGroups, [&](const auto *Group) -> Error {
+            std::error_code FileErr;
+            raw_fd_ostream InfoOS(Group->getKey(), FileErr, sys::fs::OF_Text);
+            if (FileErr)
+              return createFileError("cannot open file " + Group->getKey(),
+                                     FileErr);
+            for (auto *Info : Group->getValue())
+              if (Error Err = generateDocForInfo(Info, InfoOS, CDCtx))
+                return Err;
+            return Error::success();
+          }))
+    return Err;
 
   return serializeIndex(RootDir);
 }

@@ -34,6 +34,8 @@ enum Value {
   ScalableVector = 2,
   WasmLocal = 3,
   ScalablePredicateVector = 4,
+  AvrAlign = 5,
+  PISAShared = 6,
   NoAlloc = 255
 };
 }
@@ -194,6 +196,13 @@ public:
     return false;
   }
 
+  /// Returns true if Windows CFI shrink wrapping should be enabled by default.
+  /// Explicitly enabling shrink wrapping overrides this; mandatory restrictions
+  /// should be enforced by canUseAsPrologue() or canUseAsEpilogue().
+  virtual bool enableWindowsCFIShrinkWrapping(const MachineFunction &MF) const {
+    return false;
+  }
+
   /// Returns true if the stack slot holes in the fixed and callee-save stack
   /// area should be used when allocating other stack locations to reduce stack
   /// size.
@@ -214,7 +223,8 @@ public:
 
   /// emitZeroCallUsedRegs - Zeros out call used registers.
   virtual void emitZeroCallUsedRegs(BitVector RegsToZero,
-                                    MachineBasicBlock &MBB) const {}
+                                    MachineBasicBlock &MBB,
+                                    RegScavenger *RS) const {}
 
   /// With basic block sections, emit callee saved frame moves for basic blocks
   /// that are in a different section.
@@ -367,6 +377,19 @@ public:
   /// the stack-pointer at function entry) that can be used for analysis.
   virtual StackOffset getFrameIndexReferenceFromSP(const MachineFunction &MF,
                                                    int FI) const;
+
+  /// Return the list of registers which must be preserved by the function: the
+  /// value on exit must be the same as the value on entry. A register from this
+  /// list does may not need to be saved / reloaded if the function did not use
+  /// it.
+  const MCPhysReg *getMustPreserveRegisters(const MachineFunction &MF) const;
+
+  /// This method determines which of the registers reported by
+  /// getMustPreserveRegisters() must be saved in prolog and reloaded in epilog
+  /// regardless of whether or not they were modified by the function.
+  void determineUncondPrologCalleeSaves(MachineFunction &MF,
+                                        const MCPhysReg *CSRegs,
+                                        BitVector &UncondPrologCSRs) const;
 
   /// Returns the callee-saved registers as computed by determineCalleeSaves
   /// in the BitVector \p SavedRegs.

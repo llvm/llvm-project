@@ -258,7 +258,8 @@ CXXRecordDecl::setBases(CXXBaseSpecifier const * const *Bases,
       // C++20 [temp.param]p7:
       //   A structural type is [...] a literal class type with [...] all base
       //   classes [...] public
-      data().StructuralIfLiteral = false;
+      if (!hasAttr<StructuralTypeAttr>())
+        data().StructuralIfLiteral = false;
     }
 
     // C++ [class.virtual]p1:
@@ -335,8 +336,10 @@ CXXRecordDecl::setBases(CXXBaseSpecifier const * const *Bases,
       //   In the definition of a constexpr function [...]
       //    -- if the function is a constructor or destructor,
       //       its class shall not have any virtual base classes
-      data().DefaultedDefaultConstructorIsConstexpr = false;
-      data().DefaultedDestructorIsConstexpr = false;
+      if (!C.getLangOpts().CPlusPlus26) {
+        data().DefaultedDefaultConstructorIsConstexpr = false;
+        data().DefaultedDestructorIsConstexpr = false;
+      }
 
       // C++1z [class.copy]p8:
       //   The implicitly-declared copy constructor for a class X will have
@@ -1015,7 +1018,8 @@ void CXXRecordDecl::addedMember(Decl *D) {
       // C++20 [temp.param]p7:
       //   A structural type is [...] a literal class type [for which] all
       //   non-static data members are public
-      data().StructuralIfLiteral = false;
+      if (!hasAttr<StructuralTypeAttr>())
+        data().StructuralIfLiteral = false;
     }
 
     // Track whether this is the first field. We use this when checking
@@ -1045,7 +1049,7 @@ void CXXRecordDecl::addedMember(Decl *D) {
 
       // C++20 [temp.param]p7:
       //   A structural type is [...] a literal class type [for which] all
-      //   non-static data members are public
+      //   non-static data members are [...] non-mutable
       data().StructuralIfLiteral = false;
     }
 
@@ -1822,12 +1826,11 @@ CXXRecordDecl::getLambdaExplicitTemplateParameters() const {
   if (!List)
     return {};
 
-  assert(std::is_partitioned(List->begin(), List->end(),
-                             [](const NamedDecl *D) { return !D->isImplicit(); })
-         && "Explicit template params should be ordered before implicit ones");
+  auto IsExplicit = [](const NamedDecl *D) { return !D->isImplicit(); };
+  assert(llvm::is_partitioned(*List, IsExplicit) &&
+         "Explicit template params should be ordered before implicit ones");
 
-  const auto ExplicitEnd = llvm::partition_point(
-      *List, [](const NamedDecl *D) { return !D->isImplicit(); });
+  const auto ExplicitEnd = llvm::partition_point(*List, IsExplicit);
   return ArrayRef(List->begin(), ExplicitEnd);
 }
 
@@ -2625,7 +2628,7 @@ bool CXXMethodDecl::isUsualDeallocationFunction(
     if (!PrimaryTemplate)
       return true;
 
-    // A template instance is is only a usual deallocation function if it has a
+    // A template instance is only a usual deallocation function if it has a
     // type-identity parameter, the type-identity parameter is a dependent type
     // (i.e. the type-identity parameter is of type std::type_identity<U> where
     // U shall be a dependent type), and the type-identity parameter is the only
@@ -2645,7 +2648,7 @@ bool CXXMethodDecl::isUsualDeallocationFunction(
   //   A template instance is never a usual deallocation function,
   //   regardless of its signature.
   // Post-P2719 adoption:
-  //   A template instance is is only a usual deallocation function if it has a
+  //   A template instance is only a usual deallocation function if it has a
   //   type-identity parameter
   if (getPrimaryTemplate())
     return false;
@@ -3363,7 +3366,7 @@ NamespaceDecl::NamespaceDecl(ASTContext &C, DeclContext *DC, bool Inline,
                              IdentifierInfo *Id, NamespaceDecl *PrevDecl,
                              bool Nested)
     : NamespaceBaseDecl(Namespace, DC, IdLoc, Id), DeclContext(Namespace),
-      redeclarable_base(C), LocStart(StartLoc) {
+      redeclarable_base(C, this), LocStart(StartLoc) {
   setInline(Inline);
   setNested(Nested);
   setPreviousDecl(PrevDecl);
@@ -3464,7 +3467,7 @@ void UsingShadowDecl::anchor() {}
 UsingShadowDecl::UsingShadowDecl(Kind K, ASTContext &C, DeclContext *DC,
                                  SourceLocation Loc, DeclarationName Name,
                                  BaseUsingDecl *Introducer, NamedDecl *Target)
-    : NamedDecl(K, DC, Loc, Name), redeclarable_base(C),
+    : NamedDecl(K, DC, Loc, Name), redeclarable_base(C, this),
       UsingOrNextShadow(Introducer) {
   if (Target) {
     assert(!isa<UsingShadowDecl>(Target));
@@ -3475,7 +3478,7 @@ UsingShadowDecl::UsingShadowDecl(Kind K, ASTContext &C, DeclContext *DC,
 
 UsingShadowDecl::UsingShadowDecl(Kind K, ASTContext &C, EmptyShell Empty)
     : NamedDecl(K, nullptr, SourceLocation(), DeclarationName()),
-      redeclarable_base(C) {}
+      redeclarable_base(C, this) {}
 
 UsingShadowDecl *UsingShadowDecl::CreateDeserialized(ASTContext &C,
                                                      GlobalDeclID ID) {
@@ -3737,24 +3740,22 @@ ArrayRef<BindingDecl *> BindingDecl::getBindingPackDecls() const {
 
 void DecompositionDecl::anchor() {}
 
-DecompositionDecl *DecompositionDecl::Create(ASTContext &C, DeclContext *DC,
-                                             SourceLocation StartLoc,
-                                             SourceLocation LSquareLoc,
-                                             QualType T, TypeSourceInfo *TInfo,
-                                             StorageClass SC,
-                                             ArrayRef<BindingDecl *> Bindings) {
+DecompositionDecl *DecompositionDecl::Create(
+    ASTContext &C, DeclContext *DC, SourceLocation StartLoc,
+    SourceLocation LSquareLoc, SourceLocation RSquareLoc, QualType T,
+    TypeSourceInfo *TInfo, StorageClass SC, ArrayRef<BindingDecl *> Bindings) {
   size_t Extra = additionalSizeToAlloc<BindingDecl *>(Bindings.size());
-  return new (C, DC, Extra)
-      DecompositionDecl(C, DC, StartLoc, LSquareLoc, T, TInfo, SC, Bindings);
+  return new (C, DC, Extra) DecompositionDecl(
+      C, DC, StartLoc, LSquareLoc, RSquareLoc, T, TInfo, SC, Bindings);
 }
 
 DecompositionDecl *DecompositionDecl::CreateDeserialized(ASTContext &C,
                                                          GlobalDeclID ID,
                                                          unsigned NumBindings) {
   size_t Extra = additionalSizeToAlloc<BindingDecl *>(NumBindings);
-  auto *Result = new (C, ID, Extra)
-      DecompositionDecl(C, nullptr, SourceLocation(), SourceLocation(),
-                        QualType(), nullptr, StorageClass(), {});
+  auto *Result = new (C, ID, Extra) DecompositionDecl(
+      C, nullptr, SourceLocation(), SourceLocation(), SourceLocation(),
+      QualType(), nullptr, StorageClass(), {});
   // Set up and clean out the bindings array.
   Result->NumBindings = NumBindings;
   auto *Trail = Result->getTrailingObjects();
@@ -3773,6 +3774,65 @@ void DecompositionDecl::printName(llvm::raw_ostream &OS,
     Comma = true;
   }
   OS << ']';
+}
+
+DecompositionDecl::OriginalVarResult DecompositionDecl::getOriginalVar() const {
+  OriginalVarResult Result;
+  const Expr *Init = getInit();
+  if (!Init)
+    return Result;
+
+  // Helper to determine diagnostic kind from a CallExpr based on value
+  // category.
+  auto GetDiagKindFromCall = [](const CallExpr *Call) {
+    return Call->isXValue() ? OriginalVarResult::MoveExpr
+                            : OriginalVarResult::CallExpr;
+  };
+  const Expr *Stripped = Init->IgnoreParenImpCasts();
+  if (const auto *BTE = dyn_cast<CXXBindTemporaryExpr>(Stripped))
+    Stripped = BTE->getSubExpr()->IgnoreParenImpCasts();
+  if (const auto *DRE = dyn_cast<DeclRefExpr>(Stripped)) {
+    Result.Var = dyn_cast<VarDecl>(DRE->getDecl());
+    return Result;
+  }
+  if (const auto *CE = dyn_cast<CXXConstructExpr>(Stripped)) {
+    if (CE->getNumArgs() == 1) {
+      const Expr *ArgStripped = CE->getArg(0)->IgnoreParenImpCasts();
+      if (const auto *ArgDRE = dyn_cast<DeclRefExpr>(ArgStripped)) {
+        Result.Var = dyn_cast<VarDecl>(ArgDRE->getDecl());
+        return Result;
+      }
+      if (const auto *Call = dyn_cast<CallExpr>(ArgStripped))
+        Result.DiagKind = GetDiagKindFromCall(Call);
+      else
+        Result.DiagKind = OriginalVarResult::Temporary;
+      return Result;
+    }
+  }
+  Result.DiagKind = OriginalVarResult::Temporary;
+  if (const auto *Call = dyn_cast<CallExpr>(Stripped)) {
+    Result.DiagKind = GetDiagKindFromCall(Call);
+  } else if (isa<InitListExpr, CXXStdInitializerListExpr>(Stripped)) {
+    Result.DiagKind = OriginalVarResult::InitListExpr;
+  } else if (const auto *FCE = dyn_cast<CXXFunctionalCastExpr>(Stripped)) {
+    const Expr *SubExpr = FCE->getSubExpr()->IgnoreParenImpCasts();
+    if (isa<InitListExpr>(SubExpr)) {
+      Result.DiagKind = OriginalVarResult::InitListExpr;
+    } else if (const auto *Call = dyn_cast<CallExpr>(SubExpr)) {
+      Result.DiagKind = GetDiagKindFromCall(Call);
+    } else if (const auto *CE = dyn_cast<CXXConstructExpr>(SubExpr)) {
+      if (CE->getNumArgs() == 1) {
+        if (const auto *ArgCall =
+                dyn_cast<CallExpr>(CE->getArg(0)->IgnoreParenImpCasts()))
+          Result.DiagKind = GetDiagKindFromCall(ArgCall);
+      }
+    }
+  } else if (isa<MaterializeTemporaryExpr, CXXBindTemporaryExpr>(Stripped)) {
+    Result.DiagKind = OriginalVarResult::Temporary;
+  } else if (Stripped->isXValue()) {
+    Result.DiagKind = OriginalVarResult::MoveExpr;
+  }
+  return Result;
 }
 
 void MSPropertyDecl::anchor() {}

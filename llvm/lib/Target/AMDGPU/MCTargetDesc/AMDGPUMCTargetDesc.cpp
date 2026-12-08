@@ -79,8 +79,12 @@ createAMDGPUMCSubtargetInfo(const Triple &TT, StringRef CPU, StringRef FS) {
   if (TT.getArch() == Triple::r600)
     return createR600MCSubtargetInfoImpl(TT, CPU, /*TuneCPU*/ CPU, FS);
 
-  MCSubtargetInfo *STI =
-      createAMDGPUMCSubtargetInfoImpl(TT, CPU, /*TuneCPU*/ CPU, FS);
+  StringRef ResolvedCPU = CPU;
+  if (ResolvedCPU.empty())
+    ResolvedCPU = AMDGPU::getArchNameFromSubArch(TT.getSubArch());
+
+  MCSubtargetInfo *STI = createAMDGPUMCSubtargetInfoImpl(
+      TT, ResolvedCPU, /*TuneCPU*/ ResolvedCPU, FS);
 
   bool IsWave64 = STI->hasFeature(AMDGPU::FeatureWavefrontSize64);
   bool IsWave32 = STI->hasFeature(AMDGPU::FeatureWavefrontSize32);
@@ -99,7 +103,7 @@ createAMDGPUMCSubtargetInfo(const Triple &TT, StringRef CPU, StringRef FS) {
   } else if (IsWave64 && IsWave32) {
     // The wave size is mutually exclusive. If both somehow end up set, wave32
     // wins if supported.
-    STI->ToggleFeature(AMDGPU::supportsWave32(*STI)
+    STI->ToggleFeature(STI->hasFeature(AMDGPU::FeatureSupportsWave32)
                            ? AMDGPU::FeatureWavefrontSize64
                            : AMDGPU::FeatureWavefrontSize32);
 
@@ -172,12 +176,32 @@ void AMDGPUMCInstrAnalysis::updateState(const MCInst &Inst,
   if (Inst.getOpcode() == AMDGPU::S_SET_VGPR_MSB_gfx12)
     VgprMSBs = Inst.getOperand(0).getImm() & 0xff;
   else if (Inst.getOpcode() == AMDGPU::S_SETREG_IMM32_B32_gfx12 &&
-           STI->hasFeature(AMDGPU::Feature1024AddressableVGPRs)) {
+           STI->hasFeature(AMDGPU::FeatureVGPRMSBs)) {
     VgprMSBs = AMDGPU::convertSetRegImmToVgprMSBs(
                    Inst, STI->hasFeature(AMDGPU::FeatureSetregVGPRMSBFixup))
                    .value_or(0);
   } else if (isTerminator(Inst))
     VgprMSBs = 0;
+}
+
+unsigned getMaxInstLength(const MCSubtargetInfo &STI) {
+  if (STI.getTargetTriple().getArch() == Triple::r600)
+    return 16;
+
+  // Maximum for NSA encoded images
+  if (STI.hasFeature(AMDGPU::FeatureNSAEncoding))
+    return 20;
+
+  // VOP3PX/VOP3PX2 encoding.
+  if (STI.hasFeature(AMDGPU::FeatureGFX950Insts) ||
+      STI.hasFeature(AMDGPU::FeatureGFX1250Insts))
+    return 16;
+
+  // 64-bit instruction with 32-bit literal.
+  if (STI.hasFeature(AMDGPU::FeatureVOP3Literal))
+    return 12;
+
+  return 8;
 }
 
 } // end namespace AMDGPU
@@ -191,9 +215,12 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void
 LLVMInitializeAMDGPUTargetMC() {
 
   TargetRegistry::RegisterMCInstrInfo(getTheGCNTarget(), createAMDGPUMCInstrInfo);
+  TargetRegistry::RegisterMCInstrInfo(getTheGCNLegacyTarget(),
+                                      createAMDGPUMCInstrInfo);
   TargetRegistry::RegisterMCInstrInfo(getTheR600Target(),
                                       createR600MCInstrInfo);
-  for (Target *T : {&getTheR600Target(), &getTheGCNTarget()}) {
+  for (Target *T :
+       {&getTheR600Target(), &getTheGCNTarget(), &getTheGCNLegacyTarget()}) {
     RegisterMCAsmInfo<AMDGPUMCAsmInfo> X(*T);
 
     TargetRegistry::RegisterMCRegInfo(*T, createAMDGPUMCRegisterInfo);
@@ -209,15 +236,18 @@ LLVMInitializeAMDGPUTargetMC() {
                                         createR600MCCodeEmitter);
   TargetRegistry::RegisterObjectTargetStreamer(
       getTheR600Target(), createAMDGPUObjectTargetStreamer);
+  TargetRegistry::RegisterNullTargetStreamer(getTheR600Target(),
+                                             createAMDGPUNullTargetStreamer);
 
   // GCN specific registration
-  TargetRegistry::RegisterMCCodeEmitter(getTheGCNTarget(),
-                                        createAMDGPUMCCodeEmitter);
+  for (Target *T : {&getTheGCNTarget(), &getTheGCNLegacyTarget()}) {
+    TargetRegistry::RegisterMCCodeEmitter(*T, createAMDGPUMCCodeEmitter);
 
-  TargetRegistry::RegisterAsmTargetStreamer(getTheGCNTarget(),
-                                            createAMDGPUAsmTargetStreamer);
-  TargetRegistry::RegisterObjectTargetStreamer(
-      getTheGCNTarget(), createAMDGPUObjectTargetStreamer);
-  TargetRegistry::RegisterNullTargetStreamer(getTheGCNTarget(),
-                                             createAMDGPUNullTargetStreamer);
+    TargetRegistry::RegisterAsmTargetStreamer(*T,
+                                              createAMDGPUAsmTargetStreamer);
+    TargetRegistry::RegisterObjectTargetStreamer(
+        *T, createAMDGPUObjectTargetStreamer);
+    TargetRegistry::RegisterNullTargetStreamer(*T,
+                                               createAMDGPUNullTargetStreamer);
+  }
 }

@@ -56,8 +56,8 @@ public:
     std::vector<std::unique_ptr<DIEInfo>> DieInfoVector;
     DIE *UnitDie = nullptr;
     uint32_t UnitId = 0;
-    uint32_t UnitOffset = 0;
-    uint32_t UnitLength = 0;
+    uint64_t UnitOffset = 0;
+    uint64_t UnitLength = 0;
     bool IsConstructed = false;
     // A map of DIE offsets in original DWARF section to DIE ID.
     // Which is used to access DieInfoVector.
@@ -84,10 +84,9 @@ private:
   /// Contains information so that we we can update references in locexpr after
   /// we calculated all the final DIE offsets.
   struct LocWithReference {
-    LocWithReference(std::vector<uint8_t> &&BlockData, DWARFUnit &U, DIE &Die,
-                     dwarf::Form Form, dwarf::Attribute Attr)
-        : BlockData(BlockData), U(U), Die(Die), Form(Form), Attr(Attr) {}
-    std::vector<uint8_t> BlockData;
+    LocWithReference(DWARFUnit &U, DIE &Die, dwarf::Form Form,
+                     dwarf::Attribute Attr)
+        : U(U), Die(Die), Form(Form), Attr(Attr) {}
     DWARFUnit &U;
     DIE &Die;
     dwarf::Form Form;

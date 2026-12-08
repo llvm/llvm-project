@@ -36,7 +36,8 @@ ClangExpressionVariable::ClangExpressionVariable(
     uint16_t flags)
     : m_parser_vars(), m_jit_vars() {
   m_flags = flags;
-  m_frozen_sp = ValueObjectConstResult::Create(exe_scope, value, name);
+  m_frozen_sp =
+      ValueObjectConstResult::Create(exe_scope, value, name.GetString());
 }
 
 ClangExpressionVariable::ClangExpressionVariable(
@@ -54,11 +55,11 @@ ClangExpressionVariable::ClangExpressionVariable(
   m_flags = EVNone;
   m_frozen_sp =
       ValueObjectConstResult::Create(exe_scope, byte_order, addr_byte_size);
-  SetName(name);
+  SetName(name.GetString());
   SetCompilerType(user_type);
 }
 
 TypeFromUser ClangExpressionVariable::GetTypeFromUser() {
-  TypeFromUser tfu(m_frozen_sp->GetCompilerType());
+  TypeFromUser tfu(GetValueObject()->GetCompilerType());
   return tfu;
 }

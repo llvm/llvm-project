@@ -132,21 +132,19 @@ convertCharacter(StringRef Char, const llvm::TextEncodingConverter &Converter) {
   std::error_code EC = Converter.convert(Char, ResultCharConv);
   if (EC)
     return EC;
-  else if (ResultCharConv.size() > 1)
+  if (ResultCharConv.size() > 1)
     return std::error_code(E2BIG, std::generic_category());
   return ResultCharConv[0];
 }
 
 /// ProcessCharEscape - Parse a standard C escape sequence, which can occur in
 /// either a character or a string literal.
-static unsigned ProcessCharEscape(const char *ThisTokBegin,
-                                  const char *&ThisTokBuf,
-                                  const char *ThisTokEnd, bool &HadError,
-                                  FullSourceLoc Loc, unsigned CharWidth,
-                                  DiagnosticsEngine *Diags,
-                                  const LangOptions &Features,
-                                  StringLiteralEvalMethod EvalMethod,
-                                  llvm::TextEncodingConverter *Converter) {
+static unsigned ProcessCharEscape(
+    const char *ThisTokBegin, const char *&ThisTokBuf, const char *ThisTokEnd,
+    bool &HadError, FullSourceLoc Loc, unsigned CharWidth,
+    DiagnosticsEngine *Diags, const LangOptions &Features,
+    StringLiteralEvalMethod EvalMethod, llvm::TextEncodingConverter *Converter,
+    ConversionAction Action) {
   const char *EscapeBegin = ThisTokBuf;
   bool Delimited = false;
   bool EndDelimiterFound = false;
@@ -388,7 +386,8 @@ static unsigned ProcessCharEscape(const char *ThisTokBegin,
   if (!HadError && EvalMethod != StringLiteralEvalMethod::Unevaluated &&
       Transcode && Converter) {
     // Invalid escapes are written as '?' and then translated.
-    assert(ResultChar <= std::numeric_limits<char>::max());
+    assert(ResultChar <=
+           static_cast<unsigned>(std::numeric_limits<char>::max()));
     char ByteChar = Invalid ? '?' : ResultChar;
     auto ErrorOrChar = convertCharacter(StringRef(&ByteChar, 1), *Converter);
     if (ErrorOrChar)
@@ -396,7 +395,8 @@ static unsigned ProcessCharEscape(const char *ThisTokBegin,
     else {
       Diag(Diags, Features, Loc, ThisTokBegin, EscapeBegin, ThisTokBuf,
            diag::err_exec_charset_conversion_failed)
-          << ErrorOrChar.getError().message();
+          << ErrorOrChar.getError().message()
+          << (Action == CA_ToLiteralEncodingForAsm ? 1 : 0);
       HadError = true;
     }
   }
@@ -439,7 +439,7 @@ void clang::expandUCNs(SmallVectorImpl<char> &Buf, StringRef Input) {
     if (Kind == 'N') {
       assert(*I == '{');
       ++I;
-      auto Delim = std::find(I, Input.end(), '}');
+      const auto *Delim = std::find(I, Input.end(), '}');
       assert(Delim != Input.end());
       StringRef Name(I, std::distance(I, Delim));
       std::optional<llvm::sys::unicode::LooseMatchingResult> Res =
@@ -594,17 +594,12 @@ static void DiagnoseInvalidUnicodeCharacterName(
       ++P;
       continue;
     }
-    const auto *Src = reinterpret_cast<const llvm::UTF8 *>(P);
-    const auto *SrcEnd = reinterpret_cast<const llvm::UTF8 *>(E);
-    llvm::UTF32 CodePoint = 0;
-    if (llvm::convertUTF8Sequence(&Src, SrcEnd, &CodePoint,
-                                  llvm::strictConversion) != llvm::conversionOK)
-      break;
     SourceLocation CharLoc = Lexer::AdvanceToTokenCharacter(
         Loc, (TokRangeBegin - TokBegin) + (P - Name.begin()), Loc.getManager(),
         Features);
     Diags->Report(CharLoc, diag::note_invalid_ucn_name_character)
-        << DisplayCodePointForDiagnostic(CodePoint);
+        << EscapeSingleCodepointForDiagnostic(
+               StringRef(P, std::distance(P, E)));
     HasIllegalCharacter = true;
     break;
   }
@@ -640,10 +635,9 @@ static void DiagnoseInvalidUnicodeCharacterName(
         3)
       break;
     Distance = Match.Distance;
-
     Diag(Diags, Features, Loc, TokBegin, TokRangeBegin, TokRangeEnd,
          diag::note_invalid_ucn_name_candidate)
-        << Match.Name << DisplayCodePointForDiagnostic(Match.Value)
+        << Match.Name << EscapeSingleCodepointForDiagnostic(Match.Value)
         << FixItHint::CreateReplacement(
                MakeCharSourceRange(Features, Loc, TokBegin, TokRangeBegin,
                                    TokRangeEnd),
@@ -812,7 +806,8 @@ static void EncodeUCNEscape(const char *ThisTokBegin, const char *&ThisTokBuf,
                             bool &HadError, FullSourceLoc Loc,
                             unsigned CharByteWidth, DiagnosticsEngine *Diags,
                             const LangOptions &Features,
-                            llvm::TextEncodingConverter *Converter) {
+                            llvm::TextEncodingConverter *Converter,
+                            ConversionAction Action) {
   typedef uint32_t UTF32;
   UTF32 UcnVal = 0;
   unsigned short UcnLen = 0;
@@ -909,7 +904,7 @@ static void EncodeUCNEscape(const char *ThisTokBegin, const char *&ThisTokBuf,
       ResultBuf = Cp + CpConv.size();
     } else {
       Diags->Report(Loc, diag::err_exec_charset_conversion_failed)
-          << EC.message();
+          << EC.message() << (Action == CA_ToLiteralEncodingForAsm ? 1 : 0);
       HadError = true;
     }
   }
@@ -1444,10 +1439,10 @@ void NumericLiteralParser::ParseNumberStartingWithZero(SourceLocation TokLoc) {
 
       if (!LangOpts.HexFloats)
         Diags.Report(TokLoc, LangOpts.CPlusPlus
-                                 ? diag::ext_hex_literal_invalid
+                                 ? diag::compat_pre_cxx17_hex_literal
                                  : diag::ext_hex_constant_invalid);
       else if (LangOpts.CPlusPlus17)
-        Diags.Report(TokLoc, diag::warn_cxx17_hex_literal);
+        Diags.Report(TokLoc, diag::compat_cxx17_hex_literal);
     } else if (saw_period) {
       Diags.Report(Lexer::AdvanceToTokenCharacter(TokLoc, s - ThisTokBegin, SM,
                                                   LangOpts),
@@ -1500,14 +1495,7 @@ void NumericLiteralParser::ParseNumberStartingWithZero(SourceLocation TokLoc) {
       DiagId = diag::ext_cpp_octal_literal;
     else
       DiagId = diag::ext_octal_literal;
-    // If the token location is from a macro expansion where the macro was
-    // defined in a system header, suppress the diagnostic.
-    // FIXME: this is actually a more general issue, for example we have a
-    // similar need for binary literals above. It would be best for this to be
-    // handled by the diagnostics engine instead of with ad hoc solutions. This
-    // same concern exists below for issuing the deprecation warning.
-    if (!SM.isInSystemMacro(TokLoc))
-      Diags.Report(TokLoc, DiagId);
+    Diags.Report(TokLoc, DiagId);
 
     ++s;
     DigitsBegin = s;
@@ -1529,11 +1517,8 @@ void NumericLiteralParser::ParseNumberStartingWithZero(SourceLocation TokLoc) {
 
   llvm::scope_exit _([&] {
     // If we still have an octal value but we did not see an octal prefix,
-    // diagnose as being an obsolescent feature starting in C2y. If the token
-    // location is from a macro expansion where the macro was defined in a
-    // system header, suppress the diagnostic.
-    if (radix == 8 && LangOpts.C2y && !hadError && !IsSingleZero &&
-        !SM.isInSystemMacro(TokLoc))
+    // diagnose as being an obsolescent feature starting in C2y.
+    if (radix == 8 && LangOpts.C2y && !hadError && !IsSingleZero)
       Diags.Report(TokLoc, diag::warn_unprefixed_octal_deprecated);
   });
 
@@ -1958,7 +1943,7 @@ CharLiteralParser::CharLiteralParser(const char *begin, const char *end,
           } else {
             HadError = true;
             PP.Diag(Loc, diag::err_exec_charset_conversion_failed)
-                << ErrorOrChar.message();
+                << ErrorOrChar.message() << 0;
           }
         }
       }
@@ -1983,7 +1968,7 @@ CharLiteralParser::CharLiteralParser(const char *begin, const char *end,
         EncodeUCNEscape(TokBegin, begin, end, ResultPtr, HadError,
                         FullSourceLoc(Loc, PP.getSourceManager()),
                         /*CharByteWidth=*/1u, &PP.getDiagnostics(),
-                        PP.getLangOpts(), Converter);
+                        PP.getLangOpts(), Converter, CA_ToLiteralEncoding);
         if (!HadError)
           *buffer_begin = *Cp;
       }
@@ -1991,11 +1976,11 @@ CharLiteralParser::CharLiteralParser(const char *begin, const char *end,
       continue;
     }
     unsigned CharWidth = getCharWidth(Kind, PP.getTargetInfo());
-    uint64_t result =
-        ProcessCharEscape(TokBegin, begin, end, HadError,
-                          FullSourceLoc(Loc, PP.getSourceManager()), CharWidth,
-                          &PP.getDiagnostics(), PP.getLangOpts(),
-                          StringLiteralEvalMethod::Evaluated, nullptr);
+    uint64_t result = ProcessCharEscape(
+        TokBegin, begin, end, HadError,
+        FullSourceLoc(Loc, PP.getSourceManager()), CharWidth,
+        &PP.getDiagnostics(), PP.getLangOpts(),
+        StringLiteralEvalMethod::Evaluated, nullptr, CA_NoConversion);
     *buffer_begin++ = result;
   }
 
@@ -2111,12 +2096,11 @@ StringLiteralParser::StringLiteralParser(ArrayRef<Token> StringToks,
       Target(PP.getTargetInfo()), Diags(&PP.getDiagnostics()),
       TE(&PP.getTextEncoding()), MaxTokenLength(0), SizeBound(0),
       CharByteWidth(0), Kind(tok::unknown), ResultPtr(ResultBuf.data()),
-      EvalMethod(EvalMethod), hadError(false), Pascal(false) {
-  init(StringToks, Action);
+      EvalMethod(EvalMethod), Action(Action), hadError(false), Pascal(false) {
+  init(StringToks);
 }
 
-void StringLiteralParser::init(ArrayRef<Token> StringToks,
-                               ConversionAction Action) {
+void StringLiteralParser::init(ArrayRef<Token> StringToks) {
   // The literal token may have come from an invalid source location (e.g. due
   // to a PCH error), in which case the token length will be 0.
   if (StringToks.empty() || StringToks[0].getLength() < 2)
@@ -2373,14 +2357,14 @@ void StringLiteralParser::init(ArrayRef<Token> StringToks,
           EncodeUCNEscape(ThisTokBegin, ThisTokBuf, ThisTokEnd, ResultPtr,
                           hadError,
                           FullSourceLoc(StringToks[i].getLocation(), SM),
-                          CharByteWidth, Diags, Features, Converter);
+                          CharByteWidth, Diags, Features, Converter, Action);
           continue;
         }
         // Otherwise, this is a non-UCN escape character.  Process it.
         unsigned ResultChar = ProcessCharEscape(
             ThisTokBegin, ThisTokBuf, ThisTokEnd, hadError,
             FullSourceLoc(StringToks[i].getLocation(), SM), CharByteWidth * 8,
-            Diags, Features, EvalMethod, Converter);
+            Diags, Features, EvalMethod, Converter, Action);
 
         if (CharByteWidth == 4) {
           // FIXME: Make the type of the result buffer correct instead of
@@ -2474,7 +2458,7 @@ bool StringLiteralParser::CopyStringFragment(
         if (Diags)
           Diags->Report(Tok.getLocation(),
                         diag::err_exec_charset_conversion_failed)
-              << EC.message();
+              << EC.message() << (Action == CA_ToLiteralEncodingForAsm ? 1 : 0);
         return true;
       }
     }
@@ -2597,7 +2581,7 @@ unsigned StringLiteralParser::getOffsetOfStringByte(const Token &Tok,
       ProcessCharEscape(SpellingStart, SpellingPtr, SpellingEnd, HadError,
                         FullSourceLoc(Tok.getLocation(), SM), CharByteWidth * 8,
                         Diags, Features, StringLiteralEvalMethod::Evaluated,
-                        /*TextEncoding=*/nullptr);
+                        /*TextEncoding=*/nullptr, CA_NoConversion);
       --ByteNo;
     }
     assert(!HadError && "This method isn't valid on erroneous strings");

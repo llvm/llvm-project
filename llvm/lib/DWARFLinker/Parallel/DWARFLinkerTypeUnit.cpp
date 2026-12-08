@@ -9,6 +9,7 @@
 #include "DWARFLinkerTypeUnit.h"
 #include "DIEGenerator.h"
 #include "llvm/Support/LEB128.h"
+#include "llvm/Support/Parallel.h"
 
 using namespace llvm;
 using namespace dwarf_linker;
@@ -58,12 +59,11 @@ void TypeUnit::createDIETree(BumpPtrAllocator &Allocator) {
     uint64_t OutOffset = getDebugInfoHeaderSize();
     UnitDIE->setOffset(OutOffset);
 
-    SmallString<200> ProducerString;
-    ProducerString += "llvm DWARFLinkerParallel library version ";
+    const char *ProducerString =
+        "llvm DWARFLinkerParallel library version " LLVM_VERSION_STRING;
     DebugInfoSection.notePatchWithOffsetUpdate(
-        DebugStrPatch{
-            {OutOffset},
-            GlobalData.getStringPool().insert(ProducerString.str()).first},
+        DebugStrPatch{{OutOffset},
+                      GlobalData.getStringPool().insert(ProducerString).first},
         PatchesOffsets);
     OutOffset += DIETreeGenerator
                      .addStringPlaceholderAttribute(dwarf::DW_AT_producer,
@@ -162,10 +162,10 @@ void TypeUnit::prepareDataForTreeCreation() {
     DebugInfoSection.ListDebugTypeDeclFilePatch.forEach(
         [&](DebugTypeDeclFilePatch &Patch) {
           TypeEntryBody *TypeEntry = Patch.TypeName->getValue().load();
-          assert(TypeEntry &&
-                 formatv("No data for type {0}", Patch.TypeName->getKey())
-                     .str()
-                     .c_str());
+          assert(TypeEntry && formatv("No data for type {0}",
+                                      TypeKey::expand(Patch.TypeName->getKey()))
+                                  .str()
+                                  .c_str());
           if (&TypeEntry->getFinalDie() != Patch.Die)
             return;
 
@@ -255,7 +255,9 @@ uint32_t TypeUnit::addFileNameIntoLinetable(StringEntry *Dir,
                                             StringEntry *FileName) {
   uint32_t DirIdx = 0;
 
-  if (Dir->first() == "") {
+  // Before DWARF 5, index 0 is the compilation directory, which the table does
+  // not list. DWARF 5 lists every directory, the empty one included.
+  if (Dir->first() == "" && getVersion() < 5) {
     DirIdx = 0;
   } else {
     DirectoriesMapTy::iterator DirEntry = DirectoriesMap.find(Dir);

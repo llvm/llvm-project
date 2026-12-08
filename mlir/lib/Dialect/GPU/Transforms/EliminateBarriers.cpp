@@ -45,7 +45,7 @@ using namespace mlir::gpu;
 /// Returns `true` if the op is defines the parallel region that is subject to
 /// barrier synchronization.
 static bool isParallelRegionBoundary(Operation *op) {
-  if (op->hasAttr("__parallel_region_boundary_for_test"))
+  if (op->hasDiscardableAttr("__parallel_region_boundary_for_test"))
     return true;
 
   return isa<GPUFuncOp, LaunchOp>(op);
@@ -455,7 +455,7 @@ static std::optional<bool> getKnownCapturingStatus(Operation *op, Value v) {
       .Case<vector::StoreOp, vector::MaskedStoreOp>(
           [&](auto op) { return op.getValueToStore() == v; })
       // These operations are known not to capture.
-      .Case([](memref::DeallocOp) { return false; })
+      .Case<memref::CopyOp, memref::DeallocOp>([](auto) { return false; })
       // By default, we don't know anything.
       .Default(std::nullopt);
 }
