@@ -222,10 +222,9 @@ bool AMDGPULateCodeGenPrepare::splitGlobalAddressPHI(PHINode &Phi) {
   if (!Preheader || !Latch)
     return false;
 
-  auto *Start = dyn_cast<GetElementPtrInst>(
-      Phi.getIncomingValueForBlock(Preheader));
-  auto *Next =
-      dyn_cast<GetElementPtrInst>(Phi.getIncomingValueForBlock(Latch));
+  auto *Start =
+      dyn_cast<GetElementPtrInst>(Phi.getIncomingValueForBlock(Preheader));
+  auto *Next = dyn_cast<GetElementPtrInst>(Phi.getIncomingValueForBlock(Latch));
   auto IsByteGEP = [](const GetElementPtrInst *GEP) {
     return GEP && GEP->getSourceElementType()->isIntegerTy(8) &&
            GEP->getNumIndices() == 1 &&
@@ -249,8 +248,8 @@ bool AMDGPULateCodeGenPrepare::splitGlobalAddressPHI(PHINode &Phi) {
   Value *Offset = Start->getOperand(1);
   bool SignedOffset = ST.hasSignedGVSOffset();
   if (SignedOffset) {
-    if (computeNumSignBits(Offset, SimplifyQuery(DL, nullptr, nullptr, AC,
-                                                 Start)) < 33)
+    if (computeNumSignBits(Offset,
+                           SimplifyQuery(DL, nullptr, nullptr, AC, Start)) < 33)
       return false;
   } else if (computeKnownBits(Offset, DL, AC, Start).countMaxActiveBits() > 32)
     return false;
@@ -292,16 +291,15 @@ bool AMDGPULateCodeGenPrepare::splitGlobalAddressPHI(PHINode &Phi) {
   // this, SelectionDAG may not recover the extension from the live-in i64.
   IRBuilder<> PreheaderBuilder(Start);
   PreheaderBuilder.SetCurrentDebugLocation(Start->getDebugLoc());
-  Value *NarrowOffset =
-      PreheaderBuilder.CreateTrunc(Offset, PreheaderBuilder.getInt32Ty(),
-                                   "global.offset");
+  Value *NarrowOffset = PreheaderBuilder.CreateTrunc(
+      Offset, PreheaderBuilder.getInt32Ty(), "global.offset");
   for (Use *U : MemoryUses) {
     auto *I = cast<Instruction>(U->getUser());
     IRBuilder<> B(I);
     B.SetCurrentDebugLocation(I->getDebugLoc());
-    Value *ExtendedOffset =
-        SignedOffset ? B.CreateSExt(NarrowOffset, B.getInt64Ty())
-                     : B.CreateZExt(NarrowOffset, B.getInt64Ty());
+    Value *ExtendedOffset = SignedOffset
+                                ? B.CreateSExt(NarrowOffset, B.getInt64Ty())
+                                : B.CreateZExt(NarrowOffset, B.getInt64Ty());
     U->set(B.CreateGEP(B.getInt8Ty(), &Phi, ExtendedOffset, "global.addr"));
   }
   UA.forgetValue(Start);
