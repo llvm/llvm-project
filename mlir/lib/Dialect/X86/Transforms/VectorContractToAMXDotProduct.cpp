@@ -14,54 +14,14 @@
 #include "mlir/Dialect/X86/X86Dialect.h"
 
 #include "mlir/IR/BuiltinAttributes.h"
-#include "mlir/IR/Dominance.h"
 #include "mlir/IR/PatternMatch.h"
 #include "llvm/Support/Casting.h"
-
-#include "mlir/Pass/Pass.h"
-#include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
 using namespace mlir;
 using namespace mlir::vector;
 using namespace mlir::x86;
 
 namespace {
-// Return true if the operation is a constant dense element
-// attribute.
-static bool isZeroVectorConstant(Operation *op) {
-  auto constantOp = dyn_cast_if_present<arith::ConstantOp>(op);
-  if (!constantOp)
-    return false;
-
-  if (!isa<VectorType>(constantOp.getType()))
-    return false;
-
-  auto denseAttr = dyn_cast<DenseElementsAttr>(constantOp.getValue());
-  if (!denseAttr || !denseAttr.isSplat())
-    return false;
-
-  return isZeroIntegerOrFloat(denseAttr.getSplatValue<Attribute>());
-}
-
-// Recursively follows single-use values through scf.yield operations
-// and returns the first non-yield user result in the contraction chain.
-static Value contractionUsersAfterYield(Value v) {
-  if (v.getNumUses() != 1)
-    return nullptr;
-
-  OpOperand &use = *v.use_begin();
-  Operation *user = use.getOwner();
-
-  if (!isa<scf::YieldOp>(user))
-    return v;
-
-  auto yield = cast<scf::YieldOp>(user);
-  Operation *parent = yield->getParentOp();
-  unsigned idx = use.getOperandNumber();
-
-  return contractionUsersAfterYield(parent->getResult(idx));
-}
-
 // Function to collapse the last two dimension (k or n, and vnni) to help the
 // amx.tile_load to correctly load the packed element type.
 static Value collapseInnerDims(OpBuilder &builder, Location loc, Value input) {
@@ -281,30 +241,6 @@ static Value getLoopNestInit(Value acc, ArrayRef<scf::ForOp> loops) {
     acc = init->get();
   }
   return acc;
-}
-
-// Returns the loop index position to get mapped during the
-// MemRef type clone.
-static unsigned getIndexPosition(Value operand, scf::ForOp loop) {
-  Value iv = loop.getInductionVar();
-
-  Value srcBuff;
-  llvm::TypeSwitch<Operation *>(operand.getDefiningOp())
-      .Case<TransferReadOp, LoadOp>(
-          [&](auto readOp) { srcBuff = readOp.getOperand(0); });
-
-  auto subview = srcBuff.getDefiningOp<memref::SubViewOp>();
-  if (!subview)
-    return 0;
-
-  auto offsets = subview.getOffsets();
-
-  for (auto it : llvm::enumerate(offsets)) {
-    if (it.value() == iv)
-      return it.index();
-  }
-
-  return 0;
 }
 
 // Creates amx.tile_loads.

@@ -22,8 +22,11 @@ namespace mlir {
 class AffineMap;
 class Operation;
 
-namespace x86 {
+namespace scf {
+class ForOp;
+} // namespace scf
 
+namespace x86 {
 // Return true if the operation is in VNNI layout.
 // Optionally, the check can be constrained to a specific VNNI blocking factor.
 bool isInVnniLayout(Operation *op, llvm::ArrayRef<AffineMap> indexingMaps,
@@ -32,6 +35,13 @@ bool isInVnniLayout(Operation *op, llvm::ArrayRef<AffineMap> indexingMaps,
 // Recursively follows single-use values through scf.yield operations
 // and returns the first non-yield user result in the contraction chain.
 Value contractionUsersAfterYield(Value v);
+
+// Returns true if the operation is a zero splat vector constant.
+bool isZeroVectorConstant(Operation *op);
+
+// Returns the position of `loop`'s induction variable among the offsets of
+// the subview read by `operand` (a vector.transfer_read or vector.load), or 0.
+unsigned getIndexPosition(Value operand, scf::ForOp loop);
 
 // Returns true if two contraction ops form a valid pair for VNNI packing.
 // It verifies that both contractions share the appropriate operand, read from
@@ -66,7 +76,6 @@ LogicalResult shuffleAfterReadLikeOp(PatternRewriter &rewriter, Operation *opA,
 LogicalResult shuffleBeforeWriteLikeOp(PatternRewriter &rewriter,
                                        Value contractARes, Value contractBRes,
                                        int64_t nonUnitDimAcc, VectorType accTy);
-
 } // namespace x86
 } // namespace mlir
 

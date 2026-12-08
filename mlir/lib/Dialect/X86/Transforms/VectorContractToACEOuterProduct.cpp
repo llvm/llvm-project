@@ -6,6 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "mlir/Dialect/Arith/IR/Arith.h"
+#include "mlir/Dialect/LLVMIR/LLVMTypes.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
@@ -22,19 +24,40 @@ using namespace mlir::vector;
 using namespace mlir::x86;
 
 namespace {
-// Follows a single-use value through enclosing scf.yield ops and returns the
-// value that leaves the loop nest, or null if any step has multiple uses.
-static Value contractionUsersAfterYield(Value v) {
-  if (!v.hasOneUse())
+// Returns the write of a contraction result if it stores the whole 16x16 tile
+// to a memref with unit-stride rows, so tile rows can be stored to it directly.
+static Operation *getDirectResultWrite(vector::ContractionOp op) {
+  Value result = contractionUsersAfterYield(op.getResult());
+  if (!result || !result.hasOneUse())
     return nullptr;
 
-  OpOperand &use = *v.use_begin();
-  auto yield = dyn_cast<scf::YieldOp>(use.getOwner());
-  if (!yield)
-    return v;
+  Operation *write = *result.user_begin();
+  Value base;
+  VectorType vecTy;
+  if (auto transfer = dyn_cast<vector::TransferWriteOp>(write)) {
+    if (transfer.getMask() || transfer.hasOutOfBoundsDim() ||
+        !transfer.getPermutationMap().isMinorIdentity())
+      return nullptr;
+    base = transfer.getBase();
+    vecTy = transfer.getVectorType();
+  } else if (auto store = dyn_cast<vector::StoreOp>(write)) {
+    base = store.getBase();
+    vecTy = store.getVectorType();
+  } else {
+    return nullptr;
+  }
 
-  return contractionUsersAfterYield(
-      yield->getParentOp()->getResult(use.getOperandNumber()));
+  if (write->getOperand(0) != result)
+    return nullptr;
+
+  auto memrefTy = dyn_cast<MemRefType>(base.getType());
+  ArrayRef<int64_t> shape = vecTy.getShape();
+  if (!memrefTy || memrefTy.getRank() < 2 || !memrefTy.isLastDimUnitStride() ||
+      shape.size() < 2 || shape.end()[-1] != 16 || shape.end()[-2] != 16 ||
+      llvm::any_of(shape.drop_back(2), [](int64_t d) { return d != 1; }))
+    return nullptr;
+
+  return write;
 }
 
 // Returns the memref read by a transfer_read/load operand, or null.
@@ -85,19 +108,6 @@ static LogicalResult validateContractOp(vector::ContractionOp contractOp,
     return failure();
 
   return success();
-}
-
-// Returns the subview offset position that uses `loop`'s induction variable.
-static unsigned getIndexPosition(Value operand, scf::ForOp loop) {
-  auto subview = getSourceBuffer(operand).getDefiningOp<memref::SubViewOp>();
-  if (!subview)
-    return 0;
-
-  for (auto [idx, offset] : llvm::enumerate(subview.getOffsets()))
-    if (offset == loop.getInductionVar())
-      return idx;
-
-  return 0;
 }
 
 static SmallVector<Value> createTileZeros(OpBuilder &rewriter, Location loc,
@@ -159,7 +169,6 @@ static SmallVector<Value> transposeShuffle(OpBuilder &rewriter, Location loc,
                                            Value mask1, Value mask2,
                                            Value mask3, int64_t upperBound,
                                            int64_t blockingFactor) {
-
   SmallVector<Value> transposedValue;
 
   auto subview = matrix.getDefiningOp<memref::SubViewOp>();
@@ -270,7 +279,6 @@ static SmallVector<Value> transposeShuffle(OpBuilder &rewriter, Location loc,
                             15, 44, 45, 46, 47, 20, 21, 22, 23, 52, 53,
                             54, 55, 28, 29, 30, 31, 60, 61, 62, 63});
     } else {
-
       auto s0 = vector::ShuffleOp::create(
           rewriter, loc, VectorType::get({64}, ipType), v0, v1,
           ArrayRef<int64_t>{
@@ -827,23 +835,10 @@ static int caseValue(vector::ContractionOp contractOp) {
   if (isLhsVnni || isRhsVnni)
     return 0;
 
-  // Case 3:
-  if (!isLhsTransposed && !isRhsTransposed)
-    return 3;
-
-  // Case 4:
-  if (isLhsTransposed && !isRhsTransposed)
-    return 4;
-
-  // Case 5:
-  if (!isLhsTransposed && isRhsTransposed)
-    return 5;
-
-  // Case 6:
-  if (isLhsTransposed && isRhsTransposed)
-    return 6;
-
-  return 0;
+  // Cases 3-6: flat A and B.
+  if (!isLhsTransposed)
+    return isRhsTransposed ? 5 : 3;
+  return isRhsTransposed ? 6 : 4;
 }
 
 // Implements the ACE tiled outer-product for a sequence of register-blocked
@@ -884,10 +879,13 @@ static int caseValue(vector::ContractionOp contractOp) {
 //   }
 //   scf.for %row = 0 to 16 {
 //     - x86.amx.tile_mov_row each tile row, undo the B column permutation
-//       (cases 3/4), add the initial C row and store into a 16x16 buffer
+//       (case 3 and bf16 case 4), add the initial C row unless it is zero and
+//       store into a 16x16 buffer
 //   }
 //   - forward the buffers to the users of the original results
 // ```
+// Zero-initialized tiles without a cross-tile fix-up are instead stored row by
+// row in place of their result writes.
 struct VectorContractToACEOuterProduct
     : public OpRewritePattern<vector::ContractionOp> {
   using OpRewritePattern<vector::ContractionOp>::OpRewritePattern;
@@ -932,48 +930,29 @@ struct VectorContractToACEOuterProduct
 
     Operation *accReadOp =
         traceToVectorReadLikeParentOperation(contractOp.getAcc());
-    Operation *resultWriteOp =
-        traceToVectorWriteLikeUserOperation(contractOp.getResult());
 
-    if (!accReadOp || !resultWriteOp)
+    // Only the contract result's first consumer is needed, not the final
+    // store, so epilogue ops may sit between the contraction and the write.
+    Value resultChainEnd = contractionUsersAfterYield(contractOp.getResult());
+
+    if (!accReadOp || !resultChainEnd)
       return rewriter.notifyMatchFailure(
           contractOp, "The ACC operand of the vector.contract should be a "
-                      "transfer_read or a load. And, the result should be "
-                      "stored using transfer_write or store.");
+                      "transfer_read, a load or a zero constant. And, the "
+                      "result should have a single-use chain to its consumer.");
+
+    bool isAccZeroVectorConstant = isZeroVectorConstant(accReadOp);
+    Block *resultBlock = resultChainEnd.user_begin()->getBlock();
 
     if (accReadOp->getBlock() == contractOp->getBlock() &&
-        resultWriteOp->getBlock() != contractOp->getBlock())
+        resultBlock != contractOp->getBlock())
       return rewriter.notifyMatchFailure(
           contractOp, "The accumulator store is in different block.");
 
     if (accReadOp->getBlock() != contractOp->getBlock() &&
-        resultWriteOp->getBlock() == contractOp->getBlock())
+        resultBlock == contractOp->getBlock())
       return rewriter.notifyMatchFailure(
           contractOp, "The accumulator read is in different block.");
-
-    Value srcBuffAcc;
-    SmallVector<Value> indicesAcc;
-    llvm::TypeSwitch<Operation *>(accReadOp).Case<TransferReadOp, LoadOp>(
-        [&](auto readOp) {
-          srcBuffAcc = readOp.getBase();
-          for (Value index : readOp.getIndices())
-            indicesAcc.push_back(index);
-        });
-
-    ArrayRef<int64_t> outputShape =
-        cast<MemRefType>(srcBuffAcc.getType()).getShape();
-    unsigned M = outputShape[outputShape.size() - 2];
-    unsigned N = outputShape[outputShape.size() - 1];
-
-    if (M == 0 || N == 0 || M % 32 != 0 || N % 32 != 0)
-      return rewriter.notifyMatchFailure(
-          contractOp, "The M and N tile sizes should be multiples of 32.");
-
-    // FP8 tiles select their BSR scale groups by tile row and column, and
-    // there are four groups per operand.
-    if (isF8 && (M / 16 > 4 || N / 16 > 4))
-      return rewriter.notifyMatchFailure(
-          contractOp, "The f8 scale groups support up to M=64 and N=64.");
 
     // K extent of each contraction: one VNNI group for cases 1/4, four for
     // the flat-K cases.
@@ -995,20 +974,25 @@ struct VectorContractToACEOuterProduct
                           Twine(contractK) + ".");
 
     // The accumulators are carried as iter_args through at most two
-    // reduction loops between the accumulator read and the contraction.
+    // reduction loops between the result consumer and the contraction.
     // TODO: Support a single contraction with the accumulator read/write in
     // the same block.
     SmallVector<scf::ForOp> loopLists;
     Operation *current = contractOp;
     while (true) {
       auto parent = current->getParentOfType<scf::ForOp>();
-      if (!parent)
+      if (!parent) {
+        // The accumulator init may be hoisted above an enclosing parallel
+        // region; the reduction loops collected so far are still valid.
+        if (!loopLists.empty())
+          break;
         return rewriter.notifyMatchFailure(
             contractOp,
             "Accumulator read and contract op not within scf.for op");
+      }
 
       loopLists.push_back(parent);
-      if (accReadOp->getBlock() == parent->getBlock())
+      if (resultBlock == parent->getBlock())
         break;
 
       current = parent;
@@ -1047,6 +1031,14 @@ struct VectorContractToACEOuterProduct
                         "the re-write conditions either the dimensions are "
                         "wrong or MemRef source are different or many users.");
 
+      Operation *contractReadOp =
+          traceToVectorReadLikeParentOperation(contract.getAcc());
+      if (!contractReadOp ||
+          isAccZeroVectorConstant != isZeroVectorConstant(contractReadOp))
+        return rewriter.notifyMatchFailure(
+            contractOp, "The input acc should be a zero constant or "
+                        "transfer_read for all contracts");
+
       ops.push_back(contract);
     }
 
@@ -1054,9 +1046,54 @@ struct VectorContractToACEOuterProduct
       return rewriter.notifyMatchFailure(
           contractOp, "Expected two or more valid contract operation.");
 
-    if (ops.size() != (M / 16) * (N / 16))
+    // The contractions form a row-major grid of 16x16 tiles: one LHS per tile
+    // row and one RHS per tile column.
+    SmallVector<Value> lhsTiles, rhsTiles;
+    for (vector::ContractionOp op : ops) {
+      if (!llvm::is_contained(lhsTiles, op.getLhs()))
+        lhsTiles.push_back(op.getLhs());
+      if (!llvm::is_contained(rhsTiles, op.getRhs()))
+        rhsTiles.push_back(op.getRhs());
+    }
+    unsigned M = lhsTiles.size() * 16;
+    unsigned N = rhsTiles.size() * 16;
+    if (ops.size() != lhsTiles.size() * rhsTiles.size())
       return rewriter.notifyMatchFailure(
           contractOp, "Expected one 16x16 contract per accumulator tile.");
+
+    for (auto [k, op] : llvm::enumerate(ops))
+      if (op.getLhs() != lhsTiles[k / rhsTiles.size()] ||
+          op.getRhs() != rhsTiles[k % rhsTiles.size()])
+        return rewriter.notifyMatchFailure(
+            contractOp, "Expected the contractions in row-major tile order.");
+
+    if (M % 32 != 0 || N % 32 != 0)
+      return rewriter.notifyMatchFailure(
+          contractOp, "The M and N tile sizes should be multiples of 32.");
+
+    // FP8 tiles select their BSR scale groups by tile row and column, and
+    // there are four groups per operand.
+    if (isF8 && (M / 16 > 4 || N / 16 > 4))
+      return rewriter.notifyMatchFailure(
+          contractOp, "The f8 scale groups support up to M=64 and N=64.");
+
+    // Accumulators read from memory are added back from the MxN buffer.
+    Value srcBuffAcc;
+    SmallVector<Value> indicesAcc;
+    if (!isAccZeroVectorConstant) {
+      llvm::TypeSwitch<Operation *>(accReadOp).Case<TransferReadOp, LoadOp>(
+          [&](auto readOp) {
+            srcBuffAcc = readOp.getBase();
+            for (Value index : readOp.getIndices())
+              indicesAcc.push_back(index);
+          });
+      auto accTy = dyn_cast_if_present<MemRefType>(
+          srcBuffAcc ? srcBuffAcc.getType() : Type());
+      if (!accTy || accTy.getRank() < 2 || accTy.getShape().end()[-2] != M ||
+          accTy.getShape().end()[-1] != N)
+        return rewriter.notifyMatchFailure(
+            contractOp, "The accumulator buffer should be an MxN memref.");
+    }
 
     if (!isVnni) {
       SmallVector<vector::ContractionOp> checkOps(ops.begin(), ops.end());
@@ -1078,24 +1115,6 @@ struct VectorContractToACEOuterProduct
             contractOp, "Couldn't find the pair vector contract.");
     }
 
-    // Lane-group masks used by transposeShuffle to gather 4 rows per vector.
-    auto module = contractOp->getParentOfType<ModuleOp>();
-    OpBuilder builder(module.getBodyRegion());
-    auto memrefTy = MemRefType::get({16}, builder.getI32Type());
-    auto tensorTy = RankedTensorType::get({16}, builder.getI32Type());
-    for (int m = 1; m <= 3; m++) {
-      std::string name = "mask_" + std::to_string(m);
-      if (module.lookupSymbol(name))
-        continue;
-      SmallVector<int32_t> values(16, 0);
-      std::fill_n(values.begin() + 4 * m, 4, 1);
-      memref::GlobalOp::create(
-          builder, contractOp.getLoc(), name, builder.getStringAttr("private"),
-          memrefTy,
-          DenseIntElementsAttr::get(tensorTy, ArrayRef<int32_t>(values)),
-          /*constant=*/true, IntegerAttr());
-    }
-
     scf::ForOp innerLoop = loopLists[0];
     // With a single reduction loop the write back is placed after it.
     scf::ForOp outerLoop = loopLists.back();
@@ -1103,7 +1122,28 @@ struct VectorContractToACEOuterProduct
 
     SmallVector<Value> loopItrArgs = createTileZeros(
         rewriter, outerLoop.getLoc(), ipType, opType, outerLoop, ops.size());
-    SmallVector<Value> mask = loadMasks(rewriter, innerLoop.getLoc(), memrefTy);
+
+    // Lane-group masks used by transposeShuffle to gather 4 rows per vector.
+    SmallVector<Value> mask(3);
+    if (group == 3 || group == 5 || group == 6) {
+      auto module = contractOp->getParentOfType<ModuleOp>();
+      OpBuilder builder(module.getBodyRegion());
+      auto memrefTy = MemRefType::get({16}, builder.getI32Type());
+      auto tensorTy = RankedTensorType::get({16}, builder.getI32Type());
+      for (int m = 1; m <= 3; m++) {
+        std::string name = "mask_" + std::to_string(m);
+        if (module.lookupSymbol(name))
+          continue;
+        SmallVector<int32_t> values(16, 0);
+        std::fill_n(values.begin() + 4 * m, 4, 1);
+        memref::GlobalOp::create(
+            builder, contractOp.getLoc(), name,
+            builder.getStringAttr("private"), memrefTy,
+            DenseIntElementsAttr::get(tensorTy, ArrayRef<int32_t>(values)),
+            /*constant=*/true, IntegerAttr());
+      }
+      mask = loadMasks(rewriter, innerLoop.getLoc(), memrefTy);
+    }
 
     if (loopLists.size() == 2) {
       // Batch-reduce matmul: rebuild both reduction loops.
@@ -1131,8 +1171,9 @@ struct VectorContractToACEOuterProduct
           mask[0], mask[1], mask[2], group, blockingFactor, M, N);
     }
 
-    // Write back: move each tile row out, add the initial C value, stage it in
-    // a 16x16 buffer and forward it to the original result users.
+    // Write back: move each tile row out, add the initial C value (unless it
+    // is zero), and either store it directly to the result write or stage it
+    // in a 16x16 buffer and forward it to the original result users.
     Location loc = outerLoop.getLoc();
 
     SmallVector<Value> dps = newLoop.getResults();
@@ -1141,35 +1182,6 @@ struct VectorContractToACEOuterProduct
     auto c0 = arith::ConstantIndexOp::create(rewriter, loc, 0);
     auto c16 = arith::ConstantIndexOp::create(rewriter, loc, 16);
     auto one = arith::ConstantIndexOp::create(rewriter, loc, 1);
-
-    SmallVector<OpFoldResult> strides(indicesAcc.size(),
-                                      rewriter.getIndexAttr(1));
-    SmallVector<OpFoldResult> sizes(indicesAcc.size(),
-                                    rewriter.getIndexAttr(1));
-    sizes[sizes.size() - 1] = rewriter.getIndexAttr(16);
-    sizes[sizes.size() - 2] = rewriter.getIndexAttr(16);
-
-    SmallVector<memref::SubViewOp> subviews;
-    SmallVector<memref::AllocaOp> allocas;
-
-    for (unsigned i = 0; i < M; i += 16) {
-      for (unsigned j = 0; j < N; j += 32) {
-        auto offsetI = arith::ConstantIndexOp::create(rewriter, loc, i);
-        auto offsetJ = arith::ConstantIndexOp::create(rewriter, loc, j);
-        auto offsetJ16 = arith::ConstantIndexOp::create(rewriter, loc, j + 16);
-
-        indicesAcc[indicesAcc.size() - 2] = offsetI;
-        for (Value offsetCol : {Value(offsetJ), Value(offsetJ16)}) {
-          indicesAcc[indicesAcc.size() - 1] = offsetCol;
-          subviews.push_back(memref::SubViewOp::create(
-              rewriter, loc, srcBuffAcc, getAsOpFoldResult(indicesAcc), sizes,
-              strides));
-        }
-
-        allocas.push_back(memref::AllocaOp::create(rewriter, loc, bufferType));
-        allocas.push_back(memref::AllocaOp::create(rewriter, loc, bufferType));
-      }
-    }
 
     // Groups 3 and 4 (bf16) produce B columns permuted within each 32 (bf16,
     // tile pairs) or 64 (i8/f8, tile quads) column chunk; undo it per row.
@@ -1221,6 +1233,88 @@ struct VectorContractToACEOuterProduct
     unsigned permutedTileRows = permutedA ? (M / (16 * aGroup)) * aGroup : 0;
     Value c4 =
         permutedA ? arith::ConstantIndexOp::create(rewriter, loc, 4) : Value();
+
+    // Zero-initialized tiles whose rows need no cross-tile fix-up are stored
+    // row by row in place of each result write.
+    SmallVector<Operation *> directWrites;
+    if (isAccZeroVectorConstant && !permutedB && permutedTileRows == 0) {
+      for (vector::ContractionOp op : ops) {
+        Operation *write = getDirectResultWrite(op);
+        if (!write) {
+          directWrites.clear();
+          break;
+        }
+        directWrites.push_back(write);
+      }
+    }
+
+    if (!directWrites.empty()) {
+      for (auto [k, write] : llvm::enumerate(directWrites)) {
+        Value base;
+        SmallVector<Value> indices;
+        if (auto transfer = dyn_cast<vector::TransferWriteOp>(write)) {
+          base = transfer.getBase();
+          indices = llvm::to_vector(transfer.getIndices());
+        } else {
+          auto store = cast<vector::StoreOp>(write);
+          base = store.getBase();
+          indices = llvm::to_vector(store.getIndices());
+        }
+
+        rewriter.setInsertionPoint(write);
+        Location writeLoc = write->getLoc();
+        Value rowOffset = indices[indices.size() - 2];
+        Value tile = dps[k];
+        scf::ForOp::create(
+            rewriter, writeLoc, c0, c16, one, ValueRange{},
+            [&](OpBuilder &nestedBuilder, Location loc, Value iv,
+                ValueRange iterArgs) {
+              Value row =
+                  amx::TileMovRowOp::create(rewriter, loc, rowTy, tile, iv);
+              SmallVector<Value> rowIndices(indices);
+              rowIndices[rowIndices.size() - 2] =
+                  arith::AddIOp::create(rewriter, loc, rowOffset, iv);
+              vector::StoreOp::create(rewriter, loc, row, base, rowIndices);
+              scf::YieldOp::create(nestedBuilder, loc);
+            });
+        rewriter.eraseOp(write);
+      }
+      return success();
+    }
+
+    SmallVector<OpFoldResult> strides(indicesAcc.size(),
+                                      rewriter.getIndexAttr(1));
+    SmallVector<OpFoldResult> sizes(indicesAcc.size(),
+                                    rewriter.getIndexAttr(1));
+    if (!isAccZeroVectorConstant) {
+      sizes[sizes.size() - 1] = rewriter.getIndexAttr(16);
+      sizes[sizes.size() - 2] = rewriter.getIndexAttr(16);
+    }
+
+    SmallVector<memref::SubViewOp> subviews;
+    SmallVector<memref::AllocaOp> allocas;
+
+    for (unsigned i = 0; i < M; i += 16) {
+      for (unsigned j = 0; j < N; j += 32) {
+        if (!isAccZeroVectorConstant) {
+          auto offsetI = arith::ConstantIndexOp::create(rewriter, loc, i);
+          auto offsetJ = arith::ConstantIndexOp::create(rewriter, loc, j);
+          auto offsetJ16 =
+              arith::ConstantIndexOp::create(rewriter, loc, j + 16);
+
+          indicesAcc[indicesAcc.size() - 2] = offsetI;
+          for (Value offsetCol : {Value(offsetJ), Value(offsetJ16)}) {
+            indicesAcc[indicesAcc.size() - 1] = offsetCol;
+            subviews.push_back(memref::SubViewOp::create(
+                rewriter, loc, srcBuffAcc, getAsOpFoldResult(indicesAcc), sizes,
+                strides));
+          }
+        }
+
+        allocas.push_back(memref::AllocaOp::create(rewriter, loc, bufferType));
+        allocas.push_back(memref::AllocaOp::create(rewriter, loc, bufferType));
+      }
+    }
 
     auto vectorType = mlir::VectorType::get({16, 16}, opType);
     auto map = AffineMap::getMinorIdentityMap(
@@ -1287,10 +1381,18 @@ struct VectorContractToACEOuterProduct
                   fixQuad(rows);
                 }
 
-                indicesAcc[indicesAcc.size() - 2] = dstRow;
-                indicesAcc[indicesAcc.size() - 1] = c0;
+                if (!isAccZeroVectorConstant) {
+                  indicesAcc[indicesAcc.size() - 2] = dstRow;
+                  indicesAcc[indicesAcc.size() - 1] = c0;
+                }
 
                 for (unsigned t = 0; t < count; t++) {
+                  if (isAccZeroVectorConstant) {
+                    vector::StoreOp::create(rewriter, loc, rows[t],
+                                            allocas[dstStart + t],
+                                            ValueRange{dstRow, c0});
+                    continue;
+                  }
                   Value valueC = vector::LoadOp::create(
                       rewriter, loc, rowTy, subviews[dstStart + t], indicesAcc);
                   Value sum = ipType.isSignlessInteger(8)

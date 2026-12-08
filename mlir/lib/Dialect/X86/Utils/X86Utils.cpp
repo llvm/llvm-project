@@ -8,9 +8,12 @@
 
 #include "mlir/Dialect/X86/Utils/X86Utils.h"
 
+#include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Linalg/IR/Linalg.h"
 #include "mlir/Dialect/Linalg/IR/LinalgInterfaces.h"
+#include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
+#include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/TypeUtilities.h"
@@ -24,7 +27,6 @@
 
 namespace mlir {
 namespace x86 {
-
 static FailureOr<SmallVector<mlir::utils::IteratorType>>
 inferIteratorsFromOutMap(AffineMap map) {
   if (!map.isProjectedPermutation())
@@ -161,6 +163,38 @@ Value contractionUsersAfterYield(Value v) {
   unsigned idx = use.getOperandNumber();
 
   return contractionUsersAfterYield(parent->getResult(idx));
+}
+
+bool isZeroVectorConstant(Operation *op) {
+  auto constantOp = dyn_cast_if_present<arith::ConstantOp>(op);
+  if (!constantOp)
+    return false;
+
+  if (!isa<VectorType>(constantOp.getType()))
+    return false;
+
+  auto denseAttr = dyn_cast<DenseElementsAttr>(constantOp.getValue());
+  if (!denseAttr || !denseAttr.isSplat())
+    return false;
+
+  return isZeroIntegerOrFloat(denseAttr.getSplatValue<Attribute>());
+}
+
+unsigned getIndexPosition(Value operand, scf::ForOp loop) {
+  Value srcBuff;
+  llvm::TypeSwitch<Operation *>(operand.getDefiningOp())
+      .Case<vector::TransferReadOp, vector::LoadOp>(
+          [&](auto readOp) { srcBuff = readOp.getBase(); });
+
+  auto subview = srcBuff ? srcBuff.getDefiningOp<memref::SubViewOp>() : nullptr;
+  if (!subview)
+    return 0;
+
+  for (auto [idx, offset] : llvm::enumerate(subview.getOffsets()))
+    if (offset == loop.getInductionVar())
+      return idx;
+
+  return 0;
 }
 
 // This function walks backward from a value to locate its originating
@@ -467,6 +501,5 @@ bool validatePairVectorContract(vector::ContractionOp contractOp,
 
   return oneConstantOffset;
 }
-
 } // namespace x86
 } // namespace mlir
