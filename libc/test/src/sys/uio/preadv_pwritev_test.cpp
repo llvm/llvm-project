@@ -25,6 +25,7 @@ using LlvmLibcSysUioPreadvPwritevTest =
     LIBC_NAMESPACE::testing::ErrnoCheckingTest;
 
 TEST_F(LlvmLibcSysUioPreadvPwritevTest, PWritevAndPReadvTest) {
+  using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Fails;
   using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Succeeds;
 
   constexpr const char *FILENAME = "preadv_pwritev.test";
@@ -69,6 +70,12 @@ TEST_F(LlvmLibcSysUioPreadvPwritevTest, PWritevAndPReadvTest) {
   ASSERT_THAT(LIBC_NAMESPACE::lseek(fd, 0, SEEK_CUR), Succeeds(off_t(0)));
   EXPECT_STREQ(read_buf1, "ABC");
   EXPECT_STREQ(read_buf2, "DEF8");
+
+  // Negative offsets should fail with EINVAL.
+  ASSERT_THAT(LIBC_NAMESPACE::preadv(fd, read_iov, 1, -1),
+              Fails(EINVAL, ssize_t(-1)));
+  ASSERT_THAT(LIBC_NAMESPACE::pwritev(fd, write_iov, 1, -1),
+              Fails(EINVAL, ssize_t(-1)));
 
   ASSERT_THAT(LIBC_NAMESPACE::close(fd), Succeeds(0));
   ASSERT_THAT(LIBC_NAMESPACE::unlink(TEST_FILE), Succeeds(0));

@@ -17,6 +17,34 @@
 
 namespace cir::acc {
 
+static mlir::Value getEnclosingObject(cir::GetMemberOp op) {
+  return op.getAddr();
+}
+static mlir::Value getEnclosingObject(cir::GetElementOp op) {
+  return op.getBase();
+}
+static mlir::Value getEnclosingObject(cir::GetRuntimeMemberOp op) {
+  return op.getAddr();
+}
+static mlir::Value getEnclosingObject(cir::ComplexRealPtrOp op) {
+  return op.getOperand();
+}
+static mlir::Value getEnclosingObject(cir::ComplexImagPtrOp op) {
+  return op.getOperand();
+}
+
+template <typename Op>
+mlir::Value
+PartialEntityAccessModel<Op>::getBaseEntity(mlir::Operation *op) const {
+  return getEnclosingObject(llvm::cast<Op>(op));
+}
+
+template struct PartialEntityAccessModel<cir::GetMemberOp>;
+template struct PartialEntityAccessModel<cir::GetElementOp>;
+template struct PartialEntityAccessModel<cir::GetRuntimeMemberOp>;
+template struct PartialEntityAccessModel<cir::ComplexRealPtrOp>;
+template struct PartialEntityAccessModel<cir::ComplexImagPtrOp>;
+
 mlir::SymbolRefAttr AddressOfGlobalModel::getSymbol(mlir::Operation *op) const {
   return llvm::cast<cir::GetGlobalOp>(op).getNameAttr();
 }

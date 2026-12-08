@@ -1421,7 +1421,8 @@ def fir_BoxDimsOp
   }];
 }
 
-def fir_BoxEleSizeOp : fir_SimpleOneResultOp<"box_elesize", [NoMemoryEffect]> {
+def fir_BoxEleSizeOp : fir_SimpleOneResultOp<"box_elesize",
+    [NoMemoryEffect, ConditionallySpeculatable]> {
   let summary = "return the size of an element of the boxed value";
 
   let description = [{
@@ -1442,6 +1443,11 @@ def fir_BoxEleSizeOp : fir_SimpleOneResultOp<"box_elesize", [NoMemoryEffect]> {
   let results = (outs AnyIntegerLike);
 
   let hasCanonicalizer = 1;
+
+  let extraClassDeclaration = [{
+    // Interface method for ConditionallySpeculatable.
+    mlir::Speculation::Speculatability getSpeculatability();
+  }];
 }
 
 def fir_BoxTypeCodeOp : fir_SimpleOneResultOp<"box_typecode", [NoMemoryEffect]>
@@ -3755,7 +3761,8 @@ def fir_UnpackArrayOp
   let hasVerifier = 1;
 }
 
-def fir_IsContiguousBoxOp : fir_Op<"is_contiguous_box", [NoMemoryEffect]> {
+def fir_IsContiguousBoxOp : fir_Op<"is_contiguous_box",
+    [NoMemoryEffect, ConditionallySpeculatable]> {
   let summary = "Returns true if the boxed entity is contiguous";
   let description = [{
     Returns true iff the boxed entity is contiguous:
@@ -3764,25 +3771,36 @@ def fir_IsContiguousBoxOp : fir_Op<"is_contiguous_box", [NoMemoryEffect]> {
 
     The input box cannot be absent.
   }];
-  let arguments = (ins AnyBoxLike:$box, UnitAttr:$innermost);
+  let arguments = (ins BoxOrClassType:$box, UnitAttr:$innermost);
   let results = (outs I1);
 
   let assemblyFormat = [{
     $box (`innermost` $innermost^):(`whole`)? attr-dict `:` functional-type(operands, results)
   }];
   let hasCanonicalizer = 1;
+
+  let extraClassDeclaration = [{
+    // Interface method for ConditionallySpeculatable.
+    mlir::Speculation::Speculatability getSpeculatability();
+  }];
 }
 
 def fir_BoxTotalElementsOp
-    : fir_SimpleOneResultOp<"box_total_elements", [NoMemoryEffect]> {
+    : fir_SimpleOneResultOp<"box_total_elements",
+          [NoMemoryEffect, ConditionallySpeculatable]> {
   let summary = "Returns the boxed entity's total size in elements";
   let description = [{
     Returns the boxed entity's total size in elements.
     The input box cannot be absent.
   }];
-  let arguments = (ins AnyBoxLike:$box);
+  let arguments = (ins BoxOrClassType:$box);
   let results = (outs AnyIntegerLike);
   let hasCanonicalizer = 1;
+
+  let extraClassDeclaration = [{
+    // Interface method for ConditionallySpeculatable.
+    mlir::Speculation::Speculatability getSpeculatability();
+  }];
 }
 
 def YieldOp : fir_Op<"yield",
