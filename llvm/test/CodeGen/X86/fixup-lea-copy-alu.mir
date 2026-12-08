@@ -461,6 +461,68 @@ body: |
     RET64 implicit $rax
 ...
 ---
+# The 32-bit copy and dec clear the upper half of RAX for a 64-bit use, so the
+# LEA defines RAX too (PR182784).
+name: super_def
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $rcx
+    ; CHECK-LABEL: name: super_def
+    ; CHECK: liveins: $rcx
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: $eax = LEA64_32r $rcx, 1, $noreg, -1, $noreg, implicit $ecx, implicit-def $rax
+    ; CHECK-NEXT: RET64 implicit $rax, implicit $rcx
+    $eax = MOV32rr $ecx, implicit-def $rax
+    $eax = DEC32r $eax, implicit-def dead $eflags, implicit killed $rax, implicit-def $rax
+    RET64 implicit $rax, implicit $rcx
+...
+---
+name: super_def_alu
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $edi, $esi
+    ; CHECK-LABEL: name: super_def_alu
+    ; CHECK: liveins: $edi, $esi
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: $eax = LEA64_32r killed $rdi, 1, killed $rsi, 0, $noreg, implicit killed $edi, implicit killed $esi, implicit-def $rax
+    ; CHECK-NEXT: RET64 implicit $rax
+    $eax = MOV32rr killed $edi
+    $eax = ADD32rr killed $eax, killed $esi, implicit-def dead $eflags, implicit-def $rax
+    RET64 implicit $rax
+...
+---
+name: super_def_copy
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $edi
+    ; CHECK-LABEL: name: super_def_copy
+    ; CHECK: liveins: $edi
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: $eax = LEA64_32r killed $rdi, 1, $noreg, 5, $noreg, implicit killed $edi, implicit-def $rax
+    ; CHECK-NEXT: RET64 implicit $rax
+    $eax = MOV32rr killed $edi, implicit-def $rax
+    $eax = ADD32ri killed $eax, 5, implicit-def dead $eflags
+    RET64 implicit $rax
+...
+---
+name: super_def_dead
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $edi
+    ; CHECK-LABEL: name: super_def_dead
+    ; CHECK: liveins: $edi
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: $eax = LEA64_32r killed $rdi, 1, $noreg, 1, $noreg, implicit killed $edi, implicit-def dead $rax
+    ; CHECK-NEXT: RET64 implicit $eax
+    $eax = MOV32rr killed $edi
+    $eax = INC32r killed $eax, implicit-def dead $eflags, implicit-def dead $rax
+    RET64 implicit $eax
+...
+---
 name: no_fold_implicit_def
 tracksRegLiveness: true
 body: |
@@ -470,11 +532,11 @@ body: |
     ; CHECK: liveins: $edi, $esi
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: $eax = MOV32rr killed $edi
-    ; CHECK-NEXT: $eax = ADD32rr killed $eax, killed $esi, implicit-def dead $eflags, implicit-def $rax
-    ; CHECK-NEXT: RET64 implicit $rax
+    ; CHECK-NEXT: $eax = ADD32rr killed $eax, killed $esi, implicit-def dead $eflags, implicit-def $rcx
+    ; CHECK-NEXT: RET64 implicit $eax, implicit $rcx
     $eax = MOV32rr killed $edi
-    $eax = ADD32rr killed $eax, killed $esi, implicit-def dead $eflags, implicit-def $rax
-    RET64 implicit $rax
+    $eax = ADD32rr killed $eax, killed $esi, implicit-def dead $eflags, implicit-def $rcx
+    RET64 implicit $eax, implicit $rcx
 ...
 ---
 name: no_fold_dest_rsp

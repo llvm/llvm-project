@@ -728,12 +728,29 @@ bool FixupLEAsImpl::optCopyALUToLEA(MachineBasicBlock::iterator &I,
       Alu.getFlag(MachineInstr::FrameDestroy))
     return false;
 
-  // The LEA cannot carry implicit operands other than the dead flags.
-  if (Copy.getNumOperands() != 2 ||
-      any_of(Alu.implicit_operands(), [](const MachineOperand &MO) {
-        return !MO.isReg() || MO.getReg() != X86::EFLAGS;
-      }))
-    return false;
+  // The LEA cannot carry implicit operands other than the dead flags and a
+  // def of the 64-bit register: a 32-bit copy or ALU op that clears the upper
+  // half for a later 64-bit use defines it, and the ALU op then reads it.
+  Register DestSuper = getX86SubSuperRegister(Dest, 64);
+  auto IsSuper = [&](const MachineOperand &MO) {
+    return DestSuper != Dest && MO.getReg() == DestSuper;
+  };
+  const MachineOperand *SuperDef = nullptr;
+  for (const MachineOperand &MO : Copy.implicit_operands()) {
+    if (!MO.isReg() || !MO.isDef() || !IsSuper(MO))
+      return false;
+    SuperDef = &MO;
+  }
+  for (const MachineOperand &MO : Alu.implicit_operands()) {
+    if (!MO.isReg())
+      return false;
+    if (MO.getReg() == X86::EFLAGS)
+      continue;
+    if (!IsSuper(MO))
+      return false;
+    if (MO.isDef())
+      SuperDef = &MO;
+  }
 
   // This fails if the flags are live.
   MachineInstr *LEA = TII->convertToThreeAddress(Alu, /*LIS=*/nullptr);
@@ -775,6 +792,10 @@ bool FixupLEAsImpl::optCopyALUToLEA(MachineBasicBlock::iterator &I,
     LEA->eraseFromParent();
     return false;
   }
+  if (SuperDef)
+    LEA->addOperand(MachineOperand::CreateReg(DestSuper, /*isDef=*/true,
+                                              /*isImp=*/true, /*isKill=*/false,
+                                              SuperDef->isDead()));
 
   LLVM_DEBUG(dbgs() << "FixLEA: Candidate to replace:"; Copy.dump(); Alu.dump();
              dbgs() << "FixLEA: Replaced by: "; LEA->dump(););
