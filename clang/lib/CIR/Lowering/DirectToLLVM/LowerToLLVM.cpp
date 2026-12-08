@@ -313,6 +313,8 @@ static mlir::LLVM::CConv convertCallingConv(cir::CallingConv callingConv) {
     return LLVM::PTX_Kernel;
   case CIR::AMDGPUKernel:
     return LLVM::AMDGPU_KERNEL;
+  case CIR::AArch64VectorCall:
+    return LLVM::AArch64_VectorCall;
   }
   llvm_unreachable("Unknown calling convention");
 }

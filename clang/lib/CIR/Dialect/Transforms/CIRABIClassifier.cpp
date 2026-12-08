@@ -816,6 +816,8 @@ llvm::CallingConv::ID cir::convertCallingConv(cir::CallingConv cc) {
     return llvm::CallingConv::AMDGPU_KERNEL;
   if (cc == cir::CallingConv::SpirKernel)
     return llvm::CallingConv::SPIR_KERNEL;
+  if (cc == cir::CallingConv::AArch64VectorCall)
+    return llvm::CallingConv::AArch64_VectorCall;
   return llvm::CallingConv::C;
 }
 
