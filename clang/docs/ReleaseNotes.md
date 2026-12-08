@@ -75,6 +75,8 @@ in a future version of Clang.
   int main() { return h(); }  // Previously returned 2; now returns 1.
   ```
 
+- The type of the `0__wb` literal changes from `_BitInt(2)` to `_BitInt(1)`.
+
 ### Objective-C Specific Potentially Breaking Changes
 
 - Fixed an issue where AST consumers based on `RecursiveASTVisitor` would bypass
@@ -318,6 +320,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   when a private member access appeared in a nested concept-id argument.
   (#GH246008)
 
+- Clang now supports `_BitInt(1)` as an extension in C++ mode.
+
 #### C++2d Feature Support
 
 - Clang now supports [P3658R1](https://wg21.link/p3658r1) (Adjust identifier
@@ -418,6 +422,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   [N3410](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3410.pdf).
   This is also diagnosed in older C language modes as the behavior was
   undefined prior to C2y. (#GH54215)
+
+- Clang now supports [N3747](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3747.pdf).
+  `_BitInt(1)` is valid in C2y mode, and `0wb` has type `_BitInt(1)`.
 
 #### C23 Feature Support
 

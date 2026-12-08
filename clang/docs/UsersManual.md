@@ -4406,6 +4406,7 @@ Differences between `*17` and `*23` modes:
 Differences between `*23` and `*2y` modes:
 
 - `__STDC_VERSION__` is defined to `202400L` rather than `202311L`.
+- The type of `0wb` changes from `_BitInt(2)` to `_BitInt(1)`.
 
 ### GCC extensions not implemented yet
 

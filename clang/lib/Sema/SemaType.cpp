@@ -2022,13 +2022,10 @@ QualType Sema::BuildBitIntType(bool IsUnsigned, Expr *BitWidth,
     return QualType();
 
   size_t NumBits = Bits.getZExtValue();
-  if (!IsUnsigned && NumBits < 2) {
-    Diag(Loc, diag::err_bit_int_bad_size) << 0;
-    return QualType();
-  }
-
-  if (IsUnsigned && NumBits < 1) {
-    Diag(Loc, diag::err_bit_int_bad_size) << 1;
+  unsigned MinBits =
+      IsUnsigned ? 1 : (getLangOpts().C2y || getLangOpts().CPlusPlus ? 1 : 2);
+  if (NumBits < MinBits) {
+    Diag(Loc, diag::err_bit_int_bad_size) << IsUnsigned << MinBits;
     return QualType();
   }
 
@@ -10544,17 +10541,11 @@ static QualType ChangeIntegralSignedness(Sema &S, QualType BaseType,
     QualType Underlying = GetEnumUnderlyingType(S, BaseType, Loc);
     if (auto *BitInt = dyn_cast<BitIntType>(Underlying)) {
       unsigned int Bits = BitInt->getNumBits();
-      if (Bits > 1)
-        return S.Context.getBitIntType(!IsMakeSigned, Bits);
-
-      S.Diag(Loc, diag::err_make_signed_integral_only)
-          << IsMakeSigned << /*_BitInt(1)*/ true << BaseType << 1 << Underlying;
-      return QualType();
+      return S.Context.getBitIntType(!IsMakeSigned, Bits);
     }
     if (Underlying->isBooleanType()) {
       S.Diag(Loc, diag::err_make_signed_integral_only)
-          << IsMakeSigned << /*_BitInt(1)*/ false << BaseType << 1
-          << Underlying;
+          << IsMakeSigned << BaseType << 1 << Underlying;
       return QualType();
     }
   }
@@ -10589,11 +10580,9 @@ QualType Sema::BuiltinChangeSignedness(QualType BaseType, UTTKind UKind,
                                        SourceLocation Loc) {
   bool IsMakeSigned = UKind == UnaryTransformType::MakeSigned;
   if ((!BaseType->isIntegerType() && !BaseType->isEnumeralType()) ||
-      BaseType->isBooleanType() ||
-      (BaseType->isBitIntType() &&
-       BaseType->getAs<BitIntType>()->getNumBits() < 2)) {
+      BaseType->isBooleanType()) {
     Diag(Loc, diag::err_make_signed_integral_only)
-        << IsMakeSigned << BaseType->isBitIntType() << BaseType << 0;
+        << IsMakeSigned << BaseType << 0;
     return QualType();
   }
 

@@ -10049,8 +10049,8 @@ def err_cast_selector_expr : Error<
   "cannot type cast @selector expression">;
 def err_make_signed_integral_only : Error<
   "'%select{make_unsigned|make_signed}0' is only compatible with "
-  "non-%select{bool|_BitInt(1)}1 integers and enum types, but was given "
-  "%2%select{| whose underlying type is %4}3">;
+  "non-bool integers and enum types, but was given "
+  "%1%select{| whose underlying type is %3}2">;
 def ext_typecheck_cond_incompatible_pointers : ExtWarn<
   "pointer type mismatch%diff{ ($ and $)|}0,1">,
   InGroup<DiagGroup<"pointer-type-mismatch">>;
@@ -13863,7 +13863,7 @@ def err_no_default_vtable_pointer_auth : Error<
 >;
 
 def err_bit_int_bad_size : Error<"%select{signed|unsigned}0 _BitInt must "
-                                 "have a bit size of at least %select{2|1}0">;
+                                 "have a bit size of at least %1">;
 def err_bit_int_max_size : Error<"%select{signed|unsigned}0 _BitInt of bit "
                                  "sizes greater than %1 not supported">;
 

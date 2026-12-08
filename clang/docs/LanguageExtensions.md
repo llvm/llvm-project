@@ -431,6 +431,22 @@ and in C++. This type was previously implemented in Clang with the same
 semantics, but spelled `_ExtInt(N)`. This spelling has been deprecated in
 favor of the standard type.
 
+In C23 and earlier C modes, `_BitInt(N)` requires `N` to be at least 2. In C2y
+mode and in C++, signed `_BitInt(1)` is also supported. In C2y mode, the `0wb`
+literal has type `_BitInt(1)`; in C23 mode, `0wb` has type `_BitInt(2)`. The `wb`
+literal suffix is provided  in older C modes as an extension. In C++ mode, the
+`__wb` and `__uwb` suffixes can be used instead, with `0__wb` having type
+`_BitInt(1)`.
+
+See the table below for the types of `wb`-family literals in various modes.
+
+| Literal  | C23 and older         | C2y                   | C++                   |
+| -------- | --------------------- | --------------------- | --------------------- |
+| `0wb`    | `_BitInt(2)`          | `_BitInt(1)`          | _unsupported_         |
+| `0uwb`   | `unsigned _BitInt(1)` | `unsigned _BitInt(1)` | _unsupported_         |
+| `0__wb`  | _unsupported_         | _unsupported_         | `_BitInt(1)`          |
+| `0__uwb` | _unsupported_         | _unsupported_         | `unsigned _BitInt(1)` |
+
 Note: the ABI for `_BitInt(N)` is still in the process of being stabilized,
 so this type should not yet be used in interfaces that require ABI stability.
 

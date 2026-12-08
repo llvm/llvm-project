@@ -18,12 +18,12 @@ _BitInt(33) Declarations(_BitInt(48) &Param) { // Useable in params and returns.
   _BitInt(5) unsigned f;
 
   _BitInt(-3) g; // expected-error{{signed _BitInt of bit sizes greater than 128 not supported}}
-  _BitInt(0) h; // expected-error{{signed _BitInt must have a bit size of at least 2}}
-  _BitInt(1) i; // expected-error{{signed _BitInt must have a bit size of at least 2}}
+  _BitInt(0) h; // expected-error{{signed _BitInt must have a bit size of at least 1}}
+  _BitInt(1) i;
   _BitInt(2) j;;
   unsigned _BitInt(0) k;// expected-error{{unsigned _BitInt must have a bit size of at least 1}}
   unsigned _BitInt(1) l;
-  signed _BitInt(1) m; // expected-error{{signed _BitInt must have a bit size of at least 2}}
+  signed _BitInt(1) m;
 
   constexpr _BitInt(6) n = 33; // expected-warning{{implicit conversion from 'int' to 'const _BitInt(6)' changes value from 33 to -31}}
   constexpr _BitInt(7) o = 33;
@@ -37,12 +37,10 @@ _BitInt(33) Declarations(_BitInt(48) &Param) { // Useable in params and returns.
   // expected-error@6{{unsigned _BitInt of bit sizes greater than 128 not supported}}
   // expected-note@+1{{in instantiation of template class }}
   HasExtInt<-1> r;
-  // expected-error@5{{signed _BitInt must have a bit size of at least 2}}
+  // expected-error@5{{signed _BitInt must have a bit size of at least 1}}
   // expected-error@6{{unsigned _BitInt must have a bit size of at least 1}}
   // expected-note@+1{{in instantiation of template class }}
   HasExtInt<0> s;
-  // expected-error@5{{signed _BitInt must have a bit size of at least 2}}
-  // expected-note@+1{{in instantiation of template class }}
   HasExtInt<1> t;
   HasExtInt<2> u;
 
