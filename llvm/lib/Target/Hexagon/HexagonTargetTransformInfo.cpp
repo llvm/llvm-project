@@ -65,6 +65,13 @@ bool HexagonTTIImpl::isHVXVectorType(Type *Ty) const {
   return ST.useHVXV68Ops() && EnableV68FloatAutoHVX;
 }
 
+bool HexagonTTIImpl::isScalarSIMDFloatVectorType(Type *Ty) const {
+  auto *VecTy = dyn_cast<FixedVectorType>(Ty);
+  return VecTy && ST.hasV83WithAudioOps() && VecTy->getNumElements() == 2 &&
+         VecTy->getElementType()->isFloatTy() &&
+         getTLI()->isTypeLegal(MVT::v2f32);
+}
+
 unsigned HexagonTTIImpl::getTypeNumElements(Type *Ty) const {
   if (auto *VTy = dyn_cast<FixedVectorType>(Ty))
     return VTy->getNumElements();
@@ -103,8 +110,14 @@ HexagonTTIImpl::getPreferredAddressingMode(const Loop *L,
 
 unsigned HexagonTTIImpl::getNumberOfRegisters(unsigned ClassID) const {
   bool Vector = ClassID == 1;
-  if (Vector)
-    return useHVX() ? 32 : 0;
+  if (Vector) {
+    if (useHVX())
+      return 32;
+    // Without HVX, the scalar core still has SIMD instructions on 32-bit
+    // (v4i8, v2i16) and 64-bit (v8i8, v4i16, v2i32, and v2f32 with the audio
+    // extension) vectors held in general purpose registers.
+    return ST.useScalarSIMD() ? 32 : 0;
+  }
   return 32;
 }
 
@@ -129,12 +142,18 @@ HexagonTTIImpl::getRegisterBitWidth(TargetTransformInfo::RegisterKind K) const {
 }
 
 unsigned HexagonTTIImpl::getMinVectorRegisterBitWidth() const {
-  return useHVX() ? ST.getVectorLength()*8 : 32;
+  if (useHVX())
+    return ST.getVectorLength() * 8;
+  // A scalar-SIMD vector lives in a 64-bit register pair.
+  return ST.useScalarSIMD() ? 64 : 32;
 }
 
 ElementCount HexagonTTIImpl::getMinimumVF(unsigned ElemWidth,
                                           bool IsScalable) const {
   assert(!IsScalable && "Scalable VFs are not supported for Hexagon");
+  // The narrowest scalar-SIMD vector is a 32-bit register.
+  if (!useHVX() && ST.useScalarSIMD())
+    return ElementCount::getFixed(32 / ElemWidth);
   return ElementCount::getFixed((8 * ST.getVectorLength()) / ElemWidth);
 }
 
@@ -204,9 +223,13 @@ InstructionCost HexagonTTIImpl::getMemoryOpCost(unsigned Opcode, Type *Src,
     }
 
     // Non-HVX vectors.
-    // Add extra cost for floating point types.
-    unsigned Cost =
-        VecTy->getElementType()->isFloatingPointTy() ? FloatFactor : 1;
+    // Add extra cost for floating point types, unless the type is legal: a
+    // legal v2f32 is loaded into a register pair exactly like v2i32.
+    unsigned Cost = VecTy->getElementType()->isFloatingPointTy() &&
+                            !getTLI()->isTypeLegal(
+                                getTLI()->getValueType(getDataLayout(), VecTy))
+                        ? FloatFactor
+                        : 1;
 
     // At this point unspecified alignment is considered as Align(1).
     const Align BoundAlignment = std::min(Alignment, Align(8));
@@ -270,11 +293,25 @@ InstructionCost HexagonTTIImpl::getArithmeticInstrCost(
                                          Args, CtxI, TLibInfo, Scalars);
 
   if (Ty->isVectorTy()) {
-    if (!isHVXVectorType(Ty) && Ty->isFPOrFPVectorTy())
-      return InstructionCost::getMax();
+    if (!isHVXVectorType(Ty)) {
+      // Without HVX, vectors are only formed on the scalar-SIMD path.
+      if (!ST.useScalarSIMD())
+        return InstructionCost::getMax();
+      // The only floating-point vector the scalar core has instructions for
+      // is v2f32, with the V83 audio extension.
+      if (Ty->isFPOrFPVectorTy() && !isScalarSIMDFloatVectorType(Ty))
+        return InstructionCost::getMax();
+    }
     std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(Ty);
-    if (LT.second.isFloatingPoint())
+    if (LT.second.isFloatingPoint()) {
+      // A v2f32 operation that the audio extension provides (vsfadd, vsfsub,
+      // vsfmpy, ...) is a single instruction.
+      if (!isHVXVectorType(Ty) &&
+          getTLI()->isOperationLegal(getTLI()->InstructionOpcodeToISD(Opcode),
+                                     LT.second))
+        return LT.first;
       return LT.first + FloatFactor * getTypeNumElements(Ty);
+    }
   }
   return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
                                        Args, CtxI, TLibInfo, Scalars);
