@@ -21,6 +21,7 @@
 #include "src/__support/CPP/unique_ptr.h"
 #include "src/__support/error_or.h"
 #include "src/__support/libc_assert.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
 #include "src/__support/regex/regex_ast.h"
@@ -82,11 +83,11 @@ class ExprPool {
   cpp::unique_ptr<ExprId[]> hashtable;
   size_t hashtable_capacity = 0;
 
-  cpp::span<const ByteSet> active_byte_sets() const {
+  cpp::span<const ByteSet> active_byte_sets() const LIBC_LIFETIMEBOUND {
     return {byte_sets.get(), byte_set_count};
   }
 
-  cpp::span<ExprId> hashtable_slots() {
+  cpp::span<ExprId> hashtable_slots() LIBC_LIFETIMEBOUND {
     return {hashtable.get(), hashtable_capacity};
   }
 
@@ -96,7 +97,7 @@ class ExprPool {
   }
 
   /// Single choke point mapping a 1-based ExprId to its 2D block/node slot.
-  Expr &slot_at(ExprId id) const {
+  Expr &slot_at(ExprId id) const LIBC_LIFETIMEBOUND {
     LIBC_ASSERT(id != INVALID_EXPR_ID && id <= node_count);
     size_t idx = static_cast<size_t>(id - 1);
     return blocks[idx / NODES_PER_BLOCK]->nodes[idx % NODES_PER_BLOCK];
@@ -165,7 +166,7 @@ public:
   }
 
   /// Resolves a ByteSet index to its 256-bit character set.
-  const ByteSet &get_byte_set(uint32_t id) const {
+  const ByteSet &get_byte_set(uint32_t id) const LIBC_LIFETIMEBOUND {
     if (LIBC_UNLIKELY(id >= byte_set_count)) {
       LIBC_ASSERT(false);
       static constexpr ByteSet EMPTY_BYTE_SET{};
