@@ -69,6 +69,23 @@ TEST_F(LlvmLibcVecAsinhfTest, SpecificBitPatterns) {
   }
 }
 
+TEST_F(LlvmLibcVecAsinhfTest, LargeFiniteAndMixedLanes) {
+  constexpr uint32_t LARGE[] = {0x4b800000, 0x655890d3, 0x7f7fffff};
+  const float CONTROLS[] = {FPBits(0x4b7fffffU).get_val(), -0.0f, inf, aNaN};
+  for (uint32_t bits : LARGE) {
+    float x = FPBits(bits).get_val();
+    for (size_t lane = 0;
+         lane < LIBC_NAMESPACE::cpp::internal::native_vector_size<float>;
+         ++lane) {
+      EXPECT_SIMD_EQ(wrap_ref<AsinhfOp>(x, -x, lane),
+                     wrap_vector<AsinhfOp>(x, -x, lane));
+      for (float control : CONTROLS)
+        EXPECT_SIMD_EQ(wrap_ref<AsinhfOp>(x, control, lane),
+                       wrap_vector<AsinhfOp>(x, control, lane));
+    }
+  }
+}
+
 TEST_F(LlvmLibcVecAsinhfTest, InFloatRange) {
   TEST_MATHVEC_FLOAT_RANGE(AsinhfOp);
 }
