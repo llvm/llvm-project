@@ -4258,13 +4258,15 @@ static void intersectAddressFlags(VPValue *Addr,
   auto *AddrR = dyn_cast<VPRecipeWithIRFlags>(Addr);
   if (!AddrR)
     return;
+  SmallPtrSet<VPRecipeBase *, 16> Visited;
   for (VPReplicateRecipe *R : Group) {
     auto *OtherR = dyn_cast<VPRecipeWithIRFlags>(R->getOperand(AddrIdx));
-    if (OtherR && OtherR->getVPRecipeID() == AddrR->getVPRecipeID() &&
-        vputils::getOpcode(OtherR) == vputils::getOpcode(AddrR))
+    // Each lane executes one of the memory operations, so operands shared by
+    // all addresses cannot be poison.
+    if (OtherR && VPCSEDenseMapInfo::isEqual(AddrR, OtherR))
       AddrR->intersectFlags(*OtherR);
     else
-      AddrR->dropPoisonGeneratingFlags();
+      dropPoisonGeneratingFlagsInBackwardSlice(AddrR, Visited);
   }
 }
 
