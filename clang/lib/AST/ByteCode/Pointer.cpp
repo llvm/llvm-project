@@ -1149,41 +1149,43 @@ static bool toRValue(const Context &Ctx, QualType Ty, PtrView Ptr, APValue &R) {
         }
       }
       R = APValue(ActiveField, Value);
-    } else {
-      unsigned NF = Record->getNumFields();
-      unsigned NB = Record->getNumBases();
-      unsigned NV = Ptr.isBaseClass() ? 0 : Record->getNumVirtualBases();
+      return Ok;
+    }
 
-      R = APValue(APValue::UninitStruct(), NB, NF, NV);
+    // Non-union records.
+    unsigned NF = Record->getNumFields();
+    unsigned NB = Record->getNumBases();
+    unsigned NV = Ptr.isBaseClass() ? 0 : Record->getNumVirtualBases();
 
-      for (unsigned I = 0; I != NF; ++I) {
-        const Record::Field *FD = Record->getField(I);
-        const Descriptor *Desc = FD->Desc;
-        PtrView FP = Ptr.atField(FD->Offset);
-        APValue &Value = R.getStructField(I);
-        if (Desc->isPrimitive()) {
-          TYPE_SWITCH(Desc->getPrimType(),
-                      Value = FP.deref<T>().toAPValue(ASTCtx));
-        } else {
-          QualType FieldTy = FD->Decl->getType();
-          Ok &= toRValue(Ctx, FieldTy, FP, Value);
-        }
+    R = APValue(APValue::UninitStruct(), NB, NF, NV);
+
+    for (unsigned I = 0; I != NF; ++I) {
+      const Record::Field *FD = Record->getField(I);
+      const Descriptor *Desc = FD->Desc;
+      PtrView FP = Ptr.atField(FD->Offset);
+      APValue &Value = R.getStructField(I);
+      if (Desc->isPrimitive()) {
+        TYPE_SWITCH(Desc->getPrimType(),
+                    Value = FP.deref<T>().toAPValue(ASTCtx));
+      } else {
+        QualType FieldTy = FD->Decl->getType();
+        Ok &= toRValue(Ctx, FieldTy, FP, Value);
       }
+    }
 
-      for (unsigned I = 0; I != NB; ++I) {
-        const Record::Base *BD = Record->getBase(I);
-        QualType BaseTy = Ctx.getASTContext().getCanonicalTagType(BD->Decl);
-        PtrView BP = Ptr.atField(BD->Offset);
-        Ok &= toRValue(Ctx, BaseTy, BP, R.getStructBase(I));
-      }
+    for (unsigned I = 0; I != NB; ++I) {
+      const Record::Base *BD = Record->getBase(I);
+      QualType BaseTy = Ctx.getASTContext().getCanonicalTagType(BD->Decl);
+      PtrView BP = Ptr.atField(BD->Offset);
+      Ok &= toRValue(Ctx, BaseTy, BP, R.getStructBase(I));
+    }
 
-      for (unsigned I = 0; I != NV; ++I) {
-        const Record::Base *VD = Record->getVirtualBase(I);
-        assert(VD);
-        QualType VirtBaseTy = Ctx.getASTContext().getCanonicalTagType(VD->Decl);
-        PtrView VP = Ptr.atField(VD->Offset);
-        Ok &= toRValue(Ctx, VirtBaseTy, VP, R.getStructVirtualBase(I));
-      }
+    for (unsigned I = 0; I != NV; ++I) {
+      const Record::Base *VD = Record->getVirtualBase(I);
+      assert(VD);
+      QualType VirtBaseTy = Ctx.getASTContext().getCanonicalTagType(VD->Decl);
+      PtrView VP = Ptr.atField(VD->Offset);
+      Ok &= toRValue(Ctx, VirtBaseTy, VP, R.getStructVirtualBase(I));
     }
     return Ok;
   }
