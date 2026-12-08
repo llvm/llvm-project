@@ -75,6 +75,7 @@
 #undef GetObject
 #include <io.h>
 typedef int socklen_t;
+#include "lldb/Host/ScriptInterpreterRuntimeLoader.h"
 #include "lldb/Host/windows/ProcessLauncherWindows.h"
 #include "lldb/lldb-runtime-loader.h"
 #include "llvm/Support/ConvertUTF.h"
