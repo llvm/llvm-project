@@ -1092,16 +1092,14 @@ public:
   }
 
   // Get the local instance/class method declared in this interface.
-  ObjCMethodDecl *getMethod(Selector Sel, bool isInstance,
-                            bool AllowHidden = false) const;
+  ObjCMethodDecl *getMethod(Selector Sel, bool isInstance) const;
 
-  ObjCMethodDecl *getInstanceMethod(Selector Sel,
-                                    bool AllowHidden = false) const {
-    return getMethod(Sel, true/*isInstance*/, AllowHidden);
+  ObjCMethodDecl *getInstanceMethod(Selector Sel) const {
+    return getMethod(Sel, true /*isInstance*/);
   }
 
-  ObjCMethodDecl *getClassMethod(Selector Sel, bool AllowHidden = false) const {
-    return getMethod(Sel, false/*isInstance*/, AllowHidden);
+  ObjCMethodDecl *getClassMethod(Selector Sel) const {
+    return getMethod(Sel, false /*isInstance*/);
   }
 
   bool HasUserDeclaredSetterMethod(const ObjCPropertyDecl *P) const;
