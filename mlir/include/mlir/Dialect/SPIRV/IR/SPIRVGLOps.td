@@ -102,6 +102,12 @@ class SPIRV_GLTernaryArithmeticOp<string mnemonic, int opcode, Type type,
   let hasVerifier = 0;
 }
 
+class SPIRV_GLSquareMatrixOf<Type type> :
+  ConfinedType<SPIRV_MatrixOf<type>, [CPred<
+      "::llvm::cast<::mlir::spirv::MatrixType>($_self).getNumColumns() == "
+      "::llvm::cast<::mlir::spirv::MatrixType>($_self).getNumRows()">],
+      "square " # SPIRV_MatrixOf<type>.summary>;
+
 // -----
 
 def SPIRV_GLFAbsOp : SPIRV_GLUnaryArithmeticOp<"FAbs", 4, SPIRV_Float, [AlwaysSpeculatable]> {
@@ -485,6 +491,38 @@ def SPIRV_GLLogOp : SPIRV_GLUnaryArithmeticOp<"Log", 28, SPIRV_Float16or32, [Alw
     %3 = spirv.GL.Log %1 : vector<3xf16>
     ```
   }];
+}
+
+// -----
+
+def SPIRV_GLMatrixInverseOp : SPIRV_GLOp<"MatrixInverse", 34,
+    [Pure, SameOperandsAndResultType]> {
+  let summary = "Compute the inverse of a matrix";
+
+  let description = [{
+    Result is the inverse of the operand. The operand x must be a square matrix
+    of floating-point type.
+
+    Result Type and the type of x must be the same type.
+
+    #### Example:
+
+    ```mlir
+    %0 = spirv.GL.MatrixInverse %matrix : !spirv.matrix<4 x vector<4xf32>>
+    ```
+  }];
+
+  let arguments = (ins
+    SPIRV_GLSquareMatrixOf<SPIRV_Float>:$matrix
+  );
+
+  let results = (outs
+    SPIRV_GLSquareMatrixOf<SPIRV_Float>:$result
+  );
+
+  let assemblyFormat = "$matrix attr-dict `:` type($matrix)";
+
+  let hasVerifier = 0;
 }
 
 // -----
