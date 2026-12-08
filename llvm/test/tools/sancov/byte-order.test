@@ -1,0 +1,23 @@
+## A .sancov file is in the target's byte order, which may differ from the
+## host's.
+
+RUN: rm -rf %t && mkdir %t
+RUN: %python -c "import struct; open('%/t/le32.0.sancov', 'wb').write(struct.pack('<QII', 0xC0BFFFFFFFFFFF32, 0x10004, 0x2000c))"
+RUN: %python -c "import struct; open('%/t/be32.0.sancov', 'wb').write(struct.pack('>QII', 0xC0BFFFFFFFFFFF32, 0x10004, 0x2000c))"
+RUN: %python -c "import struct; open('%/t/le64.0.sancov', 'wb').write(struct.pack('<QQQ', 0xC0BFFFFFFFFFFF64, 0x10004, 0x2000c))"
+RUN: %python -c "import struct; open('%/t/be64.0.sancov', 'wb').write(struct.pack('>QQQ', 0xC0BFFFFFFFFFFF64, 0x10004, 0x2000c))"
+RUN: sancov -print %t/le32.0.sancov | FileCheck %s
+RUN: sancov -print %t/be32.0.sancov | FileCheck %s
+RUN: sancov -print %t/le64.0.sancov | FileCheck %s
+RUN: sancov -print %t/be64.0.sancov | FileCheck %s
+
+## -union and -diff write the result in the host's byte order.
+RUN: %python -c "import struct; open('%/t/be64.1.sancov', 'wb').write(struct.pack('>QQ', 0xC0BFFFFFFFFFFF64, 0x30008))"
+RUN: sancov -union --output=%t/union.sancov %t/le64.0.sancov %t/be64.1.sancov
+RUN: sancov -print %t/union.sancov | FileCheck %s --check-prefixes=CHECK,UNION
+RUN: sancov -diff --output=%t/diff.sancov %t/union.sancov %t/be64.1.sancov
+RUN: sancov -print %t/diff.sancov | FileCheck %s --implicit-check-not=0x30008
+
+CHECK:      0x10004
+CHECK-NEXT: 0x2000c
+UNION-NEXT: 0x30008
