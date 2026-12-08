@@ -22,12 +22,12 @@ body:             |
     ; CHECK-LABEL: name: mflo_mthi
     ; CHECK: liveins: $r4, $ac0
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: $r2 = MFLO implicit $ac0
+    ; CHECK-NEXT: $r2 = MFLO implicit $lo0
     ; CHECK-NEXT: $r0 = SLL $r0, 0
     ; CHECK-NEXT: $r0 = SLL $r0, 0
     ; CHECK-NEXT: MTHI $r4, implicit-def $hi0
     ; CHECK-NEXT: PseudoReturn undef $r31, implicit $r2
-    $r2 = MFLO implicit $ac0
+    $r2 = MFLO implicit $lo0
     MTHI $r4, implicit-def $hi0
     PseudoReturn undef $r31, implicit $r2
 ...
@@ -40,7 +40,7 @@ body:             |
   ; CHECK-NEXT:   successors: %bb.1(0x80000000)
   ; CHECK-NEXT:   liveins: $r4, $r5, $ac0
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   $r2 = MFLO implicit $ac0 {
+  ; CHECK-NEXT:   $r2 = MFLO implicit $lo0 {
   ; CHECK-NEXT:     $r0 = SLL $r0, 0
   ; CHECK-NEXT:     $r0 = SLL $r0, 0
   ; CHECK-NEXT:   }
@@ -49,19 +49,19 @@ body:             |
   ; CHECK-NEXT:   liveins: $r2, $r4, $r5
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   renamable $ac0 = PseudoMULTu $r4, $r5
-  ; CHECK-NEXT:   $r3 = MFLO implicit $ac0
+  ; CHECK-NEXT:   $r3 = MFLO implicit $lo0
   ; CHECK-NEXT:   PseudoReturn undef $r31, implicit $r2, implicit $r3
   bb.0:
     successors: %bb.1
     liveins: $r4, $r5, $ac0
 
-    $r2 = MFLO implicit $ac0
+    $r2 = MFLO implicit $lo0
 
   bb.1:
     liveins: $r2, $r4, $r5
 
     renamable $ac0 = PseudoMULTu $r4, $r5
-    $r3 = MFLO implicit $ac0
+    $r3 = MFLO implicit $lo0
     PseudoReturn undef $r31, implicit $r2, implicit $r3
 ...
 ---
@@ -73,7 +73,7 @@ body:             |
   ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
   ; CHECK-NEXT:   liveins: $r4, $r5, $ac0
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   $r2 = MFLO implicit $ac0
+  ; CHECK-NEXT:   $r2 = MFLO implicit $lo0
   ; CHECK-NEXT:   BEQ $r4, $r5, %bb.2, implicit-def dead $r1 {
   ; CHECK-NEXT:     $r3 = ADDu $r4, $r5
   ; CHECK-NEXT:   }
@@ -87,13 +87,13 @@ body:             |
   ; CHECK-NEXT:   liveins: $r2, $r4, $r5
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   renamable $ac0 = PseudoMULT $r4, $r5
-  ; CHECK-NEXT:   $r3 = MFLO implicit $ac0
+  ; CHECK-NEXT:   $r3 = MFLO implicit $lo0
   ; CHECK-NEXT:   PseudoReturn undef $r31, implicit $r2, implicit $r3
   bb.0:
     successors: %bb.1, %bb.2
     liveins: $r4, $r5, $ac0
 
-    $r2 = MFLO implicit $ac0
+    $r2 = MFLO implicit $lo0
     BEQ $r4, $r5, %bb.2, implicit-def dead $r1 {
       $r3 = ADDu $r4, $r5
     }
@@ -107,7 +107,7 @@ body:             |
     liveins: $r2, $r4, $r5
 
     renamable $ac0 = PseudoMULT $r4, $r5
-    $r3 = MFLO implicit $ac0
+    $r3 = MFLO implicit $lo0
     PseudoReturn undef $r31, implicit $r2, implicit $r3
 ...
 ---
@@ -120,7 +120,7 @@ body:             |
   ; CHECK-NEXT:   liveins: $r4, $r5, $ac0
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   BEQ $r4, $r5, %bb.2, implicit-def dead $r1 {
-  ; CHECK-NEXT:     $r2 = MFLO implicit $ac0
+  ; CHECK-NEXT:     $r2 = MFLO implicit $lo0
   ; CHECK-NEXT:   }
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
@@ -129,7 +129,7 @@ body:             |
   ; CHECK-NEXT:   $r0 = SLL $r0, 0
   ; CHECK-NEXT:   $r0 = SLL $r0, 0
   ; CHECK-NEXT:   renamable $ac0 = PseudoMULTu $r4, $r5
-  ; CHECK-NEXT:   $r3 = MFLO implicit $ac0
+  ; CHECK-NEXT:   $r3 = MFLO implicit $lo0
   ; CHECK-NEXT:   PseudoReturn undef $r31, implicit $r2, implicit $r3
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.2:
@@ -138,21 +138,21 @@ body:             |
   ; CHECK-NEXT:   $r0 = SLL $r0, 0
   ; CHECK-NEXT:   $r3 = ADDu $r4, $r5
   ; CHECK-NEXT:   renamable $ac0 = PseudoMULT $r4, $r5
-  ; CHECK-NEXT:   $r3 = MFLO implicit $ac0
+  ; CHECK-NEXT:   $r3 = MFLO implicit $lo0
   ; CHECK-NEXT:   PseudoReturn undef $r31, implicit $r2, implicit $r3
   bb.0:
     successors: %bb.1, %bb.2
     liveins: $r4, $r5, $ac0
 
     BEQ $r4, $r5, %bb.2, implicit-def dead $r1 {
-      $r2 = MFLO implicit $ac0
+      $r2 = MFLO implicit $lo0
     }
 
   bb.1:
     liveins: $r2, $r4, $r5
 
     renamable $ac0 = PseudoMULTu $r4, $r5
-    $r3 = MFLO implicit $ac0
+    $r3 = MFLO implicit $lo0
     PseudoReturn undef $r31, implicit $r2, implicit $r3
 
   bb.2:
@@ -160,6 +160,6 @@ body:             |
 
     $r3 = ADDu $r4, $r5
     renamable $ac0 = PseudoMULT $r4, $r5
-    $r3 = MFLO implicit $ac0
+    $r3 = MFLO implicit $lo0
     PseudoReturn undef $r31, implicit $r2, implicit $r3
 ...
