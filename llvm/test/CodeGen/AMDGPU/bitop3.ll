@@ -802,6 +802,7 @@ define amdgpu_ps float @test_and_or_xor_v2i16(<2 x i16> %a, <2 x i16> %b, <2 x i
   %ret_cast = bitcast <2 x i16> %or2 to float
   ret float %ret_cast
 }
+
 define half @test_xor3_b16_vgpr16(half %a, half %b, half %c) {
 ; GFX950-LABEL: test_xor3_b16_vgpr16:
 ; GFX950:       ; %bb.0:
