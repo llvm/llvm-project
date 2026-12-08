@@ -17,12 +17,10 @@ import argparse
 from dataclasses import dataclass
 import pathlib
 import re
-import shlex
-import sys
 
 from UpdateTestChecks import common
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "lit"))
+# UpdateTestChecks.common adds llvm/utils/lit to sys.path.
 from lit.ShCommands import Command, Pipeline
 from lit.ShUtil import ShParser
 from lit.TestRunner import CommandDirective, parseIntegratedTestScriptCommands
@@ -102,7 +100,7 @@ def parse_run_lines(path: pathlib.Path) -> list[RunLine]:
         prefixes: list[str] = []
         for cmd in ast.commands:
             if cmd.args[0] == "FileCheck":
-                prefixes.extend(common.get_check_prefixes(shlex.join(cmd.args)))
+                prefixes.extend(common.get_filecheck_prefixes(cmd.args))
 
         if is_negative_mc_run(ast):
             mc = ast.commands[0]
@@ -128,16 +126,6 @@ def is_negative_mc_run(ast: Pipeline) -> bool:
         and ("%s" in mc.args or (("<",), "%s") in mc.redirects)
         and filecheck.args[0] == "FileCheck"
     )
-
-
-def to_shell(command: Command) -> str:
-    words = [shlex.quote(arg) for arg in command.args]
-    # lit stores redirects as ((op,), target) or ((op, fd), target), e.g.
-    # (("<",), "%s") for '< %s' and ((">", 2), "%t") for '2> %t'.
-    for op, target in command.redirects:
-        fd = str(op[1]) if len(op) > 1 else ""
-        words.append(f"{fd}{op[0]} {target}")
-    return " ".join(words)
 
 
 def find_code_line(lines: list[str], i: int) -> int | None:
@@ -224,10 +212,10 @@ def convert(path: pathlib.Path, inline: bool = False) -> str | None:
     for r in reversed(runs):
         names = sorted({verify_prefix[p] for p in r.prefixes})
         flag = "--verify" if names == ["expected"] else "--verify=" + ",".join(names)
-        r.mc.args = ["llvm-mc", flag] + r.mc.args[2:]
+        r.mc.args[:2] = ["llvm-mc", flag]
         r.mc.redirects.remove(((">&", 2), "1"))
         comment, _, _ = lines[r.first_line - 1].partition("RUN:")
-        lines[r.first_line - 1 : r.last_line] = [f"{comment}RUN: {to_shell(r.mc)}"]
+        lines[r.first_line - 1 : r.last_line] = [f"{comment}RUN: {r.mc.to_shell()}"]
 
     prefix_alt = "|".join(map(re.escape, neg_prefixes))
     check_re = re.compile(

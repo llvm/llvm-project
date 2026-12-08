@@ -5,11 +5,22 @@ import copy
 import glob
 import os
 import re
-import subprocess
-import sys
 import shlex
+import shutil
+import sys
+import tempfile
 
-from typing import List, Mapping, Set
+from dataclasses import dataclass
+from pathlib import Path
+from typing import List, Mapping, Optional, Sequence, Set
+
+_LIT_DIR = str(Path(__file__).resolve().parents[1] / "lit")
+if _LIT_DIR not in sys.path:
+    sys.path.insert(0, _LIT_DIR)
+from lit.ShCommands import Arg, Command, GlobItem, Pipeline, Redirect
+from lit.ShellEnvironment import ShellEnvironment
+from lit.ShUtil import ShParser
+from lit.TestRunner import executeShCmd
 
 ##### Common utilities for update_*test_checks.py
 
@@ -272,6 +283,9 @@ class InputLineInfo(object):
         self.argv = argv
 
 
+_EXPIRED_TMPDIR = object()
+
+
 class TestInfo(object):
     def __init__(
         self,
@@ -283,10 +297,12 @@ class TestInfo(object):
         argv,
         comment_prefix,
         argparse_callback,
+        tmpdir=None,
     ):
         self.parser = parser
         self.argparse_callback = argparse_callback
         self.path = test
+        self._tmpdir = tmpdir
         self.args = args
         if args.prefix_filecheck_ir_name:
             global _prefix_filecheck_ir_name
@@ -308,6 +324,14 @@ class TestInfo(object):
         self.test_unused_note = (
             self.comment_prefix + self.comment_prefix + " " + UNUSED_NOTE
         )
+
+    @property
+    def tmpdir(self):
+        if self._tmpdir is _EXPIRED_TMPDIR:
+            raise RuntimeError(
+                "TestInfo.tmpdir cannot be used after the itertests() iteration ends"
+            )
+        return self._tmpdir
 
     def ro_iterlines(self):
         for line_num, input_line in enumerate(self.input_lines):
@@ -398,16 +422,22 @@ def itertests(
                 if UNUSED_NOTE in l:
                     break
                 final_input_lines.append(l)
-            yield TestInfo(
-                test,
-                parser,
-                script_name,
-                final_input_lines,
-                args,
-                argv,
-                comment_prefix,
-                argparse_callback,
-            )
+            with tempfile.TemporaryDirectory() as tmpdir:
+                ti = TestInfo(
+                    test,
+                    parser,
+                    script_name,
+                    final_input_lines,
+                    args,
+                    argv,
+                    comment_prefix,
+                    argparse_callback,
+                    tmpdir,
+                )
+                try:
+                    yield ti
+                finally:
+                    ti._tmpdir = _EXPIRED_TMPDIR
 
 
 def should_add_line_to_output(
@@ -497,14 +527,19 @@ def collect_original_check_lines(ti: TestInfo, prefix_set: set):
 
 
 # Perform lit-like substitutions
-def getSubstitutions(sourcepath):
+def getSubstitutions(sourcepath, tmpdir=None):
     sourcedir = os.path.dirname(sourcepath)
-    return [
+    substitutions = [
         ("%s", sourcepath),
         ("%S", sourcedir),
         ("%p", sourcedir),
         ("%{pathsep}", os.pathsep),
     ]
+    if tmpdir:
+        substitutions.append(
+            ("%t", os.path.join(tmpdir, os.path.basename(sourcepath) + ".tmp"))
+        )
+    return substitutions
 
 
 ELSE_RE = re.compile(r"\s*%else\s*%{")
@@ -543,75 +578,180 @@ def unwrap_lit_if(run_line):
     return _unwrap(run_line, nested=False)[0]
 
 
-def split_run_line(run_line):
-    """Split a FileCheck RUN line into its tool, FileCheck, and pre-processing commands."""
-    run_line = unwrap_lit_if(run_line)
-    commands = [cmd.strip() for cmd in run_line.split("|")]
-    assert len(commands) >= 2
-    preprocess_cmd = " | ".join(commands[:-2]) or None
-    return commands[-2], commands[-1], preprocess_cmd
-
-
 def applySubstitutions(s, substitutions):
     for a, b in substitutions:
         s = s.replace(a, b)
     return s
 
 
-# Invoke the tool that is being tested.
-def invoke_tool(exe, cmd_args, ir, preprocess_cmd=None, verbose=False):
-    with open(ir) as ir_file:
-        substitutions = getSubstitutions(ir)
+@dataclass
+class RunLine:
+    """A RUN line such as "sed 's/A/B/' %s | opt -S | FileCheck %s", parsed with
+    lit's shell parser."""
 
-        # TODO Remove the str form which is used by update_test_checks.py and
-        # update_llc_test_checks.py
-        # The safer list form is used by update_cc_test_checks.py
-        if preprocess_cmd:
-            # Allow pre-processing the IR file (e.g. using sed):
-            assert isinstance(
-                preprocess_cmd, str
-            )  # TODO: use a list instead of using shell
-            preprocess_cmd = applySubstitutions(preprocess_cmd, substitutions).strip()
-            if verbose:
-                print(
-                    "Pre-processing input file: ",
-                    ir,
-                    " with command '",
-                    preprocess_cmd,
-                    "'",
-                    sep="",
-                    file=sys.stderr,
-                )
-            pp = subprocess.Popen(
-                preprocess_cmd,
-                shell=True,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-            )
-            ir_file = pp.stdout
+    line: str
+    # The commands before FileCheck. The last one is usually the tool being
+    # tested and the others pre-process its input.
+    commands: List[Command]
+    # None if the output is not checked with FileCheck.
+    filecheck: Optional[Command]
+    check_prefixes: List[str]
 
-        if isinstance(cmd_args, list):
-            args = [applySubstitutions(a, substitutions) for a in cmd_args]
-            stdout = subprocess.check_output([exe] + args, stdin=ir_file)
-        else:
-            stdout = subprocess.check_output(
-                exe + " " + applySubstitutions(cmd_args, substitutions),
-                shell=True,
-                stdin=ir_file,
-            )
-        if sys.version_info[0] > 2:
-            # FYI, if you crashed here with a decode error, your run line probably
-            # results in bitcode or other binary format being written to the pipe.
-            # For an opt test, you probably want to add -S or -disable-output.
-            stdout = stdout.decode()
-    # Fix line endings to unix CR style.
-    return stdout.replace("\r\n", "\n")
+    @property
+    def tool(self) -> Command:
+        return self.commands[-1]
+
+    @property
+    def preprocess(self) -> List[Command]:
+        return self.commands[:-1]
+
+
+def parse_run_line(line: str) -> Optional[RunLine]:
+    """Parse a RUN line, or warn and return None if it is not a pipeline."""
+    try:
+        ast = ShParser(unwrap_lit_if(line)).parse()
+    except ValueError as e:
+        warn(f"Skipping unparsable RUN line ({e}): {line}")
+        return None
+    if not isinstance(ast, Pipeline):
+        warn("Skipping unsupported compound RUN line: " + line)
+        return None
+
+    commands = ast.commands
+    filecheck = None
+    check_prefixes = []
+    if len(commands) > 1 and commands[-1].args[0] == "FileCheck":
+        filecheck = commands.pop()
+        check_prefixes = get_filecheck_prefixes(filecheck.args)
+    return RunLine(line, commands, filecheck, check_prefixes)
+
+
+def resolve_executable(exe: str) -> str:
+    """Resolve an executable path containing a directory component against cwd,
+    since lit's internal shell only treats '.'-prefixed or absolute paths as
+    filesystem paths."""
+    if os.path.dirname(exe):
+        return os.path.abspath(shutil.which(exe) or exe)
+    return exe
+
+
+def _not_prefix_len(args: Sequence[Arg]) -> int:
+    if len(args) > 1 and args[0] == "not":
+        return 2 if len(args) > 2 and args[1] == "--crash" else 1
+    return 0
+
+
+def tool_name(cmd: Command) -> Arg:
+    """Return the tool name of cmd, skipping any leading 'not [--crash]'."""
+    return cmd.args[_not_prefix_len(cmd.args)]
+
+
+def replace_tool_exe(cmd: Command, exe: str) -> Command:
+    """Replace the tool name in cmd (skipping any leading 'not [--crash]')
+    with exe."""
+    args = list(cmd.args)
+    args[_not_prefix_len(args)] = exe
+    return Command(args, cmd.redirects)
+
+
+def _resolve_command(cmd: Command) -> Command:
+    args = list(cmd.args)
+    idx = _not_prefix_len(args)
+    exe = args[idx]
+    if isinstance(exe, str):
+        exe = resolve_executable(exe)
+        args[idx] = exe
+        if idx == 2:
+            # lit's internal shell emulates plain 'not' in-process, but
+            # delegates 'not --crash' to the external 'not' binary.
+            exe_dir = os.path.dirname(exe)
+            not_bin = shutil.which("not", path=exe_dir) if exe_dir else None
+            if not_bin:
+                args[0] = os.path.abspath(not_bin)
+    return Command(args, cmd.redirects)
+
+
+def get_filecheck_prefixes(args: Sequence[Arg]) -> List[str]:
+    str_args = [a.pattern if isinstance(a, GlobItem) else a for a in args]
+    prefixes: List[str] = []
+    for arg, next_arg in zip(str_args, str_args[1:] + [""]):
+        m = CHECK_PREFIX_ARG_RE.fullmatch(arg)
+        if m:
+            value = m["value"] if m["value"] is not None else next_arg
+            if not m["plural"] and "," in value:
+                check_prefix(value)
+            prefixes.extend(value.split(","))
+    for prefix in dict.fromkeys(prefixes):
+        check_prefix(prefix)
+        if prefixes.count(prefix) > 1:
+            warn("Supplied prefix '%s' is not unique in the prefix list." % prefix)
+    return prefixes or ["CHECK"]
+
+
+def run_tool(exe, run: RunLine, ti: TestInfo, verbose=False):
+    """Run the tool of a RUN line as exe and return its output."""
+    tool = replace_tool_exe(run.tool, exe)
+    substitutions = getSubstitutions(ti.path, ti.tmpdir)
+    commands = [
+        substitute_command(cmd, substitutions) for cmd in run.preprocess + [tool]
+    ]
+    return run_pipeline(commands, verbose=verbose)
+
+
+def _substitute_arg(arg: Arg, substitutions) -> Arg:
+    if isinstance(arg, GlobItem):
+        return GlobItem(applySubstitutions(arg.pattern, substitutions))
+    return applySubstitutions(arg, substitutions)
+
+
+def substitute_command(cmd: Command, substitutions) -> Command:
+    args = [_substitute_arg(arg, substitutions) for arg in cmd.args]
+    redirects: List[Redirect] = [
+        (op, _substitute_arg(t, substitutions)) for op, t in cmd.redirects
+    ]
+    return Command(args, redirects)
+
+
+def run_pipeline(
+    commands: List[Command],
+    check: bool = True,
+    verbose: bool = False,
+    capture_output: bool = True,
+) -> str:
+    """Run commands as a pipeline with lit's internal shell and return the output
+    of the last one when capture_output is True."""
+    commands = [_resolve_command(cmd) for cmd in commands]
+    if verbose:
+        print("Running:", Pipeline(commands).to_shell(), file=sys.stderr)
+    if capture_output:
+        # Collect the output with 'cat', which reads it like FileCheck would,
+        # even if it is the redirected stderr of the last command.
+        pipeline = Pipeline(commands + [Command(["cat"], [])], pipe_err=True)
+    else:
+        pipeline = Pipeline(commands, pipe_err=True)
+    results: list = []
+    exit_code, _ = executeShCmd(
+        pipeline, ShellEnvironment(os.getcwd(), os.environ), results
+    )
+    if exit_code == 127 or (check and exit_code != 0):
+        for result in results:
+            if result.stderr:
+                print(result.stderr.rstrip("\n"), file=sys.stderr)
+            if not capture_output and result.stdout:
+                print(result.stdout.rstrip("\n"), file=sys.stderr)
+        if capture_output and results and results[-1].stdout:
+            print(results[-1].stdout.rstrip("\n"), file=sys.stderr)
+        raise RuntimeError(
+            f"RUN line failed with exit code {exit_code}: {Pipeline(commands).to_shell()}"
+        )
+    # Fix line endings to unix LF style.
+    return results[-1].stdout.replace("\r\n", "\n") if capture_output else ""
 
 
 ##### LLVM IR parser
 RUN_LINE_RE = re.compile(r"^\s*(?://|[;#])\s*RUN:\s*(.*)$")
 DEFINE_LINE_RE = re.compile(r"^\s*(?://|[;#])\s*(?:RE)?DEFINE:\s*(.*)$")
-CHECK_PREFIX_RE = re.compile(r"--?check-prefix(?:es)?[= ](\S+)")
+CHECK_PREFIX_ARG_RE = re.compile(r"--?check-prefix(?P<plural>es)?(?:=(?P<value>.*))?")
 PREFIX_RE = re.compile("^[a-zA-Z0-9_-]+$")
 CHECK_RE = re.compile(
     r"^\s*(?://|[;#])\s*([^:]+?)(?:-(NEXT|NOT|DAG|LABEL|SAME|EMPTY))?:"
@@ -2754,34 +2894,6 @@ def check_prefix(prefix):
             )
             % (prefix)
         )
-
-
-def get_check_prefixes(filecheck_cmd):
-    check_prefixes = [
-        item
-        for m in CHECK_PREFIX_RE.finditer(filecheck_cmd)
-        for item in m.group(1).split(",")
-    ]
-    if not check_prefixes:
-        check_prefixes = ["CHECK"]
-    return check_prefixes
-
-
-def verify_filecheck_prefixes(fc_cmd):
-    fc_cmd_parts = fc_cmd.split()
-    for part in fc_cmd_parts:
-        if "check-prefix=" in part:
-            prefix = part.split("=", 1)[1]
-            check_prefix(prefix)
-        elif "check-prefixes=" in part:
-            prefixes = part.split("=", 1)[1].split(",")
-            for prefix in prefixes:
-                check_prefix(prefix)
-                if prefixes.count(prefix) > 1:
-                    warn(
-                        "Supplied prefix '%s' is not unique in the prefix list."
-                        % (prefix,)
-                    )
 
 
 def get_autogennote_suffix(parser, args):
