@@ -82,7 +82,7 @@ void qual(A &a) { a.A::v(); }
 // The virtual base offset is 12 bytes before the address point: it follows
 // the vcall offsets and precedes the offset-to-top and the RTTI.
 // LLVM-LABEL: define {{.*}} @_Z2vbP1A(
-// LLVM:         [[PTR:%.*]] = getelementptr{{( inbounds)?}}{{( nuw)?}} i8, ptr %{{.*}}, i64 -12
+// LLVM:         [[PTR:%.*]] = getelementptr i8, ptr %{{.*}}, i64 -12
 // LLVM:         load i32, ptr [[PTR]]
 // CIR-LABEL: cir.func {{.*}}@_Z2vbP1A(
 // CIR:         %[[VPTR:.*]] = cir.load {{.*}} : !cir.ptr<!cir.vptr>, !cir.vptr
@@ -111,11 +111,11 @@ const std::type_info &t(B *b) { return typeid(*b); }
 
 // The offset-to-top is 8 bytes before the address point.
 // LLVM-LABEL: define {{.*}} @_Z4mostP1B(
-// LLVM:         [[PTR:%.*]] = getelementptr{{( inbounds)?}} {{i8|i32}}, ptr %{{.*}}, {{i64 -8|i32 -2}}
+// LLVM:         [[PTR:%.*]] = getelementptr inbounds {{i8|i32}}, ptr %{{.*}}, {{i64 -8|i32 -2}}
 // LLVM:         load i32, ptr [[PTR]]
 // CIR-LABEL: cir.func {{.*}}@_Z4mostP1B(
 // CIR:         %[[VPTR:.*]] = cir.load {{.*}} : !cir.ptr<!cir.vptr>, !cir.vptr
-// CIR:         cir.vtable.get_offset %[[VPTR]][-2] : !cir.vptr -> !s64i
+// CIR:         cir.vtable.get_offset inbounds %[[VPTR]][-2] : !cir.vptr -> !s64i
 void *most(B *b) { return dynamic_cast<void *>(b); }
 
 // LLVM-LABEL: define {{.*}} @_Z2dcP1B(
