@@ -62,23 +62,11 @@ contains
     integer :: z(dim2_assumed + 3.7:)
   end subroutine
 
-  ! Assumed-shape-bounds has a single (lower) bound, so the explicit-shape
-  ! scenario that motivates droppedBoundsToCheck_ cannot arise here: there, a
-  ! zero-size bounds array makes the entity scalar and the *other*, scalar bound
-  ! -- which would have broadcast across the dimensions -- is dropped and must
-  ! still be validated, e.g. `array([integer::] : someScalar)` drops someScalar.
-  ! With only one bound there is no such bound to drop.  What can still leave a
-  ! bound expression out of the shape yet requiring validation is:
-  !   - a zero-size bounds array makes the entity a scalar (rank 0), so the lone
-  !     lower-bound expression is not part of any shape.  Its value is trivially
-  !     the empty array, but the expression itself -- e.g. an impure function
-  !     reference -- is still checked (droppedBoundsToCheck_); or
-  !   - an entity-decl's own array-spec overrides a DIMENSION attribute, so the
-  !     attribute's bound expressions are not in the shape but are still checked
-  !     (overriddenAttrArraySpecBounds).  This override path is not specific to
-  !     assumed bounds -- whether the overridden DIMENSION uses rank-1 array
-  !     bounds (RankOneBoundElement) or not is irrelevant.
-  subroutine dropped_bounds(c)
+  ! A bounds expression that is left out of the shape is still a specification
+  ! expression and must be validated: the lone lower-bounds array of a
+  ! zero-size (scalar) declaration, and the bounds of a DIMENSION attribute
+  ! that an entity-decl's own array-spec overrides.
+  subroutine dropped_bounds(c, g)
     use impure_bounds
     ! Zero-size bounds array -> scalar; the lower-bound expression (not its
     ! trivial empty-array value) is validated, catching the impure reference.
@@ -95,6 +83,136 @@ contains
     ! invalid DIMENSION bound.
     !ERROR: Invalid specification expression: reference to impure function 'impf'
     real, dimension(impf():) :: d([1,2,3]:[2,3,4])
+    ! The DIMENSION attribute applies to every entity-decl in the statement, so
+    ! its bounds are validated once per entity, overridden or not.
+    !ERROR: Invalid specification expression: reference to impure function 'impurezerosize'
+    !ERROR: Invalid specification expression: reference to impure function 'impurezerosize'
+    real, dimension(impureZeroSize():) :: e(5), f
+    !ERROR: Invalid specification expression: reference to impure function 'impf'
+    real, dimension([impf(), 2]:) :: g
+    ! A zero-size (scalar) entity-decl array-spec also overrides the DIMENSION
+    ! attribute, whose bounds must still be validated.
+    !ERROR: Invalid specification expression: reference to impure function 'impf'
+    real, dimension(impf():5) :: h([integer::]:)
+    ! A duplicate DIMENSION attribute is an error even when one of them is a
+    ! zero-size bounds array, which declares a scalar and so leaves the
+    ! statement-level array-spec empty.
+    !ERROR: Attribute 'DIMENSION' cannot be used more than once
+    real, dimension([integer::]:), dimension(3) :: i
+    !ERROR: Attribute 'DIMENSION' cannot be used more than once
+    real, dimension(3), dimension([integer::]:) :: j([integer::]:)
+  end subroutine
+
+  ! The bounds of a zero-size (scalar) declaration are validated during
+  ! declaration checking, when the scope is complete, not during name
+  ! resolution: the later DATA statement makes 'kk' saved and initialized, and
+  ! the zero-size case reports the same warning as the ordinary case.
+  subroutine timing(zero, nonzero)
+    integer :: kk(2)
+    !PORTABILITY: specification expression refers to local object 'kk' (initialized and saved) [-Wsaved-local-in-spec-expr]
+    integer :: zero(kk(1:0):)
+    !PORTABILITY: specification expression refers to local object 'kk' (initialized and saved) [-Wsaved-local-in-spec-expr]
+    integer :: nonzero(kk:)
+    data kk / 5, 6 /
+  end subroutine
+
+  ! Array constructors produce rank-1 arrays, even when nested or built with an
+  ! implied DO, so none of these is an error.  The references check the ranks.
+  subroutine array_flatten(int, fff, ff, arr)
+    integer, intent(in) :: int
+    integer :: fff([int, int]:)
+    integer :: ff([[int, [int, int]]]:)
+    integer :: arr([(int+i, integer(8) :: i=1_8, 2_8)]:)
+    fff(1, 1) = ff(1, 1, 1) + arr(1, 1)
+  end subroutine
+
+  ! The rank-1 lower bounds may also come from a DIMENSION attribute or
+  ! statement.  The references check the ranks.
+  subroutine dimension_forms(n, a, b, c)
+    integer, intent(in) :: n(2)
+    real, dimension(n:) :: a, b
+    real :: c
+    dimension c(n:)
+    a(n(1), n(2)) = b(n(1), n(2)) + c(n(1), n(2))
+  end subroutine
+
+  ! The size of the bounds array must be constant, whatever makes it vary.
+  subroutine nonconstant_size(n, bounds, rank_bounds, arr, arr2, arr3, arr4, arr5)
+    integer, intent(in) :: n, bounds(:), rank_bounds(..)
+    integer, parameter :: p(3) = [1, 2, 3]
+    integer :: bounds2(n)
+    !ERROR: Rank-1 integer array used as lower bounds in DECLARATION must have constant size
+    integer :: arr(bounds:)
+    !ERROR: Rank-1 integer array used as lower bounds in DECLARATION must have constant size
+    integer :: arr2(bounds2:)
+    !ERROR: Rank-1 integer array used as lower bounds in DECLARATION must have constant size
+    integer :: arr3(rank_bounds:)
+    ! A nonconstant upper bound or stride of an array section makes its size
+    ! nonconstant.
+    !ERROR: Rank-1 integer array used as lower bounds in DECLARATION must have constant size
+    integer :: arr4(p(1:n:1):)
+    !ERROR: Rank-1 integer array used as lower bounds in DECLARATION must have constant size
+    integer :: arr5(p(1:1:n):)
+  end subroutine
+
+  ! The Integer<> type wrapper reports a non-INTEGER bounds array without
+  ! aborting.
+  subroutine type_errors(a2, a3, a5, a8, t1, t2)
+    character(2), parameter :: ccc(2) = ["ab", "cd"]
+    !ERROR: Must have INTEGER type, but is CHARACTER(KIND=1,LEN=2_8)
+    integer :: a2(["ab", "cd"]:)
+    !ERROR: Must have INTEGER type, but is CHARACTER(KIND=1,LEN=2_8)
+    integer :: a3(ccc:)
+    !ERROR: Must have INTEGER type, but is LOGICAL(4)
+    integer :: a5([.true., .false.]:)
+    !ERROR: No explicit type declared for 'undef'
+    integer :: a8([1, undef]:)
+    ! A comma-separated list is an assumed-shape-spec-list and is not rewritten
+    ! to an assumed-shape-bounds-spec: each lower bound must be scalar.
+    !ERROR: Must be a scalar value, but is a rank-1 array
+    !ERROR: Must be a scalar value, but is a rank-1 array
+    integer :: t1([1, 2]:, [3, 4]:)
+    !ERROR: Must be a scalar value, but is a rank-1 array
+    integer :: t2([1, 2]:, 3:)
+  end subroutine
+
+  ! An array declared with rank-1 lower bounds is an assumed-shape array and is
+  ! subject to the usual restrictions on one.
+  subroutine not_dummy()
+    !ERROR: Assumed-shape array 'local' must be a dummy argument
+    integer :: local([1, 2]:)
+    !ERROR: Allocatable array 'al' must have deferred shape or assumed rank
+    integer, allocatable :: al([1, 2]:)
+    !ERROR: Array pointer 'pt' must have deferred shape or assumed rank
+    integer, pointer :: pt([1, 2]:)
+  end subroutine
+
+  ! The rank-1 lower bounds give the array its rank, so an inquiry on it is
+  ! validated by the ordinary DIM-range check, including a DIM that overflows
+  ! signed 32-bit.  The base here (merge() with a LOGICAL mask) does not reduce
+  ! to a per-element scalar, so each lower bound stays a rank-1 bound element.
+  subroutine dim_checked(n, m, c, a)
+    integer, intent(in) :: n(2), m(2)
+    logical, intent(in) :: c(2)
+    real :: a(merge(n, m, c):)
+    !ERROR: DIM=9 dimension is out of range for rank-2 array
+    print *, size(a, 9)
+    !ERROR: DIM=2147483648 dimension is out of range for rank-2 array
+    print *, lbound(a, 2147483648_8)
+    !ERROR: DIM=0 dimension must be positive
+    print *, ubound(a, 0)
+  end subroutine
+
+  ! A constant bounds array is folded into per-dimension constant lower bounds
+  ! at declaration, so a lower bound of 1 is recognized regardless of the
+  ! (unknown) extent and LBOUND is a constant expression exactly as for a(1:,1:)
+  ! (a kind of -1 would be rejected).
+  subroutine lbound_constant_base(a, b)
+    integer, parameter :: ones(2) = 1
+    real :: a(ones:), b([1, 1]:)
+    integer, parameter :: la = lbound(a, 1), lb2 = lbound(b, 2)
+    integer(kind=merge(4, -1, la == 1 .and. lb2 == 1)) :: ok
+    ok = 0
   end subroutine
 
   ! USE-associated rank-1 integer parameter array as assumed-shape lower bounds.

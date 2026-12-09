@@ -265,11 +265,12 @@ static bool IsBlockData(const Symbol &symbol) {
   return symbol.scope() && IsBlockData(*symbol.scope());
 }
 
-// Was this entity declared with an explicit-shape-bounds-spec (F2023 R818),
-// i.e. a rank-1 integer array as its bounds?  Name resolution marks the
-// resulting shape (a constant bounds array is folded into ordinary
-// per-dimension bounds, so the bounds themselves need not show it); a
-// zero-size base yields a scalar whose bounds were stashed for checking.
+// Was this entity declared with an explicit-shape-bounds-spec (F2023 R818) or
+// an assumed-shape-bounds-spec, i.e. a rank-1 integer array as its bounds?
+// Name resolution marks the resulting shape (a constant bounds array is folded
+// into ordinary per-dimension bounds, so the bounds themselves need not show
+// it); a zero-size base yields a scalar whose bounds were stashed for
+// checking.
 static bool HasRankOneBounds(const ObjectEntityDetails &details) {
   return details.shape().isFromRankOneBounds() ||
       !details.droppedBoundsToCheck().empty();

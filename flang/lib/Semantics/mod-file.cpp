@@ -1208,13 +1208,14 @@ static void CheckWritableType(const DeclTypeSpec &type) {
 }
 
 // Writes one side (lower or upper) of a shape declared with a rank-1 bounds
-// array (ArraySpec::isFromRankOneBounds()) in the form it was declared.  A
-// side written as a scalar was broadcast to every dimension and is written
-// back as that scalar.  A side written as a rank-1 array is written back
-// whole: a non-constant base survives as a RankOneBoundElement in every
-// dimension and is written as that base; a constant base was folded into
-// per-dimension constants at declaration and is re-synthesized as a constant
-// array.
+// array (ArraySpec::isFromRankOneBounds()) in the form it was declared.  The
+// assumed upper bounds of an assumed-shape array are not written; the caller
+// supplies the colon.  A side written as a scalar was broadcast to every
+// dimension and is written back as that scalar.  A side written as a rank-1
+// array is written back whole: a non-constant base survives as a
+// RankOneBoundElement in every dimension and is written as that base; a
+// constant base was folded into per-dimension constants at declaration and is
+// re-synthesized as a constant array.
 static void PutRankOneBoundSide(
     llvm::raw_ostream &os, const ArraySpec &shape, bool upper) {
   auto boundOf{[upper](const ShapeSpec &spec) -> const Bound & {
@@ -1256,7 +1257,8 @@ void PutShape(
     os << open;
     if (shape.isFromRankOneBounds()) {
       // Rank-1 bounds: emit each side whole so the mod file round-trips
-      // through the parser as an ExplicitShapeBoundsSpec.
+      // through the parser as an ExplicitShapeBoundsSpec or
+      // AssumedShapeBoundsSpec.
       PutRankOneBoundSide(os, shape, /*upper=*/false);
       os << ':';
       PutRankOneBoundSide(os, shape, /*upper=*/true);

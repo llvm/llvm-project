@@ -255,10 +255,11 @@ struct ArraySpec : public std::vector<ShapeSpec> {
   inline bool CanBeAssumedSize() const;
   inline bool IsAssumedRank() const;
   // Which bounds of this shape were declared with a rank-1 integer array
-  // (F2023 R818 explicit-shape-bounds-spec)?  A constant bounds array is
-  // folded into ordinary per-dimension bounds, so the spec itself no longer
-  // shows it; the module file writer uses this to write the declared
-  // whole-array form back out.
+  // (F2023 R818 explicit-shape-bounds-spec, or the lower bounds of an
+  // assumed-shape-bounds-spec)?  A constant bounds array is folded into
+  // ordinary per-dimension bounds, so the spec itself no longer shows it; the
+  // module file writer uses this to write the declared whole-array form back
+  // out.
   bool isFromRankOneBounds() const {
     return lboundIsRankOne_ || uboundIsRankOne_;
   }

@@ -191,9 +191,10 @@ public:
   ArraySpec AnalyzeDeferredShapeSpecList(const parser::DeferredShapeSpecList &);
   ArraySpec Analyze(const parser::ComponentArraySpec &);
   ArraySpec Analyze(const parser::CoarraySpec &);
-  // Bounds of a zero-size explicit-shape bounds array (F2023).  The entity is
-  // scalar, so these are dropped from the shape, but they remain specification
-  // expressions to be validated during declaration checking.
+  // Bounds of a zero-size explicit-shape or assumed-shape bounds array
+  // (F2023).  The entity is scalar, so these are dropped from the shape, but
+  // they remain specification expressions to be validated during declaration
+  // checking.
   std::vector<Bound> TakeDroppedBoundsToCheck() {
     return std::move(droppedBoundsToCheck_);
   }
@@ -201,8 +202,9 @@ public:
 private:
   SemanticsContext &context_;
   ArraySpec arraySpec_;
-  // Set when an explicit-shape-bounds-spec with a zero-size bounds array
-  // legitimately produces a scalar (rank 0), leaving arraySpec_ empty.
+  // Set when an explicit-shape-bounds-spec or assumed-shape-bounds-spec with a
+  // zero-size bounds array legitimately produces a scalar (rank 0), leaving
+  // arraySpec_ empty.
   bool zeroRankExplicitBounds_{false};
   // Bounds dropped from a scalar (zero-size bounds array) declaration's shape,
   // retained as specification expressions to be validated during declaration
@@ -381,10 +383,11 @@ ArraySpec ArraySpecAnalyzer::Analyze(const parser::ArraySpec &x) {
                     [&](const auto &y) { Analyze(y); },
                 },
       x.u);
-  // arraySpec_ may legitimately be empty when an explicit-shape-bounds-spec
-  // has a zero-size bounds array, which declares a scalar (rank 0).  It may
-  // also be empty on an error path, where a fatal diagnostic has already been
-  // emitted and we are only continuing far enough to surface it.
+  // arraySpec_ may legitimately be empty when an explicit-shape-bounds-spec or
+  // assumed-shape-bounds-spec has a zero-size bounds array, which declares a
+  // scalar (rank 0).  It may also be empty on an error path, where a fatal
+  // diagnostic has already been emitted and we are only continuing far enough
+  // to surface it.
   CHECK(context_.AnyFatalError() || !arraySpec_.empty() ||
       zeroRankExplicitBounds_);
   return arraySpec_;
@@ -410,12 +413,28 @@ ArraySpec ArraySpecAnalyzer::Analyze(const parser::CoarraySpec &x) {
   return arraySpec_;
 }
 
+// Element [dim] (zero-based) of a rank-1 bounds array, as the scalar bound of
+// that dimension.  A base that folded to a constant array yields that
+// dimension's constant, exactly as if dims(1),dims(2),... had been written, so
+// every consumer sees an ordinary scalar bound (EQUIVALENCE offsets,
+// LBOUND/UBOUND folding, static-shape lowering).  A non-constant base is
+// wrapped in a scalar RankOneBoundElement that extracts element [dim]; that
+// wrapper is intentionally left unfolded so the mod-file writer can round-trip
+// the original whole-array bound.
+static SubscriptIntExpr RankOneBoundsElement(
+    const SubscriptIntExpr &base, int dim) {
+  if (const auto *constant{
+          evaluate::UnwrapConstantValue<evaluate::SubscriptInteger>(base)}) {
+    return evaluate::MakeSubscriptIntExpr(constant->values().at(dim));
+  }
+  return SubscriptIntExpr{
+      evaluate::RankOneBoundElement{common::Clone(base), dim}};
+}
+
 void ArraySpecAnalyzer::Analyze(const parser::AssumedShapeBoundsSpec &x) {
   // The lone explicit-bounds-expr gives the lower bounds of an assumed-shape
-  // array; its constant extent determines the rank (F2023).  Each dimension's
-  // lower bound is a scalar RankOneBoundElement extracting element [dim] from
-  // the rank-1 expression, so downstream consumers see scalar bounds.  A
-  // zero-size array yields rank 0, i.e. the entity is scalar.
+  // array; its constant extent determines the rank (F2023).  A zero-size array
+  // yields rank 0, i.e. the entity is scalar.
   const parser::IntExpr &lowerBound{x.v};
   MaybeExpr expr{AnalyzeExpr(context_, lowerBound)};
   // Analyzing the parser::Integer<> wrapper enforces the INTEGER type
@@ -439,7 +458,7 @@ void ArraySpecAnalyzer::Analyze(const parser::AssumedShapeBoundsSpec &x) {
   CHECK(someInt);
   auto asSI{evaluate::Fold(context_.foldingContext(),
       evaluate::ConvertToType<evaluate::SubscriptInteger>(
-          common::Clone(*someInt)))};
+          evaluate::SubscriptIntegerKind, common::Clone(*someInt)))};
   auto extents{evaluate::GetConstantExtents(context_.foldingContext(), folded)};
   if (!extents) {
     context_.Say(parser::FindSourceLocation(lowerBound),
@@ -468,9 +487,13 @@ void ArraySpecAnalyzer::Analyze(const parser::AssumedShapeBoundsSpec &x) {
         Bound{MaybeSubscriptIntExpr{std::move(asSI)}});
     return;
   }
-  for (int dim = 0; dim < static_cast<int>(numDims); ++dim) {
-    arraySpec_.push_back(ShapeSpec::MakeAssumedShape(Bound{SubscriptIntExpr{
-        evaluate::RankOneBoundElement{common::Clone(asSI), dim}}}));
+  // Emit one assumed-shape ShapeSpec per dimension, and record that the lower
+  // bounds were written as a rank-1 array so the mod-file writer can reproduce
+  // the declared form even when a constant base has been folded away.
+  arraySpec_.set_rankOneBounds(/*lower=*/true, /*upper=*/false);
+  for (int dim{0}; dim < static_cast<int>(numDims); ++dim) {
+    arraySpec_.push_back(ShapeSpec::MakeAssumedShape(
+        Bound{MaybeSubscriptIntExpr{RankOneBoundsElement(asSI, dim)}}));
   }
 }
 
@@ -615,30 +638,17 @@ void ArraySpecAnalyzer::Analyze(const parser::ExplicitShapeBoundsSpec &x) {
     CHECK(context_.AnyFatalError());
     return;
   }
-  // For rank-1 bounds, emit N ShapeSpecs.  A bound whose rank-1 base folded
-  // to a constant array is stored as that dimension's constant element,
-  // exactly as if written dims(1),dims(2),...: every consumer then sees an
-  // ordinary explicit-shape bound (EQUIVALENCE offsets, LBOUND/UBOUND folding,
-  // static-shape lowering).  A non-constant base is wrapped in a scalar
-  // RankOneBoundElement that extracts element [dim]; that wrapper is
-  // intentionally left unfolded so the mod-file writer can round-trip the
-  // original whole-array bound.  The shape records which side(s) were written
-  // as a rank-1 array so the writer can reproduce the declared form even when
-  // a constant base has been folded away.
+  // For rank-1 bounds, emit N ShapeSpecs, each holding element [dim] of the
+  // bounds array (see RankOneBoundsElement()).  The shape records which
+  // side(s) were written as a rank-1 array so the mod-file writer can
+  // reproduce the declared form even when a constant base has been folded
+  // away.
   auto isRankOne{[](const Bound &bound) {
     const auto &expr{bound.GetExplicit()};
     return expr && expr->Rank() > 0;
   }};
   arraySpec_.set_rankOneBounds(
       result->lbound && isRankOne(*result->lbound), isRankOne(result->ubound));
-  auto elementOf{[](const SubscriptIntExpr &base, int dim) {
-    if (const auto *constant{
-            evaluate::UnwrapConstantValue<evaluate::SubscriptInteger>(base)}) {
-      return evaluate::MakeSubscriptIntExpr(constant->values().at(dim));
-    }
-    return SubscriptIntExpr{
-        evaluate::RankOneBoundElement{common::Clone(base), dim}};
-  }};
   int numDims = static_cast<int>(result->numDims);
   if (numDims == 0) {
     // A zero-size bounds array declares a scalar (rank 0); leave arraySpec_
@@ -658,7 +668,7 @@ void ArraySpecAnalyzer::Analyze(const parser::ExplicitShapeBoundsSpec &x) {
     MaybeSubscriptIntExpr ubExpr;
     if (auto &ubOrig = result->ubound.GetExplicit()) {
       if (ubOrig->Rank() > 0) {
-        ubExpr = elementOf(*ubOrig, dim);
+        ubExpr = RankOneBoundsElement(*ubOrig, dim);
       } else {
         ubExpr = common::Clone(*ubOrig);
       }
@@ -668,7 +678,7 @@ void ArraySpecAnalyzer::Analyze(const parser::ExplicitShapeBoundsSpec &x) {
     if (result->lbound) {
       if (auto &lbOrig = result->lbound->GetExplicit()) {
         if (lbOrig->Rank() > 0) {
-          lbExpr = elementOf(*lbOrig, dim);
+          lbExpr = RankOneBoundsElement(*lbOrig, dim);
         } else {
           lbExpr = common::Clone(*lbOrig);
         }

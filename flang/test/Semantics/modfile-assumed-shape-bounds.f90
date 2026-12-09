@@ -2,41 +2,20 @@
 ! Test mod-file generation for F2023 assumed-shape lower bounds using rank-1
 ! integer arrays (AssumedShapeBoundsSpec / RankOneBoundElement).
 !
-! An assumed-shape array has ONLY a lower bound; the upper bound is assumed
-! (rendered as a bare `:`). Each dimension's bound IS stored as a
-! RankOneBoundElement, exactly as for explicit-shape -- a symbol dump renders
-! them as `__builtin_rank1_bound_element(...,dim=N):` per dimension (see
-! rank1-bound-element-symbols.f90). What is specific to the MOD FILE is that
-! PutShape/HasRankOneBound recover the ROBE's whole base expression and write
-! that instead (e.g. `a(__builtin_int(lbs,kind=8):)`), so the synthetic
-! spelling never reaches a mod file for an assumed-shape array.
+! An assumed-shape array has only lower bounds; its upper bounds are assumed
+! and written as a bare `:`.  A constant bounds array is folded into
+! per-dimension constant lower bounds when the entity is declared; a
+! non-constant one is stored per dimension as a RankOneBoundElement.  Either
+! way the writer writes the declared whole-array form back (`a(base:)`), so the
+! declaration is read back as an AssumedShapeBoundsSpec and the synthetic %ROBE
+! debug spelling never reaches a mod file.
 !
-! That is a structural guarantee, not an accident of the cases below. The
-! synthetic spelling reaches a mod file only when a LONE ROBE is formed as some
-! other entity's bound and cannot be reduced -- for explicit-shape that happens
-! via `ubound(a,dim)`, which folds to the stored per-dimension ROBE (see
-! mmergefallback in modfile-explicit-shape-bounds.f90). Assumed-shape has no
-! such path: `lbound(a,dim)` never folds to a ROBE, because the dimension can
-! never be proven nonempty (the upper bound is always `:`), so GetLBOUND
-! declines and the inquiry stays live. The exact analog of mmergefallback --
-! an irreducible `merge(n,m,c)` base plus `b(lbound(a,2))` -- emits zero
-! occurrences of the synthetic spelling.
-!
-! A subsequent `lbound(a,dim)` inquiry on such an array is a separate matter
-! from how `a` itself is declared: it stays as a live `lbound()` inquiry (see
-! module mlbinquiry) UNLESS the declared lower bound happens to be the
-! compile-time constant 1 in that dimension, in which case it folds to `1`
-! regardless of extent -- LBOUND is always 1 on an empty dimension anyway, so
-! substituting the declared value 1 is safe even without proving the dimension
-! nonempty (see module mlbconstfold). This mirrors the per-dimension scalar
-! lower-bound spelling (`a(lbs(1):, lbs(2):)`), which folds the same way; the
-! rank-1 array spelling doesn't fold any less than that, it just needs the
-! folding to happen when `lbound()` is queried rather than when `a` itself is
-! declared, since the per-dimension RankOneBoundElement is deliberately left
-! unfolded at declaration time (mod-file printing above depends on finding it
-! intact). Coverage here therefore focuses on the variety of base-expression
-! forms that can appear in the lower-bound position and how each round-trips
-! through the mod file.
+! No inquiry on such an array carries a raw element into another entity's
+! declaration either: the upper bounds are assumed, so UBOUND, SIZE and SHAPE
+! come from the descriptor, and LBOUND(a,dim) folds only when the declared
+! lower bound is the constant 1.  LBOUND is 1 for an empty dimension and an
+! assumed-shape dimension can never be proven nonempty, so any other lower
+! bound leaves the inquiry intact.
 
 ! Rank-1 dummy as assumed-shape lower bounds
 module m1
@@ -313,6 +292,119 @@ end module
 !end
 !end
 
+! Zero-size bounds array in an entity-decl declares a scalar, overriding the
+! DIMENSION attribute's array-spec.
+module mzero
+contains
+  subroutine s(z)
+    integer, dimension(5) :: z([integer ::]:)
+  end subroutine
+end module
+
+!Expect: mzero.mod
+!module mzero
+!contains
+!subroutine s(z)
+!integer(4)::z
+!end
+!end
+
+! The lower bounds may come from a DIMENSION attribute, shared by every
+! entity-decl, or from a DIMENSION statement.
+module mdimattr
+contains
+  subroutine s(n, a, b, c)
+    integer, intent(in) :: n(2)
+    real, dimension(n:) :: a, b
+    real :: c
+    dimension c([3, 4]:)
+  end subroutine
+end module
+
+!Expect: mdimattr.mod
+!module mdimattr
+!contains
+!subroutine s(n,a,b,c)
+!integer(4),intent(in)::n(1_8:2_8)
+!real(4)::a(__builtin_int(n,kind=8):)
+!real(4)::b(__builtin_int(n,kind=8):)
+!real(4)::c([INTEGER(8)::3_8,4_8]:)
+!end
+!end
+
+! A PARAMETER base is folded and written back as a constant array; a module
+! variable or a dummy base is written back as the base itself.
+module mfold
+  integer, parameter :: lbs_fold(2) = [0, 3]
+  integer :: lbs(2) = [0, 3]
+contains
+  subroutine s(n, a_fold, a_modvar, a_dummy)
+    integer, intent(in) :: n(2)
+    real, intent(inout) :: a_fold(lbs_fold:)
+    real, intent(inout) :: a_modvar(lbs:)
+    real, intent(inout) :: a_dummy(n:)
+  end subroutine
+end module
+
+!Expect: mfold.mod
+!module mfold
+!integer(4),parameter::lbs_fold(1_8:2_8)=[INTEGER(4)::0_4,3_4]
+!integer(4)::lbs(1_8:2_8)
+!contains
+!subroutine s(n,a_fold,a_modvar,a_dummy)
+!integer(4),intent(in)::n(1_8:2_8)
+!real(4),intent(inout)::a_fold([INTEGER(8)::0_8,3_8]:)
+!real(4),intent(inout)::a_modvar(__builtin_int(lbs,kind=8):)
+!real(4),intent(inout)::a_dummy(__builtin_int(n,kind=8):)
+!end
+!end
+
+! A polymorphic dummy and an unlimited polymorphic dummy.
+module mpoly
+  type t
+    integer :: lb(2)
+  end type
+contains
+  subroutine s(x, a, u)
+    type(t), intent(in) :: x
+    class(t), intent(in) :: a(x%lb:)
+    class(*), intent(in) :: u(x%lb+1:)
+  end subroutine
+end module
+
+!Expect: mpoly.mod
+!module mpoly
+!type::t
+!integer(4)::lb(1_8:2_8)
+!end type
+!contains
+!subroutine s(x,a,u)
+!type(t),intent(in)::x
+!class(t),intent(in)::a(__builtin_int(x%lb,kind=8):)
+!class(*),intent(in)::u(__builtin_int(x%lb+1_4,kind=8):)
+!end
+!end
+
+! An interface body.
+module miface
+  interface
+    subroutine ext(n, a)
+      integer, intent(in) :: n(3)
+      real :: a(n:)
+    end subroutine
+  end interface
+end module
+
+!Expect: miface.mod
+!module miface
+!interface
+!subroutine ext(n,a)
+!integer(4),intent(in)::n(1_8:3_8)
+!real(4)::a(__builtin_int(n,kind=8):)
+!end
+!end interface
+!end
+
 ! Inquiry-valued base, constant: lbound() WITHOUT dim= is rank-1, so it is a
 ! bounds base (with dim= it would be scalar, i.e. an ordinary lower-bound-spec
 ! that never reaches this feature at all).  Here it folds to the constant [1],
@@ -361,10 +453,9 @@ end module
 !end
 !end
 
-! An inquiry into the assumed-shape lower bound: lbound(a,dim) does NOT fold to
-! a single RankOneBoundElement (contrast explicit-shape ubound, which does). It
-! stays as the `lbound()` inquiry, so no `__builtin_rank1_bound_element(...)`
-! spelling is ever produced for an assumed-shape array.
+! An inquiry into a non-constant assumed-shape lower bound: lbound(a,dim) stays
+! an inquiry, so no raw rank-1 bound element is embedded in b's bound (contrast
+! ubound() of an explicit-shape array, which folds to the declared bound).
 module mlbinquiry
 contains
   subroutine s(lbs, a, b)
@@ -385,46 +476,21 @@ end module
 !end
 !end
 
-! Same shape of inquiry as mlbinquiry, but the rank-1 base is a PARAMETER
-! (compile-time constant), and its first element is 1. lbound(a,1) folds to
-! 1 per-dimension, same as the per-dimension scalar spelling
-! a(lbs(1):, lbs(2):) would; lbound(a,2) does not fold, since 5 is not
-! provably nonempty (assumed-shape never has a static upper bound to check).
+! The same inquiries with a PARAMETER (compile-time constant) base whose first
+! element is 1.  The constant base is folded into per-dimension constant lower
+! bounds at declaration, so lbound(a,1) folds to 1 exactly as it would for
+! a(1:,5:).  lbound(a,2) does not fold: the dimension cannot be proven nonempty
+! and LBOUND is 1, not 5, for an empty dimension.
 !
-! b and c declare the SAME two lower bounds by the two different routes, and
-! agree on which of them folds:
-!   b -- two scalar lower-bound-specs, so plain AssumedShapeSpec, no ROBE.
-!        Each dimension is printed separately: `1_8:` and `lbound(a,2):`.
-!   c -- one rank-1 array constructor, so AssumedShapeBoundsSpec/ROBE.
-!        HasRankOneBound fires and the WHOLE base is printed once, with the
-!        per-element fold already baked in: `[1_8,lbound(a,2)]:`.
-! The constructor is mixed -- element 1 folded to a constant, element 2 stayed
-! a live inquiry -- because Analyze(AssumedShapeBoundsSpec&) folds the base as
-! a whole before wrapping each dimension in a RankOneBoundElement. So the
-! mod-file spelling differs between b and c even though the bounds agree.
+! b and c declare the same two lower bounds by the two routes and agree on
+! which of them folds.  b is an assumed-shape-spec-list, written one dimension
+! at a time.  c is a rank-1 array constructor, written back whole with the
+! folded element in place.
 !
-! d says the same thing again as a whole-array inquiry, and folds LESS than c
-! does, for a reason worth pinning: GetLBOUNDs resolves dim 1 (to 1) but not
-! dim 2, and AsExtentArrayExpr is all-or-nothing -- one unresolved dimension
-! discards the whole array -- so lbound(a) does not fold at all, where c's
-! explicitly element-wise spelling folded the element it could. d is also the
-! strongest negative control in this file for the guarantee described at the
-! top: LBOUND with no DIM= is an inquiry, not an elemental intrinsic, so
-! ExtractRankOneElement rejects it at its "transformational intrinsic" fallback
-! and the RankOneBoundElement is genuinely irreducible -- a symbol dump shows
-! it surviving as __builtin_rank1_bound_element(...lbound(a)...,dim=N). It
-! still reaches the mod file as the plain base expression. (mmergefallback
-! below fails reduction differently: merge() IS elemental, and is rejected only
-! for its LOGICAL argument.)
-!
-! e is d's positive counterpart, and shows the all-or-nothing threshold from
-! the other side: a2's bounds are all 1, so GetLBOUNDs resolves EVERY dimension
-! and AsExtentArrayExpr succeeds, folding lbound(a2) the whole way down to
-! [1_8,1_8]. Nothing about the base expression differs between d and e -- both
-! are a bare whole-array lbound() -- only whether every dimension happened to
-! be foldable. e is also the sharpest regression test here for folding the
-! RankOneBoundElement at the point of the lbound() query: without that, no
-! dimension folds, AsExtentArrayExpr bails, and e would render like d does.
+! d is the whole-array inquiry.  Without DIM= every dimension must fold for
+! the result to fold, so lbound(a) stays an inquiry and is written back as the
+! base.  e is its counterpart: every lower bound of a2 is 1, so lbound(a2)
+! folds to [1,1].
 module mlbconstfold
 contains
   subroutine s(a, a2, b, c, d, e)
@@ -453,14 +519,11 @@ end module
 !end
 !end
 
-! Direct analog of mmergefallback in modfile-explicit-shape-bounds.f90, which
-! is the case where explicit-shape DOES emit the synthetic
-! `__builtin_rank1_bound_element(...)` spelling into a mod file: an irreducible
-! base (elemental merge() with a LOGICAL mask, which the reduction helper does
-! not recurse into) plus a bound inquiry on the resulting array. Assumed-shape
-! has no corresponding path -- lbound(a,2) does not fold to a lone ROBE, it
-! stays a live inquiry -- so no synthetic spelling is emitted here. This is the
-! negative control for the structural guarantee described at the top.
+! An irreducible base (elemental merge() with a LOGICAL mask, which element
+! extraction does not distribute into) plus a bound inquiry on the resulting
+! array.  For an explicit-shape array, ubound(a,2) folds to the surviving
+! element (see mmergefallback in modfile-explicit-shape-bounds.f90); here
+! lbound(a,2) stays an inquiry.
 module mmergefallback
 contains
   subroutine s(n, m, c, a, b)
@@ -481,5 +544,190 @@ end module
 !logical(4),intent(in)::c(1_8:2_8)
 !real(4)::a(__builtin_int(merge(n,m,c),kind=8):)
 !real(4)::b(__builtin_int(lbound(a,2_4),kind=8):)
+!end
+!end
+
+!===============================================================================
+! Inquiry functions WITHOUT a DIM argument
+!
+! lbound(a)/ubound(a) with no DIM are themselves rank-1 integer arrays, so they
+! are assumed-shape lower-bounds bases in their own right: b and d become rank-2
+! arrays.  Neither folds for a non-constant base, so each is written back as
+! the inquiry.  size(a) with no DIM is a scalar, so e is an ordinary rank-1
+! assumed-shape array with a plain scalar lower bound.
+!===============================================================================
+module mnodim
+contains
+  subroutine s(n, a, b, d, e)
+    integer, intent(in) :: n(2)
+    real :: a(n:)
+    real :: b(lbound(a):)
+    real :: d(ubound(a):)
+    real :: e(size(a):)
+  end subroutine
+end module
+
+!Expect: mnodim.mod
+!module mnodim
+!contains
+!subroutine s(n,a,b,d,e)
+!integer(4),intent(in)::n(1_8:2_8)
+!real(4)::a(__builtin_int(n,kind=8):)
+!real(4)::b(__builtin_int(lbound(a),kind=8):)
+!real(4)::d(__builtin_int(ubound(a),kind=8):)
+!real(4)::e(__builtin_int(__builtin_int(size(a,dim=1,kind=8)*size(a,dim=2,kind=8),kind=4),kind=8):)
+!end
+!end
+
+!===============================================================================
+! Extent-aggregating inquiries over an irreducible (merge) base
+!
+! The upper bounds of an assumed-shape array are assumed, so its extents come
+! from the descriptor and never embed the declared lower bounds: shape(a),
+! size(a), sizeof(a), and size(a,2) all fold to descriptor inquiries.
+! ubound(a,2) is lbound(a,2)+size(a,2)-1, and lbound(a,2) does not fold, so it
+! stays an inquiry.
+!===============================================================================
+module maggreg
+contains
+  subroutine s(n, m, c, a, bshape, bsizedim, bsize, bbytes, bub)
+    integer, intent(in) :: n(2), m(2)
+    logical, intent(in) :: c(2)
+    real :: a(merge(n, m, c):)
+    real :: bshape(shape(a))
+    real :: bsizedim(size(a, 2))
+    real :: bsize(size(a))
+    real :: bbytes(sizeof(a))
+    real :: bub(ubound(a, 2))
+  end subroutine
+end module
+
+!Expect: maggreg.mod
+!module maggreg
+!contains
+!subroutine s(n,m,c,a,bshape,bsizedim,bsize,bbytes,bub)
+!integer(4),intent(in)::n(1_8:2_8)
+!integer(4),intent(in)::m(1_8:2_8)
+!logical(4),intent(in)::c(1_8:2_8)
+!real(4)::a(__builtin_int(merge(n,m,c),kind=8):)
+!real(4)::bshape(1_8:[INTEGER(8)::size(a,dim=1,kind=8),size(a,dim=2,kind=8)])
+!real(4)::bsizedim(1_8:size(a,dim=2,kind=8))
+!real(4)::bsize(1_8:__builtin_int(__builtin_int(size(a,dim=1,kind=8)*size(a,dim=2,kind=8),kind=4),kind=8))
+!real(4)::bbytes(1_8:4_8*size(a,dim=1,kind=8)*size(a,dim=2,kind=8))
+!real(4)::bub(1_8:__builtin_int(ubound(a,2_4),kind=8))
+!end
+!end
+
+! With a constant base of all ones the lower bounds are known to be 1 whatever
+! the extents, so ubound(a,2) is size(a,2) and ubound(a) is shape(a).
+module maggregones
+contains
+  subroutine s(a, bub, bubs)
+    real :: a([1, 1]:)
+    real :: bub(ubound(a, 2))
+    real :: bubs(ubound(a))
+  end subroutine
+end module
+
+!Expect: maggregones.mod
+!module maggregones
+!contains
+!subroutine s(a,bub,bubs)
+!real(4)::a([INTEGER(8)::1_8,1_8]:)
+!real(4)::bub(1_8:size(a,dim=2,kind=8))
+!real(4)::bubs(1_8:[INTEGER(8)::size(a,dim=1,kind=8),size(a,dim=2,kind=8)])
+!end
+!end
+
+!===============================================================================
+! UBOUND through the shape-derived path, and array sections
+!
+! ubound(transpose(a),DIM) and ubound((a)) take their bounds from the operand's
+! shape, which for an assumed-shape array holds only descriptor inquiries.  A
+! section with an omitted lower subscript starts at the declared lower bound,
+! which is not known to be the actual one (the dimension may be empty), so
+! inquiries on it stay intact.
+!===============================================================================
+module mshapepath
+contains
+  subroutine s(n, m, c, a, b, d, e, f, g)
+    integer, intent(in) :: n(2), m(2)
+    logical, intent(in) :: c(2)
+    real :: a(merge(n, m, c):)
+    real :: b(ubound(transpose(a), 1))
+    real :: d(ubound((a)))
+    real :: e(size(a(:5, :5), 2))
+    real :: f(ubound(a(:5, :5), 2))
+    real :: g(shape(a(:5, :5)))
+  end subroutine
+end module
+
+!Expect: mshapepath.mod
+!module mshapepath
+!contains
+!subroutine s(n,m,c,a,b,d,e,f,g)
+!integer(4),intent(in)::n(1_8:2_8)
+!integer(4),intent(in)::m(1_8:2_8)
+!logical(4),intent(in)::c(1_8:2_8)
+!real(4)::a(__builtin_int(merge(n,m,c),kind=8):)
+!real(4)::b(1_8:size(a,dim=2,kind=8))
+!real(4)::d(1_8:[INTEGER(8)::size(a,dim=1,kind=8),size(a,dim=2,kind=8)])
+!real(4)::e(1_8:__builtin_int(size(a(:5_8:1_8,:5_8:1_8),2_4),kind=8))
+!real(4)::f(1_8:__builtin_int(ubound(a(:5_8:1_8,:5_8:1_8),2_4),kind=8))
+!real(4)::g(1_8:__builtin_int(shape(a(:5_8:1_8,:5_8:1_8)),kind=8))
+!end
+!end
+
+!===============================================================================
+! Character lengths through the same paths
+!
+! The writer checks every expression it prints, not only array bounds.
+!===============================================================================
+module mcharlen
+contains
+  subroutine s(l, a, c, c2, c3)
+    integer, intent(in) :: l(2)
+    real, intent(inout) :: a(merge(l, l, [.true., .true.]):)
+    character(len=ubound((a), 2)), intent(inout) :: c
+    character(len=size(a(:5, :5), 2)), intent(inout) :: c2
+    character(len=lbound(a, 2)), intent(inout) :: c3
+  end subroutine
+end module
+
+!Expect: mcharlen.mod
+!module mcharlen
+!contains
+!subroutine s(l,a,c,c2,c3)
+!integer(4),intent(in)::l(1_8:2_8)
+!real(4),intent(inout)::a(__builtin_int(merge(l,l,[LOGICAL(4)::.true._4,.true._4]),kind=8):)
+!character(__builtin_int(size(a,dim=2,kind=8),kind=4),1),intent(inout)::c
+!character(size(a(:5_8:1_8,:5_8:1_8),2_4),1),intent(inout)::c2
+!character(lbound(a,2_4),1),intent(inout)::c3
+!end
+!end
+
+!===============================================================================
+! A function result whose bounds inquire an assumed-shape dummy
+!===============================================================================
+module mfuncres
+contains
+  function f(n, m, c, a) result(r)
+    integer, intent(in) :: n(2), m(2)
+    logical, intent(in) :: c(2)
+    real, intent(in) :: a(merge(n, m, c):)
+    real :: r(size(a, 2), lbound(a, 1):ubound(a, 1))
+    r = 0.0
+  end function
+end module
+
+!Expect: mfuncres.mod
+!module mfuncres
+!contains
+!function f(n,m,c,a) result(r)
+!integer(4),intent(in)::n(1_8:2_8)
+!integer(4),intent(in)::m(1_8:2_8)
+!logical(4),intent(in)::c(1_8:2_8)
+!real(4),intent(in)::a(__builtin_int(merge(n,m,c),kind=8):)
+!real(4)::r(1_8:size(a,dim=2,kind=8),__builtin_int(lbound(a,1_4),kind=8):__builtin_int(ubound(a,1_4),kind=8))
 !end
 !end
