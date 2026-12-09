@@ -245,13 +245,12 @@ define i32 @test_usdot_v4i8_double(<4 x i8> %a, <4 x i8> %b, <4 x i8> %c, <4 x i
 ;
 ; CHECK-GI-LABEL: test_usdot_v4i8_double:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    movi d4, #0xff00ff00ff00ff
 ; CHECK-GI-NEXT:    shl v1.4h, v1.4h, #8
 ; CHECK-GI-NEXT:    shl v3.4h, v3.4h, #8
+; CHECK-GI-NEXT:    bic v0.4h, #255, lsl #8
+; CHECK-GI-NEXT:    bic v2.4h, #255, lsl #8
 ; CHECK-GI-NEXT:    sshr v1.4h, v1.4h, #8
 ; CHECK-GI-NEXT:    sshr v3.4h, v3.4h, #8
-; CHECK-GI-NEXT:    and v0.8b, v0.8b, v4.8b
-; CHECK-GI-NEXT:    and v2.8b, v2.8b, v4.8b
 ; CHECK-GI-NEXT:    smull v0.4s, v0.4h, v1.4h
 ; CHECK-GI-NEXT:    smull v1.4s, v2.4h, v3.4h
 ; CHECK-GI-NEXT:    addv s0, v0.4s
