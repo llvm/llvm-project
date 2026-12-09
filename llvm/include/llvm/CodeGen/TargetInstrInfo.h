@@ -2413,8 +2413,9 @@ public:
   }
 
   /// Partition blocks into groups whose tails may be shared. Unlisted blocks
-  /// belong to group zero. Group assignments must remain valid as tails are
-  /// shared, including when a block is split and both pieces inherit its group.
+  /// belong to group zero and may share tails with other blocks in group zero.
+  /// Group assignments must remain valid as tails are shared, including when a
+  /// block is split and both pieces inherit its group.
   virtual void getTailMergeBlockGroups(
       const MachineFunction &MF,
       DenseMap<const MachineBasicBlock *, unsigned> &Groups) const {}
