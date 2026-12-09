@@ -2,9 +2,9 @@
 ! user-written `!$omp target` region, when apart from the loop the region
 ! only contains variable declarations (and the code computing their shapes)
 ! and constants, and neither the loop's bounds nor the shapes of the arrays it
-! uses read memory. (A bound that reads memory, e.g. a mapped `n`, or an
-! explicit-shape array `a(n)` used by the loop, gets the `parallel do`
-! fallback; see in_target_fallback.f90.)
+! uses read memory other than the by-copy snapshots that carry the extents
+! of explicit-shape dummies. (A bound that reads memory, e.g. a mapped `n`,
+! gets the `parallel do` fallback; see in_target_fallback.f90.)
 !
 ! With -fdo-concurrent-to-openmp=device, the pass must not create a new
 ! (nested) omp.target. Instead it emits the `teams distribute parallel do`
@@ -118,12 +118,11 @@ end subroutine
 ! CHECK-NEXT:    } {omp.combined}
 
 ! Explicit-shape dummy array `b(n)` that the loop does not use: the extent `n`
-! is loaded in the target body only to build the shape of `b`'s declaration.
-! Nothing computed from it reaches omp.parallel, so the load may stay before
-! omp.teams and the loop gets the teams nest. (If the loop used `b`, the pass
-! would fall back to `parallel do`; see explicit_shape_const_bounds in
-! in_target_fallback.f90.) `n` itself is not mapped: the region does not refer
-! to it, and lowering passes the extent of `b` in as an implicit by-copy map.
+! is loaded in the target body only to build the shape of `b`'s declaration,
+! and the load stays before omp.teams. (The loop would get the teams nest
+! even if it used `b`; see explicit_shape_const_bounds.) `n` itself is not
+! mapped: the region does not refer to it, and lowering passes the extent of
+! `b` in as an implicit by-copy map.
 subroutine explicit_shape_unused_by_loop(a, b, n)
   implicit none
   integer :: n, i
@@ -152,6 +151,47 @@ end subroutine
 ! CHECK:               omp.distribute {
 ! CHECK-NEXT:            omp.wsloop {
 ! CHECK-NEXT:              omp.loop_nest (%{{.*}}) : index = (%[[LB]]) to (%[[UB]]) inclusive step (%[[ST]]) {
+! CHECK:           } {omp.combined}
+! CHECK:           omp.terminator
+! CHECK-NEXT:    } {omp.combined}
+
+
+! Explicit-shape dummy array with constant loop bounds, used by the loop. The
+! extent of `a` is loaded in the target body to build its declaration, which
+! stays before omp.teams. `n` is not mapped, as a user would write it: the
+! region does not refer to `n`. Lowering passes the extent (the value of `n`
+! taken on entry to the subroutine) into the region as an implicit by-copy
+! map, and the target body loads it from that block argument. Nothing can
+! write that snapshot, so every thread may read it, and the loop gets the
+! teams nest. The load, the shape and the declaration stay before omp.teams;
+! the bounds are handled as for constant_bounds.
+subroutine explicit_shape_const_bounds(a, n)
+  implicit none
+  integer :: n, i
+  real :: a(n)
+  !$omp target map(tofrom: a)
+  do concurrent (i = 1:100)
+    a(i) = a(i) + real(i)
+  end do
+  !$omp end target
+end subroutine
+
+! CHECK-LABEL: func.func @_QPexplicit_shape_const_bounds
+! CHECK:         %[[SNAP:.*]] = omp.map.info var_ptr(%{{.*}} : !fir.ref<i32>, i32) map_clauses(implicit) capture(ByCopy)
+! HOST:          omp.target kernel_type(spmd) host_eval(%{{.*}} -> %[[LB:.*]], %{{.*}} -> %[[UB:.*]], %{{.*}} -> %[[ST:.*]] : index, index, index) map_entries(%{{.*}} -> %[[A_ARG:.*]], %[[SNAP]] -> %[[SNAP_ARG:.*]] : !fir.ref<!fir.array<?xf32>>, !fir.ref<i32>) {
+! DEVICE:        omp.target kernel_type(spmd) map_entries(%{{.*}} -> %[[A_ARG:.*]], %[[SNAP]] -> %[[SNAP_ARG:.*]] : !fir.ref<!fir.array<?xf32>>, !fir.ref<i32>) {
+! CHECK-NEXT:      %[[EXT:.*]] = fir.load %[[SNAP_ARG]] : !fir.ref<i32>
+! CHECK:           %[[SHAPE:.*]] = fir.shape %{{.*}} : (index) -> !fir.shape<1>
+! CHECK-NEXT:      %[[A:.*]]:2 = hlfir.declare %[[A_ARG]](%[[SHAPE]]) uniq_name("_QFexplicit_shape_const_boundsEa")
+! CHECK-NEXT:      omp.teams {
+! CHECK-NEXT:        omp.parallel {
+! DEVICE:              %[[LB:.*]] = fir.convert %{{.*}} : (i32) -> index
+! DEVICE:              %[[UB:.*]] = fir.convert %{{.*}} : (i32) -> index
+! DEVICE:              %[[ST:.*]] = arith.constant 1 : index
+! CHECK:               omp.distribute {
+! CHECK-NEXT:            omp.wsloop {
+! CHECK-NEXT:              omp.loop_nest (%{{.*}}) : index = (%[[LB]]) to (%[[UB]]) inclusive step (%[[ST]]) {
+! CHECK:                     hlfir.designate %[[A]]#0
 ! CHECK:           } {omp.combined}
 ! CHECK:           omp.terminator
 ! CHECK-NEXT:    } {omp.combined}

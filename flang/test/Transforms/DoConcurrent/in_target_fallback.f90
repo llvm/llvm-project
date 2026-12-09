@@ -10,10 +10,10 @@
 ! contains other code that must not be repeated (a store, another loop), or
 ! the loop's bounds read memory (e.g. a mapped `n`: re-reading it in every
 ! thread could observe a write made by an iteration, while Fortran evaluates
-! the bounds once before the loop), or the loop uses an array whose shape is
-! loaded in the target body (e.g. an explicit-shape dummy `a(n)`: the device
-! link miscompiles the teams nest when the device code is not optimized), the
-! pass falls back to a `parallel do` nest inside the target:
+! the bounds once before the loop), or the loop uses an array whose shape
+! reads memory other than a by-copy snapshot (the declaration runs in every
+! thread before omp.teams; see in_target_teams_rule.mlir), the pass falls
+! back to a `parallel do` nest inside the target:
 !   - no new (nested) omp.target and no omp.teams / omp.distribute;
 !   - omp.parallel (marked omp.combined) + omp.wsloop, as for
 !     -fdo-concurrent-to-openmp=host;
@@ -194,38 +194,6 @@ end subroutine
 
 ! CHECK-LABEL: func.func @_QPexplicit_shape_dummy
 ! CHECK:         omp.target kernel_type(generic)
-! CHECK-NOT:       omp.teams
-! CHECK:           omp.parallel {
-! CHECK:             omp.wsloop {
-! CHECK:           } {omp.combined}
-! CHECK:           omp.terminator
-! CHECK-NEXT:    {{^ *}}}{{$}}
-
-! Explicit-shape dummy array with constant loop bounds. The bounds do not read
-! memory, but the loop uses `a`, whose extent is loaded in the target body to
-! build its declaration. Values computed before omp.teams and used inside
-! omp.parallel are miscompiled by the device link when the device code is not
-! optimized beforehand (flang without -O), so this falls back too.
-!
-! `n` is not mapped, as a user would write it: the region does not refer to
-! `n`. Lowering passes the extent of `a` (the value of `n` taken on entry to
-! the subroutine) into the region as an implicit by-copy map, and the target
-! body loads it from that block argument.
-subroutine explicit_shape_const_bounds(a, n)
-  implicit none
-  integer :: n, i
-  real :: a(n)
-  !$omp target map(tofrom: a)
-  do concurrent (i = 1:100)
-    a(i) = a(i) + real(i)
-  end do
-  !$omp end target
-end subroutine
-
-! CHECK-LABEL: func.func @_QPexplicit_shape_const_bounds
-! CHECK:         omp.target kernel_type(generic)
-! CHECK:           fir.load %arg{{[0-9]+}} : !fir.ref<i32>
-! CHECK:           hlfir.declare %{{.*}}(%{{.*}}) {{.*}}uniq_name("_QFexplicit_shape_const_boundsEa")
 ! CHECK-NOT:       omp.teams
 ! CHECK:           omp.parallel {
 ! CHECK:             omp.wsloop {

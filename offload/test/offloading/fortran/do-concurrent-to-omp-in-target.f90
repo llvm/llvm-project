@@ -5,11 +5,11 @@
 ! `teams distribute parallel do` nest (loop alone in the target) or a
 ! `parallel do` nest (fallback). Each case checks the computed result.
 !
-! REDUCE inside a user target is not covered here: without optimization the
-! resulting generic kernel with a teams reduction computes a wrong result, the
-! same as the equivalent hand-written `!$omp teams reduction` /
-! `!$omp distribute parallel do reduction` code; that is a separate issue in
-! generic-mode teams reductions, not in the do concurrent conversion.
+! With the teams nest, the user's target becomes an SPMD kernel. Values
+! computed before omp.teams (e.g. the extents of an explicit-shape dummy) and
+! teams reductions are therefore not subject to the device-link problems of
+! generic kernels built without optimization, and the cases below must pass
+! with any optimization level, including none.
 
 ! REQUIRES: flang, amdgpu
 
@@ -42,15 +42,14 @@ program do_concurrent_in_target
   call add_index(a, n)
   print *, "fallback, explicit-shape dummy:", sum(a)
 
-  ! Fallback: an explicit-shape 2-D dummy array with constant loop bounds.
-  ! The array's extents are loaded in the target body, and the loop uses the
-  ! first extent as the stride between columns. A teams nest would compute
-  ! the extents before omp.teams and pass them into the parallel region,
-  ! which the device link miscompiles without optimization (only one column
-  ! per team came out right), so the conversion uses the parallel do nest.
+  ! Teams nest with an explicit-shape 2-D dummy array and constant loop
+  ! bounds. The array's extents are loaded in the target body, before
+  ! omp.teams, from by-copy snapshots of the dummy arguments, and the loop
+  ! uses the first extent as the stride between columns. Every column's first
+  ! element must be written.
   c = 0
   call set_first_row(c, 100, 100)
-  print *, "fallback, explicit-shape 2-D dummy, constant bounds:", &
+  print *, "teams, explicit-shape 2-D dummy, constant bounds:", &
       count([(c(1, j) == j, j = 1, 100)])
 
   ! Teams nest with a LOCAL variable. Each iteration writes its own value to
@@ -83,6 +82,16 @@ program do_concurrent_in_target
   end do
   !$omp end target
   print *, "teams, 2-D:", sum(c)
+
+  ! Teams nest with a REDUCE variable: the reduction is done across the
+  ! threads of each team and then across the teams.
+  a = 1; x = 0
+  !$omp target map(to: a) map(tofrom: x)
+  do concurrent (i = 1:n) reduce(+:x)
+    x = x + a(i)
+  end do
+  !$omp end target
+  print *, "teams, reduce:", x
 
   ! A bound read from a mapped variable that one iteration writes (conforming:
   ! a single iteration writes nn). Fortran evaluates the bounds once, before
@@ -164,10 +173,11 @@ end program
 
 ! CHECK: fallback, bound from mapped variable: 10000.
 ! CHECK: fallback, explicit-shape dummy: 20000.
-! CHECK: fallback, explicit-shape 2-D dummy, constant bounds: 100
+! CHECK: teams, explicit-shape 2-D dummy, constant bounds: 100
 ! CHECK: teams, local: 59996.
 ! CHECK: teams, local_init: 60000.
 ! CHECK: teams, 2-D: 10000.
+! CHECK: teams, reduce: 10000.
 ! CHECK: fallback, bound written in the loop: 10000
 ! CHECK: fallback, statement before loop: 20000.
 ! CHECK: fallback, two loops: 20000.

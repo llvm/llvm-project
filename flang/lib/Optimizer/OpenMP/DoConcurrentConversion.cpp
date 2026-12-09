@@ -646,6 +646,59 @@ static bool isSafeToRunPerTeam(mlir::Operation *op) {
       });
 }
 
+/// Returns true if \p op is a `fir.load` that reads a by-copy snapshot passed
+/// into \p targetOp: its address is an entry block argument of the target
+/// that comes from a `map` clause with `capture(ByCopy)`, and every use of
+/// that block argument in the target is a `fir.load`.
+///
+/// Such snapshots are how lowering passes the specification expressions of
+/// explicit-shape dummies into a target region. For `real :: a(n)`, the
+/// extent is copied into a compiler temporary on entry to the procedure
+/// (Fortran evaluates the bounds of an explicit-shape array once, there, and
+/// later writes to `n` do not change the shape), and that temporary is
+/// implicitly mapped by copy:
+///
+///   %snap = fir.alloca i32                       // host, before the target
+///   fir.store %n to %snap
+///   %m = omp.map.info var_ptr(%snap : ...) map_clauses(implicit)
+///        capture(ByCopy) -> !fir.ref<i32>
+///   omp.target ... map_entries(%m -> %arg3 : !fir.ref<i32>) {
+///     %17 = fir.load %arg3 : !fir.ref<i32>       // <- this load
+///     ...
+///     %a:2 = hlfir.declare %arg2(%shape) ...      // shape computed from %17
+///
+/// Reading the snapshot is safe from any thread at any time during the
+/// region: a by-copy map gives the region its own copy of the value, the
+/// procedure's statements refer to `n` and not to the temporary, and
+/// requiring every use of the block argument to be a load ensures that
+/// nothing in the region writes the copy either.
+static bool isByCopySnapshotLoad(mlir::Operation *op,
+                                 mlir::omp::TargetOp targetOp) {
+  auto load = mlir::dyn_cast<fir::LoadOp>(op);
+  if (!load)
+    return false;
+
+  auto blockArg = mlir::dyn_cast<mlir::BlockArgument>(load.getMemref());
+  if (!blockArg || blockArg.getOwner() != &targetOp.getRegion().front())
+    return false;
+
+  // Find the map clause the block argument belongs to.
+  auto argIface = mlir::cast<mlir::omp::BlockArgOpenMPOpInterface>(*targetOp);
+  llvm::ArrayRef<mlir::BlockArgument> mapArgs = argIface.getMapBlockArgs();
+  auto it = llvm::find(mapArgs, blockArg);
+  if (it == mapArgs.end())
+    return false;
+  auto mapInfo = targetOp.getMapVars()[std::distance(mapArgs.begin(), it)]
+                     .getDefiningOp<mlir::omp::MapInfoOp>();
+  if (!mapInfo ||
+      mapInfo.getMapCaptureType() != mlir::omp::VariableCaptureKind::ByCopy)
+    return false;
+
+  return llvm::all_of(blockArg.getUsers(), [](mlir::Operation *user) {
+    return mlir::isa<fir::LoadOp>(user);
+  });
+}
+
 /// Returns, in program order, the ops in \p targetOp's body that \p loop
 /// depends on: every op directly in the target's body (not nested in another
 /// op of the body) whose result is used, directly or transitively, anywhere
@@ -864,17 +917,16 @@ collectHostEvaluableBoundComputations(fir::DoConcurrentOp loop,
 ///      users is the loop, a declaration, or another such op (unused ops must
 ///      be constants). In addition, each such op must be safe to run once per
 ///      team (`isSafeToRunPerTeam`);
-///   4. the computations the loop depends on (typically its bounds), and
-///      those computing the shape or type parameters of the declarations the
-///      loop uses, have no memory effects. The pass copies the loop's own
-///      computations from the target body into omp.parallel
-///      (cloneTargetBodyValuesIntoParallel), so a bound that reads memory
-///      (e.g. a mapped `nn`) would be re-read by every thread, possibly after
-///      an iteration has already written it. Declarations are not copied and
-///      stay in the target body, but an extent loaded for an explicit-shape
-///      dummy `a(n)` that the loop uses hits a device-link miscompile (see the
-///      comment in the code). Both make the pass use the `parallel do`
-///      fallback;
+///   4. the computations the loop depends on do not read memory the loop may
+///      write: (a) the loop's own computations (typically its bounds) have
+///      no memory effects, since every thread re-evaluates them inside
+///      omp.parallel (cloneTargetBodyValuesIntoParallel), so a bound that
+///      reads memory (e.g. a mapped `nn`) could be read after an iteration
+///      has already written it; (b) the computations of the shape or type
+///      parameters of the declarations the loop uses read memory only
+///      through by-copy snapshots (isByCopySnapshotLoad), e.g. the extent of
+///      an explicit-shape dummy `a(n)`, since every thread of the SPMD kernel
+///      runs them before omp.teams;
 ///   5. ops in the `fir.do_concurrent` wrapper other than the loop variables'
 ///      storage have no memory effects (or are declarations) and do not use
 ///      that storage, so they can be moved into omp.parallel;
@@ -892,8 +944,9 @@ collectHostEvaluableBoundComputations(fir::DoConcurrentOp loop,
 /// computations are re-evaluated in omp.parallel in the device module
 /// (cloneTargetBodyValuesIntoParallel) and computed before the target as
 /// `host_eval` operands in the host module (hostEvaluateLoopBounds); the
-/// originals are erased. Shape computations that read memory may remain only
-/// for declarations the loop does not use (condition 4).
+/// originals are erased. Shape computations that read memory other than
+/// by-copy snapshots may remain only for declarations the loop does not use
+/// (condition 4).
 static bool canEmitTeamsInTarget(fir::DoConcurrentOp loop,
                                  mlir::omp::TargetOp targetOp) {
   if (loop->getParentOp() != targetOp.getOperation())
@@ -945,8 +998,8 @@ static bool canEmitTeamsInTarget(fir::DoConcurrentOp loop,
     // For example, a `fir.load` of an extent feeding the shape of an
     // explicit-shape dummy array's declaration passes. (A `fir.load` feeding
     // the loop's own bound also passes this condition but is rejected by
-    // condition 4 below, and so is the extent's `fir.load` if the loop uses
-    // that array.)
+    // condition 4 below, and so is a load feeding the shape of an array the
+    // loop uses, unless it reads a by-copy snapshot.)
     for (mlir::Operation *user : op.getUsers()) {
       mlir::Operation *userInBody = body.findAncestorOpInBlock(*user);
       if (userInBody == loop.getOperation() ||
@@ -957,16 +1010,17 @@ static bool canEmitTeamsInTarget(fir::DoConcurrentOp loop,
     servesLoop.insert(&op);
   }
 
-  // Condition 4: the computations the loop depends on, including those that
-  // compute the shape or type parameters of a declaration the loop uses, must
-  // not read (or otherwise touch) memory. There are two reasons, one for each
-  // kind of dependency.
+  // Condition 4: the computations the loop depends on must not read memory
+  // that the loop may write. There are two kinds of such computations, with
+  // different rules.
   //
-  // (a) The loop's own computations (typically its bounds) are re-evaluated
-  // by every thread inside omp.parallel (cloneTargetBodyValuesIntoParallel),
-  // and threads start at different times. If such a computation read memory,
-  // a thread that starts late could observe a write made by an iteration
-  // another thread already executed, e.g.
+  // (a) The loop's own computations (typically its bounds) must not read (or
+  // otherwise touch) memory at all. In the device module they are
+  // re-evaluated by every thread inside omp.parallel
+  // (cloneTargetBodyValuesIntoParallel), and threads start at different
+  // times. If such a computation read memory, a thread that starts late
+  // could observe a write made by an iteration another thread already
+  // executed, e.g.
   //
   //   do concurrent (i = 1:nn)      ! upper bound reads nn
   //     if (i == 1) nn = 10         ! conforming: a single iteration writes nn
@@ -974,41 +1028,52 @@ static bool canEmitTeamsInTarget(fir::DoConcurrentOp loop,
   // where late threads would compute a different iteration space. Fortran
   // evaluates the bounds once, before the loop; the `parallel do` fallback
   // does exactly that (it reads them once, before omp.parallel), so the pass
-  // falls back. Evaluating such bounds on the host and passing them as
-  // `host_eval` operands of the target, as lowering does for `!$omp target` +
-  // `!$omp teams distribute parallel do`, would also avoid the re-read.
+  // falls back.
   //
-  // (b) A declaration the loop uses stays in the target body, before
-  // omp.teams, and is not re-evaluated. Its inputs are not a race: for an
-  // explicit-shape dummy `a(n, m)` the loads read by-copy snapshots of `n`
-  // and `m` taken on entry to the procedure, which the loop cannot change.
-  // The pass still falls back when a declaration the loop uses depends on a
-  // memory read, e.g. here, where the extents of `a` give the stride between
-  // its columns and are computed before omp.teams but used inside
-  // omp.parallel:
+  // (b) The computations of the shape or type parameters of a declaration
+  // the loop uses may read memory only through by-copy snapshots
+  // (isByCopySnapshotLoad). Such a declaration stays in the target body,
+  // before omp.teams, and is not re-evaluated in omp.parallel. In the SPMD
+  // kernel the pass emits (see TeamsInUserTarget), the code before omp.teams
+  // is still run by every thread of every team, again at different times, so
+  // it must not read memory that iterations may write either. The extents of
+  // an explicit-shape dummy `a(n, m)` are read from snapshots of `n` and `m`
+  // taken on entry to the procedure, which the loop cannot change, so loops
+  // using such arrays get the teams nest:
   //
-  //   !$omp target map(tofrom: a) map(to: n, m)
-  //   do concurrent (j = 1:4000)      ! constant bounds: (a) does not apply
+  //   !$omp target map(tofrom: a)
+  //   do concurrent (j = 1:4000)
   //     a(1, j) = real(j)             ! uses the extent `n` as the stride
   //   end do
   //
-  // The restriction is conservative. It guards against a miscompilation of
-  // *generic* kernels by the GPU device link when the device code is not
-  // optimized beforehand (flang without a -O flag): there the OpenMPIRBuilder
-  // passes such values to the parallel region in memory from
-  // __kmpc_alloc_shared, and OpenMPOpt turns the generic kernel into an SPMD
-  // kernel but leaves those allocations unguarded while guarding the stores
-  // into them, so every thread except thread 0 reads an uninitialized
-  // extent. Hand-written OpenMP with a statement inside `!$omp teams` before
-  // `!$omp distribute parallel do` is miscompiled the same way. This pass
-  // emits the user's target as an SPMD kernel (see TeamsInUserTarget), where
-  // the OpenMPIRBuilder passes such values in private stack slots instead,
-  // so the problem does not arise for the nests built here. Values that are
-  // constants (e.g. the shape of `a(100)`) are allowed.
+  // Any other read (e.g. of a by-reference mapped variable) makes the pass
+  // fall back.
+  //
+  // The extents are computed before omp.teams and used inside omp.parallel.
+  // In an SPMD kernel the OpenMPIRBuilder passes such values to the parallel
+  // region in private stack slots. (A *generic* kernel would pass them in
+  // memory from __kmpc_alloc_shared, which the GPU device link miscompiles
+  // when the device code is not optimized beforehand, flang without a -O
+  // flag: OpenMPOpt turns the generic kernel into an SPMD kernel but leaves
+  // those allocations unguarded while guarding the stores into them, so
+  // every thread except thread 0 reads an uninitialized extent. Hand-written
+  // OpenMP with a statement inside `!$omp teams` before
+  // `!$omp distribute parallel do` is miscompiled that way.)
+  llvm::SmallVector<mlir::Operation *> loopDeps =
+      collectTargetBodyDependencies(loop, targetOp);
+  llvm::SmallPtrSet<mlir::Operation *, 16> loopDepSet(loopDeps.begin(),
+                                                      loopDeps.end());
   for (mlir::Operation *dep : collectTargetBodyDependencies(
-           loop, targetOp, /*lookThroughDeclarations=*/true))
-    if (!mlir::isMemoryEffectFree(dep))
+           loop, targetOp, /*lookThroughDeclarations=*/true)) {
+    if (mlir::isMemoryEffectFree(dep))
+      continue;
+    // (a): the loop's own computations, no memory access at all.
+    if (loopDepSet.contains(dep))
       return false;
+    // (b): reached only through declarations, by-copy snapshot loads only.
+    if (!isByCopySnapshotLoad(dep, targetOp))
+      return false;
+  }
 
   // Condition 5: the `fir.do_concurrent` wrapper must not contain ops that
   // cannot be moved into omp.parallel.
@@ -1516,21 +1581,21 @@ private:
   /// right before omp.distribute (it cannot place statements between `target`
   /// and `teams`, which OpenMP forbids). Leaving the computations in the
   /// target body and using their results as bounds of the composite
-  /// `distribute parallel do` nest was observed to miscompile: with
-  /// unoptimized front-end output that OpenMPOpt promotes to Generic-SPMD
-  /// during device LTO (flang's default when no -O flag is given), a bound
-  /// loaded in the target body reached the loop with a wrong value (writing 40
-  /// of 10000 elements, or a GPU memory access fault). The `parallel do`
-  /// fallback with the same kind of bound is not affected.
+  /// `distribute parallel do` nest of a *generic* kernel was observed to
+  /// miscompile: with unoptimized front-end output that OpenMPOpt promotes to
+  /// Generic-SPMD during device LTO (flang's default when no -O flag is
+  /// given), a bound loaded in the target body reached the loop with a wrong
+  /// value (writing 40 of 10000 elements, or a GPU memory access fault).
   ///
-  /// The cause is probably the same device-link miscompile described in
-  /// condition 4 of canEmitTeamsInTarget, though this case was not
-  /// investigated as closely: a value computed before omp.teams and used
+  /// The cause is probably the device-link miscompile of generic kernels
+  /// described in condition 4 of canEmitTeamsInTarget, though this case was
+  /// not investigated as closely: a value computed before omp.teams and used
   /// inside omp.parallel is passed to the parallel region in memory from
-  /// __kmpc_alloc_shared. OpenMPOpt's SPMD conversion leaves that allocation
-  /// unguarded while guarding the store into it, so every thread allocates
-  /// its own memory but only thread 0 writes the value into its allocation.
-  /// The other threads read an uninitialized value.
+  /// __kmpc_alloc_shared, and OpenMPOpt's SPMD conversion leaves that
+  /// allocation unguarded while guarding the store into it. The pass emits an
+  /// SPMD kernel, which passes such values in private stack slots, but keeps
+  /// the bounds inside omp.parallel so that the device code has the same
+  /// shape as lowering's.
   ///
   /// Cloning is safe: condition 4 of canEmitTeamsInTarget only accepts
   /// computations without memory effects here, such as constants and

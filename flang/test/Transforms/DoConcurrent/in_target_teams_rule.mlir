@@ -27,7 +27,8 @@
 // `host_eval` operands, which omp.loop_nest uses, and the originals are
 // erased. (For the device module, where the bounds are re-evaluated inside
 // omp.parallel instead, see in_target_teams.f90.) Reads remain before
-// omp.teams only if they feed declarations that the loop does not use. When
+// omp.teams only if they feed declarations, and for a declaration the loop
+// uses only if they read a by-copy snapshot. When
 // the pass falls back to `parallel do`, the user's target keeps its kernel
 // type (`generic`) and gets no `host_eval` operands.
 
@@ -435,17 +436,18 @@ module attributes {omp.is_target_device = false} {
 // CHECK:           omp.terminator
 // CHECK-NEXT:    {{^ *}}}{{$}}
 
-// The loop's bounds are constants, but the loop uses an explicit-shape array
-// whose extent is loaded in the target body (`a(n)`). The declaration stays
-// before omp.teams, so a value computed from a memory read there would be
-// used inside omp.parallel. canEmitTeamsInTarget conservatively rejects this
-// (see its condition 4), so the pass falls back to `parallel do`.
-  func.func @declare_shape_reads_memory(%arg0: !fir.ref<!fir.array<?xf32>> {fir.bindc_name = "a"}, %arg1: !fir.ref<i32> {fir.bindc_name = "n"}) {
+// The loop's bounds are constants, and the loop uses an explicit-shape array
+// whose extent is loaded in the target body (`a(n)`). The load reads the
+// implicit by-copy map that carries the value of `n` taken on entry to the
+// procedure (a snapshot nothing can write), so every thread may run it
+// before omp.teams: the teams nest is emitted, and the load, the shape and
+// the declaration stay before omp.teams.
+  func.func @declare_shape_reads_snapshot(%arg0: !fir.ref<!fir.array<?xf32>> {fir.bindc_name = "a"}, %arg1: !fir.ref<i32> {fir.bindc_name = "n"}) {
     %0 = fir.alloca i32
     %1 = fir.dummy_scope : !fir.dscope
-    %2:2 = hlfir.declare %arg1 dummy_scope %1 arg 2 uniq_name("_QFdeclare_shape_reads_memoryEn") : (!fir.ref<i32>, !fir.dscope) -> (!fir.ref<i32>, !fir.ref<i32>)
-    %3 = fir.alloca i32 <{bindc_name = "i", uniq_name = "_QFdeclare_shape_reads_memoryEi"}>
-    %4:2 = hlfir.declare %3 uniq_name("_QFdeclare_shape_reads_memoryEi") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+    %2:2 = hlfir.declare %arg1 dummy_scope %1 arg 2 uniq_name("_QFdeclare_shape_reads_snapshotEn") : (!fir.ref<i32>, !fir.dscope) -> (!fir.ref<i32>, !fir.ref<i32>)
+    %3 = fir.alloca i32 <{bindc_name = "i", uniq_name = "_QFdeclare_shape_reads_snapshotEi"}>
+    %4:2 = hlfir.declare %3 uniq_name("_QFdeclare_shape_reads_snapshotEi") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
     %5 = fir.load %2#0 : !fir.ref<i32>
     fir.store %5 to %0 : !fir.ref<i32>
     %6 = fir.convert %5 : (i32) -> i64
@@ -454,7 +456,7 @@ module attributes {omp.is_target_device = false} {
     %8 = arith.cmpi sgt, %7, %c0 : index
     %9 = arith.select %8, %7, %c0 : index
     %10 = fir.shape %9 : (index) -> !fir.shape<1>
-    %11:2 = hlfir.declare %arg0(%10) dummy_scope %1 arg 1 uniq_name("_QFdeclare_shape_reads_memoryEa") : (!fir.ref<!fir.array<?xf32>>, !fir.shape<1>, !fir.dscope) -> (!fir.box<!fir.array<?xf32>>, !fir.ref<!fir.array<?xf32>>)
+    %11:2 = hlfir.declare %arg0(%10) dummy_scope %1 arg 1 uniq_name("_QFdeclare_shape_reads_snapshotEa") : (!fir.ref<!fir.array<?xf32>>, !fir.shape<1>, !fir.dscope) -> (!fir.box<!fir.array<?xf32>>, !fir.ref<!fir.array<?xf32>>)
     %c1 = arith.constant 1 : index
     %c0_0 = arith.constant 0 : index
     %12:3 = fir.box_dims %11#0, %c0_0 : (!fir.box<!fir.array<?xf32>>, index) -> (index, index, index)
@@ -471,7 +473,7 @@ module attributes {omp.is_target_device = false} {
       %20 = arith.cmpi sgt, %19, %c0_2 : index
       %21 = arith.select %20, %19, %c0_2 : index
       %22 = fir.shape %21 : (index) -> !fir.shape<1>
-      %23:2 = hlfir.declare %arg2(%22) uniq_name("_QFdeclare_shape_reads_memoryEa") : (!fir.ref<!fir.array<?xf32>>, !fir.shape<1>) -> (!fir.box<!fir.array<?xf32>>, !fir.ref<!fir.array<?xf32>>)
+      %23:2 = hlfir.declare %arg2(%22) uniq_name("_QFdeclare_shape_reads_snapshotEa") : (!fir.ref<!fir.array<?xf32>>, !fir.shape<1>) -> (!fir.box<!fir.array<?xf32>>, !fir.ref<!fir.array<?xf32>>)
       %c1_i32 = arith.constant 1 : i32
       %24 = fir.convert %c1_i32 : (i32) -> index
       %c100_i32 = arith.constant 100 : i32
@@ -479,7 +481,7 @@ module attributes {omp.is_target_device = false} {
       %c1_3 = arith.constant 1 : index
       fir.do_concurrent {
         %26 = fir.alloca i32 <{bindc_name = "i", pinned}>
-        %27:2 = hlfir.declare %26 uniq_name("_QFdeclare_shape_reads_memoryEi") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+        %27:2 = hlfir.declare %26 uniq_name("_QFdeclare_shape_reads_snapshotEi") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
         fir.do_concurrent.loop (%arg4) = (%24) to (%25) step (%c1_3) {
           %28 = fir.convert %arg4 : (index) -> i32
           fir.store %28 to %27#0 : !fir.ref<i32>
@@ -495,13 +497,85 @@ module attributes {omp.is_target_device = false} {
     return
   }
 
-// CHECK-LABEL: func.func @declare_shape_reads_memory(
+// CHECK-LABEL: func.func @declare_shape_reads_snapshot(
+// CHECK:         omp.target kernel_type(spmd) host_eval(
+// CHECK-SAME:      map_entries(%{{.*}} -> %[[A_ARG:.*]], %{{.*}} -> %[[SNAP_ARG:.*]] : !fir.ref<!fir.array<?xf32>>, !fir.ref<i32>)
+// CHECK-NEXT:      fir.load %[[SNAP_ARG]] : !fir.ref<i32>
+// CHECK:           fir.shape
+// CHECK:           hlfir.declare %[[A_ARG]]({{.*}}uniq_name("_QFdeclare_shape_reads_snapshotEa")
+// CHECK-NEXT:      omp.teams {
+// CHECK-NEXT:        omp.parallel {
+// CHECK:               omp.distribute {
+// CHECK:           } {omp.combined}
+// CHECK:           omp.terminator
+// CHECK-NEXT:    } {omp.combined}
+
+// Same, but the extent is read from a by-reference map (here an explicit
+// `map(to: n)`). Every thread runs the load before omp.teams, and an
+// iteration could write the mapped variable, so the pass falls back to
+// `parallel do`.
+  func.func @declare_shape_reads_byref(%arg0: !fir.ref<!fir.array<?xf32>> {fir.bindc_name = "a"}, %arg1: !fir.ref<i32> {fir.bindc_name = "n"}) {
+    %0 = fir.alloca i32
+    %1 = fir.dummy_scope : !fir.dscope
+    %2:2 = hlfir.declare %arg1 dummy_scope %1 arg 2 uniq_name("_QFdeclare_shape_reads_byrefEn") : (!fir.ref<i32>, !fir.dscope) -> (!fir.ref<i32>, !fir.ref<i32>)
+    %3 = fir.alloca i32 <{bindc_name = "i", uniq_name = "_QFdeclare_shape_reads_byrefEi"}>
+    %4:2 = hlfir.declare %3 uniq_name("_QFdeclare_shape_reads_byrefEi") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+    %5 = fir.load %2#0 : !fir.ref<i32>
+    fir.store %5 to %0 : !fir.ref<i32>
+    %6 = fir.convert %5 : (i32) -> i64
+    %7 = fir.convert %6 : (i64) -> index
+    %c0 = arith.constant 0 : index
+    %8 = arith.cmpi sgt, %7, %c0 : index
+    %9 = arith.select %8, %7, %c0 : index
+    %10 = fir.shape %9 : (index) -> !fir.shape<1>
+    %11:2 = hlfir.declare %arg0(%10) dummy_scope %1 arg 1 uniq_name("_QFdeclare_shape_reads_byrefEa") : (!fir.ref<!fir.array<?xf32>>, !fir.shape<1>, !fir.dscope) -> (!fir.box<!fir.array<?xf32>>, !fir.ref<!fir.array<?xf32>>)
+    %c1 = arith.constant 1 : index
+    %c0_0 = arith.constant 0 : index
+    %12:3 = fir.box_dims %11#0, %c0_0 : (!fir.box<!fir.array<?xf32>>, index) -> (index, index, index)
+    %c0_1 = arith.constant 0 : index
+    %13 = arith.subi %12#1, %c1 : index
+    %14 = omp.map.bounds lower_bound(%c0_1 : index) upper_bound(%13 : index) extent(%12#1 : index) stride(%12#2 : index) start_idx(%c1 : index) stride_in_bytes(true)
+    %15 = omp.map.info var_ptr(%11#1 : !fir.ref<!fir.array<?xf32>>, f32) map_clauses(tofrom) capture(ByRef) bounds(%14) name("a") -> !fir.ref<!fir.array<?xf32>>
+    %16 = omp.map.info var_ptr(%0 : !fir.ref<i32>, i32) map_clauses(to) capture(ByRef) name("n") -> !fir.ref<i32>
+    omp.target kernel_type(generic) map_entries(%15 -> %arg2, %16 -> %arg3 : !fir.ref<!fir.array<?xf32>>, !fir.ref<i32>) {
+      %17 = fir.load %arg3 : !fir.ref<i32>
+      %18 = fir.convert %17 : (i32) -> i64
+      %c0_2 = arith.constant 0 : index
+      %19 = fir.convert %18 : (i64) -> index
+      %20 = arith.cmpi sgt, %19, %c0_2 : index
+      %21 = arith.select %20, %19, %c0_2 : index
+      %22 = fir.shape %21 : (index) -> !fir.shape<1>
+      %23:2 = hlfir.declare %arg2(%22) uniq_name("_QFdeclare_shape_reads_byrefEa") : (!fir.ref<!fir.array<?xf32>>, !fir.shape<1>) -> (!fir.box<!fir.array<?xf32>>, !fir.ref<!fir.array<?xf32>>)
+      %c1_i32 = arith.constant 1 : i32
+      %24 = fir.convert %c1_i32 : (i32) -> index
+      %c100_i32 = arith.constant 100 : i32
+      %25 = fir.convert %c100_i32 : (i32) -> index
+      %c1_3 = arith.constant 1 : index
+      fir.do_concurrent {
+        %26 = fir.alloca i32 <{bindc_name = "i", pinned}>
+        %27:2 = hlfir.declare %26 uniq_name("_QFdeclare_shape_reads_byrefEi") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+        fir.do_concurrent.loop (%arg4) = (%24) to (%25) step (%c1_3) {
+          %28 = fir.convert %arg4 : (index) -> i32
+          fir.store %28 to %27#0 : !fir.ref<i32>
+          %cst = arith.constant 1.000000e+00 : f32
+          %29 = fir.load %27#0 : !fir.ref<i32>
+          %30 = fir.convert %29 : (i32) -> i64
+          %31 = hlfir.designate %23#0 (%30)  : (!fir.box<!fir.array<?xf32>>, i64) -> !fir.ref<f32>
+          hlfir.assign %cst to %31 : f32, !fir.ref<f32>
+        }
+      }
+      omp.terminator
+    }
+    return
+  }
+
+// CHECK-LABEL: func.func @declare_shape_reads_byref(
 // CHECK:         omp.target kernel_type(generic)
 // CHECK-NOT:     host_eval
 // CHECK-SAME:    map_entries(
 // CHECK:           fir.load
 // CHECK:           fir.shape
-// CHECK:           hlfir.declare {{.*}}uniq_name("_QFdeclare_shape_reads_memoryEa")
+// CHECK:           hlfir.declare {{.*}}uniq_name("_QFdeclare_shape_reads_byrefEa")
 // CHECK-NOT:       omp.teams
 // CHECK:           omp.parallel {
 // CHECK:             omp.wsloop {
@@ -509,9 +583,81 @@ module attributes {omp.is_target_device = false} {
 // CHECK:           omp.terminator
 // CHECK-NEXT:    {{^ *}}}{{$}}
 
-// The same load feeds the declaration of `b(n)`, which the loop does not use:
-// nothing computed from it reaches omp.parallel, so the teams nest is kept and
-// the load stays before omp.teams.
+// Same as declare_shape_reads_snapshot, but the loop body also writes the
+// by-copy block argument. Lowering does not emit such a write (the snapshot
+// is a compiler temporary); the check that every use of the snapshot is a
+// load keeps the conversion correct for IR that contains one, and the pass
+// falls back.
+  func.func @declare_shape_snapshot_written(%arg0: !fir.ref<!fir.array<?xf32>> {fir.bindc_name = "a"}, %arg1: !fir.ref<i32> {fir.bindc_name = "n"}) {
+    %0 = fir.alloca i32
+    %1 = fir.dummy_scope : !fir.dscope
+    %2:2 = hlfir.declare %arg1 dummy_scope %1 arg 2 uniq_name("_QFdeclare_shape_snapshot_writtenEn") : (!fir.ref<i32>, !fir.dscope) -> (!fir.ref<i32>, !fir.ref<i32>)
+    %3 = fir.alloca i32 <{bindc_name = "i", uniq_name = "_QFdeclare_shape_snapshot_writtenEi"}>
+    %4:2 = hlfir.declare %3 uniq_name("_QFdeclare_shape_snapshot_writtenEi") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+    %5 = fir.load %2#0 : !fir.ref<i32>
+    fir.store %5 to %0 : !fir.ref<i32>
+    %6 = fir.convert %5 : (i32) -> i64
+    %7 = fir.convert %6 : (i64) -> index
+    %c0 = arith.constant 0 : index
+    %8 = arith.cmpi sgt, %7, %c0 : index
+    %9 = arith.select %8, %7, %c0 : index
+    %10 = fir.shape %9 : (index) -> !fir.shape<1>
+    %11:2 = hlfir.declare %arg0(%10) dummy_scope %1 arg 1 uniq_name("_QFdeclare_shape_snapshot_writtenEa") : (!fir.ref<!fir.array<?xf32>>, !fir.shape<1>, !fir.dscope) -> (!fir.box<!fir.array<?xf32>>, !fir.ref<!fir.array<?xf32>>)
+    %c1 = arith.constant 1 : index
+    %c0_0 = arith.constant 0 : index
+    %12:3 = fir.box_dims %11#0, %c0_0 : (!fir.box<!fir.array<?xf32>>, index) -> (index, index, index)
+    %c0_1 = arith.constant 0 : index
+    %13 = arith.subi %12#1, %c1 : index
+    %14 = omp.map.bounds lower_bound(%c0_1 : index) upper_bound(%13 : index) extent(%12#1 : index) stride(%12#2 : index) start_idx(%c1 : index) stride_in_bytes(true)
+    %15 = omp.map.info var_ptr(%11#1 : !fir.ref<!fir.array<?xf32>>, f32) map_clauses(tofrom) capture(ByRef) bounds(%14) name("a") -> !fir.ref<!fir.array<?xf32>>
+    %16 = omp.map.info var_ptr(%0 : !fir.ref<i32>, i32) map_clauses(implicit) capture(ByCopy) name("") -> !fir.ref<i32>
+    omp.target kernel_type(generic) map_entries(%15 -> %arg2, %16 -> %arg3 : !fir.ref<!fir.array<?xf32>>, !fir.ref<i32>) {
+      %17 = fir.load %arg3 : !fir.ref<i32>
+      %18 = fir.convert %17 : (i32) -> i64
+      %c0_2 = arith.constant 0 : index
+      %19 = fir.convert %18 : (i64) -> index
+      %20 = arith.cmpi sgt, %19, %c0_2 : index
+      %21 = arith.select %20, %19, %c0_2 : index
+      %22 = fir.shape %21 : (index) -> !fir.shape<1>
+      %23:2 = hlfir.declare %arg2(%22) uniq_name("_QFdeclare_shape_snapshot_writtenEa") : (!fir.ref<!fir.array<?xf32>>, !fir.shape<1>) -> (!fir.box<!fir.array<?xf32>>, !fir.ref<!fir.array<?xf32>>)
+      %c1_i32 = arith.constant 1 : i32
+      %24 = fir.convert %c1_i32 : (i32) -> index
+      %c100_i32 = arith.constant 100 : i32
+      %25 = fir.convert %c100_i32 : (i32) -> index
+      %c1_3 = arith.constant 1 : index
+      fir.do_concurrent {
+        %26 = fir.alloca i32 <{bindc_name = "i", pinned}>
+        %27:2 = hlfir.declare %26 uniq_name("_QFdeclare_shape_snapshot_writtenEi") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+        fir.do_concurrent.loop (%arg4) = (%24) to (%25) step (%c1_3) {
+          %28 = fir.convert %arg4 : (index) -> i32
+          fir.store %28 to %27#0 : !fir.ref<i32>
+          %cst = arith.constant 1.000000e+00 : f32
+          %29 = fir.load %27#0 : !fir.ref<i32>
+          %30 = fir.convert %29 : (i32) -> i64
+          %31 = hlfir.designate %23#0 (%30)  : (!fir.box<!fir.array<?xf32>>, i64) -> !fir.ref<f32>
+          hlfir.assign %cst to %31 : f32, !fir.ref<f32>
+          fir.store %28 to %arg3 : !fir.ref<i32>
+        }
+      }
+      omp.terminator
+    }
+    return
+  }
+
+// CHECK-LABEL: func.func @declare_shape_snapshot_written(
+// CHECK:         omp.target kernel_type(generic)
+// CHECK-NOT:     host_eval
+// CHECK-SAME:    map_entries(
+// CHECK-NOT:       omp.teams
+// CHECK:           omp.parallel {
+// CHECK:             omp.wsloop {
+// CHECK:           } {omp.combined}
+// CHECK:           omp.terminator
+// CHECK-NEXT:    {{^ *}}}{{$}}
+
+// An extent load feeding the declaration of `b(n)`, which the loop does not
+// use: nothing computed from it reaches the loop, so the teams nest is kept
+// and the load stays before omp.teams.
   func.func @declare_shape_reads_memory_unused(%arg0: !fir.ref<!fir.array<100xf32>> {fir.bindc_name = "a"}, %arg1: !fir.ref<!fir.array<?xf32>> {fir.bindc_name = "b"}, %arg2: !fir.ref<i32> {fir.bindc_name = "n"}) {
     %0 = fir.alloca i32
     %1 = fir.dummy_scope : !fir.dscope
