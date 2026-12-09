@@ -54,61 +54,17 @@ isTransferSlotAccess(VectorTransferOpInterface xferOp, const MemorySlot &slot,
          xferOp.getBase() == slot.ptr;
 }
 
-/// Returns whether `xferOp` can be promoted to use or define `slot`'s vector
-/// value. The transfer's memref base must be the slot pointer, its vector type
-/// must equal `slot.valueType`, its indices must be zero, and its permutation
-/// map must be the identity. Bounds are inferred for fixed-size whole-buffer
-/// transfers with matching static shapes; other transfers must explicitly
-/// guarantee that every dimension is in-bounds.
-///
-/// More general transfers may be supportable, but their value depends on
-/// motivating use cases, implementation complexity, and generated code quality.
-static bool
-isPromotableTransfer(VectorTransferOpInterface xferOp, const MemorySlot &slot,
-                     const SmallPtrSetImpl<OpOperand *> &blockingUses) {
-  if (!isTransferSlotAccess(xferOp, slot, blockingUses))
-    return false;
-
-  // Exact type match pins rank/extents/element type/scalable dims.
-  if (xferOp.getVectorType() != slot.valueType)
-    return false;
-
-  // Access must start at the buffer origin in every dimension.
-  for (Value index : xferOp.getIndices()) {
-    std::optional<int64_t> constIndex = getConstantIntValue(index);
-    if (!constIndex || *constIndex != 0)
-      return false;
-  }
-
-  // Identity map: no broadcast or transpose.
-  if (!xferOp.getPermutationMap().isIdentity())
-    return false;
-
-  // A fixed-size whole-buffer transfer at zero is statically in bounds.
-  auto memrefType = cast<MemRefType>(slot.ptr.getType());
-  VectorType vectorType = xferOp.getVectorType();
-  if (!vectorType.isScalable() && memrefType.hasStaticShape() &&
-      memrefType.getShape() == vectorType.getShape())
-    return true;
-
-  return !xferOp.hasOutOfBoundsDim();
-}
-
 /// Return constant offsets for a slice contained in the slot vector. Requires:
 /// - Fixed-size vectors of equal rank and element type.
-/// - Identity map and constant nonnegative indices.
+/// - Constant nonnegative indices.
 /// - Matching memref/slot shapes, or a zero-offset, unit-stride, same-rank
 ///   dynamic subview of a static parent.
 ///
 /// Static memref shapes prove bounds even without `in_bounds`; dynamic subview
 /// reads must explicitly guarantee that every dimension is in-bounds.
-static FailureOr<SmallVector<int64_t>> getPromotableReadSliceOffsets(
-    TransferReadOp readOp, const MemorySlot &slot,
-    const SmallPtrSetImpl<OpOperand *> &blockingUses) {
-  if (!isTransferSlotAccess(readOp, slot, blockingUses) ||
-      !readOp.getPermutationMap().isIdentity())
-    return failure();
-
+/// The caller checks slot access and the identity permutation map.
+static FailureOr<SmallVector<int64_t>>
+getPromotableReadSliceOffsets(TransferReadOp readOp, const MemorySlot &slot) {
   auto slotType = dyn_cast<VectorType>(slot.valueType);
   VectorType readType = readOp.getVectorType();
   if (!slotType || slotType.isScalable() || readType.isScalable() ||
@@ -131,6 +87,44 @@ static FailureOr<SmallVector<int64_t>> getPromotableReadSliceOffsets(
     offsets.push_back(*offset);
   }
   return offsets;
+}
+
+/// Returns whether `xferOp` can be promoted to use or define `slot`'s vector
+/// value. The transfer must access the slot pointer with an identity map.
+/// Reads may extract a supported sub-vector; writes require the whole slot
+/// vector at zero. Bounds are inferred from matching static shapes; other
+/// whole-buffer transfers require explicit in-bounds guarantees for promotion.
+///
+/// More general transfers may be supportable, but their value depends on
+/// motivating use cases, implementation complexity, and generated code quality.
+static bool
+isPromotableTransfer(VectorTransferOpInterface xferOp, const MemorySlot &slot,
+                     const SmallPtrSetImpl<OpOperand *> &blockingUses) {
+  if (!isTransferSlotAccess(xferOp, slot, blockingUses) ||
+      !xferOp.getPermutationMap().isIdentity())
+    return false;
+
+  // Only reads can use a vector type different from the whole slot.
+  if (xferOp.getVectorType() != slot.valueType) {
+    auto readOp = dyn_cast<TransferReadOp>(xferOp.getOperation());
+    return readOp && succeeded(getPromotableReadSliceOffsets(readOp, slot));
+  }
+
+  // Access must start at the buffer origin in every dimension.
+  for (Value index : xferOp.getIndices()) {
+    std::optional<int64_t> constIndex = getConstantIntValue(index);
+    if (!constIndex || *constIndex != 0)
+      return false;
+  }
+
+  // A fixed-size whole-buffer transfer at zero is statically in bounds.
+  auto memrefType = cast<MemRefType>(slot.ptr.getType());
+  VectorType vectorType = xferOp.getVectorType();
+  if (!vectorType.isScalable() && memrefType.hasStaticShape() &&
+      memrefType.getShape() == vectorType.getShape())
+    return true;
+
+  return !xferOp.hasOutOfBoundsDim();
 }
 
 //===----------------------------------------------------------------------===//
@@ -158,9 +152,7 @@ struct TransferReadOpMemOpModel
                         SmallVectorImpl<OpOperand *> &newBlockingUses,
                         const DataLayout &dataLayout) const {
     return isPromotableTransfer(cast<VectorTransferOpInterface>(op), slot,
-                                blockingUses) ||
-           succeeded(getPromotableReadSliceOffsets(cast<TransferReadOp>(op),
-                                                   slot, blockingUses));
+                                blockingUses);
   }
 
   // Replace the read with the reaching definition, selecting padding for lanes
@@ -174,7 +166,7 @@ struct TransferReadOpMemOpModel
     Location loc = op->getLoc();
     Value result = reachingDefinition;
     if (readOp.getVectorType() != slot.valueType) {
-      auto offsets = getPromotableReadSliceOffsets(readOp, slot, blockingUses);
+      auto offsets = getPromotableReadSliceOffsets(readOp, slot);
       assert(succeeded(offsets) && "expected a promotable read slice");
       SmallVector<int64_t> strides(offsets->size(), 1);
       result = vector::ExtractStridedSliceOp::create(
