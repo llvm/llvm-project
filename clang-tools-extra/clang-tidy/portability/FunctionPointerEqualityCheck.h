@@ -29,8 +29,8 @@ public:
   void storeOptions(ClangTidyOptions::OptionMap &Opts) override;
 
 private:
-  /// Semicolon-separated fully-qualified container names (e.g.
-  /// ``::std::set;::std::map``) to warn on the first template argument for
+  /// Semicolon-separated regexes of fully-qualified container names (e.g.
+  /// ``^::std::set;^::std::map``) to warn on the first template argument for
   /// being a function pointer type key.
   const std::vector<StringRef> KeyedContainerTypes;
 };

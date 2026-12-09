@@ -19,88 +19,89 @@ FunctionPointerEqualityCheck::FunctionPointerEqualityCheck(
     StringRef Name, ClangTidyContext *Context)
     : ClangTidyCheck(Name, Context),
       KeyedContainerTypes(utils::options::parseStringList(
-          Options.get("KeyedContainerTypes", "::std::flat_map;"
-                                             "::std::flat_set;"
-                                             "::std::map;"
-                                             "::std::multimap;"
-                                             "::std::multiset;"
-                                             "::std::set;"
-                                             "::std::flat_multimap;"
-                                             "::std::flat_multiset;"
-                                             "::std::unordered_map;"
-                                             "::std::unordered_multimap;"
-                                             "::std::unordered_multiset;"
-                                             "::std::unordered_set"))) {}
+          Options.get("KeyedContainerTypes", "^::std::flat_map;"
+                                             "^::std::flat_set;"
+                                             "^::std::map;"
+                                             "^::std::multimap;"
+                                             "^::std::multiset;"
+                                             "^::std::set;"
+                                             "^::std::flat_multimap;"
+                                             "^::std::flat_multiset;"
+                                             "^::std::unordered_map;"
+                                             "^::std::unordered_multimap;"
+                                             "^::std::unordered_multiset;"
+                                             "^::std::unordered_set"))) {}
 
 void FunctionPointerEqualityCheck::registerMatchers(MatchFinder *Finder) {
   const auto CompileTimeOrUnevaluated =
-      anyOf(hasAncestor(expr(matchers::hasUnevaluatedContext())),
-            hasAncestor(staticAssertDecl()), hasAncestor(constantExpr()));
+      anyOf(hasAncestor(
+                expr(anyOf(matchers::hasUnevaluatedContext(), constantExpr()))),
+            hasAncestor(staticAssertDecl()),
+            hasAncestor(typeLoc(loc(decltypeType()))));
+
+  // Helps us ignore comparisons against nullptr_t/integers, as these are
+  // always false positives.
+  const auto IsBuiltin = hasEitherOperand(
+      ignoringParenCasts(hasType(hasCanonicalType(builtinType()))));
+
   // Matching ptr == ptr, but not ptr == nullptr, or ptr == integer (function
   // pointers to 1 and -1 are frequently used for "invalid" function pointers).
   // Also match equality comparisons of member pointers that point to
   // functions.
   const auto FunctionPointerType = hasCanonicalType(anyOf(
       pointsTo(functionType()), memberPointerType(pointee(functionType()))));
-  Finder->addMatcher(
-      binaryOperator(hasAnyOperatorName("==", "!="),
-                     hasLHS(hasType(FunctionPointerType)),
-                     hasRHS(hasType(FunctionPointerType)),
-                     unless(hasEitherOperand(ignoringParenCasts(
-                         anyOf(nullPointerConstant(), hasType(isInteger()))))),
-                     unless(CompileTimeOrUnevaluated))
-          .bind("op"),
-      this);
+  Finder->addMatcher(binaryOperator(hasAnyOperatorName("==", "!="),
+                                    hasLHS(hasType(FunctionPointerType)),
+                                    hasRHS(hasType(FunctionPointerType)),
+                                    unless(IsBuiltin),
+                                    unless(CompileTimeOrUnevaluated))
+                         .bind("op"),
+                     this);
 
-  // Note, that while some of these containers check equality through the
-  // `Compare` requirement, the `Compare` requirement mandates strict weak
-  // ordering, which is unspecified behaviour or implementation defined
-  // anyways when they don't default to std::less.
-  const auto ContainerTypesMatcher =
-      matchers::matchesAnyListedRegexName(KeyedContainerTypes);
-  Finder->addMatcher(
-      declaratorDecl(hasType(hasCanonicalType(recordType(
-                         hasDeclaration(classTemplateSpecializationDecl(
-                             ContainerTypesMatcher,
-                             hasTemplateArgument(
-                                 0, refersToType(FunctionPointerType))))))))
-          .bind("var"),
-      this);
+  if (getLangOpts().CPlusPlus) {
+    // Note, that while some of these containers check equality through the
+    // `Compare` requirement, the `Compare` requirement mandates strict weak
+    // ordering, which is unspecified behaviour or implementation defined
+    // anyways when they don't default to std::less.
+    const auto ContainerTypesMatcher =
+        matchers::matchesAnyListedRegexName(KeyedContainerTypes);
+    Finder->addMatcher(
+        declaratorDecl(
+            hasType(hasCanonicalType(
+                recordType(hasDeclaration(classTemplateSpecializationDecl(
+                    hasTemplateArgument(0, refersToType(FunctionPointerType)),
+                    ContainerTypesMatcher))))),
+            unless(isImplicit()))
+            .bind("var"),
+        this);
+  }
 }
 
 void FunctionPointerEqualityCheck::check(
     const MatchFinder::MatchResult &Result) {
+  const auto isCpp = getLangOpts().CPlusPlus;
   if (const auto *MatchedOp = Result.Nodes.getNodeAs<BinaryOperator>("op")) {
-    // Skip if either type is of type decltype(nullptr). This is a builtin
-    // type.
-    if (MatchedOp->getLHS()->IgnoreParenCasts()->getType()->isNullPtrType() ||
-        MatchedOp->getRHS()->IgnoreParenCasts()->getType()->isNullPtrType())
-      return;
     diag(MatchedOp->getOperatorLoc(),
          "function pointers can unexpectedly compare equal "
          "when linked with '--icf=all', violating the %select{C|C++}0 "
          "language standard")
-        << getLangOpts().CPlusPlus;
+        << isCpp;
     diag(MatchedOp->getOperatorLoc(),
          "consider comparing unique identifiers instead of function pointers",
          DiagnosticIDs::Note);
     return;
   }
+  if (!isCpp)
+    return;
   if (const auto *MatchedDecl = Result.Nodes.getNodeAs<DeclaratorDecl>("var")) {
-    if (MatchedDecl->getDeclName()) {
-      diag(MatchedDecl->getLocation(), "associative or unordered container %0 "
-                                       "with a function pointer key type "
-                                       "can unexpectedly have key collisions "
-                                       "when linked with '--icf=all', "
-                                       "violating the C++ language standard")
-          << MatchedDecl;
-    } else {
-      diag(MatchedDecl->getLocation(), "associative or unordered container "
-                                       "with a function pointer key type "
-                                       "can unexpectedly have key collisions "
-                                       "when linked with '--icf=all', "
-                                       "violating the C++ language standard");
-    }
+    const auto name{MatchedDecl->getDeclName()};
+    constexpr llvm::StringRef msg{
+        "associative or unordered container %select{|%1 }0"
+        "with a function pointer key type "
+        "can unexpectedly have key collisions "
+        "when linked with '--icf=all', "
+        "violating the C++ language standard"};
+    diag(MatchedDecl->getLocation(), msg) << !name.isEmpty() << name;
     diag(MatchedDecl->getLocation(),
          "consider keying on unique identifiers instead of function pointers",
          DiagnosticIDs::Note);

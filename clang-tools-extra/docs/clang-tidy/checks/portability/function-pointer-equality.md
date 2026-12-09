@@ -3,10 +3,10 @@
 
 # portability-function-pointer-equality
 
-Detects equality comparisons between function pointers and standard containers
-keyed by function pointers, which can behave unpredictably and may violate
-language standards when aggressive Identical Code Folding (`--icf=all`) is
-enabled.
+Detects equality comparisons between function pointers and containers keyed by
+function pointers, which are not compatible with aggressive Identical Code
+Folding link-time optimizations (`--icf=all`). These comparisons and containers
+can behave unpredictably and may miscompile when ICF is set to `all`.
 
 Identical Code Folding (ICF) is a link-time optimization that merges identical
 code, which saves `.text` size. When linking with `--icf=all`, the linker
@@ -23,7 +23,7 @@ This warns on:
   `std::set`, `std::multiset`, or `std::map`) that are keyed by
   function pointers rely on address ordering or equality, which can cause
   distinct functions to collide as equivalent keys or produce non-deterministic
-  ordering. This can be configured with `KeyedContainerTypes`.
+  ordering. This can be configured with {option}`KeyedContainerTypes`.
 
 This check exists to determine if the code is compatible with `--icf=all`
 link-time optimizations. If the code is not, it could introduce
@@ -70,13 +70,20 @@ std::unordered_map<void (*)(), int> callbacks;
 ```
 
 Comparisons against null pointer constants (`nullptr`, `NULL`, `0`) or `nullptr_t`
-are not flagged.
+or against sentinel values are ignored.
 
 ```c++
 bool is_null(void (*fp)()) {
   return fp == nullptr;
 }
+
+bool is_one(void (*fp)()) {
+  return fp == reinterpret_cast<void (*)()>(1);
+}
 ```
+
+Comparisons in common compile-time evaluations (e.g. `decltype`, `sizeof`) are
+ignored.
 
 ## Options
 
@@ -85,5 +92,5 @@ bool is_null(void (*fp)()) {
 Semicolon-separated list of container regex patterns to check for whether their
 first template argument is a function pointer. For many associative and
 associative-like containers, this is the key type. Default is
-`::std::flat_map;::std::flat_set;::std::map;::std::multimap;::std::multiset;::std::set;::std::flat_multimap;::std::flat_multiset;::std::unordered_map;::std::unordered_multimap;::std::unordered_multiset;::std::unordered_set`
+`^::std::flat_map;^::std::flat_set;^::std::map;^::std::multimap;^::std::multiset;^::std::set;^::std::flat_multimap;^::std::flat_multiset;^::std::unordered_map;^::std::unordered_multimap;^::std::unordered_multiset;^::std::unordered_set`
 ```
