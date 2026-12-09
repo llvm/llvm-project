@@ -23,7 +23,7 @@ C::C() {} // force emission
 
 // CHECK64-LABEL: define linkonce_odr dso_local void @"?foo@C@byval_thunk@@W7EAAXUAgg@2@@Z"
 // CHECK64:             (ptr noundef %this, ptr nofreeobj noundef align 4 dead_on_return dereferenceable(4) %x)
-// CHECK64:   getelementptr i8, ptr %{{.*}}, i32 -8
+// CHECK64:   getelementptr i8, ptr %{{.*}}, i64 -8
 // CHECK64:   call void @"?foo@C@byval_thunk@@UEAAXUAgg@2@@Z"
 // CHECK64:       (ptr {{[^,]*}} %{{.*}}, ptr nofreeobj noundef align 4 dead_on_return dereferenceable(4) %x)
 // CHECK64-NOT: call
@@ -45,7 +45,7 @@ C::C() {} // force emission
 
 // CHECK32-LABEL: define linkonce_odr dso_local x86_stdcallcc void @"?foo@C@stdcall_thunk@@W3AGXUAgg@2@@Z"
 // CHECK32:             (ptr inalloca(<{ ptr, %"struct.stdcall_thunk::Agg" }>) align 4 %0)
-// CHECK32:   %[[this_slot:[^ ]*]] = getelementptr inbounds nuw <{ ptr, %"struct.stdcall_thunk::Agg" }>, ptr %0, i32 0, i32 0
+// CHECK32:   %[[this_slot:[^ ]*]] = getelementptr inbounds nuw i8, ptr %0, i32 0
 // CHECK32:   load ptr, ptr %[[this_slot]]
 // CHECK32:   getelementptr i8, ptr %{{.*}}, i32 -4
 // CHECK32:   store ptr %{{.*}}, ptr %[[this_slot]]
@@ -55,7 +55,7 @@ C::C() {} // force emission
 
 // CHECK64-LABEL: define linkonce_odr dso_local void @"?foo@C@stdcall_thunk@@W7EAAXUAgg@2@@Z"
 // CHECK64:             (ptr noundef %this, ptr nofreeobj noundef align 4 dead_on_return dereferenceable(4) %x)
-// CHECK64:   getelementptr i8, ptr %{{.*}}, i32 -8
+// CHECK64:   getelementptr i8, ptr %{{.*}}, i64 -8
 // CHECK64:   call void @"?foo@C@stdcall_thunk@@UEAAXUAgg@2@@Z"
 // CHECK64:       (ptr {{[^,]*}} %{{.*}}, ptr nofreeobj noundef align 4 dead_on_return dereferenceable(4) %x)
 // CHECK64-NOT: call
@@ -77,7 +77,7 @@ C::C() {} // force emission
 
 // CHECK32-LABEL: define linkonce_odr dso_local ptr @"?foo@C@sret_thunk@@W3AA?AUAgg@2@U32@@Z"
 // CHECK32:             (ptr inalloca(<{ ptr, ptr, %"struct.sret_thunk::Agg" }>) align 4 %0)
-// CHECK32:   %[[this_slot:[^ ]*]] = getelementptr inbounds nuw <{ ptr, ptr, %"struct.sret_thunk::Agg" }>, ptr %0, i32 0, i32 0
+// CHECK32:   %[[this_slot:[^ ]*]] = getelementptr inbounds nuw i8, ptr %0, i32 0
 // CHECK32:   load ptr, ptr %[[this_slot]]
 // CHECK32:   getelementptr i8, ptr %{{.*}}, i32 -4
 // CHECK32:   store ptr %{{.*}}, ptr %[[this_slot]]
@@ -87,7 +87,7 @@ C::C() {} // force emission
 
 // CHECK64-LABEL: define linkonce_odr dso_local void @"?foo@C@sret_thunk@@W7EAA?AUAgg@2@U32@@Z"
 // CHECK64:             (ptr noundef %this, ptr dead_on_unwind noalias writable sret(%"struct.sret_thunk::Agg") align 4 %agg.result, ptr nofreeobj noundef align 4 dead_on_return dereferenceable(4) %x)
-// CHECK64:   getelementptr i8, ptr %{{.*}}, i32 -8
+// CHECK64:   getelementptr i8, ptr %{{.*}}, i64 -8
 // CHECK64:   call void @"?foo@C@sret_thunk@@UEAA?AUAgg@2@U32@@Z"
 // CHECK64:       (ptr {{[^,]*}} %{{.*}}, ptr dead_on_unwind writable sret(%"struct.sret_thunk::Agg") align 4 %agg.result, ptr nofreeobj noundef align 4 dead_on_return dereferenceable(4) %x)
 // CHECK64-NOT: call

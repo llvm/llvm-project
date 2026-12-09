@@ -108,7 +108,7 @@ c_true:
 
 ; CHECK: %[[#c_merge]] = OpLabel
 ; CHECK:    %[[#tmp:]] = OpLoad %[[#]] %[[#r2m_b]]
-; CHECK:                 OpStore %[[#r2m_c]] %[[#tmp:]]
+; CHECK:                 OpStore %[[#r2m_c]] %[[#tmp]]
 ; CHECK:                 OpSelectionMerge %[[#d_merge:]]
 ; CHECK:                 OpBranchConditional %[[#]] %[[#d_true:]] %[[#d_merge]]
 c_merge:

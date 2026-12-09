@@ -176,7 +176,6 @@ LLVM_ABI bool EliminateDuplicatePHINodes(BasicBlock *BB,
 /// It returns true if a modification was made, possibly deleting the basic
 /// block that was pointed to. LoopHeaders is an optional input parameter
 /// providing the set of loop headers that SimplifyCFG should not eliminate.
-LLVM_ABI extern cl::opt<bool> RequireAndPreserveDomTree;
 LLVM_ABI bool simplifyCFG(BasicBlock *BB, const TargetTransformInfo &TTI,
                           const SimplifyCFGOptions &Options = {},
                           ArrayRef<WeakVH> LoopHeaders = {});

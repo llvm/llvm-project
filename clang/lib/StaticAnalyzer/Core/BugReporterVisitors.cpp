@@ -379,9 +379,9 @@ BugReporterVisitor::getDefaultEndPath(const BugReporterContext &BRC,
 
 bool NoStateChangeFuncVisitor::isModifiedInFrame(const ExplodedNode *N) {
   const StackFrame *SF = N->getStackFrame();
-  if (!FramesModifyingCalculated.count(SF))
+  if (!FramesModifyingCalculated.contains(SF))
     findModifyingFrames(N);
-  return FramesModifying.count(SF);
+  return FramesModifying.contains(SF);
 }
 
 void NoStateChangeFuncVisitor::markFrameAsModifying(const StackFrame *SF) {
@@ -646,8 +646,7 @@ static bool isPointerToConst(QualType Ty) {
 PathDiagnosticPieceRef NoStoreFuncVisitor::maybeEmitNoteForParameters(
     PathSensitiveBugReport &R, const CallEvent &Call, const ExplodedNode *N) {
   ArrayRef<ParmVarDecl *> Parameters = Call.parameters();
-  for (unsigned I = 0; I < Call.getNumArgs() && I < Parameters.size(); ++I) {
-    const ParmVarDecl *PVD = Parameters[I];
+  for (auto [I, PVD] : enumerate(Parameters.take_front(Call.getNumArgs()))) {
     SVal V = Call.getArgSVal(I);
     bool ParamIsReferenceType = PVD->getType()->isReferenceType();
     std::string ParamName = PVD->getNameAsString();
@@ -1405,7 +1404,7 @@ static const Expr *tryExtractInitializerFromList(const InitListExpr *ILE,
 
   // Push each sub-region onto the stack.
   std::stack<const TypedValueRegion *> TVRStack;
-  while (isa<FieldRegion>(TVR) || isa<ElementRegion>(TVR)) {
+  while (isa<FieldRegion, ElementRegion>(TVR)) {
     // We found a region that matches the type of the init list,
     // so we assume this is the outer-most region. This can happen
     // if the initializer list is inside a class. If our assumption
@@ -1546,7 +1545,7 @@ PathDiagnosticPieceRef StoreSiteFinder::VisitNode(const ExplodedNode *Succ,
 
           std::stack<const SubRegion *> SRStack;
           const SubRegion *SR = cast<SubRegion>(R);
-          while (isa<FieldRegion>(SR) || isa<ElementRegion>(SR)) {
+          while (isa<FieldRegion, ElementRegion>(SR)) {
             SRStack.push(SR);
             SR = cast<SubRegion>(SR->getSuperRegion());
           }
@@ -1765,7 +1764,7 @@ const char *TrackConstraintBRVisitor::getTag() {
 }
 
 bool TrackConstraintBRVisitor::isZeroCheck() const {
-  return !Assumption && Constraint.getAs<Loc>();
+  return !Assumption && isa<Loc>(Constraint);
 }
 
 bool TrackConstraintBRVisitor::isUnderconstrained(const ExplodedNode *N) const {
@@ -3253,92 +3252,6 @@ bool ConditionBRVisitor::isPieceMessageGeneric(
 }
 
 //===----------------------------------------------------------------------===//
-// Implementation of LikelyFalsePositiveSuppressionBRVisitor.
-//===----------------------------------------------------------------------===//
-
-void LikelyFalsePositiveSuppressionBRVisitor::finalizeVisitor(
-    const ExplodedNode *N, BugReporterContext &BRC,
-    PathSensitiveBugReport &BR) {
-  // Here we suppress false positives coming from system headers. This list is
-  // based on known issues.
-  const AnalyzerOptions &Options = BRC.getAnalyzerOptions();
-  const Decl *D = N->getStackFrame()->getDecl();
-
-  if (AnalysisDeclContext::isInStdNamespace(D)) {
-    // Skip reports within the 'std' namespace. Although these can sometimes be
-    // the user's fault, we currently don't report them very well, and
-    // Note that this will not help for any other data structure libraries, like
-    // TR1, Boost, or llvm/ADT.
-    if (Options.ShouldSuppressFromCXXStandardLibrary) {
-      BR.markInvalid(getTag(), nullptr);
-      return;
-    } else {
-      // If the complete 'std' suppression is not enabled, suppress reports
-      // from the 'std' namespace that are known to produce false positives.
-
-      // The analyzer issues a false use-after-free when std::list::pop_front
-      // or std::list::pop_back are called multiple times because we cannot
-      // reason about the internal invariants of the data structure.
-      if (const auto *MD = dyn_cast<CXXMethodDecl>(D)) {
-        const CXXRecordDecl *CD = MD->getParent();
-        if (CD->getName() == "list") {
-          BR.markInvalid(getTag(), nullptr);
-          return;
-        }
-      }
-
-      // The analyzer issues a false positive when the constructor of
-      // std::__independent_bits_engine from algorithms is used.
-      if (const auto *MD = dyn_cast<CXXConstructorDecl>(D)) {
-        const CXXRecordDecl *CD = MD->getParent();
-        if (CD->getName() == "__independent_bits_engine") {
-          BR.markInvalid(getTag(), nullptr);
-          return;
-        }
-      }
-
-      for (const StackFrame &SF : N->stackframes()) {
-        const auto *MD = dyn_cast<CXXMethodDecl>(SF.getDecl());
-        if (!MD)
-          continue;
-
-        const CXXRecordDecl *CD = MD->getParent();
-        // The analyzer issues a false positive on
-        //   std::basic_string<uint8_t> v; v.push_back(1);
-        // and
-        //   std::u16string s; s += u'a';
-        // because we cannot reason about the internal invariants of the
-        // data structure.
-        if (CD->getName() == "basic_string") {
-          BR.markInvalid(getTag(), nullptr);
-          return;
-        }
-
-        // The analyzer issues a false positive on
-        //    std::shared_ptr<int> p(new int(1)); p = nullptr;
-        // because it does not reason properly about temporary destructors.
-        if (CD->getName() == "shared_ptr") {
-          BR.markInvalid(getTag(), nullptr);
-          return;
-        }
-      }
-    }
-  }
-
-  // Skip reports within the sys/queue.h macros as we do not have the ability to
-  // reason about data structure shapes.
-  const SourceManager &SM = BRC.getSourceManager();
-  FullSourceLoc Loc = BR.getLocation().asLocation();
-  while (Loc.isMacroID()) {
-    Loc = Loc.getSpellingLoc();
-    if (SM.getFilename(Loc).ends_with("sys/queue.h")) {
-      BR.markInvalid(getTag(), nullptr);
-      return;
-    }
-  }
-}
-
-//===----------------------------------------------------------------------===//
 // Implementation of UndefOrNullArgVisitor.
 //===----------------------------------------------------------------------===//
 
@@ -3356,12 +3269,9 @@ UndefOrNullArgVisitor::VisitNode(const ExplodedNode *N, BugReporterContext &BRC,
   // Check if one of the arguments is the region the visitor is tracking.
   CallEventManager &CEMgr = BRC.getStateManager().getCallEventManager();
   CallEventRef<> Call = CEMgr.getCaller(CEnter->getCalleeStackFrame(), State);
-  unsigned Idx = 0;
-  ArrayRef<ParmVarDecl *> parms = Call->parameters();
 
-  for (const auto ParamDecl : parms) {
+  for (auto [Idx, ParamDecl] : llvm::enumerate(Call->parameters())) {
     const MemRegion *ArgReg = Call->getArgSVal(Idx).getAsRegion();
-    ++Idx;
 
     // Are we tracking the argument or its subregion?
     if ( !ArgReg || !R->isSubRegionOf(ArgReg->StripCasts()))

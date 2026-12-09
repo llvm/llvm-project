@@ -97,14 +97,6 @@ using namespace PatternMatch;
 
 namespace llvm {
 
-// TODO: Remove this.
-cl::opt<bool> RequireAndPreserveDomTree(
-    "simplifycfg-require-and-preserve-domtree", cl::Hidden,
-
-    cl::desc(
-        "Temporary development switch used to gradually uplift SimplifyCFG "
-        "into preserving DomTree,"));
-
 // Chosen as 2 so as to be cheap, but still to have enough power to fold
 // a select, so the "clamp" idiom (of a min followed by a max) will be caught.
 // To catch this, we need to fold a compare and a select, hence '2' being the
@@ -844,8 +836,7 @@ private:
 
 } // end anonymous namespace
 
-static void eraseTerminatorAndDCECond(Instruction *TI,
-                                      MemorySSAUpdater *MSSAU = nullptr) {
+static void eraseTerminatorAndDCECond(Instruction *TI) {
   Instruction *Cond = nullptr;
   if (SwitchInst *SI = dyn_cast<SwitchInst>(TI)) {
     Cond = dyn_cast<Instruction>(SI->getCondition());
@@ -857,7 +848,7 @@ static void eraseTerminatorAndDCECond(Instruction *TI,
 
   TI->eraseFromParent();
   if (Cond)
-    RecursivelyDeleteTriviallyDeadInstructions(Cond, nullptr, MSSAU);
+    RecursivelyDeleteTriviallyDeadInstructions(Cond);
 }
 
 /// If the terminator is an integer value check, return the value being checked.
@@ -6885,6 +6876,14 @@ private:
 
   // For LookupTableKind, this is the table.
   Constant *Initializer = nullptr;
+
+  // For LookupTableKind with integer elements, the range of the table
+  // elements, to be attached to the table load as `!range` metadata.
+  std::optional<ConstantRange> LoadRange;
+
+  // For LookupTableKind with integer elements, whether every table element is
+  // well defined, so the table load can be marked `!noundef`.
+  bool LoadNoUndef = false;
 };
 
 } // end anonymous namespace
@@ -7023,9 +7022,23 @@ SwitchReplacement::SwitchReplacement(
 
   if (auto *IT = dyn_cast<IntegerType>(ValueType)) {
     ConstantRange Range(IT->getBitWidth(), false);
-    for (Constant *Value : TableContents)
-      if (!isa<UndefValue>(Value))
+    // Keep track of whether we have an `undef` value in the table. If we do,
+    // we don't add a `!range` metadata to the load as an `undef` can be
+    // anything at runtime, and with `!range` we'd be turning it into poison.
+    bool HasUndef = false;
+    // Poison elements don't block `!range`, but they do block `!noundef`.
+    bool HasPoison = false;
+    for (Constant *Value : TableContents) {
+      // OK to generate a `!range` with poison values: the load value will be
+      // poison with or without the range, so the `!range` metadata won't make
+      // the program less defined.
+      if (isa<PoisonValue>(Value))
+        HasPoison = true;
+      else if (isa<UndefValue>(Value))
+        HasUndef = true;
+      else
         Range = Range.unionWith(cast<ConstantInt>(Value)->getValue());
+    }
     // TODO: handle sign extension as well?
     unsigned NeededBitWidth =
         std::max(TTI.getMinimumLookupTableEntryBitWidth(),
@@ -7034,7 +7047,11 @@ SwitchReplacement::SwitchReplacement(
       IntegerType *DstTy = IntegerType::get(IT->getContext(), NeededBitWidth);
       for (Constant *&Value : TableContents)
         Value = ConstantFoldCastInstruction(Instruction::Trunc, Value, DstTy);
+      Range = Range.truncate(NeededBitWidth);
     }
+    if (!HasUndef)
+      LoadRange = Range;
+    LoadNoUndef = !HasUndef && !HasPoison;
   }
 
   // Store the table in an array.
@@ -7114,8 +7131,16 @@ Value *SwitchReplacement::replaceSwitch(Value *Index, IRBuilder<> &Builder,
     Value *GEPIndices[] = {ConstantInt::get(IndexTy, 0), Index};
     Value *GEP =
         Builder.CreateInBoundsGEP(ArrayTy, Table, GEPIndices, "switch.gep");
-    Value *Load =
+    LoadInst *Load =
         Builder.CreateLoad(ArrayTy->getElementType(), GEP, "switch.load");
+    if (LoadRange && !LoadRange->isFullSet())
+      Load->setMetadata(
+          LLVMContext::MD_range,
+          MDBuilder(Load->getContext())
+              .createRange(LoadRange->getLower(), LoadRange->getUpper()));
+    if (LoadNoUndef)
+      Load->setMetadata(LLVMContext::MD_noundef,
+                        MDNode::get(Load->getContext(), {}));
     if (Load->getType() == ValueType)
       return Load;
     return Builder.CreateZExt(Load, ValueType, "switch.ext");
@@ -9025,6 +9050,19 @@ static bool removeUndefIntroducingPredecessor(BasicBlock *BB,
             SI->setDefaultDest(Unreachable);
           }
 
+          return true;
+        } else if (auto *Invoke = dyn_cast<InvokeInst>(T)) {
+          // Redirect normal dest to UB into a newly created unreachable block.
+          // Do not handle unwind dest as landingpad is needed.
+          if (Invoke->getNormalDest() != BB)
+            continue;
+          BB->removePredecessor(Predecessor);
+          BasicBlock *Unreachable = BasicBlock::Create(
+              Predecessor->getContext(), "unreachable", BB->getParent(), BB);
+          Builder.SetInsertPoint(Unreachable);
+          // The new block contains only one instruction: Unreachable
+          Builder.CreateUnreachable();
+          Invoke->setNormalDest(Unreachable);
           return true;
         }
       }

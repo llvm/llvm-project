@@ -1518,7 +1518,7 @@ static Value *simplifyAShrInst(Value *Op0, Value *Op1, bool IsExact,
     return X;
 
   // Arithmetic shifting an all-sign-bit value is a no-op.
-  unsigned NumSignBits = ComputeNumSignBits(Op0, Q.DL, Q.AC, Q.CtxI, Q.DT);
+  unsigned NumSignBits = computeNumSignBits(Op0, Q);
   if (NumSignBits == Op0->getType()->getScalarSizeInBits())
     return Op0;
 
@@ -3472,7 +3472,12 @@ static Value *simplifyICmpWithBinOp(CmpPredicate Pred, Value *LHS, Value *RHS,
         Y = A;
         Z = C;
       }
-      if (Value *V = simplifyICmpInst(Pred, Y, Z, Q, MaxRecurse - 1))
+      // samesign only carries over to Y and Z if both adds are nuw and nsw.
+      CmpPredicate NewPred = Pred;
+      if (!Q.IIQ.hasNoUnsignedWrap(LBO) || !Q.IIQ.hasNoSignedWrap(LBO) ||
+          !Q.IIQ.hasNoUnsignedWrap(RBO) || !Q.IIQ.hasNoSignedWrap(RBO))
+        NewPred = Pred.dropSameSign();
+      if (Value *V = simplifyICmpInst(NewPred, Y, Z, Q, MaxRecurse - 1))
         return V;
     }
   }
@@ -3599,7 +3604,9 @@ static Value *simplifyICmpWithBinOp(CmpPredicate Pred, Value *LHS, Value *RHS,
       if (ICmpInst::isSigned(Pred) || !Q.IIQ.isExact(LBO) ||
           !Q.IIQ.isExact(RBO))
         break;
-      if (Value *V = simplifyICmpInst(Pred, LBO->getOperand(0),
+      // The results are non-negative unless the divisor is one (or the shift
+      // amount zero), so samesign does not carry over to the dividends.
+      if (Value *V = simplifyICmpInst(Pred.dropSameSign(), LBO->getOperand(0),
                                       RBO->getOperand(0), Q, MaxRecurse - 1))
         return V;
       break;
@@ -4771,9 +4778,10 @@ static Value *simplifySelectBitTest(Value *TrueVal, Value *FalseVal, Value *X,
   return nullptr;
 }
 
-static Value *simplifyCmpSelOfMaxMin(Value *CmpLHS, Value *CmpRHS,
-                                     CmpPredicate Pred, Value *TVal,
-                                     Value *FVal) {
+static Value *
+simplifyCmpSelOfMaxMin(Value *CmpLHS, Value *CmpRHS, CmpPredicate Pred,
+                       Value *TVal, Value *FVal,
+                       SmallVectorImpl<Instruction *> *DropAnnotations) {
   // Canonicalize common cmp+sel operand as CmpLHS.
   if (CmpRHS == TVal || CmpRHS == FVal) {
     std::swap(CmpLHS, CmpRHS);
@@ -4818,7 +4826,7 @@ static Value *simplifyCmpSelOfMaxMin(Value *CmpLHS, Value *CmpRHS,
   // (X > Y) ? X : Y --> max(X, Y)
   ICmpInst::Predicate MMPred = MMI->getPredicate();
   if (MMPred == CmpInst::getStrictPredicate(Pred))
-    return MMI;
+    return withPoisonGeneratingAnnotationsDropped(MMI, DropAnnotations);
 
   // Other transforms are not valid with a shuffle.
   if (PeekedThroughSelectShuffle)
@@ -4885,8 +4893,8 @@ static Value *simplifySelectWithICmpCond(
   if (!match(CondVal, m_ICmp(Pred, m_Value(CmpLHS), m_Value(CmpRHS))))
     return nullptr;
 
-  if (Value *V =
-          simplifyCmpSelOfMaxMin(CmpLHS, CmpRHS, Pred, TrueVal, FalseVal))
+  if (Value *V = simplifyCmpSelOfMaxMin(CmpLHS, CmpRHS, Pred, TrueVal, FalseVal,
+                                        DropAnnotations))
     return V;
 
   // Canonicalize ne to eq predicate.
@@ -5624,8 +5632,9 @@ static Value *simplifyExtractElementInst(Value *Vec, Value *Idx,
     if (IdxC->getValue().ult(MinNumElts))
       if (auto *Splat = getSplatValue(Vec))
         return Splat;
-    if (Value *Elt = findScalarElement(Vec, IdxC->getZExtValue()))
-      return Elt;
+    if (std::optional<uint64_t> EltNo = IdxC->getValue().tryZExtValue())
+      if (Value *Elt = findScalarElement(Vec, *EltNo))
+        return Elt;
   } else {
     // extractelt x, (insertelt y, elt, n), n -> elt
     // If the possibly-variable indices are trivially known to be equal

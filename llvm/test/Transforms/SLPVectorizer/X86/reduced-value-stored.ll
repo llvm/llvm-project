@@ -12,7 +12,7 @@ define i16 @test(i32 %call5, i32 %add36) {
 ; SSE-NEXT:    [[TMP3:%.*]] = icmp ne <8 x i32> [[TMP1]], [[TMP2]]
 ; SSE-NEXT:    [[TMP4:%.*]] = icmp eq <8 x i32> [[TMP1]], [[TMP2]]
 ; SSE-NEXT:    [[TMP5:%.*]] = shufflevector <8 x i1> [[TMP3]], <8 x i1> [[TMP4]], <8 x i32> <i32 0, i32 9, i32 2, i32 3, i32 4, i32 13, i32 14, i32 7>
-; SSE-NEXT:    [[TMP11:%.*]] = shufflevector <8 x i1> [[TMP5]], <8 x i1> poison, <4 x i32> <i32 0, i32 2, i32 4, i32 7>
+; SSE-NEXT:    [[TMP11:%.*]] = shufflevector <8 x i1> [[TMP3]], <8 x i1> poison, <4 x i32> <i32 0, i32 2, i32 4, i32 7>
 ; SSE-NEXT:    [[TMP12:%.*]] = select <4 x i1> [[TMP11]], <4 x i16> zeroinitializer, <4 x i16> zeroinitializer
 ; SSE-NEXT:    [[TMP8:%.*]] = zext <8 x i1> [[TMP5]] to <8 x i16>
 ; SSE-NEXT:    [[TMP9:%.*]] = shufflevector <8 x i16> [[TMP8]], <8 x i16> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
@@ -31,7 +31,7 @@ define i16 @test(i32 %call5, i32 %add36) {
 ; AVX-NEXT:    [[TMP3:%.*]] = icmp ne <8 x i32> [[TMP1]], [[TMP2]]
 ; AVX-NEXT:    [[TMP4:%.*]] = icmp eq <8 x i32> [[TMP1]], [[TMP2]]
 ; AVX-NEXT:    [[TMP5:%.*]] = shufflevector <8 x i1> [[TMP3]], <8 x i1> [[TMP4]], <8 x i32> <i32 0, i32 9, i32 2, i32 3, i32 4, i32 13, i32 14, i32 7>
-; AVX-NEXT:    [[TMP6:%.*]] = shufflevector <8 x i1> [[TMP5]], <8 x i1> poison, <4 x i32> <i32 0, i32 2, i32 4, i32 7>
+; AVX-NEXT:    [[TMP6:%.*]] = shufflevector <8 x i1> [[TMP3]], <8 x i1> poison, <4 x i32> <i32 0, i32 2, i32 4, i32 7>
 ; AVX-NEXT:    [[TMP7:%.*]] = select <4 x i1> [[TMP6]], <4 x i16> zeroinitializer, <4 x i16> zeroinitializer
 ; AVX-NEXT:    [[TMP8:%.*]] = zext <8 x i1> [[TMP5]] to <8 x i16>
 ; AVX-NEXT:    [[TMP9:%.*]] = shufflevector <8 x i16> [[TMP8]], <8 x i16> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
