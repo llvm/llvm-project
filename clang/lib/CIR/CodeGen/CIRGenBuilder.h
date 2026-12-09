@@ -614,9 +614,10 @@ public:
         *this, loc, getPointerTo(srcComplexTy.getElementType()), value);
   }
 
-  Address createComplexImagPtr(mlir::Location loc, Address addr) {
+  Address createComplexImagPtr(mlir::Location loc, Address addr,
+                               CharUnits elementSize) {
     return Address{createComplexImagPtr(loc, addr.getPointer()),
-                   addr.getAlignment()};
+                   addr.getAlignment().alignmentAtOffset(elementSize)};
   }
 
   using CIRBaseBuilderTy::createGetMember;

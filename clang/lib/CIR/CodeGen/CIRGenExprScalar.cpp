@@ -3324,9 +3324,16 @@ mlir::Value ScalarExprEmitter::VisitRealImag(const UnaryOperator *e,
   Expr *op = e->getSubExpr();
   mlir::Location loc = cgf.getLoc(e->getExprLoc());
   if (op->getType()->isAnyComplexType()) {
-    // If it's an l-value, load through the appropriate subobject l-value.
-    // Note that we have to ask `e` because `op` might be an l-value that
-    // this won't work for, e.g. an Obj-C property
+    // A volatile access must read only the selected component.
+    if (e->isGLValue() && op->getType().isVolatileQualified()) {
+      mlir::Value component = emitLoadOfLValue(e);
+      if (promotionTy.isNull())
+        return component;
+      if (const auto *complexTy = promotionTy->getAs<ComplexType>())
+        promotionTy = complexTy->getElementType();
+      return emitPromotedValue(component, promotionTy);
+    }
+
     mlir::Value complex = cgf.emitComplexExpr(op);
     if (e->isGLValue() && !promotionTy.isNull()) {
       promotionTy = promotionTy->isAnyComplexType()

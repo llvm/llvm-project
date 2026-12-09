@@ -1459,10 +1459,11 @@ LValue CIRGenFunction::emitUnaryOpLValue(const UnaryOperator *e) {
     QualType exprTy = getContext().getCanonicalType(e->getSubExpr()->getType());
     QualType elemTy = exprTy->castAs<clang::ComplexType>()->getElementType();
     mlir::Location loc = getLoc(e->getExprLoc());
-    Address component =
-        e->getOpcode() == UO_Real
-            ? builder.createComplexRealPtr(loc, lv.getAddress())
-            : builder.createComplexImagPtr(loc, lv.getAddress());
+    Address component = e->getOpcode() == UO_Real
+                            ? builder.createComplexRealPtr(loc, lv.getAddress())
+                            : builder.createComplexImagPtr(
+                                  loc, lv.getAddress(),
+                                  getContext().getTypeSizeInChars(elemTy));
     LValue elemLV = makeAddrLValue(component, elemTy, lv.getBaseInfo(),
                                    cgm.getTBAAInfoForSubobject(lv, elemTy));
     elemLV.getQuals().addQualifiers(lv.getQuals());
