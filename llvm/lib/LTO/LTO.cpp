@@ -212,9 +212,9 @@ std::string llvm::computeLTOCacheKey(
   // list of ResolvedODR for the module, and the list of preserved symbols.
   SHA1 Hasher;
 
+  // Include the parts of the LTO configuration that affect code generation.
   computeLTOConfigHash(Conf, Hasher);
 
-  // Include the parts of the LTO configuration that affect code generation.
   auto AddString = [&](StringRef Str) {
     Hasher.update(Str);
     Hasher.update(ArrayRef<uint8_t>{0});
