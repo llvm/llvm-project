@@ -1198,28 +1198,48 @@ SliceAttr::computeStaticDistributedCoords(int64_t linearId,
   return genStaticCoordinates(canonicalIds, layout, subShape, shape);
 }
 
+/// Returns the stride of each dim in the linear id that `order` delinearizes
+/// over `layout`: `order[0]` has stride 1, and each next dim's stride is the
+/// previous stride times the previous dim's extent.
+static SmallVector<int64_t> getIdStrides(ArrayRef<int64_t> layout,
+                                         ArrayRef<int64_t> order) {
+  SmallVector<int64_t> strides(layout.size());
+  int64_t stride = 1;
+  for (int64_t dim : order) {
+    strides[dim] = stride;
+    stride *= layout[dim];
+  }
+  return strides;
+}
+
 bool SliceAttr::isEffectiveOrderExact(xegpu::LayoutKind kind) const {
   SliceAttr flattened = flatten();
   auto parent = cast<LayoutAttr>(flattened.getParent());
-  SmallVector<int64_t> parentLayout;
-  if (kind == xegpu::LayoutKind::Subgroup)
+  SmallVector<int64_t> parentLayout, layout;
+  if (kind == xegpu::LayoutKind::Subgroup) {
     parentLayout = parent.getEffectiveSgLayoutAsInt();
-  else if (kind == xegpu::LayoutKind::Lane)
+    layout = getEffectiveSgLayoutAsInt();
+  } else if (kind == xegpu::LayoutKind::Lane) {
     parentLayout = parent.getEffectiveLaneLayoutAsInt();
+    layout = getEffectiveLaneLayoutAsInt();
+  }
   // Without a layout at `kind` level there is no id distribution to describe.
   if (parentLayout.empty())
     return true;
+  // Each kept dim must have the same stride in the linear id in the parent as
+  // in the effective layout. Dims of size 1 have no stride to match.
+  SmallVector<int64_t> parentStrides =
+      getIdStrides(parentLayout, parent.getEffectiveOrderAsInt());
+  SmallVector<int64_t> strides = getIdStrides(layout, getEffectiveOrderAsInt());
   ArrayRef<int64_t> slicedDims = flattened.getDims().asArrayRef();
-  // Walk the parent order from the fastest dim: once a non-unit sliced dim is
-  // seen, no non-unit kept dim may follow.
-  bool seenSlicedDim = false;
-  for (int64_t dim : parent.getEffectiveOrderAsInt()) {
-    if (parentLayout[dim] == 1)
+  int64_t dim = 0;
+  for (int64_t parentDim = 0, e = parentLayout.size(); parentDim < e;
+       ++parentDim) {
+    if (llvm::is_contained(slicedDims, parentDim))
       continue;
-    if (llvm::is_contained(slicedDims, dim))
-      seenSlicedDim = true;
-    else if (seenSlicedDim)
+    if (layout[dim] != 1 && strides[dim] != parentStrides[parentDim])
       return false;
+    ++dim;
   }
   return true;
 }
