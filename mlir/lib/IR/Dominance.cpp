@@ -13,7 +13,9 @@
 
 #include "mlir/IR/Dominance.h"
 #include "mlir/IR/Operation.h"
+#include "mlir/IR/RegionExitInterfaces.h"
 #include "mlir/IR/RegionKindInterface.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Support/GenericDomTreeConstruction.h"
 
 using namespace mlir;
@@ -38,11 +40,22 @@ void DominanceInfoBase<IsPostDom>::invalidate() {
   for (auto entry : dominanceInfos)
     delete entry.second.getPointer();
   dominanceInfos.clear();
+  regionExitInfos.clear();
 }
 
 template <bool IsPostDom>
 void DominanceInfoBase<IsPostDom>::invalidate(Region *region, bool recursive) {
+  // Nested exit edits affect ancestor summaries without changing their CFGs.
+  // Only post-dominance populates the summaries.
+  if constexpr (IsPostDom) {
+    for (Region *ancestor = region; ancestor;) {
+      regionExitInfos.erase(ancestor);
+      Operation *parentOp = ancestor->getParentOp();
+      ancestor = parentOp ? parentOp->getParentRegion() : nullptr;
+    }
+  }
   auto invalidate = [&](Region *r) {
+    regionExitInfos.erase(r);
     auto it = dominanceInfos.find(r);
     if (it != dominanceInfos.end()) {
       delete it->second.getPointer();
@@ -256,6 +269,64 @@ static bool isBeforeInBlock(Block *block, Block::iterator a,
 }
 
 template <bool IsPostDom>
+auto DominanceInfoBase<IsPostDom>::getRegionExitInfo(Region *region) const
+    -> RegionExitInfo & {
+  auto [it, inserted] = regionExitInfos.try_emplace(region);
+  if (inserted && mightHaveRegionExits(region)) {
+    for (Block &block : *region)
+      for (Operation &op : block)
+        if (hasEscapingRegionExit(&op))
+          it->second.escapingOps[&block].push_back(&op);
+  }
+  return it->second;
+}
+
+template <bool IsPostDom>
+bool DominanceInfoBase<IsPostDom>::hasEscapingRegionExitInRange(
+    Block *block, Block::iterator begin, Block::iterator end) const {
+  assert(begin == block->end() || begin->getBlock() == block);
+  assert(end == block->end() || end->getBlock() == block);
+  const auto &escapingOps = getRegionExitInfo(block->getParent()).escapingOps;
+  auto it = escapingOps.find(block);
+  if (it == escapingOps.end())
+    return false;
+  return llvm::any_of(it->second, [&](Operation *op) {
+    return !isBeforeInBlock(block, op->getIterator(), begin) &&
+           isBeforeInBlock(block, op->getIterator(), end);
+  });
+}
+
+template <bool IsPostDom>
+bool DominanceInfoBase<IsPostDom>::hasEscapingRegionExitOnPath(
+    Block *from, Block *to) const {
+  Region *region = from->getParent();
+  auto &info = getRegionExitInfo(region);
+  auto [it, inserted] = info.escapingPaths.try_emplace({from, to}, false);
+  if (!inserted)
+    return it->second;
+
+  SmallPtrSet<Block *, 16> visited;
+  SmallVector<Block *> worklist;
+  auto enqueue = [&](Block *successor) {
+    if (successor != to && successor->getParent() == region &&
+        visited.insert(successor).second)
+      worklist.push_back(successor);
+  };
+  for (Block *successor : from->getSuccessors())
+    enqueue(successor);
+  while (!worklist.empty()) {
+    Block *block = worklist.pop_back_val();
+    if (info.escapingOps.contains(block)) {
+      it->second = true;
+      break;
+    }
+    for (Block *successor : block->getSuccessors())
+      enqueue(successor);
+  }
+  return it->second;
+}
+
+template <bool IsPostDom>
 bool DominanceInfoBase<IsPostDom>::properlyDominatesImpl(
     Block *aBlock, Block::iterator aIt, Block *bBlock, Block::iterator bIt,
     bool enclosingOk) const {
@@ -270,6 +341,8 @@ bool DominanceInfoBase<IsPostDom>::properlyDominatesImpl(
   // other.
   Region *aRegion = aBlock->getParent();
   if (aRegion != bBlock->getParent()) {
+    // For post-dominance, normalizing b also includes its enclosing operation
+    // in exit checks. This conservatively includes exits in sibling regions.
     // Scoot up b's region tree until we find a location in A's region that
     // encloses it.  If this fails, then we know there is no (post)dom relation.
     if (!aRegion) {
@@ -295,15 +368,51 @@ bool DominanceInfoBase<IsPostDom>::properlyDominatesImpl(
     // regions kinds, uses and defs can come in any order inside a block.
     if (!hasSSADominance(aBlock))
       return true;
+
     if constexpr (IsPostDom) {
-      return isBeforeInBlock(aBlock, bIt, aIt);
+      if (!isBeforeInBlock(aBlock, bIt, aIt))
+        return false;
+      if (aIt != aBlock->end() && bIt != bBlock->end() &&
+          mightHaveRegionExits(aBlock->getParent()) &&
+          hasEscapingRegionExitInRange(aBlock, bIt, aIt))
+        return false;
+      return true;
     } else {
       return isBeforeInBlock(aBlock, aIt, bIt);
     }
   }
 
   // If the blocks are different, use DomTree to resolve the query.
-  return getDomTree(aRegion).properlyDominates(aBlock, bBlock);
+  bool properlyDominates =
+      getDomTree(aRegion).properlyDominates(aBlock, bBlock);
+  if constexpr (!IsPostDom)
+    return properlyDominates;
+  else {
+    if (!properlyDominates || !mightHaveRegionExits(aRegion) ||
+        getRegionExitInfo(aRegion).escapingOps.empty())
+      return properlyDominates;
+
+    // A nested region-exit terminator can bypass the containing block's
+    // ordinary CFG terminator, so the block post-dominator tree is not enough
+    // for operation post-dominance. Cache escaping operations and intermediate
+    // block reachability; only the source and destination ranges vary between
+    // queries for the same block pair.
+    // Block-level queries use end() to denote the whole block.
+    Block::iterator bBegin = bIt == bBlock->end() ? bBlock->begin() : bIt;
+    if (hasEscapingRegionExitInRange(bBlock, bBegin, bBlock->end()))
+      return false;
+
+    if (hasEscapingRegionExitOnPath(bBlock, aBlock))
+      return false;
+
+    // Reaching `a` is sufficient even if `a` itself may later escape.
+    // For block-level queries, reaching the destination block is sufficient.
+    if (aIt != aBlock->end() &&
+        hasEscapingRegionExitInRange(aBlock, aBlock->begin(), aIt))
+      return false;
+
+    return true;
+  }
 }
 
 /// Return true if the specified block is reachable from the entry block of
