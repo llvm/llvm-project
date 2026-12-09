@@ -42,21 +42,13 @@ define half @fadd_select_fneg_fneg_f16(i32 %arg0, half %x, half %y, half %z) {
 define <2 x float> @fadd_select_fneg_fneg_v2f32(i32 %arg0, <2 x float> %x, <2 x float> %y, <2 x float> %z) {
 ; CHECK-LABEL: fadd_select_fneg_fneg_v2f32:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    add r1, sp, #24
 ; CHECK-NEXT:    cmp r0, #0
-; CHECK-NEXT:    vldrw.u32 q0, [r1]
-; CHECK-NEXT:    beq .LBB2_2
-; CHECK-NEXT:  @ %bb.1: @ %select.false
-; CHECK-NEXT:    add r0, sp, #8
-; CHECK-NEXT:    vldrw.u32 q1, [r0]
-; CHECK-NEXT:    b .LBB2_3
-; CHECK-NEXT:  .LBB2_2:
-; CHECK-NEXT:    vmov d2, r2, r3
-; CHECK-NEXT:  .LBB2_3: @ %select.end
+; CHECK-NEXT:    vldr d0, [sp, #8]
+; CHECK-NEXT:    vldmiane sp, {s4, s5}
+; CHECK-NEXT:    vmoveq d2, r2, r3
 ; CHECK-NEXT:    vneg.f32 q1, q1
 ; CHECK-NEXT:    vadd.f32 q0, q1, q0
 ; CHECK-NEXT:    vmov r0, r1, d0
-; CHECK-NEXT:    vmov r2, r3, d1
 ; CHECK-NEXT:    bx lr
   %cmp = icmp eq i32 %arg0, 0
   %neg.x = fneg <2 x float> %x
@@ -69,21 +61,15 @@ define <2 x float> @fadd_select_fneg_fneg_v2f32(i32 %arg0, <2 x float> %x, <2 x 
 define <2 x half> @fadd_select_fneg_fneg_v2f16(i32 %arg0, <2 x half> %x, <2 x half> %y, <2 x half> %z) {
 ; CHECK-LABEL: fadd_select_fneg_fneg_v2f16:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    add r1, sp, #24
+; CHECK-NEXT:    movw r12, #32768
 ; CHECK-NEXT:    cmp r0, #0
-; CHECK-NEXT:    vldrw.u32 q0, [r1]
-; CHECK-NEXT:    beq .LBB3_2
-; CHECK-NEXT:  @ %bb.1: @ %select.false
-; CHECK-NEXT:    add r0, sp, #8
-; CHECK-NEXT:    vldrw.u32 q1, [r0]
-; CHECK-NEXT:    b .LBB3_3
-; CHECK-NEXT:  .LBB3_2:
-; CHECK-NEXT:    vmov d2, r2, r3
-; CHECK-NEXT:  .LBB3_3: @ %select.end
-; CHECK-NEXT:    vneg.f16 q1, q1
+; CHECK-NEXT:    movt r12, #32768
+; CHECK-NEXT:    eorne r0, r2, r12
+; CHECK-NEXT:    eoreq r0, r1, r12
+; CHECK-NEXT:    vmov.32 q0[0], r3
+; CHECK-NEXT:    vmov.32 q1[0], r0
 ; CHECK-NEXT:    vadd.f16 q0, q1, q0
-; CHECK-NEXT:    vmov r0, r1, d0
-; CHECK-NEXT:    vmov r2, r3, d1
+; CHECK-NEXT:    vmov r0, s0
 ; CHECK-NEXT:    bx lr
   %cmp = icmp eq i32 %arg0, 0
   %neg.x = fneg <2 x half> %x

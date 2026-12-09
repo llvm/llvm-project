@@ -834,6 +834,10 @@ ARMTargetLowering::ARMTargetLowering(const TargetMachine &TM_,
     setTargetDAGCombine({ISD::SMIN, ISD::UMIN, ISD::SMAX, ISD::UMAX,
                          ISD::FP_EXTEND, ISD::SELECT, ISD::SELECT_CC,
                          ISD::SETCC});
+    // f64 -> v2i32 bitcasts arise when a 64-bit vector is passed as f64 by
+    // the calling convention; lower them via VMOVRRD (see ExpandBITCAST)
+    // instead of a stack store/reload.
+    setOperationAction(ISD::BITCAST, MVT::v2i32, Custom);
   }
   if (Subtarget->hasMVEFloatOps()) {
     setTargetDAGCombine(ISD::FADD);
@@ -1505,6 +1509,49 @@ EVT ARMTargetLowering::getSetCCResultType(const DataLayout &DL, LLVMContext &C,
     return EVT::getVectorVT(C, MVT::i1, VT.getVectorElementCount());
 
   return VT.changeVectorElementTypeToInteger();
+}
+
+// MVE only has 128-bit vector registers, so 32- and 64-bit vectors (e.g.
+// v2i32, v2f32, v4i16, v8i8) are not legal and would otherwise be
+// type-legalized (promoted or widened) before calling-convention assignment,
+// giving them a 128-bit layout. AAPCS requires such vectors to be passed like
+// a scalar of the same size, so pass them as a single i32 or f64 part, which
+// the existing scalar rules place in core registers, D registers or 4/8-byte
+// stack slots as appropriate.
+static bool useScalarForMVECallingConv(const ARMSubtarget *ST, EVT VT,
+                                       const ARMTargetLowering &TLI) {
+  return ST->hasMVEIntegerOps() && VT.isFixedLengthVector() &&
+         !TLI.isTypeLegal(VT) && VT.isPow2VectorType() &&
+         (VT.getSizeInBits() == 32 || VT.getSizeInBits() == 64);
+}
+
+MVT ARMTargetLowering::getRegisterTypeForCallingConv(LLVMContext &Context,
+                                                     CallingConv::ID CC,
+                                                     EVT VT) const {
+  if (useScalarForMVECallingConv(Subtarget, VT, *this))
+    return VT.getSizeInBits() == 32 ? MVT::i32 : MVT::f64;
+  return TargetLowering::getRegisterTypeForCallingConv(Context, CC, VT);
+}
+
+unsigned ARMTargetLowering::getNumRegistersForCallingConv(LLVMContext &Context,
+                                                          CallingConv::ID CC,
+                                                          EVT VT) const {
+  if (useScalarForMVECallingConv(Subtarget, VT, *this))
+    return 1;
+  return TargetLowering::getNumRegistersForCallingConv(Context, CC, VT);
+}
+
+unsigned ARMTargetLowering::getVectorTypeBreakdownForCallingConv(
+    LLVMContext &Context, CallingConv::ID CC, EVT VT, EVT &IntermediateVT,
+    unsigned &NumIntermediates, MVT &RegisterVT) const {
+  if (useScalarForMVECallingConv(Subtarget, VT, *this)) {
+    RegisterVT = getRegisterTypeForCallingConv(Context, CC, VT);
+    IntermediateVT = RegisterVT;
+    NumIntermediates = 1;
+    return 1;
+  }
+  return TargetLowering::getVectorTypeBreakdownForCallingConv(
+      Context, CC, VT, IntermediateVT, NumIntermediates, RegisterVT);
 }
 
 /// getRegClassFor - Return the register class that should be used for the
@@ -6206,6 +6253,17 @@ SDValue ARMTargetLowering::ExpandBITCAST(SDNode *N, SelectionDAG &DAG,
     return DAG.getNode(
         ISD::TRUNCATE, SDLoc(N), DstVT,
         MoveFromHPR(SDLoc(N), DAG, MVT::i32, SrcVT.getSimpleVT(), Op));
+  }
+
+  // Turn f64 -> v2i32 into VMOVRRD + BUILD_VECTOR. v2i32 is not legal on MVE
+  // (only 128-bit vectors are), and the generic promotion of this bitcast
+  // goes through the stack.
+  if (Subtarget->hasMVEIntegerOps() && SrcVT == MVT::f64 &&
+      DstVT == MVT::v2i32 && isTypeLegal(SrcVT) &&
+      DAG.getDataLayout().isLittleEndian()) {
+    SDValue Cvt =
+        DAG.getNode(ARMISD::VMOVRRD, dl, DAG.getVTList(MVT::i32, MVT::i32), Op);
+    return DAG.getBuildVector(DstVT, dl, {Cvt, Cvt.getValue(1)});
   }
 
   if (!(SrcVT == MVT::i64 || DstVT == MVT::i64))

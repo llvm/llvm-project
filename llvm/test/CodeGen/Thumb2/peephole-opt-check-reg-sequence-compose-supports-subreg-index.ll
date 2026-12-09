@@ -8,18 +8,17 @@ target triple = "thumbv8.1m.main-none-none-eabi"
 define <4 x float> @reg_sequence_subreg_compose_failure(<4 x float> %a, <2 x float> %b) {
 ; CHECK-LABEL: reg_sequence_subreg_compose_failure:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vmov d0, r0, r1
-; CHECK-NEXT:    mov r0, sp
+; CHECK-NEXT:    vmov d2, r0, r1
+; CHECK-NEXT:    vldmia sp, {s0, s1}
 ; CHECK-NEXT:    vmov d1, r2, r3
-; CHECK-NEXT:    vldrw.u32 q1, [r0]
-; CHECK-NEXT:    vldr s0, .LCPI0_0
-; CHECK-NEXT:    vmov.f32 s8, s1
+; CHECK-NEXT:    vldr s4, .LCPI0_0
+; CHECK-NEXT:    vmov.f32 s8, s5
 ; CHECK-NEXT:    vmov.f32 s9, s3
-; CHECK-NEXT:    vmul.f32 q1, q2, q1
-; CHECK-NEXT:    vmov.f32 s2, s0
-; CHECK-NEXT:    vmov.f32 s1, s4
-; CHECK-NEXT:    vmov.f32 s3, s5
-; CHECK-NEXT:    vmov r0, r1, d0
+; CHECK-NEXT:    vmul.f32 q0, q2, q0
+; CHECK-NEXT:    vmov.f32 s5, s0
+; CHECK-NEXT:    vmov.f32 s2, s4
+; CHECK-NEXT:    vmov.f32 s3, s1
+; CHECK-NEXT:    vmov r0, r1, d2
 ; CHECK-NEXT:    vmov r2, r3, d1
 ; CHECK-NEXT:    bx lr
 ; CHECK-NEXT:    .p2align 2

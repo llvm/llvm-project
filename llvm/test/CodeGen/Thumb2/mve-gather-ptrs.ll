@@ -6,10 +6,13 @@
 define arm_aapcs_vfpcc <2 x i32> @ptr_v2i32(ptr %offptr) {
 ; CHECK-LABEL: ptr_v2i32:
 ; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    .pad #8
+; CHECK-NEXT:    sub sp, #8
 ; CHECK-NEXT:    ldrd r0, r1, [r0]
 ; CHECK-NEXT:    ldr r1, [r1]
 ; CHECK-NEXT:    ldr r0, [r0]
-; CHECK-NEXT:    vmov q0[2], q0[0], r0, r1
+; CHECK-NEXT:    strd r0, r1, [sp]
+; CHECK-NEXT:    vpop {d0}
 ; CHECK-NEXT:    bx lr
 entry:
   %offs = load <2 x ptr>, ptr %offptr, align 4
@@ -199,13 +202,13 @@ entry:
 define arm_aapcs_vfpcc <2 x i32> @ptr_v2i16_sext(ptr %offptr) {
 ; CHECK-LABEL: ptr_v2i16_sext:
 ; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    .pad #8
+; CHECK-NEXT:    sub sp, #8
 ; CHECK-NEXT:    ldrd r0, r1, [r0]
 ; CHECK-NEXT:    ldrsh.w r1, [r1]
 ; CHECK-NEXT:    ldrsh.w r0, [r0]
-; CHECK-NEXT:    vmov q0[2], q0[0], r0, r1
-; CHECK-NEXT:    asrs r1, r1, #31
-; CHECK-NEXT:    asrs r0, r0, #31
-; CHECK-NEXT:    vmov q0[3], q0[1], r0, r1
+; CHECK-NEXT:    strd r0, r1, [sp]
+; CHECK-NEXT:    vpop {d0}
 ; CHECK-NEXT:    bx lr
 entry:
   %offs = load <2 x ptr>, ptr %offptr, align 4
@@ -217,12 +220,18 @@ entry:
 define arm_aapcs_vfpcc <2 x i32> @ptr_v2i16_zext(ptr %offptr) {
 ; CHECK-LABEL: ptr_v2i16_zext:
 ; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    .pad #8
+; CHECK-NEXT:    sub sp, #8
 ; CHECK-NEXT:    ldrd r0, r1, [r0]
-; CHECK-NEXT:    vmov.i64 q0, #0xffff
 ; CHECK-NEXT:    ldrh r1, [r1]
 ; CHECK-NEXT:    ldrh r0, [r0]
-; CHECK-NEXT:    vmov q1[2], q1[0], r0, r1
-; CHECK-NEXT:    vand q0, q1, q0
+; CHECK-NEXT:    vmov q0[2], q0[0], r0, r1
+; CHECK-NEXT:    vmovlb.u16 q0, q0
+; CHECK-NEXT:    vmov r0, s2
+; CHECK-NEXT:    str r0, [sp, #4]
+; CHECK-NEXT:    vmov r0, s0
+; CHECK-NEXT:    str r0, [sp]
+; CHECK-NEXT:    vpop {d0}
 ; CHECK-NEXT:    bx lr
 entry:
   %offs = load <2 x ptr>, ptr %offptr, align 4
@@ -262,9 +271,14 @@ entry:
 define arm_aapcs_vfpcc <4 x i16> @ptr_v4i16(ptr %offptr) {
 ; CHECK-LABEL: ptr_v4i16:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vldrw.u32 q1, [r0]
+; CHECK-NEXT:    .pad #8
+; CHECK-NEXT:    sub sp, #8
+; CHECK-NEXT:    vldrw.u32 q0, [r0]
 ; CHECK-NEXT:    movs r1, #0
-; CHECK-NEXT:    vldrh.u32 q0, [r1, q1]
+; CHECK-NEXT:    mov r2, sp
+; CHECK-NEXT:    vldrh.u32 q1, [r1, q0]
+; CHECK-NEXT:    vstrh.32 q1, [r2]
+; CHECK-NEXT:    vpop {d0}
 ; CHECK-NEXT:    bx lr
 entry:
   %offs = load <4 x ptr>, ptr %offptr, align 4
@@ -538,31 +552,37 @@ entry:
 define arm_aapcs_vfpcc <8 x i8> @ptr_v8i8(ptr %offptr) {
 ; CHECK-LABEL: ptr_v8i8:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    .save {r4, r5, r6, lr}
-; CHECK-NEXT:    push {r4, r5, r6, lr}
+; CHECK-NEXT:    .save {r4, r5, r6, r7, lr}
+; CHECK-NEXT:    push {r4, r5, r6, r7, lr}
+; CHECK-NEXT:    .pad #12
+; CHECK-NEXT:    sub sp, #12
 ; CHECK-NEXT:    vldrw.u32 q0, [r0, #16]
-; CHECK-NEXT:    vmov r3, r12, d1
-; CHECK-NEXT:    vmov r1, r2, d0
+; CHECK-NEXT:    vmov r3, r1, d1
+; CHECK-NEXT:    vmov r12, r2, d0
 ; CHECK-NEXT:    vldrw.u32 q0, [r0]
-; CHECK-NEXT:    vmov r0, lr, d1
+; CHECK-NEXT:    vmov lr, r0, d1
 ; CHECK-NEXT:    ldrb r6, [r3]
 ; CHECK-NEXT:    ldrb r5, [r2]
 ; CHECK-NEXT:    vmov r2, r3, d0
-; CHECK-NEXT:    ldrb r4, [r1]
+; CHECK-NEXT:    ldrb r7, [r1]
+; CHECK-NEXT:    ldrb.w r4, [lr]
 ; CHECK-NEXT:    ldrb r0, [r0]
-; CHECK-NEXT:    ldrb.w r1, [lr]
-; CHECK-NEXT:    ldrb.w r12, [r12]
+; CHECK-NEXT:    ldrb.w r1, [r12]
 ; CHECK-NEXT:    ldrb r2, [r2]
 ; CHECK-NEXT:    ldrb r3, [r3]
 ; CHECK-NEXT:    vmov.16 q0[0], r2
+; CHECK-NEXT:    mov r2, sp
 ; CHECK-NEXT:    vmov.16 q0[1], r3
-; CHECK-NEXT:    vmov.16 q0[2], r0
-; CHECK-NEXT:    vmov.16 q0[3], r1
-; CHECK-NEXT:    vmov.16 q0[4], r4
+; CHECK-NEXT:    vmov.16 q0[2], r4
+; CHECK-NEXT:    vmov.16 q0[3], r0
+; CHECK-NEXT:    vmov.16 q0[4], r1
 ; CHECK-NEXT:    vmov.16 q0[5], r5
 ; CHECK-NEXT:    vmov.16 q0[6], r6
-; CHECK-NEXT:    vmov.16 q0[7], r12
-; CHECK-NEXT:    pop {r4, r5, r6, pc}
+; CHECK-NEXT:    vmov.16 q0[7], r7
+; CHECK-NEXT:    vstrb.16 q0, [r2]
+; CHECK-NEXT:    vldr d0, [sp]
+; CHECK-NEXT:    add sp, #12
+; CHECK-NEXT:    pop {r4, r5, r6, r7, pc}
 entry:
   %offs = load <8 x ptr>, ptr %offptr, align 4
   %gather = call <8 x i8> @llvm.masked.gather.v8i8.v8p0(<8 x ptr> %offs, i32 1, <8 x i1> <i1 true, i1 true, i1 true, i1 true, i1 true, i1 true, i1 true, i1 true>, <8 x i8> undef)
@@ -600,9 +620,17 @@ entry:
 define arm_aapcs_vfpcc <4 x i8> @ptr_v4i8(ptr %offptr) {
 ; CHECK-LABEL: ptr_v4i8:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vldrw.u32 q1, [r0]
+; CHECK-NEXT:    vldrw.u32 q0, [r0]
 ; CHECK-NEXT:    movs r1, #0
-; CHECK-NEXT:    vldrb.u32 q0, [r1, q1]
+; CHECK-NEXT:    vldrb.u32 q1, [r1, q0]
+; CHECK-NEXT:    vmov r0, r1, d2
+; CHECK-NEXT:    vmov r2, r3, d3
+; CHECK-NEXT:    uxtb r1, r1
+; CHECK-NEXT:    uxtb r0, r0
+; CHECK-NEXT:    orr.w r0, r0, r1, lsl #8
+; CHECK-NEXT:    uxtb r1, r2
+; CHECK-NEXT:    orr.w r0, r0, r1, lsl #16
+; CHECK-NEXT:    orr.w r0, r0, r3, lsl #24
 ; CHECK-NEXT:    bx lr
 entry:
   %offs = load <4 x ptr>, ptr %offptr, align 4

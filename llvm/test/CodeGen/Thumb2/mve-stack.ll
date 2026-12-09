@@ -193,13 +193,16 @@ define arm_aapcs_vfpcc <4 x i16> @vldrh32() {
 ; CHECK:       @ %bb.0: @ %entry
 ; CHECK-NEXT:    .save {r4, lr}
 ; CHECK-NEXT:    push {r4, lr}
-; CHECK-NEXT:    .pad #8
-; CHECK-NEXT:    sub sp, #8
-; CHECK-NEXT:    mov r4, sp
+; CHECK-NEXT:    .pad #16
+; CHECK-NEXT:    sub sp, #16
+; CHECK-NEXT:    add r4, sp, #8
 ; CHECK-NEXT:    mov r0, r4
 ; CHECK-NEXT:    bl func
 ; CHECK-NEXT:    vldrh.u32 q0, [r4, #4]
-; CHECK-NEXT:    add sp, #8
+; CHECK-NEXT:    mov r0, sp
+; CHECK-NEXT:    vstrh.32 q0, [r0]
+; CHECK-NEXT:    vldr d0, [sp]
+; CHECK-NEXT:    add sp, #16
 ; CHECK-NEXT:    pop {r4, pc}
 entry:
   %d = alloca [4 x i16], align 4
@@ -212,16 +215,15 @@ entry:
 define arm_aapcs_vfpcc <4 x i8> @vldrb32() {
 ; CHECK-LABEL: vldrb32:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    .save {r4, lr}
-; CHECK-NEXT:    push {r4, lr}
+; CHECK-NEXT:    .save {r7, lr}
+; CHECK-NEXT:    push {r7, lr}
 ; CHECK-NEXT:    .pad #8
 ; CHECK-NEXT:    sub sp, #8
-; CHECK-NEXT:    add r4, sp, #4
-; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    add r0, sp, #4
 ; CHECK-NEXT:    bl func
-; CHECK-NEXT:    vldrb.u32 q0, [r4, #2]
+; CHECK-NEXT:    ldr.w r0, [sp, #6]
 ; CHECK-NEXT:    add sp, #8
-; CHECK-NEXT:    pop {r4, pc}
+; CHECK-NEXT:    pop {r7, pc}
 entry:
   %d = alloca [4 x i8], align 4
   call arm_aapcs_vfpcc void @func(ptr %d)
@@ -235,13 +237,16 @@ define arm_aapcs_vfpcc <8 x i8> @vldrb16() {
 ; CHECK:       @ %bb.0: @ %entry
 ; CHECK-NEXT:    .save {r4, lr}
 ; CHECK-NEXT:    push {r4, lr}
-; CHECK-NEXT:    .pad #8
-; CHECK-NEXT:    sub sp, #8
-; CHECK-NEXT:    mov r4, sp
+; CHECK-NEXT:    .pad #16
+; CHECK-NEXT:    sub sp, #16
+; CHECK-NEXT:    add r4, sp, #8
 ; CHECK-NEXT:    mov r0, r4
 ; CHECK-NEXT:    bl func
 ; CHECK-NEXT:    vldrb.u16 q0, [r4, #2]
-; CHECK-NEXT:    add sp, #8
+; CHECK-NEXT:    mov r0, sp
+; CHECK-NEXT:    vstrb.16 q0, [r0]
+; CHECK-NEXT:    vldr d0, [sp]
+; CHECK-NEXT:    add sp, #16
 ; CHECK-NEXT:    pop {r4, pc}
 entry:
   %d = alloca [8 x i8], align 4
