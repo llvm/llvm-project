@@ -54,8 +54,8 @@ std::string makeDoubleBackticks(StringRef R) {
 
 // Turn every `name` in Text that names an API function or type into a link
 // to it. Self, the object being documented, is not linked.
-std::string linkNames(StringRef Text, StringRef Self,
-                      const RecordKeeper &Records) {
+std::string addLinks(StringRef Text, StringRef Self,
+                     const RecordKeeper &Records) {
   auto GetRole = [&](StringRef Name) -> StringRef {
     const Record *Rec = Records.getDef(Name);
     if (!Rec || Name == Self)
@@ -88,78 +88,69 @@ std::string linkNames(StringRef Text, StringRef Self,
   return S;
 }
 
-void processMacro(const MacroRec &M, const RecordKeeper &Records,
-                  raw_ostream &OS) {
+void processMacro(const MacroRec &M, raw_ostream &OS) {
   OS << formatv(".. c:macro:: {0}\n\n", M.getNameWithArgs());
-  OS << "  " << linkNames(M.getDesc(), M.getName(), Records) << "\n\n";
+  OS << "  " << M.getDesc() << "\n\n";
 }
 
-void processTypedef(const TypedefRec &T, const RecordKeeper &Records,
-                    raw_ostream &OS) {
+void processTypedef(const TypedefRec &T, raw_ostream &OS) {
   OS << formatv(".. c:type:: {0} {1}\n\n", T.getValue(), T.getName());
-  OS << "  " << linkNames(T.getDesc(), T.getName(), Records) << "\n\n";
+  OS << "  " << T.getDesc() << "\n\n";
 }
 
-void processHandle(const HandleRec &H, const RecordKeeper &Records,
-                   raw_ostream &OS) {
+void processHandle(const HandleRec &H, raw_ostream &OS) {
 
   OS << formatv(".. c:type:: struct {0} *{1}\n\n", getHandleImplName(H),
                 H.getName());
-  OS << "  " << linkNames(H.getDesc(), H.getName(), Records) << "\n\n";
+  OS << "  " << H.getDesc() << "\n\n";
 }
 
-void processFptrTypedef(const FptrTypedefRec &F, const RecordKeeper &Records,
-                        raw_ostream &OS) {
+void processFptrTypedef(const FptrTypedefRec &F, raw_ostream &OS) {
   OS << ".. c:type:: "
      << makeFunctionSignature(F.getReturn(),
                               StringRef{formatv("(*{0})", F.getName())},
                               F.getParams())
      << "\n\n";
   for (const ParamRec &P : F.getParams()) {
-    OS << formatv("  :param {0}: {1}\n", P.getName(),
-                  linkNames(P.getDesc(), F.getName(), Records));
+    OS << formatv("  :param {0}: {1}\n", P.getName(), P.getDesc());
   }
   OS << "\n";
 }
 
-void processEnum(const EnumRec &E, const RecordKeeper &Records,
-                 raw_ostream &OS) {
+void processEnum(const EnumRec &E, raw_ostream &OS) {
   OS << formatv(".. c:enum:: {0}\n\n", E.getName());
-  OS << "  " << linkNames(E.getDesc(), E.getName(), Records) << "\n\n";
-  for (const EnumValueRec Etor : E.getValues()) {
+  OS << "  " << E.getDesc() << "\n\n";
+  for (const EnumValueRec &Etor : E.getValues()) {
     OS << formatv("  .. c:enumerator:: {0}_{1}\n\n", E.getEnumValNamePrefix(),
                   Etor.getName());
     OS << "    ";
     if (E.isTyped()) {
       OS << ":c:expr:`" << Etor.getTaggedType() << "` — ";
     }
-    OS << linkNames(Etor.getDesc(), E.getName(), Records) << "\n\n";
+    OS << Etor.getDesc() << "\n\n";
   }
 }
 
-void processStruct(const StructRec &S, const RecordKeeper &Records,
-                   raw_ostream &OS) {
+void processStruct(const StructRec &S, raw_ostream &OS) {
   OS << formatv(".. c:struct:: {0}\n\n", S.getName());
-  OS << "  " << linkNames(S.getDesc(), S.getName(), Records) << "\n\n";
+  OS << "  " << S.getDesc() << "\n\n";
   for (const StructMemberRec &M : S.getMembers()) {
     OS << formatv("  .. c:member:: {0} {1}\n\n", M.getType(), M.getName());
-    OS << "    " << linkNames(M.getDesc(), S.getName(), Records) << "\n\n";
+    OS << "    " << M.getDesc() << "\n\n";
   }
 }
 
-void processFunction(const FunctionRec &F, const RecordKeeper &Records,
-                     raw_ostream &OS) {
+void processFunction(const FunctionRec &F, raw_ostream &OS) {
   OS << ".. c:function:: "
      << makeFunctionSignature({formatv("{0}_result_t", PrefixLower)},
                               F.getName(), F.getParams())
      << "\n\n";
 
-  OS << "  " << linkNames(F.getDesc(), F.getName(), Records) << "\n\n";
+  OS << "  " << F.getDesc() << "\n\n";
   // Details starting with "- " are bullets, anything else is a paragraph.
   bool PrevWasBullet = false;
   for (auto [I, Detail] : llvm::enumerate(F.getDetails())) {
-    std::string Linked = linkNames(Detail, F.getName(), Records);
-    StringRef D = Linked;
+    StringRef D = Detail;
     bool IsBullet = D.starts_with("- ");
     if (I > 0 && (!IsBullet || !PrevWasBullet))
       OS << "\n";
@@ -174,8 +165,7 @@ void processFunction(const FunctionRec &F, const RecordKeeper &Records,
   }
 
   for (const ParamRec &P : F.getParams()) {
-    OS << formatv("  :param {0}: {1}\n", P.getName(),
-                  linkNames(P.getDesc(), F.getName(), Records));
+    OS << formatv("  :param {0}: {1}\n", P.getName(), P.getDesc());
   }
 
   for (const ReturnRec &R : F.getReturns()) {
@@ -203,7 +193,9 @@ void EmitOffloadDoc(const RecordKeeper &Records, raw_ostream &OS) {
     OS << "Macros\n";
     OS << "------\n\n";
     for (const Record *M : Macros) {
-      processMacro(MacroRec{M}, Records, OS);
+      MacroRec Macro{M};
+      Macro.setDesc(addLinks(Macro.getDesc(), Macro.getName(), Records));
+      processMacro(Macro, OS);
     }
   }
 
@@ -216,13 +208,21 @@ void EmitOffloadDoc(const RecordKeeper &Records, raw_ostream &OS) {
     OS << "Type Definitions\n";
     OS << "----------------\n\n";
     for (const Record *H : Handles) {
-      processHandle(HandleRec{H}, Records, OS);
+      HandleRec Handle{H};
+      Handle.setDesc(addLinks(Handle.getDesc(), Handle.getName(), Records));
+      processHandle(Handle, OS);
     }
     for (const Record *T : Typedefs) {
-      processTypedef(TypedefRec{T}, Records, OS);
+      TypedefRec Typedef{T};
+      Typedef.setDesc(addLinks(Typedef.getDesc(), Typedef.getName(), Records));
+      processTypedef(Typedef, OS);
     }
     for (const Record *F : FptrTypedefs) {
-      processFptrTypedef(FptrTypedefRec{F}, Records, OS);
+      FptrTypedefRec Typedef{F};
+      Typedef.setDesc(addLinks(Typedef.getDesc(), Typedef.getName(), Records));
+      for (ParamRec &Param : Typedef.getParams())
+        Param.setDesc(addLinks(Param.getDesc(), Typedef.getName(), Records));
+      processFptrTypedef(Typedef, OS);
     }
   }
 
@@ -231,7 +231,11 @@ void EmitOffloadDoc(const RecordKeeper &Records, raw_ostream &OS) {
   OS << "-----\n\n";
   if (!Enums.empty()) {
     for (const Record *E : Enums) {
-      processEnum(EnumRec{E}, Records, OS);
+      EnumRec Enum{E};
+      Enum.setDesc(addLinks(Enum.getDesc(), Enum.getName(), Records));
+      for (EnumValueRec &Value : Enum.getValues())
+        Value.setDesc(addLinks(Value.getDesc(), Enum.getName(), Records));
+      processEnum(Enum, OS);
     }
   }
 
@@ -240,7 +244,11 @@ void EmitOffloadDoc(const RecordKeeper &Records, raw_ostream &OS) {
     OS << "Structs\n";
     OS << "-------\n\n";
     for (const Record *S : Structs) {
-      processStruct(StructRec{S}, Records, OS);
+      StructRec Struct{S};
+      Struct.setDesc(addLinks(Struct.getDesc(), Struct.getName(), Records));
+      for (StructMemberRec &Member : Struct.getMembers())
+        Member.setDesc(addLinks(Member.getDesc(), Struct.getName(), Records));
+      processStruct(Struct, OS);
     }
   }
 
@@ -250,7 +258,16 @@ void EmitOffloadDoc(const RecordKeeper &Records, raw_ostream &OS) {
     OS << "Functions\n";
     OS << "---------\n\n";
     for (const Record *F : Functions) {
-      processFunction(FunctionRec{F}, Records, OS);
+      FunctionRec Function{F};
+      Function.setDesc(
+          addLinks(Function.getDesc(), Function.getName(), Records));
+      for (ParamRec &Param : Function.getParams())
+        Param.setDesc(addLinks(Param.getDesc(), Function.getName(), Records));
+      std::vector<std::string> Details;
+      for (StringRef Detail : Function.getDetails())
+        Details.push_back(addLinks(Detail, Function.getName(), Records));
+      Function.setDetails(std::move(Details));
+      processFunction(Function, OS);
     }
   }
 }
