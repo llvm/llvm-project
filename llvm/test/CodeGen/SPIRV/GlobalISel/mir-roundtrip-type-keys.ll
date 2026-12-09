@@ -5,9 +5,9 @@
 ; RUN: diff %t/kernel.ref.s %t/kernel.s
 ; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -stop-after=spirv-postlegalizer %t/shader.ll -o %t/shader.mir
 ; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -start-after=spirv-postlegalizer %t/shader.mir -o - | FileCheck %t/shader.ll
-; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -disable-spirv-remove-unused-resources -stop-after=spirv-postlegalizer %t/layout.ll -o %t/layout.mir
-; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -disable-spirv-remove-unused-resources %t/layout.ll -o %t/layout.ref.s
-; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -disable-spirv-remove-unused-resources -start-after=spirv-postlegalizer %t/layout.mir -o %t/layout.s
+; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -spirv-enable-remove-unused-resources=false -stop-after=spirv-postlegalizer %t/layout.ll -o %t/layout.mir
+; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -spirv-enable-remove-unused-resources=false %t/layout.ll -o %t/layout.ref.s
+; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -spirv-enable-remove-unused-resources=false -start-after=spirv-postlegalizer %t/layout.mir -o %t/layout.s
 ; RUN: diff %t/layout.ref.s %t/layout.s
 ; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -verify-machineinstrs -stop-after=spirv-postlegalizer %t/image.ll -o %t/image.mir
 ; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -verify-machineinstrs %t/image.ll -o %t/image.ref.s

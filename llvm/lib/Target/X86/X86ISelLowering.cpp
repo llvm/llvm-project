@@ -5920,6 +5920,17 @@ static SDValue IsNOT(SDValue V, SelectionDAG &DAG) {
        isAllOnesConstant(V.getOperand(1))))
     return V.getOperand(0);
 
+  // Match not(broadcast(not(X))) -> broadcast(X).
+  if (V.getOpcode() == X86ISD::VBROADCAST) {
+    SDValue Src = V.getOperand(0);
+    EVT SrcVT = Src.getValueType();
+    if (!SrcVT.isVector())
+      return SDValue();
+    if (SDValue Not = IsNOT(Src, DAG))
+      return DAG.getNode(X86ISD::VBROADCAST, SDLoc(V), VT,
+                         DAG.getBitcast(SrcVT, Not));
+  }
+
   // Match not(extract_subvector(not(X)) -> extract_subvector(X).
   if (V.getOpcode() == ISD::EXTRACT_SUBVECTOR &&
       (isNullConstant(V.getOperand(1)) || V.getOperand(0).hasOneUse())) {
@@ -19630,8 +19641,7 @@ static SDValue LowerFLDEXP(SDValue Op, const X86Subtarget &Subtarget,
   default:
     return SDValue();
   case MVT::f16:
-    if (!Subtarget.hasFP16())
-      X = DAG.getFPExtendOrRound(X, DL, MVT::f32);
+    X = DAG.getFPExtendOrRound(X, DL, MVT::f32);
     [[fallthrough]];
   case MVT::f32:
   case MVT::f64: {
@@ -19657,22 +19667,11 @@ static SDValue LowerFLDEXP(SDValue Op, const X86Subtarget &Subtarget,
     break;
   case MVT::v8f16:
   case MVT::v16f16:
-    if (Subtarget.hasFP16()) {
-      if (Subtarget.hasVLX()) {
-        Exp = DAG.getNode(ISD::SINT_TO_FP, DL, XTy, Exp);
-        return DAG.getNode(X86ISD::SCALEF, DL, XTy, X, Exp);
-      }
-      break;
-    }
     X = DAG.getFPExtendOrRound(X, DL, XTy.changeVectorElementType(MVT::f32));
     Exp = DAG.getSExtOrTrunc(Exp, DL,
                              X.getSimpleValueType().changeTypeToInteger());
     break;
   case MVT::v32f16:
-    if (Subtarget.hasFP16()) {
-      Exp = DAG.getNode(ISD::SINT_TO_FP, DL, XTy, Exp);
-      return DAG.getNode(X86ISD::SCALEF, DL, XTy, X, Exp);
-    }
     return splitVectorOp(Op, DAG, DL);
   }
   SDValue WideX = widenSubVector(X, true, Subtarget, DAG, DL, 512);
@@ -43743,7 +43742,8 @@ static SDValue canonicalizeShuffleWithOp(SDValue N, SelectionDAG &DAG,
       SDValue N0 = peekThroughOneUseBitcasts(N.getOperand(SrcIdx));
       unsigned SrcOpcode = N0.getOpcode();
       EVT OpVT = N0.getValueType();
-      if (TLI.isBinOp(SrcOpcode) && IsSafeToMoveShuffle(N0, SrcOpcode)) {
+      if (TLI.isBinOp(SrcOpcode) && N0->getNumValues() == 1 &&
+          IsSafeToMoveShuffle(N0, SrcOpcode)) {
         SDValue Op00 = peekThroughOneUseBitcasts(N0.getOperand(0));
         SDValue Op01 = peekThroughOneUseBitcasts(N0.getOperand(1));
         bool FoldShuf = Opc != X86ISD::VPERMI && Opc != X86ISD::VPERMV;
@@ -43863,7 +43863,7 @@ static SDValue canonicalizeShuffleWithOp(SDValue N, SelectionDAG &DAG,
       SDValue N1 = peekThroughOneUseBitcasts(N.getOperand(1));
       unsigned SrcOpcode = N0.getOpcode();
       if ((SrcOpcode == X86ISD::PSADBW || TLI.isBinOp(SrcOpcode)) &&
-          N1.getOpcode() == SrcOpcode &&
+          N0->getNumValues() == 1 && N1.getOpcode() == SrcOpcode &&
           N0.getValueType() == N1.getValueType() &&
           IsSafeToMoveShuffle(N0, SrcOpcode) &&
           IsSafeToMoveShuffle(N1, SrcOpcode)) {

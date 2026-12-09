@@ -189,9 +189,9 @@ define void @vec_reduce_umin_v2i64(ptr %src, ptr %dst) nounwind {
 ; LA32:       # %bb.0:
 ; LA32-NEXT:    vld $vr0, $a0, 0
 ; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 2
-; LA32-NEXT:    vpickve2gr.w $a2, $vr0, 0
+; LA32-NEXT:    movfr2gr.s $a2, $fa0
 ; LA32-NEXT:    vpickve2gr.w $a3, $vr0, 3
-; LA32-NEXT:    vpickve2gr.w $a4, $vr0, 1
+; LA32-NEXT:    movfrh2gr.s $a4, $fa0
 ; LA32-NEXT:    sltu $a5, $a4, $a3
 ; LA32-NEXT:    xor $a6, $a4, $a3
 ; LA32-NEXT:    sltui $a6, $a6, 1

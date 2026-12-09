@@ -17,9 +17,10 @@
 # CHECK: frame variable global_var
 # CHECK-NEXT: error:
 
-# CHECK:      frame variable "global_var+1"
-# CHECK-NEXT: {{^ +(\^|˄)}}
-# CHECK-NEXT: {{^ +(╰─ )?}}error: invalid operands to binary expression ('<invalid>' and 'int')
+# The DW_FORM_ref* error is printed by another thread and can land in between.
+# CHECK: frame variable "global_var+1"
+# CHECK: {{^ +(\^|˄)}}
+# CHECK: {{^ +(╰─ )?}}error: invalid operands to binary expression ('<invalid>' and 'int')
 
         .text
         .globl _start
