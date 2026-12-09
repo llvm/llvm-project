@@ -1401,8 +1401,16 @@ void CIRGenItaniumCXXABI::emitBadTypeidCall(CIRGenFunction &cgf,
   attrs.set(cir::CIRDialect::getNoReturnAttrName(),
             mlir::UnitAttr::get(&cgf.cgm.getMLIRContext()));
 
+  // FIXME: Classic codegen only puts the noreturn on the call or invoke, not
+  // the declaration. However, when lowering this can become an llvm.invoke,
+  // which doesn't have a noreturn attribute yet.
+  // For now, we're ALSO adding this to the declaration so that it is available
+  // to the invoke.  We should remove it from the declaration once we properly
+  // pass noreturn onto the llvm.invoke.
+  assert(!cir::MissingFeatures::opCallInvokeAttrs());
   cgf.emitRuntimeCall(
-      loc, cgf.cgm.createRuntimeFunction(fnTy, "__cxa_bad_typeid"), {}, attrs);
+      loc, cgf.cgm.createRuntimeFunction(fnTy, "__cxa_bad_typeid", attrs), {},
+      attrs);
   cir::UnreachableOp::create(cgf.getBuilder(), loc);
 }
 
