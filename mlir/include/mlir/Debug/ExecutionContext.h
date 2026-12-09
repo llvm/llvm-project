@@ -11,8 +11,10 @@
 
 #include "mlir/Debug/BreakpointManager.h"
 #include "mlir/IR/Action.h"
-#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SmallVector.h"
+
+#include <unordered_map>
+#include <utility>
 
 namespace mlir {
 namespace tracing {
@@ -83,6 +85,35 @@ public:
   /// execution.
   ExecutionContext(CallbackTy callback) { setCallback(callback); }
   ExecutionContext() = default;
+  ~ExecutionContext() = default;
+
+  ExecutionContext(const ExecutionContext &other)
+      : onBreakpointControlExecutionCallback(
+            other.onBreakpointControlExecutionCallback),
+        observers(other.observers), breakpoints(other.breakpoints) {}
+  ExecutionContext &operator=(const ExecutionContext &other) {
+    ExecutionContext tmp(other);
+    swap(tmp);
+    return *this;
+  }
+  ExecutionContext(ExecutionContext &&other)
+      : onBreakpointControlExecutionCallback(
+            std::move(other.onBreakpointControlExecutionCallback)),
+        observers(std::move(other.observers)),
+        breakpoints(std::move(other.breakpoints)) {}
+  ExecutionContext &operator=(ExecutionContext &&other) {
+    ExecutionContext tmp(std::move(other));
+    swap(tmp);
+    return *this;
+  }
+
+  void swap(ExecutionContext &other) {
+    using std::swap;
+    swap(onBreakpointControlExecutionCallback,
+         other.onBreakpointControlExecutionCallback);
+    swap(observers, other.observers);
+    swap(breakpoints, other.breakpoints);
+  }
 
   /// Set the callback that is used to control the execution. Note that this
   /// callback will be called from multiple threads concurrently when MLIR
@@ -146,16 +177,21 @@ private:
     /// The current stack of actions for which execution runs.
     const ActionActiveStack *actionStack{nullptr};
 
-    /// Next point to stop execution as describe by `Control` enum.
-    /// This is handle by indicating at which levels of depth the next
-    /// break should happen.
+    /// Next point to stop execution as described by `Control` enum. This is
+    /// handle by indicating at which levels of depth the next break should
+    /// happen.
     std::optional<int> depthToBreak{};
 
     /// Stack of depths of actions that should be rerun.
     SmallVector<int> rerunControlStack{};
   };
+
+  /// A mutex protecting access to `threadStates`. Recursive due to the way
+  /// `Control::Rerun` is implemented.
+  std::recursive_mutex threadStatesMutex;
+
   /// A collection of states to manage multi-threaded action execution.
-  DenseMap<uint64_t, ProcessingState> threadStates;
+  std::unordered_map<uint64_t, ProcessingState> threadStates;
 };
 
 } // namespace tracing

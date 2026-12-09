@@ -60,10 +60,12 @@ void ExecutionContext::registerObserver(Observer *observer) {
 
 void ExecutionContext::operator()(llvm::function_ref<void()> transform,
                                   const Action &action) {
-  static std::recursive_mutex mtx;
   ProcessingState *state = nullptr;
   {
-    std::lock_guard<std::recursive_mutex> lock(mtx);
+    std::lock_guard<std::recursive_mutex> lock(threadStatesMutex);
+    // Note: operator[] may cause the map to grow. The references/pointers to
+    // other objects (already used in other threads) are assumed to remain valid
+    // in this case due to std::unordered_map behavior.
     state = &threadStates[llvm::get_threadid()];
   }
 
