@@ -61,9 +61,13 @@ def CIR_AnyEhUnexpectedAttr
 def CIR_AnyGlobalViewAttr
     : CIR_AttrConstraint<"::cir::GlobalViewAttr", "GlobalView attribute">;
 
-def CIR_AnyIntOrGlobalViewAttr
-    : AnyAttrOf<[CIR_AnyIntAttr, CIR_AnyGlobalViewAttr],
-                "integer or global view attribute"> {
+def CIR_AnyGlobalOffsetAttr
+    : CIR_AttrConstraint<"::cir::GlobalOffsetAttr", "GlobalOffset attribute">;
+
+def CIR_AnyIntOrGlobalAddressAttr
+    : AnyAttrOf<[CIR_AnyIntAttr, CIR_AnyGlobalViewAttr,
+                 CIR_AnyGlobalOffsetAttr],
+                "integer, global view or global offset attribute"> {
   string cppType = "::mlir::TypedAttr";
 }
 
@@ -96,9 +100,10 @@ class CIR_TypedArrayAttrOrNullBase<Attr element, string summary>
 def CIR_IntArrayAttr : CIR_TypedArrayAttrBase<CIR_AnyIntAttr,
    "integer array attribute">;
 
-def CIR_IntOrGlobalViewArrayAttr
-    : CIR_TypedArrayAttrBase<CIR_AnyIntOrGlobalViewAttr,
-                             "integer or global view array attribute">;
+def CIR_IntOrGlobalAddressArrayAttr
+    : CIR_TypedArrayAttrBase<CIR_AnyIntOrGlobalAddressAttr,
+                             "integer, global view or global offset array "
+                             "attribute">;
 
 def CIR_StringArrayAttr
     : CIR_TypedArrayAttrBase<StrAttr, "string array attribute">;

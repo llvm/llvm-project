@@ -465,8 +465,6 @@ public:
   // Called by ICF to merge two input sections.
   void replace(InputSection *other);
 
-  static InputSection discarded;
-
 private:
   template <class ELFT, class RelTy> void copyRelocations(Ctx &, uint8_t *buf);
 

@@ -708,27 +708,25 @@ void MemorySSAUpdater::cloneUsesAndDefs(
   const MemorySSA::AccessList *Acc = MSSA->getBlockAccesses(BB);
   if (!Acc)
     return;
-  for (const MemoryAccess &MA : *Acc) {
-    if (const MemoryUseOrDef *MUD = dyn_cast<MemoryUseOrDef>(&MA)) {
-      Instruction *Insn = MUD->getMemoryInst();
-      // Entry does not exist if the clone of the block did not clone all
-      // instructions. This occurs in LoopRotate when cloning instructions
-      // from the old header to the old preheader. The cloned instruction may
-      // also be a simplified Value, not an Instruction (see LoopRotate).
-      // Also in LoopRotate, even when it's an instruction, due to it being
-      // simplified, it may be a Use rather than a Def, so we cannot use MUD as
-      // template. Calls coming from updateForClonedBlockIntoPred, ensure this.
-      if (Instruction *NewInsn =
-              dyn_cast_or_null<Instruction>(VMap.lookup(Insn))) {
-        MemoryAccess *NewUseOrDef = MSSA->createDefinedAccess(
-            NewInsn,
-            getNewDefiningAccessForClone(MUD->getDefiningAccess(), VMap,
-                                         MPhiMap, MSSA, IsInClonedRegion),
-            /*Template=*/CloneWasSimplified ? nullptr : MUD,
-            /*CreationMustSucceed=*/false);
-        if (NewUseOrDef)
-          MSSA->insertIntoListsForBlock(NewUseOrDef, NewBB, MemorySSA::End);
-      }
+  for (const auto &MUD : make_isa_range<MemoryUseOrDef>(*Acc)) {
+    Instruction *Insn = MUD.getMemoryInst();
+    // Entry does not exist if the clone of the block did not clone all
+    // instructions. This occurs in LoopRotate when cloning instructions
+    // from the old header to the old preheader. The cloned instruction may
+    // also be a simplified Value, not an Instruction (see LoopRotate).
+    // Also in LoopRotate, even when it's an instruction, due to it being
+    // simplified, it may be a Use rather than a Def, so we cannot use MUD as
+    // template. Calls coming from updateForClonedBlockIntoPred, ensure this.
+    if (Instruction *NewInsn =
+            dyn_cast_or_null<Instruction>(VMap.lookup(Insn))) {
+      MemoryAccess *NewUseOrDef = MSSA->createDefinedAccess(
+          NewInsn,
+          getNewDefiningAccessForClone(MUD.getDefiningAccess(), VMap, MPhiMap,
+                                       MSSA, IsInClonedRegion),
+          /*Template=*/CloneWasSimplified ? nullptr : &MUD,
+          /*CreationMustSucceed=*/false);
+      if (NewUseOrDef)
+        MSSA->insertIntoListsForBlock(NewUseOrDef, NewBB, MemorySSA::End);
     }
   }
 }

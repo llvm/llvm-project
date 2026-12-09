@@ -6,8 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_TOOLS_LLUBI_CONTEXT_H
-#define LLVM_TOOLS_LLUBI_CONTEXT_H
+#ifndef LLVM_UBAWAREINTERPRETER_CONTEXT_H
+#define LLVM_UBAWAREINTERPRETER_CONTEXT_H
 
 #include "Value.h"
 #include "llvm/ADT/DenseMap.h"
@@ -495,4 +495,4 @@ public:
 
 } // namespace llvm::ubi
 
-#endif
+#endif // LLVM_UBAWAREINTERPRETER_CONTEXT_H

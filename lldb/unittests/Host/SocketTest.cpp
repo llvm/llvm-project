@@ -319,6 +319,9 @@ TEST_P(SocketTest, TCPListen0GetPort) {
 }
 
 TEST_F(SocketTest, TCPFindFreePort) {
+  if (!HostSupportsLocalhostToIPv4() && !HostSupportsLocalhostToIPv6())
+    GTEST_SKIP() << "TCP sockets on localhost unavailable";
+
   llvm::Expected<uint16_t> port = TCPSocket::FindFreePort();
   ASSERT_THAT_EXPECTED(port, llvm::Succeeded());
   ASSERT_NE(*port, 0);
