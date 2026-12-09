@@ -43,8 +43,12 @@ static bool isRepetitiveRegion(Region *region,
                                const BufferizationOptions &options) {
   Operation *op = region->getParentOp();
   if (auto bufferizableOp = options.dynCastBufferizableOp(op))
-    if (bufferizableOp.isRepetitiveRegion(region->getRegionNumber()))
-      return true;
+    return bufferizableOp.isRepetitiveRegion(region->getRegionNumber());
+  // Ops that are not bufferizable (e.g. `scf.loop`) may still execute their
+  // regions repeatedly. Writes to buffers defined outside of such a region
+  // must be treated conservatively.
+  if (auto regionOp = dyn_cast<RegionBranchOpInterface>(op))
+    return regionOp.isRepetitiveRegion(region->getRegionNumber());
   return false;
 }
 

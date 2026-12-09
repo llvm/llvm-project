@@ -853,3 +853,33 @@ gpu.module @test_kernel {
     gpu.return
   }
 }
+
+// -----
+
+#if_break = #xegpu.layout<inst_data = [8, 16]>
+gpu.module @test_kernel {
+  // CHECK-LABEL: gpu.func @if_with_break_branch
+  gpu.func @if_with_break_branch(%cond: i1, %p: i64) {
+    %c0 = arith.constant 0 : index
+    // CHECK: scf.loop token(%[[TOKEN:.*]])
+    scf.loop token(%token) {
+      // CHECK: scf.if %{{.*}} -> (vector<8x16xf32>) {
+      // CHECK-NEXT: scf.break [%[[TOKEN]]]
+      // CHECK-NEXT: } else {
+      // CHECK: scf.yield %{{.*}} : vector<8x16xf32>
+      %r = scf.if %cond -> vector<8x16xf32> {
+        scf.break [%token]
+      } else {
+        %v = arith.constant dense<1.0> : vector<8x16xf32>
+        scf.yield %v : vector<8x16xf32>
+      }
+      %td = xegpu.create_nd_tdesc %p, shape:[8, 16], strides:[16, 1]
+          : i64 -> !xegpu.tensor_desc<8x16xf32, #if_break>
+      // CHECK: xegpu.store_nd
+      xegpu.store_nd %r, %td[%c0, %c0] <{layout = #if_break}>
+          : vector<8x16xf32>, !xegpu.tensor_desc<8x16xf32, #if_break>
+      scf.break [%token]
+    }
+    gpu.return
+  }
+}

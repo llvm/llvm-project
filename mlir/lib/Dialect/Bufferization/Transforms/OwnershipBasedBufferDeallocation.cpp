@@ -26,6 +26,7 @@
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/IR/Iterators.h"
+#include "mlir/IR/RegionExitInterfaces.h"
 #include "mlir/Interfaces/ControlFlowInterfaces.h"
 
 #define GEN_PASS_DEF_OWNERSHIPBASEDBUFFERDEALLOCATIONPASS
@@ -937,6 +938,20 @@ BufferDeallocation::handleInterface(MemoryEffectOpInterface op) {
 FailureOr<Operation *>
 BufferDeallocation::handleInterface(RegionBranchTerminatorOpInterface op) {
   OpBuilder builder(op);
+
+  // Region exits that skip over intermediate operations (e.g. `scf.break`
+  // nested in `scf.if`) are not supported: buffers owned by the blocks that are
+  // left would not be deallocated on that path.
+  if (auto exit = dyn_cast<RegionExitTerminatorOpInterface>(*op)) {
+    SmallVector<Operation *> targets;
+    exit.getPotentialTargets(targets);
+    if (llvm::any_of(targets, [&](Operation *target) {
+          return target != op->getParentOp();
+        }))
+      return op->emitError(
+          "region exits targeting a non-parent operation are not supported by "
+          "ownership-based buffer deallocation");
+  }
 
   // If this is a return operation of a function that is not private or the
   // dynamic function boundary ownership is disabled, we need to return memref
