@@ -450,10 +450,14 @@ lltok::Kind LLLexer::LexQuote() {
 }
 
 /// Lex all tokens that start with a ! character.
+///    !!foo
 ///    !foo
 ///    !
 lltok::Kind LLLexer::LexExclaim() {
   // Lex a metadata name as a MetadataVar.
+  bool IsFLMD = CurPtr[0] == '!';
+  if (IsFLMD)
+    ++CurPtr;
   if (isalpha(static_cast<unsigned char>(CurPtr[0])) ||
       CurPtr[0] == '-' || CurPtr[0] == '$' ||
       CurPtr[0] == '.' || CurPtr[0] == '_' || CurPtr[0] == '\\') {
@@ -463,10 +467,15 @@ lltok::Kind LLLexer::LexExclaim() {
            CurPtr[0] == '.' || CurPtr[0] == '_' || CurPtr[0] == '\\')
       ++CurPtr;
 
-    StrVal.assign(TokStart+1, CurPtr);   // Skip !
+    int VarStartOffset = IsFLMD ? 2 : 1;
+    StrVal.assign(TokStart + VarStartOffset, CurPtr); // Skip leading !s
     UnEscapeLexed(StrVal);
-    return lltok::MetadataVar;
+    return IsFLMD ? lltok::FLMDType : lltok::MetadataVar;
   }
+  // If IsFLMD but we didn't see an identifier, then this isn't an FLMDType - so
+  // reverse back and just lex the exclaim token.
+  if (IsFLMD)
+    --CurPtr;
   return lltok::exclaim;
 }
 
@@ -666,10 +675,12 @@ lltok::Kind LLLexer::LexIdentifier() {
   KEYWORD(msp430_intrcc);
   KEYWORD(avr_intrcc);
   KEYWORD(avr_signalcc);
+  KEYWORD(avr_builtincc);
   KEYWORD(ptx_kernel);
   KEYWORD(ptx_device);
   KEYWORD(spir_kernel);
   KEYWORD(spir_func);
+  KEYWORD(pisa_kernel);
   KEYWORD(intel_ocl_bicc);
   KEYWORD(x86_64_sysvcc);
   KEYWORD(win64cc);
@@ -842,6 +853,7 @@ lltok::Kind LLLexer::LexIdentifier() {
   KEYWORD(mayThrow);
   KEYWORD(hasUnknownCall);
   KEYWORD(mustBeUnreachable);
+  KEYWORD(hasEscapingBlockAddress);
   KEYWORD(calls);
   KEYWORD(callee);
   KEYWORD(params);

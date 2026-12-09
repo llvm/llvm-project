@@ -83,6 +83,9 @@ template <typename T, typename U> inline T roundUp(T X, U Y) {
   return (X + Y - 1) / Y;
 }
 
+/// Return the smaller of \p A and \p B.
+template <typename T> inline T min(T A, T B) { return A < B ? A : B; }
+
 /// Return \p Ptr advanced by \p Offset bytes.
 template <typename T, typename U> T *advancePtr(T *Ptr, U Offset) {
   return reinterpret_cast<T *>(reinterpret_cast<char *>(Ptr) + Offset);

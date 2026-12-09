@@ -94,10 +94,10 @@ static bool ExtractFields(ValueObject &valobj, ValueObjectSP *name_sp,
       return;
     if (owned_by_valobj)
       *set_me_sp = valobj.CreateChildValueObjectFromData(
-          name, data_source.GetAsData(byte_order), exe_ref, voidstar);
+          name.str(), data_source.GetAsData(byte_order), exe_ref, voidstar);
     else
       *set_me_sp = valobj.CreateValueObjectFromData(
-          name, data_source.GetAsData(byte_order), exe_ref, voidstar);
+          name.str(), data_source.GetAsData(byte_order), exe_ref, voidstar);
   };
 
   set_sp("name", name_isw, name_sp);

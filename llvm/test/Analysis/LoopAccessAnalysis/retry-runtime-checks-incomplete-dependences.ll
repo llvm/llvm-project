@@ -13,14 +13,9 @@ define void @independent_pair_with_unknown_deps(ptr %a, i64 %offset, i64 %n) {
 ; DEFAULT-NEXT:      Check 0:
 ; DEFAULT-NEXT:        Comparing group GRP0:
 ; DEFAULT-NEXT:          %gep.a.0 = getelementptr inbounds i32, ptr %a, i64 %iv.2
-; DEFAULT-NEXT:        Against group GRP1:
-; DEFAULT-NEXT:          %gep.a.1 = getelementptr inbounds i32, ptr %gep.a.0, i64 1
-; DEFAULT-NEXT:      Check 1:
-; DEFAULT-NEXT:        Comparing group GRP0:
-; DEFAULT-NEXT:          %gep.a.0 = getelementptr inbounds i32, ptr %a, i64 %iv.2
 ; DEFAULT-NEXT:        Against group GRP2:
 ; DEFAULT-NEXT:          %gep.a.off = getelementptr inbounds i32, ptr %a, i64 %iv.2.off
-; DEFAULT-NEXT:      Check 2:
+; DEFAULT-NEXT:      Check 1:
 ; DEFAULT-NEXT:        Comparing group GRP1:
 ; DEFAULT-NEXT:          %gep.a.1 = getelementptr inbounds i32, ptr %gep.a.0, i64 1
 ; DEFAULT-NEXT:        Against group GRP2:
@@ -98,3 +93,164 @@ exit:
   ret void
 }
 
+; Store through a forked pointer. If not all dependences are recorded, its two
+; forks are in different dependence sets when retrying.
+define void @forked_store_with_unknown_deps(ptr %a, ptr %b, ptr %c, ptr %x, i64 %offset, i64 %n) {
+; DEFAULT-LABEL: 'forked_store_with_unknown_deps'
+; DEFAULT-NEXT:    loop:
+; DEFAULT-NEXT:      Memory dependences are safe with run-time checks
+; DEFAULT-NEXT:      Dependences:
+; DEFAULT-NEXT:      Run-time memory checks:
+; DEFAULT-NEXT:      Check 0:
+; DEFAULT-NEXT:        Comparing group GRP0:
+; DEFAULT-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
+; DEFAULT-NEXT:        Against group GRP2:
+; DEFAULT-NEXT:          %gep.x = getelementptr inbounds i32, ptr %x, i64 %iv
+; DEFAULT-NEXT:      Check 1:
+; DEFAULT-NEXT:        Comparing group GRP0:
+; DEFAULT-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
+; DEFAULT-NEXT:        Against group GRP3:
+; DEFAULT-NEXT:          %gep.c = getelementptr inbounds i32, ptr %c, i64 %iv
+; DEFAULT-NEXT:      Check 2:
+; DEFAULT-NEXT:        Comparing group GRP0:
+; DEFAULT-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
+; DEFAULT-NEXT:        Against group GRP4:
+; DEFAULT-NEXT:          %gep.x.off = getelementptr inbounds i32, ptr %x, i64 %iv.off
+; DEFAULT-NEXT:      Check 3:
+; DEFAULT-NEXT:        Comparing group GRP1:
+; DEFAULT-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
+; DEFAULT-NEXT:        Against group GRP2:
+; DEFAULT-NEXT:          %gep.x = getelementptr inbounds i32, ptr %x, i64 %iv
+; DEFAULT-NEXT:      Check 4:
+; DEFAULT-NEXT:        Comparing group GRP1:
+; DEFAULT-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
+; DEFAULT-NEXT:        Against group GRP3:
+; DEFAULT-NEXT:          %gep.c = getelementptr inbounds i32, ptr %c, i64 %iv
+; DEFAULT-NEXT:      Check 5:
+; DEFAULT-NEXT:        Comparing group GRP1:
+; DEFAULT-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
+; DEFAULT-NEXT:        Against group GRP4:
+; DEFAULT-NEXT:          %gep.x.off = getelementptr inbounds i32, ptr %x, i64 %iv.off
+; DEFAULT-NEXT:      Check 6:
+; DEFAULT-NEXT:        Comparing group GRP2:
+; DEFAULT-NEXT:          %gep.x = getelementptr inbounds i32, ptr %x, i64 %iv
+; DEFAULT-NEXT:        Against group GRP3:
+; DEFAULT-NEXT:          %gep.c = getelementptr inbounds i32, ptr %c, i64 %iv
+; DEFAULT-NEXT:      Check 7:
+; DEFAULT-NEXT:        Comparing group GRP2:
+; DEFAULT-NEXT:          %gep.x = getelementptr inbounds i32, ptr %x, i64 %iv
+; DEFAULT-NEXT:        Against group GRP4:
+; DEFAULT-NEXT:          %gep.x.off = getelementptr inbounds i32, ptr %x, i64 %iv.off
+; DEFAULT-NEXT:      Grouped accesses:
+; DEFAULT-NEXT:        Group GRP0:
+; DEFAULT-NEXT:          (Low: %a High: ((4 * %n) + %a))
+; DEFAULT-NEXT:            Member: {%a,+,4}<%loop>
+; DEFAULT-NEXT:        Group GRP1:
+; DEFAULT-NEXT:          (Low: %b High: ((4 * %n) + %b))
+; DEFAULT-NEXT:            Member: {%b,+,4}<%loop>
+; DEFAULT-NEXT:        Group GRP2:
+; DEFAULT-NEXT:          (Low: %x High: ((4 * %n) + %x))
+; DEFAULT-NEXT:            Member: {%x,+,4}<nuw><%loop>
+; DEFAULT-NEXT:        Group GRP3:
+; DEFAULT-NEXT:          (Low: %c High: ((4 * %n) + %c))
+; DEFAULT-NEXT:            Member: {%c,+,4}<nuw><%loop>
+; DEFAULT-NEXT:        Group GRP4:
+; DEFAULT-NEXT:          (Low: ((4 * %offset) + %x) High: ((4 * %offset) + (4 * %n) + %x))
+; DEFAULT-NEXT:            Member: {((4 * %offset) + %x),+,4}<%loop>
+; DEFAULT-EMPTY:
+; DEFAULT-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; DEFAULT-NEXT:      SCEV assumptions:
+; DEFAULT-EMPTY:
+; DEFAULT-NEXT:      Expressions re-written:
+;
+; INCOMPLETE-LABEL: 'forked_store_with_unknown_deps'
+; INCOMPLETE-NEXT:    loop:
+; INCOMPLETE-NEXT:      Memory dependences are safe with run-time checks
+; INCOMPLETE-NEXT:      Too many dependences, not recorded
+; INCOMPLETE-NEXT:      Run-time memory checks:
+; INCOMPLETE-NEXT:      Check 0:
+; INCOMPLETE-NEXT:        Comparing group GRP0:
+; INCOMPLETE-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
+; INCOMPLETE-NEXT:        Against group GRP2:
+; INCOMPLETE-NEXT:          %gep.x = getelementptr inbounds i32, ptr %x, i64 %iv
+; INCOMPLETE-NEXT:      Check 1:
+; INCOMPLETE-NEXT:        Comparing group GRP0:
+; INCOMPLETE-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
+; INCOMPLETE-NEXT:        Against group GRP3:
+; INCOMPLETE-NEXT:          %gep.c = getelementptr inbounds i32, ptr %c, i64 %iv
+; INCOMPLETE-NEXT:      Check 2:
+; INCOMPLETE-NEXT:        Comparing group GRP0:
+; INCOMPLETE-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
+; INCOMPLETE-NEXT:        Against group GRP4:
+; INCOMPLETE-NEXT:          %gep.x.off = getelementptr inbounds i32, ptr %x, i64 %iv.off
+; INCOMPLETE-NEXT:      Check 3:
+; INCOMPLETE-NEXT:        Comparing group GRP1:
+; INCOMPLETE-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
+; INCOMPLETE-NEXT:        Against group GRP2:
+; INCOMPLETE-NEXT:          %gep.x = getelementptr inbounds i32, ptr %x, i64 %iv
+; INCOMPLETE-NEXT:      Check 4:
+; INCOMPLETE-NEXT:        Comparing group GRP1:
+; INCOMPLETE-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
+; INCOMPLETE-NEXT:        Against group GRP3:
+; INCOMPLETE-NEXT:          %gep.c = getelementptr inbounds i32, ptr %c, i64 %iv
+; INCOMPLETE-NEXT:      Check 5:
+; INCOMPLETE-NEXT:        Comparing group GRP1:
+; INCOMPLETE-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
+; INCOMPLETE-NEXT:        Against group GRP4:
+; INCOMPLETE-NEXT:          %gep.x.off = getelementptr inbounds i32, ptr %x, i64 %iv.off
+; INCOMPLETE-NEXT:      Check 6:
+; INCOMPLETE-NEXT:        Comparing group GRP2:
+; INCOMPLETE-NEXT:          %gep.x = getelementptr inbounds i32, ptr %x, i64 %iv
+; INCOMPLETE-NEXT:        Against group GRP3:
+; INCOMPLETE-NEXT:          %gep.c = getelementptr inbounds i32, ptr %c, i64 %iv
+; INCOMPLETE-NEXT:      Check 7:
+; INCOMPLETE-NEXT:        Comparing group GRP2:
+; INCOMPLETE-NEXT:          %gep.x = getelementptr inbounds i32, ptr %x, i64 %iv
+; INCOMPLETE-NEXT:        Against group GRP4:
+; INCOMPLETE-NEXT:          %gep.x.off = getelementptr inbounds i32, ptr %x, i64 %iv.off
+; INCOMPLETE-NEXT:      Grouped accesses:
+; INCOMPLETE-NEXT:        Group GRP0:
+; INCOMPLETE-NEXT:          (Low: %a High: ((4 * %n) + %a))
+; INCOMPLETE-NEXT:            Member: {%a,+,4}<%loop>
+; INCOMPLETE-NEXT:        Group GRP1:
+; INCOMPLETE-NEXT:          (Low: %b High: ((4 * %n) + %b))
+; INCOMPLETE-NEXT:            Member: {%b,+,4}<%loop>
+; INCOMPLETE-NEXT:        Group GRP2:
+; INCOMPLETE-NEXT:          (Low: %x High: ((4 * %n) + %x))
+; INCOMPLETE-NEXT:            Member: {%x,+,4}<nuw><%loop>
+; INCOMPLETE-NEXT:        Group GRP3:
+; INCOMPLETE-NEXT:          (Low: %c High: ((4 * %n) + %c))
+; INCOMPLETE-NEXT:            Member: {%c,+,4}<nuw><%loop>
+; INCOMPLETE-NEXT:        Group GRP4:
+; INCOMPLETE-NEXT:          (Low: ((4 * %offset) + %x) High: ((4 * %offset) + (4 * %n) + %x))
+; INCOMPLETE-NEXT:            Member: {((4 * %offset) + %x),+,4}<%loop>
+; INCOMPLETE-EMPTY:
+; INCOMPLETE-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; INCOMPLETE-NEXT:      SCEV assumptions:
+; INCOMPLETE-EMPTY:
+; INCOMPLETE-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.c = getelementptr inbounds i32, ptr %c, i64 %iv
+  %l.c = load i32, ptr %gep.c, align 4
+  %cmp = icmp eq i32 %l.c, 0
+  %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+  %gep.b = getelementptr inbounds i32, ptr %b, i64 %iv
+  %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
+  store i32 1, ptr %sel.ptr, align 4
+  %iv.off = add i64 %iv, %offset
+  %gep.x.off = getelementptr inbounds i32, ptr %x, i64 %iv.off
+  %l.x = load i32, ptr %gep.x.off, align 4
+  %gep.x = getelementptr inbounds i32, ptr %x, i64 %iv
+  store i32 %l.x, ptr %gep.x, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}

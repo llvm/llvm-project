@@ -267,7 +267,7 @@ def hasFP16X2ToNarrowFPConversionSupport
   : PredAnd<[PTX91, PredOr<[SM100f, SM110f, SM120f]>]>;
 
 def hasS2F6X2ConversionSupport
-  : PredAnd<[PTX91, PredOr<[SM100a, SM103a, SM110a, SM120a, SM121a]>]>;
+  : PredAnd<[PTX91, PredOr<[SM100a, SM103a, SM107a, SM110a, SM120a, SM121a]>]>;
 
 // Checks support for conversions from narrow FP types to bf16x2.
 def hasNarrowFPToBF16x2ConversionSupport
@@ -294,6 +294,8 @@ def hasConvertWithPZOSupport : PredOr<[hasRubinFamilySupport]>;
 def hasMBarrierLayoutSupport : PredAnd<[PTX93, SM90]>;
 
 def hasFP16x2MixedPrecisionSupport : PredOr<[hasRubinFamilySupport]>;
+
+def hasCompareAndSetSupport : PredOr<[hasRubinFamilySupport]>;
 
 //===----------------------------------------------------------------------===//
 // Some Common Instruction Class Templates
@@ -1643,12 +1645,17 @@ def SETP_bf16x2 : BasicFlagsNVPTXInst<(outs B1:$p, B1:$q), (ins B32:$a, B32:$b),
 // which computes p = (a CmpOp b) BoolOp c, where c is a source predicate and
 // BoolOp is AND, OR, or XOR.
 //
+def setcc_oneuse : PatFrag<(ops node:$a, node:$b, node:$cc),
+                           (setcc node:$a, node:$b, node:$cc), [{
+  return N->hasOneUse();
+}]>;
+
 multiclass ISETP_BOOL<RegTyInfo t, string BoolOpStr, SDPatternOperator BoolOp> {
   defvar op_str = "setp.${cmp:ICmp}." # BoolOpStr # ".${cmp:IType}" # t.Size;
   let hasSideEffects = false, isCompare = 1 in
   def NAME : BasicFlagsNVPTXInst<(outs B1:$dst),
       (ins t.SrcOp:$a, t.SrcOp:$b, B1Op:$c), (ins CmpMode:$cmp), op_str>;
-  def : Pat<(i1 (BoolOp (i1 (setcc t.Ty:$a, t.Ty:$b, cond:$cc)), i1:$c)),
+  def : Pat<(i1 (BoolOp (i1 (setcc_oneuse t.Ty:$a, t.Ty:$b, cond:$cc)), i1:$c)),
             (!cast<NVPTXInst>(NAME) t.InOp:$a, t.InOp:$b, reg_or_imm:$c, (cond2cc $cc))>;
 }
 
@@ -1674,7 +1681,7 @@ multiclass FSETP_BOOL<RegTyInfo t, string BoolOpStr, SDPatternOperator BoolOp,
   let hasSideEffects = false, isCompare = 1 in
   def NAME : BasicFlagsNVPTXInst<(outs B1:$dst),
       (ins t.SrcOp:$a, t.SrcOp:$b, pred_op:$c), flags, op_str>;
-  def : Pat<(i1 (BoolOp (i1 (setcc t.Ty:$a, t.Ty:$b, cond:$cc)), i1:$c)),
+  def : Pat<(i1 (BoolOp (i1 (setcc_oneuse t.Ty:$a, t.Ty:$b, cond:$cc)), i1:$c)),
             (!cast<NVPTXInst>(NAME) t.InOp:$a, t.InOp:$b, pred_in:$c, (cond2cc $cc))>;
 }
 

@@ -24,8 +24,11 @@ def CIR_Dialect : Dialect {
                 "supported languages";
 
   let cppNamespace = "::cir";
+  let useDefaultOperationRegistration = 1;
 
-  let useDefaultAttributePrinterParser = 1;
+  let hasAttributes = 1;
+  let hasTypes = 1;
+  let useDefaultTypePrinterParser = 0;
 
   let hasOperationAttrVerify = 1;
   let hasRegionArgAttrVerify = 1;
@@ -40,6 +43,7 @@ def CIR_Dialect : Dialect {
 
   let extraClassDeclaration = [{
     static llvm::StringRef getSourceLanguageAttrName() { return "cir.lang"; }
+    static llvm::StringRef getErrnoTBAAAttrName() { return "cir.errno_tbaa"; }
     static llvm::StringRef getTripleAttrName() { return "cir.triple"; }
     // TargetInfo::getABI(), e.g. "avx512" on x86 or "aapcs" on ARM.
     static llvm::StringRef getTargetABIAttrName() { return "cir.target_abi"; }
@@ -66,14 +70,21 @@ def CIR_Dialect : Dialect {
     static llvm::StringRef getConvergentAttrName() { return "convergent"; }
     static llvm::StringRef getNoRecurseAttrName() { return "norecurse"; }
     static llvm::StringRef getMustProgressAttrName() { return "mustprogress"; }
+    static llvm::StringRef getLikelyModuleLocalAttrName() {
+      return "likely_module_local";
+    }
     static llvm::StringRef getSYCLModuleIdAttrName() { return "sycl-module-id"; }
     static llvm::StringRef getDontCallErrorAttrName() { return "dontcall-error"; }
     static llvm::StringRef getDontCallWarnAttrName() { return "dontcall-warn"; }
     static llvm::StringRef getSrcLocAttrName() { return "cir.srcloc"; }
+    static llvm::StringRef getTypeMetadataAttrName() {
+      return "cir.type_metadata";
+    }
     static llvm::StringRef getNoUnwindAttrName() { return "nounwind"; }
     static llvm::StringRef getWillReturnAttrName() { return "willreturn"; }
     static llvm::StringRef getModuleLevelAsmAttrName() { return "cir.module_asm"; }
     static llvm::StringRef getModuleFramePointerAttrName() { return "cir.frame_pointer"; }
+    static llvm::StringRef getSanitizerMetadataAttrName() { return "cir.sanitizer_metadata"; }
     static llvm::StringRef getGlobalCtorsAttrName() { return "cir.global_ctors"; }
     static llvm::StringRef getGlobalDtorsAttrName() { return "cir.global_dtors"; }
     static llvm::StringRef getOffloadContainerAttrName() { return "cir.offload.container"; }
@@ -118,9 +129,17 @@ def CIR_Dialect : Dialect {
     static llvm::StringRef getTargetFeaturesAttrName() { return "cir.target-features"; }
     static llvm::StringRef getAMDGPUFlatWorkGroupSizeAttrName() { return "cir.amdgpu-flat-work-group-size"; }
     static llvm::StringRef getAMDGPUWavesPerEUAttrName() { return "cir.amdgpu-waves-per-eu"; }
+    static llvm::StringRef getAMDGPUNumSGPRAttrName() { return "cir.amdgpu-num-sgpr"; }
+    static llvm::StringRef getAMDGPUNumVGPRAttrName() { return "cir.amdgpu-num-vgpr"; }
+    static llvm::StringRef getAMDGPUMaxNumWorkGroupsAttrName() { return "cir.amdgpu-max-num-workgroups"; }
+    static llvm::StringRef getAMDGPUClusterDimsAttrName() { return "cir.amdgpu-cluster-dims"; }
+    static llvm::StringRef getAMDGPUIEEEAttrName() { return "cir.amdgpu-ieee"; }
+    static llvm::StringRef getAMDGPUExpandWaitcntProfilingAttrName() { return "cir.amdgpu-expand-waitcnt-profiling"; }
     // Raw bytes of the device-side fat binary, read by CIRGen so LoweringPrepare
     // can build the runtime-registration globals without doing file I/O.
     static llvm::StringRef getCUDADeviceBinaryAttrName() { return "cir.cu.device_binary"; }
+    // #cir.cu.offload_entry attributes, emitted after the globals they refer to.
+    static llvm::StringRef getCUDAOffloadEntriesAttrName() { return "cir.cu.offload_entries"; }
     // Mangled symbol name of the C++20 named-module initializer function,
     // precomputed by CIRGen so later passes don't need a live ASTContext.
     static llvm::StringRef getCXXModuleInitFnNameAttrName() { return "cir.cxx_module_init_fn_name"; }
@@ -155,9 +174,6 @@ def CIR_Dialect : Dialect {
     static llvm::StringRef getOpenCLCXXVersionAttrName() { return "cir.cl.cxx.version"; }
     static llvm::StringRef getOpenCLSPIRVersionAttrName() { return "cir.cl.spir.version"; }
     static llvm::StringRef getDefaultTlsModelAttrName() { return "cir.default_tls_model"; }
-
-    void registerAttributes();
-    void registerTypes();
 
     mlir::Type parseType(mlir::DialectAsmParser &parser) const override;
     void printType(mlir::Type type,

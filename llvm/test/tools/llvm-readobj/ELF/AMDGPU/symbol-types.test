@@ -1,0 +1,63 @@
+## Check how symbol types in the OS-specific range are printed for AMDGPU.
+
+# RUN: yaml2obj %s -o %t
+# RUN: llvm-readobj --dyn-symbols %t 2>&1 | \
+# RUN:   FileCheck %s --check-prefix=LLVM --implicit-check-not=warning:
+# RUN: llvm-readelf --dyn-symbols %t 2>&1 | \
+# RUN:   FileCheck %s --check-prefix=GNU --implicit-check-not=warning:
+# RUN: llvm-readelf --hash-symbols %t 2>&1 | \
+# RUN:   FileCheck %s --check-prefix=HASH --implicit-check-not=warning:
+
+# LLVM:      Name: kernel
+# LLVM:      Type: AMDGPU_HSA_KERNEL (0xA)
+# LLVM:      Name: other
+# LLVM:      Type: 0xB
+
+# GNU:      Num:    Value          Size Type    Bind   Vis       Ndx Name
+# GNU-NEXT:   0: 0000000000000000     0 NOTYPE  LOCAL  DEFAULT   UND
+# GNU-NEXT:   1: 0000000000000000     0 AMDGPU_HSA_KERNEL GLOBAL DEFAULT   1 kernel
+# GNU-NEXT:   2: 0000000000000000     0 b       GLOBAL DEFAULT     1 other
+
+# HASH:      Num Buc:    Value          Size   Type   Bind Vis      Ndx Name
+# HASH-NEXT:   2   0: 0000000000000000     0 b       GLOBAL DEFAULT   1 other
+# HASH-NEXT:   1   0: 0000000000000000     0 AMDGPU_HSA_KERNEL GLOBAL DEFAULT   1 kernel
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_DYN
+  Machine: EM_AMDGPU
+  Flags:   [ EF_AMDGPU_MACH_AMDGCN_GFX900 ]
+Sections:
+  - Name:   .hash
+    Type:   SHT_HASH
+    Flags:  [ SHF_ALLOC ]
+    Link:   .dynsym
+    Bucket: [ 2 ]
+    Chain:  [ 0, 0, 1 ]
+  - Name:  .dynamic
+    Type:  SHT_DYNAMIC
+    Flags: [ SHF_ALLOC ]
+    Link:  .dynstr
+    Entries:
+      - Tag:   DT_HASH
+        Value: 0x0
+      - Tag:   DT_NULL
+        Value: 0x0
+DynamicSymbols:
+## STT_AMDGPU_HSA_KERNEL.
+  - Name:    kernel
+    Type:    10
+    Section: .hash
+    Binding: STB_GLOBAL
+## A value in the OS-specific range that has no name.
+  - Name:    other
+    Type:    11
+    Section: .hash
+    Binding: STB_GLOBAL
+ProgramHeaders:
+  - Type:     PT_LOAD
+    Flags:    [ PF_R ]
+    FirstSec: .hash
+    LastSec:  .dynamic

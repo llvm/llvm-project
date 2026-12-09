@@ -60,7 +60,7 @@ ValueObjectRegisterSet::ValueObjectRegisterSet(ExecutionContextScope *exe_scope,
   assert(reg_ctx);
   m_reg_set = reg_ctx->GetRegisterSet(m_reg_set_idx);
   if (m_reg_set) {
-    m_name.SetCString(m_reg_set->name);
+    m_name = llvm::StringRef(m_reg_set->name).str();
   }
 }
 
@@ -103,7 +103,7 @@ bool ValueObjectRegisterSet::UpdateValue() {
         m_reg_ctx_sp.reset();
       else if (m_reg_set != reg_set) {
         SetValueDidChange(true);
-        m_name.SetCString(reg_set->name);
+        m_name = llvm::StringRef(reg_set->name).str();
       }
     }
   }
@@ -185,9 +185,9 @@ void ValueObjectRegister::ConstructObject(const RegisterInfo *reg_info) {
   if (reg_info) {
     m_reg_info = *reg_info;
     if (reg_info->name)
-      m_name.SetCString(reg_info->name);
+      m_name = reg_info->name;
     else if (reg_info->alt_name)
-      m_name.SetCString(reg_info->alt_name);
+      m_name = reg_info->alt_name;
   }
 }
 
@@ -236,19 +236,33 @@ CompilerType ValueObjectRegister::GetCompilerTypeImpl() {
       return m_compiler_type;
   }
 
-  auto *exe_module = target->GetExecutableModulePointer();
-  if (!exe_module)
-    return {};
-  auto type_system_or_err =
-      exe_module->GetTypeSystemForLanguage(eLanguageTypeC);
-  if (auto err = type_system_or_err.takeError()) {
-    LLDB_LOG_ERROR(GetLog(LLDBLog::Types), std::move(err),
-                   "Unable to get CompilerType from TypeSystem: {0}");
-  } else {
-    if (auto ts = *type_system_or_err)
-      m_compiler_type = ts->GetBuiltinTypeForEncodingAndBitSize(
-          m_reg_info.encoding, m_reg_info.byte_size * 8);
+  auto get_builtin_type =
+      [&](llvm::Expected<lldb::TypeSystemSP> type_system_or_err) {
+        if (auto err = type_system_or_err.takeError()) {
+          LLDB_LOG_ERROR(GetLog(LLDBLog::Types), std::move(err),
+                         "Unable to get CompilerType from TypeSystem: {0}");
+          return CompilerType();
+        }
+        if (auto ts = *type_system_or_err)
+          return ts->GetBuiltinTypeForEncodingAndBitSize(
+              m_reg_info.encoding, m_reg_info.byte_size * 8);
+        return CompilerType();
+      };
+
+  if (auto *exe_module = target->GetExecutableModulePointer()) {
+    m_compiler_type =
+        get_builtin_type(exe_module->GetTypeSystemForLanguage(eLanguageTypeC));
+    return m_compiler_type;
   }
+
+  // No module means no compile unit, so use target.language, then LLDB's
+  // default if target.language has no type for this register.
+  if (SourceLanguage language = target->GetLanguage())
+    m_compiler_type = get_builtin_type(
+        target->GetScratchTypeSystemForLanguage(language.AsLanguageType()));
+  if (!m_compiler_type.IsValid())
+    m_compiler_type = get_builtin_type(
+        target->GetScratchTypeSystemForLanguage(eLanguageTypeUnknown));
   return m_compiler_type;
 }
 
@@ -278,6 +292,10 @@ bool ValueObjectRegister::UpdateValue() {
   if (frame == nullptr) {
     m_reg_ctx_sp.reset();
     m_reg_value.Clear();
+  } else {
+    // Thread::Flush() gives the thread a new register context, so use the
+    // frame's current one, not the one this value was created with.
+    m_reg_ctx_sp = frame->GetRegisterContext();
   }
 
   if (m_reg_ctx_sp) {
@@ -314,6 +332,16 @@ bool ValueObjectRegister::UpdateValue() {
   return false;
 }
 
+/// Point \p reg_ctx_sp at the current register context of \p valobj's frame,
+/// if that frame still exists, so that a write goes through the context that
+/// UpdateValue() reads through.
+static void UseFrameRegisterContext(ValueObject &valobj,
+                                    RegisterContextSP &reg_ctx_sp) {
+  ExecutionContext exe_ctx(valobj.GetExecutionContextRef());
+  if (StackFrame *frame = exe_ctx.GetFramePtr())
+    reg_ctx_sp = frame->GetRegisterContext();
+}
+
 bool ValueObjectRegister::SetValueFromCString(const char *value_str,
                                               Status &error) {
   // The new value will be in the m_data.  Copy that into our register value.
@@ -322,7 +350,8 @@ bool ValueObjectRegister::SetValueFromCString(const char *value_str,
   if (!error.Success())
     return false;
 
-  if (!m_reg_ctx_sp->WriteRegister(&m_reg_info, m_reg_value)) {
+  UseFrameRegisterContext(*this, m_reg_ctx_sp);
+  if (!m_reg_ctx_sp || !m_reg_ctx_sp->WriteRegister(&m_reg_info, m_reg_value)) {
     error = Status::FromErrorString("unable to write back to register");
     return false;
   }
@@ -336,7 +365,8 @@ bool ValueObjectRegister::SetData(DataExtractor &data, Status &error) {
   if (!error.Success())
     return false;
 
-  if (!m_reg_ctx_sp->WriteRegister(&m_reg_info, m_reg_value)) {
+  UseFrameRegisterContext(*this, m_reg_ctx_sp);
+  if (!m_reg_ctx_sp || !m_reg_ctx_sp->WriteRegister(&m_reg_info, m_reg_value)) {
     error = Status::FromErrorString("unable to write back to register");
     return false;
   }

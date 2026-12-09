@@ -225,6 +225,12 @@ static bool isNotInCycle(const Instruction *I, const DominatorTree *DT,
          !isPotentiallyReachableFromMany(Succs, BB, nullptr, DT, LI);
 }
 
+EarliestEscapeAnalysis::EarliestEscapeAnalysis(DominatorTree &DT,
+                                               const LoopInfo *LI,
+                                               const CycleInfo *CI)
+    : DT(DT), LI(LI), CI(CI),
+      BlockNumberEpoch(DT.getRoot()->getParent()->getBlockNumberEpoch()) {}
+
 CaptureComponents EarliestEscapeAnalysis::getCapturesBefore(
     const Value *Object, const Instruction *I, bool OrAt, bool ReturnCaptures) {
   if (!isIdentifiedFunctionLocal(Object))
@@ -257,8 +263,22 @@ CaptureComponents EarliestEscapeAnalysis::getCapturesBefore(
     if (I == CaptureInst) {
       if (OrAt || !isNotInCycle(I, &DT, LI, CI))
         return false;
-    } else if (isPotentiallyReachable(CaptureInst, I, nullptr, &DT, LI, CI)) {
-      return false;
+    } else {
+      // A capture earlier in the same block always reaches I. Otherwise,
+      // reachability only depends on the two blocks, so cache it.
+      const BasicBlock *CaptureBB = CaptureInst->getParent();
+      const BasicBlock *BB = I->getParent();
+      if (CaptureBB == BB && CaptureInst->comesBefore(I))
+        return false;
+      assert(BB->getParent()->getBlockNumberEpoch() == BlockNumberEpoch &&
+             "Blocks were renumbered while EarliestEscapeAnalysis was alive");
+      auto [It, Inserted] = IsReachableCache.try_emplace(
+          {CaptureBB->getNumber(), BB->getNumber()});
+      if (Inserted)
+        It->second =
+            isPotentiallyReachable(CaptureInst, I, nullptr, &DT, LI, CI);
+      if (It->second)
+        return false;
     }
 
     // Handle longjmp during re-entry. Checked last, as it scans the whole
@@ -731,6 +751,17 @@ BasicAAResult::DecomposeGEPExpression(const Value *V, const DataLayout &DL,
     Decomposed.NWFlags &= GEPOp->getNoWrapFlags();
 
     assert(GEPOp->getSourceElementType()->isSized() && "GEP must be sized");
+
+    // Fast path for canonical constant-offset getelementptr i8.
+    if (GEPOp->getSourceElementType()->isIntegerTy(8) &&
+        GEPOp->getNumOperands() == 2) {
+      if (const auto *CIdx = dyn_cast<ConstantInt>(GEPOp->getOperand(1))) {
+        if (!CIdx->isZero())
+          Decomposed.Offset += CIdx->getValue().sextOrTrunc(IndexSize);
+        V = GEPOp->getOperand(0);
+        continue;
+      }
+    }
 
     // Walk the indices of the GEP, accumulating them into BaseOff/VarIndices.
     gep_type_iterator GTI = gep_type_begin(GEPOp);
@@ -1861,8 +1892,9 @@ AliasResult BasicAAResult::aliasErrno(const MemoryLocation &Loc,
 
   // There cannot be any alias with errno if the given memory location is an
   // identified function-local object, or the size of the memory access is
-  // larger than the integer size.
-  if (Loc.Size.hasValue() &&
+  // larger than the integer size. The size must be precise: an access with an
+  // upper-bound size, such as a masked load, may be smaller.
+  if (Loc.Size.isPrecise() &&
       Loc.Size.getValue().getKnownMinValue() * 8 > TLI.getIntSize())
     return AliasResult::NoAlias;
 
