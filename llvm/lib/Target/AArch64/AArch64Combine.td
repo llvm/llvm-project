@@ -491,14 +491,19 @@ def and_keep_low_32 : GICombineRule<
          (G_INSERT_VECTOR_ELT v4i32:$ins, (v4i32 0), $elt, (i64 0)),
          (G_BITCAST $dst, $ins))>;
 
-// For 64-bit vectors, keeping the low 32 bits clears lane 1 of the vector
-// viewed as v2i32, which selects to a single mov v.s[1], wzr.
+// For 64-bit vectors, use the 128-bit form: widen with an undefined upper
+// half, keep lane 0 with an insert into zero, which selects to fmov s, and
+// take the low half back.
 def and_keep_low_32_v2i32 : GICombineRule<
   (defs root:$dst),
   (match (G_AND $dst, $src, $mask),
          [{ return MRI.getType(${dst}.getReg()).getScalarSizeInBits() == 32 &&
                    isVectorLowLaneMask(${mask}.getReg(), 64, 32, MRI); }]),
-  (apply (G_INSERT_VECTOR_ELT $dst, $src, (i32 0), (i64 1)))>;
+  (apply (G_IMPLICIT_DEF v2i32:$undef),
+         (G_CONCAT_VECTORS v4i32:$wide, $src, $undef),
+         (G_EXTRACT_VECTOR_ELT i32:$elt, $wide, (i64 0)),
+         (G_INSERT_VECTOR_ELT v4i32:$ins, (v4i32 0), $elt, (i64 0)),
+         (G_EXTRACT_SUBVECTOR $dst, $ins, 0))>;
 
 def and_keep_low_32_64bit : GICombineRule<
   (defs root:$dst),
@@ -506,8 +511,12 @@ def and_keep_low_32_64bit : GICombineRule<
          [{ return MRI.getType(${dst}.getReg()).getScalarSizeInBits() != 32 &&
                    isVectorLowLaneMask(${mask}.getReg(), 64, 32, MRI); }]),
   (apply (G_BITCAST v2i32:$view, $src),
-         (G_INSERT_VECTOR_ELT v2i32:$ins, $view, (i32 0), (i64 1)),
-         (G_BITCAST $dst, $ins))>;
+         (G_IMPLICIT_DEF v2i32:$undef),
+         (G_CONCAT_VECTORS v4i32:$wide, $view, $undef),
+         (G_EXTRACT_VECTOR_ELT i32:$elt, $wide, (i64 0)),
+         (G_INSERT_VECTOR_ELT v4i32:$ins, (v4i32 0), $elt, (i64 0)),
+         (G_EXTRACT_SUBVECTOR v2i32:$lo, $ins, 0),
+         (G_BITCAST $dst, $lo))>;
 
 def and_keep_low_bits : GICombineGroup<[
   and_keep_low_64_v4i32, and_keep_low_64,
