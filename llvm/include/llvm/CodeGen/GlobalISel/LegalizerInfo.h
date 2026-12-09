@@ -1418,6 +1418,11 @@ public:
   /// will be the default.
   virtual unsigned getExtOpcodeForWideningConstant(LLT SmallTy) const;
 
+  /// Return the alignment of a stack temporary of type \p Ty.
+  virtual MaybeAlign getStackTemporaryAlignment(LLT Ty) const {
+    return std::nullopt;
+  }
+
 private:
   static const int FirstOp = TargetOpcode::PRE_ISEL_GENERIC_OPCODE_START;
   static const int LastOp = TargetOpcode::PRE_ISEL_GENERIC_OPCODE_END;

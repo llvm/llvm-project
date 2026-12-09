@@ -263,6 +263,8 @@ public:
   bool legalizeIntrinsic(LegalizerHelper &Helper,
                          MachineInstr &MI) const override;
 
+  MaybeAlign getStackTemporaryAlignment(LLT) const override { return Align(4); }
+
 private:
   Register getBaseSegmentAperture(unsigned AS, MachineRegisterInfo &MRI,
                                   MachineIRBuilder &B) const;
