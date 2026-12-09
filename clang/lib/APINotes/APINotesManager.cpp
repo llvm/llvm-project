@@ -62,6 +62,25 @@ APINotesManager::~APINotesManager() {
 
   delete CurrentModuleReaders[ReaderKind::Public];
   delete CurrentModuleReaders[ReaderKind::Private];
+
+  for (APINotesReader *Reader : GlobalReaders)
+    delete Reader;
+}
+
+bool APINotesManager::loadGlobalAPINotes(FileEntryRef APINotesFile) {
+  std::unique_ptr<APINotesReader> Reader = loadAPINotes(APINotesFile);
+  if (!Reader)
+    return true;
+  GlobalReaders.push_back(Reader.release());
+  HasAPINotes = true;
+  return false;
+}
+
+llvm::SmallVector<APINotesReader *, 2>
+APINotesManager::findAPINotes(SourceLocation Loc) {
+  llvm::SmallVector<APINotesReader *, 2> Results = findLocalAPINotes(Loc);
+  Results.append(GlobalReaders.begin(), GlobalReaders.end());
+  return Results;
 }
 
 std::unique_ptr<APINotesReader>
@@ -340,7 +359,7 @@ bool APINotesManager::loadCurrentModuleAPINotesFromBuffer(
 }
 
 llvm::SmallVector<APINotesReader *, 2>
-APINotesManager::findAPINotes(SourceLocation Loc) {
+APINotesManager::findLocalAPINotes(SourceLocation Loc) {
   llvm::SmallVector<APINotesReader *, 2> Results;
 
   // If there are readers for the current module, return them.

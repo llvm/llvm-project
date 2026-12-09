@@ -1478,6 +1478,10 @@ public:
     return E && SafeCxxUnsafeOperands.contains(E);
   }
 
+  /// Safe C++: whether each defaulted special member whose definition has
+  /// been checked performs only safe operations. Not serialized.
+  llvm::DenseMap<const FunctionDecl *, bool> SafeCxxDefaultedSafety;
+
   /// Map of SYCL kernels indexed by the unique type used to name the kernel.
   /// Entries are not serialized but are recreated on deserialization of a
   /// sycl_kernel_entry_point attributed function declaration.

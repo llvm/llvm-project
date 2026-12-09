@@ -656,6 +656,10 @@ public:
   LLVM_PREFERRED_TYPE(bool)
   unsigned UnsafeBufferUsage : 1;
 
+  /// Safe C++: whether the function is safe to call from a safe context.
+  LLVM_PREFERRED_TYPE(bool)
+  unsigned SafeCxxSafe : 1;
+
   // NullabilityKindSize bits are used to encode the nullability. The info
   // about the return type is stored at position 0, followed by the nullability
   // of the parameters.
@@ -674,7 +678,7 @@ public:
 
   FunctionInfo()
       : NullabilityAudited(false), NumAdjustedNullable(0),
-        RawRetainCountConvention(), UnsafeBufferUsage(0) {}
+        RawRetainCountConvention(), UnsafeBufferUsage(0), SafeCxxSafe(0) {}
 
   static unsigned getMaxNullabilityIndex() {
     return ((sizeof(NullabilityPayload) * CHAR_BIT) / NullabilityKindSize);
@@ -747,6 +751,7 @@ inline bool operator==(const FunctionInfo &LHS, const FunctionInfo &RHS) {
   return static_cast<const CommonEntityInfo &>(LHS) == RHS &&
          LHS.NullabilityAudited == RHS.NullabilityAudited &&
          LHS.UnsafeBufferUsage == RHS.UnsafeBufferUsage &&
+         LHS.SafeCxxSafe == RHS.SafeCxxSafe &&
          LHS.NumAdjustedNullable == RHS.NumAdjustedNullable &&
          LHS.NullabilityPayload == RHS.NullabilityPayload &&
          LHS.ResultType == RHS.ResultType && LHS.Params == RHS.Params &&

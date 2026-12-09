@@ -2785,6 +2785,15 @@ private:
       const Declarator &D, const DeclSpec &DS,
       std::optional<Sema::CXXThisScopeRAII> &ThisScope);
 
+  /// Parse a Safe C++ safe-specifier, which follows the noexcept-specifier of
+  /// a function declarator or lambda declarator:
+  ///   safe-specifier: 'safe' | 'safe' '(' constant-expression ')'
+  /// \p EndLoc is set to the last token. \p SafeValue is set to whether the
+  /// function is safe, and \p SafeCondition to the condition when it is
+  /// value-dependent.
+  void ParseSafeSpecifier(SourceLocation &EndLoc, bool &SafeValue,
+                          Expr *&SafeCondition);
+
   /// ParseRefQualifier - Parses a member function ref-qualifier. Returns
   /// true if a ref-qualifier is found.
   bool ParseRefQualifier(bool &RefQualifierIsLValueRef,

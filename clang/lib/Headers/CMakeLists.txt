@@ -13,6 +13,7 @@ set(core_files
   limits.h
   meta
   module.modulemap
+  safecxx_compat.h
   stdalign.h
   stdarg.h
   __stdarg___gnuc_va_list.h
@@ -423,6 +424,12 @@ set(llvm_libc_wrapper_files
   llvm_libc_wrappers/time.h
 )
 
+# Safe C++: API notes that mark standard library functions safe, loaded with
+# -fsafecxx-std-apinotes.
+set(safecxx_files
+  safecxx/std.apinotes
+)
+
 set(zos_wrapper_files
   zos_wrappers/builtins.h
   zos_wrappers/grp.h
@@ -485,7 +492,8 @@ endfunction(clang_generate_header)
 foreach( f ${files} ${cuda_wrapper_files} ${cuda_wrapper_bits_files}
            ${cuda_wrapper_utility_files} ${ppc_wrapper_files} ${openmp_wrapper_files}
            ${zos_wrapper_files} ${hlsl_files} ${llvm_libc_wrapper_files}
-           ${llvm_offload_wrapper_files} ${gpu_hip_wrapper_files})
+           ${llvm_offload_wrapper_files} ${gpu_hip_wrapper_files}
+           ${safecxx_files})
   copy_header_to_output_dir(${CMAKE_CURRENT_SOURCE_DIR} ${f})
 endforeach( f )
 
@@ -598,7 +606,7 @@ add_dependencies("clang-resource-headers"
                  "utility-resource-headers")
 
 # Core/common headers
-add_header_target("core-resource-headers" ${core_files})
+add_header_target("core-resource-headers" "${core_files};${safecxx_files}")
 add_header_target("arm-common-resource-headers" "${arm_common_files};${arm_common_generated_files}")
 
 # Architecture/platform specific targets
@@ -686,11 +694,22 @@ install(
   DESTINATION ${header_install_dir}/zos_wrappers
   COMPONENT clang-resource-headers)
 
+install(
+  FILES ${safecxx_files}
+  DESTINATION ${header_install_dir}/safecxx
+  COMPONENT clang-resource-headers)
+
 #############################################################
 # Install rules for separate header lists
 install(
   FILES ${core_files}
   DESTINATION ${header_install_dir}
+  EXCLUDE_FROM_ALL
+  COMPONENT core-resource-headers)
+
+install(
+  FILES ${safecxx_files}
+  DESTINATION ${header_install_dir}/safecxx
   EXCLUDE_FROM_ALL
   COMPONENT core-resource-headers)
 

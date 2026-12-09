@@ -2992,11 +2992,18 @@ static QualType adjustFunctionTypeForInstantiation(ASTContext &Context,
     = D->getType()->castAs<FunctionProtoType>();
   const FunctionProtoType *NewFunc
     = TInfo->getType()->castAs<FunctionProtoType>();
-  if (OrigFunc->getExtInfo() == NewFunc->getExtInfo())
+  // Safe C++: API notes can make a declaration safe without changing its
+  // type source info. An unconditional 'safe' on the pattern's type is kept;
+  // a 'safe(B)' condition is instantiated from the type source info.
+  bool AddSafe = OrigFunc->isSafe() && !OrigFunc->hasSafeCondition() &&
+                 !NewFunc->isSafe();
+  if (OrigFunc->getExtInfo() == NewFunc->getExtInfo() && !AddSafe)
     return TInfo->getType();
 
   FunctionProtoType::ExtProtoInfo NewEPI = NewFunc->getExtProtoInfo();
   NewEPI.ExtInfo = OrigFunc->getExtInfo();
+  if (AddSafe)
+    NewEPI.Safe = true;
   return Context.getFunctionType(NewFunc->getReturnType(),
                                  NewFunc->getParamTypes(), NewEPI);
 }

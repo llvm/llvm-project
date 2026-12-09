@@ -363,6 +363,7 @@ struct Function {
   StringRef SwiftReturnOwnership;
   SwiftSafetyKind SafetyKind = SwiftSafetyKind::None;
   bool UnsafeBufferUsage = false;
+  bool SafeCxxSafe = false;
 };
 
 typedef std::vector<Function> FunctionsSeq;
@@ -396,6 +397,7 @@ template <> struct MappingTraits<Function> {
                    StringRef(""));
     IO.mapOptional("SwiftSafety", F.SafetyKind, SwiftSafetyKind::None);
     IO.mapOptional("UnsafeBufferUsage", F.UnsafeBufferUsage, false);
+    IO.mapOptional("SafeCxxSafe", F.SafeCxxSafe, false);
   }
 };
 } // namespace yaml
@@ -1095,6 +1097,7 @@ public:
     FI.SwiftReturnOwnership = std::string(Function.SwiftReturnOwnership);
     FI.setRetainCountConvention(Function.RetainCountConvention);
     FI.UnsafeBufferUsage = Function.UnsafeBufferUsage;
+    FI.SafeCxxSafe = Function.SafeCxxSafe;
   }
 
   void convertTagContext(std::optional<Context> ParentContext, const Tag &T,

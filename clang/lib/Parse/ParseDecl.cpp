@@ -7568,23 +7568,8 @@ void Parser::ParseFunctionDeclarator(Declarator &D,
       // Recover from `safe noexcept` by diagnosing the order and parsing the
       // exception-specification after it.
       if (isSafeCxxKeyword(Tok, Ident_safe)) {
-        SafeLoc = ConsumeToken();
-        EndLoc = SafeLoc;
-        SafeValue = true;
-        if (Tok.is(tok::l_paren)) {
-          BalancedDelimiterTracker T(*this, tok::l_paren);
-          T.consumeOpen();
-          EnterExpressionEvaluationContext ConstantEvaluated(
-              Actions, Sema::ExpressionEvaluationContext::ConstantEvaluated);
-          ExprResult Cond = ParseConstantExpressionInExprEvalContext();
-          T.consumeClose();
-          EndLoc = T.getCloseLocation();
-          if (Cond.isUsable())
-            SafeCondition =
-                Actions.ActOnSafeSpecifierCondition(Cond.get(), SafeValue);
-          else
-            SafeValue = false;
-        }
+        SafeLoc = Tok.getLocation();
+        ParseSafeSpecifier(EndLoc, SafeValue, SafeCondition);
         if (ESpecType == EST_None && Tok.isOneOf(tok::kw_noexcept, tok::kw_throw)) {
           Diag(SafeLoc, diag::err_safe_specifier_before_exception_spec);
           ESpecType = tryParseExceptionSpecification(
@@ -7659,6 +7644,28 @@ void Parser::ParseFunctionDeclarator(Declarator &D,
     Fun.IsSafe = SafeValue;
     Fun.SafeCondition = SafeCondition;
   }
+}
+
+void Parser::ParseSafeSpecifier(SourceLocation &EndLoc, bool &SafeValue,
+                                Expr *&SafeCondition) {
+  assert(isSafeCxxKeyword(Tok, Ident_safe) && "not a safe-specifier");
+  EndLoc = ConsumeToken();
+  SafeValue = true;
+  SafeCondition = nullptr;
+  if (Tok.isNot(tok::l_paren))
+    return;
+
+  BalancedDelimiterTracker T(*this, tok::l_paren);
+  T.consumeOpen();
+  EnterExpressionEvaluationContext ConstantEvaluated(
+      Actions, Sema::ExpressionEvaluationContext::ConstantEvaluated);
+  ExprResult Cond = ParseConstantExpressionInExprEvalContext();
+  T.consumeClose();
+  EndLoc = T.getCloseLocation();
+  if (Cond.isUsable())
+    SafeCondition = Actions.ActOnSafeSpecifierCondition(Cond.get(), SafeValue);
+  else
+    SafeValue = false;
 }
 
 bool Parser::ParseRefQualifier(bool &RefQualifierIsLValueRef,

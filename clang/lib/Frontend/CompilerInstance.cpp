@@ -786,6 +786,28 @@ void CompilerInstance::createSema(TranslationUnitKind TUKind,
   // Set up API notes.
   TheSema->APINotes.setSwiftVersion(getAPINotesOpts().SwiftVersion);
 
+  // Safe C++: API notes that apply to every file, such as the allowlist that
+  // marks standard library functions safe.
+  if (getLangOpts().CPlusPlus) {
+    std::vector<std::string> SafeCxxFiles;
+    if (getAPINotesOpts().SafeCxxStd) {
+      SmallString<128> StdPath(getHeaderSearchOpts().ResourceDir);
+      llvm::sys::path::append(StdPath, "include", "safecxx", "std.apinotes");
+      SafeCxxFiles.push_back(std::string(StdPath));
+    }
+    llvm::append_range(SafeCxxFiles, getAPINotesOpts().SafeCxxFiles);
+    for (const std::string &Path : SafeCxxFiles) {
+      OptionalFileEntryRef File = getFileManager().getOptionalFileRef(Path);
+      if (!File) {
+        getDiagnostics().Report(diag::err_fe_error_opening)
+            << Path << "file not found";
+        continue;
+      }
+      // Errors in the file are reported while it is loaded.
+      (void)TheSema->APINotes.loadGlobalAPINotes(*File);
+    }
+  }
+
   // Attach the external sema source if there is any.
   if (ExternalSemaSrc) {
     TheSema->addExternalSource(ExternalSemaSrc);

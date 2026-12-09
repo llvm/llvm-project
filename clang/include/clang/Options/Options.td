@@ -2116,6 +2116,15 @@ def fapinotes_swift_version : Joined<["-"], "fapinotes-swift-version=">,
   Group<f_clang_Group>, Visibility<[ClangOption, CC1Option]>,
   MetaVarName<"<version>">,
   HelpText<"Specify the Swift version to use when filtering API notes">;
+def fsafecxx_apinotes_EQ : Joined<["-"], "fsafecxx-apinotes=">,
+  Group<f_clang_Group>, Visibility<[ClangOption, CC1Option]>,
+  MetaVarName<"<file>">,
+  HelpText<"Safe C++: load an API notes file that applies to declarations in "
+           "every file, for example to mark library functions safe">;
+def fsafecxx_std_apinotes : Flag<["-"], "fsafecxx-std-apinotes">,
+  Group<f_clang_Group>, Visibility<[ClangOption, CC1Option]>,
+  HelpText<"Safe C++: mark the standard library functions listed in the "
+           "installed safecxx/std.apinotes as safe">;
 
 defm bounds_safety : BoolFOption<
   "experimental-bounds-safety",

@@ -669,6 +669,16 @@ static void ProcessAPINotes(Sema &S, FunctionOrMethod AnyFunc,
     }
   }
 
+  // Safe C++: 'safe' is part of the function type. A function whose type is
+  // wrapped in sugar, such as an attributed type, is left unchanged.
+  if (FD && Info.SafeCxxSafe && Metadata.IsActive) {
+    if (const auto *FPT = dyn_cast<FunctionProtoType>(FD->getType());
+        FPT && !FPT->isSafe())
+      FD->setType(S.Context.getFunctionType(
+          FPT->getReturnType(), FPT->getParamTypes(),
+          FPT->getExtProtoInfo().withSafe(true)));
+  }
+
   // Retain count convention
   handleAPINotedRetainCountConvention(S, D, Metadata,
                                       Info.getRetainCountConvention());

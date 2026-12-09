@@ -28,14 +28,112 @@ static bool isSafeFunctionType(const FunctionProtoType *FPT) {
   return FPT && FPT->isSafe();
 }
 
-/// Returns whether calling \p FD is allowed in a safe context. Trivial special
-/// members perform no unsafe operations, so they count as safe.
-static bool isSafeToCall(const FunctionDecl *FD) {
+/// Returns whether the builtin \p BuiltinID is allowed in a safe context: it
+/// has no undefined behaviour for any argument, and neither dereferences nor
+/// offsets pointers. Builtins such as __builtin_abs and __builtin_clz are
+/// missing because some arguments are undefined (INT_MIN, zero).
+static bool isSafeBuiltin(unsigned BuiltinID) {
+  switch (BuiltinID) {
+  // Hints and queries with no run-time effect.
+  case Builtin::BI__builtin_expect:
+  case Builtin::BI__builtin_expect_with_probability:
+  case Builtin::BI__builtin_constant_p:
+  case Builtin::BI__builtin_is_constant_evaluated:
+  // Taking an address is safe; using the pointer is what is checked.
+  case Builtin::BI__builtin_addressof:
+  case Builtin::BIaddressof:
+  case Builtin::BI__addressof:
+  // Casts to references, with no run-time effect.
+  case Builtin::BImove:
+  case Builtin::BIforward:
+  case Builtin::BIas_const:
+  case Builtin::BImove_if_noexcept:
+  case Builtin::BIforward_like:
+  // Terminates the program in a defined way.
+  case Builtin::BI__builtin_trap:
+  // Bit manipulation defined for every value.
+  case Builtin::BI__builtin_popcount:
+  case Builtin::BI__builtin_popcountl:
+  case Builtin::BI__builtin_popcountll:
+  case Builtin::BI__builtin_popcountg:
+  case Builtin::BI__builtin_parity:
+  case Builtin::BI__builtin_parityl:
+  case Builtin::BI__builtin_parityll:
+  case Builtin::BI__builtin_bswap16:
+  case Builtin::BI__builtin_bswap32:
+  case Builtin::BI__builtin_bswap64:
+  case Builtin::BI__builtin_rotateleft8:
+  case Builtin::BI__builtin_rotateleft16:
+  case Builtin::BI__builtin_rotateleft32:
+  case Builtin::BI__builtin_rotateleft64:
+  case Builtin::BI__builtin_rotateright8:
+  case Builtin::BI__builtin_rotateright16:
+  case Builtin::BI__builtin_rotateright32:
+  case Builtin::BI__builtin_rotateright64:
+  // Floating point, defined for every value including NaN and infinity.
+  case Builtin::BI__builtin_isnan:
+  case Builtin::BI__builtin_isinf:
+  case Builtin::BI__builtin_isfinite:
+  case Builtin::BI__builtin_signbit:
+  case Builtin::BI__builtin_signbitf:
+  case Builtin::BI__builtin_signbitl:
+  case Builtin::BI__builtin_fabs:
+  case Builtin::BI__builtin_fabsf:
+  case Builtin::BI__builtin_fabsl:
+  case Builtin::BI__builtin_sqrt:
+  case Builtin::BI__builtin_sqrtf:
+  case Builtin::BI__builtin_sqrtl:
+  case Builtin::BI__builtin_huge_val:
+  case Builtin::BI__builtin_huge_valf:
+  case Builtin::BI__builtin_huge_vall:
+  case Builtin::BI__builtin_inf:
+  case Builtin::BI__builtin_inff:
+  case Builtin::BI__builtin_infl:
+  case Builtin::BI__builtin_copysign:
+  case Builtin::BI__builtin_copysignf:
+  case Builtin::BI__builtin_copysignl:
+  case Builtin::BI__builtin_fmin:
+  case Builtin::BI__builtin_fminf:
+  case Builtin::BI__builtin_fminl:
+  case Builtin::BI__builtin_fmax:
+  case Builtin::BI__builtin_fmaxf:
+  case Builtin::BI__builtin_fmaxl:
+  case Builtin::BI__builtin_floor:
+  case Builtin::BI__builtin_floorf:
+  case Builtin::BI__builtin_floorl:
+  case Builtin::BI__builtin_ceil:
+  case Builtin::BI__builtin_ceilf:
+  case Builtin::BI__builtin_ceill:
+  case Builtin::BI__builtin_trunc:
+  case Builtin::BI__builtin_truncf:
+  case Builtin::BI__builtin_truncl:
+  case Builtin::BI__builtin_round:
+  case Builtin::BI__builtin_roundf:
+  case Builtin::BI__builtin_roundl:
+    return true;
+  default:
+    return false;
+  }
+}
+
+static bool isSafeDefaultedSpecialMember(ASTContext &Ctx,
+                                         const FunctionDecl *FD);
+
+/// Returns whether calling \p FD is allowed in a safe context: its type is
+/// safe, it is a builtin on the allowlist, or it is a special member that is
+/// trivial or defaulted with a definition that performs only safe operations.
+static bool isSafeToCall(ASTContext &Ctx, const FunctionDecl *FD) {
   if (!FD)
     return false;
   if (FD->isTrivial())
     return true;
-  return isSafeFunctionType(FD->getType()->getAs<FunctionProtoType>());
+  if (isSafeFunctionType(FD->getType()->getAs<FunctionProtoType>()))
+    return true;
+  // A C library function that is also a builtin, such as 'sqrt', is not on
+  // the allowlist; it is safe only through its type, which API notes may set.
+  if (unsigned ID = FD->getBuiltinID(); ID && isSafeBuiltin(ID))
+    return true;
+  return isSafeDefaultedSpecialMember(Ctx, FD);
 }
 
 /// Returns whether \p VD has static or thread storage duration and can be
@@ -100,13 +198,19 @@ class UnsafeOperationFinder
     : public ConstEvaluatedExprVisitor<UnsafeOperationFinder> {
   using Inherited = ConstEvaluatedExprVisitor<UnsafeOperationFinder>;
 
+  ASTContext &Ctx;
   bool StopAtFirst;
 
 public:
   SmallVector<UnsafeOp, 4> Found;
 
-  UnsafeOperationFinder(const ASTContext &Ctx, bool StopAtFirst)
-      : Inherited(Ctx), StopAtFirst(StopAtFirst) {}
+  /// A function whose reference parameters may be used. The defaulted copy
+  /// and move special members read their source through one; the caller
+  /// supplies a live object.
+  const FunctionDecl *TrustedParamsOf = nullptr;
+
+  UnsafeOperationFinder(ASTContext &Ctx, bool StopAtFirst)
+      : Inherited(Ctx), Ctx(Ctx), StopAtFirst(StopAtFirst) {}
 
   void found(const Stmt *S, SourceLocation Loc, UnsafeOpKind Kind,
              const FunctionDecl *Callee = nullptr) {
@@ -190,7 +294,7 @@ public:
         continue;
       if (const CXXDestructorDecl *Dtor =
               getNonTrivialDestructor(Context, VD->getType());
-          Dtor && !isSafeToCall(Dtor))
+          Dtor && !isSafeToCall(Ctx,Dtor))
         found(S, VD->getLocation(), UnsafeOpKind::Destroy, Dtor);
     }
     Inherited::VisitStmt(S);
@@ -207,20 +311,20 @@ public:
   }
 
   void VisitCXXConstructExpr(const CXXConstructExpr *E) {
-    if (!isSafeToCall(E->getConstructor()))
+    if (!isSafeToCall(Ctx,E->getConstructor()))
       found(E, UnsafeOpKind::Construct, E->getConstructor());
     Inherited::VisitStmt(E);
   }
 
   void VisitCXXBindTemporaryExpr(const CXXBindTemporaryExpr *E) {
     const CXXDestructorDecl *Dtor = E->getTemporary()->getDestructor();
-    if (!isSafeToCall(Dtor))
+    if (!isSafeToCall(Ctx,Dtor))
       found(E, UnsafeOpKind::Destroy, Dtor);
     Inherited::VisitStmt(E);
   }
 
   void VisitCXXNewExpr(const CXXNewExpr *E) {
-    if (!isSafeToCall(E->getOperatorNew()))
+    if (!isSafeToCall(Ctx,E->getOperatorNew()))
       found(E, UnsafeOpKind::Allocate, E->getOperatorNew());
     Inherited::VisitStmt(E);
   }
@@ -321,7 +425,9 @@ public:
       found(E, UnsafeOpKind::MutableGlobal);
     // Implicit references, such as the range of a range-based for loop, are
     // part of a construct that is checked as a whole.
-    else if (VD->getType()->isReferenceType() && !VD->isImplicit())
+    else if (VD->getType()->isReferenceType() && !VD->isImplicit() &&
+             !(TrustedParamsOf && isa<ParmVarDecl>(VD) &&
+               VD->getDeclContext() == TrustedParamsOf))
       found(E, UnsafeOpKind::LegacyReference);
   }
 
@@ -369,9 +475,9 @@ private:
       visitIfPresent(Cond);
   }
 
-  static bool isSafeCallee(const CallExpr *CE) {
+  bool isSafeCallee(const CallExpr *CE) {
     if (const FunctionDecl *FD = CE->getDirectCallee())
-      return isSafeToCall(FD);
+      return isSafeToCall(Ctx, FD);
 
     const Expr *Callee = CE->getCallee()->IgnoreParens();
     if (isa<CXXPseudoDestructorExpr>(Callee))
@@ -394,6 +500,72 @@ private:
 
 } // namespace
 
+/// Finds the unsafe operations in the definition of \p FD: the constructor
+/// initializers of a constructor (written or implicit, except those marked
+/// 'unsafe'), \p Body, and the destruction of members and bases by a
+/// destructor, whose destructor calls are not in the AST.
+static void findUnsafeOperationsInDefinition(UnsafeOperationFinder &Finder,
+                                             ASTContext &Ctx,
+                                             const FunctionDecl *FD,
+                                             const Stmt *Body) {
+  if (const auto *Ctor = dyn_cast<CXXConstructorDecl>(FD)) {
+    for (const CXXCtorInitializer *Init : Ctor->inits()) {
+      const Expr *E = Init->getInit();
+      if (E && !Ctx.isSafeCxxUnsafeOperand(E))
+        Finder.Visit(E);
+    }
+  }
+
+  if (Body)
+    Finder.Visit(Body);
+
+  if (const auto *Dtor = dyn_cast<CXXDestructorDecl>(FD)) {
+    const CXXRecordDecl *RD = Dtor->getParent();
+    auto CheckSubobject = [&](QualType T) {
+      if (const CXXDestructorDecl *Sub = getNonTrivialDestructor(Ctx, T);
+          Sub && !isSafeToCall(Ctx, Sub))
+        Finder.found(Body, Dtor->getLocation(), UnsafeOpKind::Destroy, Sub);
+    };
+    if (!RD->isUnion()) {
+      for (const FieldDecl *Field : RD->fields())
+        CheckSubobject(Field->getType());
+    }
+    for (const CXXBaseSpecifier &Base : RD->bases())
+      CheckSubobject(Base.getType());
+  }
+}
+
+/// Returns whether \p FD is a defaulted special member (implicitly declared,
+/// or declared '= default') whose definition performs only safe operations.
+/// Such a member is safe to call even though its type is not marked safe.
+/// The result needs the definition, which exists once the member has been
+/// used in an evaluated context; until then the member is not safe.
+static bool isSafeDefaultedSpecialMember(ASTContext &Ctx,
+                                         const FunctionDecl *FD) {
+  const auto *MD = dyn_cast<CXXMethodDecl>(FD);
+  if (!MD || !MD->isDefaulted() || MD->isDeleted())
+    return false;
+  if (!isa<CXXConstructorDecl, CXXDestructorDecl>(MD) &&
+      !MD->isCopyAssignmentOperator() && !MD->isMoveAssignmentOperator())
+    return false;
+
+  const FunctionDecl *Def = nullptr;
+  if (!MD->isDefined(Def) || !Def)
+    return false;
+
+  // Recording 'false' first ends any recursion through the same member.
+  auto [It, Inserted] = Ctx.SafeCxxDefaultedSafety.try_emplace(Def, false);
+  if (!Inserted)
+    return It->second;
+
+  UnsafeOperationFinder Finder(Ctx, /*StopAtFirst=*/true);
+  Finder.TrustedParamsOf = Def;
+  findUnsafeOperationsInDefinition(Finder, Ctx, Def, Def->getBody());
+  bool IsSafe = Finder.Found.empty();
+  Ctx.SafeCxxDefaultedSafety[Def] = IsSafe;
+  return IsSafe;
+}
+
 const Stmt *Sema::findUnsafeOperation(const Expr *E) {
   assert(!E->isInstantiationDependent() &&
          "safeness of a dependent expression is not known");
@@ -404,34 +576,7 @@ const Stmt *Sema::findUnsafeOperation(const Expr *E) {
 
 void Sema::CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body) {
   UnsafeOperationFinder Finder(Context, /*StopAtFirst=*/false);
-
-  if (const auto *Ctor = dyn_cast<CXXConstructorDecl>(FD)) {
-    for (const CXXCtorInitializer *Init : Ctor->inits()) {
-      const Expr *E = Init->getInit();
-      if (E && !Context.isSafeCxxUnsafeOperand(E))
-        Finder.Visit(E);
-    }
-  }
-
-  if (Body)
-    Finder.Visit(Body);
-
-  // A destructor destroys the members and bases of its class after its body
-  // runs. Those destructor calls are not in the AST.
-  if (const auto *Dtor = dyn_cast<CXXDestructorDecl>(FD)) {
-    const CXXRecordDecl *RD = Dtor->getParent();
-    auto CheckSubobject = [&](QualType T) {
-      if (const CXXDestructorDecl *Sub = getNonTrivialDestructor(Context, T);
-          Sub && !isSafeToCall(Sub))
-        Finder.found(Body, Dtor->getLocation(), UnsafeOpKind::Destroy, Sub);
-    };
-    if (!RD->isUnion()) {
-      for (const FieldDecl *Field : RD->fields())
-        CheckSubobject(Field->getType());
-    }
-    for (const CXXBaseSpecifier &Base : RD->bases())
-      CheckSubobject(Base.getType());
-  }
+  findUnsafeOperationsInDefinition(Finder, Context, FD, Body);
 
   for (const UnsafeOp &Op : Finder.Found) {
     if (Op.Kind >= UnsafeOpKind::Call && Op.Callee) {

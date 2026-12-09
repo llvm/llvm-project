@@ -82,6 +82,13 @@ class APINotesManager {
   /// reader for this directory.
   llvm::DenseMap<const DirectoryEntry *, ReaderEntry> Readers;
 
+  /// API notes readers that apply to declarations in every file. Owned.
+  llvm::SmallVector<APINotesReader *, 1> GlobalReaders;
+
+  /// Find the API notes readers for the current module, or for the
+  /// directory of the file containing \p Loc.
+  llvm::SmallVector<APINotesReader *, 2> findLocalAPINotes(SourceLocation Loc);
+
   /// Load the API notes associated with the given file, whether it is
   /// the binary or source form of API notes.
   ///
@@ -177,9 +184,17 @@ public:
     return ArrayRef(CurrentModuleReaders).slice(0, HasPrivate ? 2 : 1);
   }
 
+  /// Load an API notes file that applies to declarations in every file, such
+  /// as the Safe C++ allowlist for the standard library, whose headers are in
+  /// directories that cannot hold API notes of their own.
+  ///
+  /// \returns true if an error occurred.
+  bool loadGlobalAPINotes(FileEntryRef APINotesFile);
+
   bool hasAPINotes() const { return HasAPINotes; }
 
-  /// Find the API notes readers that correspond to the given source location.
+  /// Find the API notes readers that correspond to the given source location,
+  /// followed by the global API notes readers.
   llvm::SmallVector<APINotesReader *, 2> findAPINotes(SourceLocation Loc);
 
   bool captureVersionIndependentSwift() { return VersionIndependentSwift; }

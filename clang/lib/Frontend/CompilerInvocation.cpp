@@ -3617,6 +3617,11 @@ static void GenerateAPINotesArgs(const APINotesOptions &Opts,
 
   for (const auto &Path : Opts.ModuleSearchPaths)
     GenerateArg(Consumer, OPT_iapinotes_modules, Path);
+
+  for (const auto &Path : Opts.SafeCxxFiles)
+    GenerateArg(Consumer, OPT_fsafecxx_apinotes_EQ, Path);
+  if (Opts.SafeCxxStd)
+    GenerateArg(Consumer, OPT_fsafecxx_std_apinotes);
 }
 
 static void ParseAPINotesArgs(APINotesOptions &Opts, ArgList &Args,
@@ -3628,6 +3633,9 @@ static void ParseAPINotesArgs(APINotesOptions &Opts, ArgList &Args,
   }
   for (const Arg *A : Args.filtered(OPT_iapinotes_modules))
     Opts.ModuleSearchPaths.push_back(A->getValue());
+  for (const Arg *A : Args.filtered(OPT_fsafecxx_apinotes_EQ))
+    Opts.SafeCxxFiles.push_back(A->getValue());
+  Opts.SafeCxxStd = Args.hasArg(OPT_fsafecxx_std_apinotes);
 }
 
 static void GeneratePointerAuthArgs(const LangOptions &Opts,

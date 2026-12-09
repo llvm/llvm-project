@@ -3985,10 +3985,21 @@ bool Sema::MergeFunctionDecl(FunctionDecl *New, NamedDecl *&OldD, Scope *S,
   }
 
   // The Safe C++ safe-specifier is part of the function type, so every
-  // declaration of a function must agree on it, as with noexcept.
+  // declaration of a function must agree on it, as with noexcept. The
+  // implicit declaration of a library builtin is a placeholder for the
+  // library's own declaration, which API notes may have marked safe; the
+  // placeholder takes on the safe-specifier of that declaration.
   if (auto *FPT1 = OldType->getAs<FunctionProtoType>()) {
     if (auto *FPT2 = NewType->getAs<FunctionProtoType>()) {
-      if (FPT1->isSafe() != FPT2->isSafe()) {
+      if (FPT2->isSafe() && !FPT1->isSafe() && Old->isImplicit() &&
+          Old->getBuiltinID()) {
+        Old->setType(Context.getFunctionType(
+            FPT1->getReturnType(), FPT1->getParamTypes(),
+            FPT1->getExtProtoInfo().withSafe(true)));
+        OldQType = Context.getCanonicalType(Old->getType());
+        OldType = cast<FunctionType>(OldQType);
+        OldTypeInfo = OldType->getExtInfo();
+      } else if (FPT1->isSafe() != FPT2->isSafe()) {
         Diag(New->getLocation(), diag::err_safe_specifier_mismatch)
             << New << FPT1->isSafe();
         Diag(OldLocation, PrevDiag) << Old << Old->getType();
@@ -16995,9 +17006,13 @@ Decl *Sema::ActOnFinishFunctionBody(Decl *dcl, Stmt *Body, bool IsInstantiation,
   }
 
   // Safe C++: a safe function's definition is checked once it is complete.
-  // Templates are checked when they are instantiated.
+  // Templates are checked when they are instantiated. Only definitions where
+  // the safety feature is on are checked: a function defined elsewhere, such
+  // as a library function marked safe by API notes, is trusted.
   if (FD && Body && !FD->isInvalidDecl() && !FD->isDependentContext() &&
-      !FD->hasSkippedBody()) {
+      !FD->hasSkippedBody() &&
+      PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
+                                 FD->getLocation())) {
     if (const auto *FPT = FD->getType()->getAs<FunctionProtoType>();
         FPT && FPT->isSafe())
       CheckSafeFunctionBody(FD, Body);

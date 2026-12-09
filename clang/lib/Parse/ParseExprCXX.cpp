@@ -1227,6 +1227,7 @@ bool Parser::isLambdaSpecifier() {
                      tok::kw___private, tok::kw___global, tok::kw___local,
                      tok::kw___constant, tok::kw___generic, tok::kw_requires,
                      tok::kw_noexcept) ||
+         isSafeCxxKeyword(Tok, Ident_safe) ||
          Tok.isRegularKeywordAttribute() ||
          (Tok.is(tok::l_square) && NextToken().is(tok::l_square));
 }
@@ -1428,6 +1429,15 @@ ExprResult Parser::ParseLambdaExpressionAfterIntroducer(
     if (ESpecType != EST_None)
       DeclEndLoc = ESpecRange.getEnd();
 
+    // Parse the Safe C++ safe-specifier[opt].
+    bool HasSafeSpecifier = false;
+    bool SafeValue = false;
+    Expr *SafeCondition = nullptr;
+    if (isSafeCxxKeyword(Tok, Ident_safe)) {
+      HasSafeSpecifier = true;
+      ParseSafeSpecifier(DeclEndLoc, SafeValue, SafeCondition);
+    }
+
     // Parse attribute-specifier[opt].
     if (MaybeParseCXX11Attributes(Attributes))
       DeclEndLoc = Attributes.Range.getEnd();
@@ -1471,6 +1481,12 @@ ExprResult Parser::ParseLambdaExpressionAfterIntroducer(
                       /*DeclsInPrototype=*/{}, LParenLoc, FunLocalRangeEnd, D,
                       TrailingReturnType, TrailingReturnTypeLoc, &DS),
                   std::move(Attributes), DeclEndLoc);
+    if (HasSafeSpecifier) {
+      DeclaratorChunk::FunctionTypeInfo &Fun =
+          D.getTypeObject(D.getNumTypeObjects() - 1).Fun;
+      Fun.IsSafe = SafeValue;
+      Fun.SafeCondition = SafeCondition;
+    }
 
     if (HasParentheses && Tok.is(tok::kw_requires))
       ParseTrailingRequiresClause(D);

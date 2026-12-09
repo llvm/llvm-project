@@ -1,0 +1,113 @@
+# Safe C++: standard library functions that may be called from a safe
+# context. Loaded with -fsafecxx-std-apinotes.
+#
+# A function is listed only if every call to it is free of undefined
+# behaviour for every argument value: it takes and returns values, does not
+# dereference pointers, does not return a reference into its arguments, and
+# does not touch shared mutable state other than errno, which is
+# thread-local. Not listed, for those reasons:
+#   - std::min, std::max, std::clamp: return references that can dangle
+#   - abs, labs, llabs, std::gcd, std::lcm: undefined when the result does not
+#     fit (abs(INT_MIN)); safe once phase 4 adds overflow panics
+#   - std::midpoint: has an overload taking pointers
+#   - std::bit_ceil: undefined when the result is not representable
+#
+# Names in inline namespaces (such as libstdc++'s std::__cxx11) are matched
+# as if they were declared in the enclosing namespace. All overloads of a
+# listed name are marked.
+---
+Name: std
+
+# The C library functions that <cmath> brings into std with
+# using-declarations.
+Functions:
+  - { Name: fabs, SafeCxxSafe: true }
+  - { Name: fabsf, SafeCxxSafe: true }
+  - { Name: fabsl, SafeCxxSafe: true }
+  - { Name: sqrt, SafeCxxSafe: true }
+  - { Name: sqrtf, SafeCxxSafe: true }
+  - { Name: sqrtl, SafeCxxSafe: true }
+  - { Name: cbrt, SafeCxxSafe: true }
+  - { Name: hypot, SafeCxxSafe: true }
+  - { Name: floor, SafeCxxSafe: true }
+  - { Name: floorf, SafeCxxSafe: true }
+  - { Name: ceil, SafeCxxSafe: true }
+  - { Name: ceilf, SafeCxxSafe: true }
+  - { Name: trunc, SafeCxxSafe: true }
+  - { Name: truncf, SafeCxxSafe: true }
+  - { Name: round, SafeCxxSafe: true }
+  - { Name: roundf, SafeCxxSafe: true }
+  - { Name: fmod, SafeCxxSafe: true }
+  - { Name: fmin, SafeCxxSafe: true }
+  - { Name: fmax, SafeCxxSafe: true }
+  - { Name: pow, SafeCxxSafe: true }
+  - { Name: powf, SafeCxxSafe: true }
+  - { Name: exp, SafeCxxSafe: true }
+  - { Name: exp2, SafeCxxSafe: true }
+  - { Name: log, SafeCxxSafe: true }
+  - { Name: log2, SafeCxxSafe: true }
+  - { Name: log10, SafeCxxSafe: true }
+  - { Name: sin, SafeCxxSafe: true }
+  - { Name: cos, SafeCxxSafe: true }
+  - { Name: tan, SafeCxxSafe: true }
+  - { Name: asin, SafeCxxSafe: true }
+  - { Name: acos, SafeCxxSafe: true }
+  - { Name: atan, SafeCxxSafe: true }
+  - { Name: atan2, SafeCxxSafe: true }
+
+Namespaces:
+  - Name: std
+    Functions:
+      # <cmath> overloads for other argument types.
+      - { Name: fabs, SafeCxxSafe: true }
+      - { Name: sqrt, SafeCxxSafe: true }
+      - { Name: cbrt, SafeCxxSafe: true }
+      - { Name: hypot, SafeCxxSafe: true }
+      - { Name: floor, SafeCxxSafe: true }
+      - { Name: ceil, SafeCxxSafe: true }
+      - { Name: trunc, SafeCxxSafe: true }
+      - { Name: round, SafeCxxSafe: true }
+      - { Name: fmod, SafeCxxSafe: true }
+      - { Name: fmin, SafeCxxSafe: true }
+      - { Name: fmax, SafeCxxSafe: true }
+      - { Name: pow, SafeCxxSafe: true }
+      - { Name: exp, SafeCxxSafe: true }
+      - { Name: exp2, SafeCxxSafe: true }
+      - { Name: log, SafeCxxSafe: true }
+      - { Name: log2, SafeCxxSafe: true }
+      - { Name: log10, SafeCxxSafe: true }
+      - { Name: sin, SafeCxxSafe: true }
+      - { Name: cos, SafeCxxSafe: true }
+      - { Name: tan, SafeCxxSafe: true }
+      - { Name: asin, SafeCxxSafe: true }
+      - { Name: acos, SafeCxxSafe: true }
+      - { Name: atan, SafeCxxSafe: true }
+      - { Name: atan2, SafeCxxSafe: true }
+      - { Name: isnan, SafeCxxSafe: true }
+      - { Name: isinf, SafeCxxSafe: true }
+      - { Name: isfinite, SafeCxxSafe: true }
+      - { Name: signbit, SafeCxxSafe: true }
+      # <bit>
+      - { Name: popcount, SafeCxxSafe: true }
+      - { Name: countl_zero, SafeCxxSafe: true }
+      - { Name: countl_one, SafeCxxSafe: true }
+      - { Name: countr_zero, SafeCxxSafe: true }
+      - { Name: countr_one, SafeCxxSafe: true }
+      - { Name: has_single_bit, SafeCxxSafe: true }
+      - { Name: bit_width, SafeCxxSafe: true }
+      - { Name: bit_floor, SafeCxxSafe: true }
+      - { Name: rotl, SafeCxxSafe: true }
+      - { Name: rotr, SafeCxxSafe: true }
+      - { Name: byteswap, SafeCxxSafe: true }
+    Tags:
+      - Name: numeric_limits
+        Methods:
+          - { Name: min, SafeCxxSafe: true }
+          - { Name: max, SafeCxxSafe: true }
+          - { Name: lowest, SafeCxxSafe: true }
+          - { Name: epsilon, SafeCxxSafe: true }
+          - { Name: round_error, SafeCxxSafe: true }
+          - { Name: infinity, SafeCxxSafe: true }
+          - { Name: quiet_NaN, SafeCxxSafe: true }
+          - { Name: signaling_NaN, SafeCxxSafe: true }
+          - { Name: denorm_min, SafeCxxSafe: true }
