@@ -159,7 +159,7 @@ func.func @_QPpartialsumshflshflr8(%arg0: !fir.ref<!fir.array<?xf64>> {cuf.data_
 
 // -----
 
-func.func @_QPldg_attrs(%arg0: !fir.ref<!fir.array<?xf32>> {fir.bindc_name = "a"}, %arg1: !fir.ref<!fir.array<?xf32>> {fir.bindc_name = "b"}) attributes {cuf.proc_attr = #cuf.cuda_proc<global>} {
+func.func @_QPldg_attrs(%arg0: !fir.ref<!fir.array<?xf32>> {fir.bindc_name = "a", fir.fortran_attrs = #fir.var_attrs<intent_out>}, %arg1: !fir.ref<!fir.array<?xf32>> {fir.bindc_name = "b", fir.fortran_attrs = #fir.var_attrs<intent_in>}) attributes {cuf.proc_attr = #cuf.cuda_proc<global>} {
   %c10 = arith.constant 10 : index
   %scope = fir.dummy_scope : !fir.dscope
   %shape = fir.shape %c10 : (index) -> !fir.shape<1>
@@ -169,11 +169,11 @@ func.func @_QPldg_attrs(%arg0: !fir.ref<!fir.array<?xf32>> {fir.bindc_name = "a"
 }
 
 // CHECK-LABEL: gpu.module @cuda_device_mod
-// CHECK: gpu.func @_QPldg_attrs(%{{.*}}: !fir.ref<!fir.array<?xf32>>{{.*}}, %{{.*}}: !fir.ref<!fir.array<?xf32>> {{{.*}}llvm.noalias, llvm.readonly}) kernel
+// CHECK: gpu.func @_QPldg_attrs(%{{[^:]*}}: !fir.ref<!fir.array<?xf32>> {fir.bindc_name = "a", fir.fortran_attrs = #fir.var_attrs<intent_out>}, %{{[^:]*}}: !fir.ref<!fir.array<?xf32>> {{{.*}}llvm.noalias, llvm.readonly}) kernel
 
 // -----
 
-func.func @_QPvalue_in(%arg0: i32 {fir.bindc_name = "n"}) attributes {cuf.proc_attr = #cuf.cuda_proc<global>} {
+func.func @_QPvalue_in(%arg0: i32 {fir.bindc_name = "n", fir.fortran_attrs = #fir.var_attrs<intent_in>}) attributes {cuf.proc_attr = #cuf.cuda_proc<global>} {
   %scope = fir.dummy_scope : !fir.dscope
   %0 = fir.alloca i32
   fir.store %arg0 to %0 : !fir.ref<i32>
@@ -182,7 +182,94 @@ func.func @_QPvalue_in(%arg0: i32 {fir.bindc_name = "n"}) attributes {cuf.proc_a
 }
 
 // CHECK-LABEL: gpu.module @cuda_device_mod
-// CHECK: gpu.func @_QPvalue_in(%{{.*}}: i32 {fir.bindc_name = "n"}) kernel
+// CHECK: gpu.func @_QPvalue_in(%{{.*}}: i32 {fir.bindc_name = "n", fir.fortran_attrs = #fir.var_attrs<intent_in>}) kernel
+
+// -----
+
+// A VALUE dummy of derived type is passed by reference and stays unmarked.
+
+func.func @_QPvalue_ref_in(%arg0: !fir.ref<!fir.type<_QFvalue_ref_inTt{a:f32}>> {fir.bindc_name = "d", fir.fortran_attrs = #fir.var_attrs<intent_in>}) attributes {cuf.proc_attr = #cuf.cuda_proc<global>} {
+  %scope = fir.dummy_scope : !fir.dscope
+  %0 = fir.declare %arg0 dummy_scope %scope arg 1 uniq_name("_QFvalue_ref_inEd") fortran_attrs<intent_in, value> : (!fir.ref<!fir.type<_QFvalue_ref_inTt{a:f32}>>, !fir.dscope) -> !fir.ref<!fir.type<_QFvalue_ref_inTt{a:f32}>>
+  return
+}
+
+// CHECK-LABEL: gpu.module @cuda_device_mod
+// CHECK: gpu.func @_QPvalue_ref_in(%{{[^:]*}}: !fir.ref<!fir.type<_QFvalue_ref_inTt{a:f32}>> {fir.bindc_name = "d", fir.fortran_attrs = #fir.var_attrs<intent_in>}) kernel
+
+// -----
+
+// A VALUE C pointer is passed in the argument itself, and its declare is on a
+// local copy. The pointer may be written through.
+
+func.func @_QPvalue_cptr_in(%arg0: !fir.ref<i64> {fir.bindc_name = "p", fir.fortran_attrs = #fir.var_attrs<intent_in>}) attributes {cuf.proc_attr = #cuf.cuda_proc<global>} {
+  %scope = fir.dummy_scope : !fir.dscope
+  %0 = fir.alloca !fir.type<_QM__fortran_builtinsT__builtin_c_ptr{__address:i64}>
+  %1 = fir.coordinate_of %0, __address : (!fir.ref<!fir.type<_QM__fortran_builtinsT__builtin_c_ptr{__address:i64}>>) -> !fir.ref<i64>
+  %2 = fir.convert %arg0 : (!fir.ref<i64>) -> i64
+  fir.store %2 to %1 : !fir.ref<i64>
+  %3 = fir.declare %0 dummy_scope %scope arg 1 uniq_name("_QFvalue_cptr_inEp") fortran_attrs<intent_in, value> : (!fir.ref<!fir.type<_QM__fortran_builtinsT__builtin_c_ptr{__address:i64}>>, !fir.dscope) -> !fir.ref<!fir.type<_QM__fortran_builtinsT__builtin_c_ptr{__address:i64}>>
+  return
+}
+
+// CHECK-LABEL: gpu.module @cuda_device_mod
+// CHECK: gpu.func @_QPvalue_cptr_in(%{{[^:]*}}: !fir.ref<i64> {fir.bindc_name = "p", fir.fortran_attrs = #fir.var_attrs<intent_in>}) kernel
+
+// -----
+
+// A declare inlined from a callee keeps the callee's dummy scope and argument
+// position. It says nothing about the arguments of the enclosing kernel.
+
+func.func @_QPinlined_in(%arg0: !fir.ref<f32> {fir.bindc_name = "r", fir.fortran_attrs = #fir.var_attrs<intent_out>}) attributes {cuf.proc_attr = #cuf.cuda_proc<global>} {
+  %cst = arith.constant 1.000000e+01 : f32
+  %scope = fir.dummy_scope : !fir.dscope
+  %0 = fir.declare %arg0 dummy_scope %scope arg 1 uniq_name("_QFinlined_inEr") fortran_attrs<intent_out> : (!fir.ref<f32>, !fir.dscope) -> !fir.ref<f32>
+  %1 = fir.alloca f32 {bindc_name = "x", uniq_name = "_QFinlined_inEx"}
+  %2 = fir.declare %1 uniq_name("_QFinlined_inEx") : (!fir.ref<f32>) -> !fir.ref<f32>
+  %callee_scope = fir.dummy_scope : !fir.dscope
+  %3 = fir.declare %2 dummy_scope %callee_scope arg 1 uniq_name("_QFcalleeEx") fortran_attrs<intent_in> : (!fir.ref<f32>, !fir.dscope) -> !fir.ref<f32>
+  %4 = fir.declare %0 dummy_scope %callee_scope arg 2 uniq_name("_QFcalleeEy") fortran_attrs<intent_out> : (!fir.ref<f32>, !fir.dscope) -> !fir.ref<f32>
+  fir.store %cst to %4 : !fir.ref<f32>
+  return
+}
+
+// CHECK-LABEL: gpu.module @cuda_device_mod
+// CHECK: gpu.func @_QPinlined_in(%{{[^:]*}}: !fir.ref<f32> {fir.bindc_name = "r", fir.fortran_attrs = #fir.var_attrs<intent_out>}) kernel
+
+// -----
+
+// The argument position of a declare is its position in the source. The result
+// of a character function comes first in the signature, so position 1 is not
+// the first argument.
+
+func.func @_QPchar_result(%arg0: !fir.ref<!fir.char<1,4>>, %arg1: index, %arg2: !fir.ref<i32> {fir.bindc_name = "n", fir.fortran_attrs = #fir.var_attrs<intent_in>}) -> !fir.boxchar<1> attributes {cuf.proc_attr = #cuf.cuda_proc<device>} {
+  %c4 = arith.constant 4 : index
+  %scope = fir.dummy_scope : !fir.dscope
+  %0 = fir.declare %arg0 typeparams %c4 uniq_name("_QFchar_resultEc") : (!fir.ref<!fir.char<1,4>>, index) -> !fir.ref<!fir.char<1,4>>
+  %1 = fir.declare %arg2 dummy_scope %scope arg 1 uniq_name("_QFchar_resultEn") fortran_attrs<intent_in> : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.emboxchar %0, %c4 : (!fir.ref<!fir.char<1,4>>, index) -> !fir.boxchar<1>
+  return %2 : !fir.boxchar<1>
+}
+
+// CHECK-LABEL: gpu.module @cuda_device_mod
+// CHECK: gpu.func @_QPchar_result(%{{[^:]*}}: !fir.ref<!fir.char<1,4>>, %{{[^:]*}}: index, %{{[^:]*}}: !fir.ref<i32> {fir.bindc_name = "n", fir.fortran_attrs = #fir.var_attrs<intent_in>, llvm.noalias, llvm.readonly}) -> !fir.boxchar<1>
+
+// -----
+
+// The declare of a CONTIGUOUS dummy is not applied to the argument itself.
+
+func.func @_QPcontiguous_in(%arg0: !fir.box<!fir.array<?xf32>> {fir.bindc_name = "b", fir.contiguous, fir.fortran_attrs = #fir.var_attrs<intent_in>}) attributes {cuf.proc_attr = #cuf.cuda_proc<device>} {
+  %c0 = arith.constant 0 : index
+  %scope = fir.dummy_scope : !fir.dscope
+  %0 = fir.box_addr %arg0 : (!fir.box<!fir.array<?xf32>>) -> !fir.ref<!fir.array<?xf32>>
+  %1:3 = fir.box_dims %arg0, %c0 : (!fir.box<!fir.array<?xf32>>, index) -> (index, index, index)
+  %2 = fir.shape %1#1 : (index) -> !fir.shape<1>
+  %3 = fir.declare %0(%2) dummy_scope %scope arg 1 uniq_name("_QFcontiguous_inEb") fortran_attrs<contiguous, intent_in> : (!fir.ref<!fir.array<?xf32>>, !fir.shape<1>, !fir.dscope) -> !fir.ref<!fir.array<?xf32>>
+  return
+}
+
+// CHECK-LABEL: gpu.module @cuda_device_mod
+// CHECK: gpu.func @_QPcontiguous_in(%{{[^:]*}}: !fir.box<!fir.array<?xf32>> {fir.bindc_name = "b", fir.contiguous, fir.fortran_attrs = #fir.var_attrs<intent_in>, llvm.noalias, llvm.readonly})
 
 // -----
 
