@@ -12,8 +12,8 @@
 
 #include <__assert>
 #include <__config>
-#include <__iterator/access.h>
 #include <__new/placement_new_delete.h>
+#include <__type_traits/extent.h>
 #include <__type_traits/is_array.h>
 #include <__utility/declval.h>
 #include <__utility/forward.h>
@@ -60,8 +60,9 @@ _LIBCPP_CONSTEXPR_SINCE_CXX20 void __destroy_at(_Tp* __loc) {
 #if _LIBCPP_STD_VER >= 20
   if constexpr (is_array_v<_Tp>) {
     // Destroy the elements in decreasing index order, like the destructor of a built-in array does.
-    auto* const __first = std::begin(*__loc);
-    for (auto* __last = std::end(*__loc); __last != __first;)
+    static_assert(is_bounded_array_v<_Tp>);
+    auto* const __first = *__loc;
+    for (auto* __last = __first + extent_v<_Tp>; __last != __first;)
       std::__destroy_at(--__last);
   } else
 #endif
