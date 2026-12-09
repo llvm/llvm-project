@@ -940,9 +940,7 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
       Result = evalBinOp(State, BO_EQ, V.castAs<NonLoc>(), X, U->getType());
     }
 
-    State = State->BindExpr(U, SF, Result);
-
-    EvalSet.insert(Engine.makePostStmtNode(U, State, Pred));
+    EvalSet.insert(Engine.makeNodeWithBinding(Pred, U, Result));
     break;
   }
 
@@ -960,8 +958,7 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
     V = (U->getOpcode() == UO_Minus)
             ? svalBuilder.evalMinus(V.castAs<NonLoc>())
             : svalBuilder.evalComplement(V.castAs<NonLoc>());
-    State = State->BindExpr(U, SF, V);
-    EvalSet.insert(Engine.makePostStmtNode(U, State, Pred));
+    EvalSet.insert(Engine.makeNodeWithBinding(Pred, U, V));
     break;
   }
   }
