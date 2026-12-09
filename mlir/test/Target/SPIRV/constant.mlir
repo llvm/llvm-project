@@ -326,6 +326,20 @@ spirv.module Logical Vulkan requires #spirv.vce<v1.3,
     spirv.ReturnValue %signed_minus_one : si16
   }
 
+  // CHECK-LABEL: @matrix_const_same_elem
+  spirv.func @matrix_const_same_elem() -> (!spirv.matrix<3 x vector<3xf32>>) "None" {
+    // CHECK{LITERAL}: spirv.Constant dense<0.000000e+00> : !spirv.matrix<3 x vector<3xf32>>
+    %matrix = spirv.Constant dense<0.0> : !spirv.matrix<3 x vector<3xf32>>
+    spirv.ReturnValue %matrix : !spirv.matrix<3 x vector<3xf32>>
+  }
+
+  // CHECK-LABEL: @matrix_const_different_elems
+  spirv.func @matrix_const_different_elems() -> (!spirv.matrix<3 x vector<3xf32>>) "None" {
+    // CHECK{LITERAL}: spirv.Constant dense<[[1.000000e+00, 2.000000e+00, 3.000000e+00], [4.000000e+00, 5.000000e+00, 6.000000e+00], [7.000000e+00, 8.000000e+00, 9.000000e+00]]> : !spirv.matrix<3 x vector<3xf32>>
+    %matrix = spirv.Constant dense<[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]]> : !spirv.matrix<3 x vector<3xf32>>
+    spirv.ReturnValue %matrix : !spirv.matrix<3 x vector<3xf32>>
+  }
+
   // CHECK-LABEL: @coop_matrix_const_zero_f32
   spirv.func @coop_matrix_const_zero_f32() -> (!spirv.coopmatrix<16x16xf32, Subgroup, MatrixAcc>) "None" {
     // CHECK: {{%.*}} = spirv.Constant dense<0.000000e+00> : !spirv.coopmatrix<16x16xf32, Subgroup, MatrixAcc>

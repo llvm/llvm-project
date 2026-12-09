@@ -16,8 +16,10 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Error.h"
 #include <chrono>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -59,6 +61,11 @@ public:
   void Serve(lldb_private::MainLoopBase &loop,
              std::unique_ptr<lldb_private::Socket> client_socket);
 
+  /// Disconnects the sessions still running, asks their loops to stop, and
+  /// waits for them to end. Returns an error if any session fails to
+  /// disconnect.
+  llvm::Error DisconnectSessions();
+
 private:
   Server(SessionOptions options, Log &log,
          std::optional<std::chrono::milliseconds> idle_timeout);
@@ -71,6 +78,11 @@ private:
   /// Arms the idle timer to call `ShutdownIfIdle` after `delay`.
   void ArmIdleTimer(lldb_private::MainLoopBase &loop,
                     std::chrono::steady_clock::duration delay);
+
+  void AddSession(lldb_private::MainLoop *loop, DAP *dap);
+  /// Removes the session of \p loop, and signals `m_session_removed` once its
+  /// thread has exited.
+  void RemoveSession(lldb_private::MainLoop *loop);
 
   struct State {
     size_t connected_clients = 0;
@@ -89,6 +101,11 @@ private:
 
   std::mutex m_state_mutex;
   State m_state;
+
+  std::mutex m_sessions_mutex;
+  std::map<lldb_private::MainLoop *, DAP *> m_active_sessions;
+  /// Signalled when a session is removed from `m_active_sessions`.
+  std::condition_variable m_session_removed;
 };
 
 } // namespace lldb_dap
