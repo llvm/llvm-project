@@ -13273,6 +13273,18 @@ bool PPCTargetLowering::fenceClearsLoadLinkedReservation() const {
   return !Subtarget.fenceKeepsReservation();
 }
 
+/// If the carry bit is live across \p MI, mark it as live into each block in
+/// \p MBBs. Call this when \p MI is expanded into control flow, before the
+/// instructions that follow it are moved to another block.
+static void addCarryLiveIns(MachineInstr &MI,
+                            ArrayRef<MachineBasicBlock *> MBBs) {
+  if (!isPhysRegUsedAfter(PPC::CARRY, MI.getIterator()))
+    return;
+  for (MachineBasicBlock *MBB : MBBs)
+    if (MBB)
+      MBB->addLiveIn(PPC::CARRY);
+}
+
 MachineBasicBlock *PPCTargetLowering::EmitAtomicBinary(MachineInstr &MI,
                                                        MachineBasicBlock *BB,
                                                        unsigned BinOpcode,
@@ -13330,6 +13342,7 @@ MachineBasicBlock *PPCTargetLowering::EmitAtomicBinary(MachineInstr &MI,
   if (CmpOpcode)
     F->insert(It, loop2MBB);
   F->insert(It, exitMBB);
+  addCarryLiveIns(MI, {loopMBB, loop2MBB, exitMBB});
   exitMBB->splice(exitMBB->begin(), BB,
                   std::next(MachineBasicBlock::iterator(MI)), BB->end());
   exitMBB->transferSuccessorsAndUpdatePHIs(BB);
@@ -13520,6 +13533,7 @@ MachineBasicBlock *PPCTargetLowering::EmitPartwordAtomicBinary(
   if (CmpOpcode)
     F->insert(It, loop2MBB);
   F->insert(It, exitMBB);
+  addCarryLiveIns(MI, {loopMBB, loop2MBB, exitMBB});
   exitMBB->splice(exitMBB->begin(), BB,
                   std::next(MachineBasicBlock::iterator(MI)), BB->end());
   exitMBB->transferSuccessorsAndUpdatePHIs(BB);
@@ -14199,10 +14213,7 @@ static MachineBasicBlock *emitSelect(MachineInstr &MI, MachineBasicBlock *BB,
   F->insert(It, copy0MBB);
   F->insert(It, sinkMBB);
 
-  if (isPhysRegUsedAfter(PPC::CARRY, MI.getIterator())) {
-    copy0MBB->addLiveIn(PPC::CARRY);
-    sinkMBB->addLiveIn(PPC::CARRY);
-  }
+  addCarryLiveIns(MI, {copy0MBB, sinkMBB});
 
   // Set the call frame size on entry to the new basic blocks.
   unsigned CallFrameSize = TII->getCallFrameSizeAt(MI);
