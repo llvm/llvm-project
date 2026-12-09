@@ -169,7 +169,7 @@
 "[LWG2710](https://wg21.link/LWG2710)","""Effects: Equivalent to ..."" doesn't count ""Synchronization:"" as determined semantics","2016-06 (Oulu)","{{Complete}}","","[#103420](https://github.com/llvm/llvm-project/issues/103420)",""
 "[LWG2711](https://wg21.link/LWG2711)","path is convertible from approximately everything under the sun","2016-06 (Oulu)","{{Complete}}","","[#103421](https://github.com/llvm/llvm-project/issues/103421)",""
 "[LWG2716](https://wg21.link/LWG2716)","Specification of shuffle and sample disallows lvalue URNGs","2016-06 (Oulu)","{{Complete}}","","[#103422](https://github.com/llvm/llvm-project/issues/103422)",""
-"[LWG2718](https://wg21.link/LWG2718)","Parallelism bug in [algorithms.parallel.exec] p2","2016-06 (Oulu)","","","[#99966](https://github.com/llvm/llvm-project/issues/99966)",""
+"[LWG2718](https://wg21.link/LWG2718)","Parallelism bug in [algorithms.parallel.exec] p2","2016-06 (Oulu)","{{Complete}}","24","[#99966](https://github.com/llvm/llvm-project/issues/99966)",""
 "[LWG2719](https://wg21.link/LWG2719)","permissions function should not be noexcept due to narrow contract","2016-06 (Oulu)","{{Complete}}","","[#103423](https://github.com/llvm/llvm-project/issues/103423)",""
 "[LWG2720](https://wg21.link/LWG2720)","permissions function incorrectly specified for symlinks","2016-06 (Oulu)","{{Complete}}","","[#103424](https://github.com/llvm/llvm-project/issues/103424)",""
 "[LWG2721](https://wg21.link/LWG2721)","remove_all has incorrect post conditions","2016-06 (Oulu)","{{Complete}}","","[#103425](https://github.com/llvm/llvm-project/issues/103425)",""

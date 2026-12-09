@@ -6,8 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_TOOLS_LLUBI_VALUE_H
-#define LLVM_TOOLS_LLUBI_VALUE_H
+#ifndef LLVM_UBAWAREINTERPRETER_VALUE_H
+#define LLVM_UBAWAREINTERPRETER_VALUE_H
 
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/APInt.h"
@@ -511,4 +511,4 @@ inline AnyValue mulNoWrap(const APInt &LHS, const APInt &RHS, bool HasNSW,
 
 } // namespace llvm::ubi
 
-#endif
+#endif // LLVM_UBAWAREINTERPRETER_VALUE_H

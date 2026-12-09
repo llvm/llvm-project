@@ -1,9 +1,9 @@
 ; RUN: opt %loadNPMPolly -plugin-arg=Polly,-polly-process-unprofitable '-passes=polly<no-default-opts>' -plugin-arg=Polly,-polly-invariant-load-hoisting=true -plugin-arg=Polly,-polly-ignore-aliasing -S < %s | FileCheck %s
 ;
 ; CHECK-LABEL: polly.preload.begin:
-; CHECK:   %polly.access.A = getelementptr ptr, ptr %A, i64 42
+; CHECK:   %polly.access.A = getelementptr i8, ptr %A, i64 336
 ; CHECK:   %polly.access.A.load = load ptr, ptr %polly.access.A
-; CHECK:   %polly.access.polly.access.A.load = getelementptr ptr, ptr %polly.access.A.load, i64 32
+; CHECK:   %polly.access.polly.access.A.load = getelementptr i8, ptr %polly.access.A.load, i64 256
 ; CHECK:   %polly.access.polly.access.A.load.load = load ptr, ptr %polly.access.polly.access.A.load
 ;
 ; CHECK: polly.stmt.bb2:
