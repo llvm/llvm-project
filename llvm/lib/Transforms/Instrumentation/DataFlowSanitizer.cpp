@@ -1676,7 +1676,8 @@ bool DataFlowSanitizer::runImpl(
 
     // DFSanVisitor may create new basic blocks, which confuses df_iterator.
     // Build a copy of the list before iterating over it.
-    SmallVector<BasicBlock *, 4> BBList(depth_first(&F->getEntryBlock()));
+    SmallVector<BasicBlock *, 4> BBList(from_range,
+                                        depth_first(&F->getEntryBlock()));
 
     for (BasicBlock *BB : BBList) {
       Instruction *Inst = &BB->front();
@@ -2093,7 +2094,6 @@ Value *DataFlowSanitizer::loadNextOrigin(BasicBlock::iterator Pos,
                                          Align OriginAlign,
                                          Value **OriginAddr) {
   IRBuilder<> IRB(Pos);
-  IRB.disableGEPCanonicalization();
   *OriginAddr =
       IRB.CreateGEP(OriginTy, *OriginAddr, ConstantInt::get(IntptrTy, 1));
   return IRB.CreateAlignedLoad(OriginTy, *OriginAddr, OriginAlign);
@@ -2126,7 +2126,6 @@ std::pair<Value *, Value *> DFSanFunction::loadShadowFast(
       ShadowSize == 4 ? Type::getInt32Ty(*DFS.Ctx) : Type::getInt64Ty(*DFS.Ctx);
 
   IRBuilder<> IRB(Pos);
-  IRB.disableGEPCanonicalization();
   Value *CombinedWideShadow =
       IRB.CreateAlignedLoad(WideShadowTy, ShadowAddr, ShadowAlign);
 
@@ -2271,7 +2270,6 @@ std::pair<Value *, Value *> DFSanFunction::loadShadowOriginSansLoadTracking(
   }
   case 2: {
     IRBuilder<> IRB(Pos);
-    IRB.disableGEPCanonicalization();
     Value *ShadowAddr1 = IRB.CreateGEP(DFS.PrimitiveShadowTy, ShadowAddr,
                                        ConstantInt::get(DFS.IntptrTy, 1));
     Value *Load =
@@ -2492,7 +2490,6 @@ void DFSanFunction::storeOrigin(BasicBlock::iterator Pos, Value *Addr,
   const Align OriginAlignment = getOriginAlign(InstAlignment);
   Value *CollapsedShadow = collapseToPrimitiveShadow(Shadow, Pos);
   IRBuilder<> IRB(Pos);
-  IRB.disableGEPCanonicalization();
   if (auto *ConstantShadow = dyn_cast<Constant>(CollapsedShadow)) {
     if (!ConstantShadow->isNullValue())
       paintOrigin(IRB, updateOrigin(Origin, IRB), StoreOriginAddr, Size,
@@ -2510,7 +2507,6 @@ void DFSanFunction::storeOrigin(BasicBlock::iterator Pos, Value *Addr,
     Instruction *CheckTerm = SplitBlockAndInsertIfThen(
         Cmp, &*IRB.GetInsertPoint(), false, DFS.OriginStoreWeights, &DTU);
     IRBuilder<> IRBNew(CheckTerm);
-    IRBNew.disableGEPCanonicalization();
     paintOrigin(IRBNew, updateOrigin(Origin, IRBNew), StoreOriginAddr, Size,
                 OriginAlignment);
     ++NumOriginStores;
@@ -2561,7 +2557,6 @@ void DFSanFunction::storePrimitiveShadowOrigin(Value *Addr, uint64_t Size,
   }
 
   IRBuilder<> IRB(Pos);
-  IRB.disableGEPCanonicalization();
   Value *ShadowAddr, *OriginAddr;
   std::tie(ShadowAddr, OriginAddr) =
       DFS.getShadowOriginAddress(Addr, InstAlignment, Pos);
@@ -2989,7 +2984,7 @@ void DFSanVisitor::addShadowArguments(Function &F, CallBase &CB,
           LabelVAPtr);
     }
 
-    Args.push_back(IRB.CreateStructGEP(LabelVATy, LabelVAAlloca, 0));
+    Args.push_back(LabelVAAlloca);
   }
 
   // Adds the return value shadow.
@@ -3027,7 +3022,7 @@ void DFSanVisitor::addOriginArguments(Function &F, CallBase &CB,
       IRB.CreateStore(DFSF.getOrigin(*I), OriginVAPtr);
     }
 
-    Args.push_back(IRB.CreateStructGEP(OriginVATy, OriginVAAlloca, 0));
+    Args.push_back(OriginVAAlloca);
   }
 
   // Add the return value origin.
@@ -3043,7 +3038,6 @@ void DFSanVisitor::addOriginArguments(Function &F, CallBase &CB,
 
 bool DFSanVisitor::visitWrappedCallBase(Function &F, CallBase &CB) {
   IRBuilder<> IRB(&CB);
-  IRB.disableGEPCanonicalization();
   switch (DFSF.DFS.getWrapperKind(&F)) {
   case DataFlowSanitizer::WK_Warning:
     CB.setCalledFunction(&F);

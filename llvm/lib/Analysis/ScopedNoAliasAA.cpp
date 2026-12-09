@@ -159,10 +159,9 @@ ModRefInfo ScopedNoAliasAAResult::getModRefInfo(const CallBase *Call1,
 
 static void collectMDInDomain(const MDNode *List, const MDNode *Domain,
                               SmallPtrSetImpl<const MDNode *> &Nodes) {
-  for (const MDOperand &MDOp : List->operands())
-    if (const MDNode *MD = dyn_cast<MDNode>(MDOp))
-      if (AliasScopeNode(MD).getDomain() == Domain)
-        Nodes.insert(MD);
+  for (const auto *MD : make_isa_range<MDNode>(List->operands()))
+    if (AliasScopeNode(MD).getDomain() == Domain)
+      Nodes.insert(MD);
 }
 
 /// Collect the set of scoped domains relevant to the noalias scopes.
@@ -172,11 +171,10 @@ void ScopedNoAliasAAResult::collectScopedDomains(
   if (!NoAlias)
     return;
   assert(Domains.empty() && "Domains should be empty");
-  for (const MDOperand &MDOp : NoAlias->operands())
-    if (const MDNode *NAMD = dyn_cast<MDNode>(MDOp))
-      if (const MDNode *Domain = AliasScopeNode(NAMD).getDomain())
-        if (!DisjointOnly || AliasScopeDomainNode(Domain).hasDisjointScopes())
-          Domains.insert(Domain);
+  for (const auto *NAMD : make_isa_range<MDNode>(NoAlias->operands()))
+    if (const MDNode *Domain = AliasScopeNode(NAMD).getDomain())
+      if (!DisjointOnly || AliasScopeDomainNode(Domain).hasDisjointScopes())
+        Domains.insert(Domain);
 }
 
 bool ScopedNoAliasAAResult::mayAliasInScopes(const MDNode *Scopes,

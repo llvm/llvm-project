@@ -37,7 +37,8 @@ class CIR_Type<string name, string typeMnemonic, list<Trait> traits = [],
 //===----------------------------------------------------------------------===//
 
 def CIR_IntType : CIR_Type<"Int", "int", [
-    DeclareTypeInterfaceMethods<DataLayoutTypeInterface>,
+    DeclareTypeInterfaceMethods<DataLayoutTypeInterface,
+        ["areCompatible", "verifyEntries"]>,
     DeclareTypeInterfaceMethods<CIR_SizedTypeInterface>,
     DeclareTypeInterfaceMethods<CIR_IntTypeInterface>,
 ]> {
@@ -88,6 +89,22 @@ def CIR_IntType : CIR_Type<"Int", "int", [
     bool isUnsignedFundamental() const {
       return isFundamentalUIntType(*this);
     }
+
+    /// Key of the data-layout entry that carries
+    /// TargetInfo::getBitIntMaxAlign(), in bits. The width is not a layout
+    /// input. Every _BitInt reads this one entry.
+    static IntType getBitIntMaxAlignKey(mlir::MLIRContext *ctx) {
+      return get(ctx, /*width=*/1, /*isSigned=*/false, /*isBitInt=*/true);
+    }
+
+    /// The _BitInt alignment cap, in bits, held by the #cir.bitint_spec entry
+    /// in \p params, or the default cap when there is no entry.
+    static uint64_t
+    getBitIntMaxAlignBits(mlir::DataLayoutEntryListRef params);
+
+    /// The alignment, in bytes, that C requires of this _BitInt when the
+    /// target caps _BitInt alignment at \p maxAlignBits bits.
+    uint64_t getBitIntAlignRequirement(uint64_t maxAlignBits) const;
 
     /// Returns a minimum bitwidth of cir::IntType
     static unsigned minBitwidth() { return 1; }
@@ -192,6 +209,33 @@ def CIR_LongDouble : CIR_FloatType<"LongDouble", "long_double"> {
 
   let assemblyFormat = [{
     `<` $underlying `>`
+  }];
+}
+
+//===----------------------------------------------------------------------===//
+// OpaqueFloatType
+//===----------------------------------------------------------------------===//
+
+// A floating-point type with a fixed width and no fixed format. The format of
+// a value is determined at run time, so these types have no float semantics
+// and do not implement CIR_FPTypeInterface.
+class CIR_OpaqueFloatType<string name, string mnemonic, int width>
+    : CIR_Type<name, mnemonic, [
+  DeclareTypeInterfaceMethods<DataLayoutTypeInterface>,
+  DeclareTypeInterfaceMethods<CIR_SizedTypeInterface>
+]> {
+  let extraClassDeclaration = [{
+    /// Returns the bit width of this type.
+    unsigned getWidth() const { return }] # !cast<string>(width) # [{; }
+  }];
+}
+
+def CIR_MFloat8 : CIR_OpaqueFloatType<"MFloat8", "mfp8", 8> {
+  let summary = "CIR AArch64 modal 8-bit float type";
+  let description = [{
+    An 8-bit floating-point type whose format is selected at run time by the
+    AArch64 FPMR register, and is either E5M2 or E4M3. It represents the type
+    `__mfp8` (`mfloat8_t`) in C and C++.
   }];
 }
 
@@ -403,6 +447,48 @@ def CIR_VPtrType : CIR_Type<"VPtr", "vptr", [
 }
 
 //===----------------------------------------------------------------------===//
+// CIR_VTableEntryType
+//===----------------------------------------------------------------------===//
+
+def CIR_VTableEntryType : CIR_Type<"VTableEntry", "vtable_entry", [
+    DeclareTypeInterfaceMethods<CIR_SizedTypeInterface>,
+    DeclareTypeInterfaceMethods<DataLayoutTypeInterface,
+        ["areCompatible", "verifyEntries"]>
+]> {
+  let summary = "CIR type of one entry of a vtable";
+  let description = [{
+    `!cir.vtable_entry` is the element type of the arrays that make up a
+    vtable. An entry is a function pointer, a pointer to the RTTI, or an offset.
+    How it is represented depends on the layout of the vtables of the module. In
+    the `standard` layout an entry is a pointer. In the `relative` layout it is
+    a 32-bit offset from the address point of the vtable.
+
+    The module records the layout in its data layout, with an entry keyed on
+    this type whose value is a `#cir.vtable_kind`, and the size of the type
+    comes from it. A module without the entry has `standard` vtables.
+
+    ```mlir
+    #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>
+    ```
+
+    The entries of a vtable are initialized with `#cir.vtable_offset` and
+    `#cir.global_view` attributes of this type.
+
+    Example:
+
+    ```
+    !rec_anon_struct = !cir.struct<{data !cir.array<!cir.vtable_entry x 4>}>
+    ```
+  }];
+
+  let extraClassDeclaration = [{
+    /// Whether \p entries, the data layout entries for this type, say that the
+    /// vtables have the relative layout.
+    static bool usesRelativeLayout(mlir::DataLayoutEntryListRef entries);
+  }];
+}
+
+//===----------------------------------------------------------------------===//
 // CUDADeviceSurfaceType
 //===----------------------------------------------------------------------===//
 
@@ -455,6 +541,9 @@ def CIR_ArrayType : CIR_Type<"Array", "array", [
   let summary = "CIR array type";
   let description = [{
     `!cir.array` represents C/C++ constant arrays.
+
+    The element type cannot be a scalable vector or `!cir.sve_count`, whose
+    sizes are not known at compile time. Fixed-length SVE vectors are allowed.
   }];
 
   let parameters = (ins CIR_ArrayElementType:$elementType, "uint64_t":$size);
@@ -476,29 +565,40 @@ def CIR_ArrayType : CIR_Type<"Array", "array", [
       return ::cir::isSized(getElementType());
     }
   }];
+
+  let genVerifyDecl = 1;
 }
 
 //===----------------------------------------------------------------------===//
 // VectorType
 //===----------------------------------------------------------------------===//
 
+// This corresponds to the llvm::abi::VectorKind enum.
+def CIR_VectorAbiKind : CIR_I32Enum<"VectorAbiKind", "vector ABI kind", [
+    I32EnumCase<"Generic", 0, "generic">,
+    I32EnumCase<"SVEData", 1, "sve_data">,
+    I32EnumCase<"SVEPredicate", 2, "sve_predicate">
+]>;
+
 def CIR_VectorType : CIR_Type<"Vector", "vector", [
-    DeclareTypeInterfaceMethods<DataLayoutTypeInterface>,
+    DeclareTypeInterfaceMethods<DataLayoutTypeInterface,
+        ["areCompatible", "verifyEntries"]>,
     DeclareTypeInterfaceMethods<CIR_SizedTypeInterface, ["isSized"]>,
 ]> {
   let summary = "CIR vector type";
   let description = [{
     The `!cir.vector` type represents a one-dimensional vector.
-    It takes two parameters: the element type and an element count, which
+    It takes three parameters: the element type, an element count, which
     records both the known minimum number of elements and whether the vector is
-    scalable.
+    scalable, and a vector kind.
 
     Syntax:
 
     ```
-    vector-type ::= !cir.vector<size x element-type>
+    vector-type ::= !cir.vector<size x element-type (`,` kind)?>
     size ::= (decimal-literal | `[` decimal-literal `]`)
-    element-type ::= float-type | integer-type | bool-type
+    element-type ::= float-type | opaque-float-type | integer-type | bool-type
+    kind ::= `sve_data` | `sve_predicate`
     ```
 
     The `element-type` must be a scalar CIR type. Zero-sized vectors are not
@@ -516,24 +616,57 @@ def CIR_VectorType : CIR_Type<"Vector", "vector", [
     `!cir.vector<4 x !cir.bool>` occupies one byte and
     `!cir.vector<17 x !cir.bool>` occupies four.
 
+    A vector's ABI alignment is its size in bytes, rounded up to a power of
+    two. Its language alignment is the same, capped at `max_align` bits when
+    the module carries a `#cir.vector_spec` entry.
+
     Scalable vectors are indicated by enclosing size in square brackets.
 
-    Example:
+    The kind is omitted from the syntax for a generic vector, which is any
+    vector the target does not give a vector kind of its own. The SVE kinds
+    mark the AArch64 SVE types, both the sizeless ones and those given a fixed
+    length by `arm_sve_vector_bits`:
+
+    - An `sve_data` vector has 8-, 16-, 32-, or 64-bit integer elements or
+      `!cir.mfp8`, `!cir.f16`, `!cir.bf16`, `!cir.float`, or `!cir.double`
+      elements. A scalable `sve_data` vector has a power-of-two number of
+      elements in at most 128 bits per vscale, and a scalable `!cir.mfp8`
+      vector has exactly `[16]` elements. A fixed-length `sve_data` vector
+      has a power-of-two size from 128 to 2048 bits.
+    - A scalable `sve_predicate` vector has `!cir.int<u, 1>` elements, one per
+      element of a 128-bit data vector, so it has `[1]`, `[2]`, `[4]`, `[8]`,
+      or `[16]` elements. A fixed-length `sve_predicate` vector holds the
+      predicate one bit per byte of a fixed-length data vector in 2, 4, 8, 16,
+      or 32 `!cir.int<u, 8>` elements.
+
+    A scalable vector must have a kind other than generic. The size of a
+    scalable vector is unknown at compile time, so it cannot be an array element
+    or a record member. The language alignment of an `sve_data` vector is
+    16 bytes and that of an `sve_predicate` vector is 2 bytes, whatever their
+    size.
+
+    Examples:
     ```
-    !cir.vector<[4] x !cir.int<u, 8>>
+    !cir.vector<[4] x !cir.int<s, 32>, sve_data>
+    !cir.vector<[16] x !cir.int<u, 1>, sve_predicate>
+    !cir.vector<16 x !cir.int<s, 32>, sve_data>
+    !cir.vector<8 x !cir.int<u, 8>, sve_predicate>
     ```
   }];
 
   let parameters = (ins
     CIR_VectorElementType:$element_type,
-    "llvm::ElementCount":$size
+    "llvm::ElementCount":$size,
+    DefaultValuedParameter<"cir::VectorAbiKind",
+                           "cir::VectorAbiKind::Generic">:$kind
   );
 
   let builders = [
     TypeBuilderWithInferredContext<(ins
-      "mlir::Type":$element_type, "llvm::ElementCount":$size
+      "mlir::Type":$element_type, "llvm::ElementCount":$size,
+      CArg<"cir::VectorAbiKind", "cir::VectorAbiKind::Generic">:$kind
     ), [{
-        return $_get(element_type.getContext(), element_type, size);
+        return $_get(element_type.getContext(), element_type, size, kind);
     }]>,
   ];
 
@@ -544,19 +677,42 @@ def CIR_VectorType : CIR_Type<"Vector", "vector", [
     /// Return whether this vector is scalable.
     bool isScalable() const { return getSize().isScalable(); }
 
-    /// Return a fixed-width vector with the given element type and size.
-    static VectorType getFixed(mlir::Type elementType, uint64_t size) {
-      return get(elementType, llvm::ElementCount::getFixed(size));
+    /// Return whether this vector is an AArch64 SVE data or predicate vector.
+    bool isSVE() const {
+      return getKind() == VectorAbiKind::SVEData ||
+             getKind() == VectorAbiKind::SVEPredicate;
     }
 
-    /// Return a scalable vector with the given element type and minimum size.
-    static VectorType getScalable(mlir::Type elementType, uint64_t size) {
-      return get(elementType, llvm::ElementCount::getScalable(size));
+    /// Return a fixed-width vector with the given element type, size, and
+    /// kind.
+    static VectorType getFixed(mlir::Type elementType, uint64_t size,
+                               VectorAbiKind kind = VectorAbiKind::Generic) {
+      return get(elementType, llvm::ElementCount::getFixed(size), kind);
+    }
+
+    /// Return a scalable vector with the given element type, minimum size,
+    /// and kind.
+    static VectorType getScalable(mlir::Type elementType, uint64_t size,
+                                  VectorAbiKind kind) {
+      return get(elementType, llvm::ElementCount::getScalable(size), kind);
     }
 
     /// The width of the integer a vector of `!cir.bool` is stored as: one bit
     /// per element, at least a byte.
     uint64_t getBoolStorageWidth() const;
+
+    /// Key of the data-layout entry that carries
+    /// TargetInfo::getMaxVectorAlign(), in bits. The element type and the
+    /// element count are not layout inputs. Every vector reads this one
+    /// entry.
+    static VectorType getMaxAlignKey(mlir::MLIRContext *ctx) {
+      return getFixed(IntType::get(ctx, /*width=*/8, /*isSigned=*/false),
+                      /*size=*/1);
+    }
+
+    /// The vector alignment cap, in bits, held by the #cir.vector_spec entry
+    /// in \p params, or 0 when there is no entry and the target sets no cap.
+    static uint64_t getMaxAlignBits(mlir::DataLayoutEntryListRef params);
   }];
 
   let extraClassDefinition = [{
@@ -568,6 +724,23 @@ def CIR_VectorType : CIR_Type<"Vector", "vector", [
   let genVerifyDecl = 1;
   let skipDefaultBuilders = 1;
   let hasCustomAssemblyFormat = 1;
+}
+
+//===----------------------------------------------------------------------===//
+// SveCountType
+//===----------------------------------------------------------------------===//
+
+def CIR_SveCountType : CIR_Type<"SveCount", "sve_count", [
+    DeclareTypeInterfaceMethods<DataLayoutTypeInterface>,
+    DeclareTypeInterfaceMethods<CIR_SizedTypeInterface>
+]> {
+  let summary = "AArch64 SVE predicate-as-counter type";
+  let description = [{
+    `!cir.sve_count` represents the AArch64 `__SVCount_t` (`svcount_t`) type.
+    Such a value contains information about the number of active lanes, the
+    element width and a bit that indicates whether the generated mask should be
+    inverted. It lowers to the LLVM type `target("aarch64.svcount")`.
+  }];
 }
 
 //===----------------------------------------------------------------------===//
@@ -882,16 +1055,117 @@ def CIR_RecordMemberKind : CIR_I32Enum<
 }
 
 //===----------------------------------------------------------------------===//
+// CIR_RecordTypeBase
+//
+// What StructType and UnionType share. Their storage classes are written in
+// C++ for mutability, so the accessors are written by hand too.
+//===----------------------------------------------------------------------===//
+
+class CIR_RecordTypeBase<string name, string typeMnemonic>
+    : CIR_Type<name, typeMnemonic, [
+        DeclareTypeInterfaceMethods<DataLayoutTypeInterface>,
+        DeclareTypeInterfaceMethods<CIR_SizedTypeInterface>,
+        CIR_RecordTypeInterface,
+        MutableType,
+      ]> {
+  // The parameters every record starts with.
+  let parameters = (ins
+    OptionalArrayRefParameter<"mlir::Type">:$members,
+    OptionalParameter<"mlir::StringAttr">:$name,
+    "bool":$incomplete,
+    "bool":$packed
+  );
+
+  let storageClass = name # "TypeStorage";
+  let genStorageClass = 0;
+
+  let skipDefaultBuilders = 1;
+  let genVerifyDecl = 1;
+  let hasCustomAssemblyFormat = 1;
+
+  let extraClassDeclaration = [{
+    bool isComplete() const { return !isIncomplete(); }
+    bool isIncomplete() const;
+
+    size_t getNumElements() const { return getMembers().size(); }
+    mlir::Type getElementType(size_t idx) const {
+      return getMembers()[idx];
+    }
+    std::string getPrefixedName() const {
+      return getKindAsStr() + "." + getName().getValue().str();
+    }
+
+    // The completion shared by both record kinds needs mutate().
+    template <typename RecordTy>
+    friend llvm::LogicalResult
+    completeRecord(RecordTy record,
+                   llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
+                   llvm::ArrayRef<mlir::Type> members, bool packed,
+                   mlir::Type padding,
+                   llvm::ArrayRef<cir::RecordMemberKind> memberKinds);
+
+    // Checks the name of this record to check if it is a 'after' (or during)
+    // ABI conversion.
+    bool isABIConvertedRecord() const;
+
+    // Get the version of this record's name for use during cxx-abi conversion.
+    mlir::StringAttr getABIConvertedName() const;
+
+    // This function should only be called after the CXXABILowering pass. It is
+    // intended to do a 'fixup' of the name so that we don't end up with messy
+    // looking CIR after CXXABI lowering. This should only be called if all uses
+    // of the pre-CXXABILowering version have been removed, otherwise we'll have
+    // a conflict in RecordStorage because two types will have the same hash.
+    void removeABIConversionNamePrefix();
+
+    bool isSized() const { return isComplete(); }
+
+  private:
+    static constexpr char abi_conversion_prefix[] = "__post_abi_";
+  public:
+  }];
+
+  let extraClassDefinition = [{
+    llvm::ArrayRef<mlir::Type> $cppClass::getMembers() const {
+      return getImpl()->members;
+    }
+    mlir::StringAttr $cppClass::getName() const { return getImpl()->name; }
+    bool $cppClass::isIncomplete() const { return getImpl()->incomplete; }
+    bool $cppClass::getIncomplete() const { return getImpl()->incomplete; }
+    bool $cppClass::getPacked() const { return getImpl()->packed; }
+    llvm::ArrayRef<cir::RecordMemberKind> $cppClass::getMemberKinds() const {
+      return getImpl()->member_kinds;
+    }
+
+    bool $cppClass::isABIConvertedRecord() const {
+      return getName() &&
+             getName().getValue().starts_with(abi_conversion_prefix);
+    }
+
+    mlir::StringAttr $cppClass::getABIConvertedName() const {
+      assert(!isABIConvertedRecord());
+      return mlir::StringAttr::get(getContext(),
+                                   abi_conversion_prefix + getName().getValue());
+    }
+
+    void $cppClass::removeABIConversionNamePrefix() {
+      mlir::StringAttr recordName = getName();
+      if (recordName &&
+          recordName.getValue().starts_with(abi_conversion_prefix))
+        getImpl()->name = mlir::StringAttr::get(
+            recordName.getValue().drop_front(sizeof(abi_conversion_prefix) - 1),
+            recordName.getType());
+    }
+  }];
+}
+
+//===----------------------------------------------------------------------===//
 // StructType
 //
 // The CIR type for C/C++ struct and class declarations.
 //===----------------------------------------------------------------------===//
 
-def CIR_StructType : CIR_Type<"Struct", "struct", [
-    DeclareTypeInterfaceMethods<DataLayoutTypeInterface>,
-    DeclareTypeInterfaceMethods<CIR_SizedTypeInterface>,
-    MutableType,
-]> {
+def CIR_StructType : CIR_RecordTypeBase<"Struct", "struct"> {
   let summary = "CIR struct/class type";
   let description = [{
     Each unique clang::RecordDecl with struct or class kind is mapped to a
@@ -919,6 +1193,9 @@ def CIR_StructType : CIR_Type<"Struct", "struct", [
     Every member has a kind, described by `CIR_RecordMemberKind`, saying what
     it holds, and every member is spelled with its mark.
 
+    A member cannot be `!cir.void`, a scalable vector, or `!cir.sve_count`.
+    Fixed-length SVE vectors are allowed.
+
     Examples:
 
     ```
@@ -936,21 +1213,10 @@ def CIR_StructType : CIR_Type<"Struct", "struct", [
     ```
   }];
 
-  let parameters = (ins
-    OptionalArrayRefParameter<"mlir::Type">:$members,
-    OptionalParameter<"mlir::StringAttr">:$name,
-    "bool":$incomplete,
-    "bool":$packed,
+  let append parameters = (ins
     ArrayRefParameter<"cir::RecordMemberKind">:$member_kinds,
     "bool":$is_class
   );
-
-  // StorageClass is defined in C++ for mutability.
-  let storageClass = "StructTypeStorage";
-  let genStorageClass = 0;
-
-  let skipDefaultBuilders = 1;
-  let genVerifyDecl = 1;
 
   let builders = [
     // Create an identified and complete struct/class type.
@@ -988,7 +1254,7 @@ def CIR_StructType : CIR_Type<"Struct", "struct", [
     }]>
   ];
 
-  let extraClassDeclaration = [{
+  let append extraClassDeclaration = [{
     /// Verifies a storage key, as sub-element replacement rebuilds from one.
     /// It is a template because the storage class is incomplete here.
     template <typename StorageKey>
@@ -1001,22 +1267,21 @@ def CIR_StructType : CIR_Type<"Struct", "struct", [
 
     bool isClass() const { return getIsClass(); }
     bool isStruct() const { return !getIsClass(); }
-    bool isComplete() const { return !isIncomplete(); }
-    bool isIncomplete() const;
 
-    size_t getNumElements() const { return getMembers().size(); }
     std::string getKindAsStr() const {
       return getIsClass() ? "class" : "struct";
-    }
-    mlir::Type getElementType(size_t idx) const {
-      return getMembers()[idx];
-    }
-    std::string getPrefixedName() const {
-      return getKindAsStr() + "." + getName().getValue().str();
     }
 
     void complete(llvm::ArrayRef<mlir::Type> members, bool packed,
                   llvm::ArrayRef<cir::RecordMemberKind> memberKinds);
+
+    /// Like complete(), but reports an invalid body, or one that differs from
+    /// the body this struct already has, through \p emitError instead of
+    /// asserting. For bodies that come from untrusted input.
+    llvm::LogicalResult
+    completeChecked(llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
+                    llvm::ArrayRef<mlir::Type> members, bool packed,
+                    llvm::ArrayRef<cir::RecordMemberKind> memberKinds);
 
     /// Whether any member is marked pad.
     bool getPadded() const;
@@ -1033,35 +1298,20 @@ def CIR_StructType : CIR_Type<"Struct", "struct", [
     /// only in how their members were produced are layout-identical.
     bool isLayoutIdentical(const StructType &other);
 
-    // Checks the name of this record to check if it is a 'after' (or during)
-    // ABI conversion.
-    bool isABIConvertedRecord() const;
-
-    // Get the version of this record's name for use during cxx-abi conversion.
-    mlir::StringAttr getABIConvertedName() const;
-
-    // This function should only be called after the CXXABILowering pass. It is
-    // intended to do a 'fixup' of the name so that we don't end up with messy
-    // looking CIR after CXXABI lowering. This should only be called if all uses
-    // of the pre-CXXABILowering version have been removed, otherwise we'll have
-    // a conflict in RecordStorage because two types will have the same hash.
-    void removeABIConversionNamePrefix();
-
-    bool isSized() const { return isComplete(); }
-
     /// Returns the data size for this struct type.  Tail padding is the
     /// trailing run of pad members, so interior padding and a trailing member
     /// of any other kind stay inside the data size.
     unsigned computeStructDataSize(const mlir::DataLayout &dataLayout) const;
 
   private:
-    static constexpr char abi_conversion_prefix[] = "__post_abi_";
     unsigned computeStructSize(const mlir::DataLayout &dataLayout) const;
     uint64_t computeStructAlignment(const mlir::DataLayout &dataLayout) const;
   public:
   }];
 
-  let hasCustomAssemblyFormat = 1;
+  let append extraClassDefinition = [{
+    bool $cppClass::getIsClass() const { return getImpl()->is_class; }
+  }];
 }
 
 //===----------------------------------------------------------------------===//
@@ -1070,11 +1320,7 @@ def CIR_StructType : CIR_Type<"Struct", "struct", [
 // The CIR type for C/C++ union declarations.
 //===----------------------------------------------------------------------===//
 
-def CIR_UnionType : CIR_Type<"Union", "union", [
-    DeclareTypeInterfaceMethods<DataLayoutTypeInterface>,
-    DeclareTypeInterfaceMethods<CIR_SizedTypeInterface>,
-    MutableType,
-]> {
+def CIR_UnionType : CIR_RecordTypeBase<"Union", "union"> {
   let summary = "CIR union type";
   let description = [{
     Each unique clang::RecordDecl with union kind is mapped to a `cir.union`
@@ -1086,6 +1332,9 @@ def CIR_UnionType : CIR_Type<"Union", "union", [
      - Identified and complete: unique name and a known body.
      - Identified and incomplete: unique name and unknown body.
      - Anonymous: no name and a known body.
+
+    A member cannot be `!cir.void`, a scalable vector, or `!cir.sve_count`.
+    Fixed-length SVE vectors are allowed.
 
     Padded unions carry an explicit tail-padding type to ensure the LLVM struct
     that models the union has the correct byte size.  The padding type is
@@ -1107,21 +1356,10 @@ def CIR_UnionType : CIR_Type<"Union", "union", [
     ```
   }];
 
-  let parameters = (ins
-    OptionalArrayRefParameter<"mlir::Type">:$members,
-    OptionalParameter<"mlir::StringAttr">:$name,
-    "bool":$incomplete,
-    "bool":$packed,
+  let append parameters = (ins
     OptionalParameter<"mlir::Type">:$padding,
     ArrayRefParameter<"cir::RecordMemberKind">:$member_kinds
   );
-
-  // StorageClass is defined in C++ for mutability.
-  let storageClass = "UnionTypeStorage";
-  let genStorageClass = 0;
-
-  let skipDefaultBuilders = 1;
-  let genVerifyDecl = 1;
 
   let builders = [
     // Create an identified and complete union type.
@@ -1156,7 +1394,7 @@ def CIR_UnionType : CIR_Type<"Union", "union", [
     }]>
   ];
 
-  let extraClassDeclaration = [{
+  let append extraClassDeclaration = [{
     /// Verifies a storage key, as sub-element replacement rebuilds from one.
     /// It is a template because the storage class is incomplete here.
     template <typename StorageKey>
@@ -1168,20 +1406,11 @@ def CIR_UnionType : CIR_Type<"Union", "union", [
     }
 
     bool isUnion() const { return true; }
-    bool isComplete() const { return !isIncomplete(); }
-    bool isIncomplete() const;
 
     /// Whether this union carries a tail-padding type.
     bool getPadded() const;
 
-    size_t getNumElements() const { return getMembers().size(); }
     std::string getKindAsStr() const { return "union"; }
-    mlir::Type getElementType(size_t idx) const {
-      return getMembers()[idx];
-    }
-    std::string getPrefixedName() const {
-      return "union." + getName().getValue().str();
-    }
 
     /// Returns the highest-alignment variant of the union (the member used as
     /// the storage type when lowering to LLVM IR).  Returns a null type for
@@ -1194,6 +1423,15 @@ def CIR_UnionType : CIR_Type<"Union", "union", [
                   mlir::Type padding,
                   llvm::ArrayRef<cir::RecordMemberKind> memberKinds);
 
+    /// Like complete(), but reports an invalid body, or one that differs from
+    /// the body this union already has, through \p emitError instead of
+    /// asserting. For bodies that come from untrusted input.
+    llvm::LogicalResult
+    completeChecked(llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
+                    llvm::ArrayRef<mlir::Type> members, bool packed,
+                    mlir::Type padding,
+                    llvm::ArrayRef<cir::RecordMemberKind> memberKinds);
+
     uint64_t getElementOffset(const mlir::DataLayout &, unsigned) const {
       return 0;
     }
@@ -1201,25 +1439,11 @@ def CIR_UnionType : CIR_Type<"Union", "union", [
     /// Marks are provenance rather than layout, so two unions that differ only
     /// in how their members were produced are layout-identical.
     bool isLayoutIdentical(const UnionType &other);
-
-    // Checks the name of this record to check if it is a 'after' (or during)
-    // ABI conversion.
-    bool isABIConvertedRecord() const;
-
-    // Get the version of this record's name for use during cxx-abi conversion.
-    mlir::StringAttr getABIConvertedName() const;
-
-    // This function should only be called after the CXXABILowering pass.
-    void removeABIConversionNamePrefix();
-
-    bool isSized() const { return isComplete(); }
-
-  private:
-    static constexpr char abi_conversion_prefix[] = "__post_abi_";
-  public:
   }];
 
-  let hasCustomAssemblyFormat = 1;
+  let append extraClassDefinition = [{
+    mlir::Type $cppClass::getPadding() const { return getImpl()->padding; }
+  }];
 }
 
 // CIRRecordType: tablegen constraint matching either !cir.struct or !cir.union.
@@ -1273,10 +1497,11 @@ def CIR_CatchTokenType : CIR_Type<"CatchToken", "catch_token"> {
 //===----------------------------------------------------------------------===//
 
 def CIR_AnyType : AnyTypeOf<[
-  CIR_VoidType, CIR_BoolType, CIR_ArrayType, CIR_VectorType, CIR_MatrixType,
-  CIR_IntType, CIR_AnyFloatType, CIR_PointerType, CIR_FuncType, CIR_StructType,
-  CIR_UnionType, CIR_BitFieldType,
-  CIR_ComplexType, CIR_VPtrType, CIR_CUDADeviceSurfaceType,
+  CIR_VoidType, CIR_BoolType, CIR_ArrayType, CIR_VectorType, CIR_SveCountType,
+  CIR_MatrixType, CIR_IntType, CIR_AnyFloatType, CIR_AnyOpaqueFloatType,
+  CIR_PointerType, CIR_FuncType, CIR_StructType, CIR_UnionType,
+  CIR_BitFieldType, CIR_ComplexType, CIR_VPtrType, CIR_VTableEntryType,
+  CIR_CUDADeviceSurfaceType,
   CIR_CUDADeviceTextureType,
   CIR_DataMemberType, CIR_MethodType,
   CIR_EhTokenType, CIR_CleanupTokenType, CIR_CatchTokenType

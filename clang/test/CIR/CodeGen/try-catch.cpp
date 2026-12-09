@@ -572,12 +572,12 @@ void call_function_inside_try_catch_with_complex_exception_type() {
 // OGCG: [[CATCH_EXCEPTION]]:
 // OGCG:   %[[TMP_EXCEPTION:.*]] = load ptr, ptr %[[EXCEPTION_ADDR]], align 8
 // OGCG:   %[[BEGIN_CATCH:.*]] = call ptr @__cxa_begin_catch(ptr %[[TMP_EXCEPTION]])
-// OGCG:   %[[EXCEPTION_REAL_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[BEGIN_CATCH]], i32 0, i32 0
+// OGCG:   %[[EXCEPTION_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[BEGIN_CATCH]], i64 0
 // OGCG:   %[[EXCEPTION_REAL:.*]] = load i32, ptr %[[EXCEPTION_REAL_PTR]], align 4
-// OGCG:   %[[EXCEPTION_IMAG_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[BEGIN_CATCH]], i32 0, i32 1
+// OGCG:   %[[EXCEPTION_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[BEGIN_CATCH]], i64 4
 // OGCG:   %[[EXCEPTION_IMAG:.*]] = load i32, ptr %[[EXCEPTION_IMAG_PTR]], align 4
-// OGCG:   %[[E_REAL_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[E_ADDR]], i32 0, i32 0
-// OGCG:   %[[E_IMAG_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[E_ADDR]], i32 0, i32 1
+// OGCG:   %[[E_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[E_ADDR]], i64 0
+// OGCG:   %[[E_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[E_ADDR]], i64 4
 // OGCG:   store i32 %[[EXCEPTION_REAL]], ptr %[[E_REAL_PTR]], align 4
 // OGCG:   store i32 %[[EXCEPTION_IMAG]], ptr %[[E_IMAG_PTR]], align 4
 // OGCG:   call void @__cxa_end_catch()
@@ -1266,7 +1266,7 @@ int init_catch_param_with_type_int() {
 }
 
 // CIR: cir.func {{.*}} @_Z30init_catch_param_with_type_intv() {{.*}} personality(@__gxx_personality_v0)
-// CIR:   %[[RET_ADDR:.*]] = cir.alloca "__retval" {{.*}} : !cir.ptr<!s32i>
+// CIR:   %[[RET_ADDR:.*]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!s32i>
 // CIR:   %[[RV_ADDR:.*]] = cir.alloca "rv" {{.*}} init : !cir.ptr<!s32i>
 // CIR:   cir.scope {
 // CIR:     %[[X_ADDR:.*]] = cir.alloca "x" {{.*}} : !cir.ptr<!s32i>
@@ -1295,7 +1295,6 @@ int init_catch_param_with_type_int() {
 // CIR:   cir.return %[[TMP_RET]] : !s32i
 
 // LLVM: define {{.*}} i32 @_Z30init_catch_param_with_type_intv() {{.*}} personality ptr @__gxx_personality_v0
-// LLVM:   %[[RET_ADDR:.*]] = alloca i32, align 4
 // LLVM:   %[[RV_ADDR:.*]] = alloca i32, align 4
 // LLVM:   %[[X_ADDR:.*]] = alloca i32, align 4
 // LLVM:   br label %[[TRY_SCOPE:.*]]
@@ -1344,9 +1343,7 @@ int init_catch_param_with_type_int() {
 // LLVM:   resume { ptr, i32 } %[[EXCEPTION_INFO]]
 // LLVM: [[DONE]]:
 // LLVM:   %[[TMP_RV:.*]] = load i32, ptr %[[RV_ADDR]], align 4
-// LLVM:   store i32 %[[TMP_RV]], ptr %[[RET_ADDR]], align 4
-// LLVM:   %[[TMP_RET:.*]] = load i32, ptr %[[RET_ADDR]], align 4
-// LLVM:   ret i32 %[[TMP_RET]]
+// LLVM:   ret i32 %[[TMP_RV]]
 
 // OGCG: define {{.*}} i32 @_Z30init_catch_param_with_type_intv() {{.*}} personality ptr @__gxx_personality_v0
 // OGCG:   %[[RV_ADDR:.*]] = alloca i32, align 4
@@ -1401,7 +1398,7 @@ int init_catch_param_with_type_int_ptr() {
 }
 
 // CIR: cir.func {{.*}} @_Z34init_catch_param_with_type_int_ptrv() {{.*}} personality(@__gxx_personality_v0)
-// CIR:   %[[RET_ADDR:.*]] = cir.alloca "__retval" {{.*}} : !cir.ptr<!s32i>
+// CIR:   %[[RET_ADDR:.*]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!s32i>
 // CIR:   %[[RV_ADDR:.*]] = cir.alloca "rv" {{.*}} init : !cir.ptr<!s32i>
 // CIR:   cir.scope {
 // CIR:     %[[X_ADDR:.*]] = cir.alloca "x" {{.*}} : !cir.ptr<!cir.ptr<!s32i>>
@@ -1431,7 +1428,6 @@ int init_catch_param_with_type_int_ptr() {
 // CIR:   cir.return %[[TMP_RET]] : !s32i
 
 // LLVM: define {{.*}} i32 @_Z34init_catch_param_with_type_int_ptrv() {{.*}} personality ptr @__gxx_personality_v0
-// LLVM:   %[[RET_ADDR:.*]] = alloca i32, align 4
 // LLVM:   %[[RV_ADDR:.*]] = alloca i32, align 4
 // LLVM:   %[[X_ADDR:.*]] = alloca ptr, align 8
 // LLVM:   br label %[[TRY_SCOPE:.*]]
@@ -1479,9 +1475,7 @@ int init_catch_param_with_type_int_ptr() {
 // LLVM:   resume { ptr, i32 } %[[EXCEPTION_INFO]]
 // LLVM: [[DONE]]:
 // LLVM:   %[[TMP_RV:.*]] = load i32, ptr %[[RV_ADDR]], align 4
-// LLVM:   store i32 %[[TMP_RV]], ptr %[[RET_ADDR]], align 4
-// LLVM:   %[[TMP_RET:.*]] = load i32, ptr %[[RET_ADDR]], align 4
-// LLVM:   ret i32 %[[TMP_RET]]
+// LLVM:   ret i32 %[[TMP_RV]]
 
 
 // OGCG: define {{.*}} i32 @_Z34init_catch_param_with_type_int_ptrv() {{.*}} personality ptr @__gxx_personality_v0
@@ -1536,7 +1530,7 @@ int init_catch_param_with_ref_to_ptr_to_non_record() {
 }
 
 // CIR: cir.func {{.*}} @_Z46init_catch_param_with_ref_to_ptr_to_non_recordv() {{.*}} personality(@__gxx_personality_v0)
-// CIR:   %[[RET_ADDR:.*]] = cir.alloca "__retval" {{.*}} : !cir.ptr<!s32i>
+// CIR:   %[[RET_ADDR:.*]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!s32i>
 // CIR:   %[[RV_ADDR:.*]] = cir.alloca "rv" {{.*}} init : !cir.ptr<!s32i>
 // CIR:   cir.scope {
 // CIR:     %[[P_ADDR:.*]] = cir.alloca "p" {{.*}} const : !cir.ptr<!cir.ptr<!cir.ptr<!s32i>>>
@@ -1568,7 +1562,6 @@ int init_catch_param_with_ref_to_ptr_to_non_record() {
 // CIR:   cir.return %[[TMP_RET]] : !s32i
 
 // LLVM: define {{.*}} i32 @_Z46init_catch_param_with_ref_to_ptr_to_non_recordv() {{.*}} personality ptr @__gxx_personality_v0
-// LLVM:   %[[RET_ADDR:.*]] = alloca i32, align 4
 // LLVM:   %[[RV_ADDR:.*]] = alloca i32, align 4
 // LLVM:   %[[P_ADDR:.*]] = alloca ptr, align 8
 // LLVM:   br label %[[TRY_SCOPE:.*]]
@@ -1619,9 +1612,7 @@ int init_catch_param_with_ref_to_ptr_to_non_record() {
 // LLVM:   resume { ptr, i32 } %[[EXCEPTION_INFO]]
 // LLVM: [[DONE]]:
 // LLVM:   %[[TMP_RV:.*]] = load i32, ptr %[[RV_ADDR]], align 4
-// LLVM:   store i32 %[[TMP_RV]], ptr %[[RET_ADDR]], align 4
-// LLVM:   %[[TMP_RET:.*]] = load i32, ptr %[[RET_ADDR]], align 4
-// LLVM:   ret i32 %[[TMP_RET]]
+// LLVM:   ret i32 %[[TMP_RV]]
 
 // OGCG: define {{.*}} i32 @_Z46init_catch_param_with_ref_to_ptr_to_non_recordv() {{.*}} personality ptr @__gxx_personality_v0
 // OGCG:   %[[RV_ADDR:.*]] = alloca i32, align 4
@@ -1648,7 +1639,7 @@ int init_catch_param_with_ref_to_ptr_to_non_record() {
 // OGCG: [[CATCH_EXCEPTION]]:
 // OGCG:   %[[TMP_EXCEPTION:.*]] = load ptr, ptr %[[EXCEPTION_ADDR]], align 8
 // OGCG:   %[[BEGIN_CATCH:.*]] = call ptr @__cxa_begin_catch(ptr %[[TMP_EXCEPTION]])
-// OGCG:   %[[EXN_OBJ:.*]] = getelementptr i8, ptr %[[TMP_EXCEPTION]], i32 32
+// OGCG:   %[[EXN_OBJ:.*]] = getelementptr i8, ptr %[[TMP_EXCEPTION]], i64 32
 // OGCG:   store ptr %[[EXN_OBJ]], ptr %[[P_ADDR]], align 8
 // OGCG:   %[[TMP_P:.*]] = load ptr, ptr %[[P_ADDR]], align 8
 // OGCG:   %[[DEREF_P:.*]] = load ptr, ptr %[[TMP_P]], align 8
@@ -1805,7 +1796,7 @@ const void *init_catch_param_with_ref_to_void_ptr() {
 // LLVM-NEXT:   %{{.+}} = load ptr, ptr %[[P_ADDR]], align 8
 
 // OGCG:   %{{.*}} = call ptr @__cxa_begin_catch(ptr %[[EXN:.*]])
-// OGCG-NEXT:   %[[EXN_OBJ:.*]] = getelementptr i8, ptr %[[EXN]], i32 32
+// OGCG-NEXT:   %[[EXN_OBJ:.*]] = getelementptr i8, ptr %[[EXN]], i64 32
 // OGCG-NEXT:   store ptr %[[EXN_OBJ]], ptr %[[P_ADDR:.+]], align 8
 // OGCG-NEXT:   %{{.+}} = load ptr, ptr %[[P_ADDR]], align 8
 
@@ -1834,7 +1825,7 @@ const void *init_catch_param_with_ref_to_atomic_record_ptr() {
 // LLVM-NEXT:   %{{.+}} = load ptr, ptr %[[P_ADDR]], align 8
 
 // OGCG:   %{{.*}} = call ptr @__cxa_begin_catch(ptr %[[EXN:.*]])
-// OGCG-NEXT:   %[[EXN_OBJ:.*]] = getelementptr i8, ptr %[[EXN]], i32 32
+// OGCG-NEXT:   %[[EXN_OBJ:.*]] = getelementptr i8, ptr %[[EXN]], i64 32
 // OGCG-NEXT:   store ptr %[[EXN_OBJ]], ptr %[[P_ADDR:.+]], align 8
 // OGCG-NEXT:   %{{.+}} = load ptr, ptr %[[P_ADDR]], align 8
 
@@ -1863,7 +1854,7 @@ const void *init_catch_param_with_ref_to_ptr_to_member_function_ptr() {
 // LLVM-NEXT:   %{{.+}} = load ptr, ptr %[[P_ADDR]], align 8
 
 // OGCG:   %{{.*}} = call ptr @__cxa_begin_catch(ptr %[[EXN:.*]])
-// OGCG-NEXT:   %[[EXN_OBJ:.*]] = getelementptr i8, ptr %[[EXN]], i32 32
+// OGCG-NEXT:   %[[EXN_OBJ:.*]] = getelementptr i8, ptr %[[EXN]], i64 32
 // OGCG-NEXT:   store ptr %[[EXN_OBJ]], ptr %[[P_ADDR:.+]], align 8
 // OGCG-NEXT:   %{{.+}} = load ptr, ptr %[[P_ADDR]], align 8
 
@@ -1915,7 +1906,7 @@ void init_catch_param_with_ref_to_ptr_to_ptr_to_record() {
 // OGCG:   %{{.*}} = alloca i32, align 4
 // OGCG-NEXT:   %[[PP_ADDR:.*]] = alloca ptr, align 8
 // OGCG:   %{{.*}} = call ptr @__cxa_begin_catch(ptr %[[EXN:.*]])
-// OGCG-NEXT:   %[[EXN_OBJ:.*]] = getelementptr i8, ptr %[[EXN]], i32 32
+// OGCG-NEXT:   %[[EXN_OBJ:.*]] = getelementptr i8, ptr %[[EXN]], i64 32
 // OGCG-NEXT:   store ptr %[[EXN_OBJ]], ptr %[[PP_ADDR]], align 8
 
 union Union {

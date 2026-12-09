@@ -66,6 +66,11 @@ RISCVSubtarget::initializeSubtargetDependencies(const Triple &TT, StringRef CPU,
   if (TuneCPU == "generic")
     TuneCPU = Is64Bit ? "generic-rv64" : "generic-rv32";
 
+  // The tune info table is keyed by canonical processor name, so resolve any
+  // CPU alias before looking up the tune info.
+  if (const SubtargetSubTypeKV *TuneEntry = resolveCPU(TuneCPU))
+    TuneCPU = TuneEntry->key();
+
   TuneInfo = RISCVTuneInfoTable::getRISCVTuneInfo(TuneCPU);
   // If there is no TuneInfo for this CPU, we fail back to generic.
   if (!TuneInfo)
@@ -79,8 +84,11 @@ RISCVSubtarget::initializeSubtargetDependencies(const Triple &TT, StringRef CPU,
   // Re-sync the flags.
   HasStdExtZcd = hasFeature(RISCV::FeatureStdExtZcd);
   HasStdExtZcf = hasFeature(RISCV::FeatureStdExtZcf);
+  HasStdExtZcy = hasFeature(RISCV::FeatureStdExtZcy);
   HasStdExtC = hasFeature(RISCV::FeatureStdExtC);
   HasStdExtZce = hasFeature(RISCV::FeatureStdExtZce);
+  HasStdExtZcmp = hasFeature(RISCV::FeatureStdExtZcmp);
+  HasStdExtZcmt = hasFeature(RISCV::FeatureStdExtZcmt);
 
   // Can't be fatal: per-function subtargets mean this one may just be the
   // module-level default with no matching function, e.g. -target-abi ilp32f

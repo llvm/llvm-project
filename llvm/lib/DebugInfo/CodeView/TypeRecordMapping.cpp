@@ -666,7 +666,6 @@ Error TypeRecordMapping::visitKnownMember(CVMemberRecord &CVR,
       IO, Record.getAccess(), MethodKind::Vanilla, MethodOptions::None);
   error(IO.mapInteger(Record.Attrs.Attrs, "Attrs: " + Attrs));
 
-  // FIXME: Handle full APInt such as __int128.
   error(IO.mapEncodedInteger(Record.Value, "EnumValue"));
   error(IO.mapStringZ(Record.Name, "Name"));
 
@@ -767,5 +766,11 @@ Error TypeRecordMapping::visitKnownRecord(CVType &CVR,
 Error TypeRecordMapping::visitKnownRecord(CVType &CVR,
                                           EndPrecompRecord &EndPrecomp) {
   error(IO.mapInteger(EndPrecomp.Signature, "Signature"));
+  return Error::success();
+}
+
+Error TypeRecordMapping::visitKnownRecord(CVType &CVR, AliasRecord &Alias) {
+  error(IO.mapInteger(Alias.UnderlyingType, "UnderlyingType"));
+  error(IO.mapStringZ(Alias.Name, "Name"));
   return Error::success();
 }

@@ -531,6 +531,14 @@ public:
 
   uint64_t GetObjectOffset() const { return m_object_offset; }
 
+  uint64_t GetObjectSize() const { return m_object_size; }
+
+  /// Describe this module, preserving the parsed object's bounds and any
+  /// already-provided bytes.
+  ///
+  /// This may load the module's object file.
+  ModuleSpec GetModuleSpec();
+
   /// Get the object file representation for the current architecture.
   ///
   /// If the object file has not been located or parsed yet, this function
@@ -549,6 +557,13 @@ public:
   /// its lifetime, serializing concurrent access to the ObjectFile against
   /// other callers using the locked accessors.
   LockedPtr<ObjectFile> GetObjectFileLocked();
+
+  /// Get the entry point address of this module's object file.
+  ///
+  /// \return
+  ///     An invalid Address if there is no object file or the object file
+  ///     has no entry point.
+  Address GetObjectFileEntryPointAddress();
 
   /// Get the unified section list for the module. This is the section list
   /// created by the module's object file and any debug info and symbol files
@@ -638,9 +653,10 @@ public:
   /// Get a bitmask of lldb::SymtabState flags describing the object file's
   /// symbol table state.
   ///
-  /// This does not cause the symbol table to be created. If it hasn't been
-  /// created yet, or no state has been recorded for it, lldb::eSymtabStateNone
-  /// is returned.
+  /// This does not cause the object file or its symbol table to be created,
+  /// and doesn't wait for a symbol table being parsed on another thread to be
+  /// finished. If the symbol table hasn't been created yet, or no state has
+  /// been recorded for it, lldb::eSymtabStateNone is returned.
   uint32_t GetSymtabState();
 
   /// Get a reference to the UUID value contained in this object.
@@ -833,6 +849,14 @@ public:
   template <typename... Args>
   void ReportError(const char *format, Args &&...args) {
     ReportError(llvm::formatv(format, std::forward<Args>(args)...));
+  }
+
+  /// Report an error that may be a bug in LLDB, see
+  /// Debugger::ReportInternalError.
+  template <typename... Args>
+  void ReportInternalError(const char *format, Args &&...args) {
+    ReportError(llvm::formatv(format, std::forward<Args>(args)...),
+                /*internal_error=*/true);
   }
 
   // Only report an error once when the module is first detected to be modified
@@ -1061,7 +1085,8 @@ public:
   enum LLDBIndexType {
     eLLDBIndexTypeSymtab,
     eLLDBIndexTypeDwarfIndex,
-    eLLDBIndexTypeMemoryModuleSymtab
+    eLLDBIndexTypeMemoryModuleSymtab,
+    eLLDBIndexTypeMemoryModuleHeaderBytes
   };
 
   /// Get the global index file cache.
@@ -1113,6 +1138,7 @@ protected:
       m_memory_module_addr; ///< For a Module read from memory,
                             ///  the address it was read from.
   uint64_t m_object_offset = 0;
+  uint64_t m_object_size = 0;
   llvm::sys::TimePoint<> m_object_mod_time;
 
   /// DataExtractor containing the module image, if it was provided at
@@ -1199,7 +1225,8 @@ private:
   void LogMessageVerboseBacktrace(Log *log,
                                   const llvm::formatv_object_base &payload);
   void ReportWarning(const llvm::formatv_object_base &payload);
-  void ReportError(const llvm::formatv_object_base &payload);
+  void ReportError(const llvm::formatv_object_base &payload,
+                   bool internal_error = false);
   void ReportErrorIfModifyDetected(const llvm::formatv_object_base &payload);
   /// Returns true the first time \p msg is passed.
   bool ShouldReportDiagnostic(llvm::StringRef msg);

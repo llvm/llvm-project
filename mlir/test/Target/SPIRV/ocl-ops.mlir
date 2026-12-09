@@ -1,4 +1,4 @@
-// RUN: mlir-translate -no-implicit-module -test-spirv-roundtrip %s | FileCheck %s
+// RUN: mlir-translate --no-implicit-module --test-spirv-roundtrip %s | FileCheck %s
 
 // RUN: %if spirv-tools %{ rm -rf %t %}
 // RUN: %if spirv-tools %{ mkdir %t %}
@@ -55,6 +55,8 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Vec
     %hypot = spirv.CL.hypot %arg0, %arg0 : f32
     // CHECK: {{%.*}} = spirv.CL.log1p {{%.*}} : f32
     %log1p = spirv.CL.log1p %arg0 : f32
+    // CHECK: {{%.*}} = spirv.CL.native_sqrt {{%.*}} : f32
+    %native_sqrt = spirv.CL.native_sqrt %arg0 : f32
     spirv.Return
   }
 
@@ -83,6 +85,12 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Vec
   spirv.func @fma(%arg0 : f32, %arg1 : f32, %arg2 : f32) "None" {
     // CHECK: spirv.CL.fma {{%[^,]*}}, {{%[^,]*}}, {{%[^,]*}} : f32
     %13 = spirv.CL.fma %arg0, %arg1, %arg2 : f32
+    spirv.Return
+  }
+
+  spirv.func @mad(%arg0 : f32, %arg1 : f32, %arg2 : f32) "None" {
+    // CHECK: spirv.CL.mad {{%[^,]*}}, {{%[^,]*}}, {{%[^,]*}} : f32
+    %0 = spirv.CL.mad %arg0, %arg1, %arg2 : f32
     spirv.Return
   }
 
@@ -150,6 +158,18 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Vec
     %1 = spirv.CL.s_clamp %arg1, %arg2, %arg2 : i32
     // CHECK: {{%.*}} = spirv.CL.u_clamp {{%[^,]*}}, {{%[^,]*}}, {{%[^,]*}} : i32
     %2 = spirv.CL.u_clamp %arg1, %arg2, %arg2 : i32
+    spirv.Return
+  }
+
+  spirv.func @addsubsat(%arg0 : i32, %arg1 : i32) "None" {
+    // CHECK: {{%.*}} = spirv.CL.s_add_sat {{%.*}}, {{%.*}} : i32
+    %0 = spirv.CL.s_add_sat %arg0, %arg1 : i32
+    // CHECK: {{%.*}} = spirv.CL.u_add_sat {{%.*}}, {{%.*}} : i32
+    %1 = spirv.CL.u_add_sat %arg0, %arg1 : i32
+    // CHECK: {{%.*}} = spirv.CL.s_sub_sat {{%.*}}, {{%.*}} : i32
+    %2 = spirv.CL.s_sub_sat %arg0, %arg1 : i32
+    // CHECK: {{%.*}} = spirv.CL.u_sub_sat {{%.*}}, {{%.*}} : i32
+    %3 = spirv.CL.u_sub_sat %arg0, %arg1 : i32
     spirv.Return
   }
 }

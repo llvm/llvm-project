@@ -127,6 +127,8 @@ template <typename T, unsigned NumStrs = 1> class EnumStrings {
 public:
   using EnumString = ::llvm::EnumString<T, NumStrs>;
 
+  EnumStrings() = default;
+
   template <size_t N, size_t StrLen>
   EnumStrings(const EnumStringsStorage<T, NumStrs, N, StrLen> &Table)
       : EnumValues(Table.Data, N) {}

@@ -63,7 +63,7 @@ TEST(ScudoReportDeathTest, Generic) {
   SCUDO_EXPECT_DEATH(scudo::reportDeleteSizeMismatch(P, 123, 456),
                      "Scudo ERROR.*42424242.*\\(123 vs 456\\)");
   SCUDO_EXPECT_DEATH(scudo::reportDeleteSizeMismatch(P, 123, 456, 789),
-                     "Scudo ERROR.*42424242.*\\(123 vs 456 or 789\\)");
+                     "Scudo ERROR.*42424242.*\\(123 vs \\[456,789\\]\\)");
   SCUDO_EXPECT_DEATH(
       scudo::reportDeleteAlignmentMismatch(reinterpret_cast<void *>(0x80),
                                            0x100),
@@ -105,26 +105,32 @@ TEST(ScudoReportDeathTest, HeaderCorruption) {
 #include <errno.h>
 #include <sys/mman.h>
 
+#if SCUDO_ANDROID || SCUDO_TRUSTY
+// On Android and Trusty, it will always display a description string.
+#define ERROR_DESC_STRING "\\(error desc=.*\\)"
+#else
+#define ERROR_DESC_STRING "\\((error desc=.*|errno=.*)\\)"
+#endif
+
 TEST(ScudoReportDeathTest, Linux) {
   errno = ENOMEM;
   SCUDO_EXPECT_DEATH(scudo::reportMapError(),
-                     "Scudo ERROR:.*internal map failure \\(error desc=.*\\)");
+                     "Scudo ERROR:.*internal map failure " ERROR_DESC_STRING);
   errno = ENOMEM;
   SCUDO_EXPECT_DEATH(scudo::reportMapError(1024U),
-                     "Scudo ERROR:.*internal map failure \\(error desc=.*\\) "
-                     "requesting 1KB");
+                     "Scudo ERROR:.*internal map failure " ERROR_DESC_STRING
+                     " requesting 1KB");
   SCUDO_EXPECT_DEATH(scudo::reportMapFixedError(0x1000U, 0x2000U),
                      "Scudo ERROR:.*internal map failure using fixed address "
                      "\\(expected: 0x1000 requested: 0x2000\\)");
   errno = ENOMEM;
-  SCUDO_EXPECT_DEATH(
-      scudo::reportUnmapError(0x1000U, 100U),
-      "Scudo ERROR:.*internal unmap failure \\(error desc=.*\\) Addr "
-      "0x1000 Size 100");
+  SCUDO_EXPECT_DEATH(scudo::reportUnmapError(0x1000U, 100U),
+                     "Scudo ERROR:.*internal unmap failure " ERROR_DESC_STRING
+                     " Addr "
+                     "0x1000 Size 100");
   errno = ENOMEM;
-  SCUDO_EXPECT_DEATH(
-      scudo::reportProtectError(0x1000U, 100U, PROT_READ),
-      "Scudo ERROR:.*internal protect failure \\(error desc=.*\\) "
-      "Addr 0x1000 Size 100 Prot 1");
+  SCUDO_EXPECT_DEATH(scudo::reportProtectError(0x1000U, 100U, PROT_READ),
+                     "Scudo ERROR:.*internal protect failure " ERROR_DESC_STRING
+                     " Addr 0x1000 Size 100 Prot 1");
 }
 #endif

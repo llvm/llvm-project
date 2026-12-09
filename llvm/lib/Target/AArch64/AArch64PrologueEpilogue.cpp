@@ -1105,8 +1105,8 @@ void AArch64PrologueEmitter::emitWindowsStackProbe(
   if (AFI->getSVECalleeSavedStackSize())
     report_fatal_error("SVE callee saves not yet supported with stack probing");
 
-  // Find an available register to spill the value of X15 to, if X15 is being
-  // used already for nest.
+  // Preserve X15 if it is live at the prologue, for example as a nest
+  // parameter or after shrink-wrapping.
   Register X15Scratch;
   if (llvm::any_of(MBB.liveins(),
                    [this](const MachineBasicBlock::RegisterMaskPair &LiveIn) {
@@ -1114,6 +1114,7 @@ void AArch64PrologueEmitter::emitWindowsStackProbe(
                                                            LiveIn.PhysReg);
                    })) {
     X15Scratch = AFL.findScratchNonCalleeSaveRegister(&MBB, /*HasCall=*/true);
+    // FIXME: Handle the case where no scratch register is available.
     assert(X15Scratch.isValid() &&
            (X15Scratch < AArch64::X15 || X15Scratch > AArch64::X17));
 #ifndef NDEBUG
@@ -1124,6 +1125,9 @@ void AArch64PrologueEmitter::emitWindowsStackProbe(
         .addReg(AArch64::X15, RegState::Undef)
         .addReg(AArch64::X15, RegState::Implicit)
         .setMIFlag(MachineInstr::FrameSetup);
+    if (NeedsWinCFI)
+      BuildMI(MBB, MBBI, DL, TII->get(AArch64::SEH_Nop))
+          .setMIFlag(MachineInstr::FrameSetup);
   }
 
   uint64_t NumWords = (NumBytes + RealignmentPadding) >> 4;
@@ -1187,16 +1191,19 @@ void AArch64PrologueEmitter::emitWindowsStackProbe(
           .setMIFlag(MachineInstr::FrameSetup);
     }
     break;
-  case CodeModel::Large:
-    BuildMI(MBB, MBBI, DL, TII->get(AArch64::MOVaddrEXT))
-        .addReg(AArch64::X16, RegState::Define)
-        .addExternalSymbol(ChkStk)
-        .addExternalSymbol(ChkStk)
-        .setMIFlags(MachineInstr::FrameSetup);
+  case CodeModel::Large: {
+    MachineInstr *MaterializeAddress =
+        BuildMI(MBB, MBBI, DL, TII->get(AArch64::MOVaddrEXT))
+            .addReg(AArch64::X16, RegState::Define)
+            .addExternalSymbol(ChkStk, AArch64II::MO_PAGE)
+            .addExternalSymbol(ChkStk, AArch64II::MO_PAGEOFF)
+            .setMIFlags(MachineInstr::FrameSetup);
     if (NeedsWinCFI) {
       HasWinCFI = true;
-      BuildMI(MBB, MBBI, DL, TII->get(AArch64::SEH_Nop))
-          .setMIFlag(MachineInstr::FrameSetup);
+      for (unsigned I = 0, E = TII->getInstSizeInBytes(*MaterializeAddress) / 4;
+           I != E; ++I)
+        BuildMI(MBB, MBBI, DL, TII->get(AArch64::SEH_Nop))
+            .setMIFlag(MachineInstr::FrameSetup);
     }
 
     BuildMI(MBB, MBBI, DL, TII->get(getBLRCallOpcode(MF)))
@@ -1215,6 +1222,7 @@ void AArch64PrologueEmitter::emitWindowsStackProbe(
           .setMIFlag(MachineInstr::FrameSetup);
     }
     break;
+  }
   }
 
   BuildMI(MBB, MBBI, DL, TII->get(AArch64::SUBXrx64), AArch64::SP)
@@ -1265,6 +1273,9 @@ void AArch64PrologueEmitter::emitWindowsStackProbe(
         .addReg(X15Scratch, RegState::Undef)
         .addReg(X15Scratch, RegState::Implicit)
         .setMIFlag(MachineInstr::FrameSetup);
+    if (NeedsWinCFI)
+      BuildMI(MBB, MBBI, DL, TII->get(AArch64::SEH_Nop))
+          .setMIFlag(MachineInstr::FrameSetup);
   }
 }
 

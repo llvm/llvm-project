@@ -116,6 +116,7 @@ else()
       libc.src.__support.math.cosf
       libc.src.__support.math.cosf16
       libc.src.__support.math.cosh
+      libc.src.__support.math.coshbf16
       libc.src.__support.math.coshf
       libc.src.__support.math.coshf16
       libc.src.__support.math.cospif
@@ -340,6 +341,7 @@ else()
       libc.src.__support.math.isnanf128
       libc.src.__support.math.isnanf80
       libc.src.__support.math.isnanf16
+      libc.src.__support.math.isnanbf16
       libc.src.__support.math.isnanl
       libc.src.__support.math.issignaling
       libc.src.__support.math.issignalingbf16
@@ -605,6 +607,7 @@ else()
       libc.src.__support.math.dmulf128
       libc.src.__support.math.dmull
       libc.src.__support.math.dsqrtf128
+      libc.src.__support.math.dsubf128
       libc.src.__support.math.f16add
       libc.src.__support.math.f16addf
       libc.src.__support.math.f16addf128
@@ -746,6 +749,7 @@ else()
       libc.src.__support.math.isnanf128
       libc.src.__support.math.isnanf80
       libc.src.__support.math.isnanf16
+      libc.src.__support.math.isnanbf16
       libc.src.__support.math.isnanl
       libc.src.__support.math.issignaling
       libc.src.__support.math.issignalingbf16

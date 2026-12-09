@@ -63,7 +63,7 @@
 // of resources and vectors of offsets are concatentated before being stored to
 // memory) are handled through implementing `inttoptr` and `ptrtoint` only.
 //
-// Atomics operations on `ptr addrspace(7)` values are not suppported, as the
+// Atomics operations on `ptr addrspace(7)` values are not supported, as the
 // hardware does not include a 160-bit atomic.
 //
 // In order to save on O(N) work and to ensure that the contents type
@@ -256,6 +256,7 @@
 #include "llvm/Transforms/Utils/Cloning.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/LowerMemIntrinsics.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include "llvm/Transforms/Utils/ValueMapper.h"
 
 #define DEBUG_TYPE "amdgpu-lower-buffer-fat-pointers"
@@ -674,7 +675,7 @@ bool StoreFatPtrsAsIntsAndExpandMemcpyVisitor::visitMemSetInst(
     MemSetInst &MSI) {
   if (MSI.getDestAddressSpace() != AMDGPUAS::BUFFER_FAT_POINTER)
     return false;
-  llvm::expandMemSetAsLoop(&MSI, TTI);
+  llvm::expandMemSetAsLoop(&MSI, *TTI);
   MSI.eraseFromParent();
   return true;
 }

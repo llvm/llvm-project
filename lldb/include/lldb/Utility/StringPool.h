@@ -30,15 +30,13 @@ public:
   StringPool(const StringPool &) = delete;
   StringPool &operator=(const StringPool &) = delete;
 
-  /// The pool backing ConstString. It is never destroyed.
-  static StringPool &GetGlobal();
-
   /// Set up and tear down the system pool, for strings that are not owned by a
   /// Debugger.
   static void Initialize();
   static void Terminate();
 
-  /// The system pool. Only valid between Initialize and Terminate.
+  /// The system pool, which also backs ConstString. Only valid between
+  /// Initialize and Terminate.
   static StringPoolRef GetSystemPool();
 
   /// Returns the pooled copy of \p str, or nullptr if \p str has no data.
@@ -60,7 +58,13 @@ public:
   ConstString::MemoryStats GetMemoryStats() const;
 
 private:
+  friend class ConstString;
+
   struct PoolEntry;
+
+  /// The system pool, for ConstString, which also uses it outside Initialize
+  /// and Terminate. It is never destroyed.
+  static StringPool &GetGlobal();
 
   PoolEntry &selectPool(uint32_t hash);
   PoolEntry &selectPool(llvm::StringRef str);
@@ -71,8 +75,6 @@ private:
 /// A handle to a StringPool that does not own it.
 class StringPoolRef {
 public:
-  /// Refers to the global pool.
-  StringPoolRef() : m_pool(&StringPool::GetGlobal()) {}
   explicit StringPoolRef(StringPool &pool) : m_pool(&pool) {}
 
   const char *Intern(llvm::StringRef str) const { return m_pool->Intern(str); }

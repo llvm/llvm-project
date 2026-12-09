@@ -1044,9 +1044,8 @@ class RunInTerminalResponse(Response):
 
 @dataclass(frozen=True)
 class RunInTerminalArgs:
-    # TODO: Fix this cwd is not optional
-    cwd: Optional[str] = None
-    args: List[str] = field(default_factory=list)
+    cwd: str
+    args: List[str]
     kind: Optional[Literal["integrated", "external"]] = None
     title: Optional[str] = None
     env: Optional[Dict[str, Union[str, None]]] = None
@@ -1158,11 +1157,6 @@ class LaunchArgs:
 @dataclass(frozen=True)
 @args_protocol
 class AttachArgs:
-    @dataclass(frozen=True)
-    class Session:
-        targetId: int
-        debuggerId: Optional[int] = None
-
     program: Optional[str] = None
     attachCommands: Optional[List[str]] = None
     pid: Optional[int] = None
@@ -1174,7 +1168,6 @@ class AttachArgs:
         metadata={"alias": "gdb-remote-hostname"}, default=None
     )
     coreFile: Optional[str] = None
-    session: Optional[Session] = None
     restart: Optional[Any] = field(metadata={"alias": "__restart"}, default=None)
 
     # Configurations.
