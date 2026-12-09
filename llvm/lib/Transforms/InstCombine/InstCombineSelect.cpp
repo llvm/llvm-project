@@ -2517,6 +2517,18 @@ Instruction *InstCombinerImpl::foldSelectInstWithICmp(SelectInst &SI,
   if (Instruction *NewSel = foldSelectICmpEq(SI, ICI, *this))
     return NewSel;
 
+  // A zext on the non-negative arm of a sign test agrees with a sext.
+  const APInt *SignC;
+  bool TrueIfNegative;
+  if (match(CmpRHS, m_APIntForbidPoison(SignC)) &&
+      isSignBitCheck(Pred, *SignC, TrueIfNegative)) {
+    Value *NegVal = TrueIfNegative ? TrueVal : FalseVal;
+    Value *NonNegVal = TrueIfNegative ? FalseVal : TrueVal;
+    if (match(NegVal, m_SExt(m_Specific(CmpLHS))) &&
+        match(NonNegVal, m_ZExt(m_Specific(CmpLHS))))
+      return replaceInstUsesWith(SI, NegVal);
+  }
+
   // Canonicalize a signbit condition to use zero constant by swapping:
   // (CmpLHS > -1) ? TV : FV --> (CmpLHS < 0) ? FV : TV
   // To avoid conflicts (infinite loops) with other canonicalizations, this is
