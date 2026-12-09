@@ -33,11 +33,11 @@ long double varargs_long_double(int count, ...) {
 
 // LLVM-LABEL: define dso_local x86_fp80 @varargs_long_double(i32 noundef %{{.*}}, ...)
 // LLVM:   call void @llvm.va_start.p0(ptr %{{.*}})
-// LLVM:   %[[OVERFLOW_P:.+]] = getelementptr inbounds nuw %struct.__va_list_tag, ptr %{{.*}}, i32 0, i32 2
+// LLVM:   %[[OVERFLOW_P:.+]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
 // LLVM:   %[[OVERFLOW:.+]] = load ptr, ptr %[[OVERFLOW_P]], align 8
 // The overflow cursor is rounded up to 16 before the read.
 // LLVMCIR: %[[UNALIGNED:.+]] = getelementptr inbounds i8, ptr %[[OVERFLOW]], i64 15
-// OGCG:    %[[UNALIGNED:.+]] = getelementptr inbounds i8, ptr %[[OVERFLOW]], i32 15
+// OGCG:    %[[UNALIGNED:.+]] = getelementptr inbounds i8, ptr %[[OVERFLOW]], i64 15
 // LLVM:   %[[ALIGNED:.+]] = call ptr @llvm.ptrmask.p0.i64(ptr %[[UNALIGNED]], i64 -16)
 // LLVM:   %[[OVERFLOW_NEXT:.+]] = getelementptr i8, ptr %[[ALIGNED]], i{{32|64}} 16
 // LLVM:   store ptr %[[OVERFLOW_NEXT]], ptr %[[OVERFLOW_P]], align 8

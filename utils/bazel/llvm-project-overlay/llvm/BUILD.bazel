@@ -992,8 +992,13 @@ cc_binary(
         "utils/TableGen/Basic/RuntimeLibcallsEmitter.cpp",
         "utils/TableGen/Basic/SDNodeProperties.cpp",
         "utils/TableGen/Basic/TableGen.cpp",
+        "utils/TableGen/Basic/TargetFeaturesEmitter.cpp",
         "utils/TableGen/Basic/VTEmitter.cpp",
         "utils/TableGen/llvm-min-tblgen.cpp",
+
+        # TargetParser depends on llvm-min-tblgen outputs, so it cannot be a
+        # regular dependency.
+        "include/llvm/TargetParser/SubtargetFeature.h",
     ],
     copts = llvm_copts,
     stamp = 0,
@@ -1791,6 +1796,24 @@ gentbl_cc_library(
 )
 
 td_library(
+    name = "AVRTargetTdFiles",
+    srcs = glob([
+        "lib/Target/AVR/**/*.td",
+    ]),
+)
+
+gentbl_cc_library(
+    name = "AVRGenTargetFeaturesGen",
+    tbl_outs = {"include/llvm/TargetParser/AVRGenTargetFeatures.inc": ["-gen-target-features"]},
+    tblgen = ":llvm-min-tblgen",
+    td_file = "lib/Target/AVR/AVRTargetParserDef.td",
+    deps = [
+        ":AVRTargetTdFiles",
+        ":CommonTargetTdFiles",
+    ],
+)
+
+td_library(
     name = "RISCVTargetTdFiles",
     srcs = glob([
         "lib/Target/RISCV/**/*.td",
@@ -1966,6 +1989,7 @@ cc_library(
         "include/llvm/TargetParser/AArch64FeatPriorities.inc",
         "include/llvm/TargetParser/AArch64TargetParserDef.inc",
         "include/llvm/TargetParser/AMDGPUTargetParserDef.inc",
+        "include/llvm/TargetParser/AVRGenTargetFeatures.inc",
         "include/llvm/TargetParser/RISCVTargetParserDef.inc",
         "include/llvm/TargetParser/R600TargetParserDef.inc",
     ] + glob([

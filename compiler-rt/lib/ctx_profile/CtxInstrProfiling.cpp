@@ -45,6 +45,9 @@ __sanitizer::atomic_uint64_t FlatProfileLockMisses = {};
 // Depth of active root entries on this thread, regardless of whether this
 // thread collects a contextual profile for those roots.
 __thread uint32_t UnderContextDepth = 0;
+// Depth of active entries into __llvm_ctx_profile_current_context_root on this
+// thread, so Taken is unlocked only when the outermost entry exits.
+__thread uint32_t CurrentRootDepth = 0;
 __sanitizer::atomic_uint8_t ProfilingStarted = {};
 
 __sanitizer::atomic_uintptr_t RootDetector = {};
@@ -81,6 +84,16 @@ size_t getArenaAllocSize(size_t Needed) {
   if (Needed >= kBuffSize)
     return 2 * Needed;
   return kBuffSize;
+}
+
+// Bump-allocate NeededSize bytes from Current. If Current is null or full,
+// allocate a new Arena, append it to the list, and update Current.
+inline char *allocateFromArena(Arena *&Current, size_t NeededSize) {
+  if (Current)
+    if (char *Buf = Current->tryBumpAllocate(NeededSize))
+      return Buf;
+  Current = Arena::allocateNewArena(getArenaAllocSize(NeededSize), Current);
+  return Current->tryBumpAllocate(NeededSize);
 }
 
 // verify the structural integrity of the context
@@ -197,18 +210,8 @@ void Arena::freeArenaList(Arena *&A) {
 ContextNode *getCallsiteSlow(GUID Guid, ContextNode **InsertionPoint,
                              uint32_t NumCounters, uint32_t NumCallsites) {
   auto AllocSize = ContextNode::getAllocSize(NumCounters, NumCallsites);
-  auto *Mem = __llvm_ctx_profile_current_context_root->CurrentMem;
-  char *AllocPlace = Mem->tryBumpAllocate(AllocSize);
-  if (!AllocPlace) {
-    // if we failed to allocate on the current arena, allocate a new arena,
-    // and place it on __llvm_ctx_profile_current_context_root->CurrentMem so we
-    // find it from now on for other cases when we need to getCallsiteSlow.
-    // Note that allocateNewArena will link the allocated memory in the list of
-    // Arenas.
-    __llvm_ctx_profile_current_context_root->CurrentMem = Mem =
-        Mem->allocateNewArena(getArenaAllocSize(AllocSize), Mem);
-    AllocPlace = Mem->tryBumpAllocate(AllocSize);
-  }
+  char *AllocPlace = allocateFromArena(
+      __llvm_ctx_profile_current_context_root->CurrentMem, AllocSize);
   auto *Ret = allocContextNode(AllocPlace, Guid, NumCounters, NumCallsites,
                                *InsertionPoint);
   *InsertionPoint = Ret;
@@ -245,14 +248,7 @@ ContextNode *getFlatProfile(FunctionData &Data, void *Callee, GUID Guid,
     return nullptr;
   }
   auto NeededSize = ContextNode::getAllocSize(NumCounters, 0);
-  char *AllocBuff = nullptr;
-  if (FlatCtxArena)
-    AllocBuff = FlatCtxArena->tryBumpAllocate(NeededSize);
-  if (!AllocBuff) {
-    FlatCtxArena =
-        Arena::allocateNewArena(getArenaAllocSize(NeededSize), FlatCtxArena);
-    AllocBuff = FlatCtxArena->tryBumpAllocate(NeededSize);
-  }
+  char *AllocBuff = allocateFromArena(FlatCtxArena, NeededSize);
   if (!FlatCtxArenaHead)
     FlatCtxArenaHead = FlatCtxArena;
   FlatCtxArenaMutex.Unlock();
@@ -280,12 +276,12 @@ void setupContext(ContextRoot *Root, GUID Guid, uint32_t NumCounters,
   // Re-check - we got here without having had taken a lock.
   if (Root->FirstMemBlock)
     return;
+  assert(Root->CurrentMem == nullptr);
   const auto Needed = ContextNode::getAllocSize(NumCounters, NumCallsites);
-  auto *M = Arena::allocateNewArena(getArenaAllocSize(Needed));
-  Root->FirstMemBlock = M;
-  Root->CurrentMem = M;
-  Root->FirstNode = allocContextNode(M->tryBumpAllocate(Needed), Guid,
-                                     NumCounters, NumCallsites);
+  char *AllocBuff = allocateFromArena(Root->CurrentMem, Needed);
+  Root->FirstMemBlock = Root->CurrentMem;
+  Root->FirstNode =
+      allocContextNode(AllocBuff, Guid, NumCounters, NumCallsites);
   AllContextRoots.PushBack(Root);
 }
 
@@ -316,13 +312,20 @@ ContextNode *tryStartContextGivenRoot(ContextRoot *Root, GUID Guid,
   if (!Root->FirstMemBlock) {
     setupContext(Root, Guid, Counters, Callsites);
   }
+  if (auto *CurrentRoot = __llvm_ctx_profile_current_context_root) {
+    if (CurrentRoot == Root) {
+      assert(CurrentRootDepth < UINT32_MAX);
+      ++CurrentRootDepth;
+    }
+    return TheScratchContext;
+  }
   if (Root->Taken.TryLock()) {
     __llvm_ctx_profile_current_context_root = Root;
+    CurrentRootDepth = 1;
     onContextEnter(*Root->FirstNode);
     return Root->FirstNode;
   }
   // If this thread couldn't take the lock, return scratch context.
-  __llvm_ctx_profile_current_context_root = nullptr;
   return TheScratchContext;
 }
 
@@ -386,6 +389,10 @@ ContextNode *__llvm_ctx_profile_get_context(FunctionData *Data, void *Callee,
   if (auto *CR = Data->CtxRoot; CR && canBeRoot(CR)) {
     assert(UnderContextDepth < UINT32_MAX);
     ++UnderContextDepth;
+    if (CR == CtxRoot) {
+      assert(CurrentRootDepth < UINT32_MAX);
+      ++CurrentRootDepth;
+    }
   }
 
   // also fast "out" if the caller is scratch. We can see if it's scratch by
@@ -458,6 +465,11 @@ void __llvm_ctx_profile_release_context(FunctionData *FData)
   if (!CurrentRoot || CR != CurrentRoot)
     return;
   assert(CR && canBeRoot(CR));
+  if (CurrentRootDepth > 1) {
+    --CurrentRootDepth;
+    return;
+  }
+  CurrentRootDepth = 0;
   __llvm_ctx_profile_current_context_root = nullptr;
   CR->Taken.Unlock();
 }
@@ -548,6 +560,7 @@ void __llvm_ctx_profile_free() {
   // Reset TLS state for the calling thread (other threads are expected to have
   // exited their active contexts before freeing).
   __llvm_ctx_profile_current_context_root = nullptr;
+  CurrentRootDepth = 0;
   UnderContextDepth = 0;
   {
     __sanitizer::GenericScopedLock<__sanitizer::SpinMutex> Lock(
