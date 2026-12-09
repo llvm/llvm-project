@@ -29,6 +29,7 @@ add_flang_library(FIRTransforms
   ConvertComplexPow.cpp
   CudaHeapAllocPromotion.cpp
   DebugTypeGenerator.cpp
+  DoConcurrentForwarding.cpp
   EmitMIFGlobalCtors.cpp
   ExternalNameConversion.cpp
   FIRToSCF.cpp
