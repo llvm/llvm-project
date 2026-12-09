@@ -957,20 +957,10 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
       break;
     }
 
-    switch (U->getOpcode()) {
-      default:
-        llvm_unreachable("Invalid Opcode.");
-      case UO_Not:
-        // FIXME: Do we need to handle promotions?
-        State = State->BindExpr(
-            U, SF, svalBuilder.evalComplement(V.castAs<NonLoc>()));
-        break;
-      case UO_Minus:
-        // FIXME: Do we need to handle promotions?
-        State =
-            State->BindExpr(U, SF, svalBuilder.evalMinus(V.castAs<NonLoc>()));
-        break;
-    }
+    V = (U->getOpcode() == UO_Minus)
+            ? svalBuilder.evalMinus(V.castAs<NonLoc>())
+            : svalBuilder.evalComplement(V.castAs<NonLoc>());
+    State = State->BindExpr(U, SF, V);
     EvalSet.insert(Engine.makePostStmtNode(U, State, Pred));
     break;
   }
