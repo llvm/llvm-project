@@ -811,6 +811,9 @@ Symtab *ObjectFile::GetSymtab(bool can_create) {
         ParseSymtab(*symtab);
         symtab->SetWasParsedFromObjectFile();
         symtab->Finalize();
+        // Not in Finalize(): symbol files call that after adding symbols,
+        // which must not be saved under the object file's cache key.
+        symtab->SaveToCache();
       }
     });
   }

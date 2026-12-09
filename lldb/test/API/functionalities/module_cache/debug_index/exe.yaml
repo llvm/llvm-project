@@ -4,6 +4,13 @@ FileHeader:
   Data:    ELFDATA2LSB
   Type:    ET_EXEC
   Machine: EM_386
+# A symbol table without names isn't saved to the index cache, so give it one.
+Symbols:
+  - Name:    g_global
+    Type:    STT_OBJECT
+    Index:   SHN_ABS
+    Binding: STB_GLOBAL
+    Value:   0x1000
 DWARF:
   debug_str:
     - 'Apple clang version 13.0.0 (clang-1300.0.29.3)'

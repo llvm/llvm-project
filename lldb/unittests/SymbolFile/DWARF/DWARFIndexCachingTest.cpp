@@ -19,6 +19,8 @@
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
+#include <vector>
+
 using namespace lldb;
 using namespace lldb_private;
 using namespace lldb_private::plugin::dwarf;
@@ -237,6 +239,30 @@ static void EncodeDecode(const CacheSignature &object, bool encode_result) {
   EncodeDecode(object, eByteOrderBig, encode_result);
 }
 
+// A truncated index cache file fails to decode. It must not crash: in data
+// that ends early, DataExtractor::GetData() returns null, which the string
+// table, index set and name-to-DIE map identifiers must not be made from.
+TEST(DWARFIndexCachingTest, TruncatedIndexSetFailsToDecode) {
+  IndexSet<NameToDIE> set;
+  set.function_basenames.Insert(
+      ConstString("a"), DIERef(std::nullopt, DIERef::Section::DebugInfo, 1));
+  set.globals.Insert(ConstString("b"),
+                     DIERef(std::nullopt, DIERef::Section::DebugInfo, 2));
+  DataEncoder encoder(eByteOrderLittle, /*addr_size=*/8);
+  EncodeIndexSet(set, encoder);
+  const llvm::ArrayRef<uint8_t> bytes = encoder.GetData();
+  for (size_t size = 0; size < bytes.size(); ++size) {
+    DataExtractor data(bytes.data(), size, eByteOrderLittle, /*addr_size=*/8);
+    offset_t offset = 0;
+    EXPECT_EQ(DecodeIndexSet(data, &offset), std::nullopt)
+        << "truncated to " << size;
+  }
+  DataExtractor data(bytes.data(), bytes.size(), eByteOrderLittle,
+                     /*addr_size=*/8);
+  offset_t offset = 0;
+  EXPECT_EQ(DecodeIndexSet(data, &offset), set);
+}
+
 TEST(DWARFIndexCachingTest, CacheSignatureTests) {
   CacheSignature sig;
   // A cache signature is only considered valid if it has a UUID.
@@ -287,4 +313,28 @@ TEST(DWARFIndexCachingTest, CacheSignatureTests) {
   data_offset = 0;
   EXPECT_FALSE(sig.Decode(data, &data_offset));
 
+}
+
+TEST(DWARFIndexCachingTest, StringTableWithoutATerminatorFailsToDecode) {
+  ConstStringTable const_strtab;
+  const uint32_t offset_of_hello = const_strtab.Add(ConstString("hello"));
+  DataEncoder encoder(eByteOrderLittle, /*addr_size=*/8);
+  ASSERT_TRUE(const_strtab.Encode(encoder));
+  std::vector<uint8_t> bytes(encoder.GetData().begin(),
+                             encoder.GetData().end());
+
+  DataExtractor data(bytes.data(), bytes.size(), eByteOrderLittle,
+                     /*addr_size=*/8);
+  offset_t offset = 0;
+  StringTableReader strtab;
+  ASSERT_TRUE(strtab.Decode(data, &offset));
+  EXPECT_EQ(strtab.Get(offset_of_hello), "hello");
+
+  // Get() would read past the table from the last string.
+  bytes.back() = 'x';
+  DataExtractor damaged_data(bytes.data(), bytes.size(), eByteOrderLittle,
+                             /*addr_size=*/8);
+  offset = 0;
+  StringTableReader damaged_strtab;
+  EXPECT_FALSE(damaged_strtab.Decode(damaged_data, &offset));
 }
