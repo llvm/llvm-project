@@ -71,8 +71,9 @@ enum InputFormat {
 // The type of perfscript content.
 enum PerfContent {
   UnknownContent = 0,
-  LBR = 1,      // Only LBR sample.
-  LBRStack = 2, // Hybrid sample including call stack and LBR stack.
+  LBR = 1,        // Only LBR sample.
+  LBRStack = 2,   // Hybrid sample including call stack and LBR stack.
+  BasicEvent = 3, // Sampled instruction pointers without branch stacks.
 };
 
 struct InputFile {
@@ -377,6 +378,8 @@ using BranchSample = std::map<std::pair<uint64_t, uint64_t>, uint64_t>;
 // The counter of range samples for one function indexed by the range,
 // which is represented as the start and end offset pair.
 using RangeSample = std::map<std::pair<uint64_t, uint64_t>, uint64_t>;
+// The counter of basic event samples indexed by sampled instruction pointer.
+using BasicSample = std::map<uint64_t, uint64_t>;
 // <<inst-addr, vtable-data-symbol>, count> map for data access samples.
 // The instruction address is the virtual address in the binary.
 using DataAccessSample = std::map<std::pair<uint64_t, StringRef>, uint64_t>;
@@ -384,6 +387,7 @@ using DataAccessSample = std::map<std::pair<uint64_t, StringRef>, uint64_t>;
 struct SampleCounter {
   RangeSample RangeCounter;
   BranchSample BranchCounter;
+  std::optional<BasicSample> BasicSampleCounter;
   DataAccessSample DataAccessCounter;
 
   void recordRangeCount(uint64_t Start, uint64_t End, uint64_t Repeat) {
@@ -546,8 +550,9 @@ private:
 // Read perf trace to parse the events and samples.
 class PerfReaderBase {
 public:
-  PerfReaderBase(ProfiledBinary *B, StringRef PerfTrace)
-      : Binary(B), PerfTraceFile(PerfTrace) {
+  PerfReaderBase(ProfiledBinary *B, StringRef PerfTrace,
+                 PerfContent Content = PerfContent::UnknownContent)
+      : Binary(B), PerfTraceFile(PerfTrace), Content(Content) {
     // Initialize the base address to preferred address.
     Binary->setBaseAddress(Binary->getPreferredBaseAddress());
   };
@@ -568,11 +573,18 @@ public:
   const ContextSampleCounterMap &getSampleCounters() const {
     return SampleCounters;
   }
+  bool hasBasicSamples() const {
+    for (const auto &Item : SampleCounters)
+      if (Item.second.BasicSampleCounter)
+        return true;
+    return false;
+  }
   bool profileIsCS() { return ProfileIsCS; }
 
 protected:
   ProfiledBinary *Binary = nullptr;
   StringRef PerfTraceFile;
+  PerfContent Content;
 
   ContextSampleCounterMap SampleCounters;
   bool ProfileIsCS = false;
@@ -721,6 +733,9 @@ private:
 Note that a non-CS profile has no `[...]` context header and contains only a
 single sample counter block. Full-line `//` comments (with optional leading
 whitespace) are ignored.
+
+Basic profiles instead start with `# llvm-profgen-content: basic-event`,
+followed by the number of sampled addresses and `address:count` records.
 */
 class UnsymbolizedProfileReader : public PerfReaderBase {
 public:

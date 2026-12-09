@@ -233,6 +233,9 @@ int main(int argc, const char *argv[]) {
       PerfReader->parsePerfTraces();
 
       if (!DataAccessProfileFilename.empty()) {
+        if (PerfReader->hasBasicSamples())
+          exitWithError(
+              "--data-access-perftrace cannot be used with Basic samples");
         if (PerfReader->profileIsCS() || Binary->usePseudoProbes()) {
           exitWithError("Symbolizing vtables from data access profiles is not "
                         "yet supported for context-sensitive perf traces or "
