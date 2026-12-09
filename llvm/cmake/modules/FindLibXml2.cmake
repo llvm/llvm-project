@@ -41,6 +41,23 @@ find_library(LIBXML2_STATIC_LIBRARY NAMES
   ${PC_LIBXML_LIBRARY_DIRS}
 )
 
+# On Windows, the LibXml2 libraries installed by the vcpkg tool have the identical
+# file names for the static and dynamic revisions. Try to figure out which one we got
+# by searching for the appropriate .dll file within the installed packages tree.
+if(LIBXML2_LIBRARY AND WIN32)
+  cmake_path(GET LIBXML2_LIBRARY PARENT_PATH LIBXML2_PREFIX)
+  cmake_path(GET LIBXML2_PREFIX PARENT_PATH LIBXML2_PREFIX)
+
+  find_file(LIBXML2_DLL_LIBRARY NAMES libxml2.dll
+    PATHS
+	    "${LIBXML2_PREFIX}/bin"
+    NO_DEFAULT_PATH
+  )
+  if(LIBXML2_DLL_LIBRARY MATCHES "LIBXML2_DLL_LIBRARY-NOTFOUND")
+    unset(LIBXML2_DLL_LIBRARY)
+  endif()
+endif()
+
 include(FindPackageHandleStandardArgs)
 
 # When pkg-config is unavailable or has no .pc file for libxml2 (e.g. when
@@ -55,6 +72,9 @@ if(NOT PC_LIBXML_VERSION AND LIBXML2_INCLUDE_DIR AND
   if(_libxml2_version_str)
     string(REGEX REPLACE "^#define[\t ]+LIBXML_DOTTED_VERSION[\t ]+\"([^\"]*)\".*" "\\1"
            PC_LIBXML_VERSION "${_libxml2_version_str}")
+  if(LIBXML2_DLL_LIBRARY)
+    set(PC_LIBXML_VERSION "${PC_LIBXML_VERSION} (dll)")
+  endif()
   endif()
   unset(_libxml2_version_str)
 endif()
@@ -90,7 +110,8 @@ if(LibXml2_FOUND)
         INTERFACE_COMPILE_OPTIONS "${LIBXML2_DEFINITIONS}"
         IMPORTED_LOCATION "${LIBXML2_LIBRARY}")
     # A prefix containing only a static libxml2 also supplies the default target.
-    if(LIBXML2_LIBRARY STREQUAL LIBXML2_STATIC_LIBRARY)
+    if(LIBXML2_LIBRARY STREQUAL LIBXML2_STATIC_LIBRARY
+       AND NOT LIBXML2_DLL_LIBRARY)
        if(LIBXML2_STATIC_DEPS)
          set_property(TARGET LibXml2::LibXml2 APPEND PROPERTY
            INTERFACE_LINK_LIBRARIES "${LIBXML2_STATIC_DEPS}")
