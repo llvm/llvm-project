@@ -404,15 +404,31 @@ static unsigned ProcessCharEscape(
 }
 
 static bool tryExpandUCN(StringRef &Input, SmallVectorImpl<char> &Buf) {
-  const bool Named = Input.starts_with("\\N{");
+  auto AppendCodePoint = [&Buf](uint32_t CodePoint) {
+    char Bytes[4];
+    char *End = Bytes;
+    if (!llvm::ConvertCodePointToUTF8(CodePoint, End))
+      return false;
+    Buf.append(Bytes, End);
+    return true;
+  };
+
   StringRef Body;
-  if (Named || Input.starts_with("\\u{")) {
-    Input = Input.drop_front(3);
+  if (Input.starts_with("\\N{") || Input.starts_with("\\u{")) {
     size_t End = Input.find('}');
     if (End == StringRef::npos)
       return false;
     Body = Input.take_front(End);
     Input = Input.drop_front(End + 1);
+    if (Body.consume_front("\\N{")) {
+      auto Result = llvm::sys::unicode::nameToCodepointLooseMatching(Body);
+      if (!Result)
+        return false;
+      assert(Result->CodePoint != 0xFFFFFFFF);
+      return AppendCodePoint(Result->CodePoint);
+    }
+    // Skip the \u{
+    Body = Body.drop_front(3);
   } else {
     unsigned Length;
     if (Input.consume_front("\\u"))
@@ -428,21 +444,9 @@ static bool tryExpandUCN(StringRef &Input, SmallVectorImpl<char> &Buf) {
   }
 
   uint32_t CodePoint;
-  if (Named) {
-    auto Result = llvm::sys::unicode::nameToCodepointLooseMatching(Body);
-    if (!Result)
-      return false;
-    CodePoint = Result->CodePoint;
-  } else if (Body.getAsInteger(16, CodePoint)) {
+  if (Body.getAsInteger(16, CodePoint))
     return false;
-  }
-
-  char Bytes[4];
-  char *End = Bytes;
-  if (!llvm::ConvertCodePointToUTF8(CodePoint, End))
-    return false;
-  Buf.append(Bytes, End);
-  return true;
+  return AppendCodePoint(CodePoint);
 }
 
 bool clang::expandUCNs(SmallVectorImpl<char> &Buf, StringRef Input) {
