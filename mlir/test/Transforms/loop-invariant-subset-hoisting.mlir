@@ -708,3 +708,52 @@ func.func @do_not_hoist_masked_write(%arg: tensor<4xf32>, %mask: vector<4xi1>) -
   }
   return %0 : tensor<4xf32>
 }
+
+// -----
+
+// The write transposes the vector, so the next read does not return the
+// written vector.
+
+// CHECK-LABEL: func @do_not_hoist_permuted_transfer_write(
+func.func @do_not_hoist_permuted_transfer_write(%arg: tensor<2x2xi32>) -> tensor<2x2xi32> {
+  %lb = "test.foo"() : () -> (index)
+  %ub = "test.foo"() : () -> (index)
+  %step = "test.foo"() : () -> (index)
+  %c0 = arith.constant 0 : index
+  %pad = arith.constant 0 : i32
+
+  // CHECK: scf.for {{.*}} -> (tensor<2x2xi32>)
+  %0 = scf.for %iv = %lb to %ub step %step iter_args(%t = %arg) -> (tensor<2x2xi32>) {
+    // CHECK: vector.transfer_read
+    %1 = vector.transfer_read %t[%c0, %c0], %pad {in_bounds = [true, true]} : tensor<2x2xi32>, vector<2x2xi32>
+    // CHECK: vector.transfer_write
+    %2 = vector.transfer_write %1, %t[%c0, %c0] {in_bounds = [true, true], permutation_map = affine_map<(d0, d1) -> (d1, d0)>} : vector<2x2xi32>, tensor<2x2xi32>
+    scf.yield %2 : tensor<2x2xi32>
+  }
+  return %0 : tensor<2x2xi32>
+}
+
+// -----
+
+// Both transfers use the same permutation, so the read returns the written
+// vector.
+
+// CHECK-LABEL: func @hoist_same_permutation_transfer_pair(
+func.func @hoist_same_permutation_transfer_pair(%arg: tensor<2x2xi32>) -> tensor<2x2xi32> {
+  %lb = "test.foo"() : () -> (index)
+  %ub = "test.foo"() : () -> (index)
+  %step = "test.foo"() : () -> (index)
+  %c0 = arith.constant 0 : index
+  %pad = arith.constant 0 : i32
+
+  // CHECK: vector.transfer_read
+  // CHECK: scf.for {{.*}} -> (tensor<2x2xi32>, vector<2x2xi32>)
+  %0 = scf.for %iv = %lb to %ub step %step iter_args(%t = %arg) -> (tensor<2x2xi32>) {
+    %1 = vector.transfer_read %t[%c0, %c0], %pad {in_bounds = [true, true], permutation_map = affine_map<(d0, d1) -> (d1, d0)>} : tensor<2x2xi32>, vector<2x2xi32>
+    %2 = "test.foo"(%1) : (vector<2x2xi32>) -> (vector<2x2xi32>)
+    %3 = vector.transfer_write %2, %t[%c0, %c0] {in_bounds = [true, true], permutation_map = affine_map<(d0, d1) -> (d1, d0)>} : vector<2x2xi32>, tensor<2x2xi32>
+    scf.yield %3 : tensor<2x2xi32>
+  }
+  // CHECK: vector.transfer_write
+  return %0 : tensor<2x2xi32>
+}
