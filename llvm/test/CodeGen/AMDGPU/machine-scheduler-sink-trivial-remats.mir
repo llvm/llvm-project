@@ -14124,63 +14124,6 @@ body:             |
   ; GFX908-GCNTRACKERS-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR14]], [[S_LOAD_DWORDX2_IMM]], 480, 0, implicit $exec
   ; GFX908-GCNTRACKERS-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR15]], [[S_LOAD_DWORDX2_IMM]], 496, 0, implicit $exec
   ; GFX908-GCNTRACKERS-NEXT:   S_BRANCH %bb.1
-  ; CHECK-LABEL: name: remat_partially_live_reg
-  ; CHECK: bb.0:
-  ; CHECK-NEXT:   successors: %bb.2(0x40000000), %bb.1(0x40000000)
-  ; CHECK-NEXT:   liveins: $sgpr4_sgpr5
-  ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:sgpr_64 = COPY $sgpr4_sgpr5
-  ; CHECK-NEXT:   [[S_LOAD_DWORDX2_IMM:%[0-9]+]]:sreg_64_xexec_xnull = S_LOAD_DWORDX2_IMM [[COPY]], 0, 0
-  ; CHECK-NEXT:   undef [[V_MOV_B32_e32_:%[0-9]+]].sub0:vreg_64_align2 = V_MOV_B32_e32 0, implicit $exec
-  ; CHECK-NEXT:   [[V_MOV_B32_e32_:%[0-9]+]].sub1:vreg_64_align2 = V_MOV_B32_e32 1, implicit $exec
-  ; CHECK-NEXT:   GLOBAL_STORE_DWORDX2_SADDR [[V_MOV_B32_e32_]].sub0, [[V_MOV_B32_e32_]], [[S_LOAD_DWORDX2_IMM]], 0, 0, implicit $exec
-  ; CHECK-NEXT:   [[V_CMP_EQ_U32_e64_:%[0-9]+]]:sreg_64 = V_CMP_EQ_U32_e64 0, [[V_MOV_B32_e32_]].sub0, implicit $exec
-  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:sreg_64 = COPY $exec, implicit-def $exec
-  ; CHECK-NEXT:   [[S_AND_B64_:%[0-9]+]]:sreg_64 = S_AND_B64 [[COPY1]], [[V_CMP_EQ_U32_e64_]], implicit-def dead $scc
-  ; CHECK-NEXT:   $exec = S_MOV_B64_term [[S_AND_B64_]]
-  ; CHECK-NEXT:   S_CBRANCH_EXECZ %bb.1, implicit $exec
-  ; CHECK-NEXT:   S_BRANCH %bb.2
-  ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.1:
-  ; CHECK-NEXT:   $exec = S_OR_B64 $exec, [[COPY1]], implicit-def dead $scc
-  ; CHECK-NEXT:   S_ENDPGM 0
-  ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.2:
-  ; CHECK-NEXT:   successors: %bb.1(0x80000000)
-  ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_]].sub0, 0, 0, implicit $exec
-  ; CHECK-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR1:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_]].sub0, 16, 0, implicit $exec
-  ; CHECK-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR2:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_]].sub0, 32, 0, implicit $exec
-  ; CHECK-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR3:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_]].sub0, 48, 0, implicit $exec
-  ; CHECK-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR4:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_]].sub0, 64, 0, implicit $exec
-  ; CHECK-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR5:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_]].sub0, 80, 0, implicit $exec
-  ; CHECK-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR6:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_]].sub0, 96, 0, implicit $exec
-  ; CHECK-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR7:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_]].sub0, 112, 0, implicit $exec
-  ; CHECK-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR8:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_]].sub0, 128, 0, implicit $exec
-  ; CHECK-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR9:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_]].sub0, 144, 0, implicit $exec
-  ; CHECK-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR10:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_]].sub0, 160, 0, implicit $exec
-  ; CHECK-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR11:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_]].sub0, 176, 0, implicit $exec
-  ; CHECK-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR12:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_]].sub0, 192, 0, implicit $exec
-  ; CHECK-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR13:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_]].sub0, 208, 0, implicit $exec
-  ; CHECK-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR14:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_]].sub0, 224, 0, implicit $exec
-  ; CHECK-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR15:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_]].sub0, 240, 0, implicit $exec
-  ; CHECK-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR]], [[S_LOAD_DWORDX2_IMM]], 256, 0, implicit $exec
-  ; CHECK-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR1]], [[S_LOAD_DWORDX2_IMM]], 272, 0, implicit $exec
-  ; CHECK-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR2]], [[S_LOAD_DWORDX2_IMM]], 288, 0, implicit $exec
-  ; CHECK-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR3]], [[S_LOAD_DWORDX2_IMM]], 304, 0, implicit $exec
-  ; CHECK-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR4]], [[S_LOAD_DWORDX2_IMM]], 320, 0, implicit $exec
-  ; CHECK-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR5]], [[S_LOAD_DWORDX2_IMM]], 336, 0, implicit $exec
-  ; CHECK-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR6]], [[S_LOAD_DWORDX2_IMM]], 352, 0, implicit $exec
-  ; CHECK-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR7]], [[S_LOAD_DWORDX2_IMM]], 368, 0, implicit $exec
-  ; CHECK-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR8]], [[S_LOAD_DWORDX2_IMM]], 384, 0, implicit $exec
-  ; CHECK-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR9]], [[S_LOAD_DWORDX2_IMM]], 400, 0, implicit $exec
-  ; CHECK-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR10]], [[S_LOAD_DWORDX2_IMM]], 416, 0, implicit $exec
-  ; CHECK-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR11]], [[S_LOAD_DWORDX2_IMM]], 432, 0, implicit $exec
-  ; CHECK-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR12]], [[S_LOAD_DWORDX2_IMM]], 448, 0, implicit $exec
-  ; CHECK-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR13]], [[S_LOAD_DWORDX2_IMM]], 464, 0, implicit $exec
-  ; CHECK-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR14]], [[S_LOAD_DWORDX2_IMM]], 480, 0, implicit $exec
-  ; CHECK-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR15]], [[S_LOAD_DWORDX2_IMM]], 496, 0, implicit $exec
-  ; CHECK-NEXT:   S_BRANCH %bb.1
   bb.0:
     successors: %bb.2, %bb.1
     liveins: $sgpr4_sgpr5
