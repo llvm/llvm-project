@@ -327,9 +327,13 @@ public:
   void SetWasParsedFromObjectFile() {
     SetStateFlags(lldb::eSymtabStateParsedFromObjectFile);
   }
-  void SetSymbolFileAddedSymbols() {
-    SetStateFlags(lldb::eSymtabStateSymbolFileAddedSymbols);
-  }
+
+  /// Call this after a symbol file adds or changes symbols, see
+  /// SymbolFileCommon::GetSymtab(). Besides recording
+  /// lldb::eSymtabStateSymbolFileAddedSymbols, this discards the name indexes,
+  /// as symbols can be renamed in place, and cancels a pending Bloom filter
+  /// save: filters must describe only the symbols that loading produces.
+  void SetSymbolFileAddedSymbols();
 
 protected:
   typedef std::vector<Symbol> collection;
@@ -393,6 +397,9 @@ protected:
 
 private:
   void SetStateFlags(lldb::SymtabState state) { m_state.fetch_or(state); }
+
+  void ClearNameIndexes();
+
   UniqueCStringMap<uint32_t> &
   GetNameToSymbolIndexMap(lldb::FunctionNameType type) {
     auto map = m_name_to_symbol_indices.find(type);
