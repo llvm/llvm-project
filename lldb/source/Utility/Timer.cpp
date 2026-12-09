@@ -71,11 +71,17 @@ Timer::Category::Category(std::vector<std::string> path)
     : m_path(std::move(path)), m_name(llvm::join(m_path, ".")) {}
 
 Timer::Category &Timer::Category::Get(llvm::StringRef name) {
+  return Get(name, {});
+}
+
+Timer::Category &Timer::Category::Get(llvm::StringRef name,
+                                      llvm::ArrayRef<std::string> components) {
   std::vector<std::string> path;
   for (llvm::StringRef component : llvm::split(name, '.')) {
     assert(!component.empty() && "timer category name has empty component");
     path.push_back(component.str());
   }
+  llvm::append_range(path, components);
 
   auto categories = GetCategoryRegistry().Lock();
   std::unique_ptr<Category> &category = (*categories)[path];

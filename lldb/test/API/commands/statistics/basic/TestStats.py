@@ -471,12 +471,17 @@ class TestCase(TestBase):
         self.assertLessEqual(timer["averageTime"], timer["maxTime"])
         self.assertAlmostEqual(timer["totalTime"], timer["averageTime"] * 2)
 
+        # Every command is timed in the category "Command.<command words>".
+        timer = debug_stats["timers"]["Command"]["target"]["list"]
+        self.assertEqual(timer["count"], 2)
+
         # Resetting the statistics also resets the timers.
         self.dbg.ResetStatistics()
         debug_stats = self.get_stats()
         self.assertNotIn(
             "HandleCommand", debug_stats["timers"].get("CommandInterpreter", {})
         )
+        self.assertNotIn("target", debug_stats["timers"].get("Command", {}))
 
     def test_breakpoints(self):
         """Test "statistics dump"
