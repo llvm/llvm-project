@@ -1666,11 +1666,11 @@ define i32 @f(ptr %p) {
 ; CGSCC-NEXT:    ret i32 [[DOT]]
 ;
 entry:
-%q = getelementptr i8, ptr %p, i64 1
-%0 = call ptr @sink2(ptr %q)
-%isnull = icmp eq ptr %p, null
-%. = select i1 %isnull, i32 0, i32 1
-ret i32 %.
+  %q = getelementptr i8, ptr %p, i64 1
+  %0 = call ptr @sink2(ptr %q)
+  %isnull = icmp eq ptr %p, null
+  %. = select i1 %isnull, i32 0, i32 1
+  ret i32 %.
 }
 
 define i32 @main() {
