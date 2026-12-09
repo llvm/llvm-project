@@ -2252,6 +2252,7 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
   }
 
   // TODO: check the inverse predicate, to prove the condition is false.
+  // TODO: try supporting unsigned min/max
   if (isSignedMinMaxCmpKnownTrue(Pred, A, B, Info)) {
     if (!DebugCounter::shouldExecute(EliminatedCounter))
       return std::nullopt;
