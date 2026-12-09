@@ -10,7 +10,6 @@
 #define LLDB_TOOLS_LLDB_DAP_DAP_H
 
 #include "DAPForward.h"
-#include "DAPSessionManager.h"
 #include "ExceptionBreakpoint.h"
 #include "FunctionBreakpoint.h"
 #include "InstructionBreakpoint.h"
@@ -93,8 +92,6 @@ struct SessionOptions {
 using DAPTransport = lldb_private::transport::JSONTransport<ProtocolDescriptor>;
 
 struct DAP final : public DAPTransport::MessageHandler {
-  friend class DAPSessionManager;
-
   /// Path to the lldb-dap binary itself.
   static llvm::StringRef debug_adapter_path;
 
@@ -434,13 +431,6 @@ struct DAP final : public DAPTransport::MessageHandler {
   /// Perform complete DAP initialization for a new debugger.
   llvm::Error InitializeDebugger();
 
-  /// Perform complete DAP initialization by reusing an existing debugger and
-  /// target.
-  ///
-  /// \param[in] session
-  ///     A session consisting of an existing debugger and target.
-  llvm::Error InitializeDebugger(const protocol::DAPSession &session);
-
   /// Start event handling threads based on client capabilities.
   void StartEventThreads();
 
@@ -512,9 +502,7 @@ private:
   /// @{
   void ProgressEventThread(lldb::SBListener listener);
 
-  /// Event thread is a shared pointer in case we have a multiple
-  /// DAP instances sharing the same event thread.
-  std::shared_ptr<ManagedEventThread> event_thread_sp;
+  std::thread event_thread;
   std::thread progress_event_thread;
   /// @}
 
