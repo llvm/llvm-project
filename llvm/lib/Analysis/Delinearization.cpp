@@ -685,12 +685,14 @@ bool llvm::validateDelinearizationResult(ScalarEvolution &SE,
     const auto *AR = dyn_cast<SCEVAddRecExpr>(Subscript);
     if (!AR || !AR->isAffine() || !AR->hasNoSignedWrap())
       return false;
+    // This check determines how we calculate Min and Max below.
+    // TODO: Update the Min and Max logic below to support negative steps.
     if (!SE.isKnownPositive(AR->getStepRecurrence(SE)))
       return false;
     const Loop *L = AR->getLoop();
-    const SCEV *BTC = SE.getBackedgeTakenCount(L);
-    if (isa<SCEVCouldNotCompute>(BTC))
+    if (!SE.hasLoopInvariantBackedgeTakenCount(L))
       return false;
+    const SCEV *BTC = SE.getBackedgeTakenCount(L);
 
     const SCEV *Min = SE.getNoopOrSignExtend(AR->getStart(), WiderTy);
     const SCEV *Max =
@@ -712,22 +714,7 @@ bool llvm::validateDelinearizationResult(ScalarEvolution &SE,
         return true;
       }
     }
-
-    // Otherwise rewrite both sides with the conditions that dominate the loop,
-    // which brings the extent recovered from the access strides and the bound
-    // recovered from the latch into comparable form.
-    ScalarEvolution::LoopGuards Guards =
-        ScalarEvolution::LoopGuards::collectOnDemand(L, SE);
-    if (!SE.isKnownNonNegative(SE.applyLoopGuards(Min, Guards)))
-      return false;
-
-    const SCEV *GuardedMax = SE.applyLoopGuards(Max, Guards);
-    const SCEV *GuardedSize = SE.applyLoopGuards(Size, Guards);
-    if (SE.isKnownPredicate(ICmpInst::ICMP_SLT, GuardedMax, GuardedSize)) {
-      LLVM_DEBUG(dbgs() << "Range check via loop bounds: " << *GuardedMax
-                        << " <s " << *GuardedSize << "\n");
-      return true;
-    }
+    // TODO: Try with loop guards?
     return false;
   };
 
@@ -739,15 +726,18 @@ bool llvm::validateDelinearizationResult(ScalarEvolution &SE,
     // TODO: It may be better that delinearization itself unifies the types of
     // all elements in Sizes and Subscripts.
     Type *WiderTy = SE.getWiderType(Subscript->getType(), Size->getType());
-    const SCEV *ExtSubscript = SE.getNoopOrSignExtend(Subscript, WiderTy);
     const SCEV *ExtSize = SE.getNoopOrSignExtend(Size, WiderTy);
-
-    if (SE.isKnownNonNegative(ExtSubscript) &&
-        SE.isKnownPredicate(ICmpInst::ICMP_SLT, ExtSubscript, ExtSize))
-      continue;
+    const SCEV *ExtSubscript = SE.getNoopOrSignExtend(Subscript, WiderTy);
 
     // Try prooving by walking dominating conditions.
     if (isInRangeOverItsLoop(Subscript, ExtSize, WiderTy))
+      continue;
+
+    if (!SE.isKnownNonNegative(Subscript))
+      return false;
+
+    if (SE.isKnownNonNegative(ExtSubscript) &&
+        SE.isKnownPredicate(ICmpInst::ICMP_SLT, ExtSubscript, ExtSize))
       continue;
     LLVM_DEBUG(dbgs() << "Range check failed: " << *ExtSubscript << " <s "
                       << *ExtSize << "\n");
