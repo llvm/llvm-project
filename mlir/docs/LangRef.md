@@ -509,7 +509,9 @@ operation produces results and the operation returns, those results also have
 well-defined values. Execution then proceeds to the next operation in the block
 until the terminator operation at the end of the block is reached; the
 terminator determines the next continuation, if any. The determination of the
-next instruction to execute is the 'passing of control flow'.
+next instruction to execute is the 'passing of control flow'. A nested
+[region-exit terminator](#region-exit-terminators) may also leave the region
+by propagating a request to an ancestor receiver.
 
 In general, when control flow is passed to an operation, MLIR does not restrict
 when control flow enters or exits the regions contained in that operation.
@@ -519,13 +521,14 @@ represent possible continuations. Successors explicitly specify destination
 blocks, so control flow within the region can only pass to one of the specified
 successor blocks, as in a `branch` operation. When a terminator has no
 successors, it may pass 1) control back to the containing operation, as in a
-`return` operation, or 2) define that control flow does not continue, as in
-`ub.unreachable`. Terminators without successors therefore do not necessarily
-imply a return to the containing operation, the specific dialect operation
-determines the terminator's semantics. Blocks (other than the entry block) that
-are not listed as a successor of any terminator operation are defined to be
-unreachable and can be removed without affecting the semantics of the
-containing operation.
+`return` operation, 2) define that control flow does not continue, as in
+`ub.unreachable`, or 3) request that the containing operation propagate a region
+exit outward toward a specific ancestor. How the terminator identifies the
+target ancestor is defined by the dialect. Terminators without successors
+therefore do not necessarily imply a return to the containing operation. Blocks
+(other than the entry block) that are not listed as a successor of any terminator
+operation are defined to be unreachable and can be removed without affecting the
+semantics of the containing operation.
 
 Although control flow always enters a region through the entry block, control
 flow may exit a region through any block with an appropriate terminator. The
@@ -562,6 +565,116 @@ func.func @accelerator_compute(i64, i1) -> i64 { // An SSACFG region
 
 ^bb3:
   ...
+}
+```
+
+#### Region-Exit Terminators
+
+Ordinary region returns, such as `scf.yield`, return control to the immediately
+containing operation through `RegionBranchTerminatorOpInterface`.
+
+A terminator that implements `RegionExitTerminatorOpInterface` instead requests
+a region exit addressed to an ancestor `RegionExitReceiverOpInterface`.
+The terminator transfers control back only to its immediate
+parent operation; reaching the addressed ancestor requires each intermediate
+parent operation to collaborate by propagating the request outward. The way a
+terminator designates the ancestor is dialect-defined: it may be a builtin
+`token` operand, an integer count of region levels to exit, a named symbolic
+relationship to a parent operation, or another dialect-specific mechanism.
+
+A *propagation boundary* is a registered operation without the
+`PropagatesRegionExits` trait, including a receiver without that trait.
+Region exits cannot cross a propagation boundary.
+Registered propagators and receivers must also implement
+`RegionBranchOpInterface` so control-flow analyses can observe the propagated
+edges. The receiver's `RegionBranchOpInterface` verifier checks this requirement
+for the intermediate operations on each incoming exit path.
+
+The terminator operation's verifier checks target ancestry and that every
+intermediate operation is registered and carries `PropagatesRegionExits`. The
+receiver's `RegionBranchOpInterface` verifier checks `acceptsTerminator`, edge
+types, and agreement between exit targets and successor owners.
+The `RegionExitTerminatorOpInterface` verifier only checks `IsTerminator`;
+implementing the interface alone does not enforce target or path constraints.
+When computing possible control-flow paths, treat an unregistered operation as
+a potential propagator because its semantics are unknown. Registered operations
+without the trait remain propagation boundaries.
+
+The target set appended by a dynamic designator's `getPotentialTargets` must
+contain every possible target in every defined execution. Omitting a defined
+target makes control-flow analyses unsound. Dialects may exclude choices whose
+execution has undefined behavior.
+
+Receivers enumerate nested exit predecessors as branch points in
+`RegionBranchOpInterface::getAllRegionBranchPoints()`. Propagators enumerate
+only their immediate terminators; the addressed receiver accounts for nested
+incoming edges. Each `RegionSuccessor` identifies its destination owner, and
+`RegionBranchOpInterface::getSuccessorInputs(successor)` dispatches to that
+owner to query its input values.
+
+For example, a loop nested inside another loop can implement the receiver
+interface and carry the propagation trait simultaneously: it
+handles breaks whose token identifies itself, and propagates breaks whose token
+identifies an outer loop.
+
+Region-exit terminators may carry values to the receiver's continuation or to
+one of its region entries. For example, a break supplies a loop's result
+values, while a continue supplies loop-carried arguments at the body entry.
+The receiving op defines how terminator operands map to its results or region
+arguments. It may also ignore the operands entirely.
+A propagated exit yields values only to its addressed receiver; intermediate
+operations see no successor owned by them for that exit.
+
+Examples:
+
+```mlir
+// scf.yield is an ordinary region return, not a region-exit terminator.
+// It returns control only to its immediately enclosing operation.
+scf.if %cond {
+  scf.yield  // returns control to scf.if
+}
+```
+
+```mlir
+// Legend:
+//   [R]    = RegionExitReceiverOpInterface (receives/catches the break)
+//   [P]    = PropagatesRegionExits (passes the break request upward)
+//   [R][P] = both: handles breaks whose token identifies it, and propagates
+//            breaks whose token identifies an outer loop
+scf.loop token(%outer) {                    // [R][P]
+  scf.loop token(%inner) {                  // [R][P]
+    scf.if %cond1 {                         // [P]
+      // Requests a break of the inner loop.
+      scf.break [%inner]
+    }
+    scf.if %cond2 {                         // [P]
+      // Requests a break of the outer loop. The scf.if and inner scf.loop
+      // both propagate the request upward.
+      scf.break [%outer]
+    }
+    scf.if %cond3 {                         // [P]
+      // Requests re-entry into the inner loop.
+      scf.continue [%inner]
+    }
+    scf.continue [%inner]
+  }
+  scf.continue [%outer]
+}
+return
+```
+
+```mlir
+// A loop that yields a result value on early exit.
+// scf.break carries operands that become the loop's results. (scf.continue
+// would instead carry operands that become the next iteration's iter_args,
+// but this loop has none.)
+%result = scf.loop token(%loop) -> f32 {    // [R]
+  scf.if %found {                           // [P]
+    // %value becomes the loop result.
+    scf.break [%loop] %value : f32
+  }
+  // Re-enter the loop for the next iteration (no iter_args here).
+  scf.continue [%loop]
 }
 ```
 
