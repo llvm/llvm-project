@@ -22,6 +22,7 @@
 #include "MCTargetDesc/SPIRVBaseInfo.h"
 #include "MCTargetDesc/SPIRVMCTargetDesc.h"
 #include "SPIRV.h"
+#include "SPIRVMetadata.h"
 #include "SPIRVSubtarget.h"
 #include "SPIRVTargetMachine.h"
 #include "SPIRVUtils.h"
@@ -148,12 +149,10 @@ void SPIRVModuleAnalysisImpl::setBaseInfo(const Module &M) {
   MAI.Reqs.initAvailableCapabilities(*ST);
 
   // TODO: determine memory model and source language from the configuratoin.
-  if (auto MemModel = M.getNamedMetadata("spirv.MemoryModel")) {
-    auto MemMD = MemModel->getOperand(0);
-    MAI.Addr = static_cast<SPIRV::AddressingModel::AddressingModel>(
-        getMetadataUInt(MemMD, 0));
-    MAI.Mem =
-        static_cast<SPIRV::MemoryModel::MemoryModel>(getMetadataUInt(MemMD, 1));
+  if (auto MemModel = getSPIRVMemoryModel(M)) {
+    MAI.Addr =
+        static_cast<SPIRV::AddressingModel::AddressingModel>(MemModel->first);
+    MAI.Mem = static_cast<SPIRV::MemoryModel::MemoryModel>(MemModel->second);
   } else {
     // TODO: Add support for VulkanMemoryModel.
     MAI.Mem = ST->isShader() ? SPIRV::MemoryModel::GLSL450
@@ -195,7 +194,7 @@ void SPIRVModuleAnalysisImpl::setBaseInfo(const Module &M) {
         MAI.SrcLang = SPIRV::SourceLanguage::CPP_for_OpenCL;
         MAI.SrcLangVersion = CxxVer;
       } else {
-        report_fatal_error(
+        M.getContext().emitError(
             "opencl cxx version is not compatible with opencl c version!");
       }
     }
@@ -2805,6 +2804,33 @@ void addInstrRequirements(const MachineInstr &MI,
           false);
     Reqs.addExtension(SPIRV::Extension::SPV_INTEL_ternary_bitwise_function);
     Reqs.addCapability(SPIRV::Capability::TernaryBitwiseFunctionINTEL);
+    break;
+  }
+  case SPIRV::OpFSigmoidINTEL: {
+    if (!ST.canUseExtension(SPIRV::Extension::SPV_INTEL_sigmoid)) {
+      reportUnsupported(MI, "OpFSigmoidINTEL instruction requires the "
+                            "following SPIR-V extension: SPV_INTEL_sigmoid");
+      break;
+    }
+    const MachineRegisterInfo &MRI = MI.getMF()->getRegInfo();
+    SPIRVTypeInst TypeDef = MRI.getVRegDef(MI.getOperand(1).getReg());
+    if (ST.getSPIRVGlobalRegistry()->getSPIRVTypeForVReg(
+            MI.getOperand(2).getReg(), MI.getMF()) != TypeDef) {
+      reportUnsupported(MI, "OpFSigmoidINTEL requires the operand type to be "
+                            "the same as the result type");
+      break;
+    }
+    if (isVectorType(TypeDef))
+      TypeDef = MRI.getVRegDef(TypeDef->getOperand(1).getReg());
+    if (TypeDef->getOpcode() != SPIRV::OpTypeFloat || isBFloat16Type(TypeDef) ||
+        !is_contained({16, 32}, TypeDef->getOperand(1).getImm())) {
+      reportUnsupported(
+          MI, "OpFSigmoidINTEL requires a scalar or vector of "
+              "16-bit or 32-bit floating-point type (excluding bfloat16)");
+      break;
+    }
+    Reqs.addExtension(SPIRV::Extension::SPV_INTEL_sigmoid);
+    Reqs.addCapability(SPIRV::Capability::SigmoidINTEL);
     break;
   }
   case SPIRV::OpCopyMemorySized: {

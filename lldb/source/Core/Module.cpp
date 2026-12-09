@@ -1582,8 +1582,7 @@ void Module::AddPrefixMapSearchDir(FileSpec dir) {
   m_prefix_map_search_dirs.insert(dir.GetPath());
 }
 
-void Module::LoadCompilationPrefixMap(const FileSpec &dir,
-                                      PathMappingList &mappings) {
+void Module::LoadCompilationPrefixMap(FileSpec dir, PathMappingList &mappings) {
   Log *log = GetLog(LLDBLog::Object | LLDBLog::Modules);
   llvm::vfs::FileSystem &vfs = *llvm::vfs::getRealFileSystem();
   std::optional<std::string> map_path = llvm::vfs::findFileInParentDirectories(
@@ -1608,7 +1607,8 @@ void Module::LoadCompilationPrefixMap(const FileSpec &dir,
   if (llvm::json::Object *obj = val->getAsObject())
     for (const llvm::json::Object::value_type &kv : *obj)
       if (std::optional<llvm::StringRef> to = kv.second.getAsString()) {
-        LLDB_LOG(log, "applying prefix map: '{0}' -> '{1}'", kv.first, *to);
+        LLDB_LOG(log, "applying prefix map from {0}: '{1}' -> '{2}'", *map_path,
+                 kv.first, *to);
         mappings.AppendUnique(kv.first.str(), to->str(), /*notify=*/false);
       }
 }

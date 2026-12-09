@@ -25,8 +25,14 @@ namespace LIBC_NAMESPACE_DECL {
 LLVM_LIBC_FUNCTION(int, prctl, (int option, ...)) {
   va_list vargs;
   va_start(vargs, option);
-  // Try to consume (and pass to the syscall) the maximum possible number of
-  // arguments, even though for some "option" values only few will be provided.
+  // Read all four optional arguments and pass them to the syscall. Reading
+  // arguments the caller did not pass is undefined behavior
+  // (https://libc.llvm.org/dev/undefined_behavior.html#prctl-with-fewer-optional-arguments-than-it-reads),
+  // but doing so avoids a per-option
+  // argument table that would have to track kernel options, including future
+  // additions. This also matches glibc and musl. The kernel may receive garbage
+  // for missing arguments, and many options reject nonzero unused arguments, so
+  // callers should pass explicit zeros.
   unsigned long arg2 = va_arg(vargs, unsigned long);
   unsigned long arg3 = va_arg(vargs, unsigned long);
   unsigned long arg4 = va_arg(vargs, unsigned long);

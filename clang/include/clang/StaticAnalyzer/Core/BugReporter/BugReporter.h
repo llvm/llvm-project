@@ -331,9 +331,6 @@ protected:
   /// interesting points in the path.
   VisitorList Callbacks;
 
-  /// Used for ensuring the visitors are only added once.
-  llvm::FoldingSet<BugReporterVisitor> CallbacksSet;
-
   /// When set, this flag disables all callstack pruning from a diagnostic
   /// path.  This is useful for some reports that want maximum fidelty
   /// when reporting an issue.

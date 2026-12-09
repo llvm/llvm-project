@@ -931,8 +931,7 @@ public:
   /// Search \a dir and then its parent directories for
   /// \c compilation-prefix-map.json, and append the mappings of the first one
   /// found to \a mappings.
-  static void LoadCompilationPrefixMap(const FileSpec &dir,
-                                       PathMappingList &mappings);
+  static void LoadCompilationPrefixMap(FileSpec dir, PathMappingList &mappings);
 
   /// Update the ArchSpec to a more specific variant.
   bool MergeArchitecture(const ArchSpec &arch_spec);

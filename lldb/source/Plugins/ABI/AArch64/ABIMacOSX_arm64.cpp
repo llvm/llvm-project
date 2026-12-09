@@ -643,7 +643,7 @@ ValueObjectSP ABIMacOSX_arm64::GetReturnValueObjectImpl(
                           exe_ctx.GetProcessRef().GetAddressByteSize());
 
                       return_valobj_sp = ValueObjectConstResult::Create(
-                          &thread, return_compiler_type, ConstString(""), data);
+                          &thread, return_compiler_type, "", data);
                       return return_valobj_sp;
                     }
                   }
@@ -715,7 +715,7 @@ ValueObjectSP ABIMacOSX_arm64::GetReturnValueObjectImpl(
 
     if (success)
       return_valobj_sp = ValueObjectConstResult::Create(
-          thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+          thread.GetStackFrameAtIndex(0).get(), value, "");
   } else if (type_flags & eTypeIsVector) {
     if (*byte_size > 0) {
 
@@ -736,7 +736,7 @@ ValueObjectSP ABIMacOSX_arm64::GetReturnValueObjectImpl(
                                  byte_order,
                                  exe_ctx.GetProcessRef().GetAddressByteSize());
               return_valobj_sp = ValueObjectConstResult::Create(
-                  &thread, return_compiler_type, ConstString(""), data);
+                  &thread, return_compiler_type, "", data);
             }
           }
         }
@@ -752,7 +752,7 @@ ValueObjectSP ABIMacOSX_arm64::GetReturnValueObjectImpl(
             exe_ctx, reg_ctx, return_compiler_type, is_return_value, NGRN, NSRN,
             data)) {
       return_valobj_sp = ValueObjectConstResult::Create(
-          &thread, return_compiler_type, ConstString(""), data);
+          &thread, return_compiler_type, "", data);
     }
   }
   return return_valobj_sp;

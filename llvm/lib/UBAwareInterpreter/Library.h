@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_TOOLS_LLUBI_LIBRARY_H
-#define LLVM_TOOLS_LLUBI_LIBRARY_H
+#ifndef LLVM_LIB_UBAWAREINTERPRETER_LIBRARY_H
+#define LLVM_LIB_UBAWAREINTERPRETER_LIBRARY_H
 
 #include "ExecutorBase.h"
 #include "llvm/UBAwareInterpreter/Context.h"
@@ -56,4 +56,4 @@ public:
 
 } // namespace llvm::ubi
 
-#endif // LLVM_TOOLS_LLUBI_LIBRARY_H
+#endif // LLVM_LIB_UBAWAREINTERPRETER_LIBRARY_H

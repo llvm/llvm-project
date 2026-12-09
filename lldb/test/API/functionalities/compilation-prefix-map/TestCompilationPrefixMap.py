@@ -41,4 +41,4 @@ class TestCompilationPrefixMap(TestBase):
 
 
 #       CHECK: found compilation-prefix-map.json
-#       CHECK: applying prefix map: '/fake/srcdir'
+#       CHECK: applying prefix map from {{.*}}compilation-prefix-map.json: '/fake/srcdir'
