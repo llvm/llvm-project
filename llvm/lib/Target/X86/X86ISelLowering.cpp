@@ -13260,9 +13260,9 @@ static SDValue lowerShuffleAsElementInsertion(
       if (!IsV1Zeroable && !(IsV1Constant && V2Index == 0))
         return SDValue();
 
-      // Zero-extend directly to i32.
+      // Zero-extend directly to i32. FREEZE V2S in case of UNDEF/POISON.
       ExtVT = MVT::getVectorVT(MVT::i32, ExtVT.getSizeInBits() / 32);
-      V2S = DAG.getNode(ISD::ZERO_EXTEND, DL, MVT::i32, V2S);
+      V2S = DAG.getNode(ISD::ZERO_EXTEND, DL, MVT::i32, DAG.getFreeze(V2S));
 
       // If we're inserting into a constant, mask off the inserted index
       // and OR with the zero-extended scalar.
