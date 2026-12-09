@@ -13,6 +13,7 @@
 #include "mlir/IR/OpDefinition.h"
 #include "mlir/IR/Operation.h"
 #include "mlir/IR/Region.h"
+#include "mlir/IR/RegionExitInterfaces.h"
 #include "mlir/Interfaces/CallInterfaces.h"
 #include "mlir/Interfaces/ControlFlowInterfaces.h"
 #include "mlir/Support/LLVM.h"
@@ -318,13 +319,19 @@ void AbstractDenseForwardDataFlowAnalysis::visitRegionBranchOperation(
     //   before the parent.
     // In the latter case, just perform the join as it isn't the control flow
     // affected by the region.
-    std::optional<unsigned> regionFrom =
-        op == branch ? std::optional<unsigned>()
-                     : op->getBlock()->getParent()->getRegionNumber();
+    std::optional<unsigned> regionFrom;
+    bool isRegionPredecessor = op != branch && branch->isProperAncestor(op);
+    if (isRegionPredecessor) {
+      // A region predecessor may be immediate or nested several regions deep.
+      // Index the region of the receiving branch in either case.
+      regionFrom = getAncestorRegionContaining(op, branch)->getRegionNumber();
+    }
     LDBG() << "      regionFrom: "
            << (regionFrom ? std::to_string(*regionFrom) : "parent");
 
     if (point->isBlockStart()) {
+      assert(branch->isAncestor(op) &&
+             "expected a predecessor of the receiving branch");
       unsigned regionTo = point->getBlock()->getParent()->getRegionNumber();
       LDBG() << "      Point is block start, regionTo: " << regionTo;
       LDBG() << "      Calling visitRegionBranchControlFlowTransfer with "
@@ -338,7 +345,7 @@ void AbstractDenseForwardDataFlowAnalysis::visitRegionBranchOperation(
                 "region or op itself";
       // Only need to call the arc transfer when the predecessor is the region
       // or the op itself, not the previous op.
-      if (op->getParentOp() == branch || op == branch) {
+      if (isRegionPredecessor || op == branch) {
         LDBG() << "      Predecessor is region or op itself, calling "
                   "visitRegionBranchControlFlowTransfer";
         visitRegionBranchControlFlowTransfer(
@@ -636,6 +643,7 @@ void AbstractDenseBackwardDataFlowAnalysis::visitRegionBranchOperation(
   branch.getSuccessorRegions(branchPoint, successors);
   LDBG() << "  Processing " << successors.size() << " successor regions";
   for (const RegionSuccessor &successor : successors) {
+    auto successorOwner = cast<RegionBranchOpInterface>(successor.getOwner());
     const AbstractDenseLattice *after;
     if (successor.isOperation()) {
       LDBG() << "    Successor is operation";
@@ -643,7 +651,7 @@ void AbstractDenseBackwardDataFlowAnalysis::visitRegionBranchOperation(
                             getProgramPointAfter(successor.getSuccessorOp()));
     } else if (successor.getSuccessor()->empty()) {
       LDBG() << "    Successor is empty region";
-      after = getLatticeFor(point, getProgramPointAfter(branch));
+      after = getLatticeFor(point, getProgramPointAfter(successorOwner));
     } else {
       Region *successorRegion = successor.getSuccessor();
       assert(!successorRegion->empty() && "unexpected empty successor region");
@@ -662,7 +670,7 @@ void AbstractDenseBackwardDataFlowAnalysis::visitRegionBranchOperation(
     }
     LDBG() << "    After state: " << *after;
 
-    visitRegionBranchControlFlowTransfer(branch, branchPoint, successor, *after,
-                                         before);
+    visitRegionBranchControlFlowTransfer(successorOwner, branchPoint, successor,
+                                         *after, before);
   }
 }

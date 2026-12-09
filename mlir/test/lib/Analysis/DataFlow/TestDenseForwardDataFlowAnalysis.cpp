@@ -200,6 +200,19 @@ void LastModifiedAnalysis::visitRegionBranchControlFlowTransfer(
     RegionBranchOpInterface branch, std::optional<unsigned> regionFrom,
     std::optional<unsigned> regionTo, const LastModification &before,
     LastModification *after) {
+  if (branch->hasAttr("test.print_region_transfers")) {
+    llvm::outs() << "Region transfer: " << branch->getName() << " from ";
+    if (regionFrom)
+      llvm::outs() << *regionFrom;
+    else
+      llvm::outs() << "parent";
+    llvm::outs() << " to ";
+    if (regionTo)
+      llvm::outs() << *regionTo;
+    else
+      llvm::outs() << "parent";
+    llvm::outs() << "\n";
+  }
   auto defaultHandling = [&]() {
     AbstractDenseForwardDataFlowAnalysis::visitRegionBranchControlFlowTransfer(
         branch, regionFrom, regionTo, before, after);
