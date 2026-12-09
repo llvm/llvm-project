@@ -1,4 +1,5 @@
 // RUN: %clang_cc1 %s -triple %itanium_abi_triple -fcxx-exceptions -fms-compatibility -emit-llvm -o - | FileCheck %s
+// RUN: %if cir-enabled %{ %clang_cc1 %s -triple %itanium_abi_triple -fcxx-exceptions -fms-compatibility -fclangir -emit-llvm -o - | FileCheck %s %}
 
 extern "C" {
   void f();
