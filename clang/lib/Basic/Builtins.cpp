@@ -293,6 +293,13 @@ static uint32_t hashBuiltinName(StringRef Name) {
   return static_cast<uint32_t>(llvm::xxh3_64bits(Name));
 }
 
+/// Is this a `__builtin___*_chk` builtin, which is only available on targets
+/// whose libc provides the `_chk` functions?
+static bool isFortifyChkBuiltin(const Builtin::InfosShard &Shard,
+                                const Builtin::Info &I) {
+  return strchr((*Shard.Strings)[I.Offsets.Attributes].data(), 'k') != nullptr;
+}
+
 Builtin::TargetBuiltins::TargetBuiltins(const TargetInfo &Target,
                                         const TargetInfo *AuxTarget) {
   llvm::append_range(Shards, TargetIndependentShards);
@@ -312,12 +319,15 @@ Builtin::TargetBuiltins::TargetBuiltins(const TargetInfo &Target,
   size_t NumSlots = llvm::PowerOf2Ceil(NumNames * 2);
   Slots = std::make_unique<uint64_t[]>(NumSlots);
   Mask = NumSlots - 1;
+  HasFortifyChkFunctions = Target.hasFortifyChkFunctions();
   unsigned ID = 0;
   SmallString<256> NameBuf;
   for (const InfosShard &Shard : Shards) {
     for (const Info &I : Shard.Infos) {
-      // Skip the "not a builtin" entry.
-      if (ID != NotBuiltin) {
+      // Skip the "not a builtin" entry, and the fortified `_chk` builtins if
+      // the target doesn't provide them.
+      if (ID != NotBuiltin &&
+          (HasFortifyChkFunctions || !isFortifyChkBuiltin(Shard, I))) {
         uint32_t Hash = hashBuiltinName(getBuiltinNameInto(Shard, I, NameBuf));
         size_t Slot = Hash & Mask;
         while (Slots[Slot])
@@ -409,7 +419,8 @@ void Builtin::Context::forEachBuiltinName(
   // Skip the "not a builtin" entry.
   for (const auto &Shard : TargetIndependentShards)
     for (const auto &I : Shard.Infos.drop_front())
-      if (builtinIsSupported(*Shard.Strings, I, LangOpts))
+      if (builtinIsSupported(*Shard.Strings, I, LangOpts) &&
+          (Builtins->hasFortifyChkFunctions() || !isFortifyChkBuiltin(Shard, I)))
         Fn(getBuiltinNameInto(Shard, I, NameBuf));
   for (const auto &Shard : Builtins->getTargetShards())
     for (const auto &I : Shard.Infos)

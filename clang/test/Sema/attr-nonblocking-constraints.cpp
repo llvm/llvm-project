@@ -330,6 +330,8 @@ void nb19() [[clang::nonblocking]] {
 }
 
 // Fortified builtins, as used by _FORTIFY_SOURCE wrappers
+// AIX does not provide the __builtin___*_chk builtins.
+#ifndef _AIX
 void nb19a(char *dst, const char *src, __SIZE_TYPE__ n, __builtin_va_list ap) [[clang::nonblocking]] {
 	__builtin___memcpy_chk(dst, src, n, __builtin_object_size(dst, 0));
 	__builtin___memset_chk(dst, 0, n, __builtin_object_size(dst, 0));
@@ -342,6 +344,7 @@ void nb19a(char *dst, const char *src, __SIZE_TYPE__ n, __builtin_va_list ap) [[
 	__builtin___vsnprintf_chk(dst, n, 0, __builtin_object_size(dst, 0), "%s", ap); // expected-warning {{function with 'nonblocking' attribute must not call non-'nonblocking' function '__builtin___vsnprintf_chk'}}
 	__builtin___vsprintf_chk(dst, 0, __builtin_object_size(dst, 0), "%s", ap); // expected-warning {{function with 'nonblocking' attribute must not call non-'nonblocking' function '__builtin___vsprintf_chk'}}
 }
+#endif
 
 // Function try-block
 void catches() try {} catch (...) {} // expected-note {{function cannot be inferred 'nonblocking' because it throws or catches exceptions}}

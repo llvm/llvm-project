@@ -123,6 +123,8 @@ int main(void) {
   V(snprintf, (s0, n, "%s", s1));
 
   // Object size checking
+  // AIX does not provide the __builtin___*_chk builtins.
+#ifndef _AIX
   V(__memset_chk, (s0, 0, sizeof s0, n));
   V(__memcpy_chk, (s0, s1, sizeof s0, n));
   V(__memmove_chk, (s0, s1, sizeof s0, n));
@@ -131,6 +133,7 @@ int main(void) {
   V(__strcpy_chk, (s0, s1, n));
   s0[0] = 0;
   V(__strcat_chk, (s0, s1, n));
+#endif
   P(object_size, (s0, 0));
   P(object_size, (s0, 1));
   P(object_size, (s0, 2));

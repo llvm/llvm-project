@@ -193,7 +193,10 @@ char *pointer1;
 void *pointer2;
 void noCrashTest(void) {
   if (!*pointer1) {
+// AIX does not provide the __builtin___*_chk builtins.
+#ifndef _AIX
     __builtin___memcpy_chk(pointer2, pointer1, 0, 0); // no-crash
+#endif
   }
 }
 
