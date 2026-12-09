@@ -35,10 +35,8 @@
 #include "clang/Basic/TargetInfo.h"
 #include "clang/CIR/CIRDataLayoutSpec.h"
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
-#include "clang/CIR/Dialect/Passes.h"
 #include "clang/CIR/InitAllDialects.h"
 #include "clang/CIR/LowerToLLVM.h"
-#include "clang/CIR/MissingFeatures.h"
 
 namespace cir {
 namespace direct {
@@ -113,9 +111,9 @@ llvm::LogicalResult prepareCIRModuleDataLayout(mlir::ModuleOp mod,
   context->loadDialect<mlir::DLTIDialect, mlir::LLVM::LLVMDialect,
                        mlir::omp::OpenMPDialect>();
 
-  cir::setMLIRDataLayout(mod, llvm::DataLayout(layoutString),
-                         targetInfo->getBitIntMaxAlign(),
-                         targetInfo->getMaxVectorAlign());
+  cir::setMLIRDataLayout(
+      mod, llvm::DataLayout(layoutString), targetInfo->getBitIntMaxAlign(),
+      targetInfo->getMaxVectorAlign(), cir::usesRelativeVTables(mod));
 
   return llvm::success();
 }

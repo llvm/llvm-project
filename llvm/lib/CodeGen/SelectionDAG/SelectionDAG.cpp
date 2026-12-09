@@ -5942,6 +5942,8 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
            isGuaranteedNotToBeUndefOrPoison(Op.getOperand(0), DemandedElts,
                                             Kind, Depth + 1);
 
+  case ISD::ABS:
+  case ISD::ABS_MIN_POISON:
   case ISD::BSWAP:
   case ISD::CTPOP:
   case ISD::BITREVERSE:
@@ -6239,6 +6241,19 @@ bool SelectionDAG::canCreateUndefOrPoison(SDValue Op, const APInt &DemandedElts,
 
   case ISD::VECTOR_COMPRESS:
     return false;
+
+  case ISD::VECREDUCE_AND:
+  case ISD::VECREDUCE_OR:
+  case ISD::VECREDUCE_XOR:
+  case ISD::VECREDUCE_SMIN:
+  case ISD::VECREDUCE_SMAX:
+  case ISD::VECREDUCE_UMIN:
+  case ISD::VECREDUCE_UMAX:
+    // If the result type is wider than the element type, the top bits are
+    // undef.
+    return includesUndef(Kind) &&
+           Op.getScalarValueSizeInBits() >
+               Op.getOperand(0).getScalarValueSizeInBits();
 
   default:
     // Allow the target to implement this method for its nodes.
@@ -13587,12 +13602,17 @@ void SelectionDAG::ReplaceAllUsesWith(SDNode *From, const SDValue *To) {
 /// ReplaceAllUsesOfValueWith - Replace any uses of From with To, leaving
 /// uses of other values produced by From.getNode() alone.  The Deleted
 /// vector is handled the same way as for ReplaceAllUsesWith.
-void SelectionDAG::ReplaceAllUsesOfValueWith(SDValue From, SDValue To){
+void SelectionDAG::ReplaceAllUsesOfValueWith(SDValue From, SDValue To) {
+  ReplaceAllOtherUsesOfValueWith(From, To, nullptr);
+}
+
+void SelectionDAG::ReplaceAllOtherUsesOfValueWith(SDValue From, SDValue To,
+                                                  SDNode *SkipUser) {
   // Handle the really simple, really trivial case efficiently.
   if (From == To) return;
 
   // Handle the simple, trivial, case efficiently.
-  if (From.getNode()->getNumValues() == 1) {
+  if (!SkipUser && From.getNode()->getNumValues() == 1) {
     ReplaceAllUsesWith(From, To);
     return;
   }
@@ -13608,6 +13628,10 @@ void SelectionDAG::ReplaceAllUsesOfValueWith(SDValue From, SDValue To){
   RAUWUpdateListener Listener(*this, UI, UE);
   while (UI != UE) {
     SDNode *User = UI->getUser();
+    if (User == SkipUser) {
+      ++UI;
+      continue;
+    }
     bool UserRemovedFromCSEMaps = false;
 
     // A user can appear in a use list multiple times, and when this
@@ -13979,8 +14003,9 @@ SDValue SelectionDAG::makeEquivalentMemoryOrdering(SDValue OldChain,
 
   SDValue TokenFactor = getNode(ISD::TokenFactor, SDLoc(OldChain), MVT::Other,
                                 OldChain, NewMemOpChain);
-  ReplaceAllUsesOfValueWith(OldChain, TokenFactor);
-  UpdateNodeOperands(TokenFactor.getNode(), OldChain, NewMemOpChain);
+  // Leave the TokenFactor's own operand unchanged. Temporarily making it
+  // self-referential can collide with an existing node during recursive CSE.
+  ReplaceAllOtherUsesOfValueWith(OldChain, TokenFactor, TokenFactor.getNode());
   return TokenFactor;
 }
 

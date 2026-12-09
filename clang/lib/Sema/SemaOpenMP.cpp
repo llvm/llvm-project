@@ -6684,7 +6684,7 @@ public:
       std::string Name = FD->getNameInfo().getAsString();
       IsOpenMPAPI = Name.find("omp_") == 0;
     }
-    TeamsLoopCanBeParallelFor =
+    TeamsLoopCanBeParallelFor &=
         IsOpenMPAPI || SemaRef.getLangOpts().OpenMPNoNestedParallelism;
     if (!TeamsLoopCanBeParallelFor)
       return;
@@ -12062,7 +12062,8 @@ StmtResult SemaOpenMP::ActOnOpenMPTeamsGenericLoopDirective(
   DSAStack->setParentTeamsRegionLoc(StartLoc);
 
   return OMPTeamsGenericLoopDirective::Create(
-      getASTContext(), StartLoc, EndLoc, NestedLoopCount, Clauses, AStmt, B);
+      getASTContext(), StartLoc, EndLoc, NestedLoopCount, Clauses, AStmt, B,
+      teamsLoopCanBeParallelFor(AStmt, SemaRef));
 }
 
 StmtResult SemaOpenMP::ActOnOpenMPTargetTeamsGenericLoopDirective(
@@ -20835,7 +20836,8 @@ static bool isValidInteropVariable(Sema &SemaRef, Expr *InteropVarExpr,
   if (SemaRef.LookupName(Result, SemaRef.getCurScope())) {
     NamedDecl *ND = Result.getFoundDecl();
     if (const auto *TD = dyn_cast<TypeDecl>(ND)) {
-      InteropType = QualType(TD->getTypeForDecl(), 0);
+      InteropType = SemaRef.Context.getTypeDeclType(
+          ElaboratedTypeKeyword::None, /*Qualifier=*/std::nullopt, TD);
     } else {
       HasError = true;
     }
@@ -26553,7 +26555,8 @@ OMPClause *SemaOpenMP::ActOnOpenMPNumTeamsClause(
   if (VarList.empty())
     return nullptr;
 
-  for (Expr *ValExpr : VarList) {
+  SmallVector<Expr *, 3> Vars(VarList.begin(), VarList.end());
+  for (Expr *&ValExpr : Vars) {
     // OpenMP [teams Construct, Restrictions]
     // The num_teams expression must evaluate to a positive integer value.
     if (!isNonNegativeIntegerValue(ValExpr, SemaRef, OMPC_num_teams,
@@ -26577,7 +26580,7 @@ OMPClause *SemaOpenMP::ActOnOpenMPNumTeamsClause(
 
   if (Modifier == OMPC_NUMTEAMS_dims) {
     ExprResult Res = ActOnOpenMPDimsModifier(
-        OMPC_num_teams, Modifier, ModifierExpr, ModifierLoc, VarList, EndLoc);
+        OMPC_num_teams, Modifier, ModifierExpr, ModifierLoc, Vars, EndLoc);
     if (Res.isInvalid())
       return nullptr;
     ModifierExpr = Res.get();
@@ -26600,7 +26603,7 @@ OMPClause *SemaOpenMP::ActOnOpenMPNumTeamsClause(
 
     // OpenMP 5.2: Validate lower-bound is less than or equal to upper-bound.
     Expr *LowerBound = ModifierExpr;
-    Expr *UpperBound = VarList[0];
+    Expr *UpperBound = Vars[0];
 
     // Check if both are compile-time constants for validation.
     if (!LowerBound->isValueDependent() && !UpperBound->isValueDependent() &&
@@ -26627,16 +26630,14 @@ OMPClause *SemaOpenMP::ActOnOpenMPNumTeamsClause(
       DKind, OMPC_num_teams, getLangOpts().getOpenMPVersion());
   if (CaptureRegion == OMPD_unknown || SemaRef.CurContext->isDependentContext())
     return OMPNumTeamsClause::Create(getASTContext(), CaptureRegion, StartLoc,
-                                     LParenLoc, EndLoc, VarList, Modifier,
+                                     LParenLoc, EndLoc, Vars, Modifier,
                                      ModifierExpr, ModifierLoc,
                                      /*PreInit=*/nullptr);
 
   llvm::MapVector<const Expr *, DeclRefExpr *> Captures;
-  SmallVector<Expr *, 3> Vars;
-  for (Expr *ValExpr : VarList) {
+  for (Expr *&ValExpr : Vars) {
     ValExpr = SemaRef.MakeFullExpr(ValExpr).get();
     ValExpr = tryBuildCapture(SemaRef, ValExpr, Captures).get();
-    Vars.push_back(ValExpr);
   }
 
   if (ModifierExpr) {
@@ -26657,7 +26658,8 @@ OMPClause *SemaOpenMP::ActOnOpenMPThreadLimitClause(
   if (VarList.empty())
     return nullptr;
 
-  for (Expr *ValExpr : VarList) {
+  SmallVector<Expr *, 3> Vars(VarList.begin(), VarList.end());
+  for (Expr *&ValExpr : Vars) {
     // OpenMP [teams Constrcut, Restrictions]
     // The thread_limit expression must evaluate to a positive integer value.
     if (!isNonNegativeIntegerValue(ValExpr, SemaRef, OMPC_thread_limit,
@@ -26666,9 +26668,8 @@ OMPClause *SemaOpenMP::ActOnOpenMPThreadLimitClause(
   }
 
   if (Modifier == OMPC_THREADLIMIT_dims) {
-    ExprResult Res =
-        ActOnOpenMPDimsModifier(OMPC_thread_limit, Modifier, ModifierExpr,
-                                ModifierLoc, VarList, EndLoc);
+    ExprResult Res = ActOnOpenMPDimsModifier(
+        OMPC_thread_limit, Modifier, ModifierExpr, ModifierLoc, Vars, EndLoc);
     if (Res.isInvalid())
       return nullptr;
     ModifierExpr = Res.get();
@@ -26679,16 +26680,14 @@ OMPClause *SemaOpenMP::ActOnOpenMPThreadLimitClause(
       DKind, OMPC_thread_limit, getLangOpts().getOpenMPVersion());
   if (CaptureRegion == OMPD_unknown || SemaRef.CurContext->isDependentContext())
     return OMPThreadLimitClause::Create(getASTContext(), CaptureRegion,
-                                        StartLoc, LParenLoc, EndLoc, VarList,
+                                        StartLoc, LParenLoc, EndLoc, Vars,
                                         Modifier, ModifierExpr, ModifierLoc,
                                         /*PreInit=*/nullptr);
 
   llvm::MapVector<const Expr *, DeclRefExpr *> Captures;
-  SmallVector<Expr *, 3> Vars;
-  for (Expr *ValExpr : VarList) {
+  for (Expr *&ValExpr : Vars) {
     ValExpr = SemaRef.MakeFullExpr(ValExpr).get();
     ValExpr = tryBuildCapture(SemaRef, ValExpr, Captures).get();
-    Vars.push_back(ValExpr);
   }
 
   if (ModifierExpr) {

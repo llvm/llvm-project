@@ -165,11 +165,14 @@ add_header_library(
   HDRS
     sched_getaffinity.h
   DEPENDS
+    libc.hdr.errno_macros
     libc.hdr.types.pid_t
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.limits
     libc.src.__support.CPP.span
     libc.src.__support.OSUtil.osutil
-    libc.src.__support.common
     libc.src.__support.error_or
+    libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.include.sys_syscall
 )
@@ -220,11 +223,14 @@ add_header_library(
   HDRS
     sched_setaffinity.h
   DEPENDS
+    libc.hdr.errno_macros
     libc.hdr.types.pid_t
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.limits
     libc.src.__support.CPP.span
     libc.src.__support.OSUtil.osutil
-    libc.src.__support.common
     libc.src.__support.error_or
+    libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.include.sys_syscall
 )
@@ -2280,6 +2286,40 @@ add_header_library(
 )
 
 add_header_library(
+  preadv
+  HDRS
+    preadv.h
+  DEPENDS
+    libc.hdr.stdint_proxy
+    libc.hdr.types.off_t
+    libc.hdr.types.ssize_t
+    libc.hdr.types.struct_iovec
+    libc.include.sys_syscall
+    libc.src.__support.CPP.bit
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  pwritev
+  HDRS
+    pwritev.h
+  DEPENDS
+    libc.hdr.stdint_proxy
+    libc.hdr.types.off_t
+    libc.hdr.types.ssize_t
+    libc.hdr.types.struct_iovec
+    libc.include.sys_syscall
+    libc.src.__support.CPP.bit
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
   pwrite
   HDRS
     pwrite.h
@@ -2827,6 +2867,20 @@ add_header_library(
   HDRS
     syslog.h
   DEPENDS
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  tee
+  HDRS
+    tee.h
+  DEPENDS
+    libc.hdr.types.size_t
+    libc.hdr.types.ssize_t
     libc.include.sys_syscall
     libc.src.__support.OSUtil.osutil
     libc.src.__support.common

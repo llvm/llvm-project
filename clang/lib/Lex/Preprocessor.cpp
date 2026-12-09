@@ -199,8 +199,29 @@ Preprocessor::~Preprocessor() {
     delete &HeaderInfo;
 }
 
-void Preprocessor::Initialize(const TargetInfo &Target,
-                              const TargetInfo *AuxTarget) {
+#ifndef NDEBUG
+/// Whether \p Builtins were collected for \p Target and \p AuxTarget.
+static bool areBuiltinsFor(const Builtin::TargetBuiltins &Builtins,
+                           const TargetInfo &Target,
+                           const TargetInfo *AuxTarget) {
+  auto SameShards = [](ArrayRef<Builtin::InfosShard> A,
+                       ArrayRef<Builtin::InfosShard> B) {
+    return llvm::equal(
+        A, B, [](const Builtin::InfosShard &X, const Builtin::InfosShard &Y) {
+          return X.Infos.data() == Y.Infos.data() &&
+                 X.Infos.size() == Y.Infos.size();
+        });
+  };
+  return SameShards(Builtins.getTargetShards(), Target.getTargetBuiltins()) &&
+         SameShards(Builtins.getAuxTargetShards(),
+                    AuxTarget ? AuxTarget->getTargetBuiltins()
+                              : SmallVector<Builtin::InfosShard>());
+}
+#endif
+
+void Preprocessor::Initialize(
+    const TargetInfo &Target, const TargetInfo *AuxTarget,
+    std::shared_ptr<const Builtin::TargetBuiltins> SharedBuiltins) {
   assert((!this->Target || this->Target == &Target) &&
          "Invalid override of target information");
   this->Target = &Target;
@@ -209,12 +230,22 @@ void Preprocessor::Initialize(const TargetInfo &Target,
          "Invalid override of aux target information.");
   this->AuxTarget = AuxTarget;
 
-  // Initialize information about built-ins.
-  BuiltinInfo->InitializeTarget(Target, AuxTarget);
+  // Initialize information about built-ins. The context is replaced rather
+  // than created here because an ASTContext may already refer to it.
+  assert(
+      (!SharedBuiltins || areBuiltinsFor(*SharedBuiltins, Target, AuxTarget)) &&
+      "Builtins collected for other targets");
+  *BuiltinInfo = SharedBuiltins ? Builtin::Context(std::move(SharedBuiltins))
+                                : Builtin::Context(Target, AuxTarget);
   HeaderInfo.setTarget(Target);
 
   // Populate the identifier table with info about keywords for the current language.
   Identifiers.AddKeywords(LangOpts);
+
+  // Make the identifier table assign builtin IDs. This is done before any AST
+  // file gets loaded, so that the identifiers read from AST files get their
+  // builtin IDs from this compilation rather than from the AST file.
+  Identifiers.setBuiltinInfo(*BuiltinInfo, LangOpts);
 
   // Initialize the __FTL_EVAL_METHOD__ macro to the TargetInfo.
   setTUFPEvalMethod(getTargetInfo().getFPEvalMethod());
@@ -780,9 +811,9 @@ void Preprocessor::SkipTokensWhileUsingPCH() {
 void Preprocessor::replayPreambleConditionalStack() {
   // Restore the conditional stack from the preamble, if there is one.
   if (PreambleConditionalStack.isReplaying()) {
-    assert(CurPPLexer &&
-           "CurPPLexer is null when calling replayPreambleConditionalStack.");
-    CurPPLexer->setConditionalLevels(PreambleConditionalStack.getStack());
+    assert(CurLexer &&
+           "CurLexer is null when calling replayPreambleConditionalStack.");
+    CurLexer->setConditionalLevels(PreambleConditionalStack.getStack());
     PreambleConditionalStack.doneReplaying();
     if (PreambleConditionalStack.reachedEOFWhileSkipping())
       SkipExcludedConditionalBlock(
@@ -913,7 +944,7 @@ bool Preprocessor::HandleIdentifier(Token &Identifier) {
 
   // If this identifier was poisoned, and if it was not produced from a macro
   // expansion, emit an error.
-  if (II.isPoisoned() && CurPPLexer) {
+  if (II.isPoisoned() && CurLexer) {
     HandlePoisonedIdentifier(Identifier);
   }
 
@@ -1128,13 +1159,13 @@ void Preprocessor::LexTokensUntilEOF(std::vector<Token> *Tokens) {
 bool Preprocessor::LexHeaderName(Token &FilenameTok, bool AllowMacroExpansion) {
   // Lex using header-name tokenization rules if tokens are being lexed from
   // a file. Just grab a token normally if we're in a macro expansion.
-  if (CurPPLexer) {
+  if (CurLexer) {
     // Avoid nested header-name lexing when macro expansion recurses
     // __has_include(__has_include))
-    if (CurPPLexer->ParsingFilename)
+    if (CurLexer->ParsingFilename)
       LexUnexpandedToken(FilenameTok);
     else
-      CurPPLexer->LexIncludeFilename(FilenameTok);
+      CurLexer->LexIncludeFilename(FilenameTok);
   } else {
     Lex(FilenameTok);
   }
@@ -1231,7 +1262,7 @@ std::optional<Token> Preprocessor::peekNextPPToken() const {
     // We have run off the end.  If it's a source file we don't
     // examine enclosing ones (C99 5.1.1.2p4).  Otherwise walk up the
     // macro stack.
-    if (CurPPLexer)
+    if (CurLexer)
       return std::nullopt;
     for (const IncludeStackInfo &Entry : llvm::reverse(IncludeMacroStack)) {
       if (Entry.TheLexer)
@@ -1243,7 +1274,7 @@ std::optional<Token> Preprocessor::peekNextPPToken() const {
         break;
 
       // Ran off the end of a source file?
-      if (Entry.ThePPLexer)
+      if (Entry.TheLexer)
         return std::nullopt;
     }
   }
@@ -1412,10 +1443,10 @@ bool Preprocessor::HandleModuleContextualKeyword(Token &Result) {
   } else if (!Result.isAtPhysicalStartOfLine())
     return false;
 
-  assert(CurPPLexer && "CurPPLexer must not be null");
+  assert(CurLexer && "CurLexer must not be null");
 
   llvm::SaveAndRestore<bool> SavedParsingPreprocessorDirective(
-      CurPPLexer->ParsingPreprocessorDirective, true);
+      CurLexer->ParsingPreprocessorDirective, true);
 
   if (II->isModuleKeyword()) {
     if (auto NextTok = peekNextPPToken()) {
@@ -1430,7 +1461,7 @@ bool Preprocessor::HandleModuleContextualKeyword(Token &Result) {
   }
 
   if (II->isImportKeyword()) {
-    llvm::SaveAndRestore<bool> SavedParsingFilename(CurPPLexer->ParsingFilename,
+    llvm::SaveAndRestore<bool> SavedParsingFilename(CurLexer->ParsingFilename,
                                                     true);
     if (auto NextTok = peekNextPPToken()) {
       if (NextTok->is(tok::raw_identifier))

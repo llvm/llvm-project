@@ -687,3 +687,23 @@ next:
   ret i32 %b
 }
 
+
+define i32 @load_through_select_unordered(ptr %a, ptr %b, i1 %c) {
+; CHECK-LABEL: define i32 @load_through_select_unordered
+; CHECK-SAME: (ptr [[A:%.*]], ptr [[B:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:    [[VA:%.*]] = load i32, ptr [[A]], align 4
+; CHECK-NEXT:    [[VB:%.*]] = load i32, ptr [[B]], align 4
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[C]], ptr [[A]], ptr [[B]]
+; CHECK-NEXT:    [[L:%.*]] = load atomic i32, ptr [[SEL]] unordered, align 4
+; CHECK-NEXT:    [[SUM:%.*]] = add i32 [[VA]], [[VB]]
+; CHECK-NEXT:    [[RES:%.*]] = add i32 [[SUM]], [[L]]
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+  %va = load i32, ptr %a, align 4
+  %vb = load i32, ptr %b, align 4
+  %sel = select i1 %c, ptr %a, ptr %b
+  %l = load atomic i32, ptr %sel unordered, align 4
+  %sum = add i32 %va, %vb
+  %res = add i32 %sum, %l
+  ret i32 %res
+}

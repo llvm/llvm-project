@@ -305,7 +305,7 @@ def GenericWriteTrap : SchedWriteRes<[GenericIssueCTISTD]>;
 def : InstRW<[GenericWriteTrap], (instrs BREAK, SYSCALL, TEQ, TEQI,
                                   TGE, TGEI, TGEIU, TGEU, TNE,
                                   TNEI, TLT, TLTI, TLTU, TTLTIU,
-                                  TRAP, SDBBP)>;
+                                  TRAP, TRAP_TEQ, SDBBP)>;
 
 // MIPSR6
 // ======
@@ -853,7 +853,7 @@ def : InstRW<[GenericWriteFPUDivS], (instrs FDIV_S)>;
 def : InstRW<[GenericWriteFPUDivD], (instrs FDIV_D32, FDIV_D64)>;
 
 // sqrt.[ds], sqrt.ps
-def : InstRW<[GenericWriteFPUSqrtS], (instrs FSQRT_S)>;
+def : InstRW<[GenericWriteFPUSqrtS], (instrs FSQRT_S, FSQRT_S_R5900)>;
 def : InstRW<[GenericWriteFPUSqrtD], (instrs FSQRT_D32, FSQRT_D64)>;
 
 // rsqrt.[ds], recip.[ds]
