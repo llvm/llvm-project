@@ -236,6 +236,8 @@ public:
 private:
   bool hasAnyUnusedVirtualInlineFunction(const CXXRecordDecl *rd) const;
   bool isVTableHidden(const CXXRecordDecl *rd) const;
+
+  void emitFundamentalRTTIDescriptors(const CXXRecordDecl *rd);
 };
 
 /// The Fuchsia ABI is the Itanium ABI, except that constructors and destructors
@@ -551,8 +553,7 @@ void CIRGenItaniumCXXABI::emitVTableDefinitions(CIRGenVTables &cgvt,
       isa<NamespaceDecl>(DC) && cast<NamespaceDecl>(DC)->getIdentifier() &&
       cast<NamespaceDecl>(DC)->getIdentifier()->isStr("__cxxabiv1") &&
       DC->getParent()->isTranslationUnit()) {
-    cgm.errorNYI(rd->getSourceRange(),
-                 "emitVTableDefinitions: __fundamental_type_info");
+    emitFundamentalRTTIDescriptors(rd);
   }
 
   [[maybe_unused]] auto vtableAsGlobalValue =
@@ -1332,8 +1333,9 @@ CIRGenItaniumRTTIBuilder::buildTypeInfo(mlir::Location loc, QualType ty,
   // Create new global and search for an existing global.
   auto oldGV = dyn_cast_or_null<cir::GlobalOp>(cgm.getGlobalValue(name));
 
-  cir::GlobalOp gv = cgm.createGlobalOp(loc, name, init.getType(),
-                                        /*isConstant=*/true);
+  cir::GlobalOp gv =
+      cgm.createGlobalOp(loc, name, init.getType(), /*isConstant=*/true,
+                         /*addrSpace=*/{}, /*insertPoint=*/oldGV);
   gv.setLinkage(linkage);
 
   // Export the typeinfo in the same circumstances as the vtable is
@@ -1344,16 +1346,8 @@ CIRGenItaniumRTTIBuilder::buildTypeInfo(mlir::Location loc, QualType ty,
   }
 
   // If there's already an old global variable, replace it with the new one.
-  if (oldGV) {
-    // Replace occurrences of the old variable if needed.
-    gv.setName(oldGV.getName());
-    if (!oldGV->use_empty()) {
-      cgm.errorNYI("buildTypeInfo: old GV !use_empty");
-      return {};
-    }
-    cgm.eraseGlobalSymbol(oldGV);
-    oldGV->erase();
-  }
+  if (oldGV)
+    cgm.replaceGlobal(oldGV, gv);
 
   if (cgm.supportsCOMDAT() && cir::isWeakForLinker(linkage))
     gv.setSelfComdat();
@@ -1433,6 +1427,59 @@ mlir::Value CIRGenItaniumCXXABI::emitTypeid(CIRGenFunction &cgf, QualType srcTy,
 mlir::Attribute CIRGenItaniumCXXABI::getAddrOfRTTIDescriptor(mlir::Location loc,
                                                              QualType ty) {
   return CIRGenItaniumRTTIBuilder(*this, cgm).buildTypeInfo(loc, ty);
+}
+
+void CIRGenItaniumCXXABI::emitFundamentalRTTIDescriptors(
+    const CXXRecordDecl *rd) {
+  // Types added here must also be added to typeInfoIsInStandardLibrary in
+  // clang/lib/CodeGenUtils/ItaniumCXXABIUtils.cpp.
+  ASTContext &astContext = cgm.getASTContext();
+  // Types added here must also be added to typeInfoIsInStandardLibrary in
+  // clang/lib/CodeGenUtils/ItaniumCXXABIUtils.cpp.
+  QualType FundamentalTypes[] = {astContext.VoidTy,
+                                 astContext.NullPtrTy,
+                                 astContext.BoolTy,
+                                 astContext.WCharTy,
+                                 astContext.CharTy,
+                                 astContext.UnsignedCharTy,
+                                 astContext.SignedCharTy,
+                                 astContext.ShortTy,
+                                 astContext.UnsignedShortTy,
+                                 astContext.IntTy,
+                                 astContext.UnsignedIntTy,
+                                 astContext.LongTy,
+                                 astContext.UnsignedLongTy,
+                                 astContext.LongLongTy,
+                                 astContext.UnsignedLongLongTy,
+                                 astContext.Int128Ty,
+                                 astContext.UnsignedInt128Ty,
+                                 astContext.HalfTy,
+                                 astContext.FloatTy,
+                                 astContext.DoubleTy,
+                                 astContext.LongDoubleTy,
+                                 astContext.Float128Ty,
+                                 astContext.Char8Ty,
+                                 astContext.Char16Ty,
+                                 astContext.Char32Ty};
+
+  // Classic codegen determines between DLLExportStorageClass or
+  // DefaultStorageClass here based on the DLLExportAttr or
+  // 'shouldMapVisibilityToDLLExport'.
+  assert(!cir::MissingFeatures::opGlobalDLLImportExport());
+
+  mlir::Location loc = cgm.getLoc(rd->getBeginLoc());
+  cir::VisibilityKind visibility =
+      CIRGenModule::getCIRVisibilityKind(rd->getVisibility());
+
+  for (const QualType &fundamentalType : fundamentalTypes) {
+    QualType pointerType = astContext.getPointerType(fundamentalType);
+    QualType pointerTypeConst =
+        astContext.getPointerType(fundamentalType.withConst());
+    for (QualType type : {fundamentalType, pointerType, pointerTypeConst})
+      CIRGenItaniumRTTIBuilder(*this, cgm)
+          .buildTypeInfo(loc, type, cir::GlobalLinkageKind::ExternalLinkage,
+                         visibility);
+  }
 }
 
 /// What sort of uniqueness rules should we use for the RTTI for the
