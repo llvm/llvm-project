@@ -1586,6 +1586,9 @@ struct Attributor {
                                  const AbstractAttribute *QueryingAA,
                                  DepClassTy DepClass, bool ForceUpdate = false,
                                  bool UpdateAfterInit = true) {
+    if (!isAllowed<AAType>())
+      return nullptr;
+
     if (!shouldPropagateCallBaseContext(IRP))
       IRP = IRP.stripCallBaseContext();
 
@@ -1671,6 +1674,10 @@ struct Attributor {
     static_assert(std::is_base_of<AbstractAttribute, AAType>::value,
                   "Cannot query an attribute with a type not derived from "
                   "'AbstractAttribute'!");
+    // Attributes of a kind that is not allowed are never created.
+    if (!isAllowed<AAType>())
+      return nullptr;
+
     // Lookup the abstract attribute of type AAType. If found, return it after
     // registering a dependence of QueryingAA on the one returned attribute.
     AbstractAttribute *AAPtr = AAMap.lookup({&AAType::ID, IRP});
@@ -1689,6 +1696,11 @@ struct Attributor {
     if (!AllowInvalidState && !AA->getState().isValidState())
       return nullptr;
     return AA;
+  }
+
+  /// Return true if abstract attributes of type \p AAType may be created.
+  template <typename AAType> bool isAllowed() const {
+    return !Configuration.Allowed || Configuration.Allowed->contains<AAType>();
   }
 
   /// Allows a query AA to request an update if a new query was received.
@@ -1804,9 +1816,6 @@ struct Attributor {
   template <typename AAType>
   bool shouldInitialize(const IRPosition &IRP, bool &ShouldUpdateAA) {
     if (!AAType::isValidIRPositionForInit(*this, IRP))
-      return false;
-
-    if (Configuration.Allowed && !Configuration.Allowed->contains<AAType>())
       return false;
 
     // For now we skip anything in naked and optnone functions.
@@ -1998,11 +2007,11 @@ private:
                            bool SkipHasAttrCheck = false);
 
   /// Helper to apply \p CB on all attributes of type \p AttrDescs of \p IRP.
-  template <typename DescTy>
+  /// \p CB is called as `bool(const DescTy &, AttributeSet, AttributeMask &)`
+  /// and returns true if it added attributes to remove to the mask.
+  template <typename DescTy, typename CBTy>
   ChangeStatus updateAttrMap(const IRPosition &IRP, ArrayRef<DescTy> AttrDescs,
-                             function_ref<bool(const DescTy &, AttributeSet,
-                                               AttributeMask &, AttrBuilder &)>
-                                 CB);
+                             CBTy CB);
 
   /// Mapping from functions/call sites to their attributes.
   DenseMap<Value *, AttributeList> AttrsMap;
@@ -2057,7 +2066,7 @@ public:
 
   /// Register \p CB as a simplification callback.
   /// `Attributor::getAssumedSimplified` will use these callbacks before
-  /// we it will ask `AAValueSimplify`. It is important to ensure this
+  /// it asks `AAPotentialValues`. It is important to ensure this
   /// is called before `identifyDefaultAbstractAttributes`, assuming the
   /// latter is called at all.
   using SimplifictionCallbackTy = std::function<std::optional<Value *>(
@@ -2377,12 +2386,14 @@ public:
   /// all call sites are known, hence the function has internal linkage.
   /// If true is returned, \p UsedAssumedInformation is set if assumed
   /// information was used to skip or simplify potential call sites.
+  /// If \p IncludeAssumedDead is set, \p Pred is also invoked on call sites
+  /// that are assumed dead.
   LLVM_ABI bool checkForAllCallSites(function_ref<bool(AbstractCallSite)> Pred,
                                      const Function &Fn,
                                      bool RequireAllCallSites,
                                      const AbstractAttribute *QueryingAA,
                                      bool &UsedAssumedInformation,
-                                     bool CheckPotentiallyDead = false);
+                                     bool IncludeAssumedDead = false);
 
   /// Check \p Pred on all values potentially returned by the function
   /// associated with \p QueryingAA.
@@ -2399,24 +2410,28 @@ public:
   ///
   /// This method will evaluate \p Pred on all instructions with an opcode
   /// present in \p Opcode and return true if \p Pred holds on all of them.
+  /// If \p IncludeAssumedDead is set, \p Pred is also invoked on instructions
+  /// that are assumed dead.
   LLVM_ABI bool checkForAllInstructions(function_ref<bool(Instruction &)> Pred,
                                         const Function *Fn,
                                         const AbstractAttribute *QueryingAA,
                                         ArrayRef<unsigned> Opcodes,
                                         bool &UsedAssumedInformation,
                                         bool CheckBBLivenessOnly = false,
-                                        bool CheckPotentiallyDead = false);
+                                        bool IncludeAssumedDead = false);
 
   /// Check \p Pred on all instructions with an opcode present in \p Opcodes.
   ///
   /// This method will evaluate \p Pred on all instructions with an opcode
   /// present in \p Opcode and return true if \p Pred holds on all of them.
+  /// If \p IncludeAssumedDead is set, \p Pred is also invoked on instructions
+  /// that are assumed dead.
   LLVM_ABI bool checkForAllInstructions(function_ref<bool(Instruction &)> Pred,
                                         const AbstractAttribute &QueryingAA,
                                         ArrayRef<unsigned> Opcodes,
                                         bool &UsedAssumedInformation,
                                         bool CheckBBLivenessOnly = false,
-                                        bool CheckPotentiallyDead = false);
+                                        bool IncludeAssumedDead = false);
 
   /// Check \p Pred on all call-like instructions (=CallBased derived).
   ///
@@ -2425,12 +2440,12 @@ public:
                                        const AbstractAttribute &QueryingAA,
                                        bool &UsedAssumedInformation,
                                        bool CheckBBLivenessOnly = false,
-                                       bool CheckPotentiallyDead = false) {
+                                       bool IncludeAssumedDead = false) {
     return checkForAllInstructions(
         Pred, QueryingAA,
         {(unsigned)Instruction::Invoke, (unsigned)Instruction::CallBr,
          (unsigned)Instruction::Call},
-        UsedAssumedInformation, CheckBBLivenessOnly, CheckPotentiallyDead);
+        UsedAssumedInformation, CheckBBLivenessOnly, IncludeAssumedDead);
   }
 
   /// Check \p Pred on all Read/Write instructions.
@@ -4434,112 +4449,6 @@ struct AANoCapture
   LLVM_ABI static const char ID;
 };
 
-struct ValueSimplifyStateType : public AbstractState {
-
-  ValueSimplifyStateType(Type *Ty) : Ty(Ty) {}
-
-  static ValueSimplifyStateType getBestState(Type *Ty) {
-    return ValueSimplifyStateType(Ty);
-  }
-  static ValueSimplifyStateType getBestState(const ValueSimplifyStateType &VS) {
-    return getBestState(VS.Ty);
-  }
-
-  /// Return the worst possible representable state.
-  static ValueSimplifyStateType getWorstState(Type *Ty) {
-    ValueSimplifyStateType DS(Ty);
-    DS.indicatePessimisticFixpoint();
-    return DS;
-  }
-  static ValueSimplifyStateType
-  getWorstState(const ValueSimplifyStateType &VS) {
-    return getWorstState(VS.Ty);
-  }
-
-  bool isValidState() const override { return BS.isValidState(); }
-
-  bool isAtFixpoint() const override { return BS.isAtFixpoint(); }
-
-  /// Return the assumed state encoding.
-  ValueSimplifyStateType getAssumed() { return *this; }
-  const ValueSimplifyStateType &getAssumed() const { return *this; }
-
-  ChangeStatus indicatePessimisticFixpoint() override {
-    return BS.indicatePessimisticFixpoint();
-  }
-
-  ChangeStatus indicateOptimisticFixpoint() override {
-    return BS.indicateOptimisticFixpoint();
-  }
-
-  /// "Clamp" this state with \p PVS.
-  ValueSimplifyStateType operator^=(const ValueSimplifyStateType &VS) {
-    BS ^= VS.BS;
-    unionAssumed(VS.SimplifiedAssociatedValue);
-    return *this;
-  }
-
-  bool operator==(const ValueSimplifyStateType &RHS) const {
-    if (isValidState() != RHS.isValidState())
-      return false;
-    if (!isValidState() && !RHS.isValidState())
-      return true;
-    return SimplifiedAssociatedValue == RHS.SimplifiedAssociatedValue;
-  }
-
-protected:
-  /// The type of the original value.
-  Type *Ty;
-
-  /// Merge \p Other into the currently assumed simplified value
-  LLVM_ABI bool unionAssumed(std::optional<Value *> Other);
-
-  /// Helper to track validity and fixpoint
-  BooleanState BS;
-
-  /// An assumed simplified value. Initially, it is set to std::nullopt, which
-  /// means that the value is not clear under current assumption. If in the
-  /// pessimistic state, getAssumedSimplifiedValue doesn't return this value but
-  /// returns orignal associated value.
-  std::optional<Value *> SimplifiedAssociatedValue;
-};
-
-/// An abstract interface for value simplify abstract attribute.
-struct AAValueSimplify
-    : public StateWrapper<ValueSimplifyStateType, AbstractAttribute, Type *> {
-  using Base = StateWrapper<ValueSimplifyStateType, AbstractAttribute, Type *>;
-  AAValueSimplify(const IRPosition &IRP, Attributor &A)
-      : Base(IRP, IRP.getAssociatedType()) {}
-
-  /// Create an abstract attribute view for the position \p IRP.
-  LLVM_ABI static AAValueSimplify &createForPosition(const IRPosition &IRP,
-                                                     Attributor &A);
-
-  StringRef getName() const override { return "AAValueSimplify"; }
-
-  const char *getIdAddr() const override { return &ID; }
-
-  /// This function should return true if the type of the \p AA is
-  /// AAValueSimplify
-  static bool classof(const AbstractAttribute *AA) {
-    return (AA->getIdAddr() == &ID);
-  }
-
-  /// Unique ID (due to the unique address)
-  LLVM_ABI static const char ID;
-
-private:
-  /// Return an assumed simplified value if a single candidate is found. If
-  /// there cannot be one, return original value. If it is not clear yet, return
-  /// std::nullopt.
-  ///
-  /// Use `Attributor::getAssumedSimplified` for value simplification.
-  virtual std::optional<Value *>
-  getAssumedSimplifiedValue(Attributor &A) const = 0;
-
-  friend struct Attributor;
-};
-
 struct AAHeapToStack : public StateWrapper<BooleanState, AbstractAttribute> {
   using Base = StateWrapper<BooleanState, AbstractAttribute>;
   AAHeapToStack(const IRPosition &IRP, Attributor &A) : Base(IRP) {}
@@ -5209,26 +5118,6 @@ struct AAPotentialConstantValues
   /// Create an abstract attribute view for the position \p IRP.
   LLVM_ABI static AAPotentialConstantValues &
   createForPosition(const IRPosition &IRP, Attributor &A);
-
-  /// Return assumed constant for the associated value
-  std::optional<Constant *>
-  getAssumedConstant(Attributor &A, const Instruction *CtxI = nullptr) const {
-    if (!isValidState())
-      return nullptr;
-    if (getAssumedSet().size() == 1) {
-      Type *Ty = getAssociatedValue().getType();
-      return cast_or_null<Constant>(AA::getWithType(
-          *ConstantInt::get(Ty->getContext(), *(getAssumedSet().begin())),
-          *Ty));
-    }
-    if (getAssumedSet().size() == 0) {
-      if (undefIsContained())
-        return UndefValue::get(getAssociatedValue().getType());
-      return std::nullopt;
-    }
-
-    return nullptr;
-  }
 
   /// Return the minimum trailing zeros of potential constants
   unsigned getAssumedMinTrailingZeros() const {
@@ -6478,9 +6367,9 @@ using AAKinds = AAKindList<
     AANoUnwind, AANoSync, AAMustProgress, AANonNull, AANoRecurse, AAWillReturn,
     AAUndefinedBehavior, AAIntraFnReachability, AANoAlias, AANoFree, AANoReturn,
     AAIsDead, AADereferenceable, AAAlign, AAInstanceInfo, AANoCapture,
-    AAValueSimplify, AAHeapToStack, AAPrivatizablePtr, AAMemoryBehavior,
-    AAMemoryLocation, AAValueConstantRange, AAPotentialConstantValues,
-    AAPotentialValues, AANoUndef, AANoFPClass, AACallEdges, AAExecutionDomain,
+    AAHeapToStack, AAPrivatizablePtr, AAMemoryBehavior, AAMemoryLocation,
+    AAValueConstantRange, AAPotentialConstantValues, AAPotentialValues,
+    AANoUndef, AANoFPClass, AACallEdges, AAExecutionDomain,
     AAInterFnReachability, AANonConvergent, AAPointerInfo, AAAssumptionInfo,
     AAUnderlyingObjects, AAInvariantLoadPointer, AAAddressSpace,
     AANoAliasAddrSpace, AAAllocationInfo, AAGlobalValueInfo, AAIndirectCallInfo,
@@ -6514,9 +6403,24 @@ template <typename AAType> constexpr uint64_t getAAKindMask() {
   return Bit < NumAAKinds ? uint64_t(1) << Bit : 0;
 }
 
-/// The storage of the IDs of an AAKindSet.
+/// Return the number of \p AATypes without a bit in the mask of AAKindSet.
+template <typename... AATypes> constexpr size_t getNumAAKindsWithoutBit() {
+  return (0 + ... + (getAAKindMask<AATypes>() == 0));
+}
+
+/// The storage of the IDs of the kinds of an AAKindSet without a bit in the
+/// mask.
 template <typename... AATypes>
-inline constexpr const char *AAKindSetIDs[] = {&AATypes::ID...};
+constexpr auto AAKindSetIDs = [] {
+  constexpr bool HasBit[] = {(getAAKindMask<AATypes>() != 0)...};
+  const char *const AllIDs[] = {&AATypes::ID...};
+  std::array<const char *, getNumAAKindsWithoutBit<AATypes...>()> IDs{};
+  for (size_t I = 0, N = 0; I != sizeof...(AATypes); ++I) {
+    if (!HasBit[I])
+      IDs[N++] = AllIDs[I];
+  }
+  return IDs;
+}();
 } // namespace detail
 
 template <typename... AATypes> constexpr AAKindSet AAKindSet::get() {

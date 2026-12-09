@@ -372,8 +372,7 @@ TEST_F(VPlanHCFGTest, hasScalarTailEarlyExitWithSideEffects) {
     }
   )");
   BasicBlock *Header = M.getFunction("f")->getEntryBlock().getSingleSuccessor();
-  auto Plan =
-      buildVPlan(Header, UncountableExitStyle::MaskedHandleExitInScalarLoop);
+  auto Plan = buildVPlan(Header, /*HasUncountableExits=*/true);
   Plan->getMiddleBlock()->getTerminator()->setOperand(0, Plan->getTrue());
   VPlanTransforms::removeBranchOnConst(*Plan);
   EXPECT_TRUE(Plan->hasScalarTail());

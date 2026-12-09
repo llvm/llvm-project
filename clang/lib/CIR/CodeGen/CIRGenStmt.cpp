@@ -798,7 +798,7 @@ mlir::LogicalResult
 CIRGenFunction::emitIndirectGotoStmt(const IndirectGotoStmt &s) {
   // An indirect goto with an active cleanup may leave its scope.  Determining
   // whether its dynamic destination requires cleanup is not implemented.
-  if (ehStack.stable_begin() != prologueCleanupDepth) {
+  if (ehStack.hasNormalCleanups()) {
     cgm.errorNYI(s.getSourceRange(), "indirect goto with active cleanup");
     return mlir::success();
   }
@@ -1327,9 +1327,6 @@ mlir::LogicalResult CIRGenFunction::emitForStmt(const ForStmt &s,
     };
 
     if (needsCondCleanup) {
-      cir::CleanupKind cleanupKind = getLangOpts().Exceptions
-                                         ? cir::CleanupKind::All
-                                         : cir::CleanupKind::Normal;
       forOp = builder.createFor(
           getLoc(s.getSourceRange()), condBuilder, bodyBuilder, stepBuilder,
           /*cleanupBuilder=*/
@@ -1337,7 +1334,7 @@ mlir::LogicalResult CIRGenFunction::emitForStmt(const ForStmt &s,
             loopCondScope.emitIntoCleanupRegion(loc);
             builder.createYield(loc);
           },
-          cleanupKind);
+          getNormalAndEHCleanupKind());
     } else {
       forOp = builder.createFor(getLoc(s.getSourceRange()), condBuilder,
                                 bodyBuilder, stepBuilder);
@@ -1462,9 +1459,6 @@ CIRGenFunction::emitWhileStmt(const WhileStmt &s,
     };
 
     if (needsCondCleanup) {
-      cir::CleanupKind cleanupKind = getLangOpts().Exceptions
-                                         ? cir::CleanupKind::All
-                                         : cir::CleanupKind::Normal;
       whileOp = builder.createWhile(
           getLoc(s.getSourceRange()), condBuilder, bodyBuilder,
           /*cleanupBuilder=*/
@@ -1472,7 +1466,7 @@ CIRGenFunction::emitWhileStmt(const WhileStmt &s,
             loopCondScope.emitIntoCleanupRegion(loc);
             builder.createYield(loc);
           },
-          cleanupKind);
+          getNormalAndEHCleanupKind());
     } else {
       whileOp = builder.createWhile(getLoc(s.getSourceRange()), condBuilder,
                                     bodyBuilder);

@@ -12,5 +12,5 @@ int block_typedef_kernel(global int* res) {
 }
 
 // CHECK: define {{.*}} @__block_typedef_kernel_block_invoke
-// CHECK: %{{.*}} = getelementptr inbounds [3 x i32], ptr addrspace(4) %{{.*}}, i64 0, i64 0
+// CHECK: %{{.*}} = getelementptr inbounds i8, ptr addrspace(4) %{{.*}}, i64 0
 // CHECK-NOT: call void @llvm.memcpy{{.*}}

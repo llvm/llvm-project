@@ -65,7 +65,7 @@ void test_virt_base_initializer() {
 // LLVM: define {{.*}} void @_ZN11VirtDerivedC1Ev
 // LLVM:   %[[THIS:.*]] = load ptr, ptr %{{.*}}
 // LLVM:   call void @_ZN4BaseC2Ei(ptr {{.*}} %[[THIS]], i32 {{.*}} 0)
-// LLVM:   store ptr getelementptr inbounds nuw (i8, ptr @_ZTV11VirtDerived, i64 24), ptr %[[THIS]]
+// LLVM:   store ptr getelementptr inbounds nuw inrange(-24, 0) (i8, ptr @_ZTV11VirtDerived, i64 24), ptr %[[THIS]]
 // LLVM:   invoke void @_Z8mayThrowv()
 // LLVM:           to label %[[INVOKE_CONT:.*]] unwind label %[[LPAD:.*]]
 // LLVM:   [[INVOKE_CONT:.*]]:

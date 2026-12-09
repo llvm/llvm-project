@@ -342,13 +342,24 @@ inline bool isWordLiteralSection(uint32_t flags) {
          sectionType(flags) == llvm::MachO::S_16BYTE_LITERALS;
 }
 
-bool isCodeSection(const InputSection *);
-bool isCfStringSection(const InputSection *);
-bool isClassRefsSection(const InputSection *);
-bool isSelRefsSection(const InputSection *);
-bool isEhFrameSection(const InputSection *);
-bool isGccExceptTabSection(const InputSection *);
-bool usesAuthGot(const InputSection *);
+// Non-owning view of a Section, implicitly constructible from either a Section
+// or an InputSection so section-level predicates accept both.
+struct SectionView {
+  const Section &sec;
+
+  SectionView(const Section &sec) : sec(sec) {}
+  SectionView(const InputSection &isec) : sec(isec.section) {}
+
+  const Section *operator->() const { return &sec; }
+};
+
+bool isCodeSection(SectionView);
+bool isCfStringSection(SectionView);
+bool isClassRefsSection(SectionView);
+bool isSelRefsSection(SectionView);
+bool isEhFrameSection(SectionView);
+bool isGccExceptTabSection(SectionView);
+bool usesAuthGot(SectionView);
 const AuthInfo *getImplicitAuthInfo(const InputSection *isec,
                                     const Symbol *sym);
 

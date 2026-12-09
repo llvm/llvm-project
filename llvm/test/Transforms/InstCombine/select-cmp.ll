@@ -917,5 +917,27 @@ define i8 @fold_ucmp_recursive_poison_propagation(i8 %x, i8 %z) {
   ret i8 %res
 }
 
+define i1 @select_icmp_samesign_can_preserve(i64 %x) {
+; CHECK-LABEL: @select_icmp_samesign_can_preserve(
+; CHECK-NEXT:    [[C:%.*]] = icmp samesign ult i64 [[X:%.*]], 2
+; CHECK-NEXT:    ret i1 [[C]]
+;
+  %eq = icmp eq i64 %x, 5
+  %c = icmp samesign ult i64 %x, 2
+  %r = select i1 %eq, i1 false, i1 %c
+  ret i1 %r
+}
+
+define i1 @select_icmp_samesign_must_drop(i64 %x) {
+; CHECK-LABEL: @select_icmp_samesign_must_drop(
+; CHECK-NEXT:    [[C:%.*]] = icmp ult i64 [[X:%.*]], 2
+; CHECK-NEXT:    ret i1 [[C]]
+;
+  %eq = icmp eq i64 %x, -5
+  %c = icmp samesign ult i64 %x, 2
+  %r = select i1 %eq, i1 false, i1 %c
+  ret i1 %r
+}
+
 declare void @use(i1)
 declare void @use.i8(i8)

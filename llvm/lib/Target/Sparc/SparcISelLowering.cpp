@@ -1945,7 +1945,8 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::MULHS,     MVT::i32, Expand);
   setOperationAction(ISD::MUL,       MVT::i32, Expand);
 
-  if (Subtarget->useSoftMulDiv()) {
+  // V7 has no multiply and divide instructions.
+  if (Subtarget->useSoftMulDiv() || !Subtarget->isV8()) {
     // .umul works for both signed and unsigned
     setOperationAction(ISD::SMUL_LOHI, MVT::i32, Expand);
     setOperationAction(ISD::UMUL_LOHI, MVT::i32, Expand);
@@ -1960,6 +1961,15 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
                        Subtarget->isVIS3() ? Legal : Expand);
     setOperationAction(ISD::MULHS, MVT::i64,
                        Subtarget->isVIS3() ? Legal : Expand);
+
+    // Without VIS3 there is no instruction for the high half of a 64 x 64
+    // multiply. Expand overflow-checking and widening multiplies inline
+    // instead of calling __multi3.
+    if (!Subtarget->isVIS3()) {
+      setOperationAction(ISD::UMULO, MVT::i64, Custom);
+      setOperationAction(ISD::SMULO, MVT::i64, Custom);
+      setOperationAction(ISD::MUL, MVT::i128, Custom);
+    }
 
     setOperationAction(ISD::SHL_PARTS, MVT::i64, Expand);
     setOperationAction(ISD::SRA_PARTS, MVT::i64, Expand);
@@ -2307,7 +2317,9 @@ SDValue SparcTargetLowering::makeAddress(SDValue Op, SelectionDAG &DAG) const {
     // abs64.
     SDValue Hi = makeHiLoPair(Op, ELF::R_SPARC_HH22, ELF::R_SPARC_HM10, DAG);
     Hi = DAG.getNode(ISD::SHL, DL, VT, Hi, DAG.getConstant(32, DL, MVT::i32));
-    SDValue Lo = makeHiLoPair(Op, ELF::R_SPARC_HI22, ELF::R_SPARC_LO10, DAG);
+    // As in GCC, use %lm for the low 32 bits. %hi would fail to link for an
+    // address above 4 GiB, as R_SPARC_HI22 checks that it fits in 32 bits.
+    SDValue Lo = makeHiLoPair(Op, ELF::R_SPARC_LM22, ELF::R_SPARC_LO10, DAG);
     return DAG.getNode(ISD::ADD, DL, VT, Hi, Lo);
   }
   }
@@ -3707,6 +3719,37 @@ SDValue SparcTargetLowering::LowerINTRINSIC_WO_CHAIN(SDValue Op,
   }
 }
 
+// Without VIS3 the high half of a 64 x 64 multiply would come from a
+// __multi3 call. Compute it inline from 32-bit pieces instead, like GCC.
+static SDValue LowerMULO(SDValue Op, SelectionDAG &DAG,
+                         const SparcTargetLowering &TLI) {
+  SDValue LHS = Op.getOperand(0);
+  SDValue RHS = Op.getOperand(1);
+
+  // Leave multiplication by a power of two to the generic shift expansion.
+  if (ConstantSDNode *C = isConstOrConstSplat(RHS))
+    if (C->getAPIntValue().isPowerOf2())
+      return SDValue();
+
+  SDLoc dl(Op);
+  EVT VT = LHS.getValueType();
+  bool Signed = Op.getOpcode() == ISD::SMULO;
+  SDValue Lo, Hi;
+  TLI.forceExpandMultiply(DAG, dl, Signed, Lo, Hi, LHS, RHS);
+
+  // The product overflows if the high half is not the extension of the low
+  // half.
+  SDValue Ext = Signed ? DAG.getNode(ISD::SRA, dl, VT, Lo,
+                                     DAG.getShiftAmountConstant(
+                                         VT.getScalarSizeInBits() - 1, VT, dl))
+                       : DAG.getConstant(0, dl, VT);
+  EVT SetCCVT =
+      TLI.getSetCCResultType(DAG.getDataLayout(), *DAG.getContext(), VT);
+  SDValue Overflow = DAG.getSetCC(dl, SetCCVT, Hi, Ext, ISD::SETNE);
+  Overflow = DAG.getZExtOrTrunc(Overflow, dl, Op->getValueType(1));
+  return DAG.getMergeValues({Lo, Overflow}, dl);
+}
+
 SDValue SparcTargetLowering::
 LowerOperation(SDValue Op, SelectionDAG &DAG) const {
 
@@ -3784,6 +3827,9 @@ LowerOperation(SDValue Op, SelectionDAG &DAG) const {
   case ISD::EXTRACT_VECTOR_ELT:
     return LowerEXTRACT_VECTOR_ELT(Op, DAG);
   case ISD::INTRINSIC_WO_CHAIN: return LowerINTRINSIC_WO_CHAIN(Op, DAG);
+  case ISD::UMULO:
+  case ISD::SMULO:
+    return LowerMULO(Op, DAG, *this);
   }
 }
 
@@ -4159,6 +4205,12 @@ SparcTargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
     return std::make_pair(0U, nullptr);
 
   if (Constraint.size() == 1) {
+    // With soft-float there are no floating-point registers, as in GCC.
+    // This will generate an error message.
+    if ((Constraint[0] == 'f' || Constraint[0] == 'e') &&
+        Subtarget->useSoftFloat())
+      return std::make_pair(0U, nullptr);
+
     switch (Constraint[0]) {
     case 'r':
       if (VT == MVT::v2i32)
@@ -4223,6 +4275,17 @@ SparcTargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
     char RegIndex = '0' + (RegNo % 8);
     char Tmp[] = {'{', RegType, RegIndex, '}', 0};
     return getRegForInlineAsmConstraint(TRI, Tmp, VT);
+  }
+
+  // %f32-%f62 exist only as the double registers D16-D31, whose names are
+  // d16-d31. A clobber has no value type, so map its even %f32-%f62 names to
+  // those registers here.
+  if (VT == MVT::Other && RegName[0] == 'f' &&
+      !RegName.drop_front().getAsInteger(10, RegNo) && RegNo >= 32) {
+    if (RegNo > 62 || RegNo % 2 != 0)
+      return std::make_pair(0U, nullptr);
+    return getRegForInlineAsmConstraint(
+        TRI, StringRef("{d" + utostr(RegNo / 2) + "}"), VT);
   }
 
   // Rewrite the fN constraint according to the value type if needed.
@@ -4309,6 +4372,29 @@ void SparcTargetLowering::ReplaceNodeResults(SDNode *N,
     Results.push_back(Res);
     if (IsStrict)
       Results.push_back(Res.getValue(1));
+    return;
+  }
+  case ISD::MUL: {
+    // Without VIS3, expand a widening 64 x 64 -> 128 multiply inline instead
+    // of calling __multi3. A full 128 x 128 multiply keeps the libcall.
+    assert(N->getValueType(0) == MVT::i128 && "Unexpected custom MUL");
+    SDValue LHS = N->getOperand(0);
+    SDValue RHS = N->getOperand(1);
+    bool Signed;
+    if (DAG.computeKnownBits(LHS).countMinLeadingZeros() >= 64 &&
+        DAG.computeKnownBits(RHS).countMinLeadingZeros() >= 64)
+      Signed = false;
+    else if (DAG.ComputeNumSignBits(LHS) > 64 &&
+             DAG.ComputeNumSignBits(RHS) > 64)
+      Signed = true;
+    else
+      return;
+
+    SDValue L = DAG.getNode(ISD::TRUNCATE, dl, MVT::i64, LHS);
+    SDValue R = DAG.getNode(ISD::TRUNCATE, dl, MVT::i64, RHS);
+    SDValue Lo, Hi;
+    forceExpandMultiply(DAG, dl, Signed, Lo, Hi, L, R);
+    Results.push_back(DAG.getNode(ISD::BUILD_PAIR, dl, MVT::i128, Lo, Hi));
     return;
   }
   case ISD::READCYCLECOUNTER:
