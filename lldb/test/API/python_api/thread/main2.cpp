@@ -19,7 +19,7 @@ int b(int val)
 {
     int rc = c(val);
     int puts_val = // thread step-out of puts into function b.
-        puts("I am a string\n"); 
+        puts("I am a string\n");
     if (!puts_val)
       return -1;
     else
