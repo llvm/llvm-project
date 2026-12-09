@@ -3397,6 +3397,11 @@ bool CastInst::isBitOrNoopPointerCastable(Type *SrcTy, Type *DestTy,
       return (IntTy->getBitWidth() == DL.getPointerTypeSizeInBits(PtrTy) &&
               !DL.isNonIntegralPointerType(PtrTy));
 
+  // Bytes and pointers of the same size can be bitcast to each other.
+  if ((SrcTy->isByteOrByteVectorTy() && DestTy->isPtrOrPtrVectorTy()) ||
+      (SrcTy->isPtrOrPtrVectorTy() && DestTy->isByteOrByteVectorTy()))
+    return DL.getTypeSizeInBits(SrcTy) == DL.getTypeSizeInBits(DestTy);
+
   return isBitCastable(SrcTy, DestTy);
 }
 

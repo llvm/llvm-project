@@ -610,18 +610,6 @@ static bool hasCompatibleAtomicAccessSize(
          DL.getTypeStoreSize(OtherAtomicAccessTy);
 }
 
-// Forwarding between bytes and pointers works bi-directionally from a store.
-// However, from a load, only byte to pointer is sound: a pointer load has
-// already lost the per-bit poison and provenance that a byte load keeps.
-static bool canForwardBytePtr(Type *From, Type *To, bool FromLoad,
-                              const DataLayout &DL) {
-  bool ByteToPtr = From->isByteOrByteVectorTy() && To->isPtrOrPtrVectorTy();
-  bool PtrToByte =
-      !FromLoad && From->isPtrOrPtrVectorTy() && To->isByteOrByteVectorTy();
-  return (ByteToPtr || PtrToByte) &&
-         DL.getTypeSizeInBits(From) == DL.getTypeSizeInBits(To);
-}
-
 static Value *getAvailableLoadStore(Instruction *Inst, const Value *Ptr,
                                     Type *AccessTy,
                                     const LoadStoreInstProperties &AccessProps,
@@ -643,8 +631,7 @@ static Value *getAvailableLoadStore(Instruction *Inst, const Value *Ptr,
 
     if (hasCompatibleAtomicAccessSize(AccessTy, AccessProps, LI->getType(),
                                       LI->getProperties(), DL) &&
-        (CastInst::isBitOrNoopPointerCastable(LI->getType(), AccessTy, DL) ||
-         canForwardBytePtr(LI->getType(), AccessTy, /*FromLoad=*/true, DL))) {
+        CastInst::isBitOrNoopPointerCastable(LI->getType(), AccessTy, DL)) {
       if (IsLoadCSE)
         *IsLoadCSE = true;
       return LI;
@@ -672,8 +659,7 @@ static Value *getAvailableLoadStore(Instruction *Inst, const Value *Ptr,
                                        SI->getProperties(), DL))
       return nullptr;
 
-    if (CastInst::isBitOrNoopPointerCastable(Val->getType(), AccessTy, DL) ||
-        canForwardBytePtr(Val->getType(), AccessTy, /*FromLoad=*/false, DL))
+    if (CastInst::isBitOrNoopPointerCastable(Val->getType(), AccessTy, DL))
       return Val;
 
     TypeSize StoreSize = DL.getTypeSizeInBits(Val->getType());
