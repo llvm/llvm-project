@@ -395,8 +395,11 @@ define i32 @non_zero_offset_base(i64 %idx, i32 %a, i32 %b) {
 
 ; An edge case with an i1 index. It doesn't matter whether we transform this or
 ; not, just make sure we don't crash.
-define i32 @i1_index(i1 %idx, i32 %a, i32 %b) {
-; CHECK-LABEL: define i32 @i1_index(
+;
+; Here the valid values of `%idx` are 0 and 1, but indices are signed, and 1 is
+; not a valid signed i1 value and the analysis bails out.
+define i32 @i1_index_1(i1 %idx, i32 %a, i32 %b) {
+; CHECK-LABEL: define i32 @i1_index_1(
 ; CHECK-SAME: i1 [[IDX:%.*]], i32 [[A:%.*]], i32 [[B:%.*]]) {
 ; CHECK-NEXT:    [[ALLOCA:%.*]] = alloca [2 x i32], align 4
 ; CHECK-NEXT:    store i32 [[A]], ptr [[ALLOCA]], align 4
@@ -413,6 +416,26 @@ define i32 @i1_index(i1 %idx, i32 %a, i32 %b) {
   store i32 %b, ptr %alloca.1
 
   %gep = getelementptr nusw [2 x i32], ptr %alloca, i64 0, i1 %idx
+  %v = load i32, ptr %gep
+
+  ret i32 %v
+}
+
+; Similar to the above, but both -1 and 0 are valid indices, so we transform.
+define i32 @i1_index_2(i1 %idx, i32 %a, i32 %b) {
+; CHECK-LABEL: define i32 @i1_index_2(
+; CHECK-SAME: i1 [[IDX:%.*]], i32 [[A:%.*]], i32 [[B:%.*]]) {
+; CHECK-NEXT:    [[GEP_SROA_IDX:%.*]] = icmp eq i1 [[IDX]], true
+; CHECK-NEXT:    [[V_SROA_SPECULATED:%.*]] = select i1 [[GEP_SROA_IDX]], i32 [[A]], i32 [[B]]
+; CHECK-NEXT:    ret i32 [[V_SROA_SPECULATED]]
+;
+  %alloca = alloca [2 x i32]
+
+  store i32 %a, ptr %alloca
+  %alloca.1 = getelementptr nusw [2 x i32], ptr %alloca, i64 0, i64 1
+  store i32 %b, ptr %alloca.1
+
+  %gep = getelementptr nusw {i32, [1 x i32]}, ptr %alloca, i64 0, i32 1, i1 %idx
   %v = load i32, ptr %gep
 
   ret i32 %v
