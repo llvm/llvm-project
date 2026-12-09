@@ -1708,6 +1708,8 @@ typename deque<_Tp, _Allocator>::iterator deque<_Tp, _Allocator>::__emplace(cons
 template <class _Tp, class _Allocator>
 typename deque<_Tp, _Allocator>::iterator
 deque<_Tp, _Allocator>::insert(const_iterator __p, size_type __n, const value_type& __v) {
+  _LIBCPP_ASSERT_VALID_ELEMENT_ACCESS(
+      __is_valid_insert_position(__p), "deque::insert/emplace called with an iterator outside [begin(), end()]");
   size_type __pos     = __p - begin();
   size_type __to_end  = __size() - __pos;
   allocator_type& __a = __alloc();
