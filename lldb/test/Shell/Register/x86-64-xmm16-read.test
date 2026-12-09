@@ -1,6 +1,7 @@
 # XFAIL: system-freebsd
 # XFAIL: system-linux
 # XFAIL: system-netbsd
+# XFAIL: system-openbsd
 # XFAIL: system-windows
 # XFAIL: system-darwin
 # REQUIRES: native && target-x86_64 && native-cpu-avx512f

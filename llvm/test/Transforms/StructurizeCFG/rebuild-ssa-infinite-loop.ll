@@ -38,7 +38,7 @@ endif46.i:                                        ; preds = %if16.i
 
 main.exit:                                        ; preds = %if28.i, %loop11.i
   %tmp15 = phi float [ %tmp13, %if28.i ], [ 0x36F0800000000000, %loop11.i ]
-  call void @llvm.amdgcn.exp.f32(i32 32, i32 15, float %tmp15, float 0.000000e+00, float 0.000000e+00, float 0x36A0000000000000, i1 false, i1 false) #0
+  call void @llvm.amdgcn.exp.f32(i32 32, i32 15, float %tmp15, float 0.000000e+00, float 0.000000e+00, float f0x00000001, i1 false, i1 false) #0
   ret void
 }
 

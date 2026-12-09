@@ -24,6 +24,7 @@ def CIR_Dialect : Dialect {
                 "supported languages";
 
   let cppNamespace = "::cir";
+  let useDefaultOperationRegistration = 1;
 
   let hasAttributes = 1;
   let hasTypes = 1;
@@ -42,6 +43,7 @@ def CIR_Dialect : Dialect {
 
   let extraClassDeclaration = [{
     static llvm::StringRef getSourceLanguageAttrName() { return "cir.lang"; }
+    static llvm::StringRef getErrnoTBAAAttrName() { return "cir.errno_tbaa"; }
     static llvm::StringRef getTripleAttrName() { return "cir.triple"; }
     // TargetInfo::getABI(), e.g. "avx512" on x86 or "aapcs" on ARM.
     static llvm::StringRef getTargetABIAttrName() { return "cir.target_abi"; }
@@ -68,14 +70,21 @@ def CIR_Dialect : Dialect {
     static llvm::StringRef getConvergentAttrName() { return "convergent"; }
     static llvm::StringRef getNoRecurseAttrName() { return "norecurse"; }
     static llvm::StringRef getMustProgressAttrName() { return "mustprogress"; }
+    static llvm::StringRef getLikelyModuleLocalAttrName() {
+      return "likely_module_local";
+    }
     static llvm::StringRef getSYCLModuleIdAttrName() { return "sycl-module-id"; }
     static llvm::StringRef getDontCallErrorAttrName() { return "dontcall-error"; }
     static llvm::StringRef getDontCallWarnAttrName() { return "dontcall-warn"; }
     static llvm::StringRef getSrcLocAttrName() { return "cir.srcloc"; }
+    static llvm::StringRef getTypeMetadataAttrName() {
+      return "cir.type_metadata";
+    }
     static llvm::StringRef getNoUnwindAttrName() { return "nounwind"; }
     static llvm::StringRef getWillReturnAttrName() { return "willreturn"; }
     static llvm::StringRef getModuleLevelAsmAttrName() { return "cir.module_asm"; }
     static llvm::StringRef getModuleFramePointerAttrName() { return "cir.frame_pointer"; }
+    static llvm::StringRef getSanitizerMetadataAttrName() { return "cir.sanitizer_metadata"; }
     static llvm::StringRef getGlobalCtorsAttrName() { return "cir.global_ctors"; }
     static llvm::StringRef getGlobalDtorsAttrName() { return "cir.global_dtors"; }
     static llvm::StringRef getOffloadContainerAttrName() { return "cir.offload.container"; }

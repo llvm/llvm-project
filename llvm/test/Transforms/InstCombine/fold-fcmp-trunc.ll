@@ -330,7 +330,7 @@ define i1 @fcmp_trunc_mx(double %0) {
 ; CHECK-NEXT:    ret i1 [[RESULT]]
 ;
   %trunc = fptrunc double %0 to float
-  %result = fcmp ogt float %trunc, 0x47EFFFFFE0000000
+  %result = fcmp ogt float %trunc, f0x7F7FFFFF
   ret i1 %result
 }
 
@@ -647,7 +647,7 @@ define i1 @fcmp_trunc_mx_fp128(fp128 %0) {
 ; CHECK-NEXT:    ret i1 [[RESULT]]
 ;
   %trunc = fptrunc fp128 %0 to float
-  %result = fcmp ole float %trunc, 0x47EFFFFFE0000000
+  %result = fcmp ole float %trunc, f0x7F7FFFFF
   ret i1 %result
 }
 
@@ -660,7 +660,7 @@ define i1 @fcmp_trunc_mx_x86_fp80(x86_fp80 %0) {
 ; CHECK-NEXT:    ret i1 [[RESULT]]
 ;
   %trunc = fptrunc x86_fp80 %0 to float
-  %result = fcmp ule float %trunc, 0x47EFFFFFE0000000
+  %result = fcmp ule float %trunc, f0x7F7FFFFF
   ret i1 %result
 }
 
@@ -674,7 +674,7 @@ define i1 @fcmp_trunc_mx_ppc_fp128(ppc_fp128 %0) {
 ; CHECK-NEXT:    ret i1 [[RESULT]]
 ;
   %trunc = fptrunc ppc_fp128 %0 to float
-  %result = fcmp ole float %trunc, 0x47EFFFFFE0000000
+  %result = fcmp ole float %trunc, f0x7F7FFFFF
   ret i1 %result
 }
 

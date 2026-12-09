@@ -22,17 +22,17 @@ typedef struct {
 // CHECK-NEXT: %[[_COMPOUNDLITERAL:.*]] = alloca %[[STRUCT_S0]], align 8
 // CHECK-NEXT: store ptr %[[P]], ptr %[[P_ADDR]], align 8
 // CHECK-NEXT: %[[V0:.*]] = load ptr, ptr %[[P_ADDR]], align 8
-// CHECK-NEXT: %[[F0:.*]] = getelementptr inbounds nuw %[[STRUCT_S0]], ptr %[[_COMPOUNDLITERAL]], i32 0, i32 0
+// CHECK-NEXT: %[[F0:.*]] = getelementptr inbounds nuw i8, ptr %[[_COMPOUNDLITERAL]], i64 0
 // CHECK-NEXT: %[[V1:.*]] = load ptr, ptr %[[P_ADDR]], align 8
-// CHECK-NEXT: %[[F1:.*]] = getelementptr inbounds nuw %[[STRUCT_S0]], ptr %[[V1]], i32 0, i32 1
+// CHECK-NEXT: %[[F1:.*]] = getelementptr inbounds nuw i8, ptr %[[V1]], i64 4
 // CHECK-NEXT: %[[V2:.*]] = load i32, ptr %[[F1]], align 4
 // CHECK-NEXT: store i32 %[[V2]], ptr %[[F0]], align 8
-// CHECK-NEXT: %[[F11:.*]] = getelementptr inbounds nuw %[[STRUCT_S0]], ptr %[[_COMPOUNDLITERAL]], i32 0, i32 1
+// CHECK-NEXT: %[[F11:.*]] = getelementptr inbounds nuw i8, ptr %[[_COMPOUNDLITERAL]], i64 4
 // CHECK-NEXT: %[[V3:.*]] = load ptr, ptr %[[P_ADDR]], align 8
-// CHECK-NEXT: %[[F02:.*]] = getelementptr inbounds nuw %[[STRUCT_S0]], ptr %[[V3]], i32 0, i32 0
+// CHECK-NEXT: %[[F02:.*]] = getelementptr inbounds nuw i8, ptr %[[V3]], i64 0
 // CHECK-NEXT: %[[V4:.*]] = load i32, ptr %[[F02]], align 8
 // CHECK-NEXT: store i32 %[[V4]], ptr %[[F11]], align 4
-// CHECK-NEXT: %[[F2:.*]] = getelementptr inbounds nuw %[[STRUCT_S0]], ptr %[[_COMPOUNDLITERAL]], i32 0, i32 2
+// CHECK-NEXT: %[[F2:.*]] = getelementptr inbounds nuw i8, ptr %[[_COMPOUNDLITERAL]], i64 8
 // CHECK-NEXT: store ptr null, ptr %[[F2]], align 8
 // CHECK-NEXT: call void @__copy_assignment_8_8_t0w8_pa1_50_8(ptr %[[V0]], ptr %[[_COMPOUNDLITERAL]])
 // CHECK-NEXT: ret void
@@ -46,9 +46,9 @@ void compound_literal_assignment0(S0 *p) {
 // CHECK-NEXT: %[[_COMPOUNDLITERAL:.*]] = alloca %[[STRUCT_S1]], align 8
 // CHECK-NEXT: store ptr %[[P]], ptr %[[P_ADDR]], align 8
 // CHECK-NEXT: %[[V0:.*]] = load ptr, ptr %[[P_ADDR]], align 8
-// CHECK-NEXT: %[[F0:.*]] = getelementptr inbounds nuw %[[STRUCT_S1]], ptr %[[_COMPOUNDLITERAL]], i32 0, i32 0
+// CHECK-NEXT: %[[F0:.*]] = getelementptr inbounds nuw i8, ptr %[[_COMPOUNDLITERAL]], i64 0
 // CHECK-NEXT: store ptr null, ptr %[[F0]], align 8
-// CHECK-NEXT: %[[F1:.*]] = getelementptr inbounds nuw %[[STRUCT_S1]], ptr %[[_COMPOUNDLITERAL]], i32 0, i32 1
+// CHECK-NEXT: %[[F1:.*]] = getelementptr inbounds nuw i8, ptr %[[_COMPOUNDLITERAL]], i64 8
 // CHECK-NEXT: store ptr null, ptr %[[F1]], align 8
 // CHECK-NEXT: call void @__copy_assignment_8_8_s0_pa1_50_8(ptr %[[V0]], ptr %[[_COMPOUNDLITERAL]])
 // CHECK-NEXT: call void @__destructor_8_s0(ptr %[[_COMPOUNDLITERAL]])

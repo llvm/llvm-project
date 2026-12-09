@@ -20,7 +20,7 @@ void array() {
   // LLVM-LABEL: define {{.*}}@"_ZZ5arrayvENK3$_0clEv"
   // LLVM:   %[[THIS:.*]] = alloca ptr
   // LLVM:   %[[LOAD_THIS:.*]] = load ptr, ptr %[[THIS]]
-  // LLVM:   %[[FIRST_MEM:.*]] = getelementptr inbounds nuw %{{.*}}, ptr %[[LOAD_THIS]], i32 0, i32 0
+  // LLVM:   %[[FIRST_MEM:.*]] = getelementptr inbounds nuw i8, ptr %[[LOAD_THIS]], i64 0
   // LLVM:   %[[GET_FIRST:.*]] = load float, ptr %[[FIRST_MEM]]
 
   [&]() { return second;}();
@@ -34,7 +34,7 @@ void array() {
   // LLVM-LABEL: define {{.*}}@"_ZZ5arrayvENK3$_1clEv"
   // LLVM:   %[[THIS:.*]] = alloca ptr
   // LLVM:   %[[LOAD_THIS:.*]] = load ptr, ptr %[[THIS]]
-  // LLVM:   %[[SECOND_MEM:.*]] = getelementptr inbounds nuw %{{.*}}, ptr %[[LOAD_THIS]], i32 0, i32 0
+  // LLVM:   %[[SECOND_MEM:.*]] = getelementptr inbounds nuw i8, ptr %[[LOAD_THIS]], i64 0
   // LLVM:   %[[GET_SECOND:.*]] = load ptr, ptr %[[SECOND_MEM]]
   // LLVM:   %[[DEREF:.*]] = load float, ptr %[[GET_SECOND]]
 
@@ -48,7 +48,7 @@ void array() {
   // LLVM-LABEL: define {{.*}}@"_ZZ5arrayvENK3$_2clEv"
   // LLVM:   %[[THIS:.*]] = alloca ptr
   // LLVM:   %[[LOAD_THIS:.*]] = load ptr, ptr %[[THIS]]
-  // LLVM:   %[[THIRD_MEM:.*]] = getelementptr inbounds nuw %{{.*}}, ptr %[[LOAD_THIS]], i32 0, i32 0
+  // LLVM:   %[[THIRD_MEM:.*]] = getelementptr inbounds nuw i8, ptr %[[LOAD_THIS]], i64 0
   // LLVM:   %[[GET_THIRD:.*]] = load float, ptr %[[THIRD_MEM]]
 
   [&fourth]() { return fourth;}();
@@ -62,7 +62,7 @@ void array() {
   // LLVM-LABEL: define {{.*}}@"_ZZ5arrayvENK3$_3clEv"
   // LLVM:   %[[THIS:.*]] = alloca ptr
   // LLVM:   %[[LOAD_THIS:.*]] = load ptr, ptr %[[THIS]]
-  // LLVM:   %[[FOURTH_MEM:.*]] = getelementptr inbounds nuw %{{.*}}, ptr %[[LOAD_THIS]], i32 0, i32 0
+  // LLVM:   %[[FOURTH_MEM:.*]] = getelementptr inbounds nuw i8, ptr %[[LOAD_THIS]], i64 0
   // LLVM:   %[[GET_FOURTH:.*]] = load ptr, ptr %[[FOURTH_MEM]]
   // LLVM:   %[[DEREF:.*]] = load float, ptr %[[GET_FOURTH]]
 }
@@ -84,7 +84,7 @@ void Struct() {
   // LLVM-LABEL: define {{.*}}@"_ZZ6StructvENK3$_0clEv"
   // LLVM:   %[[THIS:.*]] = alloca ptr
   // LLVM:   %[[LOAD_THIS:.*]] = load ptr, ptr %[[THIS]]
-  // LLVM:   %[[FIRST_MEM:.*]] = getelementptr inbounds nuw %{{.*}}, ptr %[[LOAD_THIS]], i32 0, i32 0
+  // LLVM:   %[[FIRST_MEM:.*]] = getelementptr inbounds nuw i8, ptr %[[LOAD_THIS]], i64 0
   // LLVM:   %[[GET_FIRST:.*]] = load i32, ptr %[[FIRST_MEM]]
   [&]() { return second;}();
   // CIR-LABEL: cir.func {{.*}}@_ZZ6StructvENK3$_1clEv
@@ -97,7 +97,7 @@ void Struct() {
   // LLVM-LABEL: define {{.*}}@"_ZZ6StructvENK3$_1clEv"
   // LLVM:   %[[THIS:.*]] = alloca ptr
   // LLVM:   %[[LOAD_THIS:.*]] = load ptr, ptr %[[THIS]]
-  // LLVM:   %[[SECOND_MEM:.*]] = getelementptr inbounds nuw %{{.*}}, ptr %[[LOAD_THIS]], i32 0, i32 0
+  // LLVM:   %[[SECOND_MEM:.*]] = getelementptr inbounds nuw i8, ptr %[[LOAD_THIS]], i64 0
   // LLVM:   %[[GET_SECOND:.*]] = load ptr, ptr %[[SECOND_MEM]]
   // LLVM:   %[[DEREF:.*]] = load i32, ptr %[[GET_SECOND]]
   [third]() { return third;}();
@@ -110,7 +110,7 @@ void Struct() {
   // LLVM-LABEL: define {{.*}}@"_ZZ6StructvENK3$_2clEv"
   // LLVM:   %[[THIS:.*]] = alloca ptr
   // LLVM:   %[[LOAD_THIS:.*]] = load ptr, ptr %[[THIS]]
-  // LLVM:   %[[THIRD_MEM:.*]] = getelementptr inbounds nuw %{{.*}}, ptr %[[LOAD_THIS]], i32 0, i32 0
+  // LLVM:   %[[THIRD_MEM:.*]] = getelementptr inbounds nuw i8, ptr %[[LOAD_THIS]], i64 0
   // LLVM:   %[[GET_THIRD:.*]] = load i32, ptr %[[THIRD_MEM]]
   [&fourth]() { return fourth;}();
   // CIR-LABEL: cir.func {{.*}}@_ZZ6StructvENK3$_3clEv
@@ -123,7 +123,7 @@ void Struct() {
   // LLVM-LABEL: define {{.*}}@"_ZZ6StructvENK3$_3clEv"
   // LLVM:   %[[THIS:.*]] = alloca ptr
   // LLVM:   %[[LOAD_THIS:.*]] = load ptr, ptr %[[THIS]]
-  // LLVM:   %[[FOURTH_MEM:.*]] = getelementptr inbounds nuw %{{.*}}, ptr %[[LOAD_THIS]], i32 0, i32 0
+  // LLVM:   %[[FOURTH_MEM:.*]] = getelementptr inbounds nuw i8, ptr %[[LOAD_THIS]], i64 0
   // LLVM:   %[[GET_FOURTH:.*]] = load ptr, ptr %[[FOURTH_MEM]]
   // LLVM:   %[[DEREF:.*]] = load i32, ptr %[[GET_FOURTH]]
 }
@@ -143,7 +143,7 @@ void StructNested() {
   // LLVM-LABEL: define {{.*}}@"_ZZZ12StructNestedvENK3$_0clEvENKUlvE_clEv"
   // LLVM:   %[[THIS:.*]] = alloca ptr
   // LLVM:   %[[LOAD_THIS:.*]] = load ptr, ptr %[[THIS]]
-  // LLVM:   %[[FIRST_MEM:.*]] = getelementptr inbounds nuw %{{.*}}, ptr %[[LOAD_THIS]], i32 0, i32 0
+  // LLVM:   %[[FIRST_MEM:.*]] = getelementptr inbounds nuw i8, ptr %[[LOAD_THIS]], i64 0
   // LLVM:   %[[GET_FIRST:.*]] = load i32, ptr %[[FIRST_MEM]]
   [&]() { return second;}();
   // CIR-LABEL: cir.func {{.*}}@_ZZZ12StructNestedvENK3$_0clEvENKUlvE0_clEv(
@@ -156,7 +156,7 @@ void StructNested() {
   // LLVM-LABEL: define {{.*}}@"_ZZZ12StructNestedvENK3$_0clEvENKUlvE0_clEv"
   // LLVM:   %[[THIS:.*]] = alloca ptr
   // LLVM:   %[[LOAD_THIS:.*]] = load ptr, ptr %[[THIS]]
-  // LLVM:   %[[SECOND_MEM:.*]] = getelementptr inbounds nuw %{{.*}}, ptr %[[LOAD_THIS]], i32 0, i32 0
+  // LLVM:   %[[SECOND_MEM:.*]] = getelementptr inbounds nuw i8, ptr %[[LOAD_THIS]], i64 0
   // LLVM:   %[[GET_SECOND:.*]] = load ptr, ptr %[[SECOND_MEM]]
   // LLVM:   %[[DEREF:.*]] = load i32, ptr %[[GET_SECOND]]
   [third]() { return third;}();
@@ -169,7 +169,7 @@ void StructNested() {
   // LLVM-LABEL: define {{.*}}@"_ZZZ12StructNestedvENK3$_0clEvENKUlvE1_clEv"
   // LLVM:   %[[THIS:.*]] = alloca ptr
   // LLVM:   %[[LOAD_THIS:.*]] = load ptr, ptr %[[THIS]]
-  // LLVM:   %[[THIRD_MEM:.*]] = getelementptr inbounds nuw %{{.*}}, ptr %[[LOAD_THIS]], i32 0, i32 0
+  // LLVM:   %[[THIRD_MEM:.*]] = getelementptr inbounds nuw i8, ptr %[[LOAD_THIS]], i64 0
   // LLVM:   %[[GET_THIRD:.*]] = load i32, ptr %[[THIRD_MEM]]
   [&fourth]() { return fourth;}();
   // CIR-LABEL: cir.func {{.*}}@_ZZZ12StructNestedvENK3$_0clEvENKUlvE2_clEv(
@@ -182,7 +182,7 @@ void StructNested() {
   // LLVM-LABEL: define {{.*}}@"_ZZZ12StructNestedvENK3$_0clEvENKUlvE2_clEv"
   // LLVM:   %[[THIS:.*]] = alloca ptr
   // LLVM:   %[[LOAD_THIS:.*]] = load ptr, ptr %[[THIS]]
-  // LLVM:   %[[FOURTH_MEM:.*]] = getelementptr inbounds nuw %{{.*}}, ptr %[[LOAD_THIS]], i32 0, i32 0
+  // LLVM:   %[[FOURTH_MEM:.*]] = getelementptr inbounds nuw i8, ptr %[[LOAD_THIS]], i64 0
   // LLVM:   %[[GET_FOURTH:.*]] = load ptr, ptr %[[FOURTH_MEM]]
   // LLVM:   %[[DEREF:.*]] = load i32, ptr %[[GET_FOURTH]]
   };
