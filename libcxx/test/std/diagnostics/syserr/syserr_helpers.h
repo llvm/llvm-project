@@ -22,16 +22,15 @@ public:
   std::string message(int) const /*final*/ { return std::string(); }
 };
 
-template <class EC, int Val, class ECat, class = void>
+template <class T, class ECat, class = void>
 struct has_member_assign : std::false_type {};
 
-template <class EC, int Val, class ECat>
+template <class T, class ECat>
 struct has_member_assign<
-    EC,
-    Val,
+    T,
     ECat,
     typename std::enable_if<
-        std::is_same<decltype(std::declval<EC&>().assign(Val, std::declval<ECat>())), void>::value>::type>
+        std::is_same<decltype((void)std::declval<T&>().assign(0, std::declval<ECat>())), void>::value>::type>
     : std::true_type {};
 
 #endif // TEST_SYSERR_HELPERS_H
