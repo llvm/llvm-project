@@ -226,6 +226,101 @@ func.func @fold_extract(%arg0 : index) -> (f32, f16, f16, i32, complex<f32>, i32
 
 // -----
 
+// CHECK-LABEL: func.func @extract_after_insert_dynamic(
+// CHECK-SAME: %[[VALUE:.*]]: f32,
+// CHECK-NEXT: return %[[VALUE]] : f32
+func.func @extract_after_insert_dynamic(%value: f32, %tensor: tensor<8xf32>, %i: index) -> f32 {
+  %inserted = tensor.insert %value into %tensor[%i] : tensor<8xf32>
+  %extracted = tensor.extract %inserted[%i] : tensor<8xf32>
+  return %extracted : f32
+}
+
+// -----
+
+// CHECK-LABEL: func.func @extract_after_insert_dynamic_rank2(
+// CHECK-SAME: %[[VALUE:.*]]: i32,
+// CHECK-NEXT: return %[[VALUE]] : i32
+func.func @extract_after_insert_dynamic_rank2(%value: i32, %tensor: tensor<4x8xi32>, %i: index, %j: index) -> i32 {
+  %inserted = tensor.insert %value into %tensor[%i, %j] : tensor<4x8xi32>
+  %extracted = tensor.extract %inserted[%i, %j] : tensor<4x8xi32>
+  return %extracted : i32
+}
+
+// -----
+
+// CHECK-LABEL: func.func @extract_after_insert_mixed_indices(
+// CHECK-SAME: %[[VALUE:.*]]: f32,
+// CHECK-NEXT: return %[[VALUE]] : f32
+func.func @extract_after_insert_mixed_indices(%value: f32, %tensor: tensor<4x8xf32>, %i: index) -> f32 {
+  %c2 = arith.constant 2 : index
+  %inserted = tensor.insert %value into %tensor[%i, %c2] : tensor<4x8xf32>
+  %extracted = tensor.extract %inserted[%i, %c2] : tensor<4x8xf32>
+  return %extracted : f32
+}
+
+// -----
+
+// CHECK-LABEL: func.func @extract_after_insert_dynamic_shape(
+// CHECK-SAME: %[[VALUE:.*]]: f32,
+// CHECK-NEXT: return %[[VALUE]] : f32
+func.func @extract_after_insert_dynamic_shape(%value: f32, %tensor: tensor<?x?xf32>, %i: index, %j: index) -> f32 {
+  %inserted = tensor.insert %value into %tensor[%i, %j] : tensor<?x?xf32>
+  %extracted = tensor.extract %inserted[%i, %j] : tensor<?x?xf32>
+  return %extracted : f32
+}
+
+// -----
+
+// CHECK-LABEL: func.func @extract_after_insert_other_index(
+// CHECK: %[[INSERTED:.*]] = tensor.insert
+// CHECK-NEXT: %[[EXTRACTED:.*]] = tensor.extract %[[INSERTED]]
+// CHECK-NEXT: return %[[EXTRACTED]] : f32
+func.func @extract_after_insert_other_index(%value: f32, %tensor: tensor<8xf32>, %i: index, %j: index) -> f32 {
+  %inserted = tensor.insert %value into %tensor[%i] : tensor<8xf32>
+  %extracted = tensor.extract %inserted[%j] : tensor<8xf32>
+  return %extracted : f32
+}
+
+// -----
+
+// CHECK-LABEL: func.func @extract_after_insert_other_constant(
+// CHECK: %[[INSERTED:.*]] = tensor.insert
+// CHECK-NEXT: %[[EXTRACTED:.*]] = tensor.extract %[[INSERTED]]
+// CHECK-NEXT: return %[[EXTRACTED]] : f32
+func.func @extract_after_insert_other_constant(%value: f32, %tensor: tensor<4x8xf32>, %i: index) -> f32 {
+  %c1 = arith.constant 1 : index
+  %c2 = arith.constant 2 : index
+  %inserted = tensor.insert %value into %tensor[%i, %c1] : tensor<4x8xf32>
+  %extracted = tensor.extract %inserted[%i, %c2] : tensor<4x8xf32>
+  return %extracted : f32
+}
+
+// -----
+
+// CHECK-LABEL: func.func @extract_after_insert_shared_tensor(
+// CHECK-SAME: %[[VALUE:.*]]: f32,
+// CHECK: %[[INSERTED:.*]] = tensor.insert %[[VALUE]]
+// CHECK-NEXT: return %[[INSERTED]], %[[VALUE]] : tensor<8xf32>, f32
+func.func @extract_after_insert_shared_tensor(%value: f32, %tensor: tensor<8xf32>, %i: index) -> (tensor<8xf32>, f32) {
+  %inserted = tensor.insert %value into %tensor[%i] : tensor<8xf32>
+  %extracted = tensor.extract %inserted[%i] : tensor<8xf32>
+  return %inserted, %extracted : tensor<8xf32>, f32
+}
+
+// -----
+
+// CHECK-LABEL: func.func @extract_after_insert_chain(
+// CHECK-SAME: %{{.*}}: f32, %[[VALUE:.*]]: f32,
+// CHECK-NEXT: return %[[VALUE]] : f32
+func.func @extract_after_insert_chain(%first: f32, %value: f32, %tensor: tensor<8xf32>, %i: index) -> f32 {
+  %first_insert = tensor.insert %first into %tensor[%i] : tensor<8xf32>
+  %inserted = tensor.insert %value into %first_insert[%i] : tensor<8xf32>
+  %extracted = tensor.extract %inserted[%i] : tensor<8xf32>
+  return %extracted : f32
+}
+
+// -----
+
 // Ensure extract dense resource elements not crash.
 
 // CHECK-LABEL: func @extract_dense_resource_nofold
@@ -558,6 +653,29 @@ func.func @extract_from_tensor.generate_sideeffects(%idx: index, %tensor: tensor
   %1 = tensor.extract %0[%idx] : tensor<?xindex>
   // CHECK-NEXT: return %[[RES]]
   return %1 : index
+}
+
+// -----
+
+// The extract must return the value read before the store.
+
+// CHECK-LABEL: func @extract_from_tensor.generate_read_before_store(
+//       CHECK: %[[SNAPSHOT:.*]] = tensor.generate
+//  CHECK-NEXT:   %[[OLD:.*]] = memref.load
+//  CHECK-NEXT:   tensor.yield %[[OLD]]
+//       CHECK: memref.store
+//   CHECK-NOT: memref.load
+//       CHECK: %[[RESULT:.*]] = tensor.extract %[[SNAPSHOT]][]
+//  CHECK-NEXT: return %[[RESULT]]
+func.func @extract_from_tensor.generate_read_before_store(
+    %buf: memref<i32>, %new: i32) -> i32 {
+  %snapshot = tensor.generate {
+    %old = memref.load %buf[] : memref<i32>
+    tensor.yield %old : i32
+  } : tensor<i32>
+  memref.store %new, %buf[] : memref<i32>
+  %result = tensor.extract %snapshot[] : tensor<i32>
+  return %result : i32
 }
 
 // -----
@@ -1192,6 +1310,19 @@ func.func @fold_extract_constant_splat() -> (tensor<4x4xi32>) {
   %cst = arith.constant dense<42> : tensor<1024x1024xi32>
   %1 = tensor.extract_slice %cst[0,0] [4,4] [1, 1] : tensor<1024x1024xi32> to tensor<4x4xi32>
   return %1 : tensor<4x4xi32>
+}
+
+// -----
+
+// CHECK-LABEL: func @fold_extract_constant_splat_string
+//       CHECK:   %[[CST:.*]] = arith.constant dense<"a"> : tensor<2x!test.test_type>
+//   CHECK-NOT:   tensor.extract_slice
+//       CHECK:   return %[[CST]]
+func.func @fold_extract_constant_splat_string() -> tensor<2x!test.test_type> {
+  %cst = arith.constant dense<"a"> : tensor<4x!test.test_type>
+  %0 = tensor.extract_slice %cst[0] [2] [1]
+      : tensor<4x!test.test_type> to tensor<2x!test.test_type>
+  return %0 : tensor<2x!test.test_type>
 }
 
 // -----
@@ -1862,6 +1993,19 @@ func.func @reshape_splat_constant_float64() -> tensor<2x4x2xf64> {
 
 // -----
 
+func.func @reshape_string_constant() -> tensor<2x!test.test_type> {
+  %c0 = arith.constant dense<[["a", "b"]]> : tensor<1x2x!test.test_type>
+  %0 = tensor.collapse_shape %c0 [[0, 1]]
+      : tensor<1x2x!test.test_type> into tensor<2x!test.test_type>
+  return %0 : tensor<2x!test.test_type>
+}
+// CHECK-LABEL: @reshape_string_constant
+//       CHECK:   %[[CST:.*]] = arith.constant dense<["a", "b"]> : tensor<2x!test.test_type>
+//   CHECK-NOT:   tensor.collapse_shape
+//       CHECK:   return %[[CST]]
+
+// -----
+
 // Regression test for https://github.com/llvm/llvm-project/issues/177845:
 // tensor.expand_shape of a constant to a dynamic shape must not crash.
 // FoldReshapeWithConstant must not call DenseElementsAttr::getFromRawBuffer
@@ -2365,6 +2509,77 @@ func.func @dont_merge_constant_padding_different_vals(
       tensor.yield %pad_value1 : f32
     } : tensor<4x4xf32> to tensor<7x8xf32>
   return %pad1 : tensor<7x8xf32>
+}
+
+// -----
+
+// A constant padding passed as an SSA operand is merged like a static one.
+// CHECK-LABEL: func @merge_constant_padding_ssa_constant
+//  CHECK-SAME:   %[[ARG0:[A-Za-z0-9]+]]: tensor<4xf32>
+//  CHECK-SAME:   %[[PADVAL:[A-Za-z0-9]+]]: f32
+//       CHECK:   %[[PAD:.+]] = tensor.pad %[[ARG0]] low[5] high[1]
+//       CHECK:     tensor.yield %[[PADVAL]]
+//       CHECK:   } : tensor<4xf32> to tensor<10xf32>
+//       CHECK:   %[[CAST:.+]] = tensor.cast %[[PAD]] : tensor<10xf32> to tensor<?xf32>
+//       CHECK:   return %[[CAST]]
+func.func @merge_constant_padding_ssa_constant(%arg0: tensor<4xf32>, %pad_value: f32) -> tensor<?xf32> {
+  %c = arith.constant 3 : index
+  %pad0 = tensor.pad %arg0 low[2] high[0] {
+    ^bb0(%b0: index):
+      tensor.yield %pad_value : f32
+    } : tensor<4xf32> to tensor<6xf32>
+  %pad1 = tensor.pad %pad0 low[%c] high[1] {
+    ^bb0(%b1: index):
+      tensor.yield %pad_value : f32
+    } : tensor<6xf32> to tensor<?xf32>
+  return %pad1 : tensor<?xf32>
+}
+
+// -----
+
+// Verify that folding does not happen if a padding is a negative constant:
+// the merged padding would be folded into the attribute, which the verifier
+// requires to be non-negative.
+// CHECK-LABEL: func @dont_merge_constant_padding_negative_constant
+//  CHECK-SAME:   %[[ARG0:[A-Za-z0-9]+]]: tensor<4xf32>
+//       CHECK:   %[[C:.+]] = arith.constant -3 : index
+//       CHECK:   %[[PAD0:.+]] = tensor.pad %[[ARG0]] low[2] high[0]
+//       CHECK:   %[[PAD1:.+]] = tensor.pad %[[PAD0]] low[%[[C]]] high[0]
+//       CHECK:   } : tensor<6xf32> to tensor<?xf32>
+//       CHECK:   return %[[PAD1]]
+func.func @dont_merge_constant_padding_negative_constant(%arg0: tensor<4xf32>, %pad_value: f32) -> tensor<?xf32> {
+  %c = arith.constant -3 : index
+  %pad0 = tensor.pad %arg0 low[2] high[0] {
+    ^bb0(%b0: index):
+      tensor.yield %pad_value : f32
+    } : tensor<4xf32> to tensor<6xf32>
+  %pad1 = tensor.pad %pad0 low[%c] high[0] {
+    ^bb0(%b1: index):
+      tensor.yield %pad_value : f32
+    } : tensor<6xf32> to tensor<?xf32>
+  return %pad1 : tensor<?xf32>
+}
+
+// -----
+
+// CHECK-LABEL: func @dont_merge_constant_padding_negative_constant_producer
+//  CHECK-SAME:   %[[ARG0:[A-Za-z0-9]+]]: tensor<4xf32>
+//       CHECK:   %[[C:.+]] = arith.constant -3 : index
+//       CHECK:   %[[PAD0:.+]] = tensor.pad %[[ARG0]] low[0] high[%[[C]]]
+//       CHECK:   } : tensor<4xf32> to tensor<?xf32>
+//       CHECK:   %[[PAD1:.+]] = tensor.pad %[[PAD0]] low[0] high[2]
+//       CHECK:   return %[[PAD1]]
+func.func @dont_merge_constant_padding_negative_constant_producer(%arg0: tensor<4xf32>, %pad_value: f32) -> tensor<?xf32> {
+  %c = arith.constant -3 : index
+  %pad0 = tensor.pad %arg0 low[0] high[%c] {
+    ^bb0(%b0: index):
+      tensor.yield %pad_value : f32
+    } : tensor<4xf32> to tensor<?xf32>
+  %pad1 = tensor.pad %pad0 low[0] high[2] {
+    ^bb0(%b1: index):
+      tensor.yield %pad_value : f32
+    } : tensor<?xf32> to tensor<?xf32>
+  return %pad1 : tensor<?xf32>
 }
 
 // -----
@@ -3074,4 +3289,132 @@ func.func @expand_shape_no_partial_staticization(%arg0: tensor<10x10xf32>)
   %e = tensor.expand_shape %cast [[0, 1], [2]] output_shape [%c10, %c7, %cneg]
       : tensor<?x?xf32> into tensor<?x?x?xf32>
   return %e : tensor<?x?x?xf32>
+}
+
+// -----
+
+// CHECK-LABEL: func.func @select_splat_condition(
+// CHECK-SAME: %[[P:[^:]+]]: i1, %[[A:[^:]+]]: tensor<4xf32>, %[[B:[^:]+]]: tensor<4xf32>
+// CHECK-NOT: tensor.splat
+// CHECK: %[[X:.*]] = arith.select %[[P]], %[[A]], %[[B]] : tensor<4xf32>
+// CHECK-NOT: arith.select
+// CHECK: return %[[X]]
+func.func @select_splat_condition(%p: i1, %a: tensor<4xf32>, %b: tensor<4xf32>) -> tensor<4xf32> {
+  %m = tensor.splat %p : tensor<4xi1>
+  %x = arith.select %m, %a, %b : tensor<4xi1>, tensor<4xf32>
+  return %x : tensor<4xf32>
+}
+
+// -----
+
+// CHECK-LABEL: func.func @select_splat_multidimensional(
+// CHECK-SAME: %[[P:[^:]+]]: i1, %[[A:[^:]+]]: tensor<2x4xi32>, %[[B:[^:]+]]: tensor<2x4xi32>
+// CHECK-NOT: tensor.splat
+// CHECK: %[[X:.*]] = arith.select %[[P]], %[[A]], %[[B]] : tensor<2x4xi32>
+// CHECK-NOT: arith.select
+// CHECK: return %[[X]]
+func.func @select_splat_multidimensional(%p: i1, %a: tensor<2x4xi32>, %b: tensor<2x4xi32>) -> tensor<2x4xi32> {
+  %m = tensor.splat %p : tensor<2x4xi1>
+  %x = arith.select %m, %a, %b : tensor<2x4xi1>, tensor<2x4xi32>
+  return %x : tensor<2x4xi32>
+}
+
+// -----
+
+// CHECK-LABEL: func.func @select_splat_dynamic(
+// CHECK-SAME: %[[P:[^:]+]]: i1, %[[A:[^:]+]]: tensor<?x4xi32>, %[[B:[^:]+]]: tensor<?x4xi32>
+// CHECK-NOT: tensor.splat
+// CHECK: %[[X:.*]] = arith.select %[[P]], %[[A]], %[[B]] : tensor<?x4xi32>
+// CHECK-NOT: arith.select
+// CHECK: return %[[X]]
+func.func @select_splat_dynamic(%p: i1, %a: tensor<?x4xi32>, %b: tensor<?x4xi32>, %n: index) -> tensor<?x4xi32> {
+  %m = tensor.splat %p[%n] : tensor<?x4xi1>
+  %x = arith.select %m, %a, %b : tensor<?x4xi1>, tensor<?x4xi32>
+  return %x : tensor<?x4xi32>
+}
+
+// -----
+
+// CHECK-LABEL: func.func @select_splat_rank_zero(
+// CHECK-SAME: %[[P:[^:]+]]: i1, %[[A:[^:]+]]: tensor<i32>, %[[B:[^:]+]]: tensor<i32>
+// CHECK-NOT: tensor.splat
+// CHECK: %[[X:.*]] = arith.select %[[P]], %[[A]], %[[B]] : tensor<i32>
+// CHECK-NOT: arith.select
+// CHECK: return %[[X]]
+func.func @select_splat_rank_zero(%p: i1, %a: tensor<i32>, %b: tensor<i32>) -> tensor<i32> {
+  %m = tensor.splat %p : tensor<i1>
+  %x = arith.select %m, %a, %b : tensor<i1>, tensor<i32>
+  return %x : tensor<i32>
+}
+
+// -----
+
+// CHECK-LABEL: func.func @select_splat_shared_mask(
+// CHECK-SAME: %[[P:[^:]+]]: i1, %[[A:[^:]+]]: tensor<4xi32>, %[[B:[^:]+]]: tensor<4xi32>
+// CHECK: %[[M:.*]] = tensor.splat %[[P]]
+// CHECK: %[[X:.*]] = arith.select %[[P]], %[[A]], %[[B]] : tensor<4xi32>
+// CHECK-NOT: arith.select
+// CHECK: return %[[X]], %[[M]]
+func.func @select_splat_shared_mask(%p: i1, %a: tensor<4xi32>, %b: tensor<4xi32>) -> (tensor<4xi32>, tensor<4xi1>) {
+  %m = tensor.splat %p : tensor<4xi1>
+  %x = arith.select %m, %a, %b : tensor<4xi1>, tensor<4xi32>
+  return %x, %m : tensor<4xi32>, tensor<4xi1>
+}
+
+// -----
+
+// An arbitrary tensor mask is not known to be a splat.
+// CHECK-LABEL: func.func @select_nonuniform_tensor(
+// CHECK-SAME: %[[P:[^:]+]]: tensor<4xi1>
+// CHECK: arith.select %[[P]], %{{.*}}, %{{.*}} : tensor<4xi1>, tensor<4xi32>
+func.func @select_nonuniform_tensor(%p: tensor<4xi1>, %a: tensor<4xi32>, %b: tensor<4xi32>) -> tensor<4xi32> {
+  %x = arith.select %p, %a, %b : tensor<4xi1>, tensor<4xi32>
+  return %x : tensor<4xi32>
+}
+
+// -----
+
+// Preserve the existing refinement of a select with a fully poisoned arm.
+// CHECK-LABEL: func.func @select_uniform_unselected_poison_tensor(
+// CHECK-SAME: %[[P:[^:]+]]: i1
+// CHECK-SAME: %[[A:[^:]+]]: tensor<4xi32>
+// CHECK-NOT: tensor.splat
+// CHECK-NOT: arith.select
+// CHECK: return %[[A]] : tensor<4xi32>
+func.func @select_uniform_unselected_poison_tensor(%p: i1, %a: tensor<4xi32>) -> tensor<4xi32> {
+  %bad = ub.poison : tensor<4xi32>
+  %m = tensor.splat %p : tensor<4xi1>
+  %x = arith.select %m, %a, %bad : tensor<4xi1>, tensor<4xi32>
+  return %x : tensor<4xi32>
+}
+
+// -----
+
+// Non-constant size with constant index -> splat with static type + cast
+// CHECK-LABEL:   func.func @splat_dynamic_size_constant(
+// CHECK-SAME:      %[[ARG0:.*]]: f32) -> tensor<?xf32> {
+// CHECK:           %[[SPLAT:.*]] = tensor.splat %[[ARG0]] : tensor<4xf32>
+// CHECK:           %[[CAST:.*]] = tensor.cast %[[SPLAT]] : tensor<4xf32> to tensor<?xf32>
+// CHECK:           return %[[CAST]] : tensor<?xf32>
+// CHECK:         }
+func.func @splat_dynamic_size_constant(%v: f32) -> tensor<?xf32> {
+  %c4 = arith.constant 4 : index
+  %0 = tensor.splat %v[%c4] : tensor<?xf32>
+  return %0 : tensor<?xf32>
+}
+
+// -----
+
+// Mixed sizes -> splat with semi-static type + cast
+// CHECK-LABEL:   func.func @splat_dynamic_size_mixed(
+// CHECK-SAME:      %[[ARG0:.*]]: f32,
+// CHECK-SAME:      %[[ARG1:.*]]: index) -> tensor<?x?xf32> {
+// CHECK:           %[[SPLAT:.*]] = tensor.splat %[[ARG0]]{{\[}}%[[ARG1]]] : tensor<?x4xf32>
+// CHECK:           %[[CAST:.*]] = tensor.cast %[[SPLAT]] : tensor<?x4xf32> to tensor<?x?xf32>
+// CHECK:           return %[[CAST]] : tensor<?x?xf32>
+// CHECK:         }
+func.func @splat_dynamic_size_mixed(%v: f32, %m: index) -> tensor<?x?xf32> {
+  %c4 = arith.constant 4 : index
+  %0 = tensor.splat %v[%m, %c4] : tensor<?x?xf32>
+  return %0 : tensor<?x?xf32>
 }

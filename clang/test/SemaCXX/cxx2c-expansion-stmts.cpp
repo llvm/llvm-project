@@ -1698,6 +1698,7 @@ void local_class() {
   }
 }
 
+#ifndef __MVS__
 void thread_local_var() {
   template for (int x : {0}) {
     thread_local int v1;
@@ -1705,6 +1706,9 @@ void thread_local_var() {
     static __thread int v3;
   }
 }
+#else
+_Static_assert(!__has_feature(tls), "z/OS has tls now.  Re-enable the thread_local tests.");
+#endif
 
 task coro() {
   template for (int x : {0}) {
@@ -1813,3 +1817,14 @@ void default_arg_in_redecl() {
 
 
 } // namespace decl_context_issues
+
+template <> struct std::initializer_list<long> {}; // expected-error {{'std::initializer_list<long>' layout not recognized}}
+
+namespace gh245102 {
+void after_invalid_range_for() {
+  for (auto x : {1L, 2L}) {} // expected-error {{no viable 'begin' function available}}
+  template for (constexpr auto x : {1, 2}) { // expected-note {{in instantiation of expansion statement requested here}}
+    static_assert(x == 1); // expected-error {{static assertion failed}} expected-note {{expression evaluates to '2 == 1'}}
+  }
+}
+} // namespace gh245102

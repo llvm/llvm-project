@@ -28,6 +28,8 @@ defm decl_statement : C2yCompat<"'%select{if|switch}0' declaration statements ar
                                 /*ext_warn=*/true>;
 defm generic_with_type_arg : C2yCompat<
   "passing a type argument as the first operand to '_Generic' is">;
+defm c_labeled_break_continue : C2yCompat<
+  "named %select{'break'|'continue'}0 statement is", /*ext_warn=*/true>;
 
 // C++11 compatibility with C++98.
 defm cxx_enum_fixed_underlying_type : CXX11Compat<
@@ -102,6 +104,10 @@ defm attrs_on_binding : CXX26Compat<
 defm delete_with_message : CXX26Compat<"'= delete' with a message is", /*ext_warn*/false>;
 defm variadic_friends : CXX26Compat<"variadic 'friend' declarations are">;
 defm binding_pack : CXX26Compat<"structured binding packs are">;
+
+// C++29 compatibility with C++26 and earlier.
+defm cxx_labeled_break_continue : CXX29Compat<
+  "named %select{'break'|'continue'}0 statement is", /*ext_warn=*/true>;
 
 def err_asm_qualifier_ignored : Error<
   "expected 'volatile', 'inline', 'goto', or '('">, CatInlineAsm;
@@ -280,8 +286,6 @@ def warn_c23_compat_case_range : Warning<
   DefaultIgnore, InGroup<CPre2yCompat>;
 def ext_c2y_case_range : Extension<
   "case ranges are a C2y extension">, InGroup<C2y>;
-def err_c2y_labeled_break_continue : Error<
-  "named %select{'break'|'continue'}0 is only supported in C2y">;
 def err_c2y_first_condition_clause_is_not_declaration : Error<
   "first clause in condition must be a declaration">;
 def err_c2y_multiple_declarations : Error<"multiple declarations are not allowed">;
@@ -328,8 +332,7 @@ def warn_attribute_no_decl : Warning<
   "attribute %0 ignored, because it is not attached to a declaration">,
   InGroup<IgnoredAttributes>;
 def err_late_attribute_param_in_template : Error<
-  "%0 attribute in a template cannot name "
-  "%select{pointee function parameter|later parameter}1 %2">;
+  "%0 attribute in a template cannot name pointee function parameter %1">;
 def err_ms_attributes_not_enabled : Error<
   "'__declspec' attributes are not enabled; use '-fdeclspec' or "
   "'-fms-extensions' to enable support for __declspec attributes">;
@@ -1449,6 +1452,10 @@ def err_omp_unknown_adjust_args_op
     : Error<
           "incorrect 'adjust_args' type, expected 'need_device_ptr'%select{|, "
           "'need_device_addr',}0 or 'nothing'">;
+def err_omp_num_args_invalid_form
+    : Error<"'omp_num_args' %select{is only allowed as a bound of a parameter "
+            "range|may only be followed by '+' or '-' and a constant logical "
+            "offset}0">;
 def err_omp_declare_variant_wrong_clause : Error<
   "expected %select{'match'|'match', 'adjust_args', or 'append_args'}0 clause "
   "on 'omp declare variant' directive">;
@@ -1621,11 +1628,6 @@ def err_pragma_pipeline_invalid_keyword : Error<
 
 // API notes.
 def err_type_unparsed : Error<"unparsed tokens following type">;
-
-// Pragma unroll support.
-def warn_pragma_unroll_cuda_value_in_parens : Warning<
-  "argument to '#pragma unroll' should not be in parentheses in CUDA C/C++">,
-  InGroup<CudaCompat>;
 
 def err_ptrauth_qualifier_bad_arg_count : Error<
   "'__ptrauth' qualifier must take between 1 and 3 arguments">;

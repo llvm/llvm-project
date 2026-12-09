@@ -47,6 +47,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Analysis/ScopedNoAliasAA.h"
+#include "AnalysisOptions.h"
 #include "llvm/ADT/SetOperations.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Analysis/MemoryLocation.h"
@@ -54,22 +55,19 @@
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Metadata.h"
+#include "llvm/IR/Module.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Pass.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 
 using namespace llvm;
 
-// A handy option for disabling scoped no-alias functionality. The same effect
-// can also be achieved by stripping the associated metadata tags from IR, but
-// this option is sometimes more convenient.
-static cl::opt<bool> EnableScopedNoAlias("enable-scoped-noalias",
-                                         cl::init(true), cl::Hidden);
+ScopedNoAliasAAResult::ScopedNoAliasAAResult(const LLVMContext &C)
+    : Opts(getAnalysisOptions(C)) {}
 
 AliasResult ScopedNoAliasAAResult::alias(const MemoryLocation &LocA,
                                          const MemoryLocation &LocB) {
-  if (!EnableScopedNoAlias)
+  if (!Opts.enable_scoped_noalias)
     return AliasResult::MayAlias;
 
   // Get the attached MDNodes.
@@ -98,7 +96,7 @@ AliasResult ScopedNoAliasAAResult::alias(const MemoryLocation &LocA,
 ModRefInfo ScopedNoAliasAAResult::getModRefInfo(const CallBase *Call,
                                                 const MemoryLocation &Loc,
                                                 AAQueryInfo &AAQI) {
-  if (!EnableScopedNoAlias)
+  if (!Opts.enable_scoped_noalias)
     return ModRefInfo::ModRef;
 
   if (!mayAliasInScopes(Loc.AATags.Scope,
@@ -119,7 +117,7 @@ ModRefInfo ScopedNoAliasAAResult::getModRefInfo(const CallBase *Call,
 ModRefInfo ScopedNoAliasAAResult::getModRefInfo(const FenceInst *F,
                                                 const MemoryLocation &Loc,
                                                 AAQueryInfo &AAQI) {
-  if (!EnableScopedNoAlias)
+  if (!Opts.enable_scoped_noalias)
     return ModRefInfo::ModRef;
 
   if (!mayAliasInScopes(Loc.AATags.Scope,
@@ -140,7 +138,7 @@ ModRefInfo ScopedNoAliasAAResult::getModRefInfo(const FenceInst *F,
 ModRefInfo ScopedNoAliasAAResult::getModRefInfo(const CallBase *Call1,
                                                 const CallBase *Call2,
                                                 AAQueryInfo &AAQI) {
-  if (!EnableScopedNoAlias)
+  if (!Opts.enable_scoped_noalias)
     return ModRefInfo::ModRef;
 
   if (!mayAliasInScopes(Call1->getMetadata(LLVMContext::MD_alias_scope),
@@ -161,10 +159,9 @@ ModRefInfo ScopedNoAliasAAResult::getModRefInfo(const CallBase *Call1,
 
 static void collectMDInDomain(const MDNode *List, const MDNode *Domain,
                               SmallPtrSetImpl<const MDNode *> &Nodes) {
-  for (const MDOperand &MDOp : List->operands())
-    if (const MDNode *MD = dyn_cast<MDNode>(MDOp))
-      if (AliasScopeNode(MD).getDomain() == Domain)
-        Nodes.insert(MD);
+  for (const auto *MD : make_isa_range<MDNode>(List->operands()))
+    if (AliasScopeNode(MD).getDomain() == Domain)
+      Nodes.insert(MD);
 }
 
 /// Collect the set of scoped domains relevant to the noalias scopes.
@@ -174,11 +171,10 @@ void ScopedNoAliasAAResult::collectScopedDomains(
   if (!NoAlias)
     return;
   assert(Domains.empty() && "Domains should be empty");
-  for (const MDOperand &MDOp : NoAlias->operands())
-    if (const MDNode *NAMD = dyn_cast<MDNode>(MDOp))
-      if (const MDNode *Domain = AliasScopeNode(NAMD).getDomain())
-        if (!DisjointOnly || AliasScopeDomainNode(Domain).hasDisjointScopes())
-          Domains.insert(Domain);
+  for (const auto *NAMD : make_isa_range<MDNode>(NoAlias->operands()))
+    if (const MDNode *Domain = AliasScopeNode(NAMD).getDomain())
+      if (!DisjointOnly || AliasScopeDomainNode(Domain).hasDisjointScopes())
+        Domains.insert(Domain);
 }
 
 bool ScopedNoAliasAAResult::mayAliasInScopes(const MDNode *Scopes,
@@ -239,7 +235,7 @@ AnalysisKey ScopedNoAliasAA::Key;
 
 ScopedNoAliasAAResult ScopedNoAliasAA::run(Function &F,
                                            FunctionAnalysisManager &AM) {
-  return ScopedNoAliasAAResult();
+  return ScopedNoAliasAAResult(F.getContext());
 }
 
 char ScopedNoAliasAAWrapperPass::ID = 0;
@@ -254,7 +250,7 @@ ImmutablePass *llvm::createScopedNoAliasAAWrapperPass() {
 ScopedNoAliasAAWrapperPass::ScopedNoAliasAAWrapperPass() : ImmutablePass(ID) {}
 
 bool ScopedNoAliasAAWrapperPass::doInitialization(Module &M) {
-  Result.reset(new ScopedNoAliasAAResult());
+  Result.reset(new ScopedNoAliasAAResult(M.getContext()));
   return false;
 }
 

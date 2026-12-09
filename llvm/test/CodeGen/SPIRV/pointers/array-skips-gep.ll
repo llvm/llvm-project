@@ -15,7 +15,7 @@
 
 define internal spir_func i32 @foo() #0 {
   %array = alloca [10 x i32], align 4
-; CHECK: %[[#array:]] = OpVariable %[[#array_fp:]] Function
+; CHECK: %[[#array:]] = OpVariable %[[#array_fp]] Function
 
   ; Direct load from the pointer index. This requires an OpAccessChain
   %1 = load i32, ptr %array, align 4

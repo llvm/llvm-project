@@ -23,7 +23,7 @@
 using namespace mlir;
 
 using llvm::all_of;
-using llvm::count;
+using llvm::drop_begin;
 
 // Discardable attribute to control vector unroll patterns.
 static constexpr auto nativeShapeAttrName = "x86_vcmlu_native_shape";
@@ -39,6 +39,7 @@ struct MLUCandidate {
   VectorType accType;
   VectorType lhsType;
   VectorType rhsType;
+  int64_t contractK;
 
   // Shape of the register-tiled contraction. We'll insert a loop nest to cover
   // the original shape.
@@ -55,7 +56,6 @@ struct MLUCandidate {
 
   // Bookkeeping for the accumulation loop and operands.
   scf::ForOp accLoop;
-  Value accInitVal;
 
   bool accIsZeroInit = false;
   vector::TransferReadOp lhsRead;
@@ -65,12 +65,18 @@ struct MLUCandidate {
   Value accMemIn;
   Value accMemOut;
 
-  // Reconstructed accumulation loop with native-shaped iter_args.
+  // Reconstructed accumulation loop(s) with native-shaped iter_args.
   scf::ForOp slicedAccLoop;
+  scf::ForOp slicedInnerAccLoop;
 
-  // Keep track of operations that should be deleted after transformation
-  // (depending on which ops could be integrated into the new loop nest).
-  SmallVector<Operation *> opsToDelete;
+  // An optional epilogue sequence, i.e. a single-user chain of operations that
+  // we can safely reconstruct with the native accumulator shape inside the loop
+  // nest. The original ops will be deleted.
+  SmallVector<Operation *> epilogueOps;
+
+  // Track the original accumulator write to mark it for deletion if it can be
+  // fused into the loop nest.
+  vector::TransferWriteOp accWrite;
 };
 
 // A target-specific function that inspects the given types and shape of a
@@ -90,9 +96,10 @@ using MatchTypesAndShapeFn = std::function<LogicalResult(
 
 static void buildMNLoopBody(MLUCandidate &candidate, OpBuilder &b, Location loc,
                             Value ivM, Value ivN);
-static SmallVector<Value> buildKLoopBody(MLUCandidate &candidate, OpBuilder &b,
-                                         Location loc, Value ivM, Value ivN,
-                                         Value ivK, ValueRange iterArgs);
+static SmallVector<Value> buildKLLoopBody(MLUCandidate &candidate, OpBuilder &b,
+                                          Location loc, Value ivM, Value ivN,
+                                          Value ivK, Value ivL,
+                                          ValueRange iterArgs);
 
 //----------------------------------------------------------------------------//
 // Utilities                                                                  //
@@ -129,6 +136,16 @@ static bool noMemoryEffectsBetween(Operation *start, Operation *end) {
       return false;
   }
   return true;
+}
+
+// An operation can be fused into the loop nest if it is free of side-effects
+// and its semantics allow it to be reconstructed with a smaller shape. The
+// unary op restriction is an implementation limitation that could be relaxed in
+// the future.
+static bool isFusable(Operation *op) {
+  return op->getNumOperands() == 1 && op->getNumResults() == 1 &&
+         isa<VectorType>(op->getOperand(0).getType()) && isPure(op) &&
+         OpTrait::hasElementwiseMappableTraits(op);
 }
 
 // Create a rank-reducing subview of a memref that matches the target vector
@@ -254,7 +271,8 @@ static void setNativeShapeAttr(VectorTransferOpInterface op,
 
 // Establish whether the candidate contraction is a canonical matrix
 // multiplication on flat or VNNI-packed vectors. If successful, the discovered
-// operand and accumulator types are recorded in the candidate struct.
+// operand/accumulator types and the extent of the main reduction dimension are
+// recorded in the candidate struct.
 //
 // Example (flat):
 //   vector.contract {
@@ -276,7 +294,7 @@ static void setNativeShapeAttr(VectorTransferOpInterface op,
 static LogicalResult matchCanonicalMatmul(MLUCandidate &candidate,
                                           PatternRewriter &rewriter) {
   vector::ContractionOp contract = candidate.contract;
-  if (contract.getKind() != vector::CombiningKind::ADD)
+  if (!contract.isAddKind())
     return rewriter.notifyMatchFailure(contract,
                                        "not using ADD combining kind");
 
@@ -329,6 +347,7 @@ static LogicalResult matchCanonicalMatmul(MLUCandidate &candidate,
   candidate.accType = accType;
   candidate.lhsType = lhsType;
   candidate.rhsType = rhsType;
+  candidate.contractK = lhsType.getShape()[1];
 
   return success();
 }
@@ -379,10 +398,13 @@ matchTypesAndShape(MLUCandidate &candidate,
     return rewriter.notifyMatchFailure(
         contract, "contraction is already in native shape");
 
-  if (!all_of(drop_begin(*maybeTileShapeRatio, 2), isOne) ||
-      !all_of(drop_begin(*maybeUnrollShapeRatio, 2), isOne))
+  if (!all_of(drop_begin(*maybeUnrollShapeRatio, 2), isOne))
     return rewriter.notifyMatchFailure(
-        contract, "cannot tile/unroll on the reduction dimensions");
+        contract, "cannot unroll in the reduction dimensions");
+
+  if (candidate.isInVnniLayout && (maybeTileShapeRatio->back() != 1))
+    return rewriter.notifyMatchFailure(contract,
+                                       "cannot tile in the VNNI dimension");
 
   int64_t regTileM = contractRegTileShape[0];
   int64_t regTileN = contractRegTileShape[1];
@@ -455,7 +477,7 @@ static LogicalResult matchAccumulationLoop(MLUCandidate &candidate,
                                        "is not in an index-based for-loop");
 
   if (auto step = getConstantIntValue(accLoop.getStep());
-      !step || (*step != 1 && *step != candidate.contractNativeShape[2]))
+      !step || (*step != 1 && *step != candidate.contractK))
     return rewriter.notifyMatchFailure(contract,
                                        "accumulation loop step is not 1 or K");
 
@@ -487,26 +509,62 @@ static LogicalResult matchAccumulationLoop(MLUCandidate &candidate,
     return rewriter.notifyMatchFailure(
         contract, "LHS/RHS are not vector.transfer_read ops");
 
-  auto checkTransferOp = [&](vector::TransferReadOp transferOp) {
-    if (!isSimpleTransferOp(transferOp))
-      return rewriter.notifyMatchFailure(contract, [&](Diagnostic &diag) {
-        diag << "transfer op has non-identity permutation, mask, or "
-                "out-of-bounds check: "
-             << *transferOp;
-      });
-
-    if (count(transferOp.getIndices(), accLoop.getInductionVar()) != 1)
+  auto checkOperandRead = [&](vector::TransferReadOp read, unsigned kVecDim) {
+    if (!isSimpleTransferOp(read))
       return rewriter.notifyMatchFailure(
-          contract, "transfer op does not use accumulator index");
+          contract, "operand read has non-identity permutation, mask, or "
+                    "out-of-bounds check");
+
+    auto indices = read.getIndices();
+    if (candidate.isInVnniLayout && !isZeroInteger(indices.back()))
+      return rewriter.notifyMatchFailure(
+          contract, "operand read VNNI dimension offset must be zero");
+
+    auto ivIt =
+        std::find(indices.begin(), indices.end(), accLoop.getInductionVar());
+    if (ivIt == indices.end())
+      return rewriter.notifyMatchFailure(
+          contract, "operand read does not use loop index");
+    if (std::find(ivIt + 1, indices.end(), accLoop.getInductionVar()) !=
+        indices.end())
+      return rewriter.notifyMatchFailure(
+          contract, "operand read uses loop index more than once");
+
+    // The following situation is a limitation in the implementation, so detect
+    // and bail out:
+    //
+    // If the loop index selects a block in a blocked layout, and tiling of the
+    // contraction dimension is required, we have to construct a new innermost
+    // tiling loop over the result vector's K dimension (called "L-loop" in the
+    // transformation later). Now if the operand read has a non-zero offset in
+    // that dimension, we would have to insert an addition into the new loop,
+    // which currently would prevent application of the nanokernel pattern.
+    //
+    // Sketch:
+    //         non-zero offset in the vector's K dimension
+    //        IV used in non-vector dimension,          |
+    //                        selects a block           |
+    //                                     |            |
+    //                                     v            v
+    //  vector.transfer_read %A[%block_M, %IV, %c0, %offset_k] ...
+    //                        : memref<?x?x?x?xi8>, vector<64x64xi8>
+    unsigned firstVecDimPos = read.getLeadingShapedRank();
+    unsigned ivPos = std::distance(indices.begin(), ivIt);
+    if (ivPos < firstVecDimPos &&
+        candidate.contractK > candidate.contractNativeShape[2] &&
+        !isZeroInteger(indices[firstVecDimPos + kVecDim]))
+      return rewriter.notifyMatchFailure(contract,
+                                         "operand read from blocked layout has "
+                                         "offset in vector's K dimension");
 
     return success();
   };
 
-  if (failed(checkTransferOp(lhsRead)) || failed(checkTransferOp(rhsRead)))
+  if (failed(checkOperandRead(lhsRead, /*[m, k] -> kVecDim=*/1)) ||
+      failed(checkOperandRead(rhsRead, /*[k, n] -> kVecDim=*/0)))
     return failure();
 
   candidate.accLoop = accLoop;
-  candidate.accInitVal = accInitVal;
   candidate.accIsZeroInit = accIsZeroInit;
   candidate.lhsRead = lhsRead;
   candidate.rhsRead = rhsRead;
@@ -517,6 +575,21 @@ static LogicalResult matchAccumulationLoop(MLUCandidate &candidate,
 //----------------------------------------------------------------------------//
 // Transformation
 //----------------------------------------------------------------------------//
+
+// Scan for a single-user chain of operations that can be fused into the loop
+// nest, and record it in the candidate struct.
+static void discoverEpilogue(MLUCandidate &candidate) {
+  Block *block = candidate.accLoop->getBlock();
+  Value curRes = candidate.accLoop->getResult(0);
+  while (curRes.hasOneUse()) {
+    Operation *user = *curRes.getUsers().begin();
+    if (user->getBlock() != block || !isFusable(user))
+      break;
+
+    candidate.epilogueOps.push_back(user);
+    curRes = user->getResult(0);
+  }
+}
 
 // Ensure that the initial accumulator value can be sliced into register-tile
 // shaped vectors. Unless it is zero-initialized, we need it to be backed
@@ -535,8 +608,8 @@ static void makeAccInitializationBackedByMemory(MLUCandidate &candidate,
   rewriter.setInsertionPoint(candidate.accLoop);
   auto loc = candidate.accLoop.getLoc();
 
-  if (auto accRead =
-          candidate.accInitVal.getDefiningOp<vector::TransferReadOp>();
+  Value accInit = candidate.accLoop.getInitArgs()[0];
+  if (auto accRead = accInit.getDefiningOp<vector::TransferReadOp>();
       accRead && isSimpleTransferOp(accRead) &&
       noMemoryEffectsBetween(accRead, candidate.accLoop)) {
     candidate.accMemIn =
@@ -551,17 +624,17 @@ static void makeAccInitializationBackedByMemory(MLUCandidate &candidate,
 
   Value c0 = arith::ConstantIndexOp::create(rewriter, loc, 0);
   SmallVector<Value, 2> zeroIndices(candidate.accType.getRank(), c0);
-  vector::TransferWriteOp::create(rewriter, loc, candidate.accInitVal,
-                                  candidate.accMemIn, zeroIndices);
+  vector::TransferWriteOp::create(rewriter, loc, accInit, candidate.accMemIn,
+                                  zeroIndices);
 }
 
 // Ensure that slices of the result of the accumulator loop can be stored, so
 // again we need it to be backed by memory.
 //
-// If the only user of the result is a simple vector.transfer_write, and its
-// base and indices are defined before the accumulator loop, we can derive a
-// subview. The transfer_write will be deleted after building the loop nest,
-// which at that point incorporates its effect.
+// If the only user of the loop result (or the last epilogue operation) is a
+// simple vector.transfer_write, and its base and indices are defined before the
+// accumulator loop, we can derive a subview. The transfer_write will be deleted
+// after building the loop nest, which at that point incorporates its effect.
 //
 // Otherwise, we fall back to buffering the result and rematerializing it after
 // the loop. If we already had a stack allocation for the initial value, we
@@ -572,12 +645,17 @@ static void makeAccResultBackedByMemory(MLUCandidate &candidate,
   rewriter.setInsertionPoint(candidate.accLoop);
   auto loc = candidate.accLoop.getLoc();
 
-  auto accRes = candidate.accLoop.getResult(0);
+  // Final accumulation result after optional epilogue.
+  Value accRes = candidate.epilogueOps.empty()
+                     ? candidate.accLoop->getResult(0)
+                     : candidate.epilogueOps.back()->getResult(0);
+
   vector::TransferWriteOp accWrite;
   if (accRes.hasOneUse())
     accWrite = dyn_cast<vector::TransferWriteOp>(*accRes.getUsers().begin());
 
-  Block *accLoopBlock = candidate.accLoop->getBlock();
+  // Subview case: if the write is present and suitable, create a subview into
+  // its base memref and reconstruct the write inside of the loop nest.
   if (accWrite && isSimpleTransferOp(accWrite) &&
       noMemoryEffectsBetween(candidate.accLoop, accWrite)) {
 
@@ -585,7 +663,9 @@ static void makeAccResultBackedByMemory(MLUCandidate &candidate,
     ValueRange accWriteIndices = accWrite.getIndices();
 
     auto isSafeToUseView = [&]() {
-      if (candidate.accIsZeroInit)
+      // A single register tile reads all of its input before writing.
+      if (candidate.accIsZeroInit ||
+          candidate.accType == candidate.accRegTileType)
         return true;
       auto accMemInView = candidate.accMemIn.getDefiningOp<memref::SubViewOp>();
       if (!accMemInView)
@@ -596,6 +676,7 @@ static void makeAccResultBackedByMemory(MLUCandidate &candidate,
                                             getAsOpFoldResult(accWriteIndices));
     };
 
+    Block *accLoopBlock = candidate.accLoop->getBlock();
     auto isDefinedBeforeAccLoop = [&](Value v) {
       Operation *defOp = v.getDefiningOp();
       // No need for full dominance check, as we already know that accLoop and
@@ -609,31 +690,35 @@ static void makeAccResultBackedByMemory(MLUCandidate &candidate,
       candidate.accMemOut =
           makeRankReducingSubview(rewriter, loc, accWriteBase, accWriteIndices,
                                   accWrite.getVectorType());
-      candidate.opsToDelete.push_back(accWrite);
-      candidate.opsToDelete.push_back(candidate.accLoop);
+      // Mark for deletion.
+      candidate.accWrite = accWrite;
       return;
     }
   }
 
+  // Fallback case: Rematerialize the result of the accumulation and epilogue
+  // from a temporary buffer after the loop nest. The buffer for the initial
+  // value can only be reused if types match (e.g. they wouldn't if the epilogue
+  // contains a type conversion).
+  VectorType accResType = cast<VectorType>(accRes.getType());
+  auto accBufferType =
+      MemRefType::get(accResType.getShape(), accResType.getElementType());
   if (!candidate.accIsZeroInit &&
-      isa<memref::AllocaOp>(candidate.accMemIn.getDefiningOp())) {
+      isa<memref::AllocaOp>(candidate.accMemIn.getDefiningOp()) &&
+      candidate.accMemIn.getType() == accBufferType)
     candidate.accMemOut = candidate.accMemIn;
-  } else {
-    auto accBufferType = MemRefType::get(candidate.accType.getShape(),
-                                         candidate.accType.getElementType());
+  else
     candidate.accMemOut =
         memref::AllocaOp::create(rewriter, loc, accBufferType);
-  }
 
   rewriter.setInsertionPointAfter(candidate.accLoop);
   Value c0 = arith::ConstantIndexOp::create(rewriter, loc, 0);
-  SmallVector<Value, 2> zeroIndices(candidate.accType.getRank(), c0);
+  SmallVector<Value, 2> zeroIndices(accResType.getRank(), c0);
   auto accRemat = vector::TransferReadOp::create(
-      rewriter, loc, candidate.accType, candidate.accMemOut, zeroIndices,
+      rewriter, loc, accResType, candidate.accMemOut, zeroIndices,
       /*padding=*/std::nullopt);
 
-  rewriter.replaceAllUsesWith(candidate.accLoop.getResult(0), accRemat);
-  candidate.opsToDelete.push_back(candidate.accLoop);
+  rewriter.replaceAllUsesWith(accRes, accRemat);
 }
 
 // Create the loop nest for iterating over the M and N dimensions of the
@@ -676,8 +761,11 @@ static void buildLoopNestForCandidate(MLUCandidate &candidate,
 //    a zero constant).
 // 2. Split the initial value into accNativeType-shaped slices.
 // 3. Create the K-loop with the initial value slices as loop-carried arguments,
-//    i.e. the iter_args have accNativeType.
-// 4. -> buildKLoopBody
+//    i.e. the iter_args have accNativeType. Tiling along the K-dimension
+//    depends on the step:
+//     K:  Use the same bounds but smaller steps/more iterations.
+//     1:  Nest an additional L-loop to traverse the block in smaller steps.
+// 4. -> buildKLLoopBody
 // 5. Splice the final value slices back into an accRegTileType-shaped value and
 //    write it back to memory.
 //
@@ -696,7 +784,7 @@ static void buildMNLoopBody(MLUCandidate &candidate, OpBuilder &b, Location loc,
   SmallVector<OpFoldResult, 2> accViewStrides = {b.getI64IntegerAttr(1),
                                                  b.getI64IntegerAttr(1)};
 
-  Operation *accInit;
+  Value accInit;
   if (candidate.accIsZeroInit) {
     accInit = arith::ConstantOp::create(
         b, loc, b.getZeroAttr(candidate.accRegTileType));
@@ -712,15 +800,57 @@ static void buildMNLoopBody(MLUCandidate &candidate, OpBuilder &b, Location loc,
   }
 
   SmallVector<Value> accInitSliced =
-      slice(b, loc, accInit->getResult(0), candidate.accNativeType);
+      slice(b, loc, accInit, candidate.accNativeType);
+
+  // Iteration space for accumulation loop (nest).
+  Value lbK = candidate.accLoop.getLowerBound();
+  Value ubK = candidate.accLoop.getUpperBound();
+  Value stepK = candidate.accLoop.getStep();
+  Value lbL;
+  Value ubL;
+  Value stepL;
+
+  // If we need to tile the K dimension, the simplest way is to adjust the
+  // step to the native K extent. However, if the original accumulation loop
+  // uses unit steps, we have to insert an inner loop to handle the tiling
+  // explicitly.
+  //
+  // Note: Using _native_ shape here as we never unroll along the reduction
+  // dimension, so the K extents of the register-tile and native shapes match.
+  int64_t contractNativeK = candidate.contractNativeShape[2];
+  bool needToTileK = candidate.contractK > contractNativeK;
+  bool needLLoop = false;
+  if (needToTileK) {
+    needLLoop = *getConstantIntValue(stepK) % contractNativeK != 0;
+    Value cContractNativeK =
+        arith::ConstantIndexOp::create(b, loc, contractNativeK);
+    if (needLLoop) {
+      lbL = c0;
+      ubL = arith::ConstantIndexOp::create(b, loc, candidate.contractK);
+      stepL = cContractNativeK;
+    } else {
+      stepK = cContractNativeK;
+    }
+  }
+
   candidate.slicedAccLoop = scf::ForOp::create(
-      b, loc, candidate.accLoop.getLowerBound(),
-      candidate.accLoop.getUpperBound(), candidate.accLoop.getStep(),
-      accInitSliced,
-      [&](OpBuilder &b, Location loc, Value ivK, ValueRange iterArgs) {
-        SmallVector<Value> newIterArgs =
-            buildKLoopBody(candidate, b, loc, ivM, ivN, ivK, iterArgs);
-        scf::YieldOp::create(b, loc, newIterArgs);
+      b, loc, lbK, ubK, stepK, accInitSliced,
+      [&](OpBuilder &b, Location loc, Value ivK, ValueRange iterArgsK) {
+        if (!needLLoop) {
+          SmallVector<Value> newIterArgs = buildKLLoopBody(
+              candidate, b, loc, ivM, ivN, ivK, /*ivL=*/Value{}, iterArgsK);
+          scf::YieldOp::create(b, loc, newIterArgs);
+          return;
+        }
+
+        candidate.slicedInnerAccLoop = scf::ForOp::create(
+            b, loc, lbL, ubL, stepL, iterArgsK,
+            [&](OpBuilder &b, Location loc, Value ivL, ValueRange iterArgsL) {
+              SmallVector<Value> newIterArgs = buildKLLoopBody(
+                  candidate, b, loc, ivM, ivN, ivK, ivL, iterArgsL);
+              scf::YieldOp::create(b, loc, newIterArgs);
+            });
+        scf::YieldOp::create(b, loc, candidate.slicedInnerAccLoop.getResults());
       });
 
   Value accSpliced = splice(b, loc, candidate.slicedAccLoop.getResults(),
@@ -728,36 +858,90 @@ static void buildMNLoopBody(MLUCandidate &candidate, OpBuilder &b, Location loc,
   Value accViewOut =
       memref::SubViewOp::create(b, loc, candidate.accMemOut, accViewOffsets,
                                 accViewSizes, accViewStrides);
-  auto accWrite = vector::TransferWriteOp::create(
-      b, loc, accSpliced, accViewOut, ValueRange{c0, c0});
 
-  setNativeShapeAttr(accWrite, candidate.accNativeType);
+  if (candidate.epilogueOps.empty()) {
+    auto accWrite = vector::TransferWriteOp::create(
+        b, loc, accSpliced, accViewOut, ValueRange{c0, c0});
+
+    setNativeShapeAttr(accWrite, candidate.accNativeType);
+    return;
+  }
+
+  // Create native-shape clones of the epilogue operations here manually to
+  // control their order: We prefer independent chains of operations and
+  // write-back to reduce lifetimes of (potentially large) vector values.
+  auto accNativeShape = candidate.accNativeType.getShape();
+  for (int64_t m = 0; m < accRegTileShape[0]; m += accNativeShape[0]) {
+    for (int64_t n = 0; n < accRegTileShape[1]; n += accNativeShape[1]) {
+      Value slice = vector::ExtractStridedSliceOp::create(
+          b, loc, accSpliced, ArrayRef<int64_t>{m, n},
+          ArrayRef<int64_t>{accNativeShape[0], accNativeShape[1]},
+          ArrayRef<int64_t>{1, 1});
+
+      IRMapping mapping;
+      mapping.map(candidate.accLoop->getResult(0), slice);
+      for (Operation *epiOp : candidate.epilogueOps) {
+        assert(isFusable(epiOp) && "Cannot shrink a non-fusable op");
+        auto epiType = cast<VectorType>(epiOp->getResult(0).getType());
+        Type newType =
+            VectorType::get(accNativeShape, epiType.getElementType());
+        Operation::CloneOptions opts;
+        opts.cloneOperands().withResultTypes(SmallVector<Type>{newType});
+        Operation *clonedOp = b.insert(epiOp->clone(mapping, opts));
+        mapping.map(epiOp->getResult(0), clonedOp->getResult(0));
+      }
+
+      SmallVector<Value> writeIndices{
+          arith::ConstantIndexOp::create(b, loc, m),
+          arith::ConstantIndexOp::create(b, loc, n)};
+      Value epiResult =
+          mapping.lookup(candidate.epilogueOps.back()->getResult(0));
+      vector::TransferWriteOp::create(b, loc, epiResult, accViewOut,
+                                      writeIndices);
+    }
+  }
 }
 
 // Rebuild the accumulation loop with [lhs|rhs]RegTileType-shaped operations,
-// taking the offsets from the M-N-loop nests into account. The accumulator
-// iter_args are spliced into a accRegTileType-shaped value, and the contraction
-// result is split into accNativeType-shaped yield operands. Again, the
-// operations are annotated with an attribute for unrolling, after which the
-// splice/split logic will fold away completely.
-static SmallVector<Value> buildKLoopBody(MLUCandidate &candidate, OpBuilder &b,
-                                         Location loc, Value ivM, Value ivN,
-                                         Value ivK, ValueRange iterArgs) {
+// replacing the induction variable and taking the offsets from the
+// M-N-(L)-loop nest into account. The accumulator iter_args are spliced into a
+// accRegTileType-shaped value, and the contraction result is split into
+// accNativeType-shaped yield operands. Again, the operations are annotated with
+// an attribute for unrolling, after which the splice/split logic will fold away
+// completely.
+static SmallVector<Value> buildKLLoopBody(MLUCandidate &candidate, OpBuilder &b,
+                                          Location loc, Value ivM, Value ivN,
+                                          Value ivK, Value ivL,
+                                          ValueRange iterArgs) {
   Value accSpliced = splice(b, loc, iterArgs, candidate.accRegTileType);
 
-  SmallVector<Value, 4> lhsOffsets = candidate.lhsRead.getIndices();
-  SmallVector<Value, 4> rhsOffsets = candidate.rhsRead.getIndices();
+  SmallVector<Value, 4> lhsIndices = candidate.lhsRead.getIndices();
+  SmallVector<Value, 4> rhsIndices = candidate.rhsRead.getIndices();
+
   Value accLoopIV = candidate.accLoop.getInductionVar();
-  replace(lhsOffsets, accLoopIV, ivK);
-  replace(rhsOffsets, accLoopIV, ivK);
-  unsigned mPos = lhsOffsets.size() - 2 - candidate.isInVnniLayout;
-  unsigned nPos = rhsOffsets.size() - 1 - candidate.isInVnniLayout;
-  lhsOffsets[mPos] = arith::AddIOp::create(b, loc, lhsOffsets[mPos], ivM);
-  rhsOffsets[nPos] = arith::AddIOp::create(b, loc, rhsOffsets[nPos], ivN);
+  replace(lhsIndices, accLoopIV, ivK);
+  replace(rhsIndices, accLoopIV, ivK);
+
+  unsigned mPos = lhsIndices.size() - 2 - candidate.isInVnniLayout;
+  unsigned nPos = rhsIndices.size() - 1 - candidate.isInVnniLayout;
+  lhsIndices[mPos] = arith::AddIOp::create(b, loc, lhsIndices[mPos], ivM);
+  rhsIndices[nPos] = arith::AddIOp::create(b, loc, rhsIndices[nPos], ivN);
+
+  if (ivL) {
+    unsigned lPosL = lhsIndices.size() - 1 - candidate.isInVnniLayout;
+    unsigned lPosR = rhsIndices.size() - 2 - candidate.isInVnniLayout;
+    // Checked in matchAccumulationLoop.
+    assert(isZeroInteger(lhsIndices[lPosL]) &&
+           isZeroInteger(rhsIndices[lPosR]) &&
+           "Expected zero offsets for L dimension");
+    lhsIndices[lPosL] = ivL;
+    rhsIndices[lPosR] = ivL;
+  }
+
   Value lhsView = makeRankReducingSubview(b, loc, candidate.lhsRead.getBase(),
-                                          lhsOffsets, candidate.lhsRegTileType);
+                                          lhsIndices, candidate.lhsRegTileType);
   Value rhsView = makeRankReducingSubview(b, loc, candidate.rhsRead.getBase(),
-                                          rhsOffsets, candidate.rhsRegTileType);
+                                          rhsIndices, candidate.rhsRegTileType);
 
   SmallVector<Value, 3> zeroIndices(2 + candidate.isInVnniLayout,
                                     arith::ConstantIndexOp::create(b, loc, 0));
@@ -790,12 +974,12 @@ namespace {
 // Prepares a contraction inside an accumulation loop for the nanokernel
 // lowerings.
 //
-// The pattern determines a register tile size for the contraction that can be
+// The pattern determines a register-tile shape for the contraction that can be
 // fully unrolled to a target-specific native shape without exceeding the
-// target's vector registers or AMX tile registers. It then introduces a
-// M-N-loop nest to iterate over such register tiles, and applies the vector
-// dialect's unroll patterns to produce native-shaped operations that the
-// nanokernel patterns can match.
+// target's vector registers or AMX tile registers. It then introduces a loop
+// nest to iterate over such register tiles, and applies the vector dialect's
+// unroll patterns to produce native-shaped operations that the nanokernel
+// patterns can match.
 //
 // Currently, the match is deliberately strict (see the helpers above):
 // The contraction must be a canonical matrix multiplication, have
@@ -827,12 +1011,20 @@ struct VectorContractMultiLevelUnroll
         failed(matchAccumulationLoop(candidate, rewriter)))
       return failure();
 
+    discoverEpilogue(candidate);
     makeAccInitializationBackedByMemory(candidate, rewriter);
     makeAccResultBackedByMemory(candidate, rewriter);
     buildLoopNestForCandidate(candidate, rewriter);
+    if (candidate.slicedInnerAccLoop)
+      moveLoopInvariantCode(candidate.slicedInnerAccLoop);
     moveLoopInvariantCode(candidate.slicedAccLoop);
-    for (auto *op : candidate.opsToDelete)
+
+    // Clean-up replaced ops in reverse order.
+    if (candidate.accWrite)
+      rewriter.eraseOp(candidate.accWrite);
+    for (auto *op : reverse(candidate.epilogueOps))
       rewriter.eraseOp(op);
+    rewriter.eraseOp(candidate.accLoop);
 
     return success();
   }

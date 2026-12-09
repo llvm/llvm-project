@@ -69,7 +69,6 @@ class InitListExpr;
 class HLSLBufferDecl;
 class HLSLRootSignatureDecl;
 class HLSLVkBindingAttr;
-class HLSLResourceBindingAttr;
 class Type;
 class RecordType;
 class DeclContext;
@@ -124,9 +123,6 @@ public:
   //===----------------------------------------------------------------------===//
   // Start of reserved area for HLSL intrinsic getters.
   //===----------------------------------------------------------------------===//
-
-  GENERATE_HLSL_INTRINSIC_FUNCTION(All, all)
-  GENERATE_HLSL_INTRINSIC_FUNCTION(Any, any)
   GENERATE_HLSL_INTRINSIC_FUNCTION(Frac, frac)
   GENERATE_HLSL_INTRINSIC_FUNCTION(FlattenedThreadIdInGroup,
                                    flattened_thread_id_in_group)
@@ -150,6 +146,27 @@ public:
   GENERATE_HLSL_INTRINSIC_FUNCTION(WaveActiveBitOr, wave_reduce_or)
   GENERATE_HLSL_INTRINSIC_FUNCTION(WaveActiveBitXor, wave_reduce_xor)
   GENERATE_HLSL_INTRINSIC_FUNCTION(WaveActiveBitAnd, wave_reduce_and)
+  GENERATE_HLSL_INTRINSIC_FUNCTION_BASE(WaveMultiPrefixBitAnd,
+                                        wave_multi_prefix_bit_and,
+                                        subgroup_multi_prefix_bit_and)
+  GENERATE_HLSL_INTRINSIC_FUNCTION_BASE(WaveMultiPrefixBitOr,
+                                        wave_multi_prefix_bit_or,
+                                        subgroup_multi_prefix_bit_or)
+  GENERATE_HLSL_INTRINSIC_FUNCTION_BASE(WaveMultiPrefixBitXor,
+                                        wave_multi_prefix_bit_xor,
+                                        subgroup_multi_prefix_bit_xor)
+  GENERATE_HLSL_INTRINSIC_FUNCTION_BASE(WaveMultiPrefixProduct,
+                                        wave_multi_prefix_product,
+                                        subgroup_multi_prefix_product)
+  GENERATE_HLSL_INTRINSIC_FUNCTION_BASE(WaveMultiPrefixUProduct,
+                                        wave_multi_prefix_uproduct,
+                                        subgroup_multi_prefix_product)
+  GENERATE_HLSL_INTRINSIC_FUNCTION_BASE(WaveMultiPrefixSum,
+                                        wave_multi_prefix_sum,
+                                        subgroup_multi_prefix_sum)
+  GENERATE_HLSL_INTRINSIC_FUNCTION_BASE(WaveMultiPrefixUSum,
+                                        wave_multi_prefix_usum,
+                                        subgroup_multi_prefix_sum)
   GENERATE_HLSL_INTRINSIC_FUNCTION(WaveActiveMax, wave_reduce_max)
   GENERATE_HLSL_INTRINSIC_FUNCTION(WaveActiveUMax, wave_reduce_umax)
   GENERATE_HLSL_INTRINSIC_FUNCTION(WaveActiveMin, wave_reduce_min)
@@ -160,6 +177,7 @@ public:
                                         subgroup_size)
   GENERATE_HLSL_INTRINSIC_FUNCTION(WaveReadLaneAt, wave_readlane)
   GENERATE_HLSL_INTRINSIC_FUNCTION(WaveReadLaneFirst, wave_readlane_first)
+  GENERATE_HLSL_INTRINSIC_FUNCTION(QuadAll, quad_all)
   GENERATE_HLSL_INTRINSIC_FUNCTION(QuadReadAcrossX, quad_read_across_x)
   GENERATE_HLSL_INTRINSIC_FUNCTION(QuadReadAcrossY, quad_read_across_y)
   GENERATE_HLSL_INTRINSIC_FUNCTION(QuadReadAcrossDiagonal,
@@ -322,7 +340,6 @@ public:
   void setHLSLEntryAttributes(const FunctionDecl *FD, llvm::Function *Fn);
 
   void emitEntryFunction(const FunctionDecl *FD, llvm::Function *Fn);
-  void setHLSLFunctionAttributes(const FunctionDecl *FD, llvm::Function *Fn);
   void handleGlobalVarDefinition(const VarDecl *VD, llvm::GlobalVariable *Var);
 
   llvm::Instruction *getConvergenceToken(llvm::BasicBlock &BB);
@@ -362,9 +379,6 @@ private:
                                     const CGHLSLOffsetInfo &OffsetInfo);
   void initializeBufferFromBinding(const HLSLBufferDecl *BufDecl,
                                    llvm::GlobalVariable *GV);
-  void initializeBufferFromBinding(const HLSLBufferDecl *BufDecl,
-                                   llvm::GlobalVariable *GV,
-                                   HLSLResourceBindingAttr *RBA);
 
   llvm::Value *emitSPIRVUserSemanticLoad(
       llvm::IRBuilder<> &B, llvm::Type *Type, const clang::DeclaratorDecl *Decl,
@@ -386,12 +400,14 @@ private:
                                   const clang::DeclaratorDecl *Decl,
                                   HLSLAppliedSemanticAttr *Semantic,
                                   std::optional<unsigned> Index,
-                                  llvm::hlsl::InterpolationMode InterpMode);
+                                  llvm::hlsl::InterpolationMode InterpMode,
+                                  bool UseLocationFromIndex = false);
   void emitDXILUserSemanticStore(llvm::IRBuilder<> &B, llvm::Value *Source,
                                  const clang::DeclaratorDecl *Decl,
                                  HLSLAppliedSemanticAttr *Semantic,
                                  std::optional<unsigned> Index,
-                                 SemanticSignatures &Signature);
+                                 SemanticSignatures &Signature,
+                                 bool EnforceOneElementPerRow = false);
   void emitUserSemanticStore(llvm::IRBuilder<> &B, llvm::Value *Source,
                              const clang::DeclaratorDecl *Decl,
                              HLSLAppliedSemanticAttr *Semantic,
@@ -408,6 +424,29 @@ private:
   llvm::DenseMap<const clang::RecordType *, llvm::StructType *> LayoutTypes;
   unsigned SPIRVLastAssignedInputSemanticLocation = 0;
   unsigned SPIRVLastAssignedOutputSemanticLocation = 0;
+
+  // SPIR-V combines all clip or cull distance semantics of one kind in an entry
+  // point input or output into one built-in float array. Each semantic index
+  // starts at an offset into that array, in increasing semantic index order.
+  struct SPIRVClipCullLayout {
+    llvm::DenseMap<unsigned, unsigned> Offsets;
+    unsigned Size = 0;
+    llvm::GlobalVariable *Variable = nullptr;
+  };
+  // Indexed by [IsInput][IsCull].
+  SPIRVClipCullLayout SPIRVClipCullLayouts[2][2];
+
+  SPIRVClipCullLayout &
+  getSPIRVClipCullLayout(llvm::dxbc::PSV::SemanticKind Kind, bool IsInput);
+  void computeSPIRVClipCullLayouts(const FunctionDecl *FD);
+  llvm::GlobalVariable *
+  getSPIRVClipCullVariable(llvm::dxbc::PSV::SemanticKind Kind, bool IsInput);
+  llvm::Value *emitSPIRVClipCullLoad(llvm::IRBuilder<> &B, llvm::Type *Type,
+                                     const clang::DeclaratorDecl *Decl,
+                                     HLSLAppliedSemanticAttr *Semantic);
+  void emitSPIRVClipCullStore(llvm::IRBuilder<> &B, llvm::Value *Source,
+                              const clang::DeclaratorDecl *Decl,
+                              HLSLAppliedSemanticAttr *Semantic);
 };
 
 } // namespace CodeGen
