@@ -1742,6 +1742,10 @@ bool WidenIV::widenWithVariantUse(WidenIV::NarrowIVDefUse DU) {
     if (User == NarrowDef)
       continue;
     if (!L->contains(User)) {
+      // We don't care about users in unreachable blocks. They are exempt from
+      // LCSSA form, so they need not be phis.
+      if (!DT->isReachableFromEntry(User->getParent()))
+        continue;
       auto *LCSSAPhi = cast<PHINode>(User);
       // Make sure there is only 1 input, so that we don't have to split
       // critical edges.

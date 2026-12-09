@@ -26,6 +26,7 @@
 #include "llvm/IR/PassManager.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/MC/TargetRegistry.h"
+#include "llvm/Option/LibraryOptions.h"
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Target/TargetOptions.h"
@@ -33,18 +34,12 @@
 #include <optional>
 using namespace llvm;
 
-cl::opt<bool> DisableMIPeephole("disable-bpf-peephole", cl::Hidden,
-                                cl::desc("Disable machine peepholes for BPF"));
-
-static cl::opt<bool>
-    DisableCheckUnreachable("bpf-disable-trap-unreachable", cl::Hidden,
-                            cl::desc("Disable Trap Unreachable for BPF"));
-
 extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeBPFTarget() {
   // Register the target.
   RegisterTargetMachine<BPFTargetMachine> X(getTheBPFleTarget());
   RegisterTargetMachine<BPFTargetMachine> Y(getTheBPFbeTarget());
   RegisterTargetMachine<BPFTargetMachine> Z(getTheBPFTarget());
+  static opt::RegisterLibraryOptions<BPFOptions> O;
 
   PassRegistry &PR = *PassRegistry::getPassRegistry();
   initializeGlobalISel(PR);
@@ -74,9 +69,11 @@ BPFTargetMachine::BPFTargetMachine(const Target &T, const Triple &TT,
     : CodeGenTargetMachineImpl(T, TT, CPU, FS, Options,
                                getEffectiveRelocModel(RM),
                                getEffectiveCodeModel(CM, CodeModel::Small), OL),
+      CLOpts(cl::LibraryOptionsContext::get<BPFOptions>(
+          Options.MCOptions.LibraryOptions)),
       TLOF(std::make_unique<BPFTargetLoweringObjectFileELF>()),
       Subtarget(TT, std::string(CPU), std::string(FS), *this) {
-  if (!DisableCheckUnreachable) {
+  if (CLOpts.trap_unreachable) {
     this->Options.TrapUnreachable = true;
     this->Options.NoTrapAfterNoreturn = true;
   }
@@ -91,9 +88,11 @@ BPFTargetMachine::BPFTargetMachine(const Target &T, const Triple &TT,
 namespace {
 // BPF Code Generator Pass Configuration Options.
 class BPFPassConfig : public TargetPassConfig {
+  const BPFOptions &CLOpts;
+
 public:
   BPFPassConfig(BPFTargetMachine &TM, PassManagerBase &PM)
-      : TargetPassConfig(TM, PM) {}
+      : TargetPassConfig(TM, PM), CLOpts(TM.getCLOpts()) {}
 
   BPFTargetMachine &getBPFTargetMachine() const {
     return getTM<BPFTargetMachine>();
@@ -148,7 +147,7 @@ void BPFPassConfig::addMachineSSAOptimization() {
   TargetPassConfig::addMachineSSAOptimization();
 
   const BPFSubtarget *Subtarget = getBPFTargetMachine().getSubtargetImpl();
-  if (!DisableMIPeephole) {
+  if (CLOpts.peephole) {
     if (Subtarget->getHasAlu32())
       addPass(createBPFMIPeepholeLegacyPass());
   }
@@ -157,7 +156,7 @@ void BPFPassConfig::addMachineSSAOptimization() {
 void BPFPassConfig::addPreEmitPass() {
   addPass(createBPFUnwindLowerPass());
   addPass(createBPFMIPreEmitCheckingLegacyPass());
-  if (!DisableMIPeephole) {
+  if (CLOpts.peephole) {
     addPass(createBPFMIExpandStackArgPseudosLegacyPass());
     addPass(createBPFMIPreEmitPeepholeLegacyPass());
   }

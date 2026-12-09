@@ -590,6 +590,18 @@ def OpenACC_ComputeRegionOp
     region (e.g., `"acc.parallel"`, `"acc.kernels"`). This is intended to
     be solely informational.
 
+    The `par_mapping` attribute records how much of the parallel mapping
+    inside the region is fixed by its source:
+
+    - `prescriptive` (default; e.g., `acc.parallel`, `acc.serial`,
+      `acc routine`): parallel levels and launch widths already present are
+      kept. The compiler may add further levels to a loop that already has
+      one (e.g., `vector` on a `gang` loop) and may choose missing widths.
+    - `descriptive` (e.g., `acc.kernels`): parallel levels on loops are hints
+      the compiler may replace.
+    - `explicit`: the parallel levels on a loop are final and the compiler
+      adds nothing to them. It assigns levels only to loops that have none.
+
     Canonicalization may simplify `ins` captures: duplicate `ins` operands
     (same SSA value threaded more than once) are merged by reusing the first
     block argument, and unused `ins` operands (block arguments with no uses)
@@ -619,7 +631,9 @@ def OpenACC_ComputeRegionOp
                        Optional<OpenACC_GPUAsyncTokenType>:$stream,
                        StrAttr:$origin,
                        OptionalAttr<FlatSymbolRefAttr>:$kernel_func_name,
-                       OptionalAttr<FlatSymbolRefAttr>:$kernel_module_name);
+                       OptionalAttr<FlatSymbolRefAttr>:$kernel_module_name,
+                       DefaultValuedAttr<OpenACC_ParMappingAttr,
+                         "::mlir::acc::ParMapping::prescriptive">:$par_mapping);
 
   let results = (outs Variadic<AnyType>:$results);
 

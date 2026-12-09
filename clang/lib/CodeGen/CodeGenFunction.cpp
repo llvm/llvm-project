@@ -1283,8 +1283,7 @@ void CodeGenFunction::StartFunction(GlobalDecl GD, QualType RetTy,
     --EI;
     llvm::Value *Addr = Builder.CreateStructGEP(
         CurFnInfo->getArgStruct(), &*EI, Idx);
-    llvm::Type *Ty =
-        cast<llvm::GetElementPtrInst>(Addr)->getResultElementType();
+    llvm::Type *Ty = CurFnInfo->getArgStruct()->getElementType(Idx);
     ReturnValuePointer = Address(Addr, Ty, getPointerAlign());
     Addr = Builder.CreateAlignedLoad(Ty, Addr, getPointerAlign(), "agg.result");
     ReturnValue = Address(Addr, ConvertType(RetTy),

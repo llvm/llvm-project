@@ -1,7 +1,7 @@
 ; Tests lossy-subnormals mode for XQFloat multiplication 32-bit for v81.
 ; The normamlization sequence is different than v79.
 
-; RUN: llc -O2 -march=hexagon -mcpu=hexagonv81 -force-hvx-float -enable-xqf-gen=true -enable-rem-conv=true \
+; RUN: llc -O2 -march=hexagon -mcpu=hexagonv81 -force-hvx-float -enable-xqf-gen=true -hexagon-rem-conv=true \
 ; RUN: -hexagon-qfloat-mode=lossy  -mattr=+hvxv81,+hvx-length128B  < %s | FileCheck %s
 
 ; Test qf32 = vmpy(sf, sf)
