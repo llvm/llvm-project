@@ -43,18 +43,18 @@ find_library(LIBXML2_STATIC_LIBRARY NAMES
 
 # On Windows, the LibXml2 libraries installed by the vcpkg tool have the identical
 # file names for the static and dynamic revisions. Try to figure out which one we got
-# by searching for the appropriate .dll file within the installed packages tree.
-if(LIBXML2_LIBRARY AND WIN32)
-  cmake_path(GET LIBXML2_LIBRARY PARENT_PATH LIBXML2_PREFIX)
-  cmake_path(GET LIBXML2_PREFIX PARENT_PATH LIBXML2_PREFIX)
-
-  find_file(LIBXML2_DLL_LIBRARY NAMES libxml2.dll
-    PATHS
-	    "${LIBXML2_PREFIX}/bin"
-    NO_DEFAULT_PATH
+# by examining the library for references to the appropriate .dll file.
+if(MSVC AND LIBXML2_LIBRARY)
+  # CMAKE_AR automatically resolves to lib.exe (or llvm-lib.exe) on MSVC
+  execute_process(
+    COMMAND "${CMAKE_AR}" /nologo /list "${LIBXML2_LIBRARY}"
+    OUTPUT_VARIABLE _LIB_LIST_OUTPUT
+    RESULT_VARIABLE _LIB_LIST_RESULT
+    OUTPUT_STRIP_TRAILING_WHITESPACE
   )
-  if(LIBXML2_DLL_LIBRARY MATCHES "LIBXML2_DLL_LIBRARY-NOTFOUND")
-    unset(LIBXML2_DLL_LIBRARY)
+  if(_LIB_LIST_RESULT EQUAL 0
+     AND _LIB_LIST_OUTPUT MATCHES "libxml2\\.dll")
+      set(LIBXML2_IS_SHARED TRUE)
   endif()
 endif()
 
@@ -72,7 +72,7 @@ if(NOT PC_LIBXML_VERSION AND LIBXML2_INCLUDE_DIR AND
   if(_libxml2_version_str)
     string(REGEX REPLACE "^#define[\t ]+LIBXML_DOTTED_VERSION[\t ]+\"([^\"]*)\".*" "\\1"
            PC_LIBXML_VERSION "${_libxml2_version_str}")
-  if(LIBXML2_DLL_LIBRARY)
+  if(LIBXML2_IS_SHARED)
     set(PC_LIBXML_VERSION "${PC_LIBXML_VERSION} (dll)")
   endif()
   endif()
@@ -111,7 +111,7 @@ if(LibXml2_FOUND)
         IMPORTED_LOCATION "${LIBXML2_LIBRARY}")
     # A prefix containing only a static libxml2 also supplies the default target.
     if(LIBXML2_LIBRARY STREQUAL LIBXML2_STATIC_LIBRARY
-       AND NOT LIBXML2_DLL_LIBRARY)
+       AND NOT LIBXML2_IS_SHARED)
        if(LIBXML2_STATIC_DEPS)
          set_property(TARGET LibXml2::LibXml2 APPEND PROPERTY
            INTERFACE_LINK_LIBRARIES "${LIBXML2_STATIC_DEPS}")
@@ -125,7 +125,8 @@ if(LibXml2_FOUND)
        endif()
     endif()
   endif()
-  if(LIBXML2_STATIC_LIBRARY AND NOT TARGET LibXml2::LibXml2Static)
+  if(LIBXML2_STATIC_LIBRARY AND NOT LIBXML2_IS_SHARED
+     AND NOT TARGET LibXml2::LibXml2Static)
     add_library(LibXml2::LibXml2Static STATIC IMPORTED)
     set_target_properties(LibXml2::LibXml2Static PROPERTIES
         INTERFACE_INCLUDE_DIRECTORIES "${LIBXML2_INCLUDE_DIR}"
