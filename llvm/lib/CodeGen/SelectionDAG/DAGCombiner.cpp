@@ -28687,23 +28687,39 @@ static SDValue narrowExtractedVectorBinOp(EVT VT, SDValue Src, unsigned Index,
 /// If we are extracting a subvector from a wide vector load, convert to a
 /// narrow load to eliminate the extraction:
 /// (extract_subvector (load wide vector)) --> (load narrow vector)
-static SDValue narrowExtractedVectorLoad(EVT VT, SDValue Src, unsigned Index,
-                                         const SDLoc &DL, SelectionDAG &DAG) {
+static SDValue narrowExtractedVectorLoad(EVT VT, SDValue Src, uint64_t Index,
+                                         const SDLoc &DL, SelectionDAG &DAG,
+                                         bool LegalOperations) {
   // TODO: Add support for big-endian. The offset calculation must be adjusted.
   if (DAG.getDataLayout().isBigEndian())
     return SDValue();
 
   auto *Ld = dyn_cast<LoadSDNode>(Src);
-  if (!Ld || !ISD::isNormalLoad(Ld) || !Ld->isSimple())
+  if (!Ld || !ISD::isUNINDEXEDLoad(Ld) || !Ld->isSimple())
     return SDValue();
 
   // We can only create byte sized loads.
   if (!VT.isByteSized())
     return SDValue();
 
-  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
-  if (!TLI.isOperationLegalOrCustomOrPromote(ISD::LOAD, VT))
-    return SDValue();
+  ISD::LoadExtType ExtType = Ld->getExtensionType();
+  bool IsExtLoad = ExtType != ISD::NON_EXTLOAD;
+  EVT NewMemVT = VT;
+  if (IsExtLoad) {
+    // Targets like X86 leave integer vector EXTLOAD as default Legal without
+    // ISel patterns, so narrowing one would emit an unselectable load.
+    // TODO: Fix target LoadExtActions and LegalizeVectorOps to reflect true
+    // integer vector EXTLOAD legality, then remove this guard.
+    if (ExtType == ISD::EXTLOAD && !VT.isFloatingPoint())
+      return SDValue();
+    EVT LdVT = Ld->getValueType(0);
+    EVT LdMemVT = Ld->getMemoryVT();
+    if (!VT.isFixedLengthVector() || !LdVT.isFixedLengthVector() ||
+        !LdMemVT.getVectorElementType().isByteSized())
+      return SDValue();
+    NewMemVT = VT.changeVectorElementType(*DAG.getContext(),
+                                          LdMemVT.getVectorElementType());
+  }
 
   unsigned NumElts = VT.getVectorMinNumElements();
   // A fixed length vector being extracted from a scalable vector
@@ -28717,12 +28733,33 @@ static SDValue narrowExtractedVectorLoad(EVT VT, SDValue Src, unsigned Index,
                                  "multiple of the result's element count");
 
   // It's fine to use TypeSize here as we know the offset will not be negative.
-  TypeSize Offset = VT.getStoreSize() * (Index / NumElts);
+  TypeSize StoreSize = NewMemVT.getStoreSize();
+  uint64_t OffsetVal =
+      SaturatingMultiply(StoreSize.getKnownMinValue(), Index / NumElts);
+  if (!isUInt<32>(OffsetVal))
+    return SDValue();
+  TypeSize Offset = TypeSize::get(OffsetVal, StoreSize.isScalable());
   std::optional<unsigned> ByteOffset;
   if (Offset.isFixed())
     ByteOffset = Offset.getFixedValue();
 
-  if (!TLI.shouldReduceLoadWidth(Ld, Ld->getExtensionType(), VT, ByteOffset))
+  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+  if (IsExtLoad) {
+    if (!TLI.isTypeLegal(VT))
+      return SDValue();
+    Align NewAlign = commonAlignment(Ld->getAlign(), Offset.getFixedValue());
+    if (!TLI.isLoadLegalOrCustom(VT, NewMemVT, NewAlign, Ld->getAddressSpace(),
+                                 ExtType, /*Atomic=*/false,
+                                 /*LegalOnly=*/LegalOperations) ||
+        !TLI.allowsMemoryAccess(*DAG.getContext(), DAG.getDataLayout(),
+                                NewMemVT, Ld->getAddressSpace(), NewAlign,
+                                Ld->getMemOperand()->getFlags()))
+      return SDValue();
+  } else if (!TLI.isOperationLegalOrCustomOrPromote(ISD::LOAD, VT)) {
+    return SDValue();
+  }
+
+  if (!TLI.shouldReduceLoadWidth(Ld, ExtType, NewMemVT, ByteOffset))
     return SDValue();
 
   // The narrow load will be offset from the base address of the old load if
@@ -28735,12 +28772,14 @@ static SDValue narrowExtractedVectorLoad(EVT VT, SDValue Src, unsigned Index,
   if (Offset.isScalable()) {
     MachinePointerInfo MPI =
         MachinePointerInfo(Ld->getPointerInfo().getAddrSpace());
-    MMO = MF.getMachineMemOperand(Ld->getMemOperand(), MPI, VT.getStoreSize());
+    MMO = MF.getMachineMemOperand(Ld->getMemOperand(), MPI,
+                                  NewMemVT.getStoreSize());
   } else
     MMO = MF.getMachineMemOperand(Ld->getMemOperand(), Offset.getFixedValue(),
-                                  VT.getStoreSize());
+                                  NewMemVT.getStoreSize());
 
-  SDValue NewLd = DAG.getLoad(VT, DL, Ld->getChain(), NewAddr, MMO);
+  SDValue NewLd =
+      DAG.getExtLoad(ExtType, DL, VT, Ld->getChain(), NewAddr, NewMemVT, MMO);
   DAG.makeEquivalentMemoryOrdering(Ld, NewLd);
   return NewLd;
 }
@@ -28948,14 +28987,15 @@ SDValue DAGCombiner::visitEXTRACT_SUBVECTOR(SDNode *N) {
   if (V.isUndef())
     return DAG.getUNDEF(NVT);
 
-  if (SDValue NarrowLoad = narrowExtractedVectorLoad(NVT, V, ExtIdx, DL, DAG))
+  if (SDValue NarrowLoad =
+          narrowExtractedVectorLoad(NVT, V, ExtIdx, DL, DAG, LegalOperations))
     return NarrowLoad;
 
   // Peek through frozen loads, but ensure the load has a single use.
   if (V.getOpcode() == ISD::FREEZE && V.hasOneUse() &&
       V.getOperand(0).hasOneUse())
-    if (SDValue NarrowLoad =
-            narrowExtractedVectorLoad(NVT, V.getOperand(0), ExtIdx, DL, DAG))
+    if (SDValue NarrowLoad = narrowExtractedVectorLoad(
+            NVT, V.getOperand(0), ExtIdx, DL, DAG, LegalOperations))
       return DAG.getFreeze(NarrowLoad);
 
   // Combine an extract of an extract into a single extract_subvector.

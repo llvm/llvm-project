@@ -3534,6 +3534,11 @@ bool X86TargetLowering::shouldReduceLoadWidth(
     return N;
   };
 
+  // Avoid duplicating extending vector loads, which combine load + shuffle.
+  if (ExtTy != ISD::NON_EXTLOAD && NewVT.isVector() &&
+      !SDValue(Load, 0).hasOneUse())
+    return false;
+
   // "ELF Handling for Thread-Local Storage" specifies that R_X86_64_GOTTPOFF
   // relocation target a movq or addq instruction: don't let the load shrink.
   SDValue BasePtr = cast<LoadSDNode>(Load)->getBasePtr();
