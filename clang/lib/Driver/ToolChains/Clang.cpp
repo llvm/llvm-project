@@ -5018,6 +5018,9 @@ renderDebugOptions(const ToolChain &TC, const Driver &D, const llvm::Triple &T,
 
     Args.addOptOutFlag(CmdArgs, options::OPT_gcodeview_command_line,
                        options::OPT_gno_codeview_command_line);
+
+    Args.addOptInFlag(CmdArgs, options::OPT_gcodeview_alias_records,
+                      options::OPT_gno_codeview_alias_records);
   }
 
   Args.addOptOutFlag(CmdArgs, options::OPT_ginline_line_tables,
@@ -9282,14 +9285,6 @@ void Clang::AddClangCLArgs(const ArgList &Args, types::ID InputType,
     // Omit tool, current workdir and command line in COFF CV debug section.
     CmdArgs.push_back("-gno-codeview-command-line");
     CmdArgs.push_back("-gno-codeview-cwd");
-  }
-
-  bool TypeDebugRecords =
-      Args.hasFlag(options::OPT__SLASH_d1typeAliasDebugRecords,
-                   options::OPT__SLASH_d1typeAliasDebugRecords_, false);
-  if (TypeDebugRecords) {
-    CmdArgs.push_back("-mllvm");
-    CmdArgs.push_back("-use-codeview-alias-records");
   }
 }
 

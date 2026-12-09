@@ -907,10 +907,4 @@
 // RUN: %clang_cl /d2guardcfgdispatch- /c -### -- %s 2>&1 | FileCheck %s --check-prefix=GUARDCFGDISPATCHNEG
 // GUARDCFGDISPATCHNEG: -fwin-cfg-mechanism=check
 
-// RUN: %clang_cl /d1typeAliasDebugRecords /c -### -- %s 2>&1 | FileCheck %s --check-prefix=TYPEALIASRECORDS
-// TYPEALIASRECORDS: "-mllvm" "-use-codeview-alias-records"
-
-// RUN: %clang_cl /d1typeAliasDebugRecords- /c -### -- %s 2>&1 | FileCheck %s --check-prefix=TYPEALIASRECORDSNEG
-// TYPEALIASRECORDSNEG-NOT: -use-codeview-alias-records
-
 void f(void) { }
