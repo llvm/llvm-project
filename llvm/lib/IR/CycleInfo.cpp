@@ -12,4 +12,4 @@
 
 using namespace llvm;
 
-template class LLVM_ABI_FOR_TEST llvm::GenericCycleInfo<SSAContext>;
+template class LLVM_EXPORT_TEMPLATE llvm::GenericCycleInfo<SSAContext>;
