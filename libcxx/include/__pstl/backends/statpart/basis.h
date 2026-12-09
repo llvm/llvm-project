@@ -20,7 +20,6 @@
 #include <__atomic/atomic_flag.h>
 #include <__atomic/memory_order.h>
 #include <__bit/bit_log2.h>
-#include <__bit/has_single_bit.h>
 #include <__config>
 #include <__execution/is_execution_policy.h>
 #include <__functional/identity.h>
@@ -30,6 +29,7 @@
 #include <__iterator/iterator_traits.h>
 #include <__iterator/move_iterator.h>
 #include <__iterator/next.h>
+#include <__memory/addressof.h>
 #include <__memory/allocator.h>
 #include <__memory/construct_at.h>
 #include <__memory/destroy.h>
@@ -238,7 +238,7 @@ __partitioning_result<_Iterator>
 __partition_pow4(_Iterator __first,
                  _Iterator __last,
                  size_t __min_partition_size = 1,
-                 size_t __workers_count      = std::__thread_hardware_concurrency()) noexcept {
+                 size_t __workers_count      = __statpart::__thread_hardware_concurrency()) noexcept {
   // This partitioning is supported only with random-access iterators.
   static_assert(__has_random_access_iterator_category_or_concept<_Iterator>::value);
 
@@ -535,22 +535,12 @@ __stable_sort(_RandomAccessIterator __first, _RandomAccessIterator __last, _Comp
   auto& __partitions        = *__partition_res.__value_;
   size_t __partitions_count = __partitions.__partitions_count();
 
-  _LIBCPP_ASSERT_INTERNAL(__partitions_count >= 4, "__stable_sort_pow4 needs at least 4 partitions");
-  _LIBCPP_ASSERT_INTERNAL(
-      (__partitions_count & (__partitions_count - 1)) == 0, "__stable_sort_pow4 needs 2^k partitions");
-  _LIBCPP_ASSERT_INTERNAL(std::__bit_log2(__partitions_count) % 2 == 0, "__stable_sort_pow4 needs 4^k partitions");
+  _LIBCPP_ASSERT_INTERNAL(__partitions_count >= 4, "__stable_sort needs at least 4 partitions");
+  _LIBCPP_ASSERT_INTERNAL((__partitions_count & (__partitions_count - 1)) == 0, "__stable_sort needs 2^k partitions");
+  _LIBCPP_ASSERT_INTERNAL(std::__bit_log2(__partitions_count) % 2 == 0, "__stable_sort needs 4^k partitions");
 
   // How many merge movements needs to be performed, e.g. 4->2->1=2 or 16->8->4->2->1=4 etc.
   size_t __merge_levels = std::__bit_log2(__partitions_count);
-
-  auto __destroy = [__size](_Value* __ptr) {
-    std::destroy_n(__ptr, __size);
-    std::allocator<_Value>().deallocate(__ptr, __size);
-  };
-
-  // TODO: use __uninitialized_buffer
-  unique_ptr<_Value[], decltype(__destroy)> __buffer(std::allocator<_Value>().allocate(__size), __destroy);
-  // TODO: check for allocation failure
 
   // The implementation use handover flags to process the entire sorting in a single `__for_each_index` call.
   // Workers processing each partition return only in case they handed over the merging of adjacent partitions to a
@@ -562,7 +552,7 @@ __stable_sort(_RandomAccessIterator __first, _RandomAccessIterator __last, _Comp
   // level 2: 08    09    10    11
   // level 3: 12          13
   // level 4: 14
-  // TODO: this buffer is tiny, almost centainly less than 512b. Consider placing it on stack, like pmr does?
+  // TODO: this buffer is tiny, almost certainly less than 512b. Consider placing it on stack, like pmr does?
   size_t __handover_flags_size = __partitions_count - 1;
   unique_ptr<atomic_flag[]> __handover_flags(new (nothrow) atomic_flag[__handover_flags_size]);
   if (!__handover_flags)
@@ -571,6 +561,15 @@ __stable_sort(_RandomAccessIterator __first, _RandomAccessIterator __last, _Comp
   for (size_t __i = 0; __i != __handover_flags_size; ++__i)
     __handover_flags[__i].clear(std::memory_order_relaxed);
 #  endif
+
+  // Allocate a temporary buffer to merge to and from.
+  // TODO: use __uninitialized_buffer
+  // TODO: check for allocation failure
+  auto __destroy = [__size](_Value* __ptr) {
+    std::destroy_n(__ptr, __size);
+    std::allocator<_Value>().deallocate(__ptr, __size);
+  };
+  unique_ptr<_Value[], decltype(__destroy)> __buffer(std::allocator<_Value>().allocate(__size), __destroy);
 
   __statpart::__for_each_index(__partitions_count, [&](size_t __initial_partition_index) {
     // 1st - sort the initial partition in the original range
@@ -637,7 +636,7 @@ __stable_sort(_RandomAccessIterator __first, _RandomAccessIterator __last, _Comp
                      __buffer.get() + (__begin.__first - __first),
                      __comp);
         } else {
-          // The elements in the two range already happen to be sorted, movem them as-is.
+          // The elements in the two range already happen to be sorted, move them as-is.
           std::move(__begin.__first, __mid.__first, __buffer.get() + (__begin.__first - __first));
           std::move(__mid.__first, __end.__last, __buffer.get() + (__mid.__first - __first));
         }
@@ -652,7 +651,7 @@ __stable_sort(_RandomAccessIterator __first, _RandomAccessIterator __last, _Comp
                      __begin.__first,
                      __comp);
         } else {
-          // The elements in the two range already happen to be sorted, movem them as-is.
+          // The elements in the two range already happen to be sorted, move them as-is.
           std::move(__buffer.get() + (__begin.__first - __first),
                     __buffer.get() + (__mid.__first - __first),
                     __begin.__first);
