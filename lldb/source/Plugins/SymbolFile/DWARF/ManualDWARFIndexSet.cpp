@@ -45,6 +45,9 @@ plugin::dwarf::DecodeIndexSet(const DataExtractor &data,
   if (!strtab.Decode(data, offset_ptr))
     return std::nullopt;
 
+  // GetData() returns null in a truncated file.
+  if (!data.ValidOffsetForDataOfSize(*offset_ptr, 4 + 4))
+    return std::nullopt;
   llvm::StringRef identifier((const char *)data.GetData(offset_ptr, 4), 4);
   if (identifier != kIdentifierManualDWARFIndex)
     return std::nullopt;
