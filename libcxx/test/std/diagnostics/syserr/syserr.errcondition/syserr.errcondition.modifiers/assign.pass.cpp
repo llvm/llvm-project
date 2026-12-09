@@ -21,8 +21,8 @@
 
 static_assert(has_member_assign<std::error_condition, const std::error_category&>::value, "");
 static_assert(has_member_assign<std::error_condition, const custom_category&>::value, "");
-LIBCPP_NON_FROZEN_STATIC_ASSERT(!has_member_assign<std::error_condition, 50, std::error_category>::value, "");
-LIBCPP_NON_FROZEN_STATIC_ASSERT(!has_member_assign<std::error_condition, 50, custom_category>::value, "");
+LIBCPP_NON_FROZEN_STATIC_ASSERT(!has_member_assign<std::error_condition, std::error_category>::value, "");
+LIBCPP_NON_FROZEN_STATIC_ASSERT(!has_member_assign<std::error_condition, custom_category>::value, "");
 
 int main(int, char**)
 {
