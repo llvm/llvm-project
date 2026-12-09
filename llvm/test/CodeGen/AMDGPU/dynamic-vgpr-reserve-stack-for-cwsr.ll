@@ -471,6 +471,59 @@ define amdgpu_cs void @with_chain_call_dvgpr() #0 {
   unreachable
 }
 
+; The inputs take up s0-s33, so the SP and the FP are relocated past them.
+define amdgpu_cs void @chain_relocated_sp_fp(<31 x i32> inreg %a, <3 x i32> inreg %b, <3 x i32> %c) #0 {
+; CHECK-TRUE16-LABEL: chain_relocated_sp_fp:
+; CHECK-TRUE16:       ; %bb.0:
+; CHECK-TRUE16-NEXT:    s_getreg_b32 s35, hwreg(HW_REG_WAVE_HW_ID2, 8, 2)
+; CHECK-TRUE16-NEXT:    v_dual_mov_b32 v8, v0 :: v_dual_mov_b32 v9, v1
+; CHECK-TRUE16-NEXT:    s_cmp_lg_u32 0, s35
+; CHECK-TRUE16-NEXT:    v_mov_b32_e32 v10, v2
+; CHECK-TRUE16-NEXT:    s_cmovk_i32 s35, 0x1c0
+; CHECK-TRUE16-NEXT:    s_mov_b32 s2, s33
+; CHECK-TRUE16-NEXT:    s_mov_b32 s1, s32
+; CHECK-TRUE16-NEXT:    s_mov_b32 s0, s31
+; CHECK-TRUE16-NEXT:    s_mov_b32 s5, chain_callee_v3i32@abs32@hi
+; CHECK-TRUE16-NEXT:    s_mov_b32 s4, chain_callee_v3i32@abs32@lo
+; CHECK-TRUE16-NEXT:    s_mov_b32 s32, s35
+; CHECK-TRUE16-NEXT:    s_mov_b32 exec_lo, -1
+; CHECK-TRUE16-NEXT:    s_setpc_b64 s[4:5]
+;
+; CHECK-FAKE16-LABEL: chain_relocated_sp_fp:
+; CHECK-FAKE16:       ; %bb.0:
+; CHECK-FAKE16-NEXT:    s_getreg_b32 s35, hwreg(HW_REG_WAVE_HW_ID2, 8, 2)
+; CHECK-FAKE16-NEXT:    v_dual_mov_b32 v8, v0 :: v_dual_mov_b32 v9, v1
+; CHECK-FAKE16-NEXT:    s_cmp_lg_u32 0, s35
+; CHECK-FAKE16-NEXT:    v_mov_b32_e32 v10, v2
+; CHECK-FAKE16-NEXT:    s_cmovk_i32 s35, 0x1c0
+; CHECK-FAKE16-NEXT:    s_mov_b32 s2, s33
+; CHECK-FAKE16-NEXT:    s_mov_b32 s1, s32
+; CHECK-FAKE16-NEXT:    s_mov_b32 s0, s31
+; CHECK-FAKE16-NEXT:    s_mov_b32 s5, chain_callee_v3i32@abs32@hi
+; CHECK-FAKE16-NEXT:    s_mov_b32 s4, chain_callee_v3i32@abs32@lo
+; CHECK-FAKE16-NEXT:    s_mov_b32 s32, s35
+; CHECK-FAKE16-NEXT:    s_mov_b32 exec_lo, -1
+; CHECK-FAKE16-NEXT:    s_setpc_b64 s[4:5]
+;
+; GISEL-LABEL: chain_relocated_sp_fp:
+; GISEL:       ; %bb.0:
+; GISEL-NEXT:    s_getreg_b32 s35, hwreg(HW_REG_WAVE_HW_ID2, 8, 2)
+; GISEL-NEXT:    v_dual_mov_b32 v8, v0 :: v_dual_mov_b32 v9, v1
+; GISEL-NEXT:    s_cmp_lg_u32 0, s35
+; GISEL-NEXT:    v_mov_b32_e32 v10, v2
+; GISEL-NEXT:    s_cmovk_i32 s35, 0x1c0
+; GISEL-NEXT:    s_mov_b32 s0, s31
+; GISEL-NEXT:    s_mov_b32 s1, s32
+; GISEL-NEXT:    s_mov_b32 s2, s33
+; GISEL-NEXT:    s_mov_b32 s4, chain_callee_v3i32@abs32@lo
+; GISEL-NEXT:    s_mov_b32 s5, chain_callee_v3i32@abs32@hi
+; GISEL-NEXT:    s_mov_b32 s32, s35
+; GISEL-NEXT:    s_mov_b32 exec_lo, -1
+; GISEL-NEXT:    s_setpc_b64 s[4:5]
+  call void(ptr, i32, <3 x i32>, <3 x i32>, i32, ...) @llvm.amdgcn.cs.chain.v3i32(ptr @chain_callee_v3i32, i32 -1, <3 x i32> inreg %b, <3 x i32> %c, i32 0)
+  unreachable
+}
+
 define amdgpu_cs void @with_spills() #0 {
 ; CHECK-LABEL: with_spills:
 ; CHECK:       ; %bb.0:
@@ -829,6 +882,19 @@ define void @default() #0 {
 
 ; Chain callees have to be defined in this file, otherwise we hit an unrelated
 ; crash while emitting PAL metadata for a call to a declared-only function.
+define amdgpu_cs_chain void @chain_callee_v3i32(<3 x i32> inreg %b, <3 x i32> %c) #0 {
+; CHECK-LABEL: chain_callee_v3i32:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
+; CHECK-NEXT:    s_wait_expcnt 0x0
+; CHECK-NEXT:    s_wait_samplecnt 0x0
+; CHECK-NEXT:    s_wait_bvhcnt 0x0
+; CHECK-NEXT:    s_wait_kmcnt 0x0
+; CHECK-NEXT:    s_alloc_vgpr 0
+; CHECK-NEXT:    s_endpgm
+  ret void
+}
+
 define amdgpu_cs_chain void @chain_callee(i32 inreg) #0 {
 ; CHECK-LABEL: chain_callee:
 ; CHECK:       ; %bb.0:
