@@ -288,8 +288,8 @@ def DocABIWaveId : Documentation {
   let Category = DocCatAMDGPUABI;
   let Content = [{
 Returns the wave ID of the current wave in the workgroup.
-This has the property that `lane_id + wave_size * wave_id` is equal to the flattened
-form of the lane's flattened workitem ID
+Under compute ABIs (OpenCL, HIP) and in compute shoders, this has the property
+that `lane_id + wave_size * wave_id` is equal to the lane's flattened workitem ID
 `(threadIdx.x + blockDim.x * (threadIdx.y + blockDim.y * threadIdx.z))`.
 
 Only available on targets that support architected SGPRs (currently gfx12+).
