@@ -250,6 +250,13 @@ def SDT_AArch64FMA : SDTypeProfile<1, 4, [
   SDTCisSameAs<0,2>, SDTCisSameAs<0,3>, SDTCisSameAs<0,4>
 ]>;
 
+def SDT_AArch64FSCALE : SDTypeProfile<1, 3, [
+  SDTCisVec<0>,
+  SDTCisVec<1>, SDTCVecEltisVT<1,i1>,  SDTCisSameNumEltsAs<1,0>,
+  SDTCisSameAs<2,0>,
+  SDTCisVec<3>, SDTCisSameNumEltsAs<3,0>, SDTCisSameSizeAs<3,0>
+]>;
+
 // Predicated operations with the result of inactive lanes being unspecified.
 def AArch64and_u  : SDNode<"AArch64ISD::AND_U", SDT_AArch64Arith>;
 def AArch64asr_p  : SDNode<"AArch64ISD::SRA_PRED",  SDT_AArch64Arith>;
@@ -300,6 +307,7 @@ defm AArch64fmaxnm_p : def_strict_fp_3op<"FMAXNM_PRED", SDT_AArch64Arith>;
 defm AArch64fmin_p   : def_strict_fp_3op<"FMIN_PRED",   SDT_AArch64Arith>;
 defm AArch64fminnm_p : def_strict_fp_3op<"FMINNM_PRED", SDT_AArch64Arith>;
 defm AArch64fmul_p   : def_strict_fp_3op<"FMUL_PRED",   SDT_AArch64Arith>;
+defm AArch64fscale_p : def_strict_fp_3op<"FLDEXP_PRED", SDT_AArch64FSCALE>;
 defm AArch64fsub_p   : def_strict_fp_3op<"FSUB_PRED",   SDT_AArch64Arith>;
 
 def AArch64fadd_p_contract : PatFrag<(ops node:$op1, node:$op2, node:$op3),
@@ -1048,6 +1056,12 @@ let Predicates = [HasSVE_or_SME] in {
   defm FABD_ZPZZ   : sve_fp_bin_pred_hfd<"FABD_ZPmZ", AArch64fabd_p>;
   defm FMULX_ZPZZ  : sve_fp_bin_pred_hfd<"FMULX_ZPmZ", int_aarch64_sve_fmulx_u>;
   defm FDIV_ZPZZ   : sve_fp_bin_pred_hfd<"FDIV_ZPmZ", AArch64fdiv_p>;
+
+  // TODO: Create FSCALE_ZPZZ when pseudo expansion is able to handle the case
+  // when a DestructiveBinary operation reuses its second data operand.
+  def : SVE_3_Op_Pat<nxv8f16, AArch64fscale_p, nxv8i1, nxv8f16, nxv8i16, FSCALE_ZPmZ_H>;
+  def : SVE_3_Op_Pat<nxv4f32, AArch64fscale_p, nxv4i1, nxv4f32, nxv4i32, FSCALE_ZPmZ_S>;
+  def : SVE_3_Op_Pat<nxv2f64, AArch64fscale_p, nxv2i1, nxv2f64, nxv2i64, FSCALE_ZPmZ_D>;
 } // End HasSVE_or_SME
 
 let Predicates = [HasSVE_or_SME, UseExperimentalZeroingPseudos] in {
@@ -1135,6 +1149,13 @@ let Predicates = [HasSVE] in {
   defm FADDA_VPZ   : sve_fp_2op_p_vd<0b000, "fadda",   AArch64fadda_p>;
 } // End HasSVE
 
+class sveFixedLengthDupLanePat
+  <ValueType VT, SDPatternOperator DupLane, Instruction Dup, AsmVectorIndexOpnd Imm> :
+    Pat<(VT (DupLane (VT V128:$Rn), Imm:$imm)),
+        (VT (EXTRACT_SUBREG (
+          NEONType<VT>.SVEContainer (Dup
+            (INSERT_SUBREG (IMPLICIT_DEF), (VT V128:$Rn), zsub), Imm:$imm)), zsub))>;
+
 let Predicates = [HasSVE_or_SME] in {
   defm FADDV_VPZ   : sve_fp_fast_red<0b000, "faddv",   AArch64faddv_p>;
   defm FMAXNMV_VPZ : sve_fp_fast_red<0b100, "fmaxnmv", AArch64fmaxnmv_p>;
@@ -1179,6 +1200,13 @@ let Predicates = [HasSVE_or_SME] in {
             (DUP_ZZI_H (INSERT_SUBREG (IMPLICIT_DEF), FPR16:$src, hsub), 0)>;
   def : Pat<(nxv2bf16 (splat_vector (bf16 FPR16:$src))),
             (DUP_ZZI_H (INSERT_SUBREG (IMPLICIT_DEF), FPR16:$src, hsub), 0)>;
+
+
+  let AddedComplexity = -1 in {
+    // TODO: Handle more types as necessary.
+    def : sveFixedLengthDupLanePat<v2i64, AArch64duplane64, DUP_ZZI_D, sve_elm_idx_extdup_d>;
+    def : sveFixedLengthDupLanePat<v2f64, AArch64duplane64, DUP_ZZI_D, sve_elm_idx_extdup_d>;
+  }
 
   // Duplicate +0.0 into all vector elements
   def : Pat<(nxv8f16 (splat_vector (f16 fpimm0))), (DUP_ZI_H 0, 0)>;
@@ -2227,6 +2255,32 @@ let Predicates = [HasSVE_or_SME] in {
   defm TRN1_PPP : sve_int_perm_bin_perm_pp<0b100, "trn1", AArch64trn1, int_aarch64_sve_trn1_b16, int_aarch64_sve_trn1_b32, int_aarch64_sve_trn1_b64>;
   defm TRN2_PPP : sve_int_perm_bin_perm_pp<0b101, "trn2", AArch64trn2, int_aarch64_sve_trn2_b16, int_aarch64_sve_trn2_b32, int_aarch64_sve_trn2_b64>;
 
+} // End HasSVE_or_SME
+
+// Select TRNs with a zero vector for deinterleave and zero-extension.
+multiclass unzipAndZeroExtPat<ValueType DstTy, ValueType SrcTy, ValueType SplatTy,
+                            int Mask, dag Zero, Instruction TRN1, Instruction TRN2> {
+  def : Pat<(DstTy (and (AArch64uzp1
+                          (AArch64uunpklo SrcTy:$src),
+                          (AArch64uunpkhi SrcTy:$src)),
+                          (splat_vector (SplatTy Mask)))),
+            (TRN1 ZPR:$src, Zero)>;
+  def : Pat<(DstTy (and (AArch64uzp2
+                          (AArch64uunpklo SrcTy:$src),
+                          (AArch64uunpkhi SrcTy:$src)),
+                          (splat_vector (SplatTy Mask)))),
+            (TRN2 ZPR:$src, Zero)>;
+}
+
+multiclass unzipAndZeroExtPats<dag Zero> {
+  defm : unzipAndZeroExtPat<nxv8i16, nxv16i8, i32, 0xff, Zero, TRN1_ZZZ_B, TRN2_ZZZ_B>;
+  defm : unzipAndZeroExtPat<nxv4i32, nxv8i16, i32, 0xffff, Zero, TRN1_ZZZ_H, TRN2_ZZZ_H>;
+  defm : unzipAndZeroExtPat<nxv2i64, nxv4i32, i64, 0xffffffff, Zero, TRN1_ZZZ_S, TRN2_ZZZ_S>;
+}
+
+let Predicates = [HasSVE_or_SME] in {
+  defm : unzipAndZeroExtPats<(DUP_ZI_B 0, 0)>;
+
   // Extract lo/hi halves of legal predicate types.
   def : Pat<(nxv1i1 (extract_subvector nxv2i1:$Ps, (i64 0))),
             (PUNPKLO_PP PPR:$Ps)>;
@@ -2866,6 +2920,9 @@ let Predicates = [HasSVE_or_SME] in {
 } // End HasSVE_or_SME
 
 let Predicates = [HasSVE, HasNEON], AddedComplexity = 1 in {
+  // Unzip and zero-extend patterns with NEON Zero vector.
+  defm : unzipAndZeroExtPats<(SUBREG_TO_REG (MOVIv2d_ns (i32 0)), zsub)>;
+
   // A common sequence that occurs when promoting nxv8bf16 operations.
   // NOTE: MOVIv2d_ns is not available in streaming-mode.
   def : Pat<(nxv4f32 (AArch64fcvte_mt (SVEAnyPredicate), (extract_subvector nxv8bf16:$Zs, (i64 0)), undef)),
@@ -3125,6 +3182,21 @@ let Predicates = [HasSVE_or_SME] in {
               (DECW_ZPiI ZPR:$op, 31, $imm)>;
     def : Pat<(nxv2i64 (sub ZPR:$op, (nxv2i64 (splat_vector (i64 (vscale (sve_cntd_imm i32:$imm))))))),
               (DECD_ZPiI ZPR:$op, 31, $imm)>;
+
+    // Negative vscale multipliers reverse the increment/decrement direction.
+    def : Pat<(nxv8i16 (add ZPR:$op, (nxv8i16 (splat_vector (i32 (trunc (vscale (sve_cnth_imm_neg i32:$imm)))))))),
+              (DECH_ZPiI ZPR:$op, 31, $imm)>;
+    def : Pat<(nxv4i32 (add ZPR:$op, (nxv4i32 (splat_vector (i32 (trunc (vscale (sve_cntw_imm_neg i32:$imm)))))))),
+              (DECW_ZPiI ZPR:$op, 31, $imm)>;
+    def : Pat<(nxv2i64 (add ZPR:$op, (nxv2i64 (splat_vector (i64 (vscale (sve_cntd_imm_neg i32:$imm))))))),
+              (DECD_ZPiI ZPR:$op, 31, $imm)>;
+
+    def : Pat<(nxv8i16 (sub ZPR:$op, (nxv8i16 (splat_vector (i32 (trunc (vscale (sve_cnth_imm_neg i32:$imm)))))))),
+              (INCH_ZPiI ZPR:$op, 31, $imm)>;
+    def : Pat<(nxv4i32 (sub ZPR:$op, (nxv4i32 (splat_vector (i32 (trunc (vscale (sve_cntw_imm_neg i32:$imm)))))))),
+              (INCW_ZPiI ZPR:$op, 31, $imm)>;
+    def : Pat<(nxv2i64 (sub ZPR:$op, (nxv2i64 (splat_vector (i64 (vscale (sve_cntd_imm_neg i32:$imm))))))),
+              (INCD_ZPiI ZPR:$op, 31, $imm)>;
   }
 
   // Some INCB/DECB forms have better latency and throughput than ADDVL, so we

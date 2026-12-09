@@ -6,7 +6,7 @@
 // RUN: FileCheck --input-file=%t.cir %s -check-prefix=OGCG
 int finite(double);
 
-// CHECK: cir.func {{.*}}@test_is_finite
+// CIR: cir.func {{.*}}@test_is_finite
 void test_is_finite(__fp16 *H, float F, double D, long double LD) {
     volatile int res;
     res = __builtin_isinf(*H);

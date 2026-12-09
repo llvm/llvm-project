@@ -20,8 +20,6 @@
 #include "llvm/Analysis/IR2Vec.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/Module.h"
-#include "llvm/IR/PassInstrumentation.h"
-#include "llvm/IR/PassManager.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/raw_ostream.h"
 #include <memory>
@@ -46,10 +44,9 @@ enum RelationType {
 Expected<std::shared_ptr<Vocabulary>> loadVocabulary(StringRef VocabPath);
 
 /// Helper class for collecting IR triplets and generating embeddings
-class IR2VecTool {
+class IR2VecTool : public TripletGeneratorBase {
 private:
   Module &M;
-  ModuleAnalysisManager MAM;
 
   /// \note The API around vocab object is not thread-safe.
   /// Specifically, calling setVocabulary() on an instance while

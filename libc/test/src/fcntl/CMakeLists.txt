@@ -114,6 +114,24 @@ add_libc_test(
     libc.test.UnitTest.ErrnoSetterMatcher
 )
 
+add_libc_test(
+  splice_test
+  SUITE
+    libc-fcntl-tests
+  SRCS
+    splice_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.types.off64_t
+    libc.src.fcntl.splice
+    libc.src.unistd.close
+    libc.src.unistd.pipe
+    libc.src.unistd.read
+    libc.src.unistd.write
+    libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
+)
+
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${LIBC_TARGET_OS})
   add_subdirectory(${LIBC_TARGET_OS})
 endif()

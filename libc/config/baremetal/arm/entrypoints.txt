@@ -95,6 +95,7 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.string.strstr
     libc.src.string.strtok
     libc.src.string.strtok_r
+    libc.src.string.strverscmp
     libc.src.string.strxfrm
 
     # string.h entrypoints
@@ -298,6 +299,7 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.time.localtime
     libc.src.time.localtime_r
     libc.src.time.mktime
+    libc.src.time.timegm
     libc.src.time.strftime
     libc.src.time.strftime_l
     libc.src.time.timespec_get
@@ -403,11 +405,14 @@ set(TARGET_LIBM_ENTRYPOINTS
     libc.src.math.coshf
     libc.src.math.cospif
     libc.src.math.daddf128
+    libc.src.math.daddl
+    libc.src.math.ddivf128
+    libc.src.math.ddivl
     libc.src.math.dfmal
+    libc.src.math.dmulf128
     libc.src.math.dmull
     libc.src.math.dsqrtl
-    libc.src.math.daddl
-    libc.src.math.ddivl
+    libc.src.math.dsubf128
     libc.src.math.dsubl
     libc.src.math.erff
     libc.src.math.exp
@@ -815,11 +820,8 @@ if(LIBC_TYPES_HAS_NATIVE_FLOAT128)
   list(APPEND TARGET_LIBM_ENTRYPOINTS
     # math.h C23 _Float128 entrypoints
     libc.src.math.canonicalizef80
-    libc.src.math.ddivf128
     libc.src.math.dfmaf128
-    libc.src.math.dmulf128
     libc.src.math.dsqrtf128
-    libc.src.math.dsubf128
     libc.src.math.faddf128
     libc.src.math.fdivf128
     libc.src.math.ffmaf128
@@ -862,6 +864,7 @@ list(APPEND TARGET_LIBM_ENTRYPOINTS
   libc.src.math.canonicalizebf16
   libc.src.math.ceilbf16
   libc.src.math.copysignbf16
+  libc.src.math.coshbf16
   libc.src.math.exp2bf16
   libc.src.math.expbf16
   libc.src.math.fabsbf16
@@ -885,6 +888,7 @@ list(APPEND TARGET_LIBM_ENTRYPOINTS
   libc.src.math.hypotbf16
   libc.src.math.ilogbbf16
   libc.src.math.iscanonicalbf16
+  libc.src.math.isnanbf16
   libc.src.math.issignalingbf16
   libc.src.math.ldexpbf16
   libc.src.math.llogbbf16
@@ -914,6 +918,7 @@ list(APPEND TARGET_LIBM_ENTRYPOINTS
   libc.src.math.sinbf16
   libc.src.math.sinhbf16
   libc.src.math.sqrtbf16
+  libc.src.math.rsqrtbf16
   libc.src.math.tanbf16
   libc.src.math.truncbf16
   libc.src.math.totalorderbf16
@@ -958,12 +963,12 @@ if(LIBC_COMPILER_HAS_FIXED_POINT)
     libc.src.stdfix.roundulk
     libc.src.stdfix.roundulr
     libc.src.stdfix.roundur
-    libc.src.stdfix.sqrtuhk
     libc.src.stdfix.sqrtuhr
-    libc.src.stdfix.sqrtuk
     libc.src.stdfix.sqrtur
-    # libc.src.stdfix.sqrtulk
     libc.src.stdfix.sqrtulr
+    libc.src.stdfix.sqrtuhk
+    libc.src.stdfix.sqrtuk
+    libc.src.stdfix.sqrtulk
     libc.src.stdfix.uhksqrtus
     libc.src.stdfix.uksqrtui
     libc.src.stdfix.hrbits

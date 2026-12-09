@@ -1,6 +1,5 @@
 // RUN: %clang_cc1 -x c++ -std=c++1y -fblocks -fsyntax-only -triple %itanium_abi_triple -verify %s
 // PR16946
-// expected-no-diagnostics
 
 auto foo() {
   static_assert(sizeof(__func__) == 4, "foo");
@@ -96,4 +95,17 @@ int main() {
   baz<int>();
 
   return 0;
+}
+
+// No warning at namespace scope when the name is in an unevaluated operand,
+// such as glibc's assert() in decltype.
+static_assert(sizeof(__func__) == 1, "");
+static_assert(sizeof(__FUNCTION__) == 1, "");
+static_assert(sizeof(__PRETTY_FUNCTION__) == 10, "top level");
+using PrettyFunctionType = decltype(__PRETTY_FUNCTION__);
+static_assert(noexcept(__func__), "");
+
+// An evaluated use in a namespace still warns.
+namespace X {
+const char *X = __func__; // expected-warning {{predefined identifier is only valid inside function}}
 }

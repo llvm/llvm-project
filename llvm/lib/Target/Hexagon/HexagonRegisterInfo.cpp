@@ -29,7 +29,6 @@
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/Type.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
@@ -39,15 +38,6 @@
 #include "HexagonGenRegisterInfo.inc"
 
 using namespace llvm;
-
-static cl::opt<unsigned> FrameIndexSearchRange(
-    "hexagon-frame-index-search-range", cl::init(32), cl::Hidden,
-    cl::desc("Limit on instruction search range in frame index elimination"));
-
-static cl::opt<unsigned> FrameIndexReuseLimit(
-    "hexagon-frame-index-reuse-limit", cl::init(~0), cl::Hidden,
-    cl::desc("Limit on the number of reused registers in frame index "
-    "elimination"));
 
 HexagonRegisterInfo::HexagonRegisterInfo(unsigned HwMode)
     : HexagonGenRegisterInfo(Hexagon::R31, 0/*DwarfFlavor*/, 0/*EHFlavor*/,
@@ -245,6 +235,16 @@ HexagonRegisterInfo::getBaseReservedRegs(const MachineFunction &MF) const {
   Reserved.set(Hexagon::C8);
   Reserved.set(Hexagon::USR_OVF);
 
+  // For v79, reserve a vector register to store a vector of zeroes if there
+  // are QFloat-generating instructions in the function in legacy mode. For
+  // non-legacy modes, always reserve V30.
+  const HexagonSubtarget &HST = MF.getSubtarget<HexagonSubtarget>();
+  if (HST.useHVXV79OpsOnly()) {
+    if (HST.getCLOpts().qfloat_mode != QFloatMode::Legacy ||
+        HST.getInstrInfo()->hasQFPInstrs(MF))
+      Reserved.set(Hexagon::V30);
+  }
+
   // Leveraging these registers will require more work to recognize
   // the new semantics posed, Hi/LoVec patterns, etc.
   // Note well: if enabled, they should be restricted to only
@@ -288,8 +288,12 @@ bool HexagonRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
   // Select the base pointer (BP) and calculate the actual offset from BP
   // to the beginning of the object at index FI.
   int Offset = HFI.getFrameIndexReference(MF, FI, BP).getFixed();
+  unsigned Opc = MI.getOpcode();
+  bool IsBaseOnlyHLX =
+      Opc == Hexagon::LX_L16b_pseudo || Opc == Hexagon::LX_S16b_pseudo;
   // Add the offset from the instruction.
-  int RealOffset = Offset + MI.getOperand(FIOp+1).getImm();
+  int RealOffset =
+      Offset + (IsBaseOnlyHLX ? 0 : MI.getOperand(FIOp + 1).getImm());
 
   if (BP == Hexagon::VSP) {
     auto &MRI = MF.getRegInfo();
@@ -297,9 +301,20 @@ bool HexagonRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
     BuildMI(MB, II, MI.getDebugLoc(), HII.get(Hexagon::A2_tfrcrr), VSPCopy)
         .addReg(BP);
     BP = VSPCopy;
+
+    // HLX memory operations take a complete scalar address and do not have an
+    // immediate offset operand. Materialize the VTCM address before replacing
+    // their frame index.
+    if (IsBaseOnlyHLX) {
+      Register Addr = MRI.createVirtualRegister(&Hexagon::IntRegsRegClass);
+      BuildMI(MB, II, MI.getDebugLoc(), HII.get(Hexagon::A2_addi), Addr)
+          .addReg(BP)
+          .addImm(RealOffset);
+      MI.getOperand(FIOp).ChangeToRegister(Addr, false, false, true);
+      return false;
+    }
   }
 
-  unsigned Opc = MI.getOpcode();
   switch (Opc) {
     case Hexagon::PS_fia:
       MI.setDesc(HII.get(Hexagon::A2_addi));
@@ -358,8 +373,9 @@ bool HexagonRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
     // This will give us a chance to avoid creating a new register.
     Register ReuseBP;
 
-    if (ReuseCount < FrameIndexReuseLimit) {
-      unsigned SearchCount = 0, SearchRange = FrameIndexSearchRange;
+    if (ReuseCount < HST.getCLOpts().frame_index_reuse_limit) {
+      unsigned SearchCount = 0,
+               SearchRange = HST.getCLOpts().frame_index_search_range;
       SmallSet<Register,2> SeenVRegs;
       bool PassedCall = false;
       LiveRegUnits Defs(*this), Uses(*this);

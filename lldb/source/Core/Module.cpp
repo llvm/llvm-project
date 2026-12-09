@@ -153,10 +153,15 @@ Module::Module(const ModuleSpec &module_spec)
   if (extractor_sp)
     file_size = extractor_sp->GetByteSize();
 
-  // First extract all module specifications from the file using the local file
-  // path. If there are no specifications, then don't fill anything in
+  // A supplied extractor contains the requested object's bytes. Preserve its
+  // backing-file offset; plain file lookups still enumerate the container.
+  const lldb::offset_t object_offset =
+      extractor_sp ? module_spec.GetObjectOffset() : 0;
+  const lldb::offset_t object_size = extractor_sp && module_spec.GetObjectSize()
+                                         ? module_spec.GetObjectSize()
+                                         : file_size;
   ModuleSpecList modules_specs = ObjectFile::GetModuleSpecifications(
-      module_spec.GetFileSpec(), 0, file_size, extractor_sp);
+      module_spec.GetFileSpec(), object_offset, object_size, extractor_sp);
   if (modules_specs.GetSize() == 0)
     return;
 
@@ -226,6 +231,7 @@ Module::Module(const ModuleSpec &module_spec)
   // (for mod time in a BSD static archive) of from the matching module
   // specification
   m_object_offset = matching_module_spec.GetObjectOffset();
+  m_object_size = matching_module_spec.GetObjectSize();
   m_object_mod_time = matching_module_spec.GetObjectModificationTime();
 }
 
@@ -336,6 +342,23 @@ ObjectFile *Module::GetMemoryObjectFile(const lldb::ProcessSP &process_sp,
     }
   }
   return m_objfile_sp.get();
+}
+
+ModuleSpec Module::GetModuleSpec() {
+  std::lock_guard<std::recursive_mutex> guard(m_mutex);
+  const UUID &uuid = GetUUID();
+  DataExtractorSP extractor_sp = m_extractor_sp;
+  ObjectFile *objfile = GetObjectFile();
+  ModuleSpec spec(m_file, uuid, extractor_sp);
+  spec.GetPlatformFileSpec() = m_platform_file;
+  spec.GetSymbolFileSpec() = m_symfile_spec;
+  spec.GetArchitecture() = m_arch;
+  spec.SetObjectName(m_object_name);
+  spec.SetObjectOffset(objfile ? objfile->GetFileOffset() : m_object_offset);
+  spec.SetObjectSize(objfile ? objfile->GetByteSize() : m_object_size);
+  spec.GetObjectModificationTime() = m_object_mod_time;
+  spec.GetSourceMappingList() = m_source_mappings;
+  return spec;
 }
 
 const lldb_private::UUID &Module::GetUUID() {
@@ -1025,6 +1048,10 @@ Symtab *Module::GetSymtab(bool can_create) {
 }
 
 uint32_t Module::GetSymtabState() {
+  // An object file that hasn't been loaded has no symbol table, so don't load
+  // it.
+  if (!m_did_load_objfile.load())
+    return eSymtabStateNone;
   if (ObjectFile *objfile = GetObjectFile())
     if (Symtab *symtab = objfile->GetSymtab(/*can_create=*/false))
       return symtab->GetState();
@@ -1219,14 +1246,20 @@ ObjectFile *Module::GetObjectFile() {
       else if (m_file)
         file_size = FileSystem::Instance().GetByteSize(m_file);
 
-      if (file_size > m_object_offset) {
+      // A supplied subobject extractor starts at byte zero even when its
+      // backing-file offset is larger than the extractor itself.
+      const bool data_backed_object =
+          m_extractor_sp && m_object_size &&
+          m_extractor_sp->GetByteSize() == m_object_size;
+      if (data_backed_object || file_size > m_object_offset) {
         m_did_load_objfile = true;
         // FindPlugin will modify its extractor_sp argument. Do not let it
         // modify our m_extractor_sp member.
         DataExtractorSP extractor_sp = m_extractor_sp;
         m_objfile_sp = ObjectFile::FindPlugin(
             shared_from_this(), &m_file, m_object_offset,
-            file_size - m_object_offset, extractor_sp, data_offset);
+            data_backed_object ? m_object_size : file_size - m_object_offset,
+            extractor_sp, data_offset);
         if (m_objfile_sp) {
           // Once we get the object file, update our module with the object
           // file's architecture since it might differ in vendor/os if some
@@ -1265,6 +1298,12 @@ SectionList *Module::GetSectionList() {
 
 LockedPtr<ObjectFile> Module::GetObjectFileLocked() {
   return LockedPtr<ObjectFile>(m_mutex, GetObjectFile());
+}
+
+Address Module::GetObjectFileEntryPointAddress() {
+  if (ObjectFile *object_file = GetObjectFile())
+    return object_file->GetEntryPointAddress();
+  return Address();
 }
 
 LockedPtr<SectionList> Module::GetSectionListLocked() {
@@ -1375,7 +1414,7 @@ void Module::PreloadSymbols() {
     return;
 
   // Load the object file symbol table and any symbols from the SymbolFile that
-  // get appended using SymbolFile::AddSymbols(...).
+  // get appended using SymbolFile::AddOrModifySymbols(...).
   if (Symtab *symtab = sym_file->GetSymtab())
     symtab->PreloadSymbols();
 
@@ -1695,22 +1734,33 @@ std::string Module::GetCacheKey() {
 }
 
 DataFileCache *Module::GetIndexCache(LLDBIndexType type) {
+  ModuleListProperties &properties =
+      ModuleList::GetGlobalModuleListProperties();
+  if (properties.GetLLDBIndexCacheForceDisable())
+    return nullptr;
   bool lldb_index_enabled = false;
-  if (ModuleList::GetGlobalModuleListProperties().GetEnableLLDBIndexCache() &&
-      (type == eLLDBIndexTypeSymtab || type == eLLDBIndexTypeDwarfIndex))
-    lldb_index_enabled = true;
-  if (ModuleList::GetGlobalModuleListProperties()
-          .GetEnableLLDBIndexCacheMemoryModules() &&
-      type == eLLDBIndexTypeMemoryModuleSymtab)
-    lldb_index_enabled = true;
+  switch (type) {
+  case eLLDBIndexTypeSymtab:
+    lldb_index_enabled = properties.GetLLDBIndexCacheTypeSymtab();
+    break;
+  case eLLDBIndexTypeDwarfIndex:
+    lldb_index_enabled = properties.GetLLDBIndexCacheTypeDwarfIndex();
+    break;
+  case eLLDBIndexTypeMemoryModuleSymtab:
+    lldb_index_enabled = properties.GetLLDBIndexCacheTypeMemoryModuleSymtab();
+    break;
+  case eLLDBIndexTypeMemoryModuleHeaderBytes:
+    lldb_index_enabled =
+        properties.GetLLDBIndexCacheTypeMemoryModuleHeaderBytes();
+    break;
+  }
+
   if (!lldb_index_enabled)
     return nullptr;
   // NOTE: intentional leak so we don't crash if global destructor chain gets
   // called as other threads still use the result of this function
   static DataFileCache *g_data_file_cache =
-      new DataFileCache(ModuleList::GetGlobalModuleListProperties()
-                            .GetLLDBIndexCachePath()
-                            .GetPath());
+      new DataFileCache(properties.GetLLDBIndexCachePath().GetPath());
   return g_data_file_cache;
 }
 

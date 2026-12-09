@@ -79,3 +79,10 @@ end_across_sec:
   // CHECK: :[[@LINE-1]]:{{[0-9]+}}: error: Cannot represent a difference across sections
   // CHECK-NEXT: cmp w0, #(sec_y - sec_x)
   // CHECK-NEXT: ^
+
+  b undef - .
+  // CHECK: :[[@LINE-1]]:{{[0-9]+}}: error: unsupported symbol difference in PC-relative operand
+  b.eq undef - end_across_sec
+  // CHECK: :[[@LINE-1]]:{{[0-9]+}}: error: unsupported symbol difference in PC-relative operand
+  adr x0, start - end_across_sec
+  // CHECK: :[[@LINE-1]]:{{[0-9]+}}: error: unsupported symbol difference in PC-relative operand

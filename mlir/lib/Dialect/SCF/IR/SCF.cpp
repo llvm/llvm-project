@@ -31,6 +31,7 @@
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/DebugLog.h"
@@ -78,10 +79,6 @@ struct SCFInlinerInterface : public DialectInlinerInterface {
 //===----------------------------------------------------------------------===//
 
 void SCFDialect::initialize() {
-  addOperations<
-#define GET_OP_LIST
-#include "mlir/Dialect/SCF/IR/SCFOps.cpp.inc"
-      >();
   addInterfaces<SCFInlinerInterface>();
   declarePromisedInterface<ConvertToEmitCPatternInterface, SCFDialect>();
   declarePromisedInterfaces<bufferization::BufferDeallocationOpInterface,
@@ -422,6 +419,8 @@ std::optional<SmallVector<OpFoldResult>> ForOp::getLoopSteps() {
 std::optional<SmallVector<OpFoldResult>> ForOp::getLoopUpperBounds() {
   return SmallVector<OpFoldResult>{OpFoldResult(getUpperBound())};
 }
+
+bool ForOp::hasUnsignedBounds() { return getUnsignedCmp(); }
 
 bool ForOp::isValidInductionVarType(Type type) {
   return type.isIndex() || type.isSignlessInteger();
@@ -1733,7 +1732,7 @@ struct ForallOpSingleOrZeroIterationDimsFolder
     newOp = ForallOp::create(rewriter, loc, newMixedLowerBounds,
                              newMixedUpperBounds, newMixedSteps,
                              op.getOutputs(), std::nullopt, nullptr);
-    newOp.getBodyRegion().getBlocks().clear();
+    rewriter.eraseBlock(newOp.getBody());
     newOp.setMappingAttr(op.getMappingAttr());
     newOp->setDiscardableAttrs(op->getDiscardableAttrDictionary());
     rewriter.cloneRegionBefore(op.getRegion(), newOp.getRegion(),
@@ -1769,6 +1768,82 @@ struct ForallOpReplaceConstantInductionVar : public OpRewritePattern<ForallOp> {
   }
 };
 
+/// Replace a read of the init value of a shared_outs in the body with a read of
+/// the tied block argument, when the read is a tensor.extract_slice of a tile
+/// that the iteration also writes with a tensor.parallel_insert_slice. This
+/// lets bufferization read and write the tile in place, without copying the
+/// whole tensor.
+///
+/// Reads of other tiles are left alone, because other iterations may update
+/// them in the block argument but not in the init value.
+///
+/// Example:
+///  INPUT:
+///   scf.forall (%i) ... shared_outs(%arg1 = %a) {
+///     tensor.extract_slice %a[%i] [1]
+///     ...
+///     scf.forall.in_parallel {
+///       tensor.parallel_insert_slice ... into %arg1[%i] [1]
+///     }
+///   }
+///
+///  OUTPUT:
+///   scf.forall (%i) ... shared_outs(%arg1 = %a) {
+///     tensor.extract_slice %arg1[%i] [1]
+///     ...
+///     scf.forall.in_parallel {
+///       tensor.parallel_insert_slice ... into %arg1[%i] [1]
+///     }
+///   }
+struct ForallOpReplaceInitUsesWithBlockArg : public OpRewritePattern<ForallOp> {
+  using OpRewritePattern<ForallOp>::OpRewritePattern;
+
+  /// Whether `slice` is provably equivalent to one of `candidates`.
+  static bool isEquivalentToAny(MLIRContext *ctx,
+                                const HyperrectangularSlice &slice,
+                                ArrayRef<HyperrectangularSlice> candidates) {
+    return llvm::any_of(candidates, [&](const HyperrectangularSlice &other) {
+      FailureOr<bool> equivalent =
+          ValueBoundsConstraintSet::areEquivalentSlices(ctx, slice, other);
+      return succeeded(equivalent) && *equivalent;
+    });
+  }
+
+  LogicalResult matchAndRewrite(ForallOp op,
+                                PatternRewriter &rewriter) const override {
+    bool changed = false;
+    for (OpResult result : op.getResults()) {
+      OpOperand *init = op.getTiedOpOperand(result);
+      BlockArgument blockArg = op.getTiedBlockArgument(init);
+      // The tiles of the shared_outs that the iteration writes.
+      SmallVector<HyperrectangularSlice> written = llvm::map_to_vector(
+          llvm::make_filter_range(op.getCombiningOps(blockArg),
+                                  llvm::IsaPred<tensor::ParallelInsertSliceOp>),
+          [](Operation *combiningOp) {
+            return HyperrectangularSlice(
+                cast<tensor::ParallelInsertSliceOp>(combiningOp));
+          });
+
+      // Whether `use` of the init reads, inside the body, one of those tiles.
+      auto isReadOfWrittenTile = [&](OpOperand &use) {
+        auto extractOp = dyn_cast<tensor::ExtractSliceOp>(use.getOwner());
+        return extractOp && op->isProperAncestor(extractOp) &&
+               isEquivalentToAny(op.getContext(),
+                                 HyperrectangularSlice(extractOp), written);
+      };
+      for (OpOperand &use : llvm::make_early_inc_range(llvm::make_filter_range(
+               init->get().getUses(), isReadOfWrittenTile))) {
+        // Read the block argument instead. Both are the same tensor here, and
+        // for the block argument bufferization can tell that the tile is read
+        // and written in place, with no copy.
+        rewriter.modifyOpInPlace(use.getOwner(), [&] { use.set(blockArg); });
+        changed = true;
+      }
+    }
+    return success(changed);
+  }
+};
+
 struct FoldTensorCastOfOutputIntoForallOp
     : public OpRewritePattern<scf::ForallOp> {
   using OpRewritePattern<scf::ForallOp>::OpRewritePattern;
@@ -1791,6 +1866,25 @@ struct FoldTensorCastOfOutputIntoForallOp
       // loop result type "more" static than before, will be folded.
       if (!tensor::preservesStaticInformation(castOp.getDest().getType(),
                                               castOp.getSource().getType())) {
+        continue;
+      }
+
+      // The parallel_insert_slice ops that write to this output will insert
+      // into a tensor of the cast source type. Do not fold the cast if one of
+      // them would be statically out-of-bounds: the op would not verify.
+      auto castSrcType = cast<RankedTensorType>(castOp.getSource().getType());
+      BlockArgument outputArg = forallOp.getRegionIterArgs()[en.index()];
+      if (llvm::any_of(
+              forallOp.getTerminator().getYieldingOps(), [&](Operation &op) {
+                auto insertOp = dyn_cast<tensor::ParallelInsertSliceOp>(&op);
+                if (!insertOp || insertOp.getDest() != outputArg)
+                  return false;
+                return !verifyInBoundsSlice(castSrcType.getShape(),
+                                            insertOp.getMixedOffsets(),
+                                            insertOp.getMixedSizes(),
+                                            insertOp.getMixedStrides())
+                            .isValid;
+              })) {
         continue;
       }
 
@@ -1869,7 +1963,8 @@ void ForallOp::getCanonicalizationPatterns(RewritePatternSet &results,
   results.add<DimOfForallOp, FoldTensorCastOfOutputIntoForallOp,
               ForallOpControlOperandsFolder, ForallOpIterArgsFolder,
               ForallOpSingleOrZeroIterationDimsFolder,
-              ForallOpReplaceConstantInductionVar>(context);
+              ForallOpReplaceConstantInductionVar,
+              ForallOpReplaceInitUsesWithBlockArg>(context);
 }
 
 void ForallOp::getSuccessorRegions(RegionBranchPoint point,
@@ -3062,6 +3157,8 @@ std::optional<SmallVector<OpFoldResult>> ParallelOp::getLoopSteps() {
   return getStep();
 }
 
+bool ParallelOp::hasUnsignedBounds() { return getUnsignedCmp(); }
+
 ParallelOp mlir::scf::getParallelForInductionVarOwner(Value val) {
   auto ivArg = llvm::dyn_cast<BlockArgument>(val);
   if (!ivArg)
@@ -3666,6 +3763,78 @@ struct WhileConditionTruth : public OpRewritePattern<WhileOp> {
   }
 };
 
+/// Simplify values that the condition forwards as a select on the condition:
+/// the do block only runs if the condition is true, and the loop only exits if
+/// it is false.
+///
+/// %res = scf.while (..) : (...) -> (i32, ...) {
+///   %condition = call @evaluate_condition() : () -> i1
+///   %v = arith.select %condition, %a, %b : i32
+///   scf.condition(%condition) %v, ... : i32, ...
+/// } do {
+/// ^bb0(%arg0: i32, ...):
+///   use(%arg0)
+///   ...
+/// }
+/// use(%res#0)
+///
+/// becomes, if %a and %b are defined outside of the loop,
+///
+/// %res = scf.while (..) : (...) -> (i32, ...) {
+///   %condition = call @evaluate_condition() : () -> i1
+///   %v = arith.select %condition, %a, %b : i32
+///   scf.condition(%condition) %a, ... : i32, ...
+/// } do {
+/// ^bb0(%arg0: i32, ...):
+///   use(%a)
+///   ...
+/// }
+/// use(%b)
+///
+/// More generally, once either the loop result or the do block argument has no
+/// uses, the condition forwards the value seen by the remaining uses (%a or %b)
+/// instead of the select, which may then fold away.
+struct WhileConditionSelect : public OpRewritePattern<WhileOp> {
+  using OpRewritePattern<WhileOp>::OpRewritePattern;
+
+  LogicalResult matchAndRewrite(WhileOp op,
+                                PatternRewriter &rewriter) const override {
+    ConditionOp term = op.getConditionOp();
+    Value condition = term.getCondition();
+    bool changed = false;
+    for (auto [idx, arg, afterArg, result] : llvm::enumerate(
+             term.getArgs(), op.getAfterArguments(), op.getResults())) {
+      auto select = arg.getDefiningOp<arith::SelectOp>();
+      if (!select || select.getCondition() != condition)
+        continue;
+      Value trueValue = select.getTrueValue();
+      Value falseValue = select.getFalseValue();
+      if (!afterArg.use_empty() && op.isDefinedOutsideOfLoop(trueValue)) {
+        rewriter.replaceAllUsesWith(afterArg, trueValue);
+        changed = true;
+      }
+      if (!result.use_empty() && falseValue != result &&
+          op.isDefinedOutsideOfLoop(falseValue)) {
+        rewriter.replaceAllUsesWith(result, falseValue);
+        changed = true;
+      }
+      // Forward the value that the remaining uses see.
+      Value forwarded;
+      if (result.use_empty())
+        forwarded = trueValue;
+      else if (afterArg.use_empty())
+        forwarded = falseValue;
+      if (forwarded && forwarded != arg) {
+        size_t condIdx = idx;
+        rewriter.modifyOpInPlace(
+            term, [&] { term.getArgsMutable()[condIdx].set(forwarded); });
+        changed = true;
+      }
+    }
+    return success(changed);
+  }
+};
+
 /// Replace operations equivalent to the condition in the do block with true,
 /// since otherwise the block would not be evaluated.
 ///
@@ -3820,8 +3989,8 @@ struct WhileOpAlignBeforeArgs : public OpRewritePattern<WhileOp> {
 
 void WhileOp::getCanonicalizationPatterns(RewritePatternSet &results,
                                           MLIRContext *context) {
-  results.add<WhileConditionTruth, WhileCmpCond, WhileOpAlignBeforeArgs,
-              WhileMoveIfDown>(context);
+  results.add<WhileConditionTruth, WhileConditionSelect, WhileCmpCond,
+              WhileOpAlignBeforeArgs, WhileMoveIfDown>(context);
   populateRegionBranchOpInterfaceCanonicalizationPatterns(
       results, WhileOp::getOperationName());
   populateRegionBranchOpInterfaceInliningPattern(results,
