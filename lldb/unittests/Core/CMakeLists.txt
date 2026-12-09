@@ -2,6 +2,7 @@
 add_lldb_unittest(LLDBCoreTests
   DebuggerTest.cpp
   CommunicationTest.cpp
+  DataFileCacheTest.cpp
   DiagnosticEventTest.cpp
   DiagnosticsTest.cpp
   DumpDataExtractorTest.cpp

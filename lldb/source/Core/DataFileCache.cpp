@@ -15,6 +15,12 @@
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
 #include "llvm/Support/CachePruning.h"
+#include "llvm/Support/FileSystem.h"
+#include "llvm/Support/Process.h"
+#include "llvm/Support/raw_ostream.h"
+
+#include <algorithm>
+#include <chrono>
 
 using namespace lldb_private;
 
@@ -44,8 +50,26 @@ llvm::CachePruningPolicy DataFileCache::GetLLDBIndexCachePolicy() {
   return policy;
 }
 
+std::chrono::seconds
+DataFileCache::GetMarkUsedInterval(const llvm::CachePruningPolicy &policy) {
+  // At most a day: that is far below LLDB's expiration, and keeps the LRU
+  // order that size based pruning uses about right.
+  std::chrono::seconds interval = std::chrono::hours(24);
+  if (policy.Expiration != std::chrono::seconds(0))
+    interval = std::min(interval, policy.Expiration / 2);
+  return interval;
+}
+
+bool DataFileCache::ShouldMarkUsed(
+    std::chrono::system_clock::time_point now,
+    std::chrono::system_clock::time_point last_access,
+    std::chrono::seconds interval) {
+  return now - last_access >= interval;
+}
+
 DataFileCache::DataFileCache(llvm::StringRef path, llvm::CachePruningPolicy policy) {
   m_cache_dir.SetPath(path);
+  m_mark_used_interval = GetMarkUsedInterval(policy);
   llvm::Expected<bool> err_or_pruned = pruneCache(path, policy);
   if (!err_or_pruned) {
     Log *log = GetLog(LLDBLog::Modules);
@@ -110,6 +134,108 @@ DataFileCache::GetCachedData(llvm::StringRef key) {
   return std::unique_ptr<llvm::MemoryBuffer>();
 }
 
+namespace {
+class MappedCacheFile : public llvm::MemoryBuffer {
+public:
+  explicit MappedCacheFile(llvm::sys::fs::mapped_file_region region)
+      : m_region(std::move(region)) {
+    init(m_region.const_data(), m_region.const_data() + m_region.size(),
+         /*RequiresNullTerminator=*/false);
+  }
+
+  BufferKind getBufferKind() const override { return MemoryBuffer_MMap; }
+
+private:
+  llvm::sys::fs::mapped_file_region m_region;
+};
+} // namespace
+
+static std::error_code ReadCacheFile(int fd,
+                                     llvm::MutableArrayRef<char> buffer) {
+  const llvm::sys::fs::file_t file = llvm::sys::fs::convertFDToNativeFile(fd);
+  while (!buffer.empty()) {
+    llvm::Expected<size_t> num_read =
+        llvm::sys::fs::readNativeFile(file, buffer);
+    if (!num_read)
+      return llvm::errorToErrorCode(num_read.takeError());
+    // The file is shorter than its status said.
+    if (*num_read == 0)
+      return std::make_error_code(std::errc::io_error);
+    buffer = buffer.drop_front(*num_read);
+  }
+  return std::error_code();
+}
+
+std::shared_ptr<const llvm::MemoryBuffer>
+DataFileCache::MapOrReadCachedData(llvm::StringRef key) {
+  // No lock needed: this only reads the cache directory.
+  const std::string path = GetCacheFilePath(key).GetPath();
+  // Whether reading or mapping a file updates its access time depends on the
+  // file system, so RefreshAccessTime() sets it explicitly, through the
+  // descriptor. On Windows that needs write access to the file's attributes,
+  // which OF_UpdateAttributes asks for without writing the access time at every
+  // open, as OF_UpdateAtime does.
+  int fd = -1;
+  if (llvm::sys::fs::openFileForRead(path, fd,
+                                     llvm::sys::fs::OF_UpdateAttributes))
+    return nullptr; // Not being cached is the expected way to fail.
+  llvm::sys::fs::file_status status;
+  std::shared_ptr<const llvm::MemoryBuffer> buffer_sp;
+  const std::error_code status_ec = llvm::sys::fs::status(fd, status);
+  std::error_code ec = status_ec;
+  const uint64_t size = ec ? 0 : status.getSize();
+  const bool empty = !ec && size == 0;
+  if (empty)
+    ec = std::make_error_code(std::errc::invalid_argument);
+  bool read_into_heap =
+      size < kSmallFileSize &&
+      llvm::sys::Process::getPageSizeEstimate() >= kLargePageSize;
+  auto read_into_memory = [&]() -> std::error_code {
+    std::unique_ptr<llvm::WritableMemoryBuffer> heap_buffer_up =
+        llvm::WritableMemoryBuffer::getNewUninitMemBuffer(size, key,
+                                                          llvm::Align(8));
+    if (!heap_buffer_up)
+      return std::make_error_code(std::errc::not_enough_memory);
+    std::error_code read_ec = ReadCacheFile(fd, heap_buffer_up->getBuffer());
+    if (!read_ec)
+      buffer_sp = std::move(heap_buffer_up);
+    return read_ec;
+  };
+  if (!ec && read_into_heap) {
+    ec = read_into_memory();
+  } else if (!ec) {
+    // The mapping stays valid after the file is closed.
+    llvm::sys::fs::mapped_file_region region(
+        llvm::sys::fs::convertFDToNativeFile(fd),
+        llvm::sys::fs::mapped_file_region::readonly, size, 0, ec);
+    if (!ec) {
+      buffer_sp = std::make_shared<MappedCacheFile>(std::move(region));
+    } else {
+      // Some file systems can't be mapped, so read the file instead.
+      read_into_heap = true;
+      ec = read_into_memory();
+    }
+  }
+  if (buffer_sp)
+    RefreshAccessTime(fd, status, key);
+  llvm::sys::Process::SafelyCloseFileDescriptor(fd);
+  if (empty) {
+    // SetCachedData() never replaces an existing file, so an empty one would
+    // keep this key from ever being cached.
+    LLDB_LOG(GetLog(LLDBLog::Modules),
+             "removing the cache file for key {0}, it is empty", key);
+    RemoveCacheFile(key);
+  } else if (!buffer_sp) {
+    // Keep the file: the failure may be temporary (e.g. no address space).
+    LLDB_LOG(GetLog(LLDBLog::Modules),
+             "can't {0} the cache file for key {1}: {2}",
+             status_ec ? "get the size of"
+                       : (read_into_heap ? "read" : "memory map"),
+             key, ec.message());
+  }
+  return buffer_sp;
+}
+
 bool DataFileCache::SetCachedData(llvm::StringRef key,
                                   llvm::ArrayRef<uint8_t> data) {
   std::lock_guard<std::mutex> guard(m_mutex);
@@ -136,11 +262,29 @@ bool DataFileCache::SetCachedData(llvm::StringRef key,
           add_stream(task, "");
       if (file_or_err) {
         llvm::CachedFileStream *cfs = file_or_err->get();
-        cfs->OS->write((const char *)data.data(), data.size());
+        // raw_fd_ostream calls reportFatalUsageError() if it is destroyed with
+        // a write error (e.g. a full disk), which would end LLDB, so check for
+        // the error and clear it first.
+        // llvm::localCache() writes to a raw_fd_ostream, see Caching.cpp.
+        assert(cfs->OS && "the cache file's stream is missing");
+        auto &os = static_cast<llvm::raw_fd_ostream &>(*cfs->OS);
+        os.write((const char *)data.data(), data.size());
+        os.flush();
+        if (os.has_error()) {
+          Log *log = GetLog(LLDBLog::Modules);
+          LLDB_LOG(log, "failed to write the cache file for key {0}: {1}", key,
+                   os.error().message());
+          os.clear_error();
+          if (llvm::Error err = cfs->abort())
+            LLDB_LOG_ERROR(log, std::move(err),
+                           "failed to discard the cache file for key: {0}");
+          return false;
+        }
         if (llvm::Error err = cfs->commit()) {
           Log *log = GetLog(LLDBLog::Modules);
           LLDB_LOG_ERROR(log, std::move(err),
                          "failed to commit to the cache for key: {0}");
+          return false;
         }
         return true;
       } else {
@@ -171,6 +315,27 @@ Status DataFileCache::RemoveCacheFile(llvm::StringRef key) {
   if (!fs.Exists(cache_file))
     return Status();
   return fs.RemoveFile(cache_file);
+}
+
+bool DataFileCache::HasCachedData(llvm::StringRef key) {
+  return FileSystem::Instance().Exists(GetCacheFilePath(key));
+}
+
+void DataFileCache::RefreshAccessTime(int fd,
+                                      const llvm::sys::fs::file_status &status,
+                                      llvm::StringRef key) {
+  const auto now = std::chrono::system_clock::now();
+  if (!ShouldMarkUsed(
+          now,
+          std::chrono::time_point_cast<std::chrono::system_clock::duration>(
+              status.getLastAccessedTime()),
+          m_mark_used_interval))
+    return;
+  if (std::error_code ec = llvm::sys::fs::setLastAccessAndModificationTime(
+          fd, now, status.getLastModificationTime()))
+    LLDB_LOG(GetLog(LLDBLog::Modules),
+             "failed to mark the cache file for key {0} as used: {1}", key,
+             ec.message());
 }
 
 CacheSignature::CacheSignature(lldb_private::Module *module) {
