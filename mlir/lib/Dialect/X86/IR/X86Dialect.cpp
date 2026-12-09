@@ -14,8 +14,10 @@
 #include "mlir/Conversion/LLVMCommon/Pattern.h"
 #include "mlir/Dialect/LLVMIR/LLVMArithOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMConstantOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMConversionOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMTypes.h"
 #include "mlir/IR/Builders.h"
+#include "mlir/IR/Matchers.h"
 #include "mlir/IR/OpImplementation.h"
 #include "mlir/IR/TypeUtilities.h"
 
@@ -294,6 +296,52 @@ SmallVector<Value> x86::amx::TileStoreOp::getIntrinsicOperands(
         inferStride(loc, getMemRefType(), adaptor.getBase(), rewriter));
   intrinsicOperands.push_back(adaptor.getVal());
 
+  return intrinsicOperands;
+}
+
+LogicalResult x86::amx::TileMovRowOp::verify() {
+  x86::amx::TileType tileType = getTileType();
+
+  if (failed(verifyTileSize(*this, tileType)))
+    return failure();
+
+  VectorType resultType = getResult().getType();
+  Type elemType = tileType.getElementType();
+  if (resultType.getElementType() != elemType)
+    return emitOpError("result element type ")
+           << resultType.getElementType()
+           << " does not match tile element type " << elemType;
+  if (resultType.getNumElements() * elemType.getIntOrFloatBitWidth() != 512)
+    return emitOpError("expected a 512-bit result vector");
+
+  // Verify the row index if it is a constant.
+  APInt row;
+  if (matchPattern(getRowIndex(), m_ConstantInt(&row)) &&
+      (row.isNegative() || row.getSExtValue() >= tileType.getDimSize(0)))
+    return emitOpError("row index ")
+           << row.getSExtValue() << " is out of bounds for tile with "
+           << tileType.getDimSize(0) << " rows";
+
+  return success();
+}
+
+SmallVector<Value> x86::amx::TileMovRowOp::getIntrinsicOperands(
+    ArrayRef<Value> operands, const LLVMTypeConverter &typeConverter,
+    RewriterBase &rewriter) {
+  Location loc = getLoc();
+  Adaptor adaptor(operands, *this);
+  SmallVector<Value> intrinsicOperands =
+      getTileSizes(loc, getTileType(), rewriter);
+
+  // The intrinsic takes an i32 row index.
+  Value row = adaptor.getRowIndex();
+  Type i32Type = rewriter.getI32Type();
+  if (row.getType().getIntOrFloatBitWidth() > 32)
+    row = LLVM::TruncOp::create(rewriter, loc, i32Type, row);
+  else if (row.getType().getIntOrFloatBitWidth() < 32)
+    row = LLVM::ZExtOp::create(rewriter, loc, i32Type, row);
+
+  intrinsicOperands.append({adaptor.getTile(), row});
   return intrinsicOperands;
 }
 

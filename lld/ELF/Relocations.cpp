@@ -449,7 +449,7 @@ static const Symbol *getAlternativeSpelling(Ctx &ctx, const Undefined &sym,
     // If sym is a symbol defined in a discarded section, maybeReportDiscarded()
     // will give an error. Don't suggest an alternative spelling.
     if (sym.discardedSecIdx != 0 &&
-        file->getSections()[sym.discardedSecIdx] == &InputSection::discarded)
+        file->getSections()[sym.discardedSecIdx] == ctx.discardedSec)
       return nullptr;
 
     // Build a map of local defined symbols.

@@ -1358,53 +1358,50 @@ define void @vst3_v16f16(ptr %src, ptr %dst) {
 ; CHECK-NEXT:    vmovx.f16 s9, s16
 ; CHECK-NEXT:    vins.f16 s16, s10
 ; CHECK-NEXT:    vmovx.f16 s10, s4
+; CHECK-NEXT:    vmovx.f16 s14, s27
+; CHECK-NEXT:    vins.f16 s10, s9
 ; CHECK-NEXT:    vins.f16 s28, s4
 ; CHECK-NEXT:    vmovx.f16 s4, s0
+; CHECK-NEXT:    vmovx.f16 s23, s11
+; CHECK-NEXT:    vstrw.32 q3, [sp, #32] @ 16-byte Spill
+; CHECK-NEXT:    vstrw.32 q2, [sp, #72] @ 16-byte Spill
 ; CHECK-NEXT:    vins.f16 s29, s5
 ; CHECK-NEXT:    vmovx.f16 s5, s24
 ; CHECK-NEXT:    vins.f16 s24, s4
-; CHECK-NEXT:    vmovx.f16 s14, s27
-; CHECK-NEXT:    vstrw.32 q6, [sp] @ 16-byte Spill
-; CHECK-NEXT:    vldrw.u32 q6, [sp, #88] @ 16-byte Reload
-; CHECK-NEXT:    vstrw.32 q3, [sp, #32] @ 16-byte Spill
-; CHECK-NEXT:    vins.f16 s10, s9
+; CHECK-NEXT:    vldrw.u32 q2, [sp, #88] @ 16-byte Reload
 ; CHECK-NEXT:    vmovx.f16 s4, s19
 ; CHECK-NEXT:    vmovx.f16 s15, s7
-; CHECK-NEXT:    vins.f16 s0, s24
-; CHECK-NEXT:    vldrw.u32 q6, [sp, #88] @ 16-byte Reload
-; CHECK-NEXT:    vmovx.f16 s23, s11
-; CHECK-NEXT:    vstrw.32 q2, [sp, #72] @ 16-byte Spill
+; CHECK-NEXT:    vins.f16 s23, s14
+; CHECK-NEXT:    vstrw.32 q6, [sp] @ 16-byte Spill
 ; CHECK-NEXT:    vins.f16 s15, s4
 ; CHECK-NEXT:    vmovx.f16 s4, s30
-; CHECK-NEXT:    vldrw.u32 q2, [sp, #88] @ 16-byte Reload
-; CHECK-NEXT:    vins.f16 s23, s14
-; CHECK-NEXT:    vins.f16 s18, s4
-; CHECK-NEXT:    vmovx.f16 s4, s1
-; CHECK-NEXT:    vins.f16 s1, s25
-; CHECK-NEXT:    vldrw.u32 q6, [sp, #88] @ 16-byte Reload
 ; CHECK-NEXT:    vstrw.32 q5, [sp, #48] @ 16-byte Spill
 ; CHECK-NEXT:    vmovx.f16 s22, s8
-; CHECK-NEXT:    vmov.f32 s13, s31
-; CHECK-NEXT:    vins.f16 s22, s5
-; CHECK-NEXT:    vmov.f32 s14, s21
-; CHECK-NEXT:    vldrw.u32 q2, [sp] @ 16-byte Reload
-; CHECK-NEXT:    vmovx.f16 s5, s25
 ; CHECK-NEXT:    vldrw.u32 q6, [sp, #88] @ 16-byte Reload
+; CHECK-NEXT:    vins.f16 s18, s4
+; CHECK-NEXT:    vmov.f32 s13, s31
+; CHECK-NEXT:    vldrw.u32 q2, [sp] @ 16-byte Reload
+; CHECK-NEXT:    vmov.f32 s14, s21
+; CHECK-NEXT:    vmovx.f16 s4, s1
 ; CHECK-NEXT:    vstrw.32 q3, [sp, #16] @ 16-byte Spill
 ; CHECK-NEXT:    vmov.f32 s13, s17
-; CHECK-NEXT:    vins.f16 s30, s6
 ; CHECK-NEXT:    vmov.f32 s14, s18
+; CHECK-NEXT:    vins.f16 s22, s5
+; CHECK-NEXT:    vins.f16 s0, s24
+; CHECK-NEXT:    vins.f16 s30, s6
+; CHECK-NEXT:    vins.f16 s1, s25
 ; CHECK-NEXT:    vmovx.f16 s6, s9
+; CHECK-NEXT:    vmovx.f16 s5, s25
 ; CHECK-NEXT:    vins.f16 s9, s4
 ; CHECK-NEXT:    vmovx.f16 s4, s2
 ; CHECK-NEXT:    vins.f16 s2, s26
 ; CHECK-NEXT:    vldrw.u32 q6, [sp, #72] @ 16-byte Reload
-; CHECK-NEXT:    vmov.f32 s25, s16
 ; CHECK-NEXT:    vins.f16 s5, s6
-; CHECK-NEXT:    vmov.f32 s24, s28
+; CHECK-NEXT:    vmov.f32 s25, s16
 ; CHECK-NEXT:    vldrw.u32 q4, [sp, #32] @ 16-byte Reload
-; CHECK-NEXT:    vmov.f32 s27, s29
+; CHECK-NEXT:    vmov.f32 s24, s28
 ; CHECK-NEXT:    vins.f16 s10, s4
+; CHECK-NEXT:    vmov.f32 s27, s29
 ; CHECK-NEXT:    vstrw.32 q6, [sp, #72] @ 16-byte Spill
 ; CHECK-NEXT:    vldrw.u32 q6, [sp, #48] @ 16-byte Reload
 ; CHECK-NEXT:    vmov.f32 s20, s0

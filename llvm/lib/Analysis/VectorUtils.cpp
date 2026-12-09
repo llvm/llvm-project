@@ -367,7 +367,7 @@ VectorType *llvm::getDeinterleavedVectorType(IntrinsicInst *DI) {
 /// Given a vector and an element number, see if the scalar value is
 /// already around as a register, for example if it were inserted then extracted
 /// from the vector.
-Value *llvm::findScalarElement(Value *V, unsigned EltNo) {
+Value *llvm::findScalarElement(Value *V, uint64_t EltNo) {
   assert(V->getType()->isVectorTy() && "Not looking at a vector?");
   VectorType *VTy = cast<VectorType>(V->getType());
   // For fixed-length vector, return poison for out of range access.
@@ -1025,11 +1025,8 @@ llvm::computeMinimumValueSizes(ArrayRef<BasicBlock *> Blocks, DemandedBits &DB,
     if (Abort)
       continue;
 
-    for (Value *M : ECs.members(*E)) {
-      auto *MI = dyn_cast<Instruction>(M);
-      if (!MI)
-        continue;
-      Type *Ty = M->getType();
+    for (auto *MI : make_isa_range<Instruction>(ECs.members(*E))) {
+      Type *Ty = MI->getType();
       if (Roots.count(MI))
         Ty = MI->getOperand(0)->getType();
 

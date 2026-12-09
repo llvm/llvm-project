@@ -1885,19 +1885,19 @@ Experimental extensions
     zvvmtls              0.1
     zvvmttls             0.1
     zvzip                0.3
-    smcsps               0.20
-    smehv                0.20
-    smidctrl             0.20
-    smijt                0.20
-    smip                 0.20
-    smnip                0.20
+    smcsps               0.21
+    smehv                0.21
+    smidctrl             0.21
+    smijt                0.21
+    smip                 0.21
+    smnip                0.21
     smpmpmt              0.6
-    sscsps               0.20
-    ssehv                0.20
-    ssidctrl             0.20
-    ssijt                0.20
-    ssip                 0.20
-    ssnip                0.20
+    sscsps               0.21
+    ssehv                0.21
+    ssidctrl             0.21
+    ssijt                0.21
+    ssip                 0.21
+    ssnip                0.21
     svukte               1.0
     xqccmi               0.2
     xqccmt               0.1
