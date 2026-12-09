@@ -2509,3 +2509,94 @@ entry:
   ret i32 %result
 }
 
+
+define internal i32 @memory_none_call_callee(ptr readonly %p) {
+; COMMON-LABEL: define internal i32 @memory_none_call_callee(
+; COMMON-SAME: ptr readonly [[P:%.*]]) {
+; COMMON-NEXT:    [[A:%.*]] = load i32, ptr [[P]], align 4
+; COMMON-NEXT:    [[Q1:%.*]] = getelementptr i8, ptr [[P]], i64 4
+; COMMON-NEXT:    [[B:%.*]] = load i32, ptr [[Q1]], align 4
+; COMMON-NEXT:    [[Q2:%.*]] = getelementptr i8, ptr [[P]], i64 8
+; COMMON-NEXT:    [[C:%.*]] = load i32, ptr [[Q2]], align 4
+; COMMON-NEXT:    [[Q3:%.*]] = getelementptr i8, ptr [[P]], i64 12
+; COMMON-NEXT:    [[D:%.*]] = load i32, ptr [[Q3]], align 4
+; COMMON-NEXT:    [[S:%.*]] = add i32 [[A]], [[B]]
+; COMMON-NEXT:    [[S2:%.*]] = add i32 [[S]], [[C]]
+; COMMON-NEXT:    [[S3:%.*]] = add i32 [[S2]], [[D]]
+; COMMON-NEXT:    ret i32 [[S3]]
+  %a = load i32, ptr %p
+  %q1 = getelementptr i8, ptr %p, i64 4
+  %b = load i32, ptr %q1
+  %q2 = getelementptr i8, ptr %p, i64 8
+  %c = load i32, ptr %q2
+  %q3 = getelementptr i8, ptr %p, i64 12
+  %d = load i32, ptr %q3
+  %s = add i32 %a, %b
+  %s2 = add i32 %s, %c
+  %s3 = add i32 %s2, %d
+  ret i32 %s3
+}
+
+define i32 @memory_none_call_caller() {
+; COPY-LABEL: define i32 @memory_none_call_caller() {
+; COPY-NEXT:    [[X:%.*]] = alloca [4 x i32], align 4
+; COPY-NEXT:    store <4 x i32> <i32 1, i32 2, i32 3, i32 4>, ptr [[X]], align 16
+; COPY-NEXT:    [[R:%.*]] = call i32 @memory_none_call_callee(ptr [[X]]) #[[ATTR3:[0-9]+]]
+; COPY-NEXT:    ret i32 [[R]]
+;
+; FOLD-LABEL: define i32 @memory_none_call_caller() {
+; FOLD-NEXT:    [[X:%.*]] = alloca [4 x i32], align 4
+; FOLD-NEXT:    store <4 x i32> <i32 1, i32 2, i32 3, i32 4>, ptr [[X]], align 16
+; FOLD-NEXT:    [[R:%.*]] = call i32 @memory_none_call_callee(ptr nonnull [[X]]) #[[ATTR4:[0-9]+]]
+; FOLD-NEXT:    ret i32 [[R]]
+  %x = alloca [4 x i32]
+  store <4 x i32> <i32 1, i32 2, i32 3, i32 4>, ptr %x
+  %r = call i32 @memory_none_call_callee(ptr %x) memory(none)
+  ret i32 %r
+}
+
+define internal i32 @disjoint_atomic_store_callee(ptr %p) {
+; COPY-LABEL: define internal i32 @disjoint_atomic_store_callee() {
+; COPY-NEXT:    [[S:%.*]] = add i32 1, 2
+; COPY-NEXT:    [[T:%.*]] = add i32 [[S]], 3
+; COPY-NEXT:    ret i32 [[T]]
+;
+; FOLD-LABEL: define internal i32 @disjoint_atomic_store_callee() {
+; FOLD-NEXT:    ret i32 6
+  %a = load i32, ptr %p
+  %p1 = getelementptr i8, ptr %p, i64 4
+  %b = load i32, ptr %p1
+  %p2 = getelementptr i8, ptr %p, i64 8
+  %c = load i32, ptr %p2
+  %s = add i32 %a, %b
+  %t = add i32 %s, %c
+  ret i32 %t
+}
+
+define i32 @disjoint_atomic_store_caller() {
+; COPY-LABEL: define i32 @disjoint_atomic_store_caller() {
+; COPY-NEXT:    [[AGG:%.*]] = alloca [3 x i32], align 4
+; COPY-NEXT:    [[OTHER:%.*]] = alloca i32, align 4
+; COPY-NEXT:    store i32 1, ptr [[AGG]], align 4
+; COPY-NEXT:    [[F1:%.*]] = getelementptr i8, ptr [[AGG]], i64 4
+; COPY-NEXT:    store i32 2, ptr [[F1]], align 4
+; COPY-NEXT:    [[F2:%.*]] = getelementptr i8, ptr [[AGG]], i64 8
+; COPY-NEXT:    store i32 3, ptr [[F2]], align 4
+; COPY-NEXT:    store atomic i32 0, ptr [[OTHER]] seq_cst, align 4
+; COPY-NEXT:    [[R:%.*]] = call i32 @disjoint_atomic_store_callee()
+; COPY-NEXT:    ret i32 [[R]]
+;
+; FOLD-LABEL: define i32 @disjoint_atomic_store_caller() {
+; FOLD-NEXT:    [[R:%.*]] = call i32 @disjoint_atomic_store_callee()
+; FOLD-NEXT:    ret i32 [[R]]
+  %agg = alloca [3 x i32]
+  %other = alloca i32
+  store i32 1, ptr %agg
+  %f1 = getelementptr i8, ptr %agg, i64 4
+  store i32 2, ptr %f1
+  %f2 = getelementptr i8, ptr %agg, i64 8
+  store i32 3, ptr %f2
+  store atomic i32 0, ptr %other seq_cst, align 4
+  %r = call i32 @disjoint_atomic_store_callee(ptr %agg)
+  ret i32 %r
+}
