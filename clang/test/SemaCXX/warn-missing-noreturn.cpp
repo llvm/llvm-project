@@ -1,5 +1,5 @@
 // RUN: %clang_cc1 -fsyntax-only -verify=expected,cfg %s -Wmissing-noreturn -Wreturn-type
-// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -emit-cir -fclangir-analysis-warnings=return-type -verify=cir %s -Wmissing-noreturn -Wreturn-type -o /dev/null %}
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -emit-cir -triple x86_64-unknown-linux-gnu -fclangir-analysis-warnings=return-type -verify=cir %s -Wmissing-noreturn -Wreturn-type -o /dev/null %}
 void f() __attribute__((noreturn));
 
 template<typename T> void g(T) {

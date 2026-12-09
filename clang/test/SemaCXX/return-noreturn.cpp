@@ -1,7 +1,7 @@
 // RUN: %clang_cc1 %s -fsyntax-only -fcxx-exceptions -verify=expected,cfg -Wreturn-type -Wno-error=return-type -Wmissing-noreturn -Wno-unreachable-code -Wno-covered-switch-default
 // RUN: %clang_cc1 %s -fsyntax-only -fcxx-exceptions -std=c++11 -verify=expected,cfg -Wreturn-type -Wno-error=return-type -Wmissing-noreturn -Wno-unreachable-code -Wno-covered-switch-default
-// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -emit-cir -fclangir-analysis-warnings=return-type %s -fcxx-exceptions -verify=expected,cir -Wreturn-type -Wno-error=return-type -Wmissing-noreturn -Wno-unreachable-code -Wno-covered-switch-default -o /dev/null %}
-// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -emit-cir -fclangir-analysis-warnings=return-type %s -fcxx-exceptions -std=c++11 -verify=expected,cir -Wreturn-type -Wno-error=return-type -Wmissing-noreturn -Wno-unreachable-code -Wno-covered-switch-default -o /dev/null %}
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -emit-cir -triple x86_64-unknown-linux-gnu -fclangir-analysis-warnings=return-type %s -fcxx-exceptions -verify=expected,cir -Wreturn-type -Wno-error=return-type -Wmissing-noreturn -Wno-unreachable-code -Wno-covered-switch-default -o /dev/null %}
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -emit-cir -triple x86_64-unknown-linux-gnu -fclangir-analysis-warnings=return-type %s -fcxx-exceptions -std=c++11 -verify=expected,cir -Wreturn-type -Wno-error=return-type -Wmissing-noreturn -Wno-unreachable-code -Wno-covered-switch-default -o /dev/null %}
 
 // A destructor may be marked noreturn and should still influence the CFG.
 void pr6884_abort() __attribute__((noreturn));

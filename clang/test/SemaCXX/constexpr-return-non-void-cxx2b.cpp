@@ -1,5 +1,5 @@
 // RUN: %clang_cc1 -Wno-error=return-type -std=c++23 -fsyntax-only -Wimplicit-fallthrough -Wconsumed -verify=expected,cfg %s
-// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -emit-cir -fclangir-analysis-warnings=return-type -DCIR -Wno-error=return-type -std=c++23 -Wimplicit-fallthrough -Wconsumed -verify %s -o /dev/null %}
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -emit-cir -triple x86_64-unknown-linux-gnu -fclangir-analysis-warnings=return-type -DCIR -Wno-error=return-type -std=c++23 -Wimplicit-fallthrough -Wconsumed -verify %s -o /dev/null %}
 
 // TODO(cir): CIRGen does not emit constexpr and consteval functions, nor lambdas
 // only used in unevaluated operands, so they are not checked.

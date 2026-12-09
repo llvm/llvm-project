@@ -1,5 +1,5 @@
 // RUN: %clang_cc1 -Wno-error=return-type -std=c++14 -verify=expected,cfg %s
-// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -emit-cir -fclangir-analysis-warnings=return-type -Wno-error=return-type -std=c++14 -verify %s -o /dev/null %}
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -emit-cir -triple x86_64-unknown-linux-gnu -fclangir-analysis-warnings=return-type -Wno-error=return-type -std=c++14 -verify %s -o /dev/null %}
 
 // pr33561
 class ArrayBuffer;

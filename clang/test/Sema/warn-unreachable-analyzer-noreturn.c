@@ -1,5 +1,5 @@
 // RUN: %clang_cc1 -fsyntax-only -verify -Wunreachable-code -Wunreachable-code-fallthrough -Wreturn-type -Wimplicit-fallthrough %s
-// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -emit-cir -fclangir-analysis-warnings=return-type -verify=expected,cir -Wunreachable-code -Wunreachable-code-fallthrough -Wreturn-type -Wimplicit-fallthrough %s -o /dev/null %}
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -emit-cir -triple x86_64-unknown-linux-gnu -fclangir-analysis-warnings=return-type -verify=expected,cir -Wunreachable-code -Wunreachable-code-fallthrough -Wreturn-type -Wimplicit-fallthrough %s -o /dev/null %}
 
 // 'analyzer_noreturn' calls can return, so the code after them is not
 // unreachable. -Wreturn-type and -Wimplicit-fallthrough do treat them as
