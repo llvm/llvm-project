@@ -1,4 +1,4 @@
-// RUN: mlir-opt -decorate-spirv-composite-type-layout -split-input-file -verify-diagnostics %s -o - | FileCheck %s
+// RUN: mlir-opt --decorate-spirv-composite-type-layout --split-input-file --verify-diagnostics %s -o - | FileCheck %s
 
 spirv.module Logical GLSL450 {
   // CHECK: spirv.GlobalVariable @var0 bind(0, 1) : !spirv.ptr<!spirv.struct<(i32 [0], !spirv.struct<(f32 [0], i32 [4])> [4], f32 [12])>, Uniform>
