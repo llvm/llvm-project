@@ -983,6 +983,7 @@ static Type *chooseRetypedType(Type *Ty, ArrayRef<Value *> Vals,
     NewTy = FixedVectorType::get(LaneTy, NumLanes);
   }
 
+  assert(TTI.isTypeLegal(NewTy) && "retyped vector type is not legal");
   if (!areTypesABICompatible(NewTy, F, TTI))
     return nullptr;
 
