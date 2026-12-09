@@ -67,10 +67,16 @@ Status NativeThreadWindows::DoResume(lldb::StateType resume_state) {
       // count on success. This means that the return value is 1 when the thread
       // was restarted. Note that DWORD is an unsigned int, so we need to
       // explicitly compare with -1.
-      if (::ResumeThread(m_host_thread.GetNativeThread().GetSystemHandle()) ==
-          static_cast<DWORD>(-1))
+      DWORD previous_suspend_count =
+          ::ResumeThread(m_host_thread.GetNativeThread().GetSystemHandle());
+      if (previous_suspend_count == static_cast<DWORD>(-1))
         return Status(::GetLastError(), eErrorTypeWin32);
       m_suspended = false;
+
+      if (previous_suspend_count != 1)
+        LLDB_LOG(GetLog(LLDBLog::Thread),
+                 "tid {0} has a previous suspend count of {1} on resume",
+                 GetID(), previous_suspend_count);
     }
     m_state = eStateRunning;
     m_single_stepping = resume_state == eStateStepping;
