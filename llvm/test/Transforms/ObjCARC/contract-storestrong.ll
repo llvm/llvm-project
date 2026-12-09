@@ -278,6 +278,8 @@ define void @test14(ptr %a, ptr %p) {
 ; such as the vector store SLP makes of two adjacent strong fields. This used
 ; to crash.
 
+declare void @use_pointee(ptr) memory(argmem: readwrite)
+
 ; CHECK-LABEL: define void @test15(
 ; CHECK: call void @llvm.objc.release(ptr %old)
 ; CHECK: store <2 x ptr> %new, ptr %addr, align 8
