@@ -36,6 +36,7 @@ add_header_library(
     libc.hdr.limits_macros
     libc.hdr.stdint_proxy
     libc.hdr.types.size_t
+    libc.src.__support.CPP.limits
     libc.src.__support.CPP.type_traits
 )
 

@@ -37,10 +37,10 @@ float function() {
 // LLVM-LABEL: define dso_local noundef float @_Z8functionv()
 // LLVM:  %[[STRUCT:.+]] = alloca %struct.some_struct, 
 // LLVM:  call void @llvm.memcpy{{.*}}(ptr align 4 %[[STRUCT]], ptr align 4 @[[FUNC_CONST]], i64 8, i1 false)
-// LLVM:  %[[GEP_A:.+]] = getelementptr inbounds nuw %struct.some_struct, ptr %[[STRUCT]], i32 0, i32 0
+// LLVM:  %[[GEP_A:.+]] = getelementptr inbounds nuw i8, ptr %[[STRUCT]], i64 0
 // LLVM:  %[[LOAD_A:.+]] = load i32, ptr %[[GEP_A]]
 // LLVM:  %[[CAST_A:.+]] = sitofp i32 %[[LOAD_A]] to float
-// LLVM:  %[[GEP_B:.+]] = getelementptr inbounds nuw %struct.some_struct, ptr %[[STRUCT]], i32 0, i32 1
+// LLVM:  %[[GEP_B:.+]] = getelementptr inbounds nuw i8, ptr %[[STRUCT]], i64 4
 // LLVM:  %[[LOAD_B:.+]] = load float, ptr %[[GEP_B]]
 // LLVM:  %[[ADD:.+]] = fadd float %[[CAST_A]], %[[LOAD_B]]
 // LLVM:  ret float %[[ADD]]
@@ -49,10 +49,10 @@ float function() {
 // OGCG-LABEL: define dso_local noundef float @_Z8functionv()
 // OGCG:  %[[STRUCT:.+]] = alloca %struct.some_struct
 // OGCG:  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[STRUCT]], ptr align 4 @__const._Z8functionv.{{.*}}, i64 8, i1 false)
-// OGCG:  %[[GEP_A:.+]] = getelementptr inbounds nuw %struct.some_struct, ptr %[[STRUCT]], i32 0, i32 0
+// OGCG:  %[[GEP_A:.+]] = getelementptr inbounds nuw i8, ptr %[[STRUCT]], i64 0
 // OGCG:  %[[LOAD_A:.+]] = load i32, ptr %[[GEP_A]]
 // OGCG:  %[[CAST_A:.+]] = sitofp i32 %[[LOAD_A]] to float
-// OGCG:  %[[GEP_B:.+]] = getelementptr inbounds nuw %struct.some_struct, ptr %[[STRUCT]], i32 0, i32 1
+// OGCG:  %[[GEP_B:.+]] = getelementptr inbounds nuw i8, ptr %[[STRUCT]], i64 4
 // OGCG:  %[[LOAD_B:.+]] = load float, ptr %[[GEP_B]]
 // OGCG:  %[[ADD:.+]] = fadd float %[[CAST_A]], %[[LOAD_B]]
 // OGCG:  ret float %[[ADD]]

@@ -7,6 +7,9 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/TargetParser/IntelGPUTargetParser.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringSet.h"
 #include "gtest/gtest.h"
 #include <cassert>
 
@@ -130,6 +133,22 @@ TEST(IntelGPUTargetParserTest, EveryNameParses) {
 #define INTEL_GPU_ALIAS(NAME, KIND)                                            \
   EXPECT_EQ(IntelGPU::parseArch(NAME), IntelGPU::GK_##KIND) << NAME;
 #include "llvm/TargetParser/IntelGPUTargetParser.def"
+}
+
+TEST(IntelGPUTargetParserTest, ValidGPUNameList) {
+  SmallVector<StringRef> Names;
+  IntelGPU::fillValidGPUNameList(Names);
+  // A device, a compatibility name and an alias are all listed.
+  EXPECT_TRUE(is_contained(Names, "xe-pvc"));
+  EXPECT_TRUE(is_contained(Names, "xe-dg2"));
+  EXPECT_TRUE(is_contained(Names, "xe-arl-u"));
+  // Each name is listed once, parses, and is not a numeric name.
+  StringSet<> Seen;
+  for (StringRef Name : Names) {
+    EXPECT_TRUE(Seen.insert(Name).second) << Name;
+    EXPECT_NE(IntelGPU::parseArch(Name), IntelGPU::GK_NONE) << Name;
+    EXPECT_FALSE(Name.starts_with("xe_")) << Name;
+  }
 }
 
 TEST(IntelGPUTargetParserTest, NumericNamesParse) {

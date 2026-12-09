@@ -192,21 +192,21 @@ C foo3() {
 // LLVM-DAG: [[C2:%.*]] = alloca [[STRUCT_C]]
 // LLVM-DAG: [[REF_TMP:%.*]] = alloca [[STRUCT_B]]
 // LLVM-DAG: [[REF_TMP_1:%.*]] = alloca [[STRUCT_A]]
-// LLVM: [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_B]], ptr [[REF_TMP]], i32 0, i32 0
-// LLVM-NEXT: [[I:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[A]], i32 0, i32 0
+// LLVM: [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 0
+// LLVM-NEXT: [[I:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 0
 // LLVM-NEXT: store i8 1, ptr [[I]], align 8
-// LLVM-NEXT: [[J:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[A]], i32 0, i32 1
+// LLVM-NEXT: [[J:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 8
 // LLVM-NEXT: store double 1.000000e+00, ptr [[J]], align 8
-// LLVM-NEXT: [[B:%.*]] = getelementptr inbounds nuw [[STRUCT_B]], ptr [[REF_TMP]], i32 0, i32 1
+// LLVM-NEXT: [[B:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 16
 // LLVM-NEXT: store i32 1, ptr [[B]], align 8
 // LLVM-NEXT: call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[C2]], ptr align 8 [[REF_TMP]], i64 24, i1 false)
 // LLVM-NEXT: [[TMP_0:%.*]] = getelementptr {{.*}}i8, ptr [[C2]], i{{.*}} 24
-// LLVM-NEXT: [[I2:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[REF_TMP_1]], i32 0, i32 0
+// LLVM-NEXT: [[I2:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP_1]], i64 0
 // LLVM-NEXT: store i8 97, ptr [[I2]], align 8
-// LLVM-NEXT: [[J3:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[REF_TMP_1]], i32 0, i32 1
+// LLVM-NEXT: [[J3:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP_1]], i64 8
 // LLVM-NEXT: store double 0.000000e+00, ptr [[J3]], align 8
 // LLVM-NEXT: call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP_0]], ptr align 8 [[REF_TMP_1]], i64 16, i1 false)
-// LLVM-NEXT: [[C:%.*]] = getelementptr inbounds nuw [[STRUCT_C]], ptr [[C2]], i32 0, i32 2
+// LLVM-NEXT: [[C:%.*]] = getelementptr inbounds nuw i8, ptr [[C2]], i64 40
 // LLVM-NEXT: store i32 2, ptr [[C]]
 // LLVM: ret void
 // CIR-LABEL: cir.func {{.*}}@_Z4foo4v()
@@ -245,7 +245,7 @@ void foo4() {
 // LLVM:         [[RETVAL:%.*]] = alloca [[UNION_U]], align 8
 // LLVM-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[RETVAL]], ptr align 8 [[U1]], i64 16, i1 false)
 // LLVMCIR-NEXT: [[TMP_0:%.*]] = load { i64, double }, ptr [[RETVAL]], align 8
-// OGCG-NEXT:    [[DIVE:%.*]] = getelementptr inbounds nuw [[UNION_U]], ptr [[RETVAL]], i32 0, i32 0
+// OGCG-NEXT:    [[DIVE:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
 // OGCG-NEXT:    [[TMP_0:%.*]] = load { i64, double }, ptr [[DIVE]], align 8
 // LLVM-NEXT:    ret { i64, double } [[TMP_0]]
 // CIR-LABEL: cir.func no_inline dso_local @_Z4foo5v()
@@ -262,7 +262,7 @@ U foo5() {
 // LLVM-NEXT:    [[A:%.*]] = alloca [[STRUCT_A]], align 8
 // LLVM:         call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[RETVAL]], ptr align 8 [[A]], i64 16, i1 false)
 // LLVMCIR-NEXT: [[TMP_0:%.*]] = load { i64, double }, ptr [[RETVAL]], align 8
-// OGCG-NEXT:    [[DIVE:%.*]] = getelementptr inbounds nuw [[UNION_U]], ptr [[RETVAL]], i32 0, i32 0
+// OGCG-NEXT:    [[DIVE:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
 // OGCG-NEXT:    [[TMP_0:%.*]] = load { i64, double }, ptr [[DIVE]], align 8
 // LLVM-NEXT:    ret { i64, double } [[TMP_0]]
 // CIR-LABEL: cir.func no_inline dso_local @_Z4foo61A(
@@ -276,20 +276,20 @@ U foo6(A a) {
 
 // LLVM: define dso_local void @{{.*foo7.*}}
 // LLVM: [[D:%.*]] = alloca [[STRUCT_D]]
-// LLVM-NEXT: [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_D]], ptr [[D]], i32 0, i32 0
-// LLVM-NEXT: [[I:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[A]], i32 0, i32 0
+// LLVM-NEXT: [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 0
+// LLVM-NEXT: [[I:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 0
 // LLVM-NEXT: store i8 1, ptr [[I]], align 8
-// LLVM-NEXT: [[J:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[A]], i32 0, i32 1
+// LLVM-NEXT: [[J:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 8
 // LLVM-NEXT: store double 1.000000e+00, ptr [[J]], align 8
-// LLVM-NEXT: [[B:%.*]] = getelementptr inbounds nuw [[STRUCT_D]], ptr [[D]], i32 0, i32 1
-// LLVM-NEXT: [[I1:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[B]], i32 0, i32 0
+// LLVM-NEXT: [[B:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 16
+// LLVM-NEXT: [[I1:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 0
 // LLVM-NEXT: store i8 11, ptr [[I1]], align 8
-// LLVM-NEXT: [[J2:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[B]], i32 0, i32 1
+// LLVM-NEXT: [[J2:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 8
 // LLVM-NEXT: store double 1.100000e+01, ptr [[J2]], align 8
-// LLVM-NEXT: [[C:%.*]] = getelementptr inbounds nuw [[STRUCT_D]], ptr [[D]], i32 0, i32 3
-// LLVM-NEXT: [[I3:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[C]], i32 0, i32 0
+// LLVM-NEXT: [[C:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 40
+// LLVM-NEXT: [[I3:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // LLVM-NEXT: store i8 111, ptr [[I3]], align 8
-// LLVM-NEXT: [[J4:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[C]], i32 0, i32 1
+// LLVM-NEXT: [[J4:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // LLVM-NEXT: store double 1.110000e+02, ptr [[J4]], align 8
 // LLVM-NEXT: ret void
 // CIR-LABEL: cir.func no_inline dso_local @_Z4foo7v()
@@ -334,17 +334,17 @@ D foo8() {
 
 // LLVM: define dso_local void @{{.*foo9.*}}
 // LLVM: [[D:%.*]] = alloca [[STRUCT_D]]
-// LLVM-NEXT: [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_D]], ptr [[D]], i32 0, i32 0
-// LLVM-NEXT: [[I]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[A]], i32 0, i32 0
+// LLVM-NEXT: [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 0
+// LLVM-NEXT: [[I]] = getelementptr inbounds nuw i8, ptr [[A]], i64 0
 // LLVM-NEXT: store i8 1, ptr [[I]], align 8
-// LLVM-NEXT: [[J:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[A]], i32 0, i32 1
+// LLVM-NEXT: [[J:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 8
 // LLVM-NEXT: store double 1.000000e+00, ptr [[J]], align 8
-// LLVM-NEXT: [[B:%.*]] = getelementptr inbounds nuw [[STRUCT_D]], ptr [[D]], i32 0, i32 1
-// LLVM-NEXT: [[I1:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[B]], i32 0, i32 0
+// LLVM-NEXT: [[B:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 16
+// LLVM-NEXT: [[I1:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 0
 // LLVM-NEXT: store i8 2, ptr [[I1]], align 8
-// LLVM-NEXT: [[J2:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[B]], i32 0, i32 1
+// LLVM-NEXT: [[J2:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 8
 // LLVM-NEXT: store double 2.000000e+00, ptr [[J2]], align 8
-// LLVM-NEXT: [[C:%.*]] = getelementptr inbounds nuw [[STRUCT_D]], ptr [[D]], i32 0, i32 3
+// LLVM-NEXT: [[C:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 40
 // CIR-LABEL: cir.func no_inline dso_local @_Z4foo9v()
 // CIR: %[[D_ALLOCA:.*]] = cir.alloca "d" align(8) init : !cir.ptr<![[STRUCT_D]]>
 // CIR: %[[GET_A:.*]] = cir.get_member %[[D_ALLOCA]][0] {name = "a"} : !cir.ptr<![[STRUCT_D]]> -> !cir.ptr<![[STRUCT_A]]>
@@ -390,12 +390,12 @@ const int* foo10() {
 // LLVM: [[TMP_0:%.*]] = load i32, ptr [[A_ADDR]], align 4
 // FIXME: CIR does an additional GEP here to decay the type.
 // LLVM: store i32 [[TMP_0]], ptr {{.*}}, align 4
-// LLVM-NEXT: [[ARRINIT_ELEM:%.*]] = getelementptr inbounds i32, ptr {{.*}}, i64 1
+// LLVM-NEXT: [[ARRINIT_ELEM:%.*]] = getelementptr inbounds i8, ptr {{.*}}, i64 4
 // LLVM-NEXT: [[TMP_1:%.*]] = load i32, ptr [[B_ADDR]], align 4
 // FXIME: CIR calculates this via offset from the above ARRINIT_ELEM, not the 0th element.
 // LLVM-NEXT: store i32 [[TMP_1]], ptr [[ARRINIT_ELEM]], align 4
-// LLVM: [[ARRINIT_START:%.*]] = getelementptr inbounds i32, ptr {{.*}}, i64 {{.*}}
-// LLVM: [[ARRINIT_END:%.*]] = getelementptr inbounds i32, ptr {{.*}}, i64 4
+// LLVM: [[ARRINIT_START:%.*]] = getelementptr inbounds i8, ptr {{.*}}, i64 {{.*}}
+// LLVM: [[ARRINIT_END:%.*]] = getelementptr inbounds i8, ptr {{.*}}, i64 16
 // LLVM-NEXT: br label [[ARRINIT_BODY:%.*]]
 // LLVM: [[ARRINIT_DONE:%.*]] = icmp {{.*}} ptr
 // LLVM-NEXT: br i1 [[ARRINIT_DONE]], label 
@@ -442,7 +442,7 @@ void foo11(int a, int b) {
 // LLVM-NEXT: store i32 [[B:%.*]], ptr [[B_ADDR]], align 4
 // LLVM: [[TMP_0:%.*]] = load i32, ptr [[A_ADDR]], align 4
 // LLVM-NEXT: store i32 [[TMP_0]], ptr {{.*}}, align 4
-// LLVM-NEXT: [[ARRINIT_ELEMENT:%.*]] = getelementptr inbounds i32, ptr {{.*}}, i64 1
+// LLVM-NEXT: [[ARRINIT_ELEMENT:%.*]] = getelementptr inbounds i8, ptr {{.*}}, i64 4
 // LLVM-NEXT: [[TMP_1:%.*]] = load i32, ptr [[B_ADDR]], align 4
 // LLVM-NEXT: store i32 [[TMP_1]], ptr [[ARRINIT_ELEMENT]], align 4
 // LLVM-NEXT: ret void
@@ -518,8 +518,8 @@ void foo16() {
 // LLVM-DAG: [[ARR_7:%.*]] = alloca ptr
 // LLVM-DAG: [[REF_TMP:%.*]] = alloca [2 x i32]
 // LLVM: store i32 4, ptr {{.*}}, align 4
-// LLVM-NEXT: [[ARRINIT_START:%.*]] = getelementptr inbounds i32, ptr {{.*}}, i64 1
-// LLVM: [[ARRINIT_END:%.*]] = getelementptr inbounds i32, ptr {{.*}}, i64 2
+// LLVM-NEXT: [[ARRINIT_START:%.*]] = getelementptr inbounds i8, ptr {{.*}}, i64 4
+// LLVM: [[ARRINIT_END:%.*]] = getelementptr inbounds i8, ptr {{.*}}, i64 8
 // LLVM: br label
 // LLVM: [[ARRINIT_DONE:%.*]] = icmp {{.*}} ptr 
 // LLVM-NEXT: br i1 [[ARRINIT_DONE]], label 
@@ -557,9 +557,9 @@ void foo17() {
 
 // LLVM: define dso_local void @{{.*foo18.*}}
 // LLVM: [[E:%.*]] = alloca [[STRUCT_E]]
-// LLVM-NEXT: [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_E]], ptr [[E]], i32 0, i32 0
+// LLVM-NEXT: [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[E]], i64 0
 // LLVM-NEXT: store i32 1, ptr [[A]], align 8
-// LLVM-NEXT: [[FN:%.*]] = getelementptr inbounds nuw [[STRUCT_E]], ptr [[E]], i32 0, i32 1
+// LLVM-NEXT: [[FN:%.*]] = getelementptr inbounds nuw i8, ptr [[E]], i64 8
 // LLVM-NEXT: store ptr [[STR]], ptr [[FN]], align 8
 // LLVM: ret void
 // CIR: cir.func {{.*}}@_Z5foo18v()
@@ -576,7 +576,7 @@ void foo18() {
 
 // LLVM: define dso_local void @{{.*foo19.*}}
 // LLVM: [[G:%.*]] = alloca [[STRUCT_G]]
-// LLVM-NEXT: [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_G]], ptr [[G]], i32 0, i32 0
+// LLVM-NEXT: [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[G]], i64 0
 // LLVM-NEXT: store i32 2, ptr [[A]], align 4
 // LLVM-NEXT: [[F:%.*]] = getelementptr inbounds i8, ptr [[G]], i64 4
 // LLVM-NEXT: call void @{{.*F.*}}(ptr noundef nonnull align 1 dereferenceable(1) [[F]], i32 noundef 1)
@@ -632,7 +632,7 @@ namespace gh61145 {
   // LLVM: call void @_ZN7gh611453VecC1Ev(ptr {{.*}}[[V]])
   // a.k.a. Vec::Vec(Vec&&)
   // LLVM: call void @_ZN7gh611453VecC1EOS0_(ptr {{.*}}[[AGG_TMP_ENSURED]], ptr {{.*}}[[V]])
-  // LLVM-NEXT: [[C:%.*]] = getelementptr inbounds nuw [[STRUCT_S2]], ptr [[AGG_TMP_ENSURED]], i32 0, i32
+  // LLVM-NEXT: [[C:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TMP_ENSURED]], i64
   // LLVM-NEXT: store i8 0, ptr [[C]], align 1
   // a.k.a. S2::~S2()
   // LLVM: call void @_ZN7gh611452S2D1Ev(ptr {{.*}}[[AGG_TMP_ENSURED]])
@@ -663,9 +663,9 @@ namespace gh61145 {
 namespace gh62266 {
   // LLVM: define {{.*}} void {{.*foo20.*}}
   // LLVM: [[H:%.*]] = alloca [[STRUCT_H]]
-  // LLVM-NEXT: [[I:%.*]] = getelementptr inbounds nuw [[STRUCT_H]], ptr [[H]], i32 0, i32 0
+  // LLVM-NEXT: [[I:%.*]] = getelementptr inbounds nuw i8, ptr [[H]], i64 0
   // LLVM-NEXT: store i32 1, ptr [[I]], align 4
-  // LLVM-NEXT: [[J:%.*]] = getelementptr inbounds nuw [[STRUCT_H]], ptr [[H]], i32 0, i32 1
+  // LLVM-NEXT: [[J:%.*]] = getelementptr inbounds nuw i8, ptr [[H]], i64 4
   // LLVM-NEXT: store i32 2, ptr [[J]], align 4
   // LLVM-NEXT: ret void
   // CIR-LABEL: cir.func {{.*}}@_ZN7gh622665foo20Ev()
@@ -688,9 +688,9 @@ namespace gh61567 {
   // LLVM: define {{.*}} void @{{.*foo21.*}} {
   // LLVM: [[AGG_TMP_ENSURED:%.*]] = alloca [[STRUCT_I]]
   // LLVM-NEXT: [[REF_TMP:%.*]] = alloca i32
-  // LLVM: [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_I]], ptr [[AGG_TMP_ENSURED]], i32 0, i32 0
+  // LLVM: [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TMP_ENSURED]], i64 0
   // LLVM-NEXT: store i32 0, ptr [[A]], align 8
-  // LLVM-NEXT: [[R:%.*]] = getelementptr inbounds nuw [[STRUCT_I]], ptr [[AGG_TMP_ENSURED]], i32 0, i32 1
+  // LLVM-NEXT: [[R:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TMP_ENSURED]], i64 8
   // LLVM-NEXT: store i32 1, ptr [[REF_TMP]], align 4
   // LLVM-NEXT: store ptr [[REF_TMP]], ptr [[R]], align 8
   // LLVM: ret void
@@ -711,9 +711,9 @@ namespace gh61567 {
   // LLVM: define {{.*}} void @{{.*foo22.*}} {
   // LLVM: [[AGG_TMP_ENSURED:%.*]] = alloca [[STRUCT_I]]
   // LLVM-NEXT: [[REF_TMP:%.*]] = alloca i32
-  // LLVM: [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_I]], ptr [[AGG_TMP_ENSURED]], i32 0, i32 0
+  // LLVM: [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TMP_ENSURED]], i64 0
   // LLVM-NEXT: store i32 0, ptr [[A]], align 8
-  // LLVM-NEXT: [[R:%.*]] = getelementptr inbounds nuw [[STRUCT_I]], ptr [[AGG_TMP_ENSURED]], i32 0, i32 1
+  // LLVM-NEXT: [[R:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TMP_ENSURED]], i64 8
   // LLVM-NEXT: [[CALL:%.*]] = call noundef i32 @{{.*foo20.*}}
   // LLVM-NEXT: store i32 [[CALL]], ptr [[REF_TMP]], align 4
   // LLVM-NEXT: store ptr [[REF_TMP]], ptr [[R]], align 8
@@ -735,9 +735,9 @@ namespace gh61567 {
   // LLVM: define {{.*}} void @{{.*foo23.*}}
   // LLVM: [[I_ADDR:%.*]] = alloca i32
   // LLVM-NEXT: [[AGG_TMP_ENSURED:%.*]] = alloca [[STRUCT_I]]
-  // LLVM: [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_I]], ptr [[AGG_TMP_ENSURED]], i32 0, i32 0
+  // LLVM: [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TMP_ENSURED]], i64 0
   // LLVM-NEXT: store i32 0, ptr [[A]], align 8
-  // LLVM-NEXT: [[R:%.*]] = getelementptr inbounds nuw [[STRUCT_I]], ptr [[AGG_TMP_ENSURED]], i32 0, i32 1
+  // LLVM-NEXT: [[R:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TMP_ENSURED]], i64 8
   // LLVM-NEXT: store ptr [[I_ADDR]], ptr [[R]], align 8
   // LLVM-NEXT: ret void
   // CIR-LABEL: cir.func no_inline dso_local @_ZN7gh615675foo23Ei(%arg0: !s32i {llvm.noundef}
@@ -755,9 +755,9 @@ namespace gh61567 {
   // LLVM: define {{.*}} void @{{.*foo24.*}} {
   // LLVM: [[AGG_TMP_ENSURED:%.*]] = alloca [[STRUCT_I]]
   // LLVM-NEXT: [[REF_TMP:%.*]] = alloca i32
-  // LLVM-NEXT: [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_I]], ptr [[AGG_TMP_ENSURED]], i32 0, i32 0
+  // LLVM-NEXT: [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TMP_ENSURED]], i64 0
   // LLVM-NEXT: store i32 0, ptr [[A]], align 8
-  // LLVM-NEXT: [[R:%.*]] = getelementptr inbounds nuw [[STRUCT_I]], ptr [[AGG_TMP_ENSURED]], i32 0, i32 1
+  // LLVM-NEXT: [[R:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TMP_ENSURED]], i64 8
   // LLVM-NEXT: store i32 2, ptr [[REF_TMP]], align 4
   // LLVM-NEXT: store ptr [[REF_TMP]], ptr [[R]], align 8
   // LLVM-NEXT: ret void
@@ -781,9 +781,9 @@ namespace gh68198 {
   // LLVM: [[ARR_8:%.*]] = alloca ptr
   // LLVM-NEXT: [[CALL_PTR:%.*]] = call {{.*}}nonnull ptr @_Znam(i64 noundef 8)
   // LLVM-NEXT: store i32 1, ptr [[CALL_PTR]], align 4
-  // LLVM-NEXT: [[ARRAY_EXP_NEXT:%.*]] = getelementptr inbounds i32, ptr [[CALL_PTR]], i64 1
+  // LLVM-NEXT: [[ARRAY_EXP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[CALL_PTR]], i64 4
   // LLVM-NEXT: store i32 2, ptr [[ARRAY_EXP_NEXT]], align 4
-  // LLVM-NEXT: [[ARRAY_EXP_NEXT1:%.*]] = getelementptr inbounds i32, ptr [[ARRAY_EXP_NEXT]], i64 1
+  // LLVM-NEXT: [[ARRAY_EXP_NEXT1:%.*]] = getelementptr inbounds i8, ptr [[ARRAY_EXP_NEXT]], i64 4
   // LLVM-NEXT: store ptr [[CALL_PTR]], ptr [[ARR_8]], align 8
   // LLVM-NEXT: ret void
   // CIR-LABEL: cir.{{.*}}@_ZN7gh681985foo25Ev()
@@ -807,13 +807,13 @@ namespace gh68198 {
   // LLVM: define {{.*}} void @{{.*foo26.*}} {
   // LLVM: [[ARR_10:%.*]] = alloca ptr
   // LLVM-NEXT: [[CALL_PTR]] = call {{.*}}nonnull ptr @_Znam(i64 noundef 16)
-  // LLVM: [[ARRAYINIT_ELEMENT:%.*]] = getelementptr inbounds i32, ptr {{.*}}, i64 1
+  // LLVM: [[ARRAYINIT_ELEMENT:%.*]] = getelementptr inbounds i8, ptr {{.*}}, i64 4
   // LLVM-NEXT: store i32 2, ptr [[ARRAYINIT_ELEMENT]], align 4
-  // LLVM-NEXT: [[ARRAY_EXP_NEXT:%.*]] = getelementptr inbounds [2 x i32], ptr {{.*}}, i64 1
+  // LLVM-NEXT: [[ARRAY_EXP_NEXT:%.*]] = getelementptr inbounds i8, ptr {{.*}}, i64 8
   // LLVM: store i32 3, ptr {{.*}}, align 4
-  // LLVM-NEXT: [[ARRAYINIT_ELEMENT2:%.*]] = getelementptr inbounds i32, ptr {{.*}}, i64 1
+  // LLVM-NEXT: [[ARRAYINIT_ELEMENT2:%.*]] = getelementptr inbounds i8, ptr {{.*}}, i64 4
   // LLVM-NEXT: store i32 4, ptr [[ARRAYINIT_ELEMENT2]], align 4
-  // LLVM-NEXT: [[ARRAY_EXP_NEXT3:%.*]] = getelementptr inbounds [2 x i32], ptr [[ARRAY_EXP_NEXT]], i64 1
+  // LLVM-NEXT: [[ARRAY_EXP_NEXT3:%.*]] = getelementptr inbounds i8, ptr [[ARRAY_EXP_NEXT]], i64 8
   // LLVM-NEXT: store ptr [[CALL_PTR]], ptr [[ARR_10]], align 8
   // LLVM-NEXT: ret void
   // CIR-LABEL: cir.{{.*}}@_ZN7gh681985foo26Ev()
@@ -849,13 +849,13 @@ namespace gh68198 {
   // LLVM: [[ARR_10:%.*]] = alloca ptr
   // LLVM-NEXT: [[CALL_PTR]] = call {{.*}}nonnull {{.*}}@_Znam(i64 noundef 32)
   // LLVM: store i32 5, ptr {{.*}}, align 4
-  // LLVM-NEXT: [[ARRAYINIT_ELEMENT:%.*]] = getelementptr inbounds i32, ptr {{.*}}, i64 1
+  // LLVM-NEXT: [[ARRAYINIT_ELEMENT:%.*]] = getelementptr inbounds i8, ptr {{.*}}, i64 4
   // LLVM-NEXT: store i32 6, ptr [[ARRAYINIT_ELEMENT]], align 4
-  // LLVM-NEXT: [[ARRAY_EXP_NEXT:%.*]] = getelementptr inbounds [2 x i32], ptr {{.*}}, i64 1
+  // LLVM-NEXT: [[ARRAY_EXP_NEXT:%.*]] = getelementptr inbounds i8, ptr {{.*}}, i64 8
   // LLVM: store i32 7, ptr {{.*}}, align 4
-  // LLVM-NEXT: [[ARRAYINIT_ELEMENT2:%.*]] = getelementptr inbounds i32, ptr {{.*}}, i64 1
+  // LLVM-NEXT: [[ARRAYINIT_ELEMENT2:%.*]] = getelementptr inbounds i8, ptr {{.*}}, i64 4
   // LLVM-NEXT: store i32 8, ptr [[ARRAYINIT_ELEMENT2]], align 4
-  // LLVM-NEXT: [[ARRAY_EXP_NEXT3:%.*]] = getelementptr inbounds [2 x i32], ptr [[ARRAY_EXP_NEXT]], i64 1
+  // LLVM-NEXT: [[ARRAY_EXP_NEXT3:%.*]] = getelementptr inbounds i8, ptr [[ARRAY_EXP_NEXT]], i64 8
   // LLVM-NEXT: call void @llvm.memset.p0.i64(ptr {{.*}}[[ARRAY_EXP_NEXT3]], i8 0, i64 16, i1 false)
   // LLVM-NEXT: store ptr [[CALL_PTR]], ptr [[ARR_10]], align 8
   // LLVM-NEXT: ret void

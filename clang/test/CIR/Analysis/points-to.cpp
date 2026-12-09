@@ -9,6 +9,13 @@
 // RUN:   | cir-opt --remarks-filter-missed=points-to -o /dev/null 2>&1 \
 // RUN:     -pass-pipeline='builtin.module(cir.func(test-cir-points-to))' \
 // RUN:   | FileCheck %s --check-prefix=MISSED --implicit-check-not='[Analysis]'
+//
+// When optimizing, CIRGen marks the lifetime of locals, which doesn't change
+// the results.
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir -O1 %s \
+// RUN:     -o - \
+// RUN:   | cir-opt --remarks-filter=points-to -verify-diagnostics -o /dev/null \
+// RUN:     -pass-pipeline='builtin.module(cir.func(test-cir-points-to))'
 
 // The analysis emits an analysis remark for each load of a pointer from a local
 // variable, with the objects the loaded pointer may point to, and a missed

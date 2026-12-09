@@ -1781,7 +1781,9 @@ CIRGenFunction::emitArraySubscriptExpr(const clang::ArraySubscriptExpr *e) {
 
 mlir::Value CIRGenFunction::emitMatrixIndexExpr(const Expr *e) {
   mlir::Value idx = emitScalarExpr(e);
-  return builder.createIntCast(idx, uIntPtrTy);
+  const uint64_t maxPtrWidth =
+      getContext().getTargetInfo().getMaxPointerWidth();
+  return builder.createIntCast(idx, builder.getUIntNTy(maxPtrWidth));
 }
 
 LValue CIRGenFunction::emitMatrixSubscriptExpr(const MatrixSubscriptExpr *e) {
@@ -2454,8 +2456,11 @@ CIRGenFunction::getOrCreateOpaqueRValueMapping(const OpaqueValueExpr *e) {
 
 LValue CIRGenFunction::emitCompoundLiteralLValue(const CompoundLiteralExpr *e) {
   if (e->isFileScope()) {
-    cgm.errorNYI(e->getSourceRange(), "emitCompoundLiteralLValue: FileScope");
-    return {};
+    cir::GlobalOp globalOp = cgm.getAddrOfConstantCompoundLiteral(e);
+    mlir::Value addr = builder.createGetGlobal(globalOp);
+    CharUnits align = CharUnits::fromQuantity(globalOp.getAlignment().value());
+    return makeAddrLValue(Address(addr, align), e->getType(),
+                          AlignmentSource::Decl);
   }
 
   if (e->getType()->isVariablyModifiedType())

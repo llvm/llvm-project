@@ -245,8 +245,8 @@ void array_subscript_expr_with_element_expr_base() {
 // CIR: cir.store {{.*}} %[[CONST_2]], %[[VEC_ELEM_PTR]] : !s32i, !cir.ptr<!s32i>
 
 // LLVM: %[[A_ADDR:.*]] = alloca <4 x i32>, align 16
-// LLVM: %[[VEC_MEMBER_EXPR:.*]] = getelementptr inbounds i32, ptr %[[A_ADDR]], i64 0
-// LLVM: %[[VEC_ELEM_PTR:.*]] = getelementptr inbounds i32, ptr %[[VEC_MEMBER_EXPR]], i64 1
+// LLVM: %[[VEC_MEMBER_EXPR:.*]] = getelementptr inbounds i8, ptr %[[A_ADDR]], i64 0
+// LLVM: %[[VEC_ELEM_PTR:.*]] = getelementptr inbounds i8, ptr %[[VEC_MEMBER_EXPR]], i64 4
 // LLVM: store i32 2, ptr %[[VEC_ELEM_PTR]], align 4
 
 void store_src_dest_same_size() {
