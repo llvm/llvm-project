@@ -43,6 +43,7 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringSwitch.h"
+#include "llvm/IR/DataLayout.h"
 #include "llvm/Support/raw_ostream.h"
 
 #include "CIRGenFunctionInfo.h"
@@ -91,6 +92,9 @@ CIRGenModule::CIRGenModule(mlir::MLIRContext &mlirContext,
       theModule{mlir::ModuleOp::create(mlir::UnknownLoc::get(&mlirContext))},
       diags(diags), target(astContext.getTargetInfo()),
       abi(createCXXABI(*this)), genTypes(*this), vtables(*this) {
+
+  functionPtrAlign =
+      llvm::DataLayout(target.getDataLayoutString()).getFunctionPtrAlign();
 
   // Classic CodeGen's CXX20ModuleInits: C++20 named modules get an
   // initializer function of their own only under the Itanium mangler, since
@@ -3779,7 +3783,9 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
   // functions. If the current target's C++ ABI requires this and this is a
   // member function, set its alignment accordingly.
   if (getTarget().getCXXABI().areMemberFunctionsAligned()) {
-    if (isa<CXXMethodDecl>(decl) && f.getAlignment().value_or(1) < 2)
+    if (isa<CXXMethodDecl>(decl) &&
+        std::max(f.getAlignment().value_or(1),
+                 functionPtrAlign.valueOrOne().value()) < 2)
       f.setAlignment(2);
   }
 
@@ -4247,7 +4253,7 @@ cir::FuncOp CIRGenModule::createRuntimeFunction(cir::FuncType ty,
     assert(!cir::MissingFeatures::setLLVMFunctionFEnvAttributes());
     assert(!cir::MissingFeatures::opFuncCallingConv());
     setWindowsItaniumDLLImport(*this, isLocal, entry, name);
-    entry.setDSOLocal(true);
+    setDSOLocal(static_cast<mlir::Operation *>(entry));
   }
 
   return entry;
