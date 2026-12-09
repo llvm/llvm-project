@@ -117,7 +117,7 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // LLVM: [[NOTNULL]]:
 // LLVM:   %[[ALLOC_PTR:.*]] = getelementptr inbounds i8, ptr %[[PTR]], i64 -8
 // LLVM:   %[[NUM_ELEM:.*]] = load i64, ptr %[[ALLOC_PTR]]
-// LLVM:   %[[ARR_END:.*]] = getelementptr inbounds %struct.ThrowingDtor, ptr %[[PTR]], i64 %[[NUM_ELEM]]
+// LLVM:   %[[ARR_END:.*]] = getelementptr inbounds [4 x i8], ptr %[[PTR]], i64 %[[NUM_ELEM]]
 // LLVM:   %[[NOT_EMPTY:.*]] = icmp ne ptr %[[ARR_END]], %[[PTR]]
 // LLVM:   br i1 %[[NOT_EMPTY]], label %[[DESTROY:[^,]+]], label %[[CALL_DELETE_NORMAL:[^ ]+]]
 //
@@ -138,7 +138,7 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // back to __array_idx, invoke dtor(prev). On unwind, go to LPAD.
 // LLVM: [[BODY]]:
 // LLVM:   %[[BODY_LOAD:.*]] = load ptr, ptr %[[ARR_IDX]]
-// LLVM:   %[[BODY_PREV:.*]] = getelementptr inbounds %struct.ThrowingDtor, ptr %[[BODY_LOAD]], i64 -1
+// LLVM:   %[[BODY_PREV:.*]] = getelementptr inbounds i8, ptr %[[BODY_LOAD]], i64 -4
 // LLVM:   store ptr %[[BODY_PREV]], ptr %[[ARR_IDX]]
 // LLVM:   invoke void @_ZN12ThrowingDtorD1Ev(ptr %[[BODY_PREV]])
 // LLVM:           to label %{{.*}} unwind label %[[LPAD:[^ ]+]]
@@ -173,7 +173,7 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // dtor(prev). On a *second* throw, unwind to terminate.lpad.
 // LLVM: [[CL_BODY]]:
 // LLVM:   %[[CL_LOAD:.*]] = load ptr, ptr %[[ARR_IDX]]
-// LLVM:   %[[CL_PREV:.*]] = getelementptr inbounds %struct.ThrowingDtor, ptr %[[CL_LOAD]], i64 -1
+// LLVM:   %[[CL_PREV:.*]] = getelementptr inbounds i8, ptr %[[CL_LOAD]], i64 -4
 // LLVM:   store ptr %[[CL_PREV]], ptr %[[ARR_IDX]]
 // LLVM:   invoke void @_ZN12ThrowingDtorD1Ev(ptr %[[CL_PREV]])
 // LLVM:           to label %{{.*}} unwind label %[[TERMINATE_LPAD:[^ ]+]]
@@ -216,14 +216,14 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // OGCG: [[DELETE_NOTNULL]]:
 // OGCG:   %[[ALLOC_PTR:.*]] = getelementptr inbounds i8, ptr %[[PTR]], i64 -8
 // OGCG:   %[[NUM_ELEM:.*]] = load i64, ptr %[[ALLOC_PTR]]
-// OGCG:   %[[ARR_END:.*]] = getelementptr inbounds %struct.ThrowingDtor, ptr %[[PTR]], i64 %[[NUM_ELEM]]
+// OGCG:   %[[ARR_END:.*]] = getelementptr inbounds [4 x i8], ptr %[[PTR]], i64 %[[NUM_ELEM]]
 // OGCG:   %[[ISEMPTY:.*]] = icmp eq ptr %[[PTR]], %[[ARR_END]]
 // OGCG:   br i1 %[[ISEMPTY]], label %[[DONE8:[^,]+]], label %[[BODY:[^ ]+]]
 //
 // Body loop: phi-based reverse iteration.
 // OGCG: [[BODY]]:
 // OGCG:   %[[ELT_PAST:.*]] = phi ptr [ %[[ARR_END]], %[[DELETE_NOTNULL]] ], [ %[[ELT:.*]], %[[INV_CONT:[^ ]+]] ]
-// OGCG:   %[[ELT]] = getelementptr inbounds %struct.ThrowingDtor, ptr %[[ELT_PAST]], i64 -1
+// OGCG:   %[[ELT]] = getelementptr inbounds i8, ptr %[[ELT_PAST]], i64 -4
 // OGCG:   invoke void @_ZN12ThrowingDtorD1Ev(ptr {{.*}}%[[ELT]])
 // OGCG:           to label %[[INV_CONT]] unwind label %[[LPAD:[^ ]+]]
 //
@@ -254,7 +254,7 @@ void test_delete_array_throwing_dtor(ThrowingDtor *ptr) {
 // throw.
 // OGCG: [[BODY2]]:
 // OGCG:   %[[ELT_PAST3:.*]] = phi ptr [ %[[ELT]], %[[LPAD]] ], [ %[[ELT4:.*]], %[[INV_CONT5:[^ ]+]] ]
-// OGCG:   %[[ELT4]] = getelementptr inbounds %struct.ThrowingDtor, ptr %[[ELT_PAST3]], i64 -1
+// OGCG:   %[[ELT4]] = getelementptr inbounds i8, ptr %[[ELT_PAST3]], i64 -4
 // OGCG:   invoke void @_ZN12ThrowingDtorD1Ev(ptr {{.*}}%[[ELT4]])
 // OGCG:           to label %[[INV_CONT5]] unwind label %[[TERMINATE_LPAD:[^ ]+]]
 //

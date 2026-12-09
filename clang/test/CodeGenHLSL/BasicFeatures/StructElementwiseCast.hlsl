@@ -12,8 +12,8 @@ struct S {
 // CHECK-NEXT: [[Tmp:%.*]] = alloca %struct.S, align 1
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 1 [[s]], ptr align 1 {{.*}}, i32 8, i1 false)
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 1 [[Tmp]], ptr align 1 [[s]], i32 8, i1 false)
-// CHECK-NEXT: [[G1:%.*]] = getelementptr inbounds %struct.S, ptr [[Tmp]], i32 0, i32 0
-// CHECK-NEXT: [[G2:%.*]] = getelementptr inbounds %struct.S, ptr [[Tmp]], i32 0, i32 1
+// CHECK-NEXT: [[G1:%.*]] = getelementptr inbounds i8, ptr [[Tmp]], i32 0
+// CHECK-NEXT: [[G2:%.*]] = getelementptr inbounds i8, ptr [[Tmp]], i32 4
 // CHECK-NEXT: [[L:%.*]] = load i32, ptr [[G1]], align 4
 // CHECK-NEXT: store i32 [[L]], ptr [[A]], align 4
 export void call0() {
@@ -27,8 +27,8 @@ export void call0() {
 // CHECK-NEXT: [[s:%.*]] = alloca %struct.S, align 1
 // CHECK-NEXT: store <2 x i32> <i32 1, i32 2>, ptr [[A]], align 4
 // CHECK-NEXT: [[L:%.*]] = load <2 x i32>, ptr [[A]], align 4
-// CHECK-NEXT: [[G1:%.*]] = getelementptr inbounds %struct.S, ptr [[s]], i32 0, i32 0
-// CHECK-NEXT: [[G2:%.*]] = getelementptr inbounds %struct.S, ptr [[s]], i32 0, i32 1
+// CHECK-NEXT: [[G1:%.*]] = getelementptr inbounds i8, ptr [[s]], i32 0
+// CHECK-NEXT: [[G2:%.*]] = getelementptr inbounds i8, ptr [[s]], i32 4
 // CHECK-NEXT: [[VL:%.*]] = extractelement <2 x i32> [[L]], i64 0
 // CHECK-NEXT: store i32 [[VL]], ptr [[G1]], align 4
 // CHECK-NEXT: [[VL2:%.*]] = extractelement <2 x i32> [[L]], i64 1
@@ -47,10 +47,10 @@ export void call1() {
 // CHECK-NEXT: [[Tmp:%.*]] = alloca [2 x i32], align 4
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[A]], ptr align 4 {{.*}}, i32 8, i1 false)
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[Tmp]], ptr align 4 [[A]], i32 8, i1 false)
-// CHECK-NEXT: [[G1:%.*]] = getelementptr inbounds %struct.S, ptr [[s]], i32 0, i32 0
-// CHECK-NEXT: [[G2:%.*]] = getelementptr inbounds %struct.S, ptr [[s]], i32 0, i32 1
-// CHECK-NEXT: [[G3:%.*]] = getelementptr inbounds [2 x i32], ptr [[Tmp]], i32 0, i32 0
-// CHECK-NEXT: [[G4:%.*]] = getelementptr inbounds [2 x i32], ptr [[Tmp]], i32 0, i32 1
+// CHECK-NEXT: [[G1:%.*]] = getelementptr inbounds i8, ptr [[s]], i32 0
+// CHECK-NEXT: [[G2:%.*]] = getelementptr inbounds i8, ptr [[s]], i32 4
+// CHECK-NEXT: [[G3:%.*]] = getelementptr inbounds i8, ptr [[Tmp]], i32 0
+// CHECK-NEXT: [[G4:%.*]] = getelementptr inbounds i8, ptr [[Tmp]], i32 4
 // CHECK-NEXT: [[L:%.*]] = load i32, ptr [[G3]], align 4
 // CHECK-NEXT: store i32 [[L]], ptr [[G1]], align 4
 // CHECK-NEXT: [[L4:%.*]] = load i32, ptr [[G4]], align 4
@@ -77,10 +77,10 @@ struct R {
 // CHECK-NEXT: [[Tmp:%.*]] = alloca %struct.R, align 1
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 1 [[r]], ptr align 1 {{.*}}, i32 8, i1 false)
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 1 [[Tmp]], ptr align 1 [[r]], i32 8, i1 false)
-// CHECK-NEXT: [[G1:%.*]] = getelementptr inbounds %struct.S, ptr [[s]], i32 0, i32 0
-// CHECK-NEXT: [[G2:%.*]] = getelementptr inbounds %struct.S, ptr [[s]], i32 0, i32 1
-// CHECK-NEXT: [[G3:%.*]] = getelementptr inbounds %struct.R, ptr [[Tmp]], i32 0, i32 0
-// CHECK-NEXT: [[G4:%.*]] = getelementptr inbounds %struct.R, ptr [[Tmp]], i32 0, i32 1
+// CHECK-NEXT: [[G1:%.*]] = getelementptr inbounds i8, ptr [[s]], i32 0
+// CHECK-NEXT: [[G2:%.*]] = getelementptr inbounds i8, ptr [[s]], i32 4
+// CHECK-NEXT: [[G3:%.*]] = getelementptr inbounds i8, ptr [[Tmp]], i32 0
+// CHECK-NEXT: [[G4:%.*]] = getelementptr inbounds i8, ptr [[Tmp]], i32 4
 // CHECK-NEXT: [[L:%.*]] = load i32, ptr [[G3]], align 4
 // CHECK-NEXT: store i32 [[L]], ptr [[G1]], align 4
 // CHECK-NEXT: [[L4:%.*]] = load float, ptr [[G4]], align 4
@@ -97,10 +97,10 @@ export void call6() {
 // CHECK-NEXT: [[Tmp:%.*]] = alloca [2 x i32], align 4
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[A]], ptr align 4 {{.*}}, i32 8, i1 false)
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[Tmp]], ptr align 4 [[A]], i32 8, i1 false)
-// CHECK-NEXT: [[G1:%.*]] = getelementptr inbounds %struct.R, ptr [[r]], i32 0, i32 0
-// CHECK-NEXT: [[G2:%.*]] = getelementptr inbounds %struct.R, ptr [[r]], i32 0, i32 1
-// CHECK-NEXT: [[G3:%.*]] = getelementptr inbounds [2 x i32], ptr [[Tmp]], i32 0, i32 0
-// CHECK-NEXT: [[G4:%.*]] = getelementptr inbounds [2 x i32], ptr [[Tmp]], i32 0, i32 1
+// CHECK-NEXT: [[G1:%.*]] = getelementptr inbounds i8, ptr [[r]], i32 0
+// CHECK-NEXT: [[G2:%.*]] = getelementptr inbounds i8, ptr [[r]], i32 4
+// CHECK-NEXT: [[G3:%.*]] = getelementptr inbounds i8, ptr [[Tmp]], i32 0
+// CHECK-NEXT: [[G4:%.*]] = getelementptr inbounds i8, ptr [[Tmp]], i32 4
 // CHECK-NEXT: [[L:%.*]] = load i32, ptr [[G3]], align 4
 // CHECK-NEXT: store i32 [[L]], ptr [[G1]], align 4
 // CHECK-NEXT: [[L4:%.*]] = load i32, ptr [[G4]], align 4
@@ -124,11 +124,11 @@ struct T {
 // CHECK-NEXT: [[Tmp:%.*]] = alloca %struct.T, align 1
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 1 [[t]], ptr align 1 {{.*}}, i32 12, i1 false)
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 1 [[Tmp]], ptr align 1 [[t]], i32 12, i1 false)
-// CHECK-NEXT: [[G1:%.*]] = getelementptr inbounds %struct.S, ptr [[s]], i32 0, i32 0
-// CHECK-NEXT: [[G2:%.*]] = getelementptr inbounds %struct.S, ptr [[s]], i32 0, i32 1
-// CHECK-NEXT: [[G3:%.*]] = getelementptr inbounds %struct.T, ptr [[Tmp]], i32 0, i32 0
-// CHECK-NEXT: [[G4:%.*]] = getelementptr inbounds %struct.T, ptr %agg-temp, i32 0, i32 1
-// CHECK-NEXT: [[G5:%.*]] = getelementptr inbounds %struct.T, ptr %agg-temp, i32 0, i32 2
+// CHECK-NEXT: [[G1:%.*]] = getelementptr inbounds i8, ptr [[s]], i32 0
+// CHECK-NEXT: [[G2:%.*]] = getelementptr inbounds i8, ptr [[s]], i32 4
+// CHECK-NEXT: [[G3:%.*]] = getelementptr inbounds i8, ptr [[Tmp]], i32 0
+// CHECK-NEXT: [[G4:%.*]] = getelementptr inbounds i8, ptr %agg-temp, i32 4
+// CHECK-NEXT: [[G5:%.*]] = getelementptr inbounds i8, ptr %agg-temp, i32 8
 // CHECK-NEXT: [[L1:%.*]] = load i32, ptr [[G3]], align 4
 // CHECK-NEXT: store i32 [[L1]], ptr [[G1]], align 4
 // CHECK-NEXT: [[L2:%.*]] = load i32, ptr [[G4]], align 4
@@ -159,11 +159,11 @@ struct Derived : BFields {
 // CHECK-NEXT: [[Tmp:%.*]] = alloca %struct.Derived, align 1
 // CHECK-NEXT: store ptr %D, ptr [[D_INDIRECT_ADDR]], align 4
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 1 [[Tmp]], ptr align 1 %D, i32 19, i1 false)
-// CHECK-NEXT: [[Gep:%.*]] = getelementptr inbounds %struct.Derived, ptr [[Tmp]], i32 0, i32 0
-// CHECK-NEXT: [[E:%.*]] = getelementptr inbounds nuw %struct.BFields, ptr [[Gep]], i32 0, i32 1
-// CHECK-NEXT: [[Gep1:%.*]] = getelementptr inbounds %struct.Derived, ptr [[Tmp]], i32 0, i32 0, i32 0
-// CHECK-NEXT: [[Gep2:%.*]] = getelementptr inbounds %struct.Derived, ptr [[Tmp]], i32 0, i32 0, i32 2
-// CHECK-NEXT: [[Gep3:%.*]] = getelementptr inbounds %struct.Derived, ptr [[Tmp]], i32 0, i32 1
+// CHECK-NEXT: [[Gep:%.*]] = getelementptr inbounds i8, ptr [[Tmp]], i32 0
+// CHECK-NEXT: [[E:%.*]] = getelementptr inbounds nuw i8, ptr [[Gep]], i32 8
+// CHECK-NEXT: [[Gep1:%.*]] = getelementptr inbounds i8, ptr [[Tmp]], i32 0
+// CHECK-NEXT: [[Gep2:%.*]] = getelementptr inbounds i8, ptr [[Tmp]], i32 11
+// CHECK-NEXT: [[Gep3:%.*]] = getelementptr inbounds i8, ptr [[Tmp]], i32 15
 // CHECK-NEXT: [[A:%.*]] = load double, ptr [[Gep1]], align 8
 // CHECK-NEXT: store double [[A]], ptr [[D2]], align 8
 // CHECK-NEXT: ret void
@@ -177,11 +177,11 @@ export void call9(Derived D) {
 // CHECK-NEXT: [[D:%.*]] = alloca %struct.Derived, align 1
 // CHECK-NEXT: store <4 x i32> %I, ptr [[IAddr]], align 4
 // CHECK-NEXT: [[A:%.*]] = load <4 x i32>, ptr [[IAddr]], align 4
-// CHECK-NEXT: [[Gep:%.*]] = getelementptr inbounds %struct.Derived, ptr [[D]], i32 0, i32 0
-// CHECK-NEXT: [[E:%.*]] = getelementptr inbounds nuw %struct.BFields, ptr [[Gep]], i32 0, i32 1
-// CHECK-NEXT: [[Gep1:%.*]] = getelementptr inbounds %struct.Derived, ptr [[D]], i32 0, i32 0, i32 0
-// CHECK-NEXT: [[Gep2:%.*]] = getelementptr inbounds %struct.Derived, ptr [[D]], i32 0, i32 0, i32 2
-// CHECK-NEXT: [[Gep3:%.*]] = getelementptr inbounds %struct.Derived, ptr [[D]], i32 0, i32 1
+// CHECK-NEXT: [[Gep:%.*]] = getelementptr inbounds i8, ptr [[D]], i32 0
+// CHECK-NEXT: [[E:%.*]] = getelementptr inbounds nuw i8, ptr [[Gep]], i32 8
+// CHECK-NEXT: [[Gep1:%.*]] = getelementptr inbounds i8, ptr [[D]], i32 0
+// CHECK-NEXT: [[Gep2:%.*]] = getelementptr inbounds i8, ptr [[D]], i32 11
+// CHECK-NEXT: [[Gep3:%.*]] = getelementptr inbounds i8, ptr [[D]], i32 15
 // CHECK-NEXT: [[VL:%.*]] = extractelement <4 x i32> [[A]], i64 0
 // CHECK-NEXT: [[C:%.*]] = sitofp fast i32 [[VL]] to double
 // CHECK-NEXT: store double [[C]], ptr [[Gep1]], align 8
@@ -211,15 +211,15 @@ export void call10(int4 I) {
 // CHECK-NEXT: [[Tmp:%.*]] = alloca %struct.Derived, align 1
 // CHECK-NEXT: store ptr %D, ptr [[D_INDIRECT_ADDR]], align 4
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 1 [[Tmp]], ptr align 1 [[D]], i32 19, i1 false)
-// CHECK-NEXT: [[Gep:%.*]] = getelementptr inbounds %struct.BFields, ptr [[B]], i32 0
-// CHECK-NEXT: [[E:%.*]] = getelementptr inbounds nuw %struct.BFields, ptr [[Gep]], i32 0, i32 1
-// CHECK-NEXT: [[Gep1:%.*]] = getelementptr inbounds %struct.BFields, ptr [[B]], i32 0, i32 0
-// CHECK-NEXT: [[Gep2:%.*]] = getelementptr inbounds %struct.BFields, ptr [[B]], i32 0, i32 2
-// CHECK-NEXT: [[Gep3:%.*]] = getelementptr inbounds %struct.Derived, ptr [[Tmp]], i32 0, i32 0
-// CHECK-NEXT: [[E4:%.*]] = getelementptr inbounds nuw %struct.BFields, ptr [[Gep3]], i32 0, i32 1
-// CHECK-NEXT: [[Gep5:%.*]] = getelementptr inbounds %struct.Derived, ptr [[Tmp]], i32 0, i32 0, i32 0
-// CHECK-NEXT: [[Gep6:%.*]] = getelementptr inbounds %struct.Derived, ptr [[Tmp]], i32 0, i32 0, i32 2
-// CHECK-NEXT: [[Gep7:%.*]] = getelementptr inbounds %struct.Derived, ptr [[Tmp]], i32 0, i32 1
+// CHECK-NEXT: [[Gep:%.*]] = getelementptr inbounds i8, ptr [[B]], i32 0
+// CHECK-NEXT: [[E:%.*]] = getelementptr inbounds nuw i8, ptr [[Gep]], i32 8
+// CHECK-NEXT: [[Gep1:%.*]] = getelementptr inbounds i8, ptr [[B]], i32 0
+// CHECK-NEXT: [[Gep2:%.*]] = getelementptr inbounds i8, ptr [[B]], i32 11
+// CHECK-NEXT: [[Gep3:%.*]] = getelementptr inbounds i8, ptr [[Tmp]], i32 0
+// CHECK-NEXT: [[E4:%.*]] = getelementptr inbounds nuw i8, ptr [[Gep3]], i32 8
+// CHECK-NEXT: [[Gep5:%.*]] = getelementptr inbounds i8, ptr [[Tmp]], i32 0
+// CHECK-NEXT: [[Gep6:%.*]] = getelementptr inbounds i8, ptr [[Tmp]], i32 11
+// CHECK-NEXT: [[Gep7:%.*]] = getelementptr inbounds i8, ptr [[Tmp]], i32 15
 // CHECK-NEXT: [[A:%.*]] = load double, ptr [[Gep5]], align 8
 // CHECK-NEXT: store double [[A]], ptr [[Gep1]], align 8
 // CHECK-NEXT: [[BFl:%.*]] = load i24, ptr [[E4]], align 1
@@ -273,15 +273,15 @@ struct MoreBFields {
 // CHECK-NEXT: store i32 %A, ptr [[AA]], align 4
 // CHECK-NEXT: [[Z:%.*]] = load i32, ptr [[AA]], align 4
 // get the gep for the struct.
-// CHECK-NEXT: [[Gep:%.*]] = getelementptr inbounds %struct.MoreBFields, ptr [[MBF]], i32 0
-// CHECK-NEXT: [[FieldB:%.*]] = getelementptr inbounds nuw %struct.MoreBFields, ptr [[Gep]], i32 0, i32 1
+// CHECK-NEXT: [[Gep:%.*]] = getelementptr inbounds i8, ptr [[MBF]], i32 0
+// CHECK-NEXT: [[FieldB:%.*]] = getelementptr inbounds nuw i8, ptr [[Gep]], i32 4
 // D and E share the same field index
-// CHECK-NEXT: [[FieldD:%.*]] = getelementptr inbounds nuw %struct.MoreBFields, ptr [[Gep]], i32 0, i32 3
-// CHECK-NEXT: [[FieldE:%.*]] = getelementptr inbounds nuw %struct.MoreBFields, ptr [[Gep]], i32 0, i32 3
-// CHECK-NEXT: [[FieldA:%.*]] = getelementptr inbounds %struct.MoreBFields, ptr [[MBF]], i32 0, i32 0
-// CHECK-NEXT: [[FieldC:%.*]] = getelementptr inbounds %struct.MoreBFields, ptr [[MBF]], i32 0, i32 2
-// CHECK-NEXT: [[FieldF:%.*]] = getelementptr inbounds %struct.MoreBFields, ptr [[MBF]], i32 0, i32 5
-// CHECK-NEXT: [[FieldG:%.*]] = getelementptr inbounds %struct.MoreBFields, ptr [[MBF]], i32 0, i32 7
+// CHECK-NEXT: [[FieldD:%.*]] = getelementptr inbounds nuw i8, ptr [[Gep]], i32 16
+// CHECK-NEXT: [[FieldE:%.*]] = getelementptr inbounds nuw i8, ptr [[Gep]], i32 16
+// CHECK-NEXT: [[FieldA:%.*]] = getelementptr inbounds i8, ptr [[MBF]], i32 0
+// CHECK-NEXT: [[FieldC:%.*]] = getelementptr inbounds i8, ptr [[MBF]], i32 12
+// CHECK-NEXT: [[FieldF:%.*]] = getelementptr inbounds i8, ptr [[MBF]], i32 22
+// CHECK-NEXT: [[FieldG:%.*]] = getelementptr inbounds i8, ptr [[MBF]], i32 31
 // store int A into field A
 // CHECK-NEXT: store i32 [[Z]], ptr [[FieldA]], align 4
 // store int A in bitField B, do necessary conversions
@@ -335,11 +335,11 @@ struct Outer {
 // CHECK-NEXT: [[O:%.*]] = alloca %struct.Outer, align 1
 // CHECK-NEXT: store i32 %A, ptr [[AA]], align 4
 // CHECK-NEXT: [[Z:%.*]] = load i32, ptr [[AA]], align 4
-// CHECK-NEXT: [[FieldA:%.*]] = getelementptr inbounds %struct.Outer, ptr [[O]], i32 0, i32 0
+// CHECK-NEXT: [[FieldA:%.*]] = getelementptr inbounds i8, ptr [[O]], i32 0
 // showing real usage of "extra gep". need Inner struct to generate access of its bitfield.
-// CHECK-NEXT: [[FieldI:%.*]] = getelementptr inbounds %struct.Outer, ptr [[O]], i32 0, i32 1
-// CHECK-NEXT: [[FieldY:%.*]] = getelementptr inbounds nuw %struct.Inner, ptr [[FieldI]], i32 0, i32 1
-// CHECK-NEXT: [[FieldZ:%.*]] = getelementptr inbounds %struct.Outer, ptr [[O]], i32 0, i32 1, i32 0
+// CHECK-NEXT: [[FieldI:%.*]] = getelementptr inbounds i8, ptr [[O]], i32 4
+// CHECK-NEXT: [[FieldY:%.*]] = getelementptr inbounds nuw i8, ptr [[FieldI]], i32 4
+// CHECK-NEXT: [[FieldZ:%.*]] = getelementptr inbounds i8, ptr [[O]], i32 4
 // CHECK-NEXT: store i32 [[Z]], ptr [[FieldA]], align 4
 // CHECK-NEXT: store i32 [[Z]], ptr [[FieldZ]], align 4
 // CHECK-NEXT: [[BFL:%.*]] = load i32, ptr [[FieldY]], align 1

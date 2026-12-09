@@ -490,6 +490,7 @@ public:
     [[maybe_unused]] bool ok = emittedCompoundLiterals.insert({e, gv}).second;
     assert(ok && "compound literal global already emitted");
   }
+  cir::GlobalOp getAddrOfConstantCompoundLiteral(const CompoundLiteralExpr *e);
 
   /// Return a constant array for the given string.
   mlir::Attribute getConstantArrayFromStringLiteral(const StringLiteral *e);

@@ -26,7 +26,7 @@ void caller(void (*f)(void)) {
 // CHECK-NEXT:   unreachable
 
 // CHECK: [[CONT0]]:
-// CHECK:   %[[KINDPTR:.*]] = getelementptr {{.*}} %[[DATA]], i32 0, i32 0
+// CHECK:   %[[KINDPTR:.*]] = getelementptr {{.*}} %[[DATA]], i64 0
 // CHECK:   %[[KIND:.*]] = load i8, ptr %[[KINDPTR]], align 4
 // CHECK:   %[[VTVALID0:.*]] = call i1 @llvm.type.test(ptr %[[ADDR]], metadata !"all-vtables")
 // CHECK:   %[[VTVALID:.*]] = zext i1 %[[VTVALID0]] to i64
