@@ -248,6 +248,27 @@ private:
   bool constructorsAndDestructorsReturnThis() const override { return true; }
 };
 
+/// In classic-codegen this inherits from ARMCXXABI which which has
+/// some specific customization:
+/// -array cookie reads/inits/size
+/// -return-from-thunk,
+/// -ARM MethodPtr/GuardVar ABI
+/// None of which are implemented yet in CIR.
+class CIRGenAppleARM64CXXABI final : public CIRGenItaniumCXXABI {
+public:
+  explicit CIRGenAppleARM64CXXABI(CIRGenModule &cgm)
+      : CIRGenItaniumCXXABI(cgm) {
+    // Note: LowerItaniumCXXABI handles the 32 bit VTable offset ABI.
+    assert(!cir::MissingFeatures::cxxabiAppleARM64CXXABI());
+  }
+
+private:
+  bool shouldRTTIBeUnique() const override { return false; }
+  // FIXME: remove this when we inherit from ARMCXXABI which should opt into
+  // this.
+  bool constructorsAndDestructorsReturnThis() const override { return true; }
+};
+
 } // namespace
 
 void CIRGenItaniumCXXABI::emitInstanceFunctionProlog(SourceLocation loc,
@@ -1180,8 +1201,6 @@ mlir::Attribute CIRGenItaniumRTTIBuilder::buildTypeInfo(mlir::Location loc,
     globalVisibility = cir::VisibilityKind::Default;
   } else if (cxxABI.classifyRTTIUniqueness(ty, linkage) ==
              CIRGenItaniumCXXABI::RUK_NonUniqueHidden) {
-    cgm.errorNYI(
-        "buildTypeInfo: classifyRTTIUniqueness == RUK_NonUniqueHidden");
     globalVisibility = cir::VisibilityKind::Hidden;
   } else {
     globalVisibility = CIRGenModule::getCIRVisibilityKind(ty->getVisibility());
@@ -1211,9 +1230,11 @@ CIRGenItaniumRTTIBuilder::buildTypeInfo(mlir::Location loc, QualType ty,
       cxxABI.classifyRTTIUniqueness(ty, linkage);
   if (rttiUniqueness != CIRGenItaniumCXXABI::RUK_Unique) {
     // The flag is the sign bit, which on ARM64 is defined to be clear
-    // for global pointers. This is very ARM64-specific.
-    cgm.errorNYI(
-        "buildTypeInfo: rttiUniqueness != CIRGenItaniumCXXABI::RUK_Unique");
+    // for global pointers. This is very ARM64-specific. Adding 1 << 63 is the
+    // same as a byte offset of INT64_MIN, as the arithmetic wraps.
+    typeNameField = cir::GlobalOffsetAttr::get(
+        builder.getUInt8PtrTy(),
+        mlir::FlatSymbolRefAttr::get(typeName.getSymNameAttr()), INT64_MIN);
   } else {
     typeNameField =
         builder.getGlobalViewAttr(builder.getUInt8PtrTy(), typeName);
@@ -1604,10 +1625,10 @@ CIRGenCXXABI *clang::CIRGen::CreateCIRGenItaniumCXXABI(CIRGenModule &cgm) {
     return new CIRGenItaniumCXXABI(cgm);
 
   case TargetCXXABI::AppleARM64:
-    // The general Itanium ABI will do until we implement something that
-    // requires special handling.
+    // See the comment on CIRGenAppleARM64CXXABI.  There are quite a few parts
+    // of this ABI that have not yet been implemented.
     assert(!cir::MissingFeatures::cxxabiAppleARM64CXXABI());
-    return new CIRGenItaniumCXXABI(cgm);
+    return new CIRGenAppleARM64CXXABI(cgm);
 
   case TargetCXXABI::Fuchsia:
     return new CIRGenFuchsiaCXXABI(cgm);
