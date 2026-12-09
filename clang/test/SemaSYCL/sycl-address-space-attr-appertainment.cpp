@@ -64,6 +64,10 @@ int * [[clang::sycl_global]] global_pointer_object;
 // expected-error@+1{{the top-level type of a variable declaration cannot be qualified with the '[[clang::sycl_global]]' address space attribute}}
 int [[clang::sycl_global]] global_array[4];
 
+// Only the local address space permits an extern array of unknown bound.
+// expected-error@+1{{the top-level type of a variable declaration cannot be qualified with the '[[clang::sycl_global]]' address space attribute}}
+extern int [[clang::sycl_global]] global_extern_unbounded_array[];
+
 using global_int = int [[clang::sycl_global]];
 // expected-error@+1{{the top-level type of a variable declaration cannot be qualified with the '[[clang::sycl_global]]' address space attribute}}
 global_int global_object_via_typedef;
@@ -160,6 +164,50 @@ void local_reference(int [[clang::sycl_local]] &r);
 int [[clang::sycl_local]] *local_returns_pointer();
 
 //===----------------------------------------------------------------------===//
+// sycl_local dynamic local memory
+//===----------------------------------------------------------------------===//
+
+// An extern declaration of a local array of unknown bound is allowed; it refers
+// to the dynamic local memory of a kernel launch. Outside of system headers, it
+// is warned about since declaring it is reserved for the SYCL implementation.
+
+// expected-warning@+1{{the top-level type of a variable declaration should not be qualified with the '[[clang::sycl_local]]' address space attribute; declaring dynamic local memory is reserved for the SYCL implementation}}
+extern int [[clang::sycl_local]] local_dynamic_array[];
+// expected-warning@+1{{the top-level type of a variable declaration should not be qualified with the '[[clang::sycl_local]]' address space attribute; declaring dynamic local memory is reserved for the SYCL implementation}}
+extern local_int local_dynamic_array_via_typedef[];
+
+template <typename T> void local_dynamic_array_template() {
+  // expected-warning@+1{{the top-level type of a variable declaration should not be qualified with the '[[clang::sycl_local]]' address space attribute; declaring dynamic local memory is reserved for the SYCL implementation}}
+  extern T [[clang::sycl_local]] dependent_dynamic_array[];
+}
+// expected-note@+1{{in instantiation of function template specialization 'local_dynamic_array_template<int>' requested here}}
+template void local_dynamic_array_template<int>();
+
+template <typename T> void local_nondependent_dynamic_array_template() {
+  // expected-warning@+1{{the top-level type of a variable declaration should not be qualified with the '[[clang::sycl_local]]' address space attribute; declaring dynamic local memory is reserved for the SYCL implementation}}
+  extern int [[clang::sycl_local]] nondependent_dynamic_array[];
+}
+template void local_nondependent_dynamic_array_template<int>();
+
+// Other extern or unbounded local array declarations are not allowed.
+
+// expected-error@+1{{the top-level type of a variable declaration cannot be qualified with the '[[clang::sycl_local]]' address space attribute}}
+extern int [[clang::sycl_local]] local_extern_object;
+// expected-error@+1{{the top-level type of a variable declaration cannot be qualified with the '[[clang::sycl_local]]' address space attribute}}
+extern int [[clang::sycl_local]] local_extern_array[4];
+// expected-error@+1{{the top-level type of a variable declaration cannot be qualified with the '[[clang::sycl_local]]' address space attribute}}
+extern int [[clang::sycl_local]] local_extern_unbounded_array_with_init[] = {1};
+// expected-error@+1{{the top-level type of a variable declaration cannot be qualified with the '[[clang::sycl_local]]' address space attribute}}
+int [[clang::sycl_local]] local_unbounded_array[] = {1};
+// expected-error@+2{{the top-level type of a variable declaration cannot be qualified with the '[[clang::sycl_local]]' address space attribute}}
+// expected-error@+1{{definition of variable with array type needs an explicit size or an initializer}}
+int [[clang::sycl_local]] local_unbounded_array_without_init[];
+template <typename T> void local_extern_array_template() {
+  // expected-error@+1{{the top-level type of a variable declaration cannot be qualified with the '[[clang::sycl_local]]' address space attribute}}
+  extern T [[clang::sycl_local]] dependent_extern_array[4];
+}
+
+//===----------------------------------------------------------------------===//
 // sycl_private
 //===----------------------------------------------------------------------===//
 
@@ -215,6 +263,10 @@ int * [[clang::sycl_private]] private_pointer_object;
 
 // expected-error@+1{{the top-level type of a variable declaration cannot be qualified with the '[[clang::sycl_private]]' address space attribute}}
 int [[clang::sycl_private]] private_array[4];
+
+// Only the local address space permits an extern array of unknown bound.
+// expected-error@+1{{the top-level type of a variable declaration cannot be qualified with the '[[clang::sycl_private]]' address space attribute}}
+extern int [[clang::sycl_private]] private_extern_unbounded_array[];
 
 using private_int = int [[clang::sycl_private]];
 // expected-error@+1{{the top-level type of a variable declaration cannot be qualified with the '[[clang::sycl_private]]' address space attribute}}
@@ -292,6 +344,10 @@ int * [[clang::sycl_generic]] generic_pointer_object;
 // expected-error@+1{{the top-level type of a variable declaration cannot be qualified with the '[[clang::sycl_generic]]' address space attribute}}
 int [[clang::sycl_generic]] generic_array[4];
 
+// Only the local address space permits an extern array of unknown bound.
+// expected-error@+1{{the top-level type of a variable declaration cannot be qualified with the '[[clang::sycl_generic]]' address space attribute}}
+extern int [[clang::sycl_generic]] generic_extern_unbounded_array[];
+
 using generic_int = int [[clang::sycl_generic]];
 // expected-error@+1{{the top-level type of a variable declaration cannot be qualified with the '[[clang::sycl_generic]]' address space attribute}}
 generic_int generic_object_via_typedef;
@@ -367,6 +423,10 @@ int * [[clang::sycl_constant]] constant_pointer_object;
 
 // expected-error@+1{{the top-level type of a variable declaration cannot be qualified with the '[[clang::sycl_constant]]' address space attribute}}
 int [[clang::sycl_constant]] constant_array[4];
+
+// Only the local address space permits an extern array of unknown bound.
+// expected-error@+1{{the top-level type of a variable declaration cannot be qualified with the '[[clang::sycl_constant]]' address space attribute}}
+extern int [[clang::sycl_constant]] constant_extern_unbounded_array[];
 
 using constant_int = int [[clang::sycl_constant]];
 // expected-error@+1{{the top-level type of a variable declaration cannot be qualified with the '[[clang::sycl_constant]]' address space attribute}}

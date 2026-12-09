@@ -72,6 +72,9 @@ public:
   void CheckSYCLExternalFunctionDecl(FunctionDecl *FD);
   void CheckSYCLEntryPointFunctionDecl(FunctionDecl *FD);
 
+  static bool isDynamicLocalMemoryDecl(const VarDecl *VD, QualType T);
+  void CheckDynamicLocalMemoryDecl(VarDecl *VD);
+
   /// Builds an expression for the lookup of a 'sycl_kernel_launch' template
   /// with 'KernelName' as an explicit template argument. Lookup is performed
   /// as if from the first statement of the body of 'FD' and thus requires

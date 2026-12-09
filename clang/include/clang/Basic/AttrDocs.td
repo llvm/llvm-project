@@ -914,6 +914,17 @@ int [[clang::sycl_global]] gv;   // error: the top-level type has an address spa
 int [[clang::sycl_global]] *pgi; // ok; the address space qualifier is on the pointee type.
 ```
 
+The exception is an `extern` declaration of an array of unknown bound in the
+local address space. Such a declaration refers to the dynamic local memory of a
+kernel launch and is reserved for the SYCL implementation. Outside of a system
+header, it is diagnosed with a warning, which can be disabled with
+`-Wno-sycl-dynamic-local-memory`. For example:
+
+```c++
+extern unsigned char [[clang::sycl_local]] dyn[];  // warning: refers to dynamic local memory.
+extern unsigned char [[clang::sycl_local]] lv[4];  // error: the array has a known bound.
+```
+
 Conversions between SYCL address space attributed types are permitted as
 follows.
 
