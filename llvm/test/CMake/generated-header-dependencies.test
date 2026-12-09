@@ -6,7 +6,7 @@
 # REQUIRES: cmake-single-config
 # DEFINE: %{build} = %cmake --build %t/build --target clean && \
 # DEFINE:   %cmake --build %t/build --parallel 4 --target
-# DEFINE: %{leaks} = -E -e 'IncGen|ManualGen|ClearedGen|CommonOnlyGen|SourceGenerator|[.](headers|demoted)' \
+# DEFINE: %{leaks} = -E -e 'IncGen|ManualGen|ClearedGen|CommonOnlyGen|SourceGenerator|[.](headers|demoted|compile_only)' \
 # DEFINE:   -e 'BUILD_LOCAL_INTERFACE|COMPILE_ONLY' \
 # DEFINE:   -e INTERFACE_LLVM_GENERATED_HEADERS
 # RUN: rm -rf %t
@@ -338,11 +338,10 @@ llvm_add_library(CommonConsumer OBJECT PARTIAL_SOURCES_INTENDED empty.cpp
   LINK_LIBS PRIVATE CommonProvider)
 
 # Republish must also tolerate a compile-only dependency back to a shared library.
-llvm_add_library(SharedLoop SHARED PARTIAL_SOURCES_INTENDED fail.cpp DEPENDS LoopIncGen)
+llvm_add_library(SharedLoop SHARED PARTIAL_SOURCES_INTENDED fail.cpp DEPENDS LoopIncGen
+  LINK_LIBS PRIVATE "$<COMPILE_ONLY:LoopProvider>")
 llvm_add_library(LoopProvider OBJECT PARTIAL_SOURCES_INTENDED fail.cpp
   LINK_LIBS PUBLIC "$<COMPILE_ONLY:SharedLoop>")
-target_link_libraries(SharedLoop PRIVATE
-  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:LoopProvider>>")
 llvm_republish_generated_headers(SharedLoop)
 llvm_add_library(SharedLoopConsumer OBJECT PARTIAL_SOURCES_INTENDED loop.cpp
   LINK_LIBS PRIVATE "$<COMPILE_ONLY:SharedLoop>")
@@ -374,10 +373,15 @@ target_link_libraries(DirectInterface INTERFACE
 if(TARGET DirectInterfaceConsumer.headers)
   message(FATAL_ERROR "Inherited compile-only usage should not create a bridge target")
 endif()
+# A raw COMPILE_ONLY link added after creation goes through an interface
+# library: CMake 4.4 and newer build the libraries which a compiled target's
+# own COMPILE_ONLY links name.
 llvm_add_library(DirectPostHoc PARTIAL_SOURCES_INTENDED consumer.cpp)
+add_library(PostHocHeaders INTERFACE)
+target_link_libraries(PostHocHeaders INTERFACE
+  "$<COMPILE_ONLY:Provider>" "$<COMPILE_ONLY:ConditionalProvider>")
 target_link_libraries(DirectPostHoc PRIVATE
-  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:Provider>>"
-  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:ConditionalProvider>>")
+  "$<BUILD_LOCAL_INTERFACE:PostHocHeaders>")
 # Repeated calls must be safe for helpers that share this responsibility.
 llvm_add_generated_header_bridge(DirectPostHoc)
 llvm_add_generated_header_bridge(DirectPostHoc)
