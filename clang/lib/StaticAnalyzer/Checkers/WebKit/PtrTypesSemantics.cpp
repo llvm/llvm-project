@@ -18,6 +18,7 @@
 #include "clang/Analysis/Analyses/LifetimeSafety/LifetimeAnnotations.h"
 #include "clang/Analysis/DomainSpecific/CocoaConventions.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/StringSet.h"
 #include <optional>
 
@@ -727,20 +728,6 @@ bool isSingleton(const NamedDecl *F) {
   return Name == "singleton" || Name.ends_with("Singleton");
 }
 
-struct TrivialFunctionAnalysis::Triviality {
-  bool IsTrivial = true;
-  // Whether it's still being analyzed. Only meaningful when not merged.
-  bool IsPending = true;
-  // The result of a mutually recursive caller, which this one now shares.
-  std::shared_ptr<Triviality> MergedInto;
-
-  static std::shared_ptr<Triviality> resolve(std::shared_ptr<Triviality> T) {
-    while (T->MergedInto)
-      T = T->MergedInto;
-    return T;
-  }
-};
-
 // We only care about statements so let's use the simple
 // (non-recursive) visitor.
 class TrivialFunctionAnalysisVisitor
@@ -763,38 +750,31 @@ class TrivialFunctionAnalysisVisitor
 
   template <typename StmtOrDecl, typename CheckFunction>
   bool WithCachedResult(const StmtOrDecl *S, CheckFunction Function) {
-    if (auto CacheIt = Cache.find(S); CacheIt != Cache.end()) {
-      auto Cached = Triviality::resolve(CacheIt->second);
-      if (Cached->IsPending) {
-        // Treat a recursive statement to be trivial until proven otherwise.
-        // Everything being analyzed on top of it relies on this assumption,
-        // so they share its result from now on. e.g. when analyzing f, which
-        // calls g and then something non-trivial, g which calls f back is
-        // only trivial if f is. Keep going until reaching the statement itself
-        // since merging a group doesn't merge the ones underneath it.
-        for (auto &Current : llvm::reverse(Analyzing)) {
-          if (Current == Cached)
-            break;
-          auto Root = Triviality::resolve(Current);
-          if (Root != Cached)
-            Root->MergedInto = Cached;
-        }
-        return Cached->IsTrivial;
-      }
-      if (canUseCachedResult(Cached->IsTrivial))
-        return Cached->IsTrivial;
+    auto CacheIt = Cache.find(S);
+    if (CacheIt != Cache.end() && canUseCachedResult(CacheIt->second))
+      return CacheIt->second;
+
+    // Treat what is still being analyzed as trivial until proven otherwise.
+    size_t Mark = TentativelyTrivial.size();
+    if (!TentativelyTrivial.insert(S))
+      return true;
+
+    if (!Function()) {
+      // Being non-trivial is final.
+      // What was found trivial since S was inserted might have relied on S.
+      while (TentativelyTrivial.size() > Mark)
+        TentativelyTrivial.pop_back();
+      Cache[S] = false;
+      return false;
     }
 
-    auto Result = std::make_shared<Triviality>();
-    Cache[S] = Result;
-    Analyzing.push_back(Result);
-    if (!Function()) {
-      for (auto &Current : Analyzing)
-        Triviality::resolve(Current)->IsTrivial = false;
+    // The outermost one is trivial, so everything tentative turned out to be.
+    if (Mark == 0) {
+      for (auto Key : TentativelyTrivial)
+        Cache[Key] = true;
+      TentativelyTrivial.clear();
     }
-    Analyzing.pop_back();
-    Result->IsPending = false;
-    return Triviality::resolve(Result)->IsTrivial;
+    return true;
   }
 
   static bool isTrivialType(QualType Ty) {
@@ -944,7 +924,6 @@ class TrivialFunctionAnalysisVisitor
 
 public:
   using CacheTy = TrivialFunctionAnalysis::CacheTy;
-  using Triviality = TrivialFunctionAnalysis::Triviality;
 
   TrivialFunctionAnalysisVisitor(CacheTy &Cache,
                                  NonTrivialityReason *Reason = nullptr)
@@ -1073,14 +1052,11 @@ public:
   }
 
   bool IsStatementTrivial(const Stmt *S) {
-    if (auto CacheIt = Cache.find(S); CacheIt != Cache.end()) {
-      bool Cached = Triviality::resolve(CacheIt->second)->IsTrivial;
-      if (canUseCachedResult(Cached))
-        return Cached;
-    }
+    auto CacheIt = Cache.find(S);
+    if (CacheIt != Cache.end() && canUseCachedResult(CacheIt->second))
+      return CacheIt->second;
     bool Result = Visit(S);
-    Cache[S] = std::make_shared<Triviality>(
-        Triviality{Result, /*IsPending=*/false, nullptr});
+    Cache[S] = Result;
     return Result;
   }
 
@@ -1569,11 +1545,12 @@ public:
 
 private:
   CacheTy &Cache;
-  llvm::DenseMap<const CXXRecordDecl *, bool> FieldCtorCache;
-  llvm::DenseMap<const CXXRecordDecl *, bool> FieldDtorCache;
-  // Results of the statements and functions currently being analyzed,
-  // outermost first.
-  SmallVector<std::shared_ptr<Triviality>> Analyzing;
+  CacheTy FieldCtorCache;
+  CacheTy FieldDtorCache;
+  // What is being analyzed, and what was found trivial while relying on that.
+  // These are committed to the cache once the outermost analysis is trivial.
+  llvm::SetVector<llvm::PointerUnion<const Decl *, const Stmt *>>
+      TentativelyTrivial;
   const Stmt **OffendingStmt;
   SmallVectorImpl<NonTrivialityReason::Frame> *CallStack;
   unsigned ActiveDepth = 0;
