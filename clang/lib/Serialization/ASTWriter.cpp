@@ -77,7 +77,6 @@
 #include "clang/Serialization/ASTBitCodes.h"
 #include "clang/Serialization/ASTReader.h"
 #include "clang/Serialization/ASTRecordWriter.h"
-#include "clang/Serialization/InMemoryModuleCache.h"
 #include "clang/Serialization/ModuleCache.h"
 #include "clang/Serialization/ModuleFile.h"
 #include "clang/Serialization/ModuleFileExtension.h"
@@ -433,19 +432,25 @@ void TypeLocWriter::VisitDependentAddressSpaceTypeLoc(
 void TypeLocWriter::VisitDependentSizedExtVectorTypeLoc(
                                         DependentSizedExtVectorTypeLoc TL) {
   addSourceLocation(TL.getNameLoc());
+  addSourceLocation(TL.getAttrNameLoc());
+  Record.AddStmt(TL.getSizeExpr());
 }
 
 void TypeLocWriter::VisitVectorTypeLoc(VectorTypeLoc TL) {
   addSourceLocation(TL.getNameLoc());
+  addSourceLocation(TL.getAttrNameLoc());
+  Record.AddStmt(TL.getSizeExpr());
 }
 
 void TypeLocWriter::VisitDependentVectorTypeLoc(
     DependentVectorTypeLoc TL) {
   addSourceLocation(TL.getNameLoc());
+  addSourceLocation(TL.getAttrNameLoc());
+  Record.AddStmt(TL.getSizeExpr());
 }
 
 void TypeLocWriter::VisitExtVectorTypeLoc(ExtVectorTypeLoc TL) {
-  addSourceLocation(TL.getNameLoc());
+  VisitVectorTypeLoc(TL);
 }
 
 void TypeLocWriter::VisitConstantMatrixTypeLoc(ConstantMatrixTypeLoc TL) {
@@ -455,6 +460,17 @@ void TypeLocWriter::VisitConstantMatrixTypeLoc(ConstantMatrixTypeLoc TL) {
   addSourceLocation(range.getEnd());
   Record.AddStmt(TL.getAttrRowOperand());
   Record.AddStmt(TL.getAttrColumnOperand());
+}
+
+void TypeLocWriter::VisitCooperativeMatrixTypeLoc(CooperativeMatrixTypeLoc TL) {
+  addSourceLocation(TL.getAttrNameLoc());
+  SourceRange range = TL.getAttrOperandParensRange();
+  addSourceLocation(range.getBegin());
+  addSourceLocation(range.getEnd());
+  Record.AddStmt(TL.getAttrScopeOperand());
+  Record.AddStmt(TL.getAttrRowOperand());
+  Record.AddStmt(TL.getAttrColumnOperand());
+  Record.AddStmt(TL.getAttrUseOperand());
 }
 
 void TypeLocWriter::VisitDependentSizedMatrixTypeLoc(
@@ -1534,6 +1550,13 @@ void ASTWriter::WriteControlBlock(Preprocessor &PP, StringRef isysroot) {
     SmallString<128> CleanedSysroot(isysroot);
     PP.getFileManager().makeAbsolutePath(CleanedSysroot, /*Canonicalize=*/true);
     BaseDirectory.assign(CleanedSysroot.begin(), CleanedSysroot.end());
+  } else if (PP.getHeaderSearchInfo().getHeaderSearchOpts().PCHBaseDirIsCwd) {
+    // Reuse relocatable PCH prefix stripping, but leave the reader's base
+    // directory empty so relative paths resolve against the consumer's cwd.
+    // GeneratePCHAction rejects combining this with -relocatable-pch.
+    SmallString<128> BaseDir(".");
+    FileMgr.makeAbsolutePath(BaseDir, /*Canonicalize=*/true);
+    BaseDirectory.assign(BaseDir.begin(), BaseDir.end());
   }
 
   // Module map file
@@ -1578,12 +1601,15 @@ void ASTWriter::WriteControlBlock(Preprocessor &PP, StringRef isysroot) {
 
   // Imports
   if (Chain) {
+    const auto &HSOpts = PP.getHeaderSearchInfo().getHeaderSearchOpts();
     auto Abbrev = std::make_shared<BitCodeAbbrev>();
     Abbrev->Add(BitCodeAbbrevOp(IMPORT));
     Abbrev->Add(BitCodeAbbrevOp(BitCodeAbbrevOp::Fixed, 3)); // Kind
     Abbrev->Add(BitCodeAbbrevOp(BitCodeAbbrevOp::VBR, 6)); // ImportLoc
     Abbrev->Add(BitCodeAbbrevOp(BitCodeAbbrevOp::VBR, 6)); // Module name len
     Abbrev->Add(BitCodeAbbrevOp(BitCodeAbbrevOp::Fixed, 1)); // Standard C++ mod
+    Abbrev->Add(
+        BitCodeAbbrevOp(BitCodeAbbrevOp::Fixed, 1));       // C++20/prebuilt HU
     Abbrev->Add(BitCodeAbbrevOp(BitCodeAbbrevOp::VBR, 6)); // File size
     Abbrev->Add(BitCodeAbbrevOp(BitCodeAbbrevOp::VBR, 6)); // File timestamp
     Abbrev->Add(BitCodeAbbrevOp(BitCodeAbbrevOp::VBR, 6)); // File name raw kind
@@ -1607,9 +1633,20 @@ void ASTWriter::WriteControlBlock(Preprocessor &PP, StringRef isysroot) {
       AddStringBlob(M.ModuleName, Record, Blob);
       Record.push_back(M.StandardCXXModule);
 
-      // We don't want to hard code the information about imported modules
-      // in the C++20 named modules.
-      if (M.StandardCXXModule) {
+      // We don't want to hard code file information for C++20 Modules
+      // (including explicitly mapped header units).
+      const Module *ImportedModule =
+          PP.getHeaderSearchInfo().getModuleMap().findModule(M.ModuleName);
+      bool IsPrebuiltHeaderUnit =
+          ImportedModule && ImportedModule->isHeaderUnit() &&
+          M.Kind == MK_PrebuiltModule &&
+          HSOpts.PrebuiltModuleFiles.count(M.ModuleName);
+
+      bool IsCXX20ModuleOrPrebuiltHeaderUnit =
+          M.StandardCXXModule || IsPrebuiltHeaderUnit;
+      Record.push_back(IsCXX20ModuleOrPrebuiltHeaderUnit);
+
+      if (IsCXX20ModuleOrPrebuiltHeaderUnit) {
         Record.push_back(0);
         Record.push_back(0);
         Record.push_back(0);
@@ -1814,6 +1851,7 @@ struct InputFileEntry {
   bool BufferOverridden;
   bool IsTopLevel;
   bool IsModuleMap;
+  bool ValidateSizeOnly = false;
   uint32_t ContentHash[2];
 
   InputFileEntry(FileEntryRef File) : File(File) {}
@@ -1897,7 +1935,9 @@ void ASTWriter::WriteInputFiles(SourceManager &SourceMgr) {
       continue;
     const SrcMgr::FileInfo &File = SLoc->getFile();
     const SrcMgr::ContentCache *Cache = &File.getContentCache();
-    if (!Cache->OrigEntry)
+    // Named pipes, including stdin, are serialized as buffers rather than
+    // files, since their contents can differ between AST files.
+    if (!Cache->OrigEntry || Cache->OrigEntry->isNamedPipe())
       continue;
 
     // Do not emit input files that do not affect current module.
@@ -1920,6 +1960,33 @@ void ASTWriter::WriteInputFiles(SourceManager &SourceMgr) {
       SystemFiles.push_back(Entry);
     else
       UserFiles.push_back(Entry);
+  }
+
+  // Files referenced by #embed or __has_embed are not sloc entries, but their
+  // contents affect the AST.
+  for (FileEntryRef File : PP->getEmbeddedFiles()) {
+    InputFileEntry Entry(File);
+    Entry.IsTopLevel = false;
+    Entry.IsModuleMap = false;
+    // Embed does not differentiate user/system; treating as a user file is more
+    // conservative here, and matches what dependency files do.
+    Entry.IsSystemFile = false;
+    if (SourceMgr.hasFileInfo(File)) {
+      // #embed creates a content cache entry and may have overrides.
+      const auto &Cache = SourceMgr.getOrCreateContentCache(File);
+      Entry.IsTransient = Cache.IsTransient;
+      Entry.BufferOverridden = Cache.BufferOverridden;
+      Entry.trySetContentHash(*PP, [&] { return Cache.getBufferIfLoaded(); });
+    } else {
+      // __has_embed alone will not create a content cache entry.
+      Entry.IsTransient = false;
+      Entry.BufferOverridden = false;
+      // __has_embed results do not depend on file content, only size, which is
+      // already set on creating of Entry.
+      Entry.ValidateSizeOnly = true;
+      Entry.ContentHash[0] = Entry.ContentHash[1] = 0;
+    }
+    UserFiles.push_back(Entry);
   }
 
   // FIXME: Make providing input files not in the SourceManager more flexible.
@@ -1981,16 +2048,21 @@ void ASTWriter::WriteInputFiles(SourceManager &SourceMgr) {
       if (Name == NameAsRequested)
         Name.clear();
 
-      RecordData::value_type Record[] = {
-          INPUT_FILE,
-          InputFileOffsets.size(),
-          (uint64_t)Entry.File.getSize(),
-          (uint64_t)getTimestampForOutput(Entry.File.getModificationTime()),
-          Entry.BufferOverridden,
-          Entry.IsTransient,
-          Entry.IsTopLevel,
-          Entry.IsModuleMap,
-          NameAsRequested.size()};
+      // A stored timestamp of 0 prevents checking both mtime and content hash
+      // in the ASTReader, so only size would be compared.
+      uint64_t Timestamp = 0;
+      if (!Entry.ValidateSizeOnly)
+        Timestamp = getTimestampForOutput(Entry.File.getModificationTime());
+
+      RecordData::value_type Record[] = {INPUT_FILE,
+                                         InputFileOffsets.size(),
+                                         (uint64_t)Entry.File.getSize(),
+                                         Timestamp,
+                                         Entry.BufferOverridden,
+                                         Entry.IsTransient,
+                                         Entry.IsTopLevel,
+                                         Entry.IsModuleMap,
+                                         NameAsRequested.size()};
 
       Stream.EmitRecordWithBlob(IFAbbrevCode, Record,
                                 (NameAsRequested + Name).str());
@@ -2411,7 +2483,7 @@ void ASTWriter::WriteSourceManagerBlock(SourceManager &SourceMgr) {
     unsigned Code;
     if (SLoc->isFile()) {
       const SrcMgr::ContentCache *Cache = &SLoc->getFile().getContentCache();
-      if (Cache->OrigEntry) {
+      if (Cache->OrigEntry && !Cache->OrigEntry->isNamedPipe()) {
         Code = SM_SLOC_FILE_ENTRY;
       } else
         Code = SM_SLOC_BUFFER_ENTRY;
@@ -2433,7 +2505,7 @@ void ASTWriter::WriteSourceManagerBlock(SourceManager &SourceMgr) {
       Record.push_back(File.hasLineDirectives());
 
       bool EmitBlob = false;
-      if (Content->OrigEntry) {
+      if (Code == SM_SLOC_FILE_ENTRY) {
         assert(Content->OrigEntry == Content->ContentsEntry &&
                "Writing to AST an overridden file is not supported");
 
@@ -3402,16 +3474,22 @@ void ASTWriter::WritePragmaDiagnosticMappings(const DiagnosticsEngine &Diag,
 
   // Emit the state transitions.
   unsigned NumLocations = 0;
-  for (auto &FileIDAndFile : Diag.DiagStatesByLoc.Files) {
-    if (!FileIDAndFile.first.isValid() ||
-        !FileIDAndFile.second.HasLocalTransitions)
+  SmallVector<std::pair<FileID, const DiagnosticsEngine::DiagStateMap::File *>,
+              16>
+      Files;
+  for (const auto &[ID, FilePtr] : Diag.DiagStatesByLoc.Files)
+    Files.emplace_back(ID, FilePtr.get());
+  llvm::sort(Files, llvm::less_first());
+
+  for (auto [FID, File] : Files) {
+    if (!FID.isValid() || !File->HasLocalTransitions)
       continue;
     ++NumLocations;
 
-    AddFileID(FileIDAndFile.first, Record);
+    AddFileID(FID, Record);
 
-    Record.push_back(FileIDAndFile.second.StateTransitions.size());
-    for (auto &StatePoint : FileIDAndFile.second.StateTransitions) {
+    Record.push_back(File->StateTransitions.size());
+    for (auto &StatePoint : File->StateTransitions) {
       Record.push_back(StatePoint.Offset);
       AddDiagState(StatePoint.State, false);
     }
@@ -3900,6 +3978,9 @@ bool IsInterestingIdentifier(const IdentifierInfo *II, uint64_t MacroOffset,
                              bool IsModule, bool IsCPlusPlus) {
   bool NeedDecls = !IsModule || !IsCPlusPlus;
 
+  // TODO: The reader no longer restores builtin IDs from a PCH (they come
+  // from the importing compilation), so a builtin ID no longer makes an
+  // identifier interesting. Dropping it changes which identifiers get written.
   bool IsInteresting =
       II->getNotableIdentifierID() != tok::NotableIdentifierKind::not_notable ||
       II->getBuiltinID() != Builtin::ID::NotBuiltin ||
@@ -5432,7 +5513,6 @@ void ASTWriter::AddToken(const Token &Tok, RecordDataImpl &Record) {
     case tok::annot_pragma_unused:
     case tok::annot_pragma_openacc:
     case tok::annot_pragma_openacc_end:
-    case tok::annot_repl_input_end:
       break;
     default:
       llvm_unreachable("missing serialization code for annotation token");
@@ -6661,8 +6741,7 @@ void ASTWriter::WriteDeclUpdatesBlocks(ASTContext &Context,
         break;
 
       case DeclUpdateKind::CXXInstantiatedDefaultArgument:
-        Record.writeStmtRef(
-            cast<ParmVarDecl>(Update.getDecl())->getDefaultArg());
+        Record.writeStmtRef(cast<ParmVarDecl>(Update.getDecl())->getInit());
         break;
 
       case DeclUpdateKind::CXXInstantiatedDefaultMemberInitializer:
@@ -6693,7 +6772,7 @@ void ASTWriter::WriteDeclUpdatesBlocks(ASTContext &Context,
           // specialization. If so, record which one.
           auto From = Spec->getInstantiatedFrom();
           if (auto PartialSpec =
-                From.dyn_cast<ClassTemplatePartialSpecializationDecl*>()) {
+                  dyn_cast<ClassTemplatePartialSpecializationDecl *>(From)) {
             Record.push_back(true);
             Record.AddDeclRef(PartialSpec);
             Record.AddTemplateArgumentList(
@@ -7246,6 +7325,40 @@ void ASTWriter::getLazyUpdates(const Decl *D) {
     UpdatedDeclContexts.insert(DC);
     UpdatedDeclContextsLazy.remove(DC);
   }
+}
+
+void ASTWriter::preserveSubobjectDestructors(const CXXDestructorDecl *DD) {
+  if (!GeneratingReducedBMI)
+    return;
+
+  const CXXRecordDecl *RD = DD->getParent();
+  if (RD->isDependentContext() || RD->isUnion() || !RD->hasDefinition())
+    return;
+
+  // A destructor body contains no AST nodes for implicit base and member
+  // destruction. Preserve newly added implicit destructors or lazy updates on
+  // imported subobjects.
+  auto Touch = [&](QualType T) {
+    if (T.isDestructedType() != QualType::DK_cxx_destructor)
+      return;
+    const auto *SubRD =
+        T->getBaseElementTypeUnsafe()->castAsCXXRecordDecl()->getDefinition();
+    if (!SubRD->isFromASTFile())
+      return;
+    if (const auto *Dtor = SubRD->getDestructor(); Dtor && Dtor->isUsed()) {
+      if (!Dtor->isFromASTFile())
+        GetDeclRef(Dtor);
+      else
+        getLazyUpdates(Dtor);
+    }
+  };
+
+  for (const CXXBaseSpecifier &Base : RD->bases())
+    Touch(Base.getType());
+  for (const CXXBaseSpecifier &VBase : RD->vbases())
+    Touch(VBase.getType());
+  for (const FieldDecl *Field : RD->fields())
+    Touch(Field->getType());
 }
 
 void ASTWriter::associateDeclWithFile(const Decl *D, LocalDeclID ID) {
@@ -8937,6 +9050,12 @@ void OMPClauseWriter::VisitOMPSeverityClause(OMPSeverityClause *C) {
   Record.push_back(C->getSeverityKind());
   Record.AddSourceLocation(C->getLParenLoc());
   Record.AddSourceLocation(C->getSeverityKindKwLoc());
+}
+
+void OMPClauseWriter::VisitOMPMemscopeClause(OMPMemscopeClause *C) {
+  Record.push_back(C->getMemscopeKind());
+  Record.AddSourceLocation(C->getLParenLoc());
+  Record.AddSourceLocation(C->getMemscopeKindKwLoc());
 }
 
 void OMPClauseWriter::VisitOMPMessageClause(OMPMessageClause *C) {

@@ -29,6 +29,7 @@
 
 namespace llvm {
 
+struct AnalysisOptions;
 class AssumptionCache;
 class DominatorTree;
 class PHITransAddr;
@@ -288,6 +289,8 @@ public:
 /// must-alias'd pointers instead of all pointers interacts well with the
 /// internal caching mechanism.
 class MemoryDependenceResults {
+  const AnalysisOptions &Opts;
+
   // A map from instructions to their dependency.
   using LocalDepMapType = DenseMap<Instruction *, MemDepResult>;
   LocalDepMapType LocalDeps;
@@ -374,6 +377,9 @@ private:
   SmallVector<std::pair<Value *, unsigned>, 0> NonLocalPointerDepVisited;
   unsigned NonLocalPointerDepEpoch = 0;
 
+  /// Maps a visited block to the select dependency found for it, if anything.
+  SmallDenseMap<const BasicBlock *, SelectAddr, 4> NonLocalPointerDepSelects;
+
   /// Current AA implementation, just a cache.
   AAResults &AA;
   AssumptionCache &AC;
@@ -389,11 +395,10 @@ private:
   ClobberOffsetsMapType ClobberOffsets;
 
 public:
-  MemoryDependenceResults(AAResults &AA, AssumptionCache &AC,
-                          const TargetLibraryInfo &TLI, DominatorTree &DT,
-                          unsigned DefaultBlockScanLimit)
-      : AA(AA), AC(AC), TLI(TLI), DT(DT), EEA(DT),
-        DefaultBlockScanLimit(DefaultBlockScanLimit) {}
+  LLVM_ABI MemoryDependenceResults(AAResults &AA, AssumptionCache &AC,
+                                   const TargetLibraryInfo &TLI,
+                                   DominatorTree &DT,
+                                   unsigned DefaultBlockScanLimit);
 
   /// Handle invalidation in the new PM.
   LLVM_ABI bool invalidate(Function &F, const PreservedAnalyses &PA,
@@ -513,11 +518,10 @@ private:
   Value *lookupNonLocalPointerDepVisited(BasicBlock *BB) const;
   bool getNonLocalPointerDepFromBB(Instruction *QueryInst,
                                    const PHITransAddr &Pointer,
-                                   const MemoryLocation &Loc, bool isLoad,
+                                   MemoryLocation Loc, bool isLoad,
                                    BasicBlock *BB,
                                    SmallVectorImpl<NonLocalDepResult> &Result,
-                                   bool SkipFirstBlock = false,
-                                   bool IsIncomplete = false);
+                                   bool SkipFirstBlock = false);
   MemDepResult getNonLocalInfoForBlock(Instruction *QueryInst,
                                        const MemoryLocation &Loc, bool isLoad,
                                        BasicBlock *BB, NonLocalDepInfo *Cache,
@@ -539,7 +543,7 @@ class MemoryDependenceAnalysis
 
   static AnalysisKey Key;
 
-  unsigned DefaultBlockScanLimit;
+  std::optional<unsigned> DefaultBlockScanLimit;
 
 public:
   using Result = MemoryDependenceResults;

@@ -120,11 +120,6 @@ static bool functionIsVerifiable(const FunctionDecl *FD) {
   return FD->hasBody();
 }
 
-static bool isNoexcept(const FunctionDecl *FD) {
-  const auto *FPT = FD->getType()->getAs<FunctionProtoType>();
-  return FPT && (FPT->isNothrow() || FD->hasAttr<NoThrowAttr>());
-}
-
 // This list is probably incomplete.
 // FIXME: Investigate:
 // __builtin_eh_return?
@@ -199,6 +194,16 @@ static FunctionEffectKindSet getBuiltinFunctionEffects(unsigned BuiltinID) {
   case Builtin::ID::BIvfprintf:
   case Builtin::ID::BIvsnprintf:
   case Builtin::ID::BIvsprintf:
+
+  // Fortified printf family, used by _FORTIFY_SOURCE wrappers
+  case Builtin::ID::BI__builtin___fprintf_chk:
+  case Builtin::ID::BI__builtin___printf_chk:
+  case Builtin::ID::BI__builtin___snprintf_chk:
+  case Builtin::ID::BI__builtin___sprintf_chk:
+  case Builtin::ID::BI__builtin___vfprintf_chk:
+  case Builtin::ID::BI__builtin___vprintf_chk:
+  case Builtin::ID::BI__builtin___vsnprintf_chk:
+  case Builtin::ID::BI__builtin___vsprintf_chk:
 
   // stdio.h: scanf family.
   case Builtin::ID::BIscanf:
@@ -622,7 +627,7 @@ private:
 
         bool IsNoexcept = false;
         if (auto *FD = D->getAsFunction()) {
-          IsNoexcept = isNoexcept(FD);
+          IsNoexcept = FD->isNothrow();
         } else if (auto *BD = dyn_cast<BlockDecl>(D)) {
           if (auto *TSI = BD->getSignatureAsWritten()) {
             auto *FPT = TSI->getType()->castAs<FunctionProtoType>();
@@ -1058,7 +1063,7 @@ private:
           // terminates. Ignore it for the purposes of effect analysis.
           // If not C++, `noreturn` alone is sufficient.
           if (FD->isNoReturn() &&
-              (!Outer.S.getLangOpts().CPlusPlus || isNoexcept(FD)))
+              (!Outer.S.getLangOpts().CPlusPlus || FD->isNothrow()))
             return;
         }
       }

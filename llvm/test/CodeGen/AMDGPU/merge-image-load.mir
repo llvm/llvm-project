@@ -1,13 +1,14 @@
-# RUN: llc -mtriple=amdgpu9.00 -verify-machineinstrs -run-pass si-load-store-opt -o - %s | FileCheck -check-prefix=GFX9 %s
+# RUN: llc -mtriple=amdgpu9.00 -run-pass si-load-store-opt -o - %s | FileCheck -check-prefix=GFX9 %s
 
 # GFX9-LABEL: name: image_load_merged_v1v3
 # GFX9: %{{[0-9]+}}:vreg_128 = IMAGE_LOAD_V4_V4 %5, %3, 15, 0, 0, 0, 0, 0, -1, 0, implicit $exec, implicit $exec :: (dereferenceable load (s128), align 4, addrspace 4)
 # GFX9: %{{[0-9]+}}:vgpr_32 = COPY %8.sub0
-# GFX9: %{{[0-9]+}}:vreg_96 = COPY killed %8.sub1_sub2_sub3
+# GFX9: %{{[0-9]+}}:vreg_96 = COPY %8.sub1_sub2_sub3
 
 name: image_load_merged_v1v3
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -22,11 +23,12 @@ body:             |
 # GFX9-LABEL: name: image_load_merged_v1v3_reversed
 # GFX9: %{{[0-9]+}}:vreg_128 = IMAGE_LOAD_V4_V4 %5, %3, 15, 0, 0, 0, 0, 0, -1, 0, implicit $exec, implicit $exec :: (dereferenceable load (s128), addrspace 4)
 # GFX9: %{{[0-9]+}}:vgpr_32 = COPY %8.sub3
-# GFX9: %{{[0-9]+}}:vreg_96 = COPY killed %8.sub0_sub1_sub2
+# GFX9: %{{[0-9]+}}:vreg_96 = COPY %8.sub0_sub1_sub2
 
 name: image_load_merged_v1v3_reversed
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -41,11 +43,12 @@ body:             |
 # GFX9-LABEL: name: image_load_merged_v2v2
 # GFX9: %{{[0-9]+}}:vreg_128 = IMAGE_LOAD_V4_V4 %5, %3, 15, 0, 0, 0, 0, 0, -1, 0, implicit $exec, implicit $exec :: (dereferenceable load (s128), addrspace 4)
 # GFX9: %{{[0-9]+}}:vreg_64 = COPY %8.sub0_sub1
-# GFX9: %{{[0-9]+}}:vreg_64 = COPY killed %8.sub2_sub3
+# GFX9: %{{[0-9]+}}:vreg_64 = COPY %8.sub2_sub3
 
 name: image_load_merged_v2v2
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -60,11 +63,12 @@ body:             |
 # GFX9-LABEL: name: image_load_merged_v2v2_reversed
 # GFX9: %{{[0-9]+}}:vreg_128 = IMAGE_LOAD_V4_V4 %5, %3, 15, 0, 0, 0, 0, 0, -1, 0, implicit $exec, implicit $exec :: (dereferenceable load (s128), addrspace 4)
 # GFX9: %{{[0-9]+}}:vreg_64 = COPY %8.sub2_sub3
-# GFX9: %{{[0-9]+}}:vreg_64 = COPY killed %8.sub0_sub1
+# GFX9: %{{[0-9]+}}:vreg_64 = COPY %8.sub0_sub1
 
 name: image_load_merged_v2v2_reversed
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -79,11 +83,12 @@ body:             |
 # GFX9-LABEL: name: image_load_merged_v3v1
 # GFX9: %{{[0-9]+}}:vreg_128 = IMAGE_LOAD_V4_V4 %5, %3, 15, 0, 0, 0, 0, 0, -1, 0, implicit $exec, implicit $exec :: (dereferenceable load (s128), addrspace 4)
 # GFX9: %{{[0-9]+}}:vreg_96 = COPY %8.sub0_sub1_sub2
-# GFX9: %{{[0-9]+}}:vgpr_32 = COPY killed %8.sub3
+# GFX9: %{{[0-9]+}}:vgpr_32 = COPY %8.sub3
 
 name: image_load_merged_v3v1
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -98,11 +103,12 @@ body:             |
 # GFX9-LABEL: name: image_load_merged_v3v1_reversed
 # GFX9: %{{[0-9]+}}:vreg_128 = IMAGE_LOAD_V4_V4 %5, %3, 15, 0, 0, 0, 0, 0, -1, 0, implicit $exec, implicit $exec :: (dereferenceable load (s128), align 4, addrspace 4)
 # GFX9: %{{[0-9]+}}:vreg_96 = COPY %8.sub1_sub2_sub3
-# GFX9: %{{[0-9]+}}:vgpr_32 = COPY killed %8.sub0
+# GFX9: %{{[0-9]+}}:vgpr_32 = COPY %8.sub0
 
 name: image_load_merged_v3v1_reversed
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -120,6 +126,7 @@ body:             |
 name: image_load_divided_merged
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -142,6 +149,7 @@ body:             |
 name: image_load_divided_not_merged
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -161,6 +169,7 @@ body:             |
 name: image_load_dmask_overlapped_not_merged
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -179,6 +188,7 @@ body:             |
 name: image_load_dmask_zero_not_merged
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -197,6 +207,7 @@ body:             |
 name: image_load_dmask_not_disjoint_not_merged
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -215,6 +226,7 @@ body:             |
 name: image_load_not_merged_0
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -234,6 +246,7 @@ body:             |
 name: image_load_not_merged_1
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -253,6 +266,7 @@ body:             |
 name: image_load_not_merged_10
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -271,6 +285,7 @@ body:             |
 name: image_load_not_merged_3
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -289,6 +304,7 @@ body:             |
 name: image_load_not_merged_4
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -307,6 +323,7 @@ body:             |
 name: image_load_not_merged_5
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -325,6 +342,7 @@ body:             |
 name: image_load_not_merged_6
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -343,6 +361,7 @@ body:             |
 name: image_load_not_merged_7
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -361,6 +380,7 @@ body:             |
 name: image_load_not_merged_8
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -379,6 +399,7 @@ body:             |
 name: image_load_not_merged_9
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -393,11 +414,12 @@ body:             |
 # GFX9-LABEL: name: image_load_mip_merged_v1v3
 # GFX9: %{{[0-9]+}}:vreg_128 = IMAGE_LOAD_MIP_V4_V4 %5, %3, 15, 0, 0, 0, 0, 0, -1, 0, implicit $exec, implicit $exec :: (dereferenceable load (s128), align 4, addrspace 4)
 # GFX9: %{{[0-9]+}}:vgpr_32 = COPY %8.sub0
-# GFX9: %{{[0-9]+}}:vreg_96 = COPY killed %8.sub1_sub2_sub3
+# GFX9: %{{[0-9]+}}:vreg_96 = COPY %8.sub1_sub2_sub3
 
 name: image_load_mip_merged_v1v3
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -412,11 +434,12 @@ body:             |
 # GFX9-LABEL: name: image_load_mip_pck_merged_v1v3
 # GFX9: %{{[0-9]+}}:vreg_128 = IMAGE_LOAD_MIP_PCK_V4_V4 %5, %3, 15, 0, 0, 0, 0, 0, -1, implicit $exec, implicit $exec :: (dereferenceable load (s128), align 4, addrspace 4)
 # GFX9: %{{[0-9]+}}:vgpr_32 = COPY %8.sub0
-# GFX9: %{{[0-9]+}}:vreg_96 = COPY killed %8.sub1_sub2_sub3
+# GFX9: %{{[0-9]+}}:vreg_96 = COPY %8.sub1_sub2_sub3
 
 name: image_load_mip_pck_merged_v1v3
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -431,11 +454,12 @@ body:             |
 # GFX9-LABEL: name: image_load_mip_pck_sgn_merged_v1v3
 # GFX9: %{{[0-9]+}}:vreg_128 = IMAGE_LOAD_MIP_PCK_SGN_V4_V4 %5, %3, 15, 0, 0, 0, 0, 0, -1, implicit $exec, implicit $exec :: (dereferenceable load (s128), align 4, addrspace 4)
 # GFX9: %{{[0-9]+}}:vgpr_32 = COPY %8.sub0
-# GFX9: %{{[0-9]+}}:vreg_96 = COPY killed %8.sub1_sub2_sub3
+# GFX9: %{{[0-9]+}}:vreg_96 = COPY %8.sub1_sub2_sub3
 
 name: image_load_mip_pck_sgn_merged_v1v3
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -450,11 +474,12 @@ body:             |
 # GFX9-LABEL: name: image_load_pck_merged_v1v3
 # GFX9: %{{[0-9]+}}:vreg_128 = IMAGE_LOAD_PCK_V4_V4 %5, %3, 15, 0, 0, 0, 0, 0, -1, implicit $exec, implicit $exec :: (dereferenceable load (s128), align 4, addrspace 4)
 # GFX9: %{{[0-9]+}}:vgpr_32 = COPY %8.sub0
-# GFX9: %{{[0-9]+}}:vreg_96 = COPY killed %8.sub1_sub2_sub3
+# GFX9: %{{[0-9]+}}:vreg_96 = COPY %8.sub1_sub2_sub3
 
 name: image_load_pck_merged_v1v3
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -469,11 +494,12 @@ body:             |
 # GFX9-LABEL: name: image_load_pck_sgn_merged_v1v3
 # GFX9: %{{[0-9]+}}:vreg_128 = IMAGE_LOAD_PCK_SGN_V4_V4 %5, %3, 15, 0, 0, 0, 0, 0, -1, implicit $exec, implicit $exec :: (dereferenceable load (s128), align 4, addrspace 4)
 # GFX9: %{{[0-9]+}}:vgpr_32 = COPY %8.sub0
-# GFX9: %{{[0-9]+}}:vreg_96 = COPY killed %8.sub1_sub2_sub3
+# GFX9: %{{[0-9]+}}:vreg_96 = COPY %8.sub1_sub2_sub3
 
 name: image_load_pck_sgn_merged_v1v3
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -492,6 +518,7 @@ body:             |
 name: image_load_tfe_second_not_merged
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -510,6 +537,7 @@ body:             |
 name: image_load_lwe_second_not_merged
 body:             |
   bb.0.entry:
+    liveins: $sgpr0_sgpr1, $sgpr96_sgpr97_sgpr98_sgpr99
     %0:sgpr_64 = COPY $sgpr0_sgpr1
     %1:sreg_64_xexec = S_LOAD_DWORDX2_IMM %0, 36, 0
     %2:sgpr_128 = COPY $sgpr96_sgpr97_sgpr98_sgpr99
@@ -519,4 +547,3 @@ body:             |
     %6:vgpr_32 = IMAGE_LOAD_V1_V4 %5, %3, 8, 0, 0, 0, 0, 0, -1, 0, implicit $exec :: (dereferenceable load (s32), addrspace 4)
     %7:vreg_128 = IMAGE_LOAD_V4_V4 %5, %3, 7, 0, 0, 0, 0, 1, -1, 0, implicit $exec :: (dereferenceable load (s96), align 16, addrspace 4)
 ...
----

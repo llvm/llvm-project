@@ -50,8 +50,8 @@ jobs:
           'generic-cxx29',
           'generic-modules'
         ]
-        cc: [  'clang-23' ]
-        cxx: [ 'clang++-23' ]
+        cc: [  'clang-24' ]
+        cxx: [ 'clang++-24' ]
         include:
           - config: 'generic-gcc'
             cc: 'gcc-16'
@@ -104,18 +104,18 @@ jobs:
           'generic-cxx23',
           'generic-cxx26',
         ]
-        cc: [ 'clang-23' ]
-        cxx: [ 'clang++-23' ]
+        cc: [ 'clang-24' ]
+        cxx: [ 'clang++-24' ]
         include:
           - config: 'generic-gcc-cxx11'
             cc: 'gcc-16'
             cxx: 'g++-16'
           - config: 'generic-cxx26'
+            cc: 'clang-23'
+            cxx: 'clang++-23'
+          - config: 'generic-cxx26'
             cc: 'clang-22'
             cxx: 'clang++-22'
-          - config: 'generic-cxx26'
-            cc: 'clang-21'
-            cxx: 'clang++-21'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -193,8 +193,8 @@ jobs:
           pip install -r libcxx/test/requirements.txt
           libcxx/utils/ci/run-buildbot ${{ matrix.config }}
         env:
-          CC: clang-23
-          CXX: clang++-23
+          CC: clang-24
+          CXX: clang++-24
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -215,9 +215,11 @@ jobs:
         include:
         - config: generic-cxx03
           xcode-version: '26.6'
-        - config: generic-cxx23
+        - config: generic-cxx26
           xcode-version: '26.6'
         - config: generic-modules
+          xcode-version: '26.6'
+        - config: generic-no-exceptions
           xcode-version: '26.6'
         - config: apple-configuration
           xcode-version: '26.6'
@@ -294,12 +296,12 @@ jobs:
       - name: Install a current LLVM
         if: ${{ matrix.mingw != true }}
         run: |
-          choco install -y llvm --version=21.1.8 --allow-downgrade
+          choco install -y llvm --version=22.1.8 --allow-downgrade
       - name: Install llvm-mingw
         if: ${{ matrix.mingw == true }}
         run: |
-          curl -LO https://github.com/mstorsjo/llvm-mingw/releases/download/20251216/llvm-mingw-20251216-ucrt-${{ matrix.runner == 'windows-11-arm' && 'aarch64' || 'x86_64' }}.zip
-          powershell Expand-Archive llvm-mingw*.zip -DestinationPath .
+          curl -LO https://github.com/mstorsjo/llvm-mingw/releases/download/20261020/llvm-mingw-20261020-ucrt-${{ matrix.runner == 'windows-11-arm' && 'aarch64' || 'x86_64' }}.zip
+          7z x llvm-mingw-*.zip
           del llvm-mingw*.zip
           mv llvm-mingw* c:\llvm-mingw
           echo "c:\llvm-mingw\bin" | Out-File -FilePath $Env:GITHUB_PATH -Encoding utf8 -Append

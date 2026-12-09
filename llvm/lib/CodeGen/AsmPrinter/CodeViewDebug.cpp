@@ -16,6 +16,7 @@
 #include "llvm/ADT/SmallBitVector.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/TinyPtrVector.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/BinaryFormat/COFF.h"
@@ -90,6 +91,10 @@ public:
 
   void emitIntValue(uint64_t Value, unsigned Size) override {
     OS->emitIntValueInHex(Value, Size);
+  }
+
+  void emitAPSIntValue(const APSInt &Value) override {
+    OS->emitIntValue(Value);
   }
 
   void emitBinaryData(StringRef Data) override { OS->emitBinaryData(Data); }
@@ -295,6 +300,8 @@ const DISubprogram *CodeViewDebug::collectParentScopeNames(
     // declaration or a complete type.
     if (const auto *Ty = dyn_cast<DICompositeType>(Scope))
       DeferredCompleteTypes.push_back(Ty);
+    else if (const auto *NS = dyn_cast<DINamespace>(Scope))
+      Namespaces.insert(NS);
 
     StringRef ScopeName = getPrettyScopeName(Scope);
     if (!ScopeName.empty())
@@ -364,6 +371,9 @@ TypeIndex CodeViewDebug::getScopeIndex(const DIScope *Scope) {
   auto I = TypeIndices.find({Scope, nullptr});
   if (I != TypeIndices.end())
     return I->second;
+
+  if (const auto *NS = dyn_cast<DINamespace>(Scope))
+    Namespaces.insert(NS);
 
   // Build the fully qualified name of the scope.
   std::string ScopeName = getFullyQualifiedName(Scope);
@@ -715,6 +725,8 @@ void CodeViewDebug::endModule() {
     endCVSubsection(SymbolsEnd);
   }
 
+  emitNamespaces();
+
   // This subsection holds a file index to offset in string table table.
   OS.AddComment("File index to string table offset subsection");
   OS.emitCVFileChecksumsDirective();
@@ -758,6 +770,15 @@ void CodeViewDebug::emitTypeInformation() {
   // Start the .debug$T or .debug$P section with 0x4.
   OS.switchSection(Asm->getObjFileLowering().getCOFFDebugTypesSection());
   emitCodeViewMagicVersion();
+
+  // The records in TypeTable are already serialized, and .debug$H hashes those
+  // exact bytes. Decoding and re-encoding them through TypeRecordMapping is
+  // only needed to produce readable, commented assembly.
+  if (!OS.isVerboseAsm()) {
+    for (ArrayRef<uint8_t> Record : TypeTable.records())
+      OS.emitBinaryData(toStringRef(Record));
+    return;
+  }
 
   TypeTableCollection Table(TypeTable.records());
   TypeVisitorCallbackPipeline Pipeline;
@@ -992,6 +1013,110 @@ void CodeViewDebug::emitBuildInfo() {
   endCVSubsection(BISubsecEnd);
 }
 
+void CodeViewDebug::emitNamespaces() {
+  auto AddNamespaces = [&](const DINode *Node) {
+    const DIScope *S = dyn_cast_or_null<DIScope>(Node);
+    if (const auto *V = dyn_cast_or_null<DIVariable>(Node))
+      S = V->getScope();
+    for (; S; S = S->getScope())
+      if (const auto *NS = dyn_cast<DINamespace>(S))
+        Namespaces.insert(NS);
+  };
+  SmallVector<std::string, 8> Modules;
+  StringSet<> SeenModules;
+  SmallVector<std::pair<std::string, StringRef>, 8> IncludePaths;
+  auto AddImport = [&](const DIImportedEntity *IE) {
+    AddNamespaces(IE->getScope());
+    AddNamespaces(IE->getEntity());
+    const auto *M = dyn_cast_or_null<DIModule>(IE->getEntity());
+    if (!M || M->getName().empty())
+      return;
+    std::string Name = getFullyQualifiedName(M);
+    if (!SeenModules.insert(Name).second)
+      return;
+    if (!M->getIncludePath().empty())
+      IncludePaths.emplace_back("include-path." + Name, M->getIncludePath());
+    Modules.push_back(std::move(Name));
+  };
+  auto AddLocalImports = [&](const DISubprogram *SP) {
+    for (const MDNode *N : SP->getRetainedNodes())
+      if (const auto *IE = dyn_cast<DIImportedEntity>(N))
+        AddImport(IE);
+  };
+
+  for (const DICompileUnit *CU : MMI->getModule()->debug_compile_units())
+    for (const DIImportedEntity *IE : CU->getImportedEntities())
+      AddImport(IE);
+  for (const auto &P : FnDebugInfo)
+    if (const DISubprogram *SP = P.first->getSubprogram())
+      AddLocalImports(SP);
+  for (const DISubprogram *SP : InlinedSubprograms)
+    AddLocalImports(SP);
+
+  SmallVector<StringRef, 8> Names;
+  for (const DINamespace *NS : Namespaces)
+    if (!NS->getName().empty())
+      Names.push_back(NS->getName());
+  append_range(Names, Modules);
+  if (Names.empty())
+    return;
+
+  MCSymbol *SymbolsEnd = beginCVSubsection(DebugSubsectionKind::Symbols);
+  for (StringRef Name : Names) {
+    MCSymbol *RecordEnd = beginSymbolRecord(SymbolKind::S_UNAMESPACE);
+    OS.AddComment("Namespace");
+    emitNullTerminatedSymbolName(OS, Name);
+    endSymbolRecord(RecordEnd);
+  }
+  // CodeView has no field for the include path of a module (the directory of
+  // its module map, for example), so describe it as a key/value pair.
+  emitEnvBlock(IncludePaths);
+  endCVSubsection(SymbolsEnd);
+}
+
+void CodeViewDebug::emitEnvBlock(
+    ArrayRef<std::pair<std::string, StringRef>> Fields) {
+  // An S_ENVBLOCK is a reserved byte followed by a list of strings ending with
+  // an empty one, so readers stop at the first empty key or value: skip pairs
+  // that have one. A pair whose fields are capped at MaxFieldLength always fits
+  // in a record; start a new record when the next pair would not.
+  constexpr size_t MaxFieldLength = 0x7E00;
+  constexpr size_t MaxPayloadLength = 0xF000;
+  MCSymbol *RecordEnd = nullptr;
+  size_t PayloadLength = 0;
+  auto EndRecord = [&] {
+    OS.AddComment("End of fields");
+    OS.emitInt8(0);
+    endSymbolRecord(RecordEnd);
+    RecordEnd = nullptr;
+  };
+  auto EmitField = [&](StringRef Comment, StringRef Field) {
+    SmallString<64> Str(Field.take_front(MaxFieldLength));
+    Str.push_back('\0');
+    OS.AddComment(Comment);
+    OS.emitBytes(Str);
+  };
+  for (const auto &[Key, Value] : Fields) {
+    if (Key.empty() || Value.empty())
+      continue;
+    size_t PairLength = std::min(Key.size(), MaxFieldLength) +
+                        std::min(Value.size(), MaxFieldLength) + 2;
+    if (RecordEnd && PayloadLength + PairLength > MaxPayloadLength)
+      EndRecord();
+    if (!RecordEnd) {
+      RecordEnd = beginSymbolRecord(SymbolKind::S_ENVBLOCK);
+      OS.AddComment("Reserved");
+      OS.emitInt8(0);
+      PayloadLength = 1;
+    }
+    EmitField("Key", Key);
+    EmitField("Value", Value);
+    PayloadLength += PairLength;
+  }
+  if (RecordEnd)
+    EndRecord();
+}
+
 void CodeViewDebug::emitInlineeLinesSubsection() {
   if (InlinedSubprograms.empty())
     return;
@@ -1194,7 +1319,7 @@ void CodeViewDebug::emitDebugInfoForFunction(const Function *GV,
       ProcFlags |= ProcSymFlags::HasFP;
     if (GV->hasFnAttribute(Attribute::NoReturn))
       ProcFlags |= ProcSymFlags::IsNoReturn;
-    if (GV->hasFnAttribute(Attribute::NoInline))
+    if (GV->isNoInline())
       ProcFlags |= ProcSymFlags::IsNoInline;
     OS.emitInt8(static_cast<uint8_t>(ProcFlags));
     // Emit the function display name as a null-terminated string.
@@ -2358,6 +2483,7 @@ void CodeViewDebug::clear() {
   CompleteTypeIndices.clear();
   ScopeGlobals.clear();
   CVGlobalVariableOffsets.clear();
+  Namespaces.clear();
 }
 
 void CodeViewDebug::collectMemberInfo(ClassInfo &Info,
@@ -3391,8 +3517,8 @@ void CodeViewDebug::emitConstantSymbolRecord(const DIType *DTy, APSInt &Value,
 
   OS.AddComment("Value");
 
-  // Encoded integers shouldn't need more than 10 bytes.
-  uint8_t Data[10];
+  // Encoded integers shouldn't need more than 18 bytes.
+  uint8_t Data[18];
   BinaryStreamWriter Writer(Data, llvm::endianness::little);
   CodeViewRecordIO IO(Writer);
   cantFail(IO.mapEncodedInteger(Value));

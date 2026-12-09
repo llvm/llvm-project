@@ -983,26 +983,6 @@ Instruction *InstCombinerImpl::foldAddWithConstant(BinaryOperator &Add) {
     }
   }
 
-  if (C->isOne() && Op0->hasOneUse()) {
-    // add (sext i1 X), 1 --> zext (not X)
-    // TODO: The smallest IR representation is (select X, 0, 1), and that would
-    // not require the one-use check. But we need to remove a transform in
-    // visitSelect and make sure that IR value tracking for select is equal or
-    // better than for these ops.
-    if (match(Op0, m_SExt(m_Value(X))) &&
-        X->getType()->getScalarSizeInBits() == 1)
-      return new ZExtInst(Builder.CreateNot(X), Ty);
-
-    // Shifts and add used to flip and mask off the low bit:
-    // add (ashr (shl i32 X, 31), 31), 1 --> and (not X), 1
-    const APInt *C3;
-    if (match(Op0, m_AShr(m_Shl(m_Value(X), m_APInt(C2)), m_APInt(C3))) &&
-        C2 == C3 && *C2 == Ty->getScalarSizeInBits() - 1) {
-      Value *NotX = Builder.CreateNot(X);
-      return BinaryOperator::CreateAnd(NotX, ConstantInt::get(Ty, 1));
-    }
-  }
-
   // umax(X, C) + -C --> usub.sat(X, C)
   if (match(Op0, m_OneUse(m_UMax(m_Value(X), m_SpecificInt(-*C)))))
     return replaceInstUsesWith(
@@ -1747,7 +1727,7 @@ Instruction *InstCombinerImpl::visitAdd(BinaryOperator &I) {
   const APInt *C1;
   // (A & 2^C1) + A => A & (2^C1 - 1) iff bit C1 in A is a sign bit
   if (match(&I, m_c_Add(m_And(m_Value(A), m_APInt(C1)), m_Deferred(A))) &&
-      C1->isPowerOf2() && (ComputeNumSignBits(A) > C1->countl_zero())) {
+      C1->isPowerOf2() && (computeNumSignBits(A) > C1->countl_zero())) {
     Constant *NewMask = ConstantInt::get(RHS->getType(), *C1 - 1);
     return BinaryOperator::CreateAnd(A, NewMask);
   }
@@ -1906,14 +1886,15 @@ Instruction *InstCombinerImpl::visitAdd(BinaryOperator &I) {
         Ext->hasOneUse()) {
       Value *Add = isa<ZExtInst>(Ext) ? InstCombiner::AddOne(C)
                                       : InstCombiner::SubOne(C);
-      return replaceInstUsesWith(I, Builder.CreateSelect(Cond, Add, A));
+      return replaceInstUsesWith(
+          I, Builder.CreateSelectWithUnknownProfile(Cond, Add, A, DEBUG_TYPE));
     }
   }
 
   // (add (add A, 1), (sext (icmp ne A, 0))) => call umax(A, 1)
   if (match(LHS, m_Add(m_Value(A), m_One())) &&
-      match(RHS, m_OneUse(m_SExt(m_OneUse(m_SpecificICmp(
-                     ICmpInst::ICMP_NE, m_Specific(A), m_ZeroInt())))))) {
+      match(RHS, m_OneUse(m_SExt(m_SpecificICmp(
+                     ICmpInst::ICMP_NE, m_Specific(A), m_ZeroInt()))))) {
     Value *OneConst = ConstantInt::get(A->getType(), 1);
     Value *UMax = Builder.CreateBinaryIntrinsic(Intrinsic::umax, A, OneConst);
     return replaceInstUsesWith(I, UMax);
@@ -2008,6 +1989,23 @@ Instruction *InstCombinerImpl::visitAdd(BinaryOperator &I) {
         Builder.CreateIntrinsic(Intrinsic::umax, {I.getType()}, {A, B}));
   }
 
+  // trunc(ctpop(A)) + trunc(ctpop(B)) => trunc(ctpop(A) + ctpop(B))
+  if (match(LHS, m_OneUse(m_Trunc(m_Value(A, m_Ctpop(m_Value()))))) &&
+      match(RHS, m_OneUse(m_Trunc(m_Value(B, m_Ctpop(m_Value()))))) &&
+      A->getType() == B->getType())
+    return new TruncInst(Builder.CreateAdd(A, B), I.getType());
+
+  // ctpop(A >> C) + ctpop(A & M) --> ctpop(A & (M | (-1 << C))) if M < (1 << C)
+  const APInt *C, *M;
+  if (match(&I, m_c_Add(m_OneUse(m_Ctpop(m_LShr(m_Value(A), m_APInt(C)))),
+                        m_OneUse(m_Ctpop(m_And(m_Deferred(A), m_APInt(M)))))) &&
+      C->ult(BitWidth) && M->getActiveBits() <= C->getZExtValue()) {
+    APInt High = APInt::getHighBitsSet(BitWidth, BitWidth - C->getZExtValue());
+    return replaceInstUsesWith(
+        I, Builder.CreateUnaryIntrinsic(Intrinsic::ctpop,
+                                        Builder.CreateAnd(A, *M | High)));
+  }
+
   // ctpop(A) + ctpop(B) => ctpop(A | B) if A and B have no bits set in common.
   if (match(LHS, m_OneUse(m_Ctpop(m_Value(A)))) &&
       match(RHS, m_OneUse(m_Ctpop(m_Value(B)))) &&
@@ -2028,7 +2026,8 @@ Instruction *InstCombinerImpl::visitAdd(BinaryOperator &I) {
                                       m_Ctlz(m_Deferred(A), m_One())))),
                                   m_APInt(XorC))))))) &&
       (Pred == ICmpInst::ICMP_UGT || Pred == ICmpInst::ICMP_NE) &&
-      *XorC == A->getType()->getScalarSizeInBits() - 1) {
+      *XorC == A->getType()->getScalarSizeInBits() - 1 &&
+      isPowerOf2_32(A->getType()->getScalarSizeInBits())) {
     Value *Sub = Builder.CreateAdd(A, Constant::getAllOnesValue(A->getType()));
     Value *Ctlz = Builder.CreateIntrinsic(Intrinsic::ctlz, {A->getType()},
                                           {Sub, Builder.getFalse()});
@@ -2164,22 +2163,28 @@ Instruction *InstCombinerImpl::visitFAdd(BinaryOperator &I) {
 
   // (-X) + Y --> Y - X
   Value *X, *Y;
-  if (match(&I, m_c_FAdd(m_FNeg(m_Value(X)), m_Value(Y))))
+  // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
+  if (match(&I, m_c_FAdd(m_FNegOrFSubNegZero(m_Value(X)), m_Value(Y))))
     return BinaryOperator::CreateFSubFMF(Y, X, &I);
 
   // Similar to above, but look through fmul/fdiv for the negated term.
   // (-X * Y) + Z --> Z - (X * Y) [4 commuted variants]
   Value *Z;
-  if (match(&I, m_c_FAdd(m_OneUse(m_c_FMul(m_FNeg(m_Value(X)), m_Value(Y))),
+  // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
+  if (match(&I, m_c_FAdd(m_OneUse(m_c_FMul(m_FNegOrFSubNegZero(m_Value(X)),
+                                           m_Value(Y))),
                          m_Value(Z)))) {
     Value *XY = Builder.CreateFMulFMF(X, Y, &I);
     return BinaryOperator::CreateFSubFMF(Z, XY, &I);
   }
   // (-X / Y) + Z --> Z - (X / Y) [2 commuted variants]
   // (X / -Y) + Z --> Z - (X / Y) [2 commuted variants]
-  if (match(&I, m_c_FAdd(m_OneUse(m_FDiv(m_FNeg(m_Value(X)), m_Value(Y))),
+  // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
+  if (match(&I, m_c_FAdd(m_OneUse(m_FDiv(m_FNegOrFSubNegZero(m_Value(X)),
+                                         m_Value(Y))),
                          m_Value(Z))) ||
-      match(&I, m_c_FAdd(m_OneUse(m_FDiv(m_Value(X), m_FNeg(m_Value(Y)))),
+      match(&I, m_c_FAdd(m_OneUse(m_FDiv(m_Value(X),
+                                         m_FNegOrFSubNegZero(m_Value(Y)))),
                          m_Value(Z)))) {
     Value *XY = Builder.CreateFDivFMF(X, Y, &I);
     return BinaryOperator::CreateFSubFMF(Z, XY, &I);
@@ -2232,7 +2237,8 @@ Instruction *InstCombinerImpl::visitFAdd(BinaryOperator &I) {
     }
 
     // (-X - Y) + (X + Z) --> Z - Y
-    if (match(&I, m_c_FAdd(m_FSub(m_FNeg(m_Value(X)), m_Value(Y)),
+    // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
+    if (match(&I, m_c_FAdd(m_FSub(m_FNegOrFSubNegZero(m_Value(X)), m_Value(Y)),
                            m_c_FAdd(m_Deferred(X), m_Value(Z)))))
       return BinaryOperator::CreateFSubFMF(Z, Y, &I);
 
@@ -2426,6 +2432,30 @@ static Instruction *foldSubOfMinMax(BinaryOperator &I,
   return nullptr;
 }
 
+/// sub nuw (and X, LowMask), (zext Y) --> zext (sub nuw (trunc X), Y)
+/// sub nuw (zext Y), (and X, LowMask) --> zext (sub nuw Y, (trunc X))
+/// where LowMask has exactly as many low bits set as Y's width, so the 'and'
+/// is zext(trunc X) and the wide nuw implies the narrow sub does not wrap.
+static Instruction *foldSubNUWOfMaskAndZExt(BinaryOperator &I,
+                                            InstCombiner::BuilderTy &Builder) {
+  if (!I.hasNoUnsignedWrap())
+    return nullptr;
+
+  Value *X, *Y;
+  const APInt *Mask;
+  auto MaskPat = m_OneUse(m_And(m_Value(X), m_LowBitMask(Mask)));
+  auto ZExtPat = m_OneUse(m_ZExt(m_Value(Y)));
+  bool MaskIsLHS = match(&I, m_Sub(MaskPat, ZExtPat));
+  if ((!MaskIsLHS && !match(&I, m_Sub(ZExtPat, MaskPat))) ||
+      Mask->countr_one() != Y->getType()->getScalarSizeInBits())
+    return nullptr;
+
+  Value *TruncX = Builder.CreateTrunc(X, Y->getType());
+  Value *NarrowSub = MaskIsLHS ? Builder.CreateNUWSub(TruncX, Y)
+                               : Builder.CreateNUWSub(Y, TruncX);
+  return new ZExtInst(NarrowSub, I.getType());
+}
+
 Instruction *InstCombinerImpl::visitSub(BinaryOperator &I) {
   if (Value *V = simplifySubInst(I.getOperand(0), I.getOperand(1),
                                  I.hasNoSignedWrap(), I.hasNoUnsignedWrap(),
@@ -2506,6 +2536,9 @@ Instruction *InstCombinerImpl::visitSub(BinaryOperator &I) {
 
     return Changed ? &I : nullptr;
   };
+
+  if (Instruction *R = foldSubNUWOfMaskAndZExt(I, Builder))
+    return R;
 
   // First, let's try to interpret `sub a, b` as `add a, (sub 0, b)`,
   // and let's try to sink `(sub 0, b)` into `b` itself. But only if this isn't
@@ -3131,7 +3164,8 @@ static Instruction *foldFNegIntoConstant(Instruction &I, const DataLayout &DL) {
   // reassociation and cheaper in codegen than fmul/fdiv.
   // TODO: Should the m_OneUse restriction be removed?
   Instruction *FNegOp;
-  if (!match(&I, m_FNeg(m_OneUse(m_Instruction(FNegOp)))))
+  // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
+  if (!match(&I, m_FNegOrFSubNegZero(m_OneUse(m_Instruction(FNegOp)))))
     return nullptr;
 
   Value *X;
@@ -3263,7 +3297,8 @@ Instruction *InstCombinerImpl::visitFNeg(UnaryOperator &I) {
     };
     // -(Cond ? -P : Y) --> Cond ? P : -Y
     Value *P;
-    if (match(X, m_FNeg(m_Value(P)))) {
+    // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
+    if (match(X, m_FNegOrFSubNegZero(m_Value(P)))) {
       Value *NegY = Builder.CreateFNegFMF(Y, &I, Y->getName() + ".neg");
       SelectInst *NewSel = SelectInst::Create(
           Cond, P, NegY, "", nullptr,
@@ -3272,7 +3307,8 @@ Instruction *InstCombinerImpl::visitFNeg(UnaryOperator &I) {
       return NewSel;
     }
     // -(Cond ? X : -P) --> Cond ? -X : P
-    if (match(Y, m_FNeg(m_Value(P)))) {
+    // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
+    if (match(Y, m_FNegOrFSubNegZero(m_Value(P)))) {
       Value *NegX = Builder.CreateFNegFMF(X, &I, X->getName() + ".neg");
       SelectInst *NewSel = SelectInst::Create(
           Cond, NegX, P, "", nullptr,
@@ -3339,7 +3375,8 @@ Instruction *InstCombinerImpl::visitFSub(BinaryOperator &I) {
   // fsub -0.0, Denorm ==> +-0
   // fneg Denorm ==> -Denorm
   Value *Op;
-  if (match(&I, m_FNeg(m_Value(Op))))
+  // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
+  if (match(&I, m_FNegOrFSubNegZero(m_Value(Op))))
     return UnaryOperator::CreateFNegFMF(Op, &I);
 
   if (Instruction *X = foldFNegIntoConstant(I, DL))
@@ -3367,8 +3404,9 @@ Instruction *InstCombinerImpl::visitFSub(BinaryOperator &I) {
   }
 
   // (-X) - Op1 --> -(X + Op1)
+  // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
   if (I.hasNoSignedZeros() && !isa<ConstantExpr>(Op0) &&
-      match(Op0, m_OneUse(m_FNeg(m_Value(X))))) {
+      match(Op0, m_OneUse(m_FNegOrFSubNegZero(m_Value(X))))) {
     Value *FAdd = Builder.CreateFAddFMF(X, Op1, &I);
     return UnaryOperator::CreateFNegFMF(FAdd, &I);
   }
@@ -3386,30 +3424,38 @@ Instruction *InstCombinerImpl::visitFSub(BinaryOperator &I) {
       return BinaryOperator::CreateFAddFMF(Op0, NegC, &I);
 
   // X - (-Y) --> X + Y
-  if (match(Op1, m_FNeg(m_Value(Y))))
+  // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
+  if (match(Op1, m_FNegOrFSubNegZero(m_Value(Y))))
     return BinaryOperator::CreateFAddFMF(Op0, Y, &I);
 
   // Similar to above, but look through a cast of the negated value:
   // X - (fptrunc(-Y)) --> X + fptrunc(Y)
   Type *Ty = I.getType();
-  if (match(Op1, m_OneUse(m_FPTrunc(m_FNeg(m_Value(Y))))))
+  // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
+  if (match(Op1, m_OneUse(m_FPTrunc(m_FNegOrFSubNegZero(m_Value(Y))))))
     return BinaryOperator::CreateFAddFMF(Op0, Builder.CreateFPTrunc(Y, Ty), &I);
 
   // X - (fpext(-Y)) --> X + fpext(Y)
-  if (match(Op1, m_OneUse(m_FPExt(m_FNeg(m_Value(Y))))))
+  // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
+  if (match(Op1, m_OneUse(m_FPExt(m_FNegOrFSubNegZero(m_Value(Y))))))
     return BinaryOperator::CreateFAddFMF(Op0, Builder.CreateFPExt(Y, Ty), &I);
 
   // Similar to above, but look through fmul/fdiv of the negated value:
   // Op0 - (-X * Y) --> Op0 + (X * Y)
   // Op0 - (Y * -X) --> Op0 + (X * Y)
-  if (match(Op1, m_OneUse(m_c_FMul(m_FNeg(m_Value(X)), m_Value(Y))))) {
+  // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
+  if (match(Op1,
+            m_OneUse(m_c_FMul(m_FNegOrFSubNegZero(m_Value(X)), m_Value(Y))))) {
     Value *FMul = Builder.CreateFMulFMF(X, Y, &I);
     return BinaryOperator::CreateFAddFMF(Op0, FMul, &I);
   }
   // Op0 - (-X / Y) --> Op0 + (X / Y)
   // Op0 - (X / -Y) --> Op0 + (X / Y)
-  if (match(Op1, m_OneUse(m_FDiv(m_FNeg(m_Value(X)), m_Value(Y)))) ||
-      match(Op1, m_OneUse(m_FDiv(m_Value(X), m_FNeg(m_Value(Y)))))) {
+  // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
+  if (match(Op1,
+            m_OneUse(m_FDiv(m_FNegOrFSubNegZero(m_Value(X)), m_Value(Y)))) ||
+      match(Op1,
+            m_OneUse(m_FDiv(m_Value(X), m_FNegOrFSubNegZero(m_Value(Y)))))) {
     Value *FDiv = Builder.CreateFDivFMF(X, Y, &I);
     return BinaryOperator::CreateFAddFMF(Op0, FDiv, &I);
   }

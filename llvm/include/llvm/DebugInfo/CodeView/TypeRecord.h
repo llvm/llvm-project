@@ -55,6 +55,10 @@ struct MemberAttributes {
     Attrs |= static_cast<uint16_t>(Flags);
   }
 
+  constexpr bool operator==(const MemberAttributes &Rhs) const noexcept {
+    return Attrs == Rhs.Attrs;
+  }
+
   /// Get the access specifier. Valid for any kind of member.
   MemberAccess getAccess() const {
     return MemberAccess(unsigned(Attrs) & unsigned(MethodOptions::AccessMask));
@@ -958,6 +962,19 @@ public:
   uint32_t getSignature() const { return Signature; }
 
   uint32_t Signature = 0;
+};
+
+/// `LF_ALIAS` - A typedef where `Name` is typedef'd to `UnderlyingType`.
+class AliasRecord : public TypeRecord {
+public:
+  AliasRecord() = default;
+  explicit AliasRecord(TypeRecordKind Kind) : TypeRecord(Kind) {}
+  AliasRecord(TypeIndex UnderlyingType, StringRef Name)
+      : TypeRecord(TypeRecordKind::Alias), UnderlyingType(UnderlyingType),
+        Name(Name) {}
+
+  TypeIndex UnderlyingType;
+  StringRef Name;
 };
 
 } // end namespace codeview

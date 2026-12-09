@@ -22,6 +22,7 @@
 #include "clang/AST/StmtOpenMP.h"
 #include "clang/AST/StmtSYCL.h"
 #include "clang/CIR/MissingFeatures.h"
+#include "clang/CodeGenUtils/LoopAttributes.h"
 #include "clang/CodeGenUtils/StmtUtils.h"
 #include "llvm/Support/SaveAndRestore.h"
 
@@ -256,11 +257,11 @@ mlir::LogicalResult CIRGenFunction::emitStmt(const Stmt *s,
   case Stmt::SwitchStmtClass:
     return emitSwitchStmt(cast<SwitchStmt>(*s));
   case Stmt::ForStmtClass:
-    return emitForStmt(cast<ForStmt>(*s));
+    return emitForStmt(cast<ForStmt>(*s), attr);
   case Stmt::WhileStmtClass:
-    return emitWhileStmt(cast<WhileStmt>(*s));
+    return emitWhileStmt(cast<WhileStmt>(*s), attr);
   case Stmt::DoStmtClass:
-    return emitDoStmt(cast<DoStmt>(*s));
+    return emitDoStmt(cast<DoStmt>(*s), attr);
   case Stmt::CXXTryStmtClass:
     return emitCXXTryStmt(cast<CXXTryStmt>(*s));
   case Stmt::CXXForRangeStmtClass:
@@ -435,6 +436,9 @@ mlir::LogicalResult CIRGenFunction::emitStmt(const Stmt *s,
   case Stmt::OMPTargetParallelGenericLoopDirectiveClass:
     return emitOMPTargetParallelGenericLoopDirective(
         cast<OMPTargetParallelGenericLoopDirective>(*s));
+  case Stmt::OMPTargetGenericLoopDirectiveClass:
+    return emitOMPTargetGenericLoopDirective(
+        cast<OMPTargetGenericLoopDirective>(*s));
   case Stmt::OMPTargetParallelForSimdDirectiveClass:
     return emitOMPTargetParallelForSimdDirective(
         cast<OMPTargetParallelForSimdDirective>(*s));
@@ -751,9 +755,10 @@ mlir::LogicalResult CIRGenFunction::emitReturnStmt(const ReturnStmt &s) {
   // a shared return block. Because CIR handles branching through cleanups
   // during the CFG flattening phase, we can just emit the return statement
   // directly.
-  // TODO(cir): Eliminate this redundant load and the store above when we can.
   if (fnRetAlloca) {
-    // Load the value from `__retval` and return it via the `cir.return` op.
+    // Load the value from the return slot and return it. Like classic
+    // codegen's EmitFunctionEpilog, the cir-forward-return-slot pass later
+    // returns the stored value directly and drops the slot.
     cir::AllocaOp retAlloca =
         mlir::cast<cir::AllocaOp>(fnRetAlloca->getDefiningOp());
     auto value = cir::LoadOp::create(builder, loc, retAlloca.getAllocaType(),
@@ -793,7 +798,7 @@ mlir::LogicalResult
 CIRGenFunction::emitIndirectGotoStmt(const IndirectGotoStmt &s) {
   // An indirect goto with an active cleanup may leave its scope.  Determining
   // whether its dynamic destination requires cleanup is not implemented.
-  if (ehStack.stable_begin() != prologueCleanupDepth) {
+  if (ehStack.hasNormalCleanups()) {
     cgm.errorNYI(s.getSourceRange(), "indirect goto with active cleanup");
     return mlir::success();
   }
@@ -991,12 +996,202 @@ mlir::LogicalResult CIRGenFunction::emitSwitchCase(const SwitchCase &s,
   llvm_unreachable("expect case or default stmt");
 }
 
+cir::LoopHintAttr CIRGenFunction::getLoopHints(ArrayRef<const Attr *> attrs,
+                                               bool mustProgress) {
+  // Determine the state of the hints, the same way classic codegen does.
+  CodeGenUtils::LoopAttributes loopAttrs;
+  CodeGenUtils::updateLoopAttributes(loopAttrs, getContext(),
+                                     cgm.getCodeGenOpts(), attrs, mustProgress);
+
+  // Memory accesses in a `parallel` loop are tagged as parallel accesses when
+  // CIR is lowered.
+  assert(!cir::MissingFeatures::loopInfoStack());
+  mlir::MLIRContext *ctx = &getMLIRContext();
+
+  auto convertFlag = [&](bool set) {
+    return set ? mlir::UnitAttr::get(ctx) : mlir::UnitAttr();
+  };
+  auto convertStateToBool =
+      [&](CodeGenUtils::LoopAttributes::LVEnableState state) {
+        switch (state) {
+        case CodeGenUtils::LoopAttributes::LVEnableState::Unspecified:
+          return mlir::BoolAttr();
+        case CodeGenUtils::LoopAttributes::LVEnableState::Enable:
+          return mlir::BoolAttr::get(ctx, true);
+        case CodeGenUtils::LoopAttributes::LVEnableState::Disable:
+          return mlir::BoolAttr::get(ctx, false);
+        case CodeGenUtils::LoopAttributes::LVEnableState::Full:
+          llvm_unreachable("'full' only applies to unrolling");
+        }
+        llvm_unreachable("unknown bool state");
+      };
+
+  auto convertUnrollMode = [](CodeGenUtils::LoopAttributes::LVEnableState state)
+      -> std::optional<cir::LoopUnrollMode> {
+    switch (state) {
+    case CodeGenUtils::LoopAttributes::LVEnableState::Unspecified:
+      return std::nullopt;
+    case CodeGenUtils::LoopAttributes::LVEnableState::Enable:
+      return cir::LoopUnrollMode::Enable;
+    case CodeGenUtils::LoopAttributes::LVEnableState::Disable:
+      return cir::LoopUnrollMode::Disable;
+    case CodeGenUtils::LoopAttributes::LVEnableState::Full:
+      return cir::LoopUnrollMode::Full;
+    }
+
+    llvm_unreachable("unknown unroll state");
+  };
+
+  // Only OMP seems to generate this, so leave as an NYI for now. The dialect
+  // can comprehend this/it will work correctly, but no tests exist. Once we get
+  // good OMP tests for this, we should be able to remove this NYI.
+  if (loopAttrs.VectorizeEnable ==
+          CodeGenUtils::LoopAttributes::LVEnableState::Disable ||
+      loopAttrs.VectorizeEnable ==
+          CodeGenUtils::LoopAttributes::LVEnableState::Full)
+    cgm.errorNYI(SourceLocation{}, "unsupported vector-enable loop state");
+
+  auto hints = cir::LoopHintAttr::get(
+      ctx, convertFlag(loopAttrs.MustProgress),
+      convertStateToBool(loopAttrs.VectorizeEnable), loopAttrs.VectorizeWidth,
+      convertStateToBool(loopAttrs.VectorizeScalable),
+      convertStateToBool(loopAttrs.VectorizePredicateEnable),
+      loopAttrs.InterleaveCount, convertUnrollMode(loopAttrs.UnrollEnable),
+      loopAttrs.UnrollCount, convertUnrollMode(loopAttrs.UnrollAndJamEnable),
+      loopAttrs.UnrollAndJamCount,
+      convertStateToBool(loopAttrs.DistributeEnable),
+      convertFlag(loopAttrs.PipelineDisabled),
+      loopAttrs.PipelineInitiationInterval, convertFlag(loopAttrs.LICMDisabled),
+      convertFlag(loopAttrs.IsParallel), loopAttrs.CodeAlign,
+      /*vectorized=*/mlir::UnitAttr(), /*unroll_and_jam_inner=*/nullptr);
+
+  if (hints.isEmpty())
+    return {};
+  return hints;
+}
+
+// The hints of a loop that is unrolled and jammed by the loop around it are
+// split in the ones for before and for after the jam. Mirrors the split in
+// classic codegen's LoopInfo::finish().
+static cir::LoopHintAttr getHintsBeforeJam(cir::LoopHintAttr hints) {
+  // Unrolling happens before the jam only if it is full, or disabled.
+  std::optional<cir::LoopUnrollMode> unroll = hints.getUnroll();
+  if (unroll == cir::LoopUnrollMode::Enable)
+    unroll = std::nullopt;
+
+  return cir::LoopHintAttr::get(
+      hints.getContext(), /*must_progress=*/mlir::UnitAttr(),
+      hints.getVectorizeEnable(), hints.getVectorizeWidth(),
+      hints.getVectorizeScalable(), hints.getVectorizePredicate(),
+      hints.getInterleaveCount(), unroll, /*unroll_count=*/0,
+      hints.getUnrollAndJam(), hints.getUnrollAndJamCount(),
+      hints.getDistribute(), /*pipeline_disabled=*/mlir::UnitAttr(),
+      /*pipeline_initiation_interval=*/0, hints.getLicmDisabled(),
+      hints.getParallel(), /*code_align=*/0, /*vectorized=*/mlir::UnitAttr(),
+      /*unroll_and_jam_inner=*/nullptr);
+}
+
+static cir::LoopHintAttr getHintsAfterJam(cir::LoopHintAttr hints,
+                                          bool vectorizedBeforeJam) {
+  // Unrolling happens after the jam unless it is full.
+  std::optional<cir::LoopUnrollMode> unroll = hints.getUnroll();
+  if (unroll == cir::LoopUnrollMode::Full)
+    unroll = std::nullopt;
+
+  mlir::MLIRContext *ctx = hints.getContext();
+  return cir::LoopHintAttr::get(
+      ctx, /*must_progress=*/mlir::UnitAttr(),
+      /*vectorize_enable=*/mlir::BoolAttr(), /*vectorize_width=*/0,
+      /*vectorize_scalable=*/mlir::BoolAttr(), hints.getVectorizePredicate(),
+      /*interleave_count=*/0, unroll, hints.getUnrollCount(),
+      /*unroll_and_jam=*/std::nullopt, /*unroll_and_jam_count=*/0,
+      /*distribute=*/mlir::BoolAttr(), hints.getPipelineDisabled(),
+      hints.getPipelineInitiationInterval(), /*licm_disabled=*/mlir::UnitAttr(),
+      hints.getParallel(), /*code_align=*/0,
+      // Splitting the hints stops the vectorization that happens before the
+      // jam from being known after it, so it has to be recorded.
+      /*vectorized=*/
+      vectorizedBeforeJam ? mlir::UnitAttr::get(ctx) : mlir::UnitAttr(),
+      /*unroll_and_jam_inner=*/nullptr);
+}
+
+// Whether the loop is vectorized by the hints.
+static bool vectorizes(cir::LoopHintAttr hints) {
+  mlir::BoolAttr scalable = hints.getVectorizeScalable();
+  return hints.getVectorizeEnable() || hints.getVectorizePredicate() ||
+         hints.getInterleaveCount() || hints.getVectorizeWidth() ||
+         (scalable && scalable.getValue());
+}
+
+// Whether there is something to do to a loop with the hints (which would be
+// the hints from getHintsAfterJam).
+static bool hasTransformsAfterJam(cir::LoopHintAttr hints) {
+  std::optional<cir::LoopUnrollMode> unroll = hints.getUnroll();
+  bool unrolls = unroll == cir::LoopUnrollMode::Enable ||
+                 (!unroll && hints.getUnrollCount());
+  bool pipelines =
+      !hints.getPipelineDisabled() && hints.getPipelineInitiationInterval();
+  return hints.getVectorizePredicate() || unrolls || pipelines;
+}
+
+CIRGenFunction::LoopHintsScope::LoopHintsScope(CIRGenFunction &cgf,
+                                               ArrayRef<const Attr *> attrs,
+                                               bool mustProgress)
+    : cgf(cgf), parent(cgf.currentLoopHintsScope) {
+  cgf.currentLoopHintsScope = this;
+
+  hints = cgf.getLoopHints(attrs, mustProgress);
+  if (!hints)
+    return;
+
+  loopId =
+      mlir::DistinctAttr::create(mlir::UnitAttr::get(&cgf.getMLIRContext()));
+
+  // The parent being unrolled and jammed applies to the hints as they were
+  // before they were split.
+  unrollAndJams = hints.getUnrollAndJam() || hints.getUnrollAndJamCount();
+
+  // Only the hints of a loop that is unrolled and jammed by its parent are
+  // split.
+  if (!parent || !parent->unrollAndJams)
+    return;
+
+  // Only the first loop that has something to do after the jam is kept.
+  if (!parent->unrollAndJamInnerHints) {
+    cir::LoopHintAttr afterJam = getHintsAfterJam(hints, vectorizes(hints));
+    if (hasTransformsAfterJam(afterJam))
+      parent->unrollAndJamInnerHints = afterJam;
+  }
+  hints = getHintsBeforeJam(hints);
+}
+
+void CIRGenFunction::LoopHintsScope::setLoopHints(
+    cir::LoopOpInterface loopOp) const {
+  if (!hints)
+    return;
+
+  loopOp.setLoopIdAttr(loopId);
+  if (!unrollAndJamInnerHints) {
+    loopOp.setLoopHintsAttr(hints);
+    return;
+  }
+
+  loopOp.setLoopHintsAttr(cir::LoopHintAttr::get(
+      hints.getContext(), hints.getMustProgress(), hints.getVectorizeEnable(),
+      hints.getVectorizeWidth(), hints.getVectorizeScalable(),
+      hints.getVectorizePredicate(), hints.getInterleaveCount(),
+      hints.getUnroll(), hints.getUnrollCount(), hints.getUnrollAndJam(),
+      hints.getUnrollAndJamCount(), hints.getDistribute(),
+      hints.getPipelineDisabled(), hints.getPipelineInitiationInterval(),
+      hints.getLicmDisabled(), hints.getParallel(), hints.getCodeAlign(),
+      hints.getVectorized(), unrollAndJamInnerHints));
+}
+
 mlir::LogicalResult
 CIRGenFunction::emitCXXForRangeStmt(const CXXForRangeStmt &s,
                                     ArrayRef<const Attr *> forAttrs) {
   cir::ForOp forOp;
 
-  // TODO(cir): pass in array of attributes.
   auto forStmtBuilder = [&]() -> mlir::LogicalResult {
     mlir::LogicalResult loopRes = mlir::success();
     // Evaluate the first pieces before the loop.
@@ -1010,7 +1205,9 @@ CIRGenFunction::emitCXXForRangeStmt(const CXXForRangeStmt &s,
     if (emitStmt(s.getEndStmt(), /*useCurrentScope=*/true).failed())
       return mlir::failure();
 
-    assert(!cir::MissingFeatures::loopInfoStack());
+    // FIXME: Classic codegen never sets 'must progress' on these loops, but
+    // probably could?
+    LoopHintsScope loopHintsScope(*this, forAttrs, /*mustProgress=*/false);
 
     forOp = builder.createFor(
         getLoc(s.getSourceRange()),
@@ -1041,6 +1238,7 @@ CIRGenFunction::emitCXXForRangeStmt(const CXXForRangeStmt &s,
               loopRes = mlir::failure();
           builder.createYield(loc);
         });
+    loopHintsScope.setLoopHints(forOp);
     return loopRes;
   };
 
@@ -1064,18 +1262,19 @@ CIRGenFunction::emitCXXForRangeStmt(const CXXForRangeStmt &s,
   return mlir::success();
 }
 
-mlir::LogicalResult CIRGenFunction::emitForStmt(const ForStmt &s) {
+mlir::LogicalResult CIRGenFunction::emitForStmt(const ForStmt &s,
+                                                ArrayRef<const Attr *> attrs) {
   cir::ForOp forOp;
 
-  // TODO: pass in an array of attributes.
   auto forStmtBuilder = [&]() -> mlir::LogicalResult {
     mlir::LogicalResult loopRes = mlir::success();
     // Evaluate the first part before the loop.
     if (s.getInit())
       if (emitStmt(s.getInit(), /*useCurrentScope=*/true).failed())
         return mlir::failure();
-    assert(!cir::MissingFeatures::loopInfoStack());
-    checkIfLoopMustProgress(s.getCond(), CodeGenUtils::hasEmptyLoopBody(s));
+    bool mustProgress =
+        checkIfLoopMustProgress(s.getCond(), CodeGenUtils::hasEmptyLoopBody(s));
+    LoopHintsScope loopHintsScope(*this, attrs, mustProgress);
 
     // A condition variable's lifetime is a single iteration, so capture its
     // destructor and lifetime-end cleanups, and those of the temporaries that
@@ -1128,9 +1327,6 @@ mlir::LogicalResult CIRGenFunction::emitForStmt(const ForStmt &s) {
     };
 
     if (needsCondCleanup) {
-      cir::CleanupKind cleanupKind = getLangOpts().Exceptions
-                                         ? cir::CleanupKind::All
-                                         : cir::CleanupKind::Normal;
       forOp = builder.createFor(
           getLoc(s.getSourceRange()), condBuilder, bodyBuilder, stepBuilder,
           /*cleanupBuilder=*/
@@ -1138,11 +1334,13 @@ mlir::LogicalResult CIRGenFunction::emitForStmt(const ForStmt &s) {
             loopCondScope.emitIntoCleanupRegion(loc);
             builder.createYield(loc);
           },
-          cleanupKind);
+          getNormalAndEHCleanupKind());
     } else {
       forOp = builder.createFor(getLoc(s.getSourceRange()), condBuilder,
                                 bodyBuilder, stepBuilder);
     }
+
+    loopHintsScope.setLoopHints(forOp);
     return loopRes;
   };
 
@@ -1162,14 +1360,15 @@ mlir::LogicalResult CIRGenFunction::emitForStmt(const ForStmt &s) {
   return mlir::success();
 }
 
-mlir::LogicalResult CIRGenFunction::emitDoStmt(const DoStmt &s) {
+mlir::LogicalResult CIRGenFunction::emitDoStmt(const DoStmt &s,
+                                               ArrayRef<const Attr *> attrs) {
   cir::DoWhileOp doWhileOp;
 
-  // TODO: pass in array of attributes.
   auto doStmtBuilder = [&]() -> mlir::LogicalResult {
     mlir::LogicalResult loopRes = mlir::success();
-    assert(!cir::MissingFeatures::loopInfoStack());
-    checkIfLoopMustProgress(s.getCond(), CodeGenUtils::hasEmptyLoopBody(s));
+    bool mustProgress =
+        checkIfLoopMustProgress(s.getCond(), CodeGenUtils::hasEmptyLoopBody(s));
+    LoopHintsScope loopHintsScope(*this, attrs, mustProgress);
 
     doWhileOp = builder.createDoWhile(
         getLoc(s.getSourceRange()),
@@ -1191,6 +1390,7 @@ mlir::LogicalResult CIRGenFunction::emitDoStmt(const DoStmt &s) {
             loopRes = mlir::failure();
           emitStopPoint(&s);
         });
+    loopHintsScope.setLoopHints(doWhileOp);
     return loopRes;
   };
 
@@ -1210,14 +1410,16 @@ mlir::LogicalResult CIRGenFunction::emitDoStmt(const DoStmt &s) {
   return mlir::success();
 }
 
-mlir::LogicalResult CIRGenFunction::emitWhileStmt(const WhileStmt &s) {
+mlir::LogicalResult
+CIRGenFunction::emitWhileStmt(const WhileStmt &s,
+                              ArrayRef<const Attr *> attrs) {
   cir::WhileOp whileOp;
 
-  // TODO: pass in array of attributes.
   auto whileStmtBuilder = [&]() -> mlir::LogicalResult {
     mlir::LogicalResult loopRes = mlir::success();
-    assert(!cir::MissingFeatures::loopInfoStack());
-    checkIfLoopMustProgress(s.getCond(), CodeGenUtils::hasEmptyLoopBody(s));
+    bool mustProgress =
+        checkIfLoopMustProgress(s.getCond(), CodeGenUtils::hasEmptyLoopBody(s));
+    LoopHintsScope loopHintsScope(*this, attrs, mustProgress);
 
     // A condition variable's lifetime is a single iteration, so capture its
     // destructor and lifetime-end cleanups, and those of the temporaries that
@@ -1257,9 +1459,6 @@ mlir::LogicalResult CIRGenFunction::emitWhileStmt(const WhileStmt &s) {
     };
 
     if (needsCondCleanup) {
-      cir::CleanupKind cleanupKind = getLangOpts().Exceptions
-                                         ? cir::CleanupKind::All
-                                         : cir::CleanupKind::Normal;
       whileOp = builder.createWhile(
           getLoc(s.getSourceRange()), condBuilder, bodyBuilder,
           /*cleanupBuilder=*/
@@ -1267,11 +1466,12 @@ mlir::LogicalResult CIRGenFunction::emitWhileStmt(const WhileStmt &s) {
             loopCondScope.emitIntoCleanupRegion(loc);
             builder.createYield(loc);
           },
-          cleanupKind);
+          getNormalAndEHCleanupKind());
     } else {
       whileOp = builder.createWhile(getLoc(s.getSourceRange()), condBuilder,
                                     bodyBuilder);
     }
+    loopHintsScope.setLoopHints(whileOp);
     return loopRes;
   };
 
@@ -1452,8 +1652,9 @@ void CIRGenFunction::emitReturnOfRValue(mlir::Location loc, RValue rv,
   // a shared return block. Because CIR handles branching through cleanups
   // during the CFG flattening phase, we can just emit the return statement
   // directly.
-  // TODO(cir): Eliminate this redundant load and the store above when we can.
-  // Load the value from `__retval` and return it via the `cir.return` op.
+  // Load the value from the return slot and return it. Like classic
+  // codegen's EmitFunctionEpilog, the cir-forward-return-slot pass later
+  // returns the stored value directly and drops the slot.
   cir::AllocaOp retAlloca =
       mlir::cast<cir::AllocaOp>(fnRetAlloca->getDefiningOp());
   auto value = cir::LoadOp::create(builder, loc, retAlloca.getAllocaType(),

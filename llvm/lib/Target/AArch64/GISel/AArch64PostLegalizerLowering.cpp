@@ -37,6 +37,7 @@
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
 #include "llvm/CodeGen/GlobalISel/Utils.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -356,6 +357,23 @@ void applyEXT(MachineInstr &MI, ShuffleVectorPseudo &MatchInfo) {
   MI.eraseFromParent();
 }
 
+static bool preferTBLToMultiInstrShuffle(MachineBasicBlock *MBB) {
+  if (MBB->getParent()->getFunction().hasOptSize())
+    return false;
+  // Look for a simple single block loop.
+  return is_contained(successors(MBB), MBB);
+}
+
+bool matchFullRev(MachineInstr &MI, MachineRegisterInfo &MRI) {
+  if (preferTBLToMultiInstrShuffle(MI.getParent()))
+    return false;
+
+  auto &Shuf = cast<GShuffleVector>(MI);
+  ArrayRef<int> Mask = Shuf.getMask();
+  return mi_match(Shuf.getSrc2Reg(), MRI, m_GImplicitDef()) &&
+         ShuffleVectorInst::isReverseMask(Mask, Mask.size());
+}
+
 void applyFullRev(MachineInstr &MI, MachineRegisterInfo &MRI) {
   Register Dst = MI.getOperand(0).getReg();
   Register Src = MI.getOperand(1).getReg();
@@ -475,23 +493,171 @@ void applyINS(MachineInstr &MI, MachineRegisterInfo &MRI,
   MI.eraseFromParent();
 }
 
-/// isVShiftRImm - Check if this is a valid vector for the immediate
-/// operand of a vector shift right operation. The value must be in the range:
-///   1 <= Value <= ElementBits for a right shift.
-bool isVShiftRImm(Register Reg, MachineRegisterInfo &MRI, LLT Ty,
-                  int64_t &Cnt) {
-  assert(Ty.isVector() && "vector shift count is not a vector type");
-  int64_t ElementBits = Ty.getScalarSizeInBits();
-  assert(ElementBits <= 64 && "expected <= 64bit shift type");
-  MachineInstr *MI = MRI.getVRegDef(Reg);
-  std::optional<Register> Splat = getVectorSplat(*MI, MRI);
-  if (!Splat)
+/// Match perfect shuffle entries
+bool matchPerfectShuffle(MachineInstr &MI, MachineRegisterInfo &MRI,
+                         SmallVector<ShuffleEntry> &Entries) {
+  assert(MI.getOpcode() == TargetOpcode::G_SHUFFLE_VECTOR);
+  LLT Ty = MRI.getType(MI.getOperand(0).getReg());
+  assert(Ty.getSizeInBits() == 64 || Ty.getSizeInBits() == 128);
+  if (Ty.getNumElements() != 4)
     return false;
-  std::optional<APInt> C = getIConstantVRegVal(*Splat, MRI);
-  if (!C)
+  if (!generatePerfectShuffle(MI.getOperand(3).getShuffleMask(), 4, Entries))
     return false;
-  Cnt = C->getSExtValue();
-  return Cnt >= 1 && Cnt <= ElementBits;
+  return Entries.size() == 1 || !preferTBLToMultiInstrShuffle(MI.getParent());
+}
+
+void applyPerfectShuffle(MachineInstr &MI, MachineRegisterInfo &MRI,
+                         MachineIRBuilder &MIB,
+                         SmallVector<ShuffleEntry> &Entries) {
+  SmallVector<Register> Vals;
+  auto getValue = [](unsigned Idx, Register LHS, Register RHS,
+                     SmallVector<Register> &Vals) {
+    if (Idx == ShuffleEntry::LHS)
+      return LHS;
+    if (Idx == ShuffleEntry::RHS)
+      return RHS;
+    assert(Idx < Vals.size());
+    return Vals[Idx];
+  };
+
+  Register V1 = MI.getOperand(1).getReg();
+  Register V2 = MI.getOperand(2).getReg();
+  LLT VT = MRI.getType(MI.getOperand(0).getReg());
+
+  for (const ShuffleEntry &Entry : Entries) {
+    Register OpLHS = getValue(Entry.LHSID, V1, V2, Vals);
+
+    switch (Entry.Op) {
+    case ShuffleEntry::OP_COPY:
+    case ShuffleEntry::OP_MOVLANE:
+      llvm_unreachable("Did not expect a OP_COPY or OP_MOVLANE");
+    case ShuffleEntry::OP_MOVLANE64: {
+      unsigned ExtLane = (Entry.RHSID >> 8) & 0xff;
+      unsigned ToLane = Entry.RHSID & 0xff;
+      bool Input2 = Entry.RHSID >> 16;
+
+      Register Input = Input2 ? V2 : V1;
+      assert(
+          (VT.getScalarSizeInBits() == 16 || VT.getScalarSizeInBits() == 32) &&
+          "Expected 16 or 32 bit shuffle elements");
+      LLT ExtTy = VT.getScalarSizeInBits() == 16
+                      ? LLT::fixed_vector(2, LLT::float32())
+                      : LLT::fixed_vector(2, LLT::float64());
+
+      Input = MIB.buildBitcast(ExtTy, Input).getReg(0);
+      OpLHS = MIB.buildBitcast(ExtTy, OpLHS).getReg(0);
+      auto Ext = MIB.buildExtractVectorElementConstant(ExtTy.getScalarType(),
+                                                       Input, ExtLane);
+      auto Ins = MIB.buildInsertVectorElement(
+          ExtTy, OpLHS, Ext, MIB.buildConstant(LLT::integer(64), ToLane));
+      Vals.push_back(MIB.buildBitcast(VT, Ins).getReg(0));
+      break;
+    }
+    case ShuffleEntry::OP_MOVLANE32: {
+      unsigned ExtLane = (Entry.RHSID >> 8) & 0xff;
+      unsigned ToLane = Entry.RHSID & 0xff;
+      bool Input2 = Entry.RHSID >> 16;
+
+      Register Input = Input2 ? V2 : V1;
+      auto Ext = MIB.buildExtractVectorElementConstant(VT.getScalarType(),
+                                                       Input, ExtLane);
+      Vals.push_back(
+          MIB.buildInsertVectorElement(
+                 VT, OpLHS, Ext, MIB.buildConstant(LLT::integer(64), ToLane))
+              .getReg(0));
+      break;
+    }
+    case ShuffleEntry::OP_VREV: {
+      // VREV divides the vector in half and swaps within the half.
+      assert(VT.getScalarSizeInBits() == 32 || VT.getScalarSizeInBits() == 16);
+      if (VT.getScalarSizeInBits() == 32) {
+        Vals.push_back(
+            MIB.buildInstr(AArch64::G_REV64, {VT}, {OpLHS}).getReg(0));
+      } else {
+        Vals.push_back(
+            MIB.buildInstr(AArch64::G_REV32, {VT}, {OpLHS}).getReg(0));
+      }
+      break;
+    }
+    case ShuffleEntry::OP_VDUP0:
+    case ShuffleEntry::OP_VDUP1:
+    case ShuffleEntry::OP_VDUP2:
+    case ShuffleEntry::OP_VDUP3: {
+      unsigned Opcode;
+      if (VT.getScalarSizeInBits() == 8)
+        Opcode = AArch64::G_DUPLANE8;
+      else if (VT.getScalarSizeInBits() == 16)
+        Opcode = AArch64::G_DUPLANE16;
+      else if (VT.getScalarSizeInBits() == 32)
+        Opcode = AArch64::G_DUPLANE32;
+      else if (VT.getScalarSizeInBits() == 64)
+        Opcode = AArch64::G_DUPLANE64;
+      else
+        llvm_unreachable("Invalid vector element type?");
+
+      if (VT.getSizeInBits() == 64) {
+        auto Undef = MIB.buildUndef(VT);
+        OpLHS = MIB.buildConcatVectors(VT.multiplyElements(2),
+                                       {OpLHS, Undef.getReg(0)})
+                    .getReg(0);
+      }
+      auto Lane = MIB.buildConstant(LLT::integer(64),
+                                    Entry.Op - ShuffleEntry::OP_VDUP0);
+      Vals.push_back(MIB.buildInstr(Opcode, {VT}, {OpLHS, Lane}).getReg(0));
+      break;
+    }
+    case ShuffleEntry::OP_VEXT1:
+    case ShuffleEntry::OP_VEXT2:
+    case ShuffleEntry::OP_VEXT3: {
+      unsigned ExtFactor = VT.getScalarSizeInBits() / 8;
+      unsigned Imm = (Entry.Op - ShuffleEntry::OP_VEXT1 + 1) * ExtFactor;
+      Vals.push_back(MIB.buildInstr(AArch64::G_EXT, {VT},
+                                    {OpLHS, getValue(Entry.RHSID, V1, V2, Vals),
+                                     MIB.buildConstant(LLT::integer(32), Imm)})
+                         .getReg(0));
+      break;
+    }
+    case ShuffleEntry::OP_VUZPL:
+      Vals.push_back(
+          MIB.buildInstr(AArch64::G_UZP1, {VT},
+                         {OpLHS, getValue(Entry.RHSID, V1, V2, Vals)})
+              .getReg(0));
+      break;
+    case ShuffleEntry::OP_VUZPR:
+      Vals.push_back(
+          MIB.buildInstr(AArch64::G_UZP2, {VT},
+                         {OpLHS, getValue(Entry.RHSID, V1, V2, Vals)})
+              .getReg(0));
+      break;
+    case ShuffleEntry::OP_VZIPL:
+      Vals.push_back(
+          MIB.buildInstr(AArch64::G_ZIP1, {VT},
+                         {OpLHS, getValue(Entry.RHSID, V1, V2, Vals)})
+              .getReg(0));
+      break;
+    case ShuffleEntry::OP_VZIPR:
+      Vals.push_back(
+          MIB.buildInstr(AArch64::G_ZIP2, {VT},
+                         {OpLHS, getValue(Entry.RHSID, V1, V2, Vals)})
+              .getReg(0));
+      break;
+    case ShuffleEntry::OP_VTRNL:
+      Vals.push_back(
+          MIB.buildInstr(AArch64::G_TRN1, {VT},
+                         {OpLHS, getValue(Entry.RHSID, V1, V2, Vals)})
+              .getReg(0));
+      break;
+    case ShuffleEntry::OP_VTRNR:
+      Vals.push_back(
+          MIB.buildInstr(AArch64::G_TRN2, {VT},
+                         {OpLHS, getValue(Entry.RHSID, V1, V2, Vals)})
+              .getReg(0));
+      break;
+    }
+  }
+  assert(Vals.size() == Entries.size());
+  MRI.replaceRegWith(MI.getOperand(0).getReg(), Vals.back());
+  MI.eraseFromParent();
 }
 
 /// Match a vector G_ASHR or G_LSHR with a valid immediate shift.
@@ -854,6 +1020,70 @@ void applyBuildVectorToDup(MachineInstr &MI, Register Src,
   B.setInstrAndDebugLoc(MI);
   B.buildInstr(TargetOpcode::G_SPLAT_VECTOR, {MI.getOperand(0).getReg()},
                {Src});
+  MI.eraseFromParent();
+}
+
+bool matchBuildVectorToHalfDup(MachineInstr &MI,
+                               std::pair<Register, Register> &Srcs,
+                               MachineRegisterInfo &MRI) {
+  assert(MI.getOpcode() == TargetOpcode::G_BUILD_VECTOR);
+  LLT Ty = MRI.getType(MI.getOperand(0).getReg());
+  if (Ty.getSizeInBits() != 128 || isConstantOrConstantVector(MI, MRI))
+    return false;
+
+  // Later, during selection, we'll try to match imported patterns using
+  // immAllOnesV and immAllZerosV. These require G_BUILD_VECTOR. Don't lower
+  // G_BUILD_VECTORs which could match those patterns.
+  if (isBuildVectorAllZeros(MI, MRI) || isBuildVectorAllOnes(MI, MRI))
+    return false;
+
+  // Find buildvector which always uses the same register or undef in the first
+  // and second halves of the register.
+  Register Reg1;
+  Register Reg2;
+  unsigned NumOps = MI.getNumOperands() - 1;
+  if (NumOps <= 2 || NumOps % 2 != 0)
+    return false;
+
+  unsigned NumNonUndef1 = 0, NumNonUndef2 = 0;
+  for (unsigned I = 0; I < NumOps / 2; I++) {
+    Register Src1 = MI.getOperand(I + 1).getReg();
+    if (!getOpcodeDef<GImplicitDef>(Src1, MRI)) {
+      if (!Reg1)
+        Reg1 = Src1;
+      else if (Src1 != Reg1)
+        return false;
+      NumNonUndef1++;
+    }
+
+    Register Src2 = MI.getOperand(NumOps / 2 + I + 1).getReg();
+    if (!getOpcodeDef<GImplicitDef>(Src2, MRI)) {
+      if (!Reg2)
+        Reg2 = Src2;
+      else if (Src2 != Reg2)
+        return false;
+      NumNonUndef2++;
+    }
+  }
+
+  Srcs = {Reg1, Reg2};
+  return NumNonUndef1 >= 1 && NumNonUndef2 >= 1 &&
+         NumNonUndef1 + NumNonUndef2 >= 3 && Reg1 != Reg2;
+}
+
+void applyBuildVectorToHalfDup(MachineInstr &MI,
+                               std::pair<Register, Register> &Srcs,
+                               MachineRegisterInfo &MRI, MachineIRBuilder &B) {
+  B.setInstrAndDebugLoc(MI);
+  LLT Ty = MRI.getType(MI.getOperand(0).getReg());
+  LLT HalfTy = Ty.divide(2);
+  auto D1 = Srcs.first
+                ? B.buildInstr(AArch64::G_SPLAT_VECTOR, {HalfTy}, {Srcs.first})
+                : B.buildUndef(HalfTy);
+  auto D2 = Srcs.second
+                ? B.buildInstr(AArch64::G_SPLAT_VECTOR, {HalfTy}, {Srcs.second})
+                : B.buildUndef(HalfTy);
+  B.buildConcatVectors(MI.getOperand(0), {D1.getReg(0), D2.getReg(0)});
   MI.eraseFromParent();
 }
 
@@ -1256,29 +1486,31 @@ void applyUnmergeExtToUnmerge(MachineInstr &MI, MachineRegisterInfo &MRI,
   Observer.changedInstr(MI);
 }
 
-// Match mul({z/s}ext , {z/s}ext) => {u/s}mull OR
-// Match v2s64 mul instructions, which will then be scalarised later on
-// Doing these two matches in one function to ensure that the order of matching
-// will always be the same.
-// Try lowering MUL to MULL before trying to scalarize if needed.
-bool matchMulv2s64(MachineInstr &MI, MachineRegisterInfo &MRI) {
-  // Get the instructions that defined the source operand
-  LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
-  return DstTy == LLT::fixed_vector(2, 64);
-}
-
-void applyMulv2s64(MachineInstr &MI, MachineRegisterInfo &MRI,
-                   MachineIRBuilder &B, GISelChangeObserver &Observer) {
-  assert(MI.getOpcode() == TargetOpcode::G_MUL &&
-         "Expected a G_MUL instruction");
-
-  // Get the instructions that defined the source operand
-  LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
-  assert(DstTy == LLT::fixed_vector(2, 64) && "Expected v2s64 Mul");
-  LegalizerHelper Helper(*MI.getMF(), Observer, B);
-  Helper.fewerElementsVector(
-      MI, 0,
-      DstTy.changeElementCount(DstTy.getElementCount().divideCoefficientBy(2)));
+/// \returns true if \p MaskReg is a 128-bit constant vector whose low lanes are
+/// all ones up to \p KeptBits bits, and whose other lanes are all zeros.
+static bool isVectorLowLaneMask(Register MaskReg, unsigned KeptBits,
+                                const MachineRegisterInfo &MRI) {
+  LLT Ty = MRI.getType(MaskReg);
+  if (!Ty.isFixedVector() || Ty.getSizeInBits() != 128)
+    return false;
+  auto *Mask = getOpcodeDef<GBuildVector>(MaskReg, MRI);
+  if (!Mask)
+    return false;
+  unsigned EltBits = Ty.getScalarSizeInBits();
+  // The kept bits must be whole lanes.
+  if (KeptBits % EltBits)
+    return false;
+  unsigned NumKept = KeptBits / EltBits;
+  for (unsigned I = 0, E = Ty.getNumElements(); I != E; ++I) {
+    auto C = getIConstantVRegValWithLookThrough(Mask->getSourceReg(I), MRI);
+    if (!C)
+      return false;
+    // Only the low EltBits of each element matter.
+    APInt V = C->Value.zextOrTrunc(EltBits);
+    if (I < NumKept ? !V.isAllOnes() : !V.isZero())
+      return false;
+  }
+  return true;
 }
 
 class AArch64PostLegalizerLoweringImpl : public Combiner {

@@ -14,7 +14,6 @@
 #include "Function.h"
 #include "InitMap.h"
 #include "Integral.h"
-#include "InterpBlock.h"
 #include "MemberPointer.h"
 #include "PrimType.h"
 #include "Record.h"
@@ -35,9 +34,7 @@ static bool validType(QualType T) {
          !T->isIncompleteType();
 }
 
-Pointer::Pointer(Block *Pointee)
-    : Pointer(Pointee, Pointee->getMetadataSize(), Pointee->getMetadataSize()) {
-}
+Pointer::Pointer(Block *Pointee) : Pointer(Pointee, 0, 0) {}
 
 Pointer::Pointer(Block *Pointee, uint64_t BaseAndOffset)
     : Pointer(Pointee, BaseAndOffset, BaseAndOffset) {}
@@ -46,7 +43,6 @@ Pointer::Pointer(Block *Pointee, unsigned Base, uint64_t Offset)
     : Offset(Offset), StorageKind(Storage::Block) {
   assert(Pointee);
   assert(Base % alignof(void *) == 0 && "wrong base");
-  assert(Base >= Pointee->getMetadataSize());
 
   BS = {Pointee, Base, nullptr, nullptr};
   Pointee->addPointer(this);
@@ -731,12 +727,11 @@ bool PtrView::isElementInitialized(unsigned Index) const {
   const Descriptor *Desc = getFieldDesc();
   assert(Desc);
 
-  if (Pointee->isStatic() && Base == 0)
-    return true;
-
-  if (isRoot() && Base == sizeof(GlobalInlineDescriptor) && Offset == Base) {
-    const auto &GD = Pointee->getBlockDesc<GlobalInlineDescriptor>();
-    return GD.InitState == GlobalInitState::Initialized;
+  if (Offset == 0) {
+    if (Pointee->isGlobal()) {
+      const auto &GD = Pointee->getBlockDesc<GlobalInlineDescriptor>();
+      return GD.InitState == GlobalInitState::Initialized;
+    }
   }
 
   if (Desc->isPrimitiveArray()) {
@@ -766,10 +761,17 @@ bool Pointer::isElementAlive(unsigned Index) const {
 }
 
 Lifetime PtrView::getLifetime() const {
-  if (Base < sizeof(InlineDescriptor))
+  if (Offset == 0) {
+    if (Pointee->isLocal()) {
+      auto &LD = Pointee->getBlockDesc<LocalInlineDescriptor>();
+      return LD.getLifetime();
+    }
     return Lifetime::Started;
+  }
 
-  if (inArray() && !isArrayRoot()) {
+  const Descriptor *Desc = getFieldDesc();
+  assert(Desc);
+  if (Offset != Base && Desc->isPrimitiveArray()) {
     InitMapPtr &IM = getInitMap();
 
     if (!IM.hasInitMap()) {
@@ -781,16 +783,22 @@ Lifetime PtrView::getLifetime() const {
     return IM->isElementAlive(getIndex()) ? Lifetime::Started : Lifetime::Ended;
   }
 
-  return getInlineDesc()->LifeState;
+  return getDescriptor(Offset)->LifeState;
 }
 
 void PtrView::setLifeState(Lifetime L) const {
-  if (Base < sizeof(InlineDescriptor))
+  if (Offset == 0) {
+    if (Pointee->isLocal()) {
+      auto &LD = Pointee->getBlockDesc<LocalInlineDescriptor>();
+      LD.setLifetime(L);
+    }
     return;
+  }
 
-  if (inArray() && !isArrayRoot()) {
+  const Descriptor *Desc = getFieldDesc();
+  assert(Desc);
+  if (Offset != Base && Desc->isPrimitiveArray()) {
     assert(L == Lifetime::Started || L == Lifetime::Ended);
-    const Descriptor *Desc = getFieldDesc();
     InitMapPtr &IM = getInitMap();
     if (!IM.hasInitMap())
       IM.setInitMap(new InitMap(Desc->getNumElems(), IM.allInitialized()));
@@ -803,48 +811,38 @@ void PtrView::setLifeState(Lifetime L) const {
     return;
   }
 
-  getInlineDesc()->LifeState = L;
+  getDescriptor(Offset)->LifeState = L;
 }
 
 void PtrView::initialize() const {
-  // FIXME: This happens when the control flow jumps right into a scope, e.g. in
-  // switch_into_init_stmt in constant-expression-cxx2a.cpp. I.e. we have never
-  // initialized the scope via an InitScope op.
-  if (LLVM_UNLIKELY(!Pointee->isInitialized()))
-    Pointee->invokeCtor();
-
-  if (isRoot() && Base == sizeof(GlobalInlineDescriptor) && Offset == Base) {
-    auto &GD = Pointee->getBlockDesc<GlobalInlineDescriptor>();
-    GD.InitState = GlobalInitState::Initialized;
+  if (Offset == 0) {
+    if (Pointee->isGlobal()) {
+      auto &GD = Pointee->getBlockDesc<GlobalInlineDescriptor>();
+      GD.InitState = GlobalInitState::Initialized;
+    } else if (Pointee->isLocal()) {
+      auto &LD = Pointee->getBlockDesc<LocalInlineDescriptor>();
+      LD.IsInitialized = true;
+      LD.setLifetime(Lifetime::Started);
+    }
     return;
   }
 
   const Descriptor *Desc = getFieldDesc();
   assert(Desc);
-  if (Desc->isPrimitiveArray()) {
+  if (Offset != Base && Desc->isPrimitiveArray()) {
     if (Desc->getNumElems() != 0)
       initializeElement(getIndex());
     return;
   }
 
   // Field has its bit in an inline descriptor.
-  assert(Base != 0 && "Only composite fields can be initialised");
-  getInlineDesc()->IsInitialized = true;
-  getInlineDesc()->LifeState = Lifetime::Started;
+  assert(Offset != 0 && "Only composite fields can be initialised");
+  getDescriptor(Offset)->IsInitialized = true;
+  getDescriptor(Offset)->LifeState = Lifetime::Started;
 }
 
 void PtrView::initializeElement(unsigned Index) const {
-  // Primitive global arrays don't have an initmap.
-  if (Pointee->isStatic() && Base == 0)
-    return;
-
   assert(Index < getFieldDesc()->getNumElems());
-
-  // FIXME: This happens when the control flow jumps right into a scope, e.g. in
-  // switch_into_init_stmt in constant-expression-cxx2a.cpp. I.e. we have never
-  // initialized the scope via an InitScope op.
-  if (LLVM_UNLIKELY(!Pointee->isInitialized()))
-    Pointee->invokeCtor();
 
   InitMapPtr &IM = getInitMap();
   if (IM.allInitialized())
@@ -871,13 +869,8 @@ bool PtrView::allElementsInitialized() const {
   assert(getFieldDesc()->isPrimitiveArray());
   assert(isArrayRoot());
 
-  if (Pointee->isStatic() && Base == 0)
-    return true;
-
-  if (isRoot() && Base == sizeof(GlobalInlineDescriptor) && Offset == Base) {
-    const auto &GD = Pointee->getBlockDesc<GlobalInlineDescriptor>();
-    return GD.InitState == GlobalInitState::Initialized;
-  }
+  if (Offset == 0)
+    return isInitialized();
 
   InitMapPtr IM = getInitMap();
   return IM.allInitialized();
@@ -887,11 +880,8 @@ bool Pointer::allElementsAlive() const {
   assert(getFieldDesc()->isPrimitiveArray());
   assert(isArrayRoot());
 
-  if (isStatic() && BS.Base == 0)
-    return true;
-
-  if (isRoot() && BS.Base == sizeof(GlobalInlineDescriptor) &&
-      Offset == BS.Base) {
+  if (Offset == 0) {
+    assert(block()->isGlobal());
     const auto &GD = block()->getBlockDesc<GlobalInlineDescriptor>();
     return GD.InitState == GlobalInitState::Initialized;
   }
@@ -901,10 +891,7 @@ bool Pointer::allElementsAlive() const {
 }
 
 void PtrView::activate() const {
-  // Field has its bit in an inline descriptor.
-  assert(Base != 0 && "Only composite fields can be activated");
-
-  if (isRoot() && Base == sizeof(GlobalInlineDescriptor))
+  if (isRoot())
     return;
   if (!getInlineDesc()->InUnion)
     return;
@@ -1142,7 +1129,6 @@ static bool toRValue(const Context &Ctx, QualType Ty, PtrView Ptr, APValue &R) {
     const auto *Record = Ptr.getRecord();
     assert(Record && "Missing record descriptor");
 
-    bool Ok = true;
     if (RT->getDecl()->isUnion()) {
       const FieldDecl *ActiveField = nullptr;
       APValue Value;
@@ -1155,50 +1141,56 @@ static bool toRValue(const Context &Ctx, QualType Ty, PtrView Ptr, APValue &R) {
                         Value = FP.deref<T>().toAPValue(ASTCtx));
           } else {
             QualType FieldTy = F.Decl->getType();
-            Ok &= toRValue(Ctx, FieldTy, FP, Value);
+            if (!toRValue(Ctx, FieldTy, FP, Value))
+              return false;
           }
           ActiveField = FP.getFieldDesc()->asFieldDecl();
           break;
         }
       }
       R = APValue(ActiveField, Value);
-    } else {
-      unsigned NF = Record->getNumFields();
-      unsigned NB = Record->getNumBases();
-      unsigned NV = Ptr.isBaseClass() ? 0 : Record->getNumVirtualBases();
+      return true;
+    }
 
-      R = APValue(APValue::UninitStruct(), NB, NF, NV);
+    // Non-union records.
+    unsigned NF = Record->getNumFields();
+    unsigned NB = Record->getNumBases();
+    unsigned NV = Ptr.isBaseClass() ? 0 : Record->getNumVirtualBases();
 
-      for (unsigned I = 0; I != NF; ++I) {
-        const Record::Field *FD = Record->getField(I);
-        const Descriptor *Desc = FD->Desc;
-        PtrView FP = Ptr.atField(FD->Offset);
-        APValue &Value = R.getStructField(I);
-        if (Desc->isPrimitive()) {
-          TYPE_SWITCH(Desc->getPrimType(),
-                      Value = FP.deref<T>().toAPValue(ASTCtx));
-        } else {
-          QualType FieldTy = FD->Decl->getType();
-          Ok &= toRValue(Ctx, FieldTy, FP, Value);
-        }
-      }
+    R = APValue(APValue::UninitStruct(), NB, NF, NV);
 
-      for (unsigned I = 0; I != NB; ++I) {
-        const Record::Base *BD = Record->getBase(I);
-        QualType BaseTy = Ctx.getASTContext().getCanonicalTagType(BD->Decl);
-        PtrView BP = Ptr.atField(BD->Offset);
-        Ok &= toRValue(Ctx, BaseTy, BP, R.getStructBase(I));
-      }
-
-      for (unsigned I = 0; I != NV; ++I) {
-        const Record::Base *VD = Record->getVirtualBase(I);
-        assert(VD);
-        QualType VirtBaseTy = Ctx.getASTContext().getCanonicalTagType(VD->Decl);
-        PtrView VP = Ptr.atField(VD->Offset);
-        Ok &= toRValue(Ctx, VirtBaseTy, VP, R.getStructVirtualBase(I));
+    for (unsigned I = 0; I != NF; ++I) {
+      const Record::Field *FD = Record->getField(I);
+      const Descriptor *Desc = FD->Desc;
+      PtrView FP = Ptr.atField(FD->Offset);
+      APValue &Value = R.getStructField(I);
+      if (Desc->isPrimitive()) {
+        TYPE_SWITCH(Desc->getPrimType(),
+                    Value = FP.deref<T>().toAPValue(ASTCtx));
+      } else {
+        QualType FieldTy = FD->Decl->getType();
+        if (!toRValue(Ctx, FieldTy, FP, Value))
+          return false;
       }
     }
-    return Ok;
+
+    for (unsigned I = 0; I != NB; ++I) {
+      const Record::Base *BD = Record->getBase(I);
+      QualType BaseTy = Ctx.getASTContext().getCanonicalTagType(BD->Decl);
+      PtrView BP = Ptr.atField(BD->Offset);
+      if (!toRValue(Ctx, BaseTy, BP, R.getStructBase(I)))
+        return false;
+    }
+
+    for (unsigned I = 0; I != NV; ++I) {
+      const Record::Base *VD = Record->getVirtualBase(I);
+      assert(VD);
+      QualType VirtBaseTy = Ctx.getASTContext().getCanonicalTagType(VD->Decl);
+      PtrView VP = Ptr.atField(VD->Offset);
+      if (!toRValue(Ctx, VirtBaseTy, VP, R.getStructVirtualBase(I)))
+        return false;
+    }
+    return true;
   }
 
   if (Ty->isIncompleteArrayType()) {
@@ -1207,23 +1199,23 @@ static bool toRValue(const Context &Ctx, QualType Ty, PtrView Ptr, APValue &R) {
   }
 
   if (const auto *AT = Ty->getAsArrayTypeUnsafe()) {
-    if (!FieldDesc->isArray())
+    if (!FieldDesc->isArray() || FieldDesc->isUnknownSizeArray())
       return false;
     const size_t NumElems = Ptr.getNumElems();
     QualType ElemTy = AT->getElementType();
     R = APValue(APValue::UninitArray{}, NumElems, NumElems);
 
-    bool Ok = true;
     OptPrimType ElemT = Ctx.classify(ElemTy);
     for (unsigned I = 0; I != NumElems; ++I) {
       APValue &Slot = R.getArrayInitializedElt(I);
       if (ElemT) {
         TYPE_SWITCH(*ElemT, Slot = Ptr.elem<T>(I).toAPValue(ASTCtx));
       } else {
-        Ok &= toRValue(Ctx, ElemTy, Ptr.atIndex(I).narrow(), Slot);
+        if (!toRValue(Ctx, ElemTy, Ptr.atIndex(I).narrow(), Slot))
+          return false;
       }
     }
-    return Ok;
+    return true;
   }
 
   // Complex types.
@@ -1415,7 +1407,7 @@ OpaquePointer::computeLayoutOffset(const ASTContext &ASTCtx) const {
   for (const PointerPathEntry &Entry : path()) {
     switch (Entry.Kind) {
     case PointerPathEntry::Base: {
-      const CXXRecordDecl *RD = CurType->getAsCXXRecordDecl();
+      const CXXRecordDecl *RD = CurType->castAsCXXRecordDecl();
       if (!ASTContext::hasLayout(RD))
         return std::nullopt;
 

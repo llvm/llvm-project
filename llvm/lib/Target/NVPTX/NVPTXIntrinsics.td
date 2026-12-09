@@ -531,19 +531,24 @@ class CpAsyncBulkStr<bits<2> mc, bit ch, bit mask = 0, bit is_relaxed = 0,
 }
 
 multiclass CP_ASYNC_BULK_S2G_INTR<bit has_ch> {
-  def "" : NVPTXInst<(outs), (ins ADDR:$dst, ADDR:$src, B32:$size, B64:$ch),
-      !if(has_ch,
-          CpAsyncBulkStr<0, 1>.S2G # " [$dst], [$src], $size, $ch;",
-          CpAsyncBulkStr<0, 0>.S2G # " [$dst], [$src], $size;"),
-      [(int_nvvm_cp_async_bulk_shared_cta_to_global addr:$dst, addr:$src, i32:$size, i64:$ch, !if(has_ch, -1, 0))]>,
-      Requires<[PTX80, SM90]>;
+  defvar intr = int_nvvm_cp_async_bulk_shared_cta_to_global;
+  defvar intr_bm = int_nvvm_cp_async_bulk_shared_cta_to_global_bytemask;
 
-  def _BM : NVPTXInst<(outs), (ins ADDR:$dst, ADDR:$src, B32:$size, B64:$ch, B16:$mask),
-      !if(has_ch,
-          CpAsyncBulkStr<0, 1, 1>.S2G # " [$dst], [$src], $size, $ch, $mask;",
-          CpAsyncBulkStr<0, 0, 1>.S2G # " [$dst], [$src], $size, $mask;"),
-      [(int_nvvm_cp_async_bulk_shared_cta_to_global_bytemask addr:$dst, addr:$src, i32:$size, i64:$ch, !if(has_ch, -1, 0), i16:$mask)]>,
-      Requires<[SM100]>;
+  defvar ins_dag = !con((ins ADDR:$dst, ADDR:$src, B32:$size),
+                        !if(has_ch, (ins B64:$ch), (ins)));
+  defvar ins_dag_bm = !con(ins_dag, (ins B16:$mask));
+  
+  defvar common_arg_asm = " [$dst], [$src], $size" # !if(has_ch, ", $ch", "");
+  defvar asm = CpAsyncBulkStr<0, has_ch>.S2G # common_arg_asm # ";";
+  defvar asm_bm = CpAsyncBulkStr<0, has_ch, 1>.S2G # common_arg_asm # ", $mask;";
+  
+  defvar pattern = !con((intr addr:$dst, addr:$src, i32:$size),
+                        !if(has_ch, (intr i64:$ch, -1), (intr (i64 srcvalue), 0)));
+  defvar pattern_bm = !setdagop(!con(pattern, (intr i16:$mask)), intr_bm);
+
+  def "" : NVPTXInst<(outs), ins_dag, asm, [pattern]>, Requires<[PTX80, SM90]>;
+
+  def _BM : NVPTXInst<(outs), ins_dag_bm, asm_bm, [pattern_bm]>, Requires<[SM100]>;
 }
 defm CP_ASYNC_BULK_S2G    : CP_ASYNC_BULK_S2G_INTR<has_ch = 0>;
 defm CP_ASYNC_BULK_S2G_CH : CP_ASYNC_BULK_S2G_INTR<has_ch = 1>;
@@ -567,66 +572,71 @@ def MemScopeFlags : Operand<i32> {
 // Matches flag_scope values 0-3 (cta/cluster/gpu/sys) for relaxed memory ordering semantics.
 def async_bulk_scope_imm : TImmLeaf<i32, [{ return Imm >= 0 && Imm <= 3; }]>;
 
-multiclass CP_ASYNC_BULK_G2S_INTR<bit has_ch, bit is_relaxed,
-                                  list<Predicate> preds = [hasCpAsyncBulkClusterSupport]> {
+multiclass CP_ASYNC_BULK_G2S_INTR<bit has_mc, bit has_ch, bit is_relaxed> {
+  defvar preds = !if(is_relaxed,
+                     [hasCpAsyncBulkRelaxedSupport],
+                     [hasCpAsyncBulkClusterSupport]);
+
   defvar Intr =
     !cast<Intrinsic>("int_nvvm_cp_async_bulk_global_to_shared_cluster" #
                      !if(is_relaxed, "_relaxed", ""));
 
-  defvar asm_nomc = CpAsyncBulkStr<0, has_ch, 0, is_relaxed>.G2S;
-  defvar asm_mc16 = CpAsyncBulkStr<1, has_ch, 0, is_relaxed>.G2S;
-  defvar asm_mc32 = CpAsyncBulkStr<2, has_ch, 0, is_relaxed>.G2S;
+  defvar asm_mc16 = CpAsyncBulkStr<!if(has_mc, 1, 0), has_ch, 0, is_relaxed>.G2S;
+  defvar asm_mc32 = CpAsyncBulkStr<!if(has_mc, 2, 0), has_ch, 0, is_relaxed>.G2S;
 
   // Relaxed form carries the extra flag_scope operand.
   defvar ins_tail = !if(is_relaxed,
       (ins MemScopeFlags:$flag_scope, TMAValidateDataFlags:$flag_valid_pattern),
       (ins TMAValidateDataFlags:$flag_valid_pattern));
-  defvar ins_i16 = !con((ins ADDR:$dst, ADDR:$mbar, ADDR:$src, B32:$size,
-                         B16:$mask, B64:$ch), ins_tail);
-  defvar ins_i32 = !con((ins ADDR:$dst, ADDR:$mbar, ADDR:$src, B32:$size,
-                         B32:$mask, B64:$ch), ins_tail);
+  defvar ins_i16 = !con((ins ADDR:$dst, ADDR:$mbar, ADDR:$src, B32:$size),
+                        !if(has_mc, (ins B16:$mask), (ins)),
+                        !if(has_ch, (ins B64:$ch), (ins)), ins_tail);
+  defvar ins_i32 = !con((ins ADDR:$dst, ADDR:$mbar, ADDR:$src, B32:$size),
+                        !if(has_mc, (ins B32:$mask), (ins)),
+                        !if(has_ch, (ins B64:$ch), (ins)), ins_tail);
 
   // Relaxed form carries the extra flag_scope operand.
   defvar p_tail = !if(is_relaxed,
       (Intr async_bulk_scope_imm:$flag_scope, tma_validate_data_imm:$flag_valid_pattern),
       (Intr tma_validate_data_imm:$flag_valid_pattern));
-  defvar p_no_mc16 = !con((Intr addr:$dst, addr:$mbar, addr:$src, i32:$size,
-      i16:$mask, i64:$ch, 0, !if(has_ch, -1, 0)), p_tail);
-  defvar p_mc16    = !con((Intr addr:$dst, addr:$mbar, addr:$src, i32:$size,
-      i16:$mask, i64:$ch, -1, !if(has_ch, -1, 0)), p_tail);
-  defvar p_no_mc32 = !con((Intr addr:$dst, addr:$mbar, addr:$src, i32:$size,
-      i32:$mask, i64:$ch, 0, !if(has_ch, -1, 0)), p_tail);
-  defvar p_mc32    = !con((Intr addr:$dst, addr:$mbar, addr:$src, i32:$size,
-      i32:$mask, i64:$ch, -1, !if(has_ch, -1, 0)), p_tail);
+  defvar p_mc16 = !con((Intr addr:$dst, addr:$mbar, addr:$src, i32:$size),
+                       !if(has_mc, (Intr i16:$mask), (Intr (i16 srcvalue))),
+                       !if(has_ch, (Intr i64:$ch), (Intr (i64 srcvalue))),
+                       (Intr !if(has_mc, -1, 0), !if(has_ch, -1, 0)), p_tail);
+  defvar p_mc32 = !con((Intr addr:$dst, addr:$mbar, addr:$src, i32:$size),
+                       !if(has_mc, (Intr i32:$mask), (Intr (i32 srcvalue))),
+                       !if(has_ch, (Intr i64:$ch), (Intr (i64 srcvalue))),
+                       (Intr !if(has_mc, -1, 0), !if(has_ch, -1, 0)), p_tail);
 
+  defvar args_mc = !if(has_mc, ", $mask", "");
   defvar args_ch = !if(has_ch, ", $ch", "");
 
   // 16-bit multicast mask variants
-  def "" : NVPTXInst<(outs), ins_i16,
-      asm_nomc # " [$dst], [$src], $size, [$mbar]" # args_ch # ";",
-      [p_no_mc16]>, Requires<preds>;
-  def _MC : NVPTXInst<(outs), ins_i16,
-      asm_mc16 # " [$dst], [$src], $size, [$mbar], $mask" # args_ch # ";",
+  def _MC16 : NVPTXInst<(outs), ins_i16,
+      asm_mc16 # " [$dst], [$src], $size, [$mbar]" # args_mc # args_ch # ";",
       [p_mc16]>, Requires<preds>;
 
   // 32-bit multicast mask variants
   let Predicates = [hasRubinFamilySupport] in {
-    def _NO_MC32 : NVPTXInst<(outs), ins_i32,
-        asm_nomc # " [$dst], [$src], $size, [$mbar]" # args_ch # ";",
-        [p_no_mc32]>;
     def _MC32 : NVPTXInst<(outs), ins_i32,
-        asm_mc32 # " [$dst], [$src], $size, [$mbar], $mask" # args_ch # ";",
+        asm_mc32 # " [$dst], [$src], $size, [$mbar]" # args_mc # args_ch # ";",
         [p_mc32]>;
   }
 }
+defm CP_ASYNC_BULK_G2S_NO            : CP_ASYNC_BULK_G2S_INTR</*has_mc=*/0, /*has_ch=*/0, /*is_relaxed=*/0>;
+defm CP_ASYNC_BULK_G2S_CH_NO         : CP_ASYNC_BULK_G2S_INTR</*has_mc=*/0, /*has_ch=*/1, /*is_relaxed=*/0>;
+defm CP_ASYNC_BULK_G2S_RELAXED_NO    : CP_ASYNC_BULK_G2S_INTR</*has_mc=*/0, /*has_ch=*/0, /*is_relaxed=*/1>;
+defm CP_ASYNC_BULK_G2S_RELAXED_CH_NO : CP_ASYNC_BULK_G2S_INTR</*has_mc=*/0, /*has_ch=*/1, /*is_relaxed=*/1>;
+defm CP_ASYNC_BULK_G2S               : CP_ASYNC_BULK_G2S_INTR</*has_mc=*/1, /*has_ch=*/0, /*is_relaxed=*/0>;
+defm CP_ASYNC_BULK_G2S_CH            : CP_ASYNC_BULK_G2S_INTR</*has_mc=*/1, /*has_ch=*/1, /*is_relaxed=*/0>;
+defm CP_ASYNC_BULK_G2S_RELAXED       : CP_ASYNC_BULK_G2S_INTR</*has_mc=*/1, /*has_ch=*/0, /*is_relaxed=*/1>;
+defm CP_ASYNC_BULK_G2S_RELAXED_CH    : CP_ASYNC_BULK_G2S_INTR</*has_mc=*/1, /*has_ch=*/1, /*is_relaxed=*/1>;
 
-defm CP_ASYNC_BULK_G2S            : CP_ASYNC_BULK_G2S_INTR</*has_ch=*/0, /*is_relaxed=*/0>;
-defm CP_ASYNC_BULK_G2S_CH         : CP_ASYNC_BULK_G2S_INTR</*has_ch=*/1, /*is_relaxed=*/0>;
-defm CP_ASYNC_BULK_G2S_RELAXED    : CP_ASYNC_BULK_G2S_INTR</*has_ch=*/0, /*is_relaxed=*/1, [hasCpAsyncBulkRelaxedSupport]>;
-defm CP_ASYNC_BULK_G2S_RELAXED_CH : CP_ASYNC_BULK_G2S_INTR</*has_ch=*/1, /*is_relaxed=*/1, [hasCpAsyncBulkRelaxedSupport]>;
+multiclass CP_ASYNC_BULK_G2S_CTA_INTR<bit has_ch, bit is_relaxed> {
+  defvar preds = !if(is_relaxed,
+                     [hasCpAsyncBulkRelaxedSupport],
+                     [hasCpAsyncBulkCTASupport]);
 
-multiclass CP_ASYNC_BULK_G2S_CTA_INTR<bit has_ch, bit is_relaxed,
-                                      list<Predicate> preds = [hasCpAsyncBulkCTASupport]> {
   defvar Intr =
     !cast<Intrinsic>("int_nvvm_cp_async_bulk_global_to_shared_cta" #
                      !if(is_relaxed, "_relaxed", ""));
@@ -639,20 +649,22 @@ multiclass CP_ASYNC_BULK_G2S_CTA_INTR<bit has_ch, bit is_relaxed,
       (ins MemScopeFlags:$flag_scope, TMAValidateDataFlags:$flag_valid_pattern),
       (ins TMAValidateDataFlags:$flag_valid_pattern));
 
-  defvar ins_dag = !con((ins ADDR:$dst, ADDR:$mbar, ADDR:$src, B32:$size,
-                          B64:$ch), ins_tail);
-  defvar ins_oob_dag   = !con((ins ADDR:$dst, ADDR:$mbar, ADDR:$src, B32:$size,
-                           B32:$ibl, B32:$ibr, B64:$ch), ins_tail);
+  defvar ins_dag = !con((ins ADDR:$dst, ADDR:$mbar, ADDR:$src, B32:$size),
+                        !if(has_ch, (ins B64:$ch), (ins)), ins_tail);
+  defvar ins_oob_dag = !con((ins ADDR:$dst, ADDR:$mbar, ADDR:$src, B32:$size, B32:$ibl, B32:$ibr),
+                            !if(has_ch, (ins B64:$ch), (ins)), ins_tail);
 
   // flag_ch/flag_oob are matched with bare constants (0 = false, -1 = true);
   // flag_valid_pattern must be forwarded, hence the bindable TImmLeaf.
   defvar p_tail = !if(is_relaxed,
       (Intr async_bulk_scope_imm:$flag_scope, tma_validate_data_imm:$flag_valid_pattern),
       (Intr tma_validate_data_imm:$flag_valid_pattern));
-  defvar p     = !con((Intr addr:$dst, addr:$mbar, addr:$src, i32:$size,
-      (i32 srcvalue), (i32 srcvalue), i64:$ch, !if(has_ch, -1, 0), 0), p_tail);
-  defvar p_oob = !con((Intr addr:$dst, addr:$mbar, addr:$src, i32:$size,
-      i32:$ibl, i32:$ibr, i64:$ch, !if(has_ch, -1, 0), -1), p_tail);
+  defvar p = !con((Intr addr:$dst, addr:$mbar, addr:$src, i32:$size, (i32 srcvalue), (i32 srcvalue)),
+                  !if(has_ch, (Intr i64:$ch, -1), (Intr (i64 srcvalue), 0)),
+                  (Intr 0), p_tail);
+  defvar p_oob = !con((Intr addr:$dst, addr:$mbar, addr:$src, i32:$size, i32:$ibl, i32:$ibr),
+                      !if(has_ch, (Intr i64:$ch, -1), (Intr (i64 srcvalue), 0)),
+                      (Intr -1), p_tail);
 
   defvar args_ch = !if(has_ch, ", $ch", "");
 
@@ -667,8 +679,8 @@ multiclass CP_ASYNC_BULK_G2S_CTA_INTR<bit has_ch, bit is_relaxed,
 
 defm CP_ASYNC_BULK_G2S_CTA            : CP_ASYNC_BULK_G2S_CTA_INTR</*has_ch=*/0, /*is_relaxed=*/0>;
 defm CP_ASYNC_BULK_G2S_CTA_CH         : CP_ASYNC_BULK_G2S_CTA_INTR</*has_ch=*/1, /*is_relaxed=*/0>;
-defm CP_ASYNC_BULK_G2S_CTA_RELAXED    : CP_ASYNC_BULK_G2S_CTA_INTR</*has_ch=*/0, /*is_relaxed=*/1, [hasCpAsyncBulkRelaxedSupport]>;
-defm CP_ASYNC_BULK_G2S_CTA_RELAXED_CH : CP_ASYNC_BULK_G2S_CTA_INTR</*has_ch=*/1, /*is_relaxed=*/1, [hasCpAsyncBulkRelaxedSupport]>;
+defm CP_ASYNC_BULK_G2S_CTA_RELAXED    : CP_ASYNC_BULK_G2S_CTA_INTR</*has_ch=*/0, /*is_relaxed=*/1>;
+defm CP_ASYNC_BULK_G2S_CTA_RELAXED_CH : CP_ASYNC_BULK_G2S_CTA_INTR</*has_ch=*/1, /*is_relaxed=*/1>;
 
 def CP_ASYNC_BULK_CTA_TO_CLUSTER : NVPTXInst<(outs),
   (ins ADDR:$dst, ADDR:$mbar, ADDR:$src, B32:$size),
@@ -677,12 +689,19 @@ def CP_ASYNC_BULK_CTA_TO_CLUSTER : NVPTXInst<(outs),
   Requires<[PTX80, SM90]>;
 
 multiclass CP_ASYNC_BULK_PREFETCH_INTR<bit has_ch> {
-  def "" : NVPTXInst<(outs), (ins ADDR:$src, B32:$size, B64:$ch),
-      !if(has_ch,
-          "cp.async.bulk.prefetch.L2.global.L2::cache_hint" # " [$src], $size, $ch;",
-          "cp.async.bulk.prefetch.L2.global" # " [$src], $size;"),
-      [(int_nvvm_cp_async_bulk_prefetch_L2 addr:$src, i32:$size, i64:$ch, !if(has_ch, -1, 0))]>,
-      Requires<[PTX80, SM90]>;
+  defvar Intr = int_nvvm_cp_async_bulk_prefetch_L2;
+  
+  defvar ins_dag = !con((ins ADDR:$src, B32:$size), !if(has_ch, (ins B64:$ch), (ins)));
+  
+  defvar asm = "cp.async.bulk.prefetch.L2.global" 
+               # !if(has_ch, ".L2::cache_hint", "")
+               # " [$src], $size"
+               # !if(has_ch, ", $ch", "")
+               # ";";
+  
+  defvar pattern = !con((Intr addr:$src, i32:$size), !if(has_ch, (Intr i64:$ch, -1), (Intr (i64 srcvalue), 0)));
+  
+  def "" : NVPTXInst<(outs), ins_dag, asm, [pattern]>, Requires<[PTX80, SM90]>;
 }
 defm CP_ASYNC_BULK_PREFETCH    : CP_ASYNC_BULK_PREFETCH_INTR<has_ch = 0>;
 defm CP_ASYNC_BULK_PREFETCH_CH : CP_ASYNC_BULK_PREFETCH_INTR<has_ch = 1>;
@@ -1353,14 +1372,17 @@ multiclass TMA_TENSOR_PREFETCH_INTR<int dim, string mode,
   defvar intr = !cast<Intrinsic>(
                   "int_nvvm_cp_async_bulk_tensor_prefetch_" # intr_suffix);
 
-  defvar ins_dag  = !con((ins  B64:$tmap),
+  defvar ins_dag  = !con((ins B64:$tmap),
                          dims_dag,
-                         im2col_dag,
-                         (ins B64:$ch));
+                         im2col_dag);
+  defvar ins_dag_ch = !con((ins  B64:$tmap),
+                           dims_dag,
+                           im2col_dag,
+                           (ins B64:$ch));
   defvar intr_dag = !con((intr B64:$tmap),
                          !setdagop(dims_dag, intr),
                          !setdagop(im2col_dag, intr),
-                         (intr B64:$ch, 0));
+                         (intr (i64 srcvalue), 0));
   defvar intr_dag_with_ch = !con((intr B64:$tmap),
                                  !setdagop(dims_dag, intr),
                                  !setdagop(im2col_dag, intr),
@@ -1370,7 +1392,7 @@ multiclass TMA_TENSOR_PREFETCH_INTR<int dim, string mode,
              inst_name # asm_str # ";",
              [intr_dag]>,
              Requires<pred>;
-  def _CH : NVPTXInst<(outs), ins_dag,
+  def _CH : NVPTXInst<(outs), ins_dag_ch,
               inst_name # ".L2::cache_hint" # asm_str # ", $ch;",
               [intr_dag_with_ch]>,
               Requires<pred>;
@@ -1618,7 +1640,7 @@ def PREFETCH_GENERIC_L1_32B : PREFETCH_SIZE_INTR<AddrSpaceGeneric>;
 
 //Applypriority intrinsics
 class APPLYPRIORITY_L2_INTRS<string addrspace> :
-          BasicNVPTXInst<(outs), (ins ADDR:$addr, B64:$size),
+          BasicNVPTXInst<(outs), (ins ADDR:$addr, i64imm:$size),
           StrJoin<".", ["applypriority", addrspace , "L2::evict_normal"]>.ret,
           [(!cast<Intrinsic>(StrJoin<"_", ["int_nvvm_applypriority", addrspace , "L2_evict_normal"]>.ret)
           addr:$addr, i64:$size)]>,
@@ -1749,7 +1771,7 @@ let Predicates = [hasMBarrierLayoutSupport] in {
 
 class MBAR_UTIL<string op, string scope,
                 string space = "", string sem = "",
-                bit tl = 0, bit parity = 0> {
+                bit tl = 0, bit parity = 0, string phase = ""> {
   // The mbarrier instructions in PTX ISA are of the general form:
   // mbarrier.op.semantics.scope.space.b64 arg1, arg2 ...
   // where:
@@ -1778,7 +1800,8 @@ class MBAR_UTIL<string op, string scope,
                       true : space);
 
   string _parity = !if(parity, "parity", "");
-  string asm_str = StrJoin<".", ["mbarrier", op, _parity,
+  string _phase_asm = !if(!empty(phase), "", "phase_type::" # phase);
+  string asm_str = StrJoin<".", ["mbarrier", op, _parity, _phase_asm,
                                   sem, _scope_asm, _space_asm, "b64"]>.ret;
 
   string _intr_suffix = StrJoin<"_", [!subst(".", "_", op), _parity,
@@ -1810,10 +1833,26 @@ foreach op = ["expect_tx", "complete_tx"] in {
     foreach space = ["space_cta", "space_cluster"] in {
       defvar intr = !cast<Intrinsic>(MBAR_UTIL<op, scope, space>.intr_name);
       defvar suffix = StrJoin<"_", [op, scope, space]>.ret;
+      defvar asm_str = MBAR_UTIL<op, scope, space, "relaxed">.asm_str;
+
+      // The shared::cluster form additionally carries a 32-bit CTA mask.
+      defvar is_mc_space = !eq(space, "space_cluster");
+
       def mbar_ # suffix : BasicNVPTXInst<(outs), (ins ADDR:$addr, B32:$tx_count),
-                           MBAR_UTIL<op, scope, space, "relaxed">.asm_str,
-                           [(intr addr:$addr, i32:$tx_count)]>,
+                           asm_str,
+                           !if(is_mc_space,
+                               [(intr addr:$addr, i32:$tx_count, (i32 srcvalue), 0)],
+                               [(intr addr:$addr, i32:$tx_count)])>,
                            Requires<[PTX80, SM90]>;
+
+      if is_mc_space then {
+        def mbar_ # suffix # "_MC" : NVPTXInst<(outs),
+                              (ins ADDR:$addr, B32:$tx_count, B32:$mc),
+                              !subst(".b64", ".multicast::cluster::32b.b64", asm_str)
+                                # " [$addr], $tx_count, $mc;",
+                              [(intr addr:$addr, i32:$tx_count, i32:$mc, -1)]>,
+                              Requires<[hasRubinFamilySupport]>;
+      }
     } // space
   } // scope
 } // op
@@ -1842,8 +1881,14 @@ multiclass MBAR_ARR_INTR<string op, string scope, string sem,
   def _CLUSTER : NVPTXInst<(outs),
                  (ins ADDR:$addr, B32:$tx_count),
                  asm_cluster # " _, [$addr], $tx_count;",
-                 [(intr_cluster addr:$addr, i32:$tx_count)]>,
+                 [(intr_cluster addr:$addr, i32:$tx_count, (i32 srcvalue), 0)]>,
                  Requires<pred>;
+  def _CLUSTER_MC : NVPTXInst<(outs),
+                    (ins ADDR:$addr, B32:$tx_count, B32:$mc),
+                    !subst(".b64", ".multicast::cluster::32b.b64", asm_cluster)
+                      # " _, [$addr], $tx_count, $mc;",
+                    [(intr_cluster addr:$addr, i32:$tx_count, i32:$mc, -1)]>,
+                    Requires<[hasRubinFamilySupport]>;
 }
 foreach op = ["arrive", "arrive.expect_tx",
               "arrive_drop", "arrive_drop.expect_tx"] in {
@@ -1898,6 +1943,90 @@ foreach op = ["test_wait", "try_wait"] in {
       defm mbar_ # suffix # "_acquire" : MBAR_WAIT_INTR<op, scope, "", time_limit>;
       defm mbar_ # suffix # "_relaxed" : MBAR_WAIT_INTR<op, scope, "relaxed", time_limit>;
     } // time_limit
+  } // scope
+} // op
+
+// This class and the InstrMapping below record each phase-qualified mbarrier
+// wait instruction that produces the optional PTX report value together
+// with its variant without the report. The mapping is used by
+// NVPTXTargetLowering::EmitInstrWithCustomInserter to drop an unused
+// report value from the selected instruction.
+class MbarrierReportVariant<string name, bit report> {
+  string MbarrierWaitName = name;
+  bit HasReport = report;
+}
+
+def getMbarrierNoReportOpcode : InstrMapping {
+  let FilterClass = "MbarrierReportVariant";
+  let RowFields = ["MbarrierWaitName"];
+  let ColFields = ["HasReport"];
+  let KeyCol = ["1"];
+  let ValueCols = [["0"]];
+}
+
+class MBAR_PHASE_WAIT<string op, string scope, string phase, string sem,
+                      bit time_limit, bit parity, bit report> {
+  defvar intr_name = StrJoin<"_", ["int_nvvm_mbarrier", op,
+                                   !if(parity, "parity", ""),
+                                   !if(time_limit, "tl", ""), phase,
+                                   !if(!eq(sem, "acquire"), "", sem), scope,
+                                   "space_cta"]>.ret;
+  defvar intr = !cast<Intrinsic>(intr_name);
+
+  defvar state_dag = !if(parity, (intr i32:$state), (intr i64:$state));
+  dag intr_dag = !con((intr addr:$addr), state_dag,
+                      !if(time_limit, (intr i32:$tl), (intr)));
+  dag ins_dag  = !con((ins ADDR:$addr),
+                      !if(parity, (ins B32:$state), (ins B64:$state)),
+                      !if(time_limit, (ins B32:$tl), (ins)));
+  dag outs_dag = !if(!eq(phase, "conditional"), (outs B1:$complete),
+                     !con((outs B1:$complete, B1:$reportSeen),
+                          !if(report, (outs B32:$reportValue), (outs))));
+  dag pattern  = !if(!eq(phase, "conditional"), (set i1:$complete, intr_dag),
+                    (set i1:$complete, i1:$reportSeen, i32:$reportValue,
+                     intr_dag));
+
+  defvar asm_inst = MBAR_UTIL<op, scope, "space_cta", sem,
+                              time_limit, parity, phase>.asm_str;
+  defvar asm_results = !if(!eq(phase, "conditional"), "$complete",
+                           "$complete|$reportSeen" # !if(report, ", %rpt_out", ""));
+  string asm_str = !if(report, "\\{\n\t.reg .b8 %rpt_out;\n\t", "") #
+                   asm_inst # " " # asm_results # ", [$addr], $state" #
+                   !if(time_limit, ", $tl", "") # ";" #
+                   !if(report, "\n\tcvt.u32.u8 $reportValue, %rpt_out;\n\t\\}", "");
+}
+
+foreach op = ["test_wait", "try_wait"] in {
+  foreach scope = ["scope_cta", "scope_cluster"] in {
+    foreach phase = ["primary", "conditional"] in {
+      foreach parity = !if(!eq(phase, "conditional"), [true], [true, false]) in {
+        foreach time_limit = !if(!eq(op, "try_wait"), [true, false], [false]) in {
+          foreach sem = ["acquire", "relaxed"] in {
+            defvar suffix = StrJoin<"_", [op,
+                                !if(parity, "parity", ""),
+                                !if(time_limit, "tl", ""), phase, sem, scope]>.ret;
+            defvar wait = MBAR_PHASE_WAIT<op, scope, phase, sem, time_limit,
+                                          parity, !eq(phase, "primary")>;
+            def mbar_ # suffix :
+                NVPTXInst<wait.outs_dag, wait.ins_dag, wait.asm_str, [wait.pattern]>,
+                Requires<[PTX93, SM90]>,
+                MbarrierReportVariant<suffix, !eq(phase, "primary")> {
+              let usesCustomInserter = !eq(phase, "primary");
+            }
+            if !eq(phase, "primary") then {
+              defvar no_report = MBAR_PHASE_WAIT<op, scope, phase, sem,
+                                                 time_limit, parity, false>;
+              // No pattern: only selected by the custom inserter when the
+              // report value result is unused.
+              def mbar_ # suffix # _NO_REPORT :
+                  NVPTXInst<no_report.outs_dag, no_report.ins_dag, no_report.asm_str>,
+                  Requires<[PTX93, SM90]>,
+                  MbarrierReportVariant<suffix, false>;
+            }
+          } // sem
+        } // time_limit
+      } // parity
+    } // phase
   } // scope
 } // op
 
@@ -1974,6 +2103,26 @@ class SADInst<string OpcStr, NVPTXRegClass t_regclass,
               (ins s0_regclass:$src0, s1_regclass:$src1, s2_regclass:$src2), OpcStr,
         [(set t_regclass:$dst, (IntOP s0_regclass:$src0, s1_regclass:$src1, s2_regclass:$src2))]>,
           Requires<Preds>;
+
+multiclass F_MATH_3_RND_TY<string OpcStr, RegTyInfo t, Intrinsic IntOP,
+                           TImmLeaf rnd, list<Predicate> Preds = []> {
+  def NAME : BasicNVPTXInst<(outs t.RC:$dst),
+        (ins t.SrcOp:$src0, t.SrcOp:$src1, t.SrcOp:$src2), OpcStr>;
+  def : Pat<(t.Ty (IntOP t.Ty:$src0, t.Ty:$src1, t.Ty:$src2, rnd)),
+            (!cast<Instruction>(NAME) t.InOp:$src0, t.InOp:$src1, t.InOp:$src2)>,
+        Requires<Preds>;
+}
+
+multiclass F_MATH_3_RNDOP_TY<string OpcStr, RegTyInfo t, Intrinsic IntOP,
+                             list<Predicate> Preds = []> {
+  def NAME : BasicFlagsNVPTXInst<(outs t.RC:$dst),
+        (ins t.SrcOp:$src0, t.SrcOp:$src1, t.SrcOp:$src2),
+        (ins FPRoundingMode:$rnd), OpcStr>;
+  def : Pat<(t.Ty (IntOP t.Ty:$src0, t.Ty:$src1, t.Ty:$src2, timm:$rnd)),
+            (!cast<Instruction>(NAME) t.InOp:$src0, t.InOp:$src1, t.InOp:$src2,
+             $rnd)>,
+        Requires<Preds>;
+}
 
 defvar FPRoundingModes = ["rn", "rz", "rm", "rp"];
 
@@ -2126,6 +2275,38 @@ defm MIN : MIN_MAX<"min">;
 defm MAX : MIN_MAX<"max">;
 
 //
+// Mixed Precision Helpers
+//
+
+// Match only when the fold removes at least one explicit conversion, and the
+// extended vector is not shared.
+class FoldableFPExtendV2F32<dag ops, dag frag>
+  : PatFrag<ops, frag, [{
+      return N->hasOneUse() && (N->getOperand(0)->hasOneUse() ||
+                                N->getOperand(1)->hasOneUse());
+    }]>;
+
+// FP_EXTEND to v2f32 is scalarized before ISEL, leaving one of two patterns
+// behind depending on whether the source lanes share a register.
+def fpextend_v2f32_from_packed
+  : FoldableFPExtendV2F32<(ops node:$a),
+                          (v2f32 (build_vector
+                            (f32 (fpextend (extractelt node:$a, 0))),
+                            (f32 (fpextend (extractelt node:$a, 1)))))>;
+
+def fpextend_v2f32_from_lanes
+  : FoldableFPExtendV2F32<(ops node:$a0, node:$a1),
+                          (v2f32 (build_vector
+                            (f32 (fpextend node:$a0)),
+                            (f32 (fpextend node:$a1))))>;
+
+// Fuse downconverting add/sub/mul only when the result of the operation is
+// solely used for downconverting.
+def extractelt_only_for_cvt
+  : PatFrag<(ops node:$vec, node:$lane), (extractelt node:$vec, node:$lane),
+            [{ return N->hasOneUse() && N->getOperand(0)->hasNUsesOfValue(2, 0); }]>;
+
+//
 // Multiplication
 //
 
@@ -2139,7 +2320,7 @@ foreach t = [F16RT, F16X2RT] in
       defm MUL_RN_ # !toupper(StrJoin<"_", [ftz, sat, t.PtxType]>.ret) :
         F_MATH_2_RND_TY<StrJoin<".", ["mul.rn", ftz, sat, t.PtxType]>.ret, t,
                         !cast<Intrinsic>(StrJoin<"_", ["int_nvvm_fmul", ftz, sat]>.ret),
-                        fp_rnd_rn_imm>;
+                        fp_rnd_rn_imm, [SM53]>;
 
 // bf16/bf16x2
 foreach t = [BF16RT, BF16X2RT] in
@@ -2162,6 +2343,32 @@ foreach ftz = ["", "ftz"] in {
 
 defm MUL_F64 :
   F_MATH_2_RNDOP_TY<"mul.${rnd}.f64", F64RT, int_nvvm_fmul>;
+
+// Mixed Precision - Downconverting
+
+// f16x2 - rz rounding mode, only with ftz
+// bf16x2 - rz rounding mode, without ftz
+let Predicates = [hasFP16x2MixedPrecisionSupport] in
+  foreach t = [F16X2RT, BF16X2RT] in {
+    defvar ftz = !if(!eq(t, F16X2RT), ".ftz", "");
+    defvar MulOp = !cast<Intrinsic>("int_nvvm_fmul" # !if(!eq(ftz, ""), "", "_ftz"));
+    defvar CvtOp = !cast<Intrinsic>("int_nvvm_ff2" # t.PtxType # "_rz");
+
+    def MUL # !toupper(!subst(".", "_", ftz) # "_rz_" # t.PtxType # "_f32x2_f32x2") :
+      BasicNVPTXInst<(outs B32:$dst), (ins B64:$a, B64:$b),
+        "mul" # ftz # ".rz." # t.PtxType # ".f32x2.f32x2">;
+
+    defvar Inst = !cast<Instruction>("MUL" # !toupper(!subst(".", "_", ftz) #
+                                     "_rz_" # t.PtxType # "_f32x2_f32x2"));
+
+    // The cvt packs its first argument into the upper half of the result.
+    def : Pat<(CvtOp (extractelt_only_for_cvt
+                       (MulOp v2f32:$a, v2f32:$b, fp_rnd_rz_imm), 1),
+                     (extractelt_only_for_cvt
+                       (MulOp v2f32:$a, v2f32:$b, fp_rnd_rz_imm), 0),
+                     /*pzo=*/0),
+              (Inst $a, $b)>;
+  }
 
 //
 // Div
@@ -2186,6 +2393,10 @@ defm DIV_RZ_F64 : F_MATH_2<"div.rz.f64", F64RT, int_nvvm_div_rz_d>;
 defm DIV_RM_F64 : F_MATH_2<"div.rm.f64", F64RT, int_nvvm_div_rm_d>;
 defm DIV_RP_F64 : F_MATH_2<"div.rp.f64", F64RT, int_nvvm_div_rp_d>;
 
+def : Pat<(int_nvvm_div_full fpimm_1, f32:$b),
+          (RCP_APPROX_F32 reg_or_fpimm:$b, NoFTZ)>;
+def : Pat<(int_nvvm_div_full_ftz fpimm_1, f32:$b),
+          (RCP_APPROX_F32 reg_or_fpimm:$b, FTZ)>;
 def : Pat<(int_nvvm_div_full f32:$a, f32:$b),
           (DIV_FULL_F32 reg_or_fpimm:$a, reg_or_fpimm:$b, NoFTZ)>;
 def : Pat<(int_nvvm_div_full_ftz f32:$a, f32:$b),
@@ -2321,72 +2532,82 @@ def : Pat<(int_nvvm_cos_approx_f f32:$a), (COS_APPROX_F32 reg_or_fpimm:$a, NoFTZ
 // Fma
 //
 
-class FMA_TUPLE<string V, Intrinsic I, RegTyInfo RT, list<Predicate> Preds = []> {
-  string Variant = V;
-  Intrinsic Intr = I;
-  RegTyInfo RegType = RT;
-  list<Predicate> Predicates = Preds;
-}
+// f16/f16x2
+foreach t = [F16RT, F16X2RT] in {
+  foreach ftz = ["", "ftz"] in {
+    foreach sat = ["", "sat"] in
+      defm FMA_RN_ # !toupper(StrJoin<"_", [ftz, sat, t.PtxType]>.ret) :
+        F_MATH_3_RND_TY<StrJoin<".", ["fma.rn", ftz, sat, t.PtxType]>.ret, t,
+                        !cast<Intrinsic>(StrJoin<"_", ["int_nvvm_fma", ftz, sat]>.ret),
+                        fp_rnd_rn_imm, [SM53]>;
 
-multiclass FMA_INST {
-  foreach P = [
-    FMA_TUPLE<"_rn_f64", int_nvvm_fma_rn_d, F64RT>,
-    FMA_TUPLE<"_rz_f64", int_nvvm_fma_rz_d, F64RT>,
-    FMA_TUPLE<"_rm_f64", int_nvvm_fma_rm_d, F64RT>,
-    FMA_TUPLE<"_rp_f64", int_nvvm_fma_rp_d, F64RT>,
-
-    FMA_TUPLE<"_rn_ftz_f32", int_nvvm_fma_rn_ftz_f, F32RT>,
-    FMA_TUPLE<"_rn_ftz_sat_f32", int_nvvm_fma_rn_ftz_sat_f, F32RT>,
-    FMA_TUPLE<"_rn_f32", int_nvvm_fma_rn_f, F32RT>,
-    FMA_TUPLE<"_rn_sat_f32", int_nvvm_fma_rn_sat_f, F32RT>,
-    FMA_TUPLE<"_rz_ftz_f32", int_nvvm_fma_rz_ftz_f, F32RT>,
-    FMA_TUPLE<"_rz_ftz_sat_f32", int_nvvm_fma_rz_ftz_sat_f, F32RT>,
-    FMA_TUPLE<"_rz_f32", int_nvvm_fma_rz_f, F32RT>,
-    FMA_TUPLE<"_rz_sat_f32", int_nvvm_fma_rz_sat_f, F32RT>,
-    FMA_TUPLE<"_rm_f32", int_nvvm_fma_rm_f, F32RT>,
-    FMA_TUPLE<"_rm_sat_f32", int_nvvm_fma_rm_sat_f, F32RT>,
-    FMA_TUPLE<"_rm_ftz_f32", int_nvvm_fma_rm_ftz_f, F32RT>,
-    FMA_TUPLE<"_rm_ftz_sat_f32", int_nvvm_fma_rm_ftz_sat_f, F32RT>,
-    FMA_TUPLE<"_rp_f32", int_nvvm_fma_rp_f, F32RT>,
-    FMA_TUPLE<"_rp_sat_f32", int_nvvm_fma_rp_sat_f, F32RT>,
-    FMA_TUPLE<"_rp_ftz_f32", int_nvvm_fma_rp_ftz_f, F32RT>,
-    FMA_TUPLE<"_rp_ftz_sat_f32", int_nvvm_fma_rp_ftz_sat_f, F32RT>,
-
-    FMA_TUPLE<"_rn_f16", int_nvvm_fma_rn_f16, F16RT, [SM53]>,
-    FMA_TUPLE<"_rn_ftz_f16", int_nvvm_fma_rn_ftz_f16, F16RT, [SM53]>,
-    FMA_TUPLE<"_rn_sat_f16", int_nvvm_fma_rn_sat_f16, F16RT, [SM53]>,
-    FMA_TUPLE<"_rn_ftz_sat_f16", int_nvvm_fma_rn_ftz_sat_f16, F16RT, [SM53]>,
-    FMA_TUPLE<"_rn_relu_f16", int_nvvm_fma_rn_relu_f16, F16RT, [SM80]>,
-    FMA_TUPLE<"_rn_ftz_relu_f16", int_nvvm_fma_rn_ftz_relu_f16, F16RT, [SM80]>,
-
-    FMA_TUPLE<"_rn_bf16", int_nvvm_fma_rn_bf16, BF16RT, [SM80]>,
-    FMA_TUPLE<"_rn_relu_bf16", int_nvvm_fma_rn_relu_bf16, BF16RT, [SM80]>,
-
-    FMA_TUPLE<"_rn_f16x2", int_nvvm_fma_rn_f16x2, F16X2RT, [SM53]>,
-    FMA_TUPLE<"_rn_ftz_f16x2", int_nvvm_fma_rn_ftz_f16x2, F16X2RT, [SM53]>,
-    FMA_TUPLE<"_rn_sat_f16x2", int_nvvm_fma_rn_sat_f16x2, F16X2RT, [SM53]>,
-    FMA_TUPLE<"_rn_ftz_sat_f16x2", int_nvvm_fma_rn_ftz_sat_f16x2, F16X2RT, [SM53]>,
-    FMA_TUPLE<"_rn_relu_f16x2", int_nvvm_fma_rn_relu_f16x2, F16X2RT, [SM80]>,
-    FMA_TUPLE<"_rn_ftz_relu_f16x2", int_nvvm_fma_rn_ftz_relu_f16x2, F16X2RT, [SM80]>,
-
-    FMA_TUPLE<"_rn_bf16x2", int_nvvm_fma_rn_bf16x2, BF16X2RT, [SM80]>,
-    FMA_TUPLE<"_rn_relu_bf16x2", int_nvvm_fma_rn_relu_bf16x2, BF16X2RT, [SM80]>,
-  ] in {
-    defm !toupper(P.Variant) : F_MATH_3<!strconcat("fma", !subst("_", ".", P.Variant)),
-        P.RegType, P.Intr, P.Predicates>;
+    defm FMA_RN_ # !toupper(StrJoin<"_", [ftz, "relu", t.PtxType]>.ret) :
+      F_MATH_3_RND_TY<StrJoin<".", ["fma.rn", ftz, "relu", t.PtxType]>.ret, t,
+                      !cast<Intrinsic>(StrJoin<"_", ["int_nvvm_fma", ftz, "relu"]>.ret),
+                      fp_rnd_rn_imm, [SM80]>;
   }
 }
 
-defm FMA : FMA_INST;
+// bf16/bf16x2
+foreach t = [BF16RT, BF16X2RT] in
+  foreach relu = ["", "relu"] in
+    defm FMA_RN_ # !toupper(StrJoin<"_", [relu, t.PtxType]>.ret) :
+      F_MATH_3_RND_TY<StrJoin<".", ["fma.rn", relu, t.PtxType]>.ret, t,
+                      !cast<Intrinsic>(StrJoin<"_", ["int_nvvm_fma", relu]>.ret),
+                      fp_rnd_rn_imm, [hasBF16Math, PTX70, SM80]>;
 
-foreach rnd = FPRoundingModes in
+// f32/f32x2/f64
+// Note: these are prefixed with FMA_RND to avoid clashing with the
+// fixed-rounding fma instructions for the generic fma node (FMA_F32 etc.).
+foreach ftz = ["", "ftz"] in {
+  foreach sat = ["", "sat"] in
+    defm StrJoin<"_", ["FMA_RND", !toupper(ftz), !toupper(sat), "F32"]>.ret :
+      F_MATH_3_RNDOP_TY<StrJoin<".", ["fma.${rnd}", ftz, sat, "f32"]>.ret, F32RT,
+                        !cast<Intrinsic>(StrJoin<"_", ["int_nvvm_fma", ftz, sat]>.ret)>;
+
+  defm StrJoin<"_", ["FMA_RND", !toupper(ftz), "F32X2"]>.ret :
+    F_MATH_3_RNDOP_TY<StrJoin<".", ["fma.${rnd}", ftz, "f32x2"]>.ret, F32X2RT,
+                      !cast<Intrinsic>(StrJoin<"_", ["int_nvvm_fma", ftz]>.ret),
+                      [hasF32x2Instructions]>;
+}
+
+defm FMA_RND_F64 :
+  F_MATH_3_RNDOP_TY<"fma.${rnd}.f64", F64RT, int_nvvm_fma>;
+
+// Mixed Precision
+foreach rnd = FPRoundingModes in {
+  defvar rnd_imm = !cast<TImmLeaf>("fp_rnd_" # rnd # "_imm");
+
   foreach sat = ["", "sat"] in
     foreach type = [f16, bf16] in
       def FMA_ # !toupper(StrJoin<"_", [rnd, sat, "f32", type.LLVMName]>.ret) :
         BasicNVPTXInst<(outs B32:$dst), (ins B16:$a, B16:$b, B32:$c),
           StrJoin<".", ["fma", rnd, sat, "f32", type.LLVMName]>.ret, [(set f32:$dst,
-           (!cast<Intrinsic>(StrJoin<"_", ["int_nvvm_fma", rnd, sat, "f"]>.ret)
-             (f32 (fpextend type:$a)), (f32 (fpextend type:$b)), f32:$c))]>, Requires<[SM100]>;
+           (!cast<Intrinsic>(StrJoin<"_", ["int_nvvm_fma", sat]>.ret)
+             (f32 (fpextend type:$a)), (f32 (fpextend type:$b)), f32:$c, rnd_imm))]>,
+        Requires<[SM100]>;
+
+  let Predicates = [hasFP16x2MixedPrecisionSupport] in {
+    foreach t = [F16X2RT, BF16X2RT] in {
+      def FMA_ # !toupper(rnd # "_f32x2_" # t.PtxType # "_f32x2_f32x2") :
+        BasicNVPTXInst<(outs B64:$dst), (ins B32:$a, B64:$b, B64:$c),
+          "fma." # rnd # ".f32x2." # t.PtxType # ".f32x2.f32x2">;
+
+      defvar Inst = !cast<Instruction>("FMA_" # !toupper(rnd # "_f32x2_" # t.PtxType #
+                                                         "_f32x2_f32x2"));
+
+      def : Pat<(v2f32 (int_nvvm_fma (fpextend_v2f32_from_packed t.Ty:$a),
+                                     v2f32:$b, v2f32:$c, rnd_imm)),
+                (Inst $a, $b, $c)>;
+
+      def : Pat<(v2f32 (int_nvvm_fma
+                        (fpextend_v2f32_from_lanes t.Ty.ElementType:$a0,
+                                                    t.Ty.ElementType:$a1),
+                        v2f32:$b, v2f32:$c, rnd_imm)),
+                (Inst (t.Ty (V2I16toI32 $a0, $a1)), $b, $c)>;
+    }
+  }
+}
 
 // Pattern for llvm.fma.f32 intrinsic when there is no FTZ flag
 let Predicates = [SM100, doNoF32FTZ] in {
@@ -2395,6 +2616,19 @@ let Predicates = [SM100, doNoF32FTZ] in {
   def : Pat<(f32 (fma (f32 (fpextend bf16:$a)), (f32 (fpextend bf16:$b)), f32:$c)),
             (FMA_RN_F32_BF16 B16:$a, B16:$b, B32:$c)>;
 }
+
+let Predicates = [hasFP16x2MixedPrecisionSupport, doNoF32FTZ] in
+  foreach t = [F16X2RT, BF16X2RT] in {
+    defvar Inst = !cast<Instruction>("FMA_RN_F32X2_" # !toupper(t.PtxType) # "_F32X2_F32X2");
+
+    def : Pat<(v2f32 (fma (fpextend_v2f32_from_packed t.Ty:$a), v2f32:$b, v2f32:$c)),
+              (Inst $a, $b, $c)>;
+
+    def : Pat<(v2f32 (fma (fpextend_v2f32_from_lanes t.Ty.ElementType:$a0,
+                                                     t.Ty.ElementType:$a1),
+                          v2f32:$b, v2f32:$c)),
+              (Inst (t.Ty (V2I16toI32 $a0, $a1)), $b, $c)>;
+  }
 
 foreach ty = [F16RT, F16X2RT, BF16RT, BF16X2RT] in {
   foreach relu = ["", "_relu"] in {
@@ -2496,8 +2730,9 @@ foreach t = [F16RT, F16X2RT] in
   foreach ftz = ["", "ftz"] in
     foreach sat = ["", "sat"] in
       defm ADD_RN_ # !toupper(StrJoin<"_", [ftz, sat, t.PtxType]>.ret) :
-        F_MATH_2_RND_TY<StrJoin<".", ["add.rn", ftz, sat, t.PtxType]>.ret, t, !cast<Intrinsic>(
-                            StrJoin<"_", ["int_nvvm_fadd", ftz, sat]>.ret), fp_rnd_rn_imm>;
+        F_MATH_2_RND_TY<StrJoin<".", ["add.rn", ftz, sat, t.PtxType]>.ret, t,
+                        !cast<Intrinsic>(StrJoin<"_", ["int_nvvm_fadd", ftz, sat]>.ret),
+                        fp_rnd_rn_imm, [SM53]>;
 
 // bf16/bf16x2
 foreach t = [BF16RT, BF16X2RT] in
@@ -2519,34 +2754,6 @@ foreach ftz = ["", "ftz"] in {
 defm ADD_F64 : F_MATH_2_RNDOP_TY<"add.${rnd}.f64", F64RT, int_nvvm_fadd>;
 
 // Mixed Precision
-
-// Match only when the fold removes at least one explicit conversion, and the
-// extended vector is not shared.
-class FoldableFPExtendV2F32<dag ops, dag frag>
-  : PatFrag<ops, frag, [{
-      return N->hasOneUse() && (N->getOperand(0)->hasOneUse() ||
-                                N->getOperand(1)->hasOneUse());
-    }]>;
-
-// FP_EXTEND to v2f32 is scalarized before ISEL, leaving one of two patterns
-// behind depending on whether the source lanes share a register.
-def fpextend_v2f32_from_packed
-  : FoldableFPExtendV2F32<(ops node:$a),
-                          (v2f32 (build_vector
-                            (f32 (fpextend (extractelt node:$a, 0))),
-                            (f32 (fpextend (extractelt node:$a, 1)))))>;
-
-def fpextend_v2f32_from_lanes
-  : FoldableFPExtendV2F32<(ops node:$a0, node:$a1),
-                          (v2f32 (build_vector
-                            (f32 (fpextend node:$a0)),
-                            (f32 (fpextend node:$a1))))>;
-
-// Fuse downconverting add/sub only when the result of the add/sub is solely
-// used for downconverting.
-def extractelt_only_for_cvt
-  : PatFrag<(ops node:$vec, node:$lane), (extractelt node:$vec, node:$lane),
-            [{ return N->hasOneUse() && N->getOperand(0)->hasNUsesOfValue(2, 0); }]>;
 
 foreach rnd = FPRoundingModes in {
   defvar rnd_imm = !cast<TImmLeaf>("fp_rnd_" # rnd # "_imm");
@@ -2809,6 +3016,24 @@ foreach mode = ["wrap", "clamp"] in {
 }
 
 //
+// COMPARE AND SET
+//
+def CompareAndSetOpnd : Operand<i32> {
+  let PrintMethod = "printCompareAndSetOp";
+}
+
+let Predicates = [hasCompareAndSetSupport] in {
+  foreach ty = ["v4i8", "v2i16"] in {
+    defvar vt = !cast<ValueType>(ty);
+    defvar lanes = !if(!eq(ty, "v4i8"), "8x4", "16x2");
+    def COMPARE_AND_SET_#!toupper(ty)
+        : BasicFlagsNVPTXInst<(outs B32:$dst), (ins B32:$a, B32:$b), (ins CompareAndSetOpnd:$cmpOp),
+                              "set${cmpOp}"#lanes,
+                              [(set vt:$dst, (int_nvvm_compare_and_set vt:$a, vt:$b, timm:$cmpOp))]>;
+  }
+}
+
+//
 // Convert
 //
 
@@ -2991,6 +3216,11 @@ def : Pat<(int_nvvm_ull2d_rp i64:$a), (CVT_f64_u64 reg_or_imm:$a, CvtRP)>;
 
 def : Pat<(int_nvvm_f2h_rn_ftz f32:$a), (CVT_f16_f32 reg_or_fpimm:$a, CvtRN_FTZ)>;
 def : Pat<(int_nvvm_f2h_rn f32:$a), (CVT_f16_f32 reg_or_fpimm:$a, CvtRN)>;
+
+// PTX cvt.ftz requires an f32 operand. Flushing bf16 subnormals cannot change
+// the round-to-nearest f16 result.
+foreach intr = [int_nvvm_bf2h_rn, int_nvvm_bf2h_rn_ftz] in
+  def : Pat<(intr bf16:$a), (CVT_f16_bf16 $a, CvtRN)>, Requires<[SM90]>;
 
 foreach dst = ["e4m3x2", "e5m2x2"] in {
   foreach relu = ["", "relu"] in {
@@ -3502,7 +3732,7 @@ let mayLoad = true, mayStore = true, hasSideEffects = true,
   def ATOM_CAS_B128 :
     NVPTXInst<
         (outs B64:$dst0, B64:$dst1),
-        (ins ADDR:$addr, B64:$cmp0, B64:$cmp1, B64:$swap0, B64:$swap1,
+        (ins ADDR:$addr, B64Op:$cmp0, B64Op:$cmp1, B64Op:$swap0, B64Op:$swap1,
              AtomicCode:$sem, AtomicCode:$scope, AtomicCode:$addsp),
         "{{\n\t"
         ".reg .b128 cmp, swap, dst;\n\t"
@@ -3515,7 +3745,7 @@ let mayLoad = true, mayStore = true, hasSideEffects = true,
   def ATOM_EXCH_B128 :
     NVPTXInst<
         (outs B64:$dst0, B64:$dst1),
-        (ins ADDR:$addr, B64:$amt0, B64:$amt1,
+        (ins ADDR:$addr, B64Op:$amt0, B64Op:$amt1,
              AtomicCode:$sem, AtomicCode:$scope, AtomicCode:$addsp,
              EvictionAndPrefetchHint:$evictionAndPrefetchHint,
              CachePolicy:$policy),
@@ -3776,6 +4006,7 @@ defm isspace_shared_cluster : ISSPACEP<"shared::cluster",
                                        [SM90]>;
 
 // Special register reads
+let isAsCheapAsAMove = true in
 def MOV_SPECIAL : BasicNVPTXInst<(outs B32:$d),
                             (ins SpecialRegs:$r),
                             "mov.b32", []>;
@@ -3817,520 +4048,351 @@ def : Pat<(int_nvvm_read_ptx_sreg_envreg31), (MOV_SPECIAL ENVREG31)>;
 // Texture Intrinsics
 //-----------------------------------
 
-// NOTE: For Fermi support, any new texture/surface/sampler intrinsics must be
-// also defined in NVPTXReplaceImageHandles.cpp
+// Image handles are selected into registers. NVPTXReplaceImageHandles may
+// replace them with global or parameter symbols, so their operands use B64Op.
+// Keep the selection patterns register-based; these are not numeric immediates.
 
 // texmode_independent
 let IsTex = true, IsTexModeUnified = false in {
 // Texture fetch instructions using handles
 
-class TEX_1D_base<string inst, dag texsamp, list<dag> pattern = []>
+class TEX_1D<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(texsamp, (ins B32:$x)),
-                 inst # " \t\\{$r, $g, $b, $a\\}, [$t, $s, \\{$x\\}];",
-                 pattern>;
+                (ins B64Op:$t, B64Op:$s, B32:$x),
+                inst # " \t\\{$r, $g, $b, $a\\}, [$t, $s, \\{$x\\}];",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, i64:$s, B32:$x))]>;
 
-multiclass TEX_1D<string inst, Intrinsic intr> {
-  def _RR : TEX_1D_base<inst, (ins B64:$t, B64:$s),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, i64:$s, B32:$x))]>;
-  def _RI : TEX_1D_base<inst, (ins B64:$t, i64imm:$s)>;
-  def _IR : TEX_1D_base<inst, (ins i64imm:$t, B64:$s)>;
-  def _II : TEX_1D_base<inst, (ins i64imm:$t, i64imm:$s)>;
-}
+def TEX_1D_F32_S32 : TEX_1D<"tex.1d.v4.f32.s32", int_nvvm_tex_1d_v4f32_s32>;
+def TEX_1D_F32_F32 : TEX_1D<"tex.1d.v4.f32.f32", int_nvvm_tex_1d_v4f32_f32>;
+def TEX_1D_S32_S32 : TEX_1D<"tex.1d.v4.s32.s32", int_nvvm_tex_1d_v4s32_s32>;
+def TEX_1D_S32_F32 : TEX_1D<"tex.1d.v4.s32.f32", int_nvvm_tex_1d_v4s32_f32>;
+def TEX_1D_U32_S32 : TEX_1D<"tex.1d.v4.u32.s32", int_nvvm_tex_1d_v4u32_s32>;
+def TEX_1D_U32_F32 : TEX_1D<"tex.1d.v4.u32.f32", int_nvvm_tex_1d_v4u32_f32>;
 
-defm TEX_1D_F32_S32 : TEX_1D<"tex.1d.v4.f32.s32", int_nvvm_tex_1d_v4f32_s32>;
-defm TEX_1D_F32_F32 : TEX_1D<"tex.1d.v4.f32.f32", int_nvvm_tex_1d_v4f32_f32>;
-defm TEX_1D_S32_S32 : TEX_1D<"tex.1d.v4.s32.s32", int_nvvm_tex_1d_v4s32_s32>;
-defm TEX_1D_S32_F32 : TEX_1D<"tex.1d.v4.s32.f32", int_nvvm_tex_1d_v4s32_f32>;
-defm TEX_1D_U32_S32 : TEX_1D<"tex.1d.v4.u32.s32", int_nvvm_tex_1d_v4u32_s32>;
-defm TEX_1D_U32_F32 : TEX_1D<"tex.1d.v4.u32.f32", int_nvvm_tex_1d_v4u32_f32>;
-
-class TEX_1D_LEVEL_base<string inst, dag texsamp, list<dag> pattern = []>
+class TEX_1D_LEVEL<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(texsamp, (ins B32:$x, B32:$lod)),
-                 inst # " \t\\{$r, $g, $b, $a\\}, [$t, $s, \\{$x\\}], $lod;",
-                 pattern>;
+                (ins B64Op:$t, B64Op:$s, B32:$x, B32:$lod),
+                inst # " \t\\{$r, $g, $b, $a\\}, [$t, $s, \\{$x\\}], $lod;",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, i64:$s, B32:$x, B32:$lod))]>;
 
-multiclass TEX_1D_LEVEL<string inst, Intrinsic intr> {
-  def _RR : TEX_1D_LEVEL_base<inst, (ins B64:$t, B64:$s),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, i64:$s, B32:$x, B32:$lod))]>;
-  def _RI : TEX_1D_LEVEL_base<inst, (ins B64:$t, i64imm:$s)>;
-  def _IR : TEX_1D_LEVEL_base<inst, (ins i64imm:$t, B64:$s)>;
-  def _II : TEX_1D_LEVEL_base<inst, (ins i64imm:$t, i64imm:$s)>;
-}
-
-defm TEX_1D_F32_F32_LEVEL :
+def TEX_1D_F32_F32_LEVEL :
   TEX_1D_LEVEL<"tex.level.1d.v4.f32.f32", int_nvvm_tex_1d_level_v4f32_f32>;
-defm TEX_1D_S32_F32_LEVEL :
+def TEX_1D_S32_F32_LEVEL :
   TEX_1D_LEVEL<"tex.level.1d.v4.s32.f32", int_nvvm_tex_1d_level_v4s32_f32>;
-defm TEX_1D_U32_F32_LEVEL :
+def TEX_1D_U32_F32_LEVEL :
   TEX_1D_LEVEL<"tex.level.1d.v4.u32.f32", int_nvvm_tex_1d_level_v4u32_f32>;
 
-class TEX_1D_GRAD_base<string inst, dag texsamp, list<dag> pattern = []>
+class TEX_1D_GRAD<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(texsamp, (ins B32:$x, B32:$gradx, B32:$grady)),
-                 inst # " \t\\{$r, $g, $b, $a\\}, [$t, $s, \\{$x\\}],"
-                        " \\{$gradx\\}, \\{$grady\\};",
-                 pattern>;
+                (ins B64Op:$t, B64Op:$s, B32:$x, B32:$gradx, B32:$grady),
+                inst # " \t\\{$r, $g, $b, $a\\}, [$t, $s, \\{$x\\}],"
+                       " \\{$gradx\\}, \\{$grady\\};",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, i64:$s, B32:$x, B32:$gradx, B32:$grady))]>;
 
-multiclass TEX_1D_GRAD<string inst, Intrinsic intr> {
-  def _RR : TEX_1D_GRAD_base<inst, (ins B64:$t, B64:$s),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, i64:$s, B32:$x, B32:$gradx, B32:$grady))]>;
-  def _RI : TEX_1D_GRAD_base<inst, (ins B64:$t, i64imm:$s)>;
-  def _IR : TEX_1D_GRAD_base<inst, (ins i64imm:$t, B64:$s)>;
-  def _II : TEX_1D_GRAD_base<inst, (ins i64imm:$t, i64imm:$s)>;
-}
-
-defm TEX_1D_F32_F32_GRAD
+def TEX_1D_F32_F32_GRAD
   : TEX_1D_GRAD<"tex.grad.1d.v4.f32.f32", int_nvvm_tex_1d_grad_v4f32_f32>;
-defm TEX_1D_S32_F32_GRAD
+def TEX_1D_S32_F32_GRAD
   : TEX_1D_GRAD<"tex.grad.1d.v4.s32.f32", int_nvvm_tex_1d_grad_v4s32_f32>;
-defm TEX_1D_U32_F32_GRAD
+def TEX_1D_U32_F32_GRAD
   : TEX_1D_GRAD<"tex.grad.1d.v4.u32.f32", int_nvvm_tex_1d_grad_v4u32_f32>;
 
-class TEX_1D_ARRAY_base<string inst, dag texsamp, list<dag> pattern = []>
+class TEX_1D_ARRAY<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(texsamp, (ins B32:$l, B32:$x)),
-                 inst # " \t\\{$r, $g, $b, $a\\}, [$t, $s, \\{$l, $x\\}];",
-                 pattern>;
+                (ins B64Op:$t, B64Op:$s, B32:$l, B32:$x),
+                inst # " \t\\{$r, $g, $b, $a\\}, [$t, $s, \\{$l, $x\\}];",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, i64:$s, B32:$l, B32:$x))]>;
 
-multiclass TEX_1D_ARRAY<string inst, Intrinsic intr> {
-  def _RR : TEX_1D_ARRAY_base<inst, (ins B64:$t, B64:$s),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, i64:$s, B32:$l, B32:$x))]>;
-  def _RI : TEX_1D_ARRAY_base<inst, (ins B64:$t, i64imm:$s)>;
-  def _IR : TEX_1D_ARRAY_base<inst, (ins i64imm:$t, B64:$s)>;
-  def _II : TEX_1D_ARRAY_base<inst, (ins i64imm:$t, i64imm:$s)>;
-}
-
-defm TEX_1D_ARRAY_F32_F32
+def TEX_1D_ARRAY_F32_F32
   : TEX_1D_ARRAY<"tex.a1d.v4.f32.f32", int_nvvm_tex_1d_array_v4f32_f32>;
-defm TEX_1D_ARRAY_F32_S32
+def TEX_1D_ARRAY_F32_S32
   : TEX_1D_ARRAY<"tex.a1d.v4.f32.s32", int_nvvm_tex_1d_array_v4f32_s32>;
-defm TEX_1D_ARRAY_S32_S32
+def TEX_1D_ARRAY_S32_S32
   : TEX_1D_ARRAY<"tex.a1d.v4.s32.s32", int_nvvm_tex_1d_array_v4s32_s32>;
-defm TEX_1D_ARRAY_S32_F32
+def TEX_1D_ARRAY_S32_F32
   : TEX_1D_ARRAY<"tex.a1d.v4.s32.f32", int_nvvm_tex_1d_array_v4s32_f32>;
-defm TEX_1D_ARRAY_U32_S32
+def TEX_1D_ARRAY_U32_S32
   : TEX_1D_ARRAY<"tex.a1d.v4.u32.s32", int_nvvm_tex_1d_array_v4u32_s32>;
-defm TEX_1D_ARRAY_U32_F32
+def TEX_1D_ARRAY_U32_F32
   : TEX_1D_ARRAY<"tex.a1d.v4.u32.f32", int_nvvm_tex_1d_array_v4u32_f32>;
 
-class TEX_1D_ARRAY_LEVEL_base<string inst, dag texsamp, list<dag> pattern = []>
+class TEX_1D_ARRAY_LEVEL<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(texsamp, (ins B32:$l, B32:$x, B32:$lod)),
-                 inst # " \t\\{$r, $g, $b, $a\\},"
-                        " [$t, $s, \\{$l, $x\\}], $lod;",
-                 pattern>;
+                (ins B64Op:$t, B64Op:$s, B32:$l, B32:$x, B32:$lod),
+                inst # " \t\\{$r, $g, $b, $a\\},"
+                       " [$t, $s, \\{$l, $x\\}], $lod;",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, i64:$s, B32:$l, B32:$x, B32:$lod))]>;
 
-multiclass TEX_1D_ARRAY_LEVEL<string inst, Intrinsic intr> {
-  def _RR : TEX_1D_ARRAY_LEVEL_base<inst, (ins B64:$t, B64:$s),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, i64:$s, B32:$l, B32:$x, B32:$lod))]>;
-  def _RI : TEX_1D_ARRAY_LEVEL_base<inst, (ins B64:$t, i64imm:$s)>;
-  def _IR : TEX_1D_ARRAY_LEVEL_base<inst, (ins i64imm:$t, B64:$s)>;
-  def _II : TEX_1D_ARRAY_LEVEL_base<inst, (ins i64imm:$t, i64imm:$s)>;
-}
-
-defm TEX_1D_ARRAY_F32_F32_LEVEL
+def TEX_1D_ARRAY_F32_F32_LEVEL
   : TEX_1D_ARRAY_LEVEL<"tex.level.a1d.v4.f32.f32", int_nvvm_tex_1d_array_level_v4f32_f32>;
-defm TEX_1D_ARRAY_S32_F32_LEVEL
+def TEX_1D_ARRAY_S32_F32_LEVEL
   : TEX_1D_ARRAY_LEVEL<"tex.level.a1d.v4.s32.f32", int_nvvm_tex_1d_array_level_v4s32_f32>;
-defm TEX_1D_ARRAY_U32_F32_LEVEL
+def TEX_1D_ARRAY_U32_F32_LEVEL
   : TEX_1D_ARRAY_LEVEL<"tex.level.a1d.v4.u32.f32", int_nvvm_tex_1d_array_level_v4u32_f32>;
 
-class TEX_1D_ARRAY_GRAD_base<string inst, dag texsamp, list<dag> pattern = []>
+class TEX_1D_ARRAY_GRAD<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(texsamp, (ins B32:$l, B32:$x, B32:$gradx, B32:$grady)),
-                 inst # " \t\\{$r, $g, $b, $a\\}, [$t, $s, \\{$l, $x\\}],"
-                        " \\{$gradx\\}, \\{$grady\\};",
-                 pattern>;
+                (ins B64Op:$t, B64Op:$s, B32:$l, B32:$x, B32:$gradx, B32:$grady),
+                inst # " \t\\{$r, $g, $b, $a\\}, [$t, $s, \\{$l, $x\\}],"
+                       " \\{$gradx\\}, \\{$grady\\};",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, i64:$s, B32:$l, B32:$x, B32:$gradx, B32:$grady))]>;
 
-multiclass TEX_1D_ARRAY_GRAD<string inst, Intrinsic intr> {
-  def _RR : TEX_1D_ARRAY_GRAD_base<inst, (ins B64:$t, B64:$s),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, i64:$s, B32:$l, B32:$x,
-                  B32:$gradx, B32:$grady))]>;
-  def _RI : TEX_1D_ARRAY_GRAD_base<inst, (ins B64:$t, i64imm:$s)>;
-  def _IR : TEX_1D_ARRAY_GRAD_base<inst, (ins i64imm:$t, B64:$s)>;
-  def _II : TEX_1D_ARRAY_GRAD_base<inst, (ins i64imm:$t, i64imm:$s)>;
-}
-
-defm TEX_1D_ARRAY_F32_F32_GRAD
+def TEX_1D_ARRAY_F32_F32_GRAD
   : TEX_1D_ARRAY_GRAD<"tex.grad.a1d.v4.f32.f32", int_nvvm_tex_1d_array_grad_v4f32_f32>;
-defm TEX_1D_ARRAY_S32_F32_GRAD
+def TEX_1D_ARRAY_S32_F32_GRAD
   : TEX_1D_ARRAY_GRAD<"tex.grad.a1d.v4.s32.f32", int_nvvm_tex_1d_array_grad_v4s32_f32>;
-defm TEX_1D_ARRAY_U32_F32_GRAD
+def TEX_1D_ARRAY_U32_F32_GRAD
   : TEX_1D_ARRAY_GRAD<"tex.grad.a1d.v4.u32.f32", int_nvvm_tex_1d_array_grad_v4u32_f32>;
 
-class TEX_2D_base<string inst, dag texsamp, list<dag> pattern = []>
+class TEX_2D<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(texsamp, (ins B32:$x, B32:$y)),
-                 inst # " \t\\{$r, $g, $b, $a\\}, [$t, $s, \\{$x, $y\\}];",
-                 pattern>;
+                (ins B64Op:$t, B64Op:$s, B32:$x, B32:$y),
+                inst # " \t\\{$r, $g, $b, $a\\}, [$t, $s, \\{$x, $y\\}];",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, i64:$s, B32:$x, B32:$y))]>;
 
-multiclass TEX_2D<string inst, Intrinsic intr> {
-  def _RR : TEX_2D_base<inst, (ins B64:$t, B64:$s),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, i64:$s, B32:$x, B32:$y))]>;
-  def _RI : TEX_2D_base<inst, (ins B64:$t, i64imm:$s)>;
-  def _IR : TEX_2D_base<inst, (ins i64imm:$t, B64:$s)>;
-  def _II : TEX_2D_base<inst, (ins i64imm:$t, i64imm:$s)>;
-}
+def TEX_2D_F32_F32 : TEX_2D<"tex.2d.v4.f32.f32", int_nvvm_tex_2d_v4f32_f32>;
+def TEX_2D_F32_S32 : TEX_2D<"tex.2d.v4.f32.s32", int_nvvm_tex_2d_v4f32_s32>;
+def TEX_2D_S32_S32 : TEX_2D<"tex.2d.v4.s32.s32", int_nvvm_tex_2d_v4s32_s32>;
+def TEX_2D_S32_F32 : TEX_2D<"tex.2d.v4.s32.f32", int_nvvm_tex_2d_v4s32_f32>;
+def TEX_2D_U32_S32 : TEX_2D<"tex.2d.v4.u32.s32", int_nvvm_tex_2d_v4u32_s32>;
+def TEX_2D_U32_F32 : TEX_2D<"tex.2d.v4.u32.f32", int_nvvm_tex_2d_v4u32_f32>;
 
-defm TEX_2D_F32_F32 : TEX_2D<"tex.2d.v4.f32.f32", int_nvvm_tex_2d_v4f32_f32>;
-defm TEX_2D_F32_S32 : TEX_2D<"tex.2d.v4.f32.s32", int_nvvm_tex_2d_v4f32_s32>;
-defm TEX_2D_S32_S32 : TEX_2D<"tex.2d.v4.s32.s32", int_nvvm_tex_2d_v4s32_s32>;
-defm TEX_2D_S32_F32 : TEX_2D<"tex.2d.v4.s32.f32", int_nvvm_tex_2d_v4s32_f32>;
-defm TEX_2D_U32_S32 : TEX_2D<"tex.2d.v4.u32.s32", int_nvvm_tex_2d_v4u32_s32>;
-defm TEX_2D_U32_F32 : TEX_2D<"tex.2d.v4.u32.f32", int_nvvm_tex_2d_v4u32_f32>;
-
-class TEX_2D_LEVEL_base<string inst, dag texsamp, list<dag> pattern = []>
+class TEX_2D_LEVEL<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(texsamp, (ins B32:$x, B32:$y, B32:$lod)),
-                 inst # " \t\\{$r, $g, $b, $a\\},"
-                        " [$t, $s, \\{$x, $y\\}], $lod;",
-                 pattern>;
+                (ins B64Op:$t, B64Op:$s, B32:$x, B32:$y, B32:$lod),
+                inst # " \t\\{$r, $g, $b, $a\\},"
+                       " [$t, $s, \\{$x, $y\\}], $lod;",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, i64:$s, B32:$x, B32:$y, B32:$lod))]>;
 
-multiclass TEX_2D_LEVEL<string inst, Intrinsic intr> {
-  def _RR : TEX_2D_LEVEL_base<inst, (ins B64:$t, B64:$s),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, i64:$s, B32:$x, B32:$y, B32:$lod))]>;
-  def _RI : TEX_2D_LEVEL_base<inst, (ins B64:$t, i64imm:$s)>;
-  def _IR : TEX_2D_LEVEL_base<inst, (ins i64imm:$t, B64:$s)>;
-  def _II : TEX_2D_LEVEL_base<inst, (ins i64imm:$t, i64imm:$s)>;
-}
-
-defm TEX_2D_F32_F32_LEVEL :
+def TEX_2D_F32_F32_LEVEL :
   TEX_2D_LEVEL<"tex.level.2d.v4.f32.f32", int_nvvm_tex_2d_level_v4f32_f32>;
-defm TEX_2D_S32_F32_LEVEL :
+def TEX_2D_S32_F32_LEVEL :
   TEX_2D_LEVEL<"tex.level.2d.v4.s32.f32", int_nvvm_tex_2d_level_v4s32_f32>;
-defm TEX_2D_U32_F32_LEVEL :
+def TEX_2D_U32_F32_LEVEL :
   TEX_2D_LEVEL<"tex.level.2d.v4.u32.f32", int_nvvm_tex_2d_level_v4u32_f32>;
 
-class TEX_2D_GRAD_base<string inst, dag texsamp, list<dag> pattern = []>
+class TEX_2D_GRAD<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(texsamp, (ins B32:$x, B32:$y,
-                                    B32:$gradx0, B32:$gradx1,
-                                    B32:$grady0, B32:$grady1)),
-                 inst # " \t\\{$r, $g, $b, $a\\}, [$t, $s, \\{$x, $y\\}],"
-                        " \\{$gradx0, $gradx1\\}, \\{$grady0, $grady1\\};",
-                 pattern>;
+                (ins B64Op:$t, B64Op:$s, B32:$x, B32:$y, B32:$gradx0, B32:$gradx1, B32:$grady0,
+                     B32:$grady1),
+                inst # " \t\\{$r, $g, $b, $a\\}, [$t, $s, \\{$x, $y\\}],"
+                       " \\{$gradx0, $gradx1\\}, \\{$grady0, $grady1\\};",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, i64:$s, B32:$x, B32:$y, B32:$gradx0, B32:$gradx1, B32:$grady0,
+                            B32:$grady1))]>;
 
-multiclass TEX_2D_GRAD<string inst, Intrinsic intr> {
-  def _RR : TEX_2D_GRAD_base<inst, (ins B64:$t, B64:$s),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, i64:$s, B32:$x, B32:$y,
-                  B32:$gradx0, B32:$gradx1,
-                  B32:$grady0, B32:$grady1))]>;
-  def _RI : TEX_2D_GRAD_base<inst, (ins B64:$t, i64imm:$s)>;
-  def _IR : TEX_2D_GRAD_base<inst, (ins i64imm:$t, B64:$s)>;
-  def _II : TEX_2D_GRAD_base<inst, (ins i64imm:$t, i64imm:$s)>;
-}
-
-defm TEX_2D_F32_F32_GRAD :
+def TEX_2D_F32_F32_GRAD :
   TEX_2D_GRAD<"tex.grad.2d.v4.f32.f32", int_nvvm_tex_2d_grad_v4f32_f32>;
-defm TEX_2D_S32_F32_GRAD :
+def TEX_2D_S32_F32_GRAD :
   TEX_2D_GRAD<"tex.grad.2d.v4.s32.f32", int_nvvm_tex_2d_grad_v4s32_f32>;
-defm TEX_2D_U32_F32_GRAD :
+def TEX_2D_U32_F32_GRAD :
   TEX_2D_GRAD<"tex.grad.2d.v4.u32.f32", int_nvvm_tex_2d_grad_v4u32_f32>;
 
-class TEX_2D_ARRAY_base<string inst, dag texsamp, list<dag> pattern = []>
+class TEX_2D_ARRAY<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(texsamp, (ins B32:$l, B32:$x, B32:$y)),
-                 inst # " \t\\{$r, $g, $b, $a\\},"
-                        " [$t, $s, \\{$l, $x, $y, $y\\}];",
-                 pattern>;
+                (ins B64Op:$t, B64Op:$s, B32:$l, B32:$x, B32:$y),
+                inst # " \t\\{$r, $g, $b, $a\\},"
+                       " [$t, $s, \\{$l, $x, $y, $y\\}];",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, i64:$s, B32:$l, B32:$x, B32:$y))]>;
 
-multiclass TEX_2D_ARRAY<string inst, Intrinsic intr> {
-  def _RR : TEX_2D_ARRAY_base<inst, (ins B64:$t, B64:$s),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, i64:$s, B32:$l, B32:$x, B32:$y))]>;
-  def _RI : TEX_2D_ARRAY_base<inst, (ins B64:$t, i64imm:$s)>;
-  def _IR : TEX_2D_ARRAY_base<inst, (ins i64imm:$t, B64:$s)>;
-  def _II : TEX_2D_ARRAY_base<inst, (ins i64imm:$t, i64imm:$s)>;
-}
-
-defm TEX_2D_ARRAY_F32_F32
+def TEX_2D_ARRAY_F32_F32
   : TEX_2D_ARRAY<"tex.a2d.v4.f32.f32", int_nvvm_tex_2d_array_v4f32_f32>;
-defm TEX_2D_ARRAY_F32_S32
+def TEX_2D_ARRAY_F32_S32
   : TEX_2D_ARRAY<"tex.a2d.v4.f32.s32", int_nvvm_tex_2d_array_v4f32_s32>;
-defm TEX_2D_ARRAY_S32_S32
+def TEX_2D_ARRAY_S32_S32
   : TEX_2D_ARRAY<"tex.a2d.v4.s32.s32", int_nvvm_tex_2d_array_v4s32_s32>;
-defm TEX_2D_ARRAY_S32_F32
+def TEX_2D_ARRAY_S32_F32
   : TEX_2D_ARRAY<"tex.a2d.v4.s32.f32", int_nvvm_tex_2d_array_v4s32_f32>;
-defm TEX_2D_ARRAY_U32_S32
+def TEX_2D_ARRAY_U32_S32
   : TEX_2D_ARRAY<"tex.a2d.v4.u32.s32", int_nvvm_tex_2d_array_v4u32_s32>;
-defm TEX_2D_ARRAY_U32_F32
+def TEX_2D_ARRAY_U32_F32
   : TEX_2D_ARRAY<"tex.a2d.v4.u32.f32", int_nvvm_tex_2d_array_v4u32_f32>;
 
-class TEX_2D_ARRAY_LEVEL_base<string inst, dag texsamp, list<dag> pattern = []>
+class TEX_2D_ARRAY_LEVEL<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(texsamp, (ins B32:$l, B32:$x, B32:$y, B32:$lod)),
-                 inst # " \t\\{$r, $g, $b, $a\\},"
-                        " [$t, $s, \\{$l, $x, $y, $y\\}], $lod;",
-                 pattern>;
+                (ins B64Op:$t, B64Op:$s, B32:$l, B32:$x, B32:$y, B32:$lod),
+                inst # " \t\\{$r, $g, $b, $a\\},"
+                       " [$t, $s, \\{$l, $x, $y, $y\\}], $lod;",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, i64:$s, B32:$l, B32:$x, B32:$y, B32:$lod))]>;
 
-multiclass TEX_2D_ARRAY_LEVEL<string inst, Intrinsic intr> {
-  def _RR : TEX_2D_ARRAY_LEVEL_base<inst, (ins B64:$t, B64:$s),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, i64:$s, B32:$l, B32:$x, B32:$y, B32:$lod))]>;
-  def _RI : TEX_2D_ARRAY_LEVEL_base<inst, (ins B64:$t, i64imm:$s)>;
-  def _IR : TEX_2D_ARRAY_LEVEL_base<inst, (ins i64imm:$t, B64:$s)>;
-  def _II : TEX_2D_ARRAY_LEVEL_base<inst, (ins i64imm:$t, i64imm:$s)>;
-}
-
-defm TEX_2D_ARRAY_F32_F32_LEVEL
+def TEX_2D_ARRAY_F32_F32_LEVEL
   : TEX_2D_ARRAY_LEVEL<"tex.level.a2d.v4.f32.f32", int_nvvm_tex_2d_array_level_v4f32_f32>;
-defm TEX_2D_ARRAY_S32_F32_LEVEL
+def TEX_2D_ARRAY_S32_F32_LEVEL
   : TEX_2D_ARRAY_LEVEL<"tex.level.a2d.v4.s32.f32", int_nvvm_tex_2d_array_level_v4s32_f32>;
-defm TEX_2D_ARRAY_U32_F32_LEVEL
+def TEX_2D_ARRAY_U32_F32_LEVEL
   : TEX_2D_ARRAY_LEVEL<"tex.level.a2d.v4.u32.f32", int_nvvm_tex_2d_array_level_v4u32_f32>;
 
-class TEX_2D_ARRAY_GRAD_base<string inst, dag texsamp, list<dag> pattern = []>
+class TEX_2D_ARRAY_GRAD<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(texsamp, (ins B32:$l, B32:$x, B32:$y,
-                                    B32:$gradx0, B32:$gradx1,
-                                    B32:$grady0, B32:$grady1)),
-                 inst # " \t\\{$r, $g, $b, $a\\},"
-                        " [$t, $s, \\{$l, $x, $y, $y\\}],"
-                        " \\{$gradx0, $gradx1\\}, \\{$grady0, $grady1\\};",
-                 pattern>;
+                (ins B64Op:$t, B64Op:$s, B32:$l, B32:$x, B32:$y, B32:$gradx0, B32:$gradx1,
+                     B32:$grady0, B32:$grady1),
+                inst # " \t\\{$r, $g, $b, $a\\},"
+                       " [$t, $s, \\{$l, $x, $y, $y\\}],"
+                       " \\{$gradx0, $gradx1\\}, \\{$grady0, $grady1\\};",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, i64:$s, B32:$l, B32:$x, B32:$y, B32:$gradx0, B32:$gradx1,
+                            B32:$grady0, B32:$grady1))]>;
 
-multiclass TEX_2D_ARRAY_GRAD<string inst, Intrinsic intr> {
-  def _RR : TEX_2D_ARRAY_GRAD_base<inst, (ins B64:$t, B64:$s),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, i64:$s, B32:$l, B32:$x, B32:$y,
-                  B32:$gradx0, B32:$gradx1,
-                  B32:$grady0, B32:$grady1))]>;
-  def _RI : TEX_2D_ARRAY_GRAD_base<inst, (ins B64:$t, i64imm:$s)>;
-  def _IR : TEX_2D_ARRAY_GRAD_base<inst, (ins i64imm:$t, B64:$s)>;
-  def _II : TEX_2D_ARRAY_GRAD_base<inst, (ins i64imm:$t, i64imm:$s)>;
-}
-
-defm TEX_2D_ARRAY_F32_F32_GRAD
+def TEX_2D_ARRAY_F32_F32_GRAD
   : TEX_2D_ARRAY_GRAD<"tex.grad.a2d.v4.f32.f32", int_nvvm_tex_2d_array_grad_v4f32_f32>;
-defm TEX_2D_ARRAY_S32_F32_GRAD
+def TEX_2D_ARRAY_S32_F32_GRAD
   : TEX_2D_ARRAY_GRAD<"tex.grad.a2d.v4.s32.f32", int_nvvm_tex_2d_array_grad_v4s32_f32>;
-defm TEX_2D_ARRAY_U32_F32_GRAD
+def TEX_2D_ARRAY_U32_F32_GRAD
   : TEX_2D_ARRAY_GRAD<"tex.grad.a2d.v4.u32.f32", int_nvvm_tex_2d_array_grad_v4u32_f32>;
 
-class TEX_3D_base<string inst, dag texsamp, list<dag> pattern = []>
+class TEX_3D<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(texsamp, (ins B32:$x, B32:$y, B32:$z)),
-                 inst # " \t\\{$r, $g, $b, $a\\},"
-                        " [$t, $s, \\{$x, $y, $z, $z\\}];",
-                 pattern>;
+                (ins B64Op:$t, B64Op:$s, B32:$x, B32:$y, B32:$z),
+                inst # " \t\\{$r, $g, $b, $a\\},"
+                       " [$t, $s, \\{$x, $y, $z, $z\\}];",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, i64:$s, B32:$x, B32:$y, B32:$z))]>;
 
-multiclass TEX_3D<string inst, Intrinsic intr> {
-  def _RR : TEX_3D_base<inst, (ins B64:$t, B64:$s),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, i64:$s, B32:$x, B32:$y, B32:$z))]>;
-  def _RI : TEX_3D_base<inst, (ins B64:$t, i64imm:$s)>;
-  def _IR : TEX_3D_base<inst, (ins i64imm:$t, B64:$s)>;
-  def _II : TEX_3D_base<inst, (ins i64imm:$t, i64imm:$s)>;
-}
+def TEX_3D_F32_F32 : TEX_3D<"tex.3d.v4.f32.f32", int_nvvm_tex_3d_v4f32_f32>;
+def TEX_3D_F32_S32 : TEX_3D<"tex.3d.v4.f32.s32", int_nvvm_tex_3d_v4f32_s32>;
+def TEX_3D_S32_S32 : TEX_3D<"tex.3d.v4.s32.s32", int_nvvm_tex_3d_v4s32_s32>;
+def TEX_3D_S32_F32 : TEX_3D<"tex.3d.v4.s32.f32", int_nvvm_tex_3d_v4s32_f32>;
+def TEX_3D_U32_S32 : TEX_3D<"tex.3d.v4.u32.s32", int_nvvm_tex_3d_v4u32_s32>;
+def TEX_3D_U32_F32 : TEX_3D<"tex.3d.v4.u32.f32", int_nvvm_tex_3d_v4u32_f32>;
 
-defm TEX_3D_F32_F32 : TEX_3D<"tex.3d.v4.f32.f32", int_nvvm_tex_3d_v4f32_f32>;
-defm TEX_3D_F32_S32 : TEX_3D<"tex.3d.v4.f32.s32", int_nvvm_tex_3d_v4f32_s32>;
-defm TEX_3D_S32_S32 : TEX_3D<"tex.3d.v4.s32.s32", int_nvvm_tex_3d_v4s32_s32>;
-defm TEX_3D_S32_F32 : TEX_3D<"tex.3d.v4.s32.f32", int_nvvm_tex_3d_v4s32_f32>;
-defm TEX_3D_U32_S32 : TEX_3D<"tex.3d.v4.u32.s32", int_nvvm_tex_3d_v4u32_s32>;
-defm TEX_3D_U32_F32 : TEX_3D<"tex.3d.v4.u32.f32", int_nvvm_tex_3d_v4u32_f32>;
-
-class TEX_3D_LEVEL_base<string inst, dag texsamp, list<dag> pattern = []>
+class TEX_3D_LEVEL<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(texsamp, (ins B32:$x, B32:$y, B32:$z, B32:$lod)),
-                 inst # " \t\\{$r, $g, $b, $a\\},"
-                        " [$t, $s, \\{$x, $y, $z, $z\\}], $lod;",
-                 pattern>;
+                (ins B64Op:$t, B64Op:$s, B32:$x, B32:$y, B32:$z, B32:$lod),
+                inst # " \t\\{$r, $g, $b, $a\\},"
+                       " [$t, $s, \\{$x, $y, $z, $z\\}], $lod;",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, i64:$s, B32:$x, B32:$y, B32:$z, B32:$lod))]>;
 
-multiclass TEX_3D_LEVEL<string inst, Intrinsic intr> {
-  def _RR : TEX_3D_LEVEL_base<inst, (ins B64:$t, B64:$s),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, i64:$s, B32:$x, B32:$y, B32:$z, B32:$lod))]>;
-  def _RI : TEX_3D_LEVEL_base<inst, (ins B64:$t, i64imm:$s)>;
-  def _IR : TEX_3D_LEVEL_base<inst, (ins i64imm:$t, B64:$s)>;
-  def _II : TEX_3D_LEVEL_base<inst, (ins i64imm:$t, i64imm:$s)>;
-}
-
-defm TEX_3D_F32_F32_LEVEL
+def TEX_3D_F32_F32_LEVEL
   : TEX_3D_LEVEL<"tex.level.3d.v4.f32.f32", int_nvvm_tex_3d_level_v4f32_f32>;
-defm TEX_3D_S32_F32_LEVEL
+def TEX_3D_S32_F32_LEVEL
   : TEX_3D_LEVEL<"tex.level.3d.v4.s32.f32", int_nvvm_tex_3d_level_v4s32_f32>;
-defm TEX_3D_U32_F32_LEVEL
+def TEX_3D_U32_F32_LEVEL
   : TEX_3D_LEVEL<"tex.level.3d.v4.u32.f32", int_nvvm_tex_3d_level_v4u32_f32>;
 
-class TEX_3D_GRAD_base<string inst, dag texsamp, list<dag> pattern = []>
+class TEX_3D_GRAD<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(texsamp, (ins B32:$x, B32:$y, B32:$z,
-                                    B32:$gradx0, B32:$gradx1,
-                                    B32:$gradx2, B32:$grady0,
-                                    B32:$grady1, B32:$grady2)),
-                 inst # " \t\\{$r, $g, $b, $a\\},"
-                        " [$t, $s, \\{$x, $y, $z, $z\\}],"
-                        " \\{$gradx0, $gradx1, $gradx2, $gradx2\\},"
-                        " \\{$grady0, $grady1, $grady2, $grady2\\};",
-                 pattern>;
+                (ins B64Op:$t, B64Op:$s, B32:$x, B32:$y, B32:$z, B32:$gradx0, B32:$gradx1,
+                     B32:$gradx2, B32:$grady0, B32:$grady1, B32:$grady2),
+                inst # " \t\\{$r, $g, $b, $a\\},"
+                       " [$t, $s, \\{$x, $y, $z, $z\\}],"
+                       " \\{$gradx0, $gradx1, $gradx2, $gradx2\\},"
+                       " \\{$grady0, $grady1, $grady2, $grady2\\};",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, i64:$s, B32:$x, B32:$y, B32:$z, B32:$gradx0, B32:$gradx1,
+                            B32:$gradx2, B32:$grady0, B32:$grady1, B32:$grady2))]>;
 
-multiclass TEX_3D_GRAD<string inst, Intrinsic intr> {
-  def _RR : TEX_3D_GRAD_base<inst, (ins B64:$t, B64:$s),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, i64:$s, B32:$x, B32:$y, B32:$z,
-                  B32:$gradx0, B32:$gradx1, B32:$gradx2,
-                  B32:$grady0, B32:$grady1, B32:$grady2))]>;
-  def _RI : TEX_3D_GRAD_base<inst, (ins B64:$t, i64imm:$s)>;
-  def _IR : TEX_3D_GRAD_base<inst, (ins i64imm:$t, B64:$s)>;
-  def _II : TEX_3D_GRAD_base<inst, (ins i64imm:$t, i64imm:$s)>;
-}
-
-defm TEX_3D_F32_F32_GRAD
+def TEX_3D_F32_F32_GRAD
   : TEX_3D_GRAD<"tex.grad.3d.v4.f32.f32", int_nvvm_tex_3d_grad_v4f32_f32>;
-defm TEX_3D_S32_F32_GRAD
+def TEX_3D_S32_F32_GRAD
   : TEX_3D_GRAD<"tex.grad.3d.v4.s32.f32", int_nvvm_tex_3d_grad_v4s32_f32>;
-defm TEX_3D_U32_F32_GRAD
+def TEX_3D_U32_F32_GRAD
   : TEX_3D_GRAD<"tex.grad.3d.v4.u32.f32", int_nvvm_tex_3d_grad_v4u32_f32>;
 
-class TEX_CUBE_base<string inst, dag texsamp, list<dag> pattern = []>
+class TEX_CUBE<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(texsamp, (ins B32:$x, B32:$y, B32:$z)),
-                 inst # " \t\\{$r, $g, $b, $a\\},"
-                        " [$t, $s, \\{$x, $y, $z, $z\\}];",
-                 pattern>;
+                (ins B64Op:$t, B64Op:$s, B32:$x, B32:$y, B32:$z),
+                inst # " \t\\{$r, $g, $b, $a\\},"
+                       " [$t, $s, \\{$x, $y, $z, $z\\}];",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, i64:$s, B32:$x, B32:$y, B32:$z))]>;
 
-multiclass TEX_CUBE<string inst, Intrinsic intr> {
-  def _RR : TEX_CUBE_base<inst, (ins B64:$t, B64:$s),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, i64:$s, B32:$x, B32:$y, B32:$z))]>;
-  def _RI : TEX_CUBE_base<inst, (ins B64:$t, i64imm:$s)>;
-  def _IR : TEX_CUBE_base<inst, (ins i64imm:$t, B64:$s)>;
-  def _II : TEX_CUBE_base<inst, (ins i64imm:$t, i64imm:$s)>;
-}
-
-defm TEX_CUBE_F32_F32
+def TEX_CUBE_F32_F32
   : TEX_CUBE<"tex.cube.v4.f32.f32", int_nvvm_tex_cube_v4f32_f32>;
-defm TEX_CUBE_S32_F32
+def TEX_CUBE_S32_F32
   : TEX_CUBE<"tex.cube.v4.s32.f32", int_nvvm_tex_cube_v4s32_f32>;
-defm TEX_CUBE_U32_F32
+def TEX_CUBE_U32_F32
   : TEX_CUBE<"tex.cube.v4.u32.f32", int_nvvm_tex_cube_v4u32_f32>;
 
-class TEX_CUBE_LEVEL_base<string inst, dag texsamp, list<dag> pattern = []>
+class TEX_CUBE_LEVEL<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(texsamp, (ins B32:$x, B32:$y, B32:$z, B32:$lod)),
-                 inst # " \t\\{$r, $g, $b, $a\\},"
-                        " [$t, $s, \\{$x, $y, $z, $z\\}], $lod;",
-                 pattern>;
+                (ins B64Op:$t, B64Op:$s, B32:$x, B32:$y, B32:$z, B32:$lod),
+                inst # " \t\\{$r, $g, $b, $a\\},"
+                       " [$t, $s, \\{$x, $y, $z, $z\\}], $lod;",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, i64:$s, B32:$x, B32:$y, B32:$z, B32:$lod))]>;
 
-multiclass TEX_CUBE_LEVEL<string inst, Intrinsic intr> {
-  def _RR : TEX_CUBE_LEVEL_base<inst, (ins B64:$t, B64:$s),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, i64:$s, B32:$x, B32:$y, B32:$z,
-                  B32:$lod))]>;
-  def _RI : TEX_CUBE_LEVEL_base<inst, (ins B64:$t, i64imm:$s)>;
-  def _IR : TEX_CUBE_LEVEL_base<inst, (ins i64imm:$t, B64:$s)>;
-  def _II : TEX_CUBE_LEVEL_base<inst, (ins i64imm:$t, i64imm:$s)>;
-}
-
-defm TEX_CUBE_F32_F32_LEVEL
+def TEX_CUBE_F32_F32_LEVEL
   : TEX_CUBE_LEVEL<"tex.level.cube.v4.f32.f32", int_nvvm_tex_cube_level_v4f32_f32>;
-defm TEX_CUBE_S32_F32_LEVEL
+def TEX_CUBE_S32_F32_LEVEL
   : TEX_CUBE_LEVEL<"tex.level.cube.v4.s32.f32", int_nvvm_tex_cube_level_v4s32_f32>;
-defm TEX_CUBE_U32_F32_LEVEL
+def TEX_CUBE_U32_F32_LEVEL
   : TEX_CUBE_LEVEL<"tex.level.cube.v4.u32.f32", int_nvvm_tex_cube_level_v4u32_f32>;
 
-class TEX_CUBE_ARRAY_base<string inst, dag texsamp, list<dag> pattern = []>
+class TEX_CUBE_ARRAY<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(texsamp, (ins B32:$l, B32:$x, B32:$y, B32:$z)),
-                 inst # " \t\\{$r, $g, $b, $a\\},"
-                        " [$t, $s, \\{$l, $x, $y, $z\\}];",
-                 pattern>;
+                (ins B64Op:$t, B64Op:$s, B32:$l, B32:$x, B32:$y, B32:$z),
+                inst # " \t\\{$r, $g, $b, $a\\},"
+                       " [$t, $s, \\{$l, $x, $y, $z\\}];",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, i64:$s, B32:$l, B32:$x, B32:$y, B32:$z))]>;
 
-multiclass TEX_CUBE_ARRAY<string inst, Intrinsic intr> {
-  def _RR : TEX_CUBE_ARRAY_base<inst, (ins B64:$t, B64:$s),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, i64:$s, B32:$l, B32:$x, B32:$y, B32:$z))]>;
-  def _RI : TEX_CUBE_ARRAY_base<inst, (ins B64:$t, i64imm:$s)>;
-  def _IR : TEX_CUBE_ARRAY_base<inst, (ins i64imm:$t, B64:$s)>;
-  def _II : TEX_CUBE_ARRAY_base<inst, (ins i64imm:$t, i64imm:$s)>;
-}
-
-defm TEX_CUBE_ARRAY_F32_F32
+def TEX_CUBE_ARRAY_F32_F32
   : TEX_CUBE_ARRAY<"tex.acube.v4.f32.f32", int_nvvm_tex_cube_array_v4f32_f32>;
-defm TEX_CUBE_ARRAY_S32_F32
+def TEX_CUBE_ARRAY_S32_F32
   : TEX_CUBE_ARRAY<"tex.acube.v4.s32.f32", int_nvvm_tex_cube_array_v4s32_f32>;
-defm TEX_CUBE_ARRAY_U32_F32
+def TEX_CUBE_ARRAY_U32_F32
   : TEX_CUBE_ARRAY<"tex.acube.v4.u32.f32", int_nvvm_tex_cube_array_v4u32_f32>;
 
-class TEX_CUBE_ARRAY_LEVEL_base<string inst, dag texsamp, list<dag> pattern = []>
+class TEX_CUBE_ARRAY_LEVEL<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(texsamp, (ins B32:$l, B32:$x, B32:$y, B32:$z, B32:$lod)),
-                 inst # " \t\\{$r, $g, $b, $a\\},"
-                        " [$t, $s, \\{$l, $x, $y, $z\\}], $lod;",
-                 pattern>;
+                (ins B64Op:$t, B64Op:$s, B32:$l, B32:$x, B32:$y, B32:$z, B32:$lod),
+                inst # " \t\\{$r, $g, $b, $a\\},"
+                       " [$t, $s, \\{$l, $x, $y, $z\\}], $lod;",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, i64:$s, B32:$l, B32:$x, B32:$y, B32:$z, B32:$lod))]>;
 
-multiclass TEX_CUBE_ARRAY_LEVEL<string inst, Intrinsic intr> {
-  def _RR : TEX_CUBE_ARRAY_LEVEL_base<inst, (ins B64:$t, B64:$s),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, i64:$s, B32:$l, B32:$x, B32:$y, B32:$z,
-                  B32:$lod))]>;
-  def _RI : TEX_CUBE_ARRAY_LEVEL_base<inst, (ins B64:$t, i64imm:$s)>;
-  def _IR : TEX_CUBE_ARRAY_LEVEL_base<inst, (ins i64imm:$t, B64:$s)>;
-  def _II : TEX_CUBE_ARRAY_LEVEL_base<inst, (ins i64imm:$t, i64imm:$s)>;
-}
-
-defm TEX_CUBE_ARRAY_F32_F32_LEVEL
+def TEX_CUBE_ARRAY_F32_F32_LEVEL
   : TEX_CUBE_ARRAY_LEVEL<"tex.level.acube.v4.f32.f32",
                          int_nvvm_tex_cube_array_level_v4f32_f32>;
-defm TEX_CUBE_ARRAY_S32_F32_LEVEL
+def TEX_CUBE_ARRAY_S32_F32_LEVEL
   : TEX_CUBE_ARRAY_LEVEL<"tex.level.acube.v4.s32.f32",
                          int_nvvm_tex_cube_array_level_v4s32_f32>;
-defm TEX_CUBE_ARRAY_U32_F32_LEVEL
+def TEX_CUBE_ARRAY_U32_F32_LEVEL
   : TEX_CUBE_ARRAY_LEVEL<"tex.level.acube.v4.u32.f32",
                          int_nvvm_tex_cube_array_level_v4u32_f32>;
 
-class TLD4_2D_base<string inst, dag texsamp, list<dag> pattern = []>
+class TLD4_2D<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$v0, B32:$v1, B32:$v2, B32:$v3),
-                 !con(texsamp, (ins B32:$x, B32:$y)),
-                 inst # " \t\\{$v0, $v1, $v2, $v3\\}, [$t, $s, \\{$x, $y\\}];",
-                 pattern>;
+                (ins B64Op:$t, B64Op:$s, B32:$x, B32:$y),
+                inst # " \t\\{$v0, $v1, $v2, $v3\\}, [$t, $s, \\{$x, $y\\}];",
+                [(set B32:$v0, B32:$v1, B32:$v2, B32:$v3,
+                      (intr i64:$t, i64:$s, B32:$x, B32:$y))]>;
 
-multiclass TLD4_2D<string inst, Intrinsic intr> {
-  def _RR : TLD4_2D_base<inst, (ins B64:$t, B64:$s),
-      [(set B32:$v0, B32:$v1, B32:$v2, B32:$v3,
-            (intr i64:$t, i64:$s, B32:$x, B32:$y))]>;
-  def _RI : TLD4_2D_base<inst, (ins B64:$t, i64imm:$s)>;
-  def _IR : TLD4_2D_base<inst, (ins i64imm:$t, B64:$s)>;
-  def _II : TLD4_2D_base<inst, (ins i64imm:$t, i64imm:$s)>;
-}
-
-defm TLD4_R_2D_F32_F32
+def TLD4_R_2D_F32_F32
   : TLD4_2D<"tld4.r.2d.v4.f32.f32", int_nvvm_tld4_r_2d_v4f32_f32>;
-defm TLD4_G_2D_F32_F32
+def TLD4_G_2D_F32_F32
   : TLD4_2D<"tld4.g.2d.v4.f32.f32", int_nvvm_tld4_g_2d_v4f32_f32>;
-defm TLD4_B_2D_F32_F32
+def TLD4_B_2D_F32_F32
   : TLD4_2D<"tld4.b.2d.v4.f32.f32", int_nvvm_tld4_b_2d_v4f32_f32>;
-defm TLD4_A_2D_F32_F32
+def TLD4_A_2D_F32_F32
   : TLD4_2D<"tld4.a.2d.v4.f32.f32", int_nvvm_tld4_a_2d_v4f32_f32>;
 
-defm TLD4_R_2D_S32_F32
+def TLD4_R_2D_S32_F32
   : TLD4_2D<"tld4.r.2d.v4.s32.f32", int_nvvm_tld4_r_2d_v4s32_f32>;
-defm TLD4_G_2D_S32_F32
+def TLD4_G_2D_S32_F32
   : TLD4_2D<"tld4.g.2d.v4.s32.f32", int_nvvm_tld4_g_2d_v4s32_f32>;
-defm TLD4_B_2D_S32_F32
+def TLD4_B_2D_S32_F32
   : TLD4_2D<"tld4.b.2d.v4.s32.f32", int_nvvm_tld4_b_2d_v4s32_f32>;
-defm TLD4_A_2D_S32_F32
+def TLD4_A_2D_S32_F32
   : TLD4_2D<"tld4.a.2d.v4.s32.f32", int_nvvm_tld4_a_2d_v4s32_f32>;
 
-defm TLD4_R_2D_U32_F32
+def TLD4_R_2D_U32_F32
   : TLD4_2D<"tld4.r.2d.v4.u32.f32", int_nvvm_tld4_r_2d_v4u32_f32>;
-defm TLD4_G_2D_U32_F32
+def TLD4_G_2D_U32_F32
   : TLD4_2D<"tld4.g.2d.v4.u32.f32", int_nvvm_tld4_g_2d_v4u32_f32>;
-defm TLD4_B_2D_U32_F32
+def TLD4_B_2D_U32_F32
   : TLD4_2D<"tld4.b.2d.v4.u32.f32", int_nvvm_tld4_b_2d_v4u32_f32>;
-defm TLD4_A_2D_U32_F32
+def TLD4_A_2D_U32_F32
   : TLD4_2D<"tld4.a.2d.v4.u32.f32", int_nvvm_tld4_a_2d_v4u32_f32>;
 
 }
@@ -4340,537 +4402,406 @@ defm TLD4_A_2D_U32_F32
 let IsTex = true, IsTexModeUnified = true in {
 // Texture fetch instructions using handles
 
-class TEX_UNIFIED_1D_base<string inst, dag tex, list<dag> pattern = []>
+class TEX_UNIFIED_1D<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(tex, (ins B32:$x)),
-                 inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$x\\}];",
-                 pattern>;
+                (ins B64Op:$t, B32:$x),
+                inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$x\\}];",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, B32:$x))]>;
 
-multiclass TEX_UNIFIED_1D<string inst, Intrinsic intr> {
-  def _R : TEX_UNIFIED_1D_base<inst, (ins B64:$t),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a, (intr i64:$t, B32:$x))]>;
-  def _I : TEX_UNIFIED_1D_base<inst, (ins i64imm:$t)>;
-}
-
-defm TEX_UNIFIED_1D_F32_S32
+def TEX_UNIFIED_1D_F32_S32
   : TEX_UNIFIED_1D<"tex.1d.v4.f32.s32", int_nvvm_tex_unified_1d_v4f32_s32>;
-defm TEX_UNIFIED_1D_F32_F32
+def TEX_UNIFIED_1D_F32_F32
   : TEX_UNIFIED_1D<"tex.1d.v4.f32.f32", int_nvvm_tex_unified_1d_v4f32_f32>;
-defm TEX_UNIFIED_1D_S32_S32
+def TEX_UNIFIED_1D_S32_S32
   : TEX_UNIFIED_1D<"tex.1d.v4.s32.s32", int_nvvm_tex_unified_1d_v4s32_s32>;
-defm TEX_UNIFIED_1D_S32_F32
+def TEX_UNIFIED_1D_S32_F32
   : TEX_UNIFIED_1D<"tex.1d.v4.s32.f32", int_nvvm_tex_unified_1d_v4s32_f32>;
-defm TEX_UNIFIED_1D_U32_S32
+def TEX_UNIFIED_1D_U32_S32
   : TEX_UNIFIED_1D<"tex.1d.v4.u32.s32", int_nvvm_tex_unified_1d_v4u32_s32>;
-defm TEX_UNIFIED_1D_U32_F32
+def TEX_UNIFIED_1D_U32_F32
   : TEX_UNIFIED_1D<"tex.1d.v4.u32.f32", int_nvvm_tex_unified_1d_v4u32_f32>;
 
-class TEX_UNIFIED_1D_LEVEL_base<string inst, dag tex, list<dag> pattern = []>
+class TEX_UNIFIED_1D_LEVEL<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(tex, (ins B32:$x, B32:$lod)),
-                 inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$x\\}], $lod;",
-                 pattern>;
+                (ins B64Op:$t, B32:$x, B32:$lod),
+                inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$x\\}], $lod;",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, B32:$x, B32:$lod))]>;
 
-multiclass TEX_UNIFIED_1D_LEVEL<string inst, Intrinsic intr> {
-  def _R : TEX_UNIFIED_1D_LEVEL_base<inst, (ins B64:$t),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, B32:$x, B32:$lod))]>;
-  def _I : TEX_UNIFIED_1D_LEVEL_base<inst, (ins i64imm:$t)>;
-}
-
-defm TEX_UNIFIED_1D_F32_F32_LEVEL
+def TEX_UNIFIED_1D_F32_F32_LEVEL
   : TEX_UNIFIED_1D_LEVEL<"tex.level.1d.v4.f32.f32", int_nvvm_tex_unified_1d_level_v4f32_f32>;
-defm TEX_UNIFIED_1D_S32_F32_LEVEL
+def TEX_UNIFIED_1D_S32_F32_LEVEL
   : TEX_UNIFIED_1D_LEVEL<"tex.level.1d.v4.s32.f32", int_nvvm_tex_unified_1d_level_v4s32_f32>;
-defm TEX_UNIFIED_1D_U32_F32_LEVEL
+def TEX_UNIFIED_1D_U32_F32_LEVEL
   : TEX_UNIFIED_1D_LEVEL<"tex.level.1d.v4.u32.f32", int_nvvm_tex_unified_1d_level_v4u32_f32>;
 
-class TEX_UNIFIED_1D_GRAD_base<string inst, dag tex, list<dag> pattern = []>
+class TEX_UNIFIED_1D_GRAD<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(tex, (ins B32:$x, B32:$gradx, B32:$grady)),
-                 inst # " \t\\{$r, $g, $b, $a\\},"
-                        " [$t, \\{$x\\}], \\{$gradx\\}, \\{$grady\\};",
-                 pattern>;
+                (ins B64Op:$t, B32:$x, B32:$gradx, B32:$grady),
+                inst # " \t\\{$r, $g, $b, $a\\},"
+                       " [$t, \\{$x\\}], \\{$gradx\\}, \\{$grady\\};",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, B32:$x, B32:$gradx, B32:$grady))]>;
 
-multiclass TEX_UNIFIED_1D_GRAD<string inst, Intrinsic intr> {
-  def _R : TEX_UNIFIED_1D_GRAD_base<inst, (ins B64:$t),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, B32:$x, B32:$gradx, B32:$grady))]>;
-  def _I : TEX_UNIFIED_1D_GRAD_base<inst, (ins i64imm:$t)>;
-}
-
-defm TEX_UNIFIED_1D_F32_F32_GRAD
+def TEX_UNIFIED_1D_F32_F32_GRAD
   : TEX_UNIFIED_1D_GRAD<"tex.grad.1d.v4.f32.f32", int_nvvm_tex_unified_1d_grad_v4f32_f32>;
-defm TEX_UNIFIED_1D_S32_F32_GRAD
+def TEX_UNIFIED_1D_S32_F32_GRAD
   : TEX_UNIFIED_1D_GRAD<"tex.grad.1d.v4.s32.f32", int_nvvm_tex_unified_1d_grad_v4s32_f32>;
-defm TEX_UNIFIED_1D_U32_F32_GRAD
+def TEX_UNIFIED_1D_U32_F32_GRAD
   : TEX_UNIFIED_1D_GRAD<"tex.grad.1d.v4.u32.f32", int_nvvm_tex_unified_1d_grad_v4u32_f32>;
 
-class TEX_UNIFIED_1D_ARRAY_base<string inst, dag tex, list<dag> pattern = []>
+class TEX_UNIFIED_1D_ARRAY<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(tex, (ins B32:$l, B32:$x)),
-                 inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$l, $x\\}];",
-                 pattern>;
+                (ins B64Op:$t, B32:$l, B32:$x),
+                inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$l, $x\\}];",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, B32:$l, B32:$x))]>;
 
-multiclass TEX_UNIFIED_1D_ARRAY<string inst, Intrinsic intr> {
-  def _R : TEX_UNIFIED_1D_ARRAY_base<inst, (ins B64:$t),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a, (intr i64:$t, B32:$l, B32:$x))]>;
-  def _I : TEX_UNIFIED_1D_ARRAY_base<inst, (ins i64imm:$t)>;
-}
-
-defm TEX_UNIFIED_1D_ARRAY_F32_S32
+def TEX_UNIFIED_1D_ARRAY_F32_S32
   : TEX_UNIFIED_1D_ARRAY<"tex.a1d.v4.f32.s32", int_nvvm_tex_unified_1d_array_v4f32_s32>;
-defm TEX_UNIFIED_1D_ARRAY_F32_F32
+def TEX_UNIFIED_1D_ARRAY_F32_F32
   : TEX_UNIFIED_1D_ARRAY<"tex.a1d.v4.f32.f32", int_nvvm_tex_unified_1d_array_v4f32_f32>;
-defm TEX_UNIFIED_1D_ARRAY_S32_S32
+def TEX_UNIFIED_1D_ARRAY_S32_S32
   : TEX_UNIFIED_1D_ARRAY<"tex.a1d.v4.s32.s32", int_nvvm_tex_unified_1d_array_v4s32_s32>;
-defm TEX_UNIFIED_1D_ARRAY_S32_F32
+def TEX_UNIFIED_1D_ARRAY_S32_F32
   : TEX_UNIFIED_1D_ARRAY<"tex.a1d.v4.s32.f32", int_nvvm_tex_unified_1d_array_v4s32_f32>;
-defm TEX_UNIFIED_1D_ARRAY_U32_S32
+def TEX_UNIFIED_1D_ARRAY_U32_S32
   : TEX_UNIFIED_1D_ARRAY<"tex.a1d.v4.u32.s32", int_nvvm_tex_unified_1d_array_v4u32_s32>;
-defm TEX_UNIFIED_1D_ARRAY_U32_F32
+def TEX_UNIFIED_1D_ARRAY_U32_F32
   : TEX_UNIFIED_1D_ARRAY<"tex.a1d.v4.u32.f32", int_nvvm_tex_unified_1d_array_v4u32_f32>;
 
-class TEX_UNIFIED_1D_ARRAY_LEVEL_base<string inst, dag tex, list<dag> pattern = []>
+class TEX_UNIFIED_1D_ARRAY_LEVEL<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(tex, (ins B32:$l, B32:$x, B32:$lod)),
-                 inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$l, $x\\}], $lod;",
-                 pattern>;
+                (ins B64Op:$t, B32:$l, B32:$x, B32:$lod),
+                inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$l, $x\\}], $lod;",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, B32:$l, B32:$x, B32:$lod))]>;
 
-multiclass TEX_UNIFIED_1D_ARRAY_LEVEL<string inst, Intrinsic intr> {
-  def _R : TEX_UNIFIED_1D_ARRAY_LEVEL_base<inst, (ins B64:$t),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, B32:$l, B32:$x, B32:$lod))]>;
-  def _I : TEX_UNIFIED_1D_ARRAY_LEVEL_base<inst, (ins i64imm:$t)>;
-}
-
-defm TEX_UNIFIED_1D_ARRAY_F32_F32_LEVEL
+def TEX_UNIFIED_1D_ARRAY_F32_F32_LEVEL
   : TEX_UNIFIED_1D_ARRAY_LEVEL<"tex.level.a1d.v4.f32.f32",
                                int_nvvm_tex_unified_1d_array_level_v4f32_f32>;
-defm TEX_UNIFIED_1D_ARRAY_S32_F32_LEVEL
+def TEX_UNIFIED_1D_ARRAY_S32_F32_LEVEL
   : TEX_UNIFIED_1D_ARRAY_LEVEL<"tex.level.a1d.v4.s32.f32",
                                int_nvvm_tex_unified_1d_array_level_v4s32_f32>;
-defm TEX_UNIFIED_1D_ARRAY_U32_F32_LEVEL
+def TEX_UNIFIED_1D_ARRAY_U32_F32_LEVEL
   : TEX_UNIFIED_1D_ARRAY_LEVEL<"tex.level.a1d.v4.u32.f32",
                                int_nvvm_tex_unified_1d_array_level_v4u32_f32>;
 
-class TEX_UNIFIED_1D_ARRAY_GRAD_base<string inst, dag tex, list<dag> pattern = []>
+class TEX_UNIFIED_1D_ARRAY_GRAD<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(tex, (ins B32:$l, B32:$x, B32:$gradx, B32:$grady)),
-                 inst # " \t\\{$r, $g, $b, $a\\},"
-                        "  [$t, \\{$l, $x\\}], \\{$gradx\\}, \\{$grady\\};",
-                 pattern>;
+                (ins B64Op:$t, B32:$l, B32:$x, B32:$gradx, B32:$grady),
+                inst # " \t\\{$r, $g, $b, $a\\},"
+                       "  [$t, \\{$l, $x\\}], \\{$gradx\\}, \\{$grady\\};",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, B32:$l, B32:$x, B32:$gradx, B32:$grady))]>;
 
-multiclass TEX_UNIFIED_1D_ARRAY_GRAD<string inst, Intrinsic intr> {
-  def _R : TEX_UNIFIED_1D_ARRAY_GRAD_base<inst, (ins B64:$t),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, B32:$l, B32:$x, B32:$gradx, B32:$grady))]>;
-  def _I : TEX_UNIFIED_1D_ARRAY_GRAD_base<inst, (ins i64imm:$t)>;
-}
-
-defm TEX_UNIFIED_1D_ARRAY_F32_F32_GRAD
+def TEX_UNIFIED_1D_ARRAY_F32_F32_GRAD
   : TEX_UNIFIED_1D_ARRAY_GRAD<"tex.grad.a1d.v4.f32.f32",
                               int_nvvm_tex_unified_1d_array_grad_v4f32_f32>;
-defm TEX_UNIFIED_1D_ARRAY_S32_F32_GRAD
+def TEX_UNIFIED_1D_ARRAY_S32_F32_GRAD
   : TEX_UNIFIED_1D_ARRAY_GRAD<"tex.grad.a1d.v4.s32.f32",
                               int_nvvm_tex_unified_1d_array_grad_v4s32_f32>;
-defm TEX_UNIFIED_1D_ARRAY_U32_F32_GRAD
+def TEX_UNIFIED_1D_ARRAY_U32_F32_GRAD
   : TEX_UNIFIED_1D_ARRAY_GRAD<"tex.grad.a1d.v4.u32.f32",
                               int_nvvm_tex_unified_1d_array_grad_v4u32_f32>;
 
-class TEX_UNIFIED_2D_base<string inst, dag tex, list<dag> pattern = []>
+class TEX_UNIFIED_2D<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(tex, (ins B32:$x, B32:$y)),
-                 inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$x, $y\\}];",
-                 pattern>;
+                (ins B64Op:$t, B32:$x, B32:$y),
+                inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$x, $y\\}];",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, B32:$x, B32:$y))]>;
 
-multiclass TEX_UNIFIED_2D<string inst, Intrinsic intr> {
-  def _R : TEX_UNIFIED_2D_base<inst, (ins B64:$t),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, B32:$x, B32:$y))]>;
-  def _I : TEX_UNIFIED_2D_base<inst, (ins i64imm:$t)>;
-}
-
-defm TEX_UNIFIED_2D_F32_S32
+def TEX_UNIFIED_2D_F32_S32
   : TEX_UNIFIED_2D<"tex.2d.v4.f32.s32", int_nvvm_tex_unified_2d_v4f32_s32>;
-defm TEX_UNIFIED_2D_F32_F32
+def TEX_UNIFIED_2D_F32_F32
   : TEX_UNIFIED_2D<"tex.2d.v4.f32.f32", int_nvvm_tex_unified_2d_v4f32_f32>;
-defm TEX_UNIFIED_2D_S32_S32
+def TEX_UNIFIED_2D_S32_S32
   : TEX_UNIFIED_2D<"tex.2d.v4.s32.s32", int_nvvm_tex_unified_2d_v4s32_s32>;
-defm TEX_UNIFIED_2D_S32_F32
+def TEX_UNIFIED_2D_S32_F32
   : TEX_UNIFIED_2D<"tex.2d.v4.s32.f32", int_nvvm_tex_unified_2d_v4s32_f32>;
-defm TEX_UNIFIED_2D_U32_S32
+def TEX_UNIFIED_2D_U32_S32
   : TEX_UNIFIED_2D<"tex.2d.v4.u32.s32", int_nvvm_tex_unified_2d_v4u32_s32>;
-defm TEX_UNIFIED_2D_U32_F32
+def TEX_UNIFIED_2D_U32_F32
   : TEX_UNIFIED_2D<"tex.2d.v4.u32.f32", int_nvvm_tex_unified_2d_v4u32_f32>;
 
-class TEX_UNIFIED_2D_LEVEL_base<string inst, dag tex, list<dag> pattern = []>
+class TEX_UNIFIED_2D_LEVEL<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(tex, (ins B32:$x, B32:$y, B32:$lod)),
-                 inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$x, $y\\}], $lod;",
-                 pattern>;
+                (ins B64Op:$t, B32:$x, B32:$y, B32:$lod),
+                inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$x, $y\\}], $lod;",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, B32:$x, B32:$y, B32:$lod))]>;
 
-multiclass TEX_UNIFIED_2D_LEVEL<string inst, Intrinsic intr> {
-  def _R : TEX_UNIFIED_2D_LEVEL_base<inst, (ins B64:$t),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, B32:$x, B32:$y, B32:$lod))]>;
-  def _I : TEX_UNIFIED_2D_LEVEL_base<inst, (ins i64imm:$t)>;
-}
-
-defm TEX_UNIFIED_2D_F32_F32_LEVEL
+def TEX_UNIFIED_2D_F32_F32_LEVEL
   : TEX_UNIFIED_2D_LEVEL<"tex.level.2d.v4.f32.f32", int_nvvm_tex_unified_2d_level_v4f32_f32>;
-defm TEX_UNIFIED_2D_S32_F32_LEVEL
+def TEX_UNIFIED_2D_S32_F32_LEVEL
   : TEX_UNIFIED_2D_LEVEL<"tex.level.2d.v4.s32.f32", int_nvvm_tex_unified_2d_level_v4s32_f32>;
-defm TEX_UNIFIED_2D_U32_F32_LEVEL
+def TEX_UNIFIED_2D_U32_F32_LEVEL
   : TEX_UNIFIED_2D_LEVEL<"tex.level.2d.v4.u32.f32", int_nvvm_tex_unified_2d_level_v4u32_f32>;
 
-class TEX_UNIFIED_2D_GRAD_base<string inst, dag tex, list<dag> pattern = []>
+class TEX_UNIFIED_2D_GRAD<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(tex, (ins B32:$x, B32:$y,
-                                B32:$gradx0, B32:$gradx1,
-                                B32:$grady0, B32:$grady1)),
-                 inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$x, $y\\}],"
-                        " \\{$gradx0, $gradx1\\}, \\{$grady0, $grady1\\};",
-                 pattern>;
-multiclass TEX_UNIFIED_2D_GRAD<string inst, Intrinsic intr> {
-  def _R : TEX_UNIFIED_2D_GRAD_base<inst, (ins B64:$t),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, B32:$x, B32:$y,
-                  B32:$gradx0, B32:$gradx1,
-                  B32:$grady0, B32:$grady1))]>;
-  def _I : TEX_UNIFIED_2D_GRAD_base<inst, (ins i64imm:$t)>;
-}
+                (ins B64Op:$t, B32:$x, B32:$y, B32:$gradx0, B32:$gradx1, B32:$grady0, B32:$grady1),
+                inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$x, $y\\}],"
+                       " \\{$gradx0, $gradx1\\}, \\{$grady0, $grady1\\};",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, B32:$x, B32:$y, B32:$gradx0, B32:$gradx1, B32:$grady0,
+                            B32:$grady1))]>;
 
-defm TEX_UNIFIED_2D_F32_F32_GRAD
+def TEX_UNIFIED_2D_F32_F32_GRAD
   : TEX_UNIFIED_2D_GRAD<"tex.grad.2d.v4.f32.f32", int_nvvm_tex_unified_2d_grad_v4f32_f32>;
-defm TEX_UNIFIED_2D_S32_F32_GRAD
+def TEX_UNIFIED_2D_S32_F32_GRAD
   : TEX_UNIFIED_2D_GRAD<"tex.grad.2d.v4.s32.f32", int_nvvm_tex_unified_2d_grad_v4s32_f32>;
-defm TEX_UNIFIED_2D_U32_F32_GRAD
+def TEX_UNIFIED_2D_U32_F32_GRAD
   : TEX_UNIFIED_2D_GRAD<"tex.grad.2d.v4.u32.f32", int_nvvm_tex_unified_2d_grad_v4u32_f32>;
 
-class TEX_UNIFIED_2D_ARRAY_base<string inst, dag tex, list<dag> pattern = []>
+class TEX_UNIFIED_2D_ARRAY<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(tex, (ins B32:$l, B32:$x, B32:$y)),
-                 inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$l, $x, $y, $y\\}];",
-                 pattern>;
-multiclass TEX_UNIFIED_2D_ARRAY<string inst, Intrinsic intr> {
-  def _R : TEX_UNIFIED_2D_ARRAY_base<inst, (ins B64:$t),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, B32:$l, B32:$x, B32:$y))]>;
-  def _I : TEX_UNIFIED_2D_ARRAY_base<inst, (ins i64imm:$t)>;
-}
+                (ins B64Op:$t, B32:$l, B32:$x, B32:$y),
+                inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$l, $x, $y, $y\\}];",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, B32:$l, B32:$x, B32:$y))]>;
 
-defm TEX_UNIFIED_2D_ARRAY_F32_S32
+def TEX_UNIFIED_2D_ARRAY_F32_S32
   : TEX_UNIFIED_2D_ARRAY<"tex.a2d.v4.f32.s32", int_nvvm_tex_unified_2d_array_v4f32_s32>;
-defm TEX_UNIFIED_2D_ARRAY_F32_F32
+def TEX_UNIFIED_2D_ARRAY_F32_F32
   : TEX_UNIFIED_2D_ARRAY<"tex.a2d.v4.f32.f32", int_nvvm_tex_unified_2d_array_v4f32_f32>;
-defm TEX_UNIFIED_2D_ARRAY_S32_S32
+def TEX_UNIFIED_2D_ARRAY_S32_S32
   : TEX_UNIFIED_2D_ARRAY<"tex.a2d.v4.s32.s32", int_nvvm_tex_unified_2d_array_v4s32_s32>;
-defm TEX_UNIFIED_2D_ARRAY_S32_F32
+def TEX_UNIFIED_2D_ARRAY_S32_F32
   : TEX_UNIFIED_2D_ARRAY<"tex.a2d.v4.s32.f32", int_nvvm_tex_unified_2d_array_v4s32_f32>;
-defm TEX_UNIFIED_2D_ARRAY_U32_S32
+def TEX_UNIFIED_2D_ARRAY_U32_S32
   : TEX_UNIFIED_2D_ARRAY<"tex.a2d.v4.u32.s32", int_nvvm_tex_unified_2d_array_v4u32_s32>;
-defm TEX_UNIFIED_2D_ARRAY_U32_F32
+def TEX_UNIFIED_2D_ARRAY_U32_F32
   : TEX_UNIFIED_2D_ARRAY<"tex.a2d.v4.u32.f32", int_nvvm_tex_unified_2d_array_v4u32_f32>;
 
-class TEX_UNIFIED_2D_ARRAY_LEVEL_base<string inst, dag tex, list<dag> pattern = []>
+class TEX_UNIFIED_2D_ARRAY_LEVEL<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(tex, (ins B32:$l, B32:$x, B32:$y, B32:$lod)),
-                 inst # " \t\\{$r, $g, $b, $a\\},"
-                        "  [$t, \\{$l, $x, $y, $y\\}], $lod;",
-                 pattern>;
-multiclass TEX_UNIFIED_2D_ARRAY_LEVEL<string inst, Intrinsic intr> {
-  def _R : TEX_UNIFIED_2D_ARRAY_LEVEL_base<inst, (ins B64:$t),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, B32:$l, B32:$x, B32:$y, B32:$lod))]>;
-  def _I : TEX_UNIFIED_2D_ARRAY_LEVEL_base<inst, (ins i64imm:$t)>;
-}
+                (ins B64Op:$t, B32:$l, B32:$x, B32:$y, B32:$lod),
+                inst # " \t\\{$r, $g, $b, $a\\},"
+                       "  [$t, \\{$l, $x, $y, $y\\}], $lod;",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, B32:$l, B32:$x, B32:$y, B32:$lod))]>;
 
-defm TEX_UNIFIED_2D_ARRAY_F32_F32_LEVEL
+def TEX_UNIFIED_2D_ARRAY_F32_F32_LEVEL
   : TEX_UNIFIED_2D_ARRAY_LEVEL<"tex.level.a2d.v4.f32.f32",
                                int_nvvm_tex_unified_2d_array_level_v4f32_f32>;
-defm TEX_UNIFIED_2D_ARRAY_S32_F32_LEVEL
+def TEX_UNIFIED_2D_ARRAY_S32_F32_LEVEL
   : TEX_UNIFIED_2D_ARRAY_LEVEL<"tex.level.a2d.v4.s32.f32",
                                int_nvvm_tex_unified_2d_array_level_v4s32_f32>;
-defm TEX_UNIFIED_2D_ARRAY_U32_F32_LEVEL
+def TEX_UNIFIED_2D_ARRAY_U32_F32_LEVEL
   : TEX_UNIFIED_2D_ARRAY_LEVEL<"tex.level.a2d.v4.u32.f32",
                                int_nvvm_tex_unified_2d_array_level_v4u32_f32>;
 
-class TEX_UNIFIED_2D_ARRAY_GRAD_base<string inst, dag tex, list<dag> pattern = []>
+class TEX_UNIFIED_2D_ARRAY_GRAD<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(tex, (ins B32:$l, B32:$x, B32:$y,
-                                B32:$gradx0, B32:$gradx1,
-                                B32:$grady0, B32:$grady1)),
-                 inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$l, $x, $y, $y\\}],"
-                        " \\{$gradx0, $gradx1\\}, \\{$grady0, $grady1\\};",
-                 pattern>;
-multiclass TEX_UNIFIED_2D_ARRAY_GRAD<string inst, Intrinsic intr> {
-  def _R : TEX_UNIFIED_2D_ARRAY_GRAD_base<inst, (ins B64:$t),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, B32:$l, B32:$x, B32:$y,
-                  B32:$gradx0, B32:$gradx1,
-                  B32:$grady0, B32:$grady1))]>;
-  def _I : TEX_UNIFIED_2D_ARRAY_GRAD_base<inst, (ins i64imm:$t)>;
-}
+                (ins B64Op:$t, B32:$l, B32:$x, B32:$y, B32:$gradx0, B32:$gradx1, B32:$grady0,
+                     B32:$grady1),
+                inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$l, $x, $y, $y\\}],"
+                       " \\{$gradx0, $gradx1\\}, \\{$grady0, $grady1\\};",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, B32:$l, B32:$x, B32:$y, B32:$gradx0, B32:$gradx1, B32:$grady0,
+                            B32:$grady1))]>;
 
-defm TEX_UNIFIED_2D_ARRAY_F32_F32_GRAD
+def TEX_UNIFIED_2D_ARRAY_F32_F32_GRAD
   : TEX_UNIFIED_2D_ARRAY_GRAD<"tex.grad.a2d.v4.f32.f32",
                               int_nvvm_tex_unified_2d_array_grad_v4f32_f32>;
-defm TEX_UNIFIED_2D_ARRAY_S32_F32_GRAD
+def TEX_UNIFIED_2D_ARRAY_S32_F32_GRAD
   : TEX_UNIFIED_2D_ARRAY_GRAD<"tex.grad.a2d.v4.s32.f32",
                               int_nvvm_tex_unified_2d_array_grad_v4s32_f32>;
-defm TEX_UNIFIED_2D_ARRAY_U32_F32_GRAD
+def TEX_UNIFIED_2D_ARRAY_U32_F32_GRAD
   : TEX_UNIFIED_2D_ARRAY_GRAD<"tex.grad.a2d.v4.u32.f32",
                               int_nvvm_tex_unified_2d_array_grad_v4u32_f32>;
 
-class TEX_UNIFIED_3D_base<string inst, dag tex, list<dag> pattern = []>
+class TEX_UNIFIED_3D<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(tex, (ins B32:$x, B32:$y, B32:$z)),
-                 inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$x, $y, $z, $z\\}];",
-                 pattern>;
-multiclass TEX_UNIFIED_3D<string inst, Intrinsic intr> {
-  def _R : TEX_UNIFIED_3D_base<inst, (ins B64:$t),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, B32:$x, B32:$y, B32:$z))]>;
-  def _I : TEX_UNIFIED_3D_base<inst, (ins i64imm:$t)>;
-}
+                (ins B64Op:$t, B32:$x, B32:$y, B32:$z),
+                inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$x, $y, $z, $z\\}];",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, B32:$x, B32:$y, B32:$z))]>;
 
-defm TEX_UNIFIED_3D_F32_S32
+def TEX_UNIFIED_3D_F32_S32
   : TEX_UNIFIED_3D<"tex.3d.v4.f32.s32", int_nvvm_tex_unified_3d_v4f32_s32>;
-defm TEX_UNIFIED_3D_F32_F32
+def TEX_UNIFIED_3D_F32_F32
   : TEX_UNIFIED_3D<"tex.3d.v4.f32.f32", int_nvvm_tex_unified_3d_v4f32_f32>;
-defm TEX_UNIFIED_3D_S32_S32
+def TEX_UNIFIED_3D_S32_S32
   : TEX_UNIFIED_3D<"tex.3d.v4.s32.s32", int_nvvm_tex_unified_3d_v4s32_s32>;
-defm TEX_UNIFIED_3D_S32_F32
+def TEX_UNIFIED_3D_S32_F32
   : TEX_UNIFIED_3D<"tex.3d.v4.s32.f32", int_nvvm_tex_unified_3d_v4s32_f32>;
-defm TEX_UNIFIED_3D_U32_S32
+def TEX_UNIFIED_3D_U32_S32
   : TEX_UNIFIED_3D<"tex.3d.v4.u32.s32", int_nvvm_tex_unified_3d_v4u32_s32>;
-defm TEX_UNIFIED_3D_U32_F32
+def TEX_UNIFIED_3D_U32_F32
   : TEX_UNIFIED_3D<"tex.3d.v4.u32.f32", int_nvvm_tex_unified_3d_v4u32_f32>;
 
-class TEX_UNIFIED_3D_LEVEL_base<string inst, dag tex, list<dag> pattern = []>
+class TEX_UNIFIED_3D_LEVEL<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(tex, (ins B32:$x, B32:$y, B32:$z, B32:$lod)),
-                 inst # " \t\\{$r, $g, $b, $a\\},"
-                        " [$t, \\{$x, $y, $z, $z\\}], $lod;",
-                 pattern>;
-multiclass TEX_UNIFIED_3D_LEVEL<string inst, Intrinsic intr> {
-  def _R : TEX_UNIFIED_3D_LEVEL_base<inst, (ins B64:$t),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, B32:$x, B32:$y, B32:$z, B32:$lod))]>;
-  def _I : TEX_UNIFIED_3D_LEVEL_base<inst, (ins i64imm:$t)>;
-}
+                (ins B64Op:$t, B32:$x, B32:$y, B32:$z, B32:$lod),
+                inst # " \t\\{$r, $g, $b, $a\\},"
+                       " [$t, \\{$x, $y, $z, $z\\}], $lod;",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, B32:$x, B32:$y, B32:$z, B32:$lod))]>;
 
-defm TEX_UNIFIED_3D_F32_F32_LEVEL
+def TEX_UNIFIED_3D_F32_F32_LEVEL
   : TEX_UNIFIED_3D_LEVEL<"tex.level.3d.v4.f32.f32", int_nvvm_tex_unified_3d_level_v4f32_f32>;
-defm TEX_UNIFIED_3D_S32_F32_LEVEL
+def TEX_UNIFIED_3D_S32_F32_LEVEL
   : TEX_UNIFIED_3D_LEVEL<"tex.level.3d.v4.s32.f32", int_nvvm_tex_unified_3d_level_v4s32_f32>;
-defm TEX_UNIFIED_3D_U32_F32_LEVEL
+def TEX_UNIFIED_3D_U32_F32_LEVEL
   : TEX_UNIFIED_3D_LEVEL<"tex.level.3d.v4.u32.f32", int_nvvm_tex_unified_3d_level_v4u32_f32>;
 
-class TEX_UNIFIED_3D_GRAD_base<string inst, dag tex, list<dag> pattern = []>
+class TEX_UNIFIED_3D_GRAD<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(tex, (ins B32:$x, B32:$y, B32:$z,
-                                B32:$gradx0, B32:$gradx1,
-                                B32:$gradx2, B32:$grady0,
-                                B32:$grady1, B32:$grady2)),
-                 inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$x, $y, $z, $z\\}],"
-                        " \\{$gradx0, $gradx1, $gradx2, $gradx2\\},"
-                        " \\{$grady0, $grady1, $grady2, $grady2\\};",
-                 pattern>;
-multiclass TEX_UNIFIED_3D_GRAD<string inst, Intrinsic intr> {
-  def _R : TEX_UNIFIED_3D_GRAD_base<inst, (ins B64:$t),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, B32:$x, B32:$y, B32:$z,
-                  B32:$gradx0, B32:$gradx1, B32:$gradx2,
-                  B32:$grady0, B32:$grady1, B32:$grady2))]>;
-  def _I : TEX_UNIFIED_3D_GRAD_base<inst, (ins i64imm:$t)>;
-}
+                (ins B64Op:$t, B32:$x, B32:$y, B32:$z, B32:$gradx0, B32:$gradx1, B32:$gradx2,
+                     B32:$grady0, B32:$grady1, B32:$grady2),
+                inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$x, $y, $z, $z\\}],"
+                       " \\{$gradx0, $gradx1, $gradx2, $gradx2\\},"
+                       " \\{$grady0, $grady1, $grady2, $grady2\\};",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, B32:$x, B32:$y, B32:$z, B32:$gradx0, B32:$gradx1, B32:$gradx2,
+                            B32:$grady0, B32:$grady1, B32:$grady2))]>;
 
-defm TEX_UNIFIED_3D_F32_F32_GRAD
+def TEX_UNIFIED_3D_F32_F32_GRAD
   : TEX_UNIFIED_3D_GRAD<"tex.grad.3d.v4.f32.f32", int_nvvm_tex_unified_3d_grad_v4f32_f32>;
-defm TEX_UNIFIED_3D_S32_F32_GRAD
+def TEX_UNIFIED_3D_S32_F32_GRAD
   : TEX_UNIFIED_3D_GRAD<"tex.grad.3d.v4.s32.f32", int_nvvm_tex_unified_3d_grad_v4s32_f32>;
-defm TEX_UNIFIED_3D_U32_F32_GRAD
+def TEX_UNIFIED_3D_U32_F32_GRAD
   : TEX_UNIFIED_3D_GRAD<"tex.grad.3d.v4.u32.f32", int_nvvm_tex_unified_3d_grad_v4u32_f32>;
 
-class TEX_UNIFIED_CUBE_base<string inst, dag tex, list<dag> pattern = []>
+class TEX_UNIFIED_CUBE<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(tex, (ins B32:$x, B32:$y, B32:$z)),
-                 inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$x, $y, $z, $z\\}];",
-                 pattern>;
-multiclass TEX_UNIFIED_CUBE<string inst, Intrinsic intr> {
-  def _R : TEX_UNIFIED_CUBE_base<inst, (ins B64:$t),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, B32:$x, B32:$y, B32:$z))]>;
-  def _I : TEX_UNIFIED_CUBE_base<inst, (ins i64imm:$t)>;
-}
+                (ins B64Op:$t, B32:$x, B32:$y, B32:$z),
+                inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$x, $y, $z, $z\\}];",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, B32:$x, B32:$y, B32:$z))]>;
 
-defm TEX_UNIFIED_CUBE_F32_F32
+def TEX_UNIFIED_CUBE_F32_F32
   : TEX_UNIFIED_CUBE<"tex.cube.v4.f32.f32", int_nvvm_tex_unified_cube_v4f32_f32>;
-defm TEX_UNIFIED_CUBE_S32_F32
+def TEX_UNIFIED_CUBE_S32_F32
   : TEX_UNIFIED_CUBE<"tex.cube.v4.s32.f32", int_nvvm_tex_unified_cube_v4s32_f32>;
-defm TEX_UNIFIED_CUBE_U32_F32
+def TEX_UNIFIED_CUBE_U32_F32
   : TEX_UNIFIED_CUBE<"tex.cube.v4.u32.f32", int_nvvm_tex_unified_cube_v4u32_f32>;
 
-class TEX_UNIFIED_CUBE_LEVEL_base<string inst, dag tex, list<dag> pattern = []>
+class TEX_UNIFIED_CUBE_LEVEL<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(tex, (ins B32:$x, B32:$y, B32:$z, B32:$lod)),
-                 inst # " \t\\{$r, $g, $b, $a\\},"
-                        " [$t, \\{$x, $y, $z, $z\\}], $lod;",
-                 pattern>;
-multiclass TEX_UNIFIED_CUBE_LEVEL<string inst, Intrinsic intr> {
-  def _R : TEX_UNIFIED_CUBE_LEVEL_base<inst, (ins B64:$t),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, B32:$x, B32:$y, B32:$z, B32:$lod))]>;
-  def _I : TEX_UNIFIED_CUBE_LEVEL_base<inst, (ins i64imm:$t)>;
-}
+                (ins B64Op:$t, B32:$x, B32:$y, B32:$z, B32:$lod),
+                inst # " \t\\{$r, $g, $b, $a\\},"
+                       " [$t, \\{$x, $y, $z, $z\\}], $lod;",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, B32:$x, B32:$y, B32:$z, B32:$lod))]>;
 
-defm TEX_UNIFIED_CUBE_F32_F32_LEVEL
+def TEX_UNIFIED_CUBE_F32_F32_LEVEL
   : TEX_UNIFIED_CUBE_LEVEL<"tex.level.cube.v4.f32.f32",
                            int_nvvm_tex_unified_cube_level_v4f32_f32>;
-defm TEX_UNIFIED_CUBE_S32_F32_LEVEL
+def TEX_UNIFIED_CUBE_S32_F32_LEVEL
   : TEX_UNIFIED_CUBE_LEVEL<"tex.level.cube.v4.s32.f32",
                            int_nvvm_tex_unified_cube_level_v4s32_f32>;
-defm TEX_UNIFIED_CUBE_U32_F32_LEVEL
+def TEX_UNIFIED_CUBE_U32_F32_LEVEL
   : TEX_UNIFIED_CUBE_LEVEL<"tex.level.cube.v4.u32.f32",
                            int_nvvm_tex_unified_cube_level_v4u32_f32>;
 
-class TEX_UNIFIED_CUBE_ARRAY_base<string inst, dag tex, list<dag> pattern = []>
+class TEX_UNIFIED_CUBE_ARRAY<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(tex, (ins B32:$l, B32:$x, B32:$y, B32:$z)),
-                 inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$l, $x, $y, $z\\}];",
-                 pattern>;
-multiclass TEX_UNIFIED_CUBE_ARRAY<string inst, Intrinsic intr> {
-  def _R : TEX_UNIFIED_CUBE_ARRAY_base<inst, (ins B64:$t),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, i32:$l, B32:$x, B32:$y, B32:$z))]>;
-  def _I : TEX_UNIFIED_CUBE_ARRAY_base<inst, (ins i64imm:$t)>;
-}
+                (ins B64Op:$t, B32:$l, B32:$x, B32:$y, B32:$z),
+                inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$l, $x, $y, $z\\}];",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, i32:$l, B32:$x, B32:$y, B32:$z))]>;
 
-defm TEX_UNIFIED_CUBE_ARRAY_F32_F32
+def TEX_UNIFIED_CUBE_ARRAY_F32_F32
   : TEX_UNIFIED_CUBE_ARRAY<"tex.acube.v4.f32.f32", int_nvvm_tex_unified_cube_array_v4f32_f32>;
-defm TEX_UNIFIED_CUBE_ARRAY_S32_F32
+def TEX_UNIFIED_CUBE_ARRAY_S32_F32
   : TEX_UNIFIED_CUBE_ARRAY<"tex.acube.v4.s32.f32", int_nvvm_tex_unified_cube_array_v4s32_f32>;
-defm TEX_UNIFIED_CUBE_ARRAY_U32_F32
+def TEX_UNIFIED_CUBE_ARRAY_U32_F32
   : TEX_UNIFIED_CUBE_ARRAY<"tex.acube.v4.u32.f32", int_nvvm_tex_unified_cube_array_v4u32_f32>;
 
-class TEX_UNIFIED_CUBE_ARRAY_LEVEL_base<string inst, dag tex, list<dag> pattern = []>
+class TEX_UNIFIED_CUBE_ARRAY_LEVEL<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(tex, (ins B32:$l, B32:$x, B32:$y, B32:$z, B32:$lod)),
-                 inst # " \t\\{$r, $g, $b, $a\\},"
-                        " [$t, \\{$l, $x, $y, $z\\}], $lod;",
-                 pattern>;
-multiclass TEX_UNIFIED_CUBE_ARRAY_LEVEL<string inst, Intrinsic intr> {
-  def _R : TEX_UNIFIED_CUBE_ARRAY_LEVEL_base<inst, (ins B64:$t),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, i32:$l, B32:$x, B32:$y, B32:$z, B32:$lod))]>;
-  def _I : TEX_UNIFIED_CUBE_ARRAY_LEVEL_base<inst, (ins i64imm:$t)>;
-}
+                (ins B64Op:$t, B32:$l, B32:$x, B32:$y, B32:$z, B32:$lod),
+                inst # " \t\\{$r, $g, $b, $a\\},"
+                       " [$t, \\{$l, $x, $y, $z\\}], $lod;",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, i32:$l, B32:$x, B32:$y, B32:$z, B32:$lod))]>;
 
-defm TEX_UNIFIED_CUBE_ARRAY_F32_F32_LEVEL
+def TEX_UNIFIED_CUBE_ARRAY_F32_F32_LEVEL
   : TEX_UNIFIED_CUBE_ARRAY_LEVEL<"tex.level.acube.v4.f32.f32",
                                  int_nvvm_tex_unified_cube_array_level_v4f32_f32>;
-defm TEX_UNIFIED_CUBE_ARRAY_S32_F32_LEVEL
+def TEX_UNIFIED_CUBE_ARRAY_S32_F32_LEVEL
   : TEX_UNIFIED_CUBE_ARRAY_LEVEL<"tex.level.acube.v4.s32.f32",
                                  int_nvvm_tex_unified_cube_array_level_v4s32_f32>;
-defm TEX_UNIFIED_CUBE_ARRAY_U32_F32_LEVEL
+def TEX_UNIFIED_CUBE_ARRAY_U32_F32_LEVEL
   : TEX_UNIFIED_CUBE_ARRAY_LEVEL<"tex.level.acube.v4.u32.f32",
                                  int_nvvm_tex_unified_cube_array_level_v4u32_f32>;
 
-class TEX_UNIFIED_CUBE_GRAD_base<string inst, dag tex, list<dag> pattern = []>
+class TEX_UNIFIED_CUBE_GRAD<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(tex, (ins B32:$x, B32:$y, B32:$z,
-                                B32:$gradx0, B32:$gradx1,
-                                B32:$gradx2, B32:$grady0,
-                                B32:$grady1, B32:$grady2)),
-                 inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$x, $y, $z, $z\\}],"
-                        " \\{$gradx0, $gradx1, $gradx2, $gradx2\\},"
-                        " \\{$grady0, $grady1, $grady2, $grady2\\};",
-                 pattern>;
+                (ins B64Op:$t, B32:$x, B32:$y, B32:$z, B32:$gradx0, B32:$gradx1, B32:$gradx2,
+                     B32:$grady0, B32:$grady1, B32:$grady2),
+                inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$x, $y, $z, $z\\}],"
+                       " \\{$gradx0, $gradx1, $gradx2, $gradx2\\},"
+                       " \\{$grady0, $grady1, $grady2, $grady2\\};",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, B32:$x, B32:$y, B32:$z, B32:$gradx0, B32:$gradx1, B32:$gradx2,
+                            B32:$grady0, B32:$grady1, B32:$grady2))]>;
 
-multiclass TEX_UNIFIED_CUBE_GRAD<string inst, Intrinsic intr> {
-  def _R : TEX_UNIFIED_CUBE_GRAD_base<inst, (ins B64:$t),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, B32:$x, B32:$y, B32:$z,
-                  B32:$gradx0, B32:$gradx1, B32:$gradx2,
-                  B32:$grady0, B32:$grady1, B32:$grady2))]>;
-  def _I : TEX_UNIFIED_CUBE_GRAD_base<inst, (ins i64imm:$t)>;
-}
-
-defm TEX_UNIFIED_CUBE_F32_F32_GRAD
+def TEX_UNIFIED_CUBE_F32_F32_GRAD
   : TEX_UNIFIED_CUBE_GRAD<"tex.grad.cube.v4.f32.f32", int_nvvm_tex_unified_cube_grad_v4f32_f32>;
-defm TEX_UNIFIED_CUBE_S32_F32_GRAD
+def TEX_UNIFIED_CUBE_S32_F32_GRAD
   : TEX_UNIFIED_CUBE_GRAD<"tex.grad.cube.v4.s32.f32", int_nvvm_tex_unified_cube_grad_v4s32_f32>;
-defm TEX_UNIFIED_CUBE_U32_F32_GRAD
+def TEX_UNIFIED_CUBE_U32_F32_GRAD
   : TEX_UNIFIED_CUBE_GRAD<"tex.grad.cube.v4.u32.f32", int_nvvm_tex_unified_cube_grad_v4u32_f32>;
 
-class TEX_UNIFIED_CUBE_ARRAY_GRAD_base<string inst, dag tex, list<dag> pattern = []>
+class TEX_UNIFIED_CUBE_ARRAY_GRAD<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$r, B32:$g, B32:$b, B32:$a),
-                 !con(tex, (ins B32:$l, B32:$x, B32:$y, B32:$z,
-                                B32:$gradx0, B32:$gradx1,
-                                B32:$gradx2, B32:$grady0,
-                                B32:$grady1, B32:$grady2)),
-                 inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$l, $x, $y, $z\\}],"
-                        " \\{$gradx0, $gradx1, $gradx2, $gradx2\\},"
-                        " \\{$grady0, $grady1, $grady2, $grady2\\};",
-                 pattern>;
-multiclass TEX_UNIFIED_CUBE_ARRAY_GRAD<string inst, Intrinsic intr> {
-  def _R : TEX_UNIFIED_CUBE_ARRAY_GRAD_base<inst, (ins B64:$t),
-      [(set B32:$r, B32:$g, B32:$b, B32:$a,
-            (intr i64:$t, i32:$l, B32:$x, B32:$y, B32:$z,
-                  B32:$gradx0, B32:$gradx1, B32:$gradx2,
-                  B32:$grady0, B32:$grady1, B32:$grady2))]>;
-  def _I : TEX_UNIFIED_CUBE_ARRAY_GRAD_base<inst, (ins i64imm:$t)>;
-}
+                (ins B64Op:$t, B32:$l, B32:$x, B32:$y, B32:$z, B32:$gradx0, B32:$gradx1,
+                     B32:$gradx2, B32:$grady0, B32:$grady1, B32:$grady2),
+                inst # " \t\\{$r, $g, $b, $a\\}, [$t, \\{$l, $x, $y, $z\\}],"
+                       " \\{$gradx0, $gradx1, $gradx2, $gradx2\\},"
+                       " \\{$grady0, $grady1, $grady2, $grady2\\};",
+                [(set B32:$r, B32:$g, B32:$b, B32:$a,
+                      (intr i64:$t, i32:$l, B32:$x, B32:$y, B32:$z, B32:$gradx0, B32:$gradx1,
+                            B32:$gradx2, B32:$grady0, B32:$grady1, B32:$grady2))]>;
 
-defm TEX_UNIFIED_CUBE_ARRAY_F32_F32_GRAD
+def TEX_UNIFIED_CUBE_ARRAY_F32_F32_GRAD
   : TEX_UNIFIED_CUBE_ARRAY_GRAD<"tex.grad.acube.v4.f32.f32",
                                 int_nvvm_tex_unified_cube_array_grad_v4f32_f32>;
-defm TEX_UNIFIED_CUBE_ARRAY_S32_F32_GRAD
+def TEX_UNIFIED_CUBE_ARRAY_S32_F32_GRAD
   : TEX_UNIFIED_CUBE_ARRAY_GRAD<"tex.grad.acube.v4.s32.f32",
                                 int_nvvm_tex_unified_cube_array_grad_v4s32_f32>;
-defm TEX_UNIFIED_CUBE_ARRAY_U32_F32_GRAD
+def TEX_UNIFIED_CUBE_ARRAY_U32_F32_GRAD
   : TEX_UNIFIED_CUBE_ARRAY_GRAD<"tex.grad.acube.v4.u32.f32",
                                 int_nvvm_tex_unified_cube_array_grad_v4u32_f32>;
 
-class TLD4_UNIFIED_2D_base<string inst, dag tex, list<dag> pattern = []>
+class TLD4_UNIFIED_2D<string inst, Intrinsic intr>
     : NVPTXInst<(outs B32:$v0, B32:$v1, B32:$v2, B32:$v3),
-                 !con(tex, (ins B32:$x, B32:$y)),
-                 inst # " \t\\{$v0, $v1, $v2, $v3\\}, [$t, \\{$x, $y\\}];",
-                 pattern>;
-multiclass TLD4_UNIFIED_2D<string inst, Intrinsic intr> {
-  def _R : TLD4_UNIFIED_2D_base<inst, (ins B64:$t),
-      [(set B32:$v0, B32:$v1, B32:$v2, B32:$v3,
-            (intr i64:$t, B32:$x, B32:$y))]>;
-  def _I : TLD4_UNIFIED_2D_base<inst, (ins i64imm:$t)>;
-}
+                (ins B64Op:$t, B32:$x, B32:$y),
+                inst # " \t\\{$v0, $v1, $v2, $v3\\}, [$t, \\{$x, $y\\}];",
+                [(set B32:$v0, B32:$v1, B32:$v2, B32:$v3,
+                      (intr i64:$t, B32:$x, B32:$y))]>;
 
-defm TLD4_UNIFIED_R_2D_F32_F32
+def TLD4_UNIFIED_R_2D_F32_F32
   : TLD4_UNIFIED_2D<"tld4.r.2d.v4.f32.f32", int_nvvm_tld4_unified_r_2d_v4f32_f32>;
-defm TLD4_UNIFIED_G_2D_F32_F32
+def TLD4_UNIFIED_G_2D_F32_F32
   : TLD4_UNIFIED_2D<"tld4.g.2d.v4.f32.f32", int_nvvm_tld4_unified_g_2d_v4f32_f32>;
-defm TLD4_UNIFIED_B_2D_F32_F32
+def TLD4_UNIFIED_B_2D_F32_F32
   : TLD4_UNIFIED_2D<"tld4.b.2d.v4.f32.f32", int_nvvm_tld4_unified_b_2d_v4f32_f32>;
-defm TLD4_UNIFIED_A_2D_F32_F32
+def TLD4_UNIFIED_A_2D_F32_F32
   : TLD4_UNIFIED_2D<"tld4.a.2d.v4.f32.f32", int_nvvm_tld4_unified_a_2d_v4f32_f32>;
 
-defm TLD4_UNIFIED_R_2D_S32_F32
+def TLD4_UNIFIED_R_2D_S32_F32
   : TLD4_UNIFIED_2D<"tld4.r.2d.v4.s32.f32", int_nvvm_tld4_unified_r_2d_v4s32_f32>;
-defm TLD4_UNIFIED_G_2D_S32_F32
+def TLD4_UNIFIED_G_2D_S32_F32
   : TLD4_UNIFIED_2D<"tld4.g.2d.v4.s32.f32", int_nvvm_tld4_unified_g_2d_v4s32_f32>;
-defm TLD4_UNIFIED_B_2D_S32_F32
+def TLD4_UNIFIED_B_2D_S32_F32
   : TLD4_UNIFIED_2D<"tld4.b.2d.v4.s32.f32", int_nvvm_tld4_unified_b_2d_v4s32_f32>;
-defm TLD4_UNIFIED_A_2D_S32_F32
+def TLD4_UNIFIED_A_2D_S32_F32
   : TLD4_UNIFIED_2D<"tld4.a.2d.v4.s32.f32", int_nvvm_tld4_unified_a_2d_v4s32_f32>;
 
-defm TLD4_UNIFIED_R_2D_U32_F32
+def TLD4_UNIFIED_R_2D_U32_F32
   : TLD4_UNIFIED_2D<"tld4.r.2d.v4.u32.f32", int_nvvm_tld4_unified_r_2d_v4u32_f32>;
-defm TLD4_UNIFIED_G_2D_U32_F32
+def TLD4_UNIFIED_G_2D_U32_F32
   : TLD4_UNIFIED_2D<"tld4.g.2d.v4.u32.f32", int_nvvm_tld4_unified_g_2d_v4u32_f32>;
-defm TLD4_UNIFIED_B_2D_U32_F32
+def TLD4_UNIFIED_B_2D_U32_F32
   : TLD4_UNIFIED_2D<"tld4.b.2d.v4.u32.f32", int_nvvm_tld4_unified_b_2d_v4u32_f32>;
-defm TLD4_UNIFIED_A_2D_U32_F32
+def TLD4_UNIFIED_A_2D_U32_F32
   : TLD4_UNIFIED_2D<"tld4.a.2d.v4.u32.f32", int_nvvm_tld4_unified_a_2d_v4u32_f32>;
 
 }
@@ -4880,351 +4811,261 @@ defm TLD4_UNIFIED_A_2D_U32_F32
 
 let IsSuld = true in {
 
-class SULD_1D_base<string inst, NVPTXRegClass outtype, dag surf,
-                   list<dag> pattern = []>
+class SULD_1D<string inst, NVPTXRegClass outtype>
     : NVPTXInst<(outs outtype:$r),
-                !con(surf, (ins B32:$x)),
-                inst # " \\{$r\\}, [$s, \\{$x\\}];",
-                pattern>;
-multiclass SULD_1D<string inst, NVPTXRegClass outtype> {
+                (ins B64Op:$s, B32:$x),
+                inst # " \\{$r\\}, [$s, \\{$x\\}];"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-
-  def _R : SULD_1D_base<inst, outtype, (ins B64:$s),
-                        [(set outtype:$r, (intr i64:$s, i32:$x))]>;
-  def _I : SULD_1D_base<inst, outtype, (ins i64imm:$s)>;
+  let Pattern = [(set outtype:$r,
+                      (intr i64:$s, i32:$x))];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SULD_1D_I8_ # op_upper : SULD_1D<"suld.b.1d.b8." # op, B16>;
-  defm SULD_1D_I16_ # op_upper : SULD_1D<"suld.b.1d.b16." # op, B16>;
-  defm SULD_1D_I32_ # op_upper : SULD_1D<"suld.b.1d.b32." # op, B32>;
-  defm SULD_1D_I64_ # op_upper : SULD_1D<"suld.b.1d.b64." # op, B64>;
+  def SULD_1D_I8_ # op_upper : SULD_1D<"suld.b.1d.b8." # op, B16>;
+  def SULD_1D_I16_ # op_upper : SULD_1D<"suld.b.1d.b16." # op, B16>;
+  def SULD_1D_I32_ # op_upper : SULD_1D<"suld.b.1d.b32." # op, B32>;
+  def SULD_1D_I64_ # op_upper : SULD_1D<"suld.b.1d.b64." # op, B64>;
 }
 
-class SULD_1D_ARRAY_base<string inst, NVPTXRegClass outtype, dag surf,
-                         list<dag> pattern = []>
+class SULD_1D_ARRAY<string inst, NVPTXRegClass outtype>
     : NVPTXInst<(outs outtype:$r),
-                !con(surf, (ins B32:$l, B32:$x)),
-                inst # " \\{$r\\}, [$s, \\{$l, $x\\}];",
-                pattern>;
-multiclass SULD_1D_ARRAY<string inst, NVPTXRegClass outtype> {
+                (ins B64Op:$s, B32:$l, B32:$x),
+                inst # " \\{$r\\}, [$s, \\{$l, $x\\}];"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-
-  def _R : SULD_1D_ARRAY_base<inst, outtype, (ins B64:$s),
-                              [(set outtype:$r,
-                                    (intr i64:$s, i32:$l, i32:$x))]>;
-  def _I : SULD_1D_ARRAY_base<inst, outtype, (ins i64imm:$s)>;
+  let Pattern = [(set outtype:$r,
+                      (intr i64:$s, i32:$l, i32:$x))];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SULD_1D_ARRAY_I8_ # op_upper : SULD_1D_ARRAY<"suld.b.a1d.b8." # op, B16>;
-  defm SULD_1D_ARRAY_I16_ # op_upper : SULD_1D_ARRAY<"suld.b.a1d.b16." # op, B16>;
-  defm SULD_1D_ARRAY_I32_ # op_upper : SULD_1D_ARRAY<"suld.b.a1d.b32." # op, B32>;
-  defm SULD_1D_ARRAY_I64_ # op_upper : SULD_1D_ARRAY<"suld.b.a1d.b64." # op, B64>;
+  def SULD_1D_ARRAY_I8_ # op_upper : SULD_1D_ARRAY<"suld.b.a1d.b8." # op, B16>;
+  def SULD_1D_ARRAY_I16_ # op_upper : SULD_1D_ARRAY<"suld.b.a1d.b16." # op, B16>;
+  def SULD_1D_ARRAY_I32_ # op_upper : SULD_1D_ARRAY<"suld.b.a1d.b32." # op, B32>;
+  def SULD_1D_ARRAY_I64_ # op_upper : SULD_1D_ARRAY<"suld.b.a1d.b64." # op, B64>;
 }
 
-class SULD_2D_base<string inst, NVPTXRegClass outtype, dag surf,
-                   list<dag> pattern = []>
+class SULD_2D<string inst, NVPTXRegClass outtype>
     : NVPTXInst<(outs outtype:$r),
-                !con(surf, (ins B32:$x, B32:$y)),
-                inst # " \\{$r\\}, [$s, \\{$x, $y\\}];",
-                pattern>;
-multiclass SULD_2D<string inst, NVPTXRegClass outtype> {
+                (ins B64Op:$s, B32:$x, B32:$y),
+                inst # " \\{$r\\}, [$s, \\{$x, $y\\}];"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-
-  def _R : SULD_2D_base<inst, outtype, (ins B64:$s),
-                        [(set outtype:$r, (intr i64:$s, i32:$x, i32:$y))]>;
-  def _I : SULD_2D_base<inst, outtype, (ins i64imm:$s)>;
+  let Pattern = [(set outtype:$r,
+                      (intr i64:$s, i32:$x, i32:$y))];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SULD_2D_I8_ # op_upper : SULD_2D<"suld.b.2d.b8." # op, B16>;
-  defm SULD_2D_I16_ # op_upper : SULD_2D<"suld.b.2d.b16." # op, B16>;
-  defm SULD_2D_I32_ # op_upper : SULD_2D<"suld.b.2d.b32." # op, B32>;
-  defm SULD_2D_I64_ # op_upper : SULD_2D<"suld.b.2d.b64." # op, B64>;
+  def SULD_2D_I8_ # op_upper : SULD_2D<"suld.b.2d.b8." # op, B16>;
+  def SULD_2D_I16_ # op_upper : SULD_2D<"suld.b.2d.b16." # op, B16>;
+  def SULD_2D_I32_ # op_upper : SULD_2D<"suld.b.2d.b32." # op, B32>;
+  def SULD_2D_I64_ # op_upper : SULD_2D<"suld.b.2d.b64." # op, B64>;
 }
 
-class SULD_2D_ARRAY_base<string inst, NVPTXRegClass outtype, dag surf,
-                         list<dag> pattern = []>
+class SULD_2D_ARRAY<string inst, NVPTXRegClass outtype>
     : NVPTXInst<(outs outtype:$r),
-                !con(surf, (ins B32:$l, B32:$x, B32:$y)),
-                inst # " \\{$r\\}, [$s, \\{$l, $x, $y, $y\\}];",
-                pattern>;
-multiclass SULD_2D_ARRAY<string inst, NVPTXRegClass outtype> {
+                (ins B64Op:$s, B32:$l, B32:$x, B32:$y),
+                inst # " \\{$r\\}, [$s, \\{$l, $x, $y, $y\\}];"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-
-  def _R : SULD_2D_ARRAY_base<inst, outtype, (ins B64:$s),
-                              [(set outtype:$r,
-                                    (intr i64:$s, i32:$l, i32:$x, i32:$y))]>;
-  def _I : SULD_2D_ARRAY_base<inst, outtype, (ins i64imm:$s)>;
+  let Pattern = [(set outtype:$r,
+                      (intr i64:$s, i32:$l, i32:$x, i32:$y))];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SULD_2D_ARRAY_I8_ # op_upper : SULD_2D_ARRAY<"suld.b.a2d.b8." # op, B16>;
-  defm SULD_2D_ARRAY_I16_ # op_upper : SULD_2D_ARRAY<"suld.b.a2d.b16." # op, B16>;
-  defm SULD_2D_ARRAY_I32_ # op_upper : SULD_2D_ARRAY<"suld.b.a2d.b32." # op, B32>;
-  defm SULD_2D_ARRAY_I64_ # op_upper : SULD_2D_ARRAY<"suld.b.a2d.b64." # op, B64>;
+  def SULD_2D_ARRAY_I8_ # op_upper : SULD_2D_ARRAY<"suld.b.a2d.b8." # op, B16>;
+  def SULD_2D_ARRAY_I16_ # op_upper : SULD_2D_ARRAY<"suld.b.a2d.b16." # op, B16>;
+  def SULD_2D_ARRAY_I32_ # op_upper : SULD_2D_ARRAY<"suld.b.a2d.b32." # op, B32>;
+  def SULD_2D_ARRAY_I64_ # op_upper : SULD_2D_ARRAY<"suld.b.a2d.b64." # op, B64>;
 }
 
-class SULD_3D_base<string inst, NVPTXRegClass outtype, dag surf,
-                   list<dag> pattern = []>
+class SULD_3D<string inst, NVPTXRegClass outtype>
     : NVPTXInst<(outs outtype:$r),
-                !con(surf, (ins B32:$x, B32:$y, B32:$z)),
-                inst # " \\{$r\\}, [$s, \\{$x, $y, $z, $z\\}];",
-                pattern>;
-multiclass SULD_3D<string inst, NVPTXRegClass outtype> {
+                (ins B64Op:$s, B32:$x, B32:$y, B32:$z),
+                inst # " \\{$r\\}, [$s, \\{$x, $y, $z, $z\\}];"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-
-  def _R : SULD_3D_base<inst, outtype, (ins B64:$s),
-                        [(set outtype:$r,
-                              (intr i64:$s, i32:$x, i32:$y, i32:$z))]>;
-  def _I : SULD_3D_base<inst, outtype, (ins i64imm:$s)>;
+  let Pattern = [(set outtype:$r,
+                      (intr i64:$s, i32:$x, i32:$y, i32:$z))];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SULD_3D_I8_ # op_upper : SULD_3D<"suld.b.3d.b8." # op, B16>;
-  defm SULD_3D_I16_ # op_upper : SULD_3D<"suld.b.3d.b16." # op, B16>;
-  defm SULD_3D_I32_ # op_upper : SULD_3D<"suld.b.3d.b32." # op, B32>;
-  defm SULD_3D_I64_ # op_upper : SULD_3D<"suld.b.3d.b64." # op, B64>;
+  def SULD_3D_I8_ # op_upper : SULD_3D<"suld.b.3d.b8." # op, B16>;
+  def SULD_3D_I16_ # op_upper : SULD_3D<"suld.b.3d.b16." # op, B16>;
+  def SULD_3D_I32_ # op_upper : SULD_3D<"suld.b.3d.b32." # op, B32>;
+  def SULD_3D_I64_ # op_upper : SULD_3D<"suld.b.3d.b64." # op, B64>;
 }
 }
 
 let IsSuld = 2 in {
 
-class SULD_1D_V2_base<string inst, NVPTXRegClass outtype, dag surf,
-                      list<dag> pattern = []>
+class SULD_1D_V2<string inst, NVPTXRegClass outtype>
     : NVPTXInst<(outs outtype:$r, outtype:$g),
-                !con(surf, (ins B32:$x)),
-                inst # " \\{$r, $g\\}, [$s, \\{$x\\}];",
-                pattern>;
-multiclass SULD_1D_V2<string inst, NVPTXRegClass outtype> {
+                (ins B64Op:$s, B32:$x),
+                inst # " \\{$r, $g\\}, [$s, \\{$x\\}];"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-
-  def _R : SULD_1D_V2_base<inst, outtype, (ins B64:$s),
-                           [(set outtype:$r, outtype:$g,
-                                 (intr i64:$s, i32:$x))]>;
-  def _I : SULD_1D_V2_base<inst, outtype, (ins i64imm:$s)>;
+  let Pattern = [(set outtype:$r, outtype:$g,
+                      (intr i64:$s, i32:$x))];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SULD_1D_V2I8_ # op_upper : SULD_1D_V2<"suld.b.1d.v2.b8." # op, B16>;
-  defm SULD_1D_V2I16_ # op_upper : SULD_1D_V2<"suld.b.1d.v2.b16." # op, B16>;
-  defm SULD_1D_V2I32_ # op_upper : SULD_1D_V2<"suld.b.1d.v2.b32." # op, B32>;
-  defm SULD_1D_V2I64_ # op_upper : SULD_1D_V2<"suld.b.1d.v2.b64." # op, B64>;
+  def SULD_1D_V2I8_ # op_upper : SULD_1D_V2<"suld.b.1d.v2.b8." # op, B16>;
+  def SULD_1D_V2I16_ # op_upper : SULD_1D_V2<"suld.b.1d.v2.b16." # op, B16>;
+  def SULD_1D_V2I32_ # op_upper : SULD_1D_V2<"suld.b.1d.v2.b32." # op, B32>;
+  def SULD_1D_V2I64_ # op_upper : SULD_1D_V2<"suld.b.1d.v2.b64." # op, B64>;
 }
 
-class SULD_1D_ARRAY_V2_base<string inst, NVPTXRegClass outtype, dag surf,
-                            list<dag> pattern = []>
+class SULD_1D_ARRAY_V2<string inst, NVPTXRegClass outtype>
     : NVPTXInst<(outs outtype:$r, outtype:$g),
-                !con(surf, (ins B32:$l, B32:$x)),
-                inst # " \\{$r, $g\\}, [$s, \\{$l, $x\\}];",
-                pattern>;
-multiclass SULD_1D_ARRAY_V2<string inst, NVPTXRegClass outtype> {
+                (ins B64Op:$s, B32:$l, B32:$x),
+                inst # " \\{$r, $g\\}, [$s, \\{$l, $x\\}];"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-
-  def _R : SULD_1D_ARRAY_V2_base<inst, outtype, (ins B64:$s),
-                                 [(set outtype:$r, outtype:$g,
-                                       (intr i64:$s, i32:$l, i32:$x))]>;
-  def _I : SULD_1D_ARRAY_V2_base<inst, outtype, (ins i64imm:$s)>;
+  let Pattern = [(set outtype:$r, outtype:$g,
+                      (intr i64:$s, i32:$l, i32:$x))];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SULD_1D_ARRAY_V2I8_ # op_upper : SULD_1D_ARRAY_V2<"suld.b.a1d.v2.b8." # op, B16>;
-  defm SULD_1D_ARRAY_V2I16_ # op_upper : SULD_1D_ARRAY_V2<"suld.b.a1d.v2.b16." # op, B16>;
-  defm SULD_1D_ARRAY_V2I32_ # op_upper : SULD_1D_ARRAY_V2<"suld.b.a1d.v2.b32." # op, B32>;
-  defm SULD_1D_ARRAY_V2I64_ # op_upper : SULD_1D_ARRAY_V2<"suld.b.a1d.v2.b64." # op, B64>;
+  def SULD_1D_ARRAY_V2I8_ # op_upper : SULD_1D_ARRAY_V2<"suld.b.a1d.v2.b8." # op, B16>;
+  def SULD_1D_ARRAY_V2I16_ # op_upper : SULD_1D_ARRAY_V2<"suld.b.a1d.v2.b16." # op, B16>;
+  def SULD_1D_ARRAY_V2I32_ # op_upper : SULD_1D_ARRAY_V2<"suld.b.a1d.v2.b32." # op, B32>;
+  def SULD_1D_ARRAY_V2I64_ # op_upper : SULD_1D_ARRAY_V2<"suld.b.a1d.v2.b64." # op, B64>;
 }
 
-class SULD_2D_V2_base<string inst, NVPTXRegClass outtype, dag surf,
-                      list<dag> pattern = []>
+class SULD_2D_V2<string inst, NVPTXRegClass outtype>
     : NVPTXInst<(outs outtype:$r, outtype:$g),
-                !con(surf, (ins B32:$x, B32:$y)),
-                inst # " \\{$r, $g\\}, [$s, \\{$x, $y\\}];",
-                pattern>;
-multiclass SULD_2D_V2<string inst, NVPTXRegClass outtype> {
+                (ins B64Op:$s, B32:$x, B32:$y),
+                inst # " \\{$r, $g\\}, [$s, \\{$x, $y\\}];"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-
-  def _R : SULD_2D_V2_base<inst, outtype, (ins B64:$s),
-                           [(set outtype:$r, outtype:$g,
-                                 (intr i64:$s, i32:$x, i32:$y))]>;
-  def _I : SULD_2D_V2_base<inst, outtype, (ins i64imm:$s)>;
+  let Pattern = [(set outtype:$r, outtype:$g,
+                      (intr i64:$s, i32:$x, i32:$y))];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SULD_2D_V2I8_ # op_upper : SULD_2D_V2<"suld.b.2d.v2.b8." # op, B16>;
-  defm SULD_2D_V2I16_ # op_upper : SULD_2D_V2<"suld.b.2d.v2.b16." # op, B16>;
-  defm SULD_2D_V2I32_ # op_upper : SULD_2D_V2<"suld.b.2d.v2.b32." # op, B32>;
-  defm SULD_2D_V2I64_ # op_upper : SULD_2D_V2<"suld.b.2d.v2.b64." # op, B64>;
+  def SULD_2D_V2I8_ # op_upper : SULD_2D_V2<"suld.b.2d.v2.b8." # op, B16>;
+  def SULD_2D_V2I16_ # op_upper : SULD_2D_V2<"suld.b.2d.v2.b16." # op, B16>;
+  def SULD_2D_V2I32_ # op_upper : SULD_2D_V2<"suld.b.2d.v2.b32." # op, B32>;
+  def SULD_2D_V2I64_ # op_upper : SULD_2D_V2<"suld.b.2d.v2.b64." # op, B64>;
 }
 
-class SULD_2D_ARRAY_V2_base<string inst, NVPTXRegClass outtype, dag surf,
-                            list<dag> pattern = []>
+class SULD_2D_ARRAY_V2<string inst, NVPTXRegClass outtype>
     : NVPTXInst<(outs outtype:$r, outtype:$g),
-                !con(surf, (ins B32:$l, B32:$x, B32:$y)),
-                inst # " \\{$r, $g\\}, [$s, \\{$l, $x, $y, $y\\}];",
-                pattern>;
-multiclass SULD_2D_ARRAY_V2<string inst, NVPTXRegClass outtype> {
+                (ins B64Op:$s, B32:$l, B32:$x, B32:$y),
+                inst # " \\{$r, $g\\}, [$s, \\{$l, $x, $y, $y\\}];"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-
-  def _R : SULD_2D_ARRAY_V2_base<inst, outtype, (ins B64:$s),
-                                 [(set outtype:$r, outtype:$g,
-                                       (intr i64:$s, i32:$l, i32:$x, i32:$y))]>;
-  def _I : SULD_2D_ARRAY_V2_base<inst, outtype, (ins i64imm:$s)>;
+  let Pattern = [(set outtype:$r, outtype:$g,
+                      (intr i64:$s, i32:$l, i32:$x, i32:$y))];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SULD_2D_ARRAY_V2I8_ # op_upper : SULD_2D_ARRAY_V2<"suld.b.a2d.v2.b8." # op, B16>;
-  defm SULD_2D_ARRAY_V2I16_ # op_upper : SULD_2D_ARRAY_V2<"suld.b.a2d.v2.b16." # op, B16>;
-  defm SULD_2D_ARRAY_V2I32_ # op_upper : SULD_2D_ARRAY_V2<"suld.b.a2d.v2.b32." # op, B32>;
-  defm SULD_2D_ARRAY_V2I64_ # op_upper : SULD_2D_ARRAY_V2<"suld.b.a2d.v2.b64." # op, B64>;
+  def SULD_2D_ARRAY_V2I8_ # op_upper : SULD_2D_ARRAY_V2<"suld.b.a2d.v2.b8." # op, B16>;
+  def SULD_2D_ARRAY_V2I16_ # op_upper : SULD_2D_ARRAY_V2<"suld.b.a2d.v2.b16." # op, B16>;
+  def SULD_2D_ARRAY_V2I32_ # op_upper : SULD_2D_ARRAY_V2<"suld.b.a2d.v2.b32." # op, B32>;
+  def SULD_2D_ARRAY_V2I64_ # op_upper : SULD_2D_ARRAY_V2<"suld.b.a2d.v2.b64." # op, B64>;
 }
 
-class SULD_3D_V2_base<string inst, NVPTXRegClass outtype, dag surf,
-                      list<dag> pattern = []>
+class SULD_3D_V2<string inst, NVPTXRegClass outtype>
     : NVPTXInst<(outs outtype:$r, outtype:$g),
-                !con(surf, (ins B32:$x, B32:$y, B32:$z)),
-                inst # " \\{$r, $g\\}, [$s, \\{$x, $y, $z, $z\\}];",
-                pattern>;
-multiclass SULD_3D_V2<string inst, NVPTXRegClass outtype> {
+                (ins B64Op:$s, B32:$x, B32:$y, B32:$z),
+                inst # " \\{$r, $g\\}, [$s, \\{$x, $y, $z, $z\\}];"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-
-  def _R : SULD_3D_V2_base<inst, outtype, (ins B64:$s),
-                           [(set outtype:$r, outtype:$g,
-                                 (intr i64:$s, i32:$x, i32:$y, i32:$z))]>;
-  def _I : SULD_3D_V2_base<inst, outtype, (ins i64imm:$s)>;
+  let Pattern = [(set outtype:$r, outtype:$g,
+                      (intr i64:$s, i32:$x, i32:$y, i32:$z))];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SULD_3D_V2I8_ # op_upper : SULD_3D_V2<"suld.b.3d.v2.b8." # op, B16>;
-  defm SULD_3D_V2I16_ # op_upper : SULD_3D_V2<"suld.b.3d.v2.b16." # op, B16>;
-  defm SULD_3D_V2I32_ # op_upper : SULD_3D_V2<"suld.b.3d.v2.b32." # op, B32>;
-  defm SULD_3D_V2I64_ # op_upper : SULD_3D_V2<"suld.b.3d.v2.b64." # op, B64>;
+  def SULD_3D_V2I8_ # op_upper : SULD_3D_V2<"suld.b.3d.v2.b8." # op, B16>;
+  def SULD_3D_V2I16_ # op_upper : SULD_3D_V2<"suld.b.3d.v2.b16." # op, B16>;
+  def SULD_3D_V2I32_ # op_upper : SULD_3D_V2<"suld.b.3d.v2.b32." # op, B32>;
+  def SULD_3D_V2I64_ # op_upper : SULD_3D_V2<"suld.b.3d.v2.b64." # op, B64>;
 }
 
 }
 
 let IsSuld = 3 in {
 
-class SULD_1D_V4_base<string inst, NVPTXRegClass outtype, dag surf,
-                      list<dag> pattern = []>
+class SULD_1D_V4<string inst, NVPTXRegClass outtype>
     : NVPTXInst<(outs outtype:$r, outtype:$g, outtype:$b, outtype:$a),
-                !con(surf, (ins B32:$x)),
-                inst # " \\{$r, $g, $b, $a\\}, [$s, \\{$x\\}];",
-                pattern>;
-multiclass SULD_1D_V4<string inst, NVPTXRegClass outtype> {
+                (ins B64Op:$s, B32:$x),
+                inst # " \\{$r, $g, $b, $a\\}, [$s, \\{$x\\}];"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-
-  def _R : SULD_1D_V4_base<inst, outtype, (ins B64:$s),
-                           [(set outtype:$r, outtype:$g, outtype:$b, outtype:$a,
-                                 (intr i64:$s, i32:$x))]>;
-  def _I : SULD_1D_V4_base<inst, outtype, (ins i64imm:$s)>;
+  let Pattern = [(set outtype:$r, outtype:$g, outtype:$b, outtype:$a,
+                      (intr i64:$s, i32:$x))];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SULD_1D_V4I8_ # op_upper : SULD_1D_V4<"suld.b.1d.v4.b8." # op, B16>;
-  defm SULD_1D_V4I16_ # op_upper : SULD_1D_V4<"suld.b.1d.v4.b16." # op, B16>;
-  defm SULD_1D_V4I32_ # op_upper : SULD_1D_V4<"suld.b.1d.v4.b32." # op, B32>;
+  def SULD_1D_V4I8_ # op_upper : SULD_1D_V4<"suld.b.1d.v4.b8." # op, B16>;
+  def SULD_1D_V4I16_ # op_upper : SULD_1D_V4<"suld.b.1d.v4.b16." # op, B16>;
+  def SULD_1D_V4I32_ # op_upper : SULD_1D_V4<"suld.b.1d.v4.b32." # op, B32>;
 }
 
-class SULD_1D_ARRAY_V4_base<string inst, NVPTXRegClass outtype, dag surf,
-                            list<dag> pattern = []>
+class SULD_1D_ARRAY_V4<string inst, NVPTXRegClass outtype>
     : NVPTXInst<(outs outtype:$r, outtype:$g, outtype:$b, outtype:$a),
-                !con(surf, (ins B32:$l, B32:$x)),
-                inst # " \\{$r, $g, $b, $a\\}, [$s, \\{$l, $x\\}];",
-                pattern>;
-multiclass SULD_1D_ARRAY_V4<string inst, NVPTXRegClass outtype> {
+                (ins B64Op:$s, B32:$l, B32:$x),
+                inst # " \\{$r, $g, $b, $a\\}, [$s, \\{$l, $x\\}];"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-
-  def _R : SULD_1D_ARRAY_V4_base<inst, outtype, (ins B64:$s),
-                                 [(set outtype:$r, outtype:$g, outtype:$b,
-                                       outtype:$a,
-                                       (intr i64:$s, i32:$l, i32:$x))]>;
-  def _I : SULD_1D_ARRAY_V4_base<inst, outtype, (ins i64imm:$s)>;
+  let Pattern = [(set outtype:$r, outtype:$g, outtype:$b, outtype:$a,
+                      (intr i64:$s, i32:$l, i32:$x))];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SULD_1D_ARRAY_V4I8_ # op_upper : SULD_1D_ARRAY_V4<"suld.b.a1d.v4.b8." # op, B16>;
-  defm SULD_1D_ARRAY_V4I16_ # op_upper : SULD_1D_ARRAY_V4<"suld.b.a1d.v4.b16." # op, B16>;
-  defm SULD_1D_ARRAY_V4I32_ # op_upper : SULD_1D_ARRAY_V4<"suld.b.a1d.v4.b32." # op, B32>;
+  def SULD_1D_ARRAY_V4I8_ # op_upper : SULD_1D_ARRAY_V4<"suld.b.a1d.v4.b8." # op, B16>;
+  def SULD_1D_ARRAY_V4I16_ # op_upper : SULD_1D_ARRAY_V4<"suld.b.a1d.v4.b16." # op, B16>;
+  def SULD_1D_ARRAY_V4I32_ # op_upper : SULD_1D_ARRAY_V4<"suld.b.a1d.v4.b32." # op, B32>;
 }
 
-class SULD_2D_V4_base<string inst, NVPTXRegClass outtype, dag surf,
-                      list<dag> pattern = []>
+class SULD_2D_V4<string inst, NVPTXRegClass outtype>
     : NVPTXInst<(outs outtype:$r, outtype:$g, outtype:$b, outtype:$a),
-                !con(surf, (ins B32:$x, B32:$y)),
-                inst # " \\{$r, $g, $b, $a\\}, [$s, \\{$x, $y\\}];",
-                pattern>;
-multiclass SULD_2D_V4<string inst, NVPTXRegClass outtype> {
+                (ins B64Op:$s, B32:$x, B32:$y),
+                inst # " \\{$r, $g, $b, $a\\}, [$s, \\{$x, $y\\}];"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-
-  def _R : SULD_2D_V4_base<inst, outtype, (ins B64:$s),
-                           [(set outtype:$r, outtype:$g, outtype:$b, outtype:$a,
-                                 (intr i64:$s, i32:$x, i32:$y))]>;
-  def _I : SULD_2D_V4_base<inst, outtype, (ins i64imm:$s)>;
+  let Pattern = [(set outtype:$r, outtype:$g, outtype:$b, outtype:$a,
+                      (intr i64:$s, i32:$x, i32:$y))];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SULD_2D_V4I8_ # op_upper : SULD_2D_V4<"suld.b.2d.v4.b8." # op, B16>;
-  defm SULD_2D_V4I16_ # op_upper : SULD_2D_V4<"suld.b.2d.v4.b16." # op, B16>;
-  defm SULD_2D_V4I32_ # op_upper : SULD_2D_V4<"suld.b.2d.v4.b32." # op, B32>;
+  def SULD_2D_V4I8_ # op_upper : SULD_2D_V4<"suld.b.2d.v4.b8." # op, B16>;
+  def SULD_2D_V4I16_ # op_upper : SULD_2D_V4<"suld.b.2d.v4.b16." # op, B16>;
+  def SULD_2D_V4I32_ # op_upper : SULD_2D_V4<"suld.b.2d.v4.b32." # op, B32>;
 }
 
-class SULD_2D_ARRAY_V4_base<string inst, NVPTXRegClass outtype, dag surf,
-                            list<dag> pattern = []>
+class SULD_2D_ARRAY_V4<string inst, NVPTXRegClass outtype>
     : NVPTXInst<(outs outtype:$r, outtype:$g, outtype:$b, outtype:$a),
-                !con(surf, (ins B32:$l, B32:$x, B32:$y)),
-                inst # " \\{$r, $g, $b, $a\\}, [$s, \\{$l, $x, $y, $y\\}];",
-                pattern>;
-multiclass SULD_2D_ARRAY_V4<string inst, NVPTXRegClass outtype> {
+                (ins B64Op:$s, B32:$l, B32:$x, B32:$y),
+                inst # " \\{$r, $g, $b, $a\\}, [$s, \\{$l, $x, $y, $y\\}];"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-
-  def _R : SULD_2D_ARRAY_V4_base<inst, outtype, (ins B64:$s),
-                                 [(set outtype:$r, outtype:$g, outtype:$b,
-                                       outtype:$a,
-                                       (intr i64:$s, i32:$l, i32:$x, i32:$y))]>;
-  def _I : SULD_2D_ARRAY_V4_base<inst, outtype, (ins i64imm:$s)>;
+  let Pattern = [(set outtype:$r, outtype:$g, outtype:$b, outtype:$a,
+                      (intr i64:$s, i32:$l, i32:$x, i32:$y))];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SULD_2D_ARRAY_V4I8_ # op_upper : SULD_2D_ARRAY_V4<"suld.b.a2d.v4.b8." # op, B16>;
-  defm SULD_2D_ARRAY_V4I16_ # op_upper : SULD_2D_ARRAY_V4<"suld.b.a2d.v4.b16." # op, B16>;
-  defm SULD_2D_ARRAY_V4I32_ # op_upper : SULD_2D_ARRAY_V4<"suld.b.a2d.v4.b32." # op, B32>;
+  def SULD_2D_ARRAY_V4I8_ # op_upper : SULD_2D_ARRAY_V4<"suld.b.a2d.v4.b8." # op, B16>;
+  def SULD_2D_ARRAY_V4I16_ # op_upper : SULD_2D_ARRAY_V4<"suld.b.a2d.v4.b16." # op, B16>;
+  def SULD_2D_ARRAY_V4I32_ # op_upper : SULD_2D_ARRAY_V4<"suld.b.a2d.v4.b32." # op, B32>;
 }
 
-class SULD_3D_V4_base<string inst, NVPTXRegClass outtype, dag surf,
-                      list<dag> pattern = []>
+class SULD_3D_V4<string inst, NVPTXRegClass outtype>
     : NVPTXInst<(outs outtype:$r, outtype:$g, outtype:$b, outtype:$a),
-                !con(surf, (ins B32:$x, B32:$y, B32:$z)),
-                inst # " \\{$r, $g, $b, $a\\}, [$s, \\{$x, $y, $z, $z\\}];",
-                pattern>;
-multiclass SULD_3D_V4<string inst, NVPTXRegClass outtype> {
+                (ins B64Op:$s, B32:$x, B32:$y, B32:$z),
+                inst # " \\{$r, $g, $b, $a\\}, [$s, \\{$x, $y, $z, $z\\}];"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-
-  def _R : SULD_3D_V4_base<inst, outtype, (ins B64:$s),
-                           [(set outtype:$r, outtype:$g, outtype:$b, outtype:$a,
-                                 (intr i64:$s, i32:$x, i32:$y, i32:$z))]>;
-  def _I : SULD_3D_V4_base<inst, outtype, (ins i64imm:$s)>;
+  let Pattern = [(set outtype:$r, outtype:$g, outtype:$b, outtype:$a,
+                      (intr i64:$s, i32:$x, i32:$y, i32:$z))];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SULD_3D_V4I8_ # op_upper : SULD_3D_V4<"suld.b.3d.v4.b8." # op, B16>;
-  defm SULD_3D_V4I16_ # op_upper : SULD_3D_V4<"suld.b.3d.v4.b16." # op, B16>;
-  defm SULD_3D_V4I32_ # op_upper : SULD_3D_V4<"suld.b.3d.v4.b32." # op, B32>;
+  def SULD_3D_V4I8_ # op_upper : SULD_3D_V4<"suld.b.3d.v4.b8." # op, B16>;
+  def SULD_3D_V4I16_ # op_upper : SULD_3D_V4<"suld.b.3d.v4.b16." # op, B16>;
+  def SULD_3D_V4I32_ # op_upper : SULD_3D_V4<"suld.b.3d.v4.b32." # op, B32>;
 }
 
 }
@@ -5236,14 +5077,10 @@ foreach op = ["clamp", "trap", "zero"] in {
 let IsSurfTexQuery = true in {
   foreach query = ["channel_order", "channel_data_type", "width", "height",
                    "depth", "array_size", "num_samples", "num_mipmap_levels"] in {
-    def TXQ_ # !toupper(query) # _R
-      : NVPTXInst<(outs B32:$d), (ins B64:$a),
+    def TXQ_ # !toupper(query)
+      : NVPTXInst<(outs B32:$d), (ins B64Op:$a),
                   "txq." # query # ".b32 \t$d, [$a];",
                   [(set i32:$d, (!cast<Intrinsic>("int_nvvm_txq_" # query) i64:$a))]>;
-    def TXQ_ # !toupper(query) # _I
-      : NVPTXInst<(outs B32:$d), (ins i64imm:$a),
-                  "txq." # query # ".b32 \t$d, [$a];",
-                  []>;
   }
 }
 
@@ -5253,14 +5090,10 @@ let IsSurfTexQuery = true in {
 
 let IsSurfTexQuery = true in {
   foreach query = ["channel_order", "channel_data_type", "width", "height", "depth", "array_size"] in {
-    def SUQ_ # !toupper(query) # _R
-      : NVPTXInst<(outs B32:$d), (ins B64:$a),
+    def SUQ_ # !toupper(query)
+      : NVPTXInst<(outs B32:$d), (ins B64Op:$a),
                   "suq." # query # ".b32 \t$d, [$a];",
                   [(set i32:$d, (!cast<Intrinsic>("int_nvvm_suq_" # query) i64:$a))]>;
-    def SUQ_ # !toupper(query) # _I
-      : NVPTXInst<(outs B32:$d), (ins i64imm:$a),
-                  "suq." # query # ".b32 \t$d, [$a];",
-                  []>;
   }
 }
 
@@ -5268,15 +5101,15 @@ let IsSurfTexQuery = true in {
 
 // TODO: These intrinsics are not yet finalized, pending PTX ISA design work
 def ISTYPEP_SAMPLER
-  : BasicNVPTXInst<(outs B1:$d), (ins B64:$a),
+  : BasicNVPTXInst<(outs B1:$d), (ins B64Op:$a),
               "istypep.samplerref",
               [(set i1:$d, (int_nvvm_istypep_sampler i64:$a))]>;
 def ISTYPEP_SURFACE
-  : BasicNVPTXInst<(outs B1:$d), (ins B64:$a),
+  : BasicNVPTXInst<(outs B1:$d), (ins B64Op:$a),
               "istypep.surfref",
               [(set i1:$d, (int_nvvm_istypep_surface i64:$a))]>;
 def ISTYPEP_TEXTURE
-  : BasicNVPTXInst<(outs B1:$d), (ins B64:$a),
+  : BasicNVPTXInst<(outs B1:$d), (ins B64Op:$a),
               "istypep.texref",
               [(set i1:$d, (int_nvvm_istypep_texture i64:$a))]>;
 
@@ -5284,379 +5117,300 @@ def ISTYPEP_TEXTURE
 
 let IsSust = true in {
 
-class SUST_1D_base<string inst, NVPTXRegClass intype, dag surf, list<dag> pat>
+class SUST_1D<string inst, NVPTXRegClass intype>
     : NVPTXInst<(outs),
-                !con(surf, (ins B32:$x, intype:$r)),
-                inst # " \t[$s, \\{$x\\}], \\{$r\\};", pat>;
-multiclass SUST_1D<string inst, NVPTXRegClass intype> {
+                (ins B64Op:$s, B32:$x, intype:$r),
+                inst # " \t[$s, \\{$x\\}], \\{$r\\};"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-
-  def _R : SUST_1D_base<inst, intype, (ins B64:$s),
-              [(intr B64:$s, B32:$x, intype:$r)]>;
-  def _I : SUST_1D_base<inst, intype, (ins i64imm:$s), []>;
+  let Pattern = [(intr i64:$s, B32:$x, intype:$r)];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SUST_B_1D_I8_ # op_upper : SUST_1D<"sust.b.1d.b8." # op, B16>;
-  defm SUST_B_1D_I16_ # op_upper : SUST_1D<"sust.b.1d.b16." # op, B16>;
-  defm SUST_B_1D_I32_ # op_upper : SUST_1D<"sust.b.1d.b32." # op, B32>;
-  defm SUST_B_1D_I64_ # op_upper : SUST_1D<"sust.b.1d.b64." # op, B64>;
+  def SUST_B_1D_I8_ # op_upper : SUST_1D<"sust.b.1d.b8." # op, B16>;
+  def SUST_B_1D_I16_ # op_upper : SUST_1D<"sust.b.1d.b16." # op, B16>;
+  def SUST_B_1D_I32_ # op_upper : SUST_1D<"sust.b.1d.b32." # op, B32>;
+  def SUST_B_1D_I64_ # op_upper : SUST_1D<"sust.b.1d.b64." # op, B64>;
 }
 
-defm SUST_P_1D_I8_TRAP : SUST_1D<"sust.p.1d.b8.trap", B16>;
-defm SUST_P_1D_I16_TRAP : SUST_1D<"sust.p.1d.b16.trap", B16>;
-defm SUST_P_1D_I32_TRAP : SUST_1D<"sust.p.1d.b32.trap", B32>;
+def SUST_P_1D_I8_TRAP : SUST_1D<"sust.p.1d.b8.trap", B16>;
+def SUST_P_1D_I16_TRAP : SUST_1D<"sust.p.1d.b16.trap", B16>;
+def SUST_P_1D_I32_TRAP : SUST_1D<"sust.p.1d.b32.trap", B32>;
 
-class SUST_1D_V2_base<string inst, NVPTXRegClass intype, dag surf, list<dag> pat>
+class SUST_1D_V2<string inst, NVPTXRegClass intype>
     : NVPTXInst<(outs),
-                !con(surf, (ins B32:$x, intype:$r, intype:$g)),
-                inst # " \t[$s, \\{$x\\}], \\{$r, $g\\};",
-                pat>;
-multiclass SUST_1D_V2<string inst, NVPTXRegClass intype> {
+                (ins B64Op:$s, B32:$x, intype:$r, intype:$g),
+                inst # " \t[$s, \\{$x\\}], \\{$r, $g\\};"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-  def _R : SUST_1D_V2_base<inst, intype, (ins B64:$s),
-              [(intr B64:$s, B32:$x, intype:$r, intype:$g)]>;
-  def _I : SUST_1D_V2_base<inst, intype, (ins i64imm:$s), []>;
+  let Pattern = [(intr i64:$s, B32:$x, intype:$r, intype:$g)];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SUST_B_1D_V2I8_ # op_upper : SUST_1D_V2<"sust.b.1d.v2.b8." # op, B16>;
-  defm SUST_B_1D_V2I16_ # op_upper : SUST_1D_V2<"sust.b.1d.v2.b16." # op, B16>;
-  defm SUST_B_1D_V2I32_ # op_upper : SUST_1D_V2<"sust.b.1d.v2.b32." # op, B32>;
-  defm SUST_B_1D_V2I64_ # op_upper : SUST_1D_V2<"sust.b.1d.v2.b64." # op, B64>;
+  def SUST_B_1D_V2I8_ # op_upper : SUST_1D_V2<"sust.b.1d.v2.b8." # op, B16>;
+  def SUST_B_1D_V2I16_ # op_upper : SUST_1D_V2<"sust.b.1d.v2.b16." # op, B16>;
+  def SUST_B_1D_V2I32_ # op_upper : SUST_1D_V2<"sust.b.1d.v2.b32." # op, B32>;
+  def SUST_B_1D_V2I64_ # op_upper : SUST_1D_V2<"sust.b.1d.v2.b64." # op, B64>;
 }
-defm SUST_P_1D_V2I8_TRAP : SUST_1D_V2<"sust.p.1d.v2.b8.trap", B16>;
-defm SUST_P_1D_V2I16_TRAP : SUST_1D_V2<"sust.p.1d.v2.b16.trap", B16>;
-defm SUST_P_1D_V2I32_TRAP : SUST_1D_V2<"sust.p.1d.v2.b32.trap", B32>;
+def SUST_P_1D_V2I8_TRAP : SUST_1D_V2<"sust.p.1d.v2.b8.trap", B16>;
+def SUST_P_1D_V2I16_TRAP : SUST_1D_V2<"sust.p.1d.v2.b16.trap", B16>;
+def SUST_P_1D_V2I32_TRAP : SUST_1D_V2<"sust.p.1d.v2.b32.trap", B32>;
 
-class SUST_1D_V4_base<string inst, NVPTXRegClass intype, dag surf, list<dag> pat>
+class SUST_1D_V4<string inst, NVPTXRegClass intype>
     : NVPTXInst<(outs),
-                !con(surf, (ins B32:$x, intype:$r, intype:$g,
-                                intype:$b, intype:$a)),
-                inst # " \t[$s, \\{$x\\}], \\{$r, $g, $b, $a\\};",
-                pat>;
-multiclass SUST_1D_V4<string inst, NVPTXRegClass intype> {
+                (ins B64Op:$s, B32:$x, intype:$r, intype:$g, intype:$b, intype:$a),
+                inst # " \t[$s, \\{$x\\}], \\{$r, $g, $b, $a\\};"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-  def _R : SUST_1D_V4_base<inst, intype, (ins B64:$s),
-              [(intr B64:$s, B32:$x, intype:$r, intype:$g,
-                intype:$b, intype:$a)]>;
-  def _I : SUST_1D_V4_base<inst, intype, (ins i64imm:$s), []>;
+  let Pattern = [(intr i64:$s, B32:$x, intype:$r, intype:$g, intype:$b, intype:$a)];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SUST_B_1D_V4I8_ # op_upper : SUST_1D_V4<"sust.b.1d.v4.b8." # op, B16>;
-  defm SUST_B_1D_V4I16_ # op_upper : SUST_1D_V4<"sust.b.1d.v4.b16." # op, B16>;
-  defm SUST_B_1D_V4I32_ # op_upper : SUST_1D_V4<"sust.b.1d.v4.b32." # op, B32>;
+  def SUST_B_1D_V4I8_ # op_upper : SUST_1D_V4<"sust.b.1d.v4.b8." # op, B16>;
+  def SUST_B_1D_V4I16_ # op_upper : SUST_1D_V4<"sust.b.1d.v4.b16." # op, B16>;
+  def SUST_B_1D_V4I32_ # op_upper : SUST_1D_V4<"sust.b.1d.v4.b32." # op, B32>;
 }
 
-defm SUST_P_1D_V4I8_TRAP : SUST_1D_V4<"sust.p.1d.v4.b8.trap", B16>;
-defm SUST_P_1D_V4I16_TRAP : SUST_1D_V4<"sust.p.1d.v4.b16.trap", B16>;
-defm SUST_P_1D_V4I32_TRAP : SUST_1D_V4<"sust.p.1d.v4.b32.trap", B32>;
+def SUST_P_1D_V4I8_TRAP : SUST_1D_V4<"sust.p.1d.v4.b8.trap", B16>;
+def SUST_P_1D_V4I16_TRAP : SUST_1D_V4<"sust.p.1d.v4.b16.trap", B16>;
+def SUST_P_1D_V4I32_TRAP : SUST_1D_V4<"sust.p.1d.v4.b32.trap", B32>;
 
-class SUST_1D_ARRAY_base<string inst, NVPTXRegClass intype, dag surf, list<dag> pat>
+class SUST_1D_ARRAY<string inst, NVPTXRegClass intype>
     : NVPTXInst<(outs),
-                !con(surf, (ins B32:$idx, B32:$x, intype:$r)),
-                inst # " \t[$s, \\{$idx, $x\\}], \\{$r\\};",
-                pat>;
-multiclass SUST_1D_ARRAY<string inst, NVPTXRegClass intype> {
-    defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-  def _R : SUST_1D_ARRAY_base<inst, intype, (ins B64:$s),
-              [(intr B64:$s, B32:$idx, B32:$x, intype:$r)]>;
-  def _I : SUST_1D_ARRAY_base<inst, intype, (ins i64imm:$s), []>;
-}
-
-foreach op = ["clamp", "trap", "zero"] in {
-  defvar op_upper = !toupper(op);
-  defm SUST_B_1D_ARRAY_I8_ # op_upper : SUST_1D_ARRAY<"sust.b.a1d.b8." # op, B16>;
-  defm SUST_B_1D_ARRAY_I16_ # op_upper : SUST_1D_ARRAY<"sust.b.a1d.b16." # op, B16>;
-  defm SUST_B_1D_ARRAY_I32_ # op_upper : SUST_1D_ARRAY<"sust.b.a1d.b32." # op, B32>;
-  defm SUST_B_1D_ARRAY_I64_ # op_upper : SUST_1D_ARRAY<"sust.b.a1d.b64." # op, B64>;
-}
-
-defm SUST_P_1D_ARRAY_I8_TRAP : SUST_1D_ARRAY<"sust.p.a1d.b8.trap", B16>;
-defm SUST_P_1D_ARRAY_I16_TRAP : SUST_1D_ARRAY<"sust.p.a1d.b16.trap", B16>;
-defm SUST_P_1D_ARRAY_I32_TRAP : SUST_1D_ARRAY<"sust.p.a1d.b32.trap", B32>;
-
-class SUST_1D_ARRAY_V2_base<string inst, NVPTXRegClass intype, dag surf, list<dag> pat>
-    : NVPTXInst<(outs),
-                !con(surf, (ins B32:$idx, B32:$x,
-                                intype:$r, intype:$g)),
-                inst # " \t[$s, \\{$idx, $x\\}], \\{$r, $g\\};",
-                pat>;
-multiclass SUST_1D_ARRAY_V2<string inst, NVPTXRegClass intype> {
+                (ins B64Op:$s, B32:$idx, B32:$x, intype:$r),
+                inst # " \t[$s, \\{$idx, $x\\}], \\{$r\\};"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-  def _R : SUST_1D_ARRAY_V2_base<inst, intype, (ins B64:$s),
-              [(intr B64:$s, B32:$idx, B32:$x,
-                intype:$r, intype:$g)]>;
-  def _I : SUST_1D_ARRAY_V2_base<inst, intype, (ins i64imm:$s), []>;
+  let Pattern = [(intr i64:$s, B32:$idx, B32:$x, intype:$r)];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SUST_B_1D_ARRAY_V2I8_ # op_upper : SUST_1D_ARRAY_V2<"sust.b.a1d.v2.b8." # op, B16>;
-  defm SUST_B_1D_ARRAY_V2I16_ # op_upper : SUST_1D_ARRAY_V2<"sust.b.a1d.v2.b16." # op, B16>;
-  defm SUST_B_1D_ARRAY_V2I32_ # op_upper : SUST_1D_ARRAY_V2<"sust.b.a1d.v2.b32." # op, B32>;
-  defm SUST_B_1D_ARRAY_V2I64_ # op_upper : SUST_1D_ARRAY_V2<"sust.b.a1d.v2.b64." # op, B64>;
+  def SUST_B_1D_ARRAY_I8_ # op_upper : SUST_1D_ARRAY<"sust.b.a1d.b8." # op, B16>;
+  def SUST_B_1D_ARRAY_I16_ # op_upper : SUST_1D_ARRAY<"sust.b.a1d.b16." # op, B16>;
+  def SUST_B_1D_ARRAY_I32_ # op_upper : SUST_1D_ARRAY<"sust.b.a1d.b32." # op, B32>;
+  def SUST_B_1D_ARRAY_I64_ # op_upper : SUST_1D_ARRAY<"sust.b.a1d.b64." # op, B64>;
 }
 
-defm SUST_P_1D_ARRAY_V2I8_TRAP : SUST_1D_ARRAY_V2<"sust.p.a1d.v2.b8.trap", B16>;
-defm SUST_P_1D_ARRAY_V2I16_TRAP : SUST_1D_ARRAY_V2<"sust.p.a1d.v2.b16.trap", B16>;
-defm SUST_P_1D_ARRAY_V2I32_TRAP : SUST_1D_ARRAY_V2<"sust.p.a1d.v2.b32.trap", B32>;
+def SUST_P_1D_ARRAY_I8_TRAP : SUST_1D_ARRAY<"sust.p.a1d.b8.trap", B16>;
+def SUST_P_1D_ARRAY_I16_TRAP : SUST_1D_ARRAY<"sust.p.a1d.b16.trap", B16>;
+def SUST_P_1D_ARRAY_I32_TRAP : SUST_1D_ARRAY<"sust.p.a1d.b32.trap", B32>;
 
-class SUST_1D_ARRAY_V4_base<string inst, NVPTXRegClass intype, dag surf, list<dag> pat>
+class SUST_1D_ARRAY_V2<string inst, NVPTXRegClass intype>
     : NVPTXInst<(outs),
-                !con(surf, (ins B32:$idx, B32:$x,
-                                intype:$r, intype:$g, intype:$b, intype:$a)),
-                inst # " \t[$s, \\{$idx, $x\\}], \\{$r, $g, $b, $a\\};",
-                pat>;
-multiclass SUST_1D_ARRAY_V4<string inst, NVPTXRegClass intype> {
+                (ins B64Op:$s, B32:$idx, B32:$x, intype:$r, intype:$g),
+                inst # " \t[$s, \\{$idx, $x\\}], \\{$r, $g\\};"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-  def _R : SUST_1D_ARRAY_V4_base<inst, intype, (ins B64:$s),
-              [(intr B64:$s, B32:$idx, B32:$x,
-                intype:$r, intype:$g, intype:$b, intype:$a)]>;
-  def _I : SUST_1D_ARRAY_V4_base<inst, intype, (ins i64imm:$s), []>;
+  let Pattern = [(intr i64:$s, B32:$idx, B32:$x, intype:$r, intype:$g)];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SUST_B_1D_ARRAY_V4I8_ # op_upper : SUST_1D_ARRAY_V4<"sust.b.a1d.v4.b8." # op, B16>;
-  defm SUST_B_1D_ARRAY_V4I16_ # op_upper : SUST_1D_ARRAY_V4<"sust.b.a1d.v4.b16." # op, B16>;
-  defm SUST_B_1D_ARRAY_V4I32_ # op_upper : SUST_1D_ARRAY_V4<"sust.b.a1d.v4.b32." # op, B32>;
+  def SUST_B_1D_ARRAY_V2I8_ # op_upper : SUST_1D_ARRAY_V2<"sust.b.a1d.v2.b8." # op, B16>;
+  def SUST_B_1D_ARRAY_V2I16_ # op_upper : SUST_1D_ARRAY_V2<"sust.b.a1d.v2.b16." # op, B16>;
+  def SUST_B_1D_ARRAY_V2I32_ # op_upper : SUST_1D_ARRAY_V2<"sust.b.a1d.v2.b32." # op, B32>;
+  def SUST_B_1D_ARRAY_V2I64_ # op_upper : SUST_1D_ARRAY_V2<"sust.b.a1d.v2.b64." # op, B64>;
 }
 
-defm SUST_P_1D_ARRAY_V4I8_TRAP : SUST_1D_ARRAY_V4<"sust.p.a1d.v4.b8.trap", B16>;
-defm SUST_P_1D_ARRAY_V4I16_TRAP : SUST_1D_ARRAY_V4<"sust.p.a1d.v4.b16.trap", B16>;
-defm SUST_P_1D_ARRAY_V4I32_TRAP : SUST_1D_ARRAY_V4<"sust.p.a1d.v4.b32.trap", B32>;
+def SUST_P_1D_ARRAY_V2I8_TRAP : SUST_1D_ARRAY_V2<"sust.p.a1d.v2.b8.trap", B16>;
+def SUST_P_1D_ARRAY_V2I16_TRAP : SUST_1D_ARRAY_V2<"sust.p.a1d.v2.b16.trap", B16>;
+def SUST_P_1D_ARRAY_V2I32_TRAP : SUST_1D_ARRAY_V2<"sust.p.a1d.v2.b32.trap", B32>;
 
-class SUST_2D_base<string inst, NVPTXRegClass intype, dag surf, list<dag> pat>
+class SUST_1D_ARRAY_V4<string inst, NVPTXRegClass intype>
     : NVPTXInst<(outs),
-                !con(surf, (ins B32:$x, B32:$y, intype:$r)),
-                inst # " \t[$s, \\{$x, $y\\}], \\{$r\\};",
-                pat>;
-multiclass SUST_2D<string inst, NVPTXRegClass intype> {
+                (ins B64Op:$s, B32:$idx, B32:$x, intype:$r, intype:$g, intype:$b, intype:$a),
+                inst # " \t[$s, \\{$idx, $x\\}], \\{$r, $g, $b, $a\\};"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-  def _R : SUST_2D_base<inst, intype, (ins B64:$s),
-              [(intr B64:$s, B32:$x, B32:$y, intype:$r)]>;
-  def _I : SUST_2D_base<inst, intype, (ins i64imm:$s), []>;
+  let Pattern = [(intr i64:$s, B32:$idx, B32:$x, intype:$r, intype:$g, intype:$b, intype:$a)];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SUST_B_2D_I8_ # op_upper : SUST_2D<"sust.b.2d.b8." # op, B16>;
-  defm SUST_B_2D_I16_ # op_upper : SUST_2D<"sust.b.2d.b16." # op, B16>;
-  defm SUST_B_2D_I32_ # op_upper : SUST_2D<"sust.b.2d.b32." # op, B32>;
-  defm SUST_B_2D_I64_ # op_upper : SUST_2D<"sust.b.2d.b64." # op, B64>;
+  def SUST_B_1D_ARRAY_V4I8_ # op_upper : SUST_1D_ARRAY_V4<"sust.b.a1d.v4.b8." # op, B16>;
+  def SUST_B_1D_ARRAY_V4I16_ # op_upper : SUST_1D_ARRAY_V4<"sust.b.a1d.v4.b16." # op, B16>;
+  def SUST_B_1D_ARRAY_V4I32_ # op_upper : SUST_1D_ARRAY_V4<"sust.b.a1d.v4.b32." # op, B32>;
 }
 
-defm SUST_P_2D_I8_TRAP : SUST_2D<"sust.p.2d.b8.trap", B16>;
-defm SUST_P_2D_I16_TRAP : SUST_2D<"sust.p.2d.b16.trap", B16>;
-defm SUST_P_2D_I32_TRAP : SUST_2D<"sust.p.2d.b32.trap", B32>;
+def SUST_P_1D_ARRAY_V4I8_TRAP : SUST_1D_ARRAY_V4<"sust.p.a1d.v4.b8.trap", B16>;
+def SUST_P_1D_ARRAY_V4I16_TRAP : SUST_1D_ARRAY_V4<"sust.p.a1d.v4.b16.trap", B16>;
+def SUST_P_1D_ARRAY_V4I32_TRAP : SUST_1D_ARRAY_V4<"sust.p.a1d.v4.b32.trap", B32>;
 
-class SUST_2D_V2_base<string inst, NVPTXRegClass intype, dag surf, list<dag> pat>
+class SUST_2D<string inst, NVPTXRegClass intype>
     : NVPTXInst<(outs),
-                !con(surf, (ins B32:$x, B32:$y,
-                                intype:$r, intype:$g)),
-                inst # " \t[$s, \\{$x, $y\\}], \\{$r, $g\\};",
-                pat>;
-multiclass SUST_2D_V2<string inst, NVPTXRegClass intype> {
+                (ins B64Op:$s, B32:$x, B32:$y, intype:$r),
+                inst # " \t[$s, \\{$x, $y\\}], \\{$r\\};"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-  def _R : SUST_2D_V2_base<inst, intype, (ins B64:$s),
-              [(intr B64:$s, B32:$x, B32:$y,
-                intype:$r, intype:$g)]>;
-  def _I : SUST_2D_V2_base<inst, intype, (ins i64imm:$s), []>;
+  let Pattern = [(intr i64:$s, B32:$x, B32:$y, intype:$r)];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SUST_B_2D_V2I8_ # op_upper : SUST_2D_V2<"sust.b.2d.v2.b8." # op, B16>;
-  defm SUST_B_2D_V2I16_ # op_upper : SUST_2D_V2<"sust.b.2d.v2.b16." # op, B16>;
-  defm SUST_B_2D_V2I32_ # op_upper : SUST_2D_V2<"sust.b.2d.v2.b32." # op, B32>;
-  defm SUST_B_2D_V2I64_ # op_upper : SUST_2D_V2<"sust.b.2d.v2.b64." # op, B64>;
+  def SUST_B_2D_I8_ # op_upper : SUST_2D<"sust.b.2d.b8." # op, B16>;
+  def SUST_B_2D_I16_ # op_upper : SUST_2D<"sust.b.2d.b16." # op, B16>;
+  def SUST_B_2D_I32_ # op_upper : SUST_2D<"sust.b.2d.b32." # op, B32>;
+  def SUST_B_2D_I64_ # op_upper : SUST_2D<"sust.b.2d.b64." # op, B64>;
 }
 
-defm SUST_P_2D_V2I8_TRAP : SUST_2D_V2<"sust.p.2d.v2.b8.trap", B16>;
-defm SUST_P_2D_V2I16_TRAP : SUST_2D_V2<"sust.p.2d.v2.b16.trap", B16>;
-defm SUST_P_2D_V2I32_TRAP : SUST_2D_V2<"sust.p.2d.v2.b32.trap", B32>;
+def SUST_P_2D_I8_TRAP : SUST_2D<"sust.p.2d.b8.trap", B16>;
+def SUST_P_2D_I16_TRAP : SUST_2D<"sust.p.2d.b16.trap", B16>;
+def SUST_P_2D_I32_TRAP : SUST_2D<"sust.p.2d.b32.trap", B32>;
 
-class SUST_2D_V4_base<string inst, NVPTXRegClass intype, dag surf, list<dag> pat>
+class SUST_2D_V2<string inst, NVPTXRegClass intype>
     : NVPTXInst<(outs),
-                !con(surf, (ins B32:$x, B32:$y,
-                                intype:$r, intype:$g, intype:$b, intype:$a)),
-                inst # " \t[$s, \\{$x, $y\\}], \\{$r, $g, $b, $a\\};",
-                pat>;
-multiclass SUST_2D_V4<string inst, NVPTXRegClass intype> {
+                (ins B64Op:$s, B32:$x, B32:$y, intype:$r, intype:$g),
+                inst # " \t[$s, \\{$x, $y\\}], \\{$r, $g\\};"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-  def _R : SUST_2D_V4_base<inst, intype, (ins B64:$s),
-              [(intr B64:$s, B32:$x, B32:$y,
-                intype:$r, intype:$g, intype:$b, intype:$a)]>;
-  def _I : SUST_2D_V4_base<inst, intype, (ins i64imm:$s), []>;
+  let Pattern = [(intr i64:$s, B32:$x, B32:$y, intype:$r, intype:$g)];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SUST_B_2D_V4I8_ # op_upper : SUST_2D_V4<"sust.b.2d.v4.b8." # op, B16>;
-  defm SUST_B_2D_V4I16_ # op_upper : SUST_2D_V4<"sust.b.2d.v4.b16." # op, B16>;
-  defm SUST_B_2D_V4I32_ # op_upper : SUST_2D_V4<"sust.b.2d.v4.b32." # op, B32>;
+  def SUST_B_2D_V2I8_ # op_upper : SUST_2D_V2<"sust.b.2d.v2.b8." # op, B16>;
+  def SUST_B_2D_V2I16_ # op_upper : SUST_2D_V2<"sust.b.2d.v2.b16." # op, B16>;
+  def SUST_B_2D_V2I32_ # op_upper : SUST_2D_V2<"sust.b.2d.v2.b32." # op, B32>;
+  def SUST_B_2D_V2I64_ # op_upper : SUST_2D_V2<"sust.b.2d.v2.b64." # op, B64>;
 }
 
-defm SUST_P_2D_V4I8_TRAP : SUST_2D_V4<"sust.p.2d.v4.b8.trap", B16>;
-defm SUST_P_2D_V4I16_TRAP : SUST_2D_V4<"sust.p.2d.v4.b16.trap", B16>;
-defm SUST_P_2D_V4I32_TRAP : SUST_2D_V4<"sust.p.2d.v4.b32.trap", B32>;
+def SUST_P_2D_V2I8_TRAP : SUST_2D_V2<"sust.p.2d.v2.b8.trap", B16>;
+def SUST_P_2D_V2I16_TRAP : SUST_2D_V2<"sust.p.2d.v2.b16.trap", B16>;
+def SUST_P_2D_V2I32_TRAP : SUST_2D_V2<"sust.p.2d.v2.b32.trap", B32>;
 
-class SUST_2D_ARRAY_base<string inst, NVPTXRegClass intype, dag surf, list<dag> pat>
+class SUST_2D_V4<string inst, NVPTXRegClass intype>
     : NVPTXInst<(outs),
-                !con(surf, (ins B32:$idx, B32:$x, B32:$y,
-                                intype:$r)),
-                inst # " \t[$s, \\{$idx, $x, $y, $y\\}], \\{$r\\};",
-                pat>;
-multiclass SUST_2D_ARRAY<string inst, NVPTXRegClass intype> {
+                (ins B64Op:$s, B32:$x, B32:$y, intype:$r, intype:$g, intype:$b, intype:$a),
+                inst # " \t[$s, \\{$x, $y\\}], \\{$r, $g, $b, $a\\};"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-  def _R : SUST_2D_ARRAY_base<inst, intype, (ins B64:$s),
-              [(intr B64:$s, B32:$idx, B32:$x, B32:$y,
-                intype:$r)]>;
-  def _I : SUST_2D_ARRAY_base<inst, intype, (ins i64imm:$s), []>;
+  let Pattern = [(intr i64:$s, B32:$x, B32:$y, intype:$r, intype:$g, intype:$b, intype:$a)];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SUST_B_2D_ARRAY_I8_ # op_upper : SUST_2D_ARRAY<"sust.b.a2d.b8." # op, B16>;
-  defm SUST_B_2D_ARRAY_I16_ # op_upper : SUST_2D_ARRAY<"sust.b.a2d.b16." # op, B16>;
-  defm SUST_B_2D_ARRAY_I32_ # op_upper : SUST_2D_ARRAY<"sust.b.a2d.b32." # op, B32>;
-  defm SUST_B_2D_ARRAY_I64_ # op_upper : SUST_2D_ARRAY<"sust.b.a2d.b64." # op, B64>;
+  def SUST_B_2D_V4I8_ # op_upper : SUST_2D_V4<"sust.b.2d.v4.b8." # op, B16>;
+  def SUST_B_2D_V4I16_ # op_upper : SUST_2D_V4<"sust.b.2d.v4.b16." # op, B16>;
+  def SUST_B_2D_V4I32_ # op_upper : SUST_2D_V4<"sust.b.2d.v4.b32." # op, B32>;
 }
 
-defm SUST_P_2D_ARRAY_I8_TRAP : SUST_2D_ARRAY<"sust.p.a2d.b8.trap", B16>;
-defm SUST_P_2D_ARRAY_I16_TRAP : SUST_2D_ARRAY<"sust.p.a2d.b16.trap", B16>;
-defm SUST_P_2D_ARRAY_I32_TRAP : SUST_2D_ARRAY<"sust.p.a2d.b32.trap", B32>;
+def SUST_P_2D_V4I8_TRAP : SUST_2D_V4<"sust.p.2d.v4.b8.trap", B16>;
+def SUST_P_2D_V4I16_TRAP : SUST_2D_V4<"sust.p.2d.v4.b16.trap", B16>;
+def SUST_P_2D_V4I32_TRAP : SUST_2D_V4<"sust.p.2d.v4.b32.trap", B32>;
 
-class SUST_2D_ARRAY_V2_base<string inst, NVPTXRegClass intype, dag surf, list<dag> pat>
+class SUST_2D_ARRAY<string inst, NVPTXRegClass intype>
     : NVPTXInst<(outs),
-                !con(surf, (ins B32:$idx, B32:$x, B32:$y,
-                                intype:$r, intype:$g)),
-                inst # " \t[$s, \\{$idx, $x, $y, $y\\}], \\{$r, $g\\};",
-                pat>;
-multiclass SUST_2D_ARRAY_V2<string inst, NVPTXRegClass intype> {
+                (ins B64Op:$s, B32:$idx, B32:$x, B32:$y, intype:$r),
+                inst # " \t[$s, \\{$idx, $x, $y, $y\\}], \\{$r\\};"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-  def _R : SUST_2D_ARRAY_V2_base<inst, intype, (ins B64:$s),
-              [(intr B64:$s, B32:$idx, B32:$x, B32:$y,
-                intype:$r, intype:$g)]>;
-  def _I : SUST_2D_ARRAY_V2_base<inst, intype, (ins i64imm:$s), []>;
+  let Pattern = [(intr i64:$s, B32:$idx, B32:$x, B32:$y, intype:$r)];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SUST_B_2D_ARRAY_V2I8_ # op_upper : SUST_2D_ARRAY_V2<"sust.b.a2d.v2.b8." # op, B16>;
-  defm SUST_B_2D_ARRAY_V2I16_ # op_upper : SUST_2D_ARRAY_V2<"sust.b.a2d.v2.b16." # op, B16>;
-  defm SUST_B_2D_ARRAY_V2I32_ # op_upper : SUST_2D_ARRAY_V2<"sust.b.a2d.v2.b32." # op, B32>;
-  defm SUST_B_2D_ARRAY_V2I64_ # op_upper : SUST_2D_ARRAY_V2<"sust.b.a2d.v2.b64." # op, B64>;
+  def SUST_B_2D_ARRAY_I8_ # op_upper : SUST_2D_ARRAY<"sust.b.a2d.b8." # op, B16>;
+  def SUST_B_2D_ARRAY_I16_ # op_upper : SUST_2D_ARRAY<"sust.b.a2d.b16." # op, B16>;
+  def SUST_B_2D_ARRAY_I32_ # op_upper : SUST_2D_ARRAY<"sust.b.a2d.b32." # op, B32>;
+  def SUST_B_2D_ARRAY_I64_ # op_upper : SUST_2D_ARRAY<"sust.b.a2d.b64." # op, B64>;
 }
 
-defm SUST_P_2D_ARRAY_V2I8_TRAP : SUST_2D_ARRAY_V2<"sust.p.a2d.v2.b8.trap", B16>;
-defm SUST_P_2D_ARRAY_V2I16_TRAP : SUST_2D_ARRAY_V2<"sust.p.a2d.v2.b16.trap", B16>;
-defm SUST_P_2D_ARRAY_V2I32_TRAP : SUST_2D_ARRAY_V2<"sust.p.a2d.v2.b32.trap", B32>;
+def SUST_P_2D_ARRAY_I8_TRAP : SUST_2D_ARRAY<"sust.p.a2d.b8.trap", B16>;
+def SUST_P_2D_ARRAY_I16_TRAP : SUST_2D_ARRAY<"sust.p.a2d.b16.trap", B16>;
+def SUST_P_2D_ARRAY_I32_TRAP : SUST_2D_ARRAY<"sust.p.a2d.b32.trap", B32>;
 
-class SUST_2D_ARRAY_V4_base<string inst, NVPTXRegClass intype, dag surf, list<dag> pat>
+class SUST_2D_ARRAY_V2<string inst, NVPTXRegClass intype>
     : NVPTXInst<(outs),
-                !con(surf, (ins B32:$idx, B32:$x, B32:$y,
-                                intype:$r, intype:$g, intype:$b, intype:$a)),
-                inst # " \t[$s, \\{$idx, $x, $y, $y\\}], \\{$r, $g, $b, $a\\};",
-                pat>;
-multiclass SUST_2D_ARRAY_V4<string inst, NVPTXRegClass intype> {
+                (ins B64Op:$s, B32:$idx, B32:$x, B32:$y, intype:$r, intype:$g),
+                inst # " \t[$s, \\{$idx, $x, $y, $y\\}], \\{$r, $g\\};"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-  def _R : SUST_2D_ARRAY_V4_base<inst, intype, (ins B64:$s),
-              [(intr B64:$s, B32:$idx, B32:$x, B32:$y,
-                intype:$r, intype:$g, intype:$b, intype:$a)]>;
-  def _I : SUST_2D_ARRAY_V4_base<inst, intype, (ins i64imm:$s), []>;
+  let Pattern = [(intr i64:$s, B32:$idx, B32:$x, B32:$y, intype:$r, intype:$g)];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SUST_B_2D_ARRAY_V4I8_ # op_upper : SUST_2D_ARRAY_V4<"sust.b.a2d.v4.b8." # op, B16>;
-  defm SUST_B_2D_ARRAY_V4I16_ # op_upper : SUST_2D_ARRAY_V4<"sust.b.a2d.v4.b16." # op, B16>;
-  defm SUST_B_2D_ARRAY_V4I32_ # op_upper : SUST_2D_ARRAY_V4<"sust.b.a2d.v4.b32." # op, B32>;
+  def SUST_B_2D_ARRAY_V2I8_ # op_upper : SUST_2D_ARRAY_V2<"sust.b.a2d.v2.b8." # op, B16>;
+  def SUST_B_2D_ARRAY_V2I16_ # op_upper : SUST_2D_ARRAY_V2<"sust.b.a2d.v2.b16." # op, B16>;
+  def SUST_B_2D_ARRAY_V2I32_ # op_upper : SUST_2D_ARRAY_V2<"sust.b.a2d.v2.b32." # op, B32>;
+  def SUST_B_2D_ARRAY_V2I64_ # op_upper : SUST_2D_ARRAY_V2<"sust.b.a2d.v2.b64." # op, B64>;
 }
 
-defm SUST_P_2D_ARRAY_V4I8_TRAP : SUST_2D_ARRAY_V4<"sust.p.a2d.v4.b8.trap", B16>;
-defm SUST_P_2D_ARRAY_V4I16_TRAP : SUST_2D_ARRAY_V4<"sust.p.a2d.v4.b16.trap", B16>;
-defm SUST_P_2D_ARRAY_V4I32_TRAP : SUST_2D_ARRAY_V4<"sust.p.a2d.v4.b32.trap", B32>;
+def SUST_P_2D_ARRAY_V2I8_TRAP : SUST_2D_ARRAY_V2<"sust.p.a2d.v2.b8.trap", B16>;
+def SUST_P_2D_ARRAY_V2I16_TRAP : SUST_2D_ARRAY_V2<"sust.p.a2d.v2.b16.trap", B16>;
+def SUST_P_2D_ARRAY_V2I32_TRAP : SUST_2D_ARRAY_V2<"sust.p.a2d.v2.b32.trap", B32>;
 
-class SUST_3D_base<string inst, NVPTXRegClass intype, dag surf, list<dag> pat>
+class SUST_2D_ARRAY_V4<string inst, NVPTXRegClass intype>
     : NVPTXInst<(outs),
-                !con(surf, (ins B32:$x, B32:$y, B32:$z,
-                                intype:$r)),
-                inst # " \t[$s, \\{$x, $y, $z, $z\\}], \\{$r\\};",
-                pat>;
-multiclass SUST_3D<string inst, NVPTXRegClass intype> {
+                (ins B64Op:$s, B32:$idx, B32:$x, B32:$y, intype:$r, intype:$g, intype:$b,
+                     intype:$a),
+                inst # " \t[$s, \\{$idx, $x, $y, $y\\}], \\{$r, $g, $b, $a\\};"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-  def _R : SUST_3D_base<inst, intype, (ins B64:$s),
-              [(intr B64:$s, B32:$x, B32:$y, B32:$z,
-                intype:$r)]>;
-  def _I : SUST_3D_base<inst, intype, (ins i64imm:$s), []>;
+  let Pattern = [(intr i64:$s, B32:$idx, B32:$x, B32:$y, intype:$r, intype:$g, intype:$b,
+                       intype:$a)];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SUST_B_3D_I8_ # op_upper : SUST_3D<"sust.b.3d.b8." # op, B16>;
-  defm SUST_B_3D_I16_ # op_upper : SUST_3D<"sust.b.3d.b16." # op, B16>;
-  defm SUST_B_3D_I32_ # op_upper : SUST_3D<"sust.b.3d.b32." # op, B32>;
-  defm SUST_B_3D_I64_ # op_upper : SUST_3D<"sust.b.3d.b64." # op, B64>;
+  def SUST_B_2D_ARRAY_V4I8_ # op_upper : SUST_2D_ARRAY_V4<"sust.b.a2d.v4.b8." # op, B16>;
+  def SUST_B_2D_ARRAY_V4I16_ # op_upper : SUST_2D_ARRAY_V4<"sust.b.a2d.v4.b16." # op, B16>;
+  def SUST_B_2D_ARRAY_V4I32_ # op_upper : SUST_2D_ARRAY_V4<"sust.b.a2d.v4.b32." # op, B32>;
 }
-defm SUST_P_3D_I8_TRAP : SUST_3D<"sust.p.3d.b8.trap", B16>;
-defm SUST_P_3D_I16_TRAP : SUST_3D<"sust.p.3d.b16.trap", B16>;
-defm SUST_P_3D_I32_TRAP : SUST_3D<"sust.p.3d.b32.trap", B32>;
 
-class SUST_3D_V2_base<string inst, NVPTXRegClass intype, dag surf, list<dag> pat>
+def SUST_P_2D_ARRAY_V4I8_TRAP : SUST_2D_ARRAY_V4<"sust.p.a2d.v4.b8.trap", B16>;
+def SUST_P_2D_ARRAY_V4I16_TRAP : SUST_2D_ARRAY_V4<"sust.p.a2d.v4.b16.trap", B16>;
+def SUST_P_2D_ARRAY_V4I32_TRAP : SUST_2D_ARRAY_V4<"sust.p.a2d.v4.b32.trap", B32>;
+
+class SUST_3D<string inst, NVPTXRegClass intype>
     : NVPTXInst<(outs),
-                !con(surf, (ins B32:$x, B32:$y, B32:$z,
-                                intype:$r, intype:$g)),
-                inst # " \t[$s, \\{$x, $y, $z, $z\\}], \\{$r, $g\\};",
-                pat>;
-multiclass SUST_3D_V2<string inst, NVPTXRegClass intype> {
+                (ins B64Op:$s, B32:$x, B32:$y, B32:$z, intype:$r),
+                inst # " \t[$s, \\{$x, $y, $z, $z\\}], \\{$r\\};"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-  def _R : SUST_3D_V2_base<inst, intype, (ins B64:$s),
-              [(intr B64:$s, B32:$x, B32:$y, B32:$z,
-                intype:$r, intype:$g)]>;
-  def _I : SUST_3D_V2_base<inst, intype, (ins i64imm:$s), []>;
+  let Pattern = [(intr i64:$s, B32:$x, B32:$y, B32:$z, intype:$r)];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SUST_B_3D_V2I8_ # op_upper : SUST_3D_V2<"sust.b.3d.v2.b8." # op, B16>;
-  defm SUST_B_3D_V2I16_ # op_upper : SUST_3D_V2<"sust.b.3d.v2.b16." # op, B16>;
-  defm SUST_B_3D_V2I32_ # op_upper : SUST_3D_V2<"sust.b.3d.v2.b32." # op, B32>;
-  defm SUST_B_3D_V2I64_ # op_upper : SUST_3D_V2<"sust.b.3d.v2.b64." # op, B64>;
+  def SUST_B_3D_I8_ # op_upper : SUST_3D<"sust.b.3d.b8." # op, B16>;
+  def SUST_B_3D_I16_ # op_upper : SUST_3D<"sust.b.3d.b16." # op, B16>;
+  def SUST_B_3D_I32_ # op_upper : SUST_3D<"sust.b.3d.b32." # op, B32>;
+  def SUST_B_3D_I64_ # op_upper : SUST_3D<"sust.b.3d.b64." # op, B64>;
 }
-defm SUST_P_3D_V2I8_TRAP : SUST_3D_V2<"sust.p.3d.v2.b8.trap", B16>;
-defm SUST_P_3D_V2I16_TRAP : SUST_3D_V2<"sust.p.3d.v2.b16.trap", B16>;
-defm SUST_P_3D_V2I32_TRAP : SUST_3D_V2<"sust.p.3d.v2.b32.trap", B32>;
+def SUST_P_3D_I8_TRAP : SUST_3D<"sust.p.3d.b8.trap", B16>;
+def SUST_P_3D_I16_TRAP : SUST_3D<"sust.p.3d.b16.trap", B16>;
+def SUST_P_3D_I32_TRAP : SUST_3D<"sust.p.3d.b32.trap", B32>;
 
-class SUST_3D_V4_base<string inst, NVPTXRegClass intype, dag surf, list<dag> pat>
+class SUST_3D_V2<string inst, NVPTXRegClass intype>
     : NVPTXInst<(outs),
-                !con(surf, (ins B32:$x, B32:$y, B32:$z,
-                                intype:$r, intype:$g, intype:$b, intype:$a)),
-                inst # " \t[$s, \\{$x, $y, $z, $z\\}], \\{$r, $g, $b, $a\\};",
-                pat>;
-multiclass SUST_3D_V4<string inst, NVPTXRegClass intype> {
+                (ins B64Op:$s, B32:$x, B32:$y, B32:$z, intype:$r, intype:$g),
+                inst # " \t[$s, \\{$x, $y, $z, $z\\}], \\{$r, $g\\};"> {
   defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
-  def _R : SUST_3D_V4_base<inst, intype, (ins B64:$s),
-              [(intr B64:$s, B32:$x, B32:$y, B32:$z,
-                intype:$r, intype:$g, intype:$b, intype:$a)]>;
-  def _I : SUST_3D_V4_base<inst, intype, (ins i64imm:$s), []>;
+  let Pattern = [(intr i64:$s, B32:$x, B32:$y, B32:$z, intype:$r, intype:$g)];
 }
 
 foreach op = ["clamp", "trap", "zero"] in {
   defvar op_upper = !toupper(op);
-  defm SUST_B_3D_V4I8_ # op_upper : SUST_3D_V4<"sust.b.3d.v4.b8." # op, B16>;
-  defm SUST_B_3D_V4I16_ # op_upper : SUST_3D_V4<"sust.b.3d.v4.b16." # op, B16>;
-  defm SUST_B_3D_V4I32_ # op_upper : SUST_3D_V4<"sust.b.3d.v4.b32." # op, B32>;
+  def SUST_B_3D_V2I8_ # op_upper : SUST_3D_V2<"sust.b.3d.v2.b8." # op, B16>;
+  def SUST_B_3D_V2I16_ # op_upper : SUST_3D_V2<"sust.b.3d.v2.b16." # op, B16>;
+  def SUST_B_3D_V2I32_ # op_upper : SUST_3D_V2<"sust.b.3d.v2.b32." # op, B32>;
+  def SUST_B_3D_V2I64_ # op_upper : SUST_3D_V2<"sust.b.3d.v2.b64." # op, B64>;
+}
+def SUST_P_3D_V2I8_TRAP : SUST_3D_V2<"sust.p.3d.v2.b8.trap", B16>;
+def SUST_P_3D_V2I16_TRAP : SUST_3D_V2<"sust.p.3d.v2.b16.trap", B16>;
+def SUST_P_3D_V2I32_TRAP : SUST_3D_V2<"sust.p.3d.v2.b32.trap", B32>;
+
+class SUST_3D_V4<string inst, NVPTXRegClass intype>
+    : NVPTXInst<(outs),
+                (ins B64Op:$s, B32:$x, B32:$y, B32:$z, intype:$r, intype:$g, intype:$b, intype:$a),
+                inst # " \t[$s, \\{$x, $y, $z, $z\\}], \\{$r, $g, $b, $a\\};"> {
+  defvar intr = !cast<Intrinsic>("int_nvvm_" # !tolower(NAME));
+  let Pattern = [(intr i64:$s, B32:$x, B32:$y, B32:$z, intype:$r, intype:$g, intype:$b,
+                       intype:$a)];
 }
 
-defm SUST_P_3D_V4I8_TRAP : SUST_3D_V4<"sust.p.3d.v4.b8.trap", B16>;
-defm SUST_P_3D_V4I16_TRAP : SUST_3D_V4<"sust.p.3d.v4.b16.trap", B16>;
-defm SUST_P_3D_V4I32_TRAP : SUST_3D_V4<"sust.p.3d.v4.b32.trap", B32>;
+foreach op = ["clamp", "trap", "zero"] in {
+  defvar op_upper = !toupper(op);
+  def SUST_B_3D_V4I8_ # op_upper : SUST_3D_V4<"sust.b.3d.v4.b8." # op, B16>;
+  def SUST_B_3D_V4I16_ # op_upper : SUST_3D_V4<"sust.b.3d.v4.b16." # op, B16>;
+  def SUST_B_3D_V4I32_ # op_upper : SUST_3D_V4<"sust.b.3d.v4.b32." # op, B32>;
+}
+
+def SUST_P_3D_V4I8_TRAP : SUST_3D_V4<"sust.p.3d.v4.b8.trap", B16>;
+def SUST_P_3D_V4I16_TRAP : SUST_3D_V4<"sust.p.3d.v4.b16.trap", B16>;
+def SUST_P_3D_V4I32_TRAP : SUST_3D_V4<"sust.p.3d.v4.b32.trap", B32>;
 
 }
 
@@ -5671,6 +5425,7 @@ class PTX_READ_SREG_R64<string regname, Intrinsic intop, list<Predicate> Preds=[
               [(set i64:$d, (intop))]>,
     Requires<Preds>;
 
+let isAsCheapAsAMove = true in
 class PTX_READ_SREG_R32<string regname, Intrinsic intop, list<Predicate> Preds=[]>
   : NVPTXInst<(outs B32:$d), (ins),
               "mov.u32 \t$d, %" # regname # ";",
@@ -5748,10 +5503,12 @@ def: Pat <(i64 (readcyclecounter)), (SREG_CLOCK64)>;
 def: Pat <(i64 (readsteadycounter)), (SREG_GLOBALTIMER)>;
 def: Pat <(i32 (readsteadycounter)), (SREG_GLOBALTIMER_LO)>;
 
+let isAsCheapAsAMove = false in {
 def INT_PTX_SREG_PM0 : PTX_READ_SREG_R32<"pm0", int_nvvm_read_ptx_sreg_pm0>;
 def INT_PTX_SREG_PM1 : PTX_READ_SREG_R32<"pm1", int_nvvm_read_ptx_sreg_pm1>;
 def INT_PTX_SREG_PM2 : PTX_READ_SREG_R32<"pm2", int_nvvm_read_ptx_sreg_pm2>;
 def INT_PTX_SREG_PM3 : PTX_READ_SREG_R32<"pm3", int_nvvm_read_ptx_sreg_pm3>;
+}
 
 // Reserved shared memory special register reads
 foreach suffix = ["begin", "end", "cap", "0", "1"] in {
@@ -5763,6 +5520,7 @@ foreach suffix = ["begin", "end", "cap", "0", "1"] in {
 
 // TODO: It would be nice to use PTX_READ_SREG here, but it doesn't
 // handle the constant.
+let isAsCheapAsAMove = true in
 def INT_PTX_SREG_WARPSIZE :
     NVPTXInst<(outs B32:$dst), (ins), "mov.u32 \t$dst, WARP_SZ;",
               [(set i32:$dst, (int_nvvm_read_ptx_sreg_warpsize))]>;
@@ -7736,62 +7494,176 @@ foreach NumSrc = SPNumSrcs in {
 } // NumSrc
 
 //
+// tcgen05.ld{.red}.spcompress
+//
+
+// mdata = ceil(num / 32);
+// cdata = num / 2.
+class Tcgen05LdSPCompressLayout<int RepeatFactor, bit IsRed> {
+  int MetadataSize = SPCeilDiv<RepeatFactor, 32>.Value;
+  int CompressedDataSize = !div(RepeatFactor, 2);
+  int NumResultRegs =
+      !add(MetadataSize, CompressedDataSize, !if(IsRed, 1, 0));
+  // taddr, row_op, abs, [nan]
+  int NumOperands = !if(IsRed, 4, 3);
+}
+
+class Tcgen05LdSPCompressSDNode<int RepeatFactor, bit IsRed,
+                                Tcgen05LdSPCompressLayout Layout>
+    : SDNode<"NVPTXISD::TCGEN05_LD" # !if(IsRed, "_RED", "")
+                 # "_SPCOMPRESS_X" # RepeatFactor,
+             SDTypeProfile<Layout.NumResultRegs, Layout.NumOperands,
+                           !foreach(OpIdx, !range(!add(Layout.NumResultRegs, Layout.NumOperands)),
+                                    SDTCisVT<OpIdx, i32>)>,
+             [SDNPHasChain, SDNPSideEffect, SDNPMemOperand]>;
+
+class Tcgen05LdSPCompressInst<string Red, int RepeatFactor, string RowOp,
+                              string Abs, string Nan>
+    : NVPTXInst<(outs), (ins), "?", []> {
+  defvar IsRed = !not(!empty(Red));
+  defvar Layout = Tcgen05LdSPCompressLayout<RepeatFactor, IsRed>;
+  defvar Results = SPRegList<Layout.NumResultRegs, "r">;
+  defvar Opcode = Tcgen05LdSPCompressSDNode<RepeatFactor, IsRed, Layout>;
+  defvar Args =
+      !listconcat([SPRegList<Layout.MetadataSize, "r">.Asm,
+                   SPRegList<Layout.CompressedDataSize, "r",
+                             Layout.MetadataSize>.Asm],
+                  !if(IsRed, ["$r" # !sub(Layout.NumResultRegs, 1)], []),
+                  ["[$taddr]"]);
+  defvar RowOpVal = !cond(!eq(RowOp, "min") : 0, !eq(RowOp, "max") : 1);
+  defvar AbsVal = !if(!empty(Abs), 0, 1);
+  defvar NanVal = !if(!empty(Nan), 0, 1);
+
+  // The pattern only matches the qualifiers this instruction prints.
+  dag IntrinsicPattern =
+      !con((Opcode i32:$taddr, (i32 RowOpVal), (i32 AbsVal)),
+           !if(IsRed, (Opcode (i32 NanVal)), (Opcode)));
+
+  let OutOperandList = Results.Outs;
+  let InOperandList = (ins B32:$taddr);
+  let AsmString = "tcgen05.ld" # Red
+                  # ".spcompress.sync.aligned.32x32b.x" # RepeatFactor
+                  # "." # RowOp # ".sp::2:4" # Abs # Nan
+                  # ".f32.b2 " # !interleave(Args, ", ") # ";";
+  let Pattern = [!con(Results.Set, (set IntrinsicPattern))];
+  let Predicates = [hasSPCompress];
+}
+
+let isConvergent = true in {
+  foreach Red = ["", ".red"] in {
+    foreach RepeatFactor = [4, 8, 16, 32, 64, 128] in {
+      foreach RowOp = ["min", "max"] in {
+        foreach Abs = ["", ".abs"] in {
+          // .NaN only applies to the reduction.
+          foreach Nan = !if(!empty(Red), [""], ["", ".NaN"]) in
+            def : Tcgen05LdSPCompressInst<Red, RepeatFactor, RowOp, Abs, Nan>;
+        } // Abs
+      } // RowOp
+    } // RepeatFactor
+  } // Red
+} // isConvergent
+
+//
 // tensormap.replace Instructions
 //
 
 class TensormapReplaceInst_2<string state_space, string field_name,
-  string regclass_name, NVPTXRegClass val_RC, ValueType ValTy, Intrinsic Intrin,
-  NVPTXAddressSpace as> :
+  RegTyInfo t, Intrinsic Intrin, NVPTXAddressSpace as> :
   BasicNVPTXInst<(outs),
-    (ins ADDR:$addr, val_RC:$val),
-    "tensormap.replace.tile." # field_name # "." # state_space # ".b1024." # regclass_name,
-    [(IntrinsicInAS<Intrin, as> addr:$addr, ValTy:$val)]>;
+    (ins ADDR:$addr, t.RegOrImm:$val),
+    "tensormap.replace.tile." # field_name # "." # state_space # ".b1024." # t.PtxType,
+    [(IntrinsicInAS<Intrin, as> addr:$addr, t.Ty:$val)]>;
 
 class TensormapReplaceInst_3<string state_space, string field_name,
-  string regclass_name, NVPTXRegClass val_RC, ValueType ValTy, Intrinsic Intrin,
-  NVPTXAddressSpace as> :
+  RegTyInfo t, Intrinsic Intrin, NVPTXAddressSpace as> :
   BasicNVPTXInst<(outs),
-    (ins ADDR:$addr, B32:$ord, val_RC:$val),
-    "tensormap.replace.tile." # field_name # "." # state_space # ".b1024." # regclass_name,
-    [(IntrinsicInAS<Intrin, as> addr:$addr, i32:$ord, ValTy:$val)]>;
+    (ins ADDR:$addr, i32imm:$ord, t.RegOrImm:$val),
+    "tensormap.replace.tile." # field_name # "." # state_space # ".b1024." # t.PtxType,
+    [(IntrinsicInAS<Intrin, as> addr:$addr, i32:$ord, t.Ty:$val)]>;
+
+defvar TensormapAllocClasses = ["alloc_small", "alloc_large", "alloc_same"];
+
+class TensormapReplaceGlobalAddressInst<string state_space,
+  string alloc_class_str, int alloc_class, NVPTXAddressSpace as> :
+  BasicNVPTXInst<(outs),
+    (ins ADDR:$addr, I64RT.RegOrImm:$val),
+    "tensormap.replace.tile.global_address" # alloc_class_str # "." # state_space
+      # ".b1024.b64",
+    [(IntrinsicInAS<int_nvvm_tensormap_replace_global_address, as>
+        addr:$addr, i64:$val, (i32 alloc_class))]>;
+
+class TensormapReplaceAllocClassInst<string state_space, string qualifier,
+  int alloc_class, NVPTXAddressSpace as> :
+  BasicNVPTXInst<(outs), (ins ADDR:$addr),
+    "tensormap.replace.tile" # qualifier # "." # state_space # ".b1024",
+    [(IntrinsicInAS<int_nvvm_tensormap_replace_alloc_class, as>
+        addr:$addr, (i32 alloc_class))]>;
 
 foreach ss = ["GLOBAL", "SHARED_CTA"] in {
   defvar as = !if(!eq(ss, "GLOBAL"), AddrSpaceGlobal, AddrSpaceShared);
   defvar ss_ptx = !tolower(!subst("_", "::", ss));
-  let Predicates = [hasTensormapReplaceSupport] in {
+  let Predicates = [hasTensormapReplaceSupport, PredNot<PTX95>] in
     def TENSORMAP_REPLACE_TILE_GLOBAL_ADDRESS_ # ss :
-      TensormapReplaceInst_2<ss_ptx, "global_address", "b64", B64, i64,
-        int_nvvm_tensormap_replace_global_address, as>;
+      TensormapReplaceGlobalAddressInst<ss_ptx, "", 0, as>;
 
+  let Predicates = [hasTensormapReplaceSupport] in {
     foreach field_name = ["INTERLEAVE_LAYOUT", "FILL_MODE", "RANK"] in {
       defvar intrin = !cast<Intrinsic>("int_nvvm_tensormap_replace_" # !tolower(field_name));
       def TENSORMAP_REPLACE_TILE_ # field_name # _ # ss :
-        TensormapReplaceInst_2<ss_ptx, !tolower(field_name), "b32", B32, i32,
+        TensormapReplaceInst_2<ss_ptx, !tolower(field_name), I32RT,
           intrin, as>;
     } // field_name
 
     def TENSORMAP_REPLACE_TILE_GLOBAL_STRIDE_ # ss :
-      TensormapReplaceInst_3<ss_ptx, "global_stride", "b64", B64, i64,
+      TensormapReplaceInst_3<ss_ptx, "global_stride", I64RT,
         int_nvvm_tensormap_replace_global_stride, as>;
 
     foreach field_name = ["BOX_DIM", "GLOBAL_DIM", "ELEMENT_STRIDE"] in {
       defvar intrin = !cast<Intrinsic>("int_nvvm_tensormap_replace_" # !tolower(field_name));
       def TENSORMAP_REPLACE_TILE_ # field_name # _ # ss :
-        TensormapReplaceInst_3<ss_ptx, !tolower(field_name), "b32", B32, i32,
+        TensormapReplaceInst_3<ss_ptx, !tolower(field_name), I32RT,
           intrin, as>;
     } // field_name
   } // hasTensormapReplaceSupport
 
   def TENSORMAP_REPLACE_TILE_ELEMTYPE_ # ss :
-    TensormapReplaceInst_2<ss_ptx, "elemtype", "b32", B32, i32,
+    TensormapReplaceInst_2<ss_ptx, "elemtype", I32RT,
       int_nvvm_tensormap_replace_elemtype, as>;
 
   def TENSORMAP_REPLACE_SWIZZLE_ATOMICITY_ # ss :
-    TensormapReplaceInst_2<ss_ptx, "swizzle_atomicity", "b32", B32, i32,
+    TensormapReplaceInst_2<ss_ptx, "swizzle_atomicity", I32RT,
       int_nvvm_tensormap_replace_swizzle_atomicity, as>,
     Requires<[hasTensormapReplaceSwizzleAtomicitySupport]>;
 
   def TENSORMAP_REPLACE_SWIZZLE_MODE_ # ss :
-    TensormapReplaceInst_2<ss_ptx, "swizzle_mode", "b32", B32, i32,
+    TensormapReplaceInst_2<ss_ptx, "swizzle_mode", I32RT,
       int_nvvm_tensormap_replace_swizzle_mode, as>;
+
+  let Predicates = [hasTensormapAllocClassSupport] in {
+    foreach alloc_class = [0, 1, 2] in {
+      defvar alloc_class_str = TensormapAllocClasses[alloc_class];
+      def TENSORMAP_REPLACE_TILE_GLOBAL_ADDRESS_ # !toupper(alloc_class_str) # _ # ss :
+        TensormapReplaceGlobalAddressInst<ss_ptx, "." # alloc_class_str, alloc_class, as>;
+    }
+
+    foreach alloc_class = [0, 1] in {
+      defvar alloc_class_str = TensormapAllocClasses[alloc_class];
+      def TENSORMAP_REPLACE_TILE_ # !toupper(alloc_class_str) # _ # ss :
+        TensormapReplaceAllocClassInst<ss_ptx, "." # alloc_class_str, alloc_class, as>;
+    }
+  }
 } // state_space
+
+class TensormapQueryAllocClassLargeInst<NVPTXAddressSpace as>
+  : BasicNVPTXInst<(outs B1:$res), (ins ADDR:$addr),
+      "tensormap.query.alloc_class_large"
+        # !if(!eq(as.Name, "shared"), ".shared::cta", as.Suffix) # ".b1024",
+      [(set i1:$res,
+         (IntrinsicInAS<int_nvvm_tensormap_query_alloc_class_large, as>
+            addr:$addr))]>,
+    Requires<[hasTensormapAllocClassSupport]>;
+
+foreach as = [AddrSpaceGeneric, AddrSpaceGlobal, AddrSpaceShared,
+              AddrSpaceConst, AddrSpaceParam] in
+  def TENSORMAP_QUERY_ALLOC_CLASS_LARGE_ # !toupper(as.Name) :
+    TensormapQueryAllocClassLargeInst<as>;

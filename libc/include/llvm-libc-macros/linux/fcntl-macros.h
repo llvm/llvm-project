@@ -9,6 +9,8 @@
 #ifndef LLVM_LIBC_MACROS_LINUX_FCNTL_MACROS_H
 #define LLVM_LIBC_MACROS_LINUX_FCNTL_MACROS_H
 
+#include "sys-stat-macros.h"
+
 // File creation and file status flags.
 #define O_APPEND 000002000
 #define O_ASYNC 000020000
@@ -118,5 +120,18 @@
 #define POSIX_FADV_WILLNEED 3
 #define POSIX_FADV_DONTNEED 4
 #define POSIX_FADV_NOREUSE 5
+
+#ifndef SPLICE_F_MOVE
+#define SPLICE_F_MOVE 1
+#endif // SPLICE_F_MOVE
+#ifndef SPLICE_F_NONBLOCK
+#define SPLICE_F_NONBLOCK 2
+#endif // SPLICE_F_NONBLOCK
+#ifndef SPLICE_F_MORE
+#define SPLICE_F_MORE 4
+#endif // SPLICE_F_MORE
+#ifndef SPLICE_F_GIFT
+#define SPLICE_F_GIFT 8
+#endif // SPLICE_F_GIFT
 
 #endif // LLVM_LIBC_MACROS_LINUX_FCNTL_MACROS_H

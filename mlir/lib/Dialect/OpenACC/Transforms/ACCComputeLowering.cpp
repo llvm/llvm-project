@@ -43,6 +43,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "mlir/Dialect/OpenACC/Extensions/AllExtensions.h"
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h"
 
 #include "mlir/Dialect/Arith/IR/Arith.h"
@@ -75,7 +76,6 @@ using namespace mlir;
 using namespace mlir::acc;
 
 namespace {
-
 //===----------------------------------------------------------------------===//
 // Helper functions
 //===----------------------------------------------------------------------===//
@@ -458,10 +458,14 @@ public:
     SetVector<Value> liveInValues;
     getUsedValuesDefinedAbove(region, region, liveInValues);
     materializeConstantLiveInsIntoRegion(region, liveInValues, rewriter);
+    ParMapping parMapping = std::is_same_v<ComputeConstructT, KernelsOp>
+                                ? ParMapping::descriptive
+                                : ParMapping::prescriptive;
     IRMapping mapping;
     auto computeRegion = buildComputeRegion(
         computeOp->getLoc(), launchArgs, liveInValues.getArrayRef(),
-        ComputeConstructT::getOperationName(), region, rewriter, mapping);
+        ComputeConstructT::getOperationName(), parMapping, region, rewriter,
+        mapping);
     if (!computeRegion) {
       rewriter.eraseOp(kernelEnv);
       return failure();
@@ -485,8 +489,13 @@ class ACCComputeLowering
 public:
   using ACCComputeLoweringBase::ACCComputeLoweringBase;
 
+  void getDependentDialects(DialectRegistry &registry) const override {
+    ACCComputeLoweringBase::getDependentDialects(registry);
+    acc::registerAllExtensions(registry);
+  }
+
   void runOnOperation() override {
-    auto op = getOperation();
+    FunctionOpInterface op = getOperation();
     auto *context = op.getContext();
 
     DefaultACCToGPUMappingPolicy policy;
@@ -515,5 +524,4 @@ public:
       return signalPassFailure();
   }
 };
-
 } // namespace

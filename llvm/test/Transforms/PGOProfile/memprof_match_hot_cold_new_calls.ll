@@ -14,8 +14,9 @@
 ;; new calls, because we don't currently override the manual hints anyway.
 ; RUN: opt < %t/memprof_match_hot_cold_new_calls.ll -passes='memprof-use<profile-filename=%t.memprofdata>' -S 2>&1 | FileCheck %s --implicit-check-not !memprof --implicit-check-not !callsite
 
-;; Check that we match profiles onto these manually hinted new calls
-;; under the -memprof-match-hot-cold-new=true option.
+;; Check that we match profiles onto manually hinted new calls under
+;; -memprof-match-hot-cold-new=true, except when the hint is already a
+;; compile-time constant 0 (coldest) value.
 ; RUN: opt < %t/memprof_match_hot_cold_new_calls.ll -passes='memprof-use<profile-filename=%t.memprofdata>' -S -memprof-match-hot-cold-new=true 2>&1 | FileCheck %s --check-prefixes=MEMPROF
 
 ;--- memprof_match_hot_cold_new_calls.yaml
@@ -96,14 +97,28 @@ target triple = "x86_64-unknown-linux-gnu"
 
 @_ZSt7nothrow = external global %"struct.std::nothrow_t", align 1
 
-define dso_local noundef ptr @_Z3foov() !dbg !10 {
+define dso_local noundef ptr @_Z3foov(i8 noundef zeroext %hint) !dbg !10 {
 entry:
-  ; MEMPROF: call {{.*}} @_Znwm{{.*}} !memprof ![[M1:[0-9]+]], !callsite ![[C1:[0-9]+]]
-  %call = call noalias noundef align 32 ptr @_ZnwmSt11align_val_tRKSt9nothrow_t12__hot_cold_t(i64 noundef 32, i64 noundef 32, ptr noundef nonnull align 1 dereferenceable(1) @_ZSt7nothrow, i8 noundef zeroext 0), !dbg !13
+  ;; Constant 0 (coldest) hints should not be matched.
+  ; MEMPROF: call {{.*}} @_Znwm{{.*}}i8 noundef zeroext 0), !dbg !{{[0-9]+}}{{$}}
+  %call_cold0 = call noalias noundef align 32 ptr @_ZnwmSt11align_val_tRKSt9nothrow_t12__hot_cold_t(i64 noundef 32, i64 noundef 32, ptr noundef nonnull align 1 dereferenceable(1) @_ZSt7nothrow, i8 noundef zeroext 0), !dbg !13
+  ; MEMPROF: call {{.*}} @__size_returning_new_hot_cold{{.*}}i8 noundef zeroext 0), !dbg !{{[0-9]+}}{{$}}
+  %srn_cold0 = call [2 x i64] @__size_returning_new_hot_cold(i64 noundef 32, i8 noundef zeroext 0), !dbg !13
+  ;; Non-zero constant hints and dynamic runtime hints should be matched.
+  ; MEMPROF: call {{.*}} @__size_returning_new_hot_cold{{.*}}i8 noundef zeroext 1){{.*}} !memprof ![[M1:[0-9]+]], !callsite ![[C1:[0-9]+]]
+  %srn_const1 = call [2 x i64] @__size_returning_new_hot_cold(i64 noundef 32, i8 noundef zeroext 1), !dbg !13
+  ; MEMPROF: call {{.*}} @_Znwm{{.*}}i8 noundef zeroext -1){{.*}} !memprof ![[M1]], !callsite ![[C1]]
+  %call = call noalias noundef align 32 ptr @_ZnwmSt11align_val_tRKSt9nothrow_t12__hot_cold_t(i64 noundef 32, i64 noundef 32, ptr noundef nonnull align 1 dereferenceable(1) @_ZSt7nothrow, i8 noundef zeroext 255), !dbg !13
+  ; MEMPROF: call {{.*}} @__size_returning_new_hot_cold{{.*}}i8 noundef zeroext %hint){{.*}} !memprof ![[M1]], !callsite ![[C1]]
+  %srn = call [2 x i64] @__size_returning_new_hot_cold(i64 noundef 32, i8 noundef zeroext %hint), !dbg !13
+  ; MEMPROF: call {{.*}} @__size_returning_new_aligned_hot_cold{{.*}}i8 noundef zeroext %hint){{.*}} !memprof ![[M1]], !callsite ![[C1]]
+  %srna = call [2 x i64] @__size_returning_new_aligned_hot_cold(i64 noundef 32, i64 noundef 32, i8 noundef zeroext %hint), !dbg !13
   ret ptr %call
 }
 
 declare noundef ptr @_ZnwmSt11align_val_tRKSt9nothrow_t12__hot_cold_t(i64 noundef, i64 noundef, ptr noundef nonnull align 1 dereferenceable(1), i8 noundef zeroext)
+declare [2 x i64] @__size_returning_new_hot_cold(i64 noundef, i8 noundef zeroext)
+declare [2 x i64] @__size_returning_new_aligned_hot_cold(i64 noundef, i64 noundef, i8 noundef zeroext)
 
 ; MEMPROF: ![[M1]] = !{![[MIB1:[0-9]+]], ![[MIB2:[0-9]+]], ![[MIB3:[0-9]+]], ![[MIB4:[0-9]+]]}
 ; MEMPROF: ![[MIB1]] = !{![[STACK1:[0-9]+]], !"cold"}

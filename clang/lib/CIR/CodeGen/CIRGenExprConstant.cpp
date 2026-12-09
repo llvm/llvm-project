@@ -33,8 +33,6 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/ErrorHandling.h"
-#include <functional>
-#include <iterator>
 #include <optional>
 
 using namespace clang;
@@ -367,17 +365,13 @@ mlir::Attribute buildRecordHelper(ConstantEmitter &emitter,
     const ASTRecordLayout &astLayout =
         emitter.cgm.getASTContext().getASTRecordLayout(cxxrd);
     if (astLayout.hasOwnVFPtr()) {
-      mlir::Value addrPtr = emitter.cgm.getCXXABI().getVTableAddressPoint(
-          BaseSubobject(cxxrd, offsetInDerived),
-          cast<CXXRecordDecl>(vtableBaseTy));
       assert(!cir::MissingFeatures::addressPointerAuthInfo());
-      auto apOp = addrPtr.getDefiningOp<cir::VTableAddrPointOp>();
-      mlir::ArrayAttr indices = builder.getArrayAttr(
-          {builder.getI32IntegerAttr(apOp.getAddressPoint().getIndex()),
-           builder.getI32IntegerAttr(apOp.getAddressPoint().getOffset())});
-      elements[0] = cir::GlobalViewAttr::get(
-          cir::VPtrType::get(builder.getContext()), apOp.getNameAttr(), indices,
-          /*addressPoint=*/true);
+      cir::GlobalViewAttr vptr =
+          emitter.cgm.getCXXABI().getVTableAddressPointAttr(
+              BaseSubobject(cxxrd, offsetInDerived),
+              cast<CXXRecordDecl>(vtableBaseTy));
+      assert(vptr && "failed to get vtable address point");
+      elements[0] = vptr;
     }
 
     unsigned baseNo = 0;
@@ -648,6 +642,7 @@ public:
     case CK_IntegralToFixedPoint:
     case CK_ZeroToOCLOpaqueType:
     case CK_MatrixCast:
+    case CK_CoopMatrixCast:
     case CK_HLSLArrayRValue:
     case CK_HLSLVectorTruncation:
     case CK_HLSLMatrixTruncation:
@@ -950,14 +945,10 @@ ConstantLValueEmitter::tryEmitBase(const APValue::LValueBase &base) {
     // at properties of the most recent declaration at the point of emission.
     d = cast<ValueDecl>(d->getMostRecentDecl());
 
-    if (d->hasAttr<WeakRefAttr>()) {
-      cgm.errorNYI(d->getSourceRange(),
-                   "ConstantLValueEmitter: emit pointer base for weakref");
-      return {};
-    }
-
     if (auto *fd = dyn_cast<FunctionDecl>(d)) {
-      cir::FuncOp fop = cgm.getAddrOfFunction(fd);
+      cir::FuncOp fop = cgm.getRawFunctionPointer(GlobalDecl{fd});
+      if (!fop)
+        return {};
       CIRGenBuilderTy &builder = cgm.getBuilder();
       mlir::MLIRContext *mlirContext = builder.getContext();
       // Use the destination pointer type (e.g. struct field type), not
@@ -980,6 +971,14 @@ ConstantLValueEmitter::tryEmitBase(const APValue::LValueBase &base) {
                       .getSymNameAttr();
       return cir::GlobalViewAttr::get(
           ptrTy, mlir::FlatSymbolRefAttr::get(mlirContext, symName));
+    }
+
+    // A weakref refers to its alias target. Handle non-function versions here.
+    if (d->hasAttr<WeakRefAttr>()) {
+      auto aliasee = cast_or_null<cir::GlobalOp>(cgm.getWeakRefReference(d));
+      if (!aliasee)
+        return {};
+      return cgm.getBuilder().getGlobalViewAttr(aliasee);
     }
 
     if (auto *vd = dyn_cast<VarDecl>(d)) {
@@ -1024,15 +1023,14 @@ ConstantLValue ConstantLValueEmitter::VisitConstantExpr(const ConstantExpr *e) {
   return {};
 }
 
-static cir::GlobalViewAttr
+static cir::GlobalOp
 tryEmitGlobalCompoundLiteral(ConstantEmitter &emitter,
                              const CompoundLiteralExpr *e) {
   CIRGenModule &cgm = emitter.cgm;
-  CIRGenBuilderTy &builder = cgm.getBuilder();
   CharUnits align = cgm.getASTContext().getTypeAlignInChars(e->getType());
 
   if (cir::GlobalOp addr = cgm.getAddrOfConstantCompoundLiteralIfEmitted(e))
-    return builder.getGlobalViewAttr(addr);
+    return addr;
 
   assert(!cir::MissingFeatures::addressSpace());
   mlir::Attribute c =
@@ -1058,14 +1056,24 @@ tryEmitGlobalCompoundLiteral(ConstantEmitter &emitter,
 
   emitter.finalize(gv);
   cgm.setAddrOfConstantCompoundLiteral(e, gv);
-  return builder.getGlobalViewAttr(gv);
+  return gv;
 }
 
 ConstantLValue
 ConstantLValueEmitter::VisitCompoundLiteralExpr(const CompoundLiteralExpr *e) {
   ConstantEmitter compoundLiteralEmitter(cgm, emitter.cgf);
   compoundLiteralEmitter.setInConstantContext(emitter.isInConstantContext());
-  return tryEmitGlobalCompoundLiteral(compoundLiteralEmitter, e);
+  if (cir::GlobalOp gv =
+          tryEmitGlobalCompoundLiteral(compoundLiteralEmitter, e))
+    return cgm.getBuilder().getGlobalViewAttr(gv);
+  return {};
+}
+
+cir::GlobalOp
+CIRGenModule::getAddrOfConstantCompoundLiteral(const CompoundLiteralExpr *e) {
+  assert(e->isFileScope() && "not a file-scope compound literal expr");
+  ConstantEmitter emitter(*this);
+  return tryEmitGlobalCompoundLiteral(emitter, e);
 }
 
 ConstantLValue

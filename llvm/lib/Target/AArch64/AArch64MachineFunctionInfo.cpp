@@ -46,7 +46,8 @@ yaml::AArch64FunctionInfo::AArch64FunctionInfo(
       HasStreamingModeChanges(
           MFI.hasStreamingModeChanges()
               ? std::optional<bool>(MFI.hasStreamingModeChanges())
-              : std::nullopt) {}
+              : std::nullopt),
+      HasExplicitWinCFIRanges(MFI.hasExplicitWinCFIRanges()) {}
 
 void yaml::AArch64FunctionInfo::mappingImpl(yaml::IO &YamlIO) {
   MappingTraits<AArch64FunctionInfo>::mapping(YamlIO, *this);
@@ -63,6 +64,7 @@ void AArch64FunctionInfo::initializeBaseYamlFields(
     setHasStackFrame(*YamlMFI.HasStackFrame);
   if (YamlMFI.HasStreamingModeChanges)
     setHasStreamingModeChanges(*YamlMFI.HasStreamingModeChanges);
+  setHasExplicitWinCFIRanges(YamlMFI.HasExplicitWinCFIRanges);
 }
 
 static SignReturnAddress GetSignReturnAddress(const Function &F) {
@@ -86,7 +88,7 @@ static bool ShouldSignWithBKey(const Function &F, const AArch64Subtarget &STI) {
   if (F.hasFnAttribute("ptrauth-returns"))
     return true;
   if (!F.hasFnAttribute("sign-return-address-key")) {
-    if (STI.getTargetTriple().isOSWindows())
+    if (STI.getTargetTriple().isOSWindowsOrUEFI())
       return true;
     return false;
   }
@@ -94,7 +96,7 @@ static bool ShouldSignWithBKey(const Function &F, const AArch64Subtarget &STI) {
   const StringRef Key =
       F.getFnAttribute("sign-return-address-key").getValueAsString();
   assert(Key == "a_key" || Key == "b_key");
-  if (STI.getTargetTriple().isOSWindows() && Key == "a_key" &&
+  if (STI.getTargetTriple().isOSWindowsOrUEFI() && Key == "a_key" &&
       GetSignReturnAddress(F) != SignReturnAddress::None) {
     F.getContext().diagnose(DiagnosticInfoUnsupported{
         F, "A-key return address signing is unsupported on AArch64 Windows"});
@@ -154,10 +156,11 @@ AArch64FunctionInfo::AArch64FunctionInfo(const Function &F,
     ProbeSize = F.getFnAttributeAsParsedInteger("stack-probe-size");
   else if (const auto *PS = mdconst::extract_or_null<ConstantInt>(
                F.getParent()->getModuleFlag("stack-probe-size")))
-    ProbeSize = PS->getZExtValue();
+    if (PS->getZExtValue())
+      ProbeSize = PS->getZExtValue();
   assert(int64_t(ProbeSize) > 0 && "Invalid stack probe size");
 
-  if (STI->isTargetWindows()) {
+  if (STI->isTargetWindowsOrUEFI()) {
     if (!F.hasFnAttribute("no-stack-arg-probe"))
       StackProbeSize = ProbeSize;
   } else {
@@ -235,12 +238,15 @@ bool AArch64FunctionInfo::needsAsyncDwarfUnwindInfo(
   if (!NeedsAsyncDwarfUnwindInfo) {
     const Function &F = MF.getFunction();
     const AArch64FunctionInfo *AFI = MF.getInfo<AArch64FunctionInfo>();
+    const AArch64Options &CLOpts =
+        MF.getSubtarget<AArch64Subtarget>().getCLOpts();
     //  The check got "minsize" is because epilogue unwind info is not emitted
     //  (yet) for homogeneous epilogues, outlined functions, and functions
     //  outlined from.
     NeedsAsyncDwarfUnwindInfo =
         needsDwarfUnwindInfo(MF) &&
-        ((F.getUWTableKind() == UWTableKind::Async && !F.hasMinSize()) ||
+        ((F.getUWTableKind() == UWTableKind::Async &&
+          (!F.hasMinSize() || CLOpts.enable_async_unwind_for_minsize)) ||
          AFI->hasStreamingModeChanges());
   }
   return *NeedsAsyncDwarfUnwindInfo;

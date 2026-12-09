@@ -1,4 +1,4 @@
-// RUN: mlir-opt -split-input-file -verify-diagnostics %s | FileCheck %s
+// RUN: mlir-opt --split-input-file --verify-diagnostics %s | FileCheck %s
 
 //===----------------------------------------------------------------------===//
 // spirv.CL.exp
@@ -489,6 +489,34 @@ func.func @fma(%a : vector<3xf32>, %b : vector<3xf32>, %c : vector<3xf32>) -> ()
 // -----
 
 //===----------------------------------------------------------------------===//
+// spirv.CL.mad
+//===----------------------------------------------------------------------===//
+
+func.func @mad(%a : f32, %b : f32, %c : f32) -> () {
+  // CHECK: spirv.CL.mad {{%[^,]*}}, {{%[^,]*}}, {{%[^,]*}} : f32
+  %0 = spirv.CL.mad %a, %b, %c : f32
+  return
+}
+
+// -----
+
+func.func @mad(%a : vector<3xf16>, %b : vector<3xf16>, %c : vector<3xf16>) -> () {
+  // CHECK: spirv.CL.mad {{%[^,]*}}, {{%[^,]*}}, {{%[^,]*}} : vector<3xf16>
+  %0 = spirv.CL.mad %a, %b, %c : vector<3xf16>
+  return
+}
+
+// -----
+
+func.func @mad(%a : i32, %b : i32, %c : i32) -> () {
+  // expected-error @+1 {{op operand #0 must be 16/32/64-bit float or fixed-length vector of 16/32/64-bit float values}}
+  %0 = spirv.CL.mad %a, %b, %c : i32
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
 // spirv.CL.mix
 //===----------------------------------------------------------------------===//
 
@@ -603,6 +631,44 @@ func.func @iminmax(%arg0: i32, %arg1: i32) {
 // -----
 
 //===----------------------------------------------------------------------===//
+// spirv.CL.{s_|u_}{add|sub}_sat
+//===----------------------------------------------------------------------===//
+
+func.func @addsubsat(%arg0: i32, %arg1: i32) {
+  // CHECK: spirv.CL.s_add_sat {{%.*}}, {{%.*}} : i32
+  %1 = spirv.CL.s_add_sat %arg0, %arg1 : i32
+  // CHECK: spirv.CL.u_add_sat {{%.*}}, {{%.*}} : i32
+  %2 = spirv.CL.u_add_sat %arg0, %arg1 : i32
+  // CHECK: spirv.CL.s_sub_sat {{%.*}}, {{%.*}} : i32
+  %3 = spirv.CL.s_sub_sat %arg0, %arg1 : i32
+  // CHECK: spirv.CL.u_sub_sat {{%.*}}, {{%.*}} : i32
+  %4 = spirv.CL.u_sub_sat %arg0, %arg1 : i32
+  return
+}
+
+func.func @addsubsatvec(%arg0: vector<3xi16>, %arg1: vector<3xi16>) {
+  // CHECK: spirv.CL.s_add_sat {{%.*}}, {{%.*}} : vector<3xi16>
+  %1 = spirv.CL.s_add_sat %arg0, %arg1 : vector<3xi16>
+  // CHECK: spirv.CL.u_add_sat {{%.*}}, {{%.*}} : vector<3xi16>
+  %2 = spirv.CL.u_add_sat %arg0, %arg1 : vector<3xi16>
+  // CHECK: spirv.CL.s_sub_sat {{%.*}}, {{%.*}} : vector<3xi16>
+  %3 = spirv.CL.s_sub_sat %arg0, %arg1 : vector<3xi16>
+  // CHECK: spirv.CL.u_sub_sat {{%.*}}, {{%.*}} : vector<3xi16>
+  %4 = spirv.CL.u_sub_sat %arg0, %arg1 : vector<3xi16>
+  return
+}
+
+// -----
+
+func.func @addsat(%arg0 : f32, %arg1 : f32) -> () {
+  // expected-error @+1 {{op operand #0 must be 8/16/32/64-bit integer or fixed-length vector of 8/16/32/64-bit integer values}}
+  %0 = spirv.CL.s_add_sat %arg0, %arg1 : f32
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
 // spirv.CL.rint
 //===----------------------------------------------------------------------===//
 
@@ -650,6 +716,22 @@ func.func @printf(%fmt : !spirv.ptr<i8, UniformConstant>, %arg1 : i32, %arg2 : i
   // CHECK: spirv.CL.printf {{%.*}} {{%.*}}, {{%.*}} : !spirv.ptr<i8, UniformConstant>, i32, i32 -> i32
   %0 = spirv.CL.printf %fmt %arg1, %arg2 : !spirv.ptr<i8, UniformConstant>, i32, i32 -> i32
   return %0 : i32
+}
+
+// -----
+
+func.func @printf_i64_result(%fmt : !spirv.ptr<i8, UniformConstant>) -> () {
+  // expected-error @+1 {{op result #0 must be Int32}}
+  %0 = spirv.CL.printf %fmt : !spirv.ptr<i8, UniformConstant> -> i64
+  return
+}
+
+// -----
+
+func.func @printf_i32_format(%fmt : !spirv.ptr<i32, UniformConstant>) -> () {
+  // expected-error @+1 {{op operand #0 must be pointer to 8-bit integer}}
+  %0 = spirv.CL.printf %fmt : !spirv.ptr<i32, UniformConstant> -> i32
+  return
 }
 
 // -----
@@ -1229,6 +1311,34 @@ func.func @log1p(%arg0 : f32) -> () {
 func.func @log1p(%arg0 : vector<4xf16>) -> () {
   // CHECK: spirv.CL.log1p {{%.*}} : vector<4xf16>
   %2 = spirv.CL.log1p %arg0 : vector<4xf16>
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.CL.native_sqrt
+//===----------------------------------------------------------------------===//
+
+func.func @native_sqrt(%arg0 : f32) -> () {
+  // CHECK: spirv.CL.native_sqrt {{%.*}} : f32
+  %0 = spirv.CL.native_sqrt %arg0 : f32
+  return
+}
+
+// -----
+
+func.func @native_sqrt(%arg0 : vector<4xf32>) -> () {
+  // CHECK: spirv.CL.native_sqrt {{%.*}} : vector<4xf32>
+  %0 = spirv.CL.native_sqrt %arg0 : vector<4xf32>
+  return
+}
+
+// -----
+
+func.func @native_sqrt(%arg0 : f16) -> () {
+  // expected-error @+1 {{op operand #0 must be Float32 or fixed-length vector of Float32 values of length 2/3/4/8/16 of ranks 1, but got 'f16'}}
+  %0 = spirv.CL.native_sqrt %arg0 : f16
   return
 }
 
