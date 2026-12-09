@@ -854,9 +854,7 @@ bool PreISelIntrinsicLowering::lowerIntrinsics(Module &M) const {
         bool Strict =
             CI->getIntrinsicID() == Intrinsic::experimental_constrained_powi;
         const TargetLowering *TL = TM.getSubtargetImpl(F)->getTargetLowering();
-        // Do not bypass targets with a native vector FPOWI lowering. Unlike
-        // other vector math operations, there is no vector powi libcall.
-        if (TL->isOperationLegalOrCustom(
+        if (!TL->isOperationExpand(
                 Strict ? ISD::STRICT_FPOWI : ISD::FPOWI, EVT::getEVT(Ty)))
           return false;
         // Keep constant exponents for SelectionDAGBuilder::ExpandPowI, which
