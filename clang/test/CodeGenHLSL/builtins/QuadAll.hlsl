@@ -27,6 +27,7 @@ bool test_builtin(bool cond) {
   return __builtin_hlsl_quad_all(cond);
 }
 
+// Check that DXIL stage restrictions do not block SPIR-V vertex shaders.
 #ifdef SPIRV_STAGE_TEST
 // SPIRV-LABEL: define {{.*}}vertex{{.*}}(
 // SPIRV: call {{.*}}test_quad_all
