@@ -61,6 +61,7 @@ void SyntheticTypeNameBuilder::addArrayDimension(
 }
 
 static dwarf::Attribute TypeAttr[] = {dwarf::DW_AT_type};
+static dwarf::Attribute ContainingTypeAttr[] = {dwarf::DW_AT_containing_type};
 Error SyntheticTypeNameBuilder::addSignature(UnitEntryPairTy InputUnitEntryPair,
                                              bool addTemplateParameters) {
   // Add entry type.
@@ -68,7 +69,6 @@ Error SyntheticTypeNameBuilder::addSignature(UnitEntryPairTy InputUnitEntryPair,
     return Err;
   SyntheticName += ':';
 
-  SmallVector<const DWARFDebugInfoEntry *, 10> TemplateParameters;
   SmallVector<const DWARFDebugInfoEntry *, 20> FunctionParameters;
   for (const DWARFDebugInfoEntry *CurChild =
            InputUnitEntryPair.CU->getFirstChildEntry(
@@ -76,21 +76,10 @@ Error SyntheticTypeNameBuilder::addSignature(UnitEntryPairTy InputUnitEntryPair,
        CurChild && CurChild->getAbbreviationDeclarationPtr();
        CurChild = InputUnitEntryPair.CU->getSiblingEntry(CurChild)) {
     dwarf::Tag ChildTag = CurChild->getTag();
-    if (addTemplateParameters &&
-        (ChildTag == dwarf::DW_TAG_template_type_parameter ||
-         ChildTag == dwarf::DW_TAG_template_value_parameter))
-      TemplateParameters.push_back(CurChild);
-    else if (ChildTag == dwarf::DW_TAG_formal_parameter ||
-             ChildTag == dwarf::DW_TAG_unspecified_parameters)
+    if (ChildTag == dwarf::DW_TAG_formal_parameter ||
+        ChildTag == dwarf::DW_TAG_unspecified_parameters)
       FunctionParameters.push_back(CurChild);
-    else if (addTemplateParameters &&
-             ChildTag == dwarf::DW_TAG_GNU_template_parameter_pack) {
-      for (const DWARFDebugInfoEntry *CurGNUChild =
-               InputUnitEntryPair.CU->getFirstChildEntry(CurChild);
-           CurGNUChild && CurGNUChild->getAbbreviationDeclarationPtr();
-           CurGNUChild = InputUnitEntryPair.CU->getSiblingEntry(CurGNUChild))
-        TemplateParameters.push_back(CurGNUChild);
-    } else if (ChildTag == dwarf::DW_TAG_GNU_formal_parameter_pack) {
+    else if (ChildTag == dwarf::DW_TAG_GNU_formal_parameter_pack) {
       for (const DWARFDebugInfoEntry *CurGNUChild =
                InputUnitEntryPair.CU->getFirstChildEntry(CurChild);
            CurGNUChild && CurGNUChild->getAbbreviationDeclarationPtr();
@@ -103,12 +92,34 @@ Error SyntheticTypeNameBuilder::addSignature(UnitEntryPairTy InputUnitEntryPair,
   if (Error Err = addParamNames(*InputUnitEntryPair.CU, FunctionParameters))
     return Err;
 
-  // Add template parameters.
-  if (Error Err =
-          addTemplateParamNames(*InputUnitEntryPair.CU, TemplateParameters))
-    return Err;
+  if (addTemplateParameters)
+    return addTemplateArguments(InputUnitEntryPair);
 
   return Error::success();
+}
+
+Error SyntheticTypeNameBuilder::addTemplateArguments(
+    UnitEntryPairTy InputUnitEntryPair) {
+  SmallVector<const DWARFDebugInfoEntry *, 10> TemplateParameters;
+  for (const DWARFDebugInfoEntry *CurChild =
+           InputUnitEntryPair.CU->getFirstChildEntry(
+               InputUnitEntryPair.DieEntry);
+       CurChild && CurChild->getAbbreviationDeclarationPtr();
+       CurChild = InputUnitEntryPair.CU->getSiblingEntry(CurChild)) {
+    dwarf::Tag ChildTag = CurChild->getTag();
+    if (ChildTag == dwarf::DW_TAG_template_type_parameter ||
+        ChildTag == dwarf::DW_TAG_template_value_parameter)
+      TemplateParameters.push_back(CurChild);
+    else if (ChildTag == dwarf::DW_TAG_GNU_template_parameter_pack) {
+      for (const DWARFDebugInfoEntry *CurGNUChild =
+               InputUnitEntryPair.CU->getFirstChildEntry(CurChild);
+           CurGNUChild && CurGNUChild->getAbbreviationDeclarationPtr();
+           CurGNUChild = InputUnitEntryPair.CU->getSiblingEntry(CurGNUChild))
+        TemplateParameters.push_back(CurGNUChild);
+    }
+  }
+
+  return addTemplateParamNames(*InputUnitEntryPair.CU, TemplateParameters);
 }
 
 Error SyntheticTypeNameBuilder::addParamNames(
@@ -377,10 +388,24 @@ Error SyntheticTypeNameBuilder::addTypeName(UnitEntryPairTy InputUnitEntryPair,
     // No need to add signature information for linkage name,
     // also no need to add template parameters name if short name already
     // includes them.
-    if (!HasLinkageName)
+    if (!HasLinkageName) {
       if (Error Err =
               addSignature(InputUnitEntryPair, !HasTemplatesInShortName))
         return Err;
+    } else if (InputUnitEntryPair.DieEntry->getTag() ==
+                   dwarf::DW_TAG_subprogram &&
+               !dwarf::toUnsigned(
+                   InputUnitEntryPair.CU->find(InputUnitEntryPair.DieEntry,
+                                               dwarf::DW_AT_external),
+                   0)) {
+      // The linkage name of a function that is not external is unique within
+      // its unit only. Another unit can give the same name to a function
+      // declared elsewhere, or instantiated over other types.
+      SyntheticName += ' ';
+      addDieNameFromDeclFileAndDeclLine(InputUnitEntryPair, HasDeclFileName);
+      if (Error Err = addTemplateArguments(InputUnitEntryPair))
+        return Err;
+    }
   } break;
   case dwarf::DW_TAG_coarray_type:
   case dwarf::DW_TAG_array_type: {
@@ -388,6 +413,13 @@ Error SyntheticTypeNameBuilder::addTypeName(UnitEntryPairTy InputUnitEntryPair,
   } break;
   case dwarf::DW_TAG_subrange_type: {
     addValueName(InputUnitEntryPair, dwarf::DW_AT_count);
+  } break;
+  case dwarf::DW_TAG_ptr_to_member_type: {
+    // A pointer to member is a different type for each containing class.
+    if (Error Err = addReferencedODRDies(InputUnitEntryPair, AddParentNames,
+                                         ContainingTypeAttr))
+      return Err;
+    SyntheticName += "::";
   } break;
   case dwarf::DW_TAG_template_value_parameter: {
     if (!HasTemplatesInShortName) {

@@ -457,11 +457,8 @@ bool BinaryBasicBlock::swapConditionalSuccessors() {
 
 void BinaryBasicBlock::addBranchInstruction(const BinaryBasicBlock *Successor) {
   assert(isSuccessor(Successor));
-  BinaryContext &BC = Function->getBinaryContext();
-  MCInst NewInst;
-  std::unique_lock<llvm::sys::RWMutex> Lock(BC.CtxMutex);
-  BC.MIB->createUncondBranch(NewInst, Successor->getLabel(), BC.Ctx.get());
-  Instructions.emplace_back(std::move(NewInst));
+  Instructions.emplace_back(
+      Function->createUncondBranch(Successor->getLabel()));
 }
 
 void BinaryBasicBlock::addTailCallInstruction(const MCSymbol *Target) {

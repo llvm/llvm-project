@@ -52,7 +52,7 @@ write_lit_cfg("lit_site_cfg") {
     "LLVM_TARGET_TRIPLE=$llvm_target_triple",
 
     "LLD_DEFAULT_LD_LLD_IS_MINGW=0",
-    "LLVM_BUILD_EXAMPLES=0",
+    "LLVM_INCLUDE_EXAMPLES=0",
     "LLVM_BYE_LINK_INTO_TOOLS=0",
   ]
 

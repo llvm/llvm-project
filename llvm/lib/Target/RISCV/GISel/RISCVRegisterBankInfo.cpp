@@ -584,8 +584,27 @@ RISCVRegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
     break;
   }
   case TargetOpcode::G_BITCAST: {
-    // Scalar bitcasts move values between the FPR and GPR banks based on the
-    // type kind. Vector bitcasts stay in the VR bank.
+    LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
+
+    // If the source already has a bank, keep the bitcast in that bank so it
+    // doesn't introduce a cross bank copy. Users that need another bank will
+    // get a copy there instead.
+    const RegisterBank *SrcRB = getRegBank(MI.getOperand(1).getReg(), MRI, TRI);
+    unsigned Size = DstTy.getSizeInBits().getKnownMinValue();
+    const ValueMapping *Mapping = nullptr;
+    if (SrcRB == &RISCV::VRBRegBank)
+      Mapping = getVRBValueMapping(Size);
+    else if (SrcRB == &RISCV::FPRBRegBank && hasFPRFor(Subtarget, Size))
+      Mapping = getFPValueMapping(Size);
+    else if (SrcRB == &RISCV::GPRBRegBank)
+      Mapping = GPRValueMapping;
+    if (Mapping)
+      return getInstructionMapping(DefaultMappingID, /*Cost=*/1, Mapping,
+                                   NumOperands);
+
+    // Otherwise pick the bank based on the type kind. Scalar bitcasts move
+    // values between the FPR and GPR banks. Vector bitcasts stay in the VR
+    // bank.
     for (unsigned Idx = 0; Idx < 2; ++Idx) {
       LLT Ty = MRI.getType(MI.getOperand(Idx).getReg());
       if (Ty.isVector())

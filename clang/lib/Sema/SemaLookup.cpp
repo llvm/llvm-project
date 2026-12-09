@@ -3294,6 +3294,7 @@ addAssociatedClassesAndNamespaces(AssociatedLookup &Result, QualType Ty) {
     case Type::Vector:
     case Type::ExtVector:
     case Type::ConstantMatrix:
+    case Type::CooperativeMatrix:
     case Type::Complex:
     case Type::BitInt:
       break;
@@ -4854,7 +4855,7 @@ void TypoCorrectionConsumer::addNamespaces(
   // Do not transform this into an iterator-based loop. The loop body can
   // trigger the creation of further types (through lazy deserialization) and
   // invalid iterators into this list.
-  auto &Types = SemaRef.getASTContext().getTypes();
+  auto &Types = SemaRef.getASTContext().getRecordTypes();
   for (unsigned I = 0; I != Types.size(); ++I) {
     const auto *TI = Types[I];
     if (CXXRecordDecl *CD = TI->getAsCXXRecordDecl()) {
@@ -5449,6 +5450,9 @@ std::unique_ptr<TypoCorrectionConsumer> Sema::makeTypoCorrectionConsumer(
     // FIXME: Re-add the ability to skip very unlikely potential corrections.
     for (const auto &I : Context.Idents)
       Consumer->FoundName(I.getKey());
+    // Builtins only get added to the identifier table once used.
+    Context.BuiltinInfo.forEachBuiltinName(
+        getLangOpts(), [&](StringRef Name) { Consumer->FoundName(Name); });
 
     // Walk through identifiers in external identifier sources.
     // FIXME: Re-add the ability to skip very unlikely potential corrections.

@@ -39,6 +39,7 @@
 #include "llvm/CodeGen/MachineMemOperand.h"
 #include "llvm/CodeGen/MachineOperand.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
+#include "llvm/CodeGen/SDPatternMatch.h"
 #include "llvm/CodeGen/SelectionDAG.h"
 #include "llvm/CodeGen/SelectionDAGNodes.h"
 #include "llvm/CodeGen/TargetFrameLowering.h"
@@ -231,7 +232,6 @@ MipsTargetLowering::MipsTargetLowering(const MipsTargetMachine &TM,
   setOperationAction(ISD::FCOPYSIGN,          MVT::f64,   Custom);
   setOperationAction(ISD::FP_TO_SINT,         MVT::i32,   Custom);
   setOperationAction(ISD::STRICT_FP_TO_SINT,  MVT::i32,   Custom);
-  setOperationAction(ISD::STRICT_FP_TO_UINT,  MVT::i32,   Custom);
 
   setOperationAction(ISD::STRICT_FSETCC, MVT::f32, Custom);
   setOperationAction(ISD::STRICT_FSETCCS, MVT::f32, Custom);
@@ -252,6 +252,12 @@ MipsTargetLowering::MipsTargetLowering(const MipsTargetMachine &TM,
     setOperationAction(ISD::FMAXNUM_IEEE, MVT::f64, Legal);
     setOperationAction(ISD::FMINNUM, MVT::f64, Legal);
     setOperationAction(ISD::FMAXNUM, MVT::f64, Legal);
+    if (!Subtarget.inMicroMipsMode()) {
+      setOperationAction(ISD::STRICT_FMINNUM, MVT::f32, Legal);
+      setOperationAction(ISD::STRICT_FMAXNUM, MVT::f32, Legal);
+      setOperationAction(ISD::STRICT_FMINNUM, MVT::f64, Legal);
+      setOperationAction(ISD::STRICT_FMAXNUM, MVT::f64, Legal);
+    }
     setOperationAction(ISD::IS_FPCLASS, MVT::f32, Legal);
     setOperationAction(ISD::IS_FPCLASS, MVT::f64, Legal);
     setOperationAction(ISD::FCANONICALIZE, MVT::f32, Legal);
@@ -280,7 +286,6 @@ MipsTargetLowering::MipsTargetLowering(const MipsTargetMachine &TM,
       setOperationAction(ISD::STORE,              MVT::i64,   Custom);
     }
     setOperationAction(ISD::FP_TO_SINT,         MVT::i64,   Custom);
-    setOperationAction(ISD::STRICT_FP_TO_UINT,  MVT::i64,   Custom);
     setOperationAction(ISD::STRICT_FP_TO_SINT,  MVT::i64,   Custom);
     setOperationAction(ISD::SHL_PARTS,          MVT::i64,   Custom);
     setOperationAction(ISD::SRA_PARTS,          MVT::i64,   Custom);
@@ -363,6 +368,12 @@ MipsTargetLowering::MipsTargetLowering(const MipsTargetMachine &TM,
   setOperationAction(ISD::FP_TO_FP16,        MVT::f32,   Expand);
   setOperationAction(ISD::FP16_TO_FP,        MVT::f64,   Expand);
   setOperationAction(ISD::FP_TO_FP16,        MVT::f64,   Expand);
+  // The constrained f16 conversions default to Legal. Use libcalls for them,
+  // extending to f64 through f32.
+  setOperationAction(ISD::STRICT_FP16_TO_FP, MVT::f32, LibCall);
+  setOperationAction(ISD::STRICT_FP_TO_FP16, MVT::f32, LibCall);
+  setOperationAction(ISD::STRICT_FP16_TO_FP, MVT::f64, Expand);
+  setOperationAction(ISD::STRICT_FP_TO_FP16, MVT::f64, LibCall);
 
   setOperationAction(ISD::EH_RETURN, MVT::Other, Custom);
 
@@ -417,13 +428,14 @@ MipsTargetLowering::MipsTargetLowering(const MipsTargetMachine &TM,
   // Sink shifts into their users' blocks to expose extract patterns.
   setHasExtractBitsInsn(Subtarget.hasExtractInsert());
 
-  // R5900 has no LL/SC instructions for atomic operations
-  if (Subtarget.isR5900())
-    setMaxAtomicSizeInBitsSupported(0);
-  else if (Subtarget.isGP64bit())
+  // MIPS I and the R5900 have no LL/SC instructions for atomic operations.
+  bool HasLLSC = Subtarget.hasMips2() && !Subtarget.isR5900();
+  if (HasLLSC && Subtarget.isGP64bit())
     setMaxAtomicSizeInBitsSupported(64);
-  else
+  else if (HasLLSC)
     setMaxAtomicSizeInBitsSupported(32);
+  else
+    setMaxAtomicSizeInBitsSupported(0);
 
   setMinFunctionAlignment(Subtarget.isGP64bit() ? Align(8) : Align(4));
 
@@ -437,6 +449,10 @@ MipsTargetLowering::MipsTargetLowering(const MipsTargetMachine &TM,
   MaxStoresPerMemcpy = 16;
 
   isMicroMips = Subtarget.inMicroMipsMode();
+
+  // Constrained FP operations are lowered explicitly instead of being mutated
+  // to the non-strict ones.
+  IsStrictFPEnabled = true;
 }
 
 const MipsTargetLowering *
@@ -866,6 +882,25 @@ static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
     return DAG.getNode(MipsISD::Ins, DL, ValTy, ShlOperand0,
                        DAG.getConstant(SMPos1, DL, MVT::i32),
                        DAG.getConstant(SMSize1, DL, MVT::i32), AndOperand0);
+  }
+
+  // Match ((src << pos) & mask) | (base & ~mask).
+  using namespace SDPatternMatch;
+  SDValue Src, Base;
+  APInt FieldMask, KeepMask;
+  uint64_t Shift;
+  unsigned Pos, Size;
+  EVT VT = N->getValueType(0);
+  if ((VT == MVT::i32 || VT == MVT::i64) &&
+      sd_match(FirstOperand, m_And(m_Shl(m_Value(Src), m_ConstInt(Shift)),
+                                   m_ConstInt(FieldMask))) &&
+      sd_match(SecondOperand, m_And(m_Value(Base), m_ConstInt(KeepMask))) &&
+      FieldMask == ~KeepMask && FieldMask.isShiftedMask(Pos, Size) &&
+      Shift == Pos) {
+    SDLoc DL(N);
+    return DAG.getNode(MipsISD::Ins, DL, VT, Src,
+                       DAG.getConstant(Pos, DL, MVT::i32),
+                       DAG.getConstant(Size, DL, MVT::i32), Base);
   }
 
   // See if Op's first operand matches (and $src1 , mask0).
@@ -1308,8 +1343,7 @@ LowerOperation(SDValue Op, SelectionDAG &DAG) const
   case ISD::STORE:              return lowerSTORE(Op, DAG);
   case ISD::EH_DWARF_CFA:       return lowerEH_DWARF_CFA(Op, DAG);
   case ISD::STRICT_FP_TO_SINT:
-  case ISD::STRICT_FP_TO_UINT:
-    return lowerSTRICT_FP_TO_INT(Op, DAG);
+    return lowerSTRICT_FP_TO_SINT(Op, DAG);
   case ISD::GET_ROUNDING:
     return lowerGET_ROUNDING(Op, DAG);
   case ISD::SET_ROUNDING:
@@ -2320,8 +2354,8 @@ SDValue MipsTargetLowering::lowerFSETCC(SDValue Op, SelectionDAG &DAG) const {
       break;
     }
 
-    // CMP.cond.fmt writes an all-ones or all-zeros mask to an FPR. Its low
-    // word is the i32 result, as for SETCC.
+    // CMP.cond.fmt writes an all-ones or all-zeros mask to an FPR. As for
+    // SETCC, take the low bit of its low word as the result.
     EVT VT = LHS.getValueType();
     SDValue Cmp = DAG.getNode(
         IsSignaling ? MipsISD::STRICT_FPCmpsR6 : MipsISD::STRICT_FPCmpR6, DL,
@@ -2329,7 +2363,10 @@ SDValue MipsTargetLowering::lowerFSETCC(SDValue Op, SelectionDAG &DAG) const {
     SDValue Mask = Cmp;
     if (VT == MVT::f64)
       Mask = DAG.getTargetExtractSubreg(Mips::sub_lo, DL, MVT::f32, Cmp);
-    SDValue Res = DAG.getNode(ISD::BITCAST, DL, MVT::i32, Mask);
+    SDValue Res = DAG.getNode(ISD::AND, DL, MVT::i32,
+                              DAG.getNode(ISD::BITCAST, DL, MVT::i32, Mask),
+                              DAG.getConstant(1, DL, MVT::i32));
+    Res = DAG.getZExtOrTrunc(Res, DL, Op.getValueType());
     return DAG.getMergeValues({Res, Cmp.getValue(1)}, DL);
   }
 
@@ -3199,18 +3236,20 @@ SDValue MipsTargetLowering::lowerFP_TO_SINT(SDValue Op,
   return DAG.getNode(ISD::BITCAST, SDLoc(Op), Op.getValueType(), Trunc);
 }
 
-SDValue MipsTargetLowering::lowerSTRICT_FP_TO_INT(SDValue Op,
-                                                  SelectionDAG &DAG) const {
-  assert(Op->isStrictFPOpcode());
-  SDValue SrcVal = Op.getOperand(1);
-  SDLoc Loc(Op);
+SDValue MipsTargetLowering::lowerSTRICT_FP_TO_SINT(SDValue Op,
+                                                   SelectionDAG &DAG) const {
+  if (Op.getValueSizeInBits() > 32 && Subtarget.isSingleFloat())
+    return SDValue();
 
-  SDValue Result =
-      DAG.getNode(Op.getOpcode() == ISD::STRICT_FP_TO_SINT ? ISD::FP_TO_SINT
-                                                           : ISD::FP_TO_UINT,
-                  Loc, Op.getValueType(), SrcVal);
-
-  return DAG.getMergeValues({Result, Op.getOperand(0)}, Loc);
+  // Keep the conversion on the chain so that it is not removed or reordered
+  // with respect to other operations that access the FP environment.
+  SDLoc DL(Op);
+  EVT FPTy = EVT::getFloatingPointVT(Op.getValueSizeInBits());
+  SDValue Trunc = DAG.getNode(MipsISD::STRICT_TruncIntFP, DL,
+                              DAG.getVTList(FPTy, MVT::Other), Op.getOperand(0),
+                              Op.getOperand(1));
+  SDValue Res = DAG.getNode(ISD::BITCAST, DL, Op.getValueType(), Trunc);
+  return DAG.getMergeValues({Res, Trunc.getValue(1)}, DL);
 }
 
 // FCSR.RM uses 0, 1, 2 and 3 for to nearest, toward zero, toward +inf and
@@ -4255,11 +4294,6 @@ SDValue
 MipsTargetLowering::LowerInterruptReturn(SmallVectorImpl<SDValue> &RetOps,
                                          const SDLoc &DL,
                                          SelectionDAG &DAG) const {
-  MachineFunction &MF = DAG.getMachineFunction();
-  MipsFunctionInfo *MipsFI = MF.getInfo<MipsFunctionInfo>();
-
-  MipsFI->setISR();
-
   return DAG.getNode(MipsISD::ERet, DL, MVT::Other, RetOps);
 }
 
@@ -4779,7 +4813,7 @@ MipsTargetLowering::isOffsetFoldingLegal(const GlobalAddressSDNode *GA) const {
 EVT MipsTargetLowering::getOptimalMemOpType(
     LLVMContext &Context, const MemOp &Op,
     const AttributeList &FuncAttributes) const {
-  if (Subtarget.hasMips64())
+  if (Subtarget.isGP64bit())
     return MVT::i64;
 
   return MVT::i32;
@@ -4806,9 +4840,22 @@ bool MipsTargetLowering::isLegalAddImmediate(int64_t Imm) const {
 unsigned MipsTargetLowering::ComputeNumSignBitsForTargetNode(
     SDValue Op, const APInt &DemandedElts, const SelectionDAG &DAG,
     unsigned Depth) const {
-  // cmp.cond.fmt writes 0 or -1.
-  if (Op.getOpcode() == MipsISD::R6FCmp)
+  switch (Op.getOpcode()) {
+  case MipsISD::R6FCmp:
+  case MipsISD::STRICT_FPCmpR6:
+  case MipsISD::STRICT_FPCmpsR6:
+    // cmp.cond.fmt writes 0 or -1.
     return Op.getScalarValueSizeInBits();
+  }
+
+  // The low word of an f64 compare mask is taken with EXTRACT_SUBREG, so that
+  // FP users can read it from the FPR. Each word of a value that is 0 or -1 is
+  // also 0 or -1.
+  if (Op.isMachineOpcode() &&
+      Op.getMachineOpcode() == TargetOpcode::EXTRACT_SUBREG &&
+      Op.getConstantOperandVal(1) == Mips::sub_lo &&
+      DAG.ComputeNumSignBits(Op.getOperand(0), Depth + 1) == 64)
+    return 32;
   return 1;
 }
 

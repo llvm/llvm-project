@@ -62,6 +62,10 @@ public:
 
   struct SymbolMapping getSymbolMapping() const { return SymbolMapping; }
 
+  /// Whether dsymutil applies a relocation of this size. These are the sizes
+  /// it accepts from an object file.
+  bool hasSupportedSize() const { return Size == 4u || Size == 8u; }
+
   ValidReloc(uint64_t Offset, uint32_t Size, uint64_t Addend,
              StringRef SymbolName, struct SymbolMapping SymbolMapping)
       : Offset(Offset), Size(Size), Addend(Addend), SymbolName(SymbolName),
