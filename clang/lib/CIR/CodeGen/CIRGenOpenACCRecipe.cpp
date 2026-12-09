@@ -10,8 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include <numeric>
-
 #include "CIRGenOpenACCRecipe.h"
 
 namespace clang::CIRGen {

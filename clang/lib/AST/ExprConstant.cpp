@@ -10359,6 +10359,13 @@ public:
     return true;
   }
 
+  bool VisitTypeTraitExpr(const TypeTraitExpr *E) {
+    Result.setFrom(Info.Ctx, E->getAPValue());
+    Result.addArray(Info, E,
+                    cast<ConstantArrayType>(E->getStringLiteral()->getType()));
+    return true;
+  }
+
   bool VisitSYCLUniqueStableNameExpr(const SYCLUniqueStableNameExpr *E) {
     std::string ResultStr = E->ComputeName(Info.Ctx);
 
@@ -16682,6 +16689,7 @@ GCCTypeClass EvaluateBuiltinClassifyType(QualType T,
 
   case Type::BlockPointer:
   case Type::ConstantMatrix:
+  case Type::CooperativeMatrix:
   case Type::ObjCObject:
   case Type::ObjCInterface:
   case Type::ObjCObjectPointer:
@@ -17817,12 +17825,22 @@ bool IntExprEvaluator::VisitBuiltinCallExpr(const CallExpr *E,
   case Builtin::BI__builtin_isless:
   case Builtin::BI__builtin_islessequal:
   case Builtin::BI__builtin_islessgreater:
-  case Builtin::BI__builtin_isunordered: {
+  case Builtin::BI__builtin_isunordered:
+  case Builtin::BI__builtin_iseqsig: {
     APFloat LHS(0.0);
     APFloat RHS(0.0);
     if (!EvaluateFloat(E->getArg(0), LHS, Info) ||
         !EvaluateFloat(E->getArg(1), RHS, Info))
       return false;
+
+    // iseqsig raises "invalid" for unordered operands. As for the comparison
+    // operators, don't fold that away when FP exceptions are modeled.
+    if (BuiltinOp == Builtin::BI__builtin_iseqsig && !Info.InConstantContext &&
+        LHS.compare(RHS) == APFloat::cmpUnordered &&
+        E->getFPFeaturesInEffect(Info.Ctx.getLangOpts()).isFPConstrained()) {
+      Info.FFDiag(E, diag::note_constexpr_float_arithmetic_strict);
+      return false;
+    }
 
     return Success(
         [&] {
@@ -17842,6 +17860,8 @@ bool IntExprEvaluator::VisitBuiltinCallExpr(const CallExpr *E,
           }
           case Builtin::BI__builtin_isunordered:
             return LHS.compare(RHS) == APFloat::cmpResult::cmpUnordered;
+          case Builtin::BI__builtin_iseqsig:
+            return LHS.compare(RHS) == APFloat::cmpResult::cmpEqual;
           default:
             llvm_unreachable("Unexpected builtin ID: Should be a floating "
                              "point comparison function");
@@ -20441,6 +20461,7 @@ bool IntExprEvaluator::VisitCastExpr(const CastExpr *E) {
   case CK_FixedPointCast:
   case CK_IntegralToFixedPoint:
   case CK_MatrixCast:
+  case CK_CoopMatrixCast:
   case CK_HLSLAggregateSplatCast:
     llvm_unreachable("invalid cast kind for integral value");
 
@@ -21382,6 +21403,7 @@ bool ComplexExprEvaluator::VisitCastExpr(const CastExpr *E) {
   case CK_FixedPointToIntegral:
   case CK_IntegralToFixedPoint:
   case CK_MatrixCast:
+  case CK_CoopMatrixCast:
   case CK_HLSLVectorTruncation:
   case CK_HLSLMatrixTruncation:
   case CK_HLSLElementwiseCast:
@@ -22731,10 +22753,6 @@ static bool doEvaluateInitializer(const ASTContext &Ctx, SemaProxy *SProxy,
     // mem-initializer.
     // So we need to make sure temporary objects are destroyed after having
     // evaluated the expression (per C++23 [class.temporary]/p4).
-    //
-    // FIXME: Otherwise this may break test/Modules/pr68702.cpp because the
-    // serialization code calls ParmVarDecl::getDefaultArg() which strips the
-    // outermost FullExpr, such as ExprWithCleanups.
     FullExpressionRAII Scope(Info);
     if (!EvaluateInPlace(EStatus.Val, Info, LVal, E,
                          /*AllowNonLiteralTypes=*/true) ||

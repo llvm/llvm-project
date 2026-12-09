@@ -258,7 +258,7 @@ static void addTrivialDefaultFunctionAttributes(
                 cir::FramePointerKindAttr::get(mlirCtx, *kind));
 
     // TODO(cir): a number of other attribute 1-offs based on codegen/lang opts
-    // should be done here: less-recise-fpmad null-pointer-is-valid
+    // should be done here: null-pointer-is-valid
     // various inf/nan/nsz/etc work here.
     //
     // no-trapping-math and stack-protector-buffer-size are TU-wide, so they
@@ -1554,6 +1554,11 @@ RValue CIRGenFunction::emitCall(const CIRGenFunctionInfo &funcInfo,
     builder.createBlock(builder.getBlock()->getParent());
     return getUndefRValue(retTy);
   }
+
+  // Code after a noreturn call goes into a new block without predecessors,
+  // which the rest of CIRGen can still emit into.
+  if (attrs.getNamed(cir::CIRDialect::getNoReturnAttrName()))
+    emitUnreachable(clangLoc.getBegin(), /*createNewBlock=*/true);
 
   assert(!cir::MissingFeatures::opCallReturn());
 

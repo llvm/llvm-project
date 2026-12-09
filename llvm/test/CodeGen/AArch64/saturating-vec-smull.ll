@@ -3,15 +3,19 @@
 ; RUN: llc -mtriple=aarch64-none-elf -global-isel -global-isel-abort=2 2>&1 < %s | FileCheck %s --check-prefixes=CHECK,CHECK-GI
 
 ; CHECK-GI:       warning: Instruction selection used fallback path for extend_to_illegal_type
+; CHECK-GI-NEXT:  warning: Instruction selection used fallback path for narrow_mul_may_wrap
+; CHECK-GI-NEXT:  warning: Instruction selection used fallback path for narrow_mul_nsw
 
 define <2 x i16> @saturating_2xi16(<2 x i16> %a, <2 x i16> %b) {
 ; CHECK-SD-LABEL: saturating_2xi16:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    shl v0.2s, v0.2s, #16
-; CHECK-SD-NEXT:    shl v1.2s, v1.2s, #16
-; CHECK-SD-NEXT:    sshr v0.2s, v0.2s, #16
-; CHECK-SD-NEXT:    sshr v1.2s, v1.2s, #16
-; CHECK-SD-NEXT:    sqdmulh v0.2s, v1.2s, v0.2s
+; CHECK-SD-NEXT:    // kill: def $d1 killed $d1 def $q1
+; CHECK-SD-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECK-SD-NEXT:    xtn v0.4h, v0.4s
+; CHECK-SD-NEXT:    xtn v1.4h, v1.4s
+; CHECK-SD-NEXT:    sqdmulh v0.4h, v1.4h, v0.4h
+; CHECK-SD-NEXT:    sshll v0.4s, v0.4h, #0
+; CHECK-SD-NEXT:    // kill: def $d0 killed $d0 killed $q0
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: saturating_2xi16:
@@ -148,32 +152,17 @@ define <6 x i16> @saturating_6xi16(<6 x i16> %a, <6 x i16> %b) {
 ;
 ; CHECK-GI-LABEL: saturating_6xi16:
 ; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    smov w8, v1.h[0]
-; CHECK-GI-NEXT:    smov w9, v0.h[0]
-; CHECK-GI-NEXT:    smov w10, v1.h[1]
-; CHECK-GI-NEXT:    smov w11, v0.h[1]
-; CHECK-GI-NEXT:    fmov s2, w8
-; CHECK-GI-NEXT:    fmov s3, w9
-; CHECK-GI-NEXT:    smov w8, v1.h[2]
-; CHECK-GI-NEXT:    smov w9, v0.h[2]
-; CHECK-GI-NEXT:    mov v2.s[1], w10
-; CHECK-GI-NEXT:    mov v3.s[1], w11
-; CHECK-GI-NEXT:    smov w10, v1.h[3]
-; CHECK-GI-NEXT:    sshll2 v1.4s, v1.8h, #0
-; CHECK-GI-NEXT:    mov v2.s[2], w8
-; CHECK-GI-NEXT:    smov w8, v0.h[3]
-; CHECK-GI-NEXT:    mov v3.s[2], w9
-; CHECK-GI-NEXT:    sshll2 v0.4s, v0.8h, #0
-; CHECK-GI-NEXT:    mov v2.s[3], w10
-; CHECK-GI-NEXT:    mov v3.s[3], w8
-; CHECK-GI-NEXT:    mul v0.2s, v1.2s, v0.2s
-; CHECK-GI-NEXT:    mul v2.4s, v2.4s, v3.4s
+; CHECK-GI-NEXT:    sqdmulh v3.4h, v1.4h, v0.4h
+; CHECK-GI-NEXT:    mov v4.h[0], v1.h[4]
+; CHECK-GI-NEXT:    mov v5.h[0], v0.h[4]
+; CHECK-GI-NEXT:    mov v2.h[0], v3.h[0]
+; CHECK-GI-NEXT:    mov v4.h[1], v1.h[5]
+; CHECK-GI-NEXT:    mov v5.h[1], v0.h[5]
+; CHECK-GI-NEXT:    mov v2.h[1], v3.h[1]
+; CHECK-GI-NEXT:    smull v0.4s, v4.4h, v5.4h
+; CHECK-GI-NEXT:    mov v2.h[2], v3.h[2]
 ; CHECK-GI-NEXT:    sshr v0.2s, v0.2s, #15
 ; CHECK-GI-NEXT:    sqxtn v0.4h, v0.4s
-; CHECK-GI-NEXT:    sqshrn v3.4h, v2.4s, #15
-; CHECK-GI-NEXT:    mov v2.h[0], v3.h[0]
-; CHECK-GI-NEXT:    mov v2.h[1], v3.h[1]
-; CHECK-GI-NEXT:    mov v2.h[2], v3.h[2]
 ; CHECK-GI-NEXT:    mov v2.h[3], v3.h[3]
 ; CHECK-GI-NEXT:    mov v2.h[4], v0.h[0]
 ; CHECK-GI-NEXT:    mov v2.h[5], v0.h[1]
@@ -227,11 +216,13 @@ define <4 x i16> @unsupported_shift_value_v4i16(<4 x i16> %a, <4 x i16> %b) {
 define <2 x i16> @extend_to_illegal_type(<2 x i16> %a, <2 x i16> %b) {
 ; CHECK-LABEL: extend_to_illegal_type:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    shl v0.2s, v0.2s, #16
-; CHECK-NEXT:    shl v1.2s, v1.2s, #16
-; CHECK-NEXT:    sshr v0.2s, v0.2s, #16
-; CHECK-NEXT:    sshr v1.2s, v1.2s, #16
-; CHECK-NEXT:    sqdmulh v0.2s, v1.2s, v0.2s
+; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
+; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECK-NEXT:    xtn v0.4h, v0.4s
+; CHECK-NEXT:    xtn v1.4h, v1.4s
+; CHECK-NEXT:    sqdmulh v0.4h, v1.4h, v0.4h
+; CHECK-NEXT:    sshll v0.4s, v0.4h, #0
+; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $q0
 ; CHECK-NEXT:    ret
   %as = sext <2 x i16> %a to <2 x i48>
   %bs = sext <2 x i16> %b to <2 x i48>
@@ -240,6 +231,41 @@ define <2 x i16> @extend_to_illegal_type(<2 x i16> %a, <2 x i16> %b) {
   %ma = tail call <2 x i48> @llvm.smin.v2i48(<2 x i48> %sh, <2 x i48> splat (i48 32767))
   %t = trunc nsw <2 x i48> %ma to <2 x i16>
   ret <2 x i16> %t
+}
+
+; Without nsw the multiply can wrap in i24, so this is not sqdmulh.
+define <4 x i16> @narrow_mul_may_wrap(<4 x i16> %a, <4 x i16> %b) {
+; CHECK-LABEL: narrow_mul_may_wrap:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    smull v0.4s, v1.4h, v0.4h
+; CHECK-NEXT:    movi v1.4s, #127, msl #8
+; CHECK-NEXT:    shl v0.4s, v0.4s, #8
+; CHECK-NEXT:    sshr v0.4s, v0.4s, #8
+; CHECK-NEXT:    sshr v0.4s, v0.4s, #15
+; CHECK-NEXT:    smin v0.4s, v0.4s, v1.4s
+; CHECK-NEXT:    xtn v0.4h, v0.4s
+; CHECK-NEXT:    ret
+  %as = sext <4 x i16> %a to <4 x i24>
+  %bs = sext <4 x i16> %b to <4 x i24>
+  %m = mul <4 x i24> %bs, %as
+  %sh = ashr <4 x i24> %m, splat (i24 15)
+  %ma = tail call <4 x i24> @llvm.smin.v4i24(<4 x i24> %sh, <4 x i24> splat (i24 32767))
+  %t = trunc <4 x i24> %ma to <4 x i16>
+  ret <4 x i16> %t
+}
+
+define <4 x i16> @narrow_mul_nsw(<4 x i16> %a, <4 x i16> %b) {
+; CHECK-LABEL: narrow_mul_nsw:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    sqdmulh v0.4h, v1.4h, v0.4h
+; CHECK-NEXT:    ret
+  %as = sext <4 x i16> %a to <4 x i24>
+  %bs = sext <4 x i16> %b to <4 x i24>
+  %m = mul nsw <4 x i24> %bs, %as
+  %sh = ashr <4 x i24> %m, splat (i24 15)
+  %ma = tail call <4 x i24> @llvm.smin.v4i24(<4 x i24> %sh, <4 x i24> splat (i24 32767))
+  %t = trunc <4 x i24> %ma to <4 x i16>
+  ret <4 x i16> %t
 }
 
 define <2 x i11> @illegal_source(<2 x i11> %a, <2 x i11> %b) {
@@ -282,9 +308,9 @@ define <1 x i16> @saturating_1xi16(<1 x i16> %a, <1 x i16> %b) {
 ; CHECK-GI:       // %bb.0:
 ; CHECK-GI-NEXT:    // kill: def $d0 killed $d0 def $q0
 ; CHECK-GI-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-GI-NEXT:    smov w8, v0.h[0]
-; CHECK-GI-NEXT:    smov w9, v1.h[0]
-; CHECK-GI-NEXT:    mul w8, w9, w8
+; CHECK-GI-NEXT:    smov w8, v1.h[0]
+; CHECK-GI-NEXT:    smov w9, v0.h[0]
+; CHECK-GI-NEXT:    mul w8, w8, w9
 ; CHECK-GI-NEXT:    mov w9, #32767 // =0x7fff
 ; CHECK-GI-NEXT:    asr w8, w8, #15
 ; CHECK-GI-NEXT:    cmp w8, w9

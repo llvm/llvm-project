@@ -91,6 +91,9 @@ end
 * `NULL()` without `MOLD=` is not allowed to be associated as an
   actual argument corresponding to an assumed-rank dummy argument;
   its rank in the called procedure would not be well-defined.
+  The exception is an `OPTIONAL` assumed-rank dummy argument that is neither
+  `POINTER` nor `ALLOCATABLE`: there the `NULL()` simply signifies an absent
+  argument, and it is accepted in both direct references and generic resolution.
 * When an index variable of a `FORALL` or `DO CONCURRENT` is present
   in the enclosing scope, and the construct does not have an explicit
   type specification for its index variables, some weird restrictions
@@ -553,6 +556,12 @@ print *, is_contiguous(a(::2))                   ! prints T in Flang
 * A comma (or semicolon in `DECIMAL='COMMA'` or `DC` mode) in a
   fixed-width numeric input field terminates the field rather than
   signaling an invalid character error.
+* The `B`, `O`, and `Z` edit descriptors may be used with `CHARACTER`
+  items in formatted input and output.  The item's storage is edited as
+  an unsigned integer of `LEN` times the character kind bytes in the
+  host's byte order; on a little-endian host, `'AB'` is written by `Z4`
+  as `4241`.  F2023 13.7.2.4 p1 permits these edit descriptors only for
+  integer, real, complex, enum, and enumeration type items.
 * Arguments to the intrinsic functions `MAX` and `MIN` are converted
   when necessary to the type of the result.
   An `OPTIONAL`, `POINTER`, or `ALLOCATABLE` argument after

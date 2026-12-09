@@ -538,7 +538,16 @@ void ELFWriter::computeSymbolTable(const RevGroupMapTy &RevGroupMap) {
     bool Local = Symbol.getBinding() == ELF::STB_LOCAL;
     assert(Local || !Symbol.isTemporary());
 
-    if (Symbol.isAbsolute()) {
+    // STT_SPARC_REGISTER is STT_LOPROC, so it only means a register symbol
+    // for SPARC V9.
+    bool IsSparcRegister =
+        Symbol.getType() == ELF::STT_SPARC_REGISTER &&
+        OWriter.TargetObjectWriter->getEMachine() == ELF::EM_SPARCV9;
+    if (IsSparcRegister) {
+      // A SPARC register symbol is undefined and holds the register number as
+      // its value.
+      MSD.SectionIndex = ELF::SHN_UNDEF;
+    } else if (Symbol.isAbsolute()) {
       MSD.SectionIndex = ELF::SHN_ABS;
     } else if (Symbol.isCommon()) {
       auto Shndx = Symbol.getIndex();
@@ -571,8 +580,9 @@ void ELFWriter::computeSymbolTable(const RevGroupMapTy &RevGroupMap) {
     // .debug_line) of an empty name may be referenced by relocations due to
     // linker relaxation. Rename them to ".L0 " to match the gas fake label name
     // and allow ld/objcopy --discard-locals to discard such symbols.
+    // A SPARC register symbol for a scratch register has an empty name.
     StringRef Name = Symbol.getName();
-    if (Name.empty())
+    if (Name.empty() && !IsSparcRegister)
       Name = ".L0 ";
 
     // Sections have their own string table
@@ -1352,7 +1362,11 @@ void ELFObjectWriter::recordRelocation(const MCFragment &F,
       return;
     }
 
-    assert(!IsPCRel && "should have been folded");
+    if (IsPCRel) {
+      Ctx.reportError(Fixup.getLoc(),
+                      "unsupported symbol difference in PC-relative operand");
+      return;
+    }
     IsPCRel = true;
     Addend += FixupOffset - Asm->getSymbolOffset(SymB);
   }

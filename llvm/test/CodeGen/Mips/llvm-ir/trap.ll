@@ -7,24 +7,24 @@
 define void @test() noreturn nounwind  {
 ; MTI-LABEL: test:
 ; MTI:       # %bb.0: # %entry
-; MTI-NEXT:    break # encoding: [0x00,0x00,0x00,0x0d]
+; MTI-NEXT:    teq $zero, $zero # encoding: [0x00,0x00,0x00,0x34]
 ; MTI-NEXT:    jr $ra # encoding: [0x03,0xe0,0x00,0x08]
 ; MTI-NEXT:    nop # encoding: [0x00,0x00,0x00,0x00]
 ;
 ; MM-LABEL: test:
 ; MM:       # %bb.0: # %entry
-; MM-NEXT:    break # encoding: [0x00,0x00,0x00,0x07]
+; MM-NEXT:    teq $zero, $zero # encoding: [0x00,0x00,0x00,0x3c]
 ; MM-NEXT:    jrc $ra # encoding: [0x45,0xbf]
 ;
 ; IMG-LABEL: test:
 ; IMG:       # %bb.0: # %entry
-; IMG-NEXT:    break # encoding: [0x00,0x00,0x00,0x0d]
+; IMG-NEXT:    teq $zero, $zero # encoding: [0x00,0x00,0x00,0x34]
 ; IMG-NEXT:    jr $ra # encoding: [0x03,0xe0,0x00,0x08]
 ; IMG-NEXT:    nop # encoding: [0x00,0x00,0x00,0x00]
 ;
 ; MMR6-LABEL: test:
 ; MMR6:       # %bb.0: # %entry
-; MMR6-NEXT:    break # encoding: [0x00,0x00,0x00,0x07]
+; MMR6-NEXT:    teq $zero, $zero # encoding: [0x00,0x00,0x00,0x3c]
 ; MMR6-NEXT:    jrc $ra # encoding: [0x45,0xbf]
 entry:
   tail call void @llvm.trap( )

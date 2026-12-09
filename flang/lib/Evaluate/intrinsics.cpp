@@ -2591,6 +2591,17 @@ std::optional<SpecificCall> IntrinsicInterface::Match(
         } else {
           resultType = DynamicType{*category, aType->kind()};
         }
+        if (name == "merge"s && resultType && resultType->IsPolymorphic() &&
+            !resultType->IsUnlimitedPolymorphic()) {
+          // The result of MERGE is polymorphic only if both TSOURCE and
+          // FSOURCE are polymorphic.
+          const ActualArgument *fsource{actualForDummy[1]};
+          std::optional<DynamicType> fType{
+              fsource ? fsource->GetType() : std::nullopt};
+          if (fType && !fType->IsPolymorphic()) {
+            resultType = DynamicType{resultType->GetDerivedTypeSpec()};
+          }
+        }
       }
       break;
     case KindCode::sameKind:
@@ -3601,7 +3612,8 @@ std::optional<SpecificCall> IntrinsicProcTable::Implementation::HandleC_Loc(
                     GetBuiltinDerivedType(builtinsScope_, "__builtin_c_ptr")}},
                 characteristics::DummyArguments{},
                 characteristics::Procedure::Attrs{
-                    characteristics::Procedure::Attr::Pure}}},
+                    characteristics::Procedure::Attr::Pure,
+                    characteristics::Procedure::Attr::Simple}}},
         {/*arguments*/}};
     if (expr &&
         !(IsObjectPointer(*expr) ||
@@ -3733,7 +3745,8 @@ std::optional<SpecificCall> IntrinsicProcTable::Implementation::HandleC_Devloc(
                   characteristics::DummyArguments{
                       characteristics::DummyArgument{"cptr"s, std::move(ddo)}},
                   characteristics::Procedure::Attrs{
-                      characteristics::Procedure::Attr::Pure}}},
+                      characteristics::Procedure::Attr::Pure,
+                      characteristics::Procedure::Attr::Simple}}},
           std::move(arguments)};
     }
   }
@@ -3774,6 +3787,7 @@ IntrinsicProcTable::Implementation::HandleEnumerationHuge(
   ddo.attrs.set(characteristics::DummyDataObject::Attr::OnlyIntrinsicInquiry);
   characteristics::Procedure::Attrs attrs;
   attrs.set(characteristics::Procedure::Attr::Pure);
+  attrs.set(characteristics::Procedure::Attr::Simple);
   // Replace arguments with the constant result
   arguments.clear();
   arguments.emplace_back(AsGenericExpr(Expr<Type<TypeCategory::Derived>>{
@@ -3830,6 +3844,7 @@ IntrinsicProcTable::Implementation::HandleEnumerationNext(
   ddoStat.attrs.set(characteristics::DummyDataObject::Attr::Optional);
   characteristics::Procedure::Attrs attrs;
   attrs.set(characteristics::Procedure::Attr::Pure);
+  attrs.set(characteristics::Procedure::Attr::Simple);
   attrs.set(characteristics::Procedure::Attr::Elemental);
   return SpecificCall{
       SpecificIntrinsic{"next"s,
@@ -3867,6 +3882,7 @@ IntrinsicProcTable::Implementation::HandleEnumerationPrevious(
   ddoStat.attrs.set(characteristics::DummyDataObject::Attr::Optional);
   characteristics::Procedure::Attrs attrs;
   attrs.set(characteristics::Procedure::Attr::Pure);
+  attrs.set(characteristics::Procedure::Attr::Simple);
   attrs.set(characteristics::Procedure::Attr::Elemental);
   return SpecificCall{
       SpecificIntrinsic{"previous"s,
@@ -3916,6 +3932,7 @@ IntrinsicProcTable::Implementation::HandleEnumerationInt(
   ddo.intent = common::Intent::In;
   characteristics::Procedure::Attrs attrs;
   attrs.set(characteristics::Procedure::Attr::Pure);
+  attrs.set(characteristics::Procedure::Attr::Simple);
   attrs.set(characteristics::Procedure::Attr::Elemental);
   characteristics::DummyArguments dummies;
   dummies.emplace_back("a"s, std::move(ddo));
