@@ -595,6 +595,13 @@ private:
   // least half the slots are cancelled.
   llvm::MapVector<Target, Request> pending;
   size_t numCancelled = 0;
+
+  /// Memory effects can be reused across queries, but an exit consumed by an
+  /// enclosing receiver still escapes a nested query. Cache the outermost
+  /// escaping target separately; all potential targets lie on one ancestor
+  /// chain. Combining immediate summaries avoids rescanning nested subtrees.
+  DenseMap<Operation *, Operation *> escapingTargets;
+  Operation *getEscapingRegionExitTarget(Operation *op);
 };
 
 /// Returns true if the given operation is free of memory effects.
@@ -606,17 +613,20 @@ private:
 /// memory effects if all of its nested operations are free of memory effects.
 ///
 /// If the operation has both, then it is free of memory effects if both
-/// conditions are satisfied.
+/// conditions are satisfied. Operations for which `hasEscapingRegionExit`
+/// holds are considered effectful, so clients may use this predicate to decide
+/// whether erasing or moving the operation is safe.
 bool isMemoryEffectFree(Operation *op);
 
 /// Returns the side effects of an operation. If the operation has
 /// RecursiveMemoryEffects, include all side effects of child operations.
 ///
-/// std::nullopt indicates that an option did not have a memory effect interface
-/// and so no result could be obtained. An empty vector indicates that there
-/// were no memory effects found (but every operation implemented the memory
-/// effect interface or has RecursiveMemoryEffects). If the vector contains
-/// multiple effects, these effects may be duplicates.
+/// std::nullopt indicates that an operation had unknown memory effects or that
+/// the queried operation contains a region exit to a proper ancestor. An empty
+/// vector indicates that there were no memory effects found (but every
+/// operation implemented the memory effect interface or has
+/// RecursiveMemoryEffects). If the vector contains multiple effects, these
+/// effects may be duplicates.
 std::optional<llvm::SmallVector<MemoryEffects::EffectInstance>>
 getEffectsRecursively(Operation *rootOp);
 

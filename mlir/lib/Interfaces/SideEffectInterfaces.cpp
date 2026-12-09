@@ -8,6 +8,7 @@
 
 #include "mlir/Interfaces/SideEffectInterfaces.h"
 
+#include "mlir/IR/RegionExitInterfaces.h"
 #include "mlir/IR/SymbolTable.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include <utility>
@@ -153,10 +154,45 @@ bool DeadnessCache::isOpTriviallyDead(Operation *root) {
   if (!pending.empty())
     flushInvalidations();
   auto cachedRoot = cache.find(root);
-  if (cachedRoot != cache.end())
-    return cachedRoot->second == State::Dead;
+  bool dead = cachedRoot != cache.end()
+                  ? cachedRoot->second == State::Dead
+                  : wouldOpBeTriviallyDeadImpl(root, &cache);
+  if (!dead)
+    return false;
 
-  return wouldOpBeTriviallyDeadImpl(root, &cache);
+  return !getEscapingRegionExitTarget(root);
+}
+
+Operation *DeadnessCache::getEscapingRegionExitTarget(Operation *op) {
+  if (op->getNumRegions() == 0 ||
+      !op->mightHaveTrait<OpTrait::PropagatesRegionExits>())
+    return nullptr;
+  auto cached = escapingTargets.find(op);
+  if (cached != escapingTargets.end())
+    return cached->second;
+
+  Operation *outermost = nullptr;
+  auto include = [&](Operation *target) {
+    if (target->isProperAncestor(op) &&
+        (!outermost || target->isProperAncestor(outermost)))
+      outermost = target;
+  };
+  for (Region &region : op->getRegions())
+    for (Block &block : region) {
+      for (Operation &nested : block)
+        if (Operation *target = getEscapingRegionExitTarget(&nested))
+          include(target);
+      if (block.empty())
+        continue;
+      if (auto exit = dyn_cast<RegionExitTerminatorOpInterface>(block.back())) {
+        SmallVector<Operation *> targets;
+        exit.getPotentialTargets(targets);
+        for (Operation *target : targets)
+          include(target);
+      }
+    }
+  escapingTargets[op] = outermost;
+  return outermost;
 }
 
 void DeadnessCache::enqueue(Target target, Request request) {
@@ -193,7 +229,7 @@ void DeadnessCache::removeCancelled() {
 void DeadnessCache::scheduleInvalidation(Operation *op) {
   // An empty cache has no stale entries. The next query computes effects from
   // the current IR, so skip queuing a redundant subtree walk.
-  if (cache.empty())
+  if (cache.empty() && escapingTargets.empty())
     return;
   // An operation for which deadness isn't cached can only invalidate
   // deadness of ancestors (if it is removed). Siblings can share the
@@ -206,12 +242,12 @@ void DeadnessCache::scheduleInvalidation(Operation *op) {
 }
 
 void DeadnessCache::scheduleAncestorInvalidation(Operation *op) {
-  if (!cache.empty())
+  if (!cache.empty() || !escapingTargets.empty())
     enqueue(op, Request::Ancestors);
 }
 
 void DeadnessCache::scheduleBlockInvalidation(Block *block) {
-  if (cache.empty())
+  if (cache.empty() && escapingTargets.empty())
     return;
   enqueue(block, Request::Subtree);
   if (Operation *parent = block->getParentOp())
@@ -227,6 +263,7 @@ void DeadnessCache::notifyBlockErased(Block *block) {
 void DeadnessCache::notifyOperationErased(Operation *op) {
   cancel(op);
   cache.erase(op);
+  escapingTargets.erase(op);
   if (Operation *parent = op->getParentOp())
     scheduleAncestorInvalidation(parent);
 }
@@ -247,6 +284,7 @@ void DeadnessCache::flushInvalidations() {
     // Even a subtree request can name the last cached op. Erase it before
     // scheduling its parent so we can stop queuing ancestors in that case.
     cache.erase(op);
+    escapingTargets.erase(op);
     if (Operation *parent = op->getParentOp())
       scheduleAncestorInvalidation(parent);
   }
@@ -260,6 +298,7 @@ void DeadnessCache::flushInvalidations() {
       if (op != root && pending.lookup(op) == Request::Subtree)
         return WalkResult::skip();
       cache.erase(op);
+      escapingTargets.erase(op);
       return WalkResult::advance();
     });
   }
@@ -471,36 +510,47 @@ bool mlir::wouldOpBeTriviallyDead(Operation *op) {
     return false;
   if (isa<SymbolOpInterface>(op))
     return false;
-  return wouldOpBeTriviallyDeadImpl(op);
+  return wouldOpBeTriviallyDeadImpl(op) && !hasEscapingRegionExit(op);
 }
 
-bool mlir::isMemoryEffectFree(Operation *op) {
+static bool isMemoryEffectFreeImpl(Operation *op, Operation *root) {
+  bool recursive = op->hasTrait<OpTrait::HasRecursiveMemoryEffects>();
   if (auto memInterface = dyn_cast<MemoryEffectOpInterface>(op)) {
     if (!memInterface.hasNoEffect())
       return false;
-    // If the op does not have recursive side effects, then it is memory effect
-    // free.
-    if (!op->hasTrait<OpTrait::HasRecursiveMemoryEffects>())
-      return true;
-  } else if (!op->hasTrait<OpTrait::HasRecursiveMemoryEffects>()) {
+  } else if (!recursive) {
     // Otherwise, if the op does not implement the memory effect interface and
     // it does not have recursive side effects, then it cannot be known that the
     // op is moveable.
     return false;
   }
 
+  // Escaping control flow (see hasEscapingRegionExit) is observable even
+  // without memory effects. Recursive queries visit every nested operation, so
+  // only check immediate terminators.
+  if (hasRegionExitAboveRoot(op, root, /*immediateOnly=*/recursive))
+    return false;
+  if (!recursive)
+    return true;
+
   // Recurse into the regions and ensure that all nested ops are memory effect
   // free.
   for (Region &region : op->getRegions())
     for (Operation &op : region.getOps())
-      if (!isMemoryEffectFree(&op))
+      if (!isMemoryEffectFreeImpl(&op, root))
         return false;
   return true;
+}
+
+bool mlir::isMemoryEffectFree(Operation *op) {
+  return isMemoryEffectFreeImpl(op, op);
 }
 
 // the returned vector may contain duplicate effects
 std::optional<llvm::SmallVector<MemoryEffects::EffectInstance>>
 mlir::getEffectsRecursively(Operation *rootOp) {
+  if (hasEscapingRegionExit(rootOp))
+    return std::nullopt;
   SmallVector<MemoryEffects::EffectInstance> effects;
   SmallVector<Operation *> effectingOps(1, rootOp);
   while (!effectingOps.empty()) {
@@ -531,16 +581,25 @@ mlir::getEffectsRecursively(Operation *rootOp) {
   return effects;
 }
 
-bool mlir::isSpeculatable(Operation *op) {
+static bool isSpeculatableImpl(Operation *op, Operation *root) {
   auto conditionallySpeculatable = dyn_cast<ConditionallySpeculatable>(op);
   if (!conditionallySpeculatable)
     return false;
 
-  switch (conditionallySpeculatable.getSpeculatability()) {
+  // An op-local speculation hook cannot decide whether an exit is consumed
+  // by the enclosing query. Preserve that root while checking nested ops.
+  Speculation::Speculatability speculation =
+      conditionallySpeculatable.getSpeculatability();
+  if (speculation == Speculation::NotSpeculatable ||
+      hasRegionExitAboveRoot(
+          op, root, speculation == Speculation::RecursivelySpeculatable))
+    return false;
+
+  switch (speculation) {
   case Speculation::RecursivelySpeculatable:
     for (Region &region : op->getRegions()) {
       for (Operation &op : region.getOps())
-        if (!isSpeculatable(&op))
+        if (!isSpeculatableImpl(&op, root))
           return false;
     }
     return true;
@@ -554,6 +613,8 @@ bool mlir::isSpeculatable(Operation *op) {
 
   llvm_unreachable("Unhandled enum in mlir::isSpeculatable!");
 }
+
+bool mlir::isSpeculatable(Operation *op) { return isSpeculatableImpl(op, op); }
 
 /// The implementation of this function replicates the `def Pure : TraitList`
 /// in `SideEffectInterfaces.td` and has to be kept in sync manually.
