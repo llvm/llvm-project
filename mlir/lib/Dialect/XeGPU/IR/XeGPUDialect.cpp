@@ -958,15 +958,30 @@ DistributeLayoutAttr LayoutAttr::transposeDims(ArrayRef<int64_t> permutation) {
                                 toAttr(laneData), toAttr(order));
 }
 
+SmallVector<int64_t> LayoutAttr::getIdStrides(xegpu::LayoutKind kind) const {
+  SmallVector<int64_t> layout;
+  if (kind == xegpu::LayoutKind::Subgroup)
+    layout = getEffectiveSgLayoutAsInt();
+  else if (kind == xegpu::LayoutKind::Lane)
+    layout = getEffectiveLaneLayoutAsInt();
+  if (layout.empty())
+    return {};
+  // The fastest dim, order[0], has stride 1; each next dim's stride is the
+  // previous stride times the previous dim's extent.
+  SmallVector<int64_t> strides(layout.size());
+  int64_t stride = 1;
+  for (int64_t dim : getEffectiveOrderAsInt()) {
+    strides[dim] = stride;
+    stride *= layout[dim];
+  }
+  return strides;
+}
+
 /// Check if this layout is a transpose of another layout.
 bool LayoutAttr::isTransposeOf(const xegpu::DistributeLayoutAttr &other,
                                ArrayRef<int64_t> perm,
                                const xegpu::LayoutKind kind) {
   if (!other)
-    return false;
-  // The effective fields of `other` are compared below, which is only valid
-  // when they describe its distribution exactly.
-  if (!other.isEffectiveOrderExact(kind))
     return false;
   if (getRank() != other.getRank() ||
       perm.size() != static_cast<size_t>(getRank()))
@@ -984,30 +999,12 @@ bool LayoutAttr::isTransposeOf(const xegpu::DistributeLayoutAttr &other,
     }
     return true;
   };
-  // `order` is different: its *values* are dimension indices, so a transpose
-  // relabels them through the inverse permutation rather than reindexing by
-  // position. `this` (= dst) is a transpose of `other` (= src) iff
-  // dst.order[i] == inversePerm[src.order[i]] for all i. This matches the
-  // convention produced by `transposeDims`.
-  auto checkOrderTranspose = [](ArrayRef<int64_t> dstOrder,
-                                ArrayRef<int64_t> srcOrder,
-                                ArrayRef<int64_t> perm) {
-    if (dstOrder.size() != srcOrder.size())
-      return false;
-    SmallVector<int64_t> inversePerm = invertPermutationVector(perm);
-    for (auto [d, s] : llvm::zip_equal(dstOrder, srcOrder)) {
-      if (d != inversePerm[s])
-        return false;
-    }
-    return true;
-  };
   if (kind == xegpu::LayoutKind::Subgroup)
     return checkTranspose(getEffectiveSgLayoutAsInt(),
                           other.getEffectiveSgLayoutAsInt(), perm) &&
            checkTranspose(getEffectiveSgDataAsInt(),
                           other.getEffectiveSgDataAsInt(), perm) &&
-           checkOrderTranspose(getEffectiveOrderAsInt(),
-                               other.getEffectiveOrderAsInt(), perm);
+           checkTranspose(getIdStrides(kind), other.getIdStrides(kind), perm);
   if (kind == xegpu::LayoutKind::InstData)
     return checkTranspose(getEffectiveInstDataAsInt(),
                           other.getEffectiveInstDataAsInt(), perm);
@@ -1016,8 +1013,7 @@ bool LayoutAttr::isTransposeOf(const xegpu::DistributeLayoutAttr &other,
                           other.getEffectiveLaneLayoutAsInt(), perm) &&
            checkTranspose(getEffectiveLaneDataAsInt(),
                           other.getEffectiveLaneDataAsInt(), perm) &&
-           checkOrderTranspose(getEffectiveOrderAsInt(),
-                               other.getEffectiveOrderAsInt(), perm);
+           checkTranspose(getIdStrides(kind), other.getIdStrides(kind), perm);
 
   return false;
 }
@@ -1027,11 +1023,10 @@ bool LayoutAttr::isCompatibleWith(const xegpu::DistributeLayoutAttr &other,
                                   xegpu::LayoutKind level) {
   if (!other)
     return false;
-  // Short cut when the effective fields and order are the same, no need to
-  // compute coords and compare. The effective order of a SliceAttr drops the
-  // position of the sliced dims, so it is only usable when it is exact.
-  if (isEffectiveOrderExact(level) && other.isEffectiveOrderExact(level) &&
-      getEffectiveOrderAsInt() == other.getEffectiveOrderAsInt()) {
+  // Short cut when the effective fields and id strides are the same, no need
+  // to compute coords and compare. The id strides, unlike the effective order
+  // of a SliceAttr, account for the sliced dims.
+  if (getIdStrides(level) == other.getIdStrides(level)) {
     if (level == xegpu::LayoutKind::Subgroup)
       if (getEffectiveSgLayoutAsInt() == other.getEffectiveSgLayoutAsInt() &&
           getEffectiveSgDataAsInt() == other.getEffectiveSgDataAsInt())
@@ -1198,50 +1193,14 @@ SliceAttr::computeStaticDistributedCoords(int64_t linearId,
   return genStaticCoordinates(canonicalIds, layout, subShape, shape);
 }
 
-/// Returns the stride of each dim in the linear id that `order` delinearizes
-/// over `layout`: `order[0]` has stride 1, and each next dim's stride is the
-/// previous stride times the previous dim's extent.
-static SmallVector<int64_t> getIdStrides(ArrayRef<int64_t> layout,
-                                         ArrayRef<int64_t> order) {
-  SmallVector<int64_t> strides(layout.size());
-  int64_t stride = 1;
-  for (int64_t dim : order) {
-    strides[dim] = stride;
-    stride *= layout[dim];
-  }
-  return strides;
-}
-
-bool SliceAttr::isEffectiveOrderExact(xegpu::LayoutKind kind) const {
+SmallVector<int64_t> SliceAttr::getIdStrides(xegpu::LayoutKind kind) const {
   SliceAttr flattened = flatten();
-  auto parent = cast<LayoutAttr>(flattened.getParent());
-  SmallVector<int64_t> parentLayout, layout;
-  if (kind == xegpu::LayoutKind::Subgroup) {
-    parentLayout = parent.getEffectiveSgLayoutAsInt();
-    layout = getEffectiveSgLayoutAsInt();
-  } else if (kind == xegpu::LayoutKind::Lane) {
-    parentLayout = parent.getEffectiveLaneLayoutAsInt();
-    layout = getEffectiveLaneLayoutAsInt();
-  }
-  // Without a layout at `kind` level there is no id distribution to describe.
-  if (parentLayout.empty())
-    return true;
-  // Each kept dim must have the same stride in the linear id in the parent as
-  // in the effective layout. Dims of size 1 have no stride to match.
   SmallVector<int64_t> parentStrides =
-      getIdStrides(parentLayout, parent.getEffectiveOrderAsInt());
-  SmallVector<int64_t> strides = getIdStrides(layout, getEffectiveOrderAsInt());
-  ArrayRef<int64_t> slicedDims = flattened.getDims().asArrayRef();
-  int64_t dim = 0;
-  for (int64_t parentDim = 0, e = parentLayout.size(); parentDim < e;
-       ++parentDim) {
-    if (llvm::is_contained(slicedDims, parentDim))
-      continue;
-    if (layout[dim] != 1 && strides[dim] != parentStrides[parentDim])
-      return false;
-    ++dim;
-  }
-  return true;
+      cast<LayoutAttr>(flattened.getParent()).getIdStrides(kind);
+  if (parentStrides.empty())
+    return {};
+  return XeGPUDialect::slice(ArrayRef<int64_t>(parentStrides),
+                             flattened.getDims().asArrayRef());
 }
 
 bool SliceAttr::isSliceOf(const xegpu::DistributeLayoutAttr &other) {
@@ -1280,11 +1239,10 @@ bool SliceAttr::isCompatibleWith(const xegpu::DistributeLayoutAttr &other,
                                  xegpu::LayoutKind level) {
   if (!other)
     return false;
-  // Short cut when the effective fields and order are the same, no need to
-  // compute coords and compare. The effective order of a SliceAttr drops the
-  // position of the sliced dims, so it is only usable when it is exact.
-  if (isEffectiveOrderExact(level) && other.isEffectiveOrderExact(level) &&
-      getEffectiveOrderAsInt() == other.getEffectiveOrderAsInt()) {
+  // Short cut when the effective fields and id strides are the same, no need
+  // to compute coords and compare. The id strides, unlike the effective order
+  // of a SliceAttr, account for the sliced dims.
+  if (getIdStrides(level) == other.getIdStrides(level)) {
     if (level == xegpu::LayoutKind::Subgroup)
       if (getEffectiveSgLayoutAsInt() == other.getEffectiveSgLayoutAsInt() &&
           getEffectiveSgDataAsInt() == other.getEffectiveSgDataAsInt())

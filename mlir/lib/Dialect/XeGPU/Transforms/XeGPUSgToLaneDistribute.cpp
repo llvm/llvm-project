@@ -1849,9 +1849,10 @@ struct SgToLaneConvertLayout
       return success();
     }
 
-    bool hasExactEffectiveOrders =
-        inputLayout.isEffectiveOrderExact(xegpu::LayoutKind::Lane) &&
-        targetLayout.isEffectiveOrderExact(xegpu::LayoutKind::Lane);
+    SmallVector<int64_t> inputIdStrides =
+        inputLayout.getIdStrides(xegpu::LayoutKind::Lane);
+    SmallVector<int64_t> targetIdStrides =
+        targetLayout.getIdStrides(xegpu::LayoutKind::Lane);
 
     // Handle the special case where the conversion redistributes a value
     // across a fraction of the subgroup: the lane_layout shrinks along the
@@ -1861,13 +1862,11 @@ struct SgToLaneConvertLayout
     // and the outer lane_layout must be genuinely distributed (> 1), which
     // also rules out the degenerate [1, 1] layout.
     //
-    // The lowering assumes lane `l` owns row `l % lane_layout[0]`, which the
-    // effective layout and order of a slice only guarantee when they are
-    // exact, see `isEffectiveOrderExact`.
-    if (hasExactEffectiveOrders &&
-        inputLayout.getEffectiveOrderAsInt() ==
-            targetLayout.getEffectiveOrderAsInt() &&
-        inputLayout.getRank() == 2 && targetLayout.getRank() == 2) {
+    // The lowering assumes lane `l` owns row `l % lane_layout[0]`, i.e. that
+    // the outer dim has id stride 1 in both layouts.
+    if (inputLayout.getRank() == 2 && targetLayout.getRank() == 2 &&
+        inputIdStrides.size() == 2 && targetIdStrides.size() == 2 &&
+        inputIdStrides[0] == 1 && targetIdStrides[0] == 1) {
       auto laneLayout = inputLayout.getEffectiveLaneLayoutAsInt();
       auto targetLaneLayout = targetLayout.getEffectiveLaneLayoutAsInt();
       auto laneData = inputLayout.getEffectiveLaneDataAsInt();
@@ -1892,11 +1891,9 @@ struct SgToLaneConvertLayout
     // lane are unchanged, but their assignment to lanes is not, so the data is
     // moved across lanes with `xegpu.lane_shuffle`. The changed dimension must
     // be one of the two innermost ones, since sg-to-lane distribution is 2D.
-    // Like above, this relies on the effective layout and order describing the
-    // lane assignment exactly.
-    if (hasExactEffectiveOrders &&
-        inputLayout.getEffectiveOrderAsInt() ==
-            targetLayout.getEffectiveOrderAsInt() &&
+    // The lanes are assigned the same way in both layouts when their
+    // lane_layout and id strides match.
+    if (inputIdStrides == targetIdStrides &&
         inputLayout.getEffectiveLaneLayoutAsInt() ==
             targetLayout.getEffectiveLaneLayoutAsInt()) {
       auto laneLayout = inputLayout.getEffectiveLaneLayoutAsInt();
