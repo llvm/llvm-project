@@ -1215,3 +1215,41 @@ class TestWasm(GDBRemoteTestBase):
         self.assertNotIn(
             "qWasmCallStack", "".join(self.server.responder.packetLog.get_received())
         )
+
+
+class TestWasmWithoutProcess(TestBase):
+    NO_DEBUG_INFO_TESTCASE = True
+
+    def create_static_variable_target(self):
+        obj_path = self.getBuildArtifact("test_wasm")
+        self.yaml2obj("static_variable.yaml", obj_path)
+        target = self.dbg.CreateTarget(obj_path)
+        self.assertTrue(target.IsValid())
+        return target
+
+    @skipIfAsan
+    @skipIfXmlSupportMissing
+    def test_read_static_variable_without_process(self):
+        """Test that a static variable is read from the file section of the data
+        segment that holds it when there is no process, although the code
+        section covers its address as well."""
+
+        target = self.create_static_variable_target()
+        g_value = target.FindFirstGlobalVariable("g_value")
+        self.assertTrue(g_value.IsValid())
+        self.assertSuccess(g_value.GetError())
+        self.assertEqual(g_value.GetValueAsUnsigned(), 42)
+
+    @skipIfAsan
+    @skipIfXmlSupportMissing
+    def test_static_variable_symbol_in_data_section(self):
+        """Test that the symbol synthesized for a static variable is in the data
+        section that holds it, not in the code section that covers its
+        address as well."""
+
+        target = self.create_static_variable_target()
+        symbol = target.GetModuleAtIndex(0).FindSymbol("g_value", lldb.eSymbolTypeData)
+        self.assertTrue(symbol.IsValid())
+        address = symbol.GetStartAddress()
+        self.assertEqual(address.GetSection().GetSectionType(), lldb.eSectionTypeData)
+        self.assertEqual(address.GetFileAddress(), 16)

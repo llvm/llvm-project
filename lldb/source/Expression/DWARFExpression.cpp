@@ -968,16 +968,19 @@ ResolveLoadAddress(EvalContext &eval_ctx, const char *dw_op_type,
   return load_addr;
 }
 
-/// A DW_OP_addr operand always refers to data. For object formats where the
-/// file address ranges of code and data overlap, resolving it by file address
+/// Resolve the file address of a DW_OP_addr or DW_OP_addrx operand, which
+/// always refers to data. For object formats where the file address ranges of
+/// code and data overlap, like ObjectFileWasm, resolving it by file address
 /// alone can land in the wrong section, so let the object file pick the data
-/// section and use the resulting load address when the module is loaded.
+/// section and use the resulting load address when the module is loaded. This
+/// runs for every object format: those that don't override
+/// ObjectFile::ResolveDataFileAddress leave the value untouched.
 ///
 /// \param eval_ctx Evaluation context (provides target and module_sp).
 /// \param value A FileAddress value. It is converted to a LoadAddress value if
 ///              the object file resolves it to a loaded data section, and left
 ///              as is otherwise.
-static void ResolveDataAddressIfAmbiguous(EvalContext &eval_ctx, Value &value) {
+static void ResolveAddress(EvalContext &eval_ctx, Value &value) {
   if (!eval_ctx.module_sp || !eval_ctx.target)
     return;
 
@@ -1682,7 +1685,7 @@ llvm::Expected<Value> DWARFExpression::Evaluate(
     case DW_OP_addr:
       stack.push_back(to_generic(op->getRawOperand(0)));
       stack.back().SetValueType(Value::ValueType::FileAddress);
-      ResolveDataAddressIfAmbiguous(eval_ctx, stack.back());
+      ResolveAddress(eval_ctx, stack.back());
       break;
 
     case DW_OP_deref: {
@@ -2366,7 +2369,7 @@ llvm::Expected<Value> DWARFExpression::Evaluate(
           eval_ctx.dwarf_cu->ReadAddressFromDebugAddrSection(index);
       stack.push_back(to_generic(value));
       stack.back().SetValueType(Value::ValueType::FileAddress);
-      ResolveDataAddressIfAmbiguous(eval_ctx, stack.back());
+      ResolveAddress(eval_ctx, stack.back());
     } break;
 
     case DW_OP_GNU_const_index: {
