@@ -1491,7 +1491,7 @@ public:
         return Start;
       const auto DenormMode = getCurrentDenormalMode(RetTy);
       APFloat Result = handleDenormal(Start.asFloat(), DenormMode.Input,
-                                     /*IsInput=*/true);
+                                      /*IsInput=*/true);
       Result = handleDenormal(Result, DenormMode.Output, /*IsInput=*/false);
       return handleFMFFlags(Result, InputFMF, /*IsInput=*/false);
     }
