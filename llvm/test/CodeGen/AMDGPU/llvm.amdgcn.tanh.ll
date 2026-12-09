@@ -19,6 +19,7 @@ define float @tanh_f32(float %src) {
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    v_tanh_f32_e32 v0, v0
+; GFX1250-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX13-LABEL: tanh_f32:
@@ -39,6 +40,7 @@ define float @tanh_f32_neg(float %src)  {
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    v_tanh_f32_e64 v0, -v0
+; GFX1250-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX13-LABEL: tanh_f32_neg:
@@ -60,6 +62,7 @@ define float @tanh_f32_abs(float %src)  {
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    v_tanh_f32_e64 v0, |v0|
+; GFX1250-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX13-LABEL: tanh_f32_abs:
@@ -81,6 +84,7 @@ define float @tanh_f32_neg_abs(float %src)  {
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    v_tanh_f32_e64 v0, -|v0|
+; GFX1250-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX13-LABEL: tanh_f32_neg_abs:
@@ -105,6 +109,7 @@ define amdgpu_ps float @tanh_f32_scalar(float inreg %src) {
 ; GFX1250-NEXT:    v_nop
 ; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-NEXT:    v_tanh_f32_e32 v0, s0
+; GFX1250-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-NEXT:    ; return to shader part epilog
 ;
 ; GFX13-LABEL: tanh_f32_scalar:
@@ -124,6 +129,7 @@ define amdgpu_ps float @tanh_f32_constant_4.0() {
 ; GFX1250-NEXT:    v_nop
 ; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-NEXT:    v_tanh_f32_e32 v0, 4.0
+; GFX1250-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-NEXT:    ; return to shader part epilog
 ;
 ; GFX13-LABEL: tanh_f32_constant_4.0:
@@ -142,6 +148,7 @@ define amdgpu_ps float @tanh_f32_constant_100.0() {
 ; GFX1250-NEXT:    v_nop
 ; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-NEXT:    v_tanh_f32_e32 v0, 0x42c80000
+; GFX1250-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-NEXT:    ; return to shader part epilog
 ;
 ; GFX13-LABEL: tanh_f32_constant_100.0:
@@ -176,6 +183,7 @@ define amdgpu_ps float @tanh_undef_f32() {
 ; GFX1250-GISEL-REAL16-NEXT:    v_nop
 ; GFX1250-GISEL-REAL16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-REAL16-NEXT:    v_tanh_f32_e32 v0, s0
+; GFX1250-GISEL-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-REAL16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-GISEL-FAKE16-LABEL: tanh_undef_f32:
@@ -185,6 +193,7 @@ define amdgpu_ps float @tanh_undef_f32() {
 ; GFX1250-GISEL-FAKE16-NEXT:    v_nop
 ; GFX1250-GISEL-FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-FAKE16-NEXT:    v_tanh_f32_e32 v0, s0
+; GFX1250-GISEL-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX13-SDAG-REAL16-LABEL: tanh_undef_f32:
@@ -214,6 +223,7 @@ define half @tanh_f16(half %src) {
 ; GFX1250-SDAG-REAL16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-SDAG-REAL16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-SDAG-REAL16-NEXT:    v_tanh_f16_e32 v0.l, v0.l
+; GFX1250-SDAG-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-REAL16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-SDAG-FAKE16-LABEL: tanh_f16:
@@ -221,6 +231,7 @@ define half @tanh_f16(half %src) {
 ; GFX1250-SDAG-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-SDAG-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-SDAG-FAKE16-NEXT:    v_tanh_f16_e32 v0, v0
+; GFX1250-SDAG-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-GISEL-REAL16-LABEL: tanh_f16:
@@ -228,6 +239,7 @@ define half @tanh_f16(half %src) {
 ; GFX1250-GISEL-REAL16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-GISEL-REAL16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-REAL16-NEXT:    v_tanh_f16_e32 v0.l, v0.l
+; GFX1250-GISEL-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-REAL16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-GISEL-FAKE16-LABEL: tanh_f16:
@@ -235,6 +247,7 @@ define half @tanh_f16(half %src) {
 ; GFX1250-GISEL-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-GISEL-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-FAKE16-NEXT:    v_tanh_f16_e32 v0, v0
+; GFX1250-GISEL-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX13-SDAG-REAL16-LABEL: tanh_f16:
@@ -282,6 +295,7 @@ define half @tanh_f16_neg(half %src)  {
 ; GFX1250-SDAG-REAL16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-SDAG-REAL16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-SDAG-REAL16-NEXT:    v_tanh_f16_e64 v0.l, -v0.l
+; GFX1250-SDAG-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-REAL16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-SDAG-FAKE16-LABEL: tanh_f16_neg:
@@ -289,6 +303,7 @@ define half @tanh_f16_neg(half %src)  {
 ; GFX1250-SDAG-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-SDAG-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-SDAG-FAKE16-NEXT:    v_tanh_f16_e64 v0, -v0
+; GFX1250-SDAG-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-GISEL-REAL16-LABEL: tanh_f16_neg:
@@ -296,6 +311,7 @@ define half @tanh_f16_neg(half %src)  {
 ; GFX1250-GISEL-REAL16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-GISEL-REAL16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-REAL16-NEXT:    v_tanh_f16_e64 v0.l, -v0.l
+; GFX1250-GISEL-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-REAL16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-GISEL-FAKE16-LABEL: tanh_f16_neg:
@@ -303,6 +319,7 @@ define half @tanh_f16_neg(half %src)  {
 ; GFX1250-GISEL-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-GISEL-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-FAKE16-NEXT:    v_tanh_f16_e64 v0, -v0
+; GFX1250-GISEL-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX13-SDAG-REAL16-LABEL: tanh_f16_neg:
@@ -351,6 +368,7 @@ define half @tanh_f16_abs(half %src)  {
 ; GFX1250-SDAG-REAL16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-SDAG-REAL16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-SDAG-REAL16-NEXT:    v_tanh_f16_e64 v0.l, |v0.l|
+; GFX1250-SDAG-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-REAL16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-SDAG-FAKE16-LABEL: tanh_f16_abs:
@@ -358,6 +376,7 @@ define half @tanh_f16_abs(half %src)  {
 ; GFX1250-SDAG-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-SDAG-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-SDAG-FAKE16-NEXT:    v_tanh_f16_e64 v0, |v0|
+; GFX1250-SDAG-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-GISEL-REAL16-LABEL: tanh_f16_abs:
@@ -365,6 +384,7 @@ define half @tanh_f16_abs(half %src)  {
 ; GFX1250-GISEL-REAL16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-GISEL-REAL16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-REAL16-NEXT:    v_tanh_f16_e64 v0.l, |v0.l|
+; GFX1250-GISEL-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-REAL16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-GISEL-FAKE16-LABEL: tanh_f16_abs:
@@ -372,6 +392,7 @@ define half @tanh_f16_abs(half %src)  {
 ; GFX1250-GISEL-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-GISEL-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-FAKE16-NEXT:    v_tanh_f16_e64 v0, |v0|
+; GFX1250-GISEL-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX13-SDAG-REAL16-LABEL: tanh_f16_abs:
@@ -420,6 +441,7 @@ define half @tanh_f16_neg_abs(half %src)  {
 ; GFX1250-SDAG-REAL16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-SDAG-REAL16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-SDAG-REAL16-NEXT:    v_tanh_f16_e64 v0.l, -|v0.l|
+; GFX1250-SDAG-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-REAL16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-SDAG-FAKE16-LABEL: tanh_f16_neg_abs:
@@ -427,6 +449,7 @@ define half @tanh_f16_neg_abs(half %src)  {
 ; GFX1250-SDAG-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-SDAG-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-SDAG-FAKE16-NEXT:    v_tanh_f16_e64 v0, -|v0|
+; GFX1250-SDAG-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-GISEL-REAL16-LABEL: tanh_f16_neg_abs:
@@ -434,6 +457,7 @@ define half @tanh_f16_neg_abs(half %src)  {
 ; GFX1250-GISEL-REAL16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-GISEL-REAL16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-REAL16-NEXT:    v_tanh_f16_e64 v0.l, -|v0.l|
+; GFX1250-GISEL-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-REAL16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-GISEL-FAKE16-LABEL: tanh_f16_neg_abs:
@@ -441,6 +465,7 @@ define half @tanh_f16_neg_abs(half %src)  {
 ; GFX1250-GISEL-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-GISEL-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-FAKE16-NEXT:    v_tanh_f16_e64 v0, -|v0|
+; GFX1250-GISEL-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX13-SDAG-REAL16-LABEL: tanh_f16_neg_abs:
@@ -492,6 +517,7 @@ define amdgpu_ps half @tanh_f16_scalar(half inreg %src) {
 ; GFX1250-SDAG-REAL16-NEXT:    v_nop
 ; GFX1250-SDAG-REAL16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-SDAG-REAL16-NEXT:    v_tanh_f16_e32 v0.l, s0
+; GFX1250-SDAG-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-REAL16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-SDAG-FAKE16-LABEL: tanh_f16_scalar:
@@ -501,6 +527,7 @@ define amdgpu_ps half @tanh_f16_scalar(half inreg %src) {
 ; GFX1250-SDAG-FAKE16-NEXT:    v_nop
 ; GFX1250-SDAG-FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-SDAG-FAKE16-NEXT:    v_tanh_f16_e32 v0, s0
+; GFX1250-SDAG-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-GISEL-REAL16-LABEL: tanh_f16_scalar:
@@ -510,6 +537,7 @@ define amdgpu_ps half @tanh_f16_scalar(half inreg %src) {
 ; GFX1250-GISEL-REAL16-NEXT:    v_nop
 ; GFX1250-GISEL-REAL16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-REAL16-NEXT:    v_tanh_f16_e32 v0.l, s0
+; GFX1250-GISEL-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-REAL16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-GISEL-FAKE16-LABEL: tanh_f16_scalar:
@@ -519,6 +547,7 @@ define amdgpu_ps half @tanh_f16_scalar(half inreg %src) {
 ; GFX1250-GISEL-FAKE16-NEXT:    v_nop
 ; GFX1250-GISEL-FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-FAKE16-NEXT:    v_tanh_f16_e32 v0, s0
+; GFX1250-GISEL-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX13-SDAG-REAL16-LABEL: tanh_f16_scalar:
@@ -552,6 +581,7 @@ define amdgpu_ps half @tanh_f16_constant_4.0() {
 ; GFX1250-SDAG-REAL16-NEXT:    v_nop
 ; GFX1250-SDAG-REAL16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-SDAG-REAL16-NEXT:    v_tanh_f16_e32 v0.l, 4.0
+; GFX1250-SDAG-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-REAL16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-SDAG-FAKE16-LABEL: tanh_f16_constant_4.0:
@@ -561,6 +591,7 @@ define amdgpu_ps half @tanh_f16_constant_4.0() {
 ; GFX1250-SDAG-FAKE16-NEXT:    v_nop
 ; GFX1250-SDAG-FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-SDAG-FAKE16-NEXT:    v_tanh_f16_e32 v0, 4.0
+; GFX1250-SDAG-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-GISEL-REAL16-LABEL: tanh_f16_constant_4.0:
@@ -570,6 +601,7 @@ define amdgpu_ps half @tanh_f16_constant_4.0() {
 ; GFX1250-GISEL-REAL16-NEXT:    v_nop
 ; GFX1250-GISEL-REAL16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-REAL16-NEXT:    v_tanh_f16_e32 v0.l, 4.0
+; GFX1250-GISEL-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-REAL16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-GISEL-FAKE16-LABEL: tanh_f16_constant_4.0:
@@ -579,6 +611,7 @@ define amdgpu_ps half @tanh_f16_constant_4.0() {
 ; GFX1250-GISEL-FAKE16-NEXT:    v_nop
 ; GFX1250-GISEL-FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-FAKE16-NEXT:    v_tanh_f16_e32 v0, 4.0
+; GFX1250-GISEL-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX13-SDAG-REAL16-LABEL: tanh_f16_constant_4.0:
@@ -612,6 +645,7 @@ define amdgpu_ps half @tanh_f16_constant_100.0() {
 ; GFX1250-SDAG-REAL16-NEXT:    v_nop
 ; GFX1250-SDAG-REAL16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-SDAG-REAL16-NEXT:    v_tanh_f16_e32 v0.l, 0x5640
+; GFX1250-SDAG-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-REAL16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-SDAG-FAKE16-LABEL: tanh_f16_constant_100.0:
@@ -621,6 +655,7 @@ define amdgpu_ps half @tanh_f16_constant_100.0() {
 ; GFX1250-SDAG-FAKE16-NEXT:    v_nop
 ; GFX1250-SDAG-FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-SDAG-FAKE16-NEXT:    v_tanh_f16_e32 v0, 0x5640
+; GFX1250-SDAG-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-GISEL-REAL16-LABEL: tanh_f16_constant_100.0:
@@ -630,6 +665,7 @@ define amdgpu_ps half @tanh_f16_constant_100.0() {
 ; GFX1250-GISEL-REAL16-NEXT:    v_nop
 ; GFX1250-GISEL-REAL16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-REAL16-NEXT:    v_tanh_f16_e32 v0.l, 0x5640
+; GFX1250-GISEL-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-REAL16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-GISEL-FAKE16-LABEL: tanh_f16_constant_100.0:
@@ -639,6 +675,7 @@ define amdgpu_ps half @tanh_f16_constant_100.0() {
 ; GFX1250-GISEL-FAKE16-NEXT:    v_nop
 ; GFX1250-GISEL-FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-FAKE16-NEXT:    v_tanh_f16_e32 v0, 0x5640
+; GFX1250-GISEL-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX13-SDAG-REAL16-LABEL: tanh_f16_constant_100.0:
@@ -688,6 +725,7 @@ define amdgpu_ps half @tanh_undef_f16() {
 ; GFX1250-GISEL-REAL16-NEXT:    v_nop
 ; GFX1250-GISEL-REAL16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-REAL16-NEXT:    v_tanh_f16_e32 v0.l, s0
+; GFX1250-GISEL-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-REAL16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-GISEL-FAKE16-LABEL: tanh_undef_f16:
@@ -697,6 +735,7 @@ define amdgpu_ps half @tanh_undef_f16() {
 ; GFX1250-GISEL-FAKE16-NEXT:    v_nop
 ; GFX1250-GISEL-FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-FAKE16-NEXT:    v_tanh_f16_e32 v0, s0
+; GFX1250-GISEL-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX13-SDAG-REAL16-LABEL: tanh_undef_f16:
@@ -726,6 +765,7 @@ define bfloat @tanh_bf16(bfloat %src) {
 ; GFX1250-SDAG-REAL16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-SDAG-REAL16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-SDAG-REAL16-NEXT:    v_tanh_bf16_e32 v0.l, v0.l
+; GFX1250-SDAG-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-REAL16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-SDAG-FAKE16-LABEL: tanh_bf16:
@@ -733,6 +773,7 @@ define bfloat @tanh_bf16(bfloat %src) {
 ; GFX1250-SDAG-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-SDAG-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-SDAG-FAKE16-NEXT:    v_tanh_bf16_e32 v0, v0
+; GFX1250-SDAG-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-GISEL-REAL16-LABEL: tanh_bf16:
@@ -740,6 +781,7 @@ define bfloat @tanh_bf16(bfloat %src) {
 ; GFX1250-GISEL-REAL16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-GISEL-REAL16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-REAL16-NEXT:    v_tanh_bf16_e32 v0.l, v0.l
+; GFX1250-GISEL-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-REAL16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-GISEL-FAKE16-LABEL: tanh_bf16:
@@ -747,6 +789,7 @@ define bfloat @tanh_bf16(bfloat %src) {
 ; GFX1250-GISEL-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-GISEL-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-FAKE16-NEXT:    v_tanh_bf16_e32 v0, v0
+; GFX1250-GISEL-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX13-SDAG-REAL16-LABEL: tanh_bf16:
@@ -794,6 +837,7 @@ define bfloat @tanh_bf16_neg(bfloat %src)  {
 ; GFX1250-SDAG-REAL16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-SDAG-REAL16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-SDAG-REAL16-NEXT:    v_tanh_bf16_e64 v0.l, -v0.l
+; GFX1250-SDAG-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-REAL16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-SDAG-FAKE16-LABEL: tanh_bf16_neg:
@@ -801,6 +845,7 @@ define bfloat @tanh_bf16_neg(bfloat %src)  {
 ; GFX1250-SDAG-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-SDAG-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-SDAG-FAKE16-NEXT:    v_tanh_bf16_e64 v0, -v0
+; GFX1250-SDAG-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-GISEL-REAL16-LABEL: tanh_bf16_neg:
@@ -808,6 +853,7 @@ define bfloat @tanh_bf16_neg(bfloat %src)  {
 ; GFX1250-GISEL-REAL16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-GISEL-REAL16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-REAL16-NEXT:    v_tanh_bf16_e64 v0.l, -v0.l
+; GFX1250-GISEL-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-REAL16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-GISEL-FAKE16-LABEL: tanh_bf16_neg:
@@ -815,6 +861,7 @@ define bfloat @tanh_bf16_neg(bfloat %src)  {
 ; GFX1250-GISEL-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-GISEL-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-FAKE16-NEXT:    v_tanh_bf16_e64 v0, -v0
+; GFX1250-GISEL-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX13-SDAG-REAL16-LABEL: tanh_bf16_neg:
@@ -863,6 +910,7 @@ define bfloat @tanh_bf16_abs(bfloat %src)  {
 ; GFX1250-SDAG-REAL16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-SDAG-REAL16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-SDAG-REAL16-NEXT:    v_tanh_bf16_e64 v0.l, |v0.l|
+; GFX1250-SDAG-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-REAL16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-SDAG-FAKE16-LABEL: tanh_bf16_abs:
@@ -870,6 +918,7 @@ define bfloat @tanh_bf16_abs(bfloat %src)  {
 ; GFX1250-SDAG-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-SDAG-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-SDAG-FAKE16-NEXT:    v_tanh_bf16_e64 v0, |v0|
+; GFX1250-SDAG-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-GISEL-REAL16-LABEL: tanh_bf16_abs:
@@ -877,6 +926,7 @@ define bfloat @tanh_bf16_abs(bfloat %src)  {
 ; GFX1250-GISEL-REAL16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-GISEL-REAL16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-REAL16-NEXT:    v_tanh_bf16_e64 v0.l, |v0.l|
+; GFX1250-GISEL-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-REAL16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-GISEL-FAKE16-LABEL: tanh_bf16_abs:
@@ -884,6 +934,7 @@ define bfloat @tanh_bf16_abs(bfloat %src)  {
 ; GFX1250-GISEL-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-GISEL-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-FAKE16-NEXT:    v_tanh_bf16_e64 v0, |v0|
+; GFX1250-GISEL-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX13-SDAG-REAL16-LABEL: tanh_bf16_abs:
@@ -932,6 +983,7 @@ define bfloat @tanh_bf16_neg_abs(bfloat %src)  {
 ; GFX1250-SDAG-REAL16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-SDAG-REAL16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-SDAG-REAL16-NEXT:    v_tanh_bf16_e64 v0.l, -|v0.l|
+; GFX1250-SDAG-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-REAL16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-SDAG-FAKE16-LABEL: tanh_bf16_neg_abs:
@@ -939,6 +991,7 @@ define bfloat @tanh_bf16_neg_abs(bfloat %src)  {
 ; GFX1250-SDAG-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-SDAG-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-SDAG-FAKE16-NEXT:    v_tanh_bf16_e64 v0, -|v0|
+; GFX1250-SDAG-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-GISEL-REAL16-LABEL: tanh_bf16_neg_abs:
@@ -946,6 +999,7 @@ define bfloat @tanh_bf16_neg_abs(bfloat %src)  {
 ; GFX1250-GISEL-REAL16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-GISEL-REAL16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-REAL16-NEXT:    v_tanh_bf16_e64 v0.l, -|v0.l|
+; GFX1250-GISEL-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-REAL16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-GISEL-FAKE16-LABEL: tanh_bf16_neg_abs:
@@ -953,6 +1007,7 @@ define bfloat @tanh_bf16_neg_abs(bfloat %src)  {
 ; GFX1250-GISEL-FAKE16-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-GISEL-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-FAKE16-NEXT:    v_tanh_bf16_e64 v0, -|v0|
+; GFX1250-GISEL-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX13-SDAG-REAL16-LABEL: tanh_bf16_neg_abs:
@@ -1004,6 +1059,7 @@ define amdgpu_ps bfloat @tanh_bf16_scalar(bfloat inreg %src) {
 ; GFX1250-SDAG-REAL16-NEXT:    v_nop
 ; GFX1250-SDAG-REAL16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-SDAG-REAL16-NEXT:    v_tanh_bf16_e32 v0.l, s0
+; GFX1250-SDAG-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-REAL16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-SDAG-FAKE16-LABEL: tanh_bf16_scalar:
@@ -1013,6 +1069,7 @@ define amdgpu_ps bfloat @tanh_bf16_scalar(bfloat inreg %src) {
 ; GFX1250-SDAG-FAKE16-NEXT:    v_nop
 ; GFX1250-SDAG-FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-SDAG-FAKE16-NEXT:    v_tanh_bf16_e32 v0, s0
+; GFX1250-SDAG-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-GISEL-REAL16-LABEL: tanh_bf16_scalar:
@@ -1022,6 +1079,7 @@ define amdgpu_ps bfloat @tanh_bf16_scalar(bfloat inreg %src) {
 ; GFX1250-GISEL-REAL16-NEXT:    v_nop
 ; GFX1250-GISEL-REAL16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-REAL16-NEXT:    v_tanh_bf16_e32 v0.l, s0
+; GFX1250-GISEL-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-REAL16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-GISEL-FAKE16-LABEL: tanh_bf16_scalar:
@@ -1031,6 +1089,7 @@ define amdgpu_ps bfloat @tanh_bf16_scalar(bfloat inreg %src) {
 ; GFX1250-GISEL-FAKE16-NEXT:    v_nop
 ; GFX1250-GISEL-FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-FAKE16-NEXT:    v_tanh_bf16_e32 v0, s0
+; GFX1250-GISEL-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX13-SDAG-REAL16-LABEL: tanh_bf16_scalar:
@@ -1064,6 +1123,7 @@ define amdgpu_ps bfloat @tanh_bf16_constant_4.0() {
 ; GFX1250-SDAG-REAL16-NEXT:    v_nop
 ; GFX1250-SDAG-REAL16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-SDAG-REAL16-NEXT:    v_tanh_bf16_e64 v0.l, 4.0 op_sel:[1,0]
+; GFX1250-SDAG-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-REAL16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-SDAG-FAKE16-LABEL: tanh_bf16_constant_4.0:
@@ -1073,6 +1133,7 @@ define amdgpu_ps bfloat @tanh_bf16_constant_4.0() {
 ; GFX1250-SDAG-FAKE16-NEXT:    v_nop
 ; GFX1250-SDAG-FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-SDAG-FAKE16-NEXT:    v_tanh_bf16_e64 v0, 4.0 op_sel:[1,0]
+; GFX1250-SDAG-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-GISEL-REAL16-LABEL: tanh_bf16_constant_4.0:
@@ -1082,6 +1143,7 @@ define amdgpu_ps bfloat @tanh_bf16_constant_4.0() {
 ; GFX1250-GISEL-REAL16-NEXT:    v_nop
 ; GFX1250-GISEL-REAL16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-REAL16-NEXT:    v_tanh_bf16_e64 v0.l, 4.0 op_sel:[1,0]
+; GFX1250-GISEL-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-REAL16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-GISEL-FAKE16-LABEL: tanh_bf16_constant_4.0:
@@ -1091,6 +1153,7 @@ define amdgpu_ps bfloat @tanh_bf16_constant_4.0() {
 ; GFX1250-GISEL-FAKE16-NEXT:    v_nop
 ; GFX1250-GISEL-FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-FAKE16-NEXT:    v_tanh_bf16_e64 v0, 4.0 op_sel:[1,0]
+; GFX1250-GISEL-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX13-SDAG-REAL16-LABEL: tanh_bf16_constant_4.0:
@@ -1124,6 +1187,7 @@ define amdgpu_ps bfloat @tanh_bf16_constant_100.0() {
 ; GFX1250-SDAG-REAL16-NEXT:    v_nop
 ; GFX1250-SDAG-REAL16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-SDAG-REAL16-NEXT:    v_tanh_bf16_e32 v0.l, 0x42c8
+; GFX1250-SDAG-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-REAL16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-SDAG-FAKE16-LABEL: tanh_bf16_constant_100.0:
@@ -1133,6 +1197,7 @@ define amdgpu_ps bfloat @tanh_bf16_constant_100.0() {
 ; GFX1250-SDAG-FAKE16-NEXT:    v_nop
 ; GFX1250-SDAG-FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-SDAG-FAKE16-NEXT:    v_tanh_bf16_e32 v0, 0x42c8
+; GFX1250-SDAG-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-SDAG-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-GISEL-REAL16-LABEL: tanh_bf16_constant_100.0:
@@ -1142,6 +1207,7 @@ define amdgpu_ps bfloat @tanh_bf16_constant_100.0() {
 ; GFX1250-GISEL-REAL16-NEXT:    v_nop
 ; GFX1250-GISEL-REAL16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-REAL16-NEXT:    v_tanh_bf16_e32 v0.l, 0x42c8
+; GFX1250-GISEL-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-REAL16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-GISEL-FAKE16-LABEL: tanh_bf16_constant_100.0:
@@ -1151,6 +1217,7 @@ define amdgpu_ps bfloat @tanh_bf16_constant_100.0() {
 ; GFX1250-GISEL-FAKE16-NEXT:    v_nop
 ; GFX1250-GISEL-FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-FAKE16-NEXT:    v_tanh_bf16_e32 v0, 0x42c8
+; GFX1250-GISEL-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX13-SDAG-REAL16-LABEL: tanh_bf16_constant_100.0:
@@ -1200,6 +1267,7 @@ define amdgpu_ps bfloat @tanh_undef_bf16() {
 ; GFX1250-GISEL-REAL16-NEXT:    v_nop
 ; GFX1250-GISEL-REAL16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-REAL16-NEXT:    v_tanh_bf16_e32 v0.l, s0
+; GFX1250-GISEL-REAL16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-REAL16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-GISEL-FAKE16-LABEL: tanh_undef_bf16:
@@ -1209,6 +1277,7 @@ define amdgpu_ps bfloat @tanh_undef_bf16() {
 ; GFX1250-GISEL-FAKE16-NEXT:    v_nop
 ; GFX1250-GISEL-FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-FAKE16-NEXT:    v_tanh_bf16_e32 v0, s0
+; GFX1250-GISEL-FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-GISEL-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX13-SDAG-REAL16-LABEL: tanh_undef_bf16:
