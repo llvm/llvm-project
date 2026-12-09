@@ -81,7 +81,8 @@ void default_mapper() {
   // CK34-32-DAG: [[SZ]] = sub i32 [[S_1_INTPTR:%.+]], [[S_INTPTR:%.+]]
   // CK34-32-DAG: [[S_1_INTPTR]] = ptrtoaddr ptr [[S_1:%.+]] to i32
   // CK34-32-DAG: [[S_INTPTR]] = ptrtoaddr ptr [[S_ADDR]] to i32
-  // CK34-DAG: [[S_1]] = getelementptr %class.S, ptr [[S_ADDR]], i32 1
+  // CK34-64-DAG: [[S_1]] = getelementptr i8, ptr [[S_ADDR]], i64 32
+  // CK34-32-DAG: [[S_1]] = getelementptr i8, ptr [[S_ADDR]], i32 16
 
   // pass MEMBER_OF_1 | TO {&s, &s, ((void*)(&s.a+1)-(void*)&s)} to copy the data of s.a.
 
@@ -102,8 +103,8 @@ void default_mapper() {
   // CK34-32-DAG: [[SZ]] = sub i32 [[C_BEGIN_INTPTR:%.+]], [[S_INTPTR:%.+]]
   // CK34-32-DAG: [[S_INTPTR]] = ptrtoaddr ptr [[S_ADDR]] to i32
   // CK34-32-DAG: [[C_BEGIN_INTPTR]] = ptrtoaddr ptr [[C_ADDR:%.+]] to i32
-  // CK34-64-DAG: [[C_ADDR]] = getelementptr inbounds nuw %class.S, ptr [[S_ADDR]], i32 0, i32 2
-  // CK34-32-DAG: [[C_ADDR]] = getelementptr inbounds nuw %class.S, ptr [[S_ADDR]], i32 0, i32 1
+  // CK34-64-DAG: [[C_ADDR]] = getelementptr inbounds nuw i8, ptr [[S_ADDR]], i64 8
+  // CK34-32-DAG: [[C_ADDR]] = getelementptr inbounds nuw i8, ptr [[S_ADDR]], i32 4
 
   // pass MEMBER_OF_1 | TO {&s, &s.c+1, ((void*)(&s)+31+1-(void*)(&s.c+1))} to copy the data of s.b.
 
@@ -117,7 +118,8 @@ void default_mapper() {
   // CK34-DAG: store i64 [[B_SIZE:%.+]], ptr [[S2]],
   // CK34-DAG: store ptr null, ptr [[MF2]],
 
-  // CK34-DAG: [[C_END]] = getelementptr %class.C, ptr [[C_ADDR]], i{{.+}} 1
+  // CK34-64-DAG: [[C_END]] = getelementptr i8, ptr [[C_ADDR]], i64 16
+  // CK34-32-DAG: [[C_END]] = getelementptr i8, ptr [[C_ADDR]], i32 8
 
   // CK34-64-DAG: [[B_SIZE]] = sub i64 [[S_END_INTPTR:%.+]], [[C_END_INTPTR:%.+]]
   // CK34-64-DAG: [[C_END_INTPTR]] = ptrtoaddr ptr [[C_END]] to i64
@@ -140,8 +142,8 @@ void default_mapper() {
   // CK34-DAG: store ptr [[C_ADDR:%.+]], ptr [[P3]],
   // CK34-DAG: store ptr [[C_DEFAULT_MAPPER:@.+]], ptr [[MF3]],
 
-  // CK34-64-DAG: [[C_ADDR]] = getelementptr inbounds nuw %class.S, ptr [[S_ADDR]], i32 0, i32 2
-  // CK34-32-DAG: [[C_ADDR]] = getelementptr inbounds nuw %class.S, ptr [[S_ADDR]], i32 0, i32 1
+  // CK34-64-DAG: [[C_ADDR]] = getelementptr inbounds nuw i8, ptr [[S_ADDR]], i64 8
+  // CK34-32-DAG: [[C_ADDR]] = getelementptr inbounds nuw i8, ptr [[S_ADDR]], i32 4
 
   #pragma omp target map(to: s)
   s.foo();
@@ -180,7 +182,8 @@ void default_mapper() {
   // CK34-32-DAG: [[SZ]] = sub i32 [[S_1_INTPTR:%.+]], [[S_INTPTR:%.+]]
   // CK34-32-DAG: [[S_1_INTPTR]] = ptrtoaddr ptr [[S_1:%.+]] to i32
   // CK34-32-DAG: [[S_INTPTR]] = ptrtoaddr ptr [[S_ADDR]] to i32
-  // CK34-DAG: [[S_1]] = getelementptr %class.S, ptr [[S_ADDR]], i32 1
+  // CK34-64-DAG: [[S_1]] = getelementptr i8, ptr [[S_ADDR]], i64 32
+  // CK34-32-DAG: [[S_1]] = getelementptr i8, ptr [[S_ADDR]], i32 16
 
   // pass MEMBER_OF_1 | FROM {&s, &s, ((void*)(&s.a+1)-(void*)&s)} to copy the data of s.a.
 
@@ -201,8 +204,8 @@ void default_mapper() {
   // CK34-32-DAG: [[SZ]] = sub i32 [[C_BEGIN_INTPTR:%.+]], [[S_INTPTR:%.+]]
   // CK34-32-DAG: [[S_INTPTR]] = ptrtoaddr ptr [[S_ADDR]] to i32
   // CK34-32-DAG: [[C_BEGIN_INTPTR]] = ptrtoaddr ptr [[C_ADDR:%.+]] to i32
-  // CK34-64-DAG: [[C_ADDR]] = getelementptr inbounds nuw %class.S, ptr [[S_ADDR]], i32 0, i32 2
-  // CK34-32-DAG: [[C_ADDR]] = getelementptr inbounds nuw %class.S, ptr [[S_ADDR]], i32 0, i32 1
+  // CK34-64-DAG: [[C_ADDR]] = getelementptr inbounds nuw i8, ptr [[S_ADDR]], i64 8
+  // CK34-32-DAG: [[C_ADDR]] = getelementptr inbounds nuw i8, ptr [[S_ADDR]], i32 4
 
   // pass MEMBER_OF_1 | FROM {&s, &s.c+1, ((void*)(&s)+31+1-(void*)(&s.c+1))} to copy the data of s.b.
 
@@ -216,7 +219,8 @@ void default_mapper() {
   // CK34-DAG: store i64 [[B_SIZE:%.+]], ptr [[S2]],
   // CK34-DAG: store ptr null, ptr [[MF2]],
 
-  // CK34-DAG: [[C_END]] = getelementptr %class.C, ptr [[C_ADDR]], i{{.+}} 1
+  // CK34-64-DAG: [[C_END]] = getelementptr i8, ptr [[C_ADDR]], i64 16
+  // CK34-32-DAG: [[C_END]] = getelementptr i8, ptr [[C_ADDR]], i32 8
 
   // CK34-64-DAG: [[B_SIZE]] = sub i64 [[S_END_INTPTR:%.+]], [[C_END_INTPTR:%.+]]
   // CK34-64-DAG: [[C_END_INTPTR]] = ptrtoaddr ptr [[C_END]] to i64
@@ -239,8 +243,8 @@ void default_mapper() {
   // CK34-DAG: store ptr [[C_ADDR:%.+]], ptr [[P3]],
   // CK34-DAG: store ptr [[C_DEFAULT_MAPPER]], ptr [[MF3]],
 
-  // CK34-64-DAG: [[C_ADDR]] = getelementptr inbounds nuw %class.S, ptr [[S_ADDR]], i32 0, i32 2
-  // CK34-32-DAG: [[C_ADDR]] = getelementptr inbounds nuw %class.S, ptr [[S_ADDR]], i32 0, i32 1
+  // CK34-64-DAG: [[C_ADDR]] = getelementptr inbounds nuw i8, ptr [[S_ADDR]], i64 8
+  // CK34-32-DAG: [[C_ADDR]] = getelementptr inbounds nuw i8, ptr [[S_ADDR]], i32 4
 
   #pragma omp target map(from: s)
   s.foo();

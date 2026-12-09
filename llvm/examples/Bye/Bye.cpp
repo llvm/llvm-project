@@ -1,5 +1,5 @@
 #include "llvm/IR/Function.h"
-#include "llvm/IR/LegacyPassManager.h"
+#include "llvm/IR/Module.h"
 #include "llvm/Pass.h"
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/Plugins/PassPlugin.h"
@@ -19,29 +19,18 @@ static cl::opt<std::string> Greeting("bye-greeting",
 
 namespace {
 
-bool runBye(Function &F) {
-  if (Wave) {
-    errs() << "Bye: ";
-    errs().write_escaped(F.getName()) << '\n';
-  }
-  if (!Greeting.empty()) {
-    errs() << Greeting << ": ";
-    errs().write_escaped(F.getName()) << '\n';
-  }
-  return false;
-}
-
-struct LegacyBye : public FunctionPass {
-  static char ID;
-  LegacyBye() : FunctionPass(ID) {}
-  bool runOnFunction(Function &F) override { return runBye(F); }
-};
-
 struct Bye : OptionalPassInfoMixin<Bye> {
   PreservedAnalyses run(Function &F, FunctionAnalysisManager &) {
-    if (!runBye(F))
-      return PreservedAnalyses::all();
-    return PreservedAnalyses::none();
+    if (Wave) {
+      errs() << "Bye: ";
+      errs().write_escaped(F.getName()) << '\n';
+    }
+    if (!Greeting.empty()) {
+      errs() << Greeting << ": ";
+      errs().write_escaped(F.getName()) << '\n';
+    }
+    // If this pass modified F, it should return PreservedAnalyses::none().
+    return PreservedAnalyses::all();
   }
 };
 
@@ -61,8 +50,10 @@ void registerPassBuilderCallbacks(PassBuilder &PB) {
       });
 }
 
-bool preCodeGenCallback(Module &M, TargetMachine &, CodeGenFileType CGFT,
-                        raw_pwrite_stream &OS) {
+bool preCodeGenCallback(TargetMachine &, Module &M, raw_pwrite_stream &OS,
+                        raw_pwrite_stream *DwoOS, CodeGenFileType CGFT, bool,
+                        bool, const ModuleSummaryIndex *,
+                        IntrusiveRefCntPtr<vfs::FileSystem>) {
   if (LastWords) {
     if (CGFT != CodeGenFileType::AssemblyFile) {
       // Test error emission.
@@ -70,6 +61,8 @@ bool preCodeGenCallback(Module &M, TargetMachine &, CodeGenFileType CGFT,
       return false;
     }
     OS << "CodeGen Bye\n";
+    if (DwoOS)
+      *DwoOS << "DwoGen Bye\n";
     return true; // Suppress remaining compilation pipeline.
   }
   // Do nothing.
@@ -77,12 +70,6 @@ bool preCodeGenCallback(Module &M, TargetMachine &, CodeGenFileType CGFT,
 }
 
 } // namespace
-
-char LegacyBye::ID = 0;
-
-static RegisterPass<LegacyBye> X("goodbye", "Good Bye World Pass",
-                                 false /* Only looks at CFG */,
-                                 false /* Analysis Pass */);
 
 static Error parseArguments(ArrayRef<const char *> Args) {
   SmallVector<const char *, 0> Argv = {"Bye"};
@@ -94,7 +81,6 @@ static Error parseArguments(ArrayRef<const char *> Args) {
   return Error::success();
 }
 
-/* New PM Registration */
 llvm::PassPluginLibraryInfo getByePluginInfo() {
   return {LLVM_PLUGIN_API_VERSION, "Bye",
           LLVM_VERSION_STRING,     registerPassBuilderCallbacks,

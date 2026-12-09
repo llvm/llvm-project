@@ -114,6 +114,8 @@ static const StringMap<SPIRV::Extension::Extension> SPIRVExtensionMap = {
      SPIRV::Extension::Extension::SPV_INTEL_inline_assembly},
     {"SPV_INTEL_bindless_images",
      SPIRV::Extension::Extension::SPV_INTEL_bindless_images},
+    {"SPV_EXT_bfloat16_arithmetic",
+     SPIRV::Extension::Extension::SPV_EXT_bfloat16_arithmetic},
     {"SPV_INTEL_bfloat16_arithmetic",
      SPIRV::Extension::Extension::SPV_INTEL_bfloat16_arithmetic},
     {"SPV_INTEL_bfloat16_conversion",
@@ -153,6 +155,7 @@ static const StringMap<SPIRV::Extension::Extension> SPIRVExtensionMap = {
          SPV_INTEL_subgroup_matrix_multiply_accumulate},
     {"SPV_INTEL_ternary_bitwise_function",
      SPIRV::Extension::Extension::SPV_INTEL_ternary_bitwise_function},
+    {"SPV_INTEL_sigmoid", SPIRV::Extension::Extension::SPV_INTEL_sigmoid},
     {"SPV_INTEL_2d_block_io",
      SPIRV::Extension::Extension::SPV_INTEL_2d_block_io},
     {"SPV_INTEL_int4", SPIRV::Extension::Extension::SPV_INTEL_int4},
@@ -160,6 +163,8 @@ static const StringMap<SPIRV::Extension::Extension> SPIRVExtensionMap = {
      SPIRV::Extension::Extension::SPV_KHR_float_controls2},
     {"SPV_INTEL_tensor_float32_conversion",
      SPIRV::Extension::Extension::SPV_INTEL_tensor_float32_conversion},
+    {"SPV_INTEL_rounded_divide_sqrt",
+     SPIRV::Extension::Extension::SPV_INTEL_rounded_divide_sqrt},
     {"SPV_KHR_bfloat16", SPIRV::Extension::Extension::SPV_KHR_bfloat16},
     {"SPV_EXT_relaxed_printf_string_address_space",
      SPIRV::Extension::Extension::SPV_EXT_relaxed_printf_string_address_space},
@@ -184,8 +189,13 @@ static const StringMap<SPIRV::Extension::Extension> SPIRVExtensionMap = {
     {"SPV_KHR_untyped_pointers",
      SPIRV::Extension::Extension::SPV_KHR_untyped_pointers},
     {"SPV_EXT_long_vector", SPIRV::Extension::Extension::SPV_EXT_long_vector},
+    {"SPV_KHR_quad_control", SPIRV::Extension::Extension::SPV_KHR_quad_control},
+    {"SPV_KHR_compute_shader_derivatives",
+     SPIRV::Extension::Extension::SPV_KHR_compute_shader_derivatives},
     {"SPV_KHR_relaxed_extended_instruction",
-     SPIRV::Extension::Extension::SPV_KHR_relaxed_extended_instruction}};
+     SPIRV::Extension::Extension::SPV_KHR_relaxed_extended_instruction},
+    {"SPV_INTEL_device_barrier",
+     SPIRV::Extension::Extension::SPV_INTEL_device_barrier}};
 
 Error SPIRVExtensionsParser::parse(StringRef ArgValue, ExtensionSet &Enabled,
                                    ExtensionSet &Disabled) {
@@ -248,7 +258,7 @@ SPIRVExtensionsParser::checkExtensions(ArrayRef<std::string> ExtNames,
     if (Ext == "all") {
       for (const auto &[ExtensionName, ExtensionEnum] : SPIRVExtensionMap)
         AllowedExtensions.insert(ExtensionEnum);
-      break;
+      return StringRef();
     }
     auto It = SPIRVExtensionMap.find(Ext);
     if (It == SPIRVExtensionMap.end())

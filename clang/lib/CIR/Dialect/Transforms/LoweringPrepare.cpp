@@ -14,8 +14,6 @@
 #include "mlir/IR/Location.h"
 #include "mlir/IR/Value.h"
 #include "clang/Basic/Cuda.h"
-#include "clang/Basic/SourceManager.h"
-#include "clang/Basic/Specifiers.h"
 #include "clang/Basic/TargetCXXABI.h"
 #include "clang/Basic/TargetInfo.h"
 #include "clang/CIR/Dialect/Builder/CIRBaseBuilder.h"
@@ -26,7 +24,6 @@
 #include "clang/CIR/Dialect/IR/CIRTypes.h"
 #include "clang/CIR/Dialect/Passes.h"
 #include "clang/CIR/Dialect/Transforms/CIRTransformUtils.h"
-#include "clang/CIR/Interfaces/ASTAttrInterfaces.h"
 #include "clang/CIR/MissingFeatures.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/TypeSwitch.h"
@@ -668,9 +665,19 @@ cir::FuncOp LoweringPreparePass::buildRuntimeFunction(
         cir::GlobalLinkageKindAttr::get(builder.getContext(), linkage));
     mlir::SymbolTable::setSymbolVisibility(
         f, mlir::SymbolTable::Visibility::Private);
-    if (!hasDefaultFuncAttrs)
+    if (!hasDefaultFuncAttrs) {
       f->setAttr(cir::CIRDialect::getRuntimeFuncAttrName(),
                  builder.getUnitAttr());
+    } else {
+      // Give the function the TU-wide target-cpu/target-features that CIRGen
+      // recorded on the module, as classic codegen does for every function.
+      for (llvm::StringRef name :
+           {cir::CIRDialect::getTargetCPUAttrName(),
+            cir::CIRDialect::getTuneCPUAttrName(),
+            cir::CIRDialect::getTargetFeaturesAttrName()})
+        if (mlir::Attribute attr = mlirModule->getAttr(name))
+          f->setAttr(name, attr);
+    }
 
     assert(!cir::MissingFeatures::opFuncExtraAttrs());
   }
@@ -2405,13 +2412,15 @@ static void lowerArrayDtorCtorIntoLoop(cir::CIRBaseBuilderTy &builder,
   mlir::Value begin, end;
   if (isDynamic) {
     begin = addr;
-    end = cir::PtrStrideOp::create(builder, loc, eltTy, begin, numElements);
+    end = cir::PtrStrideOp::create(builder, loc, eltTy, begin, numElements,
+                                   /*in_bounds=*/true);
   } else {
     mlir::Value endOffsetVal =
         builder.getUnsignedInt(loc, arrayLen, sizeTypeSize);
     begin = cir::CastOp::create(builder, loc, eltTy,
                                 cir::CastKind::array_to_ptrdecay, addr);
-    end = cir::PtrStrideOp::create(builder, loc, eltTy, begin, endOffsetVal);
+    end = cir::PtrStrideOp::create(builder, loc, eltTy, begin, endOffsetVal,
+                                   /*in_bounds=*/true);
   }
 
   mlir::Value start = isCtor ? begin : end;
@@ -2495,13 +2504,15 @@ static void lowerArrayDtorCtorIntoLoop(cir::CIRBaseBuilderTy &builder,
           if (isCtor) {
             cloneRegionBodyInto(bodyBlock, currentElement);
             mlir::Value stride = builder.getUnsignedInt(loc, 1, sizeTypeSize);
-            auto nextElement = cir::PtrStrideOp::create(builder, loc, eltTy,
-                                                        currentElement, stride);
+            auto nextElement =
+                cir::PtrStrideOp::create(builder, loc, eltTy, currentElement,
+                                         stride, /*in_bounds=*/true);
             builder.createStore(loc, nextElement, tmpAddr);
           } else {
             mlir::Value stride = builder.getSignedInt(loc, -1, sizeTypeSize);
-            auto prevElement = cir::PtrStrideOp::create(builder, loc, eltTy,
-                                                        currentElement, stride);
+            auto prevElement =
+                cir::PtrStrideOp::create(builder, loc, eltTy, currentElement,
+                                         stride, /*in_bounds=*/true);
             builder.createStore(loc, prevElement, tmpAddr);
             cloneRegionBodyInto(bodyBlock, prevElement);
           }
@@ -2540,8 +2551,8 @@ static void lowerArrayDtorCtorIntoLoop(cir::CIRBaseBuilderTy &builder,
                       auto el = cir::LoadOp::create(b, loc, eltTy, tmpAddr);
                       mlir::Value negOne =
                           builder.getSignedInt(loc, -1, sizeTypeSize);
-                      auto prev = cir::PtrStrideOp::create(builder, loc, eltTy,
-                                                           el, negOne);
+                      auto prev = cir::PtrStrideOp::create(
+                          builder, loc, eltTy, el, negOne, /*in_bounds=*/true);
                       builder.createStore(loc, prev, tmpAddr);
                       cloneRegionBodyInto(partialDtorBlock, prev);
                       builder.createYield(loc);
@@ -2712,6 +2723,13 @@ void LoweringPreparePass::lowerStoreOfConstAggregate(cir::StoreOp op) {
 
   mlir::TypedAttr constant = constOp.getValue();
 
+  // A poison or undef aggregate has no bytes to copy, so there is nothing to
+  // materialize in a global. CallConvLowering emits such stores for ignored
+  // and empty-record arguments after this pass has run; leaving them alone
+  // keeps a rerun of the pipeline from rewriting them into a copy.
+  if (mlir::isa<cir::PoisonAttr, cir::UndefAttr>(constant))
+    return;
+
   // OG implements several optimization tiers for constant aggregate
   // initialization. For now we always create a global constant + memcpy
   // (shouldCreateMemCpyFromGlobal). Future work can add the intermediate
@@ -2726,8 +2744,10 @@ void LoweringPreparePass::lowerStoreOfConstAggregate(cir::StoreOp op) {
     return;
   llvm::StringRef funcName = func.getSymName();
 
-  // Get variable name from the alloca.
-  llvm::StringRef varName = alloca.getName();
+  // Get variable name from the alloca. The unnamed return slot keeps the
+  // `__retval` name it had before it was marked.
+  llvm::StringRef varName =
+      alloca.getReturnSlot() ? llvm::StringRef("__retval") : alloca.getName();
 
   // Build base name: __const.<func>.<var>
   std::string baseName = ("__const." + funcName + "." + varName).str();
@@ -2749,7 +2769,7 @@ void LoweringPreparePass::lowerStoreOfConstAggregate(cir::StoreOp op) {
   cir::CopyOp copyOp = builder.createCopy(op.getAddr(), globalPtr);
 
   cir::CIRDataLayout dataLayout(mlirModule);
-  uint64_t naturalAlign = dataLayout.getABITypeAlign(ty).value();
+  uint64_t naturalAlign = dataLayout.getTypeLanguageAlignment(ty);
   if (alloca.getAlignment() != naturalAlign)
     copyOp.setDstAlignment(alloca.getAlignment());
   uint64_t srcAlign = gv.getAlignment().value_or(naturalAlign);
@@ -2863,6 +2883,17 @@ static std::string addUnderscoredPrefix(llvm::StringRef prefix,
   return ("__" + prefix + name).str();
 }
 
+/// Exclude a compiler-generated global from sanitizer instrumentation.
+static void disableSanitizerForGlobal(cir::GlobalOp gv,
+                                      const clang::SanitizerSet &sanitize) {
+  bool noAddress = sanitize.hasOneOf(clang::SanitizerKind::Address |
+                                     clang::SanitizerKind::KernelAddress);
+  bool noHWAddress = sanitize.has(clang::SanitizerKind::HWAddress);
+  if (noAddress || noHWAddress)
+    gv.setSanitizerMetadataAttr(cir::SanitizerMetadataAttr::get(
+        gv.getContext(), noAddress, noHWAddress));
+}
+
 /// Creates a global constructor function for the module:
 ///
 /// For CUDA:
@@ -2957,6 +2988,7 @@ void LoweringPreparePass::buildCUDAModuleCtor() {
       builder, loc, fatbinWrapperName, fatbinWrapperType,
       /*isConstant=*/true, {}, GlobalLinkageKind::PrivateLinkage);
   fatbinWrapper.setSection(fatbinSectionName);
+  disableSanitizerForGlobal(fatbinWrapper, getLangOpts().Sanitize);
 
   constexpr unsigned cudaFatMagic = 0x466243b1;
   constexpr unsigned hipFatMagic = 0x48495046;

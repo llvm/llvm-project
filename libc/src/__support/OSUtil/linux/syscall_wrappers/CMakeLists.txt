@@ -14,6 +14,19 @@ add_header_library(
 )
 
 add_header_library(
+  getdents64
+  HDRS
+    getdents64.h
+  DEPENDS
+    libc.hdr.types.size_t
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
   getrandom
   HDRS
     getrandom.h
@@ -27,6 +40,30 @@ add_header_library(
 )
 
 add_header_library(
+  geteuid
+  HDRS
+    geteuid.h
+  DEPENDS
+    libc.hdr.types.uid_t
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  getgid
+  HDRS
+    getgid.h
+  DEPENDS
+    libc.hdr.types.gid_t
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.macros.config
+)
+
+add_header_library(
   getpid
   HDRS
     getpid.h
@@ -36,6 +73,55 @@ add_header_library(
     libc.src.__support.macros.config
     libc.hdr.types.pid_t
     libc.include.sys_syscall
+)
+
+add_header_library(
+  getppid
+  HDRS
+    getppid.h
+  DEPENDS
+    libc.hdr.types.pid_t
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  getsid
+  HDRS
+    getsid.h
+  DEPENDS
+    libc.hdr.types.pid_t
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  gettid
+  HDRS
+    gettid.h
+  DEPENDS
+    libc.hdr.types.pid_t
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  getuid
+  HDRS
+    getuid.h
+  DEPENDS
+    libc.hdr.types.uid_t
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.macros.config
 )
 
 add_header_library(
@@ -79,11 +165,14 @@ add_header_library(
   HDRS
     sched_getaffinity.h
   DEPENDS
+    libc.hdr.errno_macros
     libc.hdr.types.pid_t
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.limits
     libc.src.__support.CPP.span
     libc.src.__support.OSUtil.osutil
-    libc.src.__support.common
     libc.src.__support.error_or
+    libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.include.sys_syscall
 )
@@ -134,11 +223,14 @@ add_header_library(
   HDRS
     sched_setaffinity.h
   DEPENDS
+    libc.hdr.errno_macros
     libc.hdr.types.pid_t
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.limits
     libc.src.__support.CPP.span
     libc.src.__support.OSUtil.osutil
-    libc.src.__support.common
     libc.src.__support.error_or
+    libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.include.sys_syscall
 )
@@ -227,6 +319,19 @@ add_header_library(
   HDRS
     shmat.h
   DEPENDS
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  shmctl
+  HDRS
+    shmctl.h
+  DEPENDS
+    libc.hdr.types.struct_shmid_ds
     libc.include.sys_syscall
     libc.src.__support.OSUtil.osutil
     libc.src.__support.common
@@ -467,6 +572,8 @@ add_header_library(
   HDRS
     flistxattr.h
   DEPENDS
+    libc.hdr.types.size_t
+    libc.hdr.types.ssize_t
     libc.src.__support.OSUtil.osutil
     libc.src.__support.common
     libc.src.__support.error_or
@@ -479,6 +586,8 @@ add_header_library(
   HDRS
     listxattr.h
   DEPENDS
+    libc.hdr.types.size_t
+    libc.hdr.types.ssize_t
     libc.src.__support.OSUtil.osutil
     libc.src.__support.common
     libc.src.__support.error_or
@@ -491,6 +600,8 @@ add_header_library(
   HDRS
     llistxattr.h
   DEPENDS
+    libc.hdr.types.size_t
+    libc.hdr.types.ssize_t
     libc.src.__support.OSUtil.osutil
     libc.src.__support.common
     libc.src.__support.error_or
@@ -771,6 +882,21 @@ add_header_library(
 )
 
 add_header_library(
+  rt_sigtimedwait
+  HDRS
+    rt_sigtimedwait.h
+  DEPENDS
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+    libc.hdr.types.siginfo_t
+    libc.hdr.types.sigset_t
+    libc.hdr.types.struct_timespec
+    libc.include.sys_syscall
+)
+
+add_header_library(
   raise
   HDRS
     raise.h
@@ -946,6 +1072,57 @@ add_header_library(
 )
 
 add_header_library(
+  mincore
+  HDRS
+    mincore.h
+  DEPENDS
+    libc.hdr.types.size_t
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  mlock
+  HDRS
+    mlock.h
+  DEPENDS
+    libc.hdr.types.size_t
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  mlock2
+  HDRS
+    mlock2.h
+  DEPENDS
+    libc.hdr.types.size_t
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  mlockall
+  HDRS
+    mlockall.h
+  DEPENDS
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
   mmap
   HDRS
     mmap.h
@@ -965,6 +1142,44 @@ add_header_library(
     mremap.h
   DEPENDS
     libc.hdr.types.size_t
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  msync
+  HDRS
+    msync.h
+  DEPENDS
+    libc.hdr.types.size_t
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  munlock
+  HDRS
+    munlock.h
+  DEPENDS
+    libc.hdr.types.size_t
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  munlockall
+  HDRS
+    munlockall.h
+  DEPENDS
     libc.include.sys_syscall
     libc.src.__support.OSUtil.osutil
     libc.src.__support.common
@@ -1103,6 +1318,21 @@ add_header_library(
 )
 
 add_header_library(
+  chown
+  HDRS
+    chown.h
+  DEPENDS
+    libc.hdr.fcntl_macros
+    libc.hdr.types.gid_t
+    libc.hdr.types.uid_t
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
   fchmod
   HDRS
     fchmod.h
@@ -1122,6 +1352,20 @@ add_header_library(
   DEPENDS
     libc.hdr.errno_macros
     libc.hdr.types.mode_t
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  fchown
+  HDRS
+    fchown.h
+  DEPENDS
+    libc.hdr.types.gid_t
+    libc.hdr.types.uid_t
     libc.include.sys_syscall
     libc.src.__support.OSUtil.osutil
     libc.src.__support.common
@@ -1368,6 +1612,70 @@ add_header_library(
 )
 
 add_header_library(
+  linkat
+  HDRS
+    linkat.h
+  DEPENDS
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  sigaltstack
+  HDRS
+    sigaltstack.h
+  DEPENDS
+    libc.hdr.types.stack_t
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  symlink
+  HDRS
+    symlink.h
+  DEPENDS
+    libc.hdr.fcntl_macros
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  symlinkat
+  HDRS
+    symlinkat.h
+  DEPENDS
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  truncate
+  HDRS
+    truncate.h
+  DEPENDS
+    libc.hdr.stdint_proxy
+    libc.hdr.types.off_t
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
   uname
   HDRS
     uname.h
@@ -1446,6 +1754,30 @@ add_header_library(
   chroot
   HDRS
     chroot.h
+  DEPENDS
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+    libc.include.sys_syscall
+)
+
+add_header_library(
+  mount
+  HDRS
+    mount.h
+  DEPENDS
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+    libc.include.sys_syscall
+)
+
+add_header_library(
+  umount2
+  HDRS
+    umount2.h
   DEPENDS
     libc.src.__support.OSUtil.osutil
     libc.src.__support.common
@@ -1782,6 +2114,18 @@ add_header_library(
 )
 
 add_header_library(
+  renameat2
+  HDRS
+    renameat2.h
+  DEPENDS
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+    libc.include.sys_syscall
+)
+
+add_header_library(
   lseek
   HDRS
     lseek.h
@@ -1809,6 +2153,18 @@ add_header_library(
     libc.src.__support.error_or
     libc.src.__support.macros.config
     libc.include.sys_syscall
+)
+
+add_header_library(
+  prctl
+  HDRS
+    prctl.h
+  DEPENDS
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
 )
 
 add_header_library(
@@ -1865,6 +2221,20 @@ add_header_library(
 )
 
 add_header_library(
+  clock_nanosleep
+  HDRS
+    clock_nanosleep.h
+  DEPENDS
+    libc.hdr.types.clockid_t
+    libc.hdr.types.struct_timespec
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+    libc.include.sys_syscall
+)
+
+add_header_library(
   nanosleep
   HDRS
     nanosleep.h
@@ -1898,6 +2268,7 @@ add_header_library(
   HDRS
     ppoll.h
   DEPENDS
+    libc.hdr.errno_macros
     libc.hdr.signal_macros
     libc.hdr.types.nfds_t
     libc.hdr.types.sigset_t
@@ -1919,6 +2290,40 @@ add_header_library(
     libc.hdr.types.off_t
     libc.hdr.types.size_t
     libc.hdr.types.ssize_t
+    libc.include.sys_syscall
+    libc.src.__support.CPP.bit
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  preadv
+  HDRS
+    preadv.h
+  DEPENDS
+    libc.hdr.stdint_proxy
+    libc.hdr.types.off_t
+    libc.hdr.types.ssize_t
+    libc.hdr.types.struct_iovec
+    libc.include.sys_syscall
+    libc.src.__support.CPP.bit
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  pwritev
+  HDRS
+    pwritev.h
+  DEPENDS
+    libc.hdr.stdint_proxy
+    libc.hdr.types.off_t
+    libc.hdr.types.ssize_t
+    libc.hdr.types.struct_iovec
     libc.include.sys_syscall
     libc.src.__support.CPP.bit
     libc.src.__support.OSUtil.osutil
@@ -2257,18 +2662,6 @@ add_header_library(
 )
 
 add_header_library(
-  pause
-  HDRS
-    pause.h
-  DEPENDS
-    libc.include.sys_syscall
-    libc.src.__support.common
-    libc.src.__support.error_or
-    libc.src.__support.macros.config
-    libc.src.__support.OSUtil.osutil
-)
-
-add_header_library(
   pselect6
   HDRS
     pselect6.h
@@ -2370,6 +2763,136 @@ add_header_library(
   eventfd
   HDRS
     eventfd.h
+  DEPENDS
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  timerfd_create
+  HDRS
+    timerfd_create.h
+  DEPENDS
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  timerfd_gettime
+  HDRS
+    timerfd_gettime.h
+  DEPENDS
+    libc.hdr.stdint_proxy
+    libc.hdr.types.struct_itimerspec
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  timerfd_settime
+  HDRS
+    timerfd_settime.h
+  DEPENDS
+    libc.hdr.stdint_proxy
+    libc.hdr.types.struct_itimerspec
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  capget
+  HDRS
+    capget.h
+  DEPENDS
+    libc.hdr.types.cap_user_data_t
+    libc.hdr.types.cap_user_header_t
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  capset
+  HDRS
+    capset.h
+  DEPENDS
+    libc.hdr.types.cap_user_data_t
+    libc.hdr.types.cap_user_header_t
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  swapoff
+  HDRS
+    swapoff.h
+  DEPENDS
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  swapon
+  HDRS
+    swapon.h
+  DEPENDS
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  syslog
+  HDRS
+    syslog.h
+  DEPENDS
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  tee
+  HDRS
+    tee.h
+  DEPENDS
+    libc.hdr.types.size_t
+    libc.hdr.types.ssize_t
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  unshare
+  HDRS
+    unshare.h
   DEPENDS
     libc.include.sys_syscall
     libc.src.__support.OSUtil.osutil

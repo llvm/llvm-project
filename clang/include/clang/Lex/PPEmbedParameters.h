@@ -87,6 +87,23 @@ struct LexEmbedParametersResult {
       return MaybeSuffixParam->Tokens.size();
     return 0;
   }
+
+  /// Returns the effective offset and size after applying limit and offset
+  /// parameters to a resource of size \p ResourceSize.
+  std::pair<size_t, size_t>
+  getEffectiveOffsetAndSize(size_t ResourceSize) const {
+    // The order is important between 'offset' and 'limit'; we want to offset
+    // first and then limit second; otherwise we may reduce the notional
+    // resource size to something too small to offset into.
+    size_t Offset = MaybeOffsetParam ? MaybeOffsetParam->Offset : 0;
+    if (Offset >= ResourceSize)
+      return {0, 0};
+    ResourceSize -= Offset;
+
+    if (MaybeLimitParam)
+      ResourceSize = std::min(ResourceSize, MaybeLimitParam->Limit);
+    return {Offset, ResourceSize};
+  }
 };
 } // end namespace clang
 

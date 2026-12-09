@@ -1089,7 +1089,7 @@ static const IntrinsicInterface genericIntrinsicFunction[]{
         KINDInt},
     {"__builtin_compiler_options", {}, DefaultChar},
     {"__builtin_compiler_version", {}, DefaultChar},
-    {"__builtin_fma", {{"f1", SameReal}, {"f2", SameReal}, {"f3", SameReal}},
+    {"__builtin_fma", {{"a", SameReal}, {"b", SameReal}, {"c", SameReal}},
         SameReal},
     {"__builtin_ieee_int",
         {{"a", AnyFloating}, {"round", IeeeRoundType}, DefaultingKIND},
@@ -2578,7 +2578,8 @@ std::optional<SpecificCall> IntrinsicInterface::Match(
       CHECK(sameArg);
       if (std::optional<DynamicType> aType{sameArg->GetType()}) {
         if (result.categorySet.test(aType->category())) {
-          if (const auto *sameChar{UnwrapExpr<Expr<SomeCharacter>>(*sameArg)}) {
+          if (const auto *sameChar{
+                  UnwrapExpr<Expr<Type<TypeCategory::Character>>>(*sameArg)}) {
             if (auto len{ToInt64(Fold(context, sameChar->LEN()))}) {
               resultType = DynamicType{aType->kind(), *len};
             } else {
@@ -2589,6 +2590,17 @@ std::optional<SpecificCall> IntrinsicInterface::Match(
           }
         } else {
           resultType = DynamicType{*category, aType->kind()};
+        }
+        if (name == "merge"s && resultType && resultType->IsPolymorphic() &&
+            !resultType->IsUnlimitedPolymorphic()) {
+          // The result of MERGE is polymorphic only if both TSOURCE and
+          // FSOURCE are polymorphic.
+          const ActualArgument *fsource{actualForDummy[1]};
+          std::optional<DynamicType> fType{
+              fsource ? fsource->GetType() : std::nullopt};
+          if (fType && !fType->IsPolymorphic()) {
+            resultType = DynamicType{resultType->GetDerivedTypeSpec()};
+          }
         }
       }
       break;
@@ -3600,7 +3612,8 @@ std::optional<SpecificCall> IntrinsicProcTable::Implementation::HandleC_Loc(
                     GetBuiltinDerivedType(builtinsScope_, "__builtin_c_ptr")}},
                 characteristics::DummyArguments{},
                 characteristics::Procedure::Attrs{
-                    characteristics::Procedure::Attr::Pure}}},
+                    characteristics::Procedure::Attr::Pure,
+                    characteristics::Procedure::Attr::Simple}}},
         {/*arguments*/}};
     if (expr &&
         !(IsObjectPointer(*expr) ||
@@ -3732,7 +3745,8 @@ std::optional<SpecificCall> IntrinsicProcTable::Implementation::HandleC_Devloc(
                   characteristics::DummyArguments{
                       characteristics::DummyArgument{"cptr"s, std::move(ddo)}},
                   characteristics::Procedure::Attrs{
-                      characteristics::Procedure::Attr::Pure}}},
+                      characteristics::Procedure::Attr::Pure,
+                      characteristics::Procedure::Attr::Simple}}},
           std::move(arguments)};
     }
   }
@@ -3764,7 +3778,7 @@ IntrinsicProcTable::Implementation::HandleEnumerationHuge(
   const semantics::Symbol &ordSym{*ordIter->second};
   StructureConstructor ctor{derived};
   ctor.Add(ordSym,
-      Expr<SomeType>{Expr<SomeInteger>{
+      Expr<SomeType>{Expr<Type<TypeCategory::Integer>>{
           MakeConstantExpr<Type<TypeCategory::Integer>>(4, count)}});
   // Build FunctionResult and DummyArguments
   DynamicType enumType{derived};
@@ -3773,10 +3787,11 @@ IntrinsicProcTable::Implementation::HandleEnumerationHuge(
   ddo.attrs.set(characteristics::DummyDataObject::Attr::OnlyIntrinsicInquiry);
   characteristics::Procedure::Attrs attrs;
   attrs.set(characteristics::Procedure::Attr::Pure);
+  attrs.set(characteristics::Procedure::Attr::Simple);
   // Replace arguments with the constant result
   arguments.clear();
-  arguments.emplace_back(
-      AsGenericExpr(Expr<SomeDerived>{Constant<SomeDerived>{std::move(ctor)}}));
+  arguments.emplace_back(AsGenericExpr(Expr<Type<TypeCategory::Derived>>{
+      Constant<Type<TypeCategory::Derived>>{std::move(ctor)}}));
   return SpecificCall{
       SpecificIntrinsic{"huge"s,
           characteristics::Procedure{characteristics::FunctionResult{enumType},
@@ -3829,6 +3844,7 @@ IntrinsicProcTable::Implementation::HandleEnumerationNext(
   ddoStat.attrs.set(characteristics::DummyDataObject::Attr::Optional);
   characteristics::Procedure::Attrs attrs;
   attrs.set(characteristics::Procedure::Attr::Pure);
+  attrs.set(characteristics::Procedure::Attr::Simple);
   attrs.set(characteristics::Procedure::Attr::Elemental);
   return SpecificCall{
       SpecificIntrinsic{"next"s,
@@ -3866,6 +3882,7 @@ IntrinsicProcTable::Implementation::HandleEnumerationPrevious(
   ddoStat.attrs.set(characteristics::DummyDataObject::Attr::Optional);
   characteristics::Procedure::Attrs attrs;
   attrs.set(characteristics::Procedure::Attr::Pure);
+  attrs.set(characteristics::Procedure::Attr::Simple);
   attrs.set(characteristics::Procedure::Attr::Elemental);
   return SpecificCall{
       SpecificIntrinsic{"previous"s,
@@ -3915,6 +3932,7 @@ IntrinsicProcTable::Implementation::HandleEnumerationInt(
   ddo.intent = common::Intent::In;
   characteristics::Procedure::Attrs attrs;
   attrs.set(characteristics::Procedure::Attr::Pure);
+  attrs.set(characteristics::Procedure::Attr::Simple);
   attrs.set(characteristics::Procedure::Attr::Elemental);
   characteristics::DummyArguments dummies;
   dummies.emplace_back("a"s, std::move(ddo));
@@ -3939,24 +3957,20 @@ static bool CheckForNonPositiveValues(FoldingContext &context,
   bool ok{true};
   if (arg.Rank() > 0) {
     if (const Expr<SomeType> *expr{arg.UnwrapExpr()}) {
-      if (const auto *intExpr{std::get_if<Expr<SomeInteger>>(&expr->u)}) {
-        Fortran::common::visit(
-            [&](const auto &kindExpr) {
-              using IntType = typename std::decay_t<decltype(kindExpr)>::Result;
-              if (const auto *constArray{
-                      UnwrapConstantValue<IntType>(kindExpr)}) {
-                for (std::size_t j{0}; j < constArray->size(); ++j) {
-                  auto arrayExpr{constArray->values().at(j)};
-                  if (arrayExpr.IsNegative() || arrayExpr.IsZero()) {
-                    ok = false;
-                    context.messages().Say(arg.sourceLocation(),
-                        "'%s=' argument for intrinsic '%s' must contain all positive values"_err_en_US,
-                        argName, procName);
-                  }
-                }
-              }
-            },
-            intExpr->u);
+      if (const auto *intExpr{
+              std::get_if<Expr<Type<TypeCategory::Integer>>>(&expr->u)}) {
+        if (const auto *constArray{
+                UnwrapConstantValue<Type<TypeCategory::Integer>>(*intExpr)}) {
+          for (std::size_t j{0}; j < constArray->size(); ++j) {
+            auto arrayExpr{constArray->values().at(j)};
+            if (arrayExpr.IsNegative() || arrayExpr.IsZero()) {
+              ok = false;
+              context.messages().Say(arg.sourceLocation(),
+                  "'%s=' argument for intrinsic '%s' must contain all positive values"_err_en_US,
+                  argName, procName);
+            }
+          }
+        }
       }
     }
   } else {
