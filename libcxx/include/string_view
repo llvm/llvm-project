@@ -279,7 +279,7 @@ _LIBCPP_CONSTEXPR inline size_t __char_traits_length_checked(const typename _Tra
 }
 
 template <class _CharT, class _Traits>
-class basic_string_view {
+class _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26 basic_string_view {
 public:
   // types
   using traits_type     = _Traits;

@@ -77,7 +77,7 @@ public:
 #  endif // _LIBCPP_HAS_EXPERIMENTAL_OPTIONAL_ITERATOR
 
 template <class _Tp>
-class optional<_Tp&> : public __optional_ref_iterator_base<_Tp&> {
+class _LIBCPP_STRUCTURAL_TYPE_SINCE_CXX26 optional<_Tp&> : public __optional_ref_iterator_base<_Tp&> {
 public:
   using value_type = _Tp;
   static_assert(!is_same_v<remove_cv_t<_Tp>, in_place_t>, "instantiation of optional with in_place_t is ill-formed");
