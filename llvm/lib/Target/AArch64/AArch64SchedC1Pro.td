@@ -141,6 +141,7 @@ def : ReadAdvance<ReadVMACAccum, 0>;
 //   Resource reciprocal throughput is demand divided by ProcResource width.
 // - For writes using several resources, occupancy may be lower than the
 //   individually rounded values to match the overall SWOG throughput.
+//   When one cycle per entry is sufficient, ReleaseAtCycles is omitted.
 // - Overall reciprocal throughput is the largest resource value and is at
 //   least 1 divided by IssueWidth (ordinary writes use one micro-op).
 //   Synthetic additional-result writes use zero and add no issue demand.
@@ -192,10 +193,8 @@ def C1ProWrite_1c_1CMEPERMS_T2 : SchedWriteRes<[C1ProUnitCMEPERMS]> {
 def C1ProWrite_1c_1L01 : SchedWriteRes<[C1ProUnitL01]> {
   let Latency = 1;
 }
-def C1ProWrite_1c_1L01_1CME_1d2rc : SchedWriteRes<[C1ProUnitL01,
-    C1ProUnitCME]> {
+def C1ProWrite_1c_1L01_1CME : SchedWriteRes<[C1ProUnitL01, C1ProUnitCME]> {
   let Latency = 1;
-  let ReleaseAtCycles = [1, 2];
 }
 def C1ProWrite_1c_1L01_1ID : SchedWriteRes<[C1ProUnitL01, C1ProUnitID]> {
   let Latency = 1;
@@ -204,10 +203,9 @@ def C1ProWrite_1c_1L01_1ID_U2 : SchedWriteRes<[C1ProUnitL01, C1ProUnitID]> {
   let Latency = 1;
   let NumMicroOps = 2;
 }
-def C1ProWrite_1c_1L01_1ID_1I_1d1d2rc : SchedWriteRes<[C1ProUnitL01,
-    C1ProUnitID, C1ProUnitI]> {
+def C1ProWrite_1c_1L01_1ID_1I : SchedWriteRes<[C1ProUnitL01, C1ProUnitID,
+    C1ProUnitI]> {
   let Latency = 1;
-  let ReleaseAtCycles = [1, 1, 2];
 }
 def C1ProWrite_1c_1M : SchedWriteRes<[C1ProUnitM]> {
   let Latency = 1;
@@ -280,23 +278,20 @@ def C1ProWrite_2c_1V0 : SchedWriteRes<[C1ProUnitV0]> {
 def C1ProWrite_2c_1V1 : SchedWriteRes<[C1ProUnitV1]> {
   let Latency = 2;
 }
-def C1ProWrite_2c_1I_1L01_1V_2d1d1rc : SchedWriteRes<[C1ProUnitI, C1ProUnitL01,
+def C1ProWrite_2c_1I_1L01_1V : SchedWriteRes<[C1ProUnitI, C1ProUnitL01,
     C1ProUnitV]> {
   let Latency = 2;
-  let ReleaseAtCycles = [2, 1, 1];
 }
-def C1ProWrite_2c_1L01_1I_1V_1d2d1rc : SchedWriteRes<[C1ProUnitL01, C1ProUnitI,
+def C1ProWrite_2c_1L01_1I_1V : SchedWriteRes<[C1ProUnitL01, C1ProUnitI,
     C1ProUnitV]> {
   let Latency = 2;
-  let ReleaseAtCycles = [1, 2, 1];
 }
 def C1ProWrite_2c_1L01_1V : SchedWriteRes<[C1ProUnitL01, C1ProUnitV]> {
   let Latency = 2;
 }
-def C1ProWrite_2c_1L01_1V_1I_1d1d2rc : SchedWriteRes<[C1ProUnitL01, C1ProUnitV,
+def C1ProWrite_2c_1L01_1V_1I : SchedWriteRes<[C1ProUnitL01, C1ProUnitV,
     C1ProUnitI]> {
   let Latency = 2;
-  let ReleaseAtCycles = [1, 1, 2];
 }
 def C1ProWrite_2c_1M : SchedWriteRes<[C1ProUnitM]> {
   let Latency = 2;
@@ -340,10 +335,9 @@ def C1ProWrite_3c_1M0 : SchedWriteRes<[C1ProUnitM0]> {
 def C1ProWrite_3c_1V1 : SchedWriteRes<[C1ProUnitV1]> {
   let Latency = 3;
 }
-def C1ProWrite_3c_1L01_1V_1I_1d1d2rc : SchedWriteRes<[C1ProUnitL01, C1ProUnitV,
+def C1ProWrite_3c_1L01_1V_1I : SchedWriteRes<[C1ProUnitL01, C1ProUnitV,
     C1ProUnitI]> {
   let Latency = 3;
-  let ReleaseAtCycles = [1, 1, 2];
 }
 def C1ProWrite_3c_1M : SchedWriteRes<[C1ProUnitM]> {
   let Latency = 3;
@@ -432,15 +426,13 @@ def C1ProWrite_4c_1CMEVXALU_2rc_Fwd3 : SchedWriteRes<[C1ProUnitCMEVXALU]> {
   let Latency = 4;
   let ReleaseAtCycles = [2];
 }
-def C1ProWrite_4c_1CMEVXALU_1CMEPERMF_2d1rc : SchedWriteRes<[C1ProUnitCMEVXALU,
+def C1ProWrite_4c_1CMEVXALU_1CMEPERMF : SchedWriteRes<[C1ProUnitCMEVXALU,
     C1ProUnitCMEPERMF]> {
   let Latency = 4;
-  let ReleaseAtCycles = [2, 1];
 }
-def C1ProWrite_4c_1CMEVXALU_1CMEPERMS_2d1rc : SchedWriteRes<[C1ProUnitCMEVXALU,
+def C1ProWrite_4c_1CMEVXALU_1CMEPERMS : SchedWriteRes<[C1ProUnitCMEVXALU,
     C1ProUnitCMEPERMS]> {
   let Latency = 4;
-  let ReleaseAtCycles = [2, 1];
 }
 def C1ProWrite_4c_1V_2rc : SchedWriteRes<[C1ProUnitV]> {
   let Latency = 4;
@@ -514,9 +506,8 @@ def C1ProWrite_5c_1CMEVXALU_2rc : SchedWriteRes<[C1ProUnitCMEVXALU]> {
   let Latency = 5;
   let ReleaseAtCycles = [2];
 }
-def C1ProWrite_5c_1M0_1V_1d2rc : SchedWriteRes<[C1ProUnitM0, C1ProUnitV]> {
+def C1ProWrite_5c_1M0_1V : SchedWriteRes<[C1ProUnitM0, C1ProUnitV]> {
   let Latency = 5;
-  let ReleaseAtCycles = [1, 2];
 }
 def C1ProWrite_5c_1V_1V1 : SchedWriteRes<[C1ProUnitV, C1ProUnitV1]> {
   let Latency = 5;
@@ -621,15 +612,13 @@ def C1ProWrite_7c_1L_4rc : SchedWriteRes<[C1ProUnitL]> {
 def C1ProWrite_7c_1CMELD : SchedWriteRes<[C1ProUnitCMELD]> {
   let Latency = 7;
 }
-def C1ProWrite_7c_1CMEVXALU_1CMEPERMS_2d1rc : SchedWriteRes<[C1ProUnitCMEVXALU,
+def C1ProWrite_7c_1CMEVXALU_1CMEPERMS : SchedWriteRes<[C1ProUnitCMEVXALU,
     C1ProUnitCMEPERMS]> {
   let Latency = 7;
-  let ReleaseAtCycles = [2, 1];
 }
-def C1ProWrite_7c_1M_1M0_1V_1d1d2rc : SchedWriteRes<[C1ProUnitM, C1ProUnitM0,
+def C1ProWrite_7c_1M_1M0_1V : SchedWriteRes<[C1ProUnitM, C1ProUnitM0,
     C1ProUnitV]> {
   let Latency = 7;
-  let ReleaseAtCycles = [1, 1, 2];
 }
 def C1ProWrite_7c_1V_1V1 : SchedWriteRes<[C1ProUnitV, C1ProUnitV1]> {
   let Latency = 7;
@@ -685,23 +674,20 @@ def C1ProWrite_8c_1CMEVXALU_2rc : SchedWriteRes<[C1ProUnitCMEVXALU]> {
   let Latency = 8;
   let ReleaseAtCycles = [2];
 }
-def C1ProWrite_8c_1CMEVXALU_1CMEPERMF_2d1rc : SchedWriteRes<[C1ProUnitCMEVXALU,
+def C1ProWrite_8c_1CMEVXALU_1CMEPERMF : SchedWriteRes<[C1ProUnitCMEVXALU,
     C1ProUnitCMEPERMF]> {
   let Latency = 8;
-  let ReleaseAtCycles = [2, 1];
 }
-def C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc : SchedWriteRes<[C1ProUnitCMEVXALU,
+def C1ProWrite_8c_1CMEVXALU_1CMEPERMS : SchedWriteRes<[C1ProUnitCMEVXALU,
     C1ProUnitCMEPERMS]> {
   let Latency = 8;
-  let ReleaseAtCycles = [2, 1];
 }
 def C1ProWrite_8c_1CMEVXMUL_2rc : SchedWriteRes<[C1ProUnitCMEVXMUL]> {
   let Latency = 8;
   let ReleaseAtCycles = [2];
 }
-def C1ProWrite_8c_1M0_1V_1d2rc : SchedWriteRes<[C1ProUnitM0, C1ProUnitV]> {
+def C1ProWrite_8c_1M0_1V : SchedWriteRes<[C1ProUnitM0, C1ProUnitV]> {
   let Latency = 8;
-  let ReleaseAtCycles = [1, 2];
 }
 def C1ProWrite_8c_1L_1V_2d1rc : SchedWriteRes<[C1ProUnitL, C1ProUnitV]> {
   let Latency = 8;
@@ -993,11 +979,11 @@ def C1ProWriteVariant_SMSUBLrrr : SchedWriteVariant<[
   SchedVar<NoSchedPred, [C1ProWrite_2c_1M0_Fwd1_2]>
 ]>;
 def C1ProWriteVariant_STRQroW : SchedWriteVariant<[
-  SchedVar<C1ProIsImm4Eq1Pred, [C1ProWrite_2c_1I_1L01_1V_2d1d1rc]>,
+  SchedVar<C1ProIsImm4Eq1Pred, [C1ProWrite_2c_1I_1L01_1V]>,
   SchedVar<NoSchedPred, [C1ProWrite_2c_1L01_1V]>
 ]>;
 def C1ProWriteVariant_STRQroX : SchedWriteVariant<[
-  SchedVar<C1ProIsImm4Eq1Pred, [C1ProWrite_2c_1I_1L01_1V_2d1d1rc]>,
+  SchedVar<C1ProIsImm4Eq1Pred, [C1ProWrite_2c_1I_1L01_1V]>,
   SchedVar<NoSchedPred, [C1ProWrite_2c_1L01_1V]>
 ]>;
 def C1ProWriteVariant_SUBSWrs : SchedWriteVariant<[
@@ -1310,11 +1296,11 @@ def : InstRW<[C1ProWrite_4c_1I_1L_2rc], (instrs LDPSWpost, LDPSWpre)>;
 // 2.9 Store instructions / 2-8 AArch64 Store instructions
 
 // Store register, immed post-index
-def : InstRW<[C1ProWrite_1c_1L01_1ID_1I_1d1d2rc], (instregex
+def : InstRW<[C1ProWrite_1c_1L01_1ID_1I], (instregex
     "^STR(BBpost|HHpost|(W|X)post)$")>;
 
 // Store register, immed pre-index
-def : InstRW<[C1ProWrite_1c_1L01_1ID_1I_1d1d2rc], (instregex
+def : InstRW<[C1ProWrite_1c_1L01_1ID_1I], (instregex
     "^STR(BBpre|HHpre|(W|X)pre)$")>;
 
 // Store register, immed unprivileged
@@ -1329,10 +1315,10 @@ def : InstRW<[C1ProWrite_1c_1L01_1ID], (instregex
 def : InstRW<[C1ProWrite_1c_1L01_1ID], (instrs STNPWi, STNPXi, STPWi)>;
 
 // Store pair, immed post-index
-def : InstRW<[C1ProWrite_1c_1L01_1ID_1I_1d1d2rc], (instrs STPWpost, STPXpost)>;
+def : InstRW<[C1ProWrite_1c_1L01_1ID_1I], (instrs STPWpost, STPXpost)>;
 
 // Store pair, immed pre-index
-def : InstRW<[C1ProWrite_1c_1L01_1ID_1I_1d1d2rc], (instrs STPWpre, STPXpre)>;
+def : InstRW<[C1ProWrite_1c_1L01_1ID_1I], (instrs STPWpre, STPXpre)>;
 
 // -----------------------------------------------------------------------------
 // 2.10 Tag Load Instructions / 2-9 AArch64 Tag load instructions
@@ -1347,32 +1333,29 @@ def : InstRW<[C1ProWrite_4c_1L], (instrs LDGM)>;
 // 2.11 Tag Store instructions / 2-10 AArch64 Tag store instructions
 
 // Store allocation tags to one or two granules, post-index
-def : InstRW<[C1ProWrite_1c_1L01_1ID_1I_1d1d2rc], (instrs ST2GPostIndex,
-    STGPostIndex)>;
+def : InstRW<[C1ProWrite_1c_1L01_1ID_1I], (instrs ST2GPostIndex, STGPostIndex)>;
 
 // Store allocation tags to one or two granules, pre-index
-def : InstRW<[C1ProWrite_1c_1L01_1ID_1I_1d1d2rc], (instrs ST2GPreIndex,
-    STGPreIndex)>;
+def : InstRW<[C1ProWrite_1c_1L01_1ID_1I], (instrs ST2GPreIndex, STGPreIndex)>;
 
 // Store allocation tags to one or two granules, signed oﬀset
 def : InstRW<[C1ProWrite_1c_1L01_1ID], (instrs ST2Gi, STGi)>;
 
 // Store allocation tag to one or two granules, zeroing, post-index
-def : InstRW<[C1ProWrite_1c_1L01_1ID_1I_1d1d2rc], (instrs STZ2GPostIndex,
+def : InstRW<[C1ProWrite_1c_1L01_1ID_1I], (instrs STZ2GPostIndex,
     STZGPostIndex)>;
 
 // Store Allocation Tag to one or two granules, zeroing, pre-index
-def : InstRW<[C1ProWrite_1c_1L01_1ID_1I_1d1d2rc], (instrs STZ2GPreIndex,
-    STZGPreIndex)>;
+def : InstRW<[C1ProWrite_1c_1L01_1ID_1I], (instrs STZ2GPreIndex, STZGPreIndex)>;
 
 // Store allocation tag to two granules, zeroing, signed oﬀset
 def : InstRW<[C1ProWrite_1c_1L01_1ID], (instrs STZ2Gi, STZGi)>;
 
 // Store allocation tag and reg pair to memory, post-Index
-def : InstRW<[C1ProWrite_1c_1L01_1ID_1I_1d1d2rc], (instrs STGPpost)>;
+def : InstRW<[C1ProWrite_1c_1L01_1ID_1I], (instrs STGPpost)>;
 
 // Store allocation tag and reg pair to memory, pre-Index
-def : InstRW<[C1ProWrite_1c_1L01_1ID_1I_1d1d2rc], (instrs STGPpre)>;
+def : InstRW<[C1ProWrite_1c_1L01_1ID_1I], (instrs STGPpre)>;
 
 // Store allocation tag and reg pair to memory, signed oﬀset
 def : InstRW<[C1ProWrite_1c_1L01_1ID], (instrs STGPi)>;
@@ -1457,11 +1440,11 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_3c_1M
     "^FMOV(W(H|S)r|X(D|H)r)$")>;
 
 // FP transfer, from gen to high half of vec reg
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_5c_1M0_1V_1d2rc>], (instrs
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_5c_1M0_1V>], (instrs
     FMOVXDHighr)>;
 
 // FP transfer, from vec to gen reg
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc, C1ProWrite_3c_1V_1S>], (instregex
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMS, C1ProWrite_3c_1V_1S>], (instregex
     "^FMOV(DX(Highr|r)|H(W|X)r|SWr)$")>;
 
 // -----------------------------------------------------------------------------
@@ -1522,18 +1505,18 @@ def : InstRW<[C1ProWrite_2c_1L01_1V], (instregex
 def : InstRW<[C1ProWrite_2c_1L01_1V], (instrs STURQi)>;
 
 // Store vector reg, immed post-index, B/H/S/D-form
-def : InstRW<[C1ProWrite_2c_1L01_1V_1I_1d1d2rc], (instregex
+def : InstRW<[C1ProWrite_2c_1L01_1V_1I], (instregex
     "^STR(B|D|H|S)post$")>;
 
 // Store vector reg, immed post-index, Q-form
-def : InstRW<[C1ProWrite_2c_1L01_1V_1I_1d1d2rc], (instrs STRQpost)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V_1I], (instrs STRQpost)>;
 
 // Store vector reg, immed pre-index, B/H/S/D-form
-def : InstRW<[C1ProWrite_3c_1L01_1V_1I_1d1d2rc], (instregex
+def : InstRW<[C1ProWrite_3c_1L01_1V_1I], (instregex
     "^STR(B|D|H|S)pre$")>;
 
 // Store vector reg, immed pre-index, Q-form
-def : InstRW<[C1ProWrite_2c_1L01_1V_1I_1d1d2rc], (instrs STRQpre)>;
+def : InstRW<[C1ProWrite_2c_1L01_1V_1I], (instrs STRQpre)>;
 
 // Store vector reg, unsigned immed, B/H/S/D-form
 def : InstRW<[C1ProWrite_2c_1L01_1V], (instregex
@@ -1567,22 +1550,22 @@ def : InstRW<[C1ProWrite_2c_1L01_1V], (instrs STNPDi, STPDi)>;
 def : InstRW<[C1ProWrite_2c_1L01_1V], (instrs STNPQi, STPQi)>;
 
 // Store vector pair, immed post-index, S-form
-def : InstRW<[C1ProWrite_2c_1I_1L01_1V_2d1d1rc], (instrs STPSpost)>;
+def : InstRW<[C1ProWrite_2c_1I_1L01_1V], (instrs STPSpost)>;
 
 // Store vector pair, immed post-index, D-form
-def : InstRW<[C1ProWrite_2c_1I_1L01_1V_2d1d1rc], (instrs STPDpost)>;
+def : InstRW<[C1ProWrite_2c_1I_1L01_1V], (instrs STPDpost)>;
 
 // Store vector pair, immed post-index, Q-form
-def : InstRW<[C1ProWrite_2c_1I_1L01_1V_2d1d1rc], (instrs STPQpost)>;
+def : InstRW<[C1ProWrite_2c_1I_1L01_1V], (instrs STPQpost)>;
 
 // Store vector pair, immed pre-index, S-form
-def : InstRW<[C1ProWrite_2c_1I_1L01_1V_2d1d1rc], (instrs STPSpre)>;
+def : InstRW<[C1ProWrite_2c_1I_1L01_1V], (instrs STPSpre)>;
 
 // Store vector pair, immed pre-index, D-form
-def : InstRW<[C1ProWrite_2c_1I_1L01_1V_2d1d1rc], (instrs STPDpre)>;
+def : InstRW<[C1ProWrite_2c_1I_1L01_1V], (instrs STPDpre)>;
 
 // Store vector pair, immed pre-index, Q-form
-def : InstRW<[C1ProWrite_2c_1I_1L01_1V_2d1d1rc], (instrs STPQpre)>;
+def : InstRW<[C1ProWrite_2c_1I_1L01_1V], (instrs STPQpre)>;
 
 // -----------------------------------------------------------------------------
 // 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer instructions
@@ -1940,13 +1923,13 @@ def : InstRW<[C1ProWrite_6c_1V_3rc], (instrs TBXv16i8Three, TBXv8i8Three)>;
 def : InstRW<[C1ProWrite_6c_1V_4rc], (instrs TBXv16i8Four, TBXv8i8Four)>;
 
 // ASIMD transfer, element to gen reg
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc, C1ProWrite_3c_1V_1S>], (instregex
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMS, C1ProWrite_3c_1V_1S>], (instregex
     "^SMOVvi(16to(32(_idx0)?|64(_idx0)?)|32to64(_idx0)?)$",
     "^SMOVvi8to(32(_idx0)?|64(_idx0)?)$",
     "^UMOVvi(16(_idx0)?|32(_idx0)?|64_idx0|8(_idx0)?)$")>;
 
 // ASIMD transfer, gen reg to element
-def : InstRW<[C1ProWrite_5c_1M0_1V_1d2rc], (instregex
+def : InstRW<[C1ProWrite_5c_1M0_1V], (instregex
     "^INSvi(16gpr|32gpr|64gpr|8gpr)$")>;
 
 // -----------------------------------------------------------------------------
@@ -2285,7 +2268,7 @@ def : InstRW<[C1ProWrite_2c_1M], (instregex
     "^(UQDECP|UQINCP)_(W|X)P_(B|D|H|S)$")>;
 
 // Predicate counting vector, active predicate
-def : InstRW<[C1ProWrite_7c_1M_1M0_1V_1d1d2rc], (instregex
+def : InstRW<[C1ProWrite_7c_1M_1M0_1V], (instregex
     "^(DECP|INCP|SQDECP|SQINCP|UQDECP|UQINCP)_ZP_(D|H|S)$")>;
 
 // Predicate logical
@@ -2685,7 +2668,7 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V
     CMLA_ZZZ_D)>;
 
 // Conditional extract operations, scalar form
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEPERMF_1CMEVX0ALU_2rc, C1ProWrite_8c_1M0_1V_1d2rc>], (instregex
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEPERMF_1CMEVX0ALU_2rc, C1ProWrite_8c_1M0_1V>], (instregex
     "^CLAST(A|B)_RPZ_(B|D|H|S)$")>;
 
 // Conditional extract operations, SIMD&FP scalar and vector forms
@@ -2706,7 +2689,7 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_6c_1V
     "^(S|U)CVTF_ZPmZ_HtoH(_UNDEF)?$")>;
 
 // Copy, scalar
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEPERMF_1CMEPERMS, C1ProWrite_5c_1M0_1V_1d2rc>], (instregex
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEPERMF_1CMEPERMS, C1ProWrite_5c_1M0_1V>], (instregex
     "^CPY_ZPmR_(B|D|H|S)$")>;
 
 // Copy, scalar SIMD&FP or imm
@@ -2759,7 +2742,7 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMF_T1, C1ProWrite_2c
     "^LAST(A|B)_VPZ_(B|D|H|S)$")>;
 
 // Extract/insert operation scalar
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMF_2d1rc, C1ProWrite_5c_1V>], (instregex
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMF, C1ProWrite_5c_1V>], (instregex
     "^LAST(A|B)_RPZ_(B|D|H|S)$")>;
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T1, C1ProWrite_5c_1V>], (instregex
     "^INSR_ZR_(B|D|H|S)$")>;
@@ -2774,9 +2757,9 @@ def : InstRW<[C1ProWrite_2c_1V], (instregex
 
 // Horizontal operations, B, H, S form, scalar, immediate operands)/ scalar
 // operands only / immediate, scalar operands
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU_1CMEPERMF_2d1rc, C1ProWrite_5c_1M0_1V_1d2rc>], (instregex
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU_1CMEPERMF, C1ProWrite_5c_1M0_1V>], (instregex
     "^INDEX_(IR|RI)_(B|H|S)$")>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEVX0ALU_1CMEPERMS_1CMEVXALU_2d2d3rc, C1ProWrite_5c_1M0_1V_1d2rc>], (instregex
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEVX0ALU_1CMEPERMS_1CMEVXALU_2d2d3rc, C1ProWrite_5c_1M0_1V>], (instregex
     "^INDEX_RR_(B|H|S)$")>;
 
 // Horizontal operations, D form, immediate operands only
@@ -2784,9 +2767,9 @@ def : InstRW<[C1ProWrite_2c_1V], (instrs INDEX_II_D)>;
 
 // Horizontal operations, D form, scalar, immediate operands)/ scalar operands
 // only / immediate, scalar operands
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU_1CMEPERMF_2d1rc, C1ProWrite_5c_1M0_1V_1d2rc>], (instrs
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU_1CMEPERMF, C1ProWrite_5c_1M0_1V>], (instrs
     INDEX_IR_D, INDEX_RI_D)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEVX0ALU_1CMEPERMS_1CMEVXALU_2d2d3rc, C1ProWrite_5c_1M0_1V_1d2rc>], (instrs
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_12c_1CMEVX0ALU_1CMEPERMS_1CMEVXALU_2d2d3rc, C1ProWrite_5c_1M0_1V>], (instrs
     INDEX_RR_D)>;
 
 // Logical
@@ -3056,7 +3039,7 @@ def : InstRW<[C1ProWrite_7c_1L_4rc], (instregex
 // instructions when not in Streaming SVE mode
 
 // Store from predicate reg
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_1c_1L01_1CME_1d2rc, C1ProWrite_1c_1L01>], (instrs
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_1c_1L01_1CME, C1ProWrite_1c_1L01>], (instrs
     STR_PXI)>;
 
 // Store from vector reg
@@ -3071,9 +3054,9 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST_2rc, C1ProWrite_2c_1
     "^ST1(B|D|H|W)_4Z_IMM$")>;
 
 // Contiguous store, scalar + scalar
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST, C1ProWrite_2c_1L01_1I_1V_1d2d1rc>], (instrs
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST, C1ProWrite_2c_1L01_1I_1V>], (instrs
     ST1H_2Z)>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST_2rc, C1ProWrite_2c_1L01_1I_1V_1d2d1rc>], (instrs
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST_2rc, C1ProWrite_2c_1L01_1I_1V>], (instrs
     ST1H_4Z)>;
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST, C1ProWrite_2c_1L01_1V>], (instregex
     "^ST1(B|D|W)_2Z$")>;
@@ -3081,7 +3064,7 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_2c_1CMEST_2rc, C1ProWrite_2c_1
     "^ST1(B|D|W)_4Z$")>;
 
 // Contiguous store, scalar + scalar
-def : InstRW<[C1ProWrite_2c_1L01_1I_1V_1d2d1rc], (instrs ST1H, ST1H_D, ST1H_S)>;
+def : InstRW<[C1ProWrite_2c_1L01_1I_1V], (instrs ST1H, ST1H_D, ST1H_S)>;
 def : InstRW<[C1ProWrite_2c_1L01_1V], (instregex
     "^ST1(B(_(D|H|S))?|D|W(_D)?)$")>;
 
@@ -3267,7 +3250,7 @@ def : InstRW<[C1ProWrite_3c_1V], (instregex
     "^(SDOT|UDOT)_VG(2_M2Z2Z_(B|H)toS(_PSEUDO)?|4_M4Z4Z_(B|H)toS(_PSEUDO)?)$")>;
 
 // Signed or unsigned saturating (unsigned) extract narrow and interleave
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc, C1ProWrite_2c_1V>], (instregex
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMS, C1ProWrite_2c_1V>], (instregex
     "^(SQCVTN|SQCVTUN|UQCVTN)_Z4Z_(DtoH|StoB)$")>;
 
 // Signed or unsigned saturating (unsigned) extract narrow and interleave
@@ -3276,7 +3259,7 @@ def : InstRW<[C1ProWrite_2c_1V], (instregex
 
 // Signed saturating rounding shift right (unsigned) narrow by immediate and
 // interleave
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc, C1ProWrite_6c_1V1>], (instregex
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMS, C1ProWrite_6c_1V1>], (instregex
     "^SQRSHR(N|UN)_VG4_Z4ZI_(B|H)$")>;
 
 // Signed saturating rounding shift right (unsigned) narrow by immediate and
@@ -3285,7 +3268,7 @@ def : InstRW<[C1ProWrite_6c_1V1], (instregex
     "^SQRSHR(N|UN)_Z2ZI_StoH$")>;
 
 // Unsigned saturating rounding shift right narrow by immediate and interleave
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc, C1ProWrite_4c_1V1>], (instregex
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_1CMEPERMS, C1ProWrite_4c_1V1>], (instregex
     "^UQRSHRN_VG4_Z4ZI_(B|H)$")>;
 
 // Unsigned saturating rounding shift right narrow by immediate and interleave
@@ -3562,19 +3545,18 @@ def : InstRW<[C1ProWrite_2c_1CMEMML0_2rc], (instregex
     "^(S|U)MOPS_MPPZZ_S(_PSEUDO)?$")>;
 
 // Multi-vector saturating extract narrow, 2-reg.
-def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc], (instregex
+def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS], (instregex
     "^(S|U)QCVT_Z2Z_StoH$")>;
 
 // Multi-vector saturating extract narrow, 4-reg.
-def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc], (instregex
+def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS], (instregex
     "^(S|U)QCVT_Z4Z_(DtoH|StoB)$")>;
 
 // Multi-vector signed saturating unsigned extract narrow, 2-reg.
-def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc], (instrs
-    SQCVTU_Z2Z_StoH)>;
+def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS], (instrs SQCVTU_Z2Z_StoH)>;
 
 // Multi-vector signed saturating unsigned extract narrow, 4-reg.
-def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc], (instregex
+def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS], (instregex
     "^SQCVTU_Z4Z_(DtoH|StoB)$")>;
 
 // Multi-vector signed saturating doubling multiply high by vector, 2-reg.
@@ -3598,17 +3580,16 @@ def : InstRW<[C1ProWrite_4c_1CMEVXALU_2rc_T1], (instregex
     "^(S|U)QRSHR_VG2_Z2ZI_H$")>;
 
 // Multi-vector saturating rounding shift right narrow by immediate, 4-reg.
-def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc], (instregex
+def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS], (instregex
     "^(S|U)QRSHR_VG4_Z4ZI_(B|H)$")>;
 
 // Multi-vector signed saturating rounding shift right unsigned narrow by
 // immediate, 2-reg.
-def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc], (instrs
-    SQRSHRU_VG2_Z2ZI_H)>;
+def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS], (instrs SQRSHRU_VG2_Z2ZI_H)>;
 
 // Multi-vector signed saturating rounding shift right unsigned narrow by
 // immediate, 4-reg.
-def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS_2d1rc], (instregex
+def : InstRW<[C1ProWrite_8c_1CMEVXALU_1CMEPERMS], (instregex
     "^SQRSHRU_VG4_Z4ZI_(B|H)$")>;
 
 // Multi-vector signed rounding shift left by vector, 2-reg.
@@ -3788,8 +3769,7 @@ def : InstRW<[C1ProWrite_4c_1CMEVXALU_2rc_T5p6], (instrs FCVT_Z2Z_StoH)>;
 
 // Multi-vector floating-point convert from single-precision to interleaved
 // half-precision.
-def : InstRW<[C1ProWrite_4c_1CMEVXALU_1CMEPERMS_2d1rc], (instrs
-    FCVTN_Z2Z_StoH)>;
+def : InstRW<[C1ProWrite_4c_1CMEVXALU_1CMEPERMS], (instrs FCVTN_Z2Z_StoH)>;
 
 // Multi-vector floating-point convert to integer, rounding toward zero, 2-reg.
 def : InstRW<[C1ProWrite_4c_1CMEVXALU_2rc_T1], (instregex
@@ -3917,8 +3897,7 @@ def : InstRW<[C1ProWrite_11c_1CMEVXALU_2rc], (instrs BFCVT_Z2Z_StoH)>;
 
 // Multi-vector floating-point convert from single-precision to interleaved
 // BFloat16 format.
-def : InstRW<[C1ProWrite_7c_1CMEVXALU_1CMEPERMS_2d1rc], (instrs
-    BFCVTN_Z2Z_StoH)>;
+def : InstRW<[C1ProWrite_7c_1CMEVXALU_1CMEPERMS], (instrs BFCVTN_Z2Z_StoH)>;
 
 // Multi-vector BFloat16 floating-point dot-product by indexed element, 2-reg.
 def : InstRW<[C1ProWrite_4c_1CMEMML0], (instregex
@@ -4285,8 +4264,7 @@ def : InstRW<[C1ProWrite_4c_1CMEMML0_2rc], (instrs BFADD_VG4_M4Z_H,
 // timing.
 // Timing source: Estimate using the existing LLVM C1 Ultra CME schedule
 // (C1UWrite_4c_1CMEVXALU_1CMEPERMF_1d1rc).
-def : InstRW<[C1ProWrite_4c_1CMEVXALU_1CMEPERMF_2d1rc], (instrs
-    FCVTNB_Z2Z_StoB)>;
+def : InstRW<[C1ProWrite_4c_1CMEVXALU_1CMEPERMF], (instrs FCVTNB_Z2Z_StoB)>;
 
 // The optional forms in the shared streaming SME test have no C1 Pro guide
 // timing.
