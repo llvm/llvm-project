@@ -3652,9 +3652,10 @@ bool SIInsertWaitcnts::run() {
   }
 
   SmemAccessCounter = getCounterFromEvent(HWEvents::SMEM_ACCESS);
-  for (AMDGPU::InstCounterType T : AMDGPU::inst_counter_types(MaxCounter))
+  for (AMDGPU::InstCounterType T : AMDGPU::inst_counter_types(MaxCounter)) {
     if (getWaitCounter(T) != T)
       SharedTimelines[getWaitCounter(T)].push_back(T);
+  }
 
   bool Modified = false;
 
