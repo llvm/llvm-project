@@ -571,6 +571,9 @@ private:
   SDValue combineConcatVectorsBeforeLegal(SDValue Op, DAGCombinerInfo & DCI)
       const;
   SDValue expandVecReduceAdd(SDNode *N, SelectionDAG &DAG) const;
+  /// Match VECREDUCE_ADD of (add (ext v4i16 A), (ext v4i16 B)) and select the
+  /// scalar-SIMD vraddh / vradduh instruction (full 4-halfword reduce add).
+  SDValue matchScalarVReduceAddHalf(SDNode *N, SelectionDAG &DAG) const;
   SDValue createExtendingPartialReduceMLA(
       unsigned Opcode, EVT AccEltType, unsigned AccNumElements, EVT InputType,
       const SDValue &A, const SDValue &B, unsigned &RemainingReductionRatio,
