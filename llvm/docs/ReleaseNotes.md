@@ -466,6 +466,12 @@ Makes programs 10x faster by doing Special New Thing.
 * On 32-bit Arm, a trap now follows a noreturn call that would otherwise end
   a function or funclet, so the unwinder finds the right frame.
 
+* Added support for generating CodeView `LF_ALIAS` debug info records for 
+  typedefs which are otherwise transparent. This is disabled by default as not 
+  all debuggers support this yet. It can be enabled with the 
+  `"CodeViewAliasRecords"` module flag or by setting the debugger tuning to 
+  LLDB.
+
 ### Changes to the X86 Backend
 
 * Added assembler and code generation support for the `AVX10_V2_AUX`
