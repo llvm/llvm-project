@@ -194,6 +194,7 @@ MODULE_PASS("verify", VerifierPass())
 MODULE_PASS("view-callgraph", CallGraphViewerPass())
 MODULE_PASS("wholeprogramdevirt", WholeProgramDevirtPass())
 MODULE_PASS("windows-secure-hot-patching", WindowsSecureHotPatchingPass())
+MODULE_PASS("bsan", BorrowSanitizerPass())
 #undef MODULE_PASS
 
 #ifndef MODULE_PASS_WITH_PARAMS
