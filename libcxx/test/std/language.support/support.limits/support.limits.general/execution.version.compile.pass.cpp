@@ -68,7 +68,7 @@
 #    error "__cpp_lib_counting_scope should not be defined before c++26"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
 #    ifndef __cpp_lib_execution
 #      error "__cpp_lib_execution should be defined in c++17"
 #    endif
@@ -77,7 +77,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_execution
-#      error "__cpp_lib_execution should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_execution should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
 #    endif
 #  endif
 
@@ -99,7 +99,7 @@
 #    error "__cpp_lib_counting_scope should not be defined before c++26"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
 #    ifndef __cpp_lib_execution
 #      error "__cpp_lib_execution should be defined in c++20"
 #    endif
@@ -108,7 +108,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_execution
-#      error "__cpp_lib_execution should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_execution should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
 #    endif
 #  endif
 
@@ -130,7 +130,7 @@
 #    error "__cpp_lib_counting_scope should not be defined before c++26"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
 #    ifndef __cpp_lib_execution
 #      error "__cpp_lib_execution should be defined in c++23"
 #    endif
@@ -139,7 +139,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_execution
-#      error "__cpp_lib_execution should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_execution should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
 #    endif
 #  endif
 
@@ -170,7 +170,7 @@
 #    endif
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
 #    ifndef __cpp_lib_execution
 #      error "__cpp_lib_execution should be defined in c++26"
 #    endif
@@ -179,7 +179,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_execution
-#      error "__cpp_lib_execution should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_execution should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
 #    endif
 #  endif
 
@@ -237,7 +237,7 @@
 #    endif
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL
 #    ifndef __cpp_lib_execution
 #      error "__cpp_lib_execution should be defined in c++29"
 #    endif
@@ -246,7 +246,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_execution
-#      error "__cpp_lib_execution should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_execution should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL' is not met!"
 #    endif
 #  endif
 

@@ -124,10 +124,6 @@ public:
   // Return whether the target has an explicit NOP encoding.
   bool hasNOP() const;
 
-  // Return the non-pre/post incrementing version of 'Opc'. Return 0
-  // if there is not such an opcode.
-  virtual unsigned getUnindexedOpcode(unsigned Opc) const = 0;
-
   const ARMBaseRegisterInfo &getRegisterInfo() const {
     return static_cast<const ARMBaseRegisterInfo &>(
         TargetInstrInfo::getRegisterInfo());

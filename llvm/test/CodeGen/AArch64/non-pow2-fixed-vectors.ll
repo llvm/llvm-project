@@ -72,27 +72,27 @@ define <6 x i32> @v6i32_cc(<6 x i32> %c.val, ptr %in, ptr %out, i64 %n) {
 ; CHECK-LABEL: v6i32_cc:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    fmov s0, w0
-; CHECK-NEXT:    fmov s2, w4
+; CHECK-NEXT:    fmov s3, w4
 ; CHECK-NEXT:    ldr x8, [sp]
 ; CHECK-NEXT:    movi v1.2d, #0000000000000000
-; CHECK-NEXT:    movi v3.2d, #0000000000000000
+; CHECK-NEXT:    movi v2.2d, #0000000000000000
 ; CHECK-NEXT:    mov v0.s[1], w1
-; CHECK-NEXT:    mov v2.s[1], w5
+; CHECK-NEXT:    mov v3.s[1], w5
 ; CHECK-NEXT:    mov v0.s[2], w2
 ; CHECK-NEXT:    mov v0.s[3], w3
 ; CHECK-NEXT:  .LBB2_1: // %loop
 ; CHECK-NEXT:    // =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    add v1.4s, v1.4s, v0.4s
-; CHECK-NEXT:    add v3.4s, v3.4s, v2.4s
+; CHECK-NEXT:    add v2.4s, v2.4s, v3.4s
 ; CHECK-NEXT:    subs x8, x8, #1
 ; CHECK-NEXT:    b.ne .LBB2_1
 ; CHECK-NEXT:  // %bb.2: // %exit
 ; CHECK-NEXT:    mov w1, v1.s[1]
 ; CHECK-NEXT:    mov w2, v1.s[2]
 ; CHECK-NEXT:    mov w3, v1.s[3]
-; CHECK-NEXT:    mov w5, v3.s[1]
+; CHECK-NEXT:    mov w5, v2.s[1]
 ; CHECK-NEXT:    fmov w0, s1
-; CHECK-NEXT:    fmov w4, s3
+; CHECK-NEXT:    fmov w4, s2
 ; CHECK-NEXT:    ret
 entry:
   br label %loop
@@ -149,20 +149,20 @@ define void @v6i64_internal(ptr %c, ptr %in, ptr %out, i64 %n) {
 ; CHECK-LABEL: v6i64_internal:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    movi v0.2d, #0000000000000000
-; CHECK-NEXT:    movi v1.2d, #0000000000000000
-; CHECK-NEXT:    ldr q5, [x0]
 ; CHECK-NEXT:    movi v2.2d, #0000000000000000
+; CHECK-NEXT:    ldr q5, [x0]
+; CHECK-NEXT:    movi v1.2d, #0000000000000000
 ; CHECK-NEXT:    ldp q4, q3, [x0, #16]
 ; CHECK-NEXT:  .LBB4_1: // %loop
 ; CHECK-NEXT:    // =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    add v1.2d, v1.2d, v5.2d
+; CHECK-NEXT:    add v2.2d, v2.2d, v5.2d
 ; CHECK-NEXT:    add v0.2d, v0.2d, v4.2d
 ; CHECK-NEXT:    subs x3, x3, #1
-; CHECK-NEXT:    add v2.2d, v2.2d, v3.2d
+; CHECK-NEXT:    add v1.2d, v1.2d, v3.2d
 ; CHECK-NEXT:    b.ne .LBB4_1
 ; CHECK-NEXT:  // %bb.2: // %exit
-; CHECK-NEXT:    stp q1, q0, [x2]
-; CHECK-NEXT:    str q2, [x2, #32]
+; CHECK-NEXT:    stp q2, q0, [x2]
+; CHECK-NEXT:    str q1, [x2, #32]
 ; CHECK-NEXT:    ret
 entry:
   %c.val = load <6 x i64>, ptr %c
@@ -184,30 +184,30 @@ exit:
 define <6 x i64> @v6i64_cc(<6 x i64> %c.val, ptr %in, ptr %out, i64 %n) {
 ; CHECK-LABEL: v6i64_cc:
 ; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    fmov d6, d0
 ; CHECK-NEXT:    // kill: def $d4 killed $d4 def $q4
 ; CHECK-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
 ; CHECK-NEXT:    // kill: def $d5 killed $d5 def $q5
 ; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
 ; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-NEXT:    movi v6.2d, #0000000000000000
+; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:    movi v7.2d, #0000000000000000
-; CHECK-NEXT:    movi v16.2d, #0000000000000000
 ; CHECK-NEXT:    mov v4.d[1], v5.d[0]
 ; CHECK-NEXT:    mov v2.d[1], v3.d[0]
-; CHECK-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-NEXT:    movi v16.2d, #0000000000000000
+; CHECK-NEXT:    mov v6.d[1], v1.d[0]
 ; CHECK-NEXT:  .LBB5_1: // %loop
 ; CHECK-NEXT:    // =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    add v6.2d, v6.2d, v0.2d
+; CHECK-NEXT:    add v0.2d, v0.2d, v6.2d
 ; CHECK-NEXT:    add v7.2d, v7.2d, v2.2d
 ; CHECK-NEXT:    subs x2, x2, #1
 ; CHECK-NEXT:    add v16.2d, v16.2d, v4.2d
 ; CHECK-NEXT:    b.ne .LBB5_1
 ; CHECK-NEXT:  // %bb.2: // %exit
-; CHECK-NEXT:    mov d1, v6.d[1]
+; CHECK-NEXT:    mov d1, v0.d[1]
 ; CHECK-NEXT:    mov d3, v7.d[1]
+; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $q0
 ; CHECK-NEXT:    mov d5, v16.d[1]
-; CHECK-NEXT:    fmov d0, d6
 ; CHECK-NEXT:    fmov d2, d7
 ; CHECK-NEXT:    fmov d4, d16
 ; CHECK-NEXT:    ret
@@ -340,24 +340,24 @@ exit:
 define void @v6f64_internal(ptr %c, ptr %in, ptr %out, i64 %n) {
 ; CHECK-LABEL: v6f64_internal:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:    movi v1.2d, #0000000000000000
+; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:    ldr q5, [x0]
 ; CHECK-NEXT:    movi v2.2d, #0000000000000000
 ; CHECK-NEXT:    ldp q4, q3, [x0, #16]
 ; CHECK-NEXT:  .LBB9_1: // %loop
 ; CHECK-NEXT:    // =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    fadd v1.2d, v1.2d, v5.2d
-; CHECK-NEXT:    fadd v0.2d, v0.2d, v4.2d
+; CHECK-NEXT:    fadd v0.2d, v0.2d, v5.2d
+; CHECK-NEXT:    fadd v1.2d, v1.2d, v4.2d
 ; CHECK-NEXT:    subs x3, x3, #1
 ; CHECK-NEXT:    fadd v2.2d, v2.2d, v3.2d
 ; CHECK-NEXT:    b.ne .LBB9_1
 ; CHECK-NEXT:  // %bb.2: // %exit
-; CHECK-NEXT:    mov v3.16b, v0.16b
-; CHECK-NEXT:    ext v0.16b, v0.16b, v2.16b, #8
+; CHECK-NEXT:    mov v3.16b, v1.16b
+; CHECK-NEXT:    ext v1.16b, v1.16b, v2.16b, #8
 ; CHECK-NEXT:    mov v3.d[1], v2.d[1]
-; CHECK-NEXT:    stp q1, q3, [x2]
-; CHECK-NEXT:    str q0, [x2, #32]
+; CHECK-NEXT:    stp q0, q3, [x2]
+; CHECK-NEXT:    str q1, [x2, #32]
 ; CHECK-NEXT:    ret
 entry:
   %c.val = load <6 x double>, ptr %c
@@ -389,30 +389,30 @@ exit:
 define <6 x double> @v6f64_cc(<6 x double> %c.val, ptr %in, ptr %out, i64 %n) {
 ; CHECK-LABEL: v6f64_cc:
 ; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    fmov d6, d0
 ; CHECK-NEXT:    // kill: def $d4 killed $d4 def $q4
 ; CHECK-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
 ; CHECK-NEXT:    // kill: def $d5 killed $d5 def $q5
 ; CHECK-NEXT:    // kill: def $d3 killed $d3 def $q3
 ; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-NEXT:    movi v6.2d, #0000000000000000
+; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:    movi v7.2d, #0000000000000000
-; CHECK-NEXT:    movi v16.2d, #0000000000000000
 ; CHECK-NEXT:    mov v4.d[1], v5.d[0]
 ; CHECK-NEXT:    mov v2.d[1], v3.d[0]
-; CHECK-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-NEXT:    movi v16.2d, #0000000000000000
+; CHECK-NEXT:    mov v6.d[1], v1.d[0]
 ; CHECK-NEXT:  .LBB10_1: // %loop
 ; CHECK-NEXT:    // =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    fadd v6.2d, v6.2d, v0.2d
+; CHECK-NEXT:    fadd v0.2d, v0.2d, v6.2d
 ; CHECK-NEXT:    fadd v7.2d, v7.2d, v2.2d
 ; CHECK-NEXT:    subs x2, x2, #1
 ; CHECK-NEXT:    fadd v16.2d, v16.2d, v4.2d
 ; CHECK-NEXT:    b.ne .LBB10_1
 ; CHECK-NEXT:  // %bb.2: // %exit
-; CHECK-NEXT:    mov d1, v6.d[1]
+; CHECK-NEXT:    mov d1, v0.d[1]
 ; CHECK-NEXT:    mov d3, v7.d[1]
+; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $q0
 ; CHECK-NEXT:    mov d5, v16.d[1]
-; CHECK-NEXT:    fmov d0, d6
 ; CHECK-NEXT:    fmov d2, d7
 ; CHECK-NEXT:    fmov d4, d16
 ; CHECK-NEXT:    ret
@@ -435,28 +435,28 @@ define void @v12f64_internal(ptr %c, ptr %in, ptr %out, i64 %n) {
 ; CHECK-LABEL: v12f64_internal:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    movi v0.2d, #0000000000000000
+; CHECK-NEXT:    movi v5.2d, #0000000000000000
 ; CHECK-NEXT:    movi v1.2d, #0000000000000000
 ; CHECK-NEXT:    movi v2.2d, #0000000000000000
-; CHECK-NEXT:    movi v3.2d, #0000000000000000
 ; CHECK-NEXT:    ldp q7, q6, [x0, #64]
+; CHECK-NEXT:    movi v3.2d, #0000000000000000
 ; CHECK-NEXT:    movi v4.2d, #0000000000000000
-; CHECK-NEXT:    movi v5.2d, #0000000000000000
 ; CHECK-NEXT:    ldp q17, q16, [x0, #32]
 ; CHECK-NEXT:    ldp q19, q18, [x0]
 ; CHECK-NEXT:  .LBB11_1: // %loop
 ; CHECK-NEXT:    // =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    fadd v1.2d, v1.2d, v19.2d
+; CHECK-NEXT:    fadd v5.2d, v5.2d, v19.2d
 ; CHECK-NEXT:    fadd v0.2d, v0.2d, v18.2d
 ; CHECK-NEXT:    subs x3, x3, #1
-; CHECK-NEXT:    fadd v2.2d, v2.2d, v17.2d
-; CHECK-NEXT:    fadd v3.2d, v3.2d, v16.2d
-; CHECK-NEXT:    fadd v4.2d, v4.2d, v7.2d
-; CHECK-NEXT:    fadd v5.2d, v5.2d, v6.2d
+; CHECK-NEXT:    fadd v1.2d, v1.2d, v17.2d
+; CHECK-NEXT:    fadd v2.2d, v2.2d, v16.2d
+; CHECK-NEXT:    fadd v3.2d, v3.2d, v7.2d
+; CHECK-NEXT:    fadd v4.2d, v4.2d, v6.2d
 ; CHECK-NEXT:    b.ne .LBB11_1
 ; CHECK-NEXT:  // %bb.2: // %exit
-; CHECK-NEXT:    stp q1, q0, [x2]
-; CHECK-NEXT:    stp q2, q3, [x2, #32]
-; CHECK-NEXT:    stp q4, q5, [x2, #64]
+; CHECK-NEXT:    stp q5, q0, [x2]
+; CHECK-NEXT:    stp q1, q2, [x2, #32]
+; CHECK-NEXT:    stp q3, q4, [x2, #64]
 ; CHECK-NEXT:    ret
 entry:
   %c.val = load <12 x double>, ptr %c

@@ -795,14 +795,15 @@ void CIRGenFunction::emitCallAndReturnForThunk(cir::FuncOp callee,
   // Now emit our call.
   CIRGenCallee cirCallee = CIRGenCallee::forDirect(callee, curGD);
   mlir::Location loc = builder.getUnknownLoc();
-  RValue rv = emitCall(*curFnInfo, cirCallee, slot, callArgs,
-                       /*callOrTryCall=*/nullptr, /*isMustTail=*/false, fnLoc);
+  cir::CIRCallOpInterface callOrTryCall;
+  RValue rv = emitCall(*curFnInfo, cirCallee, slot, callArgs, &callOrTryCall,
+                       /*isMustTail=*/false, fnLoc);
 
   // Consider return adjustment if we have ThunkInfo.
   if (thunk && !thunk->Return.isEmpty())
     rv = performReturnAdjustment(*this, resultType, rv, *thunk);
-  else
-    assert(!cir::MissingFeatures::opCallThunkTailHint());
+  else if (auto call = dyn_cast<cir::CallOp>(callOrTryCall.getOperation()))
+    call.setTailCallKind(cir::TailCallKind::Tail);
 
   // Emit return.  For aggregate returns the call has already written the
   // result through the slot bound to returnValue above; emit the
@@ -847,8 +848,7 @@ void CIRGenFunction::emitMustTailThunk(GlobalDecl gd,
   cir::CallOp call =
       builder.createCallOp(loc, callee, args, /*attrs=*/{}, /*argAttrs=*/{},
                            /*resAttrs=*/{}, curFnInfo->getCallingConvention());
-  call->setAttr(cir::CIRDialect::getMustTailAttrName(),
-                mlir::UnitAttr::get(builder.getContext()));
+  call.setTailCallKind(cir::TailCallKind::MustTail);
 
   if (isa<cir::VoidType>(retTy))
     cir::ReturnOp::create(builder, loc);
