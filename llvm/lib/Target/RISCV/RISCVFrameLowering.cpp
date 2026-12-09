@@ -268,8 +268,7 @@ static void emitSiFiveCLICStackSwap(MachineFunction &MF, MachineBasicBlock &MBB,
 
 static void
 createPreemptibleInterruptFrameEntries(MachineFunction &MF,
-                                       RISCVMachineFunctionInfo &RVFI,
-                                       bool KeepCSRInScratchReg) {
+                                       RISCVMachineFunctionInfo &RVFI) {
   if (!RVFI.isSiFivePreemptibleInterrupt(MF) &&
       !RVFI.isACLICPreemptibleInterrupt(MF))
     return;
@@ -281,7 +280,7 @@ createPreemptibleInterruptFrameEntries(MachineFunction &MF,
 
   // Each preemptible interrupt kind saves two CSRs. When X5 is unused by the
   // handler body, the second CSR stays in X5 and only one CSR slot is needed.
-  unsigned NumCSRSlots = KeepCSRInScratchReg ? 1 : 2;
+  unsigned NumCSRSlots = RVFI.shouldSpillSecondInterruptCSR() ? 2 : 1;
   for (unsigned I = 0; I < NumCSRSlots; ++I) {
     int FI = MFI.CreateStackObject(TRI.getSpillSize(RC), TRI.getSpillAlign(RC),
                                    true);
@@ -354,7 +353,7 @@ static void emitSiFiveCLICPreemptibleSaves(MachineFunction &MF,
       .addImm(RISCVSysReg::mstatus)
       .addImm(8)
       .setMIFlag(MachineInstr::FrameSetup);
-  if (RVFI->getInterruptCSRFrameIndexes().size() > 1) {
+  if (RVFI->shouldSpillSecondInterruptCSR()) {
     TII->storeRegToStackSlot(MBB, MBBI, RISCV::X5, /* IsKill=*/true,
                              RVFI->getInterruptCSRFrameIndex(1),
                              &RISCV::GPRRegClass, Register(),
@@ -379,7 +378,7 @@ static void emitSiFiveCLICPreemptibleRestores(MachineFunction &MF,
 
   // FIXME: CFI information for `mcause` and `mepc` is missing.
 
-  if (RVFI->getInterruptCSRFrameIndexes().size() > 1) {
+  if (RVFI->shouldSpillSecondInterruptCSR()) {
     // Load mepc while preemption is still enabled. A nested handler preserves
     // X5. Interrupts only need to be disabled before writing the CSRs back.
     TII->loadRegFromStackSlot(MBB, MBBI, RISCV::X5,
@@ -459,7 +458,7 @@ static void emitACLICPreemptibleSaves(MachineFunction &MF,
       .addImm(StatusCSR)
       .addImm(1)
       .setMIFlag(MachineInstr::FrameSetup);
-  if (RVFI->getInterruptCSRFrameIndexes().size() > 1) {
+  if (RVFI->shouldSpillSecondInterruptCSR()) {
     TII->storeRegToStackSlot(MBB, MBBI, RISCV::X5, /*IsKill=*/true,
                              RVFI->getInterruptCSRFrameIndex(1),
                              &RISCV::GPRRegClass, Register(),
@@ -485,7 +484,7 @@ static void emitACLICPreemptibleRestores(MachineFunction &MF,
       IsSupervisor ? RISCVSysReg::sistatus : RISCVSysReg::mistatus;
   const unsigned EpcCSR = IsSupervisor ? RISCVSysReg::sepc : RISCVSysReg::mepc;
 
-  if (RVFI->getInterruptCSRFrameIndexes().size() > 1) {
+  if (RVFI->shouldSpillSecondInterruptCSR()) {
     // Loading xistatus while preemption is enabled is safe because nested
     // handlers preserve X5. Restoring the entry value disables preemption.
     TII->loadRegFromStackSlot(MBB, MBBI, RISCV::X5,
@@ -2190,11 +2189,10 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
   // X5 is used as a temporary for saving and restoring interrupt CSRs. If the
   // handler body does not use X5, keep the second saved CSR in X5 across the
   // body instead of spilling and reloading it.
-  bool KeepInterruptCSRInScratchReg = false;
   if (RVFI->isSiFivePreemptibleInterrupt(MF) ||
       RVFI->isACLICPreemptibleInterrupt(MF)) {
-    KeepInterruptCSRInScratchReg =
-        !SavedRegs.test(RISCV::X5) && !MRI.isPhysRegUsed(RISCV::X5);
+    RVFI->setSpillSecondInterruptCSR(SavedRegs.test(RISCV::X5) ||
+                                     MRI.isPhysRegUsed(RISCV::X5));
     SavedRegs.set(RISCV::X5);
   }
 
@@ -2273,8 +2271,7 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
   }
 
   // Preemptible interrupt handlers need additional frame entries.
-  createPreemptibleInterruptFrameEntries(MF, *RVFI,
-                                         KeepInterruptCSRInScratchReg);
+  createPreemptibleInterruptFrameEntries(MF, *RVFI);
 }
 
 // An estimate of the number of instructions RISCVRegisterInfo::adjustReg emits
