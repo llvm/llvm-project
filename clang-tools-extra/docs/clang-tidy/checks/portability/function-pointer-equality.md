@@ -70,19 +70,19 @@ std::unordered_map<void (*)(), int> callbacks;
 ```
 
 Comparisons against null pointer constants (`nullptr`, `NULL`, `0`) or `nullptr_t`
-or against sentinel values are ignored.
+or against cast sentinel values are ignored.
 
 ```c++
 bool is_null(void (*fp)()) {
   return fp == nullptr;
 }
 
-bool is_one(void (*fp)()) {
-  return fp == reinterpret_cast<void (*)()>(1);
+bool is_sentinel(void (*fp)()) {
+  return fp == reinterpret_cast<void (*)()>(1) || fp == (void*) (-1);
 }
 ```
 
-Comparisons in common compile-time evaluations (e.g. `decltype`, `sizeof`) are
+Comparisons in common unevaluated contexts (e.g. `decltype`, `sizeof`) are
 ignored.
 
 ## Options
@@ -92,5 +92,5 @@ ignored.
 Semicolon-separated list of container regex patterns to check for whether their
 first template argument is a function pointer. For many associative and
 associative-like containers, this is the key type. Default is
-`^::std::flat_map;^::std::flat_set;^::std::map;^::std::multimap;^::std::multiset;^::std::set;^::std::flat_multimap;^::std::flat_multiset;^::std::unordered_map;^::std::unordered_multimap;^::std::unordered_multiset;^::std::unordered_set`
+`^::std::(flat_map|flat_set|map|multimap|multiset|set|flat_multimap|flat_multiset|unordered_map|unordered_multimap|unordered_multiset|unordered_set)$`
 ```

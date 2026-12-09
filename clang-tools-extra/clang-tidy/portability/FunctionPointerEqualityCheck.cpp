@@ -19,18 +19,18 @@ FunctionPointerEqualityCheck::FunctionPointerEqualityCheck(
     StringRef Name, ClangTidyContext *Context)
     : ClangTidyCheck(Name, Context),
       KeyedContainerTypes(utils::options::parseStringList(
-          Options.get("KeyedContainerTypes", "^::std::flat_map;"
-                                             "^::std::flat_set;"
-                                             "^::std::map;"
-                                             "^::std::multimap;"
-                                             "^::std::multiset;"
-                                             "^::std::set;"
-                                             "^::std::flat_multimap;"
-                                             "^::std::flat_multiset;"
-                                             "^::std::unordered_map;"
-                                             "^::std::unordered_multimap;"
-                                             "^::std::unordered_multiset;"
-                                             "^::std::unordered_set"))) {}
+          Options.get("KeyedContainerTypes", "^::std::(flat_map"
+                                             "|flat_set"
+                                             "|map"
+                                             "|multimap"
+                                             "|multiset"
+                                             "|set"
+                                             "|flat_multimap"
+                                             "|flat_multiset"
+                                             "|unordered_map"
+                                             "|unordered_multimap"
+                                             "|unordered_multiset"
+                                             "|unordered_set)$"))) {}
 
 void FunctionPointerEqualityCheck::registerMatchers(MatchFinder *Finder) {
   const auto CompileTimeOrUnevaluated =
@@ -67,11 +67,11 @@ void FunctionPointerEqualityCheck::registerMatchers(MatchFinder *Finder) {
         matchers::matchesAnyListedRegexName(KeyedContainerTypes);
     Finder->addMatcher(
         declaratorDecl(
+            unless(isImplicit()),
             hasType(hasCanonicalType(
                 recordType(hasDeclaration(classTemplateSpecializationDecl(
                     hasTemplateArgument(0, refersToType(FunctionPointerType)),
-                    ContainerTypesMatcher))))),
-            unless(isImplicit()))
+                    ContainerTypesMatcher))))))
             .bind("var"),
         this);
   }
@@ -79,29 +79,25 @@ void FunctionPointerEqualityCheck::registerMatchers(MatchFinder *Finder) {
 
 void FunctionPointerEqualityCheck::check(
     const MatchFinder::MatchResult &Result) {
-  const auto isCpp = getLangOpts().CPlusPlus;
   if (const auto *MatchedOp = Result.Nodes.getNodeAs<BinaryOperator>("op")) {
     diag(MatchedOp->getOperatorLoc(),
          "function pointers can unexpectedly compare equal "
          "when linked with '--icf=all', violating the %select{C|C++}0 "
          "language standard")
-        << isCpp;
+        << getLangOpts().CPlusPlus;
     diag(MatchedOp->getOperatorLoc(),
          "consider comparing unique identifiers instead of function pointers",
          DiagnosticIDs::Note);
     return;
   }
-  if (!isCpp)
-    return;
   if (const auto *MatchedDecl = Result.Nodes.getNodeAs<DeclaratorDecl>("var")) {
-    const auto name{MatchedDecl->getDeclName()};
-    constexpr llvm::StringRef msg{
-        "associative or unordered container %select{|%1 }0"
-        "with a function pointer key type "
-        "can unexpectedly have key collisions "
-        "when linked with '--icf=all', "
-        "violating the C++ language standard"};
-    diag(MatchedDecl->getLocation(), msg) << !name.isEmpty() << name;
+    const auto Name{MatchedDecl->getDeclName()};
+    constexpr StringRef Msg{"associative or unordered container %select{|%1 }0"
+                            "with a function pointer key type "
+                            "can unexpectedly have key collisions "
+                            "when linked with '--icf=all', "
+                            "violating the C++ language standard"};
+    diag(MatchedDecl->getLocation(), Msg) << !Name.isEmpty() << Name;
     diag(MatchedDecl->getLocation(),
          "consider keying on unique identifiers instead of function pointers",
          DiagnosticIDs::Note);
