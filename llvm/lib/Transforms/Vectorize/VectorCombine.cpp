@@ -340,7 +340,8 @@ bool VectorCombine::vectorizeLoadInsert(Instruction &I) {
       // Consecutive low-address chunks appear in increasing vector lanes on a
       // little-endian target. Big-endian reconstruction would require a
       // different lane order and is deliberately left unsupported.
-      if (DL->isBigEndian())
+      // Loading ByteType as integer chunks can spread poison between bytes.
+      if (DL->isBigEndian() || OriginalScalarTy->isByteTy())
         return false;
 
       // The GCD gives the largest chunk that exactly divides both the scalar
