@@ -80,10 +80,6 @@ static cl::opt<bool> UseTagRecord2(
     cl::desc(
         "Use the *2 versions for tag records in CodeView (LF_CLASS2, etc.)"),
     cl::init(false));
-static cl::opt<bool>
-    UseAliasRecordsOpt("use-codeview-alias-records", cl::Hidden,
-                       cl::desc("Use the LF_ALIAS record for typedefs"),
-                       cl::init(false));
 
 namespace {
 class CVMCAdapter : public CodeViewRecordStreamer {
@@ -148,10 +144,7 @@ static CPUType mapArchToCVCPUType(Triple::ArchType Type) {
 }
 
 CodeViewDebug::CodeViewDebug(AsmPrinter *AP)
-    : DebugHandlerBase(AP), OS(*Asm->OutStreamer), TypeTable(Allocator),
-      DebuggerTuning(MMI->getModule()->getDebuggerTuning()),
-      UseAliasRecords(DebuggerTuning == DebuggerKind::LLDB ||
-                      UseAliasRecordsOpt) {}
+    : DebugHandlerBase(AP), OS(*Asm->OutStreamer), TypeTable(Allocator) {}
 
 StringRef CodeViewDebug::getFullFilepath(const DIFile *File) {
   std::string &Filepath = FileToFilepathMap[File];
@@ -671,6 +664,13 @@ void CodeViewDebug::beginModule(Module *M) {
     Asm = nullptr;
     return;
   }
+
+  ConstantInt *AR = mdconst::extract_or_null<ConstantInt>(
+      M->getModuleFlag("CodeViewAliasRecords"));
+  if (AR)
+    EmitAliasRecords = !AR->isZero();
+  else
+    EmitAliasRecords = M->getDebuggerTuning() == DebuggerKind::LLDB;
 
   collectGlobalVariableInfo();
 
@@ -1878,7 +1878,7 @@ TypeIndex CodeViewDebug::lowerTypeAlias(const DIDerivedType *Ty) {
       TypeName == "wchar_t")
     return TypeIndex(SimpleTypeKind::WideCharacter);
 
-  if (UseAliasRecords) {
+  if (EmitAliasRecords) {
     std::string QualName = getFullyQualifiedName(Ty);
     AliasRecord AR(UnderlyingTypeIndex, QualName);
     return TypeTable.writeLeafType(AR);
@@ -2906,7 +2906,7 @@ TypeIndex CodeViewDebug::getCompleteTypeIndex(const DIType *Ty) {
     // When alias records are not used, look through the typedef and return the
     // complete class record.
     TypeIndex Idx = getTypeIndex(Ty);
-    if (UseAliasRecords)
+    if (EmitAliasRecords)
       return Idx;
 
     while (Ty->getTag() == dwarf::DW_TAG_typedef)

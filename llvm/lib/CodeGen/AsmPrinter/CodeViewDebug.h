@@ -110,13 +110,13 @@ private:
   /// Whether to emit type record hashes into .debug$H.
   bool EmitDebugGlobalHashes = false;
 
+  /// Whether to emit typedefs as LF_ALIAS.
+  bool EmitAliasRecords = false;
+
   /// The codeview CPU type used by the translation unit.
   codeview::CPUType TheCPU;
 
   const DICompileUnit *TheCU = nullptr;
-
-  DebuggerKind DebuggerTuning = DebuggerKind::Default;
-  bool UseAliasRecords = false;
 
   /// The AsmPrinter used for emitting compiler metadata. When only compiler
   /// info is being emitted, DebugHandlerBase::Asm may be null.

@@ -1,14 +1,45 @@
-; RUN: llc < %s -filetype=obj | llvm-readobj --codeview - | FileCheck -check-prefix=CHECK,OFF %s
-
-; RUN: llc < %s -use-codeview-alias-records -filetype=obj \
+; Default case.
+; RUN: sed -e 's/ALIAS_PLACEHOLDER//' \
+; RUN:     -e 's/ALIAS_FLAG//' %s \
+; RUN:   | llc -filetype=obj \
 ; RUN:   | llvm-readobj --codeview - \
-; RUN:   | FileCheck -check-prefix=CHECK,ON %s
-; RUN: sed 's/TUNE_PLACEHOLDER/lldb/' %s \
+; RUN:   | FileCheck -check-prefix=CHECK,OFF %s
+
+; LLDB tuning without module flag.
+; RUN: sed -e 's/TUNE_PLACEHOLDER/lldb/' \
+; RUN:     -e 's/ALIAS_PLACEHOLDER//' \
+; RUN:     -e 's/ALIAS_FLAG//' %s \
 ; RUN:   | llc -filetype=obj \
 ; RUN:   | llvm-readobj --codeview - \
 ; RUN:   | FileCheck -check-prefix=CHECK,ON %s
-; RUN: sed 's/TUNE_PLACEHOLDER/lldb/' %s \
-; RUN:   | llc -use-codeview-alias-records -filetype=obj \
+
+; Module flag (1) without debugger tuning.
+; RUN: sed -e 's/ALIAS_PLACEHOLDER/!101 = !{i32 7, !"CodeViewAliasRecords", i32 1}/' \
+; RUN:     -e 's/ALIAS_FLAG/, !101/' %s \
+; RUN:   | llc -filetype=obj \
+; RUN:   | llvm-readobj --codeview - \
+; RUN:   | FileCheck -check-prefix=CHECK,ON %s
+
+; Module flag (0) without debugger tuning.
+; RUN: sed -e 's/ALIAS_PLACEHOLDER/!101 = !{i32 7, !"CodeViewAliasRecords", i32 0}/' \
+; RUN:     -e 's/ALIAS_FLAG/, !101/' %s \
+; RUN:   | llc -filetype=obj \
+; RUN:   | llvm-readobj --codeview - \
+; RUN:   | FileCheck -check-prefix=CHECK,OFF %s
+
+; Module flag (0) and LLDB tuning. The flag should take precedence.
+; RUN: sed -e 's/TUNE_PLACEHOLDER/lldb/' \
+; RUN:     -e 's/ALIAS_PLACEHOLDER/!101 = !{i32 7, !"CodeViewAliasRecords", i32 0}/' \
+; RUN:     -e 's/ALIAS_FLAG/, !101/' %s \
+; RUN:   | llc -filetype=obj \
+; RUN:   | llvm-readobj --codeview - \
+; RUN:   | FileCheck -check-prefix=CHECK,OFF %s
+
+; Module flag (1) and LLDB tuning.
+; RUN: sed -e 's/TUNE_PLACEHOLDER/lldb/' \
+; RUN:     -e 's/ALIAS_PLACEHOLDER/!101 = !{i32 7, !"CodeViewAliasRecords", i32 1}/' \
+; RUN:     -e 's/ALIAS_FLAG/, !101/' %s \
+; RUN:   | llc -filetype=obj \
 ; RUN:   | llvm-readobj --codeview - \
 ; RUN:   | FileCheck -check-prefix=CHECK,ON %s
 
@@ -68,7 +99,7 @@ entry:
 attributes #0 = { mustprogress noinline norecurse nounwind optnone uwtable "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="x86-64" "target-features"="+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87" "tune-cpu"="generic" }
 
 !llvm.dbg.cu = !{!0}
-!llvm.module.flags = !{!2, !3, !4, !5, !6, !100}
+!llvm.module.flags = !{!2, !3, !4, !5, !6, !100 ALIAS_FLAG}
 !llvm.ident = !{!7}
 
 !0 = distinct !DICompileUnit(language: DW_LANG_C_plus_plus_14, file: !1, producer: "clang", isOptimized: false, runtimeVersion: 0, emissionKind: FullDebug, splitDebugInlining: false, nameTableKind: None)
@@ -89,3 +120,4 @@ attributes #0 = { mustprogress noinline norecurse nounwind optnone uwtable "min-
 !15 = !DILocation(line: 3, scope: !8)
 !16 = !DILocation(line: 4, scope: !8)
 !100 = !{i32 2, !"debugger-tuning", !"TUNE_PLACEHOLDER"}
+ALIAS_PLACEHOLDER

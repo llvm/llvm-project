@@ -1,4 +1,4 @@
-; RUN: llc < %s -use-codeview-alias-records -filetype=obj > %t.obj
+; RUN: llc < %s -filetype=obj > %t.obj
 ; RUN: llvm-readobj --codeview %t.obj | FileCheck %s
 
 ; CHECK:      Modifier ([[CHAR_CONST:0x[0-9A-F]+]]) {
@@ -421,7 +421,7 @@ attributes #0 = { mustprogress noinline norecurse nounwind optnone uwtable "min-
 attributes #1 = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
 
 !llvm.dbg.cu = !{!0}
-!llvm.module.flags = !{!2, !3, !4, !5, !6}
+!llvm.module.flags = !{!2, !3, !4, !5, !6, !100}
 !llvm.ident = !{!7}
 
 !0 = distinct !DICompileUnit(language: DW_LANG_C_plus_plus_14, file: !1, producer: "clang", isOptimized: false, runtimeVersion: 0, emissionKind: FullDebug, splitDebugInlining: false, nameTableKind: None)
@@ -431,6 +431,7 @@ attributes #1 = { nocallback nofree nosync nounwind willreturn memory(argmem: re
 !4 = !{i32 8, !"PIC Level", i32 2}
 !5 = !{i32 7, !"uwtable", i32 2}
 !6 = !{i32 1, !"MaxTLSAlign", i32 65536}
+!100 = !{i32 7, !"CodeViewAliasRecords", i32 1}
 !7 = !{!"clang"}
 !8 = distinct !DISubprogram(name: "main", scope: !1, file: !1, line: 22, type: !9, scopeLine: 22, flags: DIFlagPrototyped, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !12)
 !9 = !DISubroutineType(types: !10)
