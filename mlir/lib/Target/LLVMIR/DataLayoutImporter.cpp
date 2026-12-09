@@ -94,7 +94,8 @@ DataLayoutImporter::tryToParseAlignment(StringRef token) const {
   // form <abi>[:<pref>], where abi specifies the minimal alignment and pref the
   // optional preferred alignment. The preferred alignment is set to the minimal
   // alignment if not available.
-  uint64_t minimal = (*alignment)[0];
+  // LLVM permits zero ABI alignment for aggregates to mean one byte.
+  uint64_t minimal = (*alignment)[0] ? (*alignment)[0] : 8;
   uint64_t preferred = alignment->size() == 1 ? minimal : (*alignment)[1];
   return DenseIntElementsAttr::get(
       VectorType::get({2}, IntegerType::get(context, 64)),
@@ -369,6 +370,16 @@ DataLayoutSpecInterface DataLayoutImporter::dataLayoutSpecFromDataLayoutStr() {
       auto type = LLVMPointerType::get(context, *space);
       if (failed(tryToEmplacePointerAlignmentEntry(type, token)))
         return {};
+      continue;
+    }
+    // The empty literal struct is the layout key for all LLVM structs.
+    if (*prefix == "a") {
+      // LLVM also accepts a zero size before the colon for compatibility.
+      auto params = tryToParseAlignment(token.ltrim("0"));
+      if (failed(params))
+        return {};
+      auto type = LLVMStructType::getLiteral(context, {});
+      typeEntries[TypeAttr::get(type)] = DataLayoutEntryAttr::get(type, *params);
       continue;
     }
     // Parse native integer widths specifications.

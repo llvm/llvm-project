@@ -51,3 +51,15 @@ target datalayout = "A1-E-p270:16:32:64:8-p271:16:32:64-i64:64:128"
 ; CHECK: #dlti.dl_spec<
 ; CHECK-NOT:   "dlti.alloca_memory_space" =
 target datalayout = "A0"
+
+; // -----
+
+; The legacy zero size is optional. A zero ABI alignment means one byte.
+; CHECK: !llvm.struct<()> = dense<[8, 64]> : vector<2xi64>
+target datalayout = "a0:0:64"
+
+; // -----
+
+; The last aggregate specification wins; preferred defaults to ABI.
+; CHECK: !llvm.struct<()> = dense<32> : vector<2xi64>
+target datalayout = "a:64:128-a:32"

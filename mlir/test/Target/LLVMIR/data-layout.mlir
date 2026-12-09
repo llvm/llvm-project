@@ -69,3 +69,17 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<
 module attributes {dlti.dl_spec = #dlti.dl_spec<
 #dlti.dl_entry<"foo", dense<[64,128]> : vector<2xi64>>>
 } {}
+
+// -----
+
+// CHECK: target datalayout = "a:64"
+module attributes {dlti.dl_spec = #dlti.dl_spec<
+  !llvm.struct<()> = dense<64> : vector<1xi64>
+>} {}
+
+// -----
+
+// expected-error@below {{ABI alignment must be a power of two times the byte width}}
+module attributes {dlti.dl_spec = #dlti.dl_spec<
+  !llvm.struct<()> = dense<24> : vector<1xi64>
+>} {}

@@ -175,7 +175,6 @@ InstructionCapturingInserter::CollectionScope::~CollectionScope() {
 }
 
 /// Translates the given data layout spec attribute to the LLVM IR data layout.
-/// Only integer, float, pointer and endianness entries are currently supported.
 static FailureOr<llvm::DataLayout>
 translateDataLayout(DataLayoutSpecInterface attribute,
                     const DataLayout &dataLayout,
@@ -292,6 +291,14 @@ translateDataLayout(DataLayoutSpecInterface attribute,
                 layoutStream << ":" << preferred;
               return success();
             })
+            .Case([&](LLVMStructType) {
+              auto alignments = cast<DenseIntElementsAttr>(entry.getValue())
+                                    .getValues<uint64_t>();
+              layoutStream << "a:" << alignments[0];
+              if (alignments.size() == 2 && alignments[1] != alignments[0])
+                layoutStream << ":" << alignments[1];
+              return success();
+            })
             .Case([&](LLVMPointerType type) {
               layoutStream << "p" << type.getAddressSpace() << ":";
               uint64_t size = dataLayout.getTypeSizeInBits(type);
@@ -313,7 +320,10 @@ translateDataLayout(DataLayoutSpecInterface attribute,
   StringRef layoutSpec(llvmDataLayout);
   layoutSpec.consume_front("-");
 
-  return llvm::DataLayout(layoutSpec);
+  auto layout = llvm::DataLayout::parse(layoutSpec);
+  if (!layout)
+    return emitError(*loc) << llvm::toString(layout.takeError());
+  return std::move(*layout);
 }
 
 /// Builds a constant of a sequential LLVM type `type`, potentially containing
