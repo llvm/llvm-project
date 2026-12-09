@@ -59,15 +59,15 @@ const uint8_t increments[] = {
 // are fewer potential primes to search, and fewer potential primes to divide
 // against.
 
-inline void __check_for_overflow(size_t N) {
-  if constexpr (sizeof(size_t) == 4) {
-    if (N > 0xFFFFFFFB)
-      std::__throw_overflow_error("__next_prime overflow");
-  } else {
-    if (N > 0xFFFFFFFFFFFFFFC5ull)
-      std::__throw_overflow_error("__next_prime overflow");
-  }
-}
+// inline void __check_for_overflow(size_t N) {
+//   if constexpr (sizeof(size_t) == 4) {
+//     if (N > 0xFFFFFFFB)
+//       std::__throw_overflow_error("__next_prime overflow");
+//   } else {
+//     if (N > 0xFFFFFFFFFFFFFFC5ull)
+//       std::__throw_overflow_error("__next_prime overflow");
+//   }
+// }
 
 size_t __next_prime(size_t n) {
   const size_t L = 210;

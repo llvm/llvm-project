@@ -51,6 +51,9 @@
 #include <__utility/try_key_extraction.h>
 #include <limits>
 
+#include <algorithm>
+#include <stdexcept>
+
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
 #  pragma GCC system_header
 #endif
@@ -79,6 +82,108 @@ _LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
 _LIBCPP_EXPORTED_FROM_ABI size_t __next_prime(size_t __n);
 _LIBCPP_END_EXPLICIT_ABI_ANNOTATIONS
 
+inline void __check_for_overflow(size_t N) {
+  if constexpr (sizeof(size_t) == 4) {
+    if (N > 0xFFFFFFFB)
+      std::__throw_overflow_error("__next_prime overflow");
+  } else {
+    if (N > 0xFFFFFFFFFFFFFFC5ull)
+      std::__throw_overflow_error("__next_prime overflow");
+  }
+}
+
+_LIBCPP_CONSTEXPR_SINCE_CXX26 inline size_t __next_prime_impl(size_t n) {
+  // the contents from existing libcxx/src/hash.cpp
+  // note that we should __uglify names and transform goto into something other
+
+  // handle all next_prime(i) for i in [1, 210), special case 0
+  const unsigned small_primes[] = {
+      0,   2,   3,   5,   7,   11,  13,  17,  19,  23,  29,  31,  37,  41,  43,  47,
+      53,  59,  61,  67,  71,  73,  79,  83,  89,  97,  101, 103, 107, 109, 113, 127,
+      131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211};
+
+  // potential primes = 210*k + indices[i], k >= 1
+  //   these numbers are not divisible by 2, 3, 5 or 7
+  //   (or any integer 2 <= j <= 10 for that matter).
+  const unsigned indices[] = {
+      1,   11,  13,  17,  19,  23,  29,  31,  37,  41,  43,  47,  53,  59,  61,  67,
+      71,  73,  79,  83,  89,  97,  101, 103, 107, 109, 113, 121, 127, 131, 137, 139,
+      143, 149, 151, 157, 163, 167, 169, 173, 179, 181, 187, 191, 193, 197, 199, 209};
+
+  // These are the amount we increment by when checking for potential
+  // primes in the  loop in __next_prime.
+  const uint8_t increments[] = {
+      0, 10, 2, 4, 2, 4, 6, 2, 6, 4, 2, 4, 6, 6, 2, 6, 4, 2, 6, 4, 6, 8, 4, 2,
+      4, 2,  4, 8, 6, 4, 6, 2, 4, 6, 2, 6, 6, 4, 2, 4, 6, 2, 6, 4, 2, 4, 2, 10,
+  };
+
+  const size_t L = 210;
+  const size_t N = sizeof(small_primes) / sizeof(small_primes[0]);
+  // If n is small enough, search in small_primes
+  if (n <= small_primes[N - 1])
+    return *std::lower_bound(small_primes, small_primes + N, n);
+  // Else n > largest small_primes
+  // Check for overflow
+  __check_for_overflow(n);
+  // Start searching list of potential primes: L * k0 + indices[in]
+  const size_t M = sizeof(indices) / sizeof(indices[0]);
+  // Select first potential prime >= n
+  //   Known a-priori n >= L
+  size_t k0 = n / L;
+  size_t in = static_cast<size_t>(std::lower_bound(indices, indices + M, n - k0 * L) - indices);
+  n         = L * k0 + indices[in];
+  while (true) {
+    // Divide n by all primes or potential primes (i) until:
+    //    1.  The division is even, so try next potential prime.
+    //    2.  The i > sqrt(n), in which case n is prime.
+    // It is known a-priori that n is not divisible by 2, 3, 5 or 7,
+    //    so don't test those (j == 5 ->  divide by 11 first).  And the
+    //    potential primes start with 211, so don't test against the last
+    //    small prime.
+    for (size_t j = 5; j < N - 1; ++j) {
+      const std::size_t p = small_primes[j];
+      const std::size_t q = n / p;
+      if (q < p)
+        return n;
+      if (n == q * p)
+        goto next;
+    }
+    // n wasn't divisible by small primes, try potential primes
+    {
+      size_t i = 211;
+      while (true) {
+        for (auto inc : increments) {
+          i += inc;
+          std::size_t q = n / i;
+          if (q < i)
+            return n;
+          if (n == q * i)
+            goto next;
+        }
+
+        // This will loop i to the next "plane" of potential primes
+        i += 2;
+      }
+    }
+  next:
+    // n is not prime.  Increment n to next potential prime.
+    if (++in == M) {
+      ++k0;
+      in = 0;
+    }
+    n = L * k0 + indices[in];
+  }
+}
+
+_LIBCPP_CONSTEXPR_SINCE_CXX26 inline size_t __constexpr_next_prime(size_t __n) {
+#if _LIBCPP_STD_VER >= 26
+  if consteval {
+    return std::__next_prime_impl(__n);
+  }
+#endif
+  return std::__next_prime(__n);
+}
+
 template <class _NodePtr>
 struct __hash_node_base {
   typedef typename pointer_traits<_NodePtr>::element_type __node_type;
@@ -93,8 +198,8 @@ struct __hash_node_base {
     return static_cast<__next_pointer>(pointer_traits<__node_base_pointer>::pointer_to(*this));
   }
 
-  __node_pointer __upcast() _NOEXCEPT {
-    return static_cast<__node_pointer>(pointer_traits<__node_base_pointer>::pointer_to(*this));
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __node_pointer __upcast() _NOEXCEPT {
+    return std::__static_fancy_pointer_cast<__node_pointer>(pointer_traits<__node_base_pointer>::pointer_to(*this));
   }
 
   _LIBCPP_CONSTEXPR_SINCE_CXX26 size_t __hash() const _NOEXCEPT {
@@ -165,7 +270,7 @@ public:
     allocator_traits<_Alloc>::construct(__na, std::addressof(__get_value()), std::forward<_Args>(__args)...);
   }
 
-  ~__hash_node() {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 ~__hash_node() {}
 };
 
 _LIBCPP_CONSTEXPR_SINCE_CXX26 inline bool __is_hash_power2(size_t __bc) { return __bc > 2 && !(__bc & (__bc - 1)); }
@@ -851,22 +956,21 @@ public:
               __chash = std::__constrain_hash(__hash, __bc);
             }
             // insert_after __bucket_list_[__chash], or __first_node if bucket is null
-            // __next_pointer __pn = __bucket_list_[__chash]; // lifetime
-            __next_pointer __pn = nullptr;
+            __next_pointer __pn = __bucket_list_[__chash];
+            // __next_pointer __pn = nullptr;
             if (__pn == nullptr) {
               __pn          = __first_node_.__ptr();
               __h->__next_  = __pn->__next_;
               __pn->__next_ = __h.get()->__ptr();
               // fix up __bucket_list_
-              // __bucket_list_[__chash] = __pn; // lifetime
+              __bucket_list_[__chash] = __pn;
               if (__h->__next_ != nullptr)
-                // __bucket_list_[std::__constrain_hash(__h->__next_->__hash(), __bc)] = __h.get()->__ptr() // lifetime
-                ;
+                __bucket_list_[std::__constrain_hash(__h->__next_->__hash(), __bc)] = __h.get()->__ptr();
             } else {
               __h->__next_  = __pn->__next_;
               __pn->__next_ = static_cast<__next_pointer>(__h.get());
             }
-            __nd = static_cast<__next_pointer>(__h.release());
+            __nd = std::__static_fancy_pointer_cast<__next_pointer>(__h.release());
             // increment size
             ++size();
           }
@@ -946,23 +1050,20 @@ public:
 
   template <class _Key>
   _LIBCPP_CONSTEXPR_SINCE_CXX26 __next_pointer __find_ptr(const _Key& __key, size_t __key_hash, size_t __chash) const {
-    (void)__key;
-    (void)__key_hash;
-    (void)__chash;
-    // if (auto __nd = __bucket_list_[__chash]) { // lifetime
-    //   auto __bc = bucket_count();
-    //   for (__nd = __nd->__next_;
-    //        __nd && (__nd->__hash() == __key_hash || std::__constrain_hash(__nd->__hash(), __bc) == __chash);
-    //        __nd = __nd->__next_) {
-    //     if (__nd->__hash() == __key_hash && key_eq()(__nd->__upcast()->__get_value(), __key))
-    //       return __nd;
-    //   }
-    // }
+    if (auto __nd = __bucket_list_[__chash]) {
+      auto __bc = bucket_count();
+      for (__nd = __nd->__next_;
+           __nd && (__nd->__hash() == __key_hash || std::__constrain_hash(__nd->__hash(), __bc) == __chash);
+           __nd = __nd->__next_) {
+        if (__nd->__hash() == __key_hash && key_eq()(__nd->__upcast()->__get_value(), __key))
+          return __nd;
+      }
+    }
     return nullptr;
   }
 
   template <class _Key>
-  iterator find(const _Key& __key) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 iterator find(const _Key& __key) {
     if (size() == 0)
       return end();
 
@@ -971,7 +1072,7 @@ public:
   }
 
   template <class _Key>
-  const_iterator find(const _Key& __key) const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 const_iterator find(const _Key& __key) const {
     if (size() == 0)
       return end();
 
@@ -1128,7 +1229,9 @@ _LIBCPP_CONSTEXPR_SINCE_CXX26 inline __hash_table<_Tp, _Hash, _Equal, _Alloc>::_
     is_nothrow_default_constructible<__bucket_list>::value&& is_nothrow_default_constructible<__first_node>::value&&
         is_nothrow_default_constructible<__node_allocator>::value&& is_nothrow_default_constructible<hasher>::value&&
             is_nothrow_default_constructible<key_equal>::value)
-    : __size_(0), __max_load_factor_(1.0f) {}
+    : // __bucket_list_(nullptr, __bucket_list_deleter()),
+      __size_(0),
+      __max_load_factor_(1.0f) {}
 
 template <class _Tp, class _Hash, class _Equal, class _Alloc>
 inline __hash_table<_Tp, _Hash, _Equal, _Alloc>::__hash_table(const hasher& __hf, const key_equal& __eql)
@@ -1775,15 +1878,17 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__rehash(size_type __n) _LIBCPP_DISABL
   if (__n == 1)
     __n = 2;
   else if (__n & (__n - 1))
-    __n = std::__next_prime(__n);
+    // __n = std::__next_prime(__n);
+    __n = std::__constexpr_next_prime(__n);
   size_type __bc = bucket_count();
   if (__n > __bc)
     __do_rehash<_UniqueKeys>(__n);
   else if (__n < __bc) {
     __n = std::max<size_type>(
         __n,
-        std::__is_hash_power2(__bc) ? std::__next_hash_pow2(size_t(__math::ceil(float(size()) / max_load_factor())))
-                                    : std::__next_prime(size_t(__math::ceil(float(size()) / max_load_factor()))));
+        std::__is_hash_power2(__bc)
+            ? std::__next_hash_pow2(size_t(__math::ceil(float(size()) / max_load_factor())))
+            : std::__constexpr_next_prime(size_t(__math::ceil(float(size()) / max_load_factor()))));
     if (__n < __bc)
       __do_rehash<_UniqueKeys>(__n);
   }
@@ -1799,8 +1904,8 @@ _LIBCPP_CONSTEXPR_SINCE_CXX26 void __hash_table<_Tp, _Hash, _Equal, _Alloc>::__d
   if (__bucket_count == 0)
     return;
 
-  // for (size_type __i = 0; __i < __bucket_count; ++__i)
-  // __bucket_list_[__i] = nullptr; // lifetime
+  for (size_type __i = 0; __i < __bucket_count; ++__i)
+    std::__construct_at(std::__static_fancy_pointer_cast<__next_pointer*>(__bucket_list_.get() + __i), nullptr);
   __next_pointer __pp = __first_node_.__ptr();
   __next_pointer __cp = __pp->__next_;
 
