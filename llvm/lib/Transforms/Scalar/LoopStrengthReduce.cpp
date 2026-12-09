@@ -4849,8 +4849,26 @@ LSRInstance::GenerateAllReuseFormulae() {
              print_uses(dbgs()));
 }
 
-/// If there are multiple formulae with the same set of registers used
-/// by other uses, pick the best one and delete the others.
+static bool hasSingleBaseReg(const Formula &F) {
+  return F.BaseRegs.size() == 1 && !F.ScaledReg && F.UnfoldedOffset.isZero() &&
+         !F.BaseGV;
+}
+
+static bool isBaseRegOnlyAddress(const TargetTransformInfo &TTI,
+                                 const DataLayout &DL, const LSRUse &LU) {
+  if (LU.Kind != LSRUse::Address || !LU.AccessTy.MemTy->isSized())
+    return false;
+  TypeSize Size = DL.getTypeStoreSize(LU.AccessTy.MemTy);
+  return !isAMCompletelyFolded(TTI, LU.Kind, LU.AccessTy, nullptr,
+                               Immediate::getZero(), /*HasBaseReg=*/true,
+                               /*Scale=*/1) &&
+         !isAMCompletelyFolded(
+             TTI, LU.Kind, LU.AccessTy, nullptr,
+             Immediate::get(Size.getKnownMinValue(), Size.isScalable()),
+             /*HasBaseReg=*/true, /*Scale=*/0);
+}
+
+/// Pick the best formula for each set of registers shared with other uses.
 void LSRInstance::FilterOutUndesirableDedicatedRegisters() {
   DenseSet<const SCEV *> VisitedRegs;
   SmallPtrSet<const SCEV *, 16> Regs;
@@ -4869,6 +4887,23 @@ void LSRInstance::FilterOutUndesirableDedicatedRegisters() {
     LSRUse &LU = Uses[LUIdx];
     LLVM_DEBUG(dbgs() << "Filtering for use "; LU.print(dbgs());
                dbgs() << '\n');
+
+    auto IsShared = [&](const SCEV *Reg) {
+      return RegUses.isRegUsedByUsesOtherThan(Reg, LUIdx);
+    };
+    // Pick one formula for an independent base-register-only address so
+    // its alternatives don't multiply the solver's search space.
+    bool PickBestAddress =
+        LU.Formulae.size() > 1 && !(AMK & TTI::AMK_PostIndexed) &&
+        !LU.AllFixupsOutsideLoop &&
+        isBaseRegOnlyAddress(TTI, SE.getDataLayout(), LU) &&
+        none_of(LU.Regs,
+                [&](const SCEV *Reg) {
+                  return Reg->getType()->isPointerTy() && IsShared(Reg);
+                }) &&
+        any_of(LU.Formulae, [&](const Formula &F) {
+          return hasSingleBaseReg(F) && isAMCompletelyFolded(TTI, LU, F);
+        });
 
     bool Any = false;
     for (size_t FIdx = 0, NumForms = LU.Formulae.size();
@@ -4898,16 +4933,12 @@ void LSRInstance::FilterOutUndesirableDedicatedRegisters() {
       }
       else {
         SmallVector<const SCEV *, 4> Key;
-        for (const SCEV *Reg : F.BaseRegs) {
-          if (RegUses.isRegUsedByUsesOtherThan(Reg, LUIdx))
-            Key.push_back(Reg);
+        if (!PickBestAddress) {
+          llvm::copy_if(F.BaseRegs, std::back_inserter(Key), IsShared);
+          if (F.ScaledReg && IsShared(F.ScaledReg))
+            Key.push_back(F.ScaledReg);
+          llvm::sort(Key); // The order is only used for uniquing.
         }
-        if (F.ScaledReg &&
-            RegUses.isRegUsedByUsesOtherThan(F.ScaledReg, LUIdx))
-          Key.push_back(F.ScaledReg);
-        // Unstable sort by host order ok, because this is only used for
-        // uniquifying.
-        llvm::sort(Key);
 
         std::pair<BestFormulaeTy::const_iterator, bool> P =
           BestFormulae.insert(std::make_pair(Key, FIdx));
@@ -5639,27 +5670,15 @@ void LSRInstance::SolveRecurse(SmallVectorImpl<const Formula *> &Solution,
     if (LU.Regs.count(S))
       ReqRegs.insert(S);
 
-  bool RequireRegReuse = true;
   bool HasLargeOffsetReuse = false;
-  if (!ReqRegs.empty() && LU.Kind == LSRUse::Address &&
+  if (ReqRegs.size() == 1 && LU.Kind == LSRUse::Address &&
       !(AMK & TTI::AMK_PostIndexed) && LU.AccessTy.MemTy->isSized()) {
-    auto CanFold = [&](Immediate Offset, int64_t Scale = 0) {
-      return isAMCompletelyFolded(TTI, LU.Kind, LU.AccessTy, nullptr, Offset,
-                                  /*HasBaseReg=*/true, Scale);
-    };
-    // Don't require reuse if neither an index nor one access width folds.
-    TypeSize Size = SE.getDataLayout().getTypeStoreSize(LU.AccessTy.MemTy);
-    RequireRegReuse =
-        CanFold(Immediate::getZero(), /*Scale=*/1) ||
-        CanFold(Immediate::get(Size.getKnownMinValue(), Size.isScalable()));
-
     // Don't duplicate a pointer IV whose start varies in the parent loop.
     const Loop *ParentLoop = L->getParentLoop();
-    const auto *IV =
-        ReqRegs.size() == 1 ? dyn_cast<SCEVAddRecExpr>(ReqRegs[0]) : nullptr;
-    if (RequireRegReuse && IV && IV->getLoop() == L &&
-        IV->getType()->isPointerTy() &&
-        (!ParentLoop || SE.isLoopInvariant(IV->getStart(), ParentLoop))) {
+    const auto *IV = dyn_cast<SCEVAddRecExpr>(ReqRegs[0]);
+    if (IV && IV->getLoop() == L && IV->getType()->isPointerTy() &&
+        (!ParentLoop || SE.isLoopInvariant(IV->getStart(), ParentLoop)) &&
+        !isBaseRegOnlyAddress(TTI, SE.getDataLayout(), LU)) {
       for (const Formula &F : LU.Formulae) {
         // Prefer reuse if the shared pointer alone can address this use.
         if (F.getNumRegs() == 1 && F.referencesReg(IV) &&
@@ -5671,19 +5690,16 @@ void LSRInstance::SolveRecurse(SmallVectorImpl<const Formula *> &Solution,
         if (F.ScaledReg == IV && F.Scale == 1 && F.getNumRegs() == 2 &&
             !F.BaseGV && match(F.BaseRegs.front(), m_scev_APInt(C)) &&
             C->isSignedIntN(64) &&
-            !CanFold(Immediate::getFixed(C->getSExtValue())))
+            !isAMCompletelyFolded(TTI, LU.Kind, LU.AccessTy, nullptr,
+                                  Immediate::getFixed(C->getSExtValue()),
+                                  /*HasBaseReg=*/true, /*Scale=*/0))
           HasLargeOffsetReuse = true;
       }
     }
   }
 
   auto CanSkipReuse = [&](const Formula &F) {
-    if (F.BaseRegs.size() != 1 || F.ScaledReg || F.UnfoldedOffset.isNonZero() ||
-        F.BaseGV)
-      return false;
-    if (!RequireRegReuse)
-      return true;
-    if (!HasLargeOffsetReuse)
+    if (!HasLargeOffsetReuse || !hasSingleBaseReg(F))
       return false;
     // For a large displacement, a separate IV must start at the GEP base.
     const auto *IV = dyn_cast<SCEVAddRecExpr>(F.BaseRegs.front());
