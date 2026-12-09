@@ -1870,7 +1870,6 @@ void State::addInfoFor(BasicBlock &BB) {
     case Intrinsic::smin:
     case Intrinsic::smax:
     case Intrinsic::usub_sat:
-      // TODO: handle llvm.abs as well
       WorkList.push_back(
           FactOrCheck::getCheck(DT.getNode(&BB), cast<CallInst>(&I)));
       [[fallthrough]];
@@ -1879,8 +1878,10 @@ void State::addInfoFor(BasicBlock &BB) {
       // when simplifying uses of the min/max intrinsics.
       if (!isGuaranteedNotToBePoison(&I))
         break;
-      [[fallthrough]];
+      WorkList.push_back(FactOrCheck::getInstFact(DT.getNode(&BB), &I));
+      break;
     case Intrinsic::abs:
+      // TODO: handle simplification of llvm.abs as well
       WorkList.push_back(FactOrCheck::getInstFact(DT.getNode(&BB), &I));
       break;
     }
@@ -2845,7 +2846,13 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
         if (cast<ConstantInt>(CB.Inst->getOperand(1))->isOne())
           AddFact(CmpInst::ICMP_SGE, CB.Inst,
                   ConstantInt::get(CB.Inst->getType(), 0));
-        AddFact(CmpInst::ICMP_SGE, CB.Inst, X);
+        // Only relate llvm.abs to X when X is guaranteed not to be poison.
+        // The abs >= 0 fact above only constrains the possibly-poison abs
+        // value itself, whereas abs >= X relates abs to X and can be picked up
+        // by hasLimitWitness to derive bounds on non-poison values that X
+        // decomposes into.
+        if (isGuaranteedNotToBePoison(X))
+          AddFact(CmpInst::ICMP_SGE, CB.Inst, X);
         continue;
       }
 
