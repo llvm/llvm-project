@@ -1268,6 +1268,18 @@ CIRGenTypes::arrangeFreeFunctionType(CanQual<FunctionNoProtoType> fnpt) {
                                 fnpt->getExtInfo(), RequiredArgs(0));
 }
 
+static std::optional<uint64_t>
+getConstantPowerOfTwoAlignment(mlir::Value alignArg) {
+  auto alignConst = alignArg.getDefiningOp<cir::ConstantOp>();
+  if (!alignConst)
+    return std::nullopt;
+  auto alignInt = mlir::dyn_cast<cir::IntAttr>(alignConst.getValue());
+
+  if (!alignInt || !alignInt.getValue().isPowerOf2())
+    return std::nullopt;
+  return alignInt.getValue().getLimitedValue(llvm::Value::MaximumAlignment);
+}
+
 RValue CIRGenFunction::emitCall(const CIRGenFunctionInfo &funcInfo,
                                 const CIRGenCallee &callee,
                                 ReturnValueSlot returnValue,
@@ -1410,6 +1422,38 @@ RValue CIRGenFunction::emitCall(const CIRGenFunctionInfo &funcInfo,
   cgm.constructAttributeList(funcName, funcInfo, callee.getAbstractInfo(),
                              attrs, argAttrs, retAttrs, callingConv,
                              /*attrOnCallSite=*/true, /*isThunk=*/false);
+
+  if (targetDecl) {
+    // alloc_align: mark the alignment parameter, and when the alignment is a
+    // constant power of two also raise the `align` of the returned pointer.
+    if (const auto *allocAlign = targetDecl->getAttr<AllocAlignAttr>()) {
+      unsigned alignIdx = allocAlign->getParamIndex().getLLVMIndex();
+      assert(alignIdx < cirCallArgs.size() && "alloc_align index out of range");
+      argAttrs[alignIdx].set(mlir::LLVM::LLVMDialect::getAllocAlignAttrName(),
+                             mlir::UnitAttr::get(&getMLIRContext()));
+
+      // Classic skips raising the return alignment when sanitizing for
+      // alignment, using the calling function's sanitizer set (the module-wide
+      // set, minus anything disabled for that function by no_sanitize or the
+      // ignorelist). FIXME: CIRGenFunction::sanOpts is currently the
+      // module-wide set; until it is narrowed per function, a caller with
+      // no_sanitize("alignment") gets no return `align` here, where classic
+      // would emit it.
+      assert(!cir::MissingFeatures::sanitizers());
+      if (!sanOpts.has(SanitizerKind::Alignment)) {
+        if (std::optional<uint64_t> align =
+                getConstantPowerOfTwoAlignment(cirCallArgs[alignIdx])) {
+          mlir::StringRef alignName =
+              mlir::LLVM::LLVMDialect::getAlignAttrName();
+          if (auto oldAlign = retAttrs.getNamed(alignName))
+            align = std::max<uint64_t>(
+                *align,
+                mlir::cast<mlir::IntegerAttr>(oldAlign->getValue()).getInt());
+          retAttrs.set(alignName, builder.getI64IntegerAttr(*align));
+        }
+      }
+    }
+  }
 
   // TODO(cir): Classic CodeGen redirects calls to OpenCL kernels to a
   // non-kernel stub (__clang_ocl_kern_imp_*), since kernel calling conventions
