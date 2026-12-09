@@ -4688,13 +4688,12 @@ SelectionDAG::computeOverflowForUnsignedAdd(SDValue N0, SDValue N1) const {
 
   EVT N0VT = N0.getValueType();
   EVT N1VT = N1.getValueType();
-  if (N0VT != N1VT) {
-    if (N0VT.getScalarSizeInBits() < N1VT.getScalarSizeInBits()) {
-      N0Range = N0Range.zeroExtend(N1VT.getScalarSizeInBits());
-    } else {
-      N1Range = N1Range.zeroExtend(N0VT.getScalarSizeInBits());
-    }
-  }
+  bool ExtendN0 = N1VT.bitsGT(N0VT);
+  bool ExtendN1 = N0VT.bitsGT(N1VT);
+  if (ExtendN0)
+    N0Range = N0Range.zeroExtend(N1VT.getScalarSizeInBits());
+  if (ExtendN1)
+    N1Range = N1Range.zeroExtend(N0VT.getScalarSizeInBits());
 
   return mapOverflowResult(N0Range.unsignedAddMayOverflow(N1Range));
 }
