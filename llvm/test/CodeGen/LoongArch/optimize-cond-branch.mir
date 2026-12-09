@@ -26,7 +26,7 @@ body:                |
   ; CHECK-NEXT:   liveins: $r4, $r5
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[SLT:%[0-9]+]]:gpr = SLT $r4, $r5
-  ; CHECK-NEXT:   BNEZ [[SLT]], %bb.1
+  ; CHECK-NEXT:   BLT $r4, $r5, %bb.1
   ; CHECK-NEXT:   PseudoBR %bb.2
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
@@ -61,7 +61,7 @@ body:                |
   ; CHECK-NEXT:   liveins: $r4, $r5
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[SLT:%[0-9]+]]:gpr = SLT $r4, $r5
-  ; CHECK-NEXT:   BEQZ [[SLT]], %bb.1
+  ; CHECK-NEXT:   BGE $r4, $r5, %bb.1
   ; CHECK-NEXT:   PseudoBR %bb.2
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
@@ -96,7 +96,7 @@ body:                |
   ; CHECK-NEXT:   liveins: $r4, $r5
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[SLTU:%[0-9]+]]:gpr = SLTU $r4, $r5
-  ; CHECK-NEXT:   BNEZ [[SLTU]], %bb.1
+  ; CHECK-NEXT:   BLTU $r4, $r5, %bb.1
   ; CHECK-NEXT:   PseudoBR %bb.2
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
@@ -131,7 +131,7 @@ body:                |
   ; CHECK-NEXT:   liveins: $r4, $r5
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[SLTU:%[0-9]+]]:gpr = SLTU $r4, $r5
-  ; CHECK-NEXT:   BEQZ [[SLTU]], %bb.1
+  ; CHECK-NEXT:   BGEU $r4, $r5, %bb.1
   ; CHECK-NEXT:   PseudoBR %bb.2
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
@@ -167,7 +167,7 @@ body:                |
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[SLT:%[0-9]+]]:gpr = SLT $r4, $r5
   ; CHECK-NEXT:   $r6 = ADDI_D $r4, 1
-  ; CHECK-NEXT:   BNEZ [[SLT]], %bb.1
+  ; CHECK-NEXT:   BLT $r4, $r5, %bb.1
   ; CHECK-NEXT:   PseudoBR %bb.2
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
@@ -202,8 +202,8 @@ body:                |
   ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
   ; CHECK-NEXT:   liveins: $r4, $r5
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   [[SLT:%[0-9]+]]:gpr = SLT $r4, killed $r5
-  ; CHECK-NEXT:   BNEZ [[SLT]], %bb.1
+  ; CHECK-NEXT:   [[SLT:%[0-9]+]]:gpr = SLT $r4, $r5
+  ; CHECK-NEXT:   BLT $r4, $r5, %bb.1
   ; CHECK-NEXT:   PseudoBR %bb.2
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
@@ -238,7 +238,7 @@ body:                |
   ; CHECK-NEXT:   liveins: $r4, $r5
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[SLT:%[0-9]+]]:gpr = SLT $r4, $r5
-  ; CHECK-NEXT:   BNEZ [[SLT]], %bb.1
+  ; CHECK-NEXT:   BLT $r4, $r5, %bb.1
   ; CHECK-NEXT:   PseudoBR %bb.2
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:

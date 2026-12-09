@@ -1627,6 +1627,54 @@ bool LoongArchInstrInfo::foldImmediate(MachineInstr &UseMI, MachineInstr &DefMI,
   return true;
 }
 
+bool LoongArchInstrInfo::optimizeCondBranch(MachineInstr &MI) const {
+  switch (MI.getOpcode()) {
+  default:
+    return false;
+  case LoongArch::BEQZ:
+  case LoongArch::BNEZ:
+    break;
+  }
+
+  const MachineOperand &Cond = MI.getOperand(0);
+  if (!Cond.isReg() || !Cond.getReg().isVirtual())
+    return false;
+
+  MachineBasicBlock *MBB = MI.getParent();
+  const MachineRegisterInfo &MRI = MBB->getParent()->getRegInfo();
+  if (!MRI.hasOneNonDBGUse(Cond.getReg()))
+    return false;
+
+  MachineInstr *Cmp = MRI.getVRegDef(Cond.getReg());
+  if (!Cmp || Cmp->getParent() != MBB)
+    return false;
+
+  unsigned NewOpc;
+  switch (Cmp->getOpcode()) {
+  default:
+    return false;
+  case LoongArch::SLT:
+    NewOpc =
+        MI.getOpcode() == LoongArch::BNEZ ? LoongArch::BLT : LoongArch::BGE;
+    break;
+  case LoongArch::SLTU:
+    NewOpc =
+        MI.getOpcode() == LoongArch::BNEZ ? LoongArch::BLTU : LoongArch::BGEU;
+    break;
+  }
+
+  MachineOperand &LHS = Cmp->getOperand(1);
+  MachineOperand &RHS = Cmp->getOperand(2);
+  BuildMI(*MBB, MI, MI.getDebugLoc(), get(NewOpc))
+      .addReg(LHS.getReg())
+      .addReg(RHS.getReg())
+      .addMBB(MI.getOperand(1).getMBB());
+  LHS.setIsKill(false);
+  RHS.setIsKill(false);
+  MI.eraseFromParent();
+  return true;
+}
+
 std::optional<DestSourcePair>
 LoongArchInstrInfo::isCopyInstrImpl(const MachineInstr &MI) const {
   const bool Is64 = STI.is64Bit();
