@@ -30,7 +30,6 @@ namespace llvm {
 
 class APInt;
 class GCNSubtarget;
-class LiveVariables;
 class MachineDominatorTree;
 class MachineRegisterInfo;
 class RegScavenger;
@@ -38,6 +37,10 @@ class SIMachineFunctionInfo;
 class MCRegisterClass;
 using TargetRegisterClass = MCRegisterClass;
 class ScheduleHazardRecognizer;
+
+namespace AMDGPU {
+enum class AsyncStages : uint32_t;
+} // namespace AMDGPU
 
 constexpr unsigned DefaultMemoryClusterDWordsLimit = 8;
 
@@ -64,6 +67,13 @@ struct V2PhysSCopyInfo {
 /// never written to by other threads.
 static const MachineMemOperand::Flags MOThreadPrivate =
     MachineMemOperand::MOTargetFlag4;
+
+/// Use two MMO flags to encode the 2-bit cache fill size field for GFX13+
+static const MachineMemOperand::Flags MOCFSB0 =
+    MachineMemOperand::MOTargetFlag5;
+
+static const MachineMemOperand::Flags MOCFSB1 =
+    MachineMemOperand::MOTargetFlag6;
 
 /// Utility to store machine instructions worklist.
 struct SIInstrWorklist {
@@ -232,14 +242,14 @@ protected:
   bool swapSourceModifiers(MachineInstr &MI, MachineOperand &Src0,
                            AMDGPU::OpName Src0OpName, MachineOperand &Src1,
                            AMDGPU::OpName Src1OpName) const;
-  bool isLegalToSwap(const MachineInstr &MI, unsigned fromIdx,
-                     unsigned toIdx) const;
   bool isNonCommutableDPP(const MachineInstr &MI) const;
   MachineInstr *commuteInstructionImpl(MachineInstr &MI, bool NewMI,
                                        unsigned OpIdx0,
                                        unsigned OpIdx1) const override;
 
 public:
+  bool isLegalToSwap(const MachineInstr &MI, unsigned fromIdx,
+                     unsigned toIdx) const;
   enum TargetOperandFlags {
     MO_MASK = 0xf,
 
@@ -273,6 +283,20 @@ public:
     return RI;
   }
 
+  // FIXME: This is inaccurate and needs to account for use context. Normal asm
+  // constraints should use 64-bit pointers.
+  const TargetRegisterClass *getInlineAsmMemoryOperandRegClass(
+      InlineAsm::ConstraintCode C) const override {
+    switch (C) {
+    case InlineAsm::ConstraintCode::RF:
+    case InlineAsm::ConstraintCode::m:
+      // flat_load/flat_store require a 64-bit VGPR pair for the address.
+      return &AMDGPU::VReg_64RegClass;
+    default:
+      return &AMDGPU::VGPR_32RegClass;
+    }
+  }
+
   const GCNSubtarget &getSubtarget() const {
     return ST;
   }
@@ -292,8 +316,7 @@ public:
   bool getMemOperandsWithOffsetWidth(
       const MachineInstr &LdSt,
       SmallVectorImpl<const MachineOperand *> &BaseOps, int64_t &Offset,
-      bool &OffsetIsScalable, LocationSize &Width,
-      const TargetRegisterInfo *TRI) const final;
+      bool &OffsetIsScalable, LocationSize &Width) const final;
 
   bool shouldClusterMemOps(ArrayRef<const MachineOperand *> BaseOps1,
                            int64_t Offset1, bool OffsetIsScalable1,
@@ -301,6 +324,15 @@ public:
                            int64_t Offset2, bool OffsetIsScalable2,
                            unsigned ClusterSize,
                            unsigned NumBytes) const override;
+
+  /// Return true if the memory operations described by \p BaseOps1 and
+  /// \p BaseOps2 (as returned by getMemOperandsWithOffsetWidth) address the
+  /// same base. Unlike shouldClusterMemOps, this does not apply the
+  /// MaxMemoryClusterDWords budget, which only bounds pre-RA register pressure.
+  /// Only the first base operand is compared, unlike
+  /// memOpsHaveSameBaseOperands which requires all of them to match.
+  bool memOpsHaveSameBase(ArrayRef<const MachineOperand *> BaseOps1,
+                          ArrayRef<const MachineOperand *> BaseOps2) const;
 
   bool shouldScheduleLoadsNear(SDNode *Load0, SDNode *Load1, int64_t Offset0,
                                int64_t Offset1, unsigned NumLoads) const override;
@@ -311,6 +343,9 @@ public:
                    bool RenamableSrc = false) const override;
 
 private:
+  /// Return the sign extended register bits \p Imm reads as for \p OpType.
+  int64_t getImmOperandBits(uint8_t OpType, int64_t Imm) const;
+
   void storeRegToStackSlotImpl(MachineBasicBlock &MBB,
                                MachineBasicBlock::iterator MI, Register SrcReg,
                                bool isKill, int FrameIndex,
@@ -437,8 +472,8 @@ public:
 
   bool canInsertSelect(const MachineBasicBlock &MBB,
                        ArrayRef<MachineOperand> Cond, Register DstReg,
-                       Register TrueReg, Register FalseReg, int &CondCycles,
-                       int &TrueCycles, int &FalseCycles) const override;
+                       Register TrueReg, Register FalseReg,
+                       SelectExpansion &Exp) const override;
 
   void insertSelect(MachineBasicBlock &MBB,
                     MachineBasicBlock::iterator I, const DebugLoc &DL,
@@ -474,12 +509,41 @@ public:
   static std::optional<int64_t> extractSubregFromImm(int64_t ImmVal,
                                                      unsigned SubRegIndex);
 
+  /// Return how many op_sel bits select a half of source operand \p OpIdx.
+  unsigned getNumOpSelBits(const MachineInstr &MI, unsigned OpIdx) const;
+
+  /// Return true if \p Imm reads the same as a register holding \p Imm.
+  bool isImmEquivalentToReg(const MachineInstr &MI, unsigned OpIdx,
+                            int64_t Imm) const;
+
+  /// Return the sign extended value operand \p OpIdx reads from \p Bits.
+  int64_t getSrcOperandValue(const MachineInstr &MI, unsigned OpIdx,
+                             int64_t Bits, unsigned Mods) const;
+
+  int64_t getSrcOperandValue(const MachineInstr &MI, unsigned OpIdx,
+                             int64_t Bits) const;
+
+  /// Return \p Mods with op_sel chosen so that \p Imm reads \p Value.
+  std::optional<unsigned> getImmOpSelForValue(const MachineInstr &MI,
+                                              unsigned OpIdx, int64_t Imm,
+                                              int64_t Value,
+                                              unsigned Mods) const;
+
+  /// Return the target flags for a global address operand reading subregister
+  /// \p SubRegIndex of a 64-bit global address with \p TargetFlags.
+  /// e.g. %addr = S_MOV_B64 target-flags(amdgpu-abs64) @gv
+  ///      USE %addr.sub1
+  /// This will return amdgpu-abs32-hi
+  static std::optional<unsigned>
+  extractSubregFromGlobalAddressFlags(unsigned TargetFlags,
+                                      unsigned SubRegIndex);
+
   bool foldImmediate(MachineInstr &UseMI, MachineInstr &DefMI, Register Reg,
                      MachineRegisterInfo *MRI) const final;
 
   unsigned getMachineCSELookAheadLimit() const override { return 500; }
 
-  MachineInstr *convertToThreeAddress(MachineInstr &MI, LiveVariables *LV,
+  MachineInstr *convertToThreeAddress(MachineInstr &MI,
                                       LiveIntervals *LIS) const override;
 
   bool isSchedulingBoundary(const MachineInstr &MI,
@@ -493,6 +557,19 @@ public:
   bool isSALU(uint32_t Opcode) const {
     return SIInstrFlags::isSALU(get(Opcode));
   }
+
+  /// Return true if \p MI is handled by the branch and message unit of the
+  /// sequencer rather than being executed by the scalar ALU. This covers SOPP
+  /// branches, messages, s_endpgm and the named barrier instructions. Note that
+  /// s_setpc_b64, s_swappc_b64 and s_call_b64 are executed by the scalar ALU,
+  /// even though MachineInstr::isBranch or isCall is true for them.
+  static bool isBRMSG(const MachineInstr &MI);
+
+  /// Return true if \p MI is executed by the scalar ALU. Unlike isSALU, which
+  /// is true for every SOP* encoding, this excludes isBRMSG instructions and
+  /// most SOPP instructions, such as s_nop, s_wait_* and s_delay_alu, which are
+  /// handled by the sequencer itself.
+  static bool isHWSALU(const MachineInstr &MI);
 
   static bool isVALU(const MachineInstr &MI, bool AllowLDSDMA) {
     if (!AllowLDSDMA && isLDSDMA(MI))
@@ -854,6 +931,24 @@ public:
            Opc != AMDGPU::TENSOR_STORE_FROM_LDS_d4;
   }
 
+  bool isNonAsyncLdsDmaWrite(const MachineInstr &MI) const {
+    return mayWriteLDSThroughDMA(MI) && !isAsync(MI);
+  }
+
+  /// \returns true if \p MI creates an async operation.
+  bool isAsync(const MachineInstr &MI) const {
+    if (!isLDSDMA(MI))
+      return false;
+    if (usesASYNC_CNT(MI) || usesTENSOR_CNT(MI))
+      return true;
+    const MachineOperand *Async = getNamedOperand(MI, AMDGPU::OpName::IsAsync);
+    return Async && (Async->getImm());
+  }
+
+  /// \returns the asyncmark stage that the async operation initiated by \p MI
+  /// belongs to, or no stage if \p MI does not initiate an async operation.
+  AMDGPU::AsyncStages getAsyncStage(const MachineInstr &MI) const;
+
   static bool isSBarrierSCCWrite(unsigned Opcode) {
     return Opcode == AMDGPU::S_BARRIER_LEAVE ||
            Opcode == AMDGPU::S_BARRIER_SIGNAL_ISFIRST_IMM ||
@@ -996,12 +1091,16 @@ public:
 
   static bool isMFMA(const MachineInstr &MI) {
     return isMAI(MI) && MI.getOpcode() != AMDGPU::V_ACCVGPR_WRITE_B32_e64 &&
-           MI.getOpcode() != AMDGPU::V_ACCVGPR_READ_B32_e64;
+           MI.getOpcode() != AMDGPU::V_ACCVGPR_READ_B32_e64 &&
+           MI.getOpcode() != AMDGPU::V_ACCVGPR_WRITE_B32_vi &&
+           MI.getOpcode() != AMDGPU::V_ACCVGPR_READ_B32_vi;
   }
 
   bool isMFMA(uint32_t Opcode) const {
     return isMAI(Opcode) && Opcode != AMDGPU::V_ACCVGPR_WRITE_B32_e64 &&
-           Opcode != AMDGPU::V_ACCVGPR_READ_B32_e64;
+           Opcode != AMDGPU::V_ACCVGPR_READ_B32_e64 &&
+           Opcode != AMDGPU::V_ACCVGPR_WRITE_B32_vi &&
+           Opcode != AMDGPU::V_ACCVGPR_READ_B32_vi;
   }
 
   static bool isDOT(const MachineInstr &MI) { return SIInstrFlags::isDOT(MI); }
@@ -1036,6 +1135,12 @@ public:
 
   bool isXDL(const MachineInstr &MI) const;
 
+  /// On gfx1250, an XDL instruction whose destination spans at least eight
+  /// VGPRs decrements VA_VDST only after every earlier-issued VALU instruction,
+  /// of any type, has decremented it. Nothing is implied about the order
+  /// relative to instructions issued after it.
+  bool isVAVDSTOrderedXDL(const MachineInstr &MI) const;
+
   static bool isDGEMM(unsigned Opcode) { return AMDGPU::getMAIIsDGEMM(Opcode); }
 
   static bool isLDSDIR(const MachineInstr &MI) {
@@ -1052,10 +1157,6 @@ public:
 
   bool isVINTERP(uint32_t Opcode) const {
     return SIInstrFlags::isVINTERP(get(Opcode));
-  }
-
-  static bool isScalarUnit(const MachineInstr &MI) {
-    return SIInstrFlags::isSALU(MI) || SIInstrFlags::isSMRD(MI);
   }
 
   static bool usesVM_CNT(const MachineInstr &MI) {
@@ -1192,6 +1293,53 @@ public:
            Opc == AMDGPU::GLOBAL_WBINV;
   }
 
+  static bool isF16PseudoScalarTrans(unsigned Opcode) {
+    return Opcode == AMDGPU::V_S_EXP_F16_e64 ||
+           Opcode == AMDGPU::V_S_LOG_F16_e64 ||
+           Opcode == AMDGPU::V_S_RCP_F16_e64 ||
+           Opcode == AMDGPU::V_S_RSQ_F16_e64 ||
+           Opcode == AMDGPU::V_S_SQRT_F16_e64;
+  }
+
+  static bool isPseudoScalarTrans(unsigned Opcode) {
+    return isF16PseudoScalarTrans(Opcode) ||
+           Opcode == AMDGPU::V_S_EXP_F32_e64 ||
+           Opcode == AMDGPU::V_S_LOG_F32_e64 ||
+           Opcode == AMDGPU::V_S_RCP_F32_e64 ||
+           Opcode == AMDGPU::V_S_RSQ_F32_e64 ||
+           Opcode == AMDGPU::V_S_SQRT_F32_e64;
+  }
+
+  static bool isVPermPk16(unsigned Opcode) {
+    return Opcode == AMDGPU::V_PERM_PK16_B4_U4_e64 ||
+           Opcode == AMDGPU::V_PERM_PK16_B6_U4_e64 ||
+           Opcode == AMDGPU::V_PERM_PK16_B8_U4_e64;
+  }
+
+  // \returns true if \p MI clears the V_PERM_PK16 hazard when it immediately
+  // follows a V_PERM_PK16 (i.e. \p MI is a "safe" instruction).
+  bool isVPermPk16SafeInstr(const MachineInstr &MI) const {
+    unsigned Opc = MI.getOpcode();
+
+    // Only VALU ops issue on the pipe that clears the V_PERM_PK16 hazard.
+    if (!isVALU(MI, /*AllowLDSDMA=*/false))
+      return false;
+    // OP_XDL: matrix (WMMA/SWMMAC/DOT) ops clear the hazard.
+    if (isXDL(MI))
+      return true;
+    // Pseudo-scalar transcendentals (OP32_SCL_T) do NOT clear the hazard.
+    if (isPseudoScalarTrans(Opc))
+      return false;
+
+    // Use the table lookup, not getBlockingCycles(): occupancy is gated off on
+    // gfx1251 but the hazard applies to both gfx1250 and gfx1251. Gfx1250 table
+    // is valid enough for gfx1251 w.r.t. v_perm_pk16 safety check here.
+    // OP_32_T is in the table at 2 and is safe; other table entries (>= 2) are
+    // not.
+    unsigned Cycles = getGFX1250BlockingCyclesTable(MI);
+    return Cycles < 2 || (Cycles == 2 && isTRANS(MI));
+  }
+
   static bool doesNotReadTiedSource(const MachineInstr &MI) {
     return SIInstrFlags::isTiedSourceNotRead(MI);
   }
@@ -1255,6 +1403,8 @@ public:
     case AMDGPU::S_WAIT_DSCNT:
     case AMDGPU::S_WAIT_KMCNT:
     case AMDGPU::S_WAIT_XCNT:
+    case AMDGPU::S_WAIT_ASYNCCNT:
+    case AMDGPU::S_WAIT_TENSORCNT:
     case AMDGPU::S_WAIT_IDLE:
       return true;
     default:
@@ -1377,6 +1527,10 @@ public:
     return isImmOperandLegal(MI.getDesc(), OpNo, MO);
   }
 
+  /// Return true if \p ImmVal is legal for \p OpNo with modifiers \p Mods.
+  bool isImmOperandLegalWithMods(const MachineInstr &MI, unsigned OpNo,
+                                 int64_t ImmVal, unsigned Mods) const;
+
   bool isNeverCoissue(MachineInstr &MI) const;
 
   /// Check if this immediate value can be used for AV_MOV_B64_IMM_PSEUDO.
@@ -1385,6 +1539,12 @@ public:
   /// Return true if this 64-bit VALU instruction has a 32-bit encoding.
   /// This function will return false if you pass it a 32-bit instruction.
   bool hasVALU32BitEncoding(unsigned Opcode) const;
+
+  /// Return true if \p Reg is a lane mask that already has 0 in every bit
+  /// corresponding to a lane that is inactive in EXEC where \p Use executes,
+  /// so that ANDing it with EXEC there would be a no-op. Requires SSA form.
+  bool isMaskedByExec(Register Reg, const MachineInstr &Use,
+                      const MachineRegisterInfo &MRI, unsigned Depth = 0) const;
 
   bool physRegUsesConstantBus(const MachineOperand &Reg) const;
   bool regUsesConstantBus(const MachineOperand &Reg,
@@ -1481,13 +1641,6 @@ public:
   bool isOperandLegal(const MachineInstr &MI, unsigned OpIdx,
                       const MachineOperand *MO = nullptr) const;
 
-  /// Check if \p MO would be a valid operand for the given operand
-  /// definition \p OpInfo. Note this does not attempt to validate constant bus
-  /// restrictions (e.g. literal constant usage).
-  bool isLegalVSrcOperand(const MachineRegisterInfo &MRI,
-                          const MCOperandInfo &OpInfo,
-                          const MachineOperand &MO) const;
-
   /// Check if \p MO (a register operand) is a legal register for the
   /// given operand description or operand index.
   /// The operand index version provide more legality checks
@@ -1552,6 +1705,14 @@ public:
                                MachineRegisterInfo &MRI) const;
   void legalizeOperandsVALUt16(MachineInstr &Inst, unsigned OpIdx,
                                MachineRegisterInfo &MRI) const;
+
+  /// Build a 32-bit VGPR whose low half is the 16-bit value \p Src.SrcSubReg
+  /// and whose high half is undefined. The instructions are inserted before
+  /// \p I. \returns the new register.
+  Register buildVGPR32FromLo16(MachineBasicBlock &MBB,
+                               MachineBasicBlock::iterator I,
+                               const DebugLoc &DL, Register Src,
+                               unsigned SrcSubReg) const;
 
   /// Replace the instructions opcode with the equivalent VALU
   /// opcode.  This function will also move the users of MachineInstruntions
@@ -1647,8 +1808,6 @@ public:
 
   InstSizeVerifyMode
   getInstSizeVerifyMode(const MachineInstr &MI) const override;
-
-  bool mayAccessFlatAddressSpace(const MachineInstr &MI) const;
 
   std::pair<unsigned, unsigned>
   decomposeMachineOperandsTargetFlags(unsigned TF) const override;
@@ -1760,6 +1919,13 @@ public:
                            const MachineInstr &MI,
                            unsigned *PredCost = nullptr) const override;
 
+  unsigned getBlockingCycles(const MachineInstr &MI) const;
+
+  /// GFX1250 blocking-cycles table lookup with no occupancy subtarget gate.
+  /// Returns 0 if \p MI is not in the table. Used as a multi-pass VALU denylist
+  /// (e.g. V_PERM_PK16 hazard) on both gfx1250 and gfx1251.
+  unsigned getGFX1250BlockingCyclesTable(const MachineInstr &MI) const;
+
   const MachineOperand &getCalleeOperand(const MachineInstr &MI) const override;
 
   ValueUniformity getValueUniformity(const MachineInstr &MI) const final;
@@ -1778,7 +1944,7 @@ public:
 
   void handleCopyToPhysHelper(
       SIInstrWorklist &Worklist, Register DstReg, MachineInstr &Inst,
-      MachineRegisterInfo &MRI,
+      MachineRegisterInfo &MRI, MachineDominatorTree *MDT,
       DenseMap<MachineInstr *, V2PhysSCopyInfo> &WaterFalls,
       DenseMap<MachineInstr *, bool> &V2SPhyCopiesToErase) const;
 
@@ -1787,10 +1953,6 @@ public:
   // This is used if an operand is a 32 bit register but needs to be aligned
   // regardless.
   void enforceOperandRCAlignment(MachineInstr &MI, AMDGPU::OpName OpName) const;
-
-  /// Get the repeat rate for a VALU instruction from the scheduling model.
-  /// Returns 1 for regular VALU, >1 for long-latency VALU (packed, F64, etc.)
-  unsigned getRepeatRate(const MachineInstr &MI) const;
 };
 
 /// \brief Returns true if a reg:subreg pair P has a TRC class

@@ -62,11 +62,19 @@ using namespace lldb_private;
 using namespace lldb_private::plugin::dwarf;
 using namespace llvm::dwarf;
 
+char DWARFASTParserClang::ID;
+
 DWARFASTParserClang::DWARFASTParserClang(TypeSystemClang &ast)
-    : DWARFASTParser(Kind::DWARFASTParserClang), m_ast(ast),
-      m_die_to_decl_ctx(), m_decl_ctx_to_die() {}
+    : m_ast(ast), m_die_to_decl_ctx(), m_decl_ctx_to_die() {}
 
 DWARFASTParserClang::~DWARFASTParserClang() = default;
+
+std::unique_ptr<DWARFASTParser>
+DWARFASTParserClang::CreateInstance(TypeSystem &type_system) {
+  if (auto *ast = llvm::dyn_cast<TypeSystemClang>(&type_system))
+    return std::make_unique<DWARFASTParserClang>(*ast);
+  return nullptr;
+}
 
 static bool DeclKindIsCXXClass(clang::Decl::Kind decl_kind) {
   switch (decl_kind) {
@@ -393,9 +401,8 @@ static void PrepareContextToReceiveMembers(TypeSystemClang &ast,
     auto qual_type = ClangUtil::GetQualType(type);
     if (ast_importer.RequireCompleteType(qual_type))
       return;
-    die.GetDWARF()->GetObjectFile()->GetModule()->ReportError(
-        "Unable to complete the Decl context for DIE {0} at offset "
-        "{1:x16}.\nPlease file a bug report.",
+    die.GetDWARF()->GetObjectFile()->GetModule()->ReportInternalError(
+        "Unable to complete the Decl context for DIE {0} at offset {1:x16}",
         type_name_cstr ? type_name_cstr : "", die.GetOffset());
   }
 
@@ -468,6 +475,24 @@ ParsedDWARFTypeAttributes::ParsedDWARFTypeAttributes(const DWARFDIE &die) {
     case DW_AT_decl_column:
       decl.SetColumn(form_value.Unsigned());
       break;
+
+    case DW_AT_address_class: {
+      uint64_t val = form_value.Unsigned();
+      if (val == llvm::dwarf::DW_ADDR_none)
+        break;
+      constexpr uint64_t max_target_as =
+          clang::Qualifiers::MaxAddressSpace -
+          llvm::to_underlying(clang::LangAS::FirstTargetAddressSpace);
+      if (val <= max_target_as) {
+        address_class =
+            clang::getLangASFromTargetAS(static_cast<unsigned>(val));
+      } else {
+        die.GetDWARF()->GetObjectFile()->GetModule()->ReportError(
+            "[{0:x16}]: invalid DW_AT_address_class {1:x}", die.GetOffset(),
+            val);
+      }
+      break;
+    }
 
     case DW_AT_declaration:
       is_forward_declaration = form_value.Boolean();
@@ -643,11 +668,9 @@ TypeSP DWARFASTParserClang::ParseTypeFromDWARF(const SymbolContext &sc,
       type_sp = ParsePointerToMemberType(die, attrs);
       break;
     default:
-      dwarf->GetObjectFile()->GetModule()->ReportError(
-          "[{0:x16}]: unhandled type tag {1:x4} ({2}), "
-          "please file a bug and "
-          "attach the file at the start of this error message",
-          die.GetOffset(), tag, DW_TAG_value_to_name(tag));
+      dwarf->GetObjectFile()->GetModule()->ReportInternalError(
+          "[{0:x16}]: unhandled type tag {1:x4} ({2})", die.GetOffset(), tag,
+          DW_TAG_value_to_name(tag));
       break;
     }
     UpdateSymbolContextScopeForType(sc, die, type_sp);
@@ -812,6 +835,7 @@ DWARFASTParserClang::ParseTypeModifier(const SymbolContext &sc,
   }
   case DW_TAG_pointer_type:
     encoding_data_type = Type::eEncodingIsPointerUID;
+    payload = TypePayloadClang(attrs.address_class);
     break;
   case DW_TAG_reference_type:
     encoding_data_type = Type::eEncodingIsLValueReferenceUID;
@@ -1079,10 +1103,9 @@ TypeSP DWARFASTParserClang::ParseEnum(const SymbolContext &sc,
   }
 
   if (!CompleteEnumType(def_die, type_sp.get(), clang_type)) {
-    dwarf->GetObjectFile()->GetModule()->ReportError(
+    dwarf->GetObjectFile()->GetModule()->ReportInternalError(
         "DWARF DIE at {0:x16} named \"{1}\" was not able to start its "
-        "definition.\nPlease file a bug and attach the file at the "
-        "start of this error message",
+        "definition",
         def_die.GetOffset(), attrs.name.GetCString());
   }
   return type_sp;
@@ -1151,11 +1174,9 @@ bool DWARFASTParserClang::ParseObjCMethod(
       attrs.is_artificial, is_variadic, attrs.is_objc_direct_call);
 
   if (!objc_method_decl) {
-    dwarf->GetObjectFile()->GetModule()->ReportError(
-        "[{0:x16}]: invalid Objective-C method {1:x4} ({2}), "
-        "please file a bug and attach the file at the start of "
-        "this error message",
-        die.GetOffset(), tag, DW_TAG_value_to_name(tag));
+    dwarf->GetObjectFile()->GetModule()->ReportInternalError(
+        "[{0:x16}]: invalid Objective-C method {1:x4} ({2})", die.GetOffset(),
+        tag, DW_TAG_value_to_name(tag));
     return false;
   }
 
@@ -1357,6 +1378,16 @@ DWARFASTParserClang::ParseSubroutine(const DWARFDIE &die,
       return_clang_type, function_param_types, is_variadic,
       GetCXXMethodCVQuals(die, object_parameter), calling_convention,
       attrs.ref_qual);
+
+  // A return or parameter type that is already being resolved further up the
+  // stack has no compiler type yet, so no function type can be built from it.
+  if (!clang_type) {
+    dwarf->GetObjectFile()->GetModule()->ReportError(
+        "[{0:x16}]: {1} '{2}' has a return or parameter type that cannot be "
+        "resolved",
+        die.GetOffset(), DW_TAG_value_to_name(tag), die.GetName());
+    return nullptr;
+  }
 
   if (attrs.name) {
     bool type_handled = false;
@@ -1608,14 +1639,12 @@ void DWARFASTParserClang::ParseInheritance(
 
   Type *base_class_type = die.ResolveTypeUID(encoding_form.Reference());
   if (base_class_type == nullptr) {
-    module_sp->ReportError("{0:x16}: DW_TAG_inheritance failed to "
-                           "resolve the base class at {1:x16}"
-                           " from enclosing type {2:x16}. \nPlease file "
-                           "a bug and attach the file at the start of "
-                           "this error message",
-                           die.GetOffset(),
-                           encoding_form.Reference().GetOffset(),
-                           parent_die.GetOffset());
+    module_sp->ReportInternalError("{0:x16}: DW_TAG_inheritance failed to "
+                                   "resolve the base class at {1:x16}"
+                                   " from enclosing type {2:x16}",
+                                   die.GetOffset(),
+                                   encoding_form.Reference().GetOffset(),
+                                   parent_die.GetOffset());
     return;
   }
 
@@ -1748,6 +1777,20 @@ void DWARFASTParserClang::GetUniqueTypeNameAndDeclaration(
   unique_typename = ConstString(qualified_name);
 }
 
+/// The ASTImporter copies attributes only when a decl is first imported, so
+/// this must run before the decl is imported into an expression context.
+static void ApplyObjCRuntimeName(const DWARFDIE &die, CompilerType type) {
+  clang::ObjCInterfaceDecl *decl =
+      TypeSystemClang::GetAsObjCInterfaceDecl(type);
+  if (!decl)
+    return;
+  if (const char *runtime_name =
+          DWARFASTParser::GetAnnotation(die, "objc_runtime_name")
+              .GetAttributeValueAsString(DW_AT_const_value, nullptr))
+    decl->addAttr(clang::ObjCRuntimeNameAttr::CreateImplicit(
+        decl->getASTContext(), runtime_name));
+}
+
 TypeSP DWARFASTParserClang::ParseStructureLikeDIE(
     const SymbolContext &sc, const DWARFDIE &die,
     const ParsedDWARFTypeAttributes &attrs) {
@@ -1858,6 +1901,10 @@ TypeSP DWARFASTParserClang::ParseStructureLikeDIE(
 
   ClangASTMetadata metadata;
   metadata.SetUserID(die.GetID());
+  // Make sure the LanguageType is properly set for Rust, so that it
+  // can find the Rust data formatters.
+  if (Language::LanguageIsRust(cu_language))
+    metadata.SetLanguageType(Language::GetPrimaryLanguage(cu_language));
   if (!attrs.is_forward_declaration)
     metadata.SetIsDynamicCXXType(dwarf->ClassOrStructIsVirtual(die));
 
@@ -1905,6 +1952,7 @@ TypeSP DWARFASTParserClang::ParseStructureLikeDIE(
     clang_type = m_ast.CreateRecordType(
         containing_decl_ctx, GetOwningClangModule(die), attrs.name.GetCString(),
         tag_decl_kind, attrs.class_language, metadata, attrs.exports_symbols);
+    ApplyObjCRuntimeName(die, clang_type);
   }
 
   TypeSP type_sp = dwarf->MakeType(
@@ -3460,11 +3508,16 @@ static DWARFDIE FindFirstChildWithAbstractOrigin(const DWARFDIE &block,
 clang::DeclContext *
 DWARFASTParserClang::GetDeclContextForBlock(const DWARFDIE &die) {
   assert(die.Tag() == DW_TAG_lexical_block);
+  if (DWARFDIE abstract_die = die.GetReferencedDIE(DW_AT_abstract_origin))
+    return GetClangDeclContextForDIE(abstract_die);
+
   DWARFDIE containing_function_with_abstract_origin =
       GetContainingFunctionWithAbstractOrigin(die);
   if (!containing_function_with_abstract_origin) {
     return (clang::DeclContext *)ResolveBlockDIE(die);
   }
+  // Not every compiler gives a block an abstract origin. Infer the context
+  // from a child that has one.
   DWARFDIE child = FindFirstChildWithAbstractOrigin(
       die, containing_function_with_abstract_origin);
   CompilerDeclContext decl_context =

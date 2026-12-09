@@ -19,6 +19,7 @@
 #include "EHScopeStack.h"
 #include "mlir/IR/Value.h"
 #include "clang/AST/StmtCXX.h"
+#include "clang/CodeGenUtils/EHPersonality.h"
 
 namespace clang::CIRGen {
 
@@ -75,7 +76,7 @@ protected:
   };
 
 public:
-  enum Kind { Cleanup, Terminate, Filter };
+  enum Kind { Cleanup, Catch, Terminate, Filter };
 
   EHScope(Kind kind, EHScopeStack::stable_iterator enclosingEHScope)
       : enclosingEHScope(enclosingEHScope) {
@@ -193,8 +194,33 @@ public:
   static bool classof(const EHScope *scope) {
     return (scope->getKind() == Cleanup);
   }
+};
 
-  void markEmitted() {}
+/// A catch scope representing a C++ try block on the EH stack.
+class alignas(EHScopeStack::ScopeStackAlignment) EHCatchScope : public EHScope {
+public:
+  EHCatchScope(EHScopeStack::stable_iterator enclosingEHScope)
+      : EHScope(Catch, enclosingEHScope) {}
+
+  static size_t getSize() { return sizeof(EHCatchScope); }
+
+  static bool classof(const EHScope *scope) {
+    return scope->getKind() == Catch;
+  }
+};
+
+/// A terminate scope which calls std::terminate on any escaping exception.
+class alignas(EHScopeStack::ScopeStackAlignment) EHTerminateScope
+    : public EHScope {
+public:
+  EHTerminateScope(EHScopeStack::stable_iterator enclosingEHScope)
+      : EHScope(Terminate, enclosingEHScope) {}
+
+  static size_t getSize() { return sizeof(EHTerminateScope); }
+
+  static bool classof(const EHScope *scope) {
+    return scope->getKind() == Terminate;
+  }
 };
 
 /// A non-stable pointer into the scope stack.
@@ -223,8 +249,12 @@ public:
       size = static_cast<const EHCleanupScope *>(get())->getAllocatedSize();
       break;
 
+    case EHScope::Catch:
+      size = EHCatchScope::getSize();
+      break;
+
     case EHScope::Terminate:
-      llvm_unreachable("EHScopeStack::iterator Terminate");
+      size = EHTerminateScope::getSize();
       break;
     }
     ptr += llvm::alignTo(size, ScopeStackAlignment);
@@ -251,53 +281,16 @@ EHScopeStack::find(stable_iterator savePoint) const {
   return iterator(endOfBuffer - savePoint.size);
 }
 
-/// The exceptions personality for a function.
-struct EHPersonality {
-  const char *personalityFn = nullptr;
+using CodeGenUtils::EHPersonality;
 
-  // If this is non-null, this personality requires a non-standard
-  // function for rethrowing an exception after a catchall cleanup.
-  // This function must have prototype void(void*).
-  const char *catchallRethrowFn = nullptr;
+/// Selects the personality function to use for \p fd, or for the translation
+/// unit as a whole when \p fd is null.
+const EHPersonality &getEHPersonality(CIRGenModule &cgm,
+                                      const clang::FunctionDecl *fd);
 
-  static const EHPersonality &get(CIRGenModule &cgm,
-                                  const clang::FunctionDecl *fd);
-  static const EHPersonality &get(CIRGenFunction &cgf);
-
-  static const EHPersonality GNU_C;
-  static const EHPersonality GNU_C_SJLJ;
-  static const EHPersonality GNU_C_SEH;
-  static const EHPersonality GNU_ObjC;
-  static const EHPersonality GNU_ObjC_SJLJ;
-  static const EHPersonality GNU_ObjC_SEH;
-  static const EHPersonality GNUstep_ObjC;
-  static const EHPersonality GNU_ObjCXX;
-  static const EHPersonality NeXT_ObjC;
-  static const EHPersonality GNU_CPlusPlus;
-  static const EHPersonality GNU_CPlusPlus_SJLJ;
-  static const EHPersonality GNU_CPlusPlus_SEH;
-  static const EHPersonality MSVC_except_handler;
-  static const EHPersonality MSVC_C_specific_handler;
-  static const EHPersonality MSVC_CxxFrameHandler3;
-  static const EHPersonality GNU_Wasm_CPlusPlus;
-  static const EHPersonality XL_CPlusPlus;
-  static const EHPersonality ZOS_CPlusPlus;
-
-  /// Does this personality use landingpads or the family of pad instructions
-  /// designed to form funclets?
-  bool usesFuncletPads() const {
-    return isMSVCPersonality() || isWasmPersonality();
-  }
-
-  bool isMSVCPersonality() const {
-    return this == &MSVC_except_handler || this == &MSVC_C_specific_handler ||
-           this == &MSVC_CxxFrameHandler3;
-  }
-
-  bool isWasmPersonality() const { return this == &GNU_Wasm_CPlusPlus; }
-
-  bool isMSVCXXPersonality() const { return this == &MSVC_CxxFrameHandler3; }
-};
+/// Selects the personality function to use for the function currently being
+/// emitted.
+const EHPersonality &getEHPersonality(CIRGenFunction &cgf);
 
 } // namespace clang::CIRGen
 #endif // CLANG_LIB_CIR_CODEGEN_CIRGENCLEANUP_H

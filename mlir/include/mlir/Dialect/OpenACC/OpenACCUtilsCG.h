@@ -43,12 +43,12 @@ std::optional<DataLayout> getDataLayout(Operation *op,
 
 /// Build an `acc.compute_region` operation by cloning a source region.
 ///
-/// Creates a new `acc.compute_region` with the given launch arguments and
-/// origin string, then clones the operations from `regionToClone` into its
-/// body. Launch operands should be `acc.par_width` results (`index`); the
-/// region entry block gets matching `index` block arguments first, then
-/// arguments for each `ins` operand. Multi-block regions are wrapped with
-/// `scf.execute_region`.
+/// Creates a new `acc.compute_region` with the given launch arguments, origin
+/// string, and parallel mapping mode, then clones the operations from
+/// `regionToClone` into its body. Launch operands should be `acc.par_width`
+/// results (`index`); the region entry block gets matching `index` block
+/// arguments first, then arguments for each `ins` operand. Multi-block regions
+/// are wrapped with `scf.execute_region`.
 ///
 /// The `mapping` is used and updated during cloning, allowing callers to
 /// track value correspondences. Optional `output`, `kernelFuncName`,
@@ -61,7 +61,7 @@ std::optional<DataLayout> getDataLayout(Operation *op,
 /// `inputArgsToMap` must have the same size as `inputArgs` when provided.
 ComputeRegionOp buildComputeRegion(Location loc, ValueRange launchArgs,
                                    ValueRange inputArgs, llvm::StringRef origin,
-                                   Region &regionToClone,
+                                   ParMapping parMapping, Region &regionToClone,
                                    RewriterBase &rewriter, IRMapping &mapping,
                                    ValueRange output = {},
                                    FlatSymbolRefAttr kernelFuncName = {},
@@ -117,6 +117,33 @@ bool hasGPUBlockRedundantAttr(Operation *op);
 
 /// Mark \p op with the `acc.gpu_block_redundant` attribute.
 void setGPUBlockRedundantAttr(Operation *op);
+
+/// Obtain the `acc.chunk_size` attribute carried by \p op, if any.
+ChunkSizeAttr getChunkSizeAttr(Operation *op);
+
+/// Return whether \p op carries an `acc.chunk_size` attribute.
+bool hasChunkSizeAttr(Operation *op);
+
+/// Set the `acc.chunk_size` attribute on \p op.
+void setChunkSizeAttr(Operation *op, ChunkSizeAttr attr);
+
+/// Set the `acc.chunk_size` attribute on \p op from a constant size.
+void setChunkSizeAttr(Operation *op, int64_t chunkSize);
+
+/// Return the chunk size carried by \p op, if any.
+std::optional<int64_t> getChunkSize(Operation *op);
+
+/// Return whether this loop's trip count sized its grid dimension.
+///
+/// When set, a grid-stride loop runs at most one iteration per lane while
+/// the grid cap holds.
+bool hasGridCoversTripCountAttr(Operation *op);
+
+/// Record that this loop's trip count sized its grid dimension.
+void setGridCoversTripCountAttr(Operation *op);
+
+/// Clear the record that this loop's trip count sized its grid dimension.
+void removeGridCoversTripCountAttr(Operation *op);
 
 /// Create a gang dim 1 GPUParallelDimsAttr based on the mapping policy.
 inline GPUParallelDimsAttr
@@ -232,6 +259,13 @@ bool hasCopyOutSibling(Operation *entryOp);
 /// \p entryResult, which take it as their `accVar`.
 SmallVector<Operation *> getPairedDataExitOps(Value entryResult);
 
+/// Returns where the mappings of \p dataClauseOperands end, taken from the
+/// first of them that says. This is where a structured construct tears its
+/// mappings down, which is past the end of its region and therefore not a
+/// position the construct itself carries. A mapping that is never closed has
+/// none.
+std::optional<Location> getMappingExitLoc(ValueRange dataClauseOperands);
+
 /// Compute total mapped byte size for `acc.map_info`.
 /// Returns 0 when bounds or a non-`none` descriptor kind carry size, the
 /// mappable size when statically known, and -1 when the size cannot be
@@ -239,6 +273,11 @@ SmallVector<Operation *> getPairedDataExitOps(Value entryResult);
 /// belong to a dialect, such as a tuple holding dialect-specific references.
 int64_t computeMapInfoSizeBytes(Value var, Type varType, DataDescKind descKind,
                                 ValueRange bounds, const DataLayout &dataLayout,
+                                OpenACCSupport *support = nullptr);
+
+/// Same as above, obtaining \p dataLayout from the module \p var lives in.
+int64_t computeMapInfoSizeBytes(Value var, Type varType, DataDescKind descKind,
+                                ValueRange bounds,
                                 OpenACCSupport *support = nullptr);
 
 /// Record known extents of the source array on bounds that may describe a

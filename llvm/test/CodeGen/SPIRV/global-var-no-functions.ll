@@ -9,7 +9,7 @@
 ; CHECK: %[[#Int32Ty:]] = OpTypeInt 32 0
 ; CHECK: %[[#Int32PtrTy:]] = OpTypePointer CrossWorkgroup %[[#Int32Ty]]
 ; CHECK: %[[#Initializer:]] = OpConstant{{.*}} %[[#Int32Ty]]
-; CHECK: OpVariable %[[#Int32PtrTy:]] CrossWorkgroup %[[#Initializer]]
+; CHECK: OpVariable %[[#Int32PtrTy]] CrossWorkgroup %[[#Initializer]]
 
 ; Verify we emit global definitions even if there are no functions.
 

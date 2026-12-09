@@ -2,6 +2,31 @@
 
 // -----
 
+// acc.kernel_environment is not a compute construct. Host-side preparation in
+// its body and operands captured by a nested acc.compute_region must not cause
+// implicit mappings.
+func.func @test_kernel_environment_is_not_compute_construct(
+    %arg: memref<f32>) {
+  acc.kernel_environment {
+    %host = memref.load %arg[] : memref<f32>
+    acc.compute_region ins(%deviceArg = %arg) : (memref<f32>) {
+      %device = memref.load %deviceArg[] : memref<f32>
+      acc.yield
+    } <{origin = "acc.parallel"}>
+  }
+  return
+}
+
+// CHECK-LABEL: func.func @test_kernel_environment_is_not_compute_construct
+// CHECK-SAME: %[[ARG:.*]]: memref<f32>
+// CHECK-NOT: acc.copyin
+// CHECK-NOT: acc.firstprivate
+// CHECK: acc.kernel_environment {
+// CHECK: memref.load %[[ARG]][]
+// CHECK: acc.compute_region ins(%{{.*}} = %[[ARG]]) : (memref<f32>)
+
+// -----
+
 // Test scalar in serial construct - should generate firstprivate
 func.func @test_scalar_in_serial() {
   %alloc = memref.alloca() : memref<i64>
@@ -287,3 +312,21 @@ func.func @test_declare_deviceptr_arg_in_parallel(%arg0: memref<?xi8>) {
 // CHECK: acc.declare_exit token(%[[TOKEN]]) dataOperands(%[[DEVPTR]] : memref<10xf32>)
 // CHECK-NOT: acc.copyin
 // CHECK-NOT: acc.copyout
+
+// -----
+
+// A variable that is neither a scalar nor an aggregate, such as a pointer to a
+// pointer, gets no implicit data clause. This must not crash.
+
+func.func @pointer_to_pointer(%a: memref<memref<f32>>) {
+  acc.parallel {
+    %0 = memref.load %a[] : memref<memref<f32>>
+    acc.yield
+  }
+  return
+}
+
+// CHECK-LABEL: func.func @pointer_to_pointer
+// CHECK-NOT: acc.copyin
+// CHECK-NOT: acc.firstprivate
+// CHECK: acc.parallel {

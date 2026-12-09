@@ -930,6 +930,41 @@ uppercase version of the name of the pass definition in tablegen.
 The default constructors are also defined and expect the name of the actual pass
 class to be equal to the name defined in tablegen.
 
+By default, the generated code is placed in the scope the generated file is
+included in, which is why the examples above include it inside of `namespace
+foo`. A pass may instead specify its namespace with the `cppNamespace` field,
+in which case the generated code places itself in that namespace and must be
+included at global scope:
+
+```tablegen
+def MyPass : Pass<"my-pass", "ModuleOp"> {
+  let cppNamespace = "::foo";
+  ...
+}
+```
+
+```c++
+// Passes.h
+
+#define GEN_PASS_DECL
+#define GEN_PASS_REGISTRATION
+#include "Passes.h.inc"
+
+// MyPass.cpp
+
+#define GEN_PASS_DEF_MYPASS
+#include "Passes.h.inc"
+
+struct MyPass : foo::impl::MyPassBase<MyPass> {
+  using MyPassBase::MyPassBase;
+};
+```
+
+The registration of the whole group of passes, `registerGroupPasses`, is placed
+in the innermost namespace enclosing the namespaces of all passes of the group,
+e.g. `foo` for passes in `foo::a` and `foo::b`. If there is no such namespace,
+it is placed in the scope the generated file is included in.
+
 Using the `gen-pass-doc` generator, markdown documentation for each of the
 passes can be generated. See [Passes.md](Passes.md) for example output of real
 MLIR passes.
@@ -958,6 +993,10 @@ contains the following fields:
     -   A code block used to create a default instance of the pass.
         Specifying it will disable the constructors auto-generation for the
         pass. This is a legacy option, it is not advised to use it.
+*   `cppNamespace`
+    -   The C++ namespace the generated code for the pass is placed in, e.g.
+        `::mlir::foo`. If empty, the generated code is placed in the scope the
+        generated file is included in.
 
 #### Options
 
@@ -1063,9 +1102,17 @@ PassInstrumentation instances may be registered directly with a
 [PassManager](#pass-manager) instance via the `addInstrumentation` method.
 Instrumentations added to the PassManager are run in a stack like fashion, i.e.
 the last instrumentation to execute a `runBefore*` hook will be the first to
-execute the respective `runAfter*` hook. The hooks of a `PassInstrumentation`
-class are guaranteed to be executed in a thread-safe fashion, so additional
-synchronization is not necessary. Below in an example instrumentation that
+execute the respective `runAfter*` hook. Corresponding `runBefore*` and
+`runAfter*` callbacks are guaranteed to execute on the same thread. The hooks of
+a `PassInstrumentation` class are serialized by default, so additional
+synchronization is not necessary.
+An instrumentation may override `isThreadSafe()` to return true if its callbacks
+support concurrent invocation on different threads. The instrumentor allows
+concurrent dispatch only when all registered instrumentations opt in; otherwise
+it preserves serialization of the entire callback sequence. Instrumentations
+must be registered before running the pass manager.
+
+Below is an example instrumentation that
 counts the number of times the `DominanceInfo` analysis is computed:
 
 ```c++
@@ -1110,6 +1157,11 @@ passes are taking the most time to execute, as well as how much of an effect a
 pass has on the total execution time of the pipeline. Users can enable this
 instrumentation directly on the PassManager via `enableTiming`. This
 instrumentation is also made available in mlir-opt via the `-mlir-timing` flag.
+With the default timing manager, timing callbacks may run concurrently on
+different threads. A custom `TimingManager` retains serialized callbacks unless
+it overrides `isThreadSafe()` to return true. Registering an instrumentation
+that requires serialization also serializes timing callbacks.
+
 The PassTiming instrumentation provides several different display modes for the
 timing results, each of which is described below:
 

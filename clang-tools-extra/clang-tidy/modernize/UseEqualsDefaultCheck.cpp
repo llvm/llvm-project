@@ -15,6 +15,7 @@
 #include <optional>
 
 using namespace clang::ast_matchers;
+using namespace clang::tidy::matchers;
 
 namespace clang::tidy::modernize {
 
@@ -49,8 +50,8 @@ getAllDirectBases(const CXXRecordDecl *Record) {
 /// Returns a matcher that matches member expressions where the base is
 /// the variable declared as \p Var and the accessed member is the one declared
 /// as \p Field.
-static internal::Matcher<Expr> accessToFieldInVar(const FieldDecl *Field,
-                                                  const ValueDecl *Var) {
+static ast_matchers::internal::Matcher<Expr>
+accessToFieldInVar(const FieldDecl *Field, const ValueDecl *Var) {
   return ignoringImpCasts(
       memberExpr(hasObjectExpression(declRefExpr(to(varDecl(equalsNode(Var))))),
                  member(fieldDecl(equalsNode(Field)))));
@@ -208,6 +209,42 @@ static bool bodyEmpty(const ASTContext *Context, const CompoundStmt *Body) {
   return !Invalid && Text.ltrim(" \t\r\n").empty();
 }
 
+/// Returns the source range covering a constructor's written member initializer
+/// list (from the leading ':' through the end of the last initializer).
+/// Returns std::nullopt if there are no written initializers, or an invalid
+/// SourceRange if the list cannot be safely removed.
+static std::optional<SourceRange>
+getInitializerListRange(const CXXConstructorDecl *Ctor, const SourceManager &SM,
+                        const LangOptions &LangOpts) {
+  const CXXCtorInitializer *FirstInit = nullptr;
+  const CXXCtorInitializer *LastInit = nullptr;
+  for (const auto *Init : Ctor->inits()) {
+    if (!Init->isWritten())
+      continue;
+    if (!FirstInit || Init->getSourceOrder() < FirstInit->getSourceOrder())
+      FirstInit = Init;
+    if (!LastInit || Init->getSourceOrder() > LastInit->getSourceOrder())
+      LastInit = Init;
+  }
+  if (!FirstInit)
+    return std::nullopt;
+
+  const SourceLocation FirstLoc = FirstInit->getSourceLocation();
+  if (FirstLoc.isInvalid() || FirstLoc.isMacroID())
+    return SourceRange();
+  const std::optional<Token> Colon = Lexer::findPreviousToken(
+      FirstLoc, SM, LangOpts, /*IncludeComments=*/false);
+  if (!Colon || Colon->isNot(tok::colon))
+    return SourceRange();
+
+  const SourceLocation EndLoc = LastInit->getSourceRange().getEnd();
+  if (EndLoc.isInvalid() || EndLoc.isMacroID() ||
+      !SM.isWrittenInSameFile(Colon->getLocation(), EndLoc))
+    return SourceRange();
+
+  return SourceRange(Colon->getLocation(), EndLoc);
+}
+
 UseEqualsDefaultCheck::UseEqualsDefaultCheck(StringRef Name,
                                              ClangTidyContext *Context)
     : ClangTidyCheck(Name, Context),
@@ -216,10 +253,6 @@ UseEqualsDefaultCheck::UseEqualsDefaultCheck(StringRef Name,
 void UseEqualsDefaultCheck::storeOptions(ClangTidyOptions::OptionMap &Opts) {
   Options.store(Opts, "IgnoreMacros", IgnoreMacros);
 }
-
-namespace {
-AST_MATCHER(CXXMethodDecl, isOutOfLine) { return Node.isOutOfLine(); }
-} // namespace
 
 void UseEqualsDefaultCheck::registerMatchers(MatchFinder *Finder) {
   // Skip unions/union-like classes since their constructors behave differently
@@ -247,7 +280,11 @@ void UseEqualsDefaultCheck::registerMatchers(MatchFinder *Finder) {
           anyOf(
               // Default constructor.
               allOf(parameterCountIs(0),
-                    unless(hasAnyConstructorInitializer(isWritten())),
+                    unless(hasAnyConstructorInitializer(
+                        allOf(isWritten(),
+                              unless(withInitializer(cxxConstructExpr(
+                                  argumentCountIs(0),
+                                  unless(requiresZeroInitialization()))))))),
                     unless(isVariadic()), IsPublicOrOutOfLineUntilCPP20),
               // Copy constructor.
               allOf(isCopyConstructor(),
@@ -307,8 +344,8 @@ void UseEqualsDefaultCheck::check(const MatchFinder::MatchResult &Result) {
     return;
 
   // If there are comments inside the body, don't do the change.
-  const bool ApplyFix = SpecialFunctionDecl->isCopyAssignmentOperator() ||
-                        bodyEmpty(Result.Context, Body);
+  bool ApplyFix = SpecialFunctionDecl->isCopyAssignmentOperator() ||
+                  bodyEmpty(Result.Context, Body);
 
   std::vector<FixItHint> RemoveInitializers;
   unsigned MemberType = 0;
@@ -319,11 +356,15 @@ void UseEqualsDefaultCheck::check(const MatchFinder::MatchResult &Result) {
       if (!isCopyConstructorAndCanBeDefaulted(Result.Context, Ctor))
         return;
       MemberType = 1;
-      // If there are constructor initializers, they must be removed.
-      for (const auto *Init : Ctor->inits()) {
-        RemoveInitializers.emplace_back(
-            FixItHint::CreateRemoval(Init->getSourceRange()));
-      }
+    }
+    // If there are constructor initializers, the entire initializer list
+    // (including the leading ':' and separating commas) must be removed.
+    if (std::optional<SourceRange> InitRange = getInitializerListRange(
+            Ctor, *Result.SourceManager, Result.Context->getLangOpts())) {
+      if (InitRange->isValid())
+        RemoveInitializers.emplace_back(FixItHint::CreateRemoval(*InitRange));
+      else
+        ApplyFix = false;
     }
   } else if (isa<CXXDestructorDecl>(SpecialFunctionDecl)) {
     MemberType = 2;

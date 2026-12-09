@@ -7,21 +7,16 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/Vectorize/SandboxVectorizer/VecUtils.h"
+#include "../VectorizeOptions.h"
 
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/Sequence.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/SandboxIR/Instruction.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Transforms/Vectorize/SandboxVectorizer/Debug.h"
 #include "llvm/Transforms/Vectorize/SandboxVectorizer/InstrMaps.h"
 
 namespace llvm::sandboxir {
-
-static cl::opt<unsigned> MaxUsersToConsider(
-    "sbvec-max-users-to-consider", cl::init(16), cl::Hidden,
-    cl::desc("Limit the number of a seed's users that getNextUserBundles() "
-             "will examine as candidates for a matching bundle, to cap "
-             "compilation time."));
 
 static SmallVector<unsigned, 2> getOperandIndicesInUser(User *U, Value *Op) {
   SmallVector<unsigned, 2> OpIdxVec;
@@ -74,12 +69,13 @@ VecUtils::getNextUserBundles(ArrayRef<Value *> Bndl, const InstrMaps &IMaps,
 
   Value *V0 = Bndl[0];
   DenseSet<User *> SeenUsers;
+  const VectorizeOptions &Opts = getVectorizeOptions(V0->getContext());
   // For each user U0 of lane 0, try to form a bundle of matching users across
   // all lanes. Cap the number of users considered to bound compilation time,
   // since each one may trigger an O(Bndl.size()) search across the other
   // lanes' users.
   for (User *U0 : V0->users()) {
-    if (SeenUsers.size() >= MaxUsersToConsider)
+    if (SeenUsers.size() >= Opts.sbvec_max_users_to_consider)
       break;
     if (!SeenUsers.insert(U0).second)
       continue;
@@ -104,22 +100,92 @@ unsigned VecUtils::getFloorPowerOf2(unsigned Num) {
   return Num & ~Mask;
 }
 
+Value *VecUtils::createPack(BndlRef<Value *> ToPack, BasicBlock *UserBB,
+                            const InstrMaps &IMaps) {
+  // If any of the instrs in ToPack are being vectorized, then we have to make
+  // sure we place the pack after the originals or the vector instruction, if
+  // available. Because in this case the packed value will need to come from an
+  // unpack of the vectorized instruction.
+  SmallVector<Value *, 8> ToPackAfter;
+  for (Value *V : ToPack) {
+    if (Action *Actn = IMaps.getVectorForOrig(V)) {
+      if (Actn->Vec)
+        ToPackAfter.push_back(Actn->Vec);
+      else
+        ToPackAfter.insert(ToPackAfter.end(), Actn->Bndl.begin(),
+                           Actn->Bndl.end());
+    }
+  }
+  BasicBlock::iterator WhereIt = VecUtils::getInsertPointAfterInstrs(
+      ToPackAfter.empty() ? ToPack : ToPackAfter, UserBB);
+
+  Type *ScalarTy = VecUtils::getCommonScalarType(ToPack);
+  unsigned Lanes = VecUtils::getNumLanes(ToPack);
+  Type *VecTy = VecUtils::getWideType(ScalarTy, Lanes);
+
+  // Create a series of pack instructions.
+  Value *LastInsert = PoisonValue::get(VecTy);
+
+  Context &Ctx = ToPack[0]->getContext();
+
+  unsigned InsertIdx = 0;
+  for (Value *Elm : ToPack) {
+    // An element can be either scalar or vector. We need to generate different
+    // IR for each case.
+    if (Elm->getType()->isVectorTy()) {
+      unsigned NumElms =
+          cast<FixedVectorType>(Elm->getType())->getNumElements();
+      for (auto ExtrLane : seq<int>(0, NumElms)) {
+        // We generate extract-insert pairs, for each lane in `Elm`.
+        Constant *ExtrLaneC =
+            ConstantInt::getSigned(Type::getInt32Ty(Ctx), ExtrLane);
+        // This may return a Constant if Elm is a Constant.
+        auto *ExtrI =
+            ExtractElementInst::create(Elm, ExtrLaneC, WhereIt, Ctx, "VPack");
+        if (!isa<Constant>(ExtrI))
+          WhereIt = std::next(cast<Instruction>(ExtrI)->getIterator());
+        Constant *InsertLaneC =
+            ConstantInt::getSigned(Type::getInt32Ty(Ctx), InsertIdx++);
+        // This may also return a Constant if ExtrI is a Constant.
+        auto *InsertI = InsertElementInst::create(
+            LastInsert, ExtrI, InsertLaneC, WhereIt, Ctx, "VPack");
+        LastInsert = InsertI;
+        if (!isa<Constant>(InsertI))
+          WhereIt = std::next(cast<Instruction>(LastInsert)->getIterator());
+      }
+    } else {
+      Constant *InsertLaneC =
+          ConstantInt::getSigned(Type::getInt32Ty(Ctx), InsertIdx++);
+      // This may be folded into a Constant if LastInsert is a Constant. In
+      // that case we only collect the last constant.
+      LastInsert = InsertElementInst::create(LastInsert, Elm, InsertLaneC,
+                                             WhereIt, Ctx, "Pack");
+      if (auto *NewI = dyn_cast<Instruction>(LastInsert))
+        WhereIt = std::next(NewI->getIterator());
+    }
+  }
+  return LastInsert;
+}
+
+template <typename T>
 void VecUtils::DeadInstructionMorgue::collectPotentiallyDeadInstrs(
-    ArrayRef<Value *> Bndl) {
-  for (Value *V : Bndl)
+    BndlRef<T *> Bndl) {
+  for (T *V : Bndl) {
+    assert(isa<Instruction>(V) && "Only works with instructions");
     DeadInstrCandidates.insert(cast<Instruction>(V));
+  }
   // Also collect the GEPs of vectorized loads and stores.
   auto Opcode = cast<Instruction>(Bndl[0])->getOpcode();
   switch (Opcode) {
   case Instruction::Opcode::Load: {
-    for (Value *V : drop_begin(Bndl))
+    for (T *V : drop_begin(Bndl))
       if (auto *Ptr =
               dyn_cast<Instruction>(cast<LoadInst>(V)->getPointerOperand()))
         DeadInstrCandidates.insert(Ptr);
     break;
   }
   case Instruction::Opcode::Store: {
-    for (Value *V : drop_begin(Bndl))
+    for (T *V : drop_begin(Bndl))
       if (auto *Ptr =
               dyn_cast<Instruction>(cast<StoreInst>(V)->getPointerOperand()))
         DeadInstrCandidates.insert(Ptr);
@@ -129,6 +195,13 @@ void VecUtils::DeadInstructionMorgue::collectPotentiallyDeadInstrs(
     break;
   }
 }
+
+template void
+    VecUtils::DeadInstructionMorgue::collectPotentiallyDeadInstrs<Value>(
+        BndlRef<Value *>);
+template LLVM_EXPORT_TEMPLATE void
+    VecUtils::DeadInstructionMorgue::collectPotentiallyDeadInstrs<Instruction>(
+        BndlRef<Instruction *>);
 
 void VecUtils::DeadInstructionMorgue::tryEraseDeadInstrs() {
   DenseMap<BasicBlock *, SmallVector<Instruction *>> SortedDeadInstrCandidates;
@@ -159,6 +232,15 @@ template <typename T> static void dumpImpl(ArrayRef<T *> Bndl) {
 }
 void VecUtils::dump(ArrayRef<Value *> Bndl) { dumpImpl(Bndl); }
 void VecUtils::dump(ArrayRef<Instruction *> Bndl) { dumpImpl(Bndl); }
+
+template <typename T> void BndlRef<T>::dump() const {
+  print(dbgs());
+  dbgs() << "\n";
+}
+// Explicit instantiation for commonly used types.
+template class BndlRef<Instruction *>;
+template class BndlRef<Value *>;
+
 #endif // NDEBUG
 
 } // namespace llvm::sandboxir

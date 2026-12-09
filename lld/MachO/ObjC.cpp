@@ -20,6 +20,8 @@
 #include "llvm/Bitcode/BitcodeReader.h"
 #include "llvm/Support/TimeProfiler.h"
 
+#include <optional>
+
 using namespace llvm;
 using namespace llvm::MachO;
 using namespace lld;
@@ -153,6 +155,8 @@ enum MethodKind {
 };
 
 struct ObjcClass {
+  /// The offset within its input section for locally defined classes.
+  std::optional<uint64_t> offset;
   DenseMap<CachedHashStringRef, MethodContainer> instanceMethods;
   DenseMap<CachedHashStringRef, MethodContainer> classMethods;
 };
@@ -165,9 +169,8 @@ public:
   void parseCategory(const ConcatInputSection *catListIsec);
 
 private:
-  void parseClass(const Defined *classSym);
-  void parseMethods(const ConcatInputSection *methodsIsec,
-                    const Symbol *methodContainer,
+  void parseClass(ObjcClass &klass, const Defined *classSym, int64_t addend);
+  void parseMethods(const ConcatInputSection *methodsIsec, ObjcClass &klass,
                     const ConcatInputSection *containerIsec,
                     MethodContainerKind, MethodKind);
 
@@ -177,7 +180,8 @@ private:
   ListHeaderLayout listHeaderLayout;
   MethodLayout methodLayout;
 
-  DenseMap<const Symbol *, ObjcClass> classMap;
+  // Map Symbol + Addend -> ObjC Class
+  DenseMap<std::pair<const Symbol *, int64_t>, ObjcClass> classMap;
 };
 
 ObjcCategoryChecker::ObjcCategoryChecker()
@@ -186,11 +190,10 @@ ObjcCategoryChecker::ObjcCategoryChecker()
       methodLayout(target->wordSize) {}
 
 void ObjcCategoryChecker::parseMethods(const ConcatInputSection *methodsIsec,
-                                       const Symbol *methodContainerSym,
+                                       ObjcClass &klass,
                                        const ConcatInputSection *containerIsec,
                                        MethodContainerKind mcKind,
                                        MethodKind mKind) {
-  ObjcClass &klass = classMap[methodContainerSym];
   for (const Relocation &r : methodsIsec->relocs) {
     if ((r.offset - listHeaderLayout.totalSize) % methodLayout.totalSize !=
         methodLayout.nameOffset)
@@ -224,8 +227,9 @@ void ObjcCategoryChecker::parseMethods(const ConcatInputSection *methodsIsec,
       nameReloc = mc.isec->getRelocAt(catLayout.nameOffset);
     } else {
       assert(mc.kind == MCK_Class);
-      const auto *roIsec = mc.isec->getRelocAt(classLayout.roDataOffset)
-                         ->getReferentInputSection();
+      const auto *roIsec =
+          mc.isec->getRelocAt(classLayout.roDataOffset + *klass.offset)
+              ->getReferentInputSection();
       nameReloc = roIsec->getRelocAt(roClassLayout.nameOffset);
     }
     StringRef containerName = nameReloc->getReferentString();
@@ -263,26 +267,33 @@ void ObjcCategoryChecker::parseCategory(const ConcatInputSection *catIsec) {
     return;
 
   auto *classSym = cast<Symbol *>(classReloc->referent);
-  if (auto *d = dyn_cast<Defined>(classSym))
-    if (!classMap.contains(d))
-      parseClass(d);
+  auto [it, wasInserted] =
+      classMap.try_emplace({classSym, classReloc->getAddend()});
+  auto &klass = it->second;
+  if (wasInserted)
+    if (const auto *definedSym = dyn_cast<Defined>(classSym))
+      parseClass(klass, definedSym, classReloc->getAddend());
 
   if (const auto *r = catIsec->getRelocAt(catLayout.classMethodsOffset)) {
-    parseMethods(cast<ConcatInputSection>(r->getReferentInputSection()),
-                 classSym, catIsec, MCK_Category, MK_Static);
+    parseMethods(cast<ConcatInputSection>(r->getReferentInputSection()), klass,
+                 catIsec, MCK_Category, MK_Static);
   }
 
   if (const auto *r = catIsec->getRelocAt(catLayout.instanceMethodsOffset)) {
-    parseMethods(cast<ConcatInputSection>(r->getReferentInputSection()),
-                 classSym, catIsec, MCK_Category, MK_Instance);
+    parseMethods(cast<ConcatInputSection>(r->getReferentInputSection()), klass,
+                 catIsec, MCK_Category, MK_Instance);
   }
 }
 
-void ObjcCategoryChecker::parseClass(const Defined *classSym) {
+void ObjcCategoryChecker::parseClass(ObjcClass &klass, const Defined *classDef,
+                                     int64_t addend) {
+  klass.offset = classDef->value + addend;
+
   // Given a Class struct, get its corresponding Methods struct
-  auto getMethodsIsec =
-      [&](const InputSection *classIsec) -> ConcatInputSection * {
-    if (const auto *r = classIsec->getRelocAt(classLayout.roDataOffset)) {
+  auto getMethodsIsec = [&](const InputSection *classIsec,
+                            uint64_t offset) -> ConcatInputSection * {
+    if (const auto *r =
+            classIsec->getRelocAt(offset + classLayout.roDataOffset)) {
       if (const auto *roIsec =
               cast_or_null<ConcatInputSection>(r->getReferentInputSection())) {
         if (const auto *r =
@@ -296,18 +307,23 @@ void ObjcCategoryChecker::parseClass(const Defined *classSym) {
     return nullptr;
   };
 
-  const auto *classIsec = cast<ConcatInputSection>(classSym->isec());
+  const auto *classIsec = cast<ConcatInputSection>(classDef->isec());
 
   // Parse instance methods.
-  if (const auto *instanceMethodsIsec = getMethodsIsec(classIsec))
-    parseMethods(instanceMethodsIsec, classSym, classIsec, MCK_Class,
-                 MK_Instance);
+  if (const auto *instanceMethodsIsec =
+          getMethodsIsec(classIsec, *klass.offset))
+    parseMethods(instanceMethodsIsec, klass, classIsec, MCK_Class, MK_Instance);
 
   // Class methods are contained in the metaclass.
-  if (const auto *r = classSym->isec()->getRelocAt(classLayout.metaClassOffset))
+  if (const auto *r =
+          classIsec->getRelocAt(*klass.offset + classLayout.metaClassOffset)) {
+    uint64_t metaOffset = r->getAddend();
+    if (const auto *sym = dyn_cast<Symbol *>(r->referent))
+      metaOffset += cast<Defined>(sym)->value;
     if (const auto *classMethodsIsec = getMethodsIsec(
-            cast<ConcatInputSection>(r->getReferentInputSection())))
-      parseMethods(classMethodsIsec, classSym, classIsec, MCK_Class, MK_Static);
+            cast<ConcatInputSection>(r->getReferentInputSection()), metaOffset))
+      parseMethods(classMethodsIsec, klass, classIsec, MCK_Class, MK_Static);
+  }
 }
 
 void objc::checkCategories() {
@@ -392,6 +408,15 @@ class ObjcCategoryMerger {
     std::string baseClassName;
     const Symbol *baseClass = nullptr;
     int64_t baseClassAddend = 0;
+
+    void setBaseClass(const Symbol *sym, int64_t addend) {
+      assert(!baseClass && baseClassName.empty());
+      baseClass = sym;
+      baseClassAddend = addend;
+      StringRef name = sym->getName();
+      name.consume_front(objc::symbol_names::klass);
+      baseClassName = name.str();
+    }
 
     CategoryLayout &catLayout;
 
@@ -545,16 +570,16 @@ ObjcCategoryMerger::tryGetSymbolReferenceAtIsecOffset(
 
   Symbol *sym = dyn_cast_if_present<Symbol *>(reloc->referent);
 
-  if (reloc->addend && sym) {
+  if (reloc->getAddend() && sym) {
     assert(isa<Defined>(sym) && "Expected defined for non-zero addend");
     Defined *definedSym = cast<Defined>(sym);
-    uint64_t targetOffset = definedSym->value + reloc->addend;
+    uint64_t targetOffset = definedSym->value + reloc->getAddend();
     if (Defined *targetSym =
             tryFindDefinedOnIsec(definedSym->isec(), targetOffset))
       return {targetSym, targetOffset - targetSym->value};
   }
 
-  return {sym, reloc->addend};
+  return {sym, reloc->getAddend()};
 }
 
 Symbol *
@@ -625,7 +650,7 @@ void ObjcCategoryMerger::tryEraseDefinedAtIsecOffset(
   if (auto *cisec = dyn_cast_or_null<ConcatInputSection>(sym->isec()))
     eraseISec(cisec);
   else if (auto *csisec = dyn_cast_or_null<CStringInputSection>(sym->isec())) {
-    uint32_t totalOffset = sym->value + reloc->addend;
+    uint32_t totalOffset = sym->value + reloc->getAddend();
     StringPiece &piece = csisec->getStringPiece(totalOffset);
     piece.live = false;
   } else {
@@ -773,8 +798,8 @@ bool ObjcCategoryMerger::parsePointerListInfo(const ConcatInputSection *isec,
     const Relocation *reloc = ptrListSym->isec()->getRelocAt(off);
     assert(reloc && "No reloc found at pointer list offset");
 
-    auto *listSym =
-        dyn_cast_or_null<Defined>(reloc->referent.dyn_cast<Symbol *>());
+    auto *listSym = dyn_cast_or_null<Defined>(
+        dyn_cast_if_present<Symbol *>(reloc->referent));
     // Sometimes, the reloc points to a StringPiece (InputSection + addend)
     // instead of a symbol.
     // TODO: Skip these cases for now, but we should fix this.
@@ -815,19 +840,12 @@ bool ObjcCategoryMerger::parseCatInfoToExtInfo(const InfoInputCategory &catInfo,
   if (!extInfo.baseClass) {
     auto [classSym, classAddend] = tryGetSymbolReferenceAtIsecOffset(
         catInfo.catBodyIsec, catLayout.klassOffset);
-    assert(extInfo.baseClassName.empty());
-    extInfo.baseClass = classSym;
-    extInfo.baseClassAddend = classAddend;
-    llvm::StringRef classPrefix(objc::symbol_names::klass);
-    if (classSym->getName().starts_with(classPrefix))
-      extInfo.baseClassName =
-          classSym->getName().substr(classPrefix.size()).str();
-    else
-      extInfo.baseClassName = classSym->getName().str();
+    extInfo.setBaseClass(classSym, classAddend);
   } else {
     [[maybe_unused]] auto [classSym, classAddend] =
         tryGetSymbolReferenceAtIsecOffset(catInfo.catBodyIsec,
                                           catLayout.klassOffset);
+    assert(!extInfo.baseClassName.empty());
     assert((extInfo.baseClass == classSym &&
             extInfo.baseClassAddend == classAddend) &&
            "Trying to parse category info into container with different base "
@@ -1155,9 +1173,9 @@ void ObjcCategoryMerger::createSymbolReference(Defined *refFrom,
                                                int64_t addend) {
   Relocation r = relocTemplate;
   r.offset = offset;
-  r.addend = addend;
+  r.setAddend(addend);
   r.referent = const_cast<Symbol *>(refTo);
-  refFrom->isec()->relocs.push_back(r);
+  refFrom->isec()->relocs.emplace_back(r);
 }
 
 // Get the list of categories in the '__objc_nlcatlist' section. We can't
@@ -1171,7 +1189,7 @@ DenseSet<const Symbol *> ObjcCategoryMerger::collectNlCategories() {
       continue;
 
     for (auto &r : sec->relocs) {
-      const Symbol *sym = r.referent.dyn_cast<Symbol *>();
+      const Symbol *sym = dyn_cast_if_present<Symbol *>(r.referent);
       nlCategories.insert(sym);
     }
   }
@@ -1396,8 +1414,7 @@ bool ObjcCategoryMerger::mergeCategoriesIntoBaseClass(
 
   // Collect all the info from the categories
   ClassExtensionInfo extInfo(catLayout);
-  extInfo.baseClass = baseClass;
-  extInfo.baseClassAddend = baseClassAddend;
+  extInfo.setBaseClass(baseClass, baseClassAddend);
 
   for (auto &catInfo : categories)
     if (!parseCatInfoToExtInfo(catInfo, extInfo))

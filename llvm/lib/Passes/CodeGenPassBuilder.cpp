@@ -20,6 +20,7 @@
 #include "llvm/CodeGen/AsmPrinter.h"
 #include "llvm/CodeGen/AsmPrinterAnalysis.h"
 #include "llvm/CodeGen/BranchFoldingPass.h"
+#include "llvm/CodeGen/CFIFixup.h"
 #include "llvm/CodeGen/CodeGenPrepare.h"
 #include "llvm/CodeGen/DeadMachineInstructionElim.h"
 #include "llvm/CodeGen/DetectDeadLanes.h"
@@ -43,18 +44,20 @@
 #include "llvm/CodeGen/InterleavedLoadCombine.h"
 #include "llvm/CodeGen/LiveDebugValuesPass.h"
 #include "llvm/CodeGen/LiveIntervals.h"
-#include "llvm/CodeGen/LiveVariables.h"
 #include "llvm/CodeGen/LocalStackSlotAllocation.h"
 #include "llvm/CodeGen/LowerEmuTLS.h"
+#include "llvm/CodeGen/MIRFSDiscriminator.h"
 #include "llvm/CodeGen/MIRPrinter.h"
 #include "llvm/CodeGen/MachineBlockPlacement.h"
 #include "llvm/CodeGen/MachineCSE.h"
 #include "llvm/CodeGen/MachineCopyPropagation.h"
 #include "llvm/CodeGen/MachineFunctionAnalysis.h"
+#include "llvm/CodeGen/MachineFunctionPrinterPass.h"
 #include "llvm/CodeGen/MachineLICM.h"
 #include "llvm/CodeGen/MachineLateInstrsCleanup.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
 #include "llvm/CodeGen/MachinePassManager.h"
+#include "llvm/CodeGen/MachinePipeliner.h"
 #include "llvm/CodeGen/MachineScheduler.h"
 #include "llvm/CodeGen/MachineSink.h"
 #include "llvm/CodeGen/MachineVerifier.h"
@@ -70,6 +73,7 @@
 #include "llvm/CodeGen/RegAllocEvictionAdvisor.h"
 #include "llvm/CodeGen/RegAllocFast.h"
 #include "llvm/CodeGen/RegAllocGreedyPass.h"
+#include "llvm/CodeGen/RegAllocScoringPass.h"
 #include "llvm/CodeGen/RegUsageInfoCollector.h"
 #include "llvm/CodeGen/RegUsageInfoPropagate.h"
 #include "llvm/CodeGen/RegisterCoalescerPass.h"
@@ -78,6 +82,7 @@
 #include "llvm/CodeGen/RemoveRedundantDebugValues.h"
 #include "llvm/CodeGen/RenameIndependentSubregs.h"
 #include "llvm/CodeGen/ReplaceWithVeclib.h"
+#include "llvm/CodeGen/ResetMachineFunctionPass.h"
 #include "llvm/CodeGen/SafeStack.h"
 #include "llvm/CodeGen/SanitizerBinaryMetadata.h"
 #include "llvm/CodeGen/SelectOptimize.h"
@@ -86,6 +91,7 @@
 #include "llvm/CodeGen/SjLjEHPrepare.h"
 #include "llvm/CodeGen/StackColoring.h"
 #include "llvm/CodeGen/StackFrameLayoutAnalysisPass.h"
+#include "llvm/CodeGen/StackMapLivenessAnalysis.h"
 #include "llvm/CodeGen/StackProtector.h"
 #include "llvm/CodeGen/StackSlotColoring.h"
 #include "llvm/CodeGen/TailDuplication.h"
@@ -96,14 +102,15 @@
 #include "llvm/CodeGen/WasmEHPrepare.h"
 #include "llvm/CodeGen/WinEHPrepare.h"
 #include "llvm/CodeGen/XRayInstrumentation.h"
+#include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/PassManager.h"
+#include "llvm/IR/ProfDataUtils.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/IRPrinter/IRPrintingPasses.h"
 #include "llvm/MC/MCAsmInfo.h"
 #include "llvm/MC/MCStreamer.h"
 #include "llvm/MC/MCTargetOptions.h"
 #include "llvm/MC/TargetRegistry.h"
-#include "llvm/Passes/TriggerCrashPasses.h"
 #include "llvm/Support/CodeGen.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/Error.h"
@@ -120,6 +127,7 @@
 #include "llvm/Transforms/Utils/CanonicalizeFreezeInLoops.h"
 #include "llvm/Transforms/Utils/EntryExitInstrumenter.h"
 #include "llvm/Transforms/Utils/LowerInvoke.h"
+#include "llvm/Transforms/Utils/ProfileVerify.h"
 #include <cassert>
 #include <utility>
 
@@ -130,6 +138,11 @@ namespace llvm {
   AnalysisKey PASS_NAME::Key;
 #include "llvm/Passes/MachinePassRegistry.def"
 } // namespace llvm
+
+static bool isProfcheckInPipeline(const TargetMachine &TM) {
+  const cl::LibraryOptionsContext *C = TM.Options.MCOptions.LibraryOptions;
+  return C && getProfcheckInPipeline(*C);
+}
 
 CodeGenPassBuilder::CodeGenPassBuilder(TargetMachine &TM,
                                        const CGPassBuilderOption &Opts,
@@ -150,6 +163,10 @@ CodeGenPassBuilder::CodeGenPassBuilder(TargetMachine &TM,
   if (Opt.EnableGlobalISelAbort)
     TM.Options.GlobalISelAbort = *Opt.EnableGlobalISelAbort;
 
+  if (Opt.EnableRegAllocFastTied != cl::boolOrDefault::BOU_UNSET)
+    TM.setEnableTiedFastRegAlloc(Opt.EnableRegAllocFastTied ==
+                                 cl::boolOrDefault::BOU_TRUE);
+
   // An explicit RegAlloc choice implies its pipeline: only the fast
   // allocator uses the unoptimized one.
   if (Opt.OptimizeRegAlloc == cl::boolOrDefault::BOU_UNSET) {
@@ -159,6 +176,15 @@ CodeGenPassBuilder::CodeGenPassBuilder(TargetMachine &TM,
     Opt.OptimizeRegAlloc =
         Optimized ? cl::boolOrDefault::BOU_TRUE : cl::boolOrDefault::BOU_FALSE;
   }
+
+  // These passes require NoVRegs, which a target keeping virtual registers
+  // never reaches.
+  if (!TM.usesPhysRegsForValues())
+    disablePass<FuncletLayoutPass, ImplicitNullChecksPass,
+                MachineCopyPropagationPass, MachineLateInstrsCleanupPass,
+                PatchableFunctionPass, PostRAMachineSinkingPass,
+                PostRASchedulerPass, RemoveLoadsIntoFakeUsesPass,
+                ShrinkWrapPass, StackMapLivenessPass>();
 }
 
 // Out-of-line to anchor the vtable in this translation unit.
@@ -221,18 +247,45 @@ void CodeGenPassBuilder::flushFPMsToMPM(PassManagerWrapper &PMW,
   PMW.FPM = FunctionPassManager();
 }
 
+Error CodeGenPassBuilder::registerAsmPrinter(ModuleAnalysisManager &MAM,
+                                             raw_pwrite_stream &Out,
+                                             raw_pwrite_stream *DwoOut,
+                                             CodeGenFileType FileType,
+                                             MCContext &Ctx) {
+  Expected<std::unique_ptr<MCStreamer>> MCStreamerOrErr =
+      TM.createMCStreamer(Out, DwoOut, FileType, Ctx);
+  if (!MCStreamerOrErr)
+    return MCStreamerOrErr.takeError();
+  std::unique_ptr<AsmPrinter> Printer(
+      TM.getTarget().createAsmPrinter(TM, std::move(*MCStreamerOrErr)));
+  if (!Printer)
+    return createStringError("failed to create AsmPrinter");
+  MAM.registerPass([&] { return AsmPrinterAnalysis(std::move(Printer)); });
+  return Error::success();
+}
+
 Error CodeGenPassBuilder::buildPipeline(
     ModulePassManager &MPM, ModuleAnalysisManager &MAM, raw_pwrite_stream &Out,
     raw_pwrite_stream *DwoOut, CodeGenFileType FileType, MCContext &Ctx) {
-  auto StartStopInfo = TargetPassConfig::getStartStopInfo(*PIC);
+  auto StartStopInfo = TargetPassConfig::getStartStopInfo(TM, *PIC);
   if (!StartStopInfo)
     return StartStopInfo.takeError();
   setStartStopPasses(*StartStopInfo);
 
-  bool PrintAsm = TargetPassConfig::willCompleteCodeGenPipeline();
-  bool PrintMIR = !PrintAsm && FileType != CodeGenFileType::Null;
+  CompletesPipeline = StartStopInfo->StopPass.empty();
 
   PassManagerWrapper PMW(MPM);
+  if (auto Err = buildPipelineImpl(PMW, MAM, Out, DwoOut, FileType, Ctx))
+    return Err;
+
+  return verifyStartStop(*StartStopInfo);
+}
+
+Error CodeGenPassBuilder::buildPipelineImpl(
+    PassManagerWrapper &PMW, ModuleAnalysisManager &MAM, raw_pwrite_stream &Out,
+    raw_pwrite_stream *DwoOut, CodeGenFileType FileType, MCContext &Ctx) {
+  bool PrintAsm = CompletesPipeline;
+  bool PrintMIR = !PrintAsm && FileType != CodeGenFileType::Null;
 
   addModulePass(RequireAnalysisPass<MachineModuleAnalysis, Module>(), PMW,
                 /*Force=*/true);
@@ -249,20 +302,10 @@ Error CodeGenPassBuilder::buildPipeline(
   flushFPMsToMPM(PMW);
 
   if (PrintAsm) {
-    Expected<std::unique_ptr<MCStreamer>> MCStreamerOrErr =
-        TM.createMCStreamer(Out, DwoOut, FileType, Ctx);
-    if (!MCStreamerOrErr)
-      return MCStreamerOrErr.takeError();
-    std::unique_ptr<AsmPrinter> Printer(
-        TM.getTarget().createAsmPrinter(TM, std::move(*MCStreamerOrErr)));
-    if (!Printer)
-      return createStringError("failed to create AsmPrinter");
-    MAM.registerPass([&] { return AsmPrinterAnalysis(std::move(Printer)); });
+    if (auto Err = registerAsmPrinter(MAM, Out, DwoOut, FileType, Ctx))
+      return Err;
     addAsmPrinterBegin(PMW);
   }
-
-  if (PrintMIR)
-    addModulePass(PrintMIRPreparePass(Out), PMW, /*Force=*/true);
 
   if (auto Err = addCoreISelPasses(PMW))
     return Err;
@@ -270,24 +313,22 @@ Error CodeGenPassBuilder::buildPipeline(
   if (auto Err = addMachinePasses(PMW))
     return Err;
 
-  if (!Opt.DisableVerify && TM.Options.EnableDefaultMachineVerifier)
-    addMachineFunctionPass(MachineVerifierPass(), PMW);
+  if (PrintAsm ? !Opt.DisableVerify && TM.Options.EnableDefaultMachineVerifier
+               : Opt.VerifyMachineCode == MachineVerifierMode::End)
+    addMachineFunctionPass(MachineVerifierPass(), PMW, /*Force=*/!PrintAsm);
 
   // We add AsmPrinter regardless if we are emitting MIR or Assembly as the
   // final output so that -stop-before=<target>-asm-printer works. When printing
   // MIR as the final output, we never end up running AsmPrinter.
   addAsmPrinter(PMW);
 
-  if (PrintAsm) {
-    flushFPMsToMPM(PMW, /*FreeMachineFunctions=*/true);
+  flushFPMsToMPM(PMW, /*FreeMachineFunctions=*/!PrintMIR);
+  if (PrintAsm)
     addAsmPrinterEnd(PMW);
-  } else {
-    if (PrintMIR)
-      addMachineFunctionPass(PrintMIRPass(Out), PMW, /*Force=*/true);
-    flushFPMsToMPM(PMW, /*FreeMachineFunctions=*/true);
-  }
+  else if (PrintMIR)
+    addModulePass(PrintMIRPass(Out), PMW, /*Force=*/true);
 
-  return verifyStartStop(*StartStopInfo);
+  return Error::success();
 }
 
 void CodeGenPassBuilder::setStartStopPasses(
@@ -349,6 +390,11 @@ Error CodeGenPassBuilder::verifyStartStop(
 }
 
 void CodeGenPassBuilder::addISelPasses(PassManagerWrapper &PMW) {
+  if (isProfcheckInPipeline(TM)) {
+    addFunctionPass(ProfileInjectorPass(), PMW);
+    flushFPMsToMPM(PMW);
+  }
+
   addGlobalMergePass(PMW);
   if (TM.useEmulatedTLS())
     addModulePass(LowerEmuTLSPass(), PMW);
@@ -359,7 +405,7 @@ void CodeGenPassBuilder::addISelPasses(PassManagerWrapper &PMW) {
     addFunctionPass(ObjCARCContractPass(), PMW);
     flushFPMsToMPM(PMW);
   }
-  addModulePass(PreISelIntrinsicLoweringPass(&TM), PMW);
+  addModulePass(PreISelIntrinsicLoweringPass(TM), PMW);
   addFunctionPass(ExpandIRInstsPass(TM, getOptLevel()), PMW);
 
   addIRPasses(PMW);
@@ -440,44 +486,47 @@ void CodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
 /// Turn exception handling constructs into something the code generators can
 /// handle.
 void CodeGenPassBuilder::addPassesToHandleExceptions(PassManagerWrapper &PMW) {
-  const MCAsmInfo &MCAI = TM.getMCAsmInfo();
-  switch (MCAI.getExceptionHandlingType()) {
-  case ExceptionHandling::SjLj:
-    // SjLj piggy-backs on dwarf for this bit. The cleanups done apply to both
-    // Dwarf EH prepare needs to be run after SjLj prepare. Otherwise,
-    // catch info can get misplaced when a selector ends up more than one block
-    // removed from the parent invoke(s). This could happen when a landing
-    // pad is shared by multiple invokes and is also a target of a normal
-    // edge from elsewhere.
-    addFunctionPass(SjLjEHPreparePass(&TM), PMW);
-    [[fallthrough]];
-  case ExceptionHandling::DwarfCFI:
-  case ExceptionHandling::ARM:
-  case ExceptionHandling::AIX:
-  case ExceptionHandling::ZOS:
-    addFunctionPass(DwarfEHPreparePass(TM), PMW);
-    break;
-  case ExceptionHandling::WinEH:
-    // We support using both GCC-style and MSVC-style exceptions on Windows, so
-    // add both preparation passes. Each pass will only actually run if it
-    // recognizes the personality function.
+  // The module's exception model is not known when the pipeline is built, so
+  // schedule the preparation pass for every model the target supports. Each
+  // pass does nothing for other models.
+  bool HasEHPrep = false;
+
+  // SjLj piggy-backs on dwarf for this bit. The cleanups done apply to both
+  // Dwarf EH prepare needs to be run after SjLj prepare. Otherwise,
+  // catch info can get misplaced when a selector ends up more than one block
+  // removed from the parent invoke(s). This could happen when a landing
+  // pad is shared by multiple invokes and is also a target of a normal
+  // edge from elsewhere.
+  if (TM.supportsExceptionModel(ExceptionHandling::SjLj)) {
+    addFunctionPass(SjLjEHPreparePass(), PMW);
+    HasEHPrep = true;
+  }
+  // We support using both GCC-style and MSVC-style exceptions on Windows, so
+  // WinEHPrepare runs in addition to DwarfEHPrepare below. Each pass will only
+  // actually run if it recognizes the personality function.
+  //
+  // Wasm EH uses Windows EH instructions, but it does not need to demote PHIs
+  // on catchpads and cleanuppads because it does not outline them into
+  // funclets. Catchswitch blocks are not lowered in SelectionDAG, so we
+  // should remove PHIs there.
+  if (TM.supportsExceptionModel(ExceptionHandling::WinEH) ||
+      TM.supportsExceptionModel(ExceptionHandling::Wasm)) {
     addFunctionPass(WinEHPreparePass(), PMW);
-    addFunctionPass(DwarfEHPreparePass(TM), PMW);
-    break;
-  case ExceptionHandling::Wasm:
-    // Wasm EH uses Windows EH instructions, but it does not need to demote PHIs
-    // on catchpads and cleanuppads because it does not outline them into
-    // funclets. Catchswitch blocks are not lowered in SelectionDAG, so we
-    // should remove PHIs there.
-    addFunctionPass(WinEHPreparePass(/*DemoteCatchSwitchPHIOnly=*/false), PMW);
+    HasEHPrep = true;
+  }
+  if (TM.supportsExceptionModel(ExceptionHandling::Wasm))
     addFunctionPass(WasmEHPreparePass(), PMW);
-    break;
-  case ExceptionHandling::None:
+  if (TM.supportsExceptionModel(ExceptionHandling::DwarfCFI)) {
+    addFunctionPass(DwarfEHPreparePass(TM), PMW);
+    HasEHPrep = true;
+  }
+
+  // If the target supports no exception model, nothing else lowers invokes.
+  if (!HasEHPrep) {
     addFunctionPass(LowerInvokePass(), PMW);
 
     // The lower invoke pass may create unreachable code. Remove it.
     addFunctionPass(UnreachableBlockElimPass(), PMW);
-    break;
   }
 }
 
@@ -508,6 +557,11 @@ void CodeGenPassBuilder::addISelPrepare(PassManagerWrapper &PMW) {
     addFunctionPass(PrintFunctionPass(
                         dbgs(), "\n\n*** Final LLVM Code input to ISel ***\n"),
                     PMW);
+
+  if (isProfcheckInPipeline(TM)) {
+    flushFPMsToMPM(PMW);
+    addModulePass(ProfileVerifierPass(), PMW);
+  }
 
   // All passes which modify the LLVM IR are now complete; run the verifier
   // to ensure that the IR is valid.
@@ -585,9 +639,10 @@ Error CodeGenPassBuilder::addCoreISelPasses(PassManagerWrapper &PMW) {
   // FinalizeISel.
   addMachineFunctionPass(FinalizeISelPass(), PMW);
 
-  // // Print the instruction selected machine code...
-  // printAndVerify("After Instruction Selection");
-
+  // Print the instruction selected machine code...
+  if (Opt.PrintAfterISel)
+    addMachineFunctionPass(
+        MachineFunctionPrinterPass(dbgs(), "After Instruction Selection"), PMW);
   return Error::success();
 }
 
@@ -622,9 +677,23 @@ Error CodeGenPassBuilder::addMachinePasses(PassManagerWrapper &PMW) {
                   PMW, /*Force=*/true);
     addMachineFunctionPass(RegUsageInfoPropagationPass(), PMW);
   }
+
+  if (getOptLevel() != CodeGenOptLevel::None &&
+      (Opt.EnableMachinePipeliner == cl::boolOrDefault::BOU_UNSET
+           ? isMachinePipelinerEnabled()
+           : Opt.EnableMachinePipeliner == cl::boolOrDefault::BOU_TRUE))
+    addMachineFunctionPass(MachinePipelinerPass(), PMW);
+
   // Run pre-ra passes.
   addPreRegAlloc(PMW);
 
+  // Add a FSDiscriminator pass right before RA, so that we could get
+  // more precise SampleFDO profile for RA.
+  if (EnableFSDiscriminator) {
+    addMachineFunctionPass(
+        MIRAddFSDiscriminatorsPass(sampleprof::FSDiscriminatorPass::Pass1),
+        PMW);
+  }
   // Run register allocation and passes that are tightly coupled with it,
   // including phi elimination and scheduling.
   if (auto Err = Opt.OptimizeRegAlloc == cl::boolOrDefault::BOU_TRUE
@@ -700,15 +769,14 @@ Error CodeGenPassBuilder::addMachinePasses(PassManagerWrapper &PMW) {
 
   addMachineFunctionPass(RemoveLoadsIntoFakeUsesPass(), PMW);
   addMachineFunctionPass(StackMapLivenessPass(), PMW);
-  addMachineFunctionPass(
-      LiveDebugValuesPass(TM.Options.ShouldEmitDebugEntryValues()), PMW);
+  addMachineFunctionPass(LiveDebugValuesPass(), PMW);
   addMachineFunctionPass(MachineSanitizerBinaryMetadataPass(), PMW);
 
   if (TM.Options.EnableMachineOutliner &&
       getOptLevel() != CodeGenOptLevel::None &&
       Opt.EnableMachineOutliner != RunOutliner::NeverOutline) {
     if (Opt.EnableMachineOutliner != RunOutliner::TargetDefault ||
-        TM.Options.SupportsDefaultOutlining) {
+        TM.supportsDefaultOutlining()) {
       flushFPMsToMPM(PMW);
       addModulePass(MachineOutlinerPass(Opt.EnableMachineOutliner), PMW);
     }
@@ -717,7 +785,16 @@ Error CodeGenPassBuilder::addMachinePasses(PassManagerWrapper &PMW) {
   if (Opt.EnableGCEmptyBlocks)
     addMachineFunctionPass(GCEmptyBasicBlocksPass(), PMW);
 
+  if (EnableFSDiscriminator) {
+    addMachineFunctionPass(
+        MIRAddFSDiscriminatorsPass(sampleprof::FSDiscriminatorPass::PassLast),
+        PMW);
+  }
+
   addPostBBSections(PMW);
+
+  if (!Opt.DisableCFIFixup && TM.Options.EnableCFIFixup)
+    addMachineFunctionPass(CFIFixupPass(), PMW);
 
   addMachineFunctionPass(StackFrameLayoutAnalysisPass(), PMW);
 
@@ -821,8 +898,8 @@ Error CodeGenPassBuilder::addRegAssignAndRewriteFast(PassManagerWrapper &PMW) {
   return Error::success();
 }
 
-Expected<bool>
-CodeGenPassBuilder::addRegAssignAndRewriteOptimized(PassManagerWrapper &PMW) {
+Error CodeGenPassBuilder::addRegAssignAndRewriteOptimized(
+    PassManagerWrapper &PMW) {
   // Add the selected register allocation pass.
   addRegAllocPass(PMW, true);
 
@@ -832,14 +909,22 @@ CodeGenPassBuilder::addRegAssignAndRewriteOptimized(PassManagerWrapper &PMW) {
   // Finally rewrite virtual registers.
   addMachineFunctionPass(VirtRegRewriterPass(), PMW);
 
-  return true;
+  // Regalloc scoring for ML-driven eviction - noop except when learning a new
+  // eviction policy.
+  addMachineFunctionPass(RegAllocScoringPass(), PMW);
+  return Error::success();
 }
 
 /// Add the minimum set of target-independent passes that are required for
 /// register allocation. No coalescing or scheduling.
 Error CodeGenPassBuilder::addFastRegAlloc(PassManagerWrapper &PMW) {
   addMachineFunctionPass(PHIEliminationPass(), PMW);
-  addMachineFunctionPass(TwoAddressInstructionPass(), PMW);
+  // RegAllocFast rewrites tied operands itself, but only when it runs.
+  bool RunRegAlloc = TM.usesPhysRegsForValues();
+  if (!RunRegAlloc || !TM.enableTiedFastRegAlloc())
+    addMachineFunctionPass(TwoAddressInstructionPass(), PMW);
+  if (!RunRegAlloc)
+    return Error::success();
   return addRegAssignAndRewriteFast(PMW);
 }
 
@@ -853,29 +938,25 @@ Error CodeGenPassBuilder::addOptimizedRegAlloc(PassManagerWrapper &PMW) {
 
   addMachineFunctionPass(ProcessImplicitDefsPass(), PMW);
 
-  // LiveVariables currently requires pure SSA form.
-  //
-  // FIXME: Once TwoAddressInstruction pass no longer uses kill flags,
-  // LiveVariables can be removed completely, and LiveIntervals can be directly
-  // computed. (We still either need to regenerate kill flags after regalloc, or
-  // preferably fix the scavenger to not depend on them).
-  // FIXME: UnreachableMachineBlockElim is a dependant pass of LiveVariables.
-  // When LiveVariables is removed this has to be removed/moved either.
+  // LiveIntervals requires pure SSA form and no unreachable blocks.
   // Explicit addition of UnreachableMachineBlockElim allows stopping before or
   // after it with -stop-before/-stop-after.
   addMachineFunctionPass(UnreachableMachineBlockElimPass(), PMW);
+
+  // If enabled, run the SSA machine scheduler just before PHI elimination.
+  if (Opt.EnableSSAMachineScheduler) {
+    addMachineFunctionPass(
+        RequireAnalysisPass<LiveIntervalsAnalysis, MachineFunction>(), PMW);
+    addMachineFunctionPass(SSAMachineSchedulerPass(&TM), PMW);
+  }
+
   addMachineFunctionPass(
-      RequireAnalysisPass<LiveVariablesAnalysis, MachineFunction>(), PMW);
+      RequireAnalysisPass<LiveIntervalsAnalysis, MachineFunction>(), PMW);
 
   // Edge splitting is smarter with machine loop info.
   addMachineFunctionPass(
       RequireAnalysisPass<MachineLoopAnalysis, MachineFunction>(), PMW);
   addMachineFunctionPass(PHIEliminationPass(), PMW);
-
-  // Eventually, we want to run LiveIntervals before PHI elimination.
-  if (Opt.EarlyLiveIntervals)
-    addMachineFunctionPass(
-        RequireAnalysisPass<LiveIntervalsAnalysis, MachineFunction>(), PMW);
 
   addMachineFunctionPass(TwoAddressInstructionPass(), PMW);
   addMachineFunctionPass(RegisterCoalescerPass(), PMW);
@@ -888,11 +969,10 @@ Error CodeGenPassBuilder::addOptimizedRegAlloc(PassManagerWrapper &PMW) {
   // PreRA instruction scheduling.
   addMachineFunctionPass(MachineSchedulerPass(&TM), PMW);
 
-  Expected<bool> AddedPasses = addRegAssignAndRewriteOptimized(PMW);
-  if (!AddedPasses)
-    return AddedPasses.takeError();
-  if (!AddedPasses.get())
+  if (!TM.usesPhysRegsForValues())
     return Error::success();
+  if (Error Err = addRegAssignAndRewriteOptimized(PMW))
+    return Err;
 
   addMachineFunctionPass(StackSlotColoringPass(), PMW);
 
@@ -937,6 +1017,11 @@ void CodeGenPassBuilder::addMachineLateOptimization(PassManagerWrapper &PMW) {
 
 /// Add standard basic block placement passes.
 void CodeGenPassBuilder::addBlockPlacement(PassManagerWrapper &PMW) {
+  if (EnableFSDiscriminator) {
+    addMachineFunctionPass(
+        MIRAddFSDiscriminatorsPass(sampleprof::FSDiscriminatorPass::Pass2),
+        PMW);
+  }
   addMachineFunctionPass(MachineBlockPlacementPass(Opt.EnableTailMerge), PMW);
   // Run a separate pass to collect block placement statistics.
   if (Opt.EnableBlockPlacementStats)

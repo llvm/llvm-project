@@ -27,6 +27,7 @@ if(MLIR_ENABLE_PDL_IN_PATTERNMATCH)
     mlir-generic-headers
 
     LINK_LIBS PUBLIC
+    MLIRAnalysisBase
     MLIRIR
     MLIRPDLDialect
     MLIRPDLInterpDialect

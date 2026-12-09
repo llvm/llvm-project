@@ -1,5 +1,5 @@
-// RUN: %clang_cc1 -fcxx-exceptions -std=c++20 -verify=both,expected -fcxx-exceptions %s -DNEW_INTERP -fexperimental-new-constant-interpreter
-// RUN: %clang_cc1 -fcxx-exceptions -std=c++20 -verify=both,ref      -fcxx-exceptions %s
+// RUN: %clang_cc1 -fcxx-exceptions -std=c++20 -verify=both,expected %s -DNEW_INTERP -fexperimental-new-constant-interpreter
+// RUN: %clang_cc1 -fcxx-exceptions -std=c++20 -verify=both,ref      %s
 
 
 int x;
@@ -1530,4 +1530,120 @@ namespace SubPtr {
     return r;
   }
   static_assert(dynAlloc() == 1);
+}
+
+namespace InvalidVirtualCall {
+  struct A {
+    virtual void foo(); // both-note {{overridden virtual function is here}}
+  };
+
+  struct B : A {
+    constexpr void bar() { foo(); } // both-error {{never produces a constant expression}} \
+                                    // both-note {{non-constexpr function 'foo' cannot be used in a constant expression}}
+    static void foo(); // both-error {{'static' member function 'foo' overrides a virtual function in a base class}} \
+                       // both-note {{declared here}}
+  };
+}
+
+namespace FailInTrivialCopy {
+
+  struct S {
+    S &operator=(const S &) = default;
+    int val; // ref-note {{subobject declared here}}
+  };
+
+  constexpr bool foo() {
+    S s1; // expected-note {{declared here}}
+    S s2{42};
+    s2 = s1; // expected-note {{read of uninitialized object}} \
+             // ref-note {{subobject 'val' is not initialized}} \
+             // both-note {{in call to}}
+    return true;
+  }
+
+  static_assert(foo(), ""); // both-error {{not an integral constant expression}} \
+                            // both-note {{in call to}}
+}
+
+namespace DiscardedConstevalStruct {
+  struct S { int x; };
+  consteval S make() { return S{42}; }
+
+  void discard_cast() {
+    (void)make();
+  }
+
+  int discard_comma() {
+    return (make(), 0); // both-warning {{left operand of comma operator has no effect}}
+  }
+}
+
+namespace ConditionalOperatorInBORHS {
+  struct S { int x; };
+
+  struct a {
+    int c = 12;
+
+    constexpr int e() {
+
+      0 && (0 ? 0 : 0); // both-warning {{use of logical '&&' with constant operand}} \
+                        // both-note {{use '&' for a bitwise operation}} \
+                        // both-note {{remove constant to silence this warning}} \
+                        // both-warning {{expression result unused}}
+
+      int f = c;
+
+      return (f);
+    }
+  };
+  static_assert(a{}.e() == 12);
+}
+
+namespace BaseRedecl {
+  struct S;
+  struct A {
+    constexpr char foo() const { return 'A'; }
+    constexpr ~A() {}
+  };
+  struct S : A {};
+  struct B : S {};
+  struct N : B {};
+  struct C : A {
+    A *a;
+    constexpr C(A *a) : a(a) {}
+  };
+  struct D : N, C {
+    constexpr D() : C((B *)this) {}
+  };
+
+  constexpr D d;
+}
+
+namespace Temporary {
+  typedef decltype(sizeof(char)) size_t;
+
+  struct B0 {
+    constexpr B0() {}
+  };
+  struct B1 : B0 {
+    constexpr B1(int a = 42, const char *b = "foo") : a(a), b(b) {}
+    int a;
+    const char *b;
+  };
+  struct B2 : B0 {
+    constexpr B2(const size_t &r) : r(r) {} // both-error {{reference member 'r' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed}} \
+                                            // both-note {{temporary created here}}
+    const int &r; // both-note {{reference member declared here}}
+  };
+  struct D : B1, B2 {
+    constexpr D() : B1(76), B2(a) {}
+    int c = r; // both-note {{read of object outside its lifetime is not allowed in a constant expression}}
+  };
+
+  constexpr D d; // both-error {{must be initialized by a constant expression}} \
+                 // both-note {{in call to}} \
+                 // ref-note {{declared here}}
+  static_assert(&d.r == &d.a, ""); // ref-error {{not an integral constant expression}} \
+                                   // ref-note {{initializer of 'd' is not a constant expression}} \
+                                   // expected-error {{failed due to requirement}}
 }

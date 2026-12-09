@@ -210,7 +210,9 @@ public:
 
   /// Print the matrix.
   void print(raw_ostream &os) const;
-  void dump() const;
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  LLVM_DUMP_METHOD void dump() const;
+#endif
 
   /// Return whether the Matrix is in a consistent state with all its
   /// invariants satisfied.
@@ -294,6 +296,17 @@ public:
   /// Divide the columns of the specified row by their GCD.
   /// Returns the GCD of the columns of the specified row.
   DynamicAPInt normalizeRow(unsigned row);
+
+  /// Eliminates column `col` from `targetRow` using `pivot`, i.e., replaces
+  /// `targetRow` by `a * targetRow + b * pivot` where `a > 0` and `b` are the
+  /// smallest multipliers that make the entry at `col` zero. Since `a` is
+  /// positive, if `targetRow` and `pivot` are interpreted as constraints, this
+  /// preserves the meaning of `targetRow` (as an equality or inequality)
+  /// wherever `pivot` holds as an equality. Does nothing if the entry at `col`
+  /// is already zero. `pivot` must have a non-zero entry at `col` and must not
+  /// be a view of `targetRow` itself.
+  void eliminateColumnUsingRow(unsigned col, ArrayRef<DynamicAPInt> pivot,
+                               unsigned targetRow);
 
   // Compute the determinant of the matrix (cubic time).
   // Stores the integer inverse of the matrix in the pointer

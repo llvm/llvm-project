@@ -11,10 +11,10 @@
 //===---------------------------------------------------------------------===//
 
 #include "ResourceFileWriter.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/Object/WindowsResource.h"
 #include "llvm/Support/ConvertUTF.h"
 #include "llvm/Support/Endian.h"
-#include "llvm/Support/EndianStream.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
@@ -989,6 +989,24 @@ Error ResourceFileWriter::visitIconOrCursorResource(const RCResource *Base) {
   return Error::success();
 }
 
+// Maps the six predefined Windows system dialog control class names to their
+// 16-bit DLGITEMTEMPLATE(EX) class ordinal values.
+// Ref:
+// https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-dlgitemtemplate
+static std::optional<uint16_t>
+getPredefinedControlClassOrdinal(StringRef ClassStr) {
+  bool IsLongString;
+  stripQuotes(ClassStr, IsLongString);
+  return StringSwitch<std::optional<uint16_t>>(ClassStr)
+      .CaseLower("button", Control::ClsButton)
+      .CaseLower("edit", Control::ClsEdit)
+      .CaseLower("static", Control::ClsStatic)
+      .CaseLower("listbox", Control::ClsListBox)
+      .CaseLower("scrollbar", Control::ClsScrollBar)
+      .CaseLower("combobox", Control::ClsComboBox)
+      .Default(std::nullopt);
+}
+
 // --- DialogResource helpers. --- //
 
 Error ResourceFileWriter::writeSingleDialogControl(const Control &Ctl,
@@ -1049,7 +1067,14 @@ Error ResourceFileWriter::writeSingleDialogControl(const Control &Ctl,
   }
 
   // Window class - either 0xFFFF + 16-bit integer or a string.
-  RETURN_IF_ERROR(writeIntOrString(Ctl.Class));
+  // Predefined system control class names are encoded as 16-bit ordinals.
+  IntOrString Class = Ctl.Class;
+  if (!Class.isInt()) {
+    if (std::optional<uint16_t> ClassOrdinal =
+            getPredefinedControlClassOrdinal(Class.getString()))
+      Class = IntOrString(*ClassOrdinal);
+  }
+  RETURN_IF_ERROR(writeIntOrString(Class));
 
   // Element caption/reference ID. ID is preceded by 0xFFFF.
   RETURN_IF_ERROR(checkIntOrString(Ctl.Title, "Control reference ID"));

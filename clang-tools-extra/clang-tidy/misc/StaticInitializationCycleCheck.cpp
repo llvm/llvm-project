@@ -30,6 +30,10 @@ static bool shouldIgnoreRef(const DeclRefExpr *DRE, const Decl *ParentD) {
   ASTContext &ACtx = ParentD->getASTContext();
   ParentMapContext &PMC = ACtx.getParentMapContext();
   DynTypedNodeList Parents = PMC.getParents(*DRE);
+  // TODO: Avoid ParentMapContext in shouldIgnoreRef() so references outside
+  // clangd's traversal scope are still checked.
+  if (Parents.empty())
+    return true;
   // While going upwards on the parent graph, this stores the last encountered
   // lambda expression that did not appear (until now) as a callee of a
   // 'operator ()'.
@@ -199,8 +203,8 @@ public:
 
   bool VisitDeclRefExpr(DeclRefExpr *DRE) override {
     if (const auto *VarD = dyn_cast<VarDecl>(DRE->getDecl());
-        VarD && (!shouldIgnoreRef(DRE, Node->getDecl()) &&
-                 (VarD->hasGlobalStorage() || VarD->isStaticLocal())))
+        VarD && VarD->hasGlobalStorage() &&
+        !shouldIgnoreRef(DRE, Node->getDecl()))
       Node->Uses.emplace_back(DRE, G.addNode(VarD->getCanonicalDecl()));
     return true;
   }
@@ -240,7 +244,8 @@ public:
   }
 
   bool VisitFunctionDecl(FunctionDecl *FD) override {
-    if (FD->isGlobal() || FD->isStatic()) {
+    if ((FD->isGlobal() || FD->isStatic()) &&
+        FD->doesThisDeclarationHaveABody()) {
       if (Stmt *Body = FD->getBody()) {
         VarUseNode *N = G.addNode(FD);
         VarUseCollector Collector(N, G);

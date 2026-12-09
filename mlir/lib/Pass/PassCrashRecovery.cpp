@@ -13,14 +13,18 @@
 #include "mlir/Parser/Parser.h"
 #include "mlir/Pass/Pass.h"
 #include "mlir/Support/FileUtilities.h"
+#include "mlir/Support/ToolUtilities.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/Support/CrashRecoveryContext.h"
+#include "llvm/Support/FileSystem.h"
 #include "llvm/Support/ManagedStatic.h"
 #include "llvm/Support/Mutex.h"
 #include "llvm/Support/Signals.h"
 #include "llvm/Support/Threading.h"
 #include "llvm/Support/ToolOutputFile.h"
+#include <mutex>
 
 using namespace mlir;
 using namespace mlir::detail;
@@ -104,10 +108,10 @@ RecoveryReproducerContext::~RecoveryReproducerContext() {
   disable();
 }
 
-static void appendReproducer(std::string &description, Operation *op,
-                             const ReproducerStreamFactory &factory,
-                             const std::string &pipeline, bool disableThreads,
-                             bool verifyPasses) {
+static LogicalResult appendReproducer(std::string &description, Operation *op,
+                                      const ReproducerStreamFactory &factory,
+                                      const std::string &pipeline,
+                                      bool disableThreads, bool verifyPasses) {
   llvm::raw_string_ostream descOS(description);
 
   // Try to create a new output stream for this crash reproducer.
@@ -115,11 +119,11 @@ static void appendReproducer(std::string &description, Operation *op,
   std::unique_ptr<ReproducerStream> stream = factory(error);
   if (!stream) {
     descOS << "failed to create output stream: " << error;
-    return;
+    return failure();
   }
   descOS << "reproducer generated at `" << stream->description() << "`";
 
-  AsmState state(op);
+  AsmState state(op, OpPrintingFlags().enableDebugInfo());
   state.attachResourcePrinter(
       "mlir_reproducer", [&](Operation *op, AsmResourceBuilder &builder) {
         builder.buildString("pipeline", pipeline);
@@ -129,14 +133,15 @@ static void appendReproducer(std::string &description, Operation *op,
 
   // Output the .mlir module.
   op->print(stream->os(), state);
+  return success();
 }
 
 void RecoveryReproducerContext::generate(std::string &description) {
   std::string pipeline = (preCrashOperation->getName().getStringRef() + "(" +
                           pipelineElements + ")")
                              .str();
-  appendReproducer(description, preCrashOperation, streamFactory, pipeline,
-                   disableThreads, verifyPasses);
+  (void)appendReproducer(description, preCrashOperation, streamFactory,
+                         pipeline, disableThreads, verifyPasses);
 }
 
 void RecoveryReproducerContext::disable() {
@@ -404,6 +409,27 @@ private:
   /// ToolOutputFile corresponding to opened `filename`.
   std::unique_ptr<llvm::ToolOutputFile> outputFile = nullptr;
 };
+
+/// Write whole, independently replayable snapshots to shared stdout.
+class StdoutReproducerStream : public ReproducerStream {
+public:
+  StdoutReproducerStream() : lock(mutex) {
+    if (hasWritten)
+      os() << '\n' << kDefaultSplitMarker << '\n';
+    hasWritten = true;
+  }
+
+  StringRef description() override { return "stdout"; }
+  raw_ostream &os() override { return llvm::outs(); }
+
+private:
+  static std::mutex mutex;
+  static bool hasWritten;
+  std::lock_guard<std::mutex> lock;
+};
+
+std::mutex StdoutReproducerStream::mutex;
+bool StdoutReproducerStream::hasWritten = false;
 } // namespace
 
 //===----------------------------------------------------------------------===//
@@ -428,18 +454,47 @@ LogicalResult PassManager::runWithCrashRecovery(Operation *op,
   return passManagerResult;
 }
 
+static std::unique_ptr<llvm::ToolOutputFile>
+openNumberedReproducerFile(StringRef filename, std::string &error) {
+  struct Numbering {
+    std::mutex mutex;
+    llvm::StringMap<uint64_t> nextSuffix;
+  };
+  static llvm::ManagedStatic<Numbering> numbering;
+  std::lock_guard<std::mutex> lock(numbering->mutex);
+  uint64_t &nextSuffix = numbering->nextSuffix[filename];
+  if (nextSuffix == 0) {
+    auto outputFile = mlir::openOutputFile(filename, &error);
+    if (outputFile)
+      ++nextSuffix;
+    return outputFile;
+  }
+
+  // Use exclusive creation for numbered files so existing snapshots survive.
+  std::string path;
+  int fd;
+  std::error_code ec;
+  do {
+    path = (Twine(filename) + "." + Twine(nextSuffix++)).str();
+    ec = llvm::sys::fs::openFileForWrite(path, fd, llvm::sys::fs::CD_CreateNew);
+  } while (ec == std::errc::file_exists);
+  if (ec) {
+    error = "cannot open output file '" + path + "': " + ec.message();
+    return nullptr;
+  }
+  return std::make_unique<llvm::ToolOutputFile>(path, fd);
+}
+
 static ReproducerStreamFactory
-makeReproducerStreamFactory(StringRef outputFile) {
-  // Capture the filename by value in case outputFile is out of scope when
-  // invoked.
-  std::string filename = outputFile.str();
-  return [filename](std::string &error) -> std::unique_ptr<ReproducerStream> {
-    std::unique_ptr<llvm::ToolOutputFile> outputFile =
-        mlir::openOutputFile(filename, &error);
-    if (!outputFile) {
-      error = "Failed to create reproducer stream: " + error;
+makeReproducerStreamFactory(StringRef outputFile, bool numbered = false) {
+  return [filename = outputFile.str(),
+          numbered](std::string &error) -> std::unique_ptr<ReproducerStream> {
+    if (numbered && filename == "-")
+      return std::make_unique<StdoutReproducerStream>();
+    auto outputFile = numbered ? openNumberedReproducerFile(filename, error)
+                               : mlir::openOutputFile(filename, &error);
+    if (!outputFile)
       return nullptr;
-    }
     return std::make_unique<FileReproducerStream>(std::move(outputFile));
   };
 }
@@ -454,14 +509,49 @@ std::string mlir::makeReproducer(
     const llvm::iterator_range<OpPassManager::pass_iterator> &passes,
     Operation *op, StringRef outputFile, bool disableThreads,
     bool verifyPasses) {
-
   std::string description;
   std::string pipelineStr;
   llvm::raw_string_ostream passOS(pipelineStr);
   ::printAsTextualPipeline(passOS, anchorName, passes);
-  appendReproducer(description, op, makeReproducerStreamFactory(outputFile),
-                   pipelineStr, disableThreads, verifyPasses);
+  (void)appendReproducer(description, op,
+                         makeReproducerStreamFactory(outputFile), pipelineStr,
+                         disableThreads, verifyPasses);
   return description;
+}
+
+static Pass *findUnregisteredPass(OpPassManager &pm) {
+  for (Pass &pass : pm.getPasses()) {
+    if (auto *adaptor = dyn_cast<OpToOpPassAdaptor>(&pass)) {
+      for (OpPassManager &nested : adaptor->getPassManagers())
+        if (Pass *unregistered = findUnregisteredPass(nested))
+          return unregistered;
+    } else if (!pass.lookupPassInfo()) {
+      return &pass;
+    }
+  }
+  return nullptr;
+}
+
+void PassManager::enableReproducerGeneration(StringRef outputFile) {
+  enableReproducerGeneration(
+      makeReproducerStreamFactory(outputFile, /*numbered=*/true));
+}
+
+LogicalResult PassManager::generateReproducer(Operation *op) {
+  if (Pass *unregistered = findUnregisteredPass(*this))
+    emitWarning(op->getLoc())
+        << "reproducer may not replay: unregistered pass '"
+        << unregistered->getName() << "'";
+
+  std::string pipeline;
+  llvm::raw_string_ostream os(pipeline);
+  printAsTextualPipeline(os);
+  std::string description;
+  if (failed(appendReproducer(
+          description, op, forceGenerateReproducer, pipeline,
+          !getContext()->isMultithreadingEnabled(), verifyPasses)))
+    return emitError(op->getLoc()) << description;
+  return success();
 }
 
 void PassManager::enableCrashReproducerGeneration(StringRef outputFile,

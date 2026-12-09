@@ -69,7 +69,7 @@ static bool GetNetBSDProcessArgs(const ProcessInstanceInfoMatch *match_info_ptr,
                                            FileSpec::Style::native);
 
   if (!(match_info_ptr == NULL ||
-        NameMatches(process_info.GetExecutableFile().GetFilename().GetCString(),
+        NameMatches(process_info.GetExecutableFile().GetFilename(),
                     match_info_ptr->GetNameMatchType(),
                     match_info_ptr->GetProcessInfo().GetName())))
     return false;
@@ -153,6 +153,8 @@ static bool GetNetBSDProcessUserAndGroup(ProcessInstanceInfo &process_info) {
     goto error;
   }
 
+  process_info.SetProcessGroupID(proc_kinfo->p__pgid);
+  process_info.SetProcessSessionID(proc_kinfo->p_sid);
   process_info.SetParentProcessID(proc_kinfo->p_ppid);
   process_info.SetUserID(proc_kinfo->p_ruid);
   process_info.SetGroupID(proc_kinfo->p_rgid);
@@ -164,6 +166,8 @@ static bool GetNetBSDProcessUserAndGroup(ProcessInstanceInfo &process_info) {
   return true;
 
 error:
+  process_info.SetProcessGroupID(LLDB_INVALID_PROCESS_ID);
+  process_info.SetProcessSessionID(LLDB_INVALID_PROCESS_ID);
   process_info.SetParentProcessID(LLDB_INVALID_PROCESS_ID);
   process_info.SetUserID(UINT32_MAX);
   process_info.SetGroupID(UINT32_MAX);
@@ -230,6 +234,8 @@ uint32_t Host::FindProcessesImpl(const ProcessInstanceInfoMatch &match_info,
     }
     ProcessInstanceInfo process_info;
     process_info.SetProcessID(proc_kinfo[i].p_pid);
+    process_info.SetProcessGroupID(proc_kinfo[i].p__pgid);
+    process_info.SetProcessSessionID(proc_kinfo[i].p_sid);
     process_info.SetParentProcessID(proc_kinfo[i].p_ppid);
     process_info.SetUserID(proc_kinfo[i].p_ruid);
     process_info.SetGroupID(proc_kinfo[i].p_rgid);
@@ -262,6 +268,7 @@ bool Host::GetProcessInfo(lldb::pid_t pid, ProcessInstanceInfo &process_info) {
   return false;
 }
 
-Status Host::ShellExpandArguments(ProcessLaunchInfo &launch_info) {
+Status Host::ShellExpandArguments(ProcessLaunchInfo &launch_info,
+                                  const Timeout<std::micro> &timeout) {
   return Status::FromErrorString("unimplemented");
 }

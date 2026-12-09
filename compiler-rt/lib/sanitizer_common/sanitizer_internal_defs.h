@@ -137,6 +137,10 @@
 #  define __has_cpp_attribute(x) 0
 #endif
 
+#if !defined(__has_builtin)
+#  define __has_builtin(x) 0
+#endif
+
 // For portability reasons we do not include stddef.h, stdint.h or any other
 // system header, but we do need some basic types that are not defined
 // in a portable way by the language itself.
@@ -489,6 +493,9 @@ using namespace __sanitizer;
 namespace __ubsan {
 using namespace __sanitizer;
 }
+namespace __csan {
+using namespace __sanitizer;
+}
 namespace __xray {
 using namespace __sanitizer;
 }
@@ -499,6 +506,9 @@ namespace __hwasan {
 using namespace __sanitizer;
 }
 namespace __memprof {
+using namespace __sanitizer;
+}
+namespace __copyprof {
 using namespace __sanitizer;
 }
 

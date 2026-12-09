@@ -34,6 +34,7 @@ static_library("DWARF") {
     "//lldb/source/ValueObject",
 
     #"//lldb/source/Plugins/TypeSystem/Clang", # Dependency cycle.
+    "//lldb/source/Plugins/TypeSystem/Fortran",
     "//llvm/lib/DebugInfo/DWARF",
     "//llvm/lib/Support",
   ]
@@ -45,6 +46,7 @@ static_library("DWARF") {
     "DIERef.cpp",
     "DWARFASTParser.cpp",
     "DWARFASTParserClang.cpp",
+    "DWARFASTParserFortran.cpp",
     "DWARFAttribute.cpp",
     "DWARFBaseDIE.cpp",
     "DWARFCompileUnit.cpp",

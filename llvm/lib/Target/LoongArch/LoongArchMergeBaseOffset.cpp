@@ -12,9 +12,14 @@
 //===----------------------------------------------------------------------===//
 
 #include "LoongArch.h"
+#include "LoongArchSubtarget.h"
 #include "LoongArchTargetMachine.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/CodeGen/MachinePassManager.h"
+#include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/Passes.h"
+#include "llvm/IR/Analysis.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Target/TargetOptions.h"
@@ -27,35 +32,12 @@ using namespace llvm;
 
 namespace {
 
-class LoongArchMergeBaseOffsetOpt : public MachineFunctionPass {
-  const LoongArchSubtarget *ST = nullptr;
-  MachineRegisterInfo *MRI;
-
+class LoongArchMergeBaseOffsetLegacy : public MachineFunctionPass {
 public:
   static char ID;
-  bool runOnMachineFunction(MachineFunction &Fn) override;
-  bool detectFoldable(MachineInstr &Hi20, MachineInstr *&Lo12,
-                      MachineInstr *&Lo20, MachineInstr *&Hi12,
-                      MachineInstr *&Last);
-  bool detectFoldable(MachineInstr &Hi20, MachineInstr *&Add,
-                      MachineInstr *&Lo12);
+  bool runOnMachineFunction(MachineFunction &MF) override;
 
-  bool detectAndFoldOffset(MachineInstr &Hi20, MachineInstr &Lo12,
-                           MachineInstr *&Lo20, MachineInstr *&Hi12,
-                           MachineInstr *&Last);
-  void foldOffset(MachineInstr &Hi20, MachineInstr &Lo12, MachineInstr *&Lo20,
-                  MachineInstr *&Hi12, MachineInstr *&Last, MachineInstr &Tail,
-                  int64_t Offset);
-  bool foldLargeOffset(MachineInstr &Hi20, MachineInstr &Lo12,
-                       MachineInstr *&Lo20, MachineInstr *&Hi12,
-                       MachineInstr *&Last, MachineInstr &TailAdd,
-                       Register GAReg);
-
-  bool foldIntoMemoryOps(MachineInstr &Hi20, MachineInstr &Lo12,
-                         MachineInstr *&Lo20, MachineInstr *&Hi12,
-                         MachineInstr *&Last);
-
-  LoongArchMergeBaseOffsetOpt() : MachineFunctionPass(ID) {}
+  LoongArchMergeBaseOffsetLegacy() : MachineFunctionPass(ID) {}
 
   MachineFunctionProperties getRequiredProperties() const override {
     return MachineFunctionProperties().setIsSSA();
@@ -72,8 +54,8 @@ public:
 };
 } // end anonymous namespace
 
-char LoongArchMergeBaseOffsetOpt::ID = 0;
-INITIALIZE_PASS(LoongArchMergeBaseOffsetOpt, DEBUG_TYPE,
+char LoongArchMergeBaseOffsetLegacy::ID = 0;
+INITIALIZE_PASS(LoongArchMergeBaseOffsetLegacy, DEBUG_TYPE,
                 LoongArch_MERGE_BASE_OFFSET_NAME, false, false)
 
 static inline bool isPCAddLo(unsigned Flags) {
@@ -110,11 +92,10 @@ static inline bool isPCAddLo(unsigned Flags) {
 //    3) The address operands have the appropriate type, reflecting the
 //       lowering of a global address or constant pool using the pattern.
 //    4) The offset value in the Global Address or Constant Pool is 0.
-bool LoongArchMergeBaseOffsetOpt::detectFoldable(MachineInstr &Hi20,
-                                                 MachineInstr *&Lo12,
-                                                 MachineInstr *&Lo20,
-                                                 MachineInstr *&Hi12,
-                                                 MachineInstr *&Last) {
+static bool detectFoldable(MachineInstr &Hi20, MachineInstr *&Lo12,
+                           MachineInstr *&Lo20, MachineInstr *&Hi12,
+                           MachineInstr *&Last, const LoongArchSubtarget *ST,
+                           MachineRegisterInfo *MRI) {
   if (Hi20.getOpcode() != LoongArch::PCALAU12I &&
       Hi20.getOpcode() != LoongArch::PCADDU12I)
     return false;
@@ -208,9 +189,9 @@ bool LoongArchMergeBaseOffsetOpt::detectFoldable(MachineInstr &Hi20,
 //    2) The address operands have the appropriate type, reflecting the
 //       lowering of a thread_local global address using the pattern.
 //    3) The offset value in the ThreadLocal Global Address is 0.
-bool LoongArchMergeBaseOffsetOpt::detectFoldable(MachineInstr &Hi20,
-                                                 MachineInstr *&Add,
-                                                 MachineInstr *&Lo12) {
+static bool detectFoldable(MachineInstr &Hi20, MachineInstr *&Add,
+                           MachineInstr *&Lo12, const LoongArchSubtarget *ST,
+                           MachineRegisterInfo *MRI) {
   if (Hi20.getOpcode() != LoongArch::LU12I_W)
     return false;
 
@@ -270,10 +251,10 @@ bool LoongArchMergeBaseOffsetOpt::detectFoldable(MachineInstr &Hi20,
 // Update the offset in Hi20, (Add), Lo12, (Lo20 and Hi12) instructions.
 // Delete the tail instruction and update all the uses to use the
 // output from Last.
-void LoongArchMergeBaseOffsetOpt::foldOffset(
-    MachineInstr &Hi20, MachineInstr &Lo12, MachineInstr *&Lo20,
-    MachineInstr *&Hi12, MachineInstr *&Last, MachineInstr &Tail,
-    int64_t Offset) {
+static void foldOffset(MachineInstr &Hi20, MachineInstr &Lo12,
+                       MachineInstr *&Lo20, MachineInstr *&Hi12,
+                       MachineInstr *&Last, MachineInstr &Tail, int64_t Offset,
+                       MachineRegisterInfo *MRI) {
   // Put the offset back in Hi and the Lo
   MachineOperand &Lo12Op2 = Lo12.getOperand(2);
   Hi20.getOperand(1).setOffset(Offset);
@@ -341,17 +322,20 @@ void LoongArchMergeBaseOffsetOpt::foldOffset(
 //        |     OffsetLo12: ori voff, vreg3, 122 !                    |
 //        |     OffsetLo20: lu32i.d voff, 123       ------------------+
 //        +-> 4) Offset that has non zero bits in Hi12 bits:          |
-//              OffsetHi20: lu12i.w vreg3, 121 !                      |
-//              OffsetLo12: ori voff, vreg3, 122 !                    |
-//              OffsetLo20: lu32i.d vreg3, 123 !                      |
-//              OffsetHi12: lu52i.d voff, vrg3, 124 ------------------+
+//        |     OffsetHi20: lu12i.w vreg3, 121 !                      |
+//        |     OffsetLo12: ori voff, vreg3, 122 !                    |
+//        |     OffsetLo20: lu32i.d vreg3, 123 !                      |
+//        |     OffsetHi12: lu52i.d voff, vreg3, 124 -----------------+
+//        +-> 5) Offset that is a field shifted into place:           |
+//                          lu12i.w voff, 4                           |
+//                          slli.d voff, voff, 20   ------------------+
 //                                                                    |
 //        TailAdd: add.d  vreg4, vreg2, voff       <------------------+
 //
-bool LoongArchMergeBaseOffsetOpt::foldLargeOffset(
-    MachineInstr &Hi20, MachineInstr &Lo12, MachineInstr *&Lo20,
-    MachineInstr *&Hi12, MachineInstr *&Last, MachineInstr &TailAdd,
-    Register GAReg) {
+static bool foldLargeOffset(MachineInstr &Hi20, MachineInstr &Lo12,
+                            MachineInstr *&Lo20, MachineInstr *&Hi12,
+                            MachineInstr *&Last, MachineInstr &TailAdd,
+                            Register GAReg, MachineRegisterInfo *MRI) {
   assert((TailAdd.getOpcode() == LoongArch::ADD_W ||
           TailAdd.getOpcode() == LoongArch::ADD_D) &&
          "Expected ADD instruction!");
@@ -359,17 +343,16 @@ bool LoongArchMergeBaseOffsetOpt::foldLargeOffset(
   Register Rt = TailAdd.getOperand(2).getReg();
   Register Reg = Rs == GAReg ? Rt : Rs;
   SmallVector<MachineInstr *, 4> Instrs;
-  int64_t Offset = 0;
-  int64_t Mask = -1;
 
-  // This can point to one of [ORI, LU12I.W, LU32I.D, LU52I.D]:
-  for (int i = 0; i < 4; i++) {
+  // Walk backwards through the single-use chain that materializes the offset.
+  // This can point to one of [ORI, LU12I.W, LU32I.D, LU52I.D, SLLI.D]:
+  for (int I = 0; I < 4; I++) {
     // Handle Reg is R0.
     if (Reg == LoongArch::R0)
       break;
 
-    // Can't fold if the register has more than one use.
-    if (!Reg.isVirtual() || !MRI->hasOneUse(Reg))
+    // Can't fold if the register has more than one non-debug use.
+    if (!Reg.isVirtual() || !MRI->hasOneNonDBGUse(Reg))
       return false;
 
     MachineInstr *Curr = MRI->getVRegDef(Reg);
@@ -380,66 +363,95 @@ bool LoongArchMergeBaseOffsetOpt::foldLargeOffset(
     default:
       // Can't fold if the instruction opcode is unexpected.
       return false;
-    case LoongArch::ORI: {
-      MachineOperand ImmOp = Curr->getOperand(2);
-      if (ImmOp.getTargetFlags() != LoongArchII::MO_None)
+    case LoongArch::ORI:
+      if (Curr->getOperand(2).getTargetFlags() != LoongArchII::MO_None)
         return false;
-      Offset += ImmOp.getImm();
       Reg = Curr->getOperand(1).getReg();
-      Instrs.push_back(Curr);
       break;
-    }
-    case LoongArch::LU12I_W: {
-      MachineOperand ImmOp = Curr->getOperand(1);
-      if (ImmOp.getTargetFlags() != LoongArchII::MO_None)
+    case LoongArch::LU12I_W:
+      if (Curr->getOperand(1).getTargetFlags() != LoongArchII::MO_None)
         return false;
-      Offset += SignExtend64<32>(ImmOp.getImm() << 12) & Mask;
       Reg = LoongArch::R0;
-      Instrs.push_back(Curr);
       break;
-    }
-    case LoongArch::LU32I_D: {
-      MachineOperand ImmOp = Curr->getOperand(2);
-      if (ImmOp.getTargetFlags() != LoongArchII::MO_None || !Lo20)
+    case LoongArch::LU32I_D:
+      if (Curr->getOperand(2).getTargetFlags() != LoongArchII::MO_None || !Lo20)
         return false;
-      Offset += SignExtend64<52>(ImmOp.getImm() << 32) & Mask;
-      Mask ^= 0x000FFFFF00000000ULL;
       Reg = Curr->getOperand(1).getReg();
-      Instrs.push_back(Curr);
       break;
-    }
-    case LoongArch::LU52I_D: {
-      MachineOperand ImmOp = Curr->getOperand(2);
-      if (ImmOp.getTargetFlags() != LoongArchII::MO_None || !Hi12)
+    case LoongArch::LU52I_D:
+      if (Curr->getOperand(2).getTargetFlags() != LoongArchII::MO_None || !Hi12)
         return false;
-      Offset += ImmOp.getImm() << 52;
-      Mask ^= 0xFFF0000000000000ULL;
       Reg = Curr->getOperand(1).getReg();
-      Instrs.push_back(Curr);
+      break;
+    case LoongArch::SLLI_D:
+      if (Curr->getOperand(2).getTargetFlags() != LoongArchII::MO_None ||
+          !(Lo20 && Hi12))
+        return false;
+      Reg = Curr->getOperand(1).getReg();
       break;
     }
+    Instrs.push_back(Curr);
+  }
+
+  // Can't fold if the current register does not reach R0.
+  if (Reg != LoongArch::R0)
+    return false;
+
+  // Compute the offset by evaluating the chain in program order with the exact
+  // semantics of each instruction. The chain is not necessarily in the
+  // canonical form produced by LoongArchMatInt (e.g. when part of the constant
+  // is materialized in another basic block), so the instructions may write
+  // overlapping bits.
+  uint64_t Val = 0;
+  for (MachineInstr *MI : reverse(Instrs)) {
+    switch (MI->getOpcode()) {
+    default:
+      llvm_unreachable("Unexpected opcode");
+    case LoongArch::ORI:
+      Val |= static_cast<uint64_t>(MI->getOperand(2).getImm()) & 0xFFF;
+      break;
+    case LoongArch::LU12I_W:
+      Val = SignExtend64<32>(static_cast<uint64_t>(MI->getOperand(1).getImm())
+                             << 12);
+      break;
+    case LoongArch::LU32I_D:
+      Val = (Val & 0xFFFFFFFF) |
+            SignExtend64<52>(static_cast<uint64_t>(MI->getOperand(2).getImm())
+                             << 32);
+      break;
+    case LoongArch::LU52I_D:
+      Val = (Val & 0x000FFFFFFFFFFFFF) |
+            (static_cast<uint64_t>(MI->getOperand(2).getImm()) << 52);
+      break;
+    case LoongArch::SLLI_D:
+      Val <<= MI->getOperand(2).getImm() & 0x3F;
+      break;
     }
   }
+  int64_t Offset = Val;
 
   // Can't fold if the offset is not extracted.
   if (!Offset)
     return false;
 
-  foldOffset(Hi20, Lo12, Lo20, Hi12, Last, TailAdd, Offset);
+  foldOffset(Hi20, Lo12, Lo20, Hi12, Last, TailAdd, Offset, MRI);
   LLVM_DEBUG(dbgs() << "  Offset Instrs:\n");
   for (auto I : Instrs) {
     LLVM_DEBUG(dbgs() << "                 " << *I);
+    // The offset instruction is about to be erased, so its debug users can no
+    // longer be described.
+    MRI->markUsesInDebugValueAsUndef(I->getOperand(0).getReg());
     I->eraseFromParent();
   }
 
   return true;
 }
 
-bool LoongArchMergeBaseOffsetOpt::detectAndFoldOffset(MachineInstr &Hi20,
-                                                      MachineInstr &Lo12,
-                                                      MachineInstr *&Lo20,
-                                                      MachineInstr *&Hi12,
-                                                      MachineInstr *&Last) {
+static bool detectAndFoldOffset(MachineInstr &Hi20, MachineInstr &Lo12,
+                                MachineInstr *&Lo20, MachineInstr *&Hi12,
+                                MachineInstr *&Last,
+                                const LoongArchSubtarget *ST,
+                                MachineRegisterInfo *MRI) {
   Register DestReg =
       Last ? Last->getOperand(0).getReg() : Lo12.getOperand(0).getReg();
 
@@ -466,7 +478,7 @@ bool LoongArchMergeBaseOffsetOpt::detectAndFoldOffset(MachineInstr &Hi20,
     // Offset is simply an immediate operand.
     int64_t Offset = Tail.getOperand(2).getImm();
     if (Tail.getOpcode() == LoongArch::ADDU16I_D)
-      Offset = SignExtend64<32>(Offset << 16);
+      Offset = SignExtend64<32>(static_cast<uint64_t>(Offset) << 16);
 
     // We might have two ADDIs in a row.
     Register TailDestReg = Tail.getOperand(0).getReg();
@@ -478,14 +490,14 @@ bool LoongArchMergeBaseOffsetOpt::detectAndFoldOffset(MachineInstr &Hi20,
           TailTail.getOpcode() == LoongArch::ADDI_D) {
         Offset += TailTail.getOperand(2).getImm();
         LLVM_DEBUG(dbgs() << "  Offset Instrs: " << Tail << TailTail);
-        foldOffset(Hi20, Lo12, Lo20, Hi12, Last, TailTail, Offset);
+        foldOffset(Hi20, Lo12, Lo20, Hi12, Last, TailTail, Offset, MRI);
         Tail.eraseFromParent();
         return true;
       }
     }
 
     LLVM_DEBUG(dbgs() << "  Offset Instr: " << Tail);
-    foldOffset(Hi20, Lo12, Lo20, Hi12, Last, Tail, Offset);
+    foldOffset(Hi20, Lo12, Lo20, Hi12, Last, Tail, Offset, MRI);
     return true;
   }
   case LoongArch::ADD_W:
@@ -494,7 +506,7 @@ bool LoongArchMergeBaseOffsetOpt::detectAndFoldOffset(MachineInstr &Hi20,
     [[fallthrough]];
   case LoongArch::ADD_D:
     // The offset is too large to fit in the immediate field of ADDI.
-    return foldLargeOffset(Hi20, Lo12, Lo20, Hi12, Last, Tail, DestReg);
+    return foldLargeOffset(Hi20, Lo12, Lo20, Hi12, Last, Tail, DestReg, MRI);
     break;
   }
 
@@ -555,11 +567,10 @@ static unsigned getNewOpc(unsigned Op, bool isLarge) {
   }
 }
 
-bool LoongArchMergeBaseOffsetOpt::foldIntoMemoryOps(MachineInstr &Hi20,
-                                                    MachineInstr &Lo12,
-                                                    MachineInstr *&Lo20,
-                                                    MachineInstr *&Hi12,
-                                                    MachineInstr *&Last) {
+static bool foldIntoMemoryOps(MachineInstr &Hi20, MachineInstr &Lo12,
+                              MachineInstr *&Lo20, MachineInstr *&Hi12,
+                              MachineInstr *&Last, const LoongArchSubtarget *ST,
+                              MachineRegisterInfo *MRI) {
   Register DestReg =
       Last ? Last->getOperand(0).getReg() : Lo12.getOperand(0).getReg();
 
@@ -830,15 +841,12 @@ bool LoongArchMergeBaseOffsetOpt::foldIntoMemoryOps(MachineInstr &Hi20,
   return true;
 }
 
-bool LoongArchMergeBaseOffsetOpt::runOnMachineFunction(MachineFunction &Fn) {
-  if (skipFunction(Fn.getFunction()))
-    return false;
-
-  ST = &Fn.getSubtarget<LoongArchSubtarget>();
+static bool runMergeBaseOffsetOpt(MachineFunction &MF) {
+  const LoongArchSubtarget *ST = &MF.getSubtarget<LoongArchSubtarget>();
 
   bool MadeChange = false;
-  MRI = &Fn.getRegInfo();
-  for (MachineBasicBlock &MBB : Fn) {
+  MachineRegisterInfo *MRI = &MF.getRegInfo();
+  for (MachineBasicBlock &MBB : MF) {
     LLVM_DEBUG(dbgs() << "MBB: " << MBB.getName() << "\n");
     for (MachineInstr &Hi20 : MBB) {
       MachineInstr *Lo12 = nullptr;
@@ -848,12 +856,12 @@ bool LoongArchMergeBaseOffsetOpt::runOnMachineFunction(MachineFunction &Fn) {
       if (Hi20.getOpcode() == LoongArch::PCADDU12I ||
           Hi20.getOpcode() == LoongArch::PCALAU12I) {
         // Detect foldable pcala code sequence in small/medium/large code model.
-        if (!detectFoldable(Hi20, Lo12, Lo20, Hi12, Last))
+        if (!detectFoldable(Hi20, Lo12, Lo20, Hi12, Last, ST, MRI))
           continue;
       } else if (Hi20.getOpcode() == LoongArch::LU12I_W) {
         MachineInstr *Add = nullptr;
         // Detect foldable tls-le code sequence in small/medium code model.
-        if (!detectFoldable(Hi20, Add, Lo12))
+        if (!detectFoldable(Hi20, Add, Lo12, ST, MRI))
           continue;
       } else {
         continue;
@@ -861,15 +869,30 @@ bool LoongArchMergeBaseOffsetOpt::runOnMachineFunction(MachineFunction &Fn) {
       // For tls-le, we do not pass the second PseudoAddTPRel instr in order to
       // reuse the existing hooks and the last three paramaters should always be
       // nullptr.
-      MadeChange |= detectAndFoldOffset(Hi20, *Lo12, Lo20, Hi12, Last);
-      MadeChange |= foldIntoMemoryOps(Hi20, *Lo12, Lo20, Hi12, Last);
+      MadeChange |= detectAndFoldOffset(Hi20, *Lo12, Lo20, Hi12, Last, ST, MRI);
+      MadeChange |= foldIntoMemoryOps(Hi20, *Lo12, Lo20, Hi12, Last, ST, MRI);
     }
   }
 
   return MadeChange;
 }
 
+bool LoongArchMergeBaseOffsetLegacy::runOnMachineFunction(MachineFunction &MF) {
+  if (skipFunction(MF.getFunction()))
+    return false;
+  return runMergeBaseOffsetOpt(MF);
+}
+
 /// Returns an instance of the Merge Base Offset Optimization pass.
-FunctionPass *llvm::createLoongArchMergeBaseOffsetOptPass() {
-  return new LoongArchMergeBaseOffsetOpt();
+FunctionPass *llvm::createLoongArchMergeBaseOffsetLegacyPass() {
+  return new LoongArchMergeBaseOffsetLegacy();
+}
+
+PreservedAnalyses
+LoongArchMergeBaseOffsetPass::run(MachineFunction &MF,
+                                  MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+  return runMergeBaseOffsetOpt(MF) ? getMachineFunctionPassPreservedAnalyses()
+                                         .preserveSet<CFGAnalyses>()
+                                   : PreservedAnalyses::all();
 }
