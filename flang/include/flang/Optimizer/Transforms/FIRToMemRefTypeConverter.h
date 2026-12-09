@@ -7,7 +7,7 @@
 //===----------------------------------------------------------------------===//
 //
 // This file defines `FIRToMemRefTypeConverter`, a helper used by the
-// FIR-to-MemRef conversion pass to convert FIR types (scalars, arrays,
+// FIRToMemRef conversion pass to convert FIR types (scalars, arrays,
 // descriptors) into MemRef types suitable for the MemRef dialect.
 //
 //===----------------------------------------------------------------------===//

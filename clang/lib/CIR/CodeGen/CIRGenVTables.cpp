@@ -51,19 +51,17 @@ static void setThunkProperties(CIRGenModule &cgm, const ThunkInfo &thunk,
     thunkFn.setSelfComdat();
 }
 
-mlir::Type CIRGenModule::getVTableComponentType() {
-  mlir::Type ptrTy = builder.getUInt8PtrTy();
-  assert(!cir::MissingFeatures::vtableRelativeLayout());
-  return ptrTy;
+cir::VTableEntryType CIRGenModule::getVTableComponentType() {
+  return cir::VTableEntryType::get(&getMLIRContext());
 }
 
-mlir::Type CIRGenVTables::getVTableComponentType() {
+cir::VTableEntryType CIRGenVTables::getVTableComponentType() {
   return cgm.getVTableComponentType();
 }
 
 cir::RecordType CIRGenVTables::getVTableType(const VTableLayout &layout) {
   SmallVector<mlir::Type, 4> tys;
-  mlir::Type componentType = getVTableComponentType();
+  cir::VTableEntryType componentType = getVTableComponentType();
   for (unsigned i = 0, e = layout.getNumVTables(); i != e; ++i)
     tys.push_back(cir::ArrayType::get(componentType, layout.getVTableSize(i)));
 
@@ -142,30 +140,38 @@ mlir::Attribute CIRGenVTables::getVTableComponent(
   const VTableComponent &component = layout.vtable_components()[componentIndex];
 
   CIRGenBuilderTy &builder = cgm.getBuilder();
-
-  assert(!cir::MissingFeatures::vtableRelativeLayout());
+  mlir::MLIRContext *mlirContext = &cgm.getMLIRContext();
+  cir::VTableEntryType entryType = cgm.getVTableComponentType();
 
   switch (component.getKind()) {
   case VTableComponent::CK_UnusedFunctionPointer:
-    return builder.getConstNullPtrAttr(builder.getUInt8PtrTy());
+    return cir::VTableOffsetAttr::get(mlirContext, entryType, 0);
 
   case VTableComponent::CK_VCallOffset:
-    return builder.getConstPtrAttr(builder.getUInt8PtrTy(),
-                                   component.getVCallOffset().getQuantity());
+    return cir::VTableOffsetAttr::get(mlirContext, entryType,
+                                      component.getVCallOffset().getQuantity());
 
   case VTableComponent::CK_VBaseOffset:
-    return builder.getConstPtrAttr(builder.getUInt8PtrTy(),
-                                   component.getVBaseOffset().getQuantity());
+    return cir::VTableOffsetAttr::get(mlirContext, entryType,
+                                      component.getVBaseOffset().getQuantity());
 
   case VTableComponent::CK_OffsetToTop:
-    return builder.getConstPtrAttr(builder.getUInt8PtrTy(),
-                                   component.getOffsetToTop().getQuantity());
+    return cir::VTableOffsetAttr::get(mlirContext, entryType,
+                                      component.getOffsetToTop().getQuantity());
 
   case VTableComponent::CK_RTTI:
-    assert((mlir::isa<cir::GlobalViewAttr>(rtti) ||
-            mlir::isa<cir::ConstPtrAttr>(rtti)) &&
-           "expected GlobalViewAttr or ConstPtrAttr");
-    return rtti;
+    // getAddrOfRTTIDescriptor describes the RTTI as a pointer, as the other
+    // users of it need, but an entry of a vtable has its own type: the entry
+    // refers to the same symbol under that type.
+    if (auto view = mlir::dyn_cast<cir::GlobalViewAttr>(rtti)) {
+      assert(!view.getIndices() && "expected no indirection");
+      return cir::GlobalViewAttr::get(entryType, view.getSymbol());
+    }
+    // When RTTI is disabled, getAddrOfRTTIDescriptor returns a null pointer
+    // instead of a descriptor, and the entry is zero.
+    assert(mlir::cast<cir::ConstPtrAttr>(rtti).isNullValue() &&
+           "expected GlobalViewAttr or null ConstPtrAttr");
+    return cir::VTableOffsetAttr::get(mlirContext, entryType, 0);
 
   case VTableComponent::CK_FunctionPointer:
   case VTableComponent::CK_CompleteDtorPointer:
@@ -192,14 +198,12 @@ mlir::Attribute CIRGenVTables::getVTableComponent(
       if (!canEmitMethod) {
         if (isThunk)
           nextVTableThunkIndex++;
-        return builder.getConstNullPtrAttr(builder.getUInt8PtrTy());
+        return cir::VTableOffsetAttr::get(mlirContext, entryType, 0);
       }
       // Method is acceptable, continue processing as usual.
     }
 
     auto getSpecialVirtFn = [&](StringRef name) -> cir::FuncOp {
-      assert(!cir::MissingFeatures::vtableRelativeLayout());
-
       if (cgm.getLangOpts().OpenMP && cgm.getLangOpts().OpenMPIsTargetDevice &&
           cgm.getTriple().isNVPTX())
         cgm.errorNYI(gd.getDecl()->getSourceRange(),
@@ -208,8 +212,7 @@ mlir::Attribute CIRGenVTables::getVTableComponent(
       cir::FuncType fnTy =
           cgm.getBuilder().getFuncType({}, cgm.getBuilder().getVoidTy());
       cir::FuncOp fnPtr = cgm.createRuntimeFunction(fnTy, name);
-
-      assert(!cir::MissingFeatures::opGlobalUnnamedAddr());
+      fnPtr.setUnnamedAddr(true);
 
       // The Microsoft ABI uses the same function name for pure and deleted
       // virtual functions.
@@ -254,8 +257,7 @@ mlir::Attribute CIRGenVTables::getVTableComponent(
     }
 
     return cir::GlobalViewAttr::get(
-        builder.getUInt8PtrTy(),
-        mlir::FlatSymbolRefAttr::get(fnPtr.getSymNameAttr()));
+        entryType, mlir::FlatSymbolRefAttr::get(fnPtr.getSymNameAttr()));
   }
   }
 
@@ -266,7 +268,7 @@ void CIRGenVTables::createVTableInitializer(cir::GlobalOp &vtableOp,
                                             const clang::VTableLayout &layout,
                                             mlir::Attribute rtti,
                                             bool vtableHasLocalLinkage) {
-  mlir::Type componentType = getVTableComponentType();
+  cir::VTableEntryType componentType = getVTableComponentType();
 
   const llvm::SmallVectorImpl<unsigned> &addressPoints =
       layout.getAddressPointIndices();
@@ -297,7 +299,13 @@ void CIRGenVTables::createVTableInitializer(cir::GlobalOp &vtableOp,
   cir::ConstRecordAttr record = cgm.getBuilder().getAnonConstRecord(members);
 
   // Create a VTableAttr
-  auto vtableAttr = cir::VTableAttr::get(record.getType(), record.getMembers());
+  SmallVector<mlir::Attribute> addressPointAttrs;
+  for (auto [vtableIndex, addressPoint] : llvm::enumerate(addressPoints))
+    addressPointAttrs.push_back(
+        cir::AddressPointAttr::get(mlirContext, vtableIndex, addressPoint));
+  auto vtableAttr = cir::VTableAttr::get(
+      record.getType(), record.getMembers(),
+      mlir::ArrayAttr::get(mlirContext, addressPointAttrs));
 
   // Add the vtable initializer to the vtable global op.
   cgm.setInitializer(vtableOp, vtableAttr);
@@ -321,9 +329,8 @@ cir::GlobalOp CIRGenVTables::generateConstructionVTable(
   cast<ItaniumMangleContext>(cgm.getCXXABI().getMangleContext())
       .mangleCXXCtorVTable(rd, base.getBaseOffset().getQuantity(),
                            base.getBase(), out);
-  SmallString<256> name(outName);
 
-  assert(!cir::MissingFeatures::vtableRelativeLayout());
+  SmallString<256> name(outName);
 
   cir::RecordType vtType = getVTableType(*vtLayout);
 
@@ -342,8 +349,10 @@ cir::GlobalOp CIRGenVTables::generateConstructionVTable(
   cir::GlobalOp vtable = cgm.createOrReplaceCXXRuntimeVariable(
       loc, name, vtType, linkage, CharUnits::fromQuantity(align));
 
-  // V-tables are always unnamed_addr.
-  assert(!cir::MissingFeatures::opGlobalUnnamedAddr());
+  // dynamic_cast relies on a unique vtable address, so the address only
+  // becomes insignificant without RTTI or when the vtable may be duplicated.
+  if (!cgm.shouldEmitRTTI() || cgm.mayVTableBeDuplicated(vtable.getLinkage()))
+    vtable.setUnnamedAddr(true);
 
   mlir::Attribute rtti = cgm.getAddrOfRTTIDescriptor(
       loc, cgm.getASTContext().getCanonicalTagType(base.getBase()));
@@ -361,8 +370,7 @@ cir::GlobalOp CIRGenVTables::generateConstructionVTable(
       vtable, CIRGenModule::getMLIRVisibility(vtable));
   cgm.setGVProperties(vtable, rd);
 
-  assert(!cir::MissingFeatures::vtableEmitMetadata());
-  assert(!cir::MissingFeatures::vtableRelativeLayout());
+  cgm.emitVTableTypeMetadata(rd, vtable, *vtLayout);
 
   return vtable;
 }
@@ -787,14 +795,15 @@ void CIRGenFunction::emitCallAndReturnForThunk(cir::FuncOp callee,
   // Now emit our call.
   CIRGenCallee cirCallee = CIRGenCallee::forDirect(callee, curGD);
   mlir::Location loc = builder.getUnknownLoc();
-  RValue rv = emitCall(*curFnInfo, cirCallee, slot, callArgs,
-                       /*callOrTryCall=*/nullptr, /*isMustTail=*/false, fnLoc);
+  cir::CIRCallOpInterface callOrTryCall;
+  RValue rv = emitCall(*curFnInfo, cirCallee, slot, callArgs, &callOrTryCall,
+                       /*isMustTail=*/false, fnLoc);
 
   // Consider return adjustment if we have ThunkInfo.
   if (thunk && !thunk->Return.isEmpty())
     rv = performReturnAdjustment(*this, resultType, rv, *thunk);
-  else
-    assert(!cir::MissingFeatures::opCallThunkTailHint());
+  else if (auto call = dyn_cast<cir::CallOp>(callOrTryCall.getOperation()))
+    call.setTailCallKind(cir::TailCallKind::Tail);
 
   // Emit return.  For aggregate returns the call has already written the
   // result through the slot bound to returnValue above; emit the
@@ -839,8 +848,7 @@ void CIRGenFunction::emitMustTailThunk(GlobalDecl gd,
   cir::CallOp call =
       builder.createCallOp(loc, callee, args, /*attrs=*/{}, /*argAttrs=*/{},
                            /*resAttrs=*/{}, curFnInfo->getCallingConvention());
-  call->setAttr(cir::CIRDialect::getMustTailAttrName(),
-                mlir::UnitAttr::get(builder.getContext()));
+  call.setTailCallKind(cir::TailCallKind::MustTail);
 
   if (isa<cir::VoidType>(retTy))
     cir::ReturnOp::create(builder, loc);
@@ -1107,4 +1115,105 @@ void CIRGenModule::emitVTablesOpportunistically() {
 
 bool CIRGenModule::shouldOpportunisticallyEmitVTables() {
   return codeGenOpts.OptimizationLevel > 0;
+}
+
+bool CIRGenModule::mayVTableBeDuplicated(cir::GlobalLinkageKind linkage) const {
+  return getTarget().getVTableUniqueness() ==
+             VTableUniquenessKind::UniqueIfStrongLinkage &&
+         cir::isWeakForLinker(linkage);
+}
+
+cir::TypeMetadataAttr
+CIRGenModule::createTypeMetadata(QualType t, CharUnits offset,
+                                 mlir::StringAttr typeId) {
+  return cir::TypeMetadataAttr::get(&getMLIRContext(), offset.getQuantity(),
+                                    typeId,
+                                    !isExternallyVisible(t->getLinkage()));
+}
+
+mlir::StringAttr CIRGenModule::getVirtualMemPtrTypeId(QualType t) {
+  mlir::StringAttr &id = virtualMetadataIdMap[t.getCanonicalType()];
+  if (!id) {
+    std::string name;
+    llvm::raw_string_ostream out(name);
+    getCXXABI().getMangleContext().mangleCanonicalTypeName(t, out);
+    out << ".virtual";
+    id = builder.getStringAttr(name);
+  }
+  return id;
+}
+
+// Whether a vtable-based CFI check is enabled in non-trapping mode.
+static bool needAllVTablesTypeId(const LangOptions &langOpts,
+                                 const CodeGenOptions &cgOpts) {
+  for (SanitizerMask kind :
+       {SanitizerKind::CFIVCall, SanitizerKind::CFINVCall,
+        SanitizerKind::CFIDerivedCast, SanitizerKind::CFIUnrelatedCast})
+    if (langOpts.Sanitize.has(kind) && !cgOpts.SanitizeTrap.has(kind))
+      return true;
+  return false;
+}
+
+void CIRGenModule::emitVTableTypeMetadata(const CXXRecordDecl *rd,
+                                          cir::GlobalOp vtable,
+                                          const VTableLayout &vtLayout) {
+  if (!codeGenOpts.LTOUnit && !codeGenOpts.hasProfileIRInstr() &&
+      !codeGenOpts.DevirtualizeSpeculatively)
+    return;
+
+  if (codeGenOpts.SanitizeCfiCrossDso ||
+      needAllVTablesTypeId(langOpts, codeGenOpts))
+    errorNYI(rd->getSourceRange(), "emitVTableTypeMetadata: CFI type ids");
+
+  CharUnits componentWidth = CharUnits::fromQuantity(
+      getDataLayout().getTypeStoreSize(getVTableComponentType()));
+
+  struct AddressPoint {
+    const CXXRecordDecl *base;
+    size_t offset;
+    std::string typeName;
+    bool operator<(const AddressPoint &rhs) const {
+      int d = typeName.compare(rhs.typeName);
+      return d < 0 || (d == 0 && offset < rhs.offset);
+    }
+  };
+  std::vector<AddressPoint> addressPoints;
+  for (auto &&ap : vtLayout.getAddressPoints()) {
+    AddressPoint n{ap.first.getBase(),
+                   vtLayout.getVTableOffset(ap.second.VTableIndex) +
+                       ap.second.AddressPointIndex,
+                   {}};
+    llvm::raw_string_ostream stream(n.typeName);
+    CanQualType t = getASTContext().getCanonicalTagType(n.base);
+    getCXXABI().getMangleContext().mangleCanonicalTypeName(t, stream);
+    addressPoints.push_back(std::move(n));
+  }
+
+  // Sort the address points for determinism.
+  llvm::sort(addressPoints);
+
+  SmallVector<mlir::Attribute> entries;
+  ArrayRef<VTableComponent> comps = vtLayout.vtable_components();
+  for (const AddressPoint &ap : addressPoints) {
+    CanQualType t = getASTContext().getCanonicalTagType(ap.base);
+    entries.push_back(createTypeMetadata(t, componentWidth * ap.offset,
+                                         builder.getStringAttr(ap.typeName)));
+
+    // Slots are also reachable through member function pointers.
+    for (unsigned i = 0; i != comps.size(); ++i) {
+      if (comps[i].getKind() != VTableComponent::CK_FunctionPointer)
+        continue;
+      QualType mpt = getASTContext().getMemberPointerType(
+          comps[i].getFunctionDecl()->getType(),
+          /*Qualifier=*/std::nullopt, ap.base);
+      entries.push_back(createTypeMetadata(mpt, componentWidth * i,
+                                           getVirtualMemPtrTypeId(mpt)));
+    }
+  }
+
+  if (!entries.empty())
+    vtable.setTypeMetadataAttr(builder.getArrayAttr(entries));
+
+  // TODO(cir): !vcall_visibility.
+  assert(!cir::MissingFeatures::vtableEmitMetadata());
 }

@@ -105,7 +105,8 @@ Error lto::DTLTO::performThinLink() {
 }
 
 // Runs the DTLTO pipeline.
-LLVM_ABI Error lto::DTLTO::run(AddStreamFn AddStream, FileCache CacheParam) {
+LLVM_ABI Error lto::DTLTO::run(AddStreamFn AddStream, FileCache CacheParam,
+                               bool /*CacheLTOPartitions*/) {
   scope_exit CleanUp([this]() { cleanup(); });
 
   AddStreamFunc = AddStream;
@@ -226,10 +227,7 @@ void lto::DTLTO::buildCommonRemoteCompilerOptions() {
     Ops.push_back("-ffunction-sections");
   if (C.Options.DataSections)
     Ops.push_back("-fdata-sections");
-  // Match what an in-process backend resolves from C.LibraryOptions.
-  cl::LibraryOptionsContext NoLibraryOptions;
-  if (*C.PTO.resolve(C.LibraryOptions ? *C.LibraryOptions : NoLibraryOptions)
-           .LoopInterchange)
+  if (C.PTO.LoopInterchange)
     Ops.push_back("-floop-interchange");
 
   if (C.RelocModel == Reloc::PIC_)

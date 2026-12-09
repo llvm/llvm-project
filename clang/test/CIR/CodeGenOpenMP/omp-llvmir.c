@@ -6,7 +6,7 @@
 // RUN: FileCheck --input-file=%t.ll %s --check-prefix=OGCG
 
 // CIR-LABEL: cir.func no_inline no_proto dso_local @main() -> !s32i {{.*}}{
-// CIR: [[RETVAL:%.*]] = cir.alloca "__retval" align(4) : !cir.ptr<!s32i>
+// CIR: [[RETVAL:%.*]] = cir.alloca "" align(4) return_slot : !cir.ptr<!s32i>
 // CIR: [[J:%.*]] = cir.alloca "j" align(4) : !cir.ptr<!s32i>
 // CIR:   omp.parallel {
 // CIR:     cir.scope {
@@ -54,9 +54,7 @@
 // LLVM: br label %[[OMP_PAR_EXIT:.*]]
 
 // LLVM: [[OMP_PAR_EXIT]]:
-// LLVM: store i32 0, ptr %[[RETVAL]], align 4
-// LLVM: %[[LOAD:.*]] = load i32, ptr %[[RETVAL]], align 4
-// LLVM: ret i32 %[[LOAD]]
+// LLVM: ret i32 0
 
 // LLVM-LABEL: define internal void @main..omp_par(ptr noalias %{{.*}}, ptr noalias %{{.*}}, ptr noalias nofreeobj %{{.*}})
 // LLVM: [[PAR_ENTRY:.*]]:

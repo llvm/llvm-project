@@ -835,14 +835,18 @@ void MergeFunctions::writeThunk(Function *F, Function *G) {
   ++NumThunksWritten;
 }
 
-// Whether this function may be replaced by an alias
-static bool canCreateAliasFor(const IPOOptions &Opts, Function *F) {
-  if (!Opts.mergefunc_use_aliases || !F->hasGlobalUnnamedAddr())
+// Whether F and G may be merged by replacing G with an alias to F.
+static bool canCreateAliasFor(const IPOOptions &Opts, Function *F,
+                              Function *G) {
+  if (!Opts.mergefunc_use_aliases || !F->hasGlobalUnnamedAddr() ||
+      !G->hasGlobalUnnamedAddr())
     return false;
 
   // We should only see linkages supported by aliases here
-  assert(F->hasLocalLinkage() || F->hasExternalLinkage()
-      || F->hasWeakLinkage() || F->hasLinkOnceLinkage());
+  assert(F->hasLocalLinkage() || F->hasExternalLinkage() ||
+         F->hasWeakLinkage() || F->hasLinkOnceLinkage());
+  assert(G->hasLocalLinkage() || G->hasExternalLinkage() ||
+         G->hasWeakLinkage() || G->hasLinkOnceLinkage());
   return true;
 }
 
@@ -914,7 +918,7 @@ static void mergeEntryCountsAndImportsInto(Function &F, Function &G) {
 bool MergeFunctions::writeThunkOrAliasIfNeeded(Function *F, Function *G) {
   bool ShouldErase = G->isDiscardableIfUnused() && G->use_empty() &&
                      !Opts.mergefunc_preserve_debug_info;
-  bool ShouldAlias = canCreateAliasFor(Opts, G) && canBeAliasee(F);
+  bool ShouldAlias = canCreateAliasFor(Opts, F, G) && canBeAliasee(F);
   bool ShouldThunk = canCreateThunkFor(F);
 
   if (!ShouldErase && !ShouldAlias && !ShouldThunk)
@@ -1114,8 +1118,7 @@ void MergeFunctions::mergeTwoFunctions(Function *F, Function *G) {
     // we can create aliases for G and NewF, or because a thunk for F is
     // profitable. F here has the same signature as NewF below, so that's what
     // we check.
-    if (!canCreateThunkFor(F) &&
-        (!canCreateAliasFor(Opts, F) || !canCreateAliasFor(Opts, G)))
+    if (!canCreateThunkFor(F) && !canCreateAliasFor(Opts, F, G))
       return;
 
     // Make them both thunks to the same internal function.
@@ -1171,12 +1174,12 @@ void MergeFunctions::mergeTwoFunctions(Function *F, Function *G) {
       // there are uses of the symbol name that are not visible to LLVM,
       // usually from inline asm.
       // Replacing G also retargets G's aliases at F.
-      if (G->hasGlobalUnnamedAddr() && !Used.contains(G) &&
-          (!hasNonLocalAlias(G) || canBeAliasee(F))) {
+      if (G->hasGlobalUnnamedAddr() && F->hasGlobalUnnamedAddr() &&
+          !Used.contains(G) && (!hasNonLocalAlias(G) || canBeAliasee(F))) {
         // G might have been a key in our GlobalNumberState, and it's illegal
         // to replace a key in ValueMap<GlobalValue *> with a non-global.
         GlobalNumbers.erase(G);
-        // If G's address is not significant, replace it entirely.
+        // If neither F's nor G's address is significant, replace G entirely.
         removeUsers(G);
         addMissingCallLocations(G, F);
         G->replaceAllUsesWith(F);

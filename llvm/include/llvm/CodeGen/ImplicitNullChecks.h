@@ -9,6 +9,7 @@
 #ifndef LLVM_CODEGEN_IMPLICITNULLCHECKS_H
 #define LLVM_CODEGEN_IMPLICITNULLCHECKS_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {

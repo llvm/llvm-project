@@ -97,7 +97,7 @@ void test9(void) {
 // -------------
 void test10(void) {
   // CHECK: %la = alloca [10 x i32], align 1
-  // CHECK: {{%.*}} = getelementptr inbounds [10 x i32], ptr %la, i64 0, i64 3
+  // CHECK: {{%.*}} = getelementptr inbounds i8, ptr %la, i64 12
   // CHECK: {{%.*}} = load i32, ptr {{%.*}}, align 1
   // CHECK: store i32 {{%.*}}, ptr {{%.*}}, align 1
   __unaligned int la[10];
@@ -143,7 +143,7 @@ void test16(__unaligned int c[10]) {
   // CHECK: {{%.*}} = alloca ptr, align 8
   // CHECK: store ptr %c, ptr {{%.*}}, align 8
   // CHECK: {{%.*}} = load ptr, ptr {{%.*}}, align 8
-  // CHECK: {{%.*}} = getelementptr inbounds i32, ptr {{%.*}}, i64 3
+  // CHECK: {{%.*}} = getelementptr inbounds i8, ptr {{%.*}}, i64 12
   // CHECK: {{%.*}} = load i32, ptr {{%.*}}, align 1
   // CHECK: store i32 {{%.*}}, ptr {{%.*}}, align 1
   c[3]++;
@@ -187,7 +187,7 @@ void test20(void) {
 
 void test21(void) {
   // CHECK: {{%.*}} = alloca %struct.S1, align 1
-  // CHECK: {{%.*}} = getelementptr inbounds nuw %struct.S1, ptr {{%.*}}, i32 0, i32 1
+  // CHECK: {{%.*}} = getelementptr inbounds nuw i8, ptr {{%.*}}, i64 4
   // CHECK: {{%.*}} = load i32, ptr {{%.*}}, align 1
   // CHECK: store i32 {{%.*}}, ptr {{%.*}}, align 1
   __unaligned S1 s1_2;
@@ -209,7 +209,7 @@ void test22(void) {
 
 void test23(void) {
   // CHECK: {{%.*}} = alloca %struct.S2, align 1
-  // CHECK: {{%.*}} = getelementptr inbounds nuw %struct.S2, ptr {{%.*}}, i32 0, i32 1
+  // CHECK: {{%.*}} = getelementptr inbounds nuw i8, ptr {{%.*}}, i64 1
   // CHECK: {{%.*}} = load i32, ptr {{%.*}}, align 1
   // CHECK: store i32 {{%.*}}, ptr {{%.*}}, align 1
   __unaligned S2 s2_2;

@@ -71,6 +71,19 @@ bool isAAPCS(const TargetInfo &TargetInfo);
 enum class MSVCIntrin {
   _BitScanForward,
   _BitScanReverse,
+  _CopyDoubleFromInt64,
+  _CopyFloatFromInt32,
+  _CopyInt32FromFloat,
+  _CopyInt64FromDouble,
+  _CountLeadingOnes,
+  _CountLeadingZeros,
+  _CountOneBits,
+  _CountTrailingZeros,
+  _InterlockedAdd,
+  _InterlockedAdd_acq,
+  _InterlockedAdd_rel,
+  _InterlockedAdd_nf,
+  __prefetch,
   _InterlockedAnd,
   _InterlockedCompareExchange,
   _InterlockedDecrement,
@@ -108,6 +121,7 @@ enum class MSVCIntrin {
   _InterlockedDecrement_acq,
   _InterlockedDecrement_rel,
   _InterlockedDecrement_nf,
+  _ReadWriteBarrier,
   __fastfail,
 };
 
@@ -140,6 +154,11 @@ bool requiresAMDGPUProtectedVisibility(const Decl *D, bool HasHiddenVisibility);
 /// as an addrspacecast from a generic null pointer, as the null bit pattern in
 /// non-generic address spaces is unspecified.
 bool spirNullPointerNeedsGenericCast(QualType QT, const llvm::Triple &Triple);
+
+/// Returns the maximum workgroup size of the HIP kernel \p FD on AMDGCN
+/// SPIR-V. amdgpu_flat_work_group_size takes precedence over a nonzero
+/// __launch_bounds__ max threads, falling back to --gpu-max-threads-per-block.
+unsigned getAMDGCNSPIRVMaxWorkGroupSize(const FunctionDecl *FD);
 
 } // namespace clang::CodeGenUtils
 
