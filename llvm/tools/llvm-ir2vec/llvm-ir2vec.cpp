@@ -145,11 +145,21 @@ static cl::opt<EmbeddingLevel>
           cl::init(FunctionLevel), cl::sub(EmbeddingsSubCmd),
           cl::cat(CommonCategory));
 
+// Triplet-specific options
+static cl::opt<unsigned> MaxArgIndex(
+    "max-arg-index",
+    cl::desc("Operands at index N or above share the relation ArgN, so that "
+             "rare instructions with many operands do not introduce a long "
+             "tail of relations (0 = no limit)"),
+    cl::value_desc("N"), cl::init(0), cl::sub(TripletsSubCmd),
+    cl::cat(CommonCategory));
+
 namespace ir2vec {
 
 /// Process the module and generate output based on selected subcommand
 static Error processModule(Module &M, raw_ostream &OS) {
   IR2VecTool Tool(M);
+  Tool.setMaxArgIndex(MaxArgIndex);
 
   if (EmbeddingsSubCmd) {
     // Initialize vocabulary for embedding generation
@@ -277,6 +287,7 @@ static Error processWithVocabulary(MIRContext &Ctx, raw_ostream &OS,
 static Error processModuleForTriplets(MIRContext &Ctx, raw_ostream &OS) {
   return processWithVocabulary(Ctx, OS, /*useLayoutVocab=*/true,
                                [&](MIR2VecTool &Tool) -> Error {
+                                 Tool.setMaxArgIndex(MaxArgIndex);
                                  Tool.writeTripletsToStream(*Ctx.M, OS);
                                  return Error::success();
                                });
