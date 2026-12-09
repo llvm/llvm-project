@@ -1,12 +1,13 @@
-// RUN: mlir-opt -convert-memref-to-emitc="lower-to-cpp=true" %s -split-input-file -deduplicate-emitc-includes | FileCheck %s --check-prefixes=CPP,CHECK
-// RUN: mlir-opt -convert-memref-to-emitc="lower-to-cpp=false" %s -split-input-file -deduplicate-emitc-includes | FileCheck %s --check-prefixes=NOCPP,CHECK
+// RUN: mlir-opt -convert-memref-to-emitc="lower-to-cpp=true" %s -split-input-file | FileCheck %s --check-prefixes=CPP,CHECK
+// RUN: mlir-opt -convert-memref-to-emitc="lower-to-cpp=false" %s -split-input-file | FileCheck %s --check-prefixes=NOCPP,CHECK
+// RUN: mlir-opt -convert-to-emitc="filter-dialects=memref lower-to-cpp=true" %s -split-input-file | FileCheck %s --check-prefixes=CPP,CHECK
+// RUN: mlir-opt -convert-to-emitc="filter-dialects=memref lower-to-cpp=false" %s -split-input-file | FileCheck %s --check-prefixes=NOCPP,CHECK
 
 func.func @copying(%arg0 : memref<9x4x5x7xf32>, %arg1 : memref<9x4x5x7xf32>) {
   memref.copy %arg0, %arg1 : memref<9x4x5x7xf32> to memref<9x4x5x7xf32>
   return
 }
 
-// CHECK: module {
 // NOCPP:  emitc.include <"string.h">
 // CPP:  emitc.include <"cstring">
 
@@ -35,8 +36,7 @@ func.func @copying_rank0(%arg0 : memref<i32>, %arg1 : memref<i32>) {
   return
 }
 
-// CHECK: module {
-
+// CHECK-NOT: emitc.include
 // CHECK-LABEL:   func.func @copying_rank0(
 // CHECK-SAME:      %[[ARG0:.*]]: memref<i32>,
 // CHECK-SAME:      %[[ARG1:.*]]: memref<i32>) {

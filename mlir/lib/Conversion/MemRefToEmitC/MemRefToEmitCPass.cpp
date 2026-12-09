@@ -17,11 +17,8 @@
 #include "mlir/Dialect/EmitC/IR/EmitC.h"
 #include "mlir/Dialect/EmitC/Transforms/Transforms.h"
 #include "mlir/Dialect/MemRef/IR/MemRefDialect.h"
-#include "mlir/IR/Attributes.h"
 #include "mlir/Pass/Pass.h"
 #include "mlir/Transforms/DialectConversion.h"
-#include "llvm/ADT/SetVector.h"
-#include "llvm/ADT/StringRef.h"
 
 namespace mlir {
 #define GEN_PASS_DEF_CONVERTMEMREFTOEMITC
@@ -36,11 +33,9 @@ struct ConvertMemRefToEmitCPass
   using Base::Base;
   void runOnOperation() override {
     EmitCTypeConverter converter(&getContext());
-    ConvertMemRefToEmitCOptions options;
-    options.lowerToCpp = this->lowerToCpp;
 
     RewritePatternSet patterns(&getContext());
-    populateMemRefToEmitCConversionPatterns(patterns, converter);
+    populateMemRefToEmitCConversionPatterns(patterns, converter, lowerToCpp);
 
     ConversionTarget target(getContext());
     target.addIllegalDialect<memref::MemRefDialect>();
@@ -49,24 +44,7 @@ struct ConvertMemRefToEmitCPass
     if (failed(applyPartialConversion(getOperation(), target,
                                       std::move(patterns))))
       return signalPassFailure();
-
-    mlir::ModuleOp module = getOperation();
-    llvm::SmallSetVector<StringRef, 2> requiredHeaders;
-    module.walk([&](mlir::emitc::CallOpaqueOp callOp) {
-      StringRef expectedHeader;
-      if (callOp.getCallee() == alignedAllocFunctionName ||
-          callOp.getCallee() == freeFunctionName ||
-          callOp.getCallee() == mallocFunctionName)
-        expectedHeader = options.lowerToCpp ? cppStandardLibraryHeader
-                                            : cStandardLibraryHeader;
-      else if (callOp.getCallee() == memcpyFunctionName)
-        expectedHeader =
-            options.lowerToCpp ? cppStringLibraryHeader : cStringLibraryHeader;
-      else
-        return;
-      requiredHeaders.insert(expectedHeader);
-    });
-    emitc::addStandardIncludes(getOperation(), requiredHeaders.getArrayRef());
+    emitc::deduplicateStandardIncludes(getOperation());
   }
 };
 } // namespace

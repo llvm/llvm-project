@@ -14,6 +14,8 @@
 /// `unrealized_conversion_cast`.
 /// Therefore, the test must run the full EmitC conversion pipeline.
 
+// CHECK: emitc.include <"stdlib.h">
+
 /// AllocOp conversion always returns a ptr
 // CHECK-LABEL: emitc.func private @memref_alloc_store(
 // CHECK-SAME:  %[[VAL:.*]]: f32,

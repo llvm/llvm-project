@@ -11,6 +11,7 @@ add_mlir_conversion_library(MLIRConvertToEmitC
   LINK_LIBS PUBLIC
   MLIRArithToEmitC
   MLIREmitCCommonConversion
+  MLIREmitCTransforms
   MLIRFuncToEmitC
   MLIRMathToEmitC
   MLIRMemRefToEmitC

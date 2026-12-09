@@ -1,4 +1,4 @@
-// RUN: mlir-opt -split-input-file --mlgo-add-reflection-map="included-field-attrs=emitc.field_ref,emitc.field_ref_2" %s -deduplicate-emitc-includes | FileCheck %s '-D$QUOTE=\22'
+// RUN: mlir-opt -split-input-file --mlgo-add-reflection-map="included-field-attrs=emitc.field_ref,emitc.field_ref_2" %s | FileCheck %s '-D$QUOTE=\22'
 
 /// Tests that a reflection map is created for fields with an attribute in the
 /// included-field-attrs option.
@@ -11,7 +11,9 @@ emitc.class @foo {
   }
 }
 
-// CHECK:       emitc.class @foo {
+// CHECK:         emitc.include <"map">
+// CHECK-NEXT:    emitc.include <"string">
+// CHECK-NEXT:    emitc.class @foo {
 // CHECK-NEXT:    emitc.field @fieldName0 : !emitc.array<1xf32> {emitc.field_ref = ["another_feature"]}
 // CHECK-NEXT:    emitc.field @fieldName1 : !emitc.array<1xf32> {emitc.field_ref = ["some_feature"]}
 // CHECK-NEXT:    emitc.field @reflectionMap : !emitc.opaque<"const std::map<std::string, std::pair<char*, size_t>>"> = 

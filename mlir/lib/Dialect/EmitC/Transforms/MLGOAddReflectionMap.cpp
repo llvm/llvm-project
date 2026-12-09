@@ -59,6 +59,7 @@ class MLGOAddReflectionMapPass
       return;
 
     addStandardIncludes(moduleOp, {mapLibraryHeader, stringLibraryHeader});
+    deduplicateStandardIncludes(moduleOp);
   }
 };
 

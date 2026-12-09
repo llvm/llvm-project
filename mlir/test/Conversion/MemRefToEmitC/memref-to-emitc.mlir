@@ -77,3 +77,14 @@ module @rank0_globals {
   memref.global @uninitialized_global : memref<f32> = uninitialized
   // CHECK-NEXT: emitc.global extern @uninitialized_global : f32
 }
+
+// -----
+
+// An opaque call supplied by the user does not request a MemRef header.
+// CHECK-NOT: emitc.include
+// CHECK-LABEL: func.func @user_call
+func.func @user_call(%ptr : !emitc.ptr<!emitc.opaque<"void">>) {
+  %0 = memref.alloca() : memref<f32>
+  emitc.call_opaque "free"(%ptr) : (!emitc.ptr<!emitc.opaque<"void">>) -> ()
+  return
+}

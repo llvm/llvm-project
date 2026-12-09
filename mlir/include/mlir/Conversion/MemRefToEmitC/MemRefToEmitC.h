@@ -22,8 +22,11 @@ class DialectRegistry;
 class RewritePatternSet;
 class TypeConverter;
 
+/// Populate patterns that lower MemRef operations and insert any required
+/// standard includes into the enclosing module.
 void populateMemRefToEmitCConversionPatterns(RewritePatternSet &patterns,
-                                             const TypeConverter &converter);
+                                             const TypeConverter &converter,
+                                             bool lowerToCpp = false);
 
 void registerConvertMemRefToEmitCInterface(DialectRegistry &registry);
 } // namespace mlir

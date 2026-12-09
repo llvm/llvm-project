@@ -14,8 +14,9 @@ include "mlir/Pass/PassBase.td"
 def DeduplicateIncludesPass : Pass<"deduplicate-emitc-includes", "ModuleOp"> {
   let summary = "Remove duplicate standard includes";
   let description = [{
-    EmitC conversions and transforms insert standard includes directly in the
-    module they run on. Run this pass on the same module before translation.
+    The MemRef and generic EmitC conversions and the MLGO reflection-map
+    pass deduplicate standard includes in their target module. Run this pass
+    on an inner module if an outer conversion inserted headers there.
     For each standard header name in the module body, the pass keeps the first
     include in place and erases later duplicates. Quoted includes and includes
     nested inside other operations are outside its scope.
