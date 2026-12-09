@@ -337,6 +337,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   This is available in all C++ language modes as an extension, controlled
   by `-Wc++2d-extensions` and `-Wpre-c++2d-compat`.
 
+- Clang now has partial support for [P3568R4](https://wg21.link/p3568r4)
+  (`break label;` and `continue label;`). Relaxations on label semantics are not
+  implemented yet, but `break` and `continue` statements can accept labels.
+  This is available in all C++ language modes as an extension, controlled
+  by `-Wc++2d-extensions` and `-Wpre-c++2d-compat`.
+
 #### C++2c Feature Support
 
 - `#embed` ([P1967R14](https://wg21.link/P1967R14)) is no longer diagnosed as
@@ -418,6 +424,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   [N3410](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3410.pdf).
   This is also diagnosed in older C language modes as the behavior was
   undefined prior to C2y. (#GH54215)
+
+- `break label;` and `continue label;` are available in older C languages modes
+  in addition to C2y, controlled by `-Wc2y-extensions` and `-Wpre-c2y-compat`.
 
 #### C23 Feature Support
 
@@ -549,6 +558,13 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - `-fdevirtualize-speculatively` can now also be used to enable speculative
   devirtualization when using LTO.
+
+- `-fmacro-prefix-map` (and thus `-ffile-prefix-map`) is now also applied to
+  the LLVM module's source file name, which previously leaked unmapped paths
+  into LTO bitcode and IR PGO instrumentation. As IR PGO incorporates the
+  source file name into the names of functions with internal linkage, profiles
+  collected with these flags by older compilers may no longer match such
+  functions.
 
 ### Removed Compiler Flags
 
@@ -1092,6 +1108,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed an assertion failure when parsing an invalid or incomplete `decltype(...)` during code completion or signature help. (#GH150727, #GH200470)
 - Fixed implicit modules not being rebuilt after changes to `#embed` files.
 - Fixed `clang-scan-deps` not reporting dependencies from `#embed` and `__has_embed`.
+- Fixed an assertion when encountering malformed `struct` and `enum` declarations with missing closing braces. (#GH118061)
 
 #### Bug Fixes to Compiler Builtins
 
@@ -1462,6 +1479,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Fixed a crash when template substitution produces an invalid controlling type
   for `_Generic`. (#GH242122)
+
+- Fixed equivalent redeclarations of templates being rejected as redefinitions
+  or ambiguous overloads when they refer to the same variable template, once
+  directly and once through a using-declaration. (#GH249390)
 
 #### Bug Fixes to AST Handling
 

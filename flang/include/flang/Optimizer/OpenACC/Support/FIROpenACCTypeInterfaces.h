@@ -142,6 +142,10 @@ struct OpenACCReducibleLogicalModel
   /// not one of these.
   std::optional<mlir::acc::ReductionOperator>
   getReductionOperator(mlir::Type type, mlir::Operation *op) const;
+
+  mlir::Value createIdentityValue(mlir::Type type, mlir::OpBuilder &builder,
+                                  mlir::Location loc,
+                                  mlir::acc::ReductionOperator redOp) const;
 };
 
 } // namespace fir::acc

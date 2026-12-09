@@ -2242,6 +2242,150 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
   createPreemptibleInterruptFrameEntries(MF, *RVFI);
 }
 
+// An estimate of the number of instructions RISCVRegisterInfo::adjustReg emits
+// to add NumVReg * vlenb to a register.
+static unsigned getScalableOffsetCost(const RISCVSubtarget &ST,
+                                      uint64_t NumVReg) {
+  if (NumVReg == 0)
+    return 0;
+  // With a known VLEN the offset is a constant, added with the fixed offset.
+  if (ST.getRealVLen())
+    return 1;
+  // Read vlenb and add, plus the multiplication by NumVReg below.
+  unsigned Cost = 2;
+  int Shift;
+  if (isPowerOf2_64(NumVReg)) {
+    // slli, unless NumVReg is 1.
+    Cost += NumVReg != 1;
+  } else if (ST.hasStdExtZba() && isShifted359(NumVReg, Shift)) {
+    // sh1add, sh2add or sh3add, after an slli if shifted.
+    Cost += 1 + (Shift != 0);
+  } else if (isPowerOf2_64(NumVReg - 1) || isPowerOf2_64(NumVReg + 1)) {
+    // slli, then add or sub.
+    Cost += 2;
+  } else if (ST.hasStdExtZmmul()) {
+    // li and mul. li takes lui and addi above 12 bits.
+    Cost += isInt<12>(NumVReg) ? 2 : 3;
+  } else {
+    // An slli and an add for each set bit, without the slli for bit 0.
+    Cost += 2 * llvm::popcount(NumVReg) - (NumVReg & 1);
+  }
+  return Cost;
+}
+
+static Align getRVVObjectAlign(const MachineFrameInfo &MFI, int FI) {
+  return std::max(Align(RISCV::RVVBytesPerBlock), MFI.getObjectAlign(FI));
+}
+
+// If the data type is the fractional vector type, reserve one vector register
+// for it.
+static int64_t getRVVObjectSize(const MachineFrameInfo &MFI, int FI) {
+  return std::max<int64_t>(MFI.getObjectSize(FI), RISCV::RVVBytesPerBlock);
+}
+
+// The callee saved objects stay at the top of the RVV area.
+static SmallVector<int, 8> getRVVAllocationOrder(ArrayRef<int> CalleeSaved,
+                                                 ArrayRef<int> Locals,
+                                                 bool FromTop) {
+  SmallVector<int, 8> Order;
+  if (FromTop)
+    append_range(Order, CalleeSaved);
+  append_range(Order, Locals);
+  if (!FromTop)
+    append_range(Order, llvm::reverse(CalleeSaved));
+  return Order;
+}
+
+// Lay out Objects in order, starting from the base of the RVV area, and call
+// Visit with each object and its distance from the base. Returns the size of
+// the area.
+static int64_t layoutRVVObjects(const MachineFrameInfo &MFI,
+                                ArrayRef<int> Objects, bool FromTop,
+                                function_ref<void(int, int64_t)> Visit) {
+  int64_t Offset = 0;
+  for (int FI : Objects) {
+    Align Alignment = getRVVObjectAlign(MFI, FI);
+    int64_t Size = getRVVObjectSize(MFI, FI);
+    if (FromTop) {
+      Offset = alignTo(Offset + Size, Alignment);
+      Visit(FI, Offset);
+    } else {
+      Offset = alignTo(Offset, Alignment);
+      Visit(FI, Offset);
+      Offset += Size;
+    }
+  }
+  return Offset;
+}
+
+namespace {
+enum class RVVLocalOrder { LargestFirst, MostUsedFirst, SmallestFirst };
+} // namespace
+
+static void sortRVVLocals(SmallVectorImpl<int> &Locals, RVVLocalOrder Order,
+                          const MachineFrameInfo &MFI,
+                          ArrayRef<unsigned> NumUses, bool FromTop) {
+  auto Key = [&](int FI) {
+    Align Alignment = getRVVObjectAlign(MFI, FI);
+    int64_t Size = getRVVObjectSize(MFI, FI), Uses = NumUses[FI];
+    switch (Order) {
+    case RVVLocalOrder::LargestFirst:
+      return std::tuple(Alignment, Size, Uses);
+    case RVVLocalOrder::MostUsedFirst:
+      return std::tuple(Alignment, Uses, Size);
+    case RVVLocalOrder::SmallestFirst:
+      return std::tuple(Alignment, -Size, Uses);
+    }
+    llvm_unreachable("Unknown RVV local order");
+  };
+  // Most aligned first, which needs the least padding.
+  llvm::sort(Locals, [&](int A, int B) {
+    auto KeyA = Key(A), KeyB = Key(B);
+    if (KeyA != KeyB)
+      return KeyA > KeyB;
+    return FromTop ? A < B : A > B;
+  });
+}
+
+// Of a few orders of the RVV locals, return the one that spends the fewest
+// instructions on K * vlenb over all uses of the objects.
+static SmallVector<int, 8> orderRVVLocals(const MachineFunction &MF,
+                                          ArrayRef<int> CalleeSaved,
+                                          ArrayRef<int> Locals, bool FromTop) {
+  const MachineFrameInfo &MFI = MF.getFrameInfo();
+  const auto &ST = MF.getSubtarget<RISCVSubtarget>();
+  SmallVector<unsigned, 16> NumUses(MFI.getObjectIndexEnd(), 0);
+  for (const MachineBasicBlock &MBB : MF)
+    for (const MachineInstr &MI : MBB) {
+      if (MI.isDebugInstr())
+        continue;
+      for (const MachineOperand &MO : MI.operands())
+        if (MO.isFI() && MO.getIndex() >= 0)
+          ++NumUses[MO.getIndex()];
+    }
+
+  SmallVector<int, 8> Best;
+  uint64_t BestCost = 0;
+  for (RVVLocalOrder Order :
+       {RVVLocalOrder::LargestFirst, RVVLocalOrder::MostUsedFirst,
+        RVVLocalOrder::SmallestFirst}) {
+    SmallVector<int, 8> Sorted(Locals);
+    sortRVVLocals(Sorted, Order, MFI, NumUses, FromTop);
+    uint64_t Cost = 0;
+    layoutRVVObjects(MFI, getRVVAllocationOrder(CalleeSaved, Sorted, FromTop),
+                     FromTop, [&](int FI, int64_t Distance) {
+                       Cost += uint64_t(NumUses[FI]) *
+                               getScalableOffsetCost(
+                                   ST, Distance / RISCV::RVVBytesPerBlock);
+                     });
+    if (Best.empty() || Cost < BestCost) {
+      BestCost = Cost;
+      Best = std::move(Sorted);
+    }
+  }
+  return Best;
+}
+
 // Assign offsets to the RVV stack objects. They are laid out starting from the
 // end of the RVV area their base register points at, each at a multiple of its
 // alignment from there, which keeps them aligned for any VLEN.
@@ -2281,18 +2425,9 @@ RISCVFrameLowering::assignRVVStackObjectOffsets(MachineFunction &MF) const {
     return std::make_pair(0, RVVStackAlign);
   }
 
-  auto GetAlign = [&](int FI) {
-    return std::max(Align(RISCV::RVVBytesPerBlock), MFI.getObjectAlign(FI));
-  };
-  // If the data type is the fractional vector type, reserve one vector
-  // register for it.
-  auto GetSize = [&](int FI) {
-    return std::max<int64_t>(MFI.getObjectSize(FI), RISCV::RVVBytesPerBlock);
-  };
-
   // Update the maximum alignment of the RVV stack section.
   for (int FI : concat<const int>(CalleeSaved, Locals))
-    RVVStackAlign = std::max(RVVStackAlign, GetAlign(FI));
+    RVVStackAlign = std::max(RVVStackAlign, getRVVObjectAlign(MFI, FI));
 
   // Ensure the entire stack is aligned to at least the RVV requirement: some
   // scalable-vector object alignments are not considered by the
@@ -2304,35 +2439,16 @@ RISCVFrameLowering::assignRVVStackObjectOffsets(MachineFunction &MF) const {
   const TargetRegisterInfo *RI = ST.getRegisterInfo();
   bool FromTop = hasFP(MF) && !RI->hasStackRealignment(MF);
 
-  // Most aligned first, which needs the least padding.
-  llvm::sort(Locals, [&](int A, int B) {
-    if (GetAlign(A) != GetAlign(B))
-      return GetAlign(A) > GetAlign(B);
-    return FromTop ? A < B : A > B;
-  });
+  if (Locals.size() > 1)
+    Locals = orderRVVLocals(MF, CalleeSaved, Locals, FromTop);
 
   // Allocate all RVV locals and spills
-  SmallVector<int, 8> ObjectsToAllocate;
-  if (FromTop)
-    append_range(ObjectsToAllocate, CalleeSaved);
-  append_range(ObjectsToAllocate, Locals);
-  if (!FromTop)
-    append_range(ObjectsToAllocate, llvm::reverse(CalleeSaved));
-
-  int64_t Offset = 0;
-  for (int FI : ObjectsToAllocate) {
-    if (FromTop) {
-      Offset = alignTo(Offset + GetSize(FI), GetAlign(FI));
-      MFI.setObjectOffset(FI, -Offset);
-    } else {
-      // Rebased below, once the size of the area is known.
-      Offset = alignTo(Offset, GetAlign(FI));
-      MFI.setObjectOffset(FI, Offset);
-      Offset += GetSize(FI);
-    }
-  }
-
-  int64_t StackSize = Offset;
+  SmallVector<int, 8> ObjectsToAllocate =
+      getRVVAllocationOrder(CalleeSaved, Locals, FromTop);
+  int64_t StackSize = layoutRVVObjects(
+      MFI, ObjectsToAllocate, FromTop, [&](int FI, int64_t Distance) {
+        MFI.setObjectOffset(FI, FromTop ? -Distance : Distance);
+      });
 
   // Ensure the alignment of the RVV stack, padding the end far from the base.
   // Stack size and offsets are multiples of vscale, stack alignment is in
@@ -2352,11 +2468,12 @@ RISCVFrameLowering::assignRVVStackObjectOffsets(MachineFunction &MF) const {
   SmallVector<std::pair<int64_t, int64_t>, 8> Ranges;
   for (int FI : ObjectsToAllocate) {
     int64_t Begin = MFI.getObjectOffset(FI);
-    int64_t End = Begin + GetSize(FI);
+    int64_t End = Begin + getRVVObjectSize(MFI, FI);
     assert(Begin >= -StackSize && End <= 0 &&
            "RVV object outside of the RVV area");
     int64_t FromBase = FromTop ? -Begin : Begin + StackSize;
-    assert(isAligned(GetAlign(FI), FromBase) && "Misaligned RVV object");
+    assert(isAligned(getRVVObjectAlign(MFI, FI), FromBase) &&
+           "Misaligned RVV object");
     Ranges.emplace_back(Begin, End);
   }
   llvm::sort(Ranges);
