@@ -646,6 +646,21 @@ def OpenACC_ReducibleTypeInterface : TypeInterface<"ReducibleType"> {
         return ::std::nullopt;
       }]
     >,
+    InterfaceMethod<
+      /*description=*/[{
+        Creates and returns the identity (neutral) value for a reduction with
+        operator `redOp` on this type, or returns a null `Value` if the
+        operator is not supported for this type.
+      }],
+      /*retTy=*/"::mlir::Value",
+      /*methodName=*/"createIdentityValue",
+      /*args=*/(ins "::mlir::OpBuilder &":$builder, "::mlir::Location":$loc,
+                    "::mlir::acc::ReductionOperator":$redOp),
+      /*methodBody=*/"",
+      /*defaultImplementation=*/[{
+        return ::mlir::Value();
+      }]
+    >,
   ];
 }
 
