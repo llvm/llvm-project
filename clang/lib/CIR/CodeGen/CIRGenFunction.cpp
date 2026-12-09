@@ -730,11 +730,19 @@ void CIRGenFunction::finishFunction(SourceLocation endLoc) {
          "deferred conditional cleanups were not consumed by a "
          "FullExprCleanupScope");
 
-  emitEndEHSpec(curCodeDecl);
-
   // Naked functions supply their own epilogue in assembly.
-  if (curCodeDecl && curCodeDecl->hasAttr<NakedAttr>())
-    cir::UnreachableOp::create(builder, getLoc(endLoc), /*implicit=*/true);
+  if (curCodeDecl && curCodeDecl->hasAttr<NakedAttr>()) {
+    mlir::Location loc = getLoc(endLoc);
+    cir::UnreachableOp::create(builder, loc, /*implicit=*/true);
+    if (ehSpecTryOp) {
+      // The enclosing block also needs a terminator after the try.
+      mlir::OpBuilder::InsertionGuard guard(builder);
+      builder.setInsertionPointAfter(ehSpecTryOp);
+      cir::UnreachableOp::create(builder, loc, /*implicit=*/true);
+    }
+  }
+
+  emitEndEHSpec(curCodeDecl);
 }
 
 mlir::LogicalResult CIRGenFunction::emitFunctionBody(const clang::Stmt *body) {
