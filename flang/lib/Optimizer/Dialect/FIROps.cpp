@@ -323,8 +323,11 @@ bool fir::mayBeAbsentBox(mlir::Value val) {
 
     if (auto viewIface =
             mlir::dyn_cast<fir::FortranObjectViewOpInterface>(defOp)) {
-      val = viewIface.getViewSource(mlir::cast<mlir::OpResult>(val));
-      continue;
+      if (mlir::Value source =
+              viewIface.getViewSource(mlir::cast<mlir::OpResult>(val))) {
+        val = source;
+        continue;
+      }
     }
     break;
   }
@@ -1508,6 +1511,11 @@ void fir::BoxEleSizeOp::getCanonicalizationPatterns(
   results.insert<FoldBoxEleSize>(context);
 }
 
+mlir::Speculation::Speculatability fir::BoxEleSizeOp::getSpeculatability() {
+  return mayBeAbsentBox(getVal()) ? mlir::Speculation::NotSpeculatable
+                                  : mlir::Speculation::Speculatable;
+}
+
 //===----------------------------------------------------------------------===//
 // BoxDimsOp
 //===----------------------------------------------------------------------===//
@@ -2316,10 +2324,13 @@ static mlir::Value getAliasedSlotPointer(mlir::Value value) {
       mlir::dyn_cast<fir::FortranObjectViewOpInterface>(result.getOwner());
   if (!view)
     return {};
+  mlir::Value source = view.getViewSource(result);
+  if (!source)
+    return {};
   std::optional<std::int64_t> offset = view.getViewOffset(result);
   if (!offset || *offset != 0)
     return {};
-  return view.getViewSource(result);
+  return source;
 }
 
 /// Checks whether a write to the slot reached through `pointer` dominates every
@@ -6607,6 +6618,12 @@ void fir::IsContiguousBoxOp::getCanonicalizationPatterns(
   patterns.add<SimplifyIsContiguousBoxOp>(context);
 }
 
+mlir::Speculation::Speculatability
+fir::IsContiguousBoxOp::getSpeculatability() {
+  return mayBeAbsentBox(getBox()) ? mlir::Speculation::NotSpeculatable
+                                  : mlir::Speculation::Speculatable;
+}
+
 //===----------------------------------------------------------------------===//
 // BoxTotalElementsOp
 //===----------------------------------------------------------------------===//
@@ -6642,6 +6659,12 @@ mlir::LogicalResult SimplifyBoxTotalElementsOp::matchAndRewrite(
 void fir::BoxTotalElementsOp::getCanonicalizationPatterns(
     mlir::RewritePatternSet &patterns, mlir::MLIRContext *context) {
   patterns.add<SimplifyBoxTotalElementsOp>(context);
+}
+
+mlir::Speculation::Speculatability
+fir::BoxTotalElementsOp::getSpeculatability() {
+  return mayBeAbsentBox(getBox()) ? mlir::Speculation::NotSpeculatable
+                                  : mlir::Speculation::Speculatable;
 }
 
 //===----------------------------------------------------------------------===//

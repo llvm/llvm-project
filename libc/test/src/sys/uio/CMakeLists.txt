@@ -59,3 +59,25 @@ add_libc_test(
     libc.src.unistd.getpid
     libc.test.UnitTest.ErrnoSetterMatcher
 )
+
+add_libc_test(
+  preadv_pwritev_test
+  SUITE
+    libc-sys-uio-tests
+  SRCS
+    preadv_pwritev_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.fcntl_macros
+    libc.hdr.sys_stat_macros
+    libc.hdr.types.struct_iovec
+    libc.src.fcntl.open
+    libc.src.sys.uio.preadv
+    libc.src.sys.uio.pwritev
+    libc.src.unistd.close
+    libc.src.unistd.lseek
+    libc.src.unistd.unlink
+    libc.src.unistd.write
+    libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
+)

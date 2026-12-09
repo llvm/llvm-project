@@ -1,3 +1,5 @@
+import("//llvm/lib/Target/targets.gni")
+
 static_library("RuntimeDyld") {
   output_name = "LLVMRuntimeDyld"
   deps = [
@@ -17,4 +19,8 @@ static_library("RuntimeDyld") {
     "RuntimeDyldMachO.cpp",
     "Targets/RuntimeDyldELFMips.cpp",
   ]
+  if (llvm_build_Hexagon) {
+    defines = [ "HEXAGON_TARGET_ENABLED" ]
+    deps += [ "//llvm/lib/Target/Hexagon/Utils" ]
+  }
 }

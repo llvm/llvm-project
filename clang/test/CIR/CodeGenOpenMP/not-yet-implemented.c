@@ -4,8 +4,8 @@ void clash(void);
 
 void do_things() {
   int i;
-  // A leaf that reports a not-yet-implemented clause emits no op at all, rather
-  // than one that silently ignores the clause.
+  // A directive that reports a not-yet-implemented clause emits no op at all,
+  // rather than one that silently ignores the clause.
   int a, b;
   // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP PARALLEL 'firstprivate' clause}}
 #pragma omp parallel shared(a) firstprivate(b)
@@ -16,7 +16,7 @@ void do_things() {
   {}
 
   // A clause routed through construct decomposition but not yet emittable must
-  // still be diagnosed by the leaf emitter's NYI handling.
+  // still be diagnosed by the directive emitter's NYI handling.
   // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP TARGET 'private' clause}}
 #pragma omp target private(i)
   {}
@@ -26,6 +26,28 @@ void do_things() {
   // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP synthesized 'firstprivate' clause from construct decomposition}}
 #pragma omp target
   { i = 1; }
+
+  // The teams construct supports no clauses yet, so every `teams` clause is
+  // reported as not-yet-implemented.
+  // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP TEAMS 'num_teams' clause}}
+#pragma omp teams num_teams(4)
+  {}
+
+  // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP TEAMS 'thread_limit' clause}}
+#pragma omp teams thread_limit(8)
+  {}
+
+  // The distribute construct supports no clauses yet, so every
+  // `distribute` clause is reported as not-yet-implemented.
+  // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP DISTRIBUTE 'dist_schedule' clause}}
+#pragma omp teams distribute dist_schedule(static)
+  for (int j = 0; j < 10; j++) {
+  }
+
+  // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP DISTRIBUTE 'collapse' clause}}
+#pragma omp teams distribute collapse(1)
+  for (int j = 0; j < 10; j++) {
+  }
 }
 
 void use_clash() {
@@ -44,6 +66,8 @@ void conflicting_hint() {
   {}
 }
 
+int getStep(void);
+
 void loop_continue(int *a) {
 #pragma omp parallel for
   for (int i = 0; i < 10; ++i) {
@@ -60,6 +84,19 @@ void loop_continue(int *a) {
     // expected-error@+1{{ClangIR code gen Not Yet Implemented: continue in an OpenMP loop body}}
     if (i == 3) continue;
   }
+
+#pragma omp target teams distribute map(tofrom: s)
+  for (int i = 0; i < 10; ++i) {
+    // expected-error@+1{{ClangIR code gen Not Yet Implemented: continue in an OpenMP loop body}}
+    if (i == 3) continue;
+  }
+
+  // The trip count of a `distribute` loop is always host-evaluated, so bounds
+  // with side effects can't fall back to a generic kernel.
+  // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP target distribute loop bounds with side effects}}
+#pragma omp target teams distribute map(tofrom: s)
+  for (int i = 0; i < 10; i += getStep())
+    s += i;
 
   // A continue that targets a loop nested in the body is supported.
 #pragma omp for

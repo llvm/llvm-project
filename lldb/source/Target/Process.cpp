@@ -18,6 +18,7 @@
 
 #include "lldb/Breakpoint/BreakpointLocation.h"
 #include "lldb/Breakpoint/StoppointCallbackContext.h"
+#include "lldb/Core/DataFileCache.h"
 #include "lldb/Core/Debugger.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Core/ModuleSpec.h"
@@ -638,6 +639,7 @@ void Process::Finalize(bool destructing) {
   {
     std::lock_guard<std::recursive_mutex> guard(m_language_runtimes_mutex);
     m_language_runtimes.clear();
+    m_missing_languages.clear();
   }
   m_instrumentation_runtimes.clear();
   m_next_event_action_up.reset();
@@ -1562,11 +1564,29 @@ LanguageRuntime *Process::GetLanguageRuntime(lldb::LanguageType language) {
   LanguageRuntimeCollection::iterator pos;
   pos = m_language_runtimes.find(language);
   if (pos == m_language_runtimes.end() || !pos->second) {
+    // A language runtime plugin that was added, removed, enabled or disabled
+    // since the last check can change which runtimes are missing.
+    const uint32_t plugin_generation =
+        PluginManager::GetLanguageRuntimePluginGeneration();
+    if (plugin_generation != m_missing_languages_plugin_generation) {
+      m_missing_languages.clear();
+      m_missing_languages_plugin_generation = plugin_generation;
+    }
+
+    // An earlier search found no runtime, and nothing that can bring one has
+    // happened since.
+    if (m_missing_languages.contains(language))
+      return nullptr;
+
     lldb::LanguageRuntimeSP runtime_sp(
         LanguageRuntime::FindPlugin(this, language));
 
     m_language_runtimes[language] = runtime_sp;
     runtime = runtime_sp.get();
+    if (runtime)
+      m_missing_languages.erase(language);
+    else
+      m_missing_languages.insert(language);
   } else
     runtime = pos->second.get();
 
@@ -1578,6 +1598,11 @@ LanguageRuntime *Process::GetLanguageRuntime(lldb::LanguageType language) {
     assert(runtime->GetLanguageType() == Language::GetPrimaryLanguage(language));
 
   return runtime;
+}
+
+void Process::ClearMissingLanguageRuntimes() {
+  std::lock_guard<std::recursive_mutex> guard(m_language_runtimes_mutex);
+  m_missing_languages.clear();
 }
 
 bool Process::IsPossibleDynamicValue(ValueObject &in_value) {
@@ -2842,6 +2867,114 @@ Process::ReadModuleFromMemory(const FileSpec &file_spec,
   return error.takeError();
 }
 
+std::optional<std::string>
+Process::GetHeaderBytesCacheKey(const FileSpec &file_spec, const UUID &uuid,
+                                lldb::addr_t header_addr) {
+  if (!uuid.IsValid())
+    return {};
+
+  DynamicLoader *dyld = GetDynamicLoader();
+  if (dyld && dyld->SharedCacheInUse()) {
+    // On a Darwin system with a shared cache, a binary will have its
+    // file addresses changed when the shared cache is constructed.
+    addr_t base_addr;
+    UUID shared_cache_uuid;
+    LazyBool using_shared_cache;
+    LazyBool private_shared_cache;
+    FileSpec sc_filepath;
+    std::optional<uint64_t> size;
+    // Without the shared cache UUID, a key for a binary in the shared
+    // cache may not be unique.
+    if (!dyld->GetSharedCacheInformation(
+            base_addr, shared_cache_uuid, using_shared_cache,
+            private_shared_cache, sc_filepath, size) ||
+        !shared_cache_uuid.IsValid())
+      return {};
+    // Older debugservers don't report the shared cache size, so we can't
+    // tell if this binary is in the shared cache.  Including the shared
+    // cache UUID keeps the key unique either way; a binary outside the
+    // shared cache just gets a new key when the shared cache changes.
+    const bool range_known = size && base_addr != LLDB_INVALID_ADDRESS;
+    if (!range_known ||
+        (header_addr >= base_addr && header_addr - base_addr < *size))
+      return llvm::formatv("{0}-{1}-sharedcache-{2}-headerbytes",
+                           file_spec.GetFilename(), uuid.GetAsString(),
+                           shared_cache_uuid.GetAsString());
+  }
+
+  return llvm::formatv("{0}-{1}-headerbytes", file_spec.GetFilename(),
+                       uuid.GetAsString());
+}
+
+bool Process::LoadHeaderBytesFromCache(DataFileCache &cache,
+                                       llvm::StringRef cache_key,
+                                       lldb::addr_t header_addr,
+                                       size_t size_to_read) {
+  // Read the memory bytes out of the DataFileCache, if it is there.
+  std::unique_ptr<llvm::MemoryBuffer> mem_buffer_up =
+      cache.GetCachedData(cache_key);
+  if (mem_buffer_up && mem_buffer_up->getBufferSize() >= size_to_read) {
+    // Stuff the header bytes into the Process memory cache.
+    // The ObjectFile will read the bytes from there at this
+    // same stop.  ReadMemory strips non-addressable bits before
+    // looking in the memory cache, so do the same here.
+    // Only add the requested bytes; anything past them may be
+    // stale contents of the next segment.
+    lldb::addr_t cache_addr = FixAnyAddress(header_addr);
+    WritableDataBufferSP databuf_sp = std::make_shared<DataBufferHeap>(
+        mem_buffer_up->getBufferStart(), size_to_read);
+    AddCacheData(cache_addr, databuf_sp);
+    return true;
+  }
+
+  // SetCachedData won't overwrite an existing entry, so remove
+  // one that is too small to use.
+  if (mem_buffer_up)
+    cache.RemoveCacheFile(cache_key);
+  return false;
+}
+
+llvm::Expected<ModuleSP> Process::ReadModuleFromMemoryWithCachedHeader(
+    const FileSpec &file_spec, const UUID &uuid, lldb::addr_t header_addr,
+    size_t size_to_read) {
+  // Don't cache the headerbytes when corefile debugging; reading
+  // from the corefile is just as fast.  The cached bytes are handed
+  // to the ObjectFile through the process memory cache, so they are
+  // of no use when that is disabled.  If no UUID, the cache_key name
+  // may not be unique.
+  DataFileCache *cache = nullptr;
+  if (IsLiveDebugSession() && !GetDisableMemoryCache())
+    cache = Module::GetIndexCache(
+        Module::LLDBIndexType::eLLDBIndexTypeMemoryModuleHeaderBytes);
+  if (!cache)
+    return ReadModuleFromMemory(file_spec, header_addr, size_to_read);
+
+  std::optional<std::string> cache_key =
+      GetHeaderBytesCacheKey(file_spec, uuid, header_addr);
+  if (!cache_key)
+    return ReadModuleFromMemory(file_spec, header_addr, size_to_read);
+
+  if (LoadHeaderBytesFromCache(*cache, *cache_key, header_addr, size_to_read))
+    return ReadModuleFromMemory(file_spec, header_addr, size_to_read);
+
+  llvm::Expected<ModuleSP> module_sp_or_err =
+      ReadModuleFromMemory(file_spec, header_addr, size_to_read);
+
+  // Only cache bytes that produced a module with the expected UUID,
+  // so a bad read isn't handed to every later debug session.
+  if (module_sp_or_err && (*module_sp_or_err)->GetUUID() == uuid) {
+    // These bytes are in the memory cache now, so this doesn't
+    // read from the inferior again.
+    std::vector<uint8_t> data(size_to_read);
+    Status error;
+    if (ReadMemory(header_addr, data.data(), size_to_read, error) ==
+            size_to_read &&
+        error.Success())
+      cache->SetCachedData(*cache_key, data);
+  }
+  return module_sp_or_err;
+}
+
 bool Process::GetLoadAddressPermissions(lldb::addr_t load_addr,
                                         uint32_t &permissions) {
   MemoryRegionInfo range_info;
@@ -3081,6 +3214,12 @@ Status Process::LoadCore() {
   GetTarget().ClearAllLoadedSections();
   Status error = DoLoadCore();
   if (error.Success()) {
+    // Some core plugins announce each module before they set its load address,
+    // and some language runtimes only accept a module that is loaded. Every
+    // module is loaded now, so clear the list of missing runtimes. The next
+    // GetLanguageRuntime call for each of them searches again.
+    ClearMissingLanguageRuntimes();
+
     ListenerSP listener_sp(
         Listener::MakeListener("lldb.process.load_core_listener"));
     HijackProcessEvents(listener_sp);
@@ -6401,6 +6540,7 @@ void Process::DidExec() {
   {
     std::lock_guard<std::recursive_mutex> guard(m_language_runtimes_mutex);
     m_language_runtimes.clear();
+    m_missing_languages.clear();
   }
   m_instrumentation_runtimes.clear();
   m_thread_list.DiscardThreadPlans();
@@ -6449,6 +6589,8 @@ addr_t Process::ResolveIndirectFunction(const Address *address, Status &error) {
 }
 
 void Process::ModulesDidLoad(ModuleList &module_list) {
+  ClearMissingLanguageRuntimes();
+
   // Inform the system runtime of the modified modules.
   SystemRuntime *sys_runtime = GetSystemRuntime();
   if (sys_runtime)
@@ -6480,6 +6622,12 @@ void Process::ModulesDidLoad(ModuleList &module_list) {
     if (pair.second)
       pair.second->ModulesDidLoad(*this, module_list);
   }
+}
+
+void Process::SymbolsDidLoad(ModuleList &module_list) {
+  ClearMissingLanguageRuntimes();
+  for (LanguageRuntime *runtime : GetLanguageRuntimes())
+    runtime->SymbolsDidLoad(module_list);
 }
 
 void Process::PrintWarningOptimization(const SymbolContext &sc) {
@@ -6515,7 +6663,7 @@ bool Process::GetProcessInfo(ProcessInstanceInfo &info) {
   if (!platform_sp)
     return false;
 
-  return platform_sp->GetProcessInfo(GetID(), info);
+  return platform_sp->GetDebuggedProcessInfo(*this, info);
 }
 
 bool Process::FindModuleUUID(ModuleSpec &spec) {

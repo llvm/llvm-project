@@ -1365,7 +1365,8 @@ mlir::Value ReductionAsElementalConverter::genMaskValue(
 template <typename Op>
 class ReductionConversion : public mlir::OpRewritePattern<Op> {
 public:
-  using mlir::OpRewritePattern<Op>::OpRewritePattern;
+  ReductionConversion(mlir::MLIRContext *context, bool compensatedSum = false)
+      : mlir::OpRewritePattern<Op>{context}, compensatedSum{compensatedSum} {}
 
   llvm::LogicalResult
   matchAndRewrite(Op op, mlir::PatternRewriter &rewriter) const override {
@@ -1377,6 +1378,14 @@ public:
       AllAnyAsElementalConverter<Op> converter(op, rewriter);
       return converter.convert();
     } else if constexpr (std::is_same_v<Op, hlfir::SumOp>) {
+      mlir::Type elementType =
+          hlfir::getFortranElementType(op.getResult().getType());
+
+      if (compensatedSum &&
+          mlir::isa<mlir::FloatType, mlir::ComplexType>(elementType))
+        return rewriter.notifyMatchFailure(
+            op, "preserve compensated real or complex SUM");
+
       SumAsElementalConverter converter{op, rewriter};
       return converter.convert();
     } else if constexpr (std::is_same_v<Op, hlfir::ProductOp>) {
@@ -1385,6 +1394,9 @@ public:
     }
     return rewriter.notifyMatchFailure(op, "unexpected reduction operation");
   }
+
+private:
+  bool compensatedSum;
 };
 
 /// Convert an operation that is a partial or total max/min reduction
@@ -3190,6 +3202,113 @@ private:
   }
 };
 
+/// Sets nsw and nuw on the arithmetic operations created while
+/// it is alive. Only valid for the computations of the array sizes,
+/// and the zero-based linear indices and their one-based counterparts,
+/// which are all non-negative.
+class LinearIndexArithScope {
+public:
+  LinearIndexArithScope(fir::FirOpBuilder &builder)
+      : builder{builder}, savedFlags{builder.getIntegerOverflowFlags()} {
+    builder.setIntegerOverflowFlags(mlir::arith::IntegerOverflowFlags::nsw |
+                                    mlir::arith::IntegerOverflowFlags::nuw);
+  }
+  ~LinearIndexArithScope() { builder.setIntegerOverflowFlags(savedFlags); }
+
+private:
+  fir::FirOpBuilder &builder;
+  mlir::arith::IntegerOverflowFlags savedFlags;
+};
+
+/// Compute zero-based linear index given an array extents
+/// and one-based indices:
+///   \p extents: [e0, e1, ..., en]
+///   \p indices: [i0, i1, ..., in]
+///
+/// linear-index :=
+///   (...((in-1)*e(n-1)+(i(n-1)-1))*e(n-2)+...)*e0+(i0-1)
+static mlir::Value computeLinearIndex(mlir::Location loc,
+                                      fir::FirOpBuilder &builder,
+                                      mlir::ValueRange extents,
+                                      mlir::ValueRange indices) {
+  std::size_t rank = extents.size();
+  assert(rank == indices.size());
+  LinearIndexArithScope scope{builder};
+  mlir::Type indexType = builder.getIndexType();
+  mlir::Value zero = builder.createIntegerConstant(loc, indexType, 0);
+  mlir::Value one = builder.createIntegerConstant(loc, indexType, 1);
+  mlir::Value linearIndex = zero;
+  std::size_t idx = 0;
+  for (auto index : llvm::reverse(indices)) {
+    mlir::Value tmp = mlir::arith::SubIOp::create(
+        builder, loc, builder.createConvert(loc, indexType, index), one);
+    tmp = mlir::arith::AddIOp::create(builder, loc, linearIndex, tmp);
+    if (idx + 1 < rank)
+      tmp = mlir::arith::MulIOp::create(
+          builder, loc, tmp,
+          builder.createConvert(loc, indexType, extents[rank - idx - 2]));
+
+    linearIndex = tmp;
+    ++idx;
+  }
+  return linearIndex;
+}
+
+/// Compute one-based array indices from the given zero-based \p linearIndex
+/// and the array \p extents [e0, e1, ..., en].
+///   i0 := linearIndex % e0 + 1
+///   linearIndex := linearIndex / e0
+///   i1 := linearIndex % e1 + 1
+///   linearIndex := linearIndex / e1
+///   ...
+///   i(n-1) := linearIndex % e(n-1) + 1
+///   linearIndex := linearIndex / e(n-1)
+///   if (wrapAround) {
+///     // If the index is allowed to wrap around, then
+///     // we need to modulo it by the last dimension's extent.
+///     in := linearIndex % en + 1
+///   } else {
+///     in := linearIndex + 1
+///   }
+static llvm::SmallVector<mlir::Value, Fortran::common::maxRank>
+delinearizeIndex(mlir::Location loc, fir::FirOpBuilder &builder,
+                 mlir::ValueRange extents, mlir::Value linearIndex,
+                 bool wrapAround) {
+  LinearIndexArithScope scope{builder};
+  llvm::SmallVector<mlir::Value, Fortran::common::maxRank> indices;
+  mlir::Type indexType = builder.getIndexType();
+  mlir::Value one = builder.createIntegerConstant(loc, indexType, 1);
+  linearIndex = builder.createConvert(loc, indexType, linearIndex);
+
+  for (std::size_t dim = 0; dim < extents.size(); ++dim) {
+    mlir::Value extent = builder.createConvert(loc, indexType, extents[dim]);
+    // Avoid the modulo for the last index, unless wrap around is allowed.
+    mlir::Value currentIndex = linearIndex;
+    if (dim != extents.size() - 1 || wrapAround)
+      currentIndex =
+          mlir::arith::RemUIOp::create(builder, loc, linearIndex, extent);
+    // The result of the last division is unused, so it will be DCEd.
+    linearIndex =
+        mlir::arith::DivUIOp::create(builder, loc, linearIndex, extent);
+    indices.push_back(
+        mlir::arith::AddIOp::create(builder, loc, currentIndex, one));
+  }
+  return indices;
+}
+
+/// Return size of an array given its extents.
+static mlir::Value computeArraySize(mlir::Location loc,
+                                    fir::FirOpBuilder &builder,
+                                    mlir::ValueRange extents) {
+  LinearIndexArithScope scope{builder};
+  mlir::Type indexType = builder.getIndexType();
+  mlir::Value size = builder.createIntegerConstant(loc, indexType, 1);
+  for (auto extent : extents)
+    size = mlir::arith::MulIOp::create(
+        builder, loc, size, builder.createConvert(loc, indexType, extent));
+  return size;
+}
+
 class ReshapeAsElementalConversion
     : public mlir::OpRewritePattern<hlfir::ReshapeOp> {
 public:
@@ -3324,113 +3443,6 @@ public:
     return mlir::success();
   }
 
-private:
-  /// Sets nsw and nuw on the arithmetic operations created while
-  /// it is alive. Only valid for the computations of the array sizes,
-  /// and the zero-based linear indices and their one-based counterparts,
-  /// which are all non-negative.
-  class LinearIndexArithScope {
-  public:
-    LinearIndexArithScope(fir::FirOpBuilder &builder)
-        : builder{builder}, savedFlags{builder.getIntegerOverflowFlags()} {
-      builder.setIntegerOverflowFlags(mlir::arith::IntegerOverflowFlags::nsw |
-                                      mlir::arith::IntegerOverflowFlags::nuw);
-    }
-    ~LinearIndexArithScope() { builder.setIntegerOverflowFlags(savedFlags); }
-
-  private:
-    fir::FirOpBuilder &builder;
-    mlir::arith::IntegerOverflowFlags savedFlags;
-  };
-
-  /// Compute zero-based linear index given an array extents
-  /// and one-based indices:
-  ///   \p extents: [e0, e1, ..., en]
-  ///   \p indices: [i0, i1, ..., in]
-  ///
-  /// linear-index :=
-  ///   (...((in-1)*e(n-1)+(i(n-1)-1))*e(n-2)+...)*e0+(i0-1)
-  static mlir::Value computeLinearIndex(mlir::Location loc,
-                                        fir::FirOpBuilder &builder,
-                                        mlir::ValueRange extents,
-                                        mlir::ValueRange indices) {
-    std::size_t rank = extents.size();
-    assert(rank == indices.size());
-    LinearIndexArithScope scope{builder};
-    mlir::Type indexType = builder.getIndexType();
-    mlir::Value zero = builder.createIntegerConstant(loc, indexType, 0);
-    mlir::Value one = builder.createIntegerConstant(loc, indexType, 1);
-    mlir::Value linearIndex = zero;
-    std::size_t idx = 0;
-    for (auto index : llvm::reverse(indices)) {
-      mlir::Value tmp = mlir::arith::SubIOp::create(
-          builder, loc, builder.createConvert(loc, indexType, index), one);
-      tmp = mlir::arith::AddIOp::create(builder, loc, linearIndex, tmp);
-      if (idx + 1 < rank)
-        tmp = mlir::arith::MulIOp::create(
-            builder, loc, tmp,
-            builder.createConvert(loc, indexType, extents[rank - idx - 2]));
-
-      linearIndex = tmp;
-      ++idx;
-    }
-    return linearIndex;
-  }
-
-  /// Compute one-based array indices from the given zero-based \p linearIndex
-  /// and the array \p extents [e0, e1, ..., en].
-  ///   i0 := linearIndex % e0 + 1
-  ///   linearIndex := linearIndex / e0
-  ///   i1 := linearIndex % e1 + 1
-  ///   linearIndex := linearIndex / e1
-  ///   ...
-  ///   i(n-1) := linearIndex % e(n-1) + 1
-  ///   linearIndex := linearIndex / e(n-1)
-  ///   if (wrapAround) {
-  ///     // If the index is allowed to wrap around, then
-  ///     // we need to modulo it by the last dimension's extent.
-  ///     in := linearIndex % en + 1
-  ///   } else {
-  ///     in := linearIndex + 1
-  ///   }
-  static llvm::SmallVector<mlir::Value, Fortran::common::maxRank>
-  delinearizeIndex(mlir::Location loc, fir::FirOpBuilder &builder,
-                   mlir::ValueRange extents, mlir::Value linearIndex,
-                   bool wrapAround) {
-    LinearIndexArithScope scope{builder};
-    llvm::SmallVector<mlir::Value, Fortran::common::maxRank> indices;
-    mlir::Type indexType = builder.getIndexType();
-    mlir::Value one = builder.createIntegerConstant(loc, indexType, 1);
-    linearIndex = builder.createConvert(loc, indexType, linearIndex);
-
-    for (std::size_t dim = 0; dim < extents.size(); ++dim) {
-      mlir::Value extent = builder.createConvert(loc, indexType, extents[dim]);
-      // Avoid the modulo for the last index, unless wrap around is allowed.
-      mlir::Value currentIndex = linearIndex;
-      if (dim != extents.size() - 1 || wrapAround)
-        currentIndex =
-            mlir::arith::RemUIOp::create(builder, loc, linearIndex, extent);
-      // The result of the last division is unused, so it will be DCEd.
-      linearIndex =
-          mlir::arith::DivUIOp::create(builder, loc, linearIndex, extent);
-      indices.push_back(
-          mlir::arith::AddIOp::create(builder, loc, currentIndex, one));
-    }
-    return indices;
-  }
-
-  /// Return size of an array given its extents.
-  static mlir::Value computeArraySize(mlir::Location loc,
-                                      fir::FirOpBuilder &builder,
-                                      mlir::ValueRange extents) {
-    LinearIndexArithScope scope{builder};
-    mlir::Type indexType = builder.getIndexType();
-    mlir::Value size = builder.createIntegerConstant(loc, indexType, 1);
-    for (auto extent : extents)
-      size = mlir::arith::MulIOp::create(
-          builder, loc, size, builder.createConvert(loc, indexType, extent));
-    return size;
-  }
 };
 
 class SimplifyHLFIRIntrinsics
@@ -3448,44 +3460,49 @@ public:
         mlir::GreedySimplifyRegionLevel::Disabled);
 
     mlir::RewritePatternSet patterns(context);
-    patterns.insert<TransposeAsElementalConversion>(context);
-    patterns.insert<ReductionConversion<hlfir::SumOp>>(context);
-    patterns.insert<ReductionConversion<hlfir::ProductOp>>(context);
-    patterns.insert<ArrayShiftConversion<hlfir::CShiftOp>>(context);
-    patterns.insert<ArrayShiftConversion<hlfir::EOShiftOp>>(context);
-    patterns.insert<CmpCharOpConversion>(context);
-    patterns.insert<IndexOpConversion>(context);
-    patterns.insert<CharTrimOpConversion>(context);
-    patterns.insert<MatmulConversion<hlfir::MatmulTransposeOp>>(context);
-    patterns.insert<ReductionConversion<hlfir::CountOp>>(context);
-    patterns.insert<ReductionConversion<hlfir::AnyOp>>(context);
-    patterns.insert<ReductionConversion<hlfir::AllOp>>(context);
-    patterns.insert<ExtremumReductionConversion<hlfir::MaxlocOp>>(
-        context, this->fpMaxminBehavior);
-    patterns.insert<ExtremumReductionConversion<hlfir::MinlocOp>>(
-        context, this->fpMaxminBehavior);
-    patterns.insert<ExtremumReductionConversion<hlfir::MaxvalOp>>(
-        context, this->fpMaxminBehavior);
-    patterns.insert<ExtremumReductionConversion<hlfir::MinvalOp>>(
-        context, this->fpMaxminBehavior);
 
-    // If forceMatmulAsElemental is false, then hlfir.matmul inlining
-    // will introduce hlfir.eval_in_mem operation with new memory side
-    // effects. This conflicts with CSE and optimized bufferization, e.g.:
-    //   A(1:N,1:N) =  A(1:N,1:N) - MATMUL(...)
-    // If we introduce hlfir.eval_in_mem before CSE, then the current
-    // MLIR CSE won't be able to optimize the trivial loads of 'N' value
-    // that happen before and after hlfir.matmul.
-    // If 'N' loads are not optimized, then the optimized bufferization
-    // won't be able to prove that the slices of A are identical
-    // on both sides of the assignment.
-    // This is actually the CSE problem, but we can work it around
-    // for the time being.
-    if (forceMatmulAsElemental || this->allowNewSideEffects)
-      patterns.insert<MatmulConversion<hlfir::MatmulOp>>(context);
+    patterns.insert<ReductionConversion<hlfir::SumOp>>(context,
+                                                       this->compensatedSum);
 
-    patterns.insert<DotProductConversion>(context);
-    patterns.insert<ReshapeAsElementalConversion>(context);
+    if (!this->onlySum) {
+      patterns.insert<TransposeAsElementalConversion>(context);
+      patterns.insert<ReductionConversion<hlfir::ProductOp>>(context);
+      patterns.insert<ArrayShiftConversion<hlfir::CShiftOp>>(context);
+      patterns.insert<ArrayShiftConversion<hlfir::EOShiftOp>>(context);
+      patterns.insert<CmpCharOpConversion>(context);
+      patterns.insert<IndexOpConversion>(context);
+      patterns.insert<CharTrimOpConversion>(context);
+      patterns.insert<MatmulConversion<hlfir::MatmulTransposeOp>>(context);
+      patterns.insert<ReductionConversion<hlfir::CountOp>>(context);
+      patterns.insert<ReductionConversion<hlfir::AnyOp>>(context);
+      patterns.insert<ReductionConversion<hlfir::AllOp>>(context);
+      patterns.insert<ExtremumReductionConversion<hlfir::MaxlocOp>>(
+          context, this->fpMaxminBehavior);
+      patterns.insert<ExtremumReductionConversion<hlfir::MinlocOp>>(
+          context, this->fpMaxminBehavior);
+      patterns.insert<ExtremumReductionConversion<hlfir::MaxvalOp>>(
+          context, this->fpMaxminBehavior);
+      patterns.insert<ExtremumReductionConversion<hlfir::MinvalOp>>(
+          context, this->fpMaxminBehavior);
+
+      // If forceMatmulAsElemental is false, then hlfir.matmul inlining
+      // will introduce hlfir.eval_in_mem operation with new memory side
+      // effects. This conflicts with CSE and optimized bufferization, e.g.:
+      //   A(1:N,1:N) =  A(1:N,1:N) - MATMUL(...)
+      // If we introduce hlfir.eval_in_mem before CSE, then the current
+      // MLIR CSE won't be able to optimize the trivial loads of 'N' value
+      // that happen before and after hlfir.matmul.
+      // If 'N' loads are not optimized, then the optimized bufferization
+      // won't be able to prove that the slices of A are identical
+      // on both sides of the assignment.
+      // This is actually the CSE problem, but we can work it around
+      // for the time being.
+      if (forceMatmulAsElemental || this->allowNewSideEffects)
+        patterns.insert<MatmulConversion<hlfir::MatmulOp>>(context);
+
+      patterns.insert<DotProductConversion>(context);
+      patterns.insert<ReshapeAsElementalConversion>(context);
+    }
 
     if (mlir::failed(mlir::applyPatternsGreedily(
             getOperation(), std::move(patterns), config))) {

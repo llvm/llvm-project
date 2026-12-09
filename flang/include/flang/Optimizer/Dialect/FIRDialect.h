@@ -39,8 +39,14 @@ void addFIRToLLVMIRExtension(mlir::DialectRegistry &registry);
 void registerFortranTempArrayCopyIsSafeExternalModels(
     mlir::DialectRegistry &registry);
 
-// Register FortranObjectViewOpInterface models for the memref view operations.
-void registerMemRefFortranObjectViewExternalModels(
+// Register FortranObjectViewOpInterface models for the memref view operations,
+// and FortranObjectLoadOpInterface and FortranObjectStoreOpInterface models
+// for memref.load and memref.store.
+void registerMemRefFortranObjectExternalModels(mlir::DialectRegistry &registry);
+
+// Register a FortranObjectStoreOpInterface model for llvm.intr.memmove, which
+// lowering creates to copy characters.
+void registerLLVMFortranObjectStoreExternalModels(
     mlir::DialectRegistry &registry);
 
 } // namespace fir
