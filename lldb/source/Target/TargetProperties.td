@@ -152,7 +152,7 @@ let Definition = "target", Path = "target" in {
     Desc<"debugserver will detach (rather than killing) a process if it loses connection with lldb.">;
   def PreloadSymbols: Property<"preload-symbols", "Boolean">,
     DefaultTrue,
-    Desc<"Enable loading of symbol tables before they are needed.">;
+    Desc<"Enable loading of symbol tables before they are needed. A symbol table whose names are in a cached Bloom filter (symbols.lldb-index-cache.type.bloom-filter) is not loaded until something needs its symbols.">;
   def DisableASLR: Property<"disable-aslr", "Boolean">,
     DefaultTrue,
     Desc<"Disable Address Space Layout Randomization (ASLR)">;

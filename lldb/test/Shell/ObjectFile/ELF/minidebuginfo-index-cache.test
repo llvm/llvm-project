@@ -1,0 +1,26 @@
+# REQUIRES: lzma
+
+# The symbols of the .symtab in a .gnu_debugdata section are in the module's
+# Bloom filters, so a session that defers loading the module's symbols with
+# them still finds those symbols.
+
+# RUN: yaml2obj %S/minidebuginfo-find-symbols.yaml -o %t.obj
+# RUN: rm -rf %t.cache %t.log
+# RUN: %lldb -b -o "settings set symbols.lldb-index-cache.path %t.cache" \
+# RUN:   -o "target create %t.obj" \
+# RUN:   -o "image lookup -n multiplyByFour" | FileCheck %s
+# RUN: %lldb -b -o "settings set symbols.lldb-index-cache.path %t.cache" \
+# RUN:   -o "log enable -v -f %t.log 'lldb' symbol" \
+# RUN:   -o "target create %t.obj" \
+# RUN:   -o "breakpoint set -n no_such_function" \
+# RUN:   -o "image lookup -n multiplyByFour" | FileCheck %s
+# RUN: FileCheck %s --check-prefix=LOG < %t.log
+
+# CHECK: (lldb) image lookup -n multiplyByFour
+# CHECK-NEXT: 1 match found in {{.*}}.obj:
+# CHECK-NEXT: Address: {{.*}}[0x00000000004005b0]
+# CHECK-NEXT: Summary: {{.*}}`multiplyByFour
+
+# LOG: Symtab: loaded the Bloom filter for {{.*}}.obj
+# LOG-NOT: positive match for "no_such_function"
+# LOG: Symtab: the Bloom filter has a positive match for "multiplyByFour" in {{.*}}.obj, loading the full symbol table
