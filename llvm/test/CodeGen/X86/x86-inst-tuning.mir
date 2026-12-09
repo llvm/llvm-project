@@ -7,10 +7,10 @@
 # RUN: llc %s -mtriple=x86_64-- -mcpu=cascadelake -run-pass=x86-fixup-inst-tuning -o - | FileCheck %s --check-prefix=HSW
 # RUN: llc %s -mtriple=x86_64-- -mcpu=icelake-server -run-pass=x86-fixup-inst-tuning -o - | FileCheck %s --check-prefix=ADL
 # RUN: llc %s -mtriple=x86_64-- -mcpu=alderlake -run-pass=x86-fixup-inst-tuning -o - | FileCheck %s --check-prefix=ADL
-# RUN: llc %s -mtriple=x86_64-- -mcpu=znver1 -run-pass=x86-fixup-inst-tuning -o - | FileCheck %s --check-prefixes=ZN,ZN1
-# RUN: llc %s -mtriple=x86_64-- -mcpu=znver2 -run-pass=x86-fixup-inst-tuning -o - | FileCheck %s --check-prefixes=ZN,ZN1
-# RUN: llc %s -mtriple=x86_64-- -mcpu=znver3 -run-pass=x86-fixup-inst-tuning -o - | FileCheck %s --check-prefixes=ZN,ZN3
-# RUN: llc %s -mtriple=x86_64-- -mcpu=znver4 -run-pass=x86-fixup-inst-tuning -o - | FileCheck %s --check-prefixes=ZN,ZN3
+# RUN: llc %s -mtriple=x86_64-- -mcpu=znver1 -run-pass=x86-fixup-inst-tuning -o - | FileCheck %s --check-prefixes=ZN
+# RUN: llc %s -mtriple=x86_64-- -mcpu=znver2 -run-pass=x86-fixup-inst-tuning -o - | FileCheck %s --check-prefixes=ZN
+# RUN: llc %s -mtriple=x86_64-- -mcpu=znver3 -run-pass=x86-fixup-inst-tuning -o - | FileCheck %s --check-prefixes=ZN
+# RUN: llc %s -mtriple=x86_64-- -mcpu=znver4 -run-pass=x86-fixup-inst-tuning -o - | FileCheck %s --check-prefixes=ZN
 
 ---
 name:            vblendw_test
