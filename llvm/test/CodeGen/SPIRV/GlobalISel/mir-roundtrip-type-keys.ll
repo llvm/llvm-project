@@ -13,6 +13,14 @@
 ; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -verify-machineinstrs %t/image.ll -o %t/image.ref.s
 ; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -verify-machineinstrs -start-after=spirv-postlegalizer %t/image.mir -o %t/image.s
 ; RUN: diff %t/image.ref.s %t/image.s
+; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -stop-after=spirv-postlegalizer %t/vkbuffer.ll -o %t/vkbuffer.mir
+; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute %t/vkbuffer.ll -o %t/vkbuffer.ref.s
+; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -start-after=spirv-postlegalizer %t/vkbuffer.mir -o %t/vkbuffer.s
+; RUN: diff %t/vkbuffer.ref.s %t/vkbuffer.s
+; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -stop-after=spirv-postlegalizer %t/pushconstant.ll -o %t/pushconstant.mir
+; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute %t/pushconstant.ll -o %t/pushconstant.ref.s
+; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -start-after=spirv-postlegalizer %t/pushconstant.mir -o %t/pushconstant.s
+; RUN: diff %t/pushconstant.ref.s %t/pushconstant.s
 
 ;--- kernel.ll
 %S = type { ptr addrspace(1), i32 }
@@ -125,6 +133,55 @@ entry:
   %ux = load i32, ptr addrspace(11) %up
   %us = add i32 %ux, %s
   store i32 %us, ptr addrspace(11) %up
+  ret void
+}
+
+attributes #0 = { "hlsl.numthreads"="1,1,1" "hlsl.shader"="compute" }
+
+;--- vkbuffer.ll
+; Storage buffer pointers and the push constant block keep their vkbuffer keys,
+; so selection reuses them instead of declaring new types.
+
+%PC = type { <4 x float>, i32 }
+
+@.str = private unnamed_addr constant [2 x i8] c"A\00"
+@.str.1 = private unnamed_addr constant [2 x i8] c"B\00"
+@pc = external hidden addrspace(13) externally_initialized global %PC, align 1
+
+define void @main() #0 {
+entry:
+  %rw = call target("spirv.VulkanBuffer", [0 x float], 12, 1) @llvm.spv.resource.handlefrombinding.tspirv.VulkanBuffer_a0f32_12_1t(i32 0, i32 0, i32 1, i32 0, ptr @.str)
+  %cnt = call target("spirv.VulkanBuffer", i32, 12, 1) @llvm.spv.resource.counterhandlefromimplicitbinding.tspirv.VulkanBuffer_i32_12_1t.tspirv.VulkanBuffer_a0f32_12_1t(target("spirv.VulkanBuffer", [0 x float], 12, 1) %rw, i32 0, i32 0)
+  %ro = call target("spirv.VulkanBuffer", [0 x float], 12, 0) @llvm.spv.resource.handlefrombinding.tspirv.VulkanBuffer_a0f32_12_0t(i32 0, i32 1, i32 1, i32 0, ptr @.str.1)
+  %i = call i32 @llvm.spv.resource.updatecounter.tspirv.VulkanBuffer_i32_12_1t(target("spirv.VulkanBuffer", i32, 12, 1) %cnt, i8 1)
+  %j = load i32, ptr addrspace(13) getelementptr inbounds nuw (%PC, ptr addrspace(13) @pc, i32 0, i32 1), align 1
+  %rp = call ptr addrspace(11) @llvm.spv.resource.getpointer.p11.tspirv.VulkanBuffer_a0f32_12_0t(target("spirv.VulkanBuffer", [0 x float], 12, 0) %ro, i32 %j)
+  %x = load float, ptr addrspace(11) %rp
+  %wp = call ptr addrspace(11) @llvm.spv.resource.getpointer.p11.tspirv.VulkanBuffer_a0f32_12_1t(target("spirv.VulkanBuffer", [0 x float], 12, 1) %rw, i32 %i)
+  store float %x, ptr addrspace(11) %wp
+  ret void
+}
+
+attributes #0 = { "hlsl.numthreads"="1,1,1" "hlsl.shader"="compute" }
+
+;--- pushconstant.ll
+; Explicit layout copies of %S precede the push constant block, which still
+; takes %S for its vkbuffer key.
+
+%S = type { <4 x float>, i32 }
+
+@.str = private unnamed_addr constant [2 x i8] c"A\00"
+@pc = external hidden addrspace(13) externally_initialized global %S, align 1
+
+define void @main() #0 {
+entry:
+  %k = load i32, ptr addrspace(13) getelementptr inbounds nuw (%S, ptr addrspace(13) @pc, i32 0, i32 1), align 1
+  %rw = call target("spirv.VulkanBuffer", [0 x %S], 12, 1) @llvm.spv.resource.handlefrombinding.tspirv.VulkanBuffer_a0sl_12_1t(i32 0, i32 1, i32 1, i32 0, ptr @.str)
+  %p = call ptr addrspace(11) @llvm.spv.resource.getpointer.p11.tspirv.VulkanBuffer_a0sl_12_1t(target("spirv.VulkanBuffer", [0 x %S], 12, 1) %rw, i32 %k)
+  %v = load %S, ptr addrspace(11) %p
+  %e = extractvalue %S %v, 1
+  %f = getelementptr inbounds %S, ptr addrspace(11) %p, i32 0, i32 1
+  store i32 %e, ptr addrspace(11) %f
   ret void
 }
 
