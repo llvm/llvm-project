@@ -32343,22 +32343,47 @@ static SDValue LowerShift(SDValue Op, const X86Subtarget &Subtarget,
     }
   }
 
+  // Same as the AVX512BW v64i8 shifts above, but for AVX2 v16i16 shifts
   if (Subtarget.hasInt256() && !Subtarget.hasXOP() && VT == MVT::v16i16) {
     MVT ExtVT = MVT::v8i32;
-    SDValue Z = DAG.getConstant(0, dl, VT);
-    SDValue ALo = getUnpackl(DAG, dl, VT, Amt, Z);
-    SDValue AHi = getUnpackh(DAG, dl, VT, Amt, Z);
-    SDValue RLo = getUnpackl(DAG, dl, VT, Z, R);
-    SDValue RHi = getUnpackh(DAG, dl, VT, Z, R);
-    ALo = DAG.getBitcast(ExtVT, ALo);
-    AHi = DAG.getBitcast(ExtVT, AHi);
-    RLo = DAG.getBitcast(ExtVT, RLo);
-    RHi = DAG.getBitcast(ExtVT, RHi);
-    SDValue Lo = DAG.getNode(Opc, dl, ExtVT, RLo, ALo);
-    SDValue Hi = DAG.getNode(Opc, dl, ExtVT, RHi, AHi);
-    Lo = getTargetVShiftByConstNode(X86ISD::VSRLI, dl, ExtVT, Lo, 16, DAG);
-    Hi = getTargetVShiftByConstNode(X86ISD::VSRLI, dl, ExtVT, Hi, 16, DAG);
-    return DAG.getNode(X86ISD::PACKUS, dl, VT, Lo, Hi);
+
+    R = DAG.getFreeze(R);
+    Amt = DAG.getFreeze(Amt);
+    SDValue Zero = DAG.getConstant(0, dl, VT);
+    SDValue BlendMask = DAG.getTargetConstant(0xAA, dl, MVT::i8);
+
+    SDValue AmtEven = DAG.getBitcast(
+        ExtVT, DAG.getNode(X86ISD::BLENDI, dl, VT, Amt, Zero, BlendMask));
+    SDValue AmtOdd = getTargetVShiftByConstNode(
+        X86ISD::VSRLI, dl, ExtVT, DAG.getBitcast(ExtVT, Amt), 16, DAG);
+    SDValue RExt = DAG.getBitcast(ExtVT, R);
+    SDValue REven = RExt, ROdd = RExt;
+    switch (Opc) {
+    case ISD::SHL:
+      ROdd = DAG.getBitcast(
+          ExtVT, DAG.getNode(X86ISD::BLENDI, dl, VT, Zero, R, BlendMask));
+      break;
+    case ISD::SRL:
+      REven = DAG.getBitcast(
+          ExtVT, DAG.getNode(X86ISD::BLENDI, dl, VT, R, Zero, BlendMask));
+      break;
+    case ISD::SRA:
+      REven =
+          getTargetVShiftByConstNode(X86ISD::VSHLI, dl, ExtVT, ROdd, 16, DAG);
+      REven =
+          getTargetVShiftByConstNode(X86ISD::VSRAI, dl, ExtVT, REven, 16, DAG);
+      break;
+    default:
+      llvm_unreachable("Unexpected Shift Op");
+    }
+
+    SDValue ShiftedEven =
+        DAG.getBitcast(VT, DAG.getNode(Opc, dl, ExtVT, REven, AmtEven));
+    SDValue ShiftedOdd =
+        DAG.getBitcast(VT, DAG.getNode(Opc, dl, ExtVT, ROdd, AmtOdd));
+
+    return DAG.getNode(X86ISD::BLENDI, dl, VT, ShiftedEven, ShiftedOdd,
+                       BlendMask);
   }
 
   if (VT == MVT::v8i16) {
