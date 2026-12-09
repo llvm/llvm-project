@@ -36,6 +36,7 @@
 ; RUN:   -filter-print-funcs=missing -filter-print-source-locs=source.c: \
 ; RUN:   %s 2>&1 | FileCheck %s --check-prefix=INVALID-EMPTY-LINE
 
+; TODO: Remove double banner naming once we fully migrate to NewPM
 ; RUN: llc -enable-new-pm=1 -mtriple=x86_64 -O2 -filetype=null -print-changed=quiet \
 ; RUN:   -filter-passes=x86-isel -filter-print-source-locs=source.c:10 %s 2>&1 \
 ; RUN:   | FileCheck %s --check-prefix=CHANGED

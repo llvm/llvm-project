@@ -1,4 +1,6 @@
 ; RUN: llc < %s 2>&1 -print-after=machine-scheduler -mtriple=x86_64-unknown-unknown | FileCheck %s
+
+; TODO: Remove double banner naming once we fully migrate to NewPM
 ; RUN: llc < %s 2>&1 -enable-new-pm=1 -print-after=machine-scheduler -mtriple=x86_64-unknown-unknown | FileCheck %s
 
 ; expected MBB dump output
