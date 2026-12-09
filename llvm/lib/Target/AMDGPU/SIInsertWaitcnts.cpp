@@ -106,6 +106,10 @@ static const unsigned
         AMDGPU::S_WAIT_KMCNT,     AMDGPU::S_WAIT_XCNT,
         AMDGPU::S_WAIT_ASYNCCNT,  AMDGPU::S_WAIT_TENSORCNT};
 
+// VINTERP wait_exp is a 3-bit field and the value 7 means no wait, so only
+// waits of 0..6 can be encoded in it.
+static constexpr unsigned VINTERPWaitExpNoWait = 7;
+
 // ASYNCMARK and WAIT_ASYNCMARK are meta instructions that emit no hardware
 // code but still need to be processed by this pass for async vmcnt tracking.
 static bool isNonWaitcntMetaInst(const MachineInstr &MI) {
@@ -2738,9 +2742,9 @@ bool SIInsertWaitcnts::generateWaitcnt(AMDGPU::Waitcnt Wait,
     Modified =
         WCG->applyPreexistingWaitcnt(ScoreBrackets, *OldWaitcntInstr, Wait, It);
 
-  // ExpCnt can be merged into VINTERP.
-  if (Wait.get(AMDGPU::EXP_CNT) != ~0u && It != Block.instr_end() &&
-      SIInstrInfo::isVINTERP(*It)) {
+  // ExpCnt can be merged into VINTERP if it fits in wait_exp.
+  if (Wait.get(AMDGPU::EXP_CNT) < VINTERPWaitExpNoWait &&
+      It != Block.instr_end() && SIInstrInfo::isVINTERP(*It)) {
     MachineOperand *WaitExp = TII.getNamedOperand(*It, AMDGPU::OpName::waitexp);
     if (Wait.get(AMDGPU::EXP_CNT) < WaitExp->getImm()) {
       WaitExp->setImm(Wait.get(AMDGPU::EXP_CNT));
@@ -2863,7 +2867,8 @@ void SIInsertWaitcnts::updateEventWaitcntAfter(MachineInstr &Inst,
     ScoreBrackets->setStateOnFunctionEntryOrReturn();
   } else if (TII.isVINTERP(Inst)) {
     int64_t Imm = TII.getNamedOperand(Inst, AMDGPU::OpName::waitexp)->getImm();
-    ScoreBrackets->applyWaitcnt(AMDGPU::EXP_CNT, static_cast<unsigned>(Imm));
+    if (Imm < VINTERPWaitExpNoWait)
+      ScoreBrackets->applyWaitcnt(AMDGPU::EXP_CNT, static_cast<unsigned>(Imm));
   }
 
   // Set XCNT to zero in the bracket for instructions that implicitly drain
