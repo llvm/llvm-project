@@ -1515,6 +1515,94 @@ bool GCNTTIImpl::isSourceOfDivergence(const Value *V) const {
   return false;
 }
 
+bool GCNTTIImpl::isConvergentSafeToHoistOrSink(const CallBase *CB,
+                                               const Loop *L,
+                                               bool IsSink) const {
+  // Moving a call with convergence-control token pins would violate token's
+  // semantics.
+  if (CB->getOperandBundle(LLVMContext::OB_convergencectrl))
+    return false;
+  // WMMA and SWMMAC intrinsics are only defined when all lanes are active.
+  // Therefore, their results are independent of the enclosing control flow
+  // and are safe to hoist or sink into exit block where all lanes reconverge.
+  switch (CB->getIntrinsicID()) {
+  case Intrinsic::amdgcn_wmma_f16_16x16x16_f16_tied:
+  case Intrinsic::amdgcn_wmma_bf16_16x16x16_bf16_tied:
+  case Intrinsic::amdgcn_wmma_f32_16x16x16_f16:
+  case Intrinsic::amdgcn_wmma_f32_16x16x16_bf16:
+  case Intrinsic::amdgcn_wmma_i32_16x16x16_iu8:
+  case Intrinsic::amdgcn_wmma_i32_16x16x16_iu4:
+  case Intrinsic::amdgcn_wmma_f16_16x16x16_f16:
+  case Intrinsic::amdgcn_wmma_bf16_16x16x16_bf16:
+  case Intrinsic::amdgcn_wmma_f32_16x16x16_fp8_fp8:
+  case Intrinsic::amdgcn_wmma_f32_16x16x16_fp8_bf8:
+  case Intrinsic::amdgcn_wmma_f32_16x16x16_bf8_fp8:
+  case Intrinsic::amdgcn_wmma_f32_16x16x16_bf8_bf8:
+  case Intrinsic::amdgcn_wmma_i32_16x16x32_iu4:
+  case Intrinsic::amdgcn_swmmac_f32_16x16x32_f16:
+  case Intrinsic::amdgcn_swmmac_f32_16x16x32_bf16:
+  case Intrinsic::amdgcn_swmmac_f16_16x16x32_f16:
+  case Intrinsic::amdgcn_swmmac_bf16_16x16x32_bf16:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x32_iu8:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x32_iu4:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x64_iu4:
+  case Intrinsic::amdgcn_swmmac_f32_16x16x32_fp8_fp8:
+  case Intrinsic::amdgcn_swmmac_f32_16x16x32_fp8_bf8:
+  case Intrinsic::amdgcn_swmmac_f32_16x16x32_bf8_fp8:
+  case Intrinsic::amdgcn_swmmac_f32_16x16x32_bf8_bf8:
+  case Intrinsic::amdgcn_wmma_f64_16x16x4_f64:
+  case Intrinsic::amdgcn_wmma_f32_16x16x4_f32:
+  case Intrinsic::amdgcn_wmma_f32_16x16x32_bf16:
+  case Intrinsic::amdgcn_wmma_f32_16x16x32_f16:
+  case Intrinsic::amdgcn_wmma_f16_16x16x32_f16:
+  case Intrinsic::amdgcn_wmma_bf16_16x16x32_bf16:
+  case Intrinsic::amdgcn_wmma_bf16f32_16x16x32_bf16:
+  case Intrinsic::amdgcn_wmma_f32_16x16x64_fp8_fp8:
+  case Intrinsic::amdgcn_wmma_f32_16x16x64_fp8_bf8:
+  case Intrinsic::amdgcn_wmma_f32_16x16x64_bf8_fp8:
+  case Intrinsic::amdgcn_wmma_f32_16x16x64_bf8_bf8:
+  case Intrinsic::amdgcn_wmma_f16_16x16x64_fp8_fp8:
+  case Intrinsic::amdgcn_wmma_f16_16x16x64_fp8_bf8:
+  case Intrinsic::amdgcn_wmma_f16_16x16x64_bf8_fp8:
+  case Intrinsic::amdgcn_wmma_f16_16x16x64_bf8_bf8:
+  case Intrinsic::amdgcn_wmma_f16_16x16x128_fp8_fp8:
+  case Intrinsic::amdgcn_wmma_f16_16x16x128_fp8_bf8:
+  case Intrinsic::amdgcn_wmma_f16_16x16x128_bf8_fp8:
+  case Intrinsic::amdgcn_wmma_f16_16x16x128_bf8_bf8:
+  case Intrinsic::amdgcn_wmma_f32_16x16x128_fp8_fp8:
+  case Intrinsic::amdgcn_wmma_f32_16x16x128_fp8_bf8:
+  case Intrinsic::amdgcn_wmma_f32_16x16x128_bf8_fp8:
+  case Intrinsic::amdgcn_wmma_f32_16x16x128_bf8_bf8:
+  case Intrinsic::amdgcn_wmma_i32_16x16x64_iu8:
+  case Intrinsic::amdgcn_wmma_f32_16x16x128_f8f6f4:
+  case Intrinsic::amdgcn_wmma_scale_f32_16x16x128_f8f6f4:
+  case Intrinsic::amdgcn_wmma_scale16_f32_16x16x128_f8f6f4:
+  case Intrinsic::amdgcn_wmma_f32_32x16x128_f4:
+  case Intrinsic::amdgcn_wmma_scale_f32_32x16x128_f4:
+  case Intrinsic::amdgcn_wmma_scale16_f32_32x16x128_f4:
+  case Intrinsic::amdgcn_swmmac_f32_16x16x64_f16:
+  case Intrinsic::amdgcn_swmmac_f32_16x16x64_bf16:
+  case Intrinsic::amdgcn_swmmac_f16_16x16x64_f16:
+  case Intrinsic::amdgcn_swmmac_bf16_16x16x64_bf16:
+  case Intrinsic::amdgcn_swmmac_bf16f32_16x16x64_bf16:
+  case Intrinsic::amdgcn_swmmac_f32_16x16x128_fp8_fp8:
+  case Intrinsic::amdgcn_swmmac_f32_16x16x128_fp8_bf8:
+  case Intrinsic::amdgcn_swmmac_f32_16x16x128_bf8_fp8:
+  case Intrinsic::amdgcn_swmmac_f32_16x16x128_bf8_bf8:
+  case Intrinsic::amdgcn_swmmac_f16_16x16x128_fp8_fp8:
+  case Intrinsic::amdgcn_swmmac_f16_16x16x128_fp8_bf8:
+  case Intrinsic::amdgcn_swmmac_f16_16x16x128_bf8_fp8:
+  case Intrinsic::amdgcn_swmmac_f16_16x16x128_bf8_bf8:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x128_iu8: {
+    if (IsSink)
+      return L->getUniqueExitBlock() != nullptr;
+    return true;
+  }
+  default:
+    return false;
+  }
+}
+
 bool GCNTTIImpl::isAlwaysUniform(const Value *V) const {
   if (const IntrinsicInst *Intrinsic = dyn_cast<IntrinsicInst>(V))
     return AMDGPU::isIntrinsicAlwaysUniform(Intrinsic->getIntrinsicID());

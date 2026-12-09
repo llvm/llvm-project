@@ -472,7 +472,8 @@ LLVM_ABI void getLoopAnalysisUsage(AnalysisUsage &AU);
 LLVM_ABI bool canSinkOrHoistInst(Instruction &I,
                                  const SinkAndHoistDependencies &Deps,
                                  Loop *CurLoop, bool TargetExecutesOncePerLoop,
-                                 SinkAndHoistLICMFlags &LICMFlags);
+                                 SinkAndHoistLICMFlags &LICMFlags,
+                                 const TargetTransformInfo *TTI = nullptr);
 
 /// Returns true if it is legal to hoist \p LI out of \p CurLoop. This is the
 /// load-specific subset of \c canSinkOrHoistInst: it rejects volatile or

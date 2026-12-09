@@ -568,7 +568,7 @@ bool llvm::sinkRegion(DomTreeNode *N, const LICMDependencies &Deps,
           isNotUsedOrFoldableInLoop(I, LoopNestMode ? OutermostLoop : CurLoop,
                                     &Deps.SafetyInfo, &Deps.TTI, FoldableInLoop,
                                     LoopNestMode) &&
-          canSinkOrHoistInst(I, Deps, CurLoop, true, Flags)) {
+          canSinkOrHoistInst(I, Deps, CurLoop, true, Flags, &Deps.TTI)) {
         if (sink(I, Deps, CurLoop)) {
           if (!FoldableInLoop) {
             ++II;
@@ -628,7 +628,7 @@ bool llvm::hoistRegion(DomTreeNode *N, const LICMDependencies &Deps,
       // this if all of the operands of the instruction are loop invariant and
       // if it is safe to hoist the instruction.
       if (CurLoop->hasLoopInvariantOperands(&I) &&
-          canSinkOrHoistInst(I, Deps, CurLoop, true, Flags) &&
+          canSinkOrHoistInst(I, Deps, CurLoop, true, Flags, &Deps.TTI) &&
           isSafeToExecuteUnconditionally(
               I, &Deps.DT, &Deps.TLI, CurLoop, &Deps.SafetyInfo, Deps.ORE,
               Preheader->getTerminator(), &Deps.AC, AllowSpeculation)) {
@@ -927,7 +927,8 @@ bool llvm::canHoistLoad(LoadInst &LI, const SinkAndHoistDependencies &Deps,
 bool llvm::canSinkOrHoistInst(Instruction &I,
                               const SinkAndHoistDependencies &Deps,
                               Loop *CurLoop, bool TargetExecutesOncePerLoop,
-                              SinkAndHoistLICMFlags &Flags) {
+                              SinkAndHoistLICMFlags &Flags,
+                              const TargetTransformInfo *TTI) {
   // If we don't understand the instruction, bail early.
   if (!isHoistableAndSinkableInst(I))
     return false;
@@ -945,7 +946,8 @@ bool llvm::canSinkOrHoistInst(Instruction &I,
     // inter-thread communication which results are implicitly affected by the
     // enclosing control flows. It is not safe to hoist or sink such operations
     // across control flow.
-    if (CI->isConvergent())
+    if (CI->isConvergent() && !(TTI && TTI->isConvergentSafeToHoistOrSink(
+                                           CI, CurLoop, Flags.getIsSink())))
       return false;
 
     // FIXME: Current LLVM IR semantics don't work well with coroutines and

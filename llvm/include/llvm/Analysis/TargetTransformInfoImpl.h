@@ -485,6 +485,11 @@ public:
 
   virtual bool isProfitableToHoist(Instruction *I) const { return true; }
 
+  virtual bool isConvergentSafeToHoistOrSink(const CallBase *CB, const Loop *L,
+                                             bool IsSink) const {
+    return false;
+  }
+
   virtual bool useAA() const { return false; }
 
   virtual bool isTypeLegal(Type *Ty) const { return false; }

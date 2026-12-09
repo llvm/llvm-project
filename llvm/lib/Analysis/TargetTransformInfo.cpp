@@ -611,6 +611,12 @@ bool TargetTransformInfo::isProfitableToHoist(Instruction *I) const {
   return TTIImpl->isProfitableToHoist(I);
 }
 
+bool TargetTransformInfo::isConvergentSafeToHoistOrSink(const CallBase *CB,
+                                                        const Loop *L,
+                                                        bool IsSink) const {
+  return TTIImpl->isConvergentSafeToHoistOrSink(CB, L, IsSink);
+}
+
 bool TargetTransformInfo::useAA() const { return TTIImpl->useAA(); }
 
 bool TargetTransformInfo::isTypeLegal(Type *Ty) const {
