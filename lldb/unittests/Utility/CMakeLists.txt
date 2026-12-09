@@ -5,6 +5,7 @@ add_lldb_unittest(UtilityTests
   ArgsTest.cpp
   OptionsWithRawTest.cpp
   ArchSpecTest.cpp
+  BloomFilterTest.cpp
   BroadcasterTest.cpp
   ChecksumTest.cpp
   ConstStringTest.cpp
