@@ -592,14 +592,12 @@ recordNarrowOperandWidths(MachineFunction &MF, const MachineRegisterInfo &MRI) {
       }
       if (!isSignSensitiveOp(MI))
         continue;
-      bool NeedsRewrite = false;
+      // A narrow result needs masking even when all operands are legal
+      bool NeedsRewrite = RecordIfNarrow(MI.getOperand(0).getReg());
       for (const MachineOperand &MO : MI.all_uses())
         NeedsRewrite = RecordIfNarrow(MO.getReg()) || NeedsRewrite;
-      if (NeedsRewrite) {
+      if (NeedsRewrite)
         Info.SignSensitiveWorklist.push_back(&MI);
-        // Record the result too so it gets masked.
-        RecordIfNarrow(MI.getOperand(0).getReg());
-      }
     }
   }
   return Info;
