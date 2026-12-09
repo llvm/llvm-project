@@ -15,6 +15,7 @@
 #include "AMDGPU.h"
 #include "AMDGPUGlobalISelUtils.h"
 #include "AMDGPUInstrInfo.h"
+#include "AMDGPULaneMaskUtils.h"
 #include "AMDGPURegisterBankInfo.h"
 #include "SIMachineFunctionInfo.h"
 #include "Utils/AMDGPUBaseInfo.h"
@@ -1736,10 +1737,7 @@ bool AMDGPUInstructionSelector::selectWQMVote(MachineInstr &I) const {
   const DebugLoc &DL = I.getDebugLoc();
   Register DstReg = I.getOperand(0).getReg();
   Register SrcReg = I.getOperand(2).getReg();
-  const bool IsWave64 = STI.isWave64();
-  const Register Exec = TRI.getExec();
-  const unsigned AndOpc = IsWave64 ? AMDGPU::S_AND_B64 : AMDGPU::S_AND_B32;
-  const unsigned WQMOpc = IsWave64 ? AMDGPU::S_WQM_B64 : AMDGPU::S_WQM_B32;
+  const AMDGPU::LaneMaskConstants &LMC = AMDGPU::LaneMaskConstants::get(STI);
 
   Register ConstReg = SrcReg;
   MachineInstr *SrcDef = MRI->getVRegDef(SrcReg);
@@ -1754,30 +1752,26 @@ bool AMDGPUInstructionSelector::selectWQMVote(MachineInstr &I) const {
     // Constant false can be simplified to 0
     if (Arg->Value.isZero()) {
       // DstReg = S_MOV 0
-      auto Mov =
-          BuildMI(*BB, &I, DL,
-                  TII.get(IsWave64 ? AMDGPU::S_MOV_B64 : AMDGPU::S_MOV_B32),
-                  DstReg)
-              .addImm(0);
+      auto Mov = BuildMI(*BB, &I, DL, TII.get(LMC.MovOpc), DstReg).addImm(0);
       constrainSelectedInstRegOperands(*Mov, TII, TRI, RBI);
       I.eraseFromParent();
       return true;
     }
 
     // SrcReg = EXEC for constant true
-    SrcReg = Exec;
+    SrcReg = LMC.ExecReg;
   } else {
     // SrcReg = S_AND SrcReg, EXEC
     Register MaskedSrc = MRI->createVirtualRegister(TRI.getBoolRC());
-    auto And = BuildMI(*BB, &I, DL, TII.get(AndOpc), MaskedSrc)
+    auto And = BuildMI(*BB, &I, DL, TII.get(LMC.AndOpc), MaskedSrc)
                    .addReg(SrcReg)
-                   .addReg(Exec)
+                   .addReg(LMC.ExecReg)
                    .setOperandDead(3);
     constrainSelectedInstRegOperands(*And, TII, TRI, RBI);
     SrcReg = MaskedSrc;
   }
 
-  auto Vote = BuildMI(*BB, &I, DL, TII.get(WQMOpc), DstReg);
+  auto Vote = BuildMI(*BB, &I, DL, TII.get(LMC.WQMOpc), DstReg);
   Vote.addReg(SrcReg);
   constrainSelectedInstRegOperands(*Vote, TII, TRI, RBI);
 

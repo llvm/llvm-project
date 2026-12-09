@@ -14,6 +14,7 @@
 #include "AMDGPUISelDAGToDAG.h"
 #include "AMDGPU.h"
 #include "AMDGPUInstrInfo.h"
+#include "AMDGPULaneMaskUtils.h"
 #include "AMDGPUMachineInstrs.h"
 #include "AMDGPUSubtarget.h"
 #include "MCTargetDesc/R600MCTargetDesc.h"
@@ -3407,30 +3408,27 @@ void AMDGPUDAGToDAGISel::SelectINTRINSIC_W_CHAIN(SDNode *N) {
 void AMDGPUDAGToDAGISel::SelectWQMVote(SDNode *N) {
   SDLoc SL(N);
   SDValue Src = N->getOperand(1);
-  const bool IsWave32 = Subtarget->isWave32();
+  const AMDGPU::LaneMaskConstants &LMC =
+      AMDGPU::LaneMaskConstants::get(*Subtarget);
 
   if (auto *C = dyn_cast<ConstantSDNode>(Src)) {
     // Constant false can be simplified to 0
     if (C->isZero()) {
       // (wqm_vote 0) -> (S_MOV 0)
-      CurDAG->SelectNodeTo(N, IsWave32 ? AMDGPU::S_MOV_B32 : AMDGPU::S_MOV_B64,
-                           N->getVTList(), Src);
+      CurDAG->SelectNodeTo(N, LMC.MovOpc, N->getVTList(), Src);
       return;
     }
 
     // (wqm_vote 1) -> (S_WQM EXEC)
-    Src =
-        CurDAG->getRegister(IsWave32 ? AMDGPU::EXEC_LO : AMDGPU::EXEC, MVT::i1);
+    Src = CurDAG->getRegister(LMC.ExecReg, MVT::i1);
   } else {
     // (wqm_vote src) -> (S_WQM (S_AND src, EXEC))
-    unsigned AndOpc = IsWave32 ? AMDGPU::S_AND_B32 : AMDGPU::S_AND_B64;
-    SDValue Exec =
-        CurDAG->getRegister(IsWave32 ? AMDGPU::EXEC_LO : AMDGPU::EXEC, MVT::i1);
-    Src = SDValue(CurDAG->getMachineNode(AndOpc, SL, MVT::i1, {Src, Exec}), 0);
+    SDValue Exec = CurDAG->getRegister(LMC.ExecReg, MVT::i1);
+    Src = SDValue(CurDAG->getMachineNode(LMC.AndOpc, SL, MVT::i1, {Src, Exec}),
+                  0);
   }
 
-  CurDAG->SelectNodeTo(N, IsWave32 ? AMDGPU::S_WQM_B32 : AMDGPU::S_WQM_B64,
-                       N->getVTList(), Src);
+  CurDAG->SelectNodeTo(N, LMC.WQMOpc, N->getVTList(), Src);
 }
 
 void AMDGPUDAGToDAGISel::SelectINTRINSIC_WO_CHAIN(SDNode *N) {
