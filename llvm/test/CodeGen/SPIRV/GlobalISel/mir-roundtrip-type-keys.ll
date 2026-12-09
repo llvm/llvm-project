@@ -1,7 +1,7 @@
 ; RUN: split-file %s %t
-; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector,+SPV_KHR_bfloat16 -stop-after=spirv-postlegalizer %t/kernel.ll -o %t/kernel.mir
-; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector,+SPV_KHR_bfloat16 %t/kernel.ll -o %t/kernel.ref.s
-; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector,+SPV_KHR_bfloat16 -start-after=spirv-postlegalizer %t/kernel.mir -o %t/kernel.s
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector,+SPV_KHR_bfloat16,+SPV_KHR_cooperative_matrix -stop-after=spirv-postlegalizer %t/kernel.ll -o %t/kernel.mir
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector,+SPV_KHR_bfloat16,+SPV_KHR_cooperative_matrix %t/kernel.ll -o %t/kernel.ref.s
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector,+SPV_KHR_bfloat16,+SPV_KHR_cooperative_matrix -start-after=spirv-postlegalizer %t/kernel.mir -o %t/kernel.s
 ; RUN: diff %t/kernel.ref.s %t/kernel.s
 ; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -stop-after=spirv-postlegalizer %t/shader.ll -o %t/shader.mir
 ; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -start-after=spirv-postlegalizer %t/shader.mir -o - | FileCheck %t/shader.ll
@@ -21,9 +21,16 @@
 ; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute %t/pushconstant.ll -o %t/pushconstant.ref.s
 ; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -start-after=spirv-postlegalizer %t/pushconstant.mir -o %t/pushconstant.s
 ; RUN: diff %t/pushconstant.ref.s %t/pushconstant.s
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_KHR_cooperative_matrix -stop-after=spirv-postlegalizer %t/coopnull.ll -o %t/coopnull.mir
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_KHR_cooperative_matrix %t/coopnull.ll -o %t/coopnull.ref.s
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_KHR_cooperative_matrix -start-after=spirv-postlegalizer %t/coopnull.mir -o %t/coopnull.s
+; RUN: diff %t/coopnull.ref.s %t/coopnull.s
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_KHR_untyped_pointers -stop-after=spirv-postlegalizer %t/untyped.ll -o %t/untyped.mir
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_KHR_untyped_pointers -start-after=spirv-postlegalizer -stop-after=instruction-select %t/untyped.mir -o - | FileCheck %t/untyped.ll
 
 ;--- kernel.ll
 %S = type { ptr addrspace(1), i32 }
+%Opaque = type opaque
 
 @named = addrspace(1) global %S zeroinitializer
 @literal = addrspace(1) global { i32, [4 x float] } zeroinitializer
@@ -32,6 +39,11 @@
 @devent = addrspace(1) global target("spirv.DeviceEvent") poison
 @queue = addrspace(1) global target("spirv.Queue") poison
 @sampled = addrspace(1) global target("spirv.SampledImage", void, 1, 0, 0, 0, 0, 0, 0) poison
+@opaque = external addrspace(1) global %Opaque
+@pipe = addrspace(1) global target("spirv.Pipe", 0) poison
+@rid = addrspace(1) global target("spirv.ReserveId") poison
+@ps = addrspace(1) global target("spirv.PipeStorage") poison
+@cm = addrspace(1) global target("spirv.CooperativeMatrixKHR", float, 3, 12, 12, 2) poison
 
 define spir_kernel void @k(ptr addrspace(1) %o, ptr addrspace(1) %f, i32 %i, half %h, double %d, bfloat %b, <2 x float> %v, <7 x i8> %w, ptr addrspace(3) %l, target("spirv.Image", void, 1, 0, 0, 0, 0, 0, 0) %img, target("spirv.Sampler") %smp) {
   %s = load %S, ptr addrspace(1) @named
@@ -186,3 +198,32 @@ entry:
 }
 
 attributes #0 = { "hlsl.numthreads"="1,1,1" "hlsl.shader"="compute" }
+
+;--- untyped.ll
+; Module analysis would merge a duplicate untyped pointer type, so check the MIR.
+
+; CHECK: OpTypeUntypedPointerKHR 5
+; CHECK-NOT: OpTypeUntypedPointerKHR
+
+@g = addrspace(1) global i32 0
+
+define spir_kernel void @k(ptr addrspace(1) %o) {
+  %v = load i32, ptr addrspace(1) @g
+  store i32 %v, ptr addrspace(1) %o
+  ret void
+}
+
+;--- coopnull.ll
+; The matrix Use operand reuses the OpConstantNull built for MaxByteOffsetId 0.
+
+@cm = addrspace(1) global target("spirv.CooperativeMatrixKHR", float, 3, 12, 12, 0) poison
+@cm2 = addrspace(1) global target("spirv.CooperativeMatrixKHR", float, 3, 12, 12, 0) poison
+
+define spir_kernel void @k() !spirv.Decorations !0 {
+  %v = load target("spirv.CooperativeMatrixKHR", float, 3, 12, 12, 0), ptr addrspace(1) @cm
+  store target("spirv.CooperativeMatrixKHR", float, 3, 12, 12, 0) %v, ptr addrspace(1) @cm2
+  ret void
+}
+
+!0 = !{!1}
+!1 = !{i32 47, i32 0}
