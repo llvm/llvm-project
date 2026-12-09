@@ -102,6 +102,10 @@ public:
   /// one.
   SBValue GetStopErrorValue();
 
+  /// Get what the function returned or threw, if the thread stopped because
+  /// it stepped out of a function.
+  SBStopReturnValue GetStopReturnValueInfo();
+
   lldb::tid_t GetThreadID() const;
 
   uint32_t GetIndexID() const;
