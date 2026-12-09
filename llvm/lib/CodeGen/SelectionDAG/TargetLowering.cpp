@@ -11112,6 +11112,96 @@ SDValue TargetLowering::CTTZTableLookup(SDNode *Node, SelectionDAG &DAG,
                        DAG.getConstant(BitWidth, DL, VT), ExtLoad);
 }
 
+SDValue TargetLowering::expandCTTZWithFP(SDNode *Node,
+                                         SelectionDAG &DAG) const {
+  if (DAG.getMachineFunction().getFunction().hasFnAttribute(
+          Attribute::NoImplicitFloat))
+    return SDValue();
+
+  // For nonzero x: ctz(x) == log2(x & -x). The isolated lowest set bit is a
+  // power of two, so its conversion is exact and log2 can be read off the
+  // exponent:
+  //   f = (float)(x & -x);
+  //   i = bitcast<int>(f);
+  //   ctz(x) = (i >> (precision - 1)) - maxExponent;
+  // Ref: graphics.stanford.edu/~seander/bithacks.html#ZerosOnRightFloatCast
+  SDLoc dl(Node);
+  EVT VT = Node->getValueType(0);
+  SDValue Op = Node->getOperand(0);
+
+  // Only i32 elements are supported for now.
+  if (VT.getScalarType() != MVT::i32)
+    return SDValue();
+
+  // Isolate the lowest set bit. For x == 0 this yields 0, which the zero
+  // handling below (or zero-poison semantics) takes care of.
+  SDValue LowBit =
+      DAG.getNode(ISD::AND, dl, VT, Op, DAG.getNegative(Op, dl, VT));
+
+  auto AddZeroHandling = [&](SDValue NonZeroRes) {
+    // CTTZ_ZERO_POISON need not handle the x == 0 case.
+    if (Node->getOpcode() == ISD::CTTZ_ZERO_POISON)
+      return NonZeroRes;
+    EVT SetCCVT =
+        getSetCCResultType(DAG.getDataLayout(), *DAG.getContext(), VT);
+    SDValue SrcIsZero =
+        DAG.getSetCC(dl, SetCCVT, Op, DAG.getConstant(0, dl, VT), ISD::SETEQ);
+    return DAG.getSelect(dl, VT, SrcIsZero,
+                         DAG.getConstant(VT.getScalarSizeInBits(), dl, VT),
+                         NonZeroRes);
+  };
+
+  if (!VT.isVector()) {
+    // Scalar: every power of two that fits in i32 is exactly representable in
+    // f64, and the exponent is extracted through a legal i64.
+    if (!isTypeLegal(MVT::f64) || !isTypeLegal(MVT::i64) ||
+        !isOperationLegalOrCustom(ISD::UINT_TO_FP, MVT::i32))
+      return SDValue();
+    SDValue Float = DAG.getNode(ISD::UINT_TO_FP, dl, MVT::f64, LowBit);
+    SDValue FloatBits = DAG.getBitcast(MVT::i64, Float);
+    const fltSemantics &F64Sem = EVT(MVT::f64).getFltSemantics();
+    SDValue Exp = DAG.getNode(
+        ISD::SRL, dl, MVT::i64, FloatBits,
+        DAG.getShiftAmountConstant(F64Sem.precision - 1, MVT::i64, dl));
+    SDValue NonZeroRes =
+        DAG.getNode(ISD::SUB, dl, VT, DAG.getNode(ISD::TRUNCATE, dl, VT, Exp),
+                    DAG.getConstant(F64Sem.maxExponent, dl, VT));
+    return AddZeroHandling(NonZeroRes);
+  }
+
+  // Vector: use a packed f32 conversion. Every power of two that fits in i32
+  // (including 2^31) is exactly representable in f32, so the exponent trick
+  // works without splitting f64 lanes or spilling through the stack.
+  EVT FloatVT = VT.changeVectorElementType(*DAG.getContext(), MVT::f32);
+  if (!isTypeLegal(FloatVT))
+    return SDValue();
+
+  SDValue Float;
+  if (isOperationLegal(ISD::UINT_TO_FP, VT)) {
+    Float = DAG.getNode(ISD::UINT_TO_FP, dl, FloatVT, LowBit);
+  } else if (isOperationLegalOrCustom(ISD::SINT_TO_FP, VT)) {
+    // Signed conversion is exact for the isolated bit, but 0x80000000
+    // converts to -2^31. Clear the sign bit so the shift leaves only the
+    // exponent. This lets targets such as x86 use their packed signed
+    // conversion where the unsigned one is not native.
+    Float = DAG.getNode(ISD::SINT_TO_FP, dl, FloatVT, LowBit);
+    Float = DAG.getNode(ISD::FABS, dl, FloatVT, Float);
+  } else if (isOperationLegalOrCustom(ISD::UINT_TO_FP, VT)) {
+    Float = DAG.getNode(ISD::UINT_TO_FP, dl, FloatVT, LowBit);
+  } else {
+    return SDValue();
+  }
+
+  const fltSemantics &F32Sem = EVT(MVT::f32).getFltSemantics();
+  SDValue FloatBits = DAG.getBitcast(VT, Float);
+  SDValue Exp =
+      DAG.getNode(ISD::SRL, dl, VT, FloatBits,
+                  DAG.getShiftAmountConstant(F32Sem.precision - 1, VT, dl));
+  SDValue NonZeroRes = DAG.getNode(ISD::SUB, dl, VT, Exp,
+                                   DAG.getConstant(F32Sem.maxExponent, dl, VT));
+  return AddZeroHandling(NonZeroRes);
+}
+
 SDValue TargetLowering::expandCTTZ(SDNode *Node, SelectionDAG &DAG) const {
   SDLoc dl(Node);
   EVT VT = Node->getValueType(0);
@@ -11151,6 +11241,24 @@ SDValue TargetLowering::expandCTTZ(SDNode *Node, SelectionDAG &DAG) const {
       !isOperationLegal(ISD::CTLZ, VT))
     if (SDValue V = CTTZTableLookup(Node, DAG, dl, VT, Op, NumBitsPerElt))
       return V;
+
+  // If the target has no cheap integer CTPOP/CTLZ expansion but supports a
+  // suitable floating-point conversion, count trailing zeros via the exponent:
+  // ctz(x) == log2(x & -x) for nonzero x. See expandCTTZWithFP.
+  if (!isOperationLegalOrCustomOrPromote(ISD::CTPOP, VT) &&
+      !isOperationLegalOrCustom(ISD::CTLZ, VT))
+    if (SDValue V = expandCTTZWithFP(Node, DAG))
+      return V;
+
+  return expandCTTZWithBitOps(Node, DAG);
+}
+
+SDValue TargetLowering::expandCTTZWithBitOps(SDNode *Node,
+                                             SelectionDAG &DAG) const {
+  SDLoc dl(Node);
+  EVT VT = Node->getValueType(0);
+  SDValue Op = Node->getOperand(0);
+  unsigned NumBitsPerElt = VT.getScalarSizeInBits();
 
   bool UseCTLZ =
       isOperationLegal(ISD::CTLZ, VT) && !isOperationLegal(ISD::CTPOP, VT);
