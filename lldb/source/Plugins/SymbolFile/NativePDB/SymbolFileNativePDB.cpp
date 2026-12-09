@@ -1308,11 +1308,13 @@ lldb::LanguageType SymbolFileNativePDB::ParseLanguage(CompileUnit &comp_unit) {
 }
 
 bool SymbolFileNativePDB::AddOrModifySymbols(Symtab &symtab) {
-  const size_t num_symbols = symtab.GetNumSymbols();
   auto *section_list =
       m_objfile_sp->GetModule()->GetObjectFile()->GetSectionList();
   if (!section_list)
     return false;
+
+  symtab.LoadSymbolsIfDeferred();
+  const size_t num_symbols = symtab.GetNumSymbols();
 
   llvm::DenseMap<lldb::addr_t, llvm::SmallVector<uint32_t, 1>> symbols_by_addr;
   for (uint32_t i = 0, n = symtab.GetNumSymbols(); i < n; ++i) {

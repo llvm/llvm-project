@@ -59,6 +59,7 @@ static lldb::addr_t findSymbolAddress(Process *proc, ConstString findName) {
   lldb_private::Symtab *symtab = exe->GetSymtab();
   assert(symtab != nullptr);
 
+  symtab->LoadSymbolsIfDeferred();
   for (size_t i = 0; i < symtab->GetNumSymbols(); i++) {
     const Symbol *sym = symtab->SymbolAtIndex(i);
     assert(sym != nullptr);
