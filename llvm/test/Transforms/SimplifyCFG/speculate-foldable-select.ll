@@ -15,14 +15,15 @@ define i32 @fold_to_cond(i1 %d, i1 %c, i32 %a, i32 %b, i1 %f) {
 ; CHECK-NEXT:    br i1 [[D]], label %[[BB:.*]], label %[[END:.*]]
 ; CHECK:       [[BB]]:
 ; CHECK-NEXT:    call void @g()
-; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[END]]
-; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[A]], [[B]]
+; CHECK-NEXT:    [[SPEC_SELECT:%.*]] = select i1 [[C]], i32 [[ADD]], i32 [[A]]
+; CHECK-NEXT:    [[SPEC_SELECT1:%.*]] = select i1 [[C]], i1 true, i1 [[F]]
+; CHECK-NEXT:    [[SPEC_SELECT2:%.*]] = select i1 [[C]], i1 true, i1 false
 ; CHECK-NEXT:    br label %[[END]]
 ; CHECK:       [[END]]:
-; CHECK-NEXT:    [[P_ADD:%.*]] = phi i32 [ [[ADD]], %[[THEN]] ], [ [[A]], %[[BB]] ], [ 0, %[[ENTRY]] ]
-; CHECK-NEXT:    [[P_F:%.*]] = phi i1 [ true, %[[THEN]] ], [ [[F]], %[[BB]] ], [ false, %[[ENTRY]] ]
-; CHECK-NEXT:    [[P_C:%.*]] = phi i1 [ true, %[[THEN]] ], [ false, %[[BB]] ], [ false, %[[ENTRY]] ]
+; CHECK-NEXT:    [[P_ADD:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[SPEC_SELECT]], %[[BB]] ]
+; CHECK-NEXT:    [[P_F:%.*]] = phi i1 [ false, %[[ENTRY]] ], [ [[SPEC_SELECT1]], %[[BB]] ]
+; CHECK-NEXT:    [[P_C:%.*]] = phi i1 [ false, %[[ENTRY]] ], [ [[SPEC_SELECT2]], %[[BB]] ]
 ; CHECK-NEXT:    [[Z_F:%.*]] = zext i1 [[P_F]] to i32
 ; CHECK-NEXT:    [[Z_C:%.*]] = zext i1 [[P_C]] to i32
 ; CHECK-NEXT:    [[R0:%.*]] = add i32 [[P_ADD]], [[Z_F]]
@@ -61,14 +62,15 @@ define i32 @fold_to_cond_inverted(i1 %d, i1 %c, i32 %a, i32 %b, i1 %f) {
 ; CHECK-NEXT:    br i1 [[D]], label %[[BB:.*]], label %[[END:.*]]
 ; CHECK:       [[BB]]:
 ; CHECK-NEXT:    call void @g()
-; CHECK-NEXT:    br i1 [[C]], label %[[END]], label %[[THEN:.*]]
-; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[A]], [[B]]
+; CHECK-NEXT:    [[SPEC_SELECT:%.*]] = select i1 [[C]], i32 [[A]], i32 [[ADD]]
+; CHECK-NEXT:    [[SPEC_SELECT1:%.*]] = select i1 [[C]], i1 [[F]], i1 true
+; CHECK-NEXT:    [[SPEC_SELECT2:%.*]] = select i1 [[C]], i1 true, i1 false
 ; CHECK-NEXT:    br label %[[END]]
 ; CHECK:       [[END]]:
-; CHECK-NEXT:    [[P_ADD:%.*]] = phi i32 [ [[ADD]], %[[THEN]] ], [ [[A]], %[[BB]] ], [ 0, %[[ENTRY]] ]
-; CHECK-NEXT:    [[P_F:%.*]] = phi i1 [ true, %[[THEN]] ], [ [[F]], %[[BB]] ], [ false, %[[ENTRY]] ]
-; CHECK-NEXT:    [[P_C:%.*]] = phi i1 [ false, %[[THEN]] ], [ true, %[[BB]] ], [ false, %[[ENTRY]] ]
+; CHECK-NEXT:    [[P_ADD:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[SPEC_SELECT]], %[[BB]] ]
+; CHECK-NEXT:    [[P_F:%.*]] = phi i1 [ false, %[[ENTRY]] ], [ [[SPEC_SELECT1]], %[[BB]] ]
+; CHECK-NEXT:    [[P_C:%.*]] = phi i1 [ false, %[[ENTRY]] ], [ [[SPEC_SELECT2]], %[[BB]] ]
 ; CHECK-NEXT:    [[Z_F:%.*]] = zext i1 [[P_F]] to i32
 ; CHECK-NEXT:    [[Z_C:%.*]] = zext i1 [[P_C]] to i32
 ; CHECK-NEXT:    [[R0:%.*]] = add i32 [[P_ADD]], [[Z_F]]

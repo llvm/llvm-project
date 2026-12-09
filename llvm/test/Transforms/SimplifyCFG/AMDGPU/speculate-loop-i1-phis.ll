@@ -28,14 +28,15 @@ define amdgpu_kernel void @loop_live_side(ptr addrspace(1) %buf) {
 ; CHECK-NEXT:    [[ELEMENT_PTR:%.*]] = getelementptr i32, ptr addrspace(1) [[BUF]], i32 [[IDX]]
 ; CHECK-NEXT:    [[X:%.*]] = load i32, ptr addrspace(1) [[ELEMENT_PTR]], align 4
 ; CHECK-NEXT:    [[ODD:%.*]] = trunc i32 [[X]] to i1
-; CHECK-NEXT:    br i1 [[ODD]], label %[[THEN_HIT:.*]], label %[[LATCH]]
-; CHECK:       [[THEN_HIT]]:
 ; CHECK-NEXT:    [[ACC_HIT:%.*]] = add i32 [[ACC]], [[X]]
+; CHECK-NEXT:    [[SPEC_SELECT:%.*]] = select i1 [[ODD]], i32 [[ACC_HIT]], i32 [[ACC]]
+; CHECK-NEXT:    [[SPEC_SELECT1:%.*]] = select i1 [[ODD]], i1 true, i1 false
+; CHECK-NEXT:    [[SPEC_SELECT2:%.*]] = select i1 [[ODD]], i1 true, i1 [[SIDE]]
 ; CHECK-NEXT:    br label %[[LATCH]]
 ; CHECK:       [[LATCH]]:
-; CHECK-NEXT:    [[ACC_NEXT]] = phi i32 [ [[ACC]], %[[LOOP]] ], [ [[ACC_HIT]], %[[THEN_HIT]] ], [ [[ACC]], %[[IF_LIVE]] ]
-; CHECK-NEXT:    [[LIVE_NEXT]] = phi i1 [ [[LIVE]], %[[LOOP]] ], [ true, %[[THEN_HIT]] ], [ false, %[[IF_LIVE]] ]
-; CHECK-NEXT:    [[SIDE_NEXT]] = phi i1 [ [[SIDE]], %[[LOOP]] ], [ true, %[[THEN_HIT]] ], [ [[SIDE]], %[[IF_LIVE]] ]
+; CHECK-NEXT:    [[ACC_NEXT]] = phi i32 [ [[ACC]], %[[LOOP]] ], [ [[SPEC_SELECT]], %[[IF_LIVE]] ]
+; CHECK-NEXT:    [[LIVE_NEXT]] = phi i1 [ [[LIVE]], %[[LOOP]] ], [ [[SPEC_SELECT1]], %[[IF_LIVE]] ]
+; CHECK-NEXT:    [[SIDE_NEXT]] = phi i1 [ [[SIDE]], %[[LOOP]] ], [ [[SPEC_SELECT2]], %[[IF_LIVE]] ]
 ; CHECK-NEXT:    [[I_NEXT]] = add i32 [[I]], 1
 ; CHECK-NEXT:    [[CONT:%.*]] = icmp ult i32 [[I_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[CONT]], label %[[LOOP]], label %[[EXIT]]
