@@ -98,7 +98,7 @@ define float @reduce_fminimumnum_v32f32(<32 x float> %val) {
   ret float %red
 }
 
-; Maximumnum, F32, LMUL = 1
+; Maximumnum, F32, LMUL = 8
 define float @reduce_fmaximumnum_v32f32(<32 x float> %val) {
 ; CHECK-LABEL: reduce_fmaximumnum_v32f32:
 ; CHECK:       # %bb.0:
@@ -187,7 +187,7 @@ define half @reduce_fminimumnum_v4f16(<4 x half> %val) {
   ret half %red
 }
 
-; Minimumnum, F16, LMUL = 1/8
+; Minimumnum, F16, single-element reduction
 define half @reduce_fminimumnum_v1f16(<1 x half> %val) {
 ; CHECK-LABEL: reduce_fminimumnum_v1f16:
 ; CHECK:       # %bb.0:
@@ -222,7 +222,7 @@ define half @reduce_fmaximumnum_nxv32f16(<vscale x 32 x half> %val) {
   ret half %red
 }
 
-; Minimumnum, F16, LMUL = 1/4
+; Minimumnum, BF16, LMUL = 1/4
 define bfloat @reduce_fminimumnum_v2bf16(<2 x bfloat> %val) {
 ; CHECK-LABEL: reduce_fminimumnum_v2bf16:
 ; CHECK:       # %bb.0:
@@ -252,7 +252,7 @@ define bfloat @reduce_fminimumnum_v4bf16(<4 x bfloat> %val) {
   ret bfloat %red
 }
 
-; Maximumnum, BF16, LMUL = 1/2
+; Maximumnum, BF16, LMUL = 1, Scalable
 define bfloat @reduce_fmaximumnum_nxv4bf16(<vscale x 4 x bfloat> %val) {
 ; CHECK-LABEL: reduce_fmaximumnum_nxv4bf16:
 ; CHECK:       # %bb.0:
