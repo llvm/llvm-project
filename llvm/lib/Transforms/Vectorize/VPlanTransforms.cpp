@@ -6394,22 +6394,37 @@ bool VPlanTransforms::makeCallWideningDecisions(VPlan &Plan, VFRange &Range,
   return Widened;
 }
 
+namespace {
+/// The additional information for de-duplicating when narrowing induction
+/// truncates is the trunc type and the loop-invariant Offset that is either
+/// added or subtracted.
+struct NarrowingCandidateInfo {
+  VPWidenIntOrFpInductionRecipe *WideIV;
+  Type *TruncTy;
+  VPValue *Offset;
+  bool IsSub;
+};
+} // namespace
+
+template <> struct DenseMapInfo<NarrowingCandidateInfo> {
+  static unsigned getHashValue(const NarrowingCandidateInfo &Info) {
+    return hash_combine(Info.WideIV, Info.TruncTy, Info.Offset, Info.IsSub);
+  }
+
+  static bool isEqual(const NarrowingCandidateInfo &L,
+                      const NarrowingCandidateInfo &R) {
+    return L.WideIV == R.WideIV && L.TruncTy == R.TruncTy &&
+           L.Offset == R.Offset && L.IsSub == R.IsSub;
+  }
+};
+
 void VPlanTransforms::narrowInductionTruncates(VPlan &Plan, VFRange &Range,
                                                VPCostContext &Ctx) {
   VPRegionBlock *LoopRegion = Plan.getVectorLoopRegion();
   VPBasicBlock *HeaderVPBB = LoopRegion->getEntryBasicBlock();
 
-  // WidenIntOrFpInduction recipes are narrowing candidates. The necessary
-  // information is their truncates as equivalence classes, along with the
-  // loop-invariant Offset that is either added or subtracted.
-  struct NarrowingCandidateInfo {
-    EquivalenceClasses<VPInstruction *> EquivTruncs;
-    VPValue *Offset;
-    bool IsSub;
-  };
-  SmallDenseMap<VPWidenIntOrFpInductionRecipe *, NarrowingCandidateInfo, 4>
+  MapVector<NarrowingCandidateInfo, SmallVector<VPInstruction *, 2>>
       NarrowingCandidates;
-
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
            vp_depth_first_shallow(LoopRegion->getEntry()))) {
     for (VPInstruction &VPI : make_isa_range<VPInstruction>(*VPBB)) {
@@ -6450,47 +6465,31 @@ void VPlanTransforms::narrowInductionTruncates(VPlan &Plan, VFRange &Range,
       if (vputils::onlyFirstLaneUsed(&VPI))
         continue;
 
-      // Truncates are equivalent according to their scalar type.
-      EquivalenceClasses<VPInstruction *> &EquivTruncs =
-          NarrowingCandidates[WideIV].EquivTruncs;
-      auto *Trunc = find_if(EquivTruncs, [&VPI](auto *Trunc) {
-        return Trunc->getData()->getScalarType() == VPI.getScalarType();
-      });
-      if (Trunc == EquivTruncs.end())
-        EquivTruncs.insert(&VPI);
-      else
-        EquivTruncs.unionSets((*Trunc)->getData(), &VPI);
-
-      NarrowingCandidates[WideIV].Offset = Offset;
-      NarrowingCandidates[WideIV].IsSub = IsSub;
+      // Collect the narrowing candidates according to their hashes.
+      NarrowingCandidates[{WideIV, VPI.getScalarType(), Offset, IsSub}]
+          .push_back(&VPI);
     }
   }
 
   for (const auto &Candidate : NarrowingCandidates) {
-    VPWidenIntOrFpInductionRecipe *WideIV = Candidate.first;
-    const NarrowingCandidateInfo &NI = Candidate.second;
-    auto IsNarrowingProfitable = [&WideIV, &NI, &Ctx](ElementCount VF) {
-      // NarrowCost costs the WidenIntOrFp recipes created for each leader
-      // truncate.
-      InstructionCost NarrowCost = accumulate(
-          NI.EquivTruncs, InstructionCost(0),
-          [&](InstructionCost Acc, auto *Trunc) {
-            return Acc +
-                   (Trunc->isLeader()
-                        ? VPWidenIntOrFpInductionRecipe::
-                              computeWidenInductionCost(
-                                  WideIV->getInductionDescriptor(),
-                                  Trunc->getData()->getScalarType(), VF, Ctx)
-                        : 0);
-          });
+    const NarrowingCandidateInfo &NI = Candidate.first;
+    const auto &EquivTruncs = Candidate.second;
+    VPWidenIntOrFpInductionRecipe *WideIV = NI.WideIV;
+    Type *TruncTy = NI.TruncTy;
+    auto IsNarrowingProfitable = [&](ElementCount VF) {
+      // NarrowCost costs the WidenIntOrFp recipes created for each key in the
+      // map.
+      InstructionCost NarrowCost =
+          VPWidenIntOrFpInductionRecipe::computeWidenInductionCost(
+              WideIV->getInductionDescriptor(), TruncTy, VF, Ctx);
 
-      // WideCost is the cost of the original WideIV + all the truncates, which
-      // would be removed on optimization.
+      // WideCost is the cost of the original WideIV + all the truncates present
+      // as values in the map, which would be removed on optimization.
       InstructionCost WideCost =
           WideIV->computeCost(VF, Ctx) +
-          accumulate(NI.EquivTruncs, InstructionCost(0),
-                     [&](InstructionCost Acc, auto *Trunc) {
-                       return Acc + Trunc->getData()->computeCost(VF, Ctx);
+          accumulate(EquivTruncs, InstructionCost(0),
+                     [&](InstructionCost Acc, VPInstruction *Trunc) {
+                       return Acc + Trunc->computeCost(VF, Ctx);
                      });
 
       return NarrowCost <= WideCost;
@@ -6499,31 +6498,26 @@ void VPlanTransforms::narrowInductionTruncates(VPlan &Plan, VFRange &Range,
             IsNarrowingProfitable, Range))
       continue;
 
-    for (auto *Trunc : NI.EquivTruncs) {
-      if (!Trunc->isLeader())
-        continue;
+    // For each key in the map, create a NarrowIV.
+    VPInstruction *LeaderTrunc = EquivTruncs.front();
+    VPValue *Start = WideIV->getStartValue();
+    if (NI.Offset) {
+      VPBuilder PHBuilder(Plan.getVectorPreheader());
+      Start = NI.IsSub ? PHBuilder.createSub(Start, NI.Offset)
+                       : PHBuilder.createAdd(Start, NI.Offset);
+    }
+    // Wrap flags of the original induction do not hold in the truncated
+    // type, so do not propagate them.
+    auto *NarrowIV = new VPWidenIntOrFpInductionRecipe(
+        WideIV->getPHINode(), Start, WideIV->getStepValue(),
+        WideIV->getVFValue(), WideIV->getInductionDescriptor(), TruncTy,
+        VPIRFlags::WrapFlagsTy(false, false), LeaderTrunc->getDebugLoc());
+    NarrowIV->insertBefore(HeaderVPBB->getFirstNonPhi());
 
-      VPValue *Start = WideIV->getStartValue();
-      if (NI.Offset) {
-        VPBuilder PHBuilder(Plan.getVectorPreheader());
-        Start = NI.IsSub ? PHBuilder.createSub(Start, NI.Offset)
-                         : PHBuilder.createAdd(Start, NI.Offset);
-      }
-      // Wrap flags of the original induction do not hold in the truncated
-      // type, so do not propagate them.
-      auto *NarrowIV = new VPWidenIntOrFpInductionRecipe(
-          WideIV->getPHINode(), Start, WideIV->getStepValue(),
-          WideIV->getVFValue(), WideIV->getInductionDescriptor(),
-          Trunc->getData()->getScalarType(),
-          VPIRFlags::WrapFlagsTy(false, false),
-          Trunc->getData()->getDebugLoc());
-      NarrowIV->insertBefore(HeaderVPBB->getFirstNonPhi());
-
-      // Replace all members with NarrowIV.
-      for (auto *Member : NI.EquivTruncs.members(Trunc->getData())) {
-        Member->replaceAllUsesWith(NarrowIV);
-        Member->eraseFromParent();
-      }
+    // Replace all equivalent truncs in the values of the map with NarrowIV.
+    for (VPInstruction *Trunc : EquivTruncs) {
+      Trunc->replaceAllUsesWith(NarrowIV);
+      Trunc->eraseFromParent();
     }
   }
 }
