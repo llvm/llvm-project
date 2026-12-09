@@ -897,6 +897,8 @@ def err_arm_invalid_specialreg : Error<"invalid special register for builtin">;
 def err_arm_invalid_coproc : Error<"coprocessor %0 must be configured as "
   "%select{GCP|CDE}1">;
 def warn_invalid_cpu_supports : Warning<"invalid cpu feature string for builtin">;
+def err_cpu_builtin_string_literal_char_width : Error<
+  "CPU builtin argument must be a narrow string literal">;
 def err_invalid_cpu_is : Error<"invalid cpu name for builtin">;
 def err_invalid_cpu_specific_dispatch_value : Error<
 "invalid option '%0' for %select{cpu_specific|cpu_dispatch}1">;
@@ -1225,6 +1227,9 @@ def warn_pragma_pack_invalid_alignment : Warning<
   InGroup<IgnoredPragmas>;
 def err_pragma_pack_invalid_alignment : Error<
   warn_pragma_pack_invalid_alignment.Summary>;
+def warn_pragma_pack_fpack_struct : Warning<
+  "#pragma pack has no effect with -fpack-struct; ignored">,
+  InGroup<IgnoredPragmas>;
 def warn_pragma_pack_non_default_at_include : Warning<
   "non-default #pragma pack value changes the alignment of struct or union "
   "members in the included file">, InGroup<PragmaPackSuspiciousInclude>,
@@ -12132,6 +12137,47 @@ def ext_opencl_ext_vector_type_rgba_selector: ExtWarn<
 def err_openclcxx_placement_new : Error<
   "use of placement new requires explicit declaration">;
 
+// OpenCL C Cooperative Matrix.
+def err_coopmat_without_pragma
+    : Error<"cooperative matrix types require OpenCL extension '%0' to be enabled via pragma">;
+
+def err_invalid_coopmat_attr
+    : Error<"invalid '%0' argument of cooperative matrix attribute">;
+
+def err_invalid_coopmat_mem_layout
+    : Error<"memory layout for cooperative matrix load/store should be "
+            "CLK_COOPERATIVE_MATRIX_LAYOUT_ROW_MAJOR or "
+            "CLK_COOPERATIVE_MATRIX_LAYOUT_COLUMN_MAJOR">;
+
+def err_invalid_coopmat_arg
+    : Error<"argument must be a valid cooperative matrix">;
+
+def err_invalid_coopmat_matrix_operand_type
+    : Error<"fourth argument of 'coop_mat_mulAdd' must have enum or integer type">;
+
+def err_invalid_coopmat_use : Error<"argument of cooperative matrix must have '%0' use">;
+
+def err_invalid_coopmat_element_type
+    : Error<"cooperative matrix element type %0 is invalid">;
+
+def err_coopmat_shapes_incompatible
+    : Error<"cooperative matrix types with incompatible shapes">;
+
+def err_unsupported_coopmat_binary_operator
+    : Error<"unsupported cooperative matrix binary operator">;
+
+def err_unsupported_coopmat_scalar_operator
+    : Error<"unsupported cooperative matrix scalar operator">;
+
+def err_incompatible_coopmat_types
+    : Error<"incompatible cooperative matrix types">;
+
+def err_invalid_coopmat_builtin_arg
+    : Error<"invalid argument of cooperative matrix builtin">;
+
+def err_invalid_coopmat_address_of
+    : Error<"cannot take the address of a cooperative matrix">;
+
 // MIG routine annotations.
 def warn_mig_server_routine_does_not_return_kern_return_t : Warning<
   "'mig_server_routine' attribute only applies to routines that return a kern_return_t">,
@@ -12359,6 +12405,10 @@ def warn_omp_flatten_omitted_depth : Warning<
 def note_omp_flatten_insert_depth : Note<
   "add 'depth(2)' to make it explicit that only the two outermost loops are "
   "flattened and to silence this warning">;
+def err_omp_atomic_memscope_size : Error<
+  "'memscope(%0)' on '#pragma omp atomic' requires the atomically accessed "
+  "storage to be 8, 16, 32 or 64 bits wide, but %1 is %2 bits; "
+  "use 'memscope(cgroup)'">;
 def err_omp_clause_not_supported_yet : Error<
   "'%0' clause is not yet supported on '#pragma omp %1' directive">;
 def err_omp_not_for : Error<
@@ -13936,11 +13986,14 @@ def err_hlsl_semantic_invalid_type
             "%select{scalar|scalar or vector of up to %2 components|vector of %2 components}1 of "
             "%select{16 or 32 bit integer|32 bit integer|"
             "16 or 32 bit floating-point|16 or 32 bit unsigned integer|"
-            "32 bit unsigned integer|bool or 32 bit integer}3 type "
+            "32 bit unsigned integer|bool or 32 bit integer|"
+            "32 bit floating-point}3 type "
             "(was %4)">;
 def err_hlsl_init_priority_unsupported : Error<
   "initializer priorities are not supported in HLSL">;
 def err_hlsl_semantic_index_overlap : Error<"semantic index overlap %0">;
+def err_hlsl_semantic_mutually_exclusive
+    : Error<"semantics '%0' and '%1' are mutually exclusive in %2 shader %3">;
 def err_hlsl_semantic_unsupported_iotype_for_stage
     : Error<"semantic %0 is not supported in %1 shader %2">;
 def err_hlsl_semantic_in_wrong_shader_model
@@ -13989,9 +14042,9 @@ def err_hlsl_rootsignature_entry: Error<
 def err_hlsl_operator_unsupported : Error<
   "the '%select{&|*|->}0' operator is unsupported in HLSL">;
 
-def warn_hlsl_groupshared_202x : Warning<
-  "support for groupshared parameter annotation not added until HLSL 202x">,
-  InGroup<HLSLAvailability>;
+def ext_hlsl_groupshared_202x : ExtWarn<
+  "'groupshared' parameter annotation is an HLSL 202x extension">,
+  InGroup<HLSL202x>;
 def warn_hlsl_groupshared_inout : Warning<
   "passing groupshared variable to a parameter annotated with inout. "
   "See 'groupshared' parameter annotation added in 202x">,

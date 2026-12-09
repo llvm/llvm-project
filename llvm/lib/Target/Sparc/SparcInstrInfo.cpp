@@ -32,7 +32,7 @@ void SparcInstrInfo::anchor() {}
 
 SparcInstrInfo::SparcInstrInfo(const SparcSubtarget &ST)
     : SparcGenInstrInfo(ST, RI, SP::ADJCALLSTACKDOWN, SP::ADJCALLSTACKUP),
-      RI(ST), Subtarget(ST) {}
+      Subtarget(ST) {}
 
 const TargetRegisterClass *SparcInstrInfo::getInlineAsmMemoryOperandRegClass(
     InlineAsm::ConstraintCode C) const {
@@ -471,6 +471,9 @@ void SparcInstrInfo::insertIndirectBranch(MachineBasicBlock &MBB,
       TRI.eliminateFrameIndex(std::prev(I), 0, 1, RS);
     }
   }
+
+  assert(MF->getRegInfo().getNumVirtRegs() == 0 &&
+         "Emergency spill slot out of immediate range");
 }
 
 unsigned SparcInstrInfo::removeBranch(MachineBasicBlock &MBB,

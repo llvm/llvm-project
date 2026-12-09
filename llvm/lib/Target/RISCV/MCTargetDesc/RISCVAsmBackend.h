@@ -57,14 +57,13 @@ public:
                                     const MCValue &, uint64_t,
                                     bool) const override;
 
-  std::optional<MCFixupKind> getFixupKind(StringRef Name) const override;
-
   MCFixupKindInfo getFixupKindInfo(MCFixupKind Kind) const override;
 
   bool mayNeedRelaxation(unsigned Opcode, ArrayRef<MCOperand> Operands,
                          const MCSubtargetInfo &STI) const override;
   void relaxInstruction(MCInst &Inst,
                         const MCSubtargetInfo &STI) const override;
+  void relaxInstruction(MCFragment &F) const override;
 
   bool relaxAlign(MCFragment &F, unsigned &Size) override;
   bool relaxDwarfLineAddr(MCFragment &) const override;

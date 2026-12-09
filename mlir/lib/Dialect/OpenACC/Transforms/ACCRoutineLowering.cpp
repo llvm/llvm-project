@@ -154,7 +154,7 @@ buildRoutineBody(func::FuncOp deviceFunc, func::FuncOp hostFunc,
   rewriter.setInsertionPointAfter(parWidthVal.getDefiningOp());
   ComputeRegionOp computeRegion = buildComputeRegion(
       loc, {parWidthVal}, inputArgs, RoutineOp::getOperationName(),
-      hostFunc.getBody(), rewriter, mapping,
+      ParMapping::prescriptive, hostFunc.getBody(), rewriter, mapping,
       /*output=*/funcReturnVals, /*kernelFuncName=*/{},
       /*kernelModuleName=*/{}, /*stream=*/{}, sourceArgsToMap);
   if (!computeRegion)
