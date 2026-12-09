@@ -3627,7 +3627,9 @@ static bool isIntToBF16ExactViaF64(SDValue Op, SelectionDAG &DAG) {
   SDValue Src = Op.getOperand(0);
   if (Src.getScalarValueSizeInBits() <= F32Precision)
     return false;
-  // The sign bit of a signed value is not part of the significand.
+  // Number of bits needed for the magnitude. For signed values, drop the sign
+  // bit. This undercounts by one only for the minimum signed value of the
+  // range, which is a power of two and therefore exact in any format.
   unsigned Bits = Op.getOpcode() == ISD::SINT_TO_FP
                       ? DAG.ComputeMaxSignificantBits(Src) - 1
                       : DAG.computeKnownBits(Src).countMaxActiveBits();
