@@ -35,6 +35,7 @@
 #include <__memory/destroy.h>
 #include <__memory/uninitialized_algorithms.h>
 #include <__memory/unique_ptr.h>
+#include <__new/global_new_delete.h>
 #include <__new/nothrow_t.h>
 #include <__numeric/reduce.h>
 #include <__optional/comparison.h>
@@ -230,7 +231,7 @@ __partition(_Iterator __first,
 // Splits the input iterator range into a finite set of partitions, such that every iterator sub-range can be queried in
 // a O(1) time later.
 // This function works like __partition, but has two differences:
-// - It only partitions the input range into n^k chunks, e.g. into 4, 16, 64, 256 etc.
+// - It only partitions the input range into 4^k chunks, e.g. into 4, 16, 64, 256 etc.
 // - It support only random-access iterators.
 template <class _Iterator>
 __partitioning_result<_Iterator>
@@ -746,8 +747,10 @@ _OutputIterator __uninitialized_merge__move(
 template <class _RandomAccessIterator, class _Comp, class _LeafSort>
 optional<__empty>
 __stable_sort_pow4(_RandomAccessIterator __first, _RandomAccessIterator __last, _Comp __comp, _LeafSort __leaf_sort) {
+  using _Value      = __iterator_value_type<_RandomAccessIterator>;
   const auto __size = __last - __first;
 
+  // Partition the input into 4^k partitions.
   auto __partition_res = __statpart::__partition_pow4(__first, __last, __min_sort_partition_size);
   if (!__partition_res.__value_) {
     if (__partition_res.__status_ == __partitioning_status::__bad_alloc)
@@ -765,9 +768,8 @@ __stable_sort_pow4(_RandomAccessIterator __first, _RandomAccessIterator __last, 
       (__partitions_count & (__partitions_count - 1)) == 0, "__stable_sort_pow4 needs 2^k partitions");
   _LIBCPP_ASSERT_INTERNAL(std::__bit_log2(__partitions_count) % 2 == 0, "__stable_sort_pow4 needs 4^k partitions");
 
+  // How many merge movements needs to be performed, e.g. 4->2->1=2 or 16->8->4->2->1=4 etc.
   size_t __merge_levels = std::__bit_log2(__partitions_count);
-
-  using _Value = __iterator_value_type<_RandomAccessIterator>;
 
   auto __destroy = [__size](_Value* __ptr) {
     std::destroy_n(__ptr, __size);
@@ -778,73 +780,84 @@ __stable_sort_pow4(_RandomAccessIterator __first, _RandomAccessIterator __last, 
   unique_ptr<_Value[], decltype(__destroy)> __buffer(std::allocator<_Value>().allocate(__size), __destroy);
   // TODO: check for allocation failure
 
+  // The implementation use handover flags to process the entire sorting in a single `__for_each_index` call.
+  // Workers processing each partition return only in case they handed over the merging of adjacent partitions to a
+  // sibling worker.
   // The total number of merge spans to process is `N*2 - 1`, but we need flags only starting from level 1,
   // hence allocate space for N-1 flags.
+  // Example visualization of handover flags for 16 partitions, i.e. 16-1=15 flags and 4 levels:
+  // level 1: 00 01 02 03 04 05 06 07
+  // level 2: 08    09    10    11
+  // level 3: 12          13
+  // level 4: 14
+  // TODO: this buffer is tiny, almost centainly less than 512b. Consider placing it on stack, like pmr does?
   size_t __handover_flags_size = __partitions_count - 1;
-
-  // TODO: use __uninitialized_buffer
-  auto __destroy2 = [__handover_flags_size](std::atomic_flag* __ptr) {
-    std::destroy_n(__ptr, __handover_flags_size);
-    std::allocator<std::atomic_flag>().deallocate(__ptr, __handover_flags_size);
-  };
-  unique_ptr<std::atomic_flag[], decltype(__destroy2)> __handover_flags(
-      std::allocator<std::atomic_flag>().allocate(__handover_flags_size), __destroy2);
-  // TODO: check for allocation failure
-  for (size_t __i = 0; __i != __handover_flags_size; ++__i) {
-    std::__construct_at(__handover_flags.get() + __i);
+  unique_ptr<atomic_flag[]> __handover_flags(new (nothrow) atomic_flag[__handover_flags_size]);
+  if (!__handover_flags)
+    return nullopt; // Unable to allocate memory for the handover flags.
 #  if _LIBCPP_STD_VER < 20
-    __handover_flags.get()[__i].clear(std::memory_order_relaxed);
+  for (size_t __i = 0; __i != __handover_flags_size; ++__i)
+    __handover_flags[__i].clear(std::memory_order_relaxed);
 #  endif
-  }
 
   __statpart::__for_each_index(__partitions_count, [&](size_t __initial_partition_index) {
     // 1st - sort the initial partition in the original range
     auto __initial_partition = __partitions.__partition(__initial_partition_index);
     __leaf_sort(__initial_partition.__first, __initial_partition.__last, __comp);
 
-    size_t __level            = 1;
-    size_t __level_width      = __partitions_count / 2;
-    size_t __level_index      = __initial_partition_index / 2;
+    // Initialize the position of this worker within the handover flags array.
+    size_t __level            = 1;                             // Level to merge into
+    size_t __level_width      = __partitions_count / 2;        // Number of partitions on this level
+    size_t __level_index      = __initial_partition_index / 2; // Index of this partition in this level
     std::atomic_flag* __flags = __handover_flags.get();
 
-    if (__flags[__level_index].test_and_set(std::memory_order_acq_rel) == false)
-      return; // let the sibling to do the work
+    // Try to hand over the merging into this level to our sibling worker.
+    if (!__flags[__level_index].test_and_set(std::memory_order_acq_rel)) {
+      return; // Successfully delegated the work to the sibling, this worker can return.
+    }
+    // This worker has been late to hand over the merging and has to continue working.
 
-    { // The first merge is special: the target buffer is uninitialized
-      size_t __sibling_index   = __initial_partition_index ^ size_t(1);
-      auto __sibling_partition = __partitions.__partition(__sibling_index);
-      if (__sibling_index & 1) {
-        __statpart::__uninitialized_merge__move(
-            __initial_partition.__first,
-            __sibling_partition.__first,
-            __sibling_partition.__last,
-            __buffer.get() + (__initial_partition.__first - __first),
-            __comp);
-      } else {
-        __statpart::__uninitialized_merge__move(
-            __sibling_partition.__first,
-            __initial_partition.__first,
-            __initial_partition.__last,
-            __buffer.get() + (__sibling_partition.__first - __first),
-            __comp);
-      }
+    // The first merge is special: the target buffer is uninitialized
+    size_t __initial_sibling_index   = __initial_partition_index ^ size_t(1);
+    auto __initial_sibling_partition = __partitions.__partition(__initial_sibling_index);
+    if (__initial_sibling_index & 1) { // The sibling is on the right side from this partition
+      __statpart::__uninitialized_merge__move(
+          __initial_partition.__first,
+          __initial_sibling_partition.__first,
+          __initial_sibling_partition.__last,
+          __buffer.get() + (__initial_partition.__first - __first),
+          __comp);
+    } else { // The sibling is on the left side from this partition
+      __statpart::__uninitialized_merge__move(
+          __initial_sibling_partition.__first,
+          __initial_partition.__first,
+          __initial_partition.__last,
+          __buffer.get() + (__initial_sibling_partition.__first - __first),
+          __comp);
     }
 
     do {
+      // Move to the next merge level.
       __flags       = __flags + __level_width;
       __level       = __level + 1;
       __level_width = __level_width / 2;
       __level_index = __level_index / 2;
-      if (__flags[__level_index].test_and_set(std::memory_order_acq_rel) == false)
-        return; // let the sibling to do the work
 
+      // Try to hand over the merging into this level to our sibling worker.
+      if (!__flags[__level_index].test_and_set(std::memory_order_acq_rel)) {
+        return; // Successfully delegated the work to the sibling, this worker can return.
+      }
+      // This worker has been late to hand over the merging and has to continue working.
+
+      // Locate the range of the two adjacent partitions to merge together.
       auto __begin = __partitions.__partition(__level_index * (size_t(1) << __level));
       auto __mid   = __partitions.__partition(__level_index * (size_t(1) << __level) + (size_t(1) << (__level - 1)));
       auto __end   = __partitions.__partition((__level_index + 1) * (size_t(1) << __level) - 1);
 
       if (__level & 1) {
-        // Original range -> temp buffer
+        // Merging from the original range into the temp buffer.
         if (__comp(*__mid.__first, *(__mid.__first - 1))) {
+          // The two ranges must be merged element-by-element.
           std::merge(std::make_move_iterator(__begin.__first),
                      std::make_move_iterator(__mid.__first),
                      std::make_move_iterator(__mid.__first),
@@ -852,12 +865,14 @@ __stable_sort_pow4(_RandomAccessIterator __first, _RandomAccessIterator __last, 
                      __buffer.get() + (__begin.__first - __first),
                      __comp);
         } else {
+          // The elements in the two range already happen to be sorted, movem them as-is.
           std::move(__begin.__first, __mid.__first, __buffer.get() + (__begin.__first - __first));
           std::move(__mid.__first, __end.__last, __buffer.get() + (__mid.__first - __first));
         }
       } else {
-        // Temp buffer -> original range
+        // Merging from the temp buffer into the original range.
         if (__comp(*(__buffer.get() + (__mid.__first - __first)), *(__buffer.get() + (__mid.__first - __first) - 1))) {
+          // The two ranges must be merged element-by-element.
           std::merge(std::make_move_iterator(__buffer.get() + (__begin.__first - __first)),
                      std::make_move_iterator(__buffer.get() + (__mid.__first - __first)),
                      std::make_move_iterator(__buffer.get() + (__mid.__first - __first)),
@@ -865,6 +880,7 @@ __stable_sort_pow4(_RandomAccessIterator __first, _RandomAccessIterator __last, 
                      __begin.__first,
                      __comp);
         } else {
+          // The elements in the two range already happen to be sorted, movem them as-is.
           std::move(__buffer.get() + (__begin.__first - __first),
                     __buffer.get() + (__mid.__first - __first),
                     __begin.__first);
@@ -872,7 +888,7 @@ __stable_sort_pow4(_RandomAccessIterator __first, _RandomAccessIterator __last, 
               __buffer.get() + (__mid.__first - __first), __buffer.get() + (__end.__last - __first), __mid.__first);
         }
       }
-    } while (__level < __merge_levels);
+    } while (__level < __merge_levels); // Continue until all merges are complete.
   });
 
   return __empty{};
