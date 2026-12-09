@@ -613,6 +613,7 @@ namespace clang {
     // FIXME: CapturedStmt
     ExpectedStmt VisitCXXCatchStmt(CXXCatchStmt *S);
     ExpectedStmt VisitCXXTryStmt(CXXTryStmt *S);
+    ExpectedStmt VisitUnsafeStmt(UnsafeStmt *S);
     ExpectedStmt VisitCXXForRangeStmt(CXXForRangeStmt *S);
     ExpectedStmt VisitCXXExpansionStmtPattern(CXXExpansionStmtPattern *S);
     ExpectedStmt
@@ -7191,6 +7192,22 @@ ExpectedStmt ASTNodeImporter::VisitCompoundStmt(CompoundStmt *S) {
       S->hasStoredFPFeatures() ? S->getStoredFPFeatures() : FPOptionsOverride();
   return CompoundStmt::Create(Importer.getToContext(), ToStmts, FPO,
                               *ToLBracLocOrErr, *ToRBracLocOrErr);
+}
+
+ExpectedStmt ASTNodeImporter::VisitUnsafeStmt(UnsafeStmt *S) {
+  SmallVector<Stmt *, 8> ToStmts(S->size());
+  if (Error Err = ImportContainerChecked(S->body(), ToStmts))
+    return std::move(Err);
+
+  Error Err = Error::success();
+  auto ToUnsafeLoc = importChecked(Err, S->getUnsafeLoc());
+  auto ToLBraceLoc = importChecked(Err, S->getLBraceLoc());
+  auto ToRBraceLoc = importChecked(Err, S->getRBraceLoc());
+  if (Err)
+    return std::move(Err);
+
+  return UnsafeStmt::Create(Importer.getToContext(), ToUnsafeLoc, ToLBraceLoc,
+                            ToStmts, ToRBraceLoc);
 }
 
 ExpectedStmt ASTNodeImporter::VisitCaseStmt(CaseStmt *S) {

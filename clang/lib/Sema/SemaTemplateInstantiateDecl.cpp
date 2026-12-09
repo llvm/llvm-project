@@ -7022,6 +7022,9 @@ Sema::InstantiateMemInitializers(CXXConstructorDecl *New,
           break;
         }
 
+        // Safe C++: keep an 'unsafe' mem-initializer unsafe.
+        if (Context.isSafeCxxUnsafeOperand(Init->getInit()))
+          Context.setSafeCxxUnsafeOperand(NewInit.get()->getInit());
         NewInits.push_back(NewInit.get());
       }
 
@@ -7087,6 +7090,9 @@ Sema::InstantiateMemInitializers(CXXConstructorDecl *New,
       AnyErrors = true;
       New->setInvalidDecl();
     } else {
+      // Safe C++: keep an 'unsafe' mem-initializer unsafe.
+      if (Context.isSafeCxxUnsafeOperand(Init->getInit()))
+        Context.setSafeCxxUnsafeOperand(NewInit.get()->getInit());
       NewInits.push_back(NewInit.get());
     }
   }

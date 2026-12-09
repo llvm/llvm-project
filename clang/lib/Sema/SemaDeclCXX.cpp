@@ -2336,6 +2336,11 @@ CheckConstexprFunctionStmt(Sema &SemaRef, const FunctionDecl *Dcl, Stmt *S,
       Cxx1yLoc = S->getBeginLoc();
     return CheckChildren();
 
+  case Stmt::UnsafeStmtClass:
+    // A Safe C++ unsafe block adds no scope; its statements are checked as if
+    // they appeared directly in the enclosing block.
+    return CheckChildren();
+
   case Stmt::IfStmtClass: {
     // C++1y allows if-statements.
     if (!Cxx1yLoc.isValid())

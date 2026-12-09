@@ -46,6 +46,28 @@ CXXTryStmt::CXXTryStmt(SourceLocation tryLoc, CompoundStmt *tryBlock,
   llvm::copy(handlers, Stmts + 1);
 }
 
+UnsafeStmt::UnsafeStmt(SourceLocation UnsafeLoc, SourceLocation LBraceLoc,
+                       ArrayRef<Stmt *> Stmts, SourceLocation RBraceLoc)
+    : Stmt(UnsafeStmtClass), UnsafeLoc(UnsafeLoc), LBraceLoc(LBraceLoc),
+      RBraceLoc(RBraceLoc), NumStmts(Stmts.size()) {
+  llvm::copy(Stmts, getTrailingObjects());
+}
+
+UnsafeStmt *UnsafeStmt::Create(const ASTContext &C, SourceLocation UnsafeLoc,
+                               SourceLocation LBraceLoc,
+                               ArrayRef<Stmt *> Stmts,
+                               SourceLocation RBraceLoc) {
+  void *Mem = C.Allocate(totalSizeToAlloc<Stmt *>(Stmts.size()),
+                         alignof(UnsafeStmt));
+  return new (Mem) UnsafeStmt(UnsafeLoc, LBraceLoc, Stmts, RBraceLoc);
+}
+
+UnsafeStmt *UnsafeStmt::CreateEmpty(const ASTContext &C, unsigned NumStmts) {
+  void *Mem =
+      C.Allocate(totalSizeToAlloc<Stmt *>(NumStmts), alignof(UnsafeStmt));
+  return new (Mem) UnsafeStmt(EmptyShell(), NumStmts);
+}
+
 CXXForRangeStmt::CXXForRangeStmt(Stmt *Init, DeclStmt *Range,
                                  DeclStmt *BeginStmt, DeclStmt *EndStmt,
                                  Expr *Cond, Expr *Inc, DeclStmt *LoopVar,

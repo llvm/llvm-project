@@ -1386,6 +1386,18 @@ public:
                                        IsStmtExpr);
   }
 
+  /// Build a new Safe C++ unsafe-block.
+  ///
+  /// By default, performs semantic analysis to build the new statement.
+  /// Subclasses may override this routine to provide different behavior.
+  StmtResult RebuildUnsafeStmt(SourceLocation UnsafeLoc,
+                               SourceLocation LBraceLoc,
+                               MultiStmtArg Statements,
+                               SourceLocation RBraceLoc) {
+    return getSema().ActOnUnsafeStmt(UnsafeLoc, LBraceLoc, Statements,
+                                     RBraceLoc);
+  }
+
   /// Build a new case statement.
   ///
   /// By default, performs semantic analysis to build the new statement.
@@ -4741,6 +4753,9 @@ Sema::ConditionResult TreeTransform<Derived>::TransformCondition(
       /*ExprContext=*/Sema::ExpressionEvaluationContextRecord::EK_Other,
       /*ShouldEnter=*/Kind == Sema::ConditionKind::ConstexprIf);
 
+  // Safe C++: a condition written after 'unsafe' stays unsafe.
+  bool IsUnsafe = getSema().isUnsafeCondition(Var, Expr);
+
   if (Var) {
     VarDecl *ConditionVar = cast_or_null<VarDecl>(
         getDerived().TransformDefinition(Var->getLocation(), Var));
@@ -4748,7 +4763,11 @@ Sema::ConditionResult TreeTransform<Derived>::TransformCondition(
     if (!ConditionVar)
       return Sema::ConditionError();
 
-    return getSema().ActOnConditionVariable(ConditionVar, Loc, Kind);
+    Sema::ConditionResult Result =
+        getSema().ActOnConditionVariable(ConditionVar, Loc, Kind);
+    if (IsUnsafe)
+      getSema().markUnsafeCondition(Result);
+    return Result;
   }
 
   if (Expr) {
@@ -4757,8 +4776,11 @@ Sema::ConditionResult TreeTransform<Derived>::TransformCondition(
     if (CondExpr.isInvalid())
       return Sema::ConditionError();
 
-    return getSema().ActOnCondition(nullptr, Loc, CondExpr.get(), Kind,
-                                    /*MissingOK=*/true);
+    Sema::ConditionResult Result = getSema().ActOnCondition(
+        nullptr, Loc, CondExpr.get(), Kind, /*MissingOK=*/true);
+    if (IsUnsafe)
+      getSema().markUnsafeCondition(Result);
+    return Result;
   }
 
   return Sema::ConditionResult();
@@ -9552,6 +9574,27 @@ StmtResult TreeTransform<Derived>::TransformCXXTryStmt(CXXTryStmt *S) {
 
   return getDerived().RebuildCXXTryStmt(S->getTryLoc(), TryBlock.get(),
                                         Handlers);
+}
+
+template <typename Derived>
+StmtResult TreeTransform<Derived>::TransformUnsafeStmt(UnsafeStmt *S) {
+  // The unsafe-block does not open a scope, so its statements are
+  // transformed in the enclosing compound scope.
+  bool SubStmtChanged = false;
+  SmallVector<Stmt *, 8> Statements;
+  for (Stmt *B : S->body()) {
+    StmtResult Result = getDerived().TransformStmt(B);
+    if (Result.isInvalid())
+      return StmtError();
+    SubStmtChanged = SubStmtChanged || Result.get() != B;
+    Statements.push_back(Result.get());
+  }
+
+  if (!getDerived().AlwaysRebuild() && !SubStmtChanged)
+    return S;
+
+  return getDerived().RebuildUnsafeStmt(S->getUnsafeLoc(), S->getLBraceLoc(),
+                                        Statements, S->getRBraceLoc());
 }
 
 template<typename Derived>

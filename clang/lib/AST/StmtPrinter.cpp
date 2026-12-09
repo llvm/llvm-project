@@ -277,6 +277,13 @@ void StmtPrinter::VisitCompoundStmt(CompoundStmt *Node) {
   OS << "" << NL;
 }
 
+void StmtPrinter::VisitUnsafeStmt(UnsafeStmt *Node) {
+  Indent() << "unsafe {" << NL;
+  for (Stmt *Sub : Node->body())
+    PrintStmt(Sub);
+  Indent() << "}" << NL;
+}
+
 void StmtPrinter::VisitCaseStmt(CaseStmt *Node) {
   Indent(-1) << "case ";
   PrintExpr(Node->getLHS());

@@ -6905,6 +6905,12 @@ template <class Emitter> bool Compiler<Emitter>::visitStmt(const Stmt *S) {
     return this->emitInvalid(S);
   case Stmt::LabelStmtClass:
     return this->visitStmt(cast<LabelStmt>(S)->getSubStmt());
+  case Stmt::UnsafeStmtClass:
+    // An unsafe-block does not open a scope.
+    for (const Stmt *Sub : cast<UnsafeStmt>(S)->body())
+      if (!this->visitStmt(Sub))
+        return false;
+    return true;
   case Stmt::CXXExpansionStmtInstantiationClass:
     return this->visitCXXExpansionStmtInstantiation(
         cast<CXXExpansionStmtInstantiation>(S));

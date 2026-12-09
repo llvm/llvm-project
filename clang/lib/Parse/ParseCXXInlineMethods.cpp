@@ -1024,6 +1024,14 @@ bool Parser::ConsumeAndStoreFunctionPrologue(CachedTokens &Toks) {
   bool MightBeTemplateArgument = false;
 
   while (true) {
+    // Safe C++: a mem-initializer may be prefixed with 'unsafe'.
+    if (isSafeCxxKeyword(Tok, Ident_unsafe) &&
+        NextToken().isOneOf(tok::identifier, tok::coloncolon,
+                            tok::kw_decltype)) {
+      Toks.push_back(Tok);
+      ConsumeToken();
+    }
+
     // Skip over the mem-initializer-id, if possible.
     if (Tok.is(tok::kw_decltype)) {
       Toks.push_back(Tok);

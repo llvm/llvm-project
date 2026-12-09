@@ -3891,6 +3891,18 @@ void Parser::ParseConstructorInitializer(Decl *ConstructorDecl) {
 }
 
 MemInitResult Parser::ParseMemInitializer(Decl *ConstructorDecl) {
+  // Safe C++: 'unsafe' before a mem-initializer allows unsafe operations in
+  // it. A member or base named 'unsafe' is followed by '(' or '{' instead.
+  if (isSafeCxxKeyword(Tok, Ident_unsafe) &&
+      NextToken().isOneOf(tok::identifier, tok::coloncolon,
+                          tok::kw_decltype)) {
+    ConsumeToken();
+    MemInitResult Init = ParseMemInitializer(ConstructorDecl);
+    if (Init.isUsable())
+      Actions.markUnsafeMemInitializer(Init.get());
+    return Init;
+  }
+
   // parse '::'[opt] nested-name-specifier[opt]
   CXXScopeSpec SS;
   if (ParseOptionalCXXScopeSpecifier(SS, /*ObjectType=*/nullptr,

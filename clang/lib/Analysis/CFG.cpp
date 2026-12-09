@@ -590,6 +590,7 @@ private:
   CFGBlock *VisitCaseStmt(CaseStmt *C);
   CFGBlock *VisitChooseExpr(ChooseExpr *C, AddStmtChoice asc);
   CFGBlock *VisitCompoundStmt(CompoundStmt *C, bool ExternallyDestructed);
+  CFGBlock *VisitUnsafeStmt(UnsafeStmt *U);
   CFGBlock *VisitConditionalOperator(AbstractConditionalOperator *C,
                                      AddStmtChoice asc);
   CFGBlock *VisitContinueStmt(ContinueStmt *C);
@@ -2185,13 +2186,26 @@ void CFGBuilder::addLocalScopeForStmt(Stmt *S) {
 
   LocalScope *Scope = nullptr;
 
-  // For compound statement we will be creating explicit scope.
-  if (CompoundStmt *CS = dyn_cast<CompoundStmt>(S)) {
-    for (auto *BI : CS->body()) {
+  // A Safe C++ unsafe-block does not open a scope, so its declarations
+  // belong to the scope that contains it.
+  auto AddDeclsInBody = [&](auto &Self, ArrayRef<Stmt *> Body) -> void {
+    for (Stmt *BI : Body) {
       Stmt *SI = BI->stripLabelLikeStatements();
-      if (DeclStmt *DS = dyn_cast<DeclStmt>(SI))
+      if (auto *US = dyn_cast<UnsafeStmt>(SI))
+        Self(Self, US->body());
+      else if (DeclStmt *DS = dyn_cast<DeclStmt>(SI))
         Scope = addLocalScopeForDeclStmt(DS, Scope);
     }
+  };
+
+  // For compound statement we will be creating explicit scope.
+  if (CompoundStmt *CS = dyn_cast<CompoundStmt>(S)) {
+    AddDeclsInBody(AddDeclsInBody, ArrayRef(CS->body_begin(), CS->size()));
+    return;
+  }
+
+  if (auto *US = dyn_cast<UnsafeStmt>(S->stripLabelLikeStatements())) {
+    AddDeclsInBody(AddDeclsInBody, US->body());
     return;
   }
 
@@ -2360,6 +2374,9 @@ CFGBlock *CFGBuilder::Visit(Stmt * S, AddStmtChoice asc,
 
     case Stmt::CompoundStmtClass:
       return VisitCompoundStmt(cast<CompoundStmt>(S), ExternallyDestructed);
+
+    case Stmt::UnsafeStmtClass:
+      return VisitUnsafeStmt(cast<UnsafeStmt>(S));
 
     case Stmt::ConditionalOperatorClass:
       return VisitConditionalOperator(cast<ConditionalOperator>(S), asc);
@@ -2996,6 +3013,19 @@ CFGBlock *CFGBuilder::VisitCompoundStmt(CompoundStmt *C,
     ExternallyDestructed = false;
   }
 
+  return LastBlock;
+}
+
+CFGBlock *CFGBuilder::VisitUnsafeStmt(UnsafeStmt *U) {
+  // An unsafe-block does not open a scope; addLocalScopeForStmt has already
+  // added its declarations to the enclosing scope.
+  CFGBlock *LastBlock = Block;
+  for (Stmt *S : llvm::reverse(U->body())) {
+    if (CFGBlock *NewBlock = Visit(S, AddStmtChoice::AlwaysAdd))
+      LastBlock = NewBlock;
+    if (badCFG)
+      return nullptr;
+  }
   return LastBlock;
 }
 

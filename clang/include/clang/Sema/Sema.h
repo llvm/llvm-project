@@ -8917,6 +8917,20 @@ public:
   /// condition is invalid.
   Expr *ActOnSafeSpecifierCondition(Expr *Cond, bool &IsSafe);
 
+  /// Safe C++: 'unsafe' '{' statement-seq? '}'. The statements were parsed
+  /// in the enclosing scope.
+  StmtResult ActOnUnsafeStmt(SourceLocation UnsafeLoc,
+                             SourceLocation LBraceLoc, ArrayRef<Stmt *> Stmts,
+                             SourceLocation RBraceLoc);
+
+  /// Safe C++: record that a condition was written after 'unsafe'. For a
+  /// condition variable its initializer is recorded.
+  void markUnsafeCondition(const ConditionResult &Cond);
+  bool isUnsafeCondition(const VarDecl *CondVar, const Expr *CondExpr) const;
+
+  /// Safe C++: record that a mem-initializer was written after 'unsafe'.
+  void markUnsafeMemInitializer(CXXCtorInitializer *Init);
+
   ExprResult ActOnStartCXXMemberReference(Scope *S, Expr *Base,
                                           SourceLocation OpLoc,
                                           tok::TokenKind OpKind,

@@ -1452,6 +1452,7 @@ CanThrowResult Sema::canThrow(const Stmt *S) {
   case Stmt::CapturedStmtClass:
   case Stmt::CaseStmtClass:
   case Stmt::CompoundStmtClass:
+  case Stmt::UnsafeStmtClass:
   case Stmt::ContinueStmtClass:
   case Stmt::CoreturnStmtClass:
   case Stmt::CoroutineBodyStmtClass:

@@ -361,6 +361,7 @@ CXCursor cxcursor::MakeCXCursor(const Stmt *S, const Decl *Parent,
                         TU, RegionOfInterest);
 
   case Stmt::CompoundStmtClass:
+  case Stmt::UnsafeStmtClass:
     K = CXCursor_CompoundStmt;
     break;
 

@@ -126,6 +126,60 @@ public:
   }
 };
 
+/// A Safe C++ unsafe-block: 'unsafe' '{' statement-seq? '}'.
+///
+/// Operations that are not allowed in a safe context are allowed inside it.
+/// Unlike a compound statement it does not open a scope: names declared in
+/// it are visible after it, and objects declared in it live until the end of
+/// the enclosing block.
+class UnsafeStmt final : public Stmt,
+                         private llvm::TrailingObjects<UnsafeStmt, Stmt *> {
+  friend TrailingObjects;
+  friend class ASTStmtReader;
+
+  SourceLocation UnsafeLoc;
+  SourceLocation LBraceLoc;
+  SourceLocation RBraceLoc;
+  unsigned NumStmts;
+
+  UnsafeStmt(SourceLocation UnsafeLoc, SourceLocation LBraceLoc,
+             ArrayRef<Stmt *> Stmts, SourceLocation RBraceLoc);
+  UnsafeStmt(EmptyShell Empty, unsigned NumStmts)
+      : Stmt(UnsafeStmtClass, Empty), NumStmts(NumStmts) {}
+
+public:
+  static UnsafeStmt *Create(const ASTContext &C, SourceLocation UnsafeLoc,
+                            SourceLocation LBraceLoc, ArrayRef<Stmt *> Stmts,
+                            SourceLocation RBraceLoc);
+
+  static UnsafeStmt *CreateEmpty(const ASTContext &C, unsigned NumStmts);
+
+  SourceLocation getUnsafeLoc() const { return UnsafeLoc; }
+  SourceLocation getLBraceLoc() const { return LBraceLoc; }
+  SourceLocation getRBraceLoc() const { return RBraceLoc; }
+  SourceLocation getBeginLoc() const LLVM_READONLY { return UnsafeLoc; }
+  SourceLocation getEndLoc() const LLVM_READONLY { return RBraceLoc; }
+
+  unsigned size() const { return NumStmts; }
+  bool body_empty() const { return NumStmts == 0; }
+
+  ArrayRef<Stmt *> body() const { return {getTrailingObjects(), NumStmts}; }
+  MutableArrayRef<Stmt *> body() { return {getTrailingObjects(), NumStmts}; }
+
+  static bool classof(const Stmt *T) {
+    return T->getStmtClass() == UnsafeStmtClass;
+  }
+
+  child_range children() {
+    return child_range(getTrailingObjects(), getTrailingObjects() + NumStmts);
+  }
+
+  const_child_range children() const {
+    return const_child_range(getTrailingObjects(),
+                             getTrailingObjects() + NumStmts);
+  }
+};
+
 /// CXXForRangeStmt - This represents C++0x [stmt.ranged]'s ranged for
 /// statement, represented as 'for (range-declarator : range-expression)'
 /// or 'for (init-statement range-declarator : range-expression)'.

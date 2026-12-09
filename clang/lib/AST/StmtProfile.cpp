@@ -365,6 +365,8 @@ void StmtProfiler::VisitCXXTryStmt(const CXXTryStmt *S) {
   VisitStmt(S);
 }
 
+void StmtProfiler::VisitUnsafeStmt(const UnsafeStmt *S) { VisitStmt(S); }
+
 void StmtProfiler::VisitCXXForRangeStmt(const CXXForRangeStmt *S) {
   VisitStmt(S);
 }

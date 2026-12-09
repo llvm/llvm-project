@@ -6019,6 +6019,7 @@ static EvalStmtResult EvaluateStmt(StmtResult &Result, EvalInfo &Info,
       // FIXME: Precompute which substatement of a compound statement we
       // would jump to, and go straight there rather than performing a
       // linear scan each time.
+    case Stmt::UnsafeStmtClass:
     case Stmt::LabelStmtClass:
     case Stmt::AttributedStmtClass:
     case Stmt::DoStmtClass:
@@ -6217,6 +6218,19 @@ static EvalStmtResult EvaluateStmt(StmtResult &Result, EvalInfo &Info,
     if (Case)
       return ESR_CaseNotFound;
     return Scope.destroy() ? ESR_Succeeded : ESR_Failed;
+  }
+
+  case Stmt::UnsafeStmtClass: {
+    // An unsafe-block does not open a scope: objects declared in it are
+    // destroyed with the enclosing block.
+    for (const Stmt *BI : cast<UnsafeStmt>(S)->body()) {
+      EvalStmtResult ESR = EvaluateStmt(Result, Info, BI, Case);
+      if (ESR == ESR_Succeeded)
+        Case = nullptr;
+      else if (ESR != ESR_CaseNotFound)
+        return ESR;
+    }
+    return Case ? ESR_CaseNotFound : ESR_Succeeded;
   }
 
   case Stmt::IfStmtClass: {

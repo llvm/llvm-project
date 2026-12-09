@@ -117,6 +117,7 @@ void CodeGenFunction::EmitStmt(const Stmt *S, ArrayRef<const Attr *> Attrs) {
   case Stmt::DeferStmtClass:
   case Stmt::SEHLeaveStmtClass:
   case Stmt::SYCLKernelCallStmtClass:
+  case Stmt::UnsafeStmtClass:
     llvm_unreachable("should have emitted these statements as simple");
 
 #define STMT(Type, Base)
@@ -565,6 +566,12 @@ bool CodeGenFunction::EmitSimpleStmt(const Stmt *S,
     break;
   case Stmt::SYCLKernelCallStmtClass:
     EmitSYCLKernelCallStmt(cast<SYCLKernelCallStmt>(*S));
+    break;
+  case Stmt::UnsafeStmtClass:
+    // An unsafe-block does not open a scope, so its objects are cleaned up
+    // with the enclosing block.
+    for (const Stmt *Sub : cast<UnsafeStmt>(S)->body())
+      EmitStmt(Sub);
     break;
   }
   return true;

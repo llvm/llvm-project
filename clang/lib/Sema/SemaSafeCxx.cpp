@@ -241,6 +241,35 @@ ExprResult Sema::ActOnSafeExpr(SourceLocation KeyLoc, SourceLocation,
   return BuildCXXSafeExpr(KeyLoc, Operand, RParen);
 }
 
+StmtResult Sema::ActOnUnsafeStmt(SourceLocation UnsafeLoc,
+                                 SourceLocation LBraceLoc,
+                                 ArrayRef<Stmt *> Stmts,
+                                 SourceLocation RBraceLoc) {
+  return UnsafeStmt::Create(Context, UnsafeLoc, LBraceLoc, Stmts, RBraceLoc);
+}
+
+void Sema::markUnsafeCondition(const ConditionResult &Cond) {
+  if (Cond.isInvalid())
+    return;
+  auto [CondVar, CondExpr] = Cond.get();
+  if (CondVar)
+    Context.setSafeCxxUnsafeOperand(CondVar->getInit());
+  else
+    Context.setSafeCxxUnsafeOperand(CondExpr);
+}
+
+bool Sema::isUnsafeCondition(const VarDecl *CondVar,
+                             const Expr *CondExpr) const {
+  if (CondVar)
+    return Context.isSafeCxxUnsafeOperand(CondVar->getInit());
+  return Context.isSafeCxxUnsafeOperand(CondExpr);
+}
+
+void Sema::markUnsafeMemInitializer(CXXCtorInitializer *Init) {
+  if (Init)
+    Context.setSafeCxxUnsafeOperand(Init->getInit());
+}
+
 Expr *Sema::ActOnSafeSpecifierCondition(Expr *Cond, bool &IsSafe) {
   IsSafe = false;
   if (Cond->isTypeDependent() || Cond->containsUnexpandedParameterPack())

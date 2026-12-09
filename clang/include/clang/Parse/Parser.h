@@ -7555,6 +7555,11 @@ public:
   StmtResult ParseCompoundStatementBody(bool isStmtExpr = false,
                                         bool *StmtExprHasResult = nullptr);
 
+  /// Parse a Safe C++ unsafe-block, 'unsafe' '{' statement-seq? '}'. The
+  /// current token is 'unsafe' and the next is '{'. The block does not open
+  /// a scope.
+  StmtResult ParseUnsafeBlock();
+
   /// ParseParenExprOrCondition:
   /// \verbatim
   /// [C  ]     '(' expression ')'

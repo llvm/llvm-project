@@ -234,6 +234,7 @@ mlir::LogicalResult CIRGenFunction::emitStmt(const Stmt *s,
   case Stmt::ContinueStmtClass:
   case Stmt::DeclStmtClass:
   case Stmt::ReturnStmtClass:
+  case Stmt::UnsafeStmtClass:
     llvm_unreachable("should have emitted these statements as simple");
 
 #define STMT(Type, Base)
@@ -560,6 +561,12 @@ mlir::LogicalResult CIRGenFunction::emitSimpleStmt(const Stmt *s,
     return emitReturnStmt(cast<ReturnStmt>(*s));
   case Stmt::AttributedStmtClass:
     return emitAttributedStmt(cast<AttributedStmt>(*s));
+  case Stmt::UnsafeStmtClass:
+    // An unsafe-block does not open a scope.
+    for (const Stmt *sub : cast<UnsafeStmt>(*s).body())
+      if (emitStmt(sub, /*useCurrentScope=*/true).failed())
+        return mlir::failure();
+    break;
   }
 
   return mlir::success();

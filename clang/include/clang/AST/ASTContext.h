@@ -1465,6 +1465,19 @@ public:
   /// Functions whose device body should be replaced with a trap stub.
   llvm::SmallPtrSet<const FunctionDecl *, 4> CUDADeviceInvalidFuncs;
 
+  /// Safe C++: expressions written after an 'unsafe' token, such as an unsafe
+  /// condition or mem-initializer. Operations in them are allowed in a safe
+  /// context. Not serialized.
+  llvm::DenseSet<const Expr *> SafeCxxUnsafeOperands;
+
+  void setSafeCxxUnsafeOperand(const Expr *E) {
+    if (E)
+      SafeCxxUnsafeOperands.insert(E);
+  }
+  bool isSafeCxxUnsafeOperand(const Expr *E) const {
+    return E && SafeCxxUnsafeOperands.contains(E);
+  }
+
   /// Map of SYCL kernels indexed by the unique type used to name the kernel.
   /// Entries are not serialized but are recreated on deserialization of a
   /// sycl_kernel_entry_point attributed function declaration.

@@ -2595,6 +2595,7 @@ DEF_TRAVERSE_STMT(DeclStmt, {
 // iterating over the children.
 DEF_TRAVERSE_STMT(BreakStmt, {})
 DEF_TRAVERSE_STMT(CXXTryStmt, {})
+DEF_TRAVERSE_STMT(UnsafeStmt, {})
 DEF_TRAVERSE_STMT(CaseStmt, {})
 DEF_TRAVERSE_STMT(CompoundStmt, {})
 DEF_TRAVERSE_STMT(ContinueStmt, {})

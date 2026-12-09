@@ -1870,6 +1870,9 @@ enum StmtCode {
   /// A CXXExpansionPatternStmt.
   STMT_CXX_EXPANSION_PATTERN,
 
+  /// A Safe C++ UnsafeStmt record.
+  STMT_UNSAFE,
+
   /// A CXXExpansionInstantiationStmt.
   STMT_CXX_EXPANSION_INSTANTIATION,
 

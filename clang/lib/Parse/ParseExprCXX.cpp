@@ -1908,6 +1908,15 @@ Sema::ConditionResult Parser::ParseCondition(StmtResult *InitStmt,
     return Sema::ConditionError();
   }
 
+  // Safe C++: 'unsafe' before a condition allows unsafe operations in it.
+  if (isSafeCxxKeyword(Tok, Ident_unsafe)) {
+    ConsumeToken();
+    Sema::ConditionResult Cond =
+        ParseCondition(InitStmt, Loc, CK, MissingOK, FRI, AfterInitStmt);
+    Actions.markUnsafeCondition(Cond);
+    return Cond;
+  }
+
   std::optional<ExtensionRAIIObject> ExtensionGuard;
   SourceLocation ExtLoc;
   if (Tok.is(tok::kw___extension__)) {

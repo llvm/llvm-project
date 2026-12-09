@@ -1794,6 +1794,17 @@ void ASTStmtWriter::VisitCXXTryStmt(CXXTryStmt *S) {
   Code = serialization::STMT_CXX_TRY;
 }
 
+void ASTStmtWriter::VisitUnsafeStmt(UnsafeStmt *S) {
+  VisitStmt(S);
+  Record.push_back(S->size());
+  Record.AddSourceLocation(S->getUnsafeLoc());
+  Record.AddSourceLocation(S->getLBraceLoc());
+  Record.AddSourceLocation(S->getRBraceLoc());
+  for (Stmt *Sub : S->body())
+    Record.AddStmt(Sub);
+  Code = serialization::STMT_UNSAFE;
+}
+
 void ASTStmtWriter::VisitCXXForRangeStmt(CXXForRangeStmt *S) {
   VisitStmt(S);
   Record.AddSourceLocation(S->getForLoc());

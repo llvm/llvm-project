@@ -1780,6 +1780,17 @@ void ASTStmtReader::VisitCXXTryStmt(CXXTryStmt *S) {
     S->getStmts()[i + 1] = Record.readSubStmt();
 }
 
+void ASTStmtReader::VisitUnsafeStmt(UnsafeStmt *S) {
+  VisitStmt(S);
+  assert(Record.peekInt() == S->size() && "NumStmtFields is wrong ?");
+  Record.skipInts(1);
+  S->UnsafeLoc = readSourceLocation();
+  S->LBraceLoc = readSourceLocation();
+  S->RBraceLoc = readSourceLocation();
+  for (Stmt *&Sub : S->body())
+    Sub = Record.readSubStmt();
+}
+
 void ASTStmtReader::VisitCXXForRangeStmt(CXXForRangeStmt *S) {
   VisitStmt(S);
   S->ForLoc = readSourceLocation();
@@ -3714,6 +3725,11 @@ Stmt *ASTReader::ReadStmtFromStream(ModuleFile &F) {
     case STMT_CXX_TRY:
       S = CXXTryStmt::Create(Context, Empty,
              /*numHandlers=*/Record[ASTStmtReader::NumStmtFields]);
+      break;
+
+    case STMT_UNSAFE:
+      S = UnsafeStmt::CreateEmpty(
+          Context, /*NumStmts=*/Record[ASTStmtReader::NumStmtFields]);
       break;
 
     case STMT_CXX_EXPANSION_PATTERN:

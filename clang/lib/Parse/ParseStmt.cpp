@@ -159,6 +159,9 @@ Retry:
     return StmtError();
 
   case tok::identifier:
+    // Safe C++ unsafe-block: 'unsafe' '{' statement-seq? '}'
+    if (isSafeCxxKeyword(Tok, Ident_unsafe) && NextToken().is(tok::l_brace))
+      return ParseUnsafeBlock();
   ParseIdentifier: {
     Token Next = NextToken();
     if (Next.is(tok::colon)) { // C99 6.8.1: labeled-statement
@@ -1304,6 +1307,37 @@ StmtResult Parser::ParseCompoundStatementBody(bool isStmtExpr,
 
   return Actions.ActOnCompoundStmt(T.getOpenLocation(), CloseLoc,
                                    Stmts, isStmtExpr);
+}
+
+StmtResult Parser::ParseUnsafeBlock() {
+  assert(isSafeCxxKeyword(Tok, Ident_unsafe) && NextToken().is(tok::l_brace));
+  SourceLocation UnsafeLoc = ConsumeToken();
+
+  BalancedDelimiterTracker T(*this, tok::l_brace);
+  if (T.consumeOpen())
+    return StmtError();
+
+  // The unsafe-block does not open a scope, so its statements are parsed in
+  // the enclosing scope and compound statement.
+  StmtVector Stmts;
+  while (!tryParseMisplacedModuleImport() && Tok.isNot(tok::r_brace) &&
+         Tok.isNot(tok::eof)) {
+    if (Tok.is(tok::annot_pragma_unused)) {
+      HandlePragmaUnused();
+      continue;
+    }
+    if (ConsumeNullStmt(Stmts))
+      continue;
+    StmtResult R = ParseStatementOrDeclaration(Stmts, ParsedStmtContext::Compound);
+    if (R.isUsable())
+      Stmts.push_back(R.get());
+  }
+
+  if (T.consumeClose())
+    return StmtError();
+
+  return Actions.ActOnUnsafeStmt(UnsafeLoc, T.getOpenLocation(), Stmts,
+                                 T.getCloseLocation());
 }
 
 bool Parser::ParseParenExprOrCondition(StmtResult *InitStmt,
