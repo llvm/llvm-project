@@ -915,7 +915,37 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
     break;
   }
 
-  case UO_LNot:
+  case UO_LNot: {
+    assert(!U->isGLValue());
+    // Get the value of the subexpression.
+    SVal V = State->getSVal(Ex, SF);
+
+    if (V.isUnknownOrUndef()) {
+      EvalSet.insert(Engine.makeNodeWithBinding(Pred, U, V));
+      break;
+    }
+    // C99 6.5.3.3: "The expression !E is equivalent to (0==E)."
+    //
+    //  Note: technically we do "E == 0", but this is the same in the
+    //    transfer functions as "0 == E".
+    SVal Result;
+    if (std::optional<Loc> LV = V.getAs<Loc>()) {
+      Loc X = svalBuilder.makeNullWithType(Ex->getType());
+      Result = evalBinOp(State, BO_EQ, *LV, X, U->getType());
+    } else if (Ex->getType()->isFloatingType()) {
+      // FIXME: handle floating point types.
+      Result = UnknownVal();
+    } else {
+      nonloc::ConcreteInt X(getBasicVals().getValue(0, Ex->getType()));
+      Result = evalBinOp(State, BO_EQ, V.castAs<NonLoc>(), X, U->getType());
+    }
+
+    State = State->BindExpr(U, SF, Result);
+
+    EvalSet.insert(Engine.makePostStmtNode(U, State, Pred));
+    break;
+  }
+
   case UO_Minus:
   case UO_Not: {
     assert (!U->isGLValue());
@@ -939,25 +969,6 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
         // FIXME: Do we need to handle promotions?
         State =
             State->BindExpr(U, SF, svalBuilder.evalMinus(V.castAs<NonLoc>()));
-        break;
-      case UO_LNot:
-        // C99 6.5.3.3: "The expression !E is equivalent to (0==E)."
-        //
-        //  Note: technically we do "E == 0", but this is the same in the
-        //    transfer functions as "0 == E".
-        SVal Result;
-        if (std::optional<Loc> LV = V.getAs<Loc>()) {
-        Loc X = svalBuilder.makeNullWithType(Ex->getType());
-        Result = evalBinOp(State, BO_EQ, *LV, X, U->getType());
-        } else if (Ex->getType()->isFloatingType()) {
-        // FIXME: handle floating point types.
-        Result = UnknownVal();
-        } else {
-        nonloc::ConcreteInt X(getBasicVals().getValue(0, Ex->getType()));
-        Result = evalBinOp(State, BO_EQ, V.castAs<NonLoc>(), X, U->getType());
-        }
-
-        State = State->BindExpr(U, SF, Result);
         break;
     }
     EvalSet.insert(Engine.makePostStmtNode(U, State, Pred));
