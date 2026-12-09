@@ -372,6 +372,22 @@ def CIR_CastOp : CIR_FenvOp<"cast", [
 
     - `bool_to_float`
 
+    A `bitcast` also converts between a scalable SVE vector and a fixed-length
+    vector, in either direction. The fixed-length vector is either an SVE
+    vector of the same kind or a generic vector. This models the conversion
+    between a sizeless SVE type and a type declared with `arm_sve_vector_bits`
+    or a GNU vector of the same size, and the coercion of a fixed-length SVE
+    argument or return value to its scalable ABI type. The fixed length is the
+    vector length set by `-msve-vector-bits`, and the operation assumes the
+    runtime vector length equals it, so both values hold the same bits. The
+    result is undefined if the runtime vector length differs. A data vector
+    keeps its element type. A predicate converts between a fixed-length form
+    with 8-bit integer elements, one bit per byte of a data vector, and its
+    scalable `!cir.int<u, 1>` form. When lowered to LLVM IR, the fixed-length
+    value occupies the low lanes of the scalable value, using
+    `llvm.vector.insert` or `llvm.vector.extract` and a bitcast between `i8`
+    and `i1` elements for a predicate.
+
     The optional `fenv` attribute describes constraints on the floating-point
     handling of the operation. It is only valid for floating-point cast kinds:
     `floating`, `int_to_float`, `float_to_int`, `float_to_bool`,
@@ -387,6 +403,9 @@ def CIR_CastOp : CIR_FenvOp<"cast", [
     %x = cir.cast array_to_ptrdecay %0 
        : !cir.ptr<!cir.array<!s32i x 10>> -> !cir.ptr<!s32i>
     %y = cir.cast floating %f : !cir.double -> !cir.float fenv<>
+    // With -msve-vector-bits=512, vscale is 4.
+    %z = cir.cast bitcast %v
+       : !cir.vector<16 x !s32i, sve_data> -> !cir.vector<[4] x !s32i, sve_data>
     ```
   }];
 
@@ -5243,7 +5262,8 @@ class CIR_CallOpBase<string mnemonic, list<Trait> extra_traits = []>
       UnitAttr:$nounwind,
       UnitAttr:$willreturn,
       OptionalAttr<CIR_InlineKindAttr>:$inline_kind,
-      UnitAttr:$musttail,
+      DefaultValuedAttr<CIR_TailCallKindAttr, "cir::TailCallKind::None">
+        :$tail_call_kind,
       OptionalAttr<CIR_MemoryEffectsAttr>:$memory_effects,
       OptionalAttr<DictArrayAttr>:$arg_attrs,
       OptionalAttr<DictArrayAttr>:$res_attrs,
@@ -5272,11 +5292,20 @@ def CIR_CallOp : CIR_CallOpBase<"call", [NoRegionArguments]> {
     Other calling conventions are printed as `cc(<mnemonic>)`, e.g.
     `cc(spir_function)`.
 
+    The `tail_call_kind` attribute says whether the call is a tail call, with
+    the same four states as a call in LLVM IR: `none`, which is the default and
+    is omitted when printed, `tail`, `musttail` and `notail`. A `tail` call is a
+    candidate to be a tail call, such as the call of a thunk to its target,
+    while a `musttail` call is required to be one. A call can only be one of
+    them. They are printed as a keyword after the calling convention.
+
     Example:
 
     ```
     %0 = cir.call @foo()
     cir.call @bar() cc(spir_function) : () -> ()
+    %1 = cir.call @baz() tail : () -> !s32i
+    %2 = cir.call @qux() musttail : () -> !s32i
     ```
   }];
 

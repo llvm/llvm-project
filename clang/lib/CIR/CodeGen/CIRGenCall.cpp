@@ -1540,8 +1540,9 @@ RValue CIRGenFunction::emitCall(const CIRGenFunctionInfo &funcInfo,
       }
     }
 
-    theCall->setAttr(cir::CIRDialect::getMustTailAttrName(),
-                     builder.getUnitAttr());
+    theCall->setAttr(cir::CIRDialect::getTailCallKindAttrName(),
+                     cir::TailCallKindAttr::get(&getMLIRContext(),
+                                                cir::TailCallKind::MustTail));
 
     if (isa<cir::VoidType>(convertType(retTy)))
       cir::ReturnOp::create(builder, loc);

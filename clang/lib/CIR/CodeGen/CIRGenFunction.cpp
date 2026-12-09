@@ -602,6 +602,11 @@ void CIRGenFunction::startFunction(GlobalDecl gd, QualType returnType,
     fn->setAttr(cir::CIRDialect::getStrictFPAttrName(),
                 mlir::UnitAttr::get(fn.getContext()));
   }
+
+  // Add the vscale_range attribute, which records the SVE vector length that
+  // fixed-length SVE types and their casts to scalable vectors depend on.
+  assert(!cir::MissingFeatures::vscaleRangeAttr());
+
   mlir::Block *entryBB = &fn.getBlocks().front();
   builder.setInsertionPointToStart(entryBB);
 
