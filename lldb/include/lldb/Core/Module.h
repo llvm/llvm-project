@@ -1094,7 +1094,8 @@ public:
     eLLDBIndexTypeSymtab,
     eLLDBIndexTypeDwarfIndex,
     eLLDBIndexTypeMemoryModuleSymtab,
-    eLLDBIndexTypeMemoryModuleHeaderBytes
+    eLLDBIndexTypeMemoryModuleHeaderBytes,
+    eLLDBIndexTypeBloomFilter
   };
 
   /// Get the global index file cache.
