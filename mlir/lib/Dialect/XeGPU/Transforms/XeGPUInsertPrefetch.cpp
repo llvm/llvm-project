@@ -46,6 +46,9 @@ using namespace mlir;
 static constexpr llvm::StringLiteral kPrefetchDistanceAttr =
     "xegpu.prefetch_distance";
 
+/// Reads and removes the `xegpu.prefetch_distance` attribute of `op`.
+/// Returns `fallback` if the attribute is absent, and emits an error if it is
+/// not an i64.
 static FailureOr<int64_t> consumePrefetchDistance(Operation *op,
                                                   int64_t fallback = 0) {
   Attribute attr = op->getAttr(kPrefetchDistanceAttr);
@@ -109,8 +112,8 @@ static bool isPrefetchable(xegpu::LoadNdOp load) {
   FailureOr<int64_t> numSg =
       xegpu::getNumSubgroupsFromBlockSize(load, uArch->getSubgroupSize());
   return succeeded(numSg) &&
-         xegpu::setupPrefetchNdAnchorLayout(xegpu::LayoutKind::Subgroup,
-                                          tdescTy.dropLayouts(), *numSg, uArch);
+         xegpu::setupPrefetchNdAnchorLayout(
+             xegpu::LayoutKind::Subgroup, tdescTy.dropLayouts(), *numSg, uArch);
 }
 
 /// Checks whether the offsets of `load` can be recomputed for an arbitrary
@@ -201,8 +204,8 @@ static Value advance(OpBuilder &b, Location loc, Value base, Value inc,
   if (k == 0)
     return base;
   if (k != 1) {
-    Value factor = arith::ConstantOp::create(
-        b, loc, b.getIntegerAttr(inc.getType(), k));
+    Value factor =
+        arith::ConstantOp::create(b, loc, b.getIntegerAttr(inc.getType(), k));
     inc = b.createOrFold<arith::MulIOp>(loc, inc, factor);
   }
   return b.createOrFold<arith::AddIOp>(loc, base, inc);

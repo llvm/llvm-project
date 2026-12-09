@@ -1,4 +1,4 @@
-// RUN: mlir-opt -xevm-attach-target='chip=cri' -xegpu-insert-prefetch -split-input-file %s | FileCheck %s
+// RUN: mlir-opt -xevm-attach-target='chip=cri' -xegpu-insert-prefetch -split-input-file -verify-diagnostics %s | FileCheck %s
 
 // Prefetch two iterations ahead of a load indexed by the induction variable:
 // iterations 0 and 1 before the loop, and iteration k + 2 right before the
@@ -204,4 +204,48 @@ gpu.module @test {
     } {xegpu.prefetch_distance = 1 : i64}
     gpu.return
   }
+}
+
+// -----
+
+// Without known_block_size the subgroup count is unknown, so no prefetch layout
+// can be assigned and the load is not prefetched.
+// CHECK-LABEL: gpu.func @negative_unknown_block_size
+// CHECK-NOT:     xegpu.prefetch_nd
+gpu.module @test {
+  gpu.func @negative_unknown_block_size(%src: memref<256x1024xf16>, %ub: index) kernel {
+    %c0 = arith.constant 0 : index
+    %c32 = arith.constant 32 : index
+    %desc = xegpu.create_nd_tdesc %src : memref<256x1024xf16> -> !xegpu.tensor_desc<32x32xf16>
+    scf.for %k = %c0 to %ub step %c32 {
+      %v = xegpu.load_nd %desc[0, %k] : !xegpu.tensor_desc<32x32xf16> -> vector<32x32xf16>
+      "test.use"(%v) : (vector<32x32xf16>) -> ()
+    } {xegpu.prefetch_distance = 1 : i64}
+    gpu.return
+  }
+}
+
+// -----
+
+// A prefetch distance that is not an i64 is an error, on a load or on a loop.
+gpu.module @test {
+  gpu.func @invalid_load_distance(%src: memref<256x1024xf16>, %ub: index) kernel {
+    %c0 = arith.constant 0 : index
+    %c32 = arith.constant 32 : index
+    %desc = xegpu.create_nd_tdesc %src : memref<256x1024xf16> -> !xegpu.tensor_desc<32x32xf16>
+    scf.for %k = %c0 to %ub step %c32 {
+      // expected-error @below {{expected xegpu.prefetch_distance to be an i64}}
+      %v = xegpu.load_nd %desc[0, %k] {xegpu.prefetch_distance = "off"} : !xegpu.tensor_desc<32x32xf16> -> vector<32x32xf16>
+    } {xegpu.prefetch_distance = 1 : i64}
+    gpu.return
+  }
+}
+
+// -----
+
+func.func @invalid_loop_distance(%lb: index, %ub: index, %step: index) {
+  // expected-error @below {{expected xegpu.prefetch_distance to be an i64}}
+  scf.for %iv = %lb to %ub step %step {
+  } {xegpu.prefetch_distance = 1 : ui64}
+  return
 }

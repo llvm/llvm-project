@@ -127,9 +127,9 @@ void populateXeGPUUnrollPatterns(RewritePatternSet &patterns,
 
 /// Checks whether the workgroup-level `load` is eligible for
 /// `xegpu-insert-prefetch` in the direct body of `forOp`. Requires a known Xe
-/// target and subgroup count. Does not inspect tuning attributes or trip counts.
+/// target and subgroup count. Does not inspect tuning attributes or trip
+/// counts.
 bool canPrefetchAhead(scf::ForOp forOp, LoadNdOp load);
-
 } // namespace xegpu
 } // namespace mlir
 
