@@ -102,3 +102,18 @@ subroutine atomic_max_optional_keyword(a, y, x)
   !$acc atomic update
   a = max(a, a3=x, a2=y)
 end subroutine
+
+! The J argument of IAND is required, even when given by keyword.
+
+!CHECK-LABEL: @_QPatomic_iand_optional_keyword
+!CHECK:       %[[Y:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFatomic_iand_optional_keywordEy")
+!CHECK-NOT:   fir.is_present
+!CHECK:       %[[Y_VAL:.*]] = fir.load %[[Y]]#0 : !fir.ref<i32>
+!CHECK:       acc.atomic.update
+!CHECK:         arith.andi %{{.*}}, %[[Y_VAL]] : i32
+subroutine atomic_iand_optional_keyword(a, y)
+  integer :: a
+  integer, optional :: y
+  !$acc atomic update
+  a = iand(a, j=y)
+end subroutine

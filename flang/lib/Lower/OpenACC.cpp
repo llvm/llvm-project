@@ -481,6 +481,16 @@ static inline void genAtomicUpdateStatement(
               // Add everything except the last
               endIt--;
             }
+            // As in the MIN and MAX lowering, the arguments after the second
+            // in dummy order may be absent.
+            llvm::SmallVector<const Fortran::lower::SomeExpr *> optionalArgs;
+            if (const auto *procRef = Fortran::evaluate::UnwrapProcedureRef(
+                    *Fortran::semantics::GetExpr(assignmentStmtExpr)))
+              for (const auto &arg : llvm::drop_begin(procRef->arguments(), 2))
+                if (const auto *argExpr =
+                        Fortran::evaluate::UnwrapExpr<Fortran::lower::SomeExpr>(
+                            arg))
+                  optionalArgs.push_back(argExpr);
             std::list<Fortran::parser::ActualArgSpec>::const_iterator it;
             for (it = beginIt; it != endIt; it++) {
               const Fortran::common::Indirection<Fortran::parser::Expr> *expr =
@@ -488,14 +498,11 @@ static inline void genAtomicUpdateStatement(
               if (!expr)
                 continue;
               const auto *subExpr = Fortran::semantics::GetExpr(*expr);
-              // Only MIN and MAX take a third argument, which may be absent.
-              const auto &keyword =
-                  std::get<std::optional<Fortran::parser::Keyword>>(it->t);
-              bool required = keyword ? keyword->v.ToString() == "a1" ||
-                                            keyword->v.ToString() == "a2"
-                                      : std::distance(args.begin(), it) < 2;
-              if (!required && subExpr &&
-                  Fortran::evaluate::MayBePassedAsAbsentOptional(*subExpr))
+              if (subExpr &&
+                  Fortran::evaluate::MayBePassedAsAbsentOptional(*subExpr) &&
+                  llvm::any_of(optionalArgs, [&](const auto *optionalArg) {
+                    return Fortran::lower::isEqual(optionalArg, subExpr);
+                  }))
                 maybeAbsentSubExprs.push_back(subExpr);
               else
                 nonAtomicSubExprs.push_back(subExpr);
