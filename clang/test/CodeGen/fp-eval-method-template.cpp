@@ -31,3 +31,34 @@ int use_template_default_arg() {
 // CHECK-LABEL: define {{.*}} @_Z24use_template_default_argv(
 // CHECK:       %[[EXT:.+]] = fpext double %{{.+}} to x86_fp80
 // CHECK:       call {{.*}}i32 (i32, ...) @_Z8variadiciz(i32 noundef 0, x86_fp80 noundef %[[EXT]])
+
+// The evaluation method should apply to a binary operator in a template
+// instantiation.
+template <typename T>
+T template_add(T a, T b) {
+  return a + b;
+}
+
+float use_template_add(float a, float b) {
+  return template_add(a, b);
+}
+
+// CHECK-LABEL: define {{.*}} @_Z12template_addIfET_S0_S0_(
+// CHECK:       %[[A:.+]] = fpext float %{{.+}} to x86_fp80
+// CHECK:       %[[B:.+]] = fpext float %{{.+}} to x86_fp80
+// CHECK:       fadd x86_fp80 %[[A]], %[[B]]
+
+// The evaluation method should apply to a compound assignment in a template
+// instantiation.
+template <typename T>
+T template_add_assign(T a, T b) {
+  a += b;
+  return a;
+}
+
+float use_template_add_assign(float a, float b) {
+  return template_add_assign(a, b);
+}
+
+// CHECK-LABEL: define {{.*}} @_Z19template_add_assignIfET_S0_S0_(
+// CHECK:       fadd x86_fp80
