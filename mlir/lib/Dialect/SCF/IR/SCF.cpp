@@ -511,8 +511,53 @@ ValueRange LoopOp::getSuccessorInputs(RegionSuccessor successor) {
                                  : ValueRange(getRegionIterArgs());
 }
 
+namespace {
+/// Erase loops whose body unconditionally breaks to this loop.
+struct SimplifyTrivialLoops : public OpRewritePattern<LoopOp> {
+  using OpRewritePattern<LoopOp>::OpRewritePattern;
+
+  LogicalResult matchAndRewrite(LoopOp op,
+                                PatternRewriter &rewriter) const override {
+    // Terminator must be a break.
+    auto breakOp = dyn_cast<BreakOp>(op.getBody()->getTerminator());
+    if (!breakOp)
+      return rewriter.notifyMatchFailure(op, "loop terminator isn't a break");
+    if (getLoopTargetFromToken(breakOp.getTargetToken()) != op)
+      return rewriter.notifyMatchFailure(
+          op, "loop terminator targets another loop");
+
+    // If it has nested predecessors, it can't be trivially simplified.
+    if (getNestedRegionExitInfo(op).hasNestedPredecessors)
+      return rewriter.notifyMatchFailure(op, "has nested predecessors");
+
+    // The loop executes exactly once; inline its body.
+    Block *body = op.getBody();
+    SmallVector<Value> replacements;
+    for (Value value : breakOp.getArgs()) {
+      if (auto blockArg = dyn_cast<BlockArgument>(value);
+          blockArg && blockArg.getOwner() == body) {
+        assert(blockArg.getArgNumber() != 0 &&
+               "loop terminator cannot yield the control token");
+        replacements.push_back(op.getInitArgs()[blockArg.getArgNumber() - 1]);
+        continue;
+      }
+      replacements.push_back(value);
+    }
+    rewriter.modifyOpInPlace(breakOp, [&] { breakOp->setOperands({}); });
+    rewriter.eraseOp(breakOp);
+    assert(op.getControlToken().use_empty() && "expected token to be unused");
+    rewriter.modifyOpInPlace(op, [&] { body->eraseArgument(0); });
+    rewriter.inlineBlockBefore(body, op, op.getInitArgs());
+    rewriter.replaceOp(op, replacements);
+
+    return success();
+  }
+};
+} // namespace
+
 void LoopOp::getCanonicalizationPatterns(RewritePatternSet &results,
                                          MLIRContext *context) {
+  results.add<SimplifyTrivialLoops>(context);
   populateRegionBranchOpInterfaceCanonicalizationPatterns(results,
                                                           getOperationName());
 }
@@ -3172,13 +3217,77 @@ struct CombineNestedIfs : public OpRewritePattern<IfOp> {
   }
 };
 
+/// Erase all operations after `afterOp` in the same block (not including
+/// afterOp itself). Walks backwards to avoid use-after-free.
+static void eraseOpsAfter(PatternRewriter &rewriter, Operation *afterOp) {
+  Operation *cur = &afterOp->getBlock()->back();
+  while (cur != afterOp) {
+    Operation *prev = cur->getPrevNode();
+    rewriter.eraseOp(cur);
+    cur = prev;
+  }
+}
+
+/// Simplify if with region exits in both branches.
+/// For example:
+///    scf.if %cmp {
+///       scf.break [%loop] %arg1
+///    } else {
+///       scf.continue [%loop]
+///    }
+///    print(...) // This is dead code
+///  becomes
+///    scf.if %cmp {
+///       scf.break [%loop] %arg1
+///    }
+///    scf.continue [%loop]
+struct SimplifyIfWithRegionExitsInBothBranches : public OpRewritePattern<IfOp> {
+  using OpRewritePattern<IfOp>::OpRewritePattern;
+  LogicalResult matchAndRewrite(IfOp op,
+                                PatternRewriter &rewriter) const override {
+    if (op.getElseRegion().empty() || op.thenYieldOrNull() ||
+        op.elseYieldOrNull())
+      return failure();
+
+    // Uses in successor blocks survive erasing the rest of this block,
+    // including uses of values defined by operations after the if.
+    for (Operation &tail :
+         llvm::make_range(op->getIterator(), op->getBlock()->end()))
+      if (llvm::any_of(tail.getUsers(), [&](Operation *user) {
+            return user->getBlock() != op->getBlock();
+          }))
+        return rewriter.notifyMatchFailure(op, "cross-block uses survive");
+
+    // Inline the else block after the current op and erase everything after.
+    Block *block = op.elseBlock();
+
+    Operation *terminator = block->getTerminator();
+    rewriter.inlineBlockBefore(block, op->getNextNode());
+
+    // Erase everything that comes after the inlined terminator (dead code).
+    eraseOpsAfter(rewriter, terminator);
+
+    // The "else" region is now empty, let's clone the if op and inline the then
+    // region.
+    auto newIfOp = IfOp::create(rewriter, op.getLoc(), TypeRange{},
+                                op.getCondition(), /*addThenBlock=*/false,
+                                /*addElseBlock=*/false);
+    newIfOp->setAttrs(op->getAttrs());
+    rewriter.inlineRegionBefore(op.getThenRegion(), newIfOp.getThenRegion(),
+                                newIfOp.getThenRegion().begin());
+    rewriter.eraseOp(op);
+
+    return success();
+  }
+};
 } // namespace
 
 void IfOp::getCanonicalizationPatterns(RewritePatternSet &results,
                                        MLIRContext *context) {
   results.add<CombineIfs, CombineNestedIfs, ConditionPropagation,
               ConvertTrivialIfToSelect, RemoveEmptyElseBranch,
-              ReplaceIfYieldWithConditionOrValue>(context);
+              ReplaceIfYieldWithConditionOrValue,
+              SimplifyIfWithRegionExitsInBothBranches>(context);
   populateRegionBranchOpInterfaceCanonicalizationPatterns(
       results, IfOp::getOperationName());
   populateRegionBranchOpInterfaceInliningPattern(results,
