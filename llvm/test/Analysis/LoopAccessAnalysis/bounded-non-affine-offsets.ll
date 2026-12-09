@@ -359,6 +359,39 @@ exit:
   ret void
 }
 
+; The !range metadata bounds the loaded i64 index to [4, 7].
+define void @lut_range_metadata_index(ptr %dst, ptr %src, ptr %lut, i64 %n) {
+; CHECK-LABEL: 'lut_range_metadata_index'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Report: cannot identify array bounds
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.src = getelementptr inbounds nuw i64, ptr %src, i64 %iv
+  %idx = load i64, ptr %gep.src, align 8, !range !0
+  %gep.lut = getelementptr inbounds nuw float, ptr %lut, i64 %idx
+  %l.lut = load float, ptr %gep.lut, align 4
+  %gep.dst = getelementptr inbounds nuw float, ptr %dst, i64 %iv
+  store float %l.lut, ptr %gep.dst, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
 ; The offset's unsigned range [2^64 - 512, 2^64 - 257] does not wrap.
 define void @lut_negative_constant_offset(ptr %dst, ptr %src, ptr %lut, i64 %n) {
 ; CHECK-LABEL: 'lut_negative_constant_offset'
@@ -638,6 +671,41 @@ exit:
   ret void
 }
 
+; Same as above, but the store is wider than the table load.
+define void @lut_and_addrec_store_same_table_different_sizes(ptr %src, ptr %lut) {
+; CHECK-LABEL: 'lut_and_addrec_store_same_table_different_sizes'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Report: cannot identify array bounds
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.src = getelementptr inbounds nuw i8, ptr %src, i64 %iv
+  %l.src = load i8, ptr %gep.src, align 1
+  %idx = zext i8 %l.src to i64
+  %gep.lut = getelementptr inbounds nuw i8, ptr %lut, i64 %idx
+  %l.lut = load i8, ptr %gep.lut, align 1
+  %ext = zext i8 %l.lut to i32
+  %gep.lut.iv = getelementptr inbounds nuw i32, ptr %lut, i64 %iv
+  store i32 %ext, ptr %gep.lut.iv, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 256
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
 define void @lut_and_addrec_load_same_table(ptr %dst, ptr %src, ptr %lut) {
 ; CHECK-LABEL: 'lut_and_addrec_load_same_table'
 ; CHECK-NEXT:    loop:
@@ -751,6 +819,50 @@ exit:
   ret void
 }
 
+; Same as above, with two table loads. Both get unsigned range bounds with the
+; same end but different starts, so they are not grouped.
+define void @monotonic_offsets_early_exit_two_loads(ptr %dst, ptr %src, ptr %lut) {
+; CHECK-LABEL: 'monotonic_offsets_early_exit_two_loads'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Report: cannot identify array bounds
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
+  %div = lshr i64 %iv, 1
+  %gep.lut.0 = getelementptr inbounds nuw i8, ptr %lut, i64 %div
+  %l.lut.0 = load i16, ptr %gep.lut.0, align 1
+  %div.1 = add nuw nsw i64 %div, 1
+  %gep.lut.1 = getelementptr inbounds nuw i8, ptr %lut, i64 %div.1
+  %l.lut.1 = load i8, ptr %gep.lut.1, align 1
+  %ext = zext i8 %l.lut.1 to i16
+  %add = add i16 %l.lut.0, %ext
+  %gep.dst = getelementptr inbounds nuw i16, ptr %dst, i64 %iv
+  store i16 %add, ptr %gep.dst, align 2
+  %gep.src = getelementptr inbounds nuw i8, ptr %src, i64 %iv
+  %l.src = load i8, ptr %gep.src, align 1
+  %ec.early = icmp eq i8 %l.src, 0
+  br i1 %ec.early, label %exit, label %latch
+
+latch:
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 1000
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
 ; The address of a pointer in a non-integral address space is unknown.
 define void @lut_non_integral_addrspace(ptr addrspace(1) %dst, ptr addrspace(1) %src, ptr addrspace(1) %lut, i64 %n) {
 ; CHECK-LABEL: 'lut_non_integral_addrspace'
@@ -784,3 +896,5 @@ loop:
 exit:
   ret void
 }
+
+!0 = !{i64 4, i64 8}
