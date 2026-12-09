@@ -286,3 +286,58 @@ declare <vscale x 2 x i64> @llvm.stepvector.nxv2i64()
 declare <vscale x 4 x i64> @llvm.stepvector.nxv4i64()
 declare <vscale x 4 x i32> @llvm.stepvector.nxv4i32()
 declare <vscale x 512 x i8> @llvm.stepvector.nxv512i8()
+
+define float @ext_insert_same_large_index(<vscale x 4 x float> %v, float %x) {
+; CHECK-LABEL: @ext_insert_same_large_index(
+; CHECK-NEXT:    ret float [[X:%.*]]
+;
+  %i = insertelement <vscale x 4 x float> %v, float %x, i64 4294967297
+  %r = extractelement <vscale x 4 x float> %i, i64 4294967297
+  ret float %r
+}
+
+define float @ext_insert_same_index_too_wide(<vscale x 4 x float> %v, float %x) {
+; CHECK-LABEL: @ext_insert_same_index_too_wide(
+; CHECK-NEXT:    [[I:%.*]] = insertelement <vscale x 4 x float> [[V:%.*]], float [[X:%.*]], i128 18446744073709551616
+; CHECK-NEXT:    [[R:%.*]] = extractelement <vscale x 4 x float> [[I]], i128 18446744073709551616
+; CHECK-NEXT:    ret float [[R]]
+;
+  %i = insertelement <vscale x 4 x float> %v, float %x, i128 18446744073709551616
+  %r = extractelement <vscale x 4 x float> %i, i128 18446744073709551616
+  ret float %r
+}
+
+define i32 @ext_bitcast_insert_index_not_truncated(<vscale x 4 x float> %v, float %x) {
+; CHECK-LABEL: @ext_bitcast_insert_index_not_truncated(
+; CHECK-NEXT:    [[I:%.*]] = insertelement <vscale x 4 x float> [[V:%.*]], float [[X:%.*]], i64 1
+; CHECK-NEXT:    [[B:%.*]] = bitcast <vscale x 4 x float> [[I]] to <vscale x 4 x i32>
+; CHECK-NEXT:    [[R:%.*]] = extractelement <vscale x 4 x i32> [[B]], i64 4294967297
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %i = insertelement <vscale x 4 x float> %v, float %x, i64 1
+  %b = bitcast <vscale x 4 x float> %i to <vscale x 4 x i32>
+  %r = extractelement <vscale x 4 x i32> %b, i64 4294967297
+  ret i32 %r
+}
+
+define ptr @ext_gep_index_too_wide(ptr %p, <vscale x 4 x i64> %off) {
+; CHECK-LABEL: @ext_gep_index_too_wide(
+; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr [[P:%.*]], <vscale x 4 x i64> [[OFF:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = extractelement <vscale x 4 x ptr> [[G]], i128 18446744073709551616
+; CHECK-NEXT:    ret ptr [[R]]
+;
+  %g = getelementptr i8, ptr %p, <vscale x 4 x i64> %off
+  %r = extractelement <vscale x 4 x ptr> %g, i128 18446744073709551616
+  ret ptr %r
+}
+
+define <vscale x 4 x float> @insert_insert_index_too_wide(<vscale x 4 x float> %v, float %x, float %y) {
+; CHECK-LABEL: @insert_insert_index_too_wide(
+; CHECK-NEXT:    [[A:%.*]] = insertelement <vscale x 4 x float> [[V:%.*]], float [[Y:%.*]], i64 1
+; CHECK-NEXT:    [[B:%.*]] = insertelement <vscale x 4 x float> [[A]], float [[X:%.*]], i128 18446744073709551616
+; CHECK-NEXT:    ret <vscale x 4 x float> [[B]]
+;
+  %a = insertelement <vscale x 4 x float> %v, float %y, i64 1
+  %b = insertelement <vscale x 4 x float> %a, float %x, i128 18446744073709551616
+  ret <vscale x 4 x float> %b
+}

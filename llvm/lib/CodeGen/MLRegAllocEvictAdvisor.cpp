@@ -15,12 +15,13 @@
 #include "llvm/Analysis/MLModelRunner.h"
 #include "llvm/Analysis/TensorSpec.h"
 #include "llvm/CodeGen/RegAllocEvictionAdvisor.h"
+#include "llvm/CodeGen/RegAllocPriorityAdvisor.h"
 #if defined(LLVM_HAVE_TF_AOT_REGALLOCEVICTMODEL) || defined(LLVM_HAVE_TFLITE)
 #include "llvm/Analysis/ModelUnderTrainingRunner.h"
-#include "llvm/Analysis/NoInferenceModelRunner.h"
 #include "llvm/Analysis/Utils/TrainingLogger.h"
 #endif
 #include "MLRegAllocEvictAdvisor.h"
+#include "llvm/Analysis/NoInferenceModelRunner.h"
 #include "llvm/Analysis/ReleaseModeModelRunner.h"
 #include "llvm/Analysis/Utils/MLGOUtils.h"
 #include "llvm/CodeGen/CalcSpillWeights.h"
@@ -30,6 +31,7 @@
 #include "llvm/CodeGen/MachineLoopInfo.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/Passes.h"
+#include "llvm/CodeGen/RegAllocScoringPass.h"
 #include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/CodeGen/VirtRegMap.h"
 #include "llvm/IR/Module.h"
@@ -54,8 +56,6 @@ using CompiledModelType = RegAllocEvictModel;
 using CompiledModelType = NoopSavedModelImpl;
 #endif
 
-#if defined(LLVM_HAVE_MLIR_LOWERING_REGALLOC)
-constexpr bool HaveMLIRLoweringRegAlloc = true;
 #include "llvm/Analysis/EmitCModelRunner.h"
 #include "llvm/CodeGen/RegAllocEvictModels.h"
 
@@ -90,16 +90,6 @@ createMLGORegAllocModelRunner(LLVMContext &Ctx,
   }
   llvm_unreachable("Unknown MLGO model type!");
 }
-#else
-constexpr bool HaveMLIRLoweringRegAlloc = false;
-enum class MLGORegAllocModelChoice { Default };
-static const MLGORegAllocModelChoice SelectedMLGORegAllocModel =
-    MLGORegAllocModelChoice::Default;
-static inline std::unique_ptr<MLModelRunner>
-createMLGORegAllocModelRunner(LLVMContext &, const std::vector<TensorSpec> &) {
-  return nullptr;
-}
-#endif
 
 static cl::opt<std::string> InteractiveChannelBaseName(
     "regalloc-evict-interactive-channel-base", cl::Hidden,
@@ -144,13 +134,13 @@ extern cl::opt<unsigned> EvictInterferenceCutoff;
 } // namespace llvm
 
 namespace {
-class RegAllocScoring : public MachineFunctionPass {
+class RegAllocScoringLegacy : public MachineFunctionPass {
 public:
   static char ID;
 
-  RegAllocScoring() : MachineFunctionPass(ID) {}
+  RegAllocScoringLegacy() : MachineFunctionPass(ID) {}
 
-  ~RegAllocScoring() override = default;
+  ~RegAllocScoringLegacy() override = default;
 
   StringRef getPassName() const override {
     return "Register Allocation Pass Scoring";
@@ -170,12 +160,12 @@ public:
 };
 } // namespace
 
-char RegAllocScoring::ID = 0;
-FunctionPass *llvm::createRegAllocScoringPass() {
-  return new RegAllocScoring();
+char RegAllocScoringLegacy::ID = 0;
+FunctionPass *llvm::createRegAllocScoringLegacyPass() {
+  return new RegAllocScoringLegacy();
 }
 
-INITIALIZE_PASS(RegAllocScoring, "regallocscoringpass",
+INITIALIZE_PASS(RegAllocScoringLegacy, "regalloc-scoring",
                 "Register Allocation Scoring Pass", false, false)
 
 // ===================================
@@ -406,6 +396,9 @@ public:
       : RegAllocEvictionAdvisorProvider(AdvisorMode::Release, Ctx) {
     const std::vector<int64_t> PerLiveRangeShape{1, NumAllocatableRegs + 1};
     InputFeatures = {RA_EVICT_FEATURES_LIST(_DECL_FEATURES)};
+    Runner = createReleaseModeModelRunner<CompiledModelType>(
+        Ctx, InputFeatures, DecisionName, InteractiveChannelBaseName,
+        DecisionSpec, createMLGORegAllocModelRunner);
   }
   // support for isa<> and dyn_cast.
   static bool classof(const RegAllocEvictionAdvisorProvider *R) {
@@ -415,14 +408,6 @@ public:
   std::unique_ptr<RegAllocEvictionAdvisor>
   getAdvisor(const MachineFunction &MF, const RAGreedy &RA,
              MachineBlockFrequencyInfo *MBFI, MachineLoopInfo *Loops) override {
-    if (!Initialized) {
-      Initialized = true;
-      Runner = createReleaseModeModelRunner<CompiledModelType,
-                                            HaveMLIRLoweringRegAlloc>(
-          MF.getFunction().getContext(), InputFeatures, DecisionName,
-          InteractiveChannelBaseName, DecisionSpec,
-          createMLGORegAllocModelRunner);
-    }
     assert(MBFI && Loops &&
            "Invalid provider state: must have analysis available");
     if (!Runner)
@@ -434,7 +419,6 @@ public:
 private:
   std::vector<TensorSpec> InputFeatures;
   std::unique_ptr<MLModelRunner> Runner;
-  bool Initialized = false;
 };
 
 class ReleaseModeEvictionAdvisorAnalysisLegacy final
@@ -552,13 +536,16 @@ public:
 
   void logRewardIfNeeded(const MachineFunction &MF,
                          llvm::function_ref<float()> GetReward) override {
-    if (!Log || !Log->hasAnyObservationForContext(MF.getName()))
+    if (!Log)
+      return;
+    std::string Ctx = getContextName(MF);
+    if (!Log->hasAnyObservationForContext(Ctx))
       return;
     // The function pass manager would run all the function passes for a
     // function, so we assume the last context belongs to this function. If
     // this invariant ever changes, we can implement at that time switching
     // contexts. At this point, it'd be an error
-    if (Log->currentContext() != MF.getName()) {
+    if (Log->currentContext() != Ctx) {
       MF.getFunction().getContext().emitError(
           "The training log context shouldn't have had changed.");
     }
@@ -570,9 +557,11 @@ public:
   getAdvisor(const MachineFunction &MF, const RAGreedy &RA,
              MachineBlockFrequencyInfo *MBFI, MachineLoopInfo *Loops) override {
     if (!Runner)
-      return nullptr;
-    if (Log)
-      Log->switchContext(MF.getName());
+      return std::make_unique<DefaultEvictionAdvisor>(MF, RA);
+    if (Log && LastFunctionNumber != MF.getFunctionNumber()) {
+      LastFunctionNumber = MF.getFunctionNumber();
+      Log->switchContext(getContextName(MF));
+    }
     assert(MBFI && Loops &&
            "Invalid provider state: must have analysis available");
     return std::make_unique<DevelopmentModeEvictAdvisor>(
@@ -585,6 +574,11 @@ private:
 
   std::unique_ptr<MLModelRunner> Runner;
   std::unique_ptr<Logger> Log;
+  std::optional<unsigned> LastFunctionNumber;
+
+  static std::string getContextName(const MachineFunction &MF) {
+    return getLoggerContextName(MF.getName(), MF.getFunctionNumber());
+  }
 };
 
 class DevelopmentModeEvictionAdvisorAnalysisLegacy final
@@ -629,6 +623,24 @@ float MLEvictAdvisor::getInitialQueueSize(const MachineFunction &MF) {
   return static_cast<float>(NumUsedRegs);
 }
 
+// Counts the super class because inflation can widen a class up to it.
+static unsigned getMaxAllocationOrderLength(const MachineFunction &MF,
+                                            const RegisterClassInfo &RCI) {
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  const TargetRegisterInfo &TRI = *MF.getSubtarget().getRegisterInfo();
+  unsigned Max = 0;
+  for (unsigned I = 0, E = MRI.getNumVirtRegs(); I != E; ++I) {
+    Register Reg = Register::index2VirtReg(I);
+    if (MRI.reg_nodbg_empty(Reg))
+      continue;
+    const TargetRegisterClass *RC = MRI.getRegClass(Reg);
+    Max = std::max(
+        {Max, RCI.getNumAllocatableRegs(RC),
+         RCI.getNumAllocatableRegs(TRI.getLargestLegalSuperClass(RC, MF))});
+  }
+  return Max;
+}
+
 MLEvictAdvisor::MLEvictAdvisor(const MachineFunction &MF, const RAGreedy &RA,
                                MLModelRunner *Runner,
                                ArrayRef<TensorSpec> InputFeatures,
@@ -639,6 +651,12 @@ MLEvictAdvisor::MLEvictAdvisor(const MachineFunction &MF, const RAGreedy &RA,
       Runner(std::move(Runner)), MBFI(MBFI), Loops(Loops),
       InitialQSize(MLEvictAdvisor::getInitialQueueSize(MF)) {
   assert(this->Runner);
+  unsigned MaxOrder = getMaxAllocationOrderLength(MF, RegClassInfo);
+  if (MaxOrder > NumAllocatableRegs)
+    reportFatalUsageError(
+        "Regalloc: " + MF.getName() +
+        " needs -mlregalloc-num-allocatable-regs=" + Twine(MaxOrder) +
+        " or more, got " + Twine(NumAllocatableRegs));
   Runner->switchContext(MF.getName());
   DoNotNormalize.set(FeatureIDs::mask);
   DoNotNormalize.set(FeatureIDs::is_free);
@@ -701,12 +719,7 @@ bool MLEvictAdvisor::loadInterferenceFeatures(
         return false;
       if (RA.getExtraInfo().getStage(*Intf) == RS_Done)
         return false;
-      bool Urgent =
-          !VirtReg.isSpillable() &&
-          (Intf->isSpillable() ||
-           RegClassInfo.getNumAllocatableRegs(MRI->getRegClass(VirtReg.reg())) <
-               RegClassInfo.getNumAllocatableRegs(
-                   MRI->getRegClass(Intf->reg())));
+      bool Urgent = isUrgentEviction(VirtReg, *Intf);
 
       unsigned IntfCascade = RA.getExtraInfo().getCascade(Intf->reg());
       // There is a potential that the model could be adversarial and
@@ -715,12 +728,17 @@ bool MLEvictAdvisor::loadInterferenceFeatures(
       // threshold, prevent the range from being evicted. We still let the
       // range through if it is urgent as we are required to produce an
       // eviction if the candidate is not spillable.
-      if (getEvictionCount(Intf->reg()) > MaxEvictionCount && !Urgent)
+      // The cap should not apply when the default advisor decides.
+      if (!isa<NoInferenceModelRunner>(Runner) &&
+          getEvictionCount(Intf->reg()) > MaxEvictionCount && !Urgent)
         return false;
 
-      // Only evict older cascades or live ranges without a cascade.
+      // Only evict older cascades or live ranges without a cascade, except when
+      // breaking a cascade is legal in RAGreedy::evictInterference.
       if (Cascade <= IntfCascade) {
-        if (!Urgent)
+        bool CanBreakCascade = (Cascade < IntfCascade && Urgent) ||
+                               (!VirtReg.isSpillable() && Intf->isSpillable());
+        if (!CanBreakCascade)
           return false;
         ++NumUrgent;
       }
@@ -785,7 +803,7 @@ MCRegister MLEvictAdvisor::tryFindEvictionCandidate(
     MCRegister PhysReg = *I;
     assert(!Regs[Pos].second);
     assert(PhysReg);
-    if (!canAllocatePhysReg(CostPerUseLimit, PhysReg)) {
+    if (!canAllocatePhysReg(VirtReg, CostPerUseLimit, PhysReg)) {
       continue;
     }
     if (loadInterferenceFeatures(VirtReg, PhysReg, I.isHint(), FixedRegisters,
@@ -796,7 +814,6 @@ MCRegister MLEvictAdvisor::tryFindEvictionCandidate(
   }
   if (Available == 0) {
     // Nothing to decide, nothing to learn.
-    assert(!MustFindEviction);
     return MCRegister::NoRegister;
   }
   const size_t ValidPosLimit = Pos;
@@ -1028,7 +1045,7 @@ int64_t DevelopmentModeEvictAdvisor::tryFindEvictionCandidatePosition(
         if (*I == PhysReg)
           break;
   }
-  if (TrainingLog.empty())
+  if (!Log)
     return Ret;
   // TODO(mtrofin): when we support optional rewards, this can go away. In the
   // meantime, we log the "pretend" reward (0) for the previous observation
@@ -1056,22 +1073,42 @@ int64_t DevelopmentModeEvictAdvisor::tryFindEvictionCandidatePosition(
   return Ret;
 }
 
-bool RegAllocScoring::runOnMachineFunction(MachineFunction &MF) {
+static void scoreRegAlloc(MachineFunction &MF,
+                          RegAllocEvictionAdvisorProvider &EvictProvider,
+                          RegAllocPriorityAdvisorProvider &PriorityProvider,
+                          MachineBlockFrequencyInfo &MBFI) {
   std::optional<float> CachedReward;
   auto GetReward = [&]() {
     if (!CachedReward)
-      CachedReward = static_cast<float>(
-          calculateRegAllocScore(
-              MF, getAnalysis<MachineBlockFrequencyInfoWrapperPass>().getMBFI())
-              .getScore());
+      CachedReward =
+          static_cast<float>(calculateRegAllocScore(MF, MBFI).getScore());
     return *CachedReward;
   };
 
-  getAnalysis<RegAllocEvictionAdvisorAnalysisLegacy>().logRewardIfNeeded(
-      MF, GetReward);
-  getAnalysis<RegAllocPriorityAdvisorAnalysisLegacy>().logRewardIfNeeded(
-      MF, GetReward);
+  EvictProvider.logRewardIfNeeded(MF, GetReward);
+  PriorityProvider.logRewardIfNeeded(MF, GetReward);
+}
+bool RegAllocScoringLegacy::runOnMachineFunction(MachineFunction &MF) {
+  RegAllocEvictionAdvisorProvider &EvictProvider =
+      getAnalysis<RegAllocEvictionAdvisorAnalysisLegacy>().getProvider();
+  RegAllocPriorityAdvisorProvider &PriorityProvider =
+      getAnalysis<RegAllocPriorityAdvisorAnalysisLegacy>().getProvider();
+  MachineBlockFrequencyInfo &MBFI =
+      getAnalysis<MachineBlockFrequencyInfoWrapperPass>().getMBFI();
+  scoreRegAlloc(MF, EvictProvider, PriorityProvider, MBFI);
   return false;
+}
+PreservedAnalyses
+RegAllocScoringPass::run(MachineFunction &MF,
+                         MachineFunctionAnalysisManager &MFAM) {
+  RegAllocEvictionAdvisorProvider &EvictProvider =
+      *MFAM.getResult<RegAllocEvictionAdvisorAnalysis>(MF).Provider;
+  RegAllocPriorityAdvisorProvider &PriorityProvider =
+      *MFAM.getResult<RegAllocPriorityAdvisorAnalysis>(MF).Provider;
+  MachineBlockFrequencyInfo &MBFI =
+      MFAM.getResult<MachineBlockFrequencyAnalysis>(MF);
+  scoreRegAlloc(MF, EvictProvider, PriorityProvider, MBFI);
+  return PreservedAnalyses::all();
 }
 #endif // #ifdef LLVM_HAVE_TFLITE
 
@@ -1101,5 +1138,11 @@ llvm::createReleaseModeAdvisorAnalysisLegacy() {
 
 // In all cases except development mode, we don't need scoring.
 #if !defined(LLVM_HAVE_TFLITE)
-bool RegAllocScoring::runOnMachineFunction(MachineFunction &) { return false; }
+bool RegAllocScoringLegacy::runOnMachineFunction(MachineFunction &) {
+  return false;
+}
+PreservedAnalyses RegAllocScoringPass::run(MachineFunction &,
+                                           MachineFunctionAnalysisManager &) {
+  return PreservedAnalyses::all();
+}
 #endif

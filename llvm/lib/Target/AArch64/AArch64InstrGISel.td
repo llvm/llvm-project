@@ -85,15 +85,6 @@ def G_ZIP2 : AArch64GenericInstruction {
   let GISelMatchGenericTypes = 1;
 }
 
-// Represents a dup instruction. Produced post-legalization from
-// G_SHUFFLE_VECTORs with appropriate masks.
-def G_DUP: AArch64GenericInstruction {
-  let OutOperandList = (outs type0:$dst);
-  let InOperandList = (ins type1:$lane);
-  let hasSideEffects = 0;
-  let GISelMatchGenericTypes = 1;
-}
-
 // Represents a lane duplicate operation.
 def G_DUPLANE8 : AArch64GenericInstruction {
   let OutOperandList = (outs type0:$dst);
@@ -210,18 +201,6 @@ def G_AARCH64_RANGE_PREFETCH : AArch64GenericInstruction {
   let hasSideEffects = 1;
 }
 
-def G_UMULL : AArch64GenericInstruction {
-  let OutOperandList = (outs type0:$dst);
-  let InOperandList = (ins type0:$src1, type0:$src2);
-  let hasSideEffects = 0;
-}
-
-def G_SMULL : AArch64GenericInstruction {
-  let OutOperandList = (outs type0:$dst);
-  let InOperandList = (ins type0:$src1, type0:$src2);
-  let hasSideEffects = 0;
-}
-
 def G_PMULL : AArch64GenericInstruction {
   let OutOperandList = (outs type0:$dst);
   let InOperandList = (ins type1:$src1, type1:$src2);
@@ -316,7 +295,7 @@ def : GINodeEquiv<G_UZP1, AArch64uzp1>;
 def : GINodeEquiv<G_UZP2, AArch64uzp2>;
 def : GINodeEquiv<G_ZIP1, AArch64zip1>;
 def : GINodeEquiv<G_ZIP2, AArch64zip2>;
-def : GINodeEquiv<G_DUP, AArch64dup>;
+def : GINodeEquiv<G_SPLAT_VECTOR, AArch64dup>;
 def : GINodeEquiv<G_DUPLANE8, AArch64duplane8>;
 def : GINodeEquiv<G_DUPLANE16, AArch64duplane16>;
 def : GINodeEquiv<G_DUPLANE32, AArch64duplane32>;
@@ -336,8 +315,8 @@ def : GINodeEquiv<G_FCMGT, AArch64fcmgt>;
 def : GINodeEquiv<G_BSP, AArch64bsp>;
 
 def : GINodeEquiv<G_PMULL, AArch64pmull>;
-def : GINodeEquiv<G_UMULL, AArch64umull>;
-def : GINodeEquiv<G_SMULL, AArch64smull>;
+def : GINodeEquiv<G_UMULL, umull>;
+def : GINodeEquiv<G_SMULL, smull>;
 
 def : GINodeEquiv<G_SADDLP, AArch64saddlp_n>;
 def : GINodeEquiv<G_UADDLP, AArch64uaddlp_n>;

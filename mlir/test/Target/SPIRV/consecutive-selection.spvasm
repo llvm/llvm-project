@@ -7,17 +7,17 @@
 ; CHECK:      spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader], []> {
 ; CHECK:        spirv.func @main() "None" {
 ; CHECK:          spirv.mlir.selection {
-; CHECK-NEXT:       spirv.BranchConditional {{.*}}, ^[[bb:.+]], ^[[bb:.+]]
-; CHECK-NEXT:     ^[[bb:.+]]
-; CHECK:            spirv.Branch ^[[bb:.+]]
-; CHECK-NEXT:     ^[[bb:.+]]:
+; CHECK-NEXT:       spirv.BranchConditional {{.*}}, ^[[THEN1:.+]], ^[[MERGE1:.+]]
+; CHECK-NEXT:     ^[[THEN1]]
+; CHECK:            spirv.Branch ^[[MERGE1]]
+; CHECK-NEXT:     ^[[MERGE1]]:
 ; CHECK-NEXT:       spirv.mlir.merge
 ; CHECK-NEXT:     }
 ; CHECK:          spirv.mlir.selection {
-; CHECK-NEXT:       spirv.BranchConditional {{.*}}, ^[[bb:.+]], ^[[bb:.+]]
-; CHECK-NEXT:     ^[[bb:.+]]
-; CHECK:            spirv.Branch ^[[bb:.+]]
-; CHECK-NEXT:     ^[[bb:.+]]:
+; CHECK-NEXT:       spirv.BranchConditional {{.*}}, ^[[THEN2:.+]], ^[[MERGE2:.+]]
+; CHECK-NEXT:     ^[[THEN2]]
+; CHECK:            spirv.Branch ^[[MERGE2]]
+; CHECK-NEXT:     ^[[MERGE2]]:
 ; CHECK-NEXT:       spirv.mlir.merge
 ; CHECK-NEXT:     }
 ; CHECK:          spirv.Return

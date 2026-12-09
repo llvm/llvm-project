@@ -15,8 +15,8 @@ define i32 @test_addx(i64 %a, i64 %b, i64 %c) nounwind {
 ; V8-NEXT:    mov %o0, %o2
 ; V8-NEXT:  ! %bb.1: ! %entry
 ; V8-NEXT:    cmp %o3, %o5
-; V8-NEXT:    bleu .LBB0_5
-; V8-NEXT:    nop
+; V8-NEXT:    bleu,a .LBB0_7
+; V8-NEXT:    cmp %o1, %o4
 ; V8-NEXT:  .LBB0_2: ! %entry
 ; V8-NEXT:    cmp %o1, %o4
 ; V8-NEXT:    bne .LBB0_6
@@ -25,15 +25,14 @@ define i32 @test_addx(i64 %a, i64 %b, i64 %c) nounwind {
 ; V8-NEXT:    retl
 ; V8-NEXT:    nop
 ; V8-NEXT:  .LBB0_4: ! %entry
-; V8-NEXT:    mov %g0, %o2
 ; V8-NEXT:    cmp %o3, %o5
 ; V8-NEXT:    bgu .LBB0_2
-; V8-NEXT:    nop
-; V8-NEXT:  .LBB0_5: ! %entry
-; V8-NEXT:    mov %g0, %o0
+; V8-NEXT:    mov %g0, %o2
+; V8-NEXT:  ! %bb.5: ! %entry
 ; V8-NEXT:    cmp %o1, %o4
+; V8-NEXT:  .LBB0_7: ! %entry
 ; V8-NEXT:    be .LBB0_3
-; V8-NEXT:    nop
+; V8-NEXT:    mov %g0, %o0
 ; V8-NEXT:  .LBB0_6: ! %entry
 ; V8-NEXT:    retl
 ; V8-NEXT:    mov %o2, %o0
@@ -263,11 +262,8 @@ define i32 @test_select_int_fcc(float %f, i32 %a, i32 %b) nounwind {
 ;
 ; SPARC64-VIS3-LABEL: test_select_int_fcc:
 ; SPARC64-VIS3:       ! %bb.0: ! %entry
-; SPARC64-VIS3-NEXT:    sethi %h44(.LCPI4_0), %o0
-; SPARC64-VIS3-NEXT:    add %o0, %m44(.LCPI4_0), %o0
-; SPARC64-VIS3-NEXT:    sllx %o0, 12, %o0
-; SPARC64-VIS3-NEXT:    ld [%o0+%l44(.LCPI4_0)], %f0
 ; SPARC64-VIS3-NEXT:    mov %o2, %o0
+; SPARC64-VIS3-NEXT:    fzeros %f0
 ; SPARC64-VIS3-NEXT:    fcmps %fcc0, %f1, %f0
 ; SPARC64-VIS3-NEXT:    retl
 ; SPARC64-VIS3-NEXT:    movne %fcc0, %o1, %o0
@@ -289,14 +285,13 @@ define float @test_select_fp_fcc(float %f, float %f1, float %f2) nounwind {
 ; V8-NEXT:    ld [%o0+%lo(.LCPI5_0)], %f1
 ; V8-NEXT:    fcmps %f0, %f1
 ; V8-NEXT:    nop
-; V8-NEXT:    fbne .LBB5_2
-; V8-NEXT:    nop
+; V8-NEXT:    fbne,a .LBB5_2
+; V8-NEXT:    ld [%sp+96], %f0
 ; V8-NEXT:  ! %bb.1: ! %entry
 ; V8-NEXT:    ld [%sp+100], %f0
 ; V8-NEXT:    retl
 ; V8-NEXT:    add %sp, 104, %sp
 ; V8-NEXT:  .LBB5_2:
-; V8-NEXT:    ld [%sp+96], %f0
 ; V8-NEXT:    retl
 ; V8-NEXT:    add %sp, 104, %sp
 ;
@@ -329,11 +324,8 @@ define float @test_select_fp_fcc(float %f, float %f1, float %f2) nounwind {
 ;
 ; SPARC64-VIS3-LABEL: test_select_fp_fcc:
 ; SPARC64-VIS3:       ! %bb.0: ! %entry
-; SPARC64-VIS3-NEXT:    sethi %h44(.LCPI5_0), %o0
-; SPARC64-VIS3-NEXT:    add %o0, %m44(.LCPI5_0), %o0
-; SPARC64-VIS3-NEXT:    sllx %o0, 12, %o0
-; SPARC64-VIS3-NEXT:    ld [%o0+%l44(.LCPI5_0)], %f2
 ; SPARC64-VIS3-NEXT:    fmovs %f5, %f0
+; SPARC64-VIS3-NEXT:    fzeros %f2
 ; SPARC64-VIS3-NEXT:    fcmps %fcc0, %f1, %f2
 ; SPARC64-VIS3-NEXT:    retl
 ; SPARC64-VIS3-NEXT:    fmovsne %fcc0, %f3, %f0
@@ -361,14 +353,13 @@ define double @test_select_dfp_fcc(double %f, double %f1, double %f2) nounwind {
 ; V8-NEXT:    ldd [%o0+%lo(.LCPI6_0)], %f2
 ; V8-NEXT:    fcmpd %f0, %f2
 ; V8-NEXT:    nop
-; V8-NEXT:    fbne .LBB6_2
-; V8-NEXT:    nop
+; V8-NEXT:    fbne,a .LBB6_2
+; V8-NEXT:    ldd [%sp+104], %f0
 ; V8-NEXT:  ! %bb.1: ! %entry
 ; V8-NEXT:    ldd [%sp+96], %f0
 ; V8-NEXT:    retl
 ; V8-NEXT:    add %sp, 120, %sp
 ; V8-NEXT:  .LBB6_2:
-; V8-NEXT:    ldd [%sp+104], %f0
 ; V8-NEXT:    retl
 ; V8-NEXT:    add %sp, 120, %sp
 ;
@@ -408,10 +399,7 @@ define double @test_select_dfp_fcc(double %f, double %f1, double %f2) nounwind {
 ;
 ; SPARC64-VIS3-LABEL: test_select_dfp_fcc:
 ; SPARC64-VIS3:       ! %bb.0: ! %entry
-; SPARC64-VIS3-NEXT:    sethi %h44(.LCPI6_0), %o0
-; SPARC64-VIS3-NEXT:    add %o0, %m44(.LCPI6_0), %o0
-; SPARC64-VIS3-NEXT:    sllx %o0, 12, %o0
-; SPARC64-VIS3-NEXT:    ldd [%o0+%l44(.LCPI6_0)], %f6
+; SPARC64-VIS3-NEXT:    fzero %f6
 ; SPARC64-VIS3-NEXT:    fcmpd %fcc0, %f0, %f6
 ; SPARC64-VIS3-NEXT:    fmovdne %fcc0, %f2, %f4
 ; SPARC64-VIS3-NEXT:    fmovd %f4, %f0
@@ -438,23 +426,24 @@ define i32 @test_float_cc(double %a, double %b, i32 %c, i32 %d) nounwind {
 ; V8-NEXT:    ldd [%o0+%lo(.LCPI7_0)], %f0
 ; V8-NEXT:    fcmpd %f2, %f0
 ; V8-NEXT:    nop
-; V8-NEXT:    fbuge .LBB7_3
-; V8-NEXT:    nop
+; V8-NEXT:    fbuge,a .LBB7_5
+; V8-NEXT:    cmp %o4, 10
 ; V8-NEXT:  ! %bb.1: ! %loop.2
 ; V8-NEXT:    ldd [%sp+96], %f2
 ; V8-NEXT:    fcmpd %f2, %f0
 ; V8-NEXT:    nop
-; V8-NEXT:    fbule .LBB7_3
-; V8-NEXT:    nop
+; V8-NEXT:    fbule,a .LBB7_5
+; V8-NEXT:    cmp %o4, 10
 ; V8-NEXT:  ! %bb.2: ! %exit.1
 ; V8-NEXT:    mov 1, %o0
 ; V8-NEXT:    retl
 ; V8-NEXT:    add %sp, 112, %sp
 ; V8-NEXT:  .LBB7_3: ! %loop
+; V8-NEXT:    ! in Loop: Header=BB7_5 Depth=1
+; V8-NEXT:  .LBB7_5: ! %loop
 ; V8-NEXT:    ! =>This Inner Loop Header: Depth=1
+; V8-NEXT:    be,a .LBB7_3
 ; V8-NEXT:    cmp %o4, 10
-; V8-NEXT:    be .LBB7_3
-; V8-NEXT:    nop
 ; V8-NEXT:  ! %bb.4: ! %exit.0
 ; V8-NEXT:    mov %g0, %o0
 ; V8-NEXT:    retl
@@ -473,22 +462,23 @@ define i32 @test_float_cc(double %a, double %b, i32 %c, i32 %d) nounwind {
 ; V9-NEXT:    sethi %hi(.LCPI7_0), %o0
 ; V9-NEXT:    ldd [%o0+%lo(.LCPI7_0)], %f0
 ; V9-NEXT:    fcmpd %fcc0, %f2, %f0
-; V9-NEXT:    fbuge %fcc0, .LBB7_3
-; V9-NEXT:    nop
+; V9-NEXT:    fbuge,a %fcc0, .LBB7_5
+; V9-NEXT:    cmp %o4, 10
 ; V9-NEXT:  ! %bb.1: ! %loop.2
 ; V9-NEXT:    ldd [%sp+96], %f2
 ; V9-NEXT:    fcmpd %fcc0, %f2, %f0
-; V9-NEXT:    fbule %fcc0, .LBB7_3
-; V9-NEXT:    nop
+; V9-NEXT:    fbule,a %fcc0, .LBB7_5
+; V9-NEXT:    cmp %o4, 10
 ; V9-NEXT:  ! %bb.2: ! %exit.1
 ; V9-NEXT:    mov 1, %o0
 ; V9-NEXT:    retl
 ; V9-NEXT:    add %sp, 112, %sp
 ; V9-NEXT:  .LBB7_3: ! %loop
+; V9-NEXT:    ! in Loop: Header=BB7_5 Depth=1
+; V9-NEXT:  .LBB7_5: ! %loop
 ; V9-NEXT:    ! =>This Inner Loop Header: Depth=1
+; V9-NEXT:    be,a %icc, .LBB7_3
 ; V9-NEXT:    cmp %o4, 10
-; V9-NEXT:    be %icc, .LBB7_3
-; V9-NEXT:    nop
 ; V9-NEXT:  ! %bb.4: ! %exit.0
 ; V9-NEXT:    mov %g0, %o0
 ; V9-NEXT:    retl
@@ -501,45 +491,44 @@ define i32 @test_float_cc(double %a, double %b, i32 %c, i32 %d) nounwind {
 ; SPARC64-NEXT:    sllx %o0, 12, %o0
 ; SPARC64-NEXT:    ldd [%o0+%l44(.LCPI7_0)], %f4
 ; SPARC64-NEXT:    fcmpd %fcc0, %f0, %f4
-; SPARC64-NEXT:    fbuge %fcc0, .LBB7_3
-; SPARC64-NEXT:    nop
+; SPARC64-NEXT:    fbuge,a %fcc0, .LBB7_5
+; SPARC64-NEXT:    cmp %o2, 10
 ; SPARC64-NEXT:  ! %bb.1: ! %loop.2
 ; SPARC64-NEXT:    fcmpd %fcc0, %f2, %f4
-; SPARC64-NEXT:    fbule %fcc0, .LBB7_3
-; SPARC64-NEXT:    nop
+; SPARC64-NEXT:    fbule,a %fcc0, .LBB7_5
+; SPARC64-NEXT:    cmp %o2, 10
 ; SPARC64-NEXT:  ! %bb.2: ! %exit.1
 ; SPARC64-NEXT:    retl
 ; SPARC64-NEXT:    mov 1, %o0
 ; SPARC64-NEXT:  .LBB7_3: ! %loop
+; SPARC64-NEXT:    ! in Loop: Header=BB7_5 Depth=1
+; SPARC64-NEXT:  .LBB7_5: ! %loop
 ; SPARC64-NEXT:    ! =>This Inner Loop Header: Depth=1
+; SPARC64-NEXT:    be,a %icc, .LBB7_3
 ; SPARC64-NEXT:    cmp %o2, 10
-; SPARC64-NEXT:    be %icc, .LBB7_3
-; SPARC64-NEXT:    nop
 ; SPARC64-NEXT:  ! %bb.4: ! %exit.0
 ; SPARC64-NEXT:    retl
 ; SPARC64-NEXT:    mov %g0, %o0
 ;
 ; SPARC64-VIS3-LABEL: test_float_cc:
 ; SPARC64-VIS3:       ! %bb.0: ! %entry
-; SPARC64-VIS3-NEXT:    sethi %h44(.LCPI7_0), %o0
-; SPARC64-VIS3-NEXT:    add %o0, %m44(.LCPI7_0), %o0
-; SPARC64-VIS3-NEXT:    sllx %o0, 12, %o0
-; SPARC64-VIS3-NEXT:    ldd [%o0+%l44(.LCPI7_0)], %f4
+; SPARC64-VIS3-NEXT:    fzero %f4
 ; SPARC64-VIS3-NEXT:    fcmpd %fcc0, %f0, %f4
-; SPARC64-VIS3-NEXT:    fbuge %fcc0, .LBB7_3
-; SPARC64-VIS3-NEXT:    nop
+; SPARC64-VIS3-NEXT:    fbuge,a %fcc0, .LBB7_5
+; SPARC64-VIS3-NEXT:    cmp %o2, 10
 ; SPARC64-VIS3-NEXT:  ! %bb.1: ! %loop.2
 ; SPARC64-VIS3-NEXT:    fcmpd %fcc0, %f2, %f4
-; SPARC64-VIS3-NEXT:    fbule %fcc0, .LBB7_3
-; SPARC64-VIS3-NEXT:    nop
+; SPARC64-VIS3-NEXT:    fbule,a %fcc0, .LBB7_5
+; SPARC64-VIS3-NEXT:    cmp %o2, 10
 ; SPARC64-VIS3-NEXT:  ! %bb.2: ! %exit.1
 ; SPARC64-VIS3-NEXT:    retl
 ; SPARC64-VIS3-NEXT:    mov 1, %o0
 ; SPARC64-VIS3-NEXT:  .LBB7_3: ! %loop
+; SPARC64-VIS3-NEXT:    ! in Loop: Header=BB7_5 Depth=1
+; SPARC64-VIS3-NEXT:  .LBB7_5: ! %loop
 ; SPARC64-VIS3-NEXT:    ! =>This Inner Loop Header: Depth=1
+; SPARC64-VIS3-NEXT:    be,a %icc, .LBB7_3
 ; SPARC64-VIS3-NEXT:    cmp %o2, 10
-; SPARC64-VIS3-NEXT:    be %icc, .LBB7_3
-; SPARC64-VIS3-NEXT:    nop
 ; SPARC64-VIS3-NEXT:  ! %bb.4: ! %exit.0
 ; SPARC64-VIS3-NEXT:    retl
 ; SPARC64-VIS3-NEXT:    mov %g0, %o0
@@ -690,4 +679,66 @@ entry:
    %8 = bitcast ptr %diff to ptr
    store i128 %7, ptr %8
    ret void
+}
+
+;; The i64 adds are expanded into ADDC/ADDE pairs on 32-bit SPARC.
+;; foldSelectOfBinops must not fold the select of the two ADDE nodes into a
+;; single ADDE, since that would drop the carry inputs.
+define i64 @select_add_i64(i64 %a, i64 %b, i1 %c) nounwind {
+; V8-LABEL: select_add_i64:
+; V8:       ! %bb.0: ! %entry
+; V8-NEXT:    and %o4, 1, %o5
+; V8-NEXT:    addcc %o1, 1, %o4
+; V8-NEXT:    addxcc %o0, 0, %g2
+; V8-NEXT:    addcc %o3, 2, %o1
+; V8-NEXT:    addxcc %o2, 0, %o0
+; V8-NEXT:    cmp %o5, 0
+; V8-NEXT:    be,a .LBB9_3
+; V8-NEXT:    cmp %o5, 0
+; V8-NEXT:  ! %bb.1: ! %entry
+; V8-NEXT:    cmp %o5, 0
+; V8-NEXT:    be .LBB9_4
+; V8-NEXT:    nop
+; V8-NEXT:  .LBB9_2: ! %entry
+; V8-NEXT:    retl
+; V8-NEXT:    nop
+; V8-NEXT:  .LBB9_3: ! %entry
+; V8-NEXT:    bne .LBB9_2
+; V8-NEXT:    mov %g2, %o0
+; V8-NEXT:  .LBB9_4: ! %entry
+; V8-NEXT:    retl
+; V8-NEXT:    mov %o4, %o1
+;
+; V9-LABEL: select_add_i64:
+; V9:       ! %bb.0: ! %entry
+; V9-NEXT:    and %o4, 1, %o4
+; V9-NEXT:    addcc %o1, 1, %o1
+; V9-NEXT:    addxcc %o0, 0, %o0
+; V9-NEXT:    addcc %o3, 2, %o3
+; V9-NEXT:    addxcc %o2, 0, %o2
+; V9-NEXT:    cmp %o4, 0
+; V9-NEXT:    movne %icc, %o2, %o0
+; V9-NEXT:    retl
+; V9-NEXT:    movne %icc, %o3, %o1
+;
+; SPARC64-LABEL: select_add_i64:
+; SPARC64:       ! %bb.0: ! %entry
+; SPARC64-NEXT:    andcc %o2, 1, %g0
+; SPARC64-NEXT:    add %o0, 1, %o0
+; SPARC64-NEXT:    add %o1, 2, %o1
+; SPARC64-NEXT:    retl
+; SPARC64-NEXT:    movne %icc, %o1, %o0
+;
+; SPARC64-VIS3-LABEL: select_add_i64:
+; SPARC64-VIS3:       ! %bb.0: ! %entry
+; SPARC64-VIS3-NEXT:    andcc %o2, 1, %g0
+; SPARC64-VIS3-NEXT:    add %o0, 1, %o0
+; SPARC64-VIS3-NEXT:    add %o1, 2, %o1
+; SPARC64-VIS3-NEXT:    retl
+; SPARC64-VIS3-NEXT:    movne %icc, %o1, %o0
+entry:
+  %add.a = add i64 %a, 1
+  %add.b = add i64 %b, 2
+  %sel = select i1 %c, i64 %add.b, i64 %add.a
+  ret i64 %sel
 }

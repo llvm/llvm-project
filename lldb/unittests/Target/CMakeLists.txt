@@ -10,23 +10,30 @@ add_lldb_unittest(TargetTests
   MemoryTagMapTest.cpp
   ModuleCacheTest.cpp
   PathMappingListTest.cpp
+  ProcessLanguageRuntimeTest.cpp
   ProcessPropertiesTest.cpp
   ReExportedSymbolTest.cpp
   RegisterTypeBuilderClangTest.cpp
   RemoteAwarePlatformTest.cpp
   ScratchTypeSystemTest.cpp
+  SectionLoadListTest.cpp
   StackFrameListTest.cpp
   StackFrameRecognizerTest.cpp
+  StackIDTest.cpp
   SummaryStatisticsTest.cpp
   TargetAPIMutexTest.cpp
+  TargetGroupTest.cpp
+  ThreadPlanStackTest.cpp
   FindFileTest.cpp
 
   LINK_COMPONENTS
       Option
       Support
   LINK_LIBS
+      lldbCommands
       lldbCore
       lldbHost
+      lldbInterpreter
       lldbPluginObjectFileBreakpad
       lldbPluginObjectFileELF
       lldbPluginObjectFileMachO

@@ -732,7 +732,7 @@ TEST(Local, SalvageDbgAssignAddress) {
 
   Function &Fun = *cast<Function>(M->getNamedValue("fun"));
   Value *Arg = Fun.getArg(0);
-  Instruction &GEP = *Fun.getEntryBlock().getFirstNonPHIOrDbg();
+  Instruction &GEP = *Fun.getEntryBlock().getFirstNonPHIOrPseudoProbe();
 
   SmallVector<DbgVariableRecord *> Records;
   findDbgUsers(&GEP, Records);
@@ -1117,12 +1117,8 @@ TEST(Local, SimplifyCFGWithNullAC) {
   }
   ASSERT_TRUE(TestBB);
 
-  DominatorTree DT(F);
-  DomTreeUpdater DTU(DT, DomTreeUpdater::UpdateStrategy::Eager);
-
   // %test.bb is expected to be simplified by FoldCondBranchOnPHI.
-  EXPECT_TRUE(simplifyCFG(TestBB, TTI,
-                          RequireAndPreserveDomTree ? &DTU : nullptr, Options));
+  EXPECT_TRUE(simplifyCFG(TestBB, TTI, Options));
 }
 
 TEST(LocalTest, TargetTypeInfoHasNoReplacementProperty) {

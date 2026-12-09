@@ -15,7 +15,6 @@
 #include "CXFile.h"
 #include "CXSourceLocation.h"
 #include "CXTranslationUnit.h"
-#include "clang/AST/DeclVisitor.h"
 #include "clang/Frontend/ASTUnit.h"
 using namespace clang;
 

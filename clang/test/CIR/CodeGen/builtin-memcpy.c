@@ -62,7 +62,7 @@ void *test_mempcpy(void *dst, const void *src, size_t n) {
 // CIR-NEXT:    %[[SRC:.*]] = cir.load align(8) %{{.*}} : !cir.ptr<!cir.ptr<!void>>, !cir.ptr<!void>
 // CIR-NEXT:    %[[N:.*]] = cir.load align(8) %{{.*}} : !cir.ptr<!u64i>, !u64i
 // CIR-NEXT:    cir.libc.memcpy %[[N]] bytes from %[[SRC]] align(1) to %[[DST]] align(1) : !u64i, !cir.ptr<!void> -> !cir.ptr<!void>
-// CIR-NEXT:    %[[END:.*]] = cir.ptr_stride %[[DST]], %[[N]] : (!cir.ptr<!void>, !u64i) -> !cir.ptr<!void>
+// CIR-NEXT:    %[[END:.*]] = cir.ptr_stride inbounds %[[DST]], %[[N]] : (!cir.ptr<!void>, !u64i) -> !cir.ptr<!void>
 // CIR:         cir.return %{{.*}} : !cir.ptr<!void>
 
 // LLVM-LABEL: define dso_local ptr @test_mempcpy
@@ -70,5 +70,4 @@ void *test_mempcpy(void *dst, const void *src, size_t n) {
 // LLVM-NEXT:    %[[SRC:.*]] = load ptr, ptr %{{.*}}, align 8
 // LLVM-NEXT:    %[[N:.*]] = load i64, ptr %{{.*}}, align 8
 // LLVM-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[DST]], ptr align 1 %[[SRC]], i64 %[[N]], i1 false)
-// LLVM-NEXT:    getelementptr{{.*}} i8, ptr %[[DST]], i64 %[[N]]
-// Note: OG emits getelementptr inbounds; CIR omits inbounds (missing feature in cir.ptr_stride lowering).
+// LLVM-NEXT:    getelementptr inbounds i8, ptr %[[DST]], i64 %[[N]]

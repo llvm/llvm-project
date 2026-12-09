@@ -19,9 +19,13 @@
 #include "clang/Analysis/AnalysisDeclContext.h"
 #include "clang/Analysis/CFG.h"
 #include "clang/Analysis/FlowSensitive/DataflowWorklist.h"
+#include "llvm/ADT/ArrayRef.h"
+#include "llvm/Support/Allocator.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/TimeProfiler.h"
+#include <cstddef>
+#include <memory>
 #include <optional>
 
 namespace clang::lifetimes::internal {
@@ -50,6 +54,10 @@ using ProgramPoint = const Fact *;
 /// It may additionally override `Lattice transferAtBlockExit(Lattice);` to
 /// drop state that is not visible outside the block it was computed in.
 ///
+/// The states are allocated from the FactManager's arena and never destroyed,
+/// which saves recursively freeing every tree node just before the arena is
+/// released. A `Lattice` must therefore not own memory outside the arena.
+///
 /// \tparam Derived The CRTP derived class that implements the specific
 /// analysis.
 /// \tparam LatticeType The dataflow lattice used by the analysis.
@@ -66,16 +74,27 @@ private:
   const CFG &Cfg;
   AnalysisDeclContext &AC;
 
-  /// The dataflow state before a basic block is processed.
-  llvm::DenseMap<const CFGBlock *, Lattice> InStates;
-  /// The dataflow state after a basic block is processed.
-  llvm::DenseMap<const CFGBlock *, Lattice> OutStates;
+  /// The dataflow state before each basic block is processed, indexed by block
+  /// ID. Unset for blocks that have not been reached yet.
+  llvm::MutableArrayRef<std::optional<Lattice>> InStates;
+  /// The dataflow state after each basic block is processed, indexed by block
+  /// ID.
+  llvm::MutableArrayRef<Lattice> OutStates;
   /// Dataflow state at each program point, indexed by Fact ID.
   /// In a forward analysis, this is the state after the Fact at that point has
   /// been applied, while in a backward analysis, it is the state before.
-  llvm::SmallVector<Lattice> PointToState;
+  llvm::MutableArrayRef<Lattice> PointToState;
 
   static constexpr bool isForward() { return Dir == Direction::Forward; }
+
+  /// Allocates \p N value-initialized states that are never destroyed.
+  template <typename T>
+  static llvm::MutableArrayRef<T> allocateStates(llvm::BumpPtrAllocator &Alloc,
+                                                 size_t N) {
+    T *States = Alloc.Allocate<T>(N);
+    std::uninitialized_value_construct_n(States, N);
+    return {States, N};
+  }
 
 protected:
   FactManager &FactMgr;
@@ -89,7 +108,11 @@ public:
     Derived &D = static_cast<Derived &>(*this);
     llvm::TimeTraceScope Time(D.getAnalysisName());
 
-    PointToState.resize(FactMgr.getNumFacts());
+    llvm::BumpPtrAllocator &Alloc = FactMgr.getAllocator();
+    PointToState = allocateStates<Lattice>(Alloc, FactMgr.getNumFacts());
+    InStates =
+        allocateStates<std::optional<Lattice>>(Alloc, Cfg.getNumBlockIDs());
+    OutStates = allocateStates<Lattice>(Alloc, Cfg.getNumBlockIDs());
 
     using Worklist =
         std::conditional_t<Dir == Direction::Forward, ForwardDataflowWorklist,
@@ -97,13 +120,29 @@ public:
     Worklist W(Cfg, AC);
 
     const CFGBlock *Start = isForward() ? &Cfg.getEntry() : &Cfg.getExit();
-    InStates[Start] = D.getInitialState();
+    InStates[Start->getBlockID()] = D.getInitialState();
     W.enqueueBlock(Start);
+    drainWorklist(D, W);
 
+    // Walking predecessors from the exit only reaches blocks that can reach the
+    // exit, e.g., it misses the body of an infinite loop. Analyze those too.
+    // Their in-state is left unset rather than seeded, so that only the first
+    // block analyzed in each such cycle starts from the initial state.
+    if constexpr (!isForward()) {
+      for (const CFGBlock *B : Cfg)
+        if (!InStates[B->getBlockID()])
+          W.enqueueBlock(B);
+      drainWorklist(D, W);
+    }
+  }
+
+private:
+  template <typename WorklistT> void drainWorklist(Derived &D, WorklistT &W) {
     while (const CFGBlock *B = W.dequeue()) {
-      Lattice StateIn = *getInState(B);
-      Lattice StateOut = transferBlock(B, StateIn);
-      OutStates[B] = StateOut;
+      std::optional<Lattice> StateIn = getInState(B);
+      Lattice StateOut =
+          transferBlock(B, StateIn ? *StateIn : D.getInitialState());
+      OutStates[B->getBlockID()] = StateOut;
       for (const CFGBlock *AdjacentB : isForward() ? B->succs() : B->preds()) {
         if (!AdjacentB)
           continue;
@@ -113,7 +152,7 @@ public:
         // Enqueue the adjacent block if its in-state has changed or if we have
         // never seen it.
         if (!OldInState || NewInState != *OldInState) {
-          InStates[AdjacentB] = NewInState;
+          InStates[AdjacentB->getBlockID()] = NewInState;
           W.enqueueBlock(AdjacentB);
         }
       }
@@ -126,13 +165,12 @@ protected:
   }
 
   std::optional<Lattice> getInState(const CFGBlock *B) const {
-    auto It = InStates.find(B);
-    if (It == InStates.end())
-      return std::nullopt;
-    return It->second;
+    return InStates[B->getBlockID()];
   }
 
-  Lattice getOutState(const CFGBlock *B) const { return OutStates.lookup(B); }
+  Lattice getOutState(const CFGBlock *B) const {
+    return OutStates[B->getBlockID()];
+  }
 
   void dump() const {
     const Derived *D = static_cast<const Derived *>(this);

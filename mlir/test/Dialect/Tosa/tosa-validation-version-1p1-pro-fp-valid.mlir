@@ -42,6 +42,14 @@ func.func @test_concat_i8(%arg0: tensor<13x21x3xi8>, %arg1: tensor<13x21x3xi8>) 
 
 // -----
 
+// CHECK-LABEL: test_concat_int16
+func.func @test_concat_int16(%arg0: tensor<13x21x3xi16>, %arg1: tensor<13x21x3xi16>) -> tensor<26x21x3xi16> {
+  %0 = tosa.concat %arg0, %arg1 axis(0) : (tensor<13x21x3xi16>, tensor<13x21x3xi16>) -> tensor<26x21x3xi16>
+  return %0 : tensor<26x21x3xi16>
+}
+
+// -----
+
 // CHECK-LABEL: test_pad_i16
 func.func @test_pad_i16(%arg0: tensor<13x21x3xi16>) -> tensor<13x21x3xi16> {
   %0 = "tosa.const"() <{values = dense<3> : tensor<1xi16>}> : () -> tensor<1xi16>

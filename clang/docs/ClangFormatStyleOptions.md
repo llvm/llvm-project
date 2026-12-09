@@ -4208,6 +4208,23 @@ the configuration (without a prefix: `Auto`).
   #include <vector> // FOOBAR pragma: keep
   ```
 
+(compactcaselabels)=
+
+**CompactCaseLabels** (`Boolean`) {versionbadge}`clang-format 24` {ref}`¶ <CompactCaseLabels>`
+
+: Keep the break keyword and the following case label on the same line.
+
+  ```c++
+  false:                       true:
+  switch (n) {      vs.        switch (n) {
+    case 1:                      case 1:
+      foo();                       foo();
+      break;                     break; case 2:
+    case 2:                        bar();
+      bar();                   }
+  }
+  ```
+
 (compactnamespaces)=
 
 **CompactNamespaces** (`Boolean`) {versionbadge}`clang-format 5` {ref}`¶ <CompactNamespaces>`
@@ -4647,6 +4664,18 @@ the configuration (without a prefix: `Auto`).
                                            #include "b.h"
     #include <lib/main.h>
     #include "a.h"                         #include <lib/main.h>
+    ```
+
+  - `IBS_RegroupByDirectory` (in configuration: `RegroupByDirectory`)
+    Merge multiple `#include` blocks together and sort as one.
+    It's first grouped by category priority, then by top-level directory
+    within each category.
+
+    ```c++
+    #include "b/b.h"             into      #include "a/a.h"
+    #include "a/b.h"                       #include "a/b.h"
+    #include "a/a.h"
+                                           #include "b/b.h"
     ```
 
 
@@ -5097,7 +5126,9 @@ the configuration (without a prefix: `Auto`).
 
 : Insert braces after control statements (`if`, `else`, `for`, `do`,
   and `while`) in C++ unless the control statements are inside macro
-  definitions or the braces would enclose preprocessor directives.
+  definitions or a preprocessor directive separates a control statement
+  from its body. Braces may enclose preprocessor directives within a body
+  when the same closing-brace position is safe in every branch.
 
   :::{warning}
   Setting this option to `true` could lead to incorrect code formatting
@@ -5746,6 +5777,18 @@ the configuration (without a prefix: `Auto`).
       int i;
       namespace in {
         int i;
+      }
+    }
+    ```
+
+  - `NI_NonAnonymous` (in configuration: `NonAnonymous`)
+    Indent in Non-anonymous namespaces.
+
+    ```c++
+    namespace out {
+      int i;
+      namespace {
+      int i;
       }
     }
     ```

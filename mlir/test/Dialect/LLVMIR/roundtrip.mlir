@@ -173,6 +173,9 @@ func.func @ops(%arg0: i32, %arg1: f32,
 // CHECK: llvm.call @baz() {nobuiltin} : () -> ()
   llvm.call @baz() {nobuiltin} : () -> ()
 
+// CHECK: llvm.call @baz() {strictfp} : () -> ()
+  llvm.call @baz() {strictfp} : () -> ()
+
 // CHECK: llvm.call @baz() {save_reg_params} : () -> ()
   llvm.call @baz() {save_reg_params} : () -> ()
 
@@ -299,8 +302,9 @@ func.func @ops(%arg0: i32, %arg1: f32,
 // CHECK: "llvm.intr.memcpy"(%{{.*}}, %{{.*}}, %{{.*}}) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, i32) -> ()
   "llvm.intr.memcpy"(%arg2, %arg3, %arg0) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, i32) -> ()
 
-// CHECK: "llvm.intr.memcpy.inline"(%{{.*}}, %{{.*}}) <{isVolatile = false, len = 10 : i64}> : (!llvm.ptr, !llvm.ptr) -> ()
-  "llvm.intr.memcpy.inline"(%arg2, %arg3) <{isVolatile = false, len = 10 : i64}> : (!llvm.ptr, !llvm.ptr) -> ()
+// CHECK: "llvm.intr.memcpy.inline"(%{{.*}}, %{{.*}}, %{{.*}}) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, i64) -> ()
+  %memcpy_len = llvm.mlir.constant(10 : i64) : i64
+  "llvm.intr.memcpy.inline"(%arg2, %arg3, %memcpy_len) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, i64) -> ()
 
 // CHECK:  llvm.return
   llvm.return
@@ -579,6 +583,10 @@ func.func @atomicrmw(%ptr : !llvm.ptr, %f32 : f32, %f16_vec : vector<2xf16>) {
   %2 = llvm.atomicrmw fmin %ptr, %f16_vec monotonic : !llvm.ptr, vector<2xf16>
   // CHECK: llvm.atomicrmw fminimumnum %{{.*}}, %{{.*}} monotonic : !llvm.ptr, f32
   %3 = llvm.atomicrmw fminimumnum %ptr, %f32 monotonic : !llvm.ptr, f32
+  // CHECK: llvm.atomicrmw ignore_denormal_mode fadd %{{.*}}, %{{.*}} monotonic : !llvm.ptr, f32
+  %4 = llvm.atomicrmw ignore_denormal_mode fadd %ptr, %f32 monotonic : !llvm.ptr, f32
+  // CHECK: llvm.atomicrmw volatile ignore_denormal_mode fsub %{{.*}}, %{{.*}} syncscope("singlethread") monotonic <alignment = 16> : !llvm.ptr, f32
+  %5 = llvm.atomicrmw volatile ignore_denormal_mode fsub %ptr, %f32 syncscope("singlethread") monotonic <alignment = 16> : !llvm.ptr, f32
   llvm.return
 }
 
@@ -596,6 +604,22 @@ func.func @invariant_load(%ptr : !llvm.ptr) -> i32 {
   // CHECK: llvm.load %{{.+}} invariant <alignment = 4> : !llvm.ptr -> i32
   %0 = llvm.load %ptr invariant <alignment = 4> : !llvm.ptr -> i32
   func.return %0 : i32
+}
+
+// CHECK-LABEL: @noundef_load
+func.func @noundef_load(%ptr : !llvm.ptr) -> i32 {
+  // CHECK: llvm.load %{{.+}} noundef <alignment = 4> : !llvm.ptr -> i32
+  %0 = llvm.load %ptr noundef <alignment = 4> : !llvm.ptr -> i32
+  func.return %0 : i32
+}
+
+// CHECK-LABEL: @range_load
+func.func @range_load(%ptr : !llvm.ptr) {
+  // CHECK: llvm.load %{{.+}} range<i32, 0, 10> <alignment = 4> : !llvm.ptr -> i32
+  %0 = llvm.load %ptr range<i32, 0, 10> <alignment = 4> : !llvm.ptr -> i32
+  // CHECK: llvm.load %{{.+}} range<i8, 0, 2> : !llvm.ptr -> vector<2xi8>
+  %1 = llvm.load %ptr range<i8, 0, 2> : !llvm.ptr -> vector<2xi8>
+  func.return
 }
 
 // CHECK-LABEL: @invariant_group_load
@@ -743,6 +767,9 @@ llvm.func @useInlineAsm(%arg0: i32) {
 
   // CHECK-NEXT:  llvm.inline_asm convergent {{.*}} (i32) -> i8
   %6 = llvm.inline_asm convergent "bswap $0", "=r,r" %arg0 : (i32) -> i8
+
+  // CHECK-NEXT:  llvm.inline_asm strictfp {{.*}} (i32) -> i8
+  %7 = llvm.inline_asm strictfp "bswap $0", "=r,r" %arg0 : (i32) -> i8
 
   llvm.return
 }
@@ -1140,11 +1167,13 @@ llvm.func @test_call_arg_attrs_indirect(%arg0: i16, %arg1: !llvm.ptr) -> i16 {
   llvm.return %0 : i16
 }
 
+llvm.func @somefunc_i16(i16)
+
 // CHECK-LABEL:   llvm.func @test_invoke_arg_attrs(
 // CHECK-SAME:      %[[VAL_0:.*]]: i16) attributes {personality = @__gxx_personality_v0} {
 llvm.func @test_invoke_arg_attrs(%arg0: i16) attributes { personality = @__gxx_personality_v0 } {
-  // CHECK:  llvm.invoke @somefunc(%[[VAL_0]]) to ^bb2 unwind ^bb1 : (i16 {llvm.noundef, llvm.signext}) -> ()
-  llvm.invoke @somefunc(%arg0) to ^bb2 unwind ^bb1 : (i16 {llvm.noundef, llvm.signext}) -> ()
+  // CHECK:  llvm.invoke @somefunc_i16(%[[VAL_0]]) to ^bb2 unwind ^bb1 : (i16 {llvm.noundef, llvm.signext}) -> ()
+  llvm.invoke @somefunc_i16(%arg0) to ^bb2 unwind ^bb1 : (i16 {llvm.noundef, llvm.signext}) -> ()
 ^bb1:
   %1 = llvm.landingpad cleanup : !llvm.struct<(ptr, i32)>
   llvm.return
@@ -1169,6 +1198,24 @@ llvm.func @test_invoke_arg_attrs_indirect(%arg0: i16, %arg1: !llvm.ptr) -> i16 a
 llvm.func @intrinsic_call_arg_attrs(%arg0: i32) -> i32 {
   // CHECK: %{{.*}} = llvm.call_intrinsic "llvm.riscv.sha256sig0"({{.*}}) : (i32 {llvm.signext}) -> i32
   %0 = llvm.call_intrinsic "llvm.riscv.sha256sig0"(%arg0) : (i32 {llvm.signext}) -> (i32)
+  llvm.return %0 : i32
+}
+
+// CHECK-LABEL: @invoke_strictfp
+llvm.func @invoke_strictfp() attributes { personality = @__gxx_personality_v0 } {
+  // CHECK: llvm.invoke @baz() to ^{{.*}} unwind ^{{.*}} {strictfp} : () -> ()
+  llvm.invoke @baz() to ^bb1 unwind ^bb2 {strictfp} : () -> ()
+^bb1:
+  llvm.return
+^bb2:
+  %0 = llvm.landingpad cleanup : !llvm.struct<(ptr, i32)>
+  llvm.return
+}
+
+// CHECK-LABEL: intrinsic_call_strictfp
+llvm.func @intrinsic_call_strictfp(%arg0: i32) -> i32 {
+  // CHECK: %{{.*}} = llvm.call_intrinsic "llvm.riscv.sha256sig0"({{.*}}) {strictfp} : (i32) -> i32
+  %0 = llvm.call_intrinsic "llvm.riscv.sha256sig0"(%arg0) {strictfp} : (i32) -> (i32)
   llvm.return %0 : i32
 }
 
@@ -1361,4 +1408,13 @@ llvm.func @switch_result_number(%arg0: i32) -> i32 {
   llvm.return %1 : i32
 ^bb2(%2: i32):
   llvm.return %2 : i32
+}
+
+// CHECK-LABEL: @switch_i8_distinct_signs
+// CHECK: 1: ^bb1
+// CHECK-NEXT: -1: ^bb1
+llvm.func @switch_i8_distinct_signs(%arg0: i8) {
+  llvm.switch %arg0 : i8, ^bb1 [1: ^bb1, -1: ^bb1]
+^bb1:
+  llvm.return
 }

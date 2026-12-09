@@ -142,6 +142,7 @@ struct SplitCacheDirected final : public SplitStrategy {
   explicit SplitCacheDirected(BinaryContext &BC) : BC(BC) {
     initializeAuxiliaryVariables();
     buildCallGraph();
+    buildCallEdges();
   }
 
   // When some functions are hot-warm split and others are hot-warm-cold split,
@@ -195,10 +196,20 @@ private:
   DenseMap<const BinaryBasicBlock *, size_t> GlobalIndices;
   DenseMap<const BinaryBasicBlock *, size_t> BBSizes;
   DenseMap<const BinaryBasicBlock *, size_t> BBOffsets;
+  DenseMap<const BinaryFunction *, const BinaryBasicBlock *> FrontBlocks;
 
   // Call graph.
   std::vector<SmallVector<const BinaryBasicBlock *, 0>> Callers;
   std::vector<SmallVector<const BinaryBasicBlock *, 0>> Callees;
+
+  struct CallEdge {
+    size_t SrcGI;
+    size_t DstGI;
+    const BinaryFunction *SrcBF;
+    CallInfo CI;
+  };
+  // Executed calls, collected once for extractCoverCalls.
+  std::vector<CallEdge> CallEdges;
 
   bool shouldConsiderForCallGraph(const BinaryFunction &BF) {
     // Only a subset of the functions in the binary will be considered
@@ -210,6 +221,8 @@ private:
     for (BinaryFunction *BF : BC.getOutputBinaryFunctions()) {
       if (!shouldConsiderForCallGraph(*BF))
         continue;
+
+      FrontBlocks[BF] = &BF->front();
 
       // Calculate the size of each BB after hot-cold splitting.
       // This populates BinaryBasicBlock::OutputAddressRange which
@@ -324,6 +337,39 @@ private:
     return std::make_pair(OldHotEndAddr, NewHotEndAddr);
   }
 
+  void buildCallEdges() {
+    if (opts::CallScale == 0)
+      return;
+
+    for (const BinaryFunction *DstBF : BC.getOutputBinaryFunctions()) {
+      // DstBF->front() might race as another thread might be adding
+      // trampoline blocks to it, which potentially invalidates
+      // BF::BasicBlocks. Do the safe thing and load a previously
+      // recorded pointer for the front basic block of this function.
+      const BinaryBasicBlock *DstBB = FrontBlocks.lookup(DstBF);
+      if (!DstBB)
+        continue;
+
+      if (DstBB->getKnownExecutionCount() == 0)
+        continue;
+
+      const size_t DstGI = GlobalIndices[DstBB];
+      for (const BinaryBasicBlock *SrcBB : Callers[DstGI]) {
+        const BinaryFunction *SrcBF = SrcBB->getFunction();
+        const size_t CallCount = SrcBB->getKnownExecutionCount();
+
+        const size_t SrcGI = GlobalIndices[SrcBB];
+
+        const size_t SrcBBEndAddr = BBOffsets[SrcBB] + BBSizes[SrcBB];
+        const size_t DstBBStartAddr = BBOffsets[DstBB];
+        const size_t CallLength =
+            AbsoluteDifference(SrcBBEndAddr, DstBBStartAddr);
+        const CallInfo CI{CallLength, CallCount};
+        CallEdges.push_back({SrcGI, DstGI, SrcBF, CI});
+      }
+    }
+  }
+
   /// Get a collection of "shortenable" calls, that is, calls of type X->Y
   /// when the function order is [... X ... BF ... Y ...].
   /// If the hot fragment size of BF is reduced, then such calls are guaranteed
@@ -338,36 +384,16 @@ private:
     const BinaryBasicBlock *ThisBB = &(ThisBF->front());
     const size_t ThisGI = GlobalIndices[ThisBB];
 
-    for (const BinaryFunction *DstBF : BC.getOutputBinaryFunctions()) {
-      if (!shouldConsiderForCallGraph(*DstBF))
+    for (const CallEdge &E : CallEdges) {
+      if (ThisBF == E.SrcBF)
         continue;
 
-      const BinaryBasicBlock *DstBB = &(DstBF->front());
-      if (DstBB->getKnownExecutionCount() == 0)
+      const bool IsCoverCall = (E.SrcGI < ThisGI && ThisGI < E.DstGI) ||
+                               (E.DstGI <= ThisGI && ThisGI < E.SrcGI);
+      if (!IsCoverCall)
         continue;
 
-      const size_t DstGI = GlobalIndices[DstBB];
-      for (const BinaryBasicBlock *SrcBB : Callers[DstGI]) {
-        const BinaryFunction *SrcBF = SrcBB->getFunction();
-        if (ThisBF == SrcBF)
-          continue;
-
-        const size_t CallCount = SrcBB->getKnownExecutionCount();
-
-        const size_t SrcGI = GlobalIndices[SrcBB];
-
-        const bool IsCoverCall = (SrcGI < ThisGI && ThisGI < DstGI) ||
-                                 (DstGI <= ThisGI && ThisGI < SrcGI);
-        if (!IsCoverCall)
-          continue;
-
-        const size_t SrcBBEndAddr = BBOffsets[SrcBB] + BBSizes[SrcBB];
-        const size_t DstBBStartAddr = BBOffsets[DstBB];
-        const size_t CallLength =
-            AbsoluteDifference(SrcBBEndAddr, DstBBStartAddr);
-        const CallInfo CI{CallLength, CallCount};
-        CoverCalls.emplace_back(CI);
-      }
+      CoverCalls.emplace_back(E.CI);
     }
     return CoverCalls;
   }

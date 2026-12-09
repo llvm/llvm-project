@@ -9,6 +9,7 @@
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
+#include "mlir/Dialect/OpenACC/Extensions/AllExtensions.h"
 #include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/Dialect/OpenACC/OpenACCUtilsCG.h"
 #include "mlir/IR/BuiltinOps.h"
@@ -30,6 +31,9 @@ using namespace mlir::acc;
 class OpenACCCGOpsTest : public ::testing::Test {
 protected:
   OpenACCCGOpsTest() : b(&context), loc(UnknownLoc::get(&context)) {
+    DialectRegistry extensions;
+    acc::registerAllExtensions(extensions);
+    context.appendDialectRegistry(extensions);
     context.loadDialect<OpenACCDialect, arith::ArithDialect, func::FuncDialect,
                         gpu::GPUDialect>();
   }
@@ -108,9 +112,9 @@ TEST_F(OpenACCCGOpsTest, WireHoistedValueThroughInsAfterHoisting) {
   Region sourceRegion;
   populateSourceRegionWithInternalI32Constant(sourceRegion, context, loc, 7);
   IRMapping mapping;
-  auto cr = buildComputeRegion(loc, /*launchArgs=*/{}, /*inputArgs=*/{},
-                               SerialOp::getOperationName(), sourceRegion,
-                               host.rewriter, mapping);
+  auto cr = buildComputeRegion(
+      loc, /*launchArgs=*/{}, /*inputArgs=*/{}, SerialOp::getOperationName(),
+      ParMapping::prescriptive, sourceRegion, host.rewriter, mapping);
   ASSERT_TRUE(cr);
 
   arith::ConstantIntOp producer;
@@ -147,9 +151,9 @@ TEST_F(OpenACCCGOpsTest, WireHoistedValueThroughInsNoUseInside) {
                                   /*mapArgType=*/std::nullopt,
                                   /*addSelfAddi=*/false);
   IRMapping mapping;
-  auto cr = buildComputeRegion(loc, /*launchArgs=*/{}, ValueRange(v),
-                               SerialOp::getOperationName(), sourceRegion,
-                               host.rewriter, mapping);
+  auto cr = buildComputeRegion(
+      loc, /*launchArgs=*/{}, ValueRange(v), SerialOp::getOperationName(),
+      ParMapping::prescriptive, sourceRegion, host.rewriter, mapping);
   ASSERT_TRUE(cr);
 
   EXPECT_FALSE(cr.wireHoistedValueThroughIns(w).has_value());
@@ -169,7 +173,8 @@ TEST_F(OpenACCCGOpsTest, WireHoistedValueThroughInsDefinedInside) {
   IRMapping mapping;
   auto cr = buildComputeRegion(loc, ValueRange(pw.getResult()),
                                /*inputArgs=*/{}, ParallelOp::getOperationName(),
-                               sourceRegion, host.rewriter, mapping);
+                               ParMapping::prescriptive, sourceRegion,
+                               host.rewriter, mapping);
   ASSERT_TRUE(cr);
 
   BlockArgument launchArg = cr.getRegion().front().getArgument(0);

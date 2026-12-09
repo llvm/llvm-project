@@ -291,5 +291,10 @@ void SystemZInstPrinterCommon::printCond4Operand(const MCInst *MI, int OpNum,
                                           "nl", "le", "nh",  "no"};
   uint64_t Imm = MI->getOperand(OpNum).getImm();
   assert(Imm > 0 && Imm < 15 && "Invalid condition");
+  // FIXME: These condition mnemonics are GNU-style. HLASM has no extended
+  // mnemonics for some of them (for example "nle", "nhe", "lh", "nlh", "he"
+  // and "le"), so the printed output is not always accepted by HLASM. HLASM
+  // output needs to fall back to a different spelling (such as the generic
+  // branch-on-condition form with a mask) for those conditions.
   O << CondNames[Imm - 1];
 }
