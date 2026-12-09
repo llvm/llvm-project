@@ -3464,7 +3464,7 @@ inline bool arrayElemPtr(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
 
   if (Offset.isZero()) {
     if (const Descriptor *Desc = Ptr.getFieldDesc();
-        Desc && Desc->isArray() && Ptr.getIndex() == 0) {
+        Desc && Desc->isArray() && Ptr.isIndexZero()) {
       S.Stk.push<Pointer>(Ptr.atIndex(0).narrow());
       return true;
     }
@@ -3662,6 +3662,28 @@ inline bool GetIntPtr(InterpState &S, CodePtr OpPC, const Type *Ty) {
 
 inline bool GetStringPtr(InterpState &S, const Expr *Base) {
   S.Stk.push<Pointer>(Base, S.newStringID());
+  return true;
+}
+
+template <PrimType Name, class T = typename PrimConv<Name>::T>
+inline bool CopyString(InterpState &S) {
+  const Pointer Src = S.Stk.pop<Pointer>();
+  const Pointer Dst = S.Stk.peek<Pointer>();
+
+  assert(Src.isStringPointer());
+  if (!Dst.isBlockPointer() || Dst.isUnknownSizeArray())
+    return false;
+
+  unsigned SrcSize = Src.getNumElems();
+  unsigned DstStart = 0;
+  unsigned DstSize = Dst.getNumElems();
+
+  unsigned N = std::min(SrcSize, DstSize - DstStart);
+  for (unsigned I = 0; I != N; ++I) {
+    unsigned Index = DstStart + I;
+    Dst.elem<T>(Index) = Src.loadElem<T>(I);
+    Dst.initializeElement(Index);
+  }
   return true;
 }
 

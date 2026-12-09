@@ -917,25 +917,50 @@ void SelectionDAGLegalize::LegalizeLoadOps(SDNode *Node) {
                            ISD::EXTLOAD, false)) {
         // If the source type is not legal, see if there is a legal extload to
         // an intermediate type that we can then extend further.
-        EVT LoadVT =
-            TLI.getRegisterType(*DAG.getContext(), SrcVT.getSimpleVT());
-        if ((LoadVT.isFloatingPoint() == SrcVT.isFloatingPoint()) &&
-            (TLI.isTypeLegal(SrcVT) || // Same as SrcVT == LoadVT?
-             TLI.isLoadLegal(LoadVT, SrcVT, LD->getAlign(),
-                             LD->getAddressSpace(), ExtType, false))) {
-          // If we are loading a legal type, this is a non-extload followed by a
-          // full extend.
-          ISD::LoadExtType MidExtType =
-              (LoadVT == SrcVT) ? ISD::NON_EXTLOAD : ExtType;
 
-          SDValue Load = DAG.getExtLoad(MidExtType, dl, LoadVT, Chain, Ptr,
-                                        SrcVT, LD->getMemOperand());
+        // Try loading into IntermediateVT and extending to DestVT.
+        // Returns true and sets Value/Chain on success.
+        auto TryIntermediateLoad = [&](EVT IntermediateVT) -> bool {
+          ISD::LoadExtType IntermediateExtType =
+              (IntermediateVT == SrcVT) ? ISD::NON_EXTLOAD : ExtType;
+          if (!TLI.isLoadLegal(IntermediateVT, SrcVT, LD->getAlign(),
+                               LD->getAddressSpace(), IntermediateExtType,
+                               false))
+            return false;
+          SDValue Load = DAG.getExtLoad(IntermediateExtType, dl, IntermediateVT,
+                                        Chain, Ptr, SrcVT, LD->getMemOperand());
           unsigned ExtendOp =
               ISD::getExtForLoadExtType(SrcVT.isFloatingPoint(), ExtType);
-          Value = DAG.getNode(ExtendOp, dl, Node->getValueType(0), Load);
+          Value = DAG.getNode(ExtendOp, dl, DestVT, Load);
           Chain = Load.getValue(1);
-          break;
+          return true;
+        };
+
+        // For scalar integer loads, try intermediate integer types.
+        if (SrcVT.isInteger() && !SrcVT.isVector()) {
+          unsigned SrcBits = SrcVT.getSizeInBits();
+          unsigned DestBits = DestVT.getSizeInBits();
+
+          // Try larger integer types in descending order (prefer larger
+          // intermediates to minimize the number of extensions).
+          for (MVT IntVT : reverse(MVT::integer_valuetypes())) {
+            unsigned IntBits = IntVT.getSizeInBits();
+            // Try types between source and destination size.
+            if (IntBits < SrcBits || IntBits >= DestBits)
+              continue;
+            if (TryIntermediateLoad(IntVT))
+              break;
+          }
+
+          if (Value.getNode())
+            break;
         }
+
+        EVT LoadVT =
+            TLI.getRegisterType(*DAG.getContext(), SrcVT.getSimpleVT());
+        if (LoadVT.isFloatingPoint() == SrcVT.isFloatingPoint() &&
+            TryIntermediateLoad(LoadVT))
+          break;
 
         // Handle the special case of fp16 extloads. EXTLOAD doesn't have the
         // normal undefined upper bits behavior to allow using an in-reg extend
@@ -4746,19 +4771,9 @@ void SelectionDAGLegalize::ConvertNodeToLibcall(SDNode *Node) {
   case ISD::ATOMIC_FENCE: {
     // If the target didn't lower this, lower it to '__sync_synchronize()' call
     // FIXME: handle "fence singlethread" more efficiently.
-    TargetLowering::ArgListTy Args;
-
-    TargetLowering::CallLoweringInfo CLI(DAG);
-    CLI.setDebugLoc(dl)
-        .setChain(Node->getOperand(0))
-        .setLibCallee(
-            CallingConv::C, Type::getVoidTy(*DAG.getContext()),
-            DAG.getExternalSymbol("__sync_synchronize",
-                                  TLI.getPointerTy(DAG.getDataLayout())),
-            std::move(Args));
-
-    std::pair<SDValue, SDValue> CallResult = TLI.LowerCallTo(CLI);
-
+    std::pair<SDValue, SDValue> CallResult =
+        TLI.makeLibCall(DAG, RTLIB::SYNC_SYNCHRONIZE, MVT::isVoid, {},
+                        CallOptions, dl, Node->getOperand(0));
     Results.push_back(CallResult.second);
     break;
   }
@@ -5438,7 +5453,9 @@ void SelectionDAGLegalize::PromoteNode(SDNode *Node) {
       Node->getOpcode() == ISD::INSERT_VECTOR_ELT ||
       Node->getOpcode() == ISD::VECREDUCE_FMAX ||
       Node->getOpcode() == ISD::VECREDUCE_FMIN ||
+      Node->getOpcode() == ISD::LROUND || Node->getOpcode() == ISD::LLROUND ||
       Node->getOpcode() == ISD::VECREDUCE_FMAXIMUM ||
+      Node->getOpcode() == ISD::LRINT || Node->getOpcode() == ISD::LLRINT ||
       Node->getOpcode() == ISD::VECREDUCE_FMINIMUM ||
       Node->getOpcode() == ISD::VECREDUCE_FMAXIMUMNUM ||
       Node->getOpcode() == ISD::VECREDUCE_FMINIMUMNUM) {

@@ -50,6 +50,22 @@ func.func @module_physical_storage_buffer64_vulkan() {
   return
 }
 
+// CHECK-LABEL: execution_mode_id_fp_fast_math_default
+func.func @execution_mode_id_fp_fast_math_default() {
+  // CHECK: spirv.ExecutionModeId min version: v1.2
+  // CHECK: spirv.ExecutionModeId max version: v1.6
+  // CHECK: spirv.ExecutionModeId extensions: [ ]
+  // CHECK: spirv.ExecutionModeId capabilities: [ [FloatControls2] ]
+  spirv.module Logical OpenCL {
+    spirv.func @kernel() "None" {
+      spirv.Return
+    }
+    spirv.EntryPoint "Kernel" @kernel
+    spirv.ExecutionModeId @kernel "FPFastMathDefault" f32, 0 : i32
+  }
+  return
+}
+
 //===----------------------------------------------------------------------===//
 // Integer Dot Product ops
 //===----------------------------------------------------------------------===//

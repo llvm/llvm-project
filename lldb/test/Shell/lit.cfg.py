@@ -172,9 +172,6 @@ if config.objc_gnustep_dir:
             )
         )
 
-if config.have_dia_sdk:
-    config.available_features.add("diasdk")
-
 if config.enable_backtrace:
     config.available_features.add("backtrace")
 
@@ -203,6 +200,9 @@ if platform.system() == "NetBSD" and os.geteuid() != 0:
             can_set_dbregs = False
     except subprocess.CalledProcessError:
         can_set_dbregs = False
+# OpenBSD does not let a debugger set the debug registers.
+if platform.system() == "OpenBSD":
+    can_set_dbregs = False
 if can_set_dbregs:
     config.available_features.add("dbregs-set")
 

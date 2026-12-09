@@ -605,9 +605,9 @@ void passS16(struct S16 *p) {
 
 // LLVM-LABEL: define dso_local void @passS16(ptr noundef %{{[^,)]+}})
 // LLVM:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[S:[^,]+]], ptr align 4 %{{[^,)]+}}, i64 16, i1 false)
-// LLVM:   %[[LOP:.+]] = getelementptr inbounds nuw { i64, i64 }, ptr %[[S]], i32 0, i32 0
+// LLVM:   %[[LOP:.+]] = getelementptr inbounds nuw i8, ptr %[[S]], i64 0
 // LLVM:   %[[LO:.+]] = load i64, ptr %[[LOP]], align 4
-// LLVM:   %[[HIP:.+]] = getelementptr inbounds nuw { i64, i64 }, ptr %[[S]], i32 0, i32 1
+// LLVM:   %[[HIP:.+]] = getelementptr inbounds nuw i8, ptr %[[S]], i64 8
 // LLVM:   %[[HI:.+]] = load i64, ptr %[[HIP]], align 4
 // LLVM:   call void @takeS16(i64 %[[LO]], i64 %[[HI]])
 
