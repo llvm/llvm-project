@@ -146,20 +146,14 @@ define void @udiv2_two_loads_different_bounds(ptr %a, ptr %b, i64 %N) {
 ; CHECK-NEXT:          %gep.b = getelementptr inbounds nuw i8, ptr %b, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
 ; CHECK-NEXT:          %gep.a.1 = getelementptr inbounds nuw i8, ptr %a, i64 %div.1
-; CHECK-NEXT:      Check 1:
-; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.b = getelementptr inbounds nuw i8, ptr %b, i64 %iv
-; CHECK-NEXT:        Against group GRP2:
 ; CHECK-NEXT:          %gep.a.0 = getelementptr inbounds nuw i8, ptr %a, i64 %div
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %b High: (%N + %b))
 ; CHECK-NEXT:            Member: {%b,+,1}<nuw><%loop>
 ; CHECK-NEXT:        Group GRP1:
-; CHECK-NEXT:          (Low: (1 + %a) High: (2 + ((-1 + %N) /u 2) + %a))
+; CHECK-NEXT:          (Low: %a High: (2 + ((-1 + %N) /u 2) + %a))
 ; CHECK-NEXT:            Member: (1 + ({0,+,1}<nuw><nsw><%loop> /u 2) + %a)<nuw>
-; CHECK-NEXT:        Group GRP2:
-; CHECK-NEXT:          (Low: %a High: (1 + ((-1 + %N) /u 2) + %a))
 ; CHECK-NEXT:            Member: (({0,+,1}<nuw><nsw><%loop> /u 2) + %a)<nuw>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.

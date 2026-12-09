@@ -350,14 +350,28 @@ getUnsignedRangeBounds(const Loop *Lp, const SCEV *Base, const SCEV *Offset,
           SE->getAddExpr(Base, End)};
 }
 
+/// Returns the values of \p S at the first and last iteration of \p Lp, if \p S
+/// is provably monotonically non-decreasing and both values are loop-invariant.
+/// Returns {nullptr, nullptr} otherwise.
+static std::pair<const SCEV *, const SCEV *>
+getMonotonicBounds(const Loop *Lp, const SCEV *S, ScalarEvolution *SE) {
+  if (!isKnownNonDecreasingInLoop(S, Lp, *SE))
+    return {nullptr, nullptr};
+  const SCEV *First = SE->SplitIntoInitAndPostInc(Lp, S).first;
+  const SCEV *Last = SE->getSCEVAtScope(S, Lp->getParentLoop());
+  if (isa<SCEVCouldNotCompute>(First) || isa<SCEVCouldNotCompute>(Last) ||
+      !SE->isLoopInvariant(First, Lp) || !SE->isLoopInvariant(Last, Lp))
+    return {nullptr, nullptr};
+  return {First, Last};
+}
+
 /// Try to bound a loop-variant pointer that is not an affine AddRec.
 ///
-/// If the offset is provably monotonically non-decreasing the accessed range is
-/// bounded by the offset's value at the first iteration (via
-/// SplitIntoInitAndPostInc) and last iteration (via getSCEVAtScope). The
-/// returned range is half-open: \p EltSizeSCEV is added to the address of the
-/// last accessed element to form the end. Otherwise, or if those values are not
-/// loop-invariant, the offset's unsigned range is used.
+/// If the offset from the base is provably monotonically non-decreasing, it is
+/// bounded by its values at the first and last iteration (see
+/// getMonotonicBounds). Otherwise, the offset's unsigned range is used. The
+/// returned range is half-open: \p EltSizeSCEV is added to the upper bound of
+/// the accessed addresses to form the end.
 ///
 /// Returns {nullptr, nullptr} if no such bound can be formed.
 static std::pair<const SCEV *, const SCEV *>
@@ -376,13 +390,8 @@ getNonAffineBounds(const Loop *Lp, const SCEV *PtrExpr, const SCEV *EltSizeSCEV,
   const SCEV *Offset = SE->getMinusSCEV(PtrExpr, Base);
   if (isa<SCEVCouldNotCompute>(Offset))
     return {nullptr, nullptr};
-  if (!isKnownNonDecreasingInLoop(Offset, Lp, *SE))
-    return getUnsignedRangeBounds(Lp, Base, Offset, EltSizeSCEV, SE);
-
-  const SCEV *OffStart = SE->SplitIntoInitAndPostInc(Lp, Offset).first;
-  const SCEV *OffEnd = SE->getSCEVAtScope(Offset, Lp->getParentLoop());
-  if (isa<SCEVCouldNotCompute>(OffStart) || isa<SCEVCouldNotCompute>(OffEnd) ||
-      !SE->isLoopInvariant(OffStart, Lp) || !SE->isLoopInvariant(OffEnd, Lp))
+  auto [OffStart, OffEnd] = getMonotonicBounds(Lp, Offset, SE);
+  if (!OffStart)
     return getUnsignedRangeBounds(Lp, Base, Offset, EltSizeSCEV, SE);
 
   return {SE->getAddExpr(Base, OffStart),
@@ -744,11 +753,16 @@ void RuntimePointerChecking::groupChecks(
   // case we will use the fallback path and create separate checking groups for
   // accesses not present in DepCands.
 
-  // Bounds from getNonAffineBounds need not be accessed addresses.
-  auto HasNonAffineBounds = [&](unsigned Idx) {
+  // Bounds from getUnsignedRangeBounds need not be accessed addresses.
+  auto HasRangeBounds = [&](unsigned Idx) {
     const SCEV *Expr = Pointers[Idx].Expr;
-    return !SE->isLoopInvariant(Expr, DC.getInnermostLoop()) &&
-           !isa<SCEVAddRecExpr>(Expr);
+    const Loop *L = DC.getInnermostLoop();
+    if (SE->isLoopInvariant(Expr, L) || isa<SCEVAddRecExpr>(Expr))
+      return false;
+    const SCEV *Base =
+        *find_if(cast<SCEVAddExpr>(Expr)->operands(),
+                 [](const auto &Op) { return Op->getType()->isPointerTy(); });
+    return !getMonotonicBounds(L, SE->getMinusSCEV(Expr, Base), SE).first;
   };
 
   unsigned TotalComparisons = 0;
@@ -808,11 +822,11 @@ void RuntimePointerChecking::groupChecks(
 
           // addPointer orders bounds by the sign of their difference, which is
           // wrong if they are half the address space or more apart, so only
-          // merge pointers with non-affine bounds if the bounds are equal.
+          // merge pointers with range bounds if the bounds are equal.
           if ((Pointers[Pointer].Start != Group.Low ||
                Pointers[Pointer].End != Group.High) &&
-              (HasNonAffineBounds(Pointer) ||
-               HasNonAffineBounds(Group.Members.front())))
+              (HasRangeBounds(Pointer) ||
+               HasRangeBounds(Group.Members.front())))
             continue;
 
           if (Group.addPointer(Pointer, *this)) {
