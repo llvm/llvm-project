@@ -60,7 +60,7 @@ void openbsd::Assembler::ConstructJob(Compilation &C, const JobAction &JA,
   case llvm::Triple::sparcv9: {
     CmdArgs.push_back("-64");
     std::string CPU = getCPUName(D, Args, Triple);
-    CmdArgs.push_back(sparc::getSparcAsmModeForCPU(CPU, Triple));
+    CmdArgs.push_back(sparc::getSparcAsmModeForCPU(CPU, Args, Triple));
     AddAssemblerKPIC(ToolChain, Args, CmdArgs);
     break;
   }

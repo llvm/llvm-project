@@ -23,7 +23,7 @@ struct s test_extract_struct_return_address(void)
 {
   struct s s;
   // CHECK:    getelementptr i8, ptr %0, i32 12
-  // CHECK-V9: getelementptr i8, ptr %0, i32 8
+  // CHECK-V9: getelementptr i8, ptr %0, i64 8
   s.p = __builtin_extract_return_addr(__builtin_return_address(0));
   return s;
 }

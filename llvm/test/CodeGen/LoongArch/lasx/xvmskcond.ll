@@ -833,7 +833,7 @@ define i8 @xvmsk_eq_v2i64_concat_poison(<2 x i64> %vec) {
 ; LA32-LABEL: xvmsk_eq_v2i64_concat_poison:
 ; LA32:       # %bb.0:
 ; LA32-NEXT:    vseqi.d $vr0, $vr0, 0
-; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 0
+; LA32-NEXT:    movfr2gr.s $a0, $fa0
 ; LA32-NEXT:    vinsgr2vr.h $vr1, $a0, 0
 ; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 2
 ; LA32-NEXT:    vinsgr2vr.h $vr1, $a0, 1
@@ -845,7 +845,7 @@ define i8 @xvmsk_eq_v2i64_concat_poison(<2 x i64> %vec) {
 ; LA64-LABEL: xvmsk_eq_v2i64_concat_poison:
 ; LA64:       # %bb.0:
 ; LA64-NEXT:    vseqi.d $vr0, $vr0, 0
-; LA64-NEXT:    vpickve2gr.d $a0, $vr0, 0
+; LA64-NEXT:    movfr2gr.d $a0, $fa0
 ; LA64-NEXT:    vinsgr2vr.h $vr1, $a0, 0
 ; LA64-NEXT:    vpickve2gr.d $a0, $vr0, 1
 ; LA64-NEXT:    vinsgr2vr.h $vr1, $a0, 1
@@ -864,9 +864,9 @@ define i8 @xvmsk_ne_v4i32_concat_poison(<4 x i32> %vec) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vseqi.w $vr0, $vr0, 0
 ; CHECK-NEXT:    vxori.b $vr0, $vr0, 255
-; CHECK-NEXT:    vpickve2gr.w $a0, $vr0, 0
+; CHECK-NEXT:    movfr2gr.s $a0, $fa0
 ; CHECK-NEXT:    vinsgr2vr.h $vr1, $a0, 0
-; CHECK-NEXT:    vpickve2gr.w $a0, $vr0, 1
+; CHECK-NEXT:    movfrh2gr.s $a0, $fa0
 ; CHECK-NEXT:    vinsgr2vr.h $vr1, $a0, 1
 ; CHECK-NEXT:    vpickve2gr.w $a0, $vr0, 2
 ; CHECK-NEXT:    vinsgr2vr.h $vr1, $a0, 2
@@ -889,9 +889,9 @@ define i8 @xvmsk_ogt_v4f64_concat_poison(<4 x double> %vec) {
 ; CHECK-NEXT:    xvfcmp.clt.d $xr0, $xr1, $xr0
 ; CHECK-NEXT:    xvpickev.w $xr0, $xr0, $xr0
 ; CHECK-NEXT:    xvpermi.d $xr0, $xr0, 216
-; CHECK-NEXT:    vpickve2gr.w $a0, $vr0, 0
+; CHECK-NEXT:    movfr2gr.s $a0, $fa0
 ; CHECK-NEXT:    vinsgr2vr.h $vr1, $a0, 0
-; CHECK-NEXT:    vpickve2gr.w $a0, $vr0, 1
+; CHECK-NEXT:    movfrh2gr.s $a0, $fa0
 ; CHECK-NEXT:    vinsgr2vr.h $vr1, $a0, 1
 ; CHECK-NEXT:    vpickve2gr.w $a0, $vr0, 2
 ; CHECK-NEXT:    vinsgr2vr.h $vr1, $a0, 2
