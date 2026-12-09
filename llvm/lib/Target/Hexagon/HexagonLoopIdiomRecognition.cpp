@@ -567,6 +567,8 @@ namespace {
       : CurLoop(loop), DL(dl), DT(dt), TLI(tli), SE(se) {}
 
     bool recognize();
+    // Set if recognize() changed the loop, even when it then failed.
+    bool Changed = false;
 
   private:
     using ValueSeq = SetVector<Value *>;
@@ -603,6 +605,8 @@ namespace {
       Value *X = nullptr;
       Instruction *Res = nullptr;
       unsigned IterCount = 0;
+      // Backedge-taken count, set only if it is known at run time only.
+      const SCEV *BTC = nullptr;
       bool Left = false;
       bool Inv = false;
     };
@@ -1522,19 +1526,37 @@ Value *PolynomialMultiplyRecognize::generate(BasicBlock::iterator At,
 
   if (PV.M != nullptr)
     P0 = P = B.CreateXor(P, PV.M);
+  // pmpyw takes 32-bit operands; recognize() rejects wider ones.
+  if (!PV.Inv) {
+    P = B.CreateZExt(P, B.getInt32Ty());
+    Q = B.CreateZExt(Q, B.getInt32Ty());
+  }
 
-  // Create a bit mask to clear the high bits beyond IterCount.
-  auto *BMI = ConstantInt::get(P->getType(), APInt::getLowBitsSet(32, IC));
+  // Create a bit mask to clear the high bits beyond IterCount. It needs a
+  // compile-time count; a run-time count builds its mask below instead.
+  auto *BMI =
+      PV.BTC ? nullptr
+             : ConstantInt::get(P->getType(), APInt::getLowBitsSet(32, IC));
 
-  if (PV.IterCount != 32)
+  if (PV.BTC) {
+    // Mask = -1 >> (32 - IterCount) = -1 >> (31 - BTC), computed at run time.
+    assert(!PV.Inv && "Inverse pmpy needs a constant iteration count");
+    Type *Int32 = P->getType();
+    const SCEV *Sh = SE.getMinusSCEV(SE.getConstant(Int32, 31),
+                                     SE.getTruncateOrZeroExtend(PV.BTC, Int32));
+    SCEVExpander Exp(SE, "hexagon-loop-idiom");
+    Value *ShV = Exp.expandCodeFor(Sh, Int32, At);
+    P = B.CreateAnd(P, B.CreateLShr(ConstantInt::getAllOnesValue(Int32), ShV));
+  } else if (IC != 32) {
     P = B.CreateAnd(P, BMI);
+  }
 
   if (PV.Inv) {
     auto *QI = dyn_cast<ConstantInt>(PV.Q);
     assert(QI && QI->getBitWidth() <= 32);
 
     // Again, clearing bits beyond IterCount.
-    unsigned M = (1 << PV.IterCount) - 1;
+    unsigned M = maskTrailingOnes<unsigned>(PV.IterCount);
     unsigned Tmp = (QI->getZExtValue() | 1) & M;
     unsigned QV = getInverseMxN(Tmp) & M;
     auto *QVI = ConstantInt::get(QI->getType(), QV);
@@ -1546,8 +1568,13 @@ Value *PolynomialMultiplyRecognize::generate(BasicBlock::iterator At,
 
   Value *R = B.CreateCall(PMF, {P, Q});
 
-  if (PV.M != nullptr)
-    R = B.CreateXor(R, B.CreateIntCast(P0, R->getType(), false));
+  // The inverse pmpy is R = ((P+M)/Q).Q + (P+M). Otherwise each step is xored
+  // into R's start value, which is usually 0.
+  Value *S =
+      PV.Inv ? P0
+             : cast<PHINode>(PV.R)->getIncomingValueForBlock(At->getParent());
+  if (!match(S, PatternMatch::m_Zero()))
+    R = B.CreateXor(R, B.CreateIntCast(S, R->getType(), false));
 
   return R;
 }
@@ -1575,6 +1602,17 @@ static bool hasZeroSignBit(const Value *V) {
 }
 
 void PolynomialMultiplyRecognize::setupPreSimplifier(Simplifier &S) {
+  S.addRule("xor 0",
+            // (xor x 0) -> x, (xor 0 x) -> x
+            [](Instruction *I, Module &M) -> Value * {
+              if (I->getOpcode() != Instruction::Xor)
+                return nullptr;
+              if (match(I->getOperand(1), PatternMatch::m_Zero()))
+                return I->getOperand(0);
+              if (match(I->getOperand(0), PatternMatch::m_Zero()))
+                return I->getOperand(1);
+              return nullptr;
+            });
   S.addRule("sink-zext",
             // Sink zext past bitwise operations.
             [](Instruction *I, Module &M) -> Value * {
@@ -1799,12 +1837,19 @@ bool PolynomialMultiplyRecognize::recognize() {
   if (EntryB == nullptr)
     return false;
 
-  unsigned IterCount = 0;
-  const SCEV *CT = SE.getBackedgeTakenCount(CurLoop);
-  if (isa<SCEVCouldNotCompute>(CT))
+  // pmpyw takes 32-bit operands, so the loop must provably run at most 32
+  // times. A symbolic trip count is expanded in the preheader to build the
+  // mask of P at run time.
+  const SCEV *BTC = SE.getBackedgeTakenCount(CurLoop);
+  auto *MaxBTC =
+      dyn_cast<SCEVConstant>(SE.getConstantMaxBackedgeTakenCount(CurLoop));
+  if (isa<SCEVCouldNotCompute>(BTC) || !MaxBTC || MaxBTC->getAPInt().uge(32))
     return false;
-  if (auto *CV = dyn_cast<SCEVConstant>(CT))
-    IterCount = CV->getValue()->getZExtValue() + 1;
+  auto *CV = dyn_cast<SCEVConstant>(BTC);
+  if (!CV && !SCEVExpander(SE, "hexagon-loop-idiom")
+                  .isSafeToExpandAt(BTC, EntryB->getTerminator()))
+    return false;
+  unsigned IterCount = CV ? CV->getValue()->getZExtValue() + 1 : 0;
 
   Value *CIV = getCountIV(LoopB);
   if (CIV == nullptr)
@@ -1812,6 +1857,7 @@ bool PolynomialMultiplyRecognize::recognize() {
   ParsedValues PV;
   Simplifier PreSimp;
   PV.IterCount = IterCount;
+  PV.BTC = CV ? nullptr : BTC;
   LLVM_DEBUG(dbgs() << "Loop IV: " << *CIV << "\nIterCount: " << IterCount
                     << '\n');
 
@@ -1833,17 +1879,25 @@ bool PolynomialMultiplyRecognize::recognize() {
     return false;
   };
   for (Instruction &In : *LoopB) {
-    SelectInst *SI = dyn_cast<SelectInst>(&In);
-    if (!SI || !FeedsPHI(SI))
+    // InstCombine turns "c ? R : R ^ T" into "R ^ (c ? 0 : T)", so also try
+    // an xor feeding the PHI: the pre-simplifier sinks it into the select.
+    Instruction *SI = &In;
+    if ((!isa<SelectInst>(SI) && SI->getOpcode() != Instruction::Xor) ||
+        !FeedsPHI(SI))
       continue;
 
     Simplifier::Context C(SI);
     Value *T = PreSimp.simplify(C);
-    SelectInst *SelI = (T && isa<SelectInst>(T)) ? cast<SelectInst>(T) : SI;
+    auto *SelI = dyn_cast_or_null<SelectInst>(T);
+    if (!SelI)
+      SelI = dyn_cast<SelectInst>(SI);
+    if (!SelI)
+      continue;
     LLVM_DEBUG(dbgs() << "scanSelect(pre-scan): " << PE(C, SelI) << '\n');
     if (scanSelect(SelI, LoopB, EntryB, CIV, PV, true)) {
       FoundPreScan = true;
       if (SelI != SI) {
+        Changed = true;
         Value *NewSel = C.materialize(LoopB, SI->getIterator());
         SI->replaceAllUsesWith(NewSel);
         RecursivelyDeleteTriviallyDeadInstructions(SI, &TLI);
@@ -1858,12 +1912,16 @@ bool PolynomialMultiplyRecognize::recognize() {
   }
 
   if (!PV.Left) {
+    // Converting to left shifts needs a compile-time iteration count.
+    if (PV.BTC)
+      return false;
     // The right shift version actually only returns the higher bits of
     // the result (each iteration discards the LSB). If we want to convert it
     // to a left-shifting loop, the working data type must be at least as
     // wide as the target's pmpy instruction.
     if (!promoteTypes(LoopB, ExitB))
       return false;
+    Changed = true;
     // Run post-promotion simplifications.
     Simplifier PostSimp;
     setupPostSimplifier(PostSimp);
@@ -1898,7 +1956,18 @@ bool PolynomialMultiplyRecognize::recognize() {
     if (FoundScan)
       break;
   }
-  assert(FoundScan);
+  // The pre-scan only checks the shape; R may still not be the loop PHI.
+  if (!FoundScan)
+    return false;
+  // pmpyw takes 32-bit operands. Narrower ones are extended, except for the
+  // inverse pmpy, which is only handled at exactly 32 bits.
+  unsigned PBits = PV.P->getType()->getScalarSizeInBits();
+  if (PBits > 32 || PV.Q->getType()->getScalarSizeInBits() > 32 ||
+      (PV.Inv && PBits != 32))
+    return false;
+  // The inverse pmpy computes a constant from Q and the iteration count.
+  if (PV.Inv && (PV.BTC || !isa<ConstantInt>(PV.Q)))
+    return false;
 
   LLVM_DEBUG({
     StringRef PP = (PV.M ? "(P+M)" : "P");
@@ -2469,7 +2538,7 @@ bool HexagonLoopIdiomRecognize::runOnCountableLoop(Loop *L) {
   }
 
   if (!HasMemcpy && !HasMemmove)
-    return false;
+    return PMR.Changed;
 
   const SCEV *BECount = SE->getBackedgeTakenCount(L);
   assert(!isa<SCEVCouldNotCompute>(BECount) &&
@@ -2479,7 +2548,7 @@ bool HexagonLoopIdiomRecognize::runOnCountableLoop(Loop *L) {
   SmallVector<BasicBlock *, 8> ExitBlocks;
   L->getUniqueExitBlocks(ExitBlocks);
 
-  bool Changed = false;
+  bool Changed = PMR.Changed;
 
   // Scan all the blocks in the loop that are not in subloops.
   for (auto *BB : L->getBlocks()) {
