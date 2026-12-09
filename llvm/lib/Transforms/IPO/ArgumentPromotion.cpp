@@ -17,8 +17,7 @@
 //   the STL).
 //
 //   This could also be done for arguments that are only stored to (returning
-//   the value instead), but is not currently. This case would be best handled
-//   when and if LLVM begins supporting multiple return values from functions.
+//   the value instead), but that is not currently implemented.
 //
 // * Scalarizing aggregate arguments that are passed into a function, if the
 //   elements of the aggregate are only loaded. By default the pass refuses to
