@@ -1852,6 +1852,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - The CFG lifetime-end elements are now enabled by default. The analyzer models the end of
   an object's lifetime without explicitly needing the `cfg-lifetime=true` flag. (#GH228228)
 
+- `alpha.core.StackAddressAsyncEscape` now also reports `std::async` tasks
+  that refer to a local variable when their `std::future` is returned or stored
+  outside the function without being waited for (CERT EXP61-CPP).
+
 #### Moved checkers
 
 The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.UseAfterLifetimeEnd`.

@@ -17,21 +17,49 @@
 #include "clang/StaticAnalyzer/Core/BugReporter/BugType.h"
 #include "clang/StaticAnalyzer/Core/Checker.h"
 #include "clang/StaticAnalyzer/Core/CheckerManager.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/CallDescription.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallEvent.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CheckerContext.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/MemRegion.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/ProgramStateTrait.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Support/raw_ostream.h"
 using namespace clang;
 using namespace ento;
 
+REGISTER_SET_FACTORY_WITH_PROGRAMSTATE(CapturedStackRegions, const MemRegion *)
+
+namespace {
+// A std::async call and the stack regions reachable from its arguments.
+struct AsyncTask {
+  const Expr *Call;
+  CapturedStackRegions Captured;
+
+  bool operator==(const AsyncTask &Other) const {
+    return Call == Other.Call && Captured == Other.Captured;
+  }
+  void Profile(llvm::FoldingSetNodeID &ID) const {
+    ID.AddPointer(Call);
+    Captured.Profile(ID);
+  }
+};
+} // namespace
+
+REGISTER_MAP_WITH_PROGRAMSTATE(AsyncTaskFutures, const MemRegion *, AsyncTask)
+
 namespace {
 class StackAddrEscapeChecker
-    : public CheckerFamily<check::PreCall, check::PreStmt<ReturnStmt>,
-                           check::EndFunction> {
+    : public CheckerFamily<check::PreCall, check::PostCall, check::Bind,
+                           check::PreStmt<ReturnStmt>, check::EndFunction> {
   mutable IdentifierInfo *dispatch_semaphore_tII = nullptr;
+  const CallDescriptionSet StdAsync{{CDM::SimpleFunc, {"std", "async"}}};
+  const CallDescriptionSet FutureMoves{
+      {CDM::CXXMethod, {"std", "future", "future"}, 1},
+      {CDM::CXXMethod, {"std", "future", "operator="}, 1}};
+  const CallDescriptionSet FutureWaits{{CDM::CXXMethod, {"std", "get"}, 0},
+                                       {CDM::CXXMethod, {"std", "wait"}, 0}};
 
 public:
   StringRef getDebugTag() const override { return "StackAddrEscapeChecker"; }
@@ -47,12 +75,19 @@ public:
       &StackAddrAsyncEscape, "Address of stack-allocated memory is captured"};
 
   void checkPreCall(const CallEvent &Call, CheckerContext &C) const;
+  void checkPostCall(const CallEvent &Call, CheckerContext &C) const;
+  void checkBind(SVal Loc, SVal Val, const Stmt *S, bool AtDeclInit,
+                 CheckerContext &C) const;
   void checkPreStmt(const ReturnStmt *RS, CheckerContext &C) const;
   void checkEndFunction(const ReturnStmt *RS, CheckerContext &Ctx) const;
 
 private:
   void checkAsyncExecutedBlockCaptures(const BlockDataRegion &B,
                                        CheckerContext &C) const;
+  void updateAsyncTaskFutures(const CallEvent &Call, CheckerContext &C) const;
+  void emitAsyncTaskEscapeReports(
+      ArrayRef<std::pair<const MemRegion *, const Expr *>> Escapes,
+      ExplodedNode *N, CheckerContext &C) const;
   void EmitReturnLeakError(CheckerContext &C, const MemRegion *LeakedRegion,
                            const Expr *RetE) const;
   bool isSemaphoreCaptured(const BlockDecl &B) const;
@@ -227,8 +262,10 @@ void StackAddrEscapeChecker::checkPreCall(const CallEvent &Call,
   if (!StackAddrAsyncEscape.isEnabled())
     return;
   if (!Call.isGlobalCFunction("dispatch_after") &&
-      !Call.isGlobalCFunction("dispatch_async"))
+      !Call.isGlobalCFunction("dispatch_async")) {
+    updateAsyncTaskFutures(Call, C);
     return;
+  }
   for (unsigned Idx = 0, NumArgs = Call.getNumArgs(); Idx < NumArgs; ++Idx) {
     if (const BlockDataRegion *B = dyn_cast_or_null<BlockDataRegion>(
             Call.getArgSVal(Idx).getAsRegion()))
@@ -236,25 +273,93 @@ void StackAddrEscapeChecker::checkPreCall(const CallEvent &Call,
   }
 }
 
+static const MemRegion *getObjectRegion(SVal V) {
+  if (const MemRegion *R = V.getAsRegion())
+    return R->getMostDerivedObjectRegion();
+  return nullptr;
+}
+
+static ProgramStateRef moveAsyncTaskFuture(ProgramStateRef State,
+                                           const MemRegion *From,
+                                           const MemRegion *To) {
+  if (!From || !To)
+    return State;
+  const AsyncTask *Task = State->get<AsyncTaskFutures>(From);
+  if (!Task)
+    return State;
+  return State->remove<AsyncTaskFutures>(From)->set<AsyncTaskFutures>(To,
+                                                                      *Task);
+}
+
+// Pre-call: inlined std::future moves construct and destroy temporary futures.
+void StackAddrEscapeChecker::updateAsyncTaskFutures(const CallEvent &Call,
+                                                    CheckerContext &C) const {
+  ProgramStateRef State = C.getState();
+  if (State->get<AsyncTaskFutures>().isEmpty())
+    return;
+
+  const MemRegion *This = nullptr;
+  if (const auto *Ctor = dyn_cast<CXXConstructorCall>(&Call))
+    This = getObjectRegion(Ctor->getCXXThisVal());
+  else if (const auto *Inst = dyn_cast<CXXInstanceCall>(&Call))
+    This = getObjectRegion(Inst->getCXXThisVal());
+  if (!This)
+    return;
+
+  if (FutureMoves.contains(Call)) {
+    // Move assignment releases the old shared state, which waits for its task.
+    State = State->remove<AsyncTaskFutures>(This);
+    State =
+        moveAsyncTaskFuture(State, getObjectRegion(Call.getArgSVal(0)), This);
+  } else if (isa<CXXDestructorCall>(Call) || FutureWaits.contains(Call)) {
+    State = State->remove<AsyncTaskFutures>(This);
+  }
+  C.addTransition(State);
+}
+
+void StackAddrEscapeChecker::emitAsyncTaskEscapeReports(
+    ArrayRef<std::pair<const MemRegion *, const Expr *>> Escapes,
+    ExplodedNode *N, CheckerContext &C) const {
+  for (const auto &[Region, AsyncCall] : Escapes) {
+    SmallString<128> Buf;
+    llvm::raw_svector_ostream Out(Buf);
+    SourceRange Range = genName(Out, Region, C.getASTContext());
+    Out << " is captured by an asynchronously-executed task that may still "
+           "be running after returning to the caller";
+    auto Report = std::make_unique<PathSensitiveBugReport>(CapturedStackAsync,
+                                                           Out.str(), N);
+    if (Range.isValid())
+      Report->addRange(Range);
+    Report->addNote("Asynchronously-executed task is started here",
+                    PathDiagnosticLocation::createBegin(
+                        AsyncCall, C.getSourceManager(), N->getStackFrame()),
+                    AsyncCall->getSourceRange());
+    C.emitReport(std::move(Report));
+  }
+}
+
+static bool isInFrameOrCallee(const StackSpaceRegion *Space,
+                              const StackFrame *Frame) {
+  const StackFrame *SF = Space->getStackFrame();
+  return SF == Frame || Frame->isParentOf(SF);
+}
+
 /// A visitor made for use with a ScanReachableSymbols scanner, used
-/// for finding stack regions within an SVal that live on the current
-/// stack frame of the given checker context. This visitor excludes
+/// for finding stack regions within an SVal. This visitor excludes
 /// NonParamVarRegion that data is bound to in a BlockDataRegion's
 /// bindings, since these are likely uninteresting, e.g., in case a
 /// temporary is constructed on the stack, but it captures values
 /// that would leak.
 class FindStackRegionsSymbolVisitor final : public SymbolVisitor {
   CheckerContext &Ctxt;
-  const StackFrame *PoppedStackFrame;
-  SmallVectorImpl<const MemRegion *> &EscapingStackRegions;
+  SmallVectorImpl<const MemRegion *> &StackRegions;
   llvm::SmallPtrSet<const MemRegion *, 16> VisitedRegions;
 
 public:
   explicit FindStackRegionsSymbolVisitor(
       CheckerContext &Ctxt,
       SmallVectorImpl<const MemRegion *> &StorageForStackRegions)
-      : Ctxt(Ctxt), PoppedStackFrame(Ctxt.getStackFrame()),
-        EscapingStackRegions(StorageForStackRegions) {}
+      : Ctxt(Ctxt), StackRegions(StorageForStackRegions) {}
 
   bool VisitSymbol(SymbolRef sym) override { return true; }
 
@@ -262,7 +367,7 @@ public:
     if (!VisitedRegions.insert(MR).second)
       return true;
 
-    SaveIfEscapes(MR);
+    SaveIfStack(MR);
 
     if (const BlockDataRegion *BDR = MR->getAs<BlockDataRegion>())
       return VisitBlockDataRegionCaptures(BDR);
@@ -271,16 +376,9 @@ public:
   }
 
 private:
-  void SaveIfEscapes(const MemRegion *MR) {
-    const auto *SSR = MR->getMemorySpaceAs<StackSpaceRegion>(Ctxt.getState());
-
-    if (!SSR)
-      return;
-
-    const StackFrame *CapturedSF = SSR->getStackFrame();
-    if (CapturedSF == PoppedStackFrame ||
-        PoppedStackFrame->isParentOf(CapturedSF))
-      EscapingStackRegions.push_back(MR);
+  void SaveIfStack(const MemRegion *MR) {
+    if (MR->getMemorySpaceAs<StackSpaceRegion>(Ctxt.getState()))
+      StackRegions.push_back(MR);
   }
 
   bool VisitBlockDataRegionCaptures(const BlockDataRegion *BDR) {
@@ -288,7 +386,7 @@ private:
       SVal Val = Ctxt.getState()->getSVal(Var.getCapturedRegion());
       const MemRegion *Region = Val.getAsRegion();
       if (Region) {
-        SaveIfEscapes(Region);
+        SaveIfStack(Region);
         VisitMemRegion(Region);
       }
     }
@@ -346,15 +444,105 @@ FindEscapingStackRegions(CheckerContext &C, const Expr *RetE, SVal RetVal) {
   FindStackRegionsSymbolVisitor Finder(C, FoundStackRegions);
   ScanReachableSymbols Scanner(C.getState(), Finder);
   Scanner.scan(RetVal);
+  llvm::erase_if(FoundStackRegions, [&C](const MemRegion *R) {
+    return !isInFrameOrCallee(
+        R->getMemorySpaceAs<StackSpaceRegion>(C.getState()), C.getStackFrame());
+  });
 
   return FilterReturnExpressionLeaks(FoundStackRegions, C, RetE, RetVal);
 }
 
-void StackAddrEscapeChecker::checkPreStmt(const ReturnStmt *RS,
-                                          CheckerContext &C) const {
-  if (!StackAddrEscape.isEnabled())
+void StackAddrEscapeChecker::checkPostCall(const CallEvent &Call,
+                                           CheckerContext &C) const {
+  if (!StackAddrAsyncEscape.isEnabled() || !StdAsync.contains(Call))
     return;
 
+  std::optional<SVal> RetVal = Call.getReturnValueUnderConstruction();
+  if (!RetVal)
+    return;
+  const MemRegion *Future = getObjectRegion(*RetVal);
+  if (!Future)
+    return;
+
+  // Arguments are forwarding references to objects that std::async copies.
+  ProgramStateRef State = C.getState();
+  SmallVector<const MemRegion *> Regions;
+  FindStackRegionsSymbolVisitor Finder(C, Regions);
+  ScanReachableSymbols Scanner(State, Finder);
+  for (unsigned Idx = 0, NumArgs = Call.getNumArgs(); Idx < NumArgs; ++Idx) {
+    if (const MemRegion *Arg = Call.getArgSVal(Idx).getAsRegion())
+      Scanner.scan(State->getSVal(Arg, Call.getArgExpr(Idx)->getType()));
+  }
+  if (Regions.empty())
+    return;
+
+  CapturedStackRegions::Factory &F = State->get_context<CapturedStackRegions>();
+  CapturedStackRegions Captured = F.getEmptySet();
+  for (const MemRegion *R : Regions)
+    Captured = F.add(Captured, R);
+  C.addTransition(State->set<AsyncTaskFutures>(
+      Future, AsyncTask{Call.getOriginExpr(), Captured}));
+}
+
+// A future built inside ?: is copied from a temporary without a constructor.
+void StackAddrEscapeChecker::checkBind(SVal Loc, SVal Val, const Stmt *, bool,
+                                       CheckerContext &C) const {
+  if (!StackAddrAsyncEscape.isEnabled())
+    return;
+  const auto LCV = Val.getAs<nonloc::LazyCompoundVal>();
+  if (!LCV)
+    return;
+  ProgramStateRef State = C.getState();
+  const MemRegion *From = LCV->getRegion()->getMostDerivedObjectRegion();
+  if (!State->contains<AsyncTaskFutures>(From))
+    return;
+  C.addTransition(moveAsyncTaskFuture(State, From, getObjectRegion(Loc)));
+}
+
+using AsyncTaskEscapes =
+    SmallVector<std::pair<const MemRegion *, const Expr *>>;
+
+static void addCapturedInFrame(const AsyncTask &Task, ProgramStateRef State,
+                               const StackFrame *Frame,
+                               AsyncTaskEscapes &Escapes) {
+  for (const MemRegion *R : Task.Captured) {
+    const auto *Space = R->getMemorySpaceAs<StackSpaceRegion>(State);
+    if (Space && Space->getStackFrame() == Frame &&
+        isa<VarRegion, CXXTempObjectRegion, CXXLifetimeExtendedObjectRegion,
+            AllocaRegion, CompoundLiteralRegion>(R->getBaseRegion()))
+      Escapes.emplace_back(R, Task.Call);
+  }
+}
+
+static AsyncTaskEscapes findAsyncTaskEscapes(ProgramStateRef State,
+                                             const StackFrame *PoppedFrame) {
+  AsyncTaskEscapes Escapes;
+  for (const auto &[Future, Task] : State->get<AsyncTaskFutures>()) {
+    const auto *FutureSpace = Future->getMemorySpaceAs<StackSpaceRegion>(State);
+    if (!FutureSpace || !isInFrameOrCallee(FutureSpace, PoppedFrame))
+      addCapturedInFrame(Task, State, PoppedFrame, Escapes);
+  }
+  return Escapes;
+}
+
+// Returning a future that lives in this frame, e.g. one built inside ?:.
+static AsyncTaskEscapes findReturnedAsyncTaskEscapes(SVal RetVal,
+                                                     CheckerContext &C) {
+  AsyncTaskEscapes Escapes;
+  const auto LCV = RetVal.getAs<nonloc::LazyCompoundVal>();
+  if (!LCV)
+    return Escapes;
+  ProgramStateRef State = C.getState();
+  const MemRegion *Future = LCV->getRegion()->getMostDerivedObjectRegion();
+  const AsyncTask *Task = State->get<AsyncTaskFutures>(Future);
+  const auto *FutureSpace = Future->getMemorySpaceAs<StackSpaceRegion>(State);
+  if (Task && FutureSpace && isInFrameOrCallee(FutureSpace, C.getStackFrame()))
+    addCapturedInFrame(*Task, State, C.getStackFrame(), Escapes);
+  return Escapes;
+}
+
+void StackAddrEscapeChecker::checkPreStmt(const ReturnStmt *RS,
+                                          CheckerContext &C) const {
   const Expr *RetE = RS->getRetValue();
   if (!RetE)
     return;
@@ -362,11 +550,21 @@ void StackAddrEscapeChecker::checkPreStmt(const ReturnStmt *RS,
 
   SVal V = C.getSVal(RetE);
 
-  SmallVector<const MemRegion *> EscapedStackRegions =
-      FindEscapingStackRegions(C, RetE, V);
+  if (StackAddrEscape.isEnabled()) {
+    SmallVector<const MemRegion *> EscapedStackRegions =
+        FindEscapingStackRegions(C, RetE, V);
 
-  for (const MemRegion *ER : EscapedStackRegions)
-    EmitReturnLeakError(C, ER, RetE);
+    for (const MemRegion *ER : EscapedStackRegions)
+      EmitReturnLeakError(C, ER, RetE);
+  }
+
+  if (StackAddrAsyncEscape.isEnabled()) {
+    AsyncTaskEscapes Escapes = findReturnedAsyncTaskEscapes(V, C);
+    if (Escapes.empty())
+      return;
+    if (ExplodedNode *N = C.generateNonFatalErrorNode())
+      emitAsyncTaskEscapeReports(Escapes, N, C);
+  }
 }
 
 static const MemSpaceRegion *getStackOrGlobalSpaceRegion(ProgramStateRef State,
@@ -451,7 +649,7 @@ static bool isInvalidatedSymbolRegion(const MemRegion *Region) {
 
 void StackAddrEscapeChecker::checkEndFunction(const ReturnStmt *RS,
                                               CheckerContext &Ctx) const {
-  if (!StackAddrEscape.isEnabled())
+  if (!StackAddrEscape.isEnabled() && !StackAddrAsyncEscape.isEnabled())
     return;
 
   ExplodedNode *Node = Ctx.getPredecessor();
@@ -564,16 +762,23 @@ void StackAddrEscapeChecker::checkEndFunction(const ReturnStmt *RS,
 
   CallBack Cb(Ctx, ExitingTopFrame);
   ProgramStateRef State = Node->getState();
-  State->getStateManager().getStoreManager().iterBindings(State->getStore(),
-                                                          Cb);
+  if (StackAddrEscape.isEnabled())
+    State->getStateManager().getStoreManager().iterBindings(State->getStore(),
+                                                            Cb);
 
-  if (Cb.V.empty())
+  AsyncTaskEscapes AsyncEscapes;
+  if (StackAddrAsyncEscape.isEnabled())
+    AsyncEscapes = findAsyncTaskEscapes(State, Ctx.getStackFrame());
+
+  if (Cb.V.empty() && AsyncEscapes.empty())
     return;
 
   // Generate an error node.
   ExplodedNode *N = Ctx.generateNonFatalErrorNode(State, Node);
   if (!N)
     return;
+
+  emitAsyncTaskEscapeReports(AsyncEscapes, N, Ctx);
 
   for (const auto &P : Cb.V) {
     const MemRegion *Referrer = P.first->getBaseRegion();

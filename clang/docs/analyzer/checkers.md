@@ -3298,10 +3298,25 @@ void test() {
 
 (alpha-core-stackaddressasyncescape)=
 
-#### alpha.core.StackAddressAsyncEscape (ObjC)
+#### alpha.core.StackAddressAsyncEscape (ObjC, C++)
 
 Check that addresses to stack memory do not escape the function that involves dispatch_after or dispatch_async.
 This checker is a part of `core.StackAddressEscape`, but is temporarily disabled until some false positives are fixed.
+
+In C++, the checker reports a task started by `std::async` that refers to a
+local variable when its `std::future` outlives the function, i.e. it is returned
+or stored in a caller's, global or heap object without `get()` or `wait()` being
+called first. See [EXP61-CPP](https://wiki.sei.cmu.edu/confluence/display/cplusplus/EXP61-CPP.+A+lambda+object+must+not+outlive+any+of+its+reference+captured+objects).
+
+```cpp
+std::future<void> test_async_escape() {
+  int n = 10;
+  std::future<void> t = std::async([&n] { printf("%d\n", n); });
+  return t;
+} // warn: address of stack memory associated with local variable 'n' is
+  //       captured by an asynchronously-executed task that may still be
+  //       running after returning to the caller
+```
 
 ```c
 dispatch_block_t test_block_inside_block_async_leak() {
