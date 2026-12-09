@@ -1051,8 +1051,7 @@ This operation is available only for wavefront size 32.
 def DocSWakeup : Documentation {
   let Category = DocCatAMDGPUWaveIntrinsics;
   let Content = [{
-Wakes sleeping waves in the same work-group as the calling wave. The scope
-argument must be the compile-time constant 0 (work-group scope).
+Wakes sleeping waves in the same work-group as the calling wave.
 
 Use atomics or barriers to order memory accesses between the waves.
 }];

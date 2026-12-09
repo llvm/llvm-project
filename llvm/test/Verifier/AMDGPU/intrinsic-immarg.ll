@@ -632,14 +632,3 @@ define void @test_mfma_f32_32x32x1f32(float %arg0, float %arg1, <32 x float> %ar
 
   ret void
 }
-
-define void @s_wakeup(i32 %scope) {
-  ; CHECK: immarg operand has non-immediate parameter
-  ; CHECK-NEXT: i32 %scope
-  ; CHECK-NEXT: call void @llvm.amdgcn.s.wakeup(i32 %scope)
-  call void @llvm.amdgcn.s.wakeup(i32 %scope)
-  ; CHECK: immarg value 1 for arg 0 out of range [0,1)
-  ; CHECK-NEXT: call void @llvm.amdgcn.s.wakeup(i32 1)
-  call void @llvm.amdgcn.s.wakeup(i32 1)
-  ret void
-}

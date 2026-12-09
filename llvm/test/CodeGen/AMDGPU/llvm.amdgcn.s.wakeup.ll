@@ -10,6 +10,6 @@ define amdgpu_kernel void @wakeup() {
 ; CHECK-LABEL: wakeup:
 ; GFX8:  s_wakeup{{$}}
 ; GFX13: s_wakeup 0{{$}}
-  call void @llvm.amdgcn.s.wakeup(i32 0)
+  call void @llvm.amdgcn.s.wakeup()
   ret void
 }

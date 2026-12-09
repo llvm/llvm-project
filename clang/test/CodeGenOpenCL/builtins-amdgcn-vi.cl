@@ -118,10 +118,10 @@ void test_s_dcache_wb()
 }
 
 // CHECK-LABEL: @test_s_wakeup()
-// CHECK: call{{.*}} void @llvm.amdgcn.s.wakeup(i32 0)
+// CHECK: call{{.*}} void @llvm.amdgcn.s.wakeup()
 void test_s_wakeup() {
   if (__builtin_amdgcn_is_invocable(__builtin_amdgcn_s_wakeup))
-    __builtin_amdgcn_s_wakeup(0);
+    __builtin_amdgcn_s_wakeup();
 }
 
 // CHECK-LABEL: @test_mov_dpp_int

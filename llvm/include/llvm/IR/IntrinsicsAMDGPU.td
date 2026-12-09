@@ -1966,11 +1966,10 @@ def int_amdgcn_s_sleep_var
                 [IntrNoMem, IntrHasSideEffects, IntrWillReturn, IntrNoCallback, IntrNoFree]> {
 }
 
-// Wake sleeping waves in the current work-group (scope 0).
+// Wake sleeping waves in the current work-group.
 def int_amdgcn_s_wakeup : ClangBuiltin<"__builtin_amdgcn_s_wakeup">,
-  Intrinsic<[], [llvm_i32_ty],
-            [ImmArg<ArgIndex<0>>, Range<ArgIndex<0>, 0, 1>, IntrNoMem,
-             IntrHasSideEffects, IntrWillReturn, IntrNoCallback, IntrNoFree]> {
+  Intrinsic<[], [], [IntrNoMem, IntrHasSideEffects, IntrWillReturn,
+                     IntrNoCallback, IntrNoFree]> {
   let TargetFeatures = "gfx8-insts";
 }
 

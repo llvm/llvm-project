@@ -2009,10 +2009,10 @@ def : GCNPat<
 >;
 
 let Predicates = S_WAKEUP.Predicates in
-  def : GCNPat<(int_amdgcn_s_wakeup 0), (S_WAKEUP)>;
+  def : GCNPat<(int_amdgcn_s_wakeup), (S_WAKEUP)>;
 
 let Predicates = S_WAKEUP_imm.Predicates in
-  def : GCNPat<(int_amdgcn_s_wakeup 0), (S_WAKEUP_imm 0)>;
+  def : GCNPat<(int_amdgcn_s_wakeup), (S_WAKEUP_imm 0)>;
 
 let SubtargetPredicate = isGFX11Plus in
   def : GCNPat <(int_amdgcn_s_wait_event_export_ready), (S_WAIT_EVENT (i16 2))>;

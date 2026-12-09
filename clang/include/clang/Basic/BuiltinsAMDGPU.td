@@ -466,8 +466,7 @@ def __builtin_amdgcn_s_memrealtime : AMDGPUBuiltin<"uint64_t()", [], "s-memrealt
 def __builtin_amdgcn_mov_dpp : AMDGPUBuiltin<"int(int, _Constant int, _Constant int, _Constant int, _Constant bool)", [Const, CustomTypeChecking], "dpp">;
 def __builtin_amdgcn_update_dpp : AMDGPUBuiltin<"int(int, int, _Constant int, _Constant int, _Constant int, _Constant bool)", [Const, CustomTypeChecking], "dpp">;
 def __builtin_amdgcn_s_dcache_wb : AMDGPUBuiltin<"void()", [], "gfx8-insts">;
-def __builtin_amdgcn_s_wakeup
-    : AMDGPUBuiltin<"void(_Constant int)", [ArgRange<0, 0, 1>], "gfx8-insts"> {
+def __builtin_amdgcn_s_wakeup : AMDGPUBuiltin<"void()", [], "gfx8-insts"> {
   let Documentation = [DocSWakeup];
 }
 def __builtin_amdgcn_perm : AMDGPUBuiltin<"unsigned int(unsigned int, unsigned int, unsigned int)", [Const], "gfx8-insts">;
