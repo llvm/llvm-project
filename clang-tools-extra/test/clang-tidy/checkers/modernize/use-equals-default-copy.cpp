@@ -71,8 +71,7 @@ struct Qual {
                             Mutable(Other.Mutable), Reference(Other.Reference),
                             Const(Other.Const) {}
   // CHECK-MESSAGES: :[[@LINE-3]]:3: warning: use '= default'
-  // CHECK-FIXES: Qual(const Qual &Other)
-  // CHECK-FIXES:                          = default;
+  // CHECK-FIXES: Qual(const Qual &Other) = default;
 
   int Field;
   volatile char Volatile;
@@ -147,8 +146,7 @@ struct BF {
   BF(const BF &Other) : Field1(Other.Field1), Field2(Other.Field2), Field3(Other.Field3),
                         Field4(Other.Field4) {};
   // CHECK-MESSAGES: :[[@LINE-2]]:3: warning: use '= default'
-  // CHECK-FIXES: BF(const BF &Other)
-  // CHECK-FIXES:                     = default;
+  // CHECK-FIXES: BF(const BF &Other) = default;
   BF &operator=(const BF &);
 
   unsigned Field1 : 3;
@@ -549,4 +547,13 @@ struct UOB{
   // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use '= default' to define a trivial copy constructor [modernize-use-equals-default]
   // CHECK-FIXES: UOB(const UOB &Other)= default;
   int j;
+};
+
+// Initializers written out of declaration order.
+struct OutOfOrder {
+  OutOfOrder(const OutOfOrder &Other) : B(Other.B), A(Other.A) {}
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use '= default'
+  // CHECK-FIXES: OutOfOrder(const OutOfOrder &Other) = default;
+  int A;
+  int B;
 };

@@ -7960,10 +7960,23 @@ Example (assuming 64-bit pointers):
 
 #### '`callees`' Metadata
 
-`callees` metadata may be attached to indirect call sites. If `callees`
-metadata is attached to a call site, and any callee is not among the set of
-functions provided by the metadata, the behavior is undefined. The intent of
-this metadata is to facilitate optimizations such as indirect-call promotion.
+`callees` metadata may be attached to call sites. If `callees` metadata is
+attached to a call site, and any callee is not among the set of functions
+provided by the metadata, the behavior is undefined. The order and duplication
+of operands are not significant. Whether the called operand is a constant does
+not matter: a direct call to a function outside the set has undefined behavior,
+and if the direct target is in the set the metadata is redundant and may be
+dropped. The intent of this metadata is to facilitate optimizations such as
+indirect-call promotion.
+
+An empty node denotes an empty set, so executing the call has undefined
+behavior.
+
+If any operand does not refer to a `Function`, the entire attachment provides
+no information and must be ignored. This includes null operands left behind
+when a function referenced only through metadata is deleted. `callees`
+metadata is not allowed on inline assembly calls.
+
 For example, in the code below, the call instruction may only target the
 `add` or `sub` functions:
 
@@ -17035,8 +17048,8 @@ external functions.
 ##### Syntax:
 
 This is an overloaded intrinsic. You can use
-`llvm.experimental.memset.pattern` on any sized type and for different
-address spaces.
+`llvm.experimental.memset.pattern` on any sized type whose store size equals
+its allocation size, and for different address spaces.
 
 ```
 declare void @llvm.experimental.memset.pattern.p0.i128.i64(ptr <dest>, i128 <val>,
@@ -17056,6 +17069,9 @@ The first argument is a pointer to the destination to fill, the second
 is the value with which to fill it, the third argument is an integer
 argument specifying the number of times to fill the value, and the fourth is a
 boolean indicating a volatile access.
+
+The type of the value must be sized, and its store size must equal its
+allocation size.
 
 The {ref}`align <attr_align>` parameter attribute can be provided
 for the first argument.

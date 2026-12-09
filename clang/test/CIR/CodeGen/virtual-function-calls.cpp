@@ -14,7 +14,7 @@ struct A {
 A::A() {}
 
 // CIR: !rec_A = !cir.struct<"A" {data !cir.vptr}>
-// CIR: !rec_anon_struct = !cir.struct<{data !cir.array<!cir.ptr<!u8i> x 3>}>
+// CIR: !rec_anon_struct = !cir.struct<{data !cir.array<!cir.vtable_entry x 3>}>
 
 // CIR: cir.global "private" constant external @_ZTV1A : !rec_anon_struct
 
@@ -35,7 +35,7 @@ A::A() {}
 // LLVM:   %[[THIS_ADDR:.*]] = alloca ptr
 // LLVM:   store ptr %[[ARG0]], ptr %[[THIS_ADDR]]
 // LLVM:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ADDR]]
-// LLVM:   store ptr getelementptr inbounds nuw (i8, ptr @_ZTV1A, i64 16), ptr %[[THIS]]
+// LLVM:   store ptr getelementptr inbounds nuw inrange(-16, 8) (i8, ptr @_ZTV1A, i64 16), ptr %[[THIS]]
 
 // OGCG: define{{.*}} void @_ZN1AC2Ev(ptr {{.*}} %[[ARG0:.*]])
 // OGCG:   %[[THIS_ADDR:.*]] = alloca ptr

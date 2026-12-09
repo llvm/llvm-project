@@ -22,8 +22,9 @@ void llvm::PISA::fillFeatureMap(StringRef CPU, StringMap<bool> &Features) {
   PISATargetInfo Info = getPISATargetInfo(stripCPUPrefix(CPU));
   if (Info.Name.empty())
     return;
-  if (std::optional<StringMap<bool>> Default = getCPUDefaultTargetFeatures(
-          Info.Name, BasicPISASubTypeKV, BasicPISAFeatureKV))
+  if (std::optional<StringMap<bool>> Default =
+          getCPUDefaultTargetFeatures(Info.Name, BasicFeatureStrTab,
+                                      BasicPISASubTypeKV, BasicPISAFeatureKV))
     for (const StringMapEntry<bool> &KV : *Default)
       Features[KV.first()] = KV.second;
 }

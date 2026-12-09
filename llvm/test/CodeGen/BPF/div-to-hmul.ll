@@ -2,7 +2,7 @@
 ; RUN:   | FileCheck %s --check-prefixes=V5,COMMON --implicit-check-not="/="
 ; RUN: llc -mtriple=bpfel -mcpu=v4 -verify-machineinstrs < %s \
 ; RUN:   | FileCheck %s --check-prefixes=NO-HMUL,COMMON --implicit-check-not="uh*=" --implicit-check-not="sh*="
-; RUN: llc -mtriple=bpfel -mcpu=v5 -disable-hmul -verify-machineinstrs < %s \
+; RUN: llc -mtriple=bpfel -mcpu=v5 -bpf-hmul=false -verify-machineinstrs < %s \
 ; RUN:   | FileCheck %s --check-prefixes=NO-HMUL,COMMON --implicit-check-not="uh*=" --implicit-check-not="sh*="
 
 ; Constant division can introduce high-half multiplication even when the IR

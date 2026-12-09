@@ -60,6 +60,10 @@ Implemented Papers
 - P0040R3: Extending memory management tools (`Github <https://github.com/llvm/llvm-project/issues/103640>`__)
 - P2545R4: Read-Copy Update (RCU) (guarded by ``-fexperimental-library``, `Github <https://github.com/llvm/llvm-project/issues/105361>`__)
 - P2374R4: ``views::cartesian_product`` (`Github <https://llvm.org/PR105209>`__)
+- P0024R2: The Parallelism TS Should be Standardized (guarded by ``-fexperimental-library``, `Github <https://github.com/llvm/llvm-project/issues/99938>`__)
+- P0502R0: Throwing out of a parallel algorithm terminates - but how? (`Github <https://github.com/llvm/llvm-project/issues/99943>`__)
+- P0452R1: Unifying ``<numeric>`` Parallel Algorithms (`Github <https://github.com/llvm/llvm-project/issues/99948>`__)
+- P0467R2: Iterator Concerns for Parallel Algorithms (`Github <https://github.com/llvm/llvm-project/issues/99949>`__)
 
 Improvements and New Features
 -----------------------------
