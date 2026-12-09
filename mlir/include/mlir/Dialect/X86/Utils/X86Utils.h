@@ -9,6 +9,7 @@
 #ifndef MLIR_DIALECT_X86_UTILS_X86UTILS_H_
 #define MLIR_DIALECT_X86_UTILS_X86UTILS_H_
 
+#include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/IR/Value.h"
@@ -21,10 +22,6 @@
 namespace mlir {
 class AffineMap;
 class Operation;
-
-namespace scf {
-class ForOp;
-} // namespace scf
 
 namespace x86 {
 // Return true if the operation is in VNNI layout.

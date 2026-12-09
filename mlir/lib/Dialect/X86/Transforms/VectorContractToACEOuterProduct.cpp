@@ -164,6 +164,32 @@ static Value loadShuffleSelect(OpBuilder &rewriter, Location loc,
 
 // Transposes a flat row-major [rows, K] operand into per-tile VNNI vectors.
 // Each 16-row block yields 4 vectors, one per K step (index = tile * 4 + k).
+//
+// For example, one 16-row block of a bf16 A (K = 8 per contraction):
+// ```
+//   %ptr = builtin.unrealized_conversion_cast %A
+//       : memref<32x128x128xbf16> to !llvm.ptr
+//   %A32 = builtin.unrealized_conversion_cast %ptr
+//       : !llvm.ptr to memref<32x128x64xi32>
+//   // Rows 0..3: 16 x i32 (8 x 2 bf16 K values) each.
+//   %r0 = vector.load %A32[%b, %m, %k] : memref<32x128x64xi32>, vector<16xi32>
+//   ...
+//   // Rows 4..15: 4 x i32, broadcast to all lanes and selected into lanes
+//   // [4j, 4j+3] of vector r for row 4j + r, using mask_1..mask_3.
+//   %cmp = arith.cmpi eq, %mask_1, %ones : vector<16xi32>
+//   %r4 = vector.load %A32[%b, %m4, %k] : memref<32x128x64xi32>, vector<4xi32>
+//   %b4 = vector.shuffle %r4, %r4 [0, 1, 2, 3, 0, 1, 2, 3, ...]
+//   %v0 = arith.select %cmp, %b4, %r0 : vector<16xi1>, vector<16xi32>
+//   ...
+//   %w0 = vector.bitcast %v0 : vector<16xi32> to vector<32xbf16>
+//   ...
+//   // Two shuffle stages produce one VNNI vector per K step.
+//   %s0 = vector.shuffle %w0, %w1 [0, 1, 32, 33, 2, 3, 34, 35, ...]
+//   ...
+//   %k0 = vector.shuffle %s0, %s2 [0, 1, 2, 3, 32, 33, 34, 35, ...]
+//       : vector<32xbf16>, vector<32xbf16>
+//   ... (%k1, %k2, %k3)
+// ```
 static SmallVector<Value> transposeShuffle(OpBuilder &rewriter, Location loc,
                                            Value matrix, Type ipType,
                                            Value mask1, Value mask2,
@@ -226,61 +252,62 @@ static SmallVector<Value> transposeShuffle(OpBuilder &rewriter, Location loc,
     for (Value &vec : vecs)
       vec = vector::BitCastOp::create(rewriter, loc, elemVecTy, vec);
 
-    Value v0 = vecs[0];
-    Value v1 = vecs[1];
-    Value v2 = vecs[2];
-    Value v3 = vecs[3];
+    // rowGroup<r> holds rows r, r + 4, r + 8 and r + 12 of the block.
+    Value rowGroup0 = vecs[0];
+    Value rowGroup1 = vecs[1];
+    Value rowGroup2 = vecs[2];
+    Value rowGroup3 = vecs[3];
 
-    Value s4;
-    Value s5;
-    Value s6;
-    Value s7;
+    Value kStep0;
+    Value kStep1;
+    Value kStep2;
+    Value kStep3;
 
     if (ipType.isBF16()) {
-      auto s0 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({32}, ipType), v0, v1,
+      auto rows01Lo = vector::ShuffleOp::create(
+          rewriter, loc, VectorType::get({32}, ipType), rowGroup0, rowGroup1,
           ArrayRef<int64_t>{0,  1,  32, 33, 2,  3,  34, 35, 8,  9,  40,
                             41, 10, 11, 42, 43, 16, 17, 48, 49, 18, 19,
                             50, 51, 24, 25, 56, 57, 26, 27, 58, 59});
-      auto s1 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({32}, ipType), v0, v1,
+      auto rows01Hi = vector::ShuffleOp::create(
+          rewriter, loc, VectorType::get({32}, ipType), rowGroup0, rowGroup1,
           ArrayRef<int64_t>{4,  5,  36, 37, 6,  7,  38, 39, 12, 13, 44,
                             45, 14, 15, 46, 47, 20, 21, 52, 53, 22, 23,
                             54, 55, 28, 29, 60, 61, 30, 31, 62, 63});
-      auto s2 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({32}, ipType), v2, v3,
+      auto rows23Lo = vector::ShuffleOp::create(
+          rewriter, loc, VectorType::get({32}, ipType), rowGroup2, rowGroup3,
           ArrayRef<int64_t>{0,  1,  32, 33, 2,  3,  34, 35, 8,  9,  40,
                             41, 10, 11, 42, 43, 16, 17, 48, 49, 18, 19,
                             50, 51, 24, 25, 56, 57, 26, 27, 58, 59});
-      auto s3 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({32}, ipType), v2, v3,
+      auto rows23Hi = vector::ShuffleOp::create(
+          rewriter, loc, VectorType::get({32}, ipType), rowGroup2, rowGroup3,
           ArrayRef<int64_t>{4,  5,  36, 37, 6,  7,  38, 39, 12, 13, 44,
                             45, 14, 15, 46, 47, 20, 21, 52, 53, 22, 23,
                             54, 55, 28, 29, 60, 61, 30, 31, 62, 63});
 
-      s4 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({32}, ipType), s0, s2,
+      kStep0 = vector::ShuffleOp::create(
+          rewriter, loc, VectorType::get({32}, ipType), rows01Lo, rows23Lo,
           ArrayRef<int64_t>{0,  1,  2,  3,  32, 33, 34, 35, 8,  9,  10,
                             11, 40, 41, 42, 43, 16, 17, 18, 19, 48, 49,
                             50, 51, 24, 25, 26, 27, 56, 57, 58, 59});
-      s5 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({32}, ipType), s0, s2,
+      kStep1 = vector::ShuffleOp::create(
+          rewriter, loc, VectorType::get({32}, ipType), rows01Lo, rows23Lo,
           ArrayRef<int64_t>{4,  5,  6,  7,  36, 37, 38, 39, 12, 13, 14,
                             15, 44, 45, 46, 47, 20, 21, 22, 23, 52, 53,
                             54, 55, 28, 29, 30, 31, 60, 61, 62, 63});
-      s6 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({32}, ipType), s1, s3,
+      kStep2 = vector::ShuffleOp::create(
+          rewriter, loc, VectorType::get({32}, ipType), rows01Hi, rows23Hi,
           ArrayRef<int64_t>{0,  1,  2,  3,  32, 33, 34, 35, 8,  9,  10,
                             11, 40, 41, 42, 43, 16, 17, 18, 19, 48, 49,
                             50, 51, 24, 25, 26, 27, 56, 57, 58, 59});
-      s7 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({32}, ipType), s1, s3,
+      kStep3 = vector::ShuffleOp::create(
+          rewriter, loc, VectorType::get({32}, ipType), rows01Hi, rows23Hi,
           ArrayRef<int64_t>{4,  5,  6,  7,  36, 37, 38, 39, 12, 13, 14,
                             15, 44, 45, 46, 47, 20, 21, 22, 23, 52, 53,
                             54, 55, 28, 29, 30, 31, 60, 61, 62, 63});
     } else {
-      auto s0 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({64}, ipType), v0, v1,
+      auto rows01Lo = vector::ShuffleOp::create(
+          rewriter, loc, VectorType::get({64}, ipType), rowGroup0, rowGroup1,
           ArrayRef<int64_t>{
               0,   1,   2,   3,   64, 65,  66,  67,  4,   5,   6,   7,  68,
               69,  70,  71,  16,  17, 18,  19,  80,  81,  82,  83,  20, 21,
@@ -288,8 +315,8 @@ static SmallVector<Value> transposeShuffle(OpBuilder &rewriter, Location loc,
               99,  36,  37,  38,  39, 100, 101, 102, 103, 48,  49,  50, 51,
               112, 113, 114, 115, 52, 53,  54,  55,  116, 117, 118, 119});
 
-      auto s1 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({64}, ipType), v0, v1,
+      auto rows01Hi = vector::ShuffleOp::create(
+          rewriter, loc, VectorType::get({64}, ipType), rowGroup0, rowGroup1,
           ArrayRef<int64_t>{
               8,   9,   10,  11,  72, 73,  74,  75,  12,  13,  14,  15,  76,
               77,  78,  79,  24,  25, 26,  27,  88,  89,  90,  91,  28,  29,
@@ -297,8 +324,8 @@ static SmallVector<Value> transposeShuffle(OpBuilder &rewriter, Location loc,
               107, 44,  45,  46,  47, 108, 109, 110, 111, 56,  57,  58,  59,
               120, 121, 122, 123, 60, 61,  62,  63,  124, 125, 126, 127});
 
-      auto s2 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({64}, ipType), v2, v3,
+      auto rows23Lo = vector::ShuffleOp::create(
+          rewriter, loc, VectorType::get({64}, ipType), rowGroup2, rowGroup3,
           ArrayRef<int64_t>{
               0,   1,   2,   3,   64, 65,  66,  67,  4,   5,   6,   7,  68,
               69,  70,  71,  16,  17, 18,  19,  80,  81,  82,  83,  20, 21,
@@ -306,8 +333,8 @@ static SmallVector<Value> transposeShuffle(OpBuilder &rewriter, Location loc,
               99,  36,  37,  38,  39, 100, 101, 102, 103, 48,  49,  50, 51,
               112, 113, 114, 115, 52, 53,  54,  55,  116, 117, 118, 119});
 
-      auto s3 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({64}, ipType), v2, v3,
+      auto rows23Hi = vector::ShuffleOp::create(
+          rewriter, loc, VectorType::get({64}, ipType), rowGroup2, rowGroup3,
           ArrayRef<int64_t>{
               8,   9,   10,  11,  72, 73,  74,  75,  12,  13,  14,  15,  76,
               77,  78,  79,  24,  25, 26,  27,  88,  89,  90,  91,  28,  29,
@@ -315,8 +342,8 @@ static SmallVector<Value> transposeShuffle(OpBuilder &rewriter, Location loc,
               107, 44,  45,  46,  47, 108, 109, 110, 111, 56,  57,  58,  59,
               120, 121, 122, 123, 60, 61,  62,  63,  124, 125, 126, 127});
 
-      s4 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({64}, ipType), s0, s2,
+      kStep0 = vector::ShuffleOp::create(
+          rewriter, loc, VectorType::get({64}, ipType), rows01Lo, rows23Lo,
           ArrayRef<int64_t>{0,   1,   2,   3,   4,   5,   6,   7,   64, 65, 66,
                             67,  68,  69,  70,  71,  16,  17,  18,  19, 20, 21,
                             22,  23,  80,  81,  82,  83,  84,  85,  86, 87, 32,
@@ -324,8 +351,8 @@ static SmallVector<Value> transposeShuffle(OpBuilder &rewriter, Location loc,
                             100, 101, 102, 103, 48,  49,  50,  51,  52, 53, 54,
                             55,  112, 113, 114, 115, 116, 117, 118, 119});
 
-      s5 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({64}, ipType), s0, s2,
+      kStep1 = vector::ShuffleOp::create(
+          rewriter, loc, VectorType::get({64}, ipType), rows01Lo, rows23Lo,
           ArrayRef<int64_t>{
               8,  9,   10,  11,  12,  13,  14,  15,  72,  73,  74,  75, 76,
               77, 78,  79,  24,  25,  26,  27,  28,  29,  30,  31,  88, 89,
@@ -333,8 +360,8 @@ static SmallVector<Value> transposeShuffle(OpBuilder &rewriter, Location loc,
               47, 104, 105, 106, 107, 108, 109, 110, 111, 56,  57,  58, 59,
               60, 61,  62,  63,  120, 121, 122, 123, 124, 125, 126, 127});
 
-      s6 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({64}, ipType), s1, s3,
+      kStep2 = vector::ShuffleOp::create(
+          rewriter, loc, VectorType::get({64}, ipType), rows01Hi, rows23Hi,
           ArrayRef<int64_t>{0,   1,   2,   3,   4,   5,   6,   7,   64, 65, 66,
                             67,  68,  69,  70,  71,  16,  17,  18,  19, 20, 21,
                             22,  23,  80,  81,  82,  83,  84,  85,  86, 87, 32,
@@ -342,8 +369,8 @@ static SmallVector<Value> transposeShuffle(OpBuilder &rewriter, Location loc,
                             100, 101, 102, 103, 48,  49,  50,  51,  52, 53, 54,
                             55,  112, 113, 114, 115, 116, 117, 118, 119});
 
-      s7 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({64}, ipType), s1, s3,
+      kStep3 = vector::ShuffleOp::create(
+          rewriter, loc, VectorType::get({64}, ipType), rows01Hi, rows23Hi,
           ArrayRef<int64_t>{
               8,  9,   10,  11,  12,  13,  14,  15,  72,  73,  74,  75, 76,
               77, 78,  79,  24,  25,  26,  27,  28,  29,  30,  31,  88, 89,
@@ -352,7 +379,7 @@ static SmallVector<Value> transposeShuffle(OpBuilder &rewriter, Location loc,
               60, 61,  62,  63,  120, 121, 122, 123, 124, 125, 126, 127});
     }
 
-    transposedValue.append({s4, s5, s6, s7});
+    transposedValue.append({kStep0, kStep1, kStep2, kStep3});
 
     loadOffsets[rowDim] =
         arith::AddIOp::create(rewriter, loc, loadOffsets[rowDim], c1);
@@ -384,6 +411,21 @@ static void createStridedPrefetch(bool isStrided, bool leastOffset,
 // VNNI vectors. Full 32 (bf16) / 64 (i8/f8) column chunks use lane-local
 // interleaves that permute columns, except the group 4 i8/f8 path, which keeps
 // natural order; see the writeback fix-up.
+//
+// For example, one 32-column chunk of a bf16 B (two K rows per K step):
+// ```
+//   %k0 = vector.load %B[%c0, %c0, %c0]
+//       : memref<1x8x64xbf16, strided<...>>, vector<32xbf16>
+//   memref.prefetch %B[%c0, %c32, %c0], read, locality<3>, data : ...
+//   %k1 = vector.load %B[%c0, %c1, %c0]
+//       : memref<1x8x64xbf16, strided<...>>, vector<32xbf16>
+//   // Interleave the two K rows per column, 4 columns per 128-bit lane.
+//   %p0 = vector.shuffle %k0, %k1 [0, 32, 1, 33, 2, 34, 3, 35, 8, 40, ...]
+//       : vector<32xbf16>, vector<32xbf16>
+//   %p1 = vector.shuffle %k0, %k1 [4, 36, 5, 37, 6, 38, 7, 39, 12, 44, ...]
+//       : vector<32xbf16>, vector<32xbf16>
+// ```
+// i8/f8 interleave four K rows the same way into vector<64xi8/f8>.
 static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
                                       Value matrix, Type ipType,
                                       int64_t upperBound, int64_t kOffset,
@@ -400,10 +442,10 @@ static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
 
   SmallVector<Value> shuffledValue;
 
-  Value offset_0 = arith::ConstantIndexOp::create(rewriter, loc, kOffset);
-  Value offset_1 = arith::ConstantIndexOp::create(rewriter, loc, kOffset + 1);
-  Value offset_2 = arith::ConstantIndexOp::create(rewriter, loc, kOffset + 2);
-  Value offset_3 = arith::ConstantIndexOp::create(rewriter, loc, kOffset + 3);
+  Value kRowIdx0 = arith::ConstantIndexOp::create(rewriter, loc, kOffset);
+  Value kRowIdx1 = arith::ConstantIndexOp::create(rewriter, loc, kOffset + 1);
+  Value kRowIdx2 = arith::ConstantIndexOp::create(rewriter, loc, kOffset + 2);
+  Value kRowIdx3 = arith::ConstantIndexOp::create(rewriter, loc, kOffset + 3);
 
   bool isStrided = true;
   int64_t offset;
@@ -428,64 +470,63 @@ static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
   }
 
   for (int i = 0; i + loopStep <= upperBound; i = i + loopStep) {
-    Value offset_i = arith::ConstantIndexOp::create(rewriter, loc, i);
-    loadOffsets[loadOffsets.size() - 1] = offset_i;
-    loadOffsets[loadOffsets.size() - 2] = offset_0;
+    Value colIdx = arith::ConstantIndexOp::create(rewriter, loc, i);
+    loadOffsets[loadOffsets.size() - 1] = colIdx;
+    loadOffsets[loadOffsets.size() - 2] = kRowIdx0;
 
-    Value v0 = vector::LoadOp::create(rewriter, loc,
-                                      VectorType::get({loopStep}, ipType),
-                                      matrix, loadOffsets);
+    Value kRow0 = vector::LoadOp::create(rewriter, loc,
+                                         VectorType::get({loopStep}, ipType),
+                                         matrix, loadOffsets);
     createStridedPrefetch(isStrided, leastOffset, leastOffset ? i : kOffset,
-                          preOffset, leastOffset ? offset_i : offset_0,
-                          rewriter, loc, matrix, loadOffsets);
+                          preOffset, leastOffset ? colIdx : kRowIdx0, rewriter,
+                          loc, matrix, loadOffsets);
 
-    loadOffsets[loadOffsets.size() - 2] = offset_1;
-    Value v1 = vector::LoadOp::create(rewriter, loc,
-                                      VectorType::get({loopStep}, ipType),
-                                      matrix, loadOffsets);
+    loadOffsets[loadOffsets.size() - 2] = kRowIdx1;
+    Value kRow1 = vector::LoadOp::create(rewriter, loc,
+                                         VectorType::get({loopStep}, ipType),
+                                         matrix, loadOffsets);
     createStridedPrefetch(isStrided, leastOffset, leastOffset ? i : kOffset + 1,
-                          preOffset, leastOffset ? offset_i : offset_1,
-                          rewriter, loc, matrix, loadOffsets);
+                          preOffset, leastOffset ? colIdx : kRowIdx1, rewriter,
+                          loc, matrix, loadOffsets);
 
-    Value s0;
-    Value s1;
-    Value s2;
-    Value s3;
+    // One VNNI vector per 16-column tile.
+    Value packed0;
+    Value packed1;
+    Value packed2;
+    Value packed3;
 
     if (ipType.isBF16()) {
-      s0 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({32}, ipType), v0, v1,
+      packed0 = vector::ShuffleOp::create(
+          rewriter, loc, VectorType::get({32}, ipType), kRow0, kRow1,
           ArrayRef<int64_t>{0,  32, 1,  33, 2,  34, 3,  35, 8,  40, 9,
                             41, 10, 42, 11, 43, 16, 48, 17, 49, 18, 50,
                             19, 51, 24, 56, 25, 57, 26, 58, 27, 59});
-      s1 = vector::ShuffleOp::create(
-          rewriter, loc, VectorType::get({32}, ipType), v0, v1,
+      packed1 = vector::ShuffleOp::create(
+          rewriter, loc, VectorType::get({32}, ipType), kRow0, kRow1,
           ArrayRef<int64_t>{4,  36, 5,  37, 6,  38, 7,  39, 12, 44, 13,
                             45, 14, 46, 15, 47, 20, 52, 21, 53, 22, 54,
                             23, 55, 28, 60, 29, 61, 30, 62, 31, 63});
     } else {
 
-      loadOffsets[loadOffsets.size() - 2] = offset_2;
-      Value v2 = vector::LoadOp::create(rewriter, loc,
-                                        VectorType::get({loopStep}, ipType),
-                                        matrix, loadOffsets);
-      createStridedPrefetch(isStrided, leastOffset,
-                            leastOffset ? i : kOffset + 2, preOffset,
-                            leastOffset ? offset_i : offset_2, rewriter, loc,
-                            matrix, loadOffsets);
+      loadOffsets[loadOffsets.size() - 2] = kRowIdx2;
+      Value kRow2 = vector::LoadOp::create(rewriter, loc,
+                                           VectorType::get({loopStep}, ipType),
+                                           matrix, loadOffsets);
+      createStridedPrefetch(
+          isStrided, leastOffset, leastOffset ? i : kOffset + 2, preOffset,
+          leastOffset ? colIdx : kRowIdx2, rewriter, loc, matrix, loadOffsets);
 
-      loadOffsets[loadOffsets.size() - 2] = offset_3;
-      Value v3 = vector::LoadOp::create(rewriter, loc,
-                                        VectorType::get({loopStep}, ipType),
-                                        matrix, loadOffsets);
-      createStridedPrefetch(isStrided, leastOffset,
-                            leastOffset ? i : kOffset + 3, preOffset,
-                            leastOffset ? offset_i : offset_3, rewriter, loc,
-                            matrix, loadOffsets);
+      loadOffsets[loadOffsets.size() - 2] = kRowIdx3;
+      Value kRow3 = vector::LoadOp::create(rewriter, loc,
+                                           VectorType::get({loopStep}, ipType),
+                                           matrix, loadOffsets);
+      createStridedPrefetch(
+          isStrided, leastOffset, leastOffset ? i : kOffset + 3, preOffset,
+          leastOffset ? colIdx : kRowIdx3, rewriter, loc, matrix, loadOffsets);
 
       if (group == 4) {
-        auto a0 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), v0, v2,
+        auto rows02Lo = vector::ShuffleOp::create(
+            rewriter, loc, VectorType::get({64}, ipType), kRow0, kRow2,
             ArrayRef<int64_t>{0,  64, 1,  65, 2,  66, 3,  67, 4,  68, 5,
                               69, 6,  70, 7,  71, 8,  72, 9,  73, 10, 74,
                               11, 75, 12, 76, 13, 77, 14, 78, 15, 79, 16,
@@ -493,8 +534,8 @@ static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
                               22, 86, 23, 87, 24, 88, 25, 89, 26, 90, 27,
                               91, 28, 92, 29, 93, 30, 94, 31, 95});
 
-        auto a1 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), v0, v2,
+        auto rows02Hi = vector::ShuffleOp::create(
+            rewriter, loc, VectorType::get({64}, ipType), kRow0, kRow2,
             ArrayRef<int64_t>{
                 32,  96,  33,  97,  34,  98,  35,  99,  36,  100, 37,  101, 38,
                 102, 39,  103, 40,  104, 41,  105, 42,  106, 43,  107, 44,  108,
@@ -502,8 +543,8 @@ static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
                 115, 52,  116, 53,  117, 54,  118, 55,  119, 56,  120, 57,  121,
                 58,  122, 59,  123, 60,  124, 61,  125, 62,  126, 63,  127});
 
-        auto a2 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), v1, v3,
+        auto rows13Lo = vector::ShuffleOp::create(
+            rewriter, loc, VectorType::get({64}, ipType), kRow1, kRow3,
             ArrayRef<int64_t>{0,  64, 1,  65, 2,  66, 3,  67, 4,  68, 5,
                               69, 6,  70, 7,  71, 8,  72, 9,  73, 10, 74,
                               11, 75, 12, 76, 13, 77, 14, 78, 15, 79, 16,
@@ -511,8 +552,8 @@ static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
                               22, 86, 23, 87, 24, 88, 25, 89, 26, 90, 27,
                               91, 28, 92, 29, 93, 30, 94, 31, 95});
 
-        auto a3 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), v1, v3,
+        auto rows13Hi = vector::ShuffleOp::create(
+            rewriter, loc, VectorType::get({64}, ipType), kRow1, kRow3,
             ArrayRef<int64_t>{
                 32,  96,  33,  97,  34,  98,  35,  99,  36,  100, 37,  101, 38,
                 102, 39,  103, 40,  104, 41,  105, 42,  106, 43,  107, 44,  108,
@@ -520,8 +561,8 @@ static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
                 115, 52,  116, 53,  117, 54,  118, 55,  119, 56,  120, 57,  121,
                 58,  122, 59,  123, 60,  124, 61,  125, 62,  126, 63,  127});
 
-        s0 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), a0, a2,
+        packed0 = vector::ShuffleOp::create(
+            rewriter, loc, VectorType::get({64}, ipType), rows02Lo, rows13Lo,
             ArrayRef<int64_t>{0,  1,  64, 65, 2,  3,  66, 67, 4,  5,  68,
                               69, 6,  7,  70, 71, 8,  9,  72, 73, 10, 11,
                               74, 75, 12, 13, 76, 77, 14, 15, 78, 79, 16,
@@ -529,8 +570,8 @@ static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
                               22, 23, 86, 87, 24, 25, 88, 89, 26, 27, 90,
                               91, 28, 29, 92, 93, 30, 31, 94, 95});
 
-        s1 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), a0, a2,
+        packed1 = vector::ShuffleOp::create(
+            rewriter, loc, VectorType::get({64}, ipType), rows02Lo, rows13Lo,
             ArrayRef<int64_t>{
                 32,  33,  96,  97,  34,  35,  98,  99,  36,  37,  100, 101, 38,
                 39,  102, 103, 40,  41,  104, 105, 42,  43,  106, 107, 44,  45,
@@ -538,8 +579,8 @@ static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
                 115, 52,  53,  116, 117, 54,  55,  118, 119, 56,  57,  120, 121,
                 58,  59,  122, 123, 60,  61,  124, 125, 62,  63,  126, 127});
 
-        s2 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), a1, a3,
+        packed2 = vector::ShuffleOp::create(
+            rewriter, loc, VectorType::get({64}, ipType), rows02Hi, rows13Hi,
             ArrayRef<int64_t>{0,  1,  64, 65, 2,  3,  66, 67, 4,  5,  68,
                               69, 6,  7,  70, 71, 8,  9,  72, 73, 10, 11,
                               74, 75, 12, 13, 76, 77, 14, 15, 78, 79, 16,
@@ -547,8 +588,8 @@ static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
                               22, 23, 86, 87, 24, 25, 88, 89, 26, 27, 90,
                               91, 28, 29, 92, 93, 30, 31, 94, 95});
 
-        s3 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), a1, a3,
+        packed3 = vector::ShuffleOp::create(
+            rewriter, loc, VectorType::get({64}, ipType), rows02Hi, rows13Hi,
             ArrayRef<int64_t>{
                 32,  33,  96,  97,  34,  35,  98,  99,  36,  37,  100, 101, 38,
                 39,  102, 103, 40,  41,  104, 105, 42,  43,  106, 107, 44,  45,
@@ -556,8 +597,8 @@ static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
                 115, 52,  53,  116, 117, 54,  55,  118, 119, 56,  57,  120, 121,
                 58,  59,  122, 123, 60,  61,  124, 125, 62,  63,  126, 127});
       } else {
-        auto a0 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), v0, v1,
+        auto rows01Lo = vector::ShuffleOp::create(
+            rewriter, loc, VectorType::get({64}, ipType), kRow0, kRow1,
             ArrayRef<int64_t>{
                 0,  64,  1,   65,  2,   66,  3,   67,  4,   68,  5,   69, 6,
                 70, 7,   71,  16,  80,  17,  81,  18,  82,  19,  83,  20, 84,
@@ -565,8 +606,8 @@ static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
                 99, 36,  100, 37,  101, 38,  102, 39,  103, 48,  112, 49, 113,
                 50, 114, 51,  115, 52,  116, 53,  117, 54,  118, 55,  119});
 
-        auto a1 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), v0, v1,
+        auto rows01Hi = vector::ShuffleOp::create(
+            rewriter, loc, VectorType::get({64}, ipType), kRow0, kRow1,
             ArrayRef<int64_t>{
                 8,   72,  9,   73,  10,  74,  11,  75,  12,  76,  13,  77,  14,
                 78,  15,  79,  24,  88,  25,  89,  26,  90,  27,  91,  28,  92,
@@ -574,8 +615,8 @@ static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
                 107, 44,  108, 45,  109, 46,  110, 47,  111, 56,  120, 57,  121,
                 58,  122, 59,  123, 60,  124, 61,  125, 62,  126, 63,  127});
 
-        auto a2 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), v2, v3,
+        auto rows23Lo = vector::ShuffleOp::create(
+            rewriter, loc, VectorType::get({64}, ipType), kRow2, kRow3,
             ArrayRef<int64_t>{
                 0,  64,  1,   65,  2,   66,  3,   67,  4,   68,  5,   69, 6,
                 70, 7,   71,  16,  80,  17,  81,  18,  82,  19,  83,  20, 84,
@@ -583,8 +624,8 @@ static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
                 99, 36,  100, 37,  101, 38,  102, 39,  103, 48,  112, 49, 113,
                 50, 114, 51,  115, 52,  116, 53,  117, 54,  118, 55,  119});
 
-        auto a3 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), v2, v3,
+        auto rows23Hi = vector::ShuffleOp::create(
+            rewriter, loc, VectorType::get({64}, ipType), kRow2, kRow3,
             ArrayRef<int64_t>{
                 8,   72,  9,   73,  10,  74,  11,  75,  12,  76,  13,  77,  14,
                 78,  15,  79,  24,  88,  25,  89,  26,  90,  27,  91,  28,  92,
@@ -592,16 +633,16 @@ static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
                 107, 44,  108, 45,  109, 46,  110, 47,  111, 56,  120, 57,  121,
                 58,  122, 59,  123, 60,  124, 61,  125, 62,  126, 63,  127});
 
-        s0 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), a0, a2,
+        packed0 = vector::ShuffleOp::create(
+            rewriter, loc, VectorType::get({64}, ipType), rows01Lo, rows23Lo,
             ArrayRef<int64_t>{
                 0,  1,  64,  65,  2,   3,  66,  67,  4,   5,  68,  69,  6,
                 7,  70, 71,  16,  17,  80, 81,  18,  19,  82, 83,  20,  21,
                 84, 85, 22,  23,  86,  87, 32,  33,  96,  97, 34,  35,  98,
                 99, 36, 37,  100, 101, 38, 39,  102, 103, 48, 49,  112, 113,
                 50, 51, 114, 115, 52,  53, 116, 117, 54,  55, 118, 119});
-        s1 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), a0, a2,
+        packed1 = vector::ShuffleOp::create(
+            rewriter, loc, VectorType::get({64}, ipType), rows01Lo, rows23Lo,
             ArrayRef<int64_t>{
                 8,   9,  72,  73,  10,  11, 74,  75,  12,  13,  76,  77,  14,
                 15,  78, 79,  24,  25,  88, 89,  26,  27,  90,  91,  28,  29,
@@ -609,16 +650,16 @@ static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
                 107, 44, 45,  108, 109, 46, 47,  110, 111, 56,  57,  120, 121,
                 58,  59, 122, 123, 60,  61, 124, 125, 62,  63,  126, 127});
 
-        s2 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), a1, a3,
+        packed2 = vector::ShuffleOp::create(
+            rewriter, loc, VectorType::get({64}, ipType), rows01Hi, rows23Hi,
             ArrayRef<int64_t>{
                 0,  1,  64,  65,  2,   3,  66,  67,  4,   5,  68,  69,  6,
                 7,  70, 71,  16,  17,  80, 81,  18,  19,  82, 83,  20,  21,
                 84, 85, 22,  23,  86,  87, 32,  33,  96,  97, 34,  35,  98,
                 99, 36, 37,  100, 101, 38, 39,  102, 103, 48, 49,  112, 113,
                 50, 51, 114, 115, 52,  53, 116, 117, 54,  55, 118, 119});
-        s3 = vector::ShuffleOp::create(
-            rewriter, loc, VectorType::get({64}, ipType), a1, a3,
+        packed3 = vector::ShuffleOp::create(
+            rewriter, loc, VectorType::get({64}, ipType), rows01Hi, rows23Hi,
             ArrayRef<int64_t>{
                 8,   9,  72,  73,  10,  11, 74,  75,  12,  13,  76,  77,  14,
                 15,  78, 79,  24,  25,  88, 89,  26,  27,  90,  91,  28,  29,
@@ -628,9 +669,9 @@ static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
       }
     }
 
-    shuffledValue.append({s0, s1});
+    shuffledValue.append({packed0, packed1});
     if (!ipType.isBF16())
-      shuffledValue.append({s2, s3});
+      shuffledValue.append({packed2, packed3});
   }
 
   // Remaining columns (< 64, i8/f8 only) are packed in natural column order.
@@ -648,21 +689,21 @@ static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
     loadOffsets[loadOffsets.size() - 1] =
         arith::ConstantIndexOp::create(rewriter, loc, i);
 
-    SmallVector<Value> v;
-    for (Value off : {offset_0, offset_1, offset_2, offset_3}) {
+    SmallVector<Value> kRows;
+    for (Value off : {kRowIdx0, kRowIdx1, kRowIdx2, kRowIdx3}) {
       loadOffsets[loadOffsets.size() - 2] = off;
-      v.push_back(
+      kRows.push_back(
           vector::LoadOp::create(rewriter, loc, vecTy16, matrix, loadOffsets));
     }
 
     // Group 4 packs the K rows as (0, 2, 1, 3); keep the same order here.
     if (group == 4)
-      std::swap(v[1], v[2]);
+      std::swap(kRows[1], kRows[2]);
 
-    Value p01 = vector::ShuffleOp::create(rewriter, loc, vecTy32, v[0], v[1],
-                                          interleave16);
-    Value p23 = vector::ShuffleOp::create(rewriter, loc, vecTy32, v[2], v[3],
-                                          interleave16);
+    Value p01 = vector::ShuffleOp::create(rewriter, loc, vecTy32, kRows[0],
+                                          kRows[1], interleave16);
+    Value p23 = vector::ShuffleOp::create(rewriter, loc, vecTy32, kRows[2],
+                                          kRows[3], interleave16);
     shuffledValue.push_back(vector::ShuffleOp::create(rewriter, loc, vecTy64,
                                                       p01, p23, interleave32));
   }
@@ -848,16 +889,16 @@ static int caseValue(vector::ContractionOp contractOp) {
 // VNNI groups (cases 3/5/6); VNNI is 2 for bf16 and 4 for i8/f8.
 //
 // Supported operand layouts:
-// -----------------------------------------------
+// ------------------------------------------------
 // Case |  A                    |  B
-// -----|-----------------------|-----------------
+// -----|-----------------------|------------------
 // 1    |  VNNI, transposed     |  VNNI
 // 2    |  flat                 |  VNNI (TODO)
 // 3    |  flat                 |  flat
 // 4    |  flat, transposed     |  flat
 // 5    |  flat                 |  flat, transposed
 // 6    |  flat, transposed     |  flat, transposed
-// -----------------------------------------------
+// ------------------------------------------------
 //
 // For example, case 3 (bf16, M = N = 32, K = 8):
 // ```
@@ -886,6 +927,18 @@ static int caseValue(vector::ContractionOp contractOp) {
 // ```
 // Zero-initialized tiles without a cross-tile fix-up are instead stored row by
 // row in place of their result writes.
+//
+// The below table outlines the shuffle methods which are invoked for different
+// cases (1, 3-6) on A and B matrices:
+// --------------------------------------------
+// Case |  A                |  B
+// -----|-------------------|------------------
+// 1    |  -                | -
+// 3    |  transposeShuffle |  vnniShuffle
+// 4    |  vnniShuffle      |  vnniShuffle
+// 5    |  transposeShuffle |  transposeShuffle
+// 6    |  vnniShuffle      |  transposeShuffle
+// --------------------------------------------
 struct VectorContractToACEOuterProduct
     : public OpRewritePattern<vector::ContractionOp> {
   using OpRewritePattern<vector::ContractionOp>::OpRewritePattern;
