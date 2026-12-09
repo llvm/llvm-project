@@ -1190,22 +1190,8 @@ def XUANTIE_C9203FDVT : RISCVProcessorModel<"xt-c9203fdvt",
                                             [TunePostRAScheduler]>;
 
 // Deprecated compatibility names for xt-c9202fdt and xt-c9202fdvt.
-// ProcessorAlias is not used because the RISC-V target parser does not
-// support aliases yet (clang -mcpu would reject them).
-def XUANTIE_C910V2 : RISCVProcessorModel<"xt-c910v2",
-                                         GenericOOOModel,
-                                         !listconcat(XuanTieC920Features,
-                                                     XuanTieXTHeadFeatures),
-                                         [TunePostRAScheduler]>;
-
-def XUANTIE_C920V2 : RISCVProcessorModel<"xt-c920v2",
-                                         GenericOOOModel,
-                                         !listconcat(
-                                           !listremove(XuanTieC920Features,
-                                                       [FeatureStdExtZicclsm]),
-                                           XuanTieXTHeadFeatures,
-                                           XuanTieVFeatures),
-                                         [TunePostRAScheduler]>;
+def : ProcessorAlias<"xt-c910v2", "xt-c9202fdt">;
+def : ProcessorAlias<"xt-c920v2", "xt-c9202fdvt">;
 
 // XuanTie C950 series.
 defvar XuanTieC950Features = !listconcat(RVA23S64Features,

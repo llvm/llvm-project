@@ -718,12 +718,14 @@
 // MCPU-XT_C9202FDVT-SAME: "-target-abi" "lp64d"
 
 // RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=xt-c910v2 | FileCheck -check-prefix=MCPU-XT_C910V2 %s
-// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c910v2.c`
+// COM: xt-c910v2 is an alias for xt-c9202fdt, so the list of extensions is
+// COM: tested in `test/Driver/print-enabled-extensions/riscv-xt-c9202fdt.c`
 // MCPU-XT_C910V2: "-target-cpu" "xt-c910v2"
 // MCPU-XT_C910V2-SAME: "-target-abi" "lp64d"
 
 // RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=xt-c920v2 | FileCheck -check-prefix=MCPU-XT_C920V2 %s
-// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c920v2.c`
+// COM: xt-c920v2 is an alias for xt-c9202fdvt, so the list of extensions is
+// COM: tested in `test/Driver/print-enabled-extensions/riscv-xt-c9202fdvt.c`
 // MCPU-XT_C920V2: "-target-cpu" "xt-c920v2"
 // MCPU-XT_C920V2-SAME: "-target-abi" "lp64d"
 

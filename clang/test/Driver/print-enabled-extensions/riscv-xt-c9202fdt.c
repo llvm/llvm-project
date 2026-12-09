@@ -1,5 +1,6 @@
 // REQUIRES: riscv-registered-target
 // RUN: %clang --target=riscv64 -mcpu=xt-c9202fdt --print-enabled-extensions | FileCheck %s
+// RUN: %clang --target=riscv64 -mcpu=xt-c910v2 --print-enabled-extensions | FileCheck %s
 
 // CHECK: Extensions enabled for the given RISC-V target
 // CHECK-EMPTY:
