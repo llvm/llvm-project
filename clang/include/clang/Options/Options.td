@@ -3593,6 +3593,15 @@ def fclangir_analysis_warnings_EQ : CommaJoined<["-"], "fclangir-analysis-warnin
                   "ClangIRAnalysisWarningSet()">,
   Normalizer<"normalizeClangIRAnalysisWarnings">,
   Denormalizer<"denormalizeClangIRAnalysisWarnings">;
+def fclangir_analysis_warnings : Flag<["-"], "fclangir-analysis-warnings">,
+  Visibility<[ClangOption, CC1Option]>, Group<f_Group>,
+  Alias<fclangir_analysis_warnings_EQ>,
+  AliasArgs<!foreach(W, !instances<ClangIRAnalysisWarning>(), W.Spelling)>,
+  HelpText<"With -fclangir, issue all the analysis-based warnings ClangIR "
+           "supports from ClangIR instead of from Clang's CFG">;
+def fno_clangir_analysis_warnings : Flag<["-"], "fno-clangir-analysis-warnings">,
+  Visibility<[ClangOption, CC1Option]>, Group<f_Group>,
+  HelpText<"Disable ClangIR analysis-based warnings">;
 
 defm clangir : BoolFOption<"clangir",
   FrontendOpts<"UseClangIRPipeline">, DefaultFalse,

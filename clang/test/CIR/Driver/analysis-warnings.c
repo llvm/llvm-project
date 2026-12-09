@@ -3,6 +3,16 @@
 // CHECK: "-cc1"
 // CHECK-SAME: "-fclangir-analysis-warnings=return-type"
 
+// -fclangir-analysis-warnings lists all of them. The driver forwards
+// -fno-clangir-analysis-warnings in order, and cc1 drops the ones before it.
+// RUN: %clang -### -fclangir -fclangir-analysis-warnings -c %s 2>&1 | FileCheck %s
+// RUN: %clang -### -fclangir -fclangir-analysis-warnings -fno-clangir-analysis-warnings -fclangir-analysis-warnings=return-type -c %s 2>&1 | FileCheck %s --check-prefix=ORDER
+// ORDER-NOT: argument unused
+// ORDER: "-cc1"
+// ORDER-SAME: "-fclangir-analysis-warnings=return-type" "-fno-clangir-analysis-warnings" "-fclangir-analysis-warnings=return-type"
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -fclangir-analysis-warnings=return-type -fno-clangir-analysis-warnings -Wreturn-type -Wunused-variable -emit-llvm %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CFG
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -fno-clangir-analysis-warnings -fclangir-analysis-warnings=return-type -Wreturn-type -Wunused-variable -emit-llvm %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CIR
+
 // RUN: not %clang -fclangir -fclangir-analysis-warnings=return-type,unknown -fsyntax-only %s 2>&1 | FileCheck %s --check-prefix=INVALID
 // INVALID: error: invalid value 'unknown' in '-fclangir-analysis-warnings=return-type,unknown'
 
@@ -16,6 +26,11 @@
 // RUN: %clang --target=x86_64-unknown-linux-gnu -fclangir -fclangir-analysis-warnings=return-type -Wunused-variable -emit-llvm -c %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CIR
 // RUN: %clang --target=x86_64-unknown-linux-gnu -fclangir -fclangir-analysis-warnings=return-type -Wunused-variable -S %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CIR
 // RUN: %clang --target=x86_64-unknown-linux-gnu -fclangir -fclangir-analysis-warnings=return-type -Wunused-variable -c %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CIR
+// The same, end to end.
+// RUN: %clang --target=x86_64-unknown-linux-gnu -fclangir -fclangir-analysis-warnings -Wunused-variable -c %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CIR
+// RUN: %clang --target=x86_64-unknown-linux-gnu -fclangir -fno-clangir-analysis-warnings -fclangir-analysis-warnings=return-type -Wunused-variable -c %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CIR
+// RUN: %clang --target=x86_64-unknown-linux-gnu -fclangir -fclangir-analysis-warnings -fno-clangir-analysis-warnings -Wunused-variable -c %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CFG
+// RUN: %clang --target=x86_64-unknown-linux-gnu -fclangir -fclangir-analysis-warnings=return-type -fno-clangir-analysis-warnings -Wunused-variable -c %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CFG
 // CIR: warning: unused variable 'u'
 // CIR: warning: non-void function does not return a value in all control paths
 // CIR-NOT: warning:

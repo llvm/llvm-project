@@ -506,6 +506,8 @@ static void denormalizeStringVector(ArgumentConsumer Consumer,
   }
 }
 
+/// Parses -fclangir-analysis-warnings= in command line order.
+/// -fno-clangir-analysis-warnings drops the ones before it.
 static std::optional<ClangIRAnalysisWarningSet>
 normalizeClangIRAnalysisWarnings(OptSpecifier Opt, unsigned TableIndex,
                                  const ArgList &Args,
@@ -513,7 +515,11 @@ normalizeClangIRAnalysisWarnings(OptSpecifier Opt, unsigned TableIndex,
   assert(TableIndex < SimpleEnumValueTablesSize);
   const SimpleEnumValueTable &Table = SimpleEnumValueTables[TableIndex];
   ClangIRAnalysisWarningSet Warnings;
-  for (const Arg *A : Args.filtered(Opt)) {
+  for (const Arg *A : Args.filtered(Opt, OPT_fno_clangir_analysis_warnings)) {
+    if (A->getOption().matches(OPT_fno_clangir_analysis_warnings)) {
+      Warnings = ClangIRAnalysisWarningSet();
+      continue;
+    }
     for (StringRef Value : A->getValues()) {
       if (auto W = findValueTableByName(Table, Value))
         Warnings.insert(static_cast<ClangIRAnalysisWarning>(W->Value));
