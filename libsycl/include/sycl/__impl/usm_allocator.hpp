@@ -113,11 +113,13 @@ public:
         MPropList(other.MPropList) {}
 
   usm_allocator(const usm_allocator &other) = default;
-  usm_allocator(usm_allocator &&other) noexcept = default;
+  usm_allocator(usm_allocator &&other) noexcept : usm_allocator(other) {}
   ~usm_allocator() = default;
 
   usm_allocator &operator=(const usm_allocator &other) = default;
-  usm_allocator &operator=(usm_allocator &&other) noexcept = default;
+  usm_allocator &operator=(usm_allocator &&other) noexcept {
+    return *this = other;
+  }
 
   /// Allocates USM for \p count elements of type T.
   ///

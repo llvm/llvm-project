@@ -283,6 +283,25 @@ TEST_F(USMAllocatorTest, Propagation) {
   EXPECT_EQ(Dst.data(), SrcData);
 }
 
+TEST_F(USMAllocatorTest, Move) {
+  using Alloc = usm_allocator<int, usm::alloc::host>;
+  static_assert(std::is_nothrow_move_constructible_v<Alloc>);
+  static_assert(std::is_nothrow_move_assignable_v<Alloc>);
+
+  Alloc Src(Q);
+  Alloc Constructed(std::move(Src));
+  EXPECT_TRUE(Src == Constructed);
+
+  context OtherContext(Q.get_device());
+  Alloc Assigned(OtherContext, Q.get_device());
+  Assigned = std::move(Src);
+  EXPECT_TRUE(Src == Assigned);
+
+  int *Ptr = Src.allocate(Count);
+  ASSERT_NE(Ptr, nullptr);
+  Src.deallocate(Ptr, Count);
+}
+
 TEST_F(USMAllocatorTest, Properties) {
   using property::queue::in_order;
 
