@@ -2552,9 +2552,8 @@ struct AANonNullImpl : AANonNull {
     bool TrackUse = false;
 
     if (auto *GEP = dyn_cast<GetElementPtrInst>(I)) {
-      if (!GEP->isInBounds() && !GEP->hasAllZeroIndices()) {
+      if (!GEP->isInBounds() && !GEP->hasAllZeroIndices())
         return false;
-      }
     }
 
     getKnownNonNullAndDerefBytesForUse(A, *this, getAssociatedValue(), U, I,
