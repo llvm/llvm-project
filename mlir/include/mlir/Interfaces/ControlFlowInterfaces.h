@@ -192,13 +192,25 @@ using RegionBranchSuccessorMapping = DenseMap<OpOperand *, SmallVector<Value>>;
 using RegionBranchInverseSuccessorMapping =
     DenseMap<Value, SmallVector<OpOperand *>>;
 
-/// This class represents a successor of a region. A region successor can either
-/// target another region or target an ancestor operation (at the moment,
-/// limited to the immediate parent operation). In the latter case, the control
-/// flow branches after/out of the target operation.
+/// Return true if `input` is a result of `op` or an entry block argument of
+/// one of its regions. Attached block arguments must be entry block arguments.
+inline bool isRegionBranchInputOwnedBy(Value input, Operation *op) {
+  if (Operation *definingOp = input.getDefiningOp())
+    return definingOp == op;
+  Block *block = cast<BlockArgument>(input).getOwner();
+  Region *region = block->getParent();
+  assert((!region || block->isEntryBlock()) &&
+         "expected an entry block argument as a successor input");
+  return region && region->getParentOp() == op;
+}
+
+/// This class represents the destination of a region branch. A successor may
+/// target a region of the operation enumerating the edge or leave that
+/// operation. A propagated exit may also target a region owned by an ancestor
+/// operation or leave the ancestor operation.
 class RegionSuccessor {
 public:
-  /// Initialize a successor that branches to a region of the parent operation.
+  /// Initialize a successor that branches to the given region.
   RegionSuccessor(Region *region) : successor(region) {
     assert(region && "Region must not be null");
   }
@@ -225,6 +237,17 @@ public:
 
   /// Return true if the successor is an operation.
   bool isOperation() const { return isa<Operation *>(successor); }
+
+  /// Return the parent operation of a region successor, or the targeted
+  /// operation itself for an operation successor.
+  Operation *getOwner() const {
+    if (Region *region = getSuccessor())
+      return region->getParentOp();
+    return getSuccessorOp();
+  }
+
+  /// Return true if `op` owns this successor.
+  bool isOwnedBy(Operation *op) const { return getOwner() == op; }
 
   bool operator==(RegionSuccessor rhs) const {
     return successor == rhs.successor;
