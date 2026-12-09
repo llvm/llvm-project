@@ -40,3 +40,18 @@ body: |
     $sgpr0 = S_GET_BARRIER_STATE_IMM -1
     $sgpr1 = S_AND_B32 $sgpr0, 1023, implicit-def $scc
 ...
+
+# s_sleep_var is executed by the scalar ALU, so it waits for the SGPR written
+# by an earlier SALU instruction.
+---
+name: salu_to_sleep_var
+body: |
+  bb.0:
+    ; CHECK-LABEL: {{^}}salu_to_sleep_var:
+    ; CHECK: %bb.0:
+    ; CHECK-NEXT: s_mov_b32 s0, 1
+    ; CHECK-NEXT: s_delay_alu instid0(SALU_CYCLE_1)
+    ; CHECK-NEXT: s_sleep_var s0
+    $sgpr0 = S_MOV_B32 1
+    S_SLEEP_VAR $sgpr0
+...
