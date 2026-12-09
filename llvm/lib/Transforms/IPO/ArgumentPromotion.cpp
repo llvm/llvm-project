@@ -937,6 +937,9 @@ static Type *getDominantBitcastType(ArrayRef<Value *> Vals) {
 /// register of the target, while a vector of the same size does. We find the
 /// dominant bitcast type, and re-type into that, with a fallback of the
 /// target's largest legal int.
+///
+/// TODO: Take the cost of reading lanes into account. E.g. on RISC-V, reading
+///       a lane from a vector reg is more expensive than reading it from a GPR.
 
 /// Cheap check on the type alone.
 static bool isRetypingCandidate(Type *Ty, const DataLayout &DL,
