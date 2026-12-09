@@ -550,6 +550,13 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - `-fdevirtualize-speculatively` can now also be used to enable speculative
   devirtualization when using LTO.
 
+- `-fmacro-prefix-map` (and thus `-ffile-prefix-map`) is now also applied to
+  the LLVM module's source file name, which previously leaked unmapped paths
+  into LTO bitcode and IR PGO instrumentation. As IR PGO incorporates the
+  source file name into the names of functions with internal linkage, profiles
+  collected with these flags by older compilers may no longer match such
+  functions.
+
 ### Removed Compiler Flags
 
 ### Attribute Changes in Clang
@@ -1092,6 +1099,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed an assertion failure when parsing an invalid or incomplete `decltype(...)` during code completion or signature help. (#GH150727, #GH200470)
 - Fixed implicit modules not being rebuilt after changes to `#embed` files.
 - Fixed `clang-scan-deps` not reporting dependencies from `#embed` and `__has_embed`.
+- Fixed an assertion when encountering malformed `struct` and `enum` declarations with missing closing braces. (#GH118061)
 
 #### Bug Fixes to Compiler Builtins
 
@@ -1462,6 +1470,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Fixed a crash when template substitution produces an invalid controlling type
   for `_Generic`. (#GH242122)
+
+- Fixed equivalent redeclarations of templates being rejected as redefinitions
+  or ambiguous overloads when they refer to the same variable template, once
+  directly and once through a using-declaration. (#GH249390)
 
 #### Bug Fixes to AST Handling
 
