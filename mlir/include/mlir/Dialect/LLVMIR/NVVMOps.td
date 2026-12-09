@@ -269,7 +269,7 @@ def NVVM_AggrSmemSize    : NVVM_PureSpecialRegisterOp<"read.ptx.sreg.aggr.smem.s
 //===----------------------------------------------------------------------===//
 // Locality domain registers
 def NVVM_LocalityDomainIdOp : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.locality.domain.id", [NVVMRequiresSM<100>]>;
-def NVVM_LocalityDomainSupplementalSmOp : NVVM_PureSpecialRegisterOp<"read.ptx.sreg.locality.domain.supplemental.sm", [NVVMRequiresSM<100>]>;
+def NVVM_LocalityDomainSupplementalSmOp : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.locality.domain.supplemental.sm", [NVVMRequiresSM<100>]>;
 
 //===----------------------------------------------------------------------===//
 // Clock registers

@@ -168,6 +168,8 @@ llvm.func @nvvm_special_regs() -> i32 {
   %82 = nvvm.read.ptx.sreg.locality.domain.id range <i32, 0, 4> : i32
   // CHECK: call i32 @llvm.nvvm.read.ptx.sreg.locality_domain_supplemental_sm()
   %83 = nvvm.read.ptx.sreg.locality.domain.supplemental.sm : i32
+  // CHECK: call range(i32 0, 2) i32 @llvm.nvvm.read.ptx.sreg.locality_domain_supplemental_sm()
+  %84 = nvvm.read.ptx.sreg.locality.domain.supplemental.sm range <i32, 0, 2> : i32
   llvm.return %1 : i32
 }
 
