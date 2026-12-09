@@ -5289,14 +5289,6 @@ static SDValue getEXTEND_VECTOR_INREG(unsigned Opcode, const SDLoc &DL, EVT VT,
   return DAG.getNode(Opcode, DL, VT, In);
 }
 
-// Create OR(AND(LHS,MASK),AND(RHS,~MASK)) bit select pattern
-static SDValue getBitSelect(const SDLoc &DL, MVT VT, SDValue LHS, SDValue RHS,
-                            SDValue Mask, SelectionDAG &DAG) {
-  LHS = DAG.getNode(ISD::AND, DL, VT, LHS, Mask);
-  RHS = DAG.getNode(X86ISD::ANDNP, DL, VT, Mask, RHS);
-  return DAG.getNode(ISD::OR, DL, VT, LHS, RHS);
-}
-
 void llvm::createUnpackShuffleMask(EVT VT, SmallVectorImpl<int> &Mask,
                                    bool Lo, bool Unary) {
   assert(VT.getScalarType().isSimple() && (VT.getSizeInBits() % 128) == 0 &&
@@ -11454,14 +11446,26 @@ static SDValue lowerShuffleAsBitBlend(const SDLoc &DL, MVT VT, SDValue V1,
   unsigned EltSizeInBIts = VT.getScalarSizeInBits();
   APInt Zero = APInt::getZero(EltSizeInBIts);
   APInt AllOnes = APInt::getAllOnes(EltSizeInBIts);
+  APInt UndemandedV1 = APInt::getZero(Mask.size());
+  APInt UndemandedV2 = APInt::getZero(Mask.size());
   SmallVector<APInt, 16> MaskOps;
-  for (int i = 0, Size = Mask.size(); i < Size; ++i) {
-    if (Mask[i] >= 0 && Mask[i] != i && Mask[i] != i + Size)
+  for (int I = 0, Size = Mask.size(); I < Size; ++I) {
+    if (Mask[I] >= 0 && Mask[I] != I && Mask[I] != I + Size)
       return SDValue(); // Shuffled input!
-    MaskOps.push_back(Mask[i] < Size ? AllOnes : Zero);
+    if (0 <= Mask[I] && Mask[I] < Size)
+      UndemandedV2.setBit(Mask[I]);
+    else if (Size <= Mask[I])
+      UndemandedV1.setBit(Mask[I] - Size);
+    MaskOps.push_back(Mask[I] < Size ? AllOnes : Zero);
   }
   SDValue V1Mask = getConstVector(MaskOps, VT, DAG, DL);
-  return getBitSelect(DL, VT, V1, V2, V1Mask, DAG);
+  // Freeze undemanded inputs to prevent AND(poison,0) -> poison folds.
+  V1 = DAG.getFreeze(V1, UndemandedV1, UndefPoisonKind::PoisonOnly);
+  V2 = DAG.getFreeze(V2, UndemandedV2, UndefPoisonKind::PoisonOnly);
+  // Create OR(AND(V1,V1MASK),AND(V2,~V1MASK)) bit select pattern.
+  V1 = DAG.getNode(ISD::AND, DL, VT, V1, V1Mask);
+  V2 = DAG.getNode(X86ISD::ANDNP, DL, VT, V1Mask, V2);
+  return DAG.getNode(ISD::OR, DL, VT, V1, V2);
 }
 
 static SDValue getVectorMaskingNode(SDValue Op, SDValue Mask,
@@ -47067,6 +47071,9 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
   }
   case X86ISD::INSERTPS:
   case X86ISD::BLENDI:
+  case X86ISD::MOVSH:
+  case X86ISD::MOVSD:
+  case X86ISD::MOVSS:
   case X86ISD::PSHUFB:
   case X86ISD::VZEXT_MOVL:
   case X86ISD::PSHUFD:
@@ -47244,6 +47251,9 @@ bool X86TargetLowering::canCreateUndefOrPoisonForTargetNode(
     return false;
   // SSE target shuffles.
   case X86ISD::INSERTPS:
+  case X86ISD::MOVSH:
+  case X86ISD::MOVSD:
+  case X86ISD::MOVSS:
   case X86ISD::PSHUFB:
   case X86ISD::VZEXT_MOVL:
   case X86ISD::PSHUFD:

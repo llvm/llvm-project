@@ -3170,6 +3170,12 @@ buffer_atomic_xor_x2 v[1:2], v[0:1], s[12:15], s4 addr64 offset:4095
 buffer_atomic_xor_x2 v[254:255], off, s[12:15], s4 offset:4095
 // CHECK: buffer_atomic_xor_x2 v[254:255], off, s[12:15], s4 offset:4095 ; encoding: [0xff,0x0f,0x6c,0xe1,0x00,0xfe,0x03,0x04]
 
+buffer_load_dword v1, off, s[4:7], s1 noidxen nooffen noaddr64
+// CHECK: buffer_load_dword v1, off, s[4:7], s1   ; encoding: [0x00,0x00,0x30,0xe0,0x00,0x01,0x01,0x01]
+
+buffer_load_dword v1, v[2:3], s[4:7], s1 noidxen nooffen addr64
+// CHECK: buffer_load_dword v1, v[2:3], s[4:7], s1 addr64 ; encoding: [0x00,0x80,0x30,0xe0,0x02,0x01,0x01,0x01]
+
 buffer_load_dword v255, off, s[8:11], s3 offset:4095
 // CHECK: buffer_load_dword v255, off, s[8:11], s3 offset:4095 ; encoding: [0xff,0x0f,0x30,0xe0,0x00,0xff,0x02,0x03]
 

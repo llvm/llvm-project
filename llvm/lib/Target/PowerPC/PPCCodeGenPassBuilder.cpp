@@ -243,7 +243,7 @@ void PPCCodeGenPassBuilder::addPreEmitPass2(PassManagerWrapper &PMW) {
   // Schedule the expansion of AMOs at the last possible moment, avoiding the
   // possibility for other passes to break the requirements for forward
   // progress in the LL/SC block.
-  // TODO(XFabian): Add PPCExpandAtomicPseudoPass
+  addMachineFunctionPass(PPCExpandAtomicPseudoPass(), PMW);
   // Must run branch selection immediately preceding the asm printer.
   // TODO(XFabian): Add PPCBranchSelectionPass
 }

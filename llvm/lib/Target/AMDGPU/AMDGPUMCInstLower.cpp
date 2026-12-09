@@ -130,6 +130,19 @@ bool AMDGPUMCInstLower::lowerOperand(const MachineOperand &MO,
   llvm_unreachable("unknown operand type");
 }
 
+static void addBUFModifierOperands(unsigned Opcode, MCInst &OutMI) {
+  unsigned MCOpcode = OutMI.getOpcode();
+  auto AddOperand = [&](AMDGPU::OpName Name, bool (*GetValue)(unsigned Opc)) {
+    if (AMDGPU::getNamedOperandIdx(MCOpcode, Name) >=
+        (int)OutMI.getNumOperands())
+      OutMI.addOperand(MCOperand::createImm(GetValue(Opcode)));
+  };
+  AddOperand(AMDGPU::OpName::tfe, AMDGPU::getMUBUFTfe);
+  AddOperand(AMDGPU::OpName::idxen, AMDGPU::getBUFIdxen);
+  AddOperand(AMDGPU::OpName::offen, AMDGPU::getBUFOffen);
+  AddOperand(AMDGPU::OpName::addr64, AMDGPU::getBUFAddr64);
+}
+
 // Lower true16 D16 Pseudo instruction to d16_lo/d16_hi MCInst based on
 // Dst/Data's .l/.h selection
 void AMDGPUMCInstLower::lowerT16D16Helper(const MachineInstr *MI,
@@ -184,11 +197,7 @@ void AMDGPUMCInstLower::lowerT16D16Helper(const MachineInstr *MI,
     OutMI.addOperand(MCOp);
   }
 
-  // The real buffer instructions that have the tfe modifier have an explicit
-  // operand for it. The helpers are never TFE.
-  int TFEIdx = AMDGPU::getNamedOperandIdx(MCOpcode, AMDGPU::OpName::tfe);
-  if (TFEIdx >= (int)OutMI.getNumOperands())
-    OutMI.addOperand(MCOperand::createImm(0));
+  addBUFModifierOperands(Opcode, OutMI);
 }
 
 void AMDGPUMCInstLower::lowerT16FmaMixFP16(const MachineInstr *MI,
@@ -303,11 +312,7 @@ void AMDGPUMCInstLower::lower(const MachineInstr *MI, MCInst &OutMI) const {
   if (LDSIdx >= (int)OutMI.getNumOperands())
     OutMI.addOperand(MCOperand::createImm(SIInstrInfo::isLDSDMA(*MI)));
 
-  // The real buffer instructions that have the tfe modifier have an explicit
-  // operand for it.
-  int TFEIdx = AMDGPU::getNamedOperandIdx(MCOpcode, AMDGPU::OpName::tfe);
-  if (TFEIdx >= (int)OutMI.getNumOperands())
-    OutMI.addOperand(MCOperand::createImm(AMDGPU::getMUBUFTfe(Opcode)));
+  addBUFModifierOperands(Opcode, OutMI);
 
   // The real DS instructions that always access GDS have an explicit operand
   // for the gds modifier.
