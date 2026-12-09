@@ -96,6 +96,62 @@ test()
     return true;
 }
 
+struct counting_pred {
+    unsigned* calls;
+    TEST_CONSTEXPR_CXX14 bool operator()(int x) const {
+        ++(*calls);
+        return (x & 1) != 0;
+    }
+};
+
+template <class Iter>
+TEST_CONSTEXPR_CXX20 bool test_large() {
+    const unsigned sizes[] = {127, 128, 129, 191, 192, 193, 255, 256, 257, 513};
+    int buf[513]           = {};
+    for (unsigned si = 0; si < sizeof(sizes) / sizeof(sizes[0]); ++si) {
+        const unsigned n = sizes[si];
+        // Pattern 0: alternating, 1: all false, 2: all true, 3: dense (false then true),
+        // 4: phase-shifted dense (one extra false in right half), 5: mostly false (left drain),
+        // 6: mostly true (right drain), 7: pseudo-random
+        for (unsigned pat = 0; pat < 8; ++pat) {
+            unsigned expected_true = 0;
+            unsigned state         = 1234567u + n * 31u + pat * 97u;
+            for (unsigned i = 0; i < n; ++i) {
+                bool is_true = false;
+                if (pat == 0)
+                    is_true = (i & 1) != 0;
+                else if (pat == 1)
+                    is_true = false;
+                else if (pat == 2)
+                    is_true = true;
+                else if (pat == 3)
+                    is_true = (i >= n / 2);
+                else if (pat == 4)
+                    is_true = (i >= n / 2) && (i != n - 3);
+                else if (pat == 5)
+                    is_true = (i % 17 == 0);
+                else if (pat == 6)
+                    is_true = (i % 17 != 0);
+                else {
+                    state   = state * 1664525u + 1013904223u;
+                    is_true = ((state >> 24) & 1u) != 0;
+                }
+                buf[i] = static_cast<int>(i * 2 + (is_true ? 1 : 0));
+                expected_true += is_true ? 1 : 0;
+            }
+            unsigned pred_calls = 0;
+            Iter r              = std::partition(Iter(buf), Iter(buf + n), counting_pred{&pred_calls});
+            assert(static_cast<unsigned>(base(r) - buf) == expected_true);
+            assert(pred_calls <= n);
+            for (int* p = buf; p < base(r); ++p)
+                assert((*p & 1) != 0);
+            for (int* p = base(r); p < buf + n; ++p)
+                assert((*p & 1) == 0);
+        }
+    }
+    return true;
+}
+
 int main(int, char**)
 {
     test<forward_iterator<int*> >();
@@ -103,11 +159,17 @@ int main(int, char**)
     test<random_access_iterator<int*> >();
     test<int*>();
 
+    test_large<forward_iterator<int*> >();
+    test_large<bidirectional_iterator<int*> >();
+    test_large<random_access_iterator<int*> >();
+    test_large<int*>();
+
 #if TEST_STD_VER >= 20
     static_assert(test<forward_iterator<int*>>());
     static_assert(test<bidirectional_iterator<int*>>());
     static_assert(test<random_access_iterator<int*>>());
     static_assert(test<int*>());
+    static_assert(test_large<int*>());
 #endif
 
     return 0;
