@@ -69,7 +69,7 @@ LLVMInitializePowerPCTarget() {
   initializePPCVSXFMAMutatePass(PR);
   initializePPCVSXSwapRemovalPass(PR);
   initializePPCReduceCRLogicalsPass(PR);
-  initializePPCBSelPass(PR);
+  initializePPCBranchSelectionLegacyPass(PR);
   initializePPCBranchCoalescingPass(PR);
   initializePPCBoolRetToIntPass(PR);
   initializePPCPreEmitPeepholePass(PR);
@@ -496,7 +496,7 @@ void PPCPassConfig::addPreEmitPass2() {
   // progress in the LL/SC block.
   addPass(createPPCExpandAtomicPseudoLegacyPass());
   // Must run branch selection immediately preceding the asm printer.
-  addPass(createPPCBranchSelectionPass());
+  addPass(createPPCBranchSelectionLegacyPass());
 }
 
 TargetTransformInfo

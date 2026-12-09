@@ -1,8 +1,8 @@
 # RUN: llc -x mir -mtriple powerpc-unknown-aix-xcoff --verify-machineinstrs \
-# RUN: -start-before=ppc-branch-select < %s | FileCheck %s
+# RUN: -start-before=ppc-branch-selection < %s | FileCheck %s
 #
 # RUN: llc -x mir -mtriple powerpc64-unknown-aix-xcoff --verify-machineinstrs \
-# RUN: -start-before=ppc-branch-select < %s | FileCheck %s
+# RUN: -start-before=ppc-branch-selection < %s | FileCheck %s
 
 # Test uses a long branch to force printing of a branch that uses the program
 # counter as an operand. ($PC + 8)

@@ -1,5 +1,5 @@
 # RUN: llc -verify-machineinstrs -mcpu=pwr4 -mtriple powerpc-ibm-aix-xcoff -x mir -verify-machineinstrs \
-# RUN:     -xcoff-traceback-table=false -start-before=ppc-branch-select -filetype=obj -o %t.o < %s
+# RUN:     -xcoff-traceback-table=false -start-before=ppc-branch-selection -filetype=obj -o %t.o < %s
 # RUN: llvm-objdump -D -r --mcpu=pwr10 %t.o | FileCheck --check-prefix=DIS %s
 
 ---
