@@ -1343,23 +1343,15 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
       // that predecessor.  We can still do PRE of the load, which would insert
       // a computation of the pointer in this predecessor.
       if (!PredPtrVal) {
-        // If translation failed but the (partially) translated address
-        // expression depends on a select instruction, try to translate both
-        // sides of that select.  The select instruction is recovered from the
-        // failed `PredPointer` (the phi has already been resolved to the
-        // select there), but the two sides must be translated from the
-        // original, untranslated `Pointer`.
-        if (SelectInst *Sel = PredPointer.getSelect()) {
-          SelectAddr::SelectAddrs SelAddrs =
-              PHITransAddr(Pointer).translateValue(BB, Pred, &DT,
-                                                   Sel->getCondition());
-          if (SelAddrs.first && SelAddrs.second) {
-            Result.push_back(NonLocalDepResult(Pred, MemDepResult::getSelect(),
-                                               SelectAddr(Sel, SelAddrs)));
-            NonLocalPointerInfo &NLPI = NonLocalPointerDeps[CacheKey];
-            NLPI.Pair = BBSkipFirstBlockPair();
-            continue;
-          }
+        // If the translation failed, but both sides of a select the address
+        // depends upon could be translated above, report a select dependency.
+        auto PredSelect = NonLocalPointerDepSelects.find(Pred);
+        if (PredSelect != NonLocalPointerDepSelects.end()) {
+          Result.push_back(NonLocalDepResult(Pred, MemDepResult::getSelect(),
+                                             PredSelect->second));
+          NonLocalPointerInfo &NLPI = NonLocalPointerDeps[CacheKey];
+          NLPI.Pair = BBSkipFirstBlockPair();
+          continue;
         }
         CanTranslate = false;
       }
