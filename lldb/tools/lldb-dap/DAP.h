@@ -145,7 +145,7 @@ struct DAP final : public DAPTransport::MessageHandler {
 
   /// Whether we have received the ConfigurationDone request, indicating that
   /// the client has finished initialization of the debug adapter.
-  bool configuration_done;
+  bool configuration_done = false;
 
   std::mutex call_mutex;
 
