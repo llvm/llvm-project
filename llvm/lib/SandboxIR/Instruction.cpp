@@ -1159,15 +1159,6 @@ void SwitchInst::setDefaultDest(BasicBlock *DefaultCase) {
       cast<llvm::BasicBlock>(DefaultCase->Val));
 }
 
-template class SwitchInst::CaseHandleImpl<llvm::SwitchInst::CaseIt, BasicBlock,
-                                          ConstantInt>;
-template class SwitchInst::CaseItImpl<llvm::SwitchInst::CaseIt, BasicBlock,
-                                      ConstantInt>;
-template class SwitchInst::CaseHandleImpl<llvm::SwitchInst::ConstCaseIt,
-                                          const BasicBlock, const ConstantInt>;
-template class SwitchInst::CaseItImpl<llvm::SwitchInst::ConstCaseIt,
-                                      const BasicBlock, const ConstantInt>;
-
 ConstantInt *SwitchInst::findCaseDest(BasicBlock *BB) {
   auto *LLVMC = cast<llvm::SwitchInst>(Val)->findCaseDest(
       cast<llvm::BasicBlock>(BB->Val));
