@@ -175,9 +175,11 @@ class DebugIndexCacheTestcase(TestBase):
         module.GetNumSymbols()
         self.assertEqual(
             module.GetSymtabState(),
-            lldb.eSymtabStateParsedFromObjectFile | lldb.eSymtabStateSavedToCache,
+            lldb.eSymtabStateParsedFromObjectFile
+            | lldb.eSymtabStateSavedToCache
+            | lldb.eSymtabStateHasCachedBloomFilter,
         )
-        self.expect("image list -F -b", patterns=[r"\] FW main\.o"])
+        self.expect("image list -F -b", patterns=[r"\] FWB main\.o"])
 
         # Release the module so the next target creates a new one that loads
         # its symbol table from the cache.
@@ -193,8 +195,11 @@ class DebugIndexCacheTestcase(TestBase):
         # GetNumSymbols() doesn't load the symbols when the index cache has a
         # Bloom filter for them, but looking at a symbol does.
         module.GetSymbolAtIndex(0)
-        self.assertEqual(module.GetSymtabState(), lldb.eSymtabStateLoadedFromCache)
-        self.expect("image list -F -b", patterns=[r"\] C main\.o"])
+        self.assertEqual(
+            module.GetSymtabState(),
+            lldb.eSymtabStateLoadedFromCache | lldb.eSymtabStateHasCachedBloomFilter,
+        )
+        self.expect("image list -F -b", patterns=[r"\] CB main\.o"])
 
         stats = self.get_stats()
         module_stats = stats["modules"][0]

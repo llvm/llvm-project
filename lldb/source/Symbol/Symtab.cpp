@@ -1596,8 +1596,10 @@ void Symtab::SaveBloomFilterToCache() {
   const std::string key = GetBloomFilterCacheKey();
   if (SourcesChangedSinceLoad())
     return;
-  if (cache->HasCachedData(key))
+  if (cache->HasCachedData(key)) {
+    SetStateFlags(lldb::eSymtabStateHasCachedBloomFilter);
     return;
+  }
 
   DataEncoder file(endian::InlHostByteOrder(), /*addr_size=*/8);
   file.AppendU32(kBloomFilterCacheVersion);
@@ -1630,11 +1632,15 @@ void Symtab::SavePendingBloomFilter() {
   if (!pending)
     return;
   // The settings can change while the name indexes are built: save to the
-  // cache that they name now.  Nothing to do if Bloom filters are off now, or
-  // if the filters were saved since, e.g. by another lldb.
+  // cache that they name now.  Nothing to do if Bloom filters are off now.
   DataFileCache *cache = GetBloomFilterCacheForObjectFile(m_objfile);
-  if (!cache || cache->HasCachedData(pending->key))
+  if (!cache)
     return;
+  if (cache->HasCachedData(pending->key)) {
+    // Another LLDB saved the filters since.
+    SetStateFlags(lldb::eSymtabStateHasCachedBloomFilter);
+    return;
+  }
   if (pending->language_plugins_hash != GetLanguagePluginsHash()) {
     LLDB_LOG(GetLog(LLDBLog::Symbols | LLDBLog::Modules),
              "Symtab: not saving the Bloom filter {0}, the language plug-ins "
@@ -1662,7 +1668,11 @@ void Symtab::SavePendingBloomFilter() {
   file.AppendData(llvm::ArrayRef<uint8_t>(pending->header));
   for (const BloomFilter &filter : filters)
     filter.Encode(file);
-  cache->SetCachedData(pending->key, file.GetData());
+  // SetCachedData() also fails if another LLDB saved the filter in the
+  // meantime.
+  if (cache->SetCachedData(pending->key, file.GetData()) ||
+      cache->HasCachedData(pending->key))
+    SetStateFlags(lldb::eSymtabStateHasCachedBloomFilter);
 }
 
 bool Symtab::LoadBloomFilterFromCache() {
@@ -1792,6 +1802,7 @@ bool Symtab::LoadBloomFilterFromCache() {
       has_source_files, GetFileSpecForLog(m_objfile));
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   m_bloom_filters = std::move(filters);
+  SetStateFlags(lldb::eSymtabStateHasCachedBloomFilter);
   m_deferred_num_symbols = num_symbols;
   m_deferred_has_debugmap = has_debugmap;
   m_deferred_has_source_files = has_source_files;
@@ -2161,6 +2172,7 @@ void Symtab::LoadDeferredSymbols(const char *caller,
   if (replace_bloom_filter) {
     if (deferred_bloom_filter_cache)
       deferred_bloom_filter_cache->RemoveCacheFile(deferred_bloom_filter_key);
+    ClearStateFlags(lldb::eSymtabStateHasCachedBloomFilter);
     if (rebuild_bloom_filter)
       SaveBloomFilterToCache();
     if (remove_symtab_cache_file && deferred_symtab_cache_file)
@@ -2230,6 +2242,9 @@ void Symtab::SymtabSourcesChanged() {
     return;
   }
   ClearDeferredBloomFilter();
+  // The old filter was for the old files. Loading the new files' filter, or
+  // saving one for them, sets this again.
+  ClearStateFlags(lldb::eSymtabStateHasCachedBloomFilter);
   if (LoadBloomFilterFromCache()) {
     LLDB_LOG(GetLog(LLDBLog::Symbols | LLDBLog::Modules),
              "Symtab: the files that the symbols of {0} come from changed, "

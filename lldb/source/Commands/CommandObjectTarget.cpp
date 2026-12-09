@@ -3517,6 +3517,8 @@ protected:
           flags += 'W';
         if (state & eSymtabStateSymbolFileAddedSymbols)
           flags += 'S';
+        if (state & eSymtabStateHasCachedBloomFilter)
+          flags += 'B';
         if (flags.empty())
           flags = "-";
         strm.Format("{0}",
