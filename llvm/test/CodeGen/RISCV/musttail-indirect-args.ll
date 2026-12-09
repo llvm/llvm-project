@@ -600,8 +600,8 @@ define i32 @caller_musttail_both_computed(fp128 %a, fp128 %b) nounwind {
 ; RV32-NEXT:    sw s11, 108(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    mv s0, a1
 ; RV32-NEXT:    mv s1, a0
-; RV32-NEXT:    lw s3, 0(a1)
-; RV32-NEXT:    lw s2, 4(a1)
+; RV32-NEXT:    lw s2, 0(a1)
+; RV32-NEXT:    lw s3, 4(a1)
 ; RV32-NEXT:    lw s4, 8(a1)
 ; RV32-NEXT:    lw s5, 12(a1)
 ; RV32-NEXT:    lw s6, 0(a0)
@@ -617,8 +617,8 @@ define i32 @caller_musttail_both_computed(fp128 %a, fp128 %b) nounwind {
 ; RV32-NEXT:    addi a0, sp, 88
 ; RV32-NEXT:    addi a1, sp, 72
 ; RV32-NEXT:    addi a2, sp, 56
-; RV32-NEXT:    sw s3, 56(sp)
-; RV32-NEXT:    sw s2, 60(sp)
+; RV32-NEXT:    sw s2, 56(sp)
+; RV32-NEXT:    sw s3, 60(sp)
 ; RV32-NEXT:    call __addtf3
 ; RV32-NEXT:    lw s10, 88(sp)
 ; RV32-NEXT:    lw s11, 92(sp)
@@ -635,8 +635,8 @@ define i32 @caller_musttail_both_computed(fp128 %a, fp128 %b) nounwind {
 ; RV32-NEXT:    addi a0, sp, 40
 ; RV32-NEXT:    addi a1, sp, 24
 ; RV32-NEXT:    addi a2, sp, 8
-; RV32-NEXT:    sw s3, 8(sp)
-; RV32-NEXT:    sw s2, 12(sp)
+; RV32-NEXT:    sw s2, 8(sp)
+; RV32-NEXT:    sw s3, 12(sp)
 ; RV32-NEXT:    call __subtf3
 ; RV32-NEXT:    lw a0, 40(sp)
 ; RV32-NEXT:    lw a1, 44(sp)
