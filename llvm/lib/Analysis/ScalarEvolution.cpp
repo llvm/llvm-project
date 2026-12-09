@@ -182,7 +182,8 @@ void SCEV::computeAndSetCanonical(ScalarEvolution &SE) {
   SmallVector<SCEVUse, 4> CanonOps(
       map_range(operands(), [](SCEVUse Op) { return Op.getCanonical(); }));
   // Rebuild the expression from the canonical operands, stripping use flags.
-  CanonicalSCEV = SE.getWithOperands(this, CanonOps);
+  CanonicalSCEV =
+      SE.getWithOperands(this, CanonOps, /*KeepFlagsAsUseFlags=*/false);
 }
 
 //===----------------------------------------------------------------------===//
@@ -10096,23 +10097,29 @@ static Constant *BuildConstantFromSCEV(const SCEV *V) {
 }
 
 SCEVUse ScalarEvolution::getWithOperands(const SCEV *S,
-                                         SmallVectorImpl<SCEVUse> &NewOps) {
+                                         SmallVectorImpl<SCEVUse> &NewOps,
+                                         bool KeepFlagsAsUseFlags) {
   switch (S->getSCEVType()) {
   case scTruncate:
   case scZeroExtend:
   case scSignExtend:
   case scPtrToAddr:
     return getCastExpr(S->getSCEVType(), NewOps[0], S->getType());
-  case scAddRecExpr: {
-    auto *AddRec = cast<SCEVAddRecExpr>(S);
-    return getAddRecExpr(NewOps, AddRec->getLoop(), AddRec->getNoWrapFlags());
-  }
+  case scAddRecExpr:
+    assert(!KeepFlagsAsUseFlags &&
+           "AddRecs at scope are rebuilt by the caller");
+    return getAddRecExpr(NewOps, cast<SCEVAddRecExpr>(S)->getLoop(),
+                         SCEV::FlagNone);
   case scAddExpr:
-    return getAddExpr(NewOps,
-                      {SCEV::FlagNone, cast<SCEVAddExpr>(S)->getNoWrapFlags()});
+    return getAddExpr(
+        NewOps, {SCEV::FlagNone, KeepFlagsAsUseFlags
+                                     ? cast<SCEVAddExpr>(S)->getNoWrapFlags()
+                                     : SCEV::FlagNone});
   case scMulExpr:
-    return getMulExpr(NewOps,
-                      {SCEV::FlagNone, cast<SCEVMulExpr>(S)->getNoWrapFlags()});
+    return getMulExpr(
+        NewOps, {SCEV::FlagNone, KeepFlagsAsUseFlags
+                                     ? cast<SCEVMulExpr>(S)->getNoWrapFlags()
+                                     : SCEV::FlagNone});
   case scUDivExpr:
     return getUDivExpr(NewOps[0], NewOps[1]);
   case scUMaxExpr:
@@ -10215,7 +10222,7 @@ SCEVUse ScalarEvolution::computeSCEVAtScope(const SCEV *V, const Loop *L) {
           NewOps.push_back(OpAtScope);
         }
 
-        return getWithOperands(V, NewOps);
+        return getWithOperands(V, NewOps, /*KeepFlagsAsUseFlags=*/true);
       }
     }
     // If we got here, all operands are loop invariant.

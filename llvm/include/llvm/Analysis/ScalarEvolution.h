@@ -2622,10 +2622,10 @@ private:
   void getReachableBlocks(SmallPtrSetImpl<BasicBlock *> &Reachable,
                           Function &F);
 
-  /// Return \p S rebuilt with \p NewOps. The nuw and nsw of sums and products
-  /// are returned as use flags, as they may only hold where \p NewOps are
-  /// evaluated.
-  SCEVUse getWithOperands(const SCEV *S, SmallVectorImpl<SCEVUse> &NewOps);
+  /// Return \p S rebuilt with \p NewOps. If \p KeepFlagsAsUseFlags, the flags
+  /// of \p S are set as use-flags instead of adding them to \p S directly.
+  SCEVUse getWithOperands(const SCEV *S, SmallVectorImpl<SCEVUse> &NewOps,
+                          bool KeepFlagsAsUseFlags);
 
   FoldingSet<SCEV> UniqueSCEVs;
   FoldingSet<SCEVPredicate> UniquePreds;
