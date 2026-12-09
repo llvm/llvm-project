@@ -684,6 +684,36 @@ private:
     return ReusedValueCount >= Opts.loop_fusion_min_reused_values;
   }
 
+  enum class GuardCheck {
+    Legal,
+    OnlyOneGuarded,
+    NonIdenticalGuards,
+    NonEmptyExitBlock,
+    NonEmptyGuardBlock,
+  };
+
+  /// Check whether the guards of \p FC0 and \p FC1 allow fusing them.
+  GuardCheck checkGuards(const FusionCandidate &FC0,
+                         const FusionCandidate &FC1) const {
+    if (bool(FC0.GuardBranch) != bool(FC1.GuardBranch))
+      return GuardCheck::OnlyOneGuarded;
+    if (!FC0.GuardBranch)
+      return GuardCheck::Legal;
+
+    // Guarded loops must have identical guards and movable guard/exit blocks.
+    if (!haveIdenticalGuards(FC0, FC1))
+      return GuardCheck::NonIdenticalGuards;
+    if (!isSafeToMoveBefore(*FC0.ExitBlock,
+                            *FC1.ExitBlock->getFirstNonPHIOrPseudoProbe(), DT,
+                            &PDT, &DI))
+      return GuardCheck::NonEmptyExitBlock;
+    if (!isSafeToMoveBefore(*FC1.GuardBranch->getParent(),
+                            *FC0.GuardBranch->getParent()->getTerminator(), DT,
+                            &PDT, &DI))
+      return GuardCheck::NonEmptyGuardBlock;
+    return GuardCheck::Legal;
+  }
+
   /// Computes the integer difference in trip counts:
   /// TripCount(FC0) - TripCount(FC1).
   ///
@@ -860,8 +890,10 @@ private:
           continue;
         }
 
-        if ((!FC0.GuardBranch && FC1.GuardBranch) ||
-            (FC0.GuardBranch && !FC1.GuardBranch)) {
+        switch (checkGuards(FC0, FC1)) {
+        case GuardCheck::Legal:
+          break;
+        case GuardCheck::OnlyOneGuarded:
           LLVM_DEBUG(dbgs() << "The one of candidate is guarded while the "
                                "another one is not. Not fusing.\n");
           ++OnlySecondCandidateIsGuarded;
@@ -869,16 +901,7 @@ private:
               FC0, FC1, "OnlySecondCandidateIsGuarded",
               "The second candidate is guarded while the first one is not");
           continue;
-        }
-
-        // If Loops are guarded, we expect the guards to be identical.
-        // Currently peeling is supported only for loops with constant
-        // iteration counts. If two loops have different loop guards
-        // there is no mechanism in loop fusion to make their fusion legal.
-        // The trivial case where the guards compare two constant values can be
-        // ignored. Those guards will be optimized away by other passes.
-        if (FC0.GuardBranch && FC1.GuardBranch &&
-            !haveIdenticalGuards(FC0, FC1)) {
+        case GuardCheck::NonIdenticalGuards:
           LLVM_DEBUG(dbgs() << "Fusion candidates do not have identical "
                                "guards. Not Fusing.\n");
           ++NonIdenticalGuards;
@@ -886,37 +909,24 @@ private:
               FC0, FC1, "NonIdenticalGuards",
               "Candidates have different guards");
           continue;
-        }
-
-        if (FC0.GuardBranch) {
-          assert(FC1.GuardBranch && "Expecting valid FC1 guard branch");
-
-          if (!isSafeToMoveBefore(*FC0.ExitBlock,
-                                  *FC1.ExitBlock->getFirstNonPHIOrPseudoProbe(),
-                                  DT, &PDT, &DI)) {
-            LLVM_DEBUG(dbgs() << "Fusion candidate contains unsafe "
-                                 "instructions in exit block. Not fusing.\n");
-            ++NonEmptyExitBlock;
-            reportLoopFusion<OptimizationRemarkMissed>(
-                FC0, FC1, "NonEmptyExitBlock",
-                "Candidate has a non-empty exit block with "
-                "instructions that cannot be moved");
-            continue;
-          }
-
-          if (!isSafeToMoveBefore(
-                  *FC1.GuardBranch->getParent(),
-                  *FC0.GuardBranch->getParent()->getTerminator(), DT, &PDT,
-                  &DI)) {
-            LLVM_DEBUG(dbgs() << "Fusion candidate contains unsafe "
-                                 "instructions in guard block. Not fusing.\n");
-            ++NonEmptyGuardBlock;
-            reportLoopFusion<OptimizationRemarkMissed>(
-                FC0, FC1, "NonEmptyGuardBlock",
-                "Candidate has a non-empty guard block with "
-                "instructions that cannot be moved");
-            continue;
-          }
+        case GuardCheck::NonEmptyExitBlock:
+          LLVM_DEBUG(dbgs() << "Fusion candidate contains unsafe "
+                               "instructions in exit block. Not fusing.\n");
+          ++NonEmptyExitBlock;
+          reportLoopFusion<OptimizationRemarkMissed>(
+              FC0, FC1, "NonEmptyExitBlock",
+              "Candidate has a non-empty exit block with "
+              "instructions that cannot be moved");
+          continue;
+        case GuardCheck::NonEmptyGuardBlock:
+          LLVM_DEBUG(dbgs() << "Fusion candidate contains unsafe "
+                               "instructions in guard block. Not fusing.\n");
+          ++NonEmptyGuardBlock;
+          reportLoopFusion<OptimizationRemarkMissed>(
+              FC0, FC1, "NonEmptyGuardBlock",
+              "Candidate has a non-empty guard block with "
+              "instructions that cannot be moved");
+          continue;
         }
 
         // Check the dependencies across the loops and do not fuse if it would
