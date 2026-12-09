@@ -6247,10 +6247,12 @@ InstructionCost AArch64TTIImpl::getInterleavedMemoryOpCost(
 
       InstructionCost MemCost =
           getMemoryOpCost(Opcode, VecTy, Alignment, AddressSpace, CostKind);
-      // Scalable VF's can use SVE STx/LDx instructions. These are less
-      // profitable than Fixed VF loaded store/load pairs + shuffles so cost is
-      // inflated by the Factor to deter from using Scalable VF's over Fixed if
-      // possible.
+      // Scalable VF's can use SVE STx/LDx instructions. For even factors
+      // greater than 4, and divisible by already existing LDx/STx instructions,
+      // Pairs of STx/LDx and a tree of zip/uzp instructions are used. These are
+      // less profitable than Fixed VF loaded store/load pairs + shuffles so
+      // cost is inflated by the Factor to deter from using Scalable VF's over
+      // Fixed if possible.
       return (Factor * MemCost) + (Factor * Log2_64(Factor));
     }
 
