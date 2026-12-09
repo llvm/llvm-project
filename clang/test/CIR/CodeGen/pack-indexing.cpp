@@ -7,12 +7,6 @@
 
 auto pack_indexing(auto... p) { return p...[0]; }
 
-// OGCG-DAG: %[[P_0:.*]] = alloca i32, align 4
-// OGCG-DAG: %[[P_1:.*]] = alloca i32, align 4
-// OGCG-DAG: %[[P_2:.*]] = alloca i32, align 4
-// OGCG-DAG: %[[RESULT:.*]] = load i32, ptr %[[P_0]], align 4
-// OGCG-DAG-NEXT: ret i32 %[[RESULT]]
-
 int pack_indexing_scalar() { return pack_indexing(1, 2, 3); }
 
 // CIR: %[[RET_VAL:.*]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!s32i>
@@ -39,8 +33,14 @@ int pack_indexing_scalar() { return pack_indexing(1, 2, 3); }
 // LLVM: %[[RESULT:.*]] = load i32, ptr %[[P_0]], align 4
 // LLVM: ret i32 %[[RESULT]]
 
-// OGCG-DAG: %[[CALL:.*]] = call noundef i32 @_Z13pack_indexingIJiiiEEDaDpT_(i32 noundef 1, i32 noundef 2, i32 noundef 3)
-// OGCG-DAG-NEXT: ret i32 %[[RESULT]]
+// OGCG: %[[CALL:.*]] = call noundef i32 @_Z13pack_indexingIJiiiEEDaDpT_(i32 noundef 1, i32 noundef 2, i32 noundef 3)
+// OGCG: ret i32 %[[CALL]]
+
+// OGCG: %[[P_0:.*]] = alloca i32, align 4
+// OGCG: %[[P_1:.*]] = alloca i32, align 4
+// OGCG: %[[P_2:.*]] = alloca i32, align 4
+// OGCG: %[[RESULT:.*]] = load i32, ptr %[[P_0]], align 4
+// OGCG: ret i32 %[[RESULT]]
 
 float _Complex pack_indexing_complex() {
   return pack_indexing(__builtin_complex(1.0f, 2.0f),

@@ -1,0 +1,67 @@
+# REQUIRES: aarch64-registered-target
+
+# RUN: yaml2obj %s -o %t.exe
+# RUN: llvm-profgen --binary=%t.exe --output=/dev/null --show-disassembly-only 2>&1 \
+# RUN:   | FileCheck %s
+
+## Verify that symbols associated with a text section whose addresses lie
+## outside [SectionAddress, SectionAddress + SectSize) (for example, arm64
+## vmlinux linker-script symbols such as _etext or page-directory markers
+## emitted after alignment padding) are skipped and do not cause out-of-bounds
+## disassembly past the end of the section.
+# CHECK-NOT: invalid instructions
+# CHECK: Disassembly of section .text
+# CHECK-NOT: <_before_text>:
+# CHECK: <foo>:
+# CHECK-NEXT: 401000:	nop
+# CHECK-NEXT: 401004:	ret
+# CHECK-NOT: <_etext>:
+# CHECK-NOT: <tramp_pg_dir>:
+# CHECK-NOT: <reserved_pg_dir>:
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_EXEC
+  Machine: EM_AARCH64
+  Entry:   0x0000000000401000
+Sections:
+  - Name:         .text
+    Type:         SHT_PROGBITS
+    Flags:        [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:      0x0000000000401000
+    AddressAlign: 0x4
+    ## 401000: nop
+    ## 401004: ret
+    Content:      1F2003D5C0035FD6
+ProgramHeaders:
+  - Type:     PT_LOAD
+    Flags:    [ PF_X, PF_R ]
+    VAddr:    0x0000000000400000
+    Align:    0x1000
+    FirstSec: .text
+    LastSec:  .text
+Symbols:
+  - Name:    _before_text
+    Section: .text
+    Binding: STB_GLOBAL
+    Value:   0x0000000000400ff0
+  - Name:    foo
+    Type:    STT_FUNC
+    Section: .text
+    Binding: STB_GLOBAL
+    Value:   0x0000000000401000
+    Size:    0x8
+  - Name:    _etext
+    Section: .text
+    Binding: STB_GLOBAL
+    Value:   0x0000000000404000
+  - Name:    tramp_pg_dir
+    Section: .text
+    Binding: STB_GLOBAL
+    Value:   0x0000000000405000
+  - Name:    reserved_pg_dir
+    Section: .text
+    Binding: STB_GLOBAL
+    Value:   0x0000000000406000

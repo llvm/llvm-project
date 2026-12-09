@@ -152,8 +152,7 @@ Sections:
                            endian::InlHostByteOrder(), sizeof(void *));
     ExecutionContext exe_ctx(process_sp);
     ValueObjectSP ptr_sp = ValueObjectConstResult::Create(
-        exe_ctx.GetBestExecutionContextScope(), int_ptr_type, ConstString("p"),
-        ptr_data);
+        exe_ctx.GetBestExecutionContextScope(), int_ptr_type, "p", ptr_data);
     ASSERT_TRUE(ptr_sp);
 
     // Read four ints (item_count > 1) through GetPointeeData.

@@ -49,12 +49,12 @@ bool Preprocessor::isInPrimaryFile() const {
 /// expansions going on at the time.
 PreprocessorLexer *Preprocessor::getCurrentFileLexer() const {
   if (IsFileLexer())
-    return CurPPLexer;
+    return CurLexer.get();
 
   // Look for a stacked lexer.
   for (const IncludeStackInfo &ISI : llvm::reverse(IncludeMacroStack)) {
     if (IsFileLexer(ISI))
-      return ISI.ThePPLexer;
+      return ISI.TheLexer.get();
   }
   return nullptr;
 }
@@ -107,14 +107,13 @@ bool Preprocessor::EnterSourceFile(FileID FID, ConstSearchDirIterator CurDir,
 ///  and start lexing tokens from it instead of the current buffer.
 void Preprocessor::EnterSourceFileWithLexer(std::unique_ptr<Lexer> TheLexer,
                                             ConstSearchDirIterator CurDir) {
-  PreprocessorLexer *PrevPPLexer = CurPPLexer;
+  Lexer *PrevLexer = CurLexer.get();
 
   // Add the current lexer to the include stack.
-  if (CurPPLexer || CurTokenLexer)
+  if (CurLexer || CurTokenLexer)
     PushIncludeMacroStack();
 
   CurLexer = std::move(TheLexer);
-  CurPPLexer = CurLexer.get();
   CurDirLookup = CurDir;
   CurLexerSubmodule = nullptr;
   CurLexerCallback = CurLexer->isDependencyDirectivesLexer()
@@ -128,9 +127,9 @@ void Preprocessor::EnterSourceFileWithLexer(std::unique_ptr<Lexer> TheLexer,
 
     FileID PrevFID;
     SourceLocation EnterLoc;
-    if (PrevPPLexer) {
-      PrevFID = PrevPPLexer->getFileID();
-      EnterLoc = PrevPPLexer->getSourceLocation();
+    if (PrevLexer) {
+      PrevFID = PrevLexer->getFileID();
+      EnterLoc = PrevLexer->getSourceLocation();
     }
     Callbacks->FileChanged(CurLexer->getFileLoc(), PPCallbacks::EnterFile,
                            FileType, PrevFID);
@@ -354,16 +353,16 @@ bool Preprocessor::HandleEndOfFile(Token &Result, bool isEndOfMacro) {
   }
 
   // See if this file had a controlling macro.
-  if (CurPPLexer) {  // Not ending a macro, ignore it.
+  if (CurLexer) { // Not ending a macro, ignore it.
     if (const IdentifierInfo *ControllingMacro =
-          CurPPLexer->MIOpt.GetControllingMacroAtEndOfFile()) {
+            CurLexer->MIOpt.GetControllingMacroAtEndOfFile()) {
       // Okay, this has a controlling macro, remember in HeaderFileInfo.
-      if (OptionalFileEntryRef FE = CurPPLexer->getFileEntry()) {
+      if (OptionalFileEntryRef FE = CurLexer->getFileEntry()) {
         HeaderInfo.SetFileControllingMacro(*FE, ControllingMacro);
         if (MacroInfo *MI = getMacroInfo(ControllingMacro))
           MI->setUsedForHeaderGuard(true);
         if (const IdentifierInfo *DefinedMacro =
-              CurPPLexer->MIOpt.GetDefinedMacro()) {
+                CurLexer->MIOpt.GetDefinedMacro()) {
           if (!isMacroDefined(ControllingMacro) &&
               DefinedMacro != ControllingMacro &&
               CurLexer->isFirstTimeLexingFile()) {
@@ -382,15 +381,14 @@ bool Preprocessor::HandleEndOfFile(Token &Result, bool isEndOfMacro) {
                 DefinedMacroName, true, MaxHalfLength);
             if (ED <= MaxHalfLength) {
               // Emit a warning for a bad header guard.
-              Diag(CurPPLexer->MIOpt.GetMacroLocation(),
-                   diag::warn_header_guard)
-                  << CurPPLexer->MIOpt.GetMacroLocation() << ControllingMacro;
-              Diag(CurPPLexer->MIOpt.GetDefinedLocation(),
+              Diag(CurLexer->MIOpt.GetMacroLocation(), diag::warn_header_guard)
+                  << CurLexer->MIOpt.GetMacroLocation() << ControllingMacro;
+              Diag(CurLexer->MIOpt.GetDefinedLocation(),
                    diag::note_header_guard)
-                  << CurPPLexer->MIOpt.GetDefinedLocation() << DefinedMacro
+                  << CurLexer->MIOpt.GetDefinedLocation() << DefinedMacro
                   << ControllingMacro
                   << FixItHint::CreateReplacement(
-                         CurPPLexer->MIOpt.GetDefinedLocation(),
+                         CurLexer->MIOpt.GetDefinedLocation(),
                          ControllingMacro->getName());
             }
           }
@@ -434,36 +432,34 @@ bool Preprocessor::HandleEndOfFile(Token &Result, bool isEndOfMacro) {
   if (!IncludeMacroStack.empty()) {
 
     // If we lexed the code-completion file, act as if we reached EOF.
-    if (isCodeCompletionEnabled() && CurPPLexer &&
-        SourceMgr.getLocForStartOfFile(CurPPLexer->getFileID()) ==
+    if (isCodeCompletionEnabled() && CurLexer &&
+        SourceMgr.getLocForStartOfFile(CurLexer->getFileID()) ==
             CodeCompletionFileLoc) {
-      assert(CurLexer && "Got EOF but no current lexer set!");
       Result.startToken();
       CurLexer->FormTokenWithChars(Result, CurLexer->BufferEnd, tok::eof);
       PendingDestroyLexers.push_back(std::move(CurLexer));
 
-      CurPPLexer = nullptr;
       recomputeCurLexerKind();
       return true;
     }
 
-    if (!isEndOfMacro && CurPPLexer &&
-        (SourceMgr.getIncludeLoc(CurPPLexer->getFileID()).isValid() ||
+    if (!isEndOfMacro && CurLexer &&
+        (SourceMgr.getIncludeLoc(CurLexer->getFileID()).isValid() ||
          // Predefines file doesn't have a valid include location.
          (PredefinesFileID.isValid() &&
-          CurPPLexer->getFileID() == PredefinesFileID))) {
+          CurLexer->getFileID() == PredefinesFileID))) {
       // Notify SourceManager to record the number of FileIDs that were created
       // during lexing of the #include'd file.
-      unsigned NumFIDs =
-          SourceMgr.local_sloc_entry_size() -
-          CurPPLexer->getInitialNumSLocEntries() + 1/*#include'd file*/;
-      SourceMgr.setNumCreatedFIDsForFileID(CurPPLexer->getFileID(), NumFIDs);
+      unsigned NumFIDs = SourceMgr.local_sloc_entry_size() -
+                         CurLexer->getInitialNumSLocEntries() +
+                         1 /*#include'd file*/;
+      SourceMgr.setNumCreatedFIDsForFileID(CurLexer->getFileID(), NumFIDs);
     }
 
     bool ExitedFromPredefinesFile = false;
     FileID ExitedFID;
-    if (!isEndOfMacro && CurPPLexer) {
-      ExitedFID = CurPPLexer->getFileID();
+    if (!isEndOfMacro && CurLexer) {
+      ExitedFID = CurLexer->getFileID();
 
       assert(PredefinesFileID.isValid() &&
              "HandleEndOfFile is called before PredefinesFileId is set");
@@ -484,9 +480,8 @@ bool Preprocessor::HandleEndOfFile(Token &Result, bool isEndOfMacro) {
     }
 
     bool FoundPCHThroughHeader = false;
-    if (CurPPLexer && creatingPCHWithThroughHeader() &&
-        isPCHThroughHeader(
-            SourceMgr.getFileEntryForID(CurPPLexer->getFileID())))
+    if (CurLexer && creatingPCHWithThroughHeader() &&
+        isPCHThroughHeader(SourceMgr.getFileEntryForID(CurLexer->getFileID())))
       FoundPCHThroughHeader = true;
 
     // We're done with the #included file.
@@ -496,12 +491,12 @@ bool Preprocessor::HandleEndOfFile(Token &Result, bool isEndOfMacro) {
     PropagateLineStartLeadingSpaceInfo(Result);
 
     // Notify the client, if desired, that we are in a new source file.
-    if (Callbacks && !isEndOfMacro && CurPPLexer) {
-      SourceLocation Loc = CurPPLexer->getSourceLocation();
+    if (Callbacks && !isEndOfMacro && CurLexer) {
+      SourceLocation Loc = CurLexer->getSourceLocation();
       SrcMgr::CharacteristicKind FileType =
           SourceMgr.getFileCharacteristic(Loc);
       Callbacks->FileChanged(Loc, PPCallbacks::ExitFile, FileType, ExitedFID);
-      Callbacks->LexedFileChanged(CurPPLexer->getFileID(),
+      Callbacks->LexedFileChanged(CurLexer->getFileID(),
                                   PPCallbacks::LexedFileChangeReason::ExitFile,
                                   FileType, ExitedFID, Loc);
     }
@@ -515,9 +510,8 @@ bool Preprocessor::HandleEndOfFile(Token &Result, bool isEndOfMacro) {
         PragmaAssumeNonNullLoc = PreambleRecordedPragmaAssumeNonNullLoc;
     }
 
-    if (!isEndOfMacro && CurPPLexer && FoundPCHThroughHeader &&
-        (isInPrimaryFile() ||
-         CurPPLexer->getFileID() == getPredefinesFileID())) {
+    if (!isEndOfMacro && CurLexer && FoundPCHThroughHeader &&
+        (isInPrimaryFile() || CurLexer->getFileID() == getPredefinesFileID())) {
       // Leaving the through header. Continue directly to end of main file
       // processing.
       LeavingPCHThroughHeader = true;
@@ -563,9 +557,6 @@ bool Preprocessor::HandleEndOfFile(Token &Result, bool isEndOfMacro) {
     }
   }
 
-  if (!isIncrementalProcessingEnabled())
-    CurPPLexer = nullptr;
-
   if (TUKind == TU_Complete) {
     // This is the end of the top-level file. 'WarnUnusedMacroLocs' has
     // collected all macro locations that we need to warn because they are not
@@ -593,7 +584,7 @@ bool Preprocessor::HandleEndOfFile(Token &Result, bool isEndOfMacro) {
 /// HandleEndOfTokenLexer - This callback is invoked when the current TokenLexer
 /// hits the end of its token stream.
 bool Preprocessor::HandleEndOfTokenLexer(Token &Result) {
-  assert(CurTokenLexer && !CurPPLexer &&
+  assert(CurTokenLexer && !CurLexer &&
          "Ending a macro when currently in a #include file!");
 
   if (!MacroExpandingLexersStack.empty() &&
@@ -631,7 +622,7 @@ void Preprocessor::RemoveTopOfLexerStack() {
 /// comment (/##/) in microsoft mode, this method handles updating the current
 /// state, returning the token on the next source line.
 void Preprocessor::HandleMicrosoftCommentPaste(Token &Tok) {
-  assert(CurTokenLexer && !CurPPLexer &&
+  assert(CurTokenLexer && !CurLexer &&
          "Pasted comment can only be formed from macro");
   // We handle this by scanning for the closest real lexer, switching it to
   // raw mode and preprocessor mode.  This will cause it to return \n as an
@@ -639,7 +630,8 @@ void Preprocessor::HandleMicrosoftCommentPaste(Token &Tok) {
   PreprocessorLexer *FoundLexer = nullptr;
   bool LexerWasInPPMode = false;
   for (const IncludeStackInfo &ISI : llvm::reverse(IncludeMacroStack)) {
-    if (ISI.ThePPLexer == nullptr) continue;  // Scan for a real lexer.
+    if (ISI.TheLexer == nullptr)
+      continue; // Scan for a real lexer.
 
     // Once we find a real lexer, mark it as raw mode (disabling macro
     // expansions) and preprocessor mode (return EOD).  We know that the lexer
@@ -647,7 +639,7 @@ void Preprocessor::HandleMicrosoftCommentPaste(Token &Tok) {
     // from was expanded.  However, it could have already been in preprocessor
     // mode (#if COMMENT) in which case we have to return it to that mode and
     // return EOD.
-    FoundLexer = ISI.ThePPLexer;
+    FoundLexer = ISI.TheLexer.get();
     FoundLexer->LexingRawMode = true;
     LexerWasInPPMode = FoundLexer->ParsingPreprocessorDirective;
     FoundLexer->ParsingPreprocessorDirective = true;
