@@ -123,6 +123,9 @@ public:
             Mangled::NamePreference name_preference =
                 Mangled::ePreferDemangled) const;
   uint32_t GetIndexForSymbol(const Symbol *symbol) const;
+
+  /// Reserve(), Resize(), AddSymbol() and SymbolAtIndex() don't lock this
+  /// mutex, so that callers that add or look at many symbols can lock it once.
   std::recursive_mutex &GetMutex() { return m_mutex; }
   Symbol *FindSymbolByID(lldb::user_id_t uid) const;
   Symbol *SymbolAtIndex(size_t idx);
