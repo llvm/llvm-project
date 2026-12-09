@@ -47,7 +47,6 @@
 #include <__type_traits/is_swappable.h>
 #include <__type_traits/is_trivially_assignable.h>
 #include <__type_traits/is_trivially_constructible.h>
-#include <__type_traits/is_trivially_destructible.h>
 #include <__type_traits/negation.h>
 #include <__type_traits/remove_cv.h>
 #include <__type_traits/remove_cvref.h>
@@ -557,6 +556,17 @@ public:
     static_assert(is_convertible_v<_Up, _Tp>, "optional<T>::value_or: U must be convertible to T");
     return this->has_value() ? std::move(this->__val_) : static_cast<_Tp>(std::forward<_Up>(__v));
   }
+
+#  if _LIBCPP_STD_VER >= 29
+
+  [[nodiscard]] constexpr add_pointer_t<_Tp> get_ptr() noexcept {
+    return this->has_value() ? std::addressof(this->__val_) : nullptr;
+  }
+  [[nodiscard]] constexpr add_pointer_t<const _Tp> get_ptr() const noexcept {
+    return this->has_value() ? std::addressof(this->__val_) : nullptr;
+  }
+
+#  endif
 
 #  if _LIBCPP_STD_VER >= 23
   template <class _Func>

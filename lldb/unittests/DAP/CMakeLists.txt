@@ -2,7 +2,6 @@ add_lldb_unittest(DAPTests
   ClientLauncherTest.cpp
   DAPErrorTest.cpp
   DAPLogTest.cpp
-  DAPSessionManagerTest.cpp
   DAPTest.cpp
   DAPTypesTest.cpp
   FifoFilesTest.cpp
@@ -18,6 +17,7 @@ add_lldb_unittest(DAPTests
   ProtocolUtilsTest.cpp
   ProgressEventTest.cpp
   RunInTerminalTest.cpp
+  ServerTest.cpp
   TestBase.cpp
   VariablesTest.cpp
 

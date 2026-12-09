@@ -2,7 +2,10 @@ include_directories(${LLVM_MAIN_SRC_DIR}/../mlir/include)
 include_directories(${LLVM_BINARY_DIR}/tools/mlir/include)
 
 if(CLANG_INCLUDE_TESTS)
-  set(cir_opt_test_libs CIRTestAnalysis)
+  set(cir_opt_test_libs
+    CIRTestAnalysis
+    MLIROpenACCTestPasses
+    )
 endif()
 
 add_clang_tool(cir-opt
@@ -23,9 +26,11 @@ target_link_libraries(cir-opt
   MLIRCIR
   MLIRCIRTransforms
   MLIRDialect
+  MLIRGPUDialect
   MLIRIR
   MLIRLLVMDialect
   MLIRMemRefDialect
+  MLIROpenACCTransforms
   MLIROpenMPTransforms
   MLIROptLib
   MLIRParser

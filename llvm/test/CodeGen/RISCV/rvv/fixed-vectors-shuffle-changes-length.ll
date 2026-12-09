@@ -275,9 +275,9 @@ define <32 x i32> @v32i32_v4i32(<4 x i32>) {
 ; CHECK-NEXT:    addi sp, sp, -16
 ; CHECK-NEXT:    .cfi_def_cfa_offset 16
 ; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 2
+; CHECK-NEXT:    slli a0, a0, 3
 ; CHECK-NEXT:    sub sp, sp, a0
-; CHECK-NEXT:    .cfi_escape 0x0f, 0x0d, 0x72, 0x00, 0x11, 0x10, 0x22, 0x11, 0x04, 0x92, 0xa2, 0x38, 0x00, 0x1e, 0x22 # sp + 16 + 4 * vlenb
+; CHECK-NEXT:    .cfi_escape 0x0f, 0x0d, 0x72, 0x00, 0x11, 0x10, 0x22, 0x11, 0x08, 0x92, 0xa2, 0x38, 0x00, 0x1e, 0x22 # sp + 16 + 8 * vlenb
 ; CHECK-NEXT:    lui a0, 135432
 ; CHECK-NEXT:    addi a0, a0, 1161
 ; CHECK-NEXT:    vsetivli zero, 1, e32, m1, ta, ma
@@ -304,16 +304,21 @@ define <32 x i32> @v32i32_v4i32(<4 x i32>) {
 ; CHECK-NEXT:    vs4r.v v12, (a0) # vscale x 32-byte Folded Spill
 ; CHECK-NEXT:    csrr a0, vlenb
 ; CHECK-NEXT:    srli a0, a0, 2
-; CHECK-NEXT:    vslidedown.vx v12, v12, a0
-; CHECK-NEXT:    vslidedown.vx v24, v12, a0
+; CHECK-NEXT:    vslidedown.vx v20, v12, a0
+; CHECK-NEXT:    vslidedown.vx v24, v20, a0
 ; CHECK-NEXT:    vslidedown.vx v28, v24, a0
 ; CHECK-NEXT:    vslidedown.vx v4, v28, a0
 ; CHECK-NEXT:    vslidedown.vx v0, v4, a0
 ; CHECK-NEXT:    vslidedown.vx v16, v0, a0
-; CHECK-NEXT:    vslidedown.vx v20, v16, a0
+; CHECK-NEXT:    vslidedown.vx v12, v16, a0
+; CHECK-NEXT:    csrr a0, vlenb
+; CHECK-NEXT:    slli a0, a0, 2
+; CHECK-NEXT:    add a0, sp, a0
+; CHECK-NEXT:    addi a0, a0, 16
+; CHECK-NEXT:    vs4r.v v12, (a0) # vscale x 32-byte Folded Spill
 ; CHECK-NEXT:    vmv1r.v v17, v8
 ; CHECK-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vrgatherei16.vv v9, v8, v12
+; CHECK-NEXT:    vrgatherei16.vv v9, v8, v20
 ; CHECK-NEXT:    addi a0, sp, 16
 ; CHECK-NEXT:    vl4r.v v12, (a0) # vscale x 32-byte Folded Reload
 ; CHECK-NEXT:    vrgatherei16.vv v8, v17, v12
@@ -322,9 +327,14 @@ define <32 x i32> @v32i32_v4i32(<4 x i32>) {
 ; CHECK-NEXT:    vrgatherei16.vv v12, v17, v4
 ; CHECK-NEXT:    vrgatherei16.vv v13, v17, v0
 ; CHECK-NEXT:    vrgatherei16.vv v14, v17, v16
-; CHECK-NEXT:    vrgatherei16.vv v15, v17, v20
 ; CHECK-NEXT:    csrr a0, vlenb
 ; CHECK-NEXT:    slli a0, a0, 2
+; CHECK-NEXT:    add a0, sp, a0
+; CHECK-NEXT:    addi a0, a0, 16
+; CHECK-NEXT:    vl4r.v v20, (a0) # vscale x 32-byte Folded Reload
+; CHECK-NEXT:    vrgatherei16.vv v15, v17, v20
+; CHECK-NEXT:    csrr a0, vlenb
+; CHECK-NEXT:    slli a0, a0, 3
 ; CHECK-NEXT:    add sp, sp, a0
 ; CHECK-NEXT:    .cfi_def_cfa sp, 16
 ; CHECK-NEXT:    addi sp, sp, 16

@@ -118,11 +118,11 @@ void test_s_dcache_wb()
 }
 
 // CHECK-LABEL: @test_mov_dpp_int
-// CHECK: {{.*}}call{{.*}} i32 @llvm.amdgcn.update.dpp.i32(i32 poison, i32 %src, i32 0, i32 0, i32 0, i1 false)
+// CHECK: {{.*}}call{{.*}} i32 @llvm.amdgcn.update.dpp.i32(i32 poison, i32 %src, i32 0, i32 15, i32 15, i1 false)
 void test_mov_dpp_int(global int* out, int src)
 {
   if (__builtin_amdgcn_is_invocable(__builtin_amdgcn_mov_dpp))
-    *out = __builtin_amdgcn_mov_dpp(src, 0, 0, 0, false);
+    *out = __builtin_amdgcn_mov_dpp(src, 0, 0xf, 0xf, false);
 }
 
 // CHECK-LABEL: @test_mov_dpp_long
@@ -183,11 +183,11 @@ void test_mov_dpp_half(half *x, global half *p) {
 }
 
 // CHECK-LABEL: @test_update_dpp_int
-// CHECK: {{.*}}call{{.*}} i32 @llvm.amdgcn.update.dpp.i32(i32 %arg1, i32 %arg2, i32 0, i32 0, i32 0, i1 false)
+// CHECK: {{.*}}call{{.*}} i32 @llvm.amdgcn.update.dpp.i32(i32 %arg1, i32 %arg2, i32 0, i32 15, i32 15, i1 false)
 void test_update_dpp_int(global int* out, int arg1, int arg2)
 {
   if (__builtin_amdgcn_is_invocable(__builtin_amdgcn_update_dpp))
-    *out = __builtin_amdgcn_update_dpp(arg1, arg2, 0, 0, 0, false);
+    *out = __builtin_amdgcn_update_dpp(arg1, arg2, 0, 0xf, 0xf, false);
 }
 
 // CHECK-LABEL: @test_update_dpp_long
@@ -248,29 +248,29 @@ void test_update_dpp_half(half *x, global half *p) {
 }
 
 // CHECK-LABEL: @test_update_dpp_int_uint
-// CHECK: {{.*}}call{{.*}} i32 @llvm.amdgcn.update.dpp.i32(i32 %arg1, i32 %arg2, i32 0, i32 0, i32 0, i1 false)
+// CHECK: {{.*}}call{{.*}} i32 @llvm.amdgcn.update.dpp.i32(i32 %arg1, i32 %arg2, i32 0, i32 15, i32 15, i1 false)
 void test_update_dpp_int_uint(global int* out, int arg1, unsigned int arg2)
 {
   if (__builtin_amdgcn_is_invocable(__builtin_amdgcn_update_dpp))
-    *out = __builtin_amdgcn_update_dpp(arg1, arg2, 0, 0, 0, false);
+    *out = __builtin_amdgcn_update_dpp(arg1, arg2, 0, 0xf, 0xf, false);
 }
 
 // CHECK-LABEL: @test_update_dpp_lit_int
-// CHECK: {{.*}}call{{.*}} i32 @llvm.amdgcn.update.dpp.i32(i32 5, i32 %arg1, i32 0, i32 0, i32 0, i1 false)
+// CHECK: {{.*}}call{{.*}} i32 @llvm.amdgcn.update.dpp.i32(i32 5, i32 %arg1, i32 0, i32 15, i32 15, i1 false)
 void test_update_dpp_lit_int(global int* out, int arg1)
 {
   if (__builtin_amdgcn_is_invocable(__builtin_amdgcn_update_dpp))
-    *out = __builtin_amdgcn_update_dpp(5, arg1, 0, 0, 0, false);
+    *out = __builtin_amdgcn_update_dpp(5, arg1, 0, 0xf, 0xf, false);
 }
 
 __constant int gi = 5;
 
 // CHECK-LABEL: @test_update_dpp_const_int
-// CHECK: {{.*}}call{{.*}} i32 @llvm.amdgcn.update.dpp.i32(i32 5, i32 %arg1, i32 0, i32 0, i32 0, i1 false)
+// CHECK: {{.*}}call{{.*}} i32 @llvm.amdgcn.update.dpp.i32(i32 5, i32 %arg1, i32 0, i32 15, i32 15, i1 false)
 void test_update_dpp_const_int(global int* out, int arg1)
 {
   if (__builtin_amdgcn_is_invocable(__builtin_amdgcn_update_dpp))
-    *out = __builtin_amdgcn_update_dpp(gi, arg1, 0, 0, 0, false);
+    *out = __builtin_amdgcn_update_dpp(gi, arg1, 0, 0xf, 0xf, false);
 }
 
 // CHECK-LABEL: @test_ds_fadd

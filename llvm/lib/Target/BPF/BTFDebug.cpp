@@ -1105,7 +1105,8 @@ void BTFDebug::visitEnumType(const DICompositeType *CTy, uint32_t &TypeId) {
   // No BaseType implies forward declaration in which case a
   // BTFTypeEnum with Vlen = 0 is emitted.
   if (CTy->getBaseType() != nullptr) {
-    const auto *BTy = cast<DIBasicType>(CTy->getBaseType());
+    const auto *BTy =
+        cast<DIBasicType>(stripDITypeAttributes(CTy->getBaseType()));
     IsSigned = BTy->getEncoding() == dwarf::DW_ATE_signed ||
                BTy->getEncoding() == dwarf::DW_ATE_signed_char;
     NumBits = BTy->getSizeInBits();
@@ -1604,7 +1605,12 @@ void BTFDebug::beginFunctionImpl(const MachineFunction *MF) {
 
   // Construct subprogram func proto type.
   uint32_t ProtoTypeId, FuncTypeId;
-  uint8_t Scope = SP->isLocalToUnit() ? BTF::FUNC_STATIC : BTF::FUNC_GLOBAL;
+  // A function is static if it has local linkage. This is usually because it
+  // is local to its compile unit, but it may also have been internalized
+  // later, e.g. by bpf-linker. The verifier checks global functions on their
+  // own, so this must match the symbol binding.
+  uint8_t Scope =
+      MF->getFunction().hasLocalLinkage() ? BTF::FUNC_STATIC : BTF::FUNC_GLOBAL;
   bool IsNocall = SP->getType()->getCC() == dwarf::DW_CC_nocall;
   bool UseFilteredParams = false;
   bool VoidReturn = MF->getFunction().getReturnType()->isVoidTy();
@@ -1956,12 +1962,27 @@ bool BTFDebug::InstLower(const MachineInstr *MI, MCInst &OutMI) {
 
         // Emit "mov ri, <imm>"
         auto [Imm, Reloc] = PatchImms[GVar];
-        if (Reloc == BTF::ENUM_VALUE_EXISTENCE || Reloc == BTF::ENUM_VALUE ||
-            Reloc == BTF::BTF_TYPE_ID_LOCAL || Reloc == BTF::BTF_TYPE_ID_REMOTE)
-          OutMI.setOpcode(BPF::LD_imm64);
-        else
+        Register Reg = MI->getOperand(0).getReg();
+        StringRef Imm32 =
+            GVar->getAttribute(BPFCoreSharedInfo::EnumValueImm32Attr)
+                .getValueAsString();
+        if (Imm32 == "unsigned") {
+          // Emit "w = <imm>", which zero-extends the immediate.
+          OutMI.setOpcode(BPF::MOV_ri_32);
+          Reg = MI->getMF()->getSubtarget().getRegisterInfo()->getSubReg(
+              Reg, BPF::sub_32);
+        } else if (Imm32 == "signed") {
+          // Emit "r = <imm>", which sign-extends the immediate.
           OutMI.setOpcode(BPF::MOV_ri);
-        OutMI.addOperand(MCOperand::createReg(MI->getOperand(0).getReg()));
+        } else if (Reloc == BTF::ENUM_VALUE_EXISTENCE ||
+                   Reloc == BTF::ENUM_VALUE ||
+                   Reloc == BTF::BTF_TYPE_ID_LOCAL ||
+                   Reloc == BTF::BTF_TYPE_ID_REMOTE) {
+          OutMI.setOpcode(BPF::LD_imm64);
+        } else {
+          OutMI.setOpcode(BPF::MOV_ri);
+        }
+        OutMI.addOperand(MCOperand::createReg(Reg));
         OutMI.addOperand(MCOperand::createImm(Imm));
         return true;
       }

@@ -81,6 +81,8 @@ def _check_expected_version(comparison, expected, actual):
     return op_lookup[comparison](version.parse(actual), version.parse(expected))
 
 
+# xcrun can be very slow and the SDK version is stable during a test run.
+@lru_cache(maxsize=None)
 def _get_macos_sdk_version() -> str | None:
     """ Returns the current macOS SDK version or None if this system doesn't
     use a macOS SDK."""
@@ -1756,3 +1758,14 @@ def skipUnlessTargetIsHost(func):
         return None
 
     return skipTestIfFn(check_arch_match)(func)
+
+
+def skipIfNoFortranCompiler(func):
+    """Skip the test case if a Fortran compiler is not available."""
+
+    def check_for_fortran_compiler():
+        if not getattr(configuration, "fortran_compiler", None):
+            return "Requires Fortran compiler"
+        return None
+
+    return skipTestIfFn(check_for_fortran_compiler)(func)

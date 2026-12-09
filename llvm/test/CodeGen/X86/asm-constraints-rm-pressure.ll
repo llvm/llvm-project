@@ -425,17 +425,13 @@ define { i64, i64 } @test_two_tied_rm_pressure(i64 %x, i64 %y, i64 %a, i64 %b, i
 ; GREEDY_RA-NEXT:    movq %r8, -16(%rsp) # 8-byte Spill
 ; GREEDY_RA-NEXT:    movq %rcx, -24(%rsp) # 8-byte Spill
 ; GREEDY_RA-NEXT:    movq %rdx, -32(%rsp) # 8-byte Spill
-; GREEDY_RA-NEXT:    movq %rsi, %rdx
-; GREEDY_RA-NEXT:    movq %rdi, -40(%rsp) # 8-byte Spill
+; GREEDY_RA-NEXT:    movq %rsi, -40(%rsp) # 8-byte Spill
 ; GREEDY_RA-NEXT:    movq 56(%rsp), %rsi
-; GREEDY_RA-NEXT:    movq -8(%rsp), %r9 # 8-byte Reload
-; GREEDY_RA-NEXT:    movq -16(%rsp), %r8 # 8-byte Reload
-; GREEDY_RA-NEXT:    movq -24(%rsp), %rcx # 8-byte Reload
-; GREEDY_RA-NEXT:    movq -32(%rsp), %rdi # 8-byte Reload
 ; GREEDY_RA-NEXT:    #APP # 8-byte Folded Reload
-; GREEDY_RA-NEXT:    # -40(%rsp) %rdx %rdi %rcx %r8 %r9 %rsi -40(%rsp) %rdx
+; GREEDY_RA-NEXT:    # %rdi -40(%rsp) %rdx %rcx %r8 %r9 %rsi %rdi -40(%rsp)
 ; GREEDY_RA-NEXT:    #NO_APP
-; GREEDY_RA-NEXT:    movq -40(%rsp), %rax # 8-byte Reload
+; GREEDY_RA-NEXT:    movq %rdi, %rax
+; GREEDY_RA-NEXT:    movq -40(%rsp), %rdx # 8-byte Reload
 ; GREEDY_RA-NEXT:    popq %rbx
 ; GREEDY_RA-NEXT:    .cfi_def_cfa_offset 48
 ; GREEDY_RA-NEXT:    popq %r12

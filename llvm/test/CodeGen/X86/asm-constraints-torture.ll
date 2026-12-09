@@ -11,9 +11,10 @@
 ; Combinatorial coverage for "rm" inline asm operands: inputs, outputs, tied
 ; read-write operands, and mixes with plain "r"/"m" operands and early-clobber
 ; outputs. Each comes without and with pressure from values live across the
-; asm, which the register allocators spill, so every "rm" operand stays in a
-; register. asm-constraints-rm-pressure.ll covers operands that have to be
-; folded to memory.
+; asm, which the register allocators spill, so "rm" operands get registers,
+; though greedy can still fold an input whose value it spilled anyway.
+; asm-constraints-rm-pressure.ll covers operands that have to be folded to
+; memory.
 
 define dso_local i32 @test_rm_input_no_pressure(ptr noundef readonly captures(none) %foo) local_unnamed_addr {
 ; FAST_ISEL_GREEDY_RA-LABEL: test_rm_input_no_pressure:
@@ -59,9 +60,9 @@ define dso_local i32 @test_rm_input_pressure(ptr noundef readonly captures(none)
 ; FAST_ISEL_GREEDY_RA:    #APP
 ; FAST_ISEL_GREEDY_RA:    # %rax,%rcx,%rdx,%rsi,%rdi,%rbx,%rbp,%r8,%r9,%r10,%r11, %r12, %r13, %r14, %r15
 ; FAST_ISEL_GREEDY_RA:    #NO_APP
-; FAST_ISEL_GREEDY_RA:    #APP
+; FAST_ISEL_GREEDY_RA:    #APP # 4-byte Folded Reload
 ; FAST_ISEL_GREEDY_RA:    # rm input: pressure
-; FAST_ISEL_GREEDY_RA:    # %esi, %edi, %r8d, %r9d, %eax
+; FAST_ISEL_GREEDY_RA:    # {{[0-9]+}}(%rsp), %edi, %r8d, %r9d, %esi
 ; FAST_ISEL_GREEDY_RA:    #NO_APP
 ;
 ; FAST_ISEL_FAST_RA-LABEL: test_rm_input_pressure:
@@ -77,9 +78,9 @@ define dso_local i32 @test_rm_input_pressure(ptr noundef readonly captures(none)
 ; GREEDY_RA:    #APP
 ; GREEDY_RA:    # %rax,%rcx,%rdx,%rsi,%rdi,%rbx,%rbp,%r8,%r9,%r10,%r11, %r12, %r13, %r14, %r15
 ; GREEDY_RA:    #NO_APP
-; GREEDY_RA:    #APP
+; GREEDY_RA:    #APP # 4-byte Folded Reload
 ; GREEDY_RA:    # rm input: pressure
-; GREEDY_RA:    # %esi, %edi, %r8d, %r9d, %eax
+; GREEDY_RA:    # {{[0-9]+}}(%rsp), %edi, %r8d, %r9d, %esi
 ; GREEDY_RA:    #NO_APP
 ;
 ; FAST_RA-LABEL: test_rm_input_pressure:
@@ -172,7 +173,7 @@ define dso_local i32 @test_output_pressure(ptr noundef writeonly captures(none) 
 ; FAST_ISEL_GREEDY_RA:    #NO_APP
 ; FAST_ISEL_GREEDY_RA:    #APP
 ; FAST_ISEL_GREEDY_RA:    # rm output: pressure
-; FAST_ISEL_GREEDY_RA:    # %esi, %edi, %r8d, %r9d, %eax
+; FAST_ISEL_GREEDY_RA:    # %esi, %edi, %r8d, %r9d, %ebp
 ; FAST_ISEL_GREEDY_RA:    #NO_APP
 ;
 ; FAST_ISEL_FAST_RA-LABEL: test_output_pressure:
@@ -190,7 +191,7 @@ define dso_local i32 @test_output_pressure(ptr noundef writeonly captures(none) 
 ; GREEDY_RA:    #NO_APP
 ; GREEDY_RA:    #APP
 ; GREEDY_RA:    # rm output: pressure
-; GREEDY_RA:    # %esi, %edi, %r8d, %r9d, %eax
+; GREEDY_RA:    # %esi, %edi, %r8d, %r9d, %ebp
 ; GREEDY_RA:    #NO_APP
 ;
 ; FAST_RA-LABEL: test_output_pressure:
@@ -293,7 +294,7 @@ define dso_local i32 @test_tied_output_pressure(ptr noundef captures(none) %foo)
 ; FAST_ISEL_GREEDY_RA:    #NO_APP
 ; FAST_ISEL_GREEDY_RA:    #APP
 ; FAST_ISEL_GREEDY_RA:    # rm tied output: pressure
-; FAST_ISEL_GREEDY_RA:    # %esi, %edi, %r8d, %r9d, %eax
+; FAST_ISEL_GREEDY_RA:    # %esi, %edi, %r8d, %r9d, %ecx
 ; FAST_ISEL_GREEDY_RA:    #NO_APP
 ;
 ; FAST_ISEL_FAST_RA-LABEL: test_tied_output_pressure:
@@ -311,7 +312,7 @@ define dso_local i32 @test_tied_output_pressure(ptr noundef captures(none) %foo)
 ; GREEDY_RA:    #NO_APP
 ; GREEDY_RA:    #APP
 ; GREEDY_RA:    # rm tied output: pressure
-; GREEDY_RA:    # %esi, %edi, %r8d, %r9d, %eax
+; GREEDY_RA:    # %esi, %edi, %r8d, %r9d, %ecx
 ; GREEDY_RA:    #NO_APP
 ;
 ; FAST_RA-LABEL: test_tied_output_pressure:
@@ -592,9 +593,9 @@ define dso_local i32 @test_mult_m_output_rm_input_pressure(ptr noundef %foo) loc
 ; FAST_ISEL_GREEDY_RA:    #APP
 ; FAST_ISEL_GREEDY_RA:    # %rax,%rcx,%rdx,%rsi,%rdi,%rbx,%rbp,%r8,%r9,%r10,%r11, %r12, %r13, %r14, %r15
 ; FAST_ISEL_GREEDY_RA:    #NO_APP
-; FAST_ISEL_GREEDY_RA:    #APP
+; FAST_ISEL_GREEDY_RA:    #APP # 8-byte Folded Reload
 ; FAST_ISEL_GREEDY_RA:    # multiple m output, rm input: pressure
-; FAST_ISEL_GREEDY_RA:    # (%rbp), (%r8), (%r9), (%rbx), (%rsi), %eax, %edi
+; FAST_ISEL_GREEDY_RA:    # (%r8), (%r9), (%rbp), (%rsi), (%rdi), {{[0-9]+}}(%rsp), (%rsp)
 ; FAST_ISEL_GREEDY_RA:    #NO_APP
 ;
 ; FAST_ISEL_FAST_RA-LABEL: test_mult_m_output_rm_input_pressure:
@@ -700,7 +701,7 @@ define dso_local i32 @test_mult_rm_early_clobber_output_rm_input_pressure(ptr no
 ; FAST_ISEL_GREEDY_RA:    #NO_APP
 ; FAST_ISEL_GREEDY_RA:    #APP
 ; FAST_ISEL_GREEDY_RA:    # multiple early-clobber rm output, rm input: pressure
-; FAST_ISEL_GREEDY_RA:    # %r8d, %r9d, %eax, %esi, %edi
+; FAST_ISEL_GREEDY_RA:    # %r8d, %r9d, %ebp, %esi, %edi
 ; FAST_ISEL_GREEDY_RA:    #NO_APP
 ;
 ; FAST_ISEL_FAST_RA-LABEL: test_mult_rm_early_clobber_output_rm_input_pressure:
@@ -718,7 +719,7 @@ define dso_local i32 @test_mult_rm_early_clobber_output_rm_input_pressure(ptr no
 ; GREEDY_RA:    #NO_APP
 ; GREEDY_RA:    #APP
 ; GREEDY_RA:    # multiple early-clobber rm output, rm input: pressure
-; GREEDY_RA:    # %r8d, %r9d, %eax, %esi, %edi
+; GREEDY_RA:    # %r8d, %r9d, %ebp, %esi, %edi
 ; GREEDY_RA:    #NO_APP
 ;
 ; FAST_RA-LABEL: test_mult_rm_early_clobber_output_rm_input_pressure:
