@@ -9,5 +9,6 @@ add_llvm_library(LLVMIREmbUtils STATIC
   LINK_COMPONENTS
   Analysis
   Core
+  IRReader
   Support
 )
