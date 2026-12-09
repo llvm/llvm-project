@@ -47,7 +47,7 @@ struct pair {
 typedef long __attribute__((preserve_none)) pair_fn(long, long, long, long,
                                                     long, long, struct pair);
 
-// The ordinary SysV classification passes this aggregate indirectly after
+// The ordinary SysV classification copies this aggregate onto the stack after
 // six integer arguments, even though preserve_none has more argument registers.
 __attribute__((preserve_none)) long read_pair(long a, long b, long c, long d,
                                              long e, long f, struct pair p) {
