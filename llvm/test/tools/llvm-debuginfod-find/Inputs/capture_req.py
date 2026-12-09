@@ -20,6 +20,11 @@ port = httpd.socket.getsockname()[1]
 try:
     t = threading.Thread(target=httpd.serve_forever).start()
     os.environ["DEBUGINFOD_URLS"] = f"http://localhost:{port}"
-    subprocess.run(sys.argv[1:], capture_output=True)
+    result = subprocess.run(sys.argv[1:], capture_output=True, timeout=600)
+    # Stdout carries the captured request for FileCheck. Report the client's
+    # own output on stderr, so that a failure to send the request is visible in
+    # the test log, e.g. Build ID 00: Failed to send HTTP request
+    print(f"exit code: {result.returncode}", file=sys.stderr)
+    print(result.stderr.decode(), file=sys.stderr)
 finally:
     httpd.shutdown()
