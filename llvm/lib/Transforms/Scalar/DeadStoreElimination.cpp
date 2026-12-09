@@ -123,22 +123,7 @@ using InstOverlapIntervalsTy = MapVector<Instruction *, OverlapIntervalsTy>;
 /// Returns true if the end of this instruction can be safely shortened in
 /// length.
 static bool isShortenableAtTheEnd(Instruction *I) {
-  if (IntrinsicInst *II = dyn_cast<IntrinsicInst>(I)) {
-    switch (II->getIntrinsicID()) {
-    default:
-      return false;
-    case Intrinsic::memset:
-    case Intrinsic::memcpy:
-    case Intrinsic::memmove:
-    case Intrinsic::memset_inline:
-    case Intrinsic::memcpy_inline:
-    case Intrinsic::memset_element_unordered_atomic:
-    case Intrinsic::memcpy_element_unordered_atomic:
-    case Intrinsic::memmove_element_unordered_atomic:
-      return true;
-    }
-  }
-  return false;
+  return isa<AnyMemIntrinsic>(I);
 }
 
 /// Returns true if the beginning of this instruction can be safely shortened
