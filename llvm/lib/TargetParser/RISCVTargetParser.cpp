@@ -52,13 +52,22 @@ struct RISCVCPUAlias {
   StringLiteral AliasedName;
 };
 
-#define GET_CPU_ALIASES
+constexpr RISCVCPUAlias RISCVCPUAliases[] = {
+#define CPU_ALIAS(NAME, ALIASED_NAME) {NAME, ALIASED_NAME},
 #include "llvm/TargetParser/RISCVTargetParserDef.inc"
+    // FIXME: Remove this sentinel once at least one alias is defined. It only
+    // keeps the array non-empty.
+    {"", ""},
+};
 
 static const CPUInfo *getCPUInfoByName(StringRef CPU) {
-  for (const RISCVCPUAlias &A : CPUAliases)
+  for (const RISCVCPUAlias &A : RISCVCPUAliases) {
+    // FIXME: Remove this check once the sentinel is removed.
+    if (A.Name.empty())
+      break;
     if (A.Name == CPU)
       CPU = A.AliasedName;
+  }
 
   for (auto &C : RISCVCPUInfo)
     if (C.Name == CPU)
@@ -140,7 +149,10 @@ static void appendCPUAndAliasNames(SmallVectorImpl<StringRef> &Values,
       Values.emplace_back(C.Name);
   }
 
-  for (const auto &A : CPUAliases) {
+  for (const RISCVCPUAlias &A : RISCVCPUAliases) {
+    // FIXME: Remove this check once the sentinel is removed.
+    if (A.Name.empty())
+      break;
     const CPUInfo *Info = getCPUInfoByName(A.Name);
     assert(Info && "CPU alias must resolve to a processor");
     if (IsRV64 == Info->is64Bit())

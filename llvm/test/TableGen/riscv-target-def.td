@@ -218,15 +218,14 @@ def : ProcessorAlias<"alias-of-generic-rv32", "generic-rv32">;
 
 // CHECK: #undef TUNE_PROC
 
-// CHECK:      #ifdef GET_CPU_ALIASES
-// CHECK-NEXT: #undef GET_CPU_ALIASES
+// CHECK:      #ifndef CPU_ALIAS
+// CHECK-NEXT: #define CPU_ALIAS(NAME, ALIASED_NAME)
+// CHECK-NEXT: #endif
 // CHECK-EMPTY:
-// CHECK-NEXT: static constexpr std::array<RISCVCPUAlias, 2> CPUAliases = {{[{][{]}}
-// CHECK-NEXT:     {"alias-of-generic-rv32", "generic-rv32"},
-// CHECK-NEXT:     {"alias-of-rocket-rv64", "rocket-rv64"},
-// CHECK-NEXT: }};
+// CHECK-NEXT: CPU_ALIAS("alias-of-rocket-rv64", "rocket-rv64")
+// CHECK-NEXT: CPU_ALIAS("alias-of-generic-rv32", "generic-rv32")
 // CHECK-EMPTY:
-// CHECK-NEXT: #endif // GET_CPU_ALIASES
+// CHECK-NEXT: #undef CPU_ALIAS
 
 #ifdef DUPLICATE
 def TuneFeatureBar : RISCVTuneFeature<"bar", "abc", "def", "HasBar", "true", "TBA">;

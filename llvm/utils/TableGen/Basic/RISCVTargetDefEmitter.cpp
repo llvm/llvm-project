@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/Support/Format.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/RISCVISAUtils.h"
@@ -287,12 +288,9 @@ static void emitRISCVCPUAliases(const RecordKeeper &RK, raw_ostream &OS) {
        RK.getAllDerivedDefinitionsIfDefined("RISCVProcessorModel"))
     Processors.insert(Rec->getValueAsString("Name"));
 
-  struct AliasEntry {
-    StringRef Name;
-    StringRef Alias;
-  };
-  std::vector<AliasEntry> Aliases;
-  DenseSet<StringRef> AliasNames;
+  // Map alias name to canonical processor name. MapVector keeps the
+  // insertion order, making the output deterministic.
+  MapVector<StringRef, StringRef> Aliases;
   for (const Record *Rec :
        RK.getAllDerivedDefinitionsIfDefined("ProcessorAlias")) {
     StringRef Name = Rec->getValueAsString("Name");
@@ -305,23 +303,17 @@ static void emitRISCVCPUAliases(const RecordKeeper &RK, raw_ostream &OS) {
     if (Processors.contains(Name))
       PrintFatalError(Rec, "Alias '" + Name +
                                "' duplicates an existing RISCVProcessorModel");
-    if (!AliasNames.insert(Name).second)
+    if (!Aliases.try_emplace(Name, Alias).second)
       PrintFatalError(Rec, "Alias '" + Name +
                                "' duplicates an existing ProcessorAlias");
-    Aliases.push_back({Name, Alias});
   }
 
-  // Keep the table sorted by alias name so the output is deterministic.
-  llvm::sort(Aliases, [](const AliasEntry &LHS, const AliasEntry &RHS) {
-    return LHS.Name < RHS.Name;
-  });
-
-  IfDefEmitter IfDef(OS, "GET_CPU_ALIASES");
-  OS << "static constexpr std::array<RISCVCPUAlias, " << Aliases.size()
-     << "> CPUAliases = {{\n";
-  for (const AliasEntry &Entry : Aliases)
-    OS.indent(4) << "{\"" << Entry.Name << "\", \"" << Entry.Alias << "\"},\n";
-  OS << "}};\n";
+  OS << "#ifndef CPU_ALIAS\n"
+     << "#define CPU_ALIAS(NAME, ALIASED_NAME)\n"
+     << "#endif\n\n";
+  for (const auto &[Name, Alias] : Aliases)
+    OS << "CPU_ALIAS(\"" << Name << "\", \"" << Alias << "\")\n";
+  OS << "\n#undef CPU_ALIAS\n";
 }
 
 static void emitRISCVTuneFeatures(const RecordKeeper &RK,
