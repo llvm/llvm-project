@@ -269,13 +269,14 @@ ScriptedFrame::GetInScopeVariableList(bool get_file_globals,
 
 void ScriptedFrame::PopulateVariableListFromInterface(
     bool include_synthetic_vars) {
+  m_variable_list_sp = std::make_shared<VariableList>();
+
   // Fetch values from the interface.
   ValueObjectListSP value_list_sp = GetInterface()->GetVariables();
   if (!value_list_sp)
     return;
 
   // Convert what we can into a variable.
-  m_variable_list_sp = std::make_shared<VariableList>();
 
   for (uint32_t i = 0, e = value_list_sp->GetSize(); i < e; ++i) {
     ValueObjectSP v = value_list_sp->GetValueObjectAtIndex(i);
@@ -294,9 +295,10 @@ void ScriptedFrame::PopulateVariableListFromInterface(
     // back in to GetValueObjectForFrameVariable, so we really just need to
     // make sure the name and type are correct. We create IDs based on
     // value_list_sp in order to make sure they're unique.
+    const std::string name = v->GetName().str();
     m_variable_list_sp->AddVariable(std::make_shared<lldb_private::Variable>(
-        (lldb::user_id_t)value_list_sp->GetSize() + i,
-        v->GetName().GetCString(), v->GetName().GetCString(), nullptr, vt,
+        (lldb::user_id_t)value_list_sp->GetSize() + i, name.c_str(),
+        name.c_str(), nullptr, vt,
         /*owner_scope=*/nullptr,
         /*scope_range=*/Variable::RangeList{},
         /*decl=*/nullptr, DWARFExpressionList{}, /*external=*/false,

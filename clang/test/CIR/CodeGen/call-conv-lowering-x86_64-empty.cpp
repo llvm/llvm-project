@@ -198,12 +198,12 @@ long takeHiWord(HiWord v) { return v.hi; }
 // CIR:   %[[SLOT:.+]] = cir.alloca "coerce"
 // CIR:   %[[U8:.+]] = cir.cast bitcast %[[SLOT]] : !cir.ptr<!rec_HiWord> -> !cir.ptr<!u8i>
 // CIR:   %[[OFF:.+]] = cir.const #cir.int<8> : !s64i
-// CIR:   %[[GEP:.+]] = cir.ptr_stride %[[U8]], %[[OFF]]
+// CIR:   %[[GEP:.+]] = cir.ptr_stride inbounds %[[U8]], %[[OFF]]
 // CIR:   %[[HI:.+]] = cir.cast bitcast %[[GEP]] : !cir.ptr<!u8i> -> !cir.ptr<!s64i>
 // CIR:   cir.store %arg0, %[[HI]] : !s64i, !cir.ptr<!s64i>
 // LLVM: define dso_local noundef i64 @_Z10takeHiWord6HiWord(i64 %[[ARG:[^)]+]])
 // LLVM:   %[[SLOT:.+]] = alloca %struct.HiWord, align 8
-// LLVM:   %[[HI:.+]] = getelementptr{{( inbounds)?}} i8, ptr %[[SLOT]], i64 8
+// LLVM:   %[[HI:.+]] = getelementptr inbounds i8, ptr %[[SLOT]], i64 8
 // LLVM:   store i64 %[[ARG]], ptr %[[HI]], align 8
 
 // The same offset on the return side.
@@ -217,7 +217,7 @@ HiWord giveHiWord(long hi) {
 // LLVM: define dso_local i64 @_Z10giveHiWordl(i64 noundef %{{[^,]+}})
 // LLVM:   %[[HIP:.+]] = getelementptr inbounds nuw %struct.HiWord, ptr %[[W:.+]], i32 0, i32 1
 // LLVM-NEXT:   store i64 %{{.+}}, ptr %[[HIP]], align 8
-// LLVM-NEXT:   %[[RGEP:.+]] = getelementptr{{( inbounds)?}} i8, ptr %[[W]], i64 8
+// LLVM-NEXT:   %[[RGEP:.+]] = getelementptr inbounds i8, ptr %[[W]], i64 8
 // LLVM-NEXT:   %[[RVAL:.+]] = load i64, ptr %[[RGEP]], align 8
 // LLVM-NEXT:   ret i64 %[[RVAL]]
 
@@ -231,20 +231,20 @@ long callerHiWord(long hi) {
 // CIR:   %[[TMP:.+]] = cir.alloca "agg.tmp0" align(8) : !cir.ptr<!rec_HiWord>
 // CIR:   %[[RET:.+]] = cir.call @_Z10giveHiWordl(
 // CIR:   %[[ROFF:.+]] = cir.const #cir.int<8> : !s64i
-// CIR:   %[[RGEP:.+]] = cir.ptr_stride %{{.+}}, %[[ROFF]]
+// CIR:   %[[RGEP:.+]] = cir.ptr_stride inbounds %{{.+}}, %[[ROFF]]
 // CIR:   %[[RPTR:.+]] = cir.cast bitcast %[[RGEP]] : !cir.ptr<!u8i> -> !cir.ptr<!s64i>
 // CIR:   cir.store %[[RET]], %[[RPTR]] : !s64i, !cir.ptr<!s64i>
 // CIR:   cir.copy %[[COERCE]] align(8) to %[[TMP]] align(8) : !cir.ptr<!rec_HiWord>
 // CIR:   %[[AOFF:.+]] = cir.const #cir.int<8> : !s64i
-// CIR:   %[[AGEP:.+]] = cir.ptr_stride %{{.+}}, %[[AOFF]]
+// CIR:   %[[AGEP:.+]] = cir.ptr_stride inbounds %{{.+}}, %[[AOFF]]
 // CIR:   %[[APTR:.+]] = cir.cast bitcast %[[AGEP]] : !cir.ptr<!u8i> -> !cir.ptr<!s64i>
 // CIR:   %[[AVAL:.+]] = cir.load align(8) %[[APTR]] : !cir.ptr<!s64i>, !s64i
 // CIR:   %{{.+}} = cir.call @_Z10takeHiWord6HiWord(%[[AVAL]])
 // LLVM: define dso_local noundef i64 @_Z12callerHiWordl(i64 noundef %{{[^,)]+}})
 // LLVM:   %[[RET:.+]] = call i64 @_Z10giveHiWordl(i64 noundef %{{.+}})
-// LLVM:   %[[RSLOT:.+]] = getelementptr{{( inbounds)?}} i8, ptr %{{.+}}, i64 8
+// LLVM:   %[[RSLOT:.+]] = getelementptr inbounds i8, ptr %{{.+}}, i64 8
 // LLVM:   store i64 %[[RET]], ptr %[[RSLOT]], align 8
-// LLVM:   %[[ASLOT:.+]] = getelementptr{{( inbounds)?}} i8, ptr %{{.+}}, i64 8
+// LLVM:   %[[ASLOT:.+]] = getelementptr inbounds i8, ptr %{{.+}}, i64 8
 // LLVM:   %[[AVAL:.+]] = load i64, ptr %[[ASLOT]], align 8
 // LLVM:   %{{.+}} = call noundef i64 @_Z10takeHiWord6HiWord(i64 %[[AVAL]])
 
@@ -508,12 +508,12 @@ long takeNuaHiWord(NuaHiWord v) { return v.hi; }
 // CIR:   %[[NSLOT:.+]] = cir.alloca "coerce"
 // CIR:   %[[NU8:.+]] = cir.cast bitcast %[[NSLOT]] : !cir.ptr<!rec_NuaHiWord> -> !cir.ptr<!u8i>
 // CIR:   %[[NOFF:.+]] = cir.const #cir.int<8> : !s64i
-// CIR:   %[[NGEP:.+]] = cir.ptr_stride %[[NU8]], %[[NOFF]]
+// CIR:   %[[NGEP:.+]] = cir.ptr_stride inbounds %[[NU8]], %[[NOFF]]
 // CIR:   %[[NHI:.+]] = cir.cast bitcast %[[NGEP]] : !cir.ptr<!u8i> -> !cir.ptr<!s64i>
 // CIR:   cir.store %arg0, %[[NHI]] : !s64i, !cir.ptr<!s64i>
 // LLVM: define dso_local noundef i64 @_Z13takeNuaHiWord9NuaHiWord(i64 %[[NARG:[^,)]+]])
 // LLVM:   %[[NSLOT:.+]] = alloca %struct.NuaHiWord, align 8
-// LLVM:   %[[NHI:.+]] = getelementptr{{( inbounds)?}} i8, ptr %[[NSLOT]], i64 8
+// LLVM:   %[[NHI:.+]] = getelementptr inbounds i8, ptr %[[NSLOT]], i64 8
 // LLVM:   store i64 %[[NARG]], ptr %[[NHI]], align 8
 
 // The shape libc++ builds std::expected out of.

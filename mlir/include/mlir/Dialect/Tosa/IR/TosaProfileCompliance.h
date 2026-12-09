@@ -115,13 +115,19 @@ public:
 
 private:
   TypeInfo convertTypeToInfo(Type type) {
+    // Treat the deprecated TOSA type as builtin mxi8 for compliance checks.
+    const auto getTypeID = [](Type type) {
+      if (isa<tosa::mxint8Type>(type))
+        return MXI8Type::getTypeID();
+      return type.getTypeID();
+    };
     if (auto blockScaledTy = dyn_cast<tosa::BlockScaledType>(type)) {
       Type valueTy = blockScaledTy.getValueType();
       Type scaleTy = blockScaledTy.getScaleType();
-      return {type.getTypeID(), tosa::getBitWidth(valueTy), valueTy.getTypeID(),
+      return {type.getTypeID(), tosa::getBitWidth(valueTy), getTypeID(valueTy),
               scaleTy.getTypeID(), blockScaledTy.getBlockShape()};
     }
-    return {type.getTypeID(), tosa::getBitWidth(type)};
+    return {getTypeID(type), tosa::getBitWidth(type)};
   }
 
   TypeInfo convertValueToInfo(Value value) {
@@ -166,13 +172,9 @@ public:
 
   // Verify if the operation is allowed to be executed in the given target
   // environment.
-  LogicalResult checkProfile(Operation *op, const tosa::TargetEnv &targetEnv);
-  LogicalResult checkExtension(Operation *op, const tosa::TargetEnv &targetEnv);
   LogicalResult checkInvalid(Operation *op);
-
-  template <typename T>
-  LogicalResult checkProfileOrExtension(Operation *op,
-                                        const tosa::TargetEnv &targetEnv);
+  LogicalResult checkCompliance(Operation *op,
+                                const tosa::TargetEnv &targetEnv);
 
   bool isSameTypeInfo(const TypeInfo &a, const TypeInfo &b) {
     return a.typeID == b.typeID && a.bitWidth == b.bitWidth &&
@@ -187,13 +189,6 @@ public:
   findMatchedEntries(Operation *op, ArrayRef<OpComplianceInfo<T>> compInfo);
 
   // Debug utilites.
-  template <typename T>
-  SmallVector<StringRef> stringifyProfile(ArrayRef<T> profiles);
-
-  template <typename T>
-  SmallVector<StringRef>
-  stringifyProfile(const SmallVector<ArrayRef<T>> &profileSet);
-
   static llvm::SmallString<32> stringifyTypeInfo(const TypeInfo &typeInfo);
 
 private:

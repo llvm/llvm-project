@@ -118,8 +118,6 @@ public:
   private:
     void CommonInitializer(SupportFileNSP support_file_nsp,
                            lldb::TargetSP target_sp);
-    void CommonInitializerImpl(SupportFileNSP support_file_nsp,
-                               lldb::TargetSP target_sp);
   };
 
   typedef std::shared_ptr<File> FileSP;

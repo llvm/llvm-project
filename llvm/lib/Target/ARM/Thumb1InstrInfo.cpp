@@ -35,10 +35,6 @@ MCInst Thumb1InstrInfo::getNop() const {
       .addReg(0);
 }
 
-unsigned Thumb1InstrInfo::getUnindexedOpcode(unsigned Opc) const {
-  return 0;
-}
-
 void Thumb1InstrInfo::copyPhysReg(MachineBasicBlock &MBB,
                                   MachineBasicBlock::iterator I,
                                   const DebugLoc &DL, Register DestReg,
@@ -183,7 +179,7 @@ void Thumb1InstrInfo::expandLoadStackGuard(
          "TLS stack protector not supported for Thumb1 targets");
 
   unsigned Instr;
-  if (!GV->isDSOLocal())
+  if (!MF.getTarget().shouldAssumeDSOLocal(GV))
     Instr = ARM::tLDRLIT_ga_pcrel;
   else if (ST.genExecuteOnly() && ST.hasV8MBaselineOps())
     Instr = ARM::t2MOVi32imm;

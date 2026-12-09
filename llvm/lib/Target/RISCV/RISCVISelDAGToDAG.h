@@ -162,6 +162,7 @@ public:
   bool selectVLOp(SDValue N, SDValue &VL);
 
   bool selectVSplat(SDValue N, SDValue &SplatVal);
+  bool selectVFSplat(SDValue N, SDValue &SplatVal);
   bool selectVSplatSimm5(SDValue N, SDValue &SplatVal);
   bool selectVSplatUimm(SDValue N, unsigned Bits, SDValue &SplatVal);
   template <unsigned Bits> bool selectVSplatUimmBits(SDValue N, SDValue &Val) {

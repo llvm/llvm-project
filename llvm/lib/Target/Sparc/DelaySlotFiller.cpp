@@ -15,6 +15,7 @@
 #include "SparcSubtarget.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
@@ -197,7 +198,12 @@ static bool tryCombineRestoreWithPrevInst(MachineBasicBlock &MBB,
          MBBI->getOperand(1).getReg() == SP::G0 &&
          MBBI->getOperand(2).getReg() == SP::G0);
 
-  MachineBasicBlock::iterator PrevInst = std::prev(MBBI);
+  // Debug instructions between the two must not prevent the combination, so
+  // that the code does not depend on the debug info.
+  MachineBasicBlock::iterator PrevInst =
+      skipDebugInstructionsBackward(std::prev(MBBI), MBB.begin());
+  if (PrevInst->isDebugInstr())
+    return false;
 
   // It cannot be combined with a bundled instruction.
   if (PrevInst->isBundledWithSucc())
@@ -205,21 +211,36 @@ static bool tryCombineRestoreWithPrevInst(MachineBasicBlock &MBB,
 
   const TargetInstrInfo *TII = Subtarget->getInstrInfo();
 
+  // The debug values between PrevInst and the restore that refer to the
+  // register PrevInst defines. The combined restore defines an output register
+  // of the caller's window instead, so they become invalid.
+  SmallVector<MachineInstr *, 2> DbgValues;
+  if (PrevInst->getNumOperands() && PrevInst->getOperand(0).isReg())
+    for (MachineInstr &MI : make_range(std::next(PrevInst), MBBI))
+      if (MI.isDebugValue() &&
+          MI.hasDebugOperandForReg(PrevInst->getOperand(0).getReg()))
+        DbgValues.push_back(&MI);
+
+  bool Combined = false;
   switch (PrevInst->getOpcode()) {
   default:
     break;
   case SP::ADDrr:
   case SP::ADDri:
-    return combineRestoreADD(MBB, MBBI, PrevInst, TII);
+    Combined = combineRestoreADD(MBB, MBBI, PrevInst, TII);
+    break;
   case SP::ORrr:
   case SP::ORri:
-    return combineRestoreOR(MBB, MBBI, PrevInst, TII);
+    Combined = combineRestoreOR(MBB, MBBI, PrevInst, TII);
+    break;
   case SP::SETHIi:
-    return combineRestoreSETHIi(MBBI, PrevInst, TII);
+    Combined = combineRestoreSETHIi(MBBI, PrevInst, TII);
     break;
   }
-  // It cannot combine with the previous instruction.
-  return false;
+  if (Combined)
+    for (MachineInstr *MI : DbgValues)
+      MI->setDebugValueUndef();
+  return Combined;
 }
 
 /// The restore before a tail call must run in its delay slot: `jmp %reg`
@@ -233,10 +254,8 @@ findRequiredDelayInstr(MachineBasicBlock &MBB,
   if ((Opc != SP::TAIL_CALL && Opc != SP::TAIL_CALLri) || slot == MBB.begin())
     return MBB.end();
 
-  MachineBasicBlock::iterator J = slot;
-  do {
-    --J;
-  } while (J->isMetaInstruction() && J != MBB.begin());
+  MachineBasicBlock::iterator J =
+      skipMetaInstructionsBackward(std::prev(slot), MBB.begin());
 
   if (J->getOpcode() == SP::RESTORErr || J->getOpcode() == SP::RESTOREri)
     return J;
@@ -364,12 +383,6 @@ static bool delayHasHazard(MachineBasicBlock::iterator candidate, bool &sawLoad,
       Opcode >=  SP::LDDArr && Opcode <= SP::LDrr)
     return true;
 
-  // Same as above for FDIV and FSQRT on some LEON processors.
-  if (Subtarget->fixAllFDIVSQRT()
-      &&
-      Opcode >=  SP::FDIVD && Opcode <= SP::FSQRTD)
-    return true;
-
   if (Subtarget->fixTN0009() && candidate->mayStore())
     return true;
 
@@ -405,8 +418,9 @@ findDelayInstr(MachineBasicBlock &MBB, MachineBasicBlock::iterator slot,
     return MBB.end();
 
   if (Opc == SP::RETL || Opc == SP::TAIL_CALL || Opc == SP::TAIL_CALLri) {
-    MachineBasicBlock::iterator J = slot;
-    --J;
+    // A debug instruction may sit between the restore and the return.
+    MachineBasicBlock::iterator J =
+        skipDebugInstructionsBackward(std::prev(slot), MBB.begin());
 
     if (J->getOpcode() == SP::RESTORErr || J->getOpcode() == SP::RESTOREri) {
       // change retl to ret.
@@ -450,6 +464,97 @@ findDelayInstr(MachineBasicBlock &MBB, MachineBasicBlock::iterator slot,
   return MBB.end();
 }
 
+static bool isWriteY(const MachineInstr &MI) {
+  return (MI.getOpcode() == SP::WRASRrr || MI.getOpcode() == SP::WRASRri) &&
+         MI.getOperand(0).getReg() == SP::Y;
+}
+
+/// On SPARC V8 a write to %y may take until the third instruction after it
+/// completes to take effect, so an instruction that reads %y within that
+/// window (MULScc, RDY, SDIV, SDIVcc, UDIV, UDIVcc) gets an undefined value.
+/// V9 removed the delay. As in GCC, make sure there are at least three
+/// instructions between a WRY and the next reader of %y. This runs after the
+/// delay slots are filled so that the instructions are counted in the order
+/// they execute, and a filled delay slot can no longer shrink the gap.
+static bool padWriteYHazards(MachineBasicBlock &MBB,
+                             const SparcSubtarget *Subtarget) {
+  if (Subtarget->isV9())
+    return false;
+
+  const SparcInstrInfo *TII = Subtarget->getInstrInfo();
+  const TargetRegisterInfo *TRI = Subtarget->getRegisterInfo();
+  bool Changed = false;
+  // Number of instructions since the last WRY, saturated at 3.
+  unsigned Since = 3;
+  for (auto I = MBB.instr_begin(), E = MBB.instr_end(); I != E; ++I) {
+    // The unimp after a call that returns a struct is skipped by the return.
+    if (I->isMetaInstruction() || I->getOpcode() == SP::UNIMP)
+      continue;
+
+    if (Since < 3 && I->readsRegister(SP::Y, TRI)) {
+      // Never insert inside a bundle, that is between an instruction and its
+      // delay slot. Padding before the bundle also counts the instruction
+      // that owns the delay slot.
+      auto Pos = I;
+      while (Pos->isBundledWithPred())
+        --Pos;
+      for (; Since < 3; ++Since)
+        BuildMI(MBB, Pos, I->getDebugLoc(), TII->get(SP::NOP));
+      Changed = true;
+    }
+
+    if (isWriteY(*I))
+      Since = 0;
+    else if (Since < 3)
+      ++Since;
+  }
+  return Changed;
+}
+
+// Whether MI is a floating-point instruction, for the V7 rule below. Inline
+// asm may contain one.
+static bool isFPInstr(const MachineInstr &MI) {
+  if (MI.isInlineAsm())
+    return true;
+  for (const MachineOperand &MO : MI.operands()) {
+    if (!MO.isReg() || !MO.getReg())
+      continue;
+    Register Reg = MO.getReg();
+    if (Reg == SP::FSR || SP::FPRegsRegClass.contains(Reg) ||
+        SP::DFPRegsRegClass.contains(Reg) ||
+        SP::QFPRegsRegClass.contains(Reg) || SP::FCCRegsRegClass.contains(Reg))
+      return true;
+  }
+  return false;
+}
+
+/// On SPARC V7 the instruction executed immediately before an FBfcc must not
+/// be a floating-point instruction (V8 only requires a non-floating-point
+/// instruction between an FCMP and an FBfcc, see below). This runs after the
+/// delay slots are filled, so that it sees the instructions in the order they
+/// run. As in GCC, a branch at the start of a block always gets a nop, since
+/// the block before it may end with a floating-point instruction.
+static bool padV7FPBranchHazards(MachineBasicBlock &MBB,
+                                 const SparcSubtarget *Subtarget) {
+  if (Subtarget->isV8())
+    return false;
+
+  const SparcInstrInfo *TII = Subtarget->getInstrInfo();
+  bool Changed = false;
+  const MachineInstr *Prev = nullptr;
+  for (auto I = MBB.instr_begin(), E = MBB.instr_end(); I != E; ++I) {
+    if (I->isMetaInstruction())
+      continue;
+    if ((I->getOpcode() == SP::FBCOND || I->getOpcode() == SP::FBCONDA) &&
+        (!Prev || isFPInstr(*Prev))) {
+      BuildMI(MBB, I, I->getDebugLoc(), TII->get(SP::NOP));
+      Changed = true;
+    }
+    Prev = &*I;
+  }
+  return Changed;
+}
+
 /// runOnMachineBasicBlock - Fill in delay slots for the given basic block.
 /// We assume there is only one delay slot per delayed instruction.
 ///
@@ -473,11 +578,11 @@ static bool runOnMachineBasicBlock(MachineBasicBlock &MBB) {
       continue;
     }
 
-    // TODO: If we ever want to support v7, this needs to be extended
-    // to cover all floating point operations.
+    // V7 also needs this, and more; see padV7FPBranchHazards.
     if (!Subtarget->isV9() &&
         (MI->getOpcode() == SP::FCMPS || MI->getOpcode() == SP::FCMPD ||
-         MI->getOpcode() == SP::FCMPQ)) {
+         MI->getOpcode() == SP::FCMPQ || MI->getOpcode() == SP::FCMPES ||
+         MI->getOpcode() == SP::FCMPED || MI->getOpcode() == SP::FCMPEQ)) {
       BuildMI(MBB, I, MI->getDebugLoc(), TII->get(SP::NOP));
       Changed = true;
       continue;
@@ -513,6 +618,8 @@ static bool runOnMachineBasicBlock(MachineBasicBlock &MBB) {
       MIBundleBuilder(MBB, MachineBasicBlock::iterator(MI), I);
     }
   }
+  Changed |= padWriteYHazards(MBB, Subtarget);
+  Changed |= padV7FPBranchHazards(MBB, Subtarget);
   return Changed;
 }
 

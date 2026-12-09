@@ -35,12 +35,6 @@ add_flang_nongtest_unittest(intrinsics
   FortranParser
 )
 
-add_flang_nongtest_unittest(logical
-  NonGTestTesting
-  FortranEvaluate
-  FortranSemantics
-)
-
 add_flang_unittest(FlangEvaluateTests
   PARTIAL_SOURCES_INTENDED
   CharacterValueTest.cpp
@@ -73,6 +67,13 @@ add_flang_nongtest_unittest(real
 llvm_update_compile_flags(real.test)
 
 add_flang_nongtest_unittest(folding
+  FortranSupport
+  NonGTestTesting
+  FortranEvaluate
+  FortranSemantics
+)
+
+add_flang_nongtest_unittest(splat
   FortranSupport
   NonGTestTesting
   FortranEvaluate
