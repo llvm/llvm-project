@@ -2259,14 +2259,6 @@ functions:
     arguments:
       - type: double
       - type: double
-  - name: pownbf16
-    standards:
-      - stdc
-    return_type: bfloat16
-    arguments:
-      - type: bfloat16
-      - type: intmax_t
-    guard: LIBC_TYPES_HAS_BFLOAT16
   - name: powf
     standards:
       - stdc

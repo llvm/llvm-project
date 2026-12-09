@@ -1,4 +1,4 @@
-//===-- Implementation header for pownbf16 ------------------------*- C++ -*-===//
+//===-- Implementation header for pownbf16 ------------------------*-C++-*-===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -21,6 +21,7 @@
 #include "src/__support/FPUtil/cast.h"
 #include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/FPUtil/nearest_integer.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
 
@@ -29,7 +30,7 @@ namespace LIBC_NAMESPACE_DECL {
 namespace math {
 
 namespace pownbf16_impl {
-LIBC_INLINE constexpr double exp2_range_reduced(double x) {
+LIBC_INLINE double exp2_range_reduced(double x) {
   // k = round(x * 32)  => (hi + mid) * 2^5
   double kf = fputil::nearest_integer(x * 32.0);
   int k = static_cast<int>(kf);
@@ -90,15 +91,15 @@ LIBC_INLINE bfloat16 pownbf16(bfloat16 x, intmax_t n) {
 
   ///////// BEGIN - Check exceptional cases ////////////////////////////////////
 
-// pown(x, 0) = 1 for all x, including signaling NaN.
-if (LIBC_UNLIKELY(n == 0))
-  return FPBits::one().get_val();
+  // pown(x, 0) = 1 for all x, including signaling NaN.
+  if (LIBC_UNLIKELY(n == 0))
+    return FPBits::one().get_val();
 
-// pown(sNaN, n) = qNaN + FE_INVALID for n != 0.
-if (LIBC_UNLIKELY(xbits.is_signaling_nan())) {
-  fputil::raise_except_if_required(FE_INVALID);
-  return FPBits::quiet_nan().get_val();
-}
+  // pown(sNaN, n) = qNaN + FE_INVALID for n != 0.
+  if (LIBC_UNLIKELY(xbits.is_signaling_nan())) {
+    fputil::raise_except_if_required(FE_INVALID);
+    return FPBits::quiet_nan().get_val();
+  }
 
   if (LIBC_UNLIKELY(x_a == FPBits::one().uintval() || xbits.is_nan() ||
                     x_a == 0U || x_a >= FPBits::inf().uintval() ||
@@ -203,8 +204,7 @@ if (LIBC_UNLIKELY(xbits.is_signaling_nan())) {
   if (LIBC_UNLIKELY(z > 128.0)) // |x^n| >= 2^128 -> overflow
     return fputil::cast<bfloat16>(result_sign ? -0x1.0p130 : 0x1.0p130);
   if (LIBC_UNLIKELY(z < -135.0)) // |x^n| < 2^-135 -> underflow
-    return fputil::cast<bfloat16>(result_sign ? -0x1.0p-140
-                                                      : 0x1.0p-140);
+    return fputil::cast<bfloat16>(result_sign ? -0x1.0p-140 : 0x1.0p-140);
 
   double result_d = exp2_range_reduced(z);
   return fputil::cast<bfloat16>(result_sign ? -result_d : result_d);
