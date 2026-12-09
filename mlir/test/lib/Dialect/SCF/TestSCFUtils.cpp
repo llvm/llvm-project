@@ -17,11 +17,13 @@
 #include "mlir/Dialect/SCF/Transforms/Patterns.h"
 #include "mlir/Dialect/SCF/Utils/Utils.h"
 #include "mlir/IR/Builders.h"
+#include "mlir/IR/IRMapping.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Pass/Pass.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
 #include <limits>
+#include <type_traits>
 
 using namespace mlir;
 
@@ -83,6 +85,111 @@ struct TestSCFForUtilsPass
           signalPassFailure();
       });
     }
+  }
+};
+
+// Construct a target that cannot be expressed in textual SSA scope.
+struct TestSCFLoopTargetVerifierPass
+    : public PassWrapper<TestSCFLoopTargetVerifierPass,
+                         OperationPass<func::FuncOp>> {
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(TestSCFLoopTargetVerifierPass)
+
+  StringRef getArgument() const final {
+    return "test-scf-loop-target-verifier";
+  }
+  StringRef getDescription() const final {
+    return "Retarget a break to a sibling loop to exercise ancestry "
+           "verification";
+  }
+
+  void runOnOperation() override {
+    SmallVector<scf::LoopOp> loops;
+    getOperation().walk([&](scf::LoopOp loop) { loops.push_back(loop); });
+    assert(loops.size() == 2 && "expected two sibling loops");
+    auto terminator = cast<scf::BreakOp>(loops[1].getBody()->getTerminator());
+    terminator.getTargetTokenMutable().set(loops[0].getControlToken());
+  }
+};
+
+// Exercise result type inference while the callback-built regions are detached.
+struct TestSCFIfCallbackBuilderPass
+    : public PassWrapper<TestSCFIfCallbackBuilderPass,
+                         OperationPass<func::FuncOp>> {
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(TestSCFIfCallbackBuilderPass)
+
+  StringRef getArgument() const final { return "test-scf-if-callback-builder"; }
+  StringRef getDescription() const final {
+    return "Rebuild scf.if operations using the callback builder";
+  }
+
+  void runOnOperation() override {
+    getOperation().walk([&](scf::IfOp op) {
+      IRRewriter rewriter(op);
+      IRMapping mapping;
+      auto thenBuilder = [&](OpBuilder &b, Location) {
+        for (Operation &nested : *op.thenBlock())
+          b.clone(nested, mapping);
+      };
+      auto elseBuilder = [&](OpBuilder &b, Location) {
+        for (Operation &nested : *op.elseBlock())
+          b.clone(nested, mapping);
+      };
+      function_ref<void(OpBuilder &, Location)> elseCallback = nullptr;
+      if (!op.getElseRegion().empty())
+        elseCallback = elseBuilder;
+      auto replacement = scf::IfOp::create(
+          rewriter, op.getLoc(), op.getCondition(), thenBuilder, elseCallback);
+      replacement->setDiscardableAttr("test.rebuilt", rewriter.getUnitAttr());
+      rewriter.replaceOp(op, replacement.getResults());
+    });
+  }
+};
+
+// Public aliases must keep naming operation classes when acceptance is widened.
+static_assert(std::is_same_v<scf::IfOp::ImplicitTerminatorOpT, scf::YieldOp>);
+static_assert(OpTrait::hasSingleBlockImplicitTerminator<scf::IfOp>::value);
+static_assert(!OpTrait::hasSingleBlockImplicitTerminator<scf::LoopOp>::value);
+
+struct TestSCFUnterminatedPrinterPass
+    : public PassWrapper<TestSCFUnterminatedPrinterPass,
+                         OperationPass<func::FuncOp>> {
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(TestSCFUnterminatedPrinterPass)
+
+  StringRef getArgument() const final {
+    return "test-scf-unterminated-printer";
+  }
+  StringRef getDescription() const final {
+    return "Print partially constructed SCF operations";
+  }
+
+  void getDependentDialects(DialectRegistry &registry) const override {
+    registry.insert<arith::ArithDialect, scf::SCFDialect>();
+  }
+
+  void runOnOperation() override {
+    auto func = getOperation();
+    OpBuilder builder(&func.getBody().front(), func.getBody().front().begin());
+    auto ifOp = scf::IfOp::create(builder, func.getLoc(), TypeRange{},
+                                  func.getArgument(0), /*addThenBlock=*/true,
+                                  /*addElseBlock=*/true);
+    // Bypass the generic printer's fallback for unverified operations to
+    // exercise the custom printers directly on empty and unterminated blocks.
+    ifOp->print(llvm::outs(), OpPrintingFlags().assumeVerified());
+    llvm::outs() << "\n";
+    builder.setInsertionPointToEnd(ifOp.thenBlock());
+    arith::ConstantIntOp::create(builder, func.getLoc(), 0, 32);
+    ifOp->print(llvm::outs(), OpPrintingFlags().assumeVerified());
+    llvm::outs() << "\n";
+    ifOp.erase();
+    builder.setInsertionPointToStart(&func.getBody().front());
+    OperationState state(func.getLoc(), scf::LoopOp::getOperationName());
+    Region *body = state.addRegion();
+    body->push_back(new Block());
+    body->addArgument(builder.getType<TokenType>(), func.getLoc());
+    Operation *loop = builder.create(state);
+    loop->print(llvm::outs(), OpPrintingFlags().assumeVerified());
+    llvm::outs() << "\n";
+    loop->erase();
   }
 };
 
@@ -337,6 +444,9 @@ namespace test {
 void registerTestSCFUtilsPass() {
   PassRegistration<TestSCFForUtilsPass>();
   PassRegistration<TestSCFIfUtilsPass>();
+  PassRegistration<TestSCFIfCallbackBuilderPass>();
+  PassRegistration<TestSCFUnterminatedPrinterPass>();
+  PassRegistration<TestSCFLoopTargetVerifierPass>();
   PassRegistration<TestSCFPipeliningPass>();
   PassRegistration<TestSplitForOpAtPointPass>();
 }

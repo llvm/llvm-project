@@ -57,6 +57,28 @@ func.func @constant_depth_selects_outer(%outer_init: i32, %inner_init: f32) {
 
 // -----
 
+// PRINT-LABEL: func.func @through_scf_if(
+// PRINT-SAME: %{{.*}}: i1, %[[DEPTH:.*]]: index
+func.func @through_scf_if(%cond: i1, %depth: index) {
+  %c1 = arith.constant 1 : index
+  // BRANCH-LABEL: Found RegionBranchOpInterface operation: test.breakable_loop {{.*}} loc("loop")
+  // BRANCH:  - Successor is region #0
+  // BRANCH:  - Found 2 predecessor(s)
+  // BRANCH:  - Predecessor is test.dynamic_break {{.*}} loc("if_break")
+  // BRANCH:  - Predecessor is test.dynamic_continue {{.*}} loc("after_if")
+  test.breakable_loop {
+    // PRINT: scf.if
+    scf.if %cond {
+      // PRINT: test.dynamic_break %[[DEPTH]]
+      test.dynamic_break %depth loc("if_break")
+    } loc("if")
+    test.dynamic_continue %c1 loc("after_if")
+  } loc("loop")
+  return
+}
+
+// -----
+
 // A dynamic depth can target either the immediately enclosing loop or an outer
 // compatible loop. The inner loop sees the dynamic break as a direct
 // predecessor, and the outer loop sees both the propagated dynamic break and
@@ -104,4 +126,21 @@ func.func @dynamic_continue_filters_incompatible_outer(%depth: index, %i: i32,
     test.dynamic_continue %c1 %outer : i32 loc("filtered_outer_continue")
   } loc("filtered_outer")
   return
+}
+
+// -----
+
+// PRINT-LABEL: func.func @propagated_successor_owner(
+// BRANCH: Found RegionBranchOpInterface operation: {{.*}}scf.loop
+// BRANCH: Terminator scf.break successor owner: scf.loop inputs: 1
+// BRANCH: Found RegionBranchOpInterface operation: scf.if
+// BRANCH: Terminator scf.break successor owner: scf.loop inputs: 1
+func.func @propagated_successor_owner(%cond: i1, %value: i32) -> i32 {
+  %result = scf.loop token(%loop) -> i32 {
+    scf.if %cond {
+      scf.break [%loop] %value : i32
+    }
+    scf.continue [%loop]
+  }
+  return %result : i32
 }
