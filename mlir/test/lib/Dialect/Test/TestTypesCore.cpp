@@ -461,9 +461,9 @@ TestTypeOpAsmTypeInterfaceType::getAlias(::llvm::raw_ostream &os) const {
 
 /// The allocation id of a test memref is the test memref cast to `index`.
 ::mlir::FailureOr<::mlir::Value>
-TestMemrefType::genAllocationId(::mlir::OpBuilder &builder,
-                                ::mlir::Location loc,
-                                ::mlir::Value buffer) const {
+TestMemrefType::getAllocationIdentity(::mlir::OpBuilder &builder,
+                                      ::mlir::Location loc,
+                                      ::mlir::Value buffer) const {
   return UnrealizedConversionCastOp::create(builder, loc,
                                             builder.getIndexType(), buffer)
       .getResult(0);

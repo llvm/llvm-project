@@ -36,8 +36,8 @@ namespace {
 /// `AllocationOpInterface::buildDealloc` builds, potentially guarded by scf if
 /// operations.
 /// Additionally, the allocation ids that each buffer's
-/// `BufferLikeType::genAllocationId` builds and arith operations are inserted
-/// to compute the guard conditions. We distinguish multiple cases
+/// `BufferLikeType::getAllocationIdentity` builds and arith operations are
+/// inserted to compute the guard conditions. We distinguish multiple cases
 /// to provide an overall more efficient lowering. In the general case, a helper
 /// func is created to avoid quadratic code size explosion (relative to the
 /// number of operands of the dealloc operation). For examples of each case,
@@ -365,13 +365,14 @@ class DeallocOpConversion
     return success();
   }
 
-  /// Builds the allocation id of `buffer` with the `genAllocationId` of its
-  /// type. Fails with an error on `op` if that builds none.
+  /// Builds the allocation id of `buffer` with the `getAllocationIdentity` of
+  /// its type. Fails with an error on `op` if that builds none.
   static FailureOr<Value> buildAllocationId(OpBuilder &builder,
                                             bufferization::DeallocOp op,
                                             Value buffer) {
-    FailureOr<Value> id = cast<bufferization::BufferLikeType>(buffer.getType())
-                              .genAllocationId(builder, op.getLoc(), buffer);
+    FailureOr<Value> id =
+        cast<bufferization::BufferLikeType>(buffer.getType())
+            .getAllocationIdentity(builder, op.getLoc(), buffer);
     if (failed(id))
       op->emitError("the buffer type builds no allocation id of a value of "
                     "type ")
@@ -504,7 +505,7 @@ struct LowerDeallocationsPass
                            scf::SCFDialect, func::FuncDialect>();
     target.addIllegalOp<bufferization::DeallocOp>();
     // The allocation operation's `buildDealloc` and a buffer type's
-    // `genAllocationId` may build an operation of any dialect.
+    // `getAllocationIdentity` may build an operation of any dialect.
     target.markUnknownOpDynamicallyLegal([](Operation *) { return true; });
 
     if (failed(applyPartialConversion(getOperation(), target,

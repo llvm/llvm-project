@@ -483,7 +483,7 @@ def TestTensorType : Test_Type<"TestTensor",
 
 def TestMemrefType : Test_Type<"TestMemref",
     [DeclareTypeInterfaceMethods<Bufferization_BufferLikeTypeInterface,
-        ["genAllocationId"]>,
+        ["getAllocationIdentity"]>,
      ShapedTypeInterface]> {
   let mnemonic = "test_memref";
   let parameters = (ins

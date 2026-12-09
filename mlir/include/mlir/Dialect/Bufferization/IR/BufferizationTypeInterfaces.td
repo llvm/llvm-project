@@ -67,13 +67,13 @@ def Bufferization_BufferLikeTypeInterface
   let methods = [
     InterfaceMethod<[{
         Builds an `index` identifying the allocation that `buffer`, a value of
-        this type, belongs to: the values built for two buffers, of this type
-        or of any other buffer type, are equal if and only if both belong to
-        the same allocation. Fails if this type builds no such value, which
-        is the default.
+        this type, belongs to. For two buffers that are allocated at the same
+        time, of this type or of any other buffer type, the values built are
+        equal if and only if both belong to the same allocation. Fails if this
+        type builds no such value, which is the default.
       }],
       /*retTy=*/"::mlir::FailureOr<::mlir::Value>",
-      /*methodName=*/"genAllocationId",
+      /*methodName=*/"getAllocationIdentity",
       /*args=*/(ins "::mlir::OpBuilder &":$builder, "::mlir::Location":$loc,
                     "::mlir::Value":$buffer),
       /*methodBody=*/"",
