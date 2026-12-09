@@ -81,8 +81,8 @@ program main
   yy(l_a2:, l_a2:) => xx
 
   ! Bounds remapping with rank-1 integer arrays is a separate form,
-  ! ( lower-bounds-expr : upper-bounds-expr ), and is not rewritten
-  !ERROR: Must be a scalar value, but is a rank-1 array
-  !ERROR: Must be a scalar value, but is a rank-1 array
+  ! ( lower-bounds-expr : upper-bounds-expr ), and is rewritten to a
+  ! BoundsRemappingBoundsSpec instead
+  !ERROR: not yet implemented: rank-1 integer array bounds remapping in pointer assignment
   yy(l_a2:l_a2 + 2) => x
 end program
