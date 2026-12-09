@@ -4731,16 +4731,15 @@ def CIR_OptionalPriorityAttr : OptionalAttr<
   >
 >;
 
-// The enumeration cases are ordered to match `llvm::CallingConv`. The values
-// are CIR-specific and are not in sync with `llvm::CallingConv` or
-// `clang::CallingConv`.
+// Keep these values in sync with llvm::CallingConv in llvm/IR/CallingConv.h.
 def CIR_CallingConv : CIR_I32Enum<"CallingConv", "calling convention", [
   I32EnumCase<"C", 0, "c">,
-  I32EnumCase<"PTXKernel", 1, "ptx_kernel">,
-  I32EnumCase<"SpirFunction", 2, "spir_function">,
-  I32EnumCase<"SpirKernel", 3, "spir_kernel">,
-  I32EnumCase<"AMDGPUKernel", 4, "amdgpu_kernel">,
-  I32EnumCase<"AArch64VectorCall", 5, "aarch64_vector_pcs">,
+  I32EnumCase<"PreserveNone", 21, "preserve_none">,
+  I32EnumCase<"PTXKernel", 71, "ptx_kernel">,
+  I32EnumCase<"SpirFunction", 75, "spir_function">,
+  I32EnumCase<"SpirKernel", 76, "spir_kernel">,
+  I32EnumCase<"AMDGPUKernel", 91, "amdgpu_kernel">,
+  I32EnumCase<"AArch64VectorCall", 97, "aarch64_vector_pcs">,
 ]>;
 
 def CIR_CallingConvAttr : CIR_EnumAttr<CIR_CallingConv, "calling_conv">;

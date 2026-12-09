@@ -305,6 +305,8 @@ static mlir::LLVM::CConv convertCallingConv(cir::CallingConv callingConv) {
   switch (callingConv) {
   case CIR::C:
     return LLVM::C;
+  case CIR::PreserveNone:
+    return LLVM::PreserveNone;
   case CIR::SpirKernel:
     return LLVM::SPIR_KERNEL;
   case CIR::SpirFunction:
