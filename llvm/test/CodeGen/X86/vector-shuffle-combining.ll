@@ -2901,6 +2901,33 @@ define <4 x i32> @PR41545(<4 x i32> %a0, <16 x i8> %a1) {
   ret <4 x i32> %15
 }
 
+define <8 x float> @PR244568(ptr %p) {
+; SSE2-LABEL: PR244568:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    movss {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; SSE2-NEXT:    retq
+;
+; SSSE3-LABEL: PR244568:
+; SSSE3:       # %bb.0:
+; SSSE3-NEXT:    movss {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; SSSE3-NEXT:    retq
+;
+; SSE41-LABEL: PR244568:
+; SSE41:       # %bb.0:
+; SSE41-NEXT:    xorps %xmm1, %xmm1
+; SSE41-NEXT:    blendps {{.*#+}} xmm1 = mem[0,1],xmm1[2],mem[3]
+; SSE41-NEXT:    retq
+;
+; AVX-LABEL: PR244568:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vxorps %xmm0, %xmm0, %xmm0
+; AVX-NEXT:    vblendps {{.*#+}} ymm0 = mem[0,1,2,3,4,5],ymm0[6,7]
+; AVX-NEXT:    retq
+  %v = load <8 x float>, ptr %p
+  %r = shufflevector <8 x float> %v, <8 x float> <float poison, float poison, float poison, float poison, float poison, float poison, float poison, float 0.0>, <8 x i32> <i32 poison, i32 poison, i32 poison, i32 poison, i32 4, i32 poison, i32 15, i32 poison>
+  ret <8 x float> %r
+}
+
 define <8 x i16> @shuffle_extract_insert(<8 x i16> %a) {
 ; SSE-LABEL: shuffle_extract_insert:
 ; SSE:       # %bb.0:
@@ -3779,9 +3806,9 @@ define void @autogen_SD25931() {
 ; CHECK-LABEL: autogen_SD25931:
 ; CHECK:       # %bb.0: # %BB
 ; CHECK-NEXT:    .p2align 4
-; CHECK-NEXT:  .LBB145_1: # %CF242
+; CHECK-NEXT:  .LBB146_1: # %CF242
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    jmp .LBB145_1
+; CHECK-NEXT:    jmp .LBB146_1
 BB:
   %Cmp16 = icmp uge <2 x i1> zeroinitializer, zeroinitializer
   %Shuff19 = shufflevector <2 x i1> zeroinitializer, <2 x i1> %Cmp16, <2 x i32> <i32 3, i32 1>
@@ -3829,4 +3856,224 @@ define <8 x i32> @PR215111(i256 %a0) {
   %bc = bitcast i256 %a0 to <8 x i32>
   %shuf = shufflevector <8 x i32> %bc, <8 x i32> zeroinitializer, <8 x i32> <i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 3, i32 poison>
   ret <8 x i32> %shuf
+}
+
+define <2 x i64> @vzext_movl_xor_shl_v2i64(ptr %p) {
+; SSE-LABEL: vzext_movl_xor_shl_v2i64:
+; SSE:       # %bb.0:
+; SSE-NEXT:    movdqa (%rdi), %xmm1
+; SSE-NEXT:    psrldq {{.*#+}} xmm1 = xmm1[8,9,10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero
+; SSE-NEXT:    movdqa %xmm1, %xmm0
+; SSE-NEXT:    psllq $7, %xmm0
+; SSE-NEXT:    pxor %xmm1, %xmm0
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: vzext_movl_xor_shl_v2i64:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vmovdqa (%rdi), %xmm0
+; AVX-NEXT:    vpsrldq {{.*#+}} xmm0 = xmm0[8,9,10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero
+; AVX-NEXT:    vpsllq $7, %xmm0, %xmm1
+; AVX-NEXT:    vpxor %xmm0, %xmm1, %xmm0
+; AVX-NEXT:    retq
+  %v = load <16 x i8>, ptr %p, align 16
+  %hi = shufflevector <16 x i8> %v, <16 x i8> zeroinitializer, <16 x i32> <i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15, i32 16, i32 17, i32 18, i32 19, i32 20, i32 21, i32 22, i32 23>
+  %c = bitcast <16 x i8> %hi to <2 x i64>
+  %s = shl <2 x i64> %c, <i64 7, i64 7>
+  %x = xor <2 x i64> %s, %c
+  %r = and <2 x i64> %x, <i64 -1, i64 0>
+  ret <2 x i64> %r
+}
+
+define <2 x i64> @vzext_movl_xor_srl_v2i64(ptr %p) {
+; SSE-LABEL: vzext_movl_xor_srl_v2i64:
+; SSE:       # %bb.0:
+; SSE-NEXT:    movdqa (%rdi), %xmm1
+; SSE-NEXT:    psrldq {{.*#+}} xmm1 = xmm1[8,9,10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero
+; SSE-NEXT:    movdqa %xmm1, %xmm0
+; SSE-NEXT:    psrlq $7, %xmm0
+; SSE-NEXT:    pxor %xmm1, %xmm0
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: vzext_movl_xor_srl_v2i64:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vmovdqa (%rdi), %xmm0
+; AVX-NEXT:    vpsrldq {{.*#+}} xmm0 = xmm0[8,9,10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero
+; AVX-NEXT:    vpsrlq $7, %xmm0, %xmm1
+; AVX-NEXT:    vpxor %xmm0, %xmm1, %xmm0
+; AVX-NEXT:    retq
+  %v = load <16 x i8>, ptr %p, align 16
+  %hi = shufflevector <16 x i8> %v, <16 x i8> zeroinitializer, <16 x i32> <i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15, i32 16, i32 17, i32 18, i32 19, i32 20, i32 21, i32 22, i32 23>
+  %c = bitcast <16 x i8> %hi to <2 x i64>
+  %s = lshr <2 x i64> %c, <i64 7, i64 7>
+  %x = xor <2 x i64> %s, %c
+  %r = and <2 x i64> %x, <i64 -1, i64 0>
+  ret <2 x i64> %r
+}
+
+define <4 x float> @vzext_movl_fabs_fptrunc_v2f64(<2 x double> %x) {
+; SSE-LABEL: vzext_movl_fabs_fptrunc_v2f64:
+; SSE:       # %bb.0:
+; SSE-NEXT:    cvtpd2ps %xmm0, %xmm0
+; SSE-NEXT:    andpd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SSE-NEXT:    retq
+;
+; AVX1-LABEL: vzext_movl_fabs_fptrunc_v2f64:
+; AVX1:       # %bb.0:
+; AVX1-NEXT:    vcvtpd2ps %xmm0, %xmm0
+; AVX1-NEXT:    vandpd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
+; AVX1-NEXT:    retq
+;
+; AVX2-LABEL: vzext_movl_fabs_fptrunc_v2f64:
+; AVX2:       # %bb.0:
+; AVX2-NEXT:    vcvtpd2ps %xmm0, %xmm0
+; AVX2-NEXT:    vbroadcastss {{.*#+}} xmm1 = [NaN,NaN,NaN,NaN]
+; AVX2-NEXT:    vandpd %xmm1, %xmm0, %xmm0
+; AVX2-NEXT:    retq
+  %c = fptrunc <2 x double> %x to <2 x float>
+  %a = call <2 x float> @llvm.fabs.v2f32(<2 x float> %c)
+  %w = shufflevector <2 x float> %a, <2 x float> zeroinitializer, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+  ret <4 x float> %w
+}
+
+define <4 x i32> @vzext_movl_pcmpgt_fptosi_v2f64(<2 x double> %a, <2 x double> %b) {
+; SSE-LABEL: vzext_movl_pcmpgt_fptosi_v2f64:
+; SSE:       # %bb.0:
+; SSE-NEXT:    cvttpd2dq %xmm0, %xmm0
+; SSE-NEXT:    cvttpd2dq %xmm1, %xmm1
+; SSE-NEXT:    pcmpgtd %xmm1, %xmm0
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: vzext_movl_pcmpgt_fptosi_v2f64:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vcvttpd2dq %xmm0, %xmm0
+; AVX-NEXT:    vcvttpd2dq %xmm1, %xmm1
+; AVX-NEXT:    vpcmpgtd %xmm1, %xmm0, %xmm0
+; AVX-NEXT:    retq
+  %ca = fptosi <2 x double> %a to <2 x i32>
+  %cb = fptosi <2 x double> %b to <2 x i32>
+  %c = icmp sgt <2 x i32> %ca, %cb
+  %e = sext <2 x i1> %c to <2 x i32>
+  %w = shufflevector <2 x i32> %e, <2 x i32> zeroinitializer, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+  ret <4 x i32> %w
+}
+
+define <4 x i32> @vzext_movl_pcmpne_fptosi_v2f64(<2 x double> %a, <2 x double> %b) {
+; SSE-LABEL: vzext_movl_pcmpne_fptosi_v2f64:
+; SSE:       # %bb.0:
+; SSE-NEXT:    cvttpd2dq %xmm0, %xmm0
+; SSE-NEXT:    cvttpd2dq %xmm1, %xmm1
+; SSE-NEXT:    pcmpeqd %xmm0, %xmm1
+; SSE-NEXT:    pcmpeqd %xmm0, %xmm0
+; SSE-NEXT:    pxor %xmm1, %xmm0
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: vzext_movl_pcmpne_fptosi_v2f64:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vcvttpd2dq %xmm0, %xmm0
+; AVX-NEXT:    vcvttpd2dq %xmm1, %xmm1
+; AVX-NEXT:    vpcmpeqd %xmm1, %xmm0, %xmm0
+; AVX-NEXT:    vpcmpeqd %xmm1, %xmm1, %xmm1
+; AVX-NEXT:    vpxor %xmm1, %xmm0, %xmm0
+; AVX-NEXT:    retq
+  %ca = fptosi <2 x double> %a to <2 x i32>
+  %cb = fptosi <2 x double> %b to <2 x i32>
+  %c = icmp ne <2 x i32> %ca, %cb
+  %e = sext <2 x i1> %c to <2 x i32>
+  %w = shufflevector <2 x i32> %e, <2 x i32> zeroinitializer, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+  ret <4 x i32> %w
+}
+
+define <4 x i32> @vzext_movl_and_fptosi_v2f64(<2 x double> %x) {
+; SSE-LABEL: vzext_movl_and_fptosi_v2f64:
+; SSE:       # %bb.0:
+; SSE-NEXT:    cvttpd2dq %xmm0, %xmm0
+; SSE-NEXT:    andpd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: vzext_movl_and_fptosi_v2f64:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vcvttpd2dq %xmm0, %xmm0
+; AVX-NEXT:    vandpd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
+; AVX-NEXT:    retq
+  %c = fptosi <2 x double> %x to <2 x i32>
+  %a = and <2 x i32> %c, <i32 255, i32 15>
+  %w = shufflevector <2 x i32> %a, <2 x i32> zeroinitializer, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+  ret <4 x i32> %w
+}
+
+define <2 x i64> @vzext_movl_load_i32(ptr %p) {
+; SSE-LABEL: vzext_movl_load_i32:
+; SSE:       # %bb.0:
+; SSE-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: vzext_movl_load_i32:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vmovss {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; AVX-NEXT:    retq
+  %x = load i32, ptr %p
+  %v = insertelement <4 x i32> zeroinitializer, i32 %x, i32 0
+  %b = bitcast <4 x i32> %v to <2 x i64>
+  %r = shufflevector <2 x i64> %b, <2 x i64> zeroinitializer, <2 x i32> <i32 0, i32 2>
+  ret <2 x i64> %r
+}
+
+define <4 x i32> @vzext_movl_add_load_i32(ptr %p, ptr %q) {
+; SSE-LABEL: vzext_movl_add_load_i32:
+; SSE:       # %bb.0:
+; SSE-NEXT:    movd {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; SSE-NEXT:    movd {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; SSE-NEXT:    paddd %xmm1, %xmm0
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: vzext_movl_add_load_i32:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vmovd {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; AVX-NEXT:    vmovd {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; AVX-NEXT:    vpaddd %xmm1, %xmm0, %xmm0
+; AVX-NEXT:    retq
+  %x = load i32, ptr %p
+  %y = load i32, ptr %q
+  %a = insertelement <4 x i32> zeroinitializer, i32 %x, i64 0
+  %b = insertelement <4 x i32> zeroinitializer, i32 %y, i64 0
+  %c = add <4 x i32> %a, %b
+  %s = shufflevector <4 x i32> %c, <4 x i32> zeroinitializer, <4 x i32> <i32 0, i32 4, i32 4, i32 4>
+  ret <4 x i32> %s
+}
+
+define <2 x i64> @vzext_movl_pmuludq(<2 x i64> %x, <2 x i64> %y) {
+; SSE2-LABEL: vzext_movl_pmuludq:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    xorps %xmm2, %xmm2
+; SSE2-NEXT:    unpcklps {{.*#+}} xmm1 = xmm1[0],xmm2[0],xmm1[1],xmm2[1]
+; SSE2-NEXT:    movss {{.*#+}} xmm2 = xmm0[0],xmm2[1,2,3]
+; SSE2-NEXT:    pmuludq %xmm1, %xmm2
+; SSE2-NEXT:    movdqa %xmm2, %xmm0
+; SSE2-NEXT:    retq
+;
+; SSSE3-LABEL: vzext_movl_pmuludq:
+; SSSE3:       # %bb.0:
+; SSSE3-NEXT:    xorps %xmm2, %xmm2
+; SSSE3-NEXT:    unpcklps {{.*#+}} xmm1 = xmm1[0],xmm2[0],xmm1[1],xmm2[1]
+; SSSE3-NEXT:    movss {{.*#+}} xmm2 = xmm0[0],xmm2[1,2,3]
+; SSSE3-NEXT:    pmuludq %xmm1, %xmm2
+; SSSE3-NEXT:    movdqa %xmm2, %xmm0
+; SSSE3-NEXT:    retq
+;
+; SSE41-LABEL: vzext_movl_pmuludq:
+; SSE41:       # %bb.0:
+; SSE41-NEXT:    pmuludq %xmm1, %xmm0
+; SSE41-NEXT:    movq {{.*#+}} xmm0 = xmm0[0],zero
+; SSE41-NEXT:    retq
+;
+; AVX-LABEL: vzext_movl_pmuludq:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vpmuludq %xmm1, %xmm0, %xmm0
+; AVX-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
+; AVX-NEXT:    retq
+  %m = and <2 x i64> %x, <i64 4294967295, i64 0>
+  %n = and <2 x i64> %y, splat (i64 4294967295)
+  %a = mul <2 x i64> %m, %n
+  %s = shufflevector <2 x i64> %a, <2 x i64> zeroinitializer, <2 x i32> <i32 0, i32 2>
+  ret <2 x i64> %s
 }

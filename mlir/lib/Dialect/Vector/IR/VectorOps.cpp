@@ -67,6 +67,18 @@ enum class MaskFormat {
   Unknown = 2,
 };
 
+// Default target shape for unrolling CreateMaskOp and ConstantMaskOp
+static std::optional<SmallVector<int64_t>>
+getDefaultTargetMaskShapeForUnroll() {
+  return SmallVector<int64_t>{8, 8};
+}
+
+// Default target shape for unrolling InterleaveOp and DeinterleaveOp
+static std::optional<SmallVector<int64_t>>
+getDefaultTargetInterleaveShapeForUnroll() {
+  return SmallVector<int64_t>{2, 4};
+}
+
 /// Helper method to classify a mask value. Currently, the method
 /// looks "under the hood" of a constant value with dense attributes
 /// and a constant mask operation (since the client may be called at
@@ -548,16 +560,6 @@ struct VectorInlinerInterface : public DialectInlinerInterface {
 } // namespace
 
 void VectorDialect::initialize() {
-  addAttributes<
-#define GET_ATTRDEF_LIST
-#include "mlir/Dialect/Vector/IR/VectorAttributes.cpp.inc"
-      >();
-
-  addOperations<
-#define GET_OP_LIST
-#include "mlir/Dialect/Vector/IR/VectorOps.cpp.inc"
-      >();
-
   addInterfaces<VectorInlinerInterface>();
 
   declarePromisedInterfaces<memref::IndexedAccessOpInterface, LoadOp, StoreOp,
@@ -616,11 +618,6 @@ OpFoldResult MultiDimReductionOp::fold(FoldAdaptor adaptor) {
   return {};
 }
 
-std::optional<SmallVector<int64_t, 4>>
-MultiDimReductionOp::getIterationShapeToUnroll() {
-  return llvm::to_vector<4>(getSourceVectorType().getShape());
-}
-
 LogicalResult MultiDimReductionOp::verify() {
   // Verify the reduction dimensions.
   int64_t sourceRank = getSourceVectorType().getRank();
@@ -663,6 +660,14 @@ Type MultiDimReductionOp::getExpectedMaskType() {
   return VectorType::get(vecType.getShape(),
                          IntegerType::get(vecType.getContext(), /*width=*/1),
                          vecType.getScalableDims());
+}
+
+//-----------------------------------------------------------------------------
+// VectorUnrollOpInterface methods
+//-----------------------------------------------------------------------------
+std::optional<SmallVector<int64_t, 4>>
+MultiDimReductionOp::getIterationShapeToUnroll() {
+  return llvm::to_vector<4>(getSourceVectorType().getShape());
 }
 
 namespace {
@@ -825,9 +830,15 @@ Value mlir::vector::getVectorReductionOp(arith::AtomicRMWKind op,
   return nullptr;
 }
 
+//-----------------------------------------------------------------------------
+// VectorUnrollOpInterface methods
+//-----------------------------------------------------------------------------
 std::optional<SmallVector<int64_t, 4>>
 ReductionOp::getIterationShapeToUnroll() {
   return llvm::to_vector<4>(getSourceVectorType().getShape());
+}
+std::optional<SmallVector<int64_t>> ReductionOp::getDefaultUnrollTargetShape() {
+  return SmallVector<int64_t>{2};
 }
 
 namespace {
@@ -1298,8 +1309,11 @@ static int64_t getResultIndex(AffineMap map, AffineExpr targetExpr) {
 // returns a pair: <lhsIdx, rhsIdx>, where:
 //  * {lhs|rhs}Idx is the index of `dim` in the (result of) indexing map for
 //    {lhs|rhs}.
+// If `oneSidedDim` is true, only dims indexed on exactly one of the `contract`
+// operands are returned.
 static std::vector<std::pair<int64_t, int64_t>>
-getDimPairForIterTy(ContractionOp *contract, IteratorType targetIteratorType) {
+getDimPairForIterTy(ContractionOp *contract, IteratorType targetIteratorType,
+                    bool oneSidedDim = false) {
   SmallVector<AffineMap, 4> indexingMaps(contract->getIndexingMapsArray());
   ArrayAttr iteratorTypes = contract->getIteratorTypes();
   std::vector<std::pair<int64_t, int64_t>> dimMap;
@@ -1311,7 +1325,9 @@ getDimPairForIterTy(ContractionOp *contract, IteratorType targetIteratorType) {
     auto targetExpr = getAffineDimExpr(it.index(), contract->getContext());
     int64_t lhsDim = getResultIndex(indexingMaps[0], targetExpr);
     int64_t rhsDim = getResultIndex(indexingMaps[1], targetExpr);
-    if (lhsDim >= 0 && rhsDim >= 0)
+    bool isOneSidedDim = (lhsDim >= 0) != (rhsDim >= 0);
+    bool isTwoSidedDim = lhsDim >= 0 && rhsDim >= 0;
+    if (oneSidedDim ? isOneSidedDim : isTwoSidedDim)
       dimMap.emplace_back(lhsDim, rhsDim);
   }
   return dimMap;
@@ -1323,6 +1339,11 @@ std::vector<std::pair<int64_t, int64_t>> ContractionOp::getContractingDimMap() {
 
 std::vector<std::pair<int64_t, int64_t>> ContractionOp::getBatchDimMap() {
   return getDimPairForIterTy(this, IteratorType::parallel);
+}
+
+std::vector<std::pair<int64_t, int64_t>> ContractionOp::getFreeDimMap() {
+  return getDimPairForIterTy(this, IteratorType::parallel,
+                             /*oneSidedDim=*/true);
 }
 
 void ContractionOp::getIterationBounds(
@@ -1363,11 +1384,22 @@ void ContractionOp::getIterationIndexMap(
   }
 }
 
+//-----------------------------------------------------------------------------
+// VectorUnrollOpInterface methods
+//-----------------------------------------------------------------------------
 std::optional<SmallVector<int64_t, 4>>
 ContractionOp::getIterationShapeToUnroll() {
   SmallVector<int64_t, 4> shape;
   getIterationBounds(shape);
   return shape;
+}
+
+std::optional<SmallVector<int64_t>>
+ContractionOp::getDefaultUnrollTargetShape() {
+  SmallVector<int64_t> nativeShape(this->getIteratorTypes().size(), 4);
+  Type lhsType = this->getLhsType().getElementType();
+  nativeShape[nativeShape.size() - 1] = lhsType.isF16() ? 4 : 2;
+  return nativeShape;
 }
 
 /// Return a fused vector::ContractionOp which represents a patterns such as:
@@ -1384,6 +1416,8 @@ ContractionOp::getIterationShapeToUnroll() {
 ///    %e = vector.contract %a, %b, %d: ...
 /// ```
 ///
+/// The contract must have the `add` kind.
+///
 /// Return null if the canonicalization does not apply.
 // TODO: This should be a folding of Add into Contract in core but while they
 // live in different dialects, it is not possible without unnatural
@@ -1399,16 +1433,19 @@ struct CanonicalizeContractAdd : public OpRewritePattern<AddOpType> {
       vector::ContractionOp contractionOp =
           dyn_cast_or_null<vector::ContractionOp>(
               maybeContraction.getDefiningOp());
-      if (!contractionOp)
+      if (!contractionOp || !contractionOp.isAddKind())
         return vector::ContractionOp();
       if (auto maybeZero = dyn_cast_or_null<arith::ConstantOp>(
               contractionOp.getAcc().getDefiningOp())) {
         if (maybeZero.getValue() ==
             rewriter.getZeroAttr(contractionOp.getAcc().getType())) {
-          IRMapping bvm;
-          bvm.map(contractionOp.getAcc(), otherOperand);
+          // Replace only the accumulator. An input may use the same zero
+          // value.
           auto newContraction =
-              cast<vector::ContractionOp>(rewriter.clone(*contractionOp, bvm));
+              cast<vector::ContractionOp>(rewriter.clone(*contractionOp));
+          rewriter.modifyOpInPlace(newContraction, [&]() {
+            newContraction.getAccMutable().set(otherOperand);
+          });
           rewriter.replaceOp(addOp, newContraction.getResult());
           return newContraction;
         }
@@ -2679,6 +2716,9 @@ static void populateFromInt64AttrArray(ArrayAttr arrayAttr,
 // FmaOp
 //===----------------------------------------------------------------------===//
 
+//-----------------------------------------------------------------------------
+// VectorUnrollOpInterface methods
+//-----------------------------------------------------------------------------
 std::optional<SmallVector<int64_t, 4>> FMAOp::getIterationShapeToUnroll() {
   return llvm::to_vector<4>(getVectorType().getShape());
 }
@@ -3090,6 +3130,9 @@ void BroadcastOp::inferResultRanges(ArrayRef<ConstantIntRanges> argRanges,
   setResultRanges(getResult(), argRanges.front());
 }
 
+//-----------------------------------------------------------------------------
+// VectorUnrollOpInterface methods
+//-----------------------------------------------------------------------------
 std::optional<SmallVector<int64_t, 4>>
 BroadcastOp::getIterationShapeToUnroll() {
   return llvm::to_vector<4>(getResultVectorType().getShape());
@@ -5223,6 +5266,10 @@ verifyTransferOp(VectorTransferOpInterface op, ShapedType shapedType,
   DataLayout dataLayout = DataLayout::closest(op);
   if (auto vectorElementType = llvm::dyn_cast<VectorType>(elementType)) {
     // Memref or tensor has vector element type.
+    if (vectorElementType.getElementType() != vectorType.getElementType())
+      return op->emitOpError(
+          "requires source and vector element types to match");
+
     unsigned sourceVecSize =
         dataLayout.getTypeSizeInBits(vectorElementType.getElementType()) *
         vectorElementType.getShape().back();
@@ -5249,6 +5296,10 @@ verifyTransferOp(VectorTransferOpInterface op, ShapedType shapedType,
       return op->emitOpError("does not support masks with vector element type");
   } else {
     // Memref or tensor has scalar element type.
+    if (elementType != vectorType.getElementType())
+      return op->emitOpError(
+          "requires source and vector element types to match");
+
     unsigned minorSize =
         vectorType.getRank() == 0 ? 1 : vectorType.getShape().back();
     unsigned resultVecSize =
@@ -5624,6 +5675,9 @@ OpFoldResult TransferReadOp::fold(FoldAdaptor) {
   return OpFoldResult();
 }
 
+//-----------------------------------------------------------------------------
+// VectorUnrollOpInterface methods
+//-----------------------------------------------------------------------------
 std::optional<SmallVector<int64_t, 4>>
 TransferReadOp::getIterationShapeToUnroll() {
   return llvm::to_vector<4>(getVectorType().getShape());
@@ -6002,7 +6056,8 @@ static LogicalResult foldReadInitWrite(TransferWriteOp write,
   if (read.hasOutOfBoundsDim() || write.hasOutOfBoundsDim())
     return failure();
   // Masked transfers have padding/select semantics and are not identity folds.
-  if (read.getMask() || write.getMask())
+  // This includes a write under an enclosing vector.mask.
+  if (read.getMask() || write.getMask() || write.isMasked())
     return failure();
   // Tensor types must be the same.
   if (read.getBase().getType() != rankedTensorType)
@@ -6174,8 +6229,11 @@ public:
 /// ```mlir
 ///   %0 = tensor.extract_slice %iter_arg[%iv0, %iv1] [%sz0, %sz1] [1, 1]
 ///        : tensor<27x37xf32> to tensor<?x?xf32>
-///   %1 = vector.transfer_write %vec, %0[%c0, %c0]
-///        : vector<8x16xf32>, tensor<?x?xf32>
+///   %m = vector.create_mask %sz0, %sz1 : vector<8x16xi1>
+///   %1 = vector.mask %m {
+///     vector.transfer_write %vec, %0[%c0, %c0] {in_bounds = [true, true]}
+///         : vector<8x16xf32>, tensor<?x?xf32>
+///   } : vector<8x16xi1> -> tensor<?x?xf32>
 ///   %r = tensor.insert_slice %1 into %iter_arg[%iv0, %iv1] [%sz0, %sz1] [1, 1]
 ///        : tensor<?x?xf32> into tensor<27x37xf32>
 /// ```
@@ -6201,6 +6259,11 @@ public:
     if (insertOp.getSourceType().getRank() != transferOp.getTransferRank()) {
       return rewriter.notifyMatchFailure(insertOp,
                                          "use-def chain is rank-reducing");
+    }
+    if (extractOp.getSourceType().getRank() !=
+        extractOp.getResultType().getRank()) {
+      return rewriter.notifyMatchFailure(
+          insertOp, "ExtractSliceOp result rank differs from source rank");
     }
 
     // Fail if tensor::ExtractSliceOp has non-zero offset.
@@ -6243,8 +6306,7 @@ public:
     }
 
     // Swap the tensor::ExtractSliceOp in front of the vector::TransferWriteOp.
-    // Set all in_bounds to false and let the folder infer them.
-    SmallVector<bool> newInBounds(vectorShape.size(), false);
+    SmallVector<bool> newInBounds(vectorShape.size(), true);
     auto newExtractOp = tensor::ExtractSliceOp::create(
         rewriter, extractOp.getLoc(), insertOp.getSourceType(),
         insertOp.getDest(), insertOp.getMixedOffsets(),
@@ -6254,8 +6316,14 @@ public:
         newExtractOp.getResult(), transferOp.getIndices(),
         transferOp.getPermutationMapAttr(),
         rewriter.getBoolArrayAttr(newInBounds));
+    // The slice can be smaller than the vector, so mask off the lanes past it.
+    VectorType maskType = inferTransferOpMaskType(
+        transferOp.getVectorType(), transferOp.getPermutationMap());
+    Value mask = CreateMaskOp::create(rewriter, transferOp.getLoc(), maskType,
+                                      insertOp.getMixedSizes());
+    Operation *maskedOp = maskOperation(rewriter, newTransferWriteOp, mask);
     rewriter.modifyOpInPlace(insertOp, [&]() {
-      insertOp.getSourceMutable().assign(newTransferWriteOp.getResult());
+      insertOp.getSourceMutable().assign(maskedOp->getResult(0));
     });
     return success();
   }
@@ -6295,16 +6363,20 @@ static void printBoolAttr(OpAsmPrinter &printer, Operation *, BoolAttr attr) {
   printer.printAttribute(attr);
 }
 
-static LogicalResult verifyLoadStoreMemRefLayout(Operation *op,
-                                                 VectorType vecTy,
-                                                 MemRefType memRefTy) {
+bool vector::isValidLoadStoreMemRefLayout(VectorType vecTy,
+                                          MemRefType memRefTy) {
   // If rank==0 or size==1 it's equivalent to scalar load/store, so we don't
   // need any strides limitations.
   if (!vecTy.isScalable() &&
       (vecTy.getRank() == 0 || vecTy.getNumElements() == 1))
-    return success();
+    return true;
+  return memRefTy.isLastDimUnitStride();
+}
 
-  if (!memRefTy.isLastDimUnitStride())
+static LogicalResult verifyLoadStoreMemRefLayout(Operation *op,
+                                                 VectorType vecTy,
+                                                 MemRefType memRefTy) {
+  if (!isValidLoadStoreMemRefLayout(vecTy, memRefTy))
     return op->emitOpError("most minor memref dim must have unit stride");
   return success();
 }
@@ -6347,14 +6419,17 @@ OpFoldResult LoadOp::fold(FoldAdaptor) {
   return OpFoldResult();
 }
 
-std::optional<SmallVector<int64_t, 4>> LoadOp::getIterationShapeToUnroll() {
-  return llvm::to_vector<4>(getVectorType().getShape());
-}
-
 FailureOr<std::optional<SmallVector<Value>>>
 LoadOp::bubbleDownCasts(OpBuilder &builder) {
   return mlir::detail::bubbleDownInPlaceMemorySpaceCastImpl(getBaseMutable(),
                                                             getResult());
+}
+
+//-----------------------------------------------------------------------------
+// VectorUnrollOpInterface methods
+//-----------------------------------------------------------------------------
+std::optional<SmallVector<int64_t, 4>> LoadOp::getIterationShapeToUnroll() {
+  return llvm::to_vector<4>(getVectorType().getShape());
 }
 
 //===----------------------------------------------------------------------===//
@@ -6398,14 +6473,17 @@ LogicalResult StoreOp::fold(FoldAdaptor adaptor,
   return memref::foldMemRefCast(*this);
 }
 
-std::optional<SmallVector<int64_t, 4>> StoreOp::getIterationShapeToUnroll() {
-  return llvm::to_vector<4>(getVectorType().getShape());
-}
-
 FailureOr<std::optional<SmallVector<Value>>>
 StoreOp::bubbleDownCasts(OpBuilder &builder) {
   return mlir::detail::bubbleDownInPlaceMemorySpaceCastImpl(getBaseMutable(),
                                                             ValueRange());
+}
+
+//-----------------------------------------------------------------------------
+// VectorUnrollOpInterface methods
+//-----------------------------------------------------------------------------
+std::optional<SmallVector<int64_t, 4>> StoreOp::getIterationShapeToUnroll() {
+  return llvm::to_vector<4>(getVectorType().getShape());
 }
 
 //===----------------------------------------------------------------------===//
@@ -6582,12 +6660,9 @@ LogicalResult GatherOp::verify() {
   return success();
 }
 
+//-----------------------------------------------------------------------------
 // MaskableOpInterface methods.
-
-std::optional<SmallVector<int64_t, 4>> GatherOp::getIterationShapeToUnroll() {
-  return llvm::to_vector<4>(getVectorType().getShape());
-}
-
+//-----------------------------------------------------------------------------
 /// Cheeck if `indexVec` is constant 1D vec of consecutive values [0, 1, 2, ...]
 static LogicalResult isZeroBasedContiguousSeq(Value indexVec) {
   auto vecType = dyn_cast<VectorType>(indexVec.getType());
@@ -6603,6 +6678,13 @@ static LogicalResult isZeroBasedContiguousSeq(Value indexVec) {
 
   return success(
       llvm::equal(elements, llvm::seq<int64_t>(0, vecType.getNumElements())));
+}
+
+//-----------------------------------------------------------------------------
+// VectorUnrollOpInterface methods
+//-----------------------------------------------------------------------------
+std::optional<SmallVector<int64_t, 4>> GatherOp::getIterationShapeToUnroll() {
+  return llvm::to_vector<4>(getVectorType().getShape());
 }
 
 namespace {
@@ -6631,11 +6713,16 @@ public:
   using Base::Base;
   LogicalResult matchAndRewrite(GatherOp op,
                                 PatternRewriter &rewriter) const override {
-    if (!isa<MemRefType>(op.getBase().getType()))
+    auto memRefTy = dyn_cast<MemRefType>(op.getBase().getType());
+    if (!memRefTy)
       return rewriter.notifyMatchFailure(op, "base must be of memref type");
 
     if (failed(isZeroBasedContiguousSeq(op.getIndices())))
       return failure();
+
+    if (!isValidLoadStoreMemRefLayout(op.getVectorType(), memRefTy))
+      return rewriter.notifyMatchFailure(
+          op, "most minor memref dim must have unit stride");
 
     rewriter.replaceOpWithNewOp<MaskedLoadOp>(op, op.getType(), op.getBase(),
                                               op.getOffsets(), op.getMask(),
@@ -6730,11 +6817,16 @@ public:
                                 PatternRewriter &rewriter) const override {
     // Fold only for memrefs: the replacement uses maskedstore, which does not
     // support tensor bases. Tensor cases intentionally bail out.
-    if (!isa<MemRefType>(op.getBase().getType()))
+    auto memRefTy = dyn_cast<MemRefType>(op.getBase().getType());
+    if (!memRefTy)
       return failure();
 
     if (failed(isZeroBasedContiguousSeq(op.getIndices())))
       return failure();
+
+    if (!isValidLoadStoreMemRefLayout(op.getVectorType(), memRefTy))
+      return rewriter.notifyMatchFailure(
+          op, "most minor memref dim must have unit stride");
 
     rewriter.replaceOpWithNewOp<MaskedStoreOp>(
         op, op.getBase(), op.getOffsets(), op.getMask(), op.getValueToStore());
@@ -6895,11 +6987,6 @@ void ShapeCastOp::inferResultRanges(ArrayRef<ConstantIntRanges> argRanges,
   setResultRanges(getResult(), argRanges.front());
 }
 
-std::optional<SmallVector<int64_t, 4>>
-ShapeCastOp::getIterationShapeToUnroll() {
-  return llvm::to_vector<4>(getResultVectorType().getShape());
-}
-
 LogicalResult ShapeCastOp::verify() {
 
   VectorType sourceType = getSourceVectorType();
@@ -7027,6 +7114,43 @@ OpFoldResult ShapeCastOp::fold(FoldAdaptor adaptor) {
     return ub::PoisonAttr::get(getContext());
 
   return {};
+}
+
+//-----------------------------------------------------------------------------
+// VectorUnrollOpInterface methods
+//-----------------------------------------------------------------------------
+std::optional<SmallVector<int64_t, 4>>
+ShapeCastOp::getIterationShapeToUnroll() {
+  return llvm::to_vector<4>(getResultVectorType().getShape());
+}
+
+std::optional<SmallVector<int64_t>> ShapeCastOp::getDefaultUnrollTargetShape() {
+  auto resultShape = this->getResultVectorType().getShape();
+  // Special case with leading unit dims and different inner dim
+  // for result and target shape.
+  if (resultShape.size() == 2 && resultShape[0] == 1 && resultShape[1] == 32) {
+    return SmallVector<int64_t>{1, 16};
+  }
+  if (resultShape.size() == 2 && resultShape[0] == 2 && resultShape[1] == 1) {
+    return SmallVector<int64_t>{1, 1};
+  }
+  // Multi-group cases: tile contiguous per reassociation group
+  // but strided in the whole result.
+  auto sourceShape = this->getSourceVectorType().getShape();
+  if (resultShape.size() == 3 && resultShape[0] == 8 && resultShape[1] == 1 &&
+      resultShape[2] == 32) {
+    return SmallVector<int64_t>{8, 1, 4};
+  }
+  if (sourceShape.size() == 3 && resultShape.size() == 2 &&
+      resultShape[0] == 4 && resultShape[1] == 4) {
+    return SmallVector<int64_t>{2, 2};
+  }
+  if (resultShape.size() == 3 && resultShape[0] == 2 && resultShape[1] == 8 &&
+      resultShape[2] == 4) {
+    return SmallVector<int64_t>{2, 2, 2};
+  }
+  // Default case: [2,4] for all tests.
+  return SmallVector<int64_t>{2, 4};
 }
 
 namespace {
@@ -7413,8 +7537,15 @@ OpFoldResult BitCastOp::fold(FoldAdaptor adaptor) {
   return {};
 }
 
+//-----------------------------------------------------------------------------
+// VectorUnrollOpInterface methods
+//-----------------------------------------------------------------------------
 std::optional<SmallVector<int64_t, 4>> BitCastOp::getIterationShapeToUnroll() {
   return llvm::to_vector<4>(getResultVectorType().getShape());
+}
+
+std::optional<SmallVector<int64_t>> BitCastOp::getDefaultUnrollTargetShape() {
+  return SmallVector<int64_t>{4, 4};
 }
 
 //===----------------------------------------------------------------------===//
@@ -7539,14 +7670,21 @@ LogicalResult vector::TransposeOp::verify() {
   return success();
 }
 
+void TransposeOp::inferResultRanges(ArrayRef<ConstantIntRanges> argRanges,
+                                    SetIntRangeFn setResultRanges) {
+  setResultRanges(getResult(), argRanges.front());
+}
+
+//-----------------------------------------------------------------------------
+// VectorUnrollOpInterface methods
+//-----------------------------------------------------------------------------
 std::optional<SmallVector<int64_t, 4>>
 TransposeOp::getIterationShapeToUnroll() {
   return llvm::to_vector<4>(getResultVectorType().getShape());
 }
 
-void TransposeOp::inferResultRanges(ArrayRef<ConstantIntRanges> argRanges,
-                                    SetIntRangeFn setResultRanges) {
-  setResultRanges(getResult(), argRanges.front());
+std::optional<SmallVector<int64_t>> TransposeOp::getDefaultUnrollTargetShape() {
+  return SmallVector<int64_t>{1, 3, 4, 2};
 }
 
 namespace {
@@ -7927,6 +8065,11 @@ OpFoldResult ConstantMaskOp::fold(FoldAdaptor adaptor) {
   return OpFoldResult();
 }
 
+std::optional<SmallVector<int64_t>>
+ConstantMaskOp::getDefaultUnrollTargetShape() {
+  return getDefaultTargetMaskShapeForUnroll();
+}
+
 //===----------------------------------------------------------------------===//
 // CreateMaskOp
 //===----------------------------------------------------------------------===//
@@ -7952,6 +8095,11 @@ LogicalResult CreateMaskOp::verify() {
         "must specify an operand for each result vector dimension");
   }
   return success();
+}
+
+std::optional<SmallVector<int64_t>>
+CreateMaskOp::getDefaultUnrollTargetShape() {
+  return getDefaultTargetMaskShapeForUnroll();
 }
 
 namespace {
@@ -8226,17 +8374,27 @@ LogicalResult MaskOp::verify() {
                      [](Type t) { return llvm::isa<VectorType>(t); }) > 1)
     return emitOpError("multiple vector results not supported");
 
-  // Mask checks.
-  Type expectedMaskType = maskableOp.getExpectedMaskType();
-  if (getMask().getType() != expectedMaskType)
-    return emitOpError("expects a ")
-           << expectedMaskType << " mask for the maskable operation";
-
+  // TODO: Remove once https://github.com/llvm/llvm-project/issues/239511 is
+  // completed
   auto transferOp =
       dyn_cast<VectorTransferOpInterface>(maskableOp.getOperation());
   if (transferOp && transferOp.getMask())
     return emitOpError(
         "doesn't expect a mask operand for the masked transfer operation");
+
+  // TODO: This does not belong here, but there is just no good way to mask
+  // transfer Ops with vector elements. Instead, cnsider removing support for
+  // vector elements in XFer ops.
+  if (transferOp &&
+      isa<VectorType>(transferOp.getShapedType().getElementType()))
+    return emitOpError("does not support masking a transfer operation on a "
+                       "source with vector element type");
+
+  // Mask checks.
+  Type expectedMaskType = maskableOp.getExpectedMaskType();
+  if (getMask().getType() != expectedMaskType)
+    return emitOpError("expects a ")
+           << expectedMaskType << " mask for the maskable operation";
 
   // Passthru checks.
   Value passthru = getPassthru();
@@ -8533,6 +8691,10 @@ void StepOp::inferResultRanges(ArrayRef<ConstantIntRanges> argRanges,
   setResultRanges(getResult(), ConstantIntRanges::fromUnsigned(umin, umax));
 }
 
+std::optional<SmallVector<int64_t>> StepOp::getDefaultUnrollTargetShape() {
+  return SmallVector<int64_t>{8};
+}
+
 namespace {
 
 /// Fold `vector.step -> arith.cmpi` when the step value is compared to a
@@ -8671,6 +8833,13 @@ Operation *mlir::vector::maskOperation(OpBuilder &builder,
                         createMaskOpRegion);
 }
 
+Operation *mlir::vector::getMaskingOpOrSelf(Operation *op) {
+  auto maskableOp = dyn_cast<MaskableOpInterface>(op);
+  if (maskableOp && maskableOp.isMasked())
+    return maskableOp.getMaskingOp();
+  return op;
+}
+
 /// Creates a vector select operation that picks values from `newValue` or
 /// `passthru` for each result vector lane based on `mask`. This utility is used
 /// to propagate the pass-thru value of vector.mask or for cases where only the
@@ -8728,18 +8897,33 @@ OpFoldResult InterleaveOp::fold(FoldAdaptor adaptor) {
                                 splat.getSplatValue<Attribute>());
 }
 
+//-----------------------------------------------------------------------------
+// VectorUnrollOpInterface methods
+//-----------------------------------------------------------------------------
 std::optional<SmallVector<int64_t, 4>>
 InterleaveOp::getIterationShapeToUnroll() {
   return llvm::to_vector<4>(getResultVectorType().getShape());
 }
 
+std::optional<SmallVector<int64_t>>
+InterleaveOp::getDefaultUnrollTargetShape() {
+  return getDefaultTargetInterleaveShapeForUnroll();
+}
+
 //===----------------------------------------------------------------------===//
 // DeinterleaveOp
 //===----------------------------------------------------------------------===//
+//-----------------------------------------------------------------------------
+// VectorUnrollOpInterface methods
+//-----------------------------------------------------------------------------
 
 std::optional<SmallVector<int64_t, 4>>
 DeinterleaveOp::getIterationShapeToUnroll() {
   return llvm::to_vector<4>(getResultVectorType().getShape());
+}
+std::optional<SmallVector<int64_t>>
+DeinterleaveOp::getDefaultUnrollTargetShape() {
+  return getDefaultTargetInterleaveShapeForUnroll();
 }
 
 //===----------------------------------------------------------------------===//

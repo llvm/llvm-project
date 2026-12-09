@@ -33,7 +33,10 @@
 #include "clang/Basic/OperatorKinds.h"
 #include "clang/Basic/SourceLocation.h"
 #include "clang/Basic/Specifiers.h"
+#include "llvm/ADT/APInt.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/StringRef.h"
 #include "llvm/Support/ErrorHandling.h"
 #include <cassert>
 #include <cstddef>
@@ -1903,6 +1906,14 @@ TypeTraitExpr::TypeTraitExpr(
   TypeTraitExprBits.IsBooleanTypeTrait = std::holds_alternative<bool>(Value);
   TypeTraitExprBits.IsComparisonResult =
       std::holds_alternative<ComparisonCategoryResult>(Value);
+  TypeTraitExprBits.IsStringLiteral = std::holds_alternative<APValue>(Value) &&
+                                      std::get<APValue>(Value).isLValue();
+  assert((!TypeTraitExprBits.IsStringLiteral ||
+          isa_and_nonnull<StringLiteral>(std::get<APValue>(Value)
+                                             .getLValueBase()
+                                             .dyn_cast<const Expr *>())) &&
+         "expected type trait result to refer to a string literal");
+
   if (TypeTraitExprBits.IsBooleanTypeTrait)
     TypeTraitExprBits.Value = std::get<bool>(Value);
   else {
@@ -1923,8 +1934,9 @@ TypeTraitExpr::TypeTraitExpr(
   setDependence(computeDependence(this));
 
   assert((TypeTraitExprBits.IsBooleanTypeTrait || isValueDependent() ||
-          getAPValue().isInt() || getAPValue().isAbsent()) &&
-         "Only int values are supported by clang");
+          getAPValue().isInt() || getAPValue().isAbsent() ||
+          (isStoredAsStringLiteral() && getAPValue().isLValue())) &&
+         "unexpected type trait value");
 }
 
 TypeTraitExpr::TypeTraitExpr(EmptyShell Empty, bool IsStoredAsBool)
@@ -1964,6 +1976,25 @@ TypeTraitExpr *TypeTraitExpr::Create(const ASTContext &C, QualType T,
   return new (Mem) TypeTraitExpr(T, Loc, Kind, Args, RParenLoc, Value);
 }
 
+TypeTraitExpr *TypeTraitExpr::Create(const ASTContext &C, QualType T,
+                                     SourceLocation Loc, TypeTrait Kind,
+                                     ArrayRef<TypeSourceInfo *> Args,
+                                     SourceLocation RParenLoc,
+                                     StringRef Value) {
+  llvm::APInt Size(C.getTypeSize(C.getSizeType()), Value.size() + 1);
+  QualType ArrayTy = C.getConstantArrayType(
+      C.Char8Ty.withConst(), Size, nullptr, ArraySizeModifier::Normal, 0);
+  auto *SL = StringLiteral::Create(C, Value, StringLiteralKind::UTF8,
+                                   /*Pascal=*/false, ArrayTy, Loc);
+
+  Expr::EvalResult Result;
+  bool Success = SL->EvaluateAsLValue(Result, C);
+  assert(Success && "failed to evaluate string literal");
+  (void)Success;
+
+  return Create(C, T, Loc, Kind, Args, RParenLoc, std::move(Result.Val));
+}
+
 TypeTraitExpr *TypeTraitExpr::CreateDeserialized(const ASTContext &C,
                                                  bool IsStoredAsBool,
                                                  unsigned NumArgs) {
@@ -1994,9 +2025,9 @@ CUDAKernelCallExpr::CUDAKernelCallExpr(Expr *Fn, CallExpr *Config,
                                        ArrayRef<Expr *> Args, QualType Ty,
                                        ExprValueKind VK, SourceLocation RP,
                                        FPOptionsOverride FPFeatures,
-                                       unsigned MinNumArgs)
+                                       unsigned MinNumArgs, ADLCallKind UsesADL)
     : CallExpr(CUDAKernelCallExprClass, Fn, /*PreArgs=*/Config, Args, Ty, VK,
-               RP, FPFeatures, MinNumArgs, NotADL) {}
+               RP, FPFeatures, MinNumArgs, UsesADL) {}
 
 CUDAKernelCallExpr::CUDAKernelCallExpr(unsigned NumArgs, bool HasFPFeatures,
                                        EmptyShell Empty)
@@ -2007,7 +2038,7 @@ CUDAKernelCallExpr *
 CUDAKernelCallExpr::Create(const ASTContext &Ctx, Expr *Fn, CallExpr *Config,
                            ArrayRef<Expr *> Args, QualType Ty, ExprValueKind VK,
                            SourceLocation RP, FPOptionsOverride FPFeatures,
-                           unsigned MinNumArgs) {
+                           unsigned MinNumArgs, ADLCallKind UsesADL) {
   // Allocate storage for the trailing objects of CallExpr.
   unsigned NumArgs = std::max<unsigned>(Args.size(), MinNumArgs);
   unsigned SizeOfTrailingObjects = CallExpr::sizeOfTrailingObjects(
@@ -2016,8 +2047,8 @@ CUDAKernelCallExpr::Create(const ASTContext &Ctx, Expr *Fn, CallExpr *Config,
       Ctx.Allocate(sizeToAllocateForCallExprSubclass<CUDAKernelCallExpr>(
                        SizeOfTrailingObjects),
                    alignof(CUDAKernelCallExpr));
-  return new (Mem)
-      CUDAKernelCallExpr(Fn, Config, Args, Ty, VK, RP, FPFeatures, MinNumArgs);
+  return new (Mem) CUDAKernelCallExpr(Fn, Config, Args, Ty, VK, RP, FPFeatures,
+                                      MinNumArgs, UsesADL);
 }
 
 CUDAKernelCallExpr *CUDAKernelCallExpr::CreateEmpty(const ASTContext &Ctx,

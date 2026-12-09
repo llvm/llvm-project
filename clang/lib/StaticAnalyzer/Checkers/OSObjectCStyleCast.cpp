@@ -23,11 +23,17 @@ using namespace clang;
 using namespace ento;
 using namespace ast_matchers;
 
+static StatementMatcher makeCastsMatcher();
+
 namespace {
 static constexpr const char *const WarnAtNode = "WarnAtNode";
 static constexpr const char *const WarnRecordDecl = "WarnRecordDecl";
 
 class OSObjectCStyleCastChecker : public Checker<check::ASTCodeBody> {
+  // Building the matcher is expensive, so build it once per checker instead of
+  // once per function body.
+  const StatementMatcher CastsM = makeCastsMatcher();
+
 public:
   void checkASTCodeBody(const Decl *D, AnalysisManager &AM,
                         BugReporter &BR) const;
@@ -77,12 +83,7 @@ static decltype(auto) hasTypePointingTo(DeclarationMatcher DeclM) {
   return hasType(pointerType(pointee(hasDeclaration(DeclM))));
 }
 
-void OSObjectCStyleCastChecker::checkASTCodeBody(const Decl *D,
-                                                 AnalysisManager &AM,
-                                                 BugReporter &BR) const {
-
-  AnalysisDeclContext *ADC = AM.getAnalysisDeclContext(D);
-
+static StatementMatcher makeCastsMatcher() {
   auto DynamicCastM = callExpr(callee(functionDecl(hasName("safeMetaCast"))));
   // 'allocClassWithName' allocates an object with the given type.
   // The type is actually provided as a string argument (type's name).
@@ -110,8 +111,15 @@ void OSObjectCStyleCastChecker::checkASTCodeBody(const Decl *D,
                           unless(anyOf(DynamicCastM, AllocClassWithNameM))))))
           .bind(WarnAtNode);
 
-  auto Matches =
-      match(stmt(forEachDescendant(CastM)), *D->getBody(), AM.getASTContext());
+  return stmt(forEachDescendant(CastM));
+}
+
+void OSObjectCStyleCastChecker::checkASTCodeBody(const Decl *D,
+                                                 AnalysisManager &AM,
+                                                 BugReporter &BR) const {
+  AnalysisDeclContext *ADC = AM.getAnalysisDeclContext(D);
+
+  auto Matches = match(CastsM, *D->getBody(), AM.getASTContext());
   for (BoundNodes Match : Matches)
     emitDiagnostics(Match, BR, ADC, this);
 }

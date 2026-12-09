@@ -73,9 +73,9 @@ static bool hasType(const MCInst &MI, const MCInstrInfo &MII) {
 static void emitOperand(const MCOperand &Op, SmallVectorImpl<char> &CB) {
   if (Op.isReg()) {
     // Emit the id index starting at 1 (0 is an invalid index).
-    support::endian::write<uint32_t>(
-        CB, SPIRV::getIDFromRegister(Op.getReg().id()) + 1,
-        llvm::endianness::little);
+    support::endian::write<uint32_t>(CB,
+                                     SPIRV::getIDFromRegister(Op.getReg()) + 1,
+                                     llvm::endianness::little);
   } else if (Op.isImm()) {
     support::endian::write(CB, static_cast<uint32_t>(Op.getImm()),
                            llvm::endianness::little);

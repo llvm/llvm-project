@@ -30,10 +30,10 @@ void func1(int *x) {
 // CHECK-NEXT:    [[LVC_ASCAST:%.*]] = addrspacecast ptr addrspace(5) [[LVC]] to ptr
 // CHECK-NEXT:    store i32 1, ptr [[LV1_ASCAST]], align 4
 // CHECK-NEXT:    store i32 2, ptr [[LV2_ASCAST]], align 4
-// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [100 x i32], ptr [[LA_ASCAST]], i64 0, i64 0
+// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[LA_ASCAST]], i64 0
 // CHECK-NEXT:    store i32 3, ptr [[ARRAYIDX]], align 4
 // CHECK-NEXT:    store ptr [[LV1_ASCAST]], ptr [[LP1_ASCAST]], align 8
-// CHECK-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [100 x i32], ptr [[LA_ASCAST]], i64 0, i64 0
+// CHECK-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[LA_ASCAST]], i64 0
 // CHECK-NEXT:    store ptr [[ARRAYDECAY]], ptr [[LP2_ASCAST]], align 8
 // CHECK-NEXT:    call void @_Z5func1Pi(ptr noundef [[LV1_ASCAST]])
 // CHECK-NEXT:    store i32 4, ptr [[LVC_ASCAST]], align 4

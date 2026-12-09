@@ -73,6 +73,9 @@ RelExpr SPARCV9::getRelExpr(RelType type, const Symbol &s,
     return R_ABS;
   case R_SPARC_DISP32:
     return R_PC;
+  case R_SPARC_TLS_DTPOFF32:
+  case R_SPARC_TLS_DTPOFF64:
+    return R_DTPREL;
   case R_SPARC_NONE:
     return R_NONE;
   default:
@@ -92,7 +95,13 @@ int64_t SPARCV9::getImplicitAddend(const uint8_t *buf, RelType type) const {
   switch (type) {
   case R_SPARC_64:
   case R_SPARC_GLOB_DAT:
+  case R_SPARC_RELATIVE:
+  case R_SPARC_TLS_TPOFF64:
     return read64be(buf);
+  case R_SPARC_JMP_SLOT:
+  case R_SPARC_NONE:
+    // These relocations are defined as not having an implicit addend.
+    return 0;
   default:
     InternalErr(ctx, buf) << "cannot read addend for relocation " << type;
     return 0;
@@ -142,7 +151,8 @@ void SPARCV9::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
       expr = R_ABS;
       break;
 
-    // PLT-generating relocations:
+    // PLT-generating relocations. R_SPARC_WDISP30 is only used by call.
+    case R_SPARC_WDISP30:
     case R_SPARC_WPLT30:
       rs.processR_PLT_PC(type, offset, addend, sym);
       continue;
@@ -157,7 +167,6 @@ void SPARCV9::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
     case R_SPARC_WDISP16:
     case R_SPARC_WDISP19:
     case R_SPARC_WDISP22:
-    case R_SPARC_WDISP30:
       rs.processR_PC(type, offset, addend, sym);
       continue;
 
@@ -231,6 +240,11 @@ void SPARCV9::relocate(uint8_t *loc, const Relocation &rel,
   case R_SPARC_UA32:
     // V-word32
     checkUInt(ctx, loc, val, 32, rel);
+    write32be(loc, val);
+    break;
+  case R_SPARC_TLS_DTPOFF32:
+    // V-word32
+    checkInt(ctx, loc, val, 32, rel);
     write32be(loc, val);
     break;
   case R_SPARC_DISP8:
@@ -313,6 +327,7 @@ void SPARCV9::relocate(uint8_t *loc, const Relocation &rel,
   case R_SPARC_64:
   case R_SPARC_DISP64:
   case R_SPARC_UA64:
+  case R_SPARC_TLS_DTPOFF64:
     // V-xword64
     write64be(loc, val);
     break;

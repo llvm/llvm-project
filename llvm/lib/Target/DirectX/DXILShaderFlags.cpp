@@ -198,6 +198,15 @@ bool checkIfStatusIsExtracted(const IntrinsicInst &II) {
   return false;
 }
 
+/// Returns true if the LOD clamp argument of \p II is neither constant zero
+/// nor undef.
+static bool hasLODClamp(const IntrinsicInst &II) {
+  const Value *Clamp = II.getArgOperand(II.arg_size() - 1);
+  if (const auto *C = dyn_cast<ConstantFP>(Clamp))
+    return !C->isZero();
+  return !isa<UndefValue>(Clamp);
+}
+
 /// Update the shader flags mask based on the given instruction.
 /// \param CSF Shader flags mask to update.
 /// \param I Instruction to check.
@@ -275,6 +284,9 @@ void ModuleShaderFlags::updateFunctionFlags(ComputedShaderFlags &CSF,
     case Intrinsic::dx_view_id:
       CSF.ViewID = true;
       break;
+    case Intrinsic::dx_inner_coverage:
+      CSF.InnerCoverage = true;
+      break;
     case Intrinsic::dx_resource_handlefrombinding: {
       dxil::ResourceTypeInfo &RTI = DRTM[cast<TargetExtType>(II->getType())];
 
@@ -322,6 +334,13 @@ void ModuleShaderFlags::updateFunctionFlags(ComputedShaderFlags &CSF,
         CSF.TiledResources = true;
       break;
     }
+    case Intrinsic::dx_resource_sample_clamp:
+    case Intrinsic::dx_resource_samplebias_clamp:
+    case Intrinsic::dx_resource_samplegrad_clamp:
+      // DXIL validator 1.7 does not expect TiledResources for LOD clamps.
+      if (!CSF.TiledResources && MMDI.ValidatorVersion >= VersionTuple(1, 8))
+        CSF.TiledResources = hasLODClamp(*II);
+      break;
     case Intrinsic::dx_resource_atomic_binop:
     case Intrinsic::dx_resource_atomic_compare_exchange: {
       if (II->getType()->isIntegerTy(64)) {
@@ -467,6 +486,19 @@ void ModuleShaderFlags::initialize(Module &M, DXILResourceTypeMap &DRTM,
         CSF.Barycentrics |= llvm::any_of(Sig->Inputs, [](const auto &E) {
           return E.SemanticKind == dxbc::PSV::SemanticKind::Barycentrics;
         });
+        CSF.StencilRef |= llvm::any_of(Sig->Outputs, [](const auto &E) {
+          return E.SemanticKind == dxbc::PSV::SemanticKind::StencilRef;
+        });
+        // Only the pixel shader reads the index as an input, which does not
+        // require the feature.
+        if (Sig->Stage == Triple::Vertex)
+          CSF.ViewportAndRTArrayIndexFromAnyShaderFeedingRasterizer |=
+              llvm::any_of(Sig->Outputs, [](const auto &E) {
+                return E.SemanticKind ==
+                           dxbc::PSV::SemanticKind::ViewPortArrayIndex ||
+                       E.SemanticKind ==
+                           dxbc::PSV::SemanticKind::RenderTargetArrayIndex;
+              });
         // Unallocated elements do not occupy signature registers. Their type
         // requirements come from the instructions that access them.
         auto HasLowPrecision = [](const auto &Elements) {

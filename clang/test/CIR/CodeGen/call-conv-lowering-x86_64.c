@@ -63,7 +63,7 @@ Pair2 ret_pair2(int a) { Pair2 p = {a, a}; return p; }
 // CIR: cir.func {{.*}}@ret_pair2(%arg0: !s32i {{.*}}) -> !u64i
 // LLVM: define dso_local i64 @ret_pair2(i32 noundef %{{.+}})
 // LLVM:        %[[P:.*]] = alloca %struct.Pair2, align 4
-// LLVM:        %[[Y:.*]] = getelementptr inbounds nuw %struct.Pair2, ptr %[[P]], i32 0, i32 1
+// LLVM:        %[[Y:.*]] = getelementptr inbounds nuw i8, ptr %[[P]], i64 4
 // LLVM:        store i32 %{{.*}}, ptr %[[Y]], align 4
 // LLVM-NEXT:   %[[RES:.*]] = load i64, ptr %[[P]], align 4
 // LLVM-NEXT:   ret i64 %[[RES]]
@@ -149,7 +149,7 @@ UPadded ret_union_padded(int b) {
 }
 
 // CIR: cir.func {{.*}}@ret_union_padded(%arg0: !s32i {llvm.noundef}{{.*}}) -> ![[I64PTR]]
-// CIR:   %[[U:.+]] = cir.alloca "__retval" align(8) : !cir.ptr<!rec_UPadded>
+// CIR:   %[[U:.+]] = cir.alloca "" align(8) return_slot : !cir.ptr<!rec_UPadded>
 // CIR:   %[[P:.+]] = cir.get_member %{{.+}}[2] {name = "p"} : !cir.ptr<!rec_IntIntPtr> -> !cir.ptr<!cir.ptr<!void>>
 // CIR-NEXT:   cir.store align(8) %{{.+}}, %[[P]] : !cir.ptr<!void>, !cir.ptr<!cir.ptr<!void>>
 // CIR-NEXT:   %[[VIEW:.+]] = cir.cast bitcast %[[U]] : !cir.ptr<!rec_UPadded> -> !cir.ptr<![[I64PTR]]>
@@ -157,12 +157,12 @@ UPadded ret_union_padded(int b) {
 // CIR-NEXT:   cir.return %[[RET]] : ![[I64PTR]]
 
 // LLVM: define dso_local { i64, ptr } @ret_union_padded(i32 noundef %{{.+}})
-// LLVM:   %[[B:.+]] = getelementptr inbounds nuw %struct.IntIntPtr, ptr %[[U:.+]], i32 0, i32 1
+// LLVM:   %[[B:.+]] = getelementptr inbounds nuw i8, ptr %[[U:.+]], i64 4
 // LLVM-NEXT:   store i32 %{{.+}}, ptr %[[B]], align 4
-// LLVM:   %[[P:.+]] = getelementptr inbounds nuw %struct.IntIntPtr, ptr %[[U]], i32 0, i32 2
+// LLVM:   %[[P:.+]] = getelementptr inbounds nuw i8, ptr %[[U]], i64 8
 // LLVM-NEXT:   store ptr null, ptr %[[P]], align 8
 // LLVM-CIR-NEXT:   %[[RET:.+]] = load { i64, ptr }, ptr %[[U]], align 8
-// LLVM-OGCG-NEXT:  %[[DIVE:.+]] = getelementptr inbounds nuw %union.UPadded, ptr %[[U]], i32 0, i32 0
+// LLVM-OGCG-NEXT:  %[[DIVE:.+]] = getelementptr inbounds nuw i8, ptr %[[U]], i64 0
 // LLVM-OGCG-NEXT:  %[[RET:.+]] = load { i64, ptr }, ptr %[[DIVE]], align 8
 // LLVM-NEXT:   ret { i64, ptr } %[[RET]]
 
@@ -181,18 +181,18 @@ UBytes12 ret_union_bytes(char c) {
 
 // CIR: cir.func {{.*}}@ret_union_bytes(%arg0: !s8i {llvm.noundef}{{.*}}) -> ![[I64I32]]
 // CIR:   %[[SLOT:.+]] = cir.alloca "coerce" align(8) : !cir.ptr<![[I64I32]]>
-// CIR:   %[[U:.+]] = cir.alloca "__retval" align(4) : !cir.ptr<!rec_UBytes12>
+// CIR:   %[[U:.+]] = cir.alloca "" align(4) return_slot : !cir.ptr<!rec_UBytes12>
 // CIR:   %[[SLOT_U:.+]] = cir.cast bitcast %[[SLOT]] : !cir.ptr<![[I64I32]]> -> !cir.ptr<!rec_UBytes12>
 // CIR-NEXT:   cir.copy %[[U]] align(4) to %[[SLOT_U]] align(8) : !cir.ptr<!rec_UBytes12>
 // CIR-NEXT:   %[[RET:.+]] = cir.load align(8) %[[SLOT]] : !cir.ptr<![[I64I32]]>, ![[I64I32]]
 // CIR-NEXT:   cir.return %[[RET]] : ![[I64I32]]
 
 // LLVM: define dso_local { i64, i32 } @ret_union_bytes(i8 noundef %{{.+}})
-// LLVM:   getelementptr inbounds nuw %struct.CharIntInt, ptr %[[U:.+]], i32 0, i32 0
-// LLVM:   %[[B1:.+]] = getelementptr inbounds nuw %struct.TwoChars, ptr %[[U]], i32 0, i32 1
+// LLVM:   getelementptr inbounds nuw i8, ptr %[[U:.+]], i64 0
+// LLVM:   %[[B1:.+]] = getelementptr inbounds nuw i8, ptr %[[U]], i64 1
 // LLVM-NEXT:   store i8 %{{.+}}, ptr %[[B1]], align 1
 // LLVM-CIR-NEXT:   call void @llvm.memcpy.p0.p0.i64(ptr align 8 %[[C:.+]], ptr align 4 %[[U]], i64 12, i1 false)
-// LLVM-OGCG-NEXT:  %[[DIVE:.+]] = getelementptr inbounds nuw %union.UBytes12, ptr %[[U]], i32 0, i32 0
+// LLVM-OGCG-NEXT:  %[[DIVE:.+]] = getelementptr inbounds nuw i8, ptr %[[U]], i64 0
 // LLVM-OGCG-NEXT:  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %[[C:.+]], ptr align 4 %[[DIVE]], i64 12, i1 false)
 // LLVM-NEXT:   %[[RET:.+]] = load { i64, i32 }, ptr %[[C]], align 8
 // LLVM-NEXT:   ret { i64, i32 } %[[RET]]
