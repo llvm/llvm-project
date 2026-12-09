@@ -3621,7 +3621,7 @@ bool TargetLowering::SimplifyDemandedVectorElts(
     SDValue NewOp =
         TLO.DAG.getNode(Opcode, DL, ShrunkVT, Op0, Op1, Op->getFlags());
     return TLO.CombineTo(
-        Op, TLO.DAG.getInsertSubvector(DL, TLO.DAG.getUNDEF(VT), NewOp, 0));
+        Op, TLO.DAG.getInsertSubvector(DL, TLO.DAG.getPOISON(VT), NewOp, 0));
   };
 
   // Helper for demanding the specified elements and all the bits of both binary
@@ -7389,8 +7389,8 @@ SDValue TargetLowering::BuildUDIV(SDNode *N, SelectionDAG &DAG,
     // Magic algorithm doesn't work for division by 1. We need to emit a select
     // at the end.
     if (Divisor.isOne()) {
-      PreShift = PostShift = DAG.getPOISON(ShSVT);
-      MagicFactor = NPQFactor = DAG.getPOISON(SVT);
+      PreShift = PostShift = DAG.getUNDEF(ShSVT);
+      MagicFactor = NPQFactor = DAG.getUNDEF(SVT);
     } else {
       UnsignedDivisionByConstantInfo magics =
           UnsignedDivisionByConstantInfo::get(
