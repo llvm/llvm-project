@@ -87,6 +87,9 @@ The rules are:
   does learn something about the address, so a user that needs to know whether
   an address may be compared, for example to fold `&a == p`, can't rely on
   escapes for it.
+- `cir.lifetime.start` and `cir.lifetime.end`, which CIRGen emits for locals
+  when optimizing, don't make the object escape: they only mark when its
+  storage is live.
 - Any other use of a value makes the objects it points to escape.
 
 When an object escapes, code the analysis does not see may access it, so its

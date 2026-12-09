@@ -31,8 +31,8 @@
 ;; llvm-spirv tmp.bc -s -o builtin_vars_opt.ll
 
 ; CHECK-SPIRV-DAG: OpDecorate %[[#SG_MaxSize_BI:]] BuiltIn SubgroupMaxSize
-; CHECK-SPIRV-DAG: OpDecorate %[[#SG_MaxSize_BI:]] Constant
-; CHECK-SPIRV-DAG: OpDecorate %[[#SG_MaxSize_BI:]] LinkageAttributes "__spirv_BuiltInSubgroupMaxSize" Import
+; CHECK-SPIRV-DAG: OpDecorate %[[#SG_MaxSize_BI]] Constant
+; CHECK-SPIRV-DAG: OpDecorate %[[#SG_MaxSize_BI]] LinkageAttributes "__spirv_BuiltInSubgroupMaxSize" Import
 
 %"class._ZTSN2cl4sycl5rangeILi1EEE.cl::sycl::range" = type { %"class._ZTSN2cl4sycl6detail5arrayILi1EEE.cl::sycl::detail::array" }
 %"class._ZTSN2cl4sycl6detail5arrayILi1EEE.cl::sycl::detail::array" = type { [1 x i64] }
