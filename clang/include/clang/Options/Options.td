@@ -12,6 +12,7 @@
 
 // Include the common option parsing interfaces.
 include "llvm/Option/OptParser.td"
+include "ClangIRAnalysisWarnings.td"
 
 // When generating documentation, we expect there to be a GlobalDocumentation
 // def containing the program name that we are generating documentation for.
@@ -3581,10 +3582,17 @@ def clangir_lib_opt : Flag<["-"], "clangir-lib-opt">,
   HelpText<"Enable C/C++ library based optimizations">;
 
 def fclangir_analysis_warnings_EQ : CommaJoined<["-"], "fclangir-analysis-warnings=">,
-  Visibility<[ClangOption, CC1Option]>, Group<f_Group>, Values<"return-type">,
+  Visibility<[ClangOption, CC1Option]>, Group<f_Group>,
+  Values<!interleave(!foreach(W, !instances<ClangIRAnalysisWarning>(),
+                              W.Spelling), ",")>,
+  NormalizedValues<!foreach(W, !instances<ClangIRAnalysisWarning>(),
+                            "ClangIRAnalysisWarning::" # W.Enumerator)>,
   HelpText<"With -fclangir, issue the listed analysis-based warnings from "
            "ClangIR instead of from Clang's CFG">,
-  MarshallingInfoStringVector<FrontendOpts<"ClangIRAnalysisWarnings">>;
+  MarshallingInfo<FrontendOpts<"ClangIRAnalysisWarnings">,
+                  "ClangIRAnalysisWarningSet()">,
+  Normalizer<"normalizeClangIRAnalysisWarnings">,
+  Denormalizer<"denormalizeClangIRAnalysisWarnings">;
 
 defm clangir : BoolFOption<"clangir",
   FrontendOpts<"UseClangIRPipeline">, DefaultFalse,

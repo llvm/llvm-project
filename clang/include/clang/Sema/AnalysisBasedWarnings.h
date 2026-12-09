@@ -144,10 +144,10 @@ public:
   /// Drop cached getPolicyInEffectAt() results (diagnostic state changed).
   void clearPolicyCache();
 
-  /// Leave \p W to ClangIR, which issues it instead of the CFG
+  /// Leave \p Warnings to ClangIR, which issues them instead of the CFG
   /// (-fclangir-analysis-warnings=).
-  void setIssuedByClangIR(ClangIRAnalysisWarning W) {
-    IssuedByClangIR.insert(W);
+  void setIssuedByClangIR(ClangIRAnalysisWarningSet Warnings) {
+    IssuedByClangIR = Warnings;
   }
   bool isIssuedByClangIR(ClangIRAnalysisWarning W) const {
     return IssuedByClangIR.contains(W);

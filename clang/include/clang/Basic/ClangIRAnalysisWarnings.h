@@ -15,34 +15,17 @@
 #define LLVM_CLANG_BASIC_CLANGIRANALYSISWARNINGS_H
 
 #include "llvm/ADT/Bitset.h"
-#include "llvm/ADT/StringRef.h"
-#include "llvm/ADT/StringSwitch.h"
-#include <optional>
 
 namespace clang {
 
-enum class ClangIRAnalysisWarning {
-#define CLANGIR_ANALYSIS_WARNING(Name, Spelling) Name,
-#include "clang/Basic/ClangIRAnalysisWarnings.def"
-};
-
-/// The warning spelled \p Value in -fclangir-analysis-warnings=, if any.
-inline std::optional<ClangIRAnalysisWarning>
-parseClangIRAnalysisWarning(llvm::StringRef Value) {
-  return llvm::StringSwitch<std::optional<ClangIRAnalysisWarning>>(Value)
-#define CLANGIR_ANALYSIS_WARNING(Name, Spelling)                               \
-  .Case(Spelling, ClangIRAnalysisWarning::Name)
-#include "clang/Basic/ClangIRAnalysisWarnings.def"
-      .Default(std::nullopt);
-}
+/// The analysis-based warnings ClangIR can issue, one per value of
+/// -fclangir-analysis-warnings= in Options/ClangIRAnalysisWarnings.td.
+enum class ClangIRAnalysisWarning { ReturnType, NumWarnings };
 
 /// A set of analysis-based warnings issued by ClangIR.
 class ClangIRAnalysisWarningSet {
-  static constexpr unsigned NumWarnings = 0
-#define CLANGIR_ANALYSIS_WARNING(Name, Spelling) +1
-#include "clang/Basic/ClangIRAnalysisWarnings.def"
-      ;
-  llvm::Bitset<NumWarnings> Warnings;
+  llvm::Bitset<static_cast<unsigned>(ClangIRAnalysisWarning::NumWarnings)>
+      Warnings;
 
 public:
   void insert(ClangIRAnalysisWarning W) {
@@ -50,6 +33,12 @@ public:
   }
   bool contains(ClangIRAnalysisWarning W) const {
     return Warnings.test(static_cast<unsigned>(W));
+  }
+  bool operator==(const ClangIRAnalysisWarningSet &RHS) const {
+    return Warnings == RHS.Warnings;
+  }
+  bool operator!=(const ClangIRAnalysisWarningSet &RHS) const {
+    return !(*this == RHS);
   }
 };
 

@@ -767,17 +767,19 @@ static llvm::StringRef describeFunctionExitKind(FunctionExitKind kind) {
   llvm_unreachable("unknown FunctionExitKind");
 }
 
-bool FunctionExitResult::mayReachEndWithoutValue() const {
-  if (kind != FunctionExitKind::MayReachEnd &&
-      kind != FunctionExitKind::MustReachEnd)
-    return false;
-  FuncOp f = func;
+bool cir::mustReturnValue(FuncOp func) {
   // Reaching the end of a coroutine whose promise has return_void() is a
   // co_return, which the analysis classifies as a return.
-  if (f.getFunctionType().hasVoidReturn() && !f.getCoroutineKind())
+  if (func.getFunctionType().hasVoidReturn() && !func.getCoroutineKind())
     return false;
-  return !f->hasAttr(CIRDialect::getNoReturnAttrName()) &&
-         !f->hasAttr(CIRDialect::getNakedAttrName());
+  return !func->hasAttr(CIRDialect::getNoReturnAttrName()) &&
+         !func->hasAttr(CIRDialect::getNakedAttrName());
+}
+
+bool FunctionExitResult::mayReachEndWithoutValue() const {
+  return (kind == FunctionExitKind::MayReachEnd ||
+          kind == FunctionExitKind::MustReachEnd) &&
+         mustReturnValue(func);
 }
 
 void FunctionExitResult::emitRemark(llvm::StringRef subCategory) const {
@@ -793,12 +795,13 @@ void FunctionExitResult::emitRemark(llvm::StringRef subCategory) const {
 }
 
 llvm::SmallVector<FunctionExitResult>
-cir::analyzeFunctionExits(mlir::ModuleOp module) {
+cir::analyzeFunctionExits(mlir::ModuleOp module,
+                          llvm::function_ref<bool(FuncOp)> shouldAnalyze) {
   llvm::TimeTraceScope timeScope("CIRFunctionExitAnalysis");
   // Declarations and aliases have no body to analyze.
   llvm::SmallVector<FunctionExitResult> results;
   for (FuncOp func : module.getOps<FuncOp>())
-    if (!func.getBody().empty())
+    if (!func.getBody().empty() && (!shouldAnalyze || shouldAnalyze(func)))
       results.emplace_back().func = func;
 
   // Waking the thread pool costs about as much as analyzing a thousand

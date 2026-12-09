@@ -276,23 +276,37 @@ static void issueReturnTypeWarnings(CompilerInstance &ci, CIRGenerator &gen) {
   llvm::TimeTraceScope scope("ClangIR return-type warnings");
   DiagnosticsEngine &diags = ci.getDiagnostics();
   const LangOptions &langOpts = ci.getLangOpts();
-  // A constructor or destructor may have several CIR functions.
+  auto getDecl = [&](cir::FuncOp func) {
+    return dyn_cast_or_null<FunctionDecl>(
+        gen.getDeclForMangledName(func.getSymName()));
+  };
+  auto getDiagID = [&](cir::FuncOp func, const FunctionDecl *fd) -> unsigned {
+    if (!func.getLambda() && !langOpts.CPlusPlus && !langOpts.C99 &&
+        fd->isMain())
+      return diag::ext_main_no_return;
+    return diag::warn_falloff_nonvoid;
+  };
+
+  // Like Sema, analyze only the functions that can get the warning. A
+  // constructor or destructor may have several CIR functions, so only the
+  // first one is analyzed.
   llvm::SmallPtrSet<const FunctionDecl *, 8> seen;
-  for (FunctionExitResult &result : analyzeFunctionExits(gen.getModule())) {
+  auto shouldAnalyze = [&](cir::FuncOp func) {
+    if (!mustReturnValue(func))
+      return false;
+    const FunctionDecl *fd = getDecl(func);
+    return fd && !diags.isIgnored(getDiagID(func, fd), fd->getLocation()) &&
+           !endsInThrowingCall(fd) && seen.insert(fd).second;
+  };
+
+  for (FunctionExitResult &result :
+       analyzeFunctionExits(gen.getModule(), shouldAnalyze)) {
     if (!result.mayReachEndWithoutValue())
       continue;
-    const auto *fd = dyn_cast_or_null<FunctionDecl>(
-        gen.getDeclForMangledName(result.func.getSymName()));
-    if (!fd || !seen.insert(fd).second || endsInThrowingCall(fd))
-      continue;
-
     cir::FuncOp func = result.func;
-    bool lambda = func.getLambda();
-    unsigned diagID = diag::warn_falloff_nonvoid;
-    if (!lambda && !langOpts.CPlusPlus && !langOpts.C99 && fd->isMain())
-      diagID = diag::ext_main_no_return;
-    diags.Report(fd->getBody()->getEndLoc(), diagID)
-        << (lambda                    ? diag::FalloffFunctionKind::Lambda
+    const FunctionDecl *fd = getDecl(func);
+    diags.Report(fd->getBody()->getEndLoc(), getDiagID(func, fd))
+        << (func.getLambda()          ? diag::FalloffFunctionKind::Lambda
             : func.getCoroutineKind() ? diag::FalloffFunctionKind::Coroutine
                                       : diag::FalloffFunctionKind::Function)
         << (result.kind == FunctionExitKind::MayReachEnd);

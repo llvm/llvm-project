@@ -3,8 +3,8 @@
 // CHECK: "-cc1"
 // CHECK-SAME: "-fclangir-analysis-warnings=return-type"
 
-// RUN: not %clang -### -fclangir -fclangir-analysis-warnings=return-type,unknown -c %s 2>&1 | FileCheck %s --check-prefix=INVALID
-// INVALID: error: unsupported argument 'unknown' to option '-fclangir-analysis-warnings='
+// RUN: not %clang -fclangir -fclangir-analysis-warnings=return-type,unknown -fsyntax-only %s 2>&1 | FileCheck %s --check-prefix=INVALID
+// INVALID: error: invalid value 'unknown' in '-fclangir-analysis-warnings=return-type,unknown'
 
 // Every action that runs CIRGen gets -Wreturn-type from ClangIR. The unused
 // variable is only there to show which path issued it: the CFG check warns as

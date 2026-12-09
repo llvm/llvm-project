@@ -74,3 +74,20 @@ int use_nested() { return outer(1); }
 // NESTED-CFG: note: in instantiation of function template specialization 'outer<int>' requested here
 // NESTED-CIR: note: in instantiation of function template specialization 'inner<int>' requested here
 // NESTED-CIR-NOT: note:
+
+// Whether the warning is ignored is checked for each function.
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir -fclangir-analysis-warnings=return-type -Wno-return-type -DPRAGMA %s -o /dev/null -verify=pragma
+#ifdef PRAGMA
+int ignored_by_flag(int x) {
+  if (x)
+    return 1;
+}
+
+#pragma clang diagnostic push
+#pragma clang diagnostic warning "-Wreturn-type"
+int enabled_by_pragma(int x) {
+  if (x)
+    return 1;
+} // pragma-warning {{non-void function does not return a value in all control paths}}
+#pragma clang diagnostic pop
+#endif

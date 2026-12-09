@@ -9,7 +9,6 @@
 #include "clang/Frontend/FrontendOptions.h"
 #include "clang/Basic/LangStandard.h"
 #include "clang/Config/config.h"
-#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringSwitch.h"
 
 using namespace clang;
@@ -41,13 +40,10 @@ InputKind FrontendOptions::getInputKindForExtension(StringRef Extension) {
       .Default(Language::Unknown);
 }
 
-bool FrontendOptions::issuesClangIRAnalysisWarning(
-    ClangIRAnalysisWarning W) const {
-  if (!CLANG_ENABLE_CIR || !UseClangIRPipeline ||
-      llvm::none_of(ClangIRAnalysisWarnings, [&](StringRef Spelling) {
-        return parseClangIRAnalysisWarning(Spelling) == W;
-      }))
-    return false;
+ClangIRAnalysisWarningSet
+FrontendOptions::getClangIRIssuedAnalysisWarnings() const {
+  if (!CLANG_ENABLE_CIR || !UseClangIRPipeline)
+    return {};
   // With -fclangir, these actions run the ClangIR frontend actions (see
   // CreateFrontendBaseAction).
   switch (ProgramAction) {
@@ -57,8 +53,8 @@ bool FrontendOptions::issuesClangIRAnalysisWarning(
   case frontend::EmitCIRBC:
   case frontend::EmitLLVM:
   case frontend::EmitObj:
-    return true;
+    return ClangIRAnalysisWarnings;
   default:
-    return false;
+    return {};
   }
 }

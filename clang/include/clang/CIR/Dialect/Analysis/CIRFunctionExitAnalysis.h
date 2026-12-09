@@ -18,6 +18,7 @@
 #define CLANG_CIR_DIALECT_ANALYSIS_CIRFUNCTIONEXITANALYSIS_H
 
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallVector.h"
 
 namespace mlir {
@@ -53,8 +54,7 @@ struct FunctionExitResult {
   llvm::SmallVector<Unsupported, 1> unsupported;
 
   /// Whether control may reach the end of a function that has to return a
-  /// value, which -Wreturn-type reports: a non-void function or a coroutine
-  /// that is neither noreturn nor naked.
+  /// value (see mustReturnValue), which -Wreturn-type reports.
   bool mayReachEndWithoutValue() const;
 
   /// Emits an analysis remark with `kind` at `func`'s location, under the
@@ -63,10 +63,16 @@ struct FunctionExitResult {
   void emitRemark(llvm::StringRef subCategory = {}) const;
 };
 
+/// Whether `func` has to return a value, so reaching its end is missing one:
+/// a non-void function or a coroutine that is neither noreturn nor naked.
+bool mustReturnValue(cir::FuncOp func);
+
 /// Classify how control can leave each function defined in `module`, in
-/// parallel when allowed. In module order.
-llvm::SmallVector<FunctionExitResult>
-analyzeFunctionExits(mlir::ModuleOp module);
+/// parallel when allowed. In module order. If given, only the functions for
+/// which `shouldAnalyze` holds are analyzed, and it runs on this thread.
+llvm::SmallVector<FunctionExitResult> analyzeFunctionExits(
+    mlir::ModuleOp module,
+    llvm::function_ref<bool(cir::FuncOp)> shouldAnalyze = nullptr);
 
 } // namespace cir
 

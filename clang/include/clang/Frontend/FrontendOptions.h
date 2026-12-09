@@ -445,12 +445,17 @@ public:
   /// Options to control ClangIR library optimization
   std::string ClangIRLibOptOptions;
 
-  /// Analysis-based warnings that ClangIR issues instead of Clang's CFG.
-  std::vector<std::string> ClangIRAnalysisWarnings;
+  /// Analysis-based warnings listed in -fclangir-analysis-warnings=.
+  ClangIRAnalysisWarningSet ClangIRAnalysisWarnings;
 
-  /// Whether ClangIR issues \p W instead of Clang's CFG: it is listed and the
-  /// ClangIR pipeline generates code for the input.
-  bool issuesClangIRAnalysisWarning(ClangIRAnalysisWarning W) const;
+  /// The analysis-based warnings ClangIR issues instead of Clang's CFG: the
+  /// listed ones if the ClangIR pipeline generates code for the input, else
+  /// none.
+  ClangIRAnalysisWarningSet getClangIRIssuedAnalysisWarnings() const;
+
+  bool issuesClangIRAnalysisWarning(ClangIRAnalysisWarning W) const {
+    return getClangIRIssuedAnalysisWarnings().contains(W);
+  }
 
   CodeCompleteOptions CodeCompleteOpts;
 
