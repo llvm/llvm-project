@@ -6,6 +6,7 @@ set(LLVM_LINK_COMPONENTS
 )
 
 set(LIBS
+  CUFAttrs
   CUFDialect
   FIRBuilder
   FIRAnalysis
@@ -39,6 +40,8 @@ add_flang_unittest(FlangOptimizerTests
   Builder/Runtime/StopTest.cpp
   Builder/Runtime/TransformationalTest.cpp
   OpenACC/FIROpenACCGlobalVariableInterfaceTest.cpp
+  OpenACC/FIROpenACCCallLikeOpInterfaceTest.cpp
+  OpenACC/FIROpenACCStoreLikeOpInterfaceTest.cpp
   OpenACC/FIROpenACCPointerLikeTypeInterfaceTest.cpp
   OpenACC/FIROpenACCSupportAnalysisTest.cpp
   AliasAnalysisCacheTest.cpp
@@ -46,6 +49,7 @@ add_flang_unittest(FlangOptimizerTests
   FIRCallInterfaceTest.cpp
   FIRContextTest.cpp
   FIRTypesTest.cpp
+  FortranObjectStoreOpInterfaceTest.cpp
   FortranVariableTest.cpp
   HLFIRExtensionPointsTest.cpp
   InternalNamesTest.cpp

@@ -475,10 +475,13 @@ bool llvm::inferNonMandatoryLibFuncAttrs(Function &F,
     Changed |= setDoesNotCapture(F, 0);
     break;
   case LibFunc_strndup:
+  case LibFunc_dunder_strndup:
     Changed |= setArgNoUndef(F, 1);
     [[fallthrough]];
   case LibFunc_strdup:
+  case LibFunc_dunder_strdup:
     Changed |= setAllocFamily(F, "malloc");
+    Changed |= setAllocKind(F, AllocFnKind::Alloc);
     Changed |= setOnlyAccessesInaccessibleMemOrArgMemOrErrnoMem(F);
     Changed |= setDoesNotThrow(F);
     Changed |= setRetDoesNotAlias(F);
@@ -538,7 +541,7 @@ bool llvm::inferNonMandatoryLibFuncAttrs(Function &F,
     Changed |= setRetAndArgsNoUndef(F);
     Changed |= setDoesNotThrow(F);
     Changed |= setWillReturn(F);
-    Changed |= setOnlyAccessesInaccessibleMemOrArgMem(F);
+    Changed |= setOnlyAccessesInaccessibleMemOrArgMemOrErrnoMem(F);
     Changed |= setDoesNotCapture(F, 0);
     Changed |= setOnlyWritesMemory(F, 0);
     break;
@@ -1139,17 +1142,8 @@ bool llvm::inferNonMandatoryLibFuncAttrs(Function &F,
     // Cannot give undef pointer/size
     Changed |= setRetAndArgsNoUndef(F);
     Changed |= setDoesNotCapture(F, 3);
-    break;
-  case LibFunc_dunder_strndup:
-    Changed |= setArgNoUndef(F, 1);
-    [[fallthrough]];
-  case LibFunc_dunder_strdup:
-    Changed |= setDoesNotThrow(F);
-    Changed |= setRetDoesNotAlias(F);
-    Changed |= setWillReturn(F);
-    Changed |= setDoesNotCapture(F, 0);
-    Changed |= setOnlyReadsMemory(F, 0);
-    break;
+    // Don't add `nofree`: the comparison function may free memory.
+    return Changed;
   case LibFunc_dunder_strtok_r:
     Changed |= setDoesNotThrow(F);
     Changed |= setDoesNotCallback(F);

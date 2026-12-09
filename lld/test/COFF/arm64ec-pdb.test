@@ -8,6 +8,22 @@ RUN: llvm-lib -out:test.lib -def:test.def -machine:arm64ec
 
 RUN: lld-link -out:out.dll -debug -machine:arm64ec -dll -noentry test-arm64ec.obj test-x86_64.obj loadconfig-arm64ec.obj test.lib
 RUN: llvm-pdbutil dump out.pdb -all | FileCheck %s
+RUN: llvm-mc -filetype=obj -triple=arm64ec-windows -defsym FIXUPS=1 test-arm64ec.s -o test-fixup.obj
+RUN: lld-link -out:out-fixup.dll -pdb:out-fixup.pdb -debug \
+RUN:   -debugtype:cv,fixup -machine:arm64ec -dll -noentry test-fixup.obj \
+RUN:   test-x86_64.obj loadconfig-arm64ec.obj test.lib
+RUN: llvm-pdbutil dump out-fixup.pdb --fixups | FileCheck %s --check-prefix=FIXUP
+
+# The auxiliary ARM64 import thunk uses two native fixups; the AMD64
+# thunk uses a guest fixup for its RIP-relative displacement.
+FIXUP:      Fixup Data
+FIXUP:      00001008 | .text | 00005000 | .rdata | ARM64_PAGEBASE_REL21 | 0x0000 | DATA
+FIXUP-NEXT: 0000100C | .text | 00005000 | .rdata | ARM64_PAGEOFFSET_12L | 0x0000 | DATA
+FIXUP-NEXT: 00002002 | .text | 00003000 | .rdata | AMD64_REL32 | 0x1000 | GUEST
+
+# References to the auxiliary and import-check thunks are function references.
+FIXUP:      {{[0-9A-F]+}} | .test | 00001008 | .text | ARM64_ADDR32NB | 0x8000 | FUNCTION
+FIXUP-NEXT: {{[0-9A-F]+}} | .test | 00001014 | .text | ARM64_ADDR32NB | 0x8000 | FUNCTION
 
 CHECK:                             Streams
 CHECK-NEXT: ============================================================
@@ -255,6 +271,10 @@ __icall_helper_arm64ec:
 arm64ec_sym:
         .rva __imp_func
         .rva __imp_aux_func
+        .ifdef FIXUPS
+        .rva "#func"
+        .rva __impchk_func
+        .endif
 
 #--- test-x86_64.s
         .section .test,"dr"
