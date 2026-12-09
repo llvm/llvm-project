@@ -4751,13 +4751,10 @@ define i1 @or_ueq_posinf_with_ult_negative(double %x) {
 
 define i1 @or_fabs_isinf_with_unordered_range_checks(double %x) {
 ; CHECK-LABEL: @or_fabs_isinf_with_unordered_range_checks(
-; CHECK-NEXT:    [[ABS:%.*]] = call double @llvm.fabs.f64(double [[X:%.*]])
-; CHECK-NEXT:    [[ISINF:%.*]] = fcmp ueq double [[ABS]], +inf
-; CHECK-NEXT:    [[LO:%.*]] = fcmp ule double [[X]], -9.000000e+00
+; CHECK-NEXT:    [[LO:%.*]] = fcmp ule double [[X:%.*]], -9.000000e+00
 ; CHECK-NEXT:    [[HI:%.*]] = fcmp uge double [[X]], 1.000000e+01
 ; CHECK-NEXT:    [[RANGE:%.*]] = or i1 [[LO]], [[HI]]
-; CHECK-NEXT:    [[R:%.*]] = or i1 [[ISINF]], [[RANGE]]
-; CHECK-NEXT:    ret i1 [[R]]
+; CHECK-NEXT:    ret i1 [[RANGE]]
 ;
   %abs = call double @llvm.fabs.f64(double %x)
   %isinf = fcmp ueq double %abs, +inf
@@ -4770,13 +4767,10 @@ define i1 @or_fabs_isinf_with_unordered_range_checks(double %x) {
 
 define i1 @or_fabs_isinf_with_unordered_range_checks_logical(double %x) {
 ; CHECK-LABEL: @or_fabs_isinf_with_unordered_range_checks_logical(
-; CHECK-NEXT:    [[ABS:%.*]] = call double @llvm.fabs.f64(double [[X:%.*]])
-; CHECK-NEXT:    [[ISINF:%.*]] = fcmp ueq double [[ABS]], +inf
-; CHECK-NEXT:    [[LO:%.*]] = fcmp ule double [[X]], -9.000000e+00
+; CHECK-NEXT:    [[LO:%.*]] = fcmp ule double [[X:%.*]], -9.000000e+00
 ; CHECK-NEXT:    [[HI:%.*]] = fcmp uge double [[X]], 1.000000e+01
 ; CHECK-NEXT:    [[RANGE:%.*]] = or i1 [[LO]], [[HI]]
-; CHECK-NEXT:    [[R:%.*]] = select i1 [[ISINF]], i1 true, i1 [[RANGE]]
-; CHECK-NEXT:    ret i1 [[R]]
+; CHECK-NEXT:    ret i1 [[RANGE]]
 ;
   %abs = call double @llvm.fabs.f64(double %x)
   %isinf = fcmp ueq double %abs, +inf
@@ -4859,13 +4853,10 @@ define i1 @or_fabs_isinf_mismatched_value_negative(double %x, double %y) {
 
 define i1 @or_fabs_isinf_with_unordered_range_checks_f32(float %x) {
 ; CHECK-LABEL: @or_fabs_isinf_with_unordered_range_checks_f32(
-; CHECK-NEXT:    [[ABS:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
-; CHECK-NEXT:    [[ISINF:%.*]] = fcmp ueq float [[ABS]], +inf
-; CHECK-NEXT:    [[LO:%.*]] = fcmp ule float [[X]], -9.000000e+00
+; CHECK-NEXT:    [[LO:%.*]] = fcmp ule float [[X:%.*]], -9.000000e+00
 ; CHECK-NEXT:    [[HI:%.*]] = fcmp uge float [[X]], 1.000000e+01
 ; CHECK-NEXT:    [[RANGE:%.*]] = or i1 [[LO]], [[HI]]
-; CHECK-NEXT:    [[R:%.*]] = or i1 [[ISINF]], [[RANGE]]
-; CHECK-NEXT:    ret i1 [[R]]
+; CHECK-NEXT:    ret i1 [[RANGE]]
 ;
   %abs = call float @llvm.fabs.f32(float %x)
   %isinf = fcmp ueq float %abs, +inf
@@ -4878,13 +4869,10 @@ define i1 @or_fabs_isinf_with_unordered_range_checks_f32(float %x) {
 
 define <2 x i1> @or_fabs_isinf_with_range_checks_vec(<2 x double> %x) {
 ; CHECK-LABEL: @or_fabs_isinf_with_range_checks_vec(
-; CHECK-NEXT:    [[ABS:%.*]] = call <2 x double> @llvm.fabs.v2f64(<2 x double> [[X:%.*]])
-; CHECK-NEXT:    [[ISINF:%.*]] = fcmp ueq <2 x double> [[ABS]], splat (double +inf)
-; CHECK-NEXT:    [[LO:%.*]] = fcmp ule <2 x double> [[X]], splat (double -9.000000e+00)
+; CHECK-NEXT:    [[LO:%.*]] = fcmp ule <2 x double> [[X:%.*]], splat (double -9.000000e+00)
 ; CHECK-NEXT:    [[HI:%.*]] = fcmp uge <2 x double> [[X]], splat (double 1.000000e+01)
 ; CHECK-NEXT:    [[RANGE:%.*]] = or <2 x i1> [[LO]], [[HI]]
-; CHECK-NEXT:    [[R:%.*]] = or <2 x i1> [[ISINF]], [[RANGE]]
-; CHECK-NEXT:    ret <2 x i1> [[R]]
+; CHECK-NEXT:    ret <2 x i1> [[RANGE]]
 ;
   %abs = call <2 x double> @llvm.fabs.v2f64(<2 x double> %x)
   %isinf = fcmp ueq <2 x double> %abs, <double +inf, double +inf>
@@ -4929,6 +4917,28 @@ define i1 @or_fabs_isinf_with_nnan_range_check_logical_negative(double %x) {
   %lo = fcmp nnan ule double %x, -9.0
   %hi = fcmp uge double %x, 10.0
   %range = or i1 %lo, %hi
+  %r = select i1 %isinf, i1 true, i1 %range
+  ret i1 %r
+}
+
+; The disjoint range checks are poison where both are true, and every
+; unordered check is true on a NaN, where the infinity test selects the
+; defined arm. Dropping the test would return the poison range checks.
+define i1 @or_fabs_isinf_with_disjoint_range_checks_logical(double %x) {
+; CHECK-LABEL: @or_fabs_isinf_with_disjoint_range_checks_logical(
+; CHECK-NEXT:    [[ABS:%.*]] = call double @llvm.fabs.f64(double [[X:%.*]])
+; CHECK-NEXT:    [[ISINF:%.*]] = fcmp ueq double [[ABS]], +inf
+; CHECK-NEXT:    [[LO:%.*]] = fcmp ule double [[X]], -9.000000e+00
+; CHECK-NEXT:    [[HI:%.*]] = fcmp uge double [[X]], 1.000000e+01
+; CHECK-NEXT:    [[RANGE:%.*]] = or disjoint i1 [[LO]], [[HI]]
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[ISINF]], i1 true, i1 [[RANGE]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %abs = call double @llvm.fabs.f64(double %x)
+  %isinf = fcmp ueq double %abs, +inf
+  %lo = fcmp ule double %x, -9.0
+  %hi = fcmp uge double %x, 10.0
+  %range = or disjoint i1 %lo, %hi
   %r = select i1 %isinf, i1 true, i1 %range
   ret i1 %r
 }

@@ -3684,6 +3684,61 @@ Value *InstCombinerImpl::foldAndOrOfICmps(Value *LHS, Value *RHS,
                                      RHS1, RHSOneUse, IsAnd);
 }
 
+/// Given the operands of an and (\p IsAnd) or an or, simplify
+///   and (fcmp one (fabs X), +inf), (and (fcmp ogt X, C1), (fcmp olt X, C2))
+///   or  (fcmp ueq (fabs X), +inf), (or  (fcmp ule X, C1), (fcmp uge X, C2))
+/// to the range checks.
+///
+/// \returns \p RangeChecks, or nullptr if \p InfTest and \p RangeChecks do
+/// not match.
+static Value *foldRedundantFabsInfCheck(Value *InfTest, Value *RangeChecks,
+                                        bool IsAnd) {
+  CmpPredicate InfPred;
+  Value *X;
+  if (!match(InfTest, m_FCmp(InfPred, m_FAbs(m_Value(X)), m_PosInf())))
+    return nullptr;
+  if (InfPred != (IsAnd ? FCmpInst::FCMP_ONE : FCmpInst::FCMP_UEQ))
+    return nullptr;
+
+  CmpPredicate Pred1, Pred2;
+  const APFloat *C1, *C2;
+  Value *Chk1, *Chk2;
+  if (IsAnd) {
+    if (!match(RangeChecks, m_LogicalAnd(m_Value(Chk1), m_Value(Chk2))))
+      return nullptr;
+  } else {
+    if (!match(RangeChecks, m_LogicalOr(m_Value(Chk1), m_Value(Chk2))))
+      return nullptr;
+  }
+  if (!match(Chk1, m_FCmp(Pred1, m_Specific(X), m_APFloat(C1))) ||
+      !match(Chk2, m_FCmp(Pred2, m_Specific(X), m_APFloat(C2))))
+    return nullptr;
+
+  FCmpInst::Predicate LowPred = IsAnd ? FCmpInst::FCMP_OGT : FCmpInst::FCMP_ULE;
+  FCmpInst::Predicate HighPred =
+      IsAnd ? FCmpInst::FCMP_OLT : FCmpInst::FCMP_UGE;
+  if (!((Pred1 == LowPred && Pred2 == HighPred) ||
+        (Pred1 == HighPred && Pred2 == LowPred)))
+    return nullptr;
+  // A range check that is poison for a NaN or an infinity would make the result
+  // poison where the infinity test selected a defined value.
+  auto IsPoisonOnSpecialValue = [](Value *Chk) {
+    FastMathFlags FMF = cast<FCmpInst>(Chk)->getFastMathFlags();
+    return FMF.noNaNs() || FMF.noInfs();
+  };
+  if (IsPoisonOnSpecialValue(Chk1) || IsPoisonOnSpecialValue(Chk2))
+    return nullptr;
+  // The same is true of disjoint range checks: every unordered check is true
+  // on a NaN, where the infinity test is true as well, so the check pair is
+  // poison exactly where the test selects a defined value.
+  const auto *PDI = dyn_cast<PossiblyDisjointInst>(RangeChecks);
+  if (PDI && PDI->isDisjoint())
+    return nullptr;
+  // For any C1 and C2 the range checks agree with the infinity test on NaN
+  // and infinities, so the test adds nothing.
+  return RangeChecks;
+}
+
 /// If IsLogical is true, then the and/or is in select form and the transform
 /// must be poison-safe.
 Value *InstCombinerImpl::foldBooleanAndOr(Value *LHS, Value *RHS,
@@ -3700,6 +3755,11 @@ Value *InstCombinerImpl::foldBooleanAndOr(Value *LHS, Value *RHS,
     return V;
 
   if (Value *Res = foldAndOrOfICmps(LHS, RHS, I, IsAnd, IsLogical))
+    return Res;
+
+  if (Value *Res = foldRedundantFabsInfCheck(LHS, RHS, IsAnd))
+    return Res;
+  if (Value *Res = foldRedundantFabsInfCheck(RHS, LHS, IsAnd))
     return Res;
 
   if (auto *LHSCmp = dyn_cast<FCmpInst>(LHS))

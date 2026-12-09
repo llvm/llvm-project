@@ -5170,13 +5170,10 @@ define i1 @and_one_posinf_with_ogt_negative(double %x) {
 
 define i1 @and_fabs_isfinite_with_ordered_range_checks(double %x) {
 ; CHECK-LABEL: @and_fabs_isfinite_with_ordered_range_checks(
-; CHECK-NEXT:    [[ABS:%.*]] = call double @llvm.fabs.f64(double [[X:%.*]])
-; CHECK-NEXT:    [[FINITE:%.*]] = fcmp one double [[ABS]], +inf
-; CHECK-NEXT:    [[LO:%.*]] = fcmp ogt double [[X]], -9.000000e+00
+; CHECK-NEXT:    [[LO:%.*]] = fcmp ogt double [[X:%.*]], -9.000000e+00
 ; CHECK-NEXT:    [[HI:%.*]] = fcmp olt double [[X]], 1.000000e+01
 ; CHECK-NEXT:    [[RANGE:%.*]] = and i1 [[LO]], [[HI]]
-; CHECK-NEXT:    [[R:%.*]] = and i1 [[FINITE]], [[RANGE]]
-; CHECK-NEXT:    ret i1 [[R]]
+; CHECK-NEXT:    ret i1 [[RANGE]]
 ;
   %abs = call double @llvm.fabs.f64(double %x)
   %finite = fcmp one double %abs, +inf
@@ -5189,13 +5186,10 @@ define i1 @and_fabs_isfinite_with_ordered_range_checks(double %x) {
 
 define i1 @and_fabs_isfinite_with_ordered_range_checks_logical(double %x) {
 ; CHECK-LABEL: @and_fabs_isfinite_with_ordered_range_checks_logical(
-; CHECK-NEXT:    [[ABS:%.*]] = call double @llvm.fabs.f64(double [[X:%.*]])
-; CHECK-NEXT:    [[FINITE:%.*]] = fcmp one double [[ABS]], +inf
-; CHECK-NEXT:    [[LO:%.*]] = fcmp ogt double [[X]], -9.000000e+00
+; CHECK-NEXT:    [[LO:%.*]] = fcmp ogt double [[X:%.*]], -9.000000e+00
 ; CHECK-NEXT:    [[HI:%.*]] = fcmp olt double [[X]], 1.000000e+01
 ; CHECK-NEXT:    [[RANGE:%.*]] = and i1 [[LO]], [[HI]]
-; CHECK-NEXT:    [[R:%.*]] = select i1 [[FINITE]], i1 [[RANGE]], i1 false
-; CHECK-NEXT:    ret i1 [[R]]
+; CHECK-NEXT:    ret i1 [[RANGE]]
 ;
   %abs = call double @llvm.fabs.f64(double %x)
   %finite = fcmp one double %abs, +inf
