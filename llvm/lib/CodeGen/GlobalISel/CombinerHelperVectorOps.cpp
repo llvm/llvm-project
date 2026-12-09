@@ -142,7 +142,7 @@ bool CombinerHelper::matchExtractVectorElementWithDifferentIndices(
 }
 
 bool CombinerHelper::matchExtractVectorElementWithSameConstIndices(
-    Register ExtractIdx, Register InsertIdx) const {
+    Register Vec, const APInt &ExtractIdx, const APInt &InsertIdx) const {
   //
   //  %idx1:_(s64) = G_CONSTANT i64 1
   //  %idx2:_(s64) = G_CONSTANT i64 1
@@ -154,12 +154,14 @@ bool CombinerHelper::matchExtractVectorElementWithSameConstIndices(
   //
   //  %extract is replaced by %value
   //
-  std::optional<ValueAndVReg> MaybeExtractIdx =
-      getIConstantVRegValWithLookThrough(ExtractIdx, MRI);
-  std::optional<ValueAndVReg> MaybeInsertIdx =
-      getIConstantVRegValWithLookThrough(InsertIdx, MRI);
-  return MaybeExtractIdx && MaybeInsertIdx &&
-         APInt::isSameValue(MaybeExtractIdx->Value, MaybeInsertIdx->Value);
+  if (!APInt::isSameValue(ExtractIdx, InsertIdx))
+    return false;
+
+  // An out of bounds index makes the extract poison. Don't replace it with the
+  // inserted value. The size of a scalable vector isn't known, so it can't be
+  // checked.
+  LLT VecTy = MRI.getType(Vec);
+  return VecTy.isScalableVector() || ExtractIdx.ult(VecTy.getNumElements());
 }
 
 bool CombinerHelper::matchExtractVectorElementWithBuildVector(

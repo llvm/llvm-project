@@ -2418,9 +2418,13 @@ def extract_vector_element_different_indices : GICombineRule<
 
 def extract_vector_element_same_const_indices : GICombineRule<
    (defs root:$root),
-   (match (G_INSERT_VECTOR_ELT $src, $x, $value, $idx2),
+   (match (G_CONSTANT $idx2, $imm2),
+          (G_INSERT_VECTOR_ELT $src, $x, $value, $idx2),
+          (G_CONSTANT $idx1, $imm1),
           (G_EXTRACT_VECTOR_ELT $root, $src, $idx1),
-   [{ return Helper.matchExtractVectorElementWithSameConstIndices(${idx1}.getReg(), ${idx2}.getReg()); }]),
+   [{ return Helper.matchExtractVectorElementWithSameConstIndices(
+            ${src}.getReg(), ${imm1}.getCImm()->getValue(),
+            ${imm2}.getCImm()->getValue()); }]),
    (apply (GIReplaceReg $root, $value))>;
 
 def extract_vector_element_build_vector : GICombineRule<

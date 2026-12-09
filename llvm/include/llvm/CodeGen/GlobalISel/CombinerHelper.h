@@ -1003,12 +1003,12 @@ public:
   matchExtractVectorElementWithDifferentIndices(const MachineOperand &MO,
                                                 BuildFnTy &MatchInfo) const;
 
-  /// Return true if \p ExtractIdx and \p InsertIdx are constants with the same
-  /// value, so an extract of an insert at these indices reads the inserted
-  /// value.
-  LLVM_ABI bool
-  matchExtractVectorElementWithSameConstIndices(Register ExtractIdx,
-                                                Register InsertIdx) const;
+  /// Return true if \p ExtractIdx and \p InsertIdx have the same value and are
+  /// in bounds for \p Vec, so an extract of an insert at these indices reads
+  /// the inserted value. Indices into a scalable vector can't be bounds
+  /// checked.
+  LLVM_ABI bool matchExtractVectorElementWithSameConstIndices(
+      Register Vec, const APInt &ExtractIdx, const APInt &InsertIdx) const;
 
   /// Remove references to rhs if it is undef
   LLVM_ABI bool matchShuffleUndefRHS(MachineInstr &MI,

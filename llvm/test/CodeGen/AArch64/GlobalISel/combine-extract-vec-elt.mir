@@ -680,3 +680,96 @@ body:             |
     RET_ReallyLR implicit $x0
 
 ...
+---
+name:            extract_from_insert_with_same_consts_out_of_bounds
+alignment:       4
+liveins:
+  - { reg: '$x0' }
+  - { reg: '$x1' }
+frameInfo:
+  maxAlignment:    1
+body:             |
+  bb.1:
+    liveins: $q0, $x0, $x1
+    ; CHECK-LABEL: name: extract_from_insert_with_same_consts_out_of_bounds
+    ; CHECK: liveins: $q0, $x0, $x1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: %extract:_(i64) = G_IMPLICIT_DEF
+    ; CHECK-NEXT: $x0 = COPY %extract(i64)
+    ; CHECK-NEXT: RET_ReallyLR implicit $x0
+    %vec:_(<2 x i64>) = COPY $q0
+    %idx:_(i64) = G_CONSTANT i64 5
+    %idx2:_(i64) = G_CONSTANT i64 5
+    %element:_(i64) = COPY $x1
+    %invec:_(<2 x i64>) = G_INSERT_VECTOR_ELT %vec(<2 x i64>), %element(i64), %idx(i64)
+    %extract:_(i64) = G_EXTRACT_VECTOR_ELT %invec(<2 x i64>), %idx2(i64)
+    $x0 = COPY %extract(i64)
+    RET_ReallyLR implicit $x0
+
+...
+---
+name:            extract_from_insert_with_variable_indices
+alignment:       4
+liveins:
+  - { reg: '$x0' }
+  - { reg: '$x1' }
+  - { reg: '$x2' }
+frameInfo:
+  maxAlignment:    1
+body:             |
+  bb.1:
+    liveins: $q0, $x0, $x1, $x2
+    ; CHECK-LABEL: name: extract_from_insert_with_variable_indices
+    ; CHECK: liveins: $q0, $x0, $x1, $x2
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: %vec:_(<2 x i64>) = COPY $q0
+    ; CHECK-NEXT: %idx:_(i64) = COPY $x0
+    ; CHECK-NEXT: %idx2:_(i64) = COPY $x2
+    ; CHECK-NEXT: %element:_(i64) = COPY $x1
+    ; CHECK-NEXT: %invec:_(<2 x i64>) = G_INSERT_VECTOR_ELT %vec, %element(i64), %idx(i64)
+    ; CHECK-NEXT: %extract:_(i64) = G_EXTRACT_VECTOR_ELT %invec(<2 x i64>), %idx2(i64)
+    ; CHECK-NEXT: $x0 = COPY %extract(i64)
+    ; CHECK-NEXT: RET_ReallyLR implicit $x0
+    %vec:_(<2 x i64>) = COPY $q0
+    %idx:_(i64) = COPY $x0
+    %idx2:_(i64) = COPY $x2
+    %element:_(i64) = COPY $x1
+    %invec:_(<2 x i64>) = G_INSERT_VECTOR_ELT %vec(<2 x i64>), %element(i64), %idx(i64)
+    %extract:_(i64) = G_EXTRACT_VECTOR_ELT %invec(<2 x i64>), %idx2(i64)
+    $x0 = COPY %extract(i64)
+    RET_ReallyLR implicit $x0
+
+...
+---
+name:            extract_from_insert_with_variable_extract_index
+alignment:       4
+liveins:
+  - { reg: '$x0' }
+  - { reg: '$x1' }
+  - { reg: '$x2' }
+frameInfo:
+  maxAlignment:    1
+body:             |
+  bb.1:
+    liveins: $q0, $x0, $x1, $x2
+    ; CHECK-LABEL: name: extract_from_insert_with_variable_extract_index
+    ; CHECK: liveins: $q0, $x0, $x1, $x2
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: %vec:_(<2 x i64>) = COPY $q0
+    ; CHECK-NEXT: %idx:_(i64) = G_CONSTANT i64 1
+    ; CHECK-NEXT: %idx2:_(i64) = COPY $x2
+    ; CHECK-NEXT: %element:_(i64) = COPY $x1
+    ; CHECK-NEXT: %invec:_(<2 x i64>) = G_INSERT_VECTOR_ELT %vec, %element(i64), %idx(i64)
+    ; CHECK-NEXT: %extract:_(i64) = G_EXTRACT_VECTOR_ELT %invec(<2 x i64>), %idx2(i64)
+    ; CHECK-NEXT: $x0 = COPY %extract(i64)
+    ; CHECK-NEXT: RET_ReallyLR implicit $x0
+    %vec:_(<2 x i64>) = COPY $q0
+    %idx:_(i64) = G_CONSTANT i64 1
+    %idx2:_(i64) = COPY $x2
+    %element:_(i64) = COPY $x1
+    %invec:_(<2 x i64>) = G_INSERT_VECTOR_ELT %vec(<2 x i64>), %element(i64), %idx(i64)
+    %extract:_(i64) = G_EXTRACT_VECTOR_ELT %invec(<2 x i64>), %idx2(i64)
+    $x0 = COPY %extract(i64)
+    RET_ReallyLR implicit $x0
+
+...
