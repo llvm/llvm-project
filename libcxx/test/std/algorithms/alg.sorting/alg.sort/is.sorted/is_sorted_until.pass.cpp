@@ -184,12 +184,36 @@ test()
     }
 }
 
+template <class Iter>
+void test_large()
+{
+    const unsigned sizes[] = {32, 127, 128, 129, 255, 256, 257};
+    int a[257];
+    for (unsigned si = 0; si < sizeof(sizes) / sizeof(sizes[0]); ++si) {
+        const unsigned n = sizes[si];
+        for (unsigned i = 0; i < n; ++i)
+            a[i] = static_cast<int>(i * 2);
+        assert(std::is_sorted_until(Iter(a), Iter(a + n)) == Iter(a + n));
+        for (unsigned pos = 1; pos < n; ++pos) {
+            int saved = a[pos];
+            a[pos]    = a[pos - 1] - 1;
+            assert(std::is_sorted_until(Iter(a), Iter(a + n)) == Iter(a + pos));
+            a[pos] = saved;
+        }
+    }
+}
+
 int main(int, char**)
 {
     test<forward_iterator<const int*> >();
     test<bidirectional_iterator<const int*> >();
     test<random_access_iterator<const int*> >();
     test<const int*>();
+
+    test_large<forward_iterator<const int*> >();
+    test_large<bidirectional_iterator<const int*> >();
+    test_large<random_access_iterator<const int*> >();
+    test_large<const int*>();
 
 #if TEST_STD_VER > 17
     static_assert(test_constexpr());

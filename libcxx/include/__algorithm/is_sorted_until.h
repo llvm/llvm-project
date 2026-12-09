@@ -11,7 +11,12 @@
 
 #include <__algorithm/comp.h>
 #include <__algorithm/comp_ref_type.h>
+#include <__algorithm/unwrap_iter.h>
 #include <__config>
+#include <__iterator/iterator_traits.h>
+#include <__type_traits/integral_constant.h>
+#include <__type_traits/is_constant_evaluated.h>
+#include <__type_traits/is_trivially_copyable.h>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
 #  pragma GCC system_header
@@ -20,8 +25,8 @@
 _LIBCPP_BEGIN_NAMESPACE_STD
 
 template <class _Compare, class _ForwardIterator>
-_LIBCPP_CONSTEXPR_SINCE_CXX20 _ForwardIterator
-__is_sorted_until(_ForwardIterator __first, _ForwardIterator __last, _Compare __comp) {
+_LIBCPP_HIDE_FROM_ABI _LIBCPP_CONSTEXPR_SINCE_CXX20 _ForwardIterator
+__is_sorted_until_impl(_ForwardIterator __first, _ForwardIterator __last, _Compare __comp, false_type) {
   if (__first != __last) {
     _ForwardIterator __i = __first;
     while (++__i != __last) {
@@ -31,6 +36,45 @@ __is_sorted_until(_ForwardIterator __first, _ForwardIterator __last, _Compare __
     }
   }
   return __last;
+}
+
+template <class _Compare, class _ContiguousIterator>
+_LIBCPP_HIDE_FROM_ABI _LIBCPP_CONSTEXPR_SINCE_CXX20 _ContiguousIterator
+__is_sorted_until_impl(_ContiguousIterator __first, _ContiguousIterator __last, _Compare __comp, true_type) {
+  const int __block = 128;
+  if (__libcpp_is_constant_evaluated() || (__last - __first) <= __block) {
+    return std::__is_sorted_until_impl<_Compare>(__first, __last, __comp, false_type());
+  }
+
+  auto __u_first       = std::__unwrap_iter(__first);
+  auto __u_last        = std::__unwrap_iter(__last);
+  auto __block_end     = __u_last - 1 - __block;
+  auto __has_inversion = [&](decltype(__u_first) __p) {
+    bool __unsorted = false;
+    for (int __k = 0; __k < __block; ++__k)
+      __unsorted |= static_cast<bool>(__comp(__p[__k + 1], __p[__k]));
+    return __unsorted;
+  };
+
+  auto __p = __u_first;
+  for (; __p < __block_end; __p += __block) {
+    if (__has_inversion(__p))
+      return __first + (std::__is_sorted_until_impl<_Compare>(__p, __u_last, __comp, false_type()) - __u_first);
+  }
+  if (!__has_inversion(__block_end))
+    return __last;
+  return __first + (std::__is_sorted_until_impl<_Compare>(__p, __u_last, __comp, false_type()) - __u_first);
+}
+
+template <class _Compare, class _ForwardIterator>
+_LIBCPP_HIDE_FROM_ABI _LIBCPP_CONSTEXPR_SINCE_CXX20 _ForwardIterator
+__is_sorted_until(_ForwardIterator __first, _ForwardIterator __last, _Compare __comp) {
+  using _ValueT = typename iterator_traits<_ForwardIterator>::value_type;
+  using _CanVec =
+      integral_constant<bool,
+                        __libcpp_is_contiguous_iterator<_ForwardIterator>::value &&
+                            is_trivially_copyable<_ValueT>::value && sizeof(_ValueT) <= 16>;
+  return std::__is_sorted_until_impl<_Compare>(__first, __last, __comp, _CanVec());
 }
 
 template <class _ForwardIterator, class _Compare>
