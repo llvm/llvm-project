@@ -648,7 +648,8 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .legalFor(ST.hasStdExtZfhmin(), {{f16, f32}})
       .legalFor(ST.hasStdExtZfhmin() && ST.hasStdExtD(), {{f16, f64}})
       .legalFor(ST.hasStdExtZfbfmin(), {{bf16, f32}})
-      .legalFor(ST.hasStdExtZfbfmin() && ST.hasStdExtD(), {{bf16, f64}})
+      // FIXME: This requires special handling to avoid double rounding.
+      //.legalFor(ST.hasStdExtZfbfmin() && ST.hasStdExtD(), {{bf16, f64}})
       .libcallFor({{f16, f32}, {f16, f64}, {f32, f64}})
       .libcallFor(ST.is64Bit(), {{f32, f128}, {f64, f128}});
   getActionDefinitionsBuilder(G_FPEXT)
