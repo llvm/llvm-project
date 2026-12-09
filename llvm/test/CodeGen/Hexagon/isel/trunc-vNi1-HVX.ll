@@ -31,7 +31,8 @@ define void @trunc_v128i8_to_v128i1(<128 x i8> %v, ptr %p) {
 }
 
 ; CHECK-LABEL: trunc_v64i16_to_v64i1:
-; CHECK: q{{[0-9]+}} = vand(v{{[0-9]+}},r{{[0-9]+}})
+; CHECK: [[VS:v[0-9]+]].h = vasl(v{{[0-9]+}}.h,r{{[0-9]+}})
+; CHECK: q{{[0-9]+}} = vcmp.gt([[VS]].uh,v{{[0-9]+}}.uh)
 define i64 @trunc_v64i16_to_v64i1(<64 x i16> %v) {
   %1 = trunc <64 x i16> %v to <64 x i1>
   %2 = bitcast <64 x i1> %1 to i64
@@ -39,7 +40,8 @@ define i64 @trunc_v64i16_to_v64i1(<64 x i16> %v) {
 }
 
 ; CHECK-LABEL: trunc_v32i32_to_v32i1:
-; CHECK: q{{[0-9]+}} = vand(v{{[0-9]+}},r{{[0-9]+}})
+; CHECK: [[VS:v[0-9]+]].w = vasl(v{{[0-9]+}}.w,r{{[0-9]+}})
+; CHECK: q{{[0-9]+}} = vcmp.gt([[VS]].uw,v{{[0-9]+}}.uw)
 define i32 @trunc_v32i32_to_v32i1(<32 x i32> %v) {
   %1 = trunc <32 x i32> %v to <32 x i1>
   %2 = bitcast <32 x i1> %1 to i32
@@ -53,8 +55,10 @@ define i32 @trunc_v32i32_to_v32i1(<32 x i32> %v) {
 ; ===========================================================================
 
 ; CHECK-LABEL: trunc_v64i32_to_v64i1:
-; CHECK-DAG: q{{[0-9]+}} = vand(v{{[0-9]+}},r{{[0-9]+}})
-; CHECK-DAG: q{{[0-9]+}} = vand(v{{[0-9]+}},r{{[0-9]+}})
+; CHECK: [[VA:v[0-9]+]].w = vasl(v{{[0-9]+}}.w,r{{[0-9]+}})
+; CHECK: [[VB:v[0-9]+]].w = vasl(v{{[0-9]+}}.w,r{{[0-9]+}})
+; CHECK: q{{[0-9]+}} = vcmp.gt([[VA]].uw,v{{[0-9]+}}.uw)
+; CHECK: q{{[0-9]+}} = vcmp.gt([[VB]].uw,v{{[0-9]+}}.uw)
 define void @trunc_v64i32_to_v64i1(<64 x i32> %v, ptr %p) {
   %1 = trunc <64 x i32> %v to <64 x i1>
   store <64 x i1> %1, ptr %p, align 8
@@ -62,8 +66,10 @@ define void @trunc_v64i32_to_v64i1(<64 x i32> %v, ptr %p) {
 }
 
 ; CHECK-LABEL: trunc_v128i16_to_v128i1:
-; CHECK-DAG: q{{[0-9]+}} = vand(v{{[0-9]+}},r{{[0-9]+}})
-; CHECK-DAG: q{{[0-9]+}} = vand(v{{[0-9]+}},r{{[0-9]+}})
+; CHECK: [[VA:v[0-9]+]].h = vasl(v{{[0-9]+}}.h,r{{[0-9]+}})
+; CHECK: [[VB:v[0-9]+]].h = vasl(v{{[0-9]+}}.h,r{{[0-9]+}})
+; CHECK: q{{[0-9]+}} = vcmp.gt([[VA]].uh,v{{[0-9]+}}.uh)
+; CHECK: q{{[0-9]+}} = vcmp.gt([[VB]].uh,v{{[0-9]+}}.uh)
 define void @trunc_v128i16_to_v128i1(<128 x i16> %v, ptr %p) {
   %1 = trunc <128 x i16> %v to <128 x i1>
   store <128 x i1> %1, ptr %p, align 16
@@ -88,7 +94,8 @@ define i64 @trunc_v64i8_to_v64i1(<64 x i8> %v) {
 }
 
 ; CHECK-LABEL: trunc_v32i16_to_v32i1:
-; CHECK: q{{[0-9]+}} = vand(v{{[0-9]+}},r{{[0-9]+}})
+; CHECK: [[VS:v[0-9]+]].h = vasl(v{{[0-9]+}}.h,r{{[0-9]+}})
+; CHECK: q{{[0-9]+}} = vcmp.gt([[VS]].uh,v{{[0-9]+}}.uh)
 define i32 @trunc_v32i16_to_v32i1(<32 x i16> %v) {
   %1 = trunc <32 x i16> %v to <32 x i1>
   %2 = bitcast <32 x i1> %1 to i32
@@ -96,7 +103,8 @@ define i32 @trunc_v32i16_to_v32i1(<32 x i16> %v) {
 }
 
 ; CHECK-LABEL: trunc_v16i32_to_v16i1:
-; CHECK: q{{[0-9]+}} = vand(v{{[0-9]+}},r{{[0-9]+}})
+; CHECK: [[VS:v[0-9]+]].w = vasl(v{{[0-9]+}}.w,r{{[0-9]+}})
+; CHECK: q{{[0-9]+}} = vcmp.gt([[VS]].uw,v{{[0-9]+}}.uw)
 define i16 @trunc_v16i32_to_v16i1(<16 x i32> %v) {
   %1 = trunc <16 x i32> %v to <16 x i1>
   %2 = bitcast <16 x i1> %1 to i16
@@ -106,7 +114,8 @@ define i16 @trunc_v16i32_to_v16i1(<16 x i32> %v) {
 ; --- Quarter HVX width (256-bit input) ---
 
 ; CHECK-LABEL: trunc_v32i8_to_v32i1:
-; CHECK: q{{[0-9]+}} = vand(v{{[0-9]+}},r{{[0-9]+}})
+; CHECK: [[VS:v[0-9]+]].w = vasl(v{{[0-9]+}}.w,r{{[0-9]+}})
+; CHECK: q{{[0-9]+}} = vcmp.gt([[VS]].uw,v{{[0-9]+}}.uw)
 define i32 @trunc_v32i8_to_v32i1(<32 x i8> %v) {
   %1 = trunc <32 x i8> %v to <32 x i1>
   %2 = bitcast <32 x i1> %1 to i32
