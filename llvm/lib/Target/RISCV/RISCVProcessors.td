@@ -629,6 +629,9 @@ def SIFIVE_P870_D : RISCVProcessorModel<"sifive-p870-d", SiFiveP800Model,
   let MImpID = 0x14250606;
 }
 
+// Keep the pre-rename spelling working as an alias for the canonical name.
+def : ProcessorAlias<"sifive-p870", "sifive-p870-d">;
+
 def SYNTACORE_SCR1_BASE : RISCVProcessorModel<"syntacore-scr1-base",
                                               SyntacoreSCR1Model,
                                               [Feature32Bit,

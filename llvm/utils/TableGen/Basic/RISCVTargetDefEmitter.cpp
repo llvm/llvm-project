@@ -279,6 +279,51 @@ static void emitRISCVProcs(const RecordKeeper &RK, raw_ostream &OS) {
   OS << "\n#undef TUNE_PROC\n";
 }
 
+static void emitRISCVCPUAliases(const RecordKeeper &RK, raw_ostream &OS) {
+  // Only RISCVProcessorModel records are valid -mcpu values, so only they can
+  // be the target of an alias.
+  DenseSet<StringRef> Processors;
+  for (const Record *Rec :
+       RK.getAllDerivedDefinitionsIfDefined("RISCVProcessorModel"))
+    Processors.insert(Rec->getValueAsString("Name"));
+
+  struct AliasEntry {
+    StringRef Name;
+    StringRef Alias;
+  };
+  std::vector<AliasEntry> Aliases;
+  DenseSet<StringRef> AliasNames;
+  for (const Record *Rec :
+       RK.getAllDerivedDefinitionsIfDefined("ProcessorAlias")) {
+    StringRef Name = Rec->getValueAsString("Name");
+    StringRef Alias = Rec->getValueAsString("Alias");
+    if (!Processors.contains(Alias))
+      PrintFatalError(Rec, "Alias '" + Name +
+                               "' references a non-existent "
+                               "RISCVProcessorModel '" +
+                               Alias + "'");
+    if (Processors.contains(Name))
+      PrintFatalError(Rec, "Alias '" + Name +
+                               "' duplicates an existing RISCVProcessorModel");
+    if (!AliasNames.insert(Name).second)
+      PrintFatalError(Rec, "Alias '" + Name +
+                               "' duplicates an existing ProcessorAlias");
+    Aliases.push_back({Name, Alias});
+  }
+
+  // Keep the table sorted by alias name so the output is deterministic.
+  llvm::sort(Aliases, [](const AliasEntry &LHS, const AliasEntry &RHS) {
+    return LHS.Name < RHS.Name;
+  });
+
+  IfDefEmitter IfDef(OS, "GET_CPU_ALIASES");
+  OS << "static constexpr std::array<RISCVCPUAlias, " << Aliases.size()
+     << "> CPUAliases = {{\n";
+  for (const AliasEntry &Entry : Aliases)
+    OS.indent(4) << "{\"" << Entry.Name << "\", \"" << Entry.Alias << "\"},\n";
+  OS << "}};\n";
+}
+
 static void emitRISCVTuneFeatures(const RecordKeeper &RK,
                                   StringToOffsetTable &StrTable,
                                   raw_ostream &OS) {
@@ -389,6 +434,7 @@ static void emitRiscvTargetDef(const RecordKeeper &RK, raw_ostream &OS) {
   emitRISCVExtensions(RK, OS);
   emitRISCVProfiles(RK, OS);
   emitRISCVProcs(RK, OS);
+  emitRISCVCPUAliases(RK, OS);
 
   StringToOffsetTable TuneFeatureStrTable;
   emitRISCVTuneFeatures(RK, TuneFeatureStrTable, OS);

@@ -104,6 +104,53 @@ TEST(RISCVVType, IMEVTypeFields) {
   EXPECT_EQ(BaseVType, DynamicLambda);
 }
 
+TEST(RISCVCPU, CPUAlias) {
+  // "sifive-p870" is kept as an alias for "sifive-p870-d".
+  EXPECT_TRUE(RISCV::parseCPU("sifive-p870", /*IsRV64=*/true));
+  EXPECT_FALSE(RISCV::parseCPU("sifive-p870", /*IsRV64=*/false));
+  EXPECT_TRUE(RISCV::parseTuneCPU("sifive-p870", /*IsRV64=*/true));
+  EXPECT_FALSE(RISCV::parseTuneCPU("sifive-p870", /*IsRV64=*/false));
+
+  EXPECT_TRUE(RISCV::hasValidCPUModel("sifive-p870"));
+  EXPECT_EQ(RISCV::getCPUModel("sifive-p870"),
+            RISCV::getCPUModel("sifive-p870-d"));
+  EXPECT_EQ(RISCV::getMArchFromMcpu("sifive-p870"),
+            RISCV::getMArchFromMcpu("sifive-p870-d"));
+  EXPECT_EQ(RISCV::hasFastScalarUnalignedAccess("sifive-p870"),
+            RISCV::hasFastScalarUnalignedAccess("sifive-p870-d"));
+  EXPECT_EQ(RISCV::hasFastVectorUnalignedAccess("sifive-p870"),
+            RISCV::hasFastVectorUnalignedAccess("sifive-p870-d"));
+
+  SmallVector<std::string> AliasFeatures;
+  SmallVector<std::string> CanonicalFeatures;
+  RISCV::getFeaturesForCPU("sifive-p870", AliasFeatures);
+  RISCV::getFeaturesForCPU("sifive-p870-d", CanonicalFeatures);
+  EXPECT_EQ(AliasFeatures, CanonicalFeatures);
+
+  SmallVector<StringRef> RV64CPUs;
+  RISCV::fillValidCPUArchList(RV64CPUs, /*IsRV64=*/true);
+  EXPECT_TRUE(is_contained(RV64CPUs, "sifive-p870"));
+  EXPECT_TRUE(is_contained(RV64CPUs, "sifive-p870-d"));
+  EXPECT_TRUE(llvm::is_sorted(RV64CPUs, [](StringRef A, StringRef B) {
+    return A.compare_numeric(B) < 0;
+  }));
+
+  SmallVector<StringRef> RV32CPUs;
+  RISCV::fillValidCPUArchList(RV32CPUs, /*IsRV64=*/false);
+  EXPECT_FALSE(is_contained(RV32CPUs, "sifive-p870"));
+
+  SmallVector<StringRef> RV64TuneCPUs;
+  RISCV::fillValidTuneCPUArchList(RV64TuneCPUs, /*IsRV64=*/true);
+  EXPECT_TRUE(is_contained(RV64TuneCPUs, "sifive-p870"));
+
+  // Aliases should resolve when looking up per-processor tune features.
+  SmallVector<StringRef> AliasTuneFeatures;
+  SmallVector<StringRef> CanonicalTuneFeatures;
+  RISCV::getCPUConfigurableTuneFeatures("sifive-p870", AliasTuneFeatures);
+  RISCV::getCPUConfigurableTuneFeatures("sifive-p870-d", CanonicalTuneFeatures);
+  EXPECT_EQ(AliasTuneFeatures, CanonicalTuneFeatures);
+}
+
 TEST(RISCVTuneFeature, AllTuneFeatures) {
   SmallVector<StringRef> AllTuneFeatures;
   RISCV::getAllTuneFeatures(AllTuneFeatures);

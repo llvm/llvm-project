@@ -498,6 +498,12 @@
 // COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-sifive-p870-d.c`
 // MCPU-SIFIVE-P870-D-SAME: "-target-abi" "lp64d"
 
+// sifive-p870 is an alias for sifive-p870-d, so the list of extensions is
+// tested in `test/Driver/print-enabled-extensions/riscv-sifive-p870-d.c`.
+// RUN: %clang -target riscv64 -### -c %s 2>&1 -menable-experimental-extensions -mcpu=sifive-p870 | FileCheck -check-prefix=MCPU-SIFIVE-P870 %s
+// MCPU-SIFIVE-P870: "-target-cpu" "sifive-p870"
+// MCPU-SIFIVE-P870-SAME: "-target-abi" "lp64d"
+
 // RUN: %clang -target riscv32 -### -c %s 2>&1 -mcpu=rp2350-hazard3 | FileCheck -check-prefix=MCPU-HAZARD3 %s
 // MCPU-HAZARD3: "-target-cpu" "rp2350-hazard3"
 // MCPU-HAZARD3-SAME: "-target-feature" "+m"
