@@ -113,81 +113,25 @@ gpu.module @test {
 
 // -----
 
-// Guard the first three iterations of a dynamic unsigned loop. Neither the
-// steady-state prefetch nor the nested loop's prologue is guarded.
+// An unknown trip count does not introduce runtime checks in the prologue.
 // CHECK-LABEL: gpu.func @dynamic_trip_count
 // CHECK-SAME:    (%[[SRC:.*]]: memref<256x1024xf16>, %[[M:.*]]: index, %[[LB:.*]]: index, %[[UB:.*]]: index)
 // CHECK:         %[[STEP:.*]] = arith.constant 32 : index
 // CHECK:         %[[DESC:.*]] = xegpu.create_nd_tdesc %[[SRC]]
 // CHECK-NEXT:    %[[PF:.*]] = xegpu.create_nd_tdesc %[[SRC]]
-// CHECK-NEXT:    %[[RUN0:.*]] = arith.cmpi ult, %[[LB]], %[[UB]] : index
-// CHECK-NEXT:    scf.if %[[RUN0]] {
-// CHECK-NEXT:      xegpu.prefetch_nd %[[PF]][%[[M]], %[[LB]]]
-// CHECK-NEXT:    }{{$}}
-// CHECK-NEXT:    %[[GAP:.*]] = arith.subi %[[UB]], %[[LB]] : index
-// CHECK-NEXT:    %[[FITS:.*]] = arith.cmpi ult, %[[STEP]], %[[GAP]] : index
-// CHECK-NEXT:    %[[RUN1:.*]] = arith.andi %[[RUN0]], %[[FITS]] : i1
-// CHECK-NEXT:    scf.if %[[RUN1]] {
-// CHECK-NEXT:      %[[LB1:.*]] = arith.addi %[[LB]], %[[STEP]] : index
-// CHECK-NEXT:      xegpu.prefetch_nd %[[PF]][%[[M]], %[[LB1]]]
-// CHECK-NEXT:    }{{$}}
-// CHECK-NEXT:    %[[GAP1:.*]] = arith.subi %[[GAP]], %[[STEP]] : index
-// CHECK-NEXT:    %[[FITS1:.*]] = arith.cmpi ult, %[[STEP]], %[[GAP1]] : index
-// CHECK-NEXT:    %[[RUN2:.*]] = arith.andi %[[RUN1]], %[[FITS1]] : i1
-// CHECK-NEXT:    scf.if %[[RUN2]] {
-// CHECK:           %[[C64:.*]] = arith.constant 64 : index
-// CHECK-NEXT:      %[[LB2:.*]] = arith.addi %[[LB]], %[[C64]] : index
-// CHECK-NEXT:      xegpu.prefetch_nd %[[PF]][%[[M]], %[[LB2]]]
-// CHECK-NEXT:    }{{$}}
+// CHECK-NEXT:    xegpu.prefetch_nd %[[PF]][%[[M]], %[[LB]]]
+// CHECK-NEXT:    %[[LB1:.*]] = arith.addi %[[LB]], %[[STEP]] : index
+// CHECK-NEXT:    xegpu.prefetch_nd %[[PF]][%[[M]], %[[LB1]]]
 // CHECK-NEXT:    scf.for unsigned %[[K:.*]] = %[[LB]] to %[[UB]]
 // CHECK-NOT:       scf.if
 // CHECK:           xegpu.prefetch_nd %[[PF]]
 // CHECK-NEXT:      xegpu.load_nd %[[DESC]][%[[M]], %[[K]]]
-// CHECK-NOT:       scf.if
-// CHECK:         scf.for unsigned %{{[^ ]+}} = %[[LB]] to %[[UB]]
-// CHECK-NEXT:      %[[NESTED_PF:.*]] = xegpu.create_nd_tdesc %[[SRC]]
-// CHECK-NEXT:      xegpu.prefetch_nd %[[NESTED_PF]][%[[M]], %[[LB]]]
-// CHECK-NEXT:      scf.for unsigned
-// CHECK-NOT:     scf.if
-// CHECK:         gpu.return
 gpu.module @test {
   gpu.func @dynamic_trip_count(%src: memref<256x1024xf16>, %m: index, %lb: index, %ub: index) kernel attributes {known_block_size = array<i32: 16, 1, 1>} {
     %c32 = arith.constant 32 : index
     %desc = xegpu.create_nd_tdesc %src : memref<256x1024xf16> -> !xegpu.tensor_desc<32x32xf16>
     scf.for unsigned %k = %lb to %ub step %c32 {
       %v = xegpu.load_nd %desc[%m, %k] : !xegpu.tensor_desc<32x32xf16> -> vector<32x32xf16>
-      "test.use"(%v) : (vector<32x32xf16>) -> ()
-    } {xegpu.prefetch_distance = 3 : i64}
-    scf.for unsigned %i = %lb to %ub step %c32 {
-      scf.for unsigned %k = %lb to %ub step %c32 {
-        %v = xegpu.load_nd %desc[%m, %k] : !xegpu.tensor_desc<32x32xf16> -> vector<32x32xf16>
-        "test.use"(%v) : (vector<32x32xf16>) -> ()
-      } {xegpu.prefetch_distance = 1 : i64}
-    }
-    gpu.return
-  }
-
-  // 127 + 1 wraps to -128 in i8, but the second guard must remain false
-  // whenever the first is false. The comparison uses the remaining distance.
-  // CHECK-LABEL: gpu.func @prologue_wrap
-  // CHECK:         %[[MAX:.*]] = arith.constant 127 : i8
-  // CHECK:         %[[STEP:.*]] = arith.constant 1 : i8
-  // CHECK:         %[[RUN0:.*]] = arith.cmpi slt, %[[MAX]], %[[UB:.*]] : i8
-  // CHECK:         scf.if %[[RUN0]]
-  // CHECK:         %[[GAP:.*]] = arith.subi %[[UB]], %[[MAX]] : i8
-  // CHECK-NEXT:    %[[FITS:.*]] = arith.cmpi ult, %[[STEP]], %[[GAP]] : i8
-  // CHECK-NEXT:    %[[RUN1:.*]] = arith.andi %[[RUN0]], %[[FITS]] : i1
-  // CHECK-NEXT:    scf.if %[[RUN1]]
-  // CHECK:         scf.for
-  // CHECK-NOT:     scf.if
-  // CHECK:         gpu.return
-  gpu.func @prologue_wrap(%src: memref<256x1024xf16>, %ub: i8) kernel attributes {known_block_size = array<i32: 16, 1, 1>} {
-    %lb = arith.constant 127 : i8
-    %step = arith.constant 1 : i8
-    %desc = xegpu.create_nd_tdesc %src : memref<256x1024xf16> -> !xegpu.tensor_desc<32x32xf16>
-    scf.for %iv = %lb to %ub step %step : i8 {
-      %k = arith.index_cast %iv : i8 to index
-      %v = xegpu.load_nd %desc[0, %k] : !xegpu.tensor_desc<32x32xf16> -> vector<32x32xf16>
       "test.use"(%v) : (vector<32x32xf16>) -> ()
     } {xegpu.prefetch_distance = 2 : i64}
     gpu.return

@@ -316,33 +316,8 @@ static LogicalResult insertPrefetches(scf::ForOp forOp, DominanceInfo &dom) {
     maxDistance = std::max(maxDistance, cand.distance);
   if (tripCount)
     maxDistance = tripCount->getLimitedValue(maxDistance);
-  // Once the loop is known to enter, ub - lb is the exact unsigned
-  // distance even for signed IVs. Advance the guard using the remaining
-  // distance, not a potentially wrapped future IV. Once false, it stays false.
-  // A guarded prologue adds one branch per unrolled iteration.
-  Value executes, remaining;
-  if (!tripCount && !forOp->getParentOfType<LoopLikeOpInterface>())
-    executes = arith::CmpIOp::create(
-        b, loc,
-        forOp.getUnsignedCmp() ? arith::CmpIPredicate::ult
-                               : arith::CmpIPredicate::slt,
-        forOp.getLowerBound(), forOp.getUpperBound());
   for (int64_t j = 0; j < maxDistance; ++j) {
-    OpBuilder::InsertionGuard guard(b);
     IterationValues iteration(b, loc, entryValues, incs, j);
-    if (executes) {
-      if (j != 0) {
-        remaining = arith::SubIOp::create(
-            b, loc, j == 1 ? forOp.getUpperBound() : remaining,
-            j == 1 ? forOp.getLowerBound() : forOp.getStep());
-        Value next = arith::CmpIOp::create(b, loc, arith::CmpIPredicate::ult,
-                                         forOp.getStep(), remaining);
-        executes = arith::AndIOp::create(b, loc, executes, next);
-      }
-      auto ifOp = scf::IfOp::create(b, loc, executes,
-                                    /*withElseRegion=*/false);
-      b.setInsertionPoint(ifOp.thenBlock()->getTerminator());
-    }
     for (auto [cand, desc] : llvm::zip_equal(candidates, prefetchDescs))
       if (j < cand.distance)
         emitPrefetch(b, cand, desc, iteration);

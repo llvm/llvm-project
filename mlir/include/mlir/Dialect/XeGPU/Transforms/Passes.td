@@ -112,8 +112,8 @@ def XeGPUInsertPrefetch : Pass<"xegpu-insert-prefetch"> {
       - a prologue before the loop prefetching iterations 0 .. N-1, and
       - a prefetch right before the load for iteration `%iv + N * %s`.
     If the static trip count is at most N, prefetch only the live iterations
-    in the prologue. For dynamic non-nested loops, guard prologue prefetches
-    with overflow-safe checks that their iterations execute.
+    in the prologue. If the trip count is unknown, emit the prologue without
+    runtime checks.
 
     Load offsets may be computed from the induction variable, from loop
     invariant values, and from scalar integer or index iter_args whose
