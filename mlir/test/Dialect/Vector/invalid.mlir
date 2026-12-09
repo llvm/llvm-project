@@ -512,6 +512,16 @@ func.func @test_vector.transfer_read(%arg0: memref<?x?xvector<2x3xf32>>) {
 
 // -----
 
+func.func @test_vector.transfer_read_element_type_mismatch(
+    %arg0: memref<8xi32>, %pad: i32, %c0: index) -> vector<4xi64> {
+  // expected-error@+1 {{requires source and vector element types to match}}
+  %0 = vector.transfer_read %arg0[%c0], %pad {in_bounds = [true]} :
+    memref<8xi32>, vector<4xi64>
+  return %0 : vector<4xi64>
+}
+
+// -----
+
 func.func @test_vector.transfer_read(%arg0: memref<?xindex>) -> vector<3x4xindex> {
   %c3 = arith.constant 3 : index
   // expected-error@+1 {{expected a custom permutation_map when rank(source) != rank(destination)}}
@@ -664,6 +674,17 @@ func.func @test_vector.transfer_write(%arg0: memref<?xvector<2xindex>>, %arg1: v
   // expected-error@+1 {{expected a custom permutation_map when rank(source) != rank(destination)}}
   vector.transfer_write %arg1, %arg0[%c3, %c3] : vector<2x3x4xindex>, memref<?xvector<2xindex>>
 }
+
+// -----
+
+func.func @test_vector.transfer_write_element_type_mismatch(
+    %arg0: memref<8xi32>, %value: vector<4xi64>, %c0: index) {
+  // expected-error@+1 {{requires source and vector element types to match}}
+  vector.transfer_write %value, %arg0[%c0] {in_bounds = [true]} :
+    vector<4xi64>, memref<8xi32>
+  return
+}
+
 
 // -----
 

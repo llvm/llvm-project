@@ -14,6 +14,7 @@
 #include "llvm/CodeGen/MIR2Vec.h"
 #include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/IR/Module.h"
 #include "llvm/InitializePasses.h"
@@ -21,6 +22,7 @@
 #include "llvm/Support/Errc.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Regex.h"
+#include "llvm/Target/TargetMachine.h"
 #include <array>
 
 using namespace llvm;
@@ -274,7 +276,7 @@ void MIRVocabulary::generateStorage(const VocabMap &OpcodeMap,
 
   // Helper lambda for creating register operand embeddings
   auto createRegisterEmbeddings = [&](const VocabMap &RegMap) {
-    std::vector<Embedding> RegEmbeddings(TRI.getNumRegClasses(),
+    std::vector<Embedding> RegEmbeddings(RegisterOperandNames.size(),
                                          Embedding(EmbeddingDim));
     unsigned RegOperandIndex = 0;
     for (const auto &RegOperandName : RegisterOperandNames) {
@@ -357,6 +359,11 @@ void MIRVocabulary::buildRegisterOperandMapping() {
     StringRef ClassName = TRI.getRegClassName(RegClass);
     RegisterOperandNames.push_back(ClassName.str());
   }
+  assert(RegisterOperandNames.size() == TRI.getNumRegClasses() &&
+         "Register operand names must be indexed by register class ID");
+  assert(!is_contained(RegisterOperandNames, NoRegClassName) &&
+         "Register class name collides with NoRegClass");
+  RegisterOperandNames.push_back(NoRegClassName.str());
 }
 
 std::optional<unsigned> MIRVocabulary::getCommonOperandIndex(
@@ -380,7 +387,7 @@ std::optional<unsigned> MIRVocabulary::getCommonOperandIndex(
   return Index;
 }
 
-std::optional<unsigned>
+unsigned
 MIRVocabulary::getRegisterOperandIndex(Register Reg,
                                        const MachineRegisterInfo &MRI) const {
   assert(!RegisterOperandNames.empty() && "Register operand mapping not built");
@@ -405,18 +412,12 @@ MIRVocabulary::getRegisterOperandIndex(Register Reg,
   // GlobalISel's register bank selection, and thus carry an LLT or a
   // RegisterBank instead of a TargetRegisterClass, for which
   // getRegClassOrNull() returns nullptr.
-  // TODO: Avoid special-casing these registers at every use site. Classless
-  // registers currently fall back to a zero embedding in getRegisterEmbedding()
-  // and to VirtRegBase in getEntityIDForRegister(), which is the same ad-hoc
-  // handling the invalid/stack-slot cases already get. Give them a real
-  // vocabulary representation instead -- e.g. an explicit "no register class"
-  // entry, or keying generic vregs on their LLT/RegisterBank -- so that the
-  // lookup is total and the callers need no fallbacks.
+  // TODO: Key generic vregs on their LLT or RegisterBank instead.
   if (!RegClass) {
     LLVM_DEBUG(errs() << "MIR2Vec: No register class for register " << Reg.id()
-                      << "; using zero vector.\n");
+                      << ", using NoRegClass.\n");
     ++MIRClasslessRegCounter;
-    return std::nullopt;
+    return RegisterOperandNames.size() - 1;
   }
 
   return RegClass->getID();
@@ -456,6 +457,8 @@ Expected<MIRVocabulary> MIRVocabulary::createDummyVocabForTest(
     DummyVirtRegMap[ClassName] = Embedding(Dim, DummyVal);
     DummyVal += 0.1f;
   }
+  DummyPhyRegMap[NoRegClassName.str()] = Embedding(Dim, DummyVal);
+  DummyVirtRegMap[NoRegClassName.str()] = Embedding(Dim, DummyVal);
 
   // Create vocabulary directly without temporary instance
   return MIRVocabulary::create(
@@ -521,14 +524,13 @@ static Error readVocabulary(VocabMap &OpcodeVocab, VocabMap &CommonOperandVocab,
 }
 
 static Expected<mir2vec::MIRVocabulary>
-buildVocabulary(const MachineFunction &MF) {
+buildVocabulary(const TargetSubtargetInfo &ST) {
   VocabMap OpcVocab, CommonOperandVocab, PhyRegVocabMap, VirtRegVocabMap;
 
   if (Error Err = readVocabulary(OpcVocab, CommonOperandVocab, PhyRegVocabMap,
                                  VirtRegVocabMap))
     return std::move(Err);
 
-  const TargetSubtargetInfo &ST = MF.getSubtarget();
   return mir2vec::MIRVocabulary::create(
       std::move(OpcVocab), std::move(CommonOperandVocab),
       std::move(PhyRegVocabMap), std::move(VirtRegVocabMap), *ST.getInstrInfo(),
@@ -537,15 +539,11 @@ buildVocabulary(const MachineFunction &MF) {
 
 Expected<mir2vec::MIRVocabulary>
 MIR2VecVocabProvider::getVocabulary(const Module &M) {
-  for (const auto &F : M) {
-    if (F.isDeclaration())
-      continue;
-
-    if (auto *MF = MMI.getMachineFunction(F))
-      return buildVocabulary(*MF);
-  }
-  return createStringError(errc::invalid_argument,
-                           "No machine functions found in module");
+  auto Defs = M.getFunctionDefs();
+  if (Defs.empty())
+    return createStringError(errc::invalid_argument,
+                             "No function definitions found in module");
+  return buildVocabulary(*MMI.getTarget().getSubtargetImpl(*Defs.begin()));
 }
 
 char MIR2VecVocabLegacyAnalysis::ID = 0;
@@ -561,10 +559,16 @@ StringRef MIR2VecVocabLegacyAnalysis::getPassName() const {
 
 AnalysisKey MIR2VecVocabAnalysis::Key;
 
+bool MIRVocabulary::invalidate(Module &M, const PreservedAnalyses &PA,
+                               ModuleAnalysisManager::Invalidator &Inv) const {
+  return !PA.getChecker<MIR2VecVocabAnalysis>().preservedWhenStateless();
+}
+
 MIR2VecVocabAnalysis::Result
-MIR2VecVocabAnalysis::run(MachineFunction &MF,
-                          MachineFunctionAnalysisManager &MFAM) {
-  auto VocabOrErr = buildVocabulary(MF);
+MIR2VecVocabAnalysis::run(Module &M, ModuleAnalysisManager &MAM) {
+  auto VocabOrErr =
+      MIR2VecVocabProvider(MAM.getResult<MachineModuleAnalysis>(M).getMMI())
+          .getVocabulary(M);
   if (!VocabOrErr)
     reportFatalUsageError(VocabOrErr.takeError());
   return std::move(*VocabOrErr);
@@ -603,9 +607,9 @@ Embedding MIREmbedder::computeEmbeddings(const MachineBasicBlock &MBB) const {
   }
 
   // Process each machine instruction in the basic block
-  for (const auto &MI : MBB) {
-    // Skip debug instructions and other metadata
-    if (MI.isDebugInstr())
+  for (const auto &MI : MBB.instrs()) {
+    // Skip debug instructions, other metadata and bundle headers
+    if (MI.isDebugInstr() || MI.isBundle())
       continue;
     MBBVector += computeEmbeddings(MI);
   }
@@ -662,6 +666,20 @@ INITIALIZE_PASS_DEPENDENCY(MachineModuleInfoWrapperPass)
 INITIALIZE_PASS_END(MIR2VecVocabPrinterLegacyPass, "print-mir2vec-vocab",
                     "MIR2Vec Vocabulary Printer Pass", false, true)
 
+static void printVocabulary(const mir2vec::MIRVocabulary &MIR2VecVocab,
+                            raw_ostream &OS) {
+  unsigned Pos = 0;
+  for (const auto &Entry : MIR2VecVocab) {
+    // Skip zero embeddings to avoid printing entries not in the vocabulary.
+    // This makes the output stable across changes to the opcode list.
+    if (PrintAllVocabEntries || !Entry.isZero()) {
+      OS << "Key: " << MIR2VecVocab.getStringKey(Pos) << ": ";
+      Entry.print(OS);
+    }
+    ++Pos;
+  }
+}
+
 bool MIR2VecVocabPrinterLegacyPass::runOnMachineFunction(MachineFunction &MF) {
   return false;
 }
@@ -676,24 +694,19 @@ bool MIR2VecVocabPrinterLegacyPass::doFinalization(Module &M) {
     return false;
   }
 
-  auto &MIR2VecVocab = *MIR2VecVocabOrErr;
-  unsigned Pos = 0;
-  for (const auto &Entry : MIR2VecVocab) {
-    // Skip zero embeddings to avoid printing entries not in the vocabulary.
-    // This makes the output stable across changes to the opcode list.
-    if (PrintAllVocabEntries || !Entry.isZero()) {
-      OS << "Key: " << MIR2VecVocab.getStringKey(Pos) << ": ";
-      Entry.print(OS);
-    }
-    ++Pos;
-  }
-
+  printVocabulary(*MIR2VecVocabOrErr, OS);
   return false;
 }
 
 MachineFunctionPass *
 llvm::createMIR2VecVocabPrinterLegacyPass(raw_ostream &OS) {
   return new MIR2VecVocabPrinterLegacyPass(OS);
+}
+
+PreservedAnalyses MIR2VecVocabPrinterPass::run(Module &M,
+                                               ModuleAnalysisManager &MAM) {
+  printVocabulary(MAM.getResult<MIR2VecVocabAnalysis>(M), OS);
+  return PreservedAnalyses::all();
 }
 
 static void printEmbeddings(const MachineFunction &MF,
@@ -718,10 +731,9 @@ static void printEmbeddings(const MachineFunction &MF,
 
   OS << "Machine instruction vectors:\n";
   for (const MachineBasicBlock &MBB : MF) {
-    for (const MachineInstr &MI : MBB) {
-      // Skip debug instructions as they are not
-      // embedded
-      if (MI.isDebugInstr())
+    for (const MachineInstr &MI : MBB.instrs()) {
+      // Skip debug instructions and bundle headers as they are not embedded
+      if (MI.isDebugInstr() || MI.isBundle())
         continue;
 
       OS << "Machine instruction: ";
@@ -743,7 +755,8 @@ bool MIR2VecPrinterLegacyPass::runOnMachineFunction(MachineFunction &MF) {
   auto &Analysis = getAnalysis<MIR2VecVocabLegacyAnalysis>();
   auto VocabOrErr =
       Analysis.getMIR2VecVocabulary(*MF.getFunction().getParent());
-  assert(VocabOrErr && "Failed to get MIR2Vec vocabulary");
+  if (!VocabOrErr)
+    reportFatalUsageError(VocabOrErr.takeError());
   printEmbeddings(MF, *VocabOrErr, OS);
   return false;
 }
@@ -755,6 +768,11 @@ MachineFunctionPass *llvm::createMIR2VecPrinterLegacyPass(raw_ostream &OS) {
 PreservedAnalyses
 MIR2VecPrinterPass::run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM) {
-  printEmbeddings(MF, MFAM.getResult<MIR2VecVocabAnalysis>(MF), OS);
+  const auto *Vocab =
+      MFAM.getResult<ModuleAnalysisManagerMachineFunctionProxy>(MF)
+          .getCachedResult<MIR2VecVocabAnalysis>(*MF.getFunction().getParent());
+  if (!Vocab)
+    reportFatalUsageError("print<mir2vec> requires mir2vec-vocab");
+  printEmbeddings(MF, *Vocab, OS);
   return PreservedAnalyses::all();
 }

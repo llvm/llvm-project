@@ -186,9 +186,9 @@ def ignore_auto_link_option_eq : Joined<["--"], "ignore-auto-link-option=">,
 def strict_auto_link : Flag<["--"], "strict-auto-link">,
     HelpText<"Always warn for missing frameworks or libraries if they are loaded via LC_LINKER_OPTIONS">,
     Group<grp_lld>;
-def check_category_conflicts : Flag<["--"], "check-category-conflicts">,
-    HelpText<"Check for conflicts between category & class methods">,
-    Group<grp_lld>;
+defm check_category_conflicts : BB<"check-category-conflicts",
+    "Check for conflicts between category & class methods",
+    "Do not check for conflicts between category & class methods">, Group<grp_lld>;
 def objc_category_merging : Flag<["-"], "objc_category_merging">,
     HelpText<"Merge Objective-C categories that share the same base class">,
     Group<grp_lld>;
@@ -941,8 +941,7 @@ def headerpad_max_install_names : Flag<["-"], "headerpad_max_install_names">,
     HelpText<"Allocate extra space so all load-command paths can expand to MAXPATHLEN via install_name_tool">,
     Group<grp_rare>;
 def bind_at_load : Flag<["-"], "bind_at_load">,
-    HelpText<"Tell dyld to bind all symbols at load time, rather than lazily">,
-    Flags<[HelpHidden]>,
+    HelpText<"Bind all symbols at load time rather than lazily; no effect with chained fixups (the default when targeting macOS 13+)">,
     Group<grp_rare>;
 def force_flat_namespace : Flag<["-"], "force_flat_namespace">,
     HelpText<"Tell dyld to use a flat namespace on this executable and all its dependent dylibs & bundles">,

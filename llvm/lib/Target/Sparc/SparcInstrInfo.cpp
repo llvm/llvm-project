@@ -32,7 +32,7 @@ void SparcInstrInfo::anchor() {}
 
 SparcInstrInfo::SparcInstrInfo(const SparcSubtarget &ST)
     : SparcGenInstrInfo(ST, RI, SP::ADJCALLSTACKDOWN, SP::ADJCALLSTACKUP),
-      RI(ST), Subtarget(ST) {}
+      Subtarget(ST) {}
 
 const TargetRegisterClass *SparcInstrInfo::getInlineAsmMemoryOperandRegClass(
     InlineAsm::ConstraintCode C) const {

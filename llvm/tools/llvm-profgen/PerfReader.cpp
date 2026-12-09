@@ -1048,6 +1048,22 @@ void PerfScriptReader::writeUnsymbolizedProfile(raw_fd_ostream &OS) {
   }
 }
 
+static void skipCommentLines(TraceStream &TraceIt) {
+  while (!TraceIt.isAtEoF() &&
+         TraceIt.getCurrentLine().ltrim().starts_with("//"))
+    TraceIt.advance();
+}
+
+[[noreturn]] static void
+exitWithErrorForTraceLine(TraceStream &TraceIt, StringRef Hint = StringRef()) {
+  if (TraceIt.isAtEoF())
+    exitWithError("Invalid raw profile!", /*Whence=*/StringRef(), Hint);
+  exitWithError("Invalid raw profile at line " +
+                    Twine(TraceIt.getLineNumber()) + ": " +
+                    TraceIt.getCurrentLine(),
+                /*Whence=*/StringRef(), Hint);
+}
+
 // Format of input:
 // number of entries in RangeCounter
 // from_1-to_1:count_1
@@ -1061,15 +1077,8 @@ void PerfScriptReader::writeUnsymbolizedProfile(raw_fd_ostream &OS) {
 // src_n->dst_n:count_n
 void UnsymbolizedProfileReader::readSampleCounters(TraceStream &TraceIt,
                                                    SampleCounter &SCounters) {
-  auto exitWithErrorForTraceLine = [](TraceStream &TraceIt) {
-    std::string Msg = TraceIt.isAtEoF()
-                          ? "Invalid raw profile!"
-                          : "Invalid raw profile at line " +
-                                Twine(TraceIt.getLineNumber()).str() + ": " +
-                                TraceIt.getCurrentLine().str();
-    exitWithError(Msg);
-  };
   auto ReadNumber = [&](uint64_t &Num) {
+    skipCommentLines(TraceIt);
     if (TraceIt.isAtEoF())
       exitWithErrorForTraceLine(TraceIt);
     if (TraceIt.getCurrentLine().ltrim().getAsInteger(10, Num))
@@ -1081,6 +1090,7 @@ void UnsymbolizedProfileReader::readSampleCounters(TraceStream &TraceIt,
     uint64_t Num = 0;
     ReadNumber(Num);
     while (Num--) {
+      skipCommentLines(TraceIt);
       if (TraceIt.isAtEoF())
         exitWithErrorForTraceLine(TraceIt);
       StringRef Line = TraceIt.getCurrentLine().ltrim();
@@ -1118,10 +1128,27 @@ void UnsymbolizedProfileReader::readSampleCounters(TraceStream &TraceIt,
 
 void UnsymbolizedProfileReader::readUnsymbolizedProfile(StringRef FileName) {
   TraceStream TraceIt(FileName);
-  while (!TraceIt.isAtEoF()) {
+  while (true) {
+    skipCommentLines(TraceIt);
+    if (TraceIt.isAtEoF())
+      break;
+    StringRef Line = TraceIt.getCurrentLine();
+    // Non-CS profiles only contain a single counter block; once read, only
+    // trailing comment lines may appear before EOF. In CS profiles, every
+    // block must begin with a `[context]` header.
+    if (!SampleCounters.empty()) {
+      if (!ProfileIsCS)
+        exitWithErrorForTraceLine(
+            TraceIt,
+            "Unexpected content after the single sample counter block in a "
+            "non-CS profile; only '//' comments may follow");
+      if (!Line.starts_with("["))
+        exitWithErrorForTraceLine(
+            TraceIt,
+            "Expected a '[context]' header in a CS unsymbolized profile");
+    }
     std::shared_ptr<StringBasedCtxKey> Key =
         std::make_shared<StringBasedCtxKey>();
-    StringRef Line = TraceIt.getCurrentLine();
     // Read context stack for CS profile.
     if (Line.starts_with("[")) {
       ProfileIsCS = true;
@@ -1131,6 +1158,14 @@ void UnsymbolizedProfileReader::readUnsymbolizedProfile(StringRef FileName) {
     }
     auto Ret = SampleCounters.try_emplace(Hashable<ContextKey>(Key));
     readSampleCounters(TraceIt, Ret.first->second);
+  }
+  // Initialize an empty counter entry when the input has no sample blocks
+  // (e.g. an empty or comment-only file), matching PerfScriptReader and
+  // ETMReader so non-CS ProfileGenerator always sees a single entry.
+  if (SampleCounters.empty()) {
+    std::shared_ptr<StringBasedCtxKey> Key =
+        std::make_shared<StringBasedCtxKey>();
+    SampleCounters.try_emplace(Hashable<ContextKey>(Key));
   }
 }
 
