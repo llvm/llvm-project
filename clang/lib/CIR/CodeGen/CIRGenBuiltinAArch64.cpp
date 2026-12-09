@@ -1039,12 +1039,19 @@ static mlir::Value emitCommonNeonBuiltinExpr(
   case NEON::BI__builtin_neon_vcgtzq_v:
   case NEON::BI__builtin_neon_vcltz_v:
   case NEON::BI__builtin_neon_vcltzq_v:
-  case NEON::BI__builtin_neon_vclz_v:
-  case NEON::BI__builtin_neon_vclzq_v:
     cgf.cgm.errorNYI(expr->getSourceRange(),
                      std::string("unimplemented AArch64 builtin call: ") +
                          ctx.BuiltinInfo.getName(builtinID));
     return mlir::Value{};
+  case NEON::BI__builtin_neon_vclz_v:
+  case NEON::BI__builtin_neon_vclzq_v: {
+    // llvm.ctlz takes an i1 that says whether a zero input is poison. On
+    // AArch64, CLZ of zero is defined.
+    ops.push_back(cgf.getBuilder().getFalse(loc));
+    return emitNeonCall(cgf.cgm, cgf.getBuilder(),
+                        {vTy, cgf.getBuilder().getBoolTy()}, ops, "ctlz", vTy,
+                        loc);
+  }
   case NEON::BI__builtin_neon_vcvt_f32_v:
   case NEON::BI__builtin_neon_vcvtq_f32_v: {
     ops[0] = cgf.getBuilder().createBitcast(ops[0], ty);
@@ -3908,6 +3915,7 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
                                          ty, loc);
   case NEON::BI__builtin_neon_vrbit_v:
   case NEON::BI__builtin_neon_vrbitq_v:
+    return emitNeonCall(cgm, builder, {ty}, ops, "bitreverse", ty, loc);
   case NEON::BI__builtin_neon_vmaxv_f16:
   case NEON::BI__builtin_neon_vmaxvq_f16:
   case NEON::BI__builtin_neon_vminv_f16:
