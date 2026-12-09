@@ -409,9 +409,8 @@ MemCmpExpansion::LoadPair MemCmpExpansion::getLoadPair(Type *LoadSizeType,
   Align LhsAlign = getMemCmpArgAlignment(CI, 0, DL);
   Align RhsAlign = getMemCmpArgAlignment(CI, 1, DL);
   if (OffsetBytes > 0) {
-    auto *ByteType = Type::getInt8Ty(CI->getContext());
-    LhsSource = Builder.CreateConstGEP1_64(ByteType, LhsSource, OffsetBytes);
-    RhsSource = Builder.CreateConstGEP1_64(ByteType, RhsSource, OffsetBytes);
+    LhsSource = Builder.CreatePtrAddWithUnsignedOffset(LhsSource, OffsetBytes);
+    RhsSource = Builder.CreatePtrAddWithUnsignedOffset(RhsSource, OffsetBytes);
     LhsAlign = commonAlignment(LhsAlign, OffsetBytes);
     RhsAlign = commonAlignment(RhsAlign, OffsetBytes);
   }
@@ -799,7 +798,7 @@ Value *MemCmpExpansion::getMemCmpResult(const LoadPair &Loads) {
   //    bool result = memcmp(a, b, NBYTES) > 0;
   // We can generate more optimal code with a smaller number of operations
   if (CI->hasOneUser()) {
-    auto *UI = cast<Instruction>(*CI->user_begin());
+    auto *UI = *CI->user_begin();
     CmpPredicate Pred = ICmpInst::Predicate::BAD_ICMP_PREDICATE;
     bool NeedsZExt = false;
     // This is a special case because instead of checking if the result is less
@@ -1090,6 +1089,7 @@ PreservedAnalyses ExpandMemCmpPass::run(Function &F,
   if (F.hasFnAttribute(Attribute::SanitizeAddress) ||
       F.hasFnAttribute(Attribute::SanitizeMemory) ||
       F.hasFnAttribute(Attribute::SanitizeThread) ||
+      F.hasFnAttribute(Attribute::SanitizeConcurrency) ||
       F.hasFnAttribute(Attribute::SanitizeHWAddress))
     return PreservedAnalyses::all();
 

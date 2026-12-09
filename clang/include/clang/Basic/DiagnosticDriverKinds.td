@@ -168,6 +168,10 @@ def warn_drv_unsupported_option_for_flang : Warning<
 def warn_drv_unsupported_diag_option_for_flang : Warning<
   "the warning option '-%0' is not supported">,
   InGroup<OptionIgnored>;
+def warn_drv_tsan_profile_update_single : Warning<
+  "'%0' with '-fsanitize=thread' may cause ThreadSanitizer to report data "
+  "races on profile counters">,
+  InGroup<DiagGroup<"tsan-profile-update">>;
 def warn_drv_unsupported_option_for_processor : Warning<
   "ignoring '%0' option as it is not currently supported for processor '%1'">,
   InGroup<OptionIgnored>;
@@ -502,6 +506,11 @@ def warn_drv_preprocessed_input_file_unused : Warning<
 def warn_drv_unused_argument : Warning<
   "argument unused during compilation: '%0'">,
   InGroup<UnusedCommandLineArgument>;
+def warn_drv_xarch_intel_gpu : Warning<
+  "'-Xarch_%0' has no effect: device code for '%0' is compiled as part of "
+  "IGCA target '%1'; use '-Xarch_%1', which applies to every GPU of that "
+  "target">,
+  InGroup<UnusedCommandLineArgument>;
 def warn_drv_unused_x : Warning<
   "'-x %0' after last input file has no effect">,
   InGroup<UnusedCommandLineArgument>;
@@ -624,6 +633,8 @@ def err_drv_needs_hvx : Error<
   "%0 requires HVX, use -mhvx/-mhvx= to enable it">;
 def err_drv_needs_hvx_version : Error<
   "%0 is not supported on HVX %1">;
+def err_drv_needs_hlx : Error<
+  "%0 requires HLX, use -mhlx to enable it">;
 
 def err_drv_module_header_wrong_kind : Error<
   "header file '%0' input type '%1' does not match type of prior input "
@@ -991,11 +1002,6 @@ def warn_drv_openacc_without_cir
     : Warning<"OpenACC directives will result in no runtime behavior; use "
               "-fclangir to enable runtime effect">,
       InGroup<SourceUsesOpenACC>;
-
-def warn_drv_gcc_install_dir_libstdcxx : Warning<
-    "future releases of the clang compiler will prefer GCC installations "
-    "containing libstdc++ include directories; '%0' would be chosen over '%1'">,
-    InGroup<DiagGroup<"gcc-install-dir-libstdcxx">>;
 
 def err_drv_reflection_requires_cxx26 : Error<
   "option '%0' is only supported when compiling in C++26 mode">;

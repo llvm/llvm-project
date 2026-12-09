@@ -69,6 +69,7 @@ body:             |
 name:            missed_push
 body:             |
   bb.0.entry:
+    liveins: $rdi, $rsi
     frame-setup PUSH64r killed $rsi, implicit-def $rsp, implicit $rsp
     frame-setup SEH_PushReg 60
     frame-setup PUSH64r killed $rdi, implicit-def $rsp, implicit $rsp
@@ -180,6 +181,7 @@ body:             |
 name:            pop_before_dealloc
 body:             |
   bb.0.entry:
+    liveins: $rdi
     frame-setup PUSH64r killed $rdi, implicit-def $rsp, implicit $rsp
     frame-setup SEH_PushReg 55
     $rsp = frame-setup SUB64ri32 $rsp, 40, implicit-def dead $eflags
@@ -220,6 +222,7 @@ body:             |
 name:            mov_no_setframe
 body:             |
   bb.0.entry:
+    liveins: $rbp
     frame-setup SEH_EndPrologue
     frame-destroy SEH_BeginEpilogue
     $rsp = MOV64rr $rbp
@@ -294,6 +297,7 @@ body:             |
 name:            pop_before_mov
 body:             |
   bb.0.entry:
+    liveins: $rdi
     frame-setup PUSH64r killed $rdi, implicit-def $rsp, implicit $rsp
     frame-setup SEH_PushReg 55
     $rbp = MOV64rr $rsp
@@ -374,6 +378,7 @@ body:             |
 name:            too_many_pops
 body:             |
   bb.0.entry:
+    liveins: $rdi
     frame-setup PUSH64r killed $rdi, implicit-def $rsp, implicit $rsp
     frame-setup SEH_PushReg 55
     frame-setup SEH_EndPrologue
@@ -412,6 +417,7 @@ body:             |
 name:            pop_in_wrong_order
 body:             |
   bb.0.entry:
+    liveins: $rdi, $rsi
     frame-setup PUSH64r killed $rdi, implicit-def $rsp, implicit $rsp
     frame-setup SEH_PushReg 55
     frame-setup PUSH64r killed $rsi, implicit-def $rsp, implicit $rsp
@@ -487,6 +493,7 @@ body:             |
 name:            instr_after_epilog
 body:             |
   bb.0.entry:
+    liveins: $eax
     frame-setup SEH_EndPrologue
     frame-destroy SEH_BeginEpilogue
     frame-destroy SEH_EndEpilogue
@@ -522,6 +529,7 @@ body:             |
 name:            dealloc_pop_dealloc
 body:             |
   bb.0.entry:
+    liveins: $rdi
     frame-setup PUSH64r killed $rdi, implicit-def $rsp, implicit $rsp
     frame-setup SEH_PushReg 55
     $rsp = frame-setup SUB64ri32 $rsp, 40, implicit-def dead $eflags

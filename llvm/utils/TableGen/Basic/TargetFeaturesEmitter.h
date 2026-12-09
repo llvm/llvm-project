@@ -18,12 +18,18 @@
 #include "llvm/TableGen/Record.h"
 
 namespace llvm {
+class StringToOffsetTable;
+
 /// Sorting predicate to sort record pointers by their
-/// FieldName field.
+/// FieldName field. Records with the same FieldName are sorted by their unique
+/// ID, which is the order in which they were defined.
 struct LessRecordFieldFieldName {
   bool operator()(const Record *Rec1, const Record *Rec2) const {
-    return Rec1->getValueAsString("FieldName") <
-           Rec2->getValueAsString("FieldName");
+    int Cmp = Rec1->getValueAsString("FieldName")
+                  .compare(Rec2->getValueAsString("FieldName"));
+    if (Cmp != 0)
+      return Cmp < 0;
+    return Rec1->getID() < Rec2->getID();
   }
 };
 
@@ -40,8 +46,10 @@ public:
                                ArrayRef<const Record *> FeatureList,
                                const FeatureMapTy &FeatureMap);
   FeatureMapTy enumeration(raw_ostream &OS);
-  void printFeatureKeyValues(raw_ostream &OS, const FeatureMapTy &FeatureMap);
-  void printCPUKeyValues(raw_ostream &OS, const FeatureMapTy &FeatureMap);
+  void printFeatureKeyValues(raw_ostream &OS, StringToOffsetTable &StrTab,
+                             const FeatureMapTy &FeatureMap);
+  void printCPUKeyValues(raw_ostream &OS, StringToOffsetTable &StrTab,
+                         const FeatureMapTy &FeatureMap);
   virtual void run(raw_ostream &O);
   virtual ~TargetFeaturesEmitter() = default;
 };

@@ -1727,7 +1727,7 @@ Instruction *InstCombinerImpl::visitAdd(BinaryOperator &I) {
   const APInt *C1;
   // (A & 2^C1) + A => A & (2^C1 - 1) iff bit C1 in A is a sign bit
   if (match(&I, m_c_Add(m_And(m_Value(A), m_APInt(C1)), m_Deferred(A))) &&
-      C1->isPowerOf2() && (ComputeNumSignBits(A) > C1->countl_zero())) {
+      C1->isPowerOf2() && (computeNumSignBits(A) > C1->countl_zero())) {
     Constant *NewMask = ConstantInt::get(RHS->getType(), *C1 - 1);
     return BinaryOperator::CreateAnd(A, NewMask);
   }
@@ -1886,14 +1886,15 @@ Instruction *InstCombinerImpl::visitAdd(BinaryOperator &I) {
         Ext->hasOneUse()) {
       Value *Add = isa<ZExtInst>(Ext) ? InstCombiner::AddOne(C)
                                       : InstCombiner::SubOne(C);
-      return replaceInstUsesWith(I, Builder.CreateSelect(Cond, Add, A));
+      return replaceInstUsesWith(
+          I, Builder.CreateSelectWithUnknownProfile(Cond, Add, A, DEBUG_TYPE));
     }
   }
 
   // (add (add A, 1), (sext (icmp ne A, 0))) => call umax(A, 1)
   if (match(LHS, m_Add(m_Value(A), m_One())) &&
-      match(RHS, m_OneUse(m_SExt(m_OneUse(m_SpecificICmp(
-                     ICmpInst::ICMP_NE, m_Specific(A), m_ZeroInt())))))) {
+      match(RHS, m_OneUse(m_SExt(m_SpecificICmp(
+                     ICmpInst::ICMP_NE, m_Specific(A), m_ZeroInt()))))) {
     Value *OneConst = ConstantInt::get(A->getType(), 1);
     Value *UMax = Builder.CreateBinaryIntrinsic(Intrinsic::umax, A, OneConst);
     return replaceInstUsesWith(I, UMax);

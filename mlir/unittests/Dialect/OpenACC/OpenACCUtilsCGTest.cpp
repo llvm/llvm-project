@@ -17,6 +17,7 @@
 #include "mlir/Dialect/OpenACC/Extensions/AllExtensions.h"
 #include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/Dialect/OpenACC/OpenACCParMapping.h"
+#include "mlir/Dialect/OpenACC/OpenACCUtils.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/BuiltinTypes.h"
@@ -99,7 +100,8 @@ protected:
     IRMapping mapping;
     auto cr = buildComputeRegion(
         loc, launchArgs, ValueRange{privatizeOut.getResult()},
-        ParallelOp::getOperationName(), sourceRegion, rewriter, mapping,
+        ParallelOp::getOperationName(), ParMapping::prescriptive, sourceRegion,
+        rewriter, mapping,
         /*output=*/{}, /*kernelFuncName=*/{}, /*kernelModuleName=*/{},
         /*stream=*/{}, ValueRange{privArg});
 
@@ -122,9 +124,9 @@ protected:
     YieldOp::create(regionBuilder, loc);
 
     IRMapping mapping;
-    return buildComputeRegion(loc, ValueRange{}, ValueRange{},
-                              ParallelOp::getOperationName(), sourceRegion,
-                              rewriter, mapping);
+    return buildComputeRegion(
+        loc, ValueRange{}, ValueRange{}, ParallelOp::getOperationName(),
+        ParMapping::prescriptive, sourceRegion, rewriter, mapping);
   }
 
   MLIRContext context;
@@ -320,9 +322,9 @@ TEST_F(OpenACCUtilsCGTest, buildComputeRegionEmpty) {
   YieldOp::create(srcBuilder, loc);
 
   IRMapping mapping;
-  auto cr = buildComputeRegion(loc, /*launchArgs=*/{}, /*inputArgs=*/{},
-                               SerialOp::getOperationName(), sourceRegion,
-                               rewriter, mapping);
+  auto cr = buildComputeRegion(
+      loc, /*launchArgs=*/{}, /*inputArgs=*/{}, SerialOp::getOperationName(),
+      ParMapping::prescriptive, sourceRegion, rewriter, mapping);
 
   EXPECT_EQ(cr.getOrigin(), SerialOp::getOperationName());
   EXPECT_EQ(cr.getLaunchArgs().size(), 0u);
@@ -354,9 +356,9 @@ TEST_F(OpenACCUtilsCGTest, buildComputeRegionWithLaunchArgs) {
   YieldOp::create(srcBuilder, loc);
 
   IRMapping mapping;
-  auto cr = buildComputeRegion(loc, {pw}, /*inputArgs=*/{},
-                               ParallelOp::getOperationName(), sourceRegion,
-                               rewriter, mapping);
+  auto cr = buildComputeRegion(
+      loc, {pw}, /*inputArgs=*/{}, ParallelOp::getOperationName(),
+      ParMapping::prescriptive, sourceRegion, rewriter, mapping);
 
   EXPECT_EQ(cr.getOrigin(), ParallelOp::getOperationName());
   EXPECT_EQ(cr.getLaunchArgs().size(), 1u);
@@ -409,7 +411,7 @@ TEST_F(OpenACCUtilsCGTest, buildComputeRegionWithInputArgsToMap) {
   IRMapping mapping;
   auto cr = buildComputeRegion(
       loc, /*launchArgs=*/{}, inputArgs, SerialOp::getOperationName(),
-      sourceRegion, rewriter, mapping,
+      ParMapping::prescriptive, sourceRegion, rewriter, mapping,
       /*output=*/{}, /*kernelFuncName=*/{}, /*kernelModuleName=*/{},
       /*stream=*/{}, sourceArgsToMap);
 
@@ -435,6 +437,58 @@ TEST_F(OpenACCUtilsCGTest, buildComputeRegionWithInputArgsToMap) {
   ASSERT_TRUE(cr.getBlockArg(deviceBlock->getArgument(0)).has_value());
   EXPECT_EQ(*cr.getBlockArg(deviceBlock->getArgument(0)),
             crBlock.getArgument(0));
+
+  func::ReturnOp::create(rewriter, loc);
+}
+
+// getACCBlockArgForOperand maps each launch and ins operand use to its own
+// body argument, even when the same value is passed twice; the stream operand
+// has none.
+TEST_F(OpenACCUtilsCGTest, getACCBlockArgForOperand) {
+  OwningOpRef<ModuleOp> module = ModuleOp::create(b, loc);
+  IRRewriter rewriter(&context);
+  rewriter.setInsertionPointToEnd(module->getBody());
+
+  auto funcTy = b.getFunctionType(
+      {b.getIndexType(), gpu::AsyncTokenType::get(&context)}, {});
+  auto func = func::FuncOp::create(rewriter, loc, "test", funcTy);
+  Block *entry = func.addEntryBlock();
+  rewriter.setInsertionPointToStart(entry);
+
+  auto c128 = arith::ConstantIndexOp::create(rewriter, loc, 128);
+  auto pw = ParWidthOp::create(rewriter, loc, c128,
+                               GPUParallelDimAttr::threadXDim(&context));
+  Value x = entry->getArgument(0);
+  Value stream = entry->getArgument(1);
+
+  Region sourceRegion;
+  Block *srcBlock = new Block();
+  sourceRegion.push_back(srcBlock);
+  OpBuilder srcBuilder(&context);
+  srcBuilder.setInsertionPointToStart(srcBlock);
+  YieldOp::create(srcBuilder, loc);
+
+  IRMapping mapping;
+  auto cr = buildComputeRegion(loc, {pw}, ValueRange{x, x},
+                               ParallelOp::getOperationName(),
+                               ParMapping::prescriptive, sourceRegion, rewriter,
+                               mapping, /*output=*/{}, /*kernelFuncName=*/{},
+                               /*kernelModuleName=*/{}, stream);
+  ASSERT_TRUE(cr);
+  Block *body = cr.getBody();
+  ASSERT_EQ(cr->getNumOperands(), 4u);
+  ASSERT_EQ(cr.getStream(), stream);
+  ASSERT_EQ(body->getNumArguments(), 3u);
+
+  for (unsigned i = 0; i < 3; ++i) {
+    BlockArgument arg = getACCBlockArgForOperand(cr->getOpOperand(i));
+    EXPECT_EQ(arg, body->getArgument(i));
+    EXPECT_EQ(getACCOperandForBlockArg(arg), cr->getOperand(i));
+  }
+
+  EXPECT_FALSE(getACCBlockArgForOperand(cr->getOpOperand(3)));
+  // An operand of an op other than acc.compute_region has no block argument.
+  EXPECT_FALSE(getACCBlockArgForOperand(pw->getOpOperand(0)));
 
   func::ReturnOp::create(rewriter, loc);
 }
@@ -580,7 +634,8 @@ TEST_F(OpenACCUtilsCGTest, collectPrivateLocalParDimsFromParentLoops) {
   auto cr = buildComputeRegion(
       loc, ValueRange{bx.getResult(), tx.getResult()},
       ValueRange{privatize.getResult()}, ParallelOp::getOperationName(),
-      sourceRegion, rewriter, mapping, /*output=*/{}, /*kernelFuncName=*/{},
+      ParMapping::prescriptive, sourceRegion, rewriter, mapping, /*output=*/{},
+      /*kernelFuncName=*/{},
       /*kernelModuleName=*/{}, /*stream=*/{}, ValueRange{privArg});
 
   PrivateLocalOp clonedLocal;
@@ -623,7 +678,8 @@ TEST_F(OpenACCUtilsCGTest, collectPrivateLocalParDimsFromLaunchFallback) {
   IRMapping mapping;
   auto cr = buildComputeRegion(
       loc, ValueRange{bx.getResult()}, ValueRange{privatize.getResult()},
-      ParallelOp::getOperationName(), sourceRegion, rewriter, mapping,
+      ParallelOp::getOperationName(), ParMapping::prescriptive, sourceRegion,
+      rewriter, mapping,
       /*output=*/{}, /*kernelFuncName=*/{}, /*kernelModuleName=*/{},
       /*stream=*/{}, ValueRange{privArg});
   (void)gangDims;
@@ -691,7 +747,8 @@ TEST_F(OpenACCUtilsCGTest,
   auto cr = buildComputeRegion(
       loc, ValueRange{bx.getResult(), tx.getResult()},
       ValueRange{privatize.getResult()}, ParallelOp::getOperationName(),
-      sourceRegion, rewriter, mapping, /*output=*/{}, /*kernelFuncName=*/{},
+      ParMapping::prescriptive, sourceRegion, rewriter, mapping, /*output=*/{},
+      /*kernelFuncName=*/{},
       /*kernelModuleName=*/{}, /*stream=*/{}, ValueRange{privArg});
 
   PrivateLocalOp clonedLocal;
