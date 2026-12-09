@@ -1137,7 +1137,6 @@ def AV_64_PSEUDO_IMM : Operand<i64> {
 
 def VReg32OrOffClass : AsmOperandClass {
   let Name = "VReg32OrOff";
-  let ParserMethod = "parseVReg32OrOff";
 }
 
 def SendMsg : CustomOperand;
@@ -1309,6 +1308,20 @@ def GDS1 : ValuePredicatedOperand<gds, "Op.getImm()">;
 def lds : NamedBitOperand<"lds", "LDS">;
 def LDS0 : ValuePredicatedOperand<lds, "!Op.getImm()", 1>;
 def LDS1 : ValuePredicatedOperand<lds, "Op.getImm()">;
+
+// The address-mode modifiers of buffer instructions. Each variant requires
+// the values that select it.
+def offen : NamedBitOperand<"offen", "Offen">;
+def Offen0 : ValuePredicatedOperand<offen, "!Op.getImm()", 1>;
+def Offen1 : ValuePredicatedOperand<offen, "Op.getImm()">;
+
+def idxen : NamedBitOperand<"idxen", "Idxen">;
+def Idxen0 : ValuePredicatedOperand<idxen, "!Op.getImm()", 1>;
+def Idxen1 : ValuePredicatedOperand<idxen, "Op.getImm()">;
+
+def addr64 : NamedBitOperand<"addr64", "Addr64">;
+def Addr64_0 : ValuePredicatedOperand<addr64, "!Op.getImm()", 1>;
+def Addr64_1 : ValuePredicatedOperand<addr64, "Op.getImm()">;
 
 def omod : CustomOperand<1, "OModSI">;
 def omod0 : DefaultOperand<omod, 0>;
