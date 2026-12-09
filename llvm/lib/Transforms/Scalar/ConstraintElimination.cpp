@@ -2151,9 +2151,7 @@ static bool isSignedMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A,
   SmallPtrSet<Value *, 4> TriedMinMax;
   for (const DecompEntry &E : D.Vars) {
     auto *MM = dyn_cast<MinMaxIntrinsic>(E.Variable);
-    if (!MM || !MM->isSigned())
-      continue;
-    if (!TriedMinMax.insert(MM).second)
+    if (!MM || !MM->isSigned() || !TriedMinMax.insert(MM).second)
       continue;
     Decomposition Rest(D.Offset);
     int64_t Coefficient = 0;
