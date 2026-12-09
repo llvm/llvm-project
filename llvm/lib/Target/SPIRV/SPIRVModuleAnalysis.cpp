@@ -465,7 +465,9 @@ void SPIRVModuleAnalysisImpl::visitDecl(
 
   MCRegister GReg;
   bool IsFunDef = false;
-  if (TII->isSpecConstantInstr(MI)) {
+  // Spec constants with a SpecId are distinct even when identical, so never
+  // merge them. OpSpecConstantOp has no SpecId, so dedup it like a constant.
+  if (TII->isSpecConstantInstr(MI) && Opcode != SPIRV::OpSpecConstantOp) {
     GReg = MAI.getNextIDRegister();
     MAI.MS[SPIRV::MB_TypeConstVars].push_back(&MI);
   } else if (Opcode == SPIRV::OpFunction ||

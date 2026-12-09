@@ -389,7 +389,6 @@ class SPIRVEmitIntrinsicsImpl
 
   bool runOnFunction(Function &F);
   bool postprocessTypes(Module &M);
-  FunctionType *getFunctionPointerElemType(Function *F);
   bool processFunctionPointers(Module &M);
   void parseFunDeclarations(Module &M);
   void useRoundingMode(ConstrainedFPIntrinsic *FPI, IRBuilder<> &B);
@@ -1129,7 +1128,7 @@ Type *SPIRVEmitIntrinsicsImpl::deduceElementTypeHelper(
       maybeAssignPtrType(Ty, I, ElemTy, UnknownElemTypeI8);
   } else if (auto *Ref = dyn_cast<GlobalValue>(I)) {
     if (auto *Fn = dyn_cast<Function>(Ref)) {
-      Ty = getFunctionPointerElemType(Fn);
+      Ty = SPIRV::getOriginalFunctionType(*Fn);
       GR->addDeducedElementType(I, Ty);
     } else {
       Value *Op = Ref->getNumOperands() > 0 ? Ref->getOperand(0) : nullptr;
@@ -1260,8 +1259,11 @@ Type *SPIRVEmitIntrinsicsImpl::deduceElementTypeHelper(
       if (AsArgIt != ResTypeByArg.end())
         Ty = deduceElementTypeHelper(CI->getArgOperand(AsArgIt->second),
                                      Visited, UnknownElemTypeI8);
-      else if (Type *KnownRetTy = GR->findDeducedElementType(CalledF))
-        Ty = KnownRetTy;
+      // CalledF is a pointer to a function, so its deduced element type is its
+      // function type. The pointee type of the pointer it returns is stored
+      // separately, as its return type.
+      else if (const TypedPointerType *KnownRetTy = GR->findReturnType(CalledF))
+        Ty = KnownRetTy->getElementType();
     }
   }
 
@@ -1501,12 +1503,15 @@ bool SPIRVEmitIntrinsicsImpl::deduceOperandElementTypeFunctionRet(
     Instruction *I, SmallPtrSetImpl<Instruction *> *IncompleteRets,
     const SmallPtrSetImpl<Value *> *AskOps, bool IsPostprocessing,
     Type *&KnownElemTy, Value *Op, Function *F) {
-  KnownElemTy = GR->findDeducedElementType(F);
-  if (KnownElemTy)
+  // F is a pointer to a function, so its deduced element type is its function
+  // type. The pointee type of the pointer it returns is stored separately, as
+  // its return type.
+  if (const TypedPointerType *RetTy = GR->findReturnType(F)) {
+    KnownElemTy = RetTy->getElementType();
     return false;
+  }
   if (Type *OpElemTy = GR->findDeducedElementType(Op)) {
     OpElemTy = normalizeType(OpElemTy, CanUseAnyVectorRank);
-    GR->addDeducedElementType(F, OpElemTy);
     GR->addReturnType(
         F, TypedPointerType::get(OpElemTy,
                                  getPointerAddressSpace(F->getReturnType())));
@@ -1527,7 +1532,7 @@ bool SPIRVEmitIntrinsicsImpl::deduceOperandElementTypeFunctionRet(
     }
     // Non-recursive update of types in the function uncomplete returns.
     // This may happen just once per a function, the latch is a pair of
-    // findDeducedElementType(F) / addDeducedElementType(F, ...).
+    // findReturnType(F) / addReturnType(F, ...).
     // With or without the latch it is a non-recursive call due to
     // IncompleteRets set to nullptr in this call.
     if (IncompleteRets)
@@ -3845,16 +3850,15 @@ void SPIRVEmitIntrinsicsImpl::processParamTypes(Function *F, IRBuilder<> &B) {
   }
 }
 
-FunctionType *SPIRVEmitIntrinsicsImpl::getFunctionPointerElemType(Function *F) {
-  FunctionType *FTy = SPIRV::getOriginalFunctionType(*F);
+static FunctionType *getFunctionPointerElemType(Function *F,
+                                                SPIRVGlobalRegistry *GR) {
+  FunctionType *FTy = F->getFunctionType();
   bool IsNewFTy = false;
   SmallVector<Type *, 4> ArgTys;
   for (Argument &Arg : F->args()) {
-    Type *ArgTy = FTy->getParamType(Arg.getArgNo());
+    Type *ArgTy = Arg.getType();
     if (ArgTy->isPointerTy())
-      if (Type *ElemTy = hasPointeeTypeAttr(&Arg)
-                             ? getPointeeTypeByAttr(&Arg)
-                             : GR->findDeducedElementType(&Arg)) {
+      if (Type *ElemTy = GR->findDeducedElementType(&Arg)) {
         IsNewFTy = true;
         ArgTy = getTypedPointerWrapper(ElemTy, getPointerAddressSpace(ArgTy));
       }
@@ -3887,19 +3891,7 @@ bool SPIRVEmitIntrinsicsImpl::processFunctionPointers(Module &M) {
         continue;
       Type *FPElemTy = GR->findDeducedElementType(&F);
       if (!FPElemTy)
-        FPElemTy = getFunctionPointerElemType(&F);
-      // Uses of F typed before the pointee types of F's arguments were known,
-      // e.g. when F is defined after them, will have a stale function type.
-      // Cast F to it for those uses.
-      Type *StaleTy = nullptr;
-      if (isa<FunctionType>(FPElemTy)) {
-        Type *NewTy = getFunctionPointerElemType(&F);
-        if (NewTy != FPElemTy) {
-          StaleTy = FPElemTy;
-          FPElemTy = NewTy;
-          GR->addDeducedElementType(&F, NewTy);
-        }
-      }
+        FPElemTy = getFunctionPointerElemType(&F, GR);
       for (User *U : F.users()) {
         IntrinsicInst *II = dyn_cast<IntrinsicInst>(U);
         if (!II || II->arg_size() != 3 || II->getOperand(0) != &F)
@@ -3909,25 +3901,6 @@ bool SPIRVEmitIntrinsicsImpl::processFunctionPointers(Module &M) {
           GR->updateAssignType(
               II, &F, getNormalizedPoisonValue(FPElemTy, CanUseAnyVectorRank));
           break;
-        }
-      }
-      if (StaleTy) {
-        // A pointer to F points to the type of F's OpFunction, but its uses
-        // expect the stale type. E.g. in `select i1 %c, ptr @F, ptr null`, the
-        // select and the null were given the stale type, so @F wouldn't match
-        // them. So replace each use of F by an instruction, except as a direct
-        // callee, with a cast of F to the stale type, sharing one cast per
-        // function. Uses by constants can't be cast and are left as is.
-        DenseMap<Function *, CallInst *> Ptrcasts;
-        for (Use &U : make_early_inc_range(F.uses())) {
-          auto *UI = dyn_cast<Instruction>(U.getUser());
-          if (!UI || isSpvIntrinsic(UI) ||
-              (isa<CallBase>(UI) && cast<CallBase>(UI)->isCallee(&U)))
-            continue;
-          CallInst *&Cast = Ptrcasts[UI->getFunction()];
-          if (!Cast)
-            Cast = buildSpvPtrcast(UI->getFunction(), &F, StaleTy);
-          U.set(Cast);
         }
       }
     }
@@ -3994,11 +3967,13 @@ void SPIRVEmitIntrinsicsImpl::applyDemangledPtrArgTypes(IRBuilder<> &B) {
         if (!Ref)
           continue;
         Function *RefF = Ref->getCalledFunction();
+        // RefF is a pointer to a function, so its deduced element type is its
+        // function type. The pointee type of the pointer it returns is stored
+        // separately, as its return type.
         if (!RefF || !isPointerTy(RefF->getReturnType()) ||
-            GR->findDeducedElementType(RefF))
+            GR->findReturnType(RefF))
           continue;
         ElemTy = normalizeType(ElemTy, CanUseAnyVectorRank);
-        GR->addDeducedElementType(RefF, ElemTy);
         GR->addReturnType(
             RefF, TypedPointerType::get(
                       ElemTy, getPointerAddressSpace(RefF->getReturnType())));

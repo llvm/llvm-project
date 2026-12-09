@@ -298,8 +298,10 @@ static void insertBitcasts(MachineFunction &MF, SPIRVGlobalRegistry *GR,
       } else {
         if (!GR->getSPIRVTypeForVReg(Def, &MF))
           GR->assignSPIRVTypeToVReg(AssignedPtrType, Def, MF);
-        // Use a null or undef function pointer directly: OpBitcast can't
-        // change the storage class to CodeSectionINTEL.
+        // For function pointers, rebuild a null or undef source with the
+        // function pointer type instead of casting it, since OpBitcast can't
+        // change the storage class to CodeSectionINTEL. Otherwise, use a
+        // normal bitcast.
         MachineInstr *SrcMI = MRI->getUniqueVRegDef(Source);
         bool IsFunPtr = SC == SPIRV::StorageClass::CodeSectionINTEL && SrcMI;
         if (IsFunPtr && SrcMI->getOpcode() == TargetOpcode::G_CONSTANT)

@@ -7445,37 +7445,48 @@ bool SPIRVInstructionSelector::selectGlobalValue(
           STI.canUseExtension(SPIRV::Extension::SPV_INTEL_function_pointers)
               ? dyn_cast<Function>(GV)
               : nullptr;
-      // A function pointer must point to the exact type of its OpFunction,
-      // which uses the deduced pointee types of pointer arguments.
-      SPIRVTypeInst ResType =
-          GVFun ? GR.getOrCreateSPIRVPointerType(
-                      getOrCreateSPIRVFunctionType(*GVFun, &GR, MIRBuilder),
-                      MIRBuilder, SPIRV::StorageClass::CodeSectionINTEL)
-                : GR.getOrCreateSPIRVPointerType(
-                      GVType, I,
-                      addressSpaceToStorageClass(GV->getAddressSpace(), STI));
+      SPIRVTypeInst ResType = GR.getOrCreateSPIRVPointerType(
+          GVType, I,
+          GVFun ? SPIRV::StorageClass::CodeSectionINTEL
+                : addressSpaceToStorageClass(GV->getAddressSpace(), STI));
       if (GVFun) {
+        // The function pointer constant must point to the exact type of its
+        // OpFunction, which uses the deduced pointee types of pointer
+        // arguments. Its uses were typed before those were known, so cast it
+        // to the type they expect if it differs.
+        SPIRVTypeInst FunPtrType = GR.getOrCreateSPIRVPointerType(
+            getOrCreateSPIRVFunctionType(*GVFun, &GR, MIRBuilder), MIRBuilder,
+            SPIRV::StorageClass::CodeSectionINTEL);
+        Register FunPtrTypeReg = GR.getSPIRVTypeID(FunPtrType);
+        Register FunPtrReg =
+            FunPtrType == ResType ? ResVReg : createTempVReg(FunPtrType);
         // References to a function via function pointers generate virtual
         // registers without a definition. We will resolve it later, during
         // module analysis stage.
-        Register ResTypeReg = GR.getSPIRVTypeID(ResType);
-        Register FuncVReg = createTempVReg(ResType);
+        Register FuncVReg = createTempVReg(FunPtrType);
         MachineInstrBuilder MIB1 =
             BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpUndef))
                 .addDef(FuncVReg)
-                .addUse(ResTypeReg);
+                .addUse(FunPtrTypeReg);
         MachineInstrBuilder MIB2 =
             BuildMI(BB, I, I.getDebugLoc(),
                     TII.get(SPIRV::OpConstantFunctionPointerINTEL))
-                .addDef(ResVReg)
-                .addUse(ResTypeReg)
+                .addDef(FunPtrReg)
+                .addUse(FunPtrTypeReg)
                 .addUse(FuncVReg);
-        GR.add(ConstVal, MIB2);
         // mapping the function pointer to the used Function
         GR.recordFunctionPointer(&MIB2.getInstr()->getOperand(2), GVFun);
-        GR.assignSPIRVTypeToVReg(ResType, ResVReg, *GR.CurMF);
         MIB1.constrainAllUses(TII, TRI, RBI);
         MIB2.constrainAllUses(TII, TRI, RBI);
+        MachineInstrBuilder MIB = MIB2;
+        if (FunPtrReg != ResVReg) {
+          MIB = buildSpecConstantOp(
+              I, ResVReg, FunPtrReg, GR.getSPIRVTypeID(ResType),
+              static_cast<uint32_t>(SPIRV::Opcode::Bitcast));
+          MIB.constrainAllUses(TII, TRI, RBI);
+        }
+        GR.add(ConstVal, MIB);
+        GR.assignSPIRVTypeToVReg(ResType, ResVReg, *GR.CurMF);
         return true;
       }
       MachineInstrBuilder MIB3 =
