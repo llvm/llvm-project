@@ -2484,8 +2484,8 @@ size_t Process::ReadMemoryFromInferior(const ProcessAddress &process_addr,
                                        void *buf, size_t size, Status &error) {
   LLDB_SCOPED_TIMER();
 
-  // Only the default address space has non-address bits to remove and
-  // software breakpoint opcodes to hide.
+  // Address masks and breakpoint sites only describe the default address
+  // space today.
   const bool is_default_space = process_addr.IsInDefaultAddressSpace();
   ProcessAddress addr = process_addr;
   if (is_default_space)
