@@ -191,6 +191,8 @@ def HasMips5_32r2 :   Predicate<"Subtarget->hasMips5_32r2()">,
                       AssemblerPredicate<(all_of FeatureMips5_32r2)>;
 def HasMips32    :    Predicate<"Subtarget->hasMips32()">,
                       AssemblerPredicate<(all_of FeatureMips32)>;
+def NotMips32    :    Predicate<"!Subtarget->hasMips32()">,
+                      AssemblerPredicate<(none_of FeatureMips32)>;
 def HasMips32r2  :    Predicate<"Subtarget->hasMips32r2()">,
                       AssemblerPredicate<(all_of FeatureMips32r2)>;
 def HasMips32r5  :    Predicate<"Subtarget->hasMips32r5()">,
@@ -347,6 +349,10 @@ class ISA_MIPS3 {
 }
 class ISA_MIPS3_NOT_32R6_64R6 {
   list<Predicate> InsnPredicates = [HasMips3, NotMips32r6, NotMips64r6];
+  list<Predicate> EncodingPredicates = [HasStdEnc];
+}
+class ISA_R5900 {
+  list<Predicate> InsnPredicates = [HasMips3, IsR5900];
   list<Predicate> EncodingPredicates = [HasStdEnc];
 }
 class ISA_MIPS3_NOT_32R6_64R6_R5900 {
@@ -1927,24 +1933,28 @@ class MFC0OP<string asmstr, RegisterOperand RO, RegisterOperand RD> :
   InstSE<(outs RO:$rt), (ins RD:$cop0),
          !strconcat(asmstr, "\t$rt, $cop0"), [], FrmFR> {
   let BaseOpcode = asmstr;
+  let isCopMove = 1;
 }
 
 class MTC0OP<string asmstr, RegisterOperand RO, RegisterOperand RD> :
   InstSE<(outs RO:$cop0), (ins RD:$rt),
          !strconcat(asmstr, "\t$rt, $cop0"), [], FrmFR> {
   let BaseOpcode = asmstr;
+  let isCopMove = 1;
 }
 
 class MFC3OP<string asmstr, RegisterOperand RO, RegisterOperand RD> :
   InstSE<(outs RO:$rt), (ins RD:$rd, uimm3:$sel),
          !strconcat(asmstr, "\t$rt, $rd, $sel"), [], FrmFR> {
   let BaseOpcode = asmstr;
+  let isCopMove = 1;
 }
 
 class MTC3OP<string asmstr, RegisterOperand RO, RegisterOperand RD> :
   InstSE<(outs RO:$rd), (ins RD:$rt, uimm3:$sel),
          !strconcat(asmstr, "\t$rt, $rd, $sel"), [], FrmFR> {
   let BaseOpcode = asmstr;
+  let isCopMove = 1;
 }
 
 class TrapBase<Instruction RealInst>
@@ -2442,9 +2452,9 @@ let AdditionalPredicates = [NotInMicroMips] in {
              ISA_MIPS1_NOT_32R6_64R6;
   def MTLO : MMRel, MoveToLOHI<"mtlo", GPR32Opnd, [LO0]>, MTLO_FM<0x13>,
              ISA_MIPS1_NOT_32R6_64R6;
-  def MFHI : MMRel, MoveFromLOHI<"mfhi", GPR32Opnd, AC0>, MFLO_FM<0x10>,
+  def MFHI : MMRel, MoveFromLOHI<"mfhi", GPR32Opnd, HI0>, MFLO_FM<0x10>,
              ISA_MIPS1_NOT_32R6_64R6;
-  def MFLO : MMRel, MoveFromLOHI<"mflo", GPR32Opnd, AC0>, MFLO_FM<0x12>,
+  def MFLO : MMRel, MoveFromLOHI<"mflo", GPR32Opnd, LO0>, MFLO_FM<0x12>,
              ISA_MIPS1_NOT_32R6_64R6;
 
   /// Sign Ext In Register Instructions.
@@ -2644,29 +2654,29 @@ def : MipsInstAlias<"ror $rd, $imm",
 
 def DROL : MipsAsmPseudoInst<(outs),
                              (ins GPR32Opnd:$rs, GPR32Opnd:$rt, GPR32Opnd:$rd),
-                             "drol\t$rs, $rt, $rd">, ISA_MIPS64;
+                             "drol\t$rs, $rt, $rd">, ISA_MIPS3;
 def DROLImm : MipsAsmPseudoInst<(outs),
                                 (ins GPR32Opnd:$rs, GPR32Opnd:$rt, simm16:$imm),
-                                "drol\t$rs, $rt, $imm">, ISA_MIPS64;
+                                "drol\t$rs, $rt, $imm">, ISA_MIPS3;
 def : MipsInstAlias<"drol $rd, $rs",
                     (DROL GPR32Opnd:$rd, GPR32Opnd:$rd, GPR32Opnd:$rs), 0>,
-      ISA_MIPS64;
+      ISA_MIPS3;
 def : MipsInstAlias<"drol $rd, $imm",
                     (DROLImm GPR32Opnd:$rd, GPR32Opnd:$rd, simm16:$imm), 0>,
-      ISA_MIPS64;
+      ISA_MIPS3;
 
 def DROR : MipsAsmPseudoInst<(outs),
                              (ins GPR32Opnd:$rs, GPR32Opnd:$rt, GPR32Opnd:$rd),
-                             "dror\t$rs, $rt, $rd">, ISA_MIPS64;
+                             "dror\t$rs, $rt, $rd">, ISA_MIPS3;
 def DRORImm : MipsAsmPseudoInst<(outs),
                                 (ins GPR32Opnd:$rs, GPR32Opnd:$rt, simm16:$imm),
-                                "dror\t$rs, $rt, $imm">, ISA_MIPS64;
+                                "dror\t$rs, $rt, $imm">, ISA_MIPS3;
 def : MipsInstAlias<"dror $rd, $rs",
                     (DROR GPR32Opnd:$rd, GPR32Opnd:$rd, GPR32Opnd:$rs), 0>,
-      ISA_MIPS64;
+      ISA_MIPS3;
 def : MipsInstAlias<"dror $rd, $imm",
                     (DRORImm GPR32Opnd:$rd, GPR32Opnd:$rd, simm16:$imm), 0>,
-      ISA_MIPS64;
+      ISA_MIPS3;
 
 def ABSMacro : MipsAsmPseudoInst<(outs GPR32Opnd:$rd), (ins GPR32Opnd:$rs),
                                  "abs\t$rd, $rs">;
@@ -2703,10 +2713,20 @@ def : MipsInstAlias<"sne $rd, $imm",
                     (SNEIMacro GPR32Opnd:$rd, GPR32Opnd:$rd, simm32:$imm), 0>,
                     NOT_ASE_CNMIPS;
 
+// Before MIPS32 there is no mul instruction, so expand it like GAS does.
+def MULMacro : MipsAsmPseudoInst<(outs), (ins GPR32Opnd:$rd, GPR32Opnd:$rs,
+                                              GPR32Opnd:$rt),
+                                 "mul\t$rd, $rs, $rt"> {
+  let InsnPredicates = [NotMips32];
+  let TwoOperandAliasConstraint = "$rd = $rs";
+}
+
 def MULImmMacro : MipsAsmPseudoInst<(outs), (ins GPR32Opnd:$rd, GPR32Opnd:$rs,
                                                  simm32_relaxed:$imm),
                                     "mul\t$rd, $rs, $imm">,
-                  ISA_MIPS1_NOT_32R6_64R6;
+                  ISA_MIPS1_NOT_32R6_64R6 {
+  let TwoOperandAliasConstraint = "$rd = $rs";
+}
 def MULOMacro : MipsAsmPseudoInst<(outs), (ins GPR32Opnd:$rd, GPR32Opnd:$rs,
                                                GPR32Opnd:$rt),
                                   "mulo\t$rd, $rs, $rt">,

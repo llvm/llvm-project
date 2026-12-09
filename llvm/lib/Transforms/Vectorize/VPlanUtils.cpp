@@ -34,11 +34,10 @@ bool vputils::propagatesFirstLaneUse(const VPUser *U, const VPValue *Op) {
   if (isa<VPBlendRecipe>(U))
     return true;
   auto *VPI = dyn_cast<VPInstruction>(U);
-  if (!VPI)
+  if (!VPI || VPI->doesGenerateSingleScalar())
     return false;
   unsigned Opcode = VPI->getOpcode();
   switch (Opcode) {
-  case Instruction::ExtractValue:
   case Instruction::FCmp:
   case Instruction::ICmp:
   case Instruction::Select:
@@ -46,6 +45,8 @@ bool vputils::propagatesFirstLaneUse(const VPUser *U, const VPValue *Op) {
   case VPInstruction::Not:
     // TODO: Cover additional opcodes.
     return true;
+  case Instruction::ExtractValue:
+    return Op == VPI->getOperand(0);
   case VPInstruction::PtrAdd:
     return Op != VPI->getOperand(0);
   default:
@@ -409,8 +410,8 @@ const SCEV *vputils::getSCEVExprForVPValue(const VPValue *V,
 std::optional<int64_t>
 vputils::getConstantStride(VPValue *Addr, Type *AccessTy,
                            PredicatedScalarEvolution &PSE, const Loop *L) {
-  assert(!hasIrregularType(AccessTy, L->getHeader()->getDataLayout()) &&
-         "should not try to widen irregular types");
+  if (hasIrregularType(AccessTy, L->getHeader()->getDataLayout()))
+    return {};
   const SCEV *AddrSCEV = getSCEVExprForVPValue(Addr, PSE, L);
   auto *AddRec = dyn_cast<SCEVAddRecExpr>(AddrSCEV);
   if (!AddRec)
@@ -471,6 +472,7 @@ static bool preservesUniformity(unsigned Opcode) {
   case Instruction::ICmp:
   case Instruction::FCmp:
   case Instruction::Select:
+  case Instruction::ExtractValue:
   case VPInstruction::Not:
   case VPInstruction::Broadcast:
   case VPInstruction::MaskedCond:
@@ -508,6 +510,9 @@ bool vputils::isSingleScalar(const VPValue *VPV) {
   }
   if (isa<VPWidenGEPRecipe, VPBlendRecipe>(VPV))
     return all_of(VPV->getDefiningRecipe()->operands(), isSingleScalar);
+  if (auto *LoadR = dyn_cast<VPWidenLoadRecipe>(VPV))
+    return !LoadR->isMasked() && !LoadR->isConsecutive() &&
+           isSingleScalar(LoadR->getAddr());
   if (auto *WidenR = dyn_cast<VPWidenRecipe>(VPV)) {
     return preservesUniformity(WidenR->getOpcode()) &&
            all_of(WidenR->operands(), isSingleScalar);
@@ -608,12 +613,12 @@ bool vputils::isUniformAcrossVFsAndUFs(const VPValue *V) {
   return true;
 }
 
-bool vputils::doesGeneratePerAllLanes(const VPRecipeBase *R) {
-  if (auto *RepR = dyn_cast<VPReplicateRecipe>(R))
+bool vputils::doesGeneratePerAllLanes(const VPValue *V) {
+  if (auto *RepR = dyn_cast<VPReplicateRecipe>(V))
     return RepR->doesGeneratePerAllLanes();
-  if (auto *VPI = dyn_cast<VPInstruction>(R))
+  if (auto *VPI = dyn_cast<VPInstruction>(V))
     return VPI->doesGeneratePerAllLanes();
-  if (auto *SIVSteps = dyn_cast<VPScalarIVStepsRecipe>(R))
+  if (auto *SIVSteps = dyn_cast<VPScalarIVStepsRecipe>(V))
     return SIVSteps->doesGeneratePerAllLanes();
   return false;
 }
@@ -902,15 +907,6 @@ bool vputils::isUsedByLoadStoreAddress(const VPValue *V) {
     if (!Seen.insert(Cur).second)
       continue;
 
-    auto *Blend = dyn_cast<VPBlendRecipe>(Cur);
-    // Skip blends that use V only through a compare by checking if any incoming
-    // value was already visited.
-    if (Blend && none_of(seq<unsigned>(0, Blend->getNumIncomingValues()),
-                         [&](unsigned I) {
-                           return Seen.contains(Blend->getIncomingValue(I));
-                         }))
-      continue;
-
     for (VPUser *U : Cur->users()) {
       if (auto *InterleaveR = dyn_cast<VPInterleaveBase>(U))
         if (InterleaveR->getAddr() == Cur)
@@ -930,18 +926,24 @@ bool vputils::isUsedByLoadStoreAddress(const VPValue *V) {
     // The legacy cost model only supports scalarization loads/stores with phi
     // addresses, if the phi is directly used as load/store address. Don't
     // traverse further for Blends and first-order recurrence splices.
-    if (Blend ||
+    if (isa<VPBlendRecipe>(Cur) ||
         match(Cur,
               m_VPInstruction<VPInstruction::FirstOrderRecurrenceSplice>()))
       continue;
 
     // Only traverse further through users that also define a value (and can
-    // thus have their own users walked). Skip when Cur is only used as mask ,
-    // as well as loads: a loaded value does not depend on the load's operand.
+    // thus have their own users walked). Skip users using Cur only as mask,
+    // including blends, as well as loads: a loaded value does not depend on
+    // the load's operand.
     for (VPUser *U : Cur->users()) {
       auto *VPI = dyn_cast<VPInstruction>(U);
       if (VPI && VPI->getMask() == Cur &&
           none_of(VPI->operandsWithoutMask(), equal_to(Cur)))
+        continue;
+      auto *Blend = dyn_cast<VPBlendRecipe>(U);
+      if (Blend && none_of(seq(Blend->getNumIncomingValues()), [&](unsigned I) {
+            return Blend->getIncomingValue(I) == Cur;
+          }))
         continue;
       if (match(U, m_VPInstruction<Instruction::Load>()))
         continue;
@@ -988,7 +990,7 @@ VPValue *VPSCEVExpander::tryToReuseIRValue(const SCEV *S) {
 }
 
 bool VPSCEVExpander::canExpandInIR(const SCEV *S) {
-  return HoistOutOf && !SafeUDivMode && SE.isLoopInvariant(S, HoistOutOf) &&
+  return HoistOutOf && SE.isLoopInvariant(S, HoistOutOf) &&
          SE.isGuaranteedNotToCauseUB(S);
 }
 

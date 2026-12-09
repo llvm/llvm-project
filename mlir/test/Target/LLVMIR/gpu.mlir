@@ -43,6 +43,30 @@ module attributes {gpu.container_module} {
 
 // -----
 
+// Checking that a launch in a loop allocates its argument storage between a
+// save and a restore of the stack.
+module attributes {gpu.container_module} {
+  gpu.binary @kernel_module  [#gpu.object<#nvvm.target, "BLOB">]
+  // CHECK-LABEL: define void @launch_in_loop(
+  // CHECK-NEXT: br label
+  // CHECK: [[STACK:%.*]] = call ptr @llvm.stacksave.p0()
+  // CHECK-NEXT: [[ARGS:%.*]] = alloca %{{.*}}, align 8
+  // CHECK-NEXT: [[ARGS_ARRAY:%.*]] = alloca ptr, i64 1, align 8
+  // CHECK: call void @mgpuLaunchKernel({{.*}}, ptr [[ARGS_ARRAY]], ptr null, i64 1)
+  // CHECK-NEXT: call void @llvm.stackrestore.p0(ptr [[STACK]])
+  llvm.func @launch_in_loop(%cond : i1) {
+    %0 = llvm.mlir.constant(8 : i64) : i64
+    llvm.br ^bb1
+  ^bb1:
+    gpu.launch_func @kernel_module::@kernel blocks in (%0, %0, %0) threads in (%0, %0, %0) : i64 args(%0 : i64)
+    llvm.cond_br %cond, ^bb1, ^bb2
+  ^bb2:
+    llvm.return
+  }
+}
+
+// -----
+
 // Checking the correct selection of the second object using an index as a selector.
 module {
   // CHECK: @kernel_module_binary = internal constant [1 x i8] c"1", align 8
@@ -160,4 +184,18 @@ module attributes {gpu.container_module} {
 module attributes {gpu.container_module} {
   // CHECK: @cuda_device_mod_binary = internal constant [4 x i8] c"BLOB", section "__nv_rel_fatbin", align 8
   gpu.binary @cuda_device_mod  [#gpu.object<#nvvm.target, properties = {section = "__nv_rel_fatbin"}, "BLOB">]
+}
+
+// -----
+
+// Checking that an assembly object is loaded with `mgpuModuleLoadJIT`, and that
+// its JIT options are passed, or null if it has none.
+module attributes {gpu.container_module} {
+  // CHECK: @jit_module_jit_options = private unnamed_addr constant [8 x i8] c"-a -b c\00"
+  gpu.binary @jit_module  [#gpu.object<#xevm.target, properties = {O = 3 : i32, jit_options = "-a -b c"}, assembly = "BLOB">]
+  gpu.binary @no_options_module  [#gpu.object<#nvvm.target, properties = {O = 2 : i32}, assembly = "BLOB">]
+  // CHECK-LABEL: @jit_module_load()
+  // CHECK: call ptr @mgpuModuleLoadJIT(ptr @jit_module_binary, i32 3, i64 5, ptr @jit_module_jit_options)
+  // CHECK-LABEL: @no_options_module_load()
+  // CHECK: call ptr @mgpuModuleLoadJIT(ptr @no_options_module_binary, i32 2, i64 5, ptr null)
 }

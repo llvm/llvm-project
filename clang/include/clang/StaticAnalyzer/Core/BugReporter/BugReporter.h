@@ -483,9 +483,7 @@ public:
   /// visitor decided to invalidate the bug report.
   ///
   /// \sa removeInvalidation
-  void markInvalid(const void *Tag, const void *Data) {
-    Invalidations.insert(std::make_pair(Tag, Data));
-  }
+  void markInvalid(const void *Tag, const void *Data);
 
   /// Profile to identify equivalent bug reports for error report coalescing.
   /// Reports are uniqued to ensure that we do not emit multiple diagnostics
@@ -522,24 +520,14 @@ public:
   }
 
   void addCallStackHint(PathDiagnosticPieceRef Piece,
-                        std::unique_ptr<StackHintGenerator> StackHint) {
-    StackHints[Piece] = std::move(StackHint);
-  }
+                        std::unique_ptr<StackHintGenerator> StackHint);
 
-  bool hasCallStackHint(PathDiagnosticPieceRef Piece) const {
-    return StackHints.count(Piece) > 0;
-  }
+  bool hasCallStackHint(PathDiagnosticPieceRef Piece) const;
 
   /// Produce the hint for the given node. The node contains
   /// information about the call for which the diagnostic can be generated.
-  std::string
-  getCallStackMessage(PathDiagnosticPieceRef Piece,
-                      const ExplodedNode *N) const {
-    auto I = StackHints.find(Piece);
-    if (I != StackHints.end())
-      return I->second->getMessage(N);
-    return "";
-  }
+  std::string getCallStackMessage(PathDiagnosticPieceRef Piece,
+                                  const ExplodedNode *N) const;
 };
 
 //===----------------------------------------------------------------------===//

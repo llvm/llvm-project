@@ -46,6 +46,7 @@ using namespace cir;
 //===----------------------------------------------------------------------===//
 // CIR Dialect
 //===----------------------------------------------------------------------===//
+
 namespace {
 struct CIROpAsmDialectInterface : public OpAsmDialectInterface {
   using OpAsmDialectInterface::OpAsmDialectInterface;
@@ -93,6 +94,30 @@ struct CIROpAsmDialectInterface : public OpAsmDialectInterface {
             mlir::dyn_cast<cir::CmpThreeWayInfoAttr>(attr)) {
       os << cmpThreeWayInfoAttr.getAlias();
       return AliasResult::FinalAlias;
+    }
+    if (mlir::isa<cir::TBAAOmnipotentCharAttr>(attr)) {
+      os << "tbaa_char";
+      return AliasResult::OverridableAlias;
+    }
+    if (mlir::isa<cir::TBAAVTablePointerAttr>(attr)) {
+      os << "tbaa_vptr";
+      return AliasResult::OverridableAlias;
+    }
+    if (auto scalar = mlir::dyn_cast<cir::TBAAScalarAttr>(attr)) {
+      os << "tbaa_scalar_" << scalar.getId();
+      return AliasResult::OverridableAlias;
+    }
+    if (auto record = mlir::dyn_cast<cir::TBAAStructAttr>(attr)) {
+      os << "tbaa_struct_" << record.getId();
+      return AliasResult::OverridableAlias;
+    }
+    if (mlir::isa<cir::TBAATagAttr>(attr)) {
+      os << "tbaa_tag";
+      return AliasResult::OverridableAlias;
+    }
+    if (mlir::isa<cir::TBAAStructFieldAttr>(attr)) {
+      os << "tbaa_field";
+      return AliasResult::OverridableAlias;
     }
     return AliasResult::NoAlias;
   }
@@ -574,18 +599,14 @@ void cir::AllocaOp::build(mlir::OpBuilder &odsBuilder,
 }
 
 bool cir::usesRelativeVTables(mlir::ModuleOp mod) {
-  auto loweringOpts = mod->getAttrOfType<cir::LoweringOptionsAttr>(
-      cir::CIRDialect::getLoweringOptionsAttrName());
-  return loweringOpts && loweringOpts.getRelativeCxxAbiVtables();
+  mlir::DataLayoutSpecInterface spec = mod.getDataLayoutSpec();
+  return spec && cir::VTableEntryType::usesRelativeLayout(
+                     spec.getSpecForType<cir::VTableEntryType>());
 }
 
-uint64_t cir::getVTableEntrySize(mlir::ModuleOp mod,
+uint64_t cir::getVTableEntrySize(mlir::MLIRContext *ctx,
                                  const mlir::DataLayout &dataLayout) {
-  // Relative layout entries are 32-bit offsets.
-  if (usesRelativeVTables(mod))
-    return 4;
-  return dataLayout.getTypeSize(
-      cir::PointerType::get(cir::VoidType::get(mod.getContext())));
+  return dataLayout.getTypeSize(cir::VTableEntryType::get(ctx));
 }
 
 cir::AllocaOp cir::getUnderlyingAlloca(mlir::Value addr) {
@@ -1373,15 +1394,21 @@ static Value tryFoldCastChain(cir::CastOp op) {
   return {};
 }
 
-OpFoldResult cir::CastOp::fold(FoldAdaptor adaptor) {
-  if (mlir::isa_and_present<cir::PoisonAttr>(adaptor.getSrc())) {
-    // Propagate poison value
-    return cir::PoisonAttr::get(getContext(), getType());
-  }
+/// Returns `#cir.undef` or `#cir.poison` of type \p type when \p attr is that
+/// constant, and null otherwise.
+static mlir::Attribute propagateUndefOrPoison(mlir::Attribute attr,
+                                              mlir::Type type) {
+  if (mlir::isa_and_present<cir::UndefAttr>(attr))
+    return cir::UndefAttr::get(type);
+  if (mlir::isa_and_present<cir::PoisonAttr>(attr))
+    return cir::PoisonAttr::get(type);
+  return {};
+}
 
-  // Propagate Undef value
-  if (mlir::isa_and_present<cir::UndefAttr>(adaptor.getSrc()))
-    return cir::UndefAttr::get(getType());
+OpFoldResult cir::CastOp::fold(FoldAdaptor adaptor) {
+  if (mlir::Attribute result =
+          propagateUndefOrPoison(adaptor.getSrc(), getType()))
+    return result;
 
   if (getSrc().getType() == getType()) {
     switch (getKind()) {
@@ -1442,6 +1469,18 @@ OpFoldResult cir::CastOp::fold(FoldAdaptor adaptor) {
     }
   }
   return {};
+}
+
+//===----------------------------------------------------------------------===//
+// DynamicCastOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult cir::DynamicCastOp::verify() {
+  // Only a cast to void pointer is lowered to a vtable pointer load.
+  if (getTbaa() && !isCastToVoid())
+    return emitOpError("TBAA access tag is only allowed on a cast to a void "
+                       "pointer");
+  return success();
 }
 
 //===----------------------------------------------------------------------===//
@@ -2039,6 +2078,29 @@ void cir::IfOp::print(OpAsmPrinter &p) {
 void cir::buildTerminatedBody(OpBuilder &builder, Location loc) {
   // add cir.yield to end of the block
   cir::YieldOp::create(builder, loc);
+}
+
+void cir::walkBlockAddressLabels(
+    mlir::Operation *op,
+    llvm::function_ref<void(mlir::StringAttr, mlir::StringAttr)> callback) {
+  if (auto blockAddr = mlir::dyn_cast<BlockAddressOp>(op)) {
+    BlockAddrInfoAttr info = blockAddr.getBlockAddrInfo();
+    callback(info.getFunc().getAttr(), info.getLabel());
+    return;
+  }
+  if (!mlir::isa<GlobalOp, ConstantOp>(op))
+    return;
+  op->getName().walkInherentAttrs(
+      op, [&](llvm::StringRef, mlir::Attribute &attr) {
+        attr.walk(
+            [&](BlockAddrInfoAttr info) {
+              callback(info.getFunc().getAttr(), info.getLabel());
+            },
+            [&](BlockAddrDiffAttr diff) {
+              callback(diff.getFunc().getAttr(), diff.getLhsLabel());
+              callback(diff.getFunc().getAttr(), diff.getRhsLabel());
+            });
+      });
 }
 
 /// Given the region at `index`, or the parent operation if `index` is None,
@@ -2691,6 +2753,8 @@ mlir::LogicalResult cir::GlobalOp::verify() {
         !getDtorRegion().empty())
       return emitOpError("global alias shall not have an initializer or "
                          "constructor/destructor regions");
+    if (getTypeMetadata())
+      return emitOpError("global alias shall not have type metadata");
   }
 
   // TODO(CIR): Many other checks for properties that haven't been upstreamed
@@ -4476,6 +4540,55 @@ LogicalResult cir::CmpOp::verify() {
   return success();
 }
 
+mlir::Attribute cir::CmpOp::foldConstantOperands(mlir::Attribute lhsAttr,
+                                                 mlir::Attribute rhsAttr) {
+  // Booleans compare as unsigned.
+  llvm::APInt lhs, rhs;
+  bool isSigned = false;
+  if (auto lhsInt = mlir::dyn_cast_if_present<cir::IntAttr>(lhsAttr)) {
+    auto rhsInt = mlir::dyn_cast_if_present<cir::IntAttr>(rhsAttr);
+    if (!rhsInt)
+      return {};
+    lhs = lhsInt.getValue();
+    rhs = rhsInt.getValue();
+    isSigned = mlir::cast<cir::IntType>(lhsInt.getType()).isSigned();
+  } else if (auto lhsBool = mlir::dyn_cast_if_present<cir::BoolAttr>(lhsAttr)) {
+    auto rhsBool = mlir::dyn_cast_if_present<cir::BoolAttr>(rhsAttr);
+    if (!rhsBool)
+      return {};
+    lhs = llvm::APInt(1, lhsBool.getValue());
+    rhs = llvm::APInt(1, rhsBool.getValue());
+  } else {
+    return {};
+  }
+
+  bool result;
+  switch (getKind()) {
+  case cir::CmpOpKind::lt:
+    result = isSigned ? lhs.slt(rhs) : lhs.ult(rhs);
+    break;
+  case cir::CmpOpKind::le:
+    result = isSigned ? lhs.sle(rhs) : lhs.ule(rhs);
+    break;
+  case cir::CmpOpKind::gt:
+    result = isSigned ? lhs.sgt(rhs) : lhs.ugt(rhs);
+    break;
+  case cir::CmpOpKind::ge:
+    result = isSigned ? lhs.sge(rhs) : lhs.uge(rhs);
+    break;
+  case cir::CmpOpKind::eq:
+    result = lhs == rhs;
+    break;
+  case cir::CmpOpKind::ne:
+    result = lhs != rhs;
+    break;
+  case cir::CmpOpKind::one:
+  case cir::CmpOpKind::uno:
+    return {};
+  }
+  return cir::BoolAttr::get(getContext(), result);
+}
+
 //===----------------------------------------------------------------------===//
 // VecCmpOp
 //===----------------------------------------------------------------------===//
@@ -4573,12 +4686,13 @@ OpFoldResult cir::VecCmpOp::fold(FoldAdaptor adaptor) {
 //===----------------------------------------------------------------------===//
 
 OpFoldResult cir::VecFCmpOp::fold(FoldAdaptor adaptor) {
-  // Do not fold when fenv is present.
-  // TODO(cir): This is overly conservative. We could fold comparisons as long
-  //            as we can prove that the operation wouldn't raise exceptions or
-  //            when the fenv attribute does not require strict exception
-  //            semantics.
-  if (getFenvAttr())
+  // Folding drops the exceptions the comparison would raise, such as invalid
+  // for a signaling NaN, or for any NaN in a signaling comparison, so a
+  // constrained comparison folds only when it can ignore exceptions. The
+  // rounding mode does not affect a comparison.
+  // TODO(cir): This is still conservative. We could also fold when we can
+  //            prove that the operation wouldn't raise exceptions.
+  if (cir::FenvAttr fenv = getFenvAttr(); fenv && !fenv.canIgnoreExceptions())
     return {};
 
   cir::FCmpOpKind kind = getKind();
@@ -4854,6 +4968,13 @@ LogicalResult cir::LdexpOp::verify() {
   return success();
 }
 
+LogicalResult cir::Exp10Op::verify() {
+  if (getFenvAttr())
+    return emitOpError()
+           << "cannot have an FP environment: LLVM has no constrained exp10";
+  return success();
+}
+
 //===----------------------------------------------------------------------===//
 // LoadOp, GetBitfieldOp and MatrixColumnMajorLoadOp
 //===----------------------------------------------------------------------===//
@@ -4925,11 +5046,13 @@ LogicalResult cir::ComplexCreateOp::verify() {
 OpFoldResult cir::ComplexCreateOp::fold(FoldAdaptor adaptor) {
   mlir::Attribute real = adaptor.getReal();
   mlir::Attribute imag = adaptor.getImag();
-  if (!real || !imag)
+  // The operation folds into a `#cir.const_complex`, which holds int or float
+  // literals only. Any other constant part, such as undef or poison, leaves
+  // the operation in place.
+  constexpr auto isLiteral = llvm::IsaAndPresentPred<cir::IntAttr, cir::FPAttr>;
+  if (!isLiteral(real) || !isLiteral(imag))
     return {};
 
-  // When both of real and imag are constants, we can fold the operation into an
-  // `#cir.const_complex` operation.
   auto realAttr = mlir::cast<mlir::TypedAttr>(real);
   auto imagAttr = mlir::cast<mlir::TypedAttr>(imag);
   return cir::ConstComplexAttr::get(realAttr, imagAttr);
@@ -4938,6 +5061,40 @@ OpFoldResult cir::ComplexCreateOp::fold(FoldAdaptor adaptor) {
 //===----------------------------------------------------------------------===//
 // ComplexRealOp
 //===----------------------------------------------------------------------===//
+
+namespace {
+/// The real and imaginary parts of a complex value, as far as a folder knows
+/// them. An unknown part is null.
+struct ComplexParts {
+  mlir::OpFoldResult real;
+  mlir::OpFoldResult imag;
+};
+} // namespace
+
+/// Returns the parts of \p complexValue, whose constant value is
+/// \p complexAttr (if any), as values or attributes of type \p partTy.
+static ComplexParts getComplexParts(mlir::Value complexValue,
+                                    mlir::Attribute complexAttr,
+                                    mlir::Type partTy) {
+  if (auto create = complexValue.getDefiningOp<cir::ComplexCreateOp>())
+    return {create.getReal(), create.getImag()};
+  if (!complexAttr)
+    return {};
+  if (auto constant = mlir::dyn_cast<cir::ConstComplexAttr>(complexAttr))
+    return {constant.getReal(), constant.getImag()};
+
+  // `#cir.zero`, `#cir.undef` and `#cir.poison` give both parts the same value.
+  mlir::Attribute part;
+  if (mlir::isa<cir::ZeroAttr>(complexAttr)) {
+    if (mlir::isa<cir::IntType>(partTy))
+      part = cir::IntAttr::get(partTy, 0);
+    else
+      part = cir::FPAttr::getZero(partTy);
+  } else {
+    part = propagateUndefOrPoison(complexAttr, partTy);
+  }
+  return {part, part};
+}
 
 LogicalResult cir::ComplexRealOp::verify() {
   mlir::Type operandTy = getOperand().getType();
@@ -4956,12 +5113,7 @@ OpFoldResult cir::ComplexRealOp::fold(FoldAdaptor adaptor) {
   if (!mlir::isa<cir::ComplexType>(getOperand().getType()))
     return nullptr;
 
-  if (auto complexCreateOp = getOperand().getDefiningOp<cir::ComplexCreateOp>())
-    return complexCreateOp.getOperand(0);
-
-  auto complex =
-      mlir::cast_if_present<cir::ConstComplexAttr>(adaptor.getOperand());
-  return complex ? complex.getReal() : nullptr;
+  return getComplexParts(getOperand(), adaptor.getOperand(), getType()).real;
 }
 
 //===----------------------------------------------------------------------===//
@@ -4985,12 +5137,7 @@ OpFoldResult cir::ComplexImagOp::fold(FoldAdaptor adaptor) {
   if (!mlir::isa<cir::ComplexType>(getOperand().getType()))
     return nullptr;
 
-  if (auto complexCreateOp = getOperand().getDefiningOp<cir::ComplexCreateOp>())
-    return complexCreateOp.getOperand(1);
-
-  auto complex =
-      mlir::cast_if_present<cir::ConstComplexAttr>(adaptor.getOperand());
-  return complex ? complex.getImag() : nullptr;
+  return getComplexParts(getOperand(), adaptor.getOperand(), getType()).imag;
 }
 
 //===----------------------------------------------------------------------===//

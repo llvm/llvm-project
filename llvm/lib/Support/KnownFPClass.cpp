@@ -97,11 +97,17 @@ KnownFPClass KnownFPClass::minMaxLike(const KnownFPClass &KnownLHS_,
 
   Known.propagateNonNaN(KnownLHS, KnownRHS);
 
-  // The *num functions return the non-NaN operand if only one operand is NaN.
-  // FIXME: minnum/maxnum may return a NaN if either operand is a signaling NaN.
-  if ((KnownLHS.isKnownNeverNaN() || KnownRHS.isKnownNeverNaN()) &&
-      (Kind == MinMaxKind::minnum || Kind == MinMaxKind::maxnum ||
-       Kind == MinMaxKind::minimumnum || Kind == MinMaxKind::maximumnum))
+  // The *num functions return the non-NaN operand if only one operand is a
+  // qNaN. minnum/maxnum may still return a NaN if either operand is an sNaN,
+  // while minimumnum/maximumnum quiet sNaN operands instead.
+  const bool IsNumKind =
+      Kind == MinMaxKind::minnum || Kind == MinMaxKind::maxnum ||
+      Kind == MinMaxKind::minimumnum || Kind == MinMaxKind::maximumnum;
+  const bool SNaNSafe =
+      Kind == MinMaxKind::minimumnum || Kind == MinMaxKind::maximumnum ||
+      (KnownLHS.isKnownNever(fcSNan) && KnownRHS.isKnownNever(fcSNan));
+  if (IsNumKind && SNaNSafe &&
+      (KnownLHS.isKnownNeverNaN() || KnownRHS.isKnownNeverNaN()))
     Known.knownNot(fcNan);
 
   switch (Kind) {
@@ -645,6 +651,36 @@ static KnownFPClass fadd_impl(const KnownFPClass &KnownLHS,
   return Known;
 }
 
+static KnownFPClass fadd_constant(const APFloat &CLHS, const KnownFPClass &RHS_,
+                                  RoundingMode RM, DenormalMode Mode,
+                                  bool NegateRHS) {
+  KnownFPClass RHS = KnownFPClass::applyInputDenormalMode(RHS_, Mode);
+  KnownFPClass LHS =
+      KnownFPClass::applyInputDenormalMode(KnownFPClass(CLHS), Mode);
+
+  if (NegateRHS)
+    RHS.fneg();
+
+  const auto &Semantics = CLHS.getSemantics();
+
+  KnownFPClass Known = fadd_impl(LHS, RHS, RM);
+
+  // Only refine for normal constants, excluding PPCDoubleDouble.
+  if (CLHS.isNormal() && &Semantics != &APFloat::PPCDoubleDouble()) {
+    int MinExp = APFloat::semanticsMinExponent(Semantics);
+    int Precision = static_cast<int>(APFloat::semanticsPrecision(Semantics));
+    int ThresholdExp = MinExp + Precision - 1;
+
+    // If |C| > T, X + C cannot be subnormal under any rounding mode.
+    int Exponent = ilogb(CLHS);
+    if (Exponent > ThresholdExp ||
+        (Exponent == ThresholdExp && CLHS.getExactLog2Abs() == INT_MIN))
+      Known.knownNot(fcSubnormal);
+  }
+
+  return KnownFPClass::applyOutputDenormalMode(Known, Mode);
+}
+
 KnownFPClass KnownFPClass::fadd(const KnownFPClass &KnownLHS_,
                                 const KnownFPClass &KnownRHS_, RoundingMode RM,
                                 DenormalMode Mode) {
@@ -659,27 +695,8 @@ KnownFPClass KnownFPClass::fadd(const KnownFPClass &KnownLHS_,
 KnownFPClass KnownFPClass::fadd(const KnownFPClass &KnownLHS_,
                                 const APFloat &RHS, RoundingMode RM,
                                 DenormalMode Mode) {
-  const auto &Semantics = RHS.getSemantics();
-
-  // Only handle fcNormal constants, and bail out for PPCDoubleDouble.
-  if (!RHS.isNormal() || &Semantics == &APFloat::PPCDoubleDouble())
-    return fadd(KnownLHS_, KnownFPClass(RHS), RM, Mode);
-
-  KnownFPClass KnownLHS = applyInputDenormalMode(KnownLHS_, Mode);
-  KnownFPClass Known =
-      fadd(KnownLHS, KnownFPClass(RHS), RM, DenormalMode::getIEEE());
-
-  int MinExp = APFloat::semanticsMinExponent(Semantics);
-  int Precision = static_cast<int>(APFloat::semanticsPrecision(Semantics));
-  int ThresholdExp = MinExp + Precision - 1;
-
-  // If |C| > T, X + C cannot be subnormal under any rounding mode.
-  int Exponent = ilogb(RHS);
-  if (Exponent > ThresholdExp ||
-      (Exponent == ThresholdExp && RHS.getExactLog2Abs() == INT_MIN))
-    Known.knownNot(fcSubnormal);
-
-  return applyOutputDenormalMode(Known, Mode);
+  // fadd is commutative, allowing us to reorder the operands.
+  return fadd_constant(RHS, KnownLHS_, RM, Mode, /*NegateRHS=*/false);
 }
 
 KnownFPClass KnownFPClass::fadd_self(const KnownFPClass &KnownSrc_,
@@ -747,6 +764,12 @@ KnownFPClass KnownFPClass::fsub(const KnownFPClass &KnownLHS_,
   KnownFPClass Known = fadd_impl(KnownLHS, KnownRHS, RM);
 
   return applyOutputDenormalMode(Known, Mode);
+}
+
+KnownFPClass KnownFPClass::fsub(const APFloat &LHS,
+                                const KnownFPClass &KnownRHS_, RoundingMode RM,
+                                DenormalMode Mode) {
+  return fadd_constant(LHS, KnownRHS_, RM, Mode, /*NegateRHS=*/true);
 }
 
 KnownFPClass KnownFPClass::fmul(const KnownFPClass &KnownLHS_,
@@ -819,7 +842,9 @@ KnownFPClass KnownFPClass::fmul(const KnownFPClass &KnownLHS,
   const int MantissaBits = Precision - 1;
 
   int MinKnownExponent = ilogb(CRHS);
-  bool CannotBeSubnormal = (MinKnownExponent >= MantissaBits);
+  bool CannotBeSubnormal = MinKnownExponent >= MantissaBits ||
+                           (KnownLHS.isKnownNeverSubnormal() &&
+                            CRHS.isNormal() && MinKnownExponent >= 0);
 
   KnownFPClass Known = KnownFPClass::fmul(KnownLHS, KnownFPClass(CRHS), Mode);
   if (CannotBeSubnormal)
@@ -1219,7 +1244,16 @@ KnownFPClass KnownFPClass::sinpi(const KnownFPClass &KnownSrc,
 }
 
 KnownFPClass KnownFPClass::cos(const KnownFPClass &KnownSrc) {
-  return sin(KnownSrc);
+  KnownFPClass Known;
+
+  Known.propagateNonSNaN(KnownSrc);
+
+  // Return NaN on infinite inputs.
+  Known.knownNot(fcInf);
+  if (KnownSrc.isKnownNeverNaN() && KnownSrc.isKnownNeverInfinity())
+    Known.knownNot(fcNan);
+
+  return Known;
 }
 
 KnownFPClass KnownFPClass::cospi(const KnownFPClass &KnownSrc,
@@ -1260,13 +1294,16 @@ KnownFPClass KnownFPClass::sinh(const KnownFPClass &KnownSrc) {
 
   // sinh is sign-preserving: sinh(x) < 0 iff x < 0.
   if (KnownSrc.isKnownNever(fcNegative))
-    Known.knownNot(fcNegative);
+    Known.knownNot(fcNegSubnormal | fcNegNormal | fcNegInf);
 
   // A nonzero positive result requires a nonzero positive input.
   // Zero remains possible: sinh(+/-0.0) = +/-0.0, and flushing a subnormal
   // may produce +0.0.
   if (KnownSrc.isKnownNever(fcPosSubnormal | fcPosNormal | fcPosInf))
     Known.knownNot(fcPosSubnormal | fcPosNormal | fcPosInf);
+
+  if (KnownSrc.isKnownNever(fcNegative))
+    Known.knownNot(fcNegZero);
 
   Known.propagateNonNaN(KnownSrc);
 
@@ -1292,18 +1329,16 @@ KnownFPClass KnownFPClass::tanh(const KnownFPClass &KnownSrc) {
   Known.knownNot(fcInf);
 
   // tanh is sign-preserving: tanh(x) < 0 iff x < 0.
-  if (KnownSrc.isKnownNever(fcNegSubnormal | fcNegNormal | fcNegInf)) {
+  if (KnownSrc.isKnownNever(fcNegSubnormal | fcNegNormal | fcNegInf))
     Known.knownNot(fcNegSubnormal | fcNegNormal);
-
-    // -0.0 is preserved: tanh(-0.0) = -0.0.
-    if (KnownSrc.isKnownNever(fcNegZero))
-      Known.knownNot(fcNegZero);
-  }
 
   // Likewise, tanh(x) > 0 iff x > 0. Zero is not ruled out: tanh(+-0.0) =
   // +-0.0, and a flushed subnormal may become +0.0.
   if (KnownSrc.isKnownNever(fcPosSubnormal | fcPosNormal | fcPosInf))
     Known.knownNot(fcPosSubnormal | fcPosNormal);
+
+  if (KnownSrc.isKnownNever(fcNegative))
+    Known.knownNot(fcNegZero);
 
   Known.propagateNonNaN(KnownSrc);
 
@@ -1320,10 +1355,13 @@ KnownFPClass KnownFPClass::asin(const KnownFPClass &KnownSrc) {
 
   // asin is sign-preserving for finite arguments.
   if (KnownSrc.isKnownNever(fcNegFinite))
-    Known.knownNot(fcNegFinite);
+    Known.knownNot(fcNegSubnormal | fcNegNormal);
 
   if (KnownSrc.isKnownNever(fcPosSubnormal | fcPosNormal))
     Known.knownNot(fcPosSubnormal | fcPosNormal);
+
+  if (KnownSrc.isKnownNever(fcNegFinite))
+    Known.knownNot(fcNegZero);
 
   // NaN propagates. asin(x) is also NaN for |x| > 1, so we cannot rule
   // out NaN without knowing the source is in [-1, 1].

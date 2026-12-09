@@ -1,0 +1,35 @@
+// RUN: cir-opt %s -test-cir-function-exit-analysis --remarks-filter=function-exit -o /dev/null 2>&1 | FileCheck %s
+
+// Cases CIRGen does not produce from source, written in CIR.
+
+!s32i = !cir.int<s, 32>
+
+module {
+  cir.func private @fail()
+
+  // A noreturn cir.try_call can only unwind.
+  // CHECK: function-exit.cir:[[@LINE+1]]:3: remark: [Analysis] function-exit | Category:function-exit | Kind=return_only, Remark="control returns but never reaches the end of the body"
+  cir.func @try_call_noreturn() -> !s32i {
+    %one = cir.const #cir.int<1> : !s32i
+    cir.try_call @fail() ^normal, ^unwind {noreturn} : () -> ()
+  ^normal:
+    cir.trap implicit
+  ^unwind:
+    cir.return %one : !s32i
+  }
+
+  // A cleanup that may or may not finish keeps its noreturn path.
+  // CHECK: function-exit.cir:[[@LINE+1]]:3: remark: [Analysis] function-exit | Category:function-exit | Kind=may_reach_end, Remark="control reaches the end of the body on some paths"
+  cir.func @cleanup_may_not_finish(%x: !cir.bool) -> !s32i {
+    cir.cleanup.scope {
+      cir.yield
+    } cleanup all {
+      cir.if %x {
+        cir.call @fail() {noreturn} : () -> ()
+        cir.unreachable
+      }
+      cir.yield
+    }
+    cir.trap implicit
+  }
+}

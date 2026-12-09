@@ -22,11 +22,11 @@ _LIBCPP_PUSH_MACROS
 #if _LIBCPP_STD_VER >= 17
 
 #  if _LIBCPP_HAS_THREADS
-#    include <__pstl/backends/default.h>
+#    include <__pstl/backends/composition.h>
 #    include <__pstl/backends/serial.h>
 #    include <__pstl/backends/statpart.h>
 #  else // ...New vendors can add parallel backends here...
-#    include <__pstl/backends/default.h>
+#    include <__pstl/backends/composition.h>
 #    include <__pstl/backends/serial.h>
 #  endif
 

@@ -102,11 +102,38 @@ def DenseElementTypeInterface : TypeInterface<"DenseElementType"> {
 }
 
 //===----------------------------------------------------------------------===//
+// MemRefElementTypeInterface
+//===----------------------------------------------------------------------===//
+
+def MemRefElementTypeInterface : TypeInterface<"MemRefElementTypeInterface"> {
+  let cppNamespace = "::mlir";
+  let cppIncludes = ["mlir/IR/BuiltinTypeInterfaces.h"];
+  let description = [{
+    Indication that this type can be used as element in memref types.
+
+    Implementing this interface establishes a contract between this type and the
+    memref type indicating that this type can be used as element of ranked or
+    unranked memrefs. The type is expected to:
+
+      - model an entity stored in memory;
+      - have non-zero size.
+
+    For example, scalar values such as integers can implement this interface,
+    but indicator types such as `void` or `unit` should not.
+
+    The interface currently has no methods and is used by types to opt into
+    being memref elements. This may change in the future, in particular to
+    require types to provide their size or alignment given a data layout.
+  }];
+}
+
+//===----------------------------------------------------------------------===//
 // FloatTypeInterface
 //===----------------------------------------------------------------------===//
 
 def FloatTypeInterface : TypeInterface<"FloatType",
-    [DenseElementTypeInterface, VectorElementTypeInterface]> {
+    [DenseElementTypeInterface, MemRefElementTypeInterface,
+     VectorElementTypeInterface]> {
   let cppNamespace = "::mlir";
   let cppIncludes = ["mlir/IR/BuiltinTypeInterfaces.h"];
   let description = [{
@@ -158,32 +185,6 @@ def FloatTypeInterface : TypeInterface<"FloatType",
                          ::llvm::SmallVectorImpl<char> &result) const {
       return ::mlir::detail::convertFloatTypeFromAttribute($_type, attr, result);
     }
-  }];
-}
-
-//===----------------------------------------------------------------------===//
-// MemRefElementTypeInterface
-//===----------------------------------------------------------------------===//
-
-def MemRefElementTypeInterface : TypeInterface<"MemRefElementTypeInterface"> {
-  let cppNamespace = "::mlir";
-  let cppIncludes = ["mlir/IR/BuiltinTypeInterfaces.h"];
-  let description = [{
-    Indication that this type can be used as element in memref types.
-
-    Implementing this interface establishes a contract between this type and the
-    memref type indicating that this type can be used as element of ranked or
-    unranked memrefs. The type is expected to:
-
-      - model an entity stored in memory;
-      - have non-zero size.
-
-    For example, scalar values such as integers can implement this interface,
-    but indicator types such as `void` or `unit` should not.
-
-    The interface currently has no methods and is used by types to opt into
-    being memref elements. This may change in the future, in particular to
-    require types to provide their size or alignment given a data layout.
   }];
 }
 

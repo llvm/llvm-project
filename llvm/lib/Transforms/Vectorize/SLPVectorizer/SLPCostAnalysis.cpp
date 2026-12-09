@@ -275,6 +275,22 @@ InstructionCost getWidenedStridedCastCost(const TargetTransformInfo &TTI,
                               CostKind);
 }
 
+InstructionCost getDemotedTypeCastCost(const TargetTransformInfo &TTI,
+                                       VectorType *VecTy,
+                                       const std::pair<uint64_t, bool> &MinBW,
+                                       TTI::CastContextHint CCH,
+                                       TTI::TargetCostKind CostKind) {
+  unsigned BWSz = MinBW.first;
+  unsigned DstBWSz = VecTy->getScalarSizeInBits();
+  unsigned VecOpcode;
+  if (DstBWSz < BWSz)
+    VecOpcode = Instruction::Trunc;
+  else
+    VecOpcode = MinBW.second ? Instruction::SExt : Instruction::ZExt;
+  return TTI.getCastInstrCost(VecOpcode, VecTy, VecTy->getWithNewBitWidth(BWSz),
+                              CCH, CostKind);
+}
+
 InstructionCost getMaskedDivRemCost(const TargetTransformInfo &TTI, bool ReVec,
                                     unsigned Opcode, Type *ScalarTy,
                                     unsigned NumElts,
@@ -336,7 +352,8 @@ getScalarizationOverhead(const TargetTransformInfo &TTI, bool ReVec,
 InstructionCost getVectorInstrCost(
     const TargetTransformInfo &TTI, bool ReVec, Type *ScalarTy, unsigned Opcode,
     Type *Val, const TTI::TargetCostKind CostKind, unsigned Index,
-    Value *Scalar, ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx,
+    Value *Scalar,
+    ArrayRef<std::tuple<Value *, User *, unsigned>> ScalarUserAndIdx,
     TTI::VectorInstrContext VIC) {
   if (Opcode == Instruction::ExtractElement) {
     if (auto *VecTy = dyn_cast<FixedVectorType>(ScalarTy)) {

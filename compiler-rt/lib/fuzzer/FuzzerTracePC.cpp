@@ -104,7 +104,7 @@ void TracePC::PrintModuleInfo() {
              "please contact the libFuzzer developers.\n"
              "Also check https://bugs.llvm.org/show_bug.cgi?id=34636\n"
              "for possible workarounds (tl;dr: don't use the old GNU ld)\n");
-      _Exit(1);
+      ExitImmediately(1);
     }
   }
   if (size_t NumExtraCounters = ExtraCountersEnd() - ExtraCountersBegin())

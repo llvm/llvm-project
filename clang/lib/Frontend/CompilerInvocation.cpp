@@ -4437,12 +4437,10 @@ bool CompilerInvocation::ParseLangArgs(LangOptions &Opts, ArgList &Args,
       Opts.OpenMPTargetDebug = 1;
   }
 
-  if (Opts.OpenMPIsTargetDevice) {
-    if (Args.hasArg(OPT_fopenmp_assume_teams_oversubscription))
-      Opts.OpenMPTeamSubscription = true;
-    if (Args.hasArg(OPT_fopenmp_assume_threads_oversubscription))
-      Opts.OpenMPThreadSubscription = true;
-  }
+  if (Args.hasArg(OPT_fopenmp_assume_teams_oversubscription))
+    Opts.OpenMPTeamSubscription = true;
+  if (Args.hasArg(OPT_fopenmp_assume_threads_oversubscription))
+    Opts.OpenMPThreadSubscription = true;
 
   // Get the OpenMP target triples if any.
   if (Arg *A = Args.getLastArg(options::OPT_offload_targets_EQ)) {
@@ -4485,6 +4483,9 @@ bool CompilerInvocation::ParseLangArgs(LangOptions &Opts, ArgList &Args,
   // OpenACC Configuration.
   if (Args.hasArg(options::OPT_fopenacc))
     Opts.OpenACC = true;
+
+  if (Opts.HLSL && !Opts.FastMath)
+    Opts.setDefaultFPContractMode(LangOptions::FPM_On);
 
   if (Arg *A = Args.getLastArg(OPT_ffp_contract)) {
     StringRef Val = A->getValue();
@@ -4567,6 +4568,26 @@ bool CompilerInvocation::ParseLangArgs(LangOptions &Opts, ArgList &Args,
     }
   }
 
+  // -fzos-le-char-mode=ascii is the default and is accepted but ignored.
+  if (Arg *CharMode = Args.getLastArg(OPT_fzos_le_char_mode_EQ)) {
+    if (!T.isOSzOS()) {
+      Diags.Report(diag::err_drv_unsupported_opt_for_target)
+          << CharMode->getAsString(Args) << T.getArchName();
+    } else {
+      StringRef CharModeStr = CharMode->getValue();
+      unsigned Index = llvm::StringSwitch<unsigned>(CharModeStr)
+                           .Case("ebcdic", 0)
+                           .Case("ascii", 1)
+                           .Default(~0U);
+      if (Index == ~0U)
+        Diags.Report(diag::err_drv_invalid_value)
+            << CharMode->getSpelling() << CharModeStr;
+      else if (Index == 0)
+        Diags.Report(diag::err_drv_unsupported_option_argument)
+            << CharMode->getSpelling() << CharModeStr;
+    }
+  }
+
   if (Arg *A = Args.getLastArg(OPT_msign_return_address_EQ)) {
     StringRef SignScope = A->getValue();
 
@@ -4628,8 +4649,8 @@ bool CompilerInvocation::ParseLangArgs(LangOptions &Opts, ArgList &Args,
 
   for (const auto &A : Args.getAllArgValues(OPT_fmacro_prefix_map_EQ)) {
     auto Split = StringRef(A).split('=');
-    Opts.MacroPrefixMap.insert(
-        {std::string(Split.first), std::string(Split.second)});
+    Opts.MacroPrefixMap.insert_or_assign(std::string(Split.first),
+                                         std::string(Split.second));
   }
 
   Opts.UseTargetPathSeparator =
@@ -5395,6 +5416,8 @@ std::string CompilerInvocation::computeContextHash() const {
 
       HBuilder.add(UserEntry);
     }
+
+    HBuilder.addRange(ppOpts.EmbedEntries);
 
     HBuilder.addRange(getFrontendOpts().ModuleMapFiles);
 

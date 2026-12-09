@@ -11,6 +11,7 @@
 .text
 
 kernel0:
+  .reloc ., BFD_RELOC_NONE, .data
   s_mov_b32 s0, common_var0@GOTPCREL+4
   s_mov_b32 s0, common_var1@gotpcrel32@lo+4
   s_mov_b32 s0, common_var2@gotpcrel32@hi+4
@@ -92,6 +93,12 @@ ptr2:
 foo:
   .quad temp2@rel64
   .size foo, 8
+
+# R_AMDGPU_NONE with symbol index 0, as ld.lld -r writes for a reference to a
+# discarded section:
+.section nonalloc_none, "", @progbits
+  .reloc ., BFD_RELOC_NONE
+  .quad 0
 
 # The relocation for local_var{0, 1, 2} and var should be resolved by the
 # linker.

@@ -115,6 +115,14 @@ getWidenedStridedCastCost(const TargetTransformInfo &TTI, Type *SrcTy,
                           TargetTransformInfo::CastContextHint CCH,
                           TargetTransformInfo::TargetCostKind CostKind);
 
+/// Returns the cost of casting a vector of the demoted type to \p VecTy.
+/// \p MinBW is the bit width and signedness of the demoted type.
+InstructionCost
+getDemotedTypeCastCost(const TargetTransformInfo &TTI, VectorType *VecTy,
+                       const std::pair<uint64_t, bool> &MinBW,
+                       TargetTransformInfo::CastContextHint CCH,
+                       TargetTransformInfo::TargetCostKind CostKind);
+
 /// For a non-power-of-2 \p NumElts-wide integer div/rem \p Opcode, checks if
 /// padding to a full register and using the masked div/rem intrinsic is
 /// cheaper than the direct vector op. Returns the cost of the masked
@@ -176,13 +184,12 @@ getScalarizationOverhead(const TargetTransformInfo &TTI, bool ReVec,
 
 /// This is similar to TargetTransformInfo::getVectorInstrCost, but if ScalarTy
 /// is a FixedVectorType, a vector will be extracted instead of a scalar.
-InstructionCost
-getVectorInstrCost(const TargetTransformInfo &TTI, bool ReVec, Type *ScalarTy,
-                   unsigned Opcode, Type *Val,
-                   const TargetTransformInfo::TargetCostKind CostKind,
-                   unsigned Index, Value *Scalar,
-                   ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx,
-                   TTI::VectorInstrContext VIC = TTI::VectorInstrContext::None);
+InstructionCost getVectorInstrCost(
+    const TargetTransformInfo &TTI, bool ReVec, Type *ScalarTy, unsigned Opcode,
+    Type *Val, const TargetTransformInfo::TargetCostKind CostKind,
+    unsigned Index, Value *Scalar,
+    ArrayRef<std::tuple<Value *, User *, unsigned>> ScalarUserAndIdx,
+    TTI::VectorInstrContext VIC = TTI::VectorInstrContext::None);
 
 /// This is similar to TargetTransformInfo::getExtractWithExtendCost, but if Dst
 /// is a FixedVectorType, a vector will be extracted instead of a scalar.

@@ -344,7 +344,8 @@ SmallBitVector buildUseMask(int VF, ArrayRef<int> Mask, UseMask MaskArg);
 
 /// Checks if the given value is actually an undefined constant vector.
 /// Also, if the \p UseMask is not empty, tries to check if the non-masked
-/// elements actually mask the insertelement buildvector, if any.
+/// elements actually mask the insertelement buildvector, if any. Elements set
+/// in \p UseMask are unused and always reported as undefined.
 template <bool IsPoisonOnly = false>
 SmallBitVector isUndefVector(const Value *V,
                              const SmallBitVector &UseMask = {});
