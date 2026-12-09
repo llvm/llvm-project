@@ -211,8 +211,9 @@ func.func @test_shard_offs() -> !shard.sharding {
 
 // CHECK-LABEL: func @test_shard_offs_invalid_fold
 func.func @test_shard_offs_invalid_fold() -> !shard.sharding {
+  // CHECK: %[[C9:.*]] = arith.constant 9 : i64
   %c9_i64 = arith.constant 9 : i64
-  // CHECK shard.sharding @grid0 split_axes = [[0]] sharded_dims_offsets = [0, %c9_i64, 2] : !shard.sharding
+  // CHECK: shard.sharding @grid0 split_axes = {{\[\[}}0]] sharded_dims_offsets = [0, %[[C9]], 2] : !shard.sharding
   %sharding = shard.sharding @grid0 split_axes = [[0]] sharded_dims_offsets = [0, %c9_i64, 2] : !shard.sharding
   return %sharding : !shard.sharding
 }
@@ -220,7 +221,7 @@ func.func @test_shard_offs_invalid_fold() -> !shard.sharding {
 // CHECK-LABEL: func @test_shard_offs_valid_fold
 func.func @test_shard_offs_valid_fold() -> !shard.sharding {
   %c1_i64 = arith.constant 1 : i64
-  // CHECK shard.sharding @grid0 split_axes = [[0]] sharded_dims_offsets = [0, 1, 3] : !shard.sharding
+  // CHECK: shard.sharding @grid0 split_axes = {{\[\[}}0]] sharded_dims_offsets = [0, 1, 3] : !shard.sharding
   %sharding = shard.sharding @grid0 split_axes = [[0]] sharded_dims_offsets = [0, %c1_i64, 3] : !shard.sharding
   return %sharding : !shard.sharding
 }
