@@ -408,7 +408,7 @@ void test() {
 namespace GH246835 {
 // A pack index that does not fit in a 32-bit value used to crash the compiler;
 // it must be diagnosed once the pack is expanded.
-template <typename... T> auto f(T...[0x8000000000000000ULL]);
+template <typename... T> auto f(T...[0x8000000000000000ULL]); // #GH246835-f
 
 template <typename... T> using A = T...[0x8000000000000000ULL]; // expected-error {{invalid index 9223372036854775808 for pack 'T' of size 1}}
 using B = A<int>; // expected-note {{in instantiation of template type alias 'A' requested here}}
@@ -418,4 +418,11 @@ using D = C<int>; // expected-note {{in instantiation of template type alias 'C'
 
 template <typename... T> using E = T...[0];
 using F = E<int>;
+
+// The out-of-bounds index is a substitution failure, not a hard error.
+void g() {
+  f(0);
+  // expected-error@-1 {{no matching function for call to 'f'}}
+  // expected-note@#GH246835-f {{candidate template ignored: substitution failure [with T = <>]: invalid index 9223372036854775808 for pack 'T' of size 0}}
+}
 }
