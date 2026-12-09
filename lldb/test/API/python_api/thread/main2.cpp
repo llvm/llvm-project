@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <math.h>
 
 int a(int);
 int b(int);
@@ -18,11 +19,11 @@ int a(int val)
 int b(int val)
 {
     int rc = c(val);
-    int puts_val = puts("I am a string\n"); // fin of puts into function b.
-    if (!puts_val)
+    double sin_val = sin(.5); // fin of sin into function b.
+    if (sin_val == 0)
       return -1;
     else
-      printf("ptr=%d\n", puts_val);
+      printf("sin value=%g\n", sin_val);
     return rc;                // we should reach here after 3 step-over's.
 }
 
