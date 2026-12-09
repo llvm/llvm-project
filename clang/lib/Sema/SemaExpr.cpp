@@ -19270,7 +19270,8 @@ HandleImmediateInvocations(Sema &SemaRef,
   if (SemaRef.getLangOpts().CPlusPlus23 &&
       Rec.ExprContext ==
           Sema::ExpressionEvaluationContextRecord::EK_VariableInit) {
-    auto *VD = dyn_cast<VarDecl>(Rec.ManglingContextDecl);
+    // The declaration is null if the declarator was invalid.
+    auto *VD = dyn_cast_if_present<VarDecl>(Rec.ManglingContextDecl);
     if (VD && (VD->isUsableInConstantExpressions(SemaRef.Context) ||
                VD->hasConstantInitialization())) {
       // An expression or conversion is in an 'immediate function context' if it
