@@ -752,6 +752,17 @@ BasicAAResult::DecomposeGEPExpression(const Value *V, const DataLayout &DL,
 
     assert(GEPOp->getSourceElementType()->isSized() && "GEP must be sized");
 
+    // Fast path for canonical constant-offset getelementptr i8.
+    if (GEPOp->getSourceElementType()->isIntegerTy(8) &&
+        GEPOp->getNumOperands() == 2) {
+      if (const auto *CIdx = dyn_cast<ConstantInt>(GEPOp->getOperand(1))) {
+        if (!CIdx->isZero())
+          Decomposed.Offset += CIdx->getValue().sextOrTrunc(IndexSize);
+        V = GEPOp->getOperand(0);
+        continue;
+      }
+    }
+
     // Walk the indices of the GEP, accumulating them into BaseOff/VarIndices.
     gep_type_iterator GTI = gep_type_begin(GEPOp);
     for (User::const_op_iterator I = GEPOp->op_begin() + 1, E = GEPOp->op_end();
@@ -1881,8 +1892,9 @@ AliasResult BasicAAResult::aliasErrno(const MemoryLocation &Loc,
 
   // There cannot be any alias with errno if the given memory location is an
   // identified function-local object, or the size of the memory access is
-  // larger than the integer size.
-  if (Loc.Size.hasValue() &&
+  // larger than the integer size. The size must be precise: an access with an
+  // upper-bound size, such as a masked load, may be smaller.
+  if (Loc.Size.isPrecise() &&
       Loc.Size.getValue().getKnownMinValue() * 8 > TLI.getIntSize())
     return AliasResult::NoAlias;
 

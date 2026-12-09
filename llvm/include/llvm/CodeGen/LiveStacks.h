@@ -120,7 +120,7 @@ public:
 };
 
 class LiveStacksAnalysis : public AnalysisInfoMixin<LiveStacksAnalysis> {
-  static AnalysisKey Key;
+  LLVM_ABI static AnalysisKey Key;
   friend AnalysisInfoMixin<LiveStacksAnalysis>;
 
 public:
