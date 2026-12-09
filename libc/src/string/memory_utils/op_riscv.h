@@ -45,16 +45,18 @@ struct RVV {
 struct Bcmp {
   // This is inspired by AArch64's loop_and_tail with the block length chosen
   // by hardware.  But the last strip is simply shorter, so there is no
-  // overlapping tail block.
+  // overlapping tail block.  As vl is the result of vsetvl, LSR can't handle it
+  // so we advance the pointers manually.
   LIBC_INLINE static BcmpReturnType loop_no_tail(CPtr p1, CPtr p2,
                                                  size_t count) {
-    size_t offset = 0;
-    while (offset < count) {
+    do {
       size_t vl;
-      if (riscv::RVV::block(p1 + offset, p2 + offset, count - offset, vl) >= 0)
+      if (riscv::RVV::block(p1, p2, count, vl) >= 0)
         return BcmpReturnType::nonzero();
-      offset += vl;
-    }
+      p1 += vl;
+      p2 += vl;
+      count -= vl;
+    } while (count);
     return BcmpReturnType::zero();
   }
 };
@@ -64,18 +66,17 @@ struct Memcmp {
   // difference.
   LIBC_INLINE static MemcmpReturnType loop_no_tail(CPtr p1, CPtr p2,
                                                    size_t count) {
-    size_t offset = 0;
-    while (offset < count) {
+    do {
       size_t vl;
-      auto index =
-          riscv::RVV::block(p1 + offset, p2 + offset, count - offset, vl);
+      auto index = riscv::RVV::block(p1, p2, count, vl);
       if (index >= 0) {
-        auto i = offset + static_cast<size_t>(index);
-        return static_cast<int32_t>(static_cast<uint8_t>(p1[i])) -
-               static_cast<int32_t>(static_cast<uint8_t>(p2[i]));
+        return static_cast<int32_t>(static_cast<uint8_t>(p1[index])) -
+               static_cast<int32_t>(static_cast<uint8_t>(p2[index]));
       }
-      offset += vl;
-    }
+      p1 += vl;
+      p2 += vl;
+      count -= vl;
+    } while (count);
     return MemcmpReturnType::zero();
   }
 };
