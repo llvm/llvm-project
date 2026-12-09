@@ -39,6 +39,9 @@ class NVVMArch<list<NVVMArch> directlyImplies> {
   assert !eq(!substr(NAME, 0, 2), "SM"),
          "architecture record " # NAME # " must be named SM<version>";
 
+  // sm_32 uses the underscore-suffixed enumerator internally to dodge a 
+  // sys/mac.h macro clash on AIX but the canonical name has no trailing 
+  // underscore.
   string gpuKind = "::llvm::NVPTX::GK_SM_" # !substr(NAME, 2) #
                    !if(!eq(NAME, "SM32"), "_", "");
 
@@ -66,6 +69,8 @@ foreach family = NVVMSMFamilies in
 // sm_90 has no 'f' variant.
 def SM90a : NVVMArch<[SM90]>;
 
+// List of all NVVM architectures. Any NVVMArch must be defined before this 
+// list is constructed.
 defvar NVVMArchs = !instances<NVVMArch>();
 
 // The op is supported on every target that is, or implies, one of `archs`.
