@@ -158,6 +158,21 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  float16_mpfr_test
+  NEED_MPFR
+  SUITE
+    libc-fputil-tests
+  SRCS
+    float16_mpfr_test.cpp
+  DEPENDS
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.properties.types
+  COMPILE_OPTIONS
+    # Prevent constant folding with a default rounding mode.
+    "-frounding-math"
+)
+
+add_fp_unittest(
   comparison_operations_test
   SUITE
     libc-fputil-tests
