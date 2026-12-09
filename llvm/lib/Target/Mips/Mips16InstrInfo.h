@@ -112,6 +112,9 @@ protected:
 private:
   unsigned getAnalyzableBrOpc(unsigned Opc) const override;
 
+  void expandEhReturn(MachineBasicBlock &MBB,
+                      MachineBasicBlock::iterator I) const;
+
   void ExpandRetRA16(MachineBasicBlock &MBB, MachineBasicBlock::iterator I,
                    unsigned Opc) const;
 

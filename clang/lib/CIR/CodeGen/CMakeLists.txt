@@ -54,8 +54,10 @@ add_clang_library(clangCIR
   CIRGenStmtOpenACCLoop.cpp
   CIRGenStmtOpenMP.cpp
   CIRGenSYCL.cpp
+  CIRGenTBAA.cpp
   CIRGenTypes.cpp
   CIRGenVTables.cpp
+  SanitizerMetadata.cpp
   TargetInfo.cpp
   Targets/AArch64.cpp
   Targets/AMDGPU.cpp

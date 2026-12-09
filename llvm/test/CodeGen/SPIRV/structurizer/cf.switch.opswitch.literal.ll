@@ -29,7 +29,7 @@
 ; CHECK:    %[[#bb6:]] = OpLabel
 ; CHECK:                 OpReturn
 ; CHECK:                 OpFunctionEnd
-; CHECK: %[[#func_4:]] = OpFunction %[[#void:]] None %[[#]]
+; CHECK: %[[#func_4:]] = OpFunction %[[#void]] None %[[#]]
 ; CHECK:    %[[#bb7:]] = OpLabel
 ; CHECK:                 OpReturn
 ; CHECK:                 OpFunctionEnd

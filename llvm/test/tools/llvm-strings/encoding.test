@@ -30,6 +30,9 @@ RUN: llvm-strings %t > %t.3
 RUN: cmp %t.1 %t.2
 RUN: cmp %t.1 %t.3
 
+# None of the lines before the first abcd should result in any output.
+CHECK-NOT:{{.}}
+
 # The first line containing just abcd should always be matched.
 CHECK:abcd
 
@@ -56,6 +59,86 @@ CHECK-UTF8:cdef{{\xc2\xa0}}
 CHECK-UTF8:defg
 CHECK-UTF8:efgh
 
+# Check UTF-16 and UTF-32 separately. All the following tests are the same as
+# the previous UTF-8 tests, except that partial and invalid UTF-8 characters
+# have been replaced by suitably partial UTF-16 and invalid UTF-16/UTF-32
+# characters, and except where otherwise noted.
+
+# Check UTF-16LE:
+RUN: echo -n -e 'a\0\n\0' > %t.utf16le
+RUN: echo -n -e 'a\0b\0\n\0' >> %t.utf16le
+RUN: echo -n -e 'a\0b\0c\0\n\0' >> %t.utf16le
+RUN: echo -n -e 'a\0b\0c\0d\0\n\0' >> %t.utf16le
+RUN: echo -n -e 'b\0c\0d\0e\0\0240\0\n\0' >> %t.utf16le
+RUN: echo -n -e 'c\0d\0e\0f\0\0240\0\0237\0\n\0' >> %t.utf16le
+RUN: echo -n -e '\0\0330d\0e\0f\0g\0\0337\0337\n\0' >> %t.utf16le
+RUN: echo -n -e '\0\0330\0\0330e\0f\0g\0h\0\0337\0337\n\0' >> %t.utf16le
+# Check that we handle surrogate pairs.
+RUN: echo -n -e '\0\0330\0\0334\0\0330\01\0334\0\0330\02\0334\0\0330\03\0334\n\0' >> %t.utf16le
+# Check that we do not try matching misaligned strings. This will produce a match, but not "abcd".
+RUN: echo -n -e '\0a\0b\0c\0d\0\n' >> %t.utf16le
+# Check that we do not implicitly add a trailing null byte.
+RUN: echo -n -e 'a\0b\0c\0d' >> %t.utf16le
+RUN: llvm-strings -e l %t.utf16le | FileCheck --check-prefixes CHECK,CHECK-UTF8,CHECK-UTF16 --strict-whitespace --match-full-lines --implicit-check-not={{.}} %s
+
+# Check UTF-16BE:
+RUN: echo -n -e '\0a\0\n' > %t.utf16be
+RUN: echo -n -e '\0a\0b\0\n' >> %t.utf16be
+RUN: echo -n -e '\0a\0b\0c\0\n' >> %t.utf16be
+RUN: echo -n -e '\0a\0b\0c\0d\0\n' >> %t.utf16be
+RUN: echo -n -e '\0b\0c\0d\0e\0\0240\0\n' >> %t.utf16be
+RUN: echo -n -e '\0c\0d\0e\0f\0\0240\0\0237\0\n' >> %t.utf16be
+RUN: echo -n -e '\0330\0\0d\0e\0f\0g\0337\0337\0\n' >> %t.utf16be
+RUN: echo -n -e '\0330\0\0330\0\0e\0f\0g\0h\0337\0337\0\n' >> %t.utf16be
+# Check that we handle surrogate pairs.
+RUN: echo -n -e '\0330\0\0334\0\0330\0\0334\01\0330\0\0334\02\0330\0\0334\03\0\n' >> %t.utf16be
+# Check that we do not try matching misaligned strings. This will produce a match, but not "abcd".
+RUN: echo -n -e 'a\0b\0c\0d\0\n\0' >> %t.utf16be
+# Check that we do not attempt to read the second half of a surrogate pair past the end.
+RUN: echo -n -e '\0330\0' >> %t.utf16be
+RUN: llvm-strings -e b %t.utf16be | FileCheck --check-prefixes CHECK,CHECK-UTF8,CHECK-UTF16 --strict-whitespace --match-full-lines --implicit-check-not={{.}} %s
+
+# UTF-8 representation of U+10000 U+10001 U+10002 U+10003.
+CHECK-UTF16:{{\xf0\x90\x80\x80\xf0\x90\x80\x81\xf0\x90\x80\x82\xf0\x90\x80\x83}}
+
+# UTF-8 representation of U+6100 U+6200 U+6300 U+6400 resulting from misaligned "abcd".
+CHECK-UTF16:{{\xe6\x84\x80\xe6\x88\x80\xe6\x8c\x80\xe6\x90\x80}}
+
+# Check UTF-32LE:
+RUN: echo -n -e 'a\0\0\0\n\0\0\0' > %t.utf32le
+RUN: echo -n -e 'a\0\0\0b\0\0\0\n\0\0\0' >> %t.utf32le
+RUN: echo -n -e 'a\0\0\0b\0\0\0c\0\0\0\n\0\0\0' >> %t.utf32le
+RUN: echo -n -e 'a\0\0\0b\0\0\0c\0\0\0d\0\0\0\n\0\0\0' >> %t.utf32le
+RUN: echo -n -e 'b\0\0\0c\0\0\0d\0\0\0e\0\0\0\0240\0\0\0\n\0\0\0' >> %t.utf32le
+RUN: echo -n -e 'c\0\0\0d\0\0\0e\0\0\0f\0\0\0\0240\0\0\0\0237\0\0\0\n\0\0\0' >> %t.utf32le
+RUN: echo -n -e '\0\0330\0\0d\0\0\0e\0\0\0f\0\0\0g\0\0\0\0337\0337\0\0\n\0\0\0' >> %t.utf32le
+RUN: echo -n -e '\0\0330\0\0\0\0337\0\0e\0\0\0f\0\0\0g\0\0\0h\0\0\0\0377\0377\0377\0377\n\0\0\0' >> %t.utf32le
+# Check that we handle non-BMP characters.
+RUN: echo -n -e '\0\0\01\0\01\0\01\0\02\0\01\0\03\0\01\0\n\0\0\0' >> %t.utf32le
+# Check that we do not try matching misaligned strings. This will not produce a match.
+RUN: echo -n -e '\0\0\0a\0\0\0b\0\0\0c\0\0\0d\0\0\0\n' >> %t.utf32le
+# Check that we do not implicitly add trailing null bytes.
+RUN: echo -n -e 'a\0\0\0b\0\0\0c\0\0\0d\0\0' >> %t.utf32le
+RUN: llvm-strings -e L %t.utf32le | FileCheck --check-prefixes CHECK,CHECK-UTF8,CHECK-UTF32 --strict-whitespace --match-full-lines --implicit-check-not={{.}} %s
+
+# Check UTF-32BE:
+RUN: echo -n -e '\0\0\0a\0\0\0\n' > %t.utf32be
+RUN: echo -n -e '\0\0\0a\0\0\0b\0\0\0\n' >> %t.utf32be
+RUN: echo -n -e '\0\0\0a\0\0\0b\0\0\0c\0\0\0\n' >> %t.utf32be
+RUN: echo -n -e '\0\0\0a\0\0\0b\0\0\0c\0\0\0d\0\0\0\n' >> %t.utf32be
+RUN: echo -n -e '\0\0\0b\0\0\0c\0\0\0d\0\0\0e\0\0\0\0240\0\0\0\n' >> %t.utf32be
+RUN: echo -n -e '\0\0\0c\0\0\0d\0\0\0e\0\0\0f\0\0\0\0240\0\0\0\0237\0\0\0\n' >> %t.utf32be
+RUN: echo -n -e '\0\0\0330\0\0\0\0d\0\0\0e\0\0\0f\0\0\0g\0\0\0337\0337\0\0\0\n' >> %t.utf32be
+RUN: echo -n -e '\0\0\0330\0\0\0\0337\0\0\0\0e\0\0\0f\0\0\0g\0\0\0h\0377\0377\0377\0377\0\0\0\n' >> %t.utf32be
+# Check that we handle non-BMP characters.
+RUN: echo -n -e '\0\01\0\0\0\01\0\01\0\01\0\02\0\01\0\03\0\0\0\n' >> %t.utf32be
+# Check that we do not try matching misaligned strings. This will not produce a match.
+RUN: echo -n -e 'a\0\0\0b\0\0\0c\0\0\0d\0\0\0\n\0\0\0' >> %t.utf32be
+RUN: llvm-strings -e B %t.utf32be | FileCheck --check-prefixes CHECK,CHECK-UTF8,CHECK-UTF32 --strict-whitespace --match-full-lines --implicit-check-not={{.}} %s
+
+# UTF-8 representation of U+10000 U+10001 U+10002 U+10003.
+CHECK-UTF32:{{\xf0\x90\x80\x80\xf0\x90\x80\x81\xf0\x90\x80\x82\xf0\x90\x80\x83}}
+
 # Check that invalid --encoding values are rejected.
 RUN: not llvm-strings --encoding x 2>&1 %t | FileCheck --check-prefix CHECK-ERROR %s
 RUN: not llvm-strings -e x 2>&1 %t | FileCheck --check-prefix CHECK-ERROR %s
@@ -70,28 +153,84 @@ CHECK-ERROR: error: 'x' is not a valid value for '--encoding='
 # already be reached before the chunk boundary, and the character that crosses
 # the boundary may or may not be printable.
 #
-RUN: printf "%16380s" | tr " " "\0" > %t
+RUN: printf "%16380s" | tr " " "\0" > %t.chunk
 #                                v chunk boundary
-RUN: echo -n -e "\0302\0240e\0302\0240e\0302\0240e\0302\0240" >> %t
-RUN: llvm-strings -e utf8 %t | \
+RUN: echo -n -e "\0302\0240e\0302\0240e\0302\0240e\0302\0240" >> %t.chunk
+RUN: llvm-strings -e utf8 %t.chunk | \
 RUN: FileCheck %s --check-prefix=CHECK-UTF8-CHUNK-A --match-full-lines --strict-whitespace --implicit-check-not={{.}}
 
-RUN: printf "%16383s" | tr " " "\0" > %t
+RUN: printf "%16383s" | tr " " "\0" > %t.chunk
 #                     v chunk boundary
-RUN: echo -n -e "\0302\0240e\0302\0240e\0302\0240e\0302\0240" >> %t
-RUN: llvm-strings -e utf8 %t | \
+RUN: echo -n -e "\0302\0240e\0302\0240e\0302\0240e\0302\0240" >> %t.chunk
+RUN: llvm-strings -e utf8 %t.chunk | \
 RUN: FileCheck %s --check-prefix=CHECK-UTF8-CHUNK-A --match-full-lines --strict-whitespace --implicit-check-not={{.}}
 CHECK-UTF8-CHUNK-A:{{\xc2\xa0e\xc2\xa0e\xc2\xa0e\xc2\xa0}}
 
-RUN: printf "%16379s" | tr " " "\0" > %t
+RUN: printf "%16379s" | tr " " "\0" > %t.chunk
 #                                 v chunk boundary
-RUN: echo -n -e "e\0302\0240e\0302\0237e\0302\0240e\0302\0240e" >> %t
-RUN: llvm-strings -e utf8 %t | \
+RUN: echo -n -e "e\0302\0240e\0302\0237e\0302\0240e\0302\0240e" >> %t.chunk
+RUN: llvm-strings -e utf8 %t.chunk | \
 RUN: FileCheck %s --check-prefix=CHECK-UTF8-CHUNK-B --match-full-lines --strict-whitespace --implicit-check-not={{.}}
 
-RUN: printf "%16382s" | tr " " "\0" > %t
+RUN: printf "%16382s" | tr " " "\0" > %t.chunk
 #                      v chunk boundary
-RUN: echo -n -e "e\0302\0237e\0302\0240e\0302\0240e\0342" >> %t
-RUN: llvm-strings -e utf8 %t | \
+RUN: echo -n -e "e\0302\0237e\0302\0240e\0302\0240e\0342" >> %t.chunk
+RUN: llvm-strings -e utf8 %t.chunk | \
 RUN: FileCheck %s --check-prefix=CHECK-UTF8-CHUNK-B --match-full-lines --strict-whitespace --implicit-check-not={{.}}
 CHECK-UTF8-CHUNK-B:{{e\xc2\xa0e\xc2\xa0e}}
+
+# Likewise for UTF-16, except that rather than four variants, we have eight to
+# also test both big and little endian. But not UTF-32, which cannot cross a
+# chunk boundary in the same way.
+
+RUN: printf "%16380s" | tr " " "\0" > %t.chunk
+#                          v chunk boundary
+RUN: echo -n -e "\0e\0330\1\0336\0377\0e\0330\1\0336\0377\0e\0330\1\0336\0377\0e" >> %t.chunk
+RUN: llvm-strings -e b -U escape %t.chunk | \
+RUN: FileCheck %s --check-prefix=CHECK-UTF16-CHUNK-A --match-full-lines --strict-whitespace --implicit-check-not={{.}}
+
+RUN: printf "%16368s" | tr " " "\0" > %t.chunk
+#                                                                  v chunk boundary
+RUN: echo -n -e "\0e\0330\1\0336\0377\0e\0330\1\0336\0377\0e\0330\1\0336\0377\0e" >> %t.chunk
+RUN: llvm-strings -e b -U escape %t.chunk | \
+RUN: FileCheck %s --check-prefix=CHECK-UTF16-CHUNK-A --match-full-lines --strict-whitespace --implicit-check-not={{.}}
+
+RUN: printf "%16380s" | tr " " "\0" > %t.chunk
+#                          v chunk boundary
+RUN: echo -n -e "e\0\1\0330\0377\0336e\0\1\0330\0377\0336e\0\1\0330\0377\0336e\0" >> %t.chunk
+RUN: llvm-strings -e l -U escape %t.chunk | \
+RUN: FileCheck %s --check-prefix=CHECK-UTF16-CHUNK-A --match-full-lines --strict-whitespace --implicit-check-not={{.}}
+
+RUN: printf "%16368s" | tr " " "\0" > %t.chunk
+#                                                                  v chunk boundary
+RUN: echo -n -e "e\0\1\0330\0377\0336e\0\1\0330\0377\0336e\0\1\0330\0377\0336e\0" >> %t.chunk
+RUN: llvm-strings -e l -U escape %t.chunk | \
+RUN: FileCheck %s --check-prefix=CHECK-UTF16-CHUNK-A --match-full-lines --strict-whitespace --implicit-check-not={{.}}
+
+CHECK-UTF16-CHUNK-A:e\U000106ffe\U000106ffe\U000106ffe
+
+RUN: printf "%16380s" | tr " " "\0" > %t.chunk
+#                          v chunk boundary
+RUN: echo -n -e "\0e\0330\0\0337\0377\0e\0330\1\0336\0377\0e\0330\1\0336\0377\0e" >> %t.chunk
+RUN: llvm-strings -e b -U escape %t.chunk | \
+RUN: FileCheck %s --check-prefix=CHECK-UTF16-CHUNK-B --match-full-lines --strict-whitespace --implicit-check-not={{.}}
+
+RUN: printf "%16368s" | tr " " "\0" > %t.chunk
+#                                                                  v chunk boundary
+RUN: echo -n -e "\0e\0330\1\0336\0377\0e\0330\1\0336\0377\0e\0330\0\0337\0377\0e" >> %t.chunk
+RUN: llvm-strings -e b -U escape %t.chunk | \
+RUN: FileCheck %s --check-prefix=CHECK-UTF16-CHUNK-B --match-full-lines --strict-whitespace --implicit-check-not={{.}}
+
+RUN: printf "%16380s" | tr " " "\0" > %t.chunk
+#                          v chunk boundary
+RUN: echo -n -e "e\0\0\0330\0377\0337e\0\1\0330\0377\0336e\0\1\0330\0377\0336e\0" >> %t.chunk
+RUN: llvm-strings -e l -U escape %t.chunk | \
+RUN: FileCheck %s --check-prefix=CHECK-UTF16-CHUNK-B --match-full-lines --strict-whitespace --implicit-check-not={{.}}
+
+RUN: printf "%16368s" | tr " " "\0" > %t.chunk
+#                                                                  v chunk boundary
+RUN: echo -n -e "e\0\1\0330\0377\0336e\0\1\0330\0377\0336e\0\0\0330\0377\0337e\0" >> %t.chunk
+RUN: llvm-strings -e l -U escape %t.chunk | \
+RUN: FileCheck %s --check-prefix=CHECK-UTF16-CHUNK-B --match-full-lines --strict-whitespace --implicit-check-not={{.}}
+
+CHECK-UTF16-CHUNK-B:e\U000106ffe\U000106ffe
