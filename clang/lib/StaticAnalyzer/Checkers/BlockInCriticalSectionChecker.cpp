@@ -264,12 +264,28 @@ static const MemRegion *getMutexRegion(const CallEvent &Call,
   return skipStdBaseClassRegion(Desc.GetRegion(Call));
 }
 
+// The checker matches all lock methods by design choice which leads to
+// false positives because it treats std::weak_ptr::lock as std::mutex::lock.
+// With recognizing weak_ptr's record, now it doesn't open a critical section
+// for such a call.
+static bool isWeakPtr(const CXXRecordDecl *RD) {
+  assert(RD);
+  if (RD->getDeclName().isIdentifier() && RD->isInStdNamespace())
+    if (RD->getName() == "weak_ptr")
+      return true;
+  return false;
+}
+
 void BlockInCriticalSectionChecker::handleLock(
     const ThreadingCallDescription &Desc, const CallEvent &Call,
     CheckerContext &C, ProgramStateRef State) const {
   const MemRegion *MutexRegion = getMutexRegion(Call, Desc);
   if (!MutexRegion)
     return;
+
+  if (const auto *MethodDecl = dyn_cast_or_null<CXXMethodDecl>(Call.getDecl()))
+    if (isWeakPtr(MethodDecl->getParent()))
+      return;
 
   const CritSectionMarker MarkToAdd{Call.getOriginExpr(), MutexRegion};
   ProgramStateRef StateWithLockEvent =
