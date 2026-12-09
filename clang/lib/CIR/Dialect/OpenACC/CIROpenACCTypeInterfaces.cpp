@@ -189,7 +189,7 @@ struct Object {
 };
 
 struct Resolved {
-  bool sawAlloca = false;
+  bool sawStorage = false;
   std::optional<Object> object;
 };
 
@@ -198,16 +198,19 @@ struct Resolved {
 static Resolved resolveObject(mlir::OpBuilder &builder, mlir::Location loc,
                               mlir::Value pointer, bool needCount) {
   StorageInfo found = pointer ? findStorage(pointer) : StorageInfo{};
-  if (!found.isAlloca())
+  if (!found.hasStorage())
     return {};
 
+  // The pointer addresses a part of the storage, for instance an element of an
+  // array. The storage does not describe the pointee.
   if (!found.baseEntity)
     return {true, std::nullopt};
 
-  mlir::Type type = found.alloca.getAllocaType();
+  mlir::Type type = found.getStorageType();
   if (!isKnownSizeScalar(type) && !isKnownSizeArray(type))
     return {true, std::nullopt};
-  if (!found.alloca.isDynamic())
+  // A global is never dynamic.
+  if (!found.isAlloca() || !found.alloca.isDynamic())
     return {true, Object{type, {}}};
 
   std::optional<uint64_t> count = constantCount(found.alloca.getDynAllocSize());
@@ -224,12 +227,12 @@ static Resolved resolveObject(mlir::OpBuilder &builder, mlir::Location loc,
 }
 
 // The scalar or constant-size array described by `pointer`. Without an
-// alloca, `fallback` is that object when its size is known.
+// alloca or global, `fallback` is that object when its size is known.
 static std::optional<Object>
 knownSizeObject(mlir::OpBuilder &builder, mlir::Location loc,
                 mlir::Value pointer, mlir::Type fallback, bool needCount) {
   Resolved resolved = resolveObject(builder, loc, pointer, needCount);
-  if (resolved.sawAlloca && !resolved.object)
+  if (resolved.sawStorage && !resolved.object)
     return std::nullopt;
   if (resolved.object)
     return resolved.object;

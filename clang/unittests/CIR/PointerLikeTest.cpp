@@ -877,6 +877,20 @@ TEST_F(CIROpenACCPointerLikeTest, testPointerToGlobal) {
                                             /*in_bounds=*/false,
                                             /*no_unsigned_wrap=*/false);
   EXPECT_EQ(category(element, i32), mlir::acc::VariableTypeCategory::array);
+
+  // An element is not the whole global, so it cannot be privatized as the
+  // single value its pointer type describes, as for an element of an alloca.
+  auto allocate = [&](Value ptr) {
+    bool needsFree = true;
+    return cast<mlir::acc::PointerLikeType>(ptr.getType())
+        .genAllocate(b, loc, "var", i32, ptr, needsFree);
+  };
+  EXPECT_FALSE(allocate(element));
+
+  // The whole global is privatized as its own type.
+  Value whole = allocate(array);
+  ASSERT_TRUE(whole);
+  EXPECT_EQ(cast<cir::PointerType>(whole.getType()).getPointee(), arrayTy);
 }
 
 // A conversion that still names the whole allocation is copied as that
