@@ -14,6 +14,7 @@
 #include "lldb/Utility/BloomFilter.h"
 #include "lldb/Utility/RangeMap.h"
 #include "lldb/lldb-private.h"
+#include "llvm/Support/Error.h"
 #include <array>
 #include <atomic>
 #include <map>
@@ -531,6 +532,15 @@ protected:
   /// Index caches are never destroyed, see Module::GetIndexCache().
   DataFileCache *m_deferred_bloom_filter_cache = nullptr;
 
+  /// For a memory module, the symbol table cache file that was checked against
+  /// the Bloom filter, which the deferred load reads rather than whatever the
+  /// settings and the cache key say at symtab-loading-time.
+  struct CacheFile {
+    DataFileCache *cache = nullptr;
+    std::string key;
+  };
+  std::optional<CacheFile> m_deferred_symtab_cache_file;
+
   std::string m_deferred_bloom_filter_key;
 
   /// A Bloom filter cache file that SaveBloomFilterToCache() started, which
@@ -612,6 +622,20 @@ private:
   BloomFilters
   BuildBloomFiltersFromNameIndexes(double false_positive_rate,
                                    size_t *num_names_out = nullptr) const;
+
+  /// Check that the symbol table cache file can be used by LoadFromCache() and
+  /// has the symbols that a Bloom filter was built from, given the values that
+  /// the Bloom filter's cache file recorded. Only the signature, the string
+  /// table and the symbol table's header are decoded, so this doesn't find
+  /// damage to the symbols themselves. Reading the file marks it as used, see
+  /// DataFileCache::MapOrReadCachedData().
+  ///
+  /// \param[out] unreadable
+  ///   Set if the file exists but couldn't be mapped or read, which might not
+  ///   happen again, rather than not matching or not being there.
+  llvm::Error CheckSymtabCacheFileMatches(const CacheFile &file,
+                                          uint32_t num_symbols, uint32_t flags,
+                                          bool &unreadable);
 
   /// Load the deferred symbols. This locks the module's mutex before m_mutex,
   /// see GetMutex().
