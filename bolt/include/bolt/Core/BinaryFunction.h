@@ -55,6 +55,7 @@
 #include <iterator>
 #include <limits>
 #include <optional>
+#include <stack>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -158,6 +159,24 @@ public:
   void setInitialRAState(bool State) { InitialRAState = State; }
   bool getInitialRAState() { return InitialRAState; }
 
+  /// std::stack<bool> allocates heap memory even when it's empty, because it
+  /// uses std::deque as the underlying container type by default. To avoid
+  /// that, we use SmallVector instead as the underlying container.
+  using RAStateStackType = std::stack<bool, SmallVector<bool, 8>>;
+
+  void pushInitialRAStateStack() { InitialRAStateStack.push(InitialRAState); }
+
+  void popInitialRAStateStack() {
+    assert(!InitialRAStateStack.empty() &&
+           "trying to pop empty RA state stack");
+    InitialRAState = InitialRAStateStack.top();
+    InitialRAStateStack.pop();
+  }
+
+  const RAStateStackType &getInitialRAStateStack() {
+    return InitialRAStateStack;
+  }
+
   /// Struct for tracking exception handling ranges.
   struct CallSite {
     const MCSymbol *Start;
@@ -235,6 +254,7 @@ private:
   /// .cfi-negate-ra-state rewriting passes on a function or not.
   bool HadNegateRAState{false};
   bool InitialRAState{false};
+  RAStateStackType InitialRAStateStack;
 
   /// A list of symbols associated with the function entry point.
   ///
