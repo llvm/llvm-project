@@ -6,10 +6,10 @@ target datalayout = "e-p:32:32-n8:16:32:64"
 define i32 @minimal(i64 %idx, i32 %a, i32 %b) {
 ; CHECK-LABEL: define i32 @minimal(
 ; CHECK-SAME: i64 [[IDX:%.*]], i32 [[A:%.*]], i32 [[B:%.*]]) {
-; CHECK-NEXT:    [[GEP_SROA_IDX:%.*]] = icmp eq i64 [[IDX]], 1
+; CHECK-NEXT:    [[GEP_SROA_IDX:%.*]] = icmp eq i64 [[IDX]], 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = icmp ult i64 [[IDX]], 2
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP1]])
-; CHECK-NEXT:    [[V_SROA_SPECULATED:%.*]] = select i1 [[GEP_SROA_IDX]], i32 [[B]], i32 [[A]]
+; CHECK-NEXT:    [[V_SROA_SPECULATED:%.*]] = select i1 [[GEP_SROA_IDX]], i32 [[A]], i32 [[B]]
 ; CHECK-NEXT:    ret i32 [[V_SROA_SPECULATED]]
 ;
   %alloca = alloca [2 x i32]
@@ -28,11 +28,11 @@ define i32 @minimal(i64 %idx, i32 %a, i32 %b) {
 define i32 @with_offset(i64 %idx, i32 %a, i32 %b) {
 ; CHECK-LABEL: define i32 @with_offset(
 ; CHECK-SAME: i64 [[IDX:%.*]], i32 [[A:%.*]], i32 [[B:%.*]]) {
-; CHECK-NEXT:    [[GEP_SROA_IDX:%.*]] = icmp eq i64 [[IDX]], 0
-; CHECK-NEXT:    [[TMP1:%.*]] = sub i64 [[IDX]], -1
+; CHECK-NEXT:    [[GEP_SROA_IDX:%.*]] = icmp eq i64 [[IDX]], -1
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[IDX]], 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = icmp ult i64 [[TMP1]], 2
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP2]])
-; CHECK-NEXT:    [[V_SROA_SPECULATED:%.*]] = select i1 [[GEP_SROA_IDX]], i32 [[B]], i32 [[A]]
+; CHECK-NEXT:    [[V_SROA_SPECULATED:%.*]] = select i1 [[GEP_SROA_IDX]], i32 [[A]], i32 [[B]]
 ; CHECK-NEXT:    ret i32 [[V_SROA_SPECULATED]]
 ;
   %alloca = alloca [2 x i32]
@@ -63,9 +63,9 @@ define i64 @with_offset_partial(i64 %idx, i32 %a, i32 %b) {
 ; CHECK-NEXT:    store i32 [[B]], ptr [[ALLOCA_SROA_4]], align 8
 ; CHECK-NEXT:    [[ALLOCA_SROA_4_4_ALLOCA_4_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[ALLOCA_SROA_4]], i32 4
 ; CHECK-NEXT:    store i32 [[A]], ptr [[ALLOCA_SROA_4_4_ALLOCA_4_SROA_IDX]], align 4
-; CHECK-NEXT:    [[GEP_SROA_IDX:%.*]] = icmp eq i64 [[IDX]], 1
+; CHECK-NEXT:    [[GEP_SROA_IDX:%.*]] = icmp eq i64 [[IDX]], 0
+; CHECK-NEXT:    [[GEP_SROA_SEL:%.*]] = select i1 [[GEP_SROA_IDX]], ptr [[ALLOCA_SROA_1]], ptr [[ALLOCA_SROA_4]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = icmp ult i64 [[IDX]], 2
-; CHECK-NEXT:    [[GEP_SROA_SEL:%.*]] = select i1 [[GEP_SROA_IDX]], ptr [[ALLOCA_SROA_4]], ptr [[ALLOCA_SROA_1]]
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP1]])
 ; CHECK-NEXT:    [[V:%.*]] = load i64, ptr [[GEP_SROA_SEL]], align 4
 ; CHECK-NEXT:    ret i64 [[V]]
@@ -88,6 +88,29 @@ define i64 @with_offset_partial(i64 %idx, i32 %a, i32 %b) {
   ret i64 %v
 }
 
+; Valid `%idx` values are -2 and -1, with an index narrower than 64 bits.
+define i32 @negative_indices_narrow_index(i32 %idx, i32 %a, i32 %b) {
+; CHECK-LABEL: define i32 @negative_indices_narrow_index(
+; CHECK-SAME: i32 [[IDX:%.*]], i32 [[A:%.*]], i32 [[B:%.*]]) {
+; CHECK-NEXT:    [[GEP_SROA_IDX:%.*]] = icmp eq i32 [[IDX]], -2
+; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[IDX]], 2
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp ult i32 [[TMP1]], 2
+; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP2]])
+; CHECK-NEXT:    [[V_SROA_SPECULATED:%.*]] = select i1 [[GEP_SROA_IDX]], i32 [[A]], i32 [[B]]
+; CHECK-NEXT:    ret i32 [[V_SROA_SPECULATED]]
+;
+  %alloca = alloca [2 x i32]
+
+  store i32 %a, ptr %alloca
+  %alloca.1 = getelementptr [2 x i32], ptr %alloca, i64 0, i64 1
+  store i32 %b, ptr %alloca.1
+
+  %gep = getelementptr nusw {i32, i32, [1 x i32]}, ptr %alloca, i32 0, i32 2, i32 %idx
+  %v = load i32, ptr %gep
+
+  ret i32 %v
+}
+
 ; The two slots overlap: [0, 4) and [3, 8).
 define i32 @overlapping_slots_promotable(i64 %idx, i64 %a) {
 ; CHECK-LABEL: define i32 @overlapping_slots_promotable(
@@ -95,12 +118,12 @@ define i32 @overlapping_slots_promotable(i64 %idx, i64 %a) {
 ; CHECK-NEXT:    [[ALLOCA_SROA_0_0_EXTRACT_TRUNC:%.*]] = trunc i64 [[A]] to i56
 ; CHECK-NEXT:    [[ALLOCA_SROA_3_0_EXTRACT_SHIFT:%.*]] = lshr i64 [[A]], 56
 ; CHECK-NEXT:    [[ALLOCA_SROA_3_0_EXTRACT_TRUNC:%.*]] = trunc i64 [[ALLOCA_SROA_3_0_EXTRACT_SHIFT]] to i8
-; CHECK-NEXT:    [[GEP_SROA_IDX:%.*]] = icmp eq i64 [[IDX]], 1
+; CHECK-NEXT:    [[GEP_SROA_IDX:%.*]] = icmp eq i64 [[IDX]], 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = icmp ult i64 [[IDX]], 2
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP1]])
+; CHECK-NEXT:    [[ALLOCA_SROA_0_SROA_0_3_EXTRACT_TRUNC:%.*]] = trunc i56 [[ALLOCA_SROA_0_0_EXTRACT_TRUNC]] to i32
 ; CHECK-NEXT:    [[ALLOCA_SROA_0_SROA_0_3_EXTRACT_SHIFT:%.*]] = lshr i56 [[ALLOCA_SROA_0_0_EXTRACT_TRUNC]], 24
-; CHECK-NEXT:    [[ALLOCA_SROA_0_SROA_0_3_EXTRACT_TRUNC:%.*]] = trunc i56 [[ALLOCA_SROA_0_SROA_0_3_EXTRACT_SHIFT]] to i32
-; CHECK-NEXT:    [[ALLOCA_SROA_0_SROA_0_0_EXTRACT_TRUNC:%.*]] = trunc i56 [[ALLOCA_SROA_0_0_EXTRACT_TRUNC]] to i32
+; CHECK-NEXT:    [[ALLOCA_SROA_0_SROA_0_0_EXTRACT_TRUNC:%.*]] = trunc i56 [[ALLOCA_SROA_0_SROA_0_3_EXTRACT_SHIFT]] to i32
 ; CHECK-NEXT:    [[V_SROA_SPECULATED:%.*]] = select i1 [[GEP_SROA_IDX]], i32 [[ALLOCA_SROA_0_SROA_0_3_EXTRACT_TRUNC]], i32 [[ALLOCA_SROA_0_SROA_0_0_EXTRACT_TRUNC]]
 ; CHECK-NEXT:    ret i32 [[V_SROA_SPECULATED]]
 ;
@@ -122,10 +145,10 @@ define i32 @overlapping_slots_not_promotable(i64 %idx, i32 %a, i32 %b) {
 ; CHECK-NEXT:    store i32 [[A]], ptr [[ALLOCA_SROA_0]], align 8
 ; CHECK-NEXT:    [[ALLOCA_SROA_0_4_ALLOCA_1_SROA_IDX2:%.*]] = getelementptr inbounds i8, ptr [[ALLOCA_SROA_0]], i32 4
 ; CHECK-NEXT:    store i32 [[B]], ptr [[ALLOCA_SROA_0_4_ALLOCA_1_SROA_IDX2]], align 4
-; CHECK-NEXT:    [[GEP_SROA_IDX:%.*]] = icmp eq i64 [[IDX]], 1
-; CHECK-NEXT:    [[TMP1:%.*]] = icmp ult i64 [[IDX]], 2
+; CHECK-NEXT:    [[GEP_SROA_IDX:%.*]] = icmp eq i64 [[IDX]], 0
 ; CHECK-NEXT:    [[ALLOCA_SROA_0_3_SLOT1_SROA_IDX1:%.*]] = getelementptr inbounds i8, ptr [[ALLOCA_SROA_0]], i32 3
-; CHECK-NEXT:    [[GEP_SROA_SEL:%.*]] = select i1 [[GEP_SROA_IDX]], ptr [[ALLOCA_SROA_0_3_SLOT1_SROA_IDX1]], ptr [[ALLOCA_SROA_0]]
+; CHECK-NEXT:    [[GEP_SROA_SEL:%.*]] = select i1 [[GEP_SROA_IDX]], ptr [[ALLOCA_SROA_0]], ptr [[ALLOCA_SROA_0_3_SLOT1_SROA_IDX1]]
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ult i64 [[IDX]], 2
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP1]])
 ; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[GEP_SROA_SEL]], align 1
 ; CHECK-NEXT:    ret i32 [[V]]
