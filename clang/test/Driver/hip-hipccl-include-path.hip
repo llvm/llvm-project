@@ -10,8 +10,10 @@
 // RUN:   --hipstdpar-path=%t/hipstdpar --hipstdpar-thrust-path=%t/hipstdpar \
 // RUN:   --hipstdpar-prim-path=%t/hipstdpar -DEXPECTED_THRUST=2 %t/hipstdpar.cpp
 
-// NOTE: Do not autogenerate. These checks verify SDK search-path order.
-// CHECK-COUNT-2: "-idirafter" "[[INC:[^"]*[/\\]+sdk[/\\]+include]]" {{.*}}"-idirafter" "[[INC]]{{[/\\]+}}hipccl"
+// NOTE: Do not autogenerate. These checks verify hipccl is added to the
+// SDK search paths. The base ROCm include path is added later as
+// -internal-isystem by the late hook (tested in hip-include-path.hip).
+// CHECK-COUNT-2: "-idirafter" "{{[^"]*[/\\]+sdk[/\\]+include[/\\]+}}hipccl"
 // NO-HIPCCL-COUNT-2: "-cc1"
 
 //--- kernel.hip
