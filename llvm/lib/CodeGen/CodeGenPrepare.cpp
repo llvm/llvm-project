@@ -8842,8 +8842,11 @@ bool CodeGenPrepare::optimizeInst(Instruction *I, ModifyDT &ModifiedDT) {
     // Look for simple GEPs on scalable vectors used as data which may
     // introduce unnecessary multiplies in the loop.
     // TODO: Support fixed vectors too.
-    if (P->getType()->isScalableTy())
-      AnyChange |= strengthReduceVectorPhiUsers(P, LI);
+    if (P->getType()->isScalableTy()) {
+      resetIteratorIfInvalidatedWhileCalling(I->getParent(), [&]() {
+        AnyChange |= strengthReduceVectorPhiUsers(P, LI);
+      });
+    }
     return AnyChange;
   }
 
