@@ -372,6 +372,22 @@ def CIR_CastOp : CIR_FenvOp<"cast", [
 
     - `bool_to_float`
 
+    A `bitcast` also converts between a scalable SVE vector and a fixed-length
+    vector, in either direction. The fixed-length vector is either an SVE
+    vector of the same kind or a generic vector. This models the conversion
+    between a sizeless SVE type and a type declared with `arm_sve_vector_bits`
+    or a GNU vector of the same size, and the coercion of a fixed-length SVE
+    argument or return value to its scalable ABI type. The fixed length is the
+    vector length set by `-msve-vector-bits`, and the operation assumes the
+    runtime vector length equals it, so both values hold the same bits. The
+    result is undefined if the runtime vector length differs. A data vector
+    keeps its element type. A predicate converts between a fixed-length form
+    with 8-bit integer elements, one bit per byte of a data vector, and its
+    scalable `!cir.int<u, 1>` form. When lowered to LLVM IR, the fixed-length
+    value occupies the low lanes of the scalable value, using
+    `llvm.vector.insert` or `llvm.vector.extract` and a bitcast between `i8`
+    and `i1` elements for a predicate.
+
     The optional `fenv` attribute describes constraints on the floating-point
     handling of the operation. It is only valid for floating-point cast kinds:
     `floating`, `int_to_float`, `float_to_int`, `float_to_bool`,
@@ -387,6 +403,9 @@ def CIR_CastOp : CIR_FenvOp<"cast", [
     %x = cir.cast array_to_ptrdecay %0 
        : !cir.ptr<!cir.array<!s32i x 10>> -> !cir.ptr<!s32i>
     %y = cir.cast floating %f : !cir.double -> !cir.float fenv<>
+    // With -msve-vector-bits=512, vscale is 4.
+    %z = cir.cast bitcast %v
+       : !cir.vector<16 x !s32i, sve_data> -> !cir.vector<[4] x !s32i, sve_data>
     ```
   }];
 
