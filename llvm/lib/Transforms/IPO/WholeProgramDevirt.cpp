@@ -2594,11 +2594,15 @@ bool DevirtModule::run() {
                      cast<MDString>(S.first.TypeID)->getString())
                  .WPDRes[S.first.ByteOffset];
 
-    // Whether calling null may be defined behavior for a caller of this slot.
+    // Whether a null slot may be a call target for a caller of this slot.
     // Callers in other modules are not visible here, so be conservative.
-    auto CallingNullMayBeDefined = [](const CallSiteInfo &CSI) {
+    auto NullSlotMayBeTarget = [](const CallSiteInfo &CSI) {
       return CSI.isExported() ||
              any_of(CSI.CallSites, [](const VirtualCallSite &VCS) {
+               // A relative slot of 0 does not hold a null pointer.
+               auto *Load = dyn_cast<CallBase>(VCS.CB.getCalledOperand());
+               if (Load && Load->getIntrinsicID() == Intrinsic::load_relative)
+                 return true;
                return NullPointerIsDefined(VCS.CB.getFunction(),
                                            VCS.CB.getCalledOperand()
                                                ->getType()
@@ -2607,9 +2611,9 @@ bool DevirtModule::run() {
     };
 
     // Whether a NULL slot indicates that there is no valid call target.
-    bool SkipNullSlots = !CallingNullMayBeDefined(S.second.CSInfo) &&
+    bool SkipNullSlots = !NullSlotMayBeTarget(S.second.CSInfo) &&
                          none_of(S.second.ConstCSInfo, [&](auto &P) {
-                           return CallingNullMayBeDefined(P.second);
+                           return NullSlotMayBeTarget(P.second);
                          });
 
     bool HasPublicTarget = true;

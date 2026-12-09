@@ -22,6 +22,13 @@ target triple = "x86_64-unknown-linux-gnu"
 @vtable5 = constant <{ [8 x i8] }> zeroinitializer, !type !2
 @vtable6 = constant { [1 x ptr] } { [1 x ptr] [ptr @vf1] }, !type !2
 
+; A relative slot of 0 does not hold a null pointer.
+@vtable7 = constant { [2 x i32] } zeroinitializer, align 4, !type !3
+@vtable8 = constant { [2 x i32] } { [2 x i32] [
+  i32 trunc (i64 sub (i64 ptrtoint (ptr dso_local_equivalent @vf1 to i64), i64 ptrtoint (ptr @vtable8 to i64)) to i32),
+  i32 0
+] }, align 4, !type !3
+
 define internal void @vf1(ptr %this) {
   ret void
 }
@@ -61,6 +68,17 @@ define void @null_pointer_is_valid(ptr %obj) null_pointer_is_valid {
   ret void
 }
 
+; CHECK-LABEL: define void @relative(
+define void @relative(ptr %obj) {
+  %vtable = load ptr, ptr %obj
+  %pair = call { ptr, i1 } @llvm.type.checked.load.relative(ptr %vtable, i32 0, metadata !"typeid4")
+  %fptr = extractvalue { ptr, i1 } %pair, 0
+  ; CHECK: call void %{{.*}}(ptr %obj)
+  call void %fptr(ptr %obj)
+  ret void
+}
+
 !0 = !{i64 0, !"typeid1"}
 !1 = !{i64 0, !"typeid2"}
 !2 = !{i64 0, !"typeid3"}
+!3 = !{i64 0, !"typeid4"}
