@@ -1084,15 +1084,20 @@ define <4 x half> @fcanonicalize_v4f16(<4 x half> %x) {
 ; RV64ZFINX-NEXT:    .cfi_offset s3, -40
 ; RV64ZFINX-NEXT:    .cfi_offset s4, -48
 ; RV64ZFINX-NEXT:    lhu a2, 0(a1)
-; RV64ZFINX-NEXT:    lhu s1, 8(a1)
-; RV64ZFINX-NEXT:    lhu s2, 16(a1)
-; RV64ZFINX-NEXT:    lhu s3, 24(a1)
-; RV64ZFINX-NEXT:    mv s0, a0
+; RV64ZFINX-NEXT:    lhu s0, 8(a1)
+; RV64ZFINX-NEXT:    lhu s1, 16(a1)
+; RV64ZFINX-NEXT:    lhu s2, 24(a1)
+; RV64ZFINX-NEXT:    mv s3, a0
 ; RV64ZFINX-NEXT:    mv a0, a2
 ; RV64ZFINX-NEXT:    call __extendhfsf2
 ; RV64ZFINX-NEXT:    fmin.s a0, a0, a0
 ; RV64ZFINX-NEXT:    call __truncsfhf2
 ; RV64ZFINX-NEXT:    mv s4, a0
+; RV64ZFINX-NEXT:    mv a0, s0
+; RV64ZFINX-NEXT:    call __extendhfsf2
+; RV64ZFINX-NEXT:    fmin.s a0, a0, a0
+; RV64ZFINX-NEXT:    call __truncsfhf2
+; RV64ZFINX-NEXT:    mv s0, a0
 ; RV64ZFINX-NEXT:    mv a0, s1
 ; RV64ZFINX-NEXT:    call __extendhfsf2
 ; RV64ZFINX-NEXT:    fmin.s a0, a0, a0
@@ -1102,16 +1107,11 @@ define <4 x half> @fcanonicalize_v4f16(<4 x half> %x) {
 ; RV64ZFINX-NEXT:    call __extendhfsf2
 ; RV64ZFINX-NEXT:    fmin.s a0, a0, a0
 ; RV64ZFINX-NEXT:    call __truncsfhf2
-; RV64ZFINX-NEXT:    mv s2, a0
-; RV64ZFINX-NEXT:    mv a0, s3
-; RV64ZFINX-NEXT:    call __extendhfsf2
-; RV64ZFINX-NEXT:    fmin.s a0, a0, a0
-; RV64ZFINX-NEXT:    call __truncsfhf2
 ; RV64ZFINX-NEXT:    # kill: def $x10_w killed $x10_w def $x10
-; RV64ZFINX-NEXT:    sh s2, 4(s0)
-; RV64ZFINX-NEXT:    sh a0, 6(s0)
-; RV64ZFINX-NEXT:    sh s1, 2(s0)
-; RV64ZFINX-NEXT:    sh s4, 0(s0)
+; RV64ZFINX-NEXT:    sh s1, 4(s3)
+; RV64ZFINX-NEXT:    sh a0, 6(s3)
+; RV64ZFINX-NEXT:    sh s0, 2(s3)
+; RV64ZFINX-NEXT:    sh s4, 0(s3)
 ; RV64ZFINX-NEXT:    ld ra, 40(sp) # 8-byte Folded Reload
 ; RV64ZFINX-NEXT:    ld s0, 32(sp) # 8-byte Folded Reload
 ; RV64ZFINX-NEXT:    ld s1, 24(sp) # 8-byte Folded Reload
@@ -1145,15 +1145,20 @@ define <4 x half> @fcanonicalize_v4f16(<4 x half> %x) {
 ; RV64ZDINX-NEXT:    .cfi_offset s3, -40
 ; RV64ZDINX-NEXT:    .cfi_offset s4, -48
 ; RV64ZDINX-NEXT:    lhu a2, 0(a1)
-; RV64ZDINX-NEXT:    lhu s1, 8(a1)
-; RV64ZDINX-NEXT:    lhu s2, 16(a1)
-; RV64ZDINX-NEXT:    lhu s3, 24(a1)
-; RV64ZDINX-NEXT:    mv s0, a0
+; RV64ZDINX-NEXT:    lhu s0, 8(a1)
+; RV64ZDINX-NEXT:    lhu s1, 16(a1)
+; RV64ZDINX-NEXT:    lhu s2, 24(a1)
+; RV64ZDINX-NEXT:    mv s3, a0
 ; RV64ZDINX-NEXT:    mv a0, a2
 ; RV64ZDINX-NEXT:    call __extendhfsf2
 ; RV64ZDINX-NEXT:    fmin.s a0, a0, a0
 ; RV64ZDINX-NEXT:    call __truncsfhf2
 ; RV64ZDINX-NEXT:    mv s4, a0
+; RV64ZDINX-NEXT:    mv a0, s0
+; RV64ZDINX-NEXT:    call __extendhfsf2
+; RV64ZDINX-NEXT:    fmin.s a0, a0, a0
+; RV64ZDINX-NEXT:    call __truncsfhf2
+; RV64ZDINX-NEXT:    mv s0, a0
 ; RV64ZDINX-NEXT:    mv a0, s1
 ; RV64ZDINX-NEXT:    call __extendhfsf2
 ; RV64ZDINX-NEXT:    fmin.s a0, a0, a0
@@ -1163,16 +1168,11 @@ define <4 x half> @fcanonicalize_v4f16(<4 x half> %x) {
 ; RV64ZDINX-NEXT:    call __extendhfsf2
 ; RV64ZDINX-NEXT:    fmin.s a0, a0, a0
 ; RV64ZDINX-NEXT:    call __truncsfhf2
-; RV64ZDINX-NEXT:    mv s2, a0
-; RV64ZDINX-NEXT:    mv a0, s3
-; RV64ZDINX-NEXT:    call __extendhfsf2
-; RV64ZDINX-NEXT:    fmin.s a0, a0, a0
-; RV64ZDINX-NEXT:    call __truncsfhf2
 ; RV64ZDINX-NEXT:    # kill: def $x10_w killed $x10_w def $x10
-; RV64ZDINX-NEXT:    sh s2, 4(s0)
-; RV64ZDINX-NEXT:    sh a0, 6(s0)
-; RV64ZDINX-NEXT:    sh s1, 2(s0)
-; RV64ZDINX-NEXT:    sh s4, 0(s0)
+; RV64ZDINX-NEXT:    sh s1, 4(s3)
+; RV64ZDINX-NEXT:    sh a0, 6(s3)
+; RV64ZDINX-NEXT:    sh s0, 2(s3)
+; RV64ZDINX-NEXT:    sh s4, 0(s3)
 ; RV64ZDINX-NEXT:    ld ra, 40(sp) # 8-byte Folded Reload
 ; RV64ZDINX-NEXT:    ld s0, 32(sp) # 8-byte Folded Reload
 ; RV64ZDINX-NEXT:    ld s1, 24(sp) # 8-byte Folded Reload
@@ -1598,15 +1598,20 @@ define <4 x half> @fcanonicalize_v4f16_nnan(<4 x half> %x) {
 ; RV64ZFINX-NEXT:    .cfi_offset s3, -40
 ; RV64ZFINX-NEXT:    .cfi_offset s4, -48
 ; RV64ZFINX-NEXT:    lhu a2, 0(a1)
-; RV64ZFINX-NEXT:    lhu s1, 8(a1)
-; RV64ZFINX-NEXT:    lhu s2, 16(a1)
-; RV64ZFINX-NEXT:    lhu s3, 24(a1)
-; RV64ZFINX-NEXT:    mv s0, a0
+; RV64ZFINX-NEXT:    lhu s0, 8(a1)
+; RV64ZFINX-NEXT:    lhu s1, 16(a1)
+; RV64ZFINX-NEXT:    lhu s2, 24(a1)
+; RV64ZFINX-NEXT:    mv s3, a0
 ; RV64ZFINX-NEXT:    mv a0, a2
 ; RV64ZFINX-NEXT:    call __extendhfsf2
 ; RV64ZFINX-NEXT:    fmin.s a0, a0, a0
 ; RV64ZFINX-NEXT:    call __truncsfhf2
 ; RV64ZFINX-NEXT:    mv s4, a0
+; RV64ZFINX-NEXT:    mv a0, s0
+; RV64ZFINX-NEXT:    call __extendhfsf2
+; RV64ZFINX-NEXT:    fmin.s a0, a0, a0
+; RV64ZFINX-NEXT:    call __truncsfhf2
+; RV64ZFINX-NEXT:    mv s0, a0
 ; RV64ZFINX-NEXT:    mv a0, s1
 ; RV64ZFINX-NEXT:    call __extendhfsf2
 ; RV64ZFINX-NEXT:    fmin.s a0, a0, a0
@@ -1616,16 +1621,11 @@ define <4 x half> @fcanonicalize_v4f16_nnan(<4 x half> %x) {
 ; RV64ZFINX-NEXT:    call __extendhfsf2
 ; RV64ZFINX-NEXT:    fmin.s a0, a0, a0
 ; RV64ZFINX-NEXT:    call __truncsfhf2
-; RV64ZFINX-NEXT:    mv s2, a0
-; RV64ZFINX-NEXT:    mv a0, s3
-; RV64ZFINX-NEXT:    call __extendhfsf2
-; RV64ZFINX-NEXT:    fmin.s a0, a0, a0
-; RV64ZFINX-NEXT:    call __truncsfhf2
 ; RV64ZFINX-NEXT:    # kill: def $x10_w killed $x10_w def $x10
-; RV64ZFINX-NEXT:    sh s2, 4(s0)
-; RV64ZFINX-NEXT:    sh a0, 6(s0)
-; RV64ZFINX-NEXT:    sh s1, 2(s0)
-; RV64ZFINX-NEXT:    sh s4, 0(s0)
+; RV64ZFINX-NEXT:    sh s1, 4(s3)
+; RV64ZFINX-NEXT:    sh a0, 6(s3)
+; RV64ZFINX-NEXT:    sh s0, 2(s3)
+; RV64ZFINX-NEXT:    sh s4, 0(s3)
 ; RV64ZFINX-NEXT:    ld ra, 40(sp) # 8-byte Folded Reload
 ; RV64ZFINX-NEXT:    ld s0, 32(sp) # 8-byte Folded Reload
 ; RV64ZFINX-NEXT:    ld s1, 24(sp) # 8-byte Folded Reload
@@ -1659,15 +1659,20 @@ define <4 x half> @fcanonicalize_v4f16_nnan(<4 x half> %x) {
 ; RV64ZDINX-NEXT:    .cfi_offset s3, -40
 ; RV64ZDINX-NEXT:    .cfi_offset s4, -48
 ; RV64ZDINX-NEXT:    lhu a2, 0(a1)
-; RV64ZDINX-NEXT:    lhu s1, 8(a1)
-; RV64ZDINX-NEXT:    lhu s2, 16(a1)
-; RV64ZDINX-NEXT:    lhu s3, 24(a1)
-; RV64ZDINX-NEXT:    mv s0, a0
+; RV64ZDINX-NEXT:    lhu s0, 8(a1)
+; RV64ZDINX-NEXT:    lhu s1, 16(a1)
+; RV64ZDINX-NEXT:    lhu s2, 24(a1)
+; RV64ZDINX-NEXT:    mv s3, a0
 ; RV64ZDINX-NEXT:    mv a0, a2
 ; RV64ZDINX-NEXT:    call __extendhfsf2
 ; RV64ZDINX-NEXT:    fmin.s a0, a0, a0
 ; RV64ZDINX-NEXT:    call __truncsfhf2
 ; RV64ZDINX-NEXT:    mv s4, a0
+; RV64ZDINX-NEXT:    mv a0, s0
+; RV64ZDINX-NEXT:    call __extendhfsf2
+; RV64ZDINX-NEXT:    fmin.s a0, a0, a0
+; RV64ZDINX-NEXT:    call __truncsfhf2
+; RV64ZDINX-NEXT:    mv s0, a0
 ; RV64ZDINX-NEXT:    mv a0, s1
 ; RV64ZDINX-NEXT:    call __extendhfsf2
 ; RV64ZDINX-NEXT:    fmin.s a0, a0, a0
@@ -1677,16 +1682,11 @@ define <4 x half> @fcanonicalize_v4f16_nnan(<4 x half> %x) {
 ; RV64ZDINX-NEXT:    call __extendhfsf2
 ; RV64ZDINX-NEXT:    fmin.s a0, a0, a0
 ; RV64ZDINX-NEXT:    call __truncsfhf2
-; RV64ZDINX-NEXT:    mv s2, a0
-; RV64ZDINX-NEXT:    mv a0, s3
-; RV64ZDINX-NEXT:    call __extendhfsf2
-; RV64ZDINX-NEXT:    fmin.s a0, a0, a0
-; RV64ZDINX-NEXT:    call __truncsfhf2
 ; RV64ZDINX-NEXT:    # kill: def $x10_w killed $x10_w def $x10
-; RV64ZDINX-NEXT:    sh s2, 4(s0)
-; RV64ZDINX-NEXT:    sh a0, 6(s0)
-; RV64ZDINX-NEXT:    sh s1, 2(s0)
-; RV64ZDINX-NEXT:    sh s4, 0(s0)
+; RV64ZDINX-NEXT:    sh s1, 4(s3)
+; RV64ZDINX-NEXT:    sh a0, 6(s3)
+; RV64ZDINX-NEXT:    sh s0, 2(s3)
+; RV64ZDINX-NEXT:    sh s4, 0(s3)
 ; RV64ZDINX-NEXT:    ld ra, 40(sp) # 8-byte Folded Reload
 ; RV64ZDINX-NEXT:    ld s0, 32(sp) # 8-byte Folded Reload
 ; RV64ZDINX-NEXT:    ld s1, 24(sp) # 8-byte Folded Reload
@@ -2305,7 +2305,7 @@ define <8 x half> @fcanonicalize_v8f16(<8 x half> %x) {
 ; RV32ZFINX-NEXT:    lhu s7, 16(a1)
 ; RV32ZFINX-NEXT:    lhu s5, 20(a1)
 ; RV32ZFINX-NEXT:    lhu s3, 24(a1)
-; RV32ZFINX-NEXT:    lhu s1, 28(a1)
+; RV32ZFINX-NEXT:    lhu s2, 28(a1)
 ; RV32ZFINX-NEXT:    lhu a2, 0(a1)
 ; RV32ZFINX-NEXT:    lhu s4, 4(a1)
 ; RV32ZFINX-NEXT:    lhu s6, 8(a1)
@@ -2315,7 +2315,7 @@ define <8 x half> @fcanonicalize_v8f16(<8 x half> %x) {
 ; RV32ZFINX-NEXT:    call __extendhfsf2
 ; RV32ZFINX-NEXT:    fmin.s a0, a0, a0
 ; RV32ZFINX-NEXT:    call __truncsfhf2
-; RV32ZFINX-NEXT:    mv s2, a0
+; RV32ZFINX-NEXT:    mv s1, a0
 ; RV32ZFINX-NEXT:    mv a0, s4
 ; RV32ZFINX-NEXT:    call __extendhfsf2
 ; RV32ZFINX-NEXT:    fmin.s a0, a0, a0
@@ -2346,7 +2346,7 @@ define <8 x half> @fcanonicalize_v8f16(<8 x half> %x) {
 ; RV32ZFINX-NEXT:    fmin.s a0, a0, a0
 ; RV32ZFINX-NEXT:    call __truncsfhf2
 ; RV32ZFINX-NEXT:    mv s3, a0
-; RV32ZFINX-NEXT:    mv a0, s1
+; RV32ZFINX-NEXT:    mv a0, s2
 ; RV32ZFINX-NEXT:    call __extendhfsf2
 ; RV32ZFINX-NEXT:    fmin.s a0, a0, a0
 ; RV32ZFINX-NEXT:    call __truncsfhf2
@@ -2358,7 +2358,7 @@ define <8 x half> @fcanonicalize_v8f16(<8 x half> %x) {
 ; RV32ZFINX-NEXT:    sh s7, 8(s0)
 ; RV32ZFINX-NEXT:    sh s5, 10(s0)
 ; RV32ZFINX-NEXT:    sh s4, 2(s0)
-; RV32ZFINX-NEXT:    sh s2, 0(s0)
+; RV32ZFINX-NEXT:    sh s1, 0(s0)
 ; RV32ZFINX-NEXT:    lw ra, 44(sp) # 4-byte Folded Reload
 ; RV32ZFINX-NEXT:    lw s0, 40(sp) # 4-byte Folded Reload
 ; RV32ZFINX-NEXT:    lw s1, 36(sp) # 4-byte Folded Reload
@@ -3213,7 +3213,7 @@ define <8 x half> @fcanonicalize_v8f16_nnan(<8 x half> %x) {
 ; RV32ZFINX-NEXT:    lhu s7, 16(a1)
 ; RV32ZFINX-NEXT:    lhu s5, 20(a1)
 ; RV32ZFINX-NEXT:    lhu s3, 24(a1)
-; RV32ZFINX-NEXT:    lhu s1, 28(a1)
+; RV32ZFINX-NEXT:    lhu s2, 28(a1)
 ; RV32ZFINX-NEXT:    lhu a2, 0(a1)
 ; RV32ZFINX-NEXT:    lhu s4, 4(a1)
 ; RV32ZFINX-NEXT:    lhu s6, 8(a1)
@@ -3223,7 +3223,7 @@ define <8 x half> @fcanonicalize_v8f16_nnan(<8 x half> %x) {
 ; RV32ZFINX-NEXT:    call __extendhfsf2
 ; RV32ZFINX-NEXT:    fmin.s a0, a0, a0
 ; RV32ZFINX-NEXT:    call __truncsfhf2
-; RV32ZFINX-NEXT:    mv s2, a0
+; RV32ZFINX-NEXT:    mv s1, a0
 ; RV32ZFINX-NEXT:    mv a0, s4
 ; RV32ZFINX-NEXT:    call __extendhfsf2
 ; RV32ZFINX-NEXT:    fmin.s a0, a0, a0
@@ -3254,7 +3254,7 @@ define <8 x half> @fcanonicalize_v8f16_nnan(<8 x half> %x) {
 ; RV32ZFINX-NEXT:    fmin.s a0, a0, a0
 ; RV32ZFINX-NEXT:    call __truncsfhf2
 ; RV32ZFINX-NEXT:    mv s3, a0
-; RV32ZFINX-NEXT:    mv a0, s1
+; RV32ZFINX-NEXT:    mv a0, s2
 ; RV32ZFINX-NEXT:    call __extendhfsf2
 ; RV32ZFINX-NEXT:    fmin.s a0, a0, a0
 ; RV32ZFINX-NEXT:    call __truncsfhf2
@@ -3266,7 +3266,7 @@ define <8 x half> @fcanonicalize_v8f16_nnan(<8 x half> %x) {
 ; RV32ZFINX-NEXT:    sh s7, 8(s0)
 ; RV32ZFINX-NEXT:    sh s5, 10(s0)
 ; RV32ZFINX-NEXT:    sh s4, 2(s0)
-; RV32ZFINX-NEXT:    sh s2, 0(s0)
+; RV32ZFINX-NEXT:    sh s1, 0(s0)
 ; RV32ZFINX-NEXT:    lw ra, 44(sp) # 4-byte Folded Reload
 ; RV32ZFINX-NEXT:    lw s0, 40(sp) # 4-byte Folded Reload
 ; RV32ZFINX-NEXT:    lw s1, 36(sp) # 4-byte Folded Reload

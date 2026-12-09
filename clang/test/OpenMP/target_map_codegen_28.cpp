@@ -89,16 +89,18 @@ struct SSB{
 
 // CK29-DAG: [[PR_DEREF_LOAD]] = load ptr, ptr [[PR_DEREF:%[^,]+]]
 // CK29-DAG: [[PR_DEREF]] = load ptr, ptr [[PR:%[^,]+]]
-// CK29-DAG: [[PR]] = getelementptr inbounds nuw %struct.SSA, ptr [[P_LOAD:%.+]], i32 0, i32 1
+// CK29-64-DAG: [[PR]] = getelementptr inbounds nuw i8, ptr [[P_LOAD:%.+]], i64 8
+// CK29-32-DAG: [[PR]] = getelementptr inbounds nuw i8, ptr [[P_LOAD:%.+]], i32 4
 // CK29-DAG: [[P_LOAD]] = load ptr, ptr [[THIS_P:%[^,]+]]
-// CK29-DAG: [[THIS_P]] = getelementptr inbounds nuw %struct.SSB, ptr [[THIS]], i32 0, i32 0
+// CK29-DAG: [[THIS_P]] = getelementptr inbounds nuw i8, ptr [[THIS]], {{i32|i64}} 0
 
-// CK29-DAG: [[SEC1]] = getelementptr inbounds nuw double, ptr [[PR_DEREF_LOAD1:%.+]], i{{.*}} 0
+// CK29-DAG: [[SEC1]] = getelementptr inbounds nuw i8, ptr [[PR_DEREF_LOAD1:%.+]], i{{.*}} 0
 // CK29-DAG: [[PR_DEREF_LOAD1]] = load ptr, ptr [[PR_DEREF1:%[^,]+]]
 // CK29-DAG: [[PR_DEREF]] = load ptr, ptr [[PR1:%[^,]+]]
-// CK29-DAG: [[PR1]] = getelementptr inbounds nuw %struct.SSA, ptr [[P_LOAD1:%.+]], i32 0, i32 1
+// CK29-64-DAG: [[PR1]] = getelementptr inbounds nuw i8, ptr [[P_LOAD1:%.+]], i64 8
+// CK29-32-DAG: [[PR1]] = getelementptr inbounds nuw i8, ptr [[P_LOAD1:%.+]], i32 4
 // CK29-DAG: [[P_LOAD1]] = load ptr, ptr [[THIS_P1:%[^,]+]]
-// CK29-DAG: [[THIS_P1]] = getelementptr inbounds nuw %struct.SSB, ptr [[THIS]], i32 0, i32 0
+// CK29-DAG: [[THIS_P1]] = getelementptr inbounds nuw i8, ptr [[THIS]], {{i32|i64}} 0
 
 // CK29-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 2
 // CK29-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 2
@@ -137,17 +139,19 @@ struct SSB{
 // CK29-DAG: store ptr [[SEC1:%.+]], ptr [[P1]]
 
 // CK29-DAG: [[PR_P_LOAD]] = load ptr, ptr [[PR_P:%[^,]+]]
-// CK29-DAG: [[PR_P]] = getelementptr inbounds nuw %struct.SSA, ptr [[PR_DEREF_LOAD:%.+]], i32 0, i32 0
+// CK29-DAG: [[PR_P]] = getelementptr inbounds nuw i8, ptr [[PR_DEREF_LOAD:%.+]], {{i32|i64}} 0
 // CK29-DAG: [[PR_DEREF_LOAD]] = load ptr, ptr [[PR_DEREF:%[^,]+]]
 // CK29-DAG: [[PR_DEREF]] = load ptr, ptr [[PR:%[^,]+]]
-// CK29-DAG: [[PR]] = getelementptr inbounds nuw %struct.SSB, ptr [[THIS]], i32 0, i32 1
+// CK29-64-DAG: [[PR]] = getelementptr inbounds nuw i8, ptr [[THIS]], i64 8
+// CK29-32-DAG: [[PR]] = getelementptr inbounds nuw i8, ptr [[THIS]], i32 4
 
-// CK29-DAG: [[SEC1]] = getelementptr inbounds nuw double, ptr [[PR_P_LOAD1:%.+]], i{{.*}} 0
+// CK29-DAG: [[SEC1]] = getelementptr inbounds nuw i8, ptr [[PR_P_LOAD1:%.+]], i{{.*}} 0
 // CK29-DAG: [[PR_P_LOAD1]] = load ptr, ptr [[PR_P1:%[^,]+]]
-// CK29-DAG: [[PR_P1]] = getelementptr inbounds nuw %struct.SSA, ptr [[PR_DEREF_LOAD1:%.+]], i32 0, i32 0
+// CK29-DAG: [[PR_P1]] = getelementptr inbounds nuw i8, ptr [[PR_DEREF_LOAD1:%.+]], {{i32|i64}} 0
 // CK29-DAG: [[PR_DEREF_LOAD1]] = load ptr, ptr [[PR_DEREF1:%[^,]+]]
 // CK29-DAG: [[PR_DEREF1]] = load ptr, ptr [[PR1:%[^,]+]]
-// CK29-DAG: [[PR1]] = getelementptr inbounds nuw %struct.SSB, ptr [[THIS]], i32 0, i32 1
+// CK29-64-DAG: [[PR1]] = getelementptr inbounds nuw i8, ptr [[THIS]], i64 8
+// CK29-32-DAG: [[PR1]] = getelementptr inbounds nuw i8, ptr [[THIS]], i32 4
 
 // CK29-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 2
 // CK29-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 2
@@ -187,18 +191,22 @@ struct SSB{
 
 // CK29-DAG: [[PR_PR_DEREF_LOAD]] = load ptr, ptr [[PR_PR_DEREF:%[^,]+]]
 // CK29-DAG: [[PR_PR_DEREF]] = load ptr, ptr [[PR_PR:%[^,]+]]
-// CK29-DAG: [[PR_PR]] = getelementptr inbounds nuw %struct.SSA, ptr [[PR_DEREF_LOAD:%.+]], i32 0, i32 1
+// CK29-64-DAG: [[PR_PR]] = getelementptr inbounds nuw i8, ptr [[PR_DEREF_LOAD:%.+]], i64 8
+// CK29-32-DAG: [[PR_PR]] = getelementptr inbounds nuw i8, ptr [[PR_DEREF_LOAD:%.+]], i32 4
 // CK29-DAG: [[PR_DEREF_LOAD]] = load ptr, ptr [[PR_DEREF:%[^,]+]]
 // CK29-DAG: [[PR_DEREF]] = load ptr, ptr [[PR:%[^,]+]]
-// CK29-DAG: [[PR]] = getelementptr inbounds nuw %struct.SSB, ptr [[THIS]], i32 0, i32 1
+// CK29-64-DAG: [[PR]] = getelementptr inbounds nuw i8, ptr [[THIS]], i64 8
+// CK29-32-DAG: [[PR]] = getelementptr inbounds nuw i8, ptr [[THIS]], i32 4
 
-// CK29-DAG: [[SEC1]] = getelementptr inbounds nuw double, ptr [[PR_PR_DEREF_LOAD1:%.+]], i{{.*}} 0
+// CK29-DAG: [[SEC1]] = getelementptr inbounds nuw i8, ptr [[PR_PR_DEREF_LOAD1:%.+]], i{{.*}} 0
 // CK29-DAG: [[PR_PR_DEREF_LOAD1]] = load ptr, ptr [[PR_PR_DEREF1:%[^,]+]]
 // CK29-DAG: [[PR_PR_DEREF1]] = load ptr, ptr [[PR_PR1:%[^,]+]]
-// CK29-DAG: [[PR_PR1]] = getelementptr inbounds nuw %struct.SSA, ptr [[PR_DEREF_LOAD1:%.+]], i32 0, i32 1
+// CK29-64-DAG: [[PR_PR1]] = getelementptr inbounds nuw i8, ptr [[PR_DEREF_LOAD1:%.+]], i64 8
+// CK29-32-DAG: [[PR_PR1]] = getelementptr inbounds nuw i8, ptr [[PR_DEREF_LOAD1:%.+]], i32 4
 // CK29-DAG: [[PR_DEREF_LOAD1]] = load ptr, ptr [[PR_DEREF1:%[^,]+]]
 // CK29-DAG: [[PR_DEREF1]] = load ptr, ptr [[PR1:%[^,]+]]
-// CK29-DAG: [[PR1]] = getelementptr inbounds nuw %struct.SSB, ptr [[THIS]], i32 0, i32 1
+// CK29-64-DAG: [[PR1]] = getelementptr inbounds nuw i8, ptr [[THIS]], i64 8
+// CK29-32-DAG: [[PR1]] = getelementptr inbounds nuw i8, ptr [[THIS]], i32 4
 
 // CK29-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 2
 // CK29-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 2
