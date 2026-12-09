@@ -7,6 +7,9 @@ tbuffer_load_d16_format_x v4, off, s[8:11], s3, format:[BUF_FMT_8_UNORM] offset:
 tbuffer_load_d16_format_x v255, off, s[8:11], s3, format:1 offset:4095
 // GFX11: encoding: [0xff,0x0f,0x0c,0xe8,0x00,0xff,0x02,0x03]
 
+tbuffer_load_format_x v1, v2, s[4:7], s1 format:[BUF_FMT_32_FLOAT] noidxen offen
+// GFX11: encoding: [0x00,0x00,0xb0,0xe8,0x02,0x01,0x41,0x01]
+
 tbuffer_load_d16_format_x v4, off, s[12:15], s3, format:[BUF_DATA_FORMAT_8, BUF_NUM_FORMAT_UNORM] offset:4095
 // GFX11: encoding: [0xff,0x0f,0x0c,0xe8,0x00,0x04,0x03,0x03]
 

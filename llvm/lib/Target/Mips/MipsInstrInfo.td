@@ -351,6 +351,10 @@ class ISA_MIPS3_NOT_32R6_64R6 {
   list<Predicate> InsnPredicates = [HasMips3, NotMips32r6, NotMips64r6];
   list<Predicate> EncodingPredicates = [HasStdEnc];
 }
+class ISA_R5900 {
+  list<Predicate> InsnPredicates = [HasMips3, IsR5900];
+  list<Predicate> EncodingPredicates = [HasStdEnc];
+}
 class ISA_MIPS3_NOT_32R6_64R6_R5900 {
   list<Predicate> InsnPredicates = [HasMips3, NotMips32r6, NotMips64r6,
                                     NotR5900];
@@ -1963,6 +1967,17 @@ class TrapBase<Instruction RealInst>
   let isCodeGenOnly = 1;
 }
 
+// Like GCC, trap with teq $0, $0 where it exists (MIPS II and later).
+class TrapTEQBase<Instruction RealInst>
+  : PseudoSE<(outs), (ins), [(trap)]>,
+    PseudoInstExpansion<(RealInst R0, R0, 0)> {
+  let mayStore = 0;
+  let mayLoad = 0;
+  let hasSideEffects = 1;
+  let isTrap = 1;
+  let isCodeGenOnly = 1;
+}
+
 //===----------------------------------------------------------------------===//
 // Pseudo instructions
 //===----------------------------------------------------------------------===//
@@ -2257,6 +2272,7 @@ let DecoderNamespace = "COP3_" in {
 let AdditionalPredicates = [NotInMicroMips] in {
   def TEQ : MMRel, TEQ_FT<"teq", GPR32Opnd, uimm10>, TEQ_FM<0x34>,
             ISA_MIPS2;
+  def TRAP_TEQ : TrapTEQBase<TEQ>, ISA_MIPS2;
   def TGE : MMRel, TEQ_FT<"tge", GPR32Opnd, uimm10>, TEQ_FM<0x30>,
             ISA_MIPS2;
   def TGEU : MMRel, TEQ_FT<"tgeu", GPR32Opnd, uimm10>, TEQ_FM<0x31>,
@@ -2286,7 +2302,7 @@ let AdditionalPredicates = [NotInMicroMips] in {
   def BREAK : MMRel, StdMMR6Rel, BRK_FT<"break">, BRK_FM<0xd>, ISA_MIPS1;
   def SYSCALL : MMRel, SYS_FT<"syscall", uimm20>, SYS_FM<0xc>,
                 ISA_MIPS1;
-  def TRAP : TrapBase<BREAK>, ISA_MIPS1;
+  def TRAP : TrapBase<BREAK>, ISA_MIPS1_NOT_MIPS2;
   def SDBBP : MMRel, SYS_FT<"sdbbp", uimm20>, SDBBP_FM,
               ISA_MIPS32_NOT_32R6_64R6;
 

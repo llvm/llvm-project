@@ -32,15 +32,31 @@ struct WhyLiveEntry {
       : isec(isec), prev(prev) {}
 };
 
-// Type-erased interface to MarkLiveImpl. Used for adding roots to the liveness
-// graph.
+// Pad each shard to its own cache line to avoid false sharing on SmallVector's
+// header. 128 bytes covers Apple Silicon as well as 64-byte cache lines on x86.
+template <class T> struct alignas(128) Shard : SmallVector<T, 0> {
+  using SmallVector<T, 0>::operator=;
+};
+
+// Type-erased interface to MarkLiveImpl, for code that does not need to concern
+// itself with recording why-live chains. For example, roots of the liveness
+// graph never need to set WhyLiveEntry::prev, so we add them via this
+// interface.
 class MarkLive {
 public:
   // These add roots to worklist `shard`. We have one shard per thread.
   virtual void enqueue(InputSection *isec, uint64_t off, size_t shard = 0) = 0;
   virtual void addSym(Symbol *s, size_t shard = 0) = 0;
+  // Live-support sections are also collected per thread.
+  void addLiveSupport(ConcatInputSection *isec, size_t shard) {
+    liveSupport[shard].push_back(isec);
+  }
   virtual void markTransitively() = 0;
   virtual ~MarkLive() = default;
+
+protected:
+  const size_t numThreads = parallel::getThreadCount();
+  std::vector<Shard<ConcatInputSection *>> liveSupport{numThreads};
 };
 
 // Sets `flag` and returns true if no other thread set it first.
@@ -69,6 +85,17 @@ static void parallelForChunks(ArrayRef<T> items, size_t chunkSize, Fn fn) {
   });
 }
 
+// Splits each of `shards` into chunks of at most `chunkSize` items.
+template <class T>
+static void splitIntoChunks(const std::vector<Shard<T>> &shards,
+                            size_t chunkSize,
+                            SmallVectorImpl<ArrayRef<T>> &chunks) {
+  chunks.clear();
+  for (ArrayRef<T> shard : shards)
+    for (size_t begin = 0; begin < shard.size(); begin += chunkSize)
+      chunks.push_back(shard.drop_front(begin).take_front(chunkSize));
+}
+
 // Marks liveness on as many threads as are available. -why_live output is
 // deterministic only with --threads=1.
 template <bool RecordWhyLive> class MarkLiveImpl : public MarkLive {
@@ -90,13 +117,6 @@ public:
   void markTransitively() override;
 
 private:
-  // Pad each shard to its own cache line to avoid false sharing on Worklist's
-  // header. 128 bytes covers Apple Silicon as well as 64-byte cache lines on
-  // x86.
-  struct alignas(128) WorklistShard : Worklist {
-    using Worklist::operator=;
-  };
-
   // Several threads call these at once, each passing its own worklist to
   // receive the sections it claims.
   void enqueue(InputSection *isec, uint64_t off, const WorklistEntry *prev,
@@ -109,15 +129,15 @@ private:
                    Worklist &worklist) const;
   void visit(WorklistEntry *entry, Worklist &worklist) const;
   void drain();
+  void markLiveSupport(ArrayRef<ArrayRef<ConcatInputSection *>> chunks);
   const InputSection *getInputSection(const WorklistEntry *) const;
   WorklistEntry *makeEntry(InputSection *, const WorklistEntry *prev) const;
 
-  const size_t numThreads = parallel::getThreadCount();
   // Sections that have been marked live and that the next level of drain() will
   // visit. Literal sections cannot contain references to other sections, so we
   // only store ConcatInputSections here. Each thread appends to its own shard,
   // so adding to the next level needs no synchronization.
-  std::vector<WorklistShard> nextLevel{numThreads};
+  std::vector<Shard<WorklistEntry *>> nextLevel{numThreads};
   size_t nextLevelSize() const {
     size_t size = 0;
     for (const Worklist &shard : nextLevel)
@@ -215,17 +235,14 @@ template <bool RecordWhyLive> void MarkLiveImpl<RecordWhyLive>::drain() {
   // ending after a visit or two, which would result in a lot of fork-join
   // overhead.
   constexpr size_t minVisitsPerLevel = 256;
-  std::vector<WorklistShard> level(numThreads);
+  std::vector<Shard<WorklistEntry *>> level(numThreads);
   SmallVector<ArrayRef<WorklistEntry *>, 0> chunks;
   while (size_t levelSize = nextLevelSize()) {
     std::swap(level, nextLevel);
     for (Worklist &shard : nextLevel)
       shard.clear();
     size_t chunkSize = std::clamp<size_t>(levelSize / (4 * numThreads), 1, 64);
-    chunks.clear();
-    for (ArrayRef<WorklistEntry *> shard : level)
-      for (size_t begin = 0; begin < shard.size(); begin += chunkSize)
-        chunks.push_back(shard.drop_front(begin).take_front(chunkSize));
+    splitIntoChunks(level, chunkSize, chunks);
     std::atomic<bool> anyWorkerIdle{false};
     // Each worker starts with the chunk at its own index and then claims the
     // chunks after the first numThreads.
@@ -249,6 +266,35 @@ template <bool RecordWhyLive> void MarkLiveImpl<RecordWhyLive>::drain() {
       anyWorkerIdle.store(true, std::memory_order_relaxed);
     });
   }
+}
+
+template <bool RecordWhyLive>
+void MarkLiveImpl<RecordWhyLive>::markLiveSupport(
+    ArrayRef<ArrayRef<ConcatInputSection *>> chunks) {
+  parallelForChunks(chunks, 1, [&](size_t shard, auto batch) {
+    for (ArrayRef<ConcatInputSection *> chunk : batch) {
+      for (ConcatInputSection *isec : chunk) {
+        if (isec->isLive(0))
+          continue;
+
+        for (const Relocation &r : isec->relocs) {
+          InputSection *referentIsec = nullptr;
+          if (auto *s = dyn_cast<Symbol *>(r.referent)) {
+            if (!s->isLive())
+              continue;
+            if (auto *d = dyn_cast<Defined>(s))
+              referentIsec = d->isec();
+          } else {
+            referentIsec = cast<InputSection *>(r.referent);
+            if (!referentIsec->isLive(r.getAddend()))
+              continue;
+          }
+          enqueue(isec, 0, makeEntry(referentIsec, nullptr), nextLevel[shard]);
+          break;
+        }
+      }
+    }
+  });
 }
 
 template <bool RecordWhyLive>
@@ -278,44 +324,18 @@ MarkLiveImpl<RecordWhyLive>::makeEntry(
 
 template <bool RecordWhyLive>
 void MarkLiveImpl<RecordWhyLive>::markTransitively() {
+  SmallVector<ArrayRef<ConcatInputSection *>, 0> liveSupportChunks;
+  splitIntoChunks(liveSupport, 256, liveSupportChunks);
   do {
     // Mark things reachable from GC roots as live.
     drain();
 
     // S_ATTR_LIVE_SUPPORT sections are live if they point _to_ a live
     // section. Process them in a second pass.
-    parallelForChunks(
-        ArrayRef(inputSections), 256,
-        [&](size_t shard, ArrayRef<ConcatInputSection *> chunk) {
-          Worklist &worklist = nextLevel[shard];
-          for (ConcatInputSection *isec : chunk) {
-            // FIXME: Check if copying all S_ATTR_LIVE_SUPPORT sections into a
-            // separate vector and only walking that here is faster.
-            if (!(isec->getFlags() & S_ATTR_LIVE_SUPPORT) || isec->isLive(0))
-              continue;
-
-            for (const Relocation &r : isec->relocs) {
-              InputSection *referentIsec = nullptr;
-              if (auto *s = dyn_cast<Symbol *>(r.referent)) {
-                if (!s->isLive())
-                  continue;
-                if (auto *d = dyn_cast<Defined>(s))
-                  referentIsec = d->isec();
-              } else {
-                referentIsec = cast<InputSection *>(r.referent);
-                if (!referentIsec->isLive(r.getAddend()))
-                  continue;
-              }
-              enqueue(isec, 0, makeEntry(referentIsec, nullptr), worklist);
-              break;
-            }
-          }
-        });
+    markLiveSupport(liveSupportChunks);
 
     // S_ATTR_LIVE_SUPPORT could have marked additional sections live,
     // which in turn could mark additional S_ATTR_LIVE_SUPPORT sections live.
-    // Iterate. In practice, the second iteration won't mark additional
-    // S_ATTR_LIVE_SUPPORT sections live.
   } while (nextLevelSize() != 0);
 }
 
@@ -390,6 +410,9 @@ void markLive() {
       ArrayRef(inputSections), 256,
       [&](size_t shard, ArrayRef<ConcatInputSection *> chunk) {
         for (ConcatInputSection *isec : chunk) {
+          if (isec->getFlags() & S_ATTR_LIVE_SUPPORT)
+            marker->addLiveSupport(isec, shard);
+
           // Sections marked no_dead_strip
           if (isec->getFlags() & S_ATTR_NO_DEAD_STRIP) {
             marker->enqueue(isec, 0, shard);
