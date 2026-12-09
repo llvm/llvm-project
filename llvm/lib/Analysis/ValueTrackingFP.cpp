@@ -275,6 +275,11 @@ computeKnownFPClassForFAddSub(const Operator *Op, const APInt &DemandedElts,
         return;
       }
 
+      if (const APFloat *CLHS; !IsAdd && match(LHS, m_APFloat(CLHS))) {
+        Known = KnownFPClass::fsub(*CLHS, KnownRHS, RM, Mode);
+        return;
+      }
+
       Known = IsAdd ? KnownFPClass::fadd(KnownLHS, KnownRHS, RM, Mode)
                     : KnownFPClass::fsub(KnownLHS, KnownRHS, RM, Mode);
     }
@@ -564,6 +569,18 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
 
       const bool IsFMA = IID == Intrinsic::fma;
 
+      // A NaN operand always gives a NaN result, so a result known not to be
+      // NaN means the operands are not NaN. This does not work for inf:
+      // fma produces NaN when multiplying zero by infinity, or when adding two
+      // exact infinities of the opposite sign. So a result known not to be inf
+      // (e.g. from nofpclass or a dominating condition) says nothing about the
+      // operands. Only the ninf flag also applies to the operands.
+      FPClassTest KnownNotSrc = fcNone;
+      if ((KnownNotFromFlags & fcNan) == fcNan)
+        KnownNotSrc |= fcNan;
+      if (II->hasNoInfs())
+        KnownNotSrc |= fcInf;
+
       // FIXME: This should check isGuaranteedNotToBeUndef
       if (II->getArgOperand(0) == II->getArgOperand(1)) {
         FPClassTest InterestedSquared = InterestedClasses;
@@ -587,15 +604,8 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
         DenormalMode Mode =
             F ? F->getDenormalMode(FltSem) : DenormalMode::getDynamic();
 
-        if ((KnownNotFromFlags & fcNan) == fcNan) {
-          KnownSrc.knownNot(fcNan);
-          KnownAddend.knownNot(fcNan);
-        }
-
-        if ((KnownNotFromFlags & fcInf) == fcInf) {
-          KnownSrc.knownNot(fcInf);
-          KnownAddend.knownNot(fcInf);
-        }
+        KnownSrc.knownNot(KnownNotSrc);
+        KnownAddend.knownNot(KnownNotSrc);
 
         Known = IsFMA
                     ? KnownFPClass::fma_square(KnownSrc, KnownAddend, Mode)
@@ -610,10 +620,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
         if (KnownSrc[I].isUnknown())
           return;
 
-        if ((KnownNotFromFlags & fcNan) == fcNan)
-          KnownSrc[I].knownNot(fcNan);
-        if ((KnownNotFromFlags & fcInf) == fcInf)
-          KnownSrc[I].knownNot(fcInf);
+        KnownSrc[I].knownNot(KnownNotSrc);
       }
 
       const Function *F = II->getFunction();
@@ -806,14 +813,24 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     case Intrinsic::vector_reduce_fminimumnum: {
       // reduce min/max will choose an element from one of the vector elements,
       // so we can infer and class information that is common to all elements.
-      Known = computeKnownFPClass(II->getArgOperand(0), II->getFastMathFlags(),
-                                  InterestedClasses, Q, Depth + 1);
-      // Can only propagate sign if output is never NaN.
-      if (!Known.isKnownNeverNaN())
-        Known.setSignBit(std::nullopt);
+      KnownFPClass KnownSrc =
+          computeKnownFPClass(II->getArgOperand(0), II->getFastMathFlags(),
+                              InterestedClasses, Q, Depth + 1);
+
+      const Function *F = II->getFunction();
+      DenormalMode Mode =
+          F ? F->getDenormalMode(
+                  II->getType()->getScalarType()->getFltSemantics())
+            : DenormalMode::getDynamic();
+
+      // NSZ is not applicable here.
+      KnownSrc = KnownFPClass::applyInputDenormalMode(KnownSrc, Mode);
+      Known = KnownSrc | fcNan;
+      Known.propagateNonNaN(KnownSrc);
+      Known = KnownFPClass::applyOutputDenormalMode(Known, Mode);
       break;
     }
-      // reverse preserves all characteristics of the input vec's element.
+    // reverse preserves all characteristics of the input vec's element.
     case Intrinsic::vector_reverse:
       Known = computeKnownFPClass(
           II->getArgOperand(0), DemandedElts.reverseBits(),
@@ -1659,15 +1676,6 @@ KnownFPClass llvm::computeKnownFPClass(const Value *V,
   KnownFPClass Known;
   ::computeKnownFPClass(V, Known, InterestedClasses, SQ, Depth);
   return Known;
-}
-
-KnownFPClass llvm::computeKnownFPClass(
-    const Value *V, const DataLayout &DL, FPClassTest InterestedClasses,
-    const TargetLibraryInfo *TLI, AssumptionCache *AC, const Instruction *CtxI,
-    const DominatorTree *DT, bool UseInstrInfo, unsigned Depth) {
-  return computeKnownFPClass(V, InterestedClasses,
-                             SimplifyQuery(DL, TLI, DT, AC, CtxI, UseInstrInfo),
-                             Depth);
 }
 
 KnownFPClass

@@ -39,6 +39,7 @@ namespace ento {
 
 class BasicValueFactory;
 class StoreManager;
+class ExprEngine;
 
 ///A symbol representing the value stored at a MemRegion.
 class SymbolRegionValue final : public SymbolData {
@@ -80,6 +81,8 @@ public:
 /// A symbol representing the result of an expression in the case when we do
 /// not know anything about what the expression is.
 class SymbolConjured final : public SymbolData {
+  // May be invalid when a symbol is conjured while evaluating e.g. the
+  // terminator of the block.
   ConstCFGElementRef Elem;
   QualType T;
   unsigned Count;
@@ -95,8 +98,18 @@ class SymbolConjured final : public SymbolData {
     assert(isValidTypeForSymbol(t));
   }
 
+  bool hasValidElem() const {
+    const CFGBlock *P = Elem.getParent();
+    if (P && Elem.getIndexInBlock() < P->size())
+      return true;
+    assert(Elem.getIndexInBlock() == UINT_MAX && "No other sentinel allowed!");
+    return false;
+  }
+
 public:
-  ConstCFGElementRef getCFGElementRef() const { return Elem; }
+  std::optional<ConstCFGElementRef> getCFGElementRef() const {
+    return hasValidElem() ? std::optional(Elem) : std::nullopt;
+  }
 
   // It might return null.
   const Stmt *getStmt() const;
@@ -335,14 +348,16 @@ public:
 
 /// Represents a symbolic expression involving a unary operator.
 class UnarySymExpr final : public SymExpr {
+  // Declared first so that it can use the tail padding of SymExpr.
+  LLVM_PREFERRED_TYPE(UnaryOperatorKind)
+  unsigned Op : 8;
   const SymExpr *Operand;
-  UnaryOperator::Opcode Op;
   QualType T;
 
   friend class SymExprAllocator;
   UnarySymExpr(SymbolID Sym, const SymExpr *In, UnaryOperator::Opcode Op,
                QualType T)
-      : SymExpr(ClassKind, Sym), Operand(In), Op(Op), T(T) {
+      : SymExpr(ClassKind, Sym), Op(Op), Operand(In), T(T) {
     // Note, some unary operators are modeled as a binary operator. E.g. ++x is
     // modeled as x + 1.
     assert((Op == UO_Minus || Op == UO_Not) && "non-supported unary expression");
@@ -361,7 +376,9 @@ public:
   }
 
   const SymExpr *getOperand() const { return Operand; }
-  UnaryOperator::Opcode getOpcode() const { return Op; }
+  UnaryOperator::Opcode getOpcode() const {
+    return static_cast<UnaryOperator::Opcode>(Op);
+  }
   QualType getType() const override { return T; }
 
   void dumpToStream(raw_ostream &os) const override;
@@ -375,7 +392,7 @@ public:
   }
 
   void Profile(llvm::FoldingSetNodeID &ID) override {
-    Profile(ID, Operand, Op, T);
+    Profile(ID, Operand, getOpcode(), T);
   }
 
   // Implement isa<T> support.
@@ -386,7 +403,9 @@ public:
 
 /// Represents a symbolic expression involving a binary operator
 class BinarySymExpr : public SymExpr {
-  BinaryOperator::Opcode Op;
+  // Uses the tail padding of SymExpr.
+  LLVM_PREFERRED_TYPE(BinaryOperatorKind)
+  unsigned Op : 8;
   QualType T;
 
 protected:
@@ -404,7 +423,9 @@ public:
   // generation of virtual functions.
   QualType getType() const override { return T; }
 
-  BinaryOperator::Opcode getOpcode() const { return Op; }
+  BinaryOperator::Opcode getOpcode() const {
+    return static_cast<BinaryOperator::Opcode>(Op);
+  }
 
   // Implement isa<T> support.
   static bool classof(const SymExpr *SE) { return classof(SE->getKind()); }
@@ -505,6 +526,19 @@ private:
   SymbolID nextID() { return NextSymbolID++; }
 };
 
+/// To conjure symbols, the SymbolManager needs to query the canonical
+/// identifiers of the current analysis step from the ExprEngine (which gets
+/// the visit count from the BlockCounter of the current WorkList).
+class AccessToCurrAnalysisStep {
+  const ExprEngine &EE;
+
+public:
+  AccessToCurrAnalysisStep(const ExprEngine &EE) : EE(EE) {}
+  const StackFrame *getCurrStackFrame() const;
+  ConstCFGElementRef getCFGElementRef() const;
+  unsigned getNumVisitedCurrent() const;
+};
+
 class SymbolManager {
   using DataSetTy = llvm::FoldingSet<SymExpr>;
   using SymbolDependTy =
@@ -520,10 +554,13 @@ class SymbolManager {
   BasicValueFactory &BV;
   ASTContext &Ctx;
 
+  AccessToCurrAnalysisStep CurrStep;
+
 public:
   SymbolManager(ASTContext &ctx, BasicValueFactory &bv,
-                llvm::BumpPtrAllocator &bpalloc)
-      : SymbolDependencies(16), Alloc(bpalloc), BV(bv), Ctx(ctx) {}
+                llvm::BumpPtrAllocator &bpalloc, const ExprEngine &EE)
+      : SymbolDependencies(16), Alloc(bpalloc), BV(bv), Ctx(ctx), CurrStep(EE) {
+  }
 
   static bool canSymbolicate(QualType T);
 
@@ -537,8 +574,26 @@ public:
                                       const StackFrame *SF, QualType T,
                                       unsigned VisitCount,
                                       const void *SymbolTag = nullptr) {
+    // SymbolConjured symbols are distinguished by the CFG element, stack frame
+    // and visit count which together identify the analysis step where the
+    // symbol was conjured. Traditionally these values were passed arounds as
+    // parameters of many different functions, but now `CurrStep` lets us
+    // directly access the canonically correct values.
+    // FIXME: Replace use of this method with its overload that only takes `T`
+    // and `SymbolTag` as arugments and recursively remove all parameter
+    // passing which feeds `Elem`, `SF` and `VisitCount` into this method.
+    assert(Elem == CurrStep.getCFGElementRef());
+    assert(SF == CurrStep.getCurrStackFrame());
+    assert(VisitCount == CurrStep.getNumVisitedCurrent());
 
     return acquire<SymbolConjured>(Elem, SF, T, VisitCount, SymbolTag);
+  }
+
+  const SymbolConjured *conjureSymbol(QualType T,
+                                      const void *SymbolTag = nullptr) {
+    return conjureSymbol(CurrStep.getCFGElementRef(),
+                         CurrStep.getCurrStackFrame(), T,
+                         CurrStep.getNumVisitedCurrent(), SymbolTag);
   }
 
   QualType getType(const SymExpr *SE) const {

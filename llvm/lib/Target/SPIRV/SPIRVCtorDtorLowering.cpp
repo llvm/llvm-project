@@ -188,20 +188,14 @@ bool createInitOrFiniGlobals(const SPIRVOptions &CLOpts, Module &M,
 bool createInitOrFiniKernel(const SPIRVOptions &CLOpts, Module &M,
                             StringRef GlobalName, bool IsCtor) {
   GlobalVariable *GV = M.getGlobalVariable(GlobalName);
-  if (!GV || !GV->hasInitializer())
+  if (!GV)
     return false;
 
-  if (!createInitOrFiniGlobals(CLOpts, M, GV, IsCtor))
-    return false;
-
-  if (!CLOpts.emit_init_fini_kernel)
-    return true;
-
-  Function *InitOrFiniKernel = createInitOrFiniKernelFunction(M, IsCtor);
-  if (!InitOrFiniKernel)
-    return false;
-
-  createInitOrFiniCalls(*InitOrFiniKernel, IsCtor);
+  if (GV->hasInitializer() && createInitOrFiniGlobals(CLOpts, M, GV, IsCtor) &&
+      CLOpts.emit_init_fini_kernel) {
+    if (Function *InitOrFiniKernel = createInitOrFiniKernelFunction(M, IsCtor))
+      createInitOrFiniCalls(*InitOrFiniKernel, IsCtor);
+  }
 
   GV->eraseFromParent();
   return true;

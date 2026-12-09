@@ -16,7 +16,6 @@
 #include "llvm/TableGen/Record.h"
 #include "llvm/TableGen/TableGenBackend.h"
 #include <cctype>
-#include <cstring>
 #include <map>
 
 using namespace llvm;

@@ -32,9 +32,9 @@ struct Empty only_empty(int count, ...) {
 
 // LLVM-LABEL: define dso_local void @only_empty(i32 noundef %{{.*}}, ...)
 // LLVM-NOT:     va_arg
-// LLVM-NOT:     getelementptr inbounds nuw %struct.__va_list_tag
+// LLVM-NOT:     load
 // LLVMCIR:      store %struct.Empty poison, ptr %{{.+}}, align 1
-// LLVMCIR-NOT:  getelementptr inbounds nuw %struct.__va_list_tag
+// LLVMCIR-NOT:  load
 // The variable is initialized from that value with a copy of no bytes.  OGCG
 // emits nothing at all.
 // LLVMCIR:      call void @llvm.memcpy.p0.p0.i64(ptr align 1 %{{.+}}, ptr align 1 %{{.+}}, i64 0, i1 false)
@@ -61,7 +61,7 @@ int empty_then_int(int count, ...) {
 // CIR:         cir.va_end
 
 // LLVM-LABEL: define dso_local i32 @empty_then_int(i32 noundef %{{.*}}, ...)
-// LLVM:         %[[GP_OFFSET_P:.+]] = getelementptr inbounds nuw %struct.__va_list_tag, ptr %{{.*}}, i32 0, i32 0
+// LLVM:         %[[GP_OFFSET_P:.+]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // LLVM:         %[[GP_OFFSET:.+]] = load i32, ptr %[[GP_OFFSET_P]]
 // LLVM:         icmp ule i32 %[[GP_OFFSET]], 40
 // LLVM-NOT:     %struct.__va_list_tag, ptr %{{.*}}, i32 0, i32 0

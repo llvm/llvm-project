@@ -95,8 +95,13 @@ mlir_tablegen(NVVMOpsAttributes.cpp.inc -gen-attrdef-defs -attrdefs-dialect=nvvm
 add_mlir_dialect_tablegen_target(MLIRNVVMConversionsIncGen)
 
 set(LLVM_TARGET_DEFINITIONS ROCDLOps.td)
-mlir_tablegen(ROCDLOps.h.inc -gen-op-decls -op-shard-count=8)
-mlir_tablegen(ROCDLOps.cpp.inc -gen-op-defs -op-shard-count=8)
+foreach(partition Buffer Convert Deprecated Dot Index LDSDMA Lane Math Memory
+                  Mfma Sched Sync Wmma)
+  mlir_tablegen(ROCDL${partition}Ops.h.inc -gen-op-decls
+                -op-partition=${partition})
+  mlir_tablegen(ROCDL${partition}Ops.cpp.inc -gen-op-defs
+                -op-partition=${partition})
+endforeach()
 mlir_tablegen(ROCDLOpsTypes.h.inc -gen-typedef-decls -typedefs-dialect=rocdl)
 mlir_tablegen(ROCDLOpsTypes.cpp.inc -gen-typedef-defs -typedefs-dialect=rocdl)
 mlir_tablegen(ROCDLOpsDialect.h.inc -gen-dialect-decls -dialect=rocdl)

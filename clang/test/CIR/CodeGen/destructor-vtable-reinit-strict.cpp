@@ -39,7 +39,7 @@ Derived::~Derived() { some_function(); }
 
 // LLVM-LABEL: define{{.*}} void @_ZN7DerivedD2Ev(
 // LLVM:        %[[LAUNDERED:.*]] = {{.*}}call ptr @llvm.launder.invariant.group.p0(ptr {{.*}})
-// LLVMCIR-NEXT:store ptr getelementptr inbounds nuw (i8, ptr @_ZTV7Derived, i64 16), ptr %[[LAUNDERED]]
+// LLVMCIR-NEXT:store ptr getelementptr inbounds nuw inrange(-16, 16) (i8, ptr @_ZTV7Derived, i64 16), ptr %[[LAUNDERED]]
 // OGCG-NEXT:   store ptr getelementptr inbounds nuw inrange(-16, 16) (i8, ptr @_ZTV7Derived, i64 16), ptr %[[LAUNDERED]]
 // LLVM:        call void @_Z13some_functionv()
 // LLVM:        call void @_ZN4BaseD2Ev(ptr {{.*}}%[[LAUNDERED]])

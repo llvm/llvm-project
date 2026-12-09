@@ -102,7 +102,7 @@ inline bool CC_XPLINK64_Shadow_Reg(unsigned &ValNo, MVT &ValVT, MVT &LocVT,
   if (LocVT == MVT::f32 || LocVT == MVT::f64) {
     State.AllocateReg(SystemZ::XPLINK64ArgGPRs);
   }
-  if (LocVT == MVT::f128 || LocVT.is128BitVector()) {
+  if (LocVT == MVT::f128 || LocVT.is128BitVector() || LocVT == MVT::i128) {
     // Shadow next two GPRs, if available.
     State.AllocateReg(SystemZ::XPLINK64ArgGPRs);
     State.AllocateReg(SystemZ::XPLINK64ArgGPRs);
@@ -140,9 +140,9 @@ inline bool CC_XPLINK64_Allocate128BitVararg(unsigned &ValNo, MVT &ValVT,
   // Either way, we allocate on the stack.
   if (AllocGPR3) {
     // For f128 and vector var arg case, set the bitcast flag to bitcast to
-    // i128.
+    // i128. An i128 argument needs no conversion.
     LocVT = MVT::i128;
-    LocInfo = CCValAssign::BCvt;
+    LocInfo = ValVT == MVT::i128 ? CCValAssign::Full : CCValAssign::BCvt;
     auto Offset = State.AllocateStack(16, Align(8));
     if (AllocGPR2)
       State.addLoc(
