@@ -8,35 +8,71 @@
 define void @large_frame() "interrupt"="machine" nounwind {
 ; RV32-LABEL: large_frame:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    sw a0, 0(sp) # 4-byte Folded Spill
-; RV32-NEXT:    lui a0, 5
-; RV32-NEXT:    addi a0, a0, -464
-; RV32-NEXT:    sub sp, sp, a0
-; RV32-NEXT:    lw a0, 0(sp) # 4-byte Folded Reload
-; RV32-NEXT:    sb zero, 16(sp)
-; RV32-NEXT:    sw a0, 0(sp) # 4-byte Folded Spill
-; RV32-NEXT:    lui a0, 5
-; RV32-NEXT:    addi a0, a0, -464
-; RV32-NEXT:    add sp, sp, a0
-; RV32-NEXT:    lw a0, 0(sp) # 4-byte Folded Reload
+; RV32-NEXT:    addi sp, sp, -2032
+; RV32-NEXT:    sw t0, 2028(sp) # 4-byte Folded Spill
+; RV32-NEXT:    lui t0, 4
+; RV32-NEXT:    addi t0, t0, 1600
+; RV32-NEXT:    sub sp, sp, t0
+; RV32-NEXT:    sb zero, 12(sp)
+; RV32-NEXT:    lui t0, 4
+; RV32-NEXT:    addi t0, t0, 1600
+; RV32-NEXT:    add sp, sp, t0
+; RV32-NEXT:    lw t0, 2028(sp) # 4-byte Folded Reload
+; RV32-NEXT:    addi sp, sp, 2032
 ; RV32-NEXT:    mret
 ;
 ; RV64-LABEL: large_frame:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    sd a0, 0(sp) # 8-byte Folded Spill
-; RV64-NEXT:    lui a0, 5
-; RV64-NEXT:    addi a0, a0, -464
-; RV64-NEXT:    sub sp, sp, a0
-; RV64-NEXT:    ld a0, 0(sp) # 8-byte Folded Reload
-; RV64-NEXT:    sb zero, 16(sp)
-; RV64-NEXT:    sd a0, 0(sp) # 8-byte Folded Spill
-; RV64-NEXT:    lui a0, 5
-; RV64-NEXT:    addi a0, a0, -464
-; RV64-NEXT:    add sp, sp, a0
-; RV64-NEXT:    ld a0, 0(sp) # 8-byte Folded Reload
+; RV64-NEXT:    addi sp, sp, -2032
+; RV64-NEXT:    sd t0, 2024(sp) # 8-byte Folded Spill
+; RV64-NEXT:    lui t0, 4
+; RV64-NEXT:    addi t0, t0, 1600
+; RV64-NEXT:    sub sp, sp, t0
+; RV64-NEXT:    sb zero, 8(sp)
+; RV64-NEXT:    lui t0, 4
+; RV64-NEXT:    addi t0, t0, 1600
+; RV64-NEXT:    add sp, sp, t0
+; RV64-NEXT:    ld t0, 2024(sp) # 8-byte Folded Reload
+; RV64-NEXT:    addi sp, sp, 2032
 ; RV64-NEXT:    mret
   %buf = alloca [20000 x i8], align 1
   store volatile i8 0, ptr %buf
+  ret void
+}
+
+; Check t0 is saved when there is a scalable object (#245883).
+define void @scalable_object() "interrupt"="machine" "target-features"="+v" nounwind {
+; RV32-LABEL: scalable_object:
+; RV32:       # %bb.0:
+; RV32-NEXT:    addi sp, sp, -32
+; RV32-NEXT:    sw t0, 28(sp) # 4-byte Folded Spill
+; RV32-NEXT:    csrr t0, vlenb
+; RV32-NEXT:    slli t0, t0, 1
+; RV32-NEXT:    sub sp, sp, t0
+; RV32-NEXT:    sw zero, 16(sp)
+; RV32-NEXT:    csrr t0, vlenb
+; RV32-NEXT:    slli t0, t0, 1
+; RV32-NEXT:    add sp, sp, t0
+; RV32-NEXT:    lw t0, 28(sp) # 4-byte Folded Reload
+; RV32-NEXT:    addi sp, sp, 32
+; RV32-NEXT:    mret
+;
+; RV64-LABEL: scalable_object:
+; RV64:       # %bb.0:
+; RV64-NEXT:    addi sp, sp, -32
+; RV64-NEXT:    sd t0, 24(sp) # 8-byte Folded Spill
+; RV64-NEXT:    csrr t0, vlenb
+; RV64-NEXT:    slli t0, t0, 1
+; RV64-NEXT:    sub sp, sp, t0
+; RV64-NEXT:    sw zero, 16(sp)
+; RV64-NEXT:    csrr t0, vlenb
+; RV64-NEXT:    slli t0, t0, 1
+; RV64-NEXT:    add sp, sp, t0
+; RV64-NEXT:    ld t0, 24(sp) # 8-byte Folded Reload
+; RV64-NEXT:    addi sp, sp, 32
+; RV64-NEXT:    mret
+  %a = alloca <vscale x 4 x i32>, align 16
+  store volatile i32 0, ptr %a
   ret void
 }
 
@@ -44,46 +80,36 @@ define void @large_frame() "interrupt"="machine" nounwind {
 define void @vector_callee_save() "interrupt"="machine" "target-features"="+v" nounwind {
 ; RV32-LABEL: vector_callee_save:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    addi sp, sp, -16
-; RV32-NEXT:    sw a0, 4(sp) # 4-byte Folded Spill
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    sub sp, sp, a0
-; RV32-NEXT:    lw a0, 4(sp) # 4-byte Folded Reload
-; RV32-NEXT:    sw a0, 4(sp) # 4-byte Folded Spill
-; RV32-NEXT:    addi a0, sp, 16
-; RV32-NEXT:    vs1r.v v8, (a0) # vscale x 8-byte Folded Spill
-; RV32-NEXT:    lw a0, 4(sp) # 4-byte Folded Reload
+; RV32-NEXT:    addi sp, sp, -32
+; RV32-NEXT:    sw t0, 28(sp) # 4-byte Folded Spill
+; RV32-NEXT:    csrr t0, vlenb
+; RV32-NEXT:    sub sp, sp, t0
+; RV32-NEXT:    addi t0, sp, 16
+; RV32-NEXT:    vs1r.v v8, (t0) # vscale x 8-byte Folded Spill
 ; RV32-NEXT:    #APP
 ; RV32-NEXT:    #NO_APP
-; RV32-NEXT:    sw a0, 4(sp) # 4-byte Folded Spill
-; RV32-NEXT:    addi a0, sp, 16
-; RV32-NEXT:    vl1r.v v8, (a0) # vscale x 8-byte Folded Reload
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    add sp, sp, a0
-; RV32-NEXT:    lw a0, 4(sp) # 4-byte Folded Reload
-; RV32-NEXT:    addi sp, sp, 16
+; RV32-NEXT:    vl1r.v v8, (t0) # vscale x 8-byte Folded Reload
+; RV32-NEXT:    csrr t0, vlenb
+; RV32-NEXT:    add sp, sp, t0
+; RV32-NEXT:    lw t0, 28(sp) # 4-byte Folded Reload
+; RV32-NEXT:    addi sp, sp, 32
 ; RV32-NEXT:    mret
 ;
 ; RV64-LABEL: vector_callee_save:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    addi sp, sp, -16
-; RV64-NEXT:    sd a0, 8(sp) # 8-byte Folded Spill
-; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    sub sp, sp, a0
-; RV64-NEXT:    ld a0, 8(sp) # 8-byte Folded Reload
-; RV64-NEXT:    sd a0, 8(sp) # 8-byte Folded Spill
-; RV64-NEXT:    addi a0, sp, 16
-; RV64-NEXT:    vs1r.v v8, (a0) # vscale x 8-byte Folded Spill
-; RV64-NEXT:    ld a0, 8(sp) # 8-byte Folded Reload
+; RV64-NEXT:    addi sp, sp, -48
+; RV64-NEXT:    sd t0, 40(sp) # 8-byte Folded Spill
+; RV64-NEXT:    csrr t0, vlenb
+; RV64-NEXT:    sub sp, sp, t0
+; RV64-NEXT:    addi t0, sp, 32
+; RV64-NEXT:    vs1r.v v8, (t0) # vscale x 8-byte Folded Spill
 ; RV64-NEXT:    #APP
 ; RV64-NEXT:    #NO_APP
-; RV64-NEXT:    sd a0, 8(sp) # 8-byte Folded Spill
-; RV64-NEXT:    addi a0, sp, 16
-; RV64-NEXT:    vl1r.v v8, (a0) # vscale x 8-byte Folded Reload
-; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    add sp, sp, a0
-; RV64-NEXT:    ld a0, 8(sp) # 8-byte Folded Reload
-; RV64-NEXT:    addi sp, sp, 16
+; RV64-NEXT:    vl1r.v v8, (t0) # vscale x 8-byte Folded Reload
+; RV64-NEXT:    csrr t0, vlenb
+; RV64-NEXT:    add sp, sp, t0
+; RV64-NEXT:    ld t0, 40(sp) # 8-byte Folded Reload
+; RV64-NEXT:    addi sp, sp, 48
 ; RV64-NEXT:    mret
   call void asm sideeffect "", "~{v8}"()
   ret void
@@ -149,34 +175,34 @@ define void @large_frame_reserved_gpr() "interrupt"="machine" "frame-pointer"="a
 ; RV32-LABEL: large_frame_reserved_gpr:
 ; RV32:       # %bb.0:
 ; RV32-NEXT:    addi sp, sp, -2032
-; RV32-NEXT:    sw s0, 2028(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw t0, 2028(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw s0, 2024(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    addi s0, sp, 2032
-; RV32-NEXT:    sw a0, 0(sp) # 4-byte Folded Spill
-; RV32-NEXT:    lui a0, 4
-; RV32-NEXT:    addi a0, a0, 1680
-; RV32-NEXT:    sub sp, sp, a0
-; RV32-NEXT:    lw a0, 0(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lui t0, 4
+; RV32-NEXT:    addi t0, t0, 1680
+; RV32-NEXT:    sub sp, sp, t0
 ; RV32-NEXT:    andi sp, sp, -64
 ; RV32-NEXT:    sb zero, 64(sp)
 ; RV32-NEXT:    addi sp, s0, -2032
-; RV32-NEXT:    lw s0, 2028(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw t0, 2028(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw s0, 2024(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    addi sp, sp, 2032
 ; RV32-NEXT:    mret
 ;
 ; RV64-LABEL: large_frame_reserved_gpr:
 ; RV64:       # %bb.0:
 ; RV64-NEXT:    addi sp, sp, -2032
-; RV64-NEXT:    sd s0, 2024(sp) # 8-byte Folded Spill
+; RV64-NEXT:    sd t0, 2024(sp) # 8-byte Folded Spill
+; RV64-NEXT:    sd s0, 2016(sp) # 8-byte Folded Spill
 ; RV64-NEXT:    addi s0, sp, 2032
-; RV64-NEXT:    sd a0, 0(sp) # 8-byte Folded Spill
-; RV64-NEXT:    lui a0, 4
-; RV64-NEXT:    addi a0, a0, 1680
-; RV64-NEXT:    sub sp, sp, a0
-; RV64-NEXT:    ld a0, 0(sp) # 8-byte Folded Reload
+; RV64-NEXT:    lui t0, 4
+; RV64-NEXT:    addi t0, t0, 1680
+; RV64-NEXT:    sub sp, sp, t0
 ; RV64-NEXT:    andi sp, sp, -64
 ; RV64-NEXT:    sb zero, 64(sp)
 ; RV64-NEXT:    addi sp, s0, -2032
-; RV64-NEXT:    ld s0, 2024(sp) # 8-byte Folded Reload
+; RV64-NEXT:    ld t0, 2024(sp) # 8-byte Folded Reload
+; RV64-NEXT:    ld s0, 2016(sp) # 8-byte Folded Reload
 ; RV64-NEXT:    addi sp, sp, 2032
 ; RV64-NEXT:    mret
   %buf = alloca [20000 x i8], align 64
