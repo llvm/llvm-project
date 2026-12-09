@@ -43,6 +43,32 @@ void parallel_in_cleanup() {
 // LLVM-NEXT:      catch ptr null
 // LLVM:         call void @__clang_call_terminate(
 
+// Cleanups inside the region omit EH cleanups and unwind straight to terminate.
+void parallel_local() {
+#pragma omp parallel
+  {
+    S s;
+    g();
+  }
+}
+
+// CIR-LABEL: cir.func{{.*}} @_Z14parallel_localv()
+// CIR:         omp.parallel {
+// CIR:           cir.try {
+// CIR:             cir.call @_ZN1SC1Ev
+// CIR:             cir.cleanup.scope {
+// CIR:               cir.call @_Z1gv()
+// CIR:             } cleanup normal {
+// CIR:               cir.call @_ZN1SD1Ev
+// CIR:           } catch all (%[[TOK:.*]]: !cir.eh_token
+// CIR:             cir.eh.terminate %[[TOK]] : !cir.eh_token
+
+// Only the normal path destroys s.
+// LLVM-LABEL: define internal void @_Z14parallel_localv{{.*}}(ptr
+// LLVM:         call void @_ZN1SD1Ev(
+// LLVM-NOT:     @_ZN1SD1Ev
+// LLVM:       {{^}}}
+
 void critical_region() {
 #pragma omp critical
   g();

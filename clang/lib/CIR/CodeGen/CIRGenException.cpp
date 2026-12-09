@@ -225,6 +225,7 @@ mlir::LogicalResult CIRGenFunction::emitTerminateScope(
       builder, loc,
       /*tryBuilder=*/
       [&](mlir::OpBuilder &, mlir::Location loc) {
+        EHScopeStack::TerminateScope terminateScope(ehStack);
         RunCleanupsScope bodyCleanups(*this);
         res = emitBody();
         bodyCleanups.forceCleanup();
