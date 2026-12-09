@@ -2013,6 +2013,31 @@ bool RISCVInstructionSelector::isWorthFoldingAdd(Register AddResult) const {
 
 bool RISCVInstructionSelector::selectCopy(MachineInstr &MI) const {
   Register DstReg = MI.getOperand(0).getReg();
+  Register SrcReg = MI.getOperand(1).getReg();
+
+  // A scalar copy between the GPR and FPR banks is a real move. Emit the FMV
+  // instruction instead of leaving a cross-bank COPY for copyPhysReg.
+  bool ToFPR = isRegInFprb(DstReg);
+  if ((isRegInGprb(DstReg) && isRegInFprb(SrcReg)) ||
+      (ToFPR && isRegInGprb(SrcReg))) {
+    Register VReg = DstReg.isVirtual() ? DstReg : SrcReg;
+    unsigned Size = MRI->getType(VReg).getSizeInBits();
+    unsigned Opcode = 0;
+    if (Size == 16)
+      Opcode = ToFPR ? RISCV::FMV_H_X : RISCV::FMV_X_H;
+    else if (Size == 32)
+      Opcode = ToFPR ? RISCV::FMV_W_X : RISCV::FMV_X_W;
+    else if (Size == 64 && Subtarget->is64Bit())
+      Opcode = ToFPR ? RISCV::FMV_D_X : RISCV::FMV_X_D;
+    if (Opcode) {
+      MachineInstr *FMV = BuildMI(*MI.getParent(), MI, MI.getDebugLoc(),
+                                  TII.get(Opcode), DstReg)
+                              .addReg(SrcReg);
+      constrainSelectedInstRegOperands(*FMV, TII, TRI, RBI);
+      MI.eraseFromParent();
+      return true;
+    }
+  }
 
   if (DstReg.isPhysical())
     return true;

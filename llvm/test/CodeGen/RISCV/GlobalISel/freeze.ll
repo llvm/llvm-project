@@ -25,7 +25,9 @@ define i5 @freeze_int2(i5 %x) {
 define float @freeze_float(float %x) {
 ; CHECK-LABEL: freeze_float:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    fadd.s fa0, fa0, fa0
+; CHECK-NEXT:    fmv.x.w a0, fa0
+; CHECK-NEXT:    fmv.w.x fa5, a0
+; CHECK-NEXT:    fadd.s fa0, fa5, fa5
 ; CHECK-NEXT:    ret
   %y1 = freeze float %x
   %t1 = fadd float %y1, %y1
@@ -48,7 +50,9 @@ define double @freeze_double(double %x) nounwind {
 ;
 ; RV64-LABEL: freeze_double:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    fadd.d fa0, fa0, fa0
+; RV64-NEXT:    fmv.x.d a0, fa0
+; RV64-NEXT:    fmv.d.x fa5, a0
+; RV64-NEXT:    fadd.d fa0, fa5, fa5
 ; RV64-NEXT:    ret
   %y1 = freeze double %x
   %t1 = fadd double %y1, %y1

@@ -593,50 +593,36 @@ void RISCVInstrInfo::copyPhysReg(MachineBasicBlock &MBB,
     return;
   }
 
-  if (RISCV::FPR16RegClass.contains(DstReg) &&
-      RISCV::GPRRegClass.contains(SrcReg)) {
-    assert(STI.hasHalfFPLoadStoreMove() && "Unexpected extensions");
-    BuildMI(MBB, MBBI, DL, get(RISCV::FMV_H_X), DstReg)
-        .addReg(SrcReg, KillFlag);
-    return;
-  }
+  if (!STI.is64Bit()) {
+    if (RISCV::FPR32RegClass.contains(DstReg) &&
+        RISCV::GPRRegClass.contains(SrcReg)) {
+      BuildMI(MBB, MBBI, DL, get(RISCV::FMV_W_X), DstReg)
+          .addReg(SrcReg, KillFlag);
+      return;
+    }
 
-  if (RISCV::GPRRegClass.contains(DstReg) &&
-      RISCV::FPR16RegClass.contains(SrcReg)) {
-    assert(STI.hasHalfFPLoadStoreMove() && "Unexpected extensions");
-    BuildMI(MBB, MBBI, DL, get(RISCV::FMV_X_H), DstReg)
-        .addReg(SrcReg, KillFlag);
-    return;
-  }
+    if (RISCV::GPRRegClass.contains(DstReg) &&
+        RISCV::FPR32RegClass.contains(SrcReg)) {
+      BuildMI(MBB, MBBI, DL, get(RISCV::FMV_X_W), DstReg)
+          .addReg(SrcReg, KillFlag);
+      return;
+    }
+  } else {
+    if (RISCV::FPR64RegClass.contains(DstReg) &&
+        RISCV::GPRRegClass.contains(SrcReg)) {
+      assert(STI.getXLen() == 64 && "Unexpected GPR size");
+      BuildMI(MBB, MBBI, DL, get(RISCV::FMV_D_X), DstReg)
+          .addReg(SrcReg, KillFlag);
+      return;
+    }
 
-  if (RISCV::FPR32RegClass.contains(DstReg) &&
-      RISCV::GPRRegClass.contains(SrcReg)) {
-    BuildMI(MBB, MBBI, DL, get(RISCV::FMV_W_X), DstReg)
-        .addReg(SrcReg, KillFlag);
-    return;
-  }
-
-  if (RISCV::GPRRegClass.contains(DstReg) &&
-      RISCV::FPR32RegClass.contains(SrcReg)) {
-    BuildMI(MBB, MBBI, DL, get(RISCV::FMV_X_W), DstReg)
-        .addReg(SrcReg, KillFlag);
-    return;
-  }
-
-  if (RISCV::FPR64RegClass.contains(DstReg) &&
-      RISCV::GPRRegClass.contains(SrcReg)) {
-    assert(STI.getXLen() == 64 && "Unexpected GPR size");
-    BuildMI(MBB, MBBI, DL, get(RISCV::FMV_D_X), DstReg)
-        .addReg(SrcReg, KillFlag);
-    return;
-  }
-
-  if (RISCV::GPRRegClass.contains(DstReg) &&
-      RISCV::FPR64RegClass.contains(SrcReg)) {
-    assert(STI.getXLen() == 64 && "Unexpected GPR size");
-    BuildMI(MBB, MBBI, DL, get(RISCV::FMV_X_D), DstReg)
-        .addReg(SrcReg, KillFlag);
-    return;
+    if (RISCV::GPRRegClass.contains(DstReg) &&
+        RISCV::FPR64RegClass.contains(SrcReg)) {
+      assert(STI.getXLen() == 64 && "Unexpected GPR size");
+      BuildMI(MBB, MBBI, DL, get(RISCV::FMV_X_D), DstReg)
+          .addReg(SrcReg, KillFlag);
+      return;
+    }
   }
 
   // VR->VR copies.
