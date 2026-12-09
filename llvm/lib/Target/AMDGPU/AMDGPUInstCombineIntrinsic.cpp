@@ -779,7 +779,8 @@ static std::optional<uint64_t> evalLaneExpr(Value *V, unsigned Lane,
 }
 
 /// Build the per-lane shuffle map by evaluating Index for every lane in the
-/// wave. Returns false if any lane index is non-constant or out of range.
+/// wave. Returns false if any lane index is non-constant. Out-of-range indices
+/// wrap around the wave, as defined for llvm.amdgcn.wave.shuffle.
 static bool tryBuildShuffleMap(Value *Index, const GCNSubtarget &ST,
                                SmallVectorImpl<uint8_t> &Ids,
                                const DataLayout &DL) {
@@ -787,9 +788,9 @@ static bool tryBuildShuffleMap(Value *Index, const GCNSubtarget &ST,
   Ids.resize(WaveSize);
   for (unsigned Lane : seq(WaveSize)) {
     std::optional<uint64_t> Val = evalLaneExpr(Index, Lane, ST, DL);
-    if (!Val || *Val >= WaveSize)
+    if (!Val)
       return false;
-    Ids[Lane] = static_cast<uint8_t>(*Val);
+    Ids[Lane] = static_cast<uint8_t>(*Val & (WaveSize - 1));
   }
   return true;
 }
