@@ -2946,8 +2946,9 @@ generateVisitorsDiagnostics(PathSensitiveBugReport *R,
       llvm::FoldingSetNodeID ID;
       Visitor->Profile(ID);
       if (VisitorProfiles.insert({ID.Intern(ProfileAllocator), StartNode})
-              .second)
+              .second) {
         visitors.push_back(std::move(Visitor));
+      }
     }
 
     R->clearVisitors();
