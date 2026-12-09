@@ -1101,7 +1101,7 @@ AArch64ExpandPseudoImpl::expandConditionalPseudo(
   MachineInstr &PrevMI = *std::prev(MBBI);
   MachineBasicBlock *CondBB = MBB.splitAt(PrevMI, /*UpdateLiveIns*/ true);
   MachineBasicBlock *EndBB =
-      std::next(MBBI) == CondBB->end()
+      next_nodbg(MBBI, CondBB->end()) == CondBB->end()
           ? *CondBB->successors().begin()
           : CondBB->splitAt(*MBBI, /*UpdateLiveIns*/ true);
 
@@ -1192,7 +1192,7 @@ AArch64ExpandPseudoImpl::expandCondSMToggle(MachineBasicBlock &MBB,
   // seems unnecessary to restore pstate.sm when that happens. Note that it is
   // not just an optimisation, the code below expects a successor instruction/block
   // in order to split the block at MBBI.
-  if (std::next(MBBI) == MBB.end() &&
+  if (next_nodbg(MBBI, MBB.end()) == MBB.end() &&
       MI.getParent()->successors().begin() ==
           MI.getParent()->successors().end()) {
     MI.eraseFromParent();

@@ -1,0 +1,27 @@
+# RUN: llc -mtriple=aarch64 -mattr=+sme -run-pass=aarch64-expand-pseudo -o %t.no-debug %s
+# RUN: llc -mtriple=aarch64 -mattr=+sme -run-pass=mir-debugify,aarch64-expand-pseudo,mir-strip-debug -o %t.debug %s
+# RUN: diff %t.no-debug %t.debug
+
+# Debug instructions after a conditional SME pseudo must not affect the CFG.
+
+---
+name:            cond_smstart_last_in_block
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    successors: %bb.1
+    liveins: $x8, $w0
+    MSRpstatePseudo 1, 1, 1, $x8, csr_aarch64_smstartstop, implicit-def dead $vg, implicit-def dead $fpmr, implicit $vg
+
+  bb.1:
+    liveins: $w0
+    RET_ReallyLR implicit $w0
+...
+---
+name:            cond_smstart_before_unreachable
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $x8, $w0
+    MSRpstatePseudo 1, 1, 1, $x8, csr_aarch64_smstartstop, implicit-def dead $vg, implicit-def dead $fpmr, implicit $vg
+...
