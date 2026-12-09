@@ -1764,6 +1764,7 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::GlobalTLSAddress, PtrVT, Custom);
   setOperationAction(ISD::ConstantPool, PtrVT, Custom);
   setOperationAction(ISD::BlockAddress, PtrVT, Custom);
+  setOperationAction(ISD::JumpTable, PtrVT, Custom);
 
   // Sparc doesn't have sext_inreg, replace them with shl/sra
   setOperationAction(ISD::SIGN_EXTEND_INREG, MVT::i16, Expand);
@@ -1822,7 +1823,6 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
 
   // Sparc doesn't have BRCOND either, it has BR_CC.
   setOperationAction(ISD::BRCOND, MVT::Other, Expand);
-  setOperationAction(ISD::BRIND, MVT::Other, Expand);
   setOperationAction(ISD::BR_JT, MVT::Other, Expand);
   setOperationAction(ISD::BR_CC, MVT::i32, Custom);
   setOperationAction(ISD::BR_CC, MVT::f32, Custom);
@@ -1945,7 +1945,8 @@ SparcTargetLowering::SparcTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::MULHS,     MVT::i32, Expand);
   setOperationAction(ISD::MUL,       MVT::i32, Expand);
 
-  if (Subtarget->useSoftMulDiv()) {
+  // V7 has no multiply and divide instructions.
+  if (Subtarget->useSoftMulDiv() || !Subtarget->isV8()) {
     // .umul works for both signed and unsigned
     setOperationAction(ISD::SMUL_LOHI, MVT::i32, Expand);
     setOperationAction(ISD::UMUL_LOHI, MVT::i32, Expand);
@@ -2217,6 +2218,9 @@ SDValue SparcTargetLowering::withTargetFlags(SDValue Op, unsigned TF,
                                      Op.getValueType(),
                                      0,
                                      TF);
+
+  if (const JumpTableSDNode *JT = dyn_cast<JumpTableSDNode>(Op))
+    return DAG.getTargetJumpTable(JT->getIndex(), Op.getValueType(), TF);
 
   if (const ExternalSymbolSDNode *ES = dyn_cast<ExternalSymbolSDNode>(Op))
     return DAG.getTargetExternalSymbol(ES->getSymbol(),
@@ -3766,6 +3770,8 @@ LowerOperation(SDValue Op, SelectionDAG &DAG) const {
   case ISD::GlobalTLSAddress:   return LowerGlobalTLSAddress(Op, DAG);
   case ISD::GlobalAddress:      return LowerGlobalAddress(Op, DAG);
   case ISD::BlockAddress:       return LowerBlockAddress(Op, DAG);
+  case ISD::JumpTable:
+    return makeAddress(Op, DAG);
   case ISD::ConstantPool:       return LowerConstantPool(Op, DAG);
   case ISD::FP_TO_SINT:
   case ISD::STRICT_FP_TO_SINT:
@@ -4204,6 +4210,12 @@ SparcTargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
     return std::make_pair(0U, nullptr);
 
   if (Constraint.size() == 1) {
+    // With soft-float there are no floating-point registers, as in GCC.
+    // This will generate an error message.
+    if ((Constraint[0] == 'f' || Constraint[0] == 'e') &&
+        Subtarget->useSoftFloat())
+      return std::make_pair(0U, nullptr);
+
     switch (Constraint[0]) {
     case 'r':
       if (VT == MVT::v2i32)

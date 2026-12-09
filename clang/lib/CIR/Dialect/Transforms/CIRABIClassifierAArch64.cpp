@@ -96,6 +96,12 @@ public:
     case llvm::abi::AArch64ABIKind::AAPCSSoft:
       break;
     }
+    auto vecTy = mlir::dyn_cast<cir::VectorType>(vaArg.getType());
+    if (vecTy && vecTy.isScalable()) {
+      vaArg->emitOpError()
+          << "passing SVE types to variadic functions is not supported";
+      return mlir::failure();
+    }
     return classifyVarArgType(vaArg.getType(), *targetInfo,
                               [&]() { return vaArg->emitOpError(); });
   }
@@ -106,6 +112,8 @@ protected:
   const llvm::abi::TargetInfo &getTargetInfo(cir::FuncOp) override {
     return *targetInfo;
   }
+
+  bool targetSupportsScalableVectors() const override { return true; }
 
 private:
   llvm::abi::AArch64ABIKind abiKind;
