@@ -98,7 +98,7 @@ DEFAULT_PLUGINS = [
     "SymbolFileCTF",
     "SymbolFileDWARF",
     "SymbolFileJSON",
-    "SymbolFilePDB",
+    "SymbolFileNativePDB",
     "SymbolFileSymtab",
     "SymbolLocatorDebuginfod",
     "SymbolLocatorDefault",

@@ -13,6 +13,7 @@
 #include "Mips16FrameLowering.h"
 #include "Mips16InstrInfo.h"
 #include "MipsInstrInfo.h"
+#include "MipsMachineFunction.h"
 #include "MipsRegisterInfo.h"
 #include "MipsSubtarget.h"
 #include "llvm/ADT/BitVector.h"
@@ -63,6 +64,23 @@ void Mips16FrameLowering::emitPrologue(MachineFunction &MF,
       CFIBuilder.buildOffset(I.getReg(), MFI.getObjectOffset(I.getFrameIdx()));
   }
 
+  MipsFunctionInfo *MipsFI = MF.getInfo<MipsFunctionInfo>();
+  if (MipsFI->callsEhReturn()) {
+    // Spill the eh data registers and emit .cfi_offset directives for them,
+    // so the unwinder can pass the exception data to the landing pad.
+    MipsABIInfo ABI = STI.getABI();
+    for (int I = 0; I < 4; ++I) {
+      Register Reg = ABI.GetEhDataReg(I);
+      if (!MBB.isLiveIn(Reg))
+        MBB.addLiveIn(Reg);
+      TII.storeRegToStackSlot(MBB, MBBI, Reg, false, MipsFI->getEhDataRegFI(I),
+                              &Mips::CPU16RegsRegClass, Register());
+    }
+    for (int I = 0; I < 4; ++I)
+      CFIBuilder.buildOffset(ABI.GetEhDataReg(I),
+                             MFI.getObjectOffset(MipsFI->getEhDataRegFI(I)));
+  }
+
   if (hasFP(MF))
     BuildMI(MBB, MBBI, dl, TII.get(Mips::MoveR3216), Mips::R16)
         .addReg(Mips::SP)
@@ -84,6 +102,16 @@ void Mips16FrameLowering::emitEpilogue(MachineFunction &MF,
   if (hasFP(MF))
     BuildMI(MBB, MBBI, dl, TII.get(Mips::Move32R16), Mips::SP)
         .addReg(Mips::R16);
+
+  MipsFunctionInfo *MipsFI = MF.getInfo<MipsFunctionInfo>();
+  if (MipsFI->callsEhReturn()) {
+    // Restore the eh data registers.
+    MipsABIInfo ABI = STI.getABI();
+    for (int I = 0; I < 4; ++I)
+      TII.loadRegFromStackSlot(MBB, MBBI, ABI.GetEhDataReg(I),
+                               MipsFI->getEhDataRegFI(I),
+                               &Mips::CPU16RegsRegClass, Register());
+  }
 
   // Adjust stack.
   // assumes stacksize multiple of 8
@@ -150,6 +178,14 @@ void Mips16FrameLowering::determineCalleeSaves(MachineFunction &MF,
     SavedRegs.set(Mips::R18);
   if (hasFP(MF))
     SavedRegs.set(Mips::R16);
+}
+
+void Mips16FrameLowering::processFunctionBeforeFrameFinalized(
+    MachineFunction &MF, RegScavenger *RS) const {
+  // Create spill slots for eh data registers if function calls eh_return.
+  MipsFunctionInfo *MipsFI = MF.getInfo<MipsFunctionInfo>();
+  if (MipsFI->callsEhReturn())
+    MipsFI->createEhDataRegsFI(MF);
 }
 
 const MipsFrameLowering *

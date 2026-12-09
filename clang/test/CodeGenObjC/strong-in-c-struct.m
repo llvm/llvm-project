@@ -221,9 +221,9 @@ void test_copy_assignment_StrongOuter(StrongOuter *d, StrongOuter *s) {
 }
 
 // CHECK: define{{.*}} void @test_move_constructor_StrongOuter()
-// CHECK: %[[T1:.*]] = getelementptr inbounds nuw %[[STRUCT_BLOCK_BYREF_T]], ptr %{{.*}}, i32 0, i32 7
+// CHECK: %[[T1:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 48
 // CHECK: call void @__default_constructor_8_S_s16_s24(ptr %[[T1]])
-// CHECK: %[[T2:.*]] = getelementptr inbounds nuw %[[STRUCT_BLOCK_BYREF_T]], ptr %{{.*}}, i32 0, i32 7
+// CHECK: %[[T2:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 48
 // CHECK: call void @__destructor_8_S_s16_s24(ptr %[[T2]])
 
 // CHECK: define internal void @__Block_byref_object_copy_(ptr noundef %0, ptr noundef %1)
@@ -541,12 +541,12 @@ void test_block_capture_Strong(void) {
 // CHECK: br label
 
 // CHECK: call void @func(ptr noundef %[[VLA]])
-// CHECK: %[[V10:.*]] = getelementptr inbounds %[[STRUCT_STRONG]], ptr %[[VLA]], i64 %[[V1]]
+// CHECK: %[[V10:.*]] = getelementptr inbounds [24 x i8], ptr %[[VLA]], i64 %[[V1]]
 // CHECK: %[[ARRAYDESTROY_ISEMPTY:.*]] = icmp eq ptr %[[VLA]], %[[V10]]
 // CHECK: br i1 %[[ARRAYDESTROY_ISEMPTY]], label
 
 // CHECK: %[[ARRAYDESTROY_ELEMENTPAST:.*]] = phi ptr [ %[[V10]], {{.*}} ], [ %[[ARRAYDESTROY_ELEMENT:.*]], {{.*}} ]
-// CHECK: %[[ARRAYDESTROY_ELEMENT]] = getelementptr inbounds %[[STRUCT_STRONG]], ptr %[[ARRAYDESTROY_ELEMENTPAST]], i64 -1
+// CHECK: %[[ARRAYDESTROY_ELEMENT]] = getelementptr inbounds i8, ptr %[[ARRAYDESTROY_ELEMENTPAST]], i64 -24
 // CHECK: call void @__destructor_8_s16(ptr %[[ARRAYDESTROY_ELEMENT]])
 // CHECK: %[[ARRAYDESTROY_DONE:.*]] = icmp eq ptr %[[ARRAYDESTROY_ELEMENT]], %[[VLA]]
 // CHECK: br i1 %[[ARRAYDESTROY_DONE]], label
@@ -618,8 +618,8 @@ void test_copy_constructor_Bitfield0(Bitfield0 *a) {
 // CHECK: store i32 %[[V21]], ptr %{{.*}}, align 8
 // CHECK: call void @llvm.memcpy.p0.p0.i64(ptr align 8 %{{.*}}, ptr align 8 %{{.*}}, i64 12, i1 false)
 // CHECK: call void @llvm.memcpy.p0.p0.i64(ptr align 8 %{{.*}}, ptr align 8 %{{.*}}, i64 9, i1 false)
-// CHECK: %[[I5:.*]] = getelementptr inbounds nuw %[[STRUCT_BITFIELD1]], ptr %[[V0:.*]], i32 0, i32 8
-// CHECK: %[[I51:.*]] = getelementptr inbounds nuw %[[STRUCT_BITFIELD1]], ptr %[[V1:.*]], i32 0, i32 8
+// CHECK: %[[I5:.*]] = getelementptr inbounds nuw i8, ptr %[[V0:.*]], i64 64
+// CHECK: %[[I51:.*]] = getelementptr inbounds nuw i8, ptr %[[V1:.*]], i64 64
 // CHECK: %[[BF_LOAD:.*]] = load volatile i8, ptr %[[I51]], align 8
 // CHECK: %[[BF_SHL:.*]] = shl i8 %[[BF_LOAD]], 5
 // CHECK: %[[BF_ASHR:.*]] = ashr i8 %[[BF_SHL]], 6
@@ -631,8 +631,8 @@ void test_copy_constructor_Bitfield0(Bitfield0 *a) {
 // CHECK: %[[BF_CLEAR:.*]] = and i8 %[[BF_LOAD2]], -7
 // CHECK: %[[BF_SET:.*]] = or i8 %[[BF_CLEAR]], %[[BF_SHL3]]
 // CHECK: store volatile i8 %[[BF_SET]], ptr %[[I5]], align 8
-// CHECK: %[[I6:.*]] = getelementptr inbounds nuw %[[STRUCT_BITFIELD1]], ptr %[[V0]], i32 0, i32 9
-// CHECK: %[[I64:.*]] = getelementptr inbounds nuw %[[STRUCT_BITFIELD1]], ptr %[[V1]], i32 0, i32 9
+// CHECK: %[[I6:.*]] = getelementptr inbounds nuw i8, ptr %[[V0]], i64 65
+// CHECK: %[[I64:.*]] = getelementptr inbounds nuw i8, ptr %[[V1]], i64 65
 // CHECK: %[[V59:.*]] = load volatile i8, ptr %[[I64]], align 1
 // CHECK: store volatile i8 %[[V59]], ptr %[[I6]], align 1
 
@@ -660,15 +660,15 @@ void test_copy_constructor_VolatileArray(VolatileArray *a) {
 // CHECK: %[[_COMPOUNDLITERAL1:.*]] = alloca %[[STRUCT_STRONGSMALL]], align 8
 // CHECK: %[[CLEANUP_COND4:.*]] = alloca i1, align 1
 
-// CHECK: %[[I:.*]] = getelementptr inbounds nuw %[[STRUCT_STRONGSMALL]], ptr %[[_COMPOUNDLITERAL]], i32 0, i32 0
+// CHECK: %[[I:.*]] = getelementptr inbounds nuw i8, ptr %[[_COMPOUNDLITERAL]], i64 0
 // CHECK: store i32 1, ptr %[[I]], align 8
-// CHECK: %[[F1:.*]] = getelementptr inbounds nuw %[[STRUCT_STRONGSMALL]], ptr %[[_COMPOUNDLITERAL]], i32 0, i32 1
+// CHECK: %[[F1:.*]] = getelementptr inbounds nuw i8, ptr %[[_COMPOUNDLITERAL]], i64 8
 // CHECK: store ptr null, ptr %[[F1]], align 8
 // CHECK: store i1 true, ptr %[[CLEANUP_COND]], align 1
 
-// CHECK: %[[I2:.*]] = getelementptr inbounds nuw %[[STRUCT_STRONGSMALL]], ptr %[[_COMPOUNDLITERAL1]], i32 0, i32 0
+// CHECK: %[[I2:.*]] = getelementptr inbounds nuw i8, ptr %[[_COMPOUNDLITERAL1]], i64 0
 // CHECK: store i32 2, ptr %[[I2]], align 8
-// CHECK: %[[F13:.*]] = getelementptr inbounds nuw %[[STRUCT_STRONGSMALL]], ptr %[[_COMPOUNDLITERAL1]], i32 0, i32 1
+// CHECK: %[[F13:.*]] = getelementptr inbounds nuw i8, ptr %[[_COMPOUNDLITERAL1]], i64 8
 // CHECK: store ptr null, ptr %[[F13]], align 8
 // CHECK: store i1 true, ptr %[[CLEANUP_COND4]], align 1
 
@@ -698,14 +698,14 @@ void test_compound_literal0(int c) {
 // CHECK: define{{.*}} void @test_compound_literal1(
 // CHECK: %[[T:.*]] = alloca %[[STRUCT_STRONGSMALL]], align 8
 
-// CHECK: %[[I:.*]] = getelementptr inbounds nuw %[[STRUCT_STRONGSMALL]], ptr %[[T]], i32 0, i32 0
+// CHECK: %[[I:.*]] = getelementptr inbounds nuw i8, ptr %[[T]], i64 0
 // CHECK: store i32 1, ptr %[[I]], align 8
-// CHECK: %[[F1:.*]] = getelementptr inbounds nuw %[[STRUCT_STRONGSMALL]], ptr %[[T]], i32 0, i32 1
+// CHECK: %[[F1:.*]] = getelementptr inbounds nuw i8, ptr %[[T]], i64 8
 // CHECK: store ptr null, ptr %[[F1]], align 8
 
-// CHECK: %[[I1:.*]] = getelementptr inbounds nuw %[[STRUCT_STRONGSMALL]], ptr %[[T]], i32 0, i32 0
+// CHECK: %[[I1:.*]] = getelementptr inbounds nuw i8, ptr %[[T]], i64 0
 // CHECK: store i32 2, ptr %[[I1]], align 8
-// CHECK: %[[F12:.*]] = getelementptr inbounds nuw %[[STRUCT_STRONGSMALL]], ptr %[[T]], i32 0, i32 1
+// CHECK: %[[F12:.*]] = getelementptr inbounds nuw i8, ptr %[[T]], i64 8
 // CHECK: store ptr null, ptr %[[F12]], align 8
 
 // CHECK: call void @func(
@@ -726,16 +726,16 @@ void test_compound_literal1(int c) {
 // CHECK: %[[CLEANUP_COND4:.*]] = alloca i1, align 1
 // CHECK: %[[V0:.*]] = load ptr, ptr %[[P_ADDR]], align 8
 
-// CHECK: %[[I:.*]] = getelementptr inbounds nuw %[[STRUCT_STRONGSMALL]], ptr %[[_COMPOUNDLITERAL]], i32 0, i32 0
+// CHECK: %[[I:.*]] = getelementptr inbounds nuw i8, ptr %[[_COMPOUNDLITERAL]], i64 0
 // CHECK: store i32 1, ptr %[[I]], align 8
-// CHECK: %[[F1:.*]] = getelementptr inbounds nuw %[[STRUCT_STRONGSMALL]], ptr %[[_COMPOUNDLITERAL]], i32 0, i32 1
+// CHECK: %[[F1:.*]] = getelementptr inbounds nuw i8, ptr %[[_COMPOUNDLITERAL]], i64 8
 // CHECK: store ptr null, ptr %[[F1]], align 8
 // CHECK: store i1 true, ptr %[[CLEANUP_COND]], align 1
 // CHECK: call void @__copy_assignment_8_8_t0w4_s8(ptr %[[V0]], ptr %[[_COMPOUNDLITERAL]])
 
-// CHECK: %[[I2:.*]] = getelementptr inbounds nuw %[[STRUCT_STRONGSMALL]], ptr %[[_COMPOUNDLITERAL1]], i32 0, i32 0
+// CHECK: %[[I2:.*]] = getelementptr inbounds nuw i8, ptr %[[_COMPOUNDLITERAL1]], i64 0
 // CHECK: store i32 2, ptr %[[I2]], align 8
-// CHECK: %[[F13:.*]] = getelementptr inbounds nuw %[[STRUCT_STRONGSMALL]], ptr %[[_COMPOUNDLITERAL1]], i32 0, i32 1
+// CHECK: %[[F13:.*]] = getelementptr inbounds nuw i8, ptr %[[_COMPOUNDLITERAL1]], i64 8
 // CHECK: store ptr null, ptr %[[F13]], align 8
 // CHECK: store i1 true, ptr %[[CLEANUP_COND4]], align 1
 // CHECK: call void @__copy_assignment_8_8_t0w4_s8(ptr %[[V0]], ptr %[[_COMPOUNDLITERAL1]])
