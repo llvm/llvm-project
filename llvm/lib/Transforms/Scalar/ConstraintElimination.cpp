@@ -2125,6 +2125,12 @@ static RowTy getDecompositionLinkRow(Value *V, const ConstraintTy &C,
   return NewVariables.empty() ? Row : RowTy();
 }
 
+/// Upper bound on the number of distinct signed min/max calls split per query.
+/// Each one costs several decompositions and constraint system queries, so this
+/// keeps compile time bounded on inputs with many min/max in a single
+/// expression.
+static constexpr unsigned MaxMinMaxSplitsPerQuery = 4;
+
 /// Checks the signed relation \p A \p Pred \p B, splitting signed min/max
 /// results across their respective operands.
 static bool isSignedMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A,
@@ -2153,6 +2159,8 @@ static bool isSignedMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A,
     auto *MM = dyn_cast<MinMaxIntrinsic>(E.Variable);
     if (!MM || !MM->isSigned() || !TriedMinMax.insert(MM).second)
       continue;
+    if (TriedMinMax.size() > MaxMinMaxSplitsPerQuery)
+      return false;
     Decomposition Rest(D.Offset);
     int64_t Coefficient = 0;
     for (const DecompEntry &Other : D.Vars) {
