@@ -351,7 +351,6 @@ add_header_library(
     libc.src.__support.macros.config
 )
 
-
 add_header_library(
   shmget
   HDRS
@@ -992,7 +991,6 @@ add_header_library(
     libc.src.__support.macros.config
     libc.include.sys_syscall
 )
-
 
 add_header_library(
   pipe
@@ -2914,4 +2912,3 @@ add_header_library(
     libc.src.__support.error_or
     libc.src.__support.macros.config
 )
-

@@ -15,4 +15,3 @@ add_libc_test(
     libc.src.sys.msg.msgctl
     libc.test.UnitTest.ErrnoCheckingTest
 )
-
