@@ -40,8 +40,8 @@ struct NegativeScale {
 LIBC_INLINE_VAR constexpr NegativeScale NEGATIVE_SCALE;
 
 template <size_t N>
-LIBC_INLINE void paired_scales(cpp::simd<int32_t, N> k,
-                              cpp::simd<double, N> &p, cpp::simd<double, N> &m) {
+LIBC_INLINE void paired_scales(cpp::simd<int32_t, N> k, cpp::simd<double, N> &p,
+                               cpp::simd<double, N> &m) {
   using D = cpp::simd<double, N>;
   using I = cpp::simd<int64_t, N>;
   using U = cpp::simd<uint64_t, N>;
@@ -96,8 +96,8 @@ LIBC_INLINE cpp::simd<double, N> exp_pm_eval(cpp::simd<double, N> x) {
 }
 
 template <bool IsSinh, size_t N>
-LIBC_INLINE cpp::simd<float, N>
-overflow_or_nan(cpp::simd<uint32_t, N> bits, cpp::simd<uint32_t, N> abs) {
+LIBC_INLINE cpp::simd<float, N> overflow_or_nan(cpp::simd<uint32_t, N> bits,
+                                                cpp::simd<uint32_t, N> abs) {
   using F = cpp::simd<float, N>;
   using U = cpp::simd<uint32_t, N>;
   U inf(0x7f80'0000U);
@@ -114,13 +114,14 @@ LIBC_INLINE cpp::simd<float, N> sinh_small(cpp::simd<float, N> x) {
   using D = cpp::simd<double, N>;
   D xd = cpp::simd_cast<double>(x);
   D x2 = xd * xd;
-  D p = cpp::multiply_add(x2, D(0x1.a02b5a284013cp-13),
-                          D(0x1.111110d239f1fp-7));
+  D p =
+      cpp::multiply_add(x2, D(0x1.a02b5a284013cp-13), D(0x1.111110d239f1fp-7));
   p = cpp::multiply_add(x2, p, D(0x1.5555555556583p-3)) * x2;
   return cpp::simd_cast<float>(cpp::multiply_add(xd, p, xd));
 }
 
-#if defined(LIBC_TARGET_CPU_HAS_AVX2) && !defined(LIBC_TARGET_CPU_HAS_FMA_DOUBLE)
+#if defined(LIBC_TARGET_CPU_HAS_AVX2) &&                                       \
+    !defined(LIBC_TARGET_CPU_HAS_FMA_DOUBLE)
 template <bool Small, size_t N>
 LIBC_INLINE cpp::simd<float, N> sinh_masked(cpp::simd<float, N> x) {
   using F = cpp::simd<float, N>;
@@ -147,13 +148,13 @@ LIBC_INLINE cpp::simd<float, N> cosh_regular_or_one(cpp::simd<float, N> x) {
     return cpp::concat(cosh_regular_or_one(cpp::get<0>(halves)),
                        cosh_regular_or_one(cpp::get<1>(halves)));
   } else {
-#if !defined(LIBC_TARGET_CPU_HAS_AVX2) || !defined(LIBC_TARGET_CPU_HAS_FMA_DOUBLE)
+#if !defined(LIBC_TARGET_CPU_HAS_AVX2) ||                                      \
+    !defined(LIBC_TARGET_CPU_HAS_FMA_DOUBLE)
     if (cpp::all_of(x == 0.0f))
       return cpp::simd<float, N>(1.0f);
 #endif
     // The exponential kernel returns exactly 1 for zero-filled lanes.
-    return cpp::simd_cast<float>(
-        exp_pm_eval<false>(cpp::simd_cast<double>(x)));
+    return cpp::simd_cast<float>(exp_pm_eval<false>(cpp::simd_cast<double>(x)));
   }
 }
 
@@ -201,7 +202,8 @@ LIBC_INLINE cpp::simd<float, N> evaluate(cpp::simd<float, N> x) {
     // No widening or split is needed if every lane overflows or is nonfinite.
     if (cpp::all_of(direct | large))
       return large ? overflow_or_nan<IsSinh, N>(bits, abs) : result;
-#if defined(LIBC_TARGET_CPU_HAS_AVX2) && !defined(LIBC_TARGET_CPU_HAS_FMA_DOUBLE)
+#if defined(LIBC_TARGET_CPU_HAS_AVX2) &&                                       \
+    !defined(LIBC_TARGET_CPU_HAS_FMA_DOUBLE)
     constexpr uint32_t LIMIT = 0x3da0'0000U;
     auto regular = (abs > LIMIT) & ~large;
     auto small = ~direct & (abs <= LIMIT);
