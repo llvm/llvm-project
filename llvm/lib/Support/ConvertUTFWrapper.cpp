@@ -82,34 +82,6 @@ bool hasUTF16ByteOrderMark(ArrayRef<char> S) {
                             (S[0] == '\xfe' && S[1] == '\xff')));
 }
 
-/// Reinterprets \p SrcBytes as a sequence of \p T code units in native byte
-/// order. The bytes are copied into \p Buffer if they aren't suitably aligned
-/// for \p T or if they start with \p SwappedBOM and must be byte swapped.
-/// \p SrcBytes must be non-empty and its size a multiple of sizeof(T).
-template <typename T>
-static ArrayRef<T> getNativeCodeUnits(ArrayRef<char> SrcBytes, T SwappedBOM,
-                                      std::vector<T> &Buffer) {
-  assert(!SrcBytes.empty() && SrcBytes.size() % sizeof(T) == 0);
-  ArrayRef<T> Units;
-  if (reinterpret_cast<uintptr_t>(SrcBytes.data()) % alignof(T) == 0) {
-    Units = ArrayRef(reinterpret_cast<const T *>(SrcBytes.data()),
-                     SrcBytes.size() / sizeof(T));
-  } else {
-    Buffer.resize(SrcBytes.size() / sizeof(T));
-    std::memcpy(Buffer.data(), SrcBytes.data(), SrcBytes.size());
-    Units = Buffer;
-  }
-
-  if (Units[0] != SwappedBOM)
-    return Units;
-
-  if (Buffer.empty())
-    Buffer.assign(Units.begin(), Units.end());
-  for (T &I : Buffer)
-    I = llvm::byteswap(I);
-  return Buffer;
-}
-
 bool convertUTF16ToUTF8String(ArrayRef<char> SrcBytes, std::string &Out) {
   assert(Out.empty());
 
@@ -121,11 +93,28 @@ bool convertUTF16ToUTF8String(ArrayRef<char> SrcBytes, std::string &Out) {
   if (SrcBytes.empty())
     return true;
 
+  const UTF16 *Src = reinterpret_cast<const UTF16 *>(SrcBytes.begin());
+  const UTF16 *SrcEnd = reinterpret_cast<const UTF16 *>(SrcBytes.end());
+
+  // Copy the input into an aligned buffer if it isn't suitably aligned for
+  // UTF16 access.
   std::vector<UTF16> Buffer;
-  ArrayRef<UTF16> Units = getNativeCodeUnits<UTF16>(
-      SrcBytes, UNI_UTF16_BYTE_ORDER_MARK_SWAPPED, Buffer);
-  const UTF16 *Src = Units.begin();
-  const UTF16 *SrcEnd = Units.end();
+  if (reinterpret_cast<uintptr_t>(SrcBytes.data()) % alignof(UTF16) != 0) {
+    Buffer.resize(SrcBytes.size() / sizeof(UTF16));
+    std::memcpy(Buffer.data(), SrcBytes.data(), SrcBytes.size());
+    Src = Buffer.data();
+    SrcEnd = Src + Buffer.size();
+  }
+
+  // Byteswap if necessary.
+  if (Src[0] == UNI_UTF16_BYTE_ORDER_MARK_SWAPPED) {
+    if (Buffer.empty())
+      Buffer.assign(Src, SrcEnd);
+    for (UTF16 &I : Buffer)
+      I = llvm::byteswap<uint16_t>(I);
+    Src = Buffer.data();
+    SrcEnd = Src + Buffer.size();
+  }
 
   // Skip the BOM for conversion.
   if (Src[0] == UNI_UTF16_BYTE_ORDER_MARK_NATIVE)
@@ -170,11 +159,28 @@ bool convertUTF32ToUTF8String(ArrayRef<char> SrcBytes, std::string &Out) {
   if (SrcBytes.empty())
     return true;
 
+  const UTF32 *Src = reinterpret_cast<const UTF32 *>(SrcBytes.begin());
+  const UTF32 *SrcEnd = reinterpret_cast<const UTF32 *>(SrcBytes.end());
+
+  // Copy the input into an aligned buffer if it isn't suitably aligned for
+  // UTF32 access.
   std::vector<UTF32> Buffer;
-  ArrayRef<UTF32> Units = getNativeCodeUnits<UTF32>(
-      SrcBytes, UNI_UTF32_BYTE_ORDER_MARK_SWAPPED, Buffer);
-  const UTF32 *Src = Units.begin();
-  const UTF32 *SrcEnd = Units.end();
+  if (reinterpret_cast<uintptr_t>(SrcBytes.data()) % alignof(UTF32) != 0) {
+    Buffer.resize(SrcBytes.size() / sizeof(UTF32));
+    std::memcpy(Buffer.data(), SrcBytes.data(), SrcBytes.size());
+    Src = Buffer.data();
+    SrcEnd = Src + Buffer.size();
+  }
+
+  // Byteswap if necessary.
+  if (Src[0] == UNI_UTF32_BYTE_ORDER_MARK_SWAPPED) {
+    if (Buffer.empty())
+      Buffer.assign(Src, SrcEnd);
+    for (UTF32 &I : Buffer)
+      I = llvm::byteswap<uint32_t>(I);
+    Src = Buffer.data();
+    SrcEnd = Src + Buffer.size();
+  }
 
   // Skip the BOM for conversion.
   if (Src[0] == UNI_UTF32_BYTE_ORDER_MARK_NATIVE)
