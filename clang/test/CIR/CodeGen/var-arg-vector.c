@@ -51,7 +51,8 @@ v4f take_16(int count, ...) {
 // OGCG:    %[[RSA:.+]] = load ptr, ptr %{{.+}}, align 16
 // LLVMCIR:      %[[FP64:.+]] = zext i32 %[[FP_OFFSET]] to i64
 // LLVMCIR:      %[[REG_ADDR:.+]] = getelementptr i8, ptr %[[RSA]], i64 %[[FP64]]
-// OGCG:         %[[REG_ADDR:.+]] = getelementptr i8, ptr %[[RSA]], i32 %[[FP_OFFSET]]
+// OGCG:         %[[FP64:.+]] = sext i32 %[[FP_OFFSET]] to i64
+// OGCG:         %[[REG_ADDR:.+]] = getelementptr i8, ptr %[[RSA]], i64 %[[FP64]]
 // LLVM:         add i32 %[[FP_OFFSET]], 16
 // LLVM:         %[[ALIGNED:.+]] = call ptr @llvm.ptrmask.p0.i64(ptr %{{.+}}, i64 -16)
 // LLVM:         %[[MEM_NEXT:.+]] = getelementptr i8, ptr %[[ALIGNED]], i{{32|64}} 16

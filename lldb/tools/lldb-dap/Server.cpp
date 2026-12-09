@@ -7,7 +7,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "Server.h"
-#include "DAPSessionManager.h"
 #include "Handler/RequestHandler.h"
 #include "Handler/ResponseHandler.h"
 #include "Transport.h"
@@ -19,6 +18,7 @@
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/Signals.h"
 #include "llvm/Support/Threading.h"
+#include "llvm/Support/WithColor.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
 #include <chrono>
@@ -78,11 +78,8 @@ lldb_dap::RunServer(Socket::SocketProtocol protocol, llvm::StringRef name,
   llvm::sys::SetInterruptFunction(nullptr);
 
   DAP_LOG(log, "server shutting down, disconnecting remaining clients");
-  // Disconnect all active sessions using the global manager, and wait for
-  // them. Even when the loop failed, the sessions are disconnected first.
-  DAPSessionManager::GetInstance().DisconnectAllSessions();
-  llvm::Error disconnect_error =
-      DAPSessionManager::GetInstance().WaitForAllSessionsToDisconnect();
+  // Even when the loop failed, the sessions are disconnected first.
+  llvm::Error disconnect_error = server->DisconnectSessions();
   if (run_status.Fail())
     return llvm::joinErrors(run_status.takeError(),
                             std::move(disconnect_error));
@@ -202,7 +199,7 @@ void Server::Serve(MainLoopBase &loop, std::unique_ptr<Socket> client_socket) {
       return;
     }
 
-    DAPSessionManager::GetInstance().RegisterSession(&client_loop, &dap);
+    AddSession(&client_loop, &dap);
 
     if (llvm::Error err = dap.Loop()) {
       DAP_LOG(client_log, "error: {}", llvm::toStringWithoutConsuming(err));
@@ -211,7 +208,37 @@ void Server::Serve(MainLoopBase &loop, std::unique_ptr<Socket> client_socket) {
     }
 
     DAP_LOG(m_log, "client `{}` disconnected", client_name);
-    DAPSessionManager::GetInstance().UnregisterSession(&client_loop);
+    RemoveSession(&client_loop);
   });
   session_thread.detach();
+}
+
+void Server::AddSession(MainLoop *loop, DAP *dap) {
+  std::lock_guard<std::mutex> guard(m_sessions_mutex);
+  m_active_sessions[loop] = dap;
+}
+
+void Server::RemoveSession(MainLoop *loop) {
+  std::unique_lock<std::mutex> lock(m_sessions_mutex);
+  m_active_sessions.erase(loop);
+  std::notify_all_at_thread_exit(m_session_removed, std::move(lock));
+}
+
+llvm::Error Server::DisconnectSessions() {
+  std::unique_lock<std::mutex> lock(m_sessions_mutex);
+  bool disconnect_failed = false;
+  for (auto [loop, dap] : m_active_sessions) {
+    if (llvm::Error err = dap->Disconnect()) {
+      disconnect_failed = true;
+      llvm::WithColor::error() << "DAP client disconnected failed: "
+                               << llvm::toString(std::move(err)) << "\n";
+    }
+    loop->AddPendingCallback(
+        [](MainLoopBase &loop) { loop.RequestTermination(); });
+  }
+
+  m_session_removed.wait(lock, [this] { return m_active_sessions.empty(); });
+  if (disconnect_failed)
+    return llvm::createStringError("disconnecting all clients failed");
+  return llvm::Error::success();
 }

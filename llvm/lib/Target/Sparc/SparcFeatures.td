@@ -53,9 +53,12 @@ def FeatureNoFMULS
   : SubtargetFeature<"no-fmuls", "HasNoFMULS", "true",
                      "Disable the fmuls instruction.">;
 
+def FeatureV8
+  : SubtargetFeature<"v8", "IsV8", "true",
+                     "Enable SPARC-V8 instructions">;
 def FeatureV9
   : SubtargetFeature<"v9", "IsV9", "true",
-                     "Enable SPARC-V9 instructions">;
+                     "Enable SPARC-V9 instructions", [FeatureV8]>;
 def Feature64Bit : SubtargetFeature<"64bit", "Is64Bit", "true",
                                     "Enable 64-bit mode", [FeatureV9]>;
 

@@ -146,6 +146,9 @@ if "native" in config.available_features:
 if config.lldb_enable_python:
     config.available_features.add("python")
 
+if config.lldb_enable_dynamic_scriptinterpreters:
+    config.available_features.add("dynamic-scriptinterpreters")
+
 if getattr(config, "lldb_enable_mte", False):
     config.available_features.add("lldb-mte")
 

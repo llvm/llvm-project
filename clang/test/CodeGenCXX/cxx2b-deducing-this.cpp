@@ -53,7 +53,7 @@ void test_lambda_ref() {
 // CHECK: define dso_local void @_Z15test_lambda_refv() #0 {
 // CHECK: entry:
 // CHECK:   %[[This_address:.]] = alloca %class.anon{{.*}}, align 4
-// CHECK:   %[[i_addr:.*]] = getelementptr inbounds nuw %class.anon{{.*}}, ptr %[[This_address]], i32 0, i32 0
+// CHECK:   %[[i_addr:.*]] = getelementptr inbounds nuw i8, ptr %[[This_address]], i64 0
 // CHECK:   store i32 42, ptr %[[i_addr]], align 4
 // CHECK:   %call = call noundef i32 @"_ZZ15test_lambda_refvENH3$_0clIS_EEiRT_i"{{.*}}
 // CHECK:   ret void
@@ -204,7 +204,7 @@ void f() {
     // CHECK-NEXT:    [[SelfAddr:%.*]] = alloca ptr
     // CHECK-NEXT:    store ptr [[Self]], ptr [[SelfAddr]]
     // CHECK-NEXT:    [[SelfPtr:%.*]] = load ptr, ptr [[SelfAddr]]
-    // CHECK-NEXT:    [[XRef:%.*]] = getelementptr inbounds nuw %{{.*}}, ptr [[SelfPtr]], i32 0, i32 0
+    // CHECK-NEXT:    [[XRef:%.*]] = getelementptr inbounds nuw i8, ptr [[SelfPtr]], i64 0
     // CHECK-NEXT:    [[X:%.*]] = load ptr, ptr [[XRef]]
     // CHECK-NEXT:    ret ptr [[X]]
     [&](this auto& self) {
@@ -286,11 +286,11 @@ void main() {
 // CHECK-LABEL: define {{.*}} i32 @_ZZN8GH1540541S5byvalEvENHUlT_E_clIS2_EEDaS1_(i32 %.coerce)
 // CHECK: entry:
 // CHECK:   %0 = alloca %class.anon.11, align 4
-// CHECK:   %coerce.dive = getelementptr inbounds nuw %class.anon.11, ptr %0, i32 0, i32 0
-// CHECK:   %coerce.dive1 = getelementptr inbounds nuw %"struct.GH154054::S", ptr %coerce.dive, i32 0, i32 0
+// CHECK:   %coerce.dive = getelementptr inbounds nuw i8, ptr %0, i64 0
+// CHECK:   %coerce.dive1 = getelementptr inbounds nuw i8, ptr %coerce.dive, i64 0
 // CHECK:   store i32 %.coerce, ptr %coerce.dive1, align 4
-// CHECK:   %1 = getelementptr inbounds nuw %class.anon.11, ptr %0, i32 0, i32 0
-// CHECK:   %x = getelementptr inbounds nuw %"struct.GH154054::S", ptr %1, i32 0, i32 0
+// CHECK:   %1 = getelementptr inbounds nuw i8, ptr %0, i64 0
+// CHECK:   %x = getelementptr inbounds nuw i8, ptr %1, i64 0
 // CHECK:   %2 = load i32, ptr %x, align 4
 // CHECK:   ret i32 %2
 
@@ -310,9 +310,9 @@ void f() {
 // CHECK-LABEL: define {{.*}} ptr @_ZZN8GH1540541s1fEvENHUlT_E_clIS2_EEDaS1_(i32 %.coerce)
 // CHECK: entry:
 // CHECK:   %0 = alloca %class.anon.12, align 4
-// CHECK:   %coerce.dive = getelementptr inbounds nuw %class.anon.12, ptr %0, i32 0, i32 0
-// CHECK:   %coerce.dive1 = getelementptr inbounds nuw %"struct.GH154054::s", ptr %coerce.dive, i32 0, i32 0
+// CHECK:   %coerce.dive = getelementptr inbounds nuw i8, ptr %0, i64 0
+// CHECK:   %coerce.dive1 = getelementptr inbounds nuw i8, ptr %coerce.dive, i64 0
 // CHECK:   store i32 %.coerce, ptr %coerce.dive1, align 4
-// CHECK:   %1 = getelementptr inbounds nuw %class.anon.12, ptr %0, i32 0, i32 0
+// CHECK:   %1 = getelementptr inbounds nuw i8, ptr %0, i64 0
 // CHECK:   ret ptr %1
 }

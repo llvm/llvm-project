@@ -57,7 +57,7 @@ public:
     Bytes += C;
     return *this;
   }
-  void appendRef(const TypeEntry *Entry);
+  LLVM_ABI_FOR_TEST void appendRef(const TypeEntry *Entry);
 
   size_t size() const { return Bytes.size(); }
   void truncate(size_t Size) { Bytes.truncate(Size); }

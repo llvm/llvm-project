@@ -927,16 +927,16 @@ define void @stack_realign2(i32 %a, i32 %b, ptr %ptr1, ptr %ptr2, ptr %ptr3, ptr
 ; CHECK-NEXT:    .cfi_offset w26, -80
 ; CHECK-NEXT:    .cfi_offset w27, -88
 ; CHECK-NEXT:    .cfi_offset w28, -96
-; CHECK-NEXT:    lsl w8, w1, w0
-; CHECK-NEXT:    lsr w9, w0, w1
-; CHECK-NEXT:    lsl w14, w0, w1
-; CHECK-NEXT:    lsr w11, w1, w0
+; CHECK-NEXT:    lsl w11, w1, w0
+; CHECK-NEXT:    lsr w12, w0, w1
+; CHECK-NEXT:    lsl w17, w0, w1
+; CHECK-NEXT:    lsr w14, w1, w0
 ; CHECK-NEXT:    add w15, w1, w0
-; CHECK-NEXT:    sub w10, w8, w9
-; CHECK-NEXT:    subs w17, w1, w0
-; CHECK-NEXT:    add w16, w14, w8
-; CHECK-NEXT:    add w12, w9, w11
-; CHECK-NEXT:    add w13, w11, w15
+; CHECK-NEXT:    sub w8, w11, w12
+; CHECK-NEXT:    subs w16, w1, w0
+; CHECK-NEXT:    add w13, w17, w11
+; CHECK-NEXT:    add w9, w12, w14
+; CHECK-NEXT:    add w10, w14, w15
 ; CHECK-NEXT:    b.le LBB14_2
 ; CHECK-NEXT:  ; %bb.1: ; %true
 ; CHECK-NEXT:    str w0, [sp]
@@ -944,15 +944,15 @@ define void @stack_realign2(i32 %a, i32 %b, ptr %ptr1, ptr %ptr2, ptr %ptr3, ptr
 ; CHECK-NEXT:    nop
 ; CHECK-NEXT:    ; InlineAsm End
 ; CHECK-NEXT:  LBB14_2: ; %false
-; CHECK-NEXT:    str w14, [x2]
-; CHECK-NEXT:    str w8, [x3]
-; CHECK-NEXT:    str w9, [x4]
-; CHECK-NEXT:    str w11, [x5]
+; CHECK-NEXT:    str w17, [x2]
+; CHECK-NEXT:    str w11, [x3]
+; CHECK-NEXT:    str w12, [x4]
+; CHECK-NEXT:    str w14, [x5]
 ; CHECK-NEXT:    str w15, [x6]
-; CHECK-NEXT:    str w17, [x7]
+; CHECK-NEXT:    str w16, [x7]
 ; CHECK-NEXT:    stp w0, w1, [x2, #4]
-; CHECK-NEXT:    stp w16, w10, [x2, #12]
-; CHECK-NEXT:    stp w12, w13, [x2, #20]
+; CHECK-NEXT:    stp w13, w8, [x2, #12]
+; CHECK-NEXT:    stp w9, w10, [x2, #20]
 ; CHECK-NEXT:    sub sp, x29, #80
 ; CHECK-NEXT:    ldp x29, x30, [sp, #80] ; 16-byte Folded Reload
 ; CHECK-NEXT:    ldp x20, x19, [sp, #64] ; 16-byte Folded Reload
