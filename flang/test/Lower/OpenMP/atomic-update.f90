@@ -232,16 +232,3 @@ subroutine func_call_cleanup(v, vv)
   v = v + func(vv + 1)
   !$omp end atomic
 end subroutine func_call_cleanup
-
-! 'ab' and 'ba' are different literals, so only the first operand is the
-! atomic variable.
-! CHECK-LABEL:   func.func @_QPliteral_substring_operands(
-! CHECK:           omp.atomic.update %{{.*}} : !fir.ref<i32> {
-! CHECK:           ^bb0(%[[X:.*]]: i32):
-! CHECK:             %[[ADD:.*]] = arith.addi %[[X]], %{{.*}} : i32
-! CHECK:             omp.yield(%[[ADD]] : i32)
-subroutine literal_substring_operands(a, i)
-  integer :: a(97:98), i
-  !$omp atomic update
-  a(iachar('ab'(i:i))) = a(iachar('ab'(i:i))) + a(iachar('ba'(i:i)))
-end subroutine

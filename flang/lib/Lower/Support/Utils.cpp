@@ -201,8 +201,7 @@ public:
   }
   static unsigned
   getHashValue(const Fortran::evaluate::StaticDataObject::Pointer &x) {
-    return llvm::hash_combine(x->itemBytes(),
-                              llvm::hash_combine_range(x->data()));
+    return llvm::hash_value(x->name());
   }
   static unsigned getHashValue(const Fortran::evaluate::SpecificIntrinsic &x) {
     return llvm::hash_value(x.name);
@@ -465,7 +464,7 @@ public:
   }
   static bool isEqual(const Fortran::evaluate::StaticDataObject::Pointer &x,
                       const Fortran::evaluate::StaticDataObject::Pointer &y) {
-    return x->itemBytes() == y->itemBytes() && x->data() == y->data();
+    return x->name() == y->name();
   }
   static bool isEqual(const Fortran::evaluate::SpecificIntrinsic &x,
                       const Fortran::evaluate::SpecificIntrinsic &y) {

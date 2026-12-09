@@ -632,22 +632,6 @@ subroutine test_complex_part_else_path(z)
   !$omp & when(user={condition(aimag(z) > 0.0)}: taskwait)
 end subroutine
 
-! Substrings of identical literals are the same condition, so it isn't tested
-! again when it's false.
-! CHECK-LABEL: func.func @_QPtest_repeated_literal_else_path(
-! CHECK:         %[[COND:.*]] = hlfir.cmpchar eq
-! CHECK:         fir.if %[[COND]] {
-! CHECK-NEXT:      omp.taskyield
-! CHECK-NEXT:    } else {
-! CHECK-NEXT:    }
-! CHECK-NEXT:    return
-subroutine test_repeated_literal_else_path(i)
-  integer, intent(in) :: i
-  !$omp metadirective &
-  !$omp & when(user={condition('ab'(i:i) == 'a')}: taskyield) &
-  !$omp & when(user={condition('ab'(i:i) == 'a')}: taskwait)
-end subroutine
-
 ! CHECK-LABEL: func.func @_QPtest_multi_dynamic_multi_static(
 ! CHECK-SAME:    %[[A:[^,]*]]: !fir.ref<!fir.logical<4>>
 ! CHECK-SAME:    %[[B:.*]]: !fir.ref<!fir.logical<4>>

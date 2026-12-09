@@ -113,16 +113,6 @@ int main() {
   TEST(realPart == anotherRealPart);
   TEST(!(realPart == imaginaryPart));
 
-  // Substrings of separate but identical literals are equal.
-  auto makeLiteralSubstring{[](const std::string &literal) {
-    StaticDataObject::Pointer data{StaticDataObject::Create()};
-    data->set_itemBytes(1).Push(literal);
-    return Substring{
-        std::move(data), MakeSubscriptIntExpr(1), MakeSubscriptIntExpr(1)};
-  }};
-  TEST(makeLiteralSubstring("ab") == makeLiteralSubstring("ab"));
-  TEST(!(makeLiteralSubstring("ab") == makeLiteralSubstring("ac")));
-
   auto asExpr{[](const CoarrayRef &ref) {
     return DefaultIntegerExpr{Designator<DefaultIntegerExpr::Result>{
         defaultIntegerKind, DataRef{ref}}};

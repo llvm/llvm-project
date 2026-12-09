@@ -760,66 +760,9 @@ bool CoarrayRef::operator==(const CoarrayRef &that) const {
 bool DataRef::operator==(const DataRef &that) const {
   return TestVariableEquality(*this, that);
 }
-namespace {
-// Collects the symbols in a substring bound, in order.
-struct SubstringBoundSymbolsHelper
-    : public Traverse<SubstringBoundSymbolsHelper, SymbolVector> {
-  using Base = Traverse<SubstringBoundSymbolsHelper, SymbolVector>;
-  using Base::operator();
-  SubstringBoundSymbolsHelper() : Base{*this} {}
-  SymbolVector Default() const { return {}; }
-  SymbolVector Combine(SymbolVector &&a, SymbolVector &&b) const {
-    a.insert(a.end(), b.begin(), b.end());
-    return std::move(a);
-  }
-  SymbolVector operator()(const Symbol &symbol) const { return {symbol}; }
-  // Expr equality also compares a character array constructor's length,
-  // which Traverse doesn't visit.
-  SymbolVector operator()(
-      const ArrayConstructor<Type<TypeCategory::Character>> &x) const {
-    return Combine((*this)(x.LEN()),
-        (*this)(static_cast<
-            const ArrayConstructorValues<Type<TypeCategory::Character>> &>(x)));
-  }
-};
-} // namespace
-
-// Expr equality matches dummy arguments by position, as comparing interfaces
-// needs (F'2023 15.3.2.2). In literal substring bounds, match them by position
-// only when both name dummy arguments of their own procedures, as
-// AreEquivalentInInterface does for whole symbols. A host's dummy argument
-// referenced in an internal procedure or imported into an interface body is a
-// different entity (F'2023 19.5.1.4).
-static bool AreSameSubstringBoundSymbols(
-    const SymbolVector &xs, const SymbolVector &ys) {
-  return std::equal(xs.begin(), xs.end(), ys.begin(), ys.end(),
-      [](const Symbol &x, const Symbol &y) {
-        if (&x.GetUltimate() == &y.GetUltimate()) {
-          return true;
-        }
-        auto xPos{semantics::GetDummyArgumentNumber(&x)};
-        auto yPos{semantics::GetDummyArgumentNumber(&y)};
-        return xPos && yPos && *xPos == *yPos;
-      });
-}
-
 bool Substring::operator==(const Substring &that) const {
-  if (!(lower_ == that.lower_ && upper_ == that.upper_)) {
-    return false;
-  }
-  // Each literal has its own StaticDataObject, so compare their contents.
-  if (const auto *literal{GetParentIf<StaticDataObject::Pointer>()}) {
-    const auto *thatLiteral{that.GetParentIf<StaticDataObject::Pointer>()};
-    SubstringBoundSymbolsHelper boundSymbols;
-    return thatLiteral &&
-        (*literal)->itemBytes() == (*thatLiteral)->itemBytes() &&
-        (*literal)->data() == (*thatLiteral)->data() &&
-        AreSameSubstringBoundSymbols(
-            boundSymbols(lower_), boundSymbols(that.lower_)) &&
-        AreSameSubstringBoundSymbols(
-            boundSymbols(upper_), boundSymbols(that.upper_));
-  }
-  return parent_ == that.parent_;
+  return parent_ == that.parent_ && lower_ == that.lower_ &&
+      upper_ == that.upper_;
 }
 bool ComplexPart::operator==(const ComplexPart &that) const {
   return part_ == that.part_ && complex_ == that.complex_;
