@@ -766,12 +766,13 @@ void SemaCUDA::checkAllowedInitializer(VarDecl *VD) {
       IsDependentVar(VD))
     return;
   const Expr *Init = VD->getInit();
-  bool IsDeviceStaticLocal = false;
-  if (!IsDeviceOrConstantVar && !IsSharedVar && EnclosingFD) {
+  bool IsDeviceStaticLocal = [&] {
+    if (IsDeviceOrConstantVar || IsSharedVar || !EnclosingFD)
+      return false;
     CUDAFunctionTarget EnclosingTarget = IdentifyTarget(EnclosingFD);
-    IsDeviceStaticLocal = EnclosingTarget == CUDAFunctionTarget::Device ||
-                          EnclosingTarget == CUDAFunctionTarget::Global;
-  }
+    return EnclosingTarget == CUDAFunctionTarget::Device ||
+           EnclosingTarget == CUDAFunctionTarget::Global;
+  }();
   if (IsDeviceOrConstantVar || IsSharedVar || IsDeviceStaticLocal) {
     if (HasAllowedCUDADeviceStaticInitializer(
             *this, VD, IsSharedVar ? CICK_Shared : CICK_DeviceOrConstant))
@@ -783,9 +784,6 @@ void SemaCUDA::checkAllowedInitializer(VarDecl *VD) {
   } else {
     // This is a host-side global variable.  Check that the initializer is
     // callable from the host side.
-    // A constexpr variable is constant-evaluated at compile time and does not
-    // emit a runtime global initializer.
-    bool IsConstexprInit = VD->isConstexpr() && VD->hasConstantInitialization();
 
     struct GlobVarInitChecker : ConstEvaluatedExprVisitor<GlobVarInitChecker> {
     private:
@@ -846,7 +844,11 @@ void SemaCUDA::checkAllowedInitializer(VarDecl *VD) {
         Visit(E->getExpr());
       }
     };
-    GlobVarInitChecker Checker(*this, VD, IsConstexprInit);
+    // A constexpr variable is constant-evaluated at compile time and does not
+    // emit a runtime global initializer.
+    GlobVarInitChecker Checker(*this, VD,
+                               /*IsConstexprInit=*/VD->isConstexpr() &&
+                                   VD->hasConstantInitialization());
     Checker.Visit(Init);
   }
 }

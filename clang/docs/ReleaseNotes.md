@@ -1742,6 +1742,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `cooperative_groups.h` include them. The `-nogpuinc` option disables this
   path together with the other CUDA include paths.
 
+- Clang now allows `static constexpr` local variables in device code to be
+  initialized by calls to `__device__ constexpr` functions.
+
 #### AIX Support
 
 #### NetBSD Support
