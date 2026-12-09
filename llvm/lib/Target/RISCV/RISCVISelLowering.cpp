@@ -19883,19 +19883,13 @@ combineAddOfExtsAlreadyExtended(SDNode *N, SelectionDAG &DAG,
   if (!DAG.willNotOverflowAdd(ExtOpc == ISD::SIGN_EXTEND, LHSSrc, RHSSrc))
     return SDValue();
 
-  EVT CommonVT = LHSSrcVT;
   SDLoc DL(N);
-  if (LHSSrcVT != RHSSrcVT) {
-    if (LHSSrcVT.getScalarSizeInBits() < RHSSrcVT.getScalarSizeInBits()) {
-      LHSSrc = DAG.getNode(ExtOpc, DL, RHSSrcVT, LHSSrc);
-      CommonVT = RHSSrcVT;
-    } else {
-      RHSSrc = DAG.getNode(ExtOpc, DL, LHSSrcVT, RHSSrc);
-      CommonVT = LHSSrcVT;
-    }
-  }
-
-  SDValue Add = DAG.getNode(ISD::ADD, DL, CommonVT, LHSSrc, RHSSrc);
+  EVT WideVT = LHSSrcVT.getScalarSizeInBits() < RHSSrcVT.getScalarSizeInBits()
+                   ? RHSSrcVT
+                   : LHSSrcVT;
+  LHSSrc = DAG.getNode(ExtOpc, DL, WideVT, LHSSrc);
+  RHSSrc = DAG.getNode(ExtOpc, DL, WideVT, RHSSrc);
+  SDValue Add = DAG.getNode(ISD::ADD, DL, WideVT, LHSSrc, RHSSrc);
   return DAG.getNode(ExtOpc, DL, N->getValueType(0), Add);
 }
 
