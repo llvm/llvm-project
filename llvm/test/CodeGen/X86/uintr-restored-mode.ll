@@ -2,10 +2,10 @@
 ; Regression test for PR241375
 ;
 ; RUN: llc < %s -mtriple=x86_64-unknown-linux-gnu \
-; RUN:   -mattr=-64bit-mode,+64bit-mode,+uintr | FileCheck %s --check-prefix=RESTORED
+; RUN:   -mattr=-64bit-mode,+64bit-mode,+uintr | FileCheck %s
 ;
 ; RUN: llc < %s -mtriple=x86_64-unknown-linux-gnu \
-; RUN:   -mattr=+uintr | FileCheck %s --check-prefix=BASIC
+; RUN:   -mattr=+uintr | FileCheck %s
 ;
 ; RUN: not --crash llc < %s -mtriple=i386-unknown-linux-gnu \
 ; RUN:   -mattr=+uintr 2>&1 | FileCheck %s --check-prefix=REJECT
