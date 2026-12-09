@@ -172,6 +172,17 @@ struct ModuleStats {
   bool debug_info_had_variable_errors = false;
   bool debug_info_had_incomplete_types = false;
   DWOStats dwo_stats;
+  // Set if a Bloom filter deferred loading the symbol table, see
+  // Symtab::GetDeferredLoadStats(). The reason, the matched name and the thread
+  // are left out of the JSON when they are empty.
+  bool symtab_deferred = false;
+  bool symtab_deferred_loaded = false;
+  double symtab_deferred_load_time = 0.0;
+  double symtab_deferred_load_lock_wait_time = 0.0;
+  double symtab_deferred_load_index_time = 0.0;
+  std::string symtab_deferred_load_reason;
+  std::string symtab_deferred_load_matched_name;
+  std::string symtab_deferred_load_thread;
 };
 
 struct ConstStringStats {

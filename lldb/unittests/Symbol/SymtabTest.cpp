@@ -1540,6 +1540,10 @@ Symbols:
     Symbol *symbol = find(*symtab, name);
     EXPECT_EQ(symbol != nullptr, exists);
     EXPECT_TRUE(symtab->AreSymbolsLoaded());
+    std::optional<Symtab::DeferredLoadStats> stats =
+        symtab->GetDeferredLoadStats();
+    ASSERT_TRUE(stats);
+    EXPECT_EQ(stats->matched_name, name);
   }
 
   ModuleSP module_sp = file.MakeModule();
@@ -1840,6 +1844,113 @@ TEST_F(SymtabTest, TestSymbolFileAddsSymbolsWithTheSymtabMutexLocked) {
                 ConstString("added_function"), eSymbolTypeAny,
                 Symtab::eDebugAny, Symtab::eVisibilityAny),
             nullptr);
+}
+
+// A deferred load records what it cost, and where and why it happened, for
+// "statistics dump".
+TEST_F(SymtabTest, TestDeferredLoadStats) {
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.Create(10), llvm::Succeeded());
+  {
+    ModuleSP module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    std::optional<Symtab::DeferredLoadStats> stats =
+        symtab->GetDeferredLoadStats();
+    ASSERT_TRUE(stats);
+    EXPECT_FALSE(stats->loaded);
+
+    // A name lookup that the filter can't rule out.
+    EXPECT_NE(symtab->FindFirstSymbolWithNameAndType(
+                  ConstString("function_3"), eSymbolTypeAny, Symtab::eDebugAny,
+                  Symtab::eVisibilityAny),
+              nullptr);
+    stats = symtab->GetDeferredLoadStats();
+    ASSERT_TRUE(stats);
+    EXPECT_TRUE(stats->loaded);
+    EXPECT_EQ(stats->reason, "PrepareForNameLookup");
+    EXPECT_EQ(stats->matched_name, "function_3");
+    EXPECT_GE(stats->time, stats->lock_wait_time);
+    EXPECT_GE(stats->lock_wait_time, 0.0);
+    EXPECT_FALSE(stats->thread.empty());
+    // The lookup built the name indexes. With the symbol table cache off,
+    // loading the symbols didn't.
+    EXPECT_GT(stats->index_time, 0.0);
+  }
+  {
+    // Anything else that needs the symbols, like an address lookup.
+    ModuleSP module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    EXPECT_NE(symtab->FindSymbolContainingFileAddress(0x1004), nullptr);
+    std::optional<Symtab::DeferredLoadStats> stats =
+        symtab->GetDeferredLoadStats();
+    ASSERT_TRUE(stats);
+    EXPECT_TRUE(stats->loaded);
+    EXPECT_EQ(stats->reason, "FindSymbolContainingFileAddress");
+    EXPECT_TRUE(stats->matched_name.empty());
+    // An address lookup doesn't need the name indexes.
+    EXPECT_EQ(stats->index_time, 0.0);
+    // Until a name lookup builds them.
+    EXPECT_NE(symtab->FindFirstSymbolWithNameAndType(
+                  ConstString("function_3"), eSymbolTypeAny, Symtab::eDebugAny,
+                  Symtab::eVisibilityAny),
+              nullptr);
+    stats = symtab->GetDeferredLoadStats();
+    ASSERT_TRUE(stats);
+    EXPECT_GT(stats->index_time, 0.0);
+  }
+  {
+    // LoadSymbolsIfDeferred() gives its caller as the reason.
+    ModuleSP module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+    ObjectFile *objfile = module_sp->GetObjectFile();
+    SymbolFileLoadingSymbols symbol_file(objfile->shared_from_this());
+    Symtab *symtab = symbol_file.GetSymtab();
+    ASSERT_NE(symtab, nullptr);
+    std::optional<Symtab::DeferredLoadStats> stats =
+        symtab->GetDeferredLoadStats();
+    ASSERT_TRUE(stats);
+    EXPECT_TRUE(stats->loaded);
+    EXPECT_EQ(stats->reason, "AddOrModifySymbols");
+  }
+  // A symbol table that was never deferred has none.
+  ModuleListProperties &properties =
+      ModuleList::GetGlobalModuleListProperties();
+  ASSERT_TRUE(properties.SetLLDBIndexCacheTypeBloomFilter(false));
+  auto module_sp =
+      std::make_shared<Module>(ModuleSpec(FileSpec(file.GetPath())));
+  Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+  ASSERT_TRUE(properties.SetLLDBIndexCacheTypeBloomFilter(true));
+  ASSERT_NE(symtab, nullptr);
+  EXPECT_TRUE(symtab->AreSymbolsLoaded());
+  EXPECT_FALSE(symtab->GetDeferredLoadStats());
+}
+
+// Only the first build of the name indexes after the load counts as the
+// deferred load's index time. Loading from the symbol table cache builds them,
+// and a symbol file that then adds symbols makes the next lookup build them
+// again, which isn't a cost of the load.
+TEST_F(SymtabTest, TestDeferredLoadIndexTimeOnlyCountsTheFirstBuild) {
+  DeferredSymbolsFile file(/*cache_symbol_tables=*/true);
+  ASSERT_THAT_ERROR(file.Create(10), llvm::Succeeded());
+  ModuleSP module_sp = file.MakeModule();
+  ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+  SymbolFileCheckingSymtabMutex symbol_file(
+      module_sp->GetObjectFile()->shared_from_this());
+  Symtab *symtab = symbol_file.GetSymtab();
+  ASSERT_NE(symtab, nullptr);
+  EXPECT_TRUE(symtab->GetState() & eSymtabStateLoadedFromCache);
+  EXPECT_TRUE(symtab->GetState() & eSymtabStateSymbolFileAddedSymbols);
+  EXPECT_NE(symtab->FindFirstSymbolWithNameAndType(
+                ConstString("function_3"), eSymbolTypeAny, Symtab::eDebugAny,
+                Symtab::eVisibilityAny),
+            nullptr);
+  std::optional<Symtab::DeferredLoadStats> stats =
+      symtab->GetDeferredLoadStats();
+  ASSERT_TRUE(stats);
+  EXPECT_TRUE(stats->loaded);
+  EXPECT_EQ(stats->index_time, 0.0);
 }
 
 // ObjectFileWasm used to build its symbols once, with the sections, and hand

@@ -1,0 +1,61 @@
+# An x86-64 Mach-O object file with a UUID, so that the index cache keeps its
+# symbol table and Bloom filter, and one function, at the start of __text,
+# which is at file offset 0x200.
+--- !mach-o
+IsLittleEndian:  true
+FileHeader:
+  magic:           0xFEEDFACF
+  cputype:         0x1000007
+  cpusubtype:      0x3
+  filetype:        0x1
+  ncmds:           3
+  sizeofcmds:      200
+  flags:           0x0
+  reserved:        0x0
+LoadCommands:
+  - cmd:             LC_SEGMENT_64
+    cmdsize:         152
+    segname:         ''
+    vmaddr:          0
+    vmsize:          16
+    fileoff:         512
+    filesize:        16
+    maxprot:         7
+    initprot:        7
+    nsects:          1
+    flags:           0
+    Sections:
+      - sectname:        __text
+        segname:         __TEXT
+        addr:            0x0
+        size:            16
+        offset:          0x200
+        align:           4
+        reloff:          0x0
+        nreloc:          0
+        flags:           0x80000400
+        reserved1:       0x0
+        reserved2:       0x0
+        reserved3:       0x0
+        content:         554889E531C05DC3CCCCCCCCCCCCCCCC
+  - cmd:             LC_SYMTAB
+    cmdsize:         24
+    symoff:          528
+    nsyms:           1
+    stroff:          544
+    strsize:         16
+  - cmd:             LC_UUID
+    cmdsize:         24
+    uuid:            8D2C5B71-4E3A-4F96-A1B7-2C9E0D6F3A58
+LinkEditData:
+  NameList:
+    - n_strx:          1
+      n_type:          0xF
+      n_sect:          1
+      n_desc:          0
+      n_value:         0
+  StringTable:
+    - ''
+    - _jit_function
+    - ''
+...
