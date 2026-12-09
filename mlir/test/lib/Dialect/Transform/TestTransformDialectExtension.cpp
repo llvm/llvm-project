@@ -974,9 +974,11 @@ public:
     auto verboseConstraint = [](PatternRewriter &rewriter, PDLResultList &,
                                 ArrayRef<PDLValue> pdlValues) {
       for (const PDLValue &pdlValue : pdlValues) {
-        if (Operation *op = dyn_cast_if_present<Operation *>(pdlValue)) {
+        // `PDLValue::dyn_cast` asserts on null values, so check explicitly.
+        if (!pdlValue)
+          continue;
+        if (Operation *op = pdlValue.dyn_cast<Operation *>())
           op->emitWarning() << "from PDL constraint";
-        }
       }
       return success();
     };
