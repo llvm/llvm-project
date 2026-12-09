@@ -1093,6 +1093,15 @@ void TypePrinter::printFunctionProtoAfter(const FunctionProtoType *T,
   }
   T->printExceptionSpecification(OS, Policy);
 
+  // The safe-specifier follows the noexcept-specifier.
+  if (T->isSafe()) {
+    OS << " safe";
+  } else if (Expr *Cond = T->getSafeCondition()) {
+    OS << " safe(";
+    Cond->printPretty(OS, nullptr, Policy);
+    OS << ')';
+  }
+
   const FunctionEffectsRef FX = T->getFunctionEffects();
   for (const auto &CFE : FX) {
     OS << " __attribute__((" << CFE.Effect.name();

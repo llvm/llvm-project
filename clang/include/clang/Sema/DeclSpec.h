@@ -1481,6 +1481,11 @@ struct DeclaratorChunk {
     LLVM_PREFERRED_TYPE(bool)
     unsigned HasTrailingReturnType : 1;
 
+    /// Whether the Safe C++ safe-specifier was written. getFunction sets
+    /// this to false; the parser sets it after adding the chunk.
+    LLVM_PREFERRED_TYPE(bool)
+    unsigned IsSafe : 1;
+
     /// The location of the left parenthesis in the source.
     SourceLocation LParenLoc;
 
@@ -1524,6 +1529,10 @@ struct DeclaratorChunk {
 
     /// AttributeFactory for the MethodQualifiers.
     AttributeFactory *QualAttrFactory;
+
+    /// The value-dependent condition of a Safe C++ safe(expr) specifier, or
+    /// null. A non-dependent condition is folded into IsSafe.
+    Expr *SafeCondition;
 
     union {
       /// Pointer to a new[]'d array of TypeAndRange objects that

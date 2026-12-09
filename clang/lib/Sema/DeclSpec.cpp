@@ -186,6 +186,8 @@ DeclaratorChunk DeclaratorChunk::getFunction(bool hasProto,
                                   TrailingReturnType.isInvalid();
   I.Fun.TrailingReturnType      = TrailingReturnType.get();
   I.Fun.TrailingReturnTypeLoc   = TrailingReturnTypeLoc;
+  I.Fun.IsSafe                  = false;
+  I.Fun.SafeCondition           = nullptr;
   I.Fun.MethodQualifiers        = nullptr;
   I.Fun.QualAttrFactory         = nullptr;
 

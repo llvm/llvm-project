@@ -378,6 +378,13 @@ ExprDependence clang::computeDependence(CXXNoexceptExpr *E, CanThrowResult CT) {
   return D;
 }
 
+ExprDependence clang::computeDependence(CXXSafeExpr *E) {
+  auto D = E->getOperand()->getDependence() & ~ExprDependence::TypeValue;
+  if (E->getOperand()->isInstantiationDependent())
+    D |= ExprDependence::ValueInstantiation;
+  return D;
+}
+
 ExprDependence clang::computeDependence(PackExpansionExpr *E) {
   return (E->getPattern()->getDependence() & ~ExprDependence::UnexpandedPack) |
          ExprDependence::TypeValueInstantiation;

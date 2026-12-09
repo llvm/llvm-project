@@ -1402,6 +1402,8 @@ private:
       return true;
     }
 
+    bool TraverseCXXSafeExpr(CXXSafeExpr *Node) override { return true; }
+
     bool TraverseCXXTypeidExpr(CXXTypeidExpr *Node) override { return true; }
 
     // Skip concept requirements since they don't generate code.

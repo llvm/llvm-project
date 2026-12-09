@@ -4419,6 +4419,50 @@ public:
   }
 };
 
+/// Represents a Safe C++ safe-operator, 'safe' '(' expression ')'.
+///
+/// The safe-operator tests whether its unevaluated operand contains no unsafe
+/// operations, such as calls to functions that are not declared 'safe'. Its
+/// result is a boolean constant.
+class CXXSafeExpr : public Expr {
+  friend class ASTStmtReader;
+
+  Stmt *Operand;
+  SourceRange Range;
+  bool Value = false;
+
+public:
+  /// \p IsSafe is ignored when \p Operand is instantiation-dependent.
+  CXXSafeExpr(QualType Ty, Expr *Operand, bool IsSafe, SourceLocation Keyword,
+              SourceLocation RParen)
+      : Expr(CXXSafeExprClass, Ty, VK_PRValue, OK_Ordinary), Operand(Operand),
+        Range(Keyword, RParen),
+        Value(IsSafe && !Operand->isInstantiationDependent()) {
+    setDependence(computeDependence(this));
+  }
+
+  CXXSafeExpr(EmptyShell Empty) : Expr(CXXSafeExprClass, Empty) {}
+
+  Expr *getOperand() const { return static_cast<Expr *>(Operand); }
+
+  SourceLocation getBeginLoc() const { return Range.getBegin(); }
+  SourceLocation getEndLoc() const { return Range.getEnd(); }
+  SourceRange getSourceRange() const { return Range; }
+
+  bool getValue() const { return Value; }
+
+  static bool classof(const Stmt *T) {
+    return T->getStmtClass() == CXXSafeExprClass;
+  }
+
+  // Iterators
+  child_range children() { return child_range(&Operand, &Operand + 1); }
+
+  const_child_range children() const {
+    return const_child_range(&Operand, &Operand + 1);
+  }
+};
+
 /// Represents a C++11 pack expansion that produces a sequence of
 /// expressions.
 ///

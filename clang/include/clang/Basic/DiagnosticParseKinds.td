@@ -941,6 +941,10 @@ def err_alias_declaration_specialization : Error<
 def err_alias_declaration_pack_expansion : Error<
   "alias declaration cannot be a pack expansion">;
 
+// Safe C++
+def err_safe_specifier_before_exception_spec : Error<
+  "'safe' must follow the exception specification">;
+
 // C++11 override control
 def err_override_control_interface : Error<
   "'%0' keyword not permitted with interface types">;

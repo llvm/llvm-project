@@ -6625,6 +6625,11 @@ QualType Sema::FindCompositePointerType(SourceLocation Loc,
         EPI1.CFIUncheckedCallee = CFIUncheckedCallee;
         EPI2.CFIUncheckedCallee = CFIUncheckedCallee;
 
+        // The result is safe if both operands are.
+        bool Safe = EPI1.Safe && EPI2.Safe;
+        EPI1.Safe = Safe;
+        EPI2.Safe = Safe;
+
         // The result is nothrow if both operands are.
         SmallVector<QualType, 8> ExceptionTypeStorage;
         EPI1.ExceptionSpec = EPI2.ExceptionSpec = Context.mergeExceptionSpecs(

@@ -2912,6 +2912,22 @@ private:
   mutable IdentifierInfo *Ident_GNU_final;
   mutable IdentifierInfo *Ident_override;
 
+  /// Safe C++ contextual keywords. They are keywords only where the safety
+  /// feature is enabled (see isSafeCxxKeyword).
+  IdentifierInfo *Ident_safe = nullptr;
+  IdentifierInfo *Ident_unsafe = nullptr;
+
+public:
+  /// Whether \p T is the Safe C++ contextual keyword \p II at a location
+  /// where `#feature on safety` is in effect.
+  bool isSafeCxxKeyword(const Token &T, const IdentifierInfo *II) const {
+    return II && T.is(tok::identifier) && T.getIdentifierInfo() == II &&
+           PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
+                                      T.getLocation());
+  }
+
+private:
+
   /// Representation of a class that has been parsed, including
   /// any member function declarations or definitions that need to be
   /// parsed after the corresponding top-level class is complete.

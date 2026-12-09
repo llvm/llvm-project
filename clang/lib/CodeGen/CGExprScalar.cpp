@@ -838,6 +838,10 @@ public:
     return Builder.getInt1(E->getValue());
   }
 
+  Value *VisitCXXSafeExpr(const CXXSafeExpr *E) {
+    return Builder.getInt1(E->getValue());
+  }
+
   // Binary Operators.
   Value *EmitMul(const BinOpInfo &Ops) {
     if (Ops.Ty->isSignedIntegerOrEnumerationType() ||

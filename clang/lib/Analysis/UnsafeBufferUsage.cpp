@@ -210,6 +210,13 @@ public:
     return DynamicRecursiveASTVisitor::TraverseCXXNoexceptExpr(Node);
   }
 
+  bool TraverseCXXSafeExpr(CXXSafeExpr *Node) override {
+    // Unevaluated context.
+    if (IgnoreUnevaluatedContext)
+      return true;
+    return DynamicRecursiveASTVisitor::TraverseCXXSafeExpr(Node);
+  }
+
   bool TraverseCXXTypeidExpr(CXXTypeidExpr *Node) override {
     // Unevaluated context.
     if (IgnoreUnevaluatedContext)

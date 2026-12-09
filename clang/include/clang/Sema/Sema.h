@@ -842,7 +842,8 @@ enum class CCEKind {
                            ///< message.
   StaticAssertMessageData, ///< Call to data() in a static assert
                            ///< message.
-  PackIndex ///< Index of a pack indexing expression or specifier.
+  PackIndex,    ///< Index of a pack indexing expression or specifier.
+  SafeSpecifier ///< Condition in a Safe C++ safe(bool) specifier.
 };
 
 /// Enums for the diagnostics of target, target_version and target_clones.
@@ -8898,6 +8899,23 @@ public:
                                Expr *Operand, SourceLocation RParen);
   ExprResult BuildCXXNoexceptExpr(SourceLocation KeyLoc, Expr *Operand,
                                   SourceLocation RParen);
+
+  /// Safe C++: 'safe' '(' expression ')'.
+  ExprResult ActOnSafeExpr(SourceLocation KeyLoc, SourceLocation LParen,
+                           Expr *Operand, SourceLocation RParen);
+  ExprResult BuildCXXSafeExpr(SourceLocation KeyLoc, Expr *Operand,
+                              SourceLocation RParen);
+
+  /// Safe C++: return the first operation in \p E that is not allowed in a
+  /// safe context, or null if there is none. Unevaluated operands are not
+  /// searched. \p E must not be instantiation-dependent.
+  const Stmt *findUnsafeOperation(const Expr *E);
+
+  /// Safe C++: check the condition of a 'safe(expr)' specifier. Returns the
+  /// condition to store in the function type when it is value-dependent, or
+  /// null with \p IsSafe set to its value otherwise. \p IsSafe is false if the
+  /// condition is invalid.
+  Expr *ActOnSafeSpecifierCondition(Expr *Cond, bool &IsSafe);
 
   ExprResult ActOnStartCXXMemberReference(Scope *S, Expr *Base,
                                           SourceLocation OpLoc,

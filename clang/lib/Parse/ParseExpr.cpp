@@ -882,6 +882,24 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
                                NotPrimaryExpression);
 
   case tok::identifier:
+    // Safe C++: 'safe' '(' expression ')'
+    if (isSafeCxxKeyword(Tok, Ident_safe) && NextToken().is(tok::l_paren)) {
+      if (NotPrimaryExpression)
+        *NotPrimaryExpression = true;
+      SourceLocation KeyLoc = ConsumeToken();
+      BalancedDelimiterTracker T(*this, tok::l_paren);
+      T.consumeOpen();
+      // The operand is unevaluated, like the operand of noexcept.
+      EnterExpressionEvaluationContext Unevaluated(
+          Actions, Sema::ExpressionEvaluationContext::Unevaluated);
+      Res = ParseExpression();
+      T.consumeClose();
+      if (!Res.isInvalid())
+        Res = Actions.ActOnSafeExpr(KeyLoc, T.getOpenLocation(), Res.get(),
+                                    T.getCloseLocation());
+      AllowSuffix = false;
+      break;
+    }
   ParseIdentifier: {    // primary-expression: identifier
                         // unqualified-id: identifier
                         // constant: enumeration-constant

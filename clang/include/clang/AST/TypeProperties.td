@@ -345,6 +345,12 @@ let Class = FunctionProtoType in {
   def : Property<"cfiUncheckedCallee", Bool> {
     let Read = [{ node->hasCFIUncheckedCallee() }];
   }
+  def : Property<"safe", Bool> {
+    let Read = [{ node->isSafe() }];
+  }
+  def : Property<"safeCondition", ExprRef> {
+    let Read = [{ node->getSafeCondition() }];
+  }
   def : Property<"methodQualifiers", Qualifiers> {
     let Read = [{ node->getMethodQuals() }];
   }
@@ -382,6 +388,8 @@ let Class = FunctionProtoType in {
     epi.Variadic = variadic;
     epi.HasTrailingReturn = trailingReturn;
     epi.CFIUncheckedCallee = cfiUncheckedCallee;
+    epi.Safe = safe;
+    epi.SafeCondition = safeCondition;
     epi.TypeQuals = methodQualifiers;
     epi.RefQualifier = refQualifier;
     epi.ExceptionSpec = exceptionSpecifier;

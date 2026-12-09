@@ -2037,6 +2037,18 @@ bool Sema::IsFunctionConversion(QualType FromType, QualType ToType) const {
       FromFn = FromFPT;
       Changed = true;
     }
+
+    // Drop 'safe' if not present in target type. There is no conversion
+    // that adds 'safe': that would let an unsafe function be called from a
+    // safe context.
+    if (FromFPT->isSafe() && !ToFPT->isSafe()) {
+      QualType NewTy = Context.getFunctionType(
+          FromFPT->getReturnType(), FromFPT->getParamTypes(),
+          FromFPT->getExtProtoInfo().withSafe(false));
+      FromFPT = cast<FunctionProtoType>(NewTy.getTypePtr());
+      FromFn = FromFPT;
+      Changed = true;
+    }
   }
 
   // Drop 'noexcept' if not present in target type.
@@ -6589,7 +6601,8 @@ static ExprResult BuildConvertedConstantExpression(Sema &S, Expr *From,
   //  expression is a constant expression and the implicit conversion
   //  sequence contains only [... list of conversions ...].
   ImplicitConversionSequence ICS =
-      (CCE == CCEKind::ExplicitBool || CCE == CCEKind::Noexcept)
+      (CCE == CCEKind::ExplicitBool || CCE == CCEKind::Noexcept ||
+       CCE == CCEKind::SafeSpecifier)
           ? TryContextuallyConvertToBool(S, From)
           : TryCopyInitialization(S, From, T,
                                   /*SuppressUserConversions=*/false,

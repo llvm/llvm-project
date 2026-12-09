@@ -1395,6 +1395,7 @@ CanThrowResult Sema::canThrow(const Stmt *S) {
   case Expr::TypeTraitExprClass:
   case Expr::CXXBoolLiteralExprClass:
   case Expr::CXXNoexceptExprClass:
+  case Expr::CXXSafeExprClass:
   case Expr::CXXNullPtrLiteralExprClass:
   case Expr::CXXPseudoDestructorExprClass:
   case Expr::CXXReflectExprClass:

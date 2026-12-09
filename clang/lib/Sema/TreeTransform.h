@@ -3816,6 +3816,14 @@ public:
     return SemaRef.BuildCXXNoexceptExpr(Range.getBegin(), Arg, Range.getEnd());
   }
 
+  /// Build a new safe-operator expression.
+  ///
+  /// By default, performs semantic analysis to build the new expression.
+  /// Subclasses may override this routine to provide different behavior.
+  ExprResult RebuildCXXSafeExpr(SourceRange Range, Expr *Arg) {
+    return SemaRef.BuildCXXSafeExpr(Range.getBegin(), Arg, Range.getEnd());
+  }
+
   UnsignedOrNone
   ComputeSizeOfPackExprWithoutSubstitution(ArrayRef<TemplateArgument> PackArgs);
 
@@ -6944,6 +6952,23 @@ QualType TreeTransform<Derived>::TransformFunctionProtoType(
     }
     EPI.FunctionEffects = *NewFX;
     EPIChanged = true;
+  }
+
+  // Transform a value-dependent Safe C++ safe(expr) condition. It stays in the
+  // type while it is still dependent and is folded into EPI.Safe otherwise.
+  if (Expr *SafeCond = EPI.SafeCondition) {
+    EnterExpressionEvaluationContext ConstantEvaluated(
+        getSema(), Sema::ExpressionEvaluationContext::ConstantEvaluated);
+    ExprResult NewCond = getDerived().TransformExpr(SafeCond);
+    if (NewCond.isInvalid())
+      return QualType();
+    if (NewCond.get() != SafeCond) {
+      bool IsSafe = false;
+      EPI.SafeCondition =
+          SemaRef.ActOnSafeSpecifierCondition(NewCond.get(), IsSafe);
+      EPI.Safe = IsSafe;
+      EPIChanged = true;
+    }
   }
 
   QualType Result = TL.getType();
@@ -17101,6 +17126,20 @@ TreeTransform<Derived>::TransformCXXNoexceptExpr(CXXNoexceptExpr *E) {
     return E;
 
   return getDerived().RebuildCXXNoexceptExpr(E->getSourceRange(),SubExpr.get());
+}
+
+template <typename Derived>
+ExprResult TreeTransform<Derived>::TransformCXXSafeExpr(CXXSafeExpr *E) {
+  EnterExpressionEvaluationContext Unevaluated(
+      SemaRef, Sema::ExpressionEvaluationContext::Unevaluated);
+  ExprResult SubExpr = getDerived().TransformExpr(E->getOperand());
+  if (SubExpr.isInvalid())
+    return ExprError();
+
+  if (!getDerived().AlwaysRebuild() && SubExpr.get() == E->getOperand())
+    return E;
+
+  return getDerived().RebuildCXXSafeExpr(E->getSourceRange(), SubExpr.get());
 }
 
 template<typename Derived>

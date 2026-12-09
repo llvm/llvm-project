@@ -3965,6 +3965,7 @@ FunctionProtoType::FunctionProtoType(QualType result, ArrayRef<QualType> params,
     FunctionTypeBits.HasExtraBitfields = true;
     auto &ExtraBits = *getTrailingObjects<FunctionTypeExtraBitfields>();
     ExtraBits = FunctionTypeExtraBitfields();
+    ExtraBits.Safe = epi.Safe;
   } else {
     FunctionTypeBits.HasExtraBitfields = false;
   }
@@ -4053,6 +4054,21 @@ FunctionProtoType::FunctionProtoType(QualType result, ArrayRef<QualType> params,
     // exception specification.
     auto **slot = getTrailingObjects<FunctionDecl *>();
     slot[0] = epi.ExceptionSpec.SourceDecl;
+  }
+
+  // Store a value-dependent safe(expr) condition after any noexcept
+  // expression. The condition decides whether the type is safe, so a type
+  // that has one is dependent.
+  if (epi.SafeCondition) {
+    assert(epi.SafeCondition->isValueDependent() &&
+           "non-dependent safe condition should be folded into Safe");
+    auto &ExtraBits = *getTrailingObjects<FunctionTypeExtraBitfields>();
+    ExtraBits.HasSafeCondition = true;
+    getTrailingObjects<Expr *>()[getExceptionSpecSize().NumExprPtr] =
+        epi.SafeCondition;
+    addDependence(TypeDependence::DependentInstantiation |
+                  (toTypeDependence(epi.SafeCondition->getDependence()) &
+                   TypeDependence::UnexpandedPack));
   }
 
   // If this is a canonical type, and its exception specification is dependent,
@@ -4254,6 +4270,10 @@ void FunctionProtoType::Profile(llvm::FoldingSetNodeID &ID, QualType Result,
   ID.AddInteger((EffectCount << 3) | (HasConds << 2) |
                 (epi.AArch64SMEAttributes << 1) | epi.HasTrailingReturn);
   ID.AddInteger(epi.CFIUncheckedCallee);
+  ID.AddInteger(epi.Safe);
+  ID.AddBoolean(epi.SafeCondition);
+  if (epi.SafeCondition)
+    epi.SafeCondition->Profile(ID, Context, /*Canonical=*/true);
 
   for (unsigned Idx = 0; Idx != EffectCount; ++Idx) {
     ID.AddInteger(epi.FunctionEffects.Effects[Idx].toOpaqueInt32());

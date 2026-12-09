@@ -3839,6 +3839,17 @@ void CXXNameMangler::mangleType(const FunctionProtoType *T) {
 
   mangleExtFunctionInfo(T);
 
+  // The Safe C++ safe-specifier is part of the function type, so it is
+  // mangled as a vendor-extended qualifier. A dependent condition is its
+  // template argument: U <source-name> <template-args>.
+  if (T->isSafe()) {
+    Out << "U4safe";
+  } else if (Expr *Cond = T->getSafeCondition()) {
+    Out << "U4safeIX";
+    mangleExpression(Cond);
+    Out << "EE";
+  }
+
   // Mangle CV-qualifiers, if present.  These are 'this' qualifiers,
   // e.g. "const" in "int (A::*)() const".
   mangleQualifiers(T->getMethodQuals());
@@ -5540,6 +5551,14 @@ recurse:
     NotPrimaryExpr();
     Out << "nx";
     mangleExpression(cast<CXXNoexceptExpr>(E)->getOperand());
+    break;
+
+  case Expr::CXXSafeExprClass:
+    // Vendor extended expression: u <source-name> <template-arg>* E
+    NotPrimaryExpr();
+    Out << "u4safeX";
+    mangleExpression(cast<CXXSafeExpr>(E)->getOperand());
+    Out << "EE";
     break;
 
   case Expr::UnaryExprOrTypeTraitExprClass: {

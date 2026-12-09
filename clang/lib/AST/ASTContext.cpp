@@ -5187,8 +5187,10 @@ QualType ASTContext::getFunctionTypeInternal(
     // noexcept expression, or we're just looking for a canonical type.
     // Otherwise, we're going to need to create a type
     // sugar node to hold the concrete expression.
-    if (OnlyWantCanonical || !isComputedNoexcept(EPI.ExceptionSpec.Type) ||
-        EPI.ExceptionSpec.NoexceptExpr == FPT->getNoexceptExpr())
+    if (OnlyWantCanonical ||
+        ((!isComputedNoexcept(EPI.ExceptionSpec.Type) ||
+          EPI.ExceptionSpec.NoexceptExpr == FPT->getNoexceptExpr()) &&
+         EPI.SafeCondition == FPT->getSafeCondition()))
       return Existing;
 
     // We need a new type sugar node for this one, to hold the new noexcept
@@ -5293,7 +5295,7 @@ QualType ASTContext::getFunctionTypeInternal(
       NumArgs, EPI.Variadic, EPI.requiresFunctionProtoTypeExtraBitfields(),
       EPI.requiresFunctionProtoTypeExtraAttributeInfo(),
       EPI.requiresFunctionProtoTypeArmAttributes(), ESH.NumExceptionType,
-      ESH.NumExprPtr, ESH.NumFunctionDeclPtr,
+      ESH.NumExprPtr + (EPI.SafeCondition ? 1 : 0), ESH.NumFunctionDeclPtr,
       EPI.ExtParameterInfos ? NumArgs : 0,
       EPI.TypeQuals.hasNonFastQualifiers() ? 1 : 0, EPI.FunctionEffects.size(),
       EPI.FunctionEffects.conditions().size());

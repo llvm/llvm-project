@@ -189,7 +189,7 @@ def err_typecheck_converted_constant_expression_indirect : Error<
 def select_cce_kind : TextSubstitution<
   "%select{case value|enumerator value|non-type template argument|non-type parameter of template template parameter|"
   "array size|explicit specifier argument|noexcept specifier argument|"
-  "call to 'size()'|call to 'data()'|pack index}0">;
+  "call to 'size()'|call to 'data()'|pack index|safe specifier argument}0">;
 def err_expr_not_cce : Error<
   "%sub{select_cce_kind}0 is not a constant expression">;
 def ext_cce_narrowing : ExtWarn<
@@ -4212,6 +4212,8 @@ def warn_cconv_knr : Warning<
   InGroup<DiagGroup<"missing-prototype-for-cc">>;
 def err_cconv_varargs : Error<
   "variadic function cannot use %0 calling convention">;
+def err_safe_specifier_mismatch : Error<
+  "%0 is declared %select{without|with}1 'safe' in a previous declaration">;
 def err_regparm_mismatch : Error<"function declared with regparm(%0) "
   "attribute was previously declared "
   "%plural{0:without the regparm|:with the regparm(%1)}1 attribute">;

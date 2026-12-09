@@ -7438,6 +7438,9 @@ void Parser::ParseFunctionDeclarator(Declarator &D,
   SmallVector<SourceRange, 2> DynamicExceptionRanges;
   ExprResult NoexceptExpr;
   CachedTokens *ExceptionSpecTokens = nullptr;
+  SourceLocation SafeLoc;
+  bool SafeValue = false;
+  Expr *SafeCondition = nullptr;
   ParsedAttributes FnAttrs(AttrFactory);
   TypeResult TrailingReturnType;
   SourceLocation TrailingReturnTypeLoc;
@@ -7559,6 +7562,39 @@ void Parser::ParseFunctionDeclarator(Declarator &D,
       if (ESpecType != EST_None)
         EndLoc = ESpecRange.getEnd();
 
+      // Parse the Safe C++ safe-specifier, which follows the
+      // noexcept-specifier:
+      //   safe-specifier: 'safe' | 'safe' '(' constant-expression ')'
+      // Recover from `safe noexcept` by diagnosing the order and parsing the
+      // exception-specification after it.
+      if (isSafeCxxKeyword(Tok, Ident_safe)) {
+        SafeLoc = ConsumeToken();
+        EndLoc = SafeLoc;
+        SafeValue = true;
+        if (Tok.is(tok::l_paren)) {
+          BalancedDelimiterTracker T(*this, tok::l_paren);
+          T.consumeOpen();
+          EnterExpressionEvaluationContext ConstantEvaluated(
+              Actions, Sema::ExpressionEvaluationContext::ConstantEvaluated);
+          ExprResult Cond = ParseConstantExpressionInExprEvalContext();
+          T.consumeClose();
+          EndLoc = T.getCloseLocation();
+          if (Cond.isUsable())
+            SafeCondition =
+                Actions.ActOnSafeSpecifierCondition(Cond.get(), SafeValue);
+          else
+            SafeValue = false;
+        }
+        if (ESpecType == EST_None && Tok.isOneOf(tok::kw_noexcept, tok::kw_throw)) {
+          Diag(SafeLoc, diag::err_safe_specifier_before_exception_spec);
+          ESpecType = tryParseExceptionSpecification(
+              Delayed, ESpecRange, DynamicExceptions, DynamicExceptionRanges,
+              NoexceptExpr, ExceptionSpecTokens);
+          if (ESpecType != EST_None)
+            EndLoc = ESpecRange.getEnd();
+        }
+      }
+
       // Parse attribute-specifier-seq[opt]. Per DR 979 and DR 1297, this goes
       // after the exception-specification.
       MaybeParseCXX11Attributes(FnAttrs);
@@ -7617,6 +7653,12 @@ void Parser::ParseFunctionDeclarator(Declarator &D,
                     LocalEndLoc, D, TrailingReturnType, TrailingReturnTypeLoc,
                     &DS),
                 std::move(FnAttrs), EndLoc);
+  if (SafeLoc.isValid()) {
+    DeclaratorChunk::FunctionTypeInfo &Fun =
+        D.getTypeObject(D.getNumTypeObjects() - 1).Fun;
+    Fun.IsSafe = SafeValue;
+    Fun.SafeCondition = SafeCondition;
+  }
 }
 
 bool Parser::ParseRefQualifier(bool &RefQualifierIsLValueRef,

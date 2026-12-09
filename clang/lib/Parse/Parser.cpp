@@ -534,6 +534,11 @@ void Parser::Initialize() {
   Ident_override = nullptr;
   Ident_GNU_final = nullptr;
 
+  if (getLangOpts().CPlusPlus) {
+    Ident_safe = &PP.getIdentifierTable().get("safe");
+    Ident_unsafe = &PP.getIdentifierTable().get("unsafe");
+  }
+
   Ident_super = &PP.getIdentifierTable().get("super");
 
   Ident_vector = nullptr;
@@ -1672,6 +1677,11 @@ AnnotatedNameKind
 Parser::TryAnnotateName(CorrectionCandidateCallback *CCC,
                         ImplicitTypenameContext AllowImplicitTypename) {
   assert(Tok.is(tok::identifier) || Tok.is(tok::annot_cxxscope));
+
+  // The Safe C++ safe-operator is not a name; leave it for
+  // ParseCastExpression.
+  if (isSafeCxxKeyword(Tok, Ident_safe) && NextToken().is(tok::l_paren))
+    return AnnotatedNameKind::Unresolved;
 
   const bool EnteringContext = false;
   const bool WasScopeAnnotation = Tok.is(tok::annot_cxxscope);

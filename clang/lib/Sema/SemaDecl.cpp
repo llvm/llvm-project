@@ -3984,6 +3984,19 @@ bool Sema::MergeFunctionDecl(FunctionDecl *New, NamedDecl *&OldD, Scope *S,
     RequiresAdjustment = true;
   }
 
+  // The Safe C++ safe-specifier is part of the function type, so every
+  // declaration of a function must agree on it, as with noexcept.
+  if (auto *FPT1 = OldType->getAs<FunctionProtoType>()) {
+    if (auto *FPT2 = NewType->getAs<FunctionProtoType>()) {
+      if (FPT1->isSafe() != FPT2->isSafe()) {
+        Diag(New->getLocation(), diag::err_safe_specifier_mismatch)
+            << New << FPT1->isSafe();
+        Diag(OldLocation, PrevDiag) << Old << Old->getType();
+        return true;
+      }
+    }
+  }
+
   // If the declaration is marked with cfi_unchecked_callee but the definition
   // isn't, the definition is also cfi_unchecked_callee.
   if (auto *FPT1 = OldType->getAs<FunctionProtoType>()) {

@@ -5102,10 +5102,19 @@ public:
     unsigned EffectsHaveConditions : 1;
     unsigned NumFunctionEffects : 4;
 
+    /// Whether the function type has the Safe C++ safe-specifier.
+    LLVM_PREFERRED_TYPE(bool)
+    unsigned Safe : 1;
+
+    /// Whether the function type has a value-dependent safe(expr) condition,
+    /// stored in the trailing Expr * objects after any noexcept expression.
+    LLVM_PREFERRED_TYPE(bool)
+    unsigned HasSafeCondition : 1;
+
     FunctionTypeExtraBitfields()
         : NumExceptionType(0), HasExtraAttributeInfo(false),
           HasArmTypeAttributes(false), EffectsHaveConditions(false),
-          NumFunctionEffects(0) {}
+          NumFunctionEffects(0), Safe(false), HasSafeCondition(false) {}
   };
 
   /// A holder for extra information from attributes which aren't part of an
@@ -5744,6 +5753,9 @@ public:
     SourceLocation EllipsisLoc;
     FunctionEffectsRef FunctionEffects;
     FunctionTypeExtraAttributeInfo ExtraAttributeInfo;
+    /// The value-dependent condition of a Safe C++ safe(expr) specifier, or
+    /// null. A non-dependent condition is folded into Safe.
+    Expr *SafeCondition = nullptr;
 
     LLVM_PREFERRED_TYPE(bool)
     unsigned Variadic : 1;
@@ -5753,14 +5765,25 @@ public:
     unsigned CFIUncheckedCallee : 1;
     LLVM_PREFERRED_TYPE(AArch64SMETypeAttributes)
     unsigned AArch64SMEAttributes : 9;
+    /// The Safe C++ safe-specifier. Stored in FunctionTypeExtraBitfields
+    /// because FunctionTypeBitfields has no spare bits.
+    LLVM_PREFERRED_TYPE(bool)
+    unsigned Safe : 1;
 
     ExtProtoInfo()
         : Variadic(false), HasTrailingReturn(false), CFIUncheckedCallee(false),
-          AArch64SMEAttributes(SME_NormalFunction) {}
+          AArch64SMEAttributes(SME_NormalFunction), Safe(false) {}
 
     ExtProtoInfo(CallingConv CC)
         : ExtInfo(CC), Variadic(false), HasTrailingReturn(false),
-          CFIUncheckedCallee(false), AArch64SMEAttributes(SME_NormalFunction) {}
+          CFIUncheckedCallee(false), AArch64SMEAttributes(SME_NormalFunction),
+          Safe(false) {}
+
+    ExtProtoInfo withSafe(bool IsSafe) {
+      ExtProtoInfo Result(*this);
+      Result.Safe = IsSafe;
+      return Result;
+    }
 
     ExtProtoInfo withExceptionSpec(const ExceptionSpecInfo &ESI) {
       ExtProtoInfo Result(*this);
@@ -5778,7 +5801,7 @@ public:
       return ExceptionSpec.Type == EST_Dynamic ||
              requiresFunctionProtoTypeArmAttributes() ||
              requiresFunctionProtoTypeExtraAttributeInfo() ||
-             !FunctionEffects.empty();
+             !FunctionEffects.empty() || Safe || SafeCondition;
     }
 
     bool requiresFunctionProtoTypeArmAttributes() const {
@@ -5824,7 +5847,7 @@ private:
   }
 
   unsigned numTrailingObjects(OverloadToken<Expr *>) const {
-    return getExceptionSpecSize().NumExprPtr;
+    return getExceptionSpecSize().NumExprPtr + hasSafeCondition();
   }
 
   unsigned numTrailingObjects(OverloadToken<FunctionDecl *>) const {
@@ -5928,6 +5951,26 @@ private:
   }
 
 public:
+  /// Whether this function type has the Safe C++ safe-specifier. Like
+  /// noexcept, safe is part of the function type.
+  bool isSafe() const {
+    return FunctionTypeBits.HasExtraBitfields &&
+           getTrailingObjects<FunctionTypeExtraBitfields>()->Safe;
+  }
+
+  /// Whether this function type has a value-dependent safe(expr) condition.
+  bool hasSafeCondition() const {
+    return FunctionTypeBits.HasExtraBitfields &&
+           getTrailingObjects<FunctionTypeExtraBitfields>()->HasSafeCondition;
+  }
+
+  /// Return the value-dependent condition of a safe(expr) specifier, or null.
+  Expr *getSafeCondition() const {
+    if (!hasSafeCondition())
+      return nullptr;
+    return getTrailingObjects<Expr *>()[getExceptionSpecSize().NumExprPtr];
+  }
+
   unsigned getNumParams() const { return FunctionTypeBits.NumParams; }
 
   QualType getParamType(unsigned i) const {
@@ -5953,6 +5996,8 @@ public:
     EPI.ExtraAttributeInfo = getExtraAttributeInfo();
     EPI.AArch64SMEAttributes = getAArch64SMEAttributes();
     EPI.FunctionEffects = getFunctionEffects();
+    EPI.Safe = isSafe();
+    EPI.SafeCondition = getSafeCondition();
     return EPI;
   }
 

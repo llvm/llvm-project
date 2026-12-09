@@ -827,6 +827,16 @@ void DeclPrinter::VisitFunctionDecl(FunctionDecl *D) {
       }
     }
 
+    // The Safe C++ safe-specifier follows the noexcept-specifier.
+    if (FT && FT->isSafe()) {
+      Proto += " safe";
+    } else if (Expr *Cond = FT ? FT->getSafeCondition() : nullptr) {
+      Proto += " safe(";
+      llvm::raw_string_ostream EOut(Proto);
+      Cond->printPretty(EOut, nullptr, SubPolicy, Indentation, "\n", &Context);
+      Proto += ")";
+    }
+
     if (CDecl) {
       if (!Policy.TerseOutput)
         PrintConstructorInitializers(CDecl, Proto);

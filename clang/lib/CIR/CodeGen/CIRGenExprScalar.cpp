@@ -1067,6 +1067,10 @@ public:
     return builder.getBool(e->getValue(), cgf.getLoc(e->getExprLoc()));
   }
 
+  mlir::Value VisitCXXSafeExpr(CXXSafeExpr *e) {
+    return builder.getBool(e->getValue(), cgf.getLoc(e->getExprLoc()));
+  }
+
   mlir::Value emitFixedPointConversion(mlir::Value src, QualType srcTy,
                                        QualType dstTy, mlir::Location loc);
 
