@@ -7,9 +7,8 @@
 //===----------------------------------------------------------------------===//
 /// \file
 /// This pass inserts changes to the Mode register settings as required.
-/// Note that currently it only deals with the Double Precision Floating Point
-/// rounding mode setting, but is intended to be generic enough to be easily
-/// expanded.
+/// It deals with the Double Precision Floating Point rounding mode setting
+/// and, on targets with saturating FP8/BF8 conversions, the FP16_OVFL bit.
 ///
 //===----------------------------------------------------------------------===//
 //
@@ -73,7 +72,9 @@ struct Status {
     return ((Mask & S.Mask) == S.Mask) && ((Mode & S.Mask) == S.Mode);
   }
 
-  bool isCombinable(Status &S) { return !(Mask & S.Mask) || isCompatible(S); }
+  // True if no bit known in both has different values, e.g. {FP16_OVFL=0} and
+  // {DP_ROUND=RNE, FP16_OVFL=0} combine.
+  bool isCombinable(Status &S) { return !(Mask & S.Mask & (Mode ^ S.Mode)); }
 };
 
 class BlockData {
@@ -130,10 +131,11 @@ public:
   // Set during Phase 1. A restore at a boundary would undo an explicit request,
   // so the mixed case is not handled.
   bool AnyNonDefaultMode = false;
-  bool AnyWritesRoundMode = false;
+  bool AnyWritesTrackedMode = false;
 
-  // Set during Phase 1 when a conversion needs MODE.FP16_OVFL set.
-  bool AnyFP16OvflSat = false;
+  // Set on targets with conversions that need FP16_OVFL set. Every other
+  // instruction that reads the Mode register then needs FP16_OVFL clear.
+  bool TrackFP16Ovfl = false;
 
   bool run(MachineFunction &MF);
 
@@ -145,7 +147,7 @@ public:
 
   Status getInstructionMode(MachineInstr &MI, const SIInstrInfo *TII);
 
-  void bracketFP16OvflConversions(MachineFunction &MF, const SIInstrInfo *TII);
+  Status getRoundingMode(MachineInstr &MI, const SIInstrInfo *TII);
 
   void insertSetreg(MachineBasicBlock &MBB, MachineBasicBlock::iterator I,
                     const SIInstrInfo *TII, Status InstrMode);
@@ -206,7 +208,7 @@ static bool mayNeedNonDefaultMode(const MachineInstr &MI) {
   case AMDGPU::V_INTERP_P2_F16:
     return true;
   default:
-    return isFPTruncRoundPseudo(MI);
+    return isFPTruncRoundPseudo(MI) || getFP16OvflRealOpc(MI.getOpcode());
   }
 }
 
@@ -244,10 +246,28 @@ static bool isReturnToCaller(const MachineInstr &MI) {
 
 // Determine the Mode register setting required for this instruction.
 // Instructions which don't use the Mode register return a null Status.
-// Note this currently only deals with instructions that use the floating point
-// double precision setting.
 Status SIModeRegister::getInstructionMode(MachineInstr &MI,
                                           const SIInstrInfo *TII) {
+  using AMDGPU::Hwreg::FP16_OVFL_MASK;
+  if (std::optional<unsigned> RealOpc = getFP16OvflRealOpc(MI.getOpcode())) {
+    assert(TrackFP16Ovfl && "FP16_OVFL conversion on unsupported target");
+    MI.setDesc(TII->get(*RealOpc));
+    return Status(FP16_OVFL_MASK, FP16_OVFL_MASK);
+  }
+
+  // FP16_OVFL may clamp the result of any other instruction that reads the
+  // Mode register, e.g. v_pk_add_bf16. WMMA does not read it and ignores
+  // FP16_OVFL on the targets with these conversions.
+  Status Mode = getRoundingMode(MI, TII);
+  if (TrackFP16Ovfl && MI.readsRegister(AMDGPU::MODE, /*TRI=*/nullptr)) {
+    Mode = Mode.merge(Status(FP16_OVFL_MASK, 0));
+  }
+  return Mode;
+}
+
+// Determine the double precision rounding mode required for this instruction.
+Status SIModeRegister::getRoundingMode(MachineInstr &MI,
+                                       const SIInstrInfo *TII) {
   unsigned Opcode = MI.getOpcode();
   if (TII->usesFPDPRounding(MI) || isFPTruncRoundPseudo(MI)) {
     switch (Opcode) {
@@ -349,15 +369,14 @@ void SIModeRegister::processBlockPhase1(MachineBasicBlock &MBB,
   for (MachineInstr &MI : MBB) {
     // getInstructionMode rewrites the pseudos, so classify MI before the call.
     AnyNonDefaultMode |= mayNeedNonDefaultMode(MI);
-    AnyWritesRoundMode |= MI.getOpcode() == AMDGPU::S_ROUND_MODE;
-    AnyFP16OvflSat |= getFP16OvflRealOpc(MI.getOpcode()).has_value();
+    AnyWritesTrackedMode |= MI.getOpcode() == AMDGPU::S_ROUND_MODE;
     Status InstrMode = getInstructionMode(MI, TII);
     if (auto Field = getModeSetregField(MI, TII)) {
       // We preserve any explicit mode register setreg instruction we encounter,
       // as we assume it has been inserted by a higher authority (this is
       // likely to be a very rare occurrence).
       auto [Offset, Mask] = *Field;
-      AnyWritesRoundMode |= (Mask & FP_ROUND_MODE_DP(0x3)) != 0;
+      AnyWritesTrackedMode |= (Mask & DefaultStatus.Mask) != 0;
 
       // If an InsertionPoint is set we will insert a setreg there.
       if (InsertionPoint) {
@@ -512,7 +531,7 @@ void SIModeRegister::processBlockPhase3(MachineBasicBlock &MBB,
   }
 
   // Restore the default at the sites recorded in Phase 1.
-  if (!AnyNonDefaultMode || AnyWritesRoundMode)
+  if (!AnyNonDefaultMode || AnyWritesTrackedMode)
     return;
   for (auto &[MI, ChangeAtSite] : BlockInfo[ThisBlock]->BoundarySites) {
     Status AtSite = BlockInfo[ThisBlock]->Pred.merge(ChangeAtSite);
@@ -523,33 +542,6 @@ void SIModeRegister::processBlockPhase3(MachineBasicBlock &MBB,
     if (!MI->isTerminator()) {
       insertSetreg(MBB, std::next(MI->getIterator()), TII,
                    DefaultStatus.delta(AtSite));
-    }
-  }
-}
-
-// Rewrite each conversion that needs FP16_OVFL to its real instruction, and set
-// the bit just before it and clear it just after, e.g.
-//   s_setreg_imm32_b32 hwreg(HW_REG_MODE, 23, 1), 1
-//   v_cvt_pk_fp8_f32 v0, v1, v2
-//   s_setreg_imm32_b32 hwreg(HW_REG_MODE, 23, 1), 0
-// No other instruction sees the bit set.
-void SIModeRegister::bracketFP16OvflConversions(MachineFunction &MF,
-                                                const SIInstrInfo *TII) {
-  if (!AnyFP16OvflSat) {
-    return;
-  }
-
-  using AMDGPU::Hwreg::FP16_OVFL_MASK;
-  for (MachineBasicBlock &MBB : MF) {
-    for (MachineInstr &MI : MBB) {
-      std::optional<unsigned> RealOpc = getFP16OvflRealOpc(MI.getOpcode());
-      if (!RealOpc)
-        continue;
-
-      MI.setDesc(TII->get(*RealOpc));
-      insertSetreg(MBB, MI, TII, Status(FP16_OVFL_MASK, FP16_OVFL_MASK));
-      insertSetreg(MBB, std::next(MI.getIterator()), TII,
-                   Status(FP16_OVFL_MASK, 0));
     }
   }
 }
@@ -580,6 +572,14 @@ bool SIModeRegister::run(MachineFunction &MF) {
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
   const SIInstrInfo *TII = ST.getInstrInfo();
 
+  // Phase 1 needs this before its first instruction, so ask the target
+  // instead of scanning the function.
+  TrackFP16Ovfl = ST.hasFP8ConversionOvflSat();
+  if (TrackFP16Ovfl) {
+    DefaultStatus =
+        DefaultStatus.merge(Status(AMDGPU::Hwreg::FP16_OVFL_MASK, 0));
+  }
+
   // Processing is performed in a number of phases
 
   // Phase 1 - determine the initial mode required by each block, and add setreg
@@ -601,8 +601,6 @@ bool SIModeRegister::run(MachineFunction &MF) {
   // is not satisfied by the exit mode of all its predecessors.
   for (MachineBasicBlock &BB : MF)
     processBlockPhase3(BB, TII);
-
-  bracketFP16OvflConversions(MF, TII);
 
   BlockInfo.clear();
 
