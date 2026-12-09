@@ -11,7 +11,7 @@
 // OBJDUMP-NEXT: 400000: ret
 
 // EHFRAME:      0x400000: CFA=WSP
-// EHFRAME-NEXT: 0x400004: CFA=WSP: W19=same
+// EHFRAME-EMPTY:
 
   .globl main
   .type main,@function
