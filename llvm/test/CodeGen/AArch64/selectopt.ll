@@ -1208,7 +1208,7 @@ entry:
 
 ; A select group with an expensive cold operand on the first select should not
 ; be converted to a branch if a later select in the group is unpredictable.
-define i32 @expensive_cold_operand_group_later_unpred(ptr captures(none) %p, i32 %a, i32 %c, i32 %d, i1 %cmp) {
+define i32 @expensive_cold_operand_group_later_unpred(ptr %p, i32 %a, i32 %c, i32 %d, i1 %cmp) {
 ; CHECKOO-LABEL: @expensive_cold_operand_group_later_unpred(
 ; CHECKOO-NEXT:  entry:
 ; CHECKOO-NEXT:    [[LOAD:%.*]] = load i32, ptr [[P:%.*]], align 4
