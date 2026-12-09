@@ -6749,6 +6749,7 @@ bool SPIRVInstructionSelector::selectResourceGetPointer(Register &ResVReg,
   SPIRVTypeInst ResultType = ResType;
   unsigned Opcode = SPIRV::OpAccessChain;
   if (NeedsUntypedPointer) {
+    MachineIRBuilder MIRBuilder(I);
     ResultType = GR.getOrCreateSPIRVUntypedPointerType(
         GR.getPointerStorageClass(ResType), MIRBuilder);
     GR.assignSPIRVTypeToVReg(ResultType, ResVReg, *I.getMF());
