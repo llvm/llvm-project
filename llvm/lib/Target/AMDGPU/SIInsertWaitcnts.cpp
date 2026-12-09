@@ -155,6 +155,14 @@ protected:
   // Waitcnt erasures postponed until loop-carried dependencies are known.
   DenseSet<MachineInstr *> DeferredErasures;
 
+  // Only single-counter, nonzero waits emitted without an input wait
+  // can be dropped when a backedge introduces an earlier, stronger wait.
+  struct PartialWait {
+    AMDGPU::InstCounterType Counter;
+    unsigned Count;
+  };
+  DenseMap<MachineInstr *, PartialWait> GeneratedPartialWaits;
+
   // S_WAITCNT_DEPCTR operand updates, postponed for the same reason.
   DenseMap<MachineInstr *, unsigned> DeferredDepctrEncs;
 
@@ -206,6 +214,12 @@ public:
                           MachineBasicBlock::instr_iterator It) = 0;
 
   bool applyDeferredWaitcnts();
+
+  void rememberPartialWait(MachineInstr &MI, AMDGPU::Waitcnt Wait);
+  bool discardImpliedWait(MachineInstr &MI,
+                          MachineBasicBlock::instr_iterator End,
+                          const WaitcntBrackets &Scores,
+                          const AMDGPU::Waitcnt &Wait);
 
   // Transform a soft waitcnt into a normal one.
   bool promoteSoftWaitCnt(MachineInstr *Waitcnt) const;
@@ -2843,12 +2857,61 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
                          OldWaitcntInstr);
 }
 
+void WaitcntGenerator::rememberPartialWait(MachineInstr &MI,
+                                           AMDGPU::Waitcnt Wait) {
+  if (OptNone || ExpandWaitcntProfiling || MI.isBundled())
+    return;
+  for (auto CT : {AMDGPU::DS_CNT, AMDGPU::LOAD_CNT}) {
+    unsigned Count = Wait.get(CT);
+    if (!Count || Count == ~0u)
+      continue;
+
+    Wait.clear(CT);
+    if (!Wait.hasWait())
+      GeneratedPartialWaits[&MI] = {CT, Count};
+    return;
+  }
+}
+
+bool WaitcntGenerator::discardImpliedWait(MachineInstr &MI,
+                                          MachineBasicBlock::instr_iterator End,
+                                          const WaitcntBrackets &Scores,
+                                          const AMDGPU::Waitcnt &Wait) {
+  auto I = GeneratedPartialWaits.find(&MI);
+  if (I == GeneratedPartialWaits.end())
+    return false;
+  // A merge or a stronger incoming requirement can change the encoding.
+  if (std::next(MI.getIterator()) != End) {
+    GeneratedPartialWaits.erase(I);
+    return false;
+  }
+  if (Wait.hasWait()) {
+    // The same requirement leaves the original wait intact for a later
+    // visit. A new requirement can change or replace the instruction.
+    AMDGPU::Waitcnt Extra = Wait;
+    if (Extra.get(I->second.Counter) == I->second.Count)
+      Extra.clear(I->second.Counter);
+    if (Extra.hasWait())
+      GeneratedPartialWaits.erase(I);
+    return false;
+  }
+  if (Scores.getOutstanding(I->second.Counter) > I->second.Count)
+    return false;
+  // Keep the instruction in place until the incoming scores converge.
+  DeferredErasures.insert(&MI);
+  return true;
+}
+
 bool SIInsertWaitcnts::generateWaitcnt(AMDGPU::Waitcnt Wait,
                                        MachineBasicBlock::instr_iterator It,
                                        MachineBasicBlock &Block,
                                        WaitcntBrackets &ScoreBrackets,
                                        MachineInstr *OldWaitcntInstr) {
   bool Modified = false;
+
+  if (OldWaitcntInstr &&
+      WCG->discardImpliedWait(*OldWaitcntInstr, It, ScoreBrackets, Wait))
+    return false;
 
   if (OldWaitcntInstr)
     // Try to merge the required wait with preexisting waitcnt instructions.
@@ -2872,8 +2935,11 @@ bool SIInsertWaitcnts::generateWaitcnt(AMDGPU::Waitcnt Wait,
                       << "Update Instr: " << *It);
   }
 
-  if (WCG->createNewWaitcnt(Block, It, Wait, ScoreBrackets))
+  if (WCG->createNewWaitcnt(Block, It, Wait, ScoreBrackets)) {
+    if (!OldWaitcntInstr && MLI.getLoopFor(&Block))
+      WCG->rememberPartialWait(*std::prev(It), Wait);
     Modified = true;
+  }
 
   // Any counts that could have been applied to any existing waitcnt
   // instructions will have been done so, now deal with any remaining.
