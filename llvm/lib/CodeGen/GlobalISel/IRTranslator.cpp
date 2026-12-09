@@ -3489,7 +3489,7 @@ bool IRTranslatorImpl::translateKnownIntrinsic(const CallInst &CI,
 
     auto Flags = RW ? MachineMemOperand::MOStore : MachineMemOperand::MOLoad;
     auto &MMO = *MF->getMachineMemOperand(MachinePointerInfo(Addr), Flags,
-                                          LLT(), Align());
+                                          LLT(), Align(), CI.getAAMetadata());
 
     MIRBuilder.buildPrefetch(getOrCreateVReg(*Addr), RW, Locality, CacheType,
                              MMO);

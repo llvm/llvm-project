@@ -8128,7 +8128,8 @@ void SelectionDAGBuilder::visitIntrinsicCall(const CallInst &I,
     SDValue Result = DAG.getMemIntrinsicNode(
         ISD::PREFETCH, sdl, DAG.getVTList(MVT::Other), Ops,
         EVT::getIntegerVT(*Context, 8), MachinePointerInfo(I.getArgOperand(0)),
-        /* align */ std::nullopt, Flags);
+        /* align */ std::nullopt, Flags, LocationSize::precise(0),
+        I.getAAMetadata());
 
     // Chain the prefetch in parallel with any pending loads, to stay out of
     // the way of later optimizations.
