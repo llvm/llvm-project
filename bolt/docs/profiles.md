@@ -205,8 +205,7 @@ Use `no_brstack` for basic-sample profiles, optionally followed by
 space-separated event names. The legacy `no_lbr` header is also accepted:
 
 ```
-no_brstack <event_name>
-no_lbr <event_name>       # legacy spelling
+no_brstack|no_lbr <event_name>
 <is_sym> <sym> <off> <count>
 ```
 
