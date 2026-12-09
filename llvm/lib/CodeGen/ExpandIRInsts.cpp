@@ -1140,8 +1140,12 @@ static void expandIToFP(Instruction *IToFP) {
   }
   Value *Or35 = nullptr;
   if (FloatWidth > 80) {
-    Value *And29Trunc = Builder.CreateTrunc(And29, Builder.getInt128Ty());
-    Value *Or31 = Builder.CreateOr(And29Trunc, And34);
+    // Only signed conversions take the sign from the input.
+    Value *Or31 = And34;
+    if (IsSigned) {
+      Value *And29Trunc = Builder.CreateTrunc(And29, Builder.getInt128Ty());
+      Or31 = Builder.CreateOr(And29Trunc, And34);
+    }
     Value *Or34 = Builder.CreateShl(Or31, Builder.getIntN(128, 64));
     Value *Temp3 = Builder.CreateShl(Builder.getIntN(128, 1),
                                      Builder.getIntN(128, FPMantissaWidth));
