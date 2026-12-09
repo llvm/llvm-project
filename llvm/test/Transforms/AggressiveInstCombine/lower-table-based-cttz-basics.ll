@@ -223,7 +223,6 @@ return:                                           ; preds = %if.end, %entry
   ret i32 %retval.0
 }
 
-
 @table = internal unnamed_addr constant [64 x i32] [i32 0, i32 1, i32 12, i32 2, i32 13, i32 22, i32 17, i32 3, i32 14, i32 33, i32 23, i32 36, i32 18, i32 58, i32 28, i32 4, i32 62, i32 15, i32 34, i32 26, i32 24, i32 48, i32 50, i32 37, i32 19, i32 55, i32 59, i32 52, i32 29, i32 44, i32 39, i32 5, i32 63, i32 11, i32 21, i32 16, i32 32, i32 35, i32 57, i32 27, i32 61, i32 25, i32 47, i32 49, i32 54, i32 51, i32 43, i32 38, i32 10, i32 20, i32 31, i32 56, i32 60, i32 46, i32 53, i32 42, i32 9, i32 30, i32 45, i32 41, i32 8, i32 40, i32 7, i32 6], align 4
 
 define i32 @ctz4(i64 %b) {
@@ -640,32 +639,6 @@ define i32 @ctz_nonzero_poison_zero_elem(i32 %y) {
   ret i32 %conv
 }
 
-;; Same as @ctz_widened_known_one, but bit 31 is known to be one only from an
-;; assume, so x != 0 is only known here (with AC), not by later simplification.
-define i32 @ctz_widened_known_one_assume(i64 %x) {
-; CHECK-LABEL: @ctz_widened_known_one_assume(
-; CHECK-NEXT:    [[BIT:%.*]] = and i64 [[X:%.*]], 2147483648
-; CHECK-NEXT:    [[C:%.*]] = icmp ne i64 [[BIT]], 0
-; CHECK-NEXT:    call void @llvm.assume(i1 [[C]])
-; CHECK-NEXT:    [[TMP1:%.*]] = call i64 @llvm.cttz.i64(i64 [[X]], i1 true)
-; CHECK-NEXT:    [[TMP2:%.*]] = trunc i64 [[TMP1]] to i32
-; CHECK-NEXT:    ret i32 [[TMP2]]
-;
-  %bit = and i64 %x, 2147483648
-  %c = icmp ne i64 %bit, 0
-  call void @llvm.assume(i1 %c)
-  %neg = sub i64 0, %x
-  %lsb = and i64 %x, %neg
-  %mul = mul i64 %lsb, 125613361
-  %shr = lshr i64 %mul, 27
-  %idx = and i64 %shr, 31
-  %gep = getelementptr inbounds nuw [32 x i32], ptr @ctz_widened.table, i64 0, i64 %idx
-  %r = load i32, ptr %gep, align 4
-  ret i32 %r
-}
-
-declare void @llvm.assume(i1)
-
 ;; table[1] (for bit 1) is wrong, but bits 0 and 1 of x are known to be zero.
 
 @ctz_known_zero.table = internal unnamed_addr constant [32 x i32] [i32 0, i32 7, i32 28, i32 2, i32 29, i32 14, i32 24, i32 3, i32 30, i32 22, i32 20, i32 15, i32 25, i32 17, i32 4, i32 8, i32 31, i32 27, i32 13, i32 23, i32 21, i32 19, i32 16, i32 7, i32 26, i32 12, i32 18, i32 6, i32 11, i32 5, i32 10, i32 9], align 4
@@ -707,6 +680,32 @@ define i32 @ctz_widened_known_one(i64 %y) {
   %r = load i32, ptr %gep, align 4
   ret i32 %r
 }
+
+;; Same as @ctz_widened_known_one, but bit 31 is known to be one only from an
+;; assume, so x != 0 is only known here (with AC), not by later simplification.
+define i32 @ctz_widened_known_one_assume(i64 %x) {
+; CHECK-LABEL: @ctz_widened_known_one_assume(
+; CHECK-NEXT:    [[BIT:%.*]] = and i64 [[X:%.*]], 2147483648
+; CHECK-NEXT:    [[C:%.*]] = icmp ne i64 [[BIT]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[C]])
+; CHECK-NEXT:    [[TMP1:%.*]] = call i64 @llvm.cttz.i64(i64 [[X]], i1 true)
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc i64 [[TMP1]] to i32
+; CHECK-NEXT:    ret i32 [[TMP2]]
+;
+  %bit = and i64 %x, 2147483648
+  %c = icmp ne i64 %bit, 0
+  call void @llvm.assume(i1 %c)
+  %neg = sub i64 0, %x
+  %lsb = and i64 %x, %neg
+  %mul = mul i64 %lsb, 125613361
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 31
+  %gep = getelementptr inbounds nuw [32 x i32], ptr @ctz_widened.table, i64 0, i64 %idx
+  %r = load i32, ptr %gep, align 4
+  ret i32 %r
+}
+
+declare void @llvm.assume(i1)
 
 !0 = !{!"function_entry_count", i64 1000}
 ; CHECK: [[PROF_0]] = !{!"function_entry_count", i64 1000}

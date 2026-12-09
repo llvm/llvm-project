@@ -205,7 +205,7 @@ define i32 @ctz_widened_zero(i64 %y) {
 
 @ctz_known_zero.table = internal unnamed_addr constant [32 x i32] [i32 0, i32 7, i32 28, i32 2, i32 29, i32 14, i32 24, i32 3, i32 30, i32 22, i32 20, i32 15, i32 25, i32 17, i32 4, i32 8, i32 31, i32 27, i32 13, i32 23, i32 21, i32 19, i32 16, i32 7, i32 26, i32 12, i32 18, i32 6, i32 11, i32 5, i32 10, i32 9], align 4
 
-define i32 @ctz_known_zero_bits(i32 %y) {
+define i32 @ctz_known_zero_bits_bit1_checked(i32 %y) {
   %x = shl i32 %y, 1
   %neg = sub i32 0, %x
   %lsb = and i32 %x, %neg
@@ -218,7 +218,7 @@ define i32 @ctz_known_zero_bits(i32 %y) {
 }
 
 ;; Bit 32 of x is known to be one, so bit 32 may still be the lowest set bit.
-define i32 @ctz_widened_known_one(i64 %y) {
+define i32 @ctz_widened_known_one_bit32(i64 %y) {
   %x = or i64 %y, 4294967296
   %neg = sub i64 0, %x
   %lsb = and i64 %x, %neg

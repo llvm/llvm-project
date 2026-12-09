@@ -957,6 +957,10 @@ static bool isCTTZTable(Constant *Table, const APInt &Mul, const APInt &Shift,
 //     i64 %shr
 // %0 = load i8, i8* %arrayidx, align 1, !tbaa !8
 //
+// The input may also be wider than the table, e.g. a 32-bit cttz widened to
+// i64 on a zero-extended value; only the bits of x that can be the lowest set
+// bit (from its known bits) are checked.
+//
 // All these can be lowered to @llvm.cttz.i32/64 intrinsics.
 //
 // This shares its initial match (load from a GEP into a constant table with
@@ -984,15 +988,16 @@ static bool tryToRecognizeTableBasedCttz(LoadInst *LI, Type *AccessType,
   unsigned InputBits = X1->getType()->getScalarSizeInBits();
   if (InputBits != 16 && InputBits != 32 && InputBits != 64 && InputBits != 128)
     return false;
+  if (!GEPScale.isIntN(InputBits))
+    return false;
 
   // Only check the bits of x that can be the lowest set bit, e.g. the low 32
   // bits when a 32-bit cttz has been widened to i64 on a zero-extended value.
   KnownBits Known = computeKnownBits(X1, SimplifyQuery(DL, &DT, &AC, LI));
-  if (Known.isZero())
+  if (Known.isZero()) // x is always 0: nothing to lower.
     return false;
 
-  if (!GEPScale.isIntN(InputBits) ||
-      !isCTTZTable(GVTable->getInitializer(), *MulConst, *ShiftConst,
+  if (!isCTTZTable(GVTable->getInitializer(), *MulConst, *ShiftConst,
                    AndCst ? *AndCst : APInt::getAllOnes(InputBits), AccessType,
                    InputBits, Known, GEPScale.zextOrTrunc(InputBits), DL))
     return false;
@@ -1013,7 +1018,7 @@ static bool tryToRecognizeTableBasedCttz(LoadInst *LI, Type *AccessType,
 
   IRBuilder<> B(LI);
   // cttz(0) is poison unless x may be zero and table[0] == InputBits.
-  ConstantInt *BoolConst = B.getInt1(NonZero || !DefinedForZero);
+  ConstantInt *BoolConst = B.getInt1(!DefinedForZero);
   Type *XType = X1->getType();
   auto Cttz = B.CreateIntrinsic(Intrinsic::cttz, {XType}, {X1, BoolConst});
   Value *Res = B.CreateZExtOrTrunc(Cttz, AccessType);
