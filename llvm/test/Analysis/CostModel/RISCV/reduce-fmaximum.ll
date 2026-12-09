@@ -101,3 +101,31 @@ call fast double @llvm.vector.reduce.fmaximum.v32f64(<32 x double> undef)
 call fast double @llvm.vector.reduce.fmaximum.v64f64(<64 x double> undef)
 ret double undef
 }
+
+define double @reduce_fmaximum_scalable_f64(double %arg) {
+; CHECK-LABEL: 'reduce_fmaximum_scalable_f64'
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 17 for instruction: %V8 = call double @llvm.vector.reduce.fmaximum.nxv8f64(<vscale x 8 x double> undef)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 17 for instruction: %V16 = call double @llvm.vector.reduce.fmaximum.nxv16f64(<vscale x 16 x double> undef)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 17 for instruction: %V32 = call double @llvm.vector.reduce.fmaximum.nxv32f64(<vscale x 32 x double> undef)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %1 = call nnan double @llvm.vector.reduce.fmaximum.nxv8f64(<vscale x 8 x double> undef)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %2 = call nnan double @llvm.vector.reduce.fmaximum.nxv16f64(<vscale x 16 x double> undef)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %3 = call nnan double @llvm.vector.reduce.fmaximum.nxv32f64(<vscale x 32 x double> undef)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret double undef
+;
+; SIZE-LABEL: 'reduce_fmaximum_scalable_f64'
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %V8 = call double @llvm.vector.reduce.fmaximum.nxv8f64(<vscale x 8 x double> undef)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %V16 = call double @llvm.vector.reduce.fmaximum.nxv16f64(<vscale x 16 x double> undef)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %V32 = call double @llvm.vector.reduce.fmaximum.nxv32f64(<vscale x 32 x double> undef)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %1 = call nnan double @llvm.vector.reduce.fmaximum.nxv8f64(<vscale x 8 x double> undef)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %2 = call nnan double @llvm.vector.reduce.fmaximum.nxv16f64(<vscale x 16 x double> undef)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %3 = call nnan double @llvm.vector.reduce.fmaximum.nxv32f64(<vscale x 32 x double> undef)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret double undef
+;
+  %V8 = call double @llvm.vector.reduce.fmaximum.nxv8f64(<vscale x 8 x double> undef)
+  %V16 = call double @llvm.vector.reduce.fmaximum.nxv16f64(<vscale x 16 x double> undef)
+  %V32 = call double @llvm.vector.reduce.fmaximum.nxv32f64(<vscale x 32 x double> undef)
+  call nnan double @llvm.vector.reduce.fmaximum.nxv8f64(<vscale x 8 x double> undef)
+  call nnan double @llvm.vector.reduce.fmaximum.nxv16f64(<vscale x 16 x double> undef)
+  call nnan double @llvm.vector.reduce.fmaximum.nxv32f64(<vscale x 32 x double> undef)
+  ret double undef
+}
