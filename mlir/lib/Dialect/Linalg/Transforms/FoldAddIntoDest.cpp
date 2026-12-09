@@ -35,10 +35,10 @@ static bool isDefinedAsZero(Value val) {
       .Default([&](auto) { return false; });
 }
 
-/// Replace a linalg.elementwise kind=add (with identity indexing maps) with
-/// one operand the single user of a contraction, which has a zero-filled,
-/// "identity-mapped" destination and is dominated by the `other` operand, by
-/// the contraction with `other` as its dest.
+/// Replace a linalg.elementwise kind=add (with identical permutation indexing
+/// maps) with one operand the single user of a contraction, which has a
+/// zero-filled, "identity-mapped" destination and is dominated by the `other`
+/// operand, by the contraction with `other` as its dest.
 ///
 /// As an example, the following pseudo-code will be rewritten
 ///   %cst = arith.constant 0.000000e+00
@@ -69,12 +69,17 @@ struct FoldAddIntoDest final : public OpRewritePattern<linalg::ElementwiseOp> {
     if (!addOp.hasPureTensorSemantics())
       return failure();
 
-    // Transposed operands/results cannot be folded directly into the
+    // All indexing maps of `addOp` must be the same permutation map.
+    // Mismatched transposes or broadcasts cannot be folded directly into the
     // contraction's destination.
     if (!llvm::all_of(addOp.getIndexingMapsArray(),
-                      [](AffineMap map) { return map.isIdentity(); }))
+                      [](AffineMap map) { return map.isPermutation(); }))
       return rewriter.notifyMatchFailure(
-          addOp, "expected elementwise add to have identity indexing maps");
+          addOp, "expected elementwise add to have permutation indexing maps");
+
+    if (!llvm::all_equal(addOp.getIndexingMapsArray()))
+      return rewriter.notifyMatchFailure(
+          addOp, "expected elementwise add to have identical indexing maps");
 
     Value dominatingOperand = nullptr;
     linalg::LinalgOp dominatedOp = nullptr;
@@ -135,7 +140,7 @@ struct FoldAddIntoDest final : public OpRewritePattern<linalg::ElementwiseOp> {
     // TODO: If the other op is a contraction and has additive ident as dest, we
     // can swap the dests and achieve the proper sum, given suitable dominance.
 
-    // As an operand to `addOp`, `dominatingOperand` has an identity affine_map.
+    // As checked above, `addOp` reads `dominatingOperand` at the result index.
     // Hence, we can only substitute `dominatingOperand` for the dest of the
     // contraction when dest's indexing_map corresponds to an identity map
     // w.r.t. just the dimensions of dest, i.e. is an ordered projection.
