@@ -28,32 +28,37 @@ if("level_zero" IN_LIST LIBOMPTARGET_PLUGINS_TO_BUILD)
     COMMAND ${CMAKE_CXX_COMPILER} --driver-mode=gcc --target=spirv64-intel
             -x c -S -emit-llvm ${spirv_empty_c} -o -
     OUTPUT_VARIABLE spirv_ir
-    ERROR_VARIABLE spirv_err)
+    ERROR_VARIABLE spirv_err
+    RESULT_VARIABLE spirv_result)
   string(REGEX MATCH "target datalayout = \"[^\"]*\"" spirv_datalayout
          "${spirv_ir}")
-  if(NOT spirv_datalayout)
-    message(FATAL_ERROR "Cannot get the spirv64-intel data layout: ${spirv_err}")
-  endif()
-  
-  # Create .ll file that exports `spirv-dynamic-local-memory` module flag
-  set(spirv_flags_ll ${spirv_dir}/spirv-dynamic-local-memory.ll)
-  file(WRITE ${spirv_flags_ll}
-    "${spirv_datalayout}\n"
-    "target triple = \"spirv64-intel\"\n"
-    "!llvm.module.flags = !{!0}\n"
-    "!0 = !{i32 7, !\"spirv-dynamic-local-memory\", i32 1}\n")
-  set(OFFLOAD_SPIRV_FLAGS_BC ${spirv_dir}/spirv-dynamic-local-memory.bc)
+  if(spirv_result EQUAL 0 AND spirv_datalayout)
+    # Create .ll file that exports `spirv-dynamic-local-memory` module flag
+    set(spirv_flags_ll ${spirv_dir}/spirv-dynamic-local-memory.ll)
+    file(WRITE ${spirv_flags_ll}
+      "${spirv_datalayout}\n"
+      "target triple = \"spirv64-intel\"\n"
+      "!llvm.module.flags = !{!0}\n"
+      "!0 = !{i32 7, !\"spirv-dynamic-local-memory\", i32 1}\n")
+    set(OFFLOAD_SPIRV_FLAGS_BC ${spirv_dir}/spirv-dynamic-local-memory.bc)
 
-  # Build llvm bitcode using .ll file created above. The bitcode
-  # should be linked to all freestanding kernels for level zero plugin,
-  # so they receive the same lowering as SYCL and OpenMP
-  add_custom_command(
-    OUTPUT ${OFFLOAD_SPIRV_FLAGS_BC}
-    COMMAND ${LLVM_TOOLS_BINARY_DIR}/llvm-as ${spirv_flags_ll}
-            -o ${OFFLOAD_SPIRV_FLAGS_BC}
-    DEPENDS ${spirv_flags_ll}
-  )
-  add_custom_target(OffloadSPIRVFlags DEPENDS ${OFFLOAD_SPIRV_FLAGS_BC})
+    # Build llvm bitcode using .ll file created above. The bitcode
+    # should be linked to all freestanding kernels for level zero plugin,
+    # so they receive the same lowering as SYCL and OpenMP
+    add_custom_command(
+      OUTPUT ${OFFLOAD_SPIRV_FLAGS_BC}
+      COMMAND ${LLVM_TOOLS_BINARY_DIR}/llvm-as ${spirv_flags_ll}
+              -o ${OFFLOAD_SPIRV_FLAGS_BC}
+      DEPENDS ${spirv_flags_ll}
+    )
+    add_custom_target(OffloadSPIRVFlags DEPENDS ${OFFLOAD_SPIRV_FLAGS_BC})
+    if(TARGET llvm-as)
+      add_dependencies(OffloadSPIRVFlags llvm-as)
+    endif()
+  else()
+    message(STATUS "Offload SPIR-V device tests disabled: cannot get the "
+                   "spirv64-intel data layout: ${spirv_err}")
+  endif()
 endif()
 
 function(add_offload_test_device_code test_filename test_name)
@@ -143,7 +148,7 @@ function(add_offload_test_device_code test_filename test_name)
   endif()
 
   # Try to build with support for Level Zero SPIRV devices.
-  if("level_zero" IN_LIST LIBOMPTARGET_PLUGINS_TO_BUILD)
+  if(TARGET OffloadSPIRVFlags)
     set(spirv_compile_flags ${compile_flags} ${OFFLOAD_TESTS_UNPARSED_ARGUMENTS})
     set(output_file "${CMAKE_CURRENT_BINARY_DIR}/${test_name}.spirv64.bin")
     # TODO: Building for specific devices is not implemented yet.
