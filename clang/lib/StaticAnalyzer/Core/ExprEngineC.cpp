@@ -850,9 +850,9 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
   ExplodedNodeSet EvalSet;
 
   // Lambda for handling the case when the operand is returned unchanged.
-  auto MakeNodeForIdentityOp = [U, Ex, &Engine = Engine](ExplodedNode *N) {
-    SVal SV = N->getState()->getSVal(Ex, N->getStackFrame());
-    return Engine.makeNodeWithBinding(N, U, SV);
+  auto MakeNodeForIdentityOp = [U, Ex, Pred, &Engine = Engine]() {
+    SVal SV = Pred->getState()->getSVal(Ex, Pred->getStackFrame());
+    return Engine.makeNodeWithBinding(Pred, U, SV);
   };
 
   switch (U->getOpcode()) {
@@ -872,7 +872,7 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
 
     // For all other types, UO_Real is an identity operation.
     assert (U->getType() == Ex->getType());
-    EvalSet.insert(MakeNodeForIdentityOp(Pred));
+    EvalSet.insert(MakeNodeForIdentityOp());
     break;
   }
 
@@ -901,7 +901,7 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
       }
     }
     // Explicitly proceed with default handler for this case cascade.
-    EvalSet.insert(MakeNodeForIdentityOp(Pred));
+    EvalSet.insert(MakeNodeForIdentityOp());
     break;
   }
   case UO_Plus:
@@ -909,7 +909,7 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
     [[fallthrough]];
   case UO_Deref:
   case UO_Extension: {
-    EvalSet.insert(MakeNodeForIdentityOp(Pred));
+    EvalSet.insert(MakeNodeForIdentityOp());
     break;
   }
 
