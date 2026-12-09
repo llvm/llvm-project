@@ -28698,6 +28698,10 @@ static SDValue narrowExtractedVectorLoad(EVT VT, SDValue Src, uint64_t Index,
   if (!Ld || !ISD::isUNINDEXEDLoad(Ld) || !Ld->isSimple())
     return SDValue();
 
+  // We can only create byte sized loads.
+  if (!VT.isByteSized())
+    return SDValue();
+
   ISD::LoadExtType ExtType = Ld->getExtensionType();
   bool IsExtLoad = ExtType != ISD::NON_EXTLOAD;
   EVT NewMemVT = VT;
@@ -28715,9 +28719,6 @@ static SDValue narrowExtractedVectorLoad(EVT VT, SDValue Src, uint64_t Index,
       return SDValue();
     NewMemVT = VT.changeVectorElementType(*DAG.getContext(),
                                           LdMemVT.getVectorElementType());
-  } else if (!VT.isByteSized()) {
-    // We can only create byte sized loads.
-    return SDValue();
   }
 
   unsigned NumElts = VT.getVectorMinNumElements();
@@ -28735,11 +28736,11 @@ static SDValue narrowExtractedVectorLoad(EVT VT, SDValue Src, uint64_t Index,
   TypeSize StoreSize = NewMemVT.getStoreSize();
   uint64_t OffsetVal =
       SaturatingMultiply(StoreSize.getKnownMinValue(), Index / NumElts);
-  if (OffsetVal > static_cast<uint64_t>(INT64_MAX))
+  if (!isUInt<32>(OffsetVal))
     return SDValue();
   TypeSize Offset = TypeSize::get(OffsetVal, StoreSize.isScalable());
   std::optional<unsigned> ByteOffset;
-  if (Offset.isFixed() && isUInt<32>(Offset.getFixedValue()))
+  if (Offset.isFixed())
     ByteOffset = Offset.getFixedValue();
 
   const TargetLowering &TLI = DAG.getTargetLoweringInfo();
