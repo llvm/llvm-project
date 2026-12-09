@@ -162,9 +162,8 @@ static Error processModule(Module &M, raw_ostream &OS) {
   Tool.setMaxArgIndex(MaxArgIndex);
 
   if (EmbeddingsSubCmd) {
-    // Initialize vocabulary for embedding generation
-    // Note: Requires --ir2vec-vocab-path option to be set
-    StringRef VocabFile = ir2vec::getVocabFile(M.getContext());
+    const LLVMContext &Context = M.getContext();
+    StringRef VocabFile = getVocabFile(Context);
     if (VocabFile.empty()) {
       return createStringError(
           errc::invalid_argument,
@@ -172,10 +171,11 @@ static Error processModule(Module &M, raw_ostream &OS) {
           "You may need to set it using --ir2vec-vocab-path");
     }
 
-    std::shared_ptr<Vocabulary> Vocab;
-    if (auto Err = ir2vec::loadVocabulary(VocabFile).moveInto(Vocab))
-      return Err;
-    if (auto Err = Tool.setVocabulary(std::move(Vocab)))
+    auto VocabOrErr = Vocabulary::fromFile(VocabFile, Context);
+    if (!VocabOrErr)
+      return VocabOrErr.takeError();
+    auto Vocab = std::make_shared<Vocabulary>(std::move(*VocabOrErr));
+    if (Error Err = Tool.setVocabulary(std::move(Vocab)))
       return Err;
 
     if (!FunctionName.empty()) {
