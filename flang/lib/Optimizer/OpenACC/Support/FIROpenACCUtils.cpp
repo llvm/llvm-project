@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "flang/Optimizer/OpenACC/Support/FIROpenACCUtils.h"
+#include "flang/Optimizer/Analysis/AliasAnalysis.h"
 #include "flang/Optimizer/Builder/BoxValue.h"
 #include "flang/Optimizer/Builder/Complex.h"
 #include "flang/Optimizer/Builder/FIRBuilder.h"
@@ -796,7 +797,10 @@ bool fir::acc::isValidValueUse(mlir::Value val, mlir::Region &region,
   // the declared members live. It is not an access to the whole global, so it
   // must not be implicitly mapped: that would clash with explicit mappings of
   // the individual members. The address is rematerialized in the region.
-  if (val.getDefiningOp<fir::AddrOfOp>()) {
+  // The address may be reached through converts, e.g. a common block with a
+  // typed initializer (from BLOCK DATA).
+  if (fir::acc::getOriginalDef(val, /*stripDeclare=*/false)
+          .getDefiningOp<fir::AddrOfOp>()) {
     bool onlyStorageUses = true, anyUse = false;
     for (mlir::OpOperand &use : val.getUses()) {
       mlir::Operation *user = use.getOwner();

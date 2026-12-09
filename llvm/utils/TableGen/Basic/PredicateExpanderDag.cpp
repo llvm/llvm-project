@@ -15,7 +15,7 @@ using namespace llvm;
 
 bool llvm::emitPredicateDag(
     const Record *Owner, const Init &Val, bool ParenIfBinOp, raw_ostream &OS,
-    function_ref<bool(const Init &, raw_ostream &)> EmitLeaf) {
+    function_ref<bool(const Init &, bool, raw_ostream &)> EmitLeaf) {
   if (const auto *D = dyn_cast<DagInit>(&Val)) {
     const auto *Op = dyn_cast<DefInit>(D->getOperator());
     if (!Op)
@@ -70,5 +70,5 @@ bool llvm::emitPredicateDag(
 
   // Any non-dag operand (or the base leaf) is emitted by the caller, which
   // diagnoses leaf-level errors specific to its consumer.
-  return EmitLeaf(Val, OS);
+  return EmitLeaf(Val, ParenIfBinOp, OS);
 }

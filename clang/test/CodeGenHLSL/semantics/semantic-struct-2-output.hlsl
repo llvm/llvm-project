@@ -17,13 +17,13 @@ struct Output {
 // CHECK-DX: define hidden void @_Z3foo5Input(ptr dead_on_unwind noalias writable sret(%struct.Output) align 1 %agg.result, ptr nofreeobj noundef align 1 dead_on_return dereferenceable(8) %input)
 // CHECK-VK: define hidden spir_func void @_Z3foo5Input(ptr dead_on_unwind noalias writable sret(%struct.Output) align 1 %agg.result, ptr nofreeobj noundef align 1 dead_on_return dereferenceable(8) %input)
 
-// CHECK: %Idx = getelementptr inbounds nuw %struct.Input, ptr %input, i32 0, i32 0
+// CHECK: %Idx = getelementptr inbounds nuw i8, ptr %input, i32 0
 // CHECK: %[[#tmp:]] = load float, ptr %Idx, align 1
-// CHECK: %a = getelementptr inbounds nuw %struct.Output, ptr %agg.result, i32 0, i32 0
+// CHECK: %a = getelementptr inbounds nuw i8, ptr %agg.result, i32 0
 // CHECK: store float %[[#tmp]], ptr %a, align 1
-// CHECK: %Gid = getelementptr inbounds nuw %struct.Input, ptr %input, i32 0, i32 1
+// CHECK: %Gid = getelementptr inbounds nuw i8, ptr %input, i32 4
 // CHECK: %[[#tmp:]] = load float, ptr %Gid, align 1
-// CHECK: %b = getelementptr inbounds nuw %struct.Output, ptr %agg.result, i32 0, i32 1
+// CHECK: %b = getelementptr inbounds nuw i8, ptr %agg.result, i32 4
 // CHECK: store float %[[#tmp]], ptr %b, align 1
 
 Output foo(Input input) {

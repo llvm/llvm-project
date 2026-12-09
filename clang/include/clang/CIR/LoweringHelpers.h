@@ -40,15 +40,19 @@ convertToDenseElementsAttr(cir::ConstArrayAttr attr,
                            const llvm::SmallVectorImpl<int64_t> &dims,
                            mlir::Type convertedElementType);
 
-std::optional<mlir::Attribute> lowerConstArrayAttr(
-    cir::ConstArrayAttr constArr, mlir::SymbolTableCollection &symbolTables,
-    const mlir::TypeConverter *converter,
-    const CIRPreConversionTypeMap &preConversionTypes, mlir::ModuleOp moduleOp);
+std::optional<mlir::Attribute>
+lowerConstArrayAttr(cir::ConstArrayAttr constArr,
+                    mlir::SymbolTableCollection &symbolTables,
+                    const mlir::TypeConverter *converter,
+                    const CIRPreConversionTypeMap &preConversionTypes,
+                    mlir::ModuleOp moduleOp, mlir::Operation *symbolScope);
 
-std::optional<mlir::Attribute> lowerConstRecordAttr(
-    cir::ConstRecordAttr constRecord, mlir::SymbolTableCollection &symbolTables,
-    const mlir::TypeConverter *converter,
-    const CIRPreConversionTypeMap &preConversionTypes, mlir::ModuleOp moduleOp);
+std::optional<mlir::Attribute>
+lowerConstRecordAttr(cir::ConstRecordAttr constRecord,
+                     mlir::SymbolTableCollection &symbolTables,
+                     const mlir::TypeConverter *converter,
+                     const CIRPreConversionTypeMap &preConversionTypes,
+                     mlir::ModuleOp moduleOp, mlir::Operation *symbolScope);
 
 /// Return \p attr with the trailing zeros of any array that
 /// adjustGlobalTypeForInit would split off written out as explicit zero
@@ -64,10 +68,12 @@ mlir::Attribute spellOutSplitTrailingZeros(mlir::Attribute attr);
 /// source of truth for the shape of a lowered record constant; the
 /// value-producing paths (the insertvalue visitor and lowerConstRecordAttr)
 /// conform to it. Returns null if the input type or an initializer type cannot
-/// be lowered.
+/// be lowered. If provided, \p failedType receives the CIR initializer type
+/// whose conversion failed, including in nested aggregates.
 mlir::Type adjustGlobalTypeForInit(mlir::Type llvmType, mlir::Attribute init,
                                    const mlir::TypeConverter &converter,
-                                   const mlir::DataLayout &dataLayout);
+                                   const mlir::DataLayout &dataLayout,
+                                   mlir::Type *failedType = nullptr);
 
 // A version of adjustGlobalTypeForInit which records where additional padding
 // was added in the middle, so we can properly adjust field indexes.
@@ -75,7 +81,8 @@ mlir::Type
 adjustGlobalTypeForInit(mlir::Type llvmType, mlir::Attribute init,
                         const mlir::TypeConverter &converter,
                         const mlir::DataLayout &dataLayout,
-                        llvm::SmallVectorImpl<unsigned> &paddingAddedIndexes);
+                        llvm::SmallVectorImpl<unsigned> &paddingAddedIndexes,
+                        mlir::Type *failedType = nullptr);
 
 mlir::Value getConstAPInt(mlir::OpBuilder &bld, mlir::Location loc,
                           mlir::Type typ, const llvm::APInt &val);
@@ -102,6 +109,13 @@ mlir::Type convertTypeForMemory(const mlir::TypeConverter &converter,
 mlir::Type convertTypeForLoadStore(const mlir::TypeConverter &converter,
                                    mlir::DataLayout const &dataLayout,
                                    mlir::Type type);
+
+/// Lower a scalar CIR constant (#cir.int, #cir.fp or #cir.bool) to a builtin
+/// attribute of type \p llvmType. Callers pass the value type (i1 for a bool)
+/// or the memory type (i8 for a bool); a split-storage _BitInt has no scalar
+/// memory form and goes through getBitIntStorageAttr instead. Returns null for
+/// any other attribute.
+mlir::TypedAttr lowerScalarConstAttr(mlir::Attribute attr, mlir::Type llvmType);
 
 // Convert a bit-int value to its llvm value, which can be either an array, or
 // just a large-power-of-2 integer.

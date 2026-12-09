@@ -124,6 +124,54 @@ func.func @mulf8E5M2(%arg0: memref<?x?xf8E5M2>, %arg1: memref<?x?xf32>) {
   return
 }
 
+// CHECK-LABEL: tile_mov_row_f32(
+// CHECK: %[[TILE:.+]] = llvm.call_intrinsic "llvm.x86.tileloadd64.internal"
+// CHECK-DAG: %[[ROWS:.+]] = llvm.mlir.constant(16 : i16) : i16
+// CHECK-DAG: %[[COLSB:.+]] = llvm.mlir.constant(64 : i16) : i16
+// CHECK-DAG: %[[ROW:.+]] = llvm.trunc %{{.+}} : i64 to i32
+// CHECK: %[[RAW:.+]] = llvm.call_intrinsic "llvm.x86.tilemovrow.internal"(%[[ROWS]], %[[COLSB]], %[[TILE]], %[[ROW]]) : (i16, i16, !llvm.x86_amx, i32) -> vector<16xi32>
+// CHECK: llvm.bitcast %[[RAW]] : vector<16xi32> to vector<16xf32>
+func.func @tile_mov_row_f32(%arg0: memref<?x?xf32>, %row: index) -> vector<16xf32> {
+  %0 = arith.constant 0 : index
+  %1 = x86.amx.tile_load %arg0[%0, %0] : memref<?x?xf32> into !x86.amx.tile<16x16xf32>
+  %2 = x86.amx.tile_mov_row %1[%row] : !x86.amx.tile<16x16xf32> -> vector<16xf32>
+  return %2 : vector<16xf32>
+}
+
+// CHECK-LABEL: tile_mov_row_i32(
+// CHECK: %[[TILE:.+]] = llvm.call_intrinsic "llvm.x86.tileloadd64.internal"
+// CHECK-DAG: %[[ROWS:.+]] = llvm.mlir.constant(8 : i16) : i16
+// CHECK-DAG: %[[COLSB:.+]] = llvm.mlir.constant(64 : i16) : i16
+// CHECK: llvm.call_intrinsic "llvm.x86.tilemovrow.internal"(%[[ROWS]], %[[COLSB]], %[[TILE]], %{{.+}}) : (i16, i16, !llvm.x86_amx, i32) -> vector<16xi32>
+// CHECK-NOT: llvm.bitcast
+func.func @tile_mov_row_i32(%arg0: memref<?x?xi32>) -> vector<16xi32> {
+  %0 = arith.constant 0 : index
+  %row = arith.constant 7 : index
+  %1 = x86.amx.tile_load %arg0[%0, %0] : memref<?x?xi32> into !x86.amx.tile<8x16xi32>
+  %2 = x86.amx.tile_mov_row %1[%row] : !x86.amx.tile<8x16xi32> -> vector<16xi32>
+  return %2 : vector<16xi32>
+}
+
+// CHECK-LABEL: tile_mov_row_bf16(
+// CHECK: %[[RAW:.+]] = llvm.call_intrinsic "llvm.x86.tilemovrow.internal"
+// CHECK: llvm.bitcast %[[RAW]] : vector<16xi32> to vector<32xbf16>
+func.func @tile_mov_row_bf16(%arg0: memref<?x?xbf16>, %row: index) -> vector<32xbf16> {
+  %0 = arith.constant 0 : index
+  %1 = x86.amx.tile_load %arg0[%0, %0] : memref<?x?xbf16> into !x86.amx.tile<16x32xbf16>
+  %2 = x86.amx.tile_mov_row %1[%row] : !x86.amx.tile<16x32xbf16> -> vector<32xbf16>
+  return %2 : vector<32xbf16>
+}
+
+// CHECK-LABEL: tile_mov_row_f8(
+// CHECK: %[[RAW:.+]] = llvm.call_intrinsic "llvm.x86.tilemovrow.internal"
+// CHECK: llvm.bitcast %[[RAW]] : vector<16xi32> to vector<64xi8>
+func.func @tile_mov_row_f8(%arg0: memref<?x?xf8E4M3FN>, %row: index) -> vector<64xf8E4M3FN> {
+  %0 = arith.constant 0 : index
+  %1 = x86.amx.tile_load %arg0[%0, %0] : memref<?x?xf8E4M3FN> into !x86.amx.tile<16x64xf8E4M3FN>
+  %2 = x86.amx.tile_mov_row %1[%row] : !x86.amx.tile<16x64xf8E4M3FN> -> vector<64xf8E4M3FN>
+  return %2 : vector<64xf8E4M3FN>
+}
+
 /// Intrinsics require stride in number of bytes.
 // CHECK-LABEL: strides_implicit(
 // Anchor past the GEP, whose stride constant is indistinguishable from the

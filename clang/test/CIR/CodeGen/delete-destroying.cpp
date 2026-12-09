@@ -116,7 +116,7 @@ void test_virtual_destroying_delete(V *v) {
 // LLVM:   br i1 %[[NOT_NULL]], label %[[NOTNULL:.*]], label %[[END:.*]]
 // LLVM: [[NOTNULL]]:
 // LLVM:   %[[VTABLE:.*]] = load ptr, ptr %[[V]]
-// LLVM:   %[[VFN_PTR:.*]] = getelementptr inbounds ptr, ptr %[[VTABLE]], i32 1
+// LLVM:   %[[VFN_PTR:.*]] = getelementptr inbounds i8, ptr %[[VTABLE]], i64 8
 // LLVM:   %[[VFN:.*]] = load ptr, ptr %[[VFN_PTR]]
 // LLVM:   call void %[[VFN]](ptr {{.*}} %[[V]])
 // LLVM-NOT: call void @_ZN1VdlEPS_St19destroying_delete_t
@@ -132,7 +132,7 @@ void test_virtual_destroying_delete(V *v) {
 // OGCG:   br i1 %[[ISNULL]], label %[[END:.*]], label %[[NOTNULL:.*]]
 // OGCG: [[NOTNULL]]:
 // OGCG:   %[[VTABLE:.*]] = load ptr, ptr %[[V]]
-// OGCG:   %[[VFN_PTR:.*]] = getelementptr inbounds ptr, ptr %[[VTABLE]], i64 1
+// OGCG:   %[[VFN_PTR:.*]] = getelementptr inbounds i8, ptr %[[VTABLE]], i64 8
 // OGCG:   %[[VFN:.*]] = load ptr, ptr %[[VFN_PTR]]
 // OGCG:   call void %[[VFN]](ptr {{.*}} %[[V]])
 // OGCG-NOT: call void @_ZN1VdlEPS_St19destroying_delete_t

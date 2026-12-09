@@ -40,12 +40,14 @@ class MipsTargetMachine : public CodeGenTargetMachineImpl {
   struct SubtargetAttrs {
     Attribute CPU, FS, Mips16, NoMips16, MicroMips, NoMicroMips, SoftFloat;
     StringRef ABIName = StringRef();
+    unsigned StackAlignOverride = 0;
 
     bool operator==(const SubtargetAttrs &RHS) const {
       return CPU == RHS.CPU && FS == RHS.FS && Mips16 == RHS.Mips16 &&
              NoMips16 == RHS.NoMips16 && MicroMips == RHS.MicroMips &&
              NoMicroMips == RHS.NoMicroMips && SoftFloat == RHS.SoftFloat &&
-             ABIName == RHS.ABIName;
+             ABIName == RHS.ABIName &&
+             StackAlignOverride == RHS.StackAlignOverride;
     }
 
     bool operator!=(const SubtargetAttrs &RHS) const { return !(*this == RHS); }
@@ -122,6 +124,19 @@ public:
                       std::optional<Reloc::Model> RM,
                       std::optional<CodeModel::Model> CM, CodeGenOptLevel OL,
                       bool JIT);
+};
+
+/// nanoMIPS target machine.
+///
+class NanoMipsTargetMachine : public MipsTargetMachine {
+  virtual void anchor();
+
+public:
+  NanoMipsTargetMachine(const Target &T, const Triple &TT, StringRef CPU,
+                        StringRef FS, const TargetOptions &Options,
+                        std::optional<Reloc::Model> RM,
+                        std::optional<CodeModel::Model> CM, CodeGenOptLevel OL,
+                        bool JIT);
 };
 
 } // end namespace llvm
