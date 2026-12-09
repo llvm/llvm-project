@@ -1,0 +1,27 @@
+; RUN: spirv-as --target-env spv1.3 %s -o %t.spv
+; RUN: mlir-translate --deserialize-spirv %t.spv | FileCheck %s
+
+; CHECK: !spirv.ptr<!spirv.ptr<!spirv.struct<ForwardNode, {{.*}}>, PhysicalStorageBuffer>, PushConstant>
+
+; SPIR-V
+; Version: 1.3
+; Generator: GitHub Copilot CLI
+; Bound: 9
+; Schema: 0
+               OpCapability Shader
+               OpCapability PhysicalStorageBufferAddresses
+               OpExtension "SPV_KHR_physical_storage_buffer"
+               OpMemoryModel PhysicalStorageBuffer64 GLSL450
+               OpEntryPoint GLCompute %6 "main"
+               OpExecutionMode %6 LocalSize 1 1 1
+               OpName %3 "ForwardNode"
+               OpTypeForwardPointer %2 PhysicalStorageBuffer
+         %3 = OpTypeStruct %2
+         %4 = OpTypePointer PushConstant %2
+         %2 = OpTypePointer PhysicalStorageBuffer %3
+         %5 = OpTypeVoid
+         %7 = OpTypeFunction %5
+         %6 = OpFunction %5 None %7
+         %8 = OpLabel
+               OpReturn
+               OpFunctionEnd
