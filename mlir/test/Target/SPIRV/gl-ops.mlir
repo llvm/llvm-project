@@ -5,7 +5,7 @@
 // RUN: %if spirv-tools %{ mlir-translate --no-implicit-module --serialize-spirv --split-input-file --spirv-save-validation-files-with-prefix=%t/module %s %}
 // RUN: %if spirv-tools %{ spirv-val %t %}
 
-spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage, Int16, Int64], []> {
+spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage, Int16, Int64, Float16, Float64], []> {
   spirv.func @math(%arg0 : f32, %arg1 : f32, %arg2 : i32) "None" {
     // CHECK: {{%.*}} = spirv.GL.Exp {{%.*}} : f32
     %0 = spirv.GL.Exp %arg0 : f32
@@ -59,6 +59,16 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage, Int16, 
     %23 = spirv.GL.Radians %arg0 : f32
     // CHECK: {{%.*}} = spirv.GL.Degrees {{%.*}} : f32
     %24 = spirv.GL.Degrees %arg0 : f32
+    spirv.Return
+  }
+
+  spirv.func @matrix_inverse(%arg0 : !spirv.matrix<2 x vector<2xf32>>, %arg1 : !spirv.matrix<2 x vector<2xf16>>, %arg2 : !spirv.matrix<2 x vector<2xf64>>) "None" {
+    // CHECK: {{%.*}} = spirv.GL.MatrixInverse {{%.*}} : !spirv.matrix<2 x vector<2xf32>>
+    %0 = spirv.GL.MatrixInverse %arg0 : !spirv.matrix<2 x vector<2xf32>>
+    // CHECK: {{%.*}} = spirv.GL.MatrixInverse {{%.*}} : !spirv.matrix<2 x vector<2xf16>>
+    %1 = spirv.GL.MatrixInverse %arg1 : !spirv.matrix<2 x vector<2xf16>>
+    // CHECK: {{%.*}} = spirv.GL.MatrixInverse {{%.*}} : !spirv.matrix<2 x vector<2xf64>>
+    %2 = spirv.GL.MatrixInverse %arg2 : !spirv.matrix<2 x vector<2xf64>>
     spirv.Return
   }
 

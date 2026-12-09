@@ -249,16 +249,16 @@ int main (int argc, char **argv) {
 // OMP51-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[STR1]], ptr align 1 @__const.main.str1, i64 4, i1 false)
 // OMP51-NEXT:    store ptr @.str, ptr [[STR2]], align 8
 // OMP51-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[STR3]], ptr align 1 @__const.main.str3, i64 4, i1 false)
-// OMP51-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR3]], i64 0, i64 0
+// OMP51-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[STR3]], i64 0
 // OMP51-NEXT:    store ptr [[ARRAYDECAY]], ptr [[STR4]], align 8
-// OMP51-NEXT:    [[ARRAYDECAY1:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR3]], i64 0, i64 0
+// OMP51-NEXT:    [[ARRAYDECAY1:%.*]] = getelementptr inbounds i8, ptr [[STR3]], i64 0
 // OMP51-NEXT:    store ptr [[ARRAYDECAY1]], ptr [[STR5]], align 8
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB1:[0-9]+]], i32 2, ptr @.str.1)
-// OMP51-NEXT:    [[ARRAYDECAY2:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR1]], i64 0, i64 0
+// OMP51-NEXT:    [[ARRAYDECAY2:%.*]] = getelementptr inbounds i8, ptr [[STR1]], i64 0
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB3:[0-9]+]], i32 2, ptr [[ARRAYDECAY2]])
 // OMP51-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[STR2]], align 8
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB5:[0-9]+]], i32 2, ptr [[TMP1]])
-// OMP51-NEXT:    [[ARRAYDECAY3:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR3]], i64 0, i64 0
+// OMP51-NEXT:    [[ARRAYDECAY3:%.*]] = getelementptr inbounds i8, ptr [[STR3]], i64 0
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB7:[0-9]+]], i32 2, ptr [[ARRAYDECAY3]])
 // OMP51-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[STR4]], align 8
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB9:[0-9]+]], i32 2, ptr [[TMP2]])
@@ -266,11 +266,11 @@ int main (int argc, char **argv) {
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB11:[0-9]+]], i32 2, ptr [[TMP3]])
 // OMP51-NEXT:    store i32 2, ptr @_ZZ4mainE1a, align 4
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB13:[0-9]+]], i32 1, ptr @.str.2)
-// OMP51-NEXT:    [[ARRAYDECAY4:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR1]], i64 0, i64 0
+// OMP51-NEXT:    [[ARRAYDECAY4:%.*]] = getelementptr inbounds i8, ptr [[STR1]], i64 0
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB15:[0-9]+]], i32 1, ptr [[ARRAYDECAY4]])
 // OMP51-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[STR2]], align 8
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB17:[0-9]+]], i32 1, ptr [[TMP4]])
-// OMP51-NEXT:    [[ARRAYDECAY5:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR3]], i64 0, i64 0
+// OMP51-NEXT:    [[ARRAYDECAY5:%.*]] = getelementptr inbounds i8, ptr [[STR3]], i64 0
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB19:[0-9]+]], i32 1, ptr [[ARRAYDECAY5]])
 // OMP51-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[STR4]], align 8
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB21:[0-9]+]], i32 1, ptr [[TMP5]])
@@ -308,23 +308,23 @@ int main (int argc, char **argv) {
 // OMP51-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[STR1]], ptr align 1 @__const._Z5tmainIiLi10EEiT_PPc.str1, i64 4, i1 false)
 // OMP51-NEXT:    store ptr @.str, ptr [[STR2]], align 8
 // OMP51-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[STR3]], ptr align 1 @__const._Z5tmainIiLi10EEiT_PPc.str3, i64 4, i1 false)
-// OMP51-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR3]], i64 0, i64 0
+// OMP51-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[STR3]], i64 0
 // OMP51-NEXT:    store ptr [[ARRAYDECAY]], ptr [[STR4]], align 8
-// OMP51-NEXT:    [[ARRAYDECAY1:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR3]], i64 0, i64 0
+// OMP51-NEXT:    [[ARRAYDECAY1:%.*]] = getelementptr inbounds i8, ptr [[STR3]], i64 0
 // OMP51-NEXT:    store ptr [[ARRAYDECAY1]], ptr [[STR5]], align 8
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB25:[0-9]+]], i32 2, ptr @.str.3)
-// OMP51-NEXT:    [[ARRAYDECAY2:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR1]], i64 0, i64 0
+// OMP51-NEXT:    [[ARRAYDECAY2:%.*]] = getelementptr inbounds i8, ptr [[STR1]], i64 0
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB27:[0-9]+]], i32 2, ptr [[ARRAYDECAY2]])
 // OMP51-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[STR2]], align 8
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB29:[0-9]+]], i32 2, ptr [[TMP1]])
-// OMP51-NEXT:    [[ARRAYDECAY3:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR3]], i64 0, i64 0
+// OMP51-NEXT:    [[ARRAYDECAY3:%.*]] = getelementptr inbounds i8, ptr [[STR3]], i64 0
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB31:[0-9]+]], i32 2, ptr [[ARRAYDECAY3]])
 // OMP51-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[STR4]], align 8
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB33:[0-9]+]], i32 2, ptr [[TMP2]])
 // OMP51-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[STR5]], align 8
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB35:[0-9]+]], i32 2, ptr [[TMP3]])
 // OMP51-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[ARGV_ADDR]], align 8
-// OMP51-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds ptr, ptr [[TMP4]], i64 0
+// OMP51-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP4]], i64 0
 // OMP51-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[ARRAYIDX]], align 8
 // OMP51-NEXT:    [[ARRAYIDX4:%.*]] = getelementptr inbounds i8, ptr [[TMP5]], i64 0
 // OMP51-NEXT:    [[TMP6:%.*]] = load i8, ptr [[ARRAYIDX4]], align 1
@@ -334,11 +334,11 @@ int main (int argc, char **argv) {
 // OMP51-NEXT:    [[INC:%.*]] = add nsw i32 [[TMP7]], 1
 // OMP51-NEXT:    store i32 [[INC]], ptr @_ZZ5tmainIiLi10EEiT_PPcE1a, align 4
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB37:[0-9]+]], i32 1, ptr @.str.4)
-// OMP51-NEXT:    [[ARRAYDECAY5:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR1]], i64 0, i64 0
+// OMP51-NEXT:    [[ARRAYDECAY5:%.*]] = getelementptr inbounds i8, ptr [[STR1]], i64 0
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB39:[0-9]+]], i32 1, ptr [[ARRAYDECAY5]])
 // OMP51-NEXT:    [[TMP8:%.*]] = load ptr, ptr [[STR2]], align 8
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB41:[0-9]+]], i32 1, ptr [[TMP8]])
-// OMP51-NEXT:    [[ARRAYDECAY6:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR3]], i64 0, i64 0
+// OMP51-NEXT:    [[ARRAYDECAY6:%.*]] = getelementptr inbounds i8, ptr [[STR3]], i64 0
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB43:[0-9]+]], i32 1, ptr [[ARRAYDECAY6]])
 // OMP51-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[STR4]], align 8
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB45:[0-9]+]], i32 1, ptr [[TMP9]])
@@ -351,11 +351,11 @@ int main (int argc, char **argv) {
 // OMP51-NEXT:    [[ADD:%.*]] = add nsw i32 [[TMP11]], [[TMP12]]
 // OMP51-NEXT:    store i32 [[ADD]], ptr @_ZZ5tmainIiLi10EEiT_PPcE1a, align 4
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB49:[0-9]+]], i32 2, ptr @.str.1)
-// OMP51-NEXT:    [[ARRAYDECAY9:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR1]], i64 0, i64 0
+// OMP51-NEXT:    [[ARRAYDECAY9:%.*]] = getelementptr inbounds i8, ptr [[STR1]], i64 0
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB51:[0-9]+]], i32 2, ptr [[ARRAYDECAY9]])
 // OMP51-NEXT:    [[TMP13:%.*]] = load ptr, ptr [[STR2]], align 8
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB53:[0-9]+]], i32 2, ptr [[TMP13]])
-// OMP51-NEXT:    [[ARRAYDECAY10:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR3]], i64 0, i64 0
+// OMP51-NEXT:    [[ARRAYDECAY10:%.*]] = getelementptr inbounds i8, ptr [[STR3]], i64 0
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB55:[0-9]+]], i32 2, ptr [[ARRAYDECAY10]])
 // OMP51-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[STR4]], align 8
 // OMP51-NEXT:    call void @__kmpc_error(ptr @[[GLOB57:[0-9]+]], i32 2, ptr [[TMP14]])
@@ -394,16 +394,16 @@ int main (int argc, char **argv) {
 // OMP60-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[STR1]], ptr align 1 @__const.main.str1, i64 4, i1 false)
 // OMP60-NEXT:    store ptr @.str, ptr [[STR2]], align 8
 // OMP60-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[STR3]], ptr align 1 @__const.main.str3, i64 4, i1 false)
-// OMP60-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR3]], i64 0, i64 0
+// OMP60-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[STR3]], i64 0
 // OMP60-NEXT:    store ptr [[ARRAYDECAY]], ptr [[STR4]], align 8
-// OMP60-NEXT:    [[ARRAYDECAY1:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR3]], i64 0, i64 0
+// OMP60-NEXT:    [[ARRAYDECAY1:%.*]] = getelementptr inbounds i8, ptr [[STR3]], i64 0
 // OMP60-NEXT:    store ptr [[ARRAYDECAY1]], ptr [[STR5]], align 8
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB1:[0-9]+]], i32 2, ptr @.str.1)
-// OMP60-NEXT:    [[ARRAYDECAY2:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR1]], i64 0, i64 0
+// OMP60-NEXT:    [[ARRAYDECAY2:%.*]] = getelementptr inbounds i8, ptr [[STR1]], i64 0
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB3:[0-9]+]], i32 2, ptr [[ARRAYDECAY2]])
 // OMP60-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[STR2]], align 8
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB5:[0-9]+]], i32 2, ptr [[TMP1]])
-// OMP60-NEXT:    [[ARRAYDECAY3:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR3]], i64 0, i64 0
+// OMP60-NEXT:    [[ARRAYDECAY3:%.*]] = getelementptr inbounds i8, ptr [[STR3]], i64 0
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB7:[0-9]+]], i32 2, ptr [[ARRAYDECAY3]])
 // OMP60-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[STR4]], align 8
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB9:[0-9]+]], i32 2, ptr [[TMP2]])
@@ -411,11 +411,11 @@ int main (int argc, char **argv) {
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB11:[0-9]+]], i32 2, ptr [[TMP3]])
 // OMP60-NEXT:    store i32 2, ptr @_ZZ4mainE1a, align 4
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB13:[0-9]+]], i32 1, ptr @.str.2)
-// OMP60-NEXT:    [[ARRAYDECAY4:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR1]], i64 0, i64 0
+// OMP60-NEXT:    [[ARRAYDECAY4:%.*]] = getelementptr inbounds i8, ptr [[STR1]], i64 0
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB15:[0-9]+]], i32 1, ptr [[ARRAYDECAY4]])
 // OMP60-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[STR2]], align 8
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB17:[0-9]+]], i32 1, ptr [[TMP4]])
-// OMP60-NEXT:    [[ARRAYDECAY5:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR3]], i64 0, i64 0
+// OMP60-NEXT:    [[ARRAYDECAY5:%.*]] = getelementptr inbounds i8, ptr [[STR3]], i64 0
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB19:[0-9]+]], i32 1, ptr [[ARRAYDECAY5]])
 // OMP60-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[STR4]], align 8
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB21:[0-9]+]], i32 1, ptr [[TMP5]])
@@ -453,23 +453,23 @@ int main (int argc, char **argv) {
 // OMP60-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[STR1]], ptr align 1 @__const._Z5tmainIiLi10EEiT_PPc.str1, i64 4, i1 false)
 // OMP60-NEXT:    store ptr @.str, ptr [[STR2]], align 8
 // OMP60-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[STR3]], ptr align 1 @__const._Z5tmainIiLi10EEiT_PPc.str3, i64 4, i1 false)
-// OMP60-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR3]], i64 0, i64 0
+// OMP60-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[STR3]], i64 0
 // OMP60-NEXT:    store ptr [[ARRAYDECAY]], ptr [[STR4]], align 8
-// OMP60-NEXT:    [[ARRAYDECAY1:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR3]], i64 0, i64 0
+// OMP60-NEXT:    [[ARRAYDECAY1:%.*]] = getelementptr inbounds i8, ptr [[STR3]], i64 0
 // OMP60-NEXT:    store ptr [[ARRAYDECAY1]], ptr [[STR5]], align 8
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB25:[0-9]+]], i32 2, ptr @.str.3)
-// OMP60-NEXT:    [[ARRAYDECAY2:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR1]], i64 0, i64 0
+// OMP60-NEXT:    [[ARRAYDECAY2:%.*]] = getelementptr inbounds i8, ptr [[STR1]], i64 0
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB27:[0-9]+]], i32 2, ptr [[ARRAYDECAY2]])
 // OMP60-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[STR2]], align 8
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB29:[0-9]+]], i32 2, ptr [[TMP1]])
-// OMP60-NEXT:    [[ARRAYDECAY3:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR3]], i64 0, i64 0
+// OMP60-NEXT:    [[ARRAYDECAY3:%.*]] = getelementptr inbounds i8, ptr [[STR3]], i64 0
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB31:[0-9]+]], i32 2, ptr [[ARRAYDECAY3]])
 // OMP60-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[STR4]], align 8
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB33:[0-9]+]], i32 2, ptr [[TMP2]])
 // OMP60-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[STR5]], align 8
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB35:[0-9]+]], i32 2, ptr [[TMP3]])
 // OMP60-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[ARGV_ADDR]], align 8
-// OMP60-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds ptr, ptr [[TMP4]], i64 0
+// OMP60-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP4]], i64 0
 // OMP60-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[ARRAYIDX]], align 8
 // OMP60-NEXT:    [[ARRAYIDX4:%.*]] = getelementptr inbounds i8, ptr [[TMP5]], i64 0
 // OMP60-NEXT:    [[TMP6:%.*]] = load i8, ptr [[ARRAYIDX4]], align 1
@@ -479,11 +479,11 @@ int main (int argc, char **argv) {
 // OMP60-NEXT:    [[INC:%.*]] = add nsw i32 [[TMP7]], 1
 // OMP60-NEXT:    store i32 [[INC]], ptr @_ZZ5tmainIiLi10EEiT_PPcE1a, align 4
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB37:[0-9]+]], i32 1, ptr @.str.4)
-// OMP60-NEXT:    [[ARRAYDECAY5:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR1]], i64 0, i64 0
+// OMP60-NEXT:    [[ARRAYDECAY5:%.*]] = getelementptr inbounds i8, ptr [[STR1]], i64 0
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB39:[0-9]+]], i32 1, ptr [[ARRAYDECAY5]])
 // OMP60-NEXT:    [[TMP8:%.*]] = load ptr, ptr [[STR2]], align 8
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB41:[0-9]+]], i32 1, ptr [[TMP8]])
-// OMP60-NEXT:    [[ARRAYDECAY6:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR3]], i64 0, i64 0
+// OMP60-NEXT:    [[ARRAYDECAY6:%.*]] = getelementptr inbounds i8, ptr [[STR3]], i64 0
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB43:[0-9]+]], i32 1, ptr [[ARRAYDECAY6]])
 // OMP60-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[STR4]], align 8
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB45:[0-9]+]], i32 1, ptr [[TMP9]])
@@ -496,11 +496,11 @@ int main (int argc, char **argv) {
 // OMP60-NEXT:    [[ADD:%.*]] = add nsw i32 [[TMP11]], [[TMP12]]
 // OMP60-NEXT:    store i32 [[ADD]], ptr @_ZZ5tmainIiLi10EEiT_PPcE1a, align 4
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB49:[0-9]+]], i32 2, ptr @.str.1)
-// OMP60-NEXT:    [[ARRAYDECAY9:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR1]], i64 0, i64 0
+// OMP60-NEXT:    [[ARRAYDECAY9:%.*]] = getelementptr inbounds i8, ptr [[STR1]], i64 0
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB51:[0-9]+]], i32 2, ptr [[ARRAYDECAY9]])
 // OMP60-NEXT:    [[TMP13:%.*]] = load ptr, ptr [[STR2]], align 8
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB53:[0-9]+]], i32 2, ptr [[TMP13]])
-// OMP60-NEXT:    [[ARRAYDECAY10:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR3]], i64 0, i64 0
+// OMP60-NEXT:    [[ARRAYDECAY10:%.*]] = getelementptr inbounds i8, ptr [[STR3]], i64 0
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB55:[0-9]+]], i32 2, ptr [[ARRAYDECAY10]])
 // OMP60-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[STR4]], align 8
 // OMP60-NEXT:    call void @__kmpc_error(ptr @[[GLOB57:[0-9]+]], i32 2, ptr [[TMP14]])
@@ -551,10 +551,10 @@ int main (int argc, char **argv) {
 // SIMD-NEXT:      #dbg_declare(ptr [[STR3]], [[META55:![0-9]+]], !DIExpression(), [[META57:![0-9]+]])
 // SIMD-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[STR3]], ptr align 1 @__const.main.str3, i64 4, i1 false), !dbg [[META57]]
 // SIMD-NEXT:      #dbg_declare(ptr [[STR4]], [[META58:![0-9]+]], !DIExpression(), [[META59:![0-9]+]])
-// SIMD-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR3]], i64 0, i64 0, !dbg [[DBG60:![0-9]+]]
+// SIMD-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[STR3]], i64 0, !dbg [[DBG60:![0-9]+]]
 // SIMD-NEXT:    store ptr [[ARRAYDECAY]], ptr [[STR4]], align 8, !dbg [[META59]]
 // SIMD-NEXT:      #dbg_declare(ptr [[STR5]], [[META61:![0-9]+]], !DIExpression(), [[META63:![0-9]+]])
-// SIMD-NEXT:    [[ARRAYDECAY1:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR3]], i64 0, i64 0, !dbg [[DBG64:![0-9]+]]
+// SIMD-NEXT:    [[ARRAYDECAY1:%.*]] = getelementptr inbounds i8, ptr [[STR3]], i64 0, !dbg [[DBG64:![0-9]+]]
 // SIMD-NEXT:    store ptr [[ARRAYDECAY1]], ptr [[STR5]], align 8, !dbg [[META63]]
 // SIMD-NEXT:    store i32 2, ptr @_ZZ4mainE1a, align 4, !dbg [[DBG65:![0-9]+]]
 // SIMD-NEXT:    call void @_Z3foov(), !dbg [[DBG66:![0-9]+]]
@@ -601,13 +601,13 @@ int main (int argc, char **argv) {
 // SIMD-NEXT:      #dbg_declare(ptr [[STR3]], [[META92:![0-9]+]], !DIExpression(), [[META93:![0-9]+]])
 // SIMD-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[STR3]], ptr align 1 @__const._Z5tmainIiLi10EEiT_PPc.str3, i64 4, i1 false), !dbg [[META93]]
 // SIMD-NEXT:      #dbg_declare(ptr [[STR4]], [[META94:![0-9]+]], !DIExpression(), [[META95:![0-9]+]])
-// SIMD-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR3]], i64 0, i64 0, !dbg [[DBG96:![0-9]+]]
+// SIMD-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[STR3]], i64 0, !dbg [[DBG96:![0-9]+]]
 // SIMD-NEXT:    store ptr [[ARRAYDECAY]], ptr [[STR4]], align 8, !dbg [[META95]]
 // SIMD-NEXT:      #dbg_declare(ptr [[STR5]], [[META97:![0-9]+]], !DIExpression(), [[META98:![0-9]+]])
-// SIMD-NEXT:    [[ARRAYDECAY1:%.*]] = getelementptr inbounds [4 x i8], ptr [[STR3]], i64 0, i64 0, !dbg [[DBG99:![0-9]+]]
+// SIMD-NEXT:    [[ARRAYDECAY1:%.*]] = getelementptr inbounds i8, ptr [[STR3]], i64 0, !dbg [[DBG99:![0-9]+]]
 // SIMD-NEXT:    store ptr [[ARRAYDECAY1]], ptr [[STR5]], align 8, !dbg [[META98]]
 // SIMD-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[ARGV_ADDR]], align 8, !dbg [[DBG100:![0-9]+]]
-// SIMD-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds ptr, ptr [[TMP1]], i64 0, !dbg [[DBG100]]
+// SIMD-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 0, !dbg [[DBG100]]
 // SIMD-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[ARRAYIDX]], align 8, !dbg [[DBG100]]
 // SIMD-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i64 0, !dbg [[DBG100]]
 // SIMD-NEXT:    [[TMP3:%.*]] = load i8, ptr [[ARRAYIDX2]], align 1, !dbg [[DBG100]]

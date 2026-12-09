@@ -3746,6 +3746,20 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
                  mlir::UnitAttr::get(&getMLIRContext()));
   }
 
+  // An inline function or template instantiation defined in the main source
+  // file is (ignoring unusual setups like #include-ing a .cpp file) not
+  // referenced or emitted by any other translation unit.
+  if (codeGenOpts.ModuleLocalHints && !cir::isLocalLinkage(f.getLinkage())) {
+    const auto *fd = dyn_cast<FunctionDecl>(decl);
+    const SourceManager &sm = getASTContext().getSourceManager();
+    // decl->getLocation(), for a template instantiation, is the location of
+    // the template's definition, not instantiation.
+    bool inMainFile = sm.isInMainFile(decl->getLocation());
+    if (fd && (fd->isInlined() || fd->isTemplateInstantiation()) && inMainFile)
+      f->setAttr(cir::CIRDialect::getLikelyModuleLocalAttrName(),
+                 mlir::UnitAttr::get(&getMLIRContext()));
+  }
+
   std::optional<uint64_t> explicitAlignment;
   if (unsigned alignment =
           decl->getMaxAlignment() / getASTContext().getCharWidth())

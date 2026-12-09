@@ -1509,6 +1509,23 @@ void State::addInfoForInductions(BasicBlock &BB) {
     for (CmpInst::Predicate BoundPred : {CmpInst::ICMP_ULE, CmpInst::ICMP_SLE})
       WorkList.push_back(FactOrCheck::getConditionFact(
           HeaderDTN, BoundPred, PN, B, ConditionTy(BoundPred, StartValue, B)));
+
+    // For LT predicates, every iteration taking the backedge has PN < B, so
+    // PN + 1 does not wrap in the signedness of the predicate, or in both with
+    // samesign. Hence PN >= StartValue, without precondition.
+    if (ICmpInst::isLT(ContinuePred)) {
+      bool Signed = ICmpInst::isSigned(ContinuePred) || Pred.hasSameSign();
+      bool Unsigned = ICmpInst::isUnsigned(ContinuePred) || Pred.hasSameSign();
+      // Every variable in the unsigned system already has a `V >= 0` row.
+      if (match(StartValue, m_Zero()))
+        Unsigned = false;
+      if (Signed || Unsigned)
+        WorkList.push_back(FactOrCheck::getConditionFact(
+            HeaderDTN,
+            CmpPredicate(Unsigned ? CmpInst::ICMP_UGE : CmpInst::ICMP_SGE,
+                         /*HasSameSign=*/Unsigned && Signed),
+            PN, StartValue));
+    }
   }
 
   // For latch conditions, we need to inject the condition that holds for the
@@ -1853,7 +1870,6 @@ void State::addInfoFor(BasicBlock &BB) {
     case Intrinsic::smin:
     case Intrinsic::smax:
     case Intrinsic::usub_sat:
-      // TODO: handle llvm.abs as well
       WorkList.push_back(
           FactOrCheck::getCheck(DT.getNode(&BB), cast<CallInst>(&I)));
       [[fallthrough]];
@@ -1862,8 +1878,10 @@ void State::addInfoFor(BasicBlock &BB) {
       // when simplifying uses of the min/max intrinsics.
       if (!isGuaranteedNotToBePoison(&I))
         break;
-      [[fallthrough]];
+      WorkList.push_back(FactOrCheck::getInstFact(DT.getNode(&BB), &I));
+      break;
     case Intrinsic::abs:
+      // TODO: handle simplification of llvm.abs as well
       WorkList.push_back(FactOrCheck::getInstFact(DT.getNode(&BB), &I));
       break;
     }
@@ -2828,7 +2846,13 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
         if (cast<ConstantInt>(CB.Inst->getOperand(1))->isOne())
           AddFact(CmpInst::ICMP_SGE, CB.Inst,
                   ConstantInt::get(CB.Inst->getType(), 0));
-        AddFact(CmpInst::ICMP_SGE, CB.Inst, X);
+        // Only relate llvm.abs to X when X is guaranteed not to be poison.
+        // The abs >= 0 fact above only constrains the possibly-poison abs
+        // value itself, whereas abs >= X relates abs to X and can be picked up
+        // by hasLimitWitness to derive bounds on non-poison values that X
+        // decomposes into.
+        if (isGuaranteedNotToBePoison(X))
+          AddFact(CmpInst::ICMP_SGE, CB.Inst, X);
         continue;
       }
 

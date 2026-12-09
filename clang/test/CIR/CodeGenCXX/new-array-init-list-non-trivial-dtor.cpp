@@ -62,10 +62,10 @@ void cleanup_const_exact() { new Throws[3]{1, 2, 3}; }
 // LLVM:   %[[FIRST:.*]] = getelementptr inbounds i8, ptr %[[ALLOC]], i64 8
 // LLVM:   invoke void @_ZN6ThrowsC1Ei(ptr {{[^,]*}} %[[FIRST]], i32 noundef 1)
 // LLVM-NEXT: to label %{{.*}} unwind label %[[LPAD:.*]]
-// LLVM:   %[[ELT1:.*]] = getelementptr inbounds %struct.Throws, ptr %[[FIRST]], i64 1
+// LLVM:   %[[ELT1:.*]] = getelementptr inbounds i8, ptr %[[FIRST]], i64 1
 // LLVM:   invoke void @_ZN6ThrowsC1Ei(ptr {{[^,]*}} %[[ELT1]], i32 noundef 2)
 // LLVM-NEXT: to label %{{.*}} unwind label %[[LPAD]]
-// LLVM:   %[[ELT2:.*]] = getelementptr inbounds %struct.Throws, ptr %[[ELT1]], i64 1
+// LLVM:   %[[ELT2:.*]] = getelementptr inbounds i8, ptr %[[ELT1]], i64 1
 // LLVM:   invoke void @_ZN6ThrowsC1Ei(ptr {{[^,]*}} %[[ELT2]], i32 noundef 3)
 // LLVM-NEXT: to label %{{.*}} unwind label %[[LPAD]]
 // LLVM: [[LPAD]]:
@@ -85,17 +85,17 @@ void cleanup_const_exact() { new Throws[3]{1, 2, 3}; }
 // OGCG:   invoke void @_ZN6ThrowsC1Ei(ptr {{[^,]*}} %[[FIRST]], i32 noundef 1)
 // OGCG-NEXT: to label %[[CONT0:.*]] unwind label %[[LPAD:.*]]
 // OGCG: [[CONT0]]:
-// OGCG:   %[[ELT1:.*]] = getelementptr inbounds %struct.Throws, ptr %[[FIRST]], i64 1
+// OGCG:   %[[ELT1:.*]] = getelementptr inbounds i8, ptr %[[FIRST]], i64 1
 // OGCG:   store ptr %[[ELT1]], ptr %[[INIT_END]]
 // OGCG:   invoke void @_ZN6ThrowsC1Ei(ptr {{[^,]*}} %[[ELT1]], i32 noundef 2)
 // OGCG-NEXT: to label %[[CONT1:.*]] unwind label %[[LPAD]]
 // OGCG: [[CONT1]]:
-// OGCG:   %[[ELT2:.*]] = getelementptr inbounds %struct.Throws, ptr %[[ELT1]], i64 1
+// OGCG:   %[[ELT2:.*]] = getelementptr inbounds i8, ptr %[[ELT1]], i64 1
 // OGCG:   store ptr %[[ELT2]], ptr %[[INIT_END]]
 // OGCG:   invoke void @_ZN6ThrowsC1Ei(ptr {{[^,]*}} %[[ELT2]], i32 noundef 3)
 // OGCG-NEXT: to label %[[CONT2:.*]] unwind label %[[LPAD]]
 // OGCG: [[CONT2]]:
-// OGCG:   %{{.*}} = getelementptr inbounds %struct.Throws, ptr %[[ELT2]], i64 1
+// OGCG:   %{{.*}} = getelementptr inbounds i8, ptr %[[ELT2]], i64 1
 // OGCG:   ret void
 //
 // Single landing pad that cleans up however many elements were constructed
@@ -109,7 +109,7 @@ void cleanup_const_exact() { new Throws[3]{1, 2, 3}; }
 // OGCG: [[DTOR_BODY]]:
 // OGCG:   %[[PAST:.*]] = phi ptr [ %[[END]], %[[LPAD]] ]
 // OGCG-SAME: , [ %[[ELT:.*]], %[[DTOR_BODY]] ]
-// OGCG:   %[[ELT]] = getelementptr inbounds %struct.Throws, ptr %[[PAST]], i64 -1
+// OGCG:   %[[ELT]] = getelementptr inbounds i8, ptr %[[PAST]], i64 -1
 // OGCG:   call void @_ZN6ThrowsD1Ev(ptr {{[^,]*}} %[[ELT]])
 // OGCG:   call void @_ZdaPv(ptr allocptr noundef %[[ALLOC]])
 // OGCG:   resume { ptr, i32 }
@@ -178,10 +178,10 @@ void cleanup_const_partial() { new Throws[5]{1, 2, 3}; }
 // LLVM:   %[[FIRST:.*]] = getelementptr inbounds i8, ptr %[[ALLOC]], i64 8
 // LLVM:   invoke void @_ZN6ThrowsC1Ei(ptr {{[^,]*}} %[[FIRST]], i32 noundef 1)
 // LLVM-NEXT: to label %{{.*}} unwind label %[[LPAD:.*]]
-// LLVM:   %[[ELT1:.*]] = getelementptr inbounds %struct.Throws, ptr %[[FIRST]], i64 1
+// LLVM:   %[[ELT1:.*]] = getelementptr inbounds i8, ptr %[[FIRST]], i64 1
 // LLVM:   invoke void @_ZN6ThrowsC1Ei(ptr {{[^,]*}} %[[ELT1]], i32 noundef 2)
 // LLVM-NEXT: to label %{{.*}} unwind label %[[LPAD]]
-// LLVM:   %[[ELT2:.*]] = getelementptr inbounds %struct.Throws, ptr %[[ELT1]], i64 1
+// LLVM:   %[[ELT2:.*]] = getelementptr inbounds i8, ptr %[[ELT1]], i64 1
 // LLVM:   invoke void @_ZN6ThrowsC1Ei(ptr {{[^,]*}} %[[ELT2]], i32 noundef 3)
 // LLVM-NEXT: to label %{{.*}} unwind label %[[LPAD]]
 //
@@ -207,29 +207,29 @@ void cleanup_const_partial() { new Throws[5]{1, 2, 3}; }
 // OGCG:   invoke void @_ZN6ThrowsC1Ei(ptr {{[^,]*}} %[[FIRST]], i32 noundef 1)
 // OGCG-NEXT: to label %[[CONT0:.*]] unwind label %[[LPAD_INIT:.*]]
 // OGCG: [[CONT0]]:
-// OGCG:   %[[ELT1:.*]] = getelementptr inbounds %struct.Throws, ptr %[[FIRST]], i64 1
+// OGCG:   %[[ELT1:.*]] = getelementptr inbounds i8, ptr %[[FIRST]], i64 1
 // OGCG:   store ptr %[[ELT1]], ptr %[[INIT_END]]
 // OGCG:   invoke void @_ZN6ThrowsC1Ei(ptr {{[^,]*}} %[[ELT1]], i32 noundef 2)
 // OGCG-NEXT: to label %[[CONT1:.*]] unwind label %[[LPAD_INIT]]
 // OGCG: [[CONT1]]:
-// OGCG:   %[[ELT2:.*]] = getelementptr inbounds %struct.Throws, ptr %[[ELT1]], i64 1
+// OGCG:   %[[ELT2:.*]] = getelementptr inbounds i8, ptr %[[ELT1]], i64 1
 // OGCG:   store ptr %[[ELT2]], ptr %[[INIT_END]]
 // OGCG:   invoke void @_ZN6ThrowsC1Ei(ptr {{[^,]*}} %[[ELT2]], i32 noundef 3)
 // OGCG-NEXT: to label %[[CONT2:.*]] unwind label %[[LPAD_INIT]]
 // OGCG: [[CONT2]]:
-// OGCG:   %[[REST_BEGIN:.*]] = getelementptr inbounds %struct.Throws, ptr %[[ELT2]], i64 1
+// OGCG:   %[[REST_BEGIN:.*]] = getelementptr inbounds i8, ptr %[[ELT2]], i64 1
 // OGCG:   store ptr %[[REST_BEGIN]], ptr %[[INIT_END]]
 //
 // Default-construct the remaining two elements with a fixed-trip loop. Unlike
 // the VLA case, there is no leading isempty check because the trip count is a
 // non-zero constant.
-// OGCG:   %[[CTOR_END:.*]] = getelementptr inbounds %struct.Throws, ptr %[[REST_BEGIN]], i64 2
+// OGCG:   %[[CTOR_END:.*]] = getelementptr inbounds i8, ptr %[[REST_BEGIN]], i64 2
 // OGCG:   br label %[[CTOR_LOOP:.*]]
 // OGCG: [[CTOR_LOOP]]:
 // OGCG:   %[[CUR:.*]] = phi ptr [ %[[REST_BEGIN]], %{{.*}} ], [ %[[NEXT:.*]], %{{.*}} ]
 // OGCG:   invoke void @_ZN6ThrowsC1Ev(ptr {{[^,]*}} %[[CUR]])
 // OGCG-NEXT: to label %{{.*}} unwind label %[[LPAD_LOOP:.*]]
-// OGCG:   %[[NEXT]] = getelementptr inbounds %struct.Throws, ptr %[[CUR]], i64 1
+// OGCG:   %[[NEXT]] = getelementptr inbounds i8, ptr %[[CUR]], i64 1
 // OGCG:   %[[CTOR_EQ:.*]] = icmp eq ptr %[[NEXT]], %[[CTOR_END]]
 // OGCG:   br i1 %[[CTOR_EQ]], label %[[CTOR_DONE:.*]], label %[[CTOR_LOOP]]
 // OGCG: [[CTOR_DONE]]:
@@ -251,7 +251,7 @@ void cleanup_const_partial() { new Throws[5]{1, 2, 3}; }
 // OGCG: [[LOOP_DTOR_BODY]]:
 // OGCG:   %[[LOOP_PAST:.*]] = phi ptr [ %[[CUR]], %[[LPAD_LOOP]] ]
 // OGCG-SAME: , [ %[[LOOP_ELT:.*]], %[[LOOP_DTOR_BODY]] ]
-// OGCG:   %[[LOOP_ELT]] = getelementptr inbounds %struct.Throws, ptr %[[LOOP_PAST]], i64 -1
+// OGCG:   %[[LOOP_ELT]] = getelementptr inbounds i8, ptr %[[LOOP_PAST]], i64 -1
 // OGCG:   call void @_ZN6ThrowsD1Ev(ptr {{[^,]*}} %[[LOOP_ELT]])
 //
 // Init-list cleanup body: pops elements from current down to the allocation
@@ -261,7 +261,7 @@ void cleanup_const_partial() { new Throws[5]{1, 2, 3}; }
 // OGCG:   br i1 %[[INIT_EMPTY]], label %{{.*}}, label %[[INIT_DTOR_BODY:.*]]
 // OGCG: [[INIT_DTOR_BODY]]:
 // OGCG:   %[[INIT_PAST:.*]] = phi ptr
-// OGCG:   %[[INIT_ELT:.*]] = getelementptr inbounds %struct.Throws, ptr %[[INIT_PAST]], i64 -1
+// OGCG:   %[[INIT_ELT:.*]] = getelementptr inbounds i8, ptr %[[INIT_PAST]], i64 -1
 // OGCG:   call void @_ZN6ThrowsD1Ev(ptr {{[^,]*}} %[[INIT_ELT]])
 // OGCG:   call void @_ZdaPv(ptr allocptr noundef %[[ALLOC]])
 // OGCG:   resume { ptr, i32 }

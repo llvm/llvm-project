@@ -11,7 +11,7 @@
 // CHECK: %mul.i = fmul fast half [[LOG]], %{{.*}}
 // CHECK: [[EXP:%.*]] = call fast half @llvm.exp.f16(half %mul.i)
 // CHECK: %hlsl.select7.i = select fast i1 %{{.*}}, half 0.000000e+00, half %{{.*}}
-// CHECK: [[PTR:%.*]] = getelementptr <4 x half>, ptr %Result.i, i32 0, i32 2
+// CHECK: [[PTR:%.*]] = getelementptr i8, ptr %Result.i, i32 4
 // CHECK: store half %hlsl.select7.i, ptr [[PTR]], align 2
 // CHECK: ret <4 x half> %{{.*}}
 half4 test_lit_half(half NDotL, half NDotH, half M) { return lit(NDotL, NDotH, M); }
@@ -27,7 +27,7 @@ half4 test_lit_half(half NDotL, half NDotH, half M) { return lit(NDotL, NDotH, M
 // CHECK: %mul.i = fmul fast float [[LOG]], %{{.*}}
 // CHECK: [[EXP:%.*]] = call fast float @llvm.exp.f32(float %mul.i)
 // CHECK: %hlsl.select7.i = select fast i1 %{{.*}}, float 0.000000e+00, float %{{.*}}
-// CHECK: [[PTR:%.*]] = getelementptr <4 x float>, ptr %Result.i, i32 0, i32 2
+// CHECK: [[PTR:%.*]] = getelementptr i8, ptr %Result.i, i32 8
 // CHECK: store float %hlsl.select7.i, ptr [[PTR]], align 4
 // CHECK: ret <4 x float> %{{.*}}
 float4 test_lit_float(float NDotL, float NDotH, float M) { return lit(NDotL, NDotH, M); }
