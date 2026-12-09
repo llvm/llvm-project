@@ -1983,6 +1983,8 @@ public:
   void emitAtomicStore(RValue rvalue, LValue dest, bool isInit);
   void emitAtomicStore(RValue rvalue, LValue dest, cir::MemOrder order,
                        bool isVolatile, bool isInit);
+  void setAMDGPUAtomicMetadata(mlir::Operation *op,
+                               const AtomicExpr *expr = nullptr);
 
   /// An emitted atomic order or scope value with optional constant evaluation.
   struct EmittedOrderOrScope {

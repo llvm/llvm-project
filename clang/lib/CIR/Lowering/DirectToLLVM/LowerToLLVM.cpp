@@ -1628,6 +1628,7 @@ mlir::LogicalResult CIRToLLVMAtomicTestAndSetOpLowering::matchAndRewrite(
       rewriter, op.getLoc(), mlir::LLVM::AtomicBinOp::xchg, adaptor.getPtr(),
       one, llvmOrder, /*syncscope=*/llvm::StringRef(),
       adaptor.getAlignment().value_or(0), op.getIsVolatile());
+  forwardAMDGPUAtomicOptionMarkers(op, rmw);
 
   auto zero = mlir::LLVM::ConstantOp::create(rewriter, op.getLoc(),
                                              rewriter.getI8Type(), 0);
