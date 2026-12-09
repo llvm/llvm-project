@@ -11959,6 +11959,11 @@ TEST_F(FormatTest, UnderstandsTemplateParameters) {
   verifyFormat("bool x = 5 < a<int>::x;");
   verifyFormat("bool x = a < 4 ? a > 2 : false;");
   verifyFormat("bool x = f() ? a < 2 : a > 2;");
+  verifyFormat("bool g() { return cond ? y < 1 : y > (a); }");
+  verifyFormat("bool g() { return cond ? y < 1 : y > T{a}; }");
+  verifyFormat("void g() { cond ? y < 1 : y > (a); }");
+  verifyFormat("bool g() { return cond ? y < a ? 1 : 2 : y > (b); }");
+  verifyFormat("bool g() { return cond ? cond2 ? y < 1 : z : y > (a); }");
 
   verifyGoogleFormat("A<A<int>> a;");
   verifyGoogleFormat("A<A<A<int>>> a;");
