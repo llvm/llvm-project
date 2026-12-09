@@ -137,7 +137,7 @@ enum _LIBCPP_DEPRECATED_IN_CXX23 float_denorm_style {
 
 // TODO: Merge this into __libcpp_numeric_limits and remove the partial
 // specializations once __make_unsigned(unsigned _BitInt(1)) works.
-template<class _Tp>
+template <class _Tp>
 struct __numeric_limits_integral_digits {
   // Number of value bits in type. Works for most integer types, including
   // _BitInt(N), whose sizeof(type) * CHAR_BIT may include padding,
@@ -146,17 +146,17 @@ struct __numeric_limits_integral_digits {
       __builtin_popcountg(static_cast<__make_unsigned_t<_Tp> >(~__make_unsigned_t<_Tp>(0))) - (_Tp(-1) < _Tp(0));
 };
 
-#ifdef __BITINT_MAXWIDTH__
-template<size_t _N>
-struct __numeric_limits_integral_digits<_BitInt(_N)> {
-  static _LIBCPP_CONSTEXPR const int value = _N;
+#  ifdef __BITINT_MAXWIDTH__
+template <size_t __n>
+struct __numeric_limits_integral_digits<_BitInt(__n)> {
+  static _LIBCPP_CONSTEXPR const int value = __n - 1;
 };
 
-template<size_t _N>
-struct __numeric_limits_integral_digits<unsigned _BitInt(_N)> {
-  static _LIBCPP_CONSTEXPR const int value = _N;
+template <size_t __n>
+struct __numeric_limits_integral_digits<unsigned _BitInt(__n)> {
+  static _LIBCPP_CONSTEXPR const int value = __n;
 };
-#endif // __BITINT_MAXWIDTH__
+#  endif // __BITINT_MAXWIDTH__
 
 template <class _Tp, bool = is_arithmetic<_Tp>::value>
 class __libcpp_numeric_limits {
@@ -210,7 +210,7 @@ protected:
   static _LIBCPP_CONSTEXPR const bool is_specialized = true;
 
   static _LIBCPP_CONSTEXPR const bool is_signed = type(-1) < type(0);
-  static _LIBCPP_CONSTEXPR const int digits = __numeric_limits_integral_digits<type>::value;
+  static _LIBCPP_CONSTEXPR const int digits     = __numeric_limits_integral_digits<type>::value;
   // digits10 = floor(digits * log10(2)). 1936274/6432163 is a continued-fraction
   // convergent of log10(2) and matches floor(digits * log10(2)) exactly for every
   // digits in [1, 8388608], i.e. up to __BITINT_MAXWIDTH__ on x86.
