@@ -883,6 +883,18 @@ let OtherPredicates = [HasFP8ConversionInsts], mayRaiseFPException = 0,
                                                         VOP3_CVT_PK_F8_F32_Profile_t16<>,
                                                         VOP3_CVT_PK_F8_F32_Profile_fake16<>>;
 
+    let CoexecYounger = CoexecC, CoexecOlder = CoexecC in {
+      let OtherPredicates = [HasFP8ConversionInsts, NotHasFP8E5M3Insts] in
+      defm V_CVT_PK_FP8_F32_sat : VOP3Inst_FP16OvflSat<"v_cvt_pk_fp8_f32_sat",
+                                                       VOP3_CVT_PK_F8_F32_Profile_t16<>,
+                                                       VOP3_CVT_PK_F8_F32_Profile_fake16<>,
+                                                       "V_CVT_PK_FP8_F32">;
+      defm V_CVT_PK_BF8_F32_sat : VOP3Inst_FP16OvflSat<"v_cvt_pk_bf8_f32_sat",
+                                                       VOP3_CVT_PK_F8_F32_Profile_t16<>,
+                                                       VOP3_CVT_PK_F8_F32_Profile_fake16<>,
+                                                       "V_CVT_PK_BF8_F32">;
+    }
+
     let SubtargetPredicate = HasCvtFP8ByteSel in {
       let OtherPredicates = [HasFP8ConversionInsts, NotHasFP8E5M3Insts] in
         defm V_CVT_SR_FP8_F32_gfx12 : VOP3Inst<"v_cvt_sr_fp8_f32_gfx12", VOP3_CVT_SR_F8_ByteSel_Profile<f32>>;
@@ -976,6 +988,10 @@ let True16Predicate = NotHasTrue16BitInsts in {
 let True16Predicate = UseFakeTrue16Insts in {
   def : Cvt_PK_F8_F32_Pat<cvt_pk_fp8_f32, Index, V_CVT_PK_FP8_F32_fake16_e64>;
   def : Cvt_PK_F8_F32_Pat<cvt_pk_bf8_f32, Index, V_CVT_PK_BF8_F32_fake16_e64>;
+  let OtherPredicates = [HasFP8ConversionInsts, HasFP8ConversionOvflSat] in {
+    def : Cvt_PK_F8_F32_Pat<AMDGPUcvt_pk_fp8_f32_sat, Index, V_CVT_PK_FP8_F32_sat_fake16_e64>;
+    def : Cvt_PK_F8_F32_Pat<AMDGPUcvt_pk_bf8_f32_sat, Index, V_CVT_PK_BF8_F32_sat_fake16_e64>;
+  }
   let OtherPredicates = [HasFP8ConversionInsts, HasFP8E5M3Insts] in {
     def : Cvt_PK_F8_F32_E5M3_Pat<cvt_pk_fp8_f32,                 Index, V_CVT_PK_FP8_F32_gfx1250_fake16_e64, DSTCLAMP.NONE>;
     def : Cvt_PK_F8_F32_E5M3_Pat<cvt_pk_fp8_f32_e5m3,            Index, V_CVT_PK_FP8_F32_gfx1250_fake16_e64, DSTCLAMP.ENABLE>;
@@ -986,6 +1002,10 @@ let True16Predicate = UseFakeTrue16Insts in {
 let True16Predicate = UseRealTrue16Insts in {
 defm : Cvt_PK_F8_F32_t16_Pat<cvt_pk_fp8_f32, V_CVT_PK_FP8_F32_t16_e64>;
 defm : Cvt_PK_F8_F32_t16_Pat<cvt_pk_bf8_f32, V_CVT_PK_BF8_F32_t16_e64>;
+  let OtherPredicates = [HasFP8ConversionInsts, HasFP8ConversionOvflSat] in {
+    defm : Cvt_PK_F8_F32_t16_Pat<AMDGPUcvt_pk_fp8_f32_sat, V_CVT_PK_FP8_F32_sat_t16_e64>;
+    defm : Cvt_PK_F8_F32_t16_Pat<AMDGPUcvt_pk_bf8_f32_sat, V_CVT_PK_BF8_F32_sat_t16_e64>;
+  }
   let OtherPredicates = [HasFP8ConversionInsts, HasFP8E5M3Insts] in {
     defm : Cvt_PK_F8_F32_E5M3_t16_Pat<cvt_pk_fp8_f32,                 V_CVT_PK_FP8_F32_gfx1250_t16_e64, DSTCLAMP.NONE>;
     defm : Cvt_PK_F8_F32_E5M3_t16_Pat<cvt_pk_fp8_f32_e5m3,            V_CVT_PK_FP8_F32_gfx1250_t16_e64, DSTCLAMP.ENABLE>;

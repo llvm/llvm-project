@@ -1263,6 +1263,15 @@ let ReadsModeReg = 1, mayRaiseFPException = 0 in {
                                                       VOP1_CVT_PK_F8_F16_True16_Profile<VSrc_NoInline_v2f16>,
                                                       VOP1_CVT_PK_F8_F16_Fake16_Profile<VSrc_NoInline_v2f16>,
                                                       cvt_pk_bf8_f16>;
+
+  defm V_CVT_PK_FP8_F16_sat : VOP3Inst_FP16OvflSat<"v_cvt_pk_fp8_f16_sat",
+                                                   VOP1_CVT_PK_F8_F16_True16_Profile<VSrc_NoInline_v2f16>,
+                                                   VOP1_CVT_PK_F8_F16_Fake16_Profile<VSrc_NoInline_v2f16>,
+                                                   "V_CVT_PK_FP8_F16">;
+  defm V_CVT_PK_BF8_F16_sat : VOP3Inst_FP16OvflSat<"v_cvt_pk_bf8_f16_sat",
+                                                   VOP1_CVT_PK_F8_F16_True16_Profile<VSrc_NoInline_v2f16>,
+                                                   VOP1_CVT_PK_F8_F16_Fake16_Profile<VSrc_NoInline_v2f16>,
+                                                   "V_CVT_PK_BF8_F16">;
 }
 
 // A scalar conversion converts the low lane and leaves the high one undefined.
@@ -1284,6 +1293,32 @@ let True16Predicate = UseFakeTrue16Insts in {
   def : GCNPat<(i16 (cvt_to_bf8 f16:$src)),
     (V_CVT_PK_BF8_F16_fake16_e64 0,
       (v2f16 (COPY_TO_REGCLASS $src, VGPR_32)), 0)>;
+}
+}
+
+// Saturating forms. SIModeRegister sets MODE.FP16_OVFL around them.
+let OtherPredicates = [HasOCPFP8ConversionInsts, HasFP8ConversionOvflSat] in {
+let True16Predicate = UseRealTrue16Insts in {
+  def : GCNPat<(i16 (cvt_to_fp8_sat (f16 VGPR_16:$src))),
+    (V_CVT_PK_FP8_F16_sat_t16_e64 0, (lo16_to_vgpr32 $src), 0)>;
+  def : GCNPat<(i16 (cvt_to_bf8_sat (f16 VGPR_16:$src))),
+    (V_CVT_PK_BF8_F16_sat_t16_e64 0, (lo16_to_vgpr32 $src), 0)>;
+  def : GCNPat<(i16 (AMDGPUcvt_pk_fp8_f16_sat v2f16:$src)),
+    (V_CVT_PK_FP8_F16_sat_t16_e64 0, $src, 0)>;
+  def : GCNPat<(i16 (AMDGPUcvt_pk_bf8_f16_sat v2f16:$src)),
+    (V_CVT_PK_BF8_F16_sat_t16_e64 0, $src, 0)>;
+}
+let True16Predicate = UseFakeTrue16Insts in {
+  def : GCNPat<(i16 (cvt_to_fp8_sat f16:$src)),
+    (V_CVT_PK_FP8_F16_sat_fake16_e64 0,
+      (v2f16 (COPY_TO_REGCLASS $src, VGPR_32)), 0)>;
+  def : GCNPat<(i16 (cvt_to_bf8_sat f16:$src)),
+    (V_CVT_PK_BF8_F16_sat_fake16_e64 0,
+      (v2f16 (COPY_TO_REGCLASS $src, VGPR_32)), 0)>;
+  def : GCNPat<(i16 (AMDGPUcvt_pk_fp8_f16_sat v2f16:$src)),
+    (V_CVT_PK_FP8_F16_sat_fake16_e64 0, $src, 0)>;
+  def : GCNPat<(i16 (AMDGPUcvt_pk_bf8_f16_sat v2f16:$src)),
+    (V_CVT_PK_BF8_F16_sat_fake16_e64 0, $src, 0)>;
 }
 }
 }

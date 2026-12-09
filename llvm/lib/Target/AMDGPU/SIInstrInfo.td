@@ -348,8 +348,8 @@ def AMDGPUcvt_f32_fp8_e5m3 : SDNode<"AMDGPUISD::CVT_F32_FP8_E5M3",
   SDTypeProfile<1, 2, [SDTCisVT<0, f32>, SDTCisVT<1, i32>,
                        SDTCisVT<2, i32>]>>;
 
-// The packed HW conversions round to nearest-even and never saturate, so only
-// those forms of convert_to_arbitrary_fp are matched here.
+// The packed HW conversions round to nearest-even and saturate only with
+// MODE.FP16_OVFL set, so the saturating forms are matched separately.
 def cvt_to_fp8 : PatFrag<(ops node:$src),
                          (convert_to_arbitrary_fp node:$src, Float8E4M3FN,
                                                   NearestTiesToEven,
@@ -358,6 +358,17 @@ def cvt_to_bf8 : PatFrag<(ops node:$src),
                          (convert_to_arbitrary_fp node:$src, Float8E5M2,
                                                   NearestTiesToEven,
                                                   FPNoSaturation)>;
+
+// Saturating forms, for subtargets where MODE.FP16_OVFL makes the HW
+// conversions saturate.
+def cvt_to_fp8_sat : PatFrag<(ops node:$src),
+                             (convert_to_arbitrary_fp node:$src, Float8E4M3FN,
+                                                      NearestTiesToEven,
+                                                      FPSaturation)>;
+def cvt_to_bf8_sat : PatFrag<(ops node:$src),
+                             (convert_to_arbitrary_fp node:$src, Float8E5M2,
+                                                      NearestTiesToEven,
+                                                      FPSaturation)>;
 
 def AMDGPUcvt_pk_f32_fp8 : SDNode<"AMDGPUISD::CVT_PK_F32_FP8",
   SDTypeProfile<1, 1, [SDTCisVT<0, v2f32>, SDTCisVT<1, i32>]>>;
@@ -385,6 +396,19 @@ def AMDGPUcvt_pk_bf8_f32 : SDNode<"AMDGPUISD::CVT_PK_BF8_F32",
 def AMDGPUcvt_pk_fp8_f16 : SDNode<"AMDGPUISD::CVT_PK_FP8_F16",
   SDTypeProfile<1, 1, [SDTCisVT<0, i16>, SDTCisVT<1, v2f16>]>>;
 def AMDGPUcvt_pk_bf8_f16 : SDNode<"AMDGPUISD::CVT_PK_BF8_F16",
+  SDTypeProfile<1, 1, [SDTCisVT<0, i16>, SDTCisVT<1, v2f16>]>>;
+
+// Saturating forms, selected to the *_sat instructions that SIModeRegister
+// brackets with MODE.FP16_OVFL set.
+def AMDGPUcvt_pk_fp8_f32_sat : SDNode<"AMDGPUISD::CVT_PK_FP8_F32_SAT",
+  SDTypeProfile<1, 4, [SDTCisVT<0, i32>, SDTCisVT<1, f32>, SDTCisVT<2, f32>,
+                       SDTCisVT<3, i32>, SDTCisVT<4, i1>]>>;
+def AMDGPUcvt_pk_bf8_f32_sat : SDNode<"AMDGPUISD::CVT_PK_BF8_F32_SAT",
+  SDTypeProfile<1, 4, [SDTCisVT<0, i32>, SDTCisVT<1, f32>, SDTCisVT<2, f32>,
+                       SDTCisVT<3, i32>, SDTCisVT<4, i1>]>>;
+def AMDGPUcvt_pk_fp8_f16_sat : SDNode<"AMDGPUISD::CVT_PK_FP8_F16_SAT",
+  SDTypeProfile<1, 1, [SDTCisVT<0, i16>, SDTCisVT<1, v2f16>]>>;
+def AMDGPUcvt_pk_bf8_f16_sat : SDNode<"AMDGPUISD::CVT_PK_BF8_F16_SAT",
   SDTypeProfile<1, 1, [SDTCisVT<0, i16>, SDTCisVT<1, v2f16>]>>;
 
 def cvt_pk_fp8_f32 : PatFrags<(ops node:$src0, node:$src1, node:$old, node:$sel),

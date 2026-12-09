@@ -1735,6 +1735,38 @@ multiclass VOP3Inst_t16_with_profiles<string OpName, VOPProfile P, VOPProfile P_
   }
 }
 
+// A conversion that saturates only with MODE.FP16_OVFL set, and the real
+// instruction SIModeRegister rewrites it to after setting the bit. LetDummies
+// absorbs the enclosing lets of the instruction definitions.
+class FP16OvflSatMapping<Instruction Sat, Instruction Real> : LetDummies {
+  Instruction SatOpcode = Sat;
+  Instruction RealOpcode = Real;
+}
+
+def FP16OvflSatTable : GenericTable {
+  let FilterClass = "FP16OvflSatMapping";
+  let CppTypeName = "FP16OvflSatMappingInfo";
+  let Fields = ["SatOpcode", "RealOpcode"];
+  let PrimaryKey = ["SatOpcode"];
+  let PrimaryKeyName = "getFP16OvflSatMappingInfo";
+}
+
+// Codegen-only copies of the true16 and fake16 forms of Real that saturate,
+// e.g. V_CVT_PK_FP8_F32_sat_t16_e64 for V_CVT_PK_FP8_F32_t16_e64. They have no
+// encoding, so nothing but SIModeRegister changes their opcode.
+multiclass VOP3Inst_FP16OvflSat<string OpName, VOPProfile P_t16,
+                                VOPProfile P_fake16, string Real> {
+  let True16Predicate = UseRealTrue16Insts in
+  def _t16_e64 : VOP3InstBase<OpName # "_t16", P_t16>;
+  let True16Predicate = UseFakeTrue16Insts in
+  def _fake16_e64 : VOP3InstBase<OpName # "_fake16", P_fake16>;
+
+  def : FP16OvflSatMapping<!cast<Instruction>(NAME # "_t16_e64"),
+                           !cast<Instruction>(Real # "_t16_e64")>;
+  def : FP16OvflSatMapping<!cast<Instruction>(NAME # "_fake16_e64"),
+                           !cast<Instruction>(Real # "_fake16_e64")>;
+}
+
 multiclass VOP3Inst_t16<string OpName, VOPProfile P,
                         SDPatternOperator node = null_frag,
                         SDPatternOperator node_t16 = node>
