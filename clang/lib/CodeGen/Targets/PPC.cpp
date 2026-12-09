@@ -533,6 +533,11 @@ ABIArgInfo PPC32_SVR4_ABIInfo::classifyArgumentType(QualType Ty,
 
       ArgGPRsLeft = 0;
       return ABIArgInfo::getDirect(CoerceTy, /*Offset=*/0, Padding);
+    } else {
+      // Any other value that does not fit, such as a soft-float long double
+      // with fewer than four GPRs left, also goes on the stack, and so does
+      // every argument after it.
+      ArgGPRsLeft = 0;
     }
   } else {
     // Other aggregates are passed indirectly, and consume one GPR.
