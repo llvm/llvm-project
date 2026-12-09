@@ -1012,14 +1012,13 @@ exit:
 ; CHECK: [[LOOP21]] = distinct !{[[LOOP21]], [[META1]], [[META2]]}
 ; CHECK: [[LOOP22]] = distinct !{[[LOOP22]], [[META2]], [[META1]]}
 ; CHECK: [[PROF23]] = !{!"branch_weights", i32 1, i32 127}
-; CHECK: [[PROF24]] = !{!"branch_weights", i32 1, i32 5}
+; CHECK: [[PROF24]] = !{!"branch_weights", i32 1, i32 24}
 ; CHECK: [[LOOP25]] = distinct !{[[LOOP25]], [[META1]], [[META2]], [[META26:![0-9]+]]}
-; CHECK: [[META26]] = !{!"llvm.loop.estimated_trip_count", i32 6}
+; CHECK: [[META26]] = !{!"llvm.loop.estimated_trip_count", i32 25}
 ; CHECK: [[PROF27]] = !{!"branch_weights", i32 1, i32 15}
 ; CHECK: [[PROF28]] = !{!"branch_weights", i32 1, i32 0}
-; CHECK: [[LOOP29]] = distinct !{[[LOOP29]], [[META1]], [[META2]], [[META30:![0-9]+]]}
-; CHECK: [[META30]] = !{!"llvm.loop.estimated_trip_count", i32 1}
+; CHECK: [[LOOP29]] = distinct !{[[LOOP29]], [[META1]], [[META30:![0-9]+]], [[META2]]}
+; CHECK: [[META30]] = !{!"llvm.loop.estimated_trip_count", i32 0}
 ; CHECK: [[PROF31]] = !{!"branch_weights", i32 1, i32 3}
-; CHECK: [[LOOP32]] = distinct !{[[LOOP32]], [[META2]], [[META1]], [[META33:![0-9]+]]}
-; CHECK: [[META33]] = !{!"llvm.loop.estimated_trip_count", i32 0}
+; CHECK: [[LOOP32]] = distinct !{[[LOOP32]], [[META2]], [[META1]], [[META30]]}
 ;.
