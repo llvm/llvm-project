@@ -1483,10 +1483,18 @@ public:
       InputFMF.setNoSignedZeros(false);
     if (Active.empty() && (*Length == 0 || RetTy->isIntegerTy() ||
                            IID == Intrinsic::vector_reduce_fadd ||
-                           IID == Intrinsic::vector_reduce_fmul))
-      return RetTy->isFloatingPointTy()
-                 ? handleFMFFlags(Args[0], InputFMF, /*IsInput=*/true)
-                 : Args[0];
+                           IID == Intrinsic::vector_reduce_fmul)) {
+      if (RetTy->isIntegerTy())
+        return Args[0];
+      AnyValue Start = handleFMFFlags(Args[0], InputFMF, /*IsInput=*/true);
+      if (Start.isPoison())
+        return Start;
+      const auto DenormMode = getCurrentDenormalMode(RetTy);
+      APFloat Result = handleDenormal(Start.asFloat(), DenormMode.Input,
+                                     /*IsInput=*/true);
+      Result = handleDenormal(Result, DenormMode.Output, /*IsInput=*/false);
+      return handleFMFFlags(Result, InputFMF, /*IsInput=*/false);
+    }
 
     if (IID == Intrinsic::vector_reduce_fadd ||
         IID == Intrinsic::vector_reduce_fmul) {
@@ -1494,7 +1502,7 @@ public:
       return callVectorReduction(RetTy, FMF, IID, ReduceArgs);
     }
     if (RetTy->isIntegerTy()) {
-      Active.insert(Active.begin(), Args[0]);
+      Active.push_back(Args[0]);
       AnyValue Vector(std::move(Active));
       return callVectorReduction(RetTy, FMF, IID, {Vector});
     }
