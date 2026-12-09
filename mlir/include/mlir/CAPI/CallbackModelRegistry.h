@@ -17,17 +17,36 @@
 #include "mlir/IR/Dialect.h"
 #include "mlir/IR/DialectInterface.h"
 #include "mlir/IR/Operation.h"
+#include "mlir/Support/LLVM.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/STLForwardCompat.h"
 
 #include <type_traits>
+#include <utility>
 
 namespace mlir {
+namespace detail {
+template <typename CallbacksT>
+using has_construct_t = decltype(std::declval<CallbacksT>().construct);
+template <typename CallbacksT>
+using has_destruct_t = decltype(std::declval<CallbacksT>().destruct);
+template <typename CallbacksT>
+using has_user_data_t = decltype(std::declval<CallbacksT>().userData);
+} // namespace detail
+
 /// The callbacks of one attach: runs `construct` on the user data when created
 /// and `destruct` when destroyed.
 /// `CallbacksT` is a C struct with `construct`, `destruct` and `userData`
 /// members; `construct` and `destruct` may be null.
 template <typename CallbacksT>
 class AttachedCallbacks {
+  static_assert(llvm::is_detected<detail::has_construct_t, CallbacksT>::value,
+                "CallbacksT must have a `construct` member");
+  static_assert(llvm::is_detected<detail::has_destruct_t, CallbacksT>::value,
+                "CallbacksT must have a `destruct` member");
+  static_assert(llvm::is_detected<detail::has_user_data_t, CallbacksT>::value,
+                "CallbacksT must have a `userData` member");
+
 public:
   explicit AttachedCallbacks(const CallbacksT &callbacks)
       : callbacks(callbacks) {
@@ -87,14 +106,14 @@ public:
       : DialectInterface::Base<ConcreteT>(dialect) {}
 
   /// Stores `callbacks` for `opName`, runs `construct` and attaches `ModelT`.
-  /// If `opName` already has the interface, returns false and runs neither
-  /// `construct` nor `destruct`.
-  static bool attach(RegisteredOperationName opName,
-                     const CallbacksT &callbacks) {
+  /// If `opName` already has the interface, fails and runs neither `construct`
+  /// nor `destruct`.
+  static LogicalResult attach(RegisteredOperationName opName,
+                              const CallbacksT &callbacks) {
     static_assert(std::is_trivially_destructible_v<ModelT>,
                   "interface models must be trivially destructible");
     if (opName.hasInterface(ModelT::Interface::getInterfaceID()))
-      return false;
+      return failure();
 
     Dialect &dialect = opName.getDialect();
     ConcreteT *self = dialect.getRegisteredInterface<ConcreteT>();
@@ -104,9 +123,9 @@ public:
     // `construct` may call `attach`, which could grow the map mid-insertion.
     AttachedCallbacks<CallbacksT> entry(callbacks);
     if (!self->entries.try_emplace(opName, std::move(entry)).second)
-      return false;
+      return failure();
     opName.attachInterface<ModelT>();
-    return true;
+    return success();
   }
 
   /// Returns a copy of the operation's callbacks

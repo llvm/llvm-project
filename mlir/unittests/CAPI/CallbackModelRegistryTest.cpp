@@ -142,8 +142,8 @@ TEST(CallbackModelRegistryTest, AttachConstructsAndContextDestructs) {
   auto ctx = std::make_unique<MLIRContext>();
   loadDialect(*ctx, numOps);
   for (int i = 0; i < numOps; ++i) {
-    EXPECT_TRUE(TestCallbackRegistry::attach(getOpName(*ctx, i),
-                                             makeCallbacks(userData[i])));
+    EXPECT_TRUE(succeeded(TestCallbackRegistry::attach(
+        getOpName(*ctx, i), makeCallbacks(userData[i]))));
   }
 
   for (int i = 0; i < numOps; ++i) {
@@ -168,15 +168,15 @@ TEST(CallbackModelRegistryTest, RefusedAttachRunsNeither) {
 
   // Give op0 the interface through another model, so attaching is refused.
   getOpName(*ctx, 0).attachInterface<NotSpeculatableModel>();
-  EXPECT_FALSE(TestCallbackRegistry::attach(getOpName(*ctx, 0),
-                                            makeCallbacks(onOtherModel)));
+  EXPECT_TRUE(failed(TestCallbackRegistry::attach(
+      getOpName(*ctx, 0), makeCallbacks(onOtherModel))));
   EXPECT_EQ(dialect->getRegisteredInterface<TestCallbackRegistry>(), nullptr);
 
   // op1 keeps the callbacks of its first attach.
-  EXPECT_TRUE(
-      TestCallbackRegistry::attach(getOpName(*ctx, 1), makeCallbacks(first)));
-  EXPECT_FALSE(
-      TestCallbackRegistry::attach(getOpName(*ctx, 1), makeCallbacks(second)));
+  EXPECT_TRUE(succeeded(
+      TestCallbackRegistry::attach(getOpName(*ctx, 1), makeCallbacks(first))));
+  EXPECT_TRUE(failed(
+      TestCallbackRegistry::attach(getOpName(*ctx, 1), makeCallbacks(second))));
 
   EXPECT_EQ(onOtherModel.constructed, 0);
   EXPECT_EQ(first.constructed, 1);
