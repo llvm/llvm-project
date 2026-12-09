@@ -66,6 +66,23 @@ static Type cloneToShapedType(Type cloneFrom, Type cloneTo) {
   return cloneTo;
 }
 
+/// Casts `operand` to `toTy` with arith.extf, arith.truncf or arith.convertf,
+/// depending on the element bitwidths. Like the float case of
+/// convertScalarToDtype, but also accepts shaped types and forwards `fmf`.
+static Value createFloatCast(ImplicitLocOpBuilder &b, Type toTy, Value operand,
+                             arith::FastMathFlagsAttr fmf) {
+  if (operand.getType() == toTy)
+    return operand;
+  unsigned fromWidth =
+      getElementTypeOrSelf(operand.getType()).getIntOrFloatBitWidth();
+  unsigned toWidth = getElementTypeOrSelf(toTy).getIntOrFloatBitWidth();
+  if (toWidth > fromWidth)
+    return arith::ExtFOp::create(b, toTy, operand, fmf);
+  if (toWidth < fromWidth)
+    return arith::TruncFOp::create(b, toTy, operand, nullptr, fmf);
+  return arith::ConvertFOp::create(b, toTy, operand, nullptr, fmf);
+}
+
 /// Returns only the nnan flag from fastmath, or a null attribute if it is absent.
 static arith::FastMathFlagsAttr getNNaNOnly(MLIRContext *ctx,
                                             arith::FastMathFlagsAttr fastmath) {
@@ -594,7 +611,6 @@ struct F8E5M2ExtFOpConverter : public OpRewritePattern<arith::ExtFOp> {
     Type operandTy = operand.getType();
     Type resultTy = op.getType();
     Type operandETy = getElementTypeOrSelf(operandTy);
-    Type resultETy = getElementTypeOrSelf(resultTy);
 
     if (!llvm::isa<Float8E5M2Type>(operandETy))
       return rewriter.notifyMatchFailure(op, "not a ext of F8E5M2");
@@ -609,16 +625,9 @@ struct F8E5M2ExtFOpConverter : public OpRewritePattern<arith::ExtFOp> {
     Value f16Bits = arith::ShLIOp::create(b, exti, c8);
     Value f16 = arith::BitcastOp::create(b, f16Ty, f16Bits);
 
-    Value result = f16;
-    if (!resultETy.isF16()) {
-      // A 16-bit result such as BF16 has the same width as F16. Every F8E5M2
-      // value is exactly representable in BF16, so this does not round.
-      if (resultETy.getIntOrFloatBitWidth() == 16)
-        result = arith::ConvertFOp::create(b, resultTy, f16, nullptr,
-                                           op.getFastmathAttr());
-      else
-        result = arith::ExtFOp::create(b, resultTy, f16, op.getFastmathAttr());
-    }
+    // Every F8E5M2 value is exactly representable in the wider result types
+    // and in BF16, so this cast does not round.
+    Value result = createFloatCast(b, resultTy, f16, op.getFastmathAttr());
     rewriter.replaceOp(op, result);
     return success();
   }
@@ -639,7 +648,6 @@ struct F8E5M2TruncFOpConverter : public OpRewritePattern<arith::TruncFOp> {
     Value operand = op.getOperand();
     Type operandTy = operand.getType();
     Type resultTy = op.getType();
-    Type operandETy = getElementTypeOrSelf(operandTy);
     Type resultETy = getElementTypeOrSelf(resultTy);
 
     if (!llvm::isa<Float8E5M2Type>(resultETy))
@@ -652,19 +660,10 @@ struct F8E5M2TruncFOpConverter : public OpRewritePattern<arith::TruncFOp> {
     Type i16Ty = cloneToShapedType(operandTy, b.getI16Type());
     Type f16Ty = cloneToShapedType(operandTy, b.getF16Type());
 
-    Value h16 = operand;
-    if (!operandETy.isF16()) {
-      // A 16-bit operand such as BF16 has the same width as F16. BF16 to F16
-      // only rounds values below half the smallest F8E5M2 subnormal or above
-      // the F8E5M2 overflow threshold, which become 0 or infinity either way,
-      // so this does not introduce double rounding.
-      if (operandETy.getIntOrFloatBitWidth() == 16)
-        h16 = arith::ConvertFOp::create(b, f16Ty, operand, nullptr,
-                                        op.getFastmathAttr());
-      else
-        h16 = arith::TruncFOp::create(b, f16Ty, operand, nullptr,
-                                      op.getFastmathAttr());
-    }
+    // BF16 to F16 only rounds values below half the smallest F8E5M2 subnormal
+    // or above the F8E5M2 overflow threshold, which become 0 or infinity
+    // either way, so it does not introduce double rounding.
+    Value h16 = createFloatCast(b, f16Ty, operand, op.getFastmathAttr());
 
     Value isNan = arith::CmpFOp::create(b, arith::CmpFPredicate::UNE, h16, h16);
     Value h16Bits = arith::BitcastOp::create(b, i16Ty, h16);
