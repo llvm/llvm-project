@@ -182,8 +182,8 @@ define i64 @i64_nopoison(i64 %x) nounwind {
 ; SPARC-LABEL: i64_nopoison:
 ; SPARC:       ! %bb.0:
 ; SPARC-NEXT:    orcc %o1, %o0, %g0
-; SPARC-NEXT:    be .LBB2_3
-; SPARC-NEXT:    nop
+; SPARC-NEXT:    be,a .LBB2_3
+; SPARC-NEXT:    mov %g0, %o0
 ; SPARC-NEXT:  ! %bb.1: ! %cond.false
 ; SPARC-NEXT:    sethi 122669, %o2
 ; SPARC-NEXT:    or %o2, 305, %o2
@@ -201,7 +201,6 @@ define i64 @i64_nopoison(i64 %x) nounwind {
 ; SPARC-NEXT:    retl
 ; SPARC-NEXT:    mov %g0, %o0
 ; SPARC-NEXT:  .LBB2_3:
-; SPARC-NEXT:    mov %g0, %o0
 ; SPARC-NEXT:    retl
 ; SPARC-NEXT:    mov 64, %o1
 ; SPARC-NEXT:  .LBB2_4:
@@ -216,8 +215,8 @@ define i64 @i64_nopoison(i64 %x) nounwind {
 ; SPARC-POPC-LABEL: i64_nopoison:
 ; SPARC-POPC:       ! %bb.0:
 ; SPARC-POPC-NEXT:    orcc %o1, %o0, %g0
-; SPARC-POPC-NEXT:    be .LBB2_3
-; SPARC-POPC-NEXT:    nop
+; SPARC-POPC-NEXT:    be,a .LBB2_3
+; SPARC-POPC-NEXT:    mov %g0, %o0
 ; SPARC-POPC-NEXT:  ! %bb.1: ! %cond.false
 ; SPARC-POPC-NEXT:    sethi 122669, %o2
 ; SPARC-POPC-NEXT:    or %o2, 305, %o2
@@ -235,7 +234,6 @@ define i64 @i64_nopoison(i64 %x) nounwind {
 ; SPARC-POPC-NEXT:    retl
 ; SPARC-POPC-NEXT:    mov %g0, %o0
 ; SPARC-POPC-NEXT:  .LBB2_3:
-; SPARC-POPC-NEXT:    mov %g0, %o0
 ; SPARC-POPC-NEXT:    retl
 ; SPARC-POPC-NEXT:    mov 64, %o1
 ; SPARC-POPC-NEXT:  .LBB2_4:
