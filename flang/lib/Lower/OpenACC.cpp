@@ -460,7 +460,7 @@ static inline void genAtomicUpdateStatement(
   // Max and min intrinsics can have a list of Args. Hence we need a list
   // of nonAtomicSubExprs to hoist. Currently, only the load is hoisted.
   llvm::SmallVector<const Fortran::lower::SomeExpr *> nonAtomicSubExprs;
-  llvm::SmallPtrSet<const Fortran::lower::SomeExpr *, 2> maybeAbsentSubExprs;
+  llvm::SmallVector<const Fortran::lower::SomeExpr *> maybeAbsentSubExprs;
   Fortran::common::visit(
       Fortran::common::visitors{
           [&](const Fortran::common::Indirection<
@@ -488,7 +488,6 @@ static inline void genAtomicUpdateStatement(
               if (!expr)
                 continue;
               const auto *subExpr = Fortran::semantics::GetExpr(*expr);
-              nonAtomicSubExprs.push_back(subExpr);
               // Only MIN and MAX take a third argument, which may be absent.
               const auto &keyword =
                   std::get<std::optional<Fortran::parser::Keyword>>(it->t);
@@ -497,7 +496,9 @@ static inline void genAtomicUpdateStatement(
                                       : std::distance(args.begin(), it) < 2;
               if (!required && subExpr &&
                   Fortran::evaluate::MayBePassedAsAbsentOptional(*subExpr))
-                maybeAbsentSubExprs.insert(subExpr);
+                maybeAbsentSubExprs.push_back(subExpr);
+              else
+                nonAtomicSubExprs.push_back(subExpr);
             }
           },
           [&](const auto &op) -> void {
@@ -534,8 +535,6 @@ static inline void genAtomicUpdateStatement(
     }
     mlir::Value nonAtomicVal;
     for (auto *nonAtomicSubExpr : nonAtomicSubExprs) {
-      if (maybeAbsentSubExprs.contains(nonAtomicSubExpr))
-        continue;
       nonAtomicVal = fir::getBase(converter.genExprValue(
           currentLocation, *nonAtomicSubExpr, *stmtCtxPtr));
       exprValueOverrides.try_emplace(nonAtomicSubExpr, nonAtomicVal);
@@ -543,9 +542,7 @@ static inline void genAtomicUpdateStatement(
     // A MIN or MAX argument that may be absent is ignored when absent, which is
     // the same as repeating a present argument. Resolve it here so that the
     // atomic region has no control flow.
-    for (auto *nonAtomicSubExpr : nonAtomicSubExprs) {
-      if (!maybeAbsentSubExprs.contains(nonAtomicSubExpr))
-        continue;
+    for (auto *nonAtomicSubExpr : maybeAbsentSubExprs) {
       assert(nonAtomicVal && "expected a present MIN or MAX argument");
       mlir::Value isPresent;
       if (Fortran::evaluate::IsAllocatableOrPointerObject(*nonAtomicSubExpr))
