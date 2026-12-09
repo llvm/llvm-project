@@ -984,6 +984,9 @@ public:
               },
               [&](const std::list<BoundsSpec> &y) { Walk("(", y, ", ", ")"); },
               [&](const BoundsBoundsSpec &y) { Put('('), Walk(y), Put(')'); },
+              [&](const BoundsRemappingBoundsSpec &y) {
+                Put('('), Walk(y), Put(')');
+              },
           },
           std::get<PointerAssignmentStmt::Bounds>(x.t).u);
       Put(" => "), Walk(std::get<Expr>(x.t));
@@ -996,6 +999,9 @@ public:
     Put(':');
   }
   void Unparse(const BoundsRemapping &x) { // R1036
+    Walk(x.t, ":");
+  }
+  void Unparse(const BoundsRemappingBoundsSpec &x) { // F2023 R1034
     Walk(x.t, ":");
   }
   void Unparse(const WhereStmt &x) { // R1041, R1045, R1046

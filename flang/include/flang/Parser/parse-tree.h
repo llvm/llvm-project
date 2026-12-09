@@ -2112,23 +2112,34 @@ struct BoundsRemapping {
 //         data-pointer-object ( lower-bounds-expr : ) => data-target |
 //         data-pointer-object ( lower-bounds-expr : upper-bounds-expr ) =>
 //           data-target
-// Only the first of these, with lower bounds alone, is represented so far.
-// The standard has no named rule for its bounds, so this one is used here,
-// named after bounds-spec in the way that the standard's
+// The standard has no named rules for their bounds, so these are used here,
+// named after bounds-spec and bounds-remapping in the way that the standard's
 // explicit-shape-bounds-spec is named after explicit-shape-spec:
 //   bounds-bounds-spec -> lower-bounds-expr :
+//   bounds-remapping-bounds-spec -> lower-bounds-expr : upper-bounds-expr
 // F2023 R937 lower-bounds-expr -> int-expr
+// F2023 R939 upper-bounds-expr -> int-expr
+// F2023 C1020 requires only one of the bounds of a
+// bounds-remapping-bounds-spec to be an array; a scalar one applies to every
+// dimension.
 // A bounds-bounds-spec can't be distinguished from a bounds-spec-list of one
-// bounds-spec without knowing the rank of the bound, so the parser always
-// produces a bounds-spec-list, and expression semantics rewrites it into a
-// bounds-bounds-spec.
+// bounds-spec, nor a bounds-remapping-bounds-spec from a bounds-remapping-list
+// of one bounds-remapping, without knowing the ranks of the bounds, so the
+// parser always produces a bounds-spec-list or a bounds-remapping-list, and
+// expression semantics rewrites it into a bounds-bounds-spec or a
+// bounds-remapping-bounds-spec.
 WRAPPER_CLASS(BoundsBoundsSpec, IntExpr);
+
+struct BoundsRemappingBoundsSpec {
+  TUPLE_CLASS_BOILERPLATE(BoundsRemappingBoundsSpec);
+  std::tuple<IntExpr, IntExpr> t;
+};
 
 struct PointerAssignmentStmt {
   struct Bounds {
     UNION_CLASS_BOILERPLATE(Bounds);
     std::variant<std::list<BoundsRemapping>, std::list<BoundsSpec>,
-        BoundsBoundsSpec>
+        BoundsBoundsSpec, BoundsRemappingBoundsSpec>
         u;
   };
   TUPLE_CLASS_BOILERPLATE(PointerAssignmentStmt);

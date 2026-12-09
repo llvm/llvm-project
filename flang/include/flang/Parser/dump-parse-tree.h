@@ -205,6 +205,7 @@ public:
   NODE(parser, BlockStmt)
   NODE(parser, BoundsBoundsSpec)
   NODE(parser, BoundsRemapping)
+  NODE(parser, BoundsRemappingBoundsSpec)
   NODE(parser, BoundsSpec)
   NODE(parser, Call)
   NODE(parser, CallStmt)

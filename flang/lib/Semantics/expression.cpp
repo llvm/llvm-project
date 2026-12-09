@@ -4322,6 +4322,43 @@ static void RewriteBoundsSpecListToBoundsBoundsSpec(
   }
 }
 
+// F2023 R1034: the parenthesized bounds of a data pointer assignment with
+// bounds remapping are either a bounds-remapping-list of scalar bounds, or a
+// single "lower-bounds-expr : upper-bounds-expr" in which at least one of the
+// two is a rank-1 integer array.  The two can't be told apart without knowing
+// the ranks of the bounds, so the parser always produces a
+// bounds-remapping-list.  When that list has a single bounds-remapping with
+// an array-valued bound, rewrite it here into a BoundsRemappingBoundsSpec.
+// This can't be left to RewriteParseTree(), which runs before expressions are
+// analyzed, and it must be done before the bounds are analyzed as
+// scalar-int-exprs, which would reject the array.
+static void RewriteBoundsRemappingListToBoundsRemappingBoundsSpec(
+    ExpressionAnalyzer &analyzer,
+    const parser::PointerAssignmentStmt::Bounds &x) {
+  const auto *remappings{std::get_if<std::list<parser::BoundsRemapping>>(&x.u)};
+  if (remappings && remappings->size() == 1) {
+    // Analyze the bare expressions to get their ranks; the results are cached
+    // in the parse tree, and their types are checked when the bounds are
+    // analyzed.
+    const auto &remapping{remappings->front()};
+    auto lower{analyzer.Analyze(
+        parser::UnwrapRef<parser::Expr>(std::get<0>(remapping.t)))};
+    auto upper{analyzer.Analyze(
+        parser::UnwrapRef<parser::Expr>(std::get<1>(remapping.t)))};
+    if ((lower && lower->Rank() > 0) || (upper && upper->Rank() > 0)) {
+      auto &mutableX{const_cast<parser::PointerAssignmentStmt::Bounds &>(x)};
+      auto &mutableRemapping{
+          std::get<std::list<parser::BoundsRemapping>>(mutableX.u).front()};
+      parser::IntExpr lowerBounds{
+          std::move(std::get<0>(mutableRemapping.t).thing)};
+      parser::IntExpr upperBounds{
+          std::move(std::get<1>(mutableRemapping.t).thing)};
+      mutableX.u = parser::BoundsRemappingBoundsSpec{
+          std::move(lowerBounds), std::move(upperBounds)};
+    }
+  }
+}
+
 const Assignment *ExpressionAnalyzer::Analyze(
     const parser::PointerAssignmentStmt &x) {
   if (!x.typedAssignment) {
@@ -4337,6 +4374,8 @@ const Assignment *ExpressionAnalyzer::Analyze(
     } else {
       Assignment assignment{std::move(*lhs), std::move(*rhs)};
       RewriteBoundsSpecListToBoundsBoundsSpec(
+          *this, std::get<parser::PointerAssignmentStmt::Bounds>(x.t));
+      RewriteBoundsRemappingListToBoundsRemappingBoundsSpec(
           *this, std::get<parser::PointerAssignmentStmt::Bounds>(x.t));
       common::visit(
           common::visitors{
@@ -4370,6 +4409,17 @@ const Assignment *ExpressionAnalyzer::Analyze(
                 // Record that there are no bounds, so that the remaining
                 // checks of the pointer assignment can still run.
                 assignment.u = Assignment::BoundsSpec{};
+              },
+              [&](const parser::BoundsRemappingBoundsSpec &boundsSpec) {
+                // Check the types of the bounds; the other semantic checks
+                // of this form are not yet implemented.
+                Analyze(std::get<0>(boundsSpec.t));
+                Analyze(std::get<1>(boundsSpec.t));
+                SayAt(boundsSpec,
+                    "rank-1 integer array bounds remapping in pointer assignment"_todo_en_US);
+                // Record a bounds remapping with no bounds, so that the
+                // remaining checks of the pointer assignment can still run.
+                assignment.u = Assignment::BoundsRemapping{};
               },
           },
           std::get<parser::PointerAssignmentStmt::Bounds>(x.t).u);
