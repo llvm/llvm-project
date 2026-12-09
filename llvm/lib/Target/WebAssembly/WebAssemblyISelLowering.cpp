@@ -1951,7 +1951,7 @@ SDValue WebAssemblyTargetLowering::LowerLoad(SDValue Op,
     SDVTList Tys = DAG.getVTList(NativeVT, MVT::Other);
     SDValue Ops[] = {LN->getChain(), Base};
     Result = DAG.getMemIntrinsicNode(WebAssemblyISD::GLOBAL_GET, DL, Tys, Ops,
-                                    MemVT, LN->getMemOperand());
+                                     MemVT, LN->getMemOperand());
   } else if (std::optional<unsigned> Local = IsWebAssemblyLocal(Base, DAG)) {
     if (!Offset->isUndef())
       report_fatal_error(

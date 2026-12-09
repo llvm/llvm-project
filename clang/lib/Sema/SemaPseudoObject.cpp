@@ -361,23 +361,23 @@ namespace {
    bool captureSetValueAsResult() const override { return false; }
  };
 
-  static VarDecl *getWasmGlobalDecl(Expr *E) {
-    ValueDecl *D = nullptr;
-    if (auto *DRE = dyn_cast<DeclRefExpr>(E))
-      D = DRE->getDecl();
-    else if (auto *ME = dyn_cast<MemberExpr>(E))
-      D = ME->getMemberDecl();
-    auto *VD = dyn_cast_or_null<VarDecl>(D);
-    return VD && VD->hasAttr<WebAssemblyGlobalAttr>() ? VD : nullptr;
-  }
+ static VarDecl *getWasmGlobalDecl(Expr *E) {
+   ValueDecl *D = nullptr;
+   if (auto *DRE = dyn_cast<DeclRefExpr>(E))
+     D = DRE->getDecl();
+   else if (auto *ME = dyn_cast<MemberExpr>(E))
+     D = ME->getMemberDecl();
+   auto *VD = dyn_cast_or_null<VarDecl>(D);
+   return VD && VD->hasAttr<WebAssemblyGlobalAttr>() ? VD : nullptr;
+ }
 
-  static void resolveWasmGlobalReference(Expr *E, const VarDecl *Global) {
-    // Restore the reference and transparent wrappers for ordinary analysis.
-    IgnoreExprNodes(E, [Global](Expr *Ref) {
-      Ref->setType(Global->getType());
-      return IgnoreParensSingleStep(Ref);
-    });
-  }
+ static void resolveWasmGlobalReference(Expr *E, const VarDecl *Global) {
+   // Restore the reference and transparent wrappers for ordinary analysis.
+   IgnoreExprNodes(E, [Global](Expr *Ref) {
+     Ref->setType(Global->getType());
+     return IgnoreParensSingleStep(Ref);
+   });
+ }
 }
 
 /// Capture the given expression in an OpaqueValueExpr.

@@ -3,12 +3,12 @@
 ; RUN: llc --mtriple=wasm64-unknown-unknown -asm-verbose=false < %s | FileCheck %s
 ; RUN: llc --mtriple=wasm64-unknown-unknown -relocation-model=pic -asm-verbose=false < %s | FileCheck %s
 
-@i32_global = local_unnamed_addr addrspace(1) global i32 undef
-@i64_global = local_unnamed_addr addrspace(1) global i64 undef
-@f32_global = local_unnamed_addr addrspace(1) global float undef
-@f64_global = local_unnamed_addr addrspace(1) global double undef
-@i8_global = local_unnamed_addr addrspace(1) global i8 undef
-@i16_global = local_unnamed_addr addrspace(1) global i16 undef
+@i32_global = local_unnamed_addr addrspace(1) global i32 0
+@i64_global = local_unnamed_addr addrspace(1) global i64 0
+@f32_global = local_unnamed_addr addrspace(1) global float 0.0
+@f64_global = local_unnamed_addr addrspace(1) global double 0.0
+@i8_global = local_unnamed_addr addrspace(1) global i8 0
+@i16_global = local_unnamed_addr addrspace(1) global i16 0
 
 define void @set_i32_global(i32 %v) {
 ; CHECK-LABEL: set_i32_global:

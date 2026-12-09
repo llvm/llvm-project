@@ -4,12 +4,12 @@
 ; RUN: llc < %s --mtriple=wasm64-unknown-unknown -relocation-model=pic -asm-verbose=false | FileCheck %s
 ; RUN: llc < %s --mtriple=wasm32-unknown-unknown -mattr=+sign-ext -asm-verbose=false | FileCheck %s --check-prefix=SIGNED
 
-@i32_global = local_unnamed_addr addrspace(1) global i32 undef
-@i64_global = local_unnamed_addr addrspace(1) global i64 undef
-@f32_global = local_unnamed_addr addrspace(1) global float undef
-@f64_global = local_unnamed_addr addrspace(1) global double undef
-@i8_global = local_unnamed_addr addrspace(1) global i8 undef
-@i16_global = local_unnamed_addr addrspace(1) global i16 undef
+@i32_global = local_unnamed_addr addrspace(1) global i32 0
+@i64_global = local_unnamed_addr addrspace(1) global i64 0
+@f32_global = local_unnamed_addr addrspace(1) global float 0.0
+@f64_global = local_unnamed_addr addrspace(1) global double 0.0
+@i8_global = local_unnamed_addr addrspace(1) global i8 0
+@i16_global = local_unnamed_addr addrspace(1) global i16 0
 
 @i32_external_used = external addrspace(1) global i32
 @i32_external_unused = external addrspace(1) global i32
