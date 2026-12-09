@@ -413,6 +413,7 @@ define amdgpu_kernel void @module_1_kernel_normal_indirect_extern_normal(i32 %id
 ; CHECK-NEXT:    v_or3_b32 v31, v0, v1, v2
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    s_swappc_b64 s[30:31], s[18:19]
+; CHECK-NEXT:    s_waitcnt_depctr depctr_vm_vsrc(0)
 ; CHECK-NEXT:    s_getpc_b64 s[14:15]
 ; CHECK-NEXT:    s_add_u32 s14, s14, use_extern_normal@gotpcrel32@lo+4
 ; CHECK-NEXT:    s_addc_u32 s15, s15, use_extern_normal@gotpcrel32@hi+12
@@ -496,6 +497,7 @@ define amdgpu_kernel void @module_1_kernel_overalign_indirect_extern_normal(i32 
 ; CHECK-NEXT:    v_or3_b32 v31, v0, v1, v2
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    s_swappc_b64 s[30:31], s[18:19]
+; CHECK-NEXT:    s_waitcnt_depctr depctr_vm_vsrc(0)
 ; CHECK-NEXT:    s_getpc_b64 s[14:15]
 ; CHECK-NEXT:    s_add_u32 s14, s14, use_extern_normal@gotpcrel32@lo+4
 ; CHECK-NEXT:    s_addc_u32 s15, s15, use_extern_normal@gotpcrel32@hi+12
@@ -579,6 +581,7 @@ define amdgpu_kernel void @module_1_kernel_normal_indirect_extern_overalign(i32 
 ; CHECK-NEXT:    v_or3_b32 v31, v0, v1, v2
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    s_swappc_b64 s[30:31], s[18:19]
+; CHECK-NEXT:    s_waitcnt_depctr depctr_vm_vsrc(0)
 ; CHECK-NEXT:    s_getpc_b64 s[14:15]
 ; CHECK-NEXT:    s_add_u32 s14, s14, use_extern_overalign@gotpcrel32@lo+4
 ; CHECK-NEXT:    s_addc_u32 s15, s15, use_extern_overalign@gotpcrel32@hi+12
@@ -662,6 +665,7 @@ define amdgpu_kernel void @module_1_kernel_overalign_indirect_extern_overalign(i
 ; CHECK-NEXT:    v_or3_b32 v31, v0, v1, v2
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    s_swappc_b64 s[30:31], s[18:19]
+; CHECK-NEXT:    s_waitcnt_depctr depctr_vm_vsrc(0)
 ; CHECK-NEXT:    s_getpc_b64 s[14:15]
 ; CHECK-NEXT:    s_add_u32 s14, s14, use_extern_overalign@gotpcrel32@lo+4
 ; CHECK-NEXT:    s_addc_u32 s15, s15, use_extern_overalign@gotpcrel32@hi+12

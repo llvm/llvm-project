@@ -250,7 +250,7 @@ class WaitcntGeneratorPreGFX12 final : public WaitcntGenerator {
               HWEvents::VMEM_WRITE_ACCESS | HWEvents::SCRATCH_WRITE_ACCESS,
           // DS_CNT
           HWEvents::SMEM_ACCESS | HWEvents::LDS_ACCESS | HWEvents::GDS_ACCESS |
-              HWEvents::SQ_MESSAGE,
+              HWEvents::SQ_MESSAGE | HWEvents::SQ_MESSAGE_RTN,
           // EXP_CNT
           HWEvents::EXP_GPR_LOCK | HWEvents::GDS_GPR_LOCK |
               HWEvents::VMW_GPR_LOCK | HWEvents::EXP_PARAM_ACCESS |
@@ -267,7 +267,7 @@ class WaitcntGeneratorPreGFX12 final : public WaitcntGenerator {
               HWEvents::VMEM_BVH_READ_ACCESS | HWEvents::VMEM_INV_ACCESS,
           // DS_CNT
           HWEvents::SMEM_ACCESS | HWEvents::LDS_ACCESS | HWEvents::GDS_ACCESS |
-              HWEvents::SQ_MESSAGE,
+              HWEvents::SQ_MESSAGE | HWEvents::SQ_MESSAGE_RTN,
           // EXP_CNT
           HWEvents::EXP_GPR_LOCK | HWEvents::GDS_GPR_LOCK |
               HWEvents::VMW_GPR_LOCK | HWEvents::EXP_PARAM_ACCESS |
@@ -313,7 +313,8 @@ protected:
           HWEvents::VMEM_SAMPLER_READ_ACCESS,
           HWEvents::VMEM_BVH_READ_ACCESS,
 
-          HWEvents::SMEM_ACCESS | HWEvents::SQ_MESSAGE | HWEvents::SCC_WRITE,
+          HWEvents::SMEM_ACCESS | HWEvents::SQ_MESSAGE |
+              HWEvents::SQ_MESSAGE_RTN | HWEvents::SCC_WRITE,
           HWEvents::VMEM_GROUP | HWEvents::SMEM_GROUP,
           HWEvents::ASYNC_WRITE | HWEvents::ASYNC_READ,
           HWEvents::TENSOR_ACCESS,
@@ -663,11 +664,10 @@ public:
     return Events.size() > 1;
   }
 
-  bool hasPendingFlat() const {
-    return ((LastFlatDsCnt > ScoreLBs[AMDGPU::DS_CNT] &&
-             LastFlatDsCnt <= ScoreUBs[AMDGPU::DS_CNT]) ||
-            (LastFlatLoadCnt > ScoreLBs[AMDGPU::LOAD_CNT] &&
-             LastFlatLoadCnt <= ScoreUBs[AMDGPU::LOAD_CNT]));
+  bool hasPendingFlat(AMDGPU::InstCounterType T) const {
+    assert(T == AMDGPU::LOAD_CNT || T == AMDGPU::DS_CNT);
+    unsigned Last = T == AMDGPU::LOAD_CNT ? LastFlatLoadCnt : LastFlatDsCnt;
+    return Last > ScoreLBs[T] && Last <= ScoreUBs[T];
   }
 
   void setPendingFlat() {
@@ -840,6 +840,7 @@ private:
   // Number of VA_VDST ordered XDL writes issued so far. Only differences
   // between values are meaningful, so unsigned wraparound is harmless.
   unsigned OrderedXDLCount = 0;
+  unsigned LastScaleWrite = 0;
 
   // The score tracking logic is fragmented as follows:
   // - VMem: VGPR RegUnits and LDS DMA IDs, see the VMEMID encoding.
@@ -892,8 +893,9 @@ private:
 
   // Reg score for SCC.
   unsigned SCCScore = 0;
-  // The unique instruction that has an SCC write pending, if there is one.
-  const MachineInstr *PendingSCCWrite = nullptr;
+  // A fixed barrier ID whose wait covers all pending writes to SCC.
+  // Zero denotes the absence of such a barrier.
+  int16_t PendingSCCBarrier = 0;
 
   // State of all counters at each async mark encountered so far, per stage.
   std::array<SmallVector<CounterValueArray, 0>, AMDGPU::NumAsyncStages>
@@ -936,10 +938,44 @@ public:
 
 } // end anonymous namespace
 
+// A tied native LDS D16 load preserves one half of its destination
+// without reading it at issue. Use the same DS score as the true16
+// spelling. Address uses and other counters keep the original register.
+static MCRegister getDSRegister(const MachineOperand &Op,
+                                const GCNSubtarget &ST,
+                                const SIRegisterInfo &TRI) {
+  MCRegister Reg = Op.getReg().asMCReg();
+  if (!Op.isDef() || !ST.hasTrue16BitInsts())
+    return Reg;
+
+  unsigned SubReg;
+  switch (Op.getParent()->getOpcode()) {
+  case AMDGPU::DS_READ_I8_D16:
+  case AMDGPU::DS_READ_U8_D16:
+  case AMDGPU::DS_READ_U16_D16:
+    SubReg = AMDGPU::lo16;
+    break;
+  case AMDGPU::DS_READ_I8_D16_HI:
+  case AMDGPU::DS_READ_U8_D16_HI:
+  case AMDGPU::DS_READ_U16_D16_HI:
+    SubReg = AMDGPU::hi16;
+    break;
+  default:
+    return Reg;
+  }
+  if (ST.getInstrInfo()->hasModifiersSet(*Op.getParent(), AMDGPU::OpName::gds))
+    return Reg;
+  MCRegister Half = TRI.getSubReg(Reg, SubReg);
+  return Half && TRI.isInAllocatableClass(Half) ? Half : Reg;
+}
+
 void WaitcntBrackets::setScoreByOperand(const MachineOperand &Op,
                                         AMDGPU::InstCounterType CntTy,
                                         unsigned Score) {
-  setRegScore(Op.getReg().asMCReg(), CntTy, Score);
+  MCRegister Reg = CntTy == AMDGPU::DS_CNT
+                       ? getDSRegister(Op, Context->ST, Context->TRI)
+                       : Op.getReg().asMCReg();
+  setRegScore(Reg, CntTy, Score);
 }
 
 // Return true if the subtarget is one that enables Point Sample Acceleration
@@ -991,6 +1027,8 @@ void WaitcntBrackets::updateByEvent(HWEvents E, MachineInstr &Inst) {
   // changes the score of a register or not.
   // Examples including vm_cnt when buffer-store or lgkm_cnt when send-message.
   PendingEvents |= E;
+  if (T == AMDGPU::VA_VDST_WR && Increment == 2)
+    LastScaleWrite = CurrScore;
   setScoreUB(T, CurrScore);
 
   // Count this write before recording its own destination, so the
@@ -1172,7 +1210,14 @@ void WaitcntBrackets::updateByEvent(HWEvents E, MachineInstr &Inst) {
 
     if (SIInstrInfo::isSBarrierSCCWrite(Inst.getOpcode())) {
       setRegScore(AMDGPU::SCC, T, CurrScore);
-      PendingSCCWrite = &Inst;
+      // A named barrier wait targets the last barrier joined, regardless
+      // of its operand. Only a negative (fixed) ID identifies the barrier.
+      PendingSCCBarrier = 0;
+      if (Inst.getOpcode() == AMDGPU::S_BARRIER_SIGNAL_ISFIRST_IMM) {
+        int16_t ID = Inst.getOperand(0).getImm();
+        if (ID < 0)
+          PendingSCCBarrier = ID;
+      }
     }
   }
 }
@@ -1464,13 +1509,12 @@ unsigned WaitcntBrackets::getWaitForScore(AMDGPU::InstCounterType T,
 
   // If the score falls within the bracket, we need a waitcnt.
   if ((UB >= ScoreToWait) && (ScoreToWait > LB)) {
-    if ((T == AMDGPU::LOAD_CNT || T == AMDGPU::DS_CNT) && hasPendingFlat() &&
-        !Context->ST.hasFlatLgkmVMemCountInOrder()) {
-      // If there is a pending FLAT operation, and this is a VMem or LGKM
-      // waitcnt and the target can report early completion, then we need
-      // to force a waitcnt 0.
+    // Retain the conservative drain when choosing a new wait. A
+    // pre-existing partial wait is assessed on its own counter.
+    if ((T == AMDGPU::LOAD_CNT || T == AMDGPU::DS_CNT) &&
+        !Context->ST.hasFlatLgkmVMemCountInOrder() &&
+        (hasPendingFlat(AMDGPU::LOAD_CNT) || hasPendingFlat(AMDGPU::DS_CNT)))
       return 0;
-    }
     if (counterOutOfOrder(T)) {
       // Counter can get decremented out-of-order when there
       // are multiple types event in the bracket. Also emit an s_wait counter
@@ -1588,9 +1632,15 @@ MCRegister WaitcntBrackets::determineVGPR16Dependency(const MachineInstr &MI,
   if (Context->TII.isVALU(MI, /*AllowLDSDMA=*/false))
     return Reg32;
 
-  // If hi/lo16 mixed events
   HWEvents MIEvents = AMDGPU::getEventsFor(
       MI, Context->ST, Context->IsExpertMode, Context->TgSplit);
+  // LDS and VMEM can return out of order even when they name
+  // opposite halves. Generic FLAT can access either address space.
+  if (MI.mayLoad() &&
+      ((T == AMDGPU::DS_CNT && Context->isVMEMOrFlatVMEM(MI)) ||
+       (T == AMDGPU::LOAD_CNT && (MIEvents & HWEvents::LDS_ACCESS))))
+    return Reg32;
+
   HWEvents OtherHalfEvents = Context->getWaitEvents(T);
   HWEvents Events = MIEvents & OtherHalfEvents;
   if (Events.size() > 1)
@@ -1630,18 +1680,20 @@ void WaitcntBrackets::determineWaitForLDSDMA(AMDGPU::InstCounterType T,
 void WaitcntBrackets::tryClearSCCWriteEvent(MachineInstr *Inst) {
   // S_BARRIER_WAIT on the same barrier guarantees that the pending write to
   // SCC has landed
-  if (PendingSCCWrite &&
-      PendingSCCWrite->getOpcode() == AMDGPU::S_BARRIER_SIGNAL_ISFIRST_IMM &&
-      PendingSCCWrite->getOperand(0).getImm() == Inst->getOperand(0).getImm()) {
+  if (PendingSCCBarrier &&
+      PendingSCCBarrier == static_cast<int16_t>(Inst->getOperand(0).getImm())) {
     HWEvents SCC_WRITE_PendingEvent = HWEvents::SCC_WRITE;
     // If this SCC_WRITE is the only pending KM_CNT event, clear counter.
     if ((PendingEvents & Context->getWaitEvents(AMDGPU::KM_CNT)) ==
         SCC_WRITE_PendingEvent) {
       setScoreLB(AMDGPU::KM_CNT, getScoreUB(AMDGPU::KM_CNT));
+      PendingEvents -= SCC_WRITE_PendingEvent;
     }
 
-    PendingEvents -= SCC_WRITE_PendingEvent;
-    PendingSCCWrite = nullptr;
+    // Other KMCNT scores still count this operation. Keep the mixed
+    // events out of order until a drain, but allow immediate SCC use.
+    SCCScore = 0;
+    PendingSCCBarrier = 0;
   }
 }
 
@@ -1663,8 +1715,24 @@ void WaitcntBrackets::applyWaitcnt(AMDGPU::InstCounterType T, unsigned Count) {
   if (Count >= UB)
     return;
   if (Count != 0) {
-    if (counterOutOfOrder(T))
+    if (counterOutOfOrder(T)) {
+      // If a write were still pending, so would every ordered XDL
+      // issued after it. Retire only the writes this wait proves
+      // complete. Other writes and all reads can still be pending.
+      if (T == AMDGPU::VA_VDST_WR && Count < getLimit(T) &&
+          hasPendingEvent(HWEvents::VGPR_XDL_WRITE) &&
+          AMDGPU::isGFX1250(Context->ST)) {
+        VMem.remove_if([&](auto &Entry) {
+          VMEMInfo &Info = Entry.second;
+          if (Info.Scores[T] <= getScoreLB(T) ||
+              OrderedXDLCount - Info.OrderedXDLCountAtWrite < Count)
+            return false;
+          Info.Scores[T] = 0;
+          return Info.empty();
+        });
+      }
       return;
+    }
     setScoreLB(T, std::max(getScoreLB(T), UB - Count));
   } else {
     setScoreLB(T, UB);
@@ -1700,6 +1768,19 @@ void WaitcntBrackets::applyWaitcnt(const AMDGPU::Waitcnt &Wait,
 // Where there are multiple types of event in the bracket of a counter,
 // the decrement may go out of order.
 bool WaitcntBrackets::counterOutOfOrder(AMDGPU::InstCounterType T) const {
+  // A scaled WMMA contributes two credits. Only the matrix write is
+  // known to order earlier writes. Do not count the LD_SCALE credit
+  // as a second ordered write in the single-pipe case.
+  if ((T == AMDGPU::VA_VDST_WR || T == AMDGPU::VA_VDST_RD) &&
+      LastScaleWrite > getScoreLB(T))
+    return true;
+
+  // A FLAT access can complete early on one counter while still pending
+  // on the other. Partial waits then cannot identify a completed access.
+  if ((T == AMDGPU::LOAD_CNT || T == AMDGPU::DS_CNT) && hasPendingFlat(T) &&
+      !Context->ST.hasFlatLgkmVMemCountInOrder())
+    return true;
+
   // Scalar memory read always can go out of order.
   if ((T == Context->SmemAccessCounter &&
        hasPendingEvent(HWEvents::SMEM_ACCESS)) ||
@@ -1827,6 +1908,11 @@ bool WaitcntGeneratorPreGFX12::applyPreexistingWaitcnt(
     if (Opcode == AMDGPU::S_WAITCNT) {
       unsigned IEnc = static_cast<unsigned>(II.getOperand(0).getImm());
       AMDGPU::Waitcnt OldWait = AMDGPU::decodeWaitcnt(IV, IEnc);
+      // An all-ones field is disabled even when the software history
+      // exceeds the hardware limit.
+      for (auto CT : {AMDGPU::LOAD_CNT, AMDGPU::DS_CNT, AMDGPU::EXP_CNT})
+        if (OldWait.get(CT) == getLimit(CT))
+          OldWait.clear(CT);
       if (TrySimplify) {
         ScoreBrackets.simplifyWaitcnt(OldWait);
         ScoreBrackets.simplifyVmemInvOnlyWait(OldWait);
@@ -2118,11 +2204,16 @@ bool WaitcntGeneratorGFX12Plus::applyPreexistingWaitcnt(
       unsigned OldEnc = static_cast<unsigned>(
           TII.getNamedOperand(II, AMDGPU::OpName::simm16)->getImm());
       AMDGPU::Waitcnt OldWait;
-      // Set both counters to the decoded value from the single hardware field
+      // An all-ones field disables that wait. Using its numeric value as
+      // a threshold would retire older events when revisiting a block.
       unsigned VaVdst = AMDGPU::DepCtr::decodeFieldVaVdst(OldEnc);
-      OldWait.set(AMDGPU::VA_VDST_RD, VaVdst);
-      OldWait.set(AMDGPU::VA_VDST_WR, VaVdst);
-      OldWait.set(AMDGPU::VM_VSRC, AMDGPU::DepCtr::decodeFieldVmVsrc(OldEnc));
+      if (VaVdst != getLimit(AMDGPU::VA_VDST_WR)) {
+        OldWait.set(AMDGPU::VA_VDST_RD, VaVdst);
+        OldWait.set(AMDGPU::VA_VDST_WR, VaVdst);
+      }
+      unsigned VmVsrc = AMDGPU::DepCtr::decodeFieldVmVsrc(OldEnc);
+      if (VmVsrc != getLimit(AMDGPU::VM_VSRC))
+        OldWait.set(AMDGPU::VM_VSRC, VmVsrc);
       if (TrySimplify)
         ScoreBrackets.simplifyWaitcnt(OldWait);
       Wait = Wait.combined(OldWait);
@@ -2662,7 +2753,8 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
             ScoreBrackets.determineWaitForPhysReg(AMDGPU::EXP_CNT, Reg, Wait,
                                                   MI);
           }
-          ScoreBrackets.determineWaitForPhysReg(AMDGPU::DS_CNT, Reg, Wait, MI);
+          ScoreBrackets.determineWaitForPhysReg(
+              AMDGPU::DS_CNT, getDSRegister(Op, ST, TRI), Wait, MI);
         } else if (Op.getReg() == AMDGPU::SCC) {
           ScoreBrackets.determineWaitForPhysReg(AMDGPU::KM_CNT, Reg, Wait, MI);
         } else {
@@ -3044,6 +3136,9 @@ bool WaitcntBrackets::merge(const WaitcntBrackets &Other) {
     M.MyShift = NewUB - ScoreUBs[T];
     M.OtherShift = NewUB - Other.ScoreUBs[T];
 
+    if (T == AMDGPU::VA_VDST_WR)
+      StrictDom |= mergeScore(M, LastScaleWrite, Other.LastScaleWrite);
+
     ScoreUBs[T] = NewUB;
 
     if (T == AMDGPU::LOAD_CNT)
@@ -3058,12 +3153,16 @@ bool WaitcntBrackets::merge(const WaitcntBrackets &Other) {
     }
 
     if (T == AMDGPU::KM_CNT) {
+      bool HadPendingSCC = SCCScore > M.OldLB;
       StrictDom |= mergeScore(M, SCCScore, Other.SCCScore);
-      if (Other.hasPendingEvent(HWEvents::SCC_WRITE)) {
-        if (!(OldEvents & HWEvents::SCC_WRITE)) {
-          PendingSCCWrite = Other.PendingSCCWrite;
-        } else if (PendingSCCWrite != Other.PendingSCCWrite) {
-          PendingSCCWrite = nullptr;
+      if (Other.SCCScore > M.OtherLB) {
+        if (!HadPendingSCC) {
+          PendingSCCBarrier = Other.PendingSCCBarrier;
+        } else if (PendingSCCBarrier &&
+                   PendingSCCBarrier != Other.PendingSCCBarrier) {
+          // The barrier wait might no longer complete the pending SCC write.
+          StrictDom = true;
+          PendingSCCBarrier = 0;
         }
       }
     }
@@ -3514,11 +3613,37 @@ SIInsertWaitcnts::getPreheaderFlushFlags(MachineLoop *ML,
         }
       };
 
+      auto HasVMEMLoad = [&](VMEMID ID) {
+        return Brackets.hasPendingVMEM(ID, AMDGPU::LOAD_CNT) ||
+               Brackets.hasPendingVMEM(ID, AMDGPU::SAMPLE_CNT) ||
+               Brackets.hasPendingVMEM(ID, AMDGPU::BVH_CNT);
+      };
+      // Both uses and definitions can overlap a pending LDS write to
+      // the other half. A register with both scores has a FLAT access.
+      auto CheckOtherHalf = [&](MCRegister Reg) {
+        if (!UsesVgprDSReadOutside && ST.hasD16Writes32BitVgpr()) {
+          MCRegister Dep =
+              Brackets.determineVGPR16Dependency(MI, AMDGPU::DS_CNT, Reg);
+          if (Dep != Reg)
+            UsesVgprDSReadOutside = any_of(TRI.regunits(Dep), [&](MCRegUnit U) {
+              VMEMID ID = toVMEMID(U);
+              return Brackets.hasPendingVMEM(ID, AMDGPU::DS_CNT) &&
+                     !HasVMEMLoad(ID);
+            });
+        }
+      };
+      if (!UsesVgprDSReadOutside && ST.hasD16Writes32BitVgpr())
+        for (const MachineOperand &Op : MI.all_defs())
+          if (TRI.isVectorRegister(MRI, Op.getReg()))
+            CheckOtherHalf(Op.getReg().asMCReg());
+
       for (const MachineOperand &Op : MI.all_uses()) {
         if (Op.isDebug() || !TRI.isVectorRegister(MRI, Op.getReg()))
           continue;
         // Vgpr use
-        for (MCRegUnit RU : TRI.regunits(Op.getReg().asMCReg())) {
+        MCRegister Reg = Op.getReg().asMCReg();
+        CheckOtherHalf(Reg);
+        for (MCRegUnit RU : TRI.regunits(Reg)) {
           // If we find a register that is loaded inside the loop, 1. and 2.
           // are invalidated.
           if (VgprDefVMEM.contains(RU))
@@ -3539,9 +3664,7 @@ SIInsertWaitcnts::getPreheaderFlushFlags(MachineLoop *ML,
           // Check if this register has a pending VMEM load from outside the
           // loop (value loaded outside and used inside).
           VMEMID ID = toVMEMID(RU);
-          if (Brackets.hasPendingVMEM(ID, AMDGPU::LOAD_CNT) ||
-              Brackets.hasPendingVMEM(ID, AMDGPU::SAMPLE_CNT) ||
-              Brackets.hasPendingVMEM(ID, AMDGPU::BVH_CNT))
+          if (HasVMEMLoad(ID))
             UsesVgprVMEMLoadedOutside = true;
           // Check if loaded outside the loop via DS (not VMEM/FLAT).
           // Only consider it a DS read if there's no pending VMEM load for

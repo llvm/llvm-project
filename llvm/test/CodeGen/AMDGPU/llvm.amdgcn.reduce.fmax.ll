@@ -1230,6 +1230,7 @@ define void @divergent_value_float_dpp(ptr addrspace(1) %out, float %in) #0 {
 ; GFX1064DAGISEL-NEXT:    s_mov_b64 exec, s[4:5]
 ; GFX1064DAGISEL-NEXT:    v_mov_b32_e32 v2, s6
 ; GFX1064DAGISEL-NEXT:    global_store_dword v[0:1], v2, off
+; GFX1064DAGISEL-NEXT:    s_waitcnt_depctr depctr_vm_vsrc(0)
 ; GFX1064DAGISEL-NEXT:    s_xor_saveexec_b64 s[4:5], -1
 ; GFX1064DAGISEL-NEXT:    s_clause 0x2 ; 12-byte Folded Reload
 ; GFX1064DAGISEL-NEXT:    buffer_load_dword v3, off, s[0:3], s32
@@ -1269,6 +1270,7 @@ define void @divergent_value_float_dpp(ptr addrspace(1) %out, float %in) #0 {
 ; GFX1064GISEL-NEXT:    s_mov_b64 exec, s[4:5]
 ; GFX1064GISEL-NEXT:    v_mov_b32_e32 v2, s6
 ; GFX1064GISEL-NEXT:    global_store_dword v[0:1], v2, off
+; GFX1064GISEL-NEXT:    s_waitcnt_depctr depctr_vm_vsrc(0)
 ; GFX1064GISEL-NEXT:    s_xor_saveexec_b64 s[4:5], -1
 ; GFX1064GISEL-NEXT:    s_clause 0x2 ; 12-byte Folded Reload
 ; GFX1064GISEL-NEXT:    buffer_load_dword v3, off, s[0:3], s32
@@ -1300,6 +1302,7 @@ define void @divergent_value_float_dpp(ptr addrspace(1) %out, float %in) #0 {
 ; GFX1032DAGISEL-NEXT:    s_mov_b32 exec_lo, s4
 ; GFX1032DAGISEL-NEXT:    v_mov_b32_e32 v2, s5
 ; GFX1032DAGISEL-NEXT:    global_store_dword v[0:1], v2, off
+; GFX1032DAGISEL-NEXT:    s_waitcnt_depctr depctr_vm_vsrc(0)
 ; GFX1032DAGISEL-NEXT:    s_xor_saveexec_b32 s4, -1
 ; GFX1032DAGISEL-NEXT:    s_clause 0x1 ; 8-byte Folded Reload
 ; GFX1032DAGISEL-NEXT:    buffer_load_dword v3, off, s[0:3], s32
@@ -1330,6 +1333,7 @@ define void @divergent_value_float_dpp(ptr addrspace(1) %out, float %in) #0 {
 ; GFX1032GISEL-NEXT:    s_mov_b32 exec_lo, s4
 ; GFX1032GISEL-NEXT:    v_mov_b32_e32 v2, s5
 ; GFX1032GISEL-NEXT:    global_store_dword v[0:1], v2, off
+; GFX1032GISEL-NEXT:    s_waitcnt_depctr depctr_vm_vsrc(0)
 ; GFX1032GISEL-NEXT:    s_xor_saveexec_b32 s4, -1
 ; GFX1032GISEL-NEXT:    s_clause 0x1 ; 8-byte Folded Reload
 ; GFX1032GISEL-NEXT:    buffer_load_dword v3, off, s[0:3], s32
@@ -1895,6 +1899,7 @@ define void @divergent_value_double_dpp(ptr addrspace(1) %out, double %in) #0 {
 ; GFX1064DAGISEL-NEXT:    v_mov_b32_e32 v2, s6
 ; GFX1064DAGISEL-NEXT:    v_mov_b32_e32 v3, s7
 ; GFX1064DAGISEL-NEXT:    global_store_dwordx2 v[0:1], v[2:3], off
+; GFX1064DAGISEL-NEXT:    s_waitcnt_depctr depctr_vm_vsrc(0)
 ; GFX1064DAGISEL-NEXT:    s_xor_saveexec_b64 s[4:5], -1
 ; GFX1064DAGISEL-NEXT:    s_clause 0x7 ; 32-byte Folded Reload
 ; GFX1064DAGISEL-NEXT:    buffer_load_dword v4, off, s[0:3], s32
@@ -1965,6 +1970,7 @@ define void @divergent_value_double_dpp(ptr addrspace(1) %out, double %in) #0 {
 ; GFX1064GISEL-NEXT:    v_mov_b32_e32 v2, s6
 ; GFX1064GISEL-NEXT:    v_mov_b32_e32 v3, s7
 ; GFX1064GISEL-NEXT:    global_store_dwordx2 v[0:1], v[2:3], off
+; GFX1064GISEL-NEXT:    s_waitcnt_depctr depctr_vm_vsrc(0)
 ; GFX1064GISEL-NEXT:    s_xor_saveexec_b64 s[4:5], -1
 ; GFX1064GISEL-NEXT:    s_clause 0x7 ; 32-byte Folded Reload
 ; GFX1064GISEL-NEXT:    buffer_load_dword v4, off, s[0:3], s32
@@ -2023,6 +2029,7 @@ define void @divergent_value_double_dpp(ptr addrspace(1) %out, double %in) #0 {
 ; GFX1032DAGISEL-NEXT:    v_mov_b32_e32 v2, s4
 ; GFX1032DAGISEL-NEXT:    v_mov_b32_e32 v3, s5
 ; GFX1032DAGISEL-NEXT:    global_store_dwordx2 v[0:1], v[2:3], off
+; GFX1032DAGISEL-NEXT:    s_waitcnt_depctr depctr_vm_vsrc(0)
 ; GFX1032DAGISEL-NEXT:    s_xor_saveexec_b32 s4, -1
 ; GFX1032DAGISEL-NEXT:    s_clause 0x3 ; 16-byte Folded Reload
 ; GFX1032DAGISEL-NEXT:    buffer_load_dword v4, off, s[0:3], s32
@@ -2077,6 +2084,7 @@ define void @divergent_value_double_dpp(ptr addrspace(1) %out, double %in) #0 {
 ; GFX1032GISEL-NEXT:    v_mov_b32_e32 v2, s4
 ; GFX1032GISEL-NEXT:    v_mov_b32_e32 v3, s5
 ; GFX1032GISEL-NEXT:    global_store_dwordx2 v[0:1], v[2:3], off
+; GFX1032GISEL-NEXT:    s_waitcnt_depctr depctr_vm_vsrc(0)
 ; GFX1032GISEL-NEXT:    s_xor_saveexec_b32 s4, -1
 ; GFX1032GISEL-NEXT:    s_clause 0x3 ; 16-byte Folded Reload
 ; GFX1032GISEL-NEXT:    buffer_load_dword v4, off, s[0:3], s32

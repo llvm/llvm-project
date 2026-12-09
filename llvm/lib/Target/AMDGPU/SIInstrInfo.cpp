@@ -13,6 +13,7 @@
 
 #include "SIInstrInfo.h"
 #include "AMDGPU.h"
+#include "AMDGPUHWEvents.h"
 #include "AMDGPUInstrInfo.h"
 #include "AMDGPULaneMaskUtils.h"
 #include "AMDGPUMachineInstrs.h"
@@ -21,6 +22,7 @@
 #include "SIMachineFunctionInfo.h"
 #include "Utils/AMDGPUBaseInfo.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
 #include "llvm/CodeGen/LiveIntervals.h"
@@ -3222,6 +3224,63 @@ bool SIInstrInfo::hasDivergentBranch(const MachineBasicBlock *MBB) const {
   return false;
 }
 
+// Branch relaxation runs after wait insertion. An SGPR that is dead on the
+// branch edge can still be the destination of an outstanding scalar load.
+// Computing the address with carry also writes SCC on a reserved-pair edge.
+static bool mayHavePendingScalarWrite(const MachineBasicBlock &Pred,
+                                      Register Reg, const GCNSubtarget &ST,
+                                      const AMDGPU::IsaVersion &IV) {
+  SmallVector<const MachineBasicBlock *, 8> Worklist{&Pred};
+  SmallPtrSet<const MachineBasicBlock *, 8> Visited;
+  // Bound the search in large functions with many long branches. If the
+  // search is inconclusive, emit a wait on the long branch edge.
+  unsigned Budget = 256;
+  while (!Worklist.empty()) {
+    const MachineBasicBlock *BB = Worklist.pop_back_val();
+    if (!Visited.insert(BB).second)
+      continue;
+    bool Drained = false;
+    int16_t WaitedBarrier = 0;
+    for (const MachineInstr &MI : reverse(BB->instrs())) {
+      if (MI.isDebugInstr())
+        continue;
+      if (!Budget--)
+        return true;
+      if (ST.hasExtendedWaitCounts())
+        Drained = MI.getOpcode() == AMDGPU::S_WAIT_KMCNT &&
+                  MI.getOperand(0).getImm() == 0;
+      else
+        Drained = MI.getOpcode() == AMDGPU::S_WAITCNT &&
+                  AMDGPU::decodeLgkmcnt(IV, MI.getOperand(0).getImm()) == 0;
+      if (Drained)
+        break;
+      using AMDGPU::HWEvents;
+      if (SIInstrInfo::isSBarrierSCCWrite(MI.getOpcode()) &&
+          (AMDGPU::getEventsFor(MI, ST, /*IsExpertMode=*/false,
+                                /*TgSplit=*/false) &
+           HWEvents::SCC_WRITE)) {
+        if (WaitedBarrier >= 0 ||
+            MI.getOpcode() != AMDGPU::S_BARRIER_SIGNAL_ISFIRST_IMM ||
+            static_cast<int16_t>(MI.getOperand(0).getImm()) != WaitedBarrier)
+          return true;
+      }
+      // A matching adjacent wait completes this SCC write only.
+      WaitedBarrier = MI.getOpcode() == AMDGPU::S_BARRIER_WAIT
+                          ? static_cast<int16_t>(MI.getOperand(0).getImm())
+                          : 0;
+      if (MI.getNumExplicitDefs() &&
+          (!Reg || MI.modifiesRegister(Reg, ST.getRegisterInfo())) &&
+          (AMDGPU::getEventsFor(MI, ST, /*IsExpertMode=*/false,
+                                /*TgSplit=*/false) &
+           (HWEvents::SMEM_ACCESS | HWEvents::SQ_MESSAGE_RTN)))
+        return true;
+    }
+    if (!Drained)
+      llvm::append_range(Worklist, BB->predecessors());
+  }
+  return false;
+}
+
 void SIInstrInfo::insertIndirectBranch(MachineBasicBlock &MBB,
                                        MachineBasicBlock &DestBB,
                                        MachineBasicBlock &RestoreBB,
@@ -3283,7 +3342,12 @@ void SIInstrInfo::insertIndirectBranch(MachineBasicBlock &MBB,
       MCCtx.createTempSymbol("offset_lo", /*AlwaysAddSuffix=*/true);
   MCSymbol *OffsetHi =
       MCCtx.createTempSymbol("offset_hi", /*AlwaysAddSuffix=*/true);
-  BuildMI(MBB, I, DL, get(AMDGPU::S_ADD_U32))
+  // The target is dword aligned. If SCC is live, the carry-in of the
+  // low add saves it in bit 0 of the target without changing the carry-out.
+  const bool PreserveSCC = DestBB.isLiveIn(AMDGPU::SCC);
+  if (PreserveSCC && !MBB.isLiveIn(AMDGPU::SCC))
+    MBB.addLiveIn(AMDGPU::SCC);
+  BuildMI(MBB, I, DL, get(PreserveSCC ? AMDGPU::S_ADDC_U32 : AMDGPU::S_ADD_U32))
       .addReg(PCReg, RegState::Define, AMDGPU::sub0)
       .addReg(PCReg, {}, AMDGPU::sub0)
       .addSym(OffsetLo, MO_FAR_BRANCH_OFFSET);
@@ -3291,6 +3355,16 @@ void SIInstrInfo::insertIndirectBranch(MachineBasicBlock &MBB,
       .addReg(PCReg, RegState::Define, AMDGPU::sub1)
       .addReg(PCReg, {}, AMDGPU::sub1)
       .addSym(OffsetHi, MO_FAR_BRANCH_OFFSET);
+  if (PreserveSCC) {
+    ApplyHazardWorkarounds();
+    BuildMI(MBB, I, DL, get(AMDGPU::S_BITCMP1_B32))
+        .addReg(PCReg, {}, AMDGPU::sub0)
+        .addImm(0);
+    BuildMI(MBB, I, DL, get(AMDGPU::S_BITSET0_B32))
+        .addReg(PCReg, RegState::Define, AMDGPU::sub0)
+        .addImm(0)
+        .addReg(PCReg, {}, AMDGPU::sub0);
+  }
   ApplyHazardWorkarounds();
 
   // Insert the indirect branch after the other terminator.
@@ -3337,19 +3411,57 @@ void SIInstrInfo::insertIndirectBranch(MachineBasicBlock &MBB,
     Scav = LongBranchReservedReg;
   } else {
     RS->enterBasicBlockEnd(MBB);
+    // Do not use a preserved register missing from the callee's save
+    // list, even if it has no explicit use in this machine function.
+    if (!MFI->isEntryFunction())
+      for (MCPhysReg R : AMDGPU::SGPR_32RegClass)
+        if (TRI.isCalleeSavedPhysReg(R, *MF) && !MRI.isPhysRegUsed(R))
+          RS->setRegUsed(R);
     Scav = RS->scavengeRegisterBackwards(
         AMDGPU::SReg_64RegClass, MachineBasicBlock::iterator(GetPC),
         /* RestoreAfter */ false, 0, /* AllowSpill */ false);
   }
+
+  AMDGPU::IsaVersion IV = AMDGPU::getIsaVersion(ST.getCPU());
+  const bool MayReuseReg =
+      !LongBranchReservedReg || MF->getFrameInfo().hasCalls();
+  if (MayReuseReg && ST.hasVMEMtoScalarWriteHazard()) {
+    // A callee can still have a store reading the address pair, even
+    // when we reserved it throughout this function.
+    BuildMI(MBB, GetPC, DL, get(AMDGPU::S_WAITCNT_DEPCTR))
+        .addImm(AMDGPU::DepCtr::encodeFieldVmVsrc(0, ST));
+  }
   if (Scav) {
+    if ((MayReuseReg || ST.hasExtendedWaitCounts()) &&
+        mayHavePendingScalarWrite(**MBB.pred_begin(), Scav, ST, IV)) {
+      if (ST.hasExtendedWaitCounts()) {
+        BuildMI(MBB, GetPC, DL, get(AMDGPU::S_WAIT_KMCNT)).addImm(0);
+      } else {
+        unsigned Enc = AMDGPU::encodeWaitcnt(IV, AMDGPU::getVmcntBitMask(IV),
+                                             AMDGPU::getExpcntBitMask(IV), 0);
+        BuildMI(MBB, GetPC, DL, get(AMDGPU::S_WAITCNT)).addImm(Enc);
+      }
+    }
     RS->setRegUsed(Scav);
     MRI.replaceRegWith(PCReg, Scav);
     MRI.clearVirtRegs();
   } else {
-    // As SGPR needs VGPR to be spilled, we reuse the slot of temporary VGPR for
-    // SGPR spill.
-    const GCNSubtarget &ST = MF->getSubtarget<GCNSubtarget>();
+    // The spill also borrows a VGPR and can save EXEC in a second
+    // scavenged SGPR. Neither temporary is known before spill insertion.
     const SIRegisterInfo *TRI = ST.getRegisterInfo();
+    if (ST.hasExtendedWaitCounts()) {
+      BuildMI(MBB, GetPC, DL, get(AMDGPU::S_WAIT_LOADCNT_DSCNT)).addImm(0);
+      if (ST.hasImageInsts()) {
+        BuildMI(MBB, GetPC, DL, get(AMDGPU::S_WAIT_EXPCNT)).addImm(0);
+        BuildMI(MBB, GetPC, DL, get(AMDGPU::S_WAIT_SAMPLECNT)).addImm(0);
+        if (ST.hasAnyBVHInsts())
+          BuildMI(MBB, GetPC, DL, get(AMDGPU::S_WAIT_BVHCNT)).addImm(0);
+      }
+      if (mayHavePendingScalarWrite(**MBB.pred_begin(), Register(), ST, IV))
+        BuildMI(MBB, GetPC, DL, get(AMDGPU::S_WAIT_KMCNT)).addImm(0);
+    } else {
+      BuildMI(MBB, GetPC, DL, get(AMDGPU::S_WAITCNT)).addImm(0);
+    }
     TRI->spillEmergencySGPR(GetPC, RestoreBB, AMDGPU::SGPR0_SGPR1, RS);
     MRI.replaceRegWith(PCReg, AMDGPU::SGPR0_SGPR1);
     MRI.clearVirtRegs();
@@ -12503,6 +12615,13 @@ bool SIInstrInfo::isXDL(const MachineInstr &MI) const {
 bool SIInstrInfo::isVAVDSTOrderedXDL(const MachineInstr &MI) const {
   constexpr unsigned MinOrderedXDLVAVDSTVGPRs = 8;
   if (!AMDGPU::isGFX1250(ST) || !isXDL(MI))
+    return false;
+
+  // The tied operand describes eight FP32 accumulator inputs, but
+  // the packed BF16 result only writes four VGPRs.
+  if (MI.getOpcode() == AMDGPU::V_SWMMAC_BF16F32_16X16X64_BF16_w32_twoaddr ||
+      MI.getOpcode() ==
+          AMDGPU::V_SWMMAC_BF16F32_16X16X64_BF16_w32_twoaddr_gfx1250)
     return false;
 
   const MachineOperand *Dst = getNamedOperand(MI, AMDGPU::OpName::vdst);

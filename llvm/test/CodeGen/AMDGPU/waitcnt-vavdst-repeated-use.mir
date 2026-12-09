@@ -1,0 +1,45 @@
+# RUN: llc -mtriple=amdgpu12.50-amd-amdhsa -verify-machineinstrs -amdgpu-expert-scheduling-mode -run-pass=si-insert-waitcnts %s -o - | FileCheck --check-prefix=GCN %s
+
+# The two WMMAs protect the earlier write. The trailing core VALU
+# can finish before both WMMAs. The third store still needs a wait.
+---
+name: reuse_after_partial_wait
+tracksRegLiveness: false
+body: |
+  bb.0:
+    ; GCN-LABEL: name: reuse_after_partial_wait
+    ; GCN: S_WAITCNT_DEPCTR .VaVdst_2
+    ; GCN-NEXT: DS_WRITE_B32_gfx9 $vgpr24, $vgpr30, 0
+    ; GCN-NEXT: DS_WRITE_B32_gfx9 $vgpr24, $vgpr30, 4
+    ; GCN-NEXT: S_WAITCNT_DEPCTR .VaVdst_1
+    ; GCN-NEXT: DS_WRITE_B32_gfx9 $vgpr24, $vgpr16, 8
+
+    $vgpr30 = V_MOV_B32_e32 $vgpr31, implicit $exec
+    $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23 = V_WMMA_F32_16X16X32_BF16_w32_twoaddr $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, 8, $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, 0, 0, 0, 0, implicit $exec
+    $vgpr32_vgpr33_vgpr34_vgpr35_vgpr36_vgpr37_vgpr38_vgpr39 = V_WMMA_F32_16X16X32_BF16_w32_twoaddr killed $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, killed $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, 8, killed $vgpr32_vgpr33_vgpr34_vgpr35_vgpr36_vgpr37_vgpr38_vgpr39, 0, 0, 0, 0, implicit $exec
+    $vgpr25 = V_MOV_B32_e32 $vgpr31, implicit $exec
+    DS_WRITE_B32_gfx9 $vgpr24, $vgpr30, 0, 0, implicit $exec
+    DS_WRITE_B32_gfx9 $vgpr24, $vgpr30, 4, 0, implicit $exec
+    DS_WRITE_B32_gfx9 $vgpr24, $vgpr16, 8, 0, implicit $exec
+    S_ENDPGM 0
+...
+
+# Retiring the write to v0 must leave the WMMA read of v0 pending.
+---
+name: pending_read_after_partial_wait
+tracksRegLiveness: false
+body: |
+  bb.0:
+    ; GCN-LABEL: name: pending_read_after_partial_wait
+    ; GCN: S_WAITCNT_DEPCTR .VaVdst_1
+    ; GCN-NEXT: DS_WRITE_B32_gfx9 $vgpr24, $vgpr30, 0
+    ; GCN-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
+    ; GCN-NEXT: $vgpr0 = DS_READ_B32_gfx9 $vgpr24, 8
+
+    $vgpr0 = V_MOV_B32_e32 $vgpr31, implicit $exec
+    $vgpr30 = V_MOV_B32_e32 $vgpr31, implicit $exec
+    $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23 = V_WMMA_F32_16X16X32_BF16_w32_twoaddr killed $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, killed $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, 8, killed $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, 0, 0, 0, 0, implicit $exec
+    DS_WRITE_B32_gfx9 $vgpr24, $vgpr30, 0, 0, implicit $exec
+    $vgpr0 = DS_READ_B32_gfx9 $vgpr24, 8, 0, implicit $exec
+    S_ENDPGM 0
+...
