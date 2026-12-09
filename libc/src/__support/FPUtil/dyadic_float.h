@@ -286,37 +286,41 @@ template <size_t Bits> struct DyadicFloat {
     StorageType result =
         DstRep::create_value(sign, out_biased_exp, out_mantissa).uintval();
 
+    // Skip rounding-mode detection on exact conversions: quick_get_round()
+    // performs inexact float arithmetic and would spuriously raise FE_INEXACT.
+    if (round || sticky) {
 #ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
-    if (round && (lsb || sticky))
-      ++result;
-#else
-    switch (quick_get_round()) {
-    case FE_TONEAREST:
       if (round && (lsb || sticky))
         ++result;
-      break;
-    case FE_DOWNWARD:
-      if (sign.is_neg() && (round || sticky))
-        ++result;
-      break;
-    case FE_UPWARD:
-      if (sign.is_pos() && (round || sticky))
-        ++result;
-      break;
-    default:
-      break;
-    }
+#else
+      switch (quick_get_round()) {
+      case FE_TONEAREST:
+        if (round && (lsb || sticky))
+          ++result;
+        break;
+      case FE_DOWNWARD:
+        if (sign.is_neg())
+          ++result;
+        break;
+      case FE_UPWARD:
+        if (sign.is_pos())
+          ++result;
+        break;
+      default:
+        break;
+      }
 #endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
 
-    if (ShouldSignalExceptions && (round || sticky)) {
-      if (DstRep(result).is_inf()) {
-        set_errno_if_required(ERANGE);
-        raise_overflow_except_if_required<ExceptT>();
-      } else if (underflow) {
-        set_errno_if_required(ERANGE);
-        raise_underflow_except_if_required<ExceptT>();
-      } else {
-        raise_except_if_required(FE_INEXACT);
+      if constexpr (ShouldSignalExceptions) {
+        if (DstRep(result).is_inf()) {
+          set_errno_if_required(ERANGE);
+          raise_overflow_except_if_required<ExceptT>();
+        } else if (underflow) {
+          set_errno_if_required(ERANGE);
+          raise_underflow_except_if_required<ExceptT>();
+        } else {
+          raise_except_if_required(FE_INEXACT);
+        }
       }
     }
 

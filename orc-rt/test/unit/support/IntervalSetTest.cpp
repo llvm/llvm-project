@@ -20,6 +20,7 @@ TEST(IntervalSetTest, DefaultConstructed) {
   IntervalSet<unsigned, IntervalCoalescing::Enabled> S;
 
   EXPECT_TRUE(S.empty());
+  EXPECT_EQ(S.size(), 0U);
   EXPECT_TRUE(S.begin() == S.end());
   EXPECT_TRUE(S.find(0) == S.end());
 }
@@ -31,7 +32,7 @@ TEST(IntervalSetTest, InsertSingleElement) {
   S.insert(7, 8);
 
   EXPECT_FALSE(S.empty());
-  EXPECT_EQ(std::next(S.begin()), S.end());
+  EXPECT_EQ(S.size(), 1U);
   EXPECT_EQ(S.find(7), S.begin());
   EXPECT_EQ(S.find(8), S.end());
 }
@@ -44,7 +45,7 @@ TEST(IntervalSetTest, InsertCoalesceWithPrevious) {
   S.insert(8, 9);
 
   EXPECT_FALSE(S.empty());
-  EXPECT_EQ(std::next(S.begin()), S.end()); // Should see just one range.
+  EXPECT_EQ(S.size(), 1U);
   EXPECT_EQ(S.find(7), S.find(8)); // 7 and 8 should point to same range.
 }
 
@@ -56,7 +57,7 @@ TEST(IntervalSetTest, InsertCoalesceWithFollowing) {
   S.insert(7, 8);
 
   EXPECT_FALSE(S.empty());
-  EXPECT_EQ(std::next(S.begin()), S.end()); // Should see just one range.
+  EXPECT_EQ(S.size(), 1U);
   EXPECT_EQ(S.find(7), S.find(8)); // 7 and 8 should point to same range.
 }
 
@@ -74,7 +75,7 @@ TEST(IntervalSetTest, InsertCoalesceBoth) {
   S.insert(8, 9);
 
   EXPECT_FALSE(S.empty());
-  EXPECT_EQ(std::next(S.begin()), S.end()); // Should see just one range.
+  EXPECT_EQ(S.size(), 1U);
   EXPECT_EQ(S.find(7), S.find(8)); // 7, 8, and 9 should point to same range.
   EXPECT_EQ(S.find(8), S.find(9));
 }
@@ -87,7 +88,7 @@ TEST(IntervalSetTest, EraseSplittingLeft) {
   S.insert(7, 10);
   EXPECT_FALSE(S.empty());
   S.erase(9, 10);
-  EXPECT_EQ(std::next(S.begin()), S.end());
+  EXPECT_EQ(S.size(), 1U);
   EXPECT_EQ(S.begin()->first, 7U);
   EXPECT_EQ(S.begin()->second, 9U);
 }
@@ -100,7 +101,7 @@ TEST(IntervalSetTest, EraseSplittingRight) {
   S.insert(7, 10);
   EXPECT_FALSE(S.empty());
   S.erase(7, 8);
-  EXPECT_EQ(std::next(S.begin()), S.end());
+  EXPECT_EQ(S.size(), 1U);
   EXPECT_EQ(S.begin()->first, 8U);
   EXPECT_EQ(S.begin()->second, 10U);
 }
@@ -113,28 +114,23 @@ TEST(IntervalSetTest, EraseSplittingBoth) {
   S.insert(7, 10);
   EXPECT_FALSE(S.empty());
   S.erase(8, 9);
-  EXPECT_EQ(std::next(std::next(S.begin())), S.end());
+  EXPECT_EQ(S.size(), 2U);
   EXPECT_EQ(S.begin()->first, 7U);
   EXPECT_EQ(S.begin()->second, 8U);
   EXPECT_EQ(std::next(S.begin())->first, 9U);
   EXPECT_EQ(std::next(S.begin())->second, 10U);
 }
 
-TEST(IntervalSetTest, Size) {
-  // Check that size forwards to the underlying map. Coalescing and splitting
-  // cases are covered by the IntervalMap::size tests.
+TEST(IntervalSetTest, Clear) {
+  // Check that clear removes all ranges.
   IntervalSet<unsigned, IntervalCoalescing::Enabled> S;
-
-  EXPECT_EQ(S.size(), 0U);
 
   S.insert(7, 8);
   S.insert(9, 10);
   EXPECT_EQ(S.size(), 2U);
 
-  S.insert(8, 9);
-  EXPECT_EQ(S.size(), 1U);
-
   S.clear();
+  EXPECT_TRUE(S.empty());
   EXPECT_EQ(S.size(), 0U);
 }
 

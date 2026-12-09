@@ -97,6 +97,7 @@
 #include "llvm/CodeGen/RegAllocGreedyPass.h"
 #include "llvm/CodeGen/RegAllocRegistry.h"
 #include "llvm/CodeGen/RegisterCoalescerPass.h"
+#include "llvm/CodeGen/RegAllocScoringPass.h"
 #include "llvm/CodeGen/RenameIndependentSubregs.h"
 #include "llvm/CodeGen/ShadowStackGCLowering.h"
 #include "llvm/CodeGen/StackMapLivenessAnalysis.h"
@@ -1823,7 +1824,7 @@ void GCNPassConfig::addRegAssignAndRewriteOptimized() {
   addPreRewrite();
   addPass(&VirtRegRewriterID);
 
-  addPass(createRegAllocScoringPass());
+  addPass(createRegAllocScoringLegacyPass());
 
   addPass(&AMDGPUMarkLastScratchLoadID);
 }
@@ -2585,6 +2586,8 @@ Error AMDGPUCodeGenPassBuilder::addRegAssignAndRewriteOptimized(
 
   addPreRewrite(PMW);
   addMachineFunctionPass(VirtRegRewriterPass(true), PMW);
+
+  addMachineFunctionPass(RegAllocScoringPass(), PMW);
 
   addMachineFunctionPass(AMDGPUMarkLastScratchLoadPass(), PMW);
   return Error::success();

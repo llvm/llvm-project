@@ -105,6 +105,29 @@ func.func @vector_reduction(%v : vector<8xf32>) -> f32 {
 
 // -----
 
+// The accumulator goes into the first reduction only.
+
+func.func @vector_reduction_with_acc(%v : vector<8xf32>, %acc : f32) -> f32 {
+  %0 = vector.reduction <add>, %v, %acc : vector<8xf32> into f32
+  return %0 : f32
+}
+// CHECK-LABEL: func @vector_reduction_with_acc(
+//  CHECK-SAME:     %[[v:.*]]: vector<8xf32>, %[[acc:.*]]: f32
+//       CHECK:   %[[s0:.*]] = vector.extract_strided_slice %[[v]] offsets = [0], sizes = [2]
+//       CHECK:   %[[r0:.*]] = vector.reduction <add>, %[[s0]], %[[acc]] : vector<2xf32> into f32
+//       CHECK:   %[[s1:.*]] = vector.extract_strided_slice %[[v]] offsets = [2], sizes = [2]
+//       CHECK:   %[[r1:.*]] = vector.reduction <add>, %[[s1]] : vector<2xf32> into f32
+//       CHECK:   %[[add1:.*]] = arith.addf %[[r0]], %[[r1]]
+//       CHECK:   %[[s2:.*]] = vector.extract_strided_slice %[[v]] offsets = [4], sizes = [2]
+//       CHECK:   %[[r2:.*]] = vector.reduction <add>, %[[s2]] : vector<2xf32> into f32
+//       CHECK:   %[[add2:.*]] = arith.addf %[[add1]], %[[r2]]
+//       CHECK:   %[[s3:.*]] = vector.extract_strided_slice %[[v]] offsets = [6], sizes = [2]
+//       CHECK:   %[[r3:.*]] = vector.reduction <add>, %[[s3]] : vector<2xf32> into f32
+//       CHECK:   %[[add3:.*]] = arith.addf %[[add2]], %[[r3]]
+//       CHECK:   return %[[add3]]
+
+// -----
+
 func.func @vector_transpose(%v : vector<2x4x3x8xf32>) -> vector<2x3x8x4xf32> {
   %t = vector.transpose %v, [0, 2, 3, 1] : vector<2x4x3x8xf32> to vector<2x3x8x4xf32>
   return %t : vector<2x3x8x4xf32>
