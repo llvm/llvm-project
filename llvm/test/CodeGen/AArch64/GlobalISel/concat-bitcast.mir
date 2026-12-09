@@ -98,3 +98,23 @@ body: |
     $q0 = COPY %result
     RET_ReallyLR implicit $q0
 ...
+---
+name: repeated_bitcast_operand
+legalized: true
+body: |
+  bb.0:
+    liveins: $d0
+    ; CHECK-LABEL: name: repeated_bitcast_operand
+    ; CHECK: liveins: $d0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: %a:_(<4 x i16>) = COPY $d0
+    ; CHECK-NEXT: [[CONCAT_VECTORS:%[0-9]+]]:_(<8 x i16>) = G_CONCAT_VECTORS %a(<4 x i16>), %a(<4 x i16>)
+    ; CHECK-NEXT: %result:_(<8 x bf16>) = G_BITCAST [[CONCAT_VECTORS]](<8 x i16>)
+    ; CHECK-NEXT: $q0 = COPY %result(<8 x bf16>)
+    ; CHECK-NEXT: RET_ReallyLR implicit $q0
+    %a:_(<4 x i16>) = COPY $d0
+    %cast:_(<4 x bf16>) = G_BITCAST %a
+    %result:_(<8 x bf16>) = G_CONCAT_VECTORS %cast, %cast
+    $q0 = COPY %result
+    RET_ReallyLR implicit $q0
+...
