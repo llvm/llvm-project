@@ -33,6 +33,7 @@ module attributes {
   test.offload = #cir.offload<device>,
   test.lang = #cir.lang<opencl_c>,
   test.sync_scope = #cir.sync_scope<workgroup>,
+  test.tail_call = #cir.tail_call_kind<musttail>,
   test.tls_model = #cir.tls_model<tls_init_exec>,
   test.uwtable = #cir.uwtable<async>,
   test.vtable_kind = #cir.vtable_kind<relative>
@@ -62,6 +63,7 @@ module attributes {
 // CHECK-DAG: test.offload = #cir.offload<device>
 // CHECK-DAG: test.lang = #cir.lang<opencl_c>
 // CHECK-DAG: test.sync_scope = #cir.sync_scope<workgroup>
+// CHECK-DAG: test.tail_call = #cir.tail_call_kind<musttail>
 // CHECK-DAG: test.tls_model = #cir.tls_model<tls_init_exec>
 // CHECK-DAG: test.uwtable = #cir.uwtable<async>
 // CHECK-DAG: test.vtable_kind = #cir.vtable_kind<relative>

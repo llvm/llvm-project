@@ -96,6 +96,7 @@ def OffloadKindAttr : EnumAttribute<"OffloadKind">;
 def SourceLanguageAttr : EnumAttribute<"SourceLanguage">;
 def SyncScopeKindAttr : EnumAttribute<"SyncScopeKind">;
 def TLSModelAttr : EnumAttribute<"TLSModel">;
+def TailCallKindAttr : EnumAttribute<"TailCallKind">;
 def UnwindTableKindAttr : EnumAttribute<"UnwindTableKind">;
 def VTableKindAttr : EnumAttribute<"VTableKind", "kind">;
 
@@ -573,6 +574,7 @@ def CIRDialectAttributes : DialectAttributes<"CIR"> {
     SourceLanguageAttr,
     SyncScopeKindAttr,
     TLSModelAttr,
+    TailCallKindAttr,
     UnwindTableKindAttr,
     VTableKindAttr,
     // APPEND ONLY. An entry's position in this list *is* its kind
