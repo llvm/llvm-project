@@ -121,9 +121,6 @@ public:
     ImmTyNone,
     ImmTyGDS,
     ImmTyLDS,
-    ImmTyOffen,
-    ImmTyIdxen,
-    ImmTyAddr64,
     ImmTyOffset,
     ImmTyInstOffset,
     ImmTyOffset0,
@@ -374,9 +371,6 @@ public:
   bool isR128A16() const { return isImmTy(ImmTyR128A16); }
   bool isOff() const { return isImmTy(ImmTyOff); }
   bool isExpTgt() const { return isImmTy(ImmTyExpTgt); }
-  bool isOffen() const { return isImmTy(ImmTyOffen); }
-  bool isIdxen() const { return isImmTy(ImmTyIdxen); }
-  bool isAddr64() const { return isImmTy(ImmTyAddr64); }
   bool isSMEMOffsetMod() const { return isImmTy(ImmTySMEMOffsetMod); }
   bool isFlatOffset() const {
     return isImmTy(ImmTyOffset) || isImmTy(ImmTyInstOffset);
@@ -876,9 +870,6 @@ public:
     case ImmTyNone: OS << "None"; break;
     case ImmTyGDS: OS << "GDS"; break;
     case ImmTyLDS: OS << "LDS"; break;
-    case ImmTyOffen: OS << "Offen"; break;
-    case ImmTyIdxen: OS << "Idxen"; break;
-    case ImmTyAddr64: OS << "Addr64"; break;
     case ImmTyOffset: OS << "Offset"; break;
     case ImmTyInstOffset: OS << "InstOffset"; break;
     case ImmTyOffset0: OS << "Offset0"; break;
@@ -10836,18 +10827,8 @@ ParseStatus AMDGPUAsmParser::parseCustomOperand(OperandVector &Operands,
 unsigned
 AMDGPUAsmParser::validateTargetOperandClass(const MCParsedAsmOperand &Op,
                                             unsigned Kind) {
-  // Tokens like "glc" would be parsed as immediate operands in ParseOperand().
-  // But MatchInstructionImpl() expects to meet token and fails to validate
-  // operand. This method checks if we are given immediate operand but expect to
-  // get corresponding token.
   const AMDGPUOperand &Operand = static_cast<const AMDGPUOperand &>(Op);
   switch (Kind) {
-  case MCK_addr64:
-    return Operand.isAddr64() ? Match_Success : Match_InvalidOperand;
-  case MCK_idxen:
-    return Operand.isIdxen() ? Match_Success : Match_InvalidOperand;
-  case MCK_offen:
-    return Operand.isOffen() ? Match_Success : Match_InvalidOperand;
   case MCK_SSrc_b32:
     // When operands have expression values, they will return true for isToken,
     // because it is not possible to distinguish between a token and an

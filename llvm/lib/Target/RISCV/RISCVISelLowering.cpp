@@ -48,6 +48,7 @@
 #include "llvm/Support/InstructionCost.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/MathExtras.h"
+#include <numeric>
 #include <optional>
 
 using namespace llvm;
@@ -515,6 +516,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
       setOperationAction({ISD::SHL, ISD::SRL, ISD::SRA},
                          {MVT::v2i16, MVT::v4i8}, Custom);
       setOperationAction(ISD::INTRINSIC_WO_CHAIN, {MVT::v2i16, MVT::v4i8},
+                         Custom);
+      setOperationAction(ISD::INSERT_SUBVECTOR, {MVT::v2i16, MVT::v4i8},
                          Custom);
     } else {
       VTs = P32VecVTs;
@@ -1480,6 +1483,13 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
         if (!isTypeLegal(VT))
           continue;
         SetCommonPromoteToF32Actions(VT);
+      }
+    } else if (Subtarget.hasVendorXAndesVPackFPH()) {
+      for (MVT VT : F16VecVTs) {
+        if (!isTypeLegal(VT))
+          continue;
+        // FIXME: More operations should be supported.
+        setOperationAction(ISD::CONCAT_VECTORS, VT, Custom);
       }
     }
 
@@ -14960,6 +14970,27 @@ SDValue RISCVTargetLowering::lowerINSERT_SUBVECTOR(SDValue Op,
     return OrigIdx == 0
                ? DAG.getNode(ISD::CONCAT_VECTORS, DL, VecVT, SubVec, Other)
                : DAG.getNode(ISD::CONCAT_VECTORS, DL, VecVT, Other, SubVec);
+  }
+
+  // Widen the illegal 32-bit subvector and shuffle the two halves into place,
+  // letting the P shuffle lowering select PPAIREO.W (low half) or PACK (high
+  // half).
+  if (Subtarget.hasStdExtP() && Subtarget.is64Bit() &&
+      (SubVecVT == MVT::v4i8 || SubVecVT == MVT::v2i16)) {
+    if (VecVT != MVT::v8i8 && VecVT != MVT::v4i16)
+      return SDValue();
+    unsigned NumElts = VecVT.getVectorNumElements();
+    unsigned HalfElts = NumElts / 2;
+    if (Vec.isUndef() || (OrigIdx != 0 && OrigIdx != HalfElts))
+      return SDValue();
+
+    SDValue WideSub =
+        DAG.getInsertSubvector(DL, DAG.getUNDEF(VecVT), SubVec, 0);
+    SmallVector<int, 8> Mask(NumElts);
+    std::iota(Mask.begin(), Mask.end(), 0);
+    std::iota(Mask.begin() + OrigIdx, Mask.begin() + OrigIdx + HalfElts,
+              NumElts);
+    return DAG.getVectorShuffle(VecVT, DL, Vec, WideSub, Mask);
   }
 
   if (OrigIdx == 0 && Vec.isUndef())
@@ -29480,6 +29511,13 @@ bool RISCVTargetLowering::isEligibleForTailCallOptimization(
       return false;
   }
 
+  // A preserve_mostcc callee does not preserve its return registers, so
+  // only tail call it from a preserve_mostcc function with the same return
+  // type. Otherwise the callee may clobber a register the caller preserves.
+  if (CallerCC == CallingConv::PreserveMost && CalleeCC == CallerCC &&
+      CLI.RetTy != Caller.getReturnType())
+    return false;
+
   return true;
 }
 
@@ -29859,17 +29897,23 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
         MF.getFunction(),
         "Return address register required, but has been reserved."});
 
+  // Libcalls created during SelectionDAG expansion (for example from
+  // llvm.memset or llvm.sin) have no CallBase. Classify those by their callee
+  // node instead.
+  bool IsDirectCall;
+  if (CLI.CB)
+    IsDirectCall = !CLI.CB->isIndirectCall();
+  else
+    IsDirectCall = isa<GlobalAddressSDNode, ExternalSymbolSDNode>(Callee);
+
   // If the callee is a GlobalAddress/ExternalSymbol node, turn it into a
   // TargetGlobalAddress/TargetExternalSymbol node so that legalize won't
   // split it and then direct call can be matched by PseudoCALL.
-  bool CalleeIsLargeExternalSymbol = false;
   if (getTargetMachine().getCodeModel() == CodeModel::Large) {
     if (auto *S = dyn_cast<GlobalAddressSDNode>(Callee))
       Callee = getLargeGlobalAddress(S, DL, PtrVT, DAG);
-    else if (auto *S = dyn_cast<ExternalSymbolSDNode>(Callee)) {
+    else if (auto *S = dyn_cast<ExternalSymbolSDNode>(Callee))
       Callee = getLargeExternalSymbol(S, DL, PtrVT, DAG);
-      CalleeIsLargeExternalSymbol = true;
-    }
   } else if (GlobalAddressSDNode *S = dyn_cast<GlobalAddressSDNode>(Callee)) {
     const GlobalValue *GV = S->getGlobal();
     Callee = DAG.getTargetGlobalAddress(GV, DL, PtrVT, 0, RISCVII::MO_CALL);
@@ -29891,6 +29935,22 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
   const TargetRegisterInfo *TRI = Subtarget.getRegisterInfo();
   const uint32_t *Mask = TRI->getCallPreservedMask(MF, CallConv);
   assert(Mask && "Missing call preserved mask for calling convention");
+  // A preserve_mostcc callee does not preserve its return registers.
+  if (CallConv == CallingConv::PreserveMost) {
+    // Assign locations to each value returned by this call.
+    SmallVector<CCValAssign, 16> RVLocs;
+    CCState RetCCInfo(CallConv, IsVarArg, MF, RVLocs, *DAG.getContext());
+    RetCCInfo.AnalyzeFormalArguments(Ins, RetCC_RISCV);
+
+    if (!RVLocs.empty())
+      Mask = getPreserveMostCallPreservedMask(MF, RVLocs);
+
+    // LowerReturn is not called when returning through a tail call, so
+    // exclude the return registers from the callee saved registers here.
+    if (IsTailCall && MF.getFunction().getCallingConv() == CallConv)
+      for (CCValAssign &VA : RVLocs)
+        MF.getRegInfo().disableCalleeSavedRegister(VA.getLocReg());
+  }
   Ops.push_back(DAG.getRegisterMask(Mask));
 
   // Glue the call to the argument copies, if any.
@@ -29908,14 +29968,12 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
   // PseudoTAILX7 expands to JALR X0, X7, 0 which lpad accepts.
   // Non-tail calls only need SW_GUARDED in Large code model: in non-Large,
   // PseudoCALL uses X1 (JALR X1, X1, 0) which lpad accepts as a return address.
-  bool NeedSWGuardedTail = false;
-  bool NeedSWGuardedCall = false;
-  if (MF.getInfo<RISCVMachineFunctionInfo>()->hasCFProtectionBranch() &&
-      ((CLI.CB && !CLI.CB->isIndirectCall()) || CalleeIsLargeExternalSymbol)) {
-    NeedSWGuardedTail = true;
-    if (getTargetMachine().getCodeModel() == CodeModel::Large)
-      NeedSWGuardedCall = true;
-  }
+  bool NeedSWGuardedTail =
+      MF.getInfo<RISCVMachineFunctionInfo>()->hasCFProtectionBranch() &&
+      IsDirectCall;
+  bool NeedSWGuardedCall =
+      NeedSWGuardedTail &&
+      getTargetMachine().getCodeModel() == CodeModel::Large;
 
   // Use special pseudo for returns_twice calls (e.g., setjmp) when
   // cf-protection-branch is enabled, to ensure LPAD is inserted after the call.
@@ -30044,6 +30102,11 @@ RISCVTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
     CCValAssign &VA = RVLocs[i];
     assert(VA.isRegLoc() && "Can only return in registers!");
 
+    // A preserve_mostcc function does not preserve its return registers, as
+    // restoring them in the epilogue would clobber the return value.
+    if (CallConv == CallingConv::PreserveMost)
+      MF.getRegInfo().disableCalleeSavedRegister(VA.getLocReg());
+
     if (VA.getLocVT() == MVT::i32 && VA.getValVT() == MVT::f64) {
       // Handle returning f64 on RV32D with a soft float ABI.
       assert(VA.isRegLoc() && "Expected return via registers");
@@ -30059,6 +30122,9 @@ RISCVTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
 
       Register RegLo = VA.getLocReg();
       Register RegHi = RVLocs[++i].getLocReg();
+
+      if (CallConv == CallingConv::PreserveMost)
+        MF.getRegInfo().disableCalleeSavedRegister(RegHi);
 
       if (Subtarget.isRegisterReservedByUser(RegLo) ||
           Subtarget.isRegisterReservedByUser(RegHi))
@@ -30084,6 +30150,9 @@ RISCVTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
 
       Register RegLo = VA.getLocReg();
       Register RegHi = RVLocs[++i].getLocReg();
+
+      if (CallConv == CallingConv::PreserveMost)
+        MF.getRegInfo().disableCalleeSavedRegister(RegHi);
 
       if (Subtarget.isRegisterReservedByUser(RegLo) ||
           Subtarget.isRegisterReservedByUser(RegHi))
@@ -31606,7 +31675,7 @@ bool RISCVTargetLowering::fallBackToDAGISel(const Instruction &Inst) const {
       Op == Instruction::URem || Op == Instruction::Shl ||
       Op == Instruction::LShr || Op == Instruction::AShr ||
       Op == Instruction::ICmp || Op == Instruction::ZExt ||
-      Op == Instruction::SExt)
+      Op == Instruction::SExt || Op == Instruction::ExtractElement)
     return false;
 
   if (auto *II = dyn_cast<IntrinsicInst>(&Inst)) {

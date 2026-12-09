@@ -844,6 +844,20 @@ TypeSP SymbolFileNativePDB::CreateProcedureType(PdbTypeSymId type_id,
                   ct, lldb_private::Type::ResolveState::Full);
 }
 
+lldb::TypeSP
+SymbolFileNativePDB::CreateAliasType(PdbTypeSymId type_id,
+                                     const llvm::codeview::AliasRecord &record,
+                                     CompilerType ct) {
+  lldb::TypeSP underlying_type = GetOrCreateType(record.UnderlyingType);
+  if (!underlying_type)
+    return nullptr;
+
+  return MakeType(
+      toOpaqueUid(type_id), ConstString(record.Name),
+      llvm::expectedToOptional(underlying_type->GetByteSize(nullptr)), nullptr,
+      LLDB_INVALID_UID, Type::eEncodingIsUID, {}, ct, Type::ResolveState::Full);
+}
+
 void SymbolFileNativePDB::CreateSimpleArgumentListTypes(
     llvm::codeview::TypeIndex arglist_ti) {
   if (arglist_ti.isNoneType())
@@ -939,6 +953,17 @@ TypeSP SymbolFileNativePDB::CreateType(PdbTypeSymId type_id, CompilerType ct) {
       return nullptr;
     }
     return CreateArrayType(type_id, ar, ct);
+  }
+
+  if (cvt.kind() == LF_ALIAS) {
+    AliasRecord ar;
+    if (auto err = TypeDeserializer::deserializeAs<AliasRecord>(cvt, ar)) {
+      LLDB_LOG_ERROR(GetLog(LLDBLog::Symbols), std::move(err),
+                     "Failed to deserialize AliasRecord record ({1}): {0}",
+                     type_id.index);
+      return nullptr;
+    }
+    return CreateAliasType(type_id, ar, ct);
   }
 
   if (cvt.kind() == LF_PROCEDURE) {
@@ -3123,7 +3148,8 @@ void SymbolFileNativePDB::BuildParentMap() {
     return;
   m_parent_map_built = true;
 
-  LazyRandomTypeCollection &types = m_index->tpi().typeCollection();
+  TpiStream &tpi = m_index->tpi();
+  LazyRandomTypeCollection &types = tpi.typeCollection();
 
   llvm::DenseMap<TypeIndex, TypeIndex> forward_to_full;
   llvm::DenseMap<TypeIndex, TypeIndex> full_to_forward;
@@ -3137,6 +3163,17 @@ void SymbolFileNativePDB::BuildParentMap() {
 
   for (auto ti = types.getFirst(); ti; ti = types.getNext(*ti)) {
     CVType type = types.getType(*ti);
+
+    if (type.kind() == LF_ALIAS) {
+      AliasRecord ar;
+      llvm::Error err = TypeDeserializer::deserializeAs(type, ar);
+      if (err)
+        continue;
+      llvm::StringRef basename = MSVCUndecoratedNameParser::DropScope(ar.Name);
+      m_type_base_names.Append(ConstString(basename), ti->getIndex());
+      continue;
+    }
+
     if (!IsTagRecord(type))
       continue;
 
@@ -3330,49 +3367,77 @@ SymbolFileNativePDB::GetParentType(llvm::codeview::TypeIndex ti) {
 
 std::vector<CompilerContext>
 SymbolFileNativePDB::GetContextForType(TypeIndex ti) {
-  CVType type = m_index->tpi().getType(ti);
-  if (!IsTagRecord(type))
-    return {};
-
-  CVTagRecord tag = CVTagRecord::create(type);
-
-  std::optional<Type::ParsedName> parsed_name =
-      Type::GetTypeScopeAndBasename(tag.name());
-  if (!parsed_name)
-    return {{tag.contextKind(), ConstString(tag.name())}};
+  TpiStream &tpi = m_index->tpi();
+  CVType type = tpi.getType(ti);
 
   std::vector<CompilerContext> ctx;
-  // assume everything is a namespace at first
-  for (llvm::StringRef scope : parsed_name->scope) {
-    ctx.emplace_back(CompilerContextKind::Namespace, ConstString(scope));
+  std::optional<TypeIndex> parent;
+
+  if (type.kind() == LF_ALIAS) {
+    AliasRecord ar;
+    llvm::Error ec = TypeDeserializer::deserializeAs<AliasRecord>(type, ar);
+    if (ec)
+      return {};
+
+    const MSVCUndecoratedNameParser parser(ar.Name);
+    const size_t n_specs = parser.GetSpecifiers().size();
+    if (n_specs < 2)
+      return {{CompilerContextKind::Typedef, ConstString(ar.Name)}};
+
+    for (auto scope : parser.GetSpecifiers().drop_back()) {
+      ctx.emplace_back(CompilerContextKind::Namespace,
+                       ConstString(scope.GetBaseName()));
+    }
+    ctx.emplace_back(CompilerContextKind::Typedef,
+                     ConstString(parser.GetSpecifiers().back().GetBaseName()));
+
+    std::vector<TypeIndex> possible_parents = tpi.findRecordsByName(
+        parser.GetSpecifiers()[n_specs - 2].GetFullName());
+    if (!possible_parents.empty())
+      parent = possible_parents.front();
+  } else if (IsTagRecord(type)) {
+    CVTagRecord tag = CVTagRecord::create(type);
+
+    std::optional<Type::ParsedName> parsed_name =
+        Type::GetTypeScopeAndBasename(tag.name());
+    if (!parsed_name)
+      return {{tag.contextKind(), ConstString(tag.name())}};
+
+    // assume everything is a namespace at first
+    for (llvm::StringRef scope : parsed_name->scope) {
+      ctx.emplace_back(CompilerContextKind::Namespace, ConstString(scope));
+    }
+    // we know the kind of our own type
+    ctx.emplace_back(tag.contextKind(), ConstString(parsed_name->basename));
+
+    parent = GetParentType(ti);
+  } else {
+    return {};
   }
-  // we know the kind of our own type
-  ctx.emplace_back(tag.contextKind(), ConstString(parsed_name->basename));
 
   // try to find the kind of parents
   for (auto &el : llvm::reverse(llvm::drop_end(ctx))) {
-    std::optional<TypeIndex> parent = GetParentType(ti);
     if (!parent)
       break;
 
     ti = *parent;
-    type = m_index->tpi().getType(ti);
+    type = tpi.getType(ti);
     switch (type.kind()) {
     case LF_CLASS:
     case LF_STRUCTURE:
     case LF_INTERFACE:
       el.kind = CompilerContextKind::ClassOrStruct;
-      continue;
+      break;
     case LF_UNION:
       el.kind = CompilerContextKind::Union;
-      continue;
+      break;
     case LF_ENUM:
       el.kind = CompilerContextKind::Enum;
-      continue;
-    default:
       break;
+    default:
+      return ctx;
     }
-    break;
+    parent = GetParentType(ti);
   }
   return ctx;
 }

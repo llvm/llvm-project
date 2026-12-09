@@ -21,6 +21,7 @@
 #include <__algorithm/min_element.h>
 #include <__algorithm/minmax_element.h>
 #include <__algorithm/mismatch.h>
+#include <__algorithm/nth_element.h>
 #include <__algorithm/partial_sort.h>
 #include <__algorithm/partial_sort_copy.h>
 #include <__algorithm/partition.h>
@@ -187,6 +188,17 @@ struct __minmax_element<__serial_backend_tag, _ExecutionPolicy> {
   optional<pair<_ForwardIterator, _ForwardIterator>>
   operator()(_Policy&&, _ForwardIterator __first, _ForwardIterator __last, _Compare __comp) const noexcept {
     return std::minmax_element(std::move(__first), std::move(__last), std::move(__comp));
+  }
+};
+
+template <class _ExecutionPolicy>
+struct __nth_element<__serial_backend_tag, _ExecutionPolicy> {
+  template <class _Policy, class _RandomAccessIterator, class _Comp>
+  optional<__empty> operator()(
+      _Policy&&, _RandomAccessIterator __first, _RandomAccessIterator __nth, _RandomAccessIterator __last, _Comp __comp)
+      const noexcept {
+    std::nth_element(std::move(__first), std::move(__nth), std::move(__last), std::move(__comp));
+    return __empty{};
   }
 };
 

@@ -2883,6 +2883,17 @@ static std::string addUnderscoredPrefix(llvm::StringRef prefix,
   return ("__" + prefix + name).str();
 }
 
+/// Exclude a compiler-generated global from sanitizer instrumentation.
+static void disableSanitizerForGlobal(cir::GlobalOp gv,
+                                      const clang::SanitizerSet &sanitize) {
+  bool noAddress = sanitize.hasOneOf(clang::SanitizerKind::Address |
+                                     clang::SanitizerKind::KernelAddress);
+  bool noHWAddress = sanitize.has(clang::SanitizerKind::HWAddress);
+  if (noAddress || noHWAddress)
+    gv.setSanitizerMetadataAttr(cir::SanitizerMetadataAttr::get(
+        gv.getContext(), noAddress, noHWAddress));
+}
+
 /// Creates a global constructor function for the module:
 ///
 /// For CUDA:
@@ -2977,6 +2988,7 @@ void LoweringPreparePass::buildCUDAModuleCtor() {
       builder, loc, fatbinWrapperName, fatbinWrapperType,
       /*isConstant=*/true, {}, GlobalLinkageKind::PrivateLinkage);
   fatbinWrapper.setSection(fatbinSectionName);
+  disableSanitizerForGlobal(fatbinWrapper, getLangOpts().Sanitize);
 
   constexpr unsigned cudaFatMagic = 0x466243b1;
   constexpr unsigned hipFatMagic = 0x48495046;

@@ -44,7 +44,8 @@ RuntimeLibcalls::RuntimeLibcalls(const RecordKeeper &Records) {
 
   RuntimeLibcallDefList.reserve(AllRuntimeLibcalls.size());
 
-  size_t CallTypeEnumVal = 0;
+  // RTLIB::UNKNOWN_LIBCALL is 0.
+  size_t CallTypeEnumVal = 1;
   for (const Record *RuntimeLibcallDef : AllRuntimeLibcalls) {
     RuntimeLibcallDefList.emplace_back(RuntimeLibcallDef, CallTypeEnumVal++);
     Def2RuntimeLibcall[RuntimeLibcallDef] = &RuntimeLibcallDefList.back();
