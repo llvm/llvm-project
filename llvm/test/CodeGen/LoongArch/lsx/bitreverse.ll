@@ -26,7 +26,7 @@ define <16 x i8> @test_bitreverse_v16i8(<16 x i8> %a) nounwind {
 ;
 ; LA64-LABEL: test_bitreverse_v16i8:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    vpickve2gr.d $a0, $vr0, 0
+; LA64-NEXT:    movfr2gr.d $a0, $fa0
 ; LA64-NEXT:    bitrev.8b $a0, $a0
 ; LA64-NEXT:    vinsgr2vr.d $vr1, $a0, 0
 ; LA64-NEXT:    vpickve2gr.d $a0, $vr0, 1
@@ -43,10 +43,10 @@ declare <8 x i16> @llvm.bitreverse.v8i16(<8 x i16>)
 define <8 x i16> @test_bitreverse_v8i16(<8 x i16> %a) nounwind {
 ; LA32-LABEL: test_bitreverse_v8i16:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 1
+; LA32-NEXT:    movfrh2gr.s $a0, $fa0
 ; LA32-NEXT:    bitrev.w $a0, $a0
 ; LA32-NEXT:    vinsgr2vr.w $vr1, $a0, 0
-; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 0
+; LA32-NEXT:    movfr2gr.s $a0, $fa0
 ; LA32-NEXT:    bitrev.w $a0, $a0
 ; LA32-NEXT:    vinsgr2vr.w $vr1, $a0, 1
 ; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 3
@@ -60,7 +60,7 @@ define <8 x i16> @test_bitreverse_v8i16(<8 x i16> %a) nounwind {
 ;
 ; LA64-LABEL: test_bitreverse_v8i16:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    vpickve2gr.d $a0, $vr0, 0
+; LA64-NEXT:    movfr2gr.d $a0, $fa0
 ; LA64-NEXT:    bitrev.d $a0, $a0
 ; LA64-NEXT:    vinsgr2vr.d $vr1, $a0, 0
 ; LA64-NEXT:    vpickve2gr.d $a0, $vr0, 1
@@ -77,10 +77,10 @@ declare <4 x i32> @llvm.bitreverse.v4i32(<4 x i32>)
 define <4 x i32> @test_bitreverse_v4i32(<4 x i32> %a) nounwind {
 ; LA32-LABEL: test_bitreverse_v4i32:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 0
+; LA32-NEXT:    movfr2gr.s $a0, $fa0
 ; LA32-NEXT:    bitrev.w $a0, $a0
 ; LA32-NEXT:    vinsgr2vr.w $vr1, $a0, 0
-; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 1
+; LA32-NEXT:    movfrh2gr.s $a0, $fa0
 ; LA32-NEXT:    bitrev.w $a0, $a0
 ; LA32-NEXT:    vinsgr2vr.w $vr1, $a0, 1
 ; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 2
@@ -94,7 +94,7 @@ define <4 x i32> @test_bitreverse_v4i32(<4 x i32> %a) nounwind {
 ;
 ; LA64-LABEL: test_bitreverse_v4i32:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    vpickve2gr.d $a0, $vr0, 0
+; LA64-NEXT:    movfr2gr.d $a0, $fa0
 ; LA64-NEXT:    bitrev.d $a0, $a0
 ; LA64-NEXT:    vinsgr2vr.d $vr1, $a0, 0
 ; LA64-NEXT:    vpickve2gr.d $a0, $vr0, 1
@@ -131,7 +131,7 @@ define <2 x i64> @test_bitreverse_v2i64(<2 x i64> %a) nounwind {
 ;
 ; LA64-LABEL: test_bitreverse_v2i64:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    vpickve2gr.d $a0, $vr0, 0
+; LA64-NEXT:    movfr2gr.d $a0, $fa0
 ; LA64-NEXT:    bitrev.d $a0, $a0
 ; LA64-NEXT:    vinsgr2vr.d $vr1, $a0, 0
 ; LA64-NEXT:    vpickve2gr.d $a0, $vr0, 1

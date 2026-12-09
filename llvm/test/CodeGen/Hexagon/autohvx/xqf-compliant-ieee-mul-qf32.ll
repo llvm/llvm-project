@@ -1,6 +1,6 @@
 ; Tests compliant IEEE mode for XQFloat multiplication 32-bit
 
-; RUN: llc -O2 -march=hexagon -mcpu=hexagonv79 -force-hvx-float -enable-xqf-gen=true -enable-rem-conv=true \
+; RUN: llc -O2 -march=hexagon -mcpu=hexagonv79 -force-hvx-float -enable-xqf-gen=true -hexagon-rem-conv=true \
 ; RUN: -hexagon-qfloat-mode=ieee  -mattr=+hvxv79,+hvx-length128B < %s | FileCheck %s -check-prefix=CHECK
 
 ; Test qf32 = vmpy(sf, sf)

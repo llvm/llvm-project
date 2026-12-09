@@ -1159,8 +1159,7 @@ static bool setShiftFlags(BinaryOperator &I, const SimplifyQuery &Q) {
     // If we have more sign bits than maximum shift cnt we have nsw.
     if (!I.hasNoSignedWrap()) {
       if (MaxCnt < KnownAmt.countMinSignBits() ||
-          MaxCnt <
-              ComputeNumSignBits(I.getOperand(0), Q.DL, Q.AC, Q.CtxI, Q.DT)) {
+          MaxCnt < computeNumSignBits(I.getOperand(0), Q)) {
         I.setHasNoSignedWrap();
         Changed = true;
       }
@@ -1513,6 +1512,13 @@ Instruction *InstCombinerImpl::visitLShr(BinaryOperator &I) {
         return NewBinOp;
       }
     }
+  }
+
+  // (X & (Y << Z)) >>u Z --> (X >>u Z) & Y
+  if (match(Op0, m_OneUse(m_c_And(m_Shl(m_Value(Y), m_Specific(Op1)),
+                                  m_Value(X))))) {
+    Value *NewLshr = Builder.CreateLShr(X, Op1);
+    return BinaryOperator::CreateAnd(NewLshr, Y);
   }
 
   if (match(Op1, m_APInt(C))) {

@@ -49,7 +49,7 @@ return:
 ; CHECK-NEXT:   br i1 %polly.Stmt_body_Write0.cond, label %polly.stmt.body.Stmt_body_Write0.partial, label %polly.stmt.body.cont
 
 ; CHECK:      polly.stmt.body.Stmt_body_Write0.partial:
-; CHECK-NEXT:   %polly.access.A = getelementptr double, ptr %A, i64 1
+; CHECK-NEXT:   %polly.access.A = getelementptr i8, ptr %A, i64 8
 ; CHECK-NEXT:   store double %p_val, ptr %polly.access.A
 ; CHECK-NEXT:   br label %polly.stmt.body.cont
 
