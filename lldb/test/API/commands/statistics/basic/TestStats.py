@@ -466,7 +466,9 @@ class TestCase(TestBase):
         self.assertIn("timers", debug_stats)
         timer = debug_stats["timers"]["CommandInterpreter"]["HandleCommand"]
         self.assertEqual(timer["count"], 2)
-        self.assertGreater(timer["averageTime"], 0)
+        self.assertGreater(timer["minTime"], 0)
+        self.assertLessEqual(timer["minTime"], timer["averageTime"])
+        self.assertLessEqual(timer["averageTime"], timer["maxTime"])
         self.assertAlmostEqual(timer["totalTime"], timer["averageTime"] * 2)
 
         # Resetting the statistics also resets the timers.

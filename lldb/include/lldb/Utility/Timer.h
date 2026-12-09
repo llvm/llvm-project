@@ -57,6 +57,8 @@ public:
     std::atomic<uint64_t> m_nanos{0};
     std::atomic<uint64_t> m_nanos_total{0};
     std::atomic<uint64_t> m_count{0};
+    std::atomic<uint64_t> m_nanos_min{UINT64_MAX};
+    std::atomic<uint64_t> m_nanos_max{0};
 
     Category(const Category &) = delete;
     const Category &operator=(const Category &) = delete;
