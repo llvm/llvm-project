@@ -1668,9 +1668,16 @@ static mlir::ParseResult parseCallCommon(mlir::OpAsmParser &parser,
         cir::CallingConvAttr::get(parser.getContext(), callingConv));
   }
 
-  if (parser.parseOptionalKeyword("musttail").succeeded())
-    result.addAttribute(CIRDialect::getMustTailAttrName(),
-                        mlir::UnitAttr::get(parser.getContext()));
+  // The `none` kind is the default, so it is not spelled.
+  llvm::StringRef tailCallKindKeyword;
+  if (parser
+          .parseOptionalKeyword(&tailCallKindKeyword,
+                                {"tail", "musttail", "notail"})
+          .succeeded())
+    result.addAttribute(CIRDialect::getTailCallKindAttrName(),
+                        cir::TailCallKindAttr::get(
+                            parser.getContext(),
+                            *cir::symbolizeTailCallKind(tailCallKindKeyword)));
 
   if (parser.parseOptionalKeyword("nothrow").succeeded())
     result.addAttribute(CIRDialect::getNoThrowAttrName(),
@@ -1779,8 +1786,10 @@ static void printCallCommon(mlir::Operation *op,
   if (callingConv != cir::CallingConv::C)
     printer << " cc(" << stringifyCallingConv(callingConv) << ")";
 
-  if (op->hasAttr(CIRDialect::getMustTailAttrName()))
-    printer << " musttail";
+  if (auto tailCallKind = op->getAttrOfType<cir::TailCallKindAttr>(
+          CIRDialect::getTailCallKindAttrName());
+      tailCallKind && tailCallKind.getValue() != cir::TailCallKind::None)
+    printer << " " << stringifyTailCallKind(tailCallKind.getValue());
 
   if (isNothrow)
     printer << " nothrow";
@@ -1794,7 +1803,7 @@ static void printCallCommon(mlir::Operation *op,
   llvm::StringRef elidedAttrs[] = {
       CIRDialect::getCalleeAttrName(),
       CIRDialect::getCallingConvAttrName(),
-      CIRDialect::getMustTailAttrName(),
+      CIRDialect::getTailCallKindAttrName(),
       CIRDialect::getNoThrowAttrName(),
       CIRDialect::getNoUnwindAttrName(),
       CIRDialect::getWillReturnAttrName(),
@@ -2260,7 +2269,7 @@ LogicalResult cir::CleanupScopeOp::verify() {
   // cleanups must never contain musttail calls.
   cir::CallOp mustTailCall;
   getBodyRegion().walk([&](cir::CallOp callOp) {
-    if (!callOp.getMusttail())
+    if (callOp.getTailCallKind() != cir::TailCallKind::MustTail)
       return WalkResult::advance();
     mustTailCall = callOp;
     return WalkResult::interrupt();
