@@ -650,9 +650,8 @@ private:
 
       // Classes and template using aliases can only have template arguments,
       // e.g. Foo<${1:class}>.
-      if (llvm::StringRef(*Snippet).ends_with("<>"))
-        return "<>"; // can happen with defaulted template arguments.
-      return None ? "" : (Open ? "<" : "<$0>");
+      bool EmptyArgs = llvm::StringRef(*Snippet).ends_with("<>");
+      return None ? "" : (Open ? "<" : (EmptyArgs ? "<>" : "<$0>"));
     }
     return *Snippet;
   }

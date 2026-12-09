@@ -3078,6 +3078,69 @@ TEST(CompletionTest, ArgumentListsPolicy) {
   }
 }
 
+TEST(CompletionTest, DefaultedTemplateArgumentListsPolicy) {
+  CodeCompleteOptions Opts;
+  Opts.EnableSnippets = true;
+
+  const char *Header = R"cpp(
+    template <class T = int>
+    class foo_class {};
+    template <class T = int>
+    struct foo_struct {};
+    template <class T = int>
+    using foo_alias = T**;
+    template <class T = int>
+    T foo_var = T{};
+  )cpp";
+  auto Index = TestTU::withHeaderCode(Header).index();
+
+  auto ExpectSnippet = [](const CodeCompleteResult &Results,
+                          const char *Snippet) {
+    EXPECT_THAT(
+        Results.Completions,
+        UnorderedElementsAre(AllOf(named("foo_class"), snippetSuffix(Snippet)),
+                             AllOf(named("foo_struct"), snippetSuffix(Snippet)),
+                             AllOf(named("foo_alias"), snippetSuffix(Snippet)),
+                             AllOf(named("foo_var"), snippetSuffix(Snippet))));
+  };
+
+  struct {
+    Config::ArgumentListsPolicy Policy;
+    const char *Snippet;
+  } Cases[] = {
+      {Config::ArgumentListsPolicy::None, ""},
+      {Config::ArgumentListsPolicy::OpenDelimiter, "<"},
+      {Config::ArgumentListsPolicy::Delimiters, "<>"},
+      {Config::ArgumentListsPolicy::FullPlaceholders, "<>"},
+  };
+  for (const auto &Case : Cases) {
+    SCOPED_TRACE(static_cast<int>(Case.Policy));
+    Opts.ArgumentLists = Case.Policy;
+
+    Opts.Index = nullptr;
+    auto SemaResults = completions(
+        R"cpp(
+      template <class T = int>
+      class foo_class {};
+      template <class T = int>
+      struct foo_struct {};
+      template <class T = int>
+      using foo_alias = T**;
+      template <class T = int>
+      T foo_var = T{};
+      void f() { foo_^ })cpp",
+        {}, Opts);
+    ExpectSnippet(SemaResults, Case.Snippet);
+
+    Opts.Index = Index.get();
+    auto IndexResults = completions(
+        R"cpp(
+      void f() { foo_^ })cpp",
+        {}, Opts);
+    ExpectSnippet(IndexResults, Case.Snippet);
+  }
+}
+
 TEST(CompletionTest, SuggestOverrides) {
   constexpr const char *const Text(R"cpp(
   class A {
