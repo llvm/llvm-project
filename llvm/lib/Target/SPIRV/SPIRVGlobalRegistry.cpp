@@ -318,6 +318,17 @@ struct LLVMTypeRestorer {
     return false;
   }
 
+  bool isPushConstantBlock(const MachineInstr &MI) const {
+    if (!hasDecoration(MI, SPIRV::Decoration::Block))
+      return false;
+    for (const MachineInstr &Use :
+         MRI.use_nodbg_instructions(MI.getOperand(0).getReg()))
+      if (Use.getOpcode() == SPIRV::OpTypePointer &&
+          Use.getOperand(1).getImm() == SPIRV::StorageClass::PushConstant)
+        return true;
+    return false;
+  }
+
   // Matches the decorations ExplicitLayoutRequired makes the registry emit.
   bool hasExplicitLayout(const MachineInstr &MI) const {
     return hasDecoration(MI, SPIRV::Decoration::Offset) ||
@@ -354,20 +365,22 @@ struct LLVMTypeRestorer {
     return std::nullopt;
   }
 
+  std::string getName(const MachineInstr &MI) const {
+    for (const MachineInstr &Use :
+         MRI.use_nodbg_instructions(MI.getOperand(0).getReg()))
+      if (Use.getOpcode() == SPIRV::OpName)
+        return getStringImm(Use, 1);
+    return "";
+  }
+
   // Named structs are keyed by their IR type, which the embedded module keeps.
   // spirv.Layout structs reuse the name with their own offsets.
   StructType *getNamedStruct(const MachineInstr &MI, size_t NumElems) const {
-    for (const MachineInstr &Use :
-         MRI.use_nodbg_instructions(MI.getOperand(0).getReg())) {
-      if (Use.getOpcode() != SPIRV::OpName)
-        continue;
-      StructType *STy = StructType::getTypeByName(Ctx, getStringImm(Use, 1));
-      return STy && !STy->isOpaque() && STy->getNumElements() == NumElems &&
-                     matchesOffsets(MI, STy)
-                 ? STy
-                 : nullptr;
-    }
-    return nullptr;
+    StructType *STy = StructType::getTypeByName(Ctx, getName(MI));
+    return STy && !STy->isOpaque() && STy->getNumElements() == NumElems &&
+                   matchesOffsets(MI, STy)
+               ? STy
+               : nullptr;
   }
 
   Type *getOperandType(const MachineOperand &MO) {
@@ -464,16 +477,22 @@ struct LLVMTypeRestorer {
         }
       }
       std::optional<bool> Packed = isPacked(MI, Elems);
-      // Type lookups never reach Block structs: buffer blocks wrap their
-      // element in StructType::create and push constant blocks are rekeyed by
-      // their vkbuffer handle.
+      // Buffer blocks wrap their element in StructType::create, so type
+      // lookups never reach them. Push constant blocks keep the IR struct.
+      bool IsPushConstant = isPushConstantBlock(MI);
       Type *STy = nullptr;
-      if (!hasDecoration(MI, SPIRV::Decoration::Block)) {
+      if (IsPushConstant || !hasDecoration(MI, SPIRV::Decoration::Block)) {
         if (StructType *Named = getNamedStruct(MI, Elems.size()))
           STy = Named;
         else if (Packed)
           STy = StructType::get(Ctx, Elems, *Packed);
       }
+      // The push constant block has a vkbuffer key and takes no type key.
+      if (IsPushConstant)
+        return TargetExtType::get(
+            Ctx, "spirv.PushConstant",
+            STy ? STy
+                : StructType::create(Ctx, Elems, "", Packed.value_or(true)));
       // Distinct OpTypeStructs may share members, keep their keys apart.
       if (!STy || !StructTypes.insert({STy, hasExplicitLayout(MI)}).second)
         STy = StructType::create(Ctx, Elems, "", Packed.value_or(true));
@@ -497,6 +516,41 @@ struct LLVMTypeRestorer {
         return nullptr;
       return TypedPointerType::get(ElemTy, getAS(MI));
     }
+    case SPIRV::OpTypeImage: {
+      Type *SampledTy = getOperandType(MI.getOperand(1));
+      if (!SampledTy)
+        return nullptr;
+      SmallVector<unsigned> Params;
+      for (const MachineOperand &MO : drop_begin(MI.explicit_uses())) {
+        if (!MO.isImm())
+          return nullptr;
+        Params.push_back(MO.getImm());
+      }
+      if (Params.size() < 6)
+        return nullptr;
+      // Only the OpName tells signed integer images apart.
+      StringRef Name = getName(MI) == "spirv.SignedImage" ? "spirv.SignedImage"
+                                                          : "spirv.Image";
+      return TargetExtType::get(Ctx, Name, SampledTy, Params);
+    }
+    case SPIRV::OpTypeSampledImage: {
+      const MachineInstr *ImageDef = MRI.getVRegDef(MI.getOperand(1).getReg());
+      if (!ImageDef || ImageDef->getOpcode() != SPIRV::OpTypeImage)
+        return nullptr;
+      auto *ImageTy = cast_or_null<TargetExtType>(get(*ImageDef));
+      if (!ImageTy)
+        return nullptr;
+      return TargetExtType::get(Ctx, "spirv.SampledImage",
+                                ImageTy->type_params(), ImageTy->int_params());
+    }
+    case SPIRV::OpTypeSampler:
+      return TargetExtType::get(Ctx, "spirv.Sampler");
+    case SPIRV::OpTypeEvent:
+      return TargetExtType::get(Ctx, "spirv.Event");
+    case SPIRV::OpTypeDeviceEvent:
+      return TargetExtType::get(Ctx, "spirv.DeviceEvent");
+    case SPIRV::OpTypeQueue:
+      return TargetExtType::get(Ctx, "spirv.Queue");
     default:
       return nullptr;
     }
@@ -526,7 +580,54 @@ void SPIRVGlobalRegistry::restoreFromMIR(const MachineFunction &MF) {
     if (!Ty)
       continue;
     SPIRVToLLVMType[MI] = Ty;
-    addTypeKey(Ty, Restorer.hasExplicitLayout(*MI), MI, MF);
+    // Match the keys of the getOrCreateOpType* functions.
+    switch (MI->getOpcode()) {
+    case SPIRV::OpTypeImage:
+      add(SPIRV::irhandle_image(cast<TargetExtType>(Ty)->getTypeParameter(0),
+                                MI),
+          MI);
+      break;
+    case SPIRV::OpTypeSampledImage:
+      add(SPIRV::irhandle_sampled_image(
+              cast<TargetExtType>(Ty)->getTypeParameter(0),
+              MF.getRegInfo().getVRegDef(MI->getOperand(1).getReg())),
+          MI);
+      break;
+    case SPIRV::OpTypeSampler:
+      add(SPIRV::irhandle_sampler(), MI);
+      break;
+    case SPIRV::OpTypeDeviceEvent:
+      add(SPIRV::irhandle_event(), MI);
+      break;
+    // The vkbuffer key replaces the type key, as add keeps one key per MI.
+    case SPIRV::OpTypeStruct:
+      if (auto *PushConstantTy = dyn_cast<TargetExtType>(Ty))
+        add(SPIRV::irhandle_vkbuffer(PushConstantTy->getTypeParameter(0),
+                                     SPIRV::StorageClass::PushConstant,
+                                     /*IsWriteable=*/false),
+            MI);
+      else
+        addTypeKey(Ty, Restorer.hasExplicitLayout(*MI), MI, MF);
+      break;
+    case SPIRV::OpTypePointer: {
+      const MachineInstr *Block =
+          MF.getRegInfo().getVRegDef(MI->getOperand(2).getReg());
+      auto *BlockTy =
+          dyn_cast<StructType>(cast<TypedPointerType>(Ty)->getElementType());
+      if (BlockTy && BlockTy->getNumElements() == 1 &&
+          Restorer.hasDecoration(*Block, SPIRV::Decoration::Block))
+        add(SPIRV::irhandle_vkbuffer(
+                BlockTy->getElementType(0), getPointerStorageClass(MI),
+                !Restorer.hasDecoration(*Block,
+                                        SPIRV::Decoration::NonWritable)),
+            MI);
+      else
+        addTypeKey(Ty, Restorer.hasExplicitLayout(*MI), MI, MF);
+      break;
+    }
+    default:
+      addTypeKey(Ty, Restorer.hasExplicitLayout(*MI), MI, MF);
+    }
   }
 }
 

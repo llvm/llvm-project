@@ -51,3 +51,18 @@ TEST_F(SBCommandReturnObjectTest, SetErrorSuccessResetsFailure) {
   EXPECT_EQ(result.GetStatus(), eReturnStatusSuccessFinishResult);
   EXPECT_NE(std::string(result.GetError()).find("boom"), std::string::npos);
 }
+
+TEST_F(SBCommandReturnObjectTest, StringGetters) {
+  const char *output = nullptr;
+  {
+    SBCommandReturnObject result;
+    EXPECT_STREQ(result.GetCommand(), "");
+    EXPECT_STREQ(result.GetOutput(), "");
+    EXPECT_STREQ(result.GetError(), "");
+
+    result.AppendMessage("hello");
+    output = result.GetOutput();
+  }
+  // The string is pooled, so it outlives the result.
+  EXPECT_STREQ(output, "hello\n");
+}

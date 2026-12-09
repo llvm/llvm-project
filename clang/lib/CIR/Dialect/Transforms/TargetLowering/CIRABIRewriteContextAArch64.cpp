@@ -115,8 +115,11 @@ mlir::LogicalResult AArch64ABIRewriteContext::expandVAArg(
     baseTy = arrTy.getElementType();
     numRegs = arrTy.getSize();
   }
+  // An mfp8 is passed in a vector register, as a <1 x i8>.
   bool isFPR =
-      !softFloat && mlir::isa<cir::FPTypeInterface, cir::VectorType>(baseTy);
+      !softFloat &&
+      mlir::isa<cir::FPTypeInterface, cir::VectorType, cir::MFloat8Type>(
+          baseTy);
   bool isHFA = isFPR && isAggregate;
 
   // Each vector register save slot is 16 bytes, whatever part of it the value
@@ -222,8 +225,9 @@ mlir::LogicalResult AArch64ABIRewriteContext::expandVAArg(
             mlir::Value regTop = b.createLoad(
                 l, b.createGetMember(l, b.getPointerTo(vaFields[topIdx]),
                                      valist, topName, topIdx));
-            mlir::Value regAddr = b.createPtrStride(
-                l, b.createPtrBitcast(regTop, byteTy), regOffs);
+            mlir::Value regAddr =
+                b.createPtrStride(l, b.createPtrBitcast(regTop, byteTy),
+                                  regOffs, cir::PtrOffsetFlags::InBounds);
             if (copyHFA) {
               mlir::Value elems =
                   b.createCast(l, cir::CastKind::array_to_ptrdecay, hfaTemp,
@@ -232,12 +236,14 @@ mlir::LogicalResult AArch64ABIRewriteContext::expandVAArg(
               for (unsigned i = 0; i < numRegs; ++i) {
                 uint64_t srcOffset = 16 * i + regBEOffset;
                 mlir::Value src = b.createPtrStride(
-                    l, regAddr, b.getSignedInt(l, srcOffset, 64));
+                    l, regAddr, b.getSignedInt(l, srcOffset, 64),
+                    cir::PtrOffsetFlags::InBounds);
                 mlir::Value elem = b.createAlignedLoad(
                     l, b.createPtrBitcast(src, baseTy),
                     llvm::commonAlignment(llvm::Align(16), srcOffset).value());
                 mlir::Value dst =
-                    b.createPtrStride(l, elems, b.getSignedInt(l, i, 64));
+                    b.createPtrStride(l, elems, b.getSignedInt(l, i, 64),
+                                      cir::PtrOffsetFlags::InBounds);
                 b.createStore(l, elem, dst, /*isVolatile=*/false,
                               /*isNontemporal=*/false,
                               b.getAlignmentAttr(llvm::commonAlignment(
@@ -246,7 +252,8 @@ mlir::LogicalResult AArch64ABIRewriteContext::expandVAArg(
               regAddr = b.createPtrBitcast(hfaTemp, byteTy);
             } else if (regBEOffset) {
               regAddr = b.createPtrStride(l, regAddr,
-                                          b.getSignedInt(l, regBEOffset, 64));
+                                          b.getSignedInt(l, regBEOffset, 64),
+                                          cir::PtrOffsetFlags::InBounds);
             }
             cir::YieldOp::create(b, l, regAddr);
           },
@@ -262,13 +269,15 @@ mlir::LogicalResult AArch64ABIRewriteContext::expandVAArg(
             uint64_t stackSize = isIndirect
                                      ? stackSlotSize
                                      : llvm::alignTo(tySize, stackSlotSize);
-            b.createStore(
-                l,
-                b.createPtrStride(l, stack, b.getSignedInt(l, stackSize, 64)),
-                stackP);
+            b.createStore(l,
+                          b.createPtrStride(l, stack,
+                                            b.getSignedInt(l, stackSize, 64),
+                                            cir::PtrOffsetFlags::InBounds),
+                          stackP);
             if (stackBEOffset)
               stack = b.createPtrStride(l, stack,
-                                        b.getSignedInt(l, stackBEOffset, 64));
+                                        b.getSignedInt(l, stackBEOffset, 64),
+                                        cir::PtrOffsetFlags::InBounds);
             cir::YieldOp::create(b, l, stack);
           })
           .getResult();
