@@ -462,7 +462,11 @@ static void gatherAssignEvaluationEffects(
 /// and declare info may yield false positive regarding aliasing (e.g,
 /// if it could be proved that the variable are different sub-part of
 /// an array).
-static mlir::Value getStorageSource(mlir::Value var) {
+/// If \p keepTarget is set, stop at the declaration of a TARGET variable
+/// that is not a dummy argument: the alias analysis needs its TARGET
+/// attribute to know that a POINTER may be associated with the variable,
+/// and does not get it from a fir.alloca (it does from a dummy argument).
+static mlir::Value getStorageSource(mlir::Value var, bool keepTarget = false) {
   // TODO: define some kind of View interface for Fortran in FIR,
   // and use it in the FIR alias analysis.
   mlir::Value source = var;
@@ -470,6 +474,11 @@ static mlir::Value getStorageSource(mlir::Value var) {
     if (auto designate = mlir::dyn_cast<hlfir::DesignateOp>(op)) {
       source = designate.getMemref();
     } else if (auto declare = mlir::dyn_cast<hlfir::DeclareOp>(op)) {
+      if (keepTarget &&
+          mlir::cast<fir::FortranVariableOpInterface>(declare.getOperation())
+              .isTarget() &&
+          !mlir::isa<mlir::BlockArgument>(declare.getMemref()))
+        break;
       source = declare.getMemref();
     } else {
       break;
@@ -535,7 +544,7 @@ static ConflictKind anyRAWorWAW(
     if (mlir::isa<mlir::MemoryEffects::Write>(effectB.getEffect())) {
       mlir::Value writtenVarB = effectB.getValue();
       if (writtenVarB)
-        writtenVarB = getStorageSource(writtenVarB);
+        writtenVarB = getStorageSource(writtenVarB, /*keepTarget=*/true);
       for (const auto &effectA : effectsA)
         if (mlir::isa<mlir::MemoryEffects::Write, mlir::MemoryEffects::Read>(
                 effectA.getEffect())) {
@@ -545,7 +554,8 @@ static ConflictKind anyRAWorWAW(
                 logConflict(llvm::dbgs(), writtenOrReadVarA, writtenVarB));
             return ConflictKind::any(); // unknown conflict.
           }
-          writtenOrReadVarA = getStorageSource(writtenOrReadVarA);
+          writtenOrReadVarA =
+              getStorageSource(writtenOrReadVarA, /*keepTarget=*/true);
           if (!aliasAnalysis.alias(writtenOrReadVarA, writtenVarB).isNo()) {
             mlir::Value arrayA = effectA.getOrderedElementalEffectOn();
             mlir::Value arrayB = effectB.getOrderedElementalEffectOn();
