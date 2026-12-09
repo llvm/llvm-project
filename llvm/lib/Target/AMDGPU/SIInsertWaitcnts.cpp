@@ -2727,8 +2727,7 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
 
   if (FlushFlags.FlushDsCnt && ScoreBrackets.hasPendingEvent(AMDGPU::DS_CNT))
     Wait.set(AMDGPU::DS_CNT, 0);
-  if (FlushFlags.FlushKmCnt &&
-      ScoreBrackets.hasPendingEvent(SmemAccessCounter))
+  if (FlushFlags.FlushKmCnt && ScoreBrackets.hasPendingEvent(SmemAccessCounter))
     Wait.set(SmemAccessCounter, 0);
 
   if (ST.getCLOpts().waitcnt_load_forcezero &&
