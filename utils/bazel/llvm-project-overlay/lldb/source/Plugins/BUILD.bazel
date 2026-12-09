@@ -696,6 +696,7 @@ cc_library(
     includes = [".."],
     deps = [
         ":PluginPlatformPOSIX",
+        ":PluginProcessUtility",
         "//lldb:Breakpoint",
         "//lldb:Core",
         "//lldb:Headers",

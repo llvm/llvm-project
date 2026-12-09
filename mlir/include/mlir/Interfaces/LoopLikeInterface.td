@@ -153,6 +153,18 @@ def LoopLikeOpInterface : OpInterface<"LoopLikeOpInterface"> {
       }]
     >,
     InterfaceMethod<[{
+        Returns true if the loop lower bounds, upper bounds, and steps are
+        interpreted as unsigned integers rather than signed integers.
+      }],
+      /*retTy=*/"bool",
+      /*methodName=*/"hasUnsignedBounds",
+      /*args=*/(ins),
+      /*methodBody=*/"",
+      /*defaultImplementation=*/[{
+        return false;
+      }]
+    >,
+    InterfaceMethod<[{
         Return the mutable "init" operands that are used as initialization
         values for the region "iter_args" of this loop.
       }],

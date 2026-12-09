@@ -572,12 +572,12 @@ void call_function_inside_try_catch_with_complex_exception_type() {
 // OGCG: [[CATCH_EXCEPTION]]:
 // OGCG:   %[[TMP_EXCEPTION:.*]] = load ptr, ptr %[[EXCEPTION_ADDR]], align 8
 // OGCG:   %[[BEGIN_CATCH:.*]] = call ptr @__cxa_begin_catch(ptr %[[TMP_EXCEPTION]])
-// OGCG:   %[[EXCEPTION_REAL_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[BEGIN_CATCH]], i32 0, i32 0
+// OGCG:   %[[EXCEPTION_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[BEGIN_CATCH]], i64 0
 // OGCG:   %[[EXCEPTION_REAL:.*]] = load i32, ptr %[[EXCEPTION_REAL_PTR]], align 4
-// OGCG:   %[[EXCEPTION_IMAG_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[BEGIN_CATCH]], i32 0, i32 1
+// OGCG:   %[[EXCEPTION_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[BEGIN_CATCH]], i64 4
 // OGCG:   %[[EXCEPTION_IMAG:.*]] = load i32, ptr %[[EXCEPTION_IMAG_PTR]], align 4
-// OGCG:   %[[E_REAL_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[E_ADDR]], i32 0, i32 0
-// OGCG:   %[[E_IMAG_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[E_ADDR]], i32 0, i32 1
+// OGCG:   %[[E_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[E_ADDR]], i64 0
+// OGCG:   %[[E_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[E_ADDR]], i64 4
 // OGCG:   store i32 %[[EXCEPTION_REAL]], ptr %[[E_REAL_PTR]], align 4
 // OGCG:   store i32 %[[EXCEPTION_IMAG]], ptr %[[E_IMAG_PTR]], align 4
 // OGCG:   call void @__cxa_end_catch()
@@ -1639,7 +1639,7 @@ int init_catch_param_with_ref_to_ptr_to_non_record() {
 // OGCG: [[CATCH_EXCEPTION]]:
 // OGCG:   %[[TMP_EXCEPTION:.*]] = load ptr, ptr %[[EXCEPTION_ADDR]], align 8
 // OGCG:   %[[BEGIN_CATCH:.*]] = call ptr @__cxa_begin_catch(ptr %[[TMP_EXCEPTION]])
-// OGCG:   %[[EXN_OBJ:.*]] = getelementptr i8, ptr %[[TMP_EXCEPTION]], i32 32
+// OGCG:   %[[EXN_OBJ:.*]] = getelementptr i8, ptr %[[TMP_EXCEPTION]], i64 32
 // OGCG:   store ptr %[[EXN_OBJ]], ptr %[[P_ADDR]], align 8
 // OGCG:   %[[TMP_P:.*]] = load ptr, ptr %[[P_ADDR]], align 8
 // OGCG:   %[[DEREF_P:.*]] = load ptr, ptr %[[TMP_P]], align 8
@@ -1796,7 +1796,7 @@ const void *init_catch_param_with_ref_to_void_ptr() {
 // LLVM-NEXT:   %{{.+}} = load ptr, ptr %[[P_ADDR]], align 8
 
 // OGCG:   %{{.*}} = call ptr @__cxa_begin_catch(ptr %[[EXN:.*]])
-// OGCG-NEXT:   %[[EXN_OBJ:.*]] = getelementptr i8, ptr %[[EXN]], i32 32
+// OGCG-NEXT:   %[[EXN_OBJ:.*]] = getelementptr i8, ptr %[[EXN]], i64 32
 // OGCG-NEXT:   store ptr %[[EXN_OBJ]], ptr %[[P_ADDR:.+]], align 8
 // OGCG-NEXT:   %{{.+}} = load ptr, ptr %[[P_ADDR]], align 8
 
@@ -1825,7 +1825,7 @@ const void *init_catch_param_with_ref_to_atomic_record_ptr() {
 // LLVM-NEXT:   %{{.+}} = load ptr, ptr %[[P_ADDR]], align 8
 
 // OGCG:   %{{.*}} = call ptr @__cxa_begin_catch(ptr %[[EXN:.*]])
-// OGCG-NEXT:   %[[EXN_OBJ:.*]] = getelementptr i8, ptr %[[EXN]], i32 32
+// OGCG-NEXT:   %[[EXN_OBJ:.*]] = getelementptr i8, ptr %[[EXN]], i64 32
 // OGCG-NEXT:   store ptr %[[EXN_OBJ]], ptr %[[P_ADDR:.+]], align 8
 // OGCG-NEXT:   %{{.+}} = load ptr, ptr %[[P_ADDR]], align 8
 
@@ -1854,7 +1854,7 @@ const void *init_catch_param_with_ref_to_ptr_to_member_function_ptr() {
 // LLVM-NEXT:   %{{.+}} = load ptr, ptr %[[P_ADDR]], align 8
 
 // OGCG:   %{{.*}} = call ptr @__cxa_begin_catch(ptr %[[EXN:.*]])
-// OGCG-NEXT:   %[[EXN_OBJ:.*]] = getelementptr i8, ptr %[[EXN]], i32 32
+// OGCG-NEXT:   %[[EXN_OBJ:.*]] = getelementptr i8, ptr %[[EXN]], i64 32
 // OGCG-NEXT:   store ptr %[[EXN_OBJ]], ptr %[[P_ADDR:.+]], align 8
 // OGCG-NEXT:   %{{.+}} = load ptr, ptr %[[P_ADDR]], align 8
 
@@ -1906,7 +1906,7 @@ void init_catch_param_with_ref_to_ptr_to_ptr_to_record() {
 // OGCG:   %{{.*}} = alloca i32, align 4
 // OGCG-NEXT:   %[[PP_ADDR:.*]] = alloca ptr, align 8
 // OGCG:   %{{.*}} = call ptr @__cxa_begin_catch(ptr %[[EXN:.*]])
-// OGCG-NEXT:   %[[EXN_OBJ:.*]] = getelementptr i8, ptr %[[EXN]], i32 32
+// OGCG-NEXT:   %[[EXN_OBJ:.*]] = getelementptr i8, ptr %[[EXN]], i64 32
 // OGCG-NEXT:   store ptr %[[EXN_OBJ]], ptr %[[PP_ADDR]], align 8
 
 union Union {

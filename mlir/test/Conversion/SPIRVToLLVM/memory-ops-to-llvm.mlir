@@ -1,6 +1,6 @@
-// RUN: mlir-opt -convert-spirv-to-llvm %s | FileCheck %s
-// RUN: mlir-opt -convert-spirv-to-llvm='allow-pattern-rollback=0' %s | FileCheck %s
-// RUN: mlir-opt -convert-spirv-to-llvm='client-api=OpenCL' %s | FileCheck %s --check-prefix=OPENCL
+// RUN: mlir-opt --convert-spirv-to-llvm %s | FileCheck %s
+// RUN: mlir-opt --convert-spirv-to-llvm='allow-pattern-rollback=0' %s | FileCheck %s
+// RUN: mlir-opt --convert-spirv-to-llvm='client-api=OpenCL' %s | FileCheck %s --check-prefix=OPENCL
 
 //===----------------------------------------------------------------------===//
 // spirv.AccessChain

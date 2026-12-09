@@ -12,7 +12,6 @@
 #include "DAP.h"
 #include "DAPError.h"
 #include "DAPLog.h"
-#include "DAPSessionManager.h"
 #include "Handler/ResponseHandler.h"
 #include "JSONUtils.h"
 #include "LLDBUtils.h"
@@ -412,23 +411,12 @@ void SendMemoryEvent(DAP &dap, lldb::SBValue variable) {
   dap.Send(protocol::Event{"memory", std::move(body)});
 }
 
-// Event handler functions that are called by EventThread.
-// These handlers extract the necessary objects from events and find the
-// appropriate DAP instance to handle them, maintaining compatibility with
-// the original DAP::Handle*Event pattern while supporting multi-session
-// debugging.
+// Event handler functions that are called by EventThread with the DAP session
+// that owns the event's debugger.
 
-static void HandleProcessEvent(const lldb::SBEvent &event, bool &process_exited,
-                               Log &log) {
+static void HandleProcessEvent(DAP &dap, const lldb::SBEvent &event,
+                               bool &process_exited) {
   lldb::SBProcess process = lldb::SBProcess::GetProcessFromEvent(event);
-
-  // Find the DAP instance that owns this process's target.
-  DAP *dap = DAPSessionManager::FindDAP(process.GetTarget());
-  if (!dap) {
-    DAP_LOG(log, "Unable to find DAP instance for process {0}",
-            process.GetProcessID());
-    return;
-  }
 
   const uint32_t event_mask = event.GetType();
 
@@ -448,54 +436,47 @@ static void HandleProcessEvent(const lldb::SBEvent &event, bool &process_exited,
       // Only report a stopped event if the process was not
       // automatically restarted.
       if (!lldb::SBProcess::GetRestartedFromEvent(event)) {
-        SendStdOutStdErr(*dap, process);
-        if (llvm::Error err = SendThreadStoppedEvent(*dap))
-          DAP_LOG_ERROR(dap->log, std::move(err),
+        SendStdOutStdErr(dap, process);
+        if (llvm::Error err = SendThreadStoppedEvent(dap))
+          DAP_LOG_ERROR(dap.log, std::move(err),
                         "({1}) reporting thread stopped: {0}",
-                        dap->GetClientName());
+                        dap.GetClientName());
       }
       break;
     case lldb::eStateRunning:
     case lldb::eStateStepping:
-      dap->WillContinue();
-      SendContinuedEvent(*dap);
+      dap.WillContinue();
+      SendContinuedEvent(dap);
       break;
     case lldb::eStateExited:
       lldb::SBStream stream;
       process.GetStatus(stream);
-      dap->SendOutput(OutputType::Console, stream.GetData());
+      dap.SendOutput(OutputType::Console, stream.GetData());
 
       // When restarting, we can get an "exited" event for the process we
       // just killed with the old PID, or even with no PID. In that case
       // we don't have to terminate the session.
       if (process.GetProcessID() == LLDB_INVALID_PROCESS_ID ||
-          process.GetProcessID() == dap->restarting_process_id) {
-        dap->restarting_process_id = LLDB_INVALID_PROCESS_ID;
+          process.GetProcessID() == dap.restarting_process_id) {
+        dap.restarting_process_id = LLDB_INVALID_PROCESS_ID;
       } else {
         // Run any exit LLDB commands the user specified in the
         // launch.json
-        dap->RunExitCommands();
-        SendProcessExitedEvent(*dap, process);
-        dap->SendTerminatedEvent();
+        dap.RunExitCommands();
+        SendProcessExitedEvent(dap, process);
+        dap.SendTerminatedEvent();
         process_exited = true;
       }
       break;
     }
   } else if ((event_mask & lldb::SBProcess::eBroadcastBitSTDOUT) ||
              (event_mask & lldb::SBProcess::eBroadcastBitSTDERR)) {
-    SendStdOutStdErr(*dap, process);
+    SendStdOutStdErr(dap, process);
   }
 }
 
-static void HandleTargetEvent(const lldb::SBEvent &event, Log &log) {
+static void HandleTargetEvent(DAP &dap, const lldb::SBEvent &event) {
   lldb::SBTarget target = lldb::SBTarget::GetTargetFromEvent(event);
-
-  // Find the DAP instance that owns this target.
-  DAP *dap = DAPSessionManager::FindDAP(target);
-  if (!dap) {
-    DAP_LOG(log, "Unable to find DAP instance for target");
-    return;
-  }
 
   const uint32_t event_mask = event.GetType();
   if (event_mask & lldb::SBTarget::eBroadcastBitModulesLoaded ||
@@ -510,7 +491,7 @@ static void HandleTargetEvent(const lldb::SBEvent &event, Log &log) {
     // handling `modules_request`, which also requires both locks.
     lldb::SBMutex api_mutex = target.GetAPIMutex();
     const std::scoped_lock<lldb::SBMutex, std::mutex> guard(api_mutex,
-                                                            dap->modules_mutex);
+                                                            dap.modules_mutex);
     for (uint32_t i = 0; i < num_modules; ++i) {
       lldb::SBModule module =
           lldb::SBTarget::GetModuleAtIndexFromEvent(i, event);
@@ -522,66 +503,30 @@ static void HandleTargetEvent(const lldb::SBEvent &event, Log &log) {
 
       llvm::StringRef module_id = p_module->id;
 
-      const bool module_exists = dap->modules.contains(module_id);
+      const bool module_exists = dap.modules.contains(module_id);
       if (remove_module && module_exists) {
-        dap->modules.erase(module_id);
-        dap->Send(protocol::Event{
+        dap.modules.erase(module_id);
+        dap.Send(protocol::Event{
             "module", protocol::ModuleEventBody{
                           std::move(p_module).value(),
                           protocol::ModuleEventBody::eReasonRemoved}});
       } else if (module_exists) {
-        dap->Send(protocol::Event{
+        dap.Send(protocol::Event{
             "module", protocol::ModuleEventBody{
                           std::move(p_module).value(),
                           protocol::ModuleEventBody::eReasonChanged}});
       } else if (!remove_module) {
-        dap->modules.insert(module_id);
-        dap->Send(protocol::Event{
+        dap.modules.insert(module_id);
+        dap.Send(protocol::Event{
             "module",
             protocol::ModuleEventBody{std::move(p_module).value(),
                                       protocol::ModuleEventBody::eReasonNew}});
       }
     }
-  } else if (event_mask & lldb::SBTarget::eBroadcastBitNewTargetCreated) {
-    // For NewTargetCreated events, GetTargetFromEvent returns the parent
-    // target, and GetCreatedTargetFromEvent returns the newly created target.
-    lldb::SBTarget created_target =
-        lldb::SBTarget::GetCreatedTargetFromEvent(event);
-
-    if (!target.IsValid() || !created_target.IsValid()) {
-      DAP_LOG(log, "Received NewTargetCreated event but parent or "
-                   "created target is invalid");
-      return;
-    }
-
-    // Send a startDebugging reverse request with the debugger and target
-    // IDs. The new DAP instance will use these IDs to find the existing
-    // debugger and target via FindDebuggerWithID and
-    // FindTargetByGloballyUniqueID.
-
-    // Per the DAP specification, the configuration of a startDebugging request
-    // holds the arguments passed to the new debug session. The arguments must
-    // only contain properties understood by the `launch` or `attach` requests
-    // of the debug adapter and they must not contain any client-specific
-    // properties (e.g. `type`) or client-specific features (e.g. substitutable
-    // 'variables').
-    llvm::json::Object configuration;
-    configuration.try_emplace("name", created_target.GetTargetSessionName());
-
-    json::Object session{{"targetId", created_target.GetGloballyUniqueID()},
-                         {"debuggerId", created_target.GetDebugger().GetID()}};
-    configuration.try_emplace("session", std::move(session));
-
-    llvm::json::Object request;
-    request.try_emplace("request", "attach");
-    request.try_emplace("configuration", std::move(configuration));
-
-    dap->SendReverseRequest<LogFailureResponseHandler>("startDebugging",
-                                                       std::move(request));
   }
 }
 
-static void HandleBreakpointEvent(const lldb::SBEvent &event, Log &log) {
+static void HandleBreakpointEvent(DAP &dap, const lldb::SBEvent &event) {
   const uint32_t event_mask = event.GetType();
   if (!(event_mask & lldb::SBTarget::eBroadcastBitBreakpointChanged))
     return;
@@ -590,15 +535,8 @@ static void HandleBreakpointEvent(const lldb::SBEvent &event, Log &log) {
   if (!bp.IsValid())
     return;
 
-  // Find the DAP instance that owns this breakpoint's target.
-  DAP *dap = DAPSessionManager::FindDAP(bp.GetTarget());
-  if (!dap) {
-    DAP_LOG(log, "Unable to find DAP instance for breakpoint");
-    return;
-  }
-
   auto event_type = lldb::SBBreakpoint::GetBreakpointEventTypeFromEvent(event);
-  auto breakpoint = Breakpoint(*dap, bp);
+  auto breakpoint = Breakpoint(dap, bp);
   // If the breakpoint was set through DAP, it will have the
   // BreakpointBase::kDAPBreakpointLabel. Regardless of whether
   // locations were added, removed, or resolved, the breakpoint isn't
@@ -626,11 +564,11 @@ static void HandleBreakpointEvent(const lldb::SBEvent &event, Log &log) {
     llvm::json::Object bp_event = CreateEventObject("breakpoint");
     bp_event.try_emplace("body", std::move(body));
 
-    dap->SendJSON(llvm::json::Value(std::move(bp_event)));
+    dap.SendJSON(llvm::json::Value(std::move(bp_event)));
   }
 }
 
-static void HandleThreadEvent(const lldb::SBEvent &event, Log &log) {
+static void HandleThreadEvent(DAP &dap, const lldb::SBEvent &event) {
   uint32_t event_type = event.GetType();
 
   if (!(event_type & lldb::SBThread::eBroadcastBitStackChanged))
@@ -640,63 +578,41 @@ static void HandleThreadEvent(const lldb::SBEvent &event, Log &log) {
   if (!thread.IsValid())
     return;
 
-  // Find the DAP instance that owns this thread's process/target.
-  DAP *dap = DAPSessionManager::FindDAP(thread.GetProcess().GetTarget());
-  if (!dap) {
-    DAP_LOG(log, "Unable to find DAP instance for thread");
-    return;
-  }
-
-  SendInvalidatedEvent(*dap, {protocol::InvalidatedEventBody::eAreaStacks},
+  SendInvalidatedEvent(dap, {protocol::InvalidatedEventBody::eAreaStacks},
                        thread.GetThreadID());
 }
 
-static void HandleDiagnosticEvent(const lldb::SBEvent &event, Log &log) {
-  // Global debugger events - send to all DAP instances.
-  std::vector<DAP *> active_instances =
-      DAPSessionManager::GetInstance().GetActiveSessions();
-  for (DAP *dap_instance : active_instances) {
-    if (!dap_instance)
-      continue;
+static void HandleDiagnosticEvent(DAP &dap, const lldb::SBEvent &event) {
+  lldb::SBStructuredData data = lldb::SBDebugger::GetDiagnosticFromEvent(event);
+  if (!data.IsValid())
+    return;
 
-    lldb::SBStructuredData data =
-        lldb::SBDebugger::GetDiagnosticFromEvent(event);
-    if (!data.IsValid())
-      continue;
-
-    std::string type = GetStringValue(data.GetValueForKey("type"));
-    std::string message = GetStringValue(data.GetValueForKey("message"));
-    dap_instance->SendOutput(OutputType::Important,
-                             llvm::formatv("{0}: {1}\n", type, message).str());
-  }
+  std::string type = GetStringValue(data.GetValueForKey("type"));
+  std::string message = GetStringValue(data.GetValueForKey("message"));
+  dap.SendOutput(OutputType::Important,
+                 llvm::formatv("{0}: {1}\n", type, message).str());
 }
 
-// Note: EventThread() is architecturally different from the other functions in
-// this file. While the functions above are event helpers that operate on a
-// single DAP instance (taking `DAP &dap` as a parameter), EventThread() is a
-// shared event processing loop that:
-// 1. Listens to events from a shared debugger instance
-// 2. Dispatches events to the appropriate handler, which internally finds the
-//    DAP instance using DAPSessionManager::FindDAP()
-// 3. Handles events for multiple different DAP sessions
-// This allows multiple DAP sessions to share a single debugger and event
-// thread, which is essential for the target handoff mechanism where child
-// processes/targets are debugged in separate DAP sessions.
+// Note: EventThread() is different from the other functions in this file.
+// While the functions above are event helpers that operate on a DAP instance
+// (taking `DAP &dap` as a parameter), EventThread() is the event processing
+// loop of one DAP session. It listens to the events of the session's debugger
+// and dispatches them to the handlers above.
 //
 // All events from the debugger, target, process, thread and frames are
 // received in this function that runs in its own thread. We are using a
 // "FILE *" to output packets back to VS Code and they have mutexes in them
 // them prevent multiple threads from writing simultaneously so no locking
 // is required.
-void EventThread(lldb::SBDebugger debugger, lldb::SBBroadcaster broadcaster,
-                 llvm::StringRef client_name, Log &log) {
+void EventThread(DAP &dap) {
+  const llvm::StringRef client_name = dap.GetClientName();
   std::string thread_name =
       llvm::formatv("lldb.DAP.client.{}.event_handler", client_name);
   if (thread_name.length() > llvm::get_max_thread_name_length())
     thread_name = llvm::formatv("DAP.{}.evt", client_name);
   llvm::set_thread_name(thread_name);
 
-  lldb::SBListener listener = debugger.GetListener();
+  lldb::SBListener listener = dap.debugger.GetListener();
   lldb::SBEvent event;
   bool done = false;
 
@@ -706,23 +622,23 @@ void EventThread(lldb::SBDebugger debugger, lldb::SBBroadcaster broadcaster,
 
     const uint32_t event_mask = event.GetType();
     if (lldb::SBProcess::EventIsProcessEvent(event)) {
-      HandleProcessEvent(event, /*&process_exited=*/done, log);
+      HandleProcessEvent(dap, event, /*&process_exited=*/done);
     } else if (lldb::SBTarget::EventIsTargetEvent(event)) {
-      HandleTargetEvent(event, log);
+      HandleTargetEvent(dap, event);
     } else if (lldb::SBBreakpoint::EventIsBreakpointEvent(event)) {
-      HandleBreakpointEvent(event, log);
+      HandleBreakpointEvent(dap, event);
     } else if (lldb::SBThread::EventIsThreadEvent(event)) {
-      HandleThreadEvent(event, log);
+      HandleThreadEvent(dap, event);
     } else if (event_mask & lldb::eBroadcastBitError ||
                event_mask & lldb::eBroadcastBitWarning) {
-      HandleDiagnosticEvent(event, log);
-    } else if (event.BroadcasterMatchesRef(broadcaster)) {
+      HandleDiagnosticEvent(dap, event);
+    } else if (event.BroadcasterMatchesRef(dap.broadcaster)) {
       if (event_mask & eBroadcastBitStopEventThread) {
         done = true;
       }
     }
   }
-  DAP_LOG(log, "Stopped Event Thread.");
+  DAP_LOG(dap.log, "Stopped Event Thread.");
 }
 
 } // namespace lldb_dap
