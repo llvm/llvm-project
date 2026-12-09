@@ -22,10 +22,10 @@ define i32 @main() local_unnamed_addr #1 {
 ; CHECK-NEXT:    stp q0, q0, [sp, #48]
 ; CHECK-NEXT:    mov x1, sp
 ; CHECK-NEXT:    ldr w8, [sp, #48]
+; CHECK-NEXT:    mov w9, #1 // =0x1
 ; CHECK-NEXT:    str xzr, [sp, #80]
+; CHECK-NEXT:    str w9, [sp, #80]
 ; CHECK-NEXT:    cmp w8, #1
-; CHECK-NEXT:    mov w8, #1 // =0x1
-; CHECK-NEXT:    str w8, [sp, #80]
 ; CHECK-NEXT:    b.ne .LBB0_2
 ; CHECK-NEXT:  // %bb.1: // %for.inc
 ; CHECK-NEXT:    bl f

@@ -184,9 +184,11 @@ def : WriteRes<WriteVST, [A53UnitLdSt]> { let Latency = 5;
 
 def : WriteRes<WriteAtomic, []> { let Unsupported = 1; }
 
-// Branch
-def : WriteRes<WriteBr, [A53UnitB]>;
-def : WriteRes<WriteBrReg, [A53UnitB]>;
+// Branch. A branch writes no register: it does not wait for the write-back of
+// older instructions (RetireOOO), so it can issue next to the compare that
+// sets its flags.
+def : WriteRes<WriteBr, [A53UnitB]> { let RetireOOO = 1; }
+def : WriteRes<WriteBrReg, [A53UnitB]> { let RetireOOO = 1; }
 def : WriteRes<WriteSys, [A53UnitB]>;
 def : WriteRes<WriteBarrier, [A53UnitB]>;
 def : WriteRes<WriteHint, [A53UnitB]>;
@@ -669,6 +671,40 @@ def : ReadAdvance<ReadID, 1, [WriteImm,WriteI,WriteAdr,
 // Miscellaneous
 //---
 def : InstRW<[WriteI], (instrs COPY)>;
+
+// Integer flag setting. A dependent B.cond, CCMP/CCMN, CSEL/CSET or ADC/SBC
+// reads the NZCV result in the same cycle: it can dual issue with the
+// producer, and a chain of CCMPs issues two per cycle. The NZCV result is a
+// second, resource-free def with no latency; the register result keeps the ALU
+// latency. CCMP/CCMN only write NZCV and use an ALU.
+def A53WriteNZCV : SchedWriteRes<[]> {
+  let Latency = 0;
+  let NumMicroOps = 0;
+  let RetireOOO = 1;
+}
+def A53WriteCCMP : SchedWriteRes<[A53UnitALU]> {
+  let Latency = 0;
+  let RetireOOO = 1;
+}
+def : InstRW<[WriteI, A53WriteNZCV, ReadI],
+      (instregex "^(ADDS|SUBS|ANDS)[WX]ri$")>;
+def : InstRW<[WriteI, A53WriteNZCV, ReadI, ReadI],
+      (instregex "^(ADDS|SUBS|ANDS|BICS)[WX]rr$", "^(ADCS|SBCS)[WX]r$")>;
+def : InstRW<[WriteISReg, A53WriteNZCV, ReadI, ReadISReg],
+      (instregex "^(ADDS|SUBS|ANDS|BICS)[WX]rs$")>;
+def : InstRW<[WriteIEReg, A53WriteNZCV, ReadI, ReadIEReg],
+      (instregex "^(ADDS|SUBS)[WX]rx(64)?$")>;
+def : InstRW<[A53WriteCCMP, ReadI, ReadI], (instregex "^CCM[NP][WX]r$")>;
+def : InstRW<[A53WriteCCMP, ReadI], (instregex "^CCM[NP][WX]i$")>;
+// CSEL and its aliases (CSET, CINC, ...) read the integer NZCV result one cycle
+// later. The implicit NZCV use is the third use for the MachineScheduler, which
+// counts register uses, and the fourth for llvm-mca, which also counts the
+// condition operand: A53ReadCSelFlags is listed at both positions.
+def A53ReadCSelFlags : SchedReadAdvance<-1, [A53WriteNZCV, A53WriteCCMP]>;
+// FCSEL and FCCMP read it later still, as it crosses to the FP pipeline.
+def A53ReadI2FFlags : SchedReadAdvance<-2, [A53WriteNZCV, A53WriteCCMP]>;
+def : InstRW<[WriteI, ReadI, ReadI, A53ReadCSelFlags, A53ReadCSelFlags],
+      (instregex "^CS(EL|INC|INV|NEG)[WX]r$")>;
 
 //---
 // Integer loads and stores
@@ -1197,7 +1233,8 @@ def : InstRW<[A53WriteAccQ, A53ReadAcc2],
 def : InstRW<[A53WriteAccQ, A53ReadAcc2, A53ReadVLo, A53ReadVLo],
       (instregex "^[SU]ABALv(8i8_v8i16|4i16_v4i32|2i32_v2i64)$")>;
 def : InstRW<[A53WriteAccQ], (instregex "^R(ADD|SUB)HNv")>;
-def : InstRW<[A53WriteFSel], (instregex "^FCSEL[HSD]rrr$")>;
+def : InstRW<[A53WriteFSel, ReadDefault, ReadDefault, A53ReadI2FFlags,
+              A53ReadI2FFlags], (instregex "^FCSEL[HSD]rrr$")>;
 def : InstRW<[A53WriteFMov, A53ReadLate], (instregex "^FMOV[HSD]r$")>;
 // Bit select reads the tied destination early and the two data operands late.
 def : InstRW<[A53WriteIVecD_2, A53ReadEarly, A53ReadLate, A53ReadLate],
@@ -1408,7 +1445,13 @@ def : InstRW<[A53WriteVecQ_6, A53ReadLate, A53ReadEarly, A53ReadEarly],
 
 // FP compares and conditional compares (see WriteFCmp).
 def : InstRW<[WriteFCmp],
-      (instregex "^FCMPE?[HSD]rr$", "^FCCMPE?[HSD]rr$")>;
+      (instregex "^FCMPE?[HSD]rr$")>;
+// FCCMP reads an integer NZCV result later (A53ReadI2FFlags). Its implicit
+// NZCV use is the third use for the MachineScheduler and the fifth for
+// llvm-mca (which also counts the nzcv and cond operands).
+def : InstRW<[WriteFCmp, ReadDefault, ReadDefault, A53ReadI2FFlags,
+              A53ReadI2FFlags, A53ReadI2FFlags],
+      (instregex "^FCCMPE?[HSD]rr$")>;
 def : InstRW<[WriteFCmp], (instregex "^FCMPE?[HSD]ri$")>;
 
 }
