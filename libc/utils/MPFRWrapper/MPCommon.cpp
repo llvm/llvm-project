@@ -652,9 +652,9 @@ T mpfr_to_binary16(const mpfr_t value, mpfr_rnd_t mpfr_rounding) {
   if (mpfr_zero_p(value))
     return Bits::zero(sign).get_val();
 
-  // In MPFR, a non-zero finite value is (-1)^sign * m * 2^exp with 0.5 <= m < 1,
-  // so unbiased_exp = exp - 1 satisfies 2^unbiased_exp <= |value| <
-  // 2^(unbiased_exp + 1).
+  // In MPFR, a non-zero finite value is (-1)^sign * m * 2^exp with
+  // 0.5 <= m < 1, so unbiased_exp = exp - 1 satisfies
+  // 2^unbiased_exp <= |value| < 2^(unbiased_exp + 1).
   mpfr_exp_t unbiased_exp = mpfr_get_exp(value) - 1;
 
   auto overflow_result = [&]() -> T {
