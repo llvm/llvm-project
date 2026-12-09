@@ -1727,7 +1727,7 @@ Instruction *InstCombinerImpl::visitAdd(BinaryOperator &I) {
   const APInt *C1;
   // (A & 2^C1) + A => A & (2^C1 - 1) iff bit C1 in A is a sign bit
   if (match(&I, m_c_Add(m_And(m_Value(A), m_APInt(C1)), m_Deferred(A))) &&
-      C1->isPowerOf2() && (ComputeNumSignBits(A) > C1->countl_zero())) {
+      C1->isPowerOf2() && (computeNumSignBits(A) > C1->countl_zero())) {
     Constant *NewMask = ConstantInt::get(RHS->getType(), *C1 - 1);
     return BinaryOperator::CreateAnd(A, NewMask);
   }
@@ -1886,7 +1886,8 @@ Instruction *InstCombinerImpl::visitAdd(BinaryOperator &I) {
         Ext->hasOneUse()) {
       Value *Add = isa<ZExtInst>(Ext) ? InstCombiner::AddOne(C)
                                       : InstCombiner::SubOne(C);
-      return replaceInstUsesWith(I, Builder.CreateSelect(Cond, Add, A));
+      return replaceInstUsesWith(
+          I, Builder.CreateSelectWithUnknownProfile(Cond, Add, A, DEBUG_TYPE));
     }
   }
 
@@ -1986,6 +1987,17 @@ Instruction *InstCombinerImpl::visitAdd(BinaryOperator &I) {
           m_Deferred(B)))) {
     return replaceInstUsesWith(I,
         Builder.CreateIntrinsic(Intrinsic::umax, {I.getType()}, {A, B}));
+  }
+
+  // ctpop(A >> C) + ctpop(A & M) --> ctpop(A & (M | (-1 << C))) if M < (1 << C)
+  const APInt *C, *M;
+  if (match(&I, m_c_Add(m_OneUse(m_Ctpop(m_LShr(m_Value(A), m_APInt(C)))),
+                        m_OneUse(m_Ctpop(m_And(m_Deferred(A), m_APInt(M)))))) &&
+      C->ult(BitWidth) && M->getActiveBits() <= C->getZExtValue()) {
+    APInt High = APInt::getHighBitsSet(BitWidth, BitWidth - C->getZExtValue());
+    return replaceInstUsesWith(
+        I, Builder.CreateUnaryIntrinsic(Intrinsic::ctpop,
+                                        Builder.CreateAnd(A, *M | High)));
   }
 
   // ctpop(A) + ctpop(B) => ctpop(A | B) if A and B have no bits set in common.

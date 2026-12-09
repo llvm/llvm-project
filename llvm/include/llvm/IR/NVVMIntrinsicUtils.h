@@ -19,6 +19,7 @@
 
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/APInt.h"
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Intrinsics.h"
@@ -26,6 +27,8 @@
 #include "llvm/Support/raw_ostream.h"
 
 namespace llvm {
+enum class FPOp;
+
 namespace nvvm {
 
 // Reduction Ops supported with TMA Copy from Shared
@@ -221,9 +224,57 @@ enum class MBarrierLayout : uint8_t {
   V1 = 1,
 };
 
+enum class CompareAndSetOp : uint8_t {
+  First = 0,
+  UEQ = First,
+  UNE = 1,
+  UGT = 2,
+  UGE = 3,
+  ULT = 4,
+  ULE = 5,
+  SEQ = 6,
+  SNE = 7,
+  SGT = 8,
+  SGE = 9,
+  SLT = 10,
+  SLE = 11,
+  Last = SLE,
+};
+
+inline StringRef getCompareAndSetOpName(CompareAndSetOp Op) {
+  switch (Op) {
+  case CompareAndSetOp::UEQ:
+    return "ueq";
+  case CompareAndSetOp::UNE:
+    return "une";
+  case CompareAndSetOp::UGT:
+    return "ugt";
+  case CompareAndSetOp::UGE:
+    return "uge";
+  case CompareAndSetOp::ULT:
+    return "ult";
+  case CompareAndSetOp::ULE:
+    return "ule";
+  case CompareAndSetOp::SEQ:
+    return "seq";
+  case CompareAndSetOp::SNE:
+    return "sne";
+  case CompareAndSetOp::SGT:
+    return "sgt";
+  case CompareAndSetOp::SGE:
+    return "sge";
+  case CompareAndSetOp::SLT:
+    return "slt";
+  case CompareAndSetOp::SLE:
+    return "sle";
+  }
+  llvm_unreachable("invalid compare and set operator");
+}
 LLVM_ABI void printTcgen05MMAKind(raw_ostream &OS, const Constant *ImmArgVal);
 
 LLVM_ABI void printMBarrierLayout(raw_ostream &OS, const Constant *ImmArgVal);
+
+LLVM_ABI void printCompareAndSetOp(raw_ostream &OS, const Constant *ImmArgVal);
 
 LLVM_ABI void printEvictPolicyType(raw_ostream &OS, const Constant *ImmArgVal);
 
@@ -684,6 +735,12 @@ inline DenormalMode GetNVVMDenormMode(bool ShouldFTZ) {
     return DenormalMode::getPreserveSign();
   return DenormalMode::getIEEE();
 }
+
+/// Fold using the intrinsic's FTZ mode. Leave NaN results for f32 and smaller
+/// types unfolded so the target selects their NaN encoding.
+LLVM_ABI ConstantFP *
+tryFoldNVVMFPConst(Type *Ty, FPOp Op, ArrayRef<APFloat> Args, bool IsFTZ,
+                   RoundingMode RM = RoundingMode::NearestTiesToEven);
 
 inline APFloat::roundingMode GetRoundingModeFromImmArg(const Value *ImmArgVal) {
   return static_cast<APFloat::roundingMode>(

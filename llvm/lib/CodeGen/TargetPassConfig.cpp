@@ -1027,7 +1027,7 @@ void TargetPassConfig::addMachinePasses() {
   // Add a FSDiscriminator pass right before RA, so that we could get
   // more precise SampleFDO profile for RA.
   if (EnableFSDiscriminator) {
-    addPass(createMIRAddFSDiscriminatorsPass(
+    addPass(createMIRAddFSDiscriminatorsLegacyPass(
         sampleprof::FSDiscriminatorPass::Pass1));
     const std::string ProfileFile = getFSProfileFile(Opts, TM);
     if (!ProfileFile.empty() && !Opts.disable_ra_fsprofile_loader)
@@ -1126,7 +1126,7 @@ void TargetPassConfig::addMachinePasses() {
     addPass(llvm::createGCEmptyBasicBlocksLegacyPass());
 
   if (EnableFSDiscriminator)
-    addPass(createMIRAddFSDiscriminatorsPass(
+    addPass(createMIRAddFSDiscriminatorsLegacyPass(
         sampleprof::FSDiscriminatorPass::PassLast));
 
   const bool SplitFunctionsWithPGO =
@@ -1157,15 +1157,18 @@ void TargetPassConfig::addMachinePasses() {
     addPass(createStaticDataSplitterLegacyPass());
     addPass(createStaticDataAnnotatorLegacyPass());
   }
-  // We run the BasicBlockSections pass if we need BB sections, BB address map,
-  // or function splitting. With function splitting, functions which are
-  // eligible for basic-block-sections optimizations (`=all`, or `=list=` with
-  // function included in the list profile) get that optimization, and the other
+  // We run the BasicBlockSections pass if we need BB sections or function
+  // splitting. With function splitting, functions which are eligible for
+  // basic-block-sections optimizations (`=all`, or `=list=` with function
+  // included in the list profile) get that optimization, and the other
   // functions are split using their PGO/AutoFDO profile.
-  if (TM->getBBSectionsType() != llvm::BasicBlockSection::None ||
-      TM->Options.BBAddrMap || SplitFunctionsWithPGO) {
-    if (shouldEmitBBHash() || Opts.basic_block_section_match_infer)
-      addPass(llvm::createMachineBlockHashInfoPass());
+  const bool RunBBSections =
+      TM->getBBSectionsType() != llvm::BasicBlockSection::None ||
+      SplitFunctionsWithPGO;
+  if ((RunBBSections || TM->Options.BBAddrMap) &&
+      (shouldEmitBBHash() || Opts.basic_block_section_match_infer))
+    addPass(llvm::createMachineBlockHashInfoPass());
+  if (RunBBSections) {
     if (TM->getBBSectionsType() == llvm::BasicBlockSection::List) {
       addPass(llvm::createBasicBlockSectionsProfileReaderWrapperPass(
           TM->getBBSectionsFuncListBuf()));
@@ -1322,7 +1325,7 @@ void TargetPassConfig::addRegAssignAndRewriteOptimized() {
 
   // Regalloc scoring for ML-driven eviction - noop except when learning a new
   // eviction policy.
-  addPass(createRegAllocScoringPass());
+  addPass(createRegAllocScoringLegacyPass());
 }
 
 /// Return true if the default global register allocator is in use and
@@ -1435,7 +1438,7 @@ bool TargetPassConfig::addGCPasses() {
 /// Add standard basic block placement passes.
 void TargetPassConfig::addBlockPlacement() {
   if (EnableFSDiscriminator) {
-    addPass(createMIRAddFSDiscriminatorsPass(
+    addPass(createMIRAddFSDiscriminatorsLegacyPass(
         sampleprof::FSDiscriminatorPass::Pass2));
     const std::string ProfileFile = getFSProfileFile(Opts, TM);
     if (!ProfileFile.empty() && !Opts.disable_layout_fsprofile_loader)

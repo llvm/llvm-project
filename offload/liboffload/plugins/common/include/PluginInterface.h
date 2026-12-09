@@ -13,6 +13,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <deque>
 #include <limits>
 #include <list>
@@ -688,12 +689,45 @@ public:
   }
 };
 
-/// Description of an allocation: owning device, kind, base address and size.
+/// Description of an allocation recorded inside of an AllocationRegistryTy.
 struct PluginAllocInfoTy {
   GenericDeviceTy *Device;
   ol_alloc_type_t Kind;
+  /// The address the allocation was returned at. [Base, Base + Size) is the
+  /// range handed to the user.
   void *Base;
   size_t Size;
+};
+
+/// Registry of the live allocations of a plugin context, keyed by base
+/// address.
+class AllocationRegistryTy {
+public:
+  /// Add the allocation of \p Size bytes of \p Kind memory at \p Ptr,
+  /// requested on \p Device. Must be called once per allocation, pooled or
+  /// not.
+  void add(void *Ptr, size_t Size, ol_alloc_type_t Kind,
+           GenericDeviceTy *Device);
+
+  /// Remove the allocation at \p Ptr and return it. Fails with NOT_FOUND when
+  /// \p Ptr is not the base of a live allocation. Must be called prior to the
+  /// actual deallocation, before an allocation on another thread has a chance
+  /// to reuse \p Ptr.
+  llvm::Expected<PluginAllocInfoTy> remove(void *Ptr);
+
+  /// Look up the live allocation containing \p Ptr, which may point anywhere
+  /// inside it. Fails with NOT_FOUND when there is none.
+  llvm::Expected<PluginAllocInfoTy> find(const void *Ptr) const;
+
+private:
+  struct EntryTy {
+    size_t Size;
+    ol_alloc_type_t Kind;
+    GenericDeviceTy *Device;
+  };
+
+  std::map<void *, EntryTy, std::less<>> Allocs;
+  mutable std::mutex Mutex;
 };
 
 /// Memory manager that allocates through a plugin context, so that pooled
@@ -748,36 +782,21 @@ struct PluginContextTy {
   allocateImpl(GenericDeviceTy &Device, int64_t Size, ol_alloc_type_t Kind,
                size_t Alignment, GenericProfilerTy *ProfilerPtr = nullptr);
 
-  /// Free a pointer returned by allocate; resolves owner/kind via
-  /// getAllocInfo. Requires a non-empty device set, so this is only valid on
-  /// user-created contexts (not on the per-plugin default context, which
-  /// carries no devices).
+  /// Free an allocation made through allocate. \p Ptr must be the address the
+  /// allocation was returned at; returns NOT_FOUND when it is not that of a
+  /// live allocation of this context.
   llvm::Error deallocate(void *Ptr, GenericProfilerTy *ProfilerPtr = nullptr);
-
-  /// Free a pointer when the caller already knows the owning device and kind.
-  llvm::Error deallocate(GenericDeviceTy &Device, void *Ptr,
-                         ol_alloc_type_t Kind,
-                         GenericProfilerTy *ProfilerPtr = nullptr);
 
   /// Serve the deallocation requested through deallocate.
   virtual llvm::Error deallocateImpl(GenericDeviceTy &Device, void *Ptr,
                                      ol_alloc_type_t Kind,
                                      GenericProfilerTy *ProfilerPtr = nullptr);
 
-  /// Record that \p Ptr is a live allocation of \p Size bytes of \p Kind
-  /// memory on \p Device. Called once per allocation served through allocate,
-  /// pooled or not, so that an implementation's registry tracks what the user
-  /// asked for and not how it was served.
-  virtual void trackAllocation(GenericDeviceTy &Device, void *Ptr, int64_t Size,
-                               ol_alloc_type_t Kind) {}
-
-  /// Record that \p Ptr is no longer live. Called before the deallocation is
-  /// served, as serving it may hand \p Ptr back out to another thread.
-  virtual void untrackAllocation(void *Ptr) {}
-
-  /// Look up the allocation containing Ptr. Returns NOT_FOUND when Ptr is not
-  /// known to this context. Only valid on user-created contexts.
-  virtual llvm::Expected<PluginAllocInfoTy> getAllocInfo(const void *Ptr) = 0;
+  /// Look up the allocation containing \p Ptr, which may
+  /// point anywhere inside it. Returns NOT_FOUND when there is none.
+  llvm::Expected<PluginAllocInfoTy> getAllocInfo(const void *Ptr) const {
+    return AllocsRegistry.find(Ptr);
+  }
 
   /// Return the backend-native handle of this context, reinterpreted as a
   /// void pointer.
@@ -813,6 +832,9 @@ private:
       DeviceMemoryManagers;
   MemoryPoolTy HostMemoryManager;
   std::mutex MemoryManagersMutex;
+
+  /// The live allocations of this context.
+  AllocationRegistryTy AllocsRegistry;
 };
 
 /// Class implementing common functionalities of offload devices. Each plugin
@@ -993,6 +1015,58 @@ struct GenericDeviceTy : public DeviceAllocatorTy {
                    __tgt_async_info *AsyncInfo);
   virtual Error dataMemcpyImpl(void *DstPtr, const void *SrcPtr, int64_t Size,
                                AsyncInfoWrapperTy &AsyncInfoWrapper) = 0;
+
+  /// Copy a 2D/3D region between pitched layouts. Offsets and pitches are in
+  /// bytes for x; y counts rows and z counts slices.
+  struct Copy3DDescTy {
+    void *DstPtr;
+    const void *SrcPtr;
+    size_t DstOffset[3];
+    size_t SrcOffset[3];
+    size_t DstPitch;
+    size_t DstSlicePitch;
+    size_t SrcPitch;
+    size_t SrcSlicePitch;
+    size_t Extent[3];
+    bool DstIsHost;
+    bool SrcIsHost;
+
+    /// The slice pitch of a layout only matters if the copy spans or starts
+    /// past the first slice of that layout. Otherwise it is zero.
+    bool dstUsesSlices() const { return Extent[2] > 1 || DstOffset[2] > 0; }
+    bool srcUsesSlices() const { return Extent[2] > 1 || SrcOffset[2] > 0; }
+
+    /// Whether all offsets, extents and pitches fit in 32 bits.
+    bool fitsIn32Bits() const {
+      constexpr size_t Max = std::numeric_limits<uint32_t>::max();
+      for (size_t I = 0; I < 3; ++I)
+        if (DstOffset[I] > Max || SrcOffset[I] > Max || Extent[I] > Max)
+          return false;
+      if (DstPitch > Max || SrcPitch > Max)
+        return false;
+      return (!dstUsesSlices() || DstSlicePitch <= Max) &&
+             (!srcUsesSlices() || SrcSlicePitch <= Max);
+    }
+
+    /// Perform the copy on the CPU. Both pointers must be host accessible.
+    void copyHost() const {
+      auto *Dst = static_cast<char *>(DstPtr);
+      auto *Src = static_cast<const char *>(SrcPtr);
+      for (size_t Z = 0; Z < Extent[2]; ++Z)
+        for (size_t Y = 0; Y < Extent[1]; ++Y)
+          std::memcpy(Dst + (DstOffset[2] + Z) * DstSlicePitch +
+                          (DstOffset[1] + Y) * DstPitch + DstOffset[0],
+                      Src + (SrcOffset[2] + Z) * SrcSlicePitch +
+                          (SrcOffset[1] + Y) * SrcPitch + SrcOffset[0],
+                      Extent[0]);
+    }
+  };
+  Error dataMemcpy3D(const Copy3DDescTy &Copy, __tgt_async_info *AsyncInfo);
+  virtual Error dataMemcpy3DImpl(const Copy3DDescTy &Copy,
+                                 AsyncInfoWrapperTy &AsyncInfoWrapper) {
+    return Plugin::error(error::ErrorCode::UNSUPPORTED,
+                         "3D copies are not supported by this plugin");
+  }
 
   /// Exchange data between devices (device to device transfer). Calling this
   /// function is only valid if GenericPlugin::isDataExchangable() passing the

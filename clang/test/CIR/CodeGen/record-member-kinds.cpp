@@ -214,8 +214,6 @@ struct NamedClippedTail { NamedClippedTail(const NamedClippedTail &); int i; int
 
 struct DerivedClipped : Clipped { char c; };
 // CIR-DAG: !rec_DerivedClipped = !cir.struct<"DerivedClipped" {data !rec_Clipped2Ebase, data !s8i}>
-// LLVM-DAG: %struct.Clipped.base = type <{ i32, [3 x i8] }>
-// LLVM-DAG: %struct.DerivedClipped = type { %struct.Clipped.base, i8 }
 
 // Name every record so that its CIR type reaches the output.
 void useTypes(HoldsEmpty *, NuaEmpty *, NuaEmptyUnion *, NuaPolyUnion *,
@@ -262,7 +260,7 @@ int getDerivedC(DerivedClipped &d) { return d.c; }
 // CIR: cir.func{{.*}} @_Z11getDerivedCR14DerivedClipped(
 // CIR:   %{{.*}} = cir.get_member %{{.+}}[1] {name = "c"} : !cir.ptr<!rec_DerivedClipped> -> !cir.ptr<!s8i>
 // LLVM: define dso_local noundef i32 @_Z11getDerivedCR14DerivedClipped(ptr noundef nonnull align 4 dereferenceable(8) %{{.+}})
-// LLVM:   getelementptr inbounds nuw %struct.DerivedClipped, ptr %{{.+}}, i32 0, i32 1
+// LLVM:   getelementptr inbounds nuw i8, ptr %{{.+}}, i64 7
 
 // A [[no_unique_address]] field that holds ABI data is addressed the same
 // way as any other field with a CIR index: get_member, lowering to a
@@ -274,7 +272,7 @@ EmptyForLayoutOnly *getNuaHoldsAbiDataE(NuaHoldsAbiData &s) { return &s.e; }
 // CIR: cir.func{{.*}} @_Z19getNuaHoldsAbiDataE{{.*}}(
 // CIR:   %{{.*}} = cir.get_member %{{.+}}[1] {name = "e"} : !cir.ptr<!rec_NuaHoldsAbiData> -> !cir.ptr<!rec_EmptyForLayoutOnly>
 // LLVMCIR: define {{.*}} @_Z19getNuaHoldsAbiDataE{{.*}}(
-// LLVMCIR:   getelementptr inbounds nuw %struct.NuaHoldsAbiData, ptr %{{.+}}, i32 0, i32 1
+// LLVMCIR:   getelementptr inbounds nuw i8, ptr %{{.+}}, i64 4
 // OGCG: define {{.*}} @_Z19getNuaHoldsAbiDataE{{.*}}(
 // OGCG:   getelementptr inbounds i8, ptr %{{.+}}, i64 4
 
@@ -282,7 +280,7 @@ EmptyForLayoutOnly *getNuaHoldsAbiDataAlignedE(NuaHoldsAbiDataAligned &s) { retu
 // CIR: cir.func{{.*}} @_Z26getNuaHoldsAbiDataAlignedE{{.*}}(
 // CIR:   %{{.*}} = cir.get_member %{{.+}}[0] {name = "e"} : !cir.ptr<!rec_NuaHoldsAbiDataAligned> -> !cir.ptr<!rec_EmptyForLayoutOnly>
 // LLVMCIR: define {{.*}} @_Z26getNuaHoldsAbiDataAlignedE{{.*}}(
-// LLVMCIR:   getelementptr inbounds nuw %struct.NuaHoldsAbiDataAligned, ptr %{{.+}}, i32 0, i32 0
+// LLVMCIR:   getelementptr inbounds nuw i8, ptr %{{.+}}, i64 0
 // OGCG: define {{.*}} @_Z26getNuaHoldsAbiDataAlignedE{{.*}}(
 // OGCG:   load ptr, ptr
 
@@ -290,7 +288,7 @@ MultiInner *getNuaMultiInnerM(NuaMultiInner &s) { return &s.m; }
 // CIR: cir.func{{.*}} @_Z17getNuaMultiInnerM{{.*}}(
 // CIR:   %{{.*}} = cir.get_member %{{.+}}[1] {name = "m"} : !cir.ptr<!rec_NuaMultiInner> -> !cir.ptr<!rec_MultiInner>
 // LLVMCIR: define {{.*}} @_Z17getNuaMultiInnerM{{.*}}(
-// LLVMCIR:   getelementptr inbounds nuw %struct.NuaMultiInner, ptr %{{.+}}, i32 0, i32 1
+// LLVMCIR:   getelementptr inbounds nuw i8, ptr %{{.+}}, i64 4
 // OGCG: define {{.*}} @_Z17getNuaMultiInnerM{{.*}}(
 // OGCG:   getelementptr inbounds i8, ptr %{{.+}}, i64 4
 
@@ -298,7 +296,7 @@ MixedInner *getNuaMixedInnerM(NuaMixedInner &s) { return &s.m; }
 // CIR: cir.func{{.*}} @_Z17getNuaMixedInnerM{{.*}}(
 // CIR:   %{{.*}} = cir.get_member %{{.+}}[1] {name = "m"} : !cir.ptr<!rec_NuaMixedInner> -> !cir.ptr<!rec_MixedInner>
 // LLVMCIR: define {{.*}} @_Z17getNuaMixedInnerM{{.*}}(
-// LLVMCIR:   getelementptr inbounds nuw %struct.NuaMixedInner, ptr %{{.+}}, i32 0, i32 1
+// LLVMCIR:   getelementptr inbounds nuw i8, ptr %{{.+}}, i64 4
 // OGCG: define {{.*}} @_Z17getNuaMixedInnerM{{.*}}(
 // OGCG:   getelementptr inbounds i8, ptr %{{.+}}, i64 4
 
@@ -316,7 +314,7 @@ MultiInner *getTwoFieldsHolds(TwoFields &s) { return &s.holds; }
 // CIR: cir.func{{.*}} @_Z17getTwoFieldsHolds{{.*}}(
 // CIR:   %{{.*}} = cir.get_member %{{.+}}[1] {name = "holds"} : !cir.ptr<!rec_TwoFields> -> !cir.ptr<!rec_MultiInner>
 // LLVMCIR: define {{.*}} @_Z17getTwoFieldsHolds{{.*}}(
-// LLVMCIR:   getelementptr inbounds nuw %struct.TwoFields, ptr %{{.+}}, i32 0, i32 1
+// LLVMCIR:   getelementptr inbounds nuw i8, ptr %{{.+}}, i64 4
 // OGCG: define {{.*}} @_Z17getTwoFieldsHolds{{.*}}(
 // OGCG:   getelementptr inbounds i8, ptr %{{.+}}, i64 4
 
@@ -324,6 +322,6 @@ DeepInner *getDeepOuterD(DeepOuter &s) { return &s.d; }
 // CIR: cir.func{{.*}} @_Z13getDeepOuterD{{.*}}(
 // CIR:   %{{.*}} = cir.get_member %{{.+}}[1] {name = "d"} : !cir.ptr<!rec_DeepOuter> -> !cir.ptr<!rec_DeepInner>
 // LLVMCIR: define {{.*}} @_Z13getDeepOuterD{{.*}}(
-// LLVMCIR:   getelementptr inbounds nuw %struct.DeepOuter, ptr %{{.+}}, i32 0, i32 1
+// LLVMCIR:   getelementptr inbounds nuw i8, ptr %{{.+}}, i64 4
 // OGCG: define {{.*}} @_Z13getDeepOuterD{{.*}}(
 // OGCG:   getelementptr inbounds i8, ptr %{{.+}}, i64 4

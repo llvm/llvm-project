@@ -817,8 +817,8 @@ __allocate_shared_unbounded_array(const _Alloc& __a, size_t __n, _Arg&&... __arg
   using _AlignedStorage = __sp_aligned_storage<alignof(_ControlBlock)>;
   using _StorageAlloc   = __allocator_traits_rebind_t<_Alloc, _AlignedStorage>;
   __allocation_guard<_StorageAlloc> __guard(__a, _ControlBlock::__bytes_for(__n) / sizeof(_AlignedStorage));
-  _ControlBlock* __control_block = reinterpret_cast<_ControlBlock*>(std::addressof(*__guard.__get()));
-  std::__construct_at(__control_block, __a, __n, std::forward<_Arg>(__arg)...);
+  _ControlBlock* __control_block = ::new (static_cast<void*>(std::addressof(*__guard.__get())))
+      _ControlBlock(__a, __n, std::forward<_Arg>(__arg)...);
   __guard.__release_ptr();
   return shared_ptr<_Array>::__create_with_control_block(__control_block->__get_data(), __control_block);
 }

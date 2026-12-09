@@ -16,6 +16,7 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/FormatVariadic.h"
+#include "llvm/TableGen/CodeGenHelpers.h"
 #include "llvm/TableGen/Error.h"
 #include "llvm/TableGen/Record.h"
 
@@ -54,26 +55,18 @@ const char *const passHeader = R"(
 /// {0}: The def name of the pass record.
 /// {1}: The pass constructor call.
 const char *const passRegistrationCode = R"(
-//===----------------------------------------------------------------------===//
-// {0} Registration
-//===----------------------------------------------------------------------===//
-#ifdef {1}
-
 inline void register{0}() {{
   ::mlir::registerPass([]() -> std::unique_ptr<::mlir::Pass> {{
-    return {2};
+    return {1};
   });
 }
 
 // Old registration code, kept for temporary backwards compatibility.
 inline void register{0}Pass() {{
   ::mlir::registerPass([]() -> std::unique_ptr<::mlir::Pass> {{
-    return {2};
+    return {1};
   });
 }
-
-#undef {1}
-#endif // {1}
 )";
 
 /// The code snippet used to generate a function to register all passes in a
@@ -124,12 +117,13 @@ static std::string getPassRegistrationVarName(const Pass &pass) {
   return "GEN_PASS_REGISTRATION_" + pass.getDef()->getName().upper();
 }
 
+static std::string getPassDefVarName(const Pass &pass) {
+  return "GEN_PASS_DEF_" + pass.getDef()->getName().upper();
+}
+
 /// Emit the code to be included in the public header of the pass.
 static void emitPassDecls(const Pass &pass, raw_ostream &os) {
   StringRef passName = pass.getDef()->getName();
-  std::string enableVarName = getPassDeclVarName(pass);
-
-  os << "#ifdef " << enableVarName << "\n";
   emitPassOptionsStruct(pass, os);
 
   if (StringRef constructor = pass.getConstructor(); constructor.empty()) {
@@ -142,9 +136,6 @@ static void emitPassDecls(const Pass &pass, raw_ostream &os) {
                     "{0}Options options);\n",
                     passName);
   }
-
-  os << "#undef " << enableVarName << "\n";
-  os << "#endif // " << enableVarName << "\n";
 }
 
 /// Emit the code for registering each of the given passes with the global
@@ -157,27 +148,38 @@ static void emitRegistrations(llvm::ArrayRef<Pass> passes, raw_ostream &os) {
   os << "#endif // GEN_PASS_REGISTRATION\n";
 
   for (const Pass &pass : passes) {
-    std::string passName = pass.getDef()->getName().str();
-    std::string passEnableVarName = getPassRegistrationVarName(pass);
+    StringRef passName = pass.getDef()->getName();
 
     std::string constructorCall;
     if (StringRef constructor = pass.getConstructor(); !constructor.empty())
       constructorCall = constructor.str();
     else
       constructorCall = formatv("create{0}()", passName).str();
-    os << formatv(passRegistrationCode, passName, passEnableVarName,
-                  constructorCall);
+
+    os << formatv(passHeader, (passName + " Registration").str());
+    llvm::IfDefEmitter ifdefEmitter(os, getPassRegistrationVarName(pass));
+    llvm::NamespaceEmitter nsEmitter(os, pass.getCppNamespace());
+    os << formatv(passRegistrationCode, passName, constructorCall);
   }
 
-  os << "#ifdef GEN_PASS_REGISTRATION\n";
+  // The group registration is placed in the innermost namespace enclosing the
+  // namespaces of all passes, or in the scope of the include site if there is
+  // none. It calls the registration of passes in other namespaces through
+  // their qualified name.
+  StringRef groupNamespace = getPassGroupCppNamespace(passes);
+  llvm::IfDefEmitter ifdefEmitter(os, "GEN_PASS_REGISTRATION");
+  llvm::NamespaceEmitter nsEmitter(os, groupNamespace);
   os << formatv(passGroupRegistrationCode, groupName);
 
-  for (const Pass &pass : passes)
-    os << "  register" << pass.getDef()->getName() << "();\n";
+  for (const Pass &pass : passes) {
+    os << "  ";
+    if (StringRef cppNamespace = pass.getCppNamespace();
+        cppNamespace != groupNamespace)
+      os << "::" << cppNamespace << "::";
+    os << "register" << pass.getDef()->getName() << "();\n";
+  }
 
   os << "}\n";
-  os << "#undef GEN_PASS_REGISTRATION\n";
-  os << "#endif // GEN_PASS_REGISTRATION\n";
 }
 
 //===----------------------------------------------------------------------===//
@@ -310,11 +312,8 @@ static void emitPassStatisticDecls(const Pass &pass, raw_ostream &os) {
 /// Emit the code to be used in the implementation of the pass.
 static void emitPassDefs(const Pass &pass, raw_ostream &os) {
   StringRef passName = pass.getDef()->getName();
-  std::string enableVarName = "GEN_PASS_DEF_" + passName.upper();
   bool emitDefaultConstructors = pass.getConstructor().empty();
   bool emitDefaultConstructorWithOptions = !pass.getOptions().empty();
-
-  os << "#ifdef " << enableVarName << "\n";
 
   if (emitDefaultConstructors) {
     os << formatv(friendDefaultConstructorDeclTemplate, passName);
@@ -374,16 +373,19 @@ static void emitPassDefs(const Pass &pass, raw_ostream &os) {
     if (emitDefaultConstructorWithOptions)
       os << formatv(defaultConstructorWithOptionsDefTemplate, passName);
   }
-
-  os << "#undef " << enableVarName << "\n";
-  os << "#endif // " << enableVarName << "\n";
 }
 
 static void emitPass(const Pass &pass, raw_ostream &os) {
   StringRef passName = pass.getDef()->getName();
   os << formatv(passHeader, passName);
 
-  emitPassDecls(pass, os);
+  {
+    llvm::IfDefEmitter ifdefEmitter(os, getPassDeclVarName(pass));
+    llvm::NamespaceEmitter nsEmitter(os, pass.getCppNamespace());
+    emitPassDecls(pass, os);
+  }
+  llvm::IfDefEmitter ifdefEmitter(os, getPassDefVarName(pass));
+  llvm::NamespaceEmitter nsEmitter(os, pass.getCppNamespace());
   emitPassDefs(pass, os);
 }
 

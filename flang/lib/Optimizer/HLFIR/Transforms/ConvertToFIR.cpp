@@ -261,7 +261,7 @@ public:
     mlir::Value inputVariable = copyInOp.getVar();
     mlir::Type resultAddrType = copyInOp.getCopiedIn().getType();
     mlir::Value isContiguous =
-        fir::runtime::genIsContiguous(builder, loc, inputVariable);
+        fir::IsContiguousBoxOp::create(builder, loc, inputVariable);
     mlir::Value wasCopied = builder.genNot(loc, isContiguous);
     const bool isAssumedRank =
         mlir::cast<fir::BaseBoxType>(resultAddrType).isAssumedRank();

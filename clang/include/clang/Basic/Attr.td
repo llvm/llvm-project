@@ -478,7 +478,7 @@ class TargetArch<list<string> arches> : TargetSpec {
 }
 def TargetARM : TargetArch<["arm", "thumb", "armeb", "thumbeb"]>;
 def TargetAArch64 : TargetArch<["aarch64", "aarch64_be", "aarch64_32"]>;
-def TargetAMDGPU : TargetArch<["amdgpu", "r600"]>;
+def TargetAMDGPU : TargetArch<["amdgpu"]>;
 def TargetAnyArm : TargetArch<!listconcat(TargetARM.Arches, TargetAArch64.Arches)>;
 def TargetAVR : TargetArch<["avr"]>;
 def TargetBPF : TargetArch<["bpfel", "bpfeb"]>;
@@ -2217,6 +2217,14 @@ def TrivialABI : InheritableAttr {
   let SimpleHandler = 1;
 }
 
+def StructuralType : InheritableAttr {
+  let Spellings = [GCC<"structural_type", /*allowInC=*/0>];
+  let Subjects = SubjectList<[CXXRecord]>;
+  let Documentation = [StructuralTypeDocs];
+  let LangOpts = [CPlusPlus];
+  let SimpleHandler = 1;
+}
+
 def MaxFieldAlignment : InheritableAttr {
   // This attribute has no spellings as it is only ever created implicitly.
   let Spellings = [];
@@ -2482,6 +2490,8 @@ def RISCVInterrupt : InheritableAttr, TargetSpecificAttr<TargetRISCV> {
                                      "supervisor",
                                      "machine",
                                      "rnmi",
+                                     "preemptible",
+                                     "push-pop",
                                      "qci-nest",
                                      "qci-nonest",
                                      "SiFive-CLIC-preemptible",
@@ -2491,6 +2501,8 @@ def RISCVInterrupt : InheritableAttr, TargetSpecificAttr<TargetRISCV> {
                                      "supervisor",
                                      "machine",
                                      "rnmi",
+                                     "preemptible",
+                                     "pushpop",
                                      "qcinest",
                                      "qcinonest",
                                      "SiFiveCLICPreemptible",
@@ -3989,6 +4001,15 @@ def MatrixType : TypeAttr {
   let Documentation = [Undocumented];
   let ASTNode = 0;
   let PragmaAttributeSupport = 0;
+}
+
+def CoopMatrixType : TypeAttr {
+  let Spellings = [Clang<"coop_mat">];
+  let Subjects = SubjectList<[TypedefName, Var, ParmVar, Field]>;
+  let Args = [UnsignedArgument<"CoopMatScope">, UnsignedArgument<"NumRows">,
+              UnsignedArgument<"NumColumns">, UnsignedArgument<"CoopMatUse">];
+  let Documentation = [CoopMatrixTypeDocs];
+  let LangOpts = [OpenCL];
 }
 
 def Visibility : InheritableAttr {
