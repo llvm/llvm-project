@@ -28,13 +28,13 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
 }
 
 // LLVM-LABEL: define ptr @plain(
-// LLVM:         getelementptr i32, ptr %{{.*}}, i64 %{{.*}}
+// LLVM:         getelementptr [4 x i8], ptr %{{.*}}, i64 %{{.*}}
 
 // LLVM-LABEL: define ptr @inbounds(
-// LLVM:         getelementptr inbounds i32, ptr %{{.*}}, i64 %{{.*}}
+// LLVM:         getelementptr inbounds [4 x i8], ptr %{{.*}}, i64 %{{.*}}
 
 // LLVM-LABEL: define ptr @nuw(
-// LLVM:         getelementptr nuw i32, ptr %{{.*}}, i64 %{{.*}}
+// LLVM:         getelementptr nuw [4 x i8], ptr %{{.*}}, i64 %{{.*}}
 
 // LLVM-LABEL: define ptr @inbounds_nuw(
-// LLVM:         getelementptr inbounds nuw i32, ptr %{{.*}}, i64 %{{.*}}
+// LLVM:         getelementptr inbounds nuw [4 x i8], ptr %{{.*}}, i64 %{{.*}}

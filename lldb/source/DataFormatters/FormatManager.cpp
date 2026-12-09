@@ -9,15 +9,20 @@
 #include "lldb/DataFormatters/FormatManager.h"
 
 #include "lldb/Core/Debugger.h"
+#include "lldb/Core/PluginManager.h"
 #include "lldb/DataFormatters/FormattersHelpers.h"
 #include "lldb/DataFormatters/LanguageCategory.h"
 #include "lldb/Interpreter/ScriptInterpreter.h"
 #include "lldb/Target/ExecutionContext.h"
 #include "lldb/Target/Language.h"
 #include "lldb/Utility/LLDBLog.h"
+#include "lldb/Utility/Locked.h"
 #include "lldb/Utility/Log.h"
 #include "lldb/ValueObject/ValueObject.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
+
+#include <mutex>
 
 using namespace lldb;
 using namespace lldb_private;
@@ -575,8 +580,25 @@ FormatManager::GetTypeForCache(ValueObject &valobj,
   return llvm::StringRef();
 }
 
-std::vector<lldb::LanguageType>
-FormatManager::GetCandidateLanguages(lldb::LanguageType lang_type) {
+namespace {
+/// A cache from language to candidate languages.
+struct CandidateLanguagesCache {
+  /// The value for GetLanguagePluginsGeneration in which this cache was
+  /// created.
+  uint64_t generation = 0;
+  /// The cached candidate language list for each language.
+  llvm::DenseMap<lldb::LanguageType, std::vector<lldb::LanguageType>> entries;
+};
+} // namespace
+
+static Guarded<CandidateLanguagesCache, std::mutex> &
+GetCandidateLanguagesCache() {
+  static Guarded<CandidateLanguagesCache, std::mutex> g_cache;
+  return g_cache;
+}
+
+static std::vector<lldb::LanguageType>
+ComputeCandidateLanguages(lldb::LanguageType lang_type) {
   std::vector<lldb::LanguageType> candidates;
   Language::ForEach([&](Language *language) {
     for (lldb::LanguageType candidate :
@@ -585,6 +607,36 @@ FormatManager::GetCandidateLanguages(lldb::LanguageType lang_type) {
         candidates.push_back(candidate);
     return IterationAction::Continue;
   });
+  return candidates;
+}
+
+std::vector<lldb::LanguageType>
+FormatManager::GetCandidateLanguages(lldb::LanguageType lang_type) {
+  // Read before computing so a concurrent plugin change discards our result.
+  const uint64_t generation = PluginManager::GetLanguagePluginsGeneration();
+  {
+    LockedPtr<CandidateLanguagesCache, std::mutex> cache =
+        GetCandidateLanguagesCache().Lock();
+
+    // Clear the cache if the language plugins changed, as that can change
+    // the candidate languages.
+    if (cache->generation != generation) {
+      cache->entries.clear();
+      cache->generation = generation;
+    }
+
+    auto it = cache->entries.find(lang_type);
+    if (it != cache->entries.end())
+      return it->second;
+  }
+
+  std::vector<lldb::LanguageType> candidates =
+      ComputeCandidateLanguages(lang_type);
+
+  LockedPtr<CandidateLanguagesCache, std::mutex> cache =
+      GetCandidateLanguagesCache().Lock();
+  if (cache->generation == generation)
+    cache->entries.try_emplace(lang_type, candidates);
   return candidates;
 }
 
