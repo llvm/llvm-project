@@ -1,11 +1,11 @@
-; RUN: llc -mtriple=amdgpu9.00 -global-isel=0 -disable-separate-const-offset-from-gep=1 -verify-machineinstrs < %s | FileCheck %s
-; RUN: llc -mtriple=amdgpu9.00 -global-isel=1 -global-isel-abort=1 -disable-separate-const-offset-from-gep=1 -verify-machineinstrs < %s | FileCheck %s
-; RUN: llc -mtriple=amdgpu10.30 -global-isel=0 -disable-separate-const-offset-from-gep=1 -verify-machineinstrs < %s | FileCheck %s
-; RUN: llc -mtriple=amdgpu10.30 -global-isel=1 -global-isel-abort=1 -disable-separate-const-offset-from-gep=1 -verify-machineinstrs < %s | FileCheck %s
-; RUN: llc -mtriple=amdgpu11.00 -global-isel=0 -disable-separate-const-offset-from-gep=1 -verify-machineinstrs < %s | FileCheck %s
-; RUN: llc -mtriple=amdgpu11.00 -global-isel=1 -global-isel-abort=1 -disable-separate-const-offset-from-gep=1 -verify-machineinstrs < %s | FileCheck %s
-; RUN: llc -mtriple=amdgpu12.00 -global-isel=0 -disable-separate-const-offset-from-gep=1 -verify-machineinstrs < %s | FileCheck %s
-; RUN: llc -mtriple=amdgpu12.00 -global-isel=1 -global-isel-abort=1 -disable-separate-const-offset-from-gep=1 -verify-machineinstrs < %s | FileCheck %s
+; RUN: llc -mtriple=amdgpu9.00 -global-isel=0 -disable-separate-const-offset-from-gep=1 -verify-machineinstrs < %s | FileCheck %s --check-prefixes=CHECK,WIDE
+; RUN: llc -mtriple=amdgpu9.00 -global-isel=1 -global-isel-abort=1 -disable-separate-const-offset-from-gep=1 -verify-machineinstrs < %s | FileCheck %s --check-prefixes=CHECK,WIDE
+; RUN: llc -mtriple=amdgpu10.30 -global-isel=0 -disable-separate-const-offset-from-gep=1 -verify-machineinstrs < %s | FileCheck %s --check-prefixes=CHECK,WIDE
+; RUN: llc -mtriple=amdgpu10.30 -global-isel=1 -global-isel-abort=1 -disable-separate-const-offset-from-gep=1 -verify-machineinstrs < %s | FileCheck %s --check-prefixes=CHECK,WIDE
+; RUN: llc -mtriple=amdgpu11.00 -global-isel=0 -disable-separate-const-offset-from-gep=1 -verify-machineinstrs < %s | FileCheck %s --check-prefixes=CHECK,WIDE
+; RUN: llc -mtriple=amdgpu11.00 -global-isel=1 -global-isel-abort=1 -disable-separate-const-offset-from-gep=1 -verify-machineinstrs < %s | FileCheck %s --check-prefixes=CHECK,WIDE
+; RUN: llc -mtriple=amdgpu12.00 -global-isel=0 -disable-separate-const-offset-from-gep=1 -verify-machineinstrs < %s | FileCheck %s --check-prefixes=CHECK,WIDE
+; RUN: llc -mtriple=amdgpu12.00 -global-isel=1 -global-isel-abort=1 -disable-separate-const-offset-from-gep=1 -verify-machineinstrs < %s | FileCheck %s --check-prefixes=CHECK,NATIVE
 
 ; Model the f16 CTS case from #216269. The complete address can be dword
 ; aligned even with a 22-byte stride and a 2-byte component displacement
@@ -15,7 +15,8 @@
 ;
 ; CHECK-LABEL: widen_f16_load_with_unaligned_imm_offset:
 ; CHECK: s_add{{.*}}
-; CHECK: s_load_{{dword|b32}} s{{[0-9]+}}, s[{{[0-9]+:[0-9]+}}], 0x0{{$}}
+; WIDE: s_load_{{dword|b32}} s{{[0-9]+}}, s[{{[0-9]+:[0-9]+}}], 0x0{{$}}
+; NATIVE: s_load_u16 s{{[0-9]+}}, s[{{[0-9]+:[0-9]+}}], 0x2{{$}}
 ; CHECK: global_store_{{short|b16}}
 define amdgpu_kernel void @widen_f16_load_with_unaligned_imm_offset(
     ptr addrspace(1) inreg %out, ptr addrspace(4) inreg %base,
