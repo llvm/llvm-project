@@ -206,6 +206,7 @@ def HasC : Predicate<"Subtarget->hasC()"> { let RecomputePerFunction = 1; }
 // CHECK-LABEL: // PatFrag predicates.
 // CHECK-NEXT:  enum {
 // CHECK-NEXT:    GICXXPred_I64_Predicate_FPNoSaturation = GICXXPred_Invalid + 1,
+// CHECK-NEXT:    GICXXPred_I64_Predicate_FPSaturation,
 // CHECK-NEXT:    GICXXPred_I64_Predicate_Float8E4M3FN,
 // CHECK-NEXT:    GICXXPred_I64_Predicate_Float8E5M2,
 // CHECK-NEXT:    GICXXPred_I64_Predicate_NearestTiesToEven,
@@ -217,6 +218,9 @@ def HasC : Predicate<"Subtarget->hasC()"> { let RecomputePerFunction = 1; }
 // CHECK-NEXT:   switch (PredicateID) {
 // CHECK-NEXT:   case GICXXPred_I64_Predicate_FPNoSaturation: {
 // CHECK-NEXT:     return Imm == 0;
+// CHECK-NEXT:   }
+// CHECK-NEXT:   case GICXXPred_I64_Predicate_FPSaturation: {
+// CHECK-NEXT:     return Imm != 0;
 // CHECK-NEXT:   }
 // CHECK-NEXT:   case GICXXPred_I64_Predicate_Float8E4M3FN: {
 // CHECK-NEXT:     return Imm == APFloatBase::S_Float8E4M3FN;
