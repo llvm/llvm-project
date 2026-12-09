@@ -2844,21 +2844,30 @@ Shorten long Itanium C++ mangled symbol names on ELF targets by replacing
 template arguments, function parameter/return types, method qualifiers, and ABI
 tags with a `.h.<uint64>` suffix derived from the 64-bit BLAKE3 hash of the full
 mangled name whenever the hashed form is strictly shorter than the original
-mangled name. Because `.h.<digits>` conforms to the standard grammar
-after a valid scope-only `_Z` encoding, existing C++ demanglers and symbolizers
-should be able to demangle these without any issue.
+mangled name. Because `.h.<digits>` conforms to the standard clone-suffix
+grammar after a valid scope-only `_Z` encoding, `llvm-cxxfilt`,
+`llvm::itaniumDemangle`, `libc++abi`, and LLDB demangle all hashed symbols
+without modification. GNU `libiberty` (`c++filt`, GDB, `nm -C`, `objdump -C`)
+demangles functions and special names (such as thunks, guard variables, and TLS
+init/wrapper functions), while variable/data symbols with `.h.<uint64>` suffixes
+are returned verbatim.
 
 Declarations in top-level standard/runtime namespaces (`std`, `__gnu_cxx`,
-`__gnu_debug`, `__cxxabiv1`), global allocation/deallocation operators,
-typeinfo name strings (`_ZTS`), CUDA/HIP/OpenCL device symbols and kernel entry
-points, and non-ELF targets keep standard unhashed Itanium manglings.
+`__gnu_debug`, `__cxxabiv1`), global allocation/deallocation operators, vtables
+(`_ZTV`), typeinfo structures (`_ZTI`), and typeinfo name strings (`_ZTS`) (kept
+unhashed for LTO whole-program devirtualization and UBSan `vptr` ignorelist
+compatibility), offloading/GPU device symbols and kernel entry points
+(CUDA/HIP, OpenCL, SYCL, and OpenMP target, including HIP `__managed__`
+variables), and non-ELF targets keep standard unhashed Itanium manglings.
 Sanitizer ignorelists (`-fsanitize-ignorelist`), XRay attribute lists
 (`-fxray-attr-list`), and profile lists (`-fprofile-list`) match both the
-hashed symbol name and the canonical unhashed mangled name.
+hashed symbol name and the canonical unhashed mangled name; LLVM IR-level
+passes such as `SanitizerCoverage` observe the emitted hashed symbol names.
 
 Note that `-fhash-mangled-names` changes emitted C++ symbol names; translation
-units that share hashed C++ symbols across object or library boundaries must be
-compiled consistently with the same setting. Off by default.
+units, precompiled headers, and C++20 named modules that share hashed C++
+symbols across object or library boundaries must be compiled consistently with
+the same setting. Off by default.
 :::
 
 :::{option} -f[no-]keep-inline-functions

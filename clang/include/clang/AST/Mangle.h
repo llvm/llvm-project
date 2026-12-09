@@ -19,6 +19,7 @@
 #include "clang/Basic/ABI.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/Support/Casting.h"
+#include "llvm/Support/SaveAndRestore.h"
 #include <optional>
 
 namespace llvm {
@@ -80,9 +81,15 @@ public:
 
   bool isHashMangledNamesSuppressed() const { return SuppressHashMangledNames; }
 
-  void setSuppressHashMangledNames(bool Suppress) {
-    SuppressHashMangledNames = Suppress;
-  }
+  /// RAII helper to temporarily suppress `-fhash-mangled-names` so callers can
+  /// query canonical unhashed Itanium manglings safely.
+  class SuppressHashMangledNamesRAII {
+    llvm::SaveAndRestore<bool> Guard;
+
+  public:
+    explicit SuppressHashMangledNamesRAII(MangleContext &MC)
+        : Guard(MC.SuppressHashMangledNames, true) {}
+  };
 
   explicit MangleContext(ASTContext &Context, DiagnosticsEngine &Diags,
                          ManglerKind Kind, bool IsAux = false)

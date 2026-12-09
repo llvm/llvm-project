@@ -5155,7 +5155,7 @@ defm hash_mangled_names : BoolFOption<"hash-mangled-names",
           "Shorten C++ mangled names by hashing template and function parameters (ELF Only)">,
   NegFlag<SetFalse>>,
   DocBrief<[{When enabled on ELF targets, shorten long Itanium C++ mangled names by
-emitting a scope-only mangling followed by a ``.h.<uint64>`` suffix computed from the
+emitting a scope-only mangling followed by a `.h.<uint64>` suffix computed from the
 64-bit BLAKE3 hash of the full mangled name whenever that representation is strictly
 shorter. Off by default.}]>;
 defm unique_section_names : BoolFOption<"unique-section-names",

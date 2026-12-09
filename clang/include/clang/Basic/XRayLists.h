@@ -45,7 +45,9 @@ public:
     ALWAYS_ARG1,
   };
 
-  ImbueAttribute shouldImbueFunction(StringRef FunctionName) const;
+  ImbueAttribute
+  shouldImbueFunction(StringRef FunctionName,
+                      StringRef AltFunctionName = StringRef()) const;
 
   ImbueAttribute
   shouldImbueFunctionsInFile(StringRef Filename,

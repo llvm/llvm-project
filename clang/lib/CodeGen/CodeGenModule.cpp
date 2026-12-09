@@ -2790,10 +2790,8 @@ StringRef CodeGenModule::getUnhashedMangledName(StringRef Name) const {
     return StringRef();
   auto &MutableThis = *const_cast<CodeGenModule *>(this);
   MangleContext &MC = MutableThis.getCXXABI().getMangleContext();
-  bool PrevSuppress = MC.isHashMangledNamesSuppressed();
-  MC.setSuppressHashMangledNames(true);
+  MangleContext::SuppressHashMangledNamesRAII SuppressGuard(MC);
   std::string Unhashed = getMangledNameImpl(MutableThis, GD, ND);
-  MC.setSuppressHashMangledNames(PrevSuppress);
   auto [Inserted, _] = UnhashedManglings.try_emplace(Name, std::move(Unhashed));
   return Inserted->second;
 }
@@ -4556,13 +4554,9 @@ bool CodeGenModule::imbueXRayAttrs(llvm::Function *Fn, SourceLocation Loc,
   auto Attr = ImbueAttr::NONE;
   if (Loc.isValid())
     Attr = XRayFilter.shouldImbueLocation(Loc, Category);
-  if (Attr == ImbueAttr::NONE) {
-    StringRef Unhashed = getUnhashedMangledName(Fn->getName());
-    if (!Unhashed.empty())
-      Attr = XRayFilter.shouldImbueFunction(Unhashed);
-    if (Attr == ImbueAttr::NONE)
-      Attr = XRayFilter.shouldImbueFunction(Fn->getName());
-  }
+  if (Attr == ImbueAttr::NONE)
+    Attr = XRayFilter.shouldImbueFunction(
+        Fn->getName(), getUnhashedMangledName(Fn->getName()));
   switch (Attr) {
   case ImbueAttr::NONE:
     return false;
@@ -4588,13 +4582,10 @@ CodeGenModule::isFunctionBlockedByProfileList(llvm::Function *Fn,
   if (ProfileList.isEmpty())
     return ProfileList::Allow;
   llvm::driver::ProfileInstrKind Kind = getCodeGenOpts().getProfileInstr();
-  // First, check the function name (preferring the unhashed canonical mangled
-  // name under -fhash-mangled-names so allow/forbid precedence matches).
-  StringRef Unhashed = getUnhashedMangledName(Fn->getName());
-  if (!Unhashed.empty())
-    if (auto V = ProfileList.isFunctionExcluded(Unhashed, Kind))
-      return *V;
-  if (auto V = ProfileList.isFunctionExcluded(Fn->getName(), Kind))
+  // First, check the function name (also matching unhashed canonical mangled
+  // names under -fhash-mangled-names).
+  if (auto V = ProfileList.isFunctionExcluded(
+          Fn->getName(), Kind, getUnhashedMangledName(Fn->getName())))
     return *V;
   // Next, check the source location.
   if (Loc.isValid())

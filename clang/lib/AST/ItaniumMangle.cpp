@@ -7504,36 +7504,26 @@ static bool isInStdOrRuntimeNamespace(ItaniumMangleContextImpl &Ctx,
   return false;
 }
 
-static const NamedDecl *getRTTIDecl(QualType Ty) {
-  while (!Ty.isNull()) {
-    if (const auto *Tag = Ty->getAsTagDecl())
-      return Tag;
-    QualType Pointee = Ty->getPointeeType();
-    if (!Pointee.isNull()) {
-      Ty = Pointee;
-      continue;
-    }
-    if (const auto *AT = Ty->getAsArrayTypeUnsafe()) {
-      Ty = AT->getElementType();
-      continue;
-    }
-    break;
-  }
-  return nullptr;
-}
-
 /// CUDA/HIP `__global__` and OpenCL/device `__attribute__((device_kernel))`
-/// entry points (and device variables / nested local entities) must keep
-/// standard Itanium manglings so host launch stubs match device toolchains
-/// such as `nvcc` that do not pass `-fhash-mangled-names`.
-static bool isDeviceKernelOrVarDecl(const NamedDecl *D) {
+/// entry points (and device/constant/managed/surface/texture variables, OpenMP
+/// `declare target` variables, or nested local entities) must keep standard
+/// Itanium manglings so host launch stubs and offload registrations match
+/// device compilations and external device toolchains such as `nvcc`.
+static bool isDeviceKernelOrVarDecl(const LangOptions &LangOpts,
+                                    const NamedDecl *D) {
   if (!D)
     return false;
   if (D->hasAttr<CUDAGlobalAttr>() || D->hasAttr<DeviceKernelAttr>())
     return true;
-  if (isa<VarDecl>(D) &&
-      (D->hasAttr<CUDADeviceAttr>() || D->hasAttr<CUDAConstantAttr>()))
-    return true;
+  if (const auto *VD = dyn_cast<VarDecl>(D)) {
+    if (VD->hasAttr<CUDADeviceAttr>() || VD->hasAttr<CUDAConstantAttr>() ||
+        VD->hasAttr<HIPManagedAttr>() ||
+        VD->getType()->isCUDADeviceBuiltinSurfaceType() ||
+        VD->getType()->isCUDADeviceBuiltinTextureType() ||
+        (LangOpts.OpenMP &&
+         OMPDeclareTargetDeclAttr::isDeclareTargetDeclaration(VD)))
+      return true;
+  }
   for (const DeclContext *DC = D->getDeclContext();
        DC && !DC->isTranslationUnit(); DC = DC->getParent()) {
     if (const auto *FD = dyn_cast<FunctionDecl>(DC)) {
@@ -7569,14 +7559,16 @@ static bool isGlobalAllocationFunction(ItaniumMangleContextImpl &Ctx,
 static bool shouldTryHashMangle(ItaniumMangleContextImpl &Ctx,
                                 const NamedDecl *D, bool AllowHash = true) {
   // Non-ELF object formats (e.g. NVPTX PTX where '.' is a syntax error in
-  // ptxas, Mach-O, COFF, WASM, SPIR-V) and CUDA/HIP device or auxiliary device
-  // manglings must keep standard dot-free Itanium manglings.
+  // ptxas, Mach-O, COFF, WASM, SPIR-V) and offloading/GPU device or auxiliary
+  // device manglings (CUDA/HIP, OpenCL, OpenMP target, SYCL) must keep
+  // standard dot-free Itanium manglings.
+  const LangOptions &LangOpts = Ctx.getASTContext().getLangOpts();
   return AllowHash && !Ctx.InHashMangle &&
-         !Ctx.isHashMangledNamesSuppressed() &&
-         Ctx.getASTContext().getLangOpts().HashMangledNames && !Ctx.isAux() &&
-         !Ctx.getASTContext().getLangOpts().CUDAIsDevice &&
+         !Ctx.isHashMangledNamesSuppressed() && LangOpts.HashMangledNames &&
+         !Ctx.isAux() && !LangOpts.isTargetDevice() && !LangOpts.OpenCL &&
          Ctx.getASTContext().getTargetInfo().getTriple().isOSBinFormatELF() &&
-         !isDeviceKernelOrVarDecl(D) && !isInStdOrRuntimeNamespace(Ctx, D);
+         !isDeviceKernelOrVarDecl(LangOpts, D) &&
+         !isInStdOrRuntimeNamespace(Ctx, D);
 }
 
 template <typename Fn>
@@ -7595,9 +7587,11 @@ static void mangleWithOptionalHash(ItaniumMangleContextImpl &Ctx,
   // '<short>.h.<uint64>' can be strictly shorter. Minimum suffix '.h.<digit>'
   // is 4 chars and minimum '_Z' short name is 3 chars, so FullName must be at
   // least 8 chars to possibly shrink. Emitting a standard '.<alpha>+.<digit>+'
-  // clone suffix after a complete Itanium mangled prefix allows existing
-  // Itanium demanglers (such as llvm::itaniumDemangle, libc++abi, libiberty,
-  // and LLDB) to demangle hashed symbols without modification.
+  // clone suffix after a complete Itanium mangled prefix allows
+  // llvm::itaniumDemangle, libc++abi, and LLDB to demangle all hashed symbols
+  // without modification (GNU libiberty demangles functions and special names
+  // such as thunks, guard variables, and TLS init/wrappers, but leaves
+  // variable/data symbols with clone suffixes verbatim).
   constexpr size_t MinHashSuffixOverhead = 4;
   if (!FullName.starts_with("_Z") ||
       FullName.size() <= 3 + MinHashSuffixOverhead ||
@@ -7921,9 +7915,8 @@ void ItaniumMangleContextImpl::mangleReferenceTemporary(const VarDecl *D,
 void ItaniumMangleContextImpl::mangleCXXVTable(const CXXRecordDecl *RD,
                                                raw_ostream &Out) {
   // <special-name> ::= TV <type>  # virtual table
-  if (shouldTryHashMangle(*this, RD))
-    return mangleWithOptionalHash(
-        *this, Out, [&](raw_ostream &OS) { mangleCXXVTable(RD, OS); });
+  // Keep vtables (_ZTV) unhashed for LTO whole-program devirtualization
+  // validation, which requires matching _ZTV/_ZTI symbol suffixes.
   CXXNameMangler Mangler(*this, Out);
   Mangler.getStream() << "_ZTV";
   Mangler.mangleCXXRecordDecl(RD);
@@ -7963,10 +7956,9 @@ void ItaniumMangleContextImpl::mangleCXXCtorVTable(const CXXRecordDecl *RD,
 
 void ItaniumMangleContextImpl::mangleCXXRTTI(QualType Ty, raw_ostream &Out) {
   // <special-name> ::= TI <type>  # typeinfo structure
+  // Keep typeinfo (_ZTI) unhashed for LTO whole-program devirtualization
+  // visibility checks and UBSan vptr type ignorelist matching.
   assert(!Ty.hasQualifiers() && "RTTI info cannot have top-level qualifiers");
-  if (shouldTryHashMangle(*this, getRTTIDecl(Ty)))
-    return mangleWithOptionalHash(
-        *this, Out, [&](raw_ostream &OS) { mangleCXXRTTI(Ty, OS); });
   CXXNameMangler Mangler(*this, Out);
   Mangler.getStream() << "_ZTI";
   Mangler.mangleType(Ty);

@@ -102,29 +102,39 @@ ProfileList::getDefault(llvm::driver::ProfileInstrKind Kind) const {
 }
 
 std::optional<ProfileList::ExclusionType>
-ProfileList::inSection(StringRef Section, StringRef Prefix,
-                       StringRef Query) const {
-  if (SCL->inSection(Section, Prefix, Query, "allow"))
+ProfileList::inSection(StringRef Section, StringRef Prefix, StringRef Query,
+                       StringRef AltQuery) const {
+  auto Matches = [&](StringRef Category = StringRef()) {
+    return SCL->inSection(Section, Prefix, Query, Category) ||
+           (!AltQuery.empty() &&
+            SCL->inSection(Section, Prefix, AltQuery, Category));
+  };
+  if (Matches("allow"))
     return Allow;
-  if (SCL->inSection(Section, Prefix, Query, "skip"))
+  if (Matches("skip"))
     return Skip;
-  if (SCL->inSection(Section, Prefix, Query, "forbid"))
+  if (Matches("forbid"))
     return Forbid;
-  if (SCL->inSection(Section, Prefix, Query))
+  if (Matches())
     return Allow;
   return std::nullopt;
 }
 
 std::optional<ProfileList::ExclusionType>
 ProfileList::isFunctionExcluded(StringRef FunctionName,
-                                llvm::driver::ProfileInstrKind Kind) const {
+                                llvm::driver::ProfileInstrKind Kind,
+                                StringRef AltFunctionName) const {
   StringRef Section = getSectionName(Kind);
   // Check for "function:<regex>=<case>"
-  if (auto V = inSection(Section, "function", FunctionName))
+  if (auto V = inSection(Section, "function", FunctionName, AltFunctionName))
     return V;
-  if (SCL->inSection(Section, "!fun", FunctionName))
+  if (SCL->inSection(Section, "!fun", FunctionName) ||
+      (!AltFunctionName.empty() &&
+       SCL->inSection(Section, "!fun", AltFunctionName)))
     return Forbid;
-  if (SCL->inSection(Section, "fun", FunctionName))
+  if (SCL->inSection(Section, "fun", FunctionName) ||
+      (!AltFunctionName.empty() &&
+       SCL->inSection(Section, "fun", AltFunctionName)))
     return Allow;
   return std::nullopt;
 }

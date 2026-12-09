@@ -41,8 +41,9 @@ private:
   std::unique_ptr<ProfileSpecialCaseList> SCL;
   const bool Empty;
   SourceManager &SM;
-  std::optional<ExclusionType> inSection(StringRef Section, StringRef Prefix,
-                                         StringRef Query) const;
+  std::optional<ExclusionType>
+  inSection(StringRef Section, StringRef Prefix, StringRef Query,
+            StringRef AltQuery = StringRef()) const;
 
 public:
   ProfileList(ArrayRef<std::string> Paths, SourceManager &SM);
@@ -53,7 +54,8 @@ public:
 
   std::optional<ExclusionType>
   isFunctionExcluded(StringRef FunctionName,
-                     llvm::driver::ProfileInstrKind Kind) const;
+                     llvm::driver::ProfileInstrKind Kind,
+                     StringRef AltFunctionName = StringRef()) const;
   std::optional<ExclusionType>
   isLocationExcluded(SourceLocation Loc,
                      llvm::driver::ProfileInstrKind Kind) const;

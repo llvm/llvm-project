@@ -32,22 +32,26 @@ XRayFunctionFilter::XRayFunctionFilter(
 XRayFunctionFilter::~XRayFunctionFilter() = default;
 
 XRayFunctionFilter::ImbueAttribute
-XRayFunctionFilter::shouldImbueFunction(StringRef FunctionName) const {
-  // First apply the always instrument list, than if it isn't an "always" see
+XRayFunctionFilter::shouldImbueFunction(StringRef FunctionName,
+                                        StringRef AltFunctionName) const {
+  auto Matches = [&](const llvm::SpecialCaseList &SCL, StringRef Section,
+                     StringRef Category = StringRef()) {
+    return SCL.inSection(Section, "fun", FunctionName, Category) ||
+           (!AltFunctionName.empty() &&
+            SCL.inSection(Section, "fun", AltFunctionName, Category));
+  };
+  // First apply the always instrument list, then if it isn't an "always" see
   // whether it's treated as a "never" instrument function.
   // TODO: Remove these as they're deprecated; use the AttrList exclusively.
-  if (AlwaysInstrument->inSection("xray_always_instrument", "fun", FunctionName,
-                                  "arg1") ||
-      AttrList->inSection("always", "fun", FunctionName, "arg1"))
+  if (Matches(*AlwaysInstrument, "xray_always_instrument", "arg1") ||
+      Matches(*AttrList, "always", "arg1"))
     return ImbueAttribute::ALWAYS_ARG1;
-  if (AlwaysInstrument->inSection("xray_always_instrument", "fun",
-                                  FunctionName) ||
-      AttrList->inSection("always", "fun", FunctionName))
+  if (Matches(*AlwaysInstrument, "xray_always_instrument") ||
+      Matches(*AttrList, "always"))
     return ImbueAttribute::ALWAYS;
 
-  if (NeverInstrument->inSection("xray_never_instrument", "fun",
-                                 FunctionName) ||
-      AttrList->inSection("never", "fun", FunctionName))
+  if (Matches(*NeverInstrument, "xray_never_instrument") ||
+      Matches(*AttrList, "never"))
     return ImbueAttribute::NEVER;
 
   return ImbueAttribute::NONE;

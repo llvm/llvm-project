@@ -2506,9 +2506,6 @@ static void getTrivialDefaultFunctionAttributes(
   if (!AttrOnCallSite) {
     TargetInfo::BranchProtectionInfo BPI(LangOpts);
     TargetCodeGenInfo::initBranchProtectionFnAttributes(BPI, FuncAttrs);
-    if (LangOpts.HashMangledNames)
-      FuncAttrs.addAttribute("sample-profile-suffix-elision-policy",
-                             "selected");
   }
 }
 
@@ -2768,6 +2765,17 @@ void CodeGenModule::AdjustMemoryAttribute(StringRef Name,
   }
 }
 
+/// Returns true if \p Name contains a `-fhash-mangled-names` suffix
+/// (`.h.<uint64>`, optionally followed by another suffix such as `.__uniq.`).
+static bool hasHashMangledNameSuffix(StringRef Name) {
+  for (size_t Pos = Name.find(".h."); Pos != StringRef::npos;
+       Pos = Name.find(".h.", Pos + 3)) {
+    if (Pos + 3 < Name.size() && llvm::isDigit(Name[Pos + 3]))
+      return true;
+  }
+  return false;
+}
+
 /// Construct the IR attribute list of a function or call.
 ///
 /// When adding an attribute, please consider where it should be handled:
@@ -2999,6 +3007,12 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
   // Collect non-call-site function IR attributes from declaration-specific
   // information.
   if (!AttrOnCallSite) {
+    // Preserve '.h.<uint64>' mangled-name hash suffixes during SamplePGO
+    // profile matching so hashed symbols are not conflated with each other.
+    if (getLangOpts().HashMangledNames && hasHashMangledNameSuffix(Name))
+      FuncAttrs.addAttribute("sample-profile-suffix-elision-policy",
+                             "selected");
+
     if (TargetDecl && TargetDecl->hasAttr<CmseNSEntryAttr>())
       FuncAttrs.addAttribute("cmse_nonsecure_entry");
 

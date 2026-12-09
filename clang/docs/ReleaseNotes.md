@@ -377,9 +377,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   ELF targets to shorten long Itanium C++ mangled symbol names by emitting a
   scope-only Itanium mangling followed by a `.h.<uint64>` clone-style suffix
   computed from the 64-bit BLAKE3 hash of the full mangled name whenever that
-  is strictly shorter. Because `.h.<digits>` conforms to the standard
-  supported grammar after a complete `_Z` encoding, existing demanglers
-  should be able to demangle those new hashed symbols without any issue.
+  is strictly shorter. `llvm-cxxfilt`, `libc++abi`, and LLDB demangle all
+  hashed symbols without modification (GNU `libiberty` demangles functions and
+  special names, leaving variable/data symbols with `.h.<uint64>` suffixes
+  verbatim).
 
 - New option `-fmodules-validate-directory-dependencies` makes an implicitly
   built module out of date when a header is added to a directory it enumerated,
