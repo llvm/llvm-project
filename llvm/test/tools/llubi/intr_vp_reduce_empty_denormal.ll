@@ -58,48 +58,48 @@ define void @empty_preservesign() denormal_fpenv(preservesign|preservesign) {
 ; CHECK-NEXT: Entering function: empty_positivezero
 ; CHECK-NEXT:   %fmin_masked = call float @llvm.vp.reduce.fmin.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> zeroinitializer, i32 2) => float 0.000000e+00
 ; CHECK-NEXT:   %fmin_masked_bits = bitcast float %fmin_masked to i32 => i32 0
-; CHECK-NEXT:   %fmin_empty = call float @llvm.vp.reduce.fmin.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> poison, i32 0) => float -1.401300e-45
-; CHECK-NEXT:   %fmin_empty_bits = bitcast float %fmin_empty to i32 => i32 -2147483647
+; CHECK-NEXT:   %fmin_empty = call float @llvm.vp.reduce.fmin.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> poison, i32 0) => float 0.000000e+00
+; CHECK-NEXT:   %fmin_empty_bits = bitcast float %fmin_empty to i32 => i32 0
 ; CHECK-NEXT:   %fmax_masked = call float @llvm.vp.reduce.fmax.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> zeroinitializer, i32 2) => float 0.000000e+00
 ; CHECK-NEXT:   %fmax_masked_bits = bitcast float %fmax_masked to i32 => i32 0
-; CHECK-NEXT:   %fmax_empty = call float @llvm.vp.reduce.fmax.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> poison, i32 0) => float -1.401300e-45
-; CHECK-NEXT:   %fmax_empty_bits = bitcast float %fmax_empty to i32 => i32 -2147483647
+; CHECK-NEXT:   %fmax_empty = call float @llvm.vp.reduce.fmax.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> poison, i32 0) => float 0.000000e+00
+; CHECK-NEXT:   %fmax_empty_bits = bitcast float %fmax_empty to i32 => i32 0
 ; CHECK-NEXT:   %fminimum_masked = call float @llvm.vp.reduce.fminimum.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> zeroinitializer, i32 2) => float 0.000000e+00
 ; CHECK-NEXT:   %fminimum_masked_bits = bitcast float %fminimum_masked to i32 => i32 0
-; CHECK-NEXT:   %fminimum_empty = call float @llvm.vp.reduce.fminimum.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> poison, i32 0) => float -1.401300e-45
-; CHECK-NEXT:   %fminimum_empty_bits = bitcast float %fminimum_empty to i32 => i32 -2147483647
+; CHECK-NEXT:   %fminimum_empty = call float @llvm.vp.reduce.fminimum.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> poison, i32 0) => float 0.000000e+00
+; CHECK-NEXT:   %fminimum_empty_bits = bitcast float %fminimum_empty to i32 => i32 0
 ; CHECK-NEXT:   %fmaximum_masked = call float @llvm.vp.reduce.fmaximum.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> zeroinitializer, i32 2) => float 0.000000e+00
 ; CHECK-NEXT:   %fmaximum_masked_bits = bitcast float %fmaximum_masked to i32 => i32 0
-; CHECK-NEXT:   %fmaximum_empty = call float @llvm.vp.reduce.fmaximum.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> poison, i32 0) => float -1.401300e-45
-; CHECK-NEXT:   %fmaximum_empty_bits = bitcast float %fmaximum_empty to i32 => i32 -2147483647
-; CHECK-NEXT:   %fadd_masked = call float @llvm.vp.reduce.fadd.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> zeroinitializer, i32 2) => float -1.401300e-45
-; CHECK-NEXT:   %fadd_masked_bits = bitcast float %fadd_masked to i32 => i32 -2147483647
-; CHECK-NEXT:   %fmul_masked = call float @llvm.vp.reduce.fmul.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> zeroinitializer, i32 2) => float -1.401300e-45
-; CHECK-NEXT:   %fmul_masked_bits = bitcast float %fmul_masked to i32 => i32 -2147483647
+; CHECK-NEXT:   %fmaximum_empty = call float @llvm.vp.reduce.fmaximum.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> poison, i32 0) => float 0.000000e+00
+; CHECK-NEXT:   %fmaximum_empty_bits = bitcast float %fmaximum_empty to i32 => i32 0
+; CHECK-NEXT:   %fadd_masked = call float @llvm.vp.reduce.fadd.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> zeroinitializer, i32 2) => float 0.000000e+00
+; CHECK-NEXT:   %fadd_masked_bits = bitcast float %fadd_masked to i32 => i32 0
+; CHECK-NEXT:   %fmul_masked = call float @llvm.vp.reduce.fmul.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> zeroinitializer, i32 2) => float 0.000000e+00
+; CHECK-NEXT:   %fmul_masked_bits = bitcast float %fmul_masked to i32 => i32 0
 ; CHECK-NEXT:   ret void
 ; CHECK-NEXT: Exiting function: empty_positivezero
 ; CHECK-NEXT:   call void @empty_positivezero()
 ; CHECK-NEXT: Entering function: empty_preservesign
 ; CHECK-NEXT:   %fmin_masked = call float @llvm.vp.reduce.fmin.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> zeroinitializer, i32 2) => float -0.000000e+00
 ; CHECK-NEXT:   %fmin_masked_bits = bitcast float %fmin_masked to i32 => i32 -2147483648
-; CHECK-NEXT:   %fmin_empty = call float @llvm.vp.reduce.fmin.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> poison, i32 0) => float -1.401300e-45
-; CHECK-NEXT:   %fmin_empty_bits = bitcast float %fmin_empty to i32 => i32 -2147483647
+; CHECK-NEXT:   %fmin_empty = call float @llvm.vp.reduce.fmin.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> poison, i32 0) => float -0.000000e+00
+; CHECK-NEXT:   %fmin_empty_bits = bitcast float %fmin_empty to i32 => i32 -2147483648
 ; CHECK-NEXT:   %fmax_masked = call float @llvm.vp.reduce.fmax.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> zeroinitializer, i32 2) => float -0.000000e+00
 ; CHECK-NEXT:   %fmax_masked_bits = bitcast float %fmax_masked to i32 => i32 -2147483648
-; CHECK-NEXT:   %fmax_empty = call float @llvm.vp.reduce.fmax.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> poison, i32 0) => float -1.401300e-45
-; CHECK-NEXT:   %fmax_empty_bits = bitcast float %fmax_empty to i32 => i32 -2147483647
+; CHECK-NEXT:   %fmax_empty = call float @llvm.vp.reduce.fmax.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> poison, i32 0) => float -0.000000e+00
+; CHECK-NEXT:   %fmax_empty_bits = bitcast float %fmax_empty to i32 => i32 -2147483648
 ; CHECK-NEXT:   %fminimum_masked = call float @llvm.vp.reduce.fminimum.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> zeroinitializer, i32 2) => float -0.000000e+00
 ; CHECK-NEXT:   %fminimum_masked_bits = bitcast float %fminimum_masked to i32 => i32 -2147483648
-; CHECK-NEXT:   %fminimum_empty = call float @llvm.vp.reduce.fminimum.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> poison, i32 0) => float -1.401300e-45
-; CHECK-NEXT:   %fminimum_empty_bits = bitcast float %fminimum_empty to i32 => i32 -2147483647
+; CHECK-NEXT:   %fminimum_empty = call float @llvm.vp.reduce.fminimum.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> poison, i32 0) => float -0.000000e+00
+; CHECK-NEXT:   %fminimum_empty_bits = bitcast float %fminimum_empty to i32 => i32 -2147483648
 ; CHECK-NEXT:   %fmaximum_masked = call float @llvm.vp.reduce.fmaximum.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> zeroinitializer, i32 2) => float -0.000000e+00
 ; CHECK-NEXT:   %fmaximum_masked_bits = bitcast float %fmaximum_masked to i32 => i32 -2147483648
-; CHECK-NEXT:   %fmaximum_empty = call float @llvm.vp.reduce.fmaximum.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> poison, i32 0) => float -1.401300e-45
-; CHECK-NEXT:   %fmaximum_empty_bits = bitcast float %fmaximum_empty to i32 => i32 -2147483647
-; CHECK-NEXT:   %fadd_masked = call float @llvm.vp.reduce.fadd.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> zeroinitializer, i32 2) => float -1.401300e-45
-; CHECK-NEXT:   %fadd_masked_bits = bitcast float %fadd_masked to i32 => i32 -2147483647
-; CHECK-NEXT:   %fmul_masked = call float @llvm.vp.reduce.fmul.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> zeroinitializer, i32 2) => float -1.401300e-45
-; CHECK-NEXT:   %fmul_masked_bits = bitcast float %fmul_masked to i32 => i32 -2147483647
+; CHECK-NEXT:   %fmaximum_empty = call float @llvm.vp.reduce.fmaximum.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> poison, i32 0) => float -0.000000e+00
+; CHECK-NEXT:   %fmaximum_empty_bits = bitcast float %fmaximum_empty to i32 => i32 -2147483648
+; CHECK-NEXT:   %fadd_masked = call float @llvm.vp.reduce.fadd.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> zeroinitializer, i32 2) => float -0.000000e+00
+; CHECK-NEXT:   %fadd_masked_bits = bitcast float %fadd_masked to i32 => i32 -2147483648
+; CHECK-NEXT:   %fmul_masked = call float @llvm.vp.reduce.fmul.v2f32(float -1.401300e-45, <2 x float> poison, <2 x i1> zeroinitializer, i32 2) => float -0.000000e+00
+; CHECK-NEXT:   %fmul_masked_bits = bitcast float %fmul_masked to i32 => i32 -2147483648
 ; CHECK-NEXT:   ret void
 ; CHECK-NEXT: Exiting function: empty_preservesign
 ; CHECK-NEXT:   call void @empty_preservesign()
