@@ -34,11 +34,13 @@ _LIBSYCL_BEGIN_NAMESPACE_SYCL
 
 /// SYCL 2020 4.8.3.1. C++ allocator interface.
 template <typename T, usm::alloc AllocKind, std::size_t Alignment = 0>
-class usm_allocator : private detail::PropertyInterface<
-                          usm_allocator<T, AllocKind, Alignment>> {
+class usm_allocator : private detail::NoPropertiesInterface {
   static_assert(
       AllocKind != usm::alloc::device,
       "usm_allocator does not support AllocKind == usm::alloc::device");
+  static_assert(
+      AllocKind != usm::alloc::unknown,
+      "usm_allocator does not support AllocKind == usm::alloc::unknown");
 
 public:
   using value_type = T;
@@ -72,7 +74,7 @@ public:
   /// aspect::usm_shared_allocations.
   usm_allocator(const context &syclContext, const device &syclDevice,
                 const property_list &propList = {})
-      : MContext(syclContext), MDevice(syclDevice), MPropList(propList) {
+      : MContext(syclContext), MDevice(syclDevice) {
     detail::checkPropertyList<usm_allocator>(propList);
 
     std::vector<device> ContextDevices = syclContext.get_devices();
@@ -105,12 +107,11 @@ public:
       : usm_allocator(syclQueue.get_context(), syclQueue.get_device(),
                       propList) {}
 
-  /// Constructs an allocator that uses the same context, device and properties
-  /// as \p other.
+  /// Constructs an allocator that uses the same context and device as
+  /// \p other.
   template <typename U>
   usm_allocator(const usm_allocator<U, AllocKind, Alignment> &other) noexcept
-      : MContext(other.MContext), MDevice(other.MDevice),
-        MPropList(other.MPropList) {}
+      : MContext(other.MContext), MDevice(other.MDevice) {}
 
   usm_allocator(const usm_allocator &other) = default;
   usm_allocator(usm_allocator &&other) noexcept : usm_allocator(other) {}
@@ -133,7 +134,7 @@ public:
       return nullptr;
 
     auto Result = aligned_alloc<value_type>(Alignment, count, MDevice, MContext,
-                                            AllocKind, MPropList);
+                                            AllocKind);
 
     if (!Result)
       throw exception(MContext, make_error_code(errc::memory_allocation),
@@ -152,8 +153,8 @@ public:
   }
 
   // SYCL 2020 4.5.4.1. The property interface.
-  using detail::PropertyInterface<usm_allocator>::has_property;
-  using detail::PropertyInterface<usm_allocator>::get_property;
+  using detail::NoPropertiesInterface::get_property;
+  using detail::NoPropertiesInterface::has_property;
 
   /// \return true if \p lhs and \p rhs allocate the same kind of USM in the
   /// same context and on the same device.
@@ -171,14 +172,10 @@ public:
   }
 
 private:
-  const property_list &getPropertyList() const noexcept { return MPropList; }
-
   template <typename, usm::alloc, std::size_t> friend class usm_allocator;
-  friend class detail::PropertyInterface<usm_allocator>;
 
   context MContext;
   device MDevice;
-  property_list MPropList;
 };
 
 _LIBSYCL_END_NAMESPACE_SYCL

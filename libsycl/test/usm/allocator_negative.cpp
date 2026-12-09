@@ -16,3 +16,9 @@ void testDeviceAllocKind(sycl::queue &Q) {
   // expected-error@*:* {{usm_allocator does not support AllocKind == usm::alloc::device}}
   (void)Alloc;
 }
+
+void testUnknownAllocKind(sycl::queue &Q) {
+  sycl::usm_allocator<int, sycl::usm::alloc::unknown> Alloc(Q);
+  // expected-error@*:* {{usm_allocator does not support AllocKind == usm::alloc::unknown}}
+  (void)Alloc;
+}
