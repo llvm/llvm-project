@@ -12,6 +12,7 @@
 
 #include "HexagonTargetMachine.h"
 #include "Hexagon.h"
+#include "HexagonAccVariableExpansion.h"
 #include "HexagonISelLowering.h"
 #include "HexagonLoopIdiomRecognition.h"
 #include "HexagonMachineFunctionInfo.h"
@@ -71,6 +72,7 @@ LLVMInitializeHexagonTarget() {
   static opt::RegisterLibraryOptions<HexagonOptions> O;
 
   PassRegistry &PR = *PassRegistry::getPassRegistry();
+  initializeHexagonAccVariableExpansionLegacyPass(PR);
   initializeHexagonAlignGlobalArraysPass(PR);
   initializeHexagonAsmPrinterPass(PR);
   initializeHexagonBitSimplifyPass(PR);
@@ -387,6 +389,11 @@ void HexagonPassConfig::addMachineSSAOptimization() {
     addPass(createHexagonGenMemAbsolute());
   if (CLOpts.hwloops)
     addPass(createHexagonHardwareLoops());
+  // Splitting accumulators adds live registers to the loop, so only do it at
+  // -O3. It runs before the machine pipeliner, which benefits from the
+  // shorter recurrence.
+  if (getOptLevel() == CodeGenOptLevel::Aggressive && CLOpts.expand_acc_vars)
+    addPass(createHexagonAccVariableExpansionLegacyPass());
 }
 
 void HexagonPassConfig::addPreRegAlloc() {
