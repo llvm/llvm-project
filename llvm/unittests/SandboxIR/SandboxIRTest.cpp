@@ -1619,6 +1619,11 @@ OperandNo: 0
   // Check Value.uses().
   EXPECT_EQ(range_size(I0->uses()), 1u);
   EXPECT_EQ((*I0->uses().begin()).getUser(), Ret);
+  // Check use_iterator post-increment.
+  sandboxir::Value::use_iterator UseIt = I0->use_begin();
+  auto RetUseIt = UseIt++;
+  EXPECT_EQ(RetUseIt, I0->use_begin());
+  EXPECT_EQ(UseIt, I0->use_end());
   // Check Value.users().
   EXPECT_EQ(range_size(I0->users()), 1u);
   EXPECT_EQ(*I0->users().begin(), Ret);
