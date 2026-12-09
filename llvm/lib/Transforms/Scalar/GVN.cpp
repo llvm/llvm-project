@@ -737,12 +737,9 @@ void GVNValueTable::add(Value *V, uint32_t Num) {
     NumberingPhi[Num] = PN;
 }
 
-/// Include the incoming memory state into the hash of the expression for the
-/// given instruction. If the incoming memory state is:
-/// * LiveOnEntry, add the value number of the entry block,
-/// * a MemoryPhi, add the value number of the basic block corresponding to that
-/// MemoryPhi,
-/// * a MemoryDef, add the value number of the memory setting instruction.
+/// Append the memory state ID for the given instruction to the expression.
+/// That memory state ID is associated with the MemorySSA clobbering access for
+/// the instruction.
 void GVNValueTable::addMemoryStateToExp(Instruction *I, Expression &Exp) {
   assert(MSSA && "addMemoryStateToExp should not be called without MemorySSA");
   assert(MSSA->getMemoryAccess(I) && "Instruction does not access memory");
@@ -891,7 +888,7 @@ uint32_t GVNValueTable::lookupOrAddCall(CallInst *C) {
 }
 
 /// Returns the value number for the specified load or store instruction.
-uint32_t GVNValueTable::computeLoadStoreVN(Instruction *I) {
+uint32_t GVNValueTable::computeLoadStoreVN(Instruction *I, bool IsLoad) {
   if (!MSSA || !IsMSSAEnabled) {
     ValueNumbering[I] = NextValueNumber;
     return NextValueNumber++;
@@ -902,7 +899,8 @@ uint32_t GVNValueTable::computeLoadStoreVN(Instruction *I) {
   Exp.Opcode = I->getOpcode();
   for (Use &Op : I->operands())
     Exp.VarArgs.push_back(lookupOrAdd(Op));
-  addMemoryStateToExp(I, Exp);
+  if (IsLoad)
+    addMemoryStateToExp(I, Exp);
 
   auto [V, _] = assignExpNewValueNum(Exp);
   ValueNumbering[I] = V;
@@ -914,10 +912,26 @@ bool GVNValueTable::exists(Value *V) const {
   return ValueNumbering.contains(V);
 }
 
+/// Retrieves or creates a unique ID to represent the memory state associated
+/// with the specified memory access. Allocates the memory state ID from the
+/// same set as value numbers and records it in a map keyed as follows:
+/// * If the memory access is live-on-entry or a MemoryPhi, the key
+///   is the associated basic block.
+/// * Otherwise, the key is the memory instruction associated with the access.
 uint32_t GVNValueTable::lookupOrAdd(MemoryAccess *MA) {
-  return MSSA->isLiveOnEntryDef(MA) || isa<MemoryPhi>(MA)
-             ? lookupOrAdd(MA->getBlock())
-             : lookupOrAdd(cast<MemoryUseOrDef>(MA)->getMemoryInst());
+  Value *Key = nullptr;
+
+  if (MSSA->isLiveOnEntryDef(MA) || isa<MemoryPhi>(MA))
+    Key = MA->getBlock();
+  else
+    Key = cast<MemoryUseOrDef>(MA)->getMemoryInst();
+
+  auto I = MemoryStateID.find(Key);
+  if (I != MemoryStateID.end())
+    return I->second;
+
+  MemoryStateID[Key] = NextValueNumber;
+  return NextValueNumber++;
 }
 
 /// lookupOrAdd - Returns the value number for the specified value, assigning
@@ -930,8 +944,6 @@ uint32_t GVNValueTable::lookupOrAdd(Value *V) {
   auto *I = dyn_cast<Instruction>(V);
   if (!I) {
     ValueNumbering[V] = NextValueNumber;
-    if (isa<BasicBlock>(V))
-      NumberingBB[NextValueNumber] = cast<BasicBlock>(V);
     return NextValueNumber++;
   }
 
@@ -998,8 +1010,9 @@ uint32_t GVNValueTable::lookupOrAdd(Value *V) {
       NumberingPhi[NextValueNumber] = cast<PHINode>(V);
       return NextValueNumber++;
     case Instruction::Load:
+      return computeLoadStoreVN(I, /*IsLoad=*/true);
     case Instruction::Store:
-      return computeLoadStoreVN(I);
+      return computeLoadStoreVN(I, /*IsLoad=*/false);
     default:
       ValueNumbering[V] = NextValueNumber;
       return NextValueNumber++;
@@ -1051,7 +1064,7 @@ void GVNValueTable::clear() {
   ValueNumbering.clear();
   ExpressionNumbering.clear();
   NumberingPhi.clear();
-  NumberingBB.clear();
+  MemoryStateID.clear();
   PhiTranslateTable.clear();
   NextValueNumber = 1;
   Expressions.clear();
@@ -1063,17 +1076,16 @@ void GVNValueTable::clear() {
 void GVNValueTable::erase(Value *V) {
   uint32_t Num = ValueNumbering.lookup(V);
   ValueNumbering.erase(V);
+  MemoryStateID.erase(V);
   // If V is PHINode, V <--> value number is an one-to-one mapping.
   if (isa<PHINode>(V))
     NumberingPhi.erase(Num);
-  else if (isa<BasicBlock>(V))
-    NumberingBB.erase(Num);
 }
 
 /// verifyRemoved - Verify that the value is removed from all internal data
 /// structures.
 void GVNValueTable::verifyRemoved(const Value *V) const {
-  assert(!ValueNumbering.contains(V) &&
+  assert(!ValueNumbering.contains(V) && !MemoryStateID.contains(V) &&
          "Inst still occurs in value numbering map!");
 }
 
@@ -3344,23 +3356,14 @@ uint32_t GVNValueTable::phiTranslateImpl(const BasicBlock *Pred,
     return Num;
   }
 
-  if (BasicBlock *BB = NumberingBB[Num]) {
-    assert(MSSA && "NumberingBB is non-empty only when using MemorySSA");
-    // Value numbers of basic blocks are used to represent memory state in
-    // load/store instructions and read-only function calls when said state is
-    // set by a MemoryPhi.
-    if (BB != PhiBlock)
-      return Num;
-    MemoryPhi *MPhi = MSSA->getMemoryAccess(BB);
+  if (auto It = MemoryStateID.find(PhiBlock);
+      It != MemoryStateID.end() && It->second == Num) {
+    assert(MSSA && "MemoryStateID is non-empty only when using MemorySSA");
+    MemoryPhi *MPhi = MSSA->getMemoryAccess(PhiBlock);
     for (unsigned i = 0, N = MPhi->getNumIncomingValues(); i != N; ++i) {
       if (MPhi->getIncomingBlock(i) != Pred)
         continue;
-      MemoryAccess *MA = MPhi->getIncomingValue(i);
-      if (auto *PredPhi = dyn_cast<MemoryPhi>(MA))
-        return lookupOrAdd(PredPhi->getBlock());
-      if (MSSA->isLiveOnEntryDef(MA))
-        return lookupOrAdd(&BB->getParent()->getEntryBlock());
-      return lookupOrAdd(cast<MemoryUseOrDef>(MA)->getMemoryInst());
+      return lookupOrAdd(MPhi->getIncomingValue(i));
     }
     llvm_unreachable(
         "CFG/MemorySSA mismatch: predecessor not found among incoming blocks");
