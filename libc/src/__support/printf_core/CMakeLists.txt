@@ -229,6 +229,7 @@ add_header_library(
     vfprintf_internal.h
   DEPENDS
     libc.hdr.types.wchar_t
+    libc.hdr.wchar_macros
     libc.src.__support.CPP.string_view
     libc.src.__support.CPP.type_traits
     libc.src.__support.File.file

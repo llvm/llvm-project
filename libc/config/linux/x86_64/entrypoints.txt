@@ -606,6 +606,7 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.wchar.btowc
     libc.src.wchar.swprintf
     libc.src.wchar.vswprintf
+    libc.src.wchar.vfwprintf
     libc.src.wchar.wcscasecmp
     libc.src.wchar.wcsncasecmp
     libc.src.wchar.wcslen
@@ -1837,7 +1838,6 @@ if(LLVM_LIBC_FULL_BUILD)
     libc.src.wchar.putwc
     libc.src.wchar.putwchar
     libc.src.wchar.ungetwc
-    libc.src.wchar.vfwprintf
 
     # nl_types.h entrypoints
     libc.src.nl_types.catopen

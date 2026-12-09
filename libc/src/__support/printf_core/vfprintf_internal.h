@@ -10,6 +10,7 @@
 #define LLVM_LIBC_SRC___SUPPORT_PRINTF_CORE_VFPRINTF_INTERNAL_H
 
 #include "hdr/types/wchar_t.h"
+#include "hdr/wchar_macros.h"
 #include "src/__support/CPP/string_view.h"
 #include "src/__support/CPP/type_traits.h"
 #include "src/__support/File/file.h"
@@ -72,13 +73,32 @@ LIBC_INLINE int file_write_hook(cpp::basic_string_view<CharT> new_str,
 
   FileIOResult write_result{0};
 
-#ifndef LIBC_COPT_STDIO_USE_SYSTEM_FILE
   if constexpr (cpp::is_same_v<CharT, wchar_t>) {
+#ifndef LIBC_COPT_STDIO_USE_SYSTEM_FILE
     write_result = reinterpret_cast<File *>(target_file)
                        ->write_unlocked(new_str.data(), new_str.size());
-  } else
+#else
+    size_t written = 0;
+    while (written < new_str.size()) {
+      int saved_errno = errno;
+      errno = 0;
+#if defined(__GLIBC__)
+      if (::fputwc_unlocked(new_str[written], target_file) == WEOF) {
+#else
+      if (::fputwc(new_str[written], target_file) == WEOF) {
 #endif
-  {
+        write_result = {written, errno};
+        if (errno == 0)
+          errno = saved_errno;
+        break;
+      }
+      errno = saved_errno;
+      ++written;
+    }
+    if (written == new_str.size())
+      write_result = {written};
+#endif
+  } else {
     static_assert(cpp::is_same_v<CharT, char>);
     write_result = internal::fwrite_unlocked(new_str.data(), sizeof(char),
                                              new_str.size(), target_file);
@@ -112,8 +132,8 @@ LIBC_INLINE ErrorOr<size_t> vfprintf_internal(::FILE *__restrict stream,
 
   internal::flockfile(stream);
 
-#ifndef LIBC_COPT_STDIO_USE_SYSTEM_FILE
   if constexpr (cpp::is_same_v<CharT, wchar_t>) {
+#ifndef LIBC_COPT_STDIO_USE_SYSTEM_FILE
     // Establish wide orientation even when the format is empty.
     auto orientation_result =
         reinterpret_cast<File *>(stream)->write_unlocked(buffer, 0);
@@ -122,8 +142,13 @@ LIBC_INLINE ErrorOr<size_t> vfprintf_internal(::FILE *__restrict stream,
       internal::funlockfile(stream);
       return Error(orientation_result.error);
     }
-  }
+#else
+    if (::fwide(stream, 1) <= 0) {
+      internal::funlockfile(stream);
+      return Error(-FILE_WRITE_ERROR);
+    }
 #endif
+  }
 
   auto retval = printf_main(&writer, format, args);
 
