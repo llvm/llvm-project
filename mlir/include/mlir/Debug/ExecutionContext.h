@@ -13,6 +13,7 @@
 #include "mlir/IR/Action.h"
 #include "llvm/ADT/SmallVector.h"
 
+#include <mutex>
 #include <unordered_map>
 #include <utility>
 
