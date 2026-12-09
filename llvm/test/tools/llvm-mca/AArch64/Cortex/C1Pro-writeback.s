@@ -5006,7 +5006,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    1.42
 # CHECK-NEXT: IPC:               1.42
-# CHECK-NEXT: Block RThroughput: 3.8
+# CHECK-NEXT: Block RThroughput: 2.5
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0
@@ -5052,7 +5052,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    1.11
 # CHECK-NEXT: IPC:               1.11
-# CHECK-NEXT: Block RThroughput: 3.8
+# CHECK-NEXT: Block RThroughput: 2.5
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     012
@@ -5098,7 +5098,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    1.42
 # CHECK-NEXT: IPC:               1.42
-# CHECK-NEXT: Block RThroughput: 3.8
+# CHECK-NEXT: Block RThroughput: 2.5
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0
@@ -5144,7 +5144,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    0.83
 # CHECK-NEXT: IPC:               0.83
-# CHECK-NEXT: Block RThroughput: 3.8
+# CHECK-NEXT: Block RThroughput: 2.5
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     012345
@@ -5190,7 +5190,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    1.00
 # CHECK-NEXT: IPC:               1.00
-# CHECK-NEXT: Block RThroughput: 3.8
+# CHECK-NEXT: Block RThroughput: 2.5
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123
@@ -5236,7 +5236,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    1.98
 # CHECK-NEXT: IPC:               1.98
-# CHECK-NEXT: Block RThroughput: 3.8
+# CHECK-NEXT: Block RThroughput: 2.5
 
 # CHECK:      Timeline view:
 # CHECK-NEXT: Index     012345678
@@ -5281,7 +5281,7 @@ add x0, x27, 1
 # CHECK:      Dispatch Width:    5
 # CHECK-NEXT: uOps Per Cycle:    1.98
 # CHECK-NEXT: IPC:               1.98
-# CHECK-NEXT: Block RThroughput: 3.8
+# CHECK-NEXT: Block RThroughput: 2.5
 
 # CHECK:      Timeline view:
 # CHECK-NEXT: Index     012345678
