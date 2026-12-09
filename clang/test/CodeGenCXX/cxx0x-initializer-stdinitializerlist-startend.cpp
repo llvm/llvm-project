@@ -50,7 +50,7 @@ void fn1(int i) {
   // CHECK-NEXT: getelementptr
   // CHECK-NEXT: store ptr
   // CHECK-NEXT: getelementptr
-  // CHECK-NEXT: getelementptr inbounds [3 x i32], ptr [[array]], i{{32|64}} 0, i{{32|64}} 3
+  // CHECK-NEXT: getelementptr inbounds i8, ptr [[array]], i{{32|64}} 12
   // CHECK-NEXT: store ptr
   std::initializer_list<int> intlist{1, 2, i};
 }

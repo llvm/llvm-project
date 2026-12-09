@@ -38,9 +38,10 @@ private:
   class LLVM_ABI DarwinPlatformPlugin;
 
   DarwinPlatform(ObjectLinkingLayer &ObjLinkingLayer, JITDylib &PlatformJD,
-                 Error &Err);
+                 ExecutorAddr LoaderEngineInstance, Error &Err);
 
   ObjectLinkingLayer &ObjLinkingLayer;
+  ExecutorAddr LoaderEngineInstance;
 };
 
 } // namespace llvm::orc

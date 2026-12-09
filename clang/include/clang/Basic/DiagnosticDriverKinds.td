@@ -60,6 +60,7 @@ def err_drv_cuda_bad_gpu_arch : Error<"unsupported CUDA gpu architecture: %0">;
 def err_drv_offload_bad_gpu_arch : Error<"unsupported %0 gpu architecture: %1">;
 def err_drv_offload_missing_gpu_arch : Error<
   "must pass in an explicit %0 gpu architecture to '%1'">;
+def note_drv_valid_intel_gpu_names : Note<"valid Intel GPU names are: %0">;
 def err_drv_no_cuda_installation : Error<
   "cannot find CUDA installation; provide its path via '--cuda-path', or pass "
   "'-nocudainc' to build without CUDA includes">;
@@ -505,6 +506,11 @@ def warn_drv_preprocessed_input_file_unused : Warning<
   InGroup<UnusedCommandLineArgument>;
 def warn_drv_unused_argument : Warning<
   "argument unused during compilation: '%0'">,
+  InGroup<UnusedCommandLineArgument>;
+def warn_drv_xarch_intel_gpu : Warning<
+  "'-Xarch_%0' has no effect: device code for '%0' is compiled as part of "
+  "IGCA target '%1'; use '-Xarch_%1', which applies to every GPU of that "
+  "target">,
   InGroup<UnusedCommandLineArgument>;
 def warn_drv_unused_x : Warning<
   "'-x %0' after last input file has no effect">,

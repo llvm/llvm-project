@@ -3472,7 +3472,12 @@ static Value *simplifyICmpWithBinOp(CmpPredicate Pred, Value *LHS, Value *RHS,
         Y = A;
         Z = C;
       }
-      if (Value *V = simplifyICmpInst(Pred, Y, Z, Q, MaxRecurse - 1))
+      // samesign only carries over to Y and Z if both adds are nuw and nsw.
+      CmpPredicate NewPred = Pred;
+      if (!Q.IIQ.hasNoUnsignedWrap(LBO) || !Q.IIQ.hasNoSignedWrap(LBO) ||
+          !Q.IIQ.hasNoUnsignedWrap(RBO) || !Q.IIQ.hasNoSignedWrap(RBO))
+        NewPred = Pred.dropSameSign();
+      if (Value *V = simplifyICmpInst(NewPred, Y, Z, Q, MaxRecurse - 1))
         return V;
     }
   }
@@ -3599,7 +3604,9 @@ static Value *simplifyICmpWithBinOp(CmpPredicate Pred, Value *LHS, Value *RHS,
       if (ICmpInst::isSigned(Pred) || !Q.IIQ.isExact(LBO) ||
           !Q.IIQ.isExact(RBO))
         break;
-      if (Value *V = simplifyICmpInst(Pred, LBO->getOperand(0),
+      // The results are non-negative unless the divisor is one (or the shift
+      // amount zero), so samesign does not carry over to the dividends.
+      if (Value *V = simplifyICmpInst(Pred.dropSameSign(), LBO->getOperand(0),
                                       RBO->getOperand(0), Q, MaxRecurse - 1))
         return V;
       break;
@@ -5625,8 +5632,9 @@ static Value *simplifyExtractElementInst(Value *Vec, Value *Idx,
     if (IdxC->getValue().ult(MinNumElts))
       if (auto *Splat = getSplatValue(Vec))
         return Splat;
-    if (Value *Elt = findScalarElement(Vec, IdxC->getZExtValue()))
-      return Elt;
+    if (std::optional<uint64_t> EltNo = IdxC->getValue().tryZExtValue())
+      if (Value *Elt = findScalarElement(Vec, *EltNo))
+        return Elt;
   } else {
     // extractelt x, (insertelt y, elt, n), n -> elt
     // If the possibly-variable indices are trivially known to be equal

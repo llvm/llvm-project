@@ -566,6 +566,11 @@ static Instruction *foldCttzCtlz(IntrinsicInst &II, InstCombinerImpl &IC) {
       return BinaryOperator::CreateSub(Width, X);
     }
   } else {
+    // ctlz(X | 1) -> ctlz(X) if X is known nonzero.
+    if (match(Op0, m_c_Or(m_Value(X), m_One())) &&
+        isKnownNonZero(X, IC.getSimplifyQuery().getWithInstruction(&II)))
+      return CallInst::Create(II.getCalledFunction(), {X, Op1});
+
     // ctlz(lshr(%const, %val), 1) --> add(ctlz(%const, 1), %val)
     if (match(Op0, m_LShr(m_ImmConstant(C), m_Value(X))) &&
         match(Op1, m_One())) {
@@ -4231,7 +4236,8 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
       Value *CurrCond = II->getArgOperand(0);
 
       // Remove a guard that it is immediately preceded by an identical guard.
-      // Otherwise canonicalize guard(a); guard(b) -> guard(a & b).
+      // Otherwise canonicalize guard(a); guard(b) -> guard(a && b). This has
+      // to be a logical and: if a is false, b may be poison.
       if (CurrCond != NextCond) {
         Instruction *MoveI = II->getNextNode();
         while (MoveI != NextInst) {
@@ -4239,7 +4245,10 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
           MoveI = MoveI->getNextNode();
           Temp->moveBefore(II->getIterator());
         }
-        replaceOperand(*II, 0, Builder.CreateAnd(CurrCond, NextCond));
+        Value *AndCond = Builder.CreateLogicalAnd(CurrCond, NextCond);
+        if (SelectInst *SI = dyn_cast<SelectInst>(AndCond))
+          setExplicitlyUnknownBranchWeightsIfProfiled(*SI, DEBUG_TYPE);
+        replaceOperand(*II, 0, AndCond);
       }
       eraseInstFromFunction(*NextInst);
       return II;
@@ -5337,14 +5346,19 @@ Instruction *InstCombinerImpl::visitCallBase(CallBase &Call) {
     }
   }
 
-  // Try to optimize the call if possible, we require DataLayout for most of
-  // this.  None of these calls are seen as possibly dead so go ahead and
-  // delete the instruction now.
   if (CallInst *CI = dyn_cast<CallInst>(&Call)) {
-    Instruction *I = tryOptimizeCall(CI);
-    // If we changed something return the result, etc. Otherwise let
-    // the fallthrough check.
-    if (I) return eraseInstFromFunction(*I);
+    // Try to optimize the call via LibcallSimplifier. These calls are not seen
+    // as possibly dead, so erase them.
+    if (Instruction *I = tryOptimizeCall(CI))
+      return eraseInstFromFunction(*I);
+
+    // Try to fold a call that is side-effect free into a phi operand.
+    // Intrinsics with select/phi are already handled in visitCallInst.
+    if (!isa<IntrinsicInst>(CI))
+      for (auto *Phi : make_isa_range<PHINode>(CI->args()))
+        if (!CI->mayHaveSideEffects())
+          if (Instruction *R = foldOpIntoPhi(*CI, Phi))
+            return R;
   }
 
   if (!Call.use_empty() && !Call.isMustTailCall())

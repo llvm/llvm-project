@@ -10030,7 +10030,8 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
         // target.
         // TODO: Drop the SYCL check along with the one in getOffloadArchs.
         if (Kind == Action::OFK_SYCL)
-          if (OffloadArch ID = StringToOffloadArch(Name); ID.isIntelGPU())
+          if (OffloadArch ID = StringToOffloadArch(Name);
+              ID.isIntelGPUPhysicalDevice())
             Name = OffloadArchToVirtualArchString(ID);
         // Intel GPUs that share an IGCA target ask for it once.
         if (ShouldExtract.insert(Name).second)
@@ -10109,6 +10110,13 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
       }
     }
   }
+
+  // GNU is the wrapper's default flavor. Pass any other flavor, so that a new
+  // flavor reaches the wrapper with no change here.
+  if (LinkerFlavor Flavor = Linker->getLinkerFlavor();
+      Flavor != LinkerFlavor::GNU)
+    CmdArgs.push_back(
+        Args.MakeArgString("--linker-flavor=" + getLinkerFlavorName(Flavor)));
 
   if (const llvm::Triple *AuxTriple = getToolChain().getAuxTriple())
     CmdArgs.push_back(

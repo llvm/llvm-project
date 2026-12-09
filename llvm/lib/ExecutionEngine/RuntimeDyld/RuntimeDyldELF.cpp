@@ -469,7 +469,7 @@ void RuntimeDyldELF::resolveAArch64Relocation(const SectionEntry &Section,
     uint64_t BranchImm = Value + Addend - FinalAddress;
 
     assert(isInt<21>(BranchImm));
-    *TargetPtr &= 0xff00001fU;
+    write32le(TargetPtr, read32le(TargetPtr) & 0xff00001fU);
     // Immediate:20:2 goes in bits 23:5 of Bcc, CBZ, CBNZ
     or32le(TargetPtr, (BranchImm & 0x001FFFFC) << 3);
     break;
@@ -565,10 +565,10 @@ void RuntimeDyldELF::resolveAArch64Relocation(const SectionEntry &Section,
     // "Check that -2^20 <= result < 2^20".
     assert(isInt<21>(Result));
 
-    *TargetPtr &= 0xff00001fU;
+    write32le(TargetPtr, read32le(TargetPtr) & 0xff00001fU);
     // Immediate goes in bits 23:5 of LD imm instruction, taken
     // from bits 20:2 of X
-    *TargetPtr |= ((Result & 0xffc) << (5 - 2));
+    or32le(TargetPtr, (Result & 0xffc) << (5 - 2));
     break;
   }
   case ELF::R_AARCH64_ADR_PREL_LO21: {
@@ -578,11 +578,11 @@ void RuntimeDyldELF::resolveAArch64Relocation(const SectionEntry &Section,
     // "Check that -2^20 <= result < 2^20".
     assert(isInt<21>(Result));
 
-    *TargetPtr &= 0x9f00001fU;
+    write32le(TargetPtr, read32le(TargetPtr) & 0x9f00001fU);
     // Immediate goes in bits 23:5, 30:29 of ADR imm instruction, taken
     // from bits 20:0 of X
-    *TargetPtr |= ((Result & 0xffc) << (5 - 2));
-    *TargetPtr |= (Result & 0x3) << 29;
+    or32le(TargetPtr, (Result & 0xffc) << (5 - 2));
+    or32le(TargetPtr, (Result & 0x3) << 29);
     break;
   }
   }
