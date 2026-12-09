@@ -773,11 +773,12 @@ std::optional<FileSpec> SymbolLocatorDebugSymbols::LocateExecutableSymbolFile(
   const ArchSpec *arch = module_spec.GetArchitecturePtr();
   const UUID *uuid = module_spec.GetUUIDPtr();
 
-  LLDB_SCOPED_TIMERF(
-      "LocateExecutableSymbolFileDsym (file = %s, arch = %s, uuid = %p)",
-      exec_fspec ? exec_fspec->GetFilename().nonEmptyOr("<NULL>").str().c_str()
-                 : "<NULL>",
-      arch ? arch->GetArchitectureName() : "<NULL>", (const void *)uuid);
+  LLDB_SCOPED_TIMERV("SymbolLocatorDebugSymbols.LocateExecutableSymbolFile",
+                     "file = {0}, arch = {1}, uuid = {2}",
+                     exec_fspec ? exec_fspec->GetFilename().nonEmptyOr("<NULL>")
+                                : "<NULL>",
+                     arch ? arch->GetArchitectureName() : "<NULL>",
+                     static_cast<const void *>(uuid));
 
   Progress progress(
       "Locating external symbol file",

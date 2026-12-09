@@ -978,7 +978,7 @@ llvm::DWARFDebugAbbrev *SymbolFileDWARF::DebugAbbrev() {
 
 DWARFDebugInfo &SymbolFileDWARF::DebugInfo() {
   llvm::call_once(m_info_once_flag, [&] {
-    LLDB_SCOPED_TIMER();
+    LLDB_SCOPED_TIMER("SymbolFileDWARF.DebugInfo");
 
     m_info = std::make_unique<DWARFDebugInfo>(*this, m_context);
   });
@@ -1303,7 +1303,7 @@ XcodeSDKAndSysroot SymbolFileDWARF::ParseXcodeSDK(CompileUnit &comp_unit) {
 }
 
 size_t SymbolFileDWARF::ParseFunctions(CompileUnit &comp_unit) {
-  LLDB_SCOPED_TIMER();
+  LLDB_SCOPED_TIMER("SymbolFileDWARF.ParseFunctions");
   std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
   DWARFUnit *dwarf_cu = GetDWARFCompileUnit(&comp_unit);
   if (!dwarf_cu)
@@ -2394,12 +2394,11 @@ uint32_t SymbolFileDWARF::ResolveSymbolContext(const Address &so_addr,
                                                SymbolContextItem resolve_scope,
                                                SymbolContext &sc) {
   std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
-  LLDB_SCOPED_TIMERF("SymbolFileDWARF::"
-                     "ResolveSymbolContext (so_addr = { "
-                     "section = %p, offset = 0x%" PRIx64
-                     " }, resolve_scope = 0x%8.8x)",
-                     static_cast<void *>(so_addr.GetSection().get()),
-                     so_addr.GetOffset(), resolve_scope);
+  LLDB_SCOPED_TIMERV(
+      "SymbolFileDWARF.ResolveSymbolContext",
+      "so_addr = {{ section = {0}, offset = {1:x} }, resolve_scope = {2:x8}",
+      static_cast<void *>(so_addr.GetSection().get()), so_addr.GetOffset(),
+      static_cast<uint32_t>(resolve_scope));
   uint32_t resolved = 0;
   if (resolve_scope &
       (eSymbolContextCompUnit | eSymbolContextFunction | eSymbolContextBlock |
@@ -3029,8 +3028,8 @@ void SymbolFileDWARF::FindFunctions(const RegularExpression &regex,
                                     bool include_inlines,
                                     SymbolContextList &sc_list) {
   std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
-  LLDB_SCOPED_TIMERF("SymbolFileDWARF::FindFunctions (regex = '%s')",
-                     regex.GetText().str().c_str());
+  LLDB_SCOPED_TIMERV("SymbolFileDWARF.FindFunctionsByRegex", "regex = '{0}'",
+                     regex.GetText());
 
   Log *log = GetLog(DWARFLog::Lookups);
 

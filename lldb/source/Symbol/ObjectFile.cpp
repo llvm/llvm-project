@@ -51,12 +51,11 @@ ObjectFileSP ObjectFile::FindPlugin(const lldb::ModuleSP &module_sp,
                                     lldb::offset_t file_size,
                                     DataExtractorSP extractor_sp,
                                     lldb::offset_t &data_offset) {
-  LLDB_SCOPED_TIMERF(
-      "ObjectFile::FindPlugin (module = %s, file = %p, file_offset = "
-      "0x%8.8" PRIx64 ", file_size = 0x%8.8" PRIx64 ")",
-      module_sp->GetFileSpec().GetPath().c_str(),
-      static_cast<const void *>(file), static_cast<uint64_t>(file_offset),
-      static_cast<uint64_t>(file_size));
+  LLDB_SCOPED_TIMERV(
+      "ObjectFile.FindPlugin",
+      "module = {0}, file = {1}, file_offset = {2:x8}, file_size = {3:x8}",
+      module_sp->GetFileSpec(), static_cast<const void *>(file),
+      static_cast<uint64_t>(file_offset), static_cast<uint64_t>(file_size));
 
   if (!module_sp)
     return {};
@@ -162,10 +161,9 @@ ObjectFileSP ObjectFile::FindPlugin(const lldb::ModuleSP &module_sp,
   ObjectFileSP object_file_sp;
 
   if (module_sp) {
-    LLDB_SCOPED_TIMERF("ObjectFile::FindPlugin (module = "
-                       "%s, process = %p, header_addr = "
-                       "0x%" PRIx64 ")",
-                       module_sp->GetFileSpec().GetPath().c_str(),
+    LLDB_SCOPED_TIMERV("ObjectFile.FindPluginInMemory",
+                       "module = {0}, process = {1}, header_addr = {2:x}",
+                       module_sp->GetFileSpec(),
                        static_cast<void *>(process_sp.get()), header_addr);
 
     // Check if this is a normal object file by iterating through all object

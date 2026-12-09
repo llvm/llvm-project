@@ -39,10 +39,9 @@ ObjectContainerSP ObjectContainer::FindPlugin(const lldb::ModuleSP &module_sp,
   if (!module_sp)
     return {};
 
-  LLDB_SCOPED_TIMERF("ObjectContainer::FindPlugin (module = "
-                     "%s, process = %p, header_addr = "
-                     "0x%" PRIx64 ")",
-                     module_sp->GetFileSpec().GetPath().c_str(),
+  LLDB_SCOPED_TIMERV("ObjectContainer.FindPlugin",
+                     "module = {0}, process = {1}, header_addr = {2:x}",
+                     module_sp->GetFileSpec(),
                      static_cast<void *>(process_sp.get()), header_addr);
 
   for (auto &cbs : PluginManager::GetObjectContainerCallbacks()) {

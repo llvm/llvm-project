@@ -87,8 +87,8 @@ SymbolVendorELF::CreateInstance(const lldb::ModuleSP &module_sp,
           lldb::eSectionTypeDWARFDebugInfo, true))
     return nullptr;
 
-  LLDB_SCOPED_TIMERF("SymbolVendorELF::CreateInstance (module = %s)",
-                     module_sp->GetFileSpec().GetPath().c_str());
+  LLDB_SCOPED_TIMERV("SymbolVendorELF.CreateInstance", "module = {0}",
+                     module_sp->GetFileSpec());
 
   ModuleSpec module_spec = module_sp->GetModuleSpec();
   // Preserve the module's configured symbol file; otherwise try gnu_debuglink.

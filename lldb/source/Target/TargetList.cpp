@@ -249,9 +249,8 @@ Status TargetList::CreateTargetInternal(Debugger &debugger,
                                         LoadDependentFiles load_dependent_files,
                                         lldb::PlatformSP &platform_sp,
                                         lldb::TargetSP &target_sp) {
-  LLDB_SCOPED_TIMERF("TargetList::CreateTarget (file = '%s', arch = '%s')",
-                     user_exe_path.str().c_str(),
-                     specified_arch.GetArchitectureName());
+  LLDB_SCOPED_TIMERV("TargetList.CreateTarget", "file = '{0}', arch = '{1}'",
+                     user_exe_path, specified_arch.GetArchitectureName());
   Status error;
   const bool is_dummy_target = false;
 

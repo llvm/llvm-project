@@ -88,8 +88,8 @@ SymbolVendorPECOFF::CreateInstance(const lldb::ModuleSP &module_sp,
   if (!fspec)
     fspec = obj_file->GetDebugLink().value_or(FileSpec());
 
-  LLDB_SCOPED_TIMERF("SymbolVendorPECOFF::CreateInstance (module = %s)",
-                     module_sp->GetFileSpec().GetPath().c_str());
+  LLDB_SCOPED_TIMERV("SymbolVendorPECOFF.CreateInstance", "module = {0}",
+                     module_sp->GetFileSpec());
 
   ModuleSpec module_spec;
 

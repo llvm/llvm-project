@@ -54,7 +54,7 @@ std::optional<CategoryStats> ParseCategory(llvm::StringRef dump,
 TEST(TimerTest, CategoryTimes) {
   Timer::ResetCategoryTimes();
   {
-    static Timer::Category tcat("CAT1");
+    Timer::Category &tcat = Timer::Category::Get("CAT1");
     Timer t(tcat, ".");
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
@@ -69,7 +69,7 @@ TEST(TimerTest, CategoryTimes) {
 TEST(TimerTest, CategoryTimesNested) {
   Timer::ResetCategoryTimes();
   {
-    static Timer::Category tcat1("CAT1");
+    Timer::Category &tcat1 = Timer::Category::Get("CAT1");
     Timer t1(tcat1, ".");
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
     // Explicitly testing the same category as above.
@@ -89,10 +89,10 @@ TEST(TimerTest, CategoryTimesNested) {
 TEST(TimerTest, CategoryTimes2) {
   Timer::ResetCategoryTimes();
   {
-    static Timer::Category tcat1("CAT1");
+    Timer::Category &tcat1 = Timer::Category::Get("CAT1");
     Timer t1(tcat1, ".");
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    static Timer::Category tcat2("CAT2");
+    Timer::Category &tcat2 = Timer::Category::Get("CAT2");
     Timer t2(tcat2, ".");
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
@@ -111,10 +111,10 @@ TEST(TimerTest, CategoryTimes2) {
 TEST(TimerTest, CategoryTimesStats) {
   Timer::ResetCategoryTimes();
   {
-    static Timer::Category tcat1("CAT1");
+    Timer::Category &tcat1 = Timer::Category::Get("CAT1");
     Timer t1(tcat1, ".");
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    static Timer::Category tcat2("CAT2");
+    Timer::Category &tcat2 = Timer::Category::Get("CAT2");
     {
       Timer t2(tcat2, ".");
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -134,4 +134,43 @@ TEST(TimerTest, CategoryTimesStats) {
   EXPECT_EQ(1, cat1->count);
   EXPECT_NEAR(cat1->child, cat2->seconds, 0.002);
   EXPECT_EQ(2, cat2->count);
+}
+
+TEST(TimerTest, CategoryNames) {
+  Timer::Category &cat = Timer::Category::Get("TimerTest.CategoryNames");
+  EXPECT_EQ("TimerTest.CategoryNames", cat.GetName());
+  EXPECT_EQ(std::vector<std::string>({"TimerTest", "CategoryNames"}),
+            cat.GetPath().vec());
+  // Each name has exactly one category.
+  EXPECT_EQ(&cat, &Timer::Category::Get("TimerTest.CategoryNames"));
+  EXPECT_NE(&cat, &Timer::Category::Get("TimerTest.Other"));
+}
+
+static void RunScopedTimer() { LLDB_SCOPED_TIMER("TimerTest.Scoped"); }
+
+static void RunFormattedScopedTimers() {
+  {
+    LLDB_SCOPED_TIMERF("TimerTest.ScopedF", "%d", 1);
+  }
+  {
+    LLDB_SCOPED_TIMERV("TimerTest.ScopedV", "{0}", 1);
+  }
+}
+
+TEST(TimerTest, ScopedTimers) {
+  Timer::ResetCategoryTimes();
+  RunScopedTimer();
+  RunScopedTimer();
+  RunFormattedScopedTimers();
+
+  StreamString ss;
+  Timer::DumpCategoryTimes(ss);
+  llvm::StringRef dump = ss.GetString();
+  std::optional<CategoryStats> scoped = ParseCategory(dump, "TimerTest.Scoped");
+  std::optional<CategoryStats> f = ParseCategory(dump, "TimerTest.ScopedF");
+  std::optional<CategoryStats> v = ParseCategory(dump, "TimerTest.ScopedV");
+  ASSERT_TRUE(scoped && f && v) << "String: " << ss.GetData();
+  EXPECT_EQ(2, scoped->count);
+  EXPECT_EQ(1, f->count);
+  EXPECT_EQ(1, v->count);
 }

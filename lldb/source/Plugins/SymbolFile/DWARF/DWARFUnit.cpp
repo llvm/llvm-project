@@ -225,11 +225,8 @@ DWARFUnit::ScopedExtractDIEs::operator=(DWARFUnit::ScopedExtractDIEs &&rhs) {
 void DWARFUnit::ExtractDIEsRWLocked() {
   llvm::sys::ScopedWriter first_die_lock(m_first_die_mutex);
 
-  LLDB_SCOPED_TIMERF(
-      "%s",
-      llvm::formatv("{0:x16}: DWARFUnit::ExtractDIEsIfNeeded()", GetOffset())
-          .str()
-          .c_str());
+  LLDB_SCOPED_TIMERV("DWARFUnit.ExtractDIEsRWLocked", "offset = {0:x16}",
+                     GetOffset());
 
   ExtractDIEsNoDwoRWLocked();
 

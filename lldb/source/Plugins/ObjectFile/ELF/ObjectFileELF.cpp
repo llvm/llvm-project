@@ -699,9 +699,9 @@ ModuleSpecList ObjectFileELF::GetModuleSpecifications(
           uint32_t core_notes_crc = 0;
 
           if (!gnu_debuglink_crc) {
-            LLDB_SCOPED_TIMERF("Calculating module crc32 %s with size %" PRIu64
-                               " KiB",
-                               file.GetFilename().str().c_str(),
+            LLDB_SCOPED_TIMERV("ObjectFileELF.CalculateCRC32",
+                               "Calculating module crc32 {0} with size {1} KiB",
+                               file.GetFilename(),
                                (length - file_offset) / 1024);
 
             // For core files - which usually don't happen to have a
