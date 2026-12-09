@@ -1852,7 +1852,8 @@ public:
     // We want to ensure RememberState and RestoreState CFIs are in the same
     // list in order to properly populate the StateStack.
     if (I == Instructions.begin() &&
-        Inst.getOperation() != MCCFIInstruction::OpRememberState) {
+        Inst.getOperation() != MCCFIInstruction::OpRememberState &&
+        FrameInstructions.empty()) {
       CIEFrameInstructions.emplace_back(std::forward<MCCFIInstruction>(Inst));
       return;
     }
