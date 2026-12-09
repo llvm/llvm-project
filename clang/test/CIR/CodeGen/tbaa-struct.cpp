@@ -124,7 +124,7 @@ void references(WithRef &w) { w.r = 1; }
 // CIR: cir.store {{.*}} : !s32i, !cir.ptr<!s32i> tbaa(#[[INT_TAG]])
 
 // LLVM-LABEL: define {{.*}}void @_Z10referencesR7WithRef(
-// LLVM: getelementptr inbounds nuw %struct.WithRef
+// LLVM: getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // LLVM-NEXT: load ptr, ptr %{{.*}}, align 8, !tbaa [[WITHREF_R_TAG:![0-9]+]]
 // LLVM: store i32 1, ptr %{{.*}}, align 4, !tbaa [[INT_TAG]]
 

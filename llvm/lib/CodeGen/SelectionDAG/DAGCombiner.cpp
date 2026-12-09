@@ -3978,6 +3978,40 @@ static SDValue combineOrOfSetCCToUSUBOCarry(SDNode *N, SelectionDAG &DAG,
   return DAG.getNode(ISD::USUBO_CARRY, DL, VTs, A, B, CarryIn).getValue(1);
 }
 
+// Reconstruct the borrow chain for a signed comparison of two-word integers.
+//   or(icmp slt HiA, HiB, and(icmp eq HiA, HiB, icmp ult LoA, LoB))
+static SDValue combineOrOfSetCCToSETCCCarry(SDNode *N, SelectionDAG &DAG,
+                                            const TargetLowering &TLI) {
+  SDValue HiA, HiB, LoA, LoB;
+  auto HiLT = m_SpecificSetCC(ISD::SETLT, m_Value(HiA), m_Value(HiB));
+  auto HiEQ = m_c_SpecificSetCC(ISD::SETEQ, m_Deferred(HiA), m_Deferred(HiB));
+  auto LoULT = m_SpecificSetCC(ISD::SETULT, m_Value(LoA), m_Value(LoB));
+
+  // Require one use so the new chain can replace all three comparisons.
+  if (!sd_match(N, m_Or(m_OneUse(HiLT),
+                        m_OneUse(m_And(m_OneUse(HiEQ), m_OneUse(LoULT))))))
+    return SDValue();
+
+  EVT IntVT = HiA.getValueType();
+  if (!IntVT.isScalarInteger() || LoA.getValueType() != IntVT ||
+      !TLI.isOperationLegalOrCustom(ISD::USUBO, IntVT) ||
+      !TLI.isOperationLegalOrCustom(ISD::SETCCCARRY, IntVT))
+    return SDValue();
+
+  EVT BoolVT = N->getValueType(0);
+  if (BoolVT != TLI.getSetCCResultType(DAG.getDataLayout(), *DAG.getContext(),
+                                       IntVT) ||
+      TLI.getBooleanContents(IntVT) != TargetLowering::ZeroOrOneBooleanContent)
+    return SDValue();
+
+  SDLoc DL(N);
+  SDValue Borrow =
+      DAG.getNode(ISD::USUBO, DL, DAG.getVTList(IntVT, BoolVT), LoA, LoB)
+          .getValue(1);
+  return DAG.getNode(ISD::SETCCCARRY, DL, BoolVT, HiA, HiB, Borrow,
+                     DAG.getCondCode(ISD::SETLT));
+}
+
 SDValue DAGCombiner::visitUADDO_CARRYLike(SDValue N0, SDValue N1,
                                           SDValue CarryIn, SDNode *N) {
   // fold (uaddo_carry (xor a, -1), b, c) -> (usubo_carry b, a, !c) and flip
@@ -9125,6 +9159,9 @@ SDValue DAGCombiner::visitOR(SDNode *N) {
     return Combined;
 
   if (SDValue Combined = combineOrOfSetCCToUSUBOCarry(N, DAG, TLI))
+    return Combined;
+
+  if (SDValue Combined = combineOrOfSetCCToSETCCCarry(N, DAG, TLI))
     return Combined;
 
   // Recognize halfword bswaps as (bswap + rotl 16) or (bswap + shl 16)

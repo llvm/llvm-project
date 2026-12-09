@@ -48,6 +48,7 @@
 #include "llvm/Support/InstructionCost.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/MathExtras.h"
+#include <numeric>
 #include <optional>
 
 using namespace llvm;
@@ -515,6 +516,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
       setOperationAction({ISD::SHL, ISD::SRL, ISD::SRA},
                          {MVT::v2i16, MVT::v4i8}, Custom);
       setOperationAction(ISD::INTRINSIC_WO_CHAIN, {MVT::v2i16, MVT::v4i8},
+                         Custom);
+      setOperationAction(ISD::INSERT_SUBVECTOR, {MVT::v2i16, MVT::v4i8},
                          Custom);
     } else {
       VTs = P32VecVTs;
@@ -1480,6 +1483,13 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
         if (!isTypeLegal(VT))
           continue;
         SetCommonPromoteToF32Actions(VT);
+      }
+    } else if (Subtarget.hasVendorXAndesVPackFPH()) {
+      for (MVT VT : F16VecVTs) {
+        if (!isTypeLegal(VT))
+          continue;
+        // FIXME: More operations should be supported.
+        setOperationAction(ISD::CONCAT_VECTORS, VT, Custom);
       }
     }
 
@@ -14962,6 +14972,27 @@ SDValue RISCVTargetLowering::lowerINSERT_SUBVECTOR(SDValue Op,
                : DAG.getNode(ISD::CONCAT_VECTORS, DL, VecVT, Other, SubVec);
   }
 
+  // Widen the illegal 32-bit subvector and shuffle the two halves into place,
+  // letting the P shuffle lowering select PPAIREO.W (low half) or PACK (high
+  // half).
+  if (Subtarget.hasStdExtP() && Subtarget.is64Bit() &&
+      (SubVecVT == MVT::v4i8 || SubVecVT == MVT::v2i16)) {
+    if (VecVT != MVT::v8i8 && VecVT != MVT::v4i16)
+      return SDValue();
+    unsigned NumElts = VecVT.getVectorNumElements();
+    unsigned HalfElts = NumElts / 2;
+    if (Vec.isUndef() || (OrigIdx != 0 && OrigIdx != HalfElts))
+      return SDValue();
+
+    SDValue WideSub =
+        DAG.getInsertSubvector(DL, DAG.getUNDEF(VecVT), SubVec, 0);
+    SmallVector<int, 8> Mask(NumElts);
+    std::iota(Mask.begin(), Mask.end(), 0);
+    std::iota(Mask.begin() + OrigIdx, Mask.begin() + OrigIdx + HalfElts,
+              NumElts);
+    return DAG.getVectorShuffle(VecVT, DL, Vec, WideSub, Mask);
+  }
+
   if (OrigIdx == 0 && Vec.isUndef())
     return Op;
 
@@ -21262,6 +21293,37 @@ static SDValue combineVMNOTOfSetCC(SDNode *N, SelectionDAG &DAG) {
                       Cmp.getOperand(3), Cmp.getOperand(4), Cmp.getOperand(5)});
 }
 
+// Combine the masks of vmerge_vl + vselect:
+//
+// (vmerge_vl Mask, (vselect SelMask, t, f), f, p, vl)
+//   -> (vmerge_vl (and Mask, SelMask), t, f, p, vl)
+// (vmerge_vl Mask, (vselect SelMask, f, t), f, p, vl)
+//   -> (vmerge_vl (and Mask, (not SelMask)), t, f, p, vl)
+//
+// This allows more vmerge_vvms to be folded into their operands.
+static SDValue combineVMergeOfSelect(SDNode *N, SelectionDAG &DAG) {
+  SDValue Mask = N->getOperand(0);
+  SDValue Sel = N->getOperand(1);
+  SDValue False = N->getOperand(2);
+  if (Sel.getOpcode() != ISD::VSELECT || !Sel.hasOneUse())
+    return SDValue();
+
+  SDLoc DL(N);
+  SDValue SelMask = Sel.getOperand(0);
+  SDValue True = Sel.getOperand(1);
+  if (True == False) {
+    True = Sel.getOperand(2);
+    SelMask = DAG.getNOT(DL, SelMask, Mask.getValueType());
+  } else if (Sel.getOperand(2) != False) {
+    return SDValue();
+  }
+
+  return DAG.getNode(
+      RISCVISD::VMERGE_VL, DL, N->getValueType(0),
+      DAG.getNode(ISD::AND, DL, Mask.getValueType(), Mask, SelMask), True,
+      False, N->getOperand(3), N->getOperand(4));
+}
+
 static SDValue performXORCombine(SDNode *N, SelectionDAG &DAG,
                                  const RISCVSubtarget &Subtarget) {
   SDValue N0 = N->getOperand(0);
@@ -25763,7 +25825,7 @@ static SDValue performSHLCombine(SDNode *N,
 // Fold (smax (smin X, (1 << C) - 1), -(1 << C)) -> riscv_sati X, C+1.
 // Fold (smin (smax X, -(1 << C)), (1 << C) - 1) -> riscv_sati X, C+1.
 // Fold (smax (smin X, (1 << C) - 1), 0) -> riscv_usati X, C.
-// Fold (smin (smax X, 0, (1 << C) - 1) -> riscv_usati X, C.
+// Fold (smin (smax X, 0), (1 << C) - 1) -> riscv_usati X, C.
 static SDValue combineMinMaxToSat(SDNode *N,
                                   TargetLowering::DAGCombinerInfo &DCI,
                                   const RISCVSubtarget &Subtarget) {
@@ -25776,8 +25838,10 @@ static SDValue combineMinMaxToSat(SDNode *N,
     return SDValue();
 
   EVT VT = N->getValueType(0);
-
-  if (VT != Subtarget.getXLenVT())
+  const MVT XLenVT = Subtarget.getXLenVT();
+  // Support XLenVT scalars and packed vectors with 16- or 32-bit elements.
+  if (VT != XLenVT && VT != MVT::v4i16 && VT != MVT::v2i32 &&
+      (Subtarget.is64Bit() || VT != MVT::v2i16))
     return SDValue();
 
   SDValue Input;
@@ -25793,11 +25857,12 @@ static SDValue combineMinMaxToSat(SDNode *N,
 
   SDLoc DL(N);
   if (MinC == ~MaxC)
-    return DAG.getNode(RISCVISD::SATI, DL, VT, Input,
-                       DAG.getTargetConstant(MinC.countr_one() + 1, DL, VT));
+    return DAG.getNode(
+        RISCVISD::SATI, DL, VT, Input,
+        DAG.getTargetConstant(MinC.countr_one() + 1, DL, XLenVT));
   if (MaxC == 0)
     return DAG.getNode(RISCVISD::USATI, DL, VT, Input,
-                       DAG.getTargetConstant(MinC.countr_one(), DL, VT));
+                       DAG.getTargetConstant(MinC.countr_one(), DL, XLenVT));
 
   return SDValue();
 }
@@ -27413,11 +27478,11 @@ SDValue RISCVTargetLowering::PerformDAGCombine(SDNode *N,
     if (sd_match(Mask, m_InsertSubvector(m_Undef(), m_Value(SubVec), m_Zero())))
       Mask = SubVec;
 
-    if (!isOneOrOneSplat(Mask))
-      break;
+    if (isOneOrOneSplat(Mask))
+      return DAG.getNode(RISCVISD::VMV_V_V_VL, SDLoc(N), N->getValueType(0),
+                         Passthru, True, VL);
 
-    return DAG.getNode(RISCVISD::VMV_V_V_VL, SDLoc(N), N->getValueType(0),
-                       Passthru, True, VL);
+    return combineVMergeOfSelect(N, DAG);
   }
   case RISCVISD::VMV_V_V_VL: {
     // vmv_v_v passthru, splat(x), vl -> vmv_v_x passthru, x, vl
@@ -29866,17 +29931,23 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
         MF.getFunction(),
         "Return address register required, but has been reserved."});
 
+  // Libcalls created during SelectionDAG expansion (for example from
+  // llvm.memset or llvm.sin) have no CallBase. Classify those by their callee
+  // node instead.
+  bool IsDirectCall;
+  if (CLI.CB)
+    IsDirectCall = !CLI.CB->isIndirectCall();
+  else
+    IsDirectCall = isa<GlobalAddressSDNode, ExternalSymbolSDNode>(Callee);
+
   // If the callee is a GlobalAddress/ExternalSymbol node, turn it into a
   // TargetGlobalAddress/TargetExternalSymbol node so that legalize won't
   // split it and then direct call can be matched by PseudoCALL.
-  bool CalleeIsLargeExternalSymbol = false;
   if (getTargetMachine().getCodeModel() == CodeModel::Large) {
     if (auto *S = dyn_cast<GlobalAddressSDNode>(Callee))
       Callee = getLargeGlobalAddress(S, DL, PtrVT, DAG);
-    else if (auto *S = dyn_cast<ExternalSymbolSDNode>(Callee)) {
+    else if (auto *S = dyn_cast<ExternalSymbolSDNode>(Callee))
       Callee = getLargeExternalSymbol(S, DL, PtrVT, DAG);
-      CalleeIsLargeExternalSymbol = true;
-    }
   } else if (GlobalAddressSDNode *S = dyn_cast<GlobalAddressSDNode>(Callee)) {
     const GlobalValue *GV = S->getGlobal();
     Callee = DAG.getTargetGlobalAddress(GV, DL, PtrVT, 0, RISCVII::MO_CALL);
@@ -29931,14 +30002,12 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
   // PseudoTAILX7 expands to JALR X0, X7, 0 which lpad accepts.
   // Non-tail calls only need SW_GUARDED in Large code model: in non-Large,
   // PseudoCALL uses X1 (JALR X1, X1, 0) which lpad accepts as a return address.
-  bool NeedSWGuardedTail = false;
-  bool NeedSWGuardedCall = false;
-  if (MF.getInfo<RISCVMachineFunctionInfo>()->hasCFProtectionBranch() &&
-      ((CLI.CB && !CLI.CB->isIndirectCall()) || CalleeIsLargeExternalSymbol)) {
-    NeedSWGuardedTail = true;
-    if (getTargetMachine().getCodeModel() == CodeModel::Large)
-      NeedSWGuardedCall = true;
-  }
+  bool NeedSWGuardedTail =
+      MF.getInfo<RISCVMachineFunctionInfo>()->hasCFProtectionBranch() &&
+      IsDirectCall;
+  bool NeedSWGuardedCall =
+      NeedSWGuardedTail &&
+      getTargetMachine().getCodeModel() == CodeModel::Large;
 
   // Use special pseudo for returns_twice calls (e.g., setjmp) when
   // cf-protection-branch is enabled, to ensure LPAD is inserted after the call.

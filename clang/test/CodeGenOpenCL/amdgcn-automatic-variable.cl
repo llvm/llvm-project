@@ -35,10 +35,10 @@ void func1(int *x) {
 // CL12-NEXT:    [[LVC:%.*]] = alloca i32, align 4, addrspace(5)
 // CL12-NEXT:    store i32 1, ptr addrspace(5) [[LV1]], align 4
 // CL12-NEXT:    store i32 2, ptr addrspace(5) [[LV2]], align 4
-// CL12-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [100 x i32], ptr addrspace(5) [[LA]], i64 0, i64 0
+// CL12-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[LA]], i32 0
 // CL12-NEXT:    store i32 3, ptr addrspace(5) [[ARRAYIDX]], align 4
 // CL12-NEXT:    store ptr addrspace(5) [[LV1]], ptr addrspace(5) [[LP1]], align 4
-// CL12-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [100 x i32], ptr addrspace(5) [[LA]], i64 0, i64 0
+// CL12-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[LA]], i32 0
 // CL12-NEXT:    store ptr addrspace(5) [[ARRAYDECAY]], ptr addrspace(5) [[LP2]], align 4
 // CL12-NEXT:    call void @func1(ptr addrspace(5) noundef [[LV1]]) #[[ATTR2:[0-9]+]]
 // CL12-NEXT:    store i32 4, ptr addrspace(5) [[LVC]], align 4
@@ -56,11 +56,11 @@ void func1(int *x) {
 // CL20-NEXT:    [[LVC:%.*]] = alloca i32, align 4, addrspace(5)
 // CL20-NEXT:    store i32 1, ptr addrspace(5) [[LV1]], align 4
 // CL20-NEXT:    store i32 2, ptr addrspace(5) [[LV2]], align 4
-// CL20-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [100 x i32], ptr addrspace(5) [[LA]], i64 0, i64 0
+// CL20-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[LA]], i32 0
 // CL20-NEXT:    store i32 3, ptr addrspace(5) [[ARRAYIDX]], align 4
 // CL20-NEXT:    [[LV1_ASCAST:%.*]] = addrspacecast ptr addrspace(5) [[LV1]] to ptr
 // CL20-NEXT:    store ptr [[LV1_ASCAST]], ptr addrspace(5) [[LP1]], align 8
-// CL20-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [100 x i32], ptr addrspace(5) [[LA]], i64 0, i64 0
+// CL20-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[LA]], i32 0
 // CL20-NEXT:    [[ARRAYDECAY_ASCAST:%.*]] = addrspacecast ptr addrspace(5) [[ARRAYDECAY]] to ptr
 // CL20-NEXT:    store ptr [[ARRAYDECAY_ASCAST]], ptr addrspace(5) [[LP2]], align 8
 // CL20-NEXT:    [[LV1_ASCAST1:%.*]] = addrspacecast ptr addrspace(5) [[LV1]] to ptr

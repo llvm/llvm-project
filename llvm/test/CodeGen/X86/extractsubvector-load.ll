@@ -253,3 +253,242 @@ define <16 x i8> @load_v32i8_v16i8_ofs0_freeze_multiuse(ptr %val) nounwind {
 }
 declare void @use_v32i8(<32 x i8>)
 
+define <2 x i64> @sext_load_v8i32_v2i64_ofs6(ptr %val) nounwind {
+; X86-SSE-LABEL: sext_load_v8i32_v2i64_ofs6:
+; X86-SSE:       # %bb.0:
+; X86-SSE-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-SSE-NEXT:    movdqu 16(%eax), %xmm0
+; X86-SSE-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; X86-SSE-NEXT:    pxor %xmm1, %xmm1
+; X86-SSE-NEXT:    pcmpgtd %xmm0, %xmm1
+; X86-SSE-NEXT:    punpckldq {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[1],xmm1[1]
+; X86-SSE-NEXT:    retl
+;
+; X64-SSE-LABEL: sext_load_v8i32_v2i64_ofs6:
+; X64-SSE:       # %bb.0:
+; X64-SSE-NEXT:    movdqu 16(%rdi), %xmm0
+; X64-SSE-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; X64-SSE-NEXT:    pxor %xmm1, %xmm1
+; X64-SSE-NEXT:    pcmpgtd %xmm0, %xmm1
+; X64-SSE-NEXT:    punpckldq {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[1],xmm1[1]
+; X64-SSE-NEXT:    retq
+;
+; X64-AVX1-LABEL: sext_load_v8i32_v2i64_ofs6:
+; X64-AVX1:       # %bb.0:
+; X64-AVX1-NEXT:    vpmovsxdq 24(%rdi), %xmm0
+; X64-AVX1-NEXT:    retq
+;
+; X64-AVX2-LABEL: sext_load_v8i32_v2i64_ofs6:
+; X64-AVX2:       # %bb.0:
+; X64-AVX2-NEXT:    vpmovsxdq 16(%rdi), %ymm0
+; X64-AVX2-NEXT:    vextracti128 $1, %ymm0, %xmm0
+; X64-AVX2-NEXT:    vzeroupper
+; X64-AVX2-NEXT:    retq
+;
+; X64-AVX512-LABEL: sext_load_v8i32_v2i64_ofs6:
+; X64-AVX512:       # %bb.0:
+; X64-AVX512-NEXT:    vpmovsxdq (%rdi), %zmm0
+; X64-AVX512-NEXT:    vextracti32x4 $3, %zmm0, %xmm0
+; X64-AVX512-NEXT:    vzeroupper
+; X64-AVX512-NEXT:    retq
+  %ld = load <8 x i32>, ptr %val, align 4
+  %ext = sext <8 x i32> %ld to <8 x i64>
+  %sub = shufflevector <8 x i64> %ext, <8 x i64> poison, <2 x i32> <i32 6, i32 7>
+  ret <2 x i64> %sub
+}
+
+define <4 x i32> @sext_load_v8i16_v4i32_ofs4(ptr %val) nounwind {
+; X86-SSE-LABEL: sext_load_v8i16_v4i32_ofs4:
+; X86-SSE:       # %bb.0:
+; X86-SSE-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-SSE-NEXT:    movdqu (%eax), %xmm0
+; X86-SSE-NEXT:    punpckhwd {{.*#+}} xmm0 = xmm0[4,4,5,5,6,6,7,7]
+; X86-SSE-NEXT:    psrad $16, %xmm0
+; X86-SSE-NEXT:    retl
+;
+; X64-SSE-LABEL: sext_load_v8i16_v4i32_ofs4:
+; X64-SSE:       # %bb.0:
+; X64-SSE-NEXT:    movdqu (%rdi), %xmm0
+; X64-SSE-NEXT:    punpckhwd {{.*#+}} xmm0 = xmm0[4,4,5,5,6,6,7,7]
+; X64-SSE-NEXT:    psrad $16, %xmm0
+; X64-SSE-NEXT:    retq
+;
+; X64-AVX1-LABEL: sext_load_v8i16_v4i32_ofs4:
+; X64-AVX1:       # %bb.0:
+; X64-AVX1-NEXT:    vpmovsxwd 8(%rdi), %xmm0
+; X64-AVX1-NEXT:    retq
+;
+; X64-AVX2-LABEL: sext_load_v8i16_v4i32_ofs4:
+; X64-AVX2:       # %bb.0:
+; X64-AVX2-NEXT:    vpmovsxwd (%rdi), %ymm0
+; X64-AVX2-NEXT:    vextracti128 $1, %ymm0, %xmm0
+; X64-AVX2-NEXT:    vzeroupper
+; X64-AVX2-NEXT:    retq
+;
+; X64-AVX512-LABEL: sext_load_v8i16_v4i32_ofs4:
+; X64-AVX512:       # %bb.0:
+; X64-AVX512-NEXT:    vpmovsxwd (%rdi), %ymm0
+; X64-AVX512-NEXT:    vextracti128 $1, %ymm0, %xmm0
+; X64-AVX512-NEXT:    vzeroupper
+; X64-AVX512-NEXT:    retq
+  %ld = load <8 x i16>, ptr %val, align 2
+  %ext = sext <8 x i16> %ld to <8 x i32>
+  %sub = shufflevector <8 x i32> %ext, <8 x i32> poison, <4 x i32> <i32 4, i32 5, i32 6, i32 7>
+  ret <4 x i32> %sub
+}
+
+define <2 x i64> @zext_load_v8i32_v2i64_multiuse(ptr %val, ptr %out) nounwind {
+; X86-SSE-LABEL: zext_load_v8i32_v2i64_multiuse:
+; X86-SSE:       # %bb.0:
+; X86-SSE-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-SSE-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-SSE-NEXT:    movups (%ecx), %xmm1
+; X86-SSE-NEXT:    movups 16(%ecx), %xmm0
+; X86-SSE-NEXT:    xorps %xmm2, %xmm2
+; X86-SSE-NEXT:    movaps %xmm1, %xmm3
+; X86-SSE-NEXT:    unpcklps {{.*#+}} xmm3 = xmm3[0],xmm2[0],xmm3[1],xmm2[1]
+; X86-SSE-NEXT:    unpckhps {{.*#+}} xmm1 = xmm1[2],xmm2[2],xmm1[3],xmm2[3]
+; X86-SSE-NEXT:    movaps %xmm0, %xmm4
+; X86-SSE-NEXT:    unpcklps {{.*#+}} xmm4 = xmm4[0],xmm2[0],xmm4[1],xmm2[1]
+; X86-SSE-NEXT:    unpckhps {{.*#+}} xmm0 = xmm0[2],xmm2[2],xmm0[3],xmm2[3]
+; X86-SSE-NEXT:    movaps %xmm0, 48(%eax)
+; X86-SSE-NEXT:    movaps %xmm4, 32(%eax)
+; X86-SSE-NEXT:    movaps %xmm1, 16(%eax)
+; X86-SSE-NEXT:    movaps %xmm3, (%eax)
+; X86-SSE-NEXT:    retl
+;
+; X64-SSE-LABEL: zext_load_v8i32_v2i64_multiuse:
+; X64-SSE:       # %bb.0:
+; X64-SSE-NEXT:    movups (%rdi), %xmm1
+; X64-SSE-NEXT:    movups 16(%rdi), %xmm0
+; X64-SSE-NEXT:    xorps %xmm2, %xmm2
+; X64-SSE-NEXT:    movaps %xmm1, %xmm3
+; X64-SSE-NEXT:    unpcklps {{.*#+}} xmm3 = xmm3[0],xmm2[0],xmm3[1],xmm2[1]
+; X64-SSE-NEXT:    unpckhps {{.*#+}} xmm1 = xmm1[2],xmm2[2],xmm1[3],xmm2[3]
+; X64-SSE-NEXT:    movaps %xmm0, %xmm4
+; X64-SSE-NEXT:    unpcklps {{.*#+}} xmm4 = xmm4[0],xmm2[0],xmm4[1],xmm2[1]
+; X64-SSE-NEXT:    unpckhps {{.*#+}} xmm0 = xmm0[2],xmm2[2],xmm0[3],xmm2[3]
+; X64-SSE-NEXT:    movaps %xmm0, 48(%rsi)
+; X64-SSE-NEXT:    movaps %xmm4, 32(%rsi)
+; X64-SSE-NEXT:    movaps %xmm1, 16(%rsi)
+; X64-SSE-NEXT:    movaps %xmm3, (%rsi)
+; X64-SSE-NEXT:    retq
+;
+; X64-AVX1-LABEL: zext_load_v8i32_v2i64_multiuse:
+; X64-AVX1:       # %bb.0:
+; X64-AVX1-NEXT:    vpmovzxdq {{.*#+}} xmm1 = mem[0],zero,mem[1],zero
+; X64-AVX1-NEXT:    vpmovzxdq {{.*#+}} xmm2 = mem[0],zero,mem[1],zero
+; X64-AVX1-NEXT:    vpmovzxdq {{.*#+}} xmm3 = mem[0],zero,mem[1],zero
+; X64-AVX1-NEXT:    vpmovzxdq {{.*#+}} xmm0 = mem[0],zero,mem[1],zero
+; X64-AVX1-NEXT:    vmovdqa %xmm0, 48(%rsi)
+; X64-AVX1-NEXT:    vmovdqa %xmm3, 32(%rsi)
+; X64-AVX1-NEXT:    vmovdqa %xmm2, 16(%rsi)
+; X64-AVX1-NEXT:    vmovdqa %xmm1, (%rsi)
+; X64-AVX1-NEXT:    retq
+;
+; X64-AVX2-LABEL: zext_load_v8i32_v2i64_multiuse:
+; X64-AVX2:       # %bb.0:
+; X64-AVX2-NEXT:    vpmovzxdq {{.*#+}} ymm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
+; X64-AVX2-NEXT:    vpmovzxdq {{.*#+}} ymm1 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
+; X64-AVX2-NEXT:    vmovdqa %ymm1, 32(%rsi)
+; X64-AVX2-NEXT:    vmovdqa %ymm0, (%rsi)
+; X64-AVX2-NEXT:    vextracti128 $1, %ymm1, %xmm0
+; X64-AVX2-NEXT:    vzeroupper
+; X64-AVX2-NEXT:    retq
+;
+; X64-AVX512-LABEL: zext_load_v8i32_v2i64_multiuse:
+; X64-AVX512:       # %bb.0:
+; X64-AVX512-NEXT:    vpmovzxdq {{.*#+}} zmm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero,mem[4],zero,mem[5],zero,mem[6],zero,mem[7],zero
+; X64-AVX512-NEXT:    vmovdqa64 %zmm0, (%rsi)
+; X64-AVX512-NEXT:    vextracti32x4 $3, %zmm0, %xmm0
+; X64-AVX512-NEXT:    vzeroupper
+; X64-AVX512-NEXT:    retq
+  %ld = load <8 x i32>, ptr %val, align 4
+  %ext = zext <8 x i32> %ld to <8 x i64>
+  store <8 x i64> %ext, ptr %out, align 64
+  %sub = shufflevector <8 x i64> %ext, <8 x i64> poison, <2 x i32> <i32 6, i32 7>
+  ret <2 x i64> %sub
+}
+
+define <2 x i64> @zext_load_v8i32_v2i64_volatile(ptr %val) nounwind {
+; X86-SSE-LABEL: zext_load_v8i32_v2i64_volatile:
+; X86-SSE:       # %bb.0:
+; X86-SSE-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-SSE-NEXT:    movups (%eax), %xmm0
+; X86-SSE-NEXT:    movups 16(%eax), %xmm0
+; X86-SSE-NEXT:    xorps %xmm1, %xmm1
+; X86-SSE-NEXT:    unpckhps {{.*#+}} xmm0 = xmm0[2],xmm1[2],xmm0[3],xmm1[3]
+; X86-SSE-NEXT:    retl
+;
+; X64-SSE-LABEL: zext_load_v8i32_v2i64_volatile:
+; X64-SSE:       # %bb.0:
+; X64-SSE-NEXT:    movups (%rdi), %xmm0
+; X64-SSE-NEXT:    movups 16(%rdi), %xmm0
+; X64-SSE-NEXT:    xorps %xmm1, %xmm1
+; X64-SSE-NEXT:    unpckhps {{.*#+}} xmm0 = xmm0[2],xmm1[2],xmm0[3],xmm1[3]
+; X64-SSE-NEXT:    retq
+;
+; X64-AVX1-LABEL: zext_load_v8i32_v2i64_volatile:
+; X64-AVX1:       # %bb.0:
+; X64-AVX1-NEXT:    vmovups (%rdi), %ymm0
+; X64-AVX1-NEXT:    vextractf128 $1, %ymm0, %xmm0
+; X64-AVX1-NEXT:    vxorps %xmm1, %xmm1, %xmm1
+; X64-AVX1-NEXT:    vunpckhps {{.*#+}} xmm0 = xmm0[2],xmm1[2],xmm0[3],xmm1[3]
+; X64-AVX1-NEXT:    vzeroupper
+; X64-AVX1-NEXT:    retq
+;
+; X64-AVX2-LABEL: zext_load_v8i32_v2i64_volatile:
+; X64-AVX2:       # %bb.0:
+; X64-AVX2-NEXT:    vmovdqu (%rdi), %ymm0
+; X64-AVX2-NEXT:    vextracti128 $1, %ymm0, %xmm0
+; X64-AVX2-NEXT:    vpmovzxdq {{.*#+}} ymm0 = xmm0[0],zero,xmm0[1],zero,xmm0[2],zero,xmm0[3],zero
+; X64-AVX2-NEXT:    vextracti128 $1, %ymm0, %xmm0
+; X64-AVX2-NEXT:    vzeroupper
+; X64-AVX2-NEXT:    retq
+;
+; X64-AVX512-LABEL: zext_load_v8i32_v2i64_volatile:
+; X64-AVX512:       # %bb.0:
+; X64-AVX512-NEXT:    vpmovzxdq {{.*#+}} zmm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero,mem[4],zero,mem[5],zero,mem[6],zero,mem[7],zero
+; X64-AVX512-NEXT:    vextracti32x4 $3, %zmm0, %xmm0
+; X64-AVX512-NEXT:    vzeroupper
+; X64-AVX512-NEXT:    retq
+  %ld = load volatile <8 x i32>, ptr %val, align 4
+  %ext = zext <8 x i32> %ld to <8 x i64>
+  %sub = shufflevector <8 x i64> %ext, <8 x i64> poison, <2 x i32> <i32 6, i32 7>
+  ret <2 x i64> %sub
+}
+
+define <4 x double> @fpext_load_v8f32_v4f64_ofs4(ptr %val) nounwind {
+; X86-SSE-LABEL: fpext_load_v8f32_v4f64_ofs4:
+; X86-SSE:       # %bb.0:
+; X86-SSE-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-SSE-NEXT:    cvtps2pd 16(%eax), %xmm0
+; X86-SSE-NEXT:    cvtps2pd 24(%eax), %xmm1
+; X86-SSE-NEXT:    retl
+;
+; X64-SSE-LABEL: fpext_load_v8f32_v4f64_ofs4:
+; X64-SSE:       # %bb.0:
+; X64-SSE-NEXT:    cvtps2pd 16(%rdi), %xmm0
+; X64-SSE-NEXT:    cvtps2pd 24(%rdi), %xmm1
+; X64-SSE-NEXT:    retq
+;
+; X64-AVX1-LABEL: fpext_load_v8f32_v4f64_ofs4:
+; X64-AVX1:       # %bb.0:
+; X64-AVX1-NEXT:    vcvtps2pd 16(%rdi), %ymm0
+; X64-AVX1-NEXT:    retq
+;
+; X64-AVX2-LABEL: fpext_load_v8f32_v4f64_ofs4:
+; X64-AVX2:       # %bb.0:
+; X64-AVX2-NEXT:    vcvtps2pd 16(%rdi), %ymm0
+; X64-AVX2-NEXT:    retq
+;
+; X64-AVX512-LABEL: fpext_load_v8f32_v4f64_ofs4:
+; X64-AVX512:       # %bb.0:
+; X64-AVX512-NEXT:    vcvtps2pd (%rdi), %zmm0
+; X64-AVX512-NEXT:    vextractf64x4 $1, %zmm0, %ymm0
+; X64-AVX512-NEXT:    retq
+  %ld = load <8 x float>, ptr %val, align 4
+  %ext = fpext <8 x float> %ld to <8 x double>
+  %sub = shufflevector <8 x double> %ext, <8 x double> poison, <4 x i32> <i32 4, i32 5, i32 6, i32 7>
+  ret <4 x double> %sub
+}

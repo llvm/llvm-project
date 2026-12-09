@@ -113,7 +113,9 @@ CIRGenFunction::emitCXXMemberPointerCallExpr(const CXXMemberCallExpr *ce,
 
   // Prepare the call arguments.
   CallArgList argsList;
-  argsList.add(RValue::get(adjustedThis), getContext().VoidPtrTy);
+  QualType thisType = getContext().getPointerType(
+      getContext().getCanonicalTagType(mpt->getMostRecentCXXRecordDecl()));
+  argsList.add(RValue::get(adjustedThis), thisType);
   emitCallArgs(argsList, fpt, ce->arguments());
 
   RequiredArgs required = RequiredArgs::getFromProtoWithExtraSlots(fpt, 1);

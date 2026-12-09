@@ -28,7 +28,7 @@ module {
     %0 = llvm.mlir.constant(12 : i64) : i64
     "llvm.intr.memcpy"(%arg0, %arg1, %0) <{isVolatile = false, tbaa_struct = [#llvm.tbaa_struct_field<offset = 0, size = 4, tag = #tbaa_tag>, #llvm.tbaa_struct_field<offset = 8, size = 4, tag = #tbaa_tag1>]}> : (!llvm.ptr, !llvm.ptr, i64) -> ()
     "llvm.intr.memmove"(%arg0, %arg1, %0) <{isVolatile = false, tbaa_struct = [#llvm.tbaa_struct_field<offset = 0, size = 4, tag = #tbaa_tag>, #llvm.tbaa_struct_field<offset = 8, size = 4, tag = #tbaa_tag1>]}> : (!llvm.ptr, !llvm.ptr, i64) -> ()
-    "llvm.intr.memcpy.inline"(%arg0, %arg1) <{isVolatile = false, len = 12 : i64, tbaa_struct = [#llvm.tbaa_struct_field<offset = 0, size = 4, tag = #tbaa_tag>, #llvm.tbaa_struct_field<offset = 8, size = 4, tag = #tbaa_tag1>]}> : (!llvm.ptr, !llvm.ptr) -> ()
+    "llvm.intr.memcpy.inline"(%arg0, %arg1, %0) <{isVolatile = false, tbaa_struct = [#llvm.tbaa_struct_field<offset = 0, size = 4, tag = #tbaa_tag>, #llvm.tbaa_struct_field<offset = 8, size = 4, tag = #tbaa_tag1>]}> : (!llvm.ptr, !llvm.ptr, i64) -> ()
     llvm.return
   }
 }
