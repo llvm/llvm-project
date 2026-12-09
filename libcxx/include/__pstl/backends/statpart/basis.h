@@ -496,233 +496,6 @@ __merge(_RandomAccessIterator1 __first1,
   }
 }
 
-template <class _RandomAccessIterator, class _Comp, class _LeafSort>
-optional<__empty>
-__stable_sort(_RandomAccessIterator __first, _RandomAccessIterator __last, _Comp __comp, _LeafSort __leaf_sort) {
-  const auto __size = __last - __first;
-
-  auto __partitions = __statpart::__partition(__first, __last, __min_sort_partition_size);
-  if (!__partitions.__value_) {
-    if (__partitions.__status_ == __partitioning_status::__bad_alloc)
-      return nullopt;
-    // Not enough elements to run in parallel, sort everything serially.
-    __leaf_sort(__first, __last, __comp);
-    return __empty{};
-  }
-
-  using _Value = __iterator_value_type<_RandomAccessIterator>;
-
-  auto __destroy = [__size](_Value* __ptr) {
-    std::destroy_n(__ptr, __size);
-    std::allocator<_Value>().deallocate(__ptr, __size);
-  };
-
-  // TODO: use __uninitialized_buffer
-  unique_ptr<_Value[], decltype(__destroy)> __values(std::allocator<_Value>().allocate(__size), __destroy);
-
-  // Initialize all elements to a moved-from state
-  // TODO: Don't do this - this can be done in the first merge - see https://llvm.org/PR63928
-  std::__construct_at(__values.get(), std::move(*__first));
-  for (__iterator_difference_type<_RandomAccessIterator> __i = 1; __i != __size; ++__i) {
-    std::__construct_at(__values.get() + __i, std::move(__values.get()[__i - 1]));
-  }
-  *__first = std::move(__values.get()[__size - 1]);
-
-  __statpart::__for_each_partition(
-      *__partitions.__value_,
-      [&__leaf_sort, &__comp](_RandomAccessIterator __chunk_first, _RandomAccessIterator __chunk_last) {
-        __leaf_sort(std::move(__chunk_first), std::move(__chunk_last), __comp);
-      });
-
-  // A chunk span is a run of __chunk_span_size consecutive partitions, the last chunk can be shorter in case of odd
-  // number of chunk spans. Each pass merges the chunk spans pairwise, so the chunk span size doubles and the chunk
-  // count is halved (rounded up).
-  const size_t __partition_count = __partitions.__value_->__partitions_count();
-  size_t __chunk_span_size       = 1;
-  size_t __chunk_spans           = __partition_count;
-
-  // Offsets of the beginning and the end of the chunk from __first
-  auto __chunk_begin = [&](size_t __chunk) {
-    return __partitions.__value_->__partition(__chunk * __chunk_span_size).__first - __first;
-  };
-  auto __chunk_end = [&](size_t __chunk) {
-    return __partitions.__value_->__partition(std::min((__chunk + 1) * __chunk_span_size, __partition_count) - 1)
-               .__last -
-           __first;
-  };
-
-  bool __objects_are_in_buffer = false;
-  do {
-    size_t __chunk_spans_pairs = (__chunk_spans + 1) / 2;
-    auto __merge_chunks        = [&](auto __from_first, auto __to_first) {
-      __statpart::__for_each_index(__chunk_spans_pairs, [&](size_t __span_pair_index) {
-        size_t __left_chunk  = 2 * __span_pair_index;
-        size_t __right_chunk = __left_chunk + 1;
-        auto __pair_first    = __chunk_begin(__left_chunk);
-        if (__right_chunk == __chunk_spans) {
-          // The odd chunk has no counterpart to merge with => carry it over to the other buffer as-is.
-          std::move(__from_first + __pair_first, __from_first + __chunk_end(__left_chunk), __to_first + __pair_first);
-        } else {
-          // Merge the two chunk spans into the other buffer
-          auto __pair_mid  = __chunk_begin(__right_chunk);
-          auto __pair_last = __chunk_end(__right_chunk);
-          std::merge(std::make_move_iterator(__from_first + __pair_first),
-                     std::make_move_iterator(__from_first + __pair_mid),
-                     std::make_move_iterator(__from_first + __pair_mid),
-                     std::make_move_iterator(__from_first + __pair_last),
-                     __to_first + __pair_first,
-                     __comp);
-        }
-      });
-    };
-
-    if (__objects_are_in_buffer)
-      __merge_chunks(__values.get(), __first);
-    else
-      __merge_chunks(__first, __values.get());
-    __objects_are_in_buffer = !__objects_are_in_buffer;
-
-    __chunk_span_size *= 2;
-    __chunk_spans = __chunk_spans_pairs;
-  } while (__chunk_spans > 1);
-
-  if (__objects_are_in_buffer) {
-    std::move(__values.get(), __values.get() + __size, __first);
-  }
-
-  return __empty{};
-}
-
-// __lookback_scan() provides a basic building block for the family of scanning algorithms.
-// It's based on the paper "Single-pass Parallel Prefix Scan with Decoupled Look-back", and follows these steps:
-// - The input range is partitioned with at least 2 elements per partition.
-// - A lookback storage is allocated for each of the partitions except the last one.
-// - A higher-level algorithm can at this point allocate any scratch context it might need.
-// - for_each_index(max_workers_count, ...) runs this lambda in parallel:
-//   - While this worker can atomically pick the next partition to process in a strictly monotonically increasing order:
-//     - Pick the partition by its index.
-//     - Process the partition with __scan_head/__scan_middle/__scan_tail, depending on the partition position in the
-//       input range.
-//       The callbacks are given the scratch context, the worker index, the range of iterators to process, and an
-//       optional pointer to the lookback partition.
-//       Callbacks follow roughly these steps (may vary between head/middle/tail):
-//       - Calculate and publish the result of their local reduction.
-//       - Obtain the inclusive prefix of the previous lookback partition.
-//       - Calculate and publish the inclusive prefix of their own lookback partition.
-//       - Perform the scanning operation.
-//
-// Description of the callbacks:
-// - __setup: std::optional<OpaqueCtx>(size_t number_of_workers, size_t max_partition_size)
-//   Provides an injection point for a higher-level algorithm to allocate resources upfront.
-//   The context this callback creates is opaque to __lookback_scan and will be passed as-is to each invocation of
-//   the head/middle/tail callbacks.
-//   In case __setup() returns std::nullopt, __lookback_scan will abort the operation and return std::nullopt.
-// - __scan_head: void(OpaqueCtx& ctx,
-//                     size_t worker_idx,
-//                     It chunk_first,
-//                     It chunk_last,
-//                     __decoupled_lookback_partition<Value> *optional_lookback_partition)
-// - __scan_middle: void(OpaqueCtx& ctx,
-//                       size_t worker_idx,
-//                       It chunk_first,
-//                       It chunk_last,
-//                       __decoupled_lookback_partition<Value> *lookback_partition)
-// - __scan_tail: void(OpaqueCtx& ctx,
-//                     size_t worker_idx,
-//                     It chunk_first,
-//                     It chunk_last,
-//                     __decoupled_lookback_partition<Value> *nonexistent_lookback_partition)
-//  All scanning callbacks have the same signature, but differ in how the last parameter is interpreted:
-//  The head callback will get a valid pointer in regular cases, but in the edge case of having a single partition this
-//  pointer will be nullptr. The middle callback always has a lookback partition. The tail callback never gets a
-//  lookback partition and can only use the provided pointer to access the previous one.
-template <class _Value, class _RandomAccessIterator, class _Setup, class _ScanHead, class _ScanMiddle, class _ScanTail>
-optional<__empty> __lookback_scan(
-    _RandomAccessIterator __first,
-    _RandomAccessIterator __last,
-    _Setup __setup,
-    _ScanHead __scan_head,
-    _ScanMiddle __scan_middle,
-    _ScanTail __scan_tail) {
-  if (__first == __last)
-    return __empty{}; // nothing to do
-
-  // Determine how many workers we could potentially have on the hardware level.
-  // Do it only once and pass the same value to __partition below, to avoid a redundant syscall.
-  size_t __max_workers_count = __statpart::__thread_hardware_concurrency();
-
-  // Partition the input.
-  auto __partitioning_result = __statpart::__partition(
-      __first,
-      __last,
-      /*__min_partition_size=*/2,
-      /*__workers_count=*/__max_workers_count);
-  if (!__partitioning_result.__value_) {
-    if (__partitioning_result.__status_ == __partitioning_status::__bad_alloc)
-      return nullopt;
-    // Not enough elements or partitions to run in parallel, scan everything serially using the head scanning.
-    auto __ctx = __setup(/*worker_count=*/1, /*max_partition_size=*/static_cast<size_t>(__last - __first));
-    if (__ctx == nullopt)
-      return nullopt; // Failed to allocate memory for the operation context
-    __scan_head(*__ctx, 0, __first, __last, nullptr);
-    return __empty{};
-  }
-  auto& __partitions = *__partitioning_result.__value_;
-  _LIBCPP_ASSERT_INTERNAL(__partitions.__partitions_count() >= 2, "the number of partitions must be at least 2");
-
-  // Allocate the lookback storage.
-  // The last partition doesn't need a storage in the lookback, hence its size is 1 less than the number of partitions.
-  optional<__decoupled_lookback<_Value>> __lookback =
-      __statpart::__make_decoupled_lookback<_Value>(__partitions.__partitions_count() - 1);
-  if (__lookback == nullopt) {
-    return nullopt; // Failed to allocate the lookback storage, report an error
-  }
-
-  // Limit the max workers count by the number of partitions we actually have, to avoid allocating unnecessary resources
-  // later.
-  size_t __effective_max_workers_count = std::min(__max_workers_count, __partitions.__partitions_count());
-
-  // Allow the scanning operation to allocate upfront any context it needs
-  auto __ctx = __setup(__effective_max_workers_count, __partitions.__max_partition_size());
-  if (__ctx == nullopt) {
-    return nullopt; // Failed to allocate the scratch context for the operation, report an error
-  }
-
-  // Run the single-pass scan with decoupled lookback.
-  // Ask the threading backend to run up to __effective_max_workers_count workers in parallel, each of them picks the
-  // next partition to work on in a monotonically increasing order.
-  std::atomic<size_t> __next_partition_idx{0};
-  __statpart::__for_each_index(__effective_max_workers_count, [&](size_t __worker_id) {
-    // Pick the next chunk to work on, stop once the partitions are exhausted.
-    size_t __partition_idx;
-    while ((__partition_idx = __next_partition_idx.fetch_add(1, std::memory_order_relaxed)) <
-           __partitions.__partitions_count()) {
-      // Determine the input range of this chunk.
-      auto __partition = __partitions.__partition(__partition_idx);
-      // Depending on the position of the partition in the input, call either a head, a middle or a tail scan callback.
-      if (__partition_idx == 0)
-        __scan_head(*__ctx,              //
-                    __worker_id,         //
-                    __partition.__first, //
-                    __partition.__last,  //
-                    &__lookback->__partition(0));
-      else if (__partition_idx < __lookback->__size())
-        __scan_middle(*__ctx,              //
-                      __worker_id,         //
-                      __partition.__first, //
-                      __partition.__last,  //
-                      &__lookback->__partition(__partition_idx));
-      else
-        __scan_tail(*__ctx,              //
-                    __worker_id,         //
-                    __partition.__first, //
-                    __partition.__last,  //
-                    __lookback->__partitions() + __partition_idx);
-    }
-  });
-
-  return __empty{};
-}
 
 template <class _InputIterator, class _OutputIterator, class _Compare>
 _OutputIterator __uninitialized_merge__move(
@@ -746,7 +519,7 @@ _OutputIterator __uninitialized_merge__move(
 
 template <class _RandomAccessIterator, class _Comp, class _LeafSort>
 optional<__empty>
-__stable_sort_pow4(_RandomAccessIterator __first, _RandomAccessIterator __last, _Comp __comp, _LeafSort __leaf_sort) {
+__stable_sort(_RandomAccessIterator __first, _RandomAccessIterator __last, _Comp __comp, _LeafSort __leaf_sort) {
   using _Value      = __iterator_value_type<_RandomAccessIterator>;
   const auto __size = __last - __first;
 
@@ -889,6 +662,137 @@ __stable_sort_pow4(_RandomAccessIterator __first, _RandomAccessIterator __last, 
         }
       }
     } while (__level < __merge_levels); // Continue until all merges are complete.
+  });
+
+  return __empty{};
+}
+
+// __lookback_scan() provides a basic building block for the family of scanning algorithms.
+// It's based on the paper "Single-pass Parallel Prefix Scan with Decoupled Look-back", and follows these steps:
+// - The input range is partitioned with at least 2 elements per partition.
+// - A lookback storage is allocated for each of the partitions except the last one.
+// - A higher-level algorithm can at this point allocate any scratch context it might need.
+// - for_each_index(max_workers_count, ...) runs this lambda in parallel:
+//   - While this worker can atomically pick the next partition to process in a strictly monotonically increasing order:
+//     - Pick the partition by its index.
+//     - Process the partition with __scan_head/__scan_middle/__scan_tail, depending on the partition position in the
+//       input range.
+//       The callbacks are given the scratch context, the worker index, the range of iterators to process, and an
+//       optional pointer to the lookback partition.
+//       Callbacks follow roughly these steps (may vary between head/middle/tail):
+//       - Calculate and publish the result of their local reduction.
+//       - Obtain the inclusive prefix of the previous lookback partition.
+//       - Calculate and publish the inclusive prefix of their own lookback partition.
+//       - Perform the scanning operation.
+//
+// Description of the callbacks:
+// - __setup: std::optional<OpaqueCtx>(size_t number_of_workers, size_t max_partition_size)
+//   Provides an injection point for a higher-level algorithm to allocate resources upfront.
+//   The context this callback creates is opaque to __lookback_scan and will be passed as-is to each invocation of
+//   the head/middle/tail callbacks.
+//   In case __setup() returns std::nullopt, __lookback_scan will abort the operation and return std::nullopt.
+// - __scan_head: void(OpaqueCtx& ctx,
+//                     size_t worker_idx,
+//                     It chunk_first,
+//                     It chunk_last,
+//                     __decoupled_lookback_partition<Value> *optional_lookback_partition)
+// - __scan_middle: void(OpaqueCtx& ctx,
+//                       size_t worker_idx,
+//                       It chunk_first,
+//                       It chunk_last,
+//                       __decoupled_lookback_partition<Value> *lookback_partition)
+// - __scan_tail: void(OpaqueCtx& ctx,
+//                     size_t worker_idx,
+//                     It chunk_first,
+//                     It chunk_last,
+//                     __decoupled_lookback_partition<Value> *nonexistent_lookback_partition)
+//  All scanning callbacks have the same signature, but differ in how the last parameter is interpreted:
+//  The head callback will get a valid pointer in regular cases, but in the edge case of having a single partition this
+//  pointer will be nullptr. The middle callback always has a lookback partition. The tail callback never gets a
+//  lookback partition and can only use the provided pointer to access the previous one.
+template <class _Value, class _RandomAccessIterator, class _Setup, class _ScanHead, class _ScanMiddle, class _ScanTail>
+optional<__empty> __lookback_scan(
+    _RandomAccessIterator __first,
+    _RandomAccessIterator __last,
+    _Setup __setup,
+    _ScanHead __scan_head,
+    _ScanMiddle __scan_middle,
+    _ScanTail __scan_tail) {
+  if (__first == __last)
+    return __empty{}; // nothing to do
+
+  // Determine how many workers we could potentially have on the hardware level.
+  // Do it only once and pass the same value to __partition below, to avoid a redundant syscall.
+  size_t __max_workers_count = __statpart::__thread_hardware_concurrency();
+
+  // Partition the input.
+  auto __partitioning_result = __statpart::__partition(
+      __first,
+      __last,
+      /*__min_partition_size=*/2,
+      /*__workers_count=*/__max_workers_count);
+  if (!__partitioning_result.__value_) {
+    if (__partitioning_result.__status_ == __partitioning_status::__bad_alloc)
+      return nullopt;
+    // Not enough elements or partitions to run in parallel, scan everything serially using the head scanning.
+    auto __ctx = __setup(/*worker_count=*/1, /*max_partition_size=*/static_cast<size_t>(__last - __first));
+    if (__ctx == nullopt)
+      return nullopt; // Failed to allocate memory for the operation context
+    __scan_head(*__ctx, 0, __first, __last, nullptr);
+    return __empty{};
+  }
+  auto& __partitions = *__partitioning_result.__value_;
+  _LIBCPP_ASSERT_INTERNAL(__partitions.__partitions_count() >= 2, "the number of partitions must be at least 2");
+
+  // Allocate the lookback storage.
+  // The last partition doesn't need a storage in the lookback, hence its size is 1 less than the number of partitions.
+  optional<__decoupled_lookback<_Value>> __lookback =
+      __statpart::__make_decoupled_lookback<_Value>(__partitions.__partitions_count() - 1);
+  if (__lookback == nullopt) {
+    return nullopt; // Failed to allocate the lookback storage, report an error
+  }
+
+  // Limit the max workers count by the number of partitions we actually have, to avoid allocating unnecessary resources
+  // later.
+  size_t __effective_max_workers_count = std::min(__max_workers_count, __partitions.__partitions_count());
+
+  // Allow the scanning operation to allocate upfront any context it needs
+  auto __ctx = __setup(__effective_max_workers_count, __partitions.__max_partition_size());
+  if (__ctx == nullopt) {
+    return nullopt; // Failed to allocate the scratch context for the operation, report an error
+  }
+
+  // Run the single-pass scan with decoupled lookback.
+  // Ask the threading backend to run up to __effective_max_workers_count workers in parallel, each of them picks the
+  // next partition to work on in a monotonically increasing order.
+  std::atomic<size_t> __next_partition_idx{0};
+  __statpart::__for_each_index(__effective_max_workers_count, [&](size_t __worker_id) {
+    // Pick the next chunk to work on, stop once the partitions are exhausted.
+    size_t __partition_idx;
+    while ((__partition_idx = __next_partition_idx.fetch_add(1, std::memory_order_relaxed)) <
+           __partitions.__partitions_count()) {
+      // Determine the input range of this chunk.
+      auto __partition = __partitions.__partition(__partition_idx);
+      // Depending on the position of the partition in the input, call either a head, a middle or a tail scan callback.
+      if (__partition_idx == 0)
+        __scan_head(*__ctx,              //
+                    __worker_id,         //
+                    __partition.__first, //
+                    __partition.__last,  //
+                    &__lookback->__partition(0));
+      else if (__partition_idx < __lookback->__size())
+        __scan_middle(*__ctx,              //
+                      __worker_id,         //
+                      __partition.__first, //
+                      __partition.__last,  //
+                      &__lookback->__partition(__partition_idx));
+      else
+        __scan_tail(*__ctx,              //
+                    __worker_id,         //
+                    __partition.__first, //
+                    __partition.__last,  //
+                    __lookback->__partitions() + __partition_idx);
+    }
   });
 
   return __empty{};

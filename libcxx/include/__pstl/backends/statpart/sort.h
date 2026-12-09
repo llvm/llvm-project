@@ -39,7 +39,7 @@ struct __sort<__statpart_backend_tag, _ExecutionPolicy> {
   optional<__empty>
   operator()(_Policy&&, _RandomAccessIterator __first, _RandomAccessIterator __last, _Comp __comp) const noexcept {
     if constexpr (__is_parallel_execution_policy_v<_ExecutionPolicy>) {
-      return __statpart::/*__stable_sort*/ __stable_sort_pow4(
+      return __statpart::__stable_sort(
           __first, __last, __comp, [](_RandomAccessIterator __g_first, _RandomAccessIterator __g_last, _Comp __g_comp) {
             std::sort(__g_first, __g_last, __g_comp);
           });
