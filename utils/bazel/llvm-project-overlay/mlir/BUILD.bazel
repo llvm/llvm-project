@@ -6135,6 +6135,7 @@ cc_library(
         ":BufferizationDialect",
         ":BufferizationInterfaces",
         ":ControlFlowDialect",
+        ":ControlFlowInterfaces",
         ":DLTIDialect",
         ":DialectUtils",
         ":ExecutionEngineUtils",
