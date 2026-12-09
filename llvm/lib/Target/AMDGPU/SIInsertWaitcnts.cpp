@@ -348,7 +348,7 @@ public:
 struct PreheaderFlushFlags {
   bool FlushVmCnt = false;
   bool FlushDsCnt = false;
-  bool FlushSmemCnt = false;
+  bool FlushKmCnt = false;
 };
 
 class SIInsertWaitcnts {
@@ -407,6 +407,10 @@ public:
 
   PreheaderFlushFlags getPreheaderFlushFlags(MachineLoop *ML,
                                              const WaitcntBrackets &Brackets);
+  bool checkSmemPrefetch(MachineInstr &MI, bool InHeader,
+                         const WaitcntBrackets &Brackets,
+                         DenseSet<MCRegUnit> &SgprDefSMEM,
+                         bool &HasHeaderSmemLoad, bool &FlushKmCnt) const;
   PreheaderFlushFlags isPreheaderToFlush(MachineBasicBlock &MBB,
                                          const WaitcntBrackets &ScoreBrackets);
   bool isVMEMOrFlatVMEM(const MachineInstr &MI) const;
@@ -2423,7 +2427,7 @@ bool WaitcntGeneratorGFX12Plus::createNewWaitcnt(
 ///  If FlushFlags.FlushVmCnt is true, we want to flush the vmcnt counter here.
 ///  If FlushFlags.FlushDsCnt is true, we want to flush the dscnt counter here
 ///  (GFX12+ only, where DS_CNT is a separate counter).
-///  If FlushFlags.FlushSmemCnt is true, we want to flush the kmcnt counter here
+///  If FlushFlags.FlushKmCnt is true, we want to flush the kmcnt counter here
 ///  (GFX12+ only, where KM_CNT is a separate counter).
 bool SIInsertWaitcnts::generateWaitcntInstBefore(
     MachineInstr &MI, WaitcntBrackets &ScoreBrackets,
@@ -2723,7 +2727,7 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
 
   if (FlushFlags.FlushDsCnt && ScoreBrackets.hasPendingEvent(AMDGPU::DS_CNT))
     Wait.set(AMDGPU::DS_CNT, 0);
-  if (FlushFlags.FlushSmemCnt &&
+  if (FlushFlags.FlushKmCnt &&
       ScoreBrackets.hasPendingEvent(SmemAccessCounter))
     Wait.set(SmemAccessCounter, 0);
 
@@ -3305,7 +3309,7 @@ bool SIInsertWaitcnts::insertWaitcntInBlock(MachineFunction &MF,
     }
     if (FlushFlags.FlushDsCnt && ScoreBrackets.hasPendingEvent(AMDGPU::DS_CNT))
       Wait.set(AMDGPU::DS_CNT, 0);
-    if (FlushFlags.FlushSmemCnt &&
+    if (FlushFlags.FlushKmCnt &&
         ScoreBrackets.hasPendingEvent(SmemAccessCounter))
       Wait.set(SmemAccessCounter, 0);
   }
@@ -3399,6 +3403,76 @@ bool SIInsertWaitcnts::mayStoreIncrementingDSCNT(const MachineInstr &MI) const {
   return MI.mayStore() && SIInstrInfo::isDS(MI);
 }
 
+/// Scans one instruction \p MI of the loop header ( \p InHeader) or of an
+/// eligible successor. Header scalar loads are recorded in \p SgprDefSMEM and
+/// \p HasHeaderSmemLoad. Sets \p FlushKmCnt if \p MI accesses an sgpr with a
+/// pending scalar load from outside the loop after a header scalar load.
+/// \returns true if the scan of the block should continue.
+bool SIInsertWaitcnts::checkSmemPrefetch(MachineInstr &MI, bool InHeader,
+                                         const WaitcntBrackets &Brackets,
+                                         DenseSet<MCRegUnit> &SgprDefSMEM,
+                                         bool &HasHeaderSmemLoad,
+                                         bool &FlushKmCnt) const {
+  const HWEvents KmEvents = getWaitEvents(SmemAccessCounter);
+  if (MI.isBundled() || MI.isBundle())
+    return false;
+  if (isNonWaitcntMetaInst(MI))
+    return true;
+
+  // A hard kmcnt(0) completes the outside load as well as the prefetch.
+  // Nonzero waits do not prove completion. Soft waits may be relaxed by
+  // this pass; conservatively stop at them rather than predict the result.
+  if (MI.getOpcode() == AMDGPU::S_WAIT_KMCNT)
+    return MI.getOperand(0).getImm() != 0;
+  if (isWaitInstr(MI) || MI.isCall() || MI.isInlineAsm() ||
+      MI.hasUnmodeledSideEffects() || MI.isBarrier())
+    return false;
+
+  HWEvents Events = AMDGPU::getEventsFor(MI, ST, IsExpertMode, TgSplit);
+  bool IsSmemLoad = (Events & KmEvents) == HWEvents::SMEM_ACCESS &&
+                    TII.isSMRD(MI) && MI.mayLoad() && !MI.mayStore();
+  // Restrict memory operations to header scalar loads. In particular, do
+  // not model SMEM/VMEM WAR waits or SQ_MESSAGE/SCC_WRITE events here.
+  if ((Events & KmEvents).any() && !IsSmemLoad)
+    return false;
+  if (IsSmemLoad) {
+    // Defless operations and loads to null are outside this optimization.
+    if (!InHeader || !MI.getNumExplicitDefs() ||
+        MI.getOperand(0).getReg() == AMDGPU::SGPR_NULL)
+      return false;
+  } else if (MI.mayLoadOrStore() || (!TII.isSALU(MI) && !MI.isBranch())) {
+    return false;
+  }
+
+  bool AccessesSgprLoadedOutside = false;
+  for (const MachineOperand &Op : MI.operands()) {
+    if (!Op.isReg() || !Op.getReg().isPhysical() || Op.isDebug() ||
+        !TRI.isSGPRReg(MRI, Op.getReg()))
+      continue;
+    if (Op.isTied() && Op.isUse() && TII.doesNotReadTiedSource(MI))
+      continue;
+    for (MCRegUnit RU : TRI.regunits(Op.getReg().asMCReg())) {
+      // A use or overwrite needs kmcnt(0), completing the outside load
+      // too. No later access in this prefix can benefit from moving it.
+      if (SgprDefSMEM.contains(RU))
+        return false;
+      AccessesSgprLoadedOutside |=
+          Brackets.hasPendingSGPR(RU, SmemAccessCounter);
+    }
+  }
+  if (AccessesSgprLoadedOutside) {
+    FlushKmCnt = HasHeaderSmemLoad;
+    return false;
+  }
+  if (IsSmemLoad) {
+    HasHeaderSmemLoad = true;
+    for (const MachineOperand &Op : MI.all_defs())
+      for (MCRegUnit RU : TRI.regunits(Op.getReg().asMCReg()))
+        SgprDefSMEM.insert(RU);
+  }
+  return true;
+}
+
 // Return flags indicating which counters should be flushed in the preheader of
 // the given loop. We currently decide to flush in the following situations:
 // For VMEM (FlushVmCnt):
@@ -3423,17 +3497,13 @@ bool SIInsertWaitcnts::mayStoreIncrementingDSCNT(const MachineInstr &MI) const {
 //    read is consumed in the same iteration, it and all prior reads are
 //    "flushed" (FIFO order). No DS writes are allowed in the loop.
 //    TODO: Find a way to extend to multi-block loops.
-// For SMEM (FlushSmemCnt, GFX12+ only):
+// For SMEM (FlushKmCnt):
 // 6. The header issues a scalar load before accessing an sgpr with a pending
 //    scalar load from outside the loop. The access may also be in a scalar-only
 //    prefix of a direct, single-predecessor successor. Waiting for that sgpr
 //    requires kmcnt(0), prematurely draining the header's prefetch on each
 //    iteration. Flush in the preheader instead, leaving waits for the prefetch
 //    to normal wait insertion.
-//    This is a local profitability heuristic, not loop dataflow: do not model
-//    loads carried across the backedge or search past successor prefixes.
-//    A conditional successor need not execute; as with the DS heuristic, the
-//    entry flush can cost overlap on paths where the access does not execute.
 PreheaderFlushFlags
 SIInsertWaitcnts::getPreheaderFlushFlags(MachineLoop *ML,
                                          const WaitcntBrackets &Brackets) {
@@ -3481,69 +3551,12 @@ SIInsertWaitcnts::getPreheaderFlushFlags(MachineLoop *ML,
         TrackSmemOpt &&
         (MBB == Header ||
          (HasHeaderSmemLoad && MBB->getSinglePredecessor() == Header));
-    auto checkSmemPrefetch = [&](MachineInstr &MI) {
-      if (MI.isBundled() || MI.isBundle())
-        return false;
-      if (isNonWaitcntMetaInst(MI))
-        return true;
-
-      // A hard kmcnt(0) completes the outside load as well as the prefetch.
-      // Nonzero waits do not prove completion. Soft waits may be relaxed by
-      // this pass; conservatively stop at them rather than predict the result.
-      if (MI.getOpcode() == AMDGPU::S_WAIT_KMCNT)
-        return MI.getOperand(0).getImm() != 0;
-      if (isWaitInstr(MI) || MI.isCall() || MI.isInlineAsm() ||
-          MI.hasUnmodeledSideEffects() || MI.isBarrier())
-        return false;
-
-      HWEvents Events = AMDGPU::getEventsFor(MI, ST, IsExpertMode, TgSplit);
-      bool IsSmemLoad = (Events & KmEvents) == HWEvents::SMEM_ACCESS &&
-                        TII.isSMRD(MI) && MI.mayLoad() && !MI.mayStore();
-      // Restrict memory operations to header scalar loads. In particular, do
-      // not model SMEM/VMEM WAR waits or SQ_MESSAGE/SCC_WRITE events here.
-      if ((Events & KmEvents).any() && !IsSmemLoad)
-        return false;
-      if (IsSmemLoad) {
-        // Defless operations and loads to null are outside this optimization.
-        if (MBB != Header || !MI.getNumExplicitDefs() ||
-            MI.getOperand(0).getReg() == AMDGPU::SGPR_NULL)
-          return false;
-      } else if (MI.mayLoadOrStore() || (!TII.isSALU(MI) && !MI.isBranch())) {
-        return false;
-      }
-
-      bool AccessesSgprLoadedOutside = false;
-      for (const MachineOperand &Op : MI.operands()) {
-        if (!Op.isReg() || !Op.getReg().isPhysical() || Op.isDebug() ||
-            !TRI.isSGPRReg(MRI, Op.getReg()))
-          continue;
-        if (Op.isTied() && Op.isUse() && TII.doesNotReadTiedSource(MI))
-          continue;
-        for (MCRegUnit RU : TRI.regunits(Op.getReg().asMCReg())) {
-          // A use or overwrite needs kmcnt(0), completing the outside load
-          // too. No later access in this prefix can benefit from moving it.
-          if (SgprDefSMEM.contains(RU))
-            return false;
-          AccessesSgprLoadedOutside |=
-              Brackets.hasPendingSGPR(RU, SmemAccessCounter);
-        }
-      }
-      if (AccessesSgprLoadedOutside) {
-        Flags.FlushSmemCnt = HasHeaderSmemLoad;
-        return false;
-      }
-      if (IsSmemLoad) {
-        HasHeaderSmemLoad = true;
-        for (const MachineOperand &Op : MI.all_defs())
-          for (MCRegUnit RU : TRI.regunits(Op.getReg().asMCReg()))
-            SgprDefSMEM.insert(RU);
-      }
-      return true;
-    };
     for (MachineInstr &MI : *MBB) {
       if (ScanSmemBlock) {
-        ScanSmemBlock = checkSmemPrefetch(MI);
-        if ((MBB == Header && !ScanSmemBlock) || Flags.FlushSmemCnt)
+        ScanSmemBlock =
+            checkSmemPrefetch(MI, MBB == Header, Brackets, SgprDefSMEM,
+                              HasHeaderSmemLoad, Flags.FlushKmCnt);
+        if ((MBB == Header && !ScanSmemBlock) || Flags.FlushKmCnt)
           TrackSmemOpt = false;
       }
 
