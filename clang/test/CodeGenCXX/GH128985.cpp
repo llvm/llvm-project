@@ -14,11 +14,11 @@ struct A {
 // CHECK: icmp ult i64 %{{.*}}, 4
 // CHECK: %[[A1:.*]] = call {{.*}}ptr @_Znam(i64 {{.*}})
 // CHECK: store i32 48, ptr %[[A1]]
-// CHECK: %[[F1E1:.*]] = getelementptr inbounds i32, ptr %[[A1]], i64 1
+// CHECK: %[[F1E1:.*]] = getelementptr inbounds i8, ptr %[[A1]], i64 4
 // CHECK: store i32 49, ptr %[[F1E1]]
-// CHECK: %[[F1E2:.*]] = getelementptr inbounds i32, ptr %[[F1E1]], i64 1
+// CHECK: %[[F1E2:.*]] = getelementptr inbounds i8, ptr %[[F1E1]], i64 4
 // CHECK: store i32 50, ptr %[[F1E2]]
-// CHECK: %[[F1E3:.*]] = getelementptr inbounds i32, ptr %[[F1E2]], i64 1
+// CHECK: %[[F1E3:.*]] = getelementptr inbounds i8, ptr %[[F1E2]], i64 4
 // CHECK: store i32 51, ptr %[[F1E3]]
 // CHECK: %[[F1REST:.*]] = sub i64 %{{.*}}, 16
 // CHECK: call void @llvm.memset.p0.i64(ptr align 4 %{{.*}}, i8 0, i64 %[[F1REST]], i1 false)
@@ -32,11 +32,11 @@ void f1(int x) {
 // CHECK: icmp ult i64 %{{.*}}, 4
 // CHECK: %[[A2:.*]] = call {{.*}}ptr @_Znam(i64 {{.*}})
 // CHECK: store i32 500, ptr %[[A2]]
-// CHECK: %[[F2E1:.*]] = getelementptr inbounds i32, ptr %[[A2]], i64 1
+// CHECK: %[[F2E1:.*]] = getelementptr inbounds i8, ptr %[[A2]], i64 4
 // CHECK: store i32 48, ptr %[[F2E1]]
-// CHECK: %[[F2E2:.*]] = getelementptr inbounds i32, ptr %[[F2E1]], i64 1
+// CHECK: %[[F2E2:.*]] = getelementptr inbounds i8, ptr %[[F2E1]], i64 4
 // CHECK: store i32 49, ptr %[[F2E2]]
-// CHECK: %[[F2E3:.*]] = getelementptr inbounds i32, ptr %[[F2E2]], i64 1
+// CHECK: %[[F2E3:.*]] = getelementptr inbounds i8, ptr %[[F2E2]], i64 4
 // CHECK: store i32 600, ptr %[[F2E3]]
 // CHECK: %[[F2REST:.*]] = sub i64 %{{.*}}, 16
 // CHECK: call void @llvm.memset.p0.i64(ptr align 4 %{{.*}}, i8 0, i64 %[[F2REST]], i1 false)
@@ -65,7 +65,7 @@ void f3(int x) {
 // CHECK: icmp ult i64 %{{.*}}, 2
 // CHECK: %[[A4:.*]] = call {{.*}}ptr @_Znam(i64 {{.*}})
 // CHECK: store i32 900, ptr %[[A4]]
-// CHECK: %[[F4E1:.*]] = getelementptr inbounds i32, ptr %[[A4]], i64 1
+// CHECK: %[[F4E1:.*]] = getelementptr inbounds i8, ptr %[[A4]], i64 4
 // CHECK: store i32 48, ptr %[[F4E1]]
 // CHECK: %[[F4REST:.*]] = sub i64 %{{.*}}, 8
 // CHECK: call void @llvm.memset.p0.i64(ptr align 4 %{{.*}}, i8 0, i64 %[[F4REST]], i1 false)
@@ -79,11 +79,11 @@ void f4(int x) {
 // CHECK-LABEL: define {{.*}}void @_Z2f5v(
 // CHECK: %[[A5:.*]] = call {{.*}}ptr @_Znam(i64 {{.*}})
 // CHECK: store i32 48, ptr %[[A5]]
-// CHECK: %[[F5E1:.*]] = getelementptr inbounds i32, ptr %[[A5]], i64 1
+// CHECK: %[[F5E1:.*]] = getelementptr inbounds i8, ptr %[[A5]], i64 4
 // CHECK: store i32 49, ptr %[[F5E1]]
-// CHECK: %[[F5E2:.*]] = getelementptr inbounds i32, ptr %[[F5E1]], i64 1
+// CHECK: %[[F5E2:.*]] = getelementptr inbounds i8, ptr %[[F5E1]], i64 4
 // CHECK: store i32 50, ptr %[[F5E2]]
-// CHECK: %[[F5E3:.*]] = getelementptr inbounds i32, ptr %[[F5E2]], i64 1
+// CHECK: %[[F5E3:.*]] = getelementptr inbounds i8, ptr %[[F5E2]], i64 4
 // CHECK: store i32 51, ptr %[[F5E3]]
 // CHECK-NOT: call void @llvm.memset
 // CHECK: ret void
@@ -98,11 +98,11 @@ void f5() {
 // CHECK: icmp ult i64 %{{.*}}, 4
 // CHECK: %[[A6:.*]] = call {{.*}}ptr @_Znam(i64 {{.*}})
 // CHECK: store i64 48, ptr %[[A6]]
-// CHECK: %[[F6E1:.*]] = getelementptr inbounds i64, ptr %[[A6]], i64 1
+// CHECK: %[[F6E1:.*]] = getelementptr inbounds i8, ptr %[[A6]], i64 8
 // CHECK: store i64 49, ptr %[[F6E1]]
-// CHECK: %[[F6E2:.*]] = getelementptr inbounds i64, ptr %[[F6E1]], i64 1
+// CHECK: %[[F6E2:.*]] = getelementptr inbounds i8, ptr %[[F6E1]], i64 8
 // CHECK: store i64 50, ptr %[[F6E2]]
-// CHECK: %[[F6E3:.*]] = getelementptr inbounds i64, ptr %[[F6E2]], i64 1
+// CHECK: %[[F6E3:.*]] = getelementptr inbounds i8, ptr %[[F6E2]], i64 8
 // CHECK: store i64 51, ptr %[[F6E3]]
 // CHECK: %[[F6REST:.*]] = sub i64 %{{.*}}, 32
 // CHECK: call void @llvm.memset.p0.i64(ptr align 8 %{{.*}}, i8 0, i64 %[[F6REST]], i1 false)
@@ -164,11 +164,11 @@ void f9(int x) {
 // CHECK-LABEL: define {{.*}}void @_Z3f10v(
 // CHECK: %[[A10:.*]] = call {{.*}}ptr @_Znam(i64 noundef 16)
 // CHECK: store i32 48, ptr %[[A10]]
-// CHECK: %[[F10E1:.*]] = getelementptr inbounds i32, ptr %[[A10]], i64 1
+// CHECK: %[[F10E1:.*]] = getelementptr inbounds i8, ptr %[[A10]], i64 4
 // CHECK: store i32 49, ptr %[[F10E1]]
-// CHECK: %[[F10E2:.*]] = getelementptr inbounds i32, ptr %[[F10E1]], i64 1
+// CHECK: %[[F10E2:.*]] = getelementptr inbounds i8, ptr %[[F10E1]], i64 4
 // CHECK: store i32 50, ptr %[[F10E2]]
-// CHECK: %[[F10E3:.*]] = getelementptr inbounds i32, ptr %[[F10E2]], i64 1
+// CHECK: %[[F10E3:.*]] = getelementptr inbounds i8, ptr %[[F10E2]], i64 4
 // CHECK: store i32 51, ptr %[[F10E3]]
 // CHECK-NOT: call void @llvm.memset
 // CHECK: ret void
@@ -182,11 +182,11 @@ void f10() {
 // CHECK: icmp ult i64 %{{.*}}, 4
 // CHECK: %[[A11:.*]] = call {{.*}}ptr @_Znam(i64 {{.*}})
 // CHECK: store float 4.800000e+01, ptr %[[A11]]
-// CHECK: %[[F11E1:.*]] = getelementptr inbounds float, ptr %[[A11]], i64 1
+// CHECK: %[[F11E1:.*]] = getelementptr inbounds i8, ptr %[[A11]], i64 4
 // CHECK: store float 4.900000e+01, ptr %[[F11E1]]
-// CHECK: %[[F11E2:.*]] = getelementptr inbounds float, ptr %[[F11E1]], i64 1
+// CHECK: %[[F11E2:.*]] = getelementptr inbounds i8, ptr %[[F11E1]], i64 4
 // CHECK: store float 5.000000e+01, ptr %[[F11E2]]
-// CHECK: %[[F11E3:.*]] = getelementptr inbounds float, ptr %[[F11E2]], i64 1
+// CHECK: %[[F11E3:.*]] = getelementptr inbounds i8, ptr %[[F11E2]], i64 4
 // CHECK: store float 5.100000e+01, ptr %[[F11E3]]
 // CHECK: %[[F11REST:.*]] = sub i64 %{{.*}}, 16
 // CHECK: call void @llvm.memset.p0.i64(ptr align 4 %{{.*}}, i8 0, i64 %[[F11REST]], i1 false)
@@ -200,7 +200,7 @@ void f11(int x) {
 // CHECK-LABEL: define {{.*}}void @_Z3f12v(
 // CHECK: %[[A12:.*]] = call {{.*}}ptr @_Znam(i64 noundef 2)
 // CHECK: call void @_ZN1AC1Ec(ptr {{.*}}%[[A12]], i8 noundef signext 48)
-// CHECK: %[[F12E1:.*]] = getelementptr inbounds %struct.A, ptr %[[A12]], i64 1
+// CHECK: %[[F12E1:.*]] = getelementptr inbounds i8, ptr %[[A12]], i64 1
 // CHECK: call void @_ZN1AC1Ec(ptr {{.*}}%[[F12E1]], i8 noundef signext 49)
 void f12() {
   A *p = new A[]{
