@@ -6656,17 +6656,21 @@ static SelectInst *unfoldTwoSlotGEP(const TwoSlotGEP &TS, IRBuilderTy &IRB,
       Cond, Slot0, Slot1, DEBUG_TYPE, GEP->getName() + ".sroa.sel");
 
   Value *Off = TS.Idx;
-  if (!TS.Idx0->isZero())
-    Off = IRB.CreateAdd(
-        TS.Idx, ConstantInt::get(TS.Idx0->getType(), -TS.Idx0->getValue()));
-  Value *InBounds = IRB.CreateICmpULT(Off, ConstantInt::get(Off->getType(), 2));
+  Type *IdxType = TS.Idx->getType();
+  if (IdxType->getIntegerBitWidth() != 1) {
+    if (!TS.Idx0->isZero())
+      Off = IRB.CreateAdd(
+          TS.Idx, ConstantInt::get(TS.Idx0->getType(), -TS.Idx0->getValue()));
+    Value *InBounds =
+        IRB.CreateICmpULT(Off, ConstantInt::get(Off->getType(), 2));
 
-  // The assumes are added before the uses that'd be UB if the original GEP is
-  // out of bounds, rather than next to the unfolded GEP, so that code paths
-  // that don't use the unfolded GEP won't be compiled under the assumption.
-  for (User *U : GEP->users()) {
-    IRB.SetInsertPoint(cast<Instruction>(U));
-    AC.registerAssumption(cast<AssumeInst>(IRB.CreateAssumption(InBounds)));
+    // The assumes are added before the uses that'd be UB if the original GEP is
+    // out of bounds, rather than next to the unfolded GEP, so that code paths
+    // that don't use the unfolded GEP won't be compiled under the assumption.
+    for (User *U : GEP->users()) {
+      IRB.SetInsertPoint(cast<Instruction>(U));
+      AC.registerAssumption(cast<AssumeInst>(IRB.CreateAssumption(InBounds)));
+    }
   }
 
   GEP->replaceAllUsesWith(Sel);
