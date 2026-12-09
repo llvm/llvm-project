@@ -591,6 +591,7 @@ func.func @vector_gather_unroll(%mem : memref<?x?x?xf32>,
 // Only a scalable trailing dim is supported. The target shape keeps it whole,
 // so only the leading dim is unrolled and the tiles stay scalable.
 
+// TargetShape is [2x2]
 // ALL-LABEL:   func @vector_gather_unroll_scalable
 // ALL-SAME:      %[[MEM:.*]]: memref<?x?x?xf32>
 // ALL-SAME:      %[[INDICES:.*]]: vector<6x[2]xindex>
@@ -626,6 +627,7 @@ func.func @vector_gather_unroll_scalable(%mem : memref<?x?x?xf32>,
 
 // Not supported: the target shape would split the scalable dim.
 
+// TargetShape is [2x2]
 // ALL-LABEL:   func @negative_vector_gather_unroll_scalable_split
 //       ALL:     %[[RES:.*]] = vector.gather {{.*}} : memref<?x?x?xf32>, vector<6x[4]xindex>, vector<6x[4]xi1>, vector<6x[4]xf32> into vector<6x[4]xf32>
 //  ALL-NEXT:     return %[[RES]]
@@ -642,6 +644,7 @@ func.func @negative_vector_gather_unroll_scalable_split(%mem : memref<?x?x?xf32>
 
 // Not supported: only a scalable trailing dim is.
 
+// TargetShape is [2x2]
 // ALL-LABEL:   func @negative_vector_gather_unroll_scalable_leading
 //       ALL:     %[[RES:.*]] = vector.gather {{.*}} : memref<?x?x?xf32>, vector<[2]x4xindex>, vector<[2]x4xi1>, vector<[2]x4xf32> into vector<[2]x4xf32>
 //  ALL-NEXT:     return %[[RES]]
@@ -658,6 +661,7 @@ func.func @negative_vector_gather_unroll_scalable_leading(%mem : memref<?x?x?xf3
 
 // Not supported: the target shape has a lower rank than the vector.
 
+// TargetShape is [2x2]
 // ALL-LABEL:   func @negative_vector_gather_unroll_rank_mismatch
 //       ALL:     %[[RES:.*]] = vector.gather {{.*}} : memref<?x?x?xf32>, vector<4x4x4xindex>, vector<4x4x4xi1>, vector<4x4x4xf32> into vector<4x4x4xf32>
 //  ALL-NEXT:     return %[[RES]]
