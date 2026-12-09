@@ -70,7 +70,7 @@ class ThreadAPITestCase(TestBase):
         # Find the line numbers within main2.cpp for
         # step_out_of_puts_into_function_b() and step_over_3_times().
         self.step_out_of_puts = line_number(
-            "main2.cpp", "// thread step-out of puts into function b."
+            "main2.cpp", "// fin of puts into function b."
         )
         self.after_3_step_overs = line_number(
             "main2.cpp", "// we should reach here after 3 step-over's."
