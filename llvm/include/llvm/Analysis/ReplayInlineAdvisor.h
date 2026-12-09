@@ -73,11 +73,6 @@ public:
   bool areReplayRemarksLoaded() const { return HasReplayRemarks; }
 
 private:
-  bool hasInlineAdvice(Function &F) const {
-    return (ReplaySettings.ReplayScope ==
-            ReplayInlinerSettings::Scope::Module) ||
-           CallersToReplay.contains(F.getName());
-  }
   std::unique_ptr<InlineAdvisor> OriginalAdvisor;
   bool HasReplayRemarks = false;
   const ReplayInlinerSettings ReplaySettings;

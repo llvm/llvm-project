@@ -123,7 +123,7 @@ static void emitCATTR(raw_ostream &OS, StringRef Name, GOFF::ESDRmode Rmode,
                       GOFF::ESDLoadingBehavior LoadBehavior,
                       GOFF::ESDTaskingBehavior TaskingBehavior,
                       GOFF::ESDExecutable Executable, bool IsReadOnly,
-                      uint32_t SortKey, uint8_t FillByteValue,
+                      bool IsRemovable, uint32_t SortKey, uint8_t FillByteValue,
                       StringRef PartName) {
   OS << Name << " CATTR ";
   OS << "ALIGN(" << static_cast<unsigned>(Alignment) << "),"
@@ -163,6 +163,8 @@ static void emitCATTR(raw_ostream &OS, StringRef Name, GOFF::ESDRmode Rmode,
   }
   if (IsReadOnly)
     OS << ",READONLY";
+  if (IsRemovable)
+    OS << ",REMOVABLE";
   if (Rmode != GOFF::ESD_RMODE_None) {
     OS << ',';
     OS << "RMODE(";
@@ -222,7 +224,8 @@ void SystemZHLASMAsmStreamer::changeSection(MCSection *Section,
               .TaskingBehavior;
       emitCATTR(OS, Sec.getName(), ED.Rmode, Sec.getEDAlignment(),
                 ED.LoadBehavior, TaskingBehavior, GOFF::ESD_EXE_Unspecified,
-                ED.IsReadOnly, 0, ED.FillByteValue, StringRef());
+                ED.IsReadOnly, ED.IsRemovable, 0, ED.FillByteValue,
+                StringRef());
       if (auto *BeginSym = static_cast<MCSymbolGOFF *>(Sec.getBeginSymbol())) {
         if (BeginSym->getADA()) {
           emitXATTR(OS, BeginSym->getName(), BeginSym->getADA(),
@@ -249,8 +252,8 @@ void SystemZHLASMAsmStreamer::changeSection(MCSection *Section,
       GOFF::PRAttr PRAttr = Sec.getPRAttributes();
       emitCATTR(OS, ED->getName(), EDAttr.Rmode, ED->getEDAlignment(),
                 EDAttr.LoadBehavior, TaskingBehavior, PRAttr.Executable,
-                EDAttr.IsReadOnly, PRAttr.SortKey, EDAttr.FillByteValue,
-                Sec.getName());
+                EDAttr.IsReadOnly, EDAttr.IsRemovable, PRAttr.SortKey,
+                EDAttr.FillByteValue, Sec.getName());
       MCSectionGOFF *ADA =
           Sec.getBeginSymbol() != nullptr
               ? static_cast<MCSymbolGOFF *>(Sec.getBeginSymbol())->getADA()

@@ -62,11 +62,19 @@ using namespace lldb_private;
 using namespace lldb_private::plugin::dwarf;
 using namespace llvm::dwarf;
 
+char DWARFASTParserClang::ID;
+
 DWARFASTParserClang::DWARFASTParserClang(TypeSystemClang &ast)
-    : DWARFASTParser(Kind::DWARFASTParserClang), m_ast(ast),
-      m_die_to_decl_ctx(), m_decl_ctx_to_die() {}
+    : m_ast(ast), m_die_to_decl_ctx(), m_decl_ctx_to_die() {}
 
 DWARFASTParserClang::~DWARFASTParserClang() = default;
+
+std::unique_ptr<DWARFASTParser>
+DWARFASTParserClang::CreateInstance(TypeSystem &type_system) {
+  if (auto *ast = llvm::dyn_cast<TypeSystemClang>(&type_system))
+    return std::make_unique<DWARFASTParserClang>(*ast);
+  return nullptr;
+}
 
 static bool DeclKindIsCXXClass(clang::Decl::Kind decl_kind) {
   switch (decl_kind) {
@@ -1370,6 +1378,16 @@ DWARFASTParserClang::ParseSubroutine(const DWARFDIE &die,
       return_clang_type, function_param_types, is_variadic,
       GetCXXMethodCVQuals(die, object_parameter), calling_convention,
       attrs.ref_qual);
+
+  // A return or parameter type that is already being resolved further up the
+  // stack has no compiler type yet, so no function type can be built from it.
+  if (!clang_type) {
+    dwarf->GetObjectFile()->GetModule()->ReportError(
+        "[{0:x16}]: {1} '{2}' has a return or parameter type that cannot be "
+        "resolved",
+        die.GetOffset(), DW_TAG_value_to_name(tag), die.GetName());
+    return nullptr;
+  }
 
   if (attrs.name) {
     bool type_handled = false;

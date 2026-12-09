@@ -30,7 +30,7 @@ struct S {
 // CHECK-NEXT:    store i64 [[S_COERCE]], ptr [[S]], align 4
 // CHECK-NEXT:    store i32 [[E]], ptr [[E_ADDR]], align 4
 // CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[E_ADDR]], align 4
-// CHECK-NEXT:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_S]], ptr [[S]], i32 0, i32 0
+// CHECK-NEXT:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[S]], i64 0
 // CHECK-NEXT:    store i32 [[TMP0]], ptr [[X]], align 4
 // CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[RETVAL]], ptr align 4 [[S]], i64 8, i1 false)
 // CHECK-NEXT:    [[TMP1:%.*]] = load i64, ptr [[RETVAL]], align 4
@@ -59,9 +59,9 @@ struct T {
 // CHECK-SAME: i32 [[T_COERCE:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
 // CHECK-NEXT:    [[T:%.*]] = alloca [[STRUCT_T:%.*]], align 8
-// CHECK-NEXT:    [[COERCE_DIVE:%.*]] = getelementptr inbounds nuw [[STRUCT_T]], ptr [[T]], i32 0, i32 0
+// CHECK-NEXT:    [[COERCE_DIVE:%.*]] = getelementptr inbounds nuw i8, ptr [[T]], i64 0
 // CHECK-NEXT:    store i32 [[T_COERCE]], ptr [[COERCE_DIVE]], align 8
-// CHECK-NEXT:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_T]], ptr [[T]], i32 0, i32 0
+// CHECK-NEXT:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[T]], i64 0
 // CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[X]], align 8
 // CHECK-NEXT:    ret i32 [[TMP0]]
 //
@@ -77,9 +77,9 @@ struct T {
 // CHECK-SAME: i32 [[T_COERCE:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
 // CHECK-NEXT:    [[T:%.*]] = alloca [[STRUCT_T:%.*]], align 8
-// CHECK-NEXT:    [[COERCE_DIVE:%.*]] = getelementptr inbounds nuw [[STRUCT_T]], ptr [[T]], i32 0, i32 0
+// CHECK-NEXT:    [[COERCE_DIVE:%.*]] = getelementptr inbounds nuw i8, ptr [[T]], i64 0
 // CHECK-NEXT:    store i32 [[T_COERCE]], ptr [[COERCE_DIVE]], align 8
-// CHECK-NEXT:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_T]], ptr [[T]], i32 0, i32 0
+// CHECK-NEXT:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[T]], i64 0
 // CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[X]], align 8
 // CHECK-NEXT:    ret i32 [[TMP0]]
 //

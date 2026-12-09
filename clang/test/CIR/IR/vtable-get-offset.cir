@@ -8,3 +8,10 @@ cir.func @get_offset(%arg0: !cir.vptr) -> !s64i {
   %0 = cir.vtable.get_offset %arg0[-3] : !cir.vptr -> !s64i
   cir.return %0 : !s64i
 }
+
+// CHECK-LABEL: cir.func @get_offset_inbounds
+cir.func @get_offset_inbounds(%arg0: !cir.vptr) -> !s64i {
+  // CHECK: cir.vtable.get_offset inbounds %arg0[-3] : !cir.vptr -> !s64i
+  %0 = cir.vtable.get_offset inbounds %arg0[-3] : !cir.vptr -> !s64i
+  cir.return %0 : !s64i
+}

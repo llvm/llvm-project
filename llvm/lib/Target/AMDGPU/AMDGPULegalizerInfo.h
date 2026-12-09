@@ -231,7 +231,9 @@ public:
                       Intrinsic::ID IID) const;
 
   bool legalizeStackSave(MachineInstr &MI, MachineIRBuilder &B) const;
-  bool legalizeWaveID(MachineInstr &MI, MachineIRBuilder &B) const;
+  bool legalizeArchitectedSGPRRead(MachineInstr &MI, MachineIRBuilder &B,
+                                   Register Reg, unsigned LowBit,
+                                   unsigned Width) const;
   bool legalizeConstHwRegRead(MachineInstr &MI, MachineIRBuilder &B,
                               AMDGPU::Hwreg::Id HwReg, unsigned LowBit,
                               unsigned Width) const;

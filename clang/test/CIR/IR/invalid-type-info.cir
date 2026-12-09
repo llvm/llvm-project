@@ -13,5 +13,5 @@ cir.global constant external @type_info = #cir.typeinfo<{#cir.global_view<@_ZTVN
 
 !rec_anon_struct = !cir.struct<{data !u8i, data !u8i, data !u8i}>
 
-// expected-error @below {{integer or global view array attribute}}
+// expected-error @below {{integer, global view or global offset array attribute}}
 cir.global constant external @type_info = #cir.typeinfo<{ #cir.undef : !u8i, #cir.int<1> : !u8i, #cir.int<1> : !u8i}> : !rec_anon_struct
