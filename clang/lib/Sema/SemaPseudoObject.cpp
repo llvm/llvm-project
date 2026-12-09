@@ -30,8 +30,10 @@
 //===----------------------------------------------------------------------===//
 
 #include "clang/Sema/SemaPseudoObject.h"
+#include "clang/AST/Attr.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/ExprObjC.h"
+#include "clang/AST/IgnoreExpr.h"
 #include "clang/Basic/CharInfo.h"
 #include "clang/Lex/Preprocessor.h"
 #include "clang/Sema/Initialization.h"
@@ -358,6 +360,24 @@ namespace {
    ExprResult buildSet(Expr *op, SourceLocation, bool) override;
    bool captureSetValueAsResult() const override { return false; }
  };
+
+  static VarDecl *getWasmGlobalDecl(Expr *E) {
+    ValueDecl *D = nullptr;
+    if (auto *DRE = dyn_cast<DeclRefExpr>(E))
+      D = DRE->getDecl();
+    else if (auto *ME = dyn_cast<MemberExpr>(E))
+      D = ME->getMemberDecl();
+    auto *VD = dyn_cast_or_null<VarDecl>(D);
+    return VD && VD->hasAttr<WebAssemblyGlobalAttr>() ? VD : nullptr;
+  }
+
+  static void resolveWasmGlobalReference(Expr *E, const VarDecl *Global) {
+    // Restore the reference and transparent wrappers for ordinary analysis.
+    IgnoreExprNodes(E, [Global](Expr *Ref) {
+      Ref->setType(Global->getType());
+      return IgnoreParensSingleStep(Ref);
+    });
+  }
 }
 
 /// Capture the given expression in an OpaqueValueExpr.
@@ -1445,8 +1465,16 @@ ExprResult MSPropertyOpBuilder::buildSet(Expr *op, SourceLocation sl,
 //  General Sema routines.
 //===----------------------------------------------------------------------===//
 
+bool SemaPseudoObject::isDirectWasmGlobalAccess(Expr *E) const {
+  return getWasmGlobalDecl(E->IgnoreParenImpCasts()) != nullptr;
+}
+
 ExprResult SemaPseudoObject::checkRValue(Expr *E) {
   Expr *opaqueRef = E->IgnoreParens();
+  if (VarDecl *Global = getWasmGlobalDecl(opaqueRef)) {
+    resolveWasmGlobalReference(E, Global);
+    return SemaRef.DefaultLvalueConversion(E);
+  }
   if (ObjCPropertyRefExpr *refExpr
         = dyn_cast<ObjCPropertyRefExpr>(opaqueRef)) {
     ObjCPropertyOpBuilder builder(SemaRef, refExpr, true);
@@ -1480,6 +1508,13 @@ ExprResult SemaPseudoObject::checkIncDec(Scope *Sc, SourceLocation opcLoc,
 
   assert(UnaryOperator::isIncrementDecrementOp(opcode));
   Expr *opaqueRef = op->IgnoreParens();
+  if (VarDecl *Global = getWasmGlobalDecl(opaqueRef)) {
+    resolveWasmGlobalReference(op, Global);
+    ExprResult Result = SemaRef.BuildUnaryOp(Sc, opcLoc, opcode, op);
+    if (Result.isInvalid())
+      return ExprError();
+    return SemaRef.DefaultLvalueConversion(Result.get());
+  }
   if (ObjCPropertyRefExpr *refExpr
         = dyn_cast<ObjCPropertyRefExpr>(opaqueRef)) {
     ObjCPropertyOpBuilder builder(SemaRef, refExpr, false);
@@ -1518,6 +1553,13 @@ ExprResult SemaPseudoObject::checkAssignment(Scope *S, SourceLocation opcLoc,
 
   bool IsSimpleAssign = opcode == BO_Assign;
   Expr *opaqueRef = LHS->IgnoreParens();
+  if (VarDecl *Global = getWasmGlobalDecl(opaqueRef)) {
+    resolveWasmGlobalReference(LHS, Global);
+    ExprResult Result = SemaRef.BuildBinOp(S, opcLoc, opcode, LHS, RHS);
+    if (Result.isInvalid())
+      return ExprError();
+    return SemaRef.DefaultLvalueConversion(Result.get());
+  }
   if (ObjCPropertyRefExpr *refExpr
         = dyn_cast<ObjCPropertyRefExpr>(opaqueRef)) {
     ObjCPropertyOpBuilder builder(SemaRef, refExpr, IsSimpleAssign);

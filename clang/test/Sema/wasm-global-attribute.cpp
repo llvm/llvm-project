@@ -1,8 +1,8 @@
-// RUN: %clang_cc1 -triple wasm32-unknown-unknown-wasm -std=c++17 -fsyntax-only -verify %s
-// RUN: %clang_cc1 -triple wasm64-unknown-unknown-wasm -std=c++17 -fsyntax-only -verify %s
+// RUN: %clang_cc1 -triple wasm32-unknown-unknown-wasm -target-feature +reference-types -std=c++17 -Wno-unevaluated-expression -fsyntax-only -verify %s
+// RUN: %clang_cc1 -triple wasm64-unknown-unknown-wasm -target-feature +reference-types -std=c++17 -Wno-unevaluated-expression -fsyntax-only -verify %s
 
 int wasm_global_scalar [[clang::wasm_global]];
-int wasm_global_second [[clang::wasm_global]];
+const int wasm_global_const [[clang::wasm_global]] = 0;
 int *wasm_global_pointer [[clang::wasm_global]];
 bool wasm_global_bool [[clang::wasm_global]];
 long long wasm_global_integer [[clang::wasm_global]];
@@ -21,14 +21,27 @@ _Complex double wasm_global_complex [[clang::wasm_global]]; // expected-error {{
 MemberFunction wasm_global_member_function [[clang::wasm_global]]; // expected-error {{'wasm_global' attribute does not support type}}
 MemberData wasm_global_member_data [[clang::wasm_global]]; // expected-error {{'wasm_global' attribute does not support type}}
 long double wasm_global_long_double [[clang::wasm_global]]; // expected-error {{'wasm_global' attribute does not support type}}
+__fp16 wasm_global_half [[clang::wasm_global]]; // expected-error {{'wasm_global' attribute does not support type}}
 unsigned _BitInt(65) wasm_global_wide_bitint [[clang::wasm_global]]; // expected-error {{'wasm_global' attribute does not support type}}
 __int128 wasm_global_int128 [[clang::wasm_global]]; // expected-error {{'wasm_global' attribute does not support type}}
+__externref_t wasm_global_externref [[clang::wasm_global]]; // expected-error {{'wasm_global' attribute does not support type}}
 
 auto wasm_global_auto [[clang::wasm_global]] = 0;
 auto wasm_global_auto_pointer [[clang::wasm_global]] = static_cast<int *>(nullptr);
 decltype(auto) wasm_global_decltype_auto [[clang::wasm_global]] = 0;
 auto wasm_global_auto_record [[clang::wasm_global]] = Record{}; // expected-error {{'wasm_global' attribute requires a scalar type}}
 auto wasm_global_auto_wide [[clang::wasm_global]] = (__int128)0; // expected-error {{'wasm_global' attribute does not support type}}
+
+int wasm_global_duplicate [[clang::wasm_global, clang::wasm_global]];
+extern int wasm_global_late; // expected-note {{previous declaration is here}}
+int wasm_global_late [[clang::wasm_global]]; // expected-error {{attribute does not appear on the first declaration}}
+extern int wasm_global_redeclared_tls [[clang::wasm_global]];
+thread_local int wasm_global_redeclared_tls; // expected-error {{'wasm_global' attribute cannot be applied to a thread-local variable}}
+
+static_assert(__is_same(decltype(wasm_global_scalar), int));
+static_assert(__is_same(decltype((wasm_global_scalar)), int));
+static_assert(__is_same(decltype(wasm_global_scalar = 0.0), int));
+static_assert(__is_same(decltype(++wasm_global_scalar), int));
 
 template <class T>
 T wasm_global_template [[clang::wasm_global]] = T{}; // expected-error {{'wasm_global' attribute requires a scalar type}} expected-error {{'wasm_global' attribute does not support type}}
@@ -43,30 +56,43 @@ struct ClassGlobal {
 int read_class_global() { return ClassGlobal<int>::value; }
 Record instantiate_class_record = ClassGlobal<Record>::value; // expected-note {{in instantiation of template class}}
 
-using WasmInt = int __attribute__((address_space(1)));
+template <int Value> struct ValueArgument {};
+ValueArgument<wasm_global_const> value_argument;
 
-void wasm_global_address_test(bool condition) {
-  auto pointer = &wasm_global_scalar; // expected-error {{cannot take the address of a WebAssembly global}}
-  auto builtin_pointer = __builtin_addressof(wasm_global_scalar); // expected-error {{cannot take the address of a WebAssembly global}}
-  auto comma_pointer = &((void)0, wasm_global_scalar); // expected-error {{cannot take the address of a WebAssembly global}}
-  auto conditional_pointer = &(condition ? wasm_global_scalar : wasm_global_second); // expected-error {{cannot take the address of a WebAssembly global}}
-  auto conditional_builtin_pointer = __builtin_addressof(condition ? wasm_global_scalar : wasm_global_second); // expected-error {{cannot take the address of a WebAssembly global}}
-  auto assignment_pointer = &(wasm_global_scalar = 0); // expected-error {{cannot take the address of a WebAssembly global}}
-  auto increment_pointer = &++wasm_global_scalar; // expected-error {{cannot take the address of a WebAssembly global}}
-  WasmInt &reference = wasm_global_scalar; // expected-error {{cannot bind a reference to a WebAssembly global}}
-  WasmInt &comma_reference = ((void)0, wasm_global_scalar); // expected-error {{cannot bind a reference to a WebAssembly global}}
-  WasmInt &conditional_reference = condition ? wasm_global_scalar : wasm_global_second; // expected-error {{cannot bind a reference to a WebAssembly global}}
-  WasmInt &assignment_reference = (wasm_global_scalar = 0); // expected-error {{cannot bind a reference to a WebAssembly global}}
-  WasmInt &increment_reference = ++wasm_global_scalar; // expected-error {{cannot bind a reference to a WebAssembly global}}
-  auto &&xvalue_reference = static_cast<WasmInt &&>(wasm_global_scalar); // expected-error {{cannot bind a reference to a WebAssembly global}}
+template <class T> struct Deduced {};
+template <class T> Deduced<T> deduce(T);
+static_assert(__is_same(decltype(deduce(wasm_global_scalar)), Deduced<int>));
 
-  const int &copied_reference = static_cast<int>(wasm_global_scalar);
-  const double &converted_reference = static_cast<double>(wasm_global_scalar);
-  auto &&value_reference = +wasm_global_scalar;
+template <class T> T &&forward_reference(T &&value); // expected-note {{passing argument to parameter 'value' here}}
+
+namespace std {
+template <class T> struct remove_reference { using type = T; };
+template <class T> struct remove_reference<T &> { using type = T; };
+template <class T> struct remove_reference<T &&> { using type = T; };
+template <class T>
+constexpr typename remove_reference<T>::type &&move(T &&value) noexcept; // expected-note {{passing argument to parameter 'value' here}}
+}
+
+void wasm_global_address_test() {
+  auto pointer = &wasm_global_scalar; // expected-error {{cannot take the address}}
+  auto builtin_pointer = __builtin_addressof(wasm_global_scalar); // expected-error {{cannot take the address}}
+  int &reference = wasm_global_scalar; // expected-error {{cannot bind a reference to a WebAssembly global}}
+  const int &const_reference = wasm_global_scalar; // expected-error {{cannot bind a reference to a WebAssembly global}}
+  int &&rvalue_reference = wasm_global_scalar; // expected-error {{cannot bind a reference to a WebAssembly global}}
+  int &&xvalue_reference = static_cast<int &&>(wasm_global_scalar); // expected-error {{cannot bind a reference to a WebAssembly global}}
+  int &&moved_reference = std::move(wasm_global_scalar); // expected-error {{cannot bind a reference to a WebAssembly global}}
+  int &&forwarded_reference = forward_reference(wasm_global_scalar); // expected-error {{cannot bind a reference to a WebAssembly global}}
+
+  ClassGlobal<int> object;
+  auto member_pointer = &object.value; // expected-error {{cannot take the address}}
+  const int &member_reference = object.value; // expected-error {{cannot bind a reference to a WebAssembly global}}
+  ++wasm_global_bool; // expected-error {{ISO C++17 does not allow incrementing expression of type bool}}
+
   auto copied_pointer_value = wasm_global_pointer;
   auto pointee_pointer = &*wasm_global_pointer;
   auto &pointee_reference = *wasm_global_pointer;
-  int ordinary;
+  int ordinary = wasm_global_scalar;
   auto ordinary_pointer = &ordinary;
   auto &ordinary_reference = ordinary;
+  int unsequenced = wasm_global_scalar++ + wasm_global_scalar; // expected-warning {{unsequenced modification and access to 'wasm_global_scalar'}}
 }

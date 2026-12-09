@@ -73,7 +73,6 @@
 #include "llvm/Support/SaveAndRestore.h"
 #include "llvm/Support/TimeProfiler.h"
 #include "llvm/Support/TypeSize.h"
-#include "llvm/Support/WasmAddressSpaces.h"
 #include <limits>
 #include <optional>
 
@@ -2553,6 +2552,11 @@ Sema::BuildDeclRefExpr(ValueDecl *D, QualType Ty, ExprValueKind VK,
   if (const auto *BD = dyn_cast<BindingDecl>(D))
     if (const auto *BE = BD->getBinding())
       E->setObjectKind(BE->getObjectKind());
+
+  if (const auto *VD = dyn_cast<VarDecl>(E->getDecl()))
+    if (VD->hasAttr<WebAssemblyGlobalAttr>() &&
+        !E->getType()->isDependentType() && !E->getType()->isUndeducedType())
+      E->setType(Context.PseudoObjectTy);
 
   return E;
 }
@@ -15736,12 +15740,6 @@ QualType Sema::CheckAddressOfOperand(ExprResult &OrigOp, SourceLocation OpLoc) {
     if (OpTy->isWebAssemblyTableType()) {
       Diag(OpLoc, diag::err_wasm_table_pr)
           << 1 << OrigOp.get()->getSourceRange();
-      return QualType();
-    }
-    if (OpTy.getAddressSpace() ==
-        getLangASFromTargetAS(llvm::WebAssembly::WASM_ADDRESS_SPACE_VAR)) {
-      Diag(OpLoc, diag::err_wasm_global_address_taken)
-          << OrigOp.get()->getSourceRange();
       return QualType();
     }
   }

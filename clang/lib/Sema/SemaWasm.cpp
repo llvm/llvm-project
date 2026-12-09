@@ -19,7 +19,6 @@
 #include "clang/Basic/TargetBuiltins.h"
 #include "clang/Basic/TargetInfo.h"
 #include "clang/Sema/Sema.h"
-#include "llvm/Support/WasmAddressSpaces.h"
 
 namespace clang {
 
@@ -460,40 +459,34 @@ void SemaWasm::handleWebAssemblyExportNameAttr(Decl *D, const ParsedAttr &AL) {
 void SemaWasm::handleWebAssemblyGlobalAttr(Decl *D, const ParsedAttr &AL) {
   ASTContext &Context = getASTContext();
   auto *VD = cast<VarDecl>(D);
-  if (VD->getType().getAddressSpace() != LangAS::Default) {
-    Diag(AL.getLoc(), diag::err_wasm_global_with_address_space);
-    VD->setInvalidDecl();
+  if (VD->hasAttr<WebAssemblyGlobalAttr>())
     return;
-  }
-  if (VD->getTLSKind() != VarDecl::TLS_None) {
-    Diag(AL.getLoc(), diag::err_wasm_global_thread_local);
+
+  VD->addAttr(::new (Context) WebAssemblyGlobalAttr(Context, AL));
+  if (checkWebAssemblyGlobal(VD))
     VD->setInvalidDecl();
-    return;
-  }
-  VD->setType(Context.getAddrSpaceQualType(
-      VD->getType(),
-      getLangASFromTargetAS(llvm::WebAssembly::WASM_ADDRESS_SPACE_VAR)));
-  D->addAttr(::new (Context) WebAssemblyGlobalAttr(Context, AL));
 }
 
-bool SemaWasm::checkWebAssemblyGlobalType(VarDecl *VD) {
+bool SemaWasm::checkWebAssemblyGlobal(VarDecl *VD) {
   QualType Type = VD->getType();
-  SourceLocation Loc = VD->getAttr<WebAssemblyGlobalAttr>()->getLocation();
-  LangAS GlobalAS =
-      getLangASFromTargetAS(llvm::WebAssembly::WASM_ADDRESS_SPACE_VAR);
-  if (Type.getAddressSpace() != GlobalAS) {
-    if (Type.getAddressSpace() != LangAS::Default)
-      return Diag(Loc, diag::err_wasm_global_with_address_space);
-    VD->setType(getASTContext().getAddrSpaceQualType(Type, GlobalAS));
-  }
+  const auto *Attr = VD->getAttr<WebAssemblyGlobalAttr>();
+  SourceLocation Loc =
+      Attr->isInherited() ? VD->getLocation() : Attr->getLocation();
+  if (Type.getAddressSpace() != LangAS::Default)
+    return Diag(Loc, diag::err_wasm_global_with_address_space);
+  if (VD->getTLSKind() != VarDecl::TLS_None)
+    return Diag(Loc, diag::err_wasm_global_thread_local);
 
   if (Type->isDependentType() || Type->isUndeducedType())
     return false;
 
+  if (Type.isWebAssemblyReferenceType())
+    return Diag(Loc, diag::err_wasm_global_unsupported_type) << Type;
   if (!Type->isScalarType())
     return Diag(Loc, diag::err_wasm_global_non_scalar);
   if (Type->isAnyComplexType() || Type->isMemberPointerType() ||
-      getASTContext().getTypeSize(Type) > 64)
+      getASTContext().getTypeSize(Type) > 64 ||
+      (Type->isRealFloatingType() && getASTContext().getTypeSize(Type) < 32))
     return Diag(Loc, diag::err_wasm_global_unsupported_type) << Type;
   return false;
 }

@@ -79,6 +79,6 @@ __thread int wasm_global_gnu_tls
 		__attribute__((wasm_global)); // expected-error {{'wasm_global' attribute cannot be applied to a thread-local variable}}
 
 void wasm_global_address_test(void) {
-	int *pointer = &wasm_global_value; // expected-error {{cannot take the address of a WebAssembly global}}
+	int *pointer = &wasm_global_value; // expected-error {{cannot take the address}}
 }
 

@@ -314,7 +314,7 @@ llvm::Constant *CodeGenModule::getOrCreateStaticVarDecl(
   getTargetCodeGenInfo().setTargetAttributes(cast<Decl>(&D), GV, *this);
 
   // Make sure the result is of the correct type.
-  LangAS ExpectedAS = Ty.getAddressSpace();
+  LangAS ExpectedAS = GetGlobalVarPointerAddressSpace(D);
   llvm::Constant *Addr = GV;
   if (AS != ExpectedAS && D.getTLSKind() == VarDecl::TLS_None) {
     Addr = performAddrSpaceCast(

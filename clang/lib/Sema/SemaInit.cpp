@@ -31,6 +31,7 @@
 #include "clang/Sema/SemaBPF.h"
 #include "clang/Sema/SemaHLSL.h"
 #include "clang/Sema/SemaObjC.h"
+#include "clang/Sema/SemaPseudoObject.h"
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/PointerIntPair.h"
@@ -38,7 +39,6 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/ErrorHandling.h"
-#include "llvm/Support/WasmAddressSpaces.h"
 #include "llvm/Support/raw_ostream.h"
 
 using namespace clang;
@@ -5534,12 +5534,6 @@ static bool isNonReferenceableGLValue(Expr *E) {
          E->refersToMatrixElement();
 }
 
-static bool isWebAssemblyGlobalReference(Sema &S, const Expr *E) {
-  return S.Context.getTargetInfo().getTriple().isWasm() && E->isGLValue() &&
-         E->getType().getAddressSpace() ==
-             getLangASFromTargetAS(llvm::WebAssembly::WASM_ADDRESS_SPACE_VAR);
-}
-
 /// Reference initialization without resolving overloaded functions.
 ///
 /// We also can get here in C if we call a builtin which is declared as
@@ -5566,6 +5560,12 @@ static void TryReferenceInitializationCore(Sema &S,
   Sema::ReferenceCompareResult RefRelationship =
       S.CompareReferenceRelationship(DeclLoc, cv1T1, cv2T2, &RefConv);
 
+  if (RefRelationship >= Sema::Ref_Related &&
+      S.PseudoObject().isDirectWasmGlobalAccess(Initializer)) {
+    Sequence.SetFailed(InitializationSequence::FK_WasmGlobalReferenceBinding);
+    return;
+  }
+
   // C++0x [dcl.init.ref]p5:
   //   A reference to type "cv1 T1" is initialized by an expression of type
   //   "cv2 T2" as follows:
@@ -5582,12 +5582,6 @@ static void TryReferenceInitializationCore(Sema &S,
         (RefRelationship == Sema::Ref_Compatible ||
          (Kind.isCStyleOrFunctionalCast() &&
           RefRelationship == Sema::Ref_Related))) {
-      if (isWebAssemblyGlobalReference(S, Initializer)) {
-        Sequence.SetFailed(
-            InitializationSequence::FK_WasmGlobalReferenceBinding);
-        return;
-      }
-
       //   - is an lvalue (but is not a bit-field), and "cv1 T1" is
       //     reference-compatible with "cv2 T2," or
       if (RefConv & (Sema::ReferenceConversions::DerivedToBase |
@@ -5708,11 +5702,6 @@ static void TryReferenceInitializationCore(Sema &S,
        (InitCategory.isPRValue() &&
         (S.getLangOpts().CPlusPlus17 || T2->isRecordType() ||
          T2->isArrayType())))) {
-    if (isWebAssemblyGlobalReference(S, Initializer)) {
-      Sequence.SetFailed(InitializationSequence::FK_WasmGlobalReferenceBinding);
-      return;
-    }
-
     ExprValueKind ValueKind = InitCategory.isXValue() ? VK_XValue : VK_PRValue;
     if (InitCategory.isPRValue() && T2->isRecordType()) {
       // The corresponding bullet in C++03 [dcl.init.ref]p5 gives the

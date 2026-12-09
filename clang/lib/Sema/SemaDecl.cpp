@@ -4810,9 +4810,16 @@ void Sema::MergeVarDecl(VarDecl *New, LookupResult &Previous) {
 
   mergeDeclAttributes(New, Old);
 
-  if (New->hasAttr<WebAssemblyGlobalAttr>() &&
-      Wasm().checkWebAssemblyGlobalType(New))
-    return New->setInvalidDecl();
+  if (const auto *Attr = New->getAttr<WebAssemblyGlobalAttr>()) {
+    if (!Old->hasAttr<WebAssemblyGlobalAttr>()) {
+      Diag(New->getLocation(), diag::err_attribute_missing_on_first_decl)
+          << Attr;
+      Diag(Old->getLocation(), diag::note_previous_declaration);
+      return New->setInvalidDecl();
+    }
+    if (Wasm().checkWebAssemblyGlobal(New))
+      return New->setInvalidDecl();
+  }
 
   // Warn if an already-defined variable is made a weak_import in a subsequent
   // declaration
@@ -9069,11 +9076,10 @@ void Sema::CheckVariableDeclarationType(VarDecl *NewVD) {
     return;
 
   if (NewVD->hasAttr<WebAssemblyGlobalAttr>()) {
-    if (Wasm().checkWebAssemblyGlobalType(NewVD)) {
+    if (Wasm().checkWebAssemblyGlobal(NewVD)) {
       NewVD->setInvalidDecl();
       return;
     }
-    T = NewVD->getType();
   }
 
   if (NewVD->hasAttrs())
