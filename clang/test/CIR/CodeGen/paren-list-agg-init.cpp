@@ -292,7 +292,7 @@ U foo6(A a) {
 // LLVM-NEXT: [[J4:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[C]], i32 0, i32 1
 // LLVM-NEXT: store double 1.110000e+02, ptr [[J4]], align 8
 // LLVM-NEXT: ret void
-// CIR-LABEL; cir.func no_inline dso_local @_Z4foo7v()
+// CIR-LABEL: cir.func no_inline dso_local @_Z4foo7v()
 // CIR: %[[D_ALLOCA:.*]] = cir.alloca "d" align(8) init : !cir.ptr<![[STRUCT_D]]>
 // CIR: %[[GET_A:.*]] = cir.get_member %[[D_ALLOCA]][0] {name = "a"} : !cir.ptr<![[STRUCT_D]]> -> !cir.ptr<![[STRUCT_A]]>
 // CIR: %[[GET_I:.*]] = cir.get_member %[[GET_A]][0] {name = "i"} : !cir.ptr<![[STRUCT_A]]> -> !cir.ptr<!s8i>

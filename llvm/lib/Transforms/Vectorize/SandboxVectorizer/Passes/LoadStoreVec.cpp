@@ -144,7 +144,7 @@ LoadInst *LoadStoreVec::createVectorLoad(BndlRef<Instruction *> Loads) {
   auto LdWhereIt = std::next(VecUtils::getLowest(Loads)->getIterator());
   auto *VecL =
       LoadInst::create(Ty, LdPtr, LdAlign, LdWhereIt, *Ctx, "VecIinitL");
-  Utils::propagateMetadataForVectorization(VecL, Loads);
+  VecUtils::propagateMetadataForVectorization(VecL, Loads);
   return VecL;
 }
 
@@ -401,7 +401,7 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
   Align StAlign = VecUtils::getVecAlignment(Stores);
   auto StWhereIt = std::next(VecUtils::getLowest(Stores)->getIterator());
   auto *VecS = StoreInst::create(VecOp, StPtr, StAlign, StWhereIt, *Ctx);
-  Utils::propagateMetadataForVectorization(VecS, Stores);
+  VecUtils::propagateMetadataForVectorization(VecS, Stores);
 
   if (AllLoadsInSameBB) {
     // The scalar stores are about to be erased, so only unpack the loads for

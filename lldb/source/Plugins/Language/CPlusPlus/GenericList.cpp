@@ -450,7 +450,7 @@ lldb::ValueObjectSP LibCxxListFrontEnd::GetChildAtIndex(uint32_t idx) {
 
   StreamString name;
   name.Printf("[%" PRIu64 "]", (uint64_t)idx);
-  return CreateChildValueObjectFromData(name.GetString(), data,
+  return CreateChildValueObjectFromData(name.GetString().str(), data,
                                         m_backend.GetExecutionContextRef(),
                                         m_element_type);
 }
@@ -590,7 +590,7 @@ lldb::ValueObjectSP MsvcStlListFrontEnd::GetChildAtIndex(uint32_t idx) {
 
   StreamString name;
   name.Printf("[%" PRIu64 "]", (uint64_t)idx);
-  return CreateChildValueObjectFromData(name.GetString(), data,
+  return CreateChildValueObjectFromData(name.GetString().str(), data,
                                         m_backend.GetExecutionContextRef(),
                                         m_element_type);
 }

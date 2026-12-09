@@ -14,22 +14,22 @@ void foo(int *iptr, char *cptr, unsigned ustride) {
   // constant folding of the unary minus for thenegative stride value also
   // triggers erasing the unused result of the ptr_stride operation.
   int* iptr2 = iptr - 2;
-  // CHECK: %[[#STRIDE:]] = cir.const #cir.int<-2> : !s32i
-  // CHECK: cir.ptr_stride inbounds %{{.+}}, %[[#STRIDE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+  // CHECK: %[[#STRIDE:]] = cir.const #cir.int<-2> : !s64i
+  // CHECK: cir.ptr_stride inbounds %{{.+}}, %[[#STRIDE]] : (!cir.ptr<!s32i>, !s64i) -> !cir.ptr<!s32i>
   char* cptr2 = cptr - 3;
 
-  // CHECK: %[[#STRIDE:]] = cir.const #cir.int<-3> : !s32i
-  // CHECK: cir.ptr_stride inbounds %{{.+}}, %[[#STRIDE]] : (!cir.ptr<!s8i>, !s32i) -> !cir.ptr<!s8i>
+  // CHECK: %[[#STRIDE:]] = cir.const #cir.int<-3> : !s64i
+  // CHECK: cir.ptr_stride inbounds %{{.+}}, %[[#STRIDE]] : (!cir.ptr<!s8i>, !s64i) -> !cir.ptr<!s8i>
   iptr + ustride;
   // CHECK: %[[#STRIDE:]] = cir.load{{.*}} %{{.+}} : !cir.ptr<!u32i>, !u32i
   // CHECK: cir.ptr_stride inbounds nuw %{{.+}}, %[[#STRIDE]] : (!cir.ptr<!s32i>, !u32i) -> !cir.ptr<!s32i>
 
-  // Must convert unsigned stride to a signed one.
+  // Widen the unsigned stride before negating it.
   iptr - ustride;
   // CHECK: %[[#STRIDE:]] = cir.load{{.*}} %{{.+}} : !cir.ptr<!u32i>, !u32i
-  // CHECK: %[[#SIGNSTRIDE:]] = cir.cast integral %[[#STRIDE]] : !u32i -> !s32i
-  // CHECK: %[[#NEGSTRIDE:]] = cir.minus %[[#SIGNSTRIDE]] : !s32i
-  // CHECK: cir.ptr_stride inbounds %{{.+}}, %[[#NEGSTRIDE]] : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+  // CHECK: %[[#SIGNSTRIDE:]] = cir.cast integral %[[#STRIDE]] : !u32i -> !s64i
+  // CHECK: %[[#NEGSTRIDE:]] = cir.minus %[[#SIGNSTRIDE]] : !s64i
+  // CHECK: cir.ptr_stride inbounds %{{.+}}, %[[#NEGSTRIDE]] : (!cir.ptr<!s32i>, !s64i) -> !cir.ptr<!s32i>
 
   4 + iptr;
   // CHECK: %[[#STRIDE:]] = cir.const #cir.int<4> : !s32i
