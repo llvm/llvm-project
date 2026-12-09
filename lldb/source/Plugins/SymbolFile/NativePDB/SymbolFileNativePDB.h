@@ -210,7 +210,8 @@ private:
   void BuildParentMap();
 
   static void MarkPrologueAndEpilogue(LineSet &line_set, lldb::addr_t func_addr,
-                                      const llvm::codeview::ProcSym &proc);
+                                      const llvm::codeview::ProcSym &proc,
+                                      bool is_arm64);
 
   uint32_t CalculateNumCompileUnits() override;
 

@@ -1572,7 +1572,8 @@ uint32_t SymbolFileNativePDB::ResolveSymbolContext(
 /// is 0 if the producer didn't provide it.
 void SymbolFileNativePDB::MarkPrologueAndEpilogue(LineSet &line_set,
                                                   lldb::addr_t func_addr,
-                                                  const ProcSym &proc) {
+                                                  const ProcSym &proc,
+                                                  bool is_arm64) {
   auto entry_containing = [&](lldb::addr_t addr) {
     auto it = line_set.upper_bound(
         LineTable::Entry(addr, 0, 0, 0, false, false, false, false, false));
@@ -1588,12 +1589,33 @@ void SymbolFileNativePDB::MarkPrologueAndEpilogue(LineSet &line_set,
     lldb::addr_t addr = func_addr + proc.DbgStart;
     auto it = entry_containing(addr);
     if (it != line_set.end()) {
-      LineTable::Entry entry = *it;
-      if (entry.file_addr == addr)
-        line_set.erase(it);
-      entry.file_addr = addr;
-      entry.is_prologue_end = true;
-      line_set.insert(entry);
+      auto first = entry_containing(func_addr);
+      auto body = line_set.end();
+      if (is_arm64 && first != line_set.end() && it->line == first->line &&
+          it->file_idx == first->file_idx) {
+        lldb::addr_t func_end = func_addr + proc.CodeSize;
+        for (auto next = std::next(it); next != line_set.end(); ++next) {
+          if (next->is_terminal_entry || next->file_addr >= func_end)
+            break;
+          if (next->line != it->line || next->file_idx != it->file_idx) {
+            body = next;
+            break;
+          }
+        }
+      }
+      if (body != line_set.end()) {
+        LineTable::Entry entry = *body;
+        line_set.erase(body);
+        entry.is_prologue_end = true;
+        line_set.insert(entry);
+      } else {
+        LineTable::Entry entry = *it;
+        if (entry.file_addr == addr)
+          line_set.erase(it);
+        entry.file_addr = addr;
+        entry.is_prologue_end = true;
+        line_set.insert(entry);
+      }
     }
   }
 
@@ -1762,7 +1784,9 @@ bool SymbolFileNativePDB::ParseLineTable(CompileUnit &comp_unit) {
     };
     ParseSymbolArrayInScope(func_id, parse_inline_sites);
 
-    MarkPrologueAndEpilogue(line_set, file_vm_addr, proc);
+    MarkPrologueAndEpilogue(line_set, file_vm_addr, proc,
+                            m_index->dbi().getMachineType() ==
+                                PDB_Machine::Arm64);
 
     // Jump to the end of the function record.
     iter = syms.at(getScopeEndOffset(func_record));
