@@ -430,6 +430,7 @@ let Inst{31-21} = 0b11110101000;
 let BaseOpcode = "A2_combinew";
 let InputType = "reg";
 let isPredicable = 1;
+let isRegSequence = 1;
 }
 def A2_max : HInst<
 (outs IntRegs:$Rd32),
@@ -14364,7 +14365,7 @@ def LX_abs_uh : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16),
 "$Ld16.uh = abs($Lu16.h)",
-tc_A2_negp, TypeM>, Enc_8a698e, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeM>, Enc_8a698e, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1010;
@@ -14377,7 +14378,7 @@ def LX_abs_uh_sat : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16),
 "$Ld16.h = abs($Lu16.h):sat",
-tc_A2_negp, TypeM>, Enc_8a698e, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeM>, Enc_8a698e, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1010;
@@ -14390,7 +14391,7 @@ def LX_abs_uhp : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLLR:$Luu16),
 "$Ldd16.uh = abs($Luu16.h)",
-tc_J2_jumprfnew_rb, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uhp, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1100;
@@ -14403,7 +14404,7 @@ def LX_abs_uhp_sat : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLLR:$Luu16),
 "$Ldd16.h = abs($Luu16.h):sat",
-tc_J2_jumprfnew_rb, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uhp, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1100;
@@ -14416,7 +14417,7 @@ def LX_abs_uw : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLLR:$Luu16),
 "$Ldd16.uw = abs($Luu16.w)",
-tc_J2_jumprfnew_rb, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uhp, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1100;
@@ -14429,7 +14430,7 @@ def LX_abs_uw_sat : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLLR:$Luu16),
 "$Ldd16.w = abs($Luu16.w):sat",
-tc_J2_jumprfnew_rb, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uhp, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1100;
@@ -14498,7 +14499,7 @@ def LX_add_h : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.h = add($Lu16.h,$Lv16.h)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1011;
@@ -14512,7 +14513,7 @@ def LX_add_h_sat : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.h = add($Lu16.h,$Lv16.h):sat",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1011;
@@ -14554,7 +14555,7 @@ def LX_add_uh_sat : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.uh = add($Lu16.uh,$Lv16.uh):sat",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1011;
@@ -14568,7 +14569,7 @@ def LX_add_uhh_sat : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.uh = add($Lu16.h,$Lv16.h):sat",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1011;
@@ -14666,7 +14667,7 @@ def LX_add_wuh : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ldd16.w = add($Lu16.uh,$Lv16.uh)",
-tc_A2_addp, TypeM>, Enc_d9dd88, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_d9dd88, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1010;
@@ -14680,7 +14681,7 @@ def LX_add_wwh : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLLR:$Luu16, HlxLR:$Lv16),
 "$Ldd16.w = add($Luu16.w,$Lv16.h)",
-tc_A2_addp, TypeM>, Enc_ffaf7c, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_ffaf7c, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1111;
@@ -14694,7 +14695,7 @@ def LX_add_wwuh : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLLR:$Luu16, HlxLR:$Lv16),
 "$Ldd16.w = add($Luu16.w,$Lv16.uh)",
-tc_A2_addp, TypeM>, Enc_ffaf7c, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_ffaf7c, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1111;
@@ -14708,7 +14709,7 @@ def LX_and : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16 = and($Lu16,$Lv16)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1101;
@@ -14736,7 +14737,7 @@ def LX_andn : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16 = andn($Lu16,$Lv16)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1101;
@@ -14764,7 +14765,7 @@ def LX_assign : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16),
 "$Ld16.h = $Lu16.h",
-tc_A2_negp, TypeM>, Enc_8a698e, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeM>, Enc_8a698e, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1110;
@@ -14777,7 +14778,7 @@ def LX_assign_alt : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16),
 "$Ld16 = $Lu16",
-tc_A2_negp, TypeMAPPING>, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeMAPPING>, Requires<[HasV85,UseHLX]> {
 let hasNewValue = 1;
 let opNewValue = 0;
 let isHLX = 1;
@@ -14788,7 +14789,7 @@ def LX_assign_r : HInst<
 (outs HlxLR:$Ld16),
 (ins IntRegs:$Rt32),
 "$Ld16.h = $Rt32.h",
-tc_A2_negp, TypeM>, Enc_e0a1c0, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeM>, Enc_e0a1c0, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{13-5} = 0b100100001;
 let Inst{31-21} = 0b11100101001;
@@ -14800,7 +14801,7 @@ def LX_assign_rw : HInst<
 (outs HlxLLR:$Ldd16),
 (ins IntRegs:$Rt32),
 "$Ldd16.w = $Rt32.w",
-tc_A2_negp, TypeM>, Enc_575e48, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeM>, Enc_575e48, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{13-5} = 0b100100001;
 let Inst{31-21} = 0b11100101001;
@@ -14812,7 +14813,7 @@ def LX_assign_s : HInst<
 (outs HlxLR:$Ld16),
 (ins s5_0Imm:$Ii),
 "$Ld16.h = #$Ii",
-tc_A2_negp, TypeM>, Enc_cf1295, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeM>, Enc_cf1295, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{13-5} = 0b101000001;
 let Inst{31-21} = 0b11100101001;
@@ -14824,7 +14825,7 @@ def LX_assign_u : HInst<
 (outs HlxLR:$Ld16),
 (ins u5_0Imm:$Ii),
 "$Ld16.uh = #$Ii",
-tc_A2_negp, TypeM>, Enc_cf1295, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeM>, Enc_cf1295, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{13-5} = 0b101000001;
 let Inst{31-21} = 0b11100101001;
@@ -14836,7 +14837,7 @@ def LX_assign_w : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLLR:$Luu16),
 "$Ldd16.w = $Luu16.w",
-tc_A2_negp, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1110;
@@ -14849,7 +14850,7 @@ def LX_assign_w_alt : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLLR:$Luu16),
 "$Ldd16 = $Luu16",
-tc_A2_negp, TypeMAPPING>, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeMAPPING>, Requires<[HasV85,UseHLX]> {
 let hasNewValue = 1;
 let opNewValue = 0;
 let isHLX = 1;
@@ -14972,7 +14973,7 @@ def LX_cmp_gt_h : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.h = cmp.gt($Lu16.h,$Lv16.h)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1000;
@@ -15000,7 +15001,7 @@ def LX_cmp_gt_uh : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.h = cmp.gt($Lu16.uh,$Lv16.uh)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1000;
@@ -15099,7 +15100,7 @@ def LX_conv_h_b_hi : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLR:$Lu16),
 "$Ldd16.h = unpackhi($Lu16.b)",
-tc_J2_jumprfnew_rb, TypeM>, Enc_d84d31, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uhp, TypeM>, Enc_d84d31, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1101;
@@ -15112,7 +15113,7 @@ def LX_conv_h_b_lo : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLR:$Lu16),
 "$Ldd16.h = unpacklo($Lu16.b)",
-tc_J2_jumprfnew_rb, TypeM>, Enc_d84d31, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uhp, TypeM>, Enc_d84d31, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1101;
@@ -15125,7 +15126,7 @@ def LX_conv_uw_uh : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLR:$Lu16),
 "$Ldd16.uw = zxt($Lu16.uh)",
-tc_A2_negp, TypeM>, Enc_d84d31, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeM>, Enc_d84d31, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1010;
@@ -15138,7 +15139,7 @@ def LX_conv_w_h : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLR:$Lu16),
 "$Ldd16.w = sxt($Lu16.h)",
-tc_A2_negp, TypeM>, Enc_d84d31, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeM>, Enc_d84d31, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1010;
@@ -15223,7 +15224,7 @@ def LX_max_h : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.h = max($Lu16.h,$Lv16.h)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1001;
@@ -15251,7 +15252,7 @@ def LX_max_uh : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.uh = max($Lu16.uh,$Lv16.uh)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1001;
@@ -15307,7 +15308,7 @@ def LX_min_h : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.h = min($Lu16.h,$Lv16.h)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1001;
@@ -15335,7 +15336,7 @@ def LX_min_uh : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.uh = min($Lu16.uh,$Lv16.uh)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1001;
@@ -15733,7 +15734,7 @@ def LX_mux_h : HInst<
 (outs HlxLR:$Lx16),
 (ins HlxLR:$Lx16in, HlxLR:$Lu16, HlxLR:$Lv16),
 "$Lx16.h = mux($Lx16in.h,$Lu16.h,$Lv16.h)",
-tc_C2_vmux, TypeM>, Enc_649e79, Requires<[HasV85,UseHLX]> {
+tc_LX_mux_h, TypeM>, Enc_649e79, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1000;
@@ -15748,7 +15749,7 @@ def LX_mux_h_alt : HInst<
 (outs HlxLR:$Lx16),
 (ins HlxLR:$Lv16, HlxLR:$Lx16in, HlxLR:$Lu16),
 "if($Lv16.h<0) $Lx16.h = $Lu16.h",
-tc_C2_vmux, TypeMAPPING>, Requires<[HasV85,UseHLX]> {
+tc_LX_mux_h, TypeMAPPING>, Requires<[HasV85,UseHLX]> {
 let hasNewValue = 1;
 let opNewValue = 0;
 let isHLX = 1;
@@ -15816,7 +15817,7 @@ def LX_not : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16),
 "$Ld16 = not($Lu16)",
-tc_A2_negp, TypeM>, Enc_8a698e, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeM>, Enc_8a698e, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1101;
@@ -15829,7 +15830,7 @@ def LX_not_w : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLLR:$Luu16),
 "$Ldd16 = not($Luu16)",
-tc_J2_jumprfnew_rb, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uhp, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1001;
@@ -15842,7 +15843,7 @@ def LX_or : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16 = or($Lu16,$Lv16)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1110;
@@ -15870,7 +15871,7 @@ def LX_orn : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16 = orn($Lu16,$Lv16)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1110;
@@ -16311,7 +16312,7 @@ def LX_sub_h : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.h = sub($Lu16.h,$Lv16.h)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1100;
@@ -16325,7 +16326,7 @@ def LX_sub_h_sat : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.h = sub($Lu16.h,$Lv16.h):sat",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1100;
@@ -16421,7 +16422,7 @@ def LX_sub_uh_sat : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.uh = sub($Lu16.uh,$Lv16.uh):sat",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1111;
@@ -16435,7 +16436,7 @@ def LX_sub_uhh_sat : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.uh = sub($Lu16.h,$Lv16.h):sat",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1111;
@@ -16533,7 +16534,7 @@ def LX_sub_wuh : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ldd16.w = sub($Lu16.uh,$Lv16.uh)",
-tc_A2_addp, TypeM>, Enc_d9dd88, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_d9dd88, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1010;
@@ -16547,7 +16548,7 @@ def LX_sub_wwh : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLLR:$Luu16, HlxLR:$Lv16),
 "$Ldd16.w = sub($Luu16.w,$Lv16.h)",
-tc_A2_addp, TypeM>, Enc_ffaf7c, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_ffaf7c, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1000;
@@ -16561,7 +16562,7 @@ def LX_sub_wwuh : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLLR:$Luu16, HlxLR:$Lv16),
 "$Ldd16.w = sub($Luu16.w,$Lv16.uh)",
-tc_A2_addp, TypeM>, Enc_ffaf7c, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_ffaf7c, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1000;
@@ -16575,7 +16576,7 @@ def LX_xor : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16 = xor($Lu16,$Lv16)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1101;
@@ -16603,7 +16604,7 @@ def LX_zero : HInst<
 (outs HlxLR:$Ld16),
 (ins),
 "$Ld16 = #0",
-tc_A2_addp, TypeMAPPING>, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeMAPPING>, Requires<[HasV85,UseHLX]> {
 let hasNewValue = 1;
 let opNewValue = 0;
 let isHLX = 1;
@@ -33067,7 +33068,7 @@ def V6_vabs_qf16_hf : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.qf16 = vabs($Vu32.hf)",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
+tc_V6_vabs_qf16_hf, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
 let Inst{7-5} = 0b110;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000001110;
@@ -33080,7 +33081,7 @@ def V6_vabs_qf16_qf16 : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.qf16 = vabs($Vu32.qf16)",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
+tc_V6_vabs_qf16_hf, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
 let Inst{7-5} = 0b111;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000001110;
@@ -33093,7 +33094,7 @@ def V6_vabs_qf32_qf32 : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.qf32 = vabs($Vu32.qf32)",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
+tc_V6_vabs_qf16_hf, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
 let Inst{7-5} = 0b101;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000001110;
@@ -33106,7 +33107,7 @@ def V6_vabs_qf32_sf : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.qf32 = vabs($Vu32.sf)",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
+tc_V6_vabs_qf16_hf, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
 let Inst{7-5} = 0b100;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000001110;
@@ -33443,7 +33444,7 @@ def V6_vadd_hf : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.qf16 = vadd($Vu32.hf,$Vv32.hf)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
 let Inst{7-5} = 0b011;
 let Inst{13-13} = 0b1;
 let Inst{31-21} = 0b00011111011;
@@ -33482,7 +33483,7 @@ def V6_vadd_qf16 : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.qf16 = vadd($Vu32.qf16,$Vv32.qf16)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
 let Inst{7-5} = 0b010;
 let Inst{13-13} = 0b1;
 let Inst{31-21} = 0b00011111011;
@@ -33495,7 +33496,7 @@ def V6_vadd_qf16_mix : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.qf16 = vadd($Vu32.qf16,$Vv32.hf)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
 let Inst{7-5} = 0b100;
 let Inst{13-13} = 0b1;
 let Inst{31-21} = 0b00011111011;
@@ -33508,7 +33509,7 @@ def V6_vadd_qf32 : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.qf32 = vadd($Vu32.qf32,$Vv32.qf32)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
 let Inst{7-5} = 0b000;
 let Inst{13-13} = 0b1;
 let Inst{31-21} = 0b00011111101;
@@ -33521,7 +33522,7 @@ def V6_vadd_qf32_mix : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.qf32 = vadd($Vu32.qf32,$Vv32.sf)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
 let Inst{7-5} = 0b010;
 let Inst{13-13} = 0b1;
 let Inst{31-21} = 0b00011111101;
@@ -33534,7 +33535,7 @@ def V6_vadd_sf : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.qf32 = vadd($Vu32.sf,$Vv32.sf)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
 let Inst{7-5} = 0b001;
 let Inst{13-13} = 0b1;
 let Inst{31-21} = 0b00011111101;
@@ -33800,7 +33801,7 @@ def V6_vaddclbh : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.h = vadd(vclb($Vu32.h),$Vv32.h)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV62]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV62]> {
 let Inst{7-5} = 0b000;
 let Inst{13-13} = 0b1;
 let Inst{31-21} = 0b00011111000;
@@ -33813,7 +33814,7 @@ def V6_vaddclbw : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.w = vadd(vclb($Vu32.w),$Vv32.w)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV62]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV62]> {
 let Inst{7-5} = 0b001;
 let Inst{13-13} = 0b1;
 let Inst{31-21} = 0b00011111000;
@@ -34822,7 +34823,7 @@ def V6_vaslhv : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.h = vasl($Vu32.h,$Vv32.h)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV60]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV60]> {
 let Inst{7-5} = 0b101;
 let Inst{13-13} = 0b0;
 let Inst{31-21} = 0b00011111101;
@@ -34901,7 +34902,7 @@ def V6_vaslwv : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.w = vasl($Vu32.w,$Vv32.w)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV60]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV60]> {
 let Inst{7-5} = 0b100;
 let Inst{13-13} = 0b0;
 let Inst{31-21} = 0b00011111101;
@@ -35059,7 +35060,7 @@ def V6_vasrhv : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.h = vasr($Vu32.h,$Vv32.h)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV60]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV60]> {
 let Inst{7-5} = 0b011;
 let Inst{13-13} = 0b0;
 let Inst{31-21} = 0b00011111101;
@@ -35311,7 +35312,7 @@ def V6_vasrwv : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.w = vasr($Vu32.w,$Vv32.w)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV60]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV60]> {
 let Inst{7-5} = 0b000;
 let Inst{13-13} = 0b0;
 let Inst{31-21} = 0b00011111101;
@@ -35726,7 +35727,7 @@ def V6_vcl0h : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.uh = vcl0($Vu32.uh)",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV60]> {
+tc_V6_vcl0h, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV60]> {
 let Inst{7-5} = 0b111;
 let Inst{13-13} = 0b0;
 let Inst{31-16} = 0b0001111000000010;
@@ -35751,7 +35752,7 @@ def V6_vcl0w : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.uw = vcl0($Vu32.uw)",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV60]> {
+tc_V6_vcl0h, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV60]> {
 let Inst{7-5} = 0b101;
 let Inst{13-13} = 0b0;
 let Inst{31-16} = 0b0001111000000010;
@@ -35819,7 +35820,7 @@ def V6_vconv_bf_qf32 : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxWR:$Vuu32),
 "$Vd32.bf = $Vuu32.qf32",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_a33d04, Requires<[UseHVXV81,UseHVXQFloat]> {
+tc_V6_vabs_qf16_hf, TypeCVI_VS>, Enc_a33d04, Requires<[UseHVXV81,UseHVXQFloat]> {
 let Inst{7-5} = 0b111;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000000110;
@@ -35832,7 +35833,7 @@ def V6_vconv_f8_qf16 : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.f8 = $Vu32.qf16",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
+tc_V6_vabs_qf16_hf, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
 let Inst{7-5} = 0b111;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000001100;
@@ -35845,7 +35846,7 @@ def V6_vconv_h_hf : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.h = $Vu32.hf",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV73]> {
+tc_V6_vcl0h, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV73]> {
 let Inst{7-5} = 0b010;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000000101;
@@ -35858,7 +35859,7 @@ def V6_vconv_h_hf_rnd : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.h = $Vu32.hf:rnd",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81]> {
+tc_V6_vabs_qf16_hf, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81]> {
 let Inst{7-5} = 0b110;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000000110;
@@ -35871,7 +35872,7 @@ def V6_vconv_hf_h : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.hf = $Vu32.h",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV73]> {
+tc_V6_vcl0h, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV73]> {
 let Inst{7-5} = 0b100;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000000101;
@@ -35884,7 +35885,7 @@ def V6_vconv_hf_qf16 : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.hf = $Vu32.qf16",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV68,UseHVXQFloat]> {
+tc_V6_vcl0h, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV68,UseHVXQFloat]> {
 let Inst{7-5} = 0b011;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000000100;
@@ -35897,7 +35898,7 @@ def V6_vconv_hf_qf32 : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxWR:$Vuu32),
 "$Vd32.hf = $Vuu32.qf32",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_a33d04, Requires<[UseHVXV68,UseHVXQFloat]> {
+tc_V6_vcl0h, TypeCVI_VS>, Enc_a33d04, Requires<[UseHVXV68,UseHVXQFloat]> {
 let Inst{7-5} = 0b110;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000000100;
@@ -35923,7 +35924,7 @@ def V6_vconv_qf16_hf : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.qf16 = $Vu32.hf",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
+tc_V6_vabs_qf16_hf, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
 let Inst{7-5} = 0b100;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000001100;
@@ -35936,7 +35937,7 @@ def V6_vconv_qf16_qf16 : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.qf16 = $Vu32.qf16",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
+tc_V6_vabs_qf16_hf, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
 let Inst{7-5} = 0b110;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000001100;
@@ -35949,7 +35950,7 @@ def V6_vconv_qf32_qf32 : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.qf32 = $Vu32.qf32",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
+tc_V6_vabs_qf16_hf, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
 let Inst{7-5} = 0b111;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000001101;
@@ -35962,7 +35963,7 @@ def V6_vconv_qf32_sf : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.qf32 = $Vu32.sf",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
+tc_V6_vabs_qf16_hf, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
 let Inst{7-5} = 0b110;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000001101;
@@ -35975,7 +35976,7 @@ def V6_vconv_sf_qf32 : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.sf = $Vu32.qf32",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV68,UseHVXQFloat]> {
+tc_V6_vcl0h, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV68,UseHVXQFloat]> {
 let Inst{7-5} = 0b000;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000000100;
@@ -35988,7 +35989,7 @@ def V6_vconv_sf_w : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.sf = $Vu32.w",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV73]> {
+tc_V6_vcl0h, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV73]> {
 let Inst{7-5} = 0b011;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000000101;
@@ -36001,7 +36002,7 @@ def V6_vconv_w_sf : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.w = $Vu32.sf",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV73]> {
+tc_V6_vcl0h, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV73]> {
 let Inst{7-5} = 0b001;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000000101;
@@ -37994,7 +37995,7 @@ def V6_vilog2_hf : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.w = vilog2($Vu32.hf)",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
+tc_V6_vabs_qf16_hf, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
 let Inst{7-5} = 0b011;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000001100;
@@ -38007,7 +38008,7 @@ def V6_vilog2_qf16 : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.w = vilog2($Vu32.qf16)",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
+tc_V6_vabs_qf16_hf, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
 let Inst{7-5} = 0b001;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000001100;
@@ -38020,7 +38021,7 @@ def V6_vilog2_qf32 : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.w = vilog2($Vu32.qf32)",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
+tc_V6_vabs_qf16_hf, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
 let Inst{7-5} = 0b000;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000001100;
@@ -38033,7 +38034,7 @@ def V6_vilog2_sf : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.w = vilog2($Vu32.sf)",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
+tc_V6_vabs_qf16_hf, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
 let Inst{7-5} = 0b010;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000001100;
@@ -38122,7 +38123,7 @@ def V6_vlsrhv : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.h = vlsr($Vu32.h,$Vv32.h)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV60]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV60]> {
 let Inst{7-5} = 0b010;
 let Inst{13-13} = 0b0;
 let Inst{31-21} = 0b00011111101;
@@ -38172,7 +38173,7 @@ def V6_vlsrwv : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.w = vlsr($Vu32.w,$Vv32.w)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV60]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV60]> {
 let Inst{7-5} = 0b001;
 let Inst{13-13} = 0b0;
 let Inst{31-21} = 0b00011111101;
@@ -38537,7 +38538,7 @@ def V6_vmerge_qf : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32 = vmerge($Vu32.x,$Vv32.w)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV79,UseHVXQFloat]> {
+tc_V6_vmerge_qf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV79,UseHVXQFloat]> {
 let Inst{7-5} = 0b111;
 let Inst{13-13} = 0b1;
 let Inst{31-21} = 0b00011111000;
@@ -40996,7 +40997,7 @@ def V6_vneg_qf16_hf : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.qf16 = vneg($Vu32.hf)",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
+tc_V6_vabs_qf16_hf, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
 let Inst{7-5} = 0b010;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000001110;
@@ -41009,7 +41010,7 @@ def V6_vneg_qf16_qf16 : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.qf16 = vneg($Vu32.qf16)",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
+tc_V6_vabs_qf16_hf, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
 let Inst{7-5} = 0b011;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000001110;
@@ -41022,7 +41023,7 @@ def V6_vneg_qf32_qf32 : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.qf32 = vneg($Vu32.qf32)",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
+tc_V6_vabs_qf16_hf, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
 let Inst{7-5} = 0b001;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000001110;
@@ -41035,7 +41036,7 @@ def V6_vneg_qf32_sf : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.qf32 = vneg($Vu32.sf)",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
+tc_V6_vabs_qf16_hf, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV81,UseHVXQFloat]> {
 let Inst{7-5} = 0b000;
 let Inst{13-13} = 0b1;
 let Inst{31-16} = 0b0001111000001110;
@@ -41048,7 +41049,7 @@ def V6_vnormamth : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.h = vnormamt($Vu32.h)",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV60]> {
+tc_V6_vcl0h, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV60]> {
 let Inst{7-5} = 0b101;
 let Inst{13-13} = 0b0;
 let Inst{31-16} = 0b0001111000000011;
@@ -41073,7 +41074,7 @@ def V6_vnormamtw : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.w = vnormamt($Vu32.w)",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV60]> {
+tc_V6_vcl0h, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV60]> {
 let Inst{7-5} = 0b100;
 let Inst{13-13} = 0b0;
 let Inst{31-16} = 0b0001111000000011;
@@ -41328,7 +41329,7 @@ def V6_vpopcounth : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32),
 "$Vd32.h = vpopcount($Vu32.h)",
-tc_V6_vprefixqb, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV60]> {
+tc_V6_vcl0h, TypeCVI_VS>, Enc_e7581c, Requires<[UseHVXV60]> {
 let Inst{7-5} = 0b110;
 let Inst{13-13} = 0b0;
 let Inst{31-16} = 0b0001111000000010;
@@ -42189,7 +42190,7 @@ def V6_vrotr : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.uw = vrotr($Vu32.uw,$Vv32.uw)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV66]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV66]> {
 let Inst{7-5} = 0b111;
 let Inst{13-13} = 0b1;
 let Inst{31-21} = 0b00011010100;
@@ -42214,7 +42215,7 @@ def V6_vroundhb : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.b = vround($Vu32.h,$Vv32.h):sat",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV60]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV60]> {
 let Inst{7-5} = 0b110;
 let Inst{13-13} = 0b0;
 let Inst{31-21} = 0b00011111011;
@@ -42239,7 +42240,7 @@ def V6_vroundhub : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.ub = vround($Vu32.h,$Vv32.h):sat",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV60]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV60]> {
 let Inst{7-5} = 0b111;
 let Inst{13-13} = 0b0;
 let Inst{31-21} = 0b00011111011;
@@ -42264,7 +42265,7 @@ def V6_vrounduhub : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.ub = vround($Vu32.uh,$Vv32.uh):sat",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV62]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV62]> {
 let Inst{7-5} = 0b011;
 let Inst{13-13} = 0b0;
 let Inst{31-21} = 0b00011111111;
@@ -42289,7 +42290,7 @@ def V6_vrounduwuh : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.uh = vround($Vu32.uw,$Vv32.uw):sat",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV62]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV62]> {
 let Inst{7-5} = 0b100;
 let Inst{13-13} = 0b0;
 let Inst{31-21} = 0b00011111111;
@@ -42314,7 +42315,7 @@ def V6_vroundwh : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.h = vround($Vu32.w,$Vv32.w):sat",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV60]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV60]> {
 let Inst{7-5} = 0b100;
 let Inst{13-13} = 0b0;
 let Inst{31-21} = 0b00011111011;
@@ -42339,7 +42340,7 @@ def V6_vroundwuh : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.uh = vround($Vu32.w,$Vv32.w):sat",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV60]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV60]> {
 let Inst{7-5} = 0b101;
 let Inst{13-13} = 0b0;
 let Inst{31-21} = 0b00011111011;
@@ -43017,7 +43018,7 @@ def V6_vsub_hf : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.qf16 = vsub($Vu32.hf,$Vv32.hf)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
 let Inst{7-5} = 0b110;
 let Inst{13-13} = 0b1;
 let Inst{31-21} = 0b00011111011;
@@ -43056,7 +43057,7 @@ def V6_vsub_hf_mix : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.qf16 = vsub($Vu32.hf,$Vv32.qf16)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV81,UseHVXQFloat]> {
+tc_V6_vmerge_qf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV81,UseHVXQFloat]> {
 let Inst{7-5} = 0b100;
 let Inst{13-13} = 0b1;
 let Inst{31-21} = 0b00011010000;
@@ -43069,7 +43070,7 @@ def V6_vsub_qf16 : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.qf16 = vsub($Vu32.qf16,$Vv32.qf16)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
 let Inst{7-5} = 0b101;
 let Inst{13-13} = 0b1;
 let Inst{31-21} = 0b00011111011;
@@ -43082,7 +43083,7 @@ def V6_vsub_qf16_mix : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.qf16 = vsub($Vu32.qf16,$Vv32.hf)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
 let Inst{7-5} = 0b111;
 let Inst{13-13} = 0b1;
 let Inst{31-21} = 0b00011111011;
@@ -43095,7 +43096,7 @@ def V6_vsub_qf32 : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.qf32 = vsub($Vu32.qf32,$Vv32.qf32)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
 let Inst{7-5} = 0b011;
 let Inst{13-13} = 0b1;
 let Inst{31-21} = 0b00011111101;
@@ -43108,7 +43109,7 @@ def V6_vsub_qf32_mix : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.qf32 = vsub($Vu32.qf32,$Vv32.sf)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
 let Inst{7-5} = 0b101;
 let Inst{13-13} = 0b1;
 let Inst{31-21} = 0b00011111101;
@@ -43121,7 +43122,7 @@ def V6_vsub_sf : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.qf32 = vsub($Vu32.sf,$Vv32.sf)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
+tc_V6_vadd_hf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV68,UseHVXQFloat]> {
 let Inst{7-5} = 0b100;
 let Inst{13-13} = 0b1;
 let Inst{31-21} = 0b00011111101;
@@ -43160,7 +43161,7 @@ def V6_vsub_sf_mix : HInst<
 (outs HvxVR:$Vd32),
 (ins HvxVR:$Vu32, HvxVR:$Vv32),
 "$Vd32.qf32 = vsub($Vu32.sf,$Vv32.qf32)",
-tc_V6_vasrvuhubrndsat, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV81,UseHVXQFloat]> {
+tc_V6_vmerge_qf, TypeCVI_VS>, Enc_45364e, Requires<[UseHVXV81,UseHVXQFloat]> {
 let Inst{7-5} = 0b000;
 let Inst{13-13} = 0b1;
 let Inst{31-21} = 0b00011010000;

@@ -40,15 +40,19 @@ convertToDenseElementsAttr(cir::ConstArrayAttr attr,
                            const llvm::SmallVectorImpl<int64_t> &dims,
                            mlir::Type convertedElementType);
 
-std::optional<mlir::Attribute> lowerConstArrayAttr(
-    cir::ConstArrayAttr constArr, mlir::SymbolTableCollection &symbolTables,
-    const mlir::TypeConverter *converter,
-    const CIRPreConversionTypeMap &preConversionTypes, mlir::ModuleOp moduleOp);
+std::optional<mlir::Attribute>
+lowerConstArrayAttr(cir::ConstArrayAttr constArr,
+                    mlir::SymbolTableCollection &symbolTables,
+                    const mlir::TypeConverter *converter,
+                    const CIRPreConversionTypeMap &preConversionTypes,
+                    mlir::ModuleOp moduleOp, mlir::Operation *symbolScope);
 
-std::optional<mlir::Attribute> lowerConstRecordAttr(
-    cir::ConstRecordAttr constRecord, mlir::SymbolTableCollection &symbolTables,
-    const mlir::TypeConverter *converter,
-    const CIRPreConversionTypeMap &preConversionTypes, mlir::ModuleOp moduleOp);
+std::optional<mlir::Attribute>
+lowerConstRecordAttr(cir::ConstRecordAttr constRecord,
+                     mlir::SymbolTableCollection &symbolTables,
+                     const mlir::TypeConverter *converter,
+                     const CIRPreConversionTypeMap &preConversionTypes,
+                     mlir::ModuleOp moduleOp, mlir::Operation *symbolScope);
 
 /// Return \p attr with the trailing zeros of any array that
 /// adjustGlobalTypeForInit would split off written out as explicit zero
@@ -105,6 +109,13 @@ mlir::Type convertTypeForMemory(const mlir::TypeConverter &converter,
 mlir::Type convertTypeForLoadStore(const mlir::TypeConverter &converter,
                                    mlir::DataLayout const &dataLayout,
                                    mlir::Type type);
+
+/// Lower a scalar CIR constant (#cir.int, #cir.fp or #cir.bool) to a builtin
+/// attribute of type \p llvmType. Callers pass the value type (i1 for a bool)
+/// or the memory type (i8 for a bool); a split-storage _BitInt has no scalar
+/// memory form and goes through getBitIntStorageAttr instead. Returns null for
+/// any other attribute.
+mlir::TypedAttr lowerScalarConstAttr(mlir::Attribute attr, mlir::Type llvmType);
 
 // Convert a bit-int value to its llvm value, which can be either an array, or
 // just a large-power-of-2 integer.

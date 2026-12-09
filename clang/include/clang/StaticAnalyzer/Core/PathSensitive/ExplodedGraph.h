@@ -364,10 +364,7 @@ public:
   }
 
   /// addEndOfPath - Add an untyped node to the set of EOP nodes.
-  ExplodedNode *addEndOfPath(ExplodedNode *V) {
-    EndNodes.push_back(V);
-    return V;
-  }
+  ExplodedNode *addEndOfPath(ExplodedNode *V);
 
   unsigned num_eops() const { return EndNodes.size(); }
 
@@ -513,13 +510,9 @@ namespace llvm {
       return N->succ_end();
     }
 
-    static nodes_iterator nodes_begin(const GraphTy G) {
-      return df_begin(G);
-    }
+    static nodes_iterator nodes_begin(const GraphTy G);
 
-    static nodes_iterator nodes_end(const GraphTy G) {
-      return df_end(G);
-    }
+    static nodes_iterator nodes_end(const GraphTy G);
   };
 } // namespace llvm
 

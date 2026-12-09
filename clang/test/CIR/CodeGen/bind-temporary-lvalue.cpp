@@ -31,7 +31,7 @@ int f() { return getS().x; }
 // LLVM:      define {{.*}}@_Z1fv()
 // LLVM:        %[[TMP:.*]] = alloca %struct.S
 // LLVM:        call void @_Z4getSv(ptr dead_on_unwind writable sret(%struct.S) align 4 %[[TMP]])
-// LLVM:        %[[X:.*]] = getelementptr inbounds {{.*}} %struct.S, ptr %[[TMP]], i32 0, i32 0
+// LLVM:        %[[X:.*]] = getelementptr inbounds {{.*}} i8, ptr %[[TMP]], i64 0
 // LLVM:        %[[VAL:.*]] = load i32, ptr %[[X]]
 // LLVM:        call void @_ZN1SD1Ev(ptr {{.*}} %[[TMP]])
 // LLVM:        ret i32

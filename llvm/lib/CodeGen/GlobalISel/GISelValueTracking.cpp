@@ -488,6 +488,22 @@ void GISelValueTracking::computeKnownBits(Register R, KnownBits &Known,
     Known = KnownBits::mul(Known, Known2);
     break;
   }
+  case TargetOpcode::G_UMULL: {
+    computeKnownBitsImpl(MI.getOperand(2).getReg(), Known, DemandedElts,
+                         Depth + 1);
+    computeKnownBitsImpl(MI.getOperand(1).getReg(), Known2, DemandedElts,
+                         Depth + 1);
+    Known = KnownBits::mul(Known.zext(BitWidth), Known2.zext(BitWidth));
+    break;
+  }
+  case TargetOpcode::G_SMULL: {
+    computeKnownBitsImpl(MI.getOperand(2).getReg(), Known, DemandedElts,
+                         Depth + 1);
+    computeKnownBitsImpl(MI.getOperand(1).getReg(), Known2, DemandedElts,
+                         Depth + 1);
+    Known = KnownBits::mul(Known.sext(BitWidth), Known2.sext(BitWidth));
+    break;
+  }
   case TargetOpcode::G_UMULH: {
     computeKnownBitsImpl(MI.getOperand(2).getReg(), Known, DemandedElts,
                          Depth + 1);
@@ -691,8 +707,7 @@ void GISelValueTracking::computeKnownBits(Register R, KnownBits &Known,
   case TargetOpcode::G_ICMP: {
     if (DstTy.isVector())
       break;
-    if (TL.getBooleanContents(DstTy.isVector(),
-                              Opcode == TargetOpcode::G_FCMP) ==
+    if (TL.getBooleanContents(DstTy.isVector()) ==
             TargetLowering::ZeroOrOneBooleanContent &&
         BitWidth > 1)
       Known.Zero.setBitsFrom(1);
@@ -847,9 +862,10 @@ void GISelValueTracking::computeKnownBits(Register R, KnownBits &Known,
     break;
   }
   case TargetOpcode::G_ASSERT_ALIGN: {
-    int64_t LogOfAlign = Log2_64(MI.getOperand(2).getImm());
+    Register SrcReg = MI.getOperand(1).getReg();
+    computeKnownBitsImpl(SrcReg, Known, DemandedElts, Depth + 1);
 
-    // TODO: Should use maximum with source
+    int64_t LogOfAlign = Log2_64(MI.getOperand(2).getImm());
     // If a node is guaranteed to be aligned, set low zero bits accordingly as
     // well as clearing one bits.
     Known.Zero.setLowBits(LogOfAlign);
@@ -958,7 +974,7 @@ void GISelValueTracking::computeKnownBits(Register R, KnownBits &Known,
     if (MI.getOperand(1).getReg() == R) {
       // If we know the result of a compare has the top bits zero, use this
       // info.
-      if (TL.getBooleanContents(DstTy.isVector(), false) ==
+      if (TL.getBooleanContents(DstTy.isVector()) ==
               TargetLowering::ZeroOrOneBooleanContent &&
           BitWidth > 1)
         Known.Zero.setBitsFrom(1);
@@ -994,7 +1010,7 @@ void GISelValueTracking::computeKnownBits(Register R, KnownBits &Known,
     if (MI.getOperand(1).getReg() == R) {
       // If we know the result of a compare has the top bits zero, use this
       // info.
-      if (TL.getBooleanContents(DstTy.isVector(), false) ==
+      if (TL.getBooleanContents(DstTy.isVector()) ==
               TargetLowering::ZeroOrOneBooleanContent &&
           BitWidth > 1)
         Known.Zero.setBitsFrom(1);
@@ -1750,12 +1766,17 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     Register Val = MI.getOperand(1).getReg();
     // reduce min/max will choose an element from one of the vector elements,
     // so we can infer and class information that is common to all elements.
-
-    Known =
+    KnownFPClass KnownSrc =
         computeKnownFPClass(Val, MI.getFlags(), InterestedClasses, Depth + 1);
-    // Can only propagate sign if output is never NaN.
-    if (!Known.isKnownNeverNaN())
-      Known.setSignBit(std::nullopt);
+
+    DenormalMode Mode =
+        MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
+
+    // NSZ is not applicable here.
+    KnownSrc = KnownFPClass::applyInputDenormalMode(KnownSrc, Mode);
+    Known = KnownSrc | fcNan;
+    Known.propagateNonNaN(KnownSrc);
+    Known = KnownFPClass::applyOutputDenormalMode(Known, Mode);
     break;
   }
   case TargetOpcode::G_FFLOOR:
@@ -2810,10 +2831,8 @@ unsigned GISelValueTracking::computeNumSignBits(Register R,
   case TargetOpcode::G_SMULO:
   case TargetOpcode::G_UMULO: {
     // If compares returns 0/-1, all bits are sign bits.
-    // We know that we have an integer-based boolean since these operations
-    // are only available for integer.
     if (MI.getOperand(1).getReg() == R) {
-      if (TL.getBooleanContents(DstTy.isVector(), false) ==
+      if (TL.getBooleanContents(DstTy.isVector()) ==
           TargetLowering::ZeroOrNegativeOneBooleanContent)
         return TyBits;
     }
@@ -2914,10 +2933,9 @@ unsigned GISelValueTracking::computeNumSignBits(Register R,
   }
   case TargetOpcode::G_FCMP:
   case TargetOpcode::G_ICMP: {
-    bool IsFP = Opcode == TargetOpcode::G_FCMP;
     if (TyBits == 1)
       break;
-    auto BC = TL.getBooleanContents(DstTy.isVector(), IsFP);
+    auto BC = TL.getBooleanContents(DstTy.isVector());
     if (BC == TargetLoweringBase::ZeroOrNegativeOneBooleanContent)
       return TyBits; // All bits are sign bits.
     if (BC == TargetLowering::ZeroOrOneBooleanContent)

@@ -180,10 +180,10 @@ int4 vec_init_scalar_swizzles(int4 a, int c) {
 }
 
 // CIR-LABEL: cir.func {{.*}} @vec_init_scalar_swizzles
-// CIR: %[[X:.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !s64i] : !cir.vector<4 x !s32i>
-// CIR: %[[Y:.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !s64i] : !cir.vector<4 x !s32i>
+// CIR: %[[X:.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !u32i] : !cir.vector<4 x !s32i>
+// CIR: %[[Y:.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !u32i] : !cir.vector<4 x !s32i>
 // CIR: %[[C:.*]] = cir.load {{.*}} : !cir.ptr<!s32i>, !s32i
-// CIR: %[[W:.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !s64i] : !cir.vector<4 x !s32i>
+// CIR: %[[W:.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !u32i] : !cir.vector<4 x !s32i>
 // CIR: cir.vec.create(%[[X]], %[[Y]], %[[C]], %[[W]] : !s32i, !s32i, !s32i, !s32i) : !cir.vector<4 x !s32i>
 
 // LLVM-LABEL: @vec_init_scalar_swizzles
@@ -251,7 +251,7 @@ int vec_volatile_swizzle_scalar(volatile int4 *p) {
 
 // CIR-LABEL: cir.func {{.*}} @vec_volatile_swizzle_scalar
 // CIR: %[[V:.*]] = cir.load volatile {{.*}} : !cir.ptr<!cir.vector<4 x !s32i>>, !cir.vector<4 x !s32i>
-// CIR: cir.vec.extract %[[V]][%{{.*}} : !s64i] : !cir.vector<4 x !s32i>
+// CIR: cir.vec.extract %[[V]][%{{.*}} : !u32i] : !cir.vector<4 x !s32i>
 
 // LLVM-LABEL: @vec_volatile_swizzle_scalar
 // LLVM: %[[V:.*]] = load volatile <4 x i32>, ptr %{{.*}}, align 16
@@ -285,3 +285,17 @@ void vec_volatile_swizzle_unused(volatile int4 *p) {
 // LLVM: load volatile <4 x i32>, ptr %{{.*}}, align 16
 // LLVM: load volatile <4 x i32>, ptr %{{.*}}, align 16
 // LLVM: ret void
+
+void vec_volatile_subscript_compound(volatile int4 *p, int i, int v) {
+  (*p)[i] += v;
+}
+
+// CIR-LABEL: cir.func {{.*}} @vec_volatile_subscript_compound
+// CIR: cir.load volatile {{.*}} : !cir.ptr<!cir.vector<4 x !s32i>>, !cir.vector<4 x !s32i>
+// CIR: cir.load volatile {{.*}} : !cir.ptr<!cir.vector<4 x !s32i>>, !cir.vector<4 x !s32i>
+// CIR: cir.store volatile {{.*}} : !cir.vector<4 x !s32i>, !cir.ptr<!cir.vector<4 x !s32i>>
+
+// LLVM-LABEL: @vec_volatile_subscript_compound
+// LLVM: load volatile <4 x i32>, ptr %{{.*}}, align 16
+// LLVM: load volatile <4 x i32>, ptr %{{.*}}, align 16
+// LLVM: store volatile <4 x i32> %{{.*}}, ptr %{{.*}}, align 16

@@ -226,6 +226,8 @@ let mayLoad = 1, isAsmParserOnly = 1 in {
 
 def : Pat<(i64 (load_gdop ADDRrr:$addr, tconstpool:$sym)),
           (GDOP_LDXrr ADDRrr:$addr, tconstpool:$sym)>;
+def : Pat<(i64 (load_gdop ADDRrr:$addr, tjumptable:$sym)),
+          (GDOP_LDXrr ADDRrr:$addr, tjumptable:$sym)>;
 def : Pat<(i64 (load_gdop ADDRrr:$addr, tblockaddress:$sym)),
           (GDOP_LDXrr ADDRrr:$addr, tblockaddress:$sym)>;
 
@@ -305,7 +307,7 @@ def MOVXCCrr : F4_1<0b101100, (outs IntRegs:$rd),
                       [(set i32:$rd,
                        (SPselectxcc i32:$rs2, i32:$f, imm:$cond))]>;
 def MOVXCCri : F4_2<0b101100, (outs IntRegs:$rd),
-                      (ins i32imm:$simm11, IntRegs:$f, CCOp:$cond),
+                      (ins simm11Op:$simm11, IntRegs:$f, CCOp:$cond),
                       "mov$cond %xcc, $simm11, $rd",
                       [(set i32:$rd,
                        (SPselectxcc simm11:$simm11, i32:$f, imm:$cond))]>;
@@ -364,7 +366,7 @@ let Predicates = [HasV9], Constraints = "$f = $rd" in {
                    [(set i32:$rd, (SPselectreg i32:$rs2, i32:$f, imm:$rcond, i64:$rs1))]>;
 
   def MOVRri : F4_4i<0b101111, (outs IntRegs:$rd),
-                   (ins I64Regs:$rs1, i32imm:$simm10, IntRegs:$f, RegCCOp:$rcond),
+                   (ins I64Regs:$rs1, simm10Op:$simm10, IntRegs:$f, RegCCOp:$rcond),
                    "movr$rcond $rs1, $simm10, $rd",
                    [(set i32:$rd, (SPselectreg simm10:$simm10, i32:$f, imm:$rcond, i64:$rs1))]>;
 }
@@ -486,12 +488,16 @@ def : Pat<(SPhi tglobaladdr:$in), (SETHIi tglobaladdr:$in)>;
 def : Pat<(SPlo tglobaladdr:$in), (ORri (i64 G0), tglobaladdr:$in)>;
 def : Pat<(SPhi tconstpool:$in), (SETHIi tconstpool:$in)>;
 def : Pat<(SPlo tconstpool:$in), (ORri (i64 G0), tconstpool:$in)>;
+def : Pat<(SPhi tjumptable:$in), (SETHIi tjumptable:$in)>;
+def : Pat<(SPlo tjumptable:$in), (ORri (i64 G0), tjumptable:$in)>;
 
 // GOTDATA_OP hix22/lox10 pairs.
 def : Pat<(xor (SPhi tglobaladdr:$in1), (SPlo tglobaladdr:$in2)),
           (XORri (SETHIi tglobaladdr:$in1), (tglobaladdr:$in2))>;
 def : Pat<(xor (SPhi tconstpool:$in1), (SPlo tconstpool:$in2)),
           (XORri (SETHIi tconstpool:$in1), (tconstpool:$in2))>;
+def : Pat<(xor (SPhi tjumptable:$in1), (SPlo tjumptable:$in2)),
+          (XORri (SETHIi tjumptable:$in1), (tjumptable:$in2))>;
 def : Pat<(xor (SPhi tblockaddress:$in1), (SPlo tblockaddress:$in2)),
           (XORri (SETHIi tblockaddress:$in1), (tblockaddress:$in2))>;
 
@@ -510,6 +516,7 @@ def : Pat<(SPlo tblockaddress:$in), (ORri (i64 G0), tblockaddress:$in)>;
 // Add reg, lo.  This is used when taking the addr of a global/constpool entry.
 def : Pat<(add iPTR:$r, (SPlo tglobaladdr:$in)), (ADDri $r, tglobaladdr:$in)>;
 def : Pat<(add iPTR:$r, (SPlo tconstpool:$in)),  (ADDri $r, tconstpool:$in)>;
+def : Pat<(add iPTR:$r, (SPlo tjumptable:$in)),  (ADDri $r, tjumptable:$in)>;
 def : Pat<(add iPTR:$r, (SPlo tblockaddress:$in)),
                         (ADDri $r, tblockaddress:$in)>;
 }
