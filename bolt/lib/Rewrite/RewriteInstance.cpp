@@ -6722,6 +6722,9 @@ Error RewriteInstance::readELFDynamic(ELFObjectFile<ELFT> *File) {
     }
   }
 
+  // A static PIE has DF_1_PIE with neither PT_INTERP (unlike -nostdlib -pie
+  // binaries) nor DT_NEEDED (unlike dynamic PIEs linked with
+  // --no-dynamic-linker or a relative interpreter stub).
   if (IsPIE && !BC->HasInterpHeader && !HasNeeded) {
     BC->outs() << "BOLT-INFO: static pie executable detected\n";
     BC->IsStaticExecutable = true;
