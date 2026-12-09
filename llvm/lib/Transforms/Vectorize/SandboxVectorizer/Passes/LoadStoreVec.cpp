@@ -91,9 +91,7 @@ bool LoadStoreVec::canUnpack(FixedVectorType *FromTy, TypeRangeT ToTypes) {
 static void lazyRAUWIf(Value *V, function_ref<bool(const Use &)> ShouldReplace,
                        function_ref<Value *()> NewValBuilder) {
   Value *NewVal = nullptr;
-  for (auto It = V->use_begin(), E = V->use_end(); It != E;) {
-    Use U = *It;
-    ++It; // Advance first: U.set() unlinks U from V's use list.
+  for (Use U : make_early_inc_range(V->uses())) {
     if (!ShouldReplace(U))
       continue;
     if (NewVal == nullptr)
