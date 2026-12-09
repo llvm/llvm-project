@@ -412,6 +412,10 @@ Makes programs 10x faster by doing Special New Thing.
   and signed high-half multiply instructions (`UHMUL` and `SHMUL`). Use
   `-bpf-hmul=false` to disable their generation.
 
+* The BPF assembler now reports fixups that it cannot represent and data
+  values that do not fit their field, instead of silently encoding a wrong
+  value or crashing.
+
 * Added `-mattr=+func-table`: a pointer to a function is an index into
   a read-only table of functions, and an indirect call is `callx` through
   the table. It is for programs that keep pointers to functions in arena.
