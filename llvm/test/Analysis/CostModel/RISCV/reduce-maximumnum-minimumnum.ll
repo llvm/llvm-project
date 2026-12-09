@@ -2,486 +2,486 @@
 ; RUN: opt < %s -mtriple=riscv64 -mattr=+v,+zvl128b,+d,+zvfh,+zfbfmin,+zvfbfmin -passes="print<cost-model>" -cost-kind=throughput -disable-output 2>&1 | FileCheck %s
 ; RUN: opt < %s -mtriple=riscv64 -mattr=+v,+zvl128b,+d,+zvfh,+zfbfmin,+zvfbfmin -passes="print<cost-model>" -cost-kind=code-size -disable-output 2>&1 | FileCheck %s --check-prefix=SIZE
 
-define half @reduce_fminimumnum_fixed_f16(half %arg) {
+define half @reduce_fminimumnum_fixed_f16(half %arg, <1 x half> %arg1, <2 x half> %arg2, <4 x half> %arg4, <8 x half> %arg8, <16 x half> %arg16, <32 x half> %arg32, <64 x half> %arg64, <128 x half> %arg128) {
 ; CHECK-LABEL: 'reduce_fminimumnum_fixed_f16'
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call half @llvm.vector.reduce.fminimumnum.v1f16(<1 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V2 = call half @llvm.vector.reduce.fminimumnum.v2f16(<2 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %V4 = call half @llvm.vector.reduce.fminimumnum.v4f16(<4 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %V8 = call half @llvm.vector.reduce.fminimumnum.v8f16(<8 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %V16 = call half @llvm.vector.reduce.fminimumnum.v16f16(<16 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %V32 = call half @llvm.vector.reduce.fminimumnum.v32f16(<32 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 8 for instruction: %V64 = call half @llvm.vector.reduce.fminimumnum.v64f16(<64 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 16 for instruction: %V128 = call half @llvm.vector.reduce.fminimumnum.v128f16(<128 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret half undef
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call half @llvm.vector.reduce.fminimumnum.v1f16(<1 x half> %arg1)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V2 = call half @llvm.vector.reduce.fminimumnum.v2f16(<2 x half> %arg2)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %V4 = call half @llvm.vector.reduce.fminimumnum.v4f16(<4 x half> %arg4)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %V8 = call half @llvm.vector.reduce.fminimumnum.v8f16(<8 x half> %arg8)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %V16 = call half @llvm.vector.reduce.fminimumnum.v16f16(<16 x half> %arg16)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %V32 = call half @llvm.vector.reduce.fminimumnum.v32f16(<32 x half> %arg32)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 8 for instruction: %V64 = call half @llvm.vector.reduce.fminimumnum.v64f16(<64 x half> %arg64)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 16 for instruction: %V128 = call half @llvm.vector.reduce.fminimumnum.v128f16(<128 x half> %arg128)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret half %arg
 ;
 ; SIZE-LABEL: 'reduce_fminimumnum_fixed_f16'
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call half @llvm.vector.reduce.fminimumnum.v1f16(<1 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V2 = call half @llvm.vector.reduce.fminimumnum.v2f16(<2 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V4 = call half @llvm.vector.reduce.fminimumnum.v4f16(<4 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V8 = call half @llvm.vector.reduce.fminimumnum.v8f16(<8 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V16 = call half @llvm.vector.reduce.fminimumnum.v16f16(<16 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V32 = call half @llvm.vector.reduce.fminimumnum.v32f16(<32 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V64 = call half @llvm.vector.reduce.fminimumnum.v64f16(<64 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V128 = call half @llvm.vector.reduce.fminimumnum.v128f16(<128 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret half undef
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call half @llvm.vector.reduce.fminimumnum.v1f16(<1 x half> %arg1)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V2 = call half @llvm.vector.reduce.fminimumnum.v2f16(<2 x half> %arg2)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V4 = call half @llvm.vector.reduce.fminimumnum.v4f16(<4 x half> %arg4)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V8 = call half @llvm.vector.reduce.fminimumnum.v8f16(<8 x half> %arg8)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V16 = call half @llvm.vector.reduce.fminimumnum.v16f16(<16 x half> %arg16)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V32 = call half @llvm.vector.reduce.fminimumnum.v32f16(<32 x half> %arg32)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V64 = call half @llvm.vector.reduce.fminimumnum.v64f16(<64 x half> %arg64)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V128 = call half @llvm.vector.reduce.fminimumnum.v128f16(<128 x half> %arg128)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret half %arg
 ;
-  %V1   = call half @llvm.vector.reduce.fminimumnum.v1f16(<1 x half> undef)
-  %V2   = call half @llvm.vector.reduce.fminimumnum.v2f16(<2 x half> undef)
-  %V4   = call half @llvm.vector.reduce.fminimumnum.v4f16(<4 x half> undef)
-  %V8   = call half @llvm.vector.reduce.fminimumnum.v8f16(<8 x half> undef)
-  %V16  = call half @llvm.vector.reduce.fminimumnum.v16f16(<16 x half> undef)
-  %V32  = call half @llvm.vector.reduce.fminimumnum.v32f16(<32 x half> undef)
-  %V64  = call half @llvm.vector.reduce.fminimumnum.v64f16(<64 x half> undef)
-  %V128 = call half @llvm.vector.reduce.fminimumnum.v128f16(<128 x half> undef)
-  ret half undef
+  %V1   = call half @llvm.vector.reduce.fminimumnum.v1f16(<1 x half> %arg1)
+  %V2   = call half @llvm.vector.reduce.fminimumnum.v2f16(<2 x half> %arg2)
+  %V4   = call half @llvm.vector.reduce.fminimumnum.v4f16(<4 x half> %arg4)
+  %V8   = call half @llvm.vector.reduce.fminimumnum.v8f16(<8 x half> %arg8)
+  %V16  = call half @llvm.vector.reduce.fminimumnum.v16f16(<16 x half> %arg16)
+  %V32  = call half @llvm.vector.reduce.fminimumnum.v32f16(<32 x half> %arg32)
+  %V64  = call half @llvm.vector.reduce.fminimumnum.v64f16(<64 x half> %arg64)
+  %V128 = call half @llvm.vector.reduce.fminimumnum.v128f16(<128 x half> %arg128)
+  ret half %arg
 }
 
-define half @reduce_fmaximumnum_fixed_f16(half %arg) {
+define half @reduce_fmaximumnum_fixed_f16(half %arg, <1 x half> %arg1, <2 x half> %arg2, <4 x half> %arg4, <8 x half> %arg8, <16 x half> %arg16, <32 x half> %arg32, <64 x half> %arg64, <128 x half> %arg128) {
 ; CHECK-LABEL: 'reduce_fmaximumnum_fixed_f16'
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call half @llvm.vector.reduce.fmaximumnum.v1f16(<1 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V2 = call half @llvm.vector.reduce.fmaximumnum.v2f16(<2 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %V4 = call half @llvm.vector.reduce.fmaximumnum.v4f16(<4 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %V8 = call half @llvm.vector.reduce.fmaximumnum.v8f16(<8 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %V16 = call half @llvm.vector.reduce.fmaximumnum.v16f16(<16 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %V32 = call half @llvm.vector.reduce.fmaximumnum.v32f16(<32 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 8 for instruction: %V64 = call half @llvm.vector.reduce.fmaximumnum.v64f16(<64 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 16 for instruction: %V128 = call half @llvm.vector.reduce.fmaximumnum.v128f16(<128 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret half undef
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call half @llvm.vector.reduce.fmaximumnum.v1f16(<1 x half> %arg1)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V2 = call half @llvm.vector.reduce.fmaximumnum.v2f16(<2 x half> %arg2)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %V4 = call half @llvm.vector.reduce.fmaximumnum.v4f16(<4 x half> %arg4)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %V8 = call half @llvm.vector.reduce.fmaximumnum.v8f16(<8 x half> %arg8)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %V16 = call half @llvm.vector.reduce.fmaximumnum.v16f16(<16 x half> %arg16)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %V32 = call half @llvm.vector.reduce.fmaximumnum.v32f16(<32 x half> %arg32)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 8 for instruction: %V64 = call half @llvm.vector.reduce.fmaximumnum.v64f16(<64 x half> %arg64)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 16 for instruction: %V128 = call half @llvm.vector.reduce.fmaximumnum.v128f16(<128 x half> %arg128)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret half %arg
 ;
 ; SIZE-LABEL: 'reduce_fmaximumnum_fixed_f16'
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call half @llvm.vector.reduce.fmaximumnum.v1f16(<1 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V2 = call half @llvm.vector.reduce.fmaximumnum.v2f16(<2 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V4 = call half @llvm.vector.reduce.fmaximumnum.v4f16(<4 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V8 = call half @llvm.vector.reduce.fmaximumnum.v8f16(<8 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V16 = call half @llvm.vector.reduce.fmaximumnum.v16f16(<16 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V32 = call half @llvm.vector.reduce.fmaximumnum.v32f16(<32 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V64 = call half @llvm.vector.reduce.fmaximumnum.v64f16(<64 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V128 = call half @llvm.vector.reduce.fmaximumnum.v128f16(<128 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret half undef
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call half @llvm.vector.reduce.fmaximumnum.v1f16(<1 x half> %arg1)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V2 = call half @llvm.vector.reduce.fmaximumnum.v2f16(<2 x half> %arg2)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V4 = call half @llvm.vector.reduce.fmaximumnum.v4f16(<4 x half> %arg4)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V8 = call half @llvm.vector.reduce.fmaximumnum.v8f16(<8 x half> %arg8)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V16 = call half @llvm.vector.reduce.fmaximumnum.v16f16(<16 x half> %arg16)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V32 = call half @llvm.vector.reduce.fmaximumnum.v32f16(<32 x half> %arg32)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V64 = call half @llvm.vector.reduce.fmaximumnum.v64f16(<64 x half> %arg64)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V128 = call half @llvm.vector.reduce.fmaximumnum.v128f16(<128 x half> %arg128)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret half %arg
 ;
-  %V1   = call half @llvm.vector.reduce.fmaximumnum.v1f16(<1 x half> undef)
-  %V2   = call half @llvm.vector.reduce.fmaximumnum.v2f16(<2 x half> undef)
-  %V4   = call half @llvm.vector.reduce.fmaximumnum.v4f16(<4 x half> undef)
-  %V8   = call half @llvm.vector.reduce.fmaximumnum.v8f16(<8 x half> undef)
-  %V16  = call half @llvm.vector.reduce.fmaximumnum.v16f16(<16 x half> undef)
-  %V32  = call half @llvm.vector.reduce.fmaximumnum.v32f16(<32 x half> undef)
-  %V64  = call half @llvm.vector.reduce.fmaximumnum.v64f16(<64 x half> undef)
-  %V128 = call half @llvm.vector.reduce.fmaximumnum.v128f16(<128 x half> undef)
-  ret half undef
+  %V1   = call half @llvm.vector.reduce.fmaximumnum.v1f16(<1 x half> %arg1)
+  %V2   = call half @llvm.vector.reduce.fmaximumnum.v2f16(<2 x half> %arg2)
+  %V4   = call half @llvm.vector.reduce.fmaximumnum.v4f16(<4 x half> %arg4)
+  %V8   = call half @llvm.vector.reduce.fmaximumnum.v8f16(<8 x half> %arg8)
+  %V16  = call half @llvm.vector.reduce.fmaximumnum.v16f16(<16 x half> %arg16)
+  %V32  = call half @llvm.vector.reduce.fmaximumnum.v32f16(<32 x half> %arg32)
+  %V64  = call half @llvm.vector.reduce.fmaximumnum.v64f16(<64 x half> %arg64)
+  %V128 = call half @llvm.vector.reduce.fmaximumnum.v128f16(<128 x half> %arg128)
+  ret half %arg
 }
 
-define half @reduce_fminimumnum_scalable_f16(half %arg) {
+define half @reduce_fminimumnum_scalable_f16(half %arg, <vscale x 1 x half> %arg1, <vscale x 2 x half> %arg2, <vscale x 4 x half> %arg4, <vscale x 8 x half> %arg8, <vscale x 16 x half> %arg16, <vscale x 32 x half> %arg32, <vscale x 64 x half> %arg64) {
 ; CHECK-LABEL: 'reduce_fminimumnum_scalable_f16'
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV1 = call half @llvm.vector.reduce.fminimumnum.nxv1f16(<vscale x 1 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %NXV2 = call half @llvm.vector.reduce.fminimumnum.nxv2f16(<vscale x 2 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %NXV4 = call half @llvm.vector.reduce.fminimumnum.nxv4f16(<vscale x 4 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %NXV8 = call half @llvm.vector.reduce.fminimumnum.nxv8f16(<vscale x 8 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %NXV16 = call half @llvm.vector.reduce.fminimumnum.nxv16f16(<vscale x 16 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 8 for instruction: %NXV32 = call half @llvm.vector.reduce.fminimumnum.nxv32f16(<vscale x 32 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 16 for instruction: %NXV64 = call half @llvm.vector.reduce.fminimumnum.nxv64f16(<vscale x 64 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret half undef
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV1 = call half @llvm.vector.reduce.fminimumnum.nxv1f16(<vscale x 1 x half> %arg1)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %NXV2 = call half @llvm.vector.reduce.fminimumnum.nxv2f16(<vscale x 2 x half> %arg2)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %NXV4 = call half @llvm.vector.reduce.fminimumnum.nxv4f16(<vscale x 4 x half> %arg4)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %NXV8 = call half @llvm.vector.reduce.fminimumnum.nxv8f16(<vscale x 8 x half> %arg8)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %NXV16 = call half @llvm.vector.reduce.fminimumnum.nxv16f16(<vscale x 16 x half> %arg16)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 8 for instruction: %NXV32 = call half @llvm.vector.reduce.fminimumnum.nxv32f16(<vscale x 32 x half> %arg32)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 16 for instruction: %NXV64 = call half @llvm.vector.reduce.fminimumnum.nxv64f16(<vscale x 64 x half> %arg64)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret half %arg
 ;
 ; SIZE-LABEL: 'reduce_fminimumnum_scalable_f16'
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV1 = call half @llvm.vector.reduce.fminimumnum.nxv1f16(<vscale x 1 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV2 = call half @llvm.vector.reduce.fminimumnum.nxv2f16(<vscale x 2 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV4 = call half @llvm.vector.reduce.fminimumnum.nxv4f16(<vscale x 4 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV8 = call half @llvm.vector.reduce.fminimumnum.nxv8f16(<vscale x 8 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV16 = call half @llvm.vector.reduce.fminimumnum.nxv16f16(<vscale x 16 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV32 = call half @llvm.vector.reduce.fminimumnum.nxv32f16(<vscale x 32 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV64 = call half @llvm.vector.reduce.fminimumnum.nxv64f16(<vscale x 64 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret half undef
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV1 = call half @llvm.vector.reduce.fminimumnum.nxv1f16(<vscale x 1 x half> %arg1)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV2 = call half @llvm.vector.reduce.fminimumnum.nxv2f16(<vscale x 2 x half> %arg2)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV4 = call half @llvm.vector.reduce.fminimumnum.nxv4f16(<vscale x 4 x half> %arg4)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV8 = call half @llvm.vector.reduce.fminimumnum.nxv8f16(<vscale x 8 x half> %arg8)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV16 = call half @llvm.vector.reduce.fminimumnum.nxv16f16(<vscale x 16 x half> %arg16)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV32 = call half @llvm.vector.reduce.fminimumnum.nxv32f16(<vscale x 32 x half> %arg32)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV64 = call half @llvm.vector.reduce.fminimumnum.nxv64f16(<vscale x 64 x half> %arg64)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret half %arg
 ;
-  %NXV1  = call half @llvm.vector.reduce.fminimumnum.nxv1f16(<vscale x 1 x half> undef)
-  %NXV2  = call half @llvm.vector.reduce.fminimumnum.nxv2f16(<vscale x 2 x half> undef)
-  %NXV4  = call half @llvm.vector.reduce.fminimumnum.nxv4f16(<vscale x 4 x half> undef)
-  %NXV8  = call half @llvm.vector.reduce.fminimumnum.nxv8f16(<vscale x 8 x half> undef)
-  %NXV16 = call half @llvm.vector.reduce.fminimumnum.nxv16f16(<vscale x 16 x half> undef)
-  %NXV32 = call half @llvm.vector.reduce.fminimumnum.nxv32f16(<vscale x 32 x half> undef)
-  %NXV64 = call half @llvm.vector.reduce.fminimumnum.nxv64f16(<vscale x 64 x half> undef)
-  ret half undef
+  %NXV1  = call half @llvm.vector.reduce.fminimumnum.nxv1f16(<vscale x 1 x half> %arg1)
+  %NXV2  = call half @llvm.vector.reduce.fminimumnum.nxv2f16(<vscale x 2 x half> %arg2)
+  %NXV4  = call half @llvm.vector.reduce.fminimumnum.nxv4f16(<vscale x 4 x half> %arg4)
+  %NXV8  = call half @llvm.vector.reduce.fminimumnum.nxv8f16(<vscale x 8 x half> %arg8)
+  %NXV16 = call half @llvm.vector.reduce.fminimumnum.nxv16f16(<vscale x 16 x half> %arg16)
+  %NXV32 = call half @llvm.vector.reduce.fminimumnum.nxv32f16(<vscale x 32 x half> %arg32)
+  %NXV64 = call half @llvm.vector.reduce.fminimumnum.nxv64f16(<vscale x 64 x half> %arg64)
+  ret half %arg
 }
 
-define half @reduce_fmaximumnum_scalable_f16(half %arg) {
+define half @reduce_fmaximumnum_scalable_f16(half %arg, <vscale x 1 x half> %arg1, <vscale x 2 x half> %arg2, <vscale x 4 x half> %arg4, <vscale x 8 x half> %arg8, <vscale x 16 x half> %arg16, <vscale x 32 x half> %arg32, <vscale x 64 x half> %arg64) {
 ; CHECK-LABEL: 'reduce_fmaximumnum_scalable_f16'
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV1 = call half @llvm.vector.reduce.fmaximumnum.nxv1f16(<vscale x 1 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %NXV2 = call half @llvm.vector.reduce.fmaximumnum.nxv2f16(<vscale x 2 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %NXV4 = call half @llvm.vector.reduce.fmaximumnum.nxv4f16(<vscale x 4 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %NXV8 = call half @llvm.vector.reduce.fmaximumnum.nxv8f16(<vscale x 8 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %NXV16 = call half @llvm.vector.reduce.fmaximumnum.nxv16f16(<vscale x 16 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 8 for instruction: %NXV32 = call half @llvm.vector.reduce.fmaximumnum.nxv32f16(<vscale x 32 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 16 for instruction: %NXV64 = call half @llvm.vector.reduce.fmaximumnum.nxv64f16(<vscale x 64 x half> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret half undef
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV1 = call half @llvm.vector.reduce.fmaximumnum.nxv1f16(<vscale x 1 x half> %arg1)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %NXV2 = call half @llvm.vector.reduce.fmaximumnum.nxv2f16(<vscale x 2 x half> %arg2)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %NXV4 = call half @llvm.vector.reduce.fmaximumnum.nxv4f16(<vscale x 4 x half> %arg4)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %NXV8 = call half @llvm.vector.reduce.fmaximumnum.nxv8f16(<vscale x 8 x half> %arg8)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %NXV16 = call half @llvm.vector.reduce.fmaximumnum.nxv16f16(<vscale x 16 x half> %arg16)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 8 for instruction: %NXV32 = call half @llvm.vector.reduce.fmaximumnum.nxv32f16(<vscale x 32 x half> %arg32)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 16 for instruction: %NXV64 = call half @llvm.vector.reduce.fmaximumnum.nxv64f16(<vscale x 64 x half> %arg64)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret half %arg
 ;
 ; SIZE-LABEL: 'reduce_fmaximumnum_scalable_f16'
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV1 = call half @llvm.vector.reduce.fmaximumnum.nxv1f16(<vscale x 1 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV2 = call half @llvm.vector.reduce.fmaximumnum.nxv2f16(<vscale x 2 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV4 = call half @llvm.vector.reduce.fmaximumnum.nxv4f16(<vscale x 4 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV8 = call half @llvm.vector.reduce.fmaximumnum.nxv8f16(<vscale x 8 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV16 = call half @llvm.vector.reduce.fmaximumnum.nxv16f16(<vscale x 16 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV32 = call half @llvm.vector.reduce.fmaximumnum.nxv32f16(<vscale x 32 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV64 = call half @llvm.vector.reduce.fmaximumnum.nxv64f16(<vscale x 64 x half> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret half undef
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV1 = call half @llvm.vector.reduce.fmaximumnum.nxv1f16(<vscale x 1 x half> %arg1)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV2 = call half @llvm.vector.reduce.fmaximumnum.nxv2f16(<vscale x 2 x half> %arg2)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV4 = call half @llvm.vector.reduce.fmaximumnum.nxv4f16(<vscale x 4 x half> %arg4)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV8 = call half @llvm.vector.reduce.fmaximumnum.nxv8f16(<vscale x 8 x half> %arg8)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV16 = call half @llvm.vector.reduce.fmaximumnum.nxv16f16(<vscale x 16 x half> %arg16)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV32 = call half @llvm.vector.reduce.fmaximumnum.nxv32f16(<vscale x 32 x half> %arg32)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV64 = call half @llvm.vector.reduce.fmaximumnum.nxv64f16(<vscale x 64 x half> %arg64)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret half %arg
 ;
-  %NXV1  = call half @llvm.vector.reduce.fmaximumnum.nxv1f16(<vscale x 1 x half> undef)
-  %NXV2  = call half @llvm.vector.reduce.fmaximumnum.nxv2f16(<vscale x 2 x half> undef)
-  %NXV4  = call half @llvm.vector.reduce.fmaximumnum.nxv4f16(<vscale x 4 x half> undef)
-  %NXV8  = call half @llvm.vector.reduce.fmaximumnum.nxv8f16(<vscale x 8 x half> undef)
-  %NXV16 = call half @llvm.vector.reduce.fmaximumnum.nxv16f16(<vscale x 16 x half> undef)
-  %NXV32 = call half @llvm.vector.reduce.fmaximumnum.nxv32f16(<vscale x 32 x half> undef)
-  %NXV64 = call half @llvm.vector.reduce.fmaximumnum.nxv64f16(<vscale x 64 x half> undef)
-  ret half undef
+  %NXV1  = call half @llvm.vector.reduce.fmaximumnum.nxv1f16(<vscale x 1 x half> %arg1)
+  %NXV2  = call half @llvm.vector.reduce.fmaximumnum.nxv2f16(<vscale x 2 x half> %arg2)
+  %NXV4  = call half @llvm.vector.reduce.fmaximumnum.nxv4f16(<vscale x 4 x half> %arg4)
+  %NXV8  = call half @llvm.vector.reduce.fmaximumnum.nxv8f16(<vscale x 8 x half> %arg8)
+  %NXV16 = call half @llvm.vector.reduce.fmaximumnum.nxv16f16(<vscale x 16 x half> %arg16)
+  %NXV32 = call half @llvm.vector.reduce.fmaximumnum.nxv32f16(<vscale x 32 x half> %arg32)
+  %NXV64 = call half @llvm.vector.reduce.fmaximumnum.nxv64f16(<vscale x 64 x half> %arg64)
+  ret half %arg
 }
 
-define bfloat @reduce_fminimumnum_fixed_bf16(bfloat %arg) {
+define bfloat @reduce_fminimumnum_fixed_bf16(bfloat %arg, <1 x bfloat> %arg1, <2 x bfloat> %arg2, <4 x bfloat> %arg4, <8 x bfloat> %arg8, <16 x bfloat> %arg16, <32 x bfloat> %arg32, <64 x bfloat> %arg64, <128 x bfloat> %arg128) {
 ; CHECK-LABEL: 'reduce_fminimumnum_fixed_bf16'
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call bfloat @llvm.vector.reduce.fminimumnum.v1bf16(<1 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V2 = call bfloat @llvm.vector.reduce.fminimumnum.v2bf16(<2 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %V4 = call bfloat @llvm.vector.reduce.fminimumnum.v4bf16(<4 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %V8 = call bfloat @llvm.vector.reduce.fminimumnum.v8bf16(<8 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %V16 = call bfloat @llvm.vector.reduce.fminimumnum.v16bf16(<16 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %V32 = call bfloat @llvm.vector.reduce.fminimumnum.v32bf16(<32 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 8 for instruction: %V64 = call bfloat @llvm.vector.reduce.fminimumnum.v64bf16(<64 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 16 for instruction: %V128 = call bfloat @llvm.vector.reduce.fminimumnum.v128bf16(<128 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret bfloat undef
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call bfloat @llvm.vector.reduce.fminimumnum.v1bf16(<1 x bfloat> %arg1)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V2 = call bfloat @llvm.vector.reduce.fminimumnum.v2bf16(<2 x bfloat> %arg2)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %V4 = call bfloat @llvm.vector.reduce.fminimumnum.v4bf16(<4 x bfloat> %arg4)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %V8 = call bfloat @llvm.vector.reduce.fminimumnum.v8bf16(<8 x bfloat> %arg8)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %V16 = call bfloat @llvm.vector.reduce.fminimumnum.v16bf16(<16 x bfloat> %arg16)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %V32 = call bfloat @llvm.vector.reduce.fminimumnum.v32bf16(<32 x bfloat> %arg32)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 8 for instruction: %V64 = call bfloat @llvm.vector.reduce.fminimumnum.v64bf16(<64 x bfloat> %arg64)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 16 for instruction: %V128 = call bfloat @llvm.vector.reduce.fminimumnum.v128bf16(<128 x bfloat> %arg128)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret bfloat %arg
 ;
 ; SIZE-LABEL: 'reduce_fminimumnum_fixed_bf16'
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call bfloat @llvm.vector.reduce.fminimumnum.v1bf16(<1 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V2 = call bfloat @llvm.vector.reduce.fminimumnum.v2bf16(<2 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V4 = call bfloat @llvm.vector.reduce.fminimumnum.v4bf16(<4 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V8 = call bfloat @llvm.vector.reduce.fminimumnum.v8bf16(<8 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V16 = call bfloat @llvm.vector.reduce.fminimumnum.v16bf16(<16 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V32 = call bfloat @llvm.vector.reduce.fminimumnum.v32bf16(<32 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V64 = call bfloat @llvm.vector.reduce.fminimumnum.v64bf16(<64 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V128 = call bfloat @llvm.vector.reduce.fminimumnum.v128bf16(<128 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret bfloat undef
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call bfloat @llvm.vector.reduce.fminimumnum.v1bf16(<1 x bfloat> %arg1)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V2 = call bfloat @llvm.vector.reduce.fminimumnum.v2bf16(<2 x bfloat> %arg2)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V4 = call bfloat @llvm.vector.reduce.fminimumnum.v4bf16(<4 x bfloat> %arg4)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V8 = call bfloat @llvm.vector.reduce.fminimumnum.v8bf16(<8 x bfloat> %arg8)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V16 = call bfloat @llvm.vector.reduce.fminimumnum.v16bf16(<16 x bfloat> %arg16)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V32 = call bfloat @llvm.vector.reduce.fminimumnum.v32bf16(<32 x bfloat> %arg32)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V64 = call bfloat @llvm.vector.reduce.fminimumnum.v64bf16(<64 x bfloat> %arg64)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V128 = call bfloat @llvm.vector.reduce.fminimumnum.v128bf16(<128 x bfloat> %arg128)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret bfloat %arg
 ;
-  %V1   = call bfloat @llvm.vector.reduce.fminimumnum.v1bf16(<1 x bfloat> undef)
-  %V2   = call bfloat @llvm.vector.reduce.fminimumnum.v2bf16(<2 x bfloat> undef)
-  %V4   = call bfloat @llvm.vector.reduce.fminimumnum.v4bf16(<4 x bfloat> undef)
-  %V8   = call bfloat @llvm.vector.reduce.fminimumnum.v8bf16(<8 x bfloat> undef)
-  %V16  = call bfloat @llvm.vector.reduce.fminimumnum.v16bf16(<16 x bfloat> undef)
-  %V32  = call bfloat @llvm.vector.reduce.fminimumnum.v32bf16(<32 x bfloat> undef)
-  %V64  = call bfloat @llvm.vector.reduce.fminimumnum.v64bf16(<64 x bfloat> undef)
-  %V128 = call bfloat @llvm.vector.reduce.fminimumnum.v128bf16(<128 x bfloat> undef)
-  ret bfloat undef
+  %V1   = call bfloat @llvm.vector.reduce.fminimumnum.v1bf16(<1 x bfloat> %arg1)
+  %V2   = call bfloat @llvm.vector.reduce.fminimumnum.v2bf16(<2 x bfloat> %arg2)
+  %V4   = call bfloat @llvm.vector.reduce.fminimumnum.v4bf16(<4 x bfloat> %arg4)
+  %V8   = call bfloat @llvm.vector.reduce.fminimumnum.v8bf16(<8 x bfloat> %arg8)
+  %V16  = call bfloat @llvm.vector.reduce.fminimumnum.v16bf16(<16 x bfloat> %arg16)
+  %V32  = call bfloat @llvm.vector.reduce.fminimumnum.v32bf16(<32 x bfloat> %arg32)
+  %V64  = call bfloat @llvm.vector.reduce.fminimumnum.v64bf16(<64 x bfloat> %arg64)
+  %V128 = call bfloat @llvm.vector.reduce.fminimumnum.v128bf16(<128 x bfloat> %arg128)
+  ret bfloat %arg
 }
 
-define bfloat @reduce_fmaximumnum_fixed_bf16(bfloat %arg) {
+define bfloat @reduce_fmaximumnum_fixed_bf16(bfloat %arg, <1 x bfloat> %arg1, <2 x bfloat> %arg2, <4 x bfloat> %arg4, <8 x bfloat> %arg8, <16 x bfloat> %arg16, <32 x bfloat> %arg32, <64 x bfloat> %arg64, <128 x bfloat> %arg128) {
 ; CHECK-LABEL: 'reduce_fmaximumnum_fixed_bf16'
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call bfloat @llvm.vector.reduce.fmaximumnum.v1bf16(<1 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V2 = call bfloat @llvm.vector.reduce.fmaximumnum.v2bf16(<2 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %V4 = call bfloat @llvm.vector.reduce.fmaximumnum.v4bf16(<4 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %V8 = call bfloat @llvm.vector.reduce.fmaximumnum.v8bf16(<8 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %V16 = call bfloat @llvm.vector.reduce.fmaximumnum.v16bf16(<16 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %V32 = call bfloat @llvm.vector.reduce.fmaximumnum.v32bf16(<32 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 8 for instruction: %V64 = call bfloat @llvm.vector.reduce.fmaximumnum.v64bf16(<64 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 16 for instruction: %V128 = call bfloat @llvm.vector.reduce.fmaximumnum.v128bf16(<128 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret bfloat undef
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call bfloat @llvm.vector.reduce.fmaximumnum.v1bf16(<1 x bfloat> %arg1)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V2 = call bfloat @llvm.vector.reduce.fmaximumnum.v2bf16(<2 x bfloat> %arg2)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %V4 = call bfloat @llvm.vector.reduce.fmaximumnum.v4bf16(<4 x bfloat> %arg4)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %V8 = call bfloat @llvm.vector.reduce.fmaximumnum.v8bf16(<8 x bfloat> %arg8)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %V16 = call bfloat @llvm.vector.reduce.fmaximumnum.v16bf16(<16 x bfloat> %arg16)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %V32 = call bfloat @llvm.vector.reduce.fmaximumnum.v32bf16(<32 x bfloat> %arg32)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 8 for instruction: %V64 = call bfloat @llvm.vector.reduce.fmaximumnum.v64bf16(<64 x bfloat> %arg64)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 16 for instruction: %V128 = call bfloat @llvm.vector.reduce.fmaximumnum.v128bf16(<128 x bfloat> %arg128)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret bfloat %arg
 ;
 ; SIZE-LABEL: 'reduce_fmaximumnum_fixed_bf16'
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call bfloat @llvm.vector.reduce.fmaximumnum.v1bf16(<1 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V2 = call bfloat @llvm.vector.reduce.fmaximumnum.v2bf16(<2 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V4 = call bfloat @llvm.vector.reduce.fmaximumnum.v4bf16(<4 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V8 = call bfloat @llvm.vector.reduce.fmaximumnum.v8bf16(<8 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V16 = call bfloat @llvm.vector.reduce.fmaximumnum.v16bf16(<16 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V32 = call bfloat @llvm.vector.reduce.fmaximumnum.v32bf16(<32 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V64 = call bfloat @llvm.vector.reduce.fmaximumnum.v64bf16(<64 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V128 = call bfloat @llvm.vector.reduce.fmaximumnum.v128bf16(<128 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret bfloat undef
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call bfloat @llvm.vector.reduce.fmaximumnum.v1bf16(<1 x bfloat> %arg1)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V2 = call bfloat @llvm.vector.reduce.fmaximumnum.v2bf16(<2 x bfloat> %arg2)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V4 = call bfloat @llvm.vector.reduce.fmaximumnum.v4bf16(<4 x bfloat> %arg4)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V8 = call bfloat @llvm.vector.reduce.fmaximumnum.v8bf16(<8 x bfloat> %arg8)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V16 = call bfloat @llvm.vector.reduce.fmaximumnum.v16bf16(<16 x bfloat> %arg16)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V32 = call bfloat @llvm.vector.reduce.fmaximumnum.v32bf16(<32 x bfloat> %arg32)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V64 = call bfloat @llvm.vector.reduce.fmaximumnum.v64bf16(<64 x bfloat> %arg64)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V128 = call bfloat @llvm.vector.reduce.fmaximumnum.v128bf16(<128 x bfloat> %arg128)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret bfloat %arg
 ;
-  %V1   = call bfloat @llvm.vector.reduce.fmaximumnum.v1bf16(<1 x bfloat> undef)
-  %V2   = call bfloat @llvm.vector.reduce.fmaximumnum.v2bf16(<2 x bfloat> undef)
-  %V4   = call bfloat @llvm.vector.reduce.fmaximumnum.v4bf16(<4 x bfloat> undef)
-  %V8   = call bfloat @llvm.vector.reduce.fmaximumnum.v8bf16(<8 x bfloat> undef)
-  %V16  = call bfloat @llvm.vector.reduce.fmaximumnum.v16bf16(<16 x bfloat> undef)
-  %V32  = call bfloat @llvm.vector.reduce.fmaximumnum.v32bf16(<32 x bfloat> undef)
-  %V64  = call bfloat @llvm.vector.reduce.fmaximumnum.v64bf16(<64 x bfloat> undef)
-  %V128 = call bfloat @llvm.vector.reduce.fmaximumnum.v128bf16(<128 x bfloat> undef)
-  ret bfloat undef
+  %V1   = call bfloat @llvm.vector.reduce.fmaximumnum.v1bf16(<1 x bfloat> %arg1)
+  %V2   = call bfloat @llvm.vector.reduce.fmaximumnum.v2bf16(<2 x bfloat> %arg2)
+  %V4   = call bfloat @llvm.vector.reduce.fmaximumnum.v4bf16(<4 x bfloat> %arg4)
+  %V8   = call bfloat @llvm.vector.reduce.fmaximumnum.v8bf16(<8 x bfloat> %arg8)
+  %V16  = call bfloat @llvm.vector.reduce.fmaximumnum.v16bf16(<16 x bfloat> %arg16)
+  %V32  = call bfloat @llvm.vector.reduce.fmaximumnum.v32bf16(<32 x bfloat> %arg32)
+  %V64  = call bfloat @llvm.vector.reduce.fmaximumnum.v64bf16(<64 x bfloat> %arg64)
+  %V128 = call bfloat @llvm.vector.reduce.fmaximumnum.v128bf16(<128 x bfloat> %arg128)
+  ret bfloat %arg
 }
 
-define bfloat @reduce_fminimumnum_scalable_bf16(bfloat %arg) {
+define bfloat @reduce_fminimumnum_scalable_bf16(bfloat %arg, <vscale x 1 x bfloat> %arg1, <vscale x 2 x bfloat> %arg2, <vscale x 4 x bfloat> %arg4, <vscale x 8 x bfloat> %arg8, <vscale x 16 x bfloat> %arg16, <vscale x 32 x bfloat> %arg32, <vscale x 64 x bfloat> %arg64) {
 ; CHECK-LABEL: 'reduce_fminimumnum_scalable_bf16'
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV1 = call bfloat @llvm.vector.reduce.fminimumnum.nxv1bf16(<vscale x 1 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %NXV2 = call bfloat @llvm.vector.reduce.fminimumnum.nxv2bf16(<vscale x 2 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %NXV4 = call bfloat @llvm.vector.reduce.fminimumnum.nxv4bf16(<vscale x 4 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %NXV8 = call bfloat @llvm.vector.reduce.fminimumnum.nxv8bf16(<vscale x 8 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %NXV16 = call bfloat @llvm.vector.reduce.fminimumnum.nxv16bf16(<vscale x 16 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 8 for instruction: %NXV32 = call bfloat @llvm.vector.reduce.fminimumnum.nxv32bf16(<vscale x 32 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 16 for instruction: %NXV64 = call bfloat @llvm.vector.reduce.fminimumnum.nxv64bf16(<vscale x 64 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret bfloat undef
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV1 = call bfloat @llvm.vector.reduce.fminimumnum.nxv1bf16(<vscale x 1 x bfloat> %arg1)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %NXV2 = call bfloat @llvm.vector.reduce.fminimumnum.nxv2bf16(<vscale x 2 x bfloat> %arg2)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %NXV4 = call bfloat @llvm.vector.reduce.fminimumnum.nxv4bf16(<vscale x 4 x bfloat> %arg4)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %NXV8 = call bfloat @llvm.vector.reduce.fminimumnum.nxv8bf16(<vscale x 8 x bfloat> %arg8)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %NXV16 = call bfloat @llvm.vector.reduce.fminimumnum.nxv16bf16(<vscale x 16 x bfloat> %arg16)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 8 for instruction: %NXV32 = call bfloat @llvm.vector.reduce.fminimumnum.nxv32bf16(<vscale x 32 x bfloat> %arg32)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 16 for instruction: %NXV64 = call bfloat @llvm.vector.reduce.fminimumnum.nxv64bf16(<vscale x 64 x bfloat> %arg64)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret bfloat %arg
 ;
 ; SIZE-LABEL: 'reduce_fminimumnum_scalable_bf16'
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV1 = call bfloat @llvm.vector.reduce.fminimumnum.nxv1bf16(<vscale x 1 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV2 = call bfloat @llvm.vector.reduce.fminimumnum.nxv2bf16(<vscale x 2 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV4 = call bfloat @llvm.vector.reduce.fminimumnum.nxv4bf16(<vscale x 4 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV8 = call bfloat @llvm.vector.reduce.fminimumnum.nxv8bf16(<vscale x 8 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV16 = call bfloat @llvm.vector.reduce.fminimumnum.nxv16bf16(<vscale x 16 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV32 = call bfloat @llvm.vector.reduce.fminimumnum.nxv32bf16(<vscale x 32 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV64 = call bfloat @llvm.vector.reduce.fminimumnum.nxv64bf16(<vscale x 64 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret bfloat undef
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV1 = call bfloat @llvm.vector.reduce.fminimumnum.nxv1bf16(<vscale x 1 x bfloat> %arg1)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV2 = call bfloat @llvm.vector.reduce.fminimumnum.nxv2bf16(<vscale x 2 x bfloat> %arg2)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV4 = call bfloat @llvm.vector.reduce.fminimumnum.nxv4bf16(<vscale x 4 x bfloat> %arg4)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV8 = call bfloat @llvm.vector.reduce.fminimumnum.nxv8bf16(<vscale x 8 x bfloat> %arg8)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV16 = call bfloat @llvm.vector.reduce.fminimumnum.nxv16bf16(<vscale x 16 x bfloat> %arg16)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV32 = call bfloat @llvm.vector.reduce.fminimumnum.nxv32bf16(<vscale x 32 x bfloat> %arg32)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV64 = call bfloat @llvm.vector.reduce.fminimumnum.nxv64bf16(<vscale x 64 x bfloat> %arg64)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret bfloat %arg
 ;
-  %NXV1  = call bfloat @llvm.vector.reduce.fminimumnum.nxv1bf16(<vscale x 1 x bfloat> undef)
-  %NXV2  = call bfloat @llvm.vector.reduce.fminimumnum.nxv2bf16(<vscale x 2 x bfloat> undef)
-  %NXV4  = call bfloat @llvm.vector.reduce.fminimumnum.nxv4bf16(<vscale x 4 x bfloat> undef)
-  %NXV8  = call bfloat @llvm.vector.reduce.fminimumnum.nxv8bf16(<vscale x 8 x bfloat> undef)
-  %NXV16 = call bfloat @llvm.vector.reduce.fminimumnum.nxv16bf16(<vscale x 16 x bfloat> undef)
-  %NXV32 = call bfloat @llvm.vector.reduce.fminimumnum.nxv32bf16(<vscale x 32 x bfloat> undef)
-  %NXV64 = call bfloat @llvm.vector.reduce.fminimumnum.nxv64bf16(<vscale x 64 x bfloat> undef)
-  ret bfloat undef
+  %NXV1  = call bfloat @llvm.vector.reduce.fminimumnum.nxv1bf16(<vscale x 1 x bfloat> %arg1)
+  %NXV2  = call bfloat @llvm.vector.reduce.fminimumnum.nxv2bf16(<vscale x 2 x bfloat> %arg2)
+  %NXV4  = call bfloat @llvm.vector.reduce.fminimumnum.nxv4bf16(<vscale x 4 x bfloat> %arg4)
+  %NXV8  = call bfloat @llvm.vector.reduce.fminimumnum.nxv8bf16(<vscale x 8 x bfloat> %arg8)
+  %NXV16 = call bfloat @llvm.vector.reduce.fminimumnum.nxv16bf16(<vscale x 16 x bfloat> %arg16)
+  %NXV32 = call bfloat @llvm.vector.reduce.fminimumnum.nxv32bf16(<vscale x 32 x bfloat> %arg32)
+  %NXV64 = call bfloat @llvm.vector.reduce.fminimumnum.nxv64bf16(<vscale x 64 x bfloat> %arg64)
+  ret bfloat %arg
 }
 
-define bfloat @reduce_fmaximumnum_scalable_bf16(bfloat %arg) {
+define bfloat @reduce_fmaximumnum_scalable_bf16(bfloat %arg, <vscale x 1 x bfloat> %arg1, <vscale x 2 x bfloat> %arg2, <vscale x 4 x bfloat> %arg4, <vscale x 8 x bfloat> %arg8, <vscale x 16 x bfloat> %arg16, <vscale x 32 x bfloat> %arg32, <vscale x 64 x bfloat> %arg64) {
 ; CHECK-LABEL: 'reduce_fmaximumnum_scalable_bf16'
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV1 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv1bf16(<vscale x 1 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %NXV2 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv2bf16(<vscale x 2 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %NXV4 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv4bf16(<vscale x 4 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %NXV8 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv8bf16(<vscale x 8 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %NXV16 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv16bf16(<vscale x 16 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 8 for instruction: %NXV32 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv32bf16(<vscale x 32 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 16 for instruction: %NXV64 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv64bf16(<vscale x 64 x bfloat> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret bfloat undef
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV1 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv1bf16(<vscale x 1 x bfloat> %arg1)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %NXV2 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv2bf16(<vscale x 2 x bfloat> %arg2)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %NXV4 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv4bf16(<vscale x 4 x bfloat> %arg4)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %NXV8 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv8bf16(<vscale x 8 x bfloat> %arg8)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %NXV16 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv16bf16(<vscale x 16 x bfloat> %arg16)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 8 for instruction: %NXV32 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv32bf16(<vscale x 32 x bfloat> %arg32)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 16 for instruction: %NXV64 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv64bf16(<vscale x 64 x bfloat> %arg64)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret bfloat %arg
 ;
 ; SIZE-LABEL: 'reduce_fmaximumnum_scalable_bf16'
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV1 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv1bf16(<vscale x 1 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV2 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv2bf16(<vscale x 2 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV4 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv4bf16(<vscale x 4 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV8 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv8bf16(<vscale x 8 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV16 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv16bf16(<vscale x 16 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV32 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv32bf16(<vscale x 32 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV64 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv64bf16(<vscale x 64 x bfloat> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret bfloat undef
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV1 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv1bf16(<vscale x 1 x bfloat> %arg1)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV2 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv2bf16(<vscale x 2 x bfloat> %arg2)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV4 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv4bf16(<vscale x 4 x bfloat> %arg4)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV8 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv8bf16(<vscale x 8 x bfloat> %arg8)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV16 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv16bf16(<vscale x 16 x bfloat> %arg16)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV32 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv32bf16(<vscale x 32 x bfloat> %arg32)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV64 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv64bf16(<vscale x 64 x bfloat> %arg64)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret bfloat %arg
 ;
-  %NXV1  = call bfloat @llvm.vector.reduce.fmaximumnum.nxv1bf16(<vscale x 1 x bfloat> undef)
-  %NXV2  = call bfloat @llvm.vector.reduce.fmaximumnum.nxv2bf16(<vscale x 2 x bfloat> undef)
-  %NXV4  = call bfloat @llvm.vector.reduce.fmaximumnum.nxv4bf16(<vscale x 4 x bfloat> undef)
-  %NXV8  = call bfloat @llvm.vector.reduce.fmaximumnum.nxv8bf16(<vscale x 8 x bfloat> undef)
-  %NXV16 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv16bf16(<vscale x 16 x bfloat> undef)
-  %NXV32 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv32bf16(<vscale x 32 x bfloat> undef)
-  %NXV64 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv64bf16(<vscale x 64 x bfloat> undef)
-  ret bfloat undef
+  %NXV1  = call bfloat @llvm.vector.reduce.fmaximumnum.nxv1bf16(<vscale x 1 x bfloat> %arg1)
+  %NXV2  = call bfloat @llvm.vector.reduce.fmaximumnum.nxv2bf16(<vscale x 2 x bfloat> %arg2)
+  %NXV4  = call bfloat @llvm.vector.reduce.fmaximumnum.nxv4bf16(<vscale x 4 x bfloat> %arg4)
+  %NXV8  = call bfloat @llvm.vector.reduce.fmaximumnum.nxv8bf16(<vscale x 8 x bfloat> %arg8)
+  %NXV16 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv16bf16(<vscale x 16 x bfloat> %arg16)
+  %NXV32 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv32bf16(<vscale x 32 x bfloat> %arg32)
+  %NXV64 = call bfloat @llvm.vector.reduce.fmaximumnum.nxv64bf16(<vscale x 64 x bfloat> %arg64)
+  ret bfloat %arg
 }
 
-define float @reduce_fminimumnum_fixed_f32(float %arg) {
+define float @reduce_fminimumnum_fixed_f32(float %arg, <1 x float> %arg1, <2 x float> %arg2, <4 x float> %arg4, <8 x float> %arg8, <16 x float> %arg16, <32 x float> %arg32, <64 x float> %arg64) {
 ; CHECK-LABEL: 'reduce_fminimumnum_fixed_f32'
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call float @llvm.vector.reduce.fminimumnum.v1f32(<1 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V2 = call float @llvm.vector.reduce.fminimumnum.v2f32(<2 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %V4 = call float @llvm.vector.reduce.fminimumnum.v4f32(<4 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %V8 = call float @llvm.vector.reduce.fminimumnum.v8f32(<8 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %V16 = call float @llvm.vector.reduce.fminimumnum.v16f32(<16 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %V32 = call float @llvm.vector.reduce.fminimumnum.v32f32(<32 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 15 for instruction: %V64 = call float @llvm.vector.reduce.fminimumnum.v64f32(<64 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret float undef
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call float @llvm.vector.reduce.fminimumnum.v1f32(<1 x float> %arg1)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V2 = call float @llvm.vector.reduce.fminimumnum.v2f32(<2 x float> %arg2)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %V4 = call float @llvm.vector.reduce.fminimumnum.v4f32(<4 x float> %arg4)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %V8 = call float @llvm.vector.reduce.fminimumnum.v8f32(<8 x float> %arg8)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %V16 = call float @llvm.vector.reduce.fminimumnum.v16f32(<16 x float> %arg16)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %V32 = call float @llvm.vector.reduce.fminimumnum.v32f32(<32 x float> %arg32)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 15 for instruction: %V64 = call float @llvm.vector.reduce.fminimumnum.v64f32(<64 x float> %arg64)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret float %arg
 ;
 ; SIZE-LABEL: 'reduce_fminimumnum_fixed_f32'
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call float @llvm.vector.reduce.fminimumnum.v1f32(<1 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V2 = call float @llvm.vector.reduce.fminimumnum.v2f32(<2 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V4 = call float @llvm.vector.reduce.fminimumnum.v4f32(<4 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V8 = call float @llvm.vector.reduce.fminimumnum.v8f32(<8 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V16 = call float @llvm.vector.reduce.fminimumnum.v16f32(<16 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V32 = call float @llvm.vector.reduce.fminimumnum.v32f32(<32 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V64 = call float @llvm.vector.reduce.fminimumnum.v64f32(<64 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret float undef
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call float @llvm.vector.reduce.fminimumnum.v1f32(<1 x float> %arg1)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V2 = call float @llvm.vector.reduce.fminimumnum.v2f32(<2 x float> %arg2)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V4 = call float @llvm.vector.reduce.fminimumnum.v4f32(<4 x float> %arg4)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V8 = call float @llvm.vector.reduce.fminimumnum.v8f32(<8 x float> %arg8)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V16 = call float @llvm.vector.reduce.fminimumnum.v16f32(<16 x float> %arg16)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V32 = call float @llvm.vector.reduce.fminimumnum.v32f32(<32 x float> %arg32)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V64 = call float @llvm.vector.reduce.fminimumnum.v64f32(<64 x float> %arg64)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret float %arg
 ;
-  %V1  = call float @llvm.vector.reduce.fminimumnum.v1f32(<1 x float> undef)
-  %V2  = call float @llvm.vector.reduce.fminimumnum.v2f32(<2 x float> undef)
-  %V4  = call float @llvm.vector.reduce.fminimumnum.v4f32(<4 x float> undef)
-  %V8  = call float @llvm.vector.reduce.fminimumnum.v8f32(<8 x float> undef)
-  %V16 = call float @llvm.vector.reduce.fminimumnum.v16f32(<16 x float> undef)
-  %V32 = call float @llvm.vector.reduce.fminimumnum.v32f32(<32 x float> undef)
-  %V64 = call float @llvm.vector.reduce.fminimumnum.v64f32(<64 x float> undef)
-  ret float undef
+  %V1  = call float @llvm.vector.reduce.fminimumnum.v1f32(<1 x float> %arg1)
+  %V2  = call float @llvm.vector.reduce.fminimumnum.v2f32(<2 x float> %arg2)
+  %V4  = call float @llvm.vector.reduce.fminimumnum.v4f32(<4 x float> %arg4)
+  %V8  = call float @llvm.vector.reduce.fminimumnum.v8f32(<8 x float> %arg8)
+  %V16 = call float @llvm.vector.reduce.fminimumnum.v16f32(<16 x float> %arg16)
+  %V32 = call float @llvm.vector.reduce.fminimumnum.v32f32(<32 x float> %arg32)
+  %V64 = call float @llvm.vector.reduce.fminimumnum.v64f32(<64 x float> %arg64)
+  ret float %arg
 }
 
-define float @reduce_fmaximumnum_fixed_f32(float %arg) {
+define float @reduce_fmaximumnum_fixed_f32(float %arg, <1 x float> %arg1, <2 x float> %arg2, <4 x float> %arg4, <8 x float> %arg8, <16 x float> %arg16, <32 x float> %arg32, <64 x float> %arg64) {
 ; CHECK-LABEL: 'reduce_fmaximumnum_fixed_f32'
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call float @llvm.vector.reduce.fmaximumnum.v1f32(<1 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V2 = call float @llvm.vector.reduce.fmaximumnum.v2f32(<2 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %V4 = call float @llvm.vector.reduce.fmaximumnum.v4f32(<4 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %V8 = call float @llvm.vector.reduce.fmaximumnum.v8f32(<8 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %V16 = call float @llvm.vector.reduce.fmaximumnum.v16f32(<16 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %V32 = call float @llvm.vector.reduce.fmaximumnum.v32f32(<32 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 15 for instruction: %V64 = call float @llvm.vector.reduce.fmaximumnum.v64f32(<64 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret float undef
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call float @llvm.vector.reduce.fmaximumnum.v1f32(<1 x float> %arg1)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V2 = call float @llvm.vector.reduce.fmaximumnum.v2f32(<2 x float> %arg2)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %V4 = call float @llvm.vector.reduce.fmaximumnum.v4f32(<4 x float> %arg4)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %V8 = call float @llvm.vector.reduce.fmaximumnum.v8f32(<8 x float> %arg8)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %V16 = call float @llvm.vector.reduce.fmaximumnum.v16f32(<16 x float> %arg16)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %V32 = call float @llvm.vector.reduce.fmaximumnum.v32f32(<32 x float> %arg32)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 15 for instruction: %V64 = call float @llvm.vector.reduce.fmaximumnum.v64f32(<64 x float> %arg64)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret float %arg
 ;
 ; SIZE-LABEL: 'reduce_fmaximumnum_fixed_f32'
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call float @llvm.vector.reduce.fmaximumnum.v1f32(<1 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V2 = call float @llvm.vector.reduce.fmaximumnum.v2f32(<2 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V4 = call float @llvm.vector.reduce.fmaximumnum.v4f32(<4 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V8 = call float @llvm.vector.reduce.fmaximumnum.v8f32(<8 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V16 = call float @llvm.vector.reduce.fmaximumnum.v16f32(<16 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V32 = call float @llvm.vector.reduce.fmaximumnum.v32f32(<32 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V64 = call float @llvm.vector.reduce.fmaximumnum.v64f32(<64 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret float undef
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call float @llvm.vector.reduce.fmaximumnum.v1f32(<1 x float> %arg1)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V2 = call float @llvm.vector.reduce.fmaximumnum.v2f32(<2 x float> %arg2)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V4 = call float @llvm.vector.reduce.fmaximumnum.v4f32(<4 x float> %arg4)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V8 = call float @llvm.vector.reduce.fmaximumnum.v8f32(<8 x float> %arg8)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V16 = call float @llvm.vector.reduce.fmaximumnum.v16f32(<16 x float> %arg16)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V32 = call float @llvm.vector.reduce.fmaximumnum.v32f32(<32 x float> %arg32)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V64 = call float @llvm.vector.reduce.fmaximumnum.v64f32(<64 x float> %arg64)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret float %arg
 ;
-  %V1  = call float @llvm.vector.reduce.fmaximumnum.v1f32(<1 x float> undef)
-  %V2  = call float @llvm.vector.reduce.fmaximumnum.v2f32(<2 x float> undef)
-  %V4  = call float @llvm.vector.reduce.fmaximumnum.v4f32(<4 x float> undef)
-  %V8  = call float @llvm.vector.reduce.fmaximumnum.v8f32(<8 x float> undef)
-  %V16 = call float @llvm.vector.reduce.fmaximumnum.v16f32(<16 x float> undef)
-  %V32 = call float @llvm.vector.reduce.fmaximumnum.v32f32(<32 x float> undef)
-  %V64 = call float @llvm.vector.reduce.fmaximumnum.v64f32(<64 x float> undef)
-  ret float undef
+  %V1  = call float @llvm.vector.reduce.fmaximumnum.v1f32(<1 x float> %arg1)
+  %V2  = call float @llvm.vector.reduce.fmaximumnum.v2f32(<2 x float> %arg2)
+  %V4  = call float @llvm.vector.reduce.fmaximumnum.v4f32(<4 x float> %arg4)
+  %V8  = call float @llvm.vector.reduce.fmaximumnum.v8f32(<8 x float> %arg8)
+  %V16 = call float @llvm.vector.reduce.fmaximumnum.v16f32(<16 x float> %arg16)
+  %V32 = call float @llvm.vector.reduce.fmaximumnum.v32f32(<32 x float> %arg32)
+  %V64 = call float @llvm.vector.reduce.fmaximumnum.v64f32(<64 x float> %arg64)
+  ret float %arg
 }
 
-define float @reduce_fminimumnum_scalable_f32(float %arg) {
+define float @reduce_fminimumnum_scalable_f32(float %arg, <vscale x 1 x float> %arg1, <vscale x 2 x float> %arg2, <vscale x 4 x float> %arg4, <vscale x 8 x float> %arg8, <vscale x 16 x float> %arg16, <vscale x 32 x float> %arg32) {
 ; CHECK-LABEL: 'reduce_fminimumnum_scalable_f32'
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV1 = call float @llvm.vector.reduce.fminimumnum.nxv1f32(<vscale x 1 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %NXV2 = call float @llvm.vector.reduce.fminimumnum.nxv2f32(<vscale x 2 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %NXV4 = call float @llvm.vector.reduce.fminimumnum.nxv4f32(<vscale x 4 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %NXV8 = call float @llvm.vector.reduce.fminimumnum.nxv8f32(<vscale x 8 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %NXV16 = call float @llvm.vector.reduce.fminimumnum.nxv16f32(<vscale x 16 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 15 for instruction: %NXV32 = call float @llvm.vector.reduce.fminimumnum.nxv32f32(<vscale x 32 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret float undef
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV1 = call float @llvm.vector.reduce.fminimumnum.nxv1f32(<vscale x 1 x float> %arg1)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %NXV2 = call float @llvm.vector.reduce.fminimumnum.nxv2f32(<vscale x 2 x float> %arg2)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %NXV4 = call float @llvm.vector.reduce.fminimumnum.nxv4f32(<vscale x 4 x float> %arg4)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %NXV8 = call float @llvm.vector.reduce.fminimumnum.nxv8f32(<vscale x 8 x float> %arg8)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %NXV16 = call float @llvm.vector.reduce.fminimumnum.nxv16f32(<vscale x 16 x float> %arg16)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 15 for instruction: %NXV32 = call float @llvm.vector.reduce.fminimumnum.nxv32f32(<vscale x 32 x float> %arg32)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret float %arg
 ;
 ; SIZE-LABEL: 'reduce_fminimumnum_scalable_f32'
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV1 = call float @llvm.vector.reduce.fminimumnum.nxv1f32(<vscale x 1 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV2 = call float @llvm.vector.reduce.fminimumnum.nxv2f32(<vscale x 2 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV4 = call float @llvm.vector.reduce.fminimumnum.nxv4f32(<vscale x 4 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV8 = call float @llvm.vector.reduce.fminimumnum.nxv8f32(<vscale x 8 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV16 = call float @llvm.vector.reduce.fminimumnum.nxv16f32(<vscale x 16 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV32 = call float @llvm.vector.reduce.fminimumnum.nxv32f32(<vscale x 32 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret float undef
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV1 = call float @llvm.vector.reduce.fminimumnum.nxv1f32(<vscale x 1 x float> %arg1)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV2 = call float @llvm.vector.reduce.fminimumnum.nxv2f32(<vscale x 2 x float> %arg2)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV4 = call float @llvm.vector.reduce.fminimumnum.nxv4f32(<vscale x 4 x float> %arg4)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV8 = call float @llvm.vector.reduce.fminimumnum.nxv8f32(<vscale x 8 x float> %arg8)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV16 = call float @llvm.vector.reduce.fminimumnum.nxv16f32(<vscale x 16 x float> %arg16)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV32 = call float @llvm.vector.reduce.fminimumnum.nxv32f32(<vscale x 32 x float> %arg32)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret float %arg
 ;
-  %NXV1  = call float @llvm.vector.reduce.fminimumnum.nxv1f32(<vscale x 1 x float> undef)
-  %NXV2  = call float @llvm.vector.reduce.fminimumnum.nxv2f32(<vscale x 2 x float> undef)
-  %NXV4  = call float @llvm.vector.reduce.fminimumnum.nxv4f32(<vscale x 4 x float> undef)
-  %NXV8  = call float @llvm.vector.reduce.fminimumnum.nxv8f32(<vscale x 8 x float> undef)
-  %NXV16 = call float @llvm.vector.reduce.fminimumnum.nxv16f32(<vscale x 16 x float> undef)
-  %NXV32 = call float @llvm.vector.reduce.fminimumnum.nxv32f32(<vscale x 32 x float> undef)
-  ret float undef
+  %NXV1  = call float @llvm.vector.reduce.fminimumnum.nxv1f32(<vscale x 1 x float> %arg1)
+  %NXV2  = call float @llvm.vector.reduce.fminimumnum.nxv2f32(<vscale x 2 x float> %arg2)
+  %NXV4  = call float @llvm.vector.reduce.fminimumnum.nxv4f32(<vscale x 4 x float> %arg4)
+  %NXV8  = call float @llvm.vector.reduce.fminimumnum.nxv8f32(<vscale x 8 x float> %arg8)
+  %NXV16 = call float @llvm.vector.reduce.fminimumnum.nxv16f32(<vscale x 16 x float> %arg16)
+  %NXV32 = call float @llvm.vector.reduce.fminimumnum.nxv32f32(<vscale x 32 x float> %arg32)
+  ret float %arg
 }
 
-define float @reduce_fmaximumnum_scalable_f32(float %arg) {
+define float @reduce_fmaximumnum_scalable_f32(float %arg, <vscale x 1 x float> %arg1, <vscale x 2 x float> %arg2, <vscale x 4 x float> %arg4, <vscale x 8 x float> %arg8, <vscale x 16 x float> %arg16, <vscale x 32 x float> %arg32) {
 ; CHECK-LABEL: 'reduce_fmaximumnum_scalable_f32'
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV1 = call float @llvm.vector.reduce.fmaximumnum.nxv1f32(<vscale x 1 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %NXV2 = call float @llvm.vector.reduce.fmaximumnum.nxv2f32(<vscale x 2 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %NXV4 = call float @llvm.vector.reduce.fmaximumnum.nxv4f32(<vscale x 4 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %NXV8 = call float @llvm.vector.reduce.fmaximumnum.nxv8f32(<vscale x 8 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %NXV16 = call float @llvm.vector.reduce.fmaximumnum.nxv16f32(<vscale x 16 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 15 for instruction: %NXV32 = call float @llvm.vector.reduce.fmaximumnum.nxv32f32(<vscale x 32 x float> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret float undef
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV1 = call float @llvm.vector.reduce.fmaximumnum.nxv1f32(<vscale x 1 x float> %arg1)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %NXV2 = call float @llvm.vector.reduce.fmaximumnum.nxv2f32(<vscale x 2 x float> %arg2)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %NXV4 = call float @llvm.vector.reduce.fmaximumnum.nxv4f32(<vscale x 4 x float> %arg4)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %NXV8 = call float @llvm.vector.reduce.fmaximumnum.nxv8f32(<vscale x 8 x float> %arg8)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 7 for instruction: %NXV16 = call float @llvm.vector.reduce.fmaximumnum.nxv16f32(<vscale x 16 x float> %arg16)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 15 for instruction: %NXV32 = call float @llvm.vector.reduce.fmaximumnum.nxv32f32(<vscale x 32 x float> %arg32)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret float %arg
 ;
 ; SIZE-LABEL: 'reduce_fmaximumnum_scalable_f32'
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV1 = call float @llvm.vector.reduce.fmaximumnum.nxv1f32(<vscale x 1 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV2 = call float @llvm.vector.reduce.fmaximumnum.nxv2f32(<vscale x 2 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV4 = call float @llvm.vector.reduce.fmaximumnum.nxv4f32(<vscale x 4 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV8 = call float @llvm.vector.reduce.fmaximumnum.nxv8f32(<vscale x 8 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV16 = call float @llvm.vector.reduce.fmaximumnum.nxv16f32(<vscale x 16 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV32 = call float @llvm.vector.reduce.fmaximumnum.nxv32f32(<vscale x 32 x float> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret float undef
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV1 = call float @llvm.vector.reduce.fmaximumnum.nxv1f32(<vscale x 1 x float> %arg1)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV2 = call float @llvm.vector.reduce.fmaximumnum.nxv2f32(<vscale x 2 x float> %arg2)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV4 = call float @llvm.vector.reduce.fmaximumnum.nxv4f32(<vscale x 4 x float> %arg4)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV8 = call float @llvm.vector.reduce.fmaximumnum.nxv8f32(<vscale x 8 x float> %arg8)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV16 = call float @llvm.vector.reduce.fmaximumnum.nxv16f32(<vscale x 16 x float> %arg16)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV32 = call float @llvm.vector.reduce.fmaximumnum.nxv32f32(<vscale x 32 x float> %arg32)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret float %arg
 ;
-  %NXV1  = call float @llvm.vector.reduce.fmaximumnum.nxv1f32(<vscale x 1 x float> undef)
-  %NXV2  = call float @llvm.vector.reduce.fmaximumnum.nxv2f32(<vscale x 2 x float> undef)
-  %NXV4  = call float @llvm.vector.reduce.fmaximumnum.nxv4f32(<vscale x 4 x float> undef)
-  %NXV8  = call float @llvm.vector.reduce.fmaximumnum.nxv8f32(<vscale x 8 x float> undef)
-  %NXV16 = call float @llvm.vector.reduce.fmaximumnum.nxv16f32(<vscale x 16 x float> undef)
-  %NXV32 = call float @llvm.vector.reduce.fmaximumnum.nxv32f32(<vscale x 32 x float> undef)
-  ret float undef
+  %NXV1  = call float @llvm.vector.reduce.fmaximumnum.nxv1f32(<vscale x 1 x float> %arg1)
+  %NXV2  = call float @llvm.vector.reduce.fmaximumnum.nxv2f32(<vscale x 2 x float> %arg2)
+  %NXV4  = call float @llvm.vector.reduce.fmaximumnum.nxv4f32(<vscale x 4 x float> %arg4)
+  %NXV8  = call float @llvm.vector.reduce.fmaximumnum.nxv8f32(<vscale x 8 x float> %arg8)
+  %NXV16 = call float @llvm.vector.reduce.fmaximumnum.nxv16f32(<vscale x 16 x float> %arg16)
+  %NXV32 = call float @llvm.vector.reduce.fmaximumnum.nxv32f32(<vscale x 32 x float> %arg32)
+  ret float %arg
 }
 
-define double @reduce_fminimumnum_fixed_f64(double %arg) {
+define double @reduce_fminimumnum_fixed_f64(double %arg, <1 x double> %arg1, <2 x double> %arg2, <4 x double> %arg4, <8 x double> %arg8, <16 x double> %arg16, <32 x double> %arg32) {
 ; CHECK-LABEL: 'reduce_fminimumnum_fixed_f64'
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call double @llvm.vector.reduce.fminimumnum.v1f64(<1 x double> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V2 = call double @llvm.vector.reduce.fminimumnum.v2f64(<2 x double> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %V4 = call double @llvm.vector.reduce.fminimumnum.v4f64(<4 x double> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %V8 = call double @llvm.vector.reduce.fminimumnum.v8f64(<8 x double> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %V16 = call double @llvm.vector.reduce.fminimumnum.v16f64(<16 x double> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 14 for instruction: %V32 = call double @llvm.vector.reduce.fminimumnum.v32f64(<32 x double> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret double undef
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call double @llvm.vector.reduce.fminimumnum.v1f64(<1 x double> %arg1)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V2 = call double @llvm.vector.reduce.fminimumnum.v2f64(<2 x double> %arg2)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %V4 = call double @llvm.vector.reduce.fminimumnum.v4f64(<4 x double> %arg4)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %V8 = call double @llvm.vector.reduce.fminimumnum.v8f64(<8 x double> %arg8)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %V16 = call double @llvm.vector.reduce.fminimumnum.v16f64(<16 x double> %arg16)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 14 for instruction: %V32 = call double @llvm.vector.reduce.fminimumnum.v32f64(<32 x double> %arg32)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret double %arg
 ;
 ; SIZE-LABEL: 'reduce_fminimumnum_fixed_f64'
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call double @llvm.vector.reduce.fminimumnum.v1f64(<1 x double> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V2 = call double @llvm.vector.reduce.fminimumnum.v2f64(<2 x double> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V4 = call double @llvm.vector.reduce.fminimumnum.v4f64(<4 x double> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V8 = call double @llvm.vector.reduce.fminimumnum.v8f64(<8 x double> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V16 = call double @llvm.vector.reduce.fminimumnum.v16f64(<16 x double> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V32 = call double @llvm.vector.reduce.fminimumnum.v32f64(<32 x double> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret double undef
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call double @llvm.vector.reduce.fminimumnum.v1f64(<1 x double> %arg1)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V2 = call double @llvm.vector.reduce.fminimumnum.v2f64(<2 x double> %arg2)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V4 = call double @llvm.vector.reduce.fminimumnum.v4f64(<4 x double> %arg4)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V8 = call double @llvm.vector.reduce.fminimumnum.v8f64(<8 x double> %arg8)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V16 = call double @llvm.vector.reduce.fminimumnum.v16f64(<16 x double> %arg16)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V32 = call double @llvm.vector.reduce.fminimumnum.v32f64(<32 x double> %arg32)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret double %arg
 ;
-  %V1  = call double @llvm.vector.reduce.fminimumnum.v1f64(<1 x double> undef)
-  %V2  = call double @llvm.vector.reduce.fminimumnum.v2f64(<2 x double> undef)
-  %V4  = call double @llvm.vector.reduce.fminimumnum.v4f64(<4 x double> undef)
-  %V8  = call double @llvm.vector.reduce.fminimumnum.v8f64(<8 x double> undef)
-  %V16 = call double @llvm.vector.reduce.fminimumnum.v16f64(<16 x double> undef)
-  %V32 = call double @llvm.vector.reduce.fminimumnum.v32f64(<32 x double> undef)
-  ret double undef
+  %V1  = call double @llvm.vector.reduce.fminimumnum.v1f64(<1 x double> %arg1)
+  %V2  = call double @llvm.vector.reduce.fminimumnum.v2f64(<2 x double> %arg2)
+  %V4  = call double @llvm.vector.reduce.fminimumnum.v4f64(<4 x double> %arg4)
+  %V8  = call double @llvm.vector.reduce.fminimumnum.v8f64(<8 x double> %arg8)
+  %V16 = call double @llvm.vector.reduce.fminimumnum.v16f64(<16 x double> %arg16)
+  %V32 = call double @llvm.vector.reduce.fminimumnum.v32f64(<32 x double> %arg32)
+  ret double %arg
 }
 
-define double @reduce_fmaximumnum_fixed_f64(double %arg) {
+define double @reduce_fmaximumnum_fixed_f64(double %arg, <1 x double> %arg1, <2 x double> %arg2, <4 x double> %arg4, <8 x double> %arg8, <16 x double> %arg16, <32 x double> %arg32) {
 ; CHECK-LABEL: 'reduce_fmaximumnum_fixed_f64'
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call double @llvm.vector.reduce.fmaximumnum.v1f64(<1 x double> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V2 = call double @llvm.vector.reduce.fmaximumnum.v2f64(<2 x double> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %V4 = call double @llvm.vector.reduce.fmaximumnum.v4f64(<4 x double> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %V8 = call double @llvm.vector.reduce.fmaximumnum.v8f64(<8 x double> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %V16 = call double @llvm.vector.reduce.fmaximumnum.v16f64(<16 x double> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 14 for instruction: %V32 = call double @llvm.vector.reduce.fmaximumnum.v32f64(<32 x double> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret double undef
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call double @llvm.vector.reduce.fmaximumnum.v1f64(<1 x double> %arg1)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V2 = call double @llvm.vector.reduce.fmaximumnum.v2f64(<2 x double> %arg2)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %V4 = call double @llvm.vector.reduce.fmaximumnum.v4f64(<4 x double> %arg4)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %V8 = call double @llvm.vector.reduce.fmaximumnum.v8f64(<8 x double> %arg8)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %V16 = call double @llvm.vector.reduce.fmaximumnum.v16f64(<16 x double> %arg16)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 14 for instruction: %V32 = call double @llvm.vector.reduce.fmaximumnum.v32f64(<32 x double> %arg32)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret double %arg
 ;
 ; SIZE-LABEL: 'reduce_fmaximumnum_fixed_f64'
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call double @llvm.vector.reduce.fmaximumnum.v1f64(<1 x double> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V2 = call double @llvm.vector.reduce.fmaximumnum.v2f64(<2 x double> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V4 = call double @llvm.vector.reduce.fmaximumnum.v4f64(<4 x double> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V8 = call double @llvm.vector.reduce.fmaximumnum.v8f64(<8 x double> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V16 = call double @llvm.vector.reduce.fmaximumnum.v16f64(<16 x double> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V32 = call double @llvm.vector.reduce.fmaximumnum.v32f64(<32 x double> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret double undef
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V1 = call double @llvm.vector.reduce.fmaximumnum.v1f64(<1 x double> %arg1)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V2 = call double @llvm.vector.reduce.fmaximumnum.v2f64(<2 x double> %arg2)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V4 = call double @llvm.vector.reduce.fmaximumnum.v4f64(<4 x double> %arg4)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V8 = call double @llvm.vector.reduce.fmaximumnum.v8f64(<8 x double> %arg8)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %V16 = call double @llvm.vector.reduce.fmaximumnum.v16f64(<16 x double> %arg16)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %V32 = call double @llvm.vector.reduce.fmaximumnum.v32f64(<32 x double> %arg32)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret double %arg
 ;
-  %V1  = call double @llvm.vector.reduce.fmaximumnum.v1f64(<1 x double> undef)
-  %V2  = call double @llvm.vector.reduce.fmaximumnum.v2f64(<2 x double> undef)
-  %V4  = call double @llvm.vector.reduce.fmaximumnum.v4f64(<4 x double> undef)
-  %V8  = call double @llvm.vector.reduce.fmaximumnum.v8f64(<8 x double> undef)
-  %V16 = call double @llvm.vector.reduce.fmaximumnum.v16f64(<16 x double> undef)
-  %V32 = call double @llvm.vector.reduce.fmaximumnum.v32f64(<32 x double> undef)
-  ret double undef
+  %V1  = call double @llvm.vector.reduce.fmaximumnum.v1f64(<1 x double> %arg1)
+  %V2  = call double @llvm.vector.reduce.fmaximumnum.v2f64(<2 x double> %arg2)
+  %V4  = call double @llvm.vector.reduce.fmaximumnum.v4f64(<4 x double> %arg4)
+  %V8  = call double @llvm.vector.reduce.fmaximumnum.v8f64(<8 x double> %arg8)
+  %V16 = call double @llvm.vector.reduce.fmaximumnum.v16f64(<16 x double> %arg16)
+  %V32 = call double @llvm.vector.reduce.fmaximumnum.v32f64(<32 x double> %arg32)
+  ret double %arg
 }
 
-define double @reduce_fminimumnum_scalable_f64(double %arg) {
+define double @reduce_fminimumnum_scalable_f64(double %arg, <vscale x 1 x double> %arg1, <vscale x 2 x double> %arg2, <vscale x 4 x double> %arg4, <vscale x 8 x double> %arg8, <vscale x 16 x double> %arg16) {
 ; CHECK-LABEL: 'reduce_fminimumnum_scalable_f64'
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV1 = call double @llvm.vector.reduce.fminimumnum.nxv1f64(<vscale x 1 x double> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %NXV2 = call double @llvm.vector.reduce.fminimumnum.nxv2f64(<vscale x 2 x double> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %NXV4 = call double @llvm.vector.reduce.fminimumnum.nxv4f64(<vscale x 4 x double> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %NXV8 = call double @llvm.vector.reduce.fminimumnum.nxv8f64(<vscale x 8 x double> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 14 for instruction: %NXV16 = call double @llvm.vector.reduce.fminimumnum.nxv16f64(<vscale x 16 x double> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret double undef
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV1 = call double @llvm.vector.reduce.fminimumnum.nxv1f64(<vscale x 1 x double> %arg1)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %NXV2 = call double @llvm.vector.reduce.fminimumnum.nxv2f64(<vscale x 2 x double> %arg2)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %NXV4 = call double @llvm.vector.reduce.fminimumnum.nxv4f64(<vscale x 4 x double> %arg4)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %NXV8 = call double @llvm.vector.reduce.fminimumnum.nxv8f64(<vscale x 8 x double> %arg8)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 14 for instruction: %NXV16 = call double @llvm.vector.reduce.fminimumnum.nxv16f64(<vscale x 16 x double> %arg16)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret double %arg
 ;
 ; SIZE-LABEL: 'reduce_fminimumnum_scalable_f64'
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV1 = call double @llvm.vector.reduce.fminimumnum.nxv1f64(<vscale x 1 x double> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV2 = call double @llvm.vector.reduce.fminimumnum.nxv2f64(<vscale x 2 x double> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV4 = call double @llvm.vector.reduce.fminimumnum.nxv4f64(<vscale x 4 x double> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV8 = call double @llvm.vector.reduce.fminimumnum.nxv8f64(<vscale x 8 x double> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV16 = call double @llvm.vector.reduce.fminimumnum.nxv16f64(<vscale x 16 x double> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret double undef
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV1 = call double @llvm.vector.reduce.fminimumnum.nxv1f64(<vscale x 1 x double> %arg1)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV2 = call double @llvm.vector.reduce.fminimumnum.nxv2f64(<vscale x 2 x double> %arg2)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV4 = call double @llvm.vector.reduce.fminimumnum.nxv4f64(<vscale x 4 x double> %arg4)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV8 = call double @llvm.vector.reduce.fminimumnum.nxv8f64(<vscale x 8 x double> %arg8)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV16 = call double @llvm.vector.reduce.fminimumnum.nxv16f64(<vscale x 16 x double> %arg16)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret double %arg
 ;
-  %NXV1  = call double @llvm.vector.reduce.fminimumnum.nxv1f64(<vscale x 1 x double> undef)
-  %NXV2  = call double @llvm.vector.reduce.fminimumnum.nxv2f64(<vscale x 2 x double> undef)
-  %NXV4  = call double @llvm.vector.reduce.fminimumnum.nxv4f64(<vscale x 4 x double> undef)
-  %NXV8  = call double @llvm.vector.reduce.fminimumnum.nxv8f64(<vscale x 8 x double> undef)
-  %NXV16 = call double @llvm.vector.reduce.fminimumnum.nxv16f64(<vscale x 16 x double> undef)
-  ret double undef
+  %NXV1  = call double @llvm.vector.reduce.fminimumnum.nxv1f64(<vscale x 1 x double> %arg1)
+  %NXV2  = call double @llvm.vector.reduce.fminimumnum.nxv2f64(<vscale x 2 x double> %arg2)
+  %NXV4  = call double @llvm.vector.reduce.fminimumnum.nxv4f64(<vscale x 4 x double> %arg4)
+  %NXV8  = call double @llvm.vector.reduce.fminimumnum.nxv8f64(<vscale x 8 x double> %arg8)
+  %NXV16 = call double @llvm.vector.reduce.fminimumnum.nxv16f64(<vscale x 16 x double> %arg16)
+  ret double %arg
 }
 
-define double @reduce_fmaximumnum_scalable_f64(double %arg) {
+define double @reduce_fmaximumnum_scalable_f64(double %arg, <vscale x 1 x double> %arg1, <vscale x 2 x double> %arg2, <vscale x 4 x double> %arg4, <vscale x 8 x double> %arg8, <vscale x 16 x double> %arg16) {
 ; CHECK-LABEL: 'reduce_fmaximumnum_scalable_f64'
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV1 = call double @llvm.vector.reduce.fmaximumnum.nxv1f64(<vscale x 1 x double> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %NXV2 = call double @llvm.vector.reduce.fmaximumnum.nxv2f64(<vscale x 2 x double> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %NXV4 = call double @llvm.vector.reduce.fmaximumnum.nxv4f64(<vscale x 4 x double> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %NXV8 = call double @llvm.vector.reduce.fmaximumnum.nxv8f64(<vscale x 8 x double> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 14 for instruction: %NXV16 = call double @llvm.vector.reduce.fmaximumnum.nxv16f64(<vscale x 16 x double> undef)
-; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret double undef
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV1 = call double @llvm.vector.reduce.fmaximumnum.nxv1f64(<vscale x 1 x double> %arg1)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: %NXV2 = call double @llvm.vector.reduce.fmaximumnum.nxv2f64(<vscale x 2 x double> %arg2)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %NXV4 = call double @llvm.vector.reduce.fmaximumnum.nxv4f64(<vscale x 4 x double> %arg4)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 6 for instruction: %NXV8 = call double @llvm.vector.reduce.fmaximumnum.nxv8f64(<vscale x 8 x double> %arg8)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 14 for instruction: %NXV16 = call double @llvm.vector.reduce.fmaximumnum.nxv16f64(<vscale x 16 x double> %arg16)
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret double %arg
 ;
 ; SIZE-LABEL: 'reduce_fmaximumnum_scalable_f64'
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV1 = call double @llvm.vector.reduce.fmaximumnum.nxv1f64(<vscale x 1 x double> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV2 = call double @llvm.vector.reduce.fmaximumnum.nxv2f64(<vscale x 2 x double> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV4 = call double @llvm.vector.reduce.fmaximumnum.nxv4f64(<vscale x 4 x double> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV8 = call double @llvm.vector.reduce.fmaximumnum.nxv8f64(<vscale x 8 x double> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV16 = call double @llvm.vector.reduce.fmaximumnum.nxv16f64(<vscale x 16 x double> undef)
-; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret double undef
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV1 = call double @llvm.vector.reduce.fmaximumnum.nxv1f64(<vscale x 1 x double> %arg1)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV2 = call double @llvm.vector.reduce.fmaximumnum.nxv2f64(<vscale x 2 x double> %arg2)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV4 = call double @llvm.vector.reduce.fmaximumnum.nxv4f64(<vscale x 4 x double> %arg4)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %NXV8 = call double @llvm.vector.reduce.fmaximumnum.nxv8f64(<vscale x 8 x double> %arg8)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %NXV16 = call double @llvm.vector.reduce.fmaximumnum.nxv16f64(<vscale x 16 x double> %arg16)
+; SIZE-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: ret double %arg
 ;
-  %NXV1  = call double @llvm.vector.reduce.fmaximumnum.nxv1f64(<vscale x 1 x double> undef)
-  %NXV2  = call double @llvm.vector.reduce.fmaximumnum.nxv2f64(<vscale x 2 x double> undef)
-  %NXV4  = call double @llvm.vector.reduce.fmaximumnum.nxv4f64(<vscale x 4 x double> undef)
-  %NXV8  = call double @llvm.vector.reduce.fmaximumnum.nxv8f64(<vscale x 8 x double> undef)
-  %NXV16 = call double @llvm.vector.reduce.fmaximumnum.nxv16f64(<vscale x 16 x double> undef)
-  ret double undef
+  %NXV1  = call double @llvm.vector.reduce.fmaximumnum.nxv1f64(<vscale x 1 x double> %arg1)
+  %NXV2  = call double @llvm.vector.reduce.fmaximumnum.nxv2f64(<vscale x 2 x double> %arg2)
+  %NXV4  = call double @llvm.vector.reduce.fmaximumnum.nxv4f64(<vscale x 4 x double> %arg4)
+  %NXV8  = call double @llvm.vector.reduce.fmaximumnum.nxv8f64(<vscale x 8 x double> %arg8)
+  %NXV16 = call double @llvm.vector.reduce.fmaximumnum.nxv16f64(<vscale x 16 x double> %arg16)
+  ret double %arg
 }
