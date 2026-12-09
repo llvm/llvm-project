@@ -121,6 +121,9 @@ public:
     ImmTyNone,
     ImmTyGDS,
     ImmTyLDS,
+    ImmTyOffen,
+    ImmTyIdxen,
+    ImmTyAddr64,
     ImmTyOffset,
     ImmTyInstOffset,
     ImmTyOffset0,
@@ -870,6 +873,9 @@ public:
     case ImmTyNone: OS << "None"; break;
     case ImmTyGDS: OS << "GDS"; break;
     case ImmTyLDS: OS << "LDS"; break;
+    case ImmTyOffen: OS << "Offen"; break;
+    case ImmTyIdxen: OS << "Idxen"; break;
+    case ImmTyAddr64: OS << "Addr64"; break;
     case ImmTyOffset: OS << "Offset"; break;
     case ImmTyInstOffset: OS << "InstOffset"; break;
     case ImmTyOffset0: OS << "Offset0"; break;
@@ -9379,8 +9385,8 @@ void AMDGPUAsmParser::cvtMubufImpl(MCInst &Inst, const OperandVector &Operands,
       continue;
     }
 
-    // Handle tokens like 'offen' which are sometimes hard-coded into the
-    // asm string.  There are no MCInst operands for these.
+    // Skip the 'off' token, which stands for no vaddr in the asm string.
+    // There is no MCInst operand for it.
     if (Op.isToken()) {
       continue;
     }
@@ -9396,7 +9402,8 @@ void AMDGPUAsmParser::cvtMubufImpl(MCInst &Inst, const OperandVector &Operands,
                         0);
   // Parse a dummy operand as a placeholder for the SWZ operand. This enforces
   // agreement between MCInstrDesc.getNumOperands and MCInst.getNumOperands.
-  Inst.addOperand(MCOperand::createImm(0));
+  if (AMDGPU::hasNamedOperand(Inst.getOpcode(), AMDGPU::OpName::swz))
+    Inst.addOperand(MCOperand::createImm(0));
   // The LDS variants carry a trailing IsAsync operand. Parse a dummy the same
   // way as the SWZ operand.
   if (AMDGPU::hasNamedOperand(Inst.getOpcode(), AMDGPU::OpName::IsAsync))
@@ -9411,6 +9418,15 @@ void AMDGPUAsmParser::cvtMubufImpl(MCInst &Inst, const OperandVector &Operands,
   }
   if (AMDGPU::hasNamedOperand(Inst.getOpcode(), AMDGPU::OpName::tfe))
     addOptionalImmOperand(Inst, Operands, OptionalIdx, AMDGPUOperand::ImmTyTFE);
+  if (AMDGPU::hasNamedOperand(Inst.getOpcode(), AMDGPU::OpName::idxen))
+    addOptionalImmOperand(Inst, Operands, OptionalIdx,
+                          AMDGPUOperand::ImmTyIdxen);
+  if (AMDGPU::hasNamedOperand(Inst.getOpcode(), AMDGPU::OpName::offen))
+    addOptionalImmOperand(Inst, Operands, OptionalIdx,
+                          AMDGPUOperand::ImmTyOffen);
+  if (AMDGPU::hasNamedOperand(Inst.getOpcode(), AMDGPU::OpName::addr64))
+    addOptionalImmOperand(Inst, Operands, OptionalIdx,
+                          AMDGPUOperand::ImmTyAddr64);
 }
 
 //===----------------------------------------------------------------------===//
@@ -10810,12 +10826,6 @@ LLVMInitializeAMDGPUAsmParser() {
 ParseStatus AMDGPUAsmParser::parseCustomOperand(OperandVector &Operands,
                                                 unsigned MCK) {
   switch (MCK) {
-  case MCK_addr64:
-    return parseTokenOp("addr64", Operands);
-  case MCK_idxen:
-    return parseTokenOp("idxen", Operands);
-  case MCK_offen:
-    return parseTokenOp("offen", Operands);
   case MCK_off:
     return parseTokenOp("off", Operands);
   }
