@@ -460,9 +460,12 @@ struct InitOpLowering : public ConvertOpToLLVMPattern<mpi::InitOp> {
     LLVM::LLVMFuncOp initDecl =
         getOrDefineFunction(moduleOp, loc, rewriter, "MPI_Init", initFuncType);
 
-    // replace init with function call
-    rewriter.replaceOpWithNewOp<LLVM::CallOp>(op, initDecl,
-                                              ValueRange{llvmnull, llvmnull});
+    auto call = LLVM::CallOp::create(rewriter, loc, initDecl,
+                                    ValueRange{llvmnull, llvmnull});
+    if (op.getRetval())
+      rewriter.replaceOp(op, call.getResult());
+    else
+      rewriter.eraseOp(op);
 
     return success();
   }
@@ -485,13 +488,17 @@ struct FinalizeOpLowering : public ConvertOpToLLVMPattern<mpi::FinalizeOp> {
     auto moduleOp = op->getParentOfType<ModuleOp>();
 
     // LLVM Function type representing `i32 MPI_Finalize()`
-    auto initFuncType = LLVM::LLVMFunctionType::get(rewriter.getI32Type(), {});
+    auto finalizeFuncType =
+        LLVM::LLVMFunctionType::get(rewriter.getI32Type(), {});
     // get or create function declaration:
-    LLVM::LLVMFuncOp initDecl = getOrDefineFunction(
-        moduleOp, loc, rewriter, "MPI_Finalize", initFuncType);
+    LLVM::LLVMFuncOp finalizeDecl = getOrDefineFunction(
+        moduleOp, loc, rewriter, "MPI_Finalize", finalizeFuncType);
 
-    // replace init with function call
-    rewriter.replaceOpWithNewOp<LLVM::CallOp>(op, initDecl, ValueRange{});
+    auto call = LLVM::CallOp::create(rewriter, loc, finalizeDecl, ValueRange{});
+    if (op.getRetval())
+      rewriter.replaceOp(op, call.getResult());
+    else
+      rewriter.eraseOp(op);
 
     return success();
   }

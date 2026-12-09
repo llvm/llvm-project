@@ -26,6 +26,23 @@ module <{dlti = #dlti.map<"MPI:Implementation" = "MPICH">}> {
     return
   }
 
+  // CHECK-LABEL: llvm.func @test_init_no_result
+  func.func @test_init_no_result() {
+    // CHECK: [[NULL:%.*]] = llvm.mlir.zero : !llvm.ptr
+    // CHECK-NEXT: llvm.call @MPI_Init([[NULL]], [[NULL]]) : (!llvm.ptr, !llvm.ptr) -> i32
+    mpi.init
+    // CHECK-NEXT: llvm.return
+    return
+  }
+
+  // CHECK-LABEL: llvm.func @test_finalize_no_result
+  func.func @test_finalize_no_result() {
+    // CHECK: llvm.call @MPI_Finalize() : () -> i32
+    mpi.finalize
+    // CHECK-NEXT: llvm.return
+    return
+  }
+
   // CHECK-LABEL: llvm.func @test_comm_rank_mpich
   func.func @test_comm_rank_mpich() {
     // CHECK: [[v0:%.*]] = llvm.mlir.constant(1140850688 : i64) : i64
