@@ -350,6 +350,12 @@ public:
     return false;
   }
 
+  virtual InstructionCost
+  getConstantOffsetIVsLSRBenefit(Type *Ty, ArrayRef<int64_t> Offsets,
+                                 TTI::TargetCostKind CostKind) const {
+    return 0;
+  }
+
   virtual bool canMacroFuseCmp() const { return false; }
 
   virtual bool canSaveCmp(Loop *L, CondBrInst **BI, ScalarEvolution *SE,

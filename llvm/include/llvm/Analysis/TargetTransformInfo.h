@@ -909,6 +909,14 @@ public:
   /// \returns true if LSR should not optimize a chain that includes \p I.
   LLVM_ABI bool isProfitableLSRChainElement(Instruction *I) const;
 
+  /// \returns the estimated per-iteration cost saved by LSR when a group of
+  /// scalar induction variables of type \p Ty, which differ from the first
+  /// one only by the constant \p Offsets, is rewritten in terms of a single
+  /// induction variable. This benefit is lost if the induction variables are
+  /// combined into a vector PHI, since SCEV does not model vector values.
+  LLVM_ABI InstructionCost getConstantOffsetIVsLSRBenefit(
+      Type *Ty, ArrayRef<int64_t> Offsets, TargetCostKind CostKind) const;
+
   /// Return true if the target can fuse a compare and branch.
   /// Loop-strength-reduction (LSR) uses that knowledge to adjust its cost
   /// calculation for the instructions in a loop.

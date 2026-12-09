@@ -16,6 +16,7 @@
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/ScalarEvolution.h"
+#include "llvm/Analysis/ScalarEvolutionExpressions.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/IR/Constants.h"
@@ -1709,6 +1710,40 @@ unsigned getLoopTripCount(const Loop *L, ScalarEvolution &SE,
     return Scale;
   }
   return LoopAwareTripCount;
+}
+
+std::optional<SmallVector<int64_t>>
+getConstantOffsetAffinePHIOffsets(ArrayRef<Value *> VL, const Loop &L,
+                                  ScalarEvolution &SE) {
+  const SCEV *Base = nullptr;
+  SmallVector<int64_t> Offsets;
+  for (Value *V : VL) {
+    if (isa<PoisonValue>(V))
+      continue;
+    auto *PN = dyn_cast<PHINode>(V);
+    if (!PN || !PN->getType()->isIntegerTy() ||
+        PN->getParent() != L.getHeader())
+      return std::nullopt;
+    const SCEV *S = SE.getSCEV(PN);
+    if (!Base) {
+      const auto *AR = dyn_cast<SCEVAddRecExpr>(S);
+      if (!AR || AR->getLoop() != &L || !AR->isAffine())
+        return std::nullopt;
+      Base = AR;
+    }
+    if (S->getType() != Base->getType())
+      return std::nullopt;
+    std::optional<APInt> Diff = SE.computeConstantDifference(S, Base);
+    std::optional<int64_t> Offset =
+        Diff ? Diff->trySExtValue() : std::optional<int64_t>();
+    if (!Offset)
+      return std::nullopt;
+    Offsets.push_back(*Offset);
+  }
+  // Need at least two induction variables for LSR to be able to share one.
+  if (Offsets.size() < 2)
+    return std::nullopt;
+  return Offsets;
 }
 
 bool areTwoInsertFromSameBuildVector(
