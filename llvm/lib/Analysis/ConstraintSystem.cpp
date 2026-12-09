@@ -337,11 +337,14 @@ std::optional<bool> ConstraintSystem::tryTrivialImplication(RowTy &R) const {
 }
 
 bool ConstraintSystem::isConditionImplied(RowTy R) const {
-  if (auto Trivial = tryTrivialImplication(R))
+  return isConditionImplied(ConstraintSystem(*this), std::move(R));
+}
+
+bool ConstraintSystem::isConditionImplied(ConstraintSystem &&CS, RowTy R) {
+  if (auto Trivial = CS.tryTrivialImplication(R))
     return *Trivial;
-  auto Copy = *this;
-  Copy.addRow(R, NumVariables);
-  return !Copy.mayHaveSolution();
+  CS.addRow(R, CS.NumVariables);
+  return !CS.mayHaveSolution();
 }
 
 bool ConstraintSystem::isConditionImpliedInSubSystem(ArrayRef<Entry> R) const {

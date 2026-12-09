@@ -170,6 +170,10 @@ public:
   LLVM_ABI bool isImpliedBySingleRow(ArrayRef<Entry> R) const;
 
   LLVM_ABI bool isConditionImplied(RowTy R) const;
+
+  /// Like the member overload, but solves in \p CS itself instead of in a
+  /// copy. \p CS is left in an unspecified state.
+  LLVM_ABI static bool isConditionImplied(ConstraintSystem &&CS, RowTy R);
   LLVM_ABI bool isConditionImpliedInSubSystem(ArrayRef<Entry> R) const;
 
   const RowTy &getLastConstraint() const {
