@@ -6,9 +6,12 @@
 
 // An explicitly-defined SEL typedef, e.g., the one in objc/objc.h, must be
 // signed the same way as the implicit SEL.
+// FIXME: Ivars and properties whose type is a typedef of SEL (e.g., MySEL)
+// should be signed too, but currently aren't.
 #ifdef TYPEDEF_SEL
 typedef struct objc_selector *SEL;
 #endif
+typedef SEL MySEL;
 #define __ptrauth_objc_sel_override                 \
   __ptrauth(ptrauth_key_objc_sel_pointer, 1, 22467)
 
@@ -28,12 +31,15 @@ typedef struct objc_selector *SEL;
 @public
 
   SEL __ptrauth_objc_sel_override _manual_sel_property;
+@public
+  MySEL typedef_auto_sel;
 }
 
 @property SEL auto_sel_property;
 @property const SEL const_auto_sel_property;
 @property volatile SEL volatile_auto_sel_property;
 @property SEL manual_sel_property;
+@property MySEL typedef_auto_sel_property;
 
 @end
 
@@ -76,6 +82,15 @@ typedef struct objc_selector *SEL;
 // CHECK-AUTHENTICATED-SEL-LABEL: define internal void @"\01-[Test setVolatile_auto_sel_property:]"
 // CHECK-AUTHENTICATED-SEL: {{%.*}} = call i64 @llvm.ptrauth.blend(i64 {{%.*}}, i64 22466)
 // CHECK-AUTHENTICATED-SEL: {{%.*}} = call i64 @llvm.ptrauth.sign(i64 {{%.*}}, i32 3, i64 {{%.*}})
+
+// FIXME: These should be signed.
+// CHECK-AUTHENTICATED-SEL-LABEL: define internal ptr @"\01-[Test typedef_auto_sel_property]"
+// CHECK-AUTHENTICATED-SEL-NOT: @llvm.ptrauth
+// CHECK-AUTHENTICATED-SEL: ret ptr
+
+// CHECK-AUTHENTICATED-SEL-LABEL: define internal void @"\01-[Test setTypedef_auto_sel_property:]"
+// CHECK-AUTHENTICATED-SEL-NOT: @llvm.ptrauth
+// CHECK-AUTHENTICATED-SEL: ret void
 
 @implementation Test
 - (SEL)test:(Test *)in {
@@ -135,3 +150,16 @@ void manual(Test *out, Test *in) {
 // CHECK-UNAUTHENTICATED-SEL: [[SRC_DESCRIMINATOR:%.*]] = call i64 @llvm.ptrauth.blend(i64 [[CAST_SRC_ADDR]], i64 22467)
 // CHECK-UNAUTHENTICATED-SEL: [[SRC_SEL:%.*]] = ptrtoint ptr [[SRC_SEL_ADDR:%.*]] to i64
 // CHECK-UNAUTHENTICATED-SEL: {{%.*}} = call i64 @llvm.ptrauth.resign(i64 [[SRC_SEL]], i32 3, i64 [[DST_DESCRIMINATOR]], i32 3, i64 [[SRC_DESCRIMINATOR]])
+
+void typedef_auto_sel(Test *out, Test *in) {
+  out->typedef_auto_sel = in->typedef_auto_sel;
+}
+
+// FIXME: The ivar should be signed with -fptrauth-objc-interface-sel.
+// CHECK-AUTHENTICATED-SEL-LABEL: define void @typedef_auto_sel
+// CHECK-AUTHENTICATED-SEL-NOT: @llvm.ptrauth
+// CHECK-AUTHENTICATED-SEL: ret void
+
+// CHECK-UNAUTHENTICATED-SEL-LABEL: define void @typedef_auto_sel
+// CHECK-UNAUTHENTICATED-SEL-NOT: @llvm.ptrauth
+// CHECK-UNAUTHENTICATED-SEL: ret void
