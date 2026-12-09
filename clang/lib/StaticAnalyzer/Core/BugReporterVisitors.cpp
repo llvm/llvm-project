@@ -692,7 +692,7 @@ bool NoStoreFuncVisitor::wasModifiedBeforeCallExit(
     ValueAtLastCallExitBegin =
         CallExitBeginN->getState()->getSVal(RegionOfInterest);
   }
-  return ::wasRegionOfInterestModifiedAt(
+  return wasRegionOfInterestModifiedAt(
       RegionOfInterest, CurrN, ValueAtLastCallExitBegin,
       CurrN->getState()->getStore() == CallExitBeginN->getState()->getStore());
 }
