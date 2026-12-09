@@ -68,10 +68,10 @@ module attributes {llvm.target_triple = "x86_64-unknown-linux-gnu", omp.is_gpu =
 // CHECK-LABEL: define void @last_member()
 
 // CHECK: %[[ALLOCA:.*]] = alloca %_QFTdtype, i64 1, align 8
-// CHECK: %[[MEMBER_1:.*]] = getelementptr %_QFTdtype, ptr %[[ALLOCA]], i32 0, i32 1
-// CHECK: %[[MEMBER_2:.*]] = getelementptr %_QFTdtype, ptr %[[ALLOCA]], i32 0, i32 2
+// CHECK: %[[MEMBER_1:.*]] = getelementptr i8, ptr %[[ALLOCA]], i64 4
+// CHECK: %[[MEMBER_2:.*]] = getelementptr i8, ptr %[[ALLOCA]], i64 8
 
-// CHECK: %[[MEMBER_1_END:.*]] = getelementptr i32, ptr %[[MEMBER_1]], i32 1
+// CHECK: %[[MEMBER_1_END:.*]] = getelementptr i8, ptr %[[MEMBER_1]], i64 4
 
 // CHECK: %[[BASEPTR:.*]] = getelementptr inbounds [6 x ptr], ptr %.offload_baseptrs, i32 0, i32 1
 // CHECK: store ptr %[[ALLOCA]], ptr %[[BASEPTR]], align 8
@@ -96,7 +96,7 @@ module attributes {llvm.target_triple = "x86_64-unknown-linux-gnu", omp.is_gpu =
 // CHECK-LABEL: define void @last_member_unrelated_addresses(
 // CHECK-SAME: ptr %[[PARENT:.*]], ptr %[[MEMBER_1:.*]], ptr %[[MEMBER_2:.*]])
 
-// CHECK: %[[MEMBER_1_END:.*]] = getelementptr i32, ptr %[[MEMBER_1]], i32 1
+// CHECK: %[[MEMBER_1_END:.*]] = getelementptr i8, ptr %[[MEMBER_1]], i64 4
 
 // CHECK: %[[PTRS:.*]] = getelementptr inbounds [6 x ptr], ptr %.offload_ptrs, i32 0, i32 2
 // CHECK: store ptr %[[MEMBER_1_END]], ptr %[[PTRS]], align 8
@@ -110,10 +110,10 @@ module attributes {llvm.target_triple = "x86_64-unknown-linux-gnu", omp.is_gpu =
 // CHECK-LABEL: define void @not_last_member()
 
 // CHECK: %[[ALLOCA:.*]] = alloca %_QFTdtype2, i64 1, align 8
-// CHECK: %[[MEMBER_1:.*]] = getelementptr %_QFTdtype2, ptr %[[ALLOCA]], i32 0, i32 1
-// CHECK: %[[MEMBER_2:.*]] = getelementptr %_QFTdtype2, ptr %[[ALLOCA]], i32 0, i32 2
+// CHECK: %[[MEMBER_1:.*]] = getelementptr i8, ptr %[[ALLOCA]], i64 4
+// CHECK: %[[MEMBER_2:.*]] = getelementptr i8, ptr %[[ALLOCA]], i64 8
 
-// CHECK: %[[MEMBER_2_END:.*]] = getelementptr i32, ptr %[[MEMBER_2]], i32 1
+// CHECK: %[[MEMBER_2_END:.*]] = getelementptr i8, ptr %[[MEMBER_2]], i64 4
 // CHECK-NEXT: %[[ALLOCA_END_ADDR:.*]] = ptrtoaddr ptr %{{.*}} to i64
 // CHECK-NEXT: %[[MEMBER_2_END_ADDR:.*]] = ptrtoaddr ptr %[[MEMBER_2_END]] to i64
 // CHECK-NEXT: %[[TAIL_SIZE:.*]] = sub i64 %[[ALLOCA_END_ADDR]], %[[MEMBER_2_END_ADDR]]
