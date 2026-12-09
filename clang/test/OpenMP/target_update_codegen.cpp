@@ -30,10 +30,6 @@ ST<int> gb;
 double gc[100];
 
 // CK1: [[IDENT_T:%.+]] = type { i32, i32, i32, i32, ptr }
-// CK1: [[KMP_TASK_T_WITH_PRIVATES:%.+]] = type { [[KMP_TASK_T:%[^,]+]], [[KMP_PRIVATES_T:%.+]] }
-// CK1: [[KMP_TASK_T]] = type { ptr, ptr, i32, %{{[^,]+}}, %{{[^,]+}} }
-// CK1-32: [[KMP_PRIVATES_T]] = type { [1 x i64], [1 x ptr], [1 x ptr] }
-// CK1-64: [[KMP_PRIVATES_T]] = type { [1 x ptr], [1 x ptr], [1 x i64] }
 
 // CK1: [[SIZE00:@.+]] = {{.+}}constant [1 x i[[sz:64|32]]] [i{{64|32}} 800]
 // CK1: [[MTYPE00:@.+]] = {{.+}}constant [1 x i64] [i64 2]
@@ -55,21 +51,22 @@ void foo(int arg) {
   // CK1-DAG: call i32 @__kmpc_omp_task(ptr @{{[^,]+}}, i32 %{{[^,]+}}, ptr [[TASK:%.+]])
   // CK1-DAG: [[TASK]] = call ptr @__kmpc_omp_target_task_alloc(ptr @{{[^,]+}}, i32 %{{[^,]+}}, i32 1, i[[sz:32|64]] {{36|64}}, i{{32|64}} 4, ptr [[OMP_TASK_ENTRY:@[^,]+]], i64 [[DEV:%.+]])
   // CK1-DAG: [[DEV]] = sext i32 [[DEV32:%.+]] to i64
-  // CK1-DAG: [[PRIVATES:%.+]] = getelementptr inbounds nuw [[KMP_TASK_T_WITH_PRIVATES]], ptr [[TASK]], i32 0, i32 1
-  // CK1-32-DAG: [[FPBPGEP:%.+]] = getelementptr inbounds nuw [[KMP_PRIVATES_T]], ptr [[PRIVATES]], i32 0, i32 1
-  // CK1-64-DAG: [[FPBPGEP:%.+]] = getelementptr inbounds nuw [[KMP_PRIVATES_T]], ptr [[PRIVATES]], i32 0, i32 0
+  // CK1-64-DAG: [[PRIVATES:%.+]] = getelementptr inbounds nuw i8, ptr [[TASK]], i64 40
+  // CK1-32-DAG: [[PRIVATES:%.+]] = getelementptr inbounds nuw i8, ptr [[TASK]], i32 20
+  // CK1-32-DAG: [[FPBPGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i32 8
+  // CK1-64-DAG: [[FPBPGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 0
   // CK1-DAG: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{4|8}} [[FPBPGEP]], ptr align {{4|8}} [[BPGEP:%.+]], i[[sz]] {{4|8}}, i1 false)
   // CK1-DAG: [[BPGEP]] = getelementptr inbounds [1 x ptr], ptr [[BP:%.+]], i32 0, i32 0
   // CK1-DAG: [[BPGEP:%.+]] = getelementptr inbounds [1 x ptr], ptr [[BP]], i32 0, i32 0
   // CK1-DAG: store ptr [[GC:@[^,]+]], ptr [[BPGEP]], align
-  // CK1-32-DAG: [[FPPGEP:%.+]] = getelementptr inbounds nuw [[KMP_PRIVATES_T]], ptr [[PRIVATES]], i32 0, i32 2
-  // CK1-64-DAG: [[FPPGEP:%.+]] = getelementptr inbounds nuw [[KMP_PRIVATES_T]], ptr [[PRIVATES]], i32 0, i32 1
+  // CK1-32-DAG: [[FPPGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i32 12
+  // CK1-64-DAG: [[FPPGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 8
   // CK1-DAG: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{4|8}} [[FPPGEP]], ptr align {{4|8}} [[PGEP:%.+]], i[[sz]] {{4|8}}, i1 false)
   // CK1-DAG: [[PGEP]] = getelementptr inbounds [1 x ptr], ptr [[P:%.+]], i32 0, i32 0
   // CK1-DAG: [[PGEP:%.+]] = getelementptr inbounds [1 x ptr], ptr [[P]], i32 0, i32 0
   // CK1-DAG: store ptr [[GC]], ptr [[PGEP]], align
-  // CK1-32-DAG: [[FPSZGEP:%.+]] = getelementptr inbounds nuw [[KMP_PRIVATES_T]], ptr [[PRIVATES]], i32 0, i32 0
-  // CK1-64-DAG: [[FPSZGEP:%.+]] = getelementptr inbounds nuw [[KMP_PRIVATES_T]], ptr [[PRIVATES]], i32 0, i32 2
+  // CK1-32-DAG: [[FPSZGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i32 0
+  // CK1-64-DAG: [[FPSZGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 16
   // CK1-DAG: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{4|8}} [[FPSZGEP]], ptr align {{4|8}} [[SIZE00]], i[[sz]] {{4|8}}, i1 false)
   #pragma omp target update if(1+3-5) device(arg) from(gc) nowait
   {++arg;}
@@ -135,7 +132,7 @@ void foo(int arg) {
   // CK1-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK1-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
   // CK1-DAG: [[VAR0]] = load ptr, ptr getelementptr inbounds nuw (i8, ptr @gb, i{{64|32}} {{8|4}})
-  // CK1-DAG: [[SEC0]] = getelementptr inbounds nuw double, ptr [[SEC00:%.+]], i{{.*}} 0
+  // CK1-DAG: [[SEC0]] = getelementptr inbounds nuw i8, ptr [[SEC00:%.+]], i{{.*}} 0
   // CK1-DAG: [[SEC00]] = load ptr, ptr getelementptr inbounds nuw (i8, ptr @gb, i{{64|32}} {{8|4}})
 
   // CK1: %{{.+}} = add nsw i32 %{{[^,]+}}, 1
@@ -210,10 +207,12 @@ int bar(int arg){
 // CK2-DAG: store ptr [[VAR0:%[^,]+]], ptr [[BP0]]
 // CK2-DAG: store ptr [[SEC0:%[^,]+]], ptr [[P0]]
 // CK2-DAG: [[VAR0]] = load ptr, ptr [[VAR00:%[^,]+]],
-// CK2-DAG: [[VAR00]] = getelementptr inbounds {{.*}}ptr [[THIS:%.+]], i32 0, i32 1
-// CK2-DAG: [[SEC0]] = getelementptr inbounds {{.*}}ptr [[SEC00:%[^,]+]], i{{.+}} 1
+// CK2-64-DAG: [[VAR00]] = getelementptr inbounds {{.*}}ptr [[THIS:%.+]], i64 8
+// CK2-32-DAG: [[VAR00]] = getelementptr inbounds {{.*}}ptr [[THIS:%.+]], i32 4
+// CK2-DAG: [[SEC0]] = getelementptr inbounds {{.*}}ptr [[SEC00:%[^,]+]], i{{.+}} 8
 // CK2-DAG: [[SEC00]] = load ptr, ptr [[SEC000:%[^,]+]],
-// CK2-DAG: [[SEC000]] = getelementptr inbounds {{.*}}ptr [[THIS]], i32 0, i32 1
+// CK2-64-DAG: [[SEC000]] = getelementptr inbounds {{.*}}ptr [[THIS]], i64 8
+// CK2-32-DAG: [[SEC000]] = getelementptr inbounds {{.*}}ptr [[THIS]], i32 4
 
 // CK2: br label %[[IFEND:[^,]+]]
 
@@ -366,8 +365,8 @@ void lvalue(int *B, int l, int e) {
   // CK6-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
   // CK6-DAG: store ptr [[TWO:%.+]], ptr [[BP0]]
   // CK6-DAG: store ptr [[ADD_PTR:%.+]], ptr [[P0]]
-  // CK6-64-DAG: [[ADD_PTR]] = getelementptr inbounds i32, ptr [[ONE:%.+]], i{{32|64}} [[IDX_EXT:%.+]]
-  // CK6-32-DAG: [[ADD_PTR]] = getelementptr inbounds i32, ptr [[ONE:%.+]], i{{32|64}} [[L_VAL:%.+]]
+  // CK6-64-DAG: [[ADD_PTR]] = getelementptr inbounds [4 x i8], ptr [[ONE:%.+]], i{{32|64}} [[IDX_EXT:%.+]]
+  // CK6-32-DAG: [[ADD_PTR]] = getelementptr inbounds [4 x i8], ptr [[ONE:%.+]], i{{32|64}} [[L_VAL:%.+]]
   // CK6-64-DAG: [[IDX_EXT]] = sext i32 [[L_VAL:%.+]] to i64
   // CK6-DAG: [[L_VAL]] = load i32, ptr [[L_ADDR:%.+]]
   // CK6-DAG: store i32 {{.+}}, ptr [[L_ADDR]]
@@ -411,9 +410,9 @@ void lvalue(int *B, int l, int e) {
   // CK7-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
   // CK7-DAG: store ptr [[B_VAL:%.+]], ptr [[BP0]]
   // CK7-DAG: store ptr [[ARRAY_IDX:%.+]], ptr [[P0]]
-  // CK7-DAG: [[ARRAY_IDX]] = getelementptr inbounds i32, ptr [[ADD_PTR:%.+]], i{{32|64}} [[IDX_PROM:%.+]]
-  // CK7-64-DAG: [[ADD_PTR]] = getelementptr inbounds i32, ptr [[ONE:%.+]], i64 [[IDX_EXT:%.+]]
-  // CK7-32-DAG: [[ADD_PTR]] = getelementptr inbounds i32, ptr [[B_VAL_2:%.+]], i32 [[L_VAL:%.+]]
+  // CK7-DAG: [[ARRAY_IDX]] = getelementptr inbounds [4 x i8], ptr [[ADD_PTR:%.+]], i{{32|64}} [[IDX_PROM:%.+]]
+  // CK7-64-DAG: [[ADD_PTR]] = getelementptr inbounds [4 x i8], ptr [[ONE:%.+]], i64 [[IDX_EXT:%.+]]
+  // CK7-32-DAG: [[ADD_PTR]] = getelementptr inbounds [4 x i8], ptr [[B_VAL_2:%.+]], i32 [[L_VAL:%.+]]
   // CK7-32-DAG: [[B_VAL]] = load ptr, ptr [[B_ADDR:%.+]]
   // CK7-32-DAG: [[B_VAL_2]] = load ptr, ptr [[B_ADDR]]
   // CK7-32-DAG: [[L_VAL]] = load i32, ptr [[L_ADDR:%.+]]
@@ -463,17 +462,18 @@ void lvalue(int **B, int l, int e) {
   // CK8-DAG: store ptr [[ARRAY_IDX_1_VAL:%.+]], ptr [[BP0]]
   // CK8-DAG: store ptr [[ARRAY_IDX_4:%.+]], ptr [[P0]]
   // CK8-DAG: [[ARRAY_IDX_1_VAL]] = load ptr, ptr [[ARRAY_IDX_1:%[^,]+]]
-  // CK8-DAG: [[ARRAY_IDX_1]] = getelementptr inbounds ptr, ptr [[ADD_PTR:%.+]], i{{.+}} 1
-  // CK8-64-DAG: [[ADD_PTR]] = getelementptr inbounds ptr, ptr [[B_VAL:%.+]], i{{.+}} [[IDX_EXT:%.+]]
+  // CK8-64-DAG: [[ARRAY_IDX_1]] = getelementptr inbounds i8, ptr [[ADD_PTR:%.+]], i64 8
+  // CK8-32-DAG: [[ARRAY_IDX_1]] = getelementptr inbounds i8, ptr [[ADD_PTR:%.+]], i32 4
+  // CK8-64-DAG: [[ADD_PTR]] = getelementptr inbounds [8 x i8], ptr [[B_VAL:%.+]], i{{.+}} [[IDX_EXT:%.+]]
   // CK8-64-DAG: [[IDX_EXT]] = sext i32 [[L_VAL:%.+]] to i64
-  // CK8-DAG: [[ARRAY_IDX_4]] = getelementptr inbounds i32, ptr [[FIVE:%.+]], i{{.+}} 2
+  // CK8-DAG: [[ARRAY_IDX_4]] = getelementptr inbounds i8, ptr [[FIVE:%.+]], i{{.+}} 8
   // CK8-DAG: [[FIVE]] = load ptr, ptr [[ARRAY_IDX_3:%.+]],
-  // CK8-64-DAG: [[ARRAY_IDX_3:%.+]] = getelementptr inbounds ptr, ptr [[ADD_PTR_2:%.+]], i{{.+}} 1
-  // CK8-64-DAG: [[ADD_PTR_2]] = getelementptr inbounds ptr, ptr [[B_VAL:%.+]], i{{.+}} [[IDX_EXT_1:%.+]]
+  // CK8-64-DAG: [[ARRAY_IDX_3:%.+]] = getelementptr inbounds i8, ptr [[ADD_PTR_2:%.+]], i64 8
+  // CK8-64-DAG: [[ADD_PTR_2]] = getelementptr inbounds [8 x i8], ptr [[B_VAL:%.+]], i{{.+}} [[IDX_EXT_1:%.+]]
   // CK8-64-DAG: [[IDX_EXT_1]] = sext i32 [[L_VAL:%.+]] to i{{.+}}
-  // CK8-32-DAG: [[ADD_PTR]] = getelementptr inbounds ptr, ptr [[B_VAL:%.+]], i{{.+}} [[L_VAL:%.+]]
-  // CK8-32-DAG: [[ARRAY_IDX_4:%.+]] = getelementptr inbounds ptr, ptr [[ADD_PTR_2:%.+]], i{{.+}} 1
-  // CK8-32-DAG: [[ADD_PTR_2]] = getelementptr inbounds ptr, ptr [[B_VAL:%.+]], i{{.+}} [[L_VAL:%.+]]
+  // CK8-32-DAG: [[ADD_PTR]] = getelementptr inbounds [4 x i8], ptr [[B_VAL:%.+]], i{{.+}} [[L_VAL:%.+]]
+  // CK8-32-DAG: [[ARRAY_IDX_4:%.+]] = getelementptr inbounds i8, ptr [[ADD_PTR_2:%.+]], i32 4
+  // CK8-32-DAG: [[ADD_PTR_2]] = getelementptr inbounds [4 x i8], ptr [[B_VAL:%.+]], i{{.+}} [[L_VAL:%.+]]
   #pragma omp target update to((B+l)[1][2])
   (B+l)[1][2] += e;
   #pragma omp target update from((B+l)[1][2])
@@ -519,10 +519,10 @@ void lvalue(struct S *s, int l, int e) {
   // CK9-DAG: store ptr [[P_VAL:%.+]], ptr [[BP0]]
   // CK9-DAG: store ptr [[P_VAL_1:%.+]], ptr [[P0]]
   // CK9-DAG: [[P_VAL]] = load ptr, ptr [[P:%.+]],
-  // CK9-DAG: [[P]] = getelementptr inbounds nuw [[STRUCT_S:%.+]], ptr [[S_VAL:%.+]], i32 0, i32 0
+  // CK9-DAG: [[P]] = getelementptr inbounds nuw i8, ptr [[S_VAL:%.+]], {{i32|i64}} 0
   // CK9-DAG: [[S_VAL]] = load ptr, ptr [[S_ADDR:%.+]]
   // CK9-DAG: [[P_VAL_1]] = load ptr, ptr [[P_1:%.+]],
-  // CK9-DAG: [[P_1]] = getelementptr inbounds nuw [[STRUCT_S]], ptr [[S_VAL_2:%.+]], i32 0, i32 0
+  // CK9-DAG: [[P_1]] = getelementptr inbounds nuw i8, ptr [[S_VAL_2:%.+]], {{i32|i64}} 0
   // CK9-DAG: [[S_VAL_2]] = load ptr, ptr [[S_ADDR]]
   #pragma omp target update to(*(s->p))
     *(s->p) += e;
@@ -568,13 +568,13 @@ void lvalue(struct S *s, int l, int e) {
   // CK10-DAG: store ptr [[S_P:%.+]], ptr [[BP0]]
   // CK10-DAG: store ptr [[ADD_PTR:%.+]], ptr [[P0]]
   // CK10-DAG: [[S_P]] = load ptr, ptr [[P_VAL:%.+]]
-  // CK10-DAG: getelementptr inbounds {{.+}}, ptr [[SS:%.+]], i32 0, i32 0
+  // CK10-DAG: getelementptr inbounds {{.+}}, ptr [[SS:%.+]], {{i32|i64}} 0
   // CK10-DAG: [[SS]] = load ptr, ptr [[S_ADDR:%.+]]
-  // CK10-64-DAG: [[ADD_PTR]] = getelementptr inbounds double, ptr [[S_P_1:%.+]], i{{.+}} [[IDX_EXT:%.+]]
-  // CK10-32-DAG: [[ADD_PTR]] = getelementptr inbounds double, ptr [[S_P_1:%.+]], i{{.+}} [[L_VAL:%.+]]
+  // CK10-64-DAG: [[ADD_PTR]] = getelementptr inbounds [8 x i8], ptr [[S_P_1:%.+]], i{{.+}} [[IDX_EXT:%.+]]
+  // CK10-32-DAG: [[ADD_PTR]] = getelementptr inbounds [8 x i8], ptr [[S_P_1:%.+]], i{{.+}} [[L_VAL:%.+]]
   // CK10-64-DAG: [[IDX_EXT]] = sext i32 [[L_VAL:%.+]] to i64
   // CK10-DAG: [[S_P_1]] = load ptr, ptr [[P_VAL_1:%.+]]
-  // CK10-DAG: getelementptr inbounds {{.+}}, ptr [[SS_1:%.+]], i32 0, i32 0
+  // CK10-DAG: getelementptr inbounds {{.+}}, ptr [[SS_1:%.+]], {{i32|i64}} 0
   // CK10-DAG: [[SS_1]] = load ptr, ptr [[S_ADDR]]
   #pragma omp target update to(*(s->p+l))
     *(s->p+l) += e;
@@ -620,13 +620,13 @@ void lvalue(struct S *s, int l, int e) {
   // CK11-DAG: store ptr [[S_P:%.+]], ptr [[BP0]]
   // CK11-DAG: store ptr [[ARRAY_IDX:%.+]], ptr [[P0]]
   // CK11-DAG: [[S_P]] = load ptr, ptr [[P:%.+]],
-  // CK11-DAG: [[P]] = getelementptr inbounds nuw [[STRUCT_S:%.+]], ptr [[SS_1:%.+]], i32 0, i32 0
-  // CK11-DAG: [[ARRAY_IDX]] = getelementptr inbounds double, ptr [[ADD_PTR:%.+]], i{{.+}} 3
-  // CK11-64-DAG: [[ADD_PTR]] = getelementptr inbounds double, ptr [[S_P:%.+]], i{{.+}} [[IDX_EXT:%.+]]
-  // CK11-32-DAG: [[ADD_PTR]] = getelementptr inbounds double, ptr [[S_P:%.+]], i{{.+}} [[L_VAL:%.+]]
+  // CK11-DAG: [[P]] = getelementptr inbounds nuw i8, ptr [[SS_1:%.+]], {{i32|i64}} 0
+  // CK11-DAG: [[ARRAY_IDX]] = getelementptr inbounds i8, ptr [[ADD_PTR:%.+]], i{{.+}} 24
+  // CK11-64-DAG: [[ADD_PTR]] = getelementptr inbounds [8 x i8], ptr [[S_P:%.+]], i{{.+}} [[IDX_EXT:%.+]]
+  // CK11-32-DAG: [[ADD_PTR]] = getelementptr inbounds [8 x i8], ptr [[S_P:%.+]], i{{.+}} [[L_VAL:%.+]]
   // CK11-64-DAG: [[IDX_EXT]] = sext i32 [[L_VAL:%.+]] to i64
   // CK11-DAG: [[S_P]] = load ptr, ptr [[P_1:%.+]],
-  // CK11-DAG: [[P_1]] = getelementptr inbounds nuw [[STRUCT_S]], ptr [[S_ADDR:%.+]], i32 0, i32 0
+  // CK11-DAG: [[P_1]] = getelementptr inbounds nuw i8, ptr [[S_ADDR:%.+]], {{i32|i64}} 0
   #pragma omp target update to((s->p+l)[3])
     (s->p+l)[3] += e;
   #pragma omp target update from((s->p+l)[3])
@@ -672,14 +672,16 @@ void lvalue(struct S *s, int l, int e) {
   // CK12-DAG: store ptr [[PVAL:%.+]], ptr [[BP0]]
   // CK12-DAG: store ptr [[PVAL1:%.+]], ptr [[P0]]
   // CK12-DAG: [[PVAL]] = load ptr, ptr [[P:%[^,]+]]
-  // CK12-DAG: [[P]] = getelementptr inbounds nuw %struct.S, ptr [[SPVAL:%.+]], i32 0, i32 0
+  // CK12-DAG: [[P]] = getelementptr inbounds nuw i8, ptr [[SPVAL:%.+]], {{i32|i64}} 0
   // CK12-DAG: [[SPVAL]] = load ptr, ptr [[SP:%[^,]+]]
-  // CK12-DAG: [[SP]] = getelementptr inbounds nuw %struct.S, ptr [[SADDRVAL:%.+]], i32 0, i32 1
+  // CK12-64-DAG: [[SP]] = getelementptr inbounds nuw i8, ptr [[SADDRVAL:%.+]], i64 8
+  // CK12-32-DAG: [[SP]] = getelementptr inbounds nuw i8, ptr [[SADDRVAL:%.+]], i32 4
   // CK12-DAG: [[SADDRVAL]] = load ptr, ptr %s.addr
   // CK12-DAG: [[PVAL1]] = load ptr, ptr [[P1:%[^,]+]]
-  // CK12-DAG: [[P1]] = getelementptr inbounds nuw %struct.S, ptr [[SPVAL1:%.+]], i32 0, i32 0
+  // CK12-DAG: [[P1]] = getelementptr inbounds nuw i8, ptr [[SPVAL1:%.+]], {{i32|i64}} 0
   // CK12-DAG: [[SPVAL1]] = load ptr, ptr [[SP1:%[^,]+]]
-  // CK12-DAG: [[SP1]] = getelementptr inbounds nuw %struct.S, ptr [[SADDRVAL1:%.+]], i32 0, i32 1
+  // CK12-64-DAG: [[SP1]] = getelementptr inbounds nuw i8, ptr [[SADDRVAL1:%.+]], i64 8
+  // CK12-32-DAG: [[SP1]] = getelementptr inbounds nuw i8, ptr [[SADDRVAL1:%.+]], i32 4
   // CK12-DAG: [[SADDRVAL1]] = load ptr, ptr %s.addr
   #pragma omp target update to(*(s->sp->p))
     *(s->sp->p) = e;
@@ -721,16 +723,18 @@ void lvalue(int **BB, int a, int b) {
   // CK13-DAG: store ptr [[ADD_PTR_VAL:%.+]], ptr [[BP0]]
   // CK13-DAG: store ptr [[ADD_PTR1:%.+]], ptr [[P0]]
   // CK13-DAG: [[ADD_PTR_VAL]] = load ptr, ptr [[ADD_PTR:%[^,]+]]
-  // CK13-DAG: [[ADD_PTR]] = getelementptr inbounds ptr, ptr [[BB:%.+]], i{{.*}} [[A_VAL:%[^,]+]]
+  // CK13-64-DAG: [[ADD_PTR]] = getelementptr inbounds [8 x i8], ptr [[BB:%.+]], i{{.*}} [[A_VAL:%[^,]+]]
+  // CK13-32-DAG: [[ADD_PTR]] = getelementptr inbounds [4 x i8], ptr [[BB:%.+]], i{{.*}} [[A_VAL:%[^,]+]]
   // CK13-DAG: [[BB]] = load ptr, ptr %BB.addr
   // CK13-64-DAG: [[A_VAL:%.+]] = sext i32 [[A_VAL:%.+]] to i64
   // CK13-DAG: [[A_VAL]] = load i32, ptr %a.addr
 
-  // CK13-DAG: [[ADD_PTR1]] = getelementptr inbounds i32, ptr [[ADD_PTR_VAL1:%.+]], i{{.*}} [[B_VAL:%[^,]+]]
+  // CK13-DAG: [[ADD_PTR1]] = getelementptr inbounds [4 x i8], ptr [[ADD_PTR_VAL1:%.+]], i{{.*}} [[B_VAL:%[^,]+]]
   // CK13-64-DAG: [[B_VAL]] = sext i32 [[B_VAL:.+]] to i64
   // CK13-DAG: [[B_VAL]] = load i32, ptr %b.addr
   // CK13-DAG: [[ADD_PTR_VAL1]] = load ptr, ptr [[ADD_PTR2:%[^,]+]]
-  // CK13-DAG: [[ADD_PTR2]] = getelementptr inbounds ptr, ptr [[BB1:%.+]], i{{.*}} [[A_VAL1:%[^,]+]]
+  // CK13-64-DAG: [[ADD_PTR2]] = getelementptr inbounds [8 x i8], ptr [[BB1:%.+]], i{{.*}} [[A_VAL1:%[^,]+]]
+  // CK13-32-DAG: [[ADD_PTR2]] = getelementptr inbounds [4 x i8], ptr [[BB1:%.+]], i{{.*}} [[A_VAL1:%[^,]+]]
   // CK13-DAG: [[BB1]] = load ptr, ptr %BB.addr
   // CK13-64-DAG: [[A_VAL1:%.+]] = sext i32 [[A_VAL1:%.+]] to i64
   // CK13-DAG: [[A_VAL1]] = load i32, ptr %a.addr
@@ -786,10 +790,10 @@ struct SSB {
     // CK14-DAG: store ptr [[D_VAL:%.+]], ptr [[BP0]]
     // CK14-DAG: store ptr [[ADD_PTR:%.+]], ptr [[P0]]
     // CK14-DAG: [[D_VAL]] = load ptr, ptr [[D:%[^,]+]]
-    // CK14-DAG: [[D]] = getelementptr inbounds nuw [[SSB:%struct.SSB]], ptr [[THIS:%.+]], i32 0, i32 0
-    // CK14-DAG: [[ADD_PTR]] = getelementptr inbounds double, ptr [[D_VAL1:%.+]], i{{.+}} 1
+    // CK14-DAG: [[D]] = getelementptr inbounds nuw i8, ptr [[THIS:%.+]], {{i32|i64}} 0
+    // CK14-DAG: [[ADD_PTR]] = getelementptr inbounds i8, ptr [[D_VAL1:%.+]], i{{.+}} 8
     // CK14-DAG: [[D_VAL1]] = load ptr, ptr [[D1:%[^,]+]]
-    // CK14-DAG: [[D1]] = getelementptr inbounds nuw [[SSB]], ptr [[THIS]], i32 0, i32 0
+    // CK14-DAG: [[D1]] = getelementptr inbounds nuw i8, ptr [[THIS]], {{i32|i64}} 0
 
     #pragma omp target update to(*(this->d+1))
     *(this->d+1) = 1;
@@ -845,11 +849,11 @@ void lvalue_member(SSA *sap) {
   // CK15-DAG: store ptr [[P_VAL:%.+]], ptr [[BP0]]
   // CK15-DAG: store ptr [[ADD_PTR:%.+]], ptr [[P0]]
   // CK15-DAG: [[P_VAL]] = load ptr, ptr [[P:%[^,]+]]
-  // CK15-DAG: [[P]] = getelementptr inbounds nuw %struct.SSA, ptr [[SAP_VAL:%.+]], i32 0, i32 0
+  // CK15-DAG: [[P]] = getelementptr inbounds nuw i8, ptr [[SAP_VAL:%.+]], {{i32|i64}} 0
   // CK15-DAG: [[SAP_VAL]] = load ptr, ptr %sap.addr
-  // CK15-DAG: [[ADD_PTR]] = getelementptr inbounds double, ptr [[P_VAL1:%.+]], i{{.*}} 3
+  // CK15-DAG: [[ADD_PTR]] = getelementptr inbounds i8, ptr [[P_VAL1:%.+]], i{{.*}} 24
   // CK15-DAG: [[P_VAL1]] = load ptr, ptr [[P1:%[^,]+]]
-  // CK15-DAG: [[P1]] = getelementptr inbounds nuw %struct.SSA, ptr [[SAP_VAL1:%.+]], i32 0, i32 0
+  // CK15-DAG: [[P1]] = getelementptr inbounds nuw i8, ptr [[SAP_VAL1:%.+]], {{i32|i64}} 0
   // CK15-DAG: [[SAP_VAL1]] = load ptr, ptr %sap.addr
   #pragma omp target update to(*(3+sap->p))
   *(3+sap->p) = 1;
@@ -888,8 +892,8 @@ void lvalue_find_base(float *f, int *i) {
   // CK16-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
   // CK16-DAG: store ptr [[F:%.+]], ptr [[BP0]]
   // CK16-DAG: store ptr [[ADD_PTR:%.+]], ptr [[P0]]
-  // CK16-32-DAG: [[ADD_PTR]] = getelementptr inbounds float, ptr [[THREE:%.+]], i32 [[I:%.+]]
-  // CK16-64-DAG: [[ADD_PTR]] = getelementptr inbounds float, ptr [[THREE:%.+]], i64 [[IDX_EXT:%.+]]
+  // CK16-32-DAG: [[ADD_PTR]] = getelementptr inbounds [4 x i8], ptr [[THREE:%.+]], i32 [[I:%.+]]
+  // CK16-64-DAG: [[ADD_PTR]] = getelementptr inbounds [4 x i8], ptr [[THREE:%.+]], i64 [[IDX_EXT:%.+]]
   // CK16-DAG: [[THREE]] = load ptr, ptr [[F_ADDR:%.+]],
   // CK16-DAG: [[F]] = load ptr, ptr [[F_ADDR]],
   // CK16-64-DAG: [[IDX_EXT]] = sext i32 [[I:%.+]] to i64
@@ -939,27 +943,30 @@ void lvalue_find_base(float **f, SSA *sa) {
   // CK17-DAG: store ptr [[ADD_PTR_VAL:%.+]], ptr [[BP0]],
   // CK17-DAG: store ptr [[ADD_PTR_I:%.+]], ptr [[P0]],
   // CK17-DAG: [[ADD_PTR_VAL]] = load ptr, ptr [[ADD_PTR:%[^,]+]]
-  // CK17-DAG: [[ADD_PTR]] = getelementptr inbounds ptr, ptr [[F:%.+]], i{{.*}} [[I_PLUS_ONE:[^,]*]]
+  // CK17-64-DAG: [[ADD_PTR]] = getelementptr inbounds [8 x i8], ptr [[F:%.+]], i{{.*}} [[I_PLUS_ONE:[^,]*]]
+  // CK17-32-DAG: [[ADD_PTR]] = getelementptr inbounds [4 x i8], ptr [[F:%.+]], i{{.*}} [[I_PLUS_ONE:[^,]*]]
   // CK17-DAG: [[F]] = load ptr, ptr %f.addr
   // CK17-64-DAG: [[I_PLUS_ONE]] = sext i32 [[I_PLUS_ONE:%.+]] to i64
   // CK17-DAG: [[I_PLUS_ONE]] = add nsw i32 1, [[IVAL:%.+]]
   // CK17-DAG: [[IVAL]] = load i32, ptr [[I:%[^,]+]]
-  // CK17-DAG: [[I]] = getelementptr inbounds nuw %struct.SSA, ptr [[SA:%.+]], i32 0, i32 0
+  // CK17-DAG: [[I]] = getelementptr inbounds nuw i8, ptr [[SA:%.+]], {{i32|i64}} 0
 
-  // CK17-DAG: [[ADD_PTR_I]] = getelementptr inbounds float, ptr [[ADD_PTR_VAL1:%.+]], i{{.*}} [[I_VAL1:%.+]]
+  // CK17-DAG: [[ADD_PTR_I]] = getelementptr inbounds [4 x i8], ptr [[ADD_PTR_VAL1:%.+]], i{{.*}} [[I_VAL1:%.+]]
   // CK17-64-DAG: [[I_VAL1]] = sext i32 [[I_VAL1:%.+]] to i64
   // CK17-DAG: [[I_VAL1]] = load i32, ptr [[I1:%[^,]+]]
-  // CK17-DAG: [[I1]] = getelementptr inbounds nuw %struct.SSA, ptr [[SA_VAL1:%.+]], i32 0, i32 0
+  // CK17-DAG: [[I1]] = getelementptr inbounds nuw i8, ptr [[SA_VAL1:%.+]], {{i32|i64}} 0
   // CK17-DAG: [[SA_VAL1]] = load ptr, ptr [[SA1:%[^,]+]]
-  // CK17-DAG: [[SA1]] = getelementptr inbounds nuw %struct.SSA, ptr [[SA_VAL2:%.+]], i32 0, i32 1
+  // CK17-64-DAG: [[SA1]] = getelementptr inbounds nuw i8, ptr [[SA_VAL2:%.+]], i64 8
+  // CK17-32-DAG: [[SA1]] = getelementptr inbounds nuw i8, ptr [[SA_VAL2:%.+]], i32 4
   // CK17-DAG: [[SA_VAL2]] = load ptr, ptr %sa.addr
   // CK17-DAG: [[ADD_PTR_VAL1]] = load ptr, ptr [[ADD_PTR1:%[^,]+]]
-  // CK17-DAG: [[ADD_PTR1]] = getelementptr inbounds ptr, ptr [[F1:%.+]], i{{.*}} [[I_PLUS_ONE1:[^,]*]]
+  // CK17-64-DAG: [[ADD_PTR1]] = getelementptr inbounds [8 x i8], ptr [[F1:%.+]], i{{.*}} [[I_PLUS_ONE1:[^,]*]]
+  // CK17-32-DAG: [[ADD_PTR1]] = getelementptr inbounds [4 x i8], ptr [[F1:%.+]], i{{.*}} [[I_PLUS_ONE1:[^,]*]]
   // CK17-DAG: [[F1]] = load ptr, ptr %f.addr
   // CK17-64-DAG: [[I_PLUS_ONE1]] = sext i32 [[I_PLUS_ONE1:%.+]] to i64
   // CK17-DAG: [[I_PLUS_ONE1]] = add nsw i32 1, [[IVAL1:%.+]]
   // CK17-DAG: [[IVAL1]] = load i32, ptr [[I2:%[^,]+]]
-  // CK17-DAG: [[I2]] = getelementptr inbounds nuw %struct.SSA, ptr [[SA:%.+]], i32 0, i32 0
+  // CK17-DAG: [[I2]] = getelementptr inbounds nuw i8, ptr [[SA:%.+]], {{i32|i64}} 0
 
   #pragma omp target update to(*(sa->sa->i+*(1+sa->i+f)))
   *(sa->sa->i+*(1+sa->i+f)) = 1;
@@ -1128,9 +1135,10 @@ struct ST {
 void foo(int arg) {
   ST arr[3][4];
   // CK20: [[DIMS:%.+]] = alloca [3 x [[STRUCT_DESCRIPTOR]]],
-  // CK20: [[ARRAY_IDX:%.+]] = getelementptr inbounds nuw [3 x [4 x [[STRUCT_ST]]]], ptr [[ARR:%.+]], {{.+}} 0, {{.+}} 0
-  // CK20: [[ARRAY_DECAY:%.+]] = getelementptr inbounds [4 x [[STRUCT_ST]]], ptr [[ARRAY_IDX]], {{.+}} 0, {{.+}} 0
-  // CK20: [[ARRAY_IDX_1:%.+]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[ARRAY_DECAY]], {{.+}}
+  // CK20: [[ARRAY_IDX:%.+]] = getelementptr inbounds nuw i8, ptr [[ARR:%.+]], {{.+}} 0
+  // CK20: [[ARRAY_DECAY:%.+]] = getelementptr inbounds i8, ptr [[ARRAY_IDX]], {{.+}} 0
+  // CK20-64: [[ARRAY_IDX_1:%.+]] = getelementptr inbounds nuw i8, ptr [[ARRAY_DECAY]], i64 16
+  // CK20-32: [[ARRAY_IDX_1:%.+]] = getelementptr inbounds nuw i8, ptr [[ARRAY_DECAY]], i32 8
   // CK20: [[BP0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[BP:%.+]], {{.+}} 0, {{.+}} 0
   // CK20: store ptr [[ARR]], ptr [[BP0]],
   // CK20: [[P0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[P:%.+]], {{.+}} 0, {{.+}} 0
@@ -1196,10 +1204,12 @@ struct ST {
   // CK21: _ZN2ST3fooEv
   void foo() {
     // CK21: [[DIMS:%.+]] = alloca [4 x [[STRUCT_DESCRIPTOR]]],
-    // CK21: [[ARRAY_IDX:%.+]] = getelementptr inbounds nuw [10 x [10 x [10 x ptr]]], ptr [[DPTR:%.+]], {{.+}} 0, {{.+}} 0
-    // CK21: [[ARRAY_DECAY:%.+]] = getelementptr inbounds [10 x [10 x ptr]], ptr [[ARRAY_IDX]], {{.+}} 0, {{.+}} 0
-    // CK21: [[ARRAY_IDX_1:%.+]] = getelementptr inbounds nuw [10 x ptr], ptr [[ARRAY_DECAY]], {{.+}} 1
-    // CK21: [[ARRAY_DECAY_2:%.+]] = getelementptr inbounds [10 x ptr], ptr [[ARRAY_IDX_1]], {{.+}} 0, {{.+}} 0
+    // CK21: [[DPTR:%.+]] = getelementptr inbounds nuw i8, ptr [[THIS:%.+]], {{.+}} 0
+    // CK21: [[ARRAY_IDX:%.+]] = getelementptr inbounds nuw i8, ptr [[DPTR]], {{.+}} 0
+    // CK21: [[ARRAY_DECAY:%.+]] = getelementptr inbounds i8, ptr [[ARRAY_IDX]], {{.+}} 0
+    // CK21-64: [[ARRAY_IDX_1:%.+]] = getelementptr inbounds nuw i8, ptr [[ARRAY_DECAY]], i64 80
+    // CK21-32: [[ARRAY_IDX_1:%.+]] = getelementptr inbounds nuw i8, ptr [[ARRAY_DECAY]], i32 40
+    // CK21: [[ARRAY_DECAY_2:%.+]] = getelementptr inbounds i8, ptr [[ARRAY_IDX_1]], {{.+}} 0
     // CK21: [[ARRAY_IDX_3:%.+]] = getelementptr inbounds {{.+}}, ptr [[ARRAY_DECAY_2]], {{.+}} 0
     // CK21: [[BP0:%.+]] = getelementptr inbounds [2 x ptr], ptr [[BP:%.+]], {{.+}} 0, {{.+}} 0
     // CK21: [[P0:%.+]] = getelementptr inbounds [2 x ptr], ptr [[P:%.+]], i{{.+}} 0, i{{.+}} 0
@@ -1273,9 +1283,10 @@ struct ST {
   // CK22: _ZN2ST3fooEPA10_Pi
   void foo(int *arr[5][10]) {
     // CK22: [[DIMS:%.+]] = alloca [4 x [[STRUCT_DESCRIPTOR]]],
-    // CK22: [[ARRAY_IDX:%.+]] = getelementptr inbounds nuw [10 x ptr], ptr [[ARR:%.+]], {{.+}} 0
-    // CK22: [[ARRAY_DECAY:%.+]] = getelementptr inbounds [10 x ptr], ptr [[ARRAY_IDX]], {{.+}} 0, {{.+}} 0
-    // CK22: [[ARRAY_IDX_2:%.+]] = getelementptr inbounds nuw ptr, ptr [[ARRAY_DECAY:%.+]], {{.+}} 1
+    // CK22: [[ARRAY_IDX:%.+]] = getelementptr inbounds nuw i8, ptr [[ARR:%.+]], {{.+}} 0
+    // CK22: [[ARRAY_DECAY:%.+]] = getelementptr inbounds i8, ptr [[ARRAY_IDX]], {{.+}} 0
+    // CK22-64: [[ARRAY_IDX_2:%.+]] = getelementptr inbounds nuw i8, ptr [[ARRAY_DECAY:%.+]], i64 8
+    // CK22-32: [[ARRAY_IDX_2:%.+]] = getelementptr inbounds nuw i8, ptr [[ARRAY_DECAY:%.+]], i32 4
     // CK22: [[BP0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[BP:%.+]], {{.+}} 0, {{.+}} 0
     // CK22: [[P0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[P:%.+]], i{{.+}} 0, i{{.+}} 0
     // CK22: [[DIM_1:%.+]] = getelementptr inbounds [4 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 0
@@ -1349,11 +1360,11 @@ void foo(int arg) {
   float farr[5][5][5];
   // CK23: [[ARG_ADDR:%.+]] = alloca i32,
   // CK23: [[DIMS:%.+]] = alloca [4 x [[STRUCT_DESCRIPTOR]]],
-  // CK23: [[ARRAY_IDX:%.+]] = getelementptr inbounds nuw [5 x [5 x [5 x float]]], ptr [[ARR:%.+]], {{.+}} 0, {{.+}} 0
-  // CK23: [[ARRAY_DECAY:%.+]] = getelementptr inbounds [5 x [5 x float]], ptr [[ARRAY_IDX]], {{.+}} 0, {{.+}} 0
-  // CK23: [[ARRAY_IDX_1:%.+]] = getelementptr inbounds nuw [5 x float], ptr [[ARRAY_DECAY]], {{.+}}
-  // CK23: [[ARRAY_DECAY_2:%.+]] = getelementptr inbounds [5 x float], ptr [[ARRAY_IDX_1]], {{.+}} 0, {{.+}} 0
-  // CK23: [[ARRAY_IDX_2:%.+]] = getelementptr inbounds nuw float, ptr [[ARRAY_DECAY_2]], {{.+}}
+  // CK23: [[ARRAY_IDX:%.+]] = getelementptr inbounds nuw i8, ptr [[ARR:%.+]], {{.+}} 0
+  // CK23: [[ARRAY_DECAY:%.+]] = getelementptr inbounds i8, ptr [[ARRAY_IDX]], {{.+}} 0
+  // CK23: [[ARRAY_IDX_1:%.+]] = getelementptr inbounds nuw i8, ptr [[ARRAY_DECAY]], {{.+}} 20
+  // CK23: [[ARRAY_DECAY_2:%.+]] = getelementptr inbounds i8, ptr [[ARRAY_IDX_1]], {{.+}} 0
+  // CK23: [[ARRAY_IDX_2:%.+]] = getelementptr inbounds nuw i8, ptr [[ARRAY_DECAY_2]], {{.+}}
   // CK23: [[MUL:%.+]] = mul nuw i64 4,
   // CK23: [[BP0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[BP:%.+]], {{.+}} 0, {{.+}} 0
   // CK23: store ptr [[ARR]], ptr [[BP0]],
@@ -1422,11 +1433,11 @@ void foo(int arg) {
 void foo(int arg) {
   double darr[3][4][5];
   // CK24: [[DIMS:%.+]] = alloca [4 x [[STRUCT_DESCRIPTOR]]],
-  // CK24: [[ARRAY_IDX:%.+]] = getelementptr inbounds nuw [3 x [4 x [5 x double]]], ptr [[ARR:%.+]], {{.+}} 0, {{.+}} 0
-  // CK24: [[ARRAY_DECAY:%.+]] = getelementptr inbounds [4 x [5 x double]], ptr [[ARRAY_IDX]], {{.+}} 0, {{.+}} 0
-  // CK24: [[ARRAY_IDX_1:%.+]] = getelementptr inbounds nuw [5 x double], ptr [[ARRAY_DECAY]], {{.+}}
-  // CK24: [[ARRAY_DECAY_2:%.+]] = getelementptr inbounds [5 x double], ptr [[ARRAY_IDX_1]], {{.+}} 0, {{.+}} 0
-  // CK24: [[ARRAY_IDX_2:%.+]] = getelementptr inbounds nuw double, ptr [[ARRAY_DECAY_2]], {{.+}}
+  // CK24: [[ARRAY_IDX:%.+]] = getelementptr inbounds nuw i8, ptr [[ARR:%.+]], {{.+}} 0
+  // CK24: [[ARRAY_DECAY:%.+]] = getelementptr inbounds i8, ptr [[ARRAY_IDX]], {{.+}} 0
+  // CK24: [[ARRAY_IDX_1:%.+]] = getelementptr inbounds nuw [40 x i8], ptr [[ARRAY_DECAY]], {{.+}}
+  // CK24: [[ARRAY_DECAY_2:%.+]] = getelementptr inbounds i8, ptr [[ARRAY_IDX_1]], {{.+}} 0
+  // CK24: [[ARRAY_IDX_2:%.+]] = getelementptr inbounds nuw i8, ptr [[ARRAY_DECAY_2]], {{.+}}
   // CK24: [[MUL:%.+]] = mul nuw i64 8,
   // CK24: [[SUB:%.+]] = sub nuw i64 4, [[ARG:%.+]]
   // CK24: [[LEN:%.+]] = udiv {{.+}} [[SUB]], 1
@@ -1500,15 +1511,15 @@ void foo(int arg) {
 
   // CK25: [[DIMS:%.+]] = alloca [4 x [[STRUCT_DESCRIPTOR]]],
   // CK25: [[DIMS_2:%.+]] = alloca [3 x [[STRUCT_DESCRIPTOR]]],
-  // CK25: [[ARRAY_IDX:%.+]] = getelementptr inbounds nuw [3 x [4 x [5 x i32]]], ptr [[ARR:%.+]], {{.+}} 0, {{.+}} 0
-  // CK25: [[ARRAY_DECAY:%.+]] = getelementptr inbounds [4 x [5 x i32]], ptr [[ARRAY_IDX]], {{.+}} 0, {{.+}} 0
-  // CK25: [[ARRAY_IDX_1:%.+]] = getelementptr inbounds nuw [5 x i32], ptr [[ARRAY_DECAY]], {{.+}}
-  // CK25: [[ARRAY_DECAY_2:%.+]] = getelementptr inbounds [5 x i32], ptr [[ARRAY_IDX_1]], {{.+}} 0, {{.+}} 0
-  // CK25: [[ARRAY_IDX_3:%.+]] = getelementptr inbounds nuw {{.+}}, ptr [[ARRAY_DECAY_2]], {{.+}} 1
+  // CK25: [[ARRAY_IDX:%.+]] = getelementptr inbounds nuw i8, ptr [[ARR:%.+]], {{.+}} 0
+  // CK25: [[ARRAY_DECAY:%.+]] = getelementptr inbounds i8, ptr [[ARRAY_IDX]], {{.+}} 0
+  // CK25: [[ARRAY_IDX_1:%.+]] = getelementptr inbounds nuw [20 x i8], ptr [[ARRAY_DECAY]], {{.+}}
+  // CK25: [[ARRAY_DECAY_2:%.+]] = getelementptr inbounds i8, ptr [[ARRAY_IDX_1]], {{.+}} 0
+  // CK25: [[ARRAY_IDX_3:%.+]] = getelementptr inbounds nuw i8, ptr [[ARRAY_DECAY_2]], {{.+}} 4
   // CK25: [[LEN:%.+]] = sub nuw i64 4, [[ARG_ADDR:%.+]]
-  // CK25: [[ARRAY_IDX_4:%.+]] = getelementptr inbounds nuw [4 x [3 x float]], ptr [[FARR:%.+]], {{.+}} 0, {{.+}} 0
-  // CK25: [[ARRAY_DECAY_5:%.+]] = getelementptr inbounds [3 x float], ptr [[ARRAY_IDX_4]], {{.+}} 0, {{.+}} 0
-  // CK25: [[ARRAY_IDX_6:%.+]] = getelementptr inbounds nuw float, ptr [[ARRAY_DECAY_5:%.+]], {{.+}} 1
+  // CK25: [[ARRAY_IDX_4:%.+]] = getelementptr inbounds nuw i8, ptr [[FARR:%.+]], {{.+}} 0
+  // CK25: [[ARRAY_DECAY_5:%.+]] = getelementptr inbounds i8, ptr [[ARRAY_IDX_4]], {{.+}} 0
+  // CK25: [[ARRAY_IDX_6:%.+]] = getelementptr inbounds nuw i8, ptr [[ARRAY_DECAY_5:%.+]], {{.+}} 4
   // CK25: [[BP0:%.+]] = getelementptr inbounds [3 x ptr], ptr [[BP:%.+]], i{{.+}} 0, i{{.+}} 0
   // CK25: [[P0:%.+]] = getelementptr inbounds [3 x ptr], ptr [[P:%.+]], i{{.+}} 0, i{{.+}} 0
   // CK25: [[DIM_1:%.+]] = getelementptr inbounds [4 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 0
@@ -1630,13 +1641,13 @@ struct ST {
   // CK27-LABEL: define {{.+}}foo
   void foo() {
     // CK27: [[THIS:%.+]] = load ptr, ptr %this.addr
-    // CK27: [[OBJ:%.+]] = getelementptr inbounds nuw %struct.ST, ptr [[THIS]], i{{.+}} 0
+    // CK27: [[OBJ:%.+]] = getelementptr inbounds nuw i8, ptr [[THIS]], i{{.+}} 0
     // CK27: store ptr [[THIS]], ptr
     // CK27: store ptr [[OBJ]], ptr
     // CK27: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr %{{.+}}, ptr %{{.+}}, ptr @{{.+}}, ptr @{{.+}}, ptr null, ptr null)
 #pragma omp target update to((([2])this)[0:1])
     // The member is the base pointer of the non-contiguous entry.
-    // CK27: [[P_ADDR:%.+]] = getelementptr inbounds nuw %struct.ST, ptr [[THIS]], i32 0, i32 0
+    // CK27: [[P_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[THIS]], {{i32|i64}} 0
     // CK27-NEXT: [[P:%.+]] = load ptr, ptr [[P_ADDR]]
     // CK27: store ptr [[P]], ptr
     // CK27: getelementptr inbounds [3 x %struct.descriptor_dim{{.*}}], ptr %{{.+}}, i{{.+}} 0, i{{.+}} 0

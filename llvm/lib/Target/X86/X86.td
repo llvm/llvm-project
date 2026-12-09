@@ -2156,15 +2156,15 @@ def : ProcModel<"raptorlake", AlderlakePModel,
                 ProcessorFeatures.ADLFeatures, ProcessorFeatures.ADLTuning>;
 def : ProcModel<"meteorlake", AlderlakePModel,
                 ProcessorFeatures.ADLFeatures, ProcessorFeatures.ADLTuning>;
-def : ProcModel<"arrowlake", AlderlakePModel,
+def : ProcModel<"arrowlake", LunarlakePModel,
                 ProcessorFeatures.ARLFeatures, ProcessorFeatures.ADLTuning>;
-def : ProcModel<"arrowlake-s", AlderlakePModel,
+def : ProcModel<"arrowlake-s", LunarlakePModel,
                 ProcessorFeatures.ARLSFeatures, ProcessorFeatures.ADLTuning>;
 def : ProcessorAlias<"arrowlake_s", "arrowlake-s">;
 def : ProcModel<"lunarlake", LunarlakePModel, ProcessorFeatures.ARLSFeatures,
                 ProcessorFeatures.ADLTuning>;
 foreach P = ["pantherlake", "wildcatlake"] in {
-  def : ProcModel<P, AlderlakePModel, ProcessorFeatures.PTLFeatures,
+  def : ProcModel<P, LunarlakePModel, ProcessorFeatures.PTLFeatures,
                   ProcessorFeatures.ADLTuning>;
 }
 def : ProcModel<"novalake", AlderlakePModel, ProcessorFeatures.NVLFeatures,

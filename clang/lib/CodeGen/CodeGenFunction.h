@@ -2123,6 +2123,7 @@ public:
     class OutlinedRegionBodyRAII {
 
       llvm::AssertingVH<llvm::Instruction> OldAllocaIP;
+      llvm::AssertingVH<llvm::Instruction> OldPostAllocaIP;
       CodeGenFunction::JumpDest OldReturnBlock;
       CodeGenFunction &CGF;
 
@@ -2133,14 +2134,26 @@ public:
         assert(AllocaIP.isValid() &&
                "Must specify Insertion point for allocas of outlined function");
         OldAllocaIP = CGF.AllocaInsertPt;
-        CGF.AllocaInsertPt = &*AllocaIP;
+        OldPostAllocaIP = CGF.PostAllocaInsertPt;
+
+        // Keep allocas and their address-space casts inside the outlined
+        // region. Use a separate marker for allocas so that subsequent allocas
+        // still precede the casts inserted at AllocaIP. The supplied insertion
+        // point may be a terminator, so it cannot itself be cloned as a marker.
+        llvm::Value *Poison = llvm::PoisonValue::get(CGF.Int32Ty);
+        CGF.AllocaInsertPt =
+            new llvm::BitCastInst(Poison, CGF.Int32Ty, "allocapt", AllocaIP);
+        CGF.PostAllocaInsertPt = &*AllocaIP;
 
         OldReturnBlock = CGF.ReturnBlock;
         CGF.ReturnBlock = CGF.getJumpDestInCurrentScope(&RetBB);
       }
 
       ~OutlinedRegionBodyRAII() {
+        llvm::Instruction *AllocaMarker = CGF.AllocaInsertPt;
         CGF.AllocaInsertPt = OldAllocaIP;
+        CGF.PostAllocaInsertPt = OldPostAllocaIP;
+        AllocaMarker->eraseFromParent();
         CGF.ReturnBlock = OldReturnBlock;
       }
     };

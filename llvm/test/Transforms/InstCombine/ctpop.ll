@@ -577,6 +577,48 @@ define i32 @ctpop_add_no_common_bits_shifted(i32 %x) {
   ret i32 %r
 }
 
+define i16 @ctpop_add_no_common_bits_shifted_full_width(i16 %x) {
+; CHECK-LABEL: @ctpop_add_no_common_bits_shifted_full_width(
+; CHECK-NEXT:    [[R2:%.*]] = call range(i16 0, 17) i16 @llvm.ctpop.i16(i16 [[X:%.*]])
+; CHECK-NEXT:    ret i16 [[R2]]
+;
+  %nibble0 = and i16 %x, 15
+  %c0 = call i16 @llvm.ctpop(i16 %nibble0)
+  %lshr1 = lshr i16 %x, 4
+  %nibble1 = and i16 %lshr1, 15
+  %c1 = call i16 @llvm.ctpop(i16 %nibble1)
+  %lshr2 = lshr i16 %x, 8
+  %nibble2 = and i16 %lshr2, 15
+  %c2 = call i16 @llvm.ctpop(i16 %nibble2)
+  %nibble3 = lshr i16 %x, 12
+  %c3 = call i16 @llvm.ctpop(i16 %nibble3)
+  %r0 = add i16 %c0, %c1
+  %r1 = add i16 %r0, %c2
+  %r2 = add i16 %r1, %c3
+  ret i16 %r2
+}
+
+define i16 @ctpop_add_no_common_bits_shifted_full_width_reverse(i16 %x) {
+; CHECK-LABEL: @ctpop_add_no_common_bits_shifted_full_width_reverse(
+; CHECK-NEXT:    [[R2:%.*]] = call range(i16 0, 17) i16 @llvm.ctpop.i16(i16 [[X:%.*]])
+; CHECK-NEXT:    ret i16 [[R2]]
+;
+  %nibble0 = and i16 %x, 15
+  %c0 = call i16 @llvm.ctpop(i16 %nibble0)
+  %lshr1 = lshr i16 %x, 4
+  %nibble1 = and i16 %lshr1, 15
+  %c1 = call i16 @llvm.ctpop(i16 %nibble1)
+  %lshr2 = lshr i16 %x, 8
+  %nibble2 = and i16 %lshr2, 15
+  %c2 = call i16 @llvm.ctpop(i16 %nibble2)
+  %nibble3 = lshr i16 %x, 12
+  %c3 = call i16 @llvm.ctpop(i16 %nibble3)
+  %r0 = add i16 %c3, %c2
+  %r1 = add i16 %r0, %c1
+  %r2 = add i16 %r1, %c0
+  ret i16 %r2
+}
+
 define <4 x i32> @ctpop_add_no_common_bits_shifted_vec(<4 x i32> %x) {
 ; CHECK-LABEL: @ctpop_add_no_common_bits_shifted_vec(
 ; CHECK-NEXT:    [[TMP1:%.*]] = and <4 x i32> [[X:%.*]], splat (i32 255)
@@ -631,6 +673,25 @@ define i64 @ctpop_add_no_common_bits_shifted_overlap(i64 %x) {
   ret i64 %r
 }
 
+; Negative test, summing bits from two different sources
+
+define i64 @ctpop_add_no_common_bits_different_source(i64 %x, i64 %y) {
+; CHECK-LABEL: @ctpop_add_no_common_bits_different_source(
+; CHECK-NEXT:    [[LO:%.*]] = and i64 [[X:%.*]], 15
+; CHECK-NEXT:    [[C0:%.*]] = call range(i64 0, 5) i64 @llvm.ctpop.i64(i64 [[LO]])
+; CHECK-NEXT:    [[HI:%.*]] = lshr i64 [[Y:%.*]], 60
+; CHECK-NEXT:    [[C1:%.*]] = call range(i64 0, 5) i64 @llvm.ctpop.i64(i64 [[HI]])
+; CHECK-NEXT:    [[R:%.*]] = add nuw nsw i64 [[C0]], [[C1]]
+; CHECK-NEXT:    ret i64 [[R]]
+;
+  %lo = and i64 %x, 15
+  %c0 = call i64 @llvm.ctpop.i64(i64 %lo)
+  %hi = lshr i64 %y, 60
+  %c1 = call i64 @llvm.ctpop.i64(i64 %hi)
+  %r = add i64 %c0, %c1
+  ret i64 %r
+}
+
 ; Negative test, ctpop has multiple uses
 
 define i32 @ctpop_add_no_common_bits_shifted_multi_use(i32 %x, ptr %p) {
@@ -649,6 +710,74 @@ define i32 @ctpop_add_no_common_bits_shifted_multi_use(i32 %x, ptr %p) {
   %s = lshr i32 %x, 4
   %hi = and i32 %s, 15
   %c1 = call i32 @llvm.ctpop.i32(i32 %hi)
+  %r = add i32 %c0, %c1
+  ret i32 %r
+}
+
+define i32 @ctpop_add_shifted_top_bits(i32 %x) {
+; CHECK-LABEL: @ctpop_add_shifted_top_bits(
+; CHECK-NEXT:    [[TMP1:%.*]] = and i32 [[X:%.*]], -268435441
+; CHECK-NEXT:    [[R:%.*]] = call range(i32 0, 9) i32 @llvm.ctpop.i32(i32 [[TMP1]])
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %lo = and i32 %x, 15
+  %c0 = call i32 @llvm.ctpop(i32 %lo)
+  %hi = lshr i32 %x, 28
+  %c1 = call i32 @llvm.ctpop(i32 %hi)
+  %r = add i32 %c0, %c1
+  ret i32 %r
+}
+
+define <4 x i32> @ctpop_add_shifted_top_bits_vec(<4 x i32> %x) {
+; CHECK-LABEL: @ctpop_add_shifted_top_bits_vec(
+; CHECK-NEXT:    [[TMP1:%.*]] = and <4 x i32> [[X:%.*]], splat (i32 -268435441)
+; CHECK-NEXT:    [[R:%.*]] = call range(i32 0, 9) <4 x i32> @llvm.ctpop.v4i32(<4 x i32> [[TMP1]])
+; CHECK-NEXT:    ret <4 x i32> [[R]]
+;
+  %lo = and <4 x i32> %x, splat (i32 15)
+  %c0 = call <4 x i32> @llvm.ctpop(<4 x i32> %lo)
+  %hi = lshr <4 x i32> %x, splat (i32 28)
+  %c1 = call <4 x i32> @llvm.ctpop(<4 x i32> %hi)
+  %r = add <4 x i32> %c0, %c1
+  ret <4 x i32> %r
+}
+
+; Negative test, bit 4 is counted twice
+
+define i32 @ctpop_add_shifted_top_bits_overlap(i32 %x) {
+; CHECK-LABEL: @ctpop_add_shifted_top_bits_overlap(
+; CHECK-NEXT:    [[LO:%.*]] = and i32 [[X:%.*]], 31
+; CHECK-NEXT:    [[C0:%.*]] = call range(i32 0, 6) i32 @llvm.ctpop.i32(i32 [[LO]])
+; CHECK-NEXT:    [[HI:%.*]] = lshr i32 [[X]], 4
+; CHECK-NEXT:    [[C1:%.*]] = call range(i32 0, 29) i32 @llvm.ctpop.i32(i32 [[HI]])
+; CHECK-NEXT:    [[R:%.*]] = add nuw nsw i32 [[C0]], [[C1]]
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %lo = and i32 %x, 31
+  %c0 = call i32 @llvm.ctpop(i32 %lo)
+  %hi = lshr i32 %x, 4
+  %c1 = call i32 @llvm.ctpop(i32 %hi)
+  %r = add i32 %c0, %c1
+  ret i32 %r
+}
+
+; Negative test, ctpop has multiple uses
+
+define i32 @ctpop_add_shifted_top_bits_multi_use(i32 %x, ptr %p) {
+; CHECK-LABEL: @ctpop_add_shifted_top_bits_multi_use(
+; CHECK-NEXT:    [[LO:%.*]] = and i32 [[X:%.*]], 15
+; CHECK-NEXT:    [[C0:%.*]] = call range(i32 0, 5) i32 @llvm.ctpop.i32(i32 [[LO]])
+; CHECK-NEXT:    [[HI:%.*]] = lshr i32 [[X]], 28
+; CHECK-NEXT:    [[C1:%.*]] = call range(i32 0, 5) i32 @llvm.ctpop.i32(i32 [[HI]])
+; CHECK-NEXT:    store i32 [[C1]], ptr [[P:%.*]], align 4
+; CHECK-NEXT:    [[R:%.*]] = add nuw nsw i32 [[C0]], [[C1]]
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %lo = and i32 %x, 15
+  %c0 = call i32 @llvm.ctpop(i32 %lo)
+  %hi = lshr i32 %x, 28
+  %c1 = call i32 @llvm.ctpop(i32 %hi)
+  store i32 %c1, ptr %p
   %r = add i32 %c0, %c1
   ret i32 %r
 }
