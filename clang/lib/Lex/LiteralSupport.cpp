@@ -404,22 +404,24 @@ static unsigned ProcessCharEscape(
 }
 
 static bool tryExpandUCN(StringRef &Input, SmallVectorImpl<char> &Buf) {
-  auto AppendCodePoint = [&Buf](uint32_t CodePoint) {
+  StringRef Rest = Input;
+  auto AppendCodePoint = [&Buf, &Input, &Rest](uint32_t CodePoint) {
     char Bytes[4];
     char *End = Bytes;
     if (!llvm::ConvertCodePointToUTF8(CodePoint, End))
       return false;
     Buf.append(Bytes, End);
+    Input = Rest;
     return true;
   };
 
   StringRef Body;
-  if (Input.starts_with("\\N{") || Input.starts_with("\\u{")) {
-    size_t End = Input.find('}');
+  if (Rest.starts_with("\\N{") || Rest.starts_with("\\u{")) {
+    size_t End = Rest.find('}');
     if (End == StringRef::npos)
       return false;
-    Body = Input.take_front(End);
-    Input = Input.drop_front(End + 1);
+    Body = Rest.take_front(End);
+    Rest = Rest.drop_front(End + 1);
     if (Body.consume_front("\\N{")) {
       auto Result = llvm::sys::unicode::nameToCodepointLooseMatching(Body);
       if (!Result)
@@ -431,16 +433,16 @@ static bool tryExpandUCN(StringRef &Input, SmallVectorImpl<char> &Buf) {
     Body = Body.drop_front(3);
   } else {
     unsigned Length;
-    if (Input.consume_front("\\u"))
+    if (Rest.consume_front("\\u"))
       Length = 4;
-    else if (Input.consume_front("\\U"))
+    else if (Rest.consume_front("\\U"))
       Length = 8;
     else
       return false;
-    if (Input.size() < Length)
+    if (Rest.size() < Length)
       return false;
-    Body = Input.take_front(Length);
-    Input = Input.drop_front(Length);
+    Body = Rest.take_front(Length);
+    Rest = Rest.drop_front(Length);
   }
 
   uint32_t CodePoint;
@@ -458,9 +460,8 @@ bool clang::expandUCNs(SmallVectorImpl<char> &Buf, StringRef Input) {
       break;
 
     // A token loaded from a PCH can refer to a spelling that has since changed.
-    StringRef Spelling = Input;
     if (!tryExpandUCN(Input, Buf)) {
-      Buf.append(Spelling.begin(), Spelling.end());
+      Buf.append(Input.begin(), Input.end());
       return false;
     }
   }
