@@ -205,13 +205,11 @@ define i32 @test_row_xmask5_w32(i32 %val) {
   ret i32 %result
 }
 
-; Half-wave swap (wave64 only): lane ^ 32.
+; Half-wave swap (wave64 only): lane ^ 32. On wave32 the index wraps to the
+; identity.
 define i32 @test_half_wave_swap_w64(i32 %val) {
 ; GFX11-LABEL: @test_half_wave_swap_w64(
-; GFX11-NEXT:    [[LO:%.*]] = call range(i32 0, 32) i32 @llvm.amdgcn.mbcnt.lo(i32 -1, i32 0)
-; GFX11-NEXT:    [[IDX:%.*]] = or disjoint i32 [[LO]], 32
-; GFX11-NEXT:    [[RESULT:%.*]] = call i32 @llvm.amdgcn.wave.shuffle.i32(i32 [[VAL:%.*]], i32 [[IDX]])
-; GFX11-NEXT:    ret i32 [[RESULT]]
+; GFX11-NEXT:    ret i32 [[RESULT:%.*]]
 ;
 ; GFX11-W64-LABEL: @test_half_wave_swap_w64(
 ; GFX11-W64-NEXT:    [[RESULT:%.*]] = call i32 @llvm.amdgcn.permlane64.i32(i32 [[VAL:%.*]])
@@ -626,13 +624,10 @@ define i32 @test_identity_shuffle_w32(i32 %val) {
   ret i32 %result
 }
 
-; Negative: index out of range (lane + 32 >= 32 for wave32).
+; Out-of-range index wraps around: lane + 32 is the identity on wave32.
 define i32 @test_out_of_range_w32(i32 %val) {
 ; GFX11-LABEL: @test_out_of_range_w32(
-; GFX11-NEXT:    [[LANE:%.*]] = call range(i32 0, 32) i32 @llvm.amdgcn.mbcnt.lo(i32 -1, i32 0)
-; GFX11-NEXT:    [[IDX:%.*]] = or disjoint i32 [[LANE]], 32
-; GFX11-NEXT:    [[RESULT:%.*]] = call i32 @llvm.amdgcn.wave.shuffle.i32(i32 [[VAL:%.*]], i32 [[IDX]])
-; GFX11-NEXT:    ret i32 [[RESULT]]
+; GFX11-NEXT:    ret i32 [[RESULT:%.*]]
 ;
 ; GFX11-W64-LABEL: @test_out_of_range_w32(
 ; GFX11-W64-NEXT:    [[LANE:%.*]] = call range(i32 0, 33) i32 @llvm.amdgcn.mbcnt.lo(i32 -1, i32 0)
@@ -842,9 +837,7 @@ define i32 @test_bpermute_rotate_add1_w32(i32 %val) {
 ; Unmasked rotate-left-by-3; the index wraps around the wave.
 define i32 @test_rotate_add3_nomask_w32(i32 %val) {
 ; GFX11-LABEL: @test_rotate_add3_nomask_w32(
-; GFX11-NEXT:    [[LANE:%.*]] = call range(i32 0, 32) i32 @llvm.amdgcn.mbcnt.lo(i32 -1, i32 0)
-; GFX11-NEXT:    [[IDX:%.*]] = add nuw nsw i32 [[LANE]], 3
-; GFX11-NEXT:    [[RESULT:%.*]] = call i32 @llvm.amdgcn.wave.shuffle.i32(i32 [[VAL:%.*]], i32 [[IDX]])
+; GFX11-NEXT:    [[RESULT:%.*]] = call i32 @llvm.amdgcn.ds.swizzle(i32 [[VAL:%.*]], i32 49248)
 ; GFX11-NEXT:    ret i32 [[RESULT]]
 ;
 ; GFX11-W64-LABEL: @test_rotate_add3_nomask_w32(
@@ -868,9 +861,7 @@ define i32 @test_rotate_add3_nomask_w32(i32 %val) {
 ; Unmasked rotate-right-by-1; lane 0 reads lane 31.
 define i32 @test_rotate_sub1_nomask_w32(i32 %val) {
 ; GFX11-LABEL: @test_rotate_sub1_nomask_w32(
-; GFX11-NEXT:    [[LANE:%.*]] = call range(i32 0, 32) i32 @llvm.amdgcn.mbcnt.lo(i32 -1, i32 0)
-; GFX11-NEXT:    [[IDX:%.*]] = add nsw i32 [[LANE]], -1
-; GFX11-NEXT:    [[RESULT:%.*]] = call i32 @llvm.amdgcn.wave.shuffle.i32(i32 [[VAL:%.*]], i32 [[IDX]])
+; GFX11-NEXT:    [[RESULT:%.*]] = call i32 @llvm.amdgcn.ds.swizzle(i32 [[VAL:%.*]], i32 50144)
 ; GFX11-NEXT:    ret i32 [[RESULT]]
 ;
 ; GFX11-W64-LABEL: @test_rotate_sub1_nomask_w32(
@@ -894,9 +885,7 @@ define i32 @test_rotate_sub1_nomask_w32(i32 %val) {
 ; lane + 35 wraps to rotate-left-by-3.
 define i32 @test_rotate_add35_nomask_w32(i32 %val) {
 ; GFX11-LABEL: @test_rotate_add35_nomask_w32(
-; GFX11-NEXT:    [[LANE:%.*]] = call range(i32 0, 32) i32 @llvm.amdgcn.mbcnt.lo(i32 -1, i32 0)
-; GFX11-NEXT:    [[IDX:%.*]] = add nuw nsw i32 [[LANE]], 35
-; GFX11-NEXT:    [[RESULT:%.*]] = call i32 @llvm.amdgcn.wave.shuffle.i32(i32 [[VAL:%.*]], i32 [[IDX]])
+; GFX11-NEXT:    [[RESULT:%.*]] = call i32 @llvm.amdgcn.ds.swizzle(i32 [[VAL:%.*]], i32 49248)
 ; GFX11-NEXT:    ret i32 [[RESULT]]
 ;
 ; GFX11-W64-LABEL: @test_rotate_add35_nomask_w32(
@@ -974,12 +963,11 @@ define i32 @test_rotate_add1_w64(i32 %val) {
 }
 
 ; Negative: full-wave64 rotate crosses the 32-lane group boundary, so
-; hasPeriodicLayout<32> rejects it and no fold occurs.
+; hasPeriodicLayout<32> rejects it and no fold occurs. On wave32 the index
+; wraps and this is a plain rotate.
 define i32 @test_rotate_add1_full_w64(i32 %val) {
 ; GFX11-LABEL: @test_rotate_add1_full_w64(
-; GFX11-NEXT:    [[LO:%.*]] = call range(i32 0, 32) i32 @llvm.amdgcn.mbcnt.lo(i32 -1, i32 0)
-; GFX11-NEXT:    [[ADD:%.*]] = add nuw nsw i32 [[LO]], 1
-; GFX11-NEXT:    [[RESULT:%.*]] = call i32 @llvm.amdgcn.wave.shuffle.i32(i32 [[VAL:%.*]], i32 [[ADD]])
+; GFX11-NEXT:    [[RESULT:%.*]] = call i32 @llvm.amdgcn.ds.swizzle(i32 [[VAL:%.*]], i32 49184)
 ; GFX11-NEXT:    ret i32 [[RESULT]]
 ;
 ; GFX11-W64-LABEL: @test_rotate_add1_full_w64(
