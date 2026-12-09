@@ -267,6 +267,9 @@ ExecutionEngine::create(Operation *m, const ExecutionEngineOptions &options,
     tm = std::move(tmOrError.get());
   }
 
+  if (options.jitCodeGenOptLevel)
+    tm->setOptLevel(*options.jitCodeGenOptLevel);
+
   // TODO: Currently, the LLVM module created above has no triple associated
   // with it. Instead, the triple is extracted from the TargetMachine, which is
   // either based on the host defaults or command line arguments when specified
@@ -369,10 +372,8 @@ ExecutionEngine::create(Operation *m, const ExecutionEngineOptions &options,
 
   // Callback to inspect the cache and recompile on demand. This follows Lang's
   // LLJITWithObjectCache example.
-  auto compileFunctionCreator = [&](JITTargetMachineBuilder jtmb)
+  auto compileFunctionCreator = [&](JITTargetMachineBuilder)
       -> Expected<std::unique_ptr<IRCompileLayer::IRCompiler>> {
-    if (options.jitCodeGenOptLevel)
-      jtmb.setCodeGenOptLevel(*options.jitCodeGenOptLevel);
     return std::make_unique<TMOwningSimpleCompiler>(std::move(tm),
                                                     engine->cache.get());
   };

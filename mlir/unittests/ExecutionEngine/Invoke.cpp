@@ -27,6 +27,7 @@
 #include "mlir/Target/LLVMIR/Export.h"
 #include "llvm/Support/TargetSelect.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/Target/TargetMachine.h"
 
 #include "gmock/gmock.h"
 
@@ -58,6 +59,30 @@ static LogicalResult lowerToLLVMDialect(ModuleOp module) {
   pm.addPass(mlir::createConvertFuncToLLVMPass());
   pm.addPass(mlir::createReconcileUnrealizedCastsPass());
   return pm.run(module);
+}
+
+TEST(MLIRExecutionEngine, SKIP_WITHOUT_JIT(CodeGenOptLevel)) {
+  DialectRegistry registry;
+  registerBuiltinDialectTranslation(registry);
+  MLIRContext context(registry);
+  auto module = parseSourceString<ModuleOp>("module {}", &context);
+  ASSERT_TRUE(module);
+
+  auto builder = llvm::orc::JITTargetMachineBuilder::detectHost();
+  ASSERT_TRUE(!!builder);
+  builder->setCodeGenOptLevel(llvm::CodeGenOptLevel::Aggressive);
+  for (bool overrideLevel : {false, true}) {
+    auto tm = builder->createTargetMachine();
+    ASSERT_TRUE(!!tm);
+    llvm::TargetMachine *machine = tm->get();
+    ExecutionEngineOptions options;
+    if (overrideLevel)
+      options.jitCodeGenOptLevel = llvm::CodeGenOptLevel::None;
+    auto engine = ExecutionEngine::create(*module, options, std::move(*tm));
+    ASSERT_TRUE(!!engine);
+    EXPECT_EQ(machine->getOptLevel(), options.jitCodeGenOptLevel.value_or(
+                                          llvm::CodeGenOptLevel::Aggressive));
+  }
 }
 
 TEST(MLIRExecutionEngine, SKIP_WITHOUT_JIT(AddInteger)) {
