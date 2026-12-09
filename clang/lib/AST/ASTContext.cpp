@@ -1842,6 +1842,16 @@ const llvm::fltSemantics &ASTContext::getFloatTypeSemantics(QualType T) const {
   }
 }
 
+// In a CUDA/HIP device compilation, a global uses the host's minimum global
+// alignment so that host and device agree on its address alignment.
+static const TargetInfo &getAlignTargetForVar(const ASTContext &Context,
+                                              const VarDecl *VD) {
+  if (Context.getLangOpts().CUDAIsDevice && VD && VD->hasGlobalStorage())
+    if (const TargetInfo *Aux = Context.getAuxTargetInfo())
+      return *Aux;
+  return Context.getTargetInfo();
+}
+
 CharUnits ASTContext::getDeclAlign(const Decl *D, bool ForAlignof) const {
   unsigned Align = Target->getCharWidth();
 
@@ -2826,7 +2836,7 @@ unsigned ASTContext::getMinGlobalAlignOfVar(uint64_t Size,
   // Make the default handling as that of a non-weak definition in the
   // current translation unit.
   bool HasNonWeakDef = !VD || (VD->hasDefinition() && !VD->isWeak());
-  return getTargetInfo().getMinGlobalAlign(Size, HasNonWeakDef);
+  return getAlignTargetForVar(*this, VD).getMinGlobalAlign(Size, HasNonWeakDef);
 }
 
 CharUnits ASTContext::getOffsetOfBaseWithVBPtr(const CXXRecordDecl *RD) const {
@@ -6757,9 +6767,12 @@ QualType ASTContext::getObjCInterfaceType(const ObjCInterfaceDecl *Decl,
     return QualType(PrevDecl->TypeForDecl, 0);
   }
 
-  // Prefer the definition, if there is one.
-  if (const ObjCInterfaceDecl *Def = Decl->getDefinition())
-    Decl = Def;
+  // Prefer the definition, if there is one. An implicit declaration has none
+  // when it is created, and looking for one can load declarations from an AST
+  // file that refer back to the declaration being created, so skip it here.
+  if (!Decl->isImplicit())
+    if (const ObjCInterfaceDecl *Def = Decl->getDefinition())
+      Decl = Def;
 
   void *Mem = Allocate(sizeof(ObjCInterfaceType), alignof(ObjCInterfaceType));
   auto *T = new (Mem) ObjCInterfaceType(Decl);

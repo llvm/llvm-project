@@ -4318,7 +4318,9 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(Register R,
     uint8_t LHSBitsOrig = LHSBits;
     uint8_t RHSBitsOrig = RHSBits;
 
-    auto LHSOp = BitOp3_Op(LHS, Src, MRI);
+    // Only fold an operand if this is its only user.
+    auto LHSOp = MRI.hasOneNonDBGUser(LHS) ? BitOp3_Op(LHS, Src, MRI)
+                                           : std::pair<unsigned, uint8_t>();
     if (LHSOp.first) {
       NumOpcodes += LHSOp.first;
       LHSBits = LHSOp.second;
@@ -4326,7 +4328,8 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(Register R,
 
     SmallVector<Register, 3> SrcAfterLHS(Src.begin(), Src.end());
 
-    auto RHSOp = BitOp3_Op(RHS, Src, MRI);
+    auto RHSOp = MRI.hasOneNonDBGUser(RHS) ? BitOp3_Op(RHS, Src, MRI)
+                                           : std::pair<unsigned, uint8_t>();
     if (RHSOp.first) {
       NumOpcodes += RHSOp.first;
       RHSBits = RHSOp.second;
@@ -4457,11 +4460,6 @@ bool AMDGPUInstructionSelector::selectBITOP3(MachineInstr &MI) const {
         mi_match(MI, *MRI, m_GOr(m_GOr(m_Reg(), m_Reg()), m_Reg())) ||
         mi_match(MI, *MRI, m_GOr(m_GAnd(m_Reg(), m_Reg()), m_Reg())))
       return false;
-  } else if (NumOpcodes < 4) {
-    // For a uniform case threshold should be higher to account for moves
-    // between VGPRs and SGPRs. It needs one operand in a VGPR, rest two can be
-    // in SGPRs and a readtfirstlane after.
-    return false;
   }
 
   unsigned Opc = IsB32 ? AMDGPU::V_BITOP3_B32_e64 : AMDGPU::V_BITOP3_B16_e64;

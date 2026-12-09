@@ -3835,14 +3835,9 @@ MachineBasicBlock::iterator tryMergeAdjacentSTG(MachineBasicBlock::iterator II,
 
 void AArch64FrameLowering::processFunctionBeforeFrameIndicesReplaced(
     MachineFunction &MF, RegScavenger *RS = nullptr) const {
-  bool MergeSetTag = MF.getSubtarget<AArch64Subtarget>()
-                         .getCLOpts()
-                         .stack_tagging_merge_settag;
   for (auto &BB : MF)
-    for (MachineBasicBlock::iterator II = BB.begin(); II != BB.end();) {
-      if (MergeSetTag)
-        II = tryMergeAdjacentSTG(II, this, RS);
-    }
+    for (MachineBasicBlock::iterator II = BB.begin(); II != BB.end();)
+      II = tryMergeAdjacentSTG(II, this, RS);
 
   // By the time this method is called, most of the prologue/epilogue code is
   // already emitted, whether its location was affected by the shrink-wrapping

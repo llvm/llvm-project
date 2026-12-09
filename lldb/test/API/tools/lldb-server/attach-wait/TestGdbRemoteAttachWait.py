@@ -1,10 +1,11 @@
 import os
-from time import sleep
+import time
 
 import gdbremote_testcase
 import lldbgdbserverutils
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
+from lldbsuite.test import lldbtest_config
 from lldbsuite.test import lldbutil
 
 
@@ -12,37 +13,56 @@ from lldbsuite.test import lldbutil
 class TestGdbRemoteAttachWait(gdbremote_testcase.GdbRemoteTestCaseBase):
     SHARED_BUILD_TESTCASE = False
 
-    def _set_up_inferior(self):
-        self._exe_to_attach = "%s_%d" % (self.testMethodName, os.getpid())
-        self.build(dictionary={"EXE": self._exe_to_attach, "CXX_SOURCES": "main.cpp"})
-
-        if self.getPlatform() != "windows":
-            # Use a shim to ensure that the process is ready to be attached from
-            # the get-go.
-            self._exe_to_run = "shim"
-            self._exe_to_attach = lldbutil.install_to_target(
-                self, self.getBuildArtifact(self._exe_to_attach)
-            )
-            self._run_args = [self._exe_to_attach]
-            self.build(dictionary={"EXE": self._exe_to_run, "CXX_SOURCES": "shim.cpp"})
+    def setUp(self):
+        super().setUp()
+        self._stub_log = lldbutil.append_to_process_working_directory(self, "stub.log")
+        if self.getDebugServer() == "debugserver":
+            log_flags = 0x2 | (0x800000 if lldbtest_config.channels else 0)
+            log_args = ["--log-flags=%#x" % log_flags]
         else:
-            self._exe_to_run = self._exe_to_attach
-            self._run_args = []
+            channels = lldbtest_config.channels + ["lldb process"]
+            log_args = ["--log-channels=" + ":".join(channels)]
+        self.debug_monitor_extra_args += ["--log-file=" + self._stub_log] + log_args
 
-    def _launch_inferior(self, args):
-        inferior = self.spawnSubprocess(self.getBuildArtifact(self._exe_to_run), args)
-        self.assertIsNotNone(inferior)
-        self.assertGreater(inferior.pid, 0)
-        self.assertTrue(lldbgdbserverutils.process_is_running(inferior.pid, True))
-        return inferior
+    def _wait_for_stub_to_wait(self):
+        message = "waiting for '%s' to appear" % self._exe_to_attach
+        deadline = time.monotonic() + self.DEFAULT_TIMEOUT
+        while True:
+            log = lldbutil.read_file_on_target(self, self._stub_log)
+            if message.lower() in log.lower():
+                return
+            if time.monotonic() > deadline:
+                self.fail("The stub did not log %r." % message)
+            time.sleep(0.1)
+
+    def _set_up_inferior(self):
+        exe_to_attach = "%s_%d" % (self.testMethodName, os.getpid())
+        self.build(dictionary={"EXE": exe_to_attach, "CXX_SOURCES": "main.cpp"})
+        self._exe_to_attach = lldbutil.install_to_target(
+            self, self.getBuildArtifact(exe_to_attach)
+        )
+        self.build(dictionary={"EXE": "shim", "CXX_SOURCES": "shim.cpp"})
+
+    def _launch_inferior(self, pid_file_name):
+        pid_file = lldbutil.append_to_process_working_directory(self, pid_file_name)
+        shim = self.spawnSubprocess(
+            self.getBuildArtifact("shim"), [self._exe_to_attach, pid_file]
+        )
+        self.assertIsNotNone(shim)
+        self.assertGreater(shim.pid, 0)
+        self.assertTrue(lldbgdbserverutils.process_is_running(shim.pid, True))
+        return pid_file
+
+    def _wait_for_pid(self, pid_file):
+        return int(lldbutil.wait_for_file_on_target(self, pid_file))
 
     def _launch_and_wait_for_init(self):
-        sync_file_path = lldbutil.append_to_process_working_directory(
-            self, "process_ready"
-        )
-        inferior = self._launch_inferior(self._run_args + [sync_file_path])
-        lldbutil.wait_for_file_on_target(self, sync_file_path)
-        return inferior
+        return self._wait_for_pid(self._launch_inferior("launched_before_attach"))
+
+    def _resume_inferior(self):
+        self.reset_test_sequence()
+        self.test_sequence.add_log_lines(["read packet: $c#63"], True)
+        self.expect_gdbremote_sequence()
 
     def _attach_packet(self, packet_type):
         return "read packet: ${};{}#00".format(
@@ -65,11 +85,10 @@ class TestGdbRemoteAttachWait(gdbremote_testcase.GdbRemoteTestCaseBase):
         context = self.expect_gdbremote_sequence()
         self.assertIsNotNone(context)
 
-        # Sleep so we're sure that the inferior is launched after we ask for the attach.
-        sleep(1)
+        self._wait_for_stub_to_wait()
 
         # Launch the second inferior (we SHOULD attach to this one).
-        inferior_to_attach = self._launch_inferior(self._run_args)
+        pid_file = self._launch_inferior("launched_after_attach")
 
         # Make sure the attach succeeded.
         self.test_sequence.add_log_lines(
@@ -96,7 +115,8 @@ class TestGdbRemoteAttachWait(gdbremote_testcase.GdbRemoteTestCaseBase):
         pid_text = process_info.get("pid", None)
         self.assertIsNotNone(pid_text)
         reported_pid = int(pid_text, base=16)
-        self.assertEqual(reported_pid, inferior_to_attach.pid)
+        self._resume_inferior()
+        self.assertEqual(reported_pid, self._wait_for_pid(pid_file))
 
     def test_launch_before_attach_with_vAttachOrWait(self):
         self._set_up_inferior()
@@ -105,7 +125,7 @@ class TestGdbRemoteAttachWait(gdbremote_testcase.GdbRemoteTestCaseBase):
         server = self.connect_to_debug_monitor()
         self.do_handshake()
 
-        inferior = self._launch_and_wait_for_init()
+        pid = self._launch_and_wait_for_init()
 
         # Add attach packets.
         self.test_sequence.add_log_lines(
@@ -135,7 +155,7 @@ class TestGdbRemoteAttachWait(gdbremote_testcase.GdbRemoteTestCaseBase):
         pid_text = process_info.get("pid", None)
         self.assertIsNotNone(pid_text)
         reported_pid = int(pid_text, base=16)
-        self.assertEqual(reported_pid, inferior.pid)
+        self.assertEqual(reported_pid, pid)
 
     def test_launch_after_attach_with_vAttachOrWait(self):
         self._set_up_inferior()
@@ -149,11 +169,10 @@ class TestGdbRemoteAttachWait(gdbremote_testcase.GdbRemoteTestCaseBase):
         context = self.expect_gdbremote_sequence()
         self.assertIsNotNone(context)
 
-        # Sleep so we're sure that the inferior is launched after we ask for the attach.
-        sleep(1)
+        self._wait_for_stub_to_wait()
 
         # Launch the inferior.
-        inferior = self._launch_inferior(self._run_args)
+        pid_file = self._launch_inferior("launched_after_attach")
 
         # Make sure the attach succeeded.
         self.test_sequence.add_log_lines(
@@ -180,4 +199,5 @@ class TestGdbRemoteAttachWait(gdbremote_testcase.GdbRemoteTestCaseBase):
         pid_text = process_info.get("pid", None)
         self.assertIsNotNone(pid_text)
         reported_pid = int(pid_text, base=16)
-        self.assertEqual(reported_pid, inferior.pid)
+        self._resume_inferior()
+        self.assertEqual(reported_pid, self._wait_for_pid(pid_file))

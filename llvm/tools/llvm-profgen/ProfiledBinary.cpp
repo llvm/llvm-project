@@ -556,6 +556,14 @@ void ProfiledBinary::decodePseudoProbe(const ObjectFile *Obj) {
     }
   }
 
+  // Selected functions have all their probes decoded, including call probes
+  // with no samples. Limit ICP classification to this existing decoded data.
+  if (EnableCSPreInliner && CSPreinlHonorICPLimits)
+    for (const MCDecodedPseudoProbe &Probe :
+         ProbeDecoder.getAddress2ProbesMap())
+      if (Probe.isIndirectCall())
+        IndirectCallProbes.insert({Probe.getGuid(), Probe.getIndex()});
+
   // Build TopLevelProbeFrameMap to track size for optimized inlinees when probe
   // is available
   if (TrackFuncContextSize) {
@@ -599,9 +607,17 @@ bool ProfiledBinary::dissassembleSymbol(std::size_t SI, ArrayRef<uint8_t> Bytes,
   std::size_t SE = Symbols.size();
   uint64_t SectionAddress = Section.getAddress();
   uint64_t SectSize = Section.getSize();
+  uint64_t SectionEnd =
+      SectionAddress + std::min<uint64_t>(SectSize, Bytes.size());
   uint64_t StartAddress = Symbols[SI].Addr;
+  // Linker-script symbols (e.g., _etext or page-dir markers in arm64 vmlinux)
+  // can be associated with a text section while having addresses outside its
+  // bounds. Skip out-of-bounds symbols and clamp the disassembly range to the
+  // section end.
+  if (StartAddress < SectionAddress || StartAddress >= SectionEnd)
+    return true;
   uint64_t NextStartAddress =
-      (SI + 1 < SE) ? Symbols[SI + 1].Addr : SectionAddress + SectSize;
+      (SI + 1 < SE) ? std::min(Symbols[SI + 1].Addr, SectionEnd) : SectionEnd;
   FuncRange *FRange = findFuncRange(StartAddress);
   setIsFuncEntry(FRange, FunctionSamples::getCanonicalFnName(Symbols[SI].Name));
   StringRef SymbolName =

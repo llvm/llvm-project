@@ -62,7 +62,7 @@ public:
   }
 
   DWARFASTParserFortran &GetParser() {
-    auto *parser = GetTypeSystem().GetDWARFParser();
+    auto *parser = DWARFASTParser::GetParser(GetTypeSystem());
 
     assert(llvm::isa_and_nonnull<DWARFASTParserFortran>(parser));
 
