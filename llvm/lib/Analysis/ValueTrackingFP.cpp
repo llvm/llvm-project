@@ -323,17 +323,6 @@ static void computeKnownFPClassForFRem(const Operator *Op,
       F ? F->getDenormalMode(Op->getType()->getScalarType()->getFltSemantics())
         : DenormalMode::getDynamic();
 
-  if (LHS == RHS && isGuaranteedNotToBeUndef(LHS, Q.AC, Q.CtxI, Q.DT)) {
-    // X % X is always exactly [+-]0.0 or a NaN.
-    FPClassTest InterestedSrcs = InterestedLHS | InterestedRHS;
-    KnownFPClass KnownSrc;
-    if (InterestedSrcs != fcNone)
-      computeKnownFPClass(LHS, DemandedElts, InterestedSrcs, KnownSrc, Q,
-                          Depth + 1);
-    Known = KnownFPClass::frem_self(KnownSrc, Mode);
-    return;
-  }
-
   KnownFPClass KnownLHS;
   if (InterestedLHS != fcNone)
     computeKnownFPClass(LHS, DemandedElts, InterestedLHS, KnownLHS, Q,
@@ -1256,23 +1245,6 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
         Op->getType()->getScalarType()->getFltSemantics();
     DenormalMode Mode =
         F ? F->getDenormalMode(FltSem) : DenormalMode::getDynamic();
-
-    if (Op->getOperand(0) == Op->getOperand(1) &&
-        isGuaranteedNotToBeUndef(Op->getOperand(0), Q.AC, Q.CtxI, Q.DT)) {
-      // X / X is always exactly 1.0 or a NaN.
-      Known.setKnownFPClasses(fcNan | fcPosNormal);
-
-      if (!WantNan)
-        break;
-
-      KnownFPClass KnownSrc;
-      computeKnownFPClass(Op->getOperand(0), DemandedElts,
-                          fcNan | fcInf | fcZero | fcSubnormal, KnownSrc, Q,
-                          Depth + 1);
-
-      Known = KnownFPClass::fdiv_self(KnownSrc, Mode);
-      break;
-    }
 
     const bool WantNegative = (InterestedClasses & fcNegative) != fcNone;
     const bool WantPositive = (InterestedClasses & fcPositive) != fcNone;
