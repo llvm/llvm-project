@@ -8,8 +8,7 @@
 // RUN: llvm-pdbutil pdb2yaml --all %t.pdb > %t.yaml
 // RUN: %python %S/Inputs/corrupt-public-offset.py %t.yaml main 0x0fffffff
 // RUN: llvm-pdbutil yaml2pdb %t.yaml -pdb=%t.pdb
-// RUN: env LLDB_USE_NATIVE_PDB_READER=1 lldb-test symtab %t.exe \
-// RUN:   --find-symbols-by-regex=".*" | FileCheck %s
+// RUN: lldb-test symtab %t.exe --find-symbols-by-regex=".*" | FileCheck %s
 
 int global_one = 1;
 int global_two = 2;

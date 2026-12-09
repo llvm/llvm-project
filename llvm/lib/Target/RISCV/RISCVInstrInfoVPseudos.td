@@ -936,6 +936,7 @@ class VPseudoILoadNoMask<VReg RetClass,
   let HasVecPolicyOp = 1;
   let Constraints = !if(!eq(EarlyClobber, 1), "@earlyclobber $rd, $rd = $passthru", "$rd = $passthru");
   let TargetOverlapConstraintType = TargetConstraintType;
+  let hasPostISelHook = 1;
 }
 
 class VPseudoILoadMask<VReg RetClass,
@@ -960,6 +961,7 @@ class VPseudoILoadMask<VReg RetClass,
   let HasVecPolicyOp = 1;
   let UsesMaskPolicy = 1;
   let IncludeInInversePseudoTable = 0;
+  let hasPostISelHook = 1;
 }
 
 class VPseudoUSStoreNoMask<VReg StClass,
@@ -1052,6 +1054,7 @@ class VPseudoNullaryPseudoM<string BaseInst> :
   let mayLoad = 0;
   let mayStore = 0;
   let hasSideEffects = 0;
+  let isReMaterializable = 1;
   let HasVLOp = 1;
   let HasSEWOp = 1;
   let BaseInstr = !cast<Instruction>(BaseInst);

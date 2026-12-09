@@ -9,12 +9,7 @@ from pathlib import Path
 from lldbsuite.test import lldbutil
 from lldbsuite.test.decorators import *
 from lldbsuite.test.tools.lldb_dap import DAPTestCaseBase
-from lldbsuite.test.tools.lldb_dap.types import (
-    AttachArgs,
-    ProcessEvent,
-    ProgressStartEvent,
-)
-
+from lldbsuite.test.tools.lldb_dap.types import *
 
 # Often fails on Arm/AArch64 Linux, but not specifically because of the
 # architecture, something in process scheduling can cause a massive (minutes)
@@ -72,7 +67,7 @@ class TestDAP_attach(DAPTestCaseBase):
         self.assertEqual(process_event.body.systemProcessId, proc.pid)
         self.verify_pid(proc)
 
-    @expectedFailureWindowsAndNoLLDBServer
+    @skipIfWindowsAndNoLLDBServer # The in process plugin cannot support this feature.
     def test_by_name_waitFor(self):
         """
         Tests waiting for, and attaching to a process by process name that
@@ -81,7 +76,7 @@ class TestDAP_attach(DAPTestCaseBase):
         self.do_attach_waitFor(use_basename=False)
 
     @expectedFailureWindows
-    @skipIfWindowsAndLLDBServer
+    @skipIfWindowsAndLLDBServer()
     def test_by_basename_waitFor(self):
         """
         Tests waiting for and attaching to a process by the process base name
@@ -119,45 +114,43 @@ class TestDAP_attach(DAPTestCaseBase):
         self.assertEqual(process_event.body.systemProcessId, proc.pid)
         self.verify_pid(proc)
 
-    def test_attach_with_missing_session_debugger(self):
-        """
-        Test that attaching with only one of debuggerId/targetId specified
-        fails with the expected error message.
-        """
-        session = self.create_session()
-
-        # Test with only targetId specified (no debuggerId)
-        resp = session.initialize_and_launch(
-            AttachArgs(session=AttachArgs.Session(targetId=99999))
-        ).error()
-
-        message = self.expect_not_none(resp.body and resp.body.error)
-        self.assertIn(
-            "missing value at arguments.session.debuggerId",
-            message.format,
+    def waitFor_attach_request(self, session):
+        """Sends a waitFor attach and returns it once it is waiting."""
+        program = self.build_for_attach()
+        init_response = session.initialize_sequence(session.initialize_args)
+        pending = session.send_request(AttachArgs(program=program, waitFor=True))
+        session.wait_for_event(
+            ProgressStartEvent,
+            until=lambda e: "Waiting to attach" in e.body.title,
+            after=init_response,
+            timeout_msg="Waiting for attach progress event.",
         )
+        return pending
 
-    def test_attach_with_invalid_session(self):
+    @expectedFailureWindows
+    @skipIfWindowsAndLLDBServer()
+    def test_waitFor_cancel(self):
         """
-        Test that attaching with both debuggerId and targetId specified but
-        invalid fails with an appropriate error message.
+        Tests that a cancel request ends an attach that is still waiting for
+        the process to launch.
         """
-        session = self.create_session()
+        session = self.create_session(disconnect_automatically=False)
+        pending = self.waitFor_attach_request(session)
 
-        # Attach with both debuggerId=9999 and targetId=9999 (both invalid).
-        # Since debugger ID 9999 likely doesn't exist in the global registry,
-        # we expect a validation error.
-        pending = session.initialize_and_launch(
-            AttachArgs(session=AttachArgs.Session(targetId=9999, debuggerId=9999))
-        )
-        session.configuration_done().result_or_error()
+        session.send_request(CancelArgs(requestId=pending.seq)).result()
 
-        resp = pending.error()
-        message = self.expect_not_none(resp.body and resp.body.error)
-        error_msg = message.format
-        # Either error is acceptable - both indicate the debugger reuse
-        # validation is working correctly
-        self.assertTrue(
-            "Unable to find existing debugger" in error_msg
-            or f"Expected debugger/target not found error, got: {error_msg}"
-        )
+        session.disconnect()
+        pending.error("expects attach response.")
+
+    @expectedFailureWindows
+    @skipIfWindowsAndLLDBServer()
+    def test_waitFor_disconnect(self):
+        """
+        Tests that a disconnect request alone ends an attach that is still
+        waiting for the process to launch.
+        """
+        session = self.create_session(disconnect_automatically=False)
+        pending = self.waitFor_attach_request(session)
+
+        session.disconnect()
+        pending.error("expects attach response.")

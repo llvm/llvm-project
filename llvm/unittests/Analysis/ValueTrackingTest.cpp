@@ -125,7 +125,8 @@ protected:
     if (!TestVal)
       TestVal = A;
 
-    KnownFPClass Known = computeKnownFPClass(TestVal, M->getDataLayout());
+    KnownFPClass Known =
+        computeKnownFPClass(TestVal, fcAllFlags, M->getDataLayout());
     EXPECT_EQ(KnownTrue, Known.getKnownFPClasses());
     EXPECT_EQ(SignBitKnown, Known.getSignBit());
   }
@@ -705,7 +706,7 @@ TEST_F(ValueTrackingTest, ComputeNumSignBits_PR32045) {
       "  %A = ashr i32 %a, -1\n"
       "  ret i32 %A\n"
       "}\n");
-  EXPECT_EQ(ComputeNumSignBits(A, M->getDataLayout()), 32u);
+  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 32u);
 }
 
 // No guarantees for canonical IR in this analysis, so this just bails out.
@@ -715,7 +716,7 @@ TEST_F(ValueTrackingTest, ComputeNumSignBits_Shuffle) {
       "  %A = shufflevector <2 x i32> undef, <2 x i32> undef, <2 x i32> <i32 0, i32 0>\n"
       "  ret <2 x i32> %A\n"
       "}\n");
-  EXPECT_EQ(ComputeNumSignBits(A, M->getDataLayout()), 1u);
+  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 1u);
 }
 
 // No guarantees for canonical IR in this analysis, so a shuffle element that
@@ -727,7 +728,7 @@ TEST_F(ValueTrackingTest, ComputeNumSignBits_Shuffle2) {
       "  %A = shufflevector <2 x i32> %sext, <2 x i32> undef, <2 x i32> <i32 0, i32 2>\n"
       "  ret <2 x i32> %A\n"
       "}\n");
-  EXPECT_EQ(ComputeNumSignBits(A, M->getDataLayout()), 1u);
+  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 1u);
 }
 
 TEST_F(ValueTrackingTest, impliesPoisonTest_Identity) {
@@ -975,7 +976,7 @@ TEST_F(ValueTrackingTest, ComputeNumSignBits_Shuffle_Pointers) {
       "  %A = shufflevector <2 x ptr> zeroinitializer, <2 x ptr> undef, <2 x i32> zeroinitializer\n"
       "  ret <2 x ptr> %A\n"
       "}\n");
-  EXPECT_EQ(ComputeNumSignBits(A, M->getDataLayout()), 64u);
+  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 64u);
 }
 
 TEST(ValueTracking, propagatesPoison) {
@@ -1066,7 +1067,7 @@ TEST(ValueTracking, propagatesPoison) {
       {true, "call float @llvm.log.f32(float %fx)", 0},
       {true, "call float @llvm.log10.f32(float %fx)", 0},
       {true, "call float @llvm.log2.f32(float %fx)", 0},
-      {false, "call float @llvm.fma.f32(float %fx, float %fx, float %fy)", 0},
+      {true, "call float @llvm.fma.f32(float %fx, float %fx, float %fy)", 0},
       {false, "call float @llvm.fabs.f32(float %fx)", 0},
       {false, "call float @llvm.minnum.f32(float %fx, float %fy)", 0},
       {false, "call float @llvm.maxnum.f32(float %fx, float %fy)", 0},
@@ -1080,11 +1081,11 @@ TEST(ValueTracking, propagatesPoison) {
       {true, "call float @llvm.nearbyint.f32(float %fx)", 0},
       {true, "call float @llvm.round.f32(float %fx)", 0},
       {true, "call float @llvm.roundeven.f32(float %fx)", 0},
-      {false, "call i32 @llvm.lround.f32(float %fx)", 0},
-      {false, "call i64 @llvm.llround.f32(float %fx)", 0},
+      {true, "call i32 @llvm.lround.f32(float %fx)", 0},
+      {true, "call i64 @llvm.llround.f32(float %fx)", 0},
       {true, "call i32 @llvm.lrint.f32(float %fx)", 0},
       {true, "call i64 @llvm.llrint.f32(float %fx)", 0},
-      {false, "call float @llvm.fmuladd.f32(float %fx, float %fx, float %fy)",
+      {true, "call float @llvm.fmuladd.f32(float %fx, float %fx, float %fy)",
        0}};
 
   std::string AssemblyStr = AsmHead;
@@ -1271,6 +1272,19 @@ TEST_F(ValueTrackingTest, isGuaranteedNotToBeUndefOrPoison_assume) {
   EXPECT_FALSE(isGuaranteedNotToBeUndefOrPoison(A, &AC, CtxI, &DT));
   EXPECT_FALSE(isGuaranteedNotToBeUndefOrPoison(A, &AC, CtxI2, &DT));
   EXPECT_TRUE(isGuaranteedNotToBeUndefOrPoison(A, &AC, CtxI3, &DT));
+}
+
+TEST_F(ValueTrackingTest, isGuaranteedNotToBeUndefOrPoison_nnan_noundef) {
+  parseAssembly("declare float @foo()\n"
+                "define void @test() {\n"
+                "  %A = call nnan noundef float @foo()\n"
+                "  %A2 = call ninf noundef float @foo()\n"
+                "  ret void\n"
+                "}");
+  EXPECT_FALSE(canCreateUndefOrPoison(cast<Operator>(A)));
+  EXPECT_TRUE(isGuaranteedNotToBeUndefOrPoison(A));
+  EXPECT_FALSE(canCreateUndefOrPoison(cast<Operator>(A2)));
+  EXPECT_TRUE(isGuaranteedNotToBeUndefOrPoison(A2));
 }
 
 TEST_F(ValueTrackingTest, canCreatePoisonOrUndef) {
@@ -1764,7 +1778,7 @@ TEST_F(ComputeKnownFPClassTest, LogDeduceSubnormalOrNegativeZero) {
                 "}\n");
 
   KnownFPClass Known =
-      computeKnownFPClass(A, M->getDataLayout(), fcNegZero | fcSubnormal);
+      computeKnownFPClass(A, fcNegZero | fcSubnormal, M->getDataLayout());
   EXPECT_EQ(~(fcNegZero | fcSubnormal), Known.getKnownFPClasses());
 }
 
@@ -1920,6 +1934,61 @@ TEST_F(ComputeKnownFPClassTest, MaximumNumSignBit) {
   expectKnownFPClass(fcPositive, false, A7);
 }
 
+TEST_F(ComputeKnownFPClassTest, FRemDemandRHSForSNaN) {
+  parseAssembly("define float @test(float nofpclass(snan) %lhs, "
+                "float nofpclass(snan) %rhs) {\n"
+                "  %A = frem float %lhs, %rhs\n"
+                "  ret float %A\n"
+                "}\n");
+
+  KnownFPClass KnownSNan = computeKnownFPClass(A, fcSNan, M->getDataLayout());
+  KnownFPClass KnownQNan = computeKnownFPClass(A, fcQNan, M->getDataLayout());
+
+  EXPECT_TRUE(KnownSNan.isKnownNever(fcSNan));
+  EXPECT_FALSE(KnownSNan.isKnownNever(fcQNan));
+
+  EXPECT_TRUE(KnownQNan.isKnownNever(fcSNan));
+  EXPECT_FALSE(KnownQNan.isKnownNever(fcQNan));
+}
+
+TEST_F(ComputeKnownFPClassTest, FMADemandNaN) {
+  parseAssembly(R"(
+    declare float @llvm.canonicalize.f32(float)
+    declare float @llvm.fma.f32(float, float, float)
+    declare float @llvm.fmuladd.f32(float, float, float)
+
+    define float @test(float %x, float %y, float %z) {
+      %x.canon = call float @llvm.canonicalize.f32(float %x)
+      %y.canon = call float @llvm.canonicalize.f32(float %y)
+      %z.canon = call float @llvm.canonicalize.f32(float %z)
+      %A = call float @llvm.fma.f32(float %x.canon, float %y.canon,
+                                    float %z.canon)
+      %A2 = call float @llvm.fmuladd.f32(float %x.canon, float %y.canon,
+                                         float %z.canon)
+      ret float %A
+    })");
+
+  KnownFPClass SNaNQueryFMA =
+      computeKnownFPClass(A, fcSNan, M->getDataLayout());
+  EXPECT_TRUE(SNaNQueryFMA.isKnownNever(fcSNan));
+  EXPECT_FALSE(SNaNQueryFMA.isKnownNever(fcQNan));
+
+  KnownFPClass QNaNQueryFMA =
+      computeKnownFPClass(A, fcQNan, M->getDataLayout());
+  EXPECT_TRUE(QNaNQueryFMA.isKnownNever(fcSNan));
+  EXPECT_FALSE(QNaNQueryFMA.isKnownNever(fcQNan));
+
+  KnownFPClass SNaNQueryFMulAdd =
+      computeKnownFPClass(A2, fcSNan, M->getDataLayout());
+  EXPECT_TRUE(SNaNQueryFMulAdd.isKnownNever(fcSNan));
+  EXPECT_FALSE(SNaNQueryFMulAdd.isKnownNever(fcQNan));
+
+  KnownFPClass QNaNQueryFMulAdd =
+      computeKnownFPClass(A2, fcQNan, M->getDataLayout());
+  EXPECT_TRUE(QNaNQueryFMulAdd.isKnownNever(fcSNan));
+  EXPECT_FALSE(QNaNQueryFMulAdd.isKnownNever(fcQNan));
+}
+
 TEST_F(ComputeKnownFPClassTest, PowUseRHSToRuleOutNegativeResults) {
   parseAssembly("declare float @llvm.pow.f32(float, float)\n"
                 "define float @test(float nofpclass(ninf nsub nnorm) %base,\n"
@@ -1928,7 +1997,7 @@ TEST_F(ComputeKnownFPClassTest, PowUseRHSToRuleOutNegativeResults) {
                 "  ret float %A\n"
                 "}\n");
 
-  KnownFPClass Known = computeKnownFPClass(A, M->getDataLayout(), fcNegative);
+  KnownFPClass Known = computeKnownFPClass(A, fcNegative, M->getDataLayout());
   EXPECT_EQ(~(fcNegNormal | fcNegSubnormal | fcNegZero),
             Known.getKnownFPClasses());
 }
@@ -1961,7 +2030,7 @@ TEST_F(ComputeKnownFPClassTest, PowiInfFirst) {
   expectKnownFPClass(~(fcInf | fcNegNormal | fcNegSubnormal), std::nullopt, A7);
 
   auto ExpectKnownNeverInf = [&](Instruction *I, bool Expected) {
-    KnownFPClass Known = computeKnownFPClass(I, M->getDataLayout(), fcInf);
+    KnownFPClass Known = computeKnownFPClass(I, fcInf, M->getDataLayout());
     EXPECT_EQ(Expected, Known.isKnownNeverInfinity());
   };
 
@@ -2020,7 +2089,7 @@ TEST_F(ComputeKnownFPClassTest, Atan2DemandXSign) {
   // x is never positive or a negative subnormal to make this deduction. Which
   // requires us to pass more than just InterestedClasses, which is the purpose
   // of this test.
-  KnownFPClass Known = computeKnownFPClass(A, M->getDataLayout(), fcPosZero);
+  KnownFPClass Known = computeKnownFPClass(A, fcPosZero, M->getDataLayout());
   EXPECT_EQ(fcNan | fcNormal, Known.getKnownFPClasses());
 }
 
@@ -2141,48 +2210,50 @@ TEST_F(ComputeKnownFPClassTest, CannotBeOrderedLessThanZero) {
   Type *FPTy = Type::getDoubleTy(M->getContext());
   const DataLayout &DL = M->getDataLayout();
 
+  EXPECT_TRUE(computeKnownFPClass(ConstantFP::getZero(FPTy, /*Negative=*/false),
+                                  fcAllFlags, DL)
+                  .cannotBeOrderedLessThanZero());
+  EXPECT_TRUE(computeKnownFPClass(ConstantFP::getZero(FPTy, /*Negative=*/true),
+                                  fcAllFlags, DL)
+                  .cannotBeOrderedLessThanZero());
+
   EXPECT_TRUE(
-      computeKnownFPClass(ConstantFP::getZero(FPTy, /*Negative=*/false), DL)
+      computeKnownFPClass(ConstantFP::getInfinity(FPTy, false), fcAllFlags, DL)
           .cannotBeOrderedLessThanZero());
-  EXPECT_TRUE(
-      computeKnownFPClass(ConstantFP::getZero(FPTy, /*Negative=*/true), DL)
+  EXPECT_FALSE(
+      computeKnownFPClass(ConstantFP::getInfinity(FPTy, true), fcAllFlags, DL)
           .cannotBeOrderedLessThanZero());
 
-  EXPECT_TRUE(computeKnownFPClass(ConstantFP::getInfinity(FPTy, false), DL)
+  EXPECT_TRUE(computeKnownFPClass(ConstantFP::get(FPTy, 1.0), fcAllFlags, DL)
                   .cannotBeOrderedLessThanZero());
-  EXPECT_FALSE(computeKnownFPClass(ConstantFP::getInfinity(FPTy, true), DL)
-                   .cannotBeOrderedLessThanZero());
-
-  EXPECT_TRUE(computeKnownFPClass(ConstantFP::get(FPTy, 1.0), DL)
-                  .cannotBeOrderedLessThanZero());
-  EXPECT_FALSE(computeKnownFPClass(ConstantFP::get(FPTy, -1.0), DL)
+  EXPECT_FALSE(computeKnownFPClass(ConstantFP::get(FPTy, -1.0), fcAllFlags, DL)
                    .cannotBeOrderedLessThanZero());
 
   EXPECT_TRUE(
       computeKnownFPClass(
           ConstantFP::get(FPTy, APFloat::getSmallest(FPTy->getFltSemantics(),
                                                      /*Negative=*/false)),
-          DL)
+          fcAllFlags, DL)
           .cannotBeOrderedLessThanZero());
   EXPECT_FALSE(
       computeKnownFPClass(
           ConstantFP::get(FPTy, APFloat::getSmallest(FPTy->getFltSemantics(),
                                                      /*Negative=*/true)),
-          DL)
+          fcAllFlags, DL)
           .cannotBeOrderedLessThanZero());
 
-  EXPECT_TRUE(
-      computeKnownFPClass(ConstantFP::getQNaN(FPTy, /*Negative=*/false), DL)
-          .cannotBeOrderedLessThanZero());
-  EXPECT_TRUE(
-      computeKnownFPClass(ConstantFP::getQNaN(FPTy, /*Negative=*/true), DL)
-          .cannotBeOrderedLessThanZero());
-  EXPECT_TRUE(
-      computeKnownFPClass(ConstantFP::getSNaN(FPTy, /*Negative=*/false), DL)
-          .cannotBeOrderedLessThanZero());
-  EXPECT_TRUE(
-      computeKnownFPClass(ConstantFP::getSNaN(FPTy, /*Negative=*/true), DL)
-          .cannotBeOrderedLessThanZero());
+  EXPECT_TRUE(computeKnownFPClass(ConstantFP::getQNaN(FPTy, /*Negative=*/false),
+                                  fcAllFlags, DL)
+                  .cannotBeOrderedLessThanZero());
+  EXPECT_TRUE(computeKnownFPClass(ConstantFP::getQNaN(FPTy, /*Negative=*/true),
+                                  fcAllFlags, DL)
+                  .cannotBeOrderedLessThanZero());
+  EXPECT_TRUE(computeKnownFPClass(ConstantFP::getSNaN(FPTy, /*Negative=*/false),
+                                  fcAllFlags, DL)
+                  .cannotBeOrderedLessThanZero());
+  EXPECT_TRUE(computeKnownFPClass(ConstantFP::getSNaN(FPTy, /*Negative=*/true),
+                                  fcAllFlags, DL)
+                  .cannotBeOrderedLessThanZero());
 }
 
 TEST_F(ComputeKnownFPClassTest, FCmpToClassTest_OrdNan) {
@@ -2364,60 +2435,68 @@ TEST_F(ComputeKnownFPClassTest, SqrtNszSignBit) {
   const FPClassTest NszSqrtMask = fcPosInf | fcPosNormal | fcPosZero | fcNan;
 
   {
-    KnownFPClass UseInstrInfo =
-        computeKnownFPClass(A, M->getDataLayout(), fcAllFlags, nullptr, nullptr,
-                            nullptr, nullptr, /*UseInstrInfo=*/true);
+    KnownFPClass UseInstrInfo = computeKnownFPClass(
+        A, fcAllFlags,
+        SimplifyQuery(M->getDataLayout(), /*DT=*/nullptr, /*AC=*/nullptr,
+                      /*CtxI=*/nullptr, /*UseInstrInfo=*/true));
     EXPECT_EQ(SqrtMask, UseInstrInfo.getKnownFPClasses());
     EXPECT_EQ(std::nullopt, UseInstrInfo.getSignBit());
 
-    KnownFPClass NoUseInstrInfo =
-        computeKnownFPClass(A, M->getDataLayout(), fcAllFlags, nullptr, nullptr,
-                            nullptr, nullptr, /*UseInstrInfo=*/false);
+    KnownFPClass NoUseInstrInfo = computeKnownFPClass(
+        A, fcAllFlags,
+        SimplifyQuery(M->getDataLayout(), /*DT=*/nullptr, /*AC=*/nullptr,
+                      /*CtxI=*/nullptr, /*UseInstrInfo=*/false));
     EXPECT_EQ(SqrtMask, NoUseInstrInfo.getKnownFPClasses());
     EXPECT_EQ(std::nullopt, NoUseInstrInfo.getSignBit());
   }
 
   {
-    KnownFPClass UseInstrInfoNSZ =
-        computeKnownFPClass(A2, M->getDataLayout(), fcAllFlags, nullptr,
-                            nullptr, nullptr, nullptr, /*UseInstrInfo=*/true);
+    KnownFPClass UseInstrInfoNSZ = computeKnownFPClass(
+        A2, fcAllFlags,
+        SimplifyQuery(M->getDataLayout(), /*DT=*/nullptr, /*AC=*/nullptr,
+                      /*CtxI=*/nullptr, /*UseInstrInfo=*/true));
     EXPECT_EQ(NszSqrtMask, UseInstrInfoNSZ.getKnownFPClasses());
     EXPECT_EQ(std::nullopt, UseInstrInfoNSZ.getSignBit());
 
-    KnownFPClass NoUseInstrInfoNSZ =
-        computeKnownFPClass(A2, M->getDataLayout(), fcAllFlags, nullptr,
-                            nullptr, nullptr, nullptr, /*UseInstrInfo=*/false);
+    KnownFPClass NoUseInstrInfoNSZ = computeKnownFPClass(
+        A2, fcAllFlags,
+        SimplifyQuery(M->getDataLayout(), /*DT=*/nullptr, /*AC=*/nullptr,
+                      /*CtxI=*/nullptr, /*UseInstrInfo=*/false));
     EXPECT_EQ(SqrtMask, NoUseInstrInfoNSZ.getKnownFPClasses());
     EXPECT_EQ(std::nullopt, NoUseInstrInfoNSZ.getSignBit());
   }
 
   {
-    KnownFPClass UseInstrInfoNoNan =
-        computeKnownFPClass(A3, M->getDataLayout(), fcAllFlags, nullptr,
-                            nullptr, nullptr, nullptr, /*UseInstrInfo=*/true);
+    KnownFPClass UseInstrInfoNoNan = computeKnownFPClass(
+        A3, fcAllFlags,
+        SimplifyQuery(M->getDataLayout(), /*DT=*/nullptr, /*AC=*/nullptr,
+                      /*CtxI=*/nullptr, /*UseInstrInfo=*/true));
     EXPECT_EQ(fcPosInf | fcPosNormal | fcZero | fcQNan,
               UseInstrInfoNoNan.getKnownFPClasses());
     EXPECT_EQ(std::nullopt, UseInstrInfoNoNan.getSignBit());
 
-    KnownFPClass NoUseInstrInfoNoNan =
-        computeKnownFPClass(A3, M->getDataLayout(), fcAllFlags, nullptr,
-                            nullptr, nullptr, nullptr, /*UseInstrInfo=*/false);
+    KnownFPClass NoUseInstrInfoNoNan = computeKnownFPClass(
+        A3, fcAllFlags,
+        SimplifyQuery(M->getDataLayout(), /*DT=*/nullptr, /*AC=*/nullptr,
+                      /*CtxI=*/nullptr, /*UseInstrInfo=*/false));
     EXPECT_EQ(fcPosNormal | fcPosInf | fcZero | fcQNan,
               NoUseInstrInfoNoNan.getKnownFPClasses());
     EXPECT_EQ(std::nullopt, NoUseInstrInfoNoNan.getSignBit());
   }
 
   {
-    KnownFPClass UseInstrInfoNSZNoNan =
-        computeKnownFPClass(A4, M->getDataLayout(), fcAllFlags, nullptr,
-                            nullptr, nullptr, nullptr, /*UseInstrInfo=*/true);
+    KnownFPClass UseInstrInfoNSZNoNan = computeKnownFPClass(
+        A4, fcAllFlags,
+        SimplifyQuery(M->getDataLayout(), /*DT=*/nullptr, /*AC=*/nullptr,
+                      /*CtxI=*/nullptr, /*UseInstrInfo=*/true));
     EXPECT_EQ(fcPosInf | fcPosNormal | fcPosZero | fcQNan,
               UseInstrInfoNSZNoNan.getKnownFPClasses());
     EXPECT_EQ(std::nullopt, UseInstrInfoNSZNoNan.getSignBit());
 
-    KnownFPClass NoUseInstrInfoNSZNoNan =
-        computeKnownFPClass(A4, M->getDataLayout(), fcAllFlags, nullptr,
-                            nullptr, nullptr, nullptr, /*UseInstrInfo=*/false);
+    KnownFPClass NoUseInstrInfoNSZNoNan = computeKnownFPClass(
+        A4, fcAllFlags,
+        SimplifyQuery(M->getDataLayout(), /*DT=*/nullptr, /*AC=*/nullptr,
+                      /*CtxI=*/nullptr, /*UseInstrInfo=*/false));
     EXPECT_EQ(fcPosInf | fcPosNormal | fcZero | fcQNan,
               NoUseInstrInfoNSZNoNan.getKnownFPClasses());
     EXPECT_EQ(std::nullopt, NoUseInstrInfoNSZNoNan.getSignBit());
@@ -2436,7 +2515,7 @@ TEST_F(ComputeKnownFPClassTest, Constants) {
 
   {
     KnownFPClass ConstAggZero = computeKnownFPClass(
-        ConstantAggregateZero::get(V4F32), M->getDataLayout(), fcAllFlags);
+        ConstantAggregateZero::get(V4F32), fcAllFlags, M->getDataLayout());
 
     EXPECT_EQ(fcPosZero, ConstAggZero.getKnownFPClasses());
     ASSERT_TRUE(ConstAggZero.getSignBit());
@@ -2444,15 +2523,15 @@ TEST_F(ComputeKnownFPClassTest, Constants) {
   }
 
   {
-    KnownFPClass Undef = computeKnownFPClass(UndefValue::get(F32),
-                                             M->getDataLayout(), fcAllFlags);
+    KnownFPClass Undef = computeKnownFPClass(UndefValue::get(F32), fcAllFlags,
+                                             M->getDataLayout());
     EXPECT_EQ(fcAllFlags, Undef.getKnownFPClasses());
     EXPECT_FALSE(Undef.getSignBit());
   }
 
   {
-    KnownFPClass Poison = computeKnownFPClass(PoisonValue::get(F32),
-                                              M->getDataLayout(), fcAllFlags);
+    KnownFPClass Poison = computeKnownFPClass(PoisonValue::get(F32), fcAllFlags,
+                                              M->getDataLayout());
     EXPECT_EQ(fcNone, Poison.getKnownFPClasses());
     ASSERT_TRUE(Poison.getSignBit());
     EXPECT_FALSE(*Poison.getSignBit());
@@ -2465,7 +2544,7 @@ TEST_F(ComputeKnownFPClassTest, Constants) {
 
     KnownFPClass PartiallyPoison =
         computeKnownFPClass(ConstantVector::get({ZeroF32, PoisonF32}),
-                            M->getDataLayout(), fcAllFlags);
+                            fcAllFlags, M->getDataLayout());
     EXPECT_EQ(fcPosZero, PartiallyPoison.getKnownFPClasses());
     ASSERT_TRUE(PartiallyPoison.getSignBit());
     EXPECT_FALSE(*PartiallyPoison.getSignBit());
@@ -2478,7 +2557,7 @@ TEST_F(ComputeKnownFPClassTest, Constants) {
 
     KnownFPClass PartiallyPoison =
         computeKnownFPClass(ConstantVector::get({NegZeroF32, PoisonF32}),
-                            M->getDataLayout(), fcAllFlags);
+                            fcAllFlags, M->getDataLayout());
     EXPECT_EQ(fcNegZero, PartiallyPoison.getKnownFPClasses());
     ASSERT_TRUE(PartiallyPoison.getSignBit());
     EXPECT_TRUE(*PartiallyPoison.getSignBit());
@@ -2491,7 +2570,7 @@ TEST_F(ComputeKnownFPClassTest, Constants) {
 
     KnownFPClass PartiallyPoison =
         computeKnownFPClass(ConstantVector::get({PoisonF32, NegZeroF32}),
-                            M->getDataLayout(), fcAllFlags);
+                            fcAllFlags, M->getDataLayout());
     EXPECT_EQ(fcNegZero, PartiallyPoison.getKnownFPClasses());
     EXPECT_TRUE(PartiallyPoison.getSignBit());
   }
@@ -2963,7 +3042,7 @@ TEST_F(ComputeKnownBitsTest, ComputeKnownBitsAddWithRange) {
 
 TEST_F(ComputeKnownBitsTest, ComputeKnownBitsUnknownVScale) {
   Module M("", Context);
-  IRBuilder<> Builder(Context);
+  IRBuilder<> Builder(M);
   Function *TheFn = Intrinsic::getOrInsertDeclaration(&M, Intrinsic::vscale,
                                                       {Builder.getInt32Ty()});
   CallInst *CI = Builder.CreateCall(TheFn, {});

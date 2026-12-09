@@ -26,6 +26,7 @@
 #include "clang/AST/Expr.h"
 #include "clang/AST/NestedNameSpecifier.h"
 #include "clang/AST/OperationKinds.h"
+#include "clang/AST/Reflection.h"
 #include "clang/AST/Stmt.h"
 #include "clang/AST/StmtCXX.h"
 #include "clang/AST/TemplateBase.h"
@@ -245,17 +246,17 @@ class CUDAKernelCallExpr final : public CallExpr {
 
   CUDAKernelCallExpr(Expr *Fn, CallExpr *Config, ArrayRef<Expr *> Args,
                      QualType Ty, ExprValueKind VK, SourceLocation RP,
-                     FPOptionsOverride FPFeatures, unsigned MinNumArgs);
+                     FPOptionsOverride FPFeatures, unsigned MinNumArgs,
+                     ADLCallKind UsesADL);
 
   CUDAKernelCallExpr(unsigned NumArgs, bool HasFPFeatures, EmptyShell Empty);
 
 public:
-  static CUDAKernelCallExpr *Create(const ASTContext &Ctx, Expr *Fn,
-                                    CallExpr *Config, ArrayRef<Expr *> Args,
-                                    QualType Ty, ExprValueKind VK,
-                                    SourceLocation RP,
-                                    FPOptionsOverride FPFeatures,
-                                    unsigned MinNumArgs = 0);
+  static CUDAKernelCallExpr *
+  Create(const ASTContext &Ctx, Expr *Fn, CallExpr *Config,
+         ArrayRef<Expr *> Args, QualType Ty, ExprValueKind VK,
+         SourceLocation RP, FPOptionsOverride FPFeatures,
+         unsigned MinNumArgs = 0, ADLCallKind UsesADL = NotADL);
 
   static CUDAKernelCallExpr *CreateEmpty(const ASTContext &Ctx,
                                          unsigned NumArgs, bool HasFPFeatures,
@@ -2712,11 +2713,11 @@ public:
   PseudoDestructorTypeStorage(TypeSourceInfo *Info);
 
   TypeSourceInfo *getTypeSourceInfo() const {
-    return Type.dyn_cast<TypeSourceInfo *>();
+    return dyn_cast<TypeSourceInfo *>(Type);
   }
 
   const IdentifierInfo *getIdentifier() const {
-    return Type.dyn_cast<const IdentifierInfo *>();
+    return dyn_cast<const IdentifierInfo *>(Type);
   }
 
   SourceLocation getLocation() const { return Location; }
@@ -2941,6 +2942,11 @@ public:
                                SourceLocation RParenLoc,
                                ComparisonCategoryResult Value);
 
+  static TypeTraitExpr *Create(const ASTContext &C, QualType T,
+                               SourceLocation Loc, TypeTrait Kind,
+                               ArrayRef<TypeSourceInfo *> Args,
+                               SourceLocation RParenLoc, StringRef Value);
+
   static TypeTraitExpr *CreateDeserialized(const ASTContext &C,
                                            bool IsStoredAsBool,
                                            unsigned NumArgs);
@@ -2958,6 +2964,10 @@ public:
     return TypeTraitExprBits.IsComparisonResult;
   }
 
+  bool isStoredAsStringLiteral() const {
+    return TypeTraitExprBits.IsStringLiteral;
+  }
+
   bool getBoolValue() const {
     assert(!isValueDependent() && TypeTraitExprBits.IsBooleanTypeTrait);
     return TypeTraitExprBits.Value;
@@ -2966,6 +2976,13 @@ public:
   const APValue &getAPValue() const {
     assert(!isValueDependent() && !TypeTraitExprBits.IsBooleanTypeTrait);
     return *getTrailingObjects<APValue>();
+  }
+
+  /// Get the stored string literal.
+  const StringLiteral *getStringLiteral() const {
+    assert(!isValueDependent() && isStoredAsStringLiteral());
+    return cast<StringLiteral>(
+        getAPValue().getLValueBase().get<const Expr *>());
   }
 
   /// Determine the number of arguments to this type trait.
@@ -3244,6 +3261,12 @@ public:
 
   /// Gets the number of declarations in the unresolved set.
   unsigned getNumDecls() const { return OverloadExprBits.NumResults; }
+
+  /// If the unresolved set contains exactly one declaration, returns it;
+  /// otherwise returns null.
+  NamedDecl *getAsSingleDecl() const {
+    return getNumDecls() == 1 ? *decls_begin() : nullptr;
+  }
 
   /// Gets the full name info.
   const DeclarationNameInfo &getNameInfo() const { return NameInfo; }
@@ -5011,11 +5034,11 @@ public:
   }
 
   LifetimeExtendedTemporaryDecl *getLifetimeExtendedTemporaryDecl() {
-    return State.dyn_cast<LifetimeExtendedTemporaryDecl *>();
+    return dyn_cast<LifetimeExtendedTemporaryDecl *>(State);
   }
   const LifetimeExtendedTemporaryDecl *
   getLifetimeExtendedTemporaryDecl() const {
-    return State.dyn_cast<LifetimeExtendedTemporaryDecl *>();
+    return dyn_cast<LifetimeExtendedTemporaryDecl *>(State);
   }
 
   /// Get the declaration which triggered the lifetime-extension of this
@@ -5559,27 +5582,32 @@ public:
 ///  - a type-id, or
 ///  - an id-expression.
 class CXXReflectExpr : public Expr {
+  friend class ASTStmtReader;
+  friend class ASTStmtWriter;
 
+private:
   // TODO(Reflection): add support for TemplateReference, NamespaceReference and
   // DeclRefExpr
   using operand_type = llvm::PointerUnion<const TypeSourceInfo *>;
 
   SourceLocation CaretCaretLoc;
+  ReflectionKind Kind;
   operand_type Operand;
 
-  CXXReflectExpr(SourceLocation CaretCaretLoc, const TypeSourceInfo *TSI);
+  CXXReflectExpr(ASTContext &C, SourceLocation CaretCaretLoc,
+                 const TypeSourceInfo *TSI);
   CXXReflectExpr(EmptyShell Empty);
 
 public:
   static CXXReflectExpr *Create(ASTContext &C, SourceLocation OperatorLoc,
-                                TypeSourceInfo *TL);
+                                const TypeSourceInfo *TSI);
 
   static CXXReflectExpr *CreateEmpty(ASTContext &C);
 
   SourceLocation getBeginLoc() const LLVM_READONLY {
     return llvm::TypeSwitch<operand_type, SourceLocation>(Operand)
         .Case<const TypeSourceInfo *>(
-            [](auto *Ptr) { return Ptr->getTypeLoc().getBeginLoc(); });
+            [](const auto *Ptr) { return Ptr->getTypeLoc().getBeginLoc(); });
   }
 
   SourceLocation getEndLoc() const LLVM_READONLY {
@@ -5590,6 +5618,11 @@ public:
 
   /// Returns location of the '^^'-operator.
   SourceLocation getOperatorLoc() const { return CaretCaretLoc; }
+  ReflectionKind getKind() const { return Kind; }
+  const void *getOpaqueValue() const { return Operand.getOpaqueValue(); }
+  const TypeSourceInfo *getTypeSourceInfo() const {
+    return cast<const TypeSourceInfo *>(Operand);
+  }
 
   child_range children() {
     // TODO(Reflection)

@@ -14,6 +14,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Analysis/MemoryDependenceAnalysis.h"
+#include "AnalysisOptions.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
@@ -45,7 +46,6 @@
 #include "llvm/Pass.h"
 #include "llvm/Support/AtomicOrdering.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
 #include <algorithm>
@@ -68,22 +68,6 @@ STATISTIC(NumCacheDirtyNonLocalPtr,
 STATISTIC(NumUncacheNonLocalPtr, "Number of uncached non-local ptr responses");
 STATISTIC(NumCacheCompleteNonLocalPtr,
           "Number of block queries that were completely cached");
-
-// Limit for the number of instructions to scan in a block.
-
-static cl::opt<unsigned> BlockScanLimit(
-    "memdep-block-scan-limit", cl::Hidden, cl::init(100),
-    cl::desc("The number of instructions to scan in a block in memory "
-             "dependency analysis (default = 100)"));
-
-static cl::opt<unsigned>
-    BlockNumberLimit("memdep-block-number-limit", cl::Hidden, cl::init(200),
-                     cl::desc("The number of blocks to scan during memory "
-                              "dependency analysis (default = 200)"));
-
-static cl::opt<unsigned> CacheGlobalLimit(
-    "memdep-cache-global-limit", cl::Hidden, cl::init(10000),
-    cl::desc("The max number of entries allowed in a cache (default = 10000)"));
 
 // Limit on the number of memdep results to process.
 static const unsigned int NumResultsLimit = 100;
@@ -144,7 +128,7 @@ static ModRefInfo GetLocation(const Instruction *Inst, MemoryLocation &Loc,
   }
 
   if (const CallBase *CB = dyn_cast<CallBase>(Inst)) {
-    if (Value *FreedOp = getFreedOperand(CB, &TLI)) {
+    if (Value *FreedOp = getFreedOperand(CB)) {
       // calls to free() deallocate the entire structure
       Loc = MemoryLocation::getAfter(FreedOp);
       return ModRefInfo::Mod;
@@ -304,11 +288,11 @@ MemoryDependenceResults::getInvariantGroupPointerDependency(LoadInst *LI,
   // cast graph down only.
   Value *LoadOperand = LI->getPointerOperand()->stripPointerCasts();
 
-  // It's is not safe to walk the use list of global value, because function
+  // It's is not safe to walk the use list of constant, because function
   // passes aren't allowed to look outside their functions.
   // FIXME: this could be fixed by filtering instructions from outside
   // of current function.
-  if (isa<GlobalValue>(LoadOperand))
+  if (isa<Constant>(LoadOperand))
     return MemDepResult::getUnknown();
 
   Instruction *ClosestDependency = nullptr;
@@ -405,12 +389,10 @@ MemDepResult MemoryDependenceResults::getSimplePointerDependencyFrom(
   // For Load/Store return true if atomic ordering is stronger than AO,
   // for other instruction just true if it can read or write to memory.
   auto isComplexForReordering = [](Instruction * I, AtomicOrdering AO)->bool {
-    if (I->isVolatile())
-      return true;
     if (auto *LI = dyn_cast<LoadInst>(I))
-      return isStrongerThan(LI->getOrdering(), AO);
+      return LI->isVolatile() || isStrongerThan(LI->getOrdering(), AO);
     if (auto *SI = dyn_cast<StoreInst>(I))
-      return isStrongerThan(SI->getOrdering(), AO);
+      return SI->isVolatile() || isStrongerThan(SI->getOrdering(), AO);
     return I->mayReadOrWriteMemory();
   };
 
@@ -430,13 +412,13 @@ MemDepResult MemoryDependenceResults::getSimplePointerDependencyFrom(
       Intrinsic::ID ID = II->getIntrinsicID();
       switch (ID) {
       case Intrinsic::lifetime_start: {
-        MemoryLocation ArgLoc = MemoryLocation::getAfter(II->getArgOperand(0));
+        MemoryLocation ArgLoc = MemoryLocation::getForArgument(II, 0, TLI);
         AliasResult R = BatchAA.alias(ArgLoc, MemLoc);
-        if (R == AliasResult::MustAlias)
+        if (R == AliasResult::MustAlias || R == AliasResult::PartialAlias)
           return MemDepResult::getDef(II);
         if (R == AliasResult::NoAlias)
           continue;
-        // A partial overlap must act as a barrier.
+        // A possible overlap must act as a barrier.
         return MemDepResult::getClobber(II);
       }
       case Intrinsic::masked_load:
@@ -866,6 +848,7 @@ void MemoryDependenceResults::getNonLocalPointerDependency(
   }
   const DataLayout &DL = FromBB->getDataLayout();
   PHITransAddr Address(const_cast<Value *>(Loc.Ptr), DL, &AC);
+  NonLocalPointerDepSelects.clear();
 
   // NonLocalPointerDepVisited is the set of blocks we've inspected, and the
   // pointer we consider in each block.  Because of critical edges, we currently
@@ -1043,10 +1026,9 @@ MemoryDependenceResults::lookupNonLocalPointerDepVisited(BasicBlock *BB) const {
 /// not compute dependence information for some reason.  This should be treated
 /// as a clobber dependence on the first instruction in the predecessor block.
 bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
-    Instruction *QueryInst, const PHITransAddr &Pointer,
-    const MemoryLocation &Loc, bool isLoad, BasicBlock *StartBB,
-    SmallVectorImpl<NonLocalDepResult> &Result, bool SkipFirstBlock,
-    bool IsIncomplete) {
+    Instruction *QueryInst, const PHITransAddr &Pointer, MemoryLocation Loc,
+    bool isLoad, BasicBlock *StartBB,
+    SmallVectorImpl<NonLocalDepResult> &Result, bool SkipFirstBlock) {
   // Look up the cached info for Pointer.
   ValueIsLoadPair CacheKey(Pointer.getAddr(), isLoad);
 
@@ -1071,42 +1053,32 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
   // If we already have a cache entry for this CacheKey, we may need to do some
   // work to reconcile the cache entry and the current query.
   // Invariant loads don't participate in caching. Thus no need to reconcile.
+  bool ClearCache = false;
   if (!isInvariantLoad && !Pair.second) {
     if (CacheInfo->Size != Loc.Size) {
       // The query's Size is not equal to the cached one. Throw out the cached
-      // data and proceed with the query with the new size.
-      CacheInfo->Pair = BBSkipFirstBlockPair();
+      // data and proceed with the query with the new size and tags.
       CacheInfo->Size = Loc.Size;
+      CacheInfo->AATags = Loc.AATags;
+      ClearCache = true;
+    } else if (CacheInfo->AATags != Loc.AATags) {
+      // If the query's AATags are inconsistent with the cached one,
+      // conservatively intersect the tags and throw out the cached data if the
+      // cached tags change.
+      AAMDNodes CommonAATags = CacheInfo->AATags.intersect(Loc.AATags);
+      if (CacheInfo->AATags != CommonAATags) {
+        CacheInfo->AATags = CommonAATags;
+        ClearCache = true;
+      }
+      Loc.AATags = CommonAATags;
+    }
+
+    if (ClearCache) {
+      CacheInfo->Pair = BBSkipFirstBlockPair();
       for (auto &Entry : CacheInfo->NonLocalDeps)
         if (Instruction *Inst = Entry.getResult().getInst())
           RemoveFromReverseMap(ReverseNonLocalPtrDeps, Inst, CacheKey);
       CacheInfo->NonLocalDeps.clear();
-      // The cache is cleared (in the above line) so we will have lost
-      // information about blocks we have already visited. We therefore must
-      // assume that the cache information is incomplete.
-      IsIncomplete = true;
-    }
-
-    // If the query's AATags are inconsistent with the cached one,
-    // conservatively throw out the cached data and restart the query with
-    // no tag if needed.
-    if (CacheInfo->AATags != Loc.AATags) {
-      if (CacheInfo->AATags) {
-        CacheInfo->Pair = BBSkipFirstBlockPair();
-        CacheInfo->AATags = AAMDNodes();
-        for (auto &Entry : CacheInfo->NonLocalDeps)
-          if (Instruction *Inst = Entry.getResult().getInst())
-            RemoveFromReverseMap(ReverseNonLocalPtrDeps, Inst, CacheKey);
-        CacheInfo->NonLocalDeps.clear();
-        // The cache is cleared (in the above line) so we will have lost
-        // information about blocks we have already visited. We therefore must
-        // assume that the cache information is incomplete.
-        IsIncomplete = true;
-      }
-      if (Loc.AATags)
-        return getNonLocalPointerDepFromBB(
-            QueryInst, Pointer, Loc.getWithoutAATags(), isLoad, StartBB, Result,
-            SkipFirstBlock, IsIncomplete);
     }
   }
 
@@ -1116,7 +1088,7 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
   // investigating, just return it with no recomputation.
   // Don't use cached information for invariant loads since it is valid for
   // non-invariant loads only.
-  if (!IsIncomplete && !isInvariantLoad &&
+  if (!isInvariantLoad &&
       CacheInfo->Pair == BBSkipFirstBlockPair(StartBB, SkipFirstBlock)) {
     // We have a fully cached result for this query then we can just return the
     // cached results and populate the visited set.  However, we have to verify
@@ -1153,18 +1125,19 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
   }
 
   // If the size of this cache has surpassed the global limit, stop here.
-  if (Cache->size() > CacheGlobalLimit)
+  if (Cache->size() > Opts.memdep_cache_global_limit)
     return false;
 
   // Otherwise, either this is a new block, a block with an invalid cache
   // pointer or one that we're about to invalidate by putting more info into
-  // it than its valid cache info.  If empty and not explicitly indicated as
-  // incomplete, the result will be valid cache info, otherwise it isn't.
+  // it than its valid cache info.  If empty and not cleared above (which loses
+  // information about blocks we have already visited), the result will be valid
+  // cache info, otherwise it isn't.
   //
   // Invariant loads don't affect cache in any way thus no need to update
   // CacheInfo as well.
   if (!isInvariantLoad) {
-    if (!IsIncomplete && Cache->empty())
+    if (!ClearCache && Cache->empty())
       CacheInfo->Pair = BBSkipFirstBlockPair(StartBB, SkipFirstBlock);
     else
       CacheInfo->Pair = BBSkipFirstBlockPair();
@@ -1182,7 +1155,7 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
   // won't get any reuse from currently inserted values, because we don't
   // revisit blocks after we insert info for them.
   unsigned NumSortedEntries = Cache->size();
-  unsigned WorklistEntries = BlockNumberLimit;
+  unsigned WorklistEntries = Opts.memdep_block_number_limit;
   bool GotWorklistLimit = false;
   LLVM_DEBUG(AssertSorted(*Cache));
 
@@ -1295,6 +1268,20 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
       Value *PredPtrVal =
           PredPointer.translateValue(BB, Pred, &DT, /*MustDominate=*/false);
 
+      // If the translation failed because the address may depend on a select,
+      // try to translate the address for each arm. If both arm addresses are
+      // found, this is the select dependency of the predecessor. We will need
+      // it to tell whether a predecessor reached again has the same select.
+      std::optional<SelectAddr> PredSelect;
+      if (!PredPtrVal) {
+        if (SelectInst *Select = PredPointer.getSelect()) {
+          auto SelectAddresses = PHITransAddr(Pointer).translateValue(
+              BB, Pred, &DT, Select->getCondition());
+          if (SelectAddresses.first && SelectAddresses.second)
+            PredSelect.emplace(Select, SelectAddresses);
+        }
+      }
+
       // Check to see if we have already visited this pred block with another
       // pointer.  If so, we can't do this lookup.  This failure can occur
       // with PHI translation when a critical edge exists and the PHI node in
@@ -1302,6 +1289,8 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
       // pointer the block was first analyzed with.
       if (!isNonLocalPointerDepVisited(Pred)) {
         setNonLocalPointerDepVisited(Pred, PredPtrVal);
+        if (PredSelect)
+          NonLocalPointerDepSelects.insert({Pred, *PredSelect});
         continue;
       }
       Value *PrevVal = lookupNonLocalPointerDepVisited(Pred);
@@ -1311,8 +1300,20 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
 
       // If the predecessor was visited with PredPtr, then we already did
       // the analysis and can ignore it.
-      if (PrevVal == PredPtrVal)
-        continue;
+      if (PrevVal == PredPtrVal) {
+        // The two addresses compared equal but may be unknown (null), meaning
+        // that phi-translation failed through both of their basic blocks.
+        // If a select dependency was previously found, make sure this happens
+        // to be the same for both of them.
+        auto PrevSelect = NonLocalPointerDepSelects.find(Pred);
+        if (PrevSelect == NonLocalPointerDepSelects.end())
+          continue;
+        bool IsSameSelect =
+            PredSelect && PredSelect->getSelectAndAddrs() ==
+                              PrevSelect->second.getSelectAndAddrs();
+        if (IsSameSelect)
+          continue;
+      }
 
       // Otherwise, the block was previously analyzed with a different
       // pointer.  We can't represent the result of this case, so we just
@@ -1342,22 +1343,15 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
       // that predecessor.  We can still do PRE of the load, which would insert
       // a computation of the pointer in this predecessor.
       if (!PredPtrVal) {
-        // If translation failed but the (partially) translated address
-        // expression depends on a select instruction, try to translate both
-        // sides of that select.  The select condition is recovered from the
-        // failed `PredPointer` (the phi has already been resolved to the
-        // select there), but the two sides must be translated from the
-        // original, untranslated `Pointer`.
-        if (Value *Cond = PredPointer.getSelectCondition()) {
-          SelectAddr::SelectAddrs SelAddrs =
-              PHITransAddr(Pointer).translateValue(BB, Pred, &DT, Cond);
-          if (SelAddrs.first && SelAddrs.second) {
-            Result.push_back(NonLocalDepResult(Pred, MemDepResult::getSelect(),
-                                               SelectAddr(Cond, SelAddrs)));
-            NonLocalPointerInfo &NLPI = NonLocalPointerDeps[CacheKey];
-            NLPI.Pair = BBSkipFirstBlockPair();
-            continue;
-          }
+        // If the translation failed, but both sides of a select the address
+        // depends upon could be translated above, report a select dependency.
+        auto PredSelect = NonLocalPointerDepSelects.find(Pred);
+        if (PredSelect != NonLocalPointerDepSelects.end()) {
+          Result.push_back(NonLocalDepResult(Pred, MemDepResult::getSelect(),
+                                             PredSelect->second));
+          NonLocalPointerInfo &NLPI = NonLocalPointerDeps[CacheKey];
+          NLPI.Pair = BBSkipFirstBlockPair();
+          continue;
         }
         CanTranslate = false;
       }
@@ -1747,8 +1741,7 @@ void MemoryDependenceResults::verifyRemoved(Instruction *D) const {
 
 AnalysisKey MemoryDependenceAnalysis::Key;
 
-MemoryDependenceAnalysis::MemoryDependenceAnalysis()
-    : DefaultBlockScanLimit(BlockScanLimit) {}
+MemoryDependenceAnalysis::MemoryDependenceAnalysis() = default;
 
 MemoryDependenceResults
 MemoryDependenceAnalysis::run(Function &F, FunctionAnalysisManager &AM) {
@@ -1756,7 +1749,10 @@ MemoryDependenceAnalysis::run(Function &F, FunctionAnalysisManager &AM) {
   auto &AC = AM.getResult<AssumptionAnalysis>(F);
   auto &TLI = AM.getResult<TargetLibraryAnalysis>(F);
   auto &DT = AM.getResult<DominatorTreeAnalysis>(F);
-  return MemoryDependenceResults(AA, AC, TLI, DT, DefaultBlockScanLimit);
+  return MemoryDependenceResults(
+      AA, AC, TLI, DT,
+      DefaultBlockScanLimit.value_or(
+          getAnalysisOptions(F).memdep_block_scan_limit));
 }
 
 char MemoryDependenceWrapperPass::ID = 0;
@@ -1786,6 +1782,14 @@ void MemoryDependenceWrapperPass::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.addRequiredTransitive<TargetLibraryInfoWrapperPass>();
 }
 
+MemoryDependenceResults::MemoryDependenceResults(AAResults &AA,
+                                                 AssumptionCache &AC,
+                                                 const TargetLibraryInfo &TLI,
+                                                 DominatorTree &DT,
+                                                 unsigned DefaultBlockScanLimit)
+    : Opts(getAnalysisOptions(*DT.getRoot()->getParent())), AA(AA), AC(AC),
+      TLI(TLI), DT(DT), EEA(DT), DefaultBlockScanLimit(DefaultBlockScanLimit) {}
+
 bool MemoryDependenceResults::invalidate(Function &F, const PreservedAnalyses &PA,
                                FunctionAnalysisManager::Invalidator &Inv) {
   // Check whether our analysis is preserved.
@@ -1813,6 +1817,7 @@ bool MemoryDependenceWrapperPass::runOnFunction(Function &F) {
   auto &AC = getAnalysis<AssumptionCacheTracker>().getAssumptionCache(F);
   auto &TLI = getAnalysis<TargetLibraryInfoWrapperPass>().getTLI(F);
   auto &DT = getAnalysis<DominatorTreeWrapperPass>().getDomTree();
-  MemDep.emplace(AA, AC, TLI, DT, BlockScanLimit);
+  MemDep.emplace(AA, AC, TLI, DT,
+                 getAnalysisOptions(F).memdep_block_scan_limit);
   return false;
 }

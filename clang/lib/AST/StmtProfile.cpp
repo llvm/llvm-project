@@ -607,6 +607,8 @@ void OMPClauseProfiler::VisitOMPAtClause(const OMPAtClause *C) {}
 
 void OMPClauseProfiler::VisitOMPSeverityClause(const OMPSeverityClause *C) {}
 
+void OMPClauseProfiler::VisitOMPMemscopeClause(const OMPMemscopeClause *C) {}
+
 void OMPClauseProfiler::VisitOMPMessageClause(const OMPMessageClause *C) {
   if (C->getMessageString())
     Profiler->VisitStmt(C->getMessageString());
@@ -1445,6 +1447,11 @@ void StmtProfiler::VisitOMPTargetParallelGenericLoopDirective(
   VisitOMPLoopDirective(S);
 }
 
+void StmtProfiler::VisitOMPTargetGenericLoopDirective(
+    const OMPTargetGenericLoopDirective *S) {
+  VisitOMPLoopDirective(S);
+}
+
 void StmtProfiler::VisitExpr(const Expr *S) {
   VisitStmt(S);
 }
@@ -2268,8 +2275,30 @@ StmtProfiler::VisitLambdaExpr(const LambdaExpr *S) {
 }
 
 void StmtProfiler::VisitCXXReflectExpr(const CXXReflectExpr *E) {
-  // TODO(Reflection): Implement this.
-  assert(false && "not implemented yet");
+  // TODO(Reflection): Add support for Null, TypeSourceInfo,
+  // TemplateReference and DeclRefExpr
+  VisitExpr(E);
+  ID.AddInteger(static_cast<int>(E->getKind()));
+  switch (E->getKind()) {
+  case ReflectionKind::Null:
+    assert(false && "null reflection can't be constructed from parsing a "
+                    "reflection operand");
+    return;
+  case ReflectionKind::Type: {
+    QualType QT = E->getTypeSourceInfo()->getType();
+    if (isTypeAliasAsReflectionName(QT)) {
+      if (const auto *TDT = QT->getAs<TypedefType>()) {
+        ID.AddBoolean(true);
+        VisitDecl(TDT->getDecl()->getCanonicalDecl());
+        return;
+      }
+    }
+    ID.AddBoolean(false);
+    VisitType(QT);
+    return;
+  }
+  }
+  assert(false && "unknown or unimplemented reflection entities");
 }
 
 void
@@ -2313,10 +2342,13 @@ StmtProfiler::VisitCXXPseudoDestructorExpr(const CXXPseudoDestructorExpr *S) {
 
 void StmtProfiler::VisitOverloadExpr(const OverloadExpr *S) {
   VisitExpr(S);
-  bool DescribingDependentVarTemplate =
-      S->getNumDecls() == 1 && isa<VarTemplateDecl>(*S->decls_begin());
-  if (DescribingDependentVarTemplate) {
-    VisitDecl(*S->decls_begin());
+  // When this models a dependent variable template, also look through
+  // using-declarations.
+  const NamedDecl *Single = S->getAsSingleDecl();
+  const auto *VTD =
+      Single ? dyn_cast<VarTemplateDecl>(Single->getUnderlyingDecl()) : nullptr;
+  if (VTD) {
+    VisitDecl(VTD);
   } else {
     VisitNestedNameSpecifier(S->getQualifier());
     VisitName(S->getName(), /*TreatAsDecl*/ true);

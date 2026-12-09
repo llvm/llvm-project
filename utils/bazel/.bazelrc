@@ -29,14 +29,17 @@ build --enable_platform_specific_config
 
 # Don't require a system python to run py_binary targets
 common --@rules_python//python/config_settings:bootstrap_impl=script
+common --experimental_propagate_custom_flag=@rules_python//python/config_settings:bootstrap_impl
 
 # In opt mode, bazel by default builds both PIC and non-PIC object files for
 # tests vs binaries. We don't need this feature and it slows down opt builds
 # considerably.
 # TODO: Remove platform specifics we're on bazel 7.x https://github.com/bazelbuild/bazel/issues/12439
-# Apple platforms always enable pic so this flag is unnecessary anyways
+# Apple platforms always enable pic so this flag is unnecessary anyways.
+# On Windows all code is PIC (CMake's LLVM_ENABLE_PIC is a no-op there), and
+# rules_cc's MSVC toolchain does not declare the `supports_pic` feature, so
+# `--force_pic` makes configure_features() fail before anything is built.
 build:linux --force_pic
-build:windows --force_pic
 
 # Shared objects take up more space. With fast linkers and binaries that aren't
 # super large, the benefits of shared objects are minimal.
@@ -48,6 +51,10 @@ build --strip=never
 
 # Add layering check to all projects.
 build --features=layering_check
+
+# Allow this feature to be used, still requires the cc_include_scanning feature
+# which is set in REPO.bazel and can be disabled per target
+build --cc_include_scanning
 
 # Opt out of legacy lax behavior implicitly exporting files that are rule inputs
 # with default visibility.
@@ -240,9 +247,6 @@ build:hermetic-toolchain --extra_toolchains=@llvm//toolchain:all
 build:hermetic-toolchain --@llvm-project//libc:mpc=disable
 build:hermetic-toolchain --@llvm-project//libc:mpfr=disable
 build:hermetic-toolchain --@llvm-project//llvm:pfm=disable
-
-# TODO: Remove once @llvm is updated >0.7.1
-build:hermetic-toolchain --copt=-Wno-modules-import-nested-redundant --host_copt=-Wno-modules-import-nested-redundant
 
 ###############################################################################
 # Options for Emscripten WebAssembly builds.

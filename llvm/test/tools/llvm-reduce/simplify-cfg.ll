@@ -1,6 +1,8 @@
-; RUN: llvm-reduce --delta-passes=simplify-cfg --test %python --test-arg %p/Inputs/remove-bbs.py -abort-on-invalid-reduction %s -o %t
+; RUN: llvm-reduce --delta-passes=simplify-cfg --test FileCheck --test-arg --check-prefix=INTERESTING --test-arg %s --test-arg --input-file -abort-on-invalid-reduction %s -o %t
 
 ; RUN: FileCheck --check-prefix=CHECK-FINAL %s --input-file=%t
+; INTERESTING-COUNT-6: {{^(interesting|[^;]*%interesting).*$}}
+; INTERESTING-NOT: {{^(interesting|[^;]*%interesting)}}
 ; CHECK-FINAL: @f1
 ; CHECK-FINAL-NOT: x6:
 ; CHECK-FINAL-NOT: x10:

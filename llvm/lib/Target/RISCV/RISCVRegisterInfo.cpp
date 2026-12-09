@@ -29,14 +29,6 @@
 
 using namespace llvm;
 
-static cl::opt<bool> DisableCostPerUse("riscv-disable-cost-per-use",
-                                       cl::init(false), cl::Hidden);
-static cl::opt<bool>
-    DisableRegAllocHints("riscv-disable-regalloc-hints", cl::Hidden,
-                         cl::init(false),
-                         cl::desc("Disable two address hints for register "
-                                  "allocation"));
-
 static_assert(RISCV::X1 == RISCV::X0 + 1, "Register list not consecutive");
 static_assert(RISCV::X31 == RISCV::X0 + 31, "Register list not consecutive");
 static_assert(RISCV::F1_H == RISCV::F0_H + 1, "Register list not consecutive");
@@ -54,9 +46,20 @@ static_assert(RISCV::F31_Q == RISCV::F0_Q + 31,
 static_assert(RISCV::V1 == RISCV::V0 + 1, "Register list not consecutive");
 static_assert(RISCV::V31 == RISCV::V0 + 31, "Register list not consecutive");
 
-RISCVRegisterInfo::RISCVRegisterInfo(unsigned HwMode)
-    : RISCVGenRegisterInfo(RISCV::X1, /*DwarfFlavour*/0, /*EHFlavor*/0,
-                           /*PC*/0, HwMode) {}
+RISCVRegisterInfo::RISCVRegisterInfo(unsigned HwMode,
+                                     const std::bitset<32> &UserReservedXRegs)
+    : RISCVGenRegisterInfo(RISCV::X1, /*DwarfFlavour*/ 0, /*EHFlavor*/ 0,
+                           /*PC*/ 0, HwMode),
+      UserReservedRegs(getNumRegs()) {
+  // Expand the reserve-xN features to include aliases.
+  for (unsigned I = 1; I != 32; ++I) {
+    if (!UserReservedXRegs[I])
+      continue;
+    for (MCRegAliasIterator AI(RISCV::X0 + I, this, /*IncludeSelf=*/true);
+         AI.isValid(); ++AI)
+      UserReservedRegs.set((*AI).id());
+  }
+}
 
 const MCPhysReg *
 RISCVRegisterInfo::getIPRACSRegs(const MachineFunction *MF) const {
@@ -96,28 +99,18 @@ RISCVRegisterInfo::getCalleeSavedRegs(const MachineFunction *MF) const {
       MF->getFunction().getCallingConv() == CallingConv::RISCV_VectorCall &&
       Subtarget.hasVInstructions();
 
-  switch (Subtarget.getTargetABI()) {
-  default:
-    llvm_unreachable("Unrecognized ABI");
-  case RISCVABI::ABI_ILP32E:
-  case RISCVABI::ABI_LP64E:
+  RISCVABI::ABI ABI = Subtarget.getTargetABI();
+  assert(ABI != RISCVABI::ABI::Unknown && !RISCVABI::isPurecap(ABI) &&
+         "Unrecognized ABI");
+  if (RISCVABI::isRVE(ABI))
     return CSR_ILP32E_LP64E_SaveList;
-  case RISCVABI::ABI_ILP32:
-  case RISCVABI::ABI_LP64:
-    if (HasVectorCSR)
-      return CSR_ILP32_LP64_V_SaveList;
-    return CSR_ILP32_LP64_SaveList;
-  case RISCVABI::ABI_ILP32F:
-  case RISCVABI::ABI_LP64F:
-    if (HasVectorCSR)
-      return CSR_ILP32F_LP64F_V_SaveList;
-    return CSR_ILP32F_LP64F_SaveList;
-  case RISCVABI::ABI_ILP32D:
-  case RISCVABI::ABI_LP64D:
-    if (HasVectorCSR)
-      return CSR_ILP32D_LP64D_V_SaveList;
-    return CSR_ILP32D_LP64D_SaveList;
-  }
+  if (RISCVABI::isSoftFP(ABI))
+    return HasVectorCSR ? CSR_ILP32_LP64_V_SaveList : CSR_ILP32_LP64_SaveList;
+  if (RISCVABI::isSingleFP(ABI))
+    return HasVectorCSR ? CSR_ILP32F_LP64F_V_SaveList
+                        : CSR_ILP32F_LP64F_SaveList;
+  assert(RISCVABI::isDoubleFP(ABI) && "Unrecognized ABI");
+  return HasVectorCSR ? CSR_ILP32D_LP64D_V_SaveList : CSR_ILP32D_LP64D_SaveList;
 }
 
 const TargetRegisterClass *RISCVRegisterInfo::getConstrainedRegClassForReg(
@@ -174,21 +167,16 @@ BitVector RISCVRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   BitVector Reserved(getNumRegs());
   auto &Subtarget = MF.getSubtarget<RISCVSubtarget>();
 
-  for (size_t Reg = 0; Reg < getNumRegs(); Reg++) {
-    // Mark any GPRs requested to be reserved as such
-    if (Subtarget.isRegisterReservedByUser(Reg)) {
-      for (MCPhysReg Sub : subregs_inclusive(Reg))
-        markSuperRegs(Reserved, Sub);
-    }
-
-    // Mark all the registers defined as constant in TableGen as reserved.
-    if (isConstantPhysReg(Reg)) {
-      for (MCPhysReg Sub : subregs_inclusive(Reg))
-        markSuperRegs(Reserved, Sub);
-    }
+  // Mark any GPRs requested to be reserved as such.
+  const std::bitset<32> &UserReservedXRegs = Subtarget.getUserReservedXRegs();
+  for (unsigned I = 1; I != 32; ++I) {
+    if (!UserReservedXRegs[I])
+      continue;
+    markSuperRegs(Reserved, RISCV::X0 + I);
   }
 
   // Use markSuperRegs to ensure any register aliases are also reserved
+  markSuperRegs(Reserved, RISCV::X0_H); // x0
   markSuperRegs(Reserved, RISCV::X2_H); // sp
   markSuperRegs(Reserved, RISCV::X3_H); // gp
   markSuperRegs(Reserved, RISCV::X4_H); // tp
@@ -198,10 +186,6 @@ BitVector RISCVRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   // variable-sized objects at runtime.
   if (TFI->hasBP(MF))
     markSuperRegs(Reserved, RISCVABI::getBPReg()); // bp
-
-  // Additionally reserve dummy register used to form the register pair
-  // beginning with 'x0' for instructions that take register pairs.
-  markSuperRegs(Reserved, RISCV::DUMMY_REG_PAIR_WITH_X0);
 
   // There are only 16 GPRs for RVE.
   if (Subtarget.hasStdExtE())
@@ -213,6 +197,7 @@ BitVector RISCVRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   markSuperRegs(Reserved, RISCV::VTYPE);
   markSuperRegs(Reserved, RISCV::VXSAT);
   markSuperRegs(Reserved, RISCV::VXRM);
+  markSuperRegs(Reserved, RISCV::VLENB);
 
   // Floating point environment registers.
   markSuperRegs(Reserved, RISCV::FRM);
@@ -595,6 +580,66 @@ static unsigned getXqciloWideOpcode(unsigned Opc) {
   }
 }
 
+static bool isMemoryAccessCompressible(const RISCVSubtarget &ST,
+                                       const MachineInstr &MI, int64_t Lo12) {
+  if (Lo12 < 0 || !RISCV::GPRCRegClass.contains(MI.getOperand(0).getReg()))
+    return false;
+
+  switch (MI.getOpcode()) {
+  default:
+    return false;
+  case RISCV::QC_E_LW:
+  case RISCV::QC_E_SW:
+  case RISCV::PseudoCCQC_E_LW:
+    return ST.hasStdExtZca() && isShiftedUInt<5, 2>(Lo12);
+  case RISCV::QC_E_LBU:
+  case RISCV::QC_E_SB:
+  case RISCV::PseudoCCQC_E_LBU:
+    return ST.hasStdExtZcb() && isUInt<2>(Lo12);
+  case RISCV::QC_E_LH:
+  case RISCV::QC_E_LHU:
+  case RISCV::QC_E_SH:
+  case RISCV::PseudoCCQC_E_LH:
+  case RISCV::PseudoCCQC_E_LHU:
+    return ST.hasStdExtZcb() && isShiftedUInt<1, 1>(Lo12);
+  }
+}
+
+static std::optional<int64_t> getXqciloWideOffset(const RISCVSubtarget &ST,
+                                                  const MachineInstr &MI,
+                                                  Register FrameReg,
+                                                  int64_t Val) {
+  assert(!isInt<26>(Val) && "Expected an offset beyond simm26 range");
+
+  // Depending on how far the offset exceeds the simm26 range, the candidates
+  // are: addi + 6-byte lw/sw [10-byte] -> c.addi4spn + 6-byte lw/sw [8-byte]
+  // lui + c.add + 4-byte lw/sw [10-byte] -> lui + c.add + 2-byte lw/sw [8-byte]
+  // The combos on the rhs are preferred over the lhs combos since they
+  // are smaller in size. And, between the combos on either side, the one
+  // with fewer instructions is preferred.
+  int64_t Imm26 = Val < 0 ? minIntN(26) : maxIntN(26);
+  int64_t Adj = Val - Imm26;
+
+  // Aligning the adjust to 4 bytes increases the chances of addi getting
+  // compressed to c.addi4spn. Here c.addi cannot be generated because
+  // one of the src registers will almost always be either fp or sp and
+  // c.addi cannot have either of them as dest register.
+  if (Adj > 0 && isInt<12>(alignTo(Adj, 4)))
+    Adj = alignTo(Adj, 4);
+
+  bool IsAddiCompressible = ST.hasStdExtZca() && FrameReg == RISCV::X2 &&
+                            Adj > 0 && isShiftedUInt<8, 2>(Adj);
+
+  if (IsAddiCompressible)
+    return Val - Adj;
+  if (isMemoryAccessCompressible(ST, MI, SignExtend64<12>(Val)))
+    return std::nullopt;
+  if (isInt<12>(Adj))
+    return Val - Adj;
+
+  return std::nullopt;
+}
+
 bool RISCVRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
                                             int SPAdj, unsigned FIOperandNum,
                                             RegScavenger *RS) const {
@@ -662,8 +707,17 @@ bool RISCVRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
       MI.getOperand(FIOperandNum + 1).ChangeToImmediate(Lo26);
       Offset = StackOffset::get((uint64_t)Val - (uint64_t)Lo26,
                                 Offset.getScalable());
-    } else if (Opc == RISCV::QC_E_ADDI || RISCVInstrInfo::isBaseQCLoad(MI) ||
-               RISCVInstrInfo::isBaseQCStore(MI)) {
+    } else if (RISCVInstrInfo::isXqciloLoad(MI) ||
+               RISCVInstrInfo::isXqciloStore(MI) ||
+               RISCVInstrInfo::isPredicatedXqciloLoad(MI)) {
+      int64_t Imm =
+          isInt<26>(Val)
+              ? Val
+              : getXqciloWideOffset(ST, MI, FrameReg, Val).value_or(Lo12);
+      MI.getOperand(FIOperandNum + 1).ChangeToImmediate(Imm);
+      Offset =
+          StackOffset::get((uint64_t)Val - (uint64_t)Imm, Offset.getScalable());
+    } else if (Opc == RISCV::QC_E_ADDI) {
       MI.getOperand(FIOperandNum + 1).ChangeToImmediate(Lo26);
       Offset = StackOffset::get((uint64_t)Val - (uint64_t)Lo26,
                                 Offset.getScalable());
@@ -908,33 +962,22 @@ RISCVRegisterInfo::getCallPreservedMask(const MachineFunction & MF,
   if (CC == CallingConv::GHC)
     return CSR_NoRegs_RegMask;
   RISCVABI::ABI ABI = Subtarget.getTargetABI();
+  assert(ABI != RISCVABI::ABI::Unknown && !RISCVABI::isPurecap(ABI) &&
+         "Unrecognized ABI");
   if (CC == CallingConv::PreserveMost) {
-    if (ABI == RISCVABI::ABI_ILP32E || ABI == RISCVABI::ABI_LP64E)
+    if (RISCVABI::isRVE(ABI))
       return CSR_RT_MostRegs_RVE_RegMask;
     return CSR_RT_MostRegs_RegMask;
   }
-  switch (ABI) {
-  default:
-    llvm_unreachable("Unrecognized ABI");
-  case RISCVABI::ABI_ILP32E:
-  case RISCVABI::ABI_LP64E:
+  if (RISCVABI::isRVE(ABI))
     return CSR_ILP32E_LP64E_RegMask;
-  case RISCVABI::ABI_ILP32:
-  case RISCVABI::ABI_LP64:
-    if (CC == CallingConv::RISCV_VectorCall)
-      return CSR_ILP32_LP64_V_RegMask;
-    return CSR_ILP32_LP64_RegMask;
-  case RISCVABI::ABI_ILP32F:
-  case RISCVABI::ABI_LP64F:
-    if (CC == CallingConv::RISCV_VectorCall)
-      return CSR_ILP32F_LP64F_V_RegMask;
-    return CSR_ILP32F_LP64F_RegMask;
-  case RISCVABI::ABI_ILP32D:
-  case RISCVABI::ABI_LP64D:
-    if (CC == CallingConv::RISCV_VectorCall)
-      return CSR_ILP32D_LP64D_V_RegMask;
-    return CSR_ILP32D_LP64D_RegMask;
-  }
+  bool IsVectorCall = CC == CallingConv::RISCV_VectorCall;
+  if (RISCVABI::isSoftFP(ABI))
+    return IsVectorCall ? CSR_ILP32_LP64_V_RegMask : CSR_ILP32_LP64_RegMask;
+  if (RISCVABI::isSingleFP(ABI))
+    return IsVectorCall ? CSR_ILP32F_LP64F_V_RegMask : CSR_ILP32F_LP64F_RegMask;
+  assert(RISCVABI::isDoubleFP(ABI) && "Unrecognized ABI");
+  return IsVectorCall ? CSR_ILP32D_LP64D_V_RegMask : CSR_ILP32D_LP64D_RegMask;
 }
 
 const TargetRegisterClass *
@@ -980,12 +1023,20 @@ void RISCVRegisterInfo::getOffsetOpcodes(const StackOffset &Offset,
   }
 }
 
+std::pair<Register, Register>
+RISCVRegisterInfo::getGPRPairSubRegs(MCRegister Pair) const {
+  if (Pair == RISCV::X0_Pair)
+    return {RISCV::X0, RISCV::X0};
+  return {getSubReg(Pair, RISCV::sub_gpr_even),
+          getSubReg(Pair, RISCV::sub_gpr_odd)};
+}
+
 unsigned
 RISCVRegisterInfo::getRegisterCostTableIndex(const MachineFunction &MF) const {
   // Set CostPerUse to 1 only when optimizing for size and RVC exists.
-  return MF.getFunction().hasOptSize() &&
-                 MF.getSubtarget<RISCVSubtarget>().hasStdExtZca() &&
-                 !DisableCostPerUse
+  const auto &ST = MF.getSubtarget<RISCVSubtarget>();
+  return MF.getFunction().hasOptSize() && ST.hasStdExtZca() &&
+                 ST.getCLOpts().cost_per_use
              ? 1
              : 0;
 }
@@ -999,7 +1050,7 @@ float RISCVRegisterInfo::getSpillWeightScaleFactor(
 // instruction.
 bool RISCVRegisterInfo::getRegAllocationHints(
     Register VirtReg, ArrayRef<MCPhysReg> Order,
-    SmallVectorImpl<MCPhysReg> &Hints, const MachineFunction &MF,
+    SmallSetVector<MCPhysReg, 16> &Hints, const MachineFunction &MF,
     const VirtRegMap *VRM, const LiveRegMatrix *Matrix) const {
   const MachineRegisterInfo *MRI = &MF.getRegInfo();
   auto &Subtarget = MF.getSubtarget<RISCVSubtarget>();
@@ -1023,7 +1074,7 @@ bool RISCVRegisterInfo::getRegAllocationHints(
       // Verify it's valid and available
       if (RISCV::GPRRegClass.contains(TargetReg) &&
           is_contained(Order, TargetReg))
-        Hints.push_back(TargetReg.id());
+        Hints.insert(TargetReg.id());
     }
 
     // Second priority: Try to find consecutive register pairs in the allocation
@@ -1040,14 +1091,14 @@ bool RISCVRegisterInfo::getRegAllocationHints(
       // Don't provide hints that are paired to a reserved register.
       MCRegister Paired = PhysReg + (IsOdd ? -1 : 1);
       if (WantOdd == IsOdd && !MRI->isReserved(Paired))
-        Hints.push_back(PhysReg);
+        Hints.insert(PhysReg);
     }
   }
 
   bool BaseImplRetVal = TargetRegisterInfo::getRegAllocationHints(
       VirtReg, Order, Hints, MF, VRM, Matrix);
 
-  if (!VRM || DisableRegAllocHints)
+  if (!VRM || !MF.getSubtarget<RISCVSubtarget>().getCLOpts().regalloc_hints)
     return BaseImplRetVal;
 
   // Add any two address hints after any copy hints.
@@ -1062,7 +1113,7 @@ bool RISCVRegisterInfo::getRegAllocationHints(
     // physical register is even (or vice versa), we should not add the hint.
     if (PhysReg && (!NeedGPRC || RISCV::GPRCRegClass.contains(PhysReg)) &&
         !MO.getSubReg() && !VRRegMO.getSubReg()) {
-      if (!MRI->isReserved(PhysReg) && !is_contained(Hints, PhysReg))
+      if (!MRI->isReserved(PhysReg) && !Hints.contains(PhysReg))
         TwoAddrHints.insert(PhysReg);
     }
   };
@@ -1190,7 +1241,7 @@ bool RISCVRegisterInfo::getRegAllocationHints(
 
   for (MCPhysReg OrderReg : Order)
     if (TwoAddrHints.count(OrderReg))
-      Hints.push_back(OrderReg);
+      Hints.insert(OrderReg);
 
   return BaseImplRetVal;
 }
@@ -1224,7 +1275,7 @@ void RISCVRegisterInfo::updateRegAllocHint(Register Reg, Register NewReg,
   }
 }
 
-Register
+MCRegister
 RISCVRegisterInfo::findVRegWithEncoding(const TargetRegisterClass &RegClass,
                                         uint16_t Encoding) const {
   MCRegister Reg = RISCV::V0 + Encoding;

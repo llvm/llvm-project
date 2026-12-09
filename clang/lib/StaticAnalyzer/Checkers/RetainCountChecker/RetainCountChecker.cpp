@@ -13,6 +13,7 @@
 
 #include "RetainCountChecker.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallEvent.h"
+#include "llvm/ADT/STLExtras.h"
 #include <optional>
 
 using namespace clang;
@@ -876,7 +877,7 @@ void RetainCountChecker::processNonLeakError(ProgramStateRef St,
     if (RV->getIvarAccessHistory() != RefVal::IvarAccessHistory::None)
       return;
 
-  ExplodedNode *N = C.generateErrorNode(St);
+  ExplodedNode *N = C.addSink(St);
   if (!N)
     return;
 
@@ -1196,7 +1197,7 @@ ProgramStateRef RetainCountChecker::checkRegionChanges(
       AllowedSymbols.insert(SR->getSymbol());
 
   for (SymbolRef sym : *invalidated) {
-    if (AllowedSymbols.count(sym))
+    if (AllowedSymbols.contains(sym))
       continue;
     // Remove any existing reference-count binding.
     state = removeRefBinding(state, sym);
@@ -1257,7 +1258,7 @@ ProgramStateRef RetainCountChecker::handleAutoreleaseCounts(
   V = V ^ RefVal::ErrorOverAutorelease;
   state = setRefBinding(state, Sym, V);
 
-  ExplodedNode *N = Ctx.generateSink(state, Pred);
+  ExplodedNode *N = Ctx.addSink(state, Pred);
   if (N) {
     SmallString<128> sbuf;
     llvm::raw_svector_ostream os(sbuf);
@@ -1342,8 +1343,7 @@ void RetainCountChecker::checkBeginFunction(CheckerContext &Ctx) const {
   const RetainSummary *FunctionSummary = SmrMgr.getSummary(*C);
   ArgEffects CalleeSideArgEffects = FunctionSummary->getArgEffects();
 
-  for (unsigned idx = 0, e = C->param_size(); idx != e; ++idx) {
-    const ParmVarDecl *Param = C->parameters()[idx];
+  for (const auto &[idx, Param] : llvm::enumerate(C->parameters())) {
     SymbolRef Sym = state->getSVal(state->getRegion(Param, SF)).getAsSymbol();
 
     QualType Ty = Param->getType();

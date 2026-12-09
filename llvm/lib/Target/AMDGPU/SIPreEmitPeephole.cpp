@@ -19,7 +19,10 @@
 //===----------------------------------------------------------------------===//
 
 #include "AMDGPU.h"
+#include "GCNHazardRecognizer.h"
 #include "GCNSubtarget.h"
+#include "SIMachineFunctionInfo.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -51,6 +54,8 @@ private:
   const SIRegisterInfo *TRI = nullptr;
   MachineLoopInfo *MLI = nullptr;
 
+  std::optional<int64_t> matchVccMask(MachineInstr &A, Register &SReg,
+                                      bool &Changed) const;
   bool optimizeVccBranch(MachineInstr &MI) const;
   void updateMLIBeforeRemovingEdge(MachineBasicBlock *From,
                                    MachineBasicBlock *To) const;
@@ -59,11 +64,13 @@ private:
                             MachineBasicBlock *&TrueMBB,
                             MachineBasicBlock *&FalseMBB,
                             SmallVectorImpl<MachineOperand> &Cond);
+  bool hasPendingWMMACoexecutionHazard(const MachineInstr &Branch) const;
   bool mustRetainExeczBranch(const MachineInstr &Branch,
                              const MachineBasicBlock &From,
                              const MachineBasicBlock &To) const;
   bool removeExeczBranch(MachineInstr &MI, MachineBasicBlock &SrcMBB);
   bool removeRedundantModeWrites(MachineBasicBlock &SrcMBB) const;
+  bool optimizeCrossWaveVALUCoexec(MachineFunction &MF) const;
   // Creates a list of packed instructions following an MFMA that are suitable
   // for unpacking.
   void collectUnpackingCandidates(MachineInstr &BeginMI,
@@ -170,24 +177,86 @@ void SIPreEmitPeephole::updateMLIBeforeRemovingEdge(
   MLI->destroy(Loop);
 }
 
+// Match the instruction A that defines vcc for optimizeVccBranch. Returns 0 if
+// vcc == 0, -1 if vcc == exec, or std::nullopt otherwise. SReg is set to the
+// mask register when A is an S_AND/S_ANDN2 of exec with a register.
+std::optional<int64_t> SIPreEmitPeephole::matchVccMask(MachineInstr &A,
+                                                       Register &SReg,
+                                                       bool &Changed) const {
+  const GCNSubtarget &ST = A.getMF()->getSubtarget<GCNSubtarget>();
+  const bool IsWave32 = ST.isWave32();
+  const unsigned ExecReg = IsWave32 ? AMDGPU::EXEC_LO : AMDGPU::EXEC;
+  const unsigned AndN2 = IsWave32 ? AMDGPU::S_ANDN2_B32 : AMDGPU::S_ANDN2_B64;
+  const unsigned Mov = IsWave32 ? AMDGPU::S_MOV_B32 : AMDGPU::S_MOV_B64;
+
+  const unsigned Opc = A.getOpcode();
+  if (Opc == Mov || Opc == AMDGPU::COPY) {
+    const MachineOperand &Src = A.getOperand(1);
+    if (Src.isImm() && Src.getImm() == 0)
+      return 0;
+    if (Src.isReg() && Src.getReg() == ExecReg)
+      return -1;
+    return std::nullopt;
+  }
+
+  MachineOperand &Op1 = A.getOperand(1);
+  MachineOperand &Op2 = A.getOperand(2);
+  if ((!Op1.isReg() || Op1.getReg() != ExecReg) && Op2.isReg() &&
+      Op2.getReg() == ExecReg) {
+    TII->commuteInstruction(A);
+    Changed = true;
+  }
+  if (!Op1.isReg() || Op1.getReg() != ExecReg)
+    return std::nullopt;
+  if (Op2.isImm() && !(Op2.getImm() == -1 || Op2.getImm() == 0))
+    return std::nullopt;
+
+  int64_t MaskValue = 0;
+  if (Op2.isReg()) {
+    SReg = Op2.getReg();
+    MachineBasicBlock::reverse_iterator M =
+        std::next(MachineBasicBlock::reverse_iterator(A));
+    MachineBasicBlock::reverse_iterator E = A.getParent()->rend();
+    bool ReadsSreg = false;
+    for (; M != E; ++M) {
+      if (M->definesRegister(SReg, TRI))
+        break;
+      if (M->modifiesRegister(SReg, TRI))
+        return std::nullopt;
+      ReadsSreg |= M->readsRegister(SReg, TRI);
+    }
+    if (M == E)
+      return std::nullopt;
+
+    if (!M->isMoveImmediate() || !M->getOperand(1).isImm() ||
+        (M->getOperand(1).getImm() != -1 && M->getOperand(1).getImm() != 0))
+      return std::nullopt;
+    MaskValue = M->getOperand(1).getImm();
+    // First if sreg is only used in the AND instruction fold the immediate
+    // into the AND.
+    if (!ReadsSreg && Op2.isKill()) {
+      A.getOperand(2).ChangeToImmediate(MaskValue);
+      M->eraseFromParent();
+    }
+  } else if (Op2.isImm()) {
+    MaskValue = Op2.getImm();
+  } else {
+    llvm_unreachable("Op2 must be register or immediate");
+  }
+
+  // Invert mask for s_andn2
+  assert(MaskValue == 0 || MaskValue == -1);
+  if (Opc == AndN2)
+    MaskValue = ~MaskValue;
+  return MaskValue;
+}
+
 bool SIPreEmitPeephole::optimizeVccBranch(MachineInstr &MI) const {
   // Match:
-  // sreg = -1 or 0
-  // vcc = S_AND_B64 exec, sreg or S_ANDN2_B64 exec, sreg
+  // vcc = S_AND exec, 0/-1 (or S_ANDN2)  /  S_MOV 0  /  S_MOV|COPY exec
   // S_CBRANCH_VCC[N]Z
   // =>
   // S_CBRANCH_EXEC[N]Z
-  // We end up with this pattern sometimes after basic block placement.
-  // It happens while combining a block which assigns -1 or 0 to a saved mask
-  // and another block which consumes that saved mask and then a branch.
-  //
-  // While searching this also performs the following substitution:
-  // vcc = V_CMP
-  // vcc = S_AND exec, vcc
-  // S_CBRANCH_VCC[N]Z
-  // =>
-  // vcc = V_CMP
-  // S_CBRANCH_VCC[N]Z
 
   bool Changed = false;
   MachineBasicBlock &MBB = *MI.getParent();
@@ -209,8 +278,9 @@ bool SIPreEmitPeephole::optimizeVccBranch(MachineInstr &MI) const {
     if (A->modifiesRegister(ExecReg, TRI))
       return false;
     if (A->modifiesRegister(CondReg, TRI)) {
+      unsigned Opc = A->getOpcode();
       if (!A->definesRegister(CondReg, TRI) ||
-          (A->getOpcode() != And && A->getOpcode() != AndN2))
+          (Opc != And && Opc != AndN2 && Opc != Mov && Opc != AMDGPU::COPY))
         return false;
       break;
     }
@@ -219,69 +289,17 @@ bool SIPreEmitPeephole::optimizeVccBranch(MachineInstr &MI) const {
   if (A == E)
     return false;
 
-  MachineOperand &Op1 = A->getOperand(1);
-  MachineOperand &Op2 = A->getOperand(2);
-  if ((!Op1.isReg() || Op1.getReg() != ExecReg) && Op2.isReg() &&
-      Op2.getReg() == ExecReg) {
-    TII->commuteInstruction(*A);
-    Changed = true;
-  }
-  if (!Op1.isReg() || Op1.getReg() != ExecReg)
-    return Changed;
-  if (Op2.isImm() && !(Op2.getImm() == -1 || Op2.getImm() == 0))
-    return Changed;
-
-  int64_t MaskValue = 0;
   Register SReg;
-  if (Op2.isReg()) {
-    SReg = Op2.getReg();
-    auto M = std::next(A);
-    bool ReadsSreg = false;
-    bool ModifiesExec = false;
-    for (; M != E; ++M) {
-      if (M->definesRegister(SReg, TRI))
-        break;
-      if (M->modifiesRegister(SReg, TRI))
-        return Changed;
-      ReadsSreg |= M->readsRegister(SReg, TRI);
-      ModifiesExec |= M->modifiesRegister(ExecReg, TRI);
-    }
-    if (M == E)
-      return Changed;
-    // If SReg is VCC and SReg definition is a VALU comparison.
-    // This means S_AND with EXEC is not required, unless
-    // the implicit def of SCC is alive.
-    // Erase the S_AND and return.
-    // Note: isVOPC is used instead of isCompare to catch V_CMP_CLASS
-    if (A->getOpcode() == And && SReg == CondReg && !ModifiesExec &&
-        TII->isVOPC(*M) && A->allImplicitDefsAreDead()) {
-      A->eraseFromParent();
-      return true;
-    }
+  std::optional<int64_t> Match = matchVccMask(*A, SReg, Changed);
+  if (!Match)
+    return Changed;
+  int64_t MaskValue = *Match;
 
-    if (!M->isMoveImmediate() || !M->getOperand(1).isImm() ||
-        (M->getOperand(1).getImm() != -1 && M->getOperand(1).getImm() != 0))
-      return Changed;
-    MaskValue = M->getOperand(1).getImm();
-    // First if sreg is only used in the AND instruction fold the immediate
-    // into the AND.
-    if (!ReadsSreg && Op2.isKill()) {
-      A->getOperand(2).ChangeToImmediate(MaskValue);
-      M->eraseFromParent();
-    }
-  } else if (Op2.isImm()) {
-    MaskValue = Op2.getImm();
-  } else {
-    llvm_unreachable("Op2 must be register or immediate");
-  }
-
-  // Invert mask for s_andn2
-  assert(MaskValue == 0 || MaskValue == -1);
-  if (A->getOpcode() == AndN2)
-    MaskValue = ~MaskValue;
-
-  if (!ReadsCond && A->registerDefIsDead(AMDGPU::SCC, /*TRI=*/nullptr)) {
-    if (!MI.killsRegister(CondReg, TRI)) {
+  const bool IsAnd = A->getOpcode() == And || A->getOpcode() == AndN2;
+  if (!ReadsCond &&
+      (!IsAnd || A->registerDefIsDead(AMDGPU::SCC, /*TRI=*/nullptr))) {
+    const bool KillsCond = MI.killsRegister(CondReg, TRI);
+    if (IsAnd && !KillsCond) {
       // Replace AND with MOV
       if (MaskValue == 0) {
         BuildMI(*A->getParent(), *A, A->getDebugLoc(), TII->get(Mov), CondReg)
@@ -291,8 +309,8 @@ bool SIPreEmitPeephole::optimizeVccBranch(MachineInstr &MI) const {
             .addReg(ExecReg);
       }
     }
-    // Remove AND instruction
-    A->eraseFromParent();
+    if (IsAnd || KillsCond)
+      A->eraseFromParent();
   }
 
   bool IsVCCZ = MI.getOpcode() == AMDGPU::S_CBRANCH_VCCZ;
@@ -460,13 +478,71 @@ public:
   }
 };
 
+// Returns true if an XDL WMMA co-execution hazard may still be unresolved when
+// \p Branch is reached. VALUs skipped because EXEC = 0 do not issue, so they
+// must not count toward resolving it.
+bool SIPreEmitPeephole::hasPendingWMMACoexecutionHazard(
+    const MachineInstr &Branch) const {
+  const unsigned Window = GCNHazardRecognizer::getMaxWMMACoexecutionWaitStates(
+      Branch.getMF()->getSubtarget<GCNSubtarget>());
+
+  // Scans backwards, counting VALUs into \p VALUs. Returns true on reaching an
+  // XDL WMMA whose window is not yet covered.
+  auto Scan = [&](MachineBasicBlock::const_reverse_instr_iterator I,
+                  MachineBasicBlock::const_reverse_instr_iterator E,
+                  unsigned &VALUs) {
+    for (; I != E && VALUs < Window; ++I) {
+      if (I->isBundle() || I->isMetaInstruction())
+        continue;
+      if (TII->isXDLWMMA(*I))
+        return true;
+      if (SIInstrInfo::isVALU(*I, /*AllowLDSDMA=*/true))
+        ++VALUs;
+    }
+    return false;
+  };
+
+  const MachineBasicBlock *MBB = Branch.getParent();
+  unsigned VALUs = 0;
+  if (Scan(std::next(Branch.getReverseIterator()), MBB->instr_rend(), VALUs))
+    return true;
+  if (VALUs >= Window)
+    return false;
+
+  // Fewest VALUs between the end of each visited block and Branch.
+  DenseMap<const MachineBasicBlock *, unsigned> MinVALUsAtEnd;
+  SmallVector<std::pair<const MachineBasicBlock *, unsigned>, 8> Worklist;
+  for (const MachineBasicBlock *Pred : MBB->predecessors())
+    Worklist.emplace_back(Pred, VALUs);
+
+  while (!Worklist.empty()) {
+    auto [Block, Count] = Worklist.pop_back_val();
+    auto [It, Inserted] = MinVALUsAtEnd.try_emplace(Block, Count);
+    if (!Inserted) {
+      if (It->second <= Count)
+        continue;
+      It->second = Count;
+    }
+    if (Scan(Block->instr_rbegin(), Block->instr_rend(), Count))
+      return true;
+    if (Count >= Window)
+      continue;
+    for (const MachineBasicBlock *Pred : Block->predecessors())
+      Worklist.emplace_back(Pred, Count);
+  }
+  return false;
+}
+
 bool SIPreEmitPeephole::mustRetainExeczBranch(
     const MachineInstr &Branch, const MachineBasicBlock &From,
     const MachineBasicBlock &To) const {
   assert(is_contained(Branch.getParent()->successors(), &From));
   BranchWeightCostModel CostModel{*TII, Branch, From};
+  bool HasVALU = false;
 
   const MachineFunction *MF = From.getParent();
+  const bool CheckWMMA =
+      MF->getSubtarget<GCNSubtarget>().hasWMMACoexecutionHazards();
   for (MachineFunction::const_iterator MBBI(&From), ToI(&To), End = MF->end();
        MBBI != End && MBBI != ToI; ++MBBI) {
     const MachineBasicBlock &MBB = *MBBI;
@@ -488,12 +564,21 @@ bool SIPreEmitPeephole::mustRetainExeczBranch(
       if (TII->hasUnwantedEffectsWhenEXECEmpty(MI))
         return true;
 
+      // An XDL WMMA is not skipped when EXEC = 0, but the VALUs after it are,
+      // so they cannot cover its hazard window.
+      if (CheckWMMA && TII->isXDLWMMA(MI))
+        return true;
+
       if (!CostModel.isProfitable(MI))
         return true;
+
+      HasVALU |= SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true);
     }
   }
 
-  return false;
+  // Keep the skip so the hazard recognizer pads the path around the region
+  // instead of counting VALUs that may be skipped as spacing.
+  return CheckWMMA && HasVALU && hasPendingWMMACoexecutionHazard(Branch);
 }
 } // namespace
 
@@ -735,7 +820,7 @@ void SIPreEmitPeephole::collectUnpackingCandidates(
   auto *BB = BeginMI.getParent();
   auto E = BB->end();
   int TotalCyclesBetweenCandidates = 0;
-  auto SchedModel = TII->getSchedModel();
+  const TargetSchedModel &SchedModel = TII->getSchedModel();
   Register MFMADef = BeginMI.getOperand(0).getReg();
 
   for (auto I = std::next(BeginMI.getIterator()); I != E; ++I) {
@@ -796,13 +881,13 @@ void SIPreEmitPeephole::performF32Unpacking(MachineInstr &I) {
 
   MachineInstrBuilder Op0LOp1L =
       createUnpackedMI(I, UnpackedOpcode, /*IsHiBits=*/false);
-  MachineOperand LoDstOp = Op0LOp1L->getOperand(0);
+  MachineOperand &LoDstOp = Op0LOp1L->getOperand(0);
 
   LoDstOp.setIsUndef(DstOp.isUndef());
 
   MachineInstrBuilder Op0HOp1H =
       createUnpackedMI(I, UnpackedOpcode, /*IsHiBits=*/true);
-  MachineOperand HiDstOp = Op0HOp1H->getOperand(0);
+  MachineOperand &HiDstOp = Op0HOp1H->getOperand(0);
 
   uint32_t IFlags = I.getFlags();
   Op0LOp1L->setFlags(IFlags);
@@ -863,6 +948,298 @@ llvm::SIPreEmitPeepholePass::run(MachineFunction &MF,
   }
 
   return PreservedAnalyses::all();
+}
+
+namespace {
+
+// How well a VALU can be co-issued with a VALU of another wave on the same
+// SIMD, from A (best) to C (never). A SIMD co-issues VALUs of two waves: the
+// oldest wave with a VALU ready to issue (the older wave) and a younger wave. A
+// VALU of the younger wave, of class Y as given by getYoungerVALUClass, can
+// be co-issued next to a VALU of the older wave, of class O as given by
+// getOlderVALUClass, iff Y + O <= 1.
+enum class VALUCoexecClass { A = 0, B = 1, C = 2 };
+
+} // end anonymous namespace
+
+static bool canCoissueVALUs(VALUCoexecClass Younger, VALUCoexecClass Older) {
+  return static_cast<unsigned>(Younger) + static_cast<unsigned>(Older) <= 1;
+}
+
+static bool hasVectorOperandOf64Bits(const MachineInstr &MI) {
+  return any_of(MI.explicit_operands(), [](const MachineOperand &MO) {
+    return MO.isReg() && AMDGPU::AV_64RegClass.contains(MO.getReg());
+  });
+}
+
+// The class from the co-execution fields of the VOP pseudo, or B if the VALU
+// has none.
+static VALUCoexecClass getVALUCoexecClass(const MachineInstr &MI,
+                                          const GCNSubtarget &ST,
+                                          bool Younger) {
+  const AMDGPU::VOPCoexecClassInfo *Info =
+      AMDGPU::getVOPCoexecClassInfo(MI.getOpcode());
+  if (!Info)
+    return VALUCoexecClass::B;
+  const bool Has64BitAndMul32 = ST.hasCrossWaveVALUCoexec64BitAndMul32();
+  return static_cast<VALUCoexecClass>(
+      Younger ? (Has64BitAndMul32 ? Info->CoexecYounger64BitAndMul32
+                                  : Info->CoexecYounger)
+              : (Has64BitAndMul32 ? Info->CoexecOlder64BitAndMul32
+                                  : Info->CoexecOlder));
+}
+
+// The class of a VALU of the younger wave.
+static VALUCoexecClass getYoungerVALUClass(const MachineInstr &MI,
+                                           const GCNSubtarget &ST) {
+  if (SIInstrInfo::isDPP(MI) || SIInstrInfo::isSDWA(MI) ||
+      SIInstrInfo::isTRANS(MI) || SIInstrInfo::isVOP3P(MI) ||
+      SIInstrInfo::isDOT(MI))
+    return VALUCoexecClass::C;
+  return getVALUCoexecClass(MI, ST, /*Younger=*/true);
+}
+
+// The class of a VALU of the older wave.
+static VALUCoexecClass getOlderVALUClass(const MachineInstr &MI,
+                                         const GCNSubtarget &ST) {
+  if (AMDGPU::getVOPCoexecClassInfo(MI.getOpcode()) == nullptr &&
+      (SIInstrInfo::isTRANS(MI) || SIInstrInfo::isVOP3P(MI) ||
+       SIInstrInfo::isDOT(MI)))
+    return VALUCoexecClass::C;
+  VALUCoexecClass Class = getVALUCoexecClass(MI, ST, /*Younger=*/false);
+  // Without CrossWaveVALUCoexec64BitAndMul32, no VALU can be co-issued next to
+  // a VALU with a 64-bit operand.
+  if (Class == VALUCoexecClass::B &&
+      !ST.hasCrossWaveVALUCoexec64BitAndMul32() && hasVectorOperandOf64Bits(MI))
+    return VALUCoexecClass::C;
+  return Class;
+}
+
+// The occupancy, further limited by the VGPRs and AGPRs actually allocated.
+// The occupancy recorded in SIMachineFunctionInfo is only an estimate made
+// before register allocation.
+static unsigned getAllocatedOccupancy(const MachineFunction &MF,
+                                      const GCNSubtarget &ST) {
+  const SIMachineFunctionInfo *MFI = MF.getInfo<SIMachineFunctionInfo>();
+  const SIRegisterInfo *TRI = ST.getRegisterInfo();
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  unsigned NumVGPRs = TRI->getNumUsedPhysRegs(MRI, AMDGPU::VGPR_32RegClass,
+                                              /*IncludeCalls=*/false);
+  unsigned NumAGPRs = TRI->getNumUsedPhysRegs(MRI, AMDGPU::AGPR_32RegClass,
+                                              /*IncludeCalls=*/false);
+  unsigned Total =
+      AMDGPU::getTotalNumVGPRs(ST.hasGFX90AInsts(), NumAGPRs, NumVGPRs);
+  return std::min(
+      MFI->getOccupancy(),
+      ST.getOccupancyWithNumVGPRs(Total, MFI->getDynamicVGPRBlockSize()));
+}
+
+// Very rough ballpark values that work for the cases measured so far. They can
+// be adjusted up or down as needed.
+static constexpr unsigned MinBlockingVALUs = 10;
+static constexpr unsigned MinOlderABPct = 70;
+static constexpr unsigned MinYoungerAPct = 50;
+static constexpr unsigned MaxLoopInstrs = 500;
+
+// Returns std::nullopt if L has more than MaxLoopInstrs instructions, otherwise
+// whether at least MinOlderABPct percent of its instructions are VALUs of older
+// class A or B and at least MinYoungerAPct percent are VALUs of younger class
+// A.
+static std::optional<bool> isCrossWaveVALUCoexecLoop(const MachineLoop &L,
+                                                     const GCNSubtarget &ST) {
+  unsigned NumInstrs = 0, NumOlderAB = 0, NumYoungerA = 0;
+  for (const MachineBasicBlock *MBB : L.blocks()) {
+    for (const MachineInstr &MI : MBB->instrs()) {
+      if (MI.isMetaInstruction() || MI.isBundle())
+        continue;
+      if (++NumInstrs > MaxLoopInstrs)
+        return std::nullopt;
+      if (!SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false) ||
+          SIInstrInfo::isMFMA(MI))
+        continue;
+      if (canCoissueVALUs(VALUCoexecClass::A, getOlderVALUClass(MI, ST)))
+        ++NumOlderAB;
+      if (getYoungerVALUClass(MI, ST) == VALUCoexecClass::A)
+        ++NumYoungerA;
+    }
+  }
+  return NumOlderAB * 100 >= NumInstrs * MinOlderABPct &&
+         NumYoungerA * 100 >= NumInstrs * MinYoungerAPct;
+}
+
+namespace {
+
+// Inserts s_nop 0 into the blocks of a loop, scanned one at a time (see
+// SIPreEmitPeephole::optimizeCrossWaveVALUCoexec).
+class CrossWaveVALUCoexecScanner {
+  const GCNSubtarget &ST;
+  const SIInstrInfo &TII;
+  // The older class of each VALU in the current VALU sequence.
+  SmallVector<VALUCoexecClass, 64> VALUSeq;
+  // Candidate insertion points in the current VALU sequence: the first of at
+  // least 2 younger class A VALUs immediately following a VALU X of another
+  // younger class, its index in VALUSeq, and the younger class of X.
+  struct Candidate {
+    MachineInstr *MI;
+    size_t Idx;
+    VALUCoexecClass XClass;
+  };
+  SmallVector<Candidate, 4> Candidates;
+
+  unsigned getPasses(const MachineInstr &MI) const;
+  bool closeVALUSeq();
+
+public:
+  explicit CrossWaveVALUCoexecScanner(const GCNSubtarget &ST)
+      : ST(ST), TII(*ST.getInstrInfo()) {}
+
+  // Returns whether s_nop 0 has been inserted into MBB.
+  bool scanBlock(MachineBasicBlock &MBB);
+};
+
+} // end anonymous namespace
+
+unsigned CrossWaveVALUCoexecScanner::getPasses(const MachineInstr &MI) const {
+  const TargetSchedModel &SchedModel = TII.getSchedModel();
+  const MCSchedClassDesc *SC = SchedModel.resolveSchedClass(&MI);
+  const MCWriteProcResEntry *WPR = SchedModel.getWriteProcResBegin(SC);
+  return WPR != SchedModel.getWriteProcResEnd(SC) ? WPR->ReleaseAtCycle : 1;
+}
+
+// Inserts s_nop 0 before each candidate in the current VALU sequence that is
+// followed by at least MinBlockingVALUs VALUs of older class A or B before the
+// first VALU with which its X can be co-issued. Returns whether any was
+// inserted.
+bool CrossWaveVALUCoexecScanner::closeVALUSeq() {
+  bool Inserted = false;
+  for (const Candidate &C : Candidates) {
+    unsigned NumBlocking = 0;
+    for (VALUCoexecClass OC : drop_begin(VALUSeq, C.Idx)) {
+      if (NumBlocking >= MinBlockingVALUs || canCoissueVALUs(C.XClass, OC))
+        break;
+      if (canCoissueVALUs(VALUCoexecClass::A, OC))
+        ++NumBlocking;
+    }
+    if (NumBlocking >= MinBlockingVALUs) {
+      BuildMI(*C.MI->getParent(), C.MI, C.MI->getDebugLoc(),
+              TII.get(AMDGPU::S_NOP))
+          .addImm(0);
+      Inserted = true;
+    }
+  }
+  Candidates.clear();
+  VALUSeq.clear();
+  return Inserted;
+}
+
+bool CrossWaveVALUCoexecScanner::scanBlock(MachineBasicBlock &MBB) {
+  bool Inserted = false;
+  // VALUs issued within the expected duration of an MFMA are not part of a
+  // VALU sequence, so that the wave's own VALUs that execute alongside the
+  // MFMA, which is more predictable than cross-wave co-issue, are left
+  // undisturbed.
+  unsigned MFMAPassesLeft = 0;
+  // The younger class of the previous VALU if it is not A.
+  std::optional<VALUCoexecClass> PrevXClass;
+  // After a VALU X whose younger class is not A, the first instruction of the
+  // immediately following sequence of younger class A VALUs, the length of
+  // that sequence so far, and the younger class of X.
+  MachineInstr *ASeqStart = nullptr;
+  unsigned ASeqLen = 0;
+  VALUCoexecClass ASeqXClass = VALUCoexecClass::B;
+  for (MachineInstr &MI : MBB.instrs()) {
+    if (MI.isMetaInstruction() || MI.isBundle())
+      continue;
+    bool InMFMAShadow = MFMAPassesLeft > 0;
+    bool IsMFMA = SIInstrInfo::isMFMA(MI);
+    if (IsMFMA)
+      MFMAPassesLeft = std::max(MFMAPassesLeft, getPasses(MI));
+    else if (InMFMAShadow)
+      MFMAPassesLeft -= std::min(MFMAPassesLeft, getPasses(MI));
+    if (!SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false) || IsMFMA ||
+        InMFMAShadow) {
+      Inserted |= closeVALUSeq();
+      PrevXClass.reset();
+      ASeqStart = nullptr;
+      continue;
+    }
+    VALUCoexecClass YC = getYoungerVALUClass(MI, ST);
+    VALUSeq.push_back(getOlderVALUClass(MI, ST));
+    if (YC != VALUCoexecClass::A || MI.isInsideBundle()) {
+      ASeqStart = nullptr;
+    } else if (PrevXClass) {
+      ASeqStart = &MI;
+      ASeqLen = 0;
+      ASeqXClass = *PrevXClass;
+    }
+    if (ASeqStart && ++ASeqLen == 2)
+      Candidates.push_back({ASeqStart, VALUSeq.size() - 2, ASeqXClass});
+    if (YC != VALUCoexecClass::A)
+      PrevXClass = YC;
+    else
+      PrevXClass.reset();
+  }
+  Inserted |= closeVALUSeq();
+  return Inserted;
+}
+
+// A SIMD can co-issue VALUs of two waves (see VALUCoexecClass). Assuming
+// that the waves run the same code, while the older wave issues a sequence S
+// of VALUs, a younger wave's next VALU X stalls unless X can be co-issued
+// with S, and so do the VALUs S' that follow X, even if S' could be co-issued
+// with S, until the older wave issues a VALU next to which X can be co-issued
+// or a non-VALU instruction. An s_nop 0 in the older wave lets the younger wave
+// issue X while the older wave issues the s_nop 0. It is inserted between a
+// VALU X and an immediately following sequence S' of VALUs if 1) X is of
+// younger class B or C, 2) S' starts with at least 2 VALUs of younger class A,
+// to amortize the s_nop 0, and 3) S' has at least MinBlockingVALUs VALUs of
+// older class A or B before the first VALU with which X can be co-issued. It
+// is inserted only outside MFMA shadows and when the occupancy is not known to
+// be 1.
+//
+// This is applied only to relatively small loops (see MaxLoopInstrs) whose
+// bodies consist mostly of VALUs that are likely to be co-issued (see
+// MinOlderABPct and MinYoungerAPct), where unblocking the younger wave's class
+// B or C VALU pays off on every iteration. Loops are processed from the
+// innermost outward, and a loop is skipped if s_nop 0 has been inserted into
+// one of its subloops.
+bool SIPreEmitPeephole::optimizeCrossWaveVALUCoexec(MachineFunction &MF) const {
+  const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
+  if (!ST.hasCrossWaveVALUCoexecution() || !MLI || MLI->empty() ||
+      getAllocatedOccupancy(MF, ST) < 2)
+    return false;
+
+  // Subloops come before the loops containing them. The blocks of a loop L that
+  // are not in a subloop of L are scanned one at a time unless processing of L
+  // is given up. Processing of the loops containing L is given up if s_nop 0 is
+  // inserted into L or a subloop of L, or if L is too large.
+  CrossWaveVALUCoexecScanner Scanner(ST);
+  bool Changed = false;
+  SmallPtrSet<const MachineLoop *, 8> GivenUp;
+  SmallVector<MachineLoop *, 4> Loops = MLI->getLoopsInPreorder();
+  for (MachineLoop *L : reverse(Loops)) {
+    if (any_of(L->getSubLoops(),
+               [&](const MachineLoop *Sub) { return GivenUp.contains(Sub); })) {
+      GivenUp.insert(L);
+      continue;
+    }
+    std::optional<bool> IsCoexec = isCrossWaveVALUCoexecLoop(*L, ST);
+    if (!IsCoexec) {
+      GivenUp.insert(L);
+      continue;
+    }
+    if (!*IsCoexec)
+      continue;
+    bool Inserted = false;
+    for (MachineBasicBlock *MBB : L->blocks())
+      if (MLI->getLoopFor(MBB) == L)
+        Inserted |= Scanner.scanBlock(*MBB);
+    if (Inserted) {
+      GivenUp.insert(L);
+      Changed = true;
+    }
+  }
+  return Changed;
 }
 
 bool SIPreEmitPeephole::run(MachineFunction &MF, MachineLoopInfo *LoopInfo) {
@@ -934,7 +1311,7 @@ bool SIPreEmitPeephole::run(MachineFunction &MF, MachineLoopInfo *LoopInfo) {
   for (MachineBasicBlock &MBB : MF) {
     // Unpack packed instructions overlapped by MFMAs. This allows the
     // compiler to co-issue unpacked instructions with MFMA
-    auto SchedModel = TII->getSchedModel();
+    const TargetSchedModel &SchedModel = TII->getSchedModel();
     SetVector<MachineInstr *> InstrsToUnpack;
     for (auto &MI : make_early_inc_range(MBB.instrs())) {
       if (!SIInstrInfo::isMFMA(MI))
@@ -948,7 +1325,11 @@ bool SIPreEmitPeephole::run(MachineFunction &MF, MachineLoopInfo *LoopInfo) {
     for (MachineInstr *MI : InstrsToUnpack) {
       performF32Unpacking(*MI);
     }
+    if (!InstrsToUnpack.empty())
+      Changed = true;
   }
+
+  Changed |= optimizeCrossWaveVALUCoexec(MF);
 
   return Changed;
 }

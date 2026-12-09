@@ -96,7 +96,47 @@ class BUF_Pseudo <string opName, dag outs, dag ins,
   bits<1> IsBufferInv = 0;
 }
 
+// The name of the variant of a buffer instruction with the given address
+// kind, e.g., BUFFER_LOAD_DWORD_IDXEN for BUFFER_LOAD_DWORD_OFFEN and
+// "_IDXEN". The name is unchanged if the instruction has no address kind.
+class getBUFAddrVariantName<string Name, string Kind> {
+  string ret =
+    !subst("_OFFSET", Kind, !subst("_OFFEN", Kind, !subst("_IDXEN", Kind,
+        !subst("_BOTHEN", Kind, !subst("_ADDR64", Kind, Name)))));
+}
 
+// The address-mode modifiers of the real buffer instructions. An instruction
+// has a modifier if it or any of its address-mode variants has it set, and
+// then requires the value it has.
+class BUFAddrModeOperands<BUF_Pseudo ps> {
+  defvar Name = !cast<string>(ps);
+  defvar HasAddrKind = !ne(getBUFAddrVariantName<Name, "_X">.ret, Name);
+  defvar OffenName = getBUFAddrVariantName<Name, "_OFFEN">.ret;
+  defvar IdxenName = getBUFAddrVariantName<Name, "_IDXEN">.ret;
+  defvar BothenName = getBUFAddrVariantName<Name, "_BOTHEN">.ret;
+  defvar Addr64Name = getBUFAddrVariantName<Name, "_ADDR64">.ret;
+
+  bit HasOffen = !and(HasAddrKind, !or(!exists<BUF_Pseudo>(OffenName),
+                                       !exists<BUF_Pseudo>(BothenName)));
+  bit HasIdxen = !and(HasAddrKind, !or(!exists<BUF_Pseudo>(IdxenName),
+                                       !exists<BUF_Pseudo>(BothenName)));
+  bit HasAddr64 = !and(HasAddrKind, !exists<BUF_Pseudo>(Addr64Name));
+
+  dag Ins = !con(
+    !if(HasIdxen, (ins !if(ps.idxen, Idxen1, Idxen0):$idxen), (ins)),
+    !if(HasOffen, (ins !if(ps.offen, Offen1, Offen0):$offen), (ins)),
+    !if(HasAddr64, (ins !if(ps.addr64, Addr64_1, Addr64_0):$addr64), (ins)));
+
+  // The asm operands with the fixed address-mode words replaced with the
+  // modifiers, which go right before the offset.
+  defvar NoWords = !subst(" idxen", "", !subst(" offen", "",
+                                                !subst(" addr64", "", ps.AsmOperands)));
+  string AsmOperands =
+    !subst("$offset",
+           !if(HasIdxen, "$idxen", "") # !if(HasOffen, "$offen", "") #
+               !if(HasAddr64, "$addr64", "") # "$offset",
+           NoWords);
+}
 
 //===----------------------------------------------------------------------===//
 // MTBUF classes
@@ -115,10 +155,19 @@ class MTBUF_Pseudo <string opName, dag outs, dag ins,
 
   Instruction BaseOpcode = !cast<Instruction>(MTBUFGetBaseOpcode<NAME>.ret);
   let MTBUF = 1;
+
+  dag AliasInOperandList;
 }
 
 class MTBUF_Real <MTBUF_Pseudo ps, string real_name = ps.Mnemonic> :
   InstSI <ps.OutOperandList, ps.InOperandList, real_name # ps.AsmOperands, []> {
+
+  defvar AddrMode = BUFAddrModeOperands<ps>;
+  let InOperandList = !con(ps.InOperandList, AddrMode.Ins);
+  let AsmString = real_name # AddrMode.AsmOperands;
+  bits<1> offen = ps.offen;
+  bits<1> idxen = ps.idxen;
+  bits<1> addr64 = ps.addr64;
 
   let isPseudo = 0;
   let isCodeGenOnly = 0;
@@ -159,6 +208,16 @@ class MTBUF_Real <MTBUF_Pseudo ps, string real_name = ps.Mnemonic> :
   bits<1> acc = !if(ps.has_vdata, vdata{9}, 0);
 }
 
+// The legacy syntax, where the format is a regular operand before soffset.
+class MTBUF_LegacyFormatAlias<MTBUF_Pseudo ps, Instruction real> :
+  InstAlias<!subst("$soffset$format", "$format, $soffset", real.AsmString),
+            !con(!setdagop(real.OutOperandList, real),
+                 !setdagop(ps.AliasInOperandList, real),
+                 !setdagop(BUFAddrModeOperands<ps>.Ins, real)),
+            0, real.AsmVariantName>, PredicateControl {
+  let Predicates = real.Predicates;
+}
+
 class getMTBUFInsDA<list<RegisterOperand> vdataList,
                     list<RegisterOperand> vaddrList=[], bit hasRestrictedSOffset,
                     DAGOperand RsrcRC = SReg_128_XNULL> {
@@ -168,38 +227,42 @@ class getMTBUFInsDA<list<RegisterOperand> vdataList,
   dag SOffset = !if(hasRestrictedSOffset, (ins SReg_32:$soffset),
                                  (ins SCSrc_b32:$soffset));
 
-  dag NonVaddrInputs = !con((ins RsrcRC:$srsrc), SOffset,
-                            (ins Offset:$offset, FORMAT:$format, CPol_0:$cpol, i1imm_0:$swz));
+  dag Prefix = !con(!if(!empty(vdataList), (ins), (ins vdata_op:$vdata)),
+                    !if(!empty(vaddrList), (ins), (ins vaddr_op:$vaddr)),
+                    (ins RsrcRC:$srsrc), SOffset);
 
-  dag Inputs = !if(!empty(vaddrList),
-                   NonVaddrInputs,
-                   !con((ins vaddr_op:$vaddr), NonVaddrInputs));
-  dag ret = !if(!empty(vdataList),
-                Inputs,
-                !con((ins vdata_op:$vdata), Inputs));
+  dag ret = !con(Prefix, (ins Offset:$offset, format:$format, CPol_0:$cpol,
+                              i1imm_0:$swz));
+
+  // The operands of the legacy-syntax alias, where the format is a regular
+  // operand before soffset.
+  dag alias_ret = !con(Prefix, (ins Offset:$offset, format_op:$format,
+                                    CPol_0:$cpol, 0));
 }
 
 class getMTBUFIns<int addrKind, list<RegisterOperand> vdataList=[], bit hasRestrictedSOffset, DAGOperand RsrcRC = SReg_128_XNULL> {
-  dag ret =
-    !if(!eq(addrKind, BUFAddrKind.Offset), getMTBUFInsDA<vdataList, [], hasRestrictedSOffset, RsrcRC>.ret,
-    !if(!eq(addrKind, BUFAddrKind.OffEn),  getMTBUFInsDA<vdataList, [VGPROp_32], hasRestrictedSOffset, RsrcRC>.ret,
-    !if(!eq(addrKind, BUFAddrKind.IdxEn),  getMTBUFInsDA<vdataList, [VGPROp_32], hasRestrictedSOffset, RsrcRC>.ret,
-    !if(!eq(addrKind, BUFAddrKind.BothEn), getMTBUFInsDA<vdataList, [VGPROp_64], hasRestrictedSOffset, RsrcRC>.ret,
-    !if(!eq(addrKind, BUFAddrKind.Addr64), getMTBUFInsDA<vdataList, [VGPROp_64], hasRestrictedSOffset, RsrcRC>.ret,
-    (ins))))));
+  defvar vaddrList =
+    !cond(!eq(addrKind, BUFAddrKind.Offset) : []<RegisterOperand>,
+          !eq(addrKind, BUFAddrKind.OffEn)  : [VGPROp_32],
+          !eq(addrKind, BUFAddrKind.IdxEn)  : [VGPROp_32],
+          !eq(addrKind, BUFAddrKind.BothEn) : [VGPROp_64],
+          !eq(addrKind, BUFAddrKind.Addr64) : [VGPROp_64]);
+  defvar ins = getMTBUFInsDA<vdataList, vaddrList, hasRestrictedSOffset, RsrcRC>;
+  dag ret = ins.ret;
+  dag alias_ret = ins.alias_ret;
 }
 
 class getMTBUFAsmOps<int addrKind> {
   string Pfx =
-    !if(!eq(addrKind, BUFAddrKind.Offset), "off, $srsrc,$format $soffset",
+    !if(!eq(addrKind, BUFAddrKind.Offset), "off, $srsrc, $soffset$format",
     !if(!eq(addrKind, BUFAddrKind.OffEn),
-            "$vaddr, $srsrc,$format $soffset offen",
+            "$vaddr, $srsrc, $soffset$format offen",
     !if(!eq(addrKind, BUFAddrKind.IdxEn),
-            "$vaddr, $srsrc,$format $soffset idxen",
+            "$vaddr, $srsrc, $soffset$format idxen",
     !if(!eq(addrKind, BUFAddrKind.BothEn),
-            "$vaddr, $srsrc,$format $soffset idxen offen",
+            "$vaddr, $srsrc, $soffset$format idxen offen",
     !if(!eq(addrKind, BUFAddrKind.Addr64),
-            "$vaddr, $srsrc,$format $soffset addr64",
+            "$vaddr, $srsrc, $soffset$format addr64",
     "")))));
   string ret = " $vdata, " # Pfx # "$offset$cpol";
 }
@@ -229,6 +292,8 @@ class MTBUF_Load_Pseudo <string opName,
                  getMTBUFAsmOps<addrKind>.ret,
                  pattern>,
     MTBUF_SetupAddr<addrKind> {
+  let AliasInOperandList =
+    getMTBUFIns<addrKind, [], hasRestrictedSOffset, RsrcRC>.alias_ret;
   let isIndexed = !ne(RsrcRC, SReg_128_XNULL);
   defvar suffix = !if(isIndexed, "_indexed", "");
   let PseudoInstr = opName # suffix # "_" # getAddrName<addrKind>.ret;
@@ -278,6 +343,8 @@ class MTBUF_Store_Pseudo <string opName,
                  getMTBUFAsmOps<addrKind>.ret,
                  pattern>,
     MTBUF_SetupAddr<addrKind> {
+  let AliasInOperandList =
+    getMTBUFIns<addrKind, [vdataClass], hasRestrictedSOffset, RsrcRC>.alias_ret;
   let isIndexed = !ne(RsrcRC, SReg_128_XNULL);
   defvar suffix = !if(isIndexed, "_indexed", "");
   let PseudoInstr = opName # suffix # "_" # getAddrName<addrKind>.ret;
@@ -334,8 +401,61 @@ class MUBUF_Pseudo <string opName, dag outs, dag ins,
   let usesCustomInserter = 1;
 }
 
+// Whether a load has an LDS DMA variant, e.g., BUFFER_LOAD_DWORD_LDS_OFFSET
+// for BUFFER_LOAD_DWORD_OFFSET.
+class MUBUFHasLDSVariant<MUBUF_Pseudo ps> {
+  defvar LDSName = !foldl(!cast<string>(ps),
+                          ["_OFFSET", "_OFFEN", "_IDXEN", "_BOTHEN", "_ADDR64"],
+                          Name, Addr, !subst(Addr, "_LDS" # Addr, Name));
+  bit ret = !and(!not(ps.lds), !ne(LDSName, !cast<string>(ps)),
+                 !exists<MUBUF_Pseudo>(LDSName));
+}
+
+// Whether a buffer instruction has a TFE variant, e.g.,
+// BUFFER_LOAD_DWORD_TFE_OFFSET for BUFFER_LOAD_DWORD_OFFSET and
+// BUFFER_LOAD_DWORD_TFE_VBUFFER_OFFSET for BUFFER_LOAD_DWORD_VBUFFER_OFFSET.
+class MUBUFHasTFEVariant<MUBUF_Pseudo ps> {
+  defvar Name = !cast<string>(ps);
+  defvar TFEName =
+    !if(!ne(!find(Name, "_VBUFFER"), -1),
+        !subst("_VBUFFER", "_TFE_VBUFFER", Name),
+        !foldl(Name, ["_OFFSET", "_OFFEN", "_IDXEN", "_BOTHEN", "_ADDR64"],
+               N, Addr, !subst(Addr, "_TFE" # Addr, N)));
+  bit ret = !and(!not(ps.tfe), !ne(TFEName, Name),
+                 !exists<MUBUF_Pseudo>(TFEName));
+}
+
 class MUBUF_Real <MUBUF_Pseudo ps, string real_name = ps.Mnemonic> :
   InstSI <ps.OutOperandList, ps.InOperandList, real_name # ps.AsmOperands, []> {
+
+  defvar AddrMode = BUFAddrModeOperands<ps>;
+
+  // Whether the instruction has the lds modifier. The LDS DMA instructions
+  // have it, and so do the loads that have LDS DMA variants.
+  bit HasLDSOp = 0;
+  string LDSAsmOperands =
+    !if(!not(HasLDSOp), AddrMode.AsmOperands,
+        !if(ps.lds, !subst(" lds", "$lds", AddrMode.AsmOperands),
+            AddrMode.AsmOperands # "$lds"));
+
+  // Likewise, whether the instruction has the tfe modifier.
+  bit HasTFEOp = 0;
+  string TFELDSAsmOperands =
+    !if(!not(HasTFEOp), LDSAsmOperands,
+        !if(ps.tfe, !subst(" tfe", "$tfe", LDSAsmOperands),
+            LDSAsmOperands # "$tfe"));
+
+  let InOperandList =
+    !con(ps.InOperandList,
+         !if(HasLDSOp, (ins !if(ps.lds, LDS1, LDS0):$lds), (ins)),
+         !if(HasTFEOp, (ins !if(ps.tfe, TFE1, TFE0):$tfe), (ins)),
+         AddrMode.Ins);
+  let AsmString = real_name # TFELDSAsmOperands;
+  bits<1> lds = ps.lds;
+  bits<1> tfe = ps.tfe;
+  bits<1> offen = ps.offen;
+  bits<1> idxen = ps.idxen;
+  bits<1> addr64 = ps.addr64;
 
   let isPseudo = 0;
   let isCodeGenOnly = 0;
@@ -1076,7 +1196,6 @@ defm : MUBUF_Pseudo_Load_Pats<"BUFFER_LOAD_UBYTE", i32, extloadi8_global>;
 defm : MUBUF_Pseudo_Load_Pats<"BUFFER_LOAD_UBYTE", i32, zextloadi8_global>;
 defm : MUBUF_Pseudo_Load_Pats<"BUFFER_LOAD_SBYTE", i32, sextloadi8_global>;
 defm : MUBUF_Pseudo_Load_Pats<"BUFFER_LOAD_SBYTE", i32, atomic_load_sext_8_global>;
-defm : MUBUF_Pseudo_Load_Pats<"BUFFER_LOAD_SBYTE", i32, atomic_load_sext_16_global>;
 defm : MUBUF_Pseudo_Load_Pats<"BUFFER_LOAD_USHORT", i32, extloadi16_global>;
 defm : MUBUF_Pseudo_Load_Pats<"BUFFER_LOAD_USHORT", i32, zextloadi16_global>;
 defm : MUBUF_Pseudo_Load_Pats<"BUFFER_LOAD_SSHORT", i32, sextloadi16_global>;
@@ -1084,10 +1203,12 @@ defm : MUBUF_Pseudo_Load_Pats<"BUFFER_LOAD_SSHORT", i32, atomic_load_sext_16_glo
 
 foreach vt = Reg32Types.types in {
 defm : MUBUF_Pseudo_Load_Pats<"BUFFER_LOAD_DWORD", vt, load_global>;
+defm : MUBUF_Pseudo_Load_Pats<"BUFFER_LOAD_DWORD", vt, atomic_load_global>;
 }
 
 foreach vt = VReg_64.RegTypes in {
 defm : MUBUF_Pseudo_Load_Pats<"BUFFER_LOAD_DWORDX2", vt, load_global>;
+defm : MUBUF_Pseudo_Load_Pats<"BUFFER_LOAD_DWORDX2", vt, atomic_load_global>;
 }
 
 foreach vt = VReg_96.RegTypes in {
@@ -1133,10 +1254,12 @@ defm : MUBUF_Pseudo_Store_Pats<"BUFFER_STORE_SHORT", i32, truncstorei16_global>;
 
 foreach vt = Reg32Types.types in {
 defm : MUBUF_Pseudo_Store_Pats<"BUFFER_STORE_DWORD", vt, store_global>;
+defm : MUBUF_Pseudo_Store_Pats<"BUFFER_STORE_DWORD", vt, atomic_store_global>;
 }
 
 foreach vt = VReg_64.RegTypes in {
 defm : MUBUF_Pseudo_Store_Pats<"BUFFER_STORE_DWORDX2", vt, store_global>;
+defm : MUBUF_Pseudo_Store_Pats<"BUFFER_STORE_DWORDX2", vt, atomic_store_global>;
 }
 
 foreach vt = VReg_96.RegTypes in {
@@ -1303,16 +1426,11 @@ defm BUFFER_STORE_FORMAT_D16_HI_X : MUBUF_Pseudo_Stores <
 
 } // End HasD16LoadStore
 
-let True16Predicate = NotUseRealTrue16Insts in {
-defm : MUBUF_Pseudo_Load_Pats<"BUFFER_LOAD_UBYTE", i16, atomic_load_aext_8_global>;
-defm : MUBUF_Pseudo_Load_Pats<"BUFFER_LOAD_UBYTE", i16, atomic_load_zext_8_global>;
-defm : MUBUF_Pseudo_Load_Pats<"BUFFER_LOAD_USHORT", i16, atomic_load_nonext_16_global>;
-}
-
-let True16Predicate = UseRealTrue16Insts in {
+let True16Predicate = UseTrue16WithD16PreservesUnusedBits in {
 defm : MUBUF_Pseudo_Load_Pats<"BUFFER_LOAD_UBYTE_D16_t16", i16, atomic_load_aext_8_global>;
 defm : MUBUF_Pseudo_Load_Pats<"BUFFER_LOAD_UBYTE_D16_t16", i16, atomic_load_zext_8_global>;
-defm : MUBUF_Pseudo_Load_Pats<"BUFFER_LOAD_SHORT_D16_t16", i16, atomic_load_nonext_16_global>;
+foreach vt = Reg16Types.types in
+defm : MUBUF_Pseudo_Load_Pats<"BUFFER_LOAD_SHORT_D16_t16", vt, atomic_load_global>;
 }
 
 let SubtargetPredicate = isNotGFX940Plus in
@@ -1429,7 +1547,7 @@ let SubtargetPredicate = HasAtomicFMinFMaxF64GlobalInsts in {
 }
 
 def BUFFER_INV : MUBUF_Invalidate<"buffer_inv"> {
-  let SubtargetPredicate = isGFX940Plus;
+  let SubtargetPredicate = HasBufferInvInst;
   let has_glc = 1;
   let has_sccb = 1;
   let InOperandList = (ins CPol_0:$cpol);
@@ -1578,27 +1696,30 @@ defm : MUBUF_LoadIntrinsicPat<SIbuffer_load_ubyte_tfe, v2i32, "BUFFER_LOAD_UBYTE
 defm : MUBUF_LoadIntrinsicPat<SIbuffer_load_ushort_tfe, v2i32, "BUFFER_LOAD_USHORT_TFE">;
 
 multiclass MUBUF_StoreIntrinsicPat_Common<SDPatternOperator name, ValueType vt,
-                                   string opcode, ValueType memoryVt = vt> {
+                                   string opcode, ValueType memoryVt = vt,
+                                   bit isTrue16 = false> {
   defvar st = !if(!eq(memoryVt, vt), name, mubuf_intrinsic_store<name, memoryVt>);
+  defvar vdata = !if(isTrue16, (lo16_to_vgpr32 $vdata),
+                               (vt getVregSrcForVT<vt>.ret:$vdata));
 
   def : GCNPat<
     (st vt:$vdata, v4i32:$rsrc, 0, 0, (BUFSOffset i32:$soffset), timm:$offset,
               timm:$auxiliary, 0),
-    (!cast<MUBUF_Pseudo>(opcode # _OFFSET_exact) getVregSrcForVT<vt>.ret:$vdata, SReg_128:$rsrc, SCSrc_b32:$soffset, timm:$offset,
+    (!cast<MUBUF_Pseudo>(opcode # _OFFSET_exact) vdata, SReg_128:$rsrc, SCSrc_b32:$soffset, timm:$offset,
       (extract_cpol $auxiliary), (extract_swz $auxiliary))
   >;
 
   def : GCNPat<
     (st vt:$vdata, v4i32:$rsrc, 0, i32:$voffset, (BUFSOffset i32:$soffset), timm:$offset,
               timm:$auxiliary, 0),
-    (!cast<MUBUF_Pseudo>(opcode # _OFFEN_exact) getVregSrcForVT<vt>.ret:$vdata, VGPR_32:$voffset, SReg_128:$rsrc, SCSrc_b32:$soffset,
+    (!cast<MUBUF_Pseudo>(opcode # _OFFEN_exact) vdata, VGPR_32:$voffset, SReg_128:$rsrc, SCSrc_b32:$soffset,
       timm:$offset, (extract_cpol $auxiliary), (extract_swz $auxiliary))
   >;
 
   def : GCNPat<
     (st vt:$vdata, v4i32:$rsrc, i32:$vindex, 0, (BUFSOffset i32:$soffset), timm:$offset,
               timm:$auxiliary, timm),
-    (!cast<MUBUF_Pseudo>(opcode # _IDXEN_exact) getVregSrcForVT<vt>.ret:$vdata, VGPR_32:$vindex, SReg_128:$rsrc, SCSrc_b32:$soffset,
+    (!cast<MUBUF_Pseudo>(opcode # _IDXEN_exact) vdata, VGPR_32:$vindex, SReg_128:$rsrc, SCSrc_b32:$soffset,
       timm:$offset, (extract_cpol $auxiliary), (extract_swz $auxiliary))
   >;
 
@@ -1606,7 +1727,7 @@ multiclass MUBUF_StoreIntrinsicPat_Common<SDPatternOperator name, ValueType vt,
     (st vt:$vdata, v4i32:$rsrc, i32:$vindex, i32:$voffset, (BUFSOffset i32:$soffset), timm:$offset,
               timm:$auxiliary, timm),
     (!cast<MUBUF_Pseudo>(opcode # _BOTHEN_exact)
-      getVregSrcForVT<vt>.ret:$vdata,
+      vdata,
       (REG_SEQUENCE VReg_64, VGPR_32:$vindex, sub0, VGPR_32:$voffset, sub1),
       SReg_128:$rsrc, SCSrc_b32:$soffset, timm:$offset, (extract_cpol $auxiliary),
       (extract_swz $auxiliary))
@@ -1614,11 +1735,12 @@ multiclass MUBUF_StoreIntrinsicPat_Common<SDPatternOperator name, ValueType vt,
 }
 
 multiclass MUBUF_StoreIntrinsicPat<SDPatternOperator name, ValueType vt,
-                                   string opcode, ValueType memoryVt = vt> {
+                                   string opcode, ValueType memoryVt = vt,
+                                   bit isTrue16 = false> {
   let SubtargetPredicate = HasUnrestrictedSOffset in {
-    defm : MUBUF_StoreIntrinsicPat_Common<name, vt, opcode, memoryVt>;
+    defm : MUBUF_StoreIntrinsicPat_Common<name, vt, opcode, memoryVt, isTrue16>;
   }
-  defm : MUBUF_StoreIntrinsicPat_Common<name, vt, opcode # "_VBUFFER", memoryVt>;
+  defm : MUBUF_StoreIntrinsicPat_Common<name, vt, opcode # "_VBUFFER", memoryVt, isTrue16>;
 }
 
 let OtherPredicates = [HasFormattedMUBUFInsts] in {
@@ -1642,8 +1764,14 @@ let OtherPredicates = [HasUnpackedD16VMem, HasFormattedMUBUFInsts] in {
 } // End OtherPredicates = [HasUnpackedD16VMem, HasFormattedMUBUFInsts].
 
 let OtherPredicates = [HasPackedD16VMem, HasFormattedMUBUFInsts] in {
+let True16Predicate = UseRealTrue16Insts in {
+  defm : MUBUF_StoreIntrinsicPat<SIbuffer_store_format_d16, f16, "BUFFER_STORE_FORMAT_D16_X", f16, /*isTrue16*/true>;
+  defm : MUBUF_StoreIntrinsicPat<SIbuffer_store_format_d16, i16, "BUFFER_STORE_FORMAT_D16_X", i16, /*isTrue16*/true>;
+}
+let True16Predicate = NotUseRealTrue16Insts in {
   defm : MUBUF_StoreIntrinsicPat<SIbuffer_store_format_d16, f16, "BUFFER_STORE_FORMAT_D16_X">;
   defm : MUBUF_StoreIntrinsicPat<SIbuffer_store_format_d16, i16, "BUFFER_STORE_FORMAT_D16_X">;
+}
   defm : MUBUF_StoreIntrinsicPat<SIbuffer_store_format_d16, i32, "BUFFER_STORE_FORMAT_D16_X">;
   defm : MUBUF_StoreIntrinsicPat<SIbuffer_store_format_d16, v2f16, "BUFFER_STORE_FORMAT_D16_XY">;
   defm : MUBUF_StoreIntrinsicPat<SIbuffer_store_format_d16, v2i16, "BUFFER_STORE_FORMAT_D16_XY">;
@@ -1671,6 +1799,13 @@ defm : MUBUF_StoreIntrinsicPat<SIbuffer_store, vt, "BUFFER_STORE_DWORDX4">;
 
 defm : MUBUF_StoreIntrinsicPat<SIbuffer_store_byte, i32, "BUFFER_STORE_BYTE">;
 defm : MUBUF_StoreIntrinsicPat<SIbuffer_store_short, i32, "BUFFER_STORE_SHORT">;
+
+let OtherPredicates = [HasD16LoadStore], AddedComplexity = 1 in {
+  defm : MUBUF_StoreIntrinsicPat<mubuf_intrinsic_store_hi16<SIbuffer_store_short>, i32,
+                                 "BUFFER_STORE_SHORT_D16_HI">;
+  defm : MUBUF_StoreIntrinsicPat<mubuf_intrinsic_store_hi16<SIbuffer_store_byte>, i32,
+                                 "BUFFER_STORE_BYTE_D16_HI">;
+}
 
 //===----------------------------------------------------------------------===//
 // buffer_atomic patterns
@@ -2061,19 +2196,6 @@ class MUBUFLoad_PatternADDR64 <MUBUF_Pseudo Instr_ADDR64, ValueType vt,
      (Instr_ADDR64 $vaddr, $srsrc, $soffset, $offset)
   >;
 
-multiclass MUBUFLoad_Atomic_Pattern <MUBUF_Pseudo Instr_ADDR64, MUBUF_Pseudo Instr_OFFSET,
-                                     ValueType vt, PatFrag atomic_ld> {
-  def : GCNPat <
-     (vt (atomic_ld (MUBUFAddr64 v4i32:$srsrc, i64:$vaddr, i32:$soffset, i32:$offset))),
-     (Instr_ADDR64 $vaddr, $srsrc, $soffset, $offset)
-  >;
-
-  def : GCNPat <
-    (vt (atomic_ld (MUBUFOffset v4i32:$rsrc, i32:$soffset, i32:$offset))),
-    (Instr_OFFSET $rsrc, $soffset, (as_i16imm $offset))
-  >;
-}
-
 let SubtargetPredicate = isGFX6GFX7 in {
 def : MUBUFLoad_PatternADDR64 <BUFFER_LOAD_SBYTE_ADDR64, i32, sextloadi8_constant>;
 def : MUBUFLoad_PatternADDR64 <BUFFER_LOAD_UBYTE_ADDR64, i32, extloadi8_constant>;
@@ -2081,9 +2203,6 @@ def : MUBUFLoad_PatternADDR64 <BUFFER_LOAD_UBYTE_ADDR64, i32, zextloadi8_constan
 def : MUBUFLoad_PatternADDR64 <BUFFER_LOAD_SSHORT_ADDR64, i32, sextloadi16_constant>;
 def : MUBUFLoad_PatternADDR64 <BUFFER_LOAD_USHORT_ADDR64, i32, extloadi16_constant>;
 def : MUBUFLoad_PatternADDR64 <BUFFER_LOAD_USHORT_ADDR64, i32, zextloadi16_constant>;
-
-defm : MUBUFLoad_Atomic_Pattern <BUFFER_LOAD_DWORD_ADDR64, BUFFER_LOAD_DWORD_OFFSET, i32, atomic_load_nonext_32_global>;
-defm : MUBUFLoad_Atomic_Pattern <BUFFER_LOAD_DWORDX2_ADDR64, BUFFER_LOAD_DWORDX2_OFFSET, i64, atomic_load_nonext_64_global>;
 } // End SubtargetPredicate = isGFX6GFX7
 
 multiclass MUBUFLoad_PatternOffset_Common <string Instr, ValueType vt,
@@ -2252,11 +2371,7 @@ multiclass MUBUFStore_Atomic_Pattern <MUBUF_Pseudo Instr_ADDR64, MUBUF_Pseudo In
 }
 let SubtargetPredicate = isGFX6GFX7 in {
 defm : MUBUFStore_Atomic_Pattern <BUFFER_STORE_BYTE_ADDR64, BUFFER_STORE_BYTE_OFFSET, i32, atomic_store_8_global>;
-defm : MUBUFStore_Atomic_Pattern <BUFFER_STORE_BYTE_ADDR64, BUFFER_STORE_BYTE_OFFSET, i16, atomic_store_8_global>;
 defm : MUBUFStore_Atomic_Pattern <BUFFER_STORE_SHORT_ADDR64, BUFFER_STORE_SHORT_OFFSET, i32, atomic_store_16_global>;
-defm : MUBUFStore_Atomic_Pattern <BUFFER_STORE_SHORT_ADDR64, BUFFER_STORE_SHORT_OFFSET, i16, atomic_store_16_global>;
-defm : MUBUFStore_Atomic_Pattern <BUFFER_STORE_DWORD_ADDR64, BUFFER_STORE_DWORD_OFFSET, i32, atomic_store_32_global>;
-defm : MUBUFStore_Atomic_Pattern <BUFFER_STORE_DWORDX2_ADDR64, BUFFER_STORE_DWORDX2_OFFSET, i64, atomic_store_64_global>;
 } // End Predicates = isGFX6GFX7
 
 
@@ -2354,50 +2469,57 @@ defm : MUBUFScratchStorePat <"BUFFER_STORE_BYTE_D16_HI", i32, truncstorei8_hi16_
 //===----------------------------------------------------------------------===//
 
 multiclass MTBUF_LoadIntrinsicPat_Common<SDPatternOperator name, ValueType vt,
-                                  string opcode, ValueType memoryVt = vt> {
+                                  string opcode, ValueType memoryVt = vt,
+                                  bit isTrue16 = false> {
   defvar st = !if(!eq(memoryVt, vt), name, mtbuf_intrinsic_load<name, memoryVt>);
+
+  defvar Offset = (!cast<MTBUF_Pseudo>(opcode # _OFFSET) SReg_128:$rsrc, SCSrc_b32:$soffset, timm:$offset,
+      (as_i8timm $format),
+      (extract_cpol $auxiliary), (extract_swz $auxiliary));
+  defvar IdxEn = (!cast<MTBUF_Pseudo>(opcode # _IDXEN) VGPR_32:$vindex, SReg_128:$rsrc, SCSrc_b32:$soffset, timm:$offset,
+      (as_i8timm $format),
+      (extract_cpol $auxiliary), (extract_swz $auxiliary));
+  defvar OffEn = (!cast<MTBUF_Pseudo>(opcode # _OFFEN) VGPR_32:$voffset, SReg_128:$rsrc, SCSrc_b32:$soffset, timm:$offset,
+      (as_i8timm $format),
+      (extract_cpol $auxiliary), (extract_swz $auxiliary));
+  defvar BothEn = (!cast<MTBUF_Pseudo>(opcode # _BOTHEN)
+      (REG_SEQUENCE VReg_64, VGPR_32:$vindex, sub0, VGPR_32:$voffset, sub1),
+      SReg_128:$rsrc, SCSrc_b32:$soffset, timm:$offset,
+      (as_i8timm $format),
+      (extract_cpol $auxiliary), (extract_swz $auxiliary));
 
   def : GCNPat<
     (vt (st v4i32:$rsrc, 0, 0, (BUFSOffset i32:$soffset), timm:$offset,
               timm:$format, timm:$auxiliary, 0)),
-    (!cast<MTBUF_Pseudo>(opcode # _OFFSET) SReg_128:$rsrc, SCSrc_b32:$soffset, timm:$offset,
-      (as_i8timm $format),
-      (extract_cpol $auxiliary), (extract_swz $auxiliary))
+    !if(isTrue16, (vgpr32_lo16 Offset), Offset)
   >;
 
   def : GCNPat<
     (vt (st v4i32:$rsrc, i32:$vindex, 0, (BUFSOffset i32:$soffset), timm:$offset,
               timm:$format, timm:$auxiliary, timm)),
-    (!cast<MTBUF_Pseudo>(opcode # _IDXEN) VGPR_32:$vindex, SReg_128:$rsrc, SCSrc_b32:$soffset, timm:$offset,
-      (as_i8timm $format),
-      (extract_cpol $auxiliary), (extract_swz $auxiliary))
+    !if(isTrue16, (vgpr32_lo16 IdxEn), IdxEn)
   >;
 
   def : GCNPat<
     (vt (st v4i32:$rsrc, 0, i32:$voffset, (BUFSOffset i32:$soffset), timm:$offset,
               timm:$format, timm:$auxiliary, 0)),
-    (!cast<MTBUF_Pseudo>(opcode # _OFFEN) VGPR_32:$voffset, SReg_128:$rsrc, SCSrc_b32:$soffset, timm:$offset,
-      (as_i8timm $format),
-      (extract_cpol $auxiliary), (extract_swz $auxiliary))
+    !if(isTrue16, (vgpr32_lo16 OffEn), OffEn)
   >;
 
   def : GCNPat<
     (vt (st v4i32:$rsrc, i32:$vindex, i32:$voffset, (BUFSOffset i32:$soffset), timm:$offset,
               timm:$format, timm:$auxiliary, timm)),
-    (!cast<MTBUF_Pseudo>(opcode # _BOTHEN)
-      (REG_SEQUENCE VReg_64, VGPR_32:$vindex, sub0, VGPR_32:$voffset, sub1),
-      SReg_128:$rsrc, SCSrc_b32:$soffset, timm:$offset,
-      (as_i8timm $format),
-      (extract_cpol $auxiliary), (extract_swz $auxiliary))
+    !if(isTrue16, (vgpr32_lo16 BothEn), BothEn)
   >;
 }
 
 multiclass MTBUF_LoadIntrinsicPat<SDPatternOperator name, ValueType vt,
-                                  string opcode, ValueType memoryVt = vt> {
+                                  string opcode, ValueType memoryVt = vt,
+                                  bit isTrue16 = false> {
   let SubtargetPredicate = HasUnrestrictedSOffset in {
-    defm : MTBUF_LoadIntrinsicPat_Common<name, vt, opcode, memoryVt>;
+    defm : MTBUF_LoadIntrinsicPat_Common<name, vt, opcode, memoryVt, isTrue16>;
   }
-  defm : MTBUF_LoadIntrinsicPat_Common<name, vt, opcode # "_VBUFFER", memoryVt>;
+  defm : MTBUF_LoadIntrinsicPat_Common<name, vt, opcode # "_VBUFFER", memoryVt, isTrue16>;
 }
 
 let OtherPredicates = [HasMTBUFInsts] in {
@@ -2427,6 +2549,9 @@ let OtherPredicates = [HasUnpackedD16VMem,HasMTBUFInsts] in {
 
 let OtherPredicates = [HasPackedD16VMem,HasMTBUFInsts] in {
   foreach vt = Reg16Types.types in {
+    let True16Predicate = UseRealTrue16Insts in
+    defm : MTBUF_LoadIntrinsicPat<SItbuffer_load_d16, vt, "TBUFFER_LOAD_FORMAT_D16_X", vt, /*isTrue16*/true>;
+    let True16Predicate = NotUseRealTrue16Insts in
     defm : MTBUF_LoadIntrinsicPat<SItbuffer_load_d16, vt, "TBUFFER_LOAD_FORMAT_D16_X">;
   }
   defm : MTBUF_LoadIntrinsicPat<SItbuffer_load_d16, i32,   "TBUFFER_LOAD_FORMAT_D16_X">;
@@ -2443,13 +2568,18 @@ let OtherPredicates = [HasPackedD16VMem,HasMTBUFInsts] in {
 } // End HasPackedD16VMem,HasMTBUFInsts.
 
 multiclass MTBUF_StoreIntrinsicPat_Common<SDPatternOperator name, ValueType vt,
-                                        string opcode, ValueType memoryVt = vt> {
+                                        string opcode, ValueType memoryVt = vt,
+                                        bit isTrue16 = false> {
   defvar st = !if(!eq(memoryVt, vt), name, mtbuf_intrinsic_store<name, memoryVt>);
+  defvar vdata = !if(isTrue16, (lo16_to_vgpr32 $vdata),
+                               (vt getVregSrcForVT<vt>.ret:$vdata));
 
   def : GCNPat<
     (st vt:$vdata, v4i32:$rsrc, 0, 0, (BUFSOffset i32:$soffset), timm:$offset,
           timm:$format, timm:$auxiliary, 0),
-    (!cast<MTBUF_Pseudo>(opcode # _OFFSET_exact) getVregSrcForVT<vt>.ret:$vdata, SReg_128:$rsrc, SCSrc_b32:$soffset,
+    (!cast<MTBUF_Pseudo>(opcode # _OFFSET_exact)
+      vdata,
+      SReg_128:$rsrc, SCSrc_b32:$soffset,
       timm:$offset, (as_i8timm $format),
       (extract_cpol $auxiliary), (extract_swz $auxiliary))
   >;
@@ -2457,7 +2587,9 @@ multiclass MTBUF_StoreIntrinsicPat_Common<SDPatternOperator name, ValueType vt,
   def : GCNPat<
     (st vt:$vdata, v4i32:$rsrc, i32:$vindex, 0, (BUFSOffset i32:$soffset), timm:$offset,
           timm:$format, timm:$auxiliary, timm),
-    (!cast<MTBUF_Pseudo>(opcode # _IDXEN_exact) getVregSrcForVT<vt>.ret:$vdata, VGPR_32:$vindex, SReg_128:$rsrc, SCSrc_b32:$soffset,
+    (!cast<MTBUF_Pseudo>(opcode # _IDXEN_exact)
+      vdata,
+      VGPR_32:$vindex, SReg_128:$rsrc, SCSrc_b32:$soffset,
       timm:$offset, (as_i8timm $format),
       (extract_cpol $auxiliary), (extract_swz $auxiliary))
   >;
@@ -2465,7 +2597,9 @@ multiclass MTBUF_StoreIntrinsicPat_Common<SDPatternOperator name, ValueType vt,
   def : GCNPat<
     (st vt:$vdata, v4i32:$rsrc, 0, i32:$voffset, (BUFSOffset i32:$soffset), timm:$offset,
           timm:$format, timm:$auxiliary, 0),
-    (!cast<MTBUF_Pseudo>(opcode # _OFFEN_exact) getVregSrcForVT<vt>.ret:$vdata, VGPR_32:$voffset, SReg_128:$rsrc, SCSrc_b32:$soffset,
+    (!cast<MTBUF_Pseudo>(opcode # _OFFEN_exact)
+      vdata,
+      VGPR_32:$voffset, SReg_128:$rsrc, SCSrc_b32:$soffset,
       timm:$offset, (as_i8timm $format),
       (extract_cpol $auxiliary), (extract_swz $auxiliary))
   >;
@@ -2474,7 +2608,7 @@ multiclass MTBUF_StoreIntrinsicPat_Common<SDPatternOperator name, ValueType vt,
     (st vt:$vdata, v4i32:$rsrc, i32:$vindex, i32:$voffset, (BUFSOffset i32:$soffset),
           timm:$offset, timm:$format, timm:$auxiliary, timm),
     (!cast<MTBUF_Pseudo>(opcode # _BOTHEN_exact)
-      getVregSrcForVT<vt>.ret:$vdata,
+      vdata,
       (REG_SEQUENCE VReg_64, VGPR_32:$vindex, sub0, VGPR_32:$voffset, sub1),
       SReg_128:$rsrc, SCSrc_b32:$soffset, timm:$offset, (as_i8timm $format),
       (extract_cpol $auxiliary), (extract_swz $auxiliary))
@@ -2482,11 +2616,12 @@ multiclass MTBUF_StoreIntrinsicPat_Common<SDPatternOperator name, ValueType vt,
 }
 
 multiclass MTBUF_StoreIntrinsicPat<SDPatternOperator name, ValueType vt,
-                                  string opcode, ValueType memoryVt = vt> {
+                                  string opcode, ValueType memoryVt = vt,
+                                  bit isTrue16 = false> {
   let SubtargetPredicate = HasUnrestrictedSOffset in {
-    defm : MTBUF_StoreIntrinsicPat_Common<name, vt, opcode, memoryVt>;
+    defm : MTBUF_StoreIntrinsicPat_Common<name, vt, opcode, memoryVt, isTrue16>;
   }
-  defm : MTBUF_StoreIntrinsicPat_Common<name, vt, opcode # "_VBUFFER", memoryVt>;
+  defm : MTBUF_StoreIntrinsicPat_Common<name, vt, opcode # "_VBUFFER", memoryVt, isTrue16>;
 }
 
 let OtherPredicates = [HasMTBUFInsts] in {
@@ -2516,6 +2651,9 @@ let OtherPredicates = [HasUnpackedD16VMem,HasMTBUFInsts] in {
 
 let OtherPredicates = [HasPackedD16VMem,HasMTBUFInsts] in {
   foreach vt = Reg16Types.types in {
+    let True16Predicate = UseRealTrue16Insts in
+    defm : MTBUF_StoreIntrinsicPat<SItbuffer_store_d16, vt, "TBUFFER_STORE_FORMAT_D16_X", vt, /*isTrue16*/true>;
+    let True16Predicate = NotUseRealTrue16Insts in
     defm : MTBUF_StoreIntrinsicPat<SItbuffer_store_d16, vt, "TBUFFER_STORE_FORMAT_D16_X">;
   }
   defm : MTBUF_StoreIntrinsicPat<SItbuffer_store_d16, i32,   "TBUFFER_STORE_FORMAT_D16_X">;
@@ -2559,14 +2697,15 @@ class Base_MUBUF_Real_gfx6_gfx7_gfx10_gfx11 <MUBUF_Pseudo ps, int ef,
 multiclass MUBUF_Real_gfx11<bits<8> op, string real_name = !cast<MUBUF_Pseudo>(NAME).Mnemonic> {
   defvar ps = !cast<MUBUF_Pseudo>(NAME);
   def _gfx11 : Base_MUBUF_Real_gfx6_gfx7_gfx10_gfx11<ps, SIEncodingFamily.GFX11, real_name> {
+    let HasTFEOp = !or(ps.tfe, MUBUFHasTFEVariant<ps>.ret);
     let Inst{12}    = !if(ps.has_slc, cpol{CPolBit.SLC}, ?);
     // In GFX11 dlc is applicable to all loads/stores/atomics.
     let Inst{13}    = !if(!or(ps.mayLoad, ps.mayStore), cpol{CPolBit.DLC}, ps.dlc_value);
     let Inst{14}    = !if(ps.has_glc, cpol{CPolBit.GLC}, ps.glc_value);
     let Inst{25-18} = op;
-    let Inst{53}    = ps.tfe;
-    let Inst{54}    = ps.offen;
-    let Inst{55}    = ps.idxen;
+    let Inst{53}    = tfe;
+    let Inst{54}    = offen;
+    let Inst{55}    = idxen;
     let AssemblerPredicate = isGFX11Only;
     let DecoderNamespace = "GFX11";
   }
@@ -2574,13 +2713,15 @@ multiclass MUBUF_Real_gfx11<bits<8> op, string real_name = !cast<MUBUF_Pseudo>(N
 
 class Base_MUBUF_Real_gfx6_gfx7_gfx10<bits<7> op, MUBUF_Pseudo ps, int ef, string asmName> :
   Base_MUBUF_Real_gfx6_gfx7_gfx10_gfx11<ps, ef, asmName> {
-  let Inst{12}    = ps.offen;
-  let Inst{13}    = ps.idxen;
+  let HasLDSOp = !or(ps.lds, MUBUFHasLDSVariant<ps>.ret);
+  let HasTFEOp = !or(ps.tfe, MUBUFHasTFEVariant<ps>.ret);
+  let Inst{12}    = offen;
+  let Inst{13}    = idxen;
   let Inst{14}    = !if(ps.has_glc, cpol{CPolBit.GLC}, ps.glc_value);
-  let Inst{16}    = ps.lds;
+  let Inst{16}    = lds;
   let Inst{24-18} = op;
   let Inst{54}    = !if(ps.has_slc, cpol{CPolBit.SLC}, ?);
-  let Inst{55}    = ps.tfe;
+  let Inst{55}    = tfe;
 }
 
 multiclass MUBUF_Real_gfx10<bits<8> op, string psName = NAME,
@@ -2598,7 +2739,7 @@ multiclass MUBUF_Real_gfx6_gfx7<bits<8> op, string psName = NAME,
                                 string asmName = !cast<MUBUF_Pseudo>(psName).Mnemonic> {
   defvar ps = !cast<MUBUF_Pseudo>(psName);
   def _gfx6_gfx7 : Base_MUBUF_Real_gfx6_gfx7_gfx10<op{6-0}, ps, SIEncodingFamily.SI, asmName> {
-    let Inst{15} = ps.addr64;
+    let Inst{15} = addr64;
     let AssemblerPredicate = isGFX6GFX7;
     let DecoderNamespace = "GFX6GFX7";
   }
@@ -2607,7 +2748,7 @@ multiclass MUBUF_Real_gfx6_gfx7<bits<8> op, string psName = NAME,
 multiclass MUBUF_Real_gfx6<bits<8> op> {
   defvar ps = !cast<MUBUF_Pseudo>(NAME);
   def _gfx6 : Base_MUBUF_Real_gfx6_gfx7_gfx10<op{6-0}, ps, SIEncodingFamily.SI, ps.Mnemonic> {
-    let Inst{15} = ps.addr64;
+    let Inst{15} = addr64;
     let AssemblerPredicate = isGFX6;
     let DecoderNamespace = "GFX6";
   }
@@ -2616,7 +2757,7 @@ multiclass MUBUF_Real_gfx6<bits<8> op> {
 multiclass MUBUF_Real_gfx7<bits<8> op> {
   defvar ps = !cast<MUBUF_Pseudo>(NAME);
   def _gfx7 : Base_MUBUF_Real_gfx6_gfx7_gfx10<op{6-0}, ps, SIEncodingFamily.SI, ps.Mnemonic> {
-    let Inst{15} = ps.addr64;
+    let Inst{15} = addr64;
     let AssemblerPredicate = isGFX7Only;
     let DecoderNamespace = "GFX7";
   }
@@ -2628,6 +2769,23 @@ multiclass MUBUF_Real_gfx7<bits<8> op> {
 
 class VBUFFER_Real <bits<8> op, BUF_Pseudo ps, string real_name> :
   InstSI <ps.OutOperandList, ps.InOperandList, real_name # ps.AsmOperands, []>, Enc96 {
+
+  defvar AddrMode = BUFAddrModeOperands<ps>;
+
+  // Whether the instruction has the tfe modifier, as in MUBUF_Real.
+  bit HasTFEOp = 0;
+  let InOperandList =
+    !con(ps.InOperandList,
+         !if(HasTFEOp, (ins !if(ps.tfe, TFE1, TFE0):$tfe), (ins)),
+         AddrMode.Ins);
+  let AsmString =
+    real_name # !if(!not(HasTFEOp), AddrMode.AsmOperands,
+                    !if(ps.tfe, !subst(" tfe", "$tfe", AddrMode.AsmOperands),
+                        AddrMode.AsmOperands # "$tfe"));
+  bits<1> tfe = ps.tfe;
+  bits<1> offen = ps.offen;
+  bits<1> idxen = ps.idxen;
+  bits<1> addr64 = ps.addr64;
 
   let isPseudo = 0;
   let isCodeGenOnly = 0;
@@ -2661,7 +2819,7 @@ class VBUFFER_Real <bits<8> op, BUF_Pseudo ps, string real_name> :
 
   bits<9>  srsrc;
   bits<7>  soffset;
-  bits<6>  cpol;
+  bits<9> cpol;
 
   let Inst{95-72} = !if(ps.has_offset, offset, ?);
   let Inst{71-64} = !if(ps.has_vaddr, vaddr, ?);
@@ -2670,9 +2828,9 @@ class VBUFFER_Real <bits<8> op, BUF_Pseudo ps, string real_name> :
   let Inst{49-41} = !if(ps.has_srsrc, srsrc, ?);
   let Inst{6-0}   = !if(ps.has_soffset, soffset, ?);
   let Inst{21-14} = op;
-  let Inst{22}    = ps.tfe;
-  let Inst{62}    = ps.offen;
-  let Inst{63}    = ps.idxen;
+  let Inst{22}    = tfe;
+  let Inst{62}    = offen;
+  let Inst{63}    = idxen;
 
   let Inst{7}     = cpol{5};   // nv
   let Inst{54-53} = cpol{2-1}; // th{2-1}
@@ -2683,15 +2841,13 @@ class VBUFFER_Real <bits<8> op, BUF_Pseudo ps, string real_name> :
 }
 
 class VBUFFER_Real_gfx12<bits<8> op, BUF_Pseudo ps, string real_name> :
-    VBUFFER_Real<op, ps, real_name>,
-    SIMCInstr<ps.PseudoInstr, SIEncodingFamily.GFX12> {
-  let AssemblerPredicate = isGFX12Only;
-  let DecoderNamespace = "GFX12";
-}
+    VBUFFER_Real<op, ps, real_name>, Select<GFX12Gen, ps.PseudoInstr>;
 
 multiclass VBUFFER_MUBUF_Real_gfx12<bits<8> op, string real_name> {
   defvar ps = !cast<MUBUF_Pseudo>(NAME);
+  defvar HasTFE = !or(ps.tfe, MUBUFHasTFEVariant<ps>.ret);
   def _gfx12 : VBUFFER_Real_gfx12<op, ps, real_name> {
+    let HasTFEOp = HasTFE;
     // Set the format field to be 1 to avoid round-trip issues, as some tools
     // print BUF_FMT_INVALID for format 0.
     let Inst{61-55} = 0b0000001;
@@ -2699,6 +2855,7 @@ multiclass VBUFFER_MUBUF_Real_gfx12<bits<8> op, string real_name> {
   // Have a version of the instruction to disassemble to for any other
   // format field values.
   def _gfx12_format : VBUFFER_Real<op, ps, real_name> {
+    let HasTFEOp = HasTFE;
     let AsmVariantName = "NonParsable";
     let DecoderNamespace = "GFX12";
   }
@@ -2710,13 +2867,12 @@ multiclass VBUFFER_MTBUF_Real_gfx12<bits<4> op, string real_name> {
     bits<7> format;
     let Inst{61-55} = format;
   }
+  def : MTBUF_LegacyFormatAlias<ps, !cast<Instruction>(NAME # "_gfx12")>;
 }
 
 class VBUFFER_Real_gfx13<bits<8> op, BUF_Pseudo ps, string real_name, bit isIndexed = 0> :
-    VBUFFER_Real<op, ps, real_name>,
-    SIMCInstr<ps.PseudoInstr, SIEncodingFamily.GFX13> {
-  let AssemblerPredicate = isGFX13Only;
-  let DecoderNamespace = "GFX13";
+    VBUFFER_Real<op, ps, real_name>, Select<GFX13Gen, ps.PseudoInstr> {
+  let Inst{9-8} = cpol{8-7};
   // For the indexed form the two MSBs of the 9-bit srsrc field select the kind
   // of index register; for the non-indexed form they are always 0.
   let Inst{49-48} = !if(isIndexed, !if(ps.has_srsrc, srsrc{8-7}, ?), 0x0);
@@ -2726,6 +2882,7 @@ class VBUFFER_Real_gfx13<bits<8> op, BUF_Pseudo ps, string real_name, bit isInde
 multiclass VBUFFER_MUBUF_Real_gfx13<bits<8> op, string real_name, bit isIndexed = 0> {
   defvar ps = !cast<MUBUF_Pseudo>(NAME);
   def _gfx13 : VBUFFER_Real_gfx13<op, ps, real_name, isIndexed> {
+    let HasTFEOp = !or(ps.tfe, MUBUFHasTFEVariant<ps>.ret);
     // Set the format field to be 1 to avoid round-trip issues, as some tools
     // print BUF_FMT_INVALID for format 0.
     let Inst{61-55} = 0b0000001;
@@ -2738,6 +2895,7 @@ multiclass VBUFFER_MTBUF_Real_gfx13<bits<8> op, string real_name, bit isIndexed 
     bits<7> format;
     let Inst{61-55} = format;
   }
+  def : MTBUF_LegacyFormatAlias<ps, !cast<Instruction>(NAME # "_gfx13")>;
 }
 
 //===----------------------------------------------------------------------===//
@@ -3230,17 +3388,18 @@ multiclass MTBUF_Real_gfx11<bits<4> op, string real_name> {
     let Inst{18-15} = op;
     let Inst{25-19} = format;
     let Inst{53}    = ps.tfe;
-    let Inst{54}    = ps.offen;
-    let Inst{55}    = ps.idxen;
+    let Inst{54}    = offen;
+    let Inst{55}    = idxen;
     let AssemblerPredicate = isGFX11Only;
     let DecoderNamespace = "GFX11";
   }
+  def : MTBUF_LegacyFormatAlias<ps, !cast<Instruction>(NAME # "_gfx11")>;
 }
 
 class Base_MTBUF_Real_gfx6_gfx7_gfx10<bits<3> op, MTBUF_Pseudo ps, int ef> :
   Base_MTBUF_Real_gfx6_gfx7_gfx10_gfx11<ps, ef> {
-  let Inst{12}    = ps.offen;
-  let Inst{13}    = ps.idxen;
+  let Inst{12}    = offen;
+  let Inst{13}    = idxen;
   let Inst{18-16} = op;
   let Inst{54}    = !if(ps.has_slc, cpol{CPolBit.SLC}, ?);
   let Inst{55}    = ps.tfe;
@@ -3339,6 +3498,7 @@ multiclass MTBUF_Real_gfx10<bits<4> op> {
     let AssemblerPredicate = isGFX10Only;
     let DecoderNamespace = "GFX10";
   }
+  def : MTBUF_LegacyFormatAlias<ps, !cast<Instruction>(NAME # "_gfx10")>;
 }
 
 multiclass MTBUF_Real_AllAddr_gfx10<bits<4> op> {
@@ -3364,12 +3524,13 @@ defm TBUFFER_STORE_FORMAT_D16_XYZW : MTBUF_Real_AllAddr_gfx10<0x00f>;
 multiclass MTBUF_Real_gfx6_gfx7<bits<4> op> {
   defvar ps = !cast<MTBUF_Pseudo>(NAME);
   def _gfx6_gfx7 : Base_MTBUF_Real_gfx6_gfx7_gfx10<op{2-0}, ps, SIEncodingFamily.SI> {
-    let Inst{15} = ps.addr64;
+    let Inst{15} = addr64;
     let Inst{22-19} = dfmt;
     let Inst{25-23} = nfmt;
     let AssemblerPredicate = isGFX6GFX7;
     let DecoderNamespace = "GFX6GFX7";
   }
+  def : MTBUF_LegacyFormatAlias<ps, !cast<Instruction>(NAME # "_gfx6_gfx7")>;
 }
 
 multiclass MTBUF_Real_AllAddr_gfx6_gfx7<bits<4> op> {
@@ -3401,13 +3562,14 @@ class MUBUF_Real_Base_vi <bits<7> op, MUBUF_Pseudo ps, int Enc,
   MUBUF_Real<ps>,
   Enc64,
   SIMCInstr<ps.PseudoInstr, Enc> {
+  let HasLDSOp = !or(ps.lds, MUBUFHasLDSVariant<ps>.ret);
 
   let Inst{11-0}  = !if(ps.has_offset, offset, ?);
-  let Inst{12}    = ps.offen;
-  let Inst{13}    = ps.idxen;
+  let Inst{12}    = offen;
+  let Inst{13}    = idxen;
   let Inst{14}    = !if(ps.has_glc, cpol{CPolBit.GLC}, ps.glc_value);
   let Inst{15}    = !if(has_sccb, cpol{CPolBit.SCC}, ps.sccb_value);
-  let Inst{16}    = ps.lds;
+  let Inst{16}    = lds;
   let Inst{17}    = !if(ps.has_slc, cpol{CPolBit.SLC}, ?);
   let Inst{24-18} = op;
   let Inst{31-26} = 0x38; //encoding
@@ -3423,8 +3585,9 @@ multiclass MUBUF_Real_vi <bits<7> op,
   def _vi : MUBUF_Real_Base_vi<op, ps, SIEncodingFamily.VI, has_sccb> {
     let AssemblerPredicate = isGFX8GFX9NotGFX90A;
     let DecoderNamespace = "GFX8";
+    let HasTFEOp = !or(ps.tfe, MUBUFHasTFEVariant<ps>.ret);
 
-    let Inst{55}    = ps.tfe;
+    let Inst{55}    = tfe;
   }
 }
 
@@ -3435,7 +3598,7 @@ multiclass MUBUF_Real_gfx90a <bits<7> op,
     let AssemblerPredicate = isGFX90APlus;
     let DecoderNamespace = "GFX90A";
     let AsmString = ps.Mnemonic # !subst("$sccb", !if(has_sccb, "$sccb",""),
-                                  ps.AsmOperands);
+                                  TFELDSAsmOperands);
 
     let Inst{55}    = acc;
   }
@@ -3445,7 +3608,7 @@ class MUBUF_Real_gfx940 <bits<7> op, MUBUF_Pseudo ps> :
   MUBUF_Real_Base_vi<op, ps, SIEncodingFamily.GFX940> {
   let AssemblerPredicate = isGFX940Plus;
   let DecoderNamespace = "GFX9";
-  let AsmString = ps.Mnemonic # ps.AsmOperands;
+  let AsmString = ps.Mnemonic # TFELDSAsmOperands;
 
   let Inst{55} = acc;
 }
@@ -3515,19 +3678,20 @@ multiclass MUBUF_Real_gfx80 <bits<7> op> {
                SIMCInstr<ps.PseudoInstr, SIEncodingFamily.GFX80> {
     let AssemblerPredicate=HasUnpackedD16VMem;
     let DecoderNamespace="GFX80_UNPACKED";
+    let HasTFEOp = !or(ps.tfe, MUBUFHasTFEVariant<ps>.ret);
 
     let Inst{11-0}  = !if(ps.has_offset, offset, ?);
-    let Inst{12}    = ps.offen;
-    let Inst{13}    = ps.idxen;
+    let Inst{12}    = offen;
+    let Inst{13}    = idxen;
     let Inst{14}    = !if(ps.has_glc, cpol{CPolBit.GLC}, ps.glc_value);
-    let Inst{16}    = ps.lds;
+    let Inst{16}    = lds;
     let Inst{17}    = !if(ps.has_slc, cpol{CPolBit.SLC}, ?);
     let Inst{24-18} = op;
     let Inst{31-26} = 0x38; //encoding
     let Inst{39-32} = !if(ps.has_vaddr, vaddr, ?);
     let Inst{47-40} = !if(ps.has_vdata, vdata{7-0}, ?);
     let Inst{52-48} = !if(ps.has_srsrc, srsrc{6-2}, ?);
-    let Inst{55}    = ps.tfe;
+    let Inst{55}    = tfe;
     let Inst{63-56} = !if(ps.has_soffset, soffset, ?);
   }
 }
@@ -3660,10 +3824,8 @@ let AsmString = BUFFER_WBL2.Mnemonic, // drop flags
 defm BUFFER_WBL2  : MUBUF_Real_gfx90a<0x28>;
 defm BUFFER_INVL2 : MUBUF_Real_gfx90a<0x29>;
 
-let SubtargetPredicate = isGFX940Plus in {
 def BUFFER_WBL2_gfx940  : MUBUF_Real_gfx940<0x28, BUFFER_WBL2>;
 def BUFFER_INV_gfx940   : MUBUF_Real_gfx940<0x29, BUFFER_INV>;
-}
 
 class MTBUF_Real_Base_vi <bits<4> op, MTBUF_Pseudo ps, int Enc> :
   MTBUF_Real<ps>,
@@ -3671,8 +3833,8 @@ class MTBUF_Real_Base_vi <bits<4> op, MTBUF_Pseudo ps, int Enc> :
   SIMCInstr<ps.PseudoInstr, Enc> {
 
   let Inst{11-0}  = !if(ps.has_offset, offset, ?);
-  let Inst{12}    = ps.offen;
-  let Inst{13}    = ps.idxen;
+  let Inst{12}    = offen;
+  let Inst{13}    = idxen;
   let Inst{14}    = !if(ps.has_glc, cpol{CPolBit.GLC}, ps.glc_value);
   let Inst{18-15} = op;
   let Inst{22-19} = dfmt;
@@ -3699,7 +3861,7 @@ class MTBUF_Real_gfx90a <bits<4> op, MTBUF_Pseudo ps> :
   MTBUF_Real_Base_vi <op, ps, SIEncodingFamily.GFX90A> {
   let AssemblerPredicate = isGFX90APlus;
   let DecoderNamespace = "GFX90A";
-  let AsmString = ps.Mnemonic # ps.AsmOperands;
+  let AsmString = ps.Mnemonic # BUFAddrModeOperands<ps>.AsmOperands;
 
   let Inst{55}    = acc;
 }
@@ -3707,7 +3869,9 @@ class MTBUF_Real_gfx90a <bits<4> op, MTBUF_Pseudo ps> :
 multiclass MTBUF_Real_vi_gfx90a<bits<4> op> {
   defvar ps = !cast<MTBUF_Pseudo>(NAME);
   def _vi :     MTBUF_Real_vi<op, ps>;
+  def : MTBUF_LegacyFormatAlias<ps, !cast<Instruction>(NAME # "_vi")>;
   def _gfx90a : MTBUF_Real_gfx90a<op, ps>;
+  def : MTBUF_LegacyFormatAlias<ps, !cast<Instruction>(NAME # "_gfx90a")>;
 }
 
 multiclass MTBUF_Real_AllAddr_vi<bits<4> op> {
@@ -3726,8 +3890,8 @@ multiclass MTBUF_Real_gfx80 <bits<4> op> {
     let DecoderNamespace="GFX80_UNPACKED";
 
     let Inst{11-0}  = !if(ps.has_offset, offset, ?);
-    let Inst{12}    = ps.offen;
-    let Inst{13}    = ps.idxen;
+    let Inst{12}    = offen;
+    let Inst{13}    = idxen;
     let Inst{14}    = !if(ps.has_glc, cpol{CPolBit.GLC}, ps.glc_value);
     let Inst{18-15} = op;
     let Inst{22-19} = dfmt;
@@ -3740,6 +3904,7 @@ multiclass MTBUF_Real_gfx80 <bits<4> op> {
     let Inst{55}    = ps.tfe;
     let Inst{63-56} = !if(ps.has_soffset, soffset, ?);
   }
+  def : MTBUF_LegacyFormatAlias<ps, !cast<Instruction>(NAME # "_gfx80")>;
 }
 
 multiclass MTBUF_Real_AllAddr_gfx80<bits<4> op> {
@@ -3783,7 +3948,7 @@ def MUBUFInfoTable : GenericTable {
   let CppTypeName = "MUBUFInfo";
   let Fields = [
     "Opcode", "BaseOpcode", "elements", "has_vaddr", "has_srsrc", "has_soffset",
-    "IsBufferInv", "tfe"
+    "IsBufferInv", "tfe", "offen", "idxen", "addr64"
   ];
 
   let PrimaryKey = ["Opcode"];
@@ -3803,7 +3968,8 @@ def getMUBUFInfoFromBaseOpcodeAndElements : SearchIndex {
 def MTBUFInfoTable : GenericTable {
   let FilterClass = "MTBUF_Pseudo";
   let CppTypeName = "MTBUFInfo";
-  let Fields = ["Opcode", "BaseOpcode", "elements", "has_vaddr", "has_srsrc", "has_soffset"];
+  let Fields = ["Opcode", "BaseOpcode", "elements", "has_vaddr", "has_srsrc",
+                "has_soffset", "offen", "idxen", "addr64"];
 
   let PrimaryKey = ["Opcode"];
   let PrimaryKeyName = "getMTBUFOpcodeHelper";

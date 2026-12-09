@@ -1,9 +1,12 @@
 // RUN: %clang_cc1 -triple=x86_64-unknown-linux -emit-llvm %s -o - | FileCheck \
 // RUN: -check-prefix=CHECK-1 %s
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -triple=x86_64-unknown-linux -emit-llvm %s -o - | FileCheck -check-prefix=CHECK-1 %s %}
 // RUN: %clang_cc1 -triple=x86_64-unknown-linux -emit-llvm %s -o - | FileCheck \
 // RUN: -check-prefix=CHECK-2 %s
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -triple=x86_64-unknown-linux -emit-llvm %s -o - | FileCheck -check-prefix=CHECK-2 %s %}
 // RUN: %clang_cc1 -triple=x86_64-unknown-linux -emit-llvm %s -o - | FileCheck \
 // RUN: -check-prefix=CHECK-3 %s
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -triple=x86_64-unknown-linux -emit-llvm %s -o - | FileCheck -check-prefix=CHECK-3 %s %}
 
 // CHECK-1: [[FOO:%.+]] = type { float }
 struct foo {
@@ -15,7 +18,7 @@ template <typename T> struct bar : T {
 
 struct baz : bar<foo> {
   // CHECK-1: define{{.*}} float @_ZN3baz3getEv
-  // CHECK-1: {{%.+}} = getelementptr inbounds nuw [[FOO]], ptr {{%.+}}, i32 0, i32 0
+  // CHECK-1: {{%.+}} = getelementptr inbounds nuw i8, ptr {{%.+}}, i64 0
   float get() {
     return val;
   }
@@ -33,7 +36,7 @@ struct f {
 
 template <typename j> struct k : j {
   // CHECK-2: define{{.*}} void @_ZN1kI1fE1lEv
-  // CHECK-2: {{%.+}} = getelementptr inbounds nuw [[F]], ptr {{%.+}}, i32 0, i32 0
+  // CHECK-2: {{%.+}} = getelementptr inbounds nuw i8, ptr {{%.+}}, i64 0
   virtual void l(){ (void)f::g; }
 };
 
@@ -48,7 +51,7 @@ protected:
 template <typename Parent>
 struct Subclass : public Parent {
   // CHECK-3: define{{.*}} i32 @_ZN8SubclassI4BaseE4funcEv
-  // CHECK-3: {{%.+}} = getelementptr inbounds nuw [[BASE]], ptr {{%.+}}, i32 0, i32 0
+  // CHECK-3: {{%.+}} = getelementptr inbounds nuw i8, ptr {{%.+}}, i64 0
   int func() { return Base::member; }
 };
 

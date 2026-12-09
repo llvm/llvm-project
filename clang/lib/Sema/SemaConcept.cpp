@@ -25,6 +25,7 @@
 #include "clang/Sema/ScopeInfo.h"
 #include "clang/Sema/Sema.h"
 #include "clang/Sema/SemaInternal.h"
+#include "clang/Sema/SemaProxy.h"
 #include "clang/Sema/Template.h"
 #include "clang/Sema/TemplateDeduction.h"
 #include "llvm/ADT/DenseMap.h"
@@ -293,10 +294,7 @@ public:
 
     assert(E->getTemplateArgs() == nullptr &&
            "Template arguments for NTTP decl?");
-    auto *TSI = inherited::TransformType(NTTP->getTypeSourceInfo());
-    if (!TSI)
-      return ExprError();
-
+    auto *TSI = NTTP->getTypeSourceInfo();
     auto *D = NonTypeTemplateParmDecl::Create(
         SemaRef.getASTContext(), NTTP->getDeclContext(),
         NTTP->getInnerLocStart(), NTTP->getLocation(),
@@ -402,6 +400,15 @@ public:
 
   bool VisitTypedefType(TypedefType *TT) {
     return inherited::TraverseType(TT->desugar());
+  }
+
+  bool TraversePackIndexingType(PackIndexingType *T, bool TraverseQualifier) {
+    {
+      Sema::ArgPackSubstIndexRAII _(SemaRef, std::nullopt);
+      if (!TraverseType(T->getPattern()))
+        return false;
+    }
+    return TraverseStmt(T->getIndexExpr());
   }
 
   bool TraverseDecl(Decl *D) {
@@ -566,7 +573,7 @@ class ConstraintSatisfactionChecker {
 
   // This is for TemplateInstantiator to not instantiate the same template
   // parameter mapping many times, in order to improve substitution performance.
-  llvm::DenseMap<llvm::FoldingSetNodeID, TemplateArgumentLoc>
+  llvm::DenseMap<llvm::FoldingSetNodeIDRef, TemplateArgumentLoc>
       CachedTemplateArgs;
 
 private:
@@ -597,9 +604,11 @@ private:
       auto &Cached = Iter->second.Satisfaction;
       Satisfaction.ContainsErrors = Cached.ContainsErrors;
       Satisfaction.IsSatisfied = Cached.IsSatisfied;
-      Satisfaction.Details.insert(Satisfaction.Details.begin() +
-                                      PreviousDetailsSize,
-                                  Cached.Details.begin(), Cached.Details.end());
+      SmallVector<UnsatisfiedConstraintRecord, 1> Details(
+          Satisfaction.Details.begin(),
+          Satisfaction.Details.begin() + PreviousDetailsSize);
+      Details.append(Cached.Details.begin(), Cached.Details.end());
+      std::swap(Details, Satisfaction.Details);
       return &Iter->second;
     }
 
@@ -613,8 +622,8 @@ private:
                                             PreviousDetailsSize,
                                         Satisfaction.Details.end());
       Cache.SubstExpr = E;
-      Checker.S.UnsubstitutedConstraintSatisfactionCache.insert(
-          {ID, std::move(Cache)});
+      Checker.S.UnsubstitutedConstraintSatisfactionCache.try_emplace(
+          ID.Intern(Checker.S.BumpAlloc), std::move(Cache));
       return E;
     }
   };
@@ -798,9 +807,11 @@ ConstraintSatisfactionChecker::SubstitutionInTemplateArguments(
 
   // We don't want the template argument substitution into parameter
   // mappings to preserve the outer depths.
+  // Note that sometimes the substitution succeeds even with a SFINAE failure.
   if (S.SubstTemplateArgumentsInParameterMapping(
           Constraint.getParameterMapping(), Constraint.getBeginLoc(), MLTAL,
-          SubstArgs)) {
+          SubstArgs) ||
+      Trap.hasErrorOccurred()) {
     Satisfaction.IsSatisfied = false;
     if (Trap.hasErrorOccurred())
       consumeSFINAEFailure(Info, Satisfaction);
@@ -911,8 +922,9 @@ ExprResult ConstraintSatisfactionChecker::EvaluateSlow(
   SmallVector<PartialDiagnosticAt, 2> EvaluationDiags;
   Expr::EvalResult EvalResult;
   EvalResult.Diag = &EvaluationDiags;
-  if (!SubstitutedAtomicExpr.get()->EvaluateAsConstantExpr(EvalResult,
-                                                           S.Context) ||
+  EvalProxy SProxy(S);
+  if (!SubstitutedAtomicExpr.get()->EvaluateAsMandatedConstantExpr(
+          EvalResult, S.Context, SProxy) ||
       !EvaluationDiags.empty()) {
     // C++2a [temp.constr.atomic]p1
     //   ...E shall be a constant expression of type bool.
@@ -1323,14 +1335,12 @@ bool Sema::CheckConstraintSatisfaction(
 
   llvm::FoldingSetNodeID ID;
   ConstraintSatisfaction::Profile(ID, Context, Owner, FlattenedArgs);
-  llvm::FoldingSetInsertToken Token;
-  if (auto *Cached = SatisfactionCache.lookup(ID, Token)) {
+  if (auto *Cached = SatisfactionCache.lookup(ID)) {
     OutSatisfaction = *Cached;
     return false;
   }
 
-  auto Satisfaction =
-      std::make_unique<ConstraintSatisfaction>(Owner, FlattenedArgs);
+  auto Satisfaction = std::make_unique<ConstraintSatisfaction>();
   if (::CheckConstraintSatisfaction(
           *this, Template, AssociatedConstraints, TemplateArgsLists,
           TemplateIDRange, *Satisfaction, ConvertedExpr, TopLevelConceptId)) {
@@ -1338,23 +1348,13 @@ bool Sema::CheckConstraintSatisfaction(
     return true;
   }
 
-  if (auto *Cached = SatisfactionCache.lookup(ID, Token)) {
-    // The evaluation of this constraint resulted in us trying to re-evaluate it
-    // recursively. This isn't really possible, except we try to form a
-    // RecoveryExpr as a part of the evaluation.  If this is the case, just
-    // return the 'cached' version (which will have the same result), and save
-    // ourselves the extra-insert. If it ever becomes possible to legitimately
-    // recursively check a constraint, we should skip checking the 'inner' one
-    // above, and replace the cached version with this one, as it would be more
-    // specific.
-    OutSatisfaction = *Cached;
-    return false;
-  }
-
   // Else we can simply add this satisfaction to the list.
   OutSatisfaction = *Satisfaction;
   // Note that entries of SatisfactionCache are deleted in Sema's destructor.
-  SatisfactionCache.insert(Satisfaction.release());
+  auto [Iter, Inserted] =
+      SatisfactionCache.try_emplace(ID.Intern(BumpAlloc), nullptr);
+  if (Inserted)
+    Iter->second = Satisfaction.release();
   return false;
 }
 
@@ -2058,7 +2058,7 @@ void Sema::DiagnoseUnsatisfiedConstraint(
   const ASTConstraintSatisfaction &Satisfaction =
       ConstraintExpr->getSatisfaction();
 
-  assert(!Satisfaction.IsSatisfied &&
+  assert(!Satisfaction.isSatisfied() &&
          "Attempted to diagnose a satisfied constraint");
 
   ::DiagnoseUnsatisfiedConstraint(*this, Satisfaction.records(),
@@ -2594,7 +2594,10 @@ bool Sema::IsAtLeastAsConstrained(const NamedDecl *D1,
     auto IsExpectedEntity = [](const FunctionDecl *FD) {
       FunctionDecl::TemplatedKind Kind = FD->getTemplatedKind();
       return Kind == FunctionDecl::TK_NonTemplate ||
-             Kind == FunctionDecl::TK_FunctionTemplate;
+             Kind == FunctionDecl::TK_FunctionTemplate ||
+             (Kind == FunctionDecl::TK_MemberSpecialization &&
+              FD->getInstantiatedFromMemberFunction()
+                      ->getOverloadedOperator() == OO_Spaceship);
     };
     const auto *FD2 = dyn_cast<FunctionDecl>(D2);
     assert(IsExpectedEntity(FD1) && FD2 && IsExpectedEntity(FD2) &&
@@ -2638,15 +2641,7 @@ bool Sema::IsAtLeastAsConstrained(const NamedDecl *D1,
   }
 
   SubsumptionChecker SC(*this);
-  // Associated declarations are used as a cache key in the event they were
-  // normalized earlier during concept checking. However we cannot reuse these
-  // cached results if any of the template depths have been adjusted.
-  const NamedDecl *DeclAC1 = D1, *DeclAC2 = D2;
-  if (Depth2 > Depth1)
-    DeclAC1 = nullptr;
-  else if (Depth1 > Depth2)
-    DeclAC2 = nullptr;
-  std::optional<bool> Subsumes = SC.Subsumes(DeclAC1, AC1, DeclAC2, AC2);
+  std::optional<bool> Subsumes = SC.Subsumes(D1, AC1, D2, AC2);
   if (!Subsumes) {
     // Normalization failed
     return true;
@@ -2819,13 +2814,6 @@ template <typename FormulaType>
 FormulaType SubsumptionChecker::Normalize(const NormalizedConstraint &NC) {
   FormulaType Res;
 
-  auto Add = [&, this](Clause C) {
-    // Sort each clause and remove duplicates for faster comparisons.
-    llvm::sort(C);
-    C.erase(llvm::unique(C), C.end());
-    AddUniqueClauseToFormula(Res, std::move(C));
-  };
-
   switch (NC.getKind()) {
   case NormalizedConstraint::ConstraintKind::Atomic:
     return {{find(&static_cast<const AtomicConstraint &>(NC))}};
@@ -2849,8 +2837,9 @@ FormulaType SubsumptionChecker::Normalize(const NormalizedConstraint &NC) {
       unsigned SizeLeft = Left.size();
       Res = std::move(Left);
       Res.reserve(SizeLeft + Right.size());
-      std::for_each(std::make_move_iterator(Right.begin()),
-                    std::make_move_iterator(Right.end()), Add);
+      llvm::move(Right, std::back_inserter(Res));
+      llvm::sort(Res);
+      Res.erase(llvm::unique(Res), Res.end());
       return Res;
     }
 
@@ -2859,23 +2848,18 @@ FormulaType SubsumptionChecker::Normalize(const NormalizedConstraint &NC) {
       for (const auto &RTransform : Right) {
         Clause Combined;
         Combined.reserve(LTransform.size() + RTransform.size());
-        llvm::copy(LTransform, std::back_inserter(Combined));
-        llvm::copy(RTransform, std::back_inserter(Combined));
-        Add(std::move(Combined));
+        std::set_union(LTransform.begin(), LTransform.end(), RTransform.begin(),
+                       RTransform.end(), std::back_inserter(Combined));
+        Res.push_back(std::move(Combined));
       }
     }
+    llvm::sort(Res);
+    Res.erase(llvm::unique(Res), Res.end());
+
     return Res;
   }
   }
   llvm_unreachable("Unknown ConstraintKind enum");
-}
-
-void SubsumptionChecker::AddUniqueClauseToFormula(Formula &F, Clause C) {
-  for (auto &Other : F) {
-    if (llvm::equal(C, Other))
-      return;
-  }
-  F.push_back(C);
 }
 
 std::optional<bool> SubsumptionChecker::Subsumes(

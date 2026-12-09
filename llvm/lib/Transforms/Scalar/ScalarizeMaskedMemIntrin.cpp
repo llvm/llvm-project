@@ -28,6 +28,7 @@
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/IntrinsicInst.h"
+#include "llvm/IR/MemCacheHint.h"
 #include "llvm/IR/Metadata.h"
 #include "llvm/IR/ProfDataUtils.h"
 #include "llvm/IR/Type.h"
@@ -112,25 +113,6 @@ static unsigned adjustForEndian(const DataLayout &DL, unsigned VectorWidth,
   return DL.isBigEndian() ? VectorWidth - 1 - Idx : Idx;
 }
 
-static void copyMemCacheHint(Instruction &Dest, const Instruction &Source,
-                             unsigned SourcePtrOperand,
-                             unsigned DestPtrOperand) {
-  MDNode *CacheHint = Source.getMetadata(LLVMContext::MD_mem_cache_hint);
-  // These intrinsics have a single memory operand.
-  if (!CacheHint || CacheHint->getNumOperands() != 2)
-    return;
-
-  auto *OperandNo = mdconst::extract<ConstantInt>(CacheHint->getOperand(0));
-  if (OperandNo->getZExtValue() != SourcePtrOperand)
-    return;
-
-  Metadata *DestOperandNo = ConstantAsMetadata::get(
-      ConstantInt::get(Type::getInt32Ty(Dest.getContext()), DestPtrOperand));
-  Dest.setMetadata(LLVMContext::MD_mem_cache_hint,
-                   MDNode::get(Dest.getContext(),
-                               {DestOperandNo, CacheHint->getOperand(1)}));
-}
-
 static void copyMetadataForMemoryAccess(
     Instruction &Dest, const Instruction &Source, const DataLayout &DL,
     unsigned SourcePtrOperand, unsigned DestPtrOperand, Type *AccessType,
@@ -155,7 +137,8 @@ static void copyMetadataForMemoryAccess(
     AANodes.TBAAStruct = nullptr;
     Dest.setAAMetadata(AANodes);
   }
-  copyMemCacheHint(Dest, Source, SourcePtrOperand, DestPtrOperand);
+  setMemCacheHint(Dest, DestPtrOperand,
+                  getMemCacheHint(Source, SourcePtrOperand));
 }
 
 static void copyMetadataForScalarizedLoad(LoadInst &Dest,
@@ -291,7 +274,7 @@ static void scalarizeMaskedLoad(const DataLayout &DL, bool HasBranchDivergence,
                                   std::nullopt);
 
     BasicBlock *PostLoad = ThenTerm->getSuccessor(0);
-    Builder.SetInsertPoint(PostLoad, PostLoad->begin());
+    Builder.SetInsertPoint(PostLoad->begin());
     PHINode *Phi = Builder.CreatePHI(VecType, /*NumReservedValues=*/2);
     Phi->addIncoming(Load, CondBlock);
     Phi->addIncoming(Src0, IfBlock);
@@ -363,7 +346,7 @@ static void scalarizeMaskedLoad(const DataLayout &DL, bool HasBranchDivergence,
     IfBlock = NewIfBlock;
 
     // Create the phi to join the new and previous value.
-    Builder.SetInsertPoint(NewIfBlock, NewIfBlock->begin());
+    Builder.SetInsertPoint(NewIfBlock->begin());
     PHINode *Phi = Builder.CreatePHI(VecType, 2, "res.phi.else");
     Phi->addIncoming(NewVResult, CondBlock);
     Phi->addIncoming(VResult, PrevIfBlock);
@@ -538,7 +521,7 @@ static void scalarizeMaskedStore(const DataLayout &DL, bool HasBranchDivergence,
     BasicBlock *NewIfBlock = ThenTerm->getSuccessor(0);
     NewIfBlock->setName("else");
 
-    Builder.SetInsertPoint(NewIfBlock, NewIfBlock->begin());
+    Builder.SetInsertPoint(NewIfBlock->begin());
   }
   CI->eraseFromParent();
 
@@ -674,7 +657,7 @@ static void scalarizeMaskedGather(const DataLayout &DL,
     IfBlock = NewIfBlock;
 
     // Create the phi to join the new and previous value.
-    Builder.SetInsertPoint(NewIfBlock, NewIfBlock->begin());
+    Builder.SetInsertPoint(NewIfBlock->begin());
     PHINode *Phi = Builder.CreatePHI(VecType, 2, "res.phi.else");
     Phi->addIncoming(NewVResult, CondBlock);
     Phi->addIncoming(VResult, PrevIfBlock);
@@ -807,7 +790,7 @@ static void scalarizeMaskedScatter(const DataLayout &DL,
     BasicBlock *NewIfBlock = ThenTerm->getSuccessor(0);
     NewIfBlock->setName("else");
 
-    Builder.SetInsertPoint(NewIfBlock, NewIfBlock->begin());
+    Builder.SetInsertPoint(NewIfBlock->begin());
   }
   CI->eraseFromParent();
 
@@ -937,7 +920,7 @@ static void scalarizeMaskedExpandLoad(const DataLayout &DL,
     IfBlock = NewIfBlock;
 
     // Create the phi to join the new and previous value.
-    Builder.SetInsertPoint(NewIfBlock, NewIfBlock->begin());
+    Builder.SetInsertPoint(NewIfBlock->begin());
     PHINode *ResultPhi = Builder.CreatePHI(VecType, 2, "res.phi.else");
     ResultPhi->addIncoming(NewVResult, CondBlock);
     ResultPhi->addIncoming(VResult, PrevIfBlock);
@@ -1064,7 +1047,7 @@ static void scalarizeMaskedCompressStore(const DataLayout &DL,
     BasicBlock *PrevIfBlock = IfBlock;
     IfBlock = NewIfBlock;
 
-    Builder.SetInsertPoint(NewIfBlock, NewIfBlock->begin());
+    Builder.SetInsertPoint(NewIfBlock->begin());
 
     // Add a PHI for the pointer if this isn't the last iteration.
     if ((Idx + 1) != VectorWidth) {
@@ -1171,7 +1154,7 @@ static void scalarizeMaskedVectorHistogram(const DataLayout &DL, CallInst *CI,
     // Create "else" block, fill it in the next iteration
     BasicBlock *NewIfBlock = ThenTerm->getSuccessor(0);
     NewIfBlock->setName("else");
-    Builder.SetInsertPoint(NewIfBlock, NewIfBlock->begin());
+    Builder.SetInsertPoint(NewIfBlock->begin());
   }
 
   CI->eraseFromParent();

@@ -20,6 +20,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "AArch64.h"
+#include "AArch64GlobalISelUtils.h"
 #include "AArch64TargetMachine.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/CodeGen/GlobalISel/CSEInfo.h"
@@ -40,6 +41,7 @@
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/TargetOpcodes.h"
+#include "llvm/IR/IntrinsicsAArch64.h"
 #include "llvm/Support/Debug.h"
 
 #define GET_GICOMBINER_DEPS
@@ -138,18 +140,19 @@ bool isZeroExtended(Register R, MachineRegisterInfo &MRI) {
 bool matchAArch64MulConstCombine(
     MachineInstr &MI, MachineRegisterInfo &MRI,
     std::function<void(MachineIRBuilder &B, Register DstReg)> &ApplyFn) {
-  assert(MI.getOpcode() == TargetOpcode::G_MUL);
+  unsigned Opc = MI.getOpcode();
+  assert(Opc == TargetOpcode::G_MUL || Opc == TargetOpcode::G_UMULL);
   Register LHS = MI.getOperand(1).getReg();
   Register RHS = MI.getOperand(2).getReg();
   Register Dst = MI.getOperand(0).getReg();
-  const LLT Ty = MRI.getType(LHS);
+  const LLT Ty = MRI.getType(Dst);
 
   // The below optimizations require a constant RHS.
   auto Const = getIConstantVRegValWithLookThrough(RHS, MRI);
   if (!Const)
     return false;
 
-  APInt ConstValue = Const->Value.sext(Ty.getSizeInBits());
+  APInt ConstValue = Const->Value.zext(Ty.getSizeInBits());
   // The following code is ported from AArch64ISelLowering.
   // Multiplication of a power of two plus/minus one can be done more
   // cheaply as shift+add/sub. For now, this is true unilaterally. If
@@ -173,7 +176,7 @@ bool matchAArch64MulConstCombine(
     // Conservatively do not lower to shift+add+shift if the mul might be
     // folded into madd or msub.
     if (MRI.hasOneNonDBGUse(Dst)) {
-      MachineInstr &UseMI = *MRI.use_instr_begin(Dst);
+      MachineInstr &UseMI = *MRI.use_instr_nodbg_begin(Dst);
       unsigned UseOpc = UseMI.getOpcode();
       if (UseOpc == TargetOpcode::G_ADD || UseOpc == TargetOpcode::G_PTR_ADD ||
           UseOpc == TargetOpcode::G_SUB)
@@ -225,11 +228,15 @@ bool matchAArch64MulConstCombine(
     return false;
 
   ApplyFn = [=](MachineIRBuilder &B, Register DstReg) {
-    auto Shift = B.buildConstant(LLT::integer(64), ShiftAmt);
-    auto ShiftedVal = B.buildShl(Ty, LHS, Shift);
+    Register LHSReg = LHS;
+    if (Opc == TargetOpcode::G_UMULL)
+      LHSReg = B.buildZExt(Ty, LHSReg).getReg(0);
 
-    Register AddSubLHS = ShiftValUseIsLHS ? ShiftedVal.getReg(0) : LHS;
-    Register AddSubRHS = ShiftValUseIsLHS ? LHS : ShiftedVal.getReg(0);
+    auto Shift = B.buildConstant(LLT::integer(64), ShiftAmt);
+    auto ShiftedVal = B.buildShl(Ty, LHSReg, Shift);
+
+    Register AddSubLHS = ShiftValUseIsLHS ? ShiftedVal.getReg(0) : LHSReg;
+    Register AddSubRHS = ShiftValUseIsLHS ? LHSReg : ShiftedVal.getReg(0);
     auto Res = B.buildInstr(AddSubOpc, {Ty}, {AddSubLHS, AddSubRHS});
     assert(!(NegateResult && TrailingZeroes) &&
            "NegateResult and TrailingZeroes cannot both be true for now.");
@@ -255,54 +262,6 @@ void applyAArch64MulConstCombine(
   B.setInstrAndDebugLoc(MI);
   ApplyFn(B, MI.getOperand(0).getReg());
   MI.eraseFromParent();
-}
-
-/// Try to fold a G_MERGE_VALUES of 2 s32 sources, where the second source
-/// is a zero, into a G_ZEXT of the first.
-bool matchFoldMergeToZext(MachineInstr &MI, MachineRegisterInfo &MRI) {
-  auto &Merge = cast<GMerge>(MI);
-  LLT SrcTy = MRI.getType(Merge.getSourceReg(0));
-  if (SrcTy != LLT::scalar(32) || Merge.getNumSources() != 2)
-    return false;
-  return mi_match(Merge.getSourceReg(1), MRI, m_SpecificICst(0));
-}
-
-void applyFoldMergeToZext(MachineInstr &MI, MachineRegisterInfo &MRI,
-                          MachineIRBuilder &B, GISelChangeObserver &Observer) {
-  // Mutate %d(s64) = G_MERGE_VALUES %a(s32), 0(s32)
-  //  ->
-  // %d(s64) = G_ZEXT %a(s32)
-  Observer.changingInstr(MI);
-  MI.setDesc(B.getTII().get(TargetOpcode::G_ZEXT));
-  MI.removeOperand(2);
-  Observer.changedInstr(MI);
-}
-
-/// \returns True if a G_ANYEXT instruction \p MI should be mutated to a G_ZEXT
-/// instruction.
-bool matchMutateAnyExtToZExt(MachineInstr &MI, MachineRegisterInfo &MRI) {
-  // If this is coming from a scalar compare then we can use a G_ZEXT instead of
-  // a G_ANYEXT:
-  //
-  // %cmp:_(s32) = G_[I|F]CMP ... <-- produces 0/1.
-  // %ext:_(s64) = G_ANYEXT %cmp(s32)
-  //
-  // By doing this, we can leverage more KnownBits combines.
-  assert(MI.getOpcode() == TargetOpcode::G_ANYEXT);
-  Register Dst = MI.getOperand(0).getReg();
-  Register Src = MI.getOperand(1).getReg();
-  return MRI.getType(Dst).isScalar() &&
-         mi_match(Src, MRI,
-                  m_any_of(m_GICmp(m_Pred(), m_Reg(), m_Reg()),
-                           m_GFCmp(m_Pred(), m_Reg(), m_Reg())));
-}
-
-void applyMutateAnyExtToZExt(MachineInstr &MI, MachineRegisterInfo &MRI,
-                             MachineIRBuilder &B,
-                             GISelChangeObserver &Observer) {
-  Observer.changingInstr(MI);
-  MI.setDesc(B.getTII().get(TargetOpcode::G_ZEXT));
-  Observer.changedInstr(MI);
 }
 
 /// Match a 128b store of zero and split it into two 64 bit stores, for
@@ -391,7 +350,7 @@ void applyOrToBSP(MachineInstr &MI, MachineRegisterInfo &MRI,
 bool matchTruncOrToADDHN(MachineInstr &MI, MachineRegisterInfo &MRI,
                          GISelValueTracking *VT, Register Dst, Register Or,
                          Register Src0, Register Src1) {
-  if (!MRI.hasOneUse(Or))
+  if (!MRI.hasOneNonDBGUse(Or))
     return false;
 
   LLT DstTy = MRI.getType(Dst);
@@ -421,177 +380,9 @@ bool matchTruncOrToADDHN(MachineInstr &MI, MachineRegisterInfo &MRI,
   return true;
 }
 
-// Combines Mul(And(Srl(X, 15), 0x10001), 0xffff) into CMLTz
-bool matchCombineMulCMLT(MachineInstr &MI, MachineRegisterInfo &MRI,
-                         Register &SrcReg) {
-  LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
-
-  if (DstTy != LLT::fixed_vector(2, 64) && DstTy != LLT::fixed_vector(2, 32) &&
-      DstTy != LLT::fixed_vector(4, 32) && DstTy != LLT::fixed_vector(4, 16) &&
-      DstTy != LLT::fixed_vector(8, 16))
-    return false;
-
-  auto AndMI = getDefIgnoringCopies(MI.getOperand(1).getReg(), MRI);
-  if (AndMI->getOpcode() != TargetOpcode::G_AND)
-    return false;
-  auto LShrMI = getDefIgnoringCopies(AndMI->getOperand(1).getReg(), MRI);
-  if (LShrMI->getOpcode() != TargetOpcode::G_LSHR)
-    return false;
-
-  // Check the constant splat values
-  auto V1 = isConstantOrConstantSplatVector(MI.getOperand(2).getReg(), MRI);
-  auto V2 = isConstantOrConstantSplatVector(AndMI->getOperand(2).getReg(), MRI);
-  auto V3 =
-      isConstantOrConstantSplatVector(LShrMI->getOperand(2).getReg(), MRI);
-  if (!V1.has_value() || !V2.has_value() || !V3.has_value())
-    return false;
-  unsigned HalfSize = DstTy.getScalarSizeInBits() / 2;
-  if (!V1.value().isMask(HalfSize) || V2.value() != (1ULL | 1ULL << HalfSize) ||
-      V3 != (HalfSize - 1))
-    return false;
-
-  SrcReg = LShrMI->getOperand(1).getReg();
-
-  return true;
-}
-
-void applyCombineMulCMLT(MachineInstr &MI, MachineRegisterInfo &MRI,
-                         MachineIRBuilder &B, Register &SrcReg) {
-  Register DstReg = MI.getOperand(0).getReg();
-  LLT DstTy = MRI.getType(DstReg);
-  LLT HalfTy = DstTy.changeElementCount(DstTy.getElementCount() * 2)
-                   .changeElementSize(DstTy.getScalarSizeInBits() / 2);
-
-  Register ZeroVec = B.buildConstant(HalfTy, 0).getReg(0);
-  Register CastReg =
-      B.buildInstr(TargetOpcode::G_BITCAST, {HalfTy}, {SrcReg}).getReg(0);
-  Register CMLTReg =
-      B.buildICmp(CmpInst::Predicate::ICMP_SLT, HalfTy, CastReg, ZeroVec)
-          .getReg(0);
-
-  B.buildInstr(TargetOpcode::G_BITCAST, {DstReg}, {CMLTReg}).getReg(0);
-  MI.eraseFromParent();
-}
-
-// Match mul({z/s}ext , {z/s}ext) => {u/s}mull
-bool matchExtMulToMULL(MachineInstr &MI, MachineRegisterInfo &MRI,
-                       GISelValueTracking *KB,
-                       std::tuple<bool, Register, Register> &MatchInfo) {
-  // Get the instructions that defined the source operand
-  LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
-  MachineInstr *I1 = getDefIgnoringCopies(MI.getOperand(1).getReg(), MRI);
-  MachineInstr *I2 = getDefIgnoringCopies(MI.getOperand(2).getReg(), MRI);
-  unsigned I1Opc = I1->getOpcode();
-  unsigned I2Opc = I2->getOpcode();
-  unsigned EltSize = DstTy.getScalarSizeInBits();
-
-  if (!DstTy.isVector() || I1->getNumOperands() < 2 || I2->getNumOperands() < 2)
-    return false;
-
-  auto IsAtLeastDoubleExtend = [&](Register R) {
-    LLT Ty = MRI.getType(R);
-    return EltSize >= Ty.getScalarSizeInBits() * 2;
-  };
-
-  // If the source operands were EXTENDED before, then {U/S}MULL can be used
-  bool IsZExt1 =
-      I1Opc == TargetOpcode::G_ZEXT || I1Opc == TargetOpcode::G_ANYEXT;
-  bool IsZExt2 =
-      I2Opc == TargetOpcode::G_ZEXT || I2Opc == TargetOpcode::G_ANYEXT;
-  if (IsZExt1 && IsZExt2 && IsAtLeastDoubleExtend(I1->getOperand(1).getReg()) &&
-      IsAtLeastDoubleExtend(I2->getOperand(1).getReg())) {
-    get<0>(MatchInfo) = true;
-    get<1>(MatchInfo) = I1->getOperand(1).getReg();
-    get<2>(MatchInfo) = I2->getOperand(1).getReg();
-    return true;
-  }
-
-  bool IsSExt1 =
-      I1Opc == TargetOpcode::G_SEXT || I1Opc == TargetOpcode::G_ANYEXT;
-  bool IsSExt2 =
-      I2Opc == TargetOpcode::G_SEXT || I2Opc == TargetOpcode::G_ANYEXT;
-  if (IsSExt1 && IsSExt2 && IsAtLeastDoubleExtend(I1->getOperand(1).getReg()) &&
-      IsAtLeastDoubleExtend(I2->getOperand(1).getReg())) {
-    get<0>(MatchInfo) = false;
-    get<1>(MatchInfo) = I1->getOperand(1).getReg();
-    get<2>(MatchInfo) = I2->getOperand(1).getReg();
-    return true;
-  }
-
-  // Select UMULL if we can replace the other operand with an extend.
-  APInt Mask = APInt::getHighBitsSet(EltSize, EltSize / 2);
-  if (KB && (IsZExt1 || IsZExt2) &&
-      IsAtLeastDoubleExtend(IsZExt1 ? I1->getOperand(1).getReg()
-                                    : I2->getOperand(1).getReg())) {
-    Register ZExtOp =
-        IsZExt1 ? MI.getOperand(2).getReg() : MI.getOperand(1).getReg();
-    if (KB->maskedValueIsZero(ZExtOp, Mask)) {
-      get<0>(MatchInfo) = true;
-      get<1>(MatchInfo) = IsZExt1 ? I1->getOperand(1).getReg() : ZExtOp;
-      get<2>(MatchInfo) = IsZExt1 ? ZExtOp : I2->getOperand(1).getReg();
-      return true;
-    }
-  } else if (KB && DstTy == LLT::fixed_vector(2, 64) &&
-             KB->maskedValueIsZero(MI.getOperand(1).getReg(), Mask) &&
-             KB->maskedValueIsZero(MI.getOperand(2).getReg(), Mask)) {
-    get<0>(MatchInfo) = true;
-    get<1>(MatchInfo) = MI.getOperand(1).getReg();
-    get<2>(MatchInfo) = MI.getOperand(2).getReg();
-    return true;
-  }
-
-  if (KB && (IsSExt1 || IsSExt2) &&
-      IsAtLeastDoubleExtend(IsSExt1 ? I1->getOperand(1).getReg()
-                                    : I2->getOperand(1).getReg())) {
-    Register SExtOp =
-        IsSExt1 ? MI.getOperand(2).getReg() : MI.getOperand(1).getReg();
-    if (KB->computeNumSignBits(SExtOp) > EltSize / 2) {
-      get<0>(MatchInfo) = false;
-      get<1>(MatchInfo) = IsSExt1 ? I1->getOperand(1).getReg() : SExtOp;
-      get<2>(MatchInfo) = IsSExt1 ? SExtOp : I2->getOperand(1).getReg();
-      return true;
-    }
-  } else if (KB && DstTy == LLT::fixed_vector(2, 64) &&
-             KB->computeNumSignBits(MI.getOperand(1).getReg()) > EltSize / 2 &&
-             KB->computeNumSignBits(MI.getOperand(2).getReg()) > EltSize / 2) {
-    get<0>(MatchInfo) = false;
-    get<1>(MatchInfo) = MI.getOperand(1).getReg();
-    get<2>(MatchInfo) = MI.getOperand(2).getReg();
-    return true;
-  }
-
-  return false;
-}
-
-void applyExtMulToMULL(MachineInstr &MI, MachineRegisterInfo &MRI,
-                       MachineIRBuilder &B, GISelChangeObserver &Observer,
-                       std::tuple<bool, Register, Register> &MatchInfo) {
-  assert(MI.getOpcode() == TargetOpcode::G_MUL &&
-         "Expected a G_MUL instruction");
-
-  // Get the instructions that defined the source operand
-  LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
-  bool IsZExt = get<0>(MatchInfo);
-  Register Src1Reg = get<1>(MatchInfo);
-  Register Src2Reg = get<2>(MatchInfo);
-  LLT Src1Ty = MRI.getType(Src1Reg);
-  LLT Src2Ty = MRI.getType(Src2Reg);
-  LLT HalfDstTy = DstTy.changeElementSize(DstTy.getScalarSizeInBits() / 2);
-  unsigned ExtOpc = IsZExt ? TargetOpcode::G_ZEXT : TargetOpcode::G_SEXT;
-
-  if (Src1Ty.getScalarSizeInBits() * 2 != DstTy.getScalarSizeInBits())
-    Src1Reg = B.buildExtOrTrunc(ExtOpc, {HalfDstTy}, {Src1Reg}).getReg(0);
-  if (Src2Ty.getScalarSizeInBits() * 2 != DstTy.getScalarSizeInBits())
-    Src2Reg = B.buildExtOrTrunc(ExtOpc, {HalfDstTy}, {Src2Reg}).getReg(0);
-
-  B.buildInstr(IsZExt ? AArch64::G_UMULL : AArch64::G_SMULL,
-               {MI.getOperand(0).getReg()}, {Src1Reg, Src2Reg});
-  MI.eraseFromParent();
-}
-
 static bool matchSubAddMulReassoc(Register Mul1, Register Mul2, Register Sub,
                                   Register Src, MachineRegisterInfo &MRI) {
-  if (!MRI.hasOneUse(Sub))
+  if (!MRI.hasOneNonDBGUse(Sub))
     return false;
   if (getIConstantVRegValWithLookThrough(Src, MRI))
     return false;
@@ -608,19 +399,73 @@ static bool matchSubAddMulReassoc(Register Mul1, Register Mul2, Register Sub,
   return true;
 }
 
-static void applySubAddMulReassoc(MachineInstr &MI, MachineInstr &Sub,
-                                  MachineRegisterInfo &MRI, MachineIRBuilder &B,
-                                  GISelChangeObserver &Observer) {
-  Register Src = MI.getOperand(1).getReg();
-  Register Tmp = MI.getOperand(2).getReg();
-  Register Mul1 = Sub.getOperand(1).getReg();
-  Register Mul2 = Sub.getOperand(2).getReg();
-  Observer.changingInstr(MI);
-  B.buildInstr(AArch64::G_SUB, {Tmp}, {Src, Mul1});
-  MI.getOperand(1).setReg(Tmp);
-  MI.getOperand(2).setReg(Mul2);
-  Sub.eraseFromParent();
-  Observer.changedInstr(MI);
+/// Match a vector G_ASHR/G_LSHR whose amount is not a valid immediate. These
+/// are lowered to SSHL/USHL of the negated amount by vashr_to_sshl and
+/// vlshr_to_ushl, so the negation can be folded into a constant amount.
+/// Splat-immediate shifts are left for vashr_vlshr_imm.
+bool matchVAshrLshrToSShl(MachineInstr &MI, MachineRegisterInfo &MRI) {
+  assert(MI.getOpcode() == TargetOpcode::G_ASHR ||
+         MI.getOpcode() == TargetOpcode::G_LSHR);
+  LLT Ty = MRI.getType(MI.getOperand(0).getReg());
+  if (!Ty.isVector())
+    return false;
+  // Leave shifts by zero to the identity combines, which remove them.
+  if (isBuildVectorAllZeros(*MRI.getVRegDef(MI.getOperand(2).getReg()), MRI,
+                            /*AllowUndef=*/true))
+    return false;
+  // Leave shifts by a valid immediate to vashr_vlshr_imm.
+  int64_t Cnt;
+  return !AArch64GISelUtils::isVShiftRImm(MI.getOperand(2).getReg(), MRI, Ty,
+                                          Cnt);
+}
+
+/// Match a vector G_AND whose constant mask keeps every lane except one, which
+/// it clears. That is an insert of zero into that lane.
+bool matchAndClearOneLane(MachineInstr &MI, MachineRegisterInfo &MRI,
+                          std::pair<Register, unsigned> &MatchInfo) {
+  assert(MI.getOpcode() == TargetOpcode::G_AND);
+  Register Dst = MI.getOperand(0).getReg();
+  LLT Ty = MRI.getType(Dst);
+  if (!Ty.isFixedVector())
+    return false;
+  // An AND feeding an OR is better matched as a bitwise select.
+  for (MachineInstr &UseMI : MRI.use_nodbg_instructions(Dst))
+    if (UseMI.getOpcode() == TargetOpcode::G_OR)
+      return false;
+
+  unsigned EltBits = Ty.getScalarSizeInBits();
+  // Constants are canonicalized to the RHS.
+  auto *Mask = getOpcodeDef<GBuildVector>(MI.getOperand(2).getReg(), MRI);
+  if (!Mask || Mask->getNumSources() != Ty.getNumElements())
+    return false;
+  std::optional<unsigned> ZeroLane;
+  for (unsigned I = 0, E = Mask->getNumSources(); I != E; ++I) {
+    auto C = getIConstantVRegValWithLookThrough(Mask->getSourceReg(I), MRI);
+    if (!C)
+      return false;
+    // Only the low EltBits of each element matter.
+    APInt V = C->Value.trunc(EltBits);
+    if (V.isAllOnes())
+      continue;
+    if (!V.isZero() || ZeroLane)
+      return false;
+    ZeroLane = I;
+  }
+  if (!ZeroLane)
+    return false;
+  MatchInfo = {MI.getOperand(1).getReg(), *ZeroLane};
+  return true;
+}
+
+void applyAndClearOneLane(MachineInstr &MI, MachineRegisterInfo &MRI,
+                          MachineIRBuilder &B,
+                          std::pair<Register, unsigned> &MatchInfo) {
+  Register Dst = MI.getOperand(0).getReg();
+  LLT EltTy = MRI.getType(Dst).getElementType();
+  auto Zero = B.buildConstant(EltTy, 0);
+  auto Lane = B.buildConstant(LLT::integer(64), MatchInfo.second);
+  B.buildInsertVectorElement(Dst, MatchInfo.first, Zero, Lane);
+  MI.eraseFromParent();
 }
 
 class AArch64PostLegalizerCombinerImpl : public Combiner {
@@ -717,12 +562,6 @@ static bool tryOptimizeConsecStores(SmallVectorImpl<StoreInfo> &Stores,
   return true;
 }
 
-static cl::opt<bool>
-    EnableConsecutiveMemOpOpt("aarch64-postlegalizer-consecutive-memops",
-                              cl::init(true), cl::Hidden,
-                              cl::desc("Enable consecutive memop optimization "
-                                       "in AArch64PostLegalizerCombiner"));
-
 static bool optimizeConsecutiveMemOpAddressing(MachineFunction &MF,
                                                CSEMIRBuilder &MIB) {
   // This combine needs to run after all reassociations/folds on pointer
@@ -749,7 +588,9 @@ static bool optimizeConsecutiveMemOpAddressing(MachineFunction &MF,
   bool Changed = false;
   auto &MRI = MF.getRegInfo();
 
-  if (!EnableConsecutiveMemOpOpt)
+  if (!MF.getSubtarget<AArch64Subtarget>()
+           .getCLOpts()
+           .postlegalizer_consecutive_memops)
     return Changed;
 
   SmallVector<StoreInfo, 8> Stores;
@@ -826,9 +667,8 @@ static bool optimizeConsecutiveMemOpAddressing(MachineFunction &MF,
           continue;
 
         Register PtrReg = St->getPointerReg();
-        if (mi_match(
-                PtrReg, MRI,
-                m_OneNonDBGUse(m_GPtrAdd(m_Reg(PtrBaseReg), m_ICst(Offset))))) {
+        if (mi_match(PtrReg, MRI,
+                     m_OneUse(m_GPtrAdd(m_Reg(PtrBaseReg), m_ICst(Offset))))) {
           GPtrAdd *PtrAdd = cast<GPtrAdd>(MRI.getVRegDef(PtrReg));
           StoreInfo New = {St, PtrAdd, Offset.getSExtValue(), StoredValTy};
 

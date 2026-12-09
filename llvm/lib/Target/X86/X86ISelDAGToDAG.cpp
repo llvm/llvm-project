@@ -41,16 +41,6 @@ using namespace llvm;
 
 STATISTIC(NumLoadMoved, "Number of loads moved below TokenFactor");
 
-static cl::opt<bool> AndImmShrink("x86-and-imm-shrink", cl::init(true),
-    cl::desc("Enable setting constant bits to reduce size of mask immediates"),
-    cl::Hidden);
-
-static cl::opt<bool> EnablePromoteAnyextLoad(
-    "x86-promote-anyext-load", cl::init(true),
-    cl::desc("Enable promoting aligned anyext load to wider load"), cl::Hidden);
-
-extern cl::opt<bool> IndirectBranchTracking;
-
 //===----------------------------------------------------------------------===//
 //                      Pattern Matcher Implementation
 //===----------------------------------------------------------------------===//
@@ -190,7 +180,18 @@ namespace {
 
       // OptFor[Min]Size are used in pattern predicates that isel is matching.
       OptForMinSize = MF.getFunction().hasMinSize();
-      return SelectionDAGISel::runOnMachineFunction(MF);
+      bool Changed = SelectionDAGISel::runOnMachineFunction(MF);
+
+      // The models arrive in any order, so check for a mix after selection.
+      const X86MachineFunctionInfo *MFI = MF.getInfo<X86MachineFunctionInfo>();
+      bool HasAMX = MFI->getAMXProgModel() != AMXProgModelEnum::None;
+      bool HasACE = MFI->getACEProgModel() != ACEProgModelEnum::ACE_None;
+      if ((MFI->getAMXProgModel() == AMXProgModelEnum::ManagedRA && HasACE) ||
+          (MFI->getACEProgModel() == ACEProgModelEnum::ACE_ManagedRA && HasAMX))
+        MF.getFunction().getContext().emitError(
+            MF.getName() + ": Failed to config tile register, AMX and ACE "
+                           "tiles need different configurations");
+      return Changed;
     }
 
     void emitFunctionEntryCode() override;
@@ -223,7 +224,7 @@ namespace {
     bool matchAddressBase(SDValue N, X86ISelAddressMode &AM);
     bool selectAddr(SDNode *Parent, SDValue N, SDValue &Base, SDValue &Scale,
                     SDValue &Index, SDValue &Disp, SDValue &Segment,
-                    bool HasNDDM = true);
+                    bool AllowNonRIP = true);
     bool selectNDDAddr(SDNode *Parent, SDValue N, SDValue &Base, SDValue &Scale,
                        SDValue &Index, SDValue &Disp, SDValue &Segment);
     bool selectVectorAddr(MemSDNode *Parent, SDValue BasePtr, SDValue IndexOp,
@@ -832,7 +833,7 @@ X86DAGToDAGISel::IsProfitableToFold(SDValue N, SDNode *U, SDNode *Root) const {
   if (Root->getOpcode() == ISD::INSERT_SUBVECTOR &&
       isNullConstant(Root->getOperand(2)) &&
       (Root->getOperand(0).isUndef() ||
-       ISD::isBuildVectorAllZeros(Root->getOperand(0).getNode())))
+       ISD::isBuildVectorAllZeros(Root->getOperand(0))))
     return false;
 
   return true;
@@ -985,6 +986,18 @@ static bool needBWI(MVT VT) {
   return (VT == MVT::v32i16 || VT == MVT::v32f16 || VT == MVT::v64i8);
 }
 
+// Return the single-use wider compare that V is the low subvector of, if any.
+static SDValue getLowSubvectorMaskCompare(SDValue V,
+                                          const X86Subtarget *Subtarget) {
+  if (V.getOpcode() != ISD::EXTRACT_SUBVECTOR || !V.hasOneUse() ||
+      !isNullConstant(V.getOperand(1)))
+    return SDValue();
+  SDValue Src = V.getOperand(0);
+  if (!Src.hasOneUse() || !isLegalMaskCompare(Src.getNode(), Subtarget))
+    return SDValue();
+  return Src;
+}
+
 void X86DAGToDAGISel::PreprocessISelDAG() {
   bool MadeChange = false;
   for (SelectionDAG::allnodes_iterator I = CurDAG->allnodes_begin(),
@@ -1018,7 +1031,8 @@ void X86DAGToDAGISel::PreprocessISelDAG() {
         Metadata *CFProtectionBranch =
             MF->getFunction().getParent()->getModuleFlag(
                 "cf-protection-branch");
-        if (CFProtectionBranch || IndirectBranchTracking) {
+        if (CFProtectionBranch ||
+            Subtarget->getCLOpts().indirect_branch_tracking) {
           SDLoc dl(N);
           uint64_t ComplementImm =
               (~Imm) & maskTrailingOnes<uint64_t>(VT.getSizeInBits());
@@ -1073,7 +1087,7 @@ void X86DAGToDAGISel::PreprocessISelDAG() {
         N->getSimpleValueType(0).isVector() && !mayPreventLoadFold()) {
       APInt SplatVal;
       if (!ISD::isBuildVectorOfConstantSDNodes(
-              peekThroughBitcasts(N->getOperand(0)).getNode()) &&
+              peekThroughBitcasts(N->getOperand(0))) &&
           X86::isConstantSplat(N->getOperand(1), SplatVal) &&
           SplatVal.isOne()) {
         SDLoc DL(N);
@@ -1392,6 +1406,46 @@ void X86DAGToDAGISel::PreprocessISelDAG() {
       }
       Res = CurDAG->getNode(ISD::EXTRACT_VECTOR_ELT, dl, VT, Res,
                             CurDAG->getIntPtrConstant(0, dl));
+      --I;
+      CurDAG->ReplaceAllUsesOfValueWith(SDValue(N, 0), Res);
+      ++I;
+      MadeChange = true;
+      continue;
+    }
+    case ISD::AND: {
+      // Masked compares only match an AND of the compare's type; widen the AND.
+      MVT VT = N->getSimpleValueType(0);
+      if (!VT.isVectorOf(MVT::i1))
+        break;
+      assert(Subtarget->hasAVX512() && "Mask vectors need AVX512");
+
+      // Isel already folds this AND, or relies on its upper bits being zero.
+      if (isMaskZeroExtended(N))
+        break;
+
+      SDValue N0 = N->getOperand(0);
+      SDValue N1 = N->getOperand(1);
+      SDValue Cmp = getLowSubvectorMaskCompare(N1, Subtarget);
+      if (!Cmp)
+        Cmp = getLowSubvectorMaskCompare(N0, Subtarget);
+      if (!Cmp)
+        break;
+
+      SDLoc dl(N);
+      MVT WideVT = Cmp.getSimpleValueType();
+      SDValue ZeroIdx = CurDAG->getIntPtrConstant(0, dl);
+      auto Widen = [&](SDValue V) {
+        if (V.getOpcode() == ISD::EXTRACT_SUBVECTOR &&
+            isNullConstant(V.getOperand(1)) &&
+            V.getOperand(0).getValueType() == WideVT)
+          return V.getOperand(0);
+        return CurDAG->getNode(ISD::INSERT_SUBVECTOR, dl, WideVT,
+                               CurDAG->getUNDEF(WideVT), V, ZeroIdx);
+      };
+      SDValue Wide0 = Widen(N0);
+      SDValue Wide1 = Widen(N1);
+      SDValue Res = CurDAG->getNode(ISD::AND, dl, WideVT, Wide0, Wide1);
+      Res = CurDAG->getNode(ISD::EXTRACT_SUBVECTOR, dl, VT, Res, ZeroIdx);
       --I;
       CurDAG->ReplaceAllUsesOfValueWith(SDValue(N, 0), Res);
       ++I;
@@ -3201,7 +3255,7 @@ bool X86DAGToDAGISel::selectVectorAddr(MemSDNode *Parent, SDValue BasePtr,
 /// checking memory operands for inline asm nodes.
 bool X86DAGToDAGISel::selectAddr(SDNode *Parent, SDValue N, SDValue &Base,
                                  SDValue &Scale, SDValue &Index, SDValue &Disp,
-                                 SDValue &Segment, bool HasNDDM) {
+                                 SDValue &Segment, bool AllowNonRIP) {
   X86ISelAddressMode AM;
 
   if (Parent &&
@@ -3231,7 +3285,7 @@ bool X86DAGToDAGISel::selectAddr(SDNode *Parent, SDValue N, SDValue &Base,
   if (matchAddress(N, AM))
     return false;
 
-  if (!HasNDDM && !AM.isRIPRelative())
+  if (!AllowNonRIP && !AM.isRIPRelative())
     return false;
 
   getAddressOperands(AM, DL, VT, Base, Scale, Index, Disp, Segment);
@@ -3241,8 +3295,14 @@ bool X86DAGToDAGISel::selectAddr(SDNode *Parent, SDValue N, SDValue &Base,
 bool X86DAGToDAGISel::selectNDDAddr(SDNode *Parent, SDValue N, SDValue &Base,
                                     SDValue &Scale, SDValue &Index,
                                     SDValue &Disp, SDValue &Segment) {
-  return selectAddr(Parent, N, Base, Scale, Index, Disp, Segment,
-                    Subtarget->hasNDDM());
+  // Without NDDM, fold only RIP-relative loads, except into CMOVs when
+  // X86CmovConversion converts memory operand CMOVs to branches.
+  bool AllowNonRIP = Subtarget->hasNDDM();
+  if (!AllowNonRIP && Parent && X86::foldNDDCmovLoads(*Subtarget, TM))
+    AllowNonRIP = llvm::any_of(Parent->users(), [](const SDNode *U) {
+      return U->getOpcode() == X86ISD::CMOV;
+    });
+  return selectAddr(Parent, N, Base, Scale, Index, Disp, Segment, AllowNonRIP);
 }
 
 bool X86DAGToDAGISel::selectMOV64Imm32(SDValue N, SDValue &Imm) {
@@ -5060,7 +5120,7 @@ bool X86DAGToDAGISel::tryVPTERNLOG(SDNode *N) {
   // Identify and (optionally) peel an outer NOT that wraps a pure logic tree
   auto tryPeelOuterNotWrappingLogic = [&](SDNode *Op) {
     if (Op->getOpcode() == ISD::XOR && Op->hasOneUse() &&
-        ISD::isBuildVectorAllOnes(Op->getOperand(1).getNode())) {
+        ISD::isBuildVectorAllOnes(Op->getOperand(1))) {
       SDValue InnerOp = getFoldableLogicOp(Op->getOperand(0));
 
       if (!InnerOp)
@@ -5114,7 +5174,7 @@ bool X86DAGToDAGISel::tryVPTERNLOG(SDNode *N) {
   // TODO: There may be a bitcast before the xor that we should peek through.
   auto PeekThroughNot = [](SDValue &Op, SDNode *&Parent, uint8_t &Magic) {
     if (Op.getOpcode() == ISD::XOR && Op.hasOneUse() &&
-        ISD::isBuildVectorAllOnes(Op.getOperand(1).getNode())) {
+        ISD::isBuildVectorAllOnes(Op.getOperand(1))) {
       Magic = ~Magic;
       Parent = Op.getNode();
       Op = Op.getOperand(0);
@@ -5302,7 +5362,7 @@ bool X86DAGToDAGISel::tryVPTESTM(SDNode *Root, SDValue Setcc,
          "Unexpected VT!");
 
   // Look for equal and not equal compares.
-  ISD::CondCode CC = cast<CondCodeSDNode>(Setcc.getOperand(2))->get();
+  ISD::CondCode CC = Setcc.getOperandCondCode(2);
   if (CC != ISD::SETEQ && CC != ISD::SETNE)
     return false;
 
@@ -5310,11 +5370,11 @@ bool X86DAGToDAGISel::tryVPTESTM(SDNode *Root, SDValue Setcc,
   SDValue SetccOp1 = Setcc.getOperand(1);
 
   // Canonicalize the all zero vector to the RHS.
-  if (ISD::isBuildVectorAllZeros(SetccOp0.getNode()))
+  if (ISD::isBuildVectorAllZeros(SetccOp0))
     std::swap(SetccOp0, SetccOp1);
 
   // See if we're comparing against zero.
-  if (!ISD::isBuildVectorAllZeros(SetccOp1.getNode()))
+  if (!ISD::isBuildVectorAllZeros(SetccOp1))
     return false;
 
   SDValue N0 = SetccOp0;
@@ -5511,6 +5571,60 @@ bool X86DAGToDAGISel::tryMatchBitSelect(SDNode *N) {
                         Ternlog.getNode(), A, B, C, 0xCA);
 }
 
+// Record which programming model the function drives its ACE tiles with, for
+// the tile configuration passes. The AMX intrinsics do the same below.
+static void recordACEProgModel(SelectionDAG *DAG, unsigned IntNo) {
+  ACEProgModelEnum Model;
+  switch (IntNo) {
+  default:
+    return;
+  case Intrinsic::x86_acev1_tilezero:
+  case Intrinsic::x86_acev1_tilemovrowextract:
+  case Intrinsic::x86_acev1_tcvtrowd2ps:
+  case Intrinsic::x86_acev1_tcvtrowps2bf16h:
+  case Intrinsic::x86_acev1_tcvtrowps2bf16l:
+  case Intrinsic::x86_acev1_tcvtrowps2phh:
+  case Intrinsic::x86_acev1_tcvtrowps2phl:
+  // The row and column inserts are custom lowered, so they never get here and
+  // record their model in LowerINTRINSIC_W_CHAIN instead.
+  case Intrinsic::x86_acev1_top2bf16ps:
+  case Intrinsic::x86_acev1_top4buud:
+  case Intrinsic::x86_acev1_top4busd:
+  case Intrinsic::x86_acev1_top4bssd:
+  case Intrinsic::x86_acev1_top4bsud:
+  case Intrinsic::x86_acev1_top4mxhf8ps:
+  case Intrinsic::x86_acev1_top4mxbhf8ps:
+  case Intrinsic::x86_acev1_top4mxhbf8ps:
+  case Intrinsic::x86_acev1_top4mxbf8ps:
+  case Intrinsic::x86_acev1_top4mxbssps:
+    Model = ACEProgModelEnum::ACE_DirectReg;
+    break;
+  case Intrinsic::x86_acev1_tilezero_internal:
+  case Intrinsic::x86_acev1_tilemovrowextract_internal:
+  case Intrinsic::x86_acev1_tcvtrowd2ps_internal:
+  case Intrinsic::x86_acev1_tcvtrowps2bf16h_internal:
+  case Intrinsic::x86_acev1_tcvtrowps2bf16l_internal:
+  case Intrinsic::x86_acev1_tcvtrowps2phh_internal:
+  case Intrinsic::x86_acev1_tcvtrowps2phl_internal:
+  case Intrinsic::x86_acev1_tilemovcolinsert_internal:
+  case Intrinsic::x86_acev1_tilemovrowinsert_internal:
+  case Intrinsic::x86_acev1_top2bf16ps_internal:
+  case Intrinsic::x86_acev1_top4buud_internal:
+  case Intrinsic::x86_acev1_top4busd_internal:
+  case Intrinsic::x86_acev1_top4bssd_internal:
+  case Intrinsic::x86_acev1_top4bsud_internal:
+  case Intrinsic::x86_acev1_top4mxhf8ps_internal:
+  case Intrinsic::x86_acev1_top4mxbhf8ps_internal:
+  case Intrinsic::x86_acev1_top4mxhbf8ps_internal:
+  case Intrinsic::x86_acev1_top4mxbf8ps_internal:
+  case Intrinsic::x86_acev1_top4mxbssps_internal:
+    Model = ACEProgModelEnum::ACE_ManagedRA;
+    break;
+  }
+  MachineFunction &MF = DAG->getMachineFunction();
+  MF.getInfo<X86MachineFunctionInfo>()->setACEProgModel(&MF, Model);
+}
+
 void X86DAGToDAGISel::Select(SDNode *Node) {
   MVT NVT = Node->getSimpleValueType(0);
   unsigned Opcode = Node->getOpcode();
@@ -5526,6 +5640,7 @@ void X86DAGToDAGISel::Select(SDNode *Node) {
   default: break;
   case ISD::INTRINSIC_W_CHAIN: {
     unsigned IntNo = Node->getConstantOperandVal(1);
+    recordACEProgModel(CurDAG, IntNo);
     switch (IntNo) {
     default: break;
     case Intrinsic::x86_encodekey128:
@@ -5611,6 +5726,7 @@ void X86DAGToDAGISel::Select(SDNode *Node) {
   }
   case ISD::INTRINSIC_VOID: {
     unsigned IntNo = Node->getConstantOperandVal(1);
+    recordACEProgModel(CurDAG, IntNo);
     switch (IntNo) {
     default: break;
     case Intrinsic::x86_sse3_monitor:
@@ -5747,11 +5863,12 @@ void X86DAGToDAGISel::Select(SDNode *Node) {
       SDValue Target = Node->getOperand(1);
       assert(Target.getValueType() == MVT::i32 && "Unexpected VT!");
       SDValue ZextTarget = CurDAG->getZExtOrTrunc(Target, dl, MVT::i64);
-      SDValue Brind = CurDAG->getNode(Opcode, dl, MVT::Other,
-                                      Node->getOperand(0), ZextTarget);
-      ReplaceNode(Node, Brind.getNode());
-      SelectCode(ZextTarget.getNode());
-      SelectCode(Brind.getNode());
+      insertDAGNode(*CurDAG, SDValue(Node, 0), ZextTarget);
+
+      unsigned Opc = Opcode == X86ISD::NT_BRIND ? X86::JMP64r_NT : X86::JMP64r;
+      SDNode *Res = CurDAG->getMachineNode(Opc, dl, MVT::Other, ZextTarget,
+                                           Node->getOperand(0));
+      ReplaceNode(Node, Res);
       return;
     }
     break;
@@ -5813,7 +5930,7 @@ void X86DAGToDAGISel::Select(SDNode *Node) {
     }
     if (matchBitExtract(Node))
       return;
-    if (AndImmShrink && shrinkAndImmediate(Node))
+    if (Subtarget->getCLOpts().and_imm_shrink && shrinkAndImmediate(Node))
       return;
 
     [[fallthrough]];

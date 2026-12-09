@@ -29,7 +29,6 @@ class QualType;
 namespace interp {
 
 template <class Emitter> class LocalScope;
-template <class Emitter> class DestructorScope;
 template <class Emitter> class VariableScope;
 template <class Emitter> class DeclScope;
 template <class Emitter> class InitLinkScope;
@@ -38,10 +37,9 @@ template <class Emitter> class OptionScope;
 template <class Emitter> class ArrayIndexScope;
 template <class Emitter> class SourceLocScope;
 template <class Emitter> class LoopScope;
-template <class Emitter> class LabelScope;
 template <class Emitter> class SwitchScope;
-template <class Emitter> class StmtExprScope;
 template <class Emitter> class LocOverrideScope;
+template <class Emitter> class RegisterLocalScope;
 
 template <class Emitter> class Compiler;
 struct InitLink {
@@ -239,6 +237,7 @@ public:
   bool VisitCXXTypeidExpr(const CXXTypeidExpr *E);
   bool VisitObjCDictionaryLiteral(const ObjCDictionaryLiteral *E);
   bool VisitObjCArrayLiteral(const ObjCArrayLiteral *E);
+  bool VisitCXXReflectExpr(const CXXReflectExpr *E);
   bool VisitDesignatedInitUpdateExpr(const DesignatedInitUpdateExpr *E);
 
   // Statements.
@@ -355,12 +354,15 @@ protected:
   /// Allocates a space storing a local given its type.
   UnsignedOrNone allocateLocal(DeclOrExpr Decl, QualType Ty = QualType(),
                                ScopeKind = ScopeKind::Block);
+  /// Like allocateLocal(), but doesn't add the local to a scope. The caller
+  /// registers it once it's constructed.
+  std::optional<Scope::Local> allocateLocalUnscoped(DeclOrExpr Decl,
+                                                    QualType Ty = QualType());
   UnsignedOrNone allocateTemporary(const Expr *E);
 
 private:
   friend class VariableScope<Emitter>;
   friend class LocalScope<Emitter>;
-  friend class DestructorScope<Emitter>;
   friend class DeclScope<Emitter>;
   friend class InitLinkScope<Emitter>;
   friend class InitStackScope<Emitter>;
@@ -369,10 +371,9 @@ private:
   friend class SourceLocScope<Emitter>;
   friend struct InitLink;
   friend class LoopScope<Emitter>;
-  friend class LabelScope<Emitter>;
   friend class SwitchScope<Emitter>;
-  friend class StmtExprScope<Emitter>;
   friend class LocOverrideScope<Emitter>;
+  friend class RegisterLocalScope<Emitter>;
 
   /// Emits a zero initializer.
   bool visitZeroInitializer(PrimType T, QualType QT, const Expr *E);
@@ -515,6 +516,9 @@ protected:
   CaseMap CaseLabels;
   /// Stack of label information for loops and switch statements.
   llvm::SmallVector<LabelInfo> LabelInfoStack;
+  /// In a destructor body: where a return jumps to, so the subobjects are
+  /// still destroyed. See compileDestructor().
+  OptLabelTy DtorEpilogLabel = std::nullopt;
 
   const FunctionDecl *CompilingFunction = nullptr;
 };

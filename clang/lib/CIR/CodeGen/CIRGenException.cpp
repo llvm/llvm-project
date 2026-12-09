@@ -17,131 +17,16 @@
 
 #include "clang/Basic/DiagnosticSema.h"
 #include "clang/CIR/MissingFeatures.h"
-#include "llvm/Support/SaveAndRestore.h"
 
 using namespace clang;
 using namespace clang::CIRGen;
-
-static const EHPersonality &getCPersonality(const TargetInfo &target,
-                                            const CodeGenOptions &cgOpts) {
-  const llvm::Triple &triple = target.getTriple();
-  if (triple.isWindowsMSVCEnvironment())
-    return EHPersonality::MSVC_CxxFrameHandler3;
-  if (cgOpts.hasSjLjExceptions())
-    return EHPersonality::GNU_C_SJLJ;
-  if (cgOpts.hasDWARFExceptions())
-    return EHPersonality::GNU_C;
-  if (cgOpts.hasSEHExceptions())
-    return EHPersonality::GNU_C_SEH;
-  return EHPersonality::GNU_C;
-}
-
-static const EHPersonality &getObjCPersonality(const TargetInfo &target,
-                                               const LangOptions &langOpts,
-                                               const CodeGenOptions &cgOpts) {
-  const llvm::Triple &triple = target.getTriple();
-  if (triple.isWindowsMSVCEnvironment())
-    return EHPersonality::MSVC_CxxFrameHandler3;
-
-  switch (langOpts.ObjCRuntime.getKind()) {
-  case ObjCRuntime::FragileMacOSX:
-    return getCPersonality(target, cgOpts);
-  case ObjCRuntime::MacOSX:
-  case ObjCRuntime::iOS:
-  case ObjCRuntime::WatchOS:
-    return EHPersonality::NeXT_ObjC;
-  case ObjCRuntime::GNUstep:
-    if (langOpts.ObjCRuntime.getVersion() >= VersionTuple(1, 7))
-      return EHPersonality::GNUstep_ObjC;
-    [[fallthrough]];
-  case ObjCRuntime::GCC:
-  case ObjCRuntime::ObjFW:
-    if (cgOpts.hasSjLjExceptions())
-      return EHPersonality::GNU_ObjC_SJLJ;
-    if (cgOpts.hasSEHExceptions())
-      return EHPersonality::GNU_ObjC_SEH;
-    return EHPersonality::GNU_ObjC;
-  }
-  llvm_unreachable("bad runtime kind");
-}
-
-static const EHPersonality &getCXXPersonality(const TargetInfo &target,
-                                              const CodeGenOptions &cgOpts) {
-  const llvm::Triple &triple = target.getTriple();
-  if (triple.isWindowsMSVCEnvironment())
-    return EHPersonality::MSVC_CxxFrameHandler3;
-  if (triple.isOSAIX())
-    return EHPersonality::XL_CPlusPlus;
-  if (cgOpts.hasSjLjExceptions())
-    return EHPersonality::GNU_CPlusPlus_SJLJ;
-  if (cgOpts.hasDWARFExceptions())
-    return EHPersonality::GNU_CPlusPlus;
-  if (cgOpts.hasSEHExceptions())
-    return EHPersonality::GNU_CPlusPlus_SEH;
-  if (cgOpts.hasWasmExceptions())
-    return EHPersonality::GNU_Wasm_CPlusPlus;
-  return EHPersonality::GNU_CPlusPlus;
-}
-
-/// Determines the personality function to use when both C++
-/// and Objective-C exceptions are being caught.
-static const EHPersonality &getObjCXXPersonality(const TargetInfo &target,
-                                                 const LangOptions &langOpts,
-                                                 const CodeGenOptions &cgOpts) {
-  if (target.getTriple().isWindowsMSVCEnvironment())
-    return EHPersonality::MSVC_CxxFrameHandler3;
-
-  switch (langOpts.ObjCRuntime.getKind()) {
-  // In the fragile ABI, just use C++ exception handling and hope
-  // they're not doing crazy exception mixing.
-  case ObjCRuntime::FragileMacOSX:
-    return getCXXPersonality(target, cgOpts);
-
-  // The ObjC personality defers to the C++ personality for non-ObjC
-  // handlers.  Unlike the C++ case, we use the same personality
-  // function on targets using (backend-driven) SJLJ EH.
-  case ObjCRuntime::MacOSX:
-  case ObjCRuntime::iOS:
-  case ObjCRuntime::WatchOS:
-    return getObjCPersonality(target, langOpts, cgOpts);
-
-  case ObjCRuntime::GNUstep:
-    return EHPersonality::GNU_ObjCXX;
-
-  // The GCC runtime's personality function inherently doesn't support
-  // mixed EH.  Use the ObjC personality just to avoid returning null.
-  case ObjCRuntime::GCC:
-  case ObjCRuntime::ObjFW:
-    return getObjCPersonality(target, langOpts, cgOpts);
-  }
-  llvm_unreachable("bad runtime kind");
-}
-
-static const EHPersonality &getSEHPersonalityMSVC(const llvm::Triple &triple) {
-  return triple.getArch() == llvm::Triple::x86
-             ? EHPersonality::MSVC_except_handler
-             : EHPersonality::MSVC_C_specific_handler;
-}
 
 namespace clang::CIRGen {
 
 const EHPersonality &getEHPersonality(CIRGenModule &cgm,
                                       const FunctionDecl *fd) {
-  const llvm::Triple &triple = cgm.getTarget().getTriple();
-  const LangOptions &langOpts = cgm.getLangOpts();
-  const CodeGenOptions &cgOpts = cgm.getCodeGenOpts();
-  const TargetInfo &target = cgm.getTarget();
-
-  // Functions using SEH get an SEH personality.
-  if (fd && fd->usesSEHTry())
-    return getSEHPersonalityMSVC(triple);
-
-  if (langOpts.ObjC) {
-    return langOpts.CPlusPlus ? getObjCXXPersonality(target, langOpts, cgOpts)
-                              : getObjCPersonality(target, langOpts, cgOpts);
-  }
-  return langOpts.CPlusPlus ? getCXXPersonality(target, cgOpts)
-                            : getCPersonality(target, cgOpts);
+  return CodeGenUtils::getEHPersonality(cgm.getTarget(), cgm.getLangOpts(),
+                                        cgm.getCodeGenOpts(), fd);
 }
 
 const EHPersonality &getEHPersonality(CIRGenFunction &cgf) {
@@ -288,6 +173,7 @@ void CIRGenFunction::emitStartEHSpec(const Decl *d) {
     // everything. The catch itself is performed by the runtime helper that
     // cir.eh.terminate lowers to.
     handlerAttrs.push_back(cir::CatchAllAttr::get(&getMLIRContext()));
+    ehStack.pushTerminate();
   } else {
     handlerAttrs.push_back(cir::EhFilterAttr::get(
         &getMLIRContext(), builder.getArrayAttr(permittedTypes)));
@@ -303,6 +189,9 @@ void CIRGenFunction::emitStartEHSpec(const Decl *d) {
 void CIRGenFunction::emitEndEHSpec(const Decl *) {
   if (!ehSpecTryOp)
     return;
+
+  if (inEHSpecTerminateScope())
+    ehStack.popTerminate();
 
   cir::TryOp tryOp = ehSpecTryOp;
   ehSpecTryOp = cir::TryOp();
@@ -478,7 +367,10 @@ static cir::FuncOp getOrCreateCopyThunk(CIRGenFunction &cgf,
   // Some emission paths (e.g. materializing temporaries for default args via
   // emitAnyExprToTemp) need both a current source location and a lexical
   // scope to anchor allocas. Since we bypass startFunction, install both
-  // explicitly for the lifetime of the thunk's body emission.
+  // explicitly for the lifetime of the thunk's body emission. The copy
+  // executes in a terminate scope (C++ [except.terminate]), so EH cleanups
+  // for temporaries in the copy expression are omitted.
+  EHScopeStack::TerminateScope terminateScope(subCgf.ehStack);
   CIRGenFunction::SourceLocRAIIObject thunkLoc(subCgf, clangLoc);
   CIRGenFunction::LexicalScope thunkScope(subCgf, loc, entry);
 
@@ -512,16 +404,16 @@ static void initCatchParam(CIRGenFunction &cgf, CIRGenBuilderTy &builder,
   CanQualType catchType =
       cgf.cgm.getASTContext().getCanonicalType(catchParam.getType());
   cir::InitCatchKind kind;
-  bool shouldInitFromExnDirectly = false;
 
-  // If we're catching by reference, we can just cast the object
-  // pointer to the appropriate pointer.
   if (isa<ReferenceType>(catchType)) {
     QualType caughtType = cast<ReferenceType>(catchType)->getPointeeType();
-    if (const PointerType *ptr = dyn_cast<PointerType>(caughtType)) {
-      shouldInitFromExnDirectly = !ptr->getPointeeType()->isRecordType();
-    }
-    kind = cir::InitCatchKind::Reference;
+    const PointerType *ptr = dyn_cast<PointerType>(caughtType);
+    if (!ptr)
+      kind = cir::InitCatchKind::Reference;
+    else if (ptr->getPointeeType()->isRecordType())
+      kind = cir::InitCatchKind::ReferenceToRecordPointer;
+    else
+      kind = cir::InitCatchKind::ReferenceToPointer;
   } else {
     cir::TypeEvaluationKind tek = cgf.getEvaluationKind(catchType);
     if (tek == cir::TEK_Aggregate) {
@@ -555,7 +447,7 @@ static void initCatchParam(CIRGenFunction &cgf, CIRGenBuilderTy &builder,
   mlir::Location mloc = cgf.getLoc(loc);
 
   if (kind == cir::InitCatchKind::NonTrivialCopy ||
-      (kind == cir::InitCatchKind::Reference && shouldInitFromExnDirectly)) {
+      kind == cir::InitCatchKind::ReferenceToPointer) {
     // Sanitizer-checked construction (UBSan vptr/derived-class checks, etc.)
     // would require additional adornments that cir.construct_catch_param does
     // not yet carry.
@@ -609,9 +501,8 @@ void CIRGenFunction::emitBeginCatch(const CXXCatchStmt *catchStmt,
                  catchStmt->getBeginLoc());
 }
 
-mlir::LogicalResult
-CIRGenFunction::emitCXXTryStmt(const CXXTryStmt &s,
-                               cxxTryBodyEmitter &bodyCallback) {
+mlir::LogicalResult CIRGenFunction::emitCXXTryStmt(
+    const CXXTryStmt &s, cxxTryBodyEmitter &bodyCallback, bool isFnTryBlock) {
   mlir::Location loc = getLoc(s.getSourceRange());
 
   // Create a scope to hold try local storage for catch params.
@@ -657,6 +548,9 @@ CIRGenFunction::emitCXXTryStmt(const CXXTryStmt &s,
       builder, tryLoc,
       /*tryBuilder=*/
       [&](mlir::OpBuilder &b, mlir::Location loc) {
+        // Push a catch scope so cleanups inside the try body retain their EH
+        // cleanup even when this try is nested inside a terminate scope.
+        EHScopeStack::CatchScope catchScope(ehStack);
         // Create a RunCleanupsScope that allows us to apply any cleanups that
         // are created for statements within the try body before exiting the
         // try body.
@@ -700,6 +594,12 @@ CIRGenFunction::emitCXXTryStmt(const CXXTryStmt &s,
   tryOp.setHandlerTypesAttr(
       mlir::ArrayAttr::get(&getMLIRContext(), handlerAttrs));
 
+  // Determine if we need an implicit rethrow for all these catch handlers;
+  // see the comment below.
+  const bool doImplicitRethrow =
+      isFnTryBlock && (isa<CXXConstructorDecl>(curCodeDecl) ||
+                       isa<CXXDestructorDecl>(curCodeDecl));
+
   // Emit the catch handler bodies. This has to be done after the try op is
   // created and in place so that we can find the insertion point for the
   // catch parameter alloca.
@@ -736,8 +636,13 @@ CIRGenFunction::emitCXXTryStmt(const CXXTryStmt &s,
     //   The currently handled exception is rethrown if control
     //   reaches the end of a handler of the function-try-block of a
     //   constructor or destructor.
-
-    // TODO(cir): Handle implicit rethrow?
+    //
+    // It is important that we only do this on fallthrough and not on
+    // return.  Note that it's illegal to put a return in a
+    // constructor function-try-block's catch handler (p14), so this
+    // really only applies to destructors.
+    if (doImplicitRethrow && insertionPointIsReachable())
+      cgm.getCXXABI().emitRethrow(*this, /*isNoReturn=*/true);
 
     // Fall out through the catch cleanups.
     handlerScope.forceCleanup();

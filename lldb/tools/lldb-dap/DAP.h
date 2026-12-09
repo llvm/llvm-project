@@ -10,7 +10,6 @@
 #define LLDB_TOOLS_LLDB_DAP_DAP_H
 
 #include "DAPForward.h"
-#include "DAPSessionManager.h"
 #include "ExceptionBreakpoint.h"
 #include "FunctionBreakpoint.h"
 #include "InstructionBreakpoint.h"
@@ -54,8 +53,6 @@
 #include <thread>
 #include <vector>
 
-#define NO_TYPENAME "<no-type>"
-
 namespace lldb_dap {
 
 typedef std::map<std::pair<uint32_t, uint32_t>, SourceBreakpoint>
@@ -80,11 +77,21 @@ enum DAPBroadcasterBits {
 
 enum class ReplMode { Variable = 0, Command, Auto };
 
+/// The debug adapter's settings that every DAP session gets.
+struct SessionOptions {
+  /// The repl mode used for evaluate requests in the context `repl`.
+  ReplMode repl_mode = ReplMode::Auto;
+
+  /// LLDB commands to execute as soon as the debugger instance is created.
+  std::vector<protocol::String> pre_init_commands;
+
+  /// Whether to source .lldbinit files.
+  bool load_lldbinit = true;
+};
+
 using DAPTransport = lldb_private::transport::JSONTransport<ProtocolDescriptor>;
 
 struct DAP final : public DAPTransport::MessageHandler {
-  friend class DAPSessionManager;
-
   /// Path to the lldb-dap binary itself.
   static llvm::StringRef debug_adapter_path;
 
@@ -93,6 +100,9 @@ struct DAP final : public DAPTransport::MessageHandler {
   lldb::SBFile in;
   OutputRedirector out;
   OutputRedirector err;
+
+  /// The options the current session will use.
+  SessionOptions options;
 
   /// Configuration specified by the launch or attach commands.
   protocol::Configuration configuration;
@@ -132,7 +142,7 @@ struct DAP final : public DAPTransport::MessageHandler {
 
   /// Whether we have received the ConfigurationDone request, indicating that
   /// the client has finished initialization of the debug adapter.
-  bool configuration_done;
+  bool configuration_done = false;
 
   std::mutex call_mutex;
 
@@ -143,7 +153,7 @@ struct DAP final : public DAPTransport::MessageHandler {
   protocol::Id seq = 0;
   llvm::SmallDenseMap<int64_t, std::unique_ptr<ResponseHandler>>
       inflight_reverse_requests;
-  ReplMode repl_mode;
+
   lldb::SBFormat frame_format;
   lldb::SBFormat thread_format;
   llvm::unique_function<void()> on_configuration_done;
@@ -160,9 +170,6 @@ struct DAP final : public DAPTransport::MessageHandler {
 
   /// The set of features supported by the connected client.
   llvm::DenseSet<ClientFeature> clientFeatures;
-
-  /// Whether to disable sourcing .lldbinit files.
-  bool no_lldbinit;
 
   /// Stores whether the initialize request specified a value for
   /// lldbExtSourceInitFile. Used by the test suite to prevent sourcing
@@ -184,23 +191,18 @@ struct DAP final : public DAPTransport::MessageHandler {
 
   /// Creates a new DAP sessions.
   ///
+  /// \param[in] client_name
+  ///     The name of the client, used in logs and thread names.
+  /// \param[in] session_options
+  ///     The debug adapter's settings for this session.
   /// \param[in] log
   ///     Log stream, if configured.
-  /// \param[in] default_repl_mode
-  ///     Default repl mode behavior, as configured by the binary.
-  /// \param[in] pre_init_commands
-  ///     LLDB commands to execute as soon as the debugger instance is
-  ///     allocated.
-  /// \param[in] no_lldbinit
-  ///     Whether to disable sourcing .lldbinit files.
   /// \param[in] transport
   ///     Transport for this debug session.
   /// \param[in] loop
   ///     Main loop associated with this instance.
-  DAP(Log &log, const ReplMode default_repl_mode,
-      const std::vector<protocol::String> &pre_init_commands, bool no_lldbinit,
-      llvm::StringRef client_name, DAPTransport &transport,
-      lldb_private::MainLoop &loop);
+  DAP(llvm::StringRef client_name, SessionOptions session_options, Log &log,
+      DAPTransport &transport, lldb_private::MainLoop &loop);
 
   ~DAP() override = default;
 
@@ -429,13 +431,6 @@ struct DAP final : public DAPTransport::MessageHandler {
   /// Perform complete DAP initialization for a new debugger.
   llvm::Error InitializeDebugger();
 
-  /// Perform complete DAP initialization by reusing an existing debugger and
-  /// target.
-  ///
-  /// \param[in] session
-  ///     A session consisting of an existing debugger and target.
-  llvm::Error InitializeDebugger(const protocol::DAPSession &session);
-
   /// Start event handling threads based on client capabilities.
   void StartEventThreads();
 
@@ -472,6 +467,10 @@ private:
   void TransportHandler();
   void TerminateLoop(bool failed = false);
 
+  /// Interrupts the process of an `attach` request that is still being
+  /// handled, such as a `waitFor` attach.
+  void InterruptActiveAttach();
+
   /// What `Loop()` does with the queued messages. It only moves forward.
   enum class QueueState {
     Running,
@@ -503,9 +502,7 @@ private:
   /// @{
   void ProgressEventThread(lldb::SBListener listener);
 
-  /// Event thread is a shared pointer in case we have a multiple
-  /// DAP instances sharing the same event thread.
-  std::shared_ptr<ManagedEventThread> event_thread_sp;
+  std::thread event_thread;
   std::thread progress_event_thread;
   /// @}
 
@@ -529,7 +526,7 @@ private:
   llvm::SmallSet<int64_t, 4> m_cancelled_requests;
 
   std::mutex m_active_request_mutex;
-  const protocol::Request *m_active_request;
+  const protocol::Request *m_active_request = nullptr;
 
   llvm::StringMap<SourceBreakpointMap> m_source_breakpoints;
   llvm::DenseMap<src_ref_t, SourceBreakpointMap> m_source_assembly_breakpoints;

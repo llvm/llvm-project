@@ -24,17 +24,20 @@ namespace mlir {
 using namespace mlir;
 
 namespace {
+enum class AbsFn { abs, rsqrt };
 
-enum class AbsFn { abs, sqrt, rsqrt };
-
-// Returns the absolute value, its square root or its reciprocal square root.
+// Returns the absolute value or its reciprocal square root. Operands that are
+// known to be non-negative are used as they are.
 Value computeAbs(Value real, Value imag, arith::FastMathFlags fmf,
-                 ImplicitLocOpBuilder &b, AbsFn fn = AbsFn::abs) {
+                 ImplicitLocOpBuilder &b, AbsFn fn = AbsFn::abs,
+                 bool nonNegativeOperands = false) {
   Value one = arith::ConstantOp::create(b, real.getType(),
                                         b.getFloatAttr(real.getType(), 1.0));
 
-  Value absReal = math::AbsFOp::create(b, real, fmf);
-  Value absImag = math::AbsFOp::create(b, imag, fmf);
+  Value absReal =
+      nonNegativeOperands ? real : math::AbsFOp::create(b, real, fmf);
+  Value absImag =
+      nonNegativeOperands ? imag : math::AbsFOp::create(b, imag, fmf);
 
   Value max = arith::MaximumFOp::create(b, absReal, absImag, fmf);
   Value min = arith::MinimumFOp::create(b, absReal, absImag, fmf);
@@ -45,7 +48,6 @@ Value computeAbs(Value real, Value imag, arith::FastMathFlags fmf,
   Value ratio = arith::DivFOp::create(b, min, max, fmfWithNaNInf);
   Value ratioSq = arith::MulFOp::create(b, ratio, ratio, fmfWithNaNInf);
   Value ratioSqPlusOne = arith::AddFOp::create(b, ratioSq, one, fmfWithNaNInf);
-  Value result;
 
   if (fn == AbsFn::rsqrt) {
     ratioSqPlusOne = math::RsqrtOp::create(b, ratioSqPlusOne, fmfWithNaNInf);
@@ -53,18 +55,8 @@ Value computeAbs(Value real, Value imag, arith::FastMathFlags fmf,
     max = math::RsqrtOp::create(b, max, fmfWithNaNInf);
   }
 
-  if (fn == AbsFn::sqrt) {
-    Value quarter = arith::ConstantOp::create(
-        b, real.getType(), b.getFloatAttr(real.getType(), 0.25));
-    // sqrt(sqrt(a*b)) would avoid the pow, but will overflow more easily.
-    Value sqrt = math::SqrtOp::create(b, max, fmfWithNaNInf);
-    Value p025 =
-        math::PowFOp::create(b, ratioSqPlusOne, quarter, fmfWithNaNInf);
-    result = arith::MulFOp::create(b, sqrt, p025, fmfWithNaNInf);
-  } else {
-    Value sqrt = math::SqrtOp::create(b, ratioSqPlusOne, fmfWithNaNInf);
-    result = arith::MulFOp::create(b, max, sqrt, fmfWithNaNInf);
-  }
+  Value sqrt = math::SqrtOp::create(b, ratioSqPlusOne, fmfWithNaNInf);
+  Value result = arith::MulFOp::create(b, max, sqrt, fmfWithNaNInf);
 
   Value isNaN = arith::CmpFOp::create(b, arith::CmpFPredicate::UNO, result,
                                       result, fmfWithNaNInf);
@@ -315,8 +307,11 @@ struct ExpOpConversion : public OpConversionPattern<complex::ExpOp> {
 
   // exp(x+I*y) = exp(x)*(cos(y)+I*sin(y))
   // Handle special cases as StableHLO implementation does:
-  // 1. When b == 0, set imag(exp(z)) = 0
+  // 1. When y == +-0, set imag(exp(z)) = y
   // 2. When exp(x) == inf, use exp(x/2)*(cos(y)+I*sin(y))*exp(x/2)
+  // Handle non-finite inputs according to C99 annex G:
+  // 3. When x == -inf and y is non-finite, return 0 + I*0.
+  // 4. When x == +inf and y is non-finite, return inf + I*NaN.
   LogicalResult
   matchAndRewrite(complex::ExpOp op, OpAdaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
@@ -334,14 +329,17 @@ struct ExpOpConversion : public OpConversionPattern<complex::ExpOp> {
     Value inf = arith::ConstantOp::create(
         b, ET, b.getFloatAttr(ET, APFloat::getInf(floatSemantics)));
 
-    Value exp = math::ExpOp::create(b, x, fmf);
+    // Intermediate exp may overflow.
+    arith::FastMathFlags fmfWithInf =
+        arith::bitEnumClear(fmf, arith::FastMathFlags::ninf);
+    Value exp = math::ExpOp::create(b, x, fmfWithInf);
     Value xHalf = arith::MulFOp::create(b, x, half, fmf);
     Value expHalf = math::ExpOp::create(b, xHalf, fmf);
     Value cos = math::CosOp::create(b, y, fmf);
     Value sin = math::SinOp::create(b, y, fmf);
 
-    Value expIsInf =
-        arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ, exp, inf, fmf);
+    Value expIsInf = arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ, exp,
+                                           inf, fmfWithInf);
     Value yIsZero =
         arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ, y, zero);
 
@@ -352,14 +350,32 @@ struct ExpOpConversion : public OpConversionPattern<complex::ExpOp> {
     Value resultReal =
         arith::SelectOp::create(b, expIsInf, realOverflow, realNormal);
 
-    // Imaginary part: if y == 0 return 0 else select between exp(x)*sin(y) and
-    // exp(x/2)*sin(y)*exp(x/2)
+    // Imaginary part: if y == +-0 return +-0 else select between exp(x)*sin(y)
+    // and exp(x/2)*sin(y)*exp(x/2)
     Value imagNormal = arith::MulFOp::create(b, exp, sin, fmf);
     Value expHalfSin = arith::MulFOp::create(b, expHalf, sin, fmf);
     Value imagOverflow = arith::MulFOp::create(b, expHalfSin, expHalf, fmf);
     Value imagNonZero =
         arith::SelectOp::create(b, expIsInf, imagOverflow, imagNormal);
-    Value resultImag = arith::SelectOp::create(b, yIsZero, zero, imagNonZero);
+    Value resultImag = arith::SelectOp::create(b, yIsZero, y, imagNonZero);
+
+    // When x is +-inf and y is +-inf or NaN, exp(x) * cos(y) is inf * NaN or
+    // 0 * NaN. C99 Annex G gives exp(-inf + I*y) = +-0 +- 0*I and
+    // exp(+inf + I*y) = +-inf + NaN*I for these y.
+    if (!arith::bitEnumContainsAll(fmf, arith::FastMathFlags::ninf)) {
+      Value absX = math::AbsFOp::create(b, x);
+      Value absY = math::AbsFOp::create(b, y);
+      Value yIsNotFinite =
+          arith::CmpFOp::create(b, arith::CmpFPredicate::UGE, absY, inf);
+      Value xIsInf =
+          arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ, absX, inf);
+      Value xIsNeg =
+          arith::CmpFOp::create(b, arith::CmpFPredicate::OLT, x, zero);
+      Value useExpX = arith::AndIOp::create(b, xIsInf, yIsNotFinite);
+      Value useZeroImag = arith::AndIOp::create(b, useExpX, xIsNeg);
+      resultReal = arith::SelectOp::create(b, useExpX, exp, resultReal);
+      resultImag = arith::SelectOp::create(b, useZeroImag, zero, resultImag);
+    }
 
     rewriter.replaceOpWithNewOp<complex::CreateOp>(op, type, resultReal,
                                                    resultImag);
@@ -632,6 +648,10 @@ struct SinOpConversion : public TrigonometricOpConversion<complex::SinOp> {
 };
 
 // The algorithm is listed in https://dl.acm.org/doi/pdf/10.1145/363717.363780.
+// With t = sqrt((|z| + |re|) / 2) and u = |im| / (2 * t), the result is
+// (t, u) if re >= 0 and (u, t) otherwise, with the sign of im on the imaginary
+// part. No trigonometric function is involved, so that e.g. sqrt(-4) is exactly
+// 2i.
 struct SqrtOpConversion : public OpConversionPattern<complex::SqrtOp> {
   using OpConversionPattern<complex::SqrtOp>::OpConversionPattern;
 
@@ -649,61 +669,126 @@ struct SqrtOpConversion : public OpConversionPattern<complex::SqrtOp> {
                                        b.getFloatAttr(elementType, v));
     };
     const auto &floatSemantics = elementType.getFloatSemantics();
+    auto exp2Value = [&](int exponent) {
+      return scalbn(APFloat::getOne(floatSemantics), exponent,
+                    APFloat::rmNearestTiesToEven);
+    };
+    auto exp2 = [&](int exponent) { return cst(exp2Value(exponent)); };
     Value zero = cst(APFloat::getZero(floatSemantics));
-    Value half = arith::ConstantOp::create(b, elementType,
-                                           b.getFloatAttr(elementType, 0.5));
+    Value one = exp2(0);
 
     Value real = complex::ReOp::create(b, elementType, adaptor.getComplex());
     Value imag = complex::ImOp::create(b, elementType, adaptor.getComplex());
-    Value absSqrt = computeAbs(real, imag, fmf, b, AbsFn::sqrt);
-    Value argArg = math::Atan2Op::create(b, imag, real, fmf);
-    Value sqrtArg = arith::MulFOp::create(b, argArg, half, fmf);
-    Value cos = math::CosOp::create(b, sqrtArg, fmf);
-    Value sin = math::SinOp::create(b, sqrtArg, fmf);
-    // sin(atan2(0, inf)) = 0, sqrt(abs(inf)) = inf, but we can't multiply
-    // 0 * inf.
-    Value sinIsZero =
-        arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ, sin, zero, fmf);
+    Value absReal = math::AbsFOp::create(b, real, fmf);
+    Value absImag = math::AbsFOp::create(b, imag, fmf);
 
-    Value resultReal = arith::MulFOp::create(b, absSqrt, cos, fmf);
-    Value resultImag = arith::SelectOp::create(
-        b, sinIsZero, zero, arith::MulFOp::create(b, absSqrt, sin, fmf));
+    // Scale the operand by an even power of two, so that |z| + |re| does not
+    // overflow for large values and keeps its precision for subnormal ones.
+    // The square root of the scale is exact and is undone on the result.
+    unsigned precision = APFloat::semanticsPrecision(floatSemantics);
+    int upExponent = precision + (precision & 1);
+    auto isExact = [&](int exponent) {
+      APFloat value = exp2Value(exponent);
+      return value.isFiniteNonZero() && ilogb(value) == exponent;
+    };
+    // |re| and |im| as used below: scaled, or converted to a wider type.
+    Type computeType = elementType;
+    auto computeCst = [&](double value) {
+      return arith::ConstantOp::create(b, computeType,
+                                       b.getFloatAttr(computeType, value));
+    };
+    Value opReal = absReal;
+    Value opImag = absImag;
+    Value computeZero = zero;
+    Value computeOne = one;
+    Value resultScale;
+    if (isExact(-4) && isExact(2) && isExact(upExponent) &&
+        isExact(-upExponent / 2)) {
+      Value maxAbs = arith::MaximumFOp::create(b, absReal, absImag, fmf);
+      Value largeThreshold = cst(scalbn(APFloat::getLargest(floatSemantics), -3,
+                                        APFloat::rmNearestTiesToEven));
+      Value isLarge = arith::CmpFOp::create(b, arith::CmpFPredicate::OGE,
+                                            maxAbs, largeThreshold, fmf);
+      Value smallThreshold =
+          cst(APFloat::getSmallestNormalized(floatSemantics));
+      Value isSmall = arith::CmpFOp::create(b, arith::CmpFPredicate::OLT,
+                                            maxAbs, smallThreshold, fmf);
+      Value downScale = exp2(-4);
+      Value upScale = exp2(upExponent);
+      Value smallScale = arith::SelectOp::create(b, isSmall, upScale, one);
+      Value scale = arith::SelectOp::create(b, isLarge, downScale, smallScale);
+      Value largeResultScale = exp2(2);
+      Value smallResultScale = exp2(-upExponent / 2);
+      Value notLargeResultScale =
+          arith::SelectOp::create(b, isSmall, smallResultScale, one);
+      resultScale = arith::SelectOp::create(b, isLarge, largeResultScale,
+                                            notLargeResultScale);
+      opReal = arith::MulFOp::create(b, absReal, scale, fmf);
+      opImag = arith::MulFOp::create(b, absImag, scale, fmf);
+    } else if (elementType.getWidth() < 32) {
+      // A format that cannot represent the scale factors is too narrow for
+      // |z| + |re| as well. Compute in f32, where no scaling is needed.
+      computeType = b.getF32Type();
+      opReal = arith::ExtFOp::create(b, computeType, absReal,
+                                     arith::FastMathFlagsAttr{});
+      opImag = arith::ExtFOp::create(b, computeType, absImag,
+                                     arith::FastMathFlagsAttr{});
+      computeZero = computeCst(0.0);
+      computeOne = computeCst(1.0);
+    }
+
+    // twoT = 2 * t = sqrt(2 * (|z| + |re|)).
+    Value opAbs = computeAbs(opReal, opImag, fmf, b, AbsFn::abs,
+                             /*nonNegativeOperands=*/true);
+    Value sum = arith::AddFOp::create(b, opAbs, opReal, fmf);
+    Value two = computeCst(2.0);
+    Value twoT =
+        math::SqrtOp::create(b, arith::MulFOp::create(b, sum, two, fmf), fmf);
+    // Undo the scaling on twoT to avoid premature rounding.
+    if (resultScale)
+      twoT = arith::MulFOp::create(b, twoT, resultScale, fmf);
+    Value half = computeCst(0.5);
+    Value t = arith::MulFOp::create(b, twoT, half, fmf);
+
+    // twoT is zero only for a zero operand. Avoid 0 / 0 there.
+    Value twoTIsZero = arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ, twoT,
+                                             computeZero, fmf);
+    Value divisor = arith::SelectOp::create(b, twoTIsZero, computeOne, twoT);
+    // The dividend is the unscaled |im|.
+    Value dividend = computeType == elementType ? absImag : opImag;
+    Value u = arith::DivFOp::create(b, dividend, divisor, fmf);
+    if (computeType != elementType) {
+      t = arith::TruncFOp::create(b, elementType, t);
+      u = arith::TruncFOp::create(b, elementType, u);
+    }
+
+    Value realIsNonNegative =
+        arith::CmpFOp::create(b, arith::CmpFPredicate::OGE, real, zero, fmf);
+    Value resultReal = arith::SelectOp::create(b, realIsNonNegative, t, u);
+    Value resultImag = arith::SelectOp::create(b, realIsNonNegative, u, t);
+
     if (!arith::bitEnumContainsAll(fmf, arith::FastMathFlags::nnan |
                                             arith::FastMathFlags::ninf)) {
+      // sqrt(x + i * inf) = inf + i * inf, even if x is NaN.
+      // sqrt(inf + i * NaN) = inf + i * NaN.
+      // sqrt(-inf + i * NaN) = NaN + i * inf.
       Value inf = cst(APFloat::getInf(floatSemantics));
       Value negInf = cst(APFloat::getInf(floatSemantics, true));
-      Value nan = cst(APFloat::getNaN(floatSemantics));
-      Value absImag = math::AbsFOp::create(b, elementType, imag, fmf);
 
       Value absImagIsInf = arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ,
                                                  absImag, inf, fmf);
-      Value absImagIsNotInf = arith::CmpFOp::create(
-          b, arith::CmpFPredicate::ONE, absImag, inf, fmf);
       Value realIsInf =
           arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ, real, inf, fmf);
       Value realIsNegInf = arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ,
                                                  real, negInf, fmf);
 
       resultReal = arith::SelectOp::create(
-          b, arith::AndIOp::create(b, realIsNegInf, absImagIsNotInf), zero,
-          resultReal);
-      resultReal = arith::SelectOp::create(
           b, arith::OrIOp::create(b, absImagIsInf, realIsInf), inf, resultReal);
-
-      Value imagSignInf = math::CopySignOp::create(b, inf, imag, fmf);
       resultImag = arith::SelectOp::create(
-          b,
-          arith::CmpFOp::create(b, arith::CmpFPredicate::UNO, absSqrt, absSqrt),
-          nan, resultImag);
-      resultImag = arith::SelectOp::create(
-          b, arith::OrIOp::create(b, absImagIsInf, realIsNegInf), imagSignInf,
+          b, arith::OrIOp::create(b, absImagIsInf, realIsNegInf), inf,
           resultImag);
     }
-
-    Value resultIsZero =
-        arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ, absSqrt, zero, fmf);
-    resultReal = arith::SelectOp::create(b, resultIsZero, zero, resultReal);
-    resultImag = arith::SelectOp::create(b, resultIsZero, zero, resultImag);
+    resultImag = math::CopySignOp::create(b, resultImag, imag, fmf);
 
     rewriter.replaceOpWithNewOp<complex::CreateOp>(op, type, resultReal,
                                                    resultImag);
@@ -774,15 +859,19 @@ struct TanTanhOpConversion : public OpConversionPattern<Op> {
     Value inf = cst(APFloat::getInf(floatSemantics));
     Value four = arith::ConstantOp::create(b, elementType,
                                            b.getFloatAttr(elementType, 4.0));
-    Value twoReal = arith::AddFOp::create(b, real, real, fmf);
-    Value negTwoReal = arith::NegFOp::create(b, twoReal, fmf);
-    Value expTwoRealMinusOne = math::ExpM1Op::create(b, twoReal, fmf);
-    Value expNegTwoRealMinusOne = math::ExpM1Op::create(b, negTwoReal, fmf);
+    // Intermediate sums and expm1s may overflow.
+    arith::FastMathFlags fmfWithInf =
+        arith::bitEnumClear(fmf, arith::FastMathFlags::ninf);
+    Value twoReal = arith::AddFOp::create(b, real, real, fmfWithInf);
+    Value negTwoReal = arith::NegFOp::create(b, twoReal, fmfWithInf);
+    Value expTwoRealMinusOne = math::ExpM1Op::create(b, twoReal, fmfWithInf);
+    Value expNegTwoRealMinusOne =
+        math::ExpM1Op::create(b, negTwoReal, fmfWithInf);
     Value realNum = arith::SubFOp::create(b, expTwoRealMinusOne,
                                           expNegTwoRealMinusOne, fmf);
     Value expProduct = arith::MulFOp::create(b, expTwoRealMinusOne,
-                                             expNegTwoRealMinusOne, fmf);
-    Value expSumMinusTwo = arith::NegFOp::create(b, expProduct, fmf);
+                                             expNegTwoRealMinusOne, fmfWithInf);
+    Value expSumMinusTwo = arith::NegFOp::create(b, expProduct, fmfWithInf);
 
     Value cosImag = math::CosOp::create(b, imag, fmf);
     Value cosImagSq = arith::MulFOp::create(b, cosImag, cosImag, fmf);
@@ -792,39 +881,52 @@ struct TanTanhOpConversion : public OpConversionPattern<Op> {
     Value imagNum = arith::MulFOp::create(
         b, four, arith::MulFOp::create(b, cosImag, sinImag, fmf), fmf);
 
-    Value denom =
-        arith::AddFOp::create(b, expSumMinusTwo, twoCosTwoImagPlusOne, fmf);
+    Value denom = arith::AddFOp::create(b, expSumMinusTwo, twoCosTwoImagPlusOne,
+                                        fmfWithInf);
 
     Value isInf = arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ,
-                                        expSumMinusTwo, inf, fmf);
+                                        expSumMinusTwo, inf, fmfWithInf);
     Value negOne = arith::ConstantOp::create(b, elementType,
                                              b.getFloatAttr(elementType, -1.0));
     Value realLimit = math::CopySignOp::create(b, negOne, real, fmf);
 
     Value resultReal = arith::SelectOp::create(
         b, isInf, realLimit, arith::DivFOp::create(b, realNum, denom, fmf));
-    Value resultImag = arith::DivFOp::create(b, imagNum, denom, fmf);
+    Value resultImag = arith::DivFOp::create(b, imagNum, denom, fmfWithInf);
 
     if (!arith::bitEnumContainsAll(fmf, arith::FastMathFlags::nnan |
                                             arith::FastMathFlags::ninf)) {
-      Value absReal = math::AbsFOp::create(b, real, fmf);
       Value zero = arith::ConstantOp::create(b, elementType,
                                              b.getFloatAttr(elementType, 0.0));
       Value nan = cst(APFloat::getNaN(floatSemantics));
-
-      Value absRealIsInf = arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ,
-                                                 absReal, inf, fmf);
+      bool noInfs = arith::bitEnumContainsAll(fmf, arith::FastMathFlags::ninf);
+      Value imagIsNotFinite;
+      if (noInfs) {
+        imagIsNotFinite =
+            arith::CmpFOp::create(b, arith::CmpFPredicate::UNO, imag, imag);
+      } else {
+        Value absImag = math::AbsFOp::create(b, imag, fmf);
+        imagIsNotFinite =
+            arith::CmpFOp::create(b, arith::CmpFPredicate::UGE, absImag, inf);
+      }
       Value imagIsZero =
-          arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ, imag, zero, fmf);
-      Value absRealIsNotInf = arith::XOrIOp::create(
-          b, absRealIsInf, arith::ConstantIntOp::create(b, true, /*width=*/1));
+          arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ, imag, zero);
 
-      Value imagNumIsNaN = arith::CmpFOp::create(b, arith::CmpFPredicate::UNO,
-                                                 imagNum, imagNum, fmf);
-      Value resultRealIsNaN =
-          arith::AndIOp::create(b, imagNumIsNaN, absRealIsNotInf);
-      Value resultImagIsZero = arith::OrIOp::create(
-          b, imagIsZero, arith::AndIOp::create(b, absRealIsInf, imagNumIsNaN));
+      Value resultRealIsNaN = imagIsNotFinite;
+      Value resultImagIsZero = imagIsZero;
+      if (!noInfs) {
+        Value absReal = math::AbsFOp::create(b, real, fmf);
+        Value absRealIsInf =
+            arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ, absReal, inf);
+        Value absRealIsNotInf = arith::XOrIOp::create(
+            b, absRealIsInf,
+            arith::ConstantIntOp::create(b, true, /*width=*/1));
+        resultRealIsNaN =
+            arith::AndIOp::create(b, imagIsNotFinite, absRealIsNotInf);
+        resultImagIsZero = arith::OrIOp::create(
+            b, imagIsZero,
+            arith::AndIOp::create(b, absRealIsInf, imagIsNotFinite));
+      }
 
       resultReal = arith::SelectOp::create(b, resultRealIsNaN, nan, resultReal);
       resultImag =

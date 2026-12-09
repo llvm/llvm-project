@@ -20,6 +20,7 @@
 #include "clang/AST/Type.h"
 #include "clang/Basic/AddressSpaces.h"
 #include "clang/Basic/SourceLocation.h"
+#include "clang/Basic/TargetInfo.h"
 #include "clang/Lex/Preprocessor.h"
 #include "clang/Sema/Lookup.h"
 #include "clang/Sema/Sema.h"
@@ -71,12 +72,13 @@ void HLSLExternalSemaSource::InitializeSema(Sema &S) {
   defineHLSLTypesWithForwardDeclarations();
   defineHLSLAtomicIntrinsics();
 
+  if (SemaPtr->getLangOpts().getHLSLVersion() >= LangOptions::HLSL_202x)
+    return;
+
   // This adds a `using namespace hlsl` directive. In DXC, we don't put HLSL's
   // built in types inside a namespace, but we are planning to change that in
-  // the near future. In order to be source compatible older versions of HLSL
-  // will need to implicitly use the hlsl namespace. For now in clang everything
-  // will get added to the namespace, and we can remove the using directive for
-  // future language versions to match HLSL's evolution.
+  // the near future. In order to be source compatible, HLSL before 202x
+  // will need to implictly use the hlsl namespace.
   auto *UsingDecl = UsingDirectiveDecl::Create(
       AST, AST.getTranslationUnitDecl(), SourceLocation(), SourceLocation(),
       NestedNameSpecifierLoc(), SourceLocation(), HLSLNamespace,
@@ -517,6 +519,7 @@ addVectorTexturePartialSpecialization(Sema &S, NamespaceDecl *HLSLNamespace,
 // this concept:
 // template<typename T> concept is_typed_resource_element_compatible =
 // __is_typed_resource_element_compatible<T>;
+// For SPIR-V, use the Vulkan-specific concept and builtin instead.
 static Expr *constructTypedBufferConstraintExpr(Sema &S, SourceLocation NameLoc,
                                                 TemplateTypeParmDecl *T) {
   ASTContext &Context = S.getASTContext();
@@ -531,9 +534,11 @@ static Expr *constructTypedBufferConstraintExpr(Sema &S, SourceLocation NameLoc,
   TypeSourceInfo *TTypeSourceInfo =
       Context.getTrivialTypeSourceInfo(TType, NameLoc);
 
+  TypeTrait Trait = Context.getTargetInfo().getTriple().isSPIRV()
+                        ? UTT_IsVulkanTypedResourceElementCompatible
+                        : UTT_IsTypedResourceElementCompatible;
   TypeTraitExpr *TypedResExpr = TypeTraitExpr::Create(
-      Context, BoolTy, NameLoc, UTT_IsTypedResourceElementCompatible,
-      {TTypeSourceInfo}, NameLoc, true);
+      Context, BoolTy, NameLoc, Trait, {TTypeSourceInfo}, NameLoc, true);
 
   return TypedResExpr;
 }
@@ -643,8 +648,10 @@ static ConceptDecl *constructBufferConceptDecl(Sema &S, NamespaceDecl *NSD,
 
   switch (BT) {
   case HLSLBufferType::Typed:
-    DeclName = DeclarationName(
-        &Context.Idents.get("__is_typed_resource_element_compatible"));
+    DeclName = DeclarationName(&Context.Idents.get(
+        Context.getTargetInfo().getTriple().isSPIRV()
+            ? "__is_vulkan_typed_resource_element_compatible"
+            : "__is_typed_resource_element_compatible"));
     ConstraintExpr = constructTypedBufferConstraintExpr(S, DeclLoc, T);
     break;
   case HLSLBufferType::Structured:
@@ -884,8 +891,8 @@ enum class AtomicOverloadShape {
 
 // Build a single overload of an HLSL atomic intrinsic in the hlsl namespace.
 // `dest` is an address-space-qualified reference; `original_value` (when
-// present) is a plain reference. The synthesized FunctionDecl aliases the
-// underlying clang builtin via BuiltinAliasAttr.
+// present) is an HLSL `out` parameter. The synthesized FunctionDecl aliases
+// the underlying clang builtin via BuiltinAliasAttr.
 static void buildAtomicOverload(Sema &S, NamespaceDecl *NS, StringRef FuncName,
                                 StringRef BuiltinName, QualType ElemTy,
                                 LangAS DestAS, AtomicOverloadShape Shape) {
@@ -893,7 +900,7 @@ static void buildAtomicOverload(Sema &S, NamespaceDecl *NS, StringRef FuncName,
 
   QualType DestTy =
       AST.getLValueReferenceType(AST.getAddrSpaceQualType(ElemTy, DestAS));
-  QualType OrigRefTy = AST.getLValueReferenceType(ElemTy);
+  QualType OrigRefTy = S.HLSL().getInoutParameterType(ElemTy);
 
   SmallVector<QualType, 4> ParamTypes = {DestTy, ElemTy};
   switch (Shape) {
@@ -918,11 +925,20 @@ static void buildAtomicOverload(Sema &S, NamespaceDecl *NS, StringRef FuncName,
                                           "original_value"};
   const bool IsCompare = Shape == AtomicOverloadShape::CompareStore ||
                          Shape == AtomicOverloadShape::CompareExchange;
+  const bool HasOriginalValue =
+      Shape == AtomicOverloadShape::BinaryWithOriginal ||
+      Shape == AtomicOverloadShape::CompareExchange;
   ArrayRef<const char *> ParamNames = IsCompare
                                           ? ArrayRef<const char *>(CompareNames)
                                           : ArrayRef<const char *>(BinaryNames);
 
   FunctionProtoType::ExtProtoInfo EPI;
+  SmallVector<FunctionType::ExtParameterInfo, 4> ParamExtInfos(
+      ParamTypes.size());
+  if (HasOriginalValue) {
+    ParamExtInfos.back() = ParamExtInfos.back().withABI(ParameterABI::HLSLOut);
+    EPI.ExtParameterInfos = ParamExtInfos.data();
+  }
   QualType FuncTy = AST.getFunctionType(AST.VoidTy, ParamTypes, EPI);
   auto *TSInfo = AST.getTrivialTypeSourceInfo(FuncTy, SourceLocation());
 
@@ -942,6 +958,9 @@ static void buildAtomicOverload(Sema &S, NamespaceDecl *NS, StringRef FuncName,
         AST, FD, SourceLocation(), SourceLocation(), &PII, ParamType,
         AST.getTrivialTypeSourceInfo(ParamType, SourceLocation()), SC_None,
         nullptr);
+    if (HasOriginalValue && I == ParamTypes.size() - 1)
+      Parm->addAttr(HLSLParamModifierAttr::Create(
+          AST, SourceRange(), HLSLParamModifierAttr::Keyword_out));
     Parm->setScopeInfo(0, I++);
     ParmDecls.push_back(Parm);
   }

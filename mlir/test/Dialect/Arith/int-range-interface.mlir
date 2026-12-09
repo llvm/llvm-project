@@ -1060,3 +1060,85 @@ func.func @noninteger_operation_result(%lb: index, %ub: index, %step: index, %co
   "use"(%result, %outs#1) : (i32, f32) -> ()
   return
 }
+
+
+// A zero divisor produces poison; it must not hide nonnegative result bounds.
+// CHECK-LABEL: func @signed_div_rem_nonnegative
+// CHECK: %[[TRUE:.*]] = arith.constant true
+// CHECK: return %[[TRUE]], %[[TRUE]]
+func.func @signed_div_rem_nonnegative(%a: i32, %b: i32) -> (i1, i1) {
+  %zero = arith.constant 0 : i32
+  %lhs = arith.maxsi %a, %zero : i32
+  %rhs = arith.maxsi %b, %zero : i32
+  %div = arith.divsi %lhs, %rhs : i32
+  %rem = arith.remsi %lhs, %rhs : i32
+  %div_nonnegative = arith.cmpi sge, %div, %zero : i32
+  %rem_nonnegative = arith.cmpi sge, %rem, %zero : i32
+  return %div_nonnegative, %rem_nonnegative : i1, i1
+}
+
+// Remainder magnitude is bounded by the dividend even with an unknown divisor.
+// CHECK-LABEL: func @signed_rem_small_dividend
+// CHECK: %[[TRUE:.*]] = arith.constant true
+// CHECK: return %[[TRUE]]
+func.func @signed_rem_small_dividend(%a: i32, %b: i32) -> i1 {
+  %zero = arith.constant 0 : i32
+  %seven = arith.constant 7 : i32
+  %nonnegative = arith.maxsi %a, %zero : i32
+  %lhs = arith.minsi %nonnegative, %seven : i32
+  %rem = arith.remsi %lhs, %b : i32
+  %bounded = arith.cmpi ule, %rem, %seven : i32
+  return %bounded : i1
+}
+
+// CHECK-LABEL: func @unsigned_for_reflect_bounds
+func.func @unsigned_for_reflect_bounds(%ub: i32) {
+  %c1 = arith.constant 1 : i32
+  scf.for unsigned %iv = %c1 to %ub step %c1 : i32 {
+    // CHECK: test.reflect_bounds <umin = 1 : ui32, umax = 4294967294 : ui32, smin = -2147483648 : si32, smax = 2147483647 : si32>
+    %r = test.reflect_bounds %iv : i32
+    "use"(%r) : (i32) -> ()
+  }
+  return
+}
+
+// CHECK-LABEL: func @unsigned_parallel_reflect_bounds
+func.func @unsigned_parallel_reflect_bounds(%ub: index) {
+  %c1 = arith.constant 1 : index
+  scf.parallel unsigned (%iv) = (%c1) to (%ub) step (%c1) {
+    // CHECK: test.reflect_bounds <umin = 1 : index, umax = -2 : index, smin = -9223372036854775808 : index, smax = 9223372036854775807 : index>
+    %r = test.reflect_bounds %iv : index
+    "use"(%r) : (index) -> ()
+  }
+  return
+}
+
+// Unsigned loop with upper bound 0 has zero trips; subtracting 1 must not
+// underflow to UINT_MAX and infer a bogus range.
+// CHECK-LABEL: func @unsigned_for_zero_ub
+func.func @unsigned_for_zero_ub(%lb: i32) {
+  %c0 = arith.constant 0 : i32
+  %c1 = arith.constant 1 : i32
+  scf.for unsigned %iv = %lb to %c0 step %c1 : i32 {
+    // CHECK: test.reflect_bounds %
+    // CHECK-NOT: test.reflect_bounds <
+    %r = test.reflect_bounds %iv : i32
+    "use"(%r) : (i32) -> ()
+  }
+  return
+}
+
+// Signed loop with upper bound INT_MIN has zero trips; subtracting 1 must not
+// underflow to INT_MAX and infer a bogus range.
+// CHECK-LABEL: func @signed_for_int_min_ub
+func.func @signed_for_int_min_ub(%lb: i32) {
+  %cmin = arith.constant -2147483648 : i32
+  %c1 = arith.constant 1 : i32
+  scf.for %iv = %lb to %cmin step %c1 : i32 {
+    // CHECK: test.reflect_bounds %
+    // CHECK-NOT: test.reflect_bounds <
+    %r = test.reflect_bounds %iv : i32
+    "use"(%r) : (i32) -> ()
+  }
+  return
+}

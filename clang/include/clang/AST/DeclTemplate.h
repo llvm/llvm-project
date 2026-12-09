@@ -316,7 +316,7 @@ class DefaultArgStorage {
 
   static ParmDecl *getParmOwningDefaultArg(ParmDecl *Parm) {
     const DefaultArgStorage &Storage = Parm->getDefaultArgStorage();
-    if (auto *Prev = Storage.ValueOrInherited.template dyn_cast<ParmDecl *>())
+    if (auto *Prev = dyn_cast<ParmDecl *>(Storage.ValueOrInherited))
       Parm = Prev;
     assert(!isa<ParmDecl *>(Parm->getDefaultArgStorage().ValueOrInherited) &&
            "should only be one level of indirection");
@@ -337,9 +337,9 @@ public:
   /// default argument is visible.
   ArgType get() const {
     const DefaultArgStorage *Storage = this;
-    if (const auto *Prev = ValueOrInherited.template dyn_cast<ParmDecl *>())
+    if (const auto *Prev = dyn_cast<ParmDecl *>(ValueOrInherited))
       Storage = &Prev->getDefaultArgStorage();
-    if (const auto *C = Storage->ValueOrInherited.template dyn_cast<Chain *>())
+    if (const auto *C = dyn_cast<Chain *>(Storage->ValueOrInherited))
       return C->Value;
     return cast<ArgType>(Storage->ValueOrInherited);
   }
@@ -347,9 +347,9 @@ public:
   /// Get the parameter from which we inherit the default argument, if any.
   /// This is the parameter on which the default argument was actually written.
   const ParmDecl *getInheritedFrom() const {
-    if (const auto *D = ValueOrInherited.template dyn_cast<ParmDecl *>())
+    if (const auto *D = dyn_cast<ParmDecl *>(ValueOrInherited))
       return D;
-    if (const auto *C = ValueOrInherited.template dyn_cast<Chain *>())
+    if (const auto *C = dyn_cast<Chain *>(ValueOrInherited))
       return C->PrevDeclWithDefaultArg;
     return nullptr;
   }
@@ -469,6 +469,12 @@ class FunctionTemplateSpecializationInfo final
     : public llvm::FoldingSetNode,
       private llvm::TrailingObjects<FunctionTemplateSpecializationInfo,
                                     MemberSpecializationInfo *> {
+public:
+  /// The point at which this function template specialization was
+  /// first instantiated.
+  SourceLocation PointOfInstantiation;
+
+private:
   /// The function template specialization that this structure describes and a
   /// flag indicating if the function is a member specialization.
   llvm::PointerIntPair<FunctionDecl *, 1, bool> Function;
@@ -488,20 +494,15 @@ public:
   /// FIXME: Normally null; tail-allocate this.
   const ASTTemplateArgumentListInfo *TemplateArgumentsAsWritten;
 
-  /// The point at which this function template specialization was
-  /// first instantiated.
-  SourceLocation PointOfInstantiation;
-
 private:
   FunctionTemplateSpecializationInfo(
       FunctionDecl *FD, FunctionTemplateDecl *Template,
       TemplateSpecializationKind TSK, TemplateArgumentList *TemplateArgs,
       const ASTTemplateArgumentListInfo *TemplateArgsAsWritten,
       SourceLocation POI, MemberSpecializationInfo *MSInfo)
-      : Function(FD, MSInfo ? true : false), Template(Template, TSK - 1),
-        TemplateArguments(TemplateArgs),
-        TemplateArgumentsAsWritten(TemplateArgsAsWritten),
-        PointOfInstantiation(POI) {
+      : PointOfInstantiation(POI), Function(FD, MSInfo ? true : false),
+        Template(Template, TSK - 1), TemplateArguments(TemplateArgs),
+        TemplateArgumentsAsWritten(TemplateArgsAsWritten) {
     if (MSInfo)
       getTrailingObjects()[0] = MSInfo;
   }
@@ -819,13 +820,13 @@ protected:
   RedeclarableTemplateDecl(Kind DK, ASTContext &C, DeclContext *DC,
                            SourceLocation L, DeclarationName Name,
                            TemplateParameterList *Params, NamedDecl *Decl)
-      : TemplateDecl(DK, DC, L, Name, Params, Decl), redeclarable_base(C) {}
+      : TemplateDecl(DK, DC, L, Name, Params, Decl),
+        redeclarable_base(C, this) {}
 
 public:
   friend class ASTDeclReader;
   friend class ASTDeclWriter;
   friend class ASTReader;
-  template <class decl_type> friend class RedeclarableTemplate;
 
   /// Retrieves the canonical declaration of this template.
   RedeclarableTemplateDecl *getCanonicalDecl() override {
@@ -993,6 +994,7 @@ protected:
 
 public:
   friend class ASTDeclReader;
+  friend class ASTDeclUnmerger;
   friend class ASTDeclWriter;
 
   /// Load any lazily-loaded specializations from the external source.
@@ -1177,18 +1179,22 @@ class TemplateTypeParmDecl final : public TypeDecl,
   /// the 'typename' keyword.
   ///
   /// If false, it was declared with the 'class' keyword.
-  bool Typename : 1;
+  LLVM_PREFERRED_TYPE(bool)
+  unsigned Typename : 1;
 
   /// Whether this template type parameter has a type-constraint construct.
-  bool HasTypeConstraint : 1;
+  LLVM_PREFERRED_TYPE(bool)
+  unsigned HasTypeConstraint : 1;
 
   /// Whether the type constraint has been initialized. This can be false if the
   /// constraint was not initialized yet or if there was an error forming the
   /// type constraint.
-  bool TypeConstraintInitialized : 1;
+  LLVM_PREFERRED_TYPE(bool)
+  unsigned TypeConstraintInitialized : 1;
 
-  /// The number of type parameters in an expanded parameter pack, if any.
-  UnsignedOrNone NumExpanded = std::nullopt;
+  /// The number of type parameters in an expanded parameter pack, if any,
+  /// stored as the internal representation of an UnsignedOrNone.
+  unsigned NumExpanded : 29;
 
   /// The default template argument, if any.
   using DefArgStorage =
@@ -1199,8 +1205,15 @@ class TemplateTypeParmDecl final : public TypeDecl,
                        SourceLocation IdLoc, IdentifierInfo *Id, bool Typename,
                        bool HasTypeConstraint, UnsignedOrNone NumExpanded)
       : TypeDecl(TemplateTypeParm, DC, IdLoc, Id, KeyLoc), Typename(Typename),
-        HasTypeConstraint(HasTypeConstraint), TypeConstraintInitialized(false),
-        NumExpanded(NumExpanded) {}
+        HasTypeConstraint(HasTypeConstraint), TypeConstraintInitialized(false) {
+    setNumExpansionParameters(NumExpanded);
+  }
+
+  void setNumExpansionParameters(UnsignedOrNone N) {
+    NumExpanded = N.toInternalRepresentation();
+    assert(NumExpanded == N.toInternalRepresentation() &&
+           "too many expansion parameters");
+  }
 
 public:
   static TemplateTypeParmDecl *
@@ -1310,7 +1323,9 @@ public:
   /// \c X<int, unsigned int> results in \c Convertibles being an expanded
   /// parameter pack of size 2 (use getNumExpansionTypes() to get this number).
   /// Retrieves the number of parameters in an expanded parameter pack, if any.
-  UnsignedOrNone getNumExpansionParameters() const { return NumExpanded; }
+  UnsignedOrNone getNumExpansionParameters() const {
+    return UnsignedOrNone::fromInternalRepresentation(NumExpanded);
+  }
 
   /// Returns the type constraint associated with this template parameter (if
   /// any).
@@ -1993,7 +2008,7 @@ public:
                      ClassTemplatePartialSpecializationDecl *>
   getSpecializedTemplateOrPartial() const {
     if (const auto *PartialSpec =
-            SpecializedTemplate.dyn_cast<SpecializedPartialSpecialization *>())
+            dyn_cast<SpecializedPartialSpecialization *>(SpecializedTemplate))
       return PartialSpec->PartialSpecialization;
 
     return cast<ClassTemplateDecl *>(SpecializedTemplate);
@@ -2012,7 +2027,7 @@ public:
   /// itself.
   const TemplateArgumentList &getTemplateInstantiationArgs() const {
     if (const auto *PartialSpec =
-            SpecializedTemplate.dyn_cast<SpecializedPartialSpecialization *>())
+            dyn_cast<SpecializedPartialSpecialization *>(SpecializedTemplate))
       return *PartialSpec->TemplateArgs;
 
     return getTemplateArgs();
@@ -2311,6 +2326,7 @@ protected:
 public:
 
   friend class ASTDeclReader;
+  friend class ASTDeclUnmerger;
   friend class ASTDeclWriter;
   friend class TemplateDeclInstantiator;
 
@@ -2529,7 +2545,7 @@ public:
   }
 
   NamedDecl *getFriendDecl() const override {
-    if (NamedDecl *ND = Friend.dyn_cast<NamedDecl *>())
+    if (NamedDecl *ND = dyn_cast_if_present<NamedDecl *>(Friend))
       return ND;
     return Template.getAsTemplateDecl();
   }
@@ -2766,7 +2782,7 @@ public:
   llvm::PointerUnion<VarTemplateDecl *, VarTemplatePartialSpecializationDecl *>
   getSpecializedTemplateOrPartial() const {
     if (const auto *PartialSpec =
-            SpecializedTemplate.dyn_cast<SpecializedPartialSpecialization *>())
+            dyn_cast<SpecializedPartialSpecialization *>(SpecializedTemplate))
       return PartialSpec->PartialSpecialization;
 
     return cast<VarTemplateDecl *>(SpecializedTemplate);
@@ -2785,7 +2801,7 @@ public:
   /// specialization itself.
   const TemplateArgumentList &getTemplateInstantiationArgs() const {
     if (const auto *PartialSpec =
-            SpecializedTemplate.dyn_cast<SpecializedPartialSpecialization *>())
+            dyn_cast<SpecializedPartialSpecialization *>(SpecializedTemplate))
       return *PartialSpec->TemplateArgs;
 
     return getTemplateArgs();
@@ -3073,6 +3089,7 @@ protected:
 
 public:
   friend class ASTDeclReader;
+  friend class ASTDeclUnmerger;
   friend class ASTDeclWriter;
 
   /// Load any lazily-loaded specializations from the external source.
