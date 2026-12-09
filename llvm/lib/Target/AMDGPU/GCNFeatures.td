@@ -979,6 +979,13 @@ defm F16FP8ConversionInsts : AMDGPUSubtargetFeature<"f16-fp8-conversion-insts",
   "Has f16 conversion to fp8 and bf8 instructions"
 >;
 
+defm FP8ConversionOvflSat : AMDGPUSubtargetFeature<"fp8-conversion-ovfl-sat",
+  "OCP fp8 and bf8 conversions clamp overflow and infinity to the maximum "
+  "finite value when MODE.FP16_OVFL is set",
+  /*GenPredicate=*/1,
+  /*GenAssemblerPredicate=*/0
+>;
+
 defm FP8E5M3Insts : AMDGPUSubtargetFeature<"fp8e5m3-insts",
   "Has fp8 e5m3 format support"
 >;
@@ -2826,6 +2833,7 @@ def FeatureISAVersion13 : FeatureSet<
    FeatureOCPFP8ConversionInsts,
    FeatureFP8F16ConversionInsts,
    FeatureF16FP8ConversionInsts,
+   FeatureFP8ConversionOvflSat,
    FeaturePackedTID,
    FeatureVcmpxPermlaneHazard,
    FeatureSALUFloatInsts,
