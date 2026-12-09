@@ -714,4 +714,38 @@ namespace WithinLifetime {
   static_assert(f(42), ""); // all-error {{not an integral constant expression}} \
                             // all-note {{in call to}}
 }
+
+namespace InvalidDeclInIsTrivialMemoryOperation {
+  struct A { // all-note {{definition}}
+    A((B)); // all-error {{field has incomplete type}}
+    struct B {
+    } b;
+  };
+  constexpr int foo() {
+    A a, b;
+    b = a;
+  }
+  static_assert(foo(), ""); // all-error {{not an integral constant expression}}
+}
+
 #endif
+
+namespace CheckRange {
+  struct S {};
+
+  struct I {
+    S s;
+    int n = 42;
+  };
+
+  constexpr void foo(I *i1, I *i2) { *i2 = *i1; } // all-note {{member call on dereferenced one-past-the-end pointer}}
+
+  consteval unsigned bar() {
+    I i[]{{{}, 1}};
+    foo(i, i + 1); // all-note {{in call to}}
+    return 1;
+  }
+
+  static_assert(bar(), ""); // all-error {{not an integral constant expression}} \
+                            // all-note {{in call to}}
+}

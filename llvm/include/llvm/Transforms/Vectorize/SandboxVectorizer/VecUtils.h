@@ -18,6 +18,7 @@
 #include "llvm/SandboxIR/Type.h"
 #include "llvm/SandboxIR/Utils.h"
 #include "llvm/Support/Compiler.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <iterator>
 
 namespace llvm {
@@ -410,6 +411,10 @@ public:
     return Pack;
   }
 
+  /// Packs values in \p ToPack and returns the packed value.
+  LLVM_ABI static Value *createPack(BndlRef<Value *> ToPack, BasicBlock *UserBB,
+                                    const InstrMaps &IMaps);
+
   /// Emits the necessary instruction sequence to extract element of type \p
   /// ExtrTy at \p Lane from \p FromVec. Emits instructions before \p WhereIt.
   /// Returns the extracted value.
@@ -539,6 +544,44 @@ public:
     auto End = LaneValueEnumerator<decltype(Range.begin())>(Range.end(),
                                                             Range.end(), 0);
     return make_range(Begin, End);
+  }
+
+  /// Given the alignments of the instructions before vectorization, this
+  /// returns the alignment of the vectorized instruction.
+  template <typename AlignRangeT, typename TypeRangeT>
+  static Align getVecAlignment(AlignRangeT AlignRange, TypeRangeT TypeRange) {
+    assert(AlignRange.begin() != AlignRange.end() && "Expected non empty!");
+    assert(TypeRange.begin() != TypeRange.end() && "Expected non empty!");
+    assert(AlignRange.end() - AlignRange.begin() ==
+               TypeRange.end() - TypeRange.begin() &&
+           "Expected same size!");
+    // TODO: Implement smarter aligment deduction based on types.
+    // For now we return the alignment of the first element.
+    return *AlignRange.begin();
+  }
+
+  /// Helper for getVecAlignment(AlignRange, TypeRange).
+  template <typename InstrRangeT>
+  static Align getVecAlignment(InstrRangeT InstrRange) {
+    auto AlignRange = map_range(
+        InstrRange, [](auto *I) -> Align { return getLoadStoreAlignment(I); });
+    auto TypeRange = map_range(InstrRange, [](auto *I) -> Type * {
+      return Utils::getExpectedType(I);
+    });
+    return getVecAlignment(AlignRange, TypeRange);
+  }
+
+  /// Propagates metadata from the values in \p VL to the vector instruction
+  /// \p I, as done by the vectorizers.
+  template <typename ValueRangeT>
+  static void propagateMetadataForVectorization(Instruction *I,
+                                                const ValueRangeT &VL) {
+    auto *LLVM_I = cast<llvm::Instruction>(I->Val);
+    SmallVector<llvm::Value *> LLVM_VL;
+    LLVM_VL.reserve(VL.size());
+    for (Value *V : VL)
+      LLVM_VL.push_back(V->Val);
+    llvm::propagateMetadataForVectorization(LLVM_I, LLVM_VL);
   }
 
 #ifndef NDEBUG

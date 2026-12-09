@@ -23,6 +23,9 @@
 #include "llvm/Support/CodeGen.h"
 #include "llvm/Target/TargetMachine.h"
 
+struct RetpolineThunkInserter;
+struct LVIThunkInserter;
+
 namespace llvm {
 
 class FunctionPass;
@@ -250,7 +253,8 @@ FunctionPass *createX86LowerTileCopyLegacyPass();
 /// Return a pass that inserts int3 at the end of the function if it ends with a
 /// CALL instruction. The pass does the same for each funclet as well. This
 /// ensures that the open interval of function start and end PCs contains all
-/// return addresses for the benefit of the Windows x64 unwinder.
+/// return addresses for the benefit of the Windows x64 unwinder. Also inserts
+/// padding where a call's return address would cross an EH boundary.
 class X86AvoidTrailingCallPass
     : public RequiredPassInfoMixin<X86AvoidTrailingCallPass> {
 public:
@@ -338,7 +342,21 @@ public:
 FunctionPass *createX86CompressEVEXLegacyPass();
 
 /// This pass creates the thunks for the retpoline feature.
-FunctionPass *createX86IndirectThunksPass();
+class X86IndirectThunksPass
+    : public RequiredPassInfoMixin<X86IndirectThunksPass> {
+  std::unique_ptr<RetpolineThunkInserter> RetpolineInserter;
+  std::unique_ptr<LVIThunkInserter> LVIInserter;
+
+public:
+  X86IndirectThunksPass();
+  X86IndirectThunksPass(X86IndirectThunksPass &&);
+  ~X86IndirectThunksPass();
+
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createX86IndirectThunksLegacyPass();
 
 /// This pass replaces ret instructions with jmp's to __x86_return thunk.
 class X86ReturnThunksPass : public OptionalPassInfoMixin<X86ReturnThunksPass> {
@@ -373,6 +391,21 @@ public:
 };
 
 FunctionPass *createX86PartialReductionLegacyPass();
+
+/// Return a pass that inserts sfence intrinsics between non-temporal stores and
+/// potential synchronization points (or function returns).
+class X86FenceNonTemporalStoresPass
+    : public RequiredPassInfoMixin<X86FenceNonTemporalStoresPass> {
+private:
+  const X86TargetMachine *TM;
+
+public:
+  explicit X86FenceNonTemporalStoresPass(const X86TargetMachine *TM = nullptr)
+      : TM(TM) {}
+  PreservedAnalyses run(Function &F, FunctionAnalysisManager &FAM);
+};
+
+FunctionPass *createX86FenceNonTemporalStoresLegacyPass();
 
 /// // Analyzes and emits pseudos to support Win x64 Unwind V2.
 class X86WinEHUnwindV2Pass
@@ -514,11 +547,11 @@ void initializeX86CmovConversionLegacyPass(PassRegistry &);
 void initializeX86DAGToDAGISelLegacyPass(PassRegistry &);
 void initializeX86DomainReassignmentLegacyPass(PassRegistry &);
 void initializeX86DynAllocaExpanderLegacyPass(PassRegistry &);
-void initializeX86ExecutionDomainFixPass(PassRegistry &);
 void initializeX86ExpandPseudoLegacyPass(PassRegistry &);
 void initializeX86FPStackifierLegacyPass(PassRegistry &);
 void initializeX86FastPreTileConfigLegacyPass(PassRegistry &);
 void initializeX86FastTileConfigLegacyPass(PassRegistry &);
+void initializeX86FenceNonTemporalStoresLegacyPass(PassRegistry &);
 void initializeX86FixupSetCCLegacyPass(PassRegistry &);
 void initializeX86FlagsCopyLoweringLegacyPass(PassRegistry &);
 void initializeX86IndirectBranchTrackingLegacyPass(PassRegistry &);

@@ -193,7 +193,6 @@ defm unsigned : OptInFC1FFlag<"unsigned", "Enables UNSIGNED type">;
 defm out_of_bounds_subscripts : OptOutFC1FFlag<"out-of-bounds-subscripts",
   "Accept a constant subscript that is out of bounds, with a warning (default)",
   "Reject a constant subscript that is out of bounds with an error">;
-defm enumeration_type : OptInFC1FFlag<"enumeration-type", "Enables F2023 ENUMERATION TYPE (experimental; FIR lowering is incomplete)">;
 defm openacc_default_none_scalars_strict : OptOutFC1FFlag<"openacc-default-none-scalars-strict",
   "Require explicit data clauses for all variables (including scalars) under OpenACC DEFAULT(NONE)",
   "Allow scalars without explicit data clauses under OpenACC DEFAULT(NONE) (default, pre-OpenACC-3.2 behavior)">;
@@ -318,6 +317,12 @@ def fdo_concurrent_to_openmp_EQ : Joined<["-"], "fdo-concurrent-to-openmp=">,
   HelpText<"Try to map `do concurrent` loops to OpenMP [none|host|device]">,
       Values<"none, host, device">;
 
+def fimplicit_default_mapper_allocatable_members : Flag<["-"], "fimplicit-default-mapper-allocatable-members">,
+  Group<f_Group>, HelpText<"Enable implicit allocatable member maps in compiler-generated OpenMP default mappers">;
+def fno_implicit_default_mapper_allocatable_members : Flag<["-"], "fno-implicit-default-mapper-allocatable-members">,
+  Group<f_Group>, HelpText<"Disable implicit allocatable member maps in compiler-generated OpenMP default mappers">;
+
+
 def J : JoinedOrSeparate<["-"], "J">,
   Flags<[RenderJoined]>, Group<gfortran_Group>, Alias<module_dir>;
 
@@ -329,6 +334,13 @@ def fno_fast_real_mod : Flag<["-"], "fno-fast-real-mod">, Group<f_Group>,
 def fcheck_integer_mod_zero_divisor
     : Flag<["-"], "fcheck-integer-mod-zero-divisor">, Group<f_Group>,
       HelpText<"Check for a zero divisor in integer MOD and MODULO">;
+
+def fcompensated_sum : Flag<["-"], "fcompensated-sum">, Group<f_Group>,
+  HelpText<"Use compensated algorithm for SUM intrinsic for REAL and COMPLEX types">,
+  DocBrief<[{Use a compensated summation algorithm for the SUM intrinsic on REAL and
+COMPLEX types. This algorithm tracks and compensates for rounding errors in
+floating-point summation, generally achieving higher accuracy than a simple
+summation algorithm. However, this algorithm is slower than a simple summation.}]>;
 
 defm fp_sum_reassociation
     : BoolOptionWithoutMarshalling<

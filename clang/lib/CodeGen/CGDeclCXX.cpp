@@ -451,7 +451,7 @@ llvm::Function *CodeGenModule::CreateGlobalInitOrCleanUpFunction(
     SetInternalFunctionAttributes(GlobalDecl(), Fn, FI);
   else {
     SetLLVMFunctionAttributes(GlobalDecl(), FI, Fn, false);
-    SetLLVMFunctionAttributesForDefinition(nullptr, Fn);
+    SetLLVMFunctionAttributesForDefinition(GlobalDecl(), Fn);
     getTargetCodeGenInfo().setTargetAttributes(nullptr, Fn, *this);
   }
 
@@ -487,6 +487,10 @@ llvm::Function *CodeGenModule::CreateGlobalInitOrCleanUpFunction(
   if (getLangOpts().Sanitize.has(SanitizerKind::Thread) &&
       !isInNoSanitizeList(SanitizerKind::Thread, Fn, Loc))
     Fn->addFnAttr(llvm::Attribute::SanitizeThread);
+
+  if (getLangOpts().Sanitize.has(SanitizerKind::Concurrency) &&
+      !isInNoSanitizeList(SanitizerKind::Concurrency, Fn, Loc))
+    Fn->addFnAttr(llvm::Attribute::SanitizeConcurrency);
 
   if (getLangOpts().Sanitize.has(SanitizerKind::NumericalStability) &&
       !isInNoSanitizeList(SanitizerKind::NumericalStability, Fn, Loc))

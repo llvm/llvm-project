@@ -14,36 +14,90 @@
 #include "asan_allocator.h"
 #include "asan_poisoning.h"
 #include "asan_thread.h"
+#include "sanitizer_common/sanitizer_mem_inline.h"
 
 namespace __asan {
 
-static const u64 kMagic1 = kAsanStackAfterReturnMagic;
-static const u64 kMagic2 = (kMagic1 << 8) | kMagic1;
-static const u64 kMagic4 = (kMagic2 << 16) | kMagic2;
-static const u64 kMagic8 = (kMagic4 << 32) | kMagic4;
+namespace {
+struct ShadowPattern {
+  u8 data[256];
+  constexpr ShadowPattern() : data{} {
+    for (uptr i = 128; i < 256; i++) data[i] = kAsanStackRightRedzoneMagic;
+  }
+};
+alignas(64) constexpr ShadowPattern kShadowPattern;
+}  // namespace
 
 static const u64 kAllocaRedzoneSize = 32UL;
 static const u64 kAllocaRedzoneMask = 31UL;
 
-// For small size classes inline PoisonShadow for better performance.
-ALWAYS_INLINE void SetShadow(uptr ptr, uptr size, uptr class_id, u64 magic) {
-  CHECK(AddrIsAlignedByGranularity(ptr + size));
-  u64* shadow = reinterpret_cast<u64*>(MemToShadow(ptr));
-  if (ASAN_SHADOW_SCALE == 3 && class_id <= 6) {
-    // This code expects ASAN_SHADOW_SCALE=3.
-    for (uptr i = 0; i < (((uptr)1) << class_id); i++) {
-      shadow[i] = magic;
-      // Make sure this does not become memset.
-      SanitizerBreakOptimization(nullptr);
-    }
-  } else {
-    // The size class is too big, it's cheaper to poison only size bytes.
-    PoisonShadow(ptr, size, static_cast<u8>(magic));
-  }
-
+NOINLINE static void SetShadowSlow(uptr ptr, uptr size, uptr class_id,
+                                   u8 magic) {
+  PoisonShadow(ptr, size, magic);
   if (magic == 0) {
     uptr redzone_size = FakeStack::BytesInSizeClass(class_id) - size;
     PoisonShadow(ptr + size, redzone_size, kAsanStackRightRedzoneMagic);
+  }
+}
+
+// For small size classes inline PoisonShadow for better performance.
+template <uptr ClassId>
+static ALWAYS_INLINE void SetShadow(uptr ptr, uptr size, u8 magic) {
+  DCHECK(AddrIsAlignedByGranularity(ptr + size));
+  if constexpr (ASAN_SHADOW_SCALE != 3 || ClassId > 6) {
+    // The size class is too big, it's cheaper to poison only size bytes.
+    SetShadowSlow(ptr, size, ClassId, magic);
+    return;
+  }
+  // This code expects ASAN_SHADOW_SCALE=3.
+  constexpr uptr kNumBytes = ((uptr)8) << ClassId;
+  const uptr kClassSize = FakeStack::BytesInSizeClass(ClassId);
+  DCHECK(AddrIsInMem(ptr));
+  u64* shadow = reinterpret_cast<u64*>(MEM_TO_SHADOW(ptr));
+  if constexpr (ClassId <= 4) {
+    if (magic == 0) {
+      DCHECK_LE(size, kClassSize);
+      const u8* src = kShadowPattern.data + 128 - (size >> ASAN_SHADOW_SCALE);
+      CopyBytesInline<kNumBytes>(shadow, src);
+      return;
+    }
+  }
+
+  FillBytesInline<kNumBytes>(shadow, magic);
+  if constexpr (ClassId > 4) {
+    if (magic == 0) {
+      uptr redzone_size = kClassSize - size;
+      PoisonShadow(ptr + size, redzone_size, kAsanStackRightRedzoneMagic);
+    }
+  }
+}
+
+static void SetShadow(uptr ptr, uptr size, uptr class_id, u8 magic) {
+  switch (class_id) {
+    case 0:
+      SetShadow<0>(ptr, size, magic);
+      return;
+    case 1:
+      SetShadow<1>(ptr, size, magic);
+      return;
+    case 2:
+      SetShadow<2>(ptr, size, magic);
+      return;
+    case 3:
+      SetShadow<3>(ptr, size, magic);
+      return;
+    case 4:
+      SetShadow<4>(ptr, size, magic);
+      return;
+    case 5:
+      SetShadow<5>(ptr, size, magic);
+      return;
+    case 6:
+      SetShadow<6>(ptr, size, magic);
+      return;
+    default:
+      SetShadowSlow(ptr, size, class_id, magic);
+      return;
   }
 }
 
@@ -112,7 +166,7 @@ ALWAYS_INLINE USED
     FakeFrame* FakeStack::Allocate(uptr stack_size_log, uptr class_id,
                                    uptr real_stack) {
   CHECK_LT(class_id, kNumberOfSizeClasses);
-  if (needs_gc_)
+  if (UNLIKELY(needs_gc_))
     GC(real_stack);
   uptr& hint_position = hint_position_[class_id];
   const int num_iter = NumberOfFrames(stack_size_log, class_id);
@@ -157,6 +211,27 @@ uptr FakeStack::AddrIsInFakeStack(uptr ptr, uptr* frame_beg, uptr* frame_end) {
 
 void FakeStack::HandleNoReturn() { needs_gc_ = true; }
 
+// Calls fn(frame, class_id, flag) for every frame whose allocation flag is set.
+template <typename Fn>
+ALWAYS_INLINE void FakeStack::ForEachAllocatedFrame(Fn fn) {
+  for (uptr class_id = 0; class_id < kNumberOfSizeClasses; class_id++) {
+    u8* flags = GetFlags(stack_size_log(), class_id);
+    const uptr n = NumberOfFrames(stack_size_log(), class_id);
+    for (uptr i = 0; i < n; i++) {
+      // Most flags are usually clear: skip 8 at once.
+      if (i + sizeof(u64) <= n && IsAligned((uptr)&flags[i], sizeof(u64)) &&
+          *reinterpret_cast<u64*>(&flags[i]) == 0) {
+        i += sizeof(u64) - 1;
+        continue;
+      }
+      if (!flags[i])
+        continue;
+      u8* frame = GetFrame(stack_size_log(), class_id, i);
+      fn(reinterpret_cast<FakeFrame*>(frame), class_id, &flags[i]);
+    }
+  }
+}
+
 // Hack: The statement below is not true if we take into account sigaltstack or
 // makecontext. It should be possible to make GC to discard wrong stack frame if
 // we use these tools. For now, let's support the simplest case and allow GC to
@@ -178,39 +253,23 @@ NOINLINE void FakeStack::GC(uptr real_stack) {
   if (real_stack < bottom || real_stack > top)
     return;  // Not the default stack.
 
-  for (uptr class_id = 0; class_id < kNumberOfSizeClasses; class_id++) {
-    u8* flags = GetFlags(stack_size_log(), class_id);
-    for (uptr i = 0, n = NumberOfFrames(stack_size_log(), class_id); i < n;
-         i++) {
-      if (flags[i] == 0)
-        continue;  // not allocated.
-      FakeFrame* ff =
-          reinterpret_cast<FakeFrame*>(GetFrame(stack_size_log(), class_id, i));
-      // GC only on the default stack.
-      if (bottom < ff->real_stack && ff->real_stack < real_stack) {
-        flags[i] = 0;
-        // Poison the frame, so the any access will be reported as UAR.
-        SetShadow(reinterpret_cast<uptr>(ff), BytesInSizeClass(class_id),
-                  class_id, kMagic8);
-      }
+  ForEachAllocatedFrame([&](FakeFrame* ff, uptr class_id, u8* flag) {
+    // GC only on the default stack.
+    if (bottom < ff->real_stack && ff->real_stack < real_stack) {
+      *flag = 0;
+      // Poison the frame, so any access will be reported as UAR.
+      SetShadow(reinterpret_cast<uptr>(ff), BytesInSizeClass(class_id),
+                class_id, kAsanStackAfterReturnMagic);
     }
-  }
+  });
   needs_gc_ = false;
 }
 
 void FakeStack::ForEachFakeFrame(RangeIteratorCallback callback, void* arg) {
-  for (uptr class_id = 0; class_id < kNumberOfSizeClasses; class_id++) {
-    u8* flags = GetFlags(stack_size_log(), class_id);
-    for (uptr i = 0, n = NumberOfFrames(stack_size_log(), class_id); i < n;
-         i++) {
-      if (flags[i] == 0)
-        continue;  // not allocated.
-      FakeFrame* ff =
-          reinterpret_cast<FakeFrame*>(GetFrame(stack_size_log(), class_id, i));
-      uptr begin = reinterpret_cast<uptr>(ff);
-      callback(begin, begin + FakeStack::BytesInSizeClass(class_id), arg);
-    }
-  }
+  ForEachAllocatedFrame([&](FakeFrame* ff, uptr class_id, u8*) {
+    uptr begin = reinterpret_cast<uptr>(ff);
+    callback(begin, begin + BytesInSizeClass(class_id), arg);
+  });
 }
 
 #if (SANITIZER_LINUX && !SANITIZER_ANDROID) || SANITIZER_FUCHSIA
@@ -268,35 +327,38 @@ static FakeStack* GetFakeStackFastAlways() {
   return fs;
 }
 
-static ALWAYS_INLINE uptr OnMalloc(uptr class_id, uptr size) {
+template <uptr ClassId>
+static ALWAYS_INLINE uptr OnMalloc(uptr size) {
   FakeStack* fs = GetFakeStackFast();
-  if (!fs)
+  if (UNLIKELY(!fs))
     return 0;
   FakeFrame* ff =
-      fs->Allocate(fs->stack_size_log(), class_id, GET_CURRENT_FRAME());
-  if (!ff)
+      fs->Allocate(fs->stack_size_log(), ClassId, GET_CURRENT_FRAME());
+  if (UNLIKELY(!ff))
     return 0;  // Out of fake stack.
   uptr ptr = reinterpret_cast<uptr>(ff);
-  SetShadow(ptr, size, class_id, 0);
+  SetShadow<ClassId>(ptr, size, 0);
   return ptr;
 }
 
-static ALWAYS_INLINE uptr OnMallocAlways(uptr class_id, uptr size) {
+template <uptr ClassId>
+static ALWAYS_INLINE uptr OnMallocAlways(uptr size) {
   FakeStack* fs = GetFakeStackFastAlways();
-  if (!fs)
+  if (UNLIKELY(!fs))
     return 0;
   FakeFrame* ff =
-      fs->Allocate(fs->stack_size_log(), class_id, GET_CURRENT_FRAME());
-  if (!ff)
+      fs->Allocate(fs->stack_size_log(), ClassId, GET_CURRENT_FRAME());
+  if (UNLIKELY(!ff))
     return 0;  // Out of fake stack.
   uptr ptr = reinterpret_cast<uptr>(ff);
-  SetShadow(ptr, size, class_id, 0);
+  SetShadow<ClassId>(ptr, size, 0);
   return ptr;
 }
 
-static ALWAYS_INLINE void OnFree(uptr ptr, uptr class_id, uptr size) {
-  FakeStack::Deallocate(ptr, class_id);
-  SetShadow(ptr, size, class_id, kMagic8);
+template <uptr ClassId>
+static ALWAYS_INLINE void OnFree(uptr ptr, uptr size) {
+  FakeStack::Deallocate(ptr, ClassId);
+  SetShadow<ClassId>(ptr, size, kAsanStackAfterReturnMagic);
 }
 
 }  // namespace __asan
@@ -306,15 +368,15 @@ using namespace __asan;
 #define DEFINE_STACK_MALLOC_FREE_WITH_CLASS_ID(class_id)                      \
   extern "C" SANITIZER_INTERFACE_ATTRIBUTE uptr                               \
   __asan_stack_malloc_##class_id(uptr size) {                                 \
-    return OnMalloc(class_id, size);                                          \
+    return OnMalloc<class_id>(size);                                          \
   }                                                                           \
   extern "C" SANITIZER_INTERFACE_ATTRIBUTE uptr                               \
   __asan_stack_malloc_always_##class_id(uptr size) {                          \
-    return OnMallocAlways(class_id, size);                                    \
+    return OnMallocAlways<class_id>(size);                                    \
   }                                                                           \
   extern "C" SANITIZER_INTERFACE_ATTRIBUTE void __asan_stack_free_##class_id( \
       uptr ptr, uptr size) {                                                  \
-    OnFree(ptr, class_id, size);                                              \
+    OnFree<class_id>(ptr, size);                                              \
   }
 
 DEFINE_STACK_MALLOC_FREE_WITH_CLASS_ID(0)

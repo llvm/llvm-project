@@ -1,13 +1,13 @@
 if(LIBC_TESTS_CAN_USE_MPFR OR LIBC_TESTS_CAN_USE_MPC)
   add_library(libc.utils.MPCommon STATIC
-    MPCommon.cpp
-    MPCommon.h
-    mpfr_inc.h
+      MPCommon.cpp
+      MPCommon.h
+      mpfr_inc.h
   )
   _get_common_test_compile_options(compile_options "" "")
   # mpfr/gmp headers do not work with -ffreestanding flag.
   list(REMOVE_ITEM compile_options "-ffreestanding")
-  target_compile_options(libc.utils.MPCommon PRIVATE -O3 ${compile_options})
+  target_compile_options(libc.utils.MPCommon PRIVATE ${compile_options})
   add_dependencies(
     libc.utils.MPCommon
     libc.hdr.stdint_proxy
@@ -35,13 +35,13 @@ endif()
 
 if(LIBC_TESTS_CAN_USE_MPFR)
   add_library(libc.utils.MPFRWrapper STATIC
-    MPFRUtils.cpp
-    MPFRUtils.h
+      MPFRUtils.cpp
+      MPFRUtils.h
   )
   _get_common_test_compile_options(compile_options "" "")
   # mpfr/gmp headers do not work with -ffreestanding flag.
   list(REMOVE_ITEM compile_options "-ffreestanding")
-  target_compile_options(libc.utils.MPFRWrapper PRIVATE ${libc_opt_high_flag} ${compile_options})
+  target_compile_options(libc.utils.MPFRWrapper PRIVATE ${compile_options})
   add_dependencies(
     libc.utils.MPFRWrapper
     libc.utils.MPCommon

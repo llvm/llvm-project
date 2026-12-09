@@ -119,8 +119,7 @@ void llvm::detachDeadBlocks(ArrayRef<BasicBlock *> BBs,
       if (isa<FuncletPadInst>(I)) {
         UniqueEHRetBlocksToDelete.clear();
 
-        for (User *User : I.users()) {
-          Instruction *ReturnInstr = dyn_cast<Instruction>(User);
+        for (Instruction *ReturnInstr : I.users()) {
           // If we have a cleanupret or catchret block, replace it with just an
           // unreachable. The other alternative, that may use a catchpad is a
           // catchswitch. That does not need special handling for now.
@@ -170,6 +169,25 @@ void llvm::DeleteDeadBlocks(ArrayRef <BasicBlock *> BBs, DomTreeUpdater *DTU,
       DTU->deleteBB(BB);
     else
       BB->eraseFromParent();
+}
+
+SmallVector<bool> llvm::computeReachableBlocks(const BasicBlock &Entry) {
+  SmallVector<bool> Reachable(Entry.getParent()->getMaxBlockNumber());
+  Reachable[Entry.getNumber()] = true;
+
+  SmallVector<const BasicBlock *, 16> Worklist = {&Entry};
+
+  while (!Worklist.empty()) {
+    const BasicBlock *BB = Worklist.pop_back_val();
+    for (const BasicBlock *Succ : successors(BB)) {
+      if (!Reachable[Succ->getNumber()]) {
+        Reachable[Succ->getNumber()] = true;
+        Worklist.push_back(Succ);
+      }
+    }
+  }
+
+  return Reachable;
 }
 
 bool llvm::EliminateUnreachableBlocks(Function &F, DomTreeUpdater *DTU,
@@ -289,14 +307,8 @@ bool llvm::MergeBlockIntoPredecessor(BasicBlock *BB, DomTreeUpdater *DTU,
                     << PredBB->getName() << "\n");
 
   // Begin by getting rid of unneeded PHIs.
-  SmallVector<AssertingVH<Value>, 4> IncomingValues;
-  if (isa<PHINode>(BB->front())) {
-    for (PHINode &PN : BB->phis())
-      if (!isa<PHINode>(PN.getIncomingValue(0)) ||
-          cast<PHINode>(PN.getIncomingValue(0))->getParent() != BB)
-        IncomingValues.push_back(PN.getIncomingValue(0));
+  if (isa<PHINode>(BB->front()))
     FoldSingleEntryPHINodes(BB, MemDep);
-  }
 
   if (DT) {
     assert(!DTU && "cannot use both DT and DTU for updates");
@@ -1734,30 +1746,6 @@ llvm::SplitBlockAndInsertSimpleForLoop(Value *End,
   IV->addIncoming(IVNext, LoopBody);
 
   return std::make_pair(&*LoopBody->getFirstNonPHIIt(), IV);
-}
-
-void llvm::SplitBlockAndInsertForEachLane(
-    ElementCount EC, Type *IndexTy, BasicBlock::iterator InsertBefore,
-    std::function<void(IRBuilderBase &, Value *)> Func) {
-
-  IRBuilder<> IRB(InsertBefore);
-
-  if (EC.isScalable()) {
-    Value *NumElements = IRB.CreateElementCount(IndexTy, EC);
-
-    auto [BodyIP, Index] =
-      SplitBlockAndInsertSimpleForLoop(NumElements, InsertBefore);
-
-    IRB.SetInsertPoint(BodyIP);
-    Func(IRB, Index);
-    return;
-  }
-
-  unsigned Num = EC.getFixedValue();
-  for (unsigned Idx = 0; Idx < Num; ++Idx) {
-    IRB.SetInsertPoint(InsertBefore);
-    Func(IRB, ConstantInt::get(IndexTy, Idx));
-  }
 }
 
 void llvm::SplitBlockAndInsertForEachLane(

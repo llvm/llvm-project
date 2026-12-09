@@ -804,6 +804,13 @@ private:
     /// The location that the Value was defined at.
     SMLoc loc;
   };
+  /// This class represents a forward reference to a Value.
+  struct ForwardRefInfo {
+    /// The id of the name scope the reference was made in.
+    unsigned scopeId;
+    /// The location of the first reference.
+    SMLoc loc;
+  };
 
   /// Returns the info for a block at the current scope for the given name.
   BlockDefinition &getBlockInfoByName(StringRef name) {
@@ -833,6 +840,11 @@ private:
     return forwardRefPlaceholders.count(value);
   }
 
+  /// Return the id of the current name scope.
+  unsigned getCurrentScopeId() const {
+    return isolatedNameScopes.back().scopeIds.back();
+  }
+
   /// This struct represents an isolated SSA name scope. This scope may contain
   /// other nested non-isolated scopes. These scopes are used for operations
   /// that are known to be isolated to allow for reusing names within their
@@ -844,10 +856,14 @@ private:
     }
 
     /// Push a nested name scope.
-    void pushSSANameScope() { definitionsPerScope.push_back({}); }
+    void pushSSANameScope(unsigned scopeId) {
+      scopeIds.push_back(scopeId);
+      definitionsPerScope.push_back({});
+    }
 
     /// Pop a nested name scope.
     void popSSANameScope() {
+      scopeIds.pop_back();
       for (auto &def : definitionsPerScope.pop_back_val())
         values.erase(def.getKey());
     }
@@ -858,10 +874,16 @@ private:
 
     /// This keeps track of all of the values defined by a specific name scope.
     SmallVector<llvm::StringSet<>, 2> definitionsPerScope;
+
+    /// The id of each nested name scope, parallel to definitionsPerScope.
+    SmallVector<unsigned, 2> scopeIds;
   };
 
   /// A list of isolated name scopes.
   SmallVector<IsolatedSSANameScope, 2> isolatedNameScopes;
+
+  /// Counter for assigning unique name scope ids.
+  unsigned nextScopeId = 0;
 
   /// This keeps track of the block names as well as the location of the first
   /// reference for each nested name scope. This is used to diagnose invalid
@@ -869,9 +891,10 @@ private:
   SmallVector<DenseMap<StringRef, BlockDefinition>, 2> blocksByName;
   SmallVector<DenseMap<Block *, SMLoc>, 2> forwardRef;
 
-  /// These are all of the placeholders we've made along with the location of
-  /// their first reference, to allow checking for use of undefined values.
-  DenseMap<Value, SMLoc> forwardRefPlaceholders;
+  /// These are all of the placeholders we've made along with the location and
+  /// scope of their first reference, to allow checking for use of undefined
+  /// values.
+  DenseMap<Value, ForwardRefInfo> forwardRefPlaceholders;
 
   /// Operations that define the placeholders. These are kept until the end of
   /// of the lifetime of the parser because some custom parsers may store
@@ -931,7 +954,7 @@ ParseResult OperationParser::finalize() {
     SmallVector<const char *, 4> errors;
     // Iteration over the map isn't deterministic, so sort by source location.
     for (auto entry : forwardRefPlaceholders)
-      errors.push_back(entry.second.getPointer());
+      errors.push_back(entry.second.loc.getPointer());
     llvm::array_pod_sort(errors.begin(), errors.end());
 
     for (const char *entry : errors) {
@@ -999,7 +1022,7 @@ void OperationParser::pushSSANameScope(bool isIsolated) {
   // Push back a new name definition scope.
   if (isIsolated)
     isolatedNameScopes.push_back({});
-  isolatedNameScopes.back().pushSSANameScope();
+  isolatedNameScopes.back().pushSSANameScope(nextScopeId++);
 }
 
 ParseResult OperationParser::popSSANameScope() {
@@ -1060,6 +1083,17 @@ ParseResult OperationParser::addDefinition(UnresolvedOperand useInfo,
                   useInfo.number, "' has type ", value.getType())
           .attachNote(getEncodedSourceLocation(entries[useInfo.number].loc))
           .append("previously used here with type ", existing.getType());
+    }
+
+    // The use must be in this scope or in a scope nested in it. Scope ids only
+    // grow, so a smaller id means the use is in an enclosing or sibling region.
+    unsigned refScopeId = forwardRefPlaceholders.lookup(existing).scopeId;
+    if (getCurrentScopeId() > refScopeId) {
+      return emitError(useInfo.location)
+          .append("SSA value '", useInfo.name,
+                  "' is used outside the region that defines it")
+          .attachNote(getEncodedSourceLocation(entries[useInfo.number].loc))
+          .append("used here");
     }
 
     // If it was a forward reference, update everything that used it to use
@@ -1251,7 +1285,7 @@ Value OperationParser::createForwardRefPlaceholder(SMLoc loc, Type type) {
       getEncodedSourceLocation(loc), name, type, /*operands=*/{},
       /*attributes=*/NamedAttrList(), /*properties=*/PropertyRef(),
       /*successors=*/{}, /*numRegions=*/0);
-  forwardRefPlaceholders[op->getResult(0)] = loc;
+  forwardRefPlaceholders[op->getResult(0)] = {getCurrentScopeId(), loc};
   forwardRefOps.insert(op);
   return op->getResult(0);
 }

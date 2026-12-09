@@ -37,6 +37,7 @@ class GetElementPtrInst;
 class InsertElementInst;
 class InsertValueInst;
 class Instruction;
+class InstructionCost;
 class LoopInfo;
 class OptimizationRemarkEmitter;
 class PHINode;
@@ -156,6 +157,14 @@ private:
                              slpvectorizer::BoUpSLP &R,
                              SmallVectorImpl<WeakTrackingVH> &PostponedInsts);
 
+  /// Tries to vectorize the horizontal reductions, rooted at the seed values
+  /// \p Vals (or at the incoming values of the non-header PHI nodes in \p
+  /// Vals), before the seeds themselves, if they are the reductions of the
+  /// loop accumulators, vectorizable along their own reduced values.
+  /// \returns true if any reduction was vectorized.
+  bool vectorizeSeedReductions(ArrayRef<Value *> Vals,
+                               slpvectorizer::BoUpSLP &R);
+
   /// Make an attempt to vectorize reduction and then try to vectorize
   /// postponed binary operations.
   /// \returns true on any successfull vectorization.
@@ -205,11 +214,14 @@ private:
   /// Single vectorization attempt for a store chain. \p vectorizeStoreChain
   /// wraps this to retry once with runtime alias checks enabled when the
   /// normal attempt is blocked only by runtime-checkable may-alias
-  /// dependencies.
-  std::optional<bool> vectorizeStoreChainImpl(ArrayRef<Value *> Chain,
-                                              slpvectorizer::BoUpSLP &R,
-                                              unsigned Idx, unsigned MinVF,
-                                              unsigned &Size);
+  /// dependencies. If \p PriceSplittable is true and the stored values can be
+  /// split, the tree is not vectorized and \p UnsplitCost gets its cost. The
+  /// tree with the split stored values is vectorized only if it is cheaper
+  /// than \p UnsplitCost.
+  std::optional<bool>
+  vectorizeStoreChainImpl(ArrayRef<Value *> Chain, slpvectorizer::BoUpSLP &R,
+                          unsigned Idx, unsigned MinVF, unsigned &Size,
+                          bool PriceSplittable, InstructionCost &UnsplitCost);
 
   bool vectorizeStores(
       ArrayRef<StoreInst *> Stores, slpvectorizer::BoUpSLP &R,

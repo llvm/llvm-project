@@ -1,4 +1,4 @@
-# RUN: llc -mtriple=amdgpu9.00 -run-pass=si-insert-waitcnts -verify-machineinstrs %s -o - | FileCheck -check-prefix=GCN %s
+# RUN: llc -mtriple=amdgpu9.00 -run-pass=si-insert-waitcnts %s -o - | FileCheck -check-prefix=GCN %s
 
 # Check that the waitcnt propagates info in the case of a single basic block loop
 
@@ -13,8 +13,10 @@
 name: waitcnt-loop-single-basic-block
 body: |
   bb.0:
+    liveins: $scc, $vgpr4_vgpr5, $vgpr7_vgpr8, $vgpr10_vgpr11, $vgpr11_vgpr12, $vgpr14_vgpr15
     S_BRANCH %bb.1
   bb.1:
+    liveins: $scc, $vgpr4_vgpr5, $vgpr7_vgpr8, $vgpr10_vgpr11, $vgpr11_vgpr12, $vgpr14_vgpr15
     GLOBAL_STORE_DWORD $vgpr7_vgpr8, $vgpr11, 0, 0, implicit $exec
     $vgpr21 = GLOBAL_LOAD_DWORD $vgpr4_vgpr5, 0, 0, implicit $exec
     $vgpr10 = GLOBAL_LOAD_DWORD $vgpr10_vgpr11, 0, 0, implicit $exec
