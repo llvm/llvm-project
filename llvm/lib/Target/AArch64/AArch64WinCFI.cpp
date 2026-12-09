@@ -95,7 +95,7 @@ getFramedBlocks(const MachineBasicBlock &Prologue,
 void AArch64InstrInfo::getTailMergeBlockGroups(
     const MachineFunction &MF,
     DenseMap<const MachineBasicBlock *, unsigned> &Groups) const {
-  if (!Subtarget.isTargetWindows() || !MF.hasWinCFI() || MF.empty())
+  if (!Subtarget.isTargetWindows() || !MF.hasWinCFI())
     return;
 
   SmallVector<const MachineBasicBlock *, 4> Prologues;
