@@ -407,8 +407,10 @@ static const llvm::abi::Type *mapCIRType(mlir::Type type,
         return tb.getOpaqueFloat8Type(
             llvm::Align(cirDL.getTypeLanguageAlignment(type)));
       })
-      .Case(
-          [&](cir::SveCountType) { return tb.getSveCountType(llvm::Align(2)); })
+      .Case([&](cir::SveCountType) {
+        return tb.getSveCountType(
+            llvm::Align(cirDL.getTypeLanguageAlignment(type)));
+      })
       .Case([&](cir::ComplexType complexTy) {
         return tb.getComplexType(
             mapCIRType(complexTy.getElementType(), typeMapper, dl, cirDL,
