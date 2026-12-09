@@ -1,4 +1,4 @@
-// RUN: mlir-opt -split-input-file -convert-math-to-spirv -verify-diagnostics %s -o - | FileCheck %s
+// RUN: mlir-opt --split-input-file --convert-math-to-spirv --verify-diagnostics %s -o - | FileCheck %s
 
 func.func @copy_sign_scalar(%value: f32, %sign: f32) -> f32 {
   %0 = math.copysign %value, %sign : f32

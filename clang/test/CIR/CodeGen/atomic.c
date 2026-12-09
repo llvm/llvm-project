@@ -113,22 +113,22 @@ void init_with_padding(_Atomic struct S1 *p) {
 
   // LLVM:      %[[PTR:.+]] = load ptr, ptr %{{.+}}, align 8
   // LLVM-NEXT: call void @llvm.memset.p0.i64(ptr align 8 %[[PTR]], i8 0, i64 8, i1 false)
-  // LLVM-NEXT: %[[VALUE_PTR:.+]] = getelementptr inbounds nuw { %struct.S1, [2 x i8] }, ptr %[[PTR]], i32 0, i32 0
-  // LLVM-NEXT: %[[X_PTR:.+]] = getelementptr inbounds nuw %struct.S1, ptr %[[VALUE_PTR]], i32 0, i32 0
+  // LLVM-NEXT: %[[VALUE_PTR:.+]] = getelementptr inbounds nuw i8, ptr %[[PTR]], i64 0
+  // LLVM-NEXT: %[[X_PTR:.+]] = getelementptr inbounds nuw i8, ptr %[[VALUE_PTR]], i64 0
   // LLVM-NEXT: store i16 1, ptr %[[X_PTR]], align 8
-  // LLVM-NEXT: %[[Y_PTR:.+]] = getelementptr inbounds nuw %struct.S1, ptr %[[VALUE_PTR]], i32 0, i32 1
+  // LLVM-NEXT: %[[Y_PTR:.+]] = getelementptr inbounds nuw i8, ptr %[[VALUE_PTR]], i64 2
   // LLVM-NEXT: store i16 2, ptr %[[Y_PTR]], align 2
-  // LLVM-NEXT: %[[Z_PTR:.+]] = getelementptr inbounds nuw %struct.S1, ptr %[[VALUE_PTR]], i32 0, i32 2
+  // LLVM-NEXT: %[[Z_PTR:.+]] = getelementptr inbounds nuw i8, ptr %[[VALUE_PTR]], i64 4
   // LLVM-NEXT: store i16 3, ptr %[[Z_PTR]], align 4
 
   // OGCG:      %[[PTR:.+]] = load ptr, ptr %{{.+}}, align 8
   // OGCG-NEXT: call void @llvm.memset.p0.i64(ptr align 8 %[[PTR]], i8 0, i64 8, i1 false)
-  // OGCG-NEXT: %[[VALUE_PTR:.+]] = getelementptr inbounds nuw { %struct.S1, [2 x i8] }, ptr %[[PTR]], i32 0, i32 0
-  // OGCG-NEXT: %[[X_PTR:.+]] = getelementptr inbounds nuw %struct.S1, ptr %[[VALUE_PTR]], i32 0, i32 0
+  // OGCG-NEXT: %[[VALUE_PTR:.+]] = getelementptr inbounds nuw i8, ptr %[[PTR]], i64 0
+  // OGCG-NEXT: %[[X_PTR:.+]] = getelementptr inbounds nuw i8, ptr %[[VALUE_PTR]], i64 0
   // OGCG-NEXT: store i16 1, ptr %[[X_PTR]], align 8
-  // OGCG-NEXT: %[[Y_PTR:.+]] = getelementptr inbounds nuw %struct.S1, ptr %[[VALUE_PTR]], i32 0, i32 1
+  // OGCG-NEXT: %[[Y_PTR:.+]] = getelementptr inbounds nuw i8, ptr %[[VALUE_PTR]], i64 2
   // OGCG-NEXT: store i16 2, ptr %[[Y_PTR]], align 2
-  // OGCG-NEXT: %[[Z_PTR:.+]] = getelementptr inbounds nuw %struct.S1, ptr %[[VALUE_PTR]], i32 0, i32 2
+  // OGCG-NEXT: %[[Z_PTR:.+]] = getelementptr inbounds nuw i8, ptr %[[VALUE_PTR]], i64 4
   // OGCG-NEXT: store i16 3, ptr %[[Z_PTR]], align 4
 }
 
@@ -4069,7 +4069,7 @@ void store_atomic_different_size(S a) {
  // OGCG: %[[B_ADDR:.*]] = alloca { %struct.S, [1 x i8] }, align 4
  // OGCG: %[[A_ATOMIC_TMP_ADDR:.*]] = alloca %struct.S, align 1
  // OGCG: %[[ATOMIC_TMP_ADDR:.*]] = alloca { %struct.S, [1 x i8] }, align 4
- // OGCG: %[[A_PTR:.*]] = getelementptr inbounds nuw %struct.S, ptr %[[A_ADDR:.*]], i32 0, i32 0
+ // OGCG: %[[A_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[A_ADDR:.*]], i64 0
  // OGCG: store i24 %[[A:.*]], ptr %[[A_PTR]], align 1
  // OGCG: call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[A_ATOMIC_TMP_ADDR]], ptr align 1 %[[A_ADDR]], i64 3, i1 false)
  // OGCG: call void @llvm.memset.p0.i64(ptr align 4 %[[ATOMIC_TMP_ADDR]], i8 0, i64 4, i1 false)
