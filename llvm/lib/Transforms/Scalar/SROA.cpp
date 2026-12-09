@@ -6049,7 +6049,7 @@ static DIExpression *createOrReplaceFragment(const DIExpression *Expr,
 /// \p BeforeInst Insert position.
 /// \p NewFragment New fragment (absolute, non-relative).
 /// \p BitExtractAdjustment Offset to apply to any extract_bits op.
-static void
+static DbgVariableRecord *
 insertNewDbgInst(DIBuilder &DIB, DbgVariableRecord *Orig, AllocaInst *NewAddr,
                  DIExpression *NewAddrExpr, Instruction *BeforeInst,
                  std::optional<DIExpression::FragmentInfo> NewFragment,
@@ -6065,14 +6065,14 @@ insertNewDbgInst(DIBuilder &DIB, DbgVariableRecord *Orig, AllocaInst *NewAddr,
     NewFragmentExpr = createOrReplaceFragment(NewFragmentExpr, *NewFragment,
                                               BitExtractAdjustment);
   if (!NewFragmentExpr)
-    return;
+    return nullptr;
 
   if (Orig->isDbgDeclare()) {
     DbgVariableRecord *DVR = DbgVariableRecord::createDVRDeclare(
         NewAddr, Orig->getVariable(), NewFragmentExpr, Orig->getDebugLoc());
     BeforeInst->getParent()->insertDbgRecordBefore(DVR,
                                                    BeforeInst->getIterator());
-    return;
+    return DVR;
   }
 
   if (Orig->isDbgValue()) {
@@ -6085,7 +6085,7 @@ insertNewDbgInst(DIBuilder &DIB, DbgVariableRecord *Orig, AllocaInst *NewAddr,
       DVR->setKillAddress();
     BeforeInst->getParent()->insertDbgRecordBefore(DVR,
                                                    BeforeInst->getIterator());
-    return;
+    return DVR;
   }
 
   // Apply a DIAssignID to the store if it doesn't already have it.
@@ -6099,6 +6099,7 @@ insertNewDbgInst(DIBuilder &DIB, DbgVariableRecord *Orig, AllocaInst *NewAddr,
       NewAddrExpr, Orig->getDebugLoc());
   LLVM_DEBUG(dbgs() << "Created new DVRAssign: " << *NewAssign << "\n");
   (void)NewAssign;
+  return nullptr;
 }
 
 /// Walks the slices of an alloca and form partitions based on them,
@@ -6203,8 +6204,34 @@ bool SROA::splitAlloca(AllocaInst &AI, AllocaSlices &AS) {
   NumAllocaPartitions += NumPartitions;
   MaxPartitionsPerAlloca.updateMax(NumPartitions);
 
+  if (Fragments.empty())
+    return Changed;
+
+  // Lazily index active Declare/Value DVRs per newly created fragment alloca
+  // by (Fragment, Variable, InlinedAt) so repeated migrations for overlapping
+  // variables deduplicate in O(1) instead of re-sorting alloca DVR metadata.
+  using FragVarKey =
+      std::tuple<AllocaInst *, const DILocalVariable *, const DILocation *>;
+  DenseMap<FragVarKey, SmallVector<DbgVariableRecord *, 1>> ActiveFragDVRs;
+  SmallPtrSet<AllocaInst *, 8> SeededFragments;
+  auto SeedFragmentDVRs = [&](AllocaInst *FragAI) {
+    if (!SeededFragments.insert(FragAI).second || !FragAI->isUsedByMetadata())
+      return;
+    ValueAsMetadata *L = ValueAsMetadata::getIfExists(FragAI);
+    if (!L)
+      return;
+    for (DbgVariableRecord *OldDII : L->getAllDbgVariableRecordUsers()) {
+      if (OldDII->isAddressOfVariable() || OldDII->isValueOfVariable()) {
+        FragVarKey Key(FragAI, OldDII->getVariable(),
+                       OldDII->getDebugLoc()->getInlinedAt());
+        ActiveFragDVRs[Key].push_back(OldDII);
+      }
+    }
+  };
+
   // Migrate debug information from the old alloca to the new alloca(s)
   // and the individual partitions.
+  DIBuilder DIB(*AI.getModule(), /*AllowUnresolved*/ false);
   auto MigrateOne = [&](DbgVariableRecord *DbgVariable) {
     // Can't overlap with undef memory.
     if (isKillAddress(DbgVariable))
@@ -6230,7 +6257,6 @@ bool SROA::splitAlloca(AllocaInst &AI, AllocaSlices &AS) {
       }
     }
 
-    DIBuilder DIB(*AI.getModule(), /*AllowUnresolved*/ false);
     for (auto Fragment : Fragments) {
       int64_t OffsetFromLocationInBits;
       std::optional<DIExpression::FragmentInfo> NewDbgFragment;
@@ -6281,26 +6307,39 @@ bool SROA::splitAlloca(AllocaInst &AI, AllocaSlices &AS) {
 
       // Remove any existing intrinsics on the new alloca describing
       // the variable fragment.
-      auto RemoveOne = [DbgVariable](auto *OldDII) {
-        auto SameVariableFragment = [](const auto *LHS, const auto *RHS) {
-          return LHS->getVariable() == RHS->getVariable() &&
-                 LHS->getDebugLoc()->getInlinedAt() ==
-                     RHS->getDebugLoc()->getInlinedAt();
-        };
-        if (SameVariableFragment(OldDII, DbgVariable))
+      SeedFragmentDVRs(Fragment.Alloca);
+      FragVarKey Key(Fragment.Alloca, DbgVariable->getVariable(),
+                     DbgVariable->getDebugLoc()->getInlinedAt());
+      if (auto It = ActiveFragDVRs.find(Key); It != ActiveFragDVRs.end()) {
+        for (DbgVariableRecord *OldDII : It->second)
           OldDII->eraseFromParent();
-      };
-      for_each(findDVRDeclares(Fragment.Alloca), RemoveOne);
-      for_each(findDVRValues(Fragment.Alloca), RemoveOne);
-      insertNewDbgInst(DIB, DbgVariable, Fragment.Alloca, NewExpr, &AI,
-                       NewDbgFragment, BitExtractOffset);
+        It->second.clear();
+      }
+      if (DbgVariableRecord *Inserted =
+              insertNewDbgInst(DIB, DbgVariable, Fragment.Alloca, NewExpr, &AI,
+                               NewDbgFragment, BitExtractOffset);
+          Inserted && Inserted->getAddress() == Fragment.Alloca)
+        ActiveFragDVRs[Key].push_back(Inserted);
     }
   };
 
   // Migrate debug information from the old alloca to the new alloca(s)
-  // and the individual partitions.
-  for_each(findDVRDeclares(&AI), MigrateOne);
-  for_each(findDVRValues(&AI), MigrateOne);
+  // and the individual partitions. Collect declares and values in a single
+  // metadata scan while preserving the declares-before-values migration order.
+  if (AI.isUsedByMetadata()) {
+    if (ValueAsMetadata *L = ValueAsMetadata::getIfExists(&AI)) {
+      SmallVector<DbgVariableRecord *, 4> Declares;
+      SmallVector<DbgVariableRecord *, 4> Values;
+      for (DbgVariableRecord *DVR : L->getAllDbgVariableRecordUsers()) {
+        if (DVR->isAddressOfVariable())
+          Declares.push_back(DVR);
+        else if (DVR->isValueOfVariable())
+          Values.push_back(DVR);
+      }
+      for_each(Declares, MigrateOne);
+      for_each(Values, MigrateOne);
+    }
+  }
   for_each(at::getDVRAssignmentMarkers(&AI), MigrateOne);
 
   return Changed;
