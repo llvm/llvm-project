@@ -72,4 +72,52 @@ TEST(PatternBenefitTest, BenefitOrder) {
   EXPECT_TRUE(called1);
   EXPECT_TRUE(called2);
 }
+
+TEST(PatternBenefitTest, DynamicallyImpossiblePattern) {
+  MLIRContext context;
+
+  OpBuilder builder(&context);
+  OwningOpRef<ModuleOp> module = ModuleOp::create(builder.getUnknownLoc());
+
+  struct TestPattern : public OpRewritePattern<ModuleOp> {
+    TestPattern(MLIRContext *context, PatternBenefit benefit, bool *called)
+        : OpRewritePattern<ModuleOp>(context, benefit), called(called) {}
+
+    LogicalResult
+    matchAndRewrite(ModuleOp /*op*/,
+                    PatternRewriter & /*rewriter*/) const override {
+      *called = true;
+      return failure();
+    }
+
+  private:
+    bool *called;
+  };
+
+  RewritePatternSet patterns(&context);
+
+  bool called1 = false;
+  bool called2 = false;
+
+  patterns.add<TestPattern>(&context, PatternBenefit(1), &called1);
+  patterns.add<TestPattern>(&context, PatternBenefit(2), &called2);
+
+  FrozenRewritePatternSet frozenPatterns(std::move(patterns));
+  PatternApplicator pa(frozenPatterns);
+
+  // The cost model can dynamically disable a pattern. Such a pattern
+  // must not be attempted, even when other patterns have the same root.
+  pa.applyCostModel([](const Pattern &pattern) {
+    if (pattern.getBenefit().getBenefit() == 2)
+      return PatternBenefit::impossibleToMatch();
+    return pattern.getBenefit();
+  });
+
+  PatternRewriter rewriter(&context);
+  (void)pa.matchAndRewrite(*module, rewriter);
+
+  EXPECT_TRUE(called1);
+  EXPECT_FALSE(called2);
+}
+
 } // namespace

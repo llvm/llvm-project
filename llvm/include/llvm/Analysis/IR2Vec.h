@@ -343,6 +343,10 @@ public:
                                                 float TypeWeight = 0.5,
                                                 float ArgWeight = 0.2);
 
+  /// Load a vocabulary using the weights configured in \p C.
+  LLVM_ABI static Expected<Vocabulary> fromFile(StringRef VocabFilePath,
+                                                const LLVMContext &C);
+
   bool isValid() const { return Storage.size() == NumCanonicalEntries; }
 
   unsigned getDimension() const {

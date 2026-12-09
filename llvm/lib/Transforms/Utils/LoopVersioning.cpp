@@ -110,7 +110,8 @@ void LoopVersioning::versionLoop(
   NonVersionedLoop =
       cloneLoopWithPreheader(PH, RuntimeCheckBB, VersionedLoop, VMap,
                              ".lver.orig", LI, DT, NonVersionedLoopBlocks);
-  remapInstructionsInBlocks(NonVersionedLoopBlocks, VMap);
+  remapInstructionsInBlocks(NonVersionedLoopBlocks, VMap,
+                            LAI.getDepChecker().getAC());
 
   // Insert the conditional branch based on the result of the memchecks.
   Instruction *OrigTerm = RuntimeCheckBB->getTerminator();

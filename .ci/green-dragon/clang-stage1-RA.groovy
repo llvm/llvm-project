@@ -10,6 +10,7 @@ library identifier: "zorg-shared-lib@${branchName}",
 clangPipeline(
     jobName: env.JOB_NAME,
     zorgBranch: branchName,
+    defaultLabel: 'macos-arm64-xcode-27 && ami-00403174d37dbd0d6',
     buildConfig: [
         stage: 1,
         build_type: 'cmake',
@@ -17,7 +18,7 @@ clangPipeline(
         assertions: true,
         projects: 'clang;clang-tools-extra',
         runtimes: 'compiler-rt',
-        timeout: 120,
+        timeout: 180,
         incremental: false,
         skipTrigger: env.BRANCH_NAME?.startsWith('release/') ?: false
     ],

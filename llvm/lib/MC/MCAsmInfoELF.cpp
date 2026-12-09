@@ -215,8 +215,6 @@ static void printSwitchToSection(const MCAsmInfo &MAI, const MCSection &Section,
   }
 }
 
-void MCAsmInfoELF::anchor() {}
-
 MCAsmInfoELF::MCAsmInfoELF(const Triple &TT, const MCTargetOptions &Options)
     : MCAsmInfo(Options) {
   // Solaris doesn't know/doesn't care about .note.GNU-stack sections, so

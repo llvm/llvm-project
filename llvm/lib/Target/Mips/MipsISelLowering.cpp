@@ -39,6 +39,7 @@
 #include "llvm/CodeGen/MachineMemOperand.h"
 #include "llvm/CodeGen/MachineOperand.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
+#include "llvm/CodeGen/SDPatternMatch.h"
 #include "llvm/CodeGen/SelectionDAG.h"
 #include "llvm/CodeGen/SelectionDAGNodes.h"
 #include "llvm/CodeGen/TargetFrameLowering.h"
@@ -251,6 +252,12 @@ MipsTargetLowering::MipsTargetLowering(const MipsTargetMachine &TM,
     setOperationAction(ISD::FMAXNUM_IEEE, MVT::f64, Legal);
     setOperationAction(ISD::FMINNUM, MVT::f64, Legal);
     setOperationAction(ISD::FMAXNUM, MVT::f64, Legal);
+    if (!Subtarget.inMicroMipsMode()) {
+      setOperationAction(ISD::STRICT_FMINNUM, MVT::f32, Legal);
+      setOperationAction(ISD::STRICT_FMAXNUM, MVT::f32, Legal);
+      setOperationAction(ISD::STRICT_FMINNUM, MVT::f64, Legal);
+      setOperationAction(ISD::STRICT_FMAXNUM, MVT::f64, Legal);
+    }
     setOperationAction(ISD::IS_FPCLASS, MVT::f32, Legal);
     setOperationAction(ISD::IS_FPCLASS, MVT::f64, Legal);
     setOperationAction(ISD::FCANONICALIZE, MVT::f32, Legal);
@@ -442,6 +449,10 @@ MipsTargetLowering::MipsTargetLowering(const MipsTargetMachine &TM,
   MaxStoresPerMemcpy = 16;
 
   isMicroMips = Subtarget.inMicroMipsMode();
+
+  // Constrained FP operations are lowered explicitly instead of being mutated
+  // to the non-strict ones.
+  IsStrictFPEnabled = true;
 }
 
 const MipsTargetLowering *
@@ -871,6 +882,25 @@ static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
     return DAG.getNode(MipsISD::Ins, DL, ValTy, ShlOperand0,
                        DAG.getConstant(SMPos1, DL, MVT::i32),
                        DAG.getConstant(SMSize1, DL, MVT::i32), AndOperand0);
+  }
+
+  // Match ((src << pos) & mask) | (base & ~mask).
+  using namespace SDPatternMatch;
+  SDValue Src, Base;
+  APInt FieldMask, KeepMask;
+  uint64_t Shift;
+  unsigned Pos, Size;
+  EVT VT = N->getValueType(0);
+  if ((VT == MVT::i32 || VT == MVT::i64) &&
+      sd_match(FirstOperand, m_And(m_Shl(m_Value(Src), m_ConstInt(Shift)),
+                                   m_ConstInt(FieldMask))) &&
+      sd_match(SecondOperand, m_And(m_Value(Base), m_ConstInt(KeepMask))) &&
+      FieldMask == ~KeepMask && FieldMask.isShiftedMask(Pos, Size) &&
+      Shift == Pos) {
+    SDLoc DL(N);
+    return DAG.getNode(MipsISD::Ins, DL, VT, Src,
+                       DAG.getConstant(Pos, DL, MVT::i32),
+                       DAG.getConstant(Size, DL, MVT::i32), Base);
   }
 
   // See if Op's first operand matches (and $src1 , mask0).
@@ -4264,11 +4294,6 @@ SDValue
 MipsTargetLowering::LowerInterruptReturn(SmallVectorImpl<SDValue> &RetOps,
                                          const SDLoc &DL,
                                          SelectionDAG &DAG) const {
-  MachineFunction &MF = DAG.getMachineFunction();
-  MipsFunctionInfo *MipsFI = MF.getInfo<MipsFunctionInfo>();
-
-  MipsFI->setISR();
-
   return DAG.getNode(MipsISD::ERet, DL, MVT::Other, RetOps);
 }
 
@@ -4788,7 +4813,7 @@ MipsTargetLowering::isOffsetFoldingLegal(const GlobalAddressSDNode *GA) const {
 EVT MipsTargetLowering::getOptimalMemOpType(
     LLVMContext &Context, const MemOp &Op,
     const AttributeList &FuncAttributes) const {
-  if (Subtarget.hasMips64())
+  if (Subtarget.isGP64bit())
     return MVT::i64;
 
   return MVT::i32;

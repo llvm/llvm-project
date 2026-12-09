@@ -17,3 +17,7 @@ const char *b = __func__;  // expected-warning {{predefined identifier is only v
 const char *c = __FUNCTION__; // expected-warning {{predefined identifier is only valid}}
 const char *d = __PRETTY_FUNCTION__; // expected-warning {{predefined identifier is only valid}}
 
+
+// No warning when the name is in an unevaluated operand.
+int e = sizeof(__func__);
+__typeof__(__PRETTY_FUNCTION__) *f;

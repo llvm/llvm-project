@@ -14,6 +14,7 @@
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/Attr.h"
 #include "clang/AST/Decl.h"
+#include "clang/AST/DeclObjC.h"
 #include "clang/Basic/TargetInfo.h"
 
 namespace {
@@ -100,9 +101,16 @@ AvailabilityInfo AvailabilityInfo::createFromDecl(const Decl *D) {
   AvailabilitySet Availabilities;
   // Walk DeclContexts upwards starting from D to find the combined availability
   // of the symbol.
-  for (const auto *Ctx = D; Ctx;
-       Ctx = llvm::cast_or_null<Decl>(Ctx->getDeclContext()))
+  for (const auto *Ctx = D; Ctx;) {
     createInfoForDecl(Ctx, Availabilities);
+
+    // A category implicitly has the availability of its interface
+    if (const auto *Cat = llvm::dyn_cast<ObjCCategoryDecl>(Ctx);
+        Cat && Cat->getClassInterface())
+      Ctx = Cat->getClassInterface();
+    else
+      Ctx = llvm::cast_or_null<Decl>(Ctx->getDeclContext());
+  }
 
   if (auto *Avail = Availabilities.getForPlatform(
           D->getASTContext().getTargetInfo().getPlatformName())) {
