@@ -206,6 +206,14 @@ public:
                                     const Function &NewFunc,
                                     AssumptionCache *AC);
 
+  /// Whether \p BBs pass the checks that the constructor applies to the
+  /// blocks to extract, if each invoke in them that unwinds to \p UnwindDest,
+  /// a block outside them, were a call. Extraction also needs what
+  /// `isEligible` checks, of varargs and of stack saves and restores.
+  static bool isEligibleRegion(ArrayRef<BasicBlock *> BBs,
+                               const DominatorTree *DT, bool AllowVarArgs,
+                               bool AllowAlloca, const BasicBlock *UnwindDest);
+
   /// Test whether this code extractor is eligible.
   ///
   /// Based on the blocks used when constructing the code extractor, determine
