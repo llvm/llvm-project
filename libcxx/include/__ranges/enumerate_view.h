@@ -143,6 +143,7 @@ class enumerate_view<_View>::__iterator {
   friend class enumerate_view<_View>;
 
 public:
+  using iterator_category = input_iterator_tag;
   using iterator_concept  = decltype(__get_iterator_concept());
   using difference_type   = range_difference_t<_Base>;
   using value_type        = tuple<difference_type, range_value_t<_Base>>;
