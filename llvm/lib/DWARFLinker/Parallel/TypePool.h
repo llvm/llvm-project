@@ -38,14 +38,14 @@ public:
   using Part = std::variant<StringRef, const TypeEntry *>;
 
   /// Remove the first part of the non-empty key \p Key and return it.
-  static Part takePart(StringRef &Key);
+  LLVM_ABI_FOR_TEST static Part takePart(StringRef &Key);
 
   /// Compare \p LHS and \p RHS as if every reference were replaced by the key
   /// it refers to, so the result does not depend on pointer values.
-  static int compare(StringRef LHS, StringRef RHS);
+  LLVM_ABI_FOR_TEST static int compare(StringRef LHS, StringRef RHS);
 
   /// \returns \p Key with every reference replaced by the key it refers to.
-  static std::string expand(StringRef Key);
+  LLVM_ABI_FOR_TEST static std::string expand(StringRef Key);
 
   TypeKey &operator+=(StringRef Text) {
     assert(!Text.contains(RefMarker) && "text would read as a reference");
