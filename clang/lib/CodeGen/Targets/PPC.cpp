@@ -491,6 +491,14 @@ ABIArgInfo PPC32_SVR4_ABIInfo::classifyArgumentType(QualType Ty,
     return DefaultABIInfo::classifyArgumentType(Ty);
 
   uint64_t TypeSize = getContext().getTypeSize(Ty);
+
+  // An AltiVec vector is passed in a vector register, or on the stack once
+  // those run out, and never uses a GPR.
+  if (const auto *VT = Ty->getAs<VectorType>())
+    if (TypeSize == 128 &&
+        getContext().getTypeSize(VT->getElementType()) <= 32 &&
+        getTarget().hasFeature("altivec"))
+      return DefaultABIInfo::classifyArgumentType(Ty);
   uint64_t RegsNeeded = (TypeSize + GPRBits - 1) / GPRBits;
 
   if (IsComplex || !isAggregateTypeForABI(Ty)) {
