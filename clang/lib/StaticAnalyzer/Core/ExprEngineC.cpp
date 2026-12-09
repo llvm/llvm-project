@@ -849,10 +849,11 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
   const Expr *Ex = U->getSubExpr()->IgnoreParens();
   ProgramStateRef State = Pred->getState();
   const StackFrame *SF = Pred->getStackFrame();
+  SVal V = State->getSVal(Ex, SF);
 
   // Lambda for handling the case when the operand is returned unchanged.
-  auto MakeNodeForIdentityOp = [U, Ex, Pred, &State, SF, &Engine = Engine]() {
-    return Engine.makeNodeWithBinding(Pred, U, State->getSVal(Ex, SF));
+  auto MakeNodeForIdentityOp = [U, Pred, V, &Engine = Engine]() {
+    return Engine.makeNodeWithBinding(Pred, U, V);
   };
 
   switch (U->getOpcode()) {
@@ -915,9 +916,6 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
 
   case UO_LNot: {
     assert(!U->isGLValue());
-    // Get the value of the subexpression.
-    SVal V = State->getSVal(Ex, SF);
-
     // C99 6.5.3.3: "The expression !E is equivalent to (0==E)."
     //
     //  Note: technically we do "E == 0", but this is the same in the
@@ -945,9 +943,6 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
   case UO_Minus:
   case UO_Not: {
     assert (!U->isGLValue());
-    // Get the value of the subexpression.
-    SVal V = State->getSVal(Ex, SF);
-
     if (auto VNL = V.getAs<NonLoc>()) {
       V = (U->getOpcode() == UO_Minus) ? svalBuilder.evalMinus(*VNL)
                                        : svalBuilder.evalComplement(*VNL);
