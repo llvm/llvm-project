@@ -73,6 +73,7 @@
 ; GCN-O0-NEXT:       si-lower-control-flow
 ; GCN-O0-NEXT:       two-address-instruction
 ; GCN-O0-NEXT:       si-wqm
+; GCN-O0-NEXT:       amdgpu-pre-ra-hazard-recognizer
 ; GCN-O0-NEXT:       amdgpu-pre-ra-long-branch-reg
 ; GCN-O0-NEXT:       regallocfast<filter=sgpr;no-clear-vregs>
 ; GCN-O0-NEXT:       si-lower-sgpr-spills
@@ -237,6 +238,7 @@
 ; GCN-O2-NEXT:       si-wqm
 ; GCN-O2-NEXT:       si-optimize-exec-masking-pre-ra
 ; GCN-O2-NEXT:       si-form-memory-clauses
+; GCN-O2-NEXT:       amdgpu-pre-ra-hazard-recognizer
 ; GCN-O2-NEXT:       amdgpu-pre-ra-long-branch-reg
 ; GCN-O2-NEXT:       greedy<sgpr>
 ; GCN-O2-NEXT:       virt-reg-rewriter<no-clear-vregs>
@@ -428,6 +430,7 @@
 ; GCN-O3-NEXT:       si-wqm
 ; GCN-O3-NEXT:       si-optimize-exec-masking-pre-ra
 ; GCN-O3-NEXT:       si-form-memory-clauses
+; GCN-O3-NEXT:       amdgpu-pre-ra-hazard-recognizer
 ; GCN-O3-NEXT:       amdgpu-pre-ra-long-branch-reg
 ; GCN-O3-NEXT:       greedy<sgpr>
 ; GCN-O3-NEXT:       virt-reg-rewriter<no-clear-vregs>

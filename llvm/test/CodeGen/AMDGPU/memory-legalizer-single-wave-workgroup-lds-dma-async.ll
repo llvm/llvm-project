@@ -30,23 +30,69 @@ define void @lds_async_dma_wg_fence_release_single32(ptr addrspace(1) inreg %g, 
 ; GFX1250:       ; %bb.0:
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    s_xor_saveexec_b32 s3, -1
+; GFX1250-NEXT:    scratch_store_b32 off, v2, s32 offset:12 nv ; 4-byte Folded Spill
+; GFX1250-NEXT:    s_wait_xcnt 0x0
+; GFX1250-NEXT:    s_mov_b32 exec_lo, s3
+; GFX1250-NEXT:    ; implicit-def: $vgpr2 : SGPR spill to VGPR lane
+; GFX1250-NEXT:    v_writelane_b32 v2, s2, 0
 ; GFX1250-NEXT:    s_mov_b32 s3, s1
 ; GFX1250-NEXT:    ; kill: def $sgpr0 killed $sgpr0 def $sgpr0_sgpr1
 ; GFX1250-NEXT:    s_mov_b32 s1, s3
-; GFX1250-NEXT:    v_mov_b32_e32 v1, 0
+; GFX1250-NEXT:    v_writelane_b32 v2, s0, 1
+; GFX1250-NEXT:    v_writelane_b32 v2, s1, 2
+; GFX1250-NEXT:    v_mov_b32_e32 v0, 0
+; GFX1250-NEXT:    scratch_store_b32 off, v0, s32 offset:8 nv ; 4-byte Folded Spill
+; GFX1250-NEXT:    s_wait_xcnt 0x0
 ; GFX1250-NEXT:    v_mov_b32_e32 v0, s2
-; GFX1250-NEXT:    global_load_async_to_lds_b32 v0, v1, s[0:1]
+; GFX1250-NEXT:    scratch_store_b32 off, v0, s32 offset:4 nv ; 4-byte Folded Spill
+; GFX1250-NEXT:    s_mov_b32 s0, exec_lo
+; GFX1250-NEXT:    v_writelane_b32 v2, s0, 3
+; GFX1250-NEXT:    s_wait_xcnt 0x0
+; GFX1250-NEXT:    s_or_saveexec_b32 s5, -1
+; GFX1250-NEXT:    scratch_store_b32 off, v2, s32 nv ; 4-byte Folded Spill
+; GFX1250-NEXT:    s_wait_xcnt 0x0
+; GFX1250-NEXT:    s_mov_b32 exec_lo, s5
+; GFX1250-NEXT:  ; %bb.1:
+; GFX1250-NEXT:    s_or_saveexec_b32 s5, -1
+; GFX1250-NEXT:    scratch_load_b32 v2, off, s32 nv ; 4-byte Folded Reload
+; GFX1250-NEXT:    s_wait_xcnt 0x0
+; GFX1250-NEXT:    s_mov_b32 exec_lo, s5
+; GFX1250-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-NEXT:    v_readlane_b32 s0, v2, 3
+; GFX1250-NEXT:    s_mov_b32 exec_lo, 63
+; GFX1250-NEXT:    v_mov_b32_e32 v0, 0
+; GFX1250-NEXT:    ds_or_b32 v0, v0
+; GFX1250-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250-NEXT:    s_wait_dscnt 0x0
+; GFX1250-NEXT:  ; %bb.2:
+; GFX1250-NEXT:    s_or_saveexec_b32 s5, -1
+; GFX1250-NEXT:    scratch_load_b32 v2, off, s32 nv ; 4-byte Folded Reload
+; GFX1250-NEXT:    s_wait_xcnt 0x0
+; GFX1250-NEXT:    s_mov_b32 exec_lo, s5
+; GFX1250-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-NEXT:    v_readlane_b32 s0, v2, 0
+; GFX1250-NEXT:    v_readlane_b32 s2, v2, 1
+; GFX1250-NEXT:    v_readlane_b32 s3, v2, 2
+; GFX1250-NEXT:    scratch_load_b32 v0, off, s32 offset:4 nv ; 4-byte Folded Reload
+; GFX1250-NEXT:    scratch_load_b32 v1, off, s32 offset:8 nv ; 4-byte Folded Reload
+; GFX1250-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-NEXT:    global_load_async_to_lds_b32 v0, v1, s[2:3]
 ; GFX1250-NEXT:    ; asyncmark(stages=all)
 ; GFX1250-NEXT:    s_wait_storecnt 0x0
 ; GFX1250-NEXT:    ; wait_asyncmark(0, stages=all)
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_asynccnt 0x0
-; GFX1250-NEXT:    v_mov_b32_e32 v0, s2
+; GFX1250-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX1250-NEXT:    ds_load_b32 v1, v0
-; GFX1250-NEXT:    v_mov_b32_e32 v0, s2
+; GFX1250-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX1250-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-NEXT:    ds_store_b32 v0, v1
-; GFX1250-NEXT:    s_wait_dscnt 0x0
+; GFX1250-NEXT:    s_xor_saveexec_b32 s0, -1
+; GFX1250-NEXT:    scratch_load_b32 v2, off, s32 offset:12 nv ; 4-byte Folded Reload
+; GFX1250-NEXT:    s_wait_xcnt 0x0
+; GFX1250-NEXT:    s_mov_b32 exec_lo, s0
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
   call void @llvm.amdgcn.global.load.async.to.lds.b32(ptr addrspace(1) %g, ptr addrspace(3) %lds, i32 0, i32 0)
   call void @llvm.amdgcn.asyncmark()
