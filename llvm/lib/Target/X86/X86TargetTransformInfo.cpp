@@ -60,6 +60,7 @@
 #include <optional>
 
 using namespace llvm;
+using namespace PatternMatch;
 
 #define DEBUG_TYPE "x86tti"
 
@@ -68,7 +69,6 @@ using namespace llvm;
 // X86 cost model.
 //
 //===----------------------------------------------------------------------===//
-
 using CostKindTblEntry = CostTblEntryT<CostKindCosts>;
 using TypeConversionCostKindTblEntry = TypeConversionCostTblEntryT<CostKindCosts>;
 
@@ -3871,6 +3871,27 @@ InstructionCost X86TTIImpl::getCmpSelInstrCost(
   if (!(ValTy->isIntOrIntVectorTy() || ValTy->isFPOrFPVectorTy()))
     return BaseT::getCmpSelInstrCost(Opcode, ValTy, CondTy, VecPred, CostKind,
                                      Op1Info, Op2Info, I);
+  Value *X;
+  // Subtracting one sets the borrow flag when the input is zero.
+  // The select uses that flag, so no separate comparison is needed.
+  if (I && CostKind == TTI::TCK_RecipThroughput &&
+      (ValTy->isIntegerTy(32) || (ValTy->isIntegerTy(64) && ST->is64Bit())) &&
+      VecPred == CmpInst::ICMP_EQ && CondTy && CondTy->isIntegerTy(1) &&
+      match(I, m_OneUse(m_SpecificICmp(VecPred, m_Value(X), m_Zero()))) &&
+      X->getType() == ValTy) {
+    const Instruction *Select, *Decr;
+    if (match(*I->user_begin(),
+              m_Instruction(
+                  Select,
+                  m_Select(m_Specific(I), m_Value(),
+                           m_Instruction(
+                               Decr, m_OneUse(m_CombineOr(
+                                         m_Add(m_Specific(X), m_AllOnes()),
+                                         m_Sub(m_Specific(X), m_One()))))))) &&
+        Select->getParent() == I->getParent() &&
+        Decr->getParent() == I->getParent())
+      return TTI::TCC_Free;
+  }
 
   // Legalize the type.
   std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(ValTy);

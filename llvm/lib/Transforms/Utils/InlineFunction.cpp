@@ -1493,9 +1493,8 @@ static bool MayContainThrowingOrExitingCallAfterCB(CallBase *Begin,
 
 // Add attributes from CB params and Fn attributes that can always be propagated
 // to the corresponding argument / inner callbases.
-static void AddParamAndFnBasicAttributes(const CallBase &CB,
-                                         ValueToValueMapTy &VMap,
-                                         ClonedCodeInfo &InlinedFunctionInfo) {
+static void AddParamAndFnBasicAttributes(
+    const CallBase &CB, function_ref<CallBase *(const CallBase &)> GetNewCall) {
   auto *CalledFunction = CB.getCalledFunction();
   auto &Context = CalledFunction->getContext();
 
@@ -1542,12 +1541,8 @@ static void AddParamAndFnBasicAttributes(const CallBase &CB,
       const auto *InnerCB = dyn_cast<CallBase>(&Ins);
       if (!InnerCB)
         continue;
-      auto *NewInnerCB = dyn_cast_or_null<CallBase>(VMap.lookup(InnerCB));
+      CallBase *NewInnerCB = GetNewCall(*InnerCB);
       if (!NewInnerCB)
-        continue;
-      // The InnerCB might have be simplified during the inlining
-      // process which can make propagation incorrect.
-      if (InlinedFunctionInfo.isSimplified(InnerCB, NewInnerCB))
         continue;
 
       AttributeList AL = NewInnerCB->getAttributes();
@@ -1672,8 +1667,9 @@ static AttrBuilder IdentifyValidPoisonGeneratingAttributes(CallBase &CB) {
   return Valid;
 }
 
-static void AddReturnAttributes(CallBase &CB, ValueToValueMapTy &VMap,
-                                ClonedCodeInfo &InlinedFunctionInfo) {
+static void
+AddReturnAttributes(CallBase &CB,
+                    function_ref<CallBase *(const CallBase &)> GetNewCall) {
   AttrBuilder CallSiteValidUB = IdentifyValidUBGeneratingAttributes(CB);
   AttrBuilder CallSiteValidPG = IdentifyValidPoisonGeneratingAttributes(CB);
   if (!CallSiteValidUB.hasAttributes() && !CallSiteValidPG.hasAttributes())
@@ -1686,16 +1682,8 @@ static void AddReturnAttributes(CallBase &CB, ValueToValueMapTy &VMap,
     if (!RI || !isa<CallBase>(RI->getOperand(0)))
       continue;
     auto *RetVal = cast<CallBase>(RI->getOperand(0));
-    // Check that the cloned RetVal exists and is a call, otherwise we cannot
-    // add the attributes on the cloned RetVal. Simplification during inlining
-    // could have transformed the cloned instruction.
-    auto *NewRetVal = dyn_cast_or_null<CallBase>(VMap.lookup(RetVal));
+    CallBase *NewRetVal = GetNewCall(*RetVal);
     if (!NewRetVal)
-      continue;
-
-    // The RetVal might have be simplified during the inlining
-    // process which can make propagation incorrect.
-    if (InlinedFunctionInfo.isSimplified(RetVal, NewRetVal))
       continue;
     // Backward propagation of attributes to the returned value may be incorrect
     // if it is control flow dependent.
@@ -2973,13 +2961,28 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
     // Add noalias metadata if necessary.
     AddAliasScopeMetadata(CB, VMap, DL, CalleeAAR, InlinedFunctionInfo);
 
+    auto GetClonedCall = [&](const CallBase &OrigCall) -> CallBase * {
+      // Check that the cloned call exists and is a call, otherwise we cannot
+      // add the attributes on the cloned call. Simplification during inlining
+      // could have transformed the cloned instruction.
+      auto *NewCall = dyn_cast_or_null<CallBase>(VMap.lookup(&OrigCall));
+      if (!NewCall)
+        return nullptr;
+
+      // The call might have be simplified during the inlining
+      // process which can make propagation incorrect.
+      if (InlinedFunctionInfo.isSimplified(&OrigCall, NewCall))
+        return nullptr;
+      return NewCall;
+    };
+
     // Clone return attributes on the callsite into the calls within the inlined
     // function which feed into its return value.
-    AddReturnAttributes(CB, VMap, InlinedFunctionInfo);
+    AddReturnAttributes(CB, GetClonedCall);
 
     // Clone attributes on the params of the callsite to calls within the
     // inlined function which use the same param.
-    AddParamAndFnBasicAttributes(CB, VMap, InlinedFunctionInfo);
+    AddParamAndFnBasicAttributes(CB, GetClonedCall);
 
     propagateMemProfMetadata(
         CalledFunc, CB, InlinedFunctionInfo.ContainsMemProfMetadata, VMap, ORE);
