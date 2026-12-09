@@ -87,8 +87,8 @@ _LIBCPP_HIDE_FROM_ABI _LIBCPP_CONSTEXPR_SINCE_CXX20 _RandomAccessIterator __part
   int __bad_allowed = 4;
   while (__u_last > __u_middle && __u_last - __u_first > 16) {
     _DiffT __len     = __u_last - __u_first;
-    _Unwrapped __mid = __u_first + __len / 2;
-    _Unwrapped __end = __u_last - 1;
+    _Unwrapped __mid = __u_first + _DiffT(__len / 2);
+    _Unwrapped __end = __u_last - _DiffT(1);
 
     std::__sort3<_AlgPolicy, _Compare>(__u_first, __mid, __end, __comp);
     _Ops::iter_swap(__u_first, __mid);
@@ -101,14 +101,14 @@ _LIBCPP_HIDE_FROM_ABI _LIBCPP_CONSTEXPR_SINCE_CXX20 _RandomAccessIterator __part
 
     if (__j < __u_middle) {
       std::__sort_dispatch<_AlgPolicy>(__u_first, __j, __comp);
-      __u_first = __j + 1;
+      __u_first = __j + _DiffT(1);
       while (__u_first < __u_middle && !__comp(*__j, *__u_first))
         ++__u_first;
       if (__u_first == __u_middle)
         return __last_iter;
     } else {
       __u_last = __j;
-      while (__u_last > __u_middle && !__comp(*(__u_last - 1), *__j))
+      while (__u_last > __u_middle && !__comp(*(__u_last - _DiffT(1)), *__j))
         --__u_last;
       if (__u_last == __u_middle)
         break;
@@ -118,8 +118,8 @@ _LIBCPP_HIDE_FROM_ABI _LIBCPP_CONSTEXPR_SINCE_CXX20 _RandomAccessIterator __part
     if (__new_len > __len - __len / 8) {
       if (--__bad_allowed == 0)
         break;
-      _Ops::iter_swap(__u_first, __u_first + __new_len / 4);
-      _Ops::iter_swap(__u_last - 1, __u_last - 1 - __new_len / 4);
+      _Ops::iter_swap(__u_first, __u_first + _DiffT(__new_len / 4));
+      _Ops::iter_swap(__u_last - _DiffT(1), __u_last - _DiffT(1) - _DiffT(__new_len / 4));
     }
   }
 
