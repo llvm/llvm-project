@@ -7375,11 +7375,11 @@ static SDValue LowerBuildVectorOfFPTrunc(SDValue BV, SelectionDAG &DAG,
   // properly in the loop below).
   if (BV.getOperand(0).getOpcode() != ISD::FP_ROUND ||
       BV.getOperand(0).getOperand(0).getOpcode() != ISD::EXTRACT_VECTOR_ELT ||
-      BV.getOperand(0).getOperand(0).getConstantOperandVal(1) != 0)
+      !isNullConstant(BV.getOperand(0).getOperand(0).getOperand(1)))
     return SDValue();
   if (BV.getOperand(1).getOpcode() != ISD::FP_ROUND ||
       BV.getOperand(1).getOperand(0).getOpcode() != ISD::EXTRACT_VECTOR_ELT ||
-      BV.getOperand(1).getOperand(0).getConstantOperandVal(1) != 0)
+      !isNullConstant(BV.getOperand(1).getOperand(0).getOperand(1)))
     return SDValue();
   SDValue Op0 = BV.getOperand(0).getOperand(0).getOperand(0);
   SDValue Op1 = BV.getOperand(1).getOperand(0).getOperand(0);
@@ -7392,6 +7392,7 @@ static SDValue LowerBuildVectorOfFPTrunc(SDValue BV, SelectionDAG &DAG,
       return Trunc.getOpcode() == ISD::FP_ROUND &&
              Trunc.getOperand(0).getOpcode() == ISD::EXTRACT_VECTOR_ELT &&
              Trunc.getOperand(0).getOperand(0) == Op &&
+             isa<ConstantSDNode>(Trunc.getOperand(0).getOperand(1)) &&
              Trunc.getOperand(0).getConstantOperandVal(1) == Idx;
     };
     if (!Check(BV.getOperand(i * 2 + 0), Op0, i))
