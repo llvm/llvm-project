@@ -24,20 +24,6 @@ using std::optional;
 namespace mlir {
 namespace xegpu {
 
-void XeGPUDialect::initialize() {
-  addTypes<
-#define GET_TYPEDEF_LIST
-#include <mlir/Dialect/XeGPU/IR/XeGPUTypes.cpp.inc>
-      >();
-  addOperations<
-#define GET_OP_LIST
-#include <mlir/Dialect/XeGPU/IR/XeGPU.cpp.inc>
-      >();
-  addAttributes<
-#define GET_ATTRDEF_LIST
-#include <mlir/Dialect/XeGPU/IR/XeGPUAttrs.cpp.inc>
-      >();
-}
 #define GET_OP_INTERFACE_CLASSES
 #include "mlir/Dialect/XeGPU/IR/XeGPUOpInterface.cpp.inc"
 
@@ -712,13 +698,18 @@ DistributeLayoutAttr LayoutAttr::collapseDims(SmallVector<int64_t> dimGroup) {
 // instead of the leftover. order entries past `dim` shift up by
 // `targetShape.size() - 1`.
 //
-// Examples (only the affected dim shown; assume rank-1 input):
-//   sg_layout=[8], sg_data=[512],   expandDim(0, [8,16,32])
-//     -> sg_layout=[8,1,1],   sg_data=[1,16,32]
-//   sg_layout=[4], sg_data=[4],     expandDim(0, [2,16])
-//     -> sg_layout=[1,4],     sg_data=[1,4]      (wrap-around)
-//   inst_data=[32], lane_layout=[16], lane_data=[1], expandDim(0, [8,16,32])
+// Examples (rank-1 input; the tile is the vector being expanded):
+//   vector<4096> -> vector<8x16x32>, sg_layout=[8], sg_data=[512]
+//     -> sg_layout=[8,1,1], sg_data=[1,16,32]   (split: innermost-first)
+//   vector<32> -> vector<2x16>, sg_layout=[4], sg_data=[4]
+//     -> sg_layout=[1,4], sg_data=[1,4]         (split: innermost-first,
+//                                                wrap-around)
+//   vector<64> -> vector<8x8>, sg_layout=[2], sg_data=[64]
+//     -> sg_layout=[2,1], sg_data=[8,8]         (replicated: outermost-first)
+//   vector<4096> -> vector<8x16x32>, inst_data=[32], lane_layout=[16],
+//   lane_data=[1]
 //     -> inst_data=[1,1,32], lane_layout=[1,1,16], lane_data=[1,1,1]
+//                                               (split: innermost-first)
 DistributeLayoutAttr LayoutAttr::expandDim(int64_t dim,
                                            ArrayRef<int64_t> targetShape) {
   SmallVector<int64_t> sgLayout = getEffectiveSgLayoutAsInt();
@@ -742,8 +733,8 @@ DistributeLayoutAttr LayoutAttr::expandDim(int64_t dim,
   int64_t origLaneDataDim = laneData.empty() ? 1 : laneData[dim];
   int64_t origInstDataDim = instData.empty() ? 1 : instData[dim];
 
-  // Spread `total` across the new dims (length expCount), innermost-first,
-  // capped per dim by `dimSizeCap[i]`.
+  // Distribute `total` over the new dims, at most `dimSizeCap[i]` on dim i.
+  // Fill from the innermost dim.
   auto spread = [&](int64_t total,
                     ArrayRef<int64_t> dimSizeCap) -> SmallVector<int64_t> {
     SmallVector<int64_t> out(expCount, 1);
@@ -777,9 +768,13 @@ DistributeLayoutAttr LayoutAttr::expandDim(int64_t dim,
   bool hasLaneData = !laneData.empty();
   bool hasInstData = !instData.empty();
 
-  // sg_data first, then sg_layout into the per-dim leftover. When sg_data is
-  // replicated across subgroups it spans the full extent, so sg_layout is
-  // capped by targetShape itself instead of the leftover.
+  // Distribute sg_data first, then sg_layout over what each dim has left.
+  // - Split dim: the shape_cast must keep which subgroup owns each element,
+  //   and filling from the innermost dim does that.
+  // - Replicated dim (sg_data spans the whole dim): every subgroup holds all
+  //   of it, so the replicas could sit on any of the new dims. As a heuristic,
+  //   put them all on the outermost one: the inner dims are often reduced, and
+  //   replicas there would make the reduction split them across subgroups.
   bool sgDataReplicated =
       hasSgData && origSgDataDim == computeProduct(targetShape);
   SmallVector<int64_t> expSgData(expCount, 1);
@@ -789,11 +784,15 @@ DistributeLayoutAttr LayoutAttr::expandDim(int64_t dim,
   }
   SmallVector<int64_t> expSgLayout(expCount, 1);
   if (hasSgLayout) {
-    SmallVector<int64_t> dimSizeCap(targetShape.begin(), targetShape.end());
-    if (hasSgData && !sgDataReplicated)
-      for (int64_t i = 0; i < expCount; ++i)
-        dimSizeCap[i] /= expSgData[i];
-    expSgLayout = spread(origSgLayoutDim, dimSizeCap);
+    if (sgDataReplicated) {
+      expSgLayout[0] = origSgLayoutDim;
+    } else {
+      SmallVector<int64_t> dimSizeCap(targetShape.begin(), targetShape.end());
+      if (hasSgData)
+        for (int64_t i = 0; i < expCount; ++i)
+          dimSizeCap[i] /= expSgData[i];
+      expSgLayout = spread(origSgLayoutDim, dimSizeCap);
+    }
     splice(sgLayout, expSgLayout);
   }
 
@@ -1433,32 +1432,22 @@ DistributeLayoutAttr SliceAttr::expandDim(int64_t dim,
                         DenseI64ArrayAttr::get(getContext(), newSliceDims));
 }
 
-SmallVector<int64_t> getPermForParentLayout(ArrayRef<int64_t> sliceDims,
-                                            ArrayRef<int64_t> permutation) {
-  SmallVector<int64_t> sortedSliceDims = llvm::to_vector(sliceDims);
-  llvm::sort(sortedSliceDims);
+// Lift the slice layout's visible-dimension permutation to the parent layout.
+// Sliced dimensions stay fixed; visible dimensions move only among themselves.
+// For example, sliceDims = [0] and permutation = [1, 0] give [0, 2, 1].
+static SmallVector<int64_t>
+getPermForParentLayout(ArrayRef<int64_t> sliceDims,
+                       ArrayRef<int64_t> permutation) {
+  int64_t parentRank = sliceDims.size() + permutation.size();
+  SmallVector<int64_t> visibleDims;
+  for (int64_t dim = 0; dim < parentRank; ++dim)
+    if (!llvm::is_contained(sliceDims, dim))
+      visibleDims.push_back(dim);
 
-  for (size_t i = 1; i < sortedSliceDims.size(); ++i) {
-    assert((sortedSliceDims[i] == sortedSliceDims[i - 1] + 1) &&
-           "slice dims non consecutive, cannot be transposed");
-  }
-
-  SmallVector<int64_t> permForParent;
-  if (sortedSliceDims.front() == 0) {
-    // Example: sliceDims.size() = 2, permutation= {1, 0}
-    // result: {3, 2, 1, 0}.
-    for (int64_t dim : permutation)
-      permForParent.push_back(dim + sortedSliceDims.size());
-    for (int64_t i = sortedSliceDims.size() - 1; i >= 0; --i)
-      permForParent.push_back(i);
-  } else {
-    // Example: sliceDims.size() = 2, permutation = {0, 1}
-    // result: {3, 2, 0, 1}.
-    for (int64_t i = sortedSliceDims.size() - 1; i >= 0; --i)
-      permForParent.push_back(i + permutation.size());
-    for (int64_t dim : permutation)
-      permForParent.push_back(dim);
-  }
+  SmallVector<int64_t> permForParent =
+      llvm::to_vector(llvm::seq<int64_t>(0, parentRank));
+  for (auto [position, dim] : llvm::enumerate(visibleDims))
+    permForParent[dim] = visibleDims[permutation[position]];
   return permForParent;
 }
 
@@ -1602,6 +1591,9 @@ TensorDescType::verify(llvm::function_ref<InFlightDiagnostic()> emitError,
 
   if (rank == 0)
     return emitError() << "expected non-zero rank tensor";
+
+  if (mlir::ShapedType::isDynamicShape(shape))
+    return emitError() << "expected static shape";
 
   auto blockAttr = mlir::dyn_cast_if_present<BlockTensorDescAttr>(encoding);
   if (blockAttr) {

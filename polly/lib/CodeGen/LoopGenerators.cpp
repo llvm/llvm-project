@@ -35,9 +35,9 @@ static cl::opt<int, true>
                      cl::Hidden, cl::location(polly::PollyNumThreads),
                      cl::init(0), cl::cat(PollyCategory));
 
-cl::opt<bool> PollyVectorizeMetadata(
+cl::opt<bool> PollyAnnotateMetadataVectorize(
     "polly-annotate-metadata-vectorize",
-    cl::desc("Append vectorize enable/disable metadata from polly"),
+    cl::desc("Append vectorization metadata to Polly-generated loops"),
     cl::init(false), cl::cat(PollyCategory));
 
 static cl::opt<OMPGeneralSchedulingType, true> XPollyScheduling(
@@ -172,7 +172,9 @@ Value *polly::createLoop(Value *LB, Value *UB, Value *Stride,
     std::optional<bool> EnableVectorizeMetadata;
     if (LoopVectDisabled)
       EnableVectorizeMetadata = false;
-    else if (PollyVectorizeMetadata && !SkipVectorizeEnableMetadata)
+    else if ((PollyAnnotateMetadataVectorize ||
+              PollyOptimizeForVectorization) &&
+             !SkipVectorizeEnableMetadata)
       EnableVectorizeMetadata = true;
     Annotator->annotateLoopLatch(B, Parallel, EnableVectorizeMetadata);
   }
@@ -258,7 +260,7 @@ void ParallelLoopGenerator::extractValuesFromStruct(
     SetVector<Value *> OldValues, Type *Ty, Value *Struct, ValueMapT &Map) {
   for (unsigned i = 0; i < OldValues.size(); i++) {
     Value *Address = Builder.CreateStructGEP(Ty, Struct, i);
-    Type *ElemTy = cast<GetElementPtrInst>(Address)->getResultElementType();
+    Type *ElemTy = cast<StructType>(Ty)->getElementType(i);
     Value *NewValue = Builder.CreateLoad(ElemTy, Address);
     NewValue->setName("polly.subfunc.arg." + OldValues[i]->getName());
     Map[OldValues[i]] = NewValue;

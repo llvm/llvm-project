@@ -24,7 +24,7 @@ extern "C" void construct() {
 // CIR-NEXT: %[[WC_ALLOCA:.*]] = cir.alloca "c" {{.*}} : !cir.ptr<!rec_WithCtor>
 // CIR-NEXT: %[[TMP_ALLOCA:.*]] = cir.alloca "tmp" {{.*}} : !cir.ptr<!rec_WithCtor>
 // CIR-NEXT: %[[GET_GLOBAL:.*]] = cir.get_global @__const.construct.tmp : !cir.ptr<!rec_WithCtor>
-// CIR-NEXT: cir.copy %[[GET_GLOBAL]] align(8) to %[[TMP_ALLOCA]] align(8) : !cir.ptr<!rec_WithCtor>
+// CIR-NEXT: cir.copy %[[GET_GLOBAL]] to %[[TMP_ALLOCA]] : !cir.ptr<!rec_WithCtor>
 // CIR-NEXT: cir.copy %[[TMP_ALLOCA]] align(8) to %[[WC_ALLOCA]] align(8) skip_tail_padding : !cir.ptr<!rec_WithCtor>
 // CIR-NEXT: cir.return
 
@@ -38,9 +38,9 @@ extern "C" void construct() {
 
 // OGCG-LABEL: construct()
 // OGCG: %[[WC_ALLOCA:.*]] = alloca %struct.WithCtor
-// OGCG-NEXT: %[[X_GEP:.*]] = getelementptr{{.*}} { i32, i64, %struct.HasVal }, ptr %[[WC_ALLOCA]], i32 0, i32 0
+// OGCG-NEXT: %[[X_GEP:.*]] = getelementptr{{.*}} i8, ptr %[[WC_ALLOCA]], i64 0
 // OGCG-NEXT: store i32 4, ptr %[[X_GEP]]
-// OGCG-NEXT: %[[Y_GEP:.*]] = getelementptr{{.*}} { i32, i64, %struct.HasVal }, ptr %[[WC_ALLOCA]], i32 0, i32 1
+// OGCG-NEXT: %[[Y_GEP:.*]] = getelementptr{{.*}} i8, ptr %[[WC_ALLOCA]], i64 8
 // OGCG-NEXT: store i64 10, ptr %[[Y_GEP]]
-// OGCG-NEXT: %[[A_GEP:.*]] = getelementptr{{.*}} { i32, i64, %struct.HasVal }, ptr %[[WC_ALLOCA]], i32 0, i32 2
+// OGCG-NEXT: %[[A_GEP:.*]] = getelementptr{{.*}} i8, ptr %[[WC_ALLOCA]], i64 16
 // OGCG-NEXT: store %struct.HasVal { i32 5 }, ptr %[[A_GEP]]

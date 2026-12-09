@@ -1,0 +1,33 @@
+// RUN: cir-opt %s --cir-to-llvm | FileCheck %s
+
+// A global inside a nested symbol table, such as a gpu.module, is replaced in
+// that table and not in the table of the enclosing module.
+
+!s32i = !cir.int<s, 32>
+!rec_S = !cir.struct<"S" {data !cir.ptr<!s32i>, data !s32i}>
+
+module {
+  gpu.module @kernels {
+    // CHECK: gpu.module @kernels {
+    // CHECK:   llvm.mlir.global external @g(42 : i32) {{.*}} : i32
+    cir.global external @g = #cir.int<42> : !s32i
+    // CHECK:   llvm.mlir.global external constant @tbl
+    cir.global constant external @tbl = #cir.const_array<[#cir.int<1> : !s32i, #cir.int<2> : !s32i]> : !cir.array<!s32i x 2>
+
+    // CHECK:   llvm.mlir.global external @p()
+    // CHECK:     llvm.mlir.addressof @g
+    cir.global external @p = #cir.global_view<@g> : !cir.ptr<!s32i>
+
+    // An alias is replaced in the table of its gpu.module too.
+    // CHECK:   llvm.mlir.alias external @a
+    // CHECK:     llvm.mlir.addressof @g
+    cir.global external @a alias(@g) : !s32i
+
+    // Aggregates of addresses of the globals of the gpu.module are built as
+    // constants, which needs the symbol from the table of the gpu.module.
+    // CHECK:   llvm.mlir.global external constant @ptrs([@g, @g])
+    cir.global constant external @ptrs = #cir.const_array<[#cir.global_view<@g> : !cir.ptr<!s32i>, #cir.global_view<@g> : !cir.ptr<!s32i>]> : !cir.array<!cir.ptr<!s32i> x 2>
+    // CHECK:   llvm.mlir.global external constant @rec([@g, 1 : i32])
+    cir.global constant external @rec = #cir.const_record<{#cir.global_view<@g> : !cir.ptr<!s32i>, #cir.int<1> : !s32i}> : !rec_S
+  }
+}

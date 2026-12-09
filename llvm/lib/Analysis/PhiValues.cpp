@@ -144,9 +144,8 @@ void PhiValues::invalidateValue(const Value *V) {
       InvalidComponents.push_back(Pair.first);
 
   for (unsigned int N : InvalidComponents) {
-    for (const Value *V : ReachableMap[N])
-      if (const PHINode *PN = dyn_cast<PHINode>(V))
-        DepthMap.erase(PN);
+    for (const auto *PN : make_isa_range<PHINode>(ReachableMap[N]))
+      DepthMap.erase(PN);
     NonPhiReachableMap.erase(N);
     ReachableMap.erase(N);
   }

@@ -5,8 +5,8 @@
 
 // RUN: %clang --target=sparc -mfsmuld %s -### 2>&1 | FileCheck -check-prefix=FSMULD %s
 // RUN: %clang --target=sparc -mno-fsmuld %s -### 2>&1 | FileCheck -check-prefix=NO-FSMULD %s
-// FSMULD: "-target-feature" "+fsmuld"
-// NO-FSMULD: "-target-feature" "-fsmuld"
+// FSMULD: "-target-feature" "-no-fsmuld"
+// NO-FSMULD: "-target-feature" "+no-fsmuld"
 
 // RUN: %clang --target=sparc -mpopc %s -### 2>&1 | FileCheck -check-prefix=POPC %s
 // RUN: %clang --target=sparc -mno-popc %s -### 2>&1 | FileCheck -check-prefix=NO-POPC %s

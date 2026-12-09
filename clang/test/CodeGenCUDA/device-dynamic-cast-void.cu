@@ -1,7 +1,7 @@
 // RUN: %clang_cc1 -triple nvptx64-nvidia-cuda -fcuda-is-device -emit-llvm \
 // RUN:     -o - %s | FileCheck %s --implicit-check-not=_ZTI \
 // RUN:     --implicit-check-not=__dynamic_cast
-// RUN: %clang_cc1 -x hip -triple amdgcn-amd-amdhsa -fcuda-is-device \
+// RUN: %clang_cc1 -x hip -triple amdgpu9.00-amd-amdhsa -fcuda-is-device \
 // RUN:     -emit-llvm -o - %s | FileCheck %s --implicit-check-not=_ZTI \
 // RUN:     --implicit-check-not=__dynamic_cast
 
@@ -32,7 +32,7 @@ struct C : A, B {
 
 // CHECK-LABEL: define {{.*}} ptr @_Z15cast_first_baseP1A(
 // CHECK: [[VTABLE:%vtable]] = load ptr, ptr [[THIS:%.*]], align 8
-// CHECK-NEXT: [[SLOT:%.*]] = getelementptr inbounds i64, ptr [[VTABLE]], i64 -2
+// CHECK-NEXT: [[SLOT:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 -16
 // CHECK-NEXT: [[OFFSET:%.*]] = load i64, ptr [[SLOT]], align 8
 // CHECK-NEXT: getelementptr inbounds i8, ptr [[THIS]], i64 [[OFFSET]]
 __device__ void *cast_first_base(A *p) {
@@ -41,7 +41,7 @@ __device__ void *cast_first_base(A *p) {
 
 // CHECK-LABEL: define {{.*}} ptr @_Z16cast_second_baseP1B(
 // CHECK: [[VTABLE:%vtable]] = load ptr, ptr [[THIS:%.*]], align 8
-// CHECK-NEXT: [[SLOT:%.*]] = getelementptr inbounds i64, ptr [[VTABLE]], i64 -2
+// CHECK-NEXT: [[SLOT:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 -16
 // CHECK-NEXT: [[OFFSET:%.*]] = load i64, ptr [[SLOT]], align 8
 // CHECK-NEXT: getelementptr inbounds i8, ptr [[THIS]], i64 [[OFFSET]]
 __device__ void *cast_second_base(B *p) {

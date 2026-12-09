@@ -41,7 +41,6 @@ namespace llvm {
 
 class APInt;
 class AssemblerConstantPools;
-class MCAsmBackend;
 class MCAssembler;
 class MCLFIRewriter;
 class MCContext;
@@ -299,6 +298,10 @@ protected:
   std::unique_ptr<MCLFIRewriter> LFIRewriter;
 
 public:
+  bool hasActiveWinCFI() const {
+    return CurrentWinFrameInfo && !CurrentWinFrameInfo->End;
+  }
+
   MCStreamer(const MCStreamer &) = delete;
   MCStreamer &operator=(const MCStreamer &) = delete;
   virtual ~MCStreamer();
