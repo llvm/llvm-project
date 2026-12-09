@@ -23,6 +23,7 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/ValueTracking.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineBranchProbabilityInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -649,6 +650,15 @@ static bool terminateSearch(const MachineInstr &Candidate) {
           Candidate.hasUnmodeledSideEffects());
 }
 
+/// Return the first instruction of MBB that emits code, or null if there is
+/// none. Instructions that emit no code, such as debug instructions or the
+/// MEMBARRIER of a fence on MIPS I, do not separate a delay slot from it.
+static const MachineInstr *getFirstRealInstr(const MachineBasicBlock &MBB) {
+  auto I = llvm::find_if_not(
+      MBB.instrs(), [](const MachineInstr &MI) { return MI.isTransient(); });
+  return I == MBB.instr_end() ? nullptr : &*I;
+}
+
 /// Returns true if putting the candidate in the delay slot could let the
 /// branch target, or the instruction after the slot, read its result too
 /// early, or if those cannot be determined.
@@ -660,14 +670,12 @@ static bool delayExposesHazard(
   if (!BranchInfo.hasBranchInstr() || BranchInfo.isIndirectBranch())
     return true;
 
-  // Look at the first real instruction of the target. Skipping debug
-  // instructions keeps the decision the same with and without -g.
+  // Look at the first real instruction of the target.
   const MachineBasicBlock *TargetMBB = BranchInfo.getBranchTarget();
   if (!TargetMBB)
     return true;
-  MachineBasicBlock::const_instr_iterator TargetMI =
-      TargetMBB->getFirstNonDebugInstr().getInstrIterator();
-  if (TargetMI == TargetMBB->instr_end())
+  const MachineInstr *TargetMI = getFirstRealInstr(*TargetMBB);
+  if (!TargetMI)
     return true;
 
   bool Exposed = !IsSafe(*TargetMI, Candidate);
@@ -783,10 +791,11 @@ static bool searchRange(MachineBasicBlock &MBB, IterTy Begin, IterTy End,
     // to be able to reach the target. b16 only has a range of +/- 1 KB.
     // It's entirely possible that the target function is reachable with b16
     // but we don't have enough information to make that decision.
-     if (InMicroMipsMode && TII->getInstSizeInBytes(*CurrI) == 2 &&
+    if (InMicroMipsMode && TII->getInstSizeInBytes(*CurrI) == 2 &&
         (Opcode == Mips::JR || Opcode == Mips::PseudoIndirectBranch ||
          Opcode == Mips::PseudoIndirectBranch_MM ||
-         Opcode == Mips::PseudoReturn || Opcode == Mips::TAILCALL))
+         Opcode == Mips::PseudoReturn || Opcode == Mips::TAILCALL_MM ||
+         Opcode == Mips::TAILCALLREG_MM))
       continue;
      // Instructions LWP/SWP and MOVEP should not be in a delay slot as that
      // results in unpredictable behaviour
@@ -999,7 +1008,8 @@ searchSuccBBs(MachineBasicBlock &MBB, Iter Slot,
 /// runOnMachineBasicBlock - Fill in delay slots for the given basic block.
 /// We assume there is only one delay slot per delayed instruction.
 static bool
-runOnMachineBasicBlock(MachineBasicBlock &MBB, MachineInstr *FirstNextMBBInstr,
+runOnMachineBasicBlock(MachineBasicBlock &MBB,
+                       const MachineInstr *FirstNextMBBInstr,
                        function_ref<MachineBranchProbabilityInfo &()> GetMBPI) {
   const MipsOptions &CLOpts =
       MBB.getParent()->getSubtarget<MipsSubtarget>().getCLOpts();
@@ -1119,12 +1129,7 @@ static bool runDelaySlotFillerOnFunction(
     MBB++;
 
     Changed |= runOnMachineBasicBlock(
-        *curMBB,
-        // Skip debug instructions so -g does not change the decision.
-        (MBB != MF.end() && MBB->getFirstNonDebugInstr() != MBB->end())
-            ? &*MBB->getFirstNonDebugInstr()
-            : nullptr,
-        GetMBPI);
+        *curMBB, MBB != MF.end() ? getFirstRealInstr(*MBB) : nullptr, GetMBPI);
   }
 
   // This pass invalidates liveness information when it reorders

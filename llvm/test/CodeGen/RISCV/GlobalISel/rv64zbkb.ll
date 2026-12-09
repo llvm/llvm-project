@@ -447,8 +447,7 @@ define i32 @zext_i16_i32_2(i1 %z, ptr %x, i32 %y) {
 ; RV64ZBKB-NEXT:    mv a0, a2
 ; RV64ZBKB-NEXT:    ret
 ; RV64ZBKB-NEXT:  .LBB20_2:
-; RV64ZBKB-NEXT:    lh a0, 0(a1)
-; RV64ZBKB-NEXT:    zext.h a0, a0
+; RV64ZBKB-NEXT:    lhu a0, 0(a1)
 ; RV64ZBKB-NEXT:    ret
   %w = load i16, ptr %x
   %a = freeze i16 %w

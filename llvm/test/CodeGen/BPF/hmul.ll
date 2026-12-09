@@ -3,7 +3,7 @@
 ; RUN:   | FileCheck %s --check-prefixes=NO-HMUL,I32 --implicit-check-not="uh*=" --implicit-check-not="sh*="
 ; RUN: llc -mtriple=bpfel -mcpu=v4 -verify-machineinstrs < %s \
 ; RUN:   | FileCheck %s --check-prefixes=NO-HMUL,I32 --implicit-check-not="uh*=" --implicit-check-not="sh*="
-; RUN: llc -mtriple=bpfel -mcpu=v5 -disable-hmul -verify-machineinstrs < %s \
+; RUN: llc -mtriple=bpfel -mcpu=v5 -bpf-hmul=false -verify-machineinstrs < %s \
 ; RUN:   | FileCheck %s --check-prefixes=NO-HMUL,I32 --implicit-check-not="uh*=" --implicit-check-not="sh*="
 
 declare i64 @llvm.umulh.i64(i64, i64)

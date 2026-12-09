@@ -348,8 +348,8 @@ exit:
   ret double %rf
 }
 
-; The sibling loop is vectorized only with the single-user seeds. These seeds
-; go after the trees of the tail loop, so the tail loop stays scalar.
+; The sibling loop is vectorized only from the root, gathered by the tail tree,
+; after this tree is rejected, so the tail loop stays scalar.
 define i32 @once_used_producer(ptr %p, ptr %in, i1 %c1, i1 %c2) {
 ; CHECK-LABEL: define i32 @once_used_producer(
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[IN:%.*]], i1 [[C1:%.*]], i1 [[C2:%.*]]) {
@@ -623,8 +623,8 @@ exit:
 declare void @use1(i32)
 declare void @use2(i32)
 
-; The gathering tree is built from the single-user seeds, before the single-user
-; seeds of the sibling loop, so the tail loop stays scalar.
+; The sibling loop is vectorized only from the root, gathered by the call
+; operand tree, after this tree is rejected, so the tail loop stays scalar.
 define void @once_used_both(ptr %p, ptr %in, i1 %c1, i1 %c2) {
 ; CHECK-LABEL: define void @once_used_both(
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[IN:%.*]], i1 [[C1:%.*]], i1 [[C2:%.*]]) {
