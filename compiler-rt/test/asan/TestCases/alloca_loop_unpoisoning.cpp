@@ -44,7 +44,10 @@ ATTRIBUTE_NOINLINE void foo(int len) {
 
 int main(int argc, char **argv) {
   foo(32);
-  void *q = __asan_region_is_poisoned(bot, (char *)top - (char *)bot);
+  // On PA-RISC the stack grows up, so the allocas lie above top.
+  char *lo = (char *)(top < bot ? top : bot);
+  char *hi = (char *)(top < bot ? bot : top);
+  void *q = __asan_region_is_poisoned(lo, hi - lo);
   assert(!q);
   return 0;
 }

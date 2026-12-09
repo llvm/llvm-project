@@ -47,8 +47,17 @@ __attribute__((noinline)) void foo(int len) {
     bot = (char *)alloca(i) - RZ;
   }
   // Check that all allocas from loop were unpoisoned correctly.
+#if defined(__hppa__)
+  // The stack grows up: the allocas from the loop lie above alloca1, and the
+  // last byte of its right redzone is the last poisoned address before them.
+  // The region checked ends with the same 96 bytes the loop checks.
+  top = alloca1 + len + RZ - 1;
+  assert(__asan_address_is_poisoned(top));
+  assert(!__asan_region_is_poisoned(top + 1, bot + 3 * RZ - (top + 1)));
+#else
   void *q = __asan_region_is_poisoned(bot, (char *)top - (char *)bot + 1);
   assert(q == top);
+#endif
 }
 
 int main(int argc, char **argv) {

@@ -14,7 +14,9 @@ ATTRIBUTE_NOINLINE bool IsOnRealStack(uintptr_t parent_frame,
                                       uintptr_t var_addr) {
   uintptr_t this_frame =
       reinterpret_cast<uintptr_t>(__builtin_frame_address(0));
-  return this_frame <= var_addr && var_addr <= parent_frame;
+  uintptr_t lo = this_frame < parent_frame ? this_frame : parent_frame;
+  uintptr_t hi = this_frame < parent_frame ? parent_frame : this_frame;
+  return lo <= var_addr && var_addr <= hi;
 }
 
 ATTRIBUTE_NOINLINE bool IsOnRealStack(uintptr_t parent_frame) {

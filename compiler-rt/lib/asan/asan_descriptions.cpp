@@ -230,6 +230,11 @@ bool GetStackAddressInformation(uptr addr, uptr access_size,
   // three-doubleword (or three-word for 32-bit AIX) data structure with
   // the first field containing the address of the function's code.
   descr->frame_pc = *reinterpret_cast<uptr *>(descr->frame_pc);
+#elif SANITIZER_HPPA
+  // A PA-RISC function pointer with bit 1 set points to a plabel, whose first
+  // word is the address of the function's code.
+  if (descr->frame_pc & 2)
+    descr->frame_pc = *reinterpret_cast<uptr*>(descr->frame_pc & ~(uptr)3);
 #endif
   descr->frame_pc += 16;
 

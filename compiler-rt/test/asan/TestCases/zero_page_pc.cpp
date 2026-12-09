@@ -4,6 +4,9 @@
 // Handled as a codesigning violation and exits with SIGKILL not SEGV
 // UNSUPPORTED: ios
 
+// On PA-RISC Linux, page zero is the kernel's syscall gateway page, so a call
+// to address 4 does not raise SIGSEGV.
+// UNSUPPORTED: target=hppa{{.*}}
 
 #if defined(_MSC_VER) && !defined(__CLANG__)
 #  define __has_feature(x) 0
