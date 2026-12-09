@@ -115,7 +115,8 @@ private:
   SDValue lowerBufferAtomicIntrin(SDValue Op, SelectionDAG &DAG,
                                   unsigned NewOpcode) const;
 
-  SDValue lowerWaveID(SelectionDAG &DAG, SDValue Op) const;
+  SDValue lowerArchitectedSGPRRead(SelectionDAG &DAG, SDValue Op, Register Reg,
+                                   unsigned LowBit, unsigned Width) const;
   SDValue lowerConstHwRegRead(SelectionDAG &DAG, SDValue Op,
                               AMDGPU::Hwreg::Id HwReg, unsigned LowBit,
                               unsigned Width) const;
@@ -325,9 +326,10 @@ public:
 
 private:
   /// Returns true if the first real instruction in MBB is 8 bytes and could
-  /// be split by a 32-byte fetch window boundary. Used on GFX950 to avoid
-  /// instruction fetch delays.
-  bool needsFetchWindowAlignment(const MachineBasicBlock &MBB) const;
+  /// be split by a 32-byte fetch window boundary when MBB is aligned to
+  /// \p PrefAlign. Used on GFX950 to avoid instruction fetch delays.
+  bool needsFetchWindowAlignment(const MachineBasicBlock &MBB,
+                                 Align PrefAlign) const;
 
   // Analyze a combined offset from an amdgcn_s_buffer_load intrinsic and store
   // the three offsets (voffset, soffset and instoffset) into the SDValue[3]

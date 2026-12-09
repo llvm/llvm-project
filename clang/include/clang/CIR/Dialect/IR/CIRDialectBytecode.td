@@ -159,6 +159,11 @@ def ConstPtrAttr : DialectAttribute<(attr
   Attr<"mlir::IntegerAttr">:$value
 )>;
 
+def VTableOffsetAttr : DialectAttribute<(attr
+  Ty<"cir::VTableEntryType">:$type,
+  SignedVarInt:$value
+)>;
+
 //===----------------------------------------------------------------------===//
 // Parameterless marker attributes
 //===----------------------------------------------------------------------===//
@@ -307,6 +312,7 @@ def MFloat8Type : DialectType<(type)>;
 def BoolType : DialectType<(type)>;
 def VoidType : DialectType<(type)>;
 def VPtrType : DialectType<(type)>;
+def VTableEntryType : DialectType<(type)>;
 
 def PointerType : CheckedDialectType<(type
   Type:$pointee,
@@ -397,6 +403,14 @@ def String :
   WithType   <"::llvm::StringRef">>>>;
 
 def TBAAOmnipotentCharAttr : DialectAttribute<(attr)>;
+
+def TBAAVTablePointerAttr : DialectAttribute<(attr)>;
+
+def TBAAStructFieldAttr : DialectAttribute<(attr
+  VarInt:$offset,
+  VarInt:$size,
+  Attr<"cir::TBAATagAttr">:$tag
+)>;
 
 def TBAAScalarAttr : DialectAttribute<(attr
   String:$id,
@@ -498,6 +512,9 @@ def CIRDialectAttributes : DialectAttributes<"CIR"> {
     TBAAMemberAttr,
     TBAAStructAttr,
     TBAATagAttr,
+    TBAAVTablePointerAttr,
+    TBAAStructFieldAttr,
+    VTableOffsetAttr,
     // APPEND ONLY. An entry's position in this list *is* its kind
     // discriminator on disk, so inserting one renumbers every entry after
     // it. No dialect version is recorded yet, so this is a same-revision
@@ -536,6 +553,7 @@ def CIRDialectTypes : DialectTypes<"CIR"> {
     SveCountType,
     StructType,
     UnionType,
+    VTableEntryType,
     // APPEND ONLY, as for the attributes.
   ];
 }

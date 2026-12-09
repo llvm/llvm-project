@@ -1,6 +1,19 @@
 include(GNUInstallDirs)
 include(LLVMDistributionSupport)
 
+# Copy a public header into the build tree and return the destination path.
+function(copy_flang_header_to_output_dir source_header output_dir output_var)
+  get_filename_component(header_name "${source_header}" NAME)
+  set(output "${output_dir}/${header_name}")
+  add_custom_command(OUTPUT "${output}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${output_dir}"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${source_header}" "${output}"
+    DEPENDS "${source_header}"
+    COMMENT "Copying Flang's ${header_name}..."
+    VERBATIM)
+  set(${output_var} "${output}" PARENT_SCOPE)
+endfunction()
+
 macro(set_flang_windows_version_resource_properties name)
   if (DEFINED windows_resource_file)
     set_windows_version_resource_properties(${name} ${windows_resource_file}

@@ -85,10 +85,6 @@ MCAsmBackend::createDwoObjectWriter(raw_pwrite_stream &OS,
   }
 }
 
-std::optional<MCFixupKind> MCAsmBackend::getFixupKind(StringRef Name) const {
-  return std::nullopt;
-}
-
 MCFixupKindInfo MCAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
   // clang-format off
   static const MCFixupKindInfo Builtins[] = {

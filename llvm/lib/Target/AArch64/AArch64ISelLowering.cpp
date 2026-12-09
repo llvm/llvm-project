@@ -3272,11 +3272,28 @@ AArch64TargetLowering::EmitF128CSEL(MachineInstr &MI,
   return EndBB;
 }
 
-MachineBasicBlock *AArch64TargetLowering::EmitLoweredCatchRet(
-       MachineInstr &MI, MachineBasicBlock *BB) const {
+MachineBasicBlock *
+AArch64TargetLowering::EmitLoweredCatchRet(MachineInstr &MI,
+                                           MachineBasicBlock *BB) const {
   assert(!isAsynchronousEHPersonality(classifyEHPersonality(
              BB->getParent()->getFunction().getPersonalityFn())) &&
          "SEH does not use catchret!");
+
+  MachineBasicBlock *TargetMBB = MI.getOperand(0).getMBB();
+  const TargetInstrInfo *TII = Subtarget->getInstrInfo();
+  // The runtime expects the continuation address in X0. Materialize it before
+  // PEI inserts the epilogue and keep it live through CATCHRET.
+  BuildMI(*BB, MI, MI.getDebugLoc(), TII->get(AArch64::ADRP))
+      .addReg(AArch64::X0, RegState::Define)
+      .addMBB(TargetMBB, AArch64II::MO_PAGE);
+  BuildMI(*BB, MI, MI.getDebugLoc(), TII->get(AArch64::ADDXri))
+      .addReg(AArch64::X0, RegState::Define)
+      .addReg(AArch64::X0)
+      .addMBB(TargetMBB, AArch64II::MO_PAGEOFF | AArch64II::MO_NC)
+      .addImm(0);
+  TargetMBB->setMachineBlockAddressTaken();
+  MI.addOperand(MachineOperand::CreateReg(AArch64::X0, /*IsDef=*/false,
+                                          /*IsImplicit=*/true));
   return BB;
 }
 
@@ -3926,9 +3943,10 @@ static SDValue getCondCode(SelectionDAG &DAG, AArch64CC::CondCode CC) {
 }
 
 static unsigned numberOfInstrToLoadImm(const APInt &C) {
+  assert(C.getBitWidth() == 32 || C.getBitWidth() == 64);
   uint64_t Imm = C.getZExtValue();
   SmallVector<AArch64_IMM::ImmInsnModel> Insn;
-  AArch64_IMM::expandMOVImm(Imm, 32, Insn);
+  AArch64_IMM::expandMOVImm(Imm, C.getBitWidth(), Insn);
   return Insn.size();
 }
 
@@ -3963,6 +3981,39 @@ static bool isCMN(SDValue Op, ISD::CondCode CC, SelectionDAG &DAG) {
          (isIntEqualitySetCC(CC) ||
           (isUnsignedIntSetCC(CC) && DAG.isKnownNeverZero(Op.getOperand(1))) ||
           (isSignedIntSetCC(CC) && isSafeSignedCMN(Op, DAG)));
+}
+
+// Returns true for an i32 or i64 equality test against the sign bit (INT32_MIN
+// or INT64_MIN), which no CMP/CMN immediate encodes.
+static bool isSignBitEqualityCmp(SDValue RHS, ISD::CondCode CC) {
+  EVT VT = RHS.getValueType();
+  if ((VT != MVT::i32 && VT != MVT::i64) || !isIntEqualitySetCC(CC))
+    return false;
+  auto *C = dyn_cast<ConstantSDNode>(RHS);
+  return C && C->getAPIntValue().isMinSignedValue();
+}
+
+// Zero minus x overflows exactly when x is INT_MIN, so x == INT_MIN is
+// SUBS xzr, x tested with VS (VC for !=): no constant is materialized and the
+// compare still fuses with a following B.cond. A CCMP if CCOp is set. The
+// SUBS is built directly as emitComparison would turn (SUBS 0, (SUB 0, y))
+// into a CMN, which does not overflow for the same values.
+static SDValue emitSignBitEqualityCmp(SDValue X, ISD::CondCode CC, SDValue CCOp,
+                                      AArch64CC::CondCode Predicate,
+                                      AArch64CC::CondCode &OutCC,
+                                      const SDLoc &DL, SelectionDAG &DAG) {
+  EVT VT = X.getValueType();
+  OutCC = CC == ISD::SETEQ ? AArch64CC::VS : AArch64CC::VC;
+  SDValue Zero = DAG.getConstant(0, DL, VT);
+  if (!CCOp) {
+    SDVTList VTs = DAG.getVTList(VT, FlagsVT);
+    return DAG.getNode(AArch64ISD::SUBS, DL, VTs, Zero, X).getValue(1);
+  }
+  unsigned NZCV = AArch64CC::getNZCVToSatisfyCondCode(
+      AArch64CC::getInvertedCondCode(OutCC));
+  return DAG.getNode(AArch64ISD::CCMP, DL, FlagsVT, Zero, X,
+                     DAG.getConstant(NZCV, DL, MVT::i32),
+                     getCondCode(DAG, Predicate), CCOp);
 }
 
 static SDValue emitStrictFPComparison(SDValue LHS, SDValue RHS, const SDLoc &DL,
@@ -4247,6 +4298,8 @@ static SDValue emitConjunctionRec(SelectionDAG &DAG, SDValue Val,
     SDLoc DL(Val);
     // Determine OutCC and handle FP special case.
     if (isInteger) {
+      if (isSignBitEqualityCmp(RHS, CC))
+        return emitSignBitEqualityCmp(LHS, CC, CCOp, Predicate, OutCC, DL, DAG);
       OutCC = changeIntCCToAArch64CC(CC, RHS);
     } else {
       assert(LHS.getValueType().isFloatingPoint());
@@ -4431,6 +4484,13 @@ static bool shouldBeAdjustedToZero(SDValue LHS, const APInt &C,
 static SDValue getAArch64Cmp(SDValue LHS, SDValue RHS, ISD::CondCode CC,
                              SDValue &AArch64cc, SelectionDAG &DAG,
                              const SDLoc &DL) {
+  if (isSignBitEqualityCmp(RHS, CC)) {
+    AArch64CC::CondCode AArch64CC;
+    SDValue Cmp = emitSignBitEqualityCmp(LHS, CC, SDValue(), AArch64CC::AL,
+                                         AArch64CC, DL, DAG);
+    AArch64cc = getCondCode(DAG, AArch64CC);
+    return Cmp;
+  }
   if (ConstantSDNode *RHSC = dyn_cast<ConstantSDNode>(RHS.getNode())) {
     EVT VT = RHS.getValueType();
     APInt C = RHSC->getAPIntValue();
@@ -10207,6 +10267,15 @@ bool AArch64TargetLowering::isEligibleForTailCallOptimization(
   if (canGuaranteeTCO(CalleeCC, getTargetMachine().Options.GuaranteedTailCallOpt))
     return CCMatch;
 
+  // A sibling call bypasses the caller's epilogue. Do not allow one from a
+  // calling convention that restores its incoming stack arguments if there
+  // are any to restore.
+  if (DoesCalleeRestoreStack(
+          CallerF.getCallingConv(),
+          getTargetMachine().Options.GuaranteedTailCallOpt) &&
+      MF.getInfo<AArch64FunctionInfo>()->getBytesInStackArgArea() != 0)
+    return false;
+
   // Externally-defined functions with weak linkage should not be
   // tail-called on AArch64 when the OS does not support dynamic
   // pre-emption of symbols, as the AAELF spec requires normal calls
@@ -12269,9 +12338,14 @@ SDValue AArch64TargetLowering::LowerBR_CC(SDValue Op, SelectionDAG &DAG) const {
     // `CSET <Wd>, <cond>` is an alias of `CSINC <Wd>, WZR, WZR, invert(<cond>)`
     auto m_CSET = m_Node<AArch64ISD::CSINC>(
         m_Zero(), m_Zero(), m_ConstInt(InverseCC), m_Value(Flags));
+    // `CSEL <Wd>, 0, 1, <cond>` computes the same value as that CSINC; it is
+    // how the success flag of a cmpxchg comes out of custom lowering.
+    auto m_CSEL = m_Node<AArch64ISD::CSEL>(
+        m_Zero(), m_One(), m_ConstInt(InverseCC), m_Value(Flags));
+    auto m_CSETorCSEL = m_AnyOf(m_CSET, m_CSEL);
     // Note: We look through `& 1` as the result of CSET is known to be 0 or 1.
     if ((CC == ISD::SETEQ || CC == ISD::SETNE) && isNullConstant(RHS) &&
-        sd_match(LHS, m_AnyOf(m_CSET, m_And(m_CSET, m_One())))) {
+        sd_match(LHS, m_AnyOf(m_CSETorCSEL, m_And(m_CSETorCSEL, m_One())))) {
       AArch64CC::CondCode BranchCC = AArch64CC::CondCode(InverseCC);
       if (CC == ISD::SETNE)
         BranchCC = AArch64CC::getInvertedCondCode(BranchCC);
@@ -17669,6 +17743,28 @@ SDValue AArch64TargetLowering::LowerBUILD_VECTOR(SDValue Op,
     }
   }
 
+  // If the upper half of a 128-bit vector repeats the lower half, build the
+  // lower half and duplicate it, e.g. (a, b, a, b) is (a, b) twice. Undef upper
+  // lanes repeat anything, but an all-undef upper half needs no copy. Duplicate
+  // the 64-bit lane directly so the unlowered half cannot fold back into the
+  // original vector.
+  if (VT.is128BitVector() && HalfElts > 1) {
+    ArrayRef<SDUse> LoOps = Op->ops().take_front(HalfElts);
+    ArrayRef<SDUse> HiOps = Op->ops().drop_front(HalfElts);
+    if (llvm::equal(
+            LoOps, HiOps,
+            [](SDValue Lo, SDValue Hi) { return Hi == Lo || Hi.isUndef(); }) &&
+        any_of(HiOps, [](SDValue Hi) { return !Hi.isUndef(); })) {
+      EVT HalfVT = VT.getHalfNumVectorElementsVT(*DAG.getContext());
+      SDValue Lo = DAG.getBuildVector(HalfVT, DL, LoOps);
+      Lo = DAG.getNode(AArch64ISD::NVCAST, DL, MVT::v1i64, Lo);
+      Lo = DAG.getInsertSubvector(DL, DAG.getPOISON(MVT::v2i64), Lo, 0);
+      Lo = DAG.getNode(AArch64ISD::DUPLANE64, DL, MVT::v2i64, Lo,
+                       DAG.getConstant(0, DL, MVT::i64));
+      return DAG.getNode(AArch64ISD::NVCAST, DL, VT, Lo);
+    }
+  }
+
   // If all else fails, just use a sequence of INSERT_VECTOR_ELT when we
   // know the default expansion would otherwise fall back on something even
   // worse. For a vector with one or two non-undef values, that's
@@ -20651,6 +20747,85 @@ bool AArch64TargetLowering::isDesirableToCommuteXorWithShift(
   return false;
 }
 
+// Return true if all users of N are ADDs used by loads/stores of suitable type
+// that can fold a left shift of ShAmt into the addressing mode.
+static bool canFoldLeftShiftIntoUsers(const SDNode *N, unsigned ShAmt,
+                                      const AArch64Subtarget &Subtarget) {
+  if (!ShAmt || ShAmt > 4 || N->getValueType(0) != MVT::i64)
+    return false;
+
+  // isWorthFoldingAddr only folds multiuse shifts for these amounts.
+  // TODO: Also allow sharing when optimising for size?
+  bool CanShare = ShAmt <= 3 && !(ShAmt == 1 && Subtarget.hasAddrLSLSlow14());
+
+  for (const SDNode *Add : N->users()) {
+    if (Add->getOpcode() != ISD::ADD)
+      return false;
+
+    // If the node is only used by a one-use ADD, it almost always folds.
+    // TODO: The exceptions are if the ADD has an immediate operand or another
+    // suitable shifted/extended operand, but currently this isn't considered.
+    bool CanFold = CanShare || (N->hasOneUse() && Add->hasOneUse());
+
+    for (SDUse &Use : Add->uses()) {
+      SDNode *User = Use.getUser();
+      unsigned Opc = User->getOpcode(), BaseNo;
+      switch (Opc) {
+      default:
+        return false;
+      case ISD::PREFETCH:
+      case AArch64ISD::PREFETCH:
+        BaseNo = Opc == ISD::PREFETCH ? 1 : 2;
+        if (Use.getOperandNo() != BaseNo || ShAmt != 3)
+          return false;
+        continue;
+      case ISD::ATOMIC_LOAD:
+      case ISD::ATOMIC_STORE:
+        BaseNo = Opc == ISD::ATOMIC_LOAD ? 1 : 2;
+        if (Use.getOperandNo() != BaseNo ||
+            isStrongerThanMonotonic(
+                cast<MemSDNode>(User)->getSuccessOrdering()))
+          return false;
+        break;
+      case ISD::LOAD:
+      case ISD::STORE:
+        BaseNo = Opc == ISD::LOAD ? 1 : 2;
+        if (Use.getOperandNo() != BaseNo ||
+            cast<LSBaseSDNode>(User)->isIndexed())
+          return false;
+        break;
+      case ISD::MLOAD:
+      case ISD::MSTORE:
+        BaseNo = Opc == ISD::MLOAD ? 1 : 2;
+        if (Use.getOperandNo() != BaseNo ||
+            cast<MaskedLoadStoreSDNode>(User)->isIndexed())
+          return false;
+        break;
+      }
+
+      EVT MemVT = cast<MemSDNode>(User)->getMemoryVT();
+
+      // Suitable scalable loads/stores always fold.
+      if (MemVT.isScalableVector()) {
+        if (MemVT.getScalarSizeInBits() == 8ULL << ShAmt)
+          continue;
+
+        return false;
+      }
+
+      // Folding multi-use shifts depends on isWorthFolding* profitability.
+      if (CanFold && MemVT.getFixedSizeInBits() == 8ULL << ShAmt)
+        continue;
+
+      // TODO: Even if ADD+LSL doesn't fold into the addressing mode, the left
+      // shift can often fold into the ADD. We don't allow this for now.
+      return false;
+    }
+  }
+
+  return true;
+}
+
 bool AArch64TargetLowering::shouldFoldConstantShiftPairToMask(
     const SDNode *N) const {
   assert(((N->getOpcode() == ISD::SHL &&
@@ -20670,25 +20845,10 @@ bool AArch64TargetLowering::shouldFoldConstantShiftPairToMask(
     return (!C1 || !C2 || C1->getZExtValue() >= C2->getZExtValue());
   }
 
-  // We do not need to fold when this shifting used in specific load case:
-  // (ldr x, (add x, (shl (srl x, c1) 2)))
-  if (N->getOpcode() == ISD::SHL && N->hasOneUse()) {
-    if (auto C2 = dyn_cast<ConstantSDNode>(N->getOperand(1))) {
-      unsigned ShlAmt = C2->getZExtValue();
-      if (auto ShouldADD = *N->user_begin();
-          ShouldADD->getOpcode() == ISD::ADD && ShouldADD->hasOneUse()) {
-        if (auto Load = dyn_cast<LoadSDNode>(*ShouldADD->user_begin())) {
-          EVT MemVT = Load->getMemoryVT();
-
-          if (Load->getValueType(0).isScalableVector())
-            return (8ULL << ShlAmt) != MemVT.getScalarSizeInBits();
-
-          if (isIndexedLoadLegal(ISD::PRE_INC, MemVT))
-            return (8ULL << ShlAmt) != MemVT.getFixedSizeInBits();
-        }
-      }
-    }
-  }
+  // Keep shl(srl) when the left shift folds into users.
+  if (N->getOpcode() == ISD::SHL && VT == MVT::i64)
+    if (auto *C = dyn_cast<ConstantSDNode>(N->getOperand(1)))
+      return !canFoldLeftShiftIntoUsers(N, C->getZExtValue(), *Subtarget);
 
   return true;
 }
@@ -24188,6 +24348,11 @@ static SDValue trySQDMULHCombine(SDNode *N, SelectionDAG &DAG) {
   if (Mul.getOpcode() != ISD::MUL)
     return SDValue();
 
+  // sqdmulh uses the full product, so the multiply must not wrap.
+  if (DestVT.getScalarSizeInBits() < 2 * ScalarType.getFixedSizeInBits() &&
+      !Mul->getFlags().hasNoSignedWrap())
+    return SDValue();
+
   SDValue SExt0 = Mul.getOperand(0);
   SDValue SExt1 = Mul.getOperand(1);
 
@@ -24207,17 +24372,18 @@ static SDValue trySQDMULHCombine(SDNode *N, SelectionDAG &DAG) {
   SDValue V0 = SExt0.getOperand(0);
   SDValue V1 = SExt1.getOperand(0);
 
-  // Ensure input vectors are extended to legal types
-  if (SExt0Type.getFixedSizeInBits() < 64) {
-    unsigned VecNumElements = SExt0Type.getVectorNumElements();
-    EVT ExtVecVT = MVT::getVectorVT(MVT::getIntegerVT(64 / VecNumElements),
-                                    VecNumElements);
-    V0 = DAG.getNode(ISD::SIGN_EXTEND, DL, ExtVecVT, V0);
-    V1 = DAG.getNode(ISD::SIGN_EXTEND, DL, ExtVecVT, V1);
+  // SQDMULH on wider elements computes a different value, so widen inputs
+  // smaller than 64 bits by adding elements, not by extending them.
+  EVT VT = SExt0Type;
+  if (VT.getFixedSizeInBits() < 64) {
+    VT = MVT::getVectorVT(ScalarType, 64 / ScalarType.getFixedSizeInBits());
+    V0 = DAG.getInsertSubvector(DL, DAG.getUNDEF(VT), V0, 0);
+    V1 = DAG.getInsertSubvector(DL, DAG.getUNDEF(VT), V1, 0);
   }
 
-  SDValue SQDMULH =
-      DAG.getNode(AArch64ISD::SQDMULH, DL, V0.getValueType(), V0, V1);
+  SDValue SQDMULH = DAG.getNode(AArch64ISD::SQDMULH, DL, VT, V0, V1);
+  if (VT != SExt0Type)
+    SQDMULH = DAG.getExtractSubvector(DL, SExt0Type, SQDMULH, 0);
 
   return DAG.getNode(ISD::SIGN_EXTEND, DL, DestVT, SQDMULH);
 }
@@ -28181,6 +28347,97 @@ performInterleavedStoreCombine(SDNode *N, TargetLowering::DAGCombinerInfo &DCI,
 static SDValue performLegalizedInterleavedStoreCombine(
     StoreSDNode *ST, TargetLowering::DAGCombinerInfo &DCI, SelectionDAG &DAG);
 
+// At each Index look for insert_vector_elt(vec, elt, Index) and recurse into
+// vec. At Index 0 look for a scalar_to_vector. Generate a store for each elt if
+// all items match.
+static SDValue replaceStoreOfVectorInsertAt(StoreSDNode *ST, SDValue Val,
+                                            unsigned Index, SelectionDAG &DAG) {
+  SDValue Elt;
+  SDValue Chain;
+
+  if (!Val.hasOneUse())
+    return SDValue();
+
+  // Detect nodes (loads, constants and extracts) that may trigger store
+  // merging. See DAGCombiner::mergeConsecutiveStores.
+  auto mayMergeStoreValue = [](SDValue Op) {
+    Op = peekThroughBitcasts(Op);
+    unsigned Opc = Op.getOpcode();
+    return Opc == ISD::LOAD || Opc == ISD::BUILD_VECTOR ||
+           Opc == ISD::Constant || Opc == ISD::ConstantFP ||
+           Opc == ISD::EXTRACT_VECTOR_ELT;
+  };
+
+  if (Index == 0) {
+    if (Val.getOpcode() != ISD::SCALAR_TO_VECTOR ||
+        mayMergeStoreValue(Val.getOperand(0)))
+      return SDValue();
+    Elt = Val.getOperand(0);
+    Chain = ST->getChain();
+  } else {
+    if (Val.getOpcode() != ISD::INSERT_VECTOR_ELT ||
+        !isa<ConstantSDNode>(Val.getOperand(2)) ||
+        Val.getConstantOperandVal(2) != Index ||
+        mayMergeStoreValue(Val.getOperand(1)))
+      return SDValue();
+
+    Elt = Val.getOperand(1);
+    Chain = replaceStoreOfVectorInsertAt(ST, Val.getOperand(0), Index - 1, DAG);
+    if (!Chain)
+      return SDValue();
+  }
+
+  if (!Elt.getValueType().isInteger() ||
+      Elt.getOpcode() == ISD::EXTRACT_VECTOR_ELT)
+    return SDValue();
+
+  // Generate the new store of the element
+  SDLoc DL(ST);
+  EVT EltVT = ST->getValue().getValueType().getScalarType();
+  SDValue Base = ST->getBasePtr();
+  if (ST->getAddressingMode() == ISD::PRE_INC)
+    Base =
+        DAG.getNode(ISD::ADD, ST, Base.getValueType(), Base, ST->getOffset());
+  else if (ST->getAddressingMode() == ISD::PRE_DEC)
+    Base =
+        DAG.getNode(ISD::SUB, ST, Base.getValueType(), Base, ST->getOffset());
+
+  uint64_t Offset = Index * EltVT.getStoreSize().getFixedValue();
+  SDValue NewPtr =
+      DAG.getMemBasePlusOffset(Base, TypeSize::getFixed(Offset), DL);
+  MachinePointerInfo PointerInfo = ST->getPointerInfo().getWithOffset(Offset);
+  Align NewAlign = commonAlignment(ST->getAlign(), Offset);
+  return DAG.getTruncStore(Chain, DL, Elt, NewPtr, PointerInfo, EltVT, NewAlign,
+                           ST->getMemOperand()->getFlags(),
+                           ST->getMMOMetadataForSubAccess());
+}
+
+// Replace store (insert(insert(insert(...))) with separate stores per element.
+static SDValue replaceStoreOfVectorInsert(StoreSDNode *ST, SelectionDAG &DAG) {
+  SDValue Val = ST->getValue();
+  EVT VT = Val.getValueType();
+
+  if (ST->isTruncatingStore() || !ST->isSimple() || !VT.isFixedLengthVector())
+    return SDValue();
+
+  SDValue NewChain =
+      replaceStoreOfVectorInsertAt(ST, Val, VT.getVectorNumElements() - 1, DAG);
+  if (!NewChain)
+    return SDValue();
+
+  SDLoc DL(ST);
+  if (ST->isIndexed()) {
+    unsigned Opc = (ST->getAddressingMode() == ISD::PRE_INC ||
+                    ST->getAddressingMode() == ISD::POST_INC)
+                       ? ISD::ADD
+                       : ISD::SUB;
+    SDValue Add = DAG.getNode(Opc, DL, ST->getBasePtr().getValueType(),
+                              ST->getBasePtr(), ST->getOffset());
+    return DAG.getMergeValues({Add, NewChain}, DL);
+  }
+  return NewChain;
+}
+
 static SDValue performSTORECombine(SDNode *N,
                                    TargetLowering::DAGCombinerInfo &DCI,
                                    SelectionDAG &DAG,
@@ -28346,6 +28603,10 @@ static SDValue performSTORECombine(SDNode *N,
     return DAG.getStore(ST->getChain(), DL, FPSubreg, ST->getBasePtr(),
                         ST->getMemOperand());
   }
+
+  if (DCI.isAfterLegalizeDAG())
+    if (SDValue R = replaceStoreOfVectorInsert(ST, DAG))
+      return R;
 
   return SDValue();
 }
@@ -35228,19 +35489,19 @@ SDValue AArch64TargetLowering::LowerFixedLengthVectorTruncateToSVE(
   default:
     llvm_unreachable("unimplemented container type");
   case MVT::nxv2i64:
-    Val = DAG.getNode(ISD::BITCAST, DL, MVT::nxv4i32, Val);
+    Val = DAG.getNode(AArch64ISD::NVCAST, DL, MVT::nxv4i32, Val);
     Val = DAG.getNode(AArch64ISD::UZP1, DL, MVT::nxv4i32, Val, Val);
     if (VT.getVectorElementType() == MVT::i32)
       break;
     [[fallthrough]];
   case MVT::nxv4i32:
-    Val = DAG.getNode(ISD::BITCAST, DL, MVT::nxv8i16, Val);
+    Val = DAG.getNode(AArch64ISD::NVCAST, DL, MVT::nxv8i16, Val);
     Val = DAG.getNode(AArch64ISD::UZP1, DL, MVT::nxv8i16, Val, Val);
     if (VT.getVectorElementType() == MVT::i16)
       break;
     [[fallthrough]];
   case MVT::nxv8i16:
-    Val = DAG.getNode(ISD::BITCAST, DL, MVT::nxv16i8, Val);
+    Val = DAG.getNode(AArch64ISD::NVCAST, DL, MVT::nxv16i8, Val);
     Val = DAG.getNode(AArch64ISD::UZP1, DL, MVT::nxv16i8, Val, Val);
     assert(VT.getVectorElementType() == MVT::i8 && "Unexpected element type!");
     break;

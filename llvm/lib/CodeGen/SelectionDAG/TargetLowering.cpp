@@ -3468,7 +3468,11 @@ bool TargetLowering::SimplifyDemandedBits(
       return false;
     if (VT.isInteger())
       return TLO.CombineTo(Op, TLO.DAG.getConstant(Known.One, dl, VT));
-    if (VT.isFloatingPoint())
+    // The operands of a floating-point vector constant have the element type
+    // of the vector, which can be illegal even when the vector type is legal.
+    // Do not create such a constant once types have been legalized.
+    if (VT.isFloatingPoint() &&
+        (!TLO.LegalTypes() || isTypeLegal(VT.getScalarType())))
       return TLO.CombineTo(
           Op, TLO.DAG.getConstantFP(APFloat(VT.getFltSemantics(), Known.One),
                                     dl, VT));
@@ -3976,14 +3980,10 @@ bool TargetLowering::SimplifyDemandedVectorElts(
     KnownUndef = UndefLHS & UndefRHS;
     KnownZero = ZeroLHS & ZeroRHS;
 
-    // If we know that the selected element is always zero, we don't need the
-    // select value element.
-    APInt DemandedSel = DemandedElts & ~KnownZero;
-    if (DemandedSel != DemandedElts)
-      if (SimplifyDemandedVectorElts(Sel, DemandedSel, UndefSel, ZeroSel, TLO,
-                                     Depth + 1))
-        return true;
-
+    // FIXME: If we know that the selected element is always zero, we don't
+    // need the select value element. However, we must not make any of the
+    // originally demanded condition elements more poisonous, as
+    // vselect(poison, 0, 0) is poison.
     break;
   }
   case ISD::VECTOR_SHUFFLE: {
@@ -10750,6 +10750,7 @@ SDValue TargetLowering::expandFMINIMUM_FMAXIMUM(SDNode *N,
   // available, use plain select with setcc instead.
   SDValue MinMax;
   unsigned CompOpcIeee = IsMax ? ISD::FMAXNUM_IEEE : ISD::FMINNUM_IEEE;
+  unsigned CompOpcMinimumNum = IsMax ? ISD::FMAXIMUMNUM : ISD::FMINIMUMNUM;
   unsigned CompOpc = IsMax ? ISD::FMAXNUM : ISD::FMINNUM;
 
   // FIXME: We should probably define fminnum/fmaxnum variants with correct
@@ -10758,6 +10759,9 @@ SDValue TargetLowering::expandFMINIMUM_FMAXIMUM(SDNode *N,
 
   if (isOperationLegalOrCustom(CompOpcIeee, VT)) {
     MinMax = DAG.getNode(CompOpcIeee, DL, VT, LHS, RHS, Flags);
+    MinMaxMustRespectOrderedZero = true;
+  } else if (isOperationLegalOrCustom(CompOpcMinimumNum, VT)) {
+    MinMax = DAG.getNode(CompOpcMinimumNum, DL, VT, LHS, RHS, Flags);
     MinMaxMustRespectOrderedZero = true;
   } else if (isOperationLegalOrCustom(CompOpc, VT)) {
     MinMax = DAG.getNode(CompOpc, DL, VT, LHS, RHS, Flags);
@@ -11413,6 +11417,58 @@ SDValue TargetLowering::expandCTLZ(SDNode *Node, SelectionDAG &DAG) const {
   }
   Op = DAG.getNOT(dl, Op, VT);
   return DAG.getNode(ISD::CTPOP, dl, VT, Op);
+}
+
+SDValue TargetLowering::expandCTLZWithFP(SDNode *Node,
+                                         SelectionDAG &DAG) const {
+  // pseudocode :
+  // v = v & ~(v >> 8)
+  // v = (f32)v
+  // v = bitcast<i32>(v)
+  // v = v >> 23
+  // v = 32 - 1 - (v - 127)
+  // v = min(v, 32)
+
+  SDLoc dl(Node);
+  EVT VT = Node->getValueType(0);
+  SDValue Op = Node->getOperand(0);
+
+  EVT SVT = VT.getScalarType();
+  if (SVT != MVT::i32)
+    return SDValue();
+
+  EVT FloatVT = VT.changeElementType(*DAG.getContext(), MVT::f32);
+  const fltSemantics &Sem = FloatVT.getScalarType().getFltSemantics();
+  unsigned BitWidth = SVT.getSizeInBits();
+  unsigned MantissaBits = APFloat::semanticsPrecision(Sem);
+  unsigned ExponentBias = APFloat::semanticsMaxExponent(Sem);
+
+  // We don't want the fp conversion to round up our int, so clear some bits
+  // while keeping 8 MSB untouched.
+  // v = v & ~(v >> 8)
+  SDValue ShiftOp =
+      DAG.getNode(ISD::SRL, dl, VT, Op, DAG.getShiftAmountConstant(8, VT, dl));
+  SDValue Tmp = DAG.getNode(ISD::AND, dl, VT, Op, DAG.getNOT(dl, ShiftOp, VT));
+
+  // Converting int to fp gives us the highest set bit pos in exponent
+  SDValue Float = DAG.getNode(ISD::SINT_TO_FP, dl, FloatVT, Tmp);
+  SDValue Int = DAG.getBitcast(VT, Float);
+
+  // Shift off Mantissa bits
+  SDValue ShiftExp =
+      DAG.getNode(ISD::SRL, dl, VT, Int,
+                  DAG.getShiftAmountConstant(MantissaBits - 1, VT, dl));
+
+  // Undo the bias and subtract it from BitWidth to get the clz, saturate to 0
+  // if the sign bit of float was set
+  // 32 - 1 - (v - 127)
+  SDValue UndoBias = DAG.getNode(
+      ISD::USUBSAT, dl, VT,
+      DAG.getConstant(BitWidth - 1 + ExponentBias, dl, VT), ShiftExp);
+
+  // In case our int was 0 to begin with, we need to clamp to 32
+  return DAG.getNode(ISD::SMIN, dl, VT, UndoBias,
+                     DAG.getConstant(BitWidth, dl, VT));
 }
 
 SDValue TargetLowering::expandCTLS(SDNode *Node, SelectionDAG &DAG) const {
@@ -14203,6 +14259,7 @@ SDValue TargetLowering::expandVectorSplice(SDNode *Node,
          "SHUFFLE_VECTOR!");
 
   EVT VT = Node->getValueType(0);
+  EVT IntVT = VT.changeTypeToInteger();
   SDValue V1 = Node->getOperand(0);
   SDValue V2 = Node->getOperand(1);
   SDValue Offset = Node->getOperand(2);
@@ -14218,11 +14275,25 @@ SDValue TargetLowering::expandVectorSplice(SDNode *Node,
   //    Ptr = Ptr + sizeof(V1) - (Offset * size(VT.Elt))
   //  Res = Load Ptr
 
-  Align Alignment = DAG.getReducedAlign(VT, /*UseABI=*/false);
+  EVT ByteVT = VT;
+  bool IsByteSized = VT.getVectorElementType().isByteSized();
 
-  EVT MemVT = EVT::getVectorVT(*DAG.getContext(), VT.getVectorElementType(),
-                               VT.getVectorElementCount() * 2);
-  SDValue StackPtr = DAG.CreateStackTemporary(MemVT.getStoreSize(), Alignment);
+  // The stack round-trip uses byte indices, so irregular element types must be
+  // made byte addressable.
+  if (!IsByteSized) {
+    EVT NewEltVT =
+        IntVT.getVectorElementType().getRoundIntegerType(*DAG.getContext());
+    ByteVT = VT.changeVectorElementType(*DAG.getContext(), NewEltVT);
+
+    V1 = DAG.getNode(ISD::BITCAST, DL, IntVT, V1);
+    V1 = DAG.getNode(ISD::ANY_EXTEND, DL, ByteVT, V1);
+    V2 = DAG.getNode(ISD::BITCAST, DL, IntVT, V2);
+    V2 = DAG.getNode(ISD::ANY_EXTEND, DL, ByteVT, V2);
+  }
+
+  Align StackAlign = DAG.getReducedAlign(ByteVT, /*UseABI=*/false);
+  EVT MemVT = ByteVT.getDoubleNumVectorElementsVT(*DAG.getContext());
+  SDValue StackPtr = DAG.CreateStackTemporary(MemVT.getStoreSize(), StackAlign);
   EVT PtrVT = StackPtr.getValueType();
   auto &MF = DAG.getMachineFunction();
   auto FrameIndex = cast<FrameIndexSDNode>(StackPtr.getNode())->getIndex();
@@ -14230,16 +14301,25 @@ SDValue TargetLowering::expandVectorSplice(SDNode *Node,
 
   // Store the lo part of CONCAT_VECTORS(V1, V2)
   SDValue StoreV1 =
-      DAG.getStore(DAG.getEntryNode(), DL, V1, StackPtr, PtrInfo, Alignment);
+      DAG.getStore(DAG.getEntryNode(), DL, V1, StackPtr, PtrInfo, StackAlign);
   // Store the hi part of CONCAT_VECTORS(V1, V2)
-  SDValue VTBytes = DAG.getTypeSize(DL, PtrVT, VT.getStoreSize());
+  TypeSize ByteVTStoreSize = ByteVT.getStoreSize();
+  SDValue VTBytes = DAG.getTypeSize(DL, PtrVT, ByteVTStoreSize);
   SDValue StackPtr2 = DAG.getNode(ISD::ADD, DL, PtrVT, StackPtr, VTBytes);
+
+  MachinePointerInfo PtrInfoV2;
+  if (ByteVTStoreSize.isFixed())
+    PtrInfoV2 = PtrInfo.getWithOffset(ByteVTStoreSize.getFixedValue());
+  else
+    PtrInfoV2 = MachinePointerInfo::getUnknownStack(MF);
+  Align StoreV2Align =
+      commonAlignment(StackAlign, ByteVTStoreSize.getKnownMinValue());
   SDValue StoreV2 =
-      DAG.getStore(StoreV1, DL, V2, StackPtr2, PtrInfo, Alignment);
+      DAG.getStore(StoreV1, DL, V2, StackPtr2, PtrInfoV2, StoreV2Align);
 
   // NOTE: TrailingBytes must be clamped so as not to read outside of V1:V2.
   SDValue EltByteSize =
-      DAG.getTypeSize(DL, PtrVT, VT.getVectorElementType().getStoreSize());
+      DAG.getTypeSize(DL, PtrVT, ByteVT.getVectorElementType().getStoreSize());
   Offset = DAG.getZExtOrTrunc(Offset, DL, PtrVT);
   SDValue TrailingBytes = DAG.getNode(ISD::MUL, DL, PtrVT, Offset, EltByteSize);
 
@@ -14251,8 +14331,14 @@ SDValue TargetLowering::expandVectorSplice(SDNode *Node,
     StackPtr = DAG.getNode(ISD::SUB, DL, PtrVT, StackPtr2, TrailingBytes);
 
   // Load the spliced result
-  return DAG.getLoad(VT, DL, StoreV2, StackPtr,
-                     MachinePointerInfo::getUnknownStack(MF), Alignment);
+  Align LoadAlign = commonAlignment(StackAlign, ByteVT.getScalarStoreSize());
+  SDValue L = DAG.getLoad(ByteVT, DL, StoreV2, StackPtr,
+                          MachinePointerInfo::getUnknownStack(MF), LoadAlign);
+  if (IsByteSized)
+    return L;
+
+  return DAG.getNode(ISD::BITCAST, DL, VT,
+                     DAG.getNode(ISD::TRUNCATE, DL, IntVT, L));
 }
 
 SDValue TargetLowering::expandVECTOR_COMPRESS(SDNode *Node,
@@ -14284,7 +14370,8 @@ SDValue TargetLowering::expandVECTOR_COMPRESS(SDNode *Node,
     SDValue OutPtr = getVectorElementPointer(DAG, StackPtr, VecVT, OutPos);
     Chain = DAG.getStore(
         Chain, DL, ValI, OutPtr,
-        MachinePointerInfo::getUnknownStack(DAG.getMachineFunction()));
+        MachinePointerInfo::getUnknownStack(DAG.getMachineFunction()),
+        commonAlignment(Alignment, ScalarVT.getStoreSize()));
 
     // Get the mask value and add it to the current output position. This
     // either increments by 1 if MaskI is true or adds 0 otherwise.

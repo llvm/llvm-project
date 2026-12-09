@@ -226,7 +226,6 @@ def CIR_FenvOpTrait : NativeOpTrait<"FenvOpTrait"> {
 }
 
 defvar CIR_FenvOpTraits = [
-  CIR_FPEnvConstrainedOpInterface,
   ConditionallySpeculatable,
   MemoryEffectsOpInterface,
   CIR_FenvOpTrait
@@ -520,6 +519,10 @@ def CIR_DynamicCastOp : CIR_Op<"dyn_cast"> {
     cast operation. It is an optional `#cir.dyn_cast_info` attribute that is
     only present when the operation models a down-cast or a side-cast.
 
+    The optional `tbaa` attribute holds the type-based alias analysis access
+    tag of the vtable pointer load that a cast to void pointer is lowered to.
+    It is only allowed on a cast to void pointer.
+
     Examples:
 
     ```
@@ -538,7 +541,8 @@ def CIR_DynamicCastOp : CIR_Op<"dyn_cast"> {
   let arguments = (ins
     CIR_DynamicCastKindAttr:$kind,
     CIR_PtrToRecordType:$src,
-    OptionalAttr<CIR_DynamicCastInfoAttr>:$info
+    OptionalAttr<CIR_DynamicCastInfoAttr>:$info,
+    OptionalAttr<CIR_TBAATagAttr>:$tbaa
   );
 
   let results = (outs
@@ -548,7 +552,7 @@ def CIR_DynamicCastOp : CIR_Op<"dyn_cast"> {
   let assemblyFormat = [{
     enum($kind) $src
     `:` qualified(type($src)) `->` qualified(type($result))
-    (qualified($info)^)? attr-dict
+    (qualified($info)^)? (`tbaa` `(` $tbaa^ `)`)? attr-dict
   }];
 
   let extraClassDeclaration = [{
@@ -564,6 +568,7 @@ def CIR_DynamicCastOp : CIR_Op<"dyn_cast"> {
     }
   }];
 
+  let hasVerifier = 1;
   let hasLLVMLowering = false;
   let hasCXXABILowering = true;
 }
@@ -581,20 +586,36 @@ def CIR_PtrStrideOp : CIR_Op<"ptr_stride", [
     and an integer stride, similar to a single-index `getelementptr` in LLVM IR.
     It moves the pointer by `stride * sizeof(element_type)` bytes.
 
+    The optional `inbounds` and `nuw` (no unsigned wrap) flags have the
+    semantics of the same flags on LLVM's `getelementptr`.  With `inbounds`,
+    unless `stride` is zero, `base` and the result both point into the same
+    allocated object, or to its end.  `inbounds` also guarantees that scaling
+    `stride` by the element size does not overflow as a signed value, and that
+    adding that signed offset to the unsigned address of `base` does not wrap.
+    With `nuw`, the scaling and the addition do not wrap when `stride` and the
+    address are both treated as unsigned.  The result is poison if the
+    guarantee of a present flag does not hold.
+
     ```
     %2 = cir.const #cir.int<1> : !s32i
     %3 = cir.ptr_stride %1, %2 : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+    %4 = cir.ptr_stride inbounds nuw %1, %u : (!cir.ptr<!s32i>, !u32i)
+      -> !cir.ptr<!s32i>
     ```
   }];
 
   let arguments = (ins
     CIR_PointerType:$base,
-    CIR_AnyFundamentalIntType:$stride
+    CIR_AnyFundamentalIntType:$stride,
+    UnitProp:$in_bounds,
+    UnitProp:$no_unsigned_wrap
   );
 
   let results = (outs CIR_PointerType:$result);
 
   let assemblyFormat = [{
+    (`inbounds` $in_bounds^)?
+    (`nuw` $no_unsigned_wrap^)?
     $base`,` $stride `:` functional-type(operands, results) attr-dict
   }];
 
@@ -2787,6 +2808,15 @@ def CIR_CmpOp : CIR_FenvOp<"cmp", [SameTypeOperands]> {
     }]>
   ];
 
+  let extraClassDeclaration = [{
+    /// The comparison of `lhs` and `rhs` as a `#cir.bool`, when both are
+    /// integer or boolean constants; null otherwise.
+    // TODO: Make this the op's folder. That folds constant comparisons in
+    // the default pipeline too.
+    mlir::Attribute foldConstantOperands(mlir::Attribute lhs,
+                                         mlir::Attribute rhs);
+  }];
+
   let hasVerifier = 1;
   let isLLVMLoweringRecursive = true;
   let hasCXXABILowering = true;
@@ -3703,6 +3733,12 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
     LoweringPrepare uses it to place the dynamic initializer emitted from
     `ctorRegion` into a priority-specific `_GLOBAL__I_<priority>` function
     instead of the default `_GLOBAL__sub_I_*` function.
+
+    The `type_metadata` attribute holds `!type` entries, see
+    `#cir.type_metadata`.
+
+    The `sanitizer_metadata` attribute controls sanitizer instrumentation of
+    the global, see `SanitizerMetadataAttr`.
   }];
 
   // Note that both sym_name and sym_visibility are tied to Symbol trait.
@@ -3729,9 +3765,11 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
                        OptionalAttr<CIR_DynamicInitInfoAttr>:$dynamic_init_info,
                        OptionalAttr<StrAttr>:$section,
                        OptionalAttr<CIR_AnnotationArrayAttr>:$annotations,
+                       OptionalAttr<CIR_TypeMetadataArrayAttr>:$type_metadata,
                        OptionalAttr<FlatSymbolRefAttr>:$aliasee,
                        UnitAttr:$strictfp,
-                       OptionalAttr<I32Attr>:$init_priority
+                       OptionalAttr<I32Attr>:$init_priority,
+                       OptionalAttr<CIR_SanitizerMetadataAttr>:$sanitizer_metadata
                        );
 
   let regions = (region MaxSizedRegion<1>:$ctorRegion,
@@ -3760,6 +3798,8 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
     (`section` `(` $section^ `)`)?
     (`strictfp` $strictfp^)?
     (`init_priority` `(` $init_priority^ `)`)?
+    (`type_metadata` `(` $type_metadata^ `)`)?
+    (`sanitizer_metadata` `` $sanitizer_metadata^)?
     attr-dict
   }];
 
@@ -4055,18 +4095,24 @@ def CIR_VTableGetOffsetOp : CIR_Op<"vtable.get_offset", [
 
     The result is the value of the offset, in bytes.
 
+    The optional `inbounds` flag has the semantics of the same flag on LLVM's
+    `getelementptr` that addresses the entry: the entry is within the vtable.
+
     Example:
     ```
     %3 = cir.vtable.get_vptr %2 : !cir.ptr<!rec_D> -> !cir.ptr<!cir.vptr>
     %4 = cir.load %3 : !cir.ptr<!cir.vptr>, !cir.vptr
     %5 = cir.vtable.get_offset %4[-4] : !cir.vptr -> !s64i
+    %6 = cir.vtable.get_offset inbounds %4[-2] : !cir.vptr -> !s64i
     ```
   }];
 
-  let arguments = (ins CIR_VPtrType:$vptr, I64Attr:$index);
+  let arguments = (ins CIR_VPtrType:$vptr, I64Attr:$index,
+                       UnitProp:$in_bounds);
   let results = (outs CIR_IntType:$result);
 
   let assemblyFormat = [{
+    (`inbounds` $in_bounds^)?
     $vptr `[` $index `]` attr-dict
     `:` qualified(type($vptr)) `->` qualified(type($result))
   }];
@@ -4674,7 +4720,8 @@ def CIR_CallingConv : CIR_I32Enum<"CallingConv", "calling convention", [
   I32EnumCase<"PTXKernel", 1, "ptx_kernel">,
   I32EnumCase<"SpirFunction", 2, "spir_function">,
   I32EnumCase<"SpirKernel", 3, "spir_kernel">,
-  I32EnumCase<"AMDGPUKernel", 4, "amdgpu_kernel">
+  I32EnumCase<"AMDGPUKernel", 4, "amdgpu_kernel">,
+  I32EnumCase<"AArch64VectorCall", 5, "aarch64_vector_pcs">,
 ]>;
 
 def CIR_CallingConvAttr : CIR_EnumAttr<CIR_CallingConv, "calling_conv">;
@@ -5150,6 +5197,10 @@ class CIR_CallOpBase<string mnemonic, list<Trait> extra_traits = []>
   let extraClassDefinition = [{
     bool $cppClass::isIndirect() { return !getCallee(); }
 
+    bool $cppClass::isNoReturn() {
+      return (*this)->hasAttr(cir::CIRDialect::getNoReturnAttrName());
+    }
+
     void $cppClass::setCalleeFromCallable(
         ::mlir::CallInterfaceCallable callee) {
       bool wasIndirect = isIndirect();
@@ -5192,7 +5243,8 @@ class CIR_CallOpBase<string mnemonic, list<Trait> extra_traits = []>
       UnitAttr:$nounwind,
       UnitAttr:$willreturn,
       OptionalAttr<CIR_InlineKindAttr>:$inline_kind,
-      UnitAttr:$musttail,
+      DefaultValuedAttr<CIR_TailCallKindAttr, "cir::TailCallKind::None">
+        :$tail_call_kind,
       OptionalAttr<CIR_MemoryEffectsAttr>:$memory_effects,
       OptionalAttr<DictArrayAttr>:$arg_attrs,
       OptionalAttr<DictArrayAttr>:$res_attrs,
@@ -5221,11 +5273,20 @@ def CIR_CallOp : CIR_CallOpBase<"call", [NoRegionArguments]> {
     Other calling conventions are printed as `cc(<mnemonic>)`, e.g.
     `cc(spir_function)`.
 
+    The `tail_call_kind` attribute says whether the call is a tail call, with
+    the same four states as a call in LLVM IR: `none`, which is the default and
+    is omitted when printed, `tail`, `musttail` and `notail`. A `tail` call is a
+    candidate to be a tail call, such as the call of a thunk to its target,
+    while a `musttail` call is required to be one. A call can only be one of
+    them. They are printed as a keyword after the calling convention.
+
     Example:
 
     ```
     %0 = cir.call @foo()
     cir.call @bar() cc(spir_function) : () -> ()
+    %1 = cir.call @baz() tail : () -> !s32i
+    %2 = cir.call @qux() musttail : () -> !s32i
     ```
   }];
 
@@ -5913,6 +5974,10 @@ def CIR_CopyOp : CIR_Op<"copy",[
     by other objects (e.g. fields marked with `[[no_unique_address]]`). This
     is only valid when the pointee type is a record type.
 
+    The optional `tbaa_struct` attribute describes the fields the copy touches
+    and their TBAA access tags, in case the copy is expanded into scalar memory
+    operations.
+
     Examples:
 
     ```
@@ -5930,7 +5995,8 @@ def CIR_CopyOp : CIR_Op<"copy",[
       OptionalAttr<I64Attr>:$dst_alignment,
       OptionalAttr<I64Attr>:$src_alignment,
       UnitAttr:$is_volatile,
-      UnitAttr:$skip_tail_padding
+      UnitAttr:$skip_tail_padding,
+      OptionalAttr<CIR_TBAAStructFieldArrayAttr>:$tbaa_struct
   );
 
   let assemblyFormat = [{
@@ -5939,8 +6005,22 @@ def CIR_CopyOp : CIR_Op<"copy",[
     $dst (`align` `(` $dst_alignment^ `)`)?
     (`volatile` $is_volatile^)?
     (`skip_tail_padding` $skip_tail_padding^)?
+    (`tbaa_struct` `(` $tbaa_struct^ `)`)?
     attr-dict `:` custom<CopyTypes>(type($src), type($dst))
   }];
+
+  let builders = [
+    OpBuilder<(ins "mlir::Value":$dst, "mlir::Value":$src,
+                   "mlir::IntegerAttr":$dst_alignment,
+                   "mlir::IntegerAttr":$src_alignment,
+                   CArg<"bool", "false">:$is_volatile,
+                   CArg<"bool", "false">:$skip_tail_padding), [{
+      build($_builder, $_state, dst, src, dst_alignment, src_alignment,
+            is_volatile, skip_tail_padding, /*tbaa_struct=*/mlir::ArrayAttr());
+    }]>
+  ];
+  let customLLVMLoweringConstructorDecl =
+    LoweringBuilders<(ins "LLVMTBAALowering &":$tbaaLowering)>;
   let hasVerifier = 1;
 
   let extraClassDeclaration = [{
@@ -6768,16 +6848,20 @@ def CIR_GetMethodOp : CIR_Op<"get_method"> {
     - The first parameter of the callee must have type `!cir.ptr<!cir.void>`.
     - Types of other parameters of the callee must match the method's
       parameters after the implicit `this` pointer.
+
+    The optional `tbaa` attribute holds the type-based alias analysis access
+    tag of the vtable pointer load that resolving a virtual method needs.
   }];
 
-  let arguments = (ins CIR_MethodType:$method, CIR_PtrToRecordType:$object);
+  let arguments = (ins CIR_MethodType:$method, CIR_PtrToRecordType:$object,
+                       OptionalAttr<CIR_TBAATagAttr>:$tbaa);
   let results = (outs CIR_PtrToFunc:$callee, CIR_VoidPtrType:$adjusted_this);
 
   let assemblyFormat = [{
     $method `,` $object
     `:` `(` qualified(type($method)) `,` qualified(type($object)) `)`
     `->` `(` qualified(type($callee)) `,` qualified(type($adjusted_this)) `)`
-    attr-dict
+    (`tbaa` `(` $tbaa^ `)`)? attr-dict
   }];
 
   let hasVerifier = 1;
@@ -7244,7 +7328,8 @@ def CIR_VecSplatOp : CIR_Op<"vec.splat", [
 def CIR_MatrixExtractOp : CIR_Op<"matrix.extract", [
   Pure,
   TypesMatchWith<"type of 'result' matches element type of 'matrix'",
-    "matrix", "result", "mlir::cast<cir::MatrixType>($_self).getElementType()">
+    "matrix", "result", "mlir::cast<cir::MatrixType>($_self).getElementType()">,
+  AllTypesMatch<["rowIdx", "columnIdx"]>
 ]> {
   let summary = "Extract one element from a matrix object";
   let description = [{
@@ -7323,7 +7408,8 @@ def CIR_MatrixInsertOp : CIR_Op<"matrix.insert", [
   Pure,
   AllTypesMatch<["matrix", "result"]>,
   TypesMatchWith<"type of 'value' matches element type of 'matrix'",
-    "matrix", "value", "mlir::cast<cir::MatrixType>($_self).getElementType()">
+    "matrix", "value", "mlir::cast<cir::MatrixType>($_self).getElementType()">,
+  AllTypesMatch<["rowIdx", "columnIdx"]>
 ]> {
   let summary = "Insert one element into a matrix object";
   let description = [{
@@ -8153,15 +8239,15 @@ def CIR_BitClrsbOp : CIR_BitOpBase<"clrsb", CIR_SIntOfWidths<[32, 64]>> {
 }
 
 def CIR_BitClzOp : CIR_BitZeroCountOpBase<"clz",
-  CIR_UIntOfWidths<[8, 16, 32, 64, 128]>
+  CIR_ScalarOrVectorOf<CIR_AnyUIntType>
 > {
   let summary = "Get the number of leading 0-bits in the input";
   let description = [{
     Compute the number of leading 0-bits in the input.
 
-    The input integer must be an unsigned integer. The `cir.clz` operation
-    returns the number of consecutive 0-bits at the most significant bit
-    position in the input.
+    The input must be an unsigned integer or a vector of unsigned integers. The
+    `cir.clz` operation returns the number of consecutive 0-bits at the most
+    significant bit position in the input.
 
     If the `poison_zero` attribute is present, this operation will have
     undefined behavior if the input value is 0.
@@ -8180,15 +8266,15 @@ def CIR_BitClzOp : CIR_BitZeroCountOpBase<"clz",
 }
 
 def CIR_BitCtzOp : CIR_BitZeroCountOpBase<"ctz",
-  CIR_UIntOfWidths<[8, 16, 32, 64, 128]>
+  CIR_ScalarOrVectorOf<CIR_AnyUIntType>
 > {
   let summary = "Get the number of trailing 0-bits in the input";
   let description = [{
     Compute the number of trailing 0-bits in the input.
 
-    The input integer must be an unsigned integer. The `cir.ctz` operation
-    counts the number of consecutive 0-bits starting from the least significant
-    bit.
+    The input must be an unsigned integer or a vector of unsigned integers. The
+    `cir.ctz` operation counts the number of consecutive 0-bits starting from
+    the least significant bit.
 
     If the `poison_zero` attribute is present, this operation will have
     undefined behavior if the input value is 0.

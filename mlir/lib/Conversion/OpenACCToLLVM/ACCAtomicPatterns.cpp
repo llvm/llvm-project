@@ -42,7 +42,6 @@ using namespace mlir;
 using namespace mlir::acc;
 
 namespace {
-
 constexpr uint64_t kBitsInByte = 8;
 
 template <typename AtomicOpTy>
@@ -52,9 +51,11 @@ class ACCAtomicOpConversion : public ConvertOpToLLVMPattern<AtomicOpTy> {
 public:
   ACCAtomicOpConversion(const LLVMTypeConverter &typeConverter,
                         OpenACCSupport &accSupport,
-                        const ACCAtomicLoadAddressCallback &getLoadAddress)
+                        const ACCAtomicLoadAddressCallback &getLoadAddress,
+                        StringRef syncScope)
       : ConvertOpToLLVMPattern<AtomicOpTy>(typeConverter),
-        accSupport(accSupport), getLoadAddress(getLoadAddress) {}
+        accSupport(accSupport), getLoadAddress(getLoadAddress),
+        syncScope(syncScope.str()) {}
 
   LogicalResult
   matchAndRewrite(AtomicOpTy op, OpAdaptor adaptor,
@@ -63,6 +64,7 @@ public:
 private:
   OpenACCSupport &accSupport;
   ACCAtomicLoadAddressCallback getLoadAddress;
+  std::string syncScope;
 
   size_t getComplexStructElementSizeInBits(Type ty) const {
     auto structType = dyn_cast<LLVM::LLVMStructType>(ty);
@@ -252,6 +254,31 @@ private:
         alignedPtr, offset);
   }
 
+  /// Convert `value`, read from `x` by `read`, to the type of `v`. `value`
+  /// has the type of `x` or the type of its atomic access, e.g. an integer
+  /// for a complex value. Returns a null value if a conversion is not
+  /// supported.
+  Value convertReadValue(AtomicReadOp read, Value value, Location loc,
+                         ConversionPatternRewriter &rewriter) const {
+    Type xValueType = getReferencedElementType(read.getX());
+    Type vValueType = getReferencedElementType(read.getV());
+
+    if (xValueType == vValueType)
+      return value;
+
+    if (value.getType() != xValueType) {
+      // Only the real part of a complex `x` is needed for a non-complex `v`.
+      if (getComplexStructElementSizeInBits(xValueType) &&
+          !getComplexStructElementSizeInBits(vValueType))
+        value = deserializeRealPart(value, xValueType, rewriter);
+      else
+        value = deserializeExpr(value, xValueType, rewriter);
+    }
+
+    return genConvert(cast<PointerLikeType>(read.getV().getType()), value,
+                      vValueType, loc, rewriter);
+  }
+
   Block *constructCmpxchgLoop(Value ptr, Type type, Value expr,
                               ConversionPatternRewriter &rewriter) const;
 
@@ -277,44 +304,34 @@ LogicalResult ACCAtomicOpConversion<AtomicReadOp>::matchAndRewrite(
   Type xType = getReferencedElementType(xRef, mod);
 
   auto ordering = LLVM::AtomicOrdering::monotonic;
+  unsigned bitWidth = xType.getIntOrFloatBitWidth();
+  Type intType = IntegerType::get(rewriter.getContext(), bitWidth);
+  Value zero = LLVM::ConstantOp::create(rewriter, loc, intType, 0);
   Value storeVal;
-  if (xType.isSignlessInteger()) {
-    Value zero = LLVM::ConstantOp::create(rewriter, loc, xType, 0);
-    storeVal = LLVM::AtomicRMWOp::create(rewriter, loc, LLVM::AtomicBinOp::_or,
-                                         xPtr, zero, ordering);
+
+  if (bitWidth > 64) {
+    // The LLVM dialect only accepts an integer `atomicrmw` on integers of up
+    // to 64 bits, so read a wider value, e.g. a `complex<f64>`, with a
+    // `cmpxchg`. It only stores zero where the value already is zero.
+    auto cmpxchg = LLVM::AtomicCmpXchgOp::create(
+        rewriter, loc, xPtr, zero, zero, ordering, ordering, syncScope);
+    storeVal = LLVM::ExtractValueOp::create(rewriter, loc, cmpxchg, 0);
   } else {
-    unsigned bitWidth = xType.getIntOrFloatBitWidth();
-    Type intType = IntegerType::get(rewriter.getContext(), bitWidth);
-    Value zero = LLVM::ConstantOp::create(rewriter, loc, intType, 0);
-    Value intVal = LLVM::AtomicRMWOp::create(
-        rewriter, loc, LLVM::AtomicBinOp::_or, xPtr, zero, ordering);
-    storeVal = LLVM::BitcastOp::create(rewriter, loc, xType, intVal);
+    storeVal = LLVM::AtomicRMWOp::create(rewriter, loc, LLVM::AtomicBinOp::_or,
+                                         xPtr, zero, ordering, syncScope);
   }
+
+  if (storeVal.getType() != xType)
+    storeVal = LLVM::BitcastOp::create(rewriter, loc, xType, storeVal);
 
   Value vRef = read.getV();
   Value vPtr = getAtomicPointer(vRef, adaptor.getV(), loc, rewriter);
 
-  // `xType` is the type of the atomic access, e.g. an integer for a complex
-  // value, so compare and convert the converted element types instead.
-  Type xValueType = getReferencedElementType(xRef);
-  Type vValueType = getReferencedElementType(vRef);
+  storeVal = convertReadValue(read, storeVal, loc, rewriter);
 
-  if (xValueType != vValueType) {
-    // Convert `x` if the types do not match.
-    // Only the real part of a complex `x` is needed for a non-complex `v`.
-    if (getComplexStructElementSizeInBits(xValueType) &&
-        !getComplexStructElementSizeInBits(vValueType))
-      storeVal = deserializeRealPart(storeVal, xValueType, rewriter);
-    else
-      storeVal = deserializeExpr(storeVal, xValueType, rewriter);
-
-    storeVal = genConvert(cast<PointerLikeType>(vRef.getType()), storeVal,
-                          vValueType, loc, rewriter);
-
-    if (!storeVal) {
-      return rewriter.notifyMatchFailure(
-          read, "failed to convert the loaded value to the destination type");
-    }
+  if (!storeVal) {
+    return rewriter.notifyMatchFailure(
+        read, "failed to convert the loaded value to the destination type");
   }
 
   auto storeOp = LLVM::StoreOp::create(rewriter, loc, storeVal, vPtr);
@@ -340,7 +357,7 @@ LogicalResult ACCAtomicOpConversion<AtomicWriteOp>::matchAndRewrite(
     expr = LLVM::BitcastOp::create(rewriter, loc, intType, expr);
   }
   LLVM::AtomicRMWOp::create(rewriter, loc, LLVM::AtomicBinOp::xchg, xPtr, expr,
-                            ordering);
+                            ordering, syncScope);
   rewriter.eraseOp(write);
   return success();
 }
@@ -387,11 +404,11 @@ Block *ACCAtomicOpConversion<AtomicOpTy>::constructCmpxchgLoop(
 
   // Prepare the epilog of the loop block.
   // Append the cmpxchg op to the end of the loop block.
-  auto successOrdering = LLVM::AtomicOrdering::acq_rel;
+  auto successOrdering = LLVM::AtomicOrdering::monotonic;
   auto failureOrdering = LLVM::AtomicOrdering::monotonic;
-  auto cmpxchg =
-      LLVM::AtomicCmpXchgOp::create(rewriter, loc, ptr, loopArgument, result,
-                                    successOrdering, failureOrdering);
+  auto cmpxchg = LLVM::AtomicCmpXchgOp::create(rewriter, loc, ptr, loopArgument,
+                                               result, successOrdering,
+                                               failureOrdering, syncScope);
   // Extract the %new_loaded and %ok values from the pair.
   Value newLoaded = LLVM::ExtractValueOp::create(rewriter, loc, cmpxchg, 0);
   Value ok = LLVM::ExtractValueOp::create(rewriter, loc, cmpxchg, 1);
@@ -796,7 +813,8 @@ LogicalResult ACCAtomicOpConversion<AtomicUpdateOp>::matchAndRewrite(
                            *kind))
       operand =
           LLVM::ZExtOp::create(rewriter, loc, rewriter.getI8Type(), operand);
-    LLVM::AtomicRMWOp::create(rewriter, loc, *kind, xPtr, operand, ordering);
+    LLVM::AtomicRMWOp::create(rewriter, loc, *kind, xPtr, operand, ordering,
+                              syncScope);
   } else if (hasDistinctComplexLanes) {
     auto structTy = cast<LLVM::LLVMStructType>(
         this->getTypeConverter()->convertType(updateArgument.getType()));
@@ -807,7 +825,8 @@ LogicalResult ACCAtomicOpConversion<AtomicUpdateOp>::matchAndRewrite(
           LLVM::GEPOp::create(rewriter, loc, ptrType, structTy, xPtr,
                               ArrayRef<LLVM::GEPArg>{0, ca.fieldIdx});
       LLVM::AtomicRMWOp::create(rewriter, loc, ca.kind, elemPtr,
-                                rewriter.getRemappedValue(ca.val), ordering);
+                                rewriter.getRemappedValue(ca.val), ordering,
+                                syncScope);
     }
   } else {
     // Fallback to the llvm.cmpxchg loop generation.
@@ -872,9 +891,9 @@ LogicalResult ACCAtomicOpConversion<AtomicOpTy>::tryEmitCaptureAtomicRMW(
       getAtomicPointer(vRef, rewriter.getRemappedValue(vRef), loc, rewriter);
 
   rewriter.setInsertionPoint(capture);
-  auto rmw = LLVM::AtomicRMWOp::create(rewriter, loc, kind, xPtr,
-                                       rewriter.getRemappedValue(expr),
-                                       LLVM::AtomicOrdering::monotonic);
+  auto rmw = LLVM::AtomicRMWOp::create(
+      rewriter, loc, kind, xPtr, rewriter.getRemappedValue(expr),
+      LLVM::AtomicOrdering::monotonic, syncScope);
   // atomicrmw yields the old value; `{update, read}` captures the new one.
   Value captured = rmw.getRes();
   if (capture.getFirstOp() == update.getOperation()) {
@@ -882,6 +901,10 @@ LogicalResult ACCAtomicOpConversion<AtomicOpTy>::tryEmitCaptureAtomicRMW(
     binOp->replaceUsesOfWith(arg, captured);
     captured = binOp->getResult(0);
   }
+
+  captured = convertReadValue(read, captured, loc, rewriter);
+  assert(captured && "failed to convert the captured value to the type of `v`");
+
   rewriter.replaceOpWithNewOp<LLVM::StoreOp>(capture, captured, vPtr);
   return success();
 }
@@ -959,14 +982,16 @@ LogicalResult ACCAtomicOpConversion<AtomicCaptureOp>::matchAndRewrite(
   }
   // Generate `v = x`.
   rewriter.setInsertionPoint(capture);
+  storeVal = convertReadValue(capture.getAtomicReadOp(), storeVal,
+                              capture.getLoc(), rewriter);
+  assert(storeVal && "failed to convert the captured value to the type of `v`");
+
   rewriter.replaceOpWithNewOp<LLVM::StoreOp>(capture, storeVal, vPtr);
   return success();
 }
-
 } // namespace
 
 namespace mlir {
-
 void configureACCAtomicConversionLegality(ConversionTarget &target) {
   target.addIllegalOp<AtomicReadOp, AtomicWriteOp, AtomicUpdateOp,
                       AtomicCaptureOp>();
@@ -975,12 +1000,12 @@ void configureACCAtomicConversionLegality(ConversionTarget &target) {
 void populateACCAtomicPatterns(const LLVMTypeConverter &converter,
                                RewritePatternSet &patterns,
                                acc::OpenACCSupport &accSupport,
-                               ACCAtomicLoadAddressCallback getLoadAddress) {
+                               ACCAtomicLoadAddressCallback getLoadAddress,
+                               StringRef syncScope) {
   patterns.add<ACCAtomicOpConversion<AtomicReadOp>,
                ACCAtomicOpConversion<AtomicWriteOp>,
                ACCAtomicOpConversion<AtomicUpdateOp>,
-               ACCAtomicOpConversion<AtomicCaptureOp>>(converter, accSupport,
-                                                       getLoadAddress);
+               ACCAtomicOpConversion<AtomicCaptureOp>>(
+      converter, accSupport, getLoadAddress, syncScope);
 }
-
 } // namespace mlir

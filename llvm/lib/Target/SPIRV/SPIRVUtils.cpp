@@ -1244,6 +1244,24 @@ Type *reconstitutePeeledArrayType(Type *Ty) {
   return ResultTy;
 }
 
+bool hasInitializer(const GlobalVariable *GV, const SPIRVSubtarget &STI) {
+  if (!GV->hasInitializer())
+    return false;
+  const Constant *Init = GV->getInitializer();
+  // The OpenCL environment forbids an Initializer on Workgroup variables.
+  if (!STI.isShader() &&
+      GV->getAddressSpace() ==
+          storageClassToAddressSpace(SPIRV::StorageClass::Workgroup)) {
+    if (!Init->isNullValue() && !isa<UndefValue>(Init))
+      reportFatalUsageError("Workgroup variable '" + GV->getName() +
+                            "' cannot have a non-null initializer");
+    return false;
+  }
+  if (isa<UndefValue>(Init))
+    return GV->isConstant() && Init->getType()->isAggregateType();
+  return true;
+}
+
 std::optional<SPIRV::LinkageType::LinkageType>
 getSpirvLinkageTypeFor(const SPIRVSubtarget &ST, const GlobalValue &GV) {
   if (GV.hasLocalLinkage())

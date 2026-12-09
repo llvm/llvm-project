@@ -420,6 +420,8 @@ std::optional<SmallVector<OpFoldResult>> ForOp::getLoopUpperBounds() {
   return SmallVector<OpFoldResult>{OpFoldResult(getUpperBound())};
 }
 
+bool ForOp::hasUnsignedBounds() { return getUnsignedCmp(); }
+
 bool ForOp::isValidInductionVarType(Type type) {
   return type.isIndex() || type.isSignlessInteger();
 }
@@ -3154,6 +3156,8 @@ std::optional<SmallVector<OpFoldResult>> ParallelOp::getLoopUpperBounds() {
 std::optional<SmallVector<OpFoldResult>> ParallelOp::getLoopSteps() {
   return getStep();
 }
+
+bool ParallelOp::hasUnsignedBounds() { return getUnsignedCmp(); }
 
 ParallelOp mlir::scf::getParallelForInductionVarOwner(Value val) {
   auto ivArg = llvm::dyn_cast<BlockArgument>(val);
