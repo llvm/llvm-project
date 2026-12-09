@@ -354,9 +354,12 @@ llvm::json::Value DebuggerStats::ReportStatistics(
     symbol_locator_total_time.merge(module_stat.symbol_locator_time);
     Symtab *symtab = module->GetSymtab(/*can_create=*/false);
     if (symtab) {
+      // A deferred symbol table reports its symbol count without loading its
+      // symbols, so count it as loaded only once they are.
       module_stat.symtab_symbol_count = symtab->GetNumSymbols();
       symtab_symbol_count += module_stat.symtab_symbol_count;
-      ++symtabs_loaded;
+      if (symtab->AreSymbolsLoaded())
+        ++symtabs_loaded;
       const uint32_t state = symtab->GetState();
       module_stat.symtab_loaded_from_cache =
           state & eSymtabStateLoadedFromCache;

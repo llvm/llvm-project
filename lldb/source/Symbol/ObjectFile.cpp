@@ -802,14 +802,40 @@ Symtab *ObjectFile::GetSymtab(bool can_create) {
     // thread that gets ahold of the symbol table before parsing is done, will
     // not be able to access the symbol table contents since all APIs in Symtab
     // are protected by a mutex in the Symtab object itself.
+    //
+    // Set if the symbols' source files changed before m_symtab was set.
+    bool sources_changed = false;
     llvm::call_once(*m_symtab_once_up, [&]() {
       Symtab *symtab = new Symtab(this);
       std::lock_guard<std::recursive_mutex> symtab_guard(symtab->GetMutex());
+      // Decide on deferring before m_symtab is set, so that other threads
+      // don't see the symbol table as loaded.
+      const uint32_t sources_generation = m_symtab_sources_generation;
+      const bool deferred = symtab->LoadBloomFilterFromCache();
       delete m_symtab.exchange(symtab);
-      symtab->LoadSymbols();
+      if (!deferred) {
+        symtab->LoadSymbols();
+        return;
+      }
+      // A change since sources_generation was read may have missed the symbol
+      // table, as m_symtab wasn't set yet.
+      sources_changed = m_symtab_sources_generation != sources_generation;
     });
+    // Tell the symbol table only now, as that locks the module's mutex, which
+    // threads that wait for the call_once above might hold.
+    if (sources_changed)
+      if (Symtab *symtab = m_symtab.load())
+        symtab->SymtabSourcesChanged();
   }
   return m_symtab.load();
+}
+
+void ObjectFile::SymtabSourcesChanged() {
+  // Increment before looking for the symbol table, so that a thread creating
+  // it in GetSymtab() is either found here or sees the new generation.
+  ++m_symtab_sources_generation;
+  if (Symtab *symtab = m_symtab.load())
+    symtab->SymtabSourcesChanged();
 }
 
 uint32_t ObjectFile::GetCacheHash() {
