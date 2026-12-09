@@ -15839,7 +15839,8 @@ static SDValue PerformExtractEltCombine(SDNode *N,
     return R;
 
   // extract (MVETrunc(x)) -> extract x
-  if (Op0->getOpcode() == ARMISD::MVETRUNC) {
+  if (Op0->getOpcode() == ARMISD::MVETRUNC &&
+      isa<ConstantSDNode>(N->getOperand(1))) {
     unsigned Idx = N->getConstantOperandVal(1);
     unsigned Vec =
         Idx / Op0->getOperand(0).getValueType().getVectorNumElements();
