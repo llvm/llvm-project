@@ -12,6 +12,8 @@
 #include "Plugins/ObjectFile/wasm/ObjectFileWasm.h"
 #include "Plugins/SymbolFile/DWARF/SymbolFileDWARF.h"
 #include "Plugins/SymbolFile/Symtab/SymbolFileSymtab.h"
+#include "Plugins/SymbolLocator/Default/SymbolLocatorDefault.h"
+#include "Plugins/SymbolVendor/ELF/SymbolVendorELF.h"
 #include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
 #include "TestingSupport/SubsystemRAII.h"
 #include "TestingSupport/TestUtilities.h"
@@ -28,15 +30,21 @@
 #include "lldb/Utility/DataEncoder.h"
 #include "lldb/Utility/DataExtractor.h"
 #include "lldb/Utility/Endian.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/Support/DJB.h"
 #include "llvm/Support/Endian.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/Format.h"
 #include "llvm/Support/Path.h"
+#include "llvm/Support/raw_ostream.h"
 
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
+#include <functional>
 #include <future>
 #include <memory>
 #include <mutex>
@@ -1369,6 +1377,147 @@ TEST_F(SymtabTest, TestTruncatedSymtabCacheFileFailsToDecode) {
   };
   EXPECT_FALSE(decode_with_huge_count("SYMB", 4 + 4 + 4));
   EXPECT_FALSE(decode_with_huge_count("CMAP", 4));
+}
+
+constexpr llvm::StringLiteral kStrippedLibraryYAML = R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_DYN
+  Machine:         EM_X86_64
+Sections:
+  - Name:            .note.gnu.build-id
+    Type:            SHT_NOTE
+    Flags:           [ SHF_ALLOC ]
+    AddressAlign:    4
+    Notes:
+      - Name:        GNU
+        Desc:        0123456789abcdef0123456789abcdef01234567
+        Type:        NT_GNU_BUILD_ID
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x1000
+    AddressAlign:    0x10
+    Size:            0x20
+DynamicSymbols:
+  - Name:            exported_function
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1000
+    Size:            0x10
+...
+)";
+
+/// kStrippedLibraryYAML's separate debug file, whose .symtab has a local
+/// function too.
+constexpr llvm::StringLiteral kStrippedLibraryDebugFileYAML = R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_DYN
+  Machine:         EM_X86_64
+Sections:
+  - Name:            .note.gnu.build-id
+    Type:            SHT_NOTE
+    Flags:           [ SHF_ALLOC ]
+    AddressAlign:    4
+    Notes:
+      - Name:        GNU
+        Desc:        0123456789abcdef0123456789abcdef01234567
+        Type:        NT_GNU_BUILD_ID
+  - Name:            .text
+    Type:            SHT_NOBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x1000
+    AddressAlign:    0x10
+    Size:            0x20
+Symbols:
+  - Name:            internal_function
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_LOCAL
+    Value:           0x1010
+    Size:            0x10
+  - Name:            exported_function
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1000
+    Size:            0x10
+...
+)";
+
+/// Keeps \a temp_file, which closes it, and returns its path; the caller
+/// removes the file. On Windows a TempFile that isn't kept is delete-pending,
+/// and no one else can open it, like the object file of a separate debug file.
+static llvm::Expected<std::string>
+KeepTempFile(llvm::sys::fs::TempFile &temp_file) {
+  std::string path = temp_file.TmpName;
+  if (llvm::Error error = temp_file.keep())
+    return std::move(error);
+  return path;
+}
+
+// On ELF, a separate debug file's .symtab replaces the module's, see
+// SymbolVendorELF, as does the .symtab in a .gnu_debugdata section if LLDB can
+// decompress it. So the symbol table's cache key says which file the symbols
+// come from, or the stripped library's cached symbol table would be used with
+// the debug file, without the names that only the debug file has.
+TEST_F(SymtabTest, TestSeparateDebugFileHasItsOwnCacheKeys) {
+  SubsystemRAII<SymbolLocatorDefault, SymbolVendorELF> plugins;
+  // A stripped library, whose symbol table is cached without a debug file.
+  CachedSymbolsFile file;
+  ASSERT_THAT_ERROR(file.CreateFromYaml(kStrippedLibraryYAML.str()),
+                    llvm::Succeeded());
+  ModuleSP stripped_sp = file.MakeModule();
+  ASSERT_NE(stripped_sp->GetObjectFile(), nullptr);
+  Symtab *stripped_symtab = stripped_sp->GetObjectFile()->GetSymtab();
+  ASSERT_NE(stripped_symtab, nullptr);
+  EXPECT_TRUE(stripped_symtab->GetState() & eSymtabStateLoadedFromCache);
+
+  // Its debug file, whose .symtab has a local function too.
+  llvm::Expected<TestFile> debug_file =
+      TestFile::fromYaml(kStrippedLibraryDebugFileYAML);
+  ASSERT_THAT_EXPECTED(debug_file, llvm::Succeeded());
+  llvm::Expected<llvm::sys::fs::TempFile> debug_temp_file =
+      debug_file->writeToTemporaryFile();
+  ASSERT_THAT_EXPECTED(debug_temp_file, llvm::Succeeded());
+  llvm::Expected<std::string> debug_path = KeepTempFile(*debug_temp_file);
+  ASSERT_THAT_EXPECTED(debug_path, llvm::Succeeded());
+  llvm::scope_exit remove_debug_file(
+      [&] { llvm::sys::fs::remove(*debug_path); });
+  auto make_module_with_debug_file = [&] {
+    ModuleSpec spec{FileSpec(file.GetPath())};
+    spec.GetSymbolFileSpec() = FileSpec(*debug_path);
+    return std::make_shared<Module>(spec);
+  };
+  auto find_internal_function = [](Symtab &symtab) {
+    return symtab.FindFirstSymbolWithNameAndType(
+        ConstString("internal_function"), eSymbolTypeAny, Symtab::eDebugAny,
+        Symtab::eVisibilityAny);
+  };
+
+  // Module::GetSymtab() finds the debug file before the symbols are parsed.
+  ModuleSP module_sp = make_module_with_debug_file();
+  Symtab *symtab = module_sp->GetSymtab();
+  ASSERT_NE(symtab, nullptr);
+  EXPECT_NE(symtab->GetCacheKey(), stripped_symtab->GetCacheKey());
+  // So the stripped library's symbol table isn't loaded from the cache, and
+  // the local function is found.
+  EXPECT_FALSE(symtab->GetState() & eSymtabStateLoadedFromCache);
+  EXPECT_NE(find_internal_function(*symtab), nullptr);
+
+  // The next module with the debug file loads the symbol table that was
+  // cached with it.
+  module_sp = make_module_with_debug_file();
+  symtab = module_sp->GetSymtab();
+  ASSERT_NE(symtab, nullptr);
+  EXPECT_TRUE(symtab->GetState() & eSymtabStateLoadedFromCache);
+  EXPECT_NE(find_internal_function(*symtab), nullptr);
 }
 
 TEST_F(SymtabTest, TestDecodeCStringMaps) {
@@ -2960,49 +3109,75 @@ Symbols:
   Symtab *symtab = objfile->GetSymtab();
   ASSERT_NE(symtab, nullptr);
 
-  const std::string key = symtab->GetCacheKey();
-  EXPECT_TRUE(
-      llvm::StringRef(key).starts_with(module_sp->GetCacheKey() + "-symtab-"));
-  // The cache file format version is in the key, so LLDBs with different
-  // versions don't remove each other's files.
-  const std::string version_prefix = module_sp->GetCacheKey() + "-symtab-v";
-  ASSERT_TRUE(llvm::StringRef(key).starts_with(version_prefix)) << key;
-  llvm::StringRef version =
-      llvm::StringRef(key).drop_front(version_prefix.size());
-  EXPECT_TRUE(!version.empty() && llvm::isDigit(version.front())) << key;
-  // The key doesn't change from one call to the next.
-  EXPECT_EQ(symtab->GetCacheKey(), key);
+  // The symbol table and its Bloom filter both hold names that depend on the
+  // enabled language plugins, so both cache keys must depend on them.
+  const std::pair<const char *, std::function<std::string()>> kinds[] = {
+      {"symtab", [&] { return symtab->GetCacheKey(); }},
+  };
+  // The key ends with a hash of the enabled language plugins' names. It is in
+  // the names of cache files, so this format must not change.
+  auto expected_suffix = [] {
+    std::vector<std::string> names;
+    for (const RegisteredPluginInfo &info :
+         PluginManager::GetLanguagePluginInfo())
+      if (info.enabled)
+        names.push_back(info.name.str());
+    llvm::sort(names);
+    std::string suffix;
+    llvm::raw_string_ostream(suffix)
+        << "-" << llvm::format_hex(llvm::djbHash(llvm::join(names, ",")), 10);
+    return suffix;
+  };
+  for (const auto &[kind, get_key] : kinds) {
+    SCOPED_TRACE(kind);
+    const std::string key = get_key();
+    EXPECT_TRUE(llvm::StringRef(key).ends_with(expected_suffix())) << key;
+    EXPECT_TRUE(llvm::StringRef(key).starts_with(module_sp->GetCacheKey() +
+                                                 "-" + kind + "-"));
+    // The cache file format version is in the key, so LLDBs with different
+    // versions don't remove each other's files.
+    const std::string version_prefix =
+        module_sp->GetCacheKey() + "-" + kind + "-v";
+    ASSERT_TRUE(llvm::StringRef(key).starts_with(version_prefix)) << key;
+    llvm::StringRef version =
+        llvm::StringRef(key).drop_front(version_prefix.size());
+    EXPECT_TRUE(!version.empty() && llvm::isDigit(version.front())) << key;
+    // The key doesn't change from one call to the next.
+    EXPECT_EQ(get_key(), key);
 
-  // An LLDB with another language plugin gets a different key.
-  ASSERT_TRUE(PluginManager::RegisterPlugin("symtab-test-language-a", "",
-                                            CreateNoLanguageA));
-  const std::string key_a = symtab->GetCacheKey();
-  EXPECT_NE(key_a, key);
+    // An LLDB with another language plugin gets a different key.
+    ASSERT_TRUE(PluginManager::RegisterPlugin("symtab-test-language-a", "",
+                                              CreateNoLanguageA));
+    const std::string key_a = get_key();
+    EXPECT_NE(key_a, key);
 
-  // Disabled language plugins don't change the key.
-  ASSERT_TRUE(
-      PluginManager::SetLanguagePluginEnabled("symtab-test-language-a", false));
-  EXPECT_EQ(symtab->GetCacheKey(), key);
-  ASSERT_TRUE(
-      PluginManager::SetLanguagePluginEnabled("symtab-test-language-a", true));
-  EXPECT_EQ(symtab->GetCacheKey(), key_a);
+    // Disabled language plugins don't change the key.
+    ASSERT_TRUE(PluginManager::SetLanguagePluginEnabled(
+        "symtab-test-language-a", false));
+    EXPECT_EQ(get_key(), key);
+    ASSERT_TRUE(PluginManager::SetLanguagePluginEnabled(
+        "symtab-test-language-a", true));
+    EXPECT_EQ(get_key(), key_a);
 
-  // The order the plugins were registered in doesn't change the key.
-  ASSERT_TRUE(PluginManager::RegisterPlugin("symtab-test-language-b", "",
-                                            CreateNoLanguageB));
-  const std::string key_a_b = symtab->GetCacheKey();
-  EXPECT_NE(key_a_b, key);
-  EXPECT_NE(key_a_b, key_a);
-  ASSERT_TRUE(PluginManager::UnregisterPlugin(CreateNoLanguageA));
-  ASSERT_TRUE(PluginManager::UnregisterPlugin(CreateNoLanguageB));
-  EXPECT_EQ(symtab->GetCacheKey(), key);
-  ASSERT_TRUE(PluginManager::RegisterPlugin("symtab-test-language-b", "",
-                                            CreateNoLanguageB));
-  ASSERT_TRUE(PluginManager::RegisterPlugin("symtab-test-language-a", "",
-                                            CreateNoLanguageA));
-  EXPECT_EQ(symtab->GetCacheKey(), key_a_b);
+    // The order the plugins were registered in doesn't change the key.
+    ASSERT_TRUE(PluginManager::RegisterPlugin("symtab-test-language-b", "",
+                                              CreateNoLanguageB));
+    const std::string key_a_b = get_key();
+    EXPECT_TRUE(llvm::StringRef(key_a_b).ends_with(expected_suffix()))
+        << key_a_b;
+    EXPECT_NE(key_a_b, key);
+    EXPECT_NE(key_a_b, key_a);
+    ASSERT_TRUE(PluginManager::UnregisterPlugin(CreateNoLanguageA));
+    ASSERT_TRUE(PluginManager::UnregisterPlugin(CreateNoLanguageB));
+    EXPECT_EQ(get_key(), key);
+    ASSERT_TRUE(PluginManager::RegisterPlugin("symtab-test-language-b", "",
+                                              CreateNoLanguageB));
+    ASSERT_TRUE(PluginManager::RegisterPlugin("symtab-test-language-a", "",
+                                              CreateNoLanguageA));
+    EXPECT_EQ(get_key(), key_a_b);
 
-  ASSERT_TRUE(PluginManager::UnregisterPlugin(CreateNoLanguageA));
-  ASSERT_TRUE(PluginManager::UnregisterPlugin(CreateNoLanguageB));
-  EXPECT_EQ(symtab->GetCacheKey(), key);
+    ASSERT_TRUE(PluginManager::UnregisterPlugin(CreateNoLanguageA));
+    ASSERT_TRUE(PluginManager::UnregisterPlugin(CreateNoLanguageB));
+    EXPECT_EQ(get_key(), key);
+  }
 }
