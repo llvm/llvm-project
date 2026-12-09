@@ -20,6 +20,7 @@
 // std::enumerate_view::<iterator>::iterator_concept;
 
 #include <ranges>
+#include <tuple>
 #include <type_traits>
 
 #include "test_iterators.h"
