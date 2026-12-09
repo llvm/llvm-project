@@ -2462,6 +2462,19 @@ RISCVTTIImpl::getMinMaxReductionCost(Intrinsic::ID IID, VectorType *Ty,
       }
       break;
     }
+    if (LT.first > 1) {
+      // For LMUL > 8, have to account for additional VF[MAX/MIN] instructions
+      // as well as extra NaN checks
+      unsigned SplitOp =
+          IID == Intrinsic::maximum ? RISCV::VFMAX_VV : RISCV::VFMIN_VV;
+      InstructionCost SplitCost =
+          getRISCVInstructionCost(SplitOp, LT.second, CostKind);
+      if (!FMF.noNaNs())
+        SplitCost +=
+            2 * getRISCVInstructionCost({RISCV::VMFEQ_VV, RISCV::VMERGE_VVM},
+                                        LT.second, CostKind);
+      ExtraCost += (LT.first - 1) * SplitCost;
+    }
     return ExtraCost + getRISCVInstructionCost(Opcodes, LT.second, CostKind);
   }
 
