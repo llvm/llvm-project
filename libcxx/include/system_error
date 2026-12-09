@@ -88,7 +88,7 @@ public:
     // constructors:
     error_condition() noexcept;
     error_condition(int val, const error_category& cat) noexcept;
-    error_condition(int val, const error_category&& cat) = delete;
+    error_condition(int, const error_category&&) = delete;
     template <class ErrorConditionEnum>
         error_condition(ErrorConditionEnum e) noexcept;
 
