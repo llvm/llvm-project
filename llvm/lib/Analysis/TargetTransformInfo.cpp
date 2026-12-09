@@ -288,6 +288,8 @@ ValueUniformity
 llvm::TargetTransformInfo::getValueUniformity(const Value *V) const {
   ValueUniformity VU = TTIImpl->getValueUniformity(V);
   if (const auto *Call = dyn_cast<CallBase>(V)) {
+    if (Call->hasFnAttr(Attribute::AlwaysUniform))
+      return ValueUniformity::AlwaysUniform;
     if (VU == ValueUniformity::NeverUniform &&
         Call->hasFnAttr(Attribute::NoDivergenceSource))
       return ValueUniformity::Default;
@@ -802,11 +804,6 @@ TargetTransformInfo::allowsMisalignedMemoryAccesses(LLVMContext &Context,
                                                  AddressSpace, Alignment, Fast);
 }
 
-TargetTransformInfo::PopcntSupportKind
-TargetTransformInfo::getPopcntSupport(unsigned IntTyWidthInBit) const {
-  return TTIImpl->getPopcntSupport(IntTyWidthInBit);
-}
-
 bool TargetTransformInfo::haveFastSqrt(Type *Ty) const {
   return TTIImpl->haveFastSqrt(Ty);
 }
@@ -1304,7 +1301,8 @@ InstructionCost TargetTransformInfo::getVectorInstrCost(
 
 InstructionCost TargetTransformInfo::getVectorInstrCost(
     unsigned Opcode, Type *Val, TTI::TargetCostKind CostKind, unsigned Index,
-    Value *Scalar, ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx,
+    Value *Scalar,
+    ArrayRef<std::tuple<Value *, User *, unsigned>> ScalarUserAndIdx,
     TTI::VectorInstrContext VIC) const {
   assert((Opcode == Instruction::InsertElement ||
           Opcode == Instruction::ExtractElement) &&
@@ -1342,6 +1340,30 @@ InstructionCost TargetTransformInfo::getInsertExtractValueCost(
           Opcode == Instruction::ExtractValue) &&
          "Expecting Opcode to be insertvalue/extractvalue.");
   InstructionCost Cost = TTIImpl->getInsertExtractValueCost(Opcode, CostKind);
+  assert(Cost >= 0 && "TTI should not produce negative costs!");
+  return Cost;
+}
+
+InstructionCost TargetTransformInfo::getBitInsertCost(
+    Type *Base, Type *Val, TTI::TargetCostKind CostKind,
+    OperandValueInfo OffsetInfo, ArrayRef<const Value *> Args,
+    const Instruction *CtxI) const {
+  assert((CtxI == nullptr || CtxI->getOpcode() == Instruction::BitInsert) &&
+         "Opcode should reflect passed instruction.");
+  InstructionCost Cost =
+      TTIImpl->getBitInsertCost(Base, Val, CostKind, OffsetInfo, Args, CtxI);
+  assert(Cost >= 0 && "TTI should not produce negative costs!");
+  return Cost;
+}
+
+InstructionCost TargetTransformInfo::getBitExtractCost(
+    Type *Dst, Type *Src, TTI::TargetCostKind CostKind,
+    OperandValueInfo OffsetInfo, ArrayRef<const Value *> Args,
+    const Instruction *CtxI) const {
+  assert((CtxI == nullptr || CtxI->getOpcode() == Instruction::BitExtract) &&
+         "Opcode should reflect passed instruction.");
+  InstructionCost Cost =
+      TTIImpl->getBitExtractCost(Dst, Src, CostKind, OffsetInfo, Args, CtxI);
   assert(Cost >= 0 && "TTI should not produce negative costs!");
   return Cost;
 }

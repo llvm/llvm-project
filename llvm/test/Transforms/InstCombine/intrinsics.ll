@@ -188,6 +188,38 @@ define i8 @ctlz(i8 %a) {
   ret i8 %count
 }
 
+define i8 @ctlz_or_one_nonzero(i8 range(i8 1, 0) %x) {
+; CHECK-LABEL: @ctlz_or_one_nonzero(
+; CHECK-NEXT:    [[COUNT:%.*]] = call range(i8 0, 9) i8 @llvm.ctlz.i8(i8 [[X:%.*]], i1 true)
+; CHECK-NEXT:    ret i8 [[COUNT]]
+;
+  %or = or i8 %x, 1
+  %count = call i8 @llvm.ctlz.i8(i8 %or, i1 true)
+  ret i8 %count
+}
+
+define i8 @ctlz_or_three_nonzero(i8 range(i8 1, 0) %x) {
+; CHECK-LABEL: @ctlz_or_three_nonzero(
+; CHECK-NEXT:    [[OR:%.*]] = or i8 [[X:%.*]], 3
+; CHECK-NEXT:    [[COUNT:%.*]] = call range(i8 0, 7) i8 @llvm.ctlz.i8(i8 [[OR]], i1 true)
+; CHECK-NEXT:    ret i8 [[COUNT]]
+;
+  %or = or i8 %x, 3
+  %count = call i8 @llvm.ctlz.i8(i8 %or, i1 true)
+  ret i8 %count
+}
+
+define i8 @ctlz_or_one_can_be_zero(i8 %x) {
+; CHECK-LABEL: @ctlz_or_one_can_be_zero(
+; CHECK-NEXT:    [[OR:%.*]] = or i8 [[X:%.*]], 1
+; CHECK-NEXT:    [[COUNT:%.*]] = call range(i8 0, 8) i8 @llvm.ctlz.i8(i8 [[OR]], i1 true)
+; CHECK-NEXT:    ret i8 [[COUNT]]
+;
+  %or = or i8 %x, 1
+  %count = call i8 @llvm.ctlz.i8(i8 %or, i1 true)
+  ret i8 %count
+}
+
 define <2 x i8> @ctlz_vec(<2 x i8> %a) {
 ; CHECK-LABEL: @ctlz_vec(
 ; CHECK-NEXT:    ret <2 x i8> splat (i8 2)

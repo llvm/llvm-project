@@ -40,7 +40,8 @@ public:
 
   /// \name Scalar TTI Implementations
   /// @{
-  TTI::PopcntSupportKind getPopcntSupport(unsigned TyWidth) const override;
+  bool isLSRCostLess(const TTI::LSRCost &C1,
+                     const TTI::LSRCost &C2) const override;
   /// @}
 
   /// \name Vector TTI Implementations

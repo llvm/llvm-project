@@ -23,6 +23,7 @@
 #include "llvm/IR/DebugInfo.h"
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/IR/DerivedTypes.h"
+#include "llvm/IR/Dominators.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/IntrinsicInst.h"
@@ -737,6 +738,47 @@ Value *createExtractVector(IRBuilderBase &Builder, Value *Vec,
   return Builder.CreateShuffleVector(Vec, Mask);
 }
 
+bool dominatesAllUses(const DominatorTree &DT, const Instruction &InsertPt,
+                      const Instruction &I) {
+  assert(InsertPt.getParent() == I.getParent() && "Expected same block.");
+  assert(DT.isReachableFromEntry(InsertPt.getParent()) &&
+         "Expected reachable block.");
+  // The uses of the instruction after InsertPt are dominated by InsertPt.
+  if (InsertPt.comesBefore(&I))
+    return true;
+  return !I.hasNUsesOrMore(UsesLimit) && all_of(I.uses(), [&](const Use &U) {
+    return DT.dominates(&InsertPt, U);
+  });
+}
+
+Instruction *findPairedDivision(unsigned Opcode, Value *X, Value *Y,
+                                const BasicBlock *BB,
+                                function_ref<bool(Instruction *)> Pred) {
+  assert((Opcode == Instruction::URem || Opcode == Instruction::SRem) &&
+         "Expected remainder.");
+  // The paired division is another user of both operands.
+  if (X->hasOneUse() || Y->hasOneUse())
+    return nullptr;
+  // Constants have context-wide use lists, walk the variable operand. The
+  // dividend usually has fewer users than the divisor, the divisor is walked
+  // only if the dividend has too many.
+  Value *Op = X;
+  if (isa<Constant>(X) || X->hasNUsesOrMore(UsesLimit)) {
+    if (isa<Constant>(Y) || Y->hasNUsesOrMore(UsesLimit))
+      return nullptr;
+    Op = Y;
+  }
+  const unsigned DivOpcode =
+      Opcode == Instruction::URem ? Instruction::UDiv : Instruction::SDiv;
+  for (User *U : Op->users()) {
+    auto *I = dyn_cast<Instruction>(U);
+    if (I && match(I, m_BinOp(DivOpcode, m_Specific(X), m_Specific(Y))) &&
+        I->getParent() == BB && Pred(I))
+      return I;
+  }
+  return nullptr;
+}
+
 SmallBitVector buildUseMask(int VF, ArrayRef<int> Mask, UseMask MaskArg) {
   SmallBitVector UseMask(VF, true);
   for (auto [Idx, Value] : enumerate(Mask)) {
@@ -771,20 +813,15 @@ SmallBitVector isUndefVector(const Value *V, const SmallBitVector &UseMask) {
         if (isa<T>(II->getOperand(1)))
           continue;
         std::optional<unsigned> Idx = getElementIndex(II);
-        if (!Idx) {
-          Res.reset();
-          return Res;
-        }
+        if (!Idx)
+          return UseMask;
         if (*Idx < UseMask.size() && !UseMask.test(*Idx))
           Res.reset(*Idx);
       }
       // TODO: Add analysis for shuffles here too.
-      if (V == Base) {
-        Res.reset();
-      } else {
-        SmallBitVector SubMask(UseMask.size(), false);
-        Res &= isUndefVector<IsPoisonOnly>(Base, SubMask);
-      }
+      if (V == Base)
+        return UseMask;
+      Res &= isUndefVector<IsPoisonOnly>(Base, UseMask);
     } else {
       Res.reset();
     }
