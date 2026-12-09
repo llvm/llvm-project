@@ -88,7 +88,7 @@ size_t getArenaAllocSize(size_t Needed) {
 
 // Bump-allocate NeededSize bytes from Current. If Current is null or full,
 // allocate a new Arena, append it to the list, and update Current.
-char *allocateFromArena(Arena *&Current, size_t NeededSize) {
+inline char *allocateFromArena(Arena *&Current, size_t NeededSize) {
   if (Current)
     if (char *Buf = Current->tryBumpAllocate(NeededSize))
       return Buf;
@@ -276,6 +276,7 @@ void setupContext(ContextRoot *Root, GUID Guid, uint32_t NumCounters,
   // Re-check - we got here without having had taken a lock.
   if (Root->FirstMemBlock)
     return;
+  assert(Root->CurrentMem == nullptr);
   const auto Needed = ContextNode::getAllocSize(NumCounters, NumCallsites);
   char *AllocBuff = allocateFromArena(Root->CurrentMem, Needed);
   Root->FirstMemBlock = Root->CurrentMem;
