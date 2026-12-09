@@ -113,7 +113,9 @@ CIRGenFunction::emitCXXMemberPointerCallExpr(const CXXMemberCallExpr *ce,
 
   // Prepare the call arguments.
   CallArgList argsList;
-  argsList.add(RValue::get(adjustedThis), getContext().VoidPtrTy);
+  QualType thisType = getContext().getPointerType(
+      getContext().getCanonicalTagType(mpt->getMostRecentCXXRecordDecl()));
+  argsList.add(RValue::get(adjustedThis), thisType);
   emitCallArgs(argsList, fpt, ce->arguments());
 
   RequiredArgs required = RequiredArgs::getFromProtoWithExtraSlots(fpt, 1);
@@ -1143,7 +1145,8 @@ void CIRGenFunction::emitNewArrayInitializer(
             initLoc, initListElements,
             getContext().getTypeSize(getContext().getSizeType()));
         curPtr = curPtr.withPointer(builder.createPtrStride(
-            initLoc, curPtr.getPointer(), initListElementsOp));
+            initLoc, curPtr.getPointer(), initListElementsOp,
+            cir::PtrOffsetFlags::InBounds));
 
         bool ok = tryMemsetInitialization();
         (void)ok;
@@ -1197,7 +1200,8 @@ void CIRGenFunction::emitNewArrayInitializer(
       mlir::Value castOp = builder.createPtrBitcast(
           curPtr.getPointer(), convertTypeForMem(allocType));
       mlir::Value offsetOp = builder.getSignedInt(loc, 1, /*width=*/32);
-      mlir::Value dataPtr = builder.createPtrStride(loc, castOp, offsetOp);
+      mlir::Value dataPtr = builder.createPtrStride(
+          loc, castOp, offsetOp, cir::PtrOffsetFlags::InBounds);
       curPtr = Address(dataPtr, curPtr.getElementType(),
                        startAlign.alignmentAtOffset((++i) * elementSize));
     }

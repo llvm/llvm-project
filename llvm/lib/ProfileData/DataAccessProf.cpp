@@ -3,8 +3,10 @@
 #include "llvm/ProfileData/InstrProf.h"
 #include "llvm/Support/Compression.h"
 #include "llvm/Support/Endian.h"
+#include "llvm/Support/EndianStream.h"
 #include "llvm/Support/Errc.h"
 #include "llvm/Support/Error.h"
+#include "llvm/Support/MathExtras.h"
 #include "llvm/Support/StringSaver.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -115,6 +117,52 @@ Error DataAccessProfData::addKnownSymbolWithoutSamples(
   return Error::success();
 }
 
+void DataAccessProfData::merge(const DataAccessProfData &Other,
+                               uint64_t Weight) {
+  for (const auto &[SymHandleRef, RecordRef] : Other.getRecords()) {
+    const bool IsStringLiteral = std::holds_alternative<uint64_t>(SymHandleRef);
+    uint64_t RecordID;
+    SymbolHandleRef Key;
+    if (IsStringLiteral) {
+      RecordID = std::get<uint64_t>(SymHandleRef);
+      Key = RecordID;
+      // Other has samples for this string literal, so it is no longer
+      // known-cold.
+      KnownColdHashes.remove(RecordID);
+    } else {
+      StringRef CanonicalName = std::get<StringRef>(SymHandleRef);
+      std::tie(Key, RecordID) =
+          saveStringToMap(StrToIndexMap, Saver, CanonicalName);
+      // Other has samples for this symbol, so it is no longer known-cold.
+      KnownColdSymbols.remove(CanonicalName);
+    }
+
+    [[maybe_unused]] auto [Iter, Inserted] =
+        Records.try_emplace(Key, RecordID, 0, IsStringLiteral);
+    auto &Record = Iter->second;
+    Record.AccessCount = SaturatingMultiplyAdd(RecordRef.AccessCount, Weight,
+                                               Record.AccessCount);
+
+    for (const internal::SourceLocationRef &Loc : RecordRef.Locations) {
+      internal::SourceLocationRef SavedLoc(
+          saveStringToMap(StrToIndexMap, Saver, Loc.FileName).first, Loc.Line);
+      if (!llvm::is_contained(Record.Locations, SavedLoc))
+        Record.Locations.push_back(SavedLoc);
+    }
+  }
+
+  for (StringRef ColdSym : Other.getKnownColdSymbols()) {
+    if (!Records.contains(ColdSym))
+      KnownColdSymbols.insert(
+          saveStringToMap(StrToIndexMap, Saver, ColdSym).first);
+  }
+
+  for (uint64_t ColdHash : Other.getKnownColdHashes()) {
+    if (!Records.contains(ColdHash))
+      KnownColdHashes.insert(ColdHash);
+  }
+}
+
 Error DataAccessProfData::deserialize(const unsigned char *&Ptr) {
   uint64_t NumSampledSymbols =
       support::endian::readNext<uint64_t, llvm::endianness::little>(Ptr);
@@ -133,9 +181,10 @@ Error DataAccessProfData::deserialize(const unsigned char *&Ptr) {
   return deserializeRecords(Ptr);
 }
 
-Error DataAccessProfData::serializeSymbolsAndFilenames(ProfOStream &OS) const {
-  OS.write(StrToIndexMap.size());
-  OS.write(KnownColdSymbols.size());
+Error DataAccessProfData::serializeSymbolsAndFilenames(raw_ostream &OS) const {
+  support::endian::Writer LE(OS, llvm::endianness::little);
+  LE.write<uint64_t>(StrToIndexMap.size());
+  LE.write<uint64_t>(KnownColdSymbols.size());
 
   std::vector<std::string> Strs;
   Strs.reserve(StrToIndexMap.size() + KnownColdSymbols.size());
@@ -151,15 +200,13 @@ Error DataAccessProfData::serializeSymbolsAndFilenames(ProfOStream &OS) const {
       return E;
   const uint64_t CompressedStringLen = CompressedStrings.length();
   // Record the length of compressed string.
-  OS.write(CompressedStringLen);
+  LE.write<uint64_t>(CompressedStringLen);
   // Write the chars in compressed strings.
-  for (char C : CompressedStrings)
-    OS.writeByte(static_cast<uint8_t>(C));
+  OS << CompressedStrings;
   // Pad up to a multiple of 8.
   // InstrProfReader could read bytes according to 'CompressedStringLen'.
   const uint64_t PaddedLength = alignTo(CompressedStringLen, 8);
-  for (uint64_t K = CompressedStringLen; K < PaddedLength; K++)
-    OS.writeByte(0);
+  OS.write_zeros(PaddedLength - CompressedStringLen);
   return Error::success();
 }
 
@@ -174,24 +221,72 @@ DataAccessProfData::getEncodedIndex(const SymbolHandleRef SymbolID) const {
   return Iter->second;
 }
 
-Error DataAccessProfData::serialize(ProfOStream &OS) const {
+Error DataAccessProfData::serialize(raw_ostream &OS) const {
   if (Error E = serializeSymbolsAndFilenames(OS))
     return E;
-  OS.write(KnownColdHashes.size());
+  support::endian::Writer LE(OS, llvm::endianness::little);
+  LE.write<uint64_t>(KnownColdHashes.size());
   for (const auto &Hash : KnownColdHashes)
-    OS.write(Hash);
-  OS.write((uint64_t)(Records.size()));
+    LE.write<uint64_t>(Hash);
+  LE.write<uint64_t>(Records.size());
   for (const auto &[Key, Rec] : Records) {
-    OS.write(getEncodedIndex(Rec.SymbolID));
-    OS.writeByte(Rec.IsStringLiteral);
-    OS.write(Rec.AccessCount);
-    OS.write(Rec.Locations.size());
+    LE.write<uint64_t>(getEncodedIndex(Rec.SymbolID));
+    LE.write<uint8_t>(Rec.IsStringLiteral);
+    LE.write<uint64_t>(Rec.AccessCount);
+    LE.write<uint64_t>(Rec.Locations.size());
     for (const auto &Loc : Rec.Locations) {
-      OS.write(getEncodedIndex(Loc.FileName));
-      OS.write32(Loc.Line);
+      LE.write<uint64_t>(getEncodedIndex(Loc.FileName));
+      LE.write<uint32_t>(Loc.Line);
     }
   }
   return Error::success();
+}
+
+YamlDataAccessProfData DataAccessProfData::toYaml() const {
+  YamlDataAccessProfData YamlData;
+  YamlData.Records.reserve(Records.size());
+  YamlData.KnownColdSymbols.reserve(KnownColdSymbols.size());
+  YamlData.KnownColdStrHashes.reserve(KnownColdHashes.size());
+  for (const auto &[SymHandleRef, RecordRef] : Records)
+    YamlData.Records.emplace_back(SymHandleRef, RecordRef.AccessCount,
+                                  RecordRef.Locations);
+  for (StringRef ColdSymbol : KnownColdSymbols)
+    YamlData.KnownColdSymbols.push_back(ColdSymbol.str());
+  for (uint64_t Hash : KnownColdHashes)
+    YamlData.KnownColdStrHashes.push_back(Hash);
+  llvm::stable_sort(YamlData.Records, [](const DataAccessProfRecord &LHS,
+                                         const DataAccessProfRecord &RHS) {
+    return LHS.AccessCount > RHS.AccessCount;
+  });
+  llvm::stable_sort(YamlData.KnownColdSymbols);
+  llvm::stable_sort(YamlData.KnownColdStrHashes);
+  return YamlData;
+}
+
+Expected<std::unique_ptr<DataAccessProfData>>
+DataAccessProfData::fromYaml(const YamlDataAccessProfData &YamlData) {
+  auto ToSymHandleRef = [](const SymbolHandle &Handle) -> SymbolHandleRef {
+    if (std::holds_alternative<std::string>(Handle))
+      return StringRef(std::get<std::string>(Handle));
+    return std::get<uint64_t>(Handle);
+  };
+
+  auto Data = std::make_unique<DataAccessProfData>();
+  for (const auto &Record : YamlData.Records)
+    if (Error E =
+            Data->setDataAccessProfile(ToSymHandleRef(Record.SymHandle),
+                                       Record.AccessCount, Record.Locations))
+      return std::move(E);
+
+  for (uint64_t Hash : YamlData.KnownColdStrHashes)
+    if (Error E = Data->addKnownSymbolWithoutSamples(Hash))
+      return std::move(E);
+
+  for (const std::string &Sym : YamlData.KnownColdSymbols)
+    if (Error E = Data->addKnownSymbolWithoutSamples(Sym))
+      return std::move(E);
+
+  return Data;
 }
 
 Error DataAccessProfData::deserializeSymbolsAndFilenames(

@@ -1035,7 +1035,6 @@ LogicalResult PassManager::run(Operation *op) {
        << size() << " passes, verifyPasses=" << verifyPasses << " pipeline: ";
     printAsTextualPipeline(os, /*pretty=*/false);
   });
-
   MLIRContext *context = getContext();
   std::optional<OperationName> anchorOp = getOpName(*context);
   if (anchorOp && anchorOp != op->getName()) {
@@ -1064,6 +1063,9 @@ LogicalResult PassManager::run(Operation *op) {
     LDBG(2) << "Pass list finalization failed";
     return failure();
   }
+
+  if (forceGenerateReproducer && failed(generateReproducer(op)))
+    return failure();
 
   // Notify the context that we start running a pipeline for bookkeeping.
   context->enterMultiThreadedExecution();

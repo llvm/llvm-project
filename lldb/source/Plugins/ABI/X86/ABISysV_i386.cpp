@@ -387,7 +387,7 @@ ValueObjectSP ABISysV_i386::GetReturnValueObjectSimple(
     value.SetValueType(Value::ValueType::Scalar);
     value.GetScalar() = ptr;
     return_valobj_sp = ValueObjectConstResult::Create(
-        thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+        thread.GetStackFrameAtIndex(0).get(), value, "");
   } else if ((type_flags & eTypeIsScalar) ||
              (type_flags & eTypeIsEnumeration)) //'Integral' + 'Floating Point'
   {
@@ -453,7 +453,7 @@ ValueObjectSP ABISysV_i386::GetReturnValueObjectSimple(
 
       if (success)
         return_valobj_sp = ValueObjectConstResult::Create(
-            thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+            thread.GetStackFrameAtIndex(0).get(), value, "");
     } else if (type_flags & eTypeIsEnumeration) // handles enum
     {
       uint32_t enm =
@@ -462,7 +462,7 @@ ValueObjectSP ABISysV_i386::GetReturnValueObjectSimple(
       value.SetValueType(Value::ValueType::Scalar);
       value.GetScalar() = enm;
       return_valobj_sp = ValueObjectConstResult::Create(
-          thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+          thread.GetStackFrameAtIndex(0).get(), value, "");
     } else if (type_flags & eTypeIsFloat) // 'Floating Point'
     {
       if (*byte_size <= 12) // handles float, double, long double, __float80
@@ -498,7 +498,7 @@ ValueObjectSP ABISysV_i386::GetReturnValueObjectSimple(
 
         if (success)
           return_valobj_sp = ValueObjectConstResult::Create(
-              thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+              thread.GetStackFrameAtIndex(0).get(), value, "");
       } else if (*byte_size == 16) // handles __float128
       {
         lldb::addr_t storage_addr = (uint32_t)(
@@ -543,7 +543,7 @@ ValueObjectSP ABISysV_i386::GetReturnValueObjectSimple(
                                        .GetArchitecture()
                                        .GetAddressByteSize());
                 return_valobj_sp = ValueObjectConstResult::Create(
-                    &thread, return_compiler_type, ConstString(""), data);
+                    &thread, return_compiler_type, "", data);
               }
             }
           }
@@ -576,7 +576,7 @@ ValueObjectSP ABISysV_i386::GetReturnValueObjectSimple(
                                          .GetArchitecture()
                                          .GetAddressByteSize());
                   return_valobj_sp = ValueObjectConstResult::Create(
-                      &thread, return_compiler_type, ConstString(""), data);
+                      &thread, return_compiler_type, "", data);
                 }
               }
             }

@@ -17,6 +17,7 @@
 #include "GISel/BPFLegalizerInfo.h"
 #include "GISel/BPFRegisterBankInfo.h"
 #include "llvm/MC/TargetRegistry.h"
+#include "llvm/Option/LibraryOptions.h"
 #include "llvm/TargetParser/Host.h"
 
 using namespace llvm;
@@ -27,27 +28,8 @@ using namespace llvm;
 #define GET_SUBTARGETINFO_CTOR
 #include "BPFGenSubtargetInfo.inc"
 
-static cl::opt<bool> Disable_ldsx("disable-ldsx", cl::Hidden, cl::init(false),
-  cl::desc("Disable ldsx insns"));
-static cl::opt<bool> Disable_movsx("disable-movsx", cl::Hidden, cl::init(false),
-  cl::desc("Disable movsx insns"));
-static cl::opt<bool> Disable_bswap("disable-bswap", cl::Hidden, cl::init(false),
-  cl::desc("Disable bswap insns"));
-static cl::opt<bool> Disable_sdiv_smod("disable-sdiv-smod", cl::Hidden,
-  cl::init(false), cl::desc("Disable sdiv/smod insns"));
-static cl::opt<bool> Disable_gotol("disable-gotol", cl::Hidden, cl::init(false),
-  cl::desc("Disable gotol insn"));
-static cl::opt<bool>
-    Disable_StoreImm("disable-storeimm", cl::Hidden, cl::init(false),
-                     cl::desc("Disable BPF_ST (immediate store) insn"));
-static cl::opt<bool> Disable_load_acq_store_rel(
-    "disable-load-acq-store-rel", cl::Hidden, cl::init(false),
-    cl::desc("Disable load-acquire and store-release insns"));
-static cl::opt<bool> Disable_gotox("disable-gotox", cl::Hidden, cl::init(false),
-                                   cl::desc("Disable gotox insn"));
-static cl::opt<bool>
-    Disable_hmul("disable-hmul", cl::Hidden, cl::init(false),
-                 cl::desc("Disable high-half multiply (UHMUL/SHMUL) insns"));
+#define OPTIONS_STRUCT_DEFS
+#include "BPFOptions.inc"
 
 void BPFSubtarget::anchor() {}
 
@@ -98,22 +80,22 @@ void BPFSubtarget::initSubtargetFeatures(StringRef CPU, StringRef FS) {
     HasJmpExt = true;
     HasJmp32 = true;
     HasAlu32 = true;
-    HasLdsx = !Disable_ldsx;
-    HasMovsx = !Disable_movsx;
-    HasBswap = !Disable_bswap;
-    HasSdivSmod = !Disable_sdiv_smod;
-    HasGotol = !Disable_gotol;
-    HasStoreImm = !Disable_StoreImm;
-    HasLoadAcqStoreRel = !Disable_load_acq_store_rel;
-    HasGotox = !Disable_gotox;
-    HasHmul = CPU == "v5" && !Disable_hmul;
+    HasLdsx = CLOpts.ldsx;
+    HasMovsx = CLOpts.movsx;
+    HasBswap = CLOpts.bswap;
+    HasSdivSmod = CLOpts.sdiv_smod;
+    HasGotol = CLOpts.gotol;
+    HasStoreImm = CLOpts.storeimm;
+    HasLoadAcqStoreRel = CLOpts.load_acq_store_rel;
+    HasGotox = CLOpts.gotox;
+    HasHmul = CPU == "v5" && CLOpts.hmul;
     return;
   }
 }
 
 BPFSubtarget::BPFSubtarget(const Triple &TT, const std::string &CPU,
-                           const std::string &FS, const TargetMachine &TM)
-    : BPFGenSubtargetInfo(TT, CPU, /*TuneCPU*/ CPU, FS),
+                           const std::string &FS, const BPFTargetMachine &TM)
+    : BPFGenSubtargetInfo(TT, CPU, /*TuneCPU*/ CPU, FS), CLOpts(TM.getCLOpts()),
       InstrInfo(initializeSubtargetDependencies(CPU, FS)), FrameLowering(*this),
       TLInfo(TM, *this) {
   IsLittleEndian = TT.isLittleEndian();
@@ -123,8 +105,7 @@ BPFSubtarget::BPFSubtarget(const Triple &TT, const std::string &CPU,
   auto *RBI = new BPFRegisterBankInfo(*getRegisterInfo());
   RegBankInfo.reset(RBI);
 
-  InstSelector.reset(createBPFInstructionSelector(
-      *static_cast<const BPFTargetMachine *>(&TM), *this, *RBI));
+  InstSelector.reset(createBPFInstructionSelector(TM, *this, *RBI));
 }
 
 const CallLowering *BPFSubtarget::getCallLowering() const {

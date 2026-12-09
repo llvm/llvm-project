@@ -73,7 +73,8 @@ if.end:
 ;       cleanup those.
 ; CHECK:   %[[#new_end]] = OpLabel
 ; CHECK:    %[[#route:]] = OpLoad %[[#]] %[[#reg_0]]
-; CHECK:                   OpSwitch %[[#route]] %[[#while_end:]] 1 %[[#while_end:]] 2 %[[#while_end:]]
+; CHECK:                   OpSelectionMerge %[[#while_end:]] None
+; CHECK:                   OpSwitch %[[#route]] %[[#while_end]] 1 %[[#while_end]] 2 %[[#while_end]]
 
 if.end2:
   br label %while.cond

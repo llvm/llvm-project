@@ -61,10 +61,10 @@ void test1(void) {
   // This is controlled by -fwrapv-pointer instead.
   extern int* P;
   ++P;
-  // DEFAULT: getelementptr inbounds nuw i32, ptr
-  // WRAPV: getelementptr inbounds nuw i32, ptr
-  // TRAPV: getelementptr inbounds nuw i32, ptr
-  // NOCATCH_UB_POINTER: getelementptr inbounds nuw i32, ptr
+  // DEFAULT:            getelementptr inbounds nuw i8, ptr
+  // WRAPV:              getelementptr inbounds nuw i8, ptr
+  // TRAPV:              getelementptr inbounds nuw i8, ptr
+  // NOCATCH_UB_POINTER: getelementptr inbounds nuw i8, ptr
 
   // PR9350: char pre-increment never overflows.
   extern volatile signed char PR9350_char_inc;

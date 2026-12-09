@@ -1,5 +1,5 @@
-// RUN: mlir-opt -convert-spirv-to-llvm %s | FileCheck %s
-// RUN: mlir-opt -convert-spirv-to-llvm='allow-pattern-rollback=0' %s | FileCheck %s
+// RUN: mlir-opt --convert-spirv-to-llvm %s | FileCheck %s
+// RUN: mlir-opt --convert-spirv-to-llvm='allow-pattern-rollback=0' %s | FileCheck %s
 
 //===----------------------------------------------------------------------===//
 // spirv.CompositeConstruct
@@ -221,7 +221,7 @@ spirv.module Logical OpenCL {
 //      CHECK:     llvm.mlir.constant(32 : i32) : i32
 //      CHECK:   llvm.mlir.global external constant @__spv__baz_execution_mode_info_4459()
 //      CHECK:     llvm.mlir.constant(16 : i32) : i32
-//      CHECK:   llvm.func @baz
+//      CHECK:   llvm.func spir_kernelcc @baz
 spirv.module Logical OpenCL {
   spirv.func @baz() "None" {
     spirv.Return
