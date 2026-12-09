@@ -1601,9 +1601,8 @@ static void gatherInputSections() {
           bool isInitOffsets =
               config->emitInitOffsets &&
               sectionType(section->flags) == S_MOD_INIT_FUNC_POINTERS;
-          bool checkMethodList =
-              config->emitRelativeMethodLists &&
-              section->name == section_names::objcConst;
+          bool checkMethodList = config->emitRelativeMethodLists &&
+                                 section->name == section_names::objcConst;
           uint32_t spanBegin = chunk.concats.size();
           for (const Subsection &subsection : section->subsections) {
             auto *isec = cast<ConcatInputSection>(subsection.isec);
