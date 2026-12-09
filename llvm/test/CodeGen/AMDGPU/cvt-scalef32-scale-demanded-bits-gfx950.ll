@@ -191,6 +191,34 @@ define <2 x i32> @exponent_mask_vector_multi_use(<2 x half> %a, <2 x half> %b, p
   ret <2 x i32> %v1
 }
 
+; Negative test: the extracted scale is also a source operand of a
+; conversion, so its mask is needed.
+define <2 x i32> @exponent_mask_vector_scale_as_src(i32 %x, <2 x half> %a, ptr addrspace(1) %p) {
+; GFX950-LABEL: exponent_mask_vector_scale_as_src:
+; GFX950:       ; %bb.0:
+; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-NEXT:    global_load_dwordx2 v[4:5], v[2:3], off
+; GFX950-NEXT:    v_mov_b32_e32 v2, 0
+; GFX950-NEXT:    v_mov_b32_e32 v3, 0
+; GFX950-NEXT:    s_waitcnt vmcnt(0)
+; GFX950-NEXT:    v_and_b32_e32 v4, 0x7f800000, v4
+; GFX950-NEXT:    v_cvt_scalef32_pk_fp4_f32 v3, v4, v0, v4
+; GFX950-NEXT:    v_cvt_scalef32_pk_fp4_f16 v2, v1, v4
+; GFX950-NEXT:    v_mov_b32_e32 v0, v3
+; GFX950-NEXT:    v_mov_b32_e32 v1, v2
+; GFX950-NEXT:    s_setpc_b64 s[30:31]
+  %bits = load <2 x i32>, ptr addrspace(1) %p, align 8
+  %and = and <2 x i32> %bits, splat (i32 2139095040)
+  %scales = bitcast <2 x i32> %and to <2 x float>
+  %s0 = extractelement <2 x float> %scales, i64 0
+  %f = bitcast i32 %x to float
+  %r0 = call i32 @llvm.amdgcn.cvt.scalef32.pk.fp4.f32(i32 0, float %s0, float %f, float %s0, i32 0)
+  %r1 = call i32 @llvm.amdgcn.cvt.scalef32.pk.fp4.f16(i32 0, <2 x half> %a, float %s0, i32 0)
+  %v0 = insertelement <2 x i32> poison, i32 %r0, i64 0
+  %v1 = insertelement <2 x i32> %v0, i32 %r1, i64 1
+  ret <2 x i32> %v1
+}
+
 ; The sign of the scale is not read.
 
 define i32 @fneg_scale(<2 x half> %src, float %s) {

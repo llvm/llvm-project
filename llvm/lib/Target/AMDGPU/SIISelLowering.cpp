@@ -17201,10 +17201,36 @@ SITargetLowering::performExponentOnlyScaleCombine(SDNode *N,
     return DAG.getNode(ISD::INTRINSIC_WO_CHAIN, SDLoc(N), N->getVTList(), Ops);
   }
 
-  if (SimplifyDemandedBits(Scale, Demanded, DCI))
-    return SDValue(N, 0);
+  if (Scale.hasOneUse()) {
+    if (SimplifyDemandedBits(Scale, Demanded, DCI))
+      return SDValue(N, 0);
+    return SDValue();
+  }
 
-  return SDValue();
+  // If every use of the scale is the exponent-only scale operand of a
+  // conversion, then no user needs the remaining bits and the scale can be
+  // simplified for all of them at once.
+  if (!all_of(Scale->uses(), [&](const SDUse &U) {
+        if (U.getResNo() != Scale.getResNo())
+          return true;
+        const SDNode *User = U.getUser();
+        if (User->getOpcode() != ISD::INTRINSIC_WO_CHAIN)
+          return false;
+        std::optional<unsigned> UserScaleArgIdx =
+            AMDGPU::getExponentOnlyScaleArgIdx(User->getConstantOperandVal(0));
+        return UserScaleArgIdx && U.getOperandNo() == *UserScaleArgIdx + 1;
+      }))
+    return SDValue();
+
+  TargetLoweringOpt TLO(DAG, !DCI.isBeforeLegalize(),
+                        !DCI.isBeforeLegalizeOps());
+  KnownBits Known;
+  if (!SimplifyDemandedBits(Scale, Demanded, Known, TLO, /*Depth=*/0,
+                            /*AssumeSingleUse=*/true))
+    return SDValue();
+
+  DCI.CommitTargetLoweringOpt(TLO);
+  return SDValue(N, 0);
 }
 
 // Check if EXTRACT_VECTOR_ELT/INSERT_VECTOR_ELT (<n x e>, var-idx) should be
