@@ -192,3 +192,334 @@ bb1:
   %5 = select i1 %4, i64 777, i64 999
   ret i64 %5
 }
+
+define i1 @any_neg_v8i8(<8 x i8> %x) {
+; CHECK-LABEL: any_neg_v8i8:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmlt v0.8b, v0.8b, #0
+; CHECK-NEXT:    fmov x8, d0
+; CHECK-NEXT:    cmp x8, #0
+; CHECK-NEXT:    cset w0, ne
+; CHECK-NEXT:    ret
+  %c = icmp slt <8 x i8> %x, zeroinitializer
+  %b = bitcast <8 x i1> %c to i8
+  %r = icmp ne i8 %b, 0
+  ret i1 %r
+}
+
+define i1 @all_neg_v8i8(<8 x i8> %x) {
+; CHECK-LABEL: all_neg_v8i8:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmlt v0.8b, v0.8b, #0
+; CHECK-NEXT:    fmov x8, d0
+; CHECK-NEXT:    cmn x8, #1
+; CHECK-NEXT:    cset w0, eq
+; CHECK-NEXT:    ret
+  %c = icmp slt <8 x i8> %x, zeroinitializer
+  %b = bitcast <8 x i1> %c to i8
+  %r = icmp eq i8 %b, -1
+  ret i1 %r
+}
+
+define i1 @any_neg_v16i8(<16 x i8> %x) {
+; CHECK-LABEL: any_neg_v16i8:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmlt v0.16b, v0.16b, #0
+; CHECK-NEXT:    addp d0, v0.2d
+; CHECK-NEXT:    fmov x8, d0
+; CHECK-NEXT:    cmp x8, #0
+; CHECK-NEXT:    cset w0, ne
+; CHECK-NEXT:    ret
+  %c = icmp slt <16 x i8> %x, zeroinitializer
+  %b = bitcast <16 x i1> %c to i16
+  %r = icmp ne i16 %b, 0
+  ret i1 %r
+}
+
+define i1 @all_neg_v16i8(<16 x i8> %x) {
+; CHECK-LABEL: all_neg_v16i8:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmlt v0.16b, v0.16b, #0
+; CHECK-NEXT:    addp d0, v0.2d
+; CHECK-NEXT:    fmov x8, d0
+; CHECK-NEXT:    cmn x8, #2
+; CHECK-NEXT:    cset w0, eq
+; CHECK-NEXT:    ret
+  %c = icmp slt <16 x i8> %x, zeroinitializer
+  %b = bitcast <16 x i1> %c to i16
+  %r = icmp eq i16 %b, -1
+  ret i1 %r
+}
+
+define i1 @any_neg_v8i16(<8 x i16> %x) {
+; CHECK-LABEL: any_neg_v8i16:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmlt v0.8h, v0.8h, #0
+; CHECK-NEXT:    addp d0, v0.2d
+; CHECK-NEXT:    fmov x8, d0
+; CHECK-NEXT:    cmp x8, #0
+; CHECK-NEXT:    cset w0, ne
+; CHECK-NEXT:    ret
+  %c = icmp slt <8 x i16> %x, zeroinitializer
+  %b = bitcast <8 x i1> %c to i8
+  %r = icmp ne i8 %b, 0
+  ret i1 %r
+}
+
+define i1 @any_neg_v4i32(<4 x i32> %x) {
+; CHECK-LABEL: any_neg_v4i32:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmlt v0.4s, v0.4s, #0
+; CHECK-NEXT:    addp d0, v0.2d
+; CHECK-NEXT:    fmov x8, d0
+; CHECK-NEXT:    cmp x8, #0
+; CHECK-NEXT:    cset w0, ne
+; CHECK-NEXT:    ret
+  %c = icmp slt <4 x i32> %x, zeroinitializer
+  %b = bitcast <4 x i1> %c to i4
+  %r = icmp ne i4 %b, 0
+  ret i1 %r
+}
+
+define i1 @all_neg_v4i32(<4 x i32> %x) {
+; CHECK-LABEL: all_neg_v4i32:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmlt v0.4s, v0.4s, #0
+; CHECK-NEXT:    addp d0, v0.2d
+; CHECK-NEXT:    fmov x8, d0
+; CHECK-NEXT:    cmn x8, #2
+; CHECK-NEXT:    cset w0, eq
+; CHECK-NEXT:    ret
+  %c = icmp slt <4 x i32> %x, zeroinitializer
+  %b = bitcast <4 x i1> %c to i4
+  %r = icmp eq i4 %b, -1
+  ret i1 %r
+}
+
+define i1 @any_neg_v2i64(<2 x i64> %x) {
+; CHECK-LABEL: any_neg_v2i64:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmlt v0.2d, v0.2d, #0
+; CHECK-NEXT:    addp d0, v0.2d
+; CHECK-NEXT:    fmov x8, d0
+; CHECK-NEXT:    cmp x8, #0
+; CHECK-NEXT:    cset w0, ne
+; CHECK-NEXT:    ret
+  %c = icmp slt <2 x i64> %x, zeroinitializer
+  %b = bitcast <2 x i1> %c to i2
+  %r = icmp ne i2 %b, 0
+  ret i1 %r
+}
+
+define i1 @none_neg_v4i32(<4 x i32> %x) {
+; CHECK-LABEL: none_neg_v4i32:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmlt v0.4s, v0.4s, #0
+; CHECK-NEXT:    addp d0, v0.2d
+; CHECK-NEXT:    fmov x8, d0
+; CHECK-NEXT:    cmp x8, #0
+; CHECK-NEXT:    cset w0, eq
+; CHECK-NEXT:    ret
+  %c = icmp slt <4 x i32> %x, zeroinitializer
+  %b = bitcast <4 x i1> %c to i4
+  %r = icmp eq i4 %b, 0
+  ret i1 %r
+}
+
+define i1 @not_all_neg_v4i32(<4 x i32> %x) {
+; CHECK-LABEL: not_all_neg_v4i32:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmlt v0.4s, v0.4s, #0
+; CHECK-NEXT:    addp d0, v0.2d
+; CHECK-NEXT:    fmov x8, d0
+; CHECK-NEXT:    cmn x8, #2
+; CHECK-NEXT:    cset w0, ne
+; CHECK-NEXT:    ret
+  %c = icmp slt <4 x i32> %x, zeroinitializer
+  %b = bitcast <4 x i1> %c to i4
+  %r = icmp ne i4 %b, -1
+  ret i1 %r
+}
+
+define void @br_any_neg_v16i8(<16 x i8> %x, ptr %p) {
+; CHECK-LABEL: br_any_neg_v16i8:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmlt v0.16b, v0.16b, #0
+; CHECK-NEXT:    addp d0, v0.2d
+; CHECK-NEXT:    fmov x8, d0
+; CHECK-NEXT:    cbz x8, .LBB19_2
+; CHECK-NEXT:  // %bb.1: // %t
+; CHECK-NEXT:    strb wzr, [x0]
+; CHECK-NEXT:  .LBB19_2: // %common.ret
+; CHECK-NEXT:    ret
+  %c = icmp slt <16 x i8> %x, zeroinitializer
+  %b = bitcast <16 x i1> %c to i16
+  %r = icmp ne i16 %b, 0
+  br i1 %r, label %t, label %f
+t:
+  store i8 0, ptr %p
+  ret void
+f:
+  ret void
+}
+
+define void @br_all_neg_v16i8(<16 x i8> %x, ptr %p) {
+; CHECK-LABEL: br_all_neg_v16i8:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmlt v0.16b, v0.16b, #0
+; CHECK-NEXT:    addp d0, v0.2d
+; CHECK-NEXT:    fmov x8, d0
+; CHECK-NEXT:    cmn x8, #2
+; CHECK-NEXT:    b.eq .LBB20_2
+; CHECK-NEXT:  // %bb.1: // %common.ret
+; CHECK-NEXT:    ret
+; CHECK-NEXT:  .LBB20_2: // %t
+; CHECK-NEXT:    strb wzr, [x0]
+; CHECK-NEXT:    ret
+  %c = icmp slt <16 x i8> %x, zeroinitializer
+  %b = bitcast <16 x i1> %c to i16
+  %r = icmp eq i16 %b, -1
+  br i1 %r, label %t, label %f
+t:
+  store i8 0, ptr %p
+  ret void
+f:
+  ret void
+}
+
+define i64 @select_any_neg_v16i8(<16 x i8> %x, i64 %a, i64 %b) {
+; CHECK-LABEL: select_any_neg_v16i8:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmlt v0.16b, v0.16b, #0
+; CHECK-NEXT:    addp d0, v0.2d
+; CHECK-NEXT:    fmov x8, d0
+; CHECK-NEXT:    cmp x8, #0
+; CHECK-NEXT:    csel x0, x0, x1, ne
+; CHECK-NEXT:    ret
+  %c = icmp slt <16 x i8> %x, zeroinitializer
+  %m = bitcast <16 x i1> %c to i16
+  %r = icmp ne i16 %m, 0
+  %s = select i1 %r, i64 %a, i64 %b
+  ret i64 %s
+}
+
+define i1 @any_nonneg_v16i8(<16 x i8> %x) {
+; CHECK-LABEL: any_nonneg_v16i8:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmge v0.16b, v0.16b, #0
+; CHECK-NEXT:    addp d0, v0.2d
+; CHECK-NEXT:    fmov x8, d0
+; CHECK-NEXT:    cmp x8, #0
+; CHECK-NEXT:    cset w0, ne
+; CHECK-NEXT:    ret
+  %c = icmp sgt <16 x i8> %x, splat (i8 -1)
+  %b = bitcast <16 x i1> %c to i16
+  %r = icmp ne i16 %b, 0
+  ret i1 %r
+}
+
+define i1 @all_nonneg_v4i32(<4 x i32> %x) {
+; CHECK-LABEL: all_nonneg_v4i32:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmge v0.4s, v0.4s, #0
+; CHECK-NEXT:    addp d0, v0.2d
+; CHECK-NEXT:    fmov x8, d0
+; CHECK-NEXT:    cmn x8, #2
+; CHECK-NEXT:    cset w0, eq
+; CHECK-NEXT:    ret
+  %c = icmp sgt <4 x i32> %x, splat (i32 -1)
+  %b = bitcast <4 x i1> %c to i4
+  %r = icmp eq i4 %b, -1
+  ret i1 %r
+}
+
+define i1 @any_neg_v8i32(<8 x i32> %x) {
+; CHECK-LABEL: any_neg_v8i32:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmlt v1.4s, v1.4s, #0
+; CHECK-NEXT:    cmlt v0.4s, v0.4s, #0
+; CHECK-NEXT:    uzp1 v0.8h, v0.8h, v1.8h
+; CHECK-NEXT:    xtn v0.8b, v0.8h
+; CHECK-NEXT:    fmov x8, d0
+; CHECK-NEXT:    cmp x8, #0
+; CHECK-NEXT:    cset w0, ne
+; CHECK-NEXT:    ret
+  %c = icmp slt <8 x i32> %x, zeroinitializer
+  %b = bitcast <8 x i1> %c to i8
+  %r = icmp ne i8 %b, 0
+  ret i1 %r
+}
+
+define i1 @any_neg_mask_v4i32(<4 x i32> %a, <4 x i32> %b) {
+; CHECK-LABEL: any_neg_mask_v4i32:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmeq v0.4s, v0.4s, v1.4s
+; CHECK-NEXT:    addp d0, v0.2d
+; CHECK-NEXT:    fmov x8, d0
+; CHECK-NEXT:    cmp x8, #0
+; CHECK-NEXT:    cset w0, ne
+; CHECK-NEXT:    ret
+  %e = icmp eq <4 x i32> %a, %b
+  %m = sext <4 x i1> %e to <4 x i32>
+  %c = icmp slt <4 x i32> %m, zeroinitializer
+  %bc = bitcast <4 x i1> %c to i4
+  %r = icmp ne i4 %bc, 0
+  ret i1 %r
+}
+
+define i1 @any_cmp_v16i8(<16 x i8> %a, <16 x i8> %b) {
+; CHECK-LABEL: any_cmp_v16i8:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmhi v0.16b, v0.16b, v1.16b
+; CHECK-NEXT:    addp d0, v0.2d
+; CHECK-NEXT:    fmov x8, d0
+; CHECK-NEXT:    cmp x8, #0
+; CHECK-NEXT:    cset w0, ne
+; CHECK-NEXT:    ret
+  %c = icmp ugt <16 x i8> %a, %b
+  %bc = bitcast <16 x i1> %c to i16
+  %r = icmp ne i16 %bc, 0
+  ret i1 %r
+}
+
+define i32 @any_neg_v16i8_multiuse(<16 x i8> %x, ptr %p) {
+; CHECK-LABEL: any_neg_v16i8_multiuse:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    adrp x8, .LCPI27_0
+; CHECK-NEXT:    cmlt v0.16b, v0.16b, #0
+; CHECK-NEXT:    mov x9, x0
+; CHECK-NEXT:    ldr q1, [x8, :lo12:.LCPI27_0]
+; CHECK-NEXT:    and v1.16b, v0.16b, v1.16b
+; CHECK-NEXT:    addp d0, v0.2d
+; CHECK-NEXT:    addp v1.16b, v1.16b, v1.16b
+; CHECK-NEXT:    fmov x8, d0
+; CHECK-NEXT:    addp v1.16b, v1.16b, v1.16b
+; CHECK-NEXT:    cmp x8, #0
+; CHECK-NEXT:    cset w8, ne
+; CHECK-NEXT:    addp v0.16b, v1.16b, v1.16b
+; CHECK-NEXT:    mov w0, w8
+; CHECK-NEXT:    str h0, [x9]
+; CHECK-NEXT:    ret
+  %c = icmp slt <16 x i8> %x, zeroinitializer
+  %b = bitcast <16 x i1> %c to i16
+  store i16 %b, ptr %p
+  %r = icmp ne i16 %b, 0
+  %z = zext i1 %r to i32
+  ret i32 %z
+}
+
+; nnan turns olt into setlt, but -0.0 is not < 0, so this isn't a sign test.
+define i1 @any_olt_v4f32(<4 x float> %x) {
+; CHECK-LABEL: any_olt_v4f32:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    fcmlt v0.4s, v0.4s, #0.0
+; CHECK-NEXT:    addp d0, v0.2d
+; CHECK-NEXT:    fmov x8, d0
+; CHECK-NEXT:    cmp x8, #0
+; CHECK-NEXT:    cset w0, ne
+; CHECK-NEXT:    ret
+  %c = fcmp nnan olt <4 x float> %x, zeroinitializer
+  %b = bitcast <4 x i1> %c to i4
+  %r = icmp ne i4 %b, 0
+  ret i1 %r
+}
