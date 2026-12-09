@@ -651,6 +651,10 @@ Makes programs 10x faster by doing Special New Thing.
   memory-backed files rather than shm_open. This means subprocess mode now
   requires Linux 3.17 or newer.
 
+* `llvm-profgen` now supports ARM Instrumentation Trace Macrocell (ITM) data
+  trace decoding using the OpenCSD library. The minimum required OpenCSD version
+  has been updated from 1.5.4 to 1.8.4.
+
 ### Changes to LLDB
 
 * `platform.plugin.wasm.runtime-args` now precede the port argument on the Wasm
