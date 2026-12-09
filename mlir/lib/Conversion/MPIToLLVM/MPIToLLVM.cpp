@@ -461,7 +461,7 @@ struct InitOpLowering : public ConvertOpToLLVMPattern<mpi::InitOp> {
         getOrDefineFunction(moduleOp, loc, rewriter, "MPI_Init", initFuncType);
 
     auto call = LLVM::CallOp::create(rewriter, loc, initDecl,
-                                    ValueRange{llvmnull, llvmnull});
+                                     ValueRange{llvmnull, llvmnull});
     if (op.getRetval())
       rewriter.replaceOp(op, call.getResult());
     else
