@@ -39,6 +39,11 @@ public:
   lldb::addr_space_t GetAddressSpace() const { return m_addr_space; }
 
   std::optional<lldb::tid_t> GetThreadID() const { return m_tid; }
+
+  /// The address \a offset bytes further into the same address space.
+  ProcessAddress operator+(lldb::addr_t offset) const {
+    return ProcessAddress(m_value + offset, m_addr_space, m_tid);
+  }
 };
 
 } // namespace lldb_private
