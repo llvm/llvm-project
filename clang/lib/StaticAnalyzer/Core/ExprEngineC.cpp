@@ -941,7 +941,7 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
   }
 
   case UO_Minus:
-  case UO_Not: {
+  case UO_Not:
     assert (!U->isGLValue());
     if (auto VNL = V.getAs<NonLoc>()) {
       V = (U->getOpcode() == UO_Minus) ? svalBuilder.evalMinus(*VNL)
@@ -952,7 +952,6 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
 
     Dst.insert(Engine.makeNodeWithBinding(Pred, U, V));
     break;
-  }
   }
 }
 
