@@ -11,9 +11,7 @@
 
 #include "DIERef.h"
 #include "lldb/Symbol/SymbolFile.h"
-#include "lldb/Target/PathMappingList.h"
 #include "lldb/Utility/RangeMap.h"
-#include "llvm/ADT/StringMap.h"
 #include "llvm/Support/Chrono.h"
 #include <bitset>
 #include <map>
@@ -189,9 +187,6 @@ protected:
     uint32_t last_symbol_id = UINT32_MAX;
     FileRangeMap file_range_map;
     bool file_range_map_valid = false;
-    /// The mappings of the compilation-prefix-map.json closest to the object
-    /// file, owned by m_compilation_prefix_maps. Loaded lazily.
-    const PathMappingList *compilation_prefix_map = nullptr;
 
     CompileUnitInfo() = default;
 
@@ -287,16 +282,6 @@ protected:
 
   CompileUnitInfo *GetCompileUnitInfo(SymbolFileDWARF *oso_dwarf);
 
-  /// Remap \a path from the debug info of an object file. The mappings of the
-  /// compilation-prefix-map.json closest to the object file take precedence,
-  /// so that each object file is remapped with the map of the build that
-  /// produced it, as dsymutil does when it links a dSYM. The module's source
-  /// mappings apply to the paths that map doesn't cover.
-  std::optional<std::string> RemapSourceFile(SymbolFileDWARF &oso_dwarf,
-                                             llvm::StringRef path);
-  std::optional<std::string> RemapSourceFile(CompileUnitInfo &comp_unit_info,
-                                             llvm::StringRef path);
-
   DWARFDIE FindDefinitionDIE(const DWARFDIE &die);
 
   lldb::TypeSP FindCompleteObjCDefinitionTypeForDIE(
@@ -348,9 +333,6 @@ protected:
   std::vector<uint32_t> m_func_indexes; // Sorted by address
   std::vector<uint32_t> m_glob_indexes;
   std::map<std::pair<ConstString, llvm::sys::TimePoint<>>, OSOInfoSP> m_oso_map;
-  /// The compilation-prefix-map.json mappings found for each object file
-  /// directory.
-  llvm::StringMap<std::unique_ptr<PathMappingList>> m_compilation_prefix_maps;
   bool m_reported_missing_osos = false;
   // A map from CompilerType to the struct/class/union/enum DIE (might be a
   // declaration or a definition) that is used to construct it.

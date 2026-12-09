@@ -1582,41 +1582,56 @@ void Module::AddPrefixMapSearchDir(FileSpec dir) {
   m_prefix_map_search_dirs.insert(dir.GetPath());
 }
 
-void Module::LoadCompilationPrefixMap(FileSpec dir, PathMappingList &mappings) {
-  Log *log = GetLog(LLDBLog::Object | LLDBLog::Modules);
-  llvm::vfs::FileSystem &vfs = *llvm::vfs::getRealFileSystem();
-  std::optional<std::string> map_path = llvm::vfs::findFileInParentDirectories(
-      vfs, dir.GetPath(), {"compilation-prefix-map.json"});
-  if (!map_path)
-    return;
-
-  LLDB_LOG(log, "found compilation-prefix-map.json at {0}", *map_path);
-  llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> buf =
-      vfs.getBufferForFile(*map_path);
-  if (!buf) {
-    LLDB_LOG(log, "failed to read {0}: {1}", *map_path,
-             buf.getError().message());
-    return;
-  }
-  llvm::Expected<llvm::json::Value> val =
-      llvm::json::parse((*buf)->getBuffer());
-  if (!val) {
-    LLDB_LOG_ERROR(log, val.takeError(), "failed to parse {1}: {0}", *map_path);
-    return;
-  }
-  if (llvm::json::Object *obj = val->getAsObject())
-    for (const llvm::json::Object::value_type &kv : *obj)
-      if (std::optional<llvm::StringRef> to = kv.second.getAsString()) {
-        LLDB_LOG(log, "applying prefix map from {0}: '{1}' -> '{2}'", *map_path,
-                 kv.first, *to);
-        mappings.AppendUnique(kv.first.str(), to->str(), /*notify=*/false);
-      }
-}
-
 void Module::LoadPrefixMapsIfNeeded() {
   // Must be called with m_mutex held.
-  for (const auto &dir : m_prefix_map_search_dirs)
-    LoadCompilationPrefixMap(FileSpec(dir.getKey()), m_source_mappings);
+  if (m_prefix_map_search_dirs.empty())
+    return;
+
+  Log *log = GetLog(LLDBLog::Object | LLDBLog::Modules);
+  llvm::vfs::FileSystem &vfs = *llvm::vfs::getRealFileSystem();
+  // Track visited directories so two starting paths that share ancestors
+  // don't redundantly walk the same directory.
+  llvm::StringSet<> searched;
+  for (const auto &start : m_prefix_map_search_dirs) {
+    for (FileSpec current(start.getKey());;) {
+      if (!searched.insert(current.GetPath()).second)
+        break;
+      FileSpec map_file(current);
+      map_file.AppendPathComponent("compilation-prefix-map.json");
+      llvm::ErrorOr<std::unique_ptr<llvm::vfs::File>> file =
+          vfs.openFileForRead(map_file.GetPath());
+      if (file && *file) {
+        LLDB_LOG(log, "found compilation-prefix-map.json at {0}",
+                 map_file.GetPath());
+        llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> buf =
+            (*file)->getBuffer(map_file.GetPath());
+        if (buf && *buf) {
+          llvm::Expected<llvm::json::Value> val =
+              llvm::json::parse((*buf)->getBuffer());
+          if (!val) {
+            LLDB_LOG_ERROR(log, val.takeError(), "failed to parse {1}: {0}",
+                           map_file.GetPath());
+            continue;
+          }
+          if (llvm::json::Object *obj = val->getAsObject()) {
+            for (const llvm::json::Object::value_type &kv : *obj)
+              if (std::optional<llvm::StringRef> to = kv.second.getAsString()) {
+                LLDB_LOG(log, "applying prefix map: '{0}' -> '{1}'", kv.first,
+                         *to);
+                m_source_mappings.AppendUnique(kv.first.str(), to->str(),
+                                               /*notify=*/false);
+              }
+          }
+        }
+        break;
+      }
+      FileSpec parent = current;
+      parent.RemoveLastPathComponent();
+      if (parent == current)
+        break;
+      current = parent;
+    }
+  }
   m_prefix_map_search_dirs.clear();
 }
 
