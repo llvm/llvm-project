@@ -176,3 +176,20 @@ define <vscale x 2 x double> @constrained_powi_dynamic(<vscale x 2 x double> %x,
   %result = call <vscale x 2 x double> @llvm.experimental.constrained.powi.nxv2f64.i32(<vscale x 2 x double> %x, i32 %n, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp
   ret <vscale x 2 x double> %result
 }
+
+define <vscale x 2 x double> @powi_constant_wide_optsize(<vscale x 2 x double> %x) optsize nounwind {
+; CHECK-LABEL: powi_constant_wide_optsize:
+; CHECK-COUNT-35: vfmul.vv
+; CHECK-NEXT:    ret
+  %result = call <vscale x 2 x double> @llvm.powi.nxv2f64.i64(<vscale x 2 x double> %x, i64 4294967396)
+  ret <vscale x 2 x double> %result
+}
+
+define <vscale x 2 x double> @powi_constant_int64min_optsize(<vscale x 2 x double> %x) optsize nounwind {
+; CHECK-LABEL: powi_constant_int64min_optsize:
+; CHECK-COUNT-63: vfmul.vv
+; CHECK:         vfrdiv.vf
+; CHECK-NEXT:    ret
+  %result = call <vscale x 2 x double> @llvm.powi.nxv2f64.i64(<vscale x 2 x double> %x, i64 -9223372036854775808)
+  ret <vscale x 2 x double> %result
+}
