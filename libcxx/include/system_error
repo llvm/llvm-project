@@ -94,7 +94,7 @@ public:
 
     // modifiers:
     void assign(int val, const error_category& cat) noexcept;
-    void assign(int val, const error_category&& cat) = delete;
+    void assign(int, const error_category&&) = delete;
     template <class ErrorConditionEnum>
         error_condition& operator=(ErrorConditionEnum e) noexcept;
     void clear() noexcept;

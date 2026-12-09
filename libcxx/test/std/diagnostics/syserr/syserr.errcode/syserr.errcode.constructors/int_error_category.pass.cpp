@@ -11,7 +11,7 @@
 // class error_code
 
 //   error_code(int val, const error_category& cat);
-//   error_condition(int val, const error_category&& cat) = delete;
+//   error_condition(int, const error_category&&) = delete;
 
 #include <system_error>
 #include <cassert>

@@ -11,7 +11,7 @@
 // class error_condition
 
 //   void assign(int val, const error_category& cat);
-//   void assign(int val, const error_category&& cat) = delete;
+//   void assign(int, const error_category&&) = delete;
 
 #include <system_error>
 #include <cassert>
@@ -19,8 +19,8 @@
 #include "../../syserr_helpers.h"
 #include "test_macros.h"
 
-static_assert(has_member_assign<std::error_condition, 50, const std::error_category&>::value, "");
-static_assert(has_member_assign<std::error_condition, 50, const custom_category&>::value, "");
+static_assert(has_member_assign<std::error_condition, const std::error_category&>::value, "");
+static_assert(has_member_assign<std::error_condition, const custom_category&>::value, "");
 LIBCPP_NON_FROZEN_STATIC_ASSERT(!has_member_assign<std::error_condition, 50, std::error_category>::value, "");
 LIBCPP_NON_FROZEN_STATIC_ASSERT(!has_member_assign<std::error_condition, 50, custom_category>::value, "");
 
