@@ -67,8 +67,7 @@ SBStopReturnValue::operator bool() const {
 SBValue SBStopReturnValue::GetValue() const {
   LLDB_INSTRUMENT_VA(this);
 
-  if (auto *returned =
-          std::get_if<ReturnedValue>(&m_opaque_up->m_return_value))
+  if (auto *returned = std::get_if<ReturnedValue>(&m_opaque_up->m_return_value))
     return SBValue(returned->valobj_sp);
   if (auto *thrown = std::get_if<ThrownError>(&m_opaque_up->m_return_value))
     return SBValue(thrown->valobj_sp);
