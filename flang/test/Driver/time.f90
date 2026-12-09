@@ -1,9 +1,3 @@
-! TODO: For some reason, on Windows, nothing is printed to stderr which causes
-! the checks to fail. It is not clear why this is, so disable this on Windows
-! until the root cause can be determined.
-!
-! UNSUPPORTED: system-windows
-
 ! The -time option prints timing information for the various subcommands in a
 ! format similar to that used by gfortran. When compiling and linking, this will
 ! include the time to call flang-${LLVM_VERSION_MAJOR} and the linker. Since the
@@ -16,6 +10,7 @@
 ! the test only had access to Linux on x86 which is why this is only enabled
 ! there. More platforms ought to be added if possible.
 
+! REQUIRES: x86-registered-target
 ! REQUIRES: x86_64-linux
 
 ! RUN: %flang --target=x86_64-linux -time -c -o /dev/null %s 2>&1 \
