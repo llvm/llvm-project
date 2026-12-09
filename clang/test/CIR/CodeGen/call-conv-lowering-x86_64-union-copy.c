@@ -166,11 +166,9 @@ union H vaH(int n, ...) {
 
 // CIR-LABEL: cir.func {{.*}} @vaH(%arg0: !s32i {llvm.noundef} loc({{[^)]+}}), ...) -> !u64i
 // CIR:   %[[RETVAL:.+]] = cir.alloca "" align(4) init return_slot : !cir.ptr<!rec_H>
-// CIR:   %[[TMP:.+]] = cir.alloca "vaarg.tmp" align(4) : !cir.ptr<!rec_H>
 // CIR:   %[[ADDR:.+]] = cir.ternary(
 // CIR:   %[[SRC:.+]] = cir.cast bitcast %[[ADDR]] : !cir.ptr<!u8i> -> !cir.ptr<!rec_H>
-// CIR:   cir.copy %[[SRC]] align(4) to %[[TMP]] align(4) : !cir.ptr<!rec_H>
-// CIR:   cir.copy %[[TMP]] align(4) to %[[RETVAL]] align(4) : !cir.ptr<!rec_H>
+// CIR:   cir.copy %[[SRC]] align(4) to %[[RETVAL]] align(4) : !cir.ptr<!rec_H>
 // CIR:   %[[VIEW:.+]] = cir.cast bitcast %[[RETVAL]] : !cir.ptr<!rec_H> -> !cir.ptr<!u64i>
 // CIR:   %[[RET:.+]] = cir.load align(4) %[[VIEW]] : !cir.ptr<!u64i>, !u64i
 // CIR:   cir.return %[[RET]] : !u64i
@@ -278,14 +276,12 @@ union U vaU(int n, ...) {
 
 // CIR-LABEL: cir.func {{.*}} @vaU(%arg0: !s32i {llvm.noundef} loc({{[^)]+}}), ...) -> !s128i
 // CIR:   %[[RETVAL:.+]] = cir.alloca "" align(16) init return_slot : !cir.ptr<!rec_U>
-// CIR:   %[[TMP:.+]] = cir.alloca "vaarg.tmp" align(16) : !cir.ptr<!rec_U>
 // CIR:   %[[REG:.+]] = cir.alloca "vaarg.reg" align(16) : !cir.ptr<!rec_U>
 // CIR:   %[[ADDR:.+]] = cir.ternary(
 // CIR:     %[[REGSLOT:.+]] = cir.cast bitcast %{{[^ ]+}} : !cir.ptr<!u8i> -> !cir.ptr<!rec_U>
 // CIR:     cir.copy %[[REGSLOT]] align(8) to %[[REG]] align(16) : !cir.ptr<!rec_U>
 // CIR:   %[[SRC:.+]] = cir.cast bitcast %[[ADDR]] : !cir.ptr<!u8i> -> !cir.ptr<!rec_U>
-// CIR:   cir.copy %[[SRC]] align(16) to %[[TMP]] align(16) : !cir.ptr<!rec_U>
-// CIR:   cir.copy %[[TMP]] align(16) to %[[RETVAL]] align(16) : !cir.ptr<!rec_U>
+// CIR:   cir.copy %[[SRC]] align(16) to %[[RETVAL]] align(16) : !cir.ptr<!rec_U>
 // CIR:   %[[VIEW:.+]] = cir.cast bitcast %[[RETVAL]] : !cir.ptr<!rec_U> -> !cir.ptr<!s128i>
 // CIR:   %[[RET:.+]] = cir.load align(16) %[[VIEW]] : !cir.ptr<!s128i>, !s128i
 // CIR:   cir.return %[[RET]] : !s128i
@@ -399,14 +395,12 @@ union U2 vaU2(int n, ...) {
 
 // CIR-LABEL: cir.func {{.*}} @vaU2(%arg0: !s32i {llvm.noundef} loc({{[^)]+}}), ...) -> !rec_anon_struct
 // CIR:   %[[RETVAL:.+]] = cir.alloca "" align(16) init return_slot : !cir.ptr<!rec_U2>
-// CIR:   %[[TMP:.+]] = cir.alloca "vaarg.tmp" align(16) : !cir.ptr<!rec_U2>
 // CIR:   %[[REG:.+]] = cir.alloca "vaarg.reg" align(16) : !cir.ptr<!rec_U2>
 // CIR:   %[[ADDR:.+]] = cir.ternary(
 // CIR:     %[[REGSLOT:.+]] = cir.cast bitcast %{{[^ ]+}} : !cir.ptr<!u8i> -> !cir.ptr<!rec_U2>
 // CIR:     cir.copy %[[REGSLOT]] align(8) to %[[REG]] align(16) : !cir.ptr<!rec_U2>
 // CIR:   %[[SRC:.+]] = cir.cast bitcast %[[ADDR]] : !cir.ptr<!u8i> -> !cir.ptr<!rec_U2>
-// CIR:   cir.copy %[[SRC]] align(16) to %[[TMP]] align(16) : !cir.ptr<!rec_U2>
-// CIR:   cir.copy %[[TMP]] align(16) to %[[RETVAL]] align(16) : !cir.ptr<!rec_U2>
+// CIR:   cir.copy %[[SRC]] align(16) to %[[RETVAL]] align(16) : !cir.ptr<!rec_U2>
 // CIR:   %[[VIEW:.+]] = cir.cast bitcast %[[RETVAL]] : !cir.ptr<!rec_U2> -> !cir.ptr<!rec_anon_struct>
 // CIR:   %[[RET:.+]] = cir.load align(16) %[[VIEW]] : !cir.ptr<!rec_anon_struct>, !rec_anon_struct
 // CIR:   cir.return %[[RET]] : !rec_anon_struct
@@ -570,12 +564,10 @@ union M vaM(int n, ...) {
 }
 
 // CIR-LABEL: cir.func {{.*}} @vaM(%arg0: !cir.ptr<!rec_M> {llvm.align = 16 : i64, llvm.dead_on_unwind, llvm.noalias, llvm.sret = !rec_M, llvm.writable} loc({{[^)]+}}), %arg1: !s32i {llvm.noundef} loc({{[^)]+}}), ...)
-// CIR:   %[[TMP:.+]] = cir.alloca "vaarg.tmp" align(16) : !cir.ptr<!rec_M>
 // CIR-NOT: gp_offset
 // CIR:   %[[ALIGNED:.+]] = cir.ptr_mask %{{.+}}, %{{.+}} : (!cir.ptr<!u8i>, !s64i) -> !cir.ptr<!u8i>
 // CIR:   %[[SRC:.+]] = cir.cast bitcast %[[ALIGNED]] : !cir.ptr<!u8i> -> !cir.ptr<!rec_M>
-// CIR:   cir.copy %[[SRC]] align(16) to %[[TMP]] align(16) : !cir.ptr<!rec_M>
-// CIR:   cir.copy %[[TMP]] align(16) to %arg0 align(16) : !cir.ptr<!rec_M>
+// CIR:   cir.copy %[[SRC]] align(16) to %arg0 align(16) : !cir.ptr<!rec_M>
 
 // LLVM-LABEL: define dso_local void @vaM(ptr dead_on_unwind noalias writable sret(%union.M) align 16 %{{[^,)]+}}, i32 noundef %{{[^,)]+}}, ...)
 // LLVM-NOT: icmp

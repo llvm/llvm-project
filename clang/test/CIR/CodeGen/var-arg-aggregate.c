@@ -1,8 +1,8 @@
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -Wno-unused-value -fclangir -emit-cir %s -o %t.cir
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -Wno-unused-value -Wno-varargs -fclangir -emit-cir %s -o %t.cir
 // RUN: FileCheck --input-file=%t.cir %s -check-prefix=CIR
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -Wno-unused-value -fclangir -emit-llvm %s -o %t-cir.ll
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -Wno-unused-value -Wno-varargs -fclangir -emit-llvm %s -o %t-cir.ll
 // RUN: FileCheck --input-file=%t-cir.ll %s --check-prefixes=LLVM,LLVMCIR
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -Wno-unused-value -emit-llvm %s -o %t.ll
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -Wno-unused-value -Wno-varargs -emit-llvm %s -o %t.ll
 // RUN: FileCheck --input-file=%t.ll %s --check-prefixes=LLVM,OGCG
 
 struct Bar {
@@ -65,7 +65,6 @@ struct Big varargs_aggregate_memory(int count, ...) {
 // CIR:   %[[COERCE:.+]] = cir.alloca "coerce" {{.*}} : !cir.ptr<!rec_anon_struct{{[0-9]*}}>
 // CIR:   %[[RET_ADDR:.+]] = cir.alloca "" {{.*}} init return_slot : !cir.ptr<!rec_Bar>
 // CIR:   %[[VAAREA:.+]] = cir.alloca "args" {{.*}} : !cir.ptr<!cir.array<!rec___va_list_tag x 1>>
-// CIR:   %[[TMP_ADDR:.+]] = cir.alloca "vaarg.tmp" {{.*}} : !cir.ptr<!rec_Bar>
 // CIR:   %[[VA_PTR0:.+]] = cir.cast array_to_ptrdecay %[[VAAREA]] : !cir.ptr<!cir.array<!rec___va_list_tag x 1>> -> !cir.ptr<!rec___va_list_tag>
 // CIR:   cir.va_start %[[VA_PTR0]] : !cir.ptr<!rec___va_list_tag>
 // CIR:   %[[VA_PTR1:.+]] = cir.cast array_to_ptrdecay %[[VAAREA]] : !cir.ptr<!cir.array<!rec___va_list_tag x 1>> -> !cir.ptr<!rec___va_list_tag>
@@ -111,8 +110,7 @@ struct Big varargs_aggregate_memory(int count, ...) {
 // CIR:     cir.yield %[[OVERFLOW_B]] : !cir.ptr<!u8i>
 // CIR:   }) : (!cir.bool) -> !cir.ptr<!u8i>
 // CIR:   %[[VA_ARG_B:.+]] = cir.cast bitcast %[[VA_ARG]] : !cir.ptr<!u8i> -> !cir.ptr<!rec_Bar>
-// CIR:   cir.copy %[[VA_ARG_B]] align(4) to %[[TMP_ADDR]] align(4) : !cir.ptr<!rec_Bar>
-// CIR:   cir.copy %[[TMP_ADDR]] align(4) to %[[RET_ADDR]] align(4) : !cir.ptr<!rec_Bar>
+// CIR:   cir.copy %[[VA_ARG_B]] align(4) to %[[RET_ADDR]] align(4) : !cir.ptr<!rec_Bar>
 // CIR:   %[[VA_PTR2:.+]] = cir.cast array_to_ptrdecay %[[VAAREA]] : !cir.ptr<!cir.array<!rec___va_list_tag x 1>> -> !cir.ptr<!rec___va_list_tag>
 // CIR:   cir.va_end %[[VA_PTR2]] : !cir.ptr<!rec___va_list_tag>
 // CIR:   %[[SLOT:.+]] = cir.cast bitcast %[[COERCE]] : !cir.ptr<!rec_anon_struct{{[0-9]*}}> -> !cir.ptr<!rec_Bar>
@@ -227,9 +225,8 @@ struct Big varargs_aggregate_memory(int count, ...) {
 // LLVM:   br label %[[END_BB]]
 // LLVM: [[END_BB]]:
 // LLVMCIR: %[[ADDR:.+]] = phi ptr [ %[[OVERFLOW]], %[[MEM_BB]] ], [ %[[REG_TMP]], %[[REG_BB]] ]
-// LLVMCIR: call void @llvm.memcpy.p0.p0.i64(ptr align 4 %{{.+}}, ptr align 4 %[[ADDR]], i64 12, i1 false)
 // OGCG:   %[[ADDR:.+]] = phi ptr [ %{{.*}}, %[[REG_BB]] ], [ %{{.*}}, %[[MEM_BB]] ]
-// LLVM:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[RETVAL_ADDR:.+]], ptr align 4 %{{[^,]+}}, i64 12, i1 false)
+// LLVM:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[RETVAL_ADDR:.+]], ptr align 4 %[[ADDR]], i64 12, i1 false)
 // LLVM:   call void @llvm.va_end.p0(ptr %{{.+}})
 // LLVM-NEXT:   call void @llvm.memcpy.p0.p0.i64(ptr align 8 %[[COERCE:.+]], ptr align 4 %[[RETVAL_ADDR]], i64 12, i1 false)
 // LLVM-NEXT:   %[[RES:.+]] = load { <2 x float>, i32 }, ptr %[[COERCE]], align 8
@@ -522,3 +519,64 @@ long varargs_packed_overaligned(int count, ...) {
 // LLVM:     %[[UNALIGNED:.+]] = getelementptr inbounds i8, ptr %{{.+}}, i{{32|64}} 31
 // LLVM:     %[[ALIGNED:.+]] = call ptr @llvm.ptrmask.p0.i64(ptr %[[UNALIGNED]], i64 -32)
 // LLVM:     call void @llvm.memcpy.p0.p0.i64(ptr align 32 %{{.+}}, ptr align 32 %[[ALIGNED]], i64 32, i1 false)
+
+// Member access wraps VAArgExpr in MaterializeTemporaryExpr, exercising
+// direct-to-slot emission.
+long varargs_aggregate_lvalue(int count, ...) {
+  __builtin_va_list args;
+  __builtin_va_start(args, count);
+  long res = __builtin_va_arg(args, struct LongPair).a;
+  __builtin_va_end(args);
+  return res;
+}
+
+// CIR-LABEL: cir.func {{.*}} @varargs_aggregate_lvalue(
+// CIR:         %[[REF_TMP:.+]] = cir.alloca "ref.tmp0" align(8) : !cir.ptr<!rec_LongPair>
+// CIR:         cir.copy %{{.+}} align(8) to %[[REF_TMP]] align(8) : !cir.ptr<!rec_LongPair>
+// CIR:         %[[MEM:.+]] = cir.get_member %[[REF_TMP]][0] {name = "a"} : !cir.ptr<!rec_LongPair> -> !cir.ptr<!s64i>
+// CIR:         %{{.+}} = cir.load align(8) %[[MEM]] : !cir.ptr<!s64i>, !s64i
+
+// LLVM-LABEL: define dso_local i64 @varargs_aggregate_lvalue(i32 noundef %{{.*}}, ...)
+// LLVM:         %[[REF_TMP:.+]] = alloca %struct.LongPair
+// LLVM:         call void @llvm.memcpy.p0.p0.i64(ptr align 8 %[[REF_TMP]], ptr align 8 %{{.+}}, i64 16, i1 false)
+// LLVM:         %[[MEM:.+]] = getelementptr inbounds nuw %struct.LongPair, ptr %[[REF_TMP]], i32 0, i32 0
+// LLVM:         %{{.+}} = load i64, ptr %[[MEM]], align 8
+
+typedef int IntArr[4];
+
+// Array-typed va_arg (with -Wno-varargs) is the only C/C++ input that reaches
+// emitLValue on a bare VAArgExpr without MaterializeTemporaryExpr.
+int varargs_array_lvalue(int count, ...) {
+  __builtin_va_list args;
+  __builtin_va_start(args, count);
+  int res = __builtin_va_arg(args, IntArr)[0];
+  __builtin_va_end(args);
+  return res;
+}
+
+// CIR-LABEL: cir.func {{.*}} @varargs_array_lvalue(
+// CIR:         %[[AGG_TMP:.+]] = cir.alloca "tmp" align(4) : !cir.ptr<!cir.array<!s32i x 4>>
+// CIR:         cir.copy %{{.+}} align(4) to %[[AGG_TMP]] align(4) : !cir.ptr<!cir.array<!s32i x 4>>
+// CIR:         %[[ELEM:.+]] = cir.get_element inbounds %[[AGG_TMP]][%{{.+}} : !s64i] : !cir.ptr<!cir.array<!s32i x 4>> -> !cir.ptr<!s32i>
+// CIR:         %{{.+}} = cir.load align(4) %[[ELEM]] : !cir.ptr<!s32i>, !s32i
+
+// LLVM-LABEL: define dso_local i32 @varargs_array_lvalue(i32 noundef %{{.*}}, ...)
+// LLVM:         %[[AGG_TMP:.+]] = alloca [4 x i32], align 4
+// LLVM:         call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[AGG_TMP]], ptr align 4 %{{.+}}, i64 16, i1 false)
+// LLVM:         %[[ELEM:.+]] = getelementptr inbounds [4 x i32], ptr %[[AGG_TMP]], i64 0, i64 0
+// LLVM:         %{{.+}} = load i32, ptr %[[ELEM]], align 4
+
+void varargs_aggregate_ignored(int count, ...) {
+  __builtin_va_list args;
+  __builtin_va_start(args, count);
+  (void)__builtin_va_arg(args, struct LongPair);
+  __builtin_va_end(args);
+}
+
+// CIR-LABEL: cir.func {{.*}} @varargs_aggregate_ignored(
+// CIR-NOT:     cir.copy
+// CIR:         cir.va_end
+
+// LLVM-LABEL: define dso_local void @varargs_aggregate_ignored(i32 noundef %{{.*}}, ...)
+// LLVM-NOT:     memcpy
+// LLVM:         call void @llvm.va_end.p0(
