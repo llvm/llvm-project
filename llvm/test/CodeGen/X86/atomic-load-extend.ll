@@ -40,15 +40,13 @@ define i32 @zext_i16_i32(ptr %p) {
 define i32 @sext_i8_i32(ptr %p) {
 ; X64-LABEL: sext_i8_i32:
 ; X64:       # %bb.0:
-; X64-NEXT:    movzbl (%rdi), %eax
-; X64-NEXT:    movsbl %al, %eax
+; X64-NEXT:    movsbl (%rdi), %eax
 ; X64-NEXT:    retq
 ;
 ; X86-LABEL: sext_i8_i32:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    movzbl (%eax), %eax
-; X86-NEXT:    movsbl %al, %eax
+; X86-NEXT:    movsbl (%eax), %eax
 ; X86-NEXT:    retl
   %v = load atomic i8, ptr %p monotonic, align 1
   %e = sext i8 %v to i32
@@ -58,15 +56,13 @@ define i32 @sext_i8_i32(ptr %p) {
 define i32 @sext_i16_i32(ptr %p) {
 ; X64-LABEL: sext_i16_i32:
 ; X64:       # %bb.0:
-; X64-NEXT:    movzwl (%rdi), %eax
-; X64-NEXT:    cwtl
+; X64-NEXT:    movswl (%rdi), %eax
 ; X64-NEXT:    retq
 ;
 ; X86-LABEL: sext_i16_i32:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    movzwl (%eax), %eax
-; X86-NEXT:    cwtl
+; X86-NEXT:    movswl (%eax), %eax
 ; X86-NEXT:    retl
   %v = load atomic i16, ptr %p monotonic, align 2
   %e = sext i16 %v to i32
@@ -127,15 +123,13 @@ define i64 @zext_i32_i64(ptr %p) {
 define i64 @sext_i8_i64(ptr %p) {
 ; X64-LABEL: sext_i8_i64:
 ; X64:       # %bb.0:
-; X64-NEXT:    movzbl (%rdi), %eax
-; X64-NEXT:    movsbq %al, %rax
+; X64-NEXT:    movsbq (%rdi), %rax
 ; X64-NEXT:    retq
 ;
 ; X86-LABEL: sext_i8_i64:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    movzbl (%eax), %eax
-; X86-NEXT:    movsbl %al, %eax
+; X86-NEXT:    movsbl (%eax), %eax
 ; X86-NEXT:    movl %eax, %edx
 ; X86-NEXT:    sarl $31, %edx
 ; X86-NEXT:    retl
@@ -147,15 +141,13 @@ define i64 @sext_i8_i64(ptr %p) {
 define i64 @sext_i16_i64(ptr %p) {
 ; X64-LABEL: sext_i16_i64:
 ; X64:       # %bb.0:
-; X64-NEXT:    movzwl (%rdi), %eax
-; X64-NEXT:    movswq %ax, %rax
+; X64-NEXT:    movswq (%rdi), %rax
 ; X64-NEXT:    retq
 ;
 ; X86-LABEL: sext_i16_i64:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    movzwl (%eax), %eax
-; X86-NEXT:    cwtl
+; X86-NEXT:    movswl (%eax), %eax
 ; X86-NEXT:    movl %eax, %edx
 ; X86-NEXT:    sarl $31, %edx
 ; X86-NEXT:    retl
@@ -167,8 +159,7 @@ define i64 @sext_i16_i64(ptr %p) {
 define i64 @sext_i32_i64(ptr %p) {
 ; X64-LABEL: sext_i32_i64:
 ; X64:       # %bb.0:
-; X64-NEXT:    movl (%rdi), %eax
-; X64-NEXT:    cltq
+; X64-NEXT:    movslq (%rdi), %rax
 ; X64-NEXT:    retq
 ;
 ; X86-LABEL: sext_i32_i64:
@@ -205,15 +196,13 @@ define i32 @zext_i8_i32_acquire(ptr %p) {
 define i32 @zext_i8_i32_acquire_optsize(ptr %p) optsize {
 ; X64-LABEL: zext_i8_i32_acquire_optsize:
 ; X64:       # %bb.0:
-; X64-NEXT:    movb (%rdi), %al
-; X64-NEXT:    movzbl %al, %eax
+; X64-NEXT:    movzbl (%rdi), %eax
 ; X64-NEXT:    retq
 ;
 ; X86-LABEL: zext_i8_i32_acquire_optsize:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    movb (%eax), %al
-; X86-NEXT:    movzbl %al, %eax
+; X86-NEXT:    movzbl (%eax), %eax
 ; X86-NEXT:    retl
   %v = load atomic i8, ptr %p acquire, align 1
   %e = zext i8 %v to i32
@@ -223,15 +212,13 @@ define i32 @zext_i8_i32_acquire_optsize(ptr %p) optsize {
 define i64 @zext_i8_i64_seq_cst_optsize(ptr %p) optsize {
 ; X64-LABEL: zext_i8_i64_seq_cst_optsize:
 ; X64:       # %bb.0:
-; X64-NEXT:    movb (%rdi), %al
-; X64-NEXT:    movzbl %al, %eax
+; X64-NEXT:    movzbl (%rdi), %eax
 ; X64-NEXT:    retq
 ;
 ; X86-LABEL: zext_i8_i64_seq_cst_optsize:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    movb (%eax), %al
-; X86-NEXT:    movzbl %al, %eax
+; X86-NEXT:    movzbl (%eax), %eax
 ; X86-NEXT:    xorl %edx, %edx
 ; X86-NEXT:    retl
   %v = load atomic i8, ptr %p seq_cst, align 1
@@ -261,8 +248,7 @@ define i32 @sext_i8_i32_unordered(ptr %p) {
 define i32 @sext_i8_i32_unordered_multiuse(ptr %p, ptr %q) {
 ; X64-LABEL: sext_i8_i32_unordered_multiuse:
 ; X64:       # %bb.0:
-; X64-NEXT:    movzbl (%rdi), %eax
-; X64-NEXT:    movsbl %al, %eax
+; X64-NEXT:    movsbl (%rdi), %eax
 ; X64-NEXT:    movb %al, (%rsi)
 ; X64-NEXT:    retq
 ;
@@ -270,9 +256,8 @@ define i32 @sext_i8_i32_unordered_multiuse(ptr %p, ptr %q) {
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    movzbl (%eax), %edx
-; X86-NEXT:    movsbl %dl, %eax
-; X86-NEXT:    movb %dl, (%ecx)
+; X86-NEXT:    movsbl (%eax), %eax
+; X86-NEXT:    movb %al, (%ecx)
 ; X86-NEXT:    retl
   %v = load atomic i8, ptr %p unordered, align 1
   %e = sext i8 %v to i32
