@@ -190,7 +190,7 @@ protected:
   static const bool is_specialized = true;
 
   static const bool is_signed   = type(-1) < type(0);
-  static const int digits       = static_cast<int>(sizeof(type) * __CHAR_BIT__ - is_signed);
+  static const int digits       = type(1) != 1 ? 0 : type(2) != 2 ? 1 : __builtin_elementwise_popcount(type(-1)) - is_signed;
   static const int digits10     = digits * 3 / 10;
   static const int max_digits10 = 0;
   static const type __min       = __libcpp_compute_min<type, digits, is_signed>::value;

@@ -144,23 +144,25 @@ using extended_unsigned_integer_types = type_list<
 #endif
     >;
 
-using bit_precise_unsigned_integer_types =
-    type_list< unsigned _BitInt(1),
-               unsigned _BitInt(2),
-               unsigned _BitInt(4),
-               unsigned _BitInt(8),
-               unsigned _BitInt(16),
-               unsigned _BitInt(32),
-               unsigned _BitInt(64)
+using bit_precise_unsigned_integer_types = type_list<
+#if TEST_HAS_BITINT
+    unsigned _BitInt(1),
+    unsigned _BitInt(2),
+    unsigned _BitInt(4),
+    unsigned _BitInt(8),
+    unsigned _BitInt(16),
+    unsigned _BitInt(32),
+    unsigned _BitInt(64)
 #  if __BITINT_MAXWIDTH__ >= 128
-                   ,
-               unsigned _BitInt(128)
+        ,
+    unsigned _BitInt(128)
 #  endif
 #  if __BITINT_MAXWIDTH__ >= 256
-                   ,
-               unsigned _BitInt(256)
+        ,
+    unsigned _BitInt(256)
 #  endif
-               >;
+#endif
+    >;
 
 using unsigned_integer_types =
     concatenate_t<standard_unsigned_integer_types, extended_unsigned_integer_types, bit_precise_unsigned_integer_types>;

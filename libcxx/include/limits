@@ -189,7 +189,7 @@ protected:
   // _BitInt(N), whose sizeof(type) * CHAR_BIT may include padding, except for
   // _BitInt(2) and _BitInt(1), which need special-casing.
   static _LIBCPP_CONSTEXPR const int digits =
-      type(2) != 2 ? 1 : __builtin_elementwise_popcount(type(-1)) - is_signed;
+      type(1) != 1 ? 0 : type(2) != 2 ? 1 : __builtin_elementwise_popcount(type(-1)) - is_signed;
   // digits10 = floor(digits * log10(2)). 1936274/6432163 is a continued-fraction
   // convergent of log10(2) and matches floor(digits * log10(2)) exactly for every
   // digits in [1, 8388608], i.e. up to __BITINT_MAXWIDTH__ on x86.
