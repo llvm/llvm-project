@@ -157,8 +157,8 @@ define i64 @i64_nopoison(i64 %x) nounwind {
 ; SPARC:       ! %bb.0:
 ; SPARC-NEXT:    save %sp, -96, %sp
 ; SPARC-NEXT:    orcc %i1, %i0, %g0
-; SPARC-NEXT:    be .LBB2_4
-; SPARC-NEXT:    nop
+; SPARC-NEXT:    be,a .LBB2_4
+; SPARC-NEXT:    mov %g0, %i0
 ; SPARC-NEXT:  ! %bb.1: ! %cond.false
 ; SPARC-NEXT:    call __clzsi2
 ; SPARC-NEXT:    mov %i1, %o0
@@ -174,7 +174,6 @@ define i64 @i64_nopoison(i64 %x) nounwind {
 ; SPARC-NEXT:    ret
 ; SPARC-NEXT:    restore %g0, %g0, %o0
 ; SPARC-NEXT:  .LBB2_4:
-; SPARC-NEXT:    mov %g0, %i0
 ; SPARC-NEXT:    ret
 ; SPARC-NEXT:    restore %g0, 64, %o1
 ;
@@ -182,8 +181,8 @@ define i64 @i64_nopoison(i64 %x) nounwind {
 ; SPARC-POPC:       ! %bb.0:
 ; SPARC-POPC-NEXT:    save %sp, -96, %sp
 ; SPARC-POPC-NEXT:    orcc %i1, %i0, %g0
-; SPARC-POPC-NEXT:    be .LBB2_4
-; SPARC-POPC-NEXT:    nop
+; SPARC-POPC-NEXT:    be,a .LBB2_4
+; SPARC-POPC-NEXT:    mov %g0, %i0
 ; SPARC-POPC-NEXT:  ! %bb.1: ! %cond.false
 ; SPARC-POPC-NEXT:    call __clzsi2
 ; SPARC-POPC-NEXT:    mov %i1, %o0
@@ -199,7 +198,6 @@ define i64 @i64_nopoison(i64 %x) nounwind {
 ; SPARC-POPC-NEXT:    ret
 ; SPARC-POPC-NEXT:    restore %g0, %g0, %o0
 ; SPARC-POPC-NEXT:  .LBB2_4:
-; SPARC-POPC-NEXT:    mov %g0, %i0
 ; SPARC-POPC-NEXT:    ret
 ; SPARC-POPC-NEXT:    restore %g0, 64, %o1
 ;
@@ -274,12 +272,13 @@ define i64 @i64_poison(i64 %x) nounwind {
 ; SPARC-NEXT:    call __clzsi2
 ; SPARC-NEXT:    mov %i1, %o0
 ; SPARC-NEXT:    cmp %i1, 0
-; SPARC-NEXT:    bne .LBB3_2
-; SPARC-NEXT:    nop
+; SPARC-NEXT:    bne,a .LBB3_3
+; SPARC-NEXT:    mov %g0, %i0
 ; SPARC-NEXT:  ! %bb.1:
 ; SPARC-NEXT:    add %i0, 32, %o0
-; SPARC-NEXT:  .LBB3_2:
+; SPARC-NEXT:  ! %bb.2:
 ; SPARC-NEXT:    mov %g0, %i0
+; SPARC-NEXT:  .LBB3_3:
 ; SPARC-NEXT:    ret
 ; SPARC-NEXT:    restore %g0, %o0, %o1
 ;
@@ -293,12 +292,13 @@ define i64 @i64_poison(i64 %x) nounwind {
 ; SPARC-POPC-NEXT:    call __clzsi2
 ; SPARC-POPC-NEXT:    mov %i1, %o0
 ; SPARC-POPC-NEXT:    cmp %i1, 0
-; SPARC-POPC-NEXT:    bne .LBB3_2
-; SPARC-POPC-NEXT:    nop
+; SPARC-POPC-NEXT:    bne,a .LBB3_3
+; SPARC-POPC-NEXT:    mov %g0, %i0
 ; SPARC-POPC-NEXT:  ! %bb.1:
 ; SPARC-POPC-NEXT:    add %i0, 32, %o0
-; SPARC-POPC-NEXT:  .LBB3_2:
+; SPARC-POPC-NEXT:  ! %bb.2:
 ; SPARC-POPC-NEXT:    mov %g0, %i0
+; SPARC-POPC-NEXT:  .LBB3_3:
 ; SPARC-POPC-NEXT:    ret
 ; SPARC-POPC-NEXT:    restore %g0, %o0, %o1
 ;

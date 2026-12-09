@@ -78,7 +78,7 @@ B:
 // LLVM: define dso_local void @c(i32 noundef %{{.*}})
 // LLVM:   br label %[[C_A]]
 // LLVM: [[C_A]]:
-// LLVM:   %[[TARGET:.*]] = getelementptr inbounds [3 x ptr], ptr @c.tbl,
+// LLVM:   %[[TARGET:.*]] = getelementptr inbounds [8 x i8], ptr @c.tbl,
 // LLVM:   %[[P:.*]] = load ptr, ptr %[[TARGET]], align 8
 // LLVM:   br label %[[C_B]]
 // LLVM: [[C_B]]:

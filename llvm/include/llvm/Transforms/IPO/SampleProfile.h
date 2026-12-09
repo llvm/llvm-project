@@ -39,6 +39,9 @@ struct SampleProfileInlineOptions {
   unsigned LimitMin = 100;
   unsigned LimitMax = 10000;
   bool SortProfiledSCC = true;
+  unsigned ICPRelativeHotness = 25;
+  unsigned ICPRelativeHotnessSkip = 1;
+  unsigned ICPMaxProm = 3;
 };
 
 /// The sample profiler data loader pass.

@@ -170,6 +170,10 @@ struct SCEVUseT : private PointerIntPair<SCEVPtrT, 2> {
   /// Returns a pair of expression and use-specific flags respectively.
   SCEVFlagsPair getNoWrapFlagsPair() const;
 
+  /// Returns the flags safe to propagate in folds established based on the
+  /// flags in \p CheckedFlags.
+  SCEVFlagsPair getFlagsToPropagate(SCEVFlags CheckedFlags) const;
+
   bool operator==(const SCEVUseT &RHS) const {
     return getOpaqueValue() == RHS.getOpaqueValue();
   }
@@ -225,27 +229,6 @@ struct SCEVFlagsPair {
 
   /// Returns the combination of the expression and use-specific flags.
   SCEVFlags getCombinedFlags() const { return ExprFlags | UseFlags; }
-
-  /// Returns true if the expression or use-specific flags contain nuw.
-  bool hasNoUnsignedWrap() const {
-    return (getCombinedFlags() & SCEVFlags::FlagNUW) != SCEVFlags::FlagNone;
-  }
-
-  /// Returns true if the expression or use-specific flags contain nsw.
-  bool hasNoSignedWrap() const {
-    return (getCombinedFlags() & SCEVFlags::FlagNSW) != SCEVFlags::FlagNone;
-  }
-
-  /// Returns the flags safe to propagate in folds established based on the
-  /// flags in \p CheckedFlags.
-  SCEVFlagsPair getFlagsToPropagate(SCEVFlags CheckedFlags) const {
-    assert((getCombinedFlags() & CheckedFlags) == CheckedFlags &&
-           "Expected flag pair to contain CheckedFlags");
-    // Drop global flags if only the use-specific flags contain CheckedFlags.
-    if ((ExprFlags & CheckedFlags) != CheckedFlags)
-      return {SCEVFlags::FlagNone, UseFlags};
-    return {ExprFlags, UseFlags};
-  }
 };
 
 /// Provide PointerLikeTypeTraits for SCEVUse, so it can be used with
@@ -2292,8 +2275,9 @@ private:
   ///
   /// If \p AllowPredicates is set, this call will try to use a minimal set of
   /// SCEV predicates in order to return an exact answer.
-  ExitLimit howManyLessThans(const SCEV *LHS, const SCEV *RHS, const Loop *L,
-                             bool IsSigned, bool Invert, bool ControlsOnlyExit,
+  ExitLimit howManyLessThans(const SCEV *LHS, SCEVUse RHS, const Loop *L,
+                             LoopGuards &Guards, bool IsSigned, bool Invert,
+                             bool ControlsOnlyExit,
                              bool AllowPredicates = false);
 
   /// Return a predecessor of BB (which may not be an immediate predecessor)
@@ -2638,9 +2622,10 @@ private:
   void getReachableBlocks(SmallPtrSetImpl<BasicBlock *> &Reachable,
                           Function &F);
 
-  /// Return the given SCEV expression with a new set of operands.
-  /// This preserves the origial nowrap flags.
-  const SCEV *getWithOperands(const SCEV *S, SmallVectorImpl<SCEVUse> &NewOps);
+  /// Return \p S rebuilt with \p NewOps. If \p KeepFlagsAsUseFlags, the flags
+  /// of \p S are set as use-flags instead of adding them to \p S directly.
+  SCEVUse getWithOperands(const SCEV *S, SmallVectorImpl<SCEVUse> &NewOps,
+                          bool KeepFlagsAsUseFlags);
 
   FoldingSet<SCEV> UniqueSCEVs;
   FoldingSet<SCEVPredicate> UniquePreds;
