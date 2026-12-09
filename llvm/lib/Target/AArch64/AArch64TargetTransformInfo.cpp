@@ -4062,11 +4062,6 @@ bool AArch64TTIImpl::isExtPartOfAvgExpr(const Instruction *ExtUser, Type *Dst,
 }
 
 static InstructionCost getPackUnpackCost(EVT DstVT, EVT SrcVT) {
-  // The cost of unpacking twice is artificially increased for now in order
-  // to avoid regressions against NEON, which will use tbl instructions directly
-  // instead of multiple layers of [s|u]unpk[lo|hi].
-  // We use the unpacks in cases where the destination type is illegal and
-  // requires splitting of the input, even if the input type itself is legal.
   bool IsSrcUnpacked = isUnpackedVectorVT(SrcVT);
   bool IsDstUnpacked = isUnpackedVectorVT(DstVT);
 

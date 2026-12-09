@@ -42,7 +42,8 @@ class Value;
 class VectorType;
 
 namespace AArch64CostConsts {
-// Symbolic constants for the SVE sitofp/uitofp entries in the table below
+// Symbolic constants for the SVE sitofp/uitofp operations used when unpacking
+// SVE types.
 // The cost of unpacking twice is artificially increased for now in order
 // to avoid regressions against NEON, which will use tbl instructions directly
 // instead of multiple layers of [s|u]unpk[lo|hi].
