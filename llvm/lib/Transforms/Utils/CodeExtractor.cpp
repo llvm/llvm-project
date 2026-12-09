@@ -559,6 +559,11 @@ void CodeExtractor::findAllocas(const CodeExtractorAnalysisCache &CEAC,
     if (AIFunc != Func)
       continue;
 
+    // The size of a variable-sized alloca does not become an input, so the
+    // alloca cannot move into the extracted function.
+    if (!isa<Constant>(AI->getArraySize()))
+      continue;
+
     LifetimeMarkerInfo MarkerInfo = getLifetimeMarkers(CEAC, AI, ExitBlock);
     bool Moved = moveOrIgnoreLifetimeMarkers(MarkerInfo);
     if (Moved) {
