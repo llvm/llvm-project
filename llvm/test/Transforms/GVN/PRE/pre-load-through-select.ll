@@ -1225,8 +1225,8 @@ exit:
 ; thus the two failures compare equal (both addresses unknown). If the translation
 ; failed because the address depends on a select, the entry for pred is still
 ; recorded as a select of its two arm addresses. However, the select recorded
-; for pred through bb.1 (%sel.1) cannot be reused through bb.2 too (the latter
-; would expect %sel.2 in this case).
+; for pred through one path cannot be reused through the other too (bb.1 would
+; expect %sel.1, whereas bb.2 would expect %sel.2).
 define i32 @test_failed_phi_translation_same_pred_different_selects(ptr %p, i1 %c, i1 %c.entry, i1 %c.succ) {
 ; MDEP-LABEL: @test_failed_phi_translation_same_pred_different_selects(
 ; MDEP-NEXT:  entry:
