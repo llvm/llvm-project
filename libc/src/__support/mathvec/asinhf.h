@@ -15,6 +15,7 @@
 #define LLVM_LIBC_SRC___SUPPORT_MATHVEC_ASINHF_H
 
 #include "src/__support/CPP/simd.h"
+#include "src/__support/FPUtil/sqrt.h"
 #define LIBC_MATH_HAS_NO_ERRNO
 #define LIBC_MATH_HAS_NO_EXCEPT
 #define LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
@@ -22,7 +23,7 @@
 
 namespace LIBC_NAMESPACE_DECL {
 
-#if defined(LIBC_TARGET_CPU_HAS_SSE2) && !defined(LIBC_TARGET_CPU_HAS_AVX) && \
+#if defined(LIBC_TARGET_CPU_HAS_SSE2) && !defined(LIBC_TARGET_CPU_HAS_AVX) &&  \
     !defined(LIBC_MATH_HAS_SKIP_ACCURATE_PASS)
 
 namespace asinhf_sse_prototype {
@@ -34,7 +35,8 @@ struct LogTable {
   constexpr LogTable() {
     for (unsigned i = 0; i < 1024; ++i) {
       unsigned denominator = 2049 + 2 * i;
-      double r = i ? ((33554432U + denominator / 2) / denominator) * 0x1p-14 : 1.0;
+      double r =
+          i ? ((33554432U + denominator / 2) / denominator) * 0x1p-14 : 1.0;
       double t = (1.0 - r) / (1.0 + r);
       double term = t;
       double sum = term;
@@ -107,6 +109,16 @@ namespace mathvec {
 
 namespace asinhf_internal {
 
+template <size_t N>
+LIBC_INLINE cpp::simd<double, N> sqrt(cpp::simd<double, N> x) {
+#ifdef LIBC_TARGET_CPU_HAS_FPU_DOUBLE
+  return __builtin_elementwise_sqrt(x);
+#else
+  // Avoid an external sqrt libcall on targets without binary64 hardware.
+  return cpp::map(x, [](double lane) { return fputil::sqrt<double>(lane); });
+#endif
+}
+
 #if defined(LIBC_TARGET_CPU_HAS_SSE2) && !defined(LIBC_TARGET_CPU_HAS_AVX)
 struct PairedLogTable {
   cpp::simd<double, 2> entries[64]{};
@@ -120,7 +132,7 @@ inline constexpr PairedLogTable PAIRED_LOG;
 
 template <bool ExactProduct = false, size_t N>
 LIBC_INLINE cpp::simd<double, N> log_eval(cpp::simd<double, N> x) {
-#if defined(LIBC_TARGET_CPU_HAS_SSE2) && !defined(LIBC_TARGET_CPU_HAS_AVX) && \
+#if defined(LIBC_TARGET_CPU_HAS_SSE2) && !defined(LIBC_TARGET_CPU_HAS_AVX) &&  \
     !defined(LIBC_MATH_HAS_SKIP_ACCURATE_PASS)
   if constexpr (N == 2 && !ExactProduct) {
     cpp::simd<double, 2> approx;
@@ -209,17 +221,16 @@ inline constexpr uint32_t KEYS[] = {
 #endif
 };
 inline constexpr float VALUES[] = {
-    0x1.1e0696p4f, 0x1.2b786cp4f, 0x1.6fdd34p4f, 0x1.45c146p5f,
-    0x1.5c9442p5f, 0x1.8efc9ap5f, 0x1.a9a3f2p5f, 0x1.af66cp5f,
-    0x1.08b512p6f, 0x1.35569p6f,  0x1.451436p6f, 0x1.29becap3f,
-    0x1.e1b92p3f,
+    0x1.1e0696p4f, 0x1.2b786cp4f, 0x1.6fdd34p4f, 0x1.45c146p5f, 0x1.5c9442p5f,
+    0x1.8efc9ap5f, 0x1.a9a3f2p5f, 0x1.af66cp5f,  0x1.08b512p6f, 0x1.35569p6f,
+    0x1.451436p6f, 0x1.29becap3f, 0x1.e1b92p3f,
 #ifndef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
     0x1.43ff6ep6f, 0x1.1a576cp5f, 0x1.17aa2p6f,  0x1.327c5cp3f,
 #endif
 };
 #endif
 
-#if defined(LIBC_TARGET_CPU_HAS_SSE2) && !defined(LIBC_TARGET_CPU_HAS_AVX) && \
+#if defined(LIBC_TARGET_CPU_HAS_SSE2) && !defined(LIBC_TARGET_CPU_HAS_AVX) &&  \
     !defined(LIBC_MATH_HAS_SKIP_ACCURATE_PASS)
 constexpr uint32_t correction_slot(uint32_t key) {
   return ((key >> 2) ^ (key >> 8)) & 31U;
@@ -242,7 +253,8 @@ template <bool LargeOnly> struct Corrections {
 };
 inline constexpr Corrections<true> LARGE_CORRECTIONS;
 inline constexpr Corrections<false> ALL_CORRECTIONS;
-static_assert(ALL_CORRECTIONS.unique, "asinhf correction keys must not collide");
+static_assert(ALL_CORRECTIONS.unique,
+              "asinhf correction keys must not collide");
 static_assert(LARGE_CORRECTIONS.unique,
               "large asinhf correction keys must not collide");
 
@@ -261,11 +273,10 @@ large_finite(cpp::simd<uint32_t, 4> bits, cpp::simd<uint32_t, 4> abs) {
   using U = cpp::simd<uint32_t, 4>;
   auto halves = cpp::split<2, 2>(cpp::bit_cast<F>(abs));
   U mag = cpp::bit_cast<U>(cpp::concat(large_log_pair(cpp::get<0>(halves)),
-                                      large_log_pair(cpp::get<1>(halves))));
-  U corrected{correct_large_lane(abs[0], mag[0]),
-              correct_large_lane(abs[1], mag[1]),
-              correct_large_lane(abs[2], mag[2]),
-              correct_large_lane(abs[3], mag[3])};
+                                       large_log_pair(cpp::get<1>(halves))));
+  U corrected{
+      correct_large_lane(abs[0], mag[0]), correct_large_lane(abs[1], mag[1]),
+      correct_large_lane(abs[2], mag[2]), correct_large_lane(abs[3], mag[3])};
   return cpp::bit_cast<F>(corrected | (bits & 0x8000'0000U));
 }
 #endif
@@ -273,18 +284,18 @@ large_finite(cpp::simd<uint32_t, 4> bits, cpp::simd<uint32_t, 4> abs) {
 } // namespace asinhf_internal
 
 template <size_t N>
-#if defined(LIBC_TARGET_CPU_HAS_SSE2) && !defined(LIBC_TARGET_CPU_HAS_AVX) && \
+#if defined(LIBC_TARGET_CPU_HAS_SSE2) && !defined(LIBC_TARGET_CPU_HAS_AVX) &&  \
     !defined(LIBC_MATH_HAS_SKIP_ACCURATE_PASS)
 LIBC_ALWAYS_INLINE
 #else
 LIBC_INLINE
 #endif
-cpp::simd<float, N> asinhf(cpp::simd<float, N> x) {
+    cpp::simd<float, N> asinhf(cpp::simd<float, N> x) {
   using F = cpp::simd<float, N>;
   using U = cpp::simd<uint32_t, N>;
   U bits = cpp::bit_cast<U>(x);
   U abs = bits & 0x7fff'ffffU;
-#if defined(LIBC_TARGET_CPU_HAS_SSE2) && !defined(LIBC_TARGET_CPU_HAS_AVX) && \
+#if defined(LIBC_TARGET_CPU_HAS_SSE2) && !defined(LIBC_TARGET_CPU_HAS_AVX) &&  \
     !defined(LIBC_MATH_HAS_SKIP_ACCURATE_PASS)
   if constexpr (N == 4) {
     if (cpp::all_of((abs >= 0x4b80'0000U) & (abs < 0x7f80'0000U)))
@@ -294,15 +305,14 @@ cpp::simd<float, N> asinhf(cpp::simd<float, N> x) {
                        asinhf(cpp::get<1>(halves)));
   }
 #endif
-#if defined(LIBC_TARGET_CPU_HAS_SSE2) && !defined(LIBC_TARGET_CPU_HAS_AVX) && \
+#if defined(LIBC_TARGET_CPU_HAS_SSE2) && !defined(LIBC_TARGET_CPU_HAS_AVX) &&  \
     !defined(LIBC_MATH_HAS_SKIP_ACCURATE_PASS)
   if constexpr (N == 2) {
     // Below the first correction key, an all-ordinary pair needs no masks.
     if (cpp::all_of((abs > 0x3e00'0000U) & (abs < 0x45ab'af26U))) {
       using D = cpp::simd<double, 2>;
       D a = cpp::simd_cast<double>(cpp::bit_cast<F>(abs));
-      D arg =
-          a + __builtin_elementwise_sqrt(cpp::multiply_add(a, a, D(1.0)));
+      D arg = a + asinhf_internal::sqrt(cpp::multiply_add(a, a, D(1.0)));
       F mag = cpp::simd_cast<float>(asinhf_internal::log_eval(arg));
       return cpp::bit_cast<F>(cpp::bit_cast<U>(mag) | (bits & 0x8000'0000U));
     }
@@ -348,8 +358,7 @@ cpp::simd<float, N> asinhf(cpp::simd<float, N> x) {
       D arg = doubled;
       auto needs_sqrt = regular & ~large;
       if (cpp::any_of(needs_sqrt)) {
-        D ordinary =
-            a + __builtin_elementwise_sqrt(cpp::multiply_add(a, a, D(1.0)));
+        D ordinary = a + asinhf_internal::sqrt(cpp::multiply_add(a, a, D(1.0)));
         arg = cpp::simd_cast<bool>(needs_sqrt) ? ordinary : doubled;
       }
       // Use the same reduction for both cases. For doubled binary32
@@ -361,14 +370,14 @@ cpp::simd<float, N> asinhf(cpp::simd<float, N> x) {
         D arg = cpp::simd_cast<bool>(regular) ? a * 2.0 : D(1.0);
         mag = cpp::simd_cast<float>(asinhf_internal::log_eval<true>(arg));
       } else {
-        D arg = a + __builtin_elementwise_sqrt(cpp::multiply_add(a, a, D(1.0)));
+        D arg = a + asinhf_internal::sqrt(cpp::multiply_add(a, a, D(1.0)));
         arg = cpp::simd_cast<bool>(regular & large) ? a * 2.0 : arg;
         mag = cpp::simd_cast<float>(asinhf_internal::log_eval(arg));
       }
 #endif
 #else
       D a = cpp::simd_cast<double>(regular ? cpp::bit_cast<F>(abs) : F(0.0f));
-      D arg = a + __builtin_elementwise_sqrt(cpp::multiply_add(a, a, D(1.0)));
+      D arg = a + asinhf_internal::sqrt(cpp::multiply_add(a, a, D(1.0)));
       mag = cpp::simd_cast<float>(asinhf_internal::log_eval(arg));
 #endif
 #ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
@@ -396,8 +405,8 @@ cpp::simd<float, N> asinhf(cpp::simd<float, N> x) {
         U mag_bits = cpp::bit_cast<U>(mag);
         for (size_t lane = 0; lane < N; ++lane) {
           uint32_t key = abs[lane];
-          uint64_t entry = asinhf_internal::ALL_CORRECTIONS.entries[
-              asinhf_internal::correction_slot(key)];
+          uint64_t entry = asinhf_internal::ALL_CORRECTIONS
+                               .entries[asinhf_internal::correction_slot(key)];
           if ((entry >> 32) == key)
             mag_bits[lane] = uint32_t(entry);
         }
