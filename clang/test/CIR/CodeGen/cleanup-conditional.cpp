@@ -722,7 +722,7 @@ void test_lvalue_reload(bool c) {
 // LLVMCIR:         br label %[[MERGE]]
 // LLVMCIR:       [[MERGE]]:
 // LLVMCIR:         %[[PHI:.*]] = phi ptr [ %[[CALL_F]], %[[BR_F]] ], [ %[[CALL_T]], %[[BR_T]] ]
-// LLVMCIR:         %[[GEP:.*]] = getelementptr {{.*}} %struct.R, ptr %[[PHI]]
+// LLVMCIR:         %[[GEP:.*]] = getelementptr {{.*}} i8, ptr %[[PHI]]
 // LLVMCIR:         store ptr %[[GEP]], ptr %[[SPILL]]
 // Cleanup checks happen between the spill and the reload.
 // LLVMCIR:         load i8, ptr %[[ACT1]]
@@ -743,7 +743,7 @@ void test_lvalue_reload(bool c) {
 // OGCG:         br label %[[MERGE]]
 // OGCG:       [[MERGE]]:
 // OGCG:         %[[PHI:.*]] = phi ptr [ %[[CALL_T]], %[[BR_T]] ], [ %[[CALL_F]], %[[BR_F]] ]
-// OGCG:         %[[GEP:.*]] = getelementptr {{.*}} %struct.R, ptr %[[PHI]]
+// OGCG:         %[[GEP:.*]] = getelementptr {{.*}} i8, ptr %[[PHI]]
 // Classic codegen uses the phi-merged pointer directly; the cleanups run, and
 // then the lvalue address is stored into r.
 // OGCG:         call void @_ZN1RD1Ev({{.*}} %[[TMP1]])
@@ -1410,7 +1410,7 @@ void struct_ternary(bool b, bool c) {
 // Completing the initialization clears the flag.
 //
 // LLVMCIR-LABEL: define dso_local void @_Z14struct_ternarybb(
-// LLVMCIR:         %[[A:.*]] = getelementptr inbounds nuw %struct.Pair, ptr %{{.*}}, i32 0, i32 0
+// LLVMCIR:         %[[A:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // LLVMCIR-NEXT:    call void @_ZN3ObjC1Ec(ptr {{.*}} %[[A]], i8 noundef signext 97)
 // LLVMCIR-NEXT:    store i8 1, ptr %[[ACTIVE:[0-9]+]]
 // LLVMCIR:         store i32 1, ptr %[[SLOT:[0-9]+]]
@@ -1432,7 +1432,7 @@ void struct_ternary(bool b, bool c) {
 // LLVMCIR:         ret void
 
 // OGCG-LABEL: define dso_local void @_Z14struct_ternarybb(
-// OGCG:         %[[A:.*]] = getelementptr inbounds nuw %struct.Pair, ptr %p, i32 0, i32 0
+// OGCG:         %[[A:.*]] = getelementptr inbounds nuw i8, ptr %p, i64 0
 // OGCG:       if.then:
 // OGCG-NEXT:    call void @_ZN3ObjD1Ev(ptr {{.*}} %[[A]])
 // OGCG-NEXT:    br label %return

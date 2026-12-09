@@ -44,18 +44,18 @@ namespace reference {
   }
 
   void reference_to_aggregate(int i) {
-    // CHECK: getelementptr {{.*}}, i32 0, i32 0
+    // CHECK: getelementptr {{.*}}, i32 0
     // CHECK-NEXT: store i32 1
-    // CHECK-NEXT: getelementptr {{.*}}, i32 0, i32 1
+    // CHECK-NEXT: getelementptr {{.*}}, i32 4
     // CHECK-NEXT: %[[I1:.*]] = load i32, ptr
     // CHECK-NEXT: store i32 %[[I1]]
     // CHECK-NEXT: store ptr %{{.*}}, ptr %{{.*}}, align
     const A &ra1{1, i};
 
     // CHECK-NEXT: store i32 1
-    // CHECK-NEXT: getelementptr inbounds i32, ptr %{{.*}}, i{{32|64}} 1
+    // CHECK-NEXT: getelementptr inbounds i8, ptr %{{.*}}, i{{32|64}} 4
     // CHECK-NEXT: store i32 2
-    // CHECK-NEXT: getelementptr inbounds i32, ptr %{{.*}}, i{{32|64}} 2
+    // CHECK-NEXT: getelementptr inbounds i8, ptr %{{.*}}, i{{32|64}} 8
     // CHECK-NEXT: %[[I2:.*]] = load i32, ptr
     // CHECK-NEXT: store i32 %[[I2]]
     // CHECK-NEXT: store ptr %{{.*}}, ptr %{{.*}}, align

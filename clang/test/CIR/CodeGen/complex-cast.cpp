@@ -347,12 +347,12 @@ void lvalue_to_rvalue_bitcast() {
 
 // OGCG: %[[A_ADDR:.*]] = alloca %struct.CX, align 8
 // OGCG: %[[B_ADDR:.*]] = alloca { double, double }, align 8
-// OGCG: %[[A_REAL_PTR:.*]] = getelementptr inbounds nuw { double, double }, ptr %[[A_ADDR]], i32 0, i32 0
+// OGCG: %[[A_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[A_ADDR]], i64 0
 // OGCG: %[[A_REAL:.*]] = load double, ptr %[[A_REAL_PTR]], align 8
-// OGCG: %[[A_IMAG_PTR:.*]] = getelementptr inbounds nuw { double, double }, ptr %[[A_ADDR]], i32 0, i32 1
+// OGCG: %[[A_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[A_ADDR]], i64 8
 // OGCG: %[[A_IMAG:.*]] = load double, ptr %[[A_IMAG_PTR]], align 8
-// OGCG: %[[B_REAL_PTR:.*]] = getelementptr inbounds nuw { double, double }, ptr %[[B_ADDR]], i32 0, i32 0
-// OGCG: %[[B_IMAG_PTR:.*]] = getelementptr inbounds nuw { double, double }, ptr %[[B_ADDR]], i32 0, i32 1
+// OGCG: %[[B_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[B_ADDR]], i64 0
+// OGCG: %[[B_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[B_ADDR]], i64 8
 // OGCG: store double %[[A_REAL]], ptr %[[B_REAL_PTR]], align 8
 // OGCG: store double %[[A_IMAG]], ptr %[[B_IMAG_PTR]], align 8
 
@@ -369,8 +369,8 @@ void lvalue_bitcast() {
 // LLVM: store { double, double } zeroinitializer, ptr %[[A_ADDR]], align 8
 
 // OGCG: %[[A_ADDR]] = alloca %struct.CX, align 8
-// OGCG: %[[A_REAL_PTR:.*]] = getelementptr inbounds nuw { double, double }, ptr %[[A_ADDR]], i32 0, i32 0
-// OGCG: %[[A_IMAG_PTR:.*]] = getelementptr inbounds nuw { double, double }, ptr %[[A_ADDR]], i32 0, i32 1
+// OGCG: %[[A_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[A_ADDR]], i64 0
+// OGCG: %[[A_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[A_ADDR]], i64 8
 // OGCG: store double 0.000000e+00, ptr %[[A_REAL_PTR]], align 8
 // OGCG: store double 0.000000e+00, ptr %[[A_IMAG_PTR]], align 8
 
@@ -405,11 +405,11 @@ void complex_user_defined_cast() {
 // OGCG: call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[P_ADDR]], ptr align 4 @__const._Z25complex_user_defined_castv.p, i64 8, i1 false)
 // OGCG: %[[POINT_TO_COMPLEX:.*]] = call noundef i64 @_ZZ25complex_user_defined_castvENK5PointcvCiEv(ptr noundef nonnull align 4 dereferenceable(8) %[[P_ADDR]])
 // OGCG: store i64 %[[POINT_TO_COMPLEX]], ptr %[[COMPLEX_ADDR]], align 4
-// OGCG: %[[COMPLEX_REAL_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[COMPLEX_ADDR]], i32 0, i32 0
+// OGCG: %[[COMPLEX_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[COMPLEX_ADDR]], i64 0
 // OGCG: %[[COMPLEX_REAL:.*]] = load i32, ptr %[[COMPLEX_REAL_PTR]], align 4
-// OGCG: %[[COMPLEX_IMAG_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[COMPLEX_ADDR]], i32 0, i32 1
+// OGCG: %[[COMPLEX_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[COMPLEX_ADDR]], i64 4
 // OGCG: %[[COMPLEX_IMAG:.*]] = load i32, ptr %[[COMPLEX_IMAG_PTR]], align 4
-// OGCG: %[[C_REAL_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[C_ADDR]], i32 0, i32 0
-// OGCG: %[[C_IMAG_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[C_ADDR]], i32 0, i32 1
+// OGCG: %[[C_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[C_ADDR]], i64 0
+// OGCG: %[[C_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[C_ADDR]], i64 4
 // OGCG: store i32 %[[COMPLEX_REAL]], ptr %[[C_REAL_PTR]], align 4
 // OGCG: store i32 %[[COMPLEX_IMAG]], ptr %[[C_IMAG_PTR]], align 4
