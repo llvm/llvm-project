@@ -11,15 +11,18 @@ define i32 @trap_with_or_without_frame(i32 %a, i32 %b) nounwind uwtable {
 ; CHECK-NOT: .seh_proc
 ; CHECK: cbnz w0, [[FRAMED:\.LBB[0-9_]+]]
 ; CHECK: cbnz w1, [[FRAMELESS:\.LBB[0-9_]+]]
-; CHECK: ret
-; CHECK: [[FRAMED]]:
-; CHECK: .seh_proc trap_with_or_without_frame
-; CHECK: str x30, [sp, #-16]!
-; CHECK: .seh_endprologue
-; CHECK: bl bar
+; CHECK: mov w0, wzr
+; CHECK-NEXT: ret
+; CHECK-NEXT: [[FRAMED]]:
+; CHECK-NEXT: .seh_proc trap_with_or_without_frame
+; CHECK-NEXT: str x30, [sp, #-16]!
+; CHECK-NEXT: .seh_save_reg_x x30, 16
+; CHECK-NEXT: .seh_endprologue
+; CHECK-NEXT: bl bar
 ; CHECK-NEXT: brk #0x1
-; CHECK: .seh_endproc
-; CHECK: [[FRAMELESS]]:
+; CHECK-NEXT: .seh_endfunclet
+; CHECK-NEXT: .seh_endproc
+; CHECK-NEXT: [[FRAMELESS]]:
 ; CHECK-NEXT: brk #0x1
 entry:
   %has_call = icmp ne i32 %a, 0
@@ -46,11 +49,27 @@ exit:
 ; paths share a BRK, even though one executes a NOP first.
 define i32 @merge_frameless_traps(i32 %a, i32 %b, i32 %c) nounwind uwtable {
 ; CHECK-LABEL: merge_frameless_traps:
-; CHECK: bl bar
+; CHECK-NOT: .seh_proc
+; CHECK: cbnz w0, [[CALL_AND_TRAP:\.LBB[0-9_]+]]
+; CHECK: cbnz w1, [[FRAMELESS_WITH_NOP:\.LBB[0-9_]+]]
+; CHECK: cbnz w2, [[SHARED_TRAP:\.LBB[0-9_]+]]
+; CHECK: mov w0, wzr
+; CHECK-NEXT: ret
+; CHECK-NEXT: [[CALL_AND_TRAP]]:
+; CHECK-NEXT: .seh_proc merge_frameless_traps
+; CHECK-NEXT: str x30, [sp, #-16]!
+; CHECK-NEXT: .seh_save_reg_x x30, 16
+; CHECK-NEXT: .seh_endprologue
+; CHECK-NEXT: bl bar
 ; CHECK-NEXT: brk #0x1
-; CHECK: .seh_endproc
-; CHECK: nop
-; CHECK: brk #0x1
+; CHECK-NEXT: .seh_endfunclet
+; CHECK-NEXT: .seh_endproc
+; CHECK-NEXT: [[FRAMELESS_WITH_NOP]]:
+; CHECK-NEXT: //APP
+; CHECK-NEXT: nop
+; CHECK-NEXT: //NO_APP
+; CHECK-NEXT: [[SHARED_TRAP]]:
+; CHECK-NEXT: brk #0x1
 ; CHECK-NOT: brk
 entry:
   %has_call = icmp ne i32 %a, 0
