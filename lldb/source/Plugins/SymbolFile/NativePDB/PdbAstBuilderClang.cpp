@@ -348,14 +348,12 @@ PdbAstBuilderClang::CreateDeclInfoForUndecoratedName(llvm::StringRef name) {
 
   // It might be a class name, try that first.
   std::vector<TypeIndex> types = index.tpi().findRecordsByName(scope_name);
-  while (!types.empty()) {
-    clang::QualType qt = GetOrCreateClangType(types.back());
+  for (TypeIndex ti : llvm::reverse(types)) {
+    clang::QualType qt = GetOrCreateClangType(ti);
     if (qt.isNull())
       continue;
-    clang::TagDecl *tag = qt->getAsTagDecl();
-    if (tag)
+    if (clang::TagDecl *tag = qt->getAsTagDecl())
       return {clang::TagDecl::castToDeclContext(tag), std::string(uname)};
-    types.pop_back();
   }
 
   // If that fails, treat it as a series of namespaces.
@@ -914,6 +912,17 @@ clang::QualType PdbAstBuilderClang::CreateType(PdbTypeSymId type) {
     return CreateArrayType(ar);
   }
 
+  if (cvt.kind() == LF_ALIAS) {
+    AliasRecord ar;
+    llvm::Error err = TypeDeserializer::deserializeAs<AliasRecord>(cvt, ar);
+    if (err) {
+      LLDB_LOG_ERROR(GetLog(LLDBLog::Symbols), std::move(err),
+                     "Failed to deserialize {1} as Alias: {0}", type.index);
+      return {};
+    }
+    return CreateAliasType(type, ar);
+  }
+
   if (cvt.kind() == LF_PROCEDURE) {
     ProcedureRecord pr;
     llvm::Error err = TypeDeserializer::deserializeAs<ProcedureRecord>(cvt, pr);
@@ -1462,6 +1471,33 @@ clang::QualType PdbAstBuilderClang::CreateArrayType(const ArrayRecord &ar) {
   CompilerType array_ct = m_clang.CreateArrayType(ToCompilerType(element_type),
                                                   element_count, false);
   return clang::QualType::getFromOpaquePtr(array_ct.GetOpaqueQualType());
+}
+
+clang::QualType PdbAstBuilderClang::CreateAliasType(PdbTypeSymId id,
+                                                    const AliasRecord &ar) {
+  auto [scope, uname] = CreateDeclInfoForUndecoratedName(ar.Name);
+  clang::QualType qt = GetOrCreateClangType(ar.UnderlyingType);
+  if (qt.isNull() || !scope)
+    return {};
+
+  // If this is a nested typedef, prefer to use the one from the record type to
+  // avoid creating a duplicate typedef.
+  if (auto *tag = llvm::dyn_cast<clang::TagDecl>(scope)) {
+    clang::CanQualType qt = m_clang.getASTContext().getCanonicalTagType(tag);
+    if (qt) {
+      CompilerType nested =
+          m_clang.GetDirectNestedTypeWithName(qt.getAsOpaquePtr(), uname);
+      if (nested) {
+        clang::QualType nested_qt = FromCompilerType(nested);
+        if (nested_qt->isTypedefNameType())
+          return nested_qt;
+      }
+    }
+  }
+
+  CompilerType ct = m_clang.CreateTypedef(qt.getAsOpaquePtr(), uname.c_str(),
+                                          ToCompilerDeclContext(scope), 0);
+  return FromCompilerType(ct);
 }
 
 clang::QualType PdbAstBuilderClang::CreateFunctionType(

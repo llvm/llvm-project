@@ -164,7 +164,7 @@ LLVM_ABI void initializeGISelValueTrackingAnalysisLegacyPass(PassRegistry &);
 LLVM_ABI void initializeLiveDebugValuesLegacyPass(PassRegistry &);
 LLVM_ABI void initializeLiveDebugVariablesWrapperLegacyPass(PassRegistry &);
 LLVM_ABI void initializeLiveIntervalsWrapperPassPass(PassRegistry &);
-LLVM_ABI void initializeLiveRangeShrinkPass(PassRegistry &);
+LLVM_ABI void initializeLiveRangeShrinkLegacyPass(PassRegistry &);
 LLVM_ABI void initializeLiveRegMatrixWrapperLegacyPass(PassRegistry &);
 LLVM_ABI void initializeLiveStacksWrapperLegacyPass(PassRegistry &);
 LLVM_ABI void initializeLoadStoreOptLegacyPass(PassRegistry &);
@@ -271,7 +271,7 @@ LLVM_ABI void initializeRegAllocFastPass(PassRegistry &);
 LLVM_ABI void initializeRegAllocPBQPPass(PassRegistry &);
 LLVM_ABI void
 initializeRegAllocPriorityAdvisorAnalysisLegacyPass(PassRegistry &);
-LLVM_ABI void initializeRegAllocScoringPass(PassRegistry &);
+LLVM_ABI void initializeRegAllocScoringLegacyPass(PassRegistry &);
 LLVM_ABI void initializeRegBankSelectLegacyPass(PassRegistry &);
 LLVM_ABI void initializeRegUsageInfoCollectorLegacyPass(PassRegistry &);
 LLVM_ABI void initializeRegUsageInfoPropagationLegacyPass(PassRegistry &);

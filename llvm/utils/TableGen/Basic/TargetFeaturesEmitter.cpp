@@ -14,6 +14,7 @@
 #include "TargetFeaturesEmitter.h"
 #include "llvm/TableGen/CodeGenHelpers.h"
 #include "llvm/TableGen/Error.h"
+#include "llvm/TableGen/StringToOffsetTable.h"
 #include "llvm/TableGen/TableGenBackend.h"
 #include "llvm/TargetParser/SubtargetFeature.h"
 
@@ -83,7 +84,8 @@ void TargetFeaturesEmitter::printFeatureMask(
 }
 
 void TargetFeaturesEmitter::printFeatureKeyValues(
-    raw_ostream &OS, const FeatureMapTy &FeatureMap) {
+    raw_ostream &OS, StringToOffsetTable &StrTab,
+    const FeatureMapTy &FeatureMap) {
   std::vector<const Record *> FeatureList =
       Records.getAllDerivedDefinitions("SubtargetFeature");
 
@@ -105,15 +107,16 @@ void TargetFeaturesEmitter::printFeatureKeyValues(
   for (const Record *Feature : FeatureList) {
     StringRef Name = Feature->getName();
     StringRef ValueName = Feature->getValueAsString("Name");
+    unsigned NameOff = StrTab.GetOrAddStringOffset(ValueName);
 
-    OS << "  { " << "\"" << ValueName << "\", " << Target << "::" << Name
-       << ", ";
+    OS << "  {" << NameOff << " /*" << ValueName << "*/, " << Target
+       << "::" << Name << ", ";
 
     ConstRecVec ImpliesList = Feature->getValueAsListOfDefs("Implies");
 
     printFeatureMask(OS, ImpliesList, FeatureMap);
 
-    OS << " },\n";
+    OS << "},\n";
   }
 
   // End feature table.
@@ -121,6 +124,7 @@ void TargetFeaturesEmitter::printFeatureKeyValues(
 }
 
 void TargetFeaturesEmitter::printCPUKeyValues(raw_ostream &OS,
+                                              StringToOffsetTable &StrTab,
                                               const FeatureMapTy &FeatureMap) {
   // Gather and sort processor information
   std::vector<const Record *> ProcessorList =
@@ -135,11 +139,12 @@ void TargetFeaturesEmitter::printCPUKeyValues(raw_ostream &OS,
   for (const Record *Processor : ProcessorList) {
     StringRef Name = Processor->getValueAsString("Name");
     ConstRecVec FeatureList = Processor->getValueAsListOfDefs("Features");
+    unsigned NameOff = StrTab.GetOrAddStringOffset(Name);
 
-    OS << " { " << "\"" << Name << "\", ";
+    OS << " {" << NameOff << " /*" << Name << "*/, ";
 
     printFeatureMask(OS, FeatureList, FeatureMap);
-    OS << " },\n";
+    OS << "},\n";
   }
 
   // End processor table.
@@ -159,12 +164,16 @@ void TargetFeaturesEmitter::run(raw_ostream &OS) {
   {
     IfDefEmitter IfDef(OS, "GET_SUBTARGETFEATURES_KV");
     NamespaceEmitter NS(OS, "llvm");
+    StringToOffsetTable StrTab;
 
-    printFeatureKeyValues(OS, FeatureMap);
+    printFeatureKeyValues(OS, StrTab, FeatureMap);
     OS << "\n";
 
-    printCPUKeyValues(OS, FeatureMap);
+    printCPUKeyValues(OS, StrTab, FeatureMap);
     OS << "\n";
+
+    StrTab.EmitStringTableDef(OS, "BasicFeatureStrTab");
+    OS << '\n';
   }
 }
 

@@ -253,6 +253,9 @@ public:
   /// Emit llvm.used and llvm.compiler.used globals.
   void emitLLVMUsed();
 
+  /// Exclude a compiler-generated global from sanitizer instrumentation.
+  void disableSanitizerForGlobal(cir::GlobalOp gv);
+
   /// Tell the consumer that this variable has been instantiated.
   void handleCXXStaticMemberVarInstantiation(VarDecl *vd);
 
@@ -647,7 +650,7 @@ public:
   std::vector<cir::CIRGlobalValueInterface> llvmUsed;
   std::vector<cir::CIRGlobalValueInterface> llvmCompilerUsed;
 
-  mlir::Type getVTableComponentType();
+  cir::VTableEntryType getVTableComponentType();
   CIRGenVTables &getVTables() { return vtables; }
 
   ItaniumVTableContext &getItaniumVTableContext() {
