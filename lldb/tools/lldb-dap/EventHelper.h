@@ -40,16 +40,12 @@ void SendInvalidatedEvent(
 
 void SendMemoryEvent(DAP &dap, lldb::SBValue variable);
 
-/// Event thread function that handles debugger events for multiple DAP sessions
-/// sharing the same debugger instance. This runs in its own thread and
-/// dispatches events to the appropriate DAP instance.
+/// Event thread function that handles the events of a DAP session's debugger.
+/// This runs in its own thread until the session's broadcaster sends
+/// `eBroadcastBitStopEventThread` or the process exits.
 ///
-/// \param debugger The debugger instance to listen for events from.
-/// \param broadcaster The broadcaster for stop event thread notifications.
-/// \param client_name The client name for thread naming/logging purposes.
-/// \param log The log instance for logging.
-void EventThread(lldb::SBDebugger debugger, lldb::SBBroadcaster broadcaster,
-                 llvm::StringRef client_name, Log &log);
+/// \param dap The DAP session whose debugger events are handled.
+void EventThread(DAP &dap);
 
 } // namespace lldb_dap
 
