@@ -1770,9 +1770,13 @@ mlir::Value CIRGenFunction::emitCXXNewExpr(const CXXNewExpr *e) {
     // LTO with different optimizations levels, we do it regardless of
     // optimization level.
     if (cgm.getCodeGenOpts().StrictVTablePointers &&
-        allocator->isReservedGlobalPlacementOperator())
-      cgm.errorNYI(e->getSourceRange(),
-                   "emitCXXNewExpr: strict vtable pointers");
+        allocator->isReservedGlobalPlacementOperator()) {
+      mlir::Value laundered =
+          cir::LaunderOp::create(builder, getLoc(e->getSourceRange()),
+                                 result.getPointer())
+              .getResult();
+      result = result.withPointer(laundered);
+    }
 
     assert(!cir::MissingFeatures::sanitizers());
 
