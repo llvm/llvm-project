@@ -86,3 +86,37 @@ TEST(FormatManagerTests, CandidateLanguages) {
   EXPECT_TRUE(
       FormatManager::GetCandidateLanguages(eLanguageTypeFortran77).empty());
 }
+
+TEST(FormatManagerTests, CandidateLanguagesFollowPluginChanges) {
+  ASSERT_TRUE(PluginManager::RegisterPlugin("mock-ada83", "",
+                                            MockAda83Language::CreateInstance));
+  llvm::scope_exit cleanup{[] {
+    PluginManager::UnregisterPlugin(MockAda83Language::CreateInstance);
+    PluginManager::UnregisterPlugin(MockCobol74Language::CreateInstance);
+  }};
+
+  std::vector<LanguageType> candidates = {eLanguageTypeAda83};
+  EXPECT_EQ(FormatManager::GetCandidateLanguages(eLanguageTypeAda95),
+            candidates);
+
+  ASSERT_TRUE(PluginManager::RegisterPlugin(
+      "mock-cobol74", "", MockCobol74Language::CreateInstance));
+  candidates = {eLanguageTypeAda83, eLanguageTypeCobol74};
+  EXPECT_EQ(FormatManager::GetCandidateLanguages(eLanguageTypeAda95),
+            candidates);
+
+  ASSERT_TRUE(PluginManager::SetLanguagePluginEnabled("mock-ada83", false));
+  candidates = {eLanguageTypeCobol74, eLanguageTypeAda83};
+  EXPECT_EQ(FormatManager::GetCandidateLanguages(eLanguageTypeAda95),
+            candidates);
+  ASSERT_TRUE(PluginManager::SetLanguagePluginEnabled("mock-ada83", true));
+  candidates = {eLanguageTypeAda83, eLanguageTypeCobol74};
+  EXPECT_EQ(FormatManager::GetCandidateLanguages(eLanguageTypeAda95),
+            candidates);
+
+  ASSERT_TRUE(
+      PluginManager::UnregisterPlugin(MockCobol74Language::CreateInstance));
+  candidates = {eLanguageTypeAda83};
+  EXPECT_EQ(FormatManager::GetCandidateLanguages(eLanguageTypeAda95),
+            candidates);
+}

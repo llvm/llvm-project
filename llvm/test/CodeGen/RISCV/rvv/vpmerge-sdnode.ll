@@ -1672,3 +1672,46 @@ define <vscale x 2 x float> @splat_nxv2f32_const(i32 zeroext %evl) {
   %v = call <vscale x 2 x float> @llvm.vp.merge(<vscale x 2 x i1> splat (i1 true), <vscale x 2 x float> splat (float 42.0), <vscale x 2 x float> poison, i32 %evl)
   ret <vscale x 2 x float> %v
 }
+
+define <vscale x 4 x i32> @vpmerge_add_zext(<vscale x 4 x i1> %mask1, <vscale x 4 x i1> %mask2, <vscale x 4 x i32> %x, i32 zeroext %evl) {
+; CHECK-LABEL: vpmerge_add_zext:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli zero, a0, e8, mf2, ta, ma
+; CHECK-NEXT:    vmand.mm v0, v0, v8
+; CHECK-NEXT:    vmv2r.v v8, v10
+; CHECK-NEXT:    vsetvli zero, zero, e32, m2, tu, mu
+; CHECK-NEXT:    vadd.vi v8, v10, 1, v0.t
+; CHECK-NEXT:    ret
+  %zext = zext <vscale x 4 x i1> %mask2 to <vscale x 4 x i32>
+  %add = add <vscale x 4 x i32> %x, %zext
+  %merge = call <vscale x 4 x i32> @llvm.vp.merge(<vscale x 4 x i1> %mask1, <vscale x 4 x i32> %add, <vscale x 4 x i32> %x, i32 %evl)
+  ret <vscale x 4 x i32> %merge
+}
+
+define <vscale x 4 x i32> @vpmerge_select(<vscale x 4 x i1> %mask1, <vscale x 4 x i1> %mask2, <vscale x 4 x i32> %x, <vscale x 4 x i32> %y, i32 zeroext %evl) {
+; CHECK-LABEL: vpmerge_select:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli zero, a0, e8, mf2, ta, ma
+; CHECK-NEXT:    vmand.mm v0, v0, v8
+; CHECK-NEXT:    vmv2r.v v8, v10
+; CHECK-NEXT:    vsetvli zero, zero, e32, m2, tu, ma
+; CHECK-NEXT:    vmerge.vvm v8, v10, v12, v0
+; CHECK-NEXT:    ret
+  %sel = select <vscale x 4 x i1> %mask2, <vscale x 4 x i32> %y, <vscale x 4 x i32> %x
+  %merge = call <vscale x 4 x i32> @llvm.vp.merge(<vscale x 4 x i1> %mask1, <vscale x 4 x i32> %sel, <vscale x 4 x i32> %x, i32 %evl)
+  ret <vscale x 4 x i32> %merge
+}
+
+define <vscale x 4 x i32> @vpmerge_select_inverted(<vscale x 4 x i1> %mask1, <vscale x 4 x i1> %mask2, <vscale x 4 x i32> %x, <vscale x 4 x i32> %y, i32 zeroext %evl) {
+; CHECK-LABEL: vpmerge_select_inverted:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli zero, a0, e8, mf2, ta, ma
+; CHECK-NEXT:    vmandn.mm v0, v0, v8
+; CHECK-NEXT:    vmv2r.v v8, v10
+; CHECK-NEXT:    vsetvli zero, zero, e32, m2, tu, ma
+; CHECK-NEXT:    vmerge.vvm v8, v10, v12, v0
+; CHECK-NEXT:    ret
+  %sel = select <vscale x 4 x i1> %mask2, <vscale x 4 x i32> %x, <vscale x 4 x i32> %y
+  %merge = call <vscale x 4 x i32> @llvm.vp.merge(<vscale x 4 x i1> %mask1, <vscale x 4 x i32> %sel, <vscale x 4 x i32> %x, i32 %evl)
+  ret <vscale x 4 x i32> %merge
+}

@@ -1,0 +1,255 @@
+! RUN: %flang_fc1 -fdebug-unparse %s 2>&1 | FileCheck %s
+
+! The specific that each example resolves to, read from the unparsed call. The example with an
+! omitted optional argument before the passed object, which is ambiguous, is in
+! cuf-generic-pass-nopass-tie.cuf.
+
+! A MANAGED actual, a PASS binding whose dummy is DEVICE and a NOPASS binding whose dummy is a host
+! variable: the PASS binding is selected.
+! CHECK: CALL sa(v,mg)
+module managed_actual
+  type :: t
+  contains
+    procedure :: a => sa
+    procedure, nopass :: b => sb
+    generic :: g => a, b
+  end type
+contains
+  subroutine sa(x, n)
+    class(t) :: x
+    integer, device :: n
+  end subroutine
+  subroutine sb(n)
+    integer :: n
+  end subroutine
+  subroutine user(v)
+    type(t) :: v
+    integer, managed :: mg
+    call v%g(mg)
+  end subroutine
+end module managed_actual
+
+! A PASS binding whose passed object is the last dummy: device_last is selected.
+! CHECK: CALL device_last(x,this=obj)
+module passed_object_last
+  type :: t
+  contains
+    procedure, pass(this) :: device_last, managed_last
+    generic :: last => device_last, managed_last
+  end type
+contains
+  subroutine device_last(x, this)
+    integer, managed :: x
+    class(t), device :: this
+  end subroutine
+  subroutine managed_last(x, this)
+    integer, device :: x
+    class(t), managed :: this
+  end subroutine
+  subroutine caller(obj, x)
+    type(t), managed :: obj
+    integer, managed :: x
+    call obj%last(x)
+  end subroutine
+end module passed_object_last
+
+! A type-bound operator whose passed operand is the second operand: device_obj is selected.
+! CHECK: r=device_obj(x,obj)
+module operator_passed_second
+  type :: t
+  contains
+    procedure, pass(this) :: device_obj, managed_obj
+    generic :: operator(.choose.) => device_obj, managed_obj
+  end type
+contains
+  integer function device_obj(x, this)
+    integer, managed, intent(in) :: x
+    class(t), device, intent(in) :: this
+    device_obj = 1
+  end function
+  integer function managed_obj(x, this)
+    integer, device, intent(in) :: x
+    class(t), managed, intent(in) :: this
+    managed_obj = 2
+  end function
+  subroutine caller(obj, x, r)
+    type(t), managed :: obj
+    integer, managed :: x
+    integer :: r
+    r = x .choose. obj
+  end subroutine
+end module operator_passed_second
+
+! A keyword call g(p=null(), n=mn) and a positional call h(null(), mn). The specifics of g and of h
+! match each actual equally well and differ only in the order of the dummies. g resolves to sa and
+! h to sc, where flang 22.1.2, which compared the sum of the distances, reported both as ambiguous.
+! FIXME: go back to comparing the sum of the distances, or compare lexicographically in the order
+! of the actual arguments (see the FIXME in CompareCudaMatchingDistance).
+! CHECK: CALL sa(v,p=NULL(),n=mn)
+! CHECK: CALL sc(v,NULL(),mn)
+module keyword_and_positional
+  type :: t
+  contains
+    procedure :: a => sa
+    procedure, nopass :: b => sb
+    generic :: g => a, b
+    procedure :: c => sc
+    procedure, nopass :: d => sd
+    generic :: h => c, d
+  end type
+contains
+  subroutine sa(x, p, n)
+    class(t) :: x
+    integer, pointer :: p
+    integer, device :: n
+  end subroutine
+  subroutine sb(n, p)
+    integer, device :: n
+    real, pointer :: p
+  end subroutine
+  subroutine sc(x, p, n)
+    class(t) :: x
+    integer, pointer :: p
+    integer, device :: n
+  end subroutine
+  subroutine sd(p, n)
+    real, pointer :: p
+    integer, device :: n
+  end subroutine
+  subroutine user(v)
+    type(t) :: v
+    integer, managed :: mn
+    call v%g(p=null(), n=mn)
+    call v%h(null(), mn)
+  end subroutine
+end module keyword_and_positional
+
+! The distance of a is 2 from sa and 3 from sb, and that of b the other way round, so neither
+! specific is better for both actuals. The lists of distances are compared in the order of the
+! dummies and sa is selected, where flang 22.1.2 reported an ambiguity.
+! CHECK: CALL sa(v,a=ia,b=rb)
+module swapped_distances
+  type :: t
+  contains
+    procedure :: a => sa
+    procedure, nopass :: b => sb
+    generic :: g => a, b
+  end type
+contains
+  subroutine sa(x, a, b)
+    class(t) :: x
+    integer, device :: a
+    real :: b
+  end subroutine
+  subroutine sb(b, a)
+    real, device :: b
+    integer :: a
+  end subroutine
+  subroutine user(v)
+    type(t) :: v
+    integer, managed :: ia
+    real, managed :: rb
+    call v%g(a=ia, b=rb)
+  end subroutine
+end module swapped_distances
+
+! Three specifics in six declaration orders: sa and sb match equally well and sc is worse. sa is
+! selected in all six orders, where flang 22.1.2 selected sb.
+! CHECK: CALL sa(v,m,w)
+! CHECK: CALL sa(v,m,w)
+! CHECK: CALL sa(v,m,w)
+! CHECK: CALL sa(v,m,w)
+! CHECK: CALL sa(v,m,w)
+! CHECK: CALL sa(v,m,w)
+module six_orders
+  type t
+  contains
+    procedure :: sa, sc
+    procedure, nopass :: sb
+    generic :: g1 => sa, sb, sc
+    generic :: g2 => sa, sc, sb
+    generic :: g3 => sb, sa, sc
+    generic :: g4 => sb, sc, sa
+    generic :: g5 => sc, sa, sb
+    generic :: g6 => sc, sb, sa
+  end type
+contains
+  subroutine sa(this, x, y)
+    class(t) :: this
+    type(*) :: x(*)
+    real, device :: y(:)
+  end subroutine
+  subroutine sb(x, y)
+    real :: x(:, :)
+    real, device :: y(:)
+  end subroutine
+  subroutine sc(this, x, y)
+    class(t) :: this
+    type(*) :: x(*)
+    real :: y(:)
+  end subroutine
+  subroutine test(v, m, w)
+    type(t) :: v
+    real, managed :: m(4, 4), w(4)
+    call v%g1(m, w)
+    call v%g2(m, w)
+    call v%g3(m, w)
+    call v%g4(m, w)
+    call v%g5(m, w)
+    call v%g6(m, w)
+  end subroutine
+end module six_orders
+
+! n1 matches the actual exactly and is selected over n2 and the elemental el.
+! CHECK: CALL n1(y)
+module exact_match
+  type :: t
+  contains
+    procedure, nopass :: n1
+    procedure, nopass :: n2
+    procedure :: el
+    generic :: g4 => n2, el, n1
+  end type
+contains
+  subroutine n1(x)
+    integer, managed :: x(:)
+  end subroutine
+  subroutine n2(x)
+    integer :: x(:)
+  end subroutine
+  elemental subroutine el(this, x)
+    class(t), intent(in) :: this
+    integer, intent(in) :: x
+  end subroutine
+  subroutine user(v)
+    type(t) :: v
+    integer, managed :: y(2)
+    call v%g4(y)
+  end subroutine
+end module exact_match
+
+! An elemental PASS specific and a non-elemental NOPASS specific are both viable: n is selected.
+! CHECK: CALL n(x)
+module elemental_pass
+  type t
+  contains
+    procedure :: e
+    procedure, nopass :: n
+    generic :: g => e, n
+  end type
+contains
+  pure elemental subroutine e(self, x)
+    class(t), intent(in) :: self
+    integer, intent(in) :: x
+  end subroutine
+
+  subroutine n(x)
+    integer :: x(:)
+  end subroutine
+
+  subroutine test(obj, x)
+    type(t) :: obj
+    integer :: x(2)
+    call obj%g(x)
+  end subroutine
+end module elemental_pass

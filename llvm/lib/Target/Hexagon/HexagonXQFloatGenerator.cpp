@@ -129,7 +129,6 @@
 #include "Hexagon.h"
 #include "HexagonInstrInfo.h"
 #include "HexagonSubtarget.h"
-#include "HexagonTargetMachine.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
@@ -141,7 +140,6 @@
 #include "llvm/CodeGen/Passes.h"
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/Pass.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 #include <vector>
@@ -150,19 +148,6 @@
 
 using namespace llvm;
 
-extern cl::opt<QFloatMode> QFloatModeValue;
-
-// Master flag to enable XQF generations
-cl::opt<bool> EnableHVXXQFloat("enable-xqf-gen", cl::init(false),
-                               cl::desc("Enable XQFloat generations"));
-// Master flag to remove extraneous qf to sf/hf conversions
-cl::opt<bool>
-    EnableConversionsRemoval("enable-rem-conv", cl::init(false),
-                             cl::desc("Enable extraneous conversions removal"));
-
-// Diagnostic flags
-cl::opt<bool> PrintDebug("debug-print", cl::init(false),
-                         cl::desc("Print function mir after transformation"));
 // This vector contains the opcodes which generate qf32 from add/subtract
 static constexpr unsigned XQFPAdd32[] = {
     // vector add instructions
@@ -972,7 +957,7 @@ bool HexagonXQFloatGenerator::widenMultiplicationInputF16Rt(MachineInstr &MI,
   // If the first input is not from an adder, for strict-ieee check if
   // input from mult, else return false.
   if (!checkIfInputFromAdder16(Reg1)) {
-    if (QFloatModeValue == QFloatMode::StrictIEEE) {
+    if (HST->getCLOpts().qfloat_mode == QFloatMode::StrictIEEE) {
       if (!checkIfInputFromMult16(Reg1))
         return false;
     } else
@@ -986,7 +971,7 @@ bool HexagonXQFloatGenerator::widenMultiplicationInputF16Rt(MachineInstr &MI,
   BuildMI(MBB, MI, DL, HII->get(Hexagon::V6_lvsplatw), VSplatReg).addReg(Reg2);
 
   Register widenReg = MRI->createVirtualRegister(&Hexagon::HvxWRRegClass);
-  if (QFloatModeValue == QFloatMode::StrictIEEE) {
+  if (HST->getCLOpts().qfloat_mode == QFloatMode::StrictIEEE) {
     Register VHf = MRI->createVirtualRegister(&Hexagon::HvxVRRegClass);
     BuildMI(MBB, MI, DL, HII->get(Hexagon::V6_vconv_hf_qf16), VHf).addReg(Reg1);
     BuildMI(MBB, MI, DL, HII->get(Hexagon::V6_vmpy_qf32_hf), widenReg)
@@ -2113,25 +2098,25 @@ bool HexagonXQFloatGenerator::HandleLossyLegacy(MachineFunction &MF) {
 }
 
 bool HexagonXQFloatGenerator::runOnMachineFunction(MachineFunction &MF) {
-  if (!EnableHVXXQFloat || (QFloatModeValue == QFloatMode::Legacy))
+  HST = &MF.getSubtarget<HexagonSubtarget>();
+  const HexagonOptions &CLOpts = HST->getCLOpts();
+  if (!CLOpts.xqf_gen || CLOpts.qfloat_mode == QFloatMode::Legacy)
     return false;
 
   bool Changed = false;
-  HST = &MF.getSubtarget<HexagonSubtarget>();
   HII = HST->getInstrInfo();
   MRI = &MF.getRegInfo();
 
-  if (EnableConversionsRemoval &&
-      !(QFloatModeValue == QFloatMode::StrictIEEE)) {
+  if (CLOpts.rem_conv && CLOpts.qfloat_mode != QFloatMode::StrictIEEE) {
     VectorConvertRemove VCR(MF, MRI, HST);
     VCR.run();
     LLVM_DEBUG(dbgs() << "\nExtraneous conversion instructions removed for "
                       << MF.getName());
-    if (PrintDebug)
+    if (CLOpts.debug_print)
       debug_print(MF);
   }
 
-  switch (QFloatModeValue) {
+  switch (CLOpts.qfloat_mode) {
   case QFloatMode::StrictIEEE:
     LLVM_DEBUG(dbgs() << "\nGenerating code for STRICT-IEEE mode.\n");
     Changed = HandleStrictIEEE(MF);
