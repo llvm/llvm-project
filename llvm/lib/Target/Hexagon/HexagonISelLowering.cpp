@@ -1947,6 +1947,23 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::UMAX, VT, Legal);
   }
 
+  // Vector average (halving add).  Marking AVGFLOOR*/AVGCEIL* Legal lets the
+  // generic DAGCombiner canonicalize (a+b)>>1 into AVGFLOOR* and (a+b+1)>>1
+  // into AVGCEIL* (the ':rnd' instruction form), which the .td patterns then
+  // select to vavg* / vavg*:rnd.  Signed halfword/word and unsigned
+  // byte/halfword/word have scalar-SIMD instructions; the 32-bit-wide v2i16
+  // signed form has its own A2_sv* encoding.
+  for (MVT VT : {MVT::v4i16, MVT::v2i32}) {
+    setOperationAction(ISD::AVGFLOORS, VT, Legal);
+    setOperationAction(ISD::AVGCEILS, VT, Legal);
+  }
+  for (MVT VT : {MVT::v8i8, MVT::v4i16, MVT::v2i32}) {
+    setOperationAction(ISD::AVGFLOORU, VT, Legal);
+    setOperationAction(ISD::AVGCEILU, VT, Legal);
+  }
+  setOperationAction(ISD::AVGFLOORS, MVT::v2i16, Legal);
+  setOperationAction(ISD::AVGCEILS, MVT::v2i16, Legal);
+
   // Custom lower unaligned loads.
   // Also, for both loads and stores, verify the alignment of the address
   // in case it is a compile-time constant. This is a usability feature to
