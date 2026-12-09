@@ -102,11 +102,11 @@ template<> class numeric_limits<cv long double>;
 
 */
 
-#include <cstddef>
 #if __cplusplus < 201103L && defined(_LIBCPP_USE_FROZEN_CXX03_HEADERS)
 #  include <__cxx03/limits>
 #else
 #  include <__config>
+#  include <__cstddef/size_t.h>
 #  include <__type_traits/is_arithmetic.h>
 #  include <__type_traits/is_same.h>
 #  include <__type_traits/make_unsigned.h>
