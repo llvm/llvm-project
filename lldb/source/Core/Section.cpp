@@ -227,18 +227,19 @@ lldb::addr_t Section::GetOffset() const {
 }
 
 addr_t Section::GetLoadBaseAddress(Target *target) const {
-  addr_t load_base_addr = LLDB_INVALID_ADDRESS;
-  SectionSP parent_sp(GetParent());
-  if (parent_sp) {
-    load_base_addr = parent_sp->GetLoadBaseAddress(target);
-    if (load_base_addr != LLDB_INVALID_ADDRESS)
-      load_base_addr += GetOffset();
+  return GetLoadBaseProcessAddress(target).GetValue();
+}
+
+ProcessAddress Section::GetLoadBaseProcessAddress(Target *target) const {
+  if (SectionSP parent_sp = GetParent()) {
+    const ProcessAddress parent_load_base_addr =
+        parent_sp->GetLoadBaseProcessAddress(target);
+    if (parent_load_base_addr.GetValue() != LLDB_INVALID_ADDRESS)
+      return ProcessAddress(parent_load_base_addr.GetValue() + GetOffset(),
+                            parent_load_base_addr.GetAddressSpace());
   }
-  if (load_base_addr == LLDB_INVALID_ADDRESS) {
-    load_base_addr = target->GetSectionLoadAddress(
-        const_cast<Section *>(this)->shared_from_this());
-  }
-  return load_base_addr;
+  return target->GetSectionLoadAddress(
+      const_cast<Section *>(this)->shared_from_this());
 }
 
 bool Section::ResolveContainedAddress(addr_t offset, Address &so_addr,

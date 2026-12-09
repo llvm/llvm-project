@@ -193,11 +193,11 @@ struct Big varargs_aggregate_memory(int count, ...) {
 // OGCG:    %[[RETVAL:.+]] = alloca %struct.Bar, align 4
 // OGCG:    %[[REG_TMP:.+]] = alloca %struct.Bar, align 4
 // LLVM:   call void @llvm.va_start.p0(ptr %{{.*}})
-// LLVM:   %[[GP_OFFSET_P:.+]] = getelementptr inbounds nuw %struct.__va_list_tag, ptr %{{.*}}, i32 0, i32 0
+// LLVM:   %[[GP_OFFSET_P:.+]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // LLVMCIR: %[[GP_OFFSET:.+]] = load i32, ptr %[[GP_OFFSET_P]], align 4
 // OGCG:    %[[GP_OFFSET:.+]] = load i32, ptr %[[GP_OFFSET_P]], align 16
 // LLVM:   %[[FITS_GP:.+]] = icmp ule i32 %[[GP_OFFSET]], 40
-// LLVM:   %[[FP_OFFSET_P:.+]] = getelementptr inbounds nuw %struct.__va_list_tag, ptr %{{.*}}, i32 0, i32 1
+// LLVM:   %[[FP_OFFSET_P:.+]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 4
 // LLVM:   %[[FP_OFFSET:.+]] = load i32, ptr %[[FP_OFFSET_P]], align 4
 // LLVM:   %[[FITS_FP:.+]] = icmp ule i32 %[[FP_OFFSET]], 160
 // LLVM:   %[[IN_REGS:.+]] = and i1 %[[FITS_GP]], %[[FITS_FP]]
@@ -207,9 +207,9 @@ struct Big varargs_aggregate_memory(int count, ...) {
 // LLVMCIR: %[[REG_SAVE:.+]] = load ptr, ptr %{{.*}}, align 8
 // OGCG:    %[[REG_SAVE:.+]] = load ptr, ptr %{{.*}}, align 16
 // LLVM:   %[[SSE_VAL:.+]] = load <2 x float>, ptr %{{.+}}, align 8
-// LLVMCIR: %[[SSE_DST:.+]] = getelementptr inbounds nuw { <2 x float>, i32 }, ptr %[[REG_TMP]], i32 0, i32 0
+// LLVMCIR: %[[SSE_DST:.+]] = getelementptr inbounds nuw i8, ptr %[[REG_TMP]], i64 0
 // LLVMCIR: store <2 x float> %[[SSE_VAL]], ptr %[[SSE_DST]], align 8
-// OGCG:    %[[SSE_DST:.+]] = getelementptr inbounds nuw { <2 x float>, i32 }, ptr %[[REG_TMP]], i32 0, i32 0
+// OGCG:    %[[SSE_DST:.+]] = getelementptr inbounds nuw i8, ptr %[[REG_TMP]], i64 0
 // OGCG:    store <2 x float> %[[SSE_VAL]], ptr %[[SSE_DST]], align 4
 // LLVM:   %[[INT_VAL:.+]] = load i32, ptr %{{.+}}, align 4
 // LLVM:   store i32 %[[INT_VAL]], ptr %{{.*}}, align 4
@@ -220,7 +220,7 @@ struct Big varargs_aggregate_memory(int count, ...) {
 // LLVM:   store i32 %[[FP_NEXT]], ptr %[[FP_OFFSET_P]], align 4
 // LLVM:   br label %[[END_BB:.+]]
 // LLVM: [[MEM_BB]]:
-// LLVM:   %[[OVERFLOW_P:.+]] = getelementptr inbounds nuw %struct.__va_list_tag, ptr %{{.*}}, i32 0, i32 2
+// LLVM:   %[[OVERFLOW_P:.+]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
 // LLVM:   %[[OVERFLOW:.+]] = load ptr, ptr %[[OVERFLOW_P]], align 8
 // LLVM:   %[[OVERFLOW_NEXT:.+]] = getelementptr i8, ptr %[[OVERFLOW]], i{{32|64}} 16
 // LLVM:   store ptr %[[OVERFLOW_NEXT]], ptr %[[OVERFLOW_P]], align 8
@@ -236,7 +236,7 @@ struct Big varargs_aggregate_memory(int count, ...) {
 // LLVM-NEXT:   ret { <2 x float>, i32 } %[[RES]]
 
 // LLVM-LABEL: define dso_local { i64, i64 } @varargs_aggregate_gp_pair(i32 noundef %{{.*}}, ...)
-// LLVM:   %[[GP_OFFSET_P:.+]] = getelementptr inbounds nuw %struct.__va_list_tag, ptr %{{.*}}, i32 0, i32 0
+// LLVM:   %[[GP_OFFSET_P:.+]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // LLVMCIR: %[[GP_OFFSET:.+]] = load i32, ptr %[[GP_OFFSET_P]], align 4
 // OGCG:    %[[GP_OFFSET:.+]] = load i32, ptr %[[GP_OFFSET_P]], align 16
 // LLVM:   %[[FITS_GP:.+]] = icmp ule i32 %[[GP_OFFSET]], 32
@@ -250,7 +250,7 @@ struct Big varargs_aggregate_memory(int count, ...) {
 // OGCG:    store i32 %[[GP_NEXT]], ptr %[[GP_OFFSET_P]], align 16
 // LLVM:   br label %[[END_BB:.+]]
 // LLVM: [[MEM_BB]]:
-// LLVM:   %[[OVERFLOW_P:.+]] = getelementptr inbounds nuw %struct.__va_list_tag, ptr %{{.*}}, i32 0, i32 2
+// LLVM:   %[[OVERFLOW_P:.+]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
 // LLVM:   %[[OVERFLOW:.+]] = load ptr, ptr %[[OVERFLOW_P]], align 8
 // LLVM:   %[[OVERFLOW_NEXT:.+]] = getelementptr i8, ptr %[[OVERFLOW]], i{{32|64}} 16
 // LLVM:   store ptr %[[OVERFLOW_NEXT]], ptr %[[OVERFLOW_P]], align 8
@@ -261,7 +261,7 @@ struct Big varargs_aggregate_memory(int count, ...) {
 // LLVM:   call void @llvm.memcpy.p0.p0.i64(ptr align 8 %{{.*}}, ptr align 8 %[[ADDR]], i64 16, i1 false)
 
 // LLVM-LABEL: define dso_local { double, double } @varargs_aggregate_sse_pair(i32 noundef %{{.*}}, ...)
-// LLVM:   %[[FP_OFFSET_P:.+]] = getelementptr inbounds nuw %struct.__va_list_tag, ptr %{{.*}}, i32 0, i32 1
+// LLVM:   %[[FP_OFFSET_P:.+]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 4
 // LLVM:   %[[FP_OFFSET:.+]] = load i32, ptr %[[FP_OFFSET_P]], align 4
 // LLVM:   %[[FITS_FP:.+]] = icmp ule i32 %[[FP_OFFSET]], 144
 // LLVMCIR: %[[REG_TMP:.+]] = alloca { double, double }, align 8
@@ -288,7 +288,7 @@ struct Big varargs_aggregate_memory(int count, ...) {
 // LLVM:   call void @llvm.memcpy.p0.p0.i64(ptr align 8 %{{.*}}, ptr align 8 %[[ADDR]], i64 16, i1 false)
 
 // LLVM-LABEL: define dso_local void @varargs_aggregate_memory(ptr dead_on_unwind noalias writable sret(%struct.Big) align 8 %{{.*}}, i32 noundef %{{.*}}, ...)
-// LLVM:   %[[OVERFLOW_P:.+]] = getelementptr inbounds nuw %struct.__va_list_tag, ptr %{{.*}}, i32 0, i32 2
+// LLVM:   %[[OVERFLOW_P:.+]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
 // LLVM:   %[[OVERFLOW:.+]] = load ptr, ptr %[[OVERFLOW_P]], align 8
 // LLVM:   %[[OVERFLOW_NEXT:.+]] = getelementptr i8, ptr %[[OVERFLOW]], i{{32|64}} 24
 // LLVM:   store ptr %[[OVERFLOW_NEXT]], ptr %[[OVERFLOW_P]], align 8
@@ -357,8 +357,10 @@ struct RevMixed varargs_aggregate_mixed_pair_rev(int count, ...) {
 // LLVMCIR: %[[HI_ADDR:.+]] = getelementptr i8, ptr %[[RSA]], i64 %[[FP64]]
 // LLVMCIR: %[[HI_VAL:.+]] = load double, ptr %[[HI_ADDR]], align 8
 // LLVMCIR: store double %[[HI_VAL]], ptr %{{.+}}, align 8
-// OGCG:    %[[LO_ADDR:.+]] = getelementptr i8, ptr %[[RSA]], i32 %[[GP_OFFSET]]
-// OGCG:    %[[HI_ADDR:.+]] = getelementptr i8, ptr %[[RSA]], i32 %[[FP_OFFSET]]
+// OGCG:    %[[GP64:.+]] = sext i32 %[[GP_OFFSET]] to i64
+// OGCG:    %[[LO_ADDR:.+]] = getelementptr i8, ptr %[[RSA]], i64 %[[GP64]]
+// OGCG:    %[[FP64:.+]] = sext i32 %[[FP_OFFSET]] to i64
+// OGCG:    %[[HI_ADDR:.+]] = getelementptr i8, ptr %[[RSA]], i64 %[[FP64]]
 // OGCG:    %[[LO_VAL:.+]] = load i64, ptr %[[LO_ADDR]], align 8
 // OGCG:    store i64 %[[LO_VAL]], ptr %{{.+}}, align 8
 // OGCG:    %[[HI_VAL:.+]] = load double, ptr %[[HI_ADDR]], align 8

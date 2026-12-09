@@ -36,6 +36,12 @@ UserUseIterator &UserUseIterator::operator++() {
   return *this;
 }
 
+UserUseIterator UserUseIterator::operator++(int) {
+  auto Copy = *this;
+  ++(*this);
+  return Copy;
+}
+
 OperandUseIterator OperandUseIterator::operator+(unsigned Num) const {
   sandboxir::Use U = Use.getUser()->getOperandUseInternal(
       Use.getOperandNo() + Num, /*Verify=*/true);
