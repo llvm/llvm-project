@@ -104,10 +104,10 @@ void funky(inout int3 X) {
 // Write it back.
 // CHECK:  [[RetVal:%.*]] = load <3 x i32>, ptr [[ArgTmp]]
 // CHECK:  [[Src0:%.*]] = extractelement <3 x i32> [[RetVal]], i32 0
-// CHECK:  [[PtrY:%.*]] = getelementptr <3 x i32>, ptr %V, i32 0, i32 1
+// CHECK:  [[PtrY:%.*]] = getelementptr i8, ptr %V, i32 4
 // CHECK:  store i32 [[Src0]], ptr [[PtrY]], align 4
 // CHECK:  [[Src1:%.*]] = extractelement <3 x i32> [[RetVal]], i32 1
-// CHECK:  [[PtrZ:%.*]] = getelementptr <3 x i32>, ptr %V, i32 0, i32 2
+// CHECK:  [[PtrZ:%.*]] = getelementptr i8, ptr %V, i32 8
 // CHECK:  store i32 [[Src1]], ptr [[PtrZ]], align 4
 // CHECK:  [[Src2:%.*]] = extractelement <3 x i32> [[RetVal]], i32 2
 // CHECK:  store i32 [[Src2]], ptr %V, align 4

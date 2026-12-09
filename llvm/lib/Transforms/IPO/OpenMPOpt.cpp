@@ -5652,8 +5652,8 @@ void OpenMPOpt::registerAAs(bool IsModulePass) {
   if (IsModulePass) {
     // Ensure we create the AAKernelInfo AAs first and without triggering an
     // update. This will make sure we register all value simplification
-    // callbacks before any other AA has the chance to create an AAValueSimplify
-    // or similar.
+    // callbacks before any other AA has the chance to create an
+    // AAPotentialValues or similar.
     auto CreateKernelInfoCB = [&](Use &, Function &Kernel) {
       A.getOrCreateAAFor<AAKernelInfo>(
           IRPosition::function(Kernel), /* QueryingAA */ nullptr,

@@ -3364,10 +3364,62 @@ LogicalResult acc::LoopOp::verify() {
                                         "vector")))
     return failure();
 
+  // Check the static and unroll arguments of vector and seq
+  auto verifySizes = [&](ArrayAttr sizes, ArrayAttr deviceTypes,
+                         StringRef name) -> LogicalResult {
+    size_t numSizes = sizes ? sizes.size() : 0;
+    size_t numDeviceTypes = deviceTypes ? deviceTypes.size() : 0;
+    if (numSizes != numDeviceTypes)
+      return emitOpError() << name << " attribute count must match " << name
+                           << "DeviceType count";
+    if (auto duplicateDeviceType = checkDeviceTypes(deviceTypes))
+      return emitOpError() << "duplicate device_type `"
+                           << acc::stringifyDeviceType(*duplicateDeviceType)
+                           << "` found in " << name << "DeviceType attribute";
+    return success();
+  };
+  if (failed(verifySizes(getVectorStaticAttr(), getVectorStaticDeviceTypeAttr(),
+                         "vectorStatic")) ||
+      failed(verifySizes(getVectorUnrollAttr(), getVectorUnrollDeviceTypeAttr(),
+                         "vectorUnroll")) ||
+      failed(verifySizes(getSeqUnrollAttr(), getSeqUnrollDeviceTypeAttr(),
+                         "seqUnroll")))
+    return failure();
+
   if (failed(verifyDeviceTypeAndSegmentCountMatch(
           *this, getTileOperands(), getTileOperandsSegmentsAttr(),
           getTileOperandsDeviceTypeAttr(), "tile")))
     return failure();
+
+  // The static and unroll arguments need their clause and exclude each other
+  // and tile.
+  auto anyDeviceType = [](ArrayAttr deviceTypes,
+                          llvm::function_ref<bool(DeviceType)> pred) {
+    return deviceTypes && llvm::any_of(deviceTypes.getAsRange<DeviceTypeAttr>(),
+                                       [&](DeviceTypeAttr attr) {
+                                         return pred(attr.getValue());
+                                       });
+  };
+  auto hasNoVector = [&](DeviceType deviceType) {
+    return !hasVector(deviceType) && !getVectorValue(deviceType);
+  };
+  if (!getTileOperands().empty() &&
+      (getVectorStaticAttr() || getVectorUnrollAttr() || getSeqUnrollAttr()))
+    return emitOpError()
+           << "vectorStatic, vectorUnroll or seqUnroll cannot appear with tile";
+  if (anyDeviceType(getVectorStaticDeviceTypeAttr(), hasNoVector) ||
+      anyDeviceType(getVectorUnrollDeviceTypeAttr(), hasNoVector))
+    return emitOpError()
+           << "vectorStatic or vectorUnroll cannot appear without vector";
+  if (anyDeviceType(getSeqUnrollDeviceTypeAttr(),
+                    [&](DeviceType deviceType) { return !hasSeq(deviceType); }))
+    return emitOpError() << "seqUnroll cannot appear without seq";
+  if (anyDeviceType(getVectorStaticDeviceTypeAttr(),
+                    [&](DeviceType deviceType) {
+                      return getVectorUnrollValue(deviceType).has_value();
+                    }))
+    return emitOpError()
+           << "vectorStatic and vectorUnroll cannot appear together";
 
   // auto, independent and seq attribute are mutually exclusive.
   llvm::SmallSet<mlir::acc::DeviceType, 3> deviceTypes;
@@ -3573,6 +3625,35 @@ mlir::Operation::operand_range
 LoopOp::getTileValues(mlir::acc::DeviceType deviceType) {
   return getValuesFromSegments(getTileOperandsDeviceType(), getTileOperands(),
                                getTileOperandsSegments(), deviceType);
+}
+
+/// Return the entry of \p sizes for \p deviceType, if any.
+static std::optional<int64_t>
+getSizeForDeviceType(ArrayAttr sizes, ArrayAttr deviceTypes,
+                     mlir::acc::DeviceType deviceType) {
+  if (!sizes)
+    return std::nullopt;
+  if (auto pos = findSegment(deviceTypes, deviceType))
+    return mlir::cast<IntegerAttr>(sizes[*pos]).getInt();
+  return std::nullopt;
+}
+
+std::optional<int64_t>
+LoopOp::getVectorStaticValue(mlir::acc::DeviceType deviceType) {
+  return getSizeForDeviceType(getVectorStaticAttr(),
+                              getVectorStaticDeviceTypeAttr(), deviceType);
+}
+
+std::optional<int64_t>
+LoopOp::getVectorUnrollValue(mlir::acc::DeviceType deviceType) {
+  return getSizeForDeviceType(getVectorUnrollAttr(),
+                              getVectorUnrollDeviceTypeAttr(), deviceType);
+}
+
+std::optional<int64_t>
+LoopOp::getSeqUnrollValue(mlir::acc::DeviceType deviceType) {
+  return getSizeForDeviceType(getSeqUnrollAttr(), getSeqUnrollDeviceTypeAttr(),
+                              deviceType);
 }
 
 std::optional<int64_t> LoopOp::getCollapseValue() {

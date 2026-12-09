@@ -69,17 +69,7 @@ public:
     if (!fd->hasAttr<CUDAGlobalAttr>())
       return;
 
-    unsigned n = cgm.getLangOpts().GPUMaxThreadsPerBlock;
-    if (const auto *flatWGS = fd->getAttr<AMDGPUFlatWorkGroupSizeAttr>()) {
-      n = flatWGS->getMax()
-              ->EvaluateKnownConstInt(cgm.getASTContext())
-              .getExtValue();
-    } else if (const auto *lb = fd->getAttr<CUDALaunchBoundsAttr>()) {
-      if (uint64_t maxThreads = lb->getMaxThreads()
-                                    ->EvaluateKnownConstInt(cgm.getASTContext())
-                                    .getExtValue())
-        n = maxThreads;
-    }
+    unsigned n = CodeGenUtils::getAMDGCNSPIRVMaxWorkGroupSize(fd);
 
     // Only x carries the flat WG size, reverse translated for AMDGPU targets.
     func->setAttr(

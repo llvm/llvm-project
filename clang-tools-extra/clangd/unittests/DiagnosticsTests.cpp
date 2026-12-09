@@ -450,6 +450,22 @@ TEST(DiagnosticsTest, ClangTidyEOF) {
                 diagSource(Diag::ClangTidy), diagName("llvm-include-order")))));
 }
 
+TEST(DiagnosticsTest, ClangTidyStaticInitializationCycleInitInInclude) {
+  auto TU = TestTU::withCode(R"cpp(
+    extern int X;
+    int A = X;
+    #include "init.inc"
+  )cpp");
+  TU.AdditionalFiles["init.inc"] = "int X = A;";
+  TU.ClangTidyProvider = addTidyChecks("misc-static-initialization-cycle");
+  Config Cfg;
+  Cfg.Diagnostics.ClangTidy.FastCheckFilter = Config::FastCheckPolicy::None;
+  WithContextValue WithCfg(Config::Key, std::move(Cfg));
+  // TODO: Report the cross-file cycle X -> A -> X once the check no longer
+  // depends on ParentMapContext.
+  EXPECT_THAT(TU.build().getDiagnostics(), IsEmpty());
+}
+
 TEST(DiagnosticTest, TemplatesInHeaders) {
   // Diagnostics from templates defined in headers are placed at the expansion.
   Annotations Main(R"cpp(
