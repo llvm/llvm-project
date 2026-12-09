@@ -8,7 +8,7 @@ void (__fastcall A::*doit())(int, int) {
 }
 
 // CHECK: define linkonce_odr x86_fastcallcc void @"??_9A@@$BA@AI"(ptr inreg noundef %this, ...) {{.*}} comdat align 2 {
-// CHECK: [[VPTR:%.*]] = getelementptr inbounds ptr, ptr %{{.*}}, i64 0
+// CHECK: [[VPTR:%.*]] = getelementptr inbounds i8, ptr %{{.*}}, i32 0
 // CHECK: [[CALLEE:%.*]] = load ptr, ptr [[VPTR]]
 // CHECK: musttail call x86_fastcallcc void (ptr, ...) [[CALLEE]](ptr inreg noundef %{{.*}}, ...)
 // CHECK: ret void

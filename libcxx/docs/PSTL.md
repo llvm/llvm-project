@@ -80,9 +80,9 @@ The following table shows which algorithms can run in parallel if the
 | std::mismatch | ✅ |
 | std::move | ✅ |
 | std::none_of | ✅ |
-| std::nth_element |  |
-| std::partial_sort |  |
-| std::partial_sort_copy |  |
+| std::nth_element | ❌ |
+| std::partial_sort | ❌ |
+| std::partial_sort_copy | ❌ |
 | std::partition | ❌ |
 | std::partition_copy | Planned |
 | std::reduce | ✅ |
@@ -122,5 +122,5 @@ The following table shows which algorithms can run in parallel if the
 | std::uninitialized_move_n | ✅ |
 | std::uninitialized_value_construct | ✅ |
 | std::uninitialized_value_construct_n | ✅ |
-| std::unique | Planned |
-| std::unique_copy | Planned |
+| std::unique | ❌ |
+| std::unique_copy | ✅ |

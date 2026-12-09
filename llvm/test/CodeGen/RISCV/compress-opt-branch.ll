@@ -18,6 +18,44 @@
 ; RUN:   | llvm-objdump -d --triple=riscv32 --mattr=-c,+f,+d -M no-aliases - \
 ; RUN:   | FileCheck -check-prefix=RV32IFD %s
 
+declare void @f()
+declare void @g()
+
+; RV32IFDC-LABEL: <small_imm_last_use>:
+; RV32IFDC-NEXT:  {{.*}} c.addi a0, -0xf
+; RV32IFDC-NEXT:  {{.*}} c.bnez a0,
+; RV32IFD-LABEL: <small_imm_last_use>:
+; RV32IFD-NEXT:  {{.*}} addi a1, zero, 0xf
+; RV32IFD-NEXT:  {{.*}} bne a0, a1,
+define void @small_imm_last_use(i32 %a) minsize {
+  %cmp = icmp eq i32 %a, 15
+  br i1 %cmp, label %then, label %else
+then:
+  tail call void @f()
+  ret void
+else:
+  tail call void @g()
+  ret void
+}
+
+; The target is outside C.BEQZ range. The C.ADDI still fits in two bytes.
+; RV32IFDC-LABEL: <small_imm_far_branch>:
+; RV32IFDC-NEXT:  {{.*}} c.addi a0, 0x1f
+; RV32IFDC-NEXT:  {{.*}} beq a0, zero,
+; RV32IFD-LABEL: <small_imm_far_branch>:
+; RV32IFD-NEXT:  {{.*}} addi a1, zero, -0x1f
+; RV32IFD-NEXT:  {{.*}} beq a0, a1,
+define void @small_imm_far_branch(i32 %a) optsize {
+  %cmp = icmp ne i32 %a, -31
+  br i1 %cmp, label %then, label %else
+then:
+  call void asm sideeffect ".space 256", ""()
+  tail call void @f()
+  ret void
+else:
+  tail call void @g()
+  ret void
+}
 
 ; constant is small and fit in 6 bit (compress imm)
 ; RV32IFDC-LABEL: <f_small_pos_eq>:

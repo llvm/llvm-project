@@ -177,7 +177,8 @@ deepCloneAliasScopes(iterator_range<Region::iterator> inlinedBlocks) {
   // uniquer.
   walker.addWalk([&](LLVM::AliasScopeDomainAttr domainAttr) {
     mapping[domainAttr] = LLVM::AliasScopeDomainAttr::get(
-        domainAttr.getContext(), domainAttr.getDescription());
+        domainAttr.getContext(), domainAttr.getDescription(),
+        domainAttr.getDisjointScopes());
   });
 
   walker.addWalk([&](LLVM::AliasScopeAttr scopeAttr) {
@@ -781,7 +782,7 @@ static Value handleByValArgument(OpBuilder &builder, Operation *callable,
   uint64_t targetAlignment = std::max(requestedAlignment, minimumAlignment);
   return handleByValArgumentInit(
       builder, argument.getLoc(), argument, elementType,
-      dataLayout.getTypeSize(elementType), targetAlignment);
+      dataLayout.getTypeAllocSize(elementType), targetAlignment);
 }
 
 namespace {

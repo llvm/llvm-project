@@ -17,8 +17,6 @@
 
 using namespace llvm;
 
-void LanaiMCAsmInfo::anchor() {}
-
 LanaiMCAsmInfo::LanaiMCAsmInfo(const Triple &T, const MCTargetOptions &Options)
     : MCAsmInfoELF(T, Options) {
   IsLittleEndian = false;

@@ -78,7 +78,7 @@ def : InstRW<[P5600WriteJump], (instrs B, BAL, BAL_BR, BEQ, BEQL, BGEZ, BGEZAL,
                                 SDBBP, SYSCALL, RetRA, TAILCALL, TAILCALLREG,
                                 TAILCALLREGHB, TEQ, TEQI, TGE, TGEI, TGEIU,
                                 TGEU, TLT, TLTI, TLTU, TNE, TNEI, TRAP,
-                                TTLTIU, WAIT, PAUSE)>;
+                                TRAP_TEQ, TTLTIU, WAIT, PAUSE)>;
 
 def : InstRW<[P5600WriteJumpAndLink], (instrs JAL, JALR, JALRHBPseudo,
                                        JALRPseudo, JALR_HB)>;
