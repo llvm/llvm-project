@@ -11,6 +11,10 @@
 
 #include "../llvm-libc-types/FILE.h"
 
+#ifdef __linux__
+#include "linux/stdio-macros.h"
+#endif
+
 #ifdef __cplusplus
 extern "C" FILE *stdin;
 extern "C" FILE *stdout;
@@ -83,19 +87,5 @@ extern FILE *stderr;
 #ifndef FOPEN_MAX
 #define FOPEN_MAX 8
 #endif
-
-#ifdef __linux__
-#ifndef RENAME_NOREPLACE
-#define RENAME_NOREPLACE (1 << 0)
-#endif
-
-#ifndef RENAME_EXCHANGE
-#define RENAME_EXCHANGE (1 << 1)
-#endif
-
-#ifndef RENAME_WHITEOUT
-#define RENAME_WHITEOUT (1 << 2)
-#endif
-#endif // __linux__
 
 #endif // LLVM_LIBC_MACROS_STDIO_MACROS_H
