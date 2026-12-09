@@ -7,8 +7,8 @@
 //===----------------------------------------------------------------------===//
 //
 // This file implements semantic analysis for the Safe C++ extensions
-// (P3390): the safe-operator, the safe-specifier condition, and the set of
-// operations that are not allowed in a safe context.
+// (P3390): the safe-operator, the safe-specifier condition, unsafe blocks, and
+// the checks on operations that are not allowed in a safe context.
 //
 //===----------------------------------------------------------------------===//
 
@@ -17,6 +17,7 @@
 #include "clang/AST/EvaluatedExprVisitor.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/StmtCXX.h"
+#include "clang/Basic/DiagnosticSema.h"
 #include "clang/Sema/Sema.h"
 
 using namespace clang;
@@ -45,54 +46,189 @@ static bool isMutableGlobal(const VarDecl *VD) {
          !VD->isConstexpr();
 }
 
+/// Returns the destructor that destroys an object of type \p T, or null if
+/// destroying it calls no destructor or only a trivial one.
+static const CXXDestructorDecl *getNonTrivialDestructor(const ASTContext &Ctx,
+                                                        QualType T) {
+  const auto *RD = Ctx.getBaseElementType(T)->getAsCXXRecordDecl();
+  if (!RD || !RD->hasDefinition() || RD->hasTrivialDestructor())
+    return nullptr;
+  return RD->getDestructor();
+}
+
 namespace {
 
-/// Finds the first operation in an expression that is not allowed in a safe
-/// context. The draft lists: dereferencing pointers and legacy references,
-/// pointer offset, subscript, difference and relational comparison, union
-/// member access, naming mutable static and thread_local variables, inline
-/// assembly, and calling functions that are not safe.
+/// The operations that are not allowed in a safe context. The order of the
+/// kinds up to IndirectCall matches err_safe_context_unsafe_operation, and the
+/// order from Call on matches err_safe_context_unsafe_call.
+enum class UnsafeOpKind {
+  PointerDeref,
+  LegacyReference,
+  PointerArith,
+  PointerDiff,
+  PointerCompare,
+  UnionMember,
+  MutableGlobal,
+  MutableMember,
+  InlineAsm,
+  Delete,
+  IndirectCall,
+  Call,
+  Construct,
+  Destroy,
+  Allocate,
+};
+
+struct UnsafeOp {
+  const Stmt *S;
+  SourceLocation Loc;
+  UnsafeOpKind Kind;
+  const FunctionDecl *Callee;
+};
+
+/// Finds the operations in a statement or expression that are not allowed in
+/// a safe context. The draft lists: dereferencing pointers and legacy
+/// references, pointer offset, subscript, difference and relational
+/// comparison, union member access, naming mutable static and thread_local
+/// variables, naming mutable members of const objects, inline assembly, and
+/// calling functions that are not safe, including implicit calls to
+/// constructors and destructors.
+///
+/// Unsafe blocks and conditions marked 'unsafe' are not searched, nor are
+/// unevaluated operands or the bodies of lambdas.
 class UnsafeOperationFinder
     : public ConstEvaluatedExprVisitor<UnsafeOperationFinder> {
   using Inherited = ConstEvaluatedExprVisitor<UnsafeOperationFinder>;
 
+  bool StopAtFirst;
+
 public:
-  const Stmt *Found = nullptr;
+  SmallVector<UnsafeOp, 4> Found;
 
-  explicit UnsafeOperationFinder(const ASTContext &Ctx) : Inherited(Ctx) {}
+  UnsafeOperationFinder(const ASTContext &Ctx, bool StopAtFirst)
+      : Inherited(Ctx), StopAtFirst(StopAtFirst) {}
 
-  void found(const Stmt *S) {
-    if (!Found)
-      Found = S;
+  void found(const Stmt *S, SourceLocation Loc, UnsafeOpKind Kind,
+             const FunctionDecl *Callee = nullptr) {
+    if (StopAtFirst && !Found.empty())
+      return;
+    if (UseLoc.isValid())
+      Loc = UseLoc;
+    Found.push_back({S, Loc, Kind, Callee});
+  }
+
+  void found(const Expr *E, UnsafeOpKind Kind,
+             const FunctionDecl *Callee = nullptr) {
+    found(E, E->getExprLoc(), Kind, Callee);
+  }
+
+  void visitIfPresent(const Stmt *S) {
+    if (S)
+      Visit(S);
+  }
+
+  void VisitUnsafeStmt(const UnsafeStmt *) {}
+
+  void VisitIfStmt(const IfStmt *S) {
+    visitIfPresent(S->getInit());
+    visitCondition(S->getConditionVariableDeclStmt(),
+                   S->getConditionVariable(), S->getCond());
+    // Only the branch that is not discarded by 'if constexpr' is checked.
+    if (std::optional<const Stmt *> Taken = S->getNondiscardedCase(Context)) {
+      visitIfPresent(*Taken);
+      return;
+    }
+    visitIfPresent(S->getThen());
+    visitIfPresent(S->getElse());
+  }
+
+  void VisitWhileStmt(const WhileStmt *S) {
+    visitCondition(S->getConditionVariableDeclStmt(),
+                   S->getConditionVariable(), S->getCond());
+    visitIfPresent(S->getBody());
+  }
+
+  void VisitForStmt(const ForStmt *S) {
+    visitIfPresent(S->getInit());
+    visitCondition(S->getConditionVariableDeclStmt(),
+                   S->getConditionVariable(), S->getCond());
+    visitIfPresent(S->getInc());
+    visitIfPresent(S->getBody());
+  }
+
+  void VisitSwitchStmt(const SwitchStmt *S) {
+    visitIfPresent(S->getInit());
+    visitCondition(S->getConditionVariableDeclStmt(),
+                   S->getConditionVariable(), S->getCond());
+    visitIfPresent(S->getBody());
+  }
+
+  void VisitCXXForRangeStmt(const CXXForRangeStmt *S) {
+    const VarDecl *Range = S->getRangeStmt()
+                               ? cast<VarDecl>(S->getRangeStmt()->getSingleDecl())
+                               : nullptr;
+    if (!Range || !Range->getType().getNonReferenceType()->isArrayType()) {
+      Inherited::VisitStmt(S);
+      return;
+    }
+    // Iterating over a built-in array stays within its bounds, so the
+    // pointer operations the loop is built from are not checked.
+    visitIfPresent(S->getInit());
+    visitIfPresent(S->getRangeStmt());
+    visitIfPresent(S->getBody());
+  }
+
+  void VisitCoroutineBodyStmt(const CoroutineBodyStmt *S) {
+    // Only the user-written body is checked; the coroutine machinery is not.
+    visitIfPresent(S->getBody());
+  }
+
+  void VisitDeclStmt(const DeclStmt *S) {
+    for (const Decl *D : S->decls()) {
+      const auto *VD = dyn_cast<VarDecl>(D);
+      if (!VD || !VD->hasLocalStorage())
+        continue;
+      if (const CXXDestructorDecl *Dtor =
+              getNonTrivialDestructor(Context, VD->getType());
+          Dtor && !isSafeToCall(Dtor))
+        found(S, VD->getLocation(), UnsafeOpKind::Destroy, Dtor);
+    }
+    Inherited::VisitStmt(S);
   }
 
   void VisitCallExpr(const CallExpr *CE) {
-    if (!isSafeCallee(CE))
-      found(CE);
+    if (!isSafeCallee(CE)) {
+      if (const FunctionDecl *FD = CE->getDirectCallee())
+        found(CE, UnsafeOpKind::Call, FD);
+      else
+        found(CE, UnsafeOpKind::IndirectCall);
+    }
     Inherited::VisitCallExpr(CE);
   }
 
   void VisitCXXConstructExpr(const CXXConstructExpr *E) {
     if (!isSafeToCall(E->getConstructor()))
-      found(E);
+      found(E, UnsafeOpKind::Construct, E->getConstructor());
     Inherited::VisitStmt(E);
   }
 
   void VisitCXXBindTemporaryExpr(const CXXBindTemporaryExpr *E) {
-    if (!isSafeToCall(E->getTemporary()->getDestructor()))
-      found(E);
+    const CXXDestructorDecl *Dtor = E->getTemporary()->getDestructor();
+    if (!isSafeToCall(Dtor))
+      found(E, UnsafeOpKind::Destroy, Dtor);
     Inherited::VisitStmt(E);
   }
 
   void VisitCXXNewExpr(const CXXNewExpr *E) {
     if (!isSafeToCall(E->getOperatorNew()))
-      found(E);
+      found(E, UnsafeOpKind::Allocate, E->getOperatorNew());
     Inherited::VisitStmt(E);
   }
 
   void VisitCXXDeleteExpr(const CXXDeleteExpr *E) {
     // Deleting through a pointer dereferences it.
-    found(E);
+    found(E, UnsafeOpKind::Delete);
+    Inherited::VisitStmt(E);
   }
 
   void VisitUnaryOperator(const UnaryOperator *E) {
@@ -102,14 +238,14 @@ public:
       // 'this' is not treated as a pointer dereference.
       if (T->isPointerType() &&
           !isa<CXXThisExpr>(E->getSubExpr()->IgnoreParenImpCasts()))
-        found(E);
+        found(E, UnsafeOpKind::PointerDeref);
       break;
     case UO_PreInc:
     case UO_PreDec:
     case UO_PostInc:
     case UO_PostDec:
       if (T->isPointerType())
-        found(E);
+        found(E, UnsafeOpKind::PointerArith);
       break;
     default:
       break;
@@ -121,16 +257,24 @@ public:
     bool LHSPtr = E->getLHS()->getType()->isPointerType();
     bool RHSPtr = E->getRHS()->getType()->isPointerType();
     switch (E->getOpcode()) {
-    case BO_Add:
     case BO_Sub:
+      if (LHSPtr && RHSPtr)
+        found(E, UnsafeOpKind::PointerDiff);
+      else if (LHSPtr)
+        found(E, UnsafeOpKind::PointerArith);
+      break;
+    case BO_Add:
     case BO_AddAssign:
     case BO_SubAssign:
+      if (LHSPtr || RHSPtr)
+        found(E, UnsafeOpKind::PointerArith);
+      break;
     case BO_LT:
     case BO_GT:
     case BO_LE:
     case BO_GE:
       if (LHSPtr || RHSPtr)
-        found(E);
+        found(E, UnsafeOpKind::PointerCompare);
       break;
     default:
       break;
@@ -143,41 +287,88 @@ public:
     // Subscripting a pointer is not.
     const Expr *Base = E->getBase()->IgnoreParenImpCasts();
     if (!Base->getType()->isArrayType())
-      found(E);
+      found(E, UnsafeOpKind::PointerArith);
     Inherited::VisitStmt(E);
   }
 
   void VisitMemberExpr(const MemberExpr *E) {
-    if (const auto *FD = dyn_cast<FieldDecl>(E->getMemberDecl());
-        FD && FD->getParent()->isUnion())
-      found(E);
-    else if (const auto *VD = dyn_cast<VarDecl>(E->getMemberDecl());
-             VD && isMutableGlobal(VD))
-      found(E);
+    const Expr *Base = E->getBase();
+    bool BaseIsThis = isa<CXXThisExpr>(Base->IgnoreParenImpCasts());
+    if (const auto *FD = dyn_cast<FieldDecl>(E->getMemberDecl())) {
+      QualType ObjectType = E->isArrow()
+                                ? Base->getType()->getPointeeType()
+                                : Base->getType();
+      if (FD->getParent()->isUnion())
+        found(E, UnsafeOpKind::UnionMember);
+      else if (FD->isMutable() && !ObjectType.isNull() &&
+               ObjectType.isConstQualified())
+        found(E, UnsafeOpKind::MutableMember);
+    } else if (const auto *VD = dyn_cast<VarDecl>(E->getMemberDecl());
+               VD && isMutableGlobal(VD)) {
+      found(E, UnsafeOpKind::MutableGlobal);
+    }
     // 'this' is not treated as a pointer dereference.
-    if (E->isArrow() && !isa<CXXThisExpr>(E->getBase()->IgnoreParenImpCasts()))
-      found(E);
+    if (E->isArrow() && !BaseIsThis)
+      found(E, UnsafeOpKind::PointerDeref);
     Inherited::VisitMemberExpr(E);
   }
 
   void VisitDeclRefExpr(const DeclRefExpr *E) {
-    if (const auto *VD = dyn_cast<VarDecl>(E->getDecl())) {
-      if (isMutableGlobal(VD) || VD->getType()->isReferenceType())
-        found(E);
-    }
+    const auto *VD = dyn_cast<VarDecl>(E->getDecl());
+    if (!VD)
+      return;
+    if (isMutableGlobal(VD))
+      found(E, UnsafeOpKind::MutableGlobal);
+    // Implicit references, such as the range of a range-based for loop, are
+    // part of a construct that is checked as a whole.
+    else if (VD->getType()->isReferenceType() && !VD->isImplicit())
+      found(E, UnsafeOpKind::LegacyReference);
   }
 
+  // Operations in a default argument or default member initializer are
+  // reported where it is used, since that is where they are performed.
   void VisitCXXDefaultArgExpr(const CXXDefaultArgExpr *E) {
-    Visit(E->getExpr());
+    visitAtUseLocation(E->getExpr(), E->getUsedLocation());
   }
 
   void VisitCXXDefaultInitExpr(const CXXDefaultInitExpr *E) {
-    Visit(E->getExpr());
+    visitAtUseLocation(E->getExpr(), E->getUsedLocation());
   }
 
-  void VisitAsmStmt(const AsmStmt *S) { found(S); }
+  void VisitAsmStmt(const AsmStmt *S) {
+    found(S, S->getAsmLoc(), UnsafeOpKind::InlineAsm);
+  }
 
 private:
+  /// When valid, the location every operation found is reported at.
+  SourceLocation UseLoc;
+
+  /// Visits \p E, reporting its operations at \p Loc. The outermost use
+  /// location wins, so a default argument used inside a default member
+  /// initializer is reported where the initializer is used.
+  void visitAtUseLocation(const Expr *E, SourceLocation Loc) {
+    if (UseLoc.isValid() || Loc.isInvalid()) {
+      Visit(E);
+      return;
+    }
+    UseLoc = Loc;
+    Visit(E);
+    UseLoc = SourceLocation();
+  }
+
+  /// Visits a condition unless it was marked 'unsafe'. A condition that
+  /// declares a variable is represented by the declaration and an expression
+  /// naming the variable; neither is checked when the initializer is marked.
+  void visitCondition(const DeclStmt *CondDeclStmt, const VarDecl *CondVar,
+                      const Expr *Cond) {
+    const Expr *Marked = CondVar ? CondVar->getInit() : Cond;
+    if (Marked && Context.isSafeCxxUnsafeOperand(Marked))
+      return;
+    visitIfPresent(CondDeclStmt);
+    if (!CondVar)
+      visitIfPresent(Cond);
+  }
+
   static bool isSafeCallee(const CallExpr *CE) {
     if (const FunctionDecl *FD = CE->getDirectCallee())
       return isSafeToCall(FD);
@@ -206,9 +397,55 @@ private:
 const Stmt *Sema::findUnsafeOperation(const Expr *E) {
   assert(!E->isInstantiationDependent() &&
          "safeness of a dependent expression is not known");
-  UnsafeOperationFinder Finder(Context);
+  UnsafeOperationFinder Finder(Context, /*StopAtFirst=*/true);
   Finder.Visit(E);
-  return Finder.Found;
+  return Finder.Found.empty() ? nullptr : Finder.Found.front().S;
+}
+
+void Sema::CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body) {
+  UnsafeOperationFinder Finder(Context, /*StopAtFirst=*/false);
+
+  if (const auto *Ctor = dyn_cast<CXXConstructorDecl>(FD)) {
+    for (const CXXCtorInitializer *Init : Ctor->inits()) {
+      const Expr *E = Init->getInit();
+      if (E && !Context.isSafeCxxUnsafeOperand(E))
+        Finder.Visit(E);
+    }
+  }
+
+  if (Body)
+    Finder.Visit(Body);
+
+  // A destructor destroys the members and bases of its class after its body
+  // runs. Those destructor calls are not in the AST.
+  if (const auto *Dtor = dyn_cast<CXXDestructorDecl>(FD)) {
+    const CXXRecordDecl *RD = Dtor->getParent();
+    auto CheckSubobject = [&](QualType T) {
+      if (const CXXDestructorDecl *Sub = getNonTrivialDestructor(Context, T);
+          Sub && !isSafeToCall(Sub))
+        Finder.found(Body, Dtor->getLocation(), UnsafeOpKind::Destroy, Sub);
+    };
+    if (!RD->isUnion()) {
+      for (const FieldDecl *Field : RD->fields())
+        CheckSubobject(Field->getType());
+    }
+    for (const CXXBaseSpecifier &Base : RD->bases())
+      CheckSubobject(Base.getType());
+  }
+
+  for (const UnsafeOp &Op : Finder.Found) {
+    if (Op.Kind >= UnsafeOpKind::Call && Op.Callee) {
+      Diag(Op.Loc, diag::err_safe_context_unsafe_call)
+          << (static_cast<unsigned>(Op.Kind) -
+              static_cast<unsigned>(UnsafeOpKind::Call))
+          << Op.Callee;
+      continue;
+    }
+    UnsafeOpKind Kind =
+        Op.Kind >= UnsafeOpKind::Call ? UnsafeOpKind::IndirectCall : Op.Kind;
+    Diag(Op.Loc, diag::err_safe_context_unsafe_operation)
+        << static_cast<unsigned>(Kind);
+  }
 }
 
 ExprResult Sema::BuildCXXSafeExpr(SourceLocation KeyLoc, Expr *Operand,

@@ -16994,6 +16994,15 @@ Decl *Sema::ActOnFinishFunctionBody(Decl *dcl, Stmt *Body, bool IsInstantiation,
       CheckCoroutineWrapper(FD);
   }
 
+  // Safe C++: a safe function's definition is checked once it is complete.
+  // Templates are checked when they are instantiated.
+  if (FD && Body && !FD->isInvalidDecl() && !FD->isDependentContext() &&
+      !FD->hasSkippedBody()) {
+    if (const auto *FPT = FD->getType()->getAs<FunctionProtoType>();
+        FPT && FPT->isSafe())
+      CheckSafeFunctionBody(FD, Body);
+  }
+
   // Diagnose invalid SYCL kernel entry point function declarations
   // and build SYCLKernelCallStmts for valid ones.
   if (FD && !FD->isInvalidDecl() && FD->hasAttr<SYCLKernelEntryPointAttr>()) {

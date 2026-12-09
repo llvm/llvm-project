@@ -8911,6 +8911,14 @@ public:
   /// searched. \p E must not be instantiation-dependent.
   const Stmt *findUnsafeOperation(const Expr *E);
 
+  /// Safe C++: diagnose every operation in the definition of the safe
+  /// function \p FD that is not allowed in a safe context. This covers \p Body,
+  /// the constructor initializers of a constructor (written or implicit), the
+  /// destruction of members and bases by a destructor, and the destruction of
+  /// local variables. Unsafe blocks, unsafe conditions and unsafe
+  /// mem-initializers are exempt.
+  void CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body);
+
   /// Safe C++: check the condition of a 'safe(expr)' specifier. Returns the
   /// condition to store in the function type when it is value-dependent, or
   /// null with \p IsSafe set to its value otherwise. \p IsSafe is false if the

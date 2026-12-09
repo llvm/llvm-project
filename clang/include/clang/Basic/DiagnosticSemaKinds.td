@@ -4214,6 +4214,17 @@ def err_cconv_varargs : Error<
   "variadic function cannot use %0 calling convention">;
 def err_safe_specifier_mismatch : Error<
   "%0 is declared %select{without|with}1 'safe' in a previous declaration">;
+def err_safe_context_unsafe_operation : Error<
+  "%select{dereferencing a pointer|using a legacy reference|"
+  "pointer arithmetic|pointer difference|relational comparison of pointers|"
+  "accessing a union member|"
+  "naming a mutable variable with static or thread storage duration|"
+  "naming a mutable member of a const object|inline assembly|"
+  "a delete-expression|calling a function that is not 'safe'}0 "
+  "is unsafe in a safe context">;
+def err_safe_context_unsafe_call : Error<
+  "calling %select{|constructor |destructor |allocation function }0%1, "
+  "which is not 'safe', is unsafe in a safe context">;
 def err_regparm_mismatch : Error<"function declared with regparm(%0) "
   "attribute was previously declared "
   "%plural{0:without the regparm|:with the regparm(%1)}1 attribute">;
