@@ -16,6 +16,7 @@
 # DEFINE:   -DCMAKE_C_COMPILER_ARG1="%cmake_c_compiler_arg1" \
 # DEFINE:   -DCMAKE_CXX_COMPILER="%cmake_cxx_compiler" \
 # DEFINE:   -DCMAKE_CXX_COMPILER_ARG1="%cmake_cxx_compiler_arg1" \
+# DEFINE:   %cmake_host_flags \
 # DEFINE:   -DCMAKE_MAKE_PROGRAM="%cmake_make_program" \
 # DEFINE:   -DLLVM_SOURCE_DIR="%llvm_src_root"
 # RUN: %{configure} -B %t/build

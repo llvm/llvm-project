@@ -1,0 +1,22 @@
+// RUN: not cir-opt %s -cir-call-conv-lowering=target=x86_64 2>&1 | FileCheck %s
+
+// x86-64 has no scalable vector types, so calling-convention lowering rejects
+// a signature that uses one.
+
+module attributes {
+  dlti.dl_spec = #dlti.dl_spec<
+    #dlti.dl_entry<i32, dense<32>: vector<2xi64>>,
+    #dlti.dl_entry<i64, dense<64>: vector<2xi64>>>
+} {
+
+  cir.func @take_scalable(%arg0: !cir.vector<[4] x !cir.float, sve_data>) requires_call_conv_lowering {
+    cir.return
+  }
+
+  // CHECK: error: 'cir.func' op scalable vector type '!cir.vector<[4] x !cir.float, sve_data>' is not supported by the target
+
+  cir.func private @return_scalable() -> !cir.vector<[16] x !cir.int<u, 1>, sve_predicate> requires_call_conv_lowering
+
+  // CHECK: error: 'cir.func' op scalable vector type '!cir.vector<[16] x !cir.int<u, 1>, sve_predicate>' is not supported by the target
+
+}

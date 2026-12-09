@@ -858,6 +858,8 @@ public:
 
   void Profile(llvm::FoldingSetNodeID &ID) const override {
     ID.AddPointer(getTag());
+    ID.AddPointer(RegionOfInterest);
+    ID.Add(ValueAtDereference);
   }
 
 private:
@@ -924,8 +926,10 @@ public:
 
   void Profile(llvm::FoldingSetNodeID &ID) const override {
     ID.AddPointer(ReturnVisitor::getTag());
+    ID.AddPointer(&getParentTracker());
     ID.AddPointer(CalleeSF);
     ID.AddBoolean(EnableNullFPSuppression);
+    ID.AddInteger(static_cast<int>(TKind));
   }
 
   PathDiagnosticPieceRef visitNodeInitial(const ExplodedNode *N,
@@ -1168,10 +1172,12 @@ public:
 void StoreSiteFinder::Profile(llvm::FoldingSetNodeID &ID) const {
   static int tag = 0;
   ID.AddPointer(&tag);
+  ID.AddPointer(&getParentTracker());
   ID.AddPointer(R);
   ID.Add(V);
   ID.AddInteger(static_cast<int>(Options.Kind));
   ID.AddBoolean(Options.EnableNullFPSuppression);
+  ID.AddPointer(OriginSF);
 }
 
 /// Returns true if \p N represents the DeclStmt declaring and initializing
@@ -1946,6 +1952,8 @@ public:
   void Profile(llvm::FoldingSetNodeID &ID) const override {
     static int x = 0;
     ID.AddPointer(&x);
+    ID.AddPointer(&getParentTracker());
+    ID.AddPointer(Origin);
   }
 
   PathDiagnosticPieceRef VisitNode(const ExplodedNode *N,
