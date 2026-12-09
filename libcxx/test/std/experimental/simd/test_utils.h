@@ -43,11 +43,17 @@ struct TestAllSimdAbiFunctor {
 };
 
 // TODO: Support long double (12 bytes) for 32-bits x86
-#ifdef __i386__
-using arithmetic_no_bool_types = types::concatenate_t<types::integer_types, types::type_list<float, double>>;
+#ifndef __i386__
+using simd_test_floating_point_types = types::type_list<float, double>;
 #else
-using arithmetic_no_bool_types = types::concatenate_t<types::integer_types, types::floating_point_types>;
+using simd_test_floating_point_types = types::standard_floating_point_types;
 #endif
+
+using simd_test_arithmetic_types =
+    types::concatenate_t<types::standard_integer_types,
+                         types::extended_integer_types,
+                         types::character_types,
+                         simd_test_floating_point_types>;
 
 // For interfaces with vectorizable type template parameters, we only use some common or boundary types
 // as template parameters for testing to ensure that the compilation time of a single test does not exceed.
@@ -64,7 +70,7 @@ using simd_test_types = types::concatenate_t<simd_test_integer_types, types::typ
 
 template <template <class T, std::size_t N> class Func>
 void test_all_simd_abi() {
-  types::for_each(arithmetic_no_bool_types(), TestAllSimdAbiFunctor<Func>());
+  types::for_each(simd_test_arithmetic_types(), TestAllSimdAbiFunctor<Func>());
 }
 
 constexpr size_t bit_ceil(size_t val) {

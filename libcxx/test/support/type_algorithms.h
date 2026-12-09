@@ -180,6 +180,12 @@ using bit_ints_8_16_32_64 =
               unsigned _BitInt(64)>;
 #endif
 
+using standard_integer_types = concatenate_t<standard_signed_integer_types, standard_unsigned_integer_types>;
+
+using extended_integer_types = concatenate_t<extended_signed_integer_types, extended_unsigned_integer_types>;
+
+using bit_precise_integer_types = concatenate_t<bit_precise_signed_integer_types, bit_precise_unsigned_integer_types>;
+
 // TODO: Consider renaming integer_types to nonbool_integer_types (or something similar).
 // N5054 [basic.fundamental]/11:
 // "The character types, bool, the signed and unsigned integer types, and cv-qualified versions
@@ -189,7 +195,9 @@ using integer_types = concatenate_t<character_types, signed_integer_types, unsig
 
 using integral_types = concatenate_t<integer_types, type_list<bool> >;
 
-using floating_point_types = type_list<float, double, long double>;
+using standard_floating_point_types = type_list<float, double, long double>;
+
+using floating_point_types = standard_floating_point_types;
 
 using arithmetic_types = concatenate_t<integral_types, floating_point_types>;
 
