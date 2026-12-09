@@ -222,8 +222,8 @@ def : ProcessorAlias<"alias-of-generic-rv32", "generic-rv32">;
 // CHECK-NEXT: #define CPU_ALIAS(NAME, ALIASED_NAME)
 // CHECK-NEXT: #endif
 // CHECK-EMPTY:
-// CHECK-NEXT: CPU_ALIAS("alias-of-rocket-rv64", "rocket-rv64")
 // CHECK-NEXT: CPU_ALIAS("alias-of-generic-rv32", "generic-rv32")
+// CHECK-NEXT: CPU_ALIAS("alias-of-rocket-rv64", "rocket-rv64")
 // CHECK-EMPTY:
 // CHECK-NEXT: #undef CPU_ALIAS
 

@@ -12,7 +12,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/ADT/DenseSet.h"
-#include "llvm/ADT/MapVector.h"
 #include "llvm/Support/Format.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/RISCVISAUtils.h"
@@ -21,6 +20,7 @@
 #include "llvm/TableGen/Record.h"
 #include "llvm/TableGen/StringToOffsetTable.h"
 #include "llvm/TableGen/TableGenBackend.h"
+#include <map>
 
 using namespace llvm;
 
@@ -288,9 +288,9 @@ static void emitRISCVCPUAliases(const RecordKeeper &RK, raw_ostream &OS) {
        RK.getAllDerivedDefinitionsIfDefined("RISCVProcessorModel"))
     Processors.insert(Rec->getValueAsString("Name"));
 
-  // Map alias name to canonical processor name. MapVector keeps the
-  // insertion order, making the output deterministic.
-  MapVector<StringRef, StringRef> Aliases;
+  // Map alias name to canonical processor name. std::map keeps the entries
+  // sorted by alias name for deterministic output.
+  std::map<StringRef, StringRef> Aliases;
   for (const Record *Rec :
        RK.getAllDerivedDefinitionsIfDefined("ProcessorAlias")) {
     StringRef Name = Rec->getValueAsString("Name");
