@@ -3085,7 +3085,8 @@ bool SymbolFileNativePDB::CompleteType(CompilerType &compiler_type) {
   if (!ts)
     return false;
 
-  PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts.GetSharedPointer());
+  PdbAstBuilder *ast_builder =
+      PdbAstBuilder::GetBuilder(*ts.GetSharedPointer());
   if (!ast_builder)
     return false;
   return ast_builder->CompleteType(compiler_type);
