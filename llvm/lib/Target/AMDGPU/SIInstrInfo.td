@@ -1137,7 +1137,6 @@ def AV_64_PSEUDO_IMM : Operand<i64> {
 
 def VReg32OrOffClass : AsmOperandClass {
   let Name = "VReg32OrOff";
-  let ParserMethod = "parseVReg32OrOff";
 }
 
 def SendMsg : CustomOperand;
@@ -1187,27 +1186,12 @@ def SCSrc_i1 : RegisterOperand<SReg_1_XEXEC> {
 }
 
 // ===----------------------------------------------------------------------===//
-// ExpSrc* Special cases for exp src operands which are printed as
-// "off" depending on en operand.
+// ExpSrc Special case for exp src operands which are printed as
+// "off" depending on the en operand.
 // ===----------------------------------------------------------------------===//
 
-def ExpSrc0 : RegisterOperand<VGPR_32> {
-  let PrintMethod = "printExpSrc0";
-  let ParserMatchClass = VReg32OrOffClass;
-}
-
-def ExpSrc1 : RegisterOperand<VGPR_32> {
-  let PrintMethod = "printExpSrc1";
-  let ParserMatchClass = VReg32OrOffClass;
-}
-
-def ExpSrc2 : RegisterOperand<VGPR_32> {
-  let PrintMethod = "printExpSrc2";
-  let ParserMatchClass = VReg32OrOffClass;
-}
-
-def ExpSrc3 : RegisterOperand<VGPR_32> {
-  let PrintMethod = "printExpSrc3";
+def ExpSrc : RegisterOperand<VGPR_32> {
+  let PrintMethod = "printExpSrc";
   let ParserMatchClass = VReg32OrOffClass;
 }
 
