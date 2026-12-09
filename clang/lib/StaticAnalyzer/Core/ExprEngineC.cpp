@@ -851,11 +851,6 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
   const StackFrame *SF = Pred->getStackFrame();
   SVal V = State->getSVal(Ex, SF);
 
-  // Lambda for handling the case when the operand is returned unchanged.
-  auto MakeNodeForIdentityOp = [U, Pred, V, &Engine = Engine]() {
-    return Engine.makeNodeWithBinding(Pred, U, V);
-  };
-
   switch (U->getOpcode()) {
   default:
     VisitIncrementDecrementOperator(U, Pred, Dst);
@@ -888,14 +883,14 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
         break;
       }
     }
-    Dst.insert(MakeNodeForIdentityOp());
+    Dst.insert(Engine.makeNodeWithBinding(Pred, U, V));
     break;
   case UO_Plus:
     assert(!U->isGLValue());
     [[fallthrough]];
   case UO_Deref:
   case UO_Extension:
-    Dst.insert(MakeNodeForIdentityOp());
+    Dst.insert(Engine.makeNodeWithBinding(Pred, U, V));
     break;
 
   case UO_LNot: {
