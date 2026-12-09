@@ -103,6 +103,7 @@
 #include "lldb/Host/Host.h"
 #include "lldb/Utility/StringExtractorGDBRemote.h"
 
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/StringMap.h"
@@ -1782,36 +1783,37 @@ bool ProcessGDBRemote::DoUpdateThreadList(ThreadList &old_thread_list,
     num_thread_ids = m_thread_ids.size();
   }
 
-  ThreadList old_thread_list_copy(old_thread_list);
-  if (num_thread_ids > 0) {
-    for (size_t i = 0; i < num_thread_ids; ++i) {
-      lldb::tid_t tid = m_thread_ids[i];
-      ThreadSP thread_sp(
-          old_thread_list_copy.RemoveThreadByProtocolID(tid, false));
-      if (!thread_sp) {
-        thread_sp = CreateThread(tid);
-        LLDB_LOG_VERBOSE(log, "Making new thread: {0} for thread ID: {1:x}.",
-                         thread_sp.get(), thread_sp->GetID());
-      } else {
-        LLDB_LOG_VERBOSE(log, "Found old thread: {0} for thread ID: {1:x}.",
-                         thread_sp.get(), thread_sp->GetID());
-      }
+  // Reuse the old thread for each thread ID that the stop still reports. Index
+  // the old threads by protocol ID first, since searching the old list for
+  // each ID would take time quadratic in the number of threads.
+  llvm::DenseMap<lldb::tid_t, ThreadSP> old_threads;
+  old_threads.reserve(old_thread_list.GetSize(false));
+  for (const ThreadSP &thread_sp : old_thread_list.Threads())
+    old_threads.try_emplace(thread_sp->GetProtocolID(), thread_sp);
 
-      SetThreadPc(thread_sp, i);
-      new_thread_list.AddThreadSortedByIndexID(thread_sp);
+  for (size_t i = 0; i < num_thread_ids; ++i) {
+    lldb::tid_t tid = m_thread_ids[i];
+    ThreadSP thread_sp;
+    auto pos = old_threads.find(tid);
+    if (pos == old_threads.end()) {
+      thread_sp = CreateThread(tid);
+      LLDB_LOG_VERBOSE(log, "Making new thread: {0} for thread ID: {1:x}.",
+                       thread_sp.get(), thread_sp->GetID());
+    } else {
+      thread_sp = std::move(pos->second);
+      old_threads.erase(pos);
+      LLDB_LOG_VERBOSE(log, "Found old thread: {0} for thread ID: {1:x}.",
+                       thread_sp.get(), thread_sp->GetID());
     }
+
+    SetThreadPc(thread_sp, i);
+    new_thread_list.AddThreadSortedByIndexID(thread_sp);
   }
 
-  // Whatever that is left in old_thread_list_copy are not present in
-  // new_thread_list. Remove non-existent threads from internal id table.
-  size_t old_num_thread_ids = old_thread_list_copy.GetSize(false);
-  for (size_t i = 0; i < old_num_thread_ids; i++) {
-    ThreadSP old_thread_sp(old_thread_list_copy.GetThreadAtIndex(i, false));
-    if (old_thread_sp) {
-      lldb::tid_t old_thread_id = old_thread_sp->GetProtocolID();
-      m_thread_id_to_index_id_map.erase(old_thread_id);
-    }
-  }
+  // The old threads that are left are not in new_thread_list. Remove their IDs
+  // from the internal ID table.
+  for (const auto &entry : old_threads)
+    m_thread_id_to_index_id_map.erase(entry.first);
 
   return true;
 }
