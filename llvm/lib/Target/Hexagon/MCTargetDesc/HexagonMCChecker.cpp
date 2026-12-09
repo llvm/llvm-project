@@ -389,9 +389,30 @@ bool HexagonMCChecker::checkCOFMax1() {
 }
 
 bool HexagonMCChecker::checkSlots() {
-  if (HexagonMCInstrInfo::slotsConsumed(MCII, STI, MCB) >
-      HexagonMCInstrInfo::packetSizeSlots(STI)) {
-    reportError("invalid instruction packet: out of slots");
+  unsigned const SlotsConsumed =
+      HexagonMCInstrInfo::slotsConsumed(MCII, STI, MCB);
+  unsigned const SlotsAvailable = HexagonMCInstrInfo::packetSizeSlots(STI);
+  if (SlotsConsumed > SlotsAvailable) {
+    reportError("invalid instruction packet: out of slots: only " +
+                Twine(SlotsAvailable) + " slots are available in a packet");
+    // Point at each instruction that consumes a slot, mirroring the accounting
+    // in HexagonMCInstrInfo::slotsConsumed, so the notes sum to the slot count
+    // reported above.
+    for (auto const &I : HexagonMCInstrInfo::bundleInstructions(MCB)) {
+      MCInst const &Inst = *I.getInst();
+      if (!HexagonMCInstrInfo::requiresSlot(STI, Inst))
+        continue;
+      if (HexagonMCInstrInfo::isDuplex(MCII, Inst)) {
+        // The duplex wrapper MCInst has no source location of its own, so point
+        // at its first sub-instruction instead. A duplex packs two
+        // sub-instructions, so it uses two of the packet's slots. The source
+        // line and caret printed for the note identify the instruction.
+        MCInst const &SubInst0 = *Inst.getOperand(0).getInst();
+        reportNote(SubInst0.getLoc(),
+                   "this duplex packs 2 sub-instructions and uses 2 slots");
+      } else
+        reportNote(Inst.getLoc(), "this instruction uses 1 slot");
+    }
     return false;
   }
   return true;

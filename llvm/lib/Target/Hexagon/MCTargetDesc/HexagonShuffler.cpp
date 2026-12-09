@@ -592,16 +592,48 @@ HexagonShuffler::HexagonPacketSummary HexagonShuffler::GetPacketSummary() {
 }
 
 bool HexagonShuffler::ValidPacketMemoryOps(
-    HexagonPacketSummary const &Summary) const {
-  // Check if the packet is legal.
+    HexagonPacketSummary const &Summary) {
+  // Check if the packet is legal, emitting a specific reason for the first
+  // memory-op rule that is violated.
   const unsigned ZCVIloads = Summary.AllCVIloads - Summary.NonZCVIloads;
-  const bool ValidHVXMem =
-      Summary.NonZCVIloads <= 1 && ZCVIloads <= 1 && Summary.CVIstores <= 1;
-  const bool InvalidPacket =
-      ((Summary.load0 > 1 || Summary.store0 > 1 || !ValidHVXMem) ||
-       (Summary.duplex > 1 || (Summary.duplex && Summary.memory)));
 
-  return !InvalidPacket;
+  if (Summary.load0 > 1) {
+    reportError(
+        "invalid instruction packet: more than one load requires slot 0");
+    return false;
+  }
+  if (Summary.NonZCVIloads > 1) {
+    reportError("invalid instruction packet: more than one HVX vector load");
+    return false;
+  }
+  if (ZCVIloads > 1) {
+    reportError(
+        "invalid instruction packet: more than one HVX Z-register load");
+    return false;
+  }
+  // Prefer the HVX-specific message for vector stores. Every HVX vector store
+  // is slot-0-only, so it would also trip the store0 check below; check it
+  // first so a scalar slot-0 store still falls through to store0.
+  if (Summary.CVIstores > 1) {
+    reportError("invalid instruction packet: more than one HVX vector store");
+    return false;
+  }
+  if (Summary.store0 > 1) {
+    reportError(
+        "invalid instruction packet: more than one store requires slot 0");
+    return false;
+  }
+  if (Summary.duplex > 1) {
+    reportError("invalid instruction packet: more than one duplex instruction");
+    return false;
+  }
+  if (Summary.duplex && Summary.memory) {
+    reportError("invalid instruction packet: duplex instruction cannot be "
+                "combined with a memory operation");
+    return false;
+  }
+
+  return true;
 }
 
 void HexagonShuffler::restrictPreferSlot3(HexagonPacketSummary const &Summary,
@@ -636,7 +668,7 @@ bool HexagonShuffler::check(const bool RequireShuffle) {
     return false;
 
   if (!ValidPacketMemoryOps(Summary)) {
-    reportError("invalid instruction packet");
+    // ValidPacketMemoryOps has already emitted a specific diagnostic.
     return false;
   }
 

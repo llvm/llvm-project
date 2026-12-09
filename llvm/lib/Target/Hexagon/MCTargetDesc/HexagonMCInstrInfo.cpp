@@ -148,8 +148,8 @@ bool canonicalizePacketImpl(MCInstrInfo const &MCII, MCSubtargetInfo const &STI,
   // end-loop is in the bundle.
   HexagonMCInstrInfo::padEndloop(MCB, Context);
 
-  // If compounding and duplexing didn't reduce the size below
-  // 4 or less we have a packet that is too big.
+  // If compounding and duplexing didn't reduce the number of encoding words
+  // to HEXAGON_PACKET_SIZE or fewer, the packet is too large to encode.
   if (HexagonMCInstrInfo::bundleSize(MCB) > HEXAGON_PACKET_SIZE) {
     if (Check)
       Check->reportError("invalid instruction packet: out of slots");
