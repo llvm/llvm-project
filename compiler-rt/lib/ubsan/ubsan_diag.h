@@ -219,29 +219,12 @@ struct ReportOptions {
 
 bool ignoreReport(SourceLocation SLoc, ReportOptions Opts, ErrorType ET);
 
-// Called when a UBSan handler begins processing an error.
-// Used internally for running sanitizers at the same time as ubsan
-extern "C" SANITIZER_INTERFACE_ATTRIBUTE void __ubsan_handle_error_begin(void);
-
-// Called when a UBSan handler finishes processing an error.
-extern "C" SANITIZER_INTERFACE_ATTRIBUTE void __ubsan_handle_error_end(void);
-
-class ScopedHandleErrorHook {
-public:
-  ScopedHandleErrorHook() { __ubsan_handle_error_begin(); }
-  ~ScopedHandleErrorHook() { __ubsan_handle_error_end(); }
-
-  ScopedHandleErrorHook(const ScopedHandleErrorHook &) = delete;
-  void operator=(const ScopedHandleErrorHook &) = delete;
-};
-
 #define GET_REPORT_OPTIONS(unrecoverable_handler)                              \
   GET_CALLER_PC_BP;                                                            \
   ReportOptions Opts = {};                                                     \
   Opts.FromUnrecoverableHandler = unrecoverable_handler;                       \
   Opts.pc = pc;                                                                \
-  Opts.bp = bp;                                                                \
-  ScopedHandleErrorHook HandleErrorHook
+  Opts.bp = bp
 
 /// Optional hook from the offload interceptor to symbolize a device PC.
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE void

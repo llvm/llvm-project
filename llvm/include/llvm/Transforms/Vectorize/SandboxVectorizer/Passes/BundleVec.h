@@ -66,9 +66,6 @@ private:
   /// \p UserBB is the block of the user bundle.
   Value *createShuffle(Value *VecOp, const ShuffleMask &Mask,
                        BasicBlock *UserBB);
-  /// Packs all elements of \p ToPack into a vector and returns that vector. \p
-  /// UserBB is the block of the user bundle.
-  Value *createPack(BndlRef<Value *> ToPack, BasicBlock *UserBB);
 
   /// Helper class describing how(if) to vectorize the code.
   class ActionsVector {

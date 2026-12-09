@@ -196,6 +196,10 @@ void createMaskOpRegion(OpBuilder &builder, Operation *maskableOp);
 Operation *maskOperation(OpBuilder &builder, Operation *maskableOp, Value mask,
                          Value passthru = Value());
 
+/// Returns the vector.mask operation that masks `op`, or `op` itself if it is
+/// not masked.
+Operation *getMaskingOpOrSelf(Operation *op);
+
 /// Creates a vector select operation that picks values from `newValue` or
 /// `passthru` for each result vector lane based on `mask`. This utility is used
 /// to propagate the pass-thru value for masked-out or expeculatively executed

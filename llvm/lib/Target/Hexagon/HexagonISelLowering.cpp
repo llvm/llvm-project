@@ -3174,23 +3174,50 @@ HexagonTargetLowering::LowerBUILD_VECTOR(SDValue Op, SelectionDAG &DAG) const {
     if (All1)
       return DAG.getNode(HexagonISD::PTRUE, dl, VecTy);
 
-    // For each i1 element in the resulting predicate register, put 1
-    // shifted by the index of the element into a general-purpose register,
-    // then or them together and transfer it back into a predicate register.
-    SDValue Rs[8];
+    // The basic idea is to construct the predicate register value by simpler
+    // integer operations. A vector of i1 is effectively a bitfield.
+    // For example, for v2i1, we have 2 elements. In the predicate register,
+    // each element of v2i1 corresponds to 4 bits (8/2).
+    // If the element is true, we want those 4 bits to be 1s (i.e., 0xF).
+    // If the element is false, we want those 4 bits to be 0s.
+    //
+    // Optimized approach: Generate a select for each vector element.
+    // For v2i1:
+    //   Element 0: Select (Op[0], 0x0F, 0x00)
+    //   Element 1: Select (Op[1], 0xF0, 0x00)
+    //   Result = Element 0 | Element 1
+    //
+    // This logic applies similarly to v4i1 (2 bits per element, 4 selects)
+    // and v8i1 (1 bit per element, 8 selects).
+
     SDValue Z = getZero(dl, MVT::i32, DAG);
     // Always produce 8 bits, repeat inputs if necessary.
-    unsigned Rep = 8 / VecTy.getVectorNumElements();
-    for (unsigned i = 0; i != 8; ++i) {
-      SDValue S = DAG.getConstant(1ull << i, dl, MVT::i32);
-      Rs[i] = DAG.getSelect(dl, MVT::i32, Ops[i/Rep], S, Z);
+    // NumElts is the number of elements in the boolean vector (2, 4, or 8).
+    unsigned NumElts = VecTy.getVectorNumElements();
+    // Rep is the number of bits each boolean element occupies in the 8-bit
+    // predicate. v2i1 -> 4 bits; v4i1 -> 2 bits; v8i1 -> 1 bit
+    unsigned Rep = 8 / NumElts;
+    SmallVector<SDValue, 8> Sels;
+    for (unsigned i = 0; i != NumElts; ++i) {
+      // Calculate the mask for the i-th element.
+      // The mask has 'Rep' consecutive 1s, shifted by 'i * Rep'.
+      // e.g. for v2i1, i=0: Mask = 0x0F << 0 = 0x0F
+      //                i=1: Mask = 0x0F << 4 = 0xF0
+      unsigned Mask = ((1 << Rep) - 1) << (i * Rep);
+      SDValue S = DAG.getConstant(Mask, dl, MVT::i32);
+      // Generate the select instruction:
+      // If Ops[i] is true, select the Mask.
+      // If Ops[i] is false, select Zero.
+      Sels.push_back(DAG.getSelect(dl, MVT::i32, Ops[i], S, Z));
     }
-    for (ArrayRef<SDValue> A(Rs); A.size() != 1; A = A.drop_back(A.size()/2)) {
-      for (unsigned i = 0, e = A.size()/2; i != e; ++i)
-        Rs[i] = DAG.getNode(ISD::OR, dl, MVT::i32, Rs[2*i], Rs[2*i+1]);
+    for (ArrayRef<SDValue> A(Sels); A.size() != 1;
+         A = A.drop_back(A.size() / 2)) {
+      for (unsigned i = 0, e = A.size() / 2; i != e; ++i)
+        Sels[i] =
+            DAG.getNode(ISD::OR, dl, MVT::i32, Sels[2 * i], Sels[2 * i + 1]);
     }
     // Move the value directly to a predicate register.
-    return getInstr(Hexagon::C2_tfrrp, dl, VecTy, {Rs[0]}, DAG);
+    return getInstr(Hexagon::C2_tfrrp, dl, VecTy, {Sels[0]}, DAG);
   }
 
   return SDValue();
