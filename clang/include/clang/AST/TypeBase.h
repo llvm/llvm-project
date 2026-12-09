@@ -2363,8 +2363,6 @@ protected:
     LLVM_PREFERRED_TYPE(TypeBitfields)
     unsigned : NumTypeBits;
 
-    static constexpr unsigned NumCoupledDeclsBits = 4;
-    unsigned NumCoupledDecls : NumCoupledDeclsBits;
     LLVM_PREFERRED_TYPE(bool)
     unsigned CountInBytes : 1;
     LLVM_PREFERRED_TYPE(bool)
@@ -2926,6 +2924,11 @@ public:
   /// boolean type, an enum type whose underlying type is a boolean type, or a
   /// vector of booleans.
   bool hasBooleanRepresentation() const;
+
+  /// Determine whether conversion to this type has the semantics of conversion
+  /// to bool: the type is bool, or an enumeration with a fixed underlying type
+  /// of bool (C23 6.7.3.3p16).
+  bool hasBooleanConversionSemantics() const;
 
   // Type Checking Functions: Check to see if this type is structurally the
   // specified type, ignoring typedefs and qualifiers, and return a pointer to

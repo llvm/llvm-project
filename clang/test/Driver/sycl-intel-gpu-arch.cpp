@@ -50,10 +50,33 @@
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=xe-pvc -Xarch_igca_20ca -DFOO -Xarch_xe-pvc -DBAR \
 // RUN:   -c %s 2>&1 | FileCheck -check-prefixes=CHK-XARCH %s
-// CHK-XARCH: warning: argument unused during compilation: '-Xarch_xe-pvc -DBAR'
+// CHK-XARCH: warning: '-Xarch_xe-pvc' has no effect: device code for 'xe-pvc' is compiled as part of IGCA target 'igca_20ca'; use '-Xarch_igca_20ca', which applies to every GPU of that target
+// CHK-XARCH-NOT: argument unused during compilation
 // CHK-XARCH-NOT: "-D" "BAR"
 // CHK-XARCH: "-cc1" "-triple" "spirv64-unknown-unknown"{{.*}} "-D" "FOO"
 // CHK-XARCH-NOT: "-D" "BAR"
+
+/// xe-mtl-u and xe-mtl-h share one device compile for igca_30r, so the hint
+/// for xe-mtl-u names igca_30r, which also applies to xe-mtl-h.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-arch=xe-mtl-u,xe-mtl-h -Xarch_xe-mtl-u -DBAR -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-XARCH-SHARED %s
+// CHK-XARCH-SHARED: warning: '-Xarch_xe-mtl-u' has no effect: device code for 'xe-mtl-u' is compiled as part of IGCA target 'igca_30r'; use '-Xarch_igca_30r', which applies to every GPU of that target
+// CHK-XARCH-SHARED-NOT: "-D" "BAR"
+
+/// If the Intel GPU's IGCA target isn't compiled, there is nothing to suggest,
+/// so the argument is reported as unused.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-arch=xe-mtl-u -Xarch_xe-pvc -DBAR -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-XARCH-OTHER %s
+// CHK-XARCH-OTHER: warning: argument unused during compilation: '-Xarch_xe-pvc -DBAR'
+
+/// Like the "unused" warning, the hint is silenced by -Qunused-arguments.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-arch=xe-pvc -Xarch_xe-pvc -DBAR -Qunused-arguments -Werror \
+// RUN:   -c %s 2>&1 | FileCheck -check-prefixes=CHK-XARCH-QUIET %s
+// CHK-XARCH-QUIET-NOT: warning:
+// CHK-XARCH-QUIET-NOT: error:
 
 /// Static libraries are searched for the IGCA target of an Intel GPU, once for
 /// Intel GPUs that share it.

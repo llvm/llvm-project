@@ -526,9 +526,6 @@ define <8 x i32> @clmulh_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; RV32-NEXT:    vmv.v.x v28, a0
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
-; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs4r.v v28, (a0) # vscale x 32-byte Folded Spill
@@ -536,12 +533,7 @@ define <8 x i32> @clmulh_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; RV32-NEXT:    vzext.vf2 v12, v10
 ; RV32-NEXT:    vand.vv v24, v12, v28
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
-; RV32-NEXT:    add a1, a1, a0
-; RV32-NEXT:    slli a0, a0, 1
-; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    slli a0, a0, 4
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs4r.v v24, (a0) # vscale x 32-byte Folded Spill
@@ -553,16 +545,13 @@ define <8 x i32> @clmulh_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; RV32-NEXT:    vsetivli zero, 8, e64, m4, ta, ma
 ; RV32-NEXT:    vand.vv v20, v0, v16
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs4r.v v20, (a0) # vscale x 32-byte Folded Spill
 ; RV32-NEXT:    vand.vv v8, v12, v16
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 3
+; RV32-NEXT:    slli a0, a0, 2
 ; RV32-NEXT:    mv a1, a0
 ; RV32-NEXT:    slli a0, a0, 1
 ; RV32-NEXT:    add a0, a0, a1
@@ -570,23 +559,31 @@ define <8 x i32> @clmulh_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs4r.v v8, (a0) # vscale x 32-byte Folded Spill
 ; RV32-NEXT:    vand.vv v28, v0, v28
-; RV32-NEXT:    addi a0, sp, 16
+; RV32-NEXT:    csrr a0, vlenb
+; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    mv a1, a0
+; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    add a0, sp, a0
+; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs4r.v v28, (a0) # vscale x 32-byte Folded Spill
 ; RV32-NEXT:    vmul.vv v8, v28, v8
 ; RV32-NEXT:    vmul.vv v20, v20, v24
 ; RV32-NEXT:    vxor.vi v8, v8, 0
 ; RV32-NEXT:    vxor.vv v8, v8, v20
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 16
+; RV32-NEXT:    addi a0, sp, 16
 ; RV32-NEXT:    vs4r.v v8, (a0) # vscale x 32-byte Folded Spill
 ; RV32-NEXT:    lui a0, 559241
 ; RV32-NEXT:    addi a0, a0, -1912
 ; RV32-NEXT:    vsetivli zero, 16, e32, m4, ta, ma
 ; RV32-NEXT:    vmv.v.x v20, a0
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 4
+; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    mv a1, a0
+; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    add a1, a1, a0
+; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs4r.v v20, (a0) # vscale x 32-byte Folded Spill
@@ -598,6 +595,9 @@ define <8 x i32> @clmulh_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; RV32-NEXT:    vmv.v.x v24, a0
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 3
+; RV32-NEXT:    mv a1, a0
+; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs4r.v v24, (a0) # vscale x 32-byte Folded Spill
@@ -607,37 +607,28 @@ define <8 x i32> @clmulh_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; RV32-NEXT:    vand.vv v0, v0, v20
 ; RV32-NEXT:    vmul.vv v20, v12, v4
 ; RV32-NEXT:    vmul.vv v24, v0, v8
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 16
+; RV32-NEXT:    addi a0, sp, 16
 ; RV32-NEXT:    vl4r.v v28, (a0) # vscale x 32-byte Folded Reload
 ; RV32-NEXT:    vxor.vv v20, v28, v20
 ; RV32-NEXT:    vxor.vv v20, v20, v24
 ; RV32-NEXT:    vand.vv v16, v20, v16
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs4r.v v16, (a0) # vscale x 32-byte Folded Spill
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
-; RV32-NEXT:    add a1, a1, a0
-; RV32-NEXT:    slli a0, a0, 1
-; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    slli a0, a0, 4
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl4r.v v16, (a0) # vscale x 32-byte Folded Reload
-; RV32-NEXT:    addi a0, sp, 16
-; RV32-NEXT:    vl4r.v v28, (a0) # vscale x 32-byte Folded Reload
-; RV32-NEXT:    vmul.vv v20, v28, v16
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 2
 ; RV32-NEXT:    mv a1, a0
 ; RV32-NEXT:    slli a0, a0, 2
 ; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    add a0, sp, a0
+; RV32-NEXT:    addi a0, a0, 16
+; RV32-NEXT:    vl4r.v v28, (a0) # vscale x 32-byte Folded Reload
+; RV32-NEXT:    vmul.vv v20, v28, v16
+; RV32-NEXT:    csrr a0, vlenb
+; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl4r.v v16, (a0) # vscale x 32-byte Folded Reload
@@ -646,7 +637,7 @@ define <8 x i32> @clmulh_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; RV32-NEXT:    vxor.vv v20, v20, v24
 ; RV32-NEXT:    vmul.vv v24, v12, v8
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 3
+; RV32-NEXT:    slli a0, a0, 2
 ; RV32-NEXT:    mv a1, a0
 ; RV32-NEXT:    slli a0, a0, 1
 ; RV32-NEXT:    add a0, a0, a1
@@ -658,31 +649,22 @@ define <8 x i32> @clmulh_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; RV32-NEXT:    vxor.vv v16, v20, v16
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
-; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl4r.v v20, (a0) # vscale x 32-byte Folded Reload
 ; RV32-NEXT:    vand.vv v16, v16, v20
 ; RV32-NEXT:    vor.vi v16, v16, 0
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 16
+; RV32-NEXT:    addi a0, sp, 16
 ; RV32-NEXT:    vl4r.v v20, (a0) # vscale x 32-byte Folded Reload
 ; RV32-NEXT:    vor.vv v16, v16, v20
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
-; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs4r.v v16, (a0) # vscale x 32-byte Folded Spill
 ; RV32-NEXT:    vmul.vv v20, v28, v8
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 3
+; RV32-NEXT:    slli a0, a0, 2
 ; RV32-NEXT:    mv a1, a0
 ; RV32-NEXT:    slli a0, a0, 1
 ; RV32-NEXT:    add a0, a0, a1
@@ -690,10 +672,7 @@ define <8 x i32> @clmulh_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl4r.v v16, (a0) # vscale x 32-byte Folded Reload
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl4r.v v24, (a0) # vscale x 32-byte Folded Reload
@@ -701,12 +680,7 @@ define <8 x i32> @clmulh_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; RV32-NEXT:    vxor.vi v20, v20, 0
 ; RV32-NEXT:    vxor.vv v20, v20, v24
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
-; RV32-NEXT:    add a1, a1, a0
-; RV32-NEXT:    slli a0, a0, 1
-; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    slli a0, a0, 4
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl4r.v v16, (a0) # vscale x 32-byte Folded Reload
@@ -716,25 +690,22 @@ define <8 x i32> @clmulh_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; RV32-NEXT:    vxor.vv v16, v20, v16
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 16
-; RV32-NEXT:    vl4r.v v20, (a0) # vscale x 32-byte Folded Reload
-; RV32-NEXT:    vand.vv v16, v16, v20
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 2
 ; RV32-NEXT:    mv a1, a0
 ; RV32-NEXT:    slli a0, a0, 1
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl4r.v v20, (a0) # vscale x 32-byte Folded Reload
+; RV32-NEXT:    vand.vv v16, v16, v20
+; RV32-NEXT:    csrr a0, vlenb
+; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    add a0, sp, a0
+; RV32-NEXT:    addi a0, a0, 16
+; RV32-NEXT:    vl4r.v v20, (a0) # vscale x 32-byte Folded Reload
 ; RV32-NEXT:    vor.vv v16, v20, v16
 ; RV32-NEXT:    vmul.vv v20, v28, v4
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl4r.v v24, (a0) # vscale x 32-byte Folded Reload
@@ -742,7 +713,7 @@ define <8 x i32> @clmulh_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; RV32-NEXT:    vxor.vi v20, v20, 0
 ; RV32-NEXT:    vxor.vv v8, v20, v8
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 3
+; RV32-NEXT:    slli a0, a0, 2
 ; RV32-NEXT:    mv a1, a0
 ; RV32-NEXT:    slli a0, a0, 1
 ; RV32-NEXT:    add a0, a0, a1
@@ -751,12 +722,7 @@ define <8 x i32> @clmulh_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; RV32-NEXT:    vl4r.v v20, (a0) # vscale x 32-byte Folded Reload
 ; RV32-NEXT:    vmul.vv v12, v12, v20
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
-; RV32-NEXT:    add a1, a1, a0
-; RV32-NEXT:    slli a0, a0, 1
-; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    slli a0, a0, 4
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl4r.v v20, (a0) # vscale x 32-byte Folded Reload
@@ -764,7 +730,12 @@ define <8 x i32> @clmulh_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; RV32-NEXT:    vxor.vv v8, v8, v12
 ; RV32-NEXT:    vxor.vv v8, v8, v20
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 4
+; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    mv a1, a0
+; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    add a1, a1, a0
+; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl4r.v v12, (a0) # vscale x 32-byte Folded Reload
@@ -795,9 +766,7 @@ define <8 x i32> @clmulh_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; RV64-NEXT:    csrr a0, vlenb
 ; RV64-NEXT:    slli a0, a0, 2
 ; RV64-NEXT:    mv a2, a0
-; RV64-NEXT:    slli a0, a0, 1
-; RV64-NEXT:    add a2, a2, a0
-; RV64-NEXT:    slli a0, a0, 1
+; RV64-NEXT:    slli a0, a0, 2
 ; RV64-NEXT:    add a0, a0, a2
 ; RV64-NEXT:    add a0, sp, a0
 ; RV64-NEXT:    addi a0, a0, 16
@@ -810,16 +779,16 @@ define <8 x i32> @clmulh_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; RV64-NEXT:    vand.vx v16, v4, a3
 ; RV64-NEXT:    vand.vx v8, v0, a3
 ; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    slli a0, a0, 3
-; RV64-NEXT:    mv a2, a0
-; RV64-NEXT:    slli a0, a0, 1
-; RV64-NEXT:    add a0, a0, a2
+; RV64-NEXT:    slli a0, a0, 4
 ; RV64-NEXT:    add a0, sp, a0
 ; RV64-NEXT:    addi a0, a0, 16
 ; RV64-NEXT:    vs4r.v v8, (a0) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    vand.vx v20, v4, a1
 ; RV64-NEXT:    csrr a0, vlenb
 ; RV64-NEXT:    slli a0, a0, 3
+; RV64-NEXT:    mv a2, a0
+; RV64-NEXT:    slli a0, a0, 1
+; RV64-NEXT:    add a0, a0, a2
 ; RV64-NEXT:    add a0, sp, a0
 ; RV64-NEXT:    addi a0, a0, 16
 ; RV64-NEXT:    vs4r.v v20, (a0) # vscale x 32-byte Folded Spill
@@ -829,151 +798,119 @@ define <8 x i32> @clmulh_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; RV64-NEXT:    vmul.vv v12, v16, v12
 ; RV64-NEXT:    csrr a2, vlenb
 ; RV64-NEXT:    slli a2, a2, 2
-; RV64-NEXT:    mv a4, a2
-; RV64-NEXT:    slli a2, a2, 1
-; RV64-NEXT:    add a2, a2, a4
 ; RV64-NEXT:    add a2, sp, a2
 ; RV64-NEXT:    addi a2, a2, 16
 ; RV64-NEXT:    vs4r.v v12, (a2) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    csrr a2, vlenb
-; RV64-NEXT:    slli a2, a2, 4
+; RV64-NEXT:    slli a2, a2, 2
+; RV64-NEXT:    mv a4, a2
+; RV64-NEXT:    slli a2, a2, 1
+; RV64-NEXT:    add a4, a4, a2
+; RV64-NEXT:    slli a2, a2, 1
+; RV64-NEXT:    add a2, a2, a4
 ; RV64-NEXT:    add a2, sp, a2
 ; RV64-NEXT:    addi a2, a2, 16
 ; RV64-NEXT:    vs4r.v v16, (a2) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    lui a2, 279620
 ; RV64-NEXT:    vmul.vv v8, v20, v8
-; RV64-NEXT:    csrr a4, vlenb
-; RV64-NEXT:    slli a4, a4, 2
-; RV64-NEXT:    mv a5, a4
-; RV64-NEXT:    slli a4, a4, 2
-; RV64-NEXT:    add a4, a4, a5
-; RV64-NEXT:    add a4, sp, a4
-; RV64-NEXT:    addi a4, a4, 16
+; RV64-NEXT:    addi a4, sp, 16
 ; RV64-NEXT:    vs4r.v v8, (a4) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    addi a2, a2, 1092
 ; RV64-NEXT:    slli a4, a2, 32
 ; RV64-NEXT:    add a2, a2, a4
 ; RV64-NEXT:    vand.vx v28, v4, a2
 ; RV64-NEXT:    vmul.vv v8, v28, v24
-; RV64-NEXT:    csrr a4, vlenb
-; RV64-NEXT:    slli a4, a4, 2
-; RV64-NEXT:    mv a5, a4
-; RV64-NEXT:    slli a4, a4, 2
-; RV64-NEXT:    add a4, a4, a5
-; RV64-NEXT:    add a4, sp, a4
-; RV64-NEXT:    addi a4, a4, 16
+; RV64-NEXT:    addi a4, sp, 16
 ; RV64-NEXT:    vl4r.v v12, (a4) # vscale x 32-byte Folded Reload
 ; RV64-NEXT:    csrr a4, vlenb
 ; RV64-NEXT:    slli a4, a4, 2
-; RV64-NEXT:    mv a5, a4
-; RV64-NEXT:    slli a4, a4, 1
-; RV64-NEXT:    add a4, a4, a5
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
 ; RV64-NEXT:    vl4r.v v20, (a4) # vscale x 32-byte Folded Reload
 ; RV64-NEXT:    vxor.vv v12, v12, v20
 ; RV64-NEXT:    vxor.vv v8, v12, v8
-; RV64-NEXT:    csrr a4, vlenb
-; RV64-NEXT:    slli a4, a4, 2
-; RV64-NEXT:    mv a5, a4
-; RV64-NEXT:    slli a4, a4, 2
-; RV64-NEXT:    add a4, a4, a5
-; RV64-NEXT:    add a4, sp, a4
-; RV64-NEXT:    addi a4, a4, 16
+; RV64-NEXT:    addi a4, sp, 16
 ; RV64-NEXT:    vs4r.v v8, (a4) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    vand.vx v4, v4, a0
 ; RV64-NEXT:    vand.vx v0, v0, a2
 ; RV64-NEXT:    vmul.vv v8, v4, v0
 ; RV64-NEXT:    csrr a4, vlenb
 ; RV64-NEXT:    slli a4, a4, 2
-; RV64-NEXT:    mv a5, a4
-; RV64-NEXT:    slli a4, a4, 1
-; RV64-NEXT:    add a4, a4, a5
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
 ; RV64-NEXT:    vs4r.v v8, (a4) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    vmul.vv v8, v16, v24
 ; RV64-NEXT:    csrr a4, vlenb
-; RV64-NEXT:    slli a4, a4, 2
+; RV64-NEXT:    slli a4, a4, 3
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
 ; RV64-NEXT:    vs4r.v v8, (a4) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    csrr a4, vlenb
 ; RV64-NEXT:    slli a4, a4, 2
 ; RV64-NEXT:    mv a5, a4
-; RV64-NEXT:    slli a4, a4, 1
-; RV64-NEXT:    add a5, a5, a4
-; RV64-NEXT:    slli a4, a4, 1
+; RV64-NEXT:    slli a4, a4, 2
 ; RV64-NEXT:    add a4, a4, a5
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
 ; RV64-NEXT:    vl4r.v v8, (a4) # vscale x 32-byte Folded Reload
 ; RV64-NEXT:    csrr a4, vlenb
 ; RV64-NEXT:    slli a4, a4, 3
+; RV64-NEXT:    mv a5, a4
+; RV64-NEXT:    slli a4, a4, 1
+; RV64-NEXT:    add a4, a4, a5
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
 ; RV64-NEXT:    vl4r.v v20, (a4) # vscale x 32-byte Folded Reload
 ; RV64-NEXT:    vmul.vv v8, v20, v8
-; RV64-NEXT:    addi a4, sp, 16
-; RV64-NEXT:    vs4r.v v8, (a4) # vscale x 32-byte Folded Spill
-; RV64-NEXT:    csrr a4, vlenb
-; RV64-NEXT:    slli a4, a4, 2
-; RV64-NEXT:    mv a5, a4
-; RV64-NEXT:    slli a4, a4, 2
-; RV64-NEXT:    add a4, a4, a5
-; RV64-NEXT:    add a4, sp, a4
-; RV64-NEXT:    addi a4, a4, 16
-; RV64-NEXT:    vl4r.v v12, (a4) # vscale x 32-byte Folded Reload
 ; RV64-NEXT:    csrr a4, vlenb
 ; RV64-NEXT:    slli a4, a4, 2
 ; RV64-NEXT:    mv a5, a4
 ; RV64-NEXT:    slli a4, a4, 1
 ; RV64-NEXT:    add a4, a4, a5
+; RV64-NEXT:    add a4, sp, a4
+; RV64-NEXT:    addi a4, a4, 16
+; RV64-NEXT:    vs4r.v v8, (a4) # vscale x 32-byte Folded Spill
+; RV64-NEXT:    addi a4, sp, 16
+; RV64-NEXT:    vl4r.v v12, (a4) # vscale x 32-byte Folded Reload
+; RV64-NEXT:    csrr a4, vlenb
+; RV64-NEXT:    slli a4, a4, 2
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
 ; RV64-NEXT:    vl4r.v v8, (a4) # vscale x 32-byte Folded Reload
 ; RV64-NEXT:    vxor.vv v12, v12, v8
-; RV64-NEXT:    csrr a4, vlenb
-; RV64-NEXT:    slli a4, a4, 2
-; RV64-NEXT:    mv a5, a4
-; RV64-NEXT:    slli a4, a4, 2
-; RV64-NEXT:    add a4, a4, a5
-; RV64-NEXT:    add a4, sp, a4
-; RV64-NEXT:    addi a4, a4, 16
+; RV64-NEXT:    addi a4, sp, 16
 ; RV64-NEXT:    vs4r.v v12, (a4) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    csrr a4, vlenb
-; RV64-NEXT:    slli a4, a4, 2
+; RV64-NEXT:    slli a4, a4, 3
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
 ; RV64-NEXT:    vl4r.v v8, (a4) # vscale x 32-byte Folded Reload
-; RV64-NEXT:    addi a4, sp, 16
-; RV64-NEXT:    vl4r.v v12, (a4) # vscale x 32-byte Folded Reload
-; RV64-NEXT:    vxor.vv v8, v12, v8
 ; RV64-NEXT:    csrr a4, vlenb
 ; RV64-NEXT:    slli a4, a4, 2
 ; RV64-NEXT:    mv a5, a4
 ; RV64-NEXT:    slli a4, a4, 1
 ; RV64-NEXT:    add a4, a4, a5
+; RV64-NEXT:    add a4, sp, a4
+; RV64-NEXT:    addi a4, a4, 16
+; RV64-NEXT:    vl4r.v v12, (a4) # vscale x 32-byte Folded Reload
+; RV64-NEXT:    vxor.vv v8, v12, v8
+; RV64-NEXT:    csrr a4, vlenb
+; RV64-NEXT:    slli a4, a4, 2
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
 ; RV64-NEXT:    vs4r.v v8, (a4) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    vmul.vv v8, v28, v0
 ; RV64-NEXT:    csrr a4, vlenb
-; RV64-NEXT:    slli a4, a4, 2
+; RV64-NEXT:    slli a4, a4, 3
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
 ; RV64-NEXT:    vs4r.v v8, (a4) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    csrr a4, vlenb
-; RV64-NEXT:    slli a4, a4, 3
-; RV64-NEXT:    mv a5, a4
-; RV64-NEXT:    slli a4, a4, 1
-; RV64-NEXT:    add a4, a4, a5
+; RV64-NEXT:    slli a4, a4, 4
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
 ; RV64-NEXT:    vl4r.v v8, (a4) # vscale x 32-byte Folded Reload
 ; RV64-NEXT:    vmul.vv v8, v4, v8
-; RV64-NEXT:    addi a4, sp, 16
-; RV64-NEXT:    vs4r.v v8, (a4) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    csrr a4, vlenb
 ; RV64-NEXT:    slli a4, a4, 2
 ; RV64-NEXT:    mv a5, a4
@@ -981,84 +918,62 @@ define <8 x i32> @clmulh_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; RV64-NEXT:    add a4, a4, a5
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
-; RV64-NEXT:    vl4r.v v12, (a4) # vscale x 32-byte Folded Reload
+; RV64-NEXT:    vs4r.v v8, (a4) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    csrr a4, vlenb
 ; RV64-NEXT:    slli a4, a4, 2
+; RV64-NEXT:    add a4, sp, a4
+; RV64-NEXT:    addi a4, a4, 16
+; RV64-NEXT:    vl4r.v v12, (a4) # vscale x 32-byte Folded Reload
+; RV64-NEXT:    csrr a4, vlenb
+; RV64-NEXT:    slli a4, a4, 3
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
 ; RV64-NEXT:    vl4r.v v8, (a4) # vscale x 32-byte Folded Reload
 ; RV64-NEXT:    vxor.vv v12, v12, v8
-; RV64-NEXT:    addi a4, sp, 16
-; RV64-NEXT:    vl4r.v v8, (a4) # vscale x 32-byte Folded Reload
-; RV64-NEXT:    vxor.vv v8, v12, v8
 ; RV64-NEXT:    csrr a4, vlenb
 ; RV64-NEXT:    slli a4, a4, 2
 ; RV64-NEXT:    mv a5, a4
-; RV64-NEXT:    slli a4, a4, 2
+; RV64-NEXT:    slli a4, a4, 1
 ; RV64-NEXT:    add a4, a4, a5
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
+; RV64-NEXT:    vl4r.v v8, (a4) # vscale x 32-byte Folded Reload
+; RV64-NEXT:    vxor.vv v8, v12, v8
+; RV64-NEXT:    addi a4, sp, 16
 ; RV64-NEXT:    vl4r.v v12, (a4) # vscale x 32-byte Folded Reload
 ; RV64-NEXT:    vand.vx v12, v12, a3
-; RV64-NEXT:    csrr a3, vlenb
-; RV64-NEXT:    slli a3, a3, 2
-; RV64-NEXT:    mv a4, a3
-; RV64-NEXT:    slli a3, a3, 2
-; RV64-NEXT:    add a3, a3, a4
-; RV64-NEXT:    add a3, sp, a3
-; RV64-NEXT:    addi a3, a3, 16
+; RV64-NEXT:    addi a3, sp, 16
 ; RV64-NEXT:    vs4r.v v12, (a3) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    vand.vx v8, v8, a1
 ; RV64-NEXT:    csrr a1, vlenb
 ; RV64-NEXT:    slli a1, a1, 2
-; RV64-NEXT:    mv a3, a1
-; RV64-NEXT:    slli a1, a1, 1
-; RV64-NEXT:    add a1, a1, a3
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
 ; RV64-NEXT:    vs4r.v v8, (a1) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 3
-; RV64-NEXT:    mv a3, a1
-; RV64-NEXT:    slli a1, a1, 1
-; RV64-NEXT:    add a1, a1, a3
+; RV64-NEXT:    slli a1, a1, 4
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
 ; RV64-NEXT:    vl4r.v v8, (a1) # vscale x 32-byte Folded Reload
 ; RV64-NEXT:    vmul.vv v8, v16, v8
 ; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 2
+; RV64-NEXT:    slli a1, a1, 3
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
 ; RV64-NEXT:    vs4r.v v8, (a1) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    vmul.vv v8, v20, v0
-; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 2
-; RV64-NEXT:    mv a3, a1
-; RV64-NEXT:    slli a1, a1, 2
-; RV64-NEXT:    add a1, a1, a3
-; RV64-NEXT:    add a1, sp, a1
-; RV64-NEXT:    addi a1, a1, 16
+; RV64-NEXT:    addi a1, sp, 16
 ; RV64-NEXT:    vl4r.v v16, (a1) # vscale x 32-byte Folded Reload
 ; RV64-NEXT:    csrr a1, vlenb
 ; RV64-NEXT:    slli a1, a1, 2
-; RV64-NEXT:    mv a3, a1
-; RV64-NEXT:    slli a1, a1, 1
-; RV64-NEXT:    add a1, a1, a3
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
 ; RV64-NEXT:    vl4r.v v12, (a1) # vscale x 32-byte Folded Reload
 ; RV64-NEXT:    vor.vv v16, v12, v16
-; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 2
-; RV64-NEXT:    mv a3, a1
-; RV64-NEXT:    slli a1, a1, 2
-; RV64-NEXT:    add a1, a1, a3
-; RV64-NEXT:    add a1, sp, a1
-; RV64-NEXT:    addi a1, a1, 16
+; RV64-NEXT:    addi a1, sp, 16
 ; RV64-NEXT:    vs4r.v v16, (a1) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 2
+; RV64-NEXT:    slli a1, a1, 3
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
 ; RV64-NEXT:    vl4r.v v12, (a1) # vscale x 32-byte Folded Reload
@@ -1066,9 +981,7 @@ define <8 x i32> @clmulh_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; RV64-NEXT:    csrr a1, vlenb
 ; RV64-NEXT:    slli a1, a1, 2
 ; RV64-NEXT:    mv a3, a1
-; RV64-NEXT:    slli a1, a1, 1
-; RV64-NEXT:    add a3, a3, a1
-; RV64-NEXT:    slli a1, a1, 1
+; RV64-NEXT:    slli a1, a1, 2
 ; RV64-NEXT:    add a1, a1, a3
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
@@ -1078,28 +991,24 @@ define <8 x i32> @clmulh_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; RV64-NEXT:    vxor.vv v12, v16, v12
 ; RV64-NEXT:    vxor.vv v8, v12, v8
 ; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 4
+; RV64-NEXT:    slli a1, a1, 2
+; RV64-NEXT:    mv a3, a1
+; RV64-NEXT:    slli a1, a1, 1
+; RV64-NEXT:    add a3, a3, a1
+; RV64-NEXT:    slli a1, a1, 1
+; RV64-NEXT:    add a1, a1, a3
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
 ; RV64-NEXT:    vl4r.v v12, (a1) # vscale x 32-byte Folded Reload
 ; RV64-NEXT:    vmul.vv v12, v12, v0
 ; RV64-NEXT:    vmul.vv v16, v20, v24
 ; RV64-NEXT:    vand.vx v8, v8, a2
-; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 2
-; RV64-NEXT:    mv a2, a1
-; RV64-NEXT:    slli a1, a1, 2
-; RV64-NEXT:    add a1, a1, a2
-; RV64-NEXT:    add a1, sp, a1
-; RV64-NEXT:    addi a1, a1, 16
+; RV64-NEXT:    addi a1, sp, 16
 ; RV64-NEXT:    vl4r.v v20, (a1) # vscale x 32-byte Folded Reload
 ; RV64-NEXT:    vor.vv v8, v20, v8
 ; RV64-NEXT:    vxor.vv v12, v16, v12
 ; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 3
-; RV64-NEXT:    mv a2, a1
-; RV64-NEXT:    slli a1, a1, 1
-; RV64-NEXT:    add a1, a1, a2
+; RV64-NEXT:    slli a1, a1, 4
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
 ; RV64-NEXT:    vl4r.v v16, (a1) # vscale x 32-byte Folded Reload
@@ -1107,9 +1016,7 @@ define <8 x i32> @clmulh_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; RV64-NEXT:    csrr a1, vlenb
 ; RV64-NEXT:    slli a1, a1, 2
 ; RV64-NEXT:    mv a2, a1
-; RV64-NEXT:    slli a1, a1, 1
-; RV64-NEXT:    add a2, a2, a1
-; RV64-NEXT:    slli a1, a1, 1
+; RV64-NEXT:    slli a1, a1, 2
 ; RV64-NEXT:    add a1, a1, a2
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
@@ -1169,10 +1076,7 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV32-NEXT:    vsetvli a1, zero, e32, m8, ta, ma
 ; RV32-NEXT:    vmv.v.x v0, a0
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
-; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    slli a0, a0, 5
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs8r.v v0, (a0) # vscale x 64-byte Folded Spill
@@ -1180,9 +1084,11 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV32-NEXT:    vzext.vf2 v16, v12
 ; RV32-NEXT:    vand.vv v24, v16, v0
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 4
+; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    add a1, a1, a0
+; RV32-NEXT:    slli a0, a0, 1
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
@@ -1194,110 +1100,90 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV32-NEXT:    vmv.v.x v8, a0
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs8r.v v8, (a0) # vscale x 64-byte Folded Spill
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v8, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    vsetivli zero, 16, e64, m8, ta, ma
 ; RV32-NEXT:    vand.vv v8, v24, v8
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
-; RV32-NEXT:    add a1, a1, a0
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    slli a0, a0, 6
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs8r.v v8, (a0) # vscale x 64-byte Folded Spill
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v8, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    vand.vv v8, v16, v8
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 5
+; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs8r.v v8, (a0) # vscale x 64-byte Folded Spill
 ; RV32-NEXT:    vand.vv v8, v24, v0
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    add a0, a0, a1
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 16
-; RV32-NEXT:    vs8r.v v8, (a0) # vscale x 64-byte Folded Spill
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 5
+; RV32-NEXT:    slli a0, a0, 4
 ; RV32-NEXT:    mv a1, a0
 ; RV32-NEXT:    slli a0, a0, 1
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
-; RV32-NEXT:    vl8r.v v8, (a0) # vscale x 64-byte Folded Reload
+; RV32-NEXT:    vs8r.v v8, (a0) # vscale x 64-byte Folded Spill
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    mv a1, a0
 ; RV32-NEXT:    slli a0, a0, 3
+; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    add a0, sp, a0
+; RV32-NEXT:    addi a0, a0, 16
+; RV32-NEXT:    vl8r.v v8, (a0) # vscale x 64-byte Folded Reload
+; RV32-NEXT:    csrr a0, vlenb
+; RV32-NEXT:    slli a0, a0, 4
+; RV32-NEXT:    mv a1, a0
+; RV32-NEXT:    slli a0, a0, 1
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v0, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    vmul.vv v8, v0, v8
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 6
+; RV32-NEXT:    slli a0, a0, 4
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs8r.v v8, (a0) # vscale x 64-byte Folded Spill
+; RV32-NEXT:    csrr a0, vlenb
+; RV32-NEXT:    slli a0, a0, 6
+; RV32-NEXT:    add a0, sp, a0
+; RV32-NEXT:    addi a0, a0, 16
+; RV32-NEXT:    vl8r.v v8, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    mv a1, a0
 ; RV32-NEXT:    slli a0, a0, 1
 ; RV32-NEXT:    add a1, a1, a0
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    add a0, a0, a1
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 16
-; RV32-NEXT:    vl8r.v v8, (a0) # vscale x 64-byte Folded Reload
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 4
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    slli a0, a0, 1
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v0, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    vmul.vv v0, v8, v0
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 6
+; RV32-NEXT:    slli a0, a0, 4
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v8, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    vxor.vi v8, v8, 0
 ; RV32-NEXT:    vxor.vv v8, v8, v0
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 4
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 16
+; RV32-NEXT:    addi a0, sp, 16
 ; RV32-NEXT:    vs8r.v v8, (a0) # vscale x 64-byte Folded Spill
 ; RV32-NEXT:    lui a0, 559241
 ; RV32-NEXT:    addi a0, a0, -1912
@@ -1305,13 +1191,16 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV32-NEXT:    vmv.v.x v0, a0
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 5
+; RV32-NEXT:    mv a1, a0
+; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs8r.v v0, (a0) # vscale x 64-byte Folded Spill
 ; RV32-NEXT:    vsetivli zero, 16, e64, m8, ta, ma
 ; RV32-NEXT:    vand.vv v8, v16, v0
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 6
+; RV32-NEXT:    slli a0, a0, 4
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs8r.v v8, (a0) # vscale x 64-byte Folded Spill
@@ -1320,17 +1209,17 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV32-NEXT:    vsetvli a1, zero, e32, m8, ta, ma
 ; RV32-NEXT:    vmv.v.x v8, a0
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 4
+; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    slli a0, a0, 2
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs8r.v v8, (a0) # vscale x 64-byte Folded Spill
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 4
+; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    slli a0, a0, 2
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
@@ -1338,9 +1227,9 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV32-NEXT:    vsetivli zero, 16, e64, m8, ta, ma
 ; RV32-NEXT:    vand.vv v8, v16, v8
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 4
+; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    slli a0, a0, 2
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
@@ -1352,75 +1241,62 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV32-NEXT:    mv a1, a0
 ; RV32-NEXT:    slli a0, a0, 1
 ; RV32-NEXT:    add a1, a1, a0
-; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    slli a0, a0, 2
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs8r.v v0, (a0) # vscale x 64-byte Folded Spill
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 6
+; RV32-NEXT:    slli a0, a0, 4
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    vmul.vv v24, v16, v24
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 3
+; RV32-NEXT:    mv a1, a0
+; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs8r.v v24, (a0) # vscale x 64-byte Folded Spill
 ; RV32-NEXT:    vmul.vv v24, v0, v8
-; RV32-NEXT:    addi a0, sp, 16
-; RV32-NEXT:    vs8r.v v24, (a0) # vscale x 64-byte Folded Spill
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 4
+; RV32-NEXT:    mv a1, a0
+; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
+; RV32-NEXT:    vs8r.v v24, (a0) # vscale x 64-byte Folded Spill
+; RV32-NEXT:    addi a0, sp, 16
 ; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 3
+; RV32-NEXT:    mv a1, a0
+; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v0, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    vxor.vv v0, v24, v0
-; RV32-NEXT:    addi a0, sp, 16
+; RV32-NEXT:    csrr a0, vlenb
+; RV32-NEXT:    slli a0, a0, 4
+; RV32-NEXT:    mv a1, a0
+; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    add a0, sp, a0
+; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    vxor.vv v0, v0, v24
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    vand.vv v24, v0, v24
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    add a0, a0, a1
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 16
-; RV32-NEXT:    vs8r.v v24, (a0) # vscale x 64-byte Folded Spill
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 4
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    add a0, a0, a1
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 16
-; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    add a0, a0, a1
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 16
-; RV32-NEXT:    vl8r.v v0, (a0) # vscale x 64-byte Folded Reload
-; RV32-NEXT:    vmul.vv v24, v0, v24
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 4
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs8r.v v24, (a0) # vscale x 64-byte Folded Spill
@@ -1429,39 +1305,51 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV32-NEXT:    mv a1, a0
 ; RV32-NEXT:    slli a0, a0, 1
 ; RV32-NEXT:    add a1, a1, a0
-; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    add a0, sp, a0
+; RV32-NEXT:    addi a0, a0, 16
+; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
+; RV32-NEXT:    csrr a0, vlenb
+; RV32-NEXT:    slli a0, a0, 4
+; RV32-NEXT:    mv a1, a0
+; RV32-NEXT:    slli a0, a0, 1
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v0, (a0) # vscale x 64-byte Folded Reload
+; RV32-NEXT:    vmul.vv v24, v0, v24
+; RV32-NEXT:    addi a0, sp, 16
+; RV32-NEXT:    vs8r.v v24, (a0) # vscale x 64-byte Folded Spill
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 6
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
-; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
-; RV32-NEXT:    vmul.vv v24, v0, v24
+; RV32-NEXT:    vl8r.v v0, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 4
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
+; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
+; RV32-NEXT:    vmul.vv v24, v0, v24
+; RV32-NEXT:    addi a0, sp, 16
 ; RV32-NEXT:    vl8r.v v0, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    vxor.vi v0, v0, 0
 ; RV32-NEXT:    vxor.vv v24, v0, v24
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 4
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs8r.v v24, (a0) # vscale x 64-byte Folded Spill
 ; RV32-NEXT:    vmul.vv v24, v16, v8
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 3
+; RV32-NEXT:    mv a1, a0
+; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs8r.v v24, (a0) # vscale x 64-byte Folded Spill
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 5
+; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
@@ -1471,33 +1359,42 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV32-NEXT:    mv a1, a0
 ; RV32-NEXT:    slli a0, a0, 1
 ; RV32-NEXT:    add a1, a1, a0
-; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    slli a0, a0, 2
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    vmul.vv v24, v24, v0
-; RV32-NEXT:    addi a0, sp, 16
-; RV32-NEXT:    vs8r.v v24, (a0) # vscale x 64-byte Folded Spill
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 4
+; RV32-NEXT:    mv a1, a0
+; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
-; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 16
-; RV32-NEXT:    vl8r.v v0, (a0) # vscale x 64-byte Folded Reload
-; RV32-NEXT:    vxor.vv v0, v24, v0
+; RV32-NEXT:    vs8r.v v24, (a0) # vscale x 64-byte Folded Spill
 ; RV32-NEXT:    addi a0, sp, 16
 ; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
-; RV32-NEXT:    vxor.vv v0, v0, v24
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    mv a1, a0
 ; RV32-NEXT:    slli a0, a0, 1
 ; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    add a0, sp, a0
+; RV32-NEXT:    addi a0, a0, 16
+; RV32-NEXT:    vl8r.v v0, (a0) # vscale x 64-byte Folded Reload
+; RV32-NEXT:    vxor.vv v0, v24, v0
+; RV32-NEXT:    csrr a0, vlenb
+; RV32-NEXT:    slli a0, a0, 4
+; RV32-NEXT:    mv a1, a0
+; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    add a0, sp, a0
+; RV32-NEXT:    addi a0, a0, 16
+; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
+; RV32-NEXT:    vxor.vv v0, v0, v24
+; RV32-NEXT:    csrr a0, vlenb
+; RV32-NEXT:    slli a0, a0, 5
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
@@ -1505,91 +1402,70 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV32-NEXT:    vor.vi v0, v0, 0
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    vor.vv v24, v0, v24
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs8r.v v24, (a0) # vscale x 64-byte Folded Spill
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 3
+; RV32-NEXT:    slli a0, a0, 4
 ; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 3
+; RV32-NEXT:    slli a0, a0, 1
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    vmul.vv v24, v24, v8
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
-; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    slli a0, a0, 5
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs8r.v v24, (a0) # vscale x 64-byte Folded Spill
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 5
+; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v0, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
-; RV32-NEXT:    add a1, a1, a0
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    slli a0, a0, 6
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    vmul.vv v24, v24, v0
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
-; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    slli a0, a0, 5
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v0, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    vxor.vi v0, v0, 0
 ; RV32-NEXT:    vxor.vv v24, v0, v24
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
-; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    slli a0, a0, 5
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs8r.v v24, (a0) # vscale x 64-byte Folded Spill
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 4
+; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    add a1, a1, a0
+; RV32-NEXT:    slli a0, a0, 1
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    vmul.vv v24, v16, v24
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 4
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 16
+; RV32-NEXT:    addi a0, sp, 16
 ; RV32-NEXT:    vs8r.v v24, (a0) # vscale x 64-byte Folded Spill
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 6
+; RV32-NEXT:    slli a0, a0, 4
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
@@ -1598,7 +1474,7 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV32-NEXT:    mv a1, a0
 ; RV32-NEXT:    slli a0, a0, 1
 ; RV32-NEXT:    add a1, a1, a0
-; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    slli a0, a0, 2
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
@@ -1606,9 +1482,20 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV32-NEXT:    vmul.vv v24, v0, v24
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 3
+; RV32-NEXT:    mv a1, a0
+; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vs8r.v v24, (a0) # vscale x 64-byte Folded Spill
+; RV32-NEXT:    csrr a0, vlenb
+; RV32-NEXT:    slli a0, a0, 5
+; RV32-NEXT:    add a0, sp, a0
+; RV32-NEXT:    addi a0, a0, 16
+; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
+; RV32-NEXT:    addi a0, sp, 16
+; RV32-NEXT:    vl8r.v v0, (a0) # vscale x 64-byte Folded Reload
+; RV32-NEXT:    vxor.vv v0, v24, v0
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    mv a1, a0
@@ -1617,22 +1504,11 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 4
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 16
-; RV32-NEXT:    vl8r.v v0, (a0) # vscale x 64-byte Folded Reload
-; RV32-NEXT:    vxor.vv v0, v24, v0
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 16
-; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    vxor.vv v0, v0, v24
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 4
+; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    slli a0, a0, 2
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
@@ -1640,13 +1516,18 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV32-NEXT:    vand.vv v0, v0, v24
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 3
+; RV32-NEXT:    add a0, sp, a0
+; RV32-NEXT:    addi a0, a0, 16
+; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
+; RV32-NEXT:    vor.vv v24, v24, v0
+; RV32-NEXT:    csrr a0, vlenb
+; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    mv a1, a0
 ; RV32-NEXT:    slli a0, a0, 2
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
-; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
-; RV32-NEXT:    vor.vv v24, v24, v0
+; RV32-NEXT:    vs8r.v v24, (a0) # vscale x 64-byte Folded Spill
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 4
 ; RV32-NEXT:    mv a1, a0
@@ -1654,28 +1535,15 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
-; RV32-NEXT:    vs8r.v v24, (a0) # vscale x 64-byte Folded Spill
-; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    add a0, a0, a1
-; RV32-NEXT:    add a0, sp, a0
-; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 6
+; RV32-NEXT:    slli a0, a0, 4
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v0, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    vmul.vv v24, v24, v0
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 3
-; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
-; RV32-NEXT:    add a1, a1, a0
-; RV32-NEXT:    slli a0, a0, 2
-; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    slli a0, a0, 6
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v0, (a0) # vscale x 64-byte Folded Reload
@@ -1683,18 +1551,20 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV32-NEXT:    vxor.vi v0, v24, 0
 ; RV32-NEXT:    vxor.vv v8, v0, v8
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 5
+; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v0, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    vmul.vv v16, v16, v0
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 4
+; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    add a1, a1, a0
+; RV32-NEXT:    slli a0, a0, 1
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
@@ -1704,7 +1574,7 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV32-NEXT:    mv a1, a0
 ; RV32-NEXT:    slli a0, a0, 1
 ; RV32-NEXT:    add a1, a1, a0
-; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    slli a0, a0, 2
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
@@ -1714,14 +1584,17 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV32-NEXT:    vxor.vv v8, v8, v24
 ; RV32-NEXT:    csrr a0, vlenb
 ; RV32-NEXT:    slli a0, a0, 5
+; RV32-NEXT:    mv a1, a0
+; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
 ; RV32-NEXT:    vl8r.v v16, (a0) # vscale x 64-byte Folded Reload
 ; RV32-NEXT:    vand.vv v8, v8, v16
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 4
+; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    slli a0, a0, 2
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
@@ -1762,7 +1635,10 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV64-NEXT:    vzext.vf2 v0, v12
 ; RV64-NEXT:    vand.vx v8, v0, a1
 ; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    slli a0, a0, 6
+; RV64-NEXT:    slli a0, a0, 3
+; RV64-NEXT:    mv a2, a0
+; RV64-NEXT:    slli a0, a0, 2
+; RV64-NEXT:    add a0, a0, a2
 ; RV64-NEXT:    add a0, sp, a0
 ; RV64-NEXT:    addi a0, a0, 16
 ; RV64-NEXT:    vs8r.v v8, (a0) # vscale x 64-byte Folded Spill
@@ -1773,9 +1649,9 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV64-NEXT:    add a3, a0, a3
 ; RV64-NEXT:    vand.vx v24, v16, a3
 ; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    slli a0, a0, 4
+; RV64-NEXT:    slli a0, a0, 3
 ; RV64-NEXT:    mv a2, a0
-; RV64-NEXT:    slli a0, a0, 2
+; RV64-NEXT:    slli a0, a0, 1
 ; RV64-NEXT:    add a0, a0, a2
 ; RV64-NEXT:    add a0, sp, a0
 ; RV64-NEXT:    addi a0, a0, 16
@@ -1783,9 +1659,6 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV64-NEXT:    vmv.v.v v8, v0
 ; RV64-NEXT:    csrr a0, vlenb
 ; RV64-NEXT:    slli a0, a0, 3
-; RV64-NEXT:    mv a2, a0
-; RV64-NEXT:    slli a0, a0, 1
-; RV64-NEXT:    add a0, a0, a2
 ; RV64-NEXT:    add a0, sp, a0
 ; RV64-NEXT:    addi a0, a0, 16
 ; RV64-NEXT:    vs8r.v v0, (a0) # vscale x 64-byte Folded Spill
@@ -1793,16 +1666,16 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV64-NEXT:    csrr a0, vlenb
 ; RV64-NEXT:    slli a0, a0, 3
 ; RV64-NEXT:    mv a2, a0
-; RV64-NEXT:    slli a0, a0, 2
+; RV64-NEXT:    slli a0, a0, 3
 ; RV64-NEXT:    add a0, a0, a2
 ; RV64-NEXT:    add a0, sp, a0
 ; RV64-NEXT:    addi a0, a0, 16
 ; RV64-NEXT:    vs8r.v v24, (a0) # vscale x 64-byte Folded Spill
 ; RV64-NEXT:    vand.vx v0, v16, a1
 ; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    slli a0, a0, 3
+; RV64-NEXT:    slli a0, a0, 4
 ; RV64-NEXT:    mv a2, a0
-; RV64-NEXT:    slli a0, a0, 3
+; RV64-NEXT:    slli a0, a0, 1
 ; RV64-NEXT:    add a0, a0, a2
 ; RV64-NEXT:    add a0, sp, a0
 ; RV64-NEXT:    addi a0, a0, 16
@@ -1811,38 +1684,38 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV64-NEXT:    ld a0, %lo(.LCPI4_0)(a0)
 ; RV64-NEXT:    vand.vx v8, v8, a0
 ; RV64-NEXT:    csrr a2, vlenb
-; RV64-NEXT:    slli a2, a2, 5
+; RV64-NEXT:    slli a2, a2, 6
 ; RV64-NEXT:    add a2, sp, a2
 ; RV64-NEXT:    addi a2, a2, 16
 ; RV64-NEXT:    vs8r.v v8, (a2) # vscale x 64-byte Folded Spill
 ; RV64-NEXT:    csrr a2, vlenb
-; RV64-NEXT:    slli a2, a2, 4
+; RV64-NEXT:    slli a2, a2, 3
 ; RV64-NEXT:    mv a4, a2
-; RV64-NEXT:    slli a2, a2, 2
+; RV64-NEXT:    slli a2, a2, 1
 ; RV64-NEXT:    add a2, a2, a4
 ; RV64-NEXT:    add a2, sp, a2
 ; RV64-NEXT:    addi a2, a2, 16
 ; RV64-NEXT:    vl8r.v v0, (a2) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    csrr a2, vlenb
-; RV64-NEXT:    slli a2, a2, 6
+; RV64-NEXT:    slli a2, a2, 3
+; RV64-NEXT:    mv a4, a2
+; RV64-NEXT:    slli a2, a2, 2
+; RV64-NEXT:    add a2, a2, a4
 ; RV64-NEXT:    add a2, sp, a2
 ; RV64-NEXT:    addi a2, a2, 16
 ; RV64-NEXT:    vl8r.v v8, (a2) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    vmul.vv v8, v0, v8
 ; RV64-NEXT:    csrr a2, vlenb
-; RV64-NEXT:    slli a2, a2, 3
+; RV64-NEXT:    slli a2, a2, 4
 ; RV64-NEXT:    mv a4, a2
-; RV64-NEXT:    slli a2, a2, 3
+; RV64-NEXT:    slli a2, a2, 1
 ; RV64-NEXT:    add a2, a2, a4
 ; RV64-NEXT:    add a2, sp, a2
 ; RV64-NEXT:    addi a2, a2, 16
 ; RV64-NEXT:    vl8r.v v0, (a2) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    vmul.vv v24, v0, v24
 ; RV64-NEXT:    csrr a2, vlenb
-; RV64-NEXT:    slli a2, a2, 4
-; RV64-NEXT:    mv a4, a2
-; RV64-NEXT:    slli a2, a2, 1
-; RV64-NEXT:    add a2, a2, a4
+; RV64-NEXT:    slli a2, a2, 5
 ; RV64-NEXT:    add a2, sp, a2
 ; RV64-NEXT:    addi a2, a2, 16
 ; RV64-NEXT:    vs8r.v v24, (a2) # vscale x 64-byte Folded Spill
@@ -1862,42 +1735,26 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV64-NEXT:    addi a4, a4, 16
 ; RV64-NEXT:    vs8r.v v0, (a4) # vscale x 64-byte Folded Spill
 ; RV64-NEXT:    csrr a4, vlenb
-; RV64-NEXT:    slli a4, a4, 5
+; RV64-NEXT:    slli a4, a4, 6
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
 ; RV64-NEXT:    vl8r.v v24, (a4) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    vmul.vv v0, v0, v24
-; RV64-NEXT:    csrr a4, vlenb
-; RV64-NEXT:    slli a4, a4, 4
-; RV64-NEXT:    add a4, sp, a4
-; RV64-NEXT:    addi a4, a4, 16
+; RV64-NEXT:    addi a4, sp, 16
 ; RV64-NEXT:    vs8r.v v0, (a4) # vscale x 64-byte Folded Spill
 ; RV64-NEXT:    csrr a4, vlenb
-; RV64-NEXT:    slli a4, a4, 4
-; RV64-NEXT:    mv a5, a4
-; RV64-NEXT:    slli a4, a4, 1
-; RV64-NEXT:    add a4, a4, a5
+; RV64-NEXT:    slli a4, a4, 5
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
 ; RV64-NEXT:    vl8r.v v0, (a4) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    vxor.vv v0, v0, v8
-; RV64-NEXT:    csrr a4, vlenb
-; RV64-NEXT:    slli a4, a4, 4
-; RV64-NEXT:    add a4, sp, a4
-; RV64-NEXT:    addi a4, a4, 16
+; RV64-NEXT:    addi a4, sp, 16
 ; RV64-NEXT:    vl8r.v v8, (a4) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    vxor.vv v8, v0, v8
-; RV64-NEXT:    csrr a4, vlenb
-; RV64-NEXT:    slli a4, a4, 4
-; RV64-NEXT:    add a4, sp, a4
-; RV64-NEXT:    addi a4, a4, 16
 ; RV64-NEXT:    vs8r.v v8, (a4) # vscale x 64-byte Folded Spill
 ; RV64-NEXT:    vand.vx v16, v16, a0
 ; RV64-NEXT:    csrr a4, vlenb
 ; RV64-NEXT:    slli a4, a4, 3
-; RV64-NEXT:    mv a5, a4
-; RV64-NEXT:    slli a4, a4, 1
-; RV64-NEXT:    add a4, a4, a5
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
 ; RV64-NEXT:    vl8r.v v8, (a4) # vscale x 64-byte Folded Reload
@@ -1905,12 +1762,28 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV64-NEXT:    vmul.vv v0, v16, v8
 ; RV64-NEXT:    csrr a4, vlenb
 ; RV64-NEXT:    slli a4, a4, 3
+; RV64-NEXT:    add a4, sp, a4
+; RV64-NEXT:    addi a4, a4, 16
+; RV64-NEXT:    vs8r.v v0, (a4) # vscale x 64-byte Folded Spill
+; RV64-NEXT:    csrr a4, vlenb
+; RV64-NEXT:    slli a4, a4, 5
+; RV64-NEXT:    add a4, sp, a4
+; RV64-NEXT:    addi a4, a4, 16
+; RV64-NEXT:    vs8r.v v16, (a4) # vscale x 64-byte Folded Spill
+; RV64-NEXT:    csrr a4, vlenb
+; RV64-NEXT:    slli a4, a4, 3
 ; RV64-NEXT:    mv a5, a4
 ; RV64-NEXT:    slli a4, a4, 1
 ; RV64-NEXT:    add a4, a4, a5
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
-; RV64-NEXT:    vs8r.v v0, (a4) # vscale x 64-byte Folded Spill
+; RV64-NEXT:    vl8r.v v0, (a4) # vscale x 64-byte Folded Reload
+; RV64-NEXT:    vmul.vv v24, v0, v24
+; RV64-NEXT:    csrr a4, vlenb
+; RV64-NEXT:    slli a4, a4, 4
+; RV64-NEXT:    add a4, sp, a4
+; RV64-NEXT:    addi a4, a4, 16
+; RV64-NEXT:    vs8r.v v24, (a4) # vscale x 64-byte Folded Spill
 ; RV64-NEXT:    csrr a4, vlenb
 ; RV64-NEXT:    slli a4, a4, 4
 ; RV64-NEXT:    mv a5, a4
@@ -1918,7 +1791,16 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV64-NEXT:    add a4, a4, a5
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
-; RV64-NEXT:    vs8r.v v16, (a4) # vscale x 64-byte Folded Spill
+; RV64-NEXT:    vl8r.v v0, (a4) # vscale x 64-byte Folded Reload
+; RV64-NEXT:    csrr a4, vlenb
+; RV64-NEXT:    slli a4, a4, 3
+; RV64-NEXT:    mv a5, a4
+; RV64-NEXT:    slli a4, a4, 2
+; RV64-NEXT:    add a4, a4, a5
+; RV64-NEXT:    add a4, sp, a4
+; RV64-NEXT:    addi a4, a4, 16
+; RV64-NEXT:    vl8r.v v24, (a4) # vscale x 64-byte Folded Reload
+; RV64-NEXT:    vmul.vv v24, v0, v24
 ; RV64-NEXT:    csrr a4, vlenb
 ; RV64-NEXT:    slli a4, a4, 4
 ; RV64-NEXT:    mv a5, a4
@@ -1926,28 +1808,19 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV64-NEXT:    add a4, a4, a5
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
-; RV64-NEXT:    vl8r.v v0, (a4) # vscale x 64-byte Folded Reload
-; RV64-NEXT:    vmul.vv v24, v0, v24
-; RV64-NEXT:    csrr a4, vlenb
-; RV64-NEXT:    slli a4, a4, 3
-; RV64-NEXT:    add a4, sp, a4
-; RV64-NEXT:    addi a4, a4, 16
 ; RV64-NEXT:    vs8r.v v24, (a4) # vscale x 64-byte Folded Spill
+; RV64-NEXT:    addi a4, sp, 16
+; RV64-NEXT:    vl8r.v v24, (a4) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    csrr a4, vlenb
 ; RV64-NEXT:    slli a4, a4, 3
-; RV64-NEXT:    mv a5, a4
-; RV64-NEXT:    slli a4, a4, 3
-; RV64-NEXT:    add a4, a4, a5
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
 ; RV64-NEXT:    vl8r.v v0, (a4) # vscale x 64-byte Folded Reload
+; RV64-NEXT:    vxor.vv v24, v24, v0
 ; RV64-NEXT:    csrr a4, vlenb
-; RV64-NEXT:    slli a4, a4, 6
+; RV64-NEXT:    slli a4, a4, 3
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
-; RV64-NEXT:    vl8r.v v24, (a4) # vscale x 64-byte Folded Reload
-; RV64-NEXT:    vmul.vv v24, v0, v24
-; RV64-NEXT:    addi a4, sp, 16
 ; RV64-NEXT:    vs8r.v v24, (a4) # vscale x 64-byte Folded Spill
 ; RV64-NEXT:    csrr a4, vlenb
 ; RV64-NEXT:    slli a4, a4, 4
@@ -1955,28 +1828,12 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV64-NEXT:    addi a4, a4, 16
 ; RV64-NEXT:    vl8r.v v24, (a4) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    csrr a4, vlenb
-; RV64-NEXT:    slli a4, a4, 3
+; RV64-NEXT:    slli a4, a4, 4
 ; RV64-NEXT:    mv a5, a4
-; RV64-NEXT:    slli a4, a4, 1
+; RV64-NEXT:    slli a4, a4, 2
 ; RV64-NEXT:    add a4, a4, a5
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
-; RV64-NEXT:    vl8r.v v0, (a4) # vscale x 64-byte Folded Reload
-; RV64-NEXT:    vxor.vv v24, v24, v0
-; RV64-NEXT:    csrr a4, vlenb
-; RV64-NEXT:    slli a4, a4, 3
-; RV64-NEXT:    mv a5, a4
-; RV64-NEXT:    slli a4, a4, 1
-; RV64-NEXT:    add a4, a4, a5
-; RV64-NEXT:    add a4, sp, a4
-; RV64-NEXT:    addi a4, a4, 16
-; RV64-NEXT:    vs8r.v v24, (a4) # vscale x 64-byte Folded Spill
-; RV64-NEXT:    csrr a4, vlenb
-; RV64-NEXT:    slli a4, a4, 3
-; RV64-NEXT:    add a4, sp, a4
-; RV64-NEXT:    addi a4, a4, 16
-; RV64-NEXT:    vl8r.v v24, (a4) # vscale x 64-byte Folded Reload
-; RV64-NEXT:    addi a4, sp, 16
 ; RV64-NEXT:    vl8r.v v0, (a4) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    vxor.vv v0, v0, v24
 ; RV64-NEXT:    csrr a4, vlenb
@@ -1990,25 +1847,25 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV64-NEXT:    addi a4, a4, 16
 ; RV64-NEXT:    vl8r.v v24, (a4) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    vmul.vv v24, v24, v8
-; RV64-NEXT:    csrr a4, vlenb
-; RV64-NEXT:    slli a4, a4, 4
-; RV64-NEXT:    add a4, sp, a4
-; RV64-NEXT:    addi a4, a4, 16
+; RV64-NEXT:    addi a4, sp, 16
 ; RV64-NEXT:    vs8r.v v24, (a4) # vscale x 64-byte Folded Spill
 ; RV64-NEXT:    csrr a4, vlenb
 ; RV64-NEXT:    slli a4, a4, 3
 ; RV64-NEXT:    mv a5, a4
-; RV64-NEXT:    slli a4, a4, 2
+; RV64-NEXT:    slli a4, a4, 3
 ; RV64-NEXT:    add a4, a4, a5
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
 ; RV64-NEXT:    vl8r.v v24, (a4) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    vmul.vv v16, v16, v24
 ; RV64-NEXT:    csrr a4, vlenb
-; RV64-NEXT:    slli a4, a4, 3
+; RV64-NEXT:    slli a4, a4, 4
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
 ; RV64-NEXT:    vs8r.v v16, (a4) # vscale x 64-byte Folded Spill
+; RV64-NEXT:    addi a4, sp, 16
+; RV64-NEXT:    vl8r.v v16, (a4) # vscale x 64-byte Folded Reload
+; RV64-NEXT:    vxor.vv v0, v0, v16
 ; RV64-NEXT:    csrr a4, vlenb
 ; RV64-NEXT:    slli a4, a4, 4
 ; RV64-NEXT:    add a4, sp, a4
@@ -2020,22 +1877,15 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV64-NEXT:    add a4, sp, a4
 ; RV64-NEXT:    addi a4, a4, 16
 ; RV64-NEXT:    vl8r.v v16, (a4) # vscale x 64-byte Folded Reload
-; RV64-NEXT:    vxor.vv v0, v0, v16
-; RV64-NEXT:    csrr a4, vlenb
-; RV64-NEXT:    slli a4, a4, 3
-; RV64-NEXT:    mv a5, a4
-; RV64-NEXT:    slli a4, a4, 1
-; RV64-NEXT:    add a4, a4, a5
-; RV64-NEXT:    add a4, sp, a4
-; RV64-NEXT:    addi a4, a4, 16
-; RV64-NEXT:    vl8r.v v16, (a4) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    vand.vx v16, v16, a3
-; RV64-NEXT:    csrr a3, vlenb
-; RV64-NEXT:    slli a3, a3, 4
-; RV64-NEXT:    add a3, sp, a3
-; RV64-NEXT:    addi a3, a3, 16
+; RV64-NEXT:    addi a3, sp, 16
 ; RV64-NEXT:    vs8r.v v16, (a3) # vscale x 64-byte Folded Spill
 ; RV64-NEXT:    vand.vx v16, v0, a1
+; RV64-NEXT:    csrr a1, vlenb
+; RV64-NEXT:    slli a1, a1, 3
+; RV64-NEXT:    add a1, sp, a1
+; RV64-NEXT:    addi a1, a1, 16
+; RV64-NEXT:    vs8r.v v16, (a1) # vscale x 64-byte Folded Spill
 ; RV64-NEXT:    csrr a1, vlenb
 ; RV64-NEXT:    slli a1, a1, 3
 ; RV64-NEXT:    mv a3, a1
@@ -2043,25 +1893,17 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV64-NEXT:    add a1, a1, a3
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
+; RV64-NEXT:    vl8r.v v0, (a1) # vscale x 64-byte Folded Reload
+; RV64-NEXT:    vmul.vv v16, v0, v24
+; RV64-NEXT:    csrr a1, vlenb
+; RV64-NEXT:    slli a1, a1, 4
+; RV64-NEXT:    add a1, sp, a1
+; RV64-NEXT:    addi a1, a1, 16
 ; RV64-NEXT:    vs8r.v v16, (a1) # vscale x 64-byte Folded Spill
 ; RV64-NEXT:    csrr a1, vlenb
 ; RV64-NEXT:    slli a1, a1, 4
 ; RV64-NEXT:    mv a3, a1
-; RV64-NEXT:    slli a1, a1, 2
-; RV64-NEXT:    add a1, a1, a3
-; RV64-NEXT:    add a1, sp, a1
-; RV64-NEXT:    addi a1, a1, 16
-; RV64-NEXT:    vl8r.v v0, (a1) # vscale x 64-byte Folded Reload
-; RV64-NEXT:    vmul.vv v16, v0, v24
-; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 3
-; RV64-NEXT:    add a1, sp, a1
-; RV64-NEXT:    addi a1, a1, 16
-; RV64-NEXT:    vs8r.v v16, (a1) # vscale x 64-byte Folded Spill
-; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 3
-; RV64-NEXT:    mv a3, a1
-; RV64-NEXT:    slli a1, a1, 3
+; RV64-NEXT:    slli a1, a1, 1
 ; RV64-NEXT:    add a1, a1, a3
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
@@ -2069,34 +1911,28 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV64-NEXT:    vmul.vv v24, v0, v8
 ; RV64-NEXT:    csrr a1, vlenb
 ; RV64-NEXT:    slli a1, a1, 3
-; RV64-NEXT:    mv a3, a1
-; RV64-NEXT:    slli a1, a1, 1
-; RV64-NEXT:    add a1, a1, a3
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
 ; RV64-NEXT:    vl8r.v v16, (a1) # vscale x 64-byte Folded Reload
-; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 4
-; RV64-NEXT:    add a1, sp, a1
-; RV64-NEXT:    addi a1, a1, 16
+; RV64-NEXT:    addi a1, sp, 16
 ; RV64-NEXT:    vl8r.v v0, (a1) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    vor.vv v16, v16, v0
 ; RV64-NEXT:    csrr a1, vlenb
 ; RV64-NEXT:    slli a1, a1, 3
-; RV64-NEXT:    mv a3, a1
-; RV64-NEXT:    slli a1, a1, 1
-; RV64-NEXT:    add a1, a1, a3
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
 ; RV64-NEXT:    vs8r.v v16, (a1) # vscale x 64-byte Folded Spill
 ; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 3
+; RV64-NEXT:    slli a1, a1, 4
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
 ; RV64-NEXT:    vl8r.v v16, (a1) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    vxor.vv v24, v24, v16
 ; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 6
+; RV64-NEXT:    slli a1, a1, 3
+; RV64-NEXT:    mv a3, a1
+; RV64-NEXT:    slli a1, a1, 2
+; RV64-NEXT:    add a1, a1, a3
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
 ; RV64-NEXT:    vl8r.v v0, (a1) # vscale x 64-byte Folded Reload
@@ -2111,84 +1947,66 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV64-NEXT:    addi a1, a1, 16
 ; RV64-NEXT:    vl8r.v v16, (a1) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    vmul.vv v16, v16, v0
-; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 4
-; RV64-NEXT:    add a1, sp, a1
-; RV64-NEXT:    addi a1, a1, 16
+; RV64-NEXT:    addi a1, sp, 16
 ; RV64-NEXT:    vs8r.v v16, (a1) # vscale x 64-byte Folded Spill
 ; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 5
+; RV64-NEXT:    slli a1, a1, 6
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
 ; RV64-NEXT:    vl8r.v v16, (a1) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 4
-; RV64-NEXT:    mv a3, a1
-; RV64-NEXT:    slli a1, a1, 1
-; RV64-NEXT:    add a1, a1, a3
+; RV64-NEXT:    slli a1, a1, 5
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
 ; RV64-NEXT:    vl8r.v v0, (a1) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    vmul.vv v0, v0, v16
 ; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 3
-; RV64-NEXT:    add a1, sp, a1
-; RV64-NEXT:    addi a1, a1, 16
-; RV64-NEXT:    vs8r.v v0, (a1) # vscale x 64-byte Folded Spill
-; RV64-NEXT:    csrr a1, vlenb
 ; RV64-NEXT:    slli a1, a1, 4
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
+; RV64-NEXT:    vs8r.v v0, (a1) # vscale x 64-byte Folded Spill
+; RV64-NEXT:    addi a1, sp, 16
 ; RV64-NEXT:    vl8r.v v0, (a1) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    vxor.vv v0, v24, v0
 ; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 3
+; RV64-NEXT:    slli a1, a1, 4
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
 ; RV64-NEXT:    vl8r.v v24, (a1) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    vxor.vv v0, v0, v24
-; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 4
-; RV64-NEXT:    add a1, sp, a1
-; RV64-NEXT:    addi a1, a1, 16
+; RV64-NEXT:    addi a1, sp, 16
 ; RV64-NEXT:    vs8r.v v0, (a1) # vscale x 64-byte Folded Spill
 ; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 4
+; RV64-NEXT:    slli a1, a1, 3
 ; RV64-NEXT:    mv a3, a1
-; RV64-NEXT:    slli a1, a1, 2
+; RV64-NEXT:    slli a1, a1, 1
 ; RV64-NEXT:    add a1, a1, a3
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
 ; RV64-NEXT:    vl8r.v v0, (a1) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    vmul.vv v24, v0, v8
 ; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 3
+; RV64-NEXT:    slli a1, a1, 4
 ; RV64-NEXT:    mv a3, a1
-; RV64-NEXT:    slli a1, a1, 3
+; RV64-NEXT:    slli a1, a1, 1
 ; RV64-NEXT:    add a1, a1, a3
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
 ; RV64-NEXT:    vl8r.v v8, (a1) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    vmul.vv v8, v8, v16
-; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 4
-; RV64-NEXT:    add a1, sp, a1
-; RV64-NEXT:    addi a1, a1, 16
+; RV64-NEXT:    addi a1, sp, 16
 ; RV64-NEXT:    vl8r.v v16, (a1) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    vand.vx v0, v16, a2
 ; RV64-NEXT:    csrr a1, vlenb
 ; RV64-NEXT:    slli a1, a1, 3
-; RV64-NEXT:    mv a2, a1
-; RV64-NEXT:    slli a1, a1, 1
-; RV64-NEXT:    add a1, a1, a2
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
 ; RV64-NEXT:    vl8r.v v16, (a1) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    vor.vv v16, v16, v0
 ; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 4
+; RV64-NEXT:    slli a1, a1, 3
 ; RV64-NEXT:    mv a2, a1
-; RV64-NEXT:    slli a1, a1, 2
+; RV64-NEXT:    slli a1, a1, 1
 ; RV64-NEXT:    add a1, a1, a2
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
@@ -2207,22 +2025,22 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV64-NEXT:    csrr a1, vlenb
 ; RV64-NEXT:    slli a1, a1, 3
 ; RV64-NEXT:    mv a2, a1
-; RV64-NEXT:    slli a1, a1, 2
+; RV64-NEXT:    slli a1, a1, 3
 ; RV64-NEXT:    add a1, a1, a2
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
 ; RV64-NEXT:    vl8r.v v16, (a1) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    vmul.vv v24, v0, v16
 ; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 6
+; RV64-NEXT:    slli a1, a1, 3
+; RV64-NEXT:    mv a2, a1
+; RV64-NEXT:    slli a1, a1, 2
+; RV64-NEXT:    add a1, a1, a2
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
 ; RV64-NEXT:    vl8r.v v0, (a1) # vscale x 64-byte Folded Reload
 ; RV64-NEXT:    csrr a1, vlenb
-; RV64-NEXT:    slli a1, a1, 4
-; RV64-NEXT:    mv a2, a1
-; RV64-NEXT:    slli a1, a1, 1
-; RV64-NEXT:    add a1, a1, a2
+; RV64-NEXT:    slli a1, a1, 5
 ; RV64-NEXT:    add a1, sp, a1
 ; RV64-NEXT:    addi a1, a1, 16
 ; RV64-NEXT:    vl8r.v v16, (a1) # vscale x 64-byte Folded Reload
@@ -2231,9 +2049,9 @@ define <16 x i32> @clmulh_v16i32(<16 x i32> %x, <16 x i32> %y) nounwind {
 ; RV64-NEXT:    vxor.vv v8, v8, v16
 ; RV64-NEXT:    vand.vx v8, v8, a0
 ; RV64-NEXT:    csrr a0, vlenb
-; RV64-NEXT:    slli a0, a0, 4
+; RV64-NEXT:    slli a0, a0, 3
 ; RV64-NEXT:    mv a1, a0
-; RV64-NEXT:    slli a0, a0, 2
+; RV64-NEXT:    slli a0, a0, 1
 ; RV64-NEXT:    add a0, a0, a1
 ; RV64-NEXT:    add a0, sp, a0
 ; RV64-NEXT:    addi a0, a0, 16
@@ -4133,8 +3951,6 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    csrr a4, vlenb
 ; RV32-NEXT:    slli a4, a4, 2
 ; RV32-NEXT:    mv a5, a4
-; RV32-NEXT:    slli a4, a4, 1
-; RV32-NEXT:    add a5, a5, a4
 ; RV32-NEXT:    slli a4, a4, 2
 ; RV32-NEXT:    add a4, a4, a5
 ; RV32-NEXT:    add a4, sp, a4
@@ -4161,10 +3977,8 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    vsetivli zero, 16, e32, m4, ta, ma
 ; RV32-NEXT:    vmv.v.x v20, a4
 ; RV32-NEXT:    csrr a4, vlenb
-; RV32-NEXT:    slli a4, a4, 2
+; RV32-NEXT:    slli a4, a4, 3
 ; RV32-NEXT:    mv a5, a4
-; RV32-NEXT:    slli a4, a4, 1
-; RV32-NEXT:    add a5, a5, a4
 ; RV32-NEXT:    slli a4, a4, 1
 ; RV32-NEXT:    add a4, a4, a5
 ; RV32-NEXT:    add a4, sp, a4
@@ -4207,8 +4021,6 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    csrr a4, vlenb
 ; RV32-NEXT:    slli a4, a4, 2
 ; RV32-NEXT:    mv a5, a4
-; RV32-NEXT:    slli a4, a4, 1
-; RV32-NEXT:    add a5, a5, a4
 ; RV32-NEXT:    slli a4, a4, 2
 ; RV32-NEXT:    add a4, a4, a5
 ; RV32-NEXT:    add a4, sp, a4
@@ -4226,8 +4038,6 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    csrr a4, vlenb
 ; RV32-NEXT:    slli a4, a4, 2
 ; RV32-NEXT:    mv a5, a4
-; RV32-NEXT:    slli a4, a4, 1
-; RV32-NEXT:    add a5, a5, a4
 ; RV32-NEXT:    slli a4, a4, 2
 ; RV32-NEXT:    add a4, a4, a5
 ; RV32-NEXT:    add a4, sp, a4
@@ -4245,10 +4055,8 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    vor.vv v8, v8, v16
 ; RV32-NEXT:    vsrl.vi v16, v8, 4
 ; RV32-NEXT:    csrr a4, vlenb
-; RV32-NEXT:    slli a4, a4, 2
+; RV32-NEXT:    slli a4, a4, 3
 ; RV32-NEXT:    mv a5, a4
-; RV32-NEXT:    slli a4, a4, 1
-; RV32-NEXT:    add a5, a5, a4
 ; RV32-NEXT:    slli a4, a4, 1
 ; RV32-NEXT:    add a4, a4, a5
 ; RV32-NEXT:    add a4, sp, a4
@@ -4260,9 +4068,11 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    vor.vv v8, v16, v8
 ; RV32-NEXT:    vsrl.vi v16, v8, 2
 ; RV32-NEXT:    csrr a4, vlenb
-; RV32-NEXT:    slli a4, a4, 3
+; RV32-NEXT:    slli a4, a4, 2
 ; RV32-NEXT:    mv a5, a4
 ; RV32-NEXT:    slli a4, a4, 1
+; RV32-NEXT:    add a5, a5, a4
+; RV32-NEXT:    slli a4, a4, 2
 ; RV32-NEXT:    add a4, a4, a5
 ; RV32-NEXT:    add a4, sp, a4
 ; RV32-NEXT:    addi a4, a4, 16
@@ -4273,7 +4083,7 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    vor.vv v8, v16, v8
 ; RV32-NEXT:    vsrl.vi v16, v8, 1
 ; RV32-NEXT:    csrr a4, vlenb
-; RV32-NEXT:    slli a4, a4, 2
+; RV32-NEXT:    slli a4, a4, 3
 ; RV32-NEXT:    mv a5, a4
 ; RV32-NEXT:    slli a4, a4, 2
 ; RV32-NEXT:    add a4, a4, a5
@@ -4287,18 +4097,12 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    vmv4r.v v8, v24
 ; RV32-NEXT:    csrr a4, vlenb
 ; RV32-NEXT:    slli a4, a4, 2
-; RV32-NEXT:    mv a5, a4
-; RV32-NEXT:    slli a4, a4, 1
-; RV32-NEXT:    add a4, a4, a5
 ; RV32-NEXT:    add a4, sp, a4
 ; RV32-NEXT:    addi a4, a4, 16
 ; RV32-NEXT:    vs4r.v v24, (a4) # vscale x 32-byte Folded Spill
 ; RV32-NEXT:    vand.vv v24, v12, v24
 ; RV32-NEXT:    csrr a4, vlenb
-; RV32-NEXT:    slli a4, a4, 3
-; RV32-NEXT:    mv a5, a4
-; RV32-NEXT:    slli a4, a4, 2
-; RV32-NEXT:    add a4, a4, a5
+; RV32-NEXT:    slli a4, a4, 4
 ; RV32-NEXT:    add a4, sp, a4
 ; RV32-NEXT:    addi a4, a4, 16
 ; RV32-NEXT:    vs4r.v v24, (a4) # vscale x 32-byte Folded Spill
@@ -4309,7 +4113,7 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    vsetivli zero, 8, e64, m4, ta, ma
 ; RV32-NEXT:    vand.vv v4, v28, v16
 ; RV32-NEXT:    csrr a4, vlenb
-; RV32-NEXT:    slli a4, a4, 5
+; RV32-NEXT:    slli a4, a4, 3
 ; RV32-NEXT:    add a4, sp, a4
 ; RV32-NEXT:    addi a4, a4, 16
 ; RV32-NEXT:    vs4r.v v4, (a4) # vscale x 32-byte Folded Spill
@@ -4317,29 +4121,37 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    csrr a4, vlenb
 ; RV32-NEXT:    slli a4, a4, 2
 ; RV32-NEXT:    mv a5, a4
-; RV32-NEXT:    slli a4, a4, 3
+; RV32-NEXT:    slli a4, a4, 1
 ; RV32-NEXT:    add a4, a4, a5
 ; RV32-NEXT:    add a4, sp, a4
 ; RV32-NEXT:    addi a4, a4, 16
 ; RV32-NEXT:    vs4r.v v20, (a4) # vscale x 32-byte Folded Spill
 ; RV32-NEXT:    vand.vv v8, v28, v8
-; RV32-NEXT:    addi a4, sp, 16
+; RV32-NEXT:    csrr a4, vlenb
+; RV32-NEXT:    slli a4, a4, 2
+; RV32-NEXT:    mv a5, a4
+; RV32-NEXT:    slli a4, a4, 1
+; RV32-NEXT:    add a5, a5, a4
+; RV32-NEXT:    slli a4, a4, 1
+; RV32-NEXT:    add a4, a4, a5
+; RV32-NEXT:    add a4, sp, a4
+; RV32-NEXT:    addi a4, a4, 16
 ; RV32-NEXT:    vs4r.v v8, (a4) # vscale x 32-byte Folded Spill
 ; RV32-NEXT:    vmul.vv v8, v8, v20
 ; RV32-NEXT:    vmul.vv v20, v4, v24
 ; RV32-NEXT:    vxor.vi v8, v8, 0
 ; RV32-NEXT:    vxor.vv v8, v8, v20
-; RV32-NEXT:    csrr a4, vlenb
-; RV32-NEXT:    slli a4, a4, 2
-; RV32-NEXT:    add a4, sp, a4
-; RV32-NEXT:    addi a4, a4, 16
+; RV32-NEXT:    addi a4, sp, 16
 ; RV32-NEXT:    vs4r.v v8, (a4) # vscale x 32-byte Folded Spill
 ; RV32-NEXT:    lui a4, 559241
 ; RV32-NEXT:    addi a4, a4, -1912
 ; RV32-NEXT:    vsetivli zero, 16, e32, m4, ta, ma
 ; RV32-NEXT:    vmv.v.x v24, a4
 ; RV32-NEXT:    csrr a4, vlenb
-; RV32-NEXT:    slli a4, a4, 4
+; RV32-NEXT:    slli a4, a4, 2
+; RV32-NEXT:    mv a5, a4
+; RV32-NEXT:    slli a4, a4, 3
+; RV32-NEXT:    add a4, a4, a5
 ; RV32-NEXT:    add a4, sp, a4
 ; RV32-NEXT:    addi a4, a4, 16
 ; RV32-NEXT:    vs4r.v v24, (a4) # vscale x 32-byte Folded Spill
@@ -4350,7 +4162,7 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    vsetivli zero, 16, e32, m4, ta, ma
 ; RV32-NEXT:    vmv.v.x v4, a4
 ; RV32-NEXT:    csrr a4, vlenb
-; RV32-NEXT:    slli a4, a4, 3
+; RV32-NEXT:    slli a4, a4, 5
 ; RV32-NEXT:    add a4, sp, a4
 ; RV32-NEXT:    addi a4, a4, 16
 ; RV32-NEXT:    vs4r.v v4, (a4) # vscale x 32-byte Folded Spill
@@ -4360,32 +4172,30 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    vand.vv v28, v28, v24
 ; RV32-NEXT:    vmul.vv v24, v12, v20
 ; RV32-NEXT:    vmul.vv v4, v28, v8
-; RV32-NEXT:    csrr a4, vlenb
-; RV32-NEXT:    slli a4, a4, 2
-; RV32-NEXT:    add a4, sp, a4
-; RV32-NEXT:    addi a4, a4, 16
+; RV32-NEXT:    addi a4, sp, 16
 ; RV32-NEXT:    vl4r.v v0, (a4) # vscale x 32-byte Folded Reload
 ; RV32-NEXT:    vxor.vv v24, v0, v24
 ; RV32-NEXT:    vxor.vv v24, v24, v4
 ; RV32-NEXT:    vand.vv v16, v24, v16
-; RV32-NEXT:    csrr a4, vlenb
-; RV32-NEXT:    slli a4, a4, 2
-; RV32-NEXT:    add a4, sp, a4
-; RV32-NEXT:    addi a4, a4, 16
 ; RV32-NEXT:    vs4r.v v16, (a4) # vscale x 32-byte Folded Spill
 ; RV32-NEXT:    csrr a4, vlenb
-; RV32-NEXT:    slli a4, a4, 3
-; RV32-NEXT:    mv a5, a4
-; RV32-NEXT:    slli a4, a4, 2
-; RV32-NEXT:    add a4, a4, a5
+; RV32-NEXT:    slli a4, a4, 4
 ; RV32-NEXT:    add a4, sp, a4
 ; RV32-NEXT:    addi a4, a4, 16
 ; RV32-NEXT:    vl4r.v v16, (a4) # vscale x 32-byte Folded Reload
-; RV32-NEXT:    addi a4, sp, 16
+; RV32-NEXT:    csrr a4, vlenb
+; RV32-NEXT:    slli a4, a4, 2
+; RV32-NEXT:    mv a5, a4
+; RV32-NEXT:    slli a4, a4, 1
+; RV32-NEXT:    add a5, a5, a4
+; RV32-NEXT:    slli a4, a4, 1
+; RV32-NEXT:    add a4, a4, a5
+; RV32-NEXT:    add a4, sp, a4
+; RV32-NEXT:    addi a4, a4, 16
 ; RV32-NEXT:    vl4r.v v0, (a4) # vscale x 32-byte Folded Reload
 ; RV32-NEXT:    vmul.vv v24, v0, v16
 ; RV32-NEXT:    csrr a4, vlenb
-; RV32-NEXT:    slli a4, a4, 5
+; RV32-NEXT:    slli a4, a4, 3
 ; RV32-NEXT:    add a4, sp, a4
 ; RV32-NEXT:    addi a4, a4, 16
 ; RV32-NEXT:    vl4r.v v16, (a4) # vscale x 32-byte Folded Reload
@@ -4396,7 +4206,7 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    csrr a4, vlenb
 ; RV32-NEXT:    slli a4, a4, 2
 ; RV32-NEXT:    mv a5, a4
-; RV32-NEXT:    slli a4, a4, 3
+; RV32-NEXT:    slli a4, a4, 1
 ; RV32-NEXT:    add a4, a4, a5
 ; RV32-NEXT:    add a4, sp, a4
 ; RV32-NEXT:    addi a4, a4, 16
@@ -4406,25 +4216,16 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    vxor.vv v16, v24, v16
 ; RV32-NEXT:    csrr a4, vlenb
 ; RV32-NEXT:    slli a4, a4, 2
-; RV32-NEXT:    mv a5, a4
-; RV32-NEXT:    slli a4, a4, 1
-; RV32-NEXT:    add a4, a4, a5
 ; RV32-NEXT:    add a4, sp, a4
 ; RV32-NEXT:    addi a4, a4, 16
 ; RV32-NEXT:    vl4r.v v24, (a4) # vscale x 32-byte Folded Reload
 ; RV32-NEXT:    vand.vv v16, v16, v24
 ; RV32-NEXT:    vor.vi v16, v16, 0
-; RV32-NEXT:    csrr a4, vlenb
-; RV32-NEXT:    slli a4, a4, 2
-; RV32-NEXT:    add a4, sp, a4
-; RV32-NEXT:    addi a4, a4, 16
+; RV32-NEXT:    addi a4, sp, 16
 ; RV32-NEXT:    vl4r.v v24, (a4) # vscale x 32-byte Folded Reload
 ; RV32-NEXT:    vor.vv v16, v16, v24
 ; RV32-NEXT:    csrr a4, vlenb
 ; RV32-NEXT:    slli a4, a4, 2
-; RV32-NEXT:    mv a5, a4
-; RV32-NEXT:    slli a4, a4, 1
-; RV32-NEXT:    add a4, a4, a5
 ; RV32-NEXT:    add a4, sp, a4
 ; RV32-NEXT:    addi a4, a4, 16
 ; RV32-NEXT:    vs4r.v v16, (a4) # vscale x 32-byte Folded Spill
@@ -4432,13 +4233,13 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    csrr a4, vlenb
 ; RV32-NEXT:    slli a4, a4, 2
 ; RV32-NEXT:    mv a5, a4
-; RV32-NEXT:    slli a4, a4, 3
+; RV32-NEXT:    slli a4, a4, 1
 ; RV32-NEXT:    add a4, a4, a5
 ; RV32-NEXT:    add a4, sp, a4
 ; RV32-NEXT:    addi a4, a4, 16
 ; RV32-NEXT:    vl4r.v v16, (a4) # vscale x 32-byte Folded Reload
 ; RV32-NEXT:    csrr a4, vlenb
-; RV32-NEXT:    slli a4, a4, 5
+; RV32-NEXT:    slli a4, a4, 3
 ; RV32-NEXT:    add a4, sp, a4
 ; RV32-NEXT:    addi a4, a4, 16
 ; RV32-NEXT:    vl4r.v v4, (a4) # vscale x 32-byte Folded Reload
@@ -4446,10 +4247,7 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    vxor.vi v24, v24, 0
 ; RV32-NEXT:    vxor.vv v24, v24, v4
 ; RV32-NEXT:    csrr a4, vlenb
-; RV32-NEXT:    slli a4, a4, 3
-; RV32-NEXT:    mv a5, a4
-; RV32-NEXT:    slli a4, a4, 2
-; RV32-NEXT:    add a4, a4, a5
+; RV32-NEXT:    slli a4, a4, 4
 ; RV32-NEXT:    add a4, sp, a4
 ; RV32-NEXT:    addi a4, a4, 16
 ; RV32-NEXT:    vl4r.v v16, (a4) # vscale x 32-byte Folded Reload
@@ -4458,23 +4256,20 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    vxor.vv v24, v24, v4
 ; RV32-NEXT:    vxor.vv v16, v24, v16
 ; RV32-NEXT:    csrr a4, vlenb
-; RV32-NEXT:    slli a4, a4, 3
+; RV32-NEXT:    slli a4, a4, 5
 ; RV32-NEXT:    add a4, sp, a4
 ; RV32-NEXT:    addi a4, a4, 16
 ; RV32-NEXT:    vl4r.v v24, (a4) # vscale x 32-byte Folded Reload
 ; RV32-NEXT:    vand.vv v16, v16, v24
 ; RV32-NEXT:    csrr a4, vlenb
 ; RV32-NEXT:    slli a4, a4, 2
-; RV32-NEXT:    mv a5, a4
-; RV32-NEXT:    slli a4, a4, 1
-; RV32-NEXT:    add a4, a4, a5
 ; RV32-NEXT:    add a4, sp, a4
 ; RV32-NEXT:    addi a4, a4, 16
 ; RV32-NEXT:    vl4r.v v24, (a4) # vscale x 32-byte Folded Reload
 ; RV32-NEXT:    vor.vv v16, v24, v16
 ; RV32-NEXT:    vmul.vv v20, v0, v20
 ; RV32-NEXT:    csrr a4, vlenb
-; RV32-NEXT:    slli a4, a4, 5
+; RV32-NEXT:    slli a4, a4, 3
 ; RV32-NEXT:    add a4, sp, a4
 ; RV32-NEXT:    addi a4, a4, 16
 ; RV32-NEXT:    vl4r.v v24, (a4) # vscale x 32-byte Folded Reload
@@ -4484,17 +4279,14 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    csrr a4, vlenb
 ; RV32-NEXT:    slli a4, a4, 2
 ; RV32-NEXT:    mv a5, a4
-; RV32-NEXT:    slli a4, a4, 3
+; RV32-NEXT:    slli a4, a4, 1
 ; RV32-NEXT:    add a4, a4, a5
 ; RV32-NEXT:    add a4, sp, a4
 ; RV32-NEXT:    addi a4, a4, 16
 ; RV32-NEXT:    vl4r.v v20, (a4) # vscale x 32-byte Folded Reload
 ; RV32-NEXT:    vmul.vv v12, v12, v20
 ; RV32-NEXT:    csrr a4, vlenb
-; RV32-NEXT:    slli a4, a4, 3
-; RV32-NEXT:    mv a5, a4
-; RV32-NEXT:    slli a4, a4, 2
-; RV32-NEXT:    add a4, a4, a5
+; RV32-NEXT:    slli a4, a4, 4
 ; RV32-NEXT:    add a4, sp, a4
 ; RV32-NEXT:    addi a4, a4, 16
 ; RV32-NEXT:    vl4r.v v20, (a4) # vscale x 32-byte Folded Reload
@@ -4502,7 +4294,10 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    vxor.vv v8, v8, v12
 ; RV32-NEXT:    vxor.vv v8, v8, v20
 ; RV32-NEXT:    csrr a4, vlenb
-; RV32-NEXT:    slli a4, a4, 4
+; RV32-NEXT:    slli a4, a4, 2
+; RV32-NEXT:    mv a5, a4
+; RV32-NEXT:    slli a4, a4, 3
+; RV32-NEXT:    add a4, a4, a5
 ; RV32-NEXT:    add a4, sp, a4
 ; RV32-NEXT:    addi a4, a4, 16
 ; RV32-NEXT:    vl4r.v v12, (a4) # vscale x 32-byte Folded Reload
@@ -4518,8 +4313,6 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    csrr a4, vlenb
 ; RV32-NEXT:    slli a4, a4, 2
 ; RV32-NEXT:    mv a5, a4
-; RV32-NEXT:    slli a4, a4, 1
-; RV32-NEXT:    add a5, a5, a4
 ; RV32-NEXT:    slli a4, a4, 2
 ; RV32-NEXT:    add a4, a4, a5
 ; RV32-NEXT:    add a4, sp, a4
@@ -4541,10 +4334,8 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    vor.vv v8, v8, v12
 ; RV32-NEXT:    vsrl.vi v12, v8, 4
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    mv a1, a0
-; RV32-NEXT:    slli a0, a0, 1
-; RV32-NEXT:    add a1, a1, a0
 ; RV32-NEXT:    slli a0, a0, 1
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
@@ -4556,9 +4347,11 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    vor.vv v8, v12, v8
 ; RV32-NEXT:    vsrl.vi v12, v8, 2
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 3
+; RV32-NEXT:    slli a0, a0, 2
 ; RV32-NEXT:    mv a1, a0
 ; RV32-NEXT:    slli a0, a0, 1
+; RV32-NEXT:    add a1, a1, a0
+; RV32-NEXT:    slli a0, a0, 2
 ; RV32-NEXT:    add a0, a0, a1
 ; RV32-NEXT:    add a0, sp, a0
 ; RV32-NEXT:    addi a0, a0, 16
@@ -4569,7 +4362,7 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    vor.vv v8, v12, v8
 ; RV32-NEXT:    vsrl.vi v12, v8, 1
 ; RV32-NEXT:    csrr a0, vlenb
-; RV32-NEXT:    slli a0, a0, 2
+; RV32-NEXT:    slli a0, a0, 3
 ; RV32-NEXT:    mv a1, a0
 ; RV32-NEXT:    slli a0, a0, 2
 ; RV32-NEXT:    add a0, a0, a1
@@ -4663,10 +4456,7 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV64-NEXT:    add t0, t0, t1
 ; RV64-NEXT:    vand.vx v4, v28, t0
 ; RV64-NEXT:    csrr t1, vlenb
-; RV64-NEXT:    slli t1, t1, 2
-; RV64-NEXT:    mv t2, t1
-; RV64-NEXT:    slli t1, t1, 2
-; RV64-NEXT:    add t1, t1, t2
+; RV64-NEXT:    slli t1, t1, 4
 ; RV64-NEXT:    add t1, sp, t1
 ; RV64-NEXT:    addi t1, t1, 16
 ; RV64-NEXT:    vs4r.v v4, (t1) # vscale x 32-byte Folded Spill
@@ -4712,22 +4502,22 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV64-NEXT:    add t3, t1, t3
 ; RV64-NEXT:    vand.vx v20, v16, t3
 ; RV64-NEXT:    csrr t1, vlenb
-; RV64-NEXT:    slli t1, t1, 3
+; RV64-NEXT:    slli t1, t1, 2
 ; RV64-NEXT:    add t1, sp, t1
 ; RV64-NEXT:    addi t1, t1, 16
 ; RV64-NEXT:    vs4r.v v28, (t1) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    vand.vx v12, v28, t3
 ; RV64-NEXT:    csrr t1, vlenb
 ; RV64-NEXT:    slli t1, t1, 3
-; RV64-NEXT:    mv t2, t1
-; RV64-NEXT:    slli t1, t1, 1
-; RV64-NEXT:    add t1, t1, t2
 ; RV64-NEXT:    add t1, sp, t1
 ; RV64-NEXT:    addi t1, t1, 16
 ; RV64-NEXT:    vs4r.v v12, (t1) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    vand.vx v24, v16, t0
 ; RV64-NEXT:    csrr t1, vlenb
 ; RV64-NEXT:    slli t1, t1, 2
+; RV64-NEXT:    mv t2, t1
+; RV64-NEXT:    slli t1, t1, 2
+; RV64-NEXT:    add t1, t1, t2
 ; RV64-NEXT:    add t1, sp, t1
 ; RV64-NEXT:    addi t1, t1, 16
 ; RV64-NEXT:    vs4r.v v24, (t1) # vscale x 32-byte Folded Spill
@@ -4735,13 +4525,10 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV64-NEXT:    ld t1, %lo(.LCPI8_0)(t1)
 ; RV64-NEXT:    vand.vx v28, v28, t1
 ; RV64-NEXT:    vmul.vv v8, v20, v4
-; RV64-NEXT:    csrr t2, vlenb
-; RV64-NEXT:    slli t2, t2, 4
-; RV64-NEXT:    add t2, sp, t2
-; RV64-NEXT:    addi t2, t2, 16
+; RV64-NEXT:    addi t2, sp, 16
 ; RV64-NEXT:    vs4r.v v8, (t2) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    csrr t2, vlenb
-; RV64-NEXT:    slli t2, t2, 2
+; RV64-NEXT:    slli t2, t2, 3
 ; RV64-NEXT:    mv t4, t2
 ; RV64-NEXT:    slli t2, t2, 1
 ; RV64-NEXT:    add t2, t2, t4
@@ -4751,9 +4538,6 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV64-NEXT:    lui t2, 279620
 ; RV64-NEXT:    csrr t4, vlenb
 ; RV64-NEXT:    slli t4, t4, 3
-; RV64-NEXT:    mv t5, t4
-; RV64-NEXT:    slli t4, t4, 1
-; RV64-NEXT:    add t4, t4, t5
 ; RV64-NEXT:    add t4, sp, t4
 ; RV64-NEXT:    addi t4, t4, 16
 ; RV64-NEXT:    vl4r.v v8, (t4) # vscale x 32-byte Folded Reload
@@ -4763,20 +4547,13 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV64-NEXT:    add t2, t2, t4
 ; RV64-NEXT:    vand.vx v4, v16, t2
 ; RV64-NEXT:    vmul.vv v8, v4, v28
-; RV64-NEXT:    csrr t4, vlenb
-; RV64-NEXT:    slli t4, t4, 4
-; RV64-NEXT:    add t4, sp, t4
-; RV64-NEXT:    addi t4, t4, 16
+; RV64-NEXT:    addi t4, sp, 16
 ; RV64-NEXT:    vl4r.v v12, (t4) # vscale x 32-byte Folded Reload
 ; RV64-NEXT:    vxor.vv v0, v0, v12
 ; RV64-NEXT:    vxor.vv v8, v0, v8
-; RV64-NEXT:    csrr t4, vlenb
-; RV64-NEXT:    slli t4, t4, 4
-; RV64-NEXT:    add t4, sp, t4
-; RV64-NEXT:    addi t4, t4, 16
 ; RV64-NEXT:    vs4r.v v8, (t4) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    csrr t4, vlenb
-; RV64-NEXT:    slli t4, t4, 3
+; RV64-NEXT:    slli t4, t4, 2
 ; RV64-NEXT:    add t4, sp, t4
 ; RV64-NEXT:    addi t4, t4, 16
 ; RV64-NEXT:    vl4r.v v8, (t4) # vscale x 32-byte Folded Reload
@@ -4784,111 +4561,108 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV64-NEXT:    vand.vx v16, v16, t1
 ; RV64-NEXT:    vmul.vv v8, v16, v0
 ; RV64-NEXT:    csrr t4, vlenb
-; RV64-NEXT:    slli t4, t4, 3
+; RV64-NEXT:    slli t4, t4, 2
 ; RV64-NEXT:    add t4, sp, t4
 ; RV64-NEXT:    addi t4, t4, 16
 ; RV64-NEXT:    vs4r.v v8, (t4) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    vmul.vv v8, v20, v28
-; RV64-NEXT:    addi t4, sp, 16
-; RV64-NEXT:    vs4r.v v8, (t4) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    csrr t4, vlenb
 ; RV64-NEXT:    slli t4, t4, 2
 ; RV64-NEXT:    mv t5, t4
-; RV64-NEXT:    slli t4, t4, 2
+; RV64-NEXT:    slli t4, t4, 1
 ; RV64-NEXT:    add t4, t4, t5
+; RV64-NEXT:    add t4, sp, t4
+; RV64-NEXT:    addi t4, t4, 16
+; RV64-NEXT:    vs4r.v v8, (t4) # vscale x 32-byte Folded Spill
+; RV64-NEXT:    csrr t4, vlenb
+; RV64-NEXT:    slli t4, t4, 4
 ; RV64-NEXT:    add t4, sp, t4
 ; RV64-NEXT:    addi t4, t4, 16
 ; RV64-NEXT:    vl4r.v v8, (t4) # vscale x 32-byte Folded Reload
 ; RV64-NEXT:    vmul.vv v8, v24, v8
-; RV64-NEXT:    csrr t4, vlenb
-; RV64-NEXT:    slli t4, t4, 4
-; RV64-NEXT:    add t4, sp, t4
-; RV64-NEXT:    addi t4, t4, 16
+; RV64-NEXT:    addi t4, sp, 16
 ; RV64-NEXT:    vl4r.v v12, (t4) # vscale x 32-byte Folded Reload
 ; RV64-NEXT:    csrr t4, vlenb
-; RV64-NEXT:    slli t4, t4, 3
+; RV64-NEXT:    slli t4, t4, 2
 ; RV64-NEXT:    add t4, sp, t4
 ; RV64-NEXT:    addi t4, t4, 16
 ; RV64-NEXT:    vl4r.v v24, (t4) # vscale x 32-byte Folded Reload
 ; RV64-NEXT:    vxor.vv v12, v12, v24
+; RV64-NEXT:    addi t4, sp, 16
+; RV64-NEXT:    vs4r.v v12, (t4) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    csrr t4, vlenb
-; RV64-NEXT:    slli t4, t4, 4
+; RV64-NEXT:    slli t4, t4, 2
+; RV64-NEXT:    mv t5, t4
+; RV64-NEXT:    slli t4, t4, 1
+; RV64-NEXT:    add t4, t4, t5
 ; RV64-NEXT:    add t4, sp, t4
 ; RV64-NEXT:    addi t4, t4, 16
-; RV64-NEXT:    vs4r.v v12, (t4) # vscale x 32-byte Folded Spill
-; RV64-NEXT:    addi t4, sp, 16
 ; RV64-NEXT:    vl4r.v v12, (t4) # vscale x 32-byte Folded Reload
 ; RV64-NEXT:    vxor.vv v24, v8, v12
 ; RV64-NEXT:    vmul.vv v12, v4, v0
 ; RV64-NEXT:    csrr t4, vlenb
 ; RV64-NEXT:    slli t4, t4, 3
-; RV64-NEXT:    mv t5, t4
-; RV64-NEXT:    slli t4, t4, 1
-; RV64-NEXT:    add t4, t4, t5
 ; RV64-NEXT:    add t4, sp, t4
 ; RV64-NEXT:    addi t4, t4, 16
 ; RV64-NEXT:    vl4r.v v8, (t4) # vscale x 32-byte Folded Reload
 ; RV64-NEXT:    vmul.vv v8, v16, v8
 ; RV64-NEXT:    vxor.vv v12, v24, v12
 ; RV64-NEXT:    vxor.vv v8, v12, v8
-; RV64-NEXT:    csrr t4, vlenb
-; RV64-NEXT:    slli t4, t4, 4
-; RV64-NEXT:    add t4, sp, t4
-; RV64-NEXT:    addi t4, t4, 16
+; RV64-NEXT:    addi t4, sp, 16
 ; RV64-NEXT:    vl4r.v v12, (t4) # vscale x 32-byte Folded Reload
 ; RV64-NEXT:    vand.vx v12, v12, t3
-; RV64-NEXT:    csrr t3, vlenb
-; RV64-NEXT:    slli t3, t3, 4
-; RV64-NEXT:    add t3, sp, t3
-; RV64-NEXT:    addi t3, t3, 16
+; RV64-NEXT:    addi t3, sp, 16
 ; RV64-NEXT:    vs4r.v v12, (t3) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    vand.vx v8, v8, t0
 ; RV64-NEXT:    csrr t0, vlenb
-; RV64-NEXT:    slli t0, t0, 3
+; RV64-NEXT:    slli t0, t0, 2
 ; RV64-NEXT:    add t0, sp, t0
 ; RV64-NEXT:    addi t0, t0, 16
 ; RV64-NEXT:    vs4r.v v8, (t0) # vscale x 32-byte Folded Spill
 ; RV64-NEXT:    csrr t0, vlenb
 ; RV64-NEXT:    slli t0, t0, 3
+; RV64-NEXT:    add t0, sp, t0
+; RV64-NEXT:    addi t0, t0, 16
+; RV64-NEXT:    vl4r.v v8, (t0) # vscale x 32-byte Folded Reload
+; RV64-NEXT:    vmul.vv v8, v20, v8
+; RV64-NEXT:    csrr t0, vlenb
+; RV64-NEXT:    slli t0, t0, 2
 ; RV64-NEXT:    mv t3, t0
 ; RV64-NEXT:    slli t0, t0, 1
 ; RV64-NEXT:    add t0, t0, t3
 ; RV64-NEXT:    add t0, sp, t0
 ; RV64-NEXT:    addi t0, t0, 16
-; RV64-NEXT:    vl4r.v v8, (t0) # vscale x 32-byte Folded Reload
-; RV64-NEXT:    vmul.vv v8, v20, v8
-; RV64-NEXT:    addi t0, sp, 16
 ; RV64-NEXT:    vs4r.v v8, (t0) # vscale x 32-byte Folded Spill
-; RV64-NEXT:    csrr t0, vlenb
-; RV64-NEXT:    slli t0, t0, 2
-; RV64-NEXT:    add t0, sp, t0
-; RV64-NEXT:    addi t0, t0, 16
-; RV64-NEXT:    vl4r.v v24, (t0) # vscale x 32-byte Folded Reload
-; RV64-NEXT:    vmul.vv v8, v24, v0
-; RV64-NEXT:    csrr t0, vlenb
-; RV64-NEXT:    slli t0, t0, 4
-; RV64-NEXT:    add t0, sp, t0
-; RV64-NEXT:    addi t0, t0, 16
-; RV64-NEXT:    vl4r.v v20, (t0) # vscale x 32-byte Folded Reload
-; RV64-NEXT:    csrr t0, vlenb
-; RV64-NEXT:    slli t0, t0, 3
-; RV64-NEXT:    add t0, sp, t0
-; RV64-NEXT:    addi t0, t0, 16
-; RV64-NEXT:    vl4r.v v12, (t0) # vscale x 32-byte Folded Reload
-; RV64-NEXT:    vor.vv v20, v12, v20
-; RV64-NEXT:    csrr t0, vlenb
-; RV64-NEXT:    slli t0, t0, 4
-; RV64-NEXT:    add t0, sp, t0
-; RV64-NEXT:    addi t0, t0, 16
-; RV64-NEXT:    vs4r.v v20, (t0) # vscale x 32-byte Folded Spill
-; RV64-NEXT:    addi t0, sp, 16
-; RV64-NEXT:    vl4r.v v12, (t0) # vscale x 32-byte Folded Reload
-; RV64-NEXT:    vxor.vv v20, v8, v12
 ; RV64-NEXT:    csrr t0, vlenb
 ; RV64-NEXT:    slli t0, t0, 2
 ; RV64-NEXT:    mv t3, t0
 ; RV64-NEXT:    slli t0, t0, 2
 ; RV64-NEXT:    add t0, t0, t3
+; RV64-NEXT:    add t0, sp, t0
+; RV64-NEXT:    addi t0, t0, 16
+; RV64-NEXT:    vl4r.v v24, (t0) # vscale x 32-byte Folded Reload
+; RV64-NEXT:    vmul.vv v8, v24, v0
+; RV64-NEXT:    addi t0, sp, 16
+; RV64-NEXT:    vl4r.v v20, (t0) # vscale x 32-byte Folded Reload
+; RV64-NEXT:    csrr t0, vlenb
+; RV64-NEXT:    slli t0, t0, 2
+; RV64-NEXT:    add t0, sp, t0
+; RV64-NEXT:    addi t0, t0, 16
+; RV64-NEXT:    vl4r.v v12, (t0) # vscale x 32-byte Folded Reload
+; RV64-NEXT:    vor.vv v20, v12, v20
+; RV64-NEXT:    addi t0, sp, 16
+; RV64-NEXT:    vs4r.v v20, (t0) # vscale x 32-byte Folded Spill
+; RV64-NEXT:    csrr t0, vlenb
+; RV64-NEXT:    slli t0, t0, 2
+; RV64-NEXT:    mv t3, t0
+; RV64-NEXT:    slli t0, t0, 1
+; RV64-NEXT:    add t0, t0, t3
+; RV64-NEXT:    add t0, sp, t0
+; RV64-NEXT:    addi t0, t0, 16
+; RV64-NEXT:    vl4r.v v12, (t0) # vscale x 32-byte Folded Reload
+; RV64-NEXT:    vxor.vv v20, v8, v12
+; RV64-NEXT:    csrr t0, vlenb
+; RV64-NEXT:    slli t0, t0, 4
 ; RV64-NEXT:    add t0, sp, t0
 ; RV64-NEXT:    addi t0, t0, 16
 ; RV64-NEXT:    vl4r.v v8, (t0) # vscale x 32-byte Folded Reload
@@ -4897,7 +4671,7 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV64-NEXT:    vxor.vv v12, v20, v12
 ; RV64-NEXT:    vxor.vv v8, v12, v8
 ; RV64-NEXT:    csrr t0, vlenb
-; RV64-NEXT:    slli t0, t0, 2
+; RV64-NEXT:    slli t0, t0, 3
 ; RV64-NEXT:    mv t3, t0
 ; RV64-NEXT:    slli t0, t0, 1
 ; RV64-NEXT:    add t0, t0, t3
@@ -4907,27 +4681,18 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV64-NEXT:    vmul.vv v12, v12, v0
 ; RV64-NEXT:    vmul.vv v20, v24, v28
 ; RV64-NEXT:    vand.vx v8, v8, t2
-; RV64-NEXT:    csrr t0, vlenb
-; RV64-NEXT:    slli t0, t0, 4
-; RV64-NEXT:    add t0, sp, t0
-; RV64-NEXT:    addi t0, t0, 16
+; RV64-NEXT:    addi t0, sp, 16
 ; RV64-NEXT:    vl4r.v v24, (t0) # vscale x 32-byte Folded Reload
 ; RV64-NEXT:    vor.vv v8, v24, v8
 ; RV64-NEXT:    vxor.vv v12, v20, v12
 ; RV64-NEXT:    csrr t0, vlenb
 ; RV64-NEXT:    slli t0, t0, 3
-; RV64-NEXT:    mv t2, t0
-; RV64-NEXT:    slli t0, t0, 1
-; RV64-NEXT:    add t0, t0, t2
 ; RV64-NEXT:    add t0, sp, t0
 ; RV64-NEXT:    addi t0, t0, 16
 ; RV64-NEXT:    vl4r.v v20, (t0) # vscale x 32-byte Folded Reload
 ; RV64-NEXT:    vmul.vv v20, v4, v20
 ; RV64-NEXT:    csrr t0, vlenb
-; RV64-NEXT:    slli t0, t0, 2
-; RV64-NEXT:    mv t2, t0
-; RV64-NEXT:    slli t0, t0, 2
-; RV64-NEXT:    add t0, t0, t2
+; RV64-NEXT:    slli t0, t0, 4
 ; RV64-NEXT:    add t0, sp, t0
 ; RV64-NEXT:    addi t0, t0, 16
 ; RV64-NEXT:    vl4r.v v24, (t0) # vscale x 32-byte Folded Reload

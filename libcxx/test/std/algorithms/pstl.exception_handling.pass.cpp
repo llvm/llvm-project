@@ -469,6 +469,21 @@ int main(int, char**) {
       }
 
       {
+        auto nth  = util::throw_on_move_iterator(std::begin(a) + 2, tokens[5].active() ? 1 : -1);
+        auto comp = maybe_throw(tokens[6], [](int x, int y) -> bool { return x < y; });
+
+        // nth_element(first, nth, last)
+        assert_non_throwing([=, &policy] {
+          std::nth_element(policy, std::move(first1), std::move(nth), std::move(last1));
+        });
+
+        // nth_element(first, nth, last, comp)
+        assert_non_throwing([=, &policy] {
+          std::nth_element(policy, std::move(first1), std::move(nth), std::move(last1), comp);
+        });
+      }
+
+      {
         auto pred = maybe_throw(tokens[5], [](int x) -> bool { return x % 2 == 0; });
 
         // remove(first, last, val)
