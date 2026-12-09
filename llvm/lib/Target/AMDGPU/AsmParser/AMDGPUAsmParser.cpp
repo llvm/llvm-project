@@ -154,7 +154,6 @@ public:
     ImmTyFormat,
     ImmTyFormatOp,
     ImmTyHwreg,
-    ImmTyOff,
     ImmTySendMsg,
     ImmTyWaitEvent,
     ImmTyInterpSlot,
@@ -372,7 +371,7 @@ public:
   bool isOModSI() const { return isImmTy(ImmTyOModSI); }
   bool isDim() const { return isImmTy(ImmTyDim); }
   bool isR128A16() const { return isImmTy(ImmTyR128A16); }
-  bool isOff() const { return isImmTy(ImmTyOff); }
+  bool isOff() const { return isToken() && getToken() == "off"; }
   bool isExpTgt() const { return isImmTy(ImmTyExpTgt); }
   bool isSMEMOffsetMod() const { return isImmTy(ImmTySMEMOffsetMod); }
   bool isFlatOffset() const {
@@ -909,7 +908,6 @@ public:
     case ImmTyR128A16: OS << "R128A16"; break;
     case ImmTyA16: OS << "A16"; break;
     case ImmTyLWE: OS << "LWE"; break;
-    case ImmTyOff: OS << "Off"; break;
     case ImmTyExpTgt: OS << "ExpTgt"; break;
     case ImmTyExpCompr: OS << "ExpCompr"; break;
     case ImmTyExpVM: OS << "ExpVM"; break;
@@ -1448,7 +1446,6 @@ public:
                         SMLoc NameLoc, OperandVector &Operands) override;
   // bool ProcessInstruction(MCInst &Inst);
 
-  ParseStatus parseTokenOp(StringRef Name, OperandVector &Operands);
 
   ParseStatus parseIntWithPrefix(const char *Prefix, int64_t &Int);
 
@@ -1503,7 +1500,6 @@ public:
   ParseStatus parseRegWithFPInputMods(OperandVector &Operands);
   ParseStatus parseRegWithIntInputMods(OperandVector &Operands);
   ParseStatus parseRsrcReg(OperandVector &Operands);
-  ParseStatus parseVReg32OrOff(OperandVector &Operands);
   ParseStatus tryParseIndexKey(OperandVector &Operands,
                                AMDGPUOperand::ImmTy ImmTy);
   ParseStatus parseIndexKey8bit(OperandVector &Operands);
@@ -1712,8 +1708,6 @@ public:
   /// in the source has had a chance to update the target ID first.
   void emitTargetDirective();
   bool parsePrimaryExpr(const MCExpr *&Res, SMLoc &EndLoc) override;
-
-  ParseStatus parseCustomOperand(OperandVector &Operands, unsigned MCK);
 
   ParseStatus parseExpTgt(OperandVector &Operands);
   ParseStatus parseSendMsg(OperandVector &Operands);
@@ -3462,26 +3456,6 @@ ParseStatus AMDGPUAsmParser::parseRsrcReg(OperandVector &Operands) {
 
   Operands.push_back(std::move(Reg));
   return ParseStatus::Success;
-}
-
-ParseStatus AMDGPUAsmParser::parseVReg32OrOff(OperandVector &Operands) {
-  auto Loc = getLoc();
-  if (trySkipId("off")) {
-    Operands.push_back(
-        AMDGPUOperand::CreateImm(this, 0, Loc, AMDGPUOperand::ImmTyOff, false));
-    return ParseStatus::Success;
-  }
-
-  if (!isRegister())
-    return ParseStatus::NoMatch;
-
-  std::unique_ptr<AMDGPUOperand> Reg = parseRegister();
-  if (Reg) {
-    Operands.push_back(std::move(Reg));
-    return ParseStatus::Success;
-  }
-
-  return ParseStatus::Failure;
 }
 
 unsigned AMDGPUAsmParser::checkTargetMatchPredicate(MCInst &Inst) {
@@ -7221,6 +7195,13 @@ ParseStatus AMDGPUAsmParser::parseOperand(OperandVector &Operands,
   if (Res.isSuccess() || Res.isFailure() || isToken(AsmToken::EndOfStatement))
     return Res;
 
+  // 'off' is a reserved word, so we always recognize it.
+  if (isId("off")) {
+    Operands.push_back(AMDGPUOperand::CreateToken(this, "off", getLoc()));
+    lex();
+    return ParseStatus::Success;
+  }
+
   // Try to parse with a custom parser
   Res = MatchOperandParserImpl(Operands, Mnemonic);
 
@@ -7345,16 +7326,6 @@ bool AMDGPUAsmParser::parseInstruction(ParseInstructionInfo &Info,
 //===----------------------------------------------------------------------===//
 // Utility functions
 //===----------------------------------------------------------------------===//
-
-ParseStatus AMDGPUAsmParser::parseTokenOp(StringRef Name,
-                                          OperandVector &Operands) {
-  SMLoc S = getLoc();
-  if (!trySkipId(Name))
-    return ParseStatus::NoMatch;
-
-  Operands.push_back(AMDGPUOperand::CreateToken(this, Name, S));
-  return ParseStatus::Success;
-}
 
 ParseStatus AMDGPUAsmParser::parseIntWithPrefix(const char *Prefix,
                                                 int64_t &IntVal) {
@@ -10823,15 +10794,6 @@ LLVMInitializeAMDGPUAsmParser() {
 #define GET_MNEMONIC_CHECKER
 #include "AMDGPUGenAsmMatcher.inc"
 
-ParseStatus AMDGPUAsmParser::parseCustomOperand(OperandVector &Operands,
-                                                unsigned MCK) {
-  switch (MCK) {
-  case MCK_off:
-    return parseTokenOp("off", Operands);
-  }
-  return tryCustomParseOperand(Operands, MCK);
-}
-
 // This function should be defined after auto-generated include so that we have
 // MatchClassKind enum defined
 unsigned
@@ -10851,8 +10813,6 @@ AMDGPUAsmParser::validateTargetOperandClass(const MCParsedAsmOperand &Op,
     return Operand.isSSrc_f32() ? Match_Success : Match_InvalidOperand;
   case MCK_SOPPBrTarget:
     return Operand.isSOPPBrTarget() ? Match_Success : Match_InvalidOperand;
-  case MCK_VReg32OrOff:
-    return Operand.isVReg32OrOff() ? Match_Success : Match_InvalidOperand;
   case MCK_InterpSlot:
     return Operand.isInterpSlot() ? Match_Success : Match_InvalidOperand;
   case MCK_InterpAttr:
