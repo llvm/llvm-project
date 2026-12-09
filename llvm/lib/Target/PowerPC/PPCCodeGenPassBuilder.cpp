@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "PPC.h"
+#include "PPCAsmPrinter.h"
 #include "PPCTargetMachine.h"
 #include "llvm/ADT/BoolOrDefault.h"
 #include "llvm/CodeGen/AtomicExpand.h"
@@ -249,15 +250,15 @@ void PPCCodeGenPassBuilder::addPreEmitPass2(PassManagerWrapper &PMW) {
 }
 
 void PPCCodeGenPassBuilder::addAsmPrinterBegin(PassManagerWrapper &PMW) {
-  // TODO(XFabian): Add PPCAsmPrinterBegin
+  addModulePass(PPCAsmPrinterBeginPass(), PMW, /*Force=*/true);
 }
 
 void PPCCodeGenPassBuilder::addAsmPrinter(PassManagerWrapper &PMW) {
-  // TODO(XFabian): Add PPCAsmPrinter
+  addMachineFunctionPass(PPCAsmPrinterPass(), PMW);
 }
 
 void PPCCodeGenPassBuilder::addAsmPrinterEnd(PassManagerWrapper &PMW) {
-  // TODO(XFabian): Add PPCAsmPrinterEnd
+  addModulePass(PPCAsmPrinterEndPass(), PMW, /*Force=*/true);
 }
 
 } // namespace
