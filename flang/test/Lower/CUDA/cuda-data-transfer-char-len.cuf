@@ -1,0 +1,94 @@
+! RUN: bbc -emit-hlfir -fcuda %s -o - | FileCheck %s
+
+! Test CUDA Fortran data transfers of a scalar CHARACTER whose length is only
+! known at run time. Such an operand is a fir.boxchar, and the transfer takes
+! its descriptor.
+
+subroutine assumed_length_to_device_array(input)
+  character(*) :: input
+  character(3), device :: e(4)
+  e = input
+end subroutine
+
+! CHECK-LABEL: func.func @_QPassumed_length_to_device_array(
+! CHECK: %[[BOX:.*]] = fir.embox %{{.*}} typeparams %{{.*}} : (!fir.ref<!fir.char<1,?>>, index) -> !fir.box<!fir.char<1,?>>
+! CHECK: cuf.data_transfer %[[BOX]] to %{{.*}} transfer_kind(host_device) : !fir.box<!fir.char<1,?>>, !fir.ref<!fir.array<4x!fir.char<1,3>>>
+
+subroutine device_to_host(output, c)
+  character(*) :: output
+  character(*), device :: c
+  output = c
+end subroutine
+
+! CHECK-LABEL: func.func @_QPdevice_to_host(
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(device_host) : !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>
+
+subroutine host_to_device(c, input)
+  character(*), device :: c
+  character(*) :: input
+  c = input
+end subroutine
+
+! CHECK-LABEL: func.func @_QPhost_to_device(
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) : !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>
+
+subroutine device_to_device(c1, c2)
+  character(*), device :: c1, c2
+  c2 = c1
+end subroutine
+
+! CHECK-LABEL: func.func @_QPdevice_to_device(
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(device_device) : !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>
+
+subroutine constant_to_device(c)
+  character(*), device :: c
+  c = 'abc'
+end subroutine
+
+! CHECK-LABEL: func.func @_QPconstant_to_device(
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) : !fir.ref<!fir.char<1,3>>, !fir.box<!fir.char<1,?>>
+
+subroutine substring_destination(dc, hc, i, j)
+  character(8), device :: dc
+  character(3) :: hc
+  integer :: i, j
+  dc(i:j) = hc
+end subroutine
+
+! CHECK-LABEL: func.func @_QPsubstring_destination(
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) : !fir.ref<!fir.char<1,3>>, !fir.box<!fir.char<1,?>>
+
+subroutine automatic_length_source(n)
+  integer :: n
+  character(n) :: s
+  character(3), device :: e(4)
+  s = 'abc'
+  e = s
+end subroutine
+
+! CHECK-LABEL: func.func @_QPautomatic_length_source(
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) : !fir.box<!fir.char<1,?>>, !fir.ref<!fir.array<4x!fir.char<1,3>>>
+
+subroutine expression_to_device(c, a, b)
+  character(*), device :: c
+  character(*) :: a, b
+  c = a // b
+end subroutine
+
+! CHECK-LABEL: func.func @_QPexpression_to_device(
+! CHECK: hlfir.associate %{{.*}} typeparams %{{.*}} uniq_name(".cuf_host_tmp")
+! CHECK: %[[BOX:.*]] = fir.embox %{{.*}} typeparams %{{.*}} : (!fir.ref<!fir.char<1,?>>, index) -> !fir.box<!fir.char<1,?>>
+! CHECK: cuf.data_transfer %[[BOX]] to %{{.*}} transfer_kind(host_device) : !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>
+! CHECK: hlfir.end_associate
+
+subroutine device_in_expression(h, c, b)
+  character(*) :: h, b
+  character(*), device :: c
+  h = c // b
+end subroutine
+
+! CHECK-LABEL: func.func @_QPdevice_in_expression(
+! CHECK: %[[TMP:.*]] = fir.embox %{{.*}} typeparams %{{.*}} : (!fir.ref<!fir.char<1,?>>, index) -> !fir.box<!fir.char<1,?>>
+! CHECK: cuf.data_transfer %{{.*}} to %[[TMP]] transfer_kind(device_host) : !fir.ref<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>
+! CHECK: hlfir.concat
+! CHECK: hlfir.assign

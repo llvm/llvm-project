@@ -426,7 +426,14 @@ void Preprocessor::HandlePragmaOnce(Token &OnceTok) {
 }
 
 void Preprocessor::HandlePragmaMark(Token &MarkTok) {
-  assert(CurLexer && "No current lexer?");
+  if (!CurLexer) {
+    assert(CurTokenLexer && CurTokenLexer->isParsingPreprocessorDirective() &&
+           "Expected a pragma token stream");
+    // __pragma uses a captured token stream, so there is no character lexer
+    // from which to read the uninterpreted text. HandlePragmaDirective will
+    // discard the remaining tokens.
+    return;
+  }
 
   SmallString<64> Buffer;
   CurLexer->ReadToEndOfLine(&Buffer);

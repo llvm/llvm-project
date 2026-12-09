@@ -221,29 +221,29 @@ define void @sext_v32i8_v32i16(ptr %in, ptr %out) {
 ; NONEON-NOSVE-NEXT:    stp w8, w9, [sp, #8] // 8-byte Folded Spill
 ; NONEON-NOSVE-NEXT:    ldrb w8, [sp, #19]
 ; NONEON-NOSVE-NEXT:    add w0, w15, w15
-; NONEON-NOSVE-NEXT:    add w6, w17, w17
-; NONEON-NOSVE-NEXT:    sxtb w7, w0
+; NONEON-NOSVE-NEXT:    add w3, w17, w17
+; NONEON-NOSVE-NEXT:    sxtb w4, w0
 ; NONEON-NOSVE-NEXT:    ldrb w29, [sp, #20]
 ; NONEON-NOSVE-NEXT:    add w8, w8, w8
 ; NONEON-NOSVE-NEXT:    ldrb w30, [sp, #17]
 ; NONEON-NOSVE-NEXT:    ldrb w9, [sp, #18]
-; NONEON-NOSVE-NEXT:    sxtb w6, w6
+; NONEON-NOSVE-NEXT:    sxtb w3, w3
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    add w17, w18, w18
-; NONEON-NOSVE-NEXT:    strh w7, [sp, #78]
-; NONEON-NOSVE-NEXT:    add w7, w29, w29
+; NONEON-NOSVE-NEXT:    strh w4, [sp, #78]
+; NONEON-NOSVE-NEXT:    add w4, w29, w29
 ; NONEON-NOSVE-NEXT:    add w9, w9, w9
-; NONEON-NOSVE-NEXT:    strh w6, [sp, #74]
-; NONEON-NOSVE-NEXT:    add w6, w30, w30
-; NONEON-NOSVE-NEXT:    sxtb w19, w17
+; NONEON-NOSVE-NEXT:    strh w3, [sp, #74]
+; NONEON-NOSVE-NEXT:    add w3, w30, w30
+; NONEON-NOSVE-NEXT:    sxtb w5, w17
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #70]
 ; NONEON-NOSVE-NEXT:    add w8, w28, w28
 ; NONEON-NOSVE-NEXT:    ldrb w25, [sp, #29]
 ; NONEON-NOSVE-NEXT:    ldrb w26, [sp, #30]
 ; NONEON-NOSVE-NEXT:    ldrb w27, [sp, #31]
-; NONEON-NOSVE-NEXT:    sxtb w7, w7
+; NONEON-NOSVE-NEXT:    sxtb w4, w4
 ; NONEON-NOSVE-NEXT:    sxtb w9, w9
-; NONEON-NOSVE-NEXT:    sxtb w6, w6
+; NONEON-NOSVE-NEXT:    sxtb w3, w3
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    ldrb w10, [sp, #42]
 ; NONEON-NOSVE-NEXT:    ldrb w11, [sp, #43]
@@ -256,51 +256,51 @@ define void @sext_v32i8_v32i16(ptr %in, ptr %out) {
 ; NONEON-NOSVE-NEXT:    ldrb w18, [sp, #34]
 ; NONEON-NOSVE-NEXT:    ldrb w0, [sp, #35]
 ; NONEON-NOSVE-NEXT:    ldrb w2, [sp, #36]
-; NONEON-NOSVE-NEXT:    ldrb w3, [sp, #37]
-; NONEON-NOSVE-NEXT:    ldrb w4, [sp, #38]
-; NONEON-NOSVE-NEXT:    ldrb w5, [sp, #39]
+; NONEON-NOSVE-NEXT:    ldrb w6, [sp, #37]
+; NONEON-NOSVE-NEXT:    ldrb w7, [sp, #38]
+; NONEON-NOSVE-NEXT:    ldrb w19, [sp, #39]
 ; NONEON-NOSVE-NEXT:    ldrb w20, [sp, #24]
 ; NONEON-NOSVE-NEXT:    ldrb w21, [sp, #25]
 ; NONEON-NOSVE-NEXT:    ldrb w22, [sp, #26]
 ; NONEON-NOSVE-NEXT:    ldrb w23, [sp, #27]
 ; NONEON-NOSVE-NEXT:    ldrb w24, [sp, #28]
-; NONEON-NOSVE-NEXT:    strh w19, [sp, #76]
-; NONEON-NOSVE-NEXT:    add w3, w3, w3
-; NONEON-NOSVE-NEXT:    strh w7, [sp, #72]
+; NONEON-NOSVE-NEXT:    strh w5, [sp, #76]
 ; NONEON-NOSVE-NEXT:    add w18, w18, w18
+; NONEON-NOSVE-NEXT:    strh w4, [sp, #72]
 ; NONEON-NOSVE-NEXT:    add w15, w15, w15
+; NONEON-NOSVE-NEXT:    add w12, w12, w12
 ; NONEON-NOSVE-NEXT:    strh w9, [sp, #68]
 ; NONEON-NOSVE-NEXT:    add w9, w27, w27
-; NONEON-NOSVE-NEXT:    add w12, w12, w12
-; NONEON-NOSVE-NEXT:    strh w6, [sp, #66]
-; NONEON-NOSVE-NEXT:    add w6, w26, w26
+; NONEON-NOSVE-NEXT:    strh w3, [sp, #66]
+; NONEON-NOSVE-NEXT:    add w3, w26, w26
 ; NONEON-NOSVE-NEXT:    sxtb w9, w9
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #64]
 ; NONEON-NOSVE-NEXT:    add w8, w25, w25
-; NONEON-NOSVE-NEXT:    sxtb w6, w6
+; NONEON-NOSVE-NEXT:    sxtb w3, w3
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    strh w9, [sp, #62]
 ; NONEON-NOSVE-NEXT:    add w9, w24, w24
-; NONEON-NOSVE-NEXT:    strh w6, [sp, #60]
-; NONEON-NOSVE-NEXT:    add w6, w23, w23
+; NONEON-NOSVE-NEXT:    strh w3, [sp, #60]
+; NONEON-NOSVE-NEXT:    add w3, w23, w23
 ; NONEON-NOSVE-NEXT:    sxtb w9, w9
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #58]
 ; NONEON-NOSVE-NEXT:    add w8, w22, w22
-; NONEON-NOSVE-NEXT:    sxtb w6, w6
+; NONEON-NOSVE-NEXT:    sxtb w3, w3
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    strh w9, [sp, #56]
 ; NONEON-NOSVE-NEXT:    add w9, w21, w21
-; NONEON-NOSVE-NEXT:    strh w6, [sp, #54]
-; NONEON-NOSVE-NEXT:    add w6, w20, w20
+; NONEON-NOSVE-NEXT:    strh w3, [sp, #54]
+; NONEON-NOSVE-NEXT:    add w3, w20, w20
 ; NONEON-NOSVE-NEXT:    sxtb w9, w9
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #52]
-; NONEON-NOSVE-NEXT:    add w8, w5, w5
-; NONEON-NOSVE-NEXT:    sxtb w5, w6
+; NONEON-NOSVE-NEXT:    add w8, w19, w19
+; NONEON-NOSVE-NEXT:    sxtb w3, w3
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    strh w9, [sp, #50]
-; NONEON-NOSVE-NEXT:    add w9, w4, w4
-; NONEON-NOSVE-NEXT:    strh w5, [sp, #48]
+; NONEON-NOSVE-NEXT:    add w9, w7, w7
+; NONEON-NOSVE-NEXT:    strh w3, [sp, #48]
 ; NONEON-NOSVE-NEXT:    sxtb w9, w9
+; NONEON-NOSVE-NEXT:    add w3, w6, w6
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #110]
 ; NONEON-NOSVE-NEXT:    add w8, w2, w2
 ; NONEON-NOSVE-NEXT:    sxtb w2, w3
@@ -529,21 +529,21 @@ define void @sext_v32i8_v32i32(ptr %in, ptr %out) {
 ; NONEON-NOSVE-NEXT:    ldrb w8, [sp, #45]
 ; NONEON-NOSVE-NEXT:    ldrb w29, [sp, #16]
 ; NONEON-NOSVE-NEXT:    add w0, w15, w15
-; NONEON-NOSVE-NEXT:    add w6, w17, w17
+; NONEON-NOSVE-NEXT:    add w3, w17, w17
 ; NONEON-NOSVE-NEXT:    add w17, w18, w18
 ; NONEON-NOSVE-NEXT:    stp w8, w9, [sp, #8] // 8-byte Folded Spill
-; NONEON-NOSVE-NEXT:    sxtb w7, w0
-; NONEON-NOSVE-NEXT:    sxtb w19, w17
+; NONEON-NOSVE-NEXT:    sxtb w4, w0
+; NONEON-NOSVE-NEXT:    sxtb w5, w17
 ; NONEON-NOSVE-NEXT:    ldrb w9, [sp, #22]
 ; NONEON-NOSVE-NEXT:    ldrb w8, [sp, #23]
 ; NONEON-NOSVE-NEXT:    ldrb w28, [sp, #20]
-; NONEON-NOSVE-NEXT:    stp w19, w7, [sp, #104]
-; NONEON-NOSVE-NEXT:    add w7, w29, w29
+; NONEON-NOSVE-NEXT:    stp w5, w4, [sp, #104]
+; NONEON-NOSVE-NEXT:    add w4, w29, w29
 ; NONEON-NOSVE-NEXT:    ldrb w30, [sp, #21]
 ; NONEON-NOSVE-NEXT:    add w8, w8, w8
 ; NONEON-NOSVE-NEXT:    add w9, w9, w9
-; NONEON-NOSVE-NEXT:    sxtb w6, w6
-; NONEON-NOSVE-NEXT:    sxtb w7, w7
+; NONEON-NOSVE-NEXT:    sxtb w3, w3
+; NONEON-NOSVE-NEXT:    sxtb w4, w4
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    sxtb w9, w9
 ; NONEON-NOSVE-NEXT:    ldrb w10, [sp, #46]
@@ -557,9 +557,9 @@ define void @sext_v32i8_v32i32(ptr %in, ptr %out) {
 ; NONEON-NOSVE-NEXT:    ldrb w18, [sp, #38]
 ; NONEON-NOSVE-NEXT:    ldrb w0, [sp, #39]
 ; NONEON-NOSVE-NEXT:    ldrb w2, [sp, #32]
-; NONEON-NOSVE-NEXT:    ldrb w3, [sp, #33]
-; NONEON-NOSVE-NEXT:    ldrb w4, [sp, #34]
-; NONEON-NOSVE-NEXT:    ldrb w5, [sp, #35]
+; NONEON-NOSVE-NEXT:    ldrb w6, [sp, #33]
+; NONEON-NOSVE-NEXT:    ldrb w7, [sp, #34]
+; NONEON-NOSVE-NEXT:    ldrb w19, [sp, #35]
 ; NONEON-NOSVE-NEXT:    ldrb w20, [sp, #28]
 ; NONEON-NOSVE-NEXT:    ldrb w21, [sp, #29]
 ; NONEON-NOSVE-NEXT:    ldrb w22, [sp, #30]
@@ -568,29 +568,28 @@ define void @sext_v32i8_v32i32(ptr %in, ptr %out) {
 ; NONEON-NOSVE-NEXT:    ldrb w25, [sp, #25]
 ; NONEON-NOSVE-NEXT:    ldrb w26, [sp, #26]
 ; NONEON-NOSVE-NEXT:    ldrb w27, [sp, #27]
-; NONEON-NOSVE-NEXT:    stp w7, w6, [sp, #96]
-; NONEON-NOSVE-NEXT:    add w6, w30, w30
+; NONEON-NOSVE-NEXT:    stp w4, w3, [sp, #96]
+; NONEON-NOSVE-NEXT:    add w3, w30, w30
 ; NONEON-NOSVE-NEXT:    stp w9, w8, [sp, #88]
 ; NONEON-NOSVE-NEXT:    add w8, w28, w28
-; NONEON-NOSVE-NEXT:    sxtb w6, w6
+; NONEON-NOSVE-NEXT:    sxtb w3, w3
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    add w9, w27, w27
-; NONEON-NOSVE-NEXT:    add w3, w3, w3
-; NONEON-NOSVE-NEXT:    sxtb w9, w9
 ; NONEON-NOSVE-NEXT:    add w18, w18, w18
-; NONEON-NOSVE-NEXT:    add w15, w15, w15
-; NONEON-NOSVE-NEXT:    stp w8, w6, [sp, #80]
-; NONEON-NOSVE-NEXT:    add w6, w26, w26
-; NONEON-NOSVE-NEXT:    add w8, w25, w25
-; NONEON-NOSVE-NEXT:    sxtb w6, w6
-; NONEON-NOSVE-NEXT:    sxtb w8, w8
-; NONEON-NOSVE-NEXT:    add w12, w12, w12
-; NONEON-NOSVE-NEXT:    ldp q1, q0, [sp, #80]
-; NONEON-NOSVE-NEXT:    stp w6, w9, [sp, #72]
-; NONEON-NOSVE-NEXT:    add w9, w24, w24
-; NONEON-NOSVE-NEXT:    add w6, w23, w23
 ; NONEON-NOSVE-NEXT:    sxtb w9, w9
-; NONEON-NOSVE-NEXT:    sxtb w6, w6
+; NONEON-NOSVE-NEXT:    add w15, w15, w15
+; NONEON-NOSVE-NEXT:    add w12, w12, w12
+; NONEON-NOSVE-NEXT:    stp w8, w3, [sp, #80]
+; NONEON-NOSVE-NEXT:    add w3, w26, w26
+; NONEON-NOSVE-NEXT:    add w8, w25, w25
+; NONEON-NOSVE-NEXT:    sxtb w3, w3
+; NONEON-NOSVE-NEXT:    sxtb w8, w8
+; NONEON-NOSVE-NEXT:    ldp q1, q0, [sp, #80]
+; NONEON-NOSVE-NEXT:    stp w3, w9, [sp, #72]
+; NONEON-NOSVE-NEXT:    add w9, w24, w24
+; NONEON-NOSVE-NEXT:    add w3, w23, w23
+; NONEON-NOSVE-NEXT:    sxtb w9, w9
+; NONEON-NOSVE-NEXT:    sxtb w3, w3
 ; NONEON-NOSVE-NEXT:    ldp x24, x23, [sp, #224] // 16-byte Folded Reload
 ; NONEON-NOSVE-NEXT:    stp w9, w8, [sp, #64]
 ; NONEON-NOSVE-NEXT:    add w8, w22, w22
@@ -598,14 +597,15 @@ define void @sext_v32i8_v32i32(ptr %in, ptr %out) {
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    sxtb w9, w9
 ; NONEON-NOSVE-NEXT:    ldp x22, x21, [sp, #240] // 16-byte Folded Reload
-; NONEON-NOSVE-NEXT:    stp w8, w6, [sp, #56]
-; NONEON-NOSVE-NEXT:    add w6, w20, w20
-; NONEON-NOSVE-NEXT:    add w8, w5, w5
-; NONEON-NOSVE-NEXT:    sxtb w5, w6
+; NONEON-NOSVE-NEXT:    stp w8, w3, [sp, #56]
+; NONEON-NOSVE-NEXT:    add w3, w20, w20
+; NONEON-NOSVE-NEXT:    add w8, w19, w19
+; NONEON-NOSVE-NEXT:    sxtb w3, w3
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    ldp x20, x19, [sp, #256] // 16-byte Folded Reload
-; NONEON-NOSVE-NEXT:    stp w5, w9, [sp, #48]
-; NONEON-NOSVE-NEXT:    add w9, w4, w4
+; NONEON-NOSVE-NEXT:    stp w3, w9, [sp, #48]
+; NONEON-NOSVE-NEXT:    add w9, w7, w7
+; NONEON-NOSVE-NEXT:    add w3, w6, w6
 ; NONEON-NOSVE-NEXT:    sxtb w9, w9
 ; NONEON-NOSVE-NEXT:    ldp q4, q3, [sp, #48]
 ; NONEON-NOSVE-NEXT:    ldp x26, x25, [sp, #208] // 16-byte Folded Reload
@@ -931,11 +931,11 @@ define void @sext_v32i8_v32i64(ptr %in, ptr %out) {
 ; NONEON-NOSVE-NEXT:    ldrb w8, [sp, #47]
 ; NONEON-NOSVE-NEXT:    ldrb w29, [sp, #18]
 ; NONEON-NOSVE-NEXT:    add w0, w15, w15
-; NONEON-NOSVE-NEXT:    add w19, w17, w17
+; NONEON-NOSVE-NEXT:    add w3, w17, w17
 ; NONEON-NOSVE-NEXT:    add w17, w18, w18
 ; NONEON-NOSVE-NEXT:    stp w8, w9, [sp, #8] // 8-byte Folded Spill
-; NONEON-NOSVE-NEXT:    sxtb x20, w0
-; NONEON-NOSVE-NEXT:    sxtb x21, w17
+; NONEON-NOSVE-NEXT:    sxtb x4, w0
+; NONEON-NOSVE-NEXT:    sxtb x5, w17
 ; NONEON-NOSVE-NEXT:    ldrb w9, [sp, #20]
 ; NONEON-NOSVE-NEXT:    ldrb w8, [sp, #21]
 ; NONEON-NOSVE-NEXT:    ldrb w10, [sp, #44]
@@ -949,11 +949,11 @@ define void @sext_v32i8_v32i64(ptr %in, ptr %out) {
 ; NONEON-NOSVE-NEXT:    ldrb w18, [sp, #36]
 ; NONEON-NOSVE-NEXT:    ldrb w0, [sp, #37]
 ; NONEON-NOSVE-NEXT:    ldrb w2, [sp, #34]
-; NONEON-NOSVE-NEXT:    ldrb w3, [sp, #35]
-; NONEON-NOSVE-NEXT:    ldrb w4, [sp, #32]
-; NONEON-NOSVE-NEXT:    ldrb w5, [sp, #33]
-; NONEON-NOSVE-NEXT:    ldrb w6, [sp, #30]
-; NONEON-NOSVE-NEXT:    ldrb w7, [sp, #31]
+; NONEON-NOSVE-NEXT:    ldrb w6, [sp, #35]
+; NONEON-NOSVE-NEXT:    ldrb w7, [sp, #32]
+; NONEON-NOSVE-NEXT:    ldrb w19, [sp, #33]
+; NONEON-NOSVE-NEXT:    ldrb w20, [sp, #30]
+; NONEON-NOSVE-NEXT:    ldrb w21, [sp, #31]
 ; NONEON-NOSVE-NEXT:    ldrb w22, [sp, #28]
 ; NONEON-NOSVE-NEXT:    ldrb w23, [sp, #29]
 ; NONEON-NOSVE-NEXT:    add w8, w8, w8
@@ -962,53 +962,53 @@ define void @sext_v32i8_v32i64(ptr %in, ptr %out) {
 ; NONEON-NOSVE-NEXT:    add w9, w9, w9
 ; NONEON-NOSVE-NEXT:    ldrb w26, [sp, #24]
 ; NONEON-NOSVE-NEXT:    ldrb w27, [sp, #25]
-; NONEON-NOSVE-NEXT:    sxtb x19, w19
+; NONEON-NOSVE-NEXT:    sxtb x3, w3
 ; NONEON-NOSVE-NEXT:    ldrb w28, [sp, #22]
 ; NONEON-NOSVE-NEXT:    ldrb w30, [sp, #23]
 ; NONEON-NOSVE-NEXT:    sxtb x8, w8
-; NONEON-NOSVE-NEXT:    stp x21, x20, [sp, #160]
-; NONEON-NOSVE-NEXT:    add w20, w29, w29
+; NONEON-NOSVE-NEXT:    stp x5, x4, [sp, #160]
+; NONEON-NOSVE-NEXT:    add w4, w29, w29
 ; NONEON-NOSVE-NEXT:    sxtb x9, w9
-; NONEON-NOSVE-NEXT:    sxtb x20, w20
-; NONEON-NOSVE-NEXT:    add w6, w6, w6
-; NONEON-NOSVE-NEXT:    add w3, w3, w3
+; NONEON-NOSVE-NEXT:    sxtb x4, w4
 ; NONEON-NOSVE-NEXT:    add w18, w18, w18
 ; NONEON-NOSVE-NEXT:    add w15, w15, w15
 ; NONEON-NOSVE-NEXT:    add w12, w12, w12
-; NONEON-NOSVE-NEXT:    stp x20, x19, [sp, #144]
-; NONEON-NOSVE-NEXT:    add w19, w30, w30
+; NONEON-NOSVE-NEXT:    stp x4, x3, [sp, #144]
+; NONEON-NOSVE-NEXT:    add w3, w30, w30
 ; NONEON-NOSVE-NEXT:    stp x9, x8, [sp, #128]
 ; NONEON-NOSVE-NEXT:    add w8, w28, w28
-; NONEON-NOSVE-NEXT:    sxtb x19, w19
+; NONEON-NOSVE-NEXT:    sxtb x3, w3
 ; NONEON-NOSVE-NEXT:    sxtb x8, w8
 ; NONEON-NOSVE-NEXT:    add w9, w27, w27
 ; NONEON-NOSVE-NEXT:    sxtb x9, w9
 ; NONEON-NOSVE-NEXT:    ldp q1, q0, [sp, #144]
-; NONEON-NOSVE-NEXT:    stp x8, x19, [sp, #112]
-; NONEON-NOSVE-NEXT:    add w19, w26, w26
+; NONEON-NOSVE-NEXT:    stp x8, x3, [sp, #112]
+; NONEON-NOSVE-NEXT:    add w3, w26, w26
 ; NONEON-NOSVE-NEXT:    add w8, w25, w25
-; NONEON-NOSVE-NEXT:    sxtb x19, w19
+; NONEON-NOSVE-NEXT:    sxtb x3, w3
 ; NONEON-NOSVE-NEXT:    sxtb x8, w8
 ; NONEON-NOSVE-NEXT:    ldp q3, q2, [sp, #112]
-; NONEON-NOSVE-NEXT:    stp x19, x9, [sp, #96]
+; NONEON-NOSVE-NEXT:    stp x3, x9, [sp, #96]
 ; NONEON-NOSVE-NEXT:    add w9, w24, w24
-; NONEON-NOSVE-NEXT:    add w19, w23, w23
+; NONEON-NOSVE-NEXT:    add w3, w23, w23
 ; NONEON-NOSVE-NEXT:    sxtb x9, w9
-; NONEON-NOSVE-NEXT:    sxtb x19, w19
+; NONEON-NOSVE-NEXT:    sxtb x3, w3
 ; NONEON-NOSVE-NEXT:    ldp x24, x23, [sp, #352] // 16-byte Folded Reload
 ; NONEON-NOSVE-NEXT:    stp x9, x8, [sp, #80]
 ; NONEON-NOSVE-NEXT:    add w8, w22, w22
-; NONEON-NOSVE-NEXT:    add w9, w7, w7
+; NONEON-NOSVE-NEXT:    add w9, w21, w21
 ; NONEON-NOSVE-NEXT:    sxtb x8, w8
 ; NONEON-NOSVE-NEXT:    sxtb x9, w9
 ; NONEON-NOSVE-NEXT:    ldp q5, q4, [sp, #80]
-; NONEON-NOSVE-NEXT:    stp x8, x19, [sp, #64]
-; NONEON-NOSVE-NEXT:    add w8, w5, w5
-; NONEON-NOSVE-NEXT:    sxtb x5, w6
+; NONEON-NOSVE-NEXT:    stp x8, x3, [sp, #64]
+; NONEON-NOSVE-NEXT:    add w3, w20, w20
+; NONEON-NOSVE-NEXT:    add w8, w19, w19
+; NONEON-NOSVE-NEXT:    sxtb x3, w3
 ; NONEON-NOSVE-NEXT:    sxtb x8, w8
 ; NONEON-NOSVE-NEXT:    ldp x20, x19, [sp, #384] // 16-byte Folded Reload
-; NONEON-NOSVE-NEXT:    stp x5, x9, [sp, #48]
-; NONEON-NOSVE-NEXT:    add w9, w4, w4
+; NONEON-NOSVE-NEXT:    stp x3, x9, [sp, #48]
+; NONEON-NOSVE-NEXT:    add w9, w7, w7
+; NONEON-NOSVE-NEXT:    add w3, w6, w6
 ; NONEON-NOSVE-NEXT:    sxtb x9, w9
 ; NONEON-NOSVE-NEXT:    ldp q7, q6, [sp, #48]
 ; NONEON-NOSVE-NEXT:    ldp x22, x21, [sp, #368] // 16-byte Folded Reload
@@ -1917,15 +1917,15 @@ define void @zext_v32i8_v32i32(ptr %in, ptr %out) {
 ; NONEON-NOSVE-NEXT:    add w18, w16, w16
 ; NONEON-NOSVE-NEXT:    ldrb w8, [sp, #16]
 ; NONEON-NOSVE-NEXT:    add w0, w17, w17
-; NONEON-NOSVE-NEXT:    and w7, w18, #0xff
+; NONEON-NOSVE-NEXT:    and w5, w18, #0xff
 ; NONEON-NOSVE-NEXT:    ldrb w9, [sp, #23]
-; NONEON-NOSVE-NEXT:    and w6, w0, #0xff
+; NONEON-NOSVE-NEXT:    and w4, w0, #0xff
 ; NONEON-NOSVE-NEXT:    add w8, w8, w8
 ; NONEON-NOSVE-NEXT:    ldrb w10, [sp, #46]
-; NONEON-NOSVE-NEXT:    stp w7, w6, [sp, #104]
-; NONEON-NOSVE-NEXT:    add w6, w28, w28
+; NONEON-NOSVE-NEXT:    stp w5, w4, [sp, #104]
+; NONEON-NOSVE-NEXT:    add w4, w28, w28
 ; NONEON-NOSVE-NEXT:    and w8, w8, #0xff
-; NONEON-NOSVE-NEXT:    and w6, w6, #0xff
+; NONEON-NOSVE-NEXT:    and w4, w4, #0xff
 ; NONEON-NOSVE-NEXT:    ldrb w11, [sp, #47]
 ; NONEON-NOSVE-NEXT:    ldrb w12, [sp, #40]
 ; NONEON-NOSVE-NEXT:    ldrb w13, [sp, #41]
@@ -1937,8 +1937,8 @@ define void @zext_v32i8_v32i32(ptr %in, ptr %out) {
 ; NONEON-NOSVE-NEXT:    ldrb w0, [sp, #39]
 ; NONEON-NOSVE-NEXT:    ldrb w2, [sp, #32]
 ; NONEON-NOSVE-NEXT:    ldrb w3, [sp, #33]
-; NONEON-NOSVE-NEXT:    ldrb w4, [sp, #34]
-; NONEON-NOSVE-NEXT:    ldrb w5, [sp, #35]
+; NONEON-NOSVE-NEXT:    ldrb w6, [sp, #34]
+; NONEON-NOSVE-NEXT:    ldrb w7, [sp, #35]
 ; NONEON-NOSVE-NEXT:    ldrb w19, [sp, #28]
 ; NONEON-NOSVE-NEXT:    ldrb w20, [sp, #29]
 ; NONEON-NOSVE-NEXT:    ldrb w21, [sp, #30]
@@ -1950,7 +1950,7 @@ define void @zext_v32i8_v32i32(ptr %in, ptr %out) {
 ; NONEON-NOSVE-NEXT:    ldrb w27, [sp, #20]
 ; NONEON-NOSVE-NEXT:    add w9, w9, w9
 ; NONEON-NOSVE-NEXT:    ldrb w29, [sp, #21]
-; NONEON-NOSVE-NEXT:    stp w8, w6, [sp, #96]
+; NONEON-NOSVE-NEXT:    stp w8, w4, [sp, #96]
 ; NONEON-NOSVE-NEXT:    add w8, w30, w30
 ; NONEON-NOSVE-NEXT:    and w9, w9, #0xff
 ; NONEON-NOSVE-NEXT:    and w8, w8, #0xff
@@ -1980,8 +1980,8 @@ define void @zext_v32i8_v32i32(ptr %in, ptr %out) {
 ; NONEON-NOSVE-NEXT:    and w9, w9, #0xff
 ; NONEON-NOSVE-NEXT:    and w8, w8, #0xff
 ; NONEON-NOSVE-NEXT:    stp w8, w9, [sp, #48]
-; NONEON-NOSVE-NEXT:    add w9, w5, w5
-; NONEON-NOSVE-NEXT:    add w8, w4, w4
+; NONEON-NOSVE-NEXT:    add w9, w7, w7
+; NONEON-NOSVE-NEXT:    add w8, w6, w6
 ; NONEON-NOSVE-NEXT:    and w9, w9, #0xff
 ; NONEON-NOSVE-NEXT:    and w8, w8, #0xff
 ; NONEON-NOSVE-NEXT:    stp w8, w9, [sp, #168]
@@ -2327,13 +2327,13 @@ define void @zext_v32i8_v32i64(ptr %in, ptr %out) {
 ; NONEON-NOSVE-NEXT:    stp w8, w9, [sp, #8] // 8-byte Folded Spill
 ; NONEON-NOSVE-NEXT:    add w0, w17, w17
 ; NONEON-NOSVE-NEXT:    ldrb w8, [sp, #19]
-; NONEON-NOSVE-NEXT:    and w22, w0, #0xff
+; NONEON-NOSVE-NEXT:    and w20, w0, #0xff
 ; NONEON-NOSVE-NEXT:    ldrb w9, [sp, #18]
 ; NONEON-NOSVE-NEXT:    ldrb w11, [sp, #45]
-; NONEON-NOSVE-NEXT:    stp w22, wzr, [sp, #168]
-; NONEON-NOSVE-NEXT:    add w22, w30, w30
+; NONEON-NOSVE-NEXT:    stp w20, wzr, [sp, #168]
+; NONEON-NOSVE-NEXT:    add w20, w30, w30
 ; NONEON-NOSVE-NEXT:    add w8, w8, w8
-; NONEON-NOSVE-NEXT:    and w22, w22, #0xff
+; NONEON-NOSVE-NEXT:    and w20, w20, #0xff
 ; NONEON-NOSVE-NEXT:    and w8, w8, #0xff
 ; NONEON-NOSVE-NEXT:    ldrb w12, [sp, #42]
 ; NONEON-NOSVE-NEXT:    ldrb w13, [sp, #43]
@@ -2350,15 +2350,15 @@ define void @zext_v32i8_v32i64(ptr %in, ptr %out) {
 ; NONEON-NOSVE-NEXT:    ldrb w6, [sp, #30]
 ; NONEON-NOSVE-NEXT:    ldrb w7, [sp, #31]
 ; NONEON-NOSVE-NEXT:    ldrb w19, [sp, #28]
-; NONEON-NOSVE-NEXT:    ldrb w20, [sp, #29]
-; NONEON-NOSVE-NEXT:    ldrb w21, [sp, #26]
+; NONEON-NOSVE-NEXT:    ldrb w21, [sp, #29]
+; NONEON-NOSVE-NEXT:    ldrb w22, [sp, #26]
 ; NONEON-NOSVE-NEXT:    ldrb w23, [sp, #27]
 ; NONEON-NOSVE-NEXT:    ldrb w24, [sp, #24]
 ; NONEON-NOSVE-NEXT:    ldrb w25, [sp, #25]
 ; NONEON-NOSVE-NEXT:    ldrb w26, [sp, #22]
 ; NONEON-NOSVE-NEXT:    ldrb w27, [sp, #23]
 ; NONEON-NOSVE-NEXT:    ldrb w28, [sp, #20]
-; NONEON-NOSVE-NEXT:    stp w22, wzr, [sp, #160]
+; NONEON-NOSVE-NEXT:    stp w20, wzr, [sp, #160]
 ; NONEON-NOSVE-NEXT:    stp w8, wzr, [sp, #152]
 ; NONEON-NOSVE-NEXT:    add w8, w9, w9
 ; NONEON-NOSVE-NEXT:    add w9, w29, w29
@@ -2387,9 +2387,9 @@ define void @zext_v32i8_v32i64(ptr %in, ptr %out) {
 ; NONEON-NOSVE-NEXT:    ldp q3, q2, [sp, #112]
 ; NONEON-NOSVE-NEXT:    stp w8, wzr, [sp, #96]
 ; NONEON-NOSVE-NEXT:    and w8, w9, #0xff
-; NONEON-NOSVE-NEXT:    add w9, w20, w20
+; NONEON-NOSVE-NEXT:    add w9, w21, w21
 ; NONEON-NOSVE-NEXT:    stp w8, wzr, [sp, #88]
-; NONEON-NOSVE-NEXT:    add w8, w21, w21
+; NONEON-NOSVE-NEXT:    add w8, w22, w22
 ; NONEON-NOSVE-NEXT:    and w8, w8, #0xff
 ; NONEON-NOSVE-NEXT:    ldp x22, x21, [sp, #368] // 16-byte Folded Reload
 ; NONEON-NOSVE-NEXT:    stp w8, wzr, [sp, #80]

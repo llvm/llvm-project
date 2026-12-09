@@ -84,6 +84,9 @@ bool ConstraintSystem::eliminateUsingFM() {
       // Combine the two rows to eliminate the variable. If any coefficient
       // computation overflows, skip them.
       bool Overflow = false;
+      int64_t NegLowerLast;
+      if (MulOverflow(LowerLast, int64_t(-1), NegLowerLast))
+        continue;
       // Update constant and coefficients of both constraints.
       // Stops until every coefficient is updated or overflows.
       while (true) {
@@ -106,7 +109,7 @@ bool ConstraintSystem::eliminateUsingFM() {
           IdxUpper++;
         }
 
-        if (MulOverflow(UpperV, -1 * LowerLast, M1)) {
+        if (MulOverflow(UpperV, NegLowerLast, M1)) {
           Overflow = true;
           break;
         }

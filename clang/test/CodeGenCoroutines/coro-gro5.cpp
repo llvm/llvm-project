@@ -28,7 +28,7 @@ expected f1() {
   // CHECK: gro.conv:
   // CHECK: invoke void @_ZN8expectedC1E3tag(ptr {{.*}} %[[Retval]], i64 {{.*}})
 
-  // CHECK: %[[GEP:.+]] = getelementptr {{.*}} %struct.expected, ptr %[[Retval]], i32 0, i32 0
+  // CHECK: %[[GEP:.+]] = getelementptr {{.*}} i8, ptr %[[Retval]], i64 0
   // CHECK-NEXT: %[[Val:.+]] = load i8, ptr %[[GEP]], align 1
   // CHECK-NEXT: ret i8 %[[Val]]
   co_return {};

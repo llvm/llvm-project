@@ -1,4 +1,4 @@
-; RUN: not llc -O0 -mtriple=spirv64-unknown-unknown --spv-allow-unknown-intrinsics=llvm %s -o /dev/null 2>&1 | FileCheck %s
+; RUN: not llc -O0 -mtriple=spirv64-unknown-unknown --spirv-allow-unknown-intrinsics=llvm %s -o /dev/null 2>&1 | FileCheck %s
 ; RUN: not llc -O0 -mtriple=spirv64-amd-amdhsa %s -o /dev/null 2>&1 | FileCheck %s
 
 ; An intrinsic that takes a metadata argument has no SPIR-V representation and

@@ -14,8 +14,6 @@
 #include "llvm/CodeGen/CodeGenCommonISel.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Analysis/BranchProbabilityInfo.h"
-#include "llvm/Analysis/OptimizationRemarkEmitter.h"
-#include "llvm/CodeGen/Analysis.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
@@ -360,36 +358,5 @@ void llvm::salvageDebugInfoForDbgValue(const MachineRegisterInfo &MRI,
 
       LLVM_DEBUG(dbgs() << "SALVAGE: " << *DbgMI << '\n');
     }
-  }
-}
-
-void llvm::reportTailCallLowering(OptimizationRemarkEmitter &ORE,
-                                  const char *PassName, const CallBase &CB,
-                                  const TargetMachine &TM,
-                                  bool LoweredAsTailCall) {
-  if (!ORE.enabled())
-    return;
-
-  // The 'tail' marker only promises that the callee doesn't access the
-  // caller's stack, so most calls carry it. Only the ones in tail call position
-  // are actually considered for tail calls, so only report on those.
-  if (!LoweredAsTailCall && (!CB.isTailCall() || !isInTailCallPosition(CB, TM)))
-    return;
-
-  auto DescribeCall = [&CB](DiagnosticInfoOptimizationBase &R) {
-    if (const Function *Callee = CB.getCalledFunction())
-      R << "call to '" << ore::NV("Callee", Callee) << "'";
-    else
-      R << "indirect call";
-  };
-
-  if (LoweredAsTailCall) {
-    OptimizationRemark R(PassName, "TailCall", &CB);
-    DescribeCall(R);
-    ORE.emit(R << " lowered as a tail call");
-  } else {
-    OptimizationRemarkMissed R(PassName, "NoTailCall", &CB);
-    DescribeCall(R);
-    ORE.emit(R << " in tail position could not be lowered as a tail call");
   }
 }

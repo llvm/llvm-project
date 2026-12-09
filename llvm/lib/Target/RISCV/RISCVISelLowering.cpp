@@ -21293,6 +21293,37 @@ static SDValue combineVMNOTOfSetCC(SDNode *N, SelectionDAG &DAG) {
                       Cmp.getOperand(3), Cmp.getOperand(4), Cmp.getOperand(5)});
 }
 
+// Combine the masks of vmerge_vl + vselect:
+//
+// (vmerge_vl Mask, (vselect SelMask, t, f), f, p, vl)
+//   -> (vmerge_vl (and Mask, SelMask), t, f, p, vl)
+// (vmerge_vl Mask, (vselect SelMask, f, t), f, p, vl)
+//   -> (vmerge_vl (and Mask, (not SelMask)), t, f, p, vl)
+//
+// This allows more vmerge_vvms to be folded into their operands.
+static SDValue combineVMergeOfSelect(SDNode *N, SelectionDAG &DAG) {
+  SDValue Mask = N->getOperand(0);
+  SDValue Sel = N->getOperand(1);
+  SDValue False = N->getOperand(2);
+  if (Sel.getOpcode() != ISD::VSELECT || !Sel.hasOneUse())
+    return SDValue();
+
+  SDLoc DL(N);
+  SDValue SelMask = Sel.getOperand(0);
+  SDValue True = Sel.getOperand(1);
+  if (True == False) {
+    True = Sel.getOperand(2);
+    SelMask = DAG.getNOT(DL, SelMask, Mask.getValueType());
+  } else if (Sel.getOperand(2) != False) {
+    return SDValue();
+  }
+
+  return DAG.getNode(
+      RISCVISD::VMERGE_VL, DL, N->getValueType(0),
+      DAG.getNode(ISD::AND, DL, Mask.getValueType(), Mask, SelMask), True,
+      False, N->getOperand(3), N->getOperand(4));
+}
+
 static SDValue performXORCombine(SDNode *N, SelectionDAG &DAG,
                                  const RISCVSubtarget &Subtarget) {
   SDValue N0 = N->getOperand(0);
@@ -25794,7 +25825,7 @@ static SDValue performSHLCombine(SDNode *N,
 // Fold (smax (smin X, (1 << C) - 1), -(1 << C)) -> riscv_sati X, C+1.
 // Fold (smin (smax X, -(1 << C)), (1 << C) - 1) -> riscv_sati X, C+1.
 // Fold (smax (smin X, (1 << C) - 1), 0) -> riscv_usati X, C.
-// Fold (smin (smax X, 0, (1 << C) - 1) -> riscv_usati X, C.
+// Fold (smin (smax X, 0), (1 << C) - 1) -> riscv_usati X, C.
 static SDValue combineMinMaxToSat(SDNode *N,
                                   TargetLowering::DAGCombinerInfo &DCI,
                                   const RISCVSubtarget &Subtarget) {
@@ -25807,8 +25838,10 @@ static SDValue combineMinMaxToSat(SDNode *N,
     return SDValue();
 
   EVT VT = N->getValueType(0);
-
-  if (VT != Subtarget.getXLenVT())
+  const MVT XLenVT = Subtarget.getXLenVT();
+  // Support XLenVT scalars and packed vectors with 16- or 32-bit elements.
+  if (VT != XLenVT && VT != MVT::v4i16 && VT != MVT::v2i32 &&
+      (Subtarget.is64Bit() || VT != MVT::v2i16))
     return SDValue();
 
   SDValue Input;
@@ -25824,11 +25857,12 @@ static SDValue combineMinMaxToSat(SDNode *N,
 
   SDLoc DL(N);
   if (MinC == ~MaxC)
-    return DAG.getNode(RISCVISD::SATI, DL, VT, Input,
-                       DAG.getTargetConstant(MinC.countr_one() + 1, DL, VT));
+    return DAG.getNode(
+        RISCVISD::SATI, DL, VT, Input,
+        DAG.getTargetConstant(MinC.countr_one() + 1, DL, XLenVT));
   if (MaxC == 0)
     return DAG.getNode(RISCVISD::USATI, DL, VT, Input,
-                       DAG.getTargetConstant(MinC.countr_one(), DL, VT));
+                       DAG.getTargetConstant(MinC.countr_one(), DL, XLenVT));
 
   return SDValue();
 }
@@ -27444,11 +27478,11 @@ SDValue RISCVTargetLowering::PerformDAGCombine(SDNode *N,
     if (sd_match(Mask, m_InsertSubvector(m_Undef(), m_Value(SubVec), m_Zero())))
       Mask = SubVec;
 
-    if (!isOneOrOneSplat(Mask))
-      break;
+    if (isOneOrOneSplat(Mask))
+      return DAG.getNode(RISCVISD::VMV_V_V_VL, SDLoc(N), N->getValueType(0),
+                         Passthru, True, VL);
 
-    return DAG.getNode(RISCVISD::VMV_V_V_VL, SDLoc(N), N->getValueType(0),
-                       Passthru, True, VL);
+    return combineVMergeOfSelect(N, DAG);
   }
   case RISCVISD::VMV_V_V_VL: {
     // vmv_v_v passthru, splat(x), vl -> vmv_v_x passthru, x, vl

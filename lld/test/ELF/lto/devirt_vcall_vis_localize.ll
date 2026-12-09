@@ -7,10 +7,10 @@
 ; RUN: echo '{ global: _start; local: *; };' > %t.ver
 
 ; RUN: ld.lld %t1.o %t2.o -o %t.out --save-temps --lto-whole-program-visibility -shared \
-; RUN:   -mllvm -pass-remarks=wholeprogramdevirt 2>&1 | count 0
+; RUN:   -mllvm -pass-remarks=. 2>&1 | count 0
 
 ; RUN: ld.lld %t1.o %t2.o -o %t.out --save-temps --lto-whole-program-visibility -shared \
-; RUN:   --version-script=%t.ver -mllvm -pass-remarks=wholeprogramdevirt 2>&1 | FileCheck %s --check-prefix=REMARK
+; RUN:   --version-script=%t.ver -mllvm -pass-remarks=. 2>&1 | FileCheck %s --check-prefix=REMARK
 ; RUN: llvm-dis < %t1.o.4.opt.bc | FileCheck %s --check-prefix=CHECK-IR
 
 ; REMARK: single-impl: devirtualized a call to _ZN1A1nEi

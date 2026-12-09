@@ -31,7 +31,7 @@ int Foo::test_method() {
 // CHECK: [[INVOKE_CONT]]:
 // CHECK: store ptr [[ALLOCATION]], ptr [[OBJ]], align 8
 // CHECK: [[OBJPTR:%.*]] = load ptr, ptr [[OBJ]], align 8
-// CHECK: [[FIELDPTR:%.*]] = getelementptr inbounds nuw %class.TestClass, ptr [[OBJPTR]], i32 0, i32 0
+// CHECK: [[FIELDPTR:%.*]] = getelementptr inbounds nuw i8, ptr [[OBJPTR]], i64 0
 // CHECK: [[FIELD:%.*]] = load i32, ptr [[FIELDPTR]], align 4
 // CHECK: ret i32 [[FIELD]]
 // CHECK: [[LPAD]]:
