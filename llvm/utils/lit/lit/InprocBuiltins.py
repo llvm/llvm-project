@@ -236,7 +236,7 @@ def executeBuiltinRm(cmd, cmd_shenv):
         cwd = cmd_shenv.cwd
         if not os.path.isabs(path):
             path = lit.util.abs_path_preserve_drive(os.path.join(cwd, path))
-        if force and not os.path.exists(path):
+        if force and not os.path.lexists(path):
             continue
         try:
             if os.path.islink(path):

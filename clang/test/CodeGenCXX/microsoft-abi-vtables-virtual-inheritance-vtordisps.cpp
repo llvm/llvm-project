@@ -567,3 +567,40 @@ struct X : B, C {
 
 X::X() {}
 }
+
+namespace gh205392 {
+// The final overrider A::f is defined in a virtual base B of the most derived
+// class, but A is not at offset zero inside B: P has a vfptr and is laid out
+// first. The vtordispex thunk finds B through the vbtable, so its non-virtual
+// part has to be relative to B, not to A.
+struct X {
+  virtual void f();
+};
+
+struct A : virtual X {
+  A();
+  virtual void f();
+  int a;
+};
+
+struct P {
+  virtual void p();
+};
+
+struct B : P, A {};
+
+struct C : virtual B {
+  // C: vbptr at 0, vtordisp at 4, X at 8, B at 12, P at 12, A at 16.
+  // A::f expects "this" at A + 12 = 28, i.e. B + 16.
+
+  // CHECK-LABEL: VFTable for 'gh205392::X' in 'gh205392::A' in 'gh205392::B' in 'gh205392::C' (1 entry).
+  // CHECK-NEXT: 0 | void gh205392::A::f()
+  // CHECK-NEXT:     [this adjustment: vtordisp at -4, vbptr at 8 to the left,
+  // CHECK-NEXT:      vboffset at 8 in the vbtable, 16 non-virtual]
+
+  // `vtordispex{8,8,4294967292,16}'
+  // MANGLING-DAG: @"?f@A@gh205392@@$R477PPPPPPPM@BA@AEXXZ"
+};
+
+C c;
+}

@@ -115,35 +115,35 @@ return:
 ; CHECK-NEXT: New access function '{ Stmt_reduction_exit[i0] -> MemRef_A[i0] }' detected in JSCOP file
 
 ; CODEGEN:      polly.stmt.outer.for:
-; CODEGEN-NEXT:   %polly.access.A[[R0:[0-9]*]] = getelementptr double, ptr %A, i64 %polly.indvar
+; CODEGEN-NEXT:   %polly.access.A[[R0:[0-9]*]] = getelementptr [8 x i8], ptr %A, i64 %polly.indvar
 ; CODEGEN-NEXT:   store double 0.000000e+00, ptr %polly.access.A[[R0]]
 ; CODEGEN-NEXT:   br label %polly.cond
 
 ; CODEGEN:      polly.stmt.reduction.exit:
-; CODEGEN-NEXT:   %polly.access.A[[R1:[0-9]*]] = getelementptr double, ptr %A, i64 0
+; CODEGEN-NEXT:   %polly.access.A[[R1:[0-9]*]] = getelementptr i8, ptr %A, i64 0
 ; CODEGEN-NEXT:   %polly.access.A[[R1]].reload = load double, ptr %polly.access.A[[R1]]
-; CODEGEN-NEXT:   %polly.access.A[[R2:[0-9]*]] = getelementptr double, ptr %A, i64 0
+; CODEGEN-NEXT:   %polly.access.A[[R2:[0-9]*]] = getelementptr i8, ptr %A, i64 0
 ; CODEGEN-NEXT:   store double %polly.access.A[[R1]].reload, ptr %polly.access.A[[R2]]
 ; CODEGEN-NEXT:   br label %polly.merge
 
 ; CODEGEN:      polly.stmt.reduction.for:
-; CODEGEN-NEXT:   %polly.access.A[[R3:[0-9]*]] = getelementptr double, ptr %A, i64 0
+; CODEGEN-NEXT:   %polly.access.A[[R3:[0-9]*]] = getelementptr i8, ptr %A, i64 0
 ; CODEGEN-NEXT:   %polly.access.A[[R3]].reload = load double, ptr %polly.access.A[[R3]]
-; CODEGEN-NEXT:   %polly.access.A[[R4:[0-9]*]] = getelementptr double, ptr %A, i64 0
+; CODEGEN-NEXT:   %polly.access.A[[R4:[0-9]*]] = getelementptr i8, ptr %A, i64 0
 ; CODEGEN-NEXT:   store double %polly.access.A[[R3]].reload, ptr %polly.access.A[[R4]]
 ; CODEGEN-NEXT:   br label %polly.cond9
 
 ; CODEGEN:      polly.stmt.body:
-; CODEGEN-NEXT:   %polly.access.A[[R5:[0-9]*]] = getelementptr double, ptr %A, i64 0
+; CODEGEN-NEXT:   %polly.access.A[[R5:[0-9]*]] = getelementptr i8, ptr %A, i64 0
 ; CODEGEN-NEXT:   %polly.access.A[[R5]].reload = load double, ptr %polly.access.A[[R5]]
 ; CODEGEN-NEXT:   %p_add = fadd double %polly.access.A13.reload, 4.200000e+00
-; CODEGEN-NEXT:   %polly.access.A[[R6:[0-9]*]] = getelementptr double, ptr %A, i64 0
+; CODEGEN-NEXT:   %polly.access.A[[R6:[0-9]*]] = getelementptr i8, ptr %A, i64 0
 ; CODEGEN-NEXT:   store double %p_add, ptr %polly.access.A[[R6]]
 ; CODEGEN-NEXT:   br label %polly.stmt.reduction.inc
 
 ; CODEGEN:      polly.stmt.reduction.inc:
-; CODEGEN-NEXT:   %polly.access.A[[R7:[0-9]*]] = getelementptr double, ptr %A, i64 0
+; CODEGEN-NEXT:   %polly.access.A[[R7:[0-9]*]] = getelementptr i8, ptr %A, i64 0
 ; CODEGEN-NEXT:   %polly.access.A[[R7]].reload = load double, ptr %polly.access.A[[R7]]
-; CODEGEN-NEXT:   %polly.access.A[[R8:[0-9]*]] = getelementptr double, ptr %A, i64 0
+; CODEGEN-NEXT:   %polly.access.A[[R8:[0-9]*]] = getelementptr i8, ptr %A, i64 0
 ; CODEGEN-NEXT:   store double %polly.access.A[[R7]].reload, ptr %polly.access.A[[R8]]
 ; CODEGEN-NEXT:   br label %polly.merge10

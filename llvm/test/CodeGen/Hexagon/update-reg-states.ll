@@ -24,38 +24,40 @@
 ; RUN: llc -mtriple=hexagon -mcpu=hexagonv68 -mattr=+hmx < %s | FileCheck -check-prefix=PACKET %s
 ; Check that weight and activation instructions are packetized together.
 ; Also check that none of the operands of activate and weight instructions is
-; packetized with them.
+; packetized with them: the instructions that compute the operands of each
+; activation are followed by the end of a packet. The order of the operands is
+; not checked, as it depends on the register assignment.
 
 ; PACKET: .LBB0_8
-; PACKET-DAG: r[[R1:[0-9]+]] = or(r{{[0-9]+}},r{{[0-9]+}})
-; PACKET-DAG: r[[R2:[0-9]+]] = or(r{{[0-9]+}},r{{[0-9]+}})
+; PACKET-DAG: r{{[0-9]+}} = or(r{{[0-9]+}},r{{[0-9]+}})
+; PACKET-DAG: r{{[0-9]+}} = or(r{{[0-9]+}},r{{[0-9]+}})
 ; PACKET: }
 ; PACKET: {
-; PACKET: activation.hf = mxmem(r[[R1]],r[[R2]]):single
+; PACKET: activation.hf = mxmem(r{{[0-9]+}},r{{[0-9]+}}):single
 ; PACKET-NEXT: weight.hf = mxmem(r{{[0-9]+}},r{{[0-9]+}}):deep
 
 ; PACKET-DAG: r{{[0-9]+}} = add
-; PACKET-DAG: r[[R3:[0-9]+]] = or(r{{[0-9]+}},r{{[0-9]+}})
-; PACKET-DAG: r[[R4:[0-9]+]] = or(r{{[0-9]+}},r{{[0-9]+}})
+; PACKET-DAG: r{{[0-9]+}} = or(r{{[0-9]+}},r{{[0-9]+}})
+; PACKET-DAG: r{{[0-9]+}} = or(r{{[0-9]+}},r{{[0-9]+}})
 ; PACKET: }
 ; PACKET: {
-; PACKET: activation.hf = mxmem(r[[R3]],r[[R4]]){{$}}
+; PACKET: activation.hf = mxmem(r{{[0-9]+}},r{{[0-9]+}}){{$}}
 ; PACKET-NEXT: weight.hf = mxmem(r{{[0-9]+}},r{{[0-9]+}}):deep
 
 ; PACKET-DAG: r{{[0-9]+}} = add
-; PACKET-DAG: r[[R5:[0-9]+]] = or(r{{[0-9]+}},r{{[0-9]+}})
-; PACKET-DAG: r[[R6:[0-9]+]] = or(r{{[0-9]+}},r{{[0-9]+}})
+; PACKET-DAG: r{{[0-9]+}} = or(r{{[0-9]+}},r{{[0-9]+}})
+; PACKET-DAG: r{{[0-9]+}} = or(r{{[0-9]+}},r{{[0-9]+}})
 ; PACKET: }
 ; PACKET: {
-; PACKET: activation.hf = mxmem(r[[R5]],r[[R6]]):single
+; PACKET: activation.hf = mxmem(r{{[0-9]+}},r{{[0-9]+}}):single
 ; PACKET-NEXT: weight.hf = mxmem(r{{[0-9]+}},r{{[0-9]+}}):deep
 
-; PACKET-DAG: r[[R7:[0-9]+]] = or(r{{[0-9]+}},r{{[0-9]+}})
-; PACKET-DAG: r[[R8:[0-9]+]] = or(r{{[0-9]+}},r{{[0-9]+}})
+; PACKET-DAG: r{{[0-9]+}} = or(r{{[0-9]+}},r{{[0-9]+}})
+; PACKET-DAG: r{{[0-9]+}} = or(r{{[0-9]+}},r{{[0-9]+}})
 ; PACKET-DAG: r{{[0-9]+}} = add
 ; PACKET: }
 ; PACKET: {
-; PACKET: activation.hf = mxmem(r[[R7]],r[[R8]]){{$}}
+; PACKET: activation.hf = mxmem(r{{[0-9]+}},r{{[0-9]+}}){{$}}
 ; PACKET-NEXT: weight.hf = mxmem(r{{[0-9]+}},r{{[0-9]+}}):deep
 
 target triple = "hexagon"

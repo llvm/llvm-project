@@ -19,17 +19,17 @@
 using namespace lldb_private;
 
 lldb::ValueObjectSP ValueObjectCast::Create(ValueObject &parent,
-                                            llvm::StringRef name,
+                                            std::string name,
                                             const CompilerType &cast_type) {
   ValueObjectCast *cast_valobj_ptr =
-      new ValueObjectCast(parent, name, cast_type);
+      new ValueObjectCast(parent, std::move(name), cast_type);
   return cast_valobj_ptr->GetSP();
 }
 
-ValueObjectCast::ValueObjectCast(ValueObject &parent, llvm::StringRef name,
+ValueObjectCast::ValueObjectCast(ValueObject &parent, std::string name,
                                  const CompilerType &cast_type)
     : ValueObject(parent), m_cast_type(cast_type) {
-  SetName(name);
+  SetName(std::move(name));
   m_value.SetCompilerType(cast_type);
 }
 
