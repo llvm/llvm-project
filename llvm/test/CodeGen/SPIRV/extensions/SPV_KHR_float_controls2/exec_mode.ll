@@ -63,7 +63,7 @@ entry:
 
 ; CHECK-DAG: OpExecutionModeId %[[#KERNEL_ALL]] FPFastMathDefault %[[#HALF_TYPE]] %[[#CONST131072:]]
 ; CHECK-DAG: OpExecutionModeId %[[#KERNEL_ALL]] FPFastMathDefault %[[#FLOAT_TYPE]] %[[#CONST458752:]]
-; CHECK-DAG: OpExecutionModeId %[[#KERNEL_ALL]] FPFastMathDefault %[[#DOUBLE_TYPE]] %[[#CONST458752:]]
+; CHECK-DAG: OpExecutionModeId %[[#KERNEL_ALL]] FPFastMathDefault %[[#DOUBLE_TYPE]] %[[#CONST458752]]
 !22 = !{ptr @k_float_controls_all, i32 6028, half poison, i32 131072}
 !23 = !{ptr @k_float_controls_all, i32 6028, bfloat poison, i32 131072}
 !24 = !{ptr @k_float_controls_all, i32 6028, float poison, i32 458752}

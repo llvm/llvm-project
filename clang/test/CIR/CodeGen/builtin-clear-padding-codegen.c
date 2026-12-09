@@ -51,17 +51,17 @@ void testPrimitiveNoPadding(int *i) {
 // LINUX-NEXT:    [[LD_ADDR:%.*]] = alloca ptr, align 8
 // LINUX-NEXT:    store ptr [[LD]], ptr [[LD_ADDR]], align 8
 // LINUX-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[LD_ADDR]], align 8
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 10
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 10
 // LINUX-NEXT:    store i8 0, ptr [[TMP1]], align 2
-// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 11
+// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 11
 // LINUX-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 12
+// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 12
 // LINUX-NEXT:    store i8 0, ptr [[TMP3]], align 4
-// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 13
+// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 13
 // LINUX-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 14
+// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 14
 // LINUX-NEXT:    store i8 0, ptr [[TMP5]], align 2
-// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 15
+// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 15
 // LINUX-NEXT:    store i8 0, ptr [[TMP6]], align 1
 // LINUX-NEXT:    ret void
 void testPrimitiveLongDouble(long double *ld) {
@@ -80,15 +80,15 @@ void testPrimitiveLongDouble(long double *ld) {
 // LINUX-NEXT:    [[BI_ADDR:%.*]] = alloca ptr, align 8
 // LINUX-NEXT:    store ptr [[BI]], ptr [[BI_ADDR]], align 8
 // LINUX-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[BI_ADDR]], align 8
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 12
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 12
 // LINUX-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 4
 // LINUX-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 1
 // LINUX-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 4
-// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 13
+// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 13
 // LINUX-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 14
+// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 14
 // LINUX-NEXT:    store i8 0, ptr [[TMP5]], align 2
-// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 15
+// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 15
 // LINUX-NEXT:    store i8 0, ptr [[TMP6]], align 1
 // LINUX-NEXT:    ret void
 void testBitInt(_BitInt(97) *bi) {
@@ -107,29 +107,29 @@ void testBitInt(_BitInt(97) *bi) {
 // LINUX-NEXT:    [[C_ADDR:%.*]] = alloca ptr, align 8
 // LINUX-NEXT:    store ptr [[C]], ptr [[C_ADDR]], align 8
 // LINUX-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[C_ADDR]], align 8
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 10
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 10
 // LINUX-NEXT:    store i8 0, ptr [[TMP1]], align 2
-// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 11
+// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 11
 // LINUX-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 12
+// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 12
 // LINUX-NEXT:    store i8 0, ptr [[TMP3]], align 4
-// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 13
+// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 13
 // LINUX-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 14
+// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 14
 // LINUX-NEXT:    store i8 0, ptr [[TMP5]], align 2
-// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 15
+// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 15
 // LINUX-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 26
+// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 26
 // LINUX-NEXT:    store i8 0, ptr [[TMP7]], align 2
-// LINUX-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 27
+// LINUX-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 27
 // LINUX-NEXT:    store i8 0, ptr [[TMP8]], align 1
-// LINUX-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i32 28
+// LINUX-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i64 28
 // LINUX-NEXT:    store i8 0, ptr [[TMP9]], align 4
-// LINUX-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i32 29
+// LINUX-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i64 29
 // LINUX-NEXT:    store i8 0, ptr [[TMP10]], align 1
-// LINUX-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i32 30
+// LINUX-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i64 30
 // LINUX-NEXT:    store i8 0, ptr [[TMP11]], align 2
-// LINUX-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i32 31
+// LINUX-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i64 31
 // LINUX-NEXT:    store i8 0, ptr [[TMP12]], align 1
 // LINUX-NEXT:    ret void
 void testPrimitiveComplexLongDouble(_Complex long double *c) {
@@ -179,19 +179,19 @@ union U2 {
 // LINUX-NEXT:    [[U_ADDR:%.*]] = alloca ptr, align 8
 // LINUX-NEXT:    store ptr [[U]], ptr [[U_ADDR]], align 8
 // LINUX-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[U_ADDR]], align 8
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // LINUX-NEXT:    store i8 0, ptr [[TMP1]], align 1
-// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // LINUX-NEXT:    store i8 0, ptr [[TMP2]], align 2
-// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // LINUX-NEXT:    store i8 0, ptr [[TMP3]], align 1
-// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 4
+// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 4
 // LINUX-NEXT:    store i8 0, ptr [[TMP4]], align 4
-// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
+// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
 // LINUX-NEXT:    store i8 0, ptr [[TMP5]], align 1
-// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // LINUX-NEXT:    store i8 0, ptr [[TMP6]], align 2
-// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // LINUX-NEXT:    store i8 0, ptr [[TMP7]], align 1
 // LINUX-NEXT:    ret void
 void testUnionTailPaddingOfLongestMember(union U2 *u) {
@@ -234,19 +234,19 @@ struct __attribute__((aligned(4))) Baz {
 // LINUX-NEXT:    [[BAZ_ADDR:%.*]] = alloca ptr, align 8
 // LINUX-NEXT:    store ptr [[BAZ]], ptr [[BAZ_ADDR]], align 8
 // LINUX-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[BAZ_ADDR]], align 8
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // LINUX-NEXT:    store i8 0, ptr [[TMP1]], align 1
-// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // LINUX-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
+// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
 // LINUX-NEXT:    store i8 0, ptr [[TMP3]], align 1
-// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // LINUX-NEXT:    store i8 0, ptr [[TMP4]], align 2
-// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // LINUX-NEXT:    store i8 0, ptr [[TMP5]], align 1
-// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 9
+// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 9
 // LINUX-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 11
+// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 11
 // LINUX-NEXT:    store i8 0, ptr [[TMP7]], align 1
 // LINUX-NEXT:    ret void
 void testStructPaddingInBetweenMembers(struct Baz *baz) {
@@ -265,19 +265,19 @@ void testStructPaddingInBetweenMembers(struct Baz *baz) {
 // LINUX-NEXT:    [[BAZ_ADDR:%.*]] = alloca ptr, align 8
 // LINUX-NEXT:    store ptr [[BAZ]], ptr [[BAZ_ADDR]], align 8
 // LINUX-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[BAZ_ADDR]], align 8
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // LINUX-NEXT:    store i8 0, ptr [[TMP1]], align 1
-// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // LINUX-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
+// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
 // LINUX-NEXT:    store i8 0, ptr [[TMP3]], align 1
-// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // LINUX-NEXT:    store i8 0, ptr [[TMP4]], align 2
-// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // LINUX-NEXT:    store i8 0, ptr [[TMP5]], align 1
-// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 9
+// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 9
 // LINUX-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 11
+// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 11
 // LINUX-NEXT:    store i8 0, ptr [[TMP7]], align 1
 // LINUX-NEXT:    ret void
 void testStructVolatile(volatile struct Baz *baz) {
@@ -304,47 +304,47 @@ struct S3 {
 // LINUX-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // LINUX-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // LINUX-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 10
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 10
 // LINUX-NEXT:    store i8 0, ptr [[TMP1]], align 2
-// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 11
+// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 11
 // LINUX-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 12
+// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 12
 // LINUX-NEXT:    store i8 0, ptr [[TMP3]], align 4
-// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 13
+// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 13
 // LINUX-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 14
+// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 14
 // LINUX-NEXT:    store i8 0, ptr [[TMP5]], align 2
-// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 15
+// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 15
 // LINUX-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 17
+// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 17
 // LINUX-NEXT:    store i8 0, ptr [[TMP7]], align 1
-// LINUX-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 18
+// LINUX-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 18
 // LINUX-NEXT:    store i8 0, ptr [[TMP8]], align 2
-// LINUX-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i32 19
+// LINUX-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i64 19
 // LINUX-NEXT:    store i8 0, ptr [[TMP9]], align 1
-// LINUX-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i32 20
+// LINUX-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i64 20
 // LINUX-NEXT:    store i8 0, ptr [[TMP10]], align 4
-// LINUX-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i32 21
+// LINUX-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i64 21
 // LINUX-NEXT:    store i8 0, ptr [[TMP11]], align 1
-// LINUX-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i32 22
+// LINUX-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i64 22
 // LINUX-NEXT:    store i8 0, ptr [[TMP12]], align 2
-// LINUX-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i32 23
+// LINUX-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i64 23
 // LINUX-NEXT:    store i8 0, ptr [[TMP13]], align 1
-// LINUX-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[TMP0]], i32 24
+// LINUX-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[TMP0]], i64 24
 // LINUX-NEXT:    store i8 0, ptr [[TMP14]], align 8
-// LINUX-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP0]], i32 25
+// LINUX-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP0]], i64 25
 // LINUX-NEXT:    store i8 0, ptr [[TMP15]], align 1
-// LINUX-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i32 26
+// LINUX-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i64 26
 // LINUX-NEXT:    store i8 0, ptr [[TMP16]], align 2
-// LINUX-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i32 27
+// LINUX-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i64 27
 // LINUX-NEXT:    store i8 0, ptr [[TMP17]], align 1
-// LINUX-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i32 28
+// LINUX-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i64 28
 // LINUX-NEXT:    store i8 0, ptr [[TMP18]], align 4
-// LINUX-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP0]], i32 29
+// LINUX-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP0]], i64 29
 // LINUX-NEXT:    store i8 0, ptr [[TMP19]], align 1
-// LINUX-NEXT:    [[TMP20:%.*]] = getelementptr i8, ptr [[TMP0]], i32 30
+// LINUX-NEXT:    [[TMP20:%.*]] = getelementptr i8, ptr [[TMP0]], i64 30
 // LINUX-NEXT:    store i8 0, ptr [[TMP20]], align 2
-// LINUX-NEXT:    [[TMP21:%.*]] = getelementptr i8, ptr [[TMP0]], i32 31
+// LINUX-NEXT:    [[TMP21:%.*]] = getelementptr i8, ptr [[TMP0]], i64 31
 // LINUX-NEXT:    store i8 0, ptr [[TMP21]], align 1
 // LINUX-NEXT:    ret void
 void testStructWithLongDouble(struct S3 *s) {
@@ -371,7 +371,7 @@ struct S11 {
 // LINUX-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // LINUX-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // LINUX-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // LINUX-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // LINUX-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 31
 // LINUX-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
@@ -405,29 +405,29 @@ void testArrayNoPadding(void) {
 // LINUX-SAME: ) #[[ATTR0]] {
 // LINUX-OGCG-NEXT:  [[ENTRY:.*:]]
 // LINUX-NEXT:    [[LD:%.*]] = alloca [2 x x86_fp80], align 16
-// LINUX-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[LD]], i32 10
+// LINUX-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[LD]], i64 10
 // LINUX-NEXT:    store i8 0, ptr [[TMP0]], align 2
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[LD]], i32 11
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[LD]], i64 11
 // LINUX-NEXT:    store i8 0, ptr [[TMP1]], align 1
-// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[LD]], i32 12
+// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[LD]], i64 12
 // LINUX-NEXT:    store i8 0, ptr [[TMP2]], align 4
-// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[LD]], i32 13
+// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[LD]], i64 13
 // LINUX-NEXT:    store i8 0, ptr [[TMP3]], align 1
-// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[LD]], i32 14
+// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[LD]], i64 14
 // LINUX-NEXT:    store i8 0, ptr [[TMP4]], align 2
-// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[LD]], i32 15
+// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[LD]], i64 15
 // LINUX-NEXT:    store i8 0, ptr [[TMP5]], align 1
-// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[LD]], i32 26
+// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[LD]], i64 26
 // LINUX-NEXT:    store i8 0, ptr [[TMP6]], align 2
-// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[LD]], i32 27
+// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[LD]], i64 27
 // LINUX-NEXT:    store i8 0, ptr [[TMP7]], align 1
-// LINUX-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[LD]], i32 28
+// LINUX-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[LD]], i64 28
 // LINUX-NEXT:    store i8 0, ptr [[TMP8]], align 4
-// LINUX-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[LD]], i32 29
+// LINUX-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[LD]], i64 29
 // LINUX-NEXT:    store i8 0, ptr [[TMP9]], align 1
-// LINUX-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[LD]], i32 30
+// LINUX-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[LD]], i64 30
 // LINUX-NEXT:    store i8 0, ptr [[TMP10]], align 2
-// LINUX-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[LD]], i32 31
+// LINUX-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[LD]], i64 31
 // LINUX-NEXT:    store i8 0, ptr [[TMP11]], align 1
 // LINUX-NEXT:    ret void
 void testArrayLongDouble() {
@@ -445,29 +445,29 @@ void testArrayLongDouble() {
 // LINUX-SAME: ) #[[ATTR0]] {
 // LINUX-OGCG-NEXT:  [[ENTRY:.*:]]
 // LINUX-NEXT:    [[S:%.*]] = alloca [2 x [[STRUCT_S_LOCAL:%.*]]], align 16
-// LINUX-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[S]], i32 5
+// LINUX-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[S]], i64 5
 // LINUX-NEXT:    store i8 0, ptr [[TMP0]], align 1
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[S]], i32 6
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[S]], i64 6
 // LINUX-NEXT:    store i8 0, ptr [[TMP1]], align 2
-// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[S]], i32 7
+// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[S]], i64 7
 // LINUX-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[S]], i32 13
+// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[S]], i64 13
 // LINUX-NEXT:    store i8 0, ptr [[TMP3]], align 1
-// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[S]], i32 14
+// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[S]], i64 14
 // LINUX-NEXT:    store i8 0, ptr [[TMP4]], align 2
-// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[S]], i32 15
+// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[S]], i64 15
 // LINUX-NEXT:    store i8 0, ptr [[TMP5]], align 1
-// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[S]], i32 21
+// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[S]], i64 21
 // LINUX-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[S]], i32 22
+// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[S]], i64 22
 // LINUX-NEXT:    store i8 0, ptr [[TMP7]], align 2
-// LINUX-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[S]], i32 23
+// LINUX-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[S]], i64 23
 // LINUX-NEXT:    store i8 0, ptr [[TMP8]], align 1
-// LINUX-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[S]], i32 29
+// LINUX-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[S]], i64 29
 // LINUX-NEXT:    store i8 0, ptr [[TMP9]], align 1
-// LINUX-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[S]], i32 30
+// LINUX-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[S]], i64 30
 // LINUX-NEXT:    store i8 0, ptr [[TMP10]], align 2
-// LINUX-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[S]], i32 31
+// LINUX-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[S]], i64 31
 // LINUX-NEXT:    store i8 0, ptr [[TMP11]], align 1
 // LINUX-NEXT:    ret void
 void testArrayOfStruct(void) {
@@ -506,13 +506,13 @@ struct ArrOfStructsWithPadding {
 // LINUX-NEXT:    [[ARR_ADDR:%.*]] = alloca ptr, align 8
 // LINUX-NEXT:    store ptr [[ARR]], ptr [[ARR_ADDR]], align 8
 // LINUX-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[ARR_ADDR]], align 8
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // LINUX-NEXT:    store i8 0, ptr [[TMP1]], align 1
-// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // LINUX-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
+// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
 // LINUX-NEXT:    store i8 0, ptr [[TMP3]], align 1
-// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // LINUX-NEXT:    store i8 0, ptr [[TMP4]], align 1
 // LINUX-NEXT:    ret void
 void testArrOfStructsWithPadding(struct ArrOfStructsWithPadding *arr) {
@@ -530,9 +530,9 @@ void testArrOfStructsWithPadding(struct ArrOfStructsWithPadding *arr) {
 // LINUX-NEXT:    [[BAR_ADDR:%.*]] = alloca ptr, align 8
 // LINUX-NEXT:    store ptr [[BAR]], ptr [[BAR_ADDR]], align 8
 // LINUX-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[BAR_ADDR]], align 8
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // LINUX-NEXT:    store i8 0, ptr [[TMP1]], align 1
-// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // LINUX-NEXT:    store i8 0, ptr [[TMP2]], align 1
 // LINUX-NEXT:    ret void
 void testAtomic(_Atomic(struct Bar)* bar) {
@@ -553,13 +553,13 @@ typedef long double LongDouble3Vec __attribute__((ext_vector_type(3)));
 // LINUX-NEXT:    [[V_ADDR:%.*]] = alloca ptr, align 8
 // LINUX-NEXT:    store ptr [[V]], ptr [[V_ADDR]], align 8
 // LINUX-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[V_ADDR]], align 8
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 12
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 12
 // LINUX-NEXT:    store i8 0, ptr [[TMP1]], align 4
-// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 13
+// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 13
 // LINUX-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 14
+// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 14
 // LINUX-NEXT:    store i8 0, ptr [[TMP3]], align 2
-// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 15
+// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 15
 // LINUX-NEXT:    store i8 0, ptr [[TMP4]], align 1
 // LINUX-NEXT:    ret void
 void testAttributedType(Float3Vec* v) {
@@ -577,73 +577,73 @@ void testAttributedType(Float3Vec* v) {
 // LINUX-NEXT:    [[V_ADDR:%.*]] = alloca ptr, align 8
 // LINUX-NEXT:    store ptr [[V]], ptr [[V_ADDR]], align 8
 // LINUX-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[V_ADDR]], align 8
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 30
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 30
 // LINUX-NEXT:    store i8 0, ptr [[TMP1]], align 2
-// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 31
+// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 31
 // LINUX-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 32
+// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 32
 // LINUX-NEXT:    store i8 0, ptr [[TMP3]], align 32
-// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 33
+// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 33
 // LINUX-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 34
+// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 34
 // LINUX-NEXT:    store i8 0, ptr [[TMP5]], align 2
-// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 35
+// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 35
 // LINUX-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 36
+// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 36
 // LINUX-NEXT:    store i8 0, ptr [[TMP7]], align 4
-// LINUX-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 37
+// LINUX-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 37
 // LINUX-NEXT:    store i8 0, ptr [[TMP8]], align 1
-// LINUX-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i32 38
+// LINUX-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i64 38
 // LINUX-NEXT:    store i8 0, ptr [[TMP9]], align 2
-// LINUX-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i32 39
+// LINUX-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i64 39
 // LINUX-NEXT:    store i8 0, ptr [[TMP10]], align 1
-// LINUX-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i32 40
+// LINUX-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i64 40
 // LINUX-NEXT:    store i8 0, ptr [[TMP11]], align 8
-// LINUX-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i32 41
+// LINUX-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i64 41
 // LINUX-NEXT:    store i8 0, ptr [[TMP12]], align 1
-// LINUX-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i32 42
+// LINUX-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i64 42
 // LINUX-NEXT:    store i8 0, ptr [[TMP13]], align 2
-// LINUX-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[TMP0]], i32 43
+// LINUX-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[TMP0]], i64 43
 // LINUX-NEXT:    store i8 0, ptr [[TMP14]], align 1
-// LINUX-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP0]], i32 44
+// LINUX-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP0]], i64 44
 // LINUX-NEXT:    store i8 0, ptr [[TMP15]], align 4
-// LINUX-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i32 45
+// LINUX-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i64 45
 // LINUX-NEXT:    store i8 0, ptr [[TMP16]], align 1
-// LINUX-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i32 46
+// LINUX-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i64 46
 // LINUX-NEXT:    store i8 0, ptr [[TMP17]], align 2
-// LINUX-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i32 47
+// LINUX-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i64 47
 // LINUX-NEXT:    store i8 0, ptr [[TMP18]], align 1
-// LINUX-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP0]], i32 48
+// LINUX-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP0]], i64 48
 // LINUX-NEXT:    store i8 0, ptr [[TMP19]], align 16
-// LINUX-NEXT:    [[TMP20:%.*]] = getelementptr i8, ptr [[TMP0]], i32 49
+// LINUX-NEXT:    [[TMP20:%.*]] = getelementptr i8, ptr [[TMP0]], i64 49
 // LINUX-NEXT:    store i8 0, ptr [[TMP20]], align 1
-// LINUX-NEXT:    [[TMP21:%.*]] = getelementptr i8, ptr [[TMP0]], i32 50
+// LINUX-NEXT:    [[TMP21:%.*]] = getelementptr i8, ptr [[TMP0]], i64 50
 // LINUX-NEXT:    store i8 0, ptr [[TMP21]], align 2
-// LINUX-NEXT:    [[TMP22:%.*]] = getelementptr i8, ptr [[TMP0]], i32 51
+// LINUX-NEXT:    [[TMP22:%.*]] = getelementptr i8, ptr [[TMP0]], i64 51
 // LINUX-NEXT:    store i8 0, ptr [[TMP22]], align 1
-// LINUX-NEXT:    [[TMP23:%.*]] = getelementptr i8, ptr [[TMP0]], i32 52
+// LINUX-NEXT:    [[TMP23:%.*]] = getelementptr i8, ptr [[TMP0]], i64 52
 // LINUX-NEXT:    store i8 0, ptr [[TMP23]], align 4
-// LINUX-NEXT:    [[TMP24:%.*]] = getelementptr i8, ptr [[TMP0]], i32 53
+// LINUX-NEXT:    [[TMP24:%.*]] = getelementptr i8, ptr [[TMP0]], i64 53
 // LINUX-NEXT:    store i8 0, ptr [[TMP24]], align 1
-// LINUX-NEXT:    [[TMP25:%.*]] = getelementptr i8, ptr [[TMP0]], i32 54
+// LINUX-NEXT:    [[TMP25:%.*]] = getelementptr i8, ptr [[TMP0]], i64 54
 // LINUX-NEXT:    store i8 0, ptr [[TMP25]], align 2
-// LINUX-NEXT:    [[TMP26:%.*]] = getelementptr i8, ptr [[TMP0]], i32 55
+// LINUX-NEXT:    [[TMP26:%.*]] = getelementptr i8, ptr [[TMP0]], i64 55
 // LINUX-NEXT:    store i8 0, ptr [[TMP26]], align 1
-// LINUX-NEXT:    [[TMP27:%.*]] = getelementptr i8, ptr [[TMP0]], i32 56
+// LINUX-NEXT:    [[TMP27:%.*]] = getelementptr i8, ptr [[TMP0]], i64 56
 // LINUX-NEXT:    store i8 0, ptr [[TMP27]], align 8
-// LINUX-NEXT:    [[TMP28:%.*]] = getelementptr i8, ptr [[TMP0]], i32 57
+// LINUX-NEXT:    [[TMP28:%.*]] = getelementptr i8, ptr [[TMP0]], i64 57
 // LINUX-NEXT:    store i8 0, ptr [[TMP28]], align 1
-// LINUX-NEXT:    [[TMP29:%.*]] = getelementptr i8, ptr [[TMP0]], i32 58
+// LINUX-NEXT:    [[TMP29:%.*]] = getelementptr i8, ptr [[TMP0]], i64 58
 // LINUX-NEXT:    store i8 0, ptr [[TMP29]], align 2
-// LINUX-NEXT:    [[TMP30:%.*]] = getelementptr i8, ptr [[TMP0]], i32 59
+// LINUX-NEXT:    [[TMP30:%.*]] = getelementptr i8, ptr [[TMP0]], i64 59
 // LINUX-NEXT:    store i8 0, ptr [[TMP30]], align 1
-// LINUX-NEXT:    [[TMP31:%.*]] = getelementptr i8, ptr [[TMP0]], i32 60
+// LINUX-NEXT:    [[TMP31:%.*]] = getelementptr i8, ptr [[TMP0]], i64 60
 // LINUX-NEXT:    store i8 0, ptr [[TMP31]], align 4
-// LINUX-NEXT:    [[TMP32:%.*]] = getelementptr i8, ptr [[TMP0]], i32 61
+// LINUX-NEXT:    [[TMP32:%.*]] = getelementptr i8, ptr [[TMP0]], i64 61
 // LINUX-NEXT:    store i8 0, ptr [[TMP32]], align 1
-// LINUX-NEXT:    [[TMP33:%.*]] = getelementptr i8, ptr [[TMP0]], i32 62
+// LINUX-NEXT:    [[TMP33:%.*]] = getelementptr i8, ptr [[TMP0]], i64 62
 // LINUX-NEXT:    store i8 0, ptr [[TMP33]], align 2
-// LINUX-NEXT:    [[TMP34:%.*]] = getelementptr i8, ptr [[TMP0]], i32 63
+// LINUX-NEXT:    [[TMP34:%.*]] = getelementptr i8, ptr [[TMP0]], i64 63
 // LINUX-NEXT:    store i8 0, ptr [[TMP34]], align 1
 // LINUX-NEXT:    ret void
 void testAttributedLongDoubleType(LongDouble3Vec *v) {
@@ -668,7 +668,7 @@ struct UnnamedBitfieldSingleBit {
 // LINUX-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // LINUX-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // LINUX-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // LINUX-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // LINUX-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -9
 // LINUX-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
@@ -697,7 +697,7 @@ struct UnnamedBitfieldMiddle {
 // LINUX-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // LINUX-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // LINUX-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // LINUX-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // LINUX-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -25
 // LINUX-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
@@ -726,11 +726,11 @@ struct UnnamedBitfieldSurrounding {
 // LINUX-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // LINUX-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // LINUX-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // LINUX-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // LINUX-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -4
 // LINUX-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
-// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // LINUX-NEXT:    [[TMP5:%.*]] = load i8, ptr [[TMP4]], align 1
 // LINUX-NEXT:    [[TMP6:%.*]] = and i8 [[TMP5]], 63
 // LINUX-NEXT:    store i8 [[TMP6]], ptr [[TMP4]], align 1
@@ -761,25 +761,25 @@ struct UnnamedZeroWidthBitfield {
 // LINUX-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // LINUX-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // LINUX-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // LINUX-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 4
 // LINUX-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 15
 // LINUX-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 4
-// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // LINUX-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // LINUX-NEXT:    store i8 0, ptr [[TMP5]], align 2
-// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // LINUX-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 4
+// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 4
 // LINUX-NEXT:    [[TMP8:%.*]] = load i8, ptr [[TMP7]], align 4
 // LINUX-NEXT:    [[TMP9:%.*]] = and i8 [[TMP8]], 15
 // LINUX-NEXT:    store i8 [[TMP9]], ptr [[TMP7]], align 4
-// LINUX-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
+// LINUX-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
 // LINUX-NEXT:    store i8 0, ptr [[TMP10]], align 1
-// LINUX-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// LINUX-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // LINUX-NEXT:    store i8 0, ptr [[TMP11]], align 2
-// LINUX-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// LINUX-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // LINUX-NEXT:    store i8 0, ptr [[TMP12]], align 1
 // LINUX-NEXT:    ret void
 void testUnnamedZeroWidthBitfield(struct UnnamedZeroWidthBitfield *s) {
@@ -816,11 +816,11 @@ struct UnnamedBitfieldMultiByte {
 // LINUX-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // LINUX-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // LINUX-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // LINUX-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 2
 // LINUX-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 15
 // LINUX-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 2
-// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // LINUX-NEXT:    [[TMP5:%.*]] = load i8, ptr [[TMP4]], align 1
 // LINUX-NEXT:    [[TMP6:%.*]] = and i8 [[TMP5]], -16
 // LINUX-NEXT:    store i8 [[TMP6]], ptr [[TMP4]], align 1

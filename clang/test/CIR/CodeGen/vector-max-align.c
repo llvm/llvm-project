@@ -67,37 +67,32 @@ v9f32 *gp = &ga[1];
 // A64-CIR-DAG: cir.global external @ga = #cir.zero : !cir.array<!cir.vector<9 x !cir.float> x 2> align(16)
 // A64-CIR-DAG: cir.global external @gp = #cir.global_view<@ga, [1 : i32]> : !cir.ptr<!cir.vector<9 x !cir.float>> align(8)
 
-// A64-LLVM-DAG: %struct.S = type <{ i32, [12 x i8], <8 x float> }>
-// A64-LLVM-DAG: %struct.T = type <{ <9 x float>, i32, [12 x i8] }>
-// A64-LLVM-DAG: %struct.In = type { <8 x float> }
-// A64-LLVM-DAG: %struct.W = type <{ i32, [12 x i8], %struct.In }>
-// A64-LLVM-DAG: %struct.A = type <{ [2 x <9 x float>], i32, [12 x i8] }>
 // A64-LLVM-DAG: @ga = {{.*}}global [2 x <9 x float>] zeroinitializer, align 16
 // A64-LLVM-DAG: @gp = {{.*}}global ptr getelementptr {{.*}}(i8, ptr @ga, i64 64), align 8
 
 float readS(struct S *p) { return p->v[0]; }
 
 // A64-LLVM-LABEL: define {{.*}}float @readS(
-// A64-LLVM:         %[[V:.*]] = getelementptr inbounds nuw %struct.S, ptr %{{.*}}, i32 0, i32 2
+// A64-LLVM:         %[[V:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 16
 // A64-LLVM-NEXT:    load <8 x float>, ptr %[[V]], align 16
 
 int readT(struct T *p) { return p->b; }
 
 // A64-LLVM-LABEL: define {{.*}}i32 @readT(
-// A64-LLVM:         %[[B:.*]] = getelementptr inbounds nuw %struct.T, ptr %{{.*}}, i32 0, i32 1
+// A64-LLVM:         %[[B:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 64
 // A64-LLVM-NEXT:    load i32, ptr %[[B]], align 16
 
 float readW(struct W *p) { return p->s.v[0]; }
 
 // A64-LLVM-LABEL: define {{.*}}float @readW(
-// A64-LLVM:         %[[S:.*]] = getelementptr inbounds nuw %struct.W, ptr %{{.*}}, i32 0, i32 2
-// A64-LLVM-NEXT:    %[[V:.*]] = getelementptr inbounds nuw %struct.In, ptr %[[S]], i32 0, i32 0
+// A64-LLVM:         %[[S:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 16
+// A64-LLVM-NEXT:    %[[V:.*]] = getelementptr inbounds nuw i8, ptr %[[S]], i64 0
 // A64-LLVM-NEXT:    load <8 x float>, ptr %[[V]], align 16
 
 int readA(struct A *p) { return p->x; }
 
 // A64-LLVM-LABEL: define {{.*}}i32 @readA(
-// A64-LLVM:         %[[X:.*]] = getelementptr inbounds nuw %struct.A, ptr %{{.*}}, i32 0, i32 1
+// A64-LLVM:         %[[X:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 128
 // A64-LLVM-NEXT:    load i32, ptr %[[X]], align 16
 
 // The allocation size of a v9f32 is 64 bytes, its 36-byte size rounded up to
