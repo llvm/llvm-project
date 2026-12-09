@@ -14,6 +14,7 @@
 #include "flang/Optimizer/HLFIR/HLFIROps.h"
 #include "flang/Optimizer/OpenMP/Passes.h"
 #include "flang/Optimizer/OpenMP/Utils.h"
+#include "flang/Optimizer/Transforms/DoConcurrentForwarding.h"
 #include "flang/Support/OpenMP-utils.h"
 #include "flang/Utils/OpenMP.h"
 #include "mlir/Analysis/SliceAnalysis.h"
@@ -995,6 +996,14 @@ public:
                         "Valid values are: `host` or `device`");
       return;
     }
+
+    // In the OpenMP loop, a variable with unspecified locality is shared by
+    // the iterations, so an iteration must not read back what it stored.
+    llvm::SmallVector<fir::DoConcurrentOp> loops;
+    module.walk([&](fir::DoConcurrentOp loop) { loops.push_back(loop); });
+    mlir::IRRewriter rewriter(context);
+    for (fir::DoConcurrentOp loop : loops)
+      fir::forwardStoredValuesInDoConcurrent(loop, rewriter);
 
     llvm::DenseSet<fir::DoConcurrentOp> concurrentLoopsToSkip;
     CallbackListener callbackListener([&](mlir::Operation *op) {
