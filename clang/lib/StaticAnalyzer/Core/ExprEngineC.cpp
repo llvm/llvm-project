@@ -877,7 +877,7 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
     Dst.insert(Engine.makeNodeWithBinding(Pred, U, V));
     break;
 
-  case UO_AddrOf: {
+  case UO_AddrOf:
     // Process pointer-to-member address operation.
     if (const DeclRefExpr *DRE = dyn_cast<DeclRefExpr>(Ex)) {
       const ValueDecl *VD = DRE->getDecl();
@@ -888,18 +888,15 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
         break;
       }
     }
-    // Explicitly proceed with default handler for this case cascade.
     Dst.insert(MakeNodeForIdentityOp());
     break;
-  }
   case UO_Plus:
     assert(!U->isGLValue());
     [[fallthrough]];
   case UO_Deref:
-  case UO_Extension: {
+  case UO_Extension:
     Dst.insert(MakeNodeForIdentityOp());
     break;
-  }
 
   case UO_LNot: {
     assert(!U->isGLValue());
@@ -929,7 +926,7 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
 
   case UO_Minus:
   case UO_Not:
-    assert (!U->isGLValue());
+    assert(!U->isGLValue());
     if (auto VNL = V.getAs<NonLoc>()) {
       V = (U->getOpcode() == UO_Minus) ? svalBuilder.evalMinus(*VNL)
                                        : svalBuilder.evalComplement(*VNL);
