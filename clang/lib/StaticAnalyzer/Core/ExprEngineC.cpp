@@ -860,32 +860,22 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
   default:
     VisitIncrementDecrementOperator(U, Pred, Dst);
     break;
-  case UO_Real: {
+  case UO_Imag:
+  case UO_Real:
     // FIXME: We don't have complex SValues yet.
     if (Ex->getType()->isAnyComplexType()) {
       // Just report "Unknown."
       Dst.insert(Pred);
       break;
     }
+    // Non-complex type: UO_Real keeps V unchanged, UO_Imag returns 0.
+    assert(U->getType() == Ex->getType());
 
-    // For all other types, UO_Real is an identity operation.
-    assert (U->getType() == Ex->getType());
-    Dst.insert(MakeNodeForIdentityOp());
-    break;
-  }
+    if (U->getOpcode() == UO_Imag)
+      V = svalBuilder.makeZeroVal(Ex->getType());
 
-  case UO_Imag: {
-    // FIXME: We don't have complex SValues yet.
-    if (Ex->getType()->isAnyComplexType()) {
-      // Just report "Unknown."
-      Dst.insert(Pred);
-      break;
-    }
-    // For all other types, UO_Imag returns 0.
-    SVal X = svalBuilder.makeZeroVal(Ex->getType());
-    Dst.insert(Engine.makeNodeWithBinding(Pred, U, X));
+    Dst.insert(Engine.makeNodeWithBinding(Pred, U, V));
     break;
-  }
 
   case UO_AddrOf: {
     // Process pointer-to-member address operation.
