@@ -286,12 +286,36 @@ __device__ void off() { printf(&"xx%s|\n"[2], "skip-me" + 5); }
 const char brace_fmt[] = {'%', 's', '\n', 0};
 __device__ void bf() { printf(brace_fmt, "x"); }
 
+// Constexpr pointers reach printf as #cir.global_view constants.
+// CIR-LABEL: cir.func {{.*}} @_Z2cxv(
+// CIR: %[[FMT:.*]] = cir.const #cir.global_view<@".str.8", [2 : i32]>
+// CIR: %[[STR:.*]] = cir.const #cir.global_view<@".str.9">
+// CIR: cir.offload.printf(%[[FMT]], %[[STR]])
+// LLVM-LABEL: @_Z2cxv(
+// LLVM: [[D0:%.*]] = call{{.*}} i64 @__ockl_printf_begin(i64 0)
+// LLVM: [[D1:%.*]] = call{{.*}} i64 @__ockl_printf_append_string_n(i64 [[D0]], ptr{{.*}} getelementptr {{.*}}@.str.8{{.*}}, i64 5, i32 0)
+// LLVM-NOT: @__ockl_printf_append_args
+// LLVM: call{{.*}} i64 @__ockl_printf_append_string_n(i64 [[D1]], ptr{{.*}}@.str.9{{.*}}, i64 3, i32 1)
+// BUFFERED-LABEL: @_Z2cxv(
+// BUFFERED: [[BUF:%.*]] = call{{.*}} ptr addrspace(1) @__printf_alloc(i32 20)
+// BUFFERED: store i32 82, ptr addrspace(1) [[BUF]], align 4
+// BUFFERED: [[P0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[BUF]], i32 4
+// BUFFERED: store i64 748964781523690102, ptr addrspace(1) [[P0]], align 8
+// BUFFERED: [[P1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P0]], i32 8
+// "cx\0" as a little-endian i32 chunk, then padding.
+// BUFFERED: store i32 30819, ptr addrspace(1) [[P1]], align 4
+// BUFFERED: [[P2:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P1]], i32 4
+// BUFFERED: store i32 0, ptr addrspace(1) [[P2]], align 4
+constexpr const char *cx_fmt = &"yy%s|\n"[2];
+constexpr const char *cx_str = "cx";
+__device__ void cx() { printf(cx_fmt, cx_str); }
+
 // Constant formats are recorded with the low 64 bits of their MD5 hash, in
 // emission order. The runtime format in nf adds no entry, nor does brace_fmt
 // in classic codegen.
 // LLVM-NOT: !llvm.printf.fmts
-// BUFFERED-CIR: !llvm.printf.fmts = !{[[F0:![0-9]+]], [[F0]], [[F0]], [[F1:![0-9]+]], [[F2:![0-9]+]], [[F3:![0-9]+]], [[F4:![0-9]+]], [[F5:![0-9]+]]}
-// BUFFERED-OGCG: !llvm.printf.fmts = !{[[F0:![0-9]+]], [[F0]], [[F0]], [[F1:![0-9]+]], [[F2:![0-9]+]], [[F3:![0-9]+]], [[F4:![0-9]+]]}
+// BUFFERED-CIR: !llvm.printf.fmts = !{[[F0:![0-9]+]], [[F0]], [[F0]], [[F1:![0-9]+]], [[F2:![0-9]+]], [[F3:![0-9]+]], [[F4:![0-9]+]], [[F5:![0-9]+]], [[F4]]}
+// BUFFERED-OGCG: !llvm.printf.fmts = !{[[F0:![0-9]+]], [[F0]], [[F0]], [[F1:![0-9]+]], [[F2:![0-9]+]], [[F3:![0-9]+]], [[F4:![0-9]+]], [[F4]]}
 // BUFFERED-DAG: [[F0]] = !{!"0:0:d0c6b786f3b15530,%d\0A"}
 // BUFFERED-DAG: [[F1]] = !{!"0:0:4a046e29962e76f2,%s|%s\0A"}
 // BUFFERED-DAG: [[F2]] = !{!"0:0:34d29224c96a94b1,hello\0A"}
