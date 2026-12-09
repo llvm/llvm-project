@@ -435,9 +435,11 @@ void ObjectContainerBigArchive::Object::Dump(Stream *s) const {
 ObjectFileSP ObjectContainerBigArchive::GetObjectFile(const FileSpec *file) {
   ModuleSP module_sp(GetModule());
   if (module_sp) {
-    if (module_sp->GetObjectName() && m_archive_sp) {
+    const bool module_has_name = !module_sp->GetObjectName().empty();
+    if (module_has_name && m_archive_sp) {
       Object *object = m_archive_sp->FindObject(
-          module_sp->GetObjectName(), module_sp->GetObjectModificationTime());
+          ConstString(module_sp->GetObjectName()),
+          module_sp->GetObjectModificationTime());
       if (object) {
         lldb::offset_t data_offset = object->file_offset;
         DataExtractorSP extractor_sp =
