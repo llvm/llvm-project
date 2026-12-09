@@ -1438,3 +1438,86 @@ TEST_F(SelectionDAGPatternMatchTest, matchReassociatableFlags) {
       sd_match(Add7, m_ReassociatableNUWAdd(m_Specific(Op9), m_Specific(Op10),
                                             m_Specific(Op11))));
 }
+
+TEST_F(SelectionDAGPatternMatchTest, matchReassociatableDeepChainAndDiamond) {
+  SDLoc DL;
+  auto Int32VT = EVT::getIntegerVT(Context, 32);
+
+  SDValue Op0 = DAG->getCopyFromReg(DAG->getEntryNode(), DL,
+                                    Register::index2VirtReg(1), Int32VT);
+  SDValue Op1 = DAG->getCopyFromReg(DAG->getEntryNode(), DL,
+                                    Register::index2VirtReg(2), Int32VT);
+
+  using namespace SDPatternMatch;
+
+  // Zero-pattern and single-pattern edge cases.
+  SDValue SmallAdd = DAG->getNode(ISD::ADD, DL, Int32VT, Op0, Op1);
+  EXPECT_FALSE(sd_match(Op0, m_ReassociatableAdd()));
+  EXPECT_FALSE(sd_match(SmallAdd, m_ReassociatableAdd()));
+  EXPECT_TRUE(sd_match(Op0, m_ReassociatableAdd(m_Specific(Op0))));
+  EXPECT_FALSE(sd_match(SmallAdd, m_ReassociatableAdd(m_Value())));
+
+  // Multi-use inner ADD must still match (no spurious hasOneUse() check).
+  SDValue Op2 = DAG->getCopyFromReg(DAG->getEntryNode(), DL,
+                                    Register::index2VirtReg(3), Int32VT);
+  SDValue ExtraUser = DAG->getNode(ISD::MUL, DL, Int32VT, SmallAdd, Op2);
+  (void)ExtraUser;
+  SDValue MultiUseTop = DAG->getNode(ISD::ADD, DL, Int32VT, SmallAdd, Op2);
+  EXPECT_TRUE(sd_match(
+      MultiUseTop,
+      m_ReassociatableAdd(m_Specific(Op0), m_Specific(Op1), m_Specific(Op2))));
+
+  // Deep left-leaning ADD chain: I == 1 has 3 leaves (matches), I >= 2 bails
+  // out in O(NumPatterns) and returns false without walking the whole spine.
+  constexpr unsigned ChainLen = 4096;
+  SDValue Chain = Op0;
+  SDValue PrevChain = Op0;
+  SDValue LastLeaf = Op1;
+  for (unsigned I = 0; I < ChainLen; ++I) {
+    PrevChain = Chain;
+    LastLeaf = DAG->getCopyFromReg(DAG->getEntryNode(), DL,
+                                   Register::index2VirtReg(I + 10), Int32VT);
+    Chain = DAG->getNode(ISD::ADD, DL, Int32VT, Chain, LastLeaf);
+    EXPECT_EQ(I == 1, sd_match(Chain, m_ReassociatableAdd(m_Value(), m_Value(),
+                                                          m_Value())));
+  }
+  EXPECT_FALSE(sd_match(
+      Chain, m_ReassociatableAdd(m_Value(), m_Value(), m_Value(), m_Value())));
+  EXPECT_FALSE(sd_match(Chain, m_ReassociatableAdd(m_Value(), m_Value())));
+
+  // Left-to-right binding order still matches when the left operand stops
+  // flattening at a non-ADD node or mismatched SDNodeFlags.
+  SDValue SubBarrier = DAG->getNode(ISD::SUB, DL, Int32VT, PrevChain, Op0);
+  SDValue TopBarrier =
+      DAG->getNode(ISD::ADD, DL, Int32VT, SubBarrier, LastLeaf);
+  SDValue BoundL, BoundR;
+  EXPECT_TRUE(sd_match(TopBarrier,
+                       m_ReassociatableAdd(m_Value(BoundL), m_Value(BoundR))));
+  EXPECT_EQ(BoundL, SubBarrier);
+  EXPECT_EQ(BoundR, LastLeaf);
+
+  // Diamond DAG of depth 30 (each ADD uses the previous node for both
+  // operands): matching gives up as soon as the leaf budget is exhausted.
+  SDValue Diamond = Op0;
+  for (unsigned I = 0; I < 30; ++I)
+    Diamond = DAG->getNode(ISD::ADD, DL, Int32VT, Diamond, Diamond);
+  EXPECT_FALSE(sd_match(Diamond, m_ReassociatableAdd(m_Value(), m_Value())));
+  EXPECT_FALSE(
+      sd_match(Diamond, m_ReassociatableAdd(m_Value(), m_Value(), m_Value())));
+
+  // Mixed SDNodeFlags: plain ADD chain stops NSW traversal as a leaf.
+  SDNodeFlags NSWFlags;
+  NSWFlags.setNoSignedWrap(true);
+  SDValue NSW1 = DAG->getNode(ISD::ADD, DL, Int32VT, Chain, Op0, NSWFlags);
+  SDValue NSW2 = DAG->getNode(ISD::ADD, DL, Int32VT, NSW1, Op1, NSWFlags);
+  EXPECT_TRUE(
+      sd_match(NSW2, m_ReassociatableNSWAdd(m_Specific(Chain), m_Specific(Op0),
+                                            m_Specific(Op1))));
+
+  // Deep +nsw chain (256 nodes) with 3-leaf NSW matcher fails in O(1).
+  SDValue DeepNSW = Op0;
+  for (unsigned I = 0; I < 256; ++I)
+    DeepNSW = DAG->getNode(ISD::ADD, DL, Int32VT, DeepNSW, Op1, NSWFlags);
+  EXPECT_FALSE(sd_match(
+      DeepNSW, m_ReassociatableNSWAdd(m_Value(), m_Value(), m_Value())));
+}
