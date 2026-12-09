@@ -28030,13 +28030,45 @@ static EVT tryGetOriginalBoolVectorType(SDValue Op, int Depth = 0) {
   return BaseVT;
 }
 
-static bool getBoolVectorBitcastCompare(SDValue Vec, SDValue RHS,
-                                        const SDLoc &DL, SelectionDAG &DAG,
-                                        SDValue &CompareLHS,
+// If BC is (bitcast (setlt X, 0)) with an integer X, both with one use, return
+// X. X is a vector since BC's operand is.
+static SDValue getSignTestedVector(SDValue BC) {
+  using namespace llvm::SDPatternMatch;
+  SDValue X;
+  if (sd_match(BC, m_OneUse(m_BitCast(m_OneUse(m_SpecificSetCC(
+                       ISD::SETLT, m_IntegerVT(m_Value(X)), m_Zero()))))))
+    return X;
+  return SDValue();
+}
+
+// On success, CC is updated to the condition of the new compare.
+static bool getBoolVectorBitcastCompare(SDValue BC, SDValue RHS,
+                                        ISD::CondCode &CC, const SDLoc &DL,
+                                        SelectionDAG &DAG, SDValue &CompareLHS,
                                         SDValue &CompareRHS) {
   if (DAG.getDataLayout().isBigEndian())
     return false;
 
+  bool IsNull = isNullConstant(RHS);
+
+  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+  SDValue X = getSignTestedVector(BC);
+  if (X &&
+      TLI.isOperationLegalOrCustom(ISD::VECREDUCE_UMAX, X.getValueType()) &&
+      // Nothing to gain if X is a lane mask already.
+      DAG.ComputeNumSignBits(X) != X.getScalarValueSizeInBits()) {
+    // any: (setne (bitcast (setlt X, 0)), 0)  -> (setlt (vecreduce_umax X), 0)
+    // all: (seteq (bitcast (setlt X, 0)), -1) -> (setlt (vecreduce_umin X), 0)
+    // seteq 0 (none) and setne -1 (not all) use setge instead.
+    EVT EltVT = X.getValueType().getVectorElementType();
+    CompareLHS = DAG.getNode(IsNull ? ISD::VECREDUCE_UMAX : ISD::VECREDUCE_UMIN,
+                             DL, EltVT, X);
+    CompareRHS = DAG.getConstant(0, DL, EltVT);
+    CC = (CC == ISD::SETEQ) == IsNull ? ISD::SETGE : ISD::SETLT;
+    return true;
+  }
+
+  SDValue Vec = BC.getOperand(0);
   EVT VecVT = Vec.getValueType();
   assert(VecVT.isFixedLengthVector() &&
          VecVT.getVectorElementType() == MVT::i1 &&
@@ -28075,7 +28107,6 @@ static bool getBoolVectorBitcastCompare(SDValue Vec, SDValue RHS,
   if (CompareBitsSize != 64 && CompareBitsSize != 128)
     return false;
 
-  bool IsNull = isNullConstant(RHS);
   if (CompareBitsSize == 64) {
     CompareLHS = DAG.getBitcast(MVT::i64, CompareBits);
     CompareRHS = IsNull ? DAG.getConstant(0, DL, MVT::i64)
@@ -30407,8 +30438,8 @@ static SDValue performSETCCCombine(SDNode *N,
     if (FromVT.isFixedLengthVector() &&
         FromVT.getVectorElementType() == MVT::i1) {
       SDValue CompareLHS, CompareRHS;
-      if (getBoolVectorBitcastCompare(LHS.getOperand(0), RHS, DL, DAG,
-                                      CompareLHS, CompareRHS))
+      if (getBoolVectorBitcastCompare(LHS, RHS, Cond, DL, DAG, CompareLHS,
+                                      CompareRHS))
         return DAG.getSetCC(DL, VT, CompareLHS, CompareRHS, Cond);
 
       bool IsNull = isNullConstant(RHS);
@@ -30508,13 +30539,13 @@ static SDValue performSELECT_CCCombine(SDNode *N,
 
   SDLoc DL(N);
   SDValue CompareLHS, CompareRHS;
-  if (!getBoolVectorBitcastCompare(LHS.getOperand(0), RHS, DL, DAG, CompareLHS,
+  if (!getBoolVectorBitcastCompare(LHS, RHS, Cond, DL, DAG, CompareLHS,
                                    CompareRHS))
     return SDValue();
 
   return DAG.getNode(ISD::SELECT_CC, DL, N->getValueType(0), CompareLHS,
                      CompareRHS, N->getOperand(2), N->getOperand(3),
-                     N->getOperand(4));
+                     DAG.getCondCode(Cond));
 }
 
 // Replace a flag-setting operator (eg ANDS) with the generic version
