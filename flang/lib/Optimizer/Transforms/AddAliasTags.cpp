@@ -616,9 +616,15 @@ static fir::DeclareOp getDeclareOp(mlir::Value arg) {
   if (auto declare =
           mlir::dyn_cast_or_null<fir::DeclareOp>(arg.getDefiningOp()))
     return declare;
-  for (mlir::Operation *use : arg.getUsers())
+  for (mlir::Operation *use : arg.getUsers()) {
     if (fir::DeclareOp declare = mlir::dyn_cast<fir::DeclareOp>(use))
       return declare;
+    // A CHARACTER dummy is declared on the address unboxed from its boxchar.
+    if (auto unbox = mlir::dyn_cast<fir::UnboxCharOp>(use))
+      for (mlir::Operation *unboxUse : unbox.getResult(0).getUsers())
+        if (fir::DeclareOp declare = mlir::dyn_cast<fir::DeclareOp>(unboxUse))
+          return declare;
+  }
   return nullptr;
 }
 
@@ -820,13 +826,23 @@ void AddAliasTagsPass::runOnAliasInterface(fir::FirAliasTagOpInterface op,
     std::optional<llvm::StringRef> name;
     mlir::Value sourceVal = llvm::cast<mlir::Value>(source.origin.u);
     mlir::Operation *sourceOp = sourceVal.getDefiningOp();
+
+    // OpenMP privatization represents a new private allocation with a
+    // declare of a private block argument. Alias analysis correctly
+    // recognizes this as SourceKind::Allocate. Add an exception here to allow
+    // fir.declare as the sourceOp.
+    auto ompPrivatizationDeclare =
+        mlir::dyn_cast_or_null<fir::DeclareOp>(sourceOp);
     bool unknownAllocOp =
+        !ompPrivatizationDeclare &&
         !fir::isNewAllocationResult(mlir::dyn_cast<mlir::OpResult>(sourceVal))
              .value_or(false);
     if (!unknownAllocOp) {
       // Non-FIR allocation operations may carry the uniq_name preserved when
       // a FIR allocation was rewritten.
-      if (auto alloc = mlir::dyn_cast<fir::AllocaOp>(sourceOp))
+      if (ompPrivatizationDeclare)
+        name = ompPrivatizationDeclare.getUniqName();
+      else if (auto alloc = mlir::dyn_cast<fir::AllocaOp>(sourceOp))
         name = alloc.getUniqName();
       else if (auto alloc = mlir::dyn_cast<fir::AllocMemOp>(sourceOp))
         name = alloc.getUniqName();
@@ -844,8 +860,10 @@ void AddAliasTagsPass::runOnAliasInterface(fir::FirAliasTagOpInterface op,
     // are also tagged under dummyArgDataTree. Using allocatedDataTree here
     // makes the copy-stores and dummy-arg reads appear non-aliasing to DSE,
     // which then incorrectly eliminates the copy stores.
+    // An OpenMP privatized copy is distinct from the original VALUE dummy even
+    // if its declaration retains the VALUE attribute.
     bool isValueDummyCopy = false;
-    if (!unknownAllocOp) {
+    if (!unknownAllocOp && !ompPrivatizationDeclare) {
       if (fir::DeclareOp declareOp = getDeclareOp(sourceVal)) {
         auto varIf = mlir::cast<fir::FortranVariableOpInterface>(
             declareOp.getOperation());

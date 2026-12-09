@@ -1424,6 +1424,14 @@ public:
   /// Return true if the callsite is an indirect call.
   LLVM_ABI bool isIndirectCall() const;
 
+  /// Append the possible callees listed by !callees metadata to \p Callees and
+  /// return true, also for an empty list. Duplicate operands are omitted,
+  /// keeping the order of their first occurrence. Return false and leave
+  /// \p Callees unchanged if there is no such metadata or one of its operands
+  /// is not a Function, since such a list must be ignored. This does not check
+  /// whether the called operand is in the list.
+  LLVM_ABI bool getCalleesMetadata(SmallVectorImpl<Function *> &Callees) const;
+
   /// Determine whether the passed iterator points to the callee operand's Use.
   bool isCallee(Value::const_user_iterator UI) const {
     return isCallee(&UI.getUse());
@@ -1587,6 +1595,12 @@ public:
   void addParamAttrs(unsigned ArgNo, const AttrBuilder &B) {
     assert(ArgNo < arg_size() && "Out of bounds");
     Attrs = Attrs.addParamAttributes(getContext(), ArgNo, B);
+  }
+
+  /// Adds the attribute to the indicated argument
+  void maybeAddParamAttr(unsigned ArgNo, Attribute::AttrKind Kind) {
+    assert(ArgNo < arg_size() && "Out of bounds");
+    Attrs = Attrs.maybeAddParamAttribute(getContext(), ArgNo, Kind);
   }
 
   /// removes the attribute from the list of attributes.
@@ -1979,9 +1993,15 @@ public:
   /// Determine if the call requires strict floating point semantics.
   bool isStrictFP() const { return hasFnAttr(Attribute::StrictFP); }
 
-  /// Return true if the call should not be inlined.
-  bool isNoInline() const { return hasFnAttr(Attribute::NoInline); }
+  /// Return true if the call should not be inlined, either because the call
+  /// site is marked noinline or because the callee should not be inlined (see
+  /// Function::isNoInline).
+  LLVM_ABI bool isNoInline() const;
   void setIsNoInline() { addFnAttr(Attribute::NoInline); }
+
+  /// Return true if this is a call to an intrinsic with a volatile flag that
+  /// is set, e.g., a volatile memcpy.
+  LLVM_ABI bool isVolatile() const;
 
   LLVM_ABI MemoryEffects getMemoryEffects() const;
   LLVM_ABI void setMemoryEffects(MemoryEffects ME);
@@ -2357,6 +2377,12 @@ public:
     return map_range(bundle_op_infos(), [this](BundleOpInfo BOI) {
       return operandBundleFromBundleOpInfo(BOI);
     });
+  }
+
+  /// Return whether there exists an operand bundle of type ID
+  bool hasOperandBundle(uint32_t ID) const {
+    return any_of(operand_bundles(),
+                  [&](OperandBundleUse OBU) { return OBU.getTagID() == ID; });
   }
 
   /// Populate the BundleOpInfo instances and the Use& vector from \p

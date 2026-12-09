@@ -262,14 +262,36 @@ def OpenACC_PointerLikeTypeInterface : TypeInterface<"PointerLikeType"> {
     >,
     InterfaceMethod<
       /*description=*/[{
-        Returns true if the pointer points to device data.
+        Returns true if the pointer points to device data. `symbolTables`, when
+        non-null, caches symbol lookups (e.g. of referenced globals) across
+        repeated queries.
       }],
       /*retTy=*/"bool",
-      /*methodName=*/"isDeviceData",
-      /*args=*/(ins "::mlir::Value":$var),
+      /*methodName=*/"isDeviceAccessible",
+      /*args=*/(ins "::mlir::Value":$var,
+                    "::mlir::SymbolTableCollection *":$symbolTables),
       /*methodBody=*/"",
       /*defaultImplementation=*/[{
         return false;
+      }]
+    >,
+    InterfaceMethod<
+      /*description=*/[{
+        Returns true if the pointer points to memory that is residing in the
+        current device. This is a subset of `isDeviceAccessible`: memory that
+        is accessible from the device but is physically shared with the host
+        (and so may migrate on demand) is accessible but not in guaranteed to
+        be in device memory, and therefore must still be mapped or attached
+        rather than treated as already resident.
+      }],
+      /*retTy=*/"bool",
+      /*methodName=*/"isInDeviceMemory",
+      /*args=*/(ins "::mlir::Value":$var,
+                    "::mlir::SymbolTableCollection *":$symbolTables),
+      /*methodBody=*/"",
+      /*defaultImplementation=*/[{
+        return ::mlir::cast<::mlir::acc::PointerLikeType>($_type)
+            .isDeviceAccessible(var, symbolTables);
       }]
     >,
   ];
@@ -544,14 +566,36 @@ def OpenACC_MappableTypeInterface : TypeInterface<"MappableType"> {
     >,
     InterfaceMethod<
       /*description=*/[{
-        Returns true if the variable represents device data.
+        Returns true if the variable represents device data. `symbolTables`,
+        when non-null, caches symbol lookups (e.g. of referenced globals)
+        across repeated queries.
       }],
       /*retTy=*/"bool",
-      /*methodName=*/"isDeviceData",
-      /*args=*/(ins "::mlir::Value":$var),
+      /*methodName=*/"isDeviceAccessible",
+      /*args=*/(ins "::mlir::Value":$var,
+                    "::mlir::SymbolTableCollection *":$symbolTables),
       /*methodBody=*/"",
       /*defaultImplementation=*/[{
         return false;
+      }]
+    >,
+    InterfaceMethod<
+      /*description=*/[{
+        Returns true if the pointer points to memory that is residing in the
+        current device. This is a subset of `isDeviceAccessible`: memory that
+        is accessible from the device but is physically shared with the host
+        (and so may migrate on demand) is accessible but not in guaranteed to
+        be in device memory, and therefore must still be mapped or attached
+        rather than treated as already resident.
+      }],
+      /*retTy=*/"bool",
+      /*methodName=*/"isInDeviceMemory",
+      /*args=*/(ins "::mlir::Value":$var,
+                    "::mlir::SymbolTableCollection *":$symbolTables),
+      /*methodBody=*/"",
+      /*defaultImplementation=*/[{
+        return ::mlir::cast<::mlir::acc::MappableType>($_type)
+            .isDeviceAccessible(var, symbolTables);
       }]
     >,
   ];
@@ -582,6 +626,40 @@ def OpenACC_ReducibleTypeInterface : TypeInterface<"ReducibleType"> {
       /*retTy=*/"::std::optional<::mlir::arith::AtomicRMWKind>",
       /*methodName=*/"getAtomicRMWKind",
       /*args=*/(ins "::mlir::acc::ReductionOperator":$redOp)
+    >,
+    InterfaceMethod<
+      /*description=*/[{
+        Returns the OpenACC reduction operator that corresponds to the
+        operation `op` when it combines values of this type, or
+        `std::nullopt` if `op` is not a recognized reduction combiner for this
+        type.
+
+        This is useful for types whose combiners cannot be expressed with an
+        `arith::AtomicRMWKind` (for example Fortran logical `.eqv.` and
+        `.neqv.`). The default implementation returns `std::nullopt`.
+      }],
+      /*retTy=*/"::std::optional<::mlir::acc::ReductionOperator>",
+      /*methodName=*/"getReductionOperator",
+      /*args=*/(ins "::mlir::Operation *":$op),
+      /*methodBody=*/"",
+      /*defaultImplementation=*/[{
+        return ::std::nullopt;
+      }]
+    >,
+    InterfaceMethod<
+      /*description=*/[{
+        Creates and returns the identity (neutral) value for a reduction with
+        operator `redOp` on this type, or returns a null `Value` if the
+        operator is not supported for this type.
+      }],
+      /*retTy=*/"::mlir::Value",
+      /*methodName=*/"createIdentityValue",
+      /*args=*/(ins "::mlir::OpBuilder &":$builder, "::mlir::Location":$loc,
+                    "::mlir::acc::ReductionOperator":$redOp),
+      /*methodBody=*/"",
+      /*defaultImplementation=*/[{
+        return ::mlir::Value();
+      }]
     >,
   ];
 }

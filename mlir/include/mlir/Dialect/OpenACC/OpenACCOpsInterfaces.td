@@ -22,7 +22,7 @@ def ComputeRegionOpInterface : OpInterface<"ComputeRegionOpInterface"> {
   let methods = [
     InterfaceMethod<"Get alloca block", "::mlir::Block*", "getAllocaBlock",
       (ins), [{
-        return &$_op.getRegion().front();
+        return &$_raw_op->getRegion(0).front();
       }]>,
   ];
 }
@@ -80,11 +80,29 @@ def GlobalVariableOpInterface : OpInterface<"GlobalVariableOpInterface"> {
     InterfaceMethod<"Get the initialization region (returns nullptr if none)",
       "::mlir::Region*", "getInitRegion", (ins)>,
     InterfaceMethod<"Check if the global variable is device data",
-      "bool", "isDeviceData", (ins), [{
+      "bool", "isDeviceAccessible", (ins), [{
         return false;
+      }]>,
+    InterfaceMethod<[{
+        Check if the global variable is backed by memory that is residing in 
+        the current device. This is a subset of `isDeviceAccessible`: memory
+        that is accessible from the device but is physically shared with the
+        host (and so may migrate on demand) is accessible but not in device 
+        memory.
+      }],
+      "bool", "isInDeviceMemory", (ins), [{
+        return ::mlir::cast<::mlir::acc::GlobalVariableOpInterface>(*$_raw_op)
+            .isDeviceAccessible();
       }]>,
     InterfaceMethod<"Check if the global variable is compiler generated", "bool",
       "isCompilerGenerated", (ins), [{
+        return false;
+      }]>,
+    InterfaceMethod<[{
+        Check if the global variable has local linkage. This matches LLVM's
+        `hasLocalLinkage`, which is true for private or internal linkage.
+      }],
+      "bool", "hasLocalLinkage", (ins), [{
         return false;
       }]>,
   ];
@@ -171,6 +189,46 @@ def OutlineIdentityOperandOpInterface
   ];
 }
 
+def StoreLikeOpInterface : OpInterface<"StoreLikeOpInterface"> {
+  let cppNamespace = "::mlir::acc";
+
+  let description = [{
+    Names the bits an operation stores and the operands that receive them.
+    The source is an SSA operand, one dereference of an operand or symbol,
+    a symbol's address, or a source the operation cannot name.
+  }];
+
+  let methods = [
+    InterfaceMethod<"Appends each value stored by this operation.",
+      "void", "getStoredValues",
+      (ins "::llvm::SmallVectorImpl<::mlir::acc::StoredValue> &":$stored)>,
+  ];
+}
+
+def CallLikeOpInterface : OpInterface<"CallLikeOpInterface"> {
+  let cppNamespace = "::mlir::acc";
+
+  let description = [{
+    An operation that calls a procedure. `isAddressNotCaptured` is true when
+    this call receives `address` and cannot use the storage of `tracked`
+    after it returns. The default is false: the address may be kept.
+  }];
+
+  let methods = [
+    InterfaceMethod<[{
+        Return true when this call receives `address` and cannot use the
+        storage of `tracked` after it returns. `symbolTable`, when
+        non-null, caches symbol lookups across repeated queries. If the
+        caller may invalidate a symbol table, pass null.
+      }],
+      "bool", "isAddressNotCaptured",
+      (ins "::mlir::Value":$tracked, "::mlir::Value":$address,
+           "::mlir::SymbolTableCollection *":$symbolTable), [{
+        return false;
+      }]>,
+  ];
+}
+
 def OffloadRegionOpInterface : OpInterface<"OffloadRegionOpInterface"> {
   let cppNamespace = "::mlir::acc";
 
@@ -185,7 +243,7 @@ def OffloadRegionOpInterface : OpInterface<"OffloadRegionOpInterface"> {
     InterfaceMethod<"Get the offload region", "::mlir::Region&",
       "getOffloadRegion",
       (ins), [{
-        return $_op.getRegion();
+        return $_raw_op->getRegion(0);
       }]>,
   ];
 }

@@ -2174,9 +2174,17 @@ enum CXCursorKind {
    */
   CXCursor_OMPOrderedBlockAssocDirective = 313,
 
+  /** OpenMP flatten directive.
+   */
+  CXCursor_OMPFlattenDirective = 314,
+
+  /** OpenMP target loop directive.
+   */
+  CXCursor_OMPTargetGenericLoopDirective = 315,
+
   /** OpenMP taskgraph directive.
    */
-  CXCursor_OMPTaskgraphDirective = 314,
+  CXCursor_OMPTaskgraphDirective = 316,
 
   /** OpenACC Compute Construct.
    */

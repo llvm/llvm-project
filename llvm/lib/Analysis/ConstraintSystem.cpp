@@ -14,6 +14,7 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/MathExtras.h"
 
+#include <numeric>
 #include <string>
 
 using namespace llvm;
@@ -83,6 +84,9 @@ bool ConstraintSystem::eliminateUsingFM() {
       // Combine the two rows to eliminate the variable. If any coefficient
       // computation overflows, skip them.
       bool Overflow = false;
+      int64_t NegLowerLast;
+      if (MulOverflow(LowerLast, int64_t(-1), NegLowerLast))
+        continue;
       // Update constant and coefficients of both constraints.
       // Stops until every coefficient is updated or overflows.
       while (true) {
@@ -105,7 +109,7 @@ bool ConstraintSystem::eliminateUsingFM() {
           IdxUpper++;
         }
 
-        if (MulOverflow(UpperV, -1 * LowerLast, M1)) {
+        if (MulOverflow(UpperV, NegLowerLast, M1)) {
           Overflow = true;
           break;
         }
@@ -143,6 +147,7 @@ bool ConstraintSystem::eliminateUsingFM() {
       }
       if (Overflow || NR.empty())
         continue;
+      normalizeByGCD(NR);
       Constraints.push_back(std::move(NR));
       // Give up if the new system gets too big.
       if (Constraints.size() > 500)
@@ -152,6 +157,26 @@ bool ConstraintSystem::eliminateUsingFM() {
   NumVariables -= 1;
 
   return true;
+}
+
+void ConstraintSystem::normalizeByGCD(MutableArrayRef<Entry> R) {
+  // The sum of the variable terms is a multiple of G, so it is <= C iff it is
+  // <= floor(C / G) * G.
+  int64_t G = 0;
+  for (const Entry &E : R) {
+    if (E.Id == 0)
+      continue;
+    if (E.Coefficient == std::numeric_limits<int64_t>::min())
+      return;
+    G = std::gcd(G, E.Coefficient);
+    if (G == 1)
+      return;
+  }
+  if (G == 0)
+    return;
+  for (Entry &E : R)
+    E.Coefficient =
+        E.Id == 0 ? divideFloorSigned(E.Coefficient, G) : E.Coefficient / G;
 }
 
 bool ConstraintSystem::mayHaveSolutionImpl() {
@@ -219,6 +244,8 @@ bool ConstraintSystem::mayHaveSolution() {
 
 std::pair<ConstraintSystem, ConstraintSystem::RowTy>
 ConstraintSystem::getSubSystem(ArrayRef<Entry> R) const {
+  assert((R.empty() || R.back().Id <= NumVariables) &&
+         "query must only use variables of the system");
   // Only constraints that share a variable (transitively) with a query R can
   // affect whether system + !R has a solution.
   //
@@ -277,11 +304,32 @@ ConstraintSystem::getSubSystem(ArrayRef<Entry> R) const {
   return {std::move(SubSystem), std::move(NewR)};
 }
 
+bool ConstraintSystem::isImpliedBySingleRow(ArrayRef<Entry> R) const {
+  int64_t C = getConstant(R);
+  if (hasConstantEntry(R))
+    R = R.drop_front();
+  return any_of(Constraints, [&](ArrayRef<Entry> Row) {
+    if (getConstant(Row) > C)
+      return false;
+    if (hasConstantEntry(Row))
+      Row = Row.drop_front();
+    return equal(Row, R, [](const Entry &A, const Entry &B) {
+      return A.Id == B.Id && A.Coefficient == B.Coefficient;
+    });
+  });
+}
+
 bool ConstraintSystem::isConditionImplied(RowTy R) const {
   // If all variable coefficients are 0, we have 'C >= 0'. If the constant is >=
   // 0, R is always true, regardless of the system.
   if (isConstantOnly(R))
     return getConstant(R) >= 0;
+
+  normalizeByGCD(R);
+
+  // R is trivially implied if a single row of the system implies it.
+  if (isImpliedBySingleRow(R))
+    return true;
 
   // If there is no solution with the negation of R added to the system, the
   // condition must hold based on the existing constraints.

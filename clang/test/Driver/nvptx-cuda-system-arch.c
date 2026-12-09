@@ -1,5 +1,9 @@
 // UNSUPPORTED: system-windows
-// XFAIL: target={{.*}}-zos{{.*}}
+// On macOS CI, running the fake arch tools can take longer than
+// CLANG_TOOLCHAIN_PROGRAM_TIMEOUT, see
+// https://github.com/llvm/llvm-project/issues/238903.
+// UNSUPPORTED: system-darwin
+// XFAIL: system-zos
 
 // RUN: mkdir -p %t
 // RUN: cp %S/Inputs/nvptx-arch/nvptx_arch_fail %t/

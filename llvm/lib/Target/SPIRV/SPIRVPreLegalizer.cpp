@@ -19,6 +19,7 @@
 #include "llvm/CodeGen/GlobalISel/CSEInfo.h"
 #include "llvm/CodeGen/GlobalISel/GISelValueTracking.h"
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
+#include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/IR/Analysis.h"
@@ -44,6 +45,7 @@ public:
 } // namespace
 
 void SPIRVPreLegalizerLegacy::getAnalysisUsage(AnalysisUsage &AU) const {
+  AU.addRequired<MachineDominatorTreeWrapperPass>();
   AU.addPreserved<GISelValueTrackingAnalysisLegacy>();
   MachineFunctionPass::getAnalysisUsage(AU);
 }
@@ -328,17 +330,16 @@ static SPIRVTypeInst propagateSPIRVType(MachineInstr *MI,
     Register Reg = MI->getOperand(0).getReg();
     SpvType = GR->getSPIRVTypeForVReg(Reg);
     if (!SpvType) {
+      MIB.setInsertPt(*MI->getParent(), MI);
       switch (MI->getOpcode()) {
       case TargetOpcode::G_FCONSTANT:
       case TargetOpcode::G_CONSTANT: {
-        MIB.setInsertPt(*MI->getParent(), MI);
         Type *Ty = MI->getOperand(1).getCImm()->getType();
         SpvType = GR->getOrCreateSPIRVType(
             Ty, MIB, SPIRV::AccessQualifier::ReadWrite, true);
         break;
       }
       case TargetOpcode::G_GLOBAL_VALUE: {
-        MIB.setInsertPt(*MI->getParent(), MI);
         const GlobalValue *Global = MI->getOperand(1).getGlobal();
         Type *ElementTy = toTypedPointer(GR->getDeducedGlobalValueType(Global));
         unsigned AddrSpace = Global->getType()->getAddressSpace();
@@ -360,8 +361,8 @@ static SPIRVTypeInst propagateSPIRVType(MachineInstr *MI,
         if (MI->getOperand(1).isReg()) {
           if (MachineInstr *DefInstr =
                   MRI.getVRegDef(MI->getOperand(1).getReg())) {
-            if (SPIRVTypeInst Def =
-                    propagateSPIRVType(DefInstr, GR, MRI, MIB)) {
+            SPIRVTypeInst Def = propagateSPIRVType(DefInstr, GR, MRI, MIB);
+            if (Def && !GR->isAggregateType(Def)) {
               unsigned CurrentBW = GR->getScalarOrVectorBitWidth(Def);
               unsigned ExpectedBW =
                   std::max(MRI.getType(Reg).getScalarSizeInBits(), CurrentBW);
@@ -524,12 +525,16 @@ void processInstr(MachineInstr &MI, MachineIRBuilder &MIB,
 // Signed-vs-unsigned G_ICMP is distinguished by its predicate operand.
 //
 // TODO: follow-up PRs will add the remaining sign-sensitive opcodes
-// (e.g. G_SMIN/G_SMAX, G_SADDSAT/G_SSUBSAT, signed overflow ops).
+// (e.g. G_SADDSAT/G_SSUBSAT, signed overflow ops).
 static bool isSignSensitiveOp(const MachineInstr &MI) {
   switch (MI.getOpcode()) {
   case TargetOpcode::G_ASHR:
   case TargetOpcode::G_SDIV:
+  case TargetOpcode::G_SEXT:
   case TargetOpcode::G_SREM:
+  case TargetOpcode::G_SITOFP:
+  case TargetOpcode::G_SMIN:
+  case TargetOpcode::G_SMAX:
     return true;
   case TargetOpcode::G_ICMP:
     return CmpInst::isSigned(
@@ -587,16 +592,14 @@ recordNarrowOperandWidths(MachineFunction &MF, const MachineRegisterInfo &MRI) {
       }
       if (!isSignSensitiveOp(MI))
         continue;
-      // Value operands are the trailing two, past any def or predicate.
-      unsigned N = MI.getNumOperands();
-      const MachineOperand &LHS = MI.getOperand(N - 2);
-      const MachineOperand &RHS = MI.getOperand(N - 1);
-      // Sign-sensitive opcodes carry register operands only.
-      assert(LHS.isReg() && RHS.isReg());
-      bool NeedsRewrite = RecordIfNarrow(LHS.getReg());
-      NeedsRewrite = RecordIfNarrow(RHS.getReg()) || NeedsRewrite;
-      if (NeedsRewrite)
+      bool NeedsRewrite = false;
+      for (const MachineOperand &MO : MI.all_uses())
+        NeedsRewrite = RecordIfNarrow(MO.getReg()) || NeedsRewrite;
+      if (NeedsRewrite) {
         Info.SignSensitiveWorklist.push_back(&MI);
+        // Record the result too so it gets masked.
+        RecordIfNarrow(MI.getOperand(0).getReg());
+      }
     }
   }
   return Info;
@@ -631,25 +634,50 @@ static void widenSignSensitiveOps(MachineFunction &MF, SPIRVGlobalRegistry *GR,
     return SExted;
   };
 
+  // The wide op yields a sign-extended value, mask it back to OldW bits because
+  // later users assume the upper bits are zero.
+  auto MaskResult = [&](MachineInstr &MI, unsigned OldW) {
+    Register DstReg = MI.getOperand(0).getReg();
+    widenScalarType(DstReg, MRI);
+    MIB.setInstrAndDebugLoc(MI);
+    SPIRVTypeInst SpvTy =
+        GR->getOrCreateSPIRVIntegerType(widenBitWidthToNextPow2(OldW), MIB);
+    Register Result = createVirtualRegister(SpvTy, GR, MIB);
+    MI.getOperand(0).setReg(Result);
+    setInsertPtAfterDef(MIB, &MI);
+    MIB.buildZExtInReg(DstReg, Result, OldW);
+  };
+
   // TODO: when the same narrow vreg feeds multiple sign-sensitive ops (e.g.
   // sdiv %x, %y and srem %x, %y), emit one shared G_SEXT_INREG instead of one
   // per use.
+  const TargetRegisterInfo &TRI = *MRI.getTargetRegisterInfo();
   for (MachineInstr *MI : Info.SignSensitiveWorklist) {
-    unsigned N = MI->getNumOperands();
-    MachineOperand &LHS = MI->getOperand(N - 2);
-    MachineOperand &RHS = MI->getOperand(N - 1);
-    Register LHSReg = LHS.getReg();
-    Register RHSReg = RHS.getReg();
-    if (auto It = Info.OrigWidth.find(LHSReg); It != Info.OrigWidth.end())
-      LHS.setReg(SignExtendReg(LHSReg, It->second, *MI));
-    // Same vreg on both sides (e.g. G_ICMP slt %x, %x): reuse the sext just
-    // emitted for LHS instead of emitting a second one.
-    if (RHSReg == LHSReg) {
-      RHS.setReg(LHS.getReg());
-      continue;
+    for (const MachineOperand &MO : MI->all_uses()) {
+      Register Reg = MO.getReg();
+      auto It = Info.OrigWidth.find(Reg);
+      if (It == Info.OrigWidth.end())
+        continue;
+      // substituteRegister fills every slot holding Reg at once: SignExtendReg
+      // retypes Reg in place, so a second sext would read the widened width.
+      MI->substituteRegister(Reg, SignExtendReg(Reg, It->second, *MI),
+                             /*SubIdx=*/0, TRI);
     }
-    if (auto It = Info.OrigWidth.find(RHSReg); It != Info.OrigWidth.end())
-      RHS.setReg(SignExtendReg(RHSReg, It->second, *MI));
+    Register Dst = MI->getOperand(0).getReg();
+    if (auto It = Info.OrigWidth.find(Dst); It != Info.OrigWidth.end())
+      MaskResult(*MI, It->second);
+
+    // If the widened source is now as wide as the result, the G_SEXT must be
+    // dropped else the verifier complains.
+    if (MI->getOpcode() != TargetOpcode::G_SEXT)
+      continue;
+    Register Res = MI->getOperand(0).getReg();
+    Register Src = MI->getOperand(1).getReg();
+    if (MRI.getType(Res).getScalarSizeInBits() ==
+        MRI.getType(Src).getScalarSizeInBits()) {
+      MRI.replaceRegWith(Res, Src);
+      MI->eraseFromParent();
+    }
   }
 }
 
@@ -726,7 +754,8 @@ static void widenBitCountOps(SPIRVGlobalRegistry *GR, MachineIRBuilder &MIB,
 static void
 generateAssignInstrs(MachineFunction &MF, SPIRVGlobalRegistry *GR,
                      MachineIRBuilder MIB,
-                     DenseMap<MachineInstr *, Type *> &TargetExtConstTypes) {
+                     DenseMap<MachineInstr *, Type *> &TargetExtConstTypes,
+                     const MachineDominatorTree &MDT) {
   // Get access to information about available extensions
   const SPIRVSubtarget *ST =
       static_cast<const SPIRVSubtarget *>(&MIB.getMF().getSubtarget());
@@ -923,6 +952,12 @@ generateAssignInstrs(MachineFunction &MF, SPIRVGlobalRegistry *GR,
             const MDNode *TypeMD = cast<MDNode>(MD->getOperand(0));
             Type *ValueTy = getMDOperandAsType(TypeMD, 0);
             GR->addValueAttrs(Def, std::make_pair(ValueTy, ValueName.str()));
+            // Type results that nothing extracts.
+            auto *STy = dyn_cast<StructType>(ValueTy);
+            if (STy && STy->getNumElements() == Def->getNumDefs())
+              for (auto [Op, ElemTy] : zip(Def->defs(), STy->elements()))
+                if (!GR->getSPIRVTypeForVReg(Op.getReg()))
+                  updateRegType(Op.getReg(), ElemTy, nullptr, GR, MIB, MRI);
           }
           ToErase.push_back(MdMI);
         }
@@ -956,7 +991,9 @@ generateAssignInstrs(MachineFunction &MF, SPIRVGlobalRegistry *GR,
                      MRI.getType(Reg) == MRI.getType(PrimaryReg)) {
             auto *RCReg = MRI.getRegClassOrNull(Reg);
             auto *RCPrimary = MRI.getRegClassOrNull(PrimaryReg);
-            if (!RCReg || RCPrimary == RCReg) {
+            // Folded constants can live in non-entry blocks.
+            if ((!RCReg || RCPrimary == RCReg) &&
+                MDT.dominates(MRI.getVRegDef(PrimaryReg), &MI)) {
               RegsAlreadyAddedToDT[&MI] = PrimaryReg;
               ToErase.push_back(&MI);
               NeedAssignType = false;
@@ -1136,6 +1173,7 @@ insertInlineAsmProcess(MachineFunction &MF, SPIRVGlobalRegistry *GR,
                        .addUse(AsmReg);
     for (unsigned IntrIdx = 3; IntrIdx < I1->getNumOperands(); ++IntrIdx)
       AsmCall.addUse(I1->getOperand(IntrIdx).getReg());
+    AsmCall->setDebugLoc(I2->getDebugLoc());
 
     // IRTranslator gets a bit confused when lowering inline ASM with outputs
     // and inserts a spurious COPY & TRUNC as registers are assumed to be i64;
@@ -1444,7 +1482,8 @@ static void removeImplicitFallthroughs(MachineFunction &MF,
   }
 }
 
-static bool runPreLegalizer(MachineFunction &MF) {
+static bool runPreLegalizer(MachineFunction &MF,
+                            const MachineDominatorTree &MDT) {
   // Initialize the type registry.
   const SPIRVSubtarget &ST = MF.getSubtarget<SPIRVSubtarget>();
   SPIRVGlobalRegistry *GR = ST.getSPIRVGlobalRegistry();
@@ -1456,7 +1495,7 @@ static bool runPreLegalizer(MachineFunction &MF) {
   addConstantsToTrack(MF, GR, ST, TargetExtConstTypes);
   foldConstantsIntoIntrinsics(MF, GR, MIB);
   insertBitcasts(MF, GR, MIB);
-  generateAssignInstrs(MF, GR, MIB, TargetExtConstTypes);
+  generateAssignInstrs(MF, GR, MIB, TargetExtConstTypes, MDT);
 
   processSwitchesConstants(MF, GR, MIB);
   processBlockAddr(MF, GR, MIB);
@@ -1481,13 +1520,15 @@ FunctionPass *llvm::createSPIRVPreLegalizerLegacyPass() {
 }
 
 bool SPIRVPreLegalizerLegacy::runOnMachineFunction(MachineFunction &MF) {
-  return runPreLegalizer(MF);
+  return runPreLegalizer(
+      MF, getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree());
 }
 
 PreservedAnalyses
 SPIRVPreLegalizerPass::run(MachineFunction &MF,
                            MachineFunctionAnalysisManager &MFAM) {
-  bool Changed = runPreLegalizer(MF);
+  bool Changed =
+      runPreLegalizer(MF, MFAM.getResult<MachineDominatorTreeAnalysis>(MF));
   if (!Changed)
     return PreservedAnalyses::all();
 

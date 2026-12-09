@@ -205,10 +205,6 @@ struct Configuration {
 
   /// LLDB commands executed upon debugger startup prior to creating the LLDB
   /// target.
-  std::vector<String> preInitCommands;
-
-  /// LLDB commands executed upon debugger startup prior to creating the LLDB
-  /// target.
   std::vector<String> initCommands;
 
   /// LLDB commands executed just before launching/attaching, after the LLDB
@@ -288,8 +284,8 @@ struct LaunchRequestArguments {
   bool detachOnError = false;
 
   /// Disable ASLR (Address Space Layout Randomization) when launching the
-  /// process.
-  bool disableASLR = true;
+  /// process. If unset, the target's `target.disable-aslr` setting is used.
+  std::optional<bool> disableASLR;
 
   /// Do not set up for terminal I/O to go to running process.
   bool disableSTDIO = false;
@@ -316,15 +312,6 @@ using LaunchResponse = VoidResponse;
 #define LLDB_DAP_INVALID_PORT (-1)
 /// An invalid 'frameId' default value.
 #define LLDB_DAP_INVALID_FRAME_ID UINT64_MAX
-
-struct DAPSession {
-  /// A unique ID of an existing target to attach to.
-  lldb::user_id_t targetId;
-
-  /// A unique ID of an existing debugger instance to use.
-  lldb::user_id_t debuggerId;
-};
-bool fromJSON(const llvm::json::Value &, DAPSession &, llvm::json::Path);
 
 /// lldb-dap specific attach arguments.
 struct AttachRequestArguments {
@@ -359,9 +346,6 @@ struct AttachRequestArguments {
 
   /// Path to the core file to debug.
   String coreFile;
-
-  /// An existing session that consist of a target and debugger.
-  std::optional<DAPSession> session;
 
   /// @}
 };
@@ -1071,6 +1055,19 @@ struct ExceptionInfoResponseBody {
 
   /// Detailed information about the exception.
   std::optional<ExceptionDetails> details;
+
+  /// lldb-dap Extensions
+  /// @{
+
+  /// The thread's stop reason extended info, as reported by
+  /// `SBThread::GetStopReasonExtendedInfoAsJSON`.
+  std::optional<llvm::json::Value> lldbExtStopReasonExtendedInfo;
+
+  /// The process's extended crash information, as reported by
+  /// `SBProcess::GetExtendedCrashInformation`.
+  std::optional<llvm::json::Value> lldbExtExtendedCrashInformation;
+
+  /// @}
 };
 llvm::json::Value toJSON(const ExceptionInfoResponseBody &);
 

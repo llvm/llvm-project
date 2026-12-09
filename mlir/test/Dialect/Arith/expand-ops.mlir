@@ -1,5 +1,6 @@
 // RUN: mlir-opt %s -arith-expand="include-bf16=true include-f8e8m0=true include-f4e2m1=true include-f8e5m2=true include-f8e4m3fn=true include-min-max-f=true include-min-max-i=true" -verify-diagnostics -split-input-file | FileCheck %s
 // RUN: mlir-opt %s -arith-expand -split-input-file -verify-diagnostics | FileCheck %s --check-prefix=SCHECK
+// RUN: mlir-opt %s -arith-expand="include-f8e8m0=true" -canonicalize -split-input-file -verify-diagnostics | FileCheck %s --check-prefix=CANON
 
 // Test ceil divide with signed integer
 // CHECK-LABEL:       func @ceildivi
@@ -310,6 +311,34 @@ func.func @truncf_vector_bf16_to_f8E8M0FNU(%arg0 : vector<4xbf16>) -> vector<4xf
 
 // -----
 
+// The widening keeps only nnan: with contract, ExtFOp::fold would cancel it
+// against a contract truncf producing %arg0, skipping its rounding.
+func.func @truncf_f16_to_f8E8M0FNU_fastmath(%arg0 : f16) -> f8E8M0FNU {
+    %0 = arith.truncf %arg0 fastmath<nnan,contract> : f16 to f8E8M0FNU
+    return %0 : f8E8M0FNU
+}
+// CHECK-LABEL: @truncf_f16_to_f8E8M0FNU_fastmath
+// CHECK: arith.extf %arg0 fastmath<nnan> : f16 to f32
+
+// -----
+
+// The f16 -> f8E8M0FNU expansion widens %h to f32 and reads the exponent from
+// its bits. If the widening kept 'contract', ExtFOp::fold would cancel it
+// against the contract truncf that produced %h, and the exponent would come
+// from %x before its rounding to f16: f32 2 - 2^-11 rounds to 2.0 in f16, so it
+// must give 2^1, not 2^0.
+
+// CANON-LABEL: @truncf_f8E8M0FNU_after_contract_truncf
+// CANON: %[[H:.+]] = arith.truncf %{{.+}} fastmath<contract> : f32 to f16
+// CANON: arith.extf %[[H]] : f16 to f32
+func.func @truncf_f8E8M0FNU_after_contract_truncf(%x: f32) -> f8E8M0FNU {
+  %h = arith.truncf %x fastmath<contract> : f32 to f16
+  %e = arith.truncf %h fastmath<contract> : f16 to f8E8M0FNU
+  return %e : f8E8M0FNU
+}
+
+// -----
+
 func.func @scaling_truncf_f32_to_f4E2M1FN(%arg0 : f32, %arg1: f8E8M0FNU) -> f4E2M1FN {
     %0 = arith.scaling_truncf %arg0, %arg1 : f32, f8E8M0FNU to f4E2M1FN
     return %0 : f4E2M1FN
@@ -376,6 +405,8 @@ func.func @invalid_scaling_truncf_to_f4E2M1FN(%arg0: f16, %arg1 : f8E5M2FNUZ) ->
 
 // -----
 
+// 0x00 decodes to 2^-127 (the f32 subnormal 4194304) and the NaN 0xFF to the
+// quiet NaN 0x7FC00000 (2143289344), as the constant folder does.
 func.func @extf_f8E8M0FNU_to_f32(%arg0 : f8E8M0FNU) -> f32 {
     %0 = arith.extf %arg0 : f8E8M0FNU to f32
     return %0 : f32
@@ -386,10 +417,14 @@ func.func @extf_f8E8M0FNU_to_f32(%arg0 : f8E8M0FNU) -> f32 {
 // CHECK: %[[C23_i32:.+]] = arith.constant 23 : i32
 // CHECK: %[[EXTUI:.+]] = arith.extui %[[BITCAST]] : i8 to i32
 // CHECK: %[[SHLI:.+]] = arith.shli %[[EXTUI]], %[[C23_i32]] : i32
+// CHECK-DAG: %[[CF8MIN:.+]] = arith.constant 0 : i8
+// CHECK-DAG: %[[CF32MIN:.+]] = arith.constant 4194304 : i32
+// CHECK: %[[CMP_MIN:.+]] = arith.cmpi eq, %[[BITCAST]], %[[CF8MIN]] : i8
+// CHECK: %[[SELECT_MIN:.+]] = arith.select %[[CMP_MIN]], %[[CF32MIN]], %[[SHLI]] : i32
 // CHECK-DAG: %[[CF8NAN:.+]] = arith.constant -1 : i8
-// CHECK-DAG: %[[CF32NAN:.+]] = arith.constant -1 : i32
+// CHECK-DAG: %[[CF32NAN:.+]] = arith.constant 2143289344 : i32
 // CHECK: %[[CMP_NAN:.+]] = arith.cmpi eq, %[[BITCAST]], %[[CF8NAN]] : i8
-// CHECK: %[[SELECT_NAN:.+]] = arith.select %[[CMP_NAN]], %[[CF32NAN]], %[[SHLI]] : i32
+// CHECK: %[[SELECT_NAN:.+]] = arith.select %[[CMP_NAN]], %[[CF32NAN]], %[[SELECT_MIN]] : i32
 // CHECK: %[[RESULT:.+]] = arith.bitcast %[[SELECT_NAN]] : i32 to f32
 // CHECK: return %[[RESULT]]
 
@@ -405,7 +440,11 @@ func.func @extf_f8E8M0FNU_to_f32_no_nan(%arg0 : f8E8M0FNU) -> f32 {
 // CHECK: %[[C23_i32:.+]] = arith.constant 23 : i32
 // CHECK: %[[EXTUI:.+]] = arith.extui %[[BITCAST]] : i8 to i32
 // CHECK: %[[SHLI:.+]] = arith.shli %[[EXTUI]], %[[C23_i32]] : i32
-// CHECK: %[[RESULT:.+]] = arith.bitcast %[[SHLI]] : i32 to f32
+// CHECK-DAG: %[[CF8MIN:.+]] = arith.constant 0 : i8
+// CHECK-DAG: %[[CF32MIN:.+]] = arith.constant 4194304 : i32
+// CHECK: %[[CMP_MIN:.+]] = arith.cmpi eq, %[[BITCAST]], %[[CF8MIN]] : i8
+// CHECK: %[[SELECT_MIN:.+]] = arith.select %[[CMP_MIN]], %[[CF32MIN]], %[[SHLI]] : i32
+// CHECK: %[[RESULT:.+]] = arith.bitcast %[[SELECT_MIN]] : i32 to f32
 // CHECK: return %[[RESULT]]
 
 // -----
@@ -420,13 +459,113 @@ func.func @extf_f8E8M0FNU_to_f16(%arg0 : f8E8M0FNU) -> f16 {
 // CHECK-DAG: %[[C23_i32:.+]] = arith.constant 23 : i32
 // CHECK: %[[EXTUI:.+]] = arith.extui %[[BITCAST]] : i8 to i32
 // CHECK: %[[SHLI:.+]] = arith.shli %[[EXTUI]], %[[C23_i32]] : i32
+// CHECK-DAG: %[[CF8MIN:.+]] = arith.constant 0 : i8
+// CHECK-DAG: %[[CF32MIN:.+]] = arith.constant 4194304 : i32
+// CHECK: %[[CMP_MIN:.+]] = arith.cmpi eq, %[[BITCAST]], %[[CF8MIN]] : i8
+// CHECK: %[[SELECT_MIN:.+]] = arith.select %[[CMP_MIN]], %[[CF32MIN]], %[[SHLI]] : i32
 // CHECK-DAG: %[[CF8NAN:.+]] = arith.constant -1 : i8
-// CHECK-DAG: %[[CF32NAN:.+]] = arith.constant -1 : i32
+// CHECK-DAG: %[[CF32NAN:.+]] = arith.constant 2143289344 : i32
 // CHECK: %[[CMP_NAN:.+]] = arith.cmpi eq, %[[BITCAST]], %[[CF8NAN]] : i8
-// CHECK: %[[SELECT_NAN:.+]] = arith.select %[[CMP_NAN]], %[[CF32NAN]], %[[SHLI]] : i32
+// CHECK: %[[SELECT_NAN:.+]] = arith.select %[[CMP_NAN]], %[[CF32NAN]], %[[SELECT_MIN]] : i32
 // CHECK: %[[F32_RESULT:.+]] = arith.bitcast %[[SELECT_NAN]] : i32 to f32
 // CHECK: %[[F16_RESULT:.+]] = arith.truncf %[[F32_RESULT]] : f32 to f16
 // CHECK: return %[[F16_RESULT]]
+
+// -----
+
+func.func @extf_f8E8M0FNU_to_bf16(%arg0 : f8E8M0FNU) -> bf16 {
+    %0 = arith.extf %arg0 : f8E8M0FNU to bf16
+    return %0 : bf16
+}
+
+// bf16 takes the high half of the f32 bits (no truncf): 0x00 gives 0x0040
+// (2^-127, f32 4194304) and the NaN 0xFF gives 0x7FC0 (f32 2143289344).
+// CHECK-LABEL: func.func @extf_f8E8M0FNU_to_bf16(
+// CHECK-SAME:      %[[ARG0:.+]]: f8E8M0FNU) -> bf16
+// CHECK-NEXT:    %[[BITCAST:.+]] = arith.bitcast %[[ARG0]] : f8E8M0FNU to i8
+// CHECK-NEXT:    %[[C23:.+]] = arith.constant 23 : i32
+// CHECK-NEXT:    %[[EXTUI:.+]] = arith.extui %[[BITCAST]] : i8 to i32
+// CHECK-NEXT:    %[[SHLI:.+]] = arith.shli %[[EXTUI]], %[[C23]] : i32
+// CHECK-NEXT:    %[[CF8MIN:.+]] = arith.constant 0 : i8
+// CHECK-NEXT:    %[[CF32MIN:.+]] = arith.constant 4194304 : i32
+// CHECK-NEXT:    %[[IS_MIN:.+]] = arith.cmpi eq, %[[BITCAST]], %[[CF8MIN]] : i8
+// CHECK-NEXT:    %[[SELECT_MIN:.+]] = arith.select %[[IS_MIN]], %[[CF32MIN]], %[[SHLI]] : i32
+// CHECK-NEXT:    %[[CF8NAN:.+]] = arith.constant -1 : i8
+// CHECK-NEXT:    %[[CF32NAN:.+]] = arith.constant 2143289344 : i32
+// CHECK-NEXT:    %[[IS_NAN:.+]] = arith.cmpi eq, %[[BITCAST]], %[[CF8NAN]] : i8
+// CHECK-NEXT:    %[[SELECT_NAN:.+]] = arith.select %[[IS_NAN]], %[[CF32NAN]], %[[SELECT_MIN]] : i32
+// CHECK-NEXT:    %[[C16:.+]] = arith.constant 16 : i32
+// CHECK-NEXT:    %[[HIGH:.+]] = arith.shrui %[[SELECT_NAN]], %[[C16]] : i32
+// CHECK-NEXT:    %[[BITS:.+]] = arith.trunci %[[HIGH]] : i32 to i16
+// CHECK-NEXT:    %[[RESULT:.+]] = arith.bitcast %[[BITS]] : i16 to bf16
+// CHECK-NEXT:    return %[[RESULT]] : bf16
+
+// -----
+
+func.func @extf_f8E8M0FNU_to_f64(%arg0 : f8E8M0FNU) -> f64 {
+    %0 = arith.extf %arg0 : f8E8M0FNU to f64
+    return %0 : f64
+}
+
+// A finite code c is the normal f64 2^(c - 127), built as (c + 896) << 52; the
+// NaN 0xFF gives 0x7FF8000000000000 (9221120237041090560).
+// CHECK-LABEL: func.func @extf_f8E8M0FNU_to_f64(
+// CHECK-SAME:      %[[ARG0:.+]]: f8E8M0FNU) -> f64
+// CHECK-NEXT:    %[[BITCAST:.+]] = arith.bitcast %[[ARG0]] : f8E8M0FNU to i8
+// CHECK-NEXT:    %[[EXTUI:.+]] = arith.extui %[[BITCAST]] : i8 to i64
+// CHECK-NEXT:    %[[C896:.+]] = arith.constant 896 : i64
+// CHECK-NEXT:    %[[EXP:.+]] = arith.addi %[[EXTUI]], %[[C896]] : i64
+// CHECK-NEXT:    %[[C52:.+]] = arith.constant 52 : i64
+// CHECK-NEXT:    %[[BITS:.+]] = arith.shli %[[EXP]], %[[C52]] : i64
+// CHECK-NEXT:    %[[CF8NAN:.+]] = arith.constant -1 : i8
+// CHECK-NEXT:    %[[CF64NAN:.+]] = arith.constant 9221120237041090560 : i64
+// CHECK-NEXT:    %[[IS_NAN:.+]] = arith.cmpi eq, %[[BITCAST]], %[[CF8NAN]] : i8
+// CHECK-NEXT:    %[[SELECT:.+]] = arith.select %[[IS_NAN]], %[[CF64NAN]], %[[BITS]] : i64
+// CHECK-NEXT:    %[[RESULT:.+]] = arith.bitcast %[[SELECT]] : i64 to f64
+// CHECK-NEXT:    return %[[RESULT]] : f64
+
+// -----
+
+func.func @extf_f8E8M0FNU_to_f128(%arg0 : f8E8M0FNU) -> f128 {
+    %0 = arith.extf %arg0 : f8E8M0FNU to f128
+    return %0 : f128
+}
+
+// A wider destination extends those f64 bits exactly.
+// CHECK-LABEL: func.func @extf_f8E8M0FNU_to_f128(
+// CHECK-SAME:      %[[ARG0:.+]]: f8E8M0FNU) -> f128
+// CHECK-NEXT:    %[[BITCAST:.+]] = arith.bitcast %[[ARG0]] : f8E8M0FNU to i8
+// CHECK-NEXT:    %[[EXTUI:.+]] = arith.extui %[[BITCAST]] : i8 to i64
+// CHECK-NEXT:    %[[C896:.+]] = arith.constant 896 : i64
+// CHECK-NEXT:    %[[EXP:.+]] = arith.addi %[[EXTUI]], %[[C896]] : i64
+// CHECK-NEXT:    %[[C52:.+]] = arith.constant 52 : i64
+// CHECK-NEXT:    %[[BITS:.+]] = arith.shli %[[EXP]], %[[C52]] : i64
+// CHECK-NEXT:    %[[CF8NAN:.+]] = arith.constant -1 : i8
+// CHECK-NEXT:    %[[CF64NAN:.+]] = arith.constant 9221120237041090560 : i64
+// CHECK-NEXT:    %[[IS_NAN:.+]] = arith.cmpi eq, %[[BITCAST]], %[[CF8NAN]] : i8
+// CHECK-NEXT:    %[[SELECT:.+]] = arith.select %[[IS_NAN]], %[[CF64NAN]], %[[BITS]] : i64
+// CHECK-NEXT:    %[[F64:.+]] = arith.bitcast %[[SELECT]] : i64 to f64
+// CHECK-NEXT:    %[[RESULT:.+]] = arith.extf %[[F64]] : f64 to f128
+// CHECK-NEXT:    return %[[RESULT]] : f128
+
+// -----
+
+func.func @extf_f8E8M0FNU_to_f64_no_nan(%arg0 : f8E8M0FNU) -> f64 {
+    %0 = arith.extf %arg0 fastmath<nnan> : f8E8M0FNU to f64
+    return %0 : f64
+}
+
+// Without the NaN select, 0xFF gives (255 + 896) << 52 = 2^128.
+// CHECK-LABEL: func.func @extf_f8E8M0FNU_to_f64_no_nan(
+// CHECK-SAME:      %[[ARG0:.+]]: f8E8M0FNU) -> f64
+// CHECK-NEXT:    %[[BITCAST:.+]] = arith.bitcast %[[ARG0]] : f8E8M0FNU to i8
+// CHECK-NEXT:    %[[EXTUI:.+]] = arith.extui %[[BITCAST]] : i8 to i64
+// CHECK-NEXT:    %[[C896:.+]] = arith.constant 896 : i64
+// CHECK-NEXT:    %[[EXP:.+]] = arith.addi %[[EXTUI]], %[[C896]] : i64
+// CHECK-NEXT:    %[[C52:.+]] = arith.constant 52 : i64
+// CHECK-NEXT:    %[[BITS:.+]] = arith.shli %[[EXP]], %[[C52]] : i64
+// CHECK-NEXT:    %[[RESULT:.+]] = arith.bitcast %[[BITS]] : i64 to f64
+// CHECK-NEXT:    return %[[RESULT]] : f64
 
 // -----
 
@@ -455,9 +594,47 @@ func.func @extf_vector_f8E8M0FNU_to_bf16(%arg0 : vector<4xf8E8M0FNU>) -> vector<
     return %0 : vector<4xbf16>
 }
 
-// CHECK-LABEL: @extf_vector_f8E8M0FNU_to_bf16
-// CHECK-NOT: arith.extf
-// CHECK: return
+// CHECK-LABEL: func.func @extf_vector_f8E8M0FNU_to_bf16(
+// CHECK-SAME:      %[[ARG0:.+]]: vector<4xf8E8M0FNU>) -> vector<4xbf16>
+// CHECK-NEXT:    %[[BITCAST:.+]] = arith.bitcast %[[ARG0]] : vector<4xf8E8M0FNU> to vector<4xi8>
+// CHECK-NEXT:    %[[C23:.+]] = arith.constant dense<23> : vector<4xi32>
+// CHECK-NEXT:    %[[EXTUI:.+]] = arith.extui %[[BITCAST]] : vector<4xi8> to vector<4xi32>
+// CHECK-NEXT:    %[[SHLI:.+]] = arith.shli %[[EXTUI]], %[[C23]] : vector<4xi32>
+// CHECK-NEXT:    %[[CF8MIN:.+]] = arith.constant dense<0> : vector<4xi8>
+// CHECK-NEXT:    %[[CF32MIN:.+]] = arith.constant dense<4194304> : vector<4xi32>
+// CHECK-NEXT:    %[[IS_MIN:.+]] = arith.cmpi eq, %[[BITCAST]], %[[CF8MIN]] : vector<4xi8>
+// CHECK-NEXT:    %[[SELECT_MIN:.+]] = arith.select %[[IS_MIN]], %[[CF32MIN]], %[[SHLI]] : vector<4xi1>, vector<4xi32>
+// CHECK-NEXT:    %[[CF8NAN:.+]] = arith.constant dense<-1> : vector<4xi8>
+// CHECK-NEXT:    %[[CF32NAN:.+]] = arith.constant dense<2143289344> : vector<4xi32>
+// CHECK-NEXT:    %[[IS_NAN:.+]] = arith.cmpi eq, %[[BITCAST]], %[[CF8NAN]] : vector<4xi8>
+// CHECK-NEXT:    %[[SELECT_NAN:.+]] = arith.select %[[IS_NAN]], %[[CF32NAN]], %[[SELECT_MIN]] : vector<4xi1>, vector<4xi32>
+// CHECK-NEXT:    %[[C16:.+]] = arith.constant dense<16> : vector<4xi32>
+// CHECK-NEXT:    %[[HIGH:.+]] = arith.shrui %[[SELECT_NAN]], %[[C16]] : vector<4xi32>
+// CHECK-NEXT:    %[[BITS:.+]] = arith.trunci %[[HIGH]] : vector<4xi32> to vector<4xi16>
+// CHECK-NEXT:    %[[RESULT:.+]] = arith.bitcast %[[BITS]] : vector<4xi16> to vector<4xbf16>
+// CHECK-NEXT:    return %[[RESULT]] : vector<4xbf16>
+
+// -----
+
+func.func @extf_vector_f8E8M0FNU_to_f64(%arg0 : vector<4xf8E8M0FNU>) -> vector<4xf64> {
+    %0 = arith.extf %arg0 : vector<4xf8E8M0FNU> to vector<4xf64>
+    return %0 : vector<4xf64>
+}
+
+// CHECK-LABEL: func.func @extf_vector_f8E8M0FNU_to_f64(
+// CHECK-SAME:      %[[ARG0:.+]]: vector<4xf8E8M0FNU>) -> vector<4xf64>
+// CHECK-NEXT:    %[[BITCAST:.+]] = arith.bitcast %[[ARG0]] : vector<4xf8E8M0FNU> to vector<4xi8>
+// CHECK-NEXT:    %[[EXTUI:.+]] = arith.extui %[[BITCAST]] : vector<4xi8> to vector<4xi64>
+// CHECK-NEXT:    %[[C896:.+]] = arith.constant dense<896> : vector<4xi64>
+// CHECK-NEXT:    %[[EXP:.+]] = arith.addi %[[EXTUI]], %[[C896]] : vector<4xi64>
+// CHECK-NEXT:    %[[C52:.+]] = arith.constant dense<52> : vector<4xi64>
+// CHECK-NEXT:    %[[BITS:.+]] = arith.shli %[[EXP]], %[[C52]] : vector<4xi64>
+// CHECK-NEXT:    %[[CF8NAN:.+]] = arith.constant dense<-1> : vector<4xi8>
+// CHECK-NEXT:    %[[CF64NAN:.+]] = arith.constant dense<9221120237041090560> : vector<4xi64>
+// CHECK-NEXT:    %[[IS_NAN:.+]] = arith.cmpi eq, %[[BITCAST]], %[[CF8NAN]] : vector<4xi8>
+// CHECK-NEXT:    %[[SELECT:.+]] = arith.select %[[IS_NAN]], %[[CF64NAN]], %[[BITS]] : vector<4xi1>, vector<4xi64>
+// CHECK-NEXT:    %[[RESULT:.+]] = arith.bitcast %[[SELECT]] : vector<4xi64> to vector<4xf64>
+// CHECK-NEXT:    return %[[RESULT]] : vector<4xf64>
 
 // -----
 
