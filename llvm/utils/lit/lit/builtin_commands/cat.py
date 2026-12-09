@@ -5,11 +5,14 @@ import os
 import platform
 import sys
 from io import StringIO
-from typing import TYPE_CHECKING, BinaryIO
+from typing import BinaryIO, Protocol
 
-# Importing this unconditionally fails when the file runs as a standalone script.
-if TYPE_CHECKING:
-    from lit.ShellEnvironment import ByteWriter
+
+# A copy of ShellEnvironment.ByteWriter, which can't be imported when this file
+# runs as a standalone script.
+class ByteWriter(Protocol):
+    def write(self, data: bytes) -> object:
+        ...
 
 
 def convertToCaretAndMNotation(data: str | bytes) -> bytes:

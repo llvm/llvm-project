@@ -9,7 +9,7 @@ import re
 import sys
 import platform
 from collections.abc import Callable
-from typing import TYPE_CHECKING, BinaryIO
+from typing import BinaryIO, Protocol
 
 # diff.py runs in two modes during the in-process migration:
 #   - In-process: imported as 'lit.builtin_commands.diff', so __package__ is
@@ -26,15 +26,12 @@ try:
 except ImportError:
     import util
 
-# Importing this unconditionally fails when the file runs as a standalone script.
-if TYPE_CHECKING:
-    from typing_extensions import TypeAlias
 
-    from lit.ShellEnvironment import ByteWriter
-
-    # A (name, children) node. children is None for a file and a list for a
-    # directory.
-    DirTree: TypeAlias = "tuple[str, list[DirTree] | None]"
+# A copy of ShellEnvironment.ByteWriter, which can't be imported when this file
+# runs as a standalone script.
+class ByteWriter(Protocol):
+    def write(self, data: bytes) -> object:
+        ...
 
 
 class DiffFlags:
@@ -63,7 +60,7 @@ class DiffFlags:
         self.strip_trailing_cr = False
 
 
-def getDirTree(path: str, basedir: str = "") -> DirTree:
+def getDirTree(path: str, basedir: str = "") -> tuple[str, list | None]:
     # Tree is a tuple of form (dirname, child_trees).
     # An empty dir has child_trees = [], a file has child_trees = None.
     child_trees = []
@@ -209,7 +206,7 @@ def printOnlyIn(basedir: str, path: str, name: str, stdout: ByteWriter) -> None:
 
 def compareDirTrees(
     flags: DiffFlags,
-    dir_trees: list[DirTree],
+    dir_trees: list[tuple[str, list | None]],
     stdin: BinaryIO,
     stdout: ByteWriter,
     base_paths: list[str] = ["", ""],
