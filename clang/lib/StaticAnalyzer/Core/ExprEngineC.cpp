@@ -847,12 +847,14 @@ void ExprEngine::VisitStmtExpr(const StmtExpr *SE, ExplodedNode *Pred,
 void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
                                     ExplodedNodeSet &Dst) {
   const Expr *Ex = U->getSubExpr()->IgnoreParens();
+  ProgramStateRef State = Pred->getState();
+  const StackFrame *SF = Pred->getStackFrame();
+
   ExplodedNodeSet EvalSet;
 
   // Lambda for handling the case when the operand is returned unchanged.
-  auto MakeNodeForIdentityOp = [U, Ex, Pred, &Engine = Engine]() {
-    SVal SV = Pred->getState()->getSVal(Ex, Pred->getStackFrame());
-    return Engine.makeNodeWithBinding(Pred, U, SV);
+  auto MakeNodeForIdentityOp = [U, Ex, Pred, &State, SF, &Engine = Engine]() {
+    return Engine.makeNodeWithBinding(Pred, U, State->getSVal(Ex, SF));
   };
 
   switch (U->getOpcode()) {
@@ -917,9 +919,6 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
   case UO_Minus:
   case UO_Not: {
     assert (!U->isGLValue());
-    ProgramStateRef State = Pred->getState();
-    const StackFrame *SF = Pred->getStackFrame();
-
     // Get the value of the subexpression.
     SVal V = State->getSVal(Ex, SF);
 
