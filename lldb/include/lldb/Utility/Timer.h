@@ -14,6 +14,7 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Chrono.h"
 #include "llvm/Support/FormatVariadic.h"
+#include "llvm/Support/JSON.h"
 #include <atomic>
 #include <cstdint>
 #include <string>
@@ -87,6 +88,10 @@ public:
   static void DumpCategoryTimes(Stream &s);
 
   static void ResetCategoryTimes();
+
+  /// Returns the statistics of all categories that have been used since the
+  /// last reset.
+  static llvm::json::Value GetCategoryStatistics();
 
 protected:
   using TimePoint = std::chrono::steady_clock::time_point;

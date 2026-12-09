@@ -154,9 +154,11 @@ Timer::~Timer() {
     stack.back()->ChildDuration(total_dur);
 
   // Keep total results for each category so we can dump results.
-  m_category.m_nanos += std::chrono::nanoseconds(timer_dur).count();
-  m_category.m_nanos_total += std::chrono::nanoseconds(total_dur).count();
-  m_category.m_count++;
+  const uint64_t total_nanos = nanoseconds(total_dur).count();
+  m_category.m_nanos.fetch_add(nanoseconds(timer_dur).count(),
+                               std::memory_order_relaxed);
+  m_category.m_nanos_total.fetch_add(total_nanos, std::memory_order_relaxed);
+  m_category.m_count.fetch_add(1, std::memory_order_relaxed);
 }
 
 void Timer::SetDisplayDepth(uint32_t depth) { g_display_depth = depth; }
@@ -213,4 +215,35 @@ void Timer::DumpCategoryTimes(Stream &s) {
              stats.nanos / 1000000000., stats.nanos_total / 1000000000.,
              (stats.nanos_total - stats.nanos) / 1000000000., stats.count,
              stats.name.str().c_str());
+}
+
+llvm::json::Value Timer::GetCategoryStatistics() {
+  auto to_seconds = [](uint64_t nanos) { return nanos / 1000000000.; };
+
+  llvm::json::Object result;
+  auto categories = GetCategoryRegistry().Lock();
+  for (auto &entry : *categories) {
+    Category &category = *entry.second;
+    uint64_t count = category.m_count.load(std::memory_order_acquire);
+    // No measured time.
+    if (count == 0)
+      continue;
+    uint64_t nanos_total =
+        category.m_nanos_total.load(std::memory_order_acquire);
+
+    // Find or create the object for the category. If a category is nested in
+    // another category (e.g., "A.B" and "A.B.C"), the nested category is
+    // stored next to the statistics of the outer category.
+    llvm::json::Object *object = &result;
+    for (const std::string &component : category.GetPath()) {
+      llvm::json::Value &value = (*object)[component];
+      if (!value.getAsObject())
+        value = llvm::json::Object();
+      object = value.getAsObject();
+    }
+    object->try_emplace("count", count);
+    object->try_emplace("totalTime", to_seconds(nanos_total));
+    object->try_emplace("averageTime", to_seconds(nanos_total) / count);
+  }
+  return result;
 }
