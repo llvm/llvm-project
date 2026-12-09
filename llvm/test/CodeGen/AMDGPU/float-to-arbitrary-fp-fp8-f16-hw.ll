@@ -2172,9 +2172,9 @@ define <2 x i8> @to_fp8_v2f16_saturate(<2 x half> %x) {
 ; GFX1310-NEXT:    s_wait_kmcnt 0x0
 ; GFX1310-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 1
 ; GFX1310-NEXT:    v_cvt_pk_fp8_f16_e64 v0, v0
-; GFX1310-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 0
 ; GFX1310-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1310-NEXT:    v_lshrrev_b16 v1, 8, v0
+; GFX1310-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 0
 ; GFX1310-NEXT:    s_set_pc_i64 s[30:31]
   %r = call <2 x i8> @llvm.convert.to.arbitrary.fp.v2i8.v2f16(<2 x half> %x, metadata !"Float8E4M3FN", metadata !"round.tonearest", i1 true)
   ret <2 x i8> %r
