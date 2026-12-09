@@ -13,6 +13,7 @@
 #include "PerfReader.h"
 #include "ProfiledBinary.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/ProfileData/SampleProfWriter.h"
@@ -354,7 +355,7 @@ private:
       SmallPtrSetImpl<ContextTrieNode *> &CallerWalkStarts);
 
   // CallerWalkStarts holds the start nodes of the walks over the caller frames
-  // done so far for CtxKey, which mark their inline frames WasInlined.
+  // done so far for CtxKey, which add their inline frames to WasInlinedNodes.
   ContextTrieNode *getContextNodeForLeafProbe(
       const AddrBasedCtxKey *CtxKey, const MCDecodedPseudoProbe *LeafProbe,
       SmallPtrSetImpl<ContextTrieNode *> &CallerWalkStarts);
@@ -397,6 +398,10 @@ private:
   std::unordered_set<SampleContextFrameVector, SampleContextFrameHash> Contexts;
 
   SampleContextTracker ContextTracker;
+
+  // The trie nodes of the frames that the binary inlined, from the probe inline
+  // trees. Used only while the profile is generated.
+  DenseSet<const ContextTrieNode *> WasInlinedNodes;
 
   bool IsProfileValidOnTrie = true;
 

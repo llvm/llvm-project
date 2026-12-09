@@ -907,9 +907,9 @@ CSProfileGenerator::getOrCreateFunctionSamples(ContextTrieNode *ContextNode,
     ContextNode->setFunctionSamples(FProfile);
   }
   // Update ContextWasInlined attribute. Use either the caller-provided flag
-  // or the WasInlined flag stored on the trie node (set during probe
-  // processing from the probe inline tree).
-  if (WasLeafInlined || ContextNode->getWasInlined())
+  // or WasInlinedNodes (filled during probe processing from the probe inline
+  // tree).
+  if (WasLeafInlined || WasInlinedNodes.contains(ContextNode))
     FProfile->getContext().setAttribute(ContextWasInlined);
   return FProfile;
 }
@@ -1488,14 +1488,15 @@ void CSProfileGenerator::inferCallsiteSamples() {
   }
 }
 
-static void markWasInlined(ContextTrieNode *Node) {
-  Node->setWasInlined(true);
+static void markWasInlined(ContextTrieNode *Node,
+                           DenseSet<const ContextTrieNode *> &WasInlinedNodes) {
+  WasInlinedNodes.insert(Node);
   if (FunctionSamples *FS = Node->getFunctionSamples())
     FS->getContext().setAttribute(ContextWasInlined);
 }
 
 // Mark all intermediate inline frames as WasInlined. Walk up the probe inline
-// tree and set the flag on corresponding trie nodes.
+// tree and add the corresponding trie nodes to WasInlinedNodes.
 //
 // The context has one trie node per frame of the inline stacks of the prefix
 // call probes and of the leaf probe, so walking up the trie stays in step
@@ -1510,7 +1511,8 @@ markInlineFrames(ContextTrieNode *Root, ContextTrieNode *ContextNode,
                  const MCDecodedPseudoProbe *LeafProbe,
                  ArrayRef<const MCDecodedPseudoProbe *> PrefixProbes,
                  bool Compressed,
-                 SmallPtrSetImpl<ContextTrieNode *> &CallerWalkStarts) {
+                 SmallPtrSetImpl<ContextTrieNode *> &CallerWalkStarts,
+                 DenseSet<const ContextTrieNode *> &WasInlinedNodes) {
   // Whether trie node N is the frame of probe inline tree node T: the same
   // function and, for an inline frame, entered at T's callsite from the
   // function T was inlined into. A child of the root (a cut context) has no
@@ -1541,7 +1543,7 @@ markInlineFrames(ContextTrieNode *Root, ContextTrieNode *ContextNode,
     while (T->hasInlineSite()) {
       if (N == Root || !InStep(N, T))
         return nullptr;
-      markWasInlined(N);
+      markWasInlined(N, WasInlinedNodes);
       T = static_cast<const MCDecodedPseudoProbeInlineTree *>(T->Parent);
       N = N->getParentContext();
     }
@@ -1622,7 +1624,7 @@ ContextTrieNode *CSProfileGenerator::getContextNodeForLeafProbe(
   ContextNode->getFunctionSamples()->setFunctionHash(FuncDesc->FuncHash);
 
   markInlineFrames(&ContextTracker.getRootContext(), ContextNode, LeafProbe,
-                   PrefixProbes, Compressed, CallerWalkStarts);
+                   PrefixProbes, Compressed, CallerWalkStarts, WasInlinedNodes);
   return ContextNode;
 }
 
