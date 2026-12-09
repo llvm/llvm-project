@@ -950,14 +950,13 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
     // Get the value of the subexpression.
     SVal V = State->getSVal(Ex, SF);
 
-    if (V.isUnknownOrUndef()) {
-      EvalSet.insert(Engine.makeNodeWithBinding(Pred, U, V));
-      break;
+    if (auto VNL = V.getAs<NonLoc>()) {
+      V = (U->getOpcode() == UO_Minus) ? svalBuilder.evalMinus(*VNL)
+                                       : svalBuilder.evalComplement(*VNL);
+    } else {
+      assert(V.isUnknownOrUndef() && "Operand cannot be a Loc!");
     }
 
-    V = (U->getOpcode() == UO_Minus)
-            ? svalBuilder.evalMinus(V.castAs<NonLoc>())
-            : svalBuilder.evalComplement(V.castAs<NonLoc>());
     EvalSet.insert(Engine.makeNodeWithBinding(Pred, U, V));
     break;
   }
