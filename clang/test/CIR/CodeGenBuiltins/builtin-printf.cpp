@@ -12,6 +12,14 @@
 // RUN: FileCheck --input-file=%t-ppc-cir.ll %s -check-prefix=PPC-DEFAULT
 // RUN: %clang_cc1 -std=c++11 -triple powerpc64le-linux-gnu -emit-llvm %s -o %t-ppc.ll
 // RUN: FileCheck --input-file=%t-ppc.ll %s -check-prefix=PPC-DEFAULT
+// RUN: %clang_cc1 -std=c++11 -triple amdgcn-amd-amdhsa -fclangir -disable-llvm-passes -emit-llvm %s -o %t-amdgcn-cir.ll
+// RUN: FileCheck --input-file=%t-amdgcn-cir.ll %s -check-prefix=AMDGPU
+// RUN: %clang_cc1 -std=c++11 -triple amdgcn-amd-amdhsa -disable-llvm-passes -emit-llvm %s -o %t-amdgcn.ll
+// RUN: FileCheck --input-file=%t-amdgcn.ll %s -check-prefix=AMDGPU
+// RUN: %clang_cc1 -std=c++11 -triple spirv64-amd-amdhsa -fclangir -disable-llvm-passes -emit-llvm %s -o %t-spirv-amd-cir.ll
+// RUN: FileCheck --input-file=%t-spirv-amd-cir.ll %s -check-prefix=AMDGPU
+// RUN: %clang_cc1 -std=c++11 -triple spirv64-amd-amdhsa -disable-llvm-passes -emit-llvm %s -o %t-spirv-amd.ll
+// RUN: FileCheck --input-file=%t-spirv-amd.ll %s -check-prefix=AMDGPU
 
 // CIR: cir.global "private" constant cir_private dso_local unnamed_addr @".str" = #cir.const_array<"%s" : !cir.array<!s8i x 2>, trailing_zeros> : !cir.array<!s8i x 3> 
 // CIR: cir.global "private" constant cir_private dso_local unnamed_addr @".str.1" = #cir.const_array<"%s %d\0A" : !cir.array<!s8i x 6>, trailing_zeros> : !cir.array<!s8i x 7>
@@ -94,3 +102,8 @@ extern "C" void test_ppc_snprintf() { __builtin_snprintf(buf, 20, "hi"); }
 // PPC-IEEE128:         call {{.*}}i32 (ptr, i64, ptr, ...) @__snprintfieee128(
 // PPC-DEFAULT-LABEL: define {{.*}}void @test_ppc_snprintf(
 // PPC-DEFAULT:         call {{.*}}i32 (ptr, i64, ptr, ...) @snprintf(
+
+// On AMDGPU only HIP uses the device printf runtime, other languages call printf.
+extern "C" void test_amdgpu_printf() { __builtin_printf("hi"); }
+// AMDGPU-LABEL: define {{.*}}void @test_amdgpu_printf(
+// AMDGPU:         call {{.*}}i32 (ptr{{.*}}, ...) @printf(
