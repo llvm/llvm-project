@@ -3363,6 +3363,26 @@ bool AMDGPUInstructionSelector::selectG_PTRMASK(MachineInstr &I) const {
   return true;
 }
 
+// Relative moves index physical registers in dwords. For a 64-bit
+// scalar element the subregister already accounts for the constant part,
+// but the dynamic index still needs to be scaled.
+static void setIndirectIndex(MachineInstr &MI, const SIInstrInfo &TII,
+                             Register Index, bool Is64) {
+  MachineBasicBlock &MBB = *MI.getParent();
+  if (Is64) {
+    Register DwordIndex = MBB.getParent()->getRegInfo().createVirtualRegister(
+        &AMDGPU::SReg_32RegClass);
+    BuildMI(MBB, MI, MI.getDebugLoc(), TII.get(AMDGPU::S_LSHL_B32), DwordIndex)
+        .addReg(Index)
+        .addImm(1)
+        .setOperandDead(3); // SCC
+    Index = DwordIndex;
+  }
+
+  BuildMI(MBB, MI, MI.getDebugLoc(), TII.get(AMDGPU::COPY), AMDGPU::M0)
+      .addReg(Index);
+}
+
 /// Return the register to use for the index value, and the subregister to use
 /// for the indirectly accessed register.
 static std::pair<Register, unsigned>
@@ -3372,8 +3392,13 @@ computeIndirectRegIndex(MachineRegisterInfo &MRI, const SIRegisterInfo &TRI,
   Register IdxBaseReg;
   int Offset;
 
-  std::tie(IdxBaseReg, Offset) =
-      AMDGPU::getBaseWithConstantOffset(MRI, IdxReg, &ValueTracking);
+  // A wrapping add can produce a valid element index from a large base
+  // value. Moving the constant into the register number would then leave
+  // that out-of-range value in M0.
+  const MachineInstr *Def = getDefIgnoringCopies(IdxReg, MRI);
+  bool IsAdd = Def->getOpcode() == TargetOpcode::G_ADD;
+  std::tie(IdxBaseReg, Offset) = AMDGPU::getBaseWithConstantOffset(
+      MRI, IdxReg, &ValueTracking, /*CheckNUW=*/!IsAdd);
   if (IdxBaseReg == AMDGPU::NoRegister) {
     // This will happen if the index is a known constant. This should ordinarily
     // be legalized out, but handle it as a register just in case.
@@ -3386,6 +3411,11 @@ computeIndirectRegIndex(MachineRegisterInfo &MRI, const SIRegisterInfo &TRI,
   // Skip out of bounds offsets, or else we would end up using an undefined
   // register.
   if (static_cast<unsigned>(Offset) >= SubRegs.size())
+    return std::pair(IdxReg, SubRegs[0]);
+  if (Offset && IsAdd && !Def->getFlag(MachineInstr::NoUWrap) &&
+      ValueTracking.getKnownBits(IdxBaseReg)
+          .getMaxValue()
+          .ugt(UINT32_MAX - Offset))
     return std::pair(IdxReg, SubRegs[0]);
   return std::pair(IdxBaseReg, SubRegs[Offset]);
 }
@@ -3432,8 +3462,7 @@ bool AMDGPUInstructionSelector::selectG_EXTRACT_VECTOR_ELT(
     if (DstTy.getSizeInBits() != 32 && !Is64)
       return false;
 
-    BuildMI(*BB, &MI, DL, TII.get(AMDGPU::COPY), AMDGPU::M0)
-      .addReg(IdxReg);
+    setIndirectIndex(MI, TII, IdxReg, Is64);
 
     unsigned Opc = Is64 ? AMDGPU::S_MOVRELS_B64 : AMDGPU::S_MOVRELS_B32;
     BuildMI(*BB, &MI, DL, TII.get(Opc), DstReg)
@@ -3516,8 +3545,7 @@ bool AMDGPUInstructionSelector::selectG_INSERT_VECTOR_ELT(
   const DebugLoc &DL = MI.getDebugLoc();
 
   if (!IndexMode) {
-    BuildMI(*BB, &MI, DL, TII.get(AMDGPU::COPY), AMDGPU::M0)
-      .addReg(IdxReg);
+    setIndirectIndex(MI, TII, IdxReg, ValSize == 64);
 
     const MCInstrDesc &RegWriteOp = TII.getIndirectRegWriteMovRelPseudo(
         VecSize, ValSize, VecRB->getID() == AMDGPU::SGPRRegBankID);

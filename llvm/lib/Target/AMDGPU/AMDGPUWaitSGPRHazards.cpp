@@ -342,6 +342,43 @@ public:
           MI->getOpcode() != AMDGPU::S_ENDPGM &&
           MI->getOpcode() != AMDGPU::S_ENDPGM_SAVED;
 
+      // For a relative scalar move, the encoded register is just the
+      // base. M0 can select any subsequent dword in the implicit tuple.
+      // Check each pair independently. A possible read is not a
+      // guaranteed SALU read of a tracked register.
+      unsigned Opc = MI->getOpcode();
+      bool IndexedRead =
+          Opc == AMDGPU::S_MOVRELS_B32 || Opc == AMDGPU::S_MOVRELS_B64;
+      bool IndexedWrite =
+          Opc == AMDGPU::S_MOVRELD_B32 || Opc == AMDGPU::S_MOVRELD_B64;
+      auto ProcessIndexed = [&](bool Read) {
+        Register Base = MI->getOperand(Read ? 1 : 0).getReg();
+        for (const MachineOperand &Op : MI->implicit_operands()) {
+          if (!Op.isReg() || Op.isUse() != Read || Op.isUndef() ||
+              !TRI->regsOverlap(Op.getReg(), Base))
+            continue;
+          auto First = sgprNumber(Op.getReg(), *TRI);
+          auto Start = sgprNumber(Base, *TRI);
+          if (!First || !Start)
+            continue;
+          unsigned End = *First + TRI->getRegSizeInBits(Op.getReg(), *MRI) / 32;
+          unsigned Width = TRI->getRegSizeInBits(Base, *MRI) / 32;
+          if (End >= *Start + Width)
+            if (auto Bound = TRI->getM0IndexBound(*MI, End - *Start - Width))
+              End = *Start + *Bound + Width;
+          for (unsigned R = *Start; R < End; ++R) {
+            if (!State.Tracked[R / 2])
+              continue;
+            if (!Read)
+              State.SALUHazards.set(R);
+            else if (State.SALUHazards[R])
+              Wait |= WA_SALU;
+          }
+          return true;
+        }
+        return false;
+      };
+
       // Only consider implicit VCC specified by instruction descriptor.
       const bool HasImplicitVCC =
           llvm::any_of(MI->getDesc().implicit_uses(), isVCC) ||
@@ -364,7 +401,11 @@ public:
       } else {
         // Process uses to determine required wait.
         SeenRegs.clear();
+        bool IndexedSource = IndexedRead && ProcessIndexed(/*Read=*/true);
         for (const MachineOperand &Op : MI->all_uses()) {
+          if ((IndexedSource && &Op == &MI->getOperand(1)) ||
+              (IndexedWrite && &Op == &MI->getOperand(0)))
+            continue;
           if (Op.isImplicit() &&
               (!HasImplicitVCC || !Op.isReg() || !isVCC(Op.getReg())))
             continue;
@@ -404,6 +445,8 @@ public:
         State.Tracked.set();
 
       // Update hazards based on defs.
+      if (IndexedWrite)
+        ProcessIndexed(/*Read=*/false);
       SeenRegs.clear();
       for (const MachineOperand &Op : MI->all_defs()) {
         if (Op.isImplicit() &&

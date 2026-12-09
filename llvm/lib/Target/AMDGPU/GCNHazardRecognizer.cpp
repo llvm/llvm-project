@@ -2756,26 +2756,8 @@ getRelativeUpperBound(const MachineInstr &MI, Register Base, Register Tuple,
   unsigned First = TRI.getHWRegIndex(Base);
   if (End <= First)
     return std::nullopt;
-  unsigned Limit = 16;
-  for (auto I = std::next(MI.getReverseIterator()),
-            E = MI.getParent()->instr_rend();
-       I != E && Limit; ++I) {
-    // Padding inserted by the hazard pass does not change M0.
-    if (I->isMetaInstruction() || I->getOpcode() == AMDGPU::V_NOP_e32 ||
-        I->getOpcode() == AMDGPU::S_NOP)
-      continue;
-    --Limit;
-    if (I->isCall() || I->isInlineAsm())
-      break;
-    if (!I->modifiesRegister(AMDGPU::M0, &TRI))
-      continue;
-    if (I->getOpcode() == AMDGPU::S_MOV_B32 ||
-        I->getOpcode() == AMDGPU::S_AND_B32)
-      for (const auto &Op : I->explicit_uses())
-        if (Op.isImm() && uint32_t(Op.getImm()) < End - First)
-          return First + uint32_t(Op.getImm());
-    break;
-  }
+  if (auto Bound = TRI.getM0IndexBound(MI, End - First - 1))
+    return First + *Bound;
   return std::nullopt;
 }
 
@@ -4051,21 +4033,15 @@ int GCNHazardRecognizer::checkMAIVALUHazards(MachineInstr *MI) const {
   bool IsMemOrExport = IsMem || SIInstrInfo::isEXP(*MI);
   bool IsVALU = SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/false);
 
-  unsigned Reg;
-  auto IsMFMAWriteFn = [&Reg, this](const MachineInstr &MI) {
-    if (!SIInstrInfo::isMFMA(MI) ||
-        !TRI.regsOverlap(MI.getOperand(0).getReg(), Reg))
-      return false;
-    return true;
-  };
-
-  const MachineInstr *DOT = nullptr;
-  auto IsDotWriteFn = [&Reg, &DOT, this](const MachineInstr &MI) {
-    if (!SIInstrInfo::isDOT(MI) ||
-        !TRI.regsOverlap(MI.getOperand(0).getReg(), Reg))
-      return false;
-    DOT = &MI;
-    return true;
+  Register Reg;
+  const MachineOperand *IndexedTuple = nullptr;
+  const bool IndexedRead = MI->getOpcode() == AMDGPU::V_MOV_B32_indirect_read;
+  const bool IndexedWrite = MI->getOpcode() == AMDGPU::V_MOV_B32_indirect_write;
+  auto Overlaps = [&](Register Other) {
+    if (!IndexedTuple)
+      return TRI.regsOverlap(Other, Reg);
+    Register Base = MI->getOperand(IndexedRead ? 1 : 0).getReg();
+    return overlapsRelativeTuple(*MI, Other, *IndexedTuple, Base, TRI);
   };
 
   bool DGEMMAfterVALUWrite = false;
@@ -4101,26 +4077,16 @@ int GCNHazardRecognizer::checkMAIVALUHazards(MachineInstr *MI) const {
         GFX940_XDL_N_PassWriteVgprVALUMemExpReadWaitStates(16,
                                                            ST.hasGFX950Insts());
 
-    for (const MachineOperand &Use : MI->explicit_uses()) {
-      if (!Use.isReg())
+    // GPR indexing names the whole tuple as an implicit operand.
+    // Checking just the encoded base misses upper MFMA or DOT results.
+    for (const MachineOperand &Use :
+         IndexedRead ? MI->uses() : MI->explicit_uses()) {
+      if (!Use.isReg() || !Use.isUse() ||
+          (Use.isImplicit() && !TRI.isVGPR(MRI, Use.getReg())))
         continue;
       Reg = Use.getReg();
 
-      DOT = nullptr;
-      int WaitStatesSinceDef = getWaitStatesSinceDef(Reg, IsDotWriteFn,
-                                                     MaxWaitStates);
-      if (DOT) {
-        int NeedWaitStates = 0;
-        if (DOT->getOpcode() == MI->getOpcode()) {
-          if (&Use - &MI->getOperand(0) != SrcCIdx)
-            NeedWaitStates = DotWriteSameDotReadSrcAB;
-        } else {
-          NeedWaitStates = DotWriteDifferentVALURead;
-        }
-
-        int WaitStatesNeededForUse = NeedWaitStates - WaitStatesSinceDef;
-        WaitStatesNeeded = std::max(WaitStatesNeeded, WaitStatesNeededForUse);
-      }
+      IndexedTuple = Use.isImplicit() ? &Use : nullptr;
 
       // Workaround for HW data hazard bug observed only in GFX90A. When there
       // is a DGEMM instruction in-between a VALU and a VMEM instruction it
@@ -4191,12 +4157,20 @@ int GCNHazardRecognizer::checkMAIVALUHazards(MachineInstr *MI) const {
 
       WaitStatesNeeded = std::max(
           WaitStatesNeeded,
-          getMaxWindowDeficit(MaxWaitStates,
-                              [&](const MachineInstr &P) -> std::optional<int> {
-                                if (!IsMFMAWriteFn(P))
-                                  return std::nullopt;
-                                return MFMAWindow(P);
-                              }));
+          getMaxWindowDeficit(
+              MaxWaitStates, [&](const MachineInstr &P) -> std::optional<int> {
+                if ((!SIInstrInfo::isMFMA(P) && !SIInstrInfo::isDOT(P)) ||
+                    !Overlaps(P.getOperand(0).getReg()))
+                  return std::nullopt;
+                if (SIInstrInfo::isDOT(P)) {
+                  if (P.getOpcode() == MI->getOpcode())
+                    return &Use - &MI->getOperand(0) == SrcCIdx
+                               ? 0
+                               : DotWriteSameDotReadSrcAB;
+                  return DotWriteDifferentVALURead;
+                }
+                return MFMAWindow(P);
+              }));
 
       if (WaitStatesNeeded >= MaxWaitStates)
         break;
@@ -4217,7 +4191,12 @@ int GCNHazardRecognizer::checkMAIVALUHazards(MachineInstr *MI) const {
   if (!IsVALU && !IsMemOrExport)
     return WaitStatesNeeded;
 
-  for (const MachineOperand &Def : MI->defs()) {
+  // In destination indexing mode the base is an undef use, and the
+  // actual write is represented by an implicit def of the tuple.
+  for (const MachineOperand &Def : IndexedWrite ? MI->operands() : MI->defs()) {
+    if (!Def.isReg() || !Def.isDef() ||
+        (Def.isImplicit() && !TRI.isVGPR(MRI, Def.getReg())))
+      continue;
     const int SMFMA4x4WriteVgprVALUWawWaitStates = 5;
     const int SMFMA16x16WriteVgprVALUWawWaitStates = 11;
     const int SMFMA32x32WriteVgprVALUWawWaitStates = 19;
@@ -4226,7 +4205,8 @@ int GCNHazardRecognizer::checkMAIVALUHazards(MachineInstr *MI) const {
     const int SMFMA16x16ReadVgprVALUWarWaitStates = 7;
     const int SMFMA32x32ReadVgprVALUWarWaitStates = 15;
     const int DMFMA4x4WriteVgprVALUWriteWaitStates = 6;
-    const int DMFMA16x16WriteVgprVALUWriteWaitStates = 11;
+    const int DMFMA16x16WriteVgprVALUWriteWaitStates =
+        ST.hasGFX950Insts() ? 19 : 11;
     const int DotWriteDifferentVALUWrite = 3;
     const int MaxWaitStates =
         GFX940_XDL_N_PassWriteVgprVALUWawWaitStates(16, ST.hasGFX950Insts());
@@ -4234,12 +4214,7 @@ int GCNHazardRecognizer::checkMAIVALUHazards(MachineInstr *MI) const {
 
     Reg = Def.getReg();
 
-    DOT = nullptr;
-    int WaitStatesSinceDef = getWaitStatesSinceDef(Reg, IsDotWriteFn,
-                                                   MaxWaitStates);
-    if (DOT && DOT->getOpcode() != MI->getOpcode())
-      WaitStatesNeeded = std::max(WaitStatesNeeded, DotWriteDifferentVALUWrite -
-                                                    WaitStatesSinceDef);
+    IndexedTuple = Def.isImplicit() ? &Def : nullptr;
 
     auto MFMAWawWindow = [&](const MachineInstr &Producer) {
       int NeedWaitStates = MaxWaitStates;
@@ -4286,12 +4261,18 @@ int GCNHazardRecognizer::checkMAIVALUHazards(MachineInstr *MI) const {
 
     WaitStatesNeeded = std::max(
         WaitStatesNeeded,
-        getMaxWindowDeficit(MaxWaitStates,
-                            [&](const MachineInstr &P) -> std::optional<int> {
-                              if (!IsMFMAWriteFn(P))
-                                return std::nullopt;
-                              return MFMAWawWindow(P);
-                            }));
+        getMaxWindowDeficit(
+            MaxWaitStates, [&](const MachineInstr &P) -> std::optional<int> {
+              if ((!SIInstrInfo::isMFMA(P) && !SIInstrInfo::isDOT(P)) ||
+                  !Overlaps(P.getOperand(0).getReg()))
+                return std::nullopt;
+              if (SIInstrInfo::isDOT(P)) {
+                return P.getOpcode() == MI->getOpcode()
+                           ? 0
+                           : DotWriteDifferentVALUWrite;
+              }
+              return MFMAWawWindow(P);
+            }));
 
     if (WaitStatesNeeded >= MaxWaitStates)
       break;
@@ -4310,7 +4291,7 @@ int GCNHazardRecognizer::checkMAIVALUHazards(MachineInstr *MI) const {
       const MachineOperand *SrcC =
           TII.getNamedOperand(Reader, AMDGPU::OpName::src2);
       assert(SrcC && "an MFMA must have a src2 operand");
-      if (!SrcC->isReg() || !TRI.regsOverlap(SrcC->getReg(), Reg))
+      if (!SrcC->isReg() || !Overlaps(SrcC->getReg()))
         return std::nullopt;
 
       switch (TSchedModel.computeInstrLatency(&Reader)) {
