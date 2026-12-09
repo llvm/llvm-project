@@ -505,8 +505,8 @@ ABIArgInfo PPC32_SVR4_ABIInfo::classifyArgumentType(QualType Ty,
     // Complex values and scalars are passed in GPRs.
 
     // An 8-byte value (e.g. _Complex float, _Complex int, i64, soft-float
-    // double) must start in an even-numbered GPR, so skip an odd register to
-    // keep the pair aligned.
+    // double) goes in r3/r4, r5/r6, r7/r8 or r9/r10, so skip a register to keep
+    // the pair aligned.
     if (TypeSize == 2 * GPRBits && ArgGPRsLeft % 2 == 1)
       ArgGPRsLeft -= 1;
 
