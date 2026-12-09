@@ -2019,8 +2019,7 @@ public:
     if (auto *VD = dyn_cast<VarDecl>(D)) {
       // Functions that a constant variable refers to can be called through
       // its value.
-      if (VD->hasGlobalStorage())
-        visitFunctionsInVar(VD, Loc);
+      visitFunctionsInVar(VD, Loc);
       return;
     }
     if (auto *FD = dyn_cast<FunctionDecl>(D))
@@ -2131,18 +2130,15 @@ public:
               asImpl().visitUsedDecl(Dtor->getLocation(), Dtor);
         }
 
-    // Skip initializers evaluated at compile time, except for the functions
-    // their values refer to. Other children, such as array bounds, are still
-    // visited.
+    // Skip initializers evaluated at compile time. The functions their values
+    // refer to are visited where the variable is used. Other children, such as
+    // array bounds, are still visited.
     llvm::SmallPtrSet<const Stmt *, 4> SkippedInits;
     for (auto *D : DS->decls())
       if (auto *VD = dyn_cast<VarDecl>(D);
           VD && VD->isUsableInConstantExpressions(S.Context))
-        if (Expr *Init = VD->getInit()) {
+        if (Expr *Init = VD->getInit())
           SkippedInits.insert(Init);
-          if (const APValue *Value = VD->evaluateValue())
-            visitFunctionsInValue(*Value, Init->getBeginLoc());
-        }
     if (SkippedInits.empty()) {
       Inherited::VisitDeclStmt(DS);
       return;

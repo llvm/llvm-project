@@ -48,8 +48,8 @@ struct HoldsPointer {
 };
 
 __device__ int constexpr_pointer(bool b) {
-  constexpr auto fp = &cp; // expected-note {{called by 'constexpr_pointer'}}
-  return fp(b);
+  constexpr auto fp = &cp;
+  return fp(b); // expected-note {{called by 'constexpr_pointer'}}
 }
 __device__ int consteval_pointer(bool b) {
   return get_cp()(b); // expected-note {{called by 'consteval_pointer'}}
@@ -58,8 +58,8 @@ __device__ int global_constexpr_pointer(bool b) {
   return global_cp(b); // expected-note {{called by 'global_constexpr_pointer'}}
 }
 __device__ int pointer_in_struct(bool b) {
-  constexpr HoldsPointer h{&cp}; // expected-note {{called by 'pointer_in_struct'}}
-  return h.fp(b);
+  constexpr HoldsPointer h{&cp};
+  return h.fp(b); // expected-note {{called by 'pointer_in_struct'}}
 }
 
 constexpr int (*table[])(bool) = {&cr, &cp};
@@ -76,8 +76,8 @@ __device__ int pointer_to_constant_var(bool b) {
   return holder_ptr->fp(b); // expected-note {{called by 'pointer_to_constant_var'}}
 }
 __device__ int pointer_in_union(bool b) {
-  constexpr PointerUnion u{&cp}; // expected-note {{called by 'pointer_in_union'}}
-  return u.fp(b);
+  constexpr PointerUnion u{&cp};
+  return u.fp(b); // expected-note {{called by 'pointer_in_union'}}
 }
 
 struct WithMember {
@@ -87,9 +87,14 @@ struct WithMember {
     return 5;
   }
 };
+__device__ int unused_pointer() {
+  constexpr auto fp = &cp;
+  return 0;
+}
+
 __device__ int member_pointer(bool b) {
-  constexpr auto mp = &WithMember::mf; // expected-note {{called by 'member_pointer'}}
-  return (WithMember{}.*mp)(b);
+  constexpr auto mp = &WithMember::mf;
+  return (WithMember{}.*mp)(b); // expected-note {{called by 'member_pointer'}}
 }
 
 __device__ int backing;
