@@ -387,6 +387,7 @@ declare swiftcc void @params_in_reg2(i64, i64, i64, i64, i64, i64, i64, i64, ptr
 ; CHECK:  mov      x26, x6
 ; CHECK:  mov      x27, x7
 ; CHECK:  stp     {{x[0-9]+}}, x28, [sp, #8]
+; CHECK:  mov      x28, x21
 ; Setup call arguments.
 ; CHECK:  mov     w0, #1
 ; CHECK:  mov     w1, #2
