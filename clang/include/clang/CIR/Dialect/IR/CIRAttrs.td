@@ -2349,6 +2349,30 @@ def CIR_InlineKindAttr: CIR_EnumAttr<CIR_InlineKind, "inline"> {
 }
 
 //===----------------------------------------------------------------------===//
+// TailCallKindAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_TailCallKind : CIR_I32Enum<"TailCallKind", "tail call kind", [
+  I32EnumCase<"None", 0, "none">,
+  I32EnumCase<"Tail", 1, "tail">,
+  I32EnumCase<"MustTail", 2, "musttail">,
+  I32EnumCase<"NoTail", 3, "notail">
+]>;
+
+def CIR_TailCallKindAttr : CIR_EnumAttr<CIR_TailCallKind, "tail_call_kind"> {
+  let description = [{
+    Whether a call is a tail call. These are the same four states that a call
+    has in LLVM IR:
+    - `none`: no tail call information.
+    - `tail`: the call is a candidate to be a tail call, but is not required to
+      be one.
+    - `musttail`: the call must be a tail call, so it also has to be followed
+      by a return of its result.
+    - `notail`: the call must not be a tail call.
+  }];
+}
+
+//===----------------------------------------------------------------------===//
 // CatchAllAttr & UnwindAttr
 //===----------------------------------------------------------------------===//
 
