@@ -12419,7 +12419,7 @@ struct AAIndirectCallInfoCallSite : public AAIndirectCallInfo {
                "specialized branch weights are both zero.");
         setFittedBranchWeights(*SplitTI, {CalleeCount, FallbackCount},
                                /*IsExpected=*/false);
-        CallsLeft -= CalleeCount;
+        CallsLeft = FallbackCount;
         // The residual call keeps only the callees left unspecialized.
         CalleeProfile->Count = 0;
       }
