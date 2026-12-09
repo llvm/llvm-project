@@ -233,7 +233,6 @@ void ConstraintSystem::dump() const {
 }
 
 bool ConstraintSystem::mayHaveSolution() {
-  assertNotConsumed();
   LLVM_DEBUG(dbgs() << "---\n");
   LLVM_DEBUG(dump());
   bool HasSolution = mayHaveSolutionImpl();
@@ -243,7 +242,6 @@ bool ConstraintSystem::mayHaveSolution() {
 
 std::pair<ConstraintSystem, ConstraintSystem::RowTy>
 ConstraintSystem::getSubSystem(ArrayRef<Entry> R) const {
-  assertNotConsumed();
   assert((R.empty() || R.back().Id <= NumVariables) &&
          "query must only use variables of the system");
   // Only constraints that share a variable (transitively) with a query R can
@@ -305,7 +303,6 @@ ConstraintSystem::getSubSystem(ArrayRef<Entry> R) const {
 }
 
 bool ConstraintSystem::isImpliedBySingleRow(ArrayRef<Entry> R) const {
-  assertNotConsumed();
   int64_t C = getConstant(R);
   if (hasConstantEntry(R))
     R = R.drop_front();
@@ -339,26 +336,12 @@ std::optional<bool> ConstraintSystem::tryTrivialImplication(RowTy &R) const {
   return std::nullopt;
 }
 
-bool ConstraintSystem::isConditionImplied(RowTy R) const & {
-  assertNotConsumed();
+bool ConstraintSystem::isConditionImplied(RowTy R) const {
   if (auto Trivial = tryTrivialImplication(R))
     return *Trivial;
   auto Copy = *this;
   Copy.addRow(R, NumVariables);
   return !Copy.mayHaveSolution();
-}
-
-bool ConstraintSystem::isConditionImplied(RowTy R) && {
-  assertNotConsumed();
-  bool Result;
-  if (auto Trivial = tryTrivialImplication(R)) {
-    Result = *Trivial;
-  } else {
-    addRow(R, NumVariables);
-    Result = !mayHaveSolution();
-  }
-  markConsumed();
-  return Result;
 }
 
 bool ConstraintSystem::isConditionImpliedInSubSystem(ArrayRef<Entry> R) const {
@@ -372,5 +355,8 @@ bool ConstraintSystem::isConditionImpliedInSubSystem(ArrayRef<Entry> R) const {
 
   // A single query: build the component and solve it in place.
   auto [SubCS, NewR] = getSubSystem(R);
-  return std::move(SubCS).isConditionImplied(std::move(NewR));
+  if (auto Trivial = SubCS.tryTrivialImplication(NewR))
+    return *Trivial;
+  SubCS.addRow(NewR, SubCS.NumVariables);
+  return !SubCS.mayHaveSolution();
 }
