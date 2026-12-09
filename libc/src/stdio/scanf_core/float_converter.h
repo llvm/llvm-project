@@ -1,15 +1,21 @@
-//===-- Float type specifier converter for scanf ----------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Floating-point format specifier converter for scanf.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC_STDIO_SCANF_CORE_FLOAT_CONVERTER_H
 #define LLVM_LIBC_SRC_STDIO_SCANF_CORE_FLOAT_CONVERTER_H
 
 #include "src/__support/CPP/limits.h"
+#include "src/__support/CPP/string_view.h"
 #include "src/__support/char_vector.h"
 #include "src/__support/ctype_utils.h"
 #include "src/__support/macros/config.h"
@@ -52,6 +58,29 @@ int convert_float(Reader<T> *reader, const FormatSection &to_conv) {
     }
   }
 
+  // Matches the input against the lowercase string `expected`, ignoring case.
+  // `cur_char` must already match `expected[0]`. Appends matched characters to
+  // `out_str`, sets `matched` to their count, and pushes back the first
+  // non-matching character. Returns false if appending to `out_str` fails.
+  auto match_ignoring_case = [reader, cur_char, max_width,
+                              &out_str](cpp::string_view expected,
+                                        size_t &matched) -> bool {
+    char ch = cur_char;
+    matched = 0;
+    for (;;) {
+      if (!out_str.append(ch))
+        return false;
+      ++matched;
+      if (matched == expected.size() || out_str.length() == max_width)
+        return true;
+      ch = reader->getc();
+      if (internal::tolower(ch) != expected[matched]) {
+        reader->ungetc(ch);
+        return true;
+      }
+    }
+  };
+
   static constexpr char DECIMAL_POINT = '.';
   static const char inf_string[] = "infinity";
 
@@ -60,22 +89,14 @@ int convert_float(Reader<T> *reader, const FormatSection &to_conv) {
   if (internal::tolower(cur_char) == inf_string[0]) {
     size_t inf_index = 0;
 
-    for (;
-         inf_index < (sizeof(inf_string) - 1) && out_str.length() < max_width &&
-         internal::tolower(cur_char) == inf_string[inf_index];
-         ++inf_index) {
-      if (!out_str.append(cur_char)) {
-        return ALLOCATION_FAILURE;
-      }
-      cur_char = reader->getc();
-    }
+    if (!match_ignoring_case(inf_string, inf_index))
+      return ALLOCATION_FAILURE;
 
     if (inf_index == 3 || inf_index == sizeof(inf_string) - 1) {
       write_float_with_length(out_str.c_str(), to_conv);
       return READ_OK;
-    } else {
-      return MATCHING_FAILURE;
     }
+    return MATCHING_FAILURE;
   }
 
   static const char nan_string[] = "nan";
@@ -84,22 +105,14 @@ int convert_float(Reader<T> *reader, const FormatSection &to_conv) {
   if (internal::tolower(cur_char) == nan_string[0]) {
     size_t nan_index = 0;
 
-    for (;
-         nan_index < (sizeof(nan_string) - 1) && out_str.length() < max_width &&
-         internal::tolower(cur_char) == nan_string[nan_index];
-         ++nan_index) {
-      if (!out_str.append(cur_char)) {
-        return ALLOCATION_FAILURE;
-      }
-      cur_char = reader->getc();
-    }
+    if (!match_ignoring_case(nan_string, nan_index))
+      return ALLOCATION_FAILURE;
 
     if (nan_index == sizeof(nan_string) - 1) {
       write_float_with_length(out_str.c_str(), to_conv);
       return READ_OK;
-    } else {
-      return MATCHING_FAILURE;
     }
+    return MATCHING_FAILURE;
   }
 
   // Assume base of 10 by default but check if it is actually base 16.

@@ -48,8 +48,9 @@ static void insertCall(Function &CurFn, StringRef Func,
                                                   /*isVarArg=*/false)),
           {GV}, "", InsertionPt);
       Call->setDebugLoc(DL);
-    } else if (TargetTriple.isRISCV() || TargetTriple.isAArch64() ||
-               TargetTriple.isLoongArch()) {
+    } else if ((TargetTriple.isRISCV() || TargetTriple.isAArch64() ||
+                TargetTriple.isLoongArch()) &&
+               Func != "__cyg_profile_func_enter_bare") {
       // On RISC-V, AArch64, and LoongArch, the `_mcount` function takes
       // `__builtin_return_address(0)` as an argument since
       // `__builtin_return_address(1)` is not available on these platforms.
@@ -103,7 +104,7 @@ static void insertCall(Function &CurFn, StringRef Func,
 
   // We only know how to call a fixed set of instrumentation functions, because
   // they all expect different arguments, etc.
-  report_fatal_error(Twine("Unknown instrumentation function: '") + Func + "'");
+  C.emitError("unknown instrumentation function '" + Func + "'");
 }
 
 static bool runOnFunction(Function &F, bool PostInlining) {

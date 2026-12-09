@@ -302,8 +302,8 @@ template <typename InstTy> static Value *findStoredValue(Value *AllocaValue) {
   if (!Inst)
     return nullptr;
   StoreInst *Store = nullptr;
-  for (Use &U : Inst->uses()) {
-    if (auto *CandidateStore = dyn_cast<StoreInst>(U.getUser())) {
+  for (Instruction *U : Inst->users()) {
+    if (auto *CandidateStore = dyn_cast<StoreInst>(U)) {
       EXPECT_EQ(Store, nullptr);
       Store = CandidateStore;
     }
@@ -6582,6 +6582,91 @@ void CreateDefaultMapInfos(llvm::OpenMPIRBuilder &OmpBuilder,
 }
 } // namespace
 
+TEST_F(OpenMPIRBuilderTest, WriteTeamsForKernel) {
+  struct TeamBounds {
+    int32_t Lower;
+    int32_t Upper;
+    StringRef NumTeams;
+    StringRef AMDGPUUpper;
+    StringRef NVPTXUpper;
+  };
+  const TeamBounds Cases[] = {
+      {2, 2, "2", "2,1,1", "2"},
+      {0, 0, "", "", ""},
+      {3, 0, "", "", ""},
+      {4, 5, "", "5,1,1", "5"},
+  };
+
+  for (const Triple &T :
+       {Triple("amdgcn-amd-amdhsa"), Triple("nvptx64-nvidia-cuda"),
+        Triple("spirv64-intel")}) {
+    SCOPED_TRACE(T.str());
+    for (const TeamBounds &Case : Cases) {
+      SCOPED_TRACE(testing::Message() << Case.Lower << ":" << Case.Upper);
+      Function *Kernel = Function::Create(
+          F->getFunctionType(), Function::ExternalLinkage, "kernel", M.get());
+      OpenMPIRBuilder::writeTeamsForKernel(T, *Kernel, Case.Lower, Case.Upper);
+
+      auto CheckAttr = [&](StringRef Name, StringRef Expected) {
+        if (!Expected.empty()) {
+          ASSERT_TRUE(Kernel->hasFnAttribute(Name));
+          EXPECT_EQ(Kernel->getFnAttribute(Name).getValueAsString(), Expected);
+        } else {
+          EXPECT_FALSE(Kernel->hasFnAttribute(Name));
+        }
+      };
+      CheckAttr("omp_target_num_teams", Case.NumTeams);
+      CheckAttr("amdgpu-max-num-workgroups",
+                T.isAMDGPU() ? Case.AMDGPUUpper : StringRef());
+      CheckAttr("nvvm.maxclusterrank",
+                T.isNVPTX() ? Case.NVPTXUpper : StringRef());
+    }
+  }
+}
+
+TEST_F(OpenMPIRBuilderTest, KernelEnvironmentMultidimensionalBounds) {
+  for (const Triple &T : {Triple("amdgcn-amd-amdhsa"), Triple("spirv64-intel"),
+                          Triple("nvptx64-nvidia-cuda")}) {
+    SCOPED_TRACE(T.str());
+    Module TargetM("MyModule", Ctx);
+    TargetM.setTargetTriple(T);
+    OpenMPIRBuilder OMPBuilder(TargetM);
+    OMPBuilder.initialize();
+    Function *Kernel = Function::Create(
+        F->getFunctionType(), Function::ExternalLinkage, "kernel", &TargetM);
+    BasicBlock *KernelBB = BasicBlock::Create(Ctx, "entry", Kernel);
+    IRBuilder<> Builder(KernelBB);
+    OpenMPIRBuilder::LocationDescription Loc(Builder);
+
+    OpenMPIRBuilder::TargetKernelDefaultAttrs Attrs;
+    Attrs.MinTeams = {2, 3};
+    Attrs.MaxTeams = {2, 3};
+    Attrs.MinThreads = {8, 4};
+    Attrs.MaxThreads = {16, 8};
+    ASSERT_NE(OMPBuilder.emitKernelEnvironment(Loc, Attrs), nullptr);
+
+    auto *Environment = TargetM.getNamedGlobal("kernel_kernel_environment");
+    ASSERT_NE(Environment, nullptr);
+    auto *Configuration =
+        cast<ConstantStruct>(Environment->getInitializer()->getOperand(0));
+    EXPECT_EQ(cast<ConstantInt>(Configuration->getOperand(3))->getSExtValue(),
+              1);
+    EXPECT_EQ(cast<ConstantInt>(Configuration->getOperand(4))->getSExtValue(),
+              0);
+    EXPECT_EQ(cast<ConstantInt>(Configuration->getOperand(5))->getSExtValue(),
+              1);
+    EXPECT_EQ(cast<ConstantInt>(Configuration->getOperand(6))->getSExtValue(),
+              0);
+
+    EXPECT_FALSE(Kernel->hasFnAttribute("omp_target_num_teams"));
+    EXPECT_FALSE(Kernel->hasFnAttribute("omp_target_thread_limit"));
+    EXPECT_FALSE(Kernel->hasFnAttribute("amdgpu-max-num-workgroups"));
+    EXPECT_FALSE(Kernel->hasFnAttribute("amdgpu-flat-work-group-size"));
+    EXPECT_FALSE(Kernel->hasFnAttribute("nvvm.maxclusterrank"));
+    EXPECT_FALSE(Kernel->hasFnAttribute("nvvm.maxntid"));
+  }
+}
+
 TEST_F(OpenMPIRBuilderTest, TargetRegion) {
   using InsertPointTy = OpenMPIRBuilder::InsertPointTy;
   OpenMPIRBuilder OMPBuilder(*M);
@@ -8654,6 +8739,36 @@ TEST_F(OpenMPIRBuilderTest, OffloadEntriesInfoManager) {
       "gvar", 0x0, 8, OffloadEntriesInfoManager::OMPTargetGlobalVarEntryTo,
       GlobalValue::WeakAnyLinkage);
   EXPECT_TRUE(InfoManager.hasDeviceGlobalVarEntryInfo("gvar"));
+}
+
+TEST_F(OpenMPIRBuilderTest, FinalizeFunctionDoesNotEmitOffloadMetadata) {
+  OpenMPIRBuilder OMPBuilder(*M);
+  OMPBuilder.initialize();
+  OMPBuilder.setConfig(
+      OpenMPIRBuilderConfig(false, false, false, false, false, false, false));
+
+  F->setName("target_region");
+  IRBuilder<> Builder(BB);
+  Builder.CreateRetVoid();
+  TargetRegionEntryInfo EntryInfo("parent", 1, 2, 4, 0);
+  OMPBuilder.registerTargetRegionFunction(EntryInfo, F, F->getName(),
+                                          "target_region_id");
+
+  // Finishing one function must leave offload metadata emission until the
+  // module is finalized.
+  OMPBuilder.finalize(F);
+  EXPECT_EQ(M->getNamedMetadata("omp_offload.info"), nullptr);
+  EXPECT_EQ(M->getNamedGlobal(".offloading.entry.target_region"), nullptr);
+
+  OMPBuilder.finalize();
+  NamedMDNode *OffloadMetadata = M->getNamedMetadata("omp_offload.info");
+  ASSERT_NE(OffloadMetadata, nullptr);
+  ASSERT_EQ(OffloadMetadata->getNumOperands(), 1u);
+  EXPECT_EQ(cast<MDString>(OffloadMetadata->getOperand(0)->getOperand(3))
+                ->getString(),
+            "parent");
+  EXPECT_NE(M->getNamedGlobal(".offloading.entry.target_region"), nullptr);
+  EXPECT_FALSE(verifyModule(*M, &errs()));
 }
 
 // Tests both registerTargetGlobalVariable and getAddrOfDeclareTargetVar as they

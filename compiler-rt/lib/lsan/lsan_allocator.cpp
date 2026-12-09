@@ -133,13 +133,24 @@ void *Reallocate(const StackTrace &stack, void *p, uptr new_size,
     ReportAllocationSizeTooBig(new_size, stack);
     return nullptr;
   }
-  RegisterDeallocation(p);
-  void *new_p =
-      allocator.Reallocate(GetAllocatorCache(), p, new_size, alignment);
-  if (new_p)
-    RegisterAllocation(stack, new_p, new_size);
-  else if (new_size != 0)
-    RegisterAllocation(stack, p, new_size);
+  if (!p)
+    return Allocate(stack, new_size, alignment, kAlwaysClearMemory);
+  if (!new_size) {
+    Deallocate(p);
+    return nullptr;
+  }
+  CHECK(allocator.PointerIsMine(p));
+  ChunkMetadata* m = Metadata(p);
+  CHECK(m);
+  const uptr old_size = m->requested_size;
+  // Allocate first: on failure p must be left untouched.
+  void* new_p = Allocate(stack, new_size, alignment, false);
+  if (!new_p)
+    return nullptr;
+  internal_memcpy(new_p, p, Min(new_size, old_size));
+  if (kAlwaysClearMemory && new_size > old_size && allocator.FromPrimary(new_p))
+    memset(reinterpret_cast<char*>(new_p) + old_size, 0, new_size - old_size);
+  Deallocate(p);
   return new_p;
 }
 

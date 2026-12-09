@@ -25,6 +25,7 @@
 #include "llvm/ADT/PointerUnion.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/Support/Allocator.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cstdint>
@@ -504,6 +505,9 @@ public:
   size_t getBlockID(ProgramPoint P) const;
 
   unsigned getNumFacts() const { return NextFactID.Value; }
+
+  /// The per-function arena backing the facts, loans and origins.
+  llvm::BumpPtrAllocator &getAllocator() { return FactAllocator; }
 
   /// Returns the origins that are referenced from more than one basic block.
   /// Only those need to survive block boundaries in the dataflow analyses; the

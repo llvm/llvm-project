@@ -655,7 +655,7 @@ int referenced_inside() {
 // CIR-BOTH:   %[[RET_ALLOCA:.*]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!s32i>
 // CIR-BOTH:   %[[LAMBDA_ALLOCA:.*]] = cir.alloca "lam" {{.*}} : !cir.ptr<!{{.*}}>
 // CIR-BOTH:   %[[GET_SL:.*]] = cir.get_global static_local @_ZZ17referenced_insidevE12static_local : !cir.ptr<!s32i>
-// CIR-BEFORE-LLP:   cir.local_init static_local @_ZZ17referenced_insidevE12static_local ctor {
+// CIR-BEFORE-LPP:   cir.local_init static_local @_ZZ17referenced_insidevE12static_local ctor {
 //
 // CIR: %[[GET_GUARD:.*]] = cir.get_global @_ZGVZ17referenced_insidevE12static_local : !cir.ptr<!s64i>
 // CIR: %[[GUARD_BYTE_PTR:.*]] = cir.cast bitcast %[[GET_GUARD]] : !cir.ptr<!s64i> -> !cir.ptr<!s8i>
@@ -672,8 +672,8 @@ int referenced_inside() {
 // CIR-BOTH:     %[[CALL:.*]] = cir.call @_Z3barv() : () -> (!s32i {llvm.noundef})
 // CIR-BOTH:     cir.store {{.*}} %[[CALL]], %[[GET_SL_INIT]] : !s32i, !cir.ptr<!s32i>
 //
-// CIR-BEFORE-LLP:     cir.yield
-// CIR-BEFORE-LLP:   }
+// CIR-BEFORE-LPP:     cir.yield
+// CIR-BEFORE-LPP:   }
 //
 // CIR:   }
 // CIR: }

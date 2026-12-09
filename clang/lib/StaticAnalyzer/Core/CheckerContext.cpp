@@ -106,3 +106,21 @@ bool CheckerContext::isNegative(const Expr *E) {
   DefinedSVal V = getSValBuilder().makeIntVal(0, false);
   return evalComparison(getSVal(E), BO_LT, V, getState());
 }
+
+ExplodedNode *CheckerContext::addTransitionImpl(const ProgramStateRef &State,
+                                                bool MarkAsSink,
+                                                ExplodedNode *P,
+                                                const ProgramPointTag *Tag) {
+  Changed = true;
+  const ProgramPoint &LocalLoc = (Tag ? Location.withTag(Tag) : Location);
+
+  if (!P)
+    P = getPredecessor();
+
+  Frontier.erase(P);
+  ExplodedNode *N = Eng.getCoreEngine().makeNode(
+      LocalLoc, State ? State : P->getState(), P, MarkAsSink);
+
+  Frontier.insert(N);
+  return N;
+}

@@ -105,8 +105,9 @@ inline IRHandle irhandle_image(const Type *SampledTy, unsigned Dim,
       SpecialTypeKind::STK_Image);
 }
 
-inline IRHandle irhandle_sampled_image(const Type *SampledTy,
-                                       const MachineInstr *ImageTy) {
+inline IRHandle
+irhandle_image(const Type *SampledTy, const MachineInstr *ImageTy,
+               SpecialTypeKind Kind = SpecialTypeKind::STK_Image) {
   assert(ImageTy->getOpcode() == SPIRV::OpTypeImage);
   unsigned AC = AccessQualifier::AccessQualifier::None;
   if (ImageTy->getNumOperands() > 8)
@@ -118,7 +119,12 @@ inline IRHandle irhandle_sampled_image(const Type *SampledTy,
           ImageTy->getOperand(4).getImm(), ImageTy->getOperand(5).getImm(),
           ImageTy->getOperand(6).getImm(), ImageTy->getOperand(7).getImm(), AC)
           .Val,
-      SpecialTypeKind::STK_SampledImage);
+      Kind);
+}
+
+inline IRHandle irhandle_sampled_image(const Type *SampledTy,
+                                       const MachineInstr *ImageTy) {
+  return irhandle_image(SampledTy, ImageTy, SpecialTypeKind::STK_SampledImage);
 }
 
 inline IRHandle irhandle_sampler() {

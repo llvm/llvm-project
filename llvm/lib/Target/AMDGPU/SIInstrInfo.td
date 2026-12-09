@@ -757,6 +757,12 @@ class mubuf_intrinsic_store<SDPatternOperator name, ValueType vt> : PatFrag <
   let MemoryVT = vt;
 }
 
+class mubuf_intrinsic_store_hi16<SDPatternOperator name> : PatFrag <
+  (ops node:$vdata, node:$rsrc, node:$vindex, node:$voffset, node:$soffset, node:$offset,
+            node:$auxiliary, node:$idxen),
+  (name (srl node:$vdata, (i32 16)), node:$rsrc, node:$vindex, node:$voffset, node:$soffset, 
+        node:$offset, node:$auxiliary, node:$idxen)>;
+
 class mtbuf_intrinsic_load<SDPatternOperator name, ValueType vt> : PatFrag <
   (ops node:$rsrc, node:$vindex, node:$voffset, node:$soffset, node:$offset,
             node:$format, node:$auxiliary, node:$idxen),
@@ -1251,12 +1257,12 @@ class NamedIntOperand<string prefix, bit Optional = 1, string name = NAME>
                     !if(AlwaysPrint, "true", "false")#"); }";
 }
 
-class NamedBitOperand<string Id, string Name = NAME, bit AlwaysIgnoreNegative = 0>
+class NamedBitOperand<string Id, string Name = NAME>
     : CustomOperand<1, Name, i1> {
   let PredicateMethod = "isImmTy<AMDGPUOperand::"#ImmTy#">";
   let ParserMethod =
     "[this](OperandVector &Operands) -> ParseStatus { "#
-    "return parseNamedBit(\""#Id#"\", Operands, AMDGPUOperand::"#ImmTy# !if(AlwaysIgnoreNegative, ", true", ", false")#"); }";
+    "return parseNamedBit(\""#Id#"\", Operands, AMDGPUOperand::"#ImmTy#"); }";
   let PrintMethod = "[this](const MCInst *MI, unsigned OpNo, "#
     "const MCSubtargetInfo &STI, raw_ostream &O) { "#
     "printNamedBit(MI, OpNo, O, \""#Id#"\"); }";
@@ -1296,6 +1302,27 @@ def Offset1 : NamedIntOperand<"offset1">;
 }
 
 def gds : NamedBitOperand<"gds", "GDS">;
+def GDS1 : ValuePredicatedOperand<gds, "Op.getImm()">;
+
+// The lds modifier of LDS DMA loads and stores, and of the loads that have
+// LDS DMA variants, where it can only be zero.
+def lds : NamedBitOperand<"lds", "LDS">;
+def LDS0 : ValuePredicatedOperand<lds, "!Op.getImm()", 1>;
+def LDS1 : ValuePredicatedOperand<lds, "Op.getImm()">;
+
+// The address-mode modifiers of buffer instructions. Each variant requires
+// the values that select it.
+def offen : NamedBitOperand<"offen", "Offen">;
+def Offen0 : ValuePredicatedOperand<offen, "!Op.getImm()", 1>;
+def Offen1 : ValuePredicatedOperand<offen, "Op.getImm()">;
+
+def idxen : NamedBitOperand<"idxen", "Idxen">;
+def Idxen0 : ValuePredicatedOperand<idxen, "!Op.getImm()", 1>;
+def Idxen1 : ValuePredicatedOperand<idxen, "Op.getImm()">;
+
+def addr64 : NamedBitOperand<"addr64", "Addr64">;
+def Addr64_0 : ValuePredicatedOperand<addr64, "!Op.getImm()", 1>;
+def Addr64_1 : ValuePredicatedOperand<addr64, "Op.getImm()">;
 
 def omod : CustomOperand<1, "OModSI">;
 def omod0 : DefaultOperand<omod, 0>;
@@ -1304,7 +1331,9 @@ def omod0 : DefaultOperand<omod, 0>;
 // default to help deal with some cases where the operand appears
 // before a mandatory operand.
 def Clamp : NamedBitOperand<"clamp">;
-def Clamp0 : DefaultOperand<Clamp, 0>;
+def Clamp0 : DefaultOperand<Clamp, 0> {
+  let DecoderMethod = "decodeClamp";
+}
 def highmod : NamedBitOperand<"high", "High">;
 
 def CPol : CustomOperand<1>;
@@ -1318,14 +1347,19 @@ def CPol_NonGLC_WithDefault : DefaultOperand<CPol_NonGLC, 0>;
 def IsAsync : NamedBitOperand<"isasync">;
 
 def TFE : NamedBitOperand<"tfe">;
+def TFE0 : ValuePredicatedOperand<TFE, "!Op.getImm()", 1>;
+def TFE1 : ValuePredicatedOperand<TFE, "Op.getImm()">;
+
 def UNorm : NamedBitOperand<"unorm">;
 def DA : NamedBitOperand<"da">;
 def R128A16 : CustomOperand<1, type=i1>;
 def A16 : NamedBitOperand<"a16">;
 def D16 : NamedBitOperand<"d16">;
 def LWE : NamedBitOperand<"lwe">;
-def exp_compr : NamedBitOperand<"compr", "ExpCompr", 1>;
+def exp_compr : NamedBitOperand<"compr", "ExpCompr">;
 def exp_vm : NamedBitOperand<"vm", "ExpVM">;
+def exp_done : NamedBitOperand<"done", "Done">;
+def exp_row_en : NamedBitOperand<"row_en", "RowEn">;
 
 // The MTBUF format modifier, as in "s[0:3], s1 format:[BUF_FMT_32_FLOAT]".
 def format : CustomOperand<1, "Format", i8> {
