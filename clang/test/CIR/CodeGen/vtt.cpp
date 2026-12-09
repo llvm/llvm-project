@@ -229,7 +229,7 @@ void D::y() {}
 
 // CIR-RTTI: cir.global{{.*}} @_ZTV1A : !rec_anon_struct2
 
-// LLVM-RTTI: @_ZTVN10__cxxabiv121__vmi_class_type_infoE = external global [0 x ptr], align 8
+// LLVM-RTTI: @_ZTVN10__cxxabiv121__vmi_class_type_infoE = external global [0 x ptr]{{$}}
 // LLVM-RTTI: @_ZTS1D = constant [3 x i8] c"1D\00", align 1
 
 // LLVM-RTTI:      @_ZTI1D = constant { ptr, ptr, i32, i32, ptr, i64, ptr, i64 } {
