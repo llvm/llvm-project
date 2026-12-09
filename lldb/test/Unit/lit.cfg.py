@@ -3,6 +3,7 @@
 # Configuration file for the 'lit' test runner.
 
 import os
+import shutil
 import sys
 
 import lit.formats
@@ -18,6 +19,14 @@ config.suffixes = []
 # test_exec_root: The root path where tests should be run.
 config.test_source_root = os.path.join(config.lldb_obj_root, "unittests")
 config.test_exec_root = config.test_source_root
+
+# LLDB's default index cache directory, see ModuleListProperties(). Start each
+# lit.py invocation with it empty, so that the results don't depend on what
+# earlier runs cached.
+if os.path.isdir(config.lldb_index_cache):
+    lit_config.note("Deleting index cache at %s." % config.lldb_index_cache)
+    shutil.rmtree(config.lldb_index_cache)
+config.environment["LLDB_DEFAULT_INDEX_CACHE_DIR"] = config.lldb_index_cache
 
 # One of our unit tests dynamically links against python.dll, and on Windows
 # it needs to be able to find it at runtime.  This is fine if Python is on your
