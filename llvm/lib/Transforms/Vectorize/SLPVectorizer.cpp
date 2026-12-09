@@ -31610,6 +31610,7 @@ void BoUpSLP::computeMinimumValueSizes() {
             static_cast<Instruction::BinaryOps>(OBO->getOpcode());
         ConstantRange LHSRange = getOperandRange(UI->getOperand(0), Range);
         ConstantRange RHSRange = getOperandRange(UI->getOperand(1), Range);
+        // Clear wrap flags that are proven safe so we don't drop them.
         for (unsigned Flag : {OverflowingBinaryOperator::NoUnsignedWrap,
                               OverflowingBinaryOperator::NoSignedWrap}) {
           if ((Mask & Flag) &&
