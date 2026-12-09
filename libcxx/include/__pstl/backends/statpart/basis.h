@@ -496,7 +496,6 @@ __merge(_RandomAccessIterator1 __first1,
   }
 }
 
-
 template <class _InputIterator, class _OutputIterator, class _Compare>
 _OutputIterator __uninitialized_merge__move(
     _InputIterator __first, _InputIterator __mid, _InputIterator __last, _OutputIterator __result, _Compare __comp) {
