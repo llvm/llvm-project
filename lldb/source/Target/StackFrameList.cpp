@@ -73,17 +73,6 @@ bool SyntheticStackFrameList::FetchFramesUpTo(
 
   // Use the provider to generate frames lazily.
   if (m_provider) {
-    // Count how many synthetic frames already exist so we assign unique CFAs
-    // to new ones. This must not be a local initialized to zero — when
-    // FetchFramesUpTo is called incrementally (first for a small range, then
-    // for the full stack), a zero-initialized counter would hand out duplicate
-    // CFA values, creating StackID collisions for PC-less synthetic frames.
-    size_t num_synthetic_frames = 0;
-    for (const auto &f : m_frames) {
-      if (f && f->IsSynthetic())
-        num_synthetic_frames++;
-    }
-
     // Keep fetching until we reach end_idx or the provider returns an error.
     for (uint32_t idx = m_frames.size(); idx <= end_idx; idx++) {
       if (allow_interrupt &&
@@ -110,11 +99,6 @@ bool SyntheticStackFrameList::FetchFramesUpTo(
         break;
       }
       StackFrameSP frame_sp = *frame_or_err;
-      // Synthetic frames can provide a CFA.  If they haven't, set it to the
-      // frame index which will at least order the frames on this stop.
-      if (frame_sp->IsSynthetic() && !frame_sp->GetStackID().IsValid())
-        frame_sp->GetStackID().SetCFA(num_synthetic_frames++,
-                                      GetThread().GetProcess().get());
       // Set the frame list weak pointer so ExecutionContextRef can resolve
       // the frame without calling Thread::GetStackFrameList().
       frame_sp->m_frame_list_id = GetIdentifier();
