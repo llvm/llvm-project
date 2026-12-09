@@ -1,6 +1,6 @@
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir %s -o - | FileCheck %s --check-prefixes=CIR,C
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -clangir-disable-passes -emit-cir %s -o - | FileCheck %s --check-prefixes=CIR,C
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o - | FileCheck %s --check-prefixes=LLVM,LLVM-C
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -x c++ -fclangir -emit-cir %s -o - | FileCheck %s --check-prefixes=CIR,CXX
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -x c++ -fclangir -clangir-disable-passes -emit-cir %s -o - | FileCheck %s --check-prefixes=CIR,CXX
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -x c++ -fclangir -emit-llvm %s -o - | FileCheck %s --check-prefixes=LLVM,LLVM-CXX
 
 #ifndef __cplusplus
@@ -22,7 +22,11 @@ __attribute__((naked)) void S::f(int value) {
 #endif
 
 // CIR-SAME: attributes {{.*}}naked
-// CIR-NEXT: cir.asm
+// Check before the CIR passes can remove an unused return slot or argument
+// spills.
+// CIR-NOT: cir.alloca
+// CIR-NOT: cir.store
+// CIR: cir.asm
 // C: {"movl %edi, %eax; retq"
 // CXX: {"retq"
 // CIR-NEXT: cir.unreachable

@@ -463,11 +463,6 @@ void CIRGenFunction::LexicalScope::emitImplicitReturn() {
     }
   }
 
-  // Naked functions supply their own epilogue in assembly.
-  if (fd && fd->hasAttr<NakedAttr>()) {
-    cir::UnreachableOp::create(builder, localScope->endLoc, /*implicit=*/true);
-    return;
-  }
   emitReturn(localScope->endLoc).setImplicit(true);
 }
 
@@ -736,6 +731,10 @@ void CIRGenFunction::finishFunction(SourceLocation endLoc) {
          "FullExprCleanupScope");
 
   emitEndEHSpec(curCodeDecl);
+
+  // Naked functions supply their own epilogue in assembly.
+  if (curCodeDecl && curCodeDecl->hasAttr<NakedAttr>())
+    cir::UnreachableOp::create(builder, getLoc(endLoc), /*implicit=*/true);
 }
 
 mlir::LogicalResult CIRGenFunction::emitFunctionBody(const clang::Stmt *body) {
