@@ -354,7 +354,11 @@ SmallVector<std::unique_ptr<InputFile>, 0> BitcodeCompiler::compile() {
                              createAddBufferFn(files, filenames),
                              !ctx.arg.dtltoDistributor.empty()));
 
-  if (!ctx.bitcodeFiles.empty())
+  if (!ctx.bitcodeFiles.empty()) {
+    // --lto-emit-llvm relies on PreCodeGenModuleHook, which is skipped on a
+    // partition cache hit.
+    bool cacheLTOPartitions =
+        ctx.arg.ltoPartitionsUseThinLTOCache && !ctx.arg.emitLLVM;
     checkError(ctx.e, ltoObj->run(
                           [&](size_t task, const Twine &moduleName) {
                             buf[task].first = moduleName.str();
@@ -362,7 +366,8 @@ SmallVector<std::unique_ptr<InputFile>, 0> BitcodeCompiler::compile() {
                                 std::make_unique<raw_svector_ostream>(
                                     buf[task].second));
                           },
-                          cache));
+                          cache, cacheLTOPartitions));
+  }
 
   // Emit empty index files for non-indexed files but not in single-module mode.
   if (ctx.arg.thinLTOModulesToCompile.empty()) {
@@ -440,7 +445,7 @@ SmallVector<std::unique_ptr<InputFile>, 0> BitcodeCompiler::compile() {
       ltoObjName = ctx.saver.save(path.str());
     }
     if (savePrelink || ctx.arg.ltoEmitAsm)
-      saveBuffer(buf[i].second, ltoObjName);
+      saveBuffer(objBuf, ltoObjName);
     if (!ctx.arg.ltoEmitAsm)
       ret.push_back(createObjFile(ctx, MemoryBufferRef(objBuf, ltoObjName)));
   }

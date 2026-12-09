@@ -268,7 +268,7 @@ public:
       bool shouldTreatAllArgAsNoEscape(FunctionDecl *FDecl) {
         std::string PreviousName = safeGetName(FDecl);
         for (auto *Decl = FDecl->getParent(); Decl; Decl = Decl->getParent()) {
-          if (!isa<NamespaceDecl>(Decl) && !isa<CXXRecordDecl>(Decl))
+          if (!isa<NamespaceDecl, CXXRecordDecl>(Decl))
             return false;
           if (auto *NS = dyn_cast<NamespaceDecl>(Decl); NS && NS->isInline())
             continue;
@@ -732,7 +732,7 @@ public:
       }
     }
     T = T->getUnqualifiedDesugaredType();
-    bool IsPtr = isa<PointerType>(T) || isa<ObjCObjectPointerType>(T);
+    bool IsPtr = isa<PointerType, ObjCObjectPointerType>(T);
     Os << (IsPtr ? "raw pointer" : "raw reference") << " to ";
     Os << Model->typeName();
 

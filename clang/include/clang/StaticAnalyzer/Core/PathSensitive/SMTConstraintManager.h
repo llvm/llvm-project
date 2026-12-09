@@ -229,7 +229,7 @@ public:
                                      SymbolReaper &SymReaper) override {
     ConstraintSMTType CZ = State->get<ConstraintSMT>();
     ConstraintSMTType::Factory &CZFactory = State->get_context<ConstraintSMT>();
-    llvm::SmallVector<ConstraintEntry> Constraints(CZ.begin(), CZ.end());
+    llvm::SmallVector<ConstraintEntry> Constraints = llvm::to_vector(CZ);
     llvm::DenseMap<SymbolRef, SmallVector<size_t>> ConstraintsBySym;
     llvm::DenseSet<SymbolRef> TraversedSymbols;
     llvm::SmallVector<SymbolRef> WorkList;
@@ -243,7 +243,7 @@ public:
       }
     }
 
-    while (WorkList.size()) {
+    while (!WorkList.empty()) {
       SymbolRef Item = WorkList.pop_back_val();
       for (auto Idx : ConstraintsBySym[Item]) {
         if (RetainedConstraints.test(Idx))
@@ -278,17 +278,14 @@ public:
 
     ++Space;
     Out << '[' << NL;
-    for (ConstraintSMTType::iterator I = Constraints.begin();
-         I != Constraints.end(); ++I) {
+    auto PrintEntry = [&](const auto &Entry) {
       Indent(Out, Space, IsDot)
-          << "{ \"symbol\": \"" << I->first << "\", \"range\": \"";
-      I->second->print(Out);
+          << "{ \"symbol\": \"" << Entry.first << "\", \"range\": \"";
+      Entry.second->print(Out);
       Out << "\" }";
-
-      if (std::next(I) != Constraints.end())
-        Out << ',';
-      Out << NL;
-    }
+    };
+    llvm::interleave(Constraints, PrintEntry, [&] { Out << ',' << NL; });
+    Out << NL;
 
     --Space;
     Indent(Out, Space, IsDot) << "],";

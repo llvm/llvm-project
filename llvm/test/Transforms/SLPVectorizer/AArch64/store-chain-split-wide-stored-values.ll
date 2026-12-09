@@ -31,8 +31,8 @@ define void @test(ptr noalias %d, ptr noalias %dct) {
 ; CHECK-NEXT:    [[TMP29:%.*]] = freeze <8 x i32> [[TMP14]]
 ; CHECK-NEXT:    [[TMP30:%.*]] = shufflevector <8 x i32> [[TMP16]], <8 x i32> [[TMP29]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
 ; CHECK-NEXT:    [[TMP17:%.*]] = add nsw <8 x i32> [[TMP29]], [[TMP30]]
-; CHECK-NEXT:    [[TMP18:%.*]] = shufflevector <8 x i32> [[TMP6]], <8 x i32> [[TMP11]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
-; CHECK-NEXT:    [[TMP19:%.*]] = shufflevector <8 x i32> [[TMP6]], <8 x i32> [[TMP11]], <8 x i32> <i32 4, i32 5, i32 6, i32 7, i32 12, i32 13, i32 14, i32 15>
+; CHECK-NEXT:    [[TMP18:%.*]] = shufflevector <8 x i32> [[TMP6]], <8 x i32> [[TMP10]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
+; CHECK-NEXT:    [[TMP19:%.*]] = shufflevector <8 x i32> [[TMP6]], <8 x i32> [[TMP10]], <8 x i32> <i32 4, i32 5, i32 6, i32 7, i32 12, i32 13, i32 14, i32 15>
 ; CHECK-NEXT:    [[TMP31:%.*]] = freeze <8 x i32> [[TMP18]]
 ; CHECK-NEXT:    [[TMP32:%.*]] = shufflevector <8 x i32> [[TMP19]], <8 x i32> [[TMP31]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
 ; CHECK-NEXT:    [[TMP20:%.*]] = add nsw <8 x i32> [[TMP31]], [[TMP32]]
@@ -70,8 +70,8 @@ define void @test(ptr noalias %d, ptr noalias %dct) {
 ; SPLIT-NEXT:    [[TMP17:%.*]] = freeze <8 x i32> [[TMP14]]
 ; SPLIT-NEXT:    [[TMP18:%.*]] = shufflevector <8 x i32> [[TMP16]], <8 x i32> [[TMP17]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
 ; SPLIT-NEXT:    [[TMP19:%.*]] = add nsw <8 x i32> [[TMP17]], [[TMP18]]
-; SPLIT-NEXT:    [[TMP20:%.*]] = shufflevector <8 x i32> [[TMP6]], <8 x i32> [[TMP11]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
-; SPLIT-NEXT:    [[TMP21:%.*]] = shufflevector <8 x i32> [[TMP6]], <8 x i32> [[TMP11]], <8 x i32> <i32 4, i32 5, i32 6, i32 7, i32 12, i32 13, i32 14, i32 15>
+; SPLIT-NEXT:    [[TMP20:%.*]] = shufflevector <8 x i32> [[TMP6]], <8 x i32> [[TMP10]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
+; SPLIT-NEXT:    [[TMP21:%.*]] = shufflevector <8 x i32> [[TMP6]], <8 x i32> [[TMP10]], <8 x i32> <i32 4, i32 5, i32 6, i32 7, i32 12, i32 13, i32 14, i32 15>
 ; SPLIT-NEXT:    [[TMP22:%.*]] = freeze <8 x i32> [[TMP20]]
 ; SPLIT-NEXT:    [[TMP23:%.*]] = shufflevector <8 x i32> [[TMP21]], <8 x i32> [[TMP22]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
 ; SPLIT-NEXT:    [[TMP24:%.*]] = add nsw <8 x i32> [[TMP22]], [[TMP23]]

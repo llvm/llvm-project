@@ -4308,7 +4308,7 @@ void GNUELFDumper<ELFT>::printSymbol(const Elf_Sym &Symbol, unsigned SymIndex,
   unsigned char SymbolType = Symbol.getType();
   if (this->Obj.getHeader().e_machine == ELF::EM_AMDGPU &&
       SymbolType >= ELF::STT_LOOS && SymbolType < ELF::STT_HIOS)
-    Fields[3].Str = EnumStrings(AMDGPUSymbolTypes).toStringOrHex(SymbolType, 1);
+    Fields[3].Str = EnumStrings(AMDGPUSymbolTypes).toStringOrHex(SymbolType);
   else if (this->Obj.getHeader().e_machine == ELF::EM_SPARCV9 &&
            SymbolType == ELF::STT_SPARC_REGISTER)
     Fields[3].Str = EnumStrings(SPARCSymbolTypes).toStringOrHex(SymbolType, 1);
@@ -4376,7 +4376,7 @@ void GNUELFDumper<ELFT>::printHashedSymbol(const Elf_Sym *Symbol,
   unsigned char SymbolType = Symbol->getType();
   if (this->Obj.getHeader().e_machine == ELF::EM_AMDGPU &&
       SymbolType >= ELF::STT_LOOS && SymbolType < ELF::STT_HIOS)
-    Fields[4].Str = EnumStrings(AMDGPUSymbolTypes).toString(SymbolType, 1);
+    Fields[4].Str = EnumStrings(AMDGPUSymbolTypes).toStringOrHex(SymbolType);
   else
     Fields[4].Str = getElfSymbolTypes().toStringOrHex(SymbolType, 1);
 
