@@ -3441,7 +3441,7 @@ def isSafeStackArch : RuntimeLibcallAvailability<(any_of
     IsAArch64, IsARM, IsThumb, IsHexagon, IsRISCV, IsSPARC, IsX86,
     IsMIPS, IsLoongArch, IsVE, IsBPF, IsArchCSKY, IsArchArc, IsArchM68k,
     IsArchXtensa, (all_of IsSystemZ, (not IsOSzOS)),
-    (all_of IsPPC64, (not IsOSAIX)))>;
+    (all_of IsPPC64, IsOSLinux))>;
 
 def isSafeStackPointerAddress : RuntimeLibcallAvailability<
     (all_of (any_of IsAArch64, IsARM, IsThumb, IsX86), IsAndroid)>;
