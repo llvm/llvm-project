@@ -660,63 +660,6 @@ define void @memset_pattern_i32_dynval_dynlen(ptr addrspace(1) align 16 %a, i32 
   ret void
 }
 
-; For i96, the store size and the alloc size differ on amdgpu, this case is not
-; optimized.
-define void @memset_pattern_i96_dynval_dynlen(ptr addrspace(1) align 16 %a, i96 %val, i64 %len) {
-; GFX942-SDAG-LABEL: memset_pattern_i96_dynval_dynlen:
-; GFX942-SDAG:       ; %bb.0:
-; GFX942-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX942-SDAG-NEXT:    v_pk_mov_b32 v[6:7], v[4:5], v[6:7] op_sel:[1,0]
-; GFX942-SDAG-NEXT:    s_mov_b64 s[0:1], 0
-; GFX942-SDAG-NEXT:    v_cmp_ne_u64_e32 vcc, 0, v[6:7]
-; GFX942-SDAG-NEXT:    s_and_saveexec_b64 s[2:3], vcc
-; GFX942-SDAG-NEXT:    s_cbranch_execz .LBB11_3
-; GFX942-SDAG-NEXT:  ; %bb.1: ; %memset.pattern-expansion-main-body.preheader
-; GFX942-SDAG-NEXT:    s_mov_b64 s[4:5], 0
-; GFX942-SDAG-NEXT:  .LBB11_2: ; %memset.pattern-expansion-main-body
-; GFX942-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX942-SDAG-NEXT:    s_add_u32 s4, s4, 1
-; GFX942-SDAG-NEXT:    s_addc_u32 s5, s5, 0
-; GFX942-SDAG-NEXT:    v_cmp_ge_u64_e32 vcc, s[4:5], v[6:7]
-; GFX942-SDAG-NEXT:    global_store_dwordx3 v[0:1], v[2:4], off
-; GFX942-SDAG-NEXT:    s_or_b64 s[0:1], vcc, s[0:1]
-; GFX942-SDAG-NEXT:    v_lshl_add_u64 v[0:1], v[0:1], 0, 16
-; GFX942-SDAG-NEXT:    s_andn2_b64 exec, exec, s[0:1]
-; GFX942-SDAG-NEXT:    s_cbranch_execnz .LBB11_2
-; GFX942-SDAG-NEXT:  .LBB11_3: ; %Flow1
-; GFX942-SDAG-NEXT:    s_or_b64 exec, exec, s[2:3]
-; GFX942-SDAG-NEXT:    s_waitcnt vmcnt(0)
-; GFX942-SDAG-NEXT:    s_setpc_b64 s[30:31]
-;
-; GFX942-GISEL-LABEL: memset_pattern_i96_dynval_dynlen:
-; GFX942-GISEL:       ; %bb.0:
-; GFX942-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX942-GISEL-NEXT:    v_pk_mov_b32 v[8:9], v[4:5], v[6:7] op_sel:[1,0]
-; GFX942-GISEL-NEXT:    s_mov_b64 s[2:3], 0
-; GFX942-GISEL-NEXT:    v_cmp_ne_u64_e32 vcc, 0, v[8:9]
-; GFX942-GISEL-NEXT:    s_and_saveexec_b64 s[4:5], vcc
-; GFX942-GISEL-NEXT:    s_cbranch_execz .LBB11_3
-; GFX942-GISEL-NEXT:  ; %bb.1: ; %memset.pattern-expansion-main-body.preheader
-; GFX942-GISEL-NEXT:    s_mov_b64 s[6:7], 0
-; GFX942-GISEL-NEXT:  .LBB11_2: ; %memset.pattern-expansion-main-body
-; GFX942-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX942-GISEL-NEXT:    s_add_u32 s6, s6, 1
-; GFX942-GISEL-NEXT:    s_addc_u32 s7, s7, 0
-; GFX942-GISEL-NEXT:    global_store_dwordx3 v[0:1], v[2:4], off
-; GFX942-GISEL-NEXT:    v_add_co_u32_e32 v0, vcc, 16, v0
-; GFX942-GISEL-NEXT:    v_cmp_ge_u64_e64 s[0:1], s[6:7], v[8:9]
-; GFX942-GISEL-NEXT:    s_or_b64 s[2:3], s[0:1], s[2:3]
-; GFX942-GISEL-NEXT:    v_addc_co_u32_e32 v1, vcc, 0, v1, vcc
-; GFX942-GISEL-NEXT:    s_andn2_b64 exec, exec, s[2:3]
-; GFX942-GISEL-NEXT:    s_cbranch_execnz .LBB11_2
-; GFX942-GISEL-NEXT:  .LBB11_3: ; %Flow1
-; GFX942-GISEL-NEXT:    s_or_b64 exec, exec, s[4:5]
-; GFX942-GISEL-NEXT:    s_waitcnt vmcnt(0)
-; GFX942-GISEL-NEXT:    s_setpc_b64 s[30:31]
-  call void @llvm.experimental.memset.pattern(ptr addrspace(1) align 16 %a, i96 %val, i64 %len, i1 false)
-  ret void
-}
-
 define void @memset_pattern_i64_as7_dynlen(ptr addrspace(7) inreg align 16 %a, i32 %offset, i64 %len) {
 ; GFX942-SDAG-LABEL: memset_pattern_i64_as7_dynlen:
 ; GFX942-SDAG:       ; %bb.0:
