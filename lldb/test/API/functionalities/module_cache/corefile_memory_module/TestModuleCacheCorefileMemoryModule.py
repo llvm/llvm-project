@@ -1,5 +1,5 @@
 """Test that symbol tables of binaries read out of a corefile's memory
-are not saved in the LLDB index cache."""
+are not saved in the LLDB index cache, but their Bloom filters are."""
 
 import glob
 import os
@@ -21,9 +21,9 @@ class ModuleCacheCorefileMemoryModuleTestCase(TestBase):
             'settings set -g symbols.lldb-index-cache.path "%s"' % self.cache_dir
         )
 
-    def get_symtab_cache_files(self, basename):
+    def get_cache_files(self, basename, kind="symtab"):
         module_file_glob = os.path.join(
-            self.cache_dir, "llvmcache-*%s*-symtab-*" % basename
+            self.cache_dir, "llvmcache-*%s*-%s-*" % (basename, kind)
         )
         return glob.glob(module_file_glob)
 
@@ -33,7 +33,9 @@ class ModuleCacheCorefileMemoryModuleTestCase(TestBase):
         """Create a corefile, then remove the binary from disk so lldb
         must read it out of the corefile's memory. With caching of memory
         modules enabled, confirm that no symbol table for the binary is
-        written to the index cache."""
+        written to the index cache. Its Bloom filter is, so the next session
+        defers loading its symbols, and reads them out of the corefile's
+        memory when something needs them."""
         self.build()
         exe = self.getBuildArtifact("a.out")
         corefile = self.getBuildArtifact("process.core")
@@ -48,11 +50,20 @@ class ModuleCacheCorefileMemoryModuleTestCase(TestBase):
         )
         exe_module = target.FindModule(lldb.SBFileSpec("a.out"))
         self.assertGreater(exe_module.GetNumSymbols(), 0)
-        cache_files = self.get_symtab_cache_files("a.out")
+        cache_files = self.get_cache_files("a.out")
         self.assertEqual(
             len(cache_files), 1, "expected a symtab cache file for the live binary"
         )
         for cache_file in cache_files:
+            os.unlink(cache_file)
+        # Bloom filters are cached by default.
+        bloom_filter_files = self.get_cache_files("a.out", "bloomfilter")
+        self.assertEqual(
+            len(bloom_filter_files),
+            1,
+            "expected a Bloom filter cache file for the live binary",
+        )
+        for cache_file in bloom_filter_files:
             os.unlink(cache_file)
 
         # Save a stack-only corefile, plus the binary's __TEXT and
@@ -105,4 +116,25 @@ class ModuleCacheCorefileMemoryModuleTestCase(TestBase):
         self.assertGreater(exe_module.GetNumSymbols(), 0)
 
         # Confirm no symbol table was saved in the index cache for the binary.
-        self.assertEqual(len(self.get_symtab_cache_files("a.out")), 0)
+        self.assertEqual(len(self.get_cache_files("a.out")), 0)
+        # A name lookup builds the name indexes, which saves the Bloom filter.
+        self.assertGreater(exe_module.FindSymbols("main").GetSize(), 0)
+        self.assertEqual(len(self.get_cache_files("a.out", "bloomfilter")), 1)
+
+        # The next session defers loading the symbols until something needs
+        # them: here, a.out's debug map symbol file, when symbols are preloaded.
+        exe_module = None
+        self.dbg.DeleteTarget(target)
+        self.dbg.MemoryPressureDetected()
+        target = self.dbg.CreateTarget(None)
+        self.assertTrue(target.IsValid())
+        process = target.LoadCore(corefile)
+        self.assertTrue(process.IsValid(), PROCESS_IS_VALID)
+        exe_module = target.FindModule(lldb.SBFileSpec("a.out"))
+        self.assertTrue(exe_module.IsValid())
+        self.assertGreater(exe_module.FindSymbols("main").GetSize(), 0)
+        self.assertTrue(
+            exe_module.GetSymtabState() & lldb.eSymtabStateParsedFromObjectFile
+        )
+        # Still no symbol table in the index cache.
+        self.assertEqual(len(self.get_cache_files("a.out")), 0)
