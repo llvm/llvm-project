@@ -2199,6 +2199,18 @@ bool ScalarEvolution::willNotOverflow(Instruction::BinaryOps BinOp, bool Signed,
   const SCEV *A = (this->*Extension)(Operation(LHS, RHS), WideTy, 0);
   const SCEV *LHSB = (this->*Extension)(LHS, WideTy, 0);
   const SCEV *RHSB = (this->*Extension)(RHS, WideTy, 0);
+  // Check the operand ranges before building the wide operation. The
+  // extensions are built first, because they may infer no-wrap flags for
+  // LHS op RHS, LHS and RHS.
+  ConstantRange LHSRange = Signed ? getSignedRange(LHS) : getUnsignedRange(LHS);
+  ConstantRange RHSRange = Signed ? getSignedRange(RHS) : getUnsignedRange(RHS);
+  if (ConstantRange::makeGuaranteedNoWrapRegion(
+          BinOp, RHSRange,
+          Signed ? OverflowingBinaryOperator::NoSignedWrap
+                 : OverflowingBinaryOperator::NoUnsignedWrap)
+          .contains(LHSRange))
+    return true;
+
   const SCEV *B = Operation(LHSB, RHSB);
   if (A == B)
     return true;
