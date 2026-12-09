@@ -1511,6 +1511,11 @@ void fir::BoxEleSizeOp::getCanonicalizationPatterns(
   results.insert<FoldBoxEleSize>(context);
 }
 
+mlir::Speculation::Speculatability fir::BoxEleSizeOp::getSpeculatability() {
+  return mayBeAbsentBox(getVal()) ? mlir::Speculation::NotSpeculatable
+                                  : mlir::Speculation::Speculatable;
+}
+
 //===----------------------------------------------------------------------===//
 // BoxDimsOp
 //===----------------------------------------------------------------------===//
@@ -6613,6 +6618,12 @@ void fir::IsContiguousBoxOp::getCanonicalizationPatterns(
   patterns.add<SimplifyIsContiguousBoxOp>(context);
 }
 
+mlir::Speculation::Speculatability
+fir::IsContiguousBoxOp::getSpeculatability() {
+  return mayBeAbsentBox(getBox()) ? mlir::Speculation::NotSpeculatable
+                                  : mlir::Speculation::Speculatable;
+}
+
 //===----------------------------------------------------------------------===//
 // BoxTotalElementsOp
 //===----------------------------------------------------------------------===//
@@ -6648,6 +6659,12 @@ mlir::LogicalResult SimplifyBoxTotalElementsOp::matchAndRewrite(
 void fir::BoxTotalElementsOp::getCanonicalizationPatterns(
     mlir::RewritePatternSet &patterns, mlir::MLIRContext *context) {
   patterns.add<SimplifyBoxTotalElementsOp>(context);
+}
+
+mlir::Speculation::Speculatability
+fir::BoxTotalElementsOp::getSpeculatability() {
+  return mayBeAbsentBox(getBox()) ? mlir::Speculation::NotSpeculatable
+                                  : mlir::Speculation::Speculatable;
 }
 
 //===----------------------------------------------------------------------===//

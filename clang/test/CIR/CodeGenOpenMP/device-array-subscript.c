@@ -90,13 +90,13 @@ double stride3d(int i, int j, int k) {
 // CIR:         %[[A:.*]] = cir.alloca "a" {{.*}} : !cir.ptr<!cir.array<!cir.array<!cir.array<!cir.double x 10> x 5> x 2>, target_address_space(5)>
 // CIR:         %[[FLAT:.*]] = cir.cast address_space %[[A]] : !cir.ptr<!cir.array<!cir.array<!cir.array<!cir.double x 10> x 5> x 2>, target_address_space(5)> -> !cir.ptr<!cir.array<!cir.array<!cir.array<!cir.double x 10> x 5> x 2>>
 // CIR:         %[[DECAY:.*]] = cir.cast array_to_ptrdecay %[[FLAT]] : !cir.ptr<!cir.array<!cir.array<!cir.array<!cir.double x 10> x 5> x 2>> -> !cir.ptr<!cir.array<!cir.array<!cir.double x 10> x 5>>
-// CIR:         %[[ADD:.*]] = cir.ptr_stride %[[DECAY]], %{{.*}} : (!cir.ptr<!cir.array<!cir.array<!cir.double x 10> x 5>>, !s32i) -> !cir.ptr<!cir.array<!cir.array<!cir.double x 10> x 5>>
-// CIR:         %[[PLANE:.*]] = cir.ptr_stride %[[ADD]], %{{.*}} : (!cir.ptr<!cir.array<!cir.array<!cir.double x 10> x 5>>, !s64i) -> !cir.ptr<!cir.array<!cir.array<!cir.double x 10> x 5>>
+// CIR:         %[[ADD:.*]] = cir.ptr_stride inbounds %[[DECAY]], %{{.*}} : (!cir.ptr<!cir.array<!cir.array<!cir.double x 10> x 5>>, !s32i) -> !cir.ptr<!cir.array<!cir.array<!cir.double x 10> x 5>>
+// CIR:         %[[PLANE:.*]] = cir.ptr_stride inbounds %[[ADD]], %{{.*}} : (!cir.ptr<!cir.array<!cir.array<!cir.double x 10> x 5>>, !s64i) -> !cir.ptr<!cir.array<!cir.array<!cir.double x 10> x 5>>
 // CIR:         cir.get_element inbounds %[[PLANE]][%{{.*}} : !s64i] : !cir.ptr<!cir.array<!cir.array<!cir.double x 10> x 5>> -> !cir.ptr<!cir.array<!cir.double x 10>>
 
 // LLVM-LABEL: define hidden double @stride3d(
 // LLVMCIR:      alloca [2 x [5 x [10 x double]]], align 8, addrspace(5)
-// LLVMCIR:      %[[ROW:.*]] = getelementptr inbounds [5 x [10 x double]], ptr
+// LLVMCIR:      %[[ROW:.*]] = getelementptr inbounds [5 x [10 x double]], ptr %{{.*}}, i64 0, i64
 // OGCG:         call align 8 ptr @__kmpc_alloc_shared(i64 800)
 // OGCG:         %[[ROW:.*]] = getelementptr [5 x [10 x double]], ptr %{{.*}}, i64 0, i64
 // LLVM:         getelementptr inbounds [10 x double], ptr %[[ROW]],

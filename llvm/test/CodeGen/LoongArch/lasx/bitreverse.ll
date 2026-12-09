@@ -32,10 +32,10 @@ define <32 x i8> @test_bitreverse_v32i8(<32 x i8> %a) nounwind {
 ; LA64-NEXT:    xvpickve2gr.d $a0, $xr0, 3
 ; LA64-NEXT:    bitrev.8b $a0, $a0
 ; LA64-NEXT:    vinsgr2vr.d $vr2, $a0, 1
-; LA64-NEXT:    xvpickve2gr.d $a0, $xr0, 0
+; LA64-NEXT:    movfr2gr.d $a0, $fa0
 ; LA64-NEXT:    bitrev.8b $a0, $a0
 ; LA64-NEXT:    vinsgr2vr.d $vr1, $a0, 0
-; LA64-NEXT:    xvpickve2gr.d $a0, $xr0, 1
+; LA64-NEXT:    vpickve2gr.d $a0, $vr0, 1
 ; LA64-NEXT:    bitrev.8b $a0, $a0
 ; LA64-NEXT:    vinsgr2vr.d $vr1, $a0, 1
 ; LA64-NEXT:    xvpermi.q $xr1, $xr2, 2
@@ -62,16 +62,16 @@ define <16 x i16> @test_bitreverse_v16i16(<16 x i16> %a) nounwind {
 ; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 6
 ; LA32-NEXT:    bitrev.w $a0, $a0
 ; LA32-NEXT:    vinsgr2vr.w $vr1, $a0, 3
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 1
+; LA32-NEXT:    movfrh2gr.s $a0, $fa0
 ; LA32-NEXT:    bitrev.w $a0, $a0
 ; LA32-NEXT:    vinsgr2vr.w $vr2, $a0, 0
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 0
+; LA32-NEXT:    movfr2gr.s $a0, $fa0
 ; LA32-NEXT:    bitrev.w $a0, $a0
 ; LA32-NEXT:    vinsgr2vr.w $vr2, $a0, 1
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 3
+; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 3
 ; LA32-NEXT:    bitrev.w $a0, $a0
 ; LA32-NEXT:    vinsgr2vr.w $vr2, $a0, 2
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 2
+; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 2
 ; LA32-NEXT:    bitrev.w $a0, $a0
 ; LA32-NEXT:    vinsgr2vr.w $vr2, $a0, 3
 ; LA32-NEXT:    xvpermi.q $xr2, $xr1, 2
@@ -86,10 +86,10 @@ define <16 x i16> @test_bitreverse_v16i16(<16 x i16> %a) nounwind {
 ; LA64-NEXT:    xvpickve2gr.d $a0, $xr0, 3
 ; LA64-NEXT:    bitrev.d $a0, $a0
 ; LA64-NEXT:    vinsgr2vr.d $vr1, $a0, 1
-; LA64-NEXT:    xvpickve2gr.d $a0, $xr0, 0
+; LA64-NEXT:    movfr2gr.d $a0, $fa0
 ; LA64-NEXT:    bitrev.d $a0, $a0
 ; LA64-NEXT:    vinsgr2vr.d $vr2, $a0, 0
-; LA64-NEXT:    xvpickve2gr.d $a0, $xr0, 1
+; LA64-NEXT:    vpickve2gr.d $a0, $vr0, 1
 ; LA64-NEXT:    bitrev.d $a0, $a0
 ; LA64-NEXT:    vinsgr2vr.d $vr2, $a0, 1
 ; LA64-NEXT:    xvpermi.q $xr2, $xr1, 2
@@ -116,16 +116,16 @@ define <8 x i32> @test_bitreverse_v8i32(<8 x i32> %a) nounwind {
 ; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 7
 ; LA32-NEXT:    bitrev.w $a0, $a0
 ; LA32-NEXT:    vinsgr2vr.w $vr2, $a0, 3
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 0
+; LA32-NEXT:    movfr2gr.s $a0, $fa0
 ; LA32-NEXT:    bitrev.w $a0, $a0
 ; LA32-NEXT:    vinsgr2vr.w $vr1, $a0, 0
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 1
+; LA32-NEXT:    movfrh2gr.s $a0, $fa0
 ; LA32-NEXT:    bitrev.w $a0, $a0
 ; LA32-NEXT:    vinsgr2vr.w $vr1, $a0, 1
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 2
+; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 2
 ; LA32-NEXT:    bitrev.w $a0, $a0
 ; LA32-NEXT:    vinsgr2vr.w $vr1, $a0, 2
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 3
+; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 3
 ; LA32-NEXT:    bitrev.w $a0, $a0
 ; LA32-NEXT:    vinsgr2vr.w $vr1, $a0, 3
 ; LA32-NEXT:    xvpermi.q $xr1, $xr2, 2
@@ -140,10 +140,10 @@ define <8 x i32> @test_bitreverse_v8i32(<8 x i32> %a) nounwind {
 ; LA64-NEXT:    xvpickve2gr.d $a0, $xr0, 3
 ; LA64-NEXT:    bitrev.d $a0, $a0
 ; LA64-NEXT:    vinsgr2vr.d $vr1, $a0, 1
-; LA64-NEXT:    xvpickve2gr.d $a0, $xr0, 0
+; LA64-NEXT:    movfr2gr.d $a0, $fa0
 ; LA64-NEXT:    bitrev.d $a0, $a0
 ; LA64-NEXT:    vinsgr2vr.d $vr2, $a0, 0
-; LA64-NEXT:    xvpickve2gr.d $a0, $xr0, 1
+; LA64-NEXT:    vpickve2gr.d $a0, $vr0, 1
 ; LA64-NEXT:    bitrev.d $a0, $a0
 ; LA64-NEXT:    vinsgr2vr.d $vr2, $a0, 1
 ; LA64-NEXT:    xvpermi.q $xr2, $xr1, 2
@@ -184,10 +184,10 @@ define <4 x i64> @test_bitreverse_v4i64(<4 x i64> %a) nounwind {
 ; LA64-NEXT:    xvpickve2gr.d $a0, $xr0, 3
 ; LA64-NEXT:    bitrev.d $a0, $a0
 ; LA64-NEXT:    vinsgr2vr.d $vr2, $a0, 1
-; LA64-NEXT:    xvpickve2gr.d $a0, $xr0, 0
+; LA64-NEXT:    movfr2gr.d $a0, $fa0
 ; LA64-NEXT:    bitrev.d $a0, $a0
 ; LA64-NEXT:    vinsgr2vr.d $vr1, $a0, 0
-; LA64-NEXT:    xvpickve2gr.d $a0, $xr0, 1
+; LA64-NEXT:    vpickve2gr.d $a0, $vr0, 1
 ; LA64-NEXT:    bitrev.d $a0, $a0
 ; LA64-NEXT:    vinsgr2vr.d $vr1, $a0, 1
 ; LA64-NEXT:    xvpermi.q $xr1, $xr2, 2

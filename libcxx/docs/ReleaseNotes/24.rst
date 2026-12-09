@@ -41,8 +41,9 @@ Implemented Papers
 - P2546R5: Debugging support (`Github <https://llvm.org/PR105392>`__)
 - P2810R4: ``is_debugger_present`` ``is_replaceable`` (`Github <https://llvm.org/PR105422>`__)
 - P3052R2: ``view_interface::at()`` (`Github <https://llvm.org/PR204395>`__)
-- P0493R5: Atomic minimum/maximum (`Github <https://llvm.org/PR105418>`__)
 - P3059R2: Making user-defined constructors of view iterators/sentinels private (`Github <https://github.com/llvm/llvm-project/issues/189599>`__)
+- P4189R0: get()ing the pointer from optional (`Github <https://github.com/llvm/llvm-project/issues/247487>`__)
+- P0493R5: Atomic minimum/maximum (`Github <https://llvm.org/PR105418>`__)
 - P0792R14: ``function_ref`` : a type-erased callable reference (`Github <https://llvm.org/PR105376>`__)
 - P3016R6: Resolve inconsistencies in begin/end for ``valarray`` and braced initializer lists
   (`Github <https://llvm.org/PR171271>`__)
@@ -57,6 +58,12 @@ Implemented Papers
 - P3450R1: Extend ``std::is_within_lifetime`` (`Github <https://llvm.org/PR189610>`__)
 - P3793R2: Better shifting (`Github <https://llvm.org/PR219389>`__) (no ``std::simd`` overloads)
 - P0040R3: Extending memory management tools (`Github <https://github.com/llvm/llvm-project/issues/103640>`__)
+- P2545R4: Read-Copy Update (RCU) (guarded by ``-fexperimental-library``, `Github <https://github.com/llvm/llvm-project/issues/105361>`__)
+- P2374R4: ``views::cartesian_product`` (`Github <https://llvm.org/PR105209>`__)
+- P0024R2: The Parallelism TS Should be Standardized (guarded by ``-fexperimental-library``, `Github <https://github.com/llvm/llvm-project/issues/99938>`__)
+- P0502R0: Throwing out of a parallel algorithm terminates - but how? (`Github <https://github.com/llvm/llvm-project/issues/99943>`__)
+- P0452R1: Unifying ``<numeric>`` Parallel Algorithms (`Github <https://github.com/llvm/llvm-project/issues/99948>`__)
+- P0467R2: Iterator Concerns for Parallel Algorithms (`Github <https://github.com/llvm/llvm-project/issues/99949>`__)
 
 Improvements and New Features
 -----------------------------

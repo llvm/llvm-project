@@ -161,3 +161,110 @@ define <2 x i64> @kb52l_128_acc0_vzext_movl(<2 x i64> %x, <2 x i64> %y) {
   %s = shufflevector <2 x i64> %r, <2 x i64> zeroinitializer, <2 x i32> <i32 0, i32 2>
   ret <2 x i64> %s
 }
+
+; As above, but with loaded multiplicands, whose element 0 may be poison.
+; Dropping the movq only needs element 1 to be free of poison.
+define <2 x i64> @kb52l_128_acc0_vzext_movl_loads(ptr %p, ptr %q) nounwind {
+; AVX512VL-LABEL: kb52l_128_acc0_vzext_movl_loads:
+; AVX512VL:       # %bb.0:
+; AVX512VL-NEXT:    vmovq {{.*#+}} xmm1 = mem[0],zero
+; AVX512VL-NEXT:    vmovq {{.*#+}} xmm2 = mem[0],zero
+; AVX512VL-NEXT:    vpxor %xmm0, %xmm0, %xmm0
+; AVX512VL-NEXT:    vpmadd52luq %xmm2, %xmm1, %xmm0
+; AVX512VL-NEXT:    retq
+;
+; AVXIFMA-LABEL: kb52l_128_acc0_vzext_movl_loads:
+; AVXIFMA:       # %bb.0:
+; AVXIFMA-NEXT:    vmovq {{.*#+}} xmm1 = mem[0],zero
+; AVXIFMA-NEXT:    vmovq {{.*#+}} xmm2 = mem[0],zero
+; AVXIFMA-NEXT:    vpxor %xmm0, %xmm0, %xmm0
+; AVXIFMA-NEXT:    {vex} vpmadd52luq %xmm2, %xmm1, %xmm0
+; AVXIFMA-NEXT:    retq
+  %a = load i64, ptr %p
+  %b = load i64, ptr %q
+  %x = insertelement <2 x i64> <i64 poison, i64 0>, i64 %a, i64 0
+  %y = insertelement <2 x i64> <i64 poison, i64 0>, i64 %b, i64 0
+  %r = tail call <2 x i64> @llvm.x86.avx512.vpmadd52l.uq.128(<2 x i64> zeroinitializer, <2 x i64> %x, <2 x i64> %y)
+  %s = insertelement <2 x i64> %r, i64 0, i64 1
+  ret <2 x i64> %s
+}
+
+define <2 x i64> @kb52h_128_acc0_vzext_movl_loads(ptr %p, ptr %q) nounwind {
+; AVX512VL-LABEL: kb52h_128_acc0_vzext_movl_loads:
+; AVX512VL:       # %bb.0:
+; AVX512VL-NEXT:    vmovq {{.*#+}} xmm1 = mem[0],zero
+; AVX512VL-NEXT:    vmovq {{.*#+}} xmm2 = mem[0],zero
+; AVX512VL-NEXT:    vpxor %xmm0, %xmm0, %xmm0
+; AVX512VL-NEXT:    vpmadd52huq %xmm2, %xmm1, %xmm0
+; AVX512VL-NEXT:    retq
+;
+; AVXIFMA-LABEL: kb52h_128_acc0_vzext_movl_loads:
+; AVXIFMA:       # %bb.0:
+; AVXIFMA-NEXT:    vmovq {{.*#+}} xmm1 = mem[0],zero
+; AVXIFMA-NEXT:    vmovq {{.*#+}} xmm2 = mem[0],zero
+; AVXIFMA-NEXT:    vpxor %xmm0, %xmm0, %xmm0
+; AVXIFMA-NEXT:    {vex} vpmadd52huq %xmm2, %xmm1, %xmm0
+; AVXIFMA-NEXT:    retq
+  %a = load i64, ptr %p
+  %b = load i64, ptr %q
+  %x = insertelement <2 x i64> <i64 poison, i64 0>, i64 %a, i64 0
+  %y = insertelement <2 x i64> <i64 poison, i64 0>, i64 %b, i64 0
+  %r = tail call <2 x i64> @llvm.x86.avx512.vpmadd52h.uq.128(<2 x i64> zeroinitializer, <2 x i64> %x, <2 x i64> %y)
+  %s = insertelement <2 x i64> %r, i64 0, i64 1
+  ret <2 x i64> %s
+}
+
+; As above, but element 1 of a multiplicand is poison.
+define <2 x i64> @kb52l_128_acc0_vzext_movl_loads_x_poison(ptr %p, ptr %q) nounwind {
+; AVX512VL-LABEL: kb52l_128_acc0_vzext_movl_loads_x_poison:
+; AVX512VL:       # %bb.0:
+; AVX512VL-NEXT:    vmovq {{.*#+}} xmm0 = mem[0],zero
+; AVX512VL-NEXT:    vmovq {{.*#+}} xmm1 = mem[0],zero
+; AVX512VL-NEXT:    vpxor %xmm2, %xmm2, %xmm2
+; AVX512VL-NEXT:    vpmadd52luq %xmm1, %xmm0, %xmm2
+; AVX512VL-NEXT:    vmovq {{.*#+}} xmm0 = xmm2[0],zero
+; AVX512VL-NEXT:    retq
+;
+; AVXIFMA-LABEL: kb52l_128_acc0_vzext_movl_loads_x_poison:
+; AVXIFMA:       # %bb.0:
+; AVXIFMA-NEXT:    vmovq {{.*#+}} xmm0 = mem[0],zero
+; AVXIFMA-NEXT:    vmovq {{.*#+}} xmm1 = mem[0],zero
+; AVXIFMA-NEXT:    vpxor %xmm2, %xmm2, %xmm2
+; AVXIFMA-NEXT:    {vex} vpmadd52luq %xmm1, %xmm0, %xmm2
+; AVXIFMA-NEXT:    vmovq {{.*#+}} xmm0 = xmm2[0],zero
+; AVXIFMA-NEXT:    retq
+  %a = load i64, ptr %p
+  %b = load i64, ptr %q
+  %x = insertelement <2 x i64> poison, i64 %a, i64 0
+  %y = insertelement <2 x i64> <i64 poison, i64 0>, i64 %b, i64 0
+  %r = tail call <2 x i64> @llvm.x86.avx512.vpmadd52l.uq.128(<2 x i64> zeroinitializer, <2 x i64> %x, <2 x i64> %y)
+  %s = insertelement <2 x i64> %r, i64 0, i64 1
+  ret <2 x i64> %s
+}
+
+define <2 x i64> @kb52l_128_acc0_vzext_movl_loads_y_poison(ptr %p, ptr %q) nounwind {
+; AVX512VL-LABEL: kb52l_128_acc0_vzext_movl_loads_y_poison:
+; AVX512VL:       # %bb.0:
+; AVX512VL-NEXT:    vmovq {{.*#+}} xmm0 = mem[0],zero
+; AVX512VL-NEXT:    vmovq {{.*#+}} xmm1 = mem[0],zero
+; AVX512VL-NEXT:    vpxor %xmm2, %xmm2, %xmm2
+; AVX512VL-NEXT:    vpmadd52luq %xmm1, %xmm0, %xmm2
+; AVX512VL-NEXT:    vmovq {{.*#+}} xmm0 = xmm2[0],zero
+; AVX512VL-NEXT:    retq
+;
+; AVXIFMA-LABEL: kb52l_128_acc0_vzext_movl_loads_y_poison:
+; AVXIFMA:       # %bb.0:
+; AVXIFMA-NEXT:    vmovq {{.*#+}} xmm0 = mem[0],zero
+; AVXIFMA-NEXT:    vmovq {{.*#+}} xmm1 = mem[0],zero
+; AVXIFMA-NEXT:    vpxor %xmm2, %xmm2, %xmm2
+; AVXIFMA-NEXT:    {vex} vpmadd52luq %xmm1, %xmm0, %xmm2
+; AVXIFMA-NEXT:    vmovq {{.*#+}} xmm0 = xmm2[0],zero
+; AVXIFMA-NEXT:    retq
+  %a = load i64, ptr %p
+  %b = load i64, ptr %q
+  %x = insertelement <2 x i64> <i64 poison, i64 0>, i64 %a, i64 0
+  %y = insertelement <2 x i64> poison, i64 %b, i64 0
+  %r = tail call <2 x i64> @llvm.x86.avx512.vpmadd52l.uq.128(<2 x i64> zeroinitializer, <2 x i64> %x, <2 x i64> %y)
+  %s = insertelement <2 x i64> %r, i64 0, i64 1
+  ret <2 x i64> %s
+}
