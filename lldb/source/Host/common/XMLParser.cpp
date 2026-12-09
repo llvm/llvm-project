@@ -13,8 +13,6 @@
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/Support/ConvertUTF.h"
 
-#include <cstring>
-
 using namespace lldb_private;
 using namespace lldb_private::xml;
 
@@ -186,13 +184,8 @@ llvm::Error Parser::Decode(llvm::StringRef input) {
   // Entities encoded in UTF-16 must begin with a byte order mark (XML 1.0
   // section 4.3.3).
   if (llvm::hasUTF16ByteOrderMark(llvm::arrayRefFromStringRef<char>(input))) {
-    // convertUTF16ToUTF8String requires its input to be aligned to a UTF-16
-    // code unit, which a slice of a larger buffer may not be.
-    std::vector<llvm::UTF16> units((input.size() + 1) / 2);
-    std::memcpy(units.data(), input.data(), input.size());
-    llvm::ArrayRef<char> bytes(reinterpret_cast<const char *>(units.data()),
-                               input.size());
-    if (!llvm::convertUTF16ToUTF8String(bytes, m_storage))
+    if (!llvm::convertUTF16ToUTF8String(
+            llvm::arrayRefFromStringRef<char>(input), m_storage))
       return MakeError("invalid UTF-16 input");
     input = m_storage;
     m_utf16 = true;
