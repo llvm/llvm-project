@@ -41,3 +41,41 @@ loop:
 exit:
   ret void
 }
+
+; Test for stores to a lookup table indexed by a loaded byte. Indices may
+; repeat, so the stores must stay in iteration order.
+define void @lut_store(ptr %src, ptr %lut, i64 %n) {
+; CHECK-LABEL: define void @lut_store(
+; CHECK-SAME: ptr [[SRC:%.*]], ptr [[LUT:%.*]], i64 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[GEP_SRC:%.*]] = getelementptr inbounds nuw i8, ptr [[SRC]], i64 [[IV]]
+; CHECK-NEXT:    [[L_SRC:%.*]] = load i8, ptr [[GEP_SRC]], align 1
+; CHECK-NEXT:    [[IDX:%.*]] = zext i8 [[L_SRC]] to i64
+; CHECK-NEXT:    [[GEP_LUT:%.*]] = getelementptr inbounds nuw i64, ptr [[LUT]], i64 [[IDX]]
+; CHECK-NEXT:    store i64 [[IV]], ptr [[GEP_LUT]], align 8
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.src = getelementptr inbounds nuw i8, ptr %src, i64 %iv
+  %l.src = load i8, ptr %gep.src, align 1
+  %idx = zext i8 %l.src to i64
+  %gep.lut = getelementptr inbounds nuw i64, ptr %lut, i64 %idx
+  store i64 %iv, ptr %gep.lut, align 8
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
