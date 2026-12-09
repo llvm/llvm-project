@@ -40,6 +40,8 @@
 #include "test_iterators.h"
 #include "type_algorithms.h"
 
+// XFAIL: FROZEN-CXX03-HEADERS-FIXME
+
 static std::vector<int> comparable_data;
 
 template <class ArrayT, class CompareT>
