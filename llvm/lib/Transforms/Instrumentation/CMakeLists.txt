@@ -6,6 +6,7 @@ add_public_tablegen_target(InstrumentationOptionsTableGen)
 add_llvm_component_library(LLVMInstrumentation
   AddressSanitizer.cpp
   AllocToken.cpp
+  BorrowSanitizer.cpp
   BoundsChecking.cpp
   CGProfile.cpp
   ControlHeightReduction.cpp
