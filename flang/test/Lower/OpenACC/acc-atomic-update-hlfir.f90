@@ -161,6 +161,80 @@ subroutine atomic_min_pointer(a, y, x)
   a = min(a, y, x)
 end subroutine
 
+! Each argument that may be absent is resolved on its own.
+
+!CHECK-LABEL: @_QPatomic_max_two_optional
+!CHECK:   %[[A:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFatomic_max_two_optionalEa")
+!CHECK:   %[[X:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFatomic_max_two_optionalEx")
+!CHECK:   %[[Y:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFatomic_max_two_optionalEy")
+!CHECK:   %[[Z:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFatomic_max_two_optionalEz")
+!CHECK:   %[[Y_VAL:.*]] = fir.load %[[Y]]#0 : !fir.ref<i32>
+!CHECK:   %[[X_PRESENT:.*]] = fir.is_present %[[X]]#0 : (!fir.ref<i32>) -> i1
+!CHECK:   %[[X_VAL:.*]] = fir.if %[[X_PRESENT]] -> (i32) {
+!CHECK:     %[[X_LOAD:.*]] = fir.load %[[X]]#0 : !fir.ref<i32>
+!CHECK:     fir.result %[[X_LOAD]] : i32
+!CHECK:   } else {
+!CHECK:     fir.result %[[Y_VAL]] : i32
+!CHECK:   }
+!CHECK:   %[[Z_PRESENT:.*]] = fir.is_present %[[Z]]#0 : (!fir.ref<i32>) -> i1
+!CHECK:   %[[Z_VAL:.*]] = fir.if %[[Z_PRESENT]] -> (i32) {
+!CHECK:     %[[Z_LOAD:.*]] = fir.load %[[Z]]#0 : !fir.ref<i32>
+!CHECK:     fir.result %[[Z_LOAD]] : i32
+!CHECK:   } else {
+!CHECK:     fir.result %[[Y_VAL]] : i32
+!CHECK:   }
+!CHECK:   acc.atomic.update %[[A]]#0 : !fir.ref<i32> {
+!CHECK:   ^bb0(%[[ARG:.*]]: i32):
+!CHECK:     %[[MAX1:.*]] = arith.maxsi %[[ARG]], %[[Y_VAL]] : i32
+!CHECK:     %[[MAX2:.*]] = arith.maxsi %[[MAX1]], %[[X_VAL]] : i32
+!CHECK:     %[[MAX3:.*]] = arith.maxsi %[[MAX2]], %[[Z_VAL]] : i32
+!CHECK:     acc.yield %[[MAX3]] : i32
+!CHECK:   }
+subroutine atomic_max_two_optional(a, y, x, z)
+  integer :: a, y
+  integer, optional :: x, z
+  !$acc atomic update
+  a = max(a, y, x, z)
+end subroutine
+
+!CHECK-LABEL: @_QPatomic_min_optional_pointer
+!CHECK:   %[[A:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFatomic_min_optional_pointerEa")
+!CHECK:   %[[P:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFatomic_min_optional_pointerEp")
+!CHECK:   %[[X:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFatomic_min_optional_pointerEx")
+!CHECK:   %[[Y:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFatomic_min_optional_pointerEy")
+!CHECK:   %[[Y_VAL:.*]] = fir.load %[[Y]]#0 : !fir.ref<i32>
+!CHECK:   %[[X_PRESENT:.*]] = fir.is_present %[[X]]#0 : (!fir.ref<i32>) -> i1
+!CHECK:   %[[X_VAL:.*]] = fir.if %[[X_PRESENT]] -> (i32) {
+!CHECK:     %[[X_LOAD:.*]] = fir.load %[[X]]#0 : !fir.ref<i32>
+!CHECK:     fir.result %[[X_LOAD]] : i32
+!CHECK:   } else {
+!CHECK:     fir.result %[[Y_VAL]] : i32
+!CHECK:   }
+!CHECK:   %[[P_BOX:.*]] = fir.load %[[P]]#0 : !fir.ref<!fir.box<!fir.ptr<i32>>>
+!CHECK:   %[[P_ADDR:.*]] = fir.box_addr %[[P_BOX]] : (!fir.box<!fir.ptr<i32>>) -> !fir.ptr<i32>
+!CHECK:   %[[P_INT:.*]] = fir.convert %[[P_ADDR]] : (!fir.ptr<i32>) -> i64
+!CHECK:   %[[P_ASSOCIATED:.*]] = arith.cmpi ne, %[[P_INT]], %{{.*}} : i64
+!CHECK:   %[[P_VAL:.*]] = fir.if %[[P_ASSOCIATED]] -> (i32) {
+!CHECK:     %[[P_LOAD:.*]] = fir.load %{{.*}} : !fir.ptr<i32>
+!CHECK:     fir.result %[[P_LOAD]] : i32
+!CHECK:   } else {
+!CHECK:     fir.result %[[Y_VAL]] : i32
+!CHECK:   }
+!CHECK:   acc.atomic.update %[[A]]#0 : !fir.ref<i32> {
+!CHECK:   ^bb0(%[[ARG:.*]]: i32):
+!CHECK:     %[[MIN1:.*]] = arith.minsi %[[ARG]], %[[Y_VAL]] : i32
+!CHECK:     %[[MIN2:.*]] = arith.minsi %[[MIN1]], %[[X_VAL]] : i32
+!CHECK:     %[[MIN3:.*]] = arith.minsi %[[MIN2]], %[[P_VAL]] : i32
+!CHECK:     acc.yield %[[MIN3]] : i32
+!CHECK:   }
+subroutine atomic_min_optional_pointer(a, y, x, p)
+  integer :: a, y
+  integer, optional :: x
+  integer, pointer :: p
+  !$acc atomic update
+  a = min(a, y, x, p)
+end subroutine
+
 ! The J argument of IAND is required, even when given by keyword.
 
 !CHECK-LABEL: @_QPatomic_iand_optional_keyword
