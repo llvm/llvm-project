@@ -1,0 +1,38 @@
+## The global symbol table member of an AIX big archive starts with the number
+## of symbols, followed by that many eight-byte member offsets plus one extra
+## entry, and then by the name string table.  The size of the member is checked
+## against the end of the archive, but the number of symbols is read out of the
+## member itself, so the layout it describes has to be checked before the offset
+## array and the string table are formed from it.
+
+## A global symbol table member with room for the symbol count only, claiming a
+## number of symbols that does not fit in the member.
+# RUN: printf '<bigaf>\n%020d%020d%020d%020d%020d%020d' 0 128 0 128 128 0 > %t.symcount.a
+# RUN: printf '%020d%020d%020d%012d%012d%012d%012d%04d' 8 0 0 0 0 0 644 0 >> %t.symcount.a
+# RUN: printf '`\n' >> %t.symcount.a
+# RUN: printf '\000\000\000\000\000\000\000\001' >> %t.symcount.a
+# RUN: not llvm-nm --print-armap %t.symcount.a 2>&1 | FileCheck %s --check-prefix=COUNT
+# RUN: not llvm-ar t %t.symcount.a 2>&1 | FileCheck %s --check-prefix=COUNT
+
+## A global symbol table member of size zero: even the symbol count would be
+## read past the end of the archive.
+# RUN: printf '<bigaf>\n%020d%020d%020d%020d%020d%020d' 0 128 0 128 128 0 > %t.symempty.a
+# RUN: printf '%020d%020d%020d%012d%012d%012d%012d%04d' 0 0 0 0 0 0 644 0 >> %t.symempty.a
+# RUN: printf '`\n' >> %t.symempty.a
+# RUN: not llvm-nm --print-armap %t.symempty.a 2>&1 | FileCheck %s --check-prefix=EMPTY
+
+## The offset of the first member comes out of the fixed length header.  An
+## offset that wraps when it is added to the start of the buffer must not be
+## used to form a pointer into the archive.
+# RUN: printf '<bigaf>\n%020d%020d%020d18446744073709551615%020d%020d' 0 0 0 0 0 > %t.first.a
+# RUN: not llvm-ar t %t.first.a 2>&1 | FileCheck %s --check-prefix=FIRST
+# RUN: not llvm-nm %t.first.a 2>&1 | FileCheck %s --check-prefix=FIRST
+
+## A well-formed big archive must still be readable.
+# RUN: llvm-ar t %S/Inputs/aix-big-archive.a | FileCheck %s --check-prefix=VALID
+
+# COUNT: error: {{.*}}malformed AIX big archive: global symbol table of size 8 is too small for 1 symbols
+# EMPTY: error: {{.*}}malformed AIX big archive: global symbol table of size 0 is too small to hold the symbol count
+# FIRST: error: {{.*}}archive member offset 0xffffffffffffffff is past the end of the archive
+# VALID: oddlen
+# VALID: evenlen

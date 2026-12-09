@@ -1,0 +1,36 @@
+## Check that a malformed archive symbol table member is rejected instead of
+## being read out of bounds: the symbol count and the offset of the symbol name
+## table are read out of the member, so both have to be checked against the
+## size of the member before they are used to form pointers.
+
+## A GNU symbol table member truncated to two bytes: the 32-bit symbol count
+## would be read past the end of the member.
+# RUN: printf '!<arch>\n%-16s%-12s%-6s%-6s%-8s%-10s`\nAB' / 0 0 0 0 2 > %t.trunc.a
+# RUN: llvm-nm --print-armap %t.trunc.a | count 0
+
+## A GNU symbol table member that claims 16 symbols but has room for none.
+# RUN: printf '!<arch>\n%-16s%-12s%-6s%-6s%-8s%-10s`\n\000\000\000\020\000\000' / 0 0 0 0 6 > %t.count.a
+# RUN: llvm-nm --print-armap %t.count.a | count 0
+
+## A GNU symbol table member that holds the symbol count and one member offset
+## but no name table: the name of the symbol starts exactly at the end of the
+## member.  The symbol count is consistent with the member, so this case is
+## rejected by the check on the name offset: the name has to come back empty
+## instead of being read past the end of the member.
+# RUN: printf '!<arch>\n%-16s%-12s%-6s%-6s%-8s%-10s`\n\000\000\000\001\000\000\000\114' / 0 0 0 0 8 > %t.names.a
+# RUN: printf '%-16s%-12s%-6s%-6s%-8s%-10s`\n' 1.o/ 0 0 0 0 0 >> %t.names.a
+# RUN: llvm-nm --print-armap %t.names.a | FileCheck %s --check-prefix=NAMES
+
+## A /SYM64/ symbol table member with a symbol count of 0x7fffffffffffff00.
+# RUN: printf '!<arch>\n%-16s%-12s%-6s%-6s%-8s%-10s`\n\177\377\377\377\377\377\377\000\000\000\000\000\000\000\000\000' /SYM64/ 0 0 0 0 16 > %t.sym64.a
+# RUN: llvm-nm --print-armap %t.sym64.a | count 0
+
+## A well-formed GNU archive must still report its symbol table.
+# RUN: llvm-nm --print-armap %S/Inputs/libsimple_archive.a | FileCheck %s --check-prefix=VALID
+# VALID: Archive map
+# VALID: main in 1.o
+
+## The name of the only symbol of %t.names.a is empty, but its member is still
+## reported.
+# NAMES:      Archive map
+# NAMES-NEXT:  in 1.o

@@ -229,10 +229,23 @@ Expected<StringRef> BigArchiveMemberHeader::getRawName() const {
     return NameLenOrErr.takeError();
   uint64_t NameLen = NameLenOrErr.get();
 
+  StringRef NameTerminator = "`\n";
+  // NameLen is read out of the member header: check that the name, its padding
+  // and the name terminator are all contained in the archive before forming a
+  // StringRef over them.
+  uint64_t NameOffset =
+      reinterpret_cast<const char *>(ArMemHdr->Name) - Parent->getData().data();
+  uint64_t ArchiveSize = Parent->getData().size();
+  if (NameOffset > ArchiveSize || NameLen > ArchiveSize - NameOffset ||
+      alignTo(NameLen, 2) > ArchiveSize - NameOffset ||
+      ArchiveSize - NameOffset - alignTo(NameLen, 2) < NameTerminator.size())
+    return malformedError("malformed AIX big archive: member name length " +
+                          Twine(NameLen) +
+                          " extends past the end of the archive");
+
   // If the name length is odd, pad with '\0' to get an even length. After
   // padding, there is the name terminator "`\n".
   uint64_t NameLenWithPadding = alignTo(NameLen, 2);
-  StringRef NameTerminator = "`\n";
   StringRef NameStringWithNameTerminator =
       StringRef(ArMemHdr->Name, NameLenWithPadding + NameTerminator.size());
   if (!NameStringWithNameTerminator.ends_with(NameTerminator)) {
@@ -1147,7 +1160,20 @@ Archive::child_iterator Archive::child_begin(Error &Err,
     return child_iterator::itr(
         Child(this, FirstRegularData, FirstRegularStartOfFile), Err);
 
-  const char *Loc = Data.getBufferStart() + getFirstChildOffset();
+  // getFirstChildOffset() is read out of the archive header and is not bounded
+  // by the size of the archive.  Adding a huge value to the start of the buffer
+  // wraps around, and the wrapped pointer then compares as though it pointed
+  // inside the archive, so the member header below is read from a wild
+  // address.  Check the offset before forming the pointer.
+  uint64_t FirstChildOffset = getFirstChildOffset();
+  if (FirstChildOffset > Data.getBufferSize()) {
+    Err = malformedError("archive member offset 0x" +
+                         Twine::utohexstr(FirstChildOffset) +
+                         " is past the end of the archive (size 0x" +
+                         Twine::utohexstr(Data.getBufferSize()) + ")");
+    return child_end();
+  }
+  const char *Loc = Data.getBufferStart() + FirstChildOffset;
   Child C(this, Loc, &Err);
   if (Err)
     return child_end();
@@ -1178,14 +1204,185 @@ uint32_t Archive::Symbol::getZOSAttributes() const {
   return read32be(Buf + sizeof(uint32_t) + SymbolIndex * 8 + sizeof(uint32_t));
 }
 
+namespace {
+/// Layout of an archive symbol table member.  Both the number of symbols and
+/// the offset of the symbol name table are read out of the member, so a
+/// malformed archive can make them point outside of it.
+struct SymbolTableLayout {
+  uint64_t NumSymbols = 0;
+  uint64_t StringTableOffset = 0;
+};
+
+/// Validate the symbol table member and return its layout.  Every count and
+/// offset in the member is attacker-controlled: check each of them against the
+/// size of the member before they are used to form pointers.
+Expected<SymbolTableLayout> parseSymbolTableLayout(Archive::Kind K,
+                                                   StringRef Table) {
+  SymbolTableLayout Layout;
+  // True if [Pos, Pos + Len) is contained in Table.  Len is derived from a
+  // value read out of the archive and must therefore never be added to Pos
+  // without this check: for a 64-bit count the multiplication can wrap.
+  auto Fits = [&](uint64_t Pos, uint64_t Len) {
+    return Pos <= Table.size() && Len <= Table.size() - Pos;
+  };
+
+  switch (K) {
+  case Archive::K_GNU: {
+    if (!Fits(0, sizeof(uint32_t)))
+      return malformedError("symbol table is too small to hold the symbol "
+                            "count");
+    Layout.NumSymbols = read32be(Table.data());
+    if (Layout.NumSymbols >
+        (Table.size() - sizeof(uint32_t)) / sizeof(uint32_t))
+      return malformedError("symbol table of size " + Twine(Table.size()) +
+                            " is too small for " + Twine(Layout.NumSymbols) +
+                            " symbols");
+    Layout.StringTableOffset =
+        sizeof(uint32_t) + Layout.NumSymbols * sizeof(uint32_t);
+    break;
+  }
+  case Archive::K_GNU64: {
+    if (!Fits(0, sizeof(uint64_t)))
+      return malformedError("symbol table is too small to hold the symbol "
+                            "count");
+    Layout.NumSymbols = read64be(Table.data());
+    if (Layout.NumSymbols >
+        (Table.size() - sizeof(uint64_t)) / sizeof(uint64_t))
+      return malformedError("symbol table of size " + Twine(Table.size()) +
+                            " is too small for " + Twine(Layout.NumSymbols) +
+                            " symbols");
+    Layout.StringTableOffset =
+        sizeof(uint64_t) + Layout.NumSymbols * sizeof(uint64_t);
+    break;
+  }
+  case Archive::K_BSD: {
+    if (!Fits(0, sizeof(uint32_t)))
+      return malformedError("symbol table is too small to hold the number of "
+                            "ranlib entries");
+    Layout.NumSymbols = read32le(Table.data()) / 8;
+    if (Layout.NumSymbols > (Table.size() - sizeof(uint32_t)) / 8)
+      return malformedError("symbol table of size " + Twine(Table.size()) +
+                            " is too small for " + Twine(Layout.NumSymbols) +
+                            " ranlib entries");
+    uint64_t RanlibsEnd = sizeof(uint32_t) + Layout.NumSymbols * 8;
+    // Skip the byte count of the string table, then the string table offset of
+    // the first ranlib entry.
+    if (!Fits(RanlibsEnd, sizeof(uint32_t)))
+      return malformedError("ranlib table extends past the end of the symbol "
+                            "table");
+    uint64_t RanStrx = read32le(Table.data() + sizeof(uint32_t));
+    if (!Fits(RanlibsEnd + sizeof(uint32_t), RanStrx))
+      return malformedError("symbol name table offset " + Twine(RanStrx) +
+                            " extends past the end of the symbol table");
+    Layout.StringTableOffset = RanlibsEnd + sizeof(uint32_t) + RanStrx;
+    break;
+  }
+  case Archive::K_DARWIN64: {
+    if (!Fits(0, sizeof(uint64_t)))
+      return malformedError("symbol table is too small to hold the number of "
+                            "ranlib entries");
+    Layout.NumSymbols = read64le(Table.data()) / 16;
+    if (Layout.NumSymbols > (Table.size() - sizeof(uint64_t)) / 16)
+      return malformedError("symbol table of size " + Twine(Table.size()) +
+                            " is too small for " + Twine(Layout.NumSymbols) +
+                            " ranlib entries");
+    uint64_t RanlibsEnd = sizeof(uint64_t) + Layout.NumSymbols * 16;
+    if (!Fits(RanlibsEnd, sizeof(uint64_t)))
+      return malformedError("ranlib table extends past the end of the symbol "
+                            "table");
+    uint64_t RanStrx = read64le(Table.data() + sizeof(uint64_t));
+    if (!Fits(RanlibsEnd + sizeof(uint64_t), RanStrx))
+      return malformedError("symbol name table offset " + Twine(RanStrx) +
+                            " extends past the end of the symbol table");
+    Layout.StringTableOffset = RanlibsEnd + sizeof(uint64_t) + RanStrx;
+    break;
+  }
+  case Archive::K_AIXBIG: {
+    // The symbol names of a big archive follow the member offsets inside the
+    // same member (see symbol_begin()), so only the symbol count is read out of
+    // the table here.  The count is not bounded here:
+    // appendGlobalSymbolTableInfo() bounded it against the size of the member
+    // when the table was built, so a symbol index taken from this table is in
+    // range for the offset array as well.
+    if (!Fits(0, sizeof(uint64_t)))
+      return malformedError("symbol table is too small to hold the symbol "
+                            "count");
+    Layout.NumSymbols = read64be(Table.data());
+    break;
+  }
+  case Archive::K_ZOS: {
+    if (!Fits(0, sizeof(uint32_t)))
+      return malformedError("symbol table is too small to hold the symbol "
+                            "count");
+    Layout.NumSymbols = read32be(Table.data());
+    if (Layout.NumSymbols > (Table.size() - sizeof(uint32_t)) / 8)
+      return malformedError("symbol table of size " + Twine(Table.size()) +
+                            " is too small for " + Twine(Layout.NumSymbols) +
+                            " symbols");
+    Layout.StringTableOffset = sizeof(uint32_t) + Layout.NumSymbols * 8;
+    break;
+  }
+  default: {
+    if (!Fits(0, sizeof(uint32_t)))
+      return malformedError("symbol table is too small to hold the number of "
+                            "members");
+    uint64_t MemberCount = read32le(Table.data());
+    if (MemberCount > (Table.size() - sizeof(uint32_t)) / sizeof(uint32_t))
+      return malformedError("symbol table of size " + Twine(Table.size()) +
+                            " is too small for " + Twine(MemberCount) +
+                            " members");
+    uint64_t SymbolCountOffset =
+        sizeof(uint32_t) + MemberCount * sizeof(uint32_t);
+    if (!Fits(SymbolCountOffset, sizeof(uint32_t)))
+      return malformedError("symbol table is too small to hold the symbol "
+                            "count");
+    Layout.NumSymbols = read32le(Table.data() + SymbolCountOffset);
+    if (Layout.NumSymbols >
+        (Table.size() - SymbolCountOffset - sizeof(uint32_t)) /
+            sizeof(uint16_t))
+      return malformedError("symbol table of size " + Twine(Table.size()) +
+                            " is too small for " + Twine(Layout.NumSymbols) +
+                            " symbols");
+    Layout.StringTableOffset = SymbolCountOffset + sizeof(uint32_t) +
+                               Layout.NumSymbols * sizeof(uint16_t);
+    break;
+  }
+  }
+  return Layout;
+}
+} // namespace
+
 StringRef Archive::Symbol::getName() const {
-  if (isECSymbol())
-    return Parent->ECSymbolTable.begin() + StringIndex;
-  return Parent->getSymbolTable().begin() + StringIndex;
+  if (isECSymbol()) {
+    if (StringIndex >= Parent->ECSymbolTable.size())
+      return StringRef();
+    return Parent->ECSymbolTable.drop_front(StringIndex).split('\0').first;
+  }
+  // StringIndex is an offset into the symbol table for every kind: for a big
+  // archive it is the distance from the start of the symbol table member to the
+  // name string table that follows the member offsets in that same member (see
+  // symbol_begin()).
+  // Bound it like any other index: building a StringRef from an unchecked
+  // pointer reads until a NUL past the end of the archive.
+  StringRef Table = Parent->getSymbolTable();
+  if (StringIndex >= Table.size())
+    return StringRef();
+  return Table.drop_front(StringIndex).split('\0').first;
 }
 
 Expected<Archive::Child> Archive::Symbol::getMember() const {
-  const char *Buf = Parent->getSymbolTable().begin();
+  StringRef Table = Parent->getSymbolTable();
+  Expected<SymbolTableLayout> LayoutOrErr =
+      parseSymbolTableLayout(Parent->kind(), Table);
+  if (!LayoutOrErr)
+    return LayoutOrErr.takeError();
+  // SymbolIndex comes from the symbol table; reject values that are past the
+  // end of it before using them to index into the table.
+  if (SymbolIndex >= LayoutOrErr->NumSymbols && !isECSymbol())
+    return malformedError("symbol index " + Twine(SymbolIndex) +
+                          " is past the end of the symbol table (" +
+                          Twine(LayoutOrErr->NumSymbols) + " symbols)");
+  const char *Buf = Table.begin();
   const char *Offsets = Buf;
   if (Parent->kind() == K_GNU64 || Parent->kind() == K_DARWIN64 ||
       Parent->kind() == K_AIXBIG)
@@ -1312,67 +1509,23 @@ Archive::symbol_iterator Archive::symbol_begin() const {
   if (!hasSymbolTable())
     return symbol_iterator(Symbol(this, 0, 0));
 
-  const char *buf = getSymbolTable().begin();
-  if (kind() == K_GNU) {
-    uint32_t symbol_count = 0;
-    symbol_count = read32be(buf);
-    buf += sizeof(uint32_t) + (symbol_count * (sizeof(uint32_t)));
-  } else if (kind() == K_GNU64) {
-    uint64_t symbol_count = read64be(buf);
-    buf += sizeof(uint64_t) + (symbol_count * (sizeof(uint64_t)));
-  } else if (kind() == K_BSD) {
-    // The __.SYMDEF or "__.SYMDEF SORTED" member starts with a uint32_t
-    // which is the number of bytes of ranlib structs that follow.  The ranlib
-    // structs are a pair of uint32_t's the first being a string table offset
-    // and the second being the offset into the archive of the member that
-    // define the symbol. After that the next uint32_t is the byte count of
-    // the string table followed by the string table.
-    uint32_t ranlib_count = 0;
-    ranlib_count = read32le(buf) / 8;
-    const char *ranlibs = buf + 4;
-    uint32_t ran_strx = 0;
-    ran_strx = read32le(ranlibs);
-    buf += sizeof(uint32_t) + (ranlib_count * (2 * (sizeof(uint32_t))));
-    // Skip the byte count of the string table.
-    buf += sizeof(uint32_t);
-    buf += ran_strx;
-  } else if (kind() == K_DARWIN64) {
-    // The __.SYMDEF_64 or "__.SYMDEF_64 SORTED" member starts with a uint64_t
-    // which is the number of bytes of ranlib_64 structs that follow.  The
-    // ranlib_64 structs are a pair of uint64_t's the first being a string
-    // table offset and the second being the offset into the archive of the
-    // member that define the symbol. After that the next uint64_t is the byte
-    // count of the string table followed by the string table.
-    uint64_t ranlib_count = 0;
-    ranlib_count = read64le(buf) / 16;
-    const char *ranlibs = buf + 8;
-    uint64_t ran_strx = 0;
-    ran_strx = read64le(ranlibs);
-    buf += sizeof(uint64_t) + (ranlib_count * (2 * (sizeof(uint64_t))));
-    // Skip the byte count of the string table.
-    buf += sizeof(uint64_t);
-    buf += ran_strx;
-  } else if (kind() == K_AIXBIG) {
-    buf = getStringTable().begin();
-  } else if (kind() == K_ZOS) {
-    // The contents of the z/OS symbol table member are:
-    // 1. The number of symbols, NS (4-byte integer).
-    // 2. NS pairs of 4-byte integers (offset and attributes). Length is NS*8
-    // bytes.
-    // 3. NS null terminated strings of corresponding symbol names.
-    // Here we skip parts 1 and 2 to reach the start of the string table.
-    uint32_t SymbolCount = read32be(buf);
-    buf += sizeof(uint32_t) + (SymbolCount * (sizeof(uint64_t)));
-  } else {
-    uint32_t member_count = 0;
-    uint32_t symbol_count = 0;
-    member_count = read32le(buf);
-    buf += 4 + (member_count * 4); // Skip offsets.
-    symbol_count = read32le(buf);
-    buf += 4 + (symbol_count * 2); // Skip indices.
+  StringRef Table = getSymbolTable();
+  Expected<SymbolTableLayout> LayoutOrErr =
+      parseSymbolTableLayout(kind(), Table);
+  if (!LayoutOrErr) {
+    // The symbol table is malformed.  symbol_begin() cannot report an error, so
+    // return an empty range: getNumberOfSymbols() returns 0 for the same table
+    // and the two iterators stay equal.
+    consumeError(LayoutOrErr.takeError());
+    return symbol_iterator(Symbol(this, 0, 0));
   }
-  uint32_t string_start_offset = buf - getSymbolTable().begin();
-  return symbol_iterator(Symbol(this, 0, string_start_offset));
+  if (kind() == K_AIXBIG)
+    // Symbol names of a big archive live in the archive string table; the index
+    // is the distance between the two tables.
+    return symbol_iterator(
+        Symbol(this, 0, getStringTable().begin() - Table.begin()));
+  return symbol_iterator(
+      Symbol(this, 0, static_cast<uint32_t>(LayoutOrErr->StringTableOffset)));
 }
 
 Archive::symbol_iterator Archive::symbol_end() const {
@@ -1427,21 +1580,15 @@ Expected<iterator_range<Archive::symbol_iterator>> Archive::ec_symbols() const {
 uint32_t Archive::getNumberOfSymbols() const {
   if (!hasSymbolTable())
     return 0;
-  const char *buf = getSymbolTable().begin();
-  if (kind() == K_GNU)
-    return read32be(buf);
-  if (kind() == K_GNU64 || kind() == K_AIXBIG)
-    return read64be(buf);
-  if (kind() == K_BSD)
-    return read32le(buf) / 8;
-  if (kind() == K_DARWIN64)
-    return read64le(buf) / 16;
-  if (kind() == K_ZOS)
-    return read32be(buf);
-  uint32_t member_count = 0;
-  member_count = read32le(buf);
-  buf += 4 + (member_count * 4); // Skip offsets.
-  return read32le(buf);
+  Expected<SymbolTableLayout> LayoutOrErr =
+      parseSymbolTableLayout(kind(), getSymbolTable());
+  if (!LayoutOrErr) {
+    // A malformed symbol table has no usable symbols; symbol_begin() returns an
+    // empty range for the same table.
+    consumeError(LayoutOrErr.takeError());
+    return 0;
+  }
+  return static_cast<uint32_t>(LayoutOrErr->NumSymbols);
 }
 
 uint32_t Archive::getNumberOfECSymbols() const {
@@ -1511,7 +1658,7 @@ struct GlobalSymtabInfo {
   StringRef StringTable;
 };
 
-static void
+static Error
 appendGlobalSymbolTableInfo(SmallVector<GlobalSymtabInfo> &SymtabInfos,
                             const char *GlobalSymtabLoc, uint64_t Size) {
   // In a big archive, a global symbol table contains the following information:
@@ -1520,16 +1667,38 @@ appendGlobalSymbolTableInfo(SmallVector<GlobalSymtabInfo> &SymtabInfos,
   //   times the number of symbols.
   // - The name-string table. The size is:
   //   Size-(8*(the number of symbols + 1)).
+  //
+  // Size has been checked against the end of the archive by
+  // getGlobalSymtabLocAndSize(), but the number of symbols is read out of the
+  // table itself, so the layout it describes can still be inconsistent with
+  // Size.  Both the offset array and the string table are formed from that
+  // count, so validate it first: an underflowing subtraction here produces a
+  // StringRef that reaches past the end of the archive.
+  if (Size < sizeof(uint64_t))
+    return malformedError("malformed AIX big archive: global symbol table of "
+                          "size " +
+                          Twine(Size) +
+                          " is too small to hold the symbol count");
 
-  StringRef SymbolTable =
-      StringRef(GlobalSymtabLoc + sizeof(BigArMemHdrType), Size);
-  uint64_t SymNum = read64be(GlobalSymtabLoc + sizeof(BigArMemHdrType));
-  StringRef SymbolOffsetTable = StringRef(SymbolTable.data() + 8, 8 * SymNum);
-  unsigned SymOffsetsSize = 8 * (SymNum + 1);
-  uint64_t SymbolTableStringSize = Size - SymOffsetsSize;
-  StringRef StringTable =
-      StringRef(SymbolTable.data() + SymOffsetsSize, SymbolTableStringSize);
+  StringRef SymbolTable(GlobalSymtabLoc + sizeof(BigArMemHdrType), Size);
+  uint64_t SymNum = read64be(SymbolTable.data());
+  // The symbol count is followed by SymNum + 1 eight-byte entries; compare with
+  // a division so that the multiplication cannot wrap.  This is also the bound
+  // that parseSymbolTableLayout() relies on for the symbol count of a big
+  // archive, where the count is the only field read out of the table.
+  if (SymNum > Size / sizeof(uint64_t) - 1)
+    return malformedError("malformed AIX big archive: global symbol table of "
+                          "size " +
+                          Twine(Size) + " is too small for " + Twine(SymNum) +
+                          " symbols");
+
+  uint64_t SymOffsetsSize = sizeof(uint64_t) * (SymNum + 1);
+  StringRef SymbolOffsetTable(SymbolTable.data() + sizeof(uint64_t),
+                              sizeof(uint64_t) * SymNum);
+  StringRef StringTable(SymbolTable.data() + SymOffsetsSize,
+                        Size - SymOffsetsSize);
   SymtabInfos.push_back({SymNum, SymbolTable, SymbolOffsetTable, StringTable});
+  return Error::success();
 }
 
 BigArchive::BigArchive(MemoryBufferRef Source, Error &Err)
@@ -1604,10 +1773,18 @@ BigArchive::BigArchive(MemoryBufferRef Source, Error &Err)
 
   SmallVector<GlobalSymtabInfo> SymtabInfos;
 
-  if (GlobSymtab32Offset)
-    appendGlobalSymbolTableInfo(SymtabInfos, GlobSymtab32Loc, GlobSymtab32Size);
-  if (GlobSymtab64Offset)
-    appendGlobalSymbolTableInfo(SymtabInfos, GlobSymtab64Loc, GlobSymtab64Size);
+  if (GlobSymtab32Offset) {
+    Err = appendGlobalSymbolTableInfo(SymtabInfos, GlobSymtab32Loc,
+                                      GlobSymtab32Size);
+    if (Err)
+      return;
+  }
+  if (GlobSymtab64Offset) {
+    Err = appendGlobalSymbolTableInfo(SymtabInfos, GlobSymtab64Loc,
+                                      GlobSymtab64Size);
+    if (Err)
+      return;
+  }
 
   if (SymtabInfos.size() == 1) {
     SymbolTable = SymtabInfos[0].SymbolTable;
@@ -1625,8 +1802,17 @@ BigArchive::BigArchive(MemoryBufferRef Source, Error &Err)
     Out << SymtabInfos[0].StringTable;
     Out << SymtabInfos[1].StringTable;
     SymbolTable = MergedGlobalSymtabBuf;
-    // The size of the symbol offset to the member file is 8 bytes.
-    StringTable = StringRef(SymbolTable.begin() + (SymNum + 1) * 8,
+    // The size of the symbol offset to the member file is 8 bytes.  The buffer
+    // above was built from the two validated tables, so the string table must
+    // follow the offsets; check it rather than relying on that.
+    uint64_t StringTableOffset = sizeof(uint64_t) * (SymNum + 1);
+    if (StringTableOffset > SymbolTable.size()) {
+      Err = malformedError("malformed AIX big archive: merged global symbol "
+                           "table is too small for " +
+                           Twine(SymNum) + " symbols");
+      return;
+    }
+    StringTable = StringRef(SymbolTable.begin() + StringTableOffset,
                             SymtabInfos[0].StringTable.size() +
                                 SymtabInfos[1].StringTable.size());
   }

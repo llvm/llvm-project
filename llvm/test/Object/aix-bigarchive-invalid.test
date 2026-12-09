@@ -1,0 +1,26 @@
+## Check that the member name length of an AIX big archive is checked against
+## the size of the archive before the name is read: NameLen comes out of the
+## member header and is used to form a StringRef over the name and its
+## terminator.
+
+## A <bigaf> archive whose only member claims a name length of 9999 bytes,
+## while only two name bytes are present.
+# RUN: printf '<bigaf>\n%020d%020d%020d%020d%020d%020d' 0 0 0 128 128 0 > %t.namelen.a
+# RUN: printf '%020d%020d%020d%012d%012d%012d%012d%04dAB`\n' 20 128 0 0 0 0 644 9999 >> %t.namelen.a
+# RUN: not llvm-ar t %t.namelen.a 2>&1 | FileCheck %s --check-prefix=NAMELEN
+# RUN: not llvm-nm %t.namelen.a 2>&1 | FileCheck %s --check-prefix=NAMELEN
+# RUN: not llvm-objdump -a %t.namelen.a 2>&1 | FileCheck %s --check-prefix=NAMELEN
+
+## A name length that is smaller, but still larger than the number of bytes
+## left in the archive.
+# RUN: printf '<bigaf>\n%020d%020d%020d%020d%020d%020d' 0 0 0 128 128 0 > %t.namelen512.a
+# RUN: printf '%020d%020d%020d%012d%012d%012d%012d%04dAB`\n' 20 128 0 0 0 0 644 512 >> %t.namelen512.a
+# RUN: not llvm-ar t %t.namelen512.a 2>&1 | FileCheck %s --check-prefix=NAMELEN512
+# NAMELEN512: error: {{.*}}malformed AIX big archive: member name length 512 extends past the end of the archive
+
+# NAMELEN: error: {{.*}}malformed AIX big archive: member name length 9999 extends past the end of the archive
+
+## A well-formed big archive must still be readable.
+# RUN: llvm-ar t %S/Inputs/aix-big-archive.a | FileCheck %s --check-prefix=VALID
+# VALID: oddlen
+# VALID: evenlen

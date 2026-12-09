@@ -1,0 +1,55 @@
+## Check the /<ECSYMBOLS>/ member of a COFF archive.  The EC symbol map is
+## validated on its own, but the member offsets that its indices refer to live
+## in the second linker member, so a symbol taken from the EC map must not be
+## used before that member has been validated.
+
+## A second linker member that the bounds check rejects (its member count is
+## 0x10000000 while the member holds 8 bytes) together with a valid
+## /<ECSYMBOLS>/ member.  The EC map is accepted, so Symbol::getMember() is
+## reached for a symbol whose index is only bounded by the raw member count of
+## the rejected table, and the member offsets of that table are 0x40000004 bytes
+## past the end of the member.  The symbol has to be rejected before any of them
+## is read.
+# RUN: yaml2obj --docnum=1 %s -o %t.coffecbad.a
+# RUN: not llvm-nm --print-armap %t.coffecbad.a 2>&1 | FileCheck %s --check-prefix=ECBAD
+# ECBAD: truncated or malformed archive (symbol table of size 8 is too small for 268435456 members)
+
+--- !Arch
+Members:
+  - Name:            '/'
+    Size:            '0'
+  - Name:            '/'
+    Size:            '8'
+    Content:         0000001000000000
+  - Name:            '/<ECSYMBOLS>/'
+    Size:            '9'
+    Content:         010000000100656300
+    PaddingByte:     0
+  - Name:            '1.o/'
+    Size:            '0'
+
+## The same archive with a second linker member that is in bounds.  The EC map
+## has to be reported, so a well-formed ARM64EC archive must not be rejected by
+## the same check.  The EC index points at the only member offset, which is the
+## offset of "1.o/": 8 magic + 60 header + 60 header + 18 content + 60 header +
+## 10 content = 216.
+# RUN: yaml2obj --docnum=2 %s -o %t.coffecok.a
+# RUN: llvm-nm --print-armap %t.coffecok.a | FileCheck %s --check-prefix=ECOK
+# ECOK:      Archive map
+# ECOK:      Archive EC map
+# ECOK-NEXT: ec in 1.o
+
+--- !Arch
+Members:
+  - Name:            '/'
+    Size:            '0'
+  - Name:            '/'
+    Size:            '17'
+    Content:         01000000D8000000010000000100656300
+    PaddingByte:     0
+  - Name:            '/<ECSYMBOLS>/'
+    Size:            '9'
+    Content:         010000000100656300
+    PaddingByte:     0
+  - Name:            '1.o/'
+    Size:            '0'
