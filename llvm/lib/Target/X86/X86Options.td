@@ -77,6 +77,8 @@ defm : BoolField<"x86-use-vzeroupper", "true",
 // X86InstrInfo.cpp
 defm : BoolField<"disable-spill-fusing", "false",
   "Disable fusing of spill code into instructions">;
+defm : BoolField<"x86-ndd-2addr-lea", "true",
+  "Convert 64-bit NDD ADD/SUB/INC/DEC/SHL to LEA64r in the two-address pass">;
 defm : ValueField<"x86-max-nf-conversions-for-cmp-reuse", "unsigned", "6",
   "Maximum number of NF conversions allowed to reuse EFLAGS from a producer dominating a multi-predecessor block">;
 defm : ValueField<"partial-reg-update-clearance", "unsigned", "64",
