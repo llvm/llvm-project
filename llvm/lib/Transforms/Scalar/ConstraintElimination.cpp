@@ -2722,6 +2722,29 @@ tryToSimplifyOverflowMath(WithOverflowInst *II, ConstraintInfo &Info,
   return replaceOverflowUses(II, ToRemove);
 }
 
+static bool lacksNoWrapFlags(Value *V) {
+  // Decompose scales an extended operand into the wider system, so an
+  // extension defers to the wrap flags of the value it extends.
+  match(V, m_ZExtOrSExt(m_Value(V)));
+  if (auto *OBO = dyn_cast<OverflowingBinaryOperator>(V))
+    return !OBO->hasNoUnsignedWrap() || !OBO->hasNoSignedWrap();
+  if (auto *Trunc = dyn_cast<TruncInst>(V))
+    return !Trunc->hasNoUnsignedWrap() || !Trunc->hasNoSignedWrap();
+  return false;
+}
+
+static unsigned getConditionFactRank(const FactOrCheck &F) {
+  Value *V0 = F.Cond.Op0;
+  Value *V1 = F.Cond.Op1;
+  // A precondition may need any other condition.
+  if (F.DoesHold.Pred != CmpInst::BAD_ICMP_PREDICATE)
+    return 3;
+  // Decomposing these needs the conditions that show they do not wrap.
+  if (lacksNoWrapFlags(V0) || lacksNoWrapFlags(V1))
+    return 2;
+  return !isa<ConstantInt>(V0) && !isa<ConstantInt>(V1) ? 1 : 0;
+}
+
 static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
                                  ScalarEvolution *SE,
                                  OptimizationRemarkEmitter &ORE,
@@ -2749,24 +2772,17 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
   // and facts come before conditions and facts dominated by them. If a
   // condition to check and a fact have the same numbers, conditional facts come
   // first. Assume facts and checks are ordered according to their relative
-  // order in the containing basic block. Also make sure conditions with
-  // constant operands come before conditions without constant operands. This
-  // increases the effectiveness of the current signed <-> unsigned fact
-  // transfer logic.
+  // order in the containing basic block. Conditions whose operands lack
+  // no-wrap flags come last: decomposing them needs the conditions that show
+  // they do not wrap. Among the remaining conditions, those with constant
+  // operands come before those without, which increases the effectiveness of
+  // the current signed <-> unsigned fact transfer logic.
   stable_sort(S.WorkList, [](const FactOrCheck &A, const FactOrCheck &B) {
-    auto HasNoConstOp = [](const FactOrCheck &B) {
-      Value *V0 = B.isConditionFact() ? B.Cond.Op0 : B.Inst->getOperand(0);
-      Value *V1 = B.isConditionFact() ? B.Cond.Op1 : B.Inst->getOperand(1);
-      return !isa<ConstantInt>(V0) && !isa<ConstantInt>(V1);
-    };
     // If both entries have the same In numbers, conditional facts come first.
     // Otherwise use the relative order in the basic block.
     if (A.NumIn == B.NumIn) {
-      if (A.isConditionFact() && B.isConditionFact()) {
-        bool NoConstOpA = HasNoConstOp(A);
-        bool NoConstOpB = HasNoConstOp(B);
-        return NoConstOpA < NoConstOpB;
-      }
+      if (A.isConditionFact() && B.isConditionFact())
+        return getConditionFactRank(A) < getConditionFactRank(B);
       if (A.isConditionFact())
         return true;
       if (B.isConditionFact())

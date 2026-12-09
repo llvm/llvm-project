@@ -195,15 +195,12 @@ define i1 @uge_and_sub_sgt_decompose_in_and(i64 %count, i64 %dst, i64 %l) {
 ; CHECK-NEXT:    [[COND:%.*]] = and i1 [[PRE]], [[C_SGT]]
 ; CHECK-NEXT:    br i1 [[COND]], label %[[THEN:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:    [[DST32:%.*]] = add nuw i64 [[DST]], 32
-; CHECK-NEXT:    [[T1:%.*]] = icmp ult i64 [[COUNT]], [[DST32]]
+; CHECK-NEXT:    [[DST32:%.*]] = add nuw nsw i64 [[DST]], 32
 ; CHECK-NEXT:    [[TO:%.*]] = add nuw i64 [[L]], [[DST]]
 ; CHECK-NEXT:    [[INV:%.*]] = add nsw i64 [[COUNT]], -32
-; CHECK-NEXT:    [[T2:%.*]] = icmp ugt i64 [[TO]], [[INV]]
 ; CHECK-NEXT:    [[TO16:%.*]] = add nuw i64 [[TO]], 16
-; CHECK-NEXT:    [[T3:%.*]] = icmp ult i64 [[COUNT]], [[TO16]]
-; CHECK-NEXT:    [[OR_1:%.*]] = or i1 [[T1]], [[T2]]
-; CHECK-NEXT:    [[OR_2:%.*]] = or i1 [[OR_1]], [[T3]]
+; CHECK-NEXT:    [[OR_1:%.*]] = or i1 false, false
+; CHECK-NEXT:    [[OR_2:%.*]] = or i1 [[OR_1]], false
 ; CHECK-NEXT:    ret i1 [[OR_2]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret i1 false
@@ -249,13 +246,12 @@ define i1 @ult_or_sub_slt_decompose_in_or(i64 %count, i64 %from) {
 ; CHECK-NEXT:    [[COND:%.*]] = or i1 [[C_ULT]], [[C_SLT]]
 ; CHECK-NEXT:    br i1 [[COND]], label %[[EXIT:.*]], label %[[THEN:.*]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:    [[FROM32:%.*]] = add nuw i64 [[FROM]], 32
-; CHECK-NEXT:    [[T1:%.*]] = icmp ult i64 [[COUNT]], [[FROM32]]
-; CHECK-NEXT:    [[FROM16:%.*]] = add nuw i64 [[FROM]], 16
-; CHECK-NEXT:    [[T2:%.*]] = icmp ult i64 [[COUNT]], [[FROM16]]
-; CHECK-NEXT:    [[FROM8:%.*]] = add nuw i64 [[FROM]], 8
-; CHECK-NEXT:    [[T3:%.*]] = icmp ult i64 [[COUNT]], [[FROM8]]
-; CHECK-NEXT:    ret i1 [[T1]]
+; CHECK-NEXT:    [[FROM32:%.*]] = add nuw nsw i64 [[FROM]], 32
+; CHECK-NEXT:    [[FROM16:%.*]] = add nuw nsw i64 [[FROM]], 16
+; CHECK-NEXT:    [[FROM8:%.*]] = add nuw nsw i64 [[FROM]], 8
+; CHECK-NEXT:    [[OR_1:%.*]] = or i1 false, false
+; CHECK-NEXT:    [[OR_2:%.*]] = or i1 [[OR_1]], false
+; CHECK-NEXT:    ret i1 [[OR_2]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret i1 false
 ;
