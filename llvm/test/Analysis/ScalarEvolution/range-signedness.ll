@@ -57,3 +57,17 @@ define void @y(ptr %addr) {
   exit:
   ret void
 }
+
+; The arms of the select only have a non-wrapping range in one of the two
+; signedness domains, so the preferred range must follow the requested
+; signedness.
+define void @select_of_ranges_preferred_signedness(i1 %c, i8 range(i8 100, 110) %a, i8 range(i8 -110, -100) %b) {
+; CHECK-LABEL: 'select_of_ranges_preferred_signedness'
+; CHECK-NEXT:  Classifying expressions for: @select_of_ranges_preferred_signedness
+; CHECK-NEXT:    %s = select i1 %c, i8 %a, i8 %b
+; CHECK-NEXT:    --> %s U: full-set S: full-set
+; CHECK-NEXT:  Determining loop execution counts for: @select_of_ranges_preferred_signedness
+;
+  %s = select i1 %c, i8 %a, i8 %b
+  ret void
+}
