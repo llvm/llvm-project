@@ -284,6 +284,17 @@ public:
   /// Add the provided instrumentation to the pass manager.
   void addInstrumentation(std::unique_ptr<PassInstrumentation> pi);
 
+  /// Write a reproducer before each run. The first capture at a given filename
+  /// in this process refreshes that file. Later captures use numbered siblings.
+  /// Use "-" to write to stdout, with a split marker between captures.
+  void enableReproducerGeneration(StringRef outputFile);
+
+  /// Use a fresh stream from the factory for each run. An empty factory
+  /// disables reproducer generation.
+  void enableReproducerGeneration(ReproducerStreamFactory factory) {
+    forceGenerateReproducer = std::move(factory);
+  }
+
   //===--------------------------------------------------------------------===//
   // IR Printing
 
@@ -472,6 +483,9 @@ private:
   /// Run the pass manager with crash recovery enabled.
   LogicalResult runWithCrashRecovery(Operation *op, AnalysisManager am);
 
+  /// Generate a reproducer for the current pipeline and input operation.
+  LogicalResult generateReproducer(Operation *op);
+
   /// Run the passes of the pass manager, and return the result.
   LogicalResult runPasses(Operation *op, AnalysisManager am);
 
@@ -492,6 +506,9 @@ private:
   llvm::hash_code initializationKey = llvm::hash_code(static_cast<size_t>(-1));
   llvm::hash_code pipelineInitializationKey =
       llvm::hash_code(static_cast<size_t>(-1));
+
+  /// Creates the output stream for crashless reproducer generation.
+  ReproducerStreamFactory forceGenerateReproducer;
 
   /// Flag that specifies if pass timing is enabled.
   bool passTiming : 1;
