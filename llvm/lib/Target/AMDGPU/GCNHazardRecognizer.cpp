@@ -19,8 +19,10 @@
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
+#include "llvm/CodeGen/MachineInstrBundle.h"
 #include "llvm/CodeGen/ScheduleDAG.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/SaveAndRestore.h"
 #include "llvm/TargetParser/AMDGPUTargetParser.h"
 
 using namespace llvm;
@@ -501,7 +503,7 @@ static bool isSendMsgTraceDataOrGDS(const SIInstrInfo &TII,
   }
 }
 
-static bool isPermlane(const MachineInstr &MI) {
+bool GCNHazardRecognizer::isPermlane(const MachineInstr &MI) {
   unsigned Opcode = MI.getOpcode();
   return Opcode == AMDGPU::V_PERMLANE16_B32_e64 ||
          Opcode == AMDGPU::V_PERMLANE64_B32 ||
@@ -822,8 +824,9 @@ void GCNHazardRecognizer::AdvanceCycle() {
   // Keep track of emitted instructions
   EmittedInstrs.push_front(CurrCycleInstr);
 
+  // LDS DMA issues on the memory pipe and cannot guarantee a VALU slot.
   bool IsVALUOrWMMA =
-      SIInstrInfo::isVALU(*CurrCycleInstr, /*AllowLDSDMA=*/true) ||
+      SIInstrInfo::isVALU(*CurrCycleInstr, /*AllowLDSDMA=*/false) ||
       SIInstrInfo::isWMMA(*CurrCycleInstr) ||
       SIInstrInfo::isSWMMAC(*CurrCycleInstr);
   if (IsVALUOrWMMA) {
@@ -1112,7 +1115,8 @@ getWaitStatesSince(GCNHazardRecognizer::IsHazardFn IsHazard,
                    int WaitStates, GCNHazardRecognizer::IsExpiredFn IsExpired,
                    DenseSet<const MachineBasicBlock *> &Visited,
                    GCNHazardRecognizer::GetNumWaitStatesFn GetNumWaitStates =
-                       SIInstrInfo::getNumWaitStates) {
+                       SIInstrInfo::getNumWaitStates,
+                   bool HazardOnEntry = false) {
   for (auto E = MBB->instr_rend(); I != E; ++I) {
     // Don't add WaitStates for parent BUNDLE instructions.
     if (I->isBundle())
@@ -1133,13 +1137,16 @@ getWaitStatesSince(GCNHazardRecognizer::IsHazardFn IsHazard,
       return std::numeric_limits<int>::max();
   }
 
+  if (HazardOnEntry && MBB == &MBB->getParent()->front())
+    return WaitStates;
   int MinWaitStates = std::numeric_limits<int>::max();
   for (MachineBasicBlock *Pred : MBB->predecessors()) {
     if (!Visited.insert(Pred).second)
       continue;
 
-    int W = getWaitStatesSince(IsHazard, Pred, Pred->instr_rbegin(), WaitStates,
-                               IsExpired, Visited, GetNumWaitStates);
+    int W =
+        getWaitStatesSince(IsHazard, Pred, Pred->instr_rbegin(), WaitStates,
+                           IsExpired, Visited, GetNumWaitStates, HazardOnEntry);
 
     MinWaitStates = std::min(MinWaitStates, W);
   }
@@ -1152,11 +1159,12 @@ getWaitStatesSince(GCNHazardRecognizer::IsHazardFn IsHazard,
                    const MachineInstr *MI,
                    GCNHazardRecognizer::IsExpiredFn IsExpired,
                    GCNHazardRecognizer::GetNumWaitStatesFn GetNumWaitStates =
-                       SIInstrInfo::getNumWaitStates) {
+                       SIInstrInfo::getNumWaitStates,
+                   bool HazardOnEntry = false) {
   DenseSet<const MachineBasicBlock *> Visited;
   return getWaitStatesSince(IsHazard, MI->getParent(),
                             std::next(MI->getReverseIterator()), 0, IsExpired,
-                            Visited, GetNumWaitStates);
+                            Visited, GetNumWaitStates, HazardOnEntry);
 }
 
 int GCNHazardRecognizer::getMaxWindowDeficit(int MaxWindow,
@@ -1216,11 +1224,216 @@ int GCNHazardRecognizer::getWaitStatesSince(IsHazardFn IsHazard,
   return getWaitStatesSince(IsHazard, Limit, SIInstrInfo::getNumWaitStates);
 }
 
+// There need not be a skip edge around an EXEC assignment. Track
+// the masks known to contain at least one active bit on every incoming
+// edge, including copies used to restore EXEC after a whole-wave region.
+void GCNHazardRecognizer::collectPossiblySkipped(
+    const MachineFunction &MF, SmallPtrSetImpl<const MachineInstr *> &Masked) {
+  const auto &ST = MF.getSubtarget<GCNSubtarget>();
+  const SIRegisterInfo &TRI = *ST.getRegisterInfo();
+  const Register Exec = ST.isWave32() ? AMDGPU::EXEC_LO : AMDGPU::EXEC;
+  using Masks = SmallVector<Register, 4>;
+  DenseMap<const MachineBasicBlock *, Masks> Incoming;
+  SmallVector<const MachineBasicBlock *, 8> Worklist;
+  auto Arrive = [&](const MachineBasicBlock *BB, const Masks &NonEmpty) {
+    auto [It, First] = Incoming.try_emplace(BB, NonEmpty);
+    if (!First) {
+      auto &Common = It->second;
+      size_t Size = Common.size();
+      llvm::erase_if(
+          Common, [&](Register R) { return !llvm::is_contained(NonEmpty, R); });
+      if (Common.size() == Size)
+        return;
+    }
+    Worklist.push_back(BB);
+  };
+
+  Arrive(&MF.front(), {Exec});
+  while (!Worklist.empty()) {
+    const auto *BB = Worklist.pop_back_val();
+    Masks NonEmpty = Incoming.find(BB)->second;
+    auto SetExec = [&](bool Known) {
+      llvm::erase(NonEmpty, Exec);
+      if (Known)
+        NonEmpty.push_back(Exec);
+    };
+    auto HasMask = [&](const MachineOperand &Op) {
+      if (Op.isImm())
+        return ST.isWave32() ? uint32_t(Op.getImm()) != 0 : Op.getImm() != 0;
+      if (!Op.isReg() || Op.isUndef())
+        return false;
+      Register R = Op.getReg();
+      if (R == AMDGPU::EXEC)
+        R = Exec;
+      return llvm::is_contained(NonEmpty, R);
+    };
+    SmallPtrSet<const MachineBasicBlock *, 2> Taken;
+    bool FallsThrough = true;
+    // If removing lanes empties a nonempty EXEC, at least one lane
+    // must have been in the removal mask. Divergent loops use this
+    // mask to restore EXEC on the exit edge.
+    Register Removed;
+    for (const MachineInstr &MI : BB->instrs()) {
+      if (MI.isBundle() || MI.isMetaInstruction())
+        continue;
+      unsigned Opc = MI.getOpcode();
+      bool Active = llvm::is_contained(NonEmpty, Exec);
+      if (!Active &&
+          (ST.hasVALUTransUseHazard() ||
+           (ST.hasVALUPartialForwardingHazard() && ST.isWave64())) &&
+          (SIInstrInfo::isVMEM(MI) || SIInstrInfo::isDS(MI) ||
+           SIInstrInfo::isEXP(MI)) &&
+          MI.readsRegister(AMDGPU::EXEC, &TRI))
+        Masked.insert(&MI);
+      if (!Active && SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false) &&
+          MI.readsRegister(AMDGPU::EXEC, &TRI) && Opc != AMDGPU::V_NOP_e32 &&
+          Opc != AMDGPU::V_NOP_e64 && Opc != AMDGPU::V_NOP_sdwa &&
+          !SIInstrInfo::isWMMA(MI) && !SIInstrInfo::isSWMMAC(MI) &&
+          !llvm::any_of(MI.all_defs(), [&](const MachineOperand &Def) {
+            // Scalar results are produced even for an empty wave.
+            Register R = Def.getReg();
+            return R.isPhysical() &&
+                   (TRI.isSGPRPhysReg(R) || TRI.regsOverlap(R, AMDGPU::VCC));
+          }))
+        Masked.insert(&MI);
+
+      if (MI.isBranch() && MI.getNumOperands() && MI.getOperand(0).isMBB()) {
+        const auto *Target = MI.getOperand(0).getMBB();
+        Taken.insert(Target);
+        bool ExecZ = Opc == AMDGPU::S_CBRANCH_EXECZ;
+        bool ExecNZ = Opc == AMDGPU::S_CBRANCH_EXECNZ;
+        if (ExecZ || ExecNZ)
+          SetExec(ExecNZ);
+        if (ExecZ && Removed)
+          NonEmpty.push_back(Removed);
+        Arrive(Target, NonEmpty);
+        if (ExecZ && Removed)
+          NonEmpty.pop_back();
+        if (MI.isUnconditionalBranch()) {
+          FallsThrough = false;
+          break;
+        }
+        if (ExecZ || ExecNZ)
+          SetExec(ExecZ);
+        if (ExecNZ && Removed)
+          NonEmpty.push_back(Removed);
+        Removed = Register();
+        continue;
+      }
+
+      bool WritesExec = MI.modifiesRegister(Exec, &TRI);
+      if (Removed && (WritesExec || MI.modifiesRegister(Removed, &TRI)))
+        Removed = Register();
+      if (Active && WritesExec &&
+          (ST.isWave32()
+               ? (Opc == AMDGPU::S_ANDN2_B32 || Opc == AMDGPU::S_ANDN2_B32_term)
+               : (Opc == AMDGPU::S_ANDN2_B64 ||
+                  Opc == AMDGPU::S_ANDN2_B64_term)) &&
+          MI.getOperand(1).isReg() && MI.getOperand(1).getReg() == Exec &&
+          MI.getOperand(2).isReg() && !MI.getOperand(2).isUndef() &&
+          !MI.modifiesRegister(MI.getOperand(2).getReg(), &TRI) &&
+          !HasMask(MI.getOperand(2)))
+        Removed = MI.getOperand(2).getReg();
+      bool Known = false;
+      Register Saved;
+      switch (Opc) {
+      case AMDGPU::S_MOV_B32:
+      case AMDGPU::S_MOV_B64:
+        Known = HasMask(MI.getOperand(1));
+        if (Known && !WritesExec && MI.getOperand(1).isReg())
+          Saved = MI.getOperand(0).getReg();
+        break;
+      case AMDGPU::S_OR_B32:
+      case AMDGPU::S_OR_B64:
+        Known = HasMask(MI.getOperand(1)) || HasMask(MI.getOperand(2));
+        break;
+      case AMDGPU::S_OR_SAVEEXEC_B32:
+      case AMDGPU::S_OR_SAVEEXEC_B64:
+        Known = Active || HasMask(MI.getOperand(1));
+        [[fallthrough]];
+      case AMDGPU::S_AND_SAVEEXEC_B32:
+      case AMDGPU::S_AND_SAVEEXEC_B64:
+      case AMDGPU::S_AND_SAVEEXEC_B32_term:
+      case AMDGPU::S_AND_SAVEEXEC_B64_term:
+      case AMDGPU::S_ANDN2_SAVEEXEC_B32:
+      case AMDGPU::S_ANDN2_SAVEEXEC_B64:
+      case AMDGPU::S_XOR_SAVEEXEC_B32:
+      case AMDGPU::S_XOR_SAVEEXEC_B64:
+        if (Active)
+          Saved = MI.getOperand(0).getReg();
+        break;
+      }
+      llvm::erase_if(NonEmpty,
+                     [&](Register R) { return MI.modifiesRegister(R, &TRI); });
+      if (Saved && !TRI.regsOverlap(Saved, AMDGPU::EXEC))
+        NonEmpty.push_back(Saved);
+      if (WritesExec && Known)
+        NonEmpty.push_back(Exec);
+    }
+    if (FallsThrough)
+      for (const MachineBasicBlock *Succ : BB->successors())
+        if (!Taken.contains(Succ) || Succ == BB->getNextNode())
+          Arrive(Succ, NonEmpty);
+  }
+}
+
+bool GCNHazardRecognizer::mayBeSkipped(const MachineInstr &MI) const {
+  if (!PossiblySkipped)
+    collectPossiblySkipped(MF, PossiblySkipped.emplace());
+  return PossiblySkipped->contains(&MI);
+}
+
+// A local masked spacer executes whenever an ordinary masked consumer
+// under the same EXEC executes. Do not extend that proof to other
+// blocks or an earlier iteration of a loop.
+bool GCNHazardRecognizer::countsAsVALU(const MachineInstr &MI,
+                                       const MachineInstr *&Consumer) const {
+  if (Consumer && (&MI == Consumer || MI.getParent() != Consumer->getParent() ||
+                   MI.modifiesRegister(AMDGPU::EXEC, &TRI) || MI.isCall()))
+    Consumer = nullptr;
+  return SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false) &&
+         (Consumer || !mayBeSkipped(MI));
+}
+
+bool GCNHazardRecognizer::countsAsVALU(const MachineInstr &MI) const {
+  return SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false) && !mayBeSkipped(MI);
+}
+
+static bool crossesFunctionBoundary(const MachineInstr &MI) {
+  return MI.isCall() || MI.getOpcode() == AMDGPU::S_SETPC_B64_return ||
+         MI.getOpcode() == AMDGPU::SI_RETURN_TO_EPILOG;
+}
+
+// The first instruction in another function is not visible to this
+// recognizer. Do not rely on the PC write itself for VALU spacing.
+void GCNHazardRecognizer::closeVALUWindows(MachineInstr *MI) {
+  if (!crossesFunctionBoundary(*MI) ||
+      ST.getGeneration() < AMDGPUSubtarget::GFX11)
+    return;
+  bool Coexec = ST.hasWMMACoexecutionHazards();
+  auto Window = [&](const MachineInstr &I) -> std::optional<int> {
+    if (Coexec && TII.isXDLWMMA(I))
+      return getWMMACoexecutionWaitStates(I, ST, /*ConsumerIsWMMA=*/true);
+    if (SIInstrInfo::isWMMA(I) || SIInstrInfo::isSWMMAC(I))
+      return 1;
+    if (ST.hasTransCoexecutionHazard() && SIInstrInfo::isTRANS(I))
+      return 1;
+    return std::nullopt;
+  };
+  unsigned Max = Coexec ? getMaxWMMACoexecutionWaitStates(ST) : 1;
+  int Needed = getMaxVALUWindowDeficit(Max, Window);
+  if (Needed > 0)
+    emitVNops(*MI->getParent(), MI->getIterator(), Needed);
+}
+
 int GCNHazardRecognizer::getMaxVALUWindowDeficit(int MaxWindow,
                                                  WindowForFn WindowFor) const {
   if (isHazardRecognizerMode()) {
-    auto GetVALUWaitStates = [](const MachineInstr &MI) -> unsigned {
-      return SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true) ? 1 : 0;
+    const MachineInstr *Consumer =
+        mayBeSkipped(*CurrCycleInstr) ? CurrCycleInstr : nullptr;
+    auto GetVALUWaitStates = [this,
+                              &Consumer](const MachineInstr &MI) -> unsigned {
+      return countsAsVALU(MI, Consumer) ? 1 : 0;
     };
     return WindowDeficitSearch(WindowFor, MaxWindow, GetVALUWaitStates)
         .run(*CurrCycleInstr);
@@ -1231,12 +1444,13 @@ int GCNHazardRecognizer::getMaxVALUWindowDeficit(int MaxWindow,
   // tables.
   assert(MaxWindow <= static_cast<int>(MaxVALULookAhead) &&
          "MaxWindow exceeds the EmittedVALUInstrs lookahead window");
+  int Deficit = 0;
   int WaitStates = 0;
   for (MachineInstr *MI : EmittedVALUInstrs) {
     if (MI) {
       if (std::optional<int> Window = WindowFor(*MI)) {
         assert(*Window >= 0 && *Window <= MaxWindow && "window out of bounds");
-        return *Window - WaitStates;
+        Deficit = std::max(Deficit, *Window - WaitStates);
       }
     }
 
@@ -1245,7 +1459,7 @@ int GCNHazardRecognizer::getMaxVALUWindowDeficit(int MaxWindow,
     if (WaitStates >= MaxWindow)
       break;
   }
-  return 0;
+  return Deficit;
 }
 
 int GCNHazardRecognizer::getWaitStatesSinceDef(unsigned Reg,
@@ -1935,7 +2149,7 @@ int GCNHazardRecognizer::checkReadM0Hazards(MachineInstr *MI) const {
 }
 
 void GCNHazardRecognizer::emitVNops(MachineBasicBlock &MBB,
-                                    MachineBasicBlock::iterator InsertPt,
+                                    MachineBasicBlock::instr_iterator InsertPt,
                                     int WaitStatesNeeded, bool IsHoisting) {
   const DebugLoc &DL = IsHoisting ? DebugLoc() : InsertPt->getDebugLoc();
   for (int I = 0; I < WaitStatesNeeded; ++I)
@@ -1954,9 +2168,12 @@ void GCNHazardRecognizer::fixHazards(MachineInstr *MI) {
   }
   fixVALUPartialForwardingHazard(MI);
   fixVALUTransUseHazard(MI);
+  closeVALUWindows(MI);
   fixVALUTransCoexecutionHazards(MI);
-  fixWMMAHazards(MI); // fall-through if co-execution is enabled.
+  // Let the wider check hoist the full delay out of a loop before
+  // testing whether a local one-slot separation is still needed.
   fixWMMACoexecutionHazards(MI);
+  fixWMMAHazards(MI);
   fixShift64HighRegBug(MI);
   fixVALUMaskWriteHazard(MI);
   fixRequiredExportPriority(MI);
@@ -1994,18 +2211,37 @@ bool GCNHazardRecognizer::fixVcmpxPermlaneHazards(MachineInstr *MI) {
   const SIInstrInfo *TII = ST.getInstrInfo();
   const SIRegisterInfo *TRI = ST.getRegisterInfo();
   auto IsHazardFn = [TII, TRI](const MachineInstr &MI) {
-    return isVCmpXWritesExec(*TII, *TRI, MI);
+    // A callee can return with V_CMPX as its last issuing VALU.
+    return MI.isCall() || isVCmpXWritesExec(*TII, *TRI, MI);
   };
 
-  auto IsExpiredFn = [](const MachineInstr &MI, int) {
-    unsigned Opc = MI.getOpcode();
-    return SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true) &&
+  auto IsSeparator = [](const MachineInstr &I) {
+    unsigned Opc = I.getOpcode();
+    return SIInstrInfo::isVALU(I, /*AllowLDSDMA=*/false) &&
            Opc != AMDGPU::V_NOP_e32 && Opc != AMDGPU::V_NOP_e64 &&
            Opc != AMDGPU::V_NOP_sdwa;
   };
+  // A local VALU under the very same mask separates the instructions
+  // whenever the permute executes. Across mask changes it must issue
+  // independently of the current EXEC value.
+  for (auto I = std::next(MI->getReverseIterator()),
+            E = MI->getParent()->instr_rend();
+       I != E; ++I) {
+    if (I->isBundle() || I->isMetaInstruction())
+      continue;
+    if (I->isCall() || I->modifiesRegister(AMDGPU::EXEC, TRI))
+      break;
+    if (IsSeparator(*I))
+      return false;
+  }
+  auto IsExpiredFn = [&](const MachineInstr &MI, int) {
+    return IsSeparator(MI) && countsAsVALU(MI);
+  };
 
-  if (::getWaitStatesSince(IsHazardFn, MI, IsExpiredFn) ==
-      std::numeric_limits<int>::max())
+  const bool Callable = !MF.getInfo<SIMachineFunctionInfo>()->isEntryFunction();
+  if (::getWaitStatesSince(IsHazardFn, MI, IsExpiredFn,
+                           SIInstrInfo::getNumWaitStates,
+                           Callable) == std::numeric_limits<int>::max())
     return false;
 
   // V_NOP will be discarded by SQ.
@@ -2014,10 +2250,19 @@ bool GCNHazardRecognizer::fixVcmpxPermlaneHazards(MachineInstr *MI) {
   auto *Src0 = TII->getNamedOperand(*MI, AMDGPU::OpName::src0);
   Register Reg = Src0->getReg();
   bool IsUndef = Src0->isUndef();
-  BuildMI(*MI->getParent(), MI, MI->getDebugLoc(),
-          TII->get(AMDGPU::V_MOV_B32_e32))
-      .addReg(Reg, RegState::Define | getDeadRegState(IsUndef))
-      .addReg(Reg, IsUndef ? RegState::Undef : RegState::Kill);
+  MachineInstr *Move =
+      BuildMI(*MI->getParent(), MI, MI->getDebugLoc(),
+              TII->get(AMDGPU::V_MOV_B32_e32))
+          .addReg(Reg, RegState::Define | getDeadRegState(IsUndef))
+          .addReg(Reg, IsUndef ? RegState::Undef : RegState::Kill);
+
+  // The copy can conflict with an earlier matrix or TRANS operation
+  // on a different path through the same join. It precedes the current
+  // instruction, so the forward walk will never check it.
+  if (PossiblySkipped && PossiblySkipped->contains(MI))
+    PossiblySkipped->insert(Move);
+  SaveAndRestore Current(CurrCycleInstr, Move);
+  fixHazards(Move);
 
   return true;
 }
@@ -2377,7 +2622,9 @@ bool GCNHazardRecognizer::fixVALUPartialForwardingHazard(MachineInstr *MI) {
     return false;
   assert(!ST.hasExtendedWaitCounts());
 
-  if (!ST.isWave64() || !SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/false))
+  bool Boundary = crossesFunctionBoundary(*MI);
+  if (!ST.isWave64() ||
+      (!Boundary && !SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/false)))
     return false;
 
   SmallSetVector<Register, 4> SrcVGPRs;
@@ -2388,7 +2635,7 @@ bool GCNHazardRecognizer::fixVALUPartialForwardingHazard(MachineInstr *MI) {
   }
 
   // Only applies with >= 2 unique VGPR sources
-  if (SrcVGPRs.size() <= 1)
+  if (!Boundary && SrcVGPRs.size() <= 1)
     return false;
 
   // Look for the following pattern:
@@ -2408,118 +2655,75 @@ bool GCNHazardRecognizer::fixVALUPartialForwardingHazard(MachineInstr *MI) {
 
   const int Intv1plus2MaxVALUs = 2;
   const int Intv3MaxVALUs = 4;
-  const int IntvMaxVALUs = 6;
-  const int NoHazardVALUWaitStates = IntvMaxVALUs + 2;
-
   struct StateType {
-    SmallDenseMap<Register, int, 4> DefPos;
-    int ExecPos = std::numeric_limits<int>::max();
     int VALUs = 0;
+    // Positions immediately before each possible Vb. AcrossExec
+    // contains only candidates beyond a SALU write to EXEC.
+    SmallVector<int, 4> PostDef, AcrossExec;
 
     static unsigned getHashValue(const StateType &State) {
-      hash_code H = hash_combine(State.ExecPos, State.VALUs);
-      for (const auto &[Reg, Pos] : State.DefPos)
-        H = hash_combine(H, Reg, Pos);
-      return static_cast<unsigned>(H);
+      return hash_combine(
+          State.VALUs,
+          hash_combine_range(State.PostDef.begin(), State.PostDef.end()),
+          hash_combine_range(State.AcrossExec.begin(), State.AcrossExec.end()));
     }
     static bool isEqual(const StateType &LHS, const StateType &RHS) {
-      return LHS.DefPos == RHS.DefPos && LHS.ExecPos == RHS.ExecPos &&
-             LHS.VALUs == RHS.VALUs;
+      return LHS.VALUs == RHS.VALUs && LHS.PostDef == RHS.PostDef &&
+             LHS.AcrossExec == RHS.AcrossExec;
     }
   };
 
   StateType State;
-
-  // This overloads expiry testing with all the hazard detection
-  auto IsHazardFn = [&, this](StateType &State, const MachineInstr &I) {
-    // Too many VALU states have passed
-    if (State.VALUs > NoHazardVALUWaitStates)
+  State.PostDef.assign(SrcVGPRs.size(), -1);
+  State.AcrossExec = State.PostDef;
+  const MachineInstr *Consumer = mayBeSkipped(*MI) ? MI : nullptr;
+  auto IsHazardFn = [&](StateType &State, const MachineInstr &I) {
+    if (State.VALUs > Intv3MaxVALUs + 1 + Intv1plus2MaxVALUs)
       return HazardExpired;
 
-    // Instructions which cause va_vdst==0 expire hazard
-    if (SIInstrInfo::isVMEM(I) || SIInstrInfo::isDS(I) ||
-        SIInstrInfo::isEXP(I) ||
+    if (((SIInstrInfo::isVMEM(I) || SIInstrInfo::isDS(I) ||
+          SIInstrInfo::isEXP(I)) &&
+         !mayBeSkipped(I)) ||
         (I.getOpcode() == AMDGPU::S_WAITCNT_DEPCTR &&
          AMDGPU::DepCtr::decodeFieldVaVdst(
              static_cast<unsigned>(I.getOperand(0).getImm())) == 0))
       return HazardExpired;
 
-    // Track registers writes
-    bool Changed = false;
-    if (SIInstrInfo::isVALU(I, /*AllowLDSDMA=*/false)) {
-      for (Register Src : SrcVGPRs) {
-        if (!State.DefPos.count(Src) && I.modifiesRegister(Src, &TRI)) {
-          State.DefPos[Src] = State.VALUs;
-          Changed = true;
-        }
-      }
-    } else if (SIInstrInfo::isSALU(I)) {
-      if (State.ExecPos == std::numeric_limits<int>::max()) {
-        if (!State.DefPos.empty() && I.modifiesRegister(AMDGPU::EXEC, &TRI)) {
-          State.ExecPos = State.VALUs;
-          Changed = true;
-        }
-      }
+    if (SIInstrInfo::isSALU(I) && I.modifiesRegister(AMDGPU::EXEC, &TRI))
+      State.AcrossExec = State.PostDef;
+
+    bool Counts = countsAsVALU(I, Consumer);
+    if (!SIInstrInfo::isVALU(I, /*AllowLDSDMA=*/false))
+      return NoHazardFound;
+
+    // The other function can supply the remaining writes and reads.
+    if (Boundary) {
+      if (State.VALUs > Intv3MaxVALUs)
+        return HazardExpired;
+      if (llvm::any_of(I.all_defs(), [&](const MachineOperand &Def) {
+            return TRI.isVGPR(MF.getRegInfo(), Def.getReg());
+          }))
+        return HazardFound;
     }
 
-    // Early expiration: too many VALUs in intv3
-    if (State.VALUs > Intv3MaxVALUs && State.DefPos.empty())
-      return HazardExpired;
-
-    // Only evaluate state if something changed
-    if (!Changed)
-      return NoHazardFound;
-
-    // Determine positions of VALUs pre/post exec change
-    if (State.ExecPos == std::numeric_limits<int>::max())
-      return NoHazardFound;
-
-    int PreExecPos = std::numeric_limits<int>::max();
-    int PostExecPos = std::numeric_limits<int>::max();
-
-    for (auto Entry : State.DefPos) {
-      int DefVALUs = Entry.second;
-      if (DefVALUs != std::numeric_limits<int>::max()) {
-        if (DefVALUs >= State.ExecPos)
-          PreExecPos = std::min(PreExecPos, DefVALUs);
-        else
-          PostExecPos = std::min(PostExecPos, DefVALUs);
+    // A masked write may execute, but is not necessarily a spacer
+    // for other definitions. Record which side of the EXEC change
+    // each candidate is on even when the two positions coincide.
+    for (unsigned A = 0; A < SrcVGPRs.size(); ++A) {
+      if (!I.modifiesRegister(SrcVGPRs[A], &TRI))
+        continue;
+      for (unsigned B = 0; B < SrcVGPRs.size(); ++B) {
+        int Pos = State.AcrossExec[B];
+        if (A != B && Pos >= 0 && State.VALUs - Pos <= Intv1plus2MaxVALUs)
+          return HazardFound;
       }
+      if (State.VALUs <= Intv3MaxVALUs)
+        State.PostDef[A] = State.VALUs + Counts;
     }
-
-    // Need a VALUs post exec change
-    if (PostExecPos == std::numeric_limits<int>::max())
-      return NoHazardFound;
-
-    // Too many VALUs in intv3?
-    int Intv3VALUs = PostExecPos;
-    if (Intv3VALUs > Intv3MaxVALUs)
-      return HazardExpired;
-
-    // Too many VALUs in intv2?
-    int Intv2VALUs = (State.ExecPos - PostExecPos) - 1;
-    if (Intv2VALUs > Intv1plus2MaxVALUs)
-      return HazardExpired;
-
-    // Need a VALUs pre exec change
-    if (PreExecPos == std::numeric_limits<int>::max())
-      return NoHazardFound;
-
-    // Too many VALUs in intv1?
-    int Intv1VALUs = PreExecPos - State.ExecPos;
-    if (Intv1VALUs > Intv1plus2MaxVALUs)
-      return HazardExpired;
-
-    // Too many VALUs in intv1 + intv2
-    if (Intv1VALUs + Intv2VALUs > Intv1plus2MaxVALUs)
-      return HazardExpired;
-
-    return HazardFound;
+    State.VALUs += Counts;
+    return NoHazardFound;
   };
-  auto UpdateStateFn = [](StateType &State, const MachineInstr &MI) {
-    if (SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false))
-      State.VALUs += 1;
-  };
+  auto UpdateStateFn = [](StateType &, const MachineInstr &) {};
 
   if (!hasHazard<StateType>(State, IsHazardFn, UpdateStateFn, MI->getParent(),
                             std::next(MI->getReverseIterator())))
@@ -2532,12 +2736,74 @@ bool GCNHazardRecognizer::fixVALUPartialForwardingHazard(MachineInstr *MI) {
   return true;
 }
 
+// The encoded source is just the base. The implicit use names the
+// tuple that can actually be read.
+static bool isRelativeVGPRRead(const MachineInstr &MI) {
+  return MI.getOpcode() == AMDGPU::V_MOVRELS_B32_e32 ||
+         MI.getOpcode() == AMDGPU::V_MOVRELS_B32_e64;
+}
+
+// The dynamic index is unsigned. A folded base can exclude the
+// beginning of the implicit tuple, but an indexed source can fall
+// back to v0. Keep a multi-register operand that straddles the base.
+static std::optional<unsigned>
+getRelativeUpperBound(const MachineInstr &MI, Register Base, Register Tuple,
+                      const SIRegisterInfo &TRI) {
+  if (!TRI.regsOverlap(Base, Tuple))
+    return std::nullopt;
+  unsigned End = TRI.getHWRegIndex(Tuple) +
+                 TRI.getRegSizeInBits(Tuple, MI.getMF()->getRegInfo()) / 32;
+  unsigned First = TRI.getHWRegIndex(Base);
+  if (End <= First)
+    return std::nullopt;
+  unsigned Limit = 16;
+  for (auto I = std::next(MI.getReverseIterator()),
+            E = MI.getParent()->instr_rend();
+       I != E && Limit; ++I) {
+    // Padding inserted by the hazard pass does not change M0.
+    if (I->isMetaInstruction() || I->getOpcode() == AMDGPU::V_NOP_e32 ||
+        I->getOpcode() == AMDGPU::S_NOP)
+      continue;
+    --Limit;
+    if (I->isCall() || I->isInlineAsm())
+      break;
+    if (!I->modifiesRegister(AMDGPU::M0, &TRI))
+      continue;
+    if (I->getOpcode() == AMDGPU::S_MOV_B32 ||
+        I->getOpcode() == AMDGPU::S_AND_B32)
+      for (const auto &Op : I->explicit_uses())
+        if (Op.isImm() && uint32_t(Op.getImm()) < End - First)
+          return First + uint32_t(Op.getImm());
+    break;
+  }
+  return std::nullopt;
+}
+
+static bool overlapsRelativeTuple(const MachineInstr &MI, Register Reg,
+                                  const MachineOperand &Op, Register Base,
+                                  const SIRegisterInfo &TRI) {
+  if (!Base || !TRI.regsOverlap(Reg, Op.getReg()))
+    return false;
+  if (!Base.isPhysical() || !Reg.isPhysical() || !Op.getReg().isPhysical() ||
+      TRI.regsOverlap(Reg, Base))
+    return true;
+  unsigned Start = TRI.getHWRegIndex(Reg);
+  if (Start < TRI.getHWRegIndex(Base)) {
+    // No earlier register is reachable except v0 on an out-of-range read.
+    return Op.isUse() && TRI.regsOverlap(Reg, AMDGPU::VGPR0) &&
+           !getRelativeUpperBound(MI, Base, Op.getReg(), TRI);
+  }
+  auto Last = getRelativeUpperBound(MI, Base, Op.getReg(), TRI);
+  return !Last || Start <= *Last;
+}
+
 bool GCNHazardRecognizer::fixVALUTransUseHazard(MachineInstr *MI) {
   if (!ST.hasVALUTransUseHazard())
     return false;
   assert(!ST.hasExtendedWaitCounts());
 
-  if (!SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/false))
+  bool Boundary = crossesFunctionBoundary(*MI);
+  if (!Boundary && !SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/false))
     return false;
 
   SmallSet<Register, 4> SrcVGPRs;
@@ -2557,7 +2823,7 @@ bool GCNHazardRecognizer::fixVALUTransUseHazard(MachineInstr *MI) {
   //
   // If found, insert an appropriate S_WAITCNT_DEPCTR before MI.
 
-  const int IntvMaxVALUs = 5;
+  const int IntvMaxVALUs = TransUseWaitStates - 1;
   const int IntvMaxTRANS = 1;
 
   struct StateType {
@@ -2581,8 +2847,9 @@ bool GCNHazardRecognizer::fixVALUTransUseHazard(MachineInstr *MI) {
       return HazardExpired;
 
     // Instructions which cause va_vdst==0 expire hazard
-    if (SIInstrInfo::isVMEM(I) || SIInstrInfo::isDS(I) ||
-        SIInstrInfo::isEXP(I) ||
+    if (((SIInstrInfo::isVMEM(I) || SIInstrInfo::isDS(I) ||
+          SIInstrInfo::isEXP(I)) &&
+         !mayBeSkipped(I)) ||
         (I.getOpcode() == AMDGPU::S_WAITCNT_DEPCTR &&
          AMDGPU::DepCtr::decodeFieldVaVdst(
              static_cast<unsigned>(I.getOperand(0).getImm())) == 0))
@@ -2590,6 +2857,18 @@ bool GCNHazardRecognizer::fixVALUTransUseHazard(MachineInstr *MI) {
 
     // Track registers writes
     if (SIInstrInfo::isTRANS(I)) {
+      if (Boundary)
+        return HazardFound;
+      if (isRelativeVGPRRead(*MI)) {
+        Register Base = ST.getInstrInfo()
+                            ->getNamedOperand(*MI, AMDGPU::OpName::src0)
+                            ->getReg();
+        Register Dst = I.getOperand(0).getReg();
+        for (const MachineOperand &Use : MI->implicit_operands())
+          if (Use.isReg() && Use.isUse() &&
+              overlapsRelativeTuple(*MI, Dst, Use, Base, TRI))
+            return HazardFound;
+      }
       for (Register Src : SrcVGPRs) {
         if (I.modifiesRegister(Src, &TRI)) {
           return HazardFound;
@@ -2599,11 +2878,14 @@ bool GCNHazardRecognizer::fixVALUTransUseHazard(MachineInstr *MI) {
 
     return NoHazardFound;
   };
-  auto UpdateStateFn = [](StateType &State, const MachineInstr &MI) {
-    if (SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false))
-      State.VALUs += 1;
-    if (SIInstrInfo::isTRANS(MI))
-      State.TRANS += 1;
+  const MachineInstr *Consumer = mayBeSkipped(*MI) ? MI : nullptr;
+  auto UpdateStateFn = [this, &Consumer](StateType &State,
+                                         const MachineInstr &MI) {
+    if (countsAsVALU(MI, Consumer)) {
+      ++State.VALUs;
+      if (SIInstrInfo::isTRANS(MI))
+        ++State.TRANS;
+    }
   };
 
   if (!hasHazard<StateType>(State, IsHazardFn, UpdateStateFn, MI->getParent(),
@@ -2634,30 +2916,64 @@ bool GCNHazardRecognizer::fixVALUTransCoexecutionHazards(MachineInstr *MI) {
 
     // RAW: Trans(I) writes, VALU(MI) reads.
     Register TransDef = TII->getNamedOperand(I, AMDGPU::OpName::vdst)->getReg();
-    for (const MachineOperand &ValuUse : MI->explicit_uses()) {
-      if (ValuUse.isReg() && TRI->regsOverlap(TransDef, ValuUse.getReg()))
+    // An indexed VGPR read names only the base explicitly. M0 may select
+    // any register in the implicit source tuple. For other VALUs, ignore
+    // implicit uses added just for subregister liveness.
+    Register ReadBase;
+    if (isRelativeVGPRRead(*MI))
+      ReadBase = TII->getNamedOperand(*MI, AMDGPU::OpName::src0)->getReg();
+    for (const MachineOperand &Use : MI->all_uses()) {
+      if (Use.isImplicit()
+              ? overlapsRelativeTuple(*MI, TransDef, Use, ReadBase, *TRI)
+              : TRI->regsOverlap(TransDef, Use.getReg()))
         return true;
     }
 
-    // WAR: Trans(I) reads, VALU(MI) writes. Use modifiesRegister for
-    // multi-dest VALUs.
-    for (const MachineOperand &TransUse : I.explicit_uses()) {
-      if (TransUse.isReg() && MI->modifiesRegister(TransUse.getReg(), TRI))
-        return true;
+    // WAR: Trans(I) reads, VALU(MI) writes. Include both VOPD
+    // destinations and the tied implicit tuple of an indexed write, but
+    // ignore implicit defs added just for subregister liveness.
+    Register WriteBase;
+    if (MI->getOpcode() == AMDGPU::V_MOVRELD_B32_e32 ||
+        MI->getOpcode() == AMDGPU::V_MOVRELD_B32_e64)
+      WriteBase = TII->getNamedOperand(*MI, AMDGPU::OpName::vdst)->getReg();
+    for (const MachineOperand &Def : MI->all_defs()) {
+      // Wave32 can narrow a descriptor's VCC def to VCC_LO.
+      if (Def.isImplicit() && !Def.isTied() &&
+          llvm::none_of(MI->getDesc().implicit_defs(), [&](MCPhysReg Reg) {
+            return TRI->isSubRegisterEq(Reg, Def.getReg());
+          }))
+        continue;
+      for (const MachineOperand &Use : I.explicit_uses())
+        if (Use.isReg() && (Def.isImplicit() && WriteBase
+                                ? overlapsRelativeTuple(*MI, Use.getReg(), Def,
+                                                        WriteBase, *TRI)
+                                : TRI->regsOverlap(Def.getReg(), Use.getReg())))
+          return true;
     }
 
     return false;
   };
 
-  auto IsExpiredFn = [](const MachineInstr &I, int) {
-    return SIInstrInfo::isVALU(I, /*AllowLDSDMA=*/true);
+  const MachineInstr *Consumer = mayBeSkipped(*MI) ? MI : nullptr;
+  auto IsExpiredFn = [this, &Consumer](const MachineInstr &I, int) {
+    return countsAsVALU(I, Consumer);
   };
 
   const int HasVALU = std::numeric_limits<int>::max();
   if (::getWaitStatesSince(IsTransHazardFn, MI, IsExpiredFn) == HasVALU)
     return false;
 
-  BuildMI(*MI->getParent(), MI, MI->getDebugLoc(), TII->get(AMDGPU::V_NOP_e32));
+  // An LDS DMA can itself use a TRANS result. Keep the whole memory
+  // clause intact even if a later member needs the separating VALU.
+  auto InsertPt = MI->getIterator();
+  if (MI->isBundledWithPred()) {
+    auto Start = getBundleStart(InsertPt);
+    auto First = Start->isBundle() ? std::next(Start) : Start;
+    if (First->getOpcode() == AMDGPU::S_CLAUSE)
+      InsertPt = Start;
+  }
+  BuildMI(*MI->getParent(), InsertPt, MI->getDebugLoc(),
+          TII->get(AMDGPU::V_NOP_e32));
   return true;
 }
 
@@ -2702,8 +3018,8 @@ bool GCNHazardRecognizer::fixWMMAHazards(MachineInstr *MI) {
     return false;
   };
 
-  auto IsExpiredFn = [](const MachineInstr &I, int) {
-    return SIInstrInfo::isVALU(I, /*AllowLDSDMA=*/true);
+  auto IsExpiredFn = [this](const MachineInstr &I, int) {
+    return countsAsVALU(I);
   };
 
   if (::getWaitStatesSince(IsHazardFn, MI, IsExpiredFn) ==
@@ -2792,12 +3108,25 @@ static unsigned getWMMAHazardInstInCategory(const MachineInstr &MI,
   return Category;
 }
 
+unsigned GCNHazardRecognizer::getWMMACoexecutionWaitStates(
+    const MachineInstr &Producer, const GCNSubtarget &ST, bool ConsumerIsWMMA) {
+  // SPG 4.6.12.1 gives a separate window for WMMA and VALU consumers
+  // for each producer category.
+  static constexpr unsigned WMMAWaitStates[] = {5, 9, 3, 5, 9, 17, 2};
+  static constexpr unsigned VALUWaitStates[] = {4, 8, 2, 4, 8, 16, 1};
+  const SIInstrInfo *TII = ST.getInstrInfo();
+  unsigned Category =
+      getWMMAHazardInstInCategory(Producer, TII, TII->getSchedModel(), ST);
+  return ConsumerIsWMMA ? WMMAWaitStates[Category] : VALUWaitStates[Category];
+}
+
 unsigned
 GCNHazardRecognizer::getMaxWMMACoexecutionWaitStates(const GCNSubtarget &ST) {
   return ST.hasGFX125xLowestRateWMMA() ? 17 : 9;
 }
 
-int GCNHazardRecognizer::checkWMMACoexecutionHazards(MachineInstr *MI) const {
+int GCNHazardRecognizer::checkWMMACoexecutionHazards(
+    MachineInstr *MI, const MachineLoop *Within) const {
   if (!ST.hasWMMACoexecutionHazards())
     return 0;
 
@@ -2805,28 +3134,18 @@ int GCNHazardRecognizer::checkWMMACoexecutionHazards(MachineInstr *MI) const {
   if (!TII->isXDLWMMA(*MI) && !isCoexecutableVALUInst(*MI))
     return 0;
 
-  // WaitStates here is the number of V_NOPs or unrelated VALU instructions must
-  // be in between the first WMMA and the second instruction to cover the hazard
-  // (WMMAWaitStates if the second is also a WMMA, VALUWaitStates if the second
-  // is a VALU). Refer to SPG 4.6.12.1. "Requirements for WMMA data hazards" for
-  // numbers, which depends on the category of the first WMMA.
-  const int WMMAWaitStates[] = {5, 9, 3, 5, 9, 17, 2};
-  const int VALUWaitStates[] = {4, 8, 2, 4, 8, 16, 1};
   const bool IsWMMA = TII->isXDLWMMA(*MI);
   const bool IsLowestRateWMMA = ST.hasGFX125xLowestRateWMMA();
-  ArrayRef<int> RequiredWaitStates =
-      IsWMMA ? ArrayRef<int>(WMMAWaitStates) : ArrayRef<int>(VALUWaitStates);
   const int MaxWaitStates = IsWMMA ? getMaxWMMACoexecutionWaitStates(ST)
                                    : (IsLowestRateWMMA ? 16 : 8);
 
   auto WindowFor = [=](const MachineInstr &I) -> std::optional<int> {
-    if (!TII->isXDLWMMA(I))
+    if (!TII->isXDLWMMA(I) || (Within && !Within->contains(I.getParent())))
       return std::nullopt;
     if (IsWMMA ? !hasWMMAToWMMARegOverlap(I, *MI)
                : !hasWMMAToVALURegOverlap(I, *MI))
       return std::nullopt;
-    return RequiredWaitStates[getWMMAHazardInstInCategory(I, TII, TSchedModel,
-                                                          ST)];
+    return getWMMACoexecutionWaitStates(I, ST, IsWMMA);
   };
 
   return getMaxVALUWindowDeficit(MaxWaitStates, WindowFor);
@@ -2852,12 +3171,22 @@ bool GCNHazardRecognizer::hasWMMAToWMMARegOverlap(
 
 bool GCNHazardRecognizer::hasWMMAToVALURegOverlap(
     const MachineInstr &WMMA, const MachineInstr &MI) const {
-  // WMMA writes, VALU reads.
+  // M0 is an unsigned offset from the encoded base. The tied tuple
+  // can start below the base if a constant offset was folded into it.
+  auto Overlaps = [&](Register Matrix, const MachineOperand &Op,
+                      Register Base) {
+    return Op.isImplicit() ? overlapsRelativeTuple(MI, Matrix, Op, Base, TRI)
+                           : TRI.regsOverlap(Matrix, Op.getReg());
+  };
+
+  // WMMA writes, VALU reads. Other implicit operands may be liveness only.
   Register D0 = TII.getNamedOperand(WMMA, AMDGPU::OpName::vdst)->getReg();
-  for (const MachineOperand &ValuUse : MI.explicit_uses()) {
-    if (ValuUse.isReg() && TRI.regsOverlap(D0, ValuUse.getReg()))
+  Register ReadBase;
+  if (isRelativeVGPRRead(MI))
+    ReadBase = TII.getNamedOperand(MI, AMDGPU::OpName::src0)->getReg();
+  for (const MachineOperand &Use : MI.all_uses())
+    if (Overlaps(D0, Use, ReadBase))
       return true;
-  }
 
   // WMMA reads or writes, VALU writes.
   Register A0 = TII.getNamedOperand(WMMA, AMDGPU::OpName::src0)->getReg();
@@ -2868,46 +3197,15 @@ bool GCNHazardRecognizer::hasWMMAToVALURegOverlap(
   if (Src2->isReg())
     WMMARegs.push_back(Src2->getReg());
 
-  for (const MachineOperand &ValuDef : MI.defs()) {
-    Register VDstReg = ValuDef.getReg();
-    for (Register WMMAReg : WMMARegs) {
-      if (TRI.regsOverlap(VDstReg, WMMAReg))
+  Register WriteBase;
+  if (MI.getOpcode() == AMDGPU::V_MOVRELD_B32_e32 ||
+      MI.getOpcode() == AMDGPU::V_MOVRELD_B32_e64)
+    WriteBase = TII.getNamedOperand(MI, AMDGPU::OpName::vdst)->getReg();
+  for (const MachineOperand &Def : MI.all_defs())
+    for (Register Reg : WMMARegs)
+      if (Overlaps(Reg, Def, WriteBase))
         return true;
-    }
-  }
-  return false;
-}
 
-bool GCNHazardRecognizer::isCoexecutionHazardFor(const MachineInstr &I,
-                                                 const MachineInstr &MI) const {
-  // I is the potential WMMA hazard source, MI is the instruction being checked
-  // for hazard.
-  if (!TII.isXDLWMMA(I))
-    return false;
-
-  // Dispatch based on MI type
-  if (TII.isXDLWMMA(MI))
-    return hasWMMAToWMMARegOverlap(I, MI);
-  if (isCoexecutableVALUInst(MI))
-    return hasWMMAToVALURegOverlap(I, MI);
-
-  return false;
-}
-
-bool GCNHazardRecognizer::hasWMMAHazardInLoop(MachineLoop *L, MachineInstr *MI,
-                                              bool IncludeSubloops) {
-  // Scan loop for any WMMA that hazards MI.
-  // TODO: Avoid full loop scan when WMMA is beyond VALU distance.
-  for (MachineBasicBlock *MBB : L->getBlocks()) {
-    if (!IncludeSubloops && MLI->getLoopFor(MBB) != L)
-      continue;
-    for (MachineInstr &I : *MBB) {
-      if (&I == MI)
-        continue;
-      if (isCoexecutionHazardFor(I, *MI))
-        return true;
-    }
-  }
   return false;
 }
 
@@ -2922,22 +3220,17 @@ bool GCNHazardRecognizer::tryHoistWMMAVnopsFromLoop(MachineInstr *MI,
     return false;
   }
 
-  // If innermost loop has WMMA hazard, we can't hoist at all
-  if (hasWMMAHazardInLoop(L, MI)) {
-    ++NumWMMAHoistingBailed;
-    return false;
+  // Keep the outermost usable preheader. Include siblings at each
+  // level: a live producer in one of them would execute after the
+  // hoisted NOPs. Do not discard a safe inner preheader when a
+  // surrounding loop has multiple entry edges.
+  MachineBasicBlock *Preheader = nullptr;
+  for (MachineLoop *Current = L; Current; Current = Current->getParentLoop()) {
+    if (checkWMMACoexecutionHazards(MI, Current) > 0)
+      break;
+    if (MachineBasicBlock *Candidate = Current->getLoopPreheader())
+      Preheader = Candidate;
   }
-
-  // Find outermost loop with no internal hazard
-  MachineLoop *TargetLoop = L;
-  while (MachineLoop *Parent = TargetLoop->getParentLoop()) {
-    if (hasWMMAHazardInLoop(Parent, MI, false))
-      break;             // Parent has hazard in its own blocks, stop here
-    TargetLoop = Parent; // Safe to hoist further out
-  }
-
-  // Need valid preheader to insert V_NOPs
-  MachineBasicBlock *Preheader = TargetLoop->getLoopPreheader();
   if (!Preheader) {
     ++NumWMMAHoistingBailed;
     return false;
@@ -2947,7 +3240,8 @@ bool GCNHazardRecognizer::tryHoistWMMAVnopsFromLoop(MachineInstr *MI,
                     << " V_NOPs from loop to " << printMBBReference(*Preheader)
                     << "\n");
 
-  emitVNops(*Preheader, Preheader->getFirstTerminator(), WaitStatesNeeded,
+  emitVNops(*Preheader, Preheader->getFirstTerminator().getInstrIterator(),
+            WaitStatesNeeded,
             /*IsHoisting=*/true);
   NumWMMANopsHoisted += WaitStatesNeeded;
   return true;
@@ -4577,12 +4871,39 @@ bool GCNHazardRecognizer::fixTDM(MachineInstr *MI) {
   return true;
 }
 
-bool GCNHazardRecognizer::fixTransF16ToPartialVGPRWriteHazard(
-    MachineInstr *MI) {
-  if (!SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/false))
+bool GCNHazardRecognizer::isTransF16(const MachineInstr &MI) {
+  if (!SIInstrInfo::isTRANS(MI))
     return false;
 
-  const int NumVALUNeeded = 4;
+  const auto &ST = MI.getMF()->getSubtarget<GCNSubtarget>();
+  const auto &TRI = *ST.getRegisterInfo();
+  const auto &MRI = MI.getMF()->getRegInfo();
+  Register Def = MI.getOperand(0).getReg();
+  if (!TRI.isVGPR(MRI, Def) ||
+      (ST.useRealTrue16Insts() && TRI.getRegSizeInBits(Def, MRI) != 16))
+    return false;
+
+  int Src = AMDGPU::getNamedOperandIdx(MI.getOpcode(), AMDGPU::OpName::src0);
+  switch (MI.getDesc().operands()[Src].OperandType) {
+  case AMDGPU::OPERAND_REG_IMM_BF16:
+  case AMDGPU::OPERAND_REG_IMM_FP16:
+  case AMDGPU::OPERAND_REG_IMM_NOINLINE_FP16:
+  case AMDGPU::OPERAND_REG_INLINE_C_BF16:
+  case AMDGPU::OPERAND_REG_INLINE_C_FP16:
+    return true;
+  default:
+    // DPP uses a generic register operand. The opcode table includes
+    // the true16 operations encoded with a 32-bit register class too.
+    return SIInstrInfo::isDPP(MI) && AMDGPU::isTrue16Inst(MI.getOpcode());
+  }
+}
+
+bool GCNHazardRecognizer::fixTransF16ToPartialVGPRWriteHazard(
+    MachineInstr *MI) {
+  const bool Boundary = crossesFunctionBoundary(*MI);
+  if (!Boundary && !SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/false))
+    return false;
+
   const MachineRegisterInfo &MRI = MF.getRegInfo();
 
   struct StateType {
@@ -4598,7 +4919,7 @@ bool GCNHazardRecognizer::fixTransF16ToPartialVGPRWriteHazard(
 
   auto IsHazardFn = [&](StateType &State, const MachineInstr &I) {
     // Too many VALU states have passed
-    if (State.VALUs >= NumVALUNeeded)
+    if (unsigned(State.VALUs) >= TransF16PartialWriteWaitStates)
       return HazardExpired;
 
     // Instructions which cause va_vdst==0 expire hazard
@@ -4608,36 +4929,14 @@ bool GCNHazardRecognizer::fixTransF16ToPartialVGPRWriteHazard(
       return HazardExpired;
 
     // Track registers writes
-    if (!SIInstrInfo::isTRANS(I))
+    if (!isTransF16(I))
       return NoHazardFound;
+
+    // A callee or the caller can immediately write the other half.
+    if (Boundary)
+      return HazardFound;
 
     MCRegister Def = I.getOperand(0).getReg();
-    if (!TRI.isVGPR(MRI, Def))
-      return NoHazardFound;
-
-    unsigned Opc = I.getOpcode();
-    const MCInstrDesc &Desc = TII.get(Opc);
-    // Note: checking vdst does not work because it is a generic
-    // OPERAND_REGISTER.
-    switch (
-        Desc.operands()[AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src0)]
-            .OperandType) {
-    case AMDGPU::OPERAND_REG_IMM_BF16:
-    case AMDGPU::OPERAND_REG_IMM_FP16:
-    case AMDGPU::OPERAND_REG_IMM_NOINLINE_FP16:
-    case AMDGPU::OPERAND_REG_INLINE_C_BF16:
-    case AMDGPU::OPERAND_REG_INLINE_C_FP16:
-      break;
-    default:
-      // DPP instructions have VGPR-only src0 with generic OPERAND_REGISTER
-      // type. The isDPP() check will catch any TRANS opcodes including f32.
-      // This is suboptimal but shall only affect fake16 compilation because
-      // of the Def size check below.
-      if (SIInstrInfo::isDPP(I))
-        break;
-      return NoHazardFound;
-    }
-
     if (TRI.getRegSizeInBits(Def, MRI) == 16) {
       // Real True16 case.
       const auto Sub = AMDGPU::isHi16Reg(Def, TRI)
@@ -4646,22 +4945,28 @@ bool GCNHazardRecognizer::fixTransF16ToPartialVGPRWriteHazard(
       MCRegister Def32 =
           TRI.getMatchingSuperReg(Def, Sub.first, &AMDGPU::VGPR_32RegClass);
       MCRegister OffendingDef = TRI.getSubReg(Def32, Sub.second);
-      // Only interested in partial 16-bit write, not any wider register.
+      // Stochastic 8-bit conversions preserve the other bytes of a
+      // tied dword. Their destination half is selected by byte_sel.
+      const auto *Byte = TII.getNamedOperand(*MI, AMDGPU::OpName::byte_sel);
+      if (Byte &&
+          AMDGPU::getFPDstSelType(MI->getOpcode()) == AMDGPU::FPType::FP8 &&
+          MI->getOperand(0).isTied() && MI->getOperand(0).getReg() == Def32 &&
+          bool(Byte->getImm() & 2) != AMDGPU::isHi16Reg(Def, TRI))
+        return HazardFound;
+      // Otherwise only a def of the opposite half is a partial write.
       return MI->modifiesRegister(OffendingDef, nullptr) ? HazardFound
                                                          : NoHazardFound;
     }
-
-    // Bail for any non-16 bit DPP instructions catched in true16 mode.
-    if (ST.useRealTrue16Insts())
-      return NoHazardFound;
 
     // Fake16 case is suboptimal as it checks the whole 32-bit def overlap w/o
     // analyzing OPSEL bits.
     return MI->modifiesRegister(Def, nullptr) ? HazardFound : NoHazardFound;
   };
 
-  auto UpdateStateFn = [](StateType &State, const MachineInstr &MI) {
-    if (SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true))
+  const MachineInstr *Consumer = mayBeSkipped(*MI) ? MI : nullptr;
+  auto UpdateStateFn = [this, &Consumer](StateType &State,
+                                         const MachineInstr &MI) {
+    if (countsAsVALU(MI, Consumer))
       ++State.VALUs;
   };
 

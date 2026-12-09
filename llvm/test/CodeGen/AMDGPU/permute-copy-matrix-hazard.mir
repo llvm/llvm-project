@@ -1,0 +1,186 @@
+# RUN: llc -mtriple=amdgpu12.50 -verify-machineinstrs -run-pass=post-RA-hazard-rec -o - %s | FileCheck %s --check-prefixes=GCN,GFX1250
+# RUN: llc -mtriple=amdgpu12.51 -verify-machineinstrs -run-pass=post-RA-hazard-rec -o - %s | FileCheck %s --check-prefixes=GCN,GFX1251
+
+# One predecessor requires a copy before the permute. On the other,
+# that copy is the first consumer of the matrix result.
+
+# GCN-LABEL: name: result
+# GCN: $exec_lo = S_OR_B32
+# GFX1250-COUNT-4: V_NOP_e32
+# GFX1251-COUNT-8: V_NOP_e32
+# GCN-NEXT: $vgpr16 = V_MOV_B32_e32 killed $vgpr16
+# GCN-NEXT: $vgpr64 = V_PERMLANE16_B32
+---
+name: result
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    $sgpr0 = S_MOV_B32 $exec_lo
+    S_CBRANCH_SCC1 %bb.2, implicit $scc
+
+  bb.1:
+    successors: %bb.3
+    $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23 = V_WMMA_F32_16X16X32_BF16_w32_twoaddr $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, 8, $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, 0, 0, 0, 0, implicit $exec
+    S_BRANCH %bb.3
+
+  bb.2:
+    V_CMPX_LE_F32_nosdst_e32 0, $vgpr66, implicit-def $exec, implicit $mode, implicit $exec
+
+  bb.3:
+    $exec_lo = S_OR_B32 $exec_lo, $sgpr0, implicit-def $scc
+    $vgpr64 = V_PERMLANE16_B32_e64 0, $vgpr16, 0, $sgpr1, 0, $sgpr2, $vgpr64, 0, implicit $exec
+    S_ENDPGM 0, implicit $vgpr64
+...
+
+# GCN-LABEL: name: source
+# GCN: $exec_lo = S_OR_B32
+# GFX1250-COUNT-4: V_NOP_e32
+# GFX1251-COUNT-8: V_NOP_e32
+# GCN-NEXT: $vgpr0 = V_MOV_B32_e32 killed $vgpr0
+# GCN-NEXT: $vgpr64 = V_PERMLANE16_B32
+---
+name: source
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    $sgpr0 = S_MOV_B32 $exec_lo
+    S_CBRANCH_SCC1 %bb.2, implicit $scc
+
+  bb.1:
+    successors: %bb.3
+    $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23 = V_WMMA_F32_16X16X32_BF16_w32_twoaddr $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, 8, $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, 0, 0, 0, 0, implicit $exec
+    S_BRANCH %bb.3
+
+  bb.2:
+    V_CMPX_LE_F32_nosdst_e32 0, $vgpr66, implicit-def $exec, implicit $mode, implicit $exec
+
+  bb.3:
+    $exec_lo = S_OR_B32 $exec_lo, $sgpr0, implicit-def $scc
+    $vgpr64 = V_PERMLANE16_B32_e64 0, $vgpr0, 0, $sgpr1, 0, $sgpr2, $vgpr64, 0, implicit $exec
+    S_ENDPGM 0, implicit $vgpr64
+...
+
+# The independent copy issues freely. The permute still needs padding.
+# GCN-LABEL: name: unrelated
+# GCN: $exec_lo = S_OR_B32
+# GCN-NEXT: $vgpr32 = V_MOV_B32_e32 killed $vgpr32
+# GFX1250-COUNT-3: V_NOP_e32
+# GFX1251-COUNT-7: V_NOP_e32
+# GCN-NEXT: $vgpr0 = V_PERMLANE16_B32
+---
+name: unrelated
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    $sgpr0 = S_MOV_B32 $exec_lo
+    S_CBRANCH_SCC1 %bb.2, implicit $scc
+
+  bb.1:
+    successors: %bb.3
+    $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23 = V_WMMA_F32_16X16X32_BF16_w32_twoaddr $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, 8, $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, 0, 0, 0, 0, implicit $exec
+    S_BRANCH %bb.3
+
+  bb.2:
+    V_CMPX_LE_F32_nosdst_e32 0, $vgpr66, implicit-def $exec, implicit $mode, implicit $exec
+
+  bb.3:
+    $exec_lo = S_OR_B32 $exec_lo, $sgpr0, implicit-def $scc
+    $vgpr0 = V_PERMLANE16_B32_e64 0, $vgpr32, 0, $sgpr1, 0, $sgpr2, $vgpr0, 0, implicit $exec
+    S_ENDPGM 0, implicit $vgpr0
+...
+
+# The copy writes a source of the TRANS operation.
+# GCN-LABEL: name: trans_source
+# GCN: $exec_lo = S_OR_B32
+# GCN-NEXT: V_NOP_e32
+# GCN-NEXT: $vgpr0 = V_MOV_B32_e32 killed $vgpr0
+# GCN-NEXT: $vgpr64 = V_PERMLANE16_B32
+---
+name: trans_source
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    $sgpr0 = S_MOV_B32 $exec_lo
+    S_CBRANCH_SCC1 %bb.2, implicit $scc
+
+  bb.1:
+    successors: %bb.3
+    $vgpr16 = V_SQRT_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    S_BRANCH %bb.3
+
+  bb.2:
+    V_CMPX_LE_F32_nosdst_e32 0, $vgpr66, implicit-def $exec, implicit $mode, implicit $exec
+
+  bb.3:
+    $exec_lo = S_OR_B32 $exec_lo, $sgpr0, implicit-def $scc
+    $vgpr64 = V_PERMLANE16_B32_e64 0, $vgpr0, 0, $sgpr1, 0, $sgpr2, $vgpr64, 0, implicit $exec
+    S_ENDPGM 0, implicit $vgpr64
+...
+
+# On wave32 only the low half enables lanes. A generated copy under
+# an empty mask cannot space a later read of the square root.
+# GCN-LABEL: name: masked_copy
+# GCN: V_MOV_B32_e32 killed $vgpr32
+# GCN: V_PERMLANE16_B32
+# GCN: $exec_lo = S_MOV_B32 $sgpr0
+# GCN-NEXT: V_NOP_e32
+# GCN-NEXT: $vgpr65 = V_ADD_F32
+# GCN-LABEL: name: active_copy
+# GCN: V_PERMLANE16_B32
+# GCN: $exec_lo = S_MOV_B32 $sgpr0
+# GCN-NEXT: $vgpr65 = V_ADD_F32
+---
+name: masked_copy
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    $vgpr32 = V_ADD_F32_e32 1065353216, $vgpr32, implicit $mode, implicit $exec
+    $sgpr0 = S_MOV_B32 $exec_lo
+    S_CBRANCH_SCC1 %bb.2, implicit $scc
+
+  bb.1:
+    successors: %bb.3
+    $vgpr16 = V_SQRT_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    S_BRANCH %bb.3
+
+  bb.2:
+    V_CMPX_LE_F32_nosdst_e32 0, $vgpr66, implicit-def $exec, implicit $mode, implicit $exec
+
+  bb.3:
+    $exec = S_MOV_B64 4294967296
+    $vgpr64 = V_PERMLANE16_B32_e64 0, $vgpr32, 0, $sgpr1, 0, $sgpr2, $vgpr64, 0, implicit $exec
+    $exec_lo = S_MOV_B32 $sgpr0
+    $vgpr65 = V_ADD_F32_e32 1065353216, $vgpr16, implicit $mode, implicit $exec
+    S_ENDPGM 0, implicit $vgpr64, implicit $vgpr65
+...
+
+---
+name: active_copy
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    $vgpr32 = V_ADD_F32_e32 1065353216, $vgpr32, implicit $mode, implicit $exec
+    $sgpr0 = S_MOV_B32 $exec_lo
+    S_CBRANCH_SCC1 %bb.2, implicit $scc
+
+  bb.1:
+    successors: %bb.3
+    $vgpr16 = V_SQRT_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    S_BRANCH %bb.3
+
+  bb.2:
+    V_CMPX_LE_F32_nosdst_e32 0, $vgpr66, implicit-def $exec, implicit $mode, implicit $exec
+
+  bb.3:
+    $exec_lo = S_MOV_B32 -1
+    $vgpr64 = V_PERMLANE16_B32_e64 0, $vgpr32, 0, $sgpr1, 0, $sgpr2, $vgpr64, 0, implicit $exec
+    $exec_lo = S_MOV_B32 $sgpr0
+    $vgpr65 = V_ADD_F32_e32 1065353216, $vgpr16, implicit $mode, implicit $exec
+    S_ENDPGM 0, implicit $vgpr64, implicit $vgpr65
+...

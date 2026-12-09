@@ -1,0 +1,27 @@
+# RUN: llc -mtriple=amdgpu12.50 -amdgpu-enable-delay-alu=false -start-before=postmisched -verify-machineinstrs %s -o - | FileCheck %s
+
+# The older integer matrix has the longer dependency on the indexed read.
+# CHECK: v_wmma_i32_
+# CHECK: v_wmma_f32_
+# CHECK: v_nop
+# CHECK-COUNT-4: v_lshl_add_u32
+# CHECK-NEXT: v_nop
+# CHECK-NEXT: v_nop
+# CHECK-NEXT: v_movrels_b32
+
+---
+name: mixed_index
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $sgpr5, $vgpr0, $vgpr1, $vgpr2, $vgpr3, $vgpr4, $vgpr5, $vgpr6, $vgpr7, $vgpr8, $vgpr9, $vgpr10, $vgpr11, $vgpr12, $vgpr13, $vgpr14, $vgpr15, $vgpr16, $vgpr17, $vgpr18, $vgpr19, $vgpr20, $vgpr21, $vgpr22, $vgpr23, $vgpr24, $vgpr25, $vgpr26, $vgpr27, $vgpr28, $vgpr29, $vgpr30, $vgpr31, $vgpr48, $vgpr49, $vgpr50, $vgpr51, $vgpr52, $vgpr53, $vgpr54, $vgpr55, $vgpr90, $vgpr91, $vgpr92, $vgpr93
+    $m0 = S_MOV_B32 $sgpr5
+    early-clobber $vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31 = V_WMMA_I32_16X16X64_IU8_w32_twoaddr 8, $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, 8, $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, $vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31, 0, 0, 0, 0, implicit $exec
+    early-clobber $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23 = V_WMMA_F32_16X16X64_FP8_FP8_w32_twoaddr $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, $vgpr48_vgpr49_vgpr50_vgpr51_vgpr52_vgpr53_vgpr54_vgpr55, 8, $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, 0, 0, 0, 0, implicit $exec
+    $vgpr60 = V_MOVRELS_B32_e32 $vgpr16, implicit $m0, implicit $exec, implicit $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23_vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31
+    $vgpr48 = V_LSHL_ADD_U32_e64 $vgpr90, 1, $vgpr90, implicit $exec
+    $vgpr49 = V_LSHL_ADD_U32_e64 $vgpr91, 1, $vgpr91, implicit $exec
+    $vgpr50 = V_LSHL_ADD_U32_e64 $vgpr92, 1, $vgpr92, implicit $exec
+    $vgpr51 = V_LSHL_ADD_U32_e64 $vgpr93, 1, $vgpr93, implicit $exec
+    S_ENDPGM 0, implicit $vgpr60, implicit $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23_vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31, implicit $vgpr48, implicit $vgpr49, implicit $vgpr50, implicit $vgpr51
+...

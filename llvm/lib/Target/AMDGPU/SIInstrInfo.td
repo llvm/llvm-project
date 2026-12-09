@@ -3668,7 +3668,8 @@ def isMFMA_F8F6F4Table : GenericTable {
 }
 
 def FP4FP8DstByteSelTable : GenericTable {
-  let FilterClass = "VOP3_Pseudo";
+  let FilterClass = "VOP_Pseudo";
+  let FilterClassField = "HasFPDstByteSel";
   let CppTypeName = "FP4FP8DstByteSelInfo";
   let Fields = ["Opcode", "HasFP8DstByteSel", "HasFP4DstByteSel"];
 

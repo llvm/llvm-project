@@ -330,6 +330,9 @@ public:
           Skip = 6;
           break;
         }
+        // CDNA5 S_WAIT_ALU is excluded from the S_DELAY_ALU skip count.
+        if (ST->hasGFX1250Insts() && I->getOpcode() == AMDGPU::S_WAITCNT_DEPCTR)
+          continue;
         if (!I->isBundle() && !I->isMetaInstruction())
           ++Skip;
       }

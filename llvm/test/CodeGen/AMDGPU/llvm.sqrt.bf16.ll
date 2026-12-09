@@ -13,6 +13,8 @@ define bfloat @sqrt_bf16(bfloat %a) {
 ; GFX12-TRUE16-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX12-TRUE16-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-TRUE16-SDAG-NEXT:    v_sqrt_bf16_e32 v0.l, v0.l
+; GFX12-TRUE16-SDAG-NEXT:    v_nop
+; GFX12-TRUE16-SDAG-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX12-TRUE16-SDAG-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX12-TRUE16-GISEL-LABEL: sqrt_bf16:
@@ -20,6 +22,8 @@ define bfloat @sqrt_bf16(bfloat %a) {
 ; GFX12-TRUE16-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX12-TRUE16-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-TRUE16-GISEL-NEXT:    v_sqrt_bf16_e32 v0.l, v0.l
+; GFX12-TRUE16-GISEL-NEXT:    v_nop
+; GFX12-TRUE16-GISEL-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX12-TRUE16-GISEL-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX12-FAKE16-SDAG-LABEL: sqrt_bf16:
@@ -27,6 +31,8 @@ define bfloat @sqrt_bf16(bfloat %a) {
 ; GFX12-FAKE16-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX12-FAKE16-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-FAKE16-SDAG-NEXT:    v_sqrt_bf16_e32 v0, v0
+; GFX12-FAKE16-SDAG-NEXT:    v_nop
+; GFX12-FAKE16-SDAG-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX12-FAKE16-SDAG-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX12-FAKE16-GISEL-LABEL: sqrt_bf16:
@@ -34,6 +40,8 @@ define bfloat @sqrt_bf16(bfloat %a) {
 ; GFX12-FAKE16-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX12-FAKE16-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-FAKE16-GISEL-NEXT:    v_sqrt_bf16_e32 v0, v0
+; GFX12-FAKE16-GISEL-NEXT:    v_nop
+; GFX12-FAKE16-GISEL-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX12-FAKE16-GISEL-NEXT:    s_set_pc_i64 s[30:31]
   %r.val = call bfloat @llvm.sqrt.bf16(bfloat %a)
   ret bfloat %r.val
@@ -47,6 +55,8 @@ define <2 x bfloat> @sqrt_v2bf16(<2 x bfloat> %a) {
 ; GFX12-TRUE16-SDAG-NEXT:    v_sqrt_bf16_e32 v0.l, v0.l
 ; GFX12-TRUE16-SDAG-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX12-TRUE16-SDAG-NEXT:    v_sqrt_bf16_e32 v0.h, v0.h
+; GFX12-TRUE16-SDAG-NEXT:    v_nop
+; GFX12-TRUE16-SDAG-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX12-TRUE16-SDAG-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX12-TRUE16-GISEL-LABEL: sqrt_v2bf16:
@@ -56,6 +66,8 @@ define <2 x bfloat> @sqrt_v2bf16(<2 x bfloat> %a) {
 ; GFX12-TRUE16-GISEL-NEXT:    v_sqrt_bf16_e32 v0.l, v0.l
 ; GFX12-TRUE16-GISEL-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX12-TRUE16-GISEL-NEXT:    v_sqrt_bf16_e32 v0.h, v0.h
+; GFX12-TRUE16-GISEL-NEXT:    v_nop
+; GFX12-TRUE16-GISEL-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX12-TRUE16-GISEL-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX12-FAKE16-SDAG-LABEL: sqrt_v2bf16:

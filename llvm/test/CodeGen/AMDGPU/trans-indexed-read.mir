@@ -1,0 +1,128 @@
+# RUN: llc -mtriple=amdgpu11.00 -verify-machineinstrs -run-pass=post-RA-hazard-rec %s -o - | FileCheck --check-prefixes=GFX11,GCN %s
+# RUN: llc -mtriple=amdgpu11.50 -verify-machineinstrs -run-pass=post-RA-hazard-rec %s -o - | FileCheck --check-prefixes=GCN %s
+# RUN: llc -mtriple=amdgpu12.50 -verify-machineinstrs -run-pass=post-RA-hazard-rec %s -o - | FileCheck --check-prefixes=GFX1250,GCN %s
+# RUN: llc -mtriple=amdgpu12.00 -verify-machineinstrs -run-pass=post-RA-hazard-rec %s -o - | FileCheck --check-prefixes=GFX1200,GCN %s
+
+# With M0 equal to one the move reads v1, although its encoded source is v0.
+
+---
+name: element_one_e32
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1, $vgpr2
+    ; GCN-LABEL: name: element_one_e32
+    ; GCN: $vgpr1 = V_EXP_F32_e32
+    ; GFX11-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
+    ; GFX1250-NEXT: V_NOP_e32
+    ; GFX1200-NOT: V_NOP_e32
+    ; GCN-NEXT: $vgpr3 = V_MOVRELS_B32_e32
+    $m0 = S_MOV_B32 1
+    $vgpr1 = V_EXP_F32_e32 $vgpr2, implicit $mode, implicit $exec
+    $vgpr3 = V_MOVRELS_B32_e32 $vgpr0, implicit $m0, implicit $exec, implicit $vgpr0_vgpr1
+...
+
+---
+name: element_one_e64
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1, $vgpr2
+    ; GCN-LABEL: name: element_one_e64
+    ; GCN: $vgpr1 = V_EXP_F32_e32
+    ; GFX11-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
+    ; GFX1250-NEXT: V_NOP_e32
+    ; GFX1200-NOT: V_NOP_e32
+    ; GCN-NEXT: $vgpr3 = V_MOVRELS_B32_e64
+    $m0 = S_MOV_B32 1
+    $vgpr1 = V_EXP_F32_e32 $vgpr2, implicit $mode, implicit $exec
+    $vgpr3 = V_MOVRELS_B32_e64 $vgpr0, implicit $m0, implicit $exec, implicit $vgpr0_vgpr1
+...
+
+---
+name: disjoint_tuple
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1, $vgpr2
+    ; GCN-LABEL: name: disjoint_tuple
+    ; GCN: $vgpr4 = V_EXP_F32_e32
+    ; GCN-NEXT: $vgpr3 = V_MOVRELS_B32_e32
+    $m0 = S_MOV_B32 1
+    $vgpr4 = V_EXP_F32_e32 $vgpr2, implicit $mode, implicit $exec
+    $vgpr3 = V_MOVRELS_B32_e32 $vgpr0, implicit $m0, implicit $exec, implicit $vgpr0_vgpr1
+...
+
+---
+name: liveness_only
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1, $vgpr2
+    ; GCN-LABEL: name: liveness_only
+    ; GCN: $vgpr1 = V_EXP_F32_e32
+    ; GCN-NEXT: $vgpr3 = V_MOV_B32_e32
+    $m0 = S_MOV_B32 1
+    $vgpr1 = V_EXP_F32_e32 $vgpr2, implicit $mode, implicit $exec
+    $vgpr3 = V_MOV_B32_e32 $vgpr0, implicit $exec, implicit $vgpr0_vgpr1
+...
+
+# The base can include a folded constant offset. Also check v0:
+# an out-of-range indexed source can select v0.
+---
+name: folded_source
+body: |
+  bb.0:
+    liveins: $vgpr0_vgpr1_vgpr2_vgpr3, $sgpr2
+    ; GCN-LABEL: name: folded_source
+    ; GCN: $vgpr0 = V_EXP_F32_e32
+    ; GFX11-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
+    ; GFX1250-NEXT: V_NOP_e32
+    ; GFX1200-NOT: V_NOP_e32
+    ; GCN-NEXT: $vgpr4 = V_MOVRELS_B32_e32 $vgpr2
+    $m0 = S_MOV_B32 $sgpr2
+    $vgpr0 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    $vgpr4 = V_MOVRELS_B32_e32 $vgpr2, implicit $m0, implicit $exec, implicit $vgpr0_vgpr1_vgpr2_vgpr3
+...
+
+---
+name: below_base
+body: |
+  bb.0:
+    liveins: $vgpr0_vgpr1_vgpr2_vgpr3, $sgpr2
+    ; GCN-LABEL: name: below_base
+    ; GCN: $vgpr1 = V_EXP_F32_e32
+    ; GFX1200-NOT: V_NOP_e32
+    ; GCN-NEXT: $vgpr4 = V_MOVRELS_B32_e32 $vgpr2
+    $m0 = S_MOV_B32 $sgpr2
+    $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    $vgpr4 = V_MOVRELS_B32_e32 $vgpr2, implicit $m0, implicit $exec, implicit $vgpr0_vgpr1_vgpr2_vgpr3
+...
+
+---
+name: above_base
+body: |
+  bb.0:
+    liveins: $vgpr0_vgpr1_vgpr2_vgpr3, $sgpr2
+    ; GCN-LABEL: name: above_base
+    ; GCN: $vgpr3 = V_EXP_F32_e32
+    ; GFX11-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
+    ; GFX1250-NEXT: V_NOP_e32
+    ; GFX1200-NOT: V_NOP_e32
+    ; GCN-NEXT: $vgpr4 = V_MOVRELS_B32_e32 $vgpr2
+    $m0 = S_MOV_B32 $sgpr2
+    $vgpr3 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    $vgpr4 = V_MOVRELS_B32_e32 $vgpr2, implicit $m0, implicit $exec, implicit $vgpr0_vgpr1_vgpr2_vgpr3
+...
+
+# The upper dword of a wide result overlaps the encoded base.
+# GCN-LABEL: name: high_half
+# GCN: V_RCP_F64
+# GFX11-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
+# GFX1250-NEXT: V_NOP_e32
+# GCN-NEXT: {{.*}}V_MOVRELS_B32
+---
+name: high_half
+body: |
+  bb.0:
+    liveins: $vgpr0_vgpr1_vgpr2_vgpr3, $sgpr2
+    $m0 = S_MOV_B32 $sgpr2
+    $vgpr2_vgpr3 = V_RCP_F64_e32 $vgpr2_vgpr3, implicit $mode, implicit $exec
+    $vgpr4 = V_MOVRELS_B32_e32 $vgpr3, implicit $m0, implicit $exec, implicit $vgpr0_vgpr1_vgpr2_vgpr3
+...

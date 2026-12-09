@@ -1,0 +1,105 @@
+# RUN: llc -mtriple=amdgpu11.00 -mattr=+wavefrontsize64 -run-pass=post-RA-hazard-rec -verify-machineinstrs %s -o - | FileCheck %s
+# RUN: llc -mtriple=amdgpu11.50 -mattr=+wavefrontsize64 -run-pass=post-RA-hazard-rec -verify-machineinstrs %s -o - | FileCheck %s
+
+# Neither the ALUs nor the memory drain under a restricted mask need
+# issue. Exercise both the distance between the definitions and the
+# distance from the second definition to the consumer.
+
+# CHECK-LABEL: name: masked_before
+# CHECK: S_WAITCNT_DEPCTR .VaVdst_0
+# CHECK-NEXT: $vgpr2 = V_ADD_F32
+---
+name: masked_before
+tracksRegLiveness: false
+body: |
+  bb.0:
+    $sgpr2_sgpr3 = S_AND_SAVEEXEC_B64 $sgpr0_sgpr1, implicit-def $exec, implicit-def $scc, implicit $exec
+    $vgpr0 = V_MUL_F32_e32 $vgpr0, $vgpr0, implicit $mode, implicit $exec
+    $exec = S_MOV_B64 $sgpr2_sgpr3
+    $exec = S_AND_B64 $sgpr4_sgpr5, $exec, implicit-def $scc
+    $vgpr5 = V_ADD_F32_e32 1065353216, $vgpr5, implicit $mode, implicit $exec
+    $vgpr5 = V_ADD_F32_e32 1065353216, $vgpr5, implicit $mode, implicit $exec
+    $vgpr5 = V_ADD_F32_e32 1065353216, $vgpr5, implicit $mode, implicit $exec
+    $exec = S_MOV_B64 $sgpr2_sgpr3
+    $vgpr1 = V_ADD_F32_e32 1065353216, $vgpr0, implicit $mode, implicit $exec
+    $vgpr2 = V_ADD_F32_e32 $vgpr0, $vgpr1, implicit $mode, implicit $exec
+    S_ENDPGM 0, implicit $vgpr2
+...
+
+# CHECK-LABEL: name: masked_after
+# CHECK: S_WAITCNT_DEPCTR .VaVdst_0
+# CHECK-NEXT: $vgpr2 = V_ADD_F32
+---
+name: masked_after
+tracksRegLiveness: false
+body: |
+  bb.0:
+    $sgpr2_sgpr3 = S_AND_SAVEEXEC_B64 $sgpr0_sgpr1, implicit-def $exec, implicit-def $scc, implicit $exec
+    $vgpr0 = V_MUL_F32_e32 $vgpr0, $vgpr0, implicit $mode, implicit $exec
+    $exec = S_MOV_B64 $sgpr2_sgpr3
+    $vgpr1 = V_ADD_F32_e32 1065353216, $vgpr0, implicit $mode, implicit $exec
+    $exec = S_AND_B64 $sgpr4_sgpr5, $exec, implicit-def $scc
+    $vgpr5 = V_ADD_F32_e32 1065353216, $vgpr5, implicit $mode, implicit $exec
+    $vgpr5 = V_ADD_F32_e32 1065353216, $vgpr5, implicit $mode, implicit $exec
+    $vgpr5 = V_ADD_F32_e32 1065353216, $vgpr5, implicit $mode, implicit $exec
+    $vgpr5 = V_ADD_F32_e32 1065353216, $vgpr5, implicit $mode, implicit $exec
+    $vgpr5 = V_ADD_F32_e32 1065353216, $vgpr5, implicit $mode, implicit $exec
+    $exec = S_MOV_B64 $sgpr2_sgpr3
+    $vgpr2 = V_ADD_F32_e32 $vgpr0, $vgpr1, implicit $mode, implicit $exec
+    S_ENDPGM 0, implicit $vgpr2
+...
+
+# CHECK-LABEL: name: masked_store
+# CHECK: S_WAITCNT_DEPCTR .VaVdst_0
+# CHECK-NEXT: $vgpr2 = V_ADD_F32
+---
+name: masked_store
+tracksRegLiveness: false
+body: |
+  bb.0:
+    $sgpr2_sgpr3 = S_AND_SAVEEXEC_B64 $sgpr0_sgpr1, implicit-def $exec, implicit-def $scc, implicit $exec
+    $vgpr0 = V_MUL_F32_e32 $vgpr0, $vgpr0, implicit $mode, implicit $exec
+    $exec = S_MOV_B64 $sgpr2_sgpr3
+    $vgpr1 = V_ADD_F32_e32 1065353216, $vgpr0, implicit $mode, implicit $exec
+    $exec = S_AND_B64 $sgpr4_sgpr5, $exec, implicit-def $scc
+    DS_WRITE_B32_gfx9 $vgpr3, $vgpr5, 0, 0, implicit $exec
+    $exec = S_MOV_B64 $sgpr2_sgpr3
+    $vgpr2 = V_ADD_F32_e32 $vgpr0, $vgpr1, implicit $mode, implicit $exec
+    S_ENDPGM 0, implicit $vgpr2
+...
+
+# CHECK-LABEL: name: issued_store
+# CHECK: DS_WRITE_B32
+# CHECK-NOT: S_WAITCNT_DEPCTR .VaVdst_0
+# CHECK: $vgpr2 = V_ADD_F32
+---
+name: issued_store
+tracksRegLiveness: false
+body: |
+  bb.0:
+    $sgpr2_sgpr3 = S_AND_SAVEEXEC_B64 $sgpr0_sgpr1, implicit-def $exec, implicit-def $scc, implicit $exec
+    $vgpr0 = V_MUL_F32_e32 $vgpr0, $vgpr0, implicit $mode, implicit $exec
+    $exec = S_MOV_B64 $sgpr2_sgpr3
+    $vgpr1 = V_ADD_F32_e32 1065353216, $vgpr0, implicit $mode, implicit $exec
+    DS_WRITE_B32_gfx9 $vgpr3, $vgpr5, 0, 0, implicit $exec
+    $vgpr2 = V_ADD_F32_e32 $vgpr0, $vgpr1, implicit $mode, implicit $exec
+    S_ENDPGM 0, implicit $vgpr2
+...
+
+# CHECK-LABEL: name: epilog_reads_both
+# CHECK: S_WAITCNT_DEPCTR .VaVdst_0
+# CHECK-NEXT: SI_RETURN_TO_EPILOG
+---
+name: epilog_reads_both
+tracksRegLiveness: false
+body: |
+  bb.0:
+    $sgpr2_sgpr3 = S_AND_SAVEEXEC_B64 $sgpr0_sgpr1, implicit-def $exec, implicit-def $scc, implicit $exec
+    $vgpr0 = V_MUL_F32_e32 $vgpr0, $vgpr0, implicit $mode, implicit $exec
+    $exec = S_MOV_B64 $sgpr2_sgpr3
+    $vgpr1 = V_ADD_F32_e32 1065353216, $vgpr0, implicit $mode, implicit $exec
+    $exec = S_AND_B64 $sgpr4_sgpr5, $exec, implicit-def $scc
+    DS_WRITE_B32_gfx9 $vgpr3, $vgpr5, 0, 0, implicit $exec
+    $exec = S_MOV_B64 $sgpr2_sgpr3
+    SI_RETURN_TO_EPILOG $vgpr0, $vgpr1
+...

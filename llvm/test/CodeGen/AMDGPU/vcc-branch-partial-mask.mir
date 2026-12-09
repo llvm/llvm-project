@@ -1,0 +1,24 @@
+# RUN: llc -mtriple=amdgpu9.42 -verify-machineinstrs -run-pass=si-pre-emit-peephole %s -o - | FileCheck %s
+
+# The low half alone cannot establish that a 64-bit mask is zero.
+# CHECK-LABEL: name: low_half
+# CHECK: $sgpr0 = S_MOV_B32 0
+# CHECK: $vcc = S_AND_B64
+# CHECK: S_CBRANCH_VCCZ %bb.2
+---
+name: low_half
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    $sgpr1 = S_MOV_B32 1
+    $sgpr0 = S_MOV_B32 0, implicit-def $sgpr0_sgpr1
+    $vcc = S_AND_B64 $exec, $sgpr0_sgpr1, implicit-def dead $scc
+    S_CBRANCH_VCCZ %bb.2, implicit killed $vcc
+  bb.1:
+    $m0 = S_MOV_B32 7
+    S_ENDPGM 0
+  bb.2:
+    $m0 = S_MOV_B32 8
+    S_ENDPGM 0
+...
