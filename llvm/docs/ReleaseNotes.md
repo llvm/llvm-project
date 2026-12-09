@@ -416,6 +416,10 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the LoongArch Backend
 
+* A `preserve_most` function no longer preserves the registers it uses to
+  return a value. Restoring R4 and R5 in the epilogue could clobber the return
+  value.
+
 ### Changes to the MIPS Backend
 
 ### Changes to the PowerPC Backend
