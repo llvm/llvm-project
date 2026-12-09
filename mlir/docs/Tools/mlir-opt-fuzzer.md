@@ -62,30 +62,21 @@ The target defines mechanically what counts as a finding:
 |---|---|---|
 | Input does not parse | silently ignored | no |
 | Input fails verification | silently ignored | no |
-| Pass pipeline signals failure | polite exit, no output check | no |
-| Pipeline output fails verification | `post-pipeline verification failed` | gated by `--verify-failure-as-finding` |
+| Pipeline signals failure, error reported | silently ignored | no |
+| Pipeline signals failure, no error | `pass pipeline signalled failure (no diagnostic)` | yes |
+| Pipeline succeeds, error reported | `pass reported an error but the pipeline succeeded` | yes |
+| Pipeline output fails verification | `post-pipeline verification failed` | yes |
 | LLVM fatal error or signal during execution | routed to `abort` | yes, always |
 
 Rationale: mutation is expected to produce garbage — inputs that do not
 parse or fail verification are the harness's job to filter, not findings.
-A pass signalling failure is a polite exit. Only two conditions are
-findings: the target crashing outright, and valid input being transformed
-into verification-invalid output.
-
-## --verify-failure-as-finding (default: true)
-
-- `true` (default): a post-pipeline verification failure aborts the target
-  and is recorded by libFuzzer as a crash artifact. Use when hunting
-  transformations that break verification-valid IR (for example, constant
-  folding that invalidates a previously valid module). Such findings
-  require human triage: the oracle cannot tell whether the pass itself is
-  at fault or the mutation led the pipeline to produce
-  verification-invalid output.
-- `false`: the diagnostic is printed to stderr and execution continues
-  normally — the worker survives and the campaign keeps running. Use for
-  crash-only hunts, or when verification failures would otherwise stop a
-  campaign early (for example, all workers dying during seed corpus
-  execution).
+Graceful failure with a report is documented pass behavior
+(`PassManagement.md`: "Passes in MLIR are allowed to gracefully fail");
+failing silently, reporting an error without failing, and turning verified
+input into unverifiable output are contract breaks — the pass manager
+enforces the same one after every pass (`PassManager::enableVerifier`).
+A failed run may leave the IR invalid (`Pass::signalPassFailure`), so the
+output is not checked in that case.
 
 ## Crash artifacts
 
