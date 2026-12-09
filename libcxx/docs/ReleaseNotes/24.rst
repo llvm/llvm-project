@@ -64,6 +64,7 @@ Implemented Papers
 - P0502R0: Throwing out of a parallel algorithm terminates - but how? (`Github <https://github.com/llvm/llvm-project/issues/99943>`__)
 - P0452R1: Unifying ``<numeric>`` Parallel Algorithms (`Github <https://github.com/llvm/llvm-project/issues/99948>`__)
 - P0467R2: Iterator Concerns for Parallel Algorithms (`Github <https://github.com/llvm/llvm-project/issues/99949>`__)
+- P0226R1: Mathematical Special Functions for C++17 (`Github <https://github.com/llvm/llvm-project/issues/99939>`__) (only ``assoc_laguerre`` and ``hermite`` are implemented)
 
 Improvements and New Features
 -----------------------------
@@ -120,3 +121,6 @@ Build System Changes
 
 - The CMake configuration-time option ``LIBCXX_PSTL_BACKEND`` has been removed. The PSTL backend is now chosen based
   on the availability of threading (``_LIBCPP_HAS_THREADS``).
+- On platforms where ``feraiseexcept`` lives in libm, libc++ now links against it, since the mathematical special
+  functions use it to report the floating-point exception half of a domain or range error. ``libc++.so`` gains a
+  dependency on libm there. Windows and Apple are unaffected: the symbol is in the CRT and in libSystem respectively.
