@@ -5,13 +5,13 @@
 
 ; CHECK:      Pseudo Probe Desc:
 ; CHECK-NEXT: GUID: 422178697300263398 Name: ni
-; CHECK-NEXT: Hash: 4294967295 Attributes: 2
+; CHECK-NEXT: Hash: 4294967295 Attributes: NoInline{{$}}
 ; CHECK-NEXT: GUID: 10504318061262903873 Name: _ZL2aii.__uniq.{{[0-9]+}}
-; CHECK-NEXT: Hash: 107105011060 Attributes: 1
+; CHECK-NEXT: Hash: 107105011060 Attributes: AlwaysInline{{$}}
 ; CHECK-NEXT: GUID: 12028034793742813545 Name: _ZL3ordi.__uniq.{{[0-9]+}}
-; CHECK-NEXT: Hash: 4294967295 Attributes: 0
+; CHECK-NEXT: Hash: 4294967295{{$}}
 ; CHECK-NEXT: GUID: 15822663052811949562 Name: main
-; CHECK-NEXT: Hash: 844633524831508 Attributes: 0
+; CHECK-NEXT: Hash: 844633524831508{{$}}
 
 ; Inputs/cs-preinline-inline-attributes.perfbin was built from the source below
 ; with

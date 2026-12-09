@@ -1,4 +1,3 @@
-
 ; REQUIRES: x86-registered-target
 ; RUN: opt < %s -passes=pseudo-probe -S -o %t
 ; RUN: FileCheck %s --input-file %t --check-prefix=CHECK-IL

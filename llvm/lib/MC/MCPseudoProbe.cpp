@@ -280,8 +280,15 @@ static StringRef getProbeFNameForGUID(const GUIDProbeFunctionMap &GUID2FuncMAP,
 
 void MCPseudoProbeFuncDesc::print(raw_ostream &OS) {
   OS << "GUID: " << FuncGUID << " Name: " << FuncName << "\n";
-  OS << "Hash: " << FuncHash
-     << " Attributes: " << static_cast<unsigned>(Attributes) << "\n";
+  OS << "Hash: " << FuncHash;
+  if (Attributes) {
+    OS << " Attributes:";
+    if (Attributes & (uint8_t)PseudoProbeDescAttributes::AlwaysInline)
+      OS << " AlwaysInline";
+    if (Attributes & (uint8_t)PseudoProbeDescAttributes::NoInline)
+      OS << " NoInline";
+  }
+  OS << "\n";
 }
 
 void MCDecodedPseudoProbe::getInlineContext(
@@ -426,10 +433,11 @@ bool MCPseudoProbeDecoder::buildGUID2FuncDescMap(const uint8_t *Start,
     StringRef Name = cantFail(errorOrToExpected(readString(NameSize)));
 
     // Initialize PseudoProbeFuncDesc and populate it into GUID2FuncDescMap
-    // [60:63] bits in Hash are encoded with attributes.
-    GUID2FuncDescMap.emplace_back(GUID, Hash & ((1ULL << 60) - 1), Hash >> 60,
+    // Bits [60:63] of Hash hold the attributes.
+    GUID2FuncDescMap.emplace_back(GUID, Hash & PseudoProbeDescHashMask,
                                   IsMMapped ? Name
-                                            : Name.copy(FuncNameAllocator));
+                                            : Name.copy(FuncNameAllocator),
+                                  Hash >> PseudoProbeDescAttributesShift);
   }
   assert(Data == End && "Have unprocessed data in pseudo_probe_desc section");
   assert(GUID2FuncDescMap.size() == FuncDescCount &&

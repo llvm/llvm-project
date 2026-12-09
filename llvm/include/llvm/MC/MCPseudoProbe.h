@@ -49,6 +49,20 @@
 //
 // TODO: retire the ADDRESS_TYPE encoding for code addresses once compatibility
 // is no longer an issue.
+//
+// The .pseudo_probe_desc section holds one descriptor for each function:
+//
+// FUNCTION DESCRIPTOR
+//    GUID (uint64)
+//        GUID of the function's source name.
+//    HASH (uint64)
+//        [0:59] - CFG hash of the function.
+//        [60:63] - PseudoProbeDescAttributes (see PseudoProbe.h):
+//                  1 - always_inline, 2 - noinline.
+//    NAME_SIZE (ULEB128)
+//        Size of NAME.
+//    NAME (bytes)
+//        Source name of the function.
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_MC_MCPSEUDOPROBE_H
@@ -91,8 +105,8 @@ struct MCPseudoProbeFuncDesc {
   uint8_t Attributes = 0;
   StringRef FuncName;
 
-  MCPseudoProbeFuncDesc(uint64_t GUID, uint64_t Hash, uint8_t Attributes,
-                        StringRef Name)
+  MCPseudoProbeFuncDesc(uint64_t GUID, uint64_t Hash, StringRef Name,
+                        uint8_t Attributes = 0)
       : FuncGUID(GUID), FuncHash(Hash), Attributes(Attributes),
         FuncName(Name) {};
 

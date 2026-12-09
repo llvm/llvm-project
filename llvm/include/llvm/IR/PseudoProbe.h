@@ -22,6 +22,7 @@
 namespace llvm {
 
 class Instruction;
+class MDNode;
 
 constexpr const char *PseudoProbeDescMetadataName = "llvm.pseudo_probe_desc";
 
@@ -35,11 +36,20 @@ enum class PseudoProbeAttributes {
   HasDiscriminator = 0x4, // for probes with a discriminator
 };
 
+// Attributes of a function's definition, recorded in its pseudo probe
+// descriptor. Call-site attributes and the other reasons that the inliner
+// refuses a call are not part of them.
 enum class PseudoProbeDescAttributes {
-  AlwaysInline = 0x1, // Function has always_inline attribute
-  NoInline = 0x2,     // Function has no_inline attribute
-  Sentinel = 0x10,    // Guard against the 4bit encoding space
+  AlwaysInline = 0x1, // Function has the always_inline attribute
+  NoInline = 0x2,     // Function has the noinline attribute
+  Sentinel = 0x10,    // Guard against the 4-bit encoding space
 };
+
+// In the .pseudo_probe_desc section, bits [60:63] of the hash field hold the
+// function's PseudoProbeDescAttributes and bits [0:59] the function hash.
+constexpr unsigned PseudoProbeDescAttributesShift = 60;
+constexpr uint64_t PseudoProbeDescHashMask =
+    (1ULL << PseudoProbeDescAttributesShift) - 1;
 
 // The saturated distrution factor representing 100% for block probes.
 constexpr static uint64_t PseudoProbeFullDistributionFactor =
@@ -113,20 +123,18 @@ public:
 class PseudoProbeDescriptor {
   uint64_t FunctionGUID;
   uint64_t FunctionHash;
-  uint8_t Attributes;
 
 public:
-  PseudoProbeDescriptor(uint64_t GUID, uint64_t Hash, uint8_t Attributes)
-      : FunctionGUID(GUID), FunctionHash(Hash), Attributes(Attributes) {
-    assert((Attributes < (uint8_t)PseudoProbeDescAttributes::Sentinel) &&
-           "Attributes exceed 4bit long encoding space.");
-  }
+  PseudoProbeDescriptor(uint64_t GUID, uint64_t Hash)
+      : FunctionGUID(GUID), FunctionHash(Hash) {}
   uint64_t getFunctionGUID() const { return FunctionGUID; }
   uint64_t getFunctionHash() const { return FunctionHash; }
-  bool hasAttribute(PseudoProbeDescAttributes Attribute) const {
-    return Attributes & (uint8_t)Attribute;
-  }
 };
+
+// Returns the PseudoProbeDescAttributes of pseudo probe descriptor \p MD, or 0
+// if the descriptor has no attributes operand (older IR) or the value does not
+// fit in the 4-bit field.
+LLVM_ABI uint8_t getPseudoProbeDescAttributes(const MDNode *MD);
 
 struct PseudoProbe {
   uint32_t Id;
