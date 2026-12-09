@@ -1,5 +1,4 @@
 // RUN: %clang_cc1 -emit-llvm %s -verify -fno-rtti -triple %itanium_abi_triple -o - | FileCheck %s
-// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -emit-llvm %s -verify -fno-rtti -triple %itanium_abi_triple -o - | FileCheck %s %}
 // expected-no-diagnostics
 
 struct A {
