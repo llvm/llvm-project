@@ -66,7 +66,7 @@ try.cont:
 ; CHECK: movl -60(%ebp), %eax
 ; CHECK: cmpl $1, %eax
 ; CHECK: jb [[CONT:LBB[0-9]+_[0-9]+]]
-; CHECK: ud2
+; CHECK: int $41
 ; CHECK: [[CONT]]:
 ;     *Handlers[UFC.__callsite]
 ; CHECK: jmpl *LJTI
@@ -113,7 +113,7 @@ try.cont:
 ; CHECK-X64: movl -304(%rbp), %eax
 ; CHECK-X64: cmpl $1, %eax
 ; CHECK-X64: jb .[[CONT:LBB[0-9]+_[0-9]+]]
-; CHECK-X64: ud2
+; CHECK-X64: int $41
 ; CHECK-X64: [[CONT]]:
 ;     *Handlers[UFC.__callsite]
 ; CHECK-X64: leaq .[[TABLE:LJTI[0-9]+_[0-9]+]](%rip), %rcx

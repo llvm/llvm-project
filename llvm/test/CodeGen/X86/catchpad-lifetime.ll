@@ -46,12 +46,12 @@ catch.pad:                                        ; preds = %catch.dispatch
 ; X64-LABEL: "?catch$2@?0?test1@4HA"
 ; X64: movq  $0, -8(%rbp)
 ; X64: movq  $0, -8(%rbp)
-; X64: ud2
+; X64: int $41
 
 ; X86-LABEL: "?catch$2@?0?test1@4HA"
 ; X86: movl  $0, -32(%ebp)
 ; X86: movl  $0, -32(%ebp)
-; X86: ud2
+; X86: int $41
 
 unreachable:                                      ; preds = %entry
   unreachable
@@ -97,12 +97,12 @@ catch.pad:                                        ; preds = %catch.dispatch
 ; X64-LABEL: "?catch$2@?0?test2@4HA"
 ; X64: movq  $0, -16(%rbp)
 ; X64: movq  $0, -16(%rbp)
-; X64: ud2
+; X64: int $41
 
 ; X86-LABEL: "?catch$2@?0?test2@4HA"
 ; X86: movl  $0, -32(%ebp)
 ; X86: movl  $0, -32(%ebp)
-; X86: ud2
+; X86: int $41
 
 
 unreachable:                                      ; preds = %entry

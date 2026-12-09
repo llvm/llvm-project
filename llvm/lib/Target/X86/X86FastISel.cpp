@@ -2763,7 +2763,27 @@ bool X86FastISel::fastLowerIntrinsicCall(const IntrinsicInst *II) {
     return true;
   }
   case Intrinsic::trap: {
-    BuildMI(*FuncInfo.MBB, FuncInfo.InsertPt, MIMD, TII.get(X86::TRAP));
+    if (Subtarget->isOSWindows()) {
+      // Match MSVC `__fastfail` with `FAST_FAIL_FATAL_APP_EXIT` (7)
+      // <https://learn.microsoft.com/en-us/cpp/intrinsics/fastfail>
+
+      // `xor` followed by `mov cl` saves us 1 byte compared to `mov ecx`
+      BuildMI(*FuncInfo.MBB, FuncInfo.InsertPt, MIMD,
+              TII.get(X86::XOR32rr), X86::ECX)
+          .addReg(X86::ECX, RegState::Undef)
+          .addReg(X86::ECX, RegState::Undef)
+          .addReg(X86::RCX, RegState::ImplicitDefine);
+
+      BuildMI(*FuncInfo.MBB, FuncInfo.InsertPt, MIMD,
+              TII.get(X86::MOV8ri), X86::CL)
+          .addImm(7);
+
+      BuildMI(*FuncInfo.MBB, FuncInfo.InsertPt, MIMD,
+              TII.get(X86::INT))
+          .addImm(0x29);
+    } else {
+      BuildMI(*FuncInfo.MBB, FuncInfo.InsertPt, MIMD, TII.get(X86::TRAP));
+    }
     return true;
   }
   case Intrinsic::sqrt: {

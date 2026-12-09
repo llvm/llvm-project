@@ -3616,8 +3616,19 @@ bool AArch64FastISel::fastLowerIntrinsicCall(const IntrinsicInst *II) {
     return true;
   }
   case Intrinsic::trap:
-    BuildMI(*FuncInfo.MBB, FuncInfo.InsertPt, MIMD, TII.get(AArch64::BRK))
-        .addImm(1);
+    if (Subtarget->isTargetWindows()) {
+      // Match MSVC `__fastfail` with `FAST_FAIL_FATAL_APP_EXIT` (7)
+      // <https://learn.microsoft.com/en-us/cpp/intrinsics/fastfail>
+      BuildMI(*FuncInfo.MBB, FuncInfo.InsertPt, MIMD,
+              TII.get(AArch64::MOVi32imm), AArch64::W0)
+          .addImm(7);
+
+      BuildMI(*FuncInfo.MBB, FuncInfo.InsertPt, MIMD, TII.get(AArch64::BRK))
+          .addImm(0xF003);
+    } else {
+      BuildMI(*FuncInfo.MBB, FuncInfo.InsertPt, MIMD, TII.get(AArch64::BRK))
+          .addImm(1);
+    }
     return true;
   case Intrinsic::debugtrap:
     BuildMI(*FuncInfo.MBB, FuncInfo.InsertPt, MIMD, TII.get(AArch64::BRK))

@@ -101,7 +101,7 @@ unreachable:                                      ; preds = %catch, %entry
 ; CHECK: # %catch{{$}}
 ; CHECK: callq _CxxThrowException
 ; CHECK: # %unreachable
-; CHECK: ud2
+; CHECK: int $41
 
 
 define void @test3(i1 %V) #0 personality ptr @__CxxFrameHandler3 {
@@ -147,7 +147,7 @@ exit_two:
 ; CHECK: callq g
 ; CHECK-NOT: # exit_one
 ; CHECK-NOT: # exit_two
-; CHECK: ud2
+; CHECK: int $41
 
 ; The catch(...) funclet contains %catch.2
 ; CHECK: # %catch.2{{$}}

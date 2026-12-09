@@ -33,7 +33,7 @@ return:
 ; CHECK-LABEL: reload_out_of_pad: # @reload_out_of_pad
 ; CHECK: movq %rcx, -[[arg_slot:[0-9]+]](%rbp) # 8-byte Spill
 ; CHECK: callq throw
-; CHECK: ud2
+; CHECK: int $41
 ; CHECK: movq -[[arg_slot]](%rbp), %rax # 8-byte Reload
 ; CHECK: retq
 
@@ -64,7 +64,7 @@ return:
 
 ; CHECK-LABEL: spill_in_pad: # @spill_in_pad
 ; CHECK: callq throw
-; CHECK: ud2
+; CHECK: int $41
 ; CHECK: movq -[[val_slot:[0-9]+]](%rbp), %rax # 8-byte Reload
 ; CHECK: retq
 
