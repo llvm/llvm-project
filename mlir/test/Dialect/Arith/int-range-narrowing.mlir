@@ -799,8 +799,8 @@ func.func @narrow_loop_bounds() {
   return
 }
 
-// CHECK-LABEL: func.func @narrow_signed_loop_bounds_for_max_ub_i16
-func.func @narrow_signed_loop_bounds_for_max_ub_i16() {
+// CHECK-LABEL: func.func @narrow_signed_loop_bounds_for_max_lb_i16
+func.func @narrow_signed_loop_bounds_for_max_lb_i16() {
   // CHECK-DAG: %[[LB:.*]] = test.with_bounds <umin = 0 : index, umax = 255 : index, smin = 0 : index, smax = 255 : index> : index
   // CHECK-DAG: %[[UB:.*]] = test.with_bounds <umin = 1 : index, umax = 1 : index, smin = 1 : index, smax = 1 : index> : index
   // CHECK-DAG: %[[STEP:.*]] = test.with_bounds <umin = 1 : index, umax = 1 : index, smin = 1 : index, smax = 1 : index> : index
@@ -812,14 +812,14 @@ func.func @narrow_signed_loop_bounds_for_max_ub_i16() {
   %st = test.with_bounds <smin = 1 : index, smax = 1 : index, umin = 1 : index, umax = 1 : index> : index
 
   // CHECK: scf.for %[[IV:.*]] = %[[LB_I16]] to %[[UB_I16]] step %[[STEP_I16]] : i16 {
-  scf.for %iv = %lb to %ub step %st : index { 
-    func.call @use(%iv) : (index) -> () 
+  scf.for %iv = %lb to %ub step %st : index {
+    func.call @use(%iv) : (index) -> ()
   }
   return
 }
 
-// CHECK-LABEL: func.func @narrow_signed_loop_bounds_for_max_ub_i32
-func.func @narrow_signed_loop_bounds_for_max_ub_i32() {
+// CHECK-LABEL: func.func @narrow_signed_loop_bounds_for_max_lb_i32
+func.func @narrow_signed_loop_bounds_for_max_lb_i32() {
   // CHECK-DAG: %[[LB:.*]] = test.with_bounds <umin = 0 : index, umax = 4294967295 : index, smin = 0 : index, smax = 4294967295 : index> : index
   // CHECK-DAG: %[[UB:.*]] = test.with_bounds <umin = 1 : index, umax = 1 : index, smin = 1 : index, smax = 1 : index> : index
   // CHECK-DAG: %[[STEP:.*]] = test.with_bounds <umin = 1 : index, umax = 1 : index, smin = 1 : index, smax = 1 : index> : index
@@ -828,8 +828,8 @@ func.func @narrow_signed_loop_bounds_for_max_ub_i32() {
   %st = test.with_bounds <smin = 1 : index, smax = 1 : index, umin = 1 : index, umax = 1 : index> : index
 
   // CHECK: scf.for %[[IV:.*]] = %[[LB]] to %[[UB]] step %[[STEP]] {
-  scf.for %iv = %lb to %ub step %st : index { 
-    func.call @use(%iv) : (index) -> () 
+  scf.for %iv = %lb to %ub step %st : index {
+    func.call @use(%iv) : (index) -> ()
   }
   return
 }
