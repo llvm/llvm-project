@@ -71,8 +71,6 @@ struct MissingFeatures {
   static bool opFuncMultiVersioning() { return false; }
   static bool opFuncOperandBundles() { return false; }
   static bool opFuncParameterAttributes() { return false; }
-  static bool opFuncReadOnly() { return false; }
-  static bool opFuncWillReturn() { return false; }
   static bool opFuncPreferredAlignment() { return false; }
   static bool setLLVMFunctionFEnvAttributes() { return false; }
 
@@ -81,7 +79,6 @@ struct MissingFeatures {
   static bool opCallBitcastArg() { return false; }
   static bool opCallReturn() { return false; }
   static bool opCallCallConv() { return false; }
-  static bool opCallThunkTailHint() { return false; }
   static bool opCallInAlloca() { return false; }
   static bool opCallAttrs() { return false; }
   static bool opCallInvokeAttrs() { return false; }

@@ -1,4 +1,4 @@
-// RUN: mlir-opt -spirv-update-vce -split-input-file -verify-diagnostics %s | FileCheck %s
+// RUN: mlir-opt --spirv-update-vce --split-input-file --verify-diagnostics %s | FileCheck %s
 
 //===----------------------------------------------------------------------===//
 // Version

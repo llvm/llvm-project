@@ -1352,7 +1352,7 @@ define i128 @fptoui_i128(fp128 %x) nounwind {
 ; RV32I-NEXT:    li a3, 0
 ; RV32I-NEXT:    li a2, 0
 ; RV32I-NEXT:  .LBB24_8: # %fp-to-i-if-exp.small
-; RV32I-NEXT:    li a5, 0
+; RV32I-NEXT:    li a6, 0
 ; RV32I-NEXT:    li a7, 0
 ; RV32I-NEXT:    j .LBB24_67
 ; RV32I-NEXT:  .LBB24_9: # %fp-to-i-if-check.exp.size
@@ -1383,25 +1383,25 @@ define i128 @fptoui_i128(fp128 %x) nounwind {
 ; RV32I-NEXT:    or a4, t0, a4
 ; RV32I-NEXT:    bnez a7, .LBB24_18
 ; RV32I-NEXT:  # %bb.16: # %fp-to-i-if-exp.small
-; RV32I-NEXT:    sub a6, a6, a5
+; RV32I-NEXT:    sub a5, a6, a5
 ; RV32I-NEXT:    li t0, 32
-; RV32I-NEXT:    neg t5, a6
-; RV32I-NEXT:    srl t2, a1, a6
-; RV32I-NEXT:    sll t6, a4, t5
-; RV32I-NEXT:    bltu a6, t0, .LBB24_20
+; RV32I-NEXT:    neg t4, a5
+; RV32I-NEXT:    srl t2, a1, a5
+; RV32I-NEXT:    sll t6, a4, t4
+; RV32I-NEXT:    bltu a5, t0, .LBB24_20
 ; RV32I-NEXT:  # %bb.17: # %fp-to-i-if-exp.small
-; RV32I-NEXT:    srl a7, a4, a6
-; RV32I-NEXT:    mv a5, a1
-; RV32I-NEXT:    bnez a6, .LBB24_21
+; RV32I-NEXT:    srl a7, a4, a5
+; RV32I-NEXT:    mv a6, a1
+; RV32I-NEXT:    bnez a5, .LBB24_21
 ; RV32I-NEXT:    j .LBB24_22
 ; RV32I-NEXT:  .LBB24_18: # %fp-to-i-if-exp.large
 ; RV32I-NEXT:    lui a6, 1048572
 ; RV32I-NEXT:    addi a6, a6, -111
 ; RV32I-NEXT:    add a5, a5, a6
-; RV32I-NEXT:    li a7, 64
+; RV32I-NEXT:    li a6, 64
 ; RV32I-NEXT:    li t2, 32
-; RV32I-NEXT:    neg t5, a5
-; RV32I-NEXT:    srl t3, a3, t5
+; RV32I-NEXT:    neg t4, a5
+; RV32I-NEXT:    srl t3, a3, t4
 ; RV32I-NEXT:    sll t1, a2, a5
 ; RV32I-NEXT:    bltu a5, t2, .LBB24_24
 ; RV32I-NEXT:  # %bb.19: # %fp-to-i-if-exp.large
@@ -1410,82 +1410,82 @@ define i128 @fptoui_i128(fp128 %x) nounwind {
 ; RV32I-NEXT:    j .LBB24_25
 ; RV32I-NEXT:  .LBB24_20:
 ; RV32I-NEXT:    or a7, t2, t6
-; RV32I-NEXT:    mv a5, a1
-; RV32I-NEXT:    beqz a6, .LBB24_22
+; RV32I-NEXT:    mv a6, a1
+; RV32I-NEXT:    beqz a5, .LBB24_22
 ; RV32I-NEXT:  .LBB24_21: # %fp-to-i-if-exp.small
-; RV32I-NEXT:    mv a5, a7
+; RV32I-NEXT:    mv a6, a7
 ; RV32I-NEXT:  .LBB24_22: # %fp-to-i-if-exp.small
-; RV32I-NEXT:    bltu a6, t0, .LBB24_29
+; RV32I-NEXT:    bltu a5, t0, .LBB24_29
 ; RV32I-NEXT:  # %bb.23: # %fp-to-i-if-exp.small
 ; RV32I-NEXT:    li a7, 0
-; RV32I-NEXT:    srl t4, a2, a6
+; RV32I-NEXT:    srl t5, a2, a5
 ; RV32I-NEXT:    j .LBB24_30
 ; RV32I-NEXT:  .LBB24_24:
 ; RV32I-NEXT:    sll t0, a3, a5
 ; RV32I-NEXT:    or t6, t3, t1
 ; RV32I-NEXT:  .LBB24_25: # %fp-to-i-if-exp.large
-; RV32I-NEXT:    sub t4, a7, a5
-; RV32I-NEXT:    mv a6, a2
+; RV32I-NEXT:    sub t5, a6, a5
+; RV32I-NEXT:    mv a7, a2
 ; RV32I-NEXT:    beqz a5, .LBB24_27
 ; RV32I-NEXT:  # %bb.26: # %fp-to-i-if-exp.large
-; RV32I-NEXT:    mv a6, t6
+; RV32I-NEXT:    mv a7, t6
 ; RV32I-NEXT:  .LBB24_27: # %fp-to-i-if-exp.large
-; RV32I-NEXT:    bltu t4, t2, .LBB24_35
+; RV32I-NEXT:    bltu t5, t2, .LBB24_35
 ; RV32I-NEXT:  # %bb.28: # %fp-to-i-if-exp.large
-; RV32I-NEXT:    srl t6, a2, t4
+; RV32I-NEXT:    srl t6, a2, t5
 ; RV32I-NEXT:    mv t3, a3
-; RV32I-NEXT:    bnez t4, .LBB24_36
+; RV32I-NEXT:    bnez t5, .LBB24_36
 ; RV32I-NEXT:    j .LBB24_37
 ; RV32I-NEXT:  .LBB24_29:
-; RV32I-NEXT:    srl t1, a3, a6
-; RV32I-NEXT:    sll t3, a2, t5
-; RV32I-NEXT:    srl a7, a4, a6
-; RV32I-NEXT:    or t4, t1, t3
+; RV32I-NEXT:    srl t1, a3, a5
+; RV32I-NEXT:    sll t3, a2, t4
+; RV32I-NEXT:    srl a7, a4, a5
+; RV32I-NEXT:    or t5, t1, t3
 ; RV32I-NEXT:  .LBB24_30: # %fp-to-i-if-exp.small
 ; RV32I-NEXT:    li t1, 64
 ; RV32I-NEXT:    mv t3, a3
-; RV32I-NEXT:    beqz a6, .LBB24_32
+; RV32I-NEXT:    beqz a5, .LBB24_32
 ; RV32I-NEXT:  # %bb.31: # %fp-to-i-if-exp.small
-; RV32I-NEXT:    mv t3, t4
+; RV32I-NEXT:    mv t3, t5
 ; RV32I-NEXT:  .LBB24_32: # %fp-to-i-if-exp.small
-; RV32I-NEXT:    sub s0, t1, a6
-; RV32I-NEXT:    bltu a6, t0, .LBB24_40
+; RV32I-NEXT:    sub s0, t1, a5
+; RV32I-NEXT:    bltu a5, t0, .LBB24_40
 ; RV32I-NEXT:  # %bb.33: # %fp-to-i-if-exp.small
-; RV32I-NEXT:    li t4, 0
+; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    bgeu s0, t0, .LBB24_41
 ; RV32I-NEXT:  .LBB24_34:
 ; RV32I-NEXT:    neg s1, s0
 ; RV32I-NEXT:    srl s1, a1, s1
-; RV32I-NEXT:    sll t5, a1, t5
+; RV32I-NEXT:    sll t4, a1, t4
 ; RV32I-NEXT:    or s2, s1, t6
 ; RV32I-NEXT:    j .LBB24_42
 ; RV32I-NEXT:  .LBB24_35:
-; RV32I-NEXT:    neg t6, t4
+; RV32I-NEXT:    neg t6, t5
 ; RV32I-NEXT:    sll t6, a2, t6
 ; RV32I-NEXT:    or t6, t3, t6
 ; RV32I-NEXT:    mv t3, a3
-; RV32I-NEXT:    beqz t4, .LBB24_37
+; RV32I-NEXT:    beqz t5, .LBB24_37
 ; RV32I-NEXT:  .LBB24_36: # %fp-to-i-if-exp.large
 ; RV32I-NEXT:    mv t3, t6
 ; RV32I-NEXT:  .LBB24_37: # %fp-to-i-if-exp.large
-; RV32I-NEXT:    bltu t4, t2, .LBB24_46
+; RV32I-NEXT:    bltu t5, t2, .LBB24_46
 ; RV32I-NEXT:  # %bb.38: # %fp-to-i-if-exp.large
-; RV32I-NEXT:    li t4, 0
+; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    bgeu a5, t2, .LBB24_47
 ; RV32I-NEXT:  .LBB24_39:
-; RV32I-NEXT:    srl t6, a1, t5
+; RV32I-NEXT:    srl t6, a1, t4
 ; RV32I-NEXT:    sll s0, a4, a5
-; RV32I-NEXT:    sll t5, a1, a5
+; RV32I-NEXT:    sll t4, a1, a5
 ; RV32I-NEXT:    or s1, t6, s0
 ; RV32I-NEXT:    j .LBB24_48
 ; RV32I-NEXT:  .LBB24_40:
-; RV32I-NEXT:    srl t4, a2, a6
+; RV32I-NEXT:    srl t5, a2, a5
 ; RV32I-NEXT:    bltu s0, t0, .LBB24_34
 ; RV32I-NEXT:  .LBB24_41: # %fp-to-i-if-exp.small
-; RV32I-NEXT:    li t5, 0
+; RV32I-NEXT:    li t4, 0
 ; RV32I-NEXT:    sll s2, a1, s0
 ; RV32I-NEXT:  .LBB24_42: # %fp-to-i-if-exp.small
-; RV32I-NEXT:    addi s1, a6, -64
+; RV32I-NEXT:    addi s1, a5, -64
 ; RV32I-NEXT:    mv t6, a4
 ; RV32I-NEXT:    beqz s0, .LBB24_44
 ; RV32I-NEXT:  # %bb.43: # %fp-to-i-if-exp.small
@@ -1497,10 +1497,10 @@ define i128 @fptoui_i128(fp128 %x) nounwind {
 ; RV32I-NEXT:    bnez s1, .LBB24_53
 ; RV32I-NEXT:    j .LBB24_54
 ; RV32I-NEXT:  .LBB24_46:
-; RV32I-NEXT:    srl t4, a2, t5
+; RV32I-NEXT:    srl t5, a2, t4
 ; RV32I-NEXT:    bltu a5, t2, .LBB24_39
 ; RV32I-NEXT:  .LBB24_47: # %fp-to-i-if-exp.large
-; RV32I-NEXT:    li t5, 0
+; RV32I-NEXT:    li t4, 0
 ; RV32I-NEXT:    sll s1, a1, a5
 ; RV32I-NEXT:  .LBB24_48: # %fp-to-i-if-exp.large
 ; RV32I-NEXT:    addi s0, a5, -64
@@ -1526,7 +1526,7 @@ define i128 @fptoui_i128(fp128 %x) nounwind {
 ; RV32I-NEXT:    bltu s1, t0, .LBB24_60
 ; RV32I-NEXT:  # %bb.55: # %fp-to-i-if-exp.small
 ; RV32I-NEXT:    li a4, 0
-; RV32I-NEXT:    bltu a6, t1, .LBB24_61
+; RV32I-NEXT:    bltu a5, t1, .LBB24_61
 ; RV32I-NEXT:    j .LBB24_62
 ; RV32I-NEXT:  .LBB24_56:
 ; RV32I-NEXT:    neg t2, s0
@@ -1537,39 +1537,39 @@ define i128 @fptoui_i128(fp128 %x) nounwind {
 ; RV32I-NEXT:  .LBB24_57: # %fp-to-i-if-exp.large
 ; RV32I-NEXT:    mv a2, a3
 ; RV32I-NEXT:  .LBB24_58: # %fp-to-i-if-exp.large
-; RV32I-NEXT:    bltu a5, a7, .LBB24_64
+; RV32I-NEXT:    bltu a5, a6, .LBB24_64
 ; RV32I-NEXT:  # %bb.59: # %fp-to-i-if-exp.large
 ; RV32I-NEXT:    li a3, 0
-; RV32I-NEXT:    li a6, 0
+; RV32I-NEXT:    li a7, 0
 ; RV32I-NEXT:    bnez a5, .LBB24_65
 ; RV32I-NEXT:    j .LBB24_66
 ; RV32I-NEXT:  .LBB24_60:
-; RV32I-NEXT:    srl a4, a4, a6
-; RV32I-NEXT:    bgeu a6, t1, .LBB24_62
+; RV32I-NEXT:    srl a4, a4, a5
+; RV32I-NEXT:    bgeu a5, t1, .LBB24_62
 ; RV32I-NEXT:  .LBB24_61:
-; RV32I-NEXT:    or a1, t3, t5
-; RV32I-NEXT:    or a4, t4, t6
+; RV32I-NEXT:    or a1, t3, t4
+; RV32I-NEXT:    or a4, t5, t6
 ; RV32I-NEXT:  .LBB24_62: # %fp-to-i-if-exp.small
-; RV32I-NEXT:    bnez a6, .LBB24_68
+; RV32I-NEXT:    bnez a5, .LBB24_68
 ; RV32I-NEXT:  # %bb.63: # %fp-to-i-if-exp.small
-; RV32I-NEXT:    bgeu a6, t1, .LBB24_8
+; RV32I-NEXT:    bgeu a5, t1, .LBB24_8
 ; RV32I-NEXT:    j .LBB24_67
 ; RV32I-NEXT:  .LBB24_64:
-; RV32I-NEXT:    or t2, t3, t5
-; RV32I-NEXT:    or a2, t4, t6
+; RV32I-NEXT:    or t2, t3, t4
+; RV32I-NEXT:    or a2, t5, t6
 ; RV32I-NEXT:    mv a3, t0
 ; RV32I-NEXT:    beqz a5, .LBB24_66
 ; RV32I-NEXT:  .LBB24_65: # %fp-to-i-if-exp.large
 ; RV32I-NEXT:    mv a1, t2
 ; RV32I-NEXT:    mv a4, a2
 ; RV32I-NEXT:  .LBB24_66: # %fp-to-i-if-exp.large
-; RV32I-NEXT:    mv a2, a6
-; RV32I-NEXT:    mv a5, a1
+; RV32I-NEXT:    mv a2, a7
+; RV32I-NEXT:    mv a6, a1
 ; RV32I-NEXT:    mv a7, a4
 ; RV32I-NEXT:  .LBB24_67: # %fp-to-i-cleanup
 ; RV32I-NEXT:    sw a3, 0(a0)
 ; RV32I-NEXT:    sw a2, 4(a0)
-; RV32I-NEXT:    sw a5, 8(a0)
+; RV32I-NEXT:    sw a6, 8(a0)
 ; RV32I-NEXT:    sw a7, 12(a0)
 ; RV32I-NEXT:    lw s0, 12(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s1, 8(sp) # 4-byte Folded Reload
@@ -1579,7 +1579,7 @@ define i128 @fptoui_i128(fp128 %x) nounwind {
 ; RV32I-NEXT:  .LBB24_68: # %fp-to-i-if-exp.small
 ; RV32I-NEXT:    mv a3, a1
 ; RV32I-NEXT:    mv a2, a4
-; RV32I-NEXT:    bgeu a6, t1, .LBB24_8
+; RV32I-NEXT:    bgeu a5, t1, .LBB24_8
 ; RV32I-NEXT:    j .LBB24_67
 ;
 ; RV32D-LABEL: fptoui_i128:
@@ -1635,23 +1635,23 @@ define i128 @fptoui_i128(fp128 %x) nounwind {
 ; RV32D-NEXT:  # %bb.13: # %fp-to-i-if-check.exp.size
 ; RV32D-NEXT:    mv a7, a3
 ; RV32D-NEXT:  .LBB24_14: # %fp-to-i-if-check.exp.size
-; RV32D-NEXT:    lw a2, 0(a1)
+; RV32D-NEXT:    lw a3, 0(a1)
 ; RV32D-NEXT:    lw a4, 4(a1)
-; RV32D-NEXT:    lw a3, 8(a1)
+; RV32D-NEXT:    lw a2, 8(a1)
 ; RV32D-NEXT:    or a1, t1, t0
 ; RV32D-NEXT:    bnez a7, .LBB24_17
 ; RV32D-NEXT:  # %bb.15: # %fp-to-i-if-exp.small
 ; RV32D-NEXT:    sub a5, a6, a5
-; RV32D-NEXT:    sw a2, 8(sp)
+; RV32D-NEXT:    sw a3, 8(sp)
 ; RV32D-NEXT:    sw a4, 12(sp)
 ; RV32D-NEXT:    li a6, 32
 ; RV32D-NEXT:    neg t1, a5
-; RV32D-NEXT:    srl a7, a3, a5
+; RV32D-NEXT:    srl a7, a2, a5
 ; RV32D-NEXT:    sll t2, a1, t1
 ; RV32D-NEXT:    bltu a5, a6, .LBB24_19
 ; RV32D-NEXT:  # %bb.16: # %fp-to-i-if-exp.small
 ; RV32D-NEXT:    srl t3, a1, a5
-; RV32D-NEXT:    mv t0, a3
+; RV32D-NEXT:    mv t0, a2
 ; RV32D-NEXT:    bnez a5, .LBB24_20
 ; RV32D-NEXT:    j .LBB24_21
 ; RV32D-NEXT:  .LBB24_17: # %fp-to-i-if-exp.large
@@ -1659,20 +1659,20 @@ define i128 @fptoui_i128(fp128 %x) nounwind {
 ; RV32D-NEXT:    addi a7, a6, -111
 ; RV32D-NEXT:    li a6, 64
 ; RV32D-NEXT:    add a5, a5, a7
-; RV32D-NEXT:    sw a3, 8(sp)
+; RV32D-NEXT:    sw a2, 8(sp)
 ; RV32D-NEXT:    sw a1, 12(sp)
 ; RV32D-NEXT:    li t0, 32
 ; RV32D-NEXT:    neg t1, a5
-; RV32D-NEXT:    srl t2, a2, t1
+; RV32D-NEXT:    srl t2, a3, t1
 ; RV32D-NEXT:    sll a7, a4, a5
 ; RV32D-NEXT:    bltu a5, t0, .LBB24_23
 ; RV32D-NEXT:  # %bb.18: # %fp-to-i-if-exp.large
 ; RV32D-NEXT:    li t4, 0
-; RV32D-NEXT:    sll t5, a2, a5
+; RV32D-NEXT:    sll t5, a3, a5
 ; RV32D-NEXT:    j .LBB24_24
 ; RV32D-NEXT:  .LBB24_19:
 ; RV32D-NEXT:    or t3, a7, t2
-; RV32D-NEXT:    mv t0, a3
+; RV32D-NEXT:    mv t0, a2
 ; RV32D-NEXT:    beqz a5, .LBB24_21
 ; RV32D-NEXT:  .LBB24_20: # %fp-to-i-if-exp.small
 ; RV32D-NEXT:    mv t0, t3
@@ -1682,7 +1682,7 @@ define i128 @fptoui_i128(fp128 %x) nounwind {
 ; RV32D-NEXT:    li t3, 0
 ; RV32D-NEXT:    j .LBB24_29
 ; RV32D-NEXT:  .LBB24_23:
-; RV32D-NEXT:    sll t4, a2, a5
+; RV32D-NEXT:    sll t4, a3, a5
 ; RV32D-NEXT:    or t5, t2, a7
 ; RV32D-NEXT:  .LBB24_24: # %fp-to-i-if-exp.large
 ; RV32D-NEXT:    sub t3, a6, a5
@@ -1697,7 +1697,7 @@ define i128 @fptoui_i128(fp128 %x) nounwind {
 ; RV32D-NEXT:    bltu t3, t0, .LBB24_31
 ; RV32D-NEXT:  # %bb.27: # %fp-to-i-if-exp.large
 ; RV32D-NEXT:    srl t4, a4, t3
-; RV32D-NEXT:    mv t2, a2
+; RV32D-NEXT:    mv t2, a3
 ; RV32D-NEXT:    bnez t3, .LBB24_32
 ; RV32D-NEXT:    j .LBB24_33
 ; RV32D-NEXT:  .LBB24_28:
@@ -1716,7 +1716,7 @@ define i128 @fptoui_i128(fp128 %x) nounwind {
 ; RV32D-NEXT:    neg t4, t3
 ; RV32D-NEXT:    sll t4, a4, t4
 ; RV32D-NEXT:    or t4, t2, t4
-; RV32D-NEXT:    mv t2, a2
+; RV32D-NEXT:    mv t2, a3
 ; RV32D-NEXT:    beqz t3, .LBB24_33
 ; RV32D-NEXT:  .LBB24_32: # %fp-to-i-if-exp.large
 ; RV32D-NEXT:    mv t2, t4
@@ -1726,40 +1726,40 @@ define i128 @fptoui_i128(fp128 %x) nounwind {
 ; RV32D-NEXT:    li t3, 0
 ; RV32D-NEXT:    bgeu a5, t0, .LBB24_42
 ; RV32D-NEXT:  .LBB24_35:
-; RV32D-NEXT:    srl t4, a3, t1
+; RV32D-NEXT:    srl t4, a2, t1
 ; RV32D-NEXT:    sll t5, a1, a5
-; RV32D-NEXT:    sll t1, a3, a5
+; RV32D-NEXT:    sll t1, a2, a5
 ; RV32D-NEXT:    or t4, t4, t5
-; RV32D-NEXT:    addi a3, a5, -64
+; RV32D-NEXT:    addi a2, a5, -64
 ; RV32D-NEXT:    bnez a5, .LBB24_43
 ; RV32D-NEXT:    j .LBB24_44
 ; RV32D-NEXT:  .LBB24_36:
-; RV32D-NEXT:    srl t0, a2, a5
+; RV32D-NEXT:    srl t0, a3, a5
 ; RV32D-NEXT:    sll t3, a4, t1
 ; RV32D-NEXT:    or t3, t0, t3
 ; RV32D-NEXT:    li t0, 64
 ; RV32D-NEXT:    beqz a5, .LBB24_38
 ; RV32D-NEXT:  .LBB24_37: # %fp-to-i-if-exp.small
-; RV32D-NEXT:    mv a2, t3
+; RV32D-NEXT:    mv a3, t3
 ; RV32D-NEXT:  .LBB24_38: # %fp-to-i-if-exp.small
-; RV32D-NEXT:    sub t3, t0, a5
+; RV32D-NEXT:    sub t4, t0, a5
 ; RV32D-NEXT:    bltu a5, a6, .LBB24_46
 ; RV32D-NEXT:  # %bb.39: # %fp-to-i-if-exp.small
-; RV32D-NEXT:    li a4, 0
-; RV32D-NEXT:    bgeu t3, a6, .LBB24_47
+; RV32D-NEXT:    li t3, 0
+; RV32D-NEXT:    bgeu t4, a6, .LBB24_47
 ; RV32D-NEXT:  .LBB24_40:
-; RV32D-NEXT:    neg t4, t3
-; RV32D-NEXT:    srl t5, a3, t4
-; RV32D-NEXT:    sll t4, a3, t1
-; RV32D-NEXT:    or t2, t5, t2
+; RV32D-NEXT:    neg a4, t4
+; RV32D-NEXT:    srl a4, a2, a4
+; RV32D-NEXT:    sll t1, a2, t1
+; RV32D-NEXT:    or t2, a4, t2
 ; RV32D-NEXT:    j .LBB24_48
 ; RV32D-NEXT:  .LBB24_41:
 ; RV32D-NEXT:    srl t3, a4, t1
 ; RV32D-NEXT:    bltu a5, t0, .LBB24_35
 ; RV32D-NEXT:  .LBB24_42: # %fp-to-i-if-exp.large
 ; RV32D-NEXT:    li t1, 0
-; RV32D-NEXT:    sll t4, a3, a5
-; RV32D-NEXT:    addi a3, a5, -64
+; RV32D-NEXT:    sll t4, a2, a5
+; RV32D-NEXT:    addi a2, a5, -64
 ; RV32D-NEXT:    beqz a5, .LBB24_44
 ; RV32D-NEXT:  .LBB24_43: # %fp-to-i-if-exp.large
 ; RV32D-NEXT:    mv a1, t4
@@ -1772,46 +1772,46 @@ define i128 @fptoui_i128(fp128 %x) nounwind {
 ; RV32D-NEXT:    fld fa3, 8(sp)
 ; RV32D-NEXT:    sw zero, 8(sp)
 ; RV32D-NEXT:    sw zero, 12(sp)
-; RV32D-NEXT:    bltu a3, t0, .LBB24_52
+; RV32D-NEXT:    bltu a2, t0, .LBB24_52
 ; RV32D-NEXT:  # %bb.45: # %fp-to-i-if-exp.large
 ; RV32D-NEXT:    li a1, 0
-; RV32D-NEXT:    sll a2, a2, a3
-; RV32D-NEXT:    bnez a3, .LBB24_53
+; RV32D-NEXT:    sll a3, a3, a2
+; RV32D-NEXT:    bnez a2, .LBB24_53
 ; RV32D-NEXT:    j .LBB24_54
 ; RV32D-NEXT:  .LBB24_46:
-; RV32D-NEXT:    srl a4, a4, a5
-; RV32D-NEXT:    bltu t3, a6, .LBB24_40
+; RV32D-NEXT:    srl t3, a4, a5
+; RV32D-NEXT:    bltu t4, a6, .LBB24_40
 ; RV32D-NEXT:  .LBB24_47: # %fp-to-i-if-exp.small
-; RV32D-NEXT:    li t4, 0
-; RV32D-NEXT:    sll t2, a3, t3
+; RV32D-NEXT:    li t1, 0
+; RV32D-NEXT:    sll t2, a2, t4
 ; RV32D-NEXT:  .LBB24_48: # %fp-to-i-if-exp.small
-; RV32D-NEXT:    addi t1, a5, -64
+; RV32D-NEXT:    addi a4, a5, -64
 ; RV32D-NEXT:    mv t5, a1
-; RV32D-NEXT:    beqz t3, .LBB24_50
+; RV32D-NEXT:    beqz t4, .LBB24_50
 ; RV32D-NEXT:  # %bb.49: # %fp-to-i-if-exp.small
 ; RV32D-NEXT:    mv t5, t2
 ; RV32D-NEXT:  .LBB24_50: # %fp-to-i-if-exp.small
 ; RV32D-NEXT:    fld fa4, 8(sp)
-; RV32D-NEXT:    or a2, a2, t4
-; RV32D-NEXT:    or a4, a4, t5
-; RV32D-NEXT:    sw a2, 8(sp)
-; RV32D-NEXT:    sw a4, 12(sp)
+; RV32D-NEXT:    or a3, a3, t1
+; RV32D-NEXT:    or t1, t3, t5
+; RV32D-NEXT:    sw a3, 8(sp)
+; RV32D-NEXT:    sw t1, 12(sp)
 ; RV32D-NEXT:    fld fa3, 8(sp)
 ; RV32D-NEXT:    sw zero, 8(sp)
 ; RV32D-NEXT:    sw zero, 12(sp)
-; RV32D-NEXT:    bltu t1, a6, .LBB24_59
+; RV32D-NEXT:    bltu a4, a6, .LBB24_59
 ; RV32D-NEXT:  # %bb.51: # %fp-to-i-if-exp.small
-; RV32D-NEXT:    srl a2, a1, t1
-; RV32D-NEXT:    bnez t1, .LBB24_60
+; RV32D-NEXT:    srl a3, a1, a4
+; RV32D-NEXT:    bnez a4, .LBB24_60
 ; RV32D-NEXT:    j .LBB24_61
 ; RV32D-NEXT:  .LBB24_52:
-; RV32D-NEXT:    neg a1, a3
-; RV32D-NEXT:    srl t0, a2, a1
-; RV32D-NEXT:    sll a1, a2, a5
-; RV32D-NEXT:    or a2, t0, a7
-; RV32D-NEXT:    beqz a3, .LBB24_54
+; RV32D-NEXT:    neg a1, a2
+; RV32D-NEXT:    srl t0, a3, a1
+; RV32D-NEXT:    sll a1, a3, a5
+; RV32D-NEXT:    or a3, t0, a7
+; RV32D-NEXT:    beqz a2, .LBB24_54
 ; RV32D-NEXT:  .LBB24_53: # %fp-to-i-if-exp.large
-; RV32D-NEXT:    mv a4, a2
+; RV32D-NEXT:    mv a4, a3
 ; RV32D-NEXT:  .LBB24_54: # %fp-to-i-if-exp.large
 ; RV32D-NEXT:    fld fa2, 8(sp)
 ; RV32D-NEXT:    sw a1, 8(sp)
@@ -1831,14 +1831,14 @@ define i128 @fptoui_i128(fp128 %x) nounwind {
 ; RV32D-NEXT:    fsd fa5, 8(sp)
 ; RV32D-NEXT:    j .LBB24_70
 ; RV32D-NEXT:  .LBB24_59:
-; RV32D-NEXT:    neg a2, t1
-; RV32D-NEXT:    sll a2, a1, a2
-; RV32D-NEXT:    or a2, a7, a2
-; RV32D-NEXT:    beqz t1, .LBB24_61
+; RV32D-NEXT:    neg a3, a4
+; RV32D-NEXT:    sll a3, a1, a3
+; RV32D-NEXT:    or a3, a7, a3
+; RV32D-NEXT:    beqz a4, .LBB24_61
 ; RV32D-NEXT:  .LBB24_60: # %fp-to-i-if-exp.small
-; RV32D-NEXT:    mv a3, a2
+; RV32D-NEXT:    mv a2, a3
 ; RV32D-NEXT:  .LBB24_61: # %fp-to-i-if-exp.small
-; RV32D-NEXT:    bltu t1, a6, .LBB24_63
+; RV32D-NEXT:    bltu a4, a6, .LBB24_63
 ; RV32D-NEXT:  # %bb.62: # %fp-to-i-if-exp.small
 ; RV32D-NEXT:    li a1, 0
 ; RV32D-NEXT:    j .LBB24_64
@@ -1846,7 +1846,7 @@ define i128 @fptoui_i128(fp128 %x) nounwind {
 ; RV32D-NEXT:    srl a1, a1, a5
 ; RV32D-NEXT:  .LBB24_64: # %fp-to-i-if-exp.small
 ; RV32D-NEXT:    fld fa2, 8(sp)
-; RV32D-NEXT:    sw a3, 8(sp)
+; RV32D-NEXT:    sw a2, 8(sp)
 ; RV32D-NEXT:    sw a1, 12(sp)
 ; RV32D-NEXT:    beqz a5, .LBB24_67
 ; RV32D-NEXT:  # %bb.65: # %fp-to-i-if-exp.small
@@ -2250,15 +2250,15 @@ define fp128 @sitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    sw a2, 36(sp)
 ; RV32-NEXT:    sw a3, 40(sp)
 ; RV32-NEXT:    sw a1, 44(sp)
-; RV32-NEXT:    add t3, t3, t2
-; RV32-NEXT:    lw t4, 8(t3)
-; RV32-NEXT:    lw t2, 12(t3)
-; RV32-NEXT:    lw t5, 4(t3)
-; RV32-NEXT:    lw t3, 0(t3)
+; RV32-NEXT:    add t2, t3, t2
+; RV32-NEXT:    lw t3, 8(t2)
+; RV32-NEXT:    lw t4, 12(t2)
+; RV32-NEXT:    lw t5, 4(t2)
+; RV32-NEXT:    lw t2, 0(t2)
 ; RV32-NEXT:    andi t6, t1, 31
-; RV32-NEXT:    srl s0, t4, t1
+; RV32-NEXT:    srl s0, t3, t1
 ; RV32-NEXT:    xori t6, t6, 31
-; RV32-NEXT:    slli s1, t2, 1
+; RV32-NEXT:    slli s1, t4, 1
 ; RV32-NEXT:    sll s1, s1, t6
 ; RV32-NEXT:    addi t0, t0, 115
 ; RV32-NEXT:    srli s2, t0, 3
@@ -2273,15 +2273,15 @@ define fp128 @sitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    sw a3, 24(sp)
 ; RV32-NEXT:    sw a1, 28(sp)
 ; RV32-NEXT:    sub a1, s3, s2
-; RV32-NEXT:    slli t4, t4, 1
+; RV32-NEXT:    slli t3, t3, 1
 ; RV32-NEXT:    lw a2, 0(a1)
 ; RV32-NEXT:    lw a3, 4(a1)
 ; RV32-NEXT:    lw a4, 8(a1)
 ; RV32-NEXT:    srl s2, t5, t1
-; RV32-NEXT:    sll t4, t4, t6
+; RV32-NEXT:    sll t3, t3, t6
 ; RV32-NEXT:    or s0, s0, s1
-; RV32-NEXT:    or t4, s2, t4
-; RV32-NEXT:    srl t3, t3, t1
+; RV32-NEXT:    or t3, s2, t3
+; RV32-NEXT:    srl t2, t2, t1
 ; RV32-NEXT:    lw a1, 12(a1)
 ; RV32-NEXT:    slli t5, t5, 1
 ; RV32-NEXT:    or a2, a4, a2
@@ -2293,12 +2293,12 @@ define fp128 @sitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    or a1, a2, a1
 ; RV32-NEXT:    srl a2, a3, t5
 ; RV32-NEXT:    sll a1, a1, t0
-; RV32-NEXT:    or a3, t3, a4
+; RV32-NEXT:    or a3, t2, a4
 ; RV32-NEXT:    or a1, a1, a2
-; RV32-NEXT:    srl t0, t2, t1
+; RV32-NEXT:    srl t0, t4, t1
 ; RV32-NEXT:    snez a4, a1
 ; RV32-NEXT:    or a4, a3, a4
-; RV32-NEXT:    mv a2, t4
+; RV32-NEXT:    mv a2, t3
 ; RV32-NEXT:    mv a3, s0
 ; RV32-NEXT:    mv a1, t0
 ; RV32-NEXT:  .LBB29_20: # %itofp-sw-epilog
@@ -2320,8 +2320,8 @@ define fp128 @sitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    slli a2, a4, 30
 ; RV32-NEXT:    srli a3, t2, 2
 ; RV32-NEXT:    slli a7, t0, 30
-; RV32-NEXT:    or a2, a1, a2
-; RV32-NEXT:    or a1, a3, a7
+; RV32-NEXT:    or a1, a1, a2
+; RV32-NEXT:    or a2, a3, a7
 ; RV32-NEXT:    slli t1, t1, 30
 ; RV32-NEXT:    srli a3, t0, 2
 ; RV32-NEXT:    or a3, a3, t1
@@ -2337,9 +2337,9 @@ define fp128 @sitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    srli a4, a4, 16
 ; RV32-NEXT:    or a4, a5, a4
 ; RV32-NEXT:  .LBB29_23: # %itofp-return
-; RV32-NEXT:    sw a1, 0(a0)
+; RV32-NEXT:    sw a2, 0(a0)
 ; RV32-NEXT:    sw a3, 4(a0)
-; RV32-NEXT:    sw a2, 8(a0)
+; RV32-NEXT:    sw a1, 8(a0)
 ; RV32-NEXT:    sw a4, 12(a0)
 ; RV32-NEXT:    lw s0, 108(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    lw s1, 104(sp) # 4-byte Folded Reload
@@ -2348,8 +2348,8 @@ define fp128 @sitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    addi sp, sp, 112
 ; RV32-NEXT:    ret
 ; RV32-NEXT:  .LBB29_24:
-; RV32-NEXT:    li a3, 0
 ; RV32-NEXT:    li a2, 0
+; RV32-NEXT:    li a3, 0
 ; RV32-NEXT:    li a4, 0
 ; RV32-NEXT:    j .LBB29_23
 ; RV32-NEXT:  .LBB29_25: # %itofp-if-else
@@ -2369,33 +2369,33 @@ define fp128 @sitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    lw a2, 8(a1)
 ; RV32-NEXT:    lw a3, 12(a1)
 ; RV32-NEXT:    lw a7, 4(a1)
-; RV32-NEXT:    lw a1, 0(a1)
-; RV32-NEXT:    andi a4, t0, 31
-; RV32-NEXT:    srli t1, a2, 1
-; RV32-NEXT:    xori t2, a4, 31
-; RV32-NEXT:    sll a3, a3, t0
-; RV32-NEXT:    srl a4, t1, t2
-; RV32-NEXT:    or a4, a3, a4
-; RV32-NEXT:    srli a3, a7, 1
+; RV32-NEXT:    lw t1, 0(a1)
+; RV32-NEXT:    andi a1, t0, 31
+; RV32-NEXT:    srli a4, a2, 1
+; RV32-NEXT:    xori t2, a1, 31
+; RV32-NEXT:    sll a1, a3, t0
+; RV32-NEXT:    srl a4, a4, t2
+; RV32-NEXT:    or a4, a1, a4
+; RV32-NEXT:    srli a1, a7, 1
 ; RV32-NEXT:    sll a2, a2, t0
-; RV32-NEXT:    srl a3, a3, t2
-; RV32-NEXT:    or a2, a2, a3
-; RV32-NEXT:    srli a3, a1, 1
-; RV32-NEXT:    sll a7, a7, t0
-; RV32-NEXT:    srl a3, a3, t2
-; RV32-NEXT:    or a3, a7, a3
-; RV32-NEXT:    sll a1, a1, t0
+; RV32-NEXT:    srl a1, a1, t2
+; RV32-NEXT:    or a1, a2, a1
+; RV32-NEXT:    srli a2, t1, 1
+; RV32-NEXT:    sll a3, a7, t0
+; RV32-NEXT:    srl a2, a2, t2
+; RV32-NEXT:    or a3, a3, a2
+; RV32-NEXT:    sll a2, t1, t0
 ; RV32-NEXT:    j .LBB29_22
 ; RV32-NEXT:  .LBB29_26: # %itofp-if-then20
 ; RV32-NEXT:    srli a1, t2, 3
 ; RV32-NEXT:    slli a2, t0, 29
 ; RV32-NEXT:    srli a3, t0, 3
-; RV32-NEXT:    or a1, a1, a2
-; RV32-NEXT:    slli a2, t1, 29
+; RV32-NEXT:    or a2, a1, a2
+; RV32-NEXT:    slli a1, t1, 29
 ; RV32-NEXT:    srli a6, t1, 3
 ; RV32-NEXT:    slli t0, a4, 29
-; RV32-NEXT:    or a3, a3, a2
-; RV32-NEXT:    or a2, a6, t0
+; RV32-NEXT:    or a3, a3, a1
+; RV32-NEXT:    or a1, a6, t0
 ; RV32-NEXT:    srai a4, a4, 3
 ; RV32-NEXT:    mv a6, a7
 ; RV32-NEXT:    j .LBB29_22
@@ -2577,12 +2577,12 @@ define fp128 @uitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    sw s1, 104(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    sw s2, 100(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    sw s3, 96(sp) # 4-byte Folded Spill
-; RV32-NEXT:    lw a2, 0(a1)
+; RV32-NEXT:    lw a3, 0(a1)
 ; RV32-NEXT:    lw a4, 4(a1)
-; RV32-NEXT:    lw a3, 8(a1)
+; RV32-NEXT:    lw a2, 8(a1)
 ; RV32-NEXT:    lw a1, 12(a1)
 ; RV32-NEXT:    or a5, a4, a1
-; RV32-NEXT:    or a6, a2, a3
+; RV32-NEXT:    or a6, a3, a2
 ; RV32-NEXT:    or a5, a6, a5
 ; RV32-NEXT:    beqz a5, .LBB34_21
 ; RV32-NEXT:  # %bb.1: # %itofp-if-end
@@ -2594,8 +2594,8 @@ define fp128 @uitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    addi a5, t0, -241
 ; RV32-NEXT:    bnez a4, .LBB34_3
 ; RV32-NEXT:  # %bb.2: # %itofp-if-end
-; RV32-NEXT:    srli t0, a2, 1
-; RV32-NEXT:    or t0, a2, t0
+; RV32-NEXT:    srli t0, a3, 1
+; RV32-NEXT:    or t0, a3, t0
 ; RV32-NEXT:    srli t1, t0, 2
 ; RV32-NEXT:    or t0, t0, t1
 ; RV32-NEXT:    srli t1, t0, 4
@@ -2650,15 +2650,15 @@ define fp128 @uitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    add t0, t0, t1
 ; RV32-NEXT:    srli t0, t0, 24
 ; RV32-NEXT:  .LBB34_4: # %itofp-if-end
-; RV32-NEXT:    or t2, a3, a1
+; RV32-NEXT:    or t2, a2, a1
 ; RV32-NEXT:    addi t1, t0, 64
 ; RV32-NEXT:    snez t4, t2
 ; RV32-NEXT:    sltu t3, t1, t0
 ; RV32-NEXT:    addi t4, t4, -1
 ; RV32-NEXT:    bnez a1, .LBB34_6
 ; RV32-NEXT:  # %bb.5: # %itofp-if-end
-; RV32-NEXT:    srli t0, a3, 1
-; RV32-NEXT:    or t0, a3, t0
+; RV32-NEXT:    srli t0, a2, 1
+; RV32-NEXT:    or t0, a2, t0
 ; RV32-NEXT:    srli t5, t0, 2
 ; RV32-NEXT:    or t0, t0, t5
 ; RV32-NEXT:    srli t5, t0, 4
@@ -2765,19 +2765,19 @@ define fp128 @uitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    sw zero, 60(sp)
 ; RV32-NEXT:    andi t2, t2, 12
 ; RV32-NEXT:    addi t3, sp, 32
-; RV32-NEXT:    sw a2, 32(sp)
+; RV32-NEXT:    sw a3, 32(sp)
 ; RV32-NEXT:    sw a4, 36(sp)
-; RV32-NEXT:    sw a3, 40(sp)
+; RV32-NEXT:    sw a2, 40(sp)
 ; RV32-NEXT:    sw a1, 44(sp)
-; RV32-NEXT:    add t3, t3, t2
-; RV32-NEXT:    lw t4, 8(t3)
-; RV32-NEXT:    lw t2, 12(t3)
-; RV32-NEXT:    lw t5, 4(t3)
-; RV32-NEXT:    lw t3, 0(t3)
+; RV32-NEXT:    add t2, t3, t2
+; RV32-NEXT:    lw t3, 8(t2)
+; RV32-NEXT:    lw t4, 12(t2)
+; RV32-NEXT:    lw t5, 4(t2)
+; RV32-NEXT:    lw t2, 0(t2)
 ; RV32-NEXT:    andi t6, t1, 31
-; RV32-NEXT:    srl s0, t4, t1
+; RV32-NEXT:    srl s0, t3, t1
 ; RV32-NEXT:    xori t6, t6, 31
-; RV32-NEXT:    slli s1, t2, 1
+; RV32-NEXT:    slli s1, t4, 1
 ; RV32-NEXT:    sll s1, s1, t6
 ; RV32-NEXT:    addi t0, t0, 115
 ; RV32-NEXT:    srli s2, t0, 3
@@ -2787,20 +2787,20 @@ define fp128 @uitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    sw zero, 12(sp)
 ; RV32-NEXT:    andi s2, s2, 12
 ; RV32-NEXT:    addi s3, sp, 16
-; RV32-NEXT:    sw a2, 16(sp)
+; RV32-NEXT:    sw a3, 16(sp)
 ; RV32-NEXT:    sw a4, 20(sp)
-; RV32-NEXT:    sw a3, 24(sp)
+; RV32-NEXT:    sw a2, 24(sp)
 ; RV32-NEXT:    sw a1, 28(sp)
 ; RV32-NEXT:    sub a1, s3, s2
-; RV32-NEXT:    slli t4, t4, 1
+; RV32-NEXT:    slli t3, t3, 1
 ; RV32-NEXT:    lw a2, 0(a1)
 ; RV32-NEXT:    lw a3, 4(a1)
 ; RV32-NEXT:    lw a4, 8(a1)
 ; RV32-NEXT:    srl s2, t5, t1
-; RV32-NEXT:    sll t4, t4, t6
+; RV32-NEXT:    sll t3, t3, t6
 ; RV32-NEXT:    or s0, s0, s1
-; RV32-NEXT:    or t4, s2, t4
-; RV32-NEXT:    srl t3, t3, t1
+; RV32-NEXT:    or t3, s2, t3
+; RV32-NEXT:    srl t2, t2, t1
 ; RV32-NEXT:    lw a1, 12(a1)
 ; RV32-NEXT:    slli t5, t5, 1
 ; RV32-NEXT:    or a2, a4, a2
@@ -2812,38 +2812,38 @@ define fp128 @uitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    or a1, a2, a1
 ; RV32-NEXT:    srl a2, a3, t5
 ; RV32-NEXT:    sll a1, a1, t0
-; RV32-NEXT:    or a3, t3, a4
+; RV32-NEXT:    or a3, t2, a4
 ; RV32-NEXT:    or a1, a1, a2
-; RV32-NEXT:    srl t0, t2, t1
-; RV32-NEXT:    snez a2, a1
-; RV32-NEXT:    or a2, a3, a2
-; RV32-NEXT:    mv a4, t4
-; RV32-NEXT:    mv a3, s0
+; RV32-NEXT:    srl t0, t4, t1
+; RV32-NEXT:    snez a1, a1
+; RV32-NEXT:    or a3, a3, a1
+; RV32-NEXT:    mv a4, t3
+; RV32-NEXT:    mv a2, s0
 ; RV32-NEXT:    mv a1, t0
 ; RV32-NEXT:  .LBB34_17: # %itofp-sw-epilog
-; RV32-NEXT:    slli t0, a2, 29
+; RV32-NEXT:    slli t0, a3, 29
 ; RV32-NEXT:    srli t0, t0, 31
-; RV32-NEXT:    or a2, a2, t0
-; RV32-NEXT:    addi a2, a2, 1
-; RV32-NEXT:    seqz t0, a2
-; RV32-NEXT:    add t0, a4, t0
-; RV32-NEXT:    or a4, a2, t0
-; RV32-NEXT:    seqz t1, a4
-; RV32-NEXT:    add t1, a3, t1
-; RV32-NEXT:    sltu a4, t1, a3
+; RV32-NEXT:    or t1, a3, t0
+; RV32-NEXT:    addi t1, t1, 1
+; RV32-NEXT:    seqz a3, t1
+; RV32-NEXT:    add a3, a4, a3
+; RV32-NEXT:    or a4, t1, a3
+; RV32-NEXT:    seqz t0, a4
+; RV32-NEXT:    add t0, a2, t0
+; RV32-NEXT:    sltu a4, t0, a2
 ; RV32-NEXT:    add a4, a1, a4
 ; RV32-NEXT:    slli a1, a4, 12
 ; RV32-NEXT:    bltz a1, .LBB34_23
 ; RV32-NEXT:  # %bb.18:
-; RV32-NEXT:    srli a1, t1, 2
-; RV32-NEXT:    slli a3, a4, 30
-; RV32-NEXT:    srli a7, a2, 2
-; RV32-NEXT:    slli t2, t0, 30
-; RV32-NEXT:    or a2, a1, a3
-; RV32-NEXT:    or a1, a7, t2
-; RV32-NEXT:    slli t1, t1, 30
-; RV32-NEXT:    srli a3, t0, 2
-; RV32-NEXT:    or a3, a3, t1
+; RV32-NEXT:    srli a1, t0, 2
+; RV32-NEXT:    slli a2, a4, 30
+; RV32-NEXT:    srli a7, t1, 2
+; RV32-NEXT:    slli t1, a3, 30
+; RV32-NEXT:    or a1, a1, a2
+; RV32-NEXT:    or a2, a7, t1
+; RV32-NEXT:    slli t0, t0, 30
+; RV32-NEXT:    srli a3, a3, 2
+; RV32-NEXT:    or a3, a3, t0
 ; RV32-NEXT:    srli a4, a4, 2
 ; RV32-NEXT:  .LBB34_19: # %itofp-if-end26
 ; RV32-NEXT:    lui a7, 524288
@@ -2856,9 +2856,9 @@ define fp128 @uitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    srli a4, a4, 16
 ; RV32-NEXT:    or a4, a5, a4
 ; RV32-NEXT:  .LBB34_20: # %itofp-return
-; RV32-NEXT:    sw a1, 0(a0)
+; RV32-NEXT:    sw a2, 0(a0)
 ; RV32-NEXT:    sw a3, 4(a0)
-; RV32-NEXT:    sw a2, 8(a0)
+; RV32-NEXT:    sw a1, 8(a0)
 ; RV32-NEXT:    sw a4, 12(a0)
 ; RV32-NEXT:    lw s0, 108(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    lw s1, 104(sp) # 4-byte Folded Reload
@@ -2867,9 +2867,9 @@ define fp128 @uitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    addi sp, sp, 112
 ; RV32-NEXT:    ret
 ; RV32-NEXT:  .LBB34_21:
-; RV32-NEXT:    li a1, 0
-; RV32-NEXT:    li a3, 0
 ; RV32-NEXT:    li a2, 0
+; RV32-NEXT:    li a3, 0
+; RV32-NEXT:    li a1, 0
 ; RV32-NEXT:    li a4, 0
 ; RV32-NEXT:    j .LBB34_20
 ; RV32-NEXT:  .LBB34_22: # %itofp-if-else
@@ -2881,57 +2881,57 @@ define fp128 @uitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    sw zero, 76(sp)
 ; RV32-NEXT:    andi a7, a7, 12
 ; RV32-NEXT:    addi t1, sp, 80
-; RV32-NEXT:    sw a2, 80(sp)
+; RV32-NEXT:    sw a3, 80(sp)
 ; RV32-NEXT:    sw a4, 84(sp)
-; RV32-NEXT:    sw a3, 88(sp)
+; RV32-NEXT:    sw a2, 88(sp)
 ; RV32-NEXT:    sw a1, 92(sp)
 ; RV32-NEXT:    sub a1, t1, a7
 ; RV32-NEXT:    lw a2, 8(a1)
 ; RV32-NEXT:    lw a3, 12(a1)
 ; RV32-NEXT:    lw a7, 4(a1)
-; RV32-NEXT:    lw a1, 0(a1)
-; RV32-NEXT:    andi a4, t0, 31
-; RV32-NEXT:    srli t1, a2, 1
-; RV32-NEXT:    xori t2, a4, 31
-; RV32-NEXT:    sll a3, a3, t0
-; RV32-NEXT:    srl a4, t1, t2
-; RV32-NEXT:    or a4, a3, a4
-; RV32-NEXT:    srli a3, a7, 1
+; RV32-NEXT:    lw t1, 0(a1)
+; RV32-NEXT:    andi a1, t0, 31
+; RV32-NEXT:    srli a4, a2, 1
+; RV32-NEXT:    xori t2, a1, 31
+; RV32-NEXT:    sll a1, a3, t0
+; RV32-NEXT:    srl a4, a4, t2
+; RV32-NEXT:    or a4, a1, a4
+; RV32-NEXT:    srli a1, a7, 1
 ; RV32-NEXT:    sll a2, a2, t0
-; RV32-NEXT:    srl a3, a3, t2
-; RV32-NEXT:    or a2, a2, a3
-; RV32-NEXT:    srli a3, a1, 1
-; RV32-NEXT:    sll a7, a7, t0
-; RV32-NEXT:    srl a3, a3, t2
-; RV32-NEXT:    or a3, a7, a3
-; RV32-NEXT:    sll a1, a1, t0
+; RV32-NEXT:    srl a1, a1, t2
+; RV32-NEXT:    or a1, a2, a1
+; RV32-NEXT:    srli a2, t1, 1
+; RV32-NEXT:    sll a3, a7, t0
+; RV32-NEXT:    srl a2, a2, t2
+; RV32-NEXT:    or a3, a3, a2
+; RV32-NEXT:    sll a2, t1, t0
 ; RV32-NEXT:    j .LBB34_19
 ; RV32-NEXT:  .LBB34_23: # %itofp-if-then20
-; RV32-NEXT:    srli a2, a2, 3
+; RV32-NEXT:    srli a1, t1, 3
+; RV32-NEXT:    slli a2, a3, 29
+; RV32-NEXT:    srli a3, a3, 3
+; RV32-NEXT:    or a2, a1, a2
 ; RV32-NEXT:    slli a1, t0, 29
-; RV32-NEXT:    srli a3, t0, 3
-; RV32-NEXT:    or a1, a2, a1
-; RV32-NEXT:    slli a2, t1, 29
-; RV32-NEXT:    srli a6, t1, 3
+; RV32-NEXT:    srli a6, t0, 3
 ; RV32-NEXT:    slli t0, a4, 29
-; RV32-NEXT:    or a3, a3, a2
-; RV32-NEXT:    or a2, a6, t0
+; RV32-NEXT:    or a3, a3, a1
+; RV32-NEXT:    or a1, a6, t0
 ; RV32-NEXT:    srli a4, a4, 3
 ; RV32-NEXT:    mv a6, a7
 ; RV32-NEXT:    j .LBB34_19
 ; RV32-NEXT:  .LBB34_24: # %itofp-sw-bb
-; RV32-NEXT:    srli t0, a2, 31
+; RV32-NEXT:    srli t0, a3, 31
 ; RV32-NEXT:    slli t1, a4, 1
 ; RV32-NEXT:    srli a4, a4, 31
 ; RV32-NEXT:    or t0, t1, t0
-; RV32-NEXT:    slli t1, a3, 1
-; RV32-NEXT:    srli a3, a3, 31
+; RV32-NEXT:    slli t1, a2, 1
+; RV32-NEXT:    srli a2, a2, 31
 ; RV32-NEXT:    or t1, t1, a4
 ; RV32-NEXT:    slli a1, a1, 1
-; RV32-NEXT:    or a1, a1, a3
-; RV32-NEXT:    slli a2, a2, 1
+; RV32-NEXT:    or a1, a1, a2
+; RV32-NEXT:    slli a3, a3, 1
 ; RV32-NEXT:    mv a4, t0
-; RV32-NEXT:    mv a3, t1
+; RV32-NEXT:    mv a2, t1
 ; RV32-NEXT:    j .LBB34_17
 ;
 ; RV64-LABEL: uitofp_i128:

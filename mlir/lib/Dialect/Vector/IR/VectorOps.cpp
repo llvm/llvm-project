@@ -651,6 +651,13 @@ LogicalResult MultiDimReductionOp::verify() {
                          << " is incompatible with source type "
                          << getSourceVectorType();
 
+  // Verify supported reduction kind.
+  Type eltType = getSourceVectorType().getElementType();
+  if (!isSupportedCombiningKind(getKind(), eltType))
+    return emitOpError("unsupported reduction type ")
+           << eltType << " for kind '" << stringifyCombiningKind(getKind())
+           << "'";
+
   return success();
 }
 
@@ -8831,6 +8838,13 @@ Operation *mlir::vector::maskOperation(OpBuilder &builder,
   return MaskOp::create(builder, maskableOp->getLoc(),
                         maskableOp->getResultTypes(), mask, maskableOp,
                         createMaskOpRegion);
+}
+
+Operation *mlir::vector::getMaskingOpOrSelf(Operation *op) {
+  auto maskableOp = dyn_cast<MaskableOpInterface>(op);
+  if (maskableOp && maskableOp.isMasked())
+    return maskableOp.getMaskingOp();
+  return op;
 }
 
 /// Creates a vector select operation that picks values from `newValue` or
