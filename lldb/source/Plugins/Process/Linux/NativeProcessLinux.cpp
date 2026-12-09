@@ -1042,6 +1042,10 @@ Status NativeProcessLinux::Resume(const ResumeActionList &resume_actions) {
     if (action == nullptr) {
       LLDB_LOG(log, "no action specified for pid {0} tid {1}", GetID(),
                thread->GetID());
+      // The thread stays stopped, but its stop reason belongs to the stop that
+      // this resume ends. Clear it, as resuming a thread clears its own, so
+      // that every stop reason comes from the current stop.
+      static_cast<NativeThreadLinux &>(*thread).ClearStopInfo();
       continue;
     }
 
@@ -1066,6 +1070,7 @@ Status NativeProcessLinux::Resume(const ResumeActionList &resume_actions) {
 
     case eStateSuspended:
     case eStateStopped:
+      static_cast<NativeThreadLinux &>(*thread).ClearStopInfo();
       break;
 
     default:
