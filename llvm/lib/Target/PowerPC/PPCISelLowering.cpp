@@ -4615,7 +4615,12 @@ SDValue PPCTargetLowering::LowerFormalArguments_64SVR4(
       // types to avoid forcing arguments to memory unnecessarily.
       if (GPR_idx != Num_GPR_Regs) {
         Register VReg = MF.addLiveIn(GPR[GPR_idx++], &PPC::G8RCRegClass);
-        FuncInfo->addLiveInAttr(VReg, Flags);
+        // The sign/zero extension flags are used later to assume that the
+        // upper 32 bits of the register are already extended from bit 31.
+        // That only holds when the argument is no wider than 32 bits; e.g. a
+        // signext i33 is extended from bit 32.
+        if (OrigVT.getScalarSizeInBits() <= 32)
+          FuncInfo->addLiveInAttr(VReg, Flags);
         ArgVal = DAG.getCopyFromReg(Chain, dl, VReg, MVT::i64);
 
         if (ObjectVT == MVT::i32 || ObjectVT == MVT::i1)
