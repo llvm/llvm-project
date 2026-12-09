@@ -91,6 +91,7 @@ WebAssemblyTargetLowering::WebAssemblyTargetLowering(
     setOperationAction(ISD::STORE, T, Custom);
   }
   // Extending loads and truncating stores have separate legalization actions.
+  // The custom action hooks keep linear-memory accesses legal.
   for (auto T : {MVT::i32, MVT::i64}) {
     for (auto MemT : {MVT::i8, MVT::i16, MVT::i32}) {
       if (T == MemT)
@@ -1045,6 +1046,20 @@ bool WebAssemblyTargetLowering::allowsMisalignedMemoryAccesses(
   if (Fast)
     *Fast = 1;
   return true;
+}
+
+TargetLowering::LegalizeAction WebAssemblyTargetLowering::getCustomLoadAction(
+    EVT /*ValVT*/, EVT /*MemVT*/, Align /*Alignment*/, unsigned AddrSpace,
+    unsigned /*ExtType*/, bool /*Atomic*/) const {
+  return WebAssembly::isWasmVarAddressSpace(AddrSpace) ? Custom : Legal;
+}
+
+TargetLowering::LegalizeAction
+WebAssemblyTargetLowering::getCustomTruncStoreAction(EVT /*ValVT*/,
+                                                     EVT /*MemVT*/,
+                                                     Align /*Alignment*/,
+                                                     unsigned AddrSpace) const {
+  return WebAssembly::isWasmVarAddressSpace(AddrSpace) ? Custom : Legal;
 }
 
 bool WebAssemblyTargetLowering::isIntDivCheap(EVT VT,
