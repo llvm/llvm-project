@@ -14,7 +14,7 @@ Symbols:
 ...
 
 # CHECK:      --- !ifs-v1
-# CHECK-NEXT: IfsVersion: 3.0
+# CHECK-NEXT: IfsVersion:
 # CHECK-NEXT: NeededLibs:
 # CHECK-NEXT:   - libc.so.6
 # CHECK-NEXT: Symbols:

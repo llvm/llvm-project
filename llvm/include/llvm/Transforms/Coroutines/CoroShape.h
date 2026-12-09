@@ -125,12 +125,10 @@ struct Shape {
     Function *ResumePrototype;
     Function *Alloc;
     Function *Dealloc;
-    BasicBlock *ReturnBlock;
     bool IsFrameInlineInStorage;
   };
 
   struct AsyncLoweringStorage {
-    Value *Context;
     CallingConv::ID AsyncCC;
     unsigned ContextArgNo;
     uint64_t ContextHeaderSize;

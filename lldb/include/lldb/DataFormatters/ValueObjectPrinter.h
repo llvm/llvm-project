@@ -75,7 +75,7 @@ protected:
 
   void SetupMostSpecializedValue();
 
-  const char *GetRootNameForDisplay();
+  llvm::StringRef GetRootNameForDisplay();
 
   bool ShouldPrintValueObject();
 

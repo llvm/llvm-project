@@ -444,12 +444,19 @@ static void runBenchmarkConfigurations(
 
     Benchmark &Result = AllResults.front();
 
-    // If any of our measurements failed, pretend they all have failed.
-    if (AllResults.size() > 1 &&
-        any_of(AllResults, [](const Benchmark &R) {
+    // If any of our measurements failed, pretend they all have failed, and
+    // report the first error. Clearing only the first result would leave the
+    // aggregator with results of different sizes when the first one failed
+    // (an assertion), or no measurement and no error when a later one did.
+    if (AllResults.size() > 1 && any_of(AllResults, [](const Benchmark &R) {
           return R.Measurements.empty();
-        }))
-      Result.Measurements.clear();
+        })) {
+      for (Benchmark &R : AllResults) {
+        if (Result.Error.empty() && !R.Error.empty())
+          Result.Error = R.Error;
+        R.Measurements.clear();
+      }
+    }
 
     std::unique_ptr<ResultAggregator> ResultAgg =
         ResultAggregator::CreateAggregator(RepetitionMode);
