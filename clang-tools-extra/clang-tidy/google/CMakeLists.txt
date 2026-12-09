@@ -16,6 +16,7 @@ add_clang_library(clangTidyGoogleModule STATIC
   GoogleTidyModule.cpp
   IntegerTypesCheck.cpp
   OverloadedUnaryAndCheck.cpp
+  ProtocolOrderCheck.cpp
   TodoCommentCheck.cpp
   UpgradeGoogletestCaseCheck.cpp
   UsingNamespaceDirectiveCheck.cpp

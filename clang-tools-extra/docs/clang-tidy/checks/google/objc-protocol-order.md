@@ -1,7 +1,7 @@
-```{title} clang-tidy - objc-protocol-order
+```{title} clang-tidy - google-objc-protocol-order
 ```
 
-# objc-protocol-order
+# google-objc-protocol-order
 
 Finds Objective-C `@interface`, category/extension, and `@protocol`
 declarations whose referenced protocol lists are not sorted alphabetically, and

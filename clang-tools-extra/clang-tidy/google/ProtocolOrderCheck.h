@@ -6,18 +6,18 @@
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_CLANG_TOOLS_EXTRA_CLANG_TIDY_OBJC_PROTOCOLORDERCHECK_H
-#define LLVM_CLANG_TOOLS_EXTRA_CLANG_TIDY_OBJC_PROTOCOLORDERCHECK_H
+#ifndef LLVM_CLANG_TOOLS_EXTRA_CLANG_TIDY_GOOGLE_PROTOCOLORDERCHECK_H
+#define LLVM_CLANG_TOOLS_EXTRA_CLANG_TIDY_GOOGLE_PROTOCOLORDERCHECK_H
 
 #include "../ClangTidyCheck.h"
 
-namespace clang::tidy::objc {
+namespace clang::tidy::google::objc {
 
 /// Finds Objective-C interfaces, categories, and protocols whose referenced
 /// protocol lists are not sorted alphabetically and reorders them.
 ///
 /// For the user-facing documentation see:
-/// https://clang.llvm.org/extra/clang-tidy/checks/objc/protocol-order.html
+/// https://clang.llvm.org/extra/clang-tidy/checks/google/objc-protocol-order.html
 class ProtocolOrderCheck : public ClangTidyCheck {
 public:
   ProtocolOrderCheck(StringRef Name, ClangTidyContext *Context)
@@ -29,6 +29,6 @@ public:
   }
 };
 
-} // namespace clang::tidy::objc
+} // namespace clang::tidy::google::objc
 
-#endif // LLVM_CLANG_TOOLS_EXTRA_CLANG_TIDY_OBJC_PROTOCOLORDERCHECK_H
+#endif // LLVM_CLANG_TOOLS_EXTRA_CLANG_TIDY_GOOGLE_PROTOCOLORDERCHECK_H

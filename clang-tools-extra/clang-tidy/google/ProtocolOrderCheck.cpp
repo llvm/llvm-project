@@ -15,7 +15,7 @@
 
 using namespace clang::ast_matchers;
 
-namespace clang::tidy::objc {
+namespace clang::tidy::google::objc {
 
 template <typename DeclT>
 static void checkProtocolList(ClangTidyCheck &Check, const DeclT *D) {
@@ -79,4 +79,4 @@ void ProtocolOrderCheck::check(const MatchFinder::MatchResult &Result) {
   }
 }
 
-} // namespace clang::tidy::objc
+} // namespace clang::tidy::google::objc

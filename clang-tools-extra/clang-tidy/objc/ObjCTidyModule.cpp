@@ -16,7 +16,6 @@
 #include "NSDateFormatterCheck.h"
 #include "NSInvocationArgumentLifetimeCheck.h"
 #include "PropertyDeclarationCheck.h"
-#include "ProtocolOrderCheck.h"
 #include "SuperSelfCheck.h"
 
 using namespace clang::ast_matchers;
@@ -42,7 +41,6 @@ public:
         "objc-nsinvocation-argument-lifetime");
     CheckFactories.registerCheck<PropertyDeclarationCheck>(
         "objc-property-declaration");
-    CheckFactories.registerCheck<ProtocolOrderCheck>("objc-protocol-order");
     CheckFactories.registerCheck<SuperSelfCheck>("objc-super-self");
   }
 };

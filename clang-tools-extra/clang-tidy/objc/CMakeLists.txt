@@ -13,7 +13,6 @@ add_clang_library(clangTidyObjCModule STATIC
   NSDateFormatterCheck.cpp
   ObjCTidyModule.cpp
   PropertyDeclarationCheck.cpp
-  ProtocolOrderCheck.cpp
   SuperSelfCheck.cpp
 
   LINK_LIBS
