@@ -425,10 +425,10 @@ entry:
 ; CHECK-LABEL: test_large_stack:
 
 ; CHECK:       sethi 16, %g1
-; CHECK:       xor %g1, -176, %g1
+; CHECK:       xor %g1, -192, %g1
 ; CHECK:       save %sp, %g1, %sp
 
-; CHECK:       add %sp, 2223, %o1
+; CHECK:       add %sp, 2231, %o1
 ; CHECK:       call use_buf
 
 define i32 @test_large_stack() {
