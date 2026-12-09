@@ -11346,6 +11346,12 @@ SITargetLowering::LowerCONVERT_TO_ARBITRARY_FP(SDValue Op,
     return SDValue();
   }
 
+  // Tell SIModeRegister the function needs MODE.FP16_OVFL set somewhere.
+  if (Saturate) {
+    MachineFunction &MF = DAG.getMachineFunction();
+    MF.getInfo<SIMachineFunctionInfo>()->setHasFP16OvflSat();
+  }
+
   EVT SrcEltVT = Op.getOperand(0).getValueType().getScalarType();
   // The f32 form is built here rather than by a tablegen pattern because the
   // HW result is i32 while the node result is i16 after the i8 promotion.

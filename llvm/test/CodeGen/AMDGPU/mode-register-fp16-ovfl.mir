@@ -9,6 +9,8 @@
 ---
 name: adjacent
 tracksRegLiveness: true
+machineFunctionInfo:
+  hasFP16OvflSat: true
 body: |
   bb.0:
     liveins: $vgpr0, $vgpr1, $vgpr2, $vgpr3, $sgpr30_sgpr31
@@ -29,6 +31,8 @@ body: |
 ---
 name: all_forms
 tracksRegLiveness: true
+machineFunctionInfo:
+  hasFP16OvflSat: true
 body: |
   bb.0:
     liveins: $vgpr0, $vgpr1, $vgpr2, $sgpr30_sgpr31
@@ -65,6 +69,8 @@ body: |
 ---
 name: int_op_between
 tracksRegLiveness: true
+machineFunctionInfo:
+  hasFP16OvflSat: true
 body: |
   bb.0:
     liveins: $vgpr0, $vgpr1, $vgpr2, $sgpr30_sgpr31
@@ -87,6 +93,8 @@ body: |
 ---
 name: fp_op_between
 tracksRegLiveness: true
+machineFunctionInfo:
+  hasFP16OvflSat: true
 body: |
   bb.0:
     liveins: $vgpr0, $vgpr1, $vgpr2, $sgpr30_sgpr31
@@ -109,6 +117,8 @@ body: |
 ---
 name: wmma_between
 tracksRegLiveness: true
+machineFunctionInfo:
+  hasFP16OvflSat: true
 body: |
   bb.0:
     liveins: $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, $vgpr24, $vgpr25, $sgpr30_sgpr31
@@ -131,6 +141,8 @@ body: |
 ---
 name: diamond
 tracksRegLiveness: true
+machineFunctionInfo:
+  hasFP16OvflSat: true
 body: |
   ; CHECK-LABEL: name: diamond
   ; CHECK: bb.0:
@@ -172,6 +184,8 @@ body: |
 ---
 name: kernel_end
 tracksRegLiveness: true
+machineFunctionInfo:
+  hasFP16OvflSat: true
 body: |
   bb.0:
     liveins: $vgpr0, $vgpr1
@@ -204,6 +218,8 @@ body: |
 ---
 name: explicit_set_with_conversion
 tracksRegLiveness: true
+machineFunctionInfo:
+  hasFP16OvflSat: true
 body: |
   bb.0:
     liveins: $vgpr0, $vgpr1, $vgpr2, $sgpr30_sgpr31

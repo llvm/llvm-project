@@ -15,6 +15,7 @@
 //
 #include "AMDGPU.h"
 #include "GCNSubtarget.h"
+#include "SIMachineFunctionInfo.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include <optional>
@@ -187,6 +188,14 @@ static bool isFPTruncRoundPseudo(const MachineInstr &MI) {
   }
 }
 
+// Returns the real opcode of a conversion that needs FP16_OVFL set, e.g.
+// V_CVT_PK_FP8_F32_sat_t16_e64 -> V_CVT_PK_FP8_F32_t16_e64.
+static std::optional<unsigned> getFP16OvflRealOpc(unsigned Opc) {
+  const AMDGPU::FP16OvflSatMappingInfo *Info =
+      AMDGPU::getFP16OvflSatMappingInfo(Opc);
+  return Info ? std::optional<unsigned>(Info->RealOpcode) : std::nullopt;
+}
+
 // The opcodes for which getInstructionMode below returns a non-default Status.
 static bool mayNeedNonDefaultMode(const MachineInstr &MI) {
   switch (MI.getOpcode()) {
@@ -220,16 +229,6 @@ getModeSetregField(const MachineInstr &MI, const SIInstrInfo *TII) {
 }
 
 // The wave-ending opcodes are isReturn too, but have no caller to restore for.
-// Returns the real opcode of a conversion that needs FP16_OVFL set, e.g.
-// V_CVT_PK_FP8_F32_sat_t16_e64 -> V_CVT_PK_FP8_F32_t16_e64.
-static std::optional<unsigned> getFP16OvflRealOpc(unsigned Opc) {
-  const AMDGPU::FP16OvflSatMappingInfo *Info =
-      AMDGPU::getFP16OvflSatMappingInfo(Opc);
-  if (!Info)
-    return std::nullopt;
-  return Info->RealOpcode;
-}
-
 static bool isReturnToCaller(const MachineInstr &MI) {
   switch (MI.getOpcode()) {
   case AMDGPU::S_ENDPGM:
@@ -533,6 +532,10 @@ void SIModeRegister::processBlockPhase3(MachineBasicBlock &MBB,
 // No other instruction sees the bit set.
 void SIModeRegister::bracketFP16OvflConversions(MachineFunction &MF,
                                                 const SIInstrInfo *TII) {
+  // ISel records whether the function has such conversions.
+  if (!MF.getInfo<SIMachineFunctionInfo>()->hasFP16OvflSat())
+    return;
+
   using AMDGPU::Hwreg::FP16_OVFL_MASK;
   for (MachineBasicBlock &MBB : MF) {
     for (MachineInstr &MI : MBB) {

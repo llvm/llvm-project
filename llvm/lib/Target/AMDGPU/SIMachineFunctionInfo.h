@@ -304,6 +304,7 @@ struct SIMachineFunctionInfo final : public yaml::MachineFunctionInfo {
 
   bool HasInitWholeWave = false;
   bool IsWholeWaveFunction = false;
+  bool HasFP16OvflSat = false;
 
   std::optional<unsigned> DynamicVGPRBlockSize;
   unsigned ScratchReservedForDynamicVGPRs = 0;
@@ -371,6 +372,7 @@ template <> struct MappingTraits<SIMachineFunctionInfo> {
                        MFI.ScratchReservedForDynamicVGPRs, 0);
     YamlIO.mapOptional("numKernargPreloadSGPRs", MFI.NumKernargPreloadSGPRs, 0);
     YamlIO.mapOptional("isWholeWaveFunction", MFI.IsWholeWaveFunction, false);
+    YamlIO.mapOptional("hasFP16OvflSat", MFI.HasFP16OvflSat, false);
     YamlIO.mapOptional("minNumAGPRs", MFI.MinNumAGPRs, ~0u);
   }
 };
@@ -489,6 +491,9 @@ private:
   bool HasSpilledVGPRs = false;
   bool HasNonSpillStackObjects = false;
   bool IsStackRealigned = false;
+
+  // Set when ISel creates a conversion that needs MODE.FP16_OVFL set.
+  bool HasFP16OvflSat = false;
 
   unsigned NumSpilledSGPRs = 0;
   unsigned NumSpilledVGPRs = 0;
@@ -1101,6 +1106,9 @@ public:
   void setHasSpilledSGPRs(bool Spill = true) {
     HasSpilledSGPRs = Spill;
   }
+
+  bool hasFP16OvflSat() const { return HasFP16OvflSat; }
+  void setHasFP16OvflSat() { HasFP16OvflSat = true; }
 
   bool hasSpilledVGPRs() const {
     return HasSpilledVGPRs;
