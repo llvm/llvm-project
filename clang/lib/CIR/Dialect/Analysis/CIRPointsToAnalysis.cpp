@@ -37,6 +37,33 @@ static mlir::remark::RemarkOpts getRemarkOpts(llvm::StringRef name,
   return opts;
 }
 
+/// The address `op` computes its result from, if `op` is an address
+/// computation the analysis follows, or null. The result is an address in the
+/// same object, or the same address with another type.
+static mlir::Value getAddressSource(mlir::Operation *op) {
+  return llvm::TypeSwitch<mlir::Operation *, mlir::Value>(op)
+      .Case([](cir::GetMemberOp op) { return op.getAddr(); })
+      .Case([](cir::GetElementOp op) { return op.getBase(); })
+      .Case([](cir::PtrStrideOp op) { return op.getBase(); })
+      .Case<cir::BaseClassAddrOp, cir::DerivedClassAddrOp>(
+          [](auto op) { return op.getSrcAddr(); })
+      .Case([](cir::CastOp op) -> mlir::Value {
+        switch (op.getKind()) {
+        case cir::CastKind::bitcast:
+          if (!mlir::isa<cir::PointerType>(op.getSrc().getType()) ||
+              !mlir::isa<cir::PointerType>(op.getType()))
+            return {};
+          [[fallthrough]];
+        case cir::CastKind::array_to_ptrdecay:
+        case cir::CastKind::address_space:
+          return op.getSrc();
+        default:
+          return {};
+        }
+      })
+      .Default([](mlir::Operation *) { return mlir::Value(); });
+}
+
 /// Walk the operations nested in `op`, without `op` itself.
 static mlir::WalkResult
 walkNested(mlir::Operation *op,
@@ -98,12 +125,16 @@ void PointsToAnalysis::compute(mlir::Operation *op) {
   // Create the sets of the values the analysis computes before solving, so a
   // value never changes from "not analyzed", which reads as "unknown", to a set
   // with fewer members. Each cir.alloca result points to the object it
-  // allocates, each cir.load result starts out pointing to nothing, and a null
-  // pointer constant points to nothing.
+  // allocates, each cir.load result and address computation starts out
+  // pointing to nothing, and a null pointer constant points to nothing.
   uint64_t numOperations = 0;
   mlir::WalkResult tooLarge = walkNested(op, [&](mlir::Operation *nested) {
     if (++numOperations > limits.maxOperations)
       return mlir::WalkResult::interrupt();
+    if (getAddressSource(nested)) {
+      valuePointsTo.try_emplace(nested->getResult(0));
+      return mlir::WalkResult::advance();
+    }
     llvm::TypeSwitch<mlir::Operation *>(nested)
         .Case([&](cir::AllocaOp alloca) {
           valuePointsTo[alloca.getResult()].insert(alloca.getResult());
@@ -256,6 +287,16 @@ bool PointsToAnalysis::visit(mlir::Operation *op) {
       changed |= markEscaped(getPointsTo(operand).getObjects(), op);
     return changed;
   };
+
+  // An address computation points to the objects its source points to.
+  // Objects are whole, so an address inside an object points to the object.
+  if (mlir::Value source = getAddressSource(op)) {
+    // compute() created the set of the result, so getting it doesn't insert
+    // into valuePointsTo, which would invalidate the set of the source.
+    auto it = valuePointsTo.find(op->getResult(0));
+    assert(it != valuePointsTo.end() && "address computation without a set");
+    return addTo(it->second, getPointsTo(source), op);
+  }
 
   return llvm::TypeSwitch<mlir::Operation *, bool>(op)
       .Case([&](cir::StoreOp store) {

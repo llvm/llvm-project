@@ -76,6 +76,15 @@ The rules are:
   may point to everything `%v` points to.
 - `%v = cir.load %p`: `%v` points to everything the memory of the objects `%p`
   points to may point to.
+- An address computation points to the objects its source address points to:
+  `cir.get_member`, `cir.get_element`, `cir.ptr_stride`,
+  `cir.base_class_addr`, `cir.derived_class_addr`, and a `cir.cast` that only
+  changes the type of an address (`bitcast` from a pointer to a pointer,
+  `array_to_ptrdecay` and `address_space`). Objects are whole: the analysis
+  doesn't tell the members or elements of an object apart, so a pointer stored
+  into one member may be loaded back from any member. When the address of a
+  member or an element escapes, the whole object escapes, since code can get
+  back to the rest of the object from it, for example with `offsetof`.
 - Any other value, such as a function argument or the result of an operation
   the analysis does not model, points to unknown. So does a value defined
   outside the operation the analysis was computed for.
@@ -213,12 +222,6 @@ The analysis is deliberately small, and conservative wherever it does not model
 something. The following are expected to be added, roughly in this order, each
 as its own change:
 
-- Following address computations (`cir.get_member`, `cir.ptr_stride`,
-  `cir.get_element`, casts), so that the address of a member or an element
-  that is only loaded from and stored to does not make the object escape.
-  Objects stay whole: when such an address escapes, the whole object escapes,
-  since code can get back to the rest of the object from it, for example with
-  `offsetof`.
 - Telling users of the analysis which objects escaped, so that an object whose
   address never escapes can be told apart from what unknown stands for. Today
   this is only reported through remarks.
@@ -228,6 +231,9 @@ as its own change:
 - Heap allocations and globals as tracked objects.
 - An alias analysis implementation based on the points-to sets, registered
   after `CIRBasicAliasAnalysis`, as described above.
+- Telling the members of a record apart, if a user of the analysis needs it.
+  Escapes and arrays would stay whole, and so would objects accessed other than
+  through their members, for example through byte offsets.
 - A solver that only revisits the operations affected by a change, instead of
   every operation.
 
