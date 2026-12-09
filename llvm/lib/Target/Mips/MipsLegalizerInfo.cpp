@@ -331,7 +331,8 @@ MipsLegalizerInfo::MipsLegalizerInfo(const MipsSubtarget &ST) {
   getActionDefinitionsBuilder({G_MEMCPY, G_MEMMOVE, G_MEMSET}).libcall();
 
   getActionDefinitionsBuilder(G_FENCE).alwaysLegal();
-  getActionDefinitionsBuilder({G_TRAP, G_DEBUGTRAP, G_UBSANTRAP}).alwaysLegal();
+  getActionDefinitionsBuilder(G_TRAP).alwaysLegal();
+  getActionDefinitionsBuilder({G_DEBUGTRAP, G_UBSANTRAP}).lower();
 
   verify(*ST.getInstrInfo());
 }
