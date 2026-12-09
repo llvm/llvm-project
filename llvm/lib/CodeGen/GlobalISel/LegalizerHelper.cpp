@@ -5231,9 +5231,7 @@ Align LegalizerHelper::getStackTemporaryAlignment(LLT Ty,
   const DataLayout &DL = MIRBuilder.getDataLayout();
   LLVMContext &Ctx = MIRBuilder.getMF().getFunction().getContext();
 
-  MaybeAlign TargetAlign = LI.getStackTemporaryAlignment(Ty);
-  Align TyAlign =
-      TargetAlign ? *TargetAlign : DL.getPrefTypeAlign(getTypeForLLT(Ty, Ctx));
+  Align TyAlign = TLI.getStackTemporaryAlignment(getTypeForLLT(Ty, Ctx), DL);
   return std::max(TyAlign, MinAlign);
 }
 
