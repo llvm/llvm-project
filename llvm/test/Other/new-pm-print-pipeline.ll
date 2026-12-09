@@ -156,3 +156,6 @@
 
 ; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='function(vector-combine,vector-combine<early-folds-only>)' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-49
 ; CHECK-49: function(vector-combine,vector-combine<early-folds-only>)
+
+; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='function(sink,sink<avoid-post-dominators>)' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-50
+; CHECK-50: function(sink,sink<avoid-post-dominators>)

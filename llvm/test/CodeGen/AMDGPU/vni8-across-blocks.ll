@@ -337,31 +337,31 @@ bb.2:
 define amdgpu_kernel void @repeat_successor(i32 %in, ptr addrspace(1) %src1, ptr addrspace(1) %src2, ptr addrspace(1) nocapture %dst) {
 ; GFX942-LABEL: repeat_successor:
 ; GFX942:       ; %bb.0: ; %entry
-; GFX942-NEXT:    s_load_dword s8, s[4:5], 0x24
-; GFX942-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x2c
-; GFX942-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x3c
+; GFX942-NEXT:    s_load_dwordx4 s[8:11], s[4:5], 0x2c
+; GFX942-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x3c
 ; GFX942-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
+; GFX942-NEXT:    v_lshlrev_b32_e32 v2, 2, v0
+; GFX942-NEXT:    s_load_dword s2, s[4:5], 0x24
 ; GFX942-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX942-NEXT:    s_cmp_lt_i32 s8, 3
+; GFX942-NEXT:    global_load_dword v0, v2, s[8:9]
+; GFX942-NEXT:    global_load_dword v1, v2, s[10:11]
+; GFX942-NEXT:    s_cmp_lt_i32 s2, 3
 ; GFX942-NEXT:    s_cbranch_scc0 .LBB7_3
 ; GFX942-NEXT:  ; %bb.1: ; %LeafBlock
-; GFX942-NEXT:    s_cmp_gt_i32 s8, 0
-; GFX942-NEXT:    s_cbranch_scc0 .LBB7_6
-; GFX942-NEXT:  ; %bb.2:
-; GFX942-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
-; GFX942-NEXT:    global_load_dword v0, v0, s[0:1]
-; GFX942-NEXT:    s_branch .LBB7_5
+; GFX942-NEXT:    s_cmp_gt_i32 s2, 0
+; GFX942-NEXT:    s_cbranch_scc1 .LBB7_5
+; GFX942-NEXT:  .LBB7_2: ; %return
+; GFX942-NEXT:    s_endpgm
 ; GFX942-NEXT:  .LBB7_3: ; %LeafBlock5
-; GFX942-NEXT:    s_cmp_eq_u32 s8, 3
-; GFX942-NEXT:    s_cbranch_scc0 .LBB7_6
+; GFX942-NEXT:    s_cmp_eq_u32 s2, 3
+; GFX942-NEXT:    s_cbranch_scc0 .LBB7_2
 ; GFX942-NEXT:  ; %bb.4: ; %sw.bb5
-; GFX942-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
-; GFX942-NEXT:    global_load_dword v0, v0, s[2:3]
-; GFX942-NEXT:  .LBB7_5: ; %return.sink.split
-; GFX942-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX942-NEXT:    s_waitcnt vmcnt(0)
-; GFX942-NEXT:    global_store_dword v1, v0, s[6:7]
-; GFX942-NEXT:  .LBB7_6: ; %return
+; GFX942-NEXT:    v_mov_b32_e32 v0, v1
+; GFX942-NEXT:  .LBB7_5: ; %return.sink.split
+; GFX942-NEXT:    s_waitcnt vmcnt(0)
+; GFX942-NEXT:    v_mov_b32_e32 v1, 0
+; GFX942-NEXT:    global_store_dword v1, v0, s[0:1]
 ; GFX942-NEXT:    s_endpgm
 entry:
   %idx = call i32 @llvm.amdgcn.workitem.id.x()

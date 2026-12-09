@@ -9,26 +9,26 @@ define i128 @v_sdiv_i128_vv(i128 %lhs, i128 %rhs) {
 ; GFX9-LABEL: v_sdiv_i128_vv:
 ; GFX9:       ; %bb.0: ; %_udiv-special-cases
 ; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX9-NEXT:    v_ashrrev_i32_e32 v16, 31, v3
-; GFX9-NEXT:    v_xor_b32_e32 v0, v0, v16
-; GFX9-NEXT:    v_xor_b32_e32 v1, v1, v16
-; GFX9-NEXT:    v_sub_co_u32_e32 v8, vcc, v0, v16
-; GFX9-NEXT:    v_subb_co_u32_e32 v9, vcc, v1, v16, vcc
-; GFX9-NEXT:    v_xor_b32_e32 v1, v2, v16
-; GFX9-NEXT:    v_ashrrev_i32_e32 v17, 31, v7
-; GFX9-NEXT:    v_xor_b32_e32 v0, v3, v16
-; GFX9-NEXT:    v_subb_co_u32_e32 v2, vcc, v1, v16, vcc
-; GFX9-NEXT:    v_subb_co_u32_e32 v3, vcc, v0, v16, vcc
-; GFX9-NEXT:    v_xor_b32_e32 v1, v4, v17
-; GFX9-NEXT:    v_xor_b32_e32 v0, v5, v17
-; GFX9-NEXT:    v_sub_co_u32_e32 v18, vcc, v1, v17
-; GFX9-NEXT:    v_subb_co_u32_e32 v19, vcc, v0, v17, vcc
-; GFX9-NEXT:    v_xor_b32_e32 v0, v6, v17
-; GFX9-NEXT:    v_xor_b32_e32 v1, v7, v17
-; GFX9-NEXT:    v_subb_co_u32_e32 v0, vcc, v0, v17, vcc
-; GFX9-NEXT:    v_subb_co_u32_e32 v1, vcc, v1, v17, vcc
-; GFX9-NEXT:    v_or_b32_e32 v5, v19, v1
-; GFX9-NEXT:    v_or_b32_e32 v4, v18, v0
+; GFX9-NEXT:    v_ashrrev_i32_e32 v10, 31, v3
+; GFX9-NEXT:    v_xor_b32_e32 v0, v0, v10
+; GFX9-NEXT:    v_xor_b32_e32 v1, v1, v10
+; GFX9-NEXT:    v_sub_co_u32_e32 v8, vcc, v0, v10
+; GFX9-NEXT:    v_subb_co_u32_e32 v9, vcc, v1, v10, vcc
+; GFX9-NEXT:    v_xor_b32_e32 v1, v2, v10
+; GFX9-NEXT:    v_ashrrev_i32_e32 v11, 31, v7
+; GFX9-NEXT:    v_xor_b32_e32 v0, v3, v10
+; GFX9-NEXT:    v_subb_co_u32_e32 v2, vcc, v1, v10, vcc
+; GFX9-NEXT:    v_subb_co_u32_e32 v3, vcc, v0, v10, vcc
+; GFX9-NEXT:    v_xor_b32_e32 v1, v4, v11
+; GFX9-NEXT:    v_xor_b32_e32 v0, v5, v11
+; GFX9-NEXT:    v_sub_co_u32_e32 v17, vcc, v1, v11
+; GFX9-NEXT:    v_subb_co_u32_e32 v18, vcc, v0, v11, vcc
+; GFX9-NEXT:    v_xor_b32_e32 v0, v6, v11
+; GFX9-NEXT:    v_xor_b32_e32 v1, v7, v11
+; GFX9-NEXT:    v_subb_co_u32_e32 v0, vcc, v0, v11, vcc
+; GFX9-NEXT:    v_subb_co_u32_e32 v1, vcc, v1, v11, vcc
+; GFX9-NEXT:    v_or_b32_e32 v5, v18, v1
+; GFX9-NEXT:    v_or_b32_e32 v4, v17, v0
 ; GFX9-NEXT:    v_cmp_eq_u64_e32 vcc, 0, v[4:5]
 ; GFX9-NEXT:    v_or_b32_e32 v5, v9, v3
 ; GFX9-NEXT:    v_or_b32_e32 v4, v8, v2
@@ -37,9 +37,9 @@ define i128 @v_sdiv_i128_vv(i128 %lhs, i128 %rhs) {
 ; GFX9-NEXT:    v_add_u32_e32 v4, 32, v4
 ; GFX9-NEXT:    v_ffbh_u32_e32 v5, v1
 ; GFX9-NEXT:    v_min_u32_e32 v4, v4, v5
-; GFX9-NEXT:    v_ffbh_u32_e32 v5, v18
+; GFX9-NEXT:    v_ffbh_u32_e32 v5, v17
 ; GFX9-NEXT:    v_add_u32_e32 v5, 32, v5
-; GFX9-NEXT:    v_ffbh_u32_e32 v6, v19
+; GFX9-NEXT:    v_ffbh_u32_e32 v6, v18
 ; GFX9-NEXT:    v_min_u32_e32 v5, v5, v6
 ; GFX9-NEXT:    s_or_b64 s[4:5], vcc, s[4:5]
 ; GFX9-NEXT:    v_add_co_u32_e32 v5, vcc, 64, v5
@@ -51,6 +51,7 @@ define i128 @v_sdiv_i128_vv(i128 %lhs, i128 %rhs) {
 ; GFX9-NEXT:    v_add_u32_e32 v5, 32, v5
 ; GFX9-NEXT:    v_min_u32_e32 v5, v5, v7
 ; GFX9-NEXT:    v_ffbh_u32_e32 v7, v8
+; GFX9-NEXT:    v_xor_b32_e32 v16, v11, v10
 ; GFX9-NEXT:    v_add_u32_e32 v7, 32, v7
 ; GFX9-NEXT:    v_ffbh_u32_e32 v10, v9
 ; GFX9-NEXT:    v_min_u32_e32 v7, v7, v10
@@ -87,10 +88,10 @@ define i128 @v_sdiv_i128_vv(i128 %lhs, i128 %rhs) {
 ; GFX9-NEXT:    s_and_saveexec_b64 s[6:7], s[4:5]
 ; GFX9-NEXT:    s_cbranch_execz .LBB0_6
 ; GFX9-NEXT:  ; %bb.1: ; %udiv-bb1
-; GFX9-NEXT:    v_add_co_u32_e32 v20, vcc, 1, v4
-; GFX9-NEXT:    v_addc_co_u32_e32 v21, vcc, 0, v5, vcc
-; GFX9-NEXT:    v_addc_co_u32_e32 v22, vcc, 0, v6, vcc
-; GFX9-NEXT:    v_addc_co_u32_e32 v23, vcc, 0, v7, vcc
+; GFX9-NEXT:    v_add_co_u32_e32 v19, vcc, 1, v4
+; GFX9-NEXT:    v_addc_co_u32_e32 v20, vcc, 0, v5, vcc
+; GFX9-NEXT:    v_addc_co_u32_e32 v21, vcc, 0, v6, vcc
+; GFX9-NEXT:    v_addc_co_u32_e32 v22, vcc, 0, v7, vcc
 ; GFX9-NEXT:    v_sub_u32_e32 v7, 0x7f, v4
 ; GFX9-NEXT:    v_sub_u32_e32 v10, 64, v7
 ; GFX9-NEXT:    v_lshlrev_b64 v[5:6], v7, v[2:3]
@@ -115,26 +116,26 @@ define i128 @v_sdiv_i128_vv(i128 %lhs, i128 %rhs) {
 ; GFX9-NEXT:    s_xor_b64 s[8:9], exec, s[4:5]
 ; GFX9-NEXT:    s_cbranch_execz .LBB0_5
 ; GFX9-NEXT:  ; %bb.2: ; %udiv-preheader
-; GFX9-NEXT:    v_sub_u32_e32 v12, 64, v20
-; GFX9-NEXT:    v_lshrrev_b64 v[10:11], v20, v[8:9]
+; GFX9-NEXT:    v_sub_u32_e32 v12, 64, v19
+; GFX9-NEXT:    v_lshrrev_b64 v[10:11], v19, v[8:9]
 ; GFX9-NEXT:    v_lshlrev_b64 v[12:13], v12, v[2:3]
-; GFX9-NEXT:    v_cmp_gt_u32_e32 vcc, 64, v20
+; GFX9-NEXT:    v_cmp_gt_u32_e32 vcc, 64, v19
 ; GFX9-NEXT:    v_or_b32_e32 v12, v10, v12
-; GFX9-NEXT:    v_subrev_u32_e32 v10, 64, v20
+; GFX9-NEXT:    v_subrev_u32_e32 v10, 64, v19
 ; GFX9-NEXT:    v_or_b32_e32 v13, v11, v13
 ; GFX9-NEXT:    v_lshrrev_b64 v[10:11], v10, v[2:3]
-; GFX9-NEXT:    v_lshrrev_b64 v[2:3], v20, v[2:3]
+; GFX9-NEXT:    v_lshrrev_b64 v[2:3], v19, v[2:3]
 ; GFX9-NEXT:    v_cndmask_b32_e32 v11, v11, v13, vcc
 ; GFX9-NEXT:    v_cndmask_b32_e32 v10, v10, v12, vcc
 ; GFX9-NEXT:    v_cndmask_b32_e32 v13, 0, v3, vcc
 ; GFX9-NEXT:    v_cndmask_b32_e32 v12, 0, v2, vcc
-; GFX9-NEXT:    v_add_co_u32_e32 v24, vcc, -1, v18
-; GFX9-NEXT:    v_addc_co_u32_e32 v25, vcc, -1, v19, vcc
-; GFX9-NEXT:    v_cmp_eq_u32_e64 s[4:5], 0, v20
-; GFX9-NEXT:    v_addc_co_u32_e32 v26, vcc, -1, v0, vcc
+; GFX9-NEXT:    v_add_co_u32_e32 v23, vcc, -1, v17
+; GFX9-NEXT:    v_addc_co_u32_e32 v24, vcc, -1, v18, vcc
+; GFX9-NEXT:    v_cmp_eq_u32_e64 s[4:5], 0, v19
+; GFX9-NEXT:    v_addc_co_u32_e32 v25, vcc, -1, v0, vcc
 ; GFX9-NEXT:    v_cndmask_b32_e64 v9, v11, v9, s[4:5]
 ; GFX9-NEXT:    v_cndmask_b32_e64 v8, v10, v8, s[4:5]
-; GFX9-NEXT:    v_addc_co_u32_e32 v27, vcc, -1, v1, vcc
+; GFX9-NEXT:    v_addc_co_u32_e32 v26, vcc, -1, v1, vcc
 ; GFX9-NEXT:    s_mov_b64 s[4:5], 0
 ; GFX9-NEXT:    v_mov_b32_e32 v14, 0
 ; GFX9-NEXT:    v_mov_b32_e32 v15, 0
@@ -152,30 +153,30 @@ define i128 @v_sdiv_i128_vv(i128 %lhs, i128 %rhs) {
 ; GFX9-NEXT:    v_or_b32_e32 v12, v12, v14
 ; GFX9-NEXT:    v_lshrrev_b32_e32 v14, 31, v5
 ; GFX9-NEXT:    v_or_b32_e32 v8, v8, v14
-; GFX9-NEXT:    v_sub_co_u32_e32 v14, vcc, v24, v8
-; GFX9-NEXT:    v_subb_co_u32_e32 v14, vcc, v25, v9, vcc
-; GFX9-NEXT:    v_subb_co_u32_e32 v14, vcc, v26, v12, vcc
-; GFX9-NEXT:    v_subb_co_u32_e32 v14, vcc, v27, v13, vcc
-; GFX9-NEXT:    v_ashrrev_i32_e32 v28, 31, v14
-; GFX9-NEXT:    v_and_b32_e32 v14, v28, v18
+; GFX9-NEXT:    v_sub_co_u32_e32 v14, vcc, v23, v8
+; GFX9-NEXT:    v_subb_co_u32_e32 v14, vcc, v24, v9, vcc
+; GFX9-NEXT:    v_subb_co_u32_e32 v14, vcc, v25, v12, vcc
+; GFX9-NEXT:    v_subb_co_u32_e32 v14, vcc, v26, v13, vcc
+; GFX9-NEXT:    v_ashrrev_i32_e32 v27, 31, v14
+; GFX9-NEXT:    v_and_b32_e32 v14, v27, v17
+; GFX9-NEXT:    v_or_b32_e32 v7, v15, v7
+; GFX9-NEXT:    v_and_b32_e32 v15, v27, v18
 ; GFX9-NEXT:    v_sub_co_u32_e32 v8, vcc, v8, v14
-; GFX9-NEXT:    v_and_b32_e32 v14, v28, v19
-; GFX9-NEXT:    v_subb_co_u32_e32 v9, vcc, v9, v14, vcc
-; GFX9-NEXT:    v_and_b32_e32 v14, v28, v0
+; GFX9-NEXT:    v_subb_co_u32_e32 v9, vcc, v9, v15, vcc
+; GFX9-NEXT:    v_and_b32_e32 v14, v27, v0
+; GFX9-NEXT:    v_and_b32_e32 v15, v27, v1
 ; GFX9-NEXT:    v_subb_co_u32_e32 v12, vcc, v12, v14, vcc
-; GFX9-NEXT:    v_and_b32_e32 v14, v28, v1
-; GFX9-NEXT:    v_subb_co_u32_e32 v13, vcc, v13, v14, vcc
-; GFX9-NEXT:    v_add_co_u32_e32 v20, vcc, -1, v20
+; GFX9-NEXT:    v_subb_co_u32_e32 v13, vcc, v13, v15, vcc
+; GFX9-NEXT:    v_add_co_u32_e32 v19, vcc, -1, v19
+; GFX9-NEXT:    v_addc_co_u32_e32 v20, vcc, -1, v20, vcc
 ; GFX9-NEXT:    v_addc_co_u32_e32 v21, vcc, -1, v21, vcc
 ; GFX9-NEXT:    v_addc_co_u32_e32 v22, vcc, -1, v22, vcc
-; GFX9-NEXT:    v_addc_co_u32_e32 v23, vcc, -1, v23, vcc
-; GFX9-NEXT:    v_or_b32_e32 v7, v15, v7
 ; GFX9-NEXT:    v_lshlrev_b64 v[4:5], 1, v[4:5]
-; GFX9-NEXT:    v_or_b32_e32 v14, v20, v22
-; GFX9-NEXT:    v_or_b32_e32 v15, v21, v23
+; GFX9-NEXT:    v_or_b32_e32 v14, v19, v21
+; GFX9-NEXT:    v_or_b32_e32 v15, v20, v22
 ; GFX9-NEXT:    v_cmp_eq_u64_e32 vcc, 0, v[14:15]
 ; GFX9-NEXT:    v_or3_b32 v4, v4, v10, v2
-; GFX9-NEXT:    v_and_b32_e32 v10, 1, v28
+; GFX9-NEXT:    v_and_b32_e32 v10, 1, v27
 ; GFX9-NEXT:    v_or3_b32 v5, v5, 0, v3
 ; GFX9-NEXT:    s_or_b64 s[4:5], vcc, s[4:5]
 ; GFX9-NEXT:    v_mov_b32_e32 v15, v11
@@ -194,15 +195,14 @@ define i128 @v_sdiv_i128_vv(i128 %lhs, i128 %rhs) {
 ; GFX9-NEXT:    v_or_b32_e32 v10, v10, v0
 ; GFX9-NEXT:  .LBB0_6: ; %Flow3
 ; GFX9-NEXT:    s_or_b64 exec, exec, s[6:7]
-; GFX9-NEXT:    v_xor_b32_e32 v3, v17, v16
-; GFX9-NEXT:    v_xor_b32_e32 v0, v10, v3
-; GFX9-NEXT:    v_xor_b32_e32 v1, v11, v3
-; GFX9-NEXT:    v_sub_co_u32_e32 v0, vcc, v0, v3
-; GFX9-NEXT:    v_xor_b32_e32 v2, v12, v3
-; GFX9-NEXT:    v_subb_co_u32_e32 v1, vcc, v1, v3, vcc
-; GFX9-NEXT:    v_xor_b32_e32 v4, v13, v3
-; GFX9-NEXT:    v_subb_co_u32_e32 v2, vcc, v2, v3, vcc
-; GFX9-NEXT:    v_subb_co_u32_e32 v3, vcc, v4, v3, vcc
+; GFX9-NEXT:    v_xor_b32_e32 v0, v10, v16
+; GFX9-NEXT:    v_xor_b32_e32 v1, v11, v16
+; GFX9-NEXT:    v_sub_co_u32_e32 v0, vcc, v0, v16
+; GFX9-NEXT:    v_xor_b32_e32 v2, v12, v16
+; GFX9-NEXT:    v_subb_co_u32_e32 v1, vcc, v1, v16, vcc
+; GFX9-NEXT:    v_xor_b32_e32 v3, v13, v16
+; GFX9-NEXT:    v_subb_co_u32_e32 v2, vcc, v2, v16, vcc
+; GFX9-NEXT:    v_subb_co_u32_e32 v3, vcc, v3, v16, vcc
 ; GFX9-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-O0-LABEL: v_sdiv_i128_vv:
