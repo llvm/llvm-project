@@ -1531,11 +1531,6 @@ TEST_F(CGSCCPassManagerTest, TestUpdateCGAndAnalysisManagerForPasses5) {
     BasicBlock *BB = BasicBlock::Create(FnewF->getContext(), "", FnewF);
     ReturnInst::Create(FnewF->getContext(), BB);
 
-    // Use the CallGraphUpdater to update the call graph for the new
-    // function.
-    CallGraphUpdater CGU;
-    CGU.initialize(CG, C, AM, UR);
-
     // And insert a call to `newF`
     BasicBlock::iterator IP = FnF->getEntryBlock().begin();
     (void)CallInst::Create(FnewF, {}, "", IP);

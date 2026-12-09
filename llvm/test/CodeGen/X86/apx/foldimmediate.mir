@@ -7,14 +7,13 @@
 ---
 # Check that immediates can be folded into ALU instructions.
 name: foldImmediate
-tracksRegLiveness: false
 
 body: |
   bb.0:
-    liveins: $rdi, $rsi
+    liveins: $eflags, $rdi, $rsi
 
     ; CHECK-LABEL: name: foldImmediate
-    ; CHECK: liveins: $rdi, $rsi
+    ; CHECK: liveins: $eflags, $rdi, $rsi
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[MOV32ri:%[0-9]+]]:gr32 = MOV32ri 81
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gr32 = COPY $edi
@@ -54,7 +53,6 @@ body: |
 # A 32-bit NDD instruction zeroes the upper 32 bits like its legacy form, so
 # folding a zero operand must not produce a COPY.
 name: foldImmediateZeroND
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $rdi

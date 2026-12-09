@@ -21,6 +21,7 @@ executable("llvm-cov") {
   ]
   sources = [
     "CodeCoverage.cpp",
+    "CoverageExclusions.cpp",
     "CoverageExporterJson.cpp",
     "CoverageExporterLcov.cpp",
     "CoverageFilters.cpp",

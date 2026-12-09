@@ -69,13 +69,13 @@ define void @vec_reduce_umin_v4i64(ptr %src, ptr %dst) nounwind {
 ; LA32-NEXT:    xvpermi.q $xr1, $xr0, 1
 ; LA32-NEXT:    vmin.du $vr0, $vr0, $vr1
 ; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 3
-; LA32-NEXT:    vpickve2gr.w $a2, $vr0, 1
+; LA32-NEXT:    movfrh2gr.s $a2, $fa0
 ; LA32-NEXT:    sltu $a3, $a2, $a0
 ; LA32-NEXT:    xor $a4, $a2, $a0
 ; LA32-NEXT:    sltui $a4, $a4, 1
 ; LA32-NEXT:    masknez $a3, $a3, $a4
 ; LA32-NEXT:    vpickve2gr.w $a5, $vr0, 2
-; LA32-NEXT:    vpickve2gr.w $a6, $vr0, 0
+; LA32-NEXT:    movfr2gr.s $a6, $fa0
 ; LA32-NEXT:    sltu $a7, $a6, $a5
 ; LA32-NEXT:    maskeqz $a4, $a7, $a4
 ; LA32-NEXT:    or $a3, $a4, $a3

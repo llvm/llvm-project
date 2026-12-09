@@ -73,17 +73,6 @@ bool SyntheticStackFrameList::FetchFramesUpTo(
 
   // Use the provider to generate frames lazily.
   if (m_provider) {
-    // Count how many synthetic frames already exist so we assign unique CFAs
-    // to new ones. This must not be a local initialized to zero — when
-    // FetchFramesUpTo is called incrementally (first for a small range, then
-    // for the full stack), a zero-initialized counter would hand out duplicate
-    // CFA values, creating StackID collisions for PC-less synthetic frames.
-    size_t num_synthetic_frames = 0;
-    for (const auto &f : m_frames) {
-      if (f && f->IsSynthetic())
-        num_synthetic_frames++;
-    }
-
     // Keep fetching until we reach end_idx or the provider returns an error.
     for (uint32_t idx = m_frames.size(); idx <= end_idx; idx++) {
       if (allow_interrupt &&
@@ -110,11 +99,6 @@ bool SyntheticStackFrameList::FetchFramesUpTo(
         break;
       }
       StackFrameSP frame_sp = *frame_or_err;
-      // Synthetic frames can provide a CFA.  If they haven't, set it to the
-      // frame index which will at least order the frames on this stop.
-      if (frame_sp->IsSynthetic() && !frame_sp->GetStackID().IsValid())
-        frame_sp->GetStackID().SetCFA(num_synthetic_frames++,
-                                      GetThread().GetProcess().get());
       // Set the frame list weak pointer so ExecutionContextRef can resolve
       // the frame without calling Thread::GetStackFrameList().
       frame_sp->m_frame_list_id = GetIdentifier();
@@ -569,6 +553,8 @@ bool StackFrameList::FetchFramesUpTo(uint32_t end_idx,
           INTERRUPT_REQUESTED(dbg, "Interrupted having fetched {0} frames",
                               m_frames.size())) {
         was_interrupted = true;
+        // Concrete frame `idx` was not fetched: restore its index.
+        m_concrete_frames_fetched = idx;
         break;
       }
 
@@ -761,7 +747,7 @@ StackFrameSP StackFrameList::GetFrameAtIndex(uint32_t idx) {
 StackFrameSP
 StackFrameList::GetFrameWithConcreteFrameIndex(uint32_t unwind_idx) {
   // First try assuming the unwind index is the same as the frame index. The
-  // unwind index is always greater than or equal to the frame index, so it is
+  // frame index is always greater than or equal to the unwind index, so it is
   // a good place to start. If we have inlined frames we might have 5 concrete
   // frames (frame unwind indexes go from 0-4), but we might have 15 frames
   // after we make all the inlined frames. Most of the time the unwind frame
@@ -769,7 +755,12 @@ StackFrameList::GetFrameWithConcreteFrameIndex(uint32_t unwind_idx) {
   uint32_t frame_idx = unwind_idx;
   StackFrameSP frame_sp(GetFrameAtIndex(frame_idx));
   while (frame_sp) {
-    if (frame_sp->GetFrameIndex() == unwind_idx)
+    // The artificial frames for a tail call have the concrete frame index of
+    // the next unwound frame and come before it, so skip them. A scripted
+    // frame can be artificial too, but it has a concrete frame index of its
+    // own.
+    if (frame_sp->GetConcreteFrameIndex() == unwind_idx &&
+        (frame_sp->IsSynthetic() || !frame_sp->IsArtificial()))
       break;
     frame_sp = GetFrameAtIndex(++frame_idx);
   }

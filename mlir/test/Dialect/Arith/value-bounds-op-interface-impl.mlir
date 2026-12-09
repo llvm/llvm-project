@@ -615,3 +615,25 @@ func.func @arith_maxui_positive_negative() -> index {
   %1 = "test.reify_bound"(%0) {type = "LB", constant} : (index) -> (index)
   return %1 : index
 }
+
+// -----
+
+// The last addition on the backward slice can establish the bound between
+// periodic checks. Query the final constraint set for each kind of bound.
+// CHECK-LABEL: func @constant_bound_after_last_check(
+// CHECK:   %[[LB:.*]] = arith.constant 32 : index
+// CHECK:   %[[UB:.*]] = arith.constant 33 : index
+// CHECK:   %[[EQ:.*]] = arith.constant 32 : index
+// CHECK:   return %[[LB]], %[[UB]], %[[EQ]]
+func.func @constant_bound_after_last_check() -> (index, index, index) {
+  %c1 = arith.constant 1 : index
+  %a = arith.addi %c1, %c1 : index
+  %b = arith.addi %a, %a : index
+  %c = arith.addi %b, %b : index
+  %d = arith.addi %c, %c : index
+  %e = arith.addi %d, %d : index
+  %lb = "test.reify_bound"(%e) {type = "LB", constant} : (index) -> index
+  %ub = "test.reify_bound"(%e) {type = "UB", constant} : (index) -> index
+  %eq = "test.reify_bound"(%e) {type = "EQ", constant} : (index) -> index
+  return %lb, %ub, %eq : index, index, index
+}

@@ -401,8 +401,19 @@ static Error validateInProcess(const CommandOptions &Opts) {
                      : validatePluginCASDatabasesIfNeeded(
                            Opts.CASPluginPath, Opts.CASPath, Opts.CASPluginOpts,
                            Opts.CheckHash, Opts.Force))
-                    .moveInto(Result))
-    return E;
+                    .moveInto(Result)) {
+    if (Opts.CASPluginPath.empty())
+      return E;
+    // A plugin that doesn't support validation can't be validated or
+    // recovered, so skip validation instead of failing.
+    return handleErrors(
+        std::move(E), [](std::unique_ptr<StringError> SE) -> Error {
+          if (SE->convertToErrorCode() != std::errc::not_supported)
+            return Error(std::move(SE));
+          outs() << "validation skipped: " << SE->getMessage() << "\n";
+          return Error::success();
+        });
+  }
   outs() << (Result == ValidationResult::Skipped ? "validation skipped\n"
                                                  : "validated successfully\n");
   return Error::success();

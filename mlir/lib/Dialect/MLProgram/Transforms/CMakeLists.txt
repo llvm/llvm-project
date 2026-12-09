@@ -12,6 +12,7 @@ add_mlir_dialect_library(MLIRMLProgramTransforms
   MLIRMLProgramPassIncGen
 
   LINK_LIBS PUBLIC
+  MLIRFuncDialect
   MLIRIR
   MLIRMLProgramDialect
   MLIRPass
