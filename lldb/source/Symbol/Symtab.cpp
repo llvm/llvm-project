@@ -14,6 +14,7 @@
 
 #include "lldb/Core/DataFileCache.h"
 #include "lldb/Core/Module.h"
+#include "lldb/Core/ModuleList.h"
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Core/Section.h"
 #include "lldb/Symbol/ObjectFile.h"
@@ -21,6 +22,7 @@
 #include "lldb/Symbol/SymbolContext.h"
 #include "lldb/Symbol/Symtab.h"
 #include "lldb/Target/Language.h"
+#include "lldb/Utility/BloomFilter.h"
 #include "lldb/Utility/DataEncoder.h"
 #include "lldb/Utility/Endian.h"
 #include "lldb/Utility/LLDBAssert.h"
@@ -31,6 +33,7 @@
 #include "lldb/Utility/Timer.h"
 
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
@@ -65,6 +68,7 @@ Symbol *Symtab::Resize(size_t count) {
   // Clients should grab the mutex from this symbol table and lock it manually
   // when calling this function to avoid performance issues.
   m_symbols.resize(count);
+  m_pending_bloom_filter.reset();
   // Callers fill in the new symbols through the returned pointer, and one of
   // them may be a source file symbol. If we already know there are source
   // files, that stays true. Otherwise calculate this again when it is
@@ -81,6 +85,7 @@ uint32_t Symtab::AddSymbol(const Symbol &symbol) {
   uint32_t symbol_idx = m_symbols.size();
   if (m_name_indexes_computed)
     ClearNameIndexes();
+  m_pending_bloom_filter.reset();
   m_file_addr_to_index.Clear();
   m_symbols.push_back(symbol);
   m_file_addr_to_index_computed = false;
@@ -107,6 +112,7 @@ void Symtab::SetHasDebugMap(bool has_debug_map) {
   EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   m_has_debug_map = has_debug_map;
+  m_pending_bloom_filter.reset();
 }
 
 bool Symtab::HasDebugMap() const {
@@ -119,6 +125,7 @@ void Symtab::SetHasSourceFiles(bool has_source_files) {
   EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   m_has_source_files = has_source_files;
+  m_pending_bloom_filter.reset();
 }
 
 bool Symtab::HasSourceFiles() const {
@@ -133,6 +140,7 @@ void Symtab::SetHasFunctionStarts(bool has_function_starts) {
   EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   m_has_function_starts = has_function_starts;
+  m_pending_bloom_filter.reset();
 }
 
 bool Symtab::HasFunctionStarts() const {
@@ -146,6 +154,7 @@ void Symtab::SetEntryPointHasNonSyntheticSymbol(
   EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   m_entry_point_has_non_synthetic_symbol = entry_point_has_non_synthetic_symbol;
+  m_pending_bloom_filter.reset();
 }
 
 bool Symtab::EntryPointHasNonSyntheticSymbol() const {
@@ -165,6 +174,7 @@ void Symtab::SetSymbolFileAddedSymbols() {
   SetStateFlags(lldb::eSymtabStateSymbolFileAddedSymbols);
   if (m_name_indexes_computed)
     ClearNameIndexes();
+  m_pending_bloom_filter.reset();
 }
 
 void Symtab::ClearNameIndexes() {
@@ -477,6 +487,9 @@ void Symtab::InitNameIndexes() {
   basename_to_index.SizeToFit();
   method_to_index.Sort();
   method_to_index.SizeToFit();
+
+  if (m_pending_bloom_filter)
+    SavePendingBloomFilter();
 }
 
 void Symtab::RegisterMangledNameEntry(
@@ -1168,6 +1181,19 @@ void Symtab::SymbolIndicesToSymbolContextList(
   }
 }
 
+static Symtab::BloomFilterKind GetBloomFilterKind(lldb::FunctionNameType type) {
+  switch (type) {
+  case lldb::eFunctionNameTypeBase:
+    return Symtab::eBloomFilterBaseNames;
+  case lldb::eFunctionNameTypeMethod:
+    return Symtab::eBloomFilterMethodNames;
+  case lldb::eFunctionNameTypeSelector:
+    return Symtab::eBloomFilterSelectors;
+  default:
+    return Symtab::eBloomFilterFullNames;
+  }
+}
+
 void Symtab::FindFunctionSymbols(ConstString name, uint32_t name_type_mask,
                                  SymbolContextList &sc_list) {
   std::vector<uint32_t> symbol_indexes;
@@ -1294,11 +1320,25 @@ std::string Symtab::GetCacheKey() {
       m_objfile, ("symtab-v" + llvm::Twine(CURRENT_CACHE_VERSION)).str());
 }
 
+// Increment this when the Bloom filter cache file's format changes, or which
+// names are in the filters, including the names that ObjectFile plug-ins give
+// symbols and which names InitNameIndexes() indexes. It is in the cache key, so
+// LLDBs with different versions don't remove each other's files. So is
+// BloomFilter::kFormatVersion.
+constexpr uint32_t kBloomFilterCacheVersion = 1;
+
 // Flags in the encoded symbol table and in the Bloom filter cache file.
 constexpr uint32_t kSymtabFlagHasDebugMap = 1u << 0;
 constexpr uint32_t kSymtabFlagHasSourceFiles = 1u << 1;
 constexpr uint32_t kSymtabFlagHasFunctionStarts = 1u << 2;
 constexpr uint32_t kSymtabFlagEntryPointHasNonSyntheticSymbol = 1u << 3;
+
+std::string Symtab::GetBloomFilterCacheKey() {
+  return GetCacheKeyForKind(
+      m_objfile, ("bloomfilter-v" + llvm::Twine(kBloomFilterCacheVersion) +
+                  "." + llvm::Twine(BloomFilter::kFormatVersion))
+                     .str());
+}
 
 /// Null if the settings say not to cache \a objfile's symbol table.
 static DataFileCache *GetSymtabCacheForObjectFile(ObjectFile *objfile) {
@@ -1371,6 +1411,195 @@ void Symtab::SaveToCache() {
       SetWasSavedToCache();
 }
 
+// Each of the kNumBloomFilters filters gets a share of the 0.01% false
+// positive rate, as a name lookup can check all of them.
+constexpr double kBloomFilterFalsePositiveRate =
+    1e-4 / static_cast<double>(Symtab::kNumBloomFilters);
+
+Symtab::BloomFilters Symtab::BuildBloomFilters(double false_positive_rate) {
+  EnsureSymbolsLoaded();
+  std::lock_guard<std::recursive_mutex> guard(m_mutex);
+  // The filters leave out undefined symbols that aren't weak. Most modules
+  // refer to the same common ones, like malloc, and a lookup of one would load
+  // the symbols of every module that does, so while the symbols are deferred,
+  // lookups don't find them. Weak ones stay in: an expression that uses one
+  // that nothing defines gets a null address only if a lookup finds it, see
+  // ExternalSymbolResolver.
+  InitNameIndexes();
+  return BuildBloomFiltersFromNameIndexes(false_positive_rate);
+}
+
+Symtab::BloomFilters
+Symtab::BuildBloomFiltersFromNameIndexes(double false_positive_rate,
+                                         size_t *num_names_out) const {
+  // Each filter is sized for the distinct names in its index, which is sorted,
+  // so a name is new unless it is the last one counted. The first pass marks
+  // the entries to insert, so the second doesn't read the symbols again.
+  size_t num_entries = 0;
+  for (const auto &pair : m_name_to_symbol_indices)
+    num_entries += pair.second.GetSize();
+  llvm::BitVector inserts_name(num_entries);
+  std::array<size_t, kNumBloomFilters> num_names{};
+  size_t entry_index = 0;
+  for (const auto &pair : m_name_to_symbol_indices) {
+    assert(llvm::is_sorted(pair.second,
+                           [](const auto &lhs, const auto &rhs) {
+                             return uintptr_t(lhs.cstring.GetCString()) <
+                                    uintptr_t(rhs.cstring.GetCString());
+                           }) &&
+           "the name indexes must be sorted by name");
+    const BloomFilterKind kind = GetBloomFilterKind(pair.first);
+    ConstString last_name;
+    for (const auto &entry : pair.second) {
+      const size_t index = entry_index++;
+      if (entry.cstring == last_name)
+        continue;
+      const Symbol &symbol = m_symbols[entry.value];
+      if (symbol.GetType() == eSymbolTypeUndefined && !symbol.IsWeak())
+        continue;
+      last_name = entry.cstring;
+      inserts_name.set(index);
+      ++num_names[kind];
+    }
+  }
+
+  BloomFilters filters;
+  for (uint32_t kind = 0; kind < kNumBloomFilters; ++kind)
+    filters[kind] = BloomFilter(num_names[kind], false_positive_rate);
+  if (num_names_out)
+    *num_names_out = llvm::sum_of(num_names);
+  // The name indexes haven't changed, so the entries are in the same order.
+  entry_index = 0;
+  for (const auto &pair : m_name_to_symbol_indices) {
+    BloomFilter &filter = filters[GetBloomFilterKind(pair.first)];
+    for (const auto &entry : pair.second)
+      if (inserts_name.test(entry_index++))
+        filter.Insert(entry.cstring.GetStringRef());
+  }
+  return filters;
+}
+
+static DataFileCache *GetBloomFilterCacheForObjectFile(ObjectFile *objfile) {
+  // A memory module doesn't get Bloom filters. Its symbols are read out of
+  // the process's memory, and a filter built from an incomplete read would
+  // rule out names that the module has, with nothing to check it against.
+  if (objfile->IsInMemory())
+    return nullptr;
+
+  // Don't defer the symbols of relocatable object files: DWARF indexing
+  // threads can relocate their sections using the symbol table, see
+  // ObjectFileELF::RelocateSection(), while another thread holds the module's
+  // mutex and waits for them, see SymbolFileDWARF::PreloadSymbols().
+  // RelocatesSectionsUsingSymbols() also covers separate debug files, which
+  // SymbolVendorELF makes eTypeDebugInfo.
+  if (objfile->GetType() == ObjectFile::eTypeObjectFile ||
+      objfile->RelocatesSectionsUsingSymbols())
+    return nullptr;
+  return Module::GetIndexCache(
+      Module::LLDBIndexType::eLLDBIndexTypeBloomFilter);
+}
+
+/// The Bloom filter cache file is encoded as follows:
+///
+/// uint32_t version;      // kBloomFilterCacheVersion
+/// uint32_t num_symbols;  // The number of symbols in the symbol table.
+/// uint32_t flags;        // kSymtabFlagHasDebugMap, kSymtabFlagHasSourceFiles,
+///                        // kSymtabFlagHasFunctionStarts,
+///                        // kSymtabFlagEntryPointHasNonSyntheticSymbol
+/// Signature signature;   // Includes the object file's UUID.
+/// BloomFilter filters[kNumBloomFilters]; // In BloomFilterKind order. Each
+///                        // one aligns its words to 8 bytes from the start of
+///                        // the file, so the file can be memory mapped.
+///
+/// This encodes everything before the filters, and SavePendingBloomFilter()
+/// the filters.
+void Symtab::SaveBloomFilterToCache() {
+  DataFileCache *cache = GetBloomFilterCacheForObjectFile(m_objfile);
+  if (!cache)
+    return; // Bloom filters are not enabled.
+  // An incomplete symbol table's filter would rule out its missing names.
+  if (m_incomplete) {
+    LLDB_LOG(GetLog(LLDBLog::Symbols | LLDBLog::Modules),
+             "Symtab: not saving a Bloom filter of the symbol table of {0} to "
+             "the index cache, the object file couldn't read all of the "
+             "symbol table",
+             GetFileSpecForLog());
+    return;
+  }
+
+  // SetCachedData() never replaces a file, so skip this if the cache has a
+  // filter. Read the hash before the key: if the plug-ins change in between,
+  // SavePendingBloomFilter() sees that the hash is older than the key.
+  const uint32_t language_plugins_hash = GetLanguagePluginsHash();
+  const std::string key = GetBloomFilterCacheKey();
+  if (cache->HasCachedData(key))
+    return;
+
+  DataEncoder file(endian::InlHostByteOrder(), /*addr_size=*/8);
+  file.AppendU32(kBloomFilterCacheVersion);
+  file.AppendU32(m_symbols.size());
+  uint32_t flags = 0;
+  if (HasDebugMap())
+    flags |= kSymtabFlagHasDebugMap;
+  if (HasSourceFiles())
+    flags |= kSymtabFlagHasSourceFiles;
+  if (HasFunctionStarts())
+    flags |= kSymtabFlagHasFunctionStarts;
+  if (EntryPointHasNonSyntheticSymbol())
+    flags |= kSymtabFlagEntryPointHasNonSyntheticSymbol;
+  file.AppendU32(flags);
+  CacheSignature signature(m_objfile);
+  if (!signature.Encode(file))
+    return;
+  llvm::ArrayRef<uint8_t> header = file.GetData();
+  m_pending_bloom_filter = PendingBloomFilter{
+      key, std::vector<uint8_t>(header.begin(), header.end()),
+      language_plugins_hash};
+  if (m_name_indexes_computed)
+    SavePendingBloomFilter();
+}
+
+void Symtab::SavePendingBloomFilter() {
+  std::optional<PendingBloomFilter> pending;
+  std::swap(pending, m_pending_bloom_filter);
+  if (!pending)
+    return;
+  // The settings can change while the name indexes are built: save to the
+  // cache that they name now. Nothing to do if Bloom filters are off now, or if
+  // another LLDB saved the filters since.
+  DataFileCache *cache = GetBloomFilterCacheForObjectFile(m_objfile);
+  if (!cache || cache->HasCachedData(pending->key))
+    return;
+  if (pending->language_plugins_hash != GetLanguagePluginsHash()) {
+    LLDB_LOG(GetLog(LLDBLog::Symbols | LLDBLog::Modules),
+             "Symtab: not saving the Bloom filter {0}, the language plug-ins "
+             "changed since the symbols were loaded, so its names would be "
+             "the wrong ones for its key",
+             pending->key);
+    return;
+  }
+  size_t num_names = 0;
+  const BloomFilters filters = BuildBloomFiltersFromNameIndexes(
+      kBloomFilterFalsePositiveRate, &num_names);
+  // Filters without names would rule out every name in a later session that
+  // can read the symbols, like a live process after a corefile that left out
+  // __LINKEDIT, which has the same cache key.
+  if (num_names == 0) {
+    LLDB_LOG(GetLog(LLDBLog::Symbols | LLDBLog::Modules),
+             "Symtab: not saving the Bloom filter {0}, the symbol table has "
+             "no names to put in it",
+             pending->key);
+    return;
+  }
+  DataEncoder file(endian::InlHostByteOrder(), /*addr_size=*/8);
+  // The filters align their words to the start of the file, so encode them
+  // after the header, in the same encoder.
+  file.AppendData(llvm::ArrayRef<uint8_t>(pending->header));
+  for (const BloomFilter &filter : filters)
+    filter.Encode(file);
+  cache->SetCachedData(pending->key, file.GetData());
+}
+
 void Symtab::LoadSymbols() {
   // Keep the module alive while loading; a deferred load can find it gone.
   ModuleSP module_sp = m_objfile->GetModule();
@@ -1383,6 +1612,8 @@ void Symtab::LoadSymbols() {
              "Symtab: loaded the symbol table ({0} symbols) for {1} from the "
              "index cache",
              m_symbols.size(), GetFileSpecForLog());
+    // The cache might not have a Bloom filter for this symbol table yet.
+    SaveBloomFilterToCache();
     return;
   }
   LLDB_LOG(log, "Symtab: parsing the full symbol table for {0}",
@@ -1396,6 +1627,7 @@ void Symtab::LoadSymbols() {
   LLDB_LOG(log, "Symtab: parsed the full symbol table ({0} symbols) for {1}",
            m_symbols.size(), GetFileSpecForLog());
   SaveToCache();
+  SaveBloomFilterToCache();
 }
 
 /// Locks \a module's mutex, to load its symbol table's deferred symbols.

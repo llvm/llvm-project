@@ -107,6 +107,10 @@ let Definition = "modulelist_index_cache_type", Path = "symbols.lldb-index-cache
     Global,
     DefaultTrue,
     Desc<"Cache the header bytes (e.g. the Mach-O header and load commands) of modules read out of process memory, for improved performance in subsequent debug sessions.">;
+  def IndexCacheTypeBloomFilter: Property<"bloom-filter", "Boolean">,
+    Global,
+    DefaultTrue,
+    Desc<"Cache Bloom filters of the symbol names in each module's symbol table, in the LLDB index cache directory. Relocatable object files and modules read out of process memory don't get them, and neither do symbol tables without any names.">;
 }
 
 let Definition = "modulelist_experimental", Path = "symbols.experimental" in {

@@ -1787,6 +1787,9 @@ DataFileCache *Module::GetIndexCache(LLDBIndexType type) {
     lldb_index_enabled =
         properties.GetLLDBIndexCacheTypeMemoryModuleHeaderBytes();
     break;
+  case eLLDBIndexTypeBloomFilter:
+    lldb_index_enabled = properties.GetLLDBIndexCacheTypeBloomFilter();
+    break;
   }
 
   if (!lldb_index_enabled)
