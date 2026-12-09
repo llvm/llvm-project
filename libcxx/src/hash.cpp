@@ -32,7 +32,7 @@ const unsigned indices[] = {
     143, 149, 151, 157, 163, 167, 169, 173, 179, 181, 187, 191, 193, 197, 199, 209};
 
 // These are the amount we increment by when checking for potential
-// primes in the  loop in __next_prime.
+// primes in the loop in __next_prime.
 const uint8_t increments[] = {
     0, 10, 2, 4, 2, 4, 6, 2, 6, 4, 2, 4, 6, 6, 2, 6, 4, 2, 6, 4, 6, 8, 4, 2,
     4, 2,  4, 8, 6, 4, 6, 2, 4, 6, 2, 6, 6, 4, 2, 4, 6, 2, 6, 4, 2, 4, 2, 10,

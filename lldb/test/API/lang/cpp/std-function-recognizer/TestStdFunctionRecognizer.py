@@ -10,6 +10,7 @@ class LibCxxStdFunctionRecognizerTestCase(TestBase):
     @add_test_categories(["libc++"])
     def test_frame_recognizer(self):
         """Test that std::function all implementation details are hidden in SBFrame"""
+        self.fail("expected")
         self.build()
         (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
             self, "// break here", lldb.SBFileSpec("main.cpp")
