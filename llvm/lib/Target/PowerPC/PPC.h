@@ -58,7 +58,14 @@ class ModulePass;
   };
 
   FunctionPass *createPPCEarlyReturnLegacyPass();
-  FunctionPass *createPPCVSXWACCCopyPass();
+
+  class PPCVSXWACCCopyPass : public RequiredPassInfoMixin<PPCVSXWACCCopyPass> {
+  public:
+    PreservedAnalyses run(MachineFunction &MF,
+                          MachineFunctionAnalysisManager &MFAM);
+  };
+
+  FunctionPass *createPPCVSXWACCCopyLegacyPass();
   FunctionPass *createPPCVSXFMAMutatePass();
   FunctionPass *createPPCVSXSwapRemovalPass();
   FunctionPass *createPPCReduceCRLogicalsPass();
@@ -110,7 +117,7 @@ class ModulePass;
   void initializePPCLoopInstrFormPrepPass(PassRegistry&);
   void initializePPCTOCRegDepsLegacyPass(PassRegistry &);
   void initializePPCEarlyReturnLegacyPass(PassRegistry &);
-  void initializePPCVSXWACCCopyPass(PassRegistry &);
+  void initializePPCVSXWACCCopyLegacyPass(PassRegistry &);
   void initializePPCVSXFMAMutatePass(PassRegistry&);
   void initializePPCVSXSwapRemovalPass(PassRegistry&);
   void initializePPCReduceCRLogicalsPass(PassRegistry&);
