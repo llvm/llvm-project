@@ -195,6 +195,11 @@ let Condition = AssertsOnly in
 defm : BoolField<"amdgpu-module-splitting-serial-execution", "false",
   "use a lock file so only one process in the system can run this pass at once. useful to avoid mangled debug output in multithreaded environments">;
 
+// AMDGPUStaticSimulator.cpp
+let Condition = AssertsOnly in
+defm : BoolField<"amdgpu-static-sim-verbose", "false",
+  "Enable verbose per-instruction logging in static simulator">;
+
 // AMDGPUSwLowerLDS.cpp
 defm : BoolField<"amdgpu-asan-instrument-lds", "true",
   "Run asan instrumentation on LDS instructions lowered to global memory">;

@@ -26,7 +26,6 @@
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/InitializePasses.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/FormatVariadic.h"
 #include <iterator>
@@ -37,19 +36,14 @@ using namespace llvm::AMDGPUSim;
 
 #define DEBUG_TYPE "amdgpu-static-simulator"
 
-static cl::opt<bool> VerboseSimulation(
-    "amdgpu-static-sim-verbose",
-    cl::desc("Enable verbose per-instruction logging in static simulator"),
-    cl::init(false), cl::Hidden);
-
-namespace {
-
 // Verbose output is available only when LLVM debugging is active for this
 // DEBUG_TYPE.
-static bool isVerboseLoggingEnabled() {
+static bool isVerboseLoggingEnabled(const GCNSubtarget &ST) {
   bool Enabled = false;
-  if (VerboseSimulation)
+#ifndef NDEBUG
+  if (ST.getCLOpts().static_sim_verbose)
     LLVM_DEBUG(Enabled = true);
+#endif
   return Enabled;
 }
 
@@ -463,13 +457,15 @@ static void runStaticSimulator(MachineFunction &MF) {
   }
 
   LLVM_DEBUG(dbgs() << "Running Static Simulator on: " << MF.getName() << "\n");
-  bool Verbose = isVerboseLoggingEnabled();
+  bool Verbose = isVerboseLoggingEnabled(ST);
   if (Verbose)
     dbgs() << "\n=== Function: " << MF.getName() << " ===\n";
 
   StaticSimulatorReport Report = analyzeFunction(MF, *TII, Verbose);
   Report.print(dbgs(), MF);
 }
+
+namespace {
 
 class AMDGPUStaticSimulatorLegacy : public MachineFunctionPass {
 public:

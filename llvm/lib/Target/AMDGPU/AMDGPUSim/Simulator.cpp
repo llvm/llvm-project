@@ -27,6 +27,8 @@ struct StallSources {
   unsigned WMMAStartCycle = 0;
 };
 
+} // namespace
+
 static void applyStall(unsigned &IssueCycle, unsigned StallUntil) {
   IssueCycle = std::max(IssueCycle, StallUntil);
 }
@@ -70,8 +72,6 @@ static bool canMSBSetFuse(InstClass PreviousClass) {
     return false;
   }
 }
-
-} // namespace
 
 class Simulator::Impl {
   const SimInstInfo &InstInfo;
