@@ -46,9 +46,9 @@ target datalayout = "e-p:32:32-ve-i64:64-n8:16:32:64-G10"
 ; CHECK: [[Heap0RTArray:%[0-9]+]] = OpTypeRuntimeArray [[Heap0Struct]]
 ; CHECK: [[Heap2RTArrayPtr:%[0-9]+]] = OpTypePointer Uniform [[Heap0RTArray]]
 
-; CHECK: [[Heap2:%[0-9]+]] = OpVariable [[Heap2RTArrayPtr]] Uniform
-; CHECK: [[Heap1:%[0-9]+]] = OpVariable [[Heap1RTArrayPtr]] StorageBuffer
-; CHECK: [[Heap0:%[0-9]+]] = OpVariable [[Heap0RTArrayPtr]] UniformConstant
+; CHECK: [[Heap2]] = OpVariable [[Heap2RTArrayPtr]] Uniform
+; CHECK: [[Heap1]] = OpVariable [[Heap1RTArrayPtr]] StorageBuffer
+; CHECK: [[Heap0]] = OpVariable [[Heap0RTArrayPtr]] UniformConstant
 
 define void @test(i32 %CbvIndex, i32 %SrvIndex, i32 %UavIndex) {
 entry:

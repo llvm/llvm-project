@@ -6,7 +6,8 @@
 
 define void @test_switch_with_unreachable_block(i1 %a) {
   %value = zext i1 %a to i32
-; CHECK-SPIRV:      OpSwitch %[[#]] %[[#UNREACHABLE:]] 0 %[[#REACHABLE:]] 1 %[[#REACHABLE:]]
+; CHECK-SPIRV:      OpSwitch %[[#]] %[[#UNREACHABLE:]] 0 %[[#REACHABLE:]]
+; CHECK-SPIRV-SAME: 1 %[[#REACHABLE]]
   switch i32 %value, label %unreachable [
     i32 0, label %reachable
     i32 1, label %reachable
