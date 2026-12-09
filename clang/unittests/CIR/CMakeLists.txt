@@ -11,6 +11,7 @@ add_distinct_clang_unittest(CIRUnitTests
   GetFloatingPointTypeTest.cpp
   IntTypeABIAlignTest.cpp
   PointerLikeTest.cpp
+  RecordBytecodeTest.cpp
   RecordMemberKindTest.cpp
   RecordTypeMetadataTest.cpp
   RecordTypeVerifyTest.cpp
@@ -24,6 +25,8 @@ add_distinct_clang_unittest(CIRUnitTests
   clangCIRFrontendAction
   MLIRCIR
   CIROpenACCSupport
+  MLIRBytecodeReader
+  MLIRBytecodeWriter
   MLIRIR
   MLIROpenACCDialect
   MLIRParser

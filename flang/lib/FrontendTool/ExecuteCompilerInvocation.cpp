@@ -191,6 +191,7 @@ bool executeCompilerInvocation(CompilerInstance *flang) {
           << path << toString(passPlugin.takeError());
     }
   }
+  flang->handlePassPluginArguments();
 
   // Honor -mllvm. This should happen AFTER plugins have been loaded!
   if (!flang->getFrontendOpts().llvmArgs.empty()) {

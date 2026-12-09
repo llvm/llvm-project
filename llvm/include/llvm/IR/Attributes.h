@@ -50,7 +50,6 @@ class Type;
 class raw_ostream;
 enum FPClassTest : unsigned;
 struct DenormalFPEnv;
-struct DenormalMode;
 
 enum class AllocFnKind : uint64_t {
   Unknown = 0,
@@ -129,8 +128,6 @@ public:
 #define GET_ATTR_ENUM
     #include "llvm/IR/Attributes.inc"
     EndAttrKinds, ///< Sentinel value useful for loops
-    EmptyKey,     ///< Use as Empty key for DenseMap of AttrKind
-    TombstoneKey, ///< Use as Tombstone key for DenseMap of AttrKind
   };
 
   static const unsigned NumEnumAttrKinds = LastEnumAttr - FirstEnumAttr + 1;
@@ -1518,6 +1515,12 @@ LLVM_ABI void mergeAttributesForOutlining(Function &Base,
 /// Update min-legal-vector-width if it is in Attribute and less than Width.
 LLVM_ABI void updateMinLegalVectorWidthAttr(Function &Fn, uint64_t Width);
 
+/// Adjust the parameter attributes \p ParamAttrs for a function or call site
+/// whose return type becomes \p RetTy. If the new return type is no longer a
+/// pointer, a function parameter cannot be captured through the return value
+/// anymore. Thus, strip the return-only components from its captures attribute.
+[[nodiscard]] LLVM_ABI AttributeSet dropRetOnlyCaptureComponents(
+    LLVMContext &C, AttributeSet ParamAttrs, Type *RetTy);
 } // end namespace AttributeFuncs
 
 } // end namespace llvm

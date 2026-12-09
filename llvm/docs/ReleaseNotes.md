@@ -227,6 +227,12 @@ Makes programs 10x faster by doing Special New Thing.
 
 * Removed `LiveVariables` analysis
 
+* Removed `MemorySSA::ensureOptimizedUses()`, which no longer had any users.
+  Query `MemorySSAWalker::getClobberingMemoryAccess()` instead; it optimizes
+  each `MemoryUse` on demand and caches the result. `print<memoryssa>` no
+  longer optimizes uses before printing, and its `<no-ensure-optimized-uses>`
+  option is removed; use `print<memoryssa-walker>` to print clobbers.
+
 * `IRBuilder::CreateGEP()` and similar methods will now convert the GEP into a
   ptradd-compatible representation, using a sequence of `getelementptr i8` and
   `getelementptr [N x i8]` instructions. The `disableGEPCanonicalization()`
@@ -235,6 +241,9 @@ Makes programs 10x faster by doing Special New Thing.
   the near future.
 
 ### Changes to building LLVM
+
+* The minimum required CMake version to build LLVM has been raised from 3.20.0
+  to 3.31.0.
 
 * A new `LLVM_ENABLE_LZMA` option (`ON`, `OFF` or `FORCE_ON`; default `ON`)
   controls whether LLVM links liblzma for xz decompression. It replaces LLDB's
@@ -335,6 +344,9 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the AMDGPU Backend
 
+* Added a compiler workaround for async barrier arrivals on gfx1250 and gfx1251
+  unless XNACK is explicitly disabled.
+
 * Replaced `xnack` and `sramecc` target features with `amdgpu.xnack`
   and `amdgpu.sramecc` module flags.
 * `llvm.amdgcn.make.buffer.rsrc` now accepts any integer width for its
@@ -389,7 +401,7 @@ Makes programs 10x faster by doing Special New Thing.
 
 * Added `-mcpu=v5`, which includes the v4 instruction set and enables unsigned
   and signed high-half multiply instructions (`UHMUL` and `SHMUL`). Use
-  `-disable-hmul` to disable their generation.
+  `-bpf-hmul=false` to disable their generation.
 
 * Added `-mattr=+func-table`: a pointer to a function is an index into
   a read-only table of functions, and an indirect call is `callx` through
@@ -410,13 +422,16 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the RISC-V Backend
 
-* Added experimental MC support for the ACLIC v0.20 extensions: `Smidctrl`,
+* Added support for processor aliases.
+* Added `-mcpu=xt-c9501fdvt` and `-mcpu=xt-c9501fdvkt` for the XuanTie C950 processor.
+* Added experimental MC support for the ACLIC v0.21 extensions: `Smidctrl`,
   `Ssidctrl`, `Smnip`, `Ssnip`, `Smijt`, `Ssijt`, `Smehv`, `Ssehv`, `Smcsps`,
   `Sscsps`, `Smip`, and `Ssip`.
 * Adds experimental assembler/CodeGen support for the `Zilx` (Indexed Integer
   Load) extension.
 * Bump Svukte extension to 1.0.
 * Remove experimental from Zicfiss.
+* Remove experimental from Zibi and bump it to 1.0.
 * Added support for `Sspmp`, `Sspmpen` and `Smpmpdeleg` extensions.
 * Removed veyron-v1 processor definition and tuning model.
 * Removed support for the `Ventana Conditional Operations` extension.
@@ -432,6 +447,9 @@ Makes programs 10x faster by doing Special New Thing.
   global variant of Ascalon X without `Zvkng` and with reduced vector FP64
   throughput.
 * Removed X5 from the preserve_most register list.
+* A `preserve_most` function no longer preserves the registers it uses to
+  return a value. Restoring X10 and X11 in the epilogue could clobber the
+  return value.
 * Added `-mcpu=chipsalliance-veer-eh1` for the CHIPS Alliance VeeR EH1
   processor, with a scheduling model.
 * The behavior of i128 arguments with the LP64E ABI now matches gcc.
@@ -445,10 +463,15 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the Windows Target
 
+* On 32-bit Arm, a trap now follows a noreturn call that would otherwise end
+  a function or funclet, so the unwinder finds the right frame.
+
 ### Changes to the X86 Backend
 
 * Added assembler and code generation support for the `AVX10_V2_AUX`
   instruction set.
+* AMD Bulldozer CPUs (bdver1/2/3/4) now only vectorize to 128-bit vector widths
+  by default to improve multi-threaded performance.
 * The AMX intrinsics that name tile registers (`llvm.x86.tileloadd64`,
   `llvm.x86.tdpbssd` and the others outside the `_internal` forms) now declare
   their memory effects: they read or write the tile state as `target_mem0`,
@@ -468,6 +491,8 @@ Makes programs 10x faster by doing Special New Thing.
   typical block-copy loops will not be impacted.
 
 ### Changes to the OCaml bindings
+
+* The minimum supported OCaml version is now 4.08.0.
 
 * Removed the `size_of` and `align_of` functions. Create a constant based on
   the result of `DataLayout.abi_size` or `DataLayout.abi_align` instead.
@@ -527,6 +552,10 @@ Makes programs 10x faster by doing Special New Thing.
 * Added `LLVMPrintMetadataToString()` to obtain a `LLVMMetadataRef`'s string
   representation without having to convert it to a `LLVMValueRef` first.
 
+* Added `LLVMOrcThreadSafeContextWithContextDo()` to provide locked access to
+  the `LLVMContext` wrapped by an `LLVMOrcThreadSafeContextRef`. This replaces
+  the `LLVMOrcThreadSafeContextGetContext()` function removed in LLVM 21.
+
 ### Changes to the CodeGen infrastructure
 
 * `tracksRegLiveness` is now assumed true by default in all MIR functions. MIR
@@ -557,12 +586,16 @@ Makes programs 10x faster by doing Special New Thing.
 
 * `llvm-mc` now supports `--verify[=<prefixes>]` to check diagnostics against `<prefix>-<kind> {{...}}` comments in the input instead of printing them.
 
+* `opt` and `llc` load `-load-pass-plugin` plugins after parsing the command line, so a loaded plugin's options are no longer accepted as ordinary options.
+  Pass them with `-plugin-arg=<plugin>,<arg>` (see below).
+
 * `opt` and `llc` accept `-plugin-arg=<plugin>,<arg>`, which passes `<arg>` to the new `PassPluginLibraryInfo::ParseArguments` callback of the pass plugin named `<plugin>`.
   A plugin that defines `cl::opt` has to call `cl::ParseCommandLineOptions` itself inside `ParseArguments`.
   `LLVM_PLUGIN_API_VERSION` is now 3.
 
-* `opt` and `llc` load `-load-pass-plugin` plugins after parsing the command line, so a loaded plugin's options are no longer accepted as ordinary options.
-  Pass them with `-plugin-arg=<plugin>,<arg>`.
+* `PassPluginLibraryInfo::PreCodeGenCallback` now matches the parameters of the
+  new `llvm::runCodeGenPipeline()`.
+  This is also covered by the `LLVM_PLUGIN_API_VERSION` bump to 3.
 
 * llvm-offload-binary can now compress packaged binaries using zstd or zlib.
 
@@ -572,6 +605,10 @@ Makes programs 10x faster by doing Special New Thing.
 
 * llvm-rc now supports `/showIncludes` to report header and resource-file
   dependencies in a format compatible with Ninja's `deps = msvc` mode.
+
+* llvm-rc and llvm-windres now support the `MESSAGETABLE` resource type. It
+  was previously stored as a user-defined type named "MESSAGETABLE" instead of
+  `RT_MESSAGETABLE` (11), so `FormatMessage` could not find the messages.
 
 * llvm-dwarfutil now supports `--compress-debug-sections[=<format>]` to compress
   the output debug sections. Previously, the debug sections were always written
@@ -586,7 +623,28 @@ Makes programs 10x faster by doing Special New Thing.
   time to be ASCII, as it searches faster and gives the user fewer results to
   sift through. The `-eutf8` is also available to search for UTF-8 strings,
   which is mostly useful on Windows where configuring the system to use UTF-8 is
-  more involved than setting an environment variable.
+  more involved than setting an environment variable. In addition, llvm-strings
+  now supports the `-U` (`--unicode`) option to control how non-ASCII strings
+  are handled.
+
+* `llvm-readobj --unwind` now decodes only the part of `.pdata` covered by the
+  exception directory for ARM and ARM64 PE images, instead of the whole
+  section. Previously, other data merged into `.pdata` was decoded as unwind
+  entries, which could cause a fatal error.
+
+* llvm-cov now excludes coverage associated with `LCOV_EXCL_LINE` and
+  `LCOV_EXCL_START`/`LCOV_EXCL_STOP` source markers. The markers apply to all
+  llvm-cov report metrics and formats, including text and HTML views,
+  summaries, and JSON and LCOV exports. Use `--respect-coverage-exclusion-markers=false` to ignore
+  markers and report all instrumented coverage, including when source files
+  are unavailable.
+
+* `llvm-size` now supports the GNU output format via `-G` / `--format=gnu`
+  (including `--totals` and `--common`).
+
+* `llvm-exegesis` now uses `memfd_create` in subprocess mode for creating
+  memory-backed files rather than shm_open. This means subprocess mode now
+  requires Linux 3.17 or newer.
 
 ### Changes to LLDB
 
@@ -597,6 +655,9 @@ Makes programs 10x faster by doing Special New Thing.
 * MiniDebugInfo (the ELF `.gnu_debugdata` section) is now decompressed by LLVM
   rather than by LLDB's own liblzma binding, and is enabled with
   `LLVM_ENABLE_LZMA` instead of the deprecated `LLDB_ENABLE_LZMA`.
+* The pre-DIL implementation of `frame variable` has been removed, together with
+  the `target.experimental.use-DIL` setting that selected it. Path expressions
+  are now always evaluated by the Data Inspection Language (DIL).
 
 #### SBAPI
 
@@ -608,6 +669,8 @@ Makes programs 10x faster by doing Special New Thing.
   return values that were actually in a different set. Both methods are now fixed
   so that they are limited to the registers within the register set. Scripts
   using these methods may have to be updated as a result.
+* `SBInitializationOptions` carries process-wide options to a new
+  `SBDebugger::Initialize` overload.
 
 #### Windows
 
@@ -615,6 +678,10 @@ Makes programs 10x faster by doing Special New Thing.
 * Python 3.11 or later is now required for building LLDB 24 on Windows.
 * For better performance, LLDB now turns off the Windows debug heap by default when debugging.
   If you need the debug heap enabled, set `platform.plugin.windows.disable-debug-heap` to `false`.
+* The DIA PDB symbol file reader has been removed. All PDBs now use the native 
+  reader, which became the default in LLDB 22. With this, support for
+  `LLDB_USE_NATIVE_PDB_READER` and `plugin.symbol-file.pdb.reader` has been 
+  removed.
 
 ### Changes to BOLT
 

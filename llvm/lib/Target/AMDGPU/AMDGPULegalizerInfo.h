@@ -44,6 +44,7 @@ public:
 
   bool legalizeAddrSpaceCast(MachineInstr &MI, MachineRegisterInfo &MRI,
                              MachineIRBuilder &B) const;
+  bool legalizeFrameIndexVGPR(MachineInstr &MI, MachineIRBuilder &B) const;
   bool legalizeFroundeven(MachineInstr &MI, MachineRegisterInfo &MRI,
                           MachineIRBuilder &B) const;
   bool legalizeFceil(MachineInstr &MI, MachineRegisterInfo &MRI,
@@ -131,6 +132,9 @@ public:
       AMDGPUFunctionArgInfo::PreloadedValue ClusterIdPV,
       AMDGPUFunctionArgInfo::PreloadedValue ClusterMaxIdPV,
       AMDGPUFunctionArgInfo::PreloadedValue ClusterWorkGroupIdPV) const;
+  bool
+  legalizeClusterWorkGroupValue(MachineInstr &MI, MachineIRBuilder &B,
+                                AMDGPUFunctionArgInfo::PreloadedValue PV) const;
   bool loadInputValue(Register DstReg, MachineIRBuilder &B,
                       AMDGPUFunctionArgInfo::PreloadedValue ArgType) const;
 
@@ -227,7 +231,9 @@ public:
                       Intrinsic::ID IID) const;
 
   bool legalizeStackSave(MachineInstr &MI, MachineIRBuilder &B) const;
-  bool legalizeWaveID(MachineInstr &MI, MachineIRBuilder &B) const;
+  bool legalizeArchitectedSGPRRead(MachineInstr &MI, MachineIRBuilder &B,
+                                   Register Reg, unsigned LowBit,
+                                   unsigned Width) const;
   bool legalizeConstHwRegRead(MachineInstr &MI, MachineIRBuilder &B,
                               AMDGPU::Hwreg::Id HwReg, unsigned LowBit,
                               unsigned Width) const;

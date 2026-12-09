@@ -55,7 +55,7 @@ void transpose_struct_member(struct Foo *F) {
   // COMMON-NEXT:    [[M_T:%.*]] = call <6 x i32> @llvm.matrix.transpose.v6i32(<6 x i32> [[M]], i32 1, i32 6)
   // CHECK32-NEXT:   [[F_ADDR:%.*]] = load ptr, ptr %F.addr, align 4
   // CHECK64-NEXT:   [[F_ADDR:%.*]] = load ptr, ptr %F.addr, align 8
-  // COMMON-NEXT:    [[OUT_PTR:%.*]] = getelementptr inbounds nuw %struct.Foo, ptr [[F_ADDR]], i32 0, i32 1
+  // COMMON-NEXT:    [[OUT_PTR:%.*]] = getelementptr inbounds nuw i8, ptr [[F_ADDR]], {{i32|i64}} 24
   // COMMON-NEXT:    store <6 x i32> [[M_T]], ptr [[OUT_PTR]], align 4
 
   F->out = __builtin_matrix_transpose(F->in);
@@ -68,7 +68,7 @@ void transpose_transpose_struct_member(struct Foo *F) {
   // COMMON-NEXT:    [[M_T2:%.*]] = call <6 x i32> @llvm.matrix.transpose.v6i32(<6 x i32> [[M_T]], i32 6, i32 1)
   // CHECK32-NEXT:   [[F_ADDR:%.*]] = load ptr, ptr %F.addr, align 4
   // CHECK64-NEXT:   [[F_ADDR:%.*]] = load ptr, ptr %F.addr, align 8
-  // COMMON-NEXT:    [[IN_PTR:%.*]] = getelementptr inbounds nuw %struct.Foo, ptr [[F_ADDR]], i32 0, i32 0
+  // COMMON-NEXT:    [[IN_PTR:%.*]] = getelementptr inbounds nuw i8, ptr [[F_ADDR]], {{i32|i64}} 0
   // COMMON-NEXT:    store <6 x i32> [[M_T2]], ptr [[IN_PTR]], align 4
 
   F->in = __builtin_matrix_transpose(__builtin_matrix_transpose(F->in));
@@ -183,11 +183,11 @@ void column_major_load_array2(void) {
   // COMMON-LABEL: define{{.*}} void @column_major_load_array2() #0 {
   // COMMON-NEXT:  entry:
   // CHECK32-NEXT:    [[PTR:%.*]] = alloca [25 x double], align 8
-  // CHECK32:         [[ARRAY_DEC:%.*]] = getelementptr inbounds [25 x double], ptr [[PTR]], i32 0, i32 0
+  // CHECK32:         [[ARRAY_DEC:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i32 0
   // CHECK32-NEXT:    call <25 x double> @llvm.matrix.column.major.load.v25f64.i32(ptr align 8 [[ARRAY_DEC]], i32 5, i1 false, i32 5, i32 5)
 
   // CHECK64-NEXT:    [[PTR:%.*]] = alloca [25 x double], align 16
-  // CHECK64:         [[ARRAY_DEC:%.*]] = getelementptr inbounds [25 x double], ptr [[PTR]], i64 0, i64 0
+  // CHECK64:         [[ARRAY_DEC:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 0
   // CHECK64-NEXT:    call <25 x double> @llvm.matrix.column.major.load.v25f64.i64(ptr align 16 [[ARRAY_DEC]], i64 5, i1 false, i32 5, i32 5)
 
   double Ptr[25];
@@ -294,11 +294,11 @@ void column_major_store_array1(double Ptr[25]) {
 void column_major_store_array2(void) {
   // COMMON-LABEL: define{{.*}} void @column_major_store_array2()
   // CHECK32:         [[M:%.*]] = load <25 x double>, ptr {{.*}}, align 4
-  // CHECK32-NEXT:    [[PTR:%.*]] = getelementptr inbounds [25 x double], ptr %Ptr, i32 0, i32 0
+  // CHECK32-NEXT:    [[PTR:%.*]] = getelementptr inbounds i8, ptr %Ptr, i32 0
   // CHECK32-NEXT:    call void @llvm.matrix.column.major.store.v25f64.i32(<25 x double> [[M]], ptr align 8 [[PTR]], i32 5, i1 false, i32 5, i32 5)
   //
   // CHECK64:         [[M:%.*]] = load <25 x double>, ptr {{.*}}, align 8
-  // CHECK64-NEXT:    [[PTR:%.*]] = getelementptr inbounds [25 x double], ptr %Ptr, i64 0, i64 0
+  // CHECK64-NEXT:    [[PTR:%.*]] = getelementptr inbounds i8, ptr %Ptr, i64 0
   // CHECK64-NEXT:    call void @llvm.matrix.column.major.store.v25f64.i64(<25 x double> [[M]], ptr align 16 [[PTR]], i64 5, i1 false, i32 5, i32 5)
 
   double Ptr[25];

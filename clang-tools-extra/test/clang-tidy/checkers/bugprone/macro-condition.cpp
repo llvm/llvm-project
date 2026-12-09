@@ -159,7 +159,6 @@ void f8()
 #endif
 
 #if __has_include(<sys/file.h>)
-#include <sys/file.h>
 #endif
 // CHECK-MESSAGES-NOT: warning: Undefined macro 'sys' checked here for value
 // CHECK-MESSAGES-NOT: warning: Undefined macro 'file' checked here for value
