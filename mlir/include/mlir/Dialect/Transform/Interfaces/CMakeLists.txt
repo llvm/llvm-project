@@ -14,6 +14,11 @@ mlir_tablegen(TransformAttrInterfaces.cpp.inc -gen-attr-interface-defs)
 add_mlir_dialect_tablegen_target(MLIRTransformDialectAttrInterfacesIncGen)
 add_mlir_doc(TransformInterfaces TransformAttrInterfaces Dialects/ -gen-attr-interface-docs)
 
+# TransformInterfaces.h includes the generated attribute and type interfaces.
+add_dependencies(MLIRTransformInterfacesIncGen
+  MLIRTransformDialectAttrInterfacesIncGen
+  MLIRTransformDialectTypeInterfacesIncGen)
+
 add_mlir_interface(MatchInterfaces)
 add_dependencies(MLIRMatchInterfacesIncGen MLIRTransformInterfacesIncGen)
 add_dependencies(mlir-headers MLIRMatchInterfacesIncGen)
