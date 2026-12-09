@@ -243,6 +243,10 @@ namespace {
     MachineInstr *LookForDuplicate(const MachineInstr *MI,
                                    std::vector<MachineInstr *> &PrevMIs);
 
+    bool isDuplicate(const MachineInstr &MI, const MachineInstr &Other) const;
+
+    bool hasDuplicateInLoop(MachineInstr &MI, MachineLoop *CurLoop);
+
     bool
     EliminateCSE(MachineInstr *MI,
                  DenseMap<unsigned, std::vector<MachineInstr *>>::iterator &CI);
@@ -1352,6 +1356,9 @@ bool MachineLICMImpl::IsProfitableToHoist(MachineInstr &MI,
       return true;
   }
 
+  if (!MI.mayLoad() && (MayCSE(&MI) || hasDuplicateInLoop(MI, CurLoop)))
+    return true;
+
   // High register pressure situation, only hoist if the instruction is going
   // to be remat'ed.
   if (!TII->isTriviallyReMaterializable(MI) &&
@@ -1481,10 +1488,34 @@ MachineInstr *
 MachineLICMImpl::LookForDuplicate(const MachineInstr *MI,
                                   std::vector<MachineInstr *> &PrevMIs) {
   for (MachineInstr *PrevMI : PrevMIs)
-    if (TII->produceSameValue(*MI, *PrevMI, (PreRegAlloc ? MRI : nullptr)))
+    if (isDuplicate(*MI, *PrevMI))
       return PrevMI;
 
   return nullptr;
+}
+
+bool MachineLICMImpl::isDuplicate(const MachineInstr &MI,
+                                  const MachineInstr &Other) const {
+  return TII->produceSameValue(MI, Other, PreRegAlloc ? MRI : nullptr) &&
+         all_of(zip(MI.defs(), Other.defs()), [&](auto Defs) {
+           auto [Def, OtherDef] = Defs;
+           return !Def.getReg().isVirtual() ||
+                  TRI->getCommonSubClass(MRI->getRegClass(Def.getReg()),
+                                         MRI->getRegClass(OtherDef.getReg()));
+         });
+}
+
+bool MachineLICMImpl::hasDuplicateInLoop(MachineInstr &MI,
+                                         MachineLoop *CurLoop) {
+  for (const MachineOperand &MO : MI.uses())
+    if (MO.isReg() && MO.getReg().isVirtual())
+      return MRI->hasAtMostUserInstrs(MO.getReg(), 32) &&
+             any_of(MRI->use_nodbg_instructions(MO.getReg()),
+                    [&](MachineInstr &Other) {
+                      return &Other != &MI && CurLoop->contains(&Other) &&
+                             isDuplicate(MI, Other);
+                    });
+  return false;
 }
 
 /// Given a LICM'ed instruction, look for an instruction on the preheader that

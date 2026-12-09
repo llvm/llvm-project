@@ -10,57 +10,57 @@ define fastcc i8 @allocno_reload_assign(ptr %p) {
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    movi d0, #0000000000000000
 ; CHECK-NEXT:    ptrue p0.d
+; CHECK-NEXT:    cntw x8
 ; CHECK-NEXT:    cnth x9
-; CHECK-NEXT:    cntw x10
-; CHECK-NEXT:    cntd x11
 ; CHECK-NEXT:    cmpeq p1.d, p0/z, z0.d, #0
+; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:    uzp1 p0.s, p1.s, p0.s
+; CHECK-NEXT:    uunpklo z1.h, z0.b
+; CHECK-NEXT:    uunpkhi z2.h, z0.b
 ; CHECK-NEXT:    uzp1 p0.h, p0.h, p0.h
 ; CHECK-NEXT:    uzp1 p8.b, p0.b, p0.b
-; CHECK-NEXT:    mov z0.b, p8/z, #1 // =0x1
-; CHECK-NEXT:    fmov w8, s0
-; CHECK-NEXT:    movi v0.2d, #0000000000000000
-; CHECK-NEXT:    mvn w8, w8
-; CHECK-NEXT:    sbfx x8, x8, #0, #1
-; CHECK-NEXT:    whilelo p1.d, x9, x8
-; CHECK-NEXT:    whilelo p2.d, x10, x8
-; CHECK-NEXT:    whilelo p3.d, x11, x8
-; CHECK-NEXT:    whilelo p4.d, xzr, x8
+; CHECK-NEXT:    uunpklo z4.s, z1.h
+; CHECK-NEXT:    uunpkhi z5.s, z1.h
+; CHECK-NEXT:    uunpklo z6.s, z2.h
+; CHECK-NEXT:    uunpkhi z16.s, z2.h
+; CHECK-NEXT:    mov z3.b, p8/z, #1 // =0x1
+; CHECK-NEXT:    uunpklo z1.d, z4.s
+; CHECK-NEXT:    uunpkhi z2.d, z4.s
+; CHECK-NEXT:    uunpkhi z4.d, z5.s
+; CHECK-NEXT:    fmov w10, s3
+; CHECK-NEXT:    uunpklo z3.d, z5.s
+; CHECK-NEXT:    uunpklo z5.d, z6.s
+; CHECK-NEXT:    uunpkhi z6.d, z6.s
+; CHECK-NEXT:    uunpklo z7.d, z16.s
+; CHECK-NEXT:    uunpkhi z16.d, z16.s
+; CHECK-NEXT:    mvn w11, w10
+; CHECK-NEXT:    cntd x10
+; CHECK-NEXT:    sbfx x11, x11, #0, #1
+; CHECK-NEXT:    whilelo p1.d, x9, x11
+; CHECK-NEXT:    whilelo p2.d, x8, x11
+; CHECK-NEXT:    whilelo p3.d, x10, x11
+; CHECK-NEXT:    whilelo p4.d, xzr, x11
 ; CHECK-NEXT:  .LBB0_1: // =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    uunpklo z1.h, z0.b
+; CHECK-NEXT:    adds x12, x9, x8
+; CHECK-NEXT:    st1b { z1.d }, p4, [z0.d]
+; CHECK-NEXT:    csinv x12, x12, xzr, lo
+; CHECK-NEXT:    adds x13, x12, x10
+; CHECK-NEXT:    csinv x13, x13, xzr, lo
+; CHECK-NEXT:    whilelo p6.d, x12, x11
+; CHECK-NEXT:    whilelo p5.d, x13, x11
 ; CHECK-NEXT:    adds x12, x9, x10
 ; CHECK-NEXT:    csinv x12, x12, xzr, lo
-; CHECK-NEXT:    adds x13, x12, x11
-; CHECK-NEXT:    csinv x13, x13, xzr, lo
-; CHECK-NEXT:    whilelo p6.d, x12, x8
-; CHECK-NEXT:    uunpklo z2.s, z1.h
-; CHECK-NEXT:    uunpkhi z1.s, z1.h
-; CHECK-NEXT:    whilelo p5.d, x13, x8
-; CHECK-NEXT:    adds x12, x9, x11
-; CHECK-NEXT:    csinv x12, x12, xzr, lo
-; CHECK-NEXT:    whilelo p7.d, x12, x8
-; CHECK-NEXT:    uunpklo z3.d, z2.s
-; CHECK-NEXT:    uunpkhi z2.d, z2.s
-; CHECK-NEXT:    adds x12, x10, x11
-; CHECK-NEXT:    csinv x12, x12, xzr, lo
-; CHECK-NEXT:    whilelo p0.d, x12, x8
-; CHECK-NEXT:    st1b { z3.d }, p4, [z0.d]
+; CHECK-NEXT:    whilelo p7.d, x12, x11
 ; CHECK-NEXT:    st1b { z2.d }, p3, [z0.d]
-; CHECK-NEXT:    uunpklo z2.d, z1.s
-; CHECK-NEXT:    uunpkhi z1.d, z1.s
-; CHECK-NEXT:    st1b { z2.d }, p2, [z0.d]
-; CHECK-NEXT:    uunpkhi z2.h, z0.b
-; CHECK-NEXT:    uunpklo z3.s, z2.h
-; CHECK-NEXT:    uunpkhi z2.s, z2.h
-; CHECK-NEXT:    st1b { z1.d }, p0, [z0.d]
-; CHECK-NEXT:    uunpklo z1.d, z3.s
-; CHECK-NEXT:    st1b { z1.d }, p1, [z0.d]
-; CHECK-NEXT:    uunpkhi z1.d, z3.s
-; CHECK-NEXT:    st1b { z1.d }, p7, [z0.d]
-; CHECK-NEXT:    uunpklo z1.d, z2.s
-; CHECK-NEXT:    st1b { z1.d }, p6, [z0.d]
-; CHECK-NEXT:    uunpkhi z1.d, z2.s
-; CHECK-NEXT:    st1b { z1.d }, p5, [z0.d]
+; CHECK-NEXT:    adds x12, x8, x10
+; CHECK-NEXT:    csinv x12, x12, xzr, lo
+; CHECK-NEXT:    whilelo p0.d, x12, x11
+; CHECK-NEXT:    st1b { z3.d }, p2, [z0.d]
+; CHECK-NEXT:    st1b { z4.d }, p0, [z0.d]
+; CHECK-NEXT:    st1b { z5.d }, p1, [z0.d]
+; CHECK-NEXT:    st1b { z6.d }, p7, [z0.d]
+; CHECK-NEXT:    st1b { z7.d }, p6, [z0.d]
+; CHECK-NEXT:    st1b { z16.d }, p5, [z0.d]
 ; CHECK-NEXT:    str p8, [x0]
 ; CHECK-NEXT:    b .LBB0_1
   br label %1

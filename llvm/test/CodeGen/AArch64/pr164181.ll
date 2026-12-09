@@ -303,7 +303,7 @@ define void @f(i1 %var_0, i16 %var_1, i64 %var_2, i8 %var_3, i16 %var_4, i1 %var
 ; CHECK-NEXT:    adrp x27, :got:var_35
 ; CHECK-NEXT:    ldr x27, [x27, :got_lo12:var_35]
 ; CHECK-NEXT:    cmp w8, #0
-; CHECK-NEXT:    csel x8, xzr, x7, eq
+; CHECK-NEXT:    csel x8, x10, x7, eq
 ; CHECK-NEXT:    str x8, [x27]
 ; CHECK-NEXT:    strh w1, [x17]
 ; CHECK-NEXT:  .LBB0_30: // %if.end282.us
