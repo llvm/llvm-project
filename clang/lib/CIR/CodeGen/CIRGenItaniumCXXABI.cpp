@@ -954,8 +954,10 @@ void CIRGenItaniumRTTIBuilder::buildVTablePointer(mlir::Location loc,
     // classic-codegen does here: it just does a getOrInsertGlobal at the module
     // level. However, the above function does MOST of what we want, except it
     // sets the global as constant, when we don't want that.  So set it here
-    // instead.
+    // instead. The same goes for the alignment, which classic codegen does not
+    // give to a declaration.
     vTable.setConstant(false);
+    vTable.removeAlignmentAttr();
   }
 
   // The vtable address point is 2 entries into it. Whatever the type of the
@@ -1399,6 +1401,13 @@ void CIRGenItaniumCXXABI::emitBadTypeidCall(CIRGenFunction &cgf,
   attrs.set(cir::CIRDialect::getNoReturnAttrName(),
             mlir::UnitAttr::get(&cgf.cgm.getMLIRContext()));
 
+  // FIXME: Classic codegen only puts the noreturn on the call or invoke, not
+  // the declaration. However, when lowering this can become an llvm.invoke,
+  // which doesn't have a noreturn attribute yet.
+  // For now, we're ALSO adding this to the declaration so that it is available
+  // to the invoke.  We should remove it from the declaration once we properly
+  // pass noreturn onto the llvm.invoke.
+  assert(!cir::MissingFeatures::opCallInvokeAttrs());
   cgf.emitRuntimeCall(
       loc, cgf.cgm.createRuntimeFunction(fnTy, "__cxa_bad_typeid", attrs), {},
       attrs);
