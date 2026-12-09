@@ -48,21 +48,21 @@ void main() {
   // Scenario 1
   // CHECK-LABEL: define {{.*}} void @_Z4mainv()
   // CHECK: %[[CB_BASIC:.*]] = call {{.*}} ptr addrspace({{.*}}) @_ZNK4hlsl14ConstantBufferI5BasicEcvRU{{.*}}S1_Ev
-  // CHECK: getelementptr inbounds nuw %Basic, ptr addrspace({{.*}}) %[[CB_BASIC]], i32 0, i32 1
+  // CHECK: getelementptr inbounds nuw i8, ptr addrspace({{.*}}) %[[CB_BASIC]], i32 12
   float f1 = cb_basic.b;
 
   // Scenario 2
   // CHECK: %[[CB_ROW:.*]] = call {{.*}} ptr addrspace({{.*}}) @_ZNK4hlsl14ConstantBufferI11RowCrossingEcvRU{{.*}}S1_Ev
-  // CHECK: getelementptr inbounds nuw %RowCrossing, ptr addrspace({{.*}}) %[[CB_ROW]], i32 0, i32 2
+  // CHECK: getelementptr inbounds nuw i8, ptr addrspace({{.*}}) %[[CB_ROW]], i32 16
   float3 f2 = cb_row_crossing.b;
 
   // Scenario 3
   // CHECK: %[[CB_ARRAY:.*]] = call {{.*}} ptr addrspace({{.*}}) @_ZNK4hlsl14ConstantBufferI12ArrayPaddingEcvRU{{.*}}S1_Ev
-  // CHECK: getelementptr inbounds nuw %ArrayPadding, ptr addrspace({{.*}}) %[[CB_ARRAY]], i32 0, i32 1
+  // CHECK: getelementptr inbounds nuw i8, ptr addrspace({{.*}}) %[[CB_ARRAY]], i32 20
   float f3 = cb_array.b;
 
   // Scenario 4
   // CHECK: %[[CB_NESTED:.*]] = call {{.*}} ptr addrspace({{.*}}) @_ZNK4hlsl14ConstantBufferI5OuterEcvRU{{.*}}S1_Ev
-  // CHECK: getelementptr inbounds nuw %Outer, ptr addrspace({{.*}}) %[[CB_NESTED]], i32 0, i32 1
+  // CHECK: getelementptr inbounds nuw i8, ptr addrspace({{.*}}) %[[CB_NESTED]], i32 4
   float3 f4 = cb_nested.b;
 }

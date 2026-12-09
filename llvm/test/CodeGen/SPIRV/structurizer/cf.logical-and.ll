@@ -31,43 +31,43 @@
 ; CHECK:    %[[#bb43:]] = OpLabel
 ; CHECK:                  OpReturnValue %[[#]]
 ; CHECK:                  OpFunctionEnd
-; CHECK: %[[#func_10:]] = OpFunction %[[#uint:]] DontInline %[[#]]
+; CHECK: %[[#func_10:]] = OpFunction %[[#uint]] DontInline %[[#]]
 ; CHECK:    %[[#bb44:]] = OpLabel
 ; CHECK:                  OpSelectionMerge %[[#bb45:]] None
-; CHECK:                  OpBranchConditional %[[#]] %[[#bb46:]] %[[#bb45:]]
-; CHECK:    %[[#bb46:]] = OpLabel
-; CHECK:                  OpBranchConditional %[[#]] %[[#bb47:]] %[[#bb45:]]
-; CHECK:    %[[#bb47:]] = OpLabel
-; CHECK:                  OpBranch %[[#bb45:]]
-; CHECK:    %[[#bb45:]] = OpLabel
+; CHECK:                  OpBranchConditional %[[#]] %[[#bb46:]] %[[#bb45]]
+; CHECK:     %[[#bb46]] = OpLabel
+; CHECK:                  OpBranchConditional %[[#]] %[[#bb47:]] %[[#bb45]]
+; CHECK:     %[[#bb47]] = OpLabel
+; CHECK:                  OpBranch %[[#bb45]]
+; CHECK:     %[[#bb45]] = OpLabel
 ; CHECK:                  OpSelectionMerge %[[#bb48:]] None
-; CHECK:                  OpBranchConditional %[[#]] %[[#bb49:]] %[[#bb48:]]
-; CHECK:    %[[#bb49:]] = OpLabel
-; CHECK:                  OpBranchConditional %[[#]] %[[#bb50:]] %[[#bb48:]]
-; CHECK:    %[[#bb50:]] = OpLabel
-; CHECK:                  OpBranch %[[#bb48:]]
-; CHECK:    %[[#bb48:]] = OpLabel
+; CHECK:                  OpBranchConditional %[[#]] %[[#bb49:]] %[[#bb48]]
+; CHECK:     %[[#bb49]] = OpLabel
+; CHECK:                  OpBranchConditional %[[#]] %[[#bb50:]] %[[#bb48]]
+; CHECK:     %[[#bb50]] = OpLabel
+; CHECK:                  OpBranch %[[#bb48]]
+; CHECK:     %[[#bb48]] = OpLabel
 ; CHECK:                  OpSelectionMerge %[[#bb51:]] None
-; CHECK:                  OpBranchConditional %[[#]] %[[#bb52:]] %[[#bb51:]]
-; CHECK:    %[[#bb52:]] = OpLabel
-; CHECK:                  OpBranchConditional %[[#]] %[[#bb53:]] %[[#bb51:]]
-; CHECK:    %[[#bb53:]] = OpLabel
-; CHECK:                  OpBranch %[[#bb51:]]
-; CHECK:    %[[#bb51:]] = OpLabel
+; CHECK:                  OpBranchConditional %[[#]] %[[#bb52:]] %[[#bb51]]
+; CHECK:     %[[#bb52]] = OpLabel
+; CHECK:                  OpBranchConditional %[[#]] %[[#bb53:]] %[[#bb51]]
+; CHECK:     %[[#bb53]] = OpLabel
+; CHECK:                  OpBranch %[[#bb51]]
+; CHECK:     %[[#bb51]] = OpLabel
 ; CHECK:                  OpSelectionMerge %[[#bb54:]] None
-; CHECK:                  OpBranchConditional %[[#]] %[[#bb55:]] %[[#bb54:]]
-; CHECK:    %[[#bb55:]] = OpLabel
-; CHECK:                  OpBranchConditional %[[#]] %[[#bb56:]] %[[#bb54:]]
-; CHECK:    %[[#bb56:]] = OpLabel
-; CHECK:                  OpBranch %[[#bb54:]]
-; CHECK:    %[[#bb54:]] = OpLabel
+; CHECK:                  OpBranchConditional %[[#]] %[[#bb55:]] %[[#bb54]]
+; CHECK:     %[[#bb55]] = OpLabel
+; CHECK:                  OpBranchConditional %[[#]] %[[#bb56:]] %[[#bb54]]
+; CHECK:     %[[#bb56]] = OpLabel
+; CHECK:                  OpBranch %[[#bb54]]
+; CHECK:     %[[#bb54]] = OpLabel
 ; CHECK:                  OpReturnValue %[[#]]
 ; CHECK:                  OpFunctionEnd
 ; CHECK: %[[#func_39:]] = OpFunction %[[#void:]] DontInline %[[#]]
 ; CHECK:    %[[#bb57:]] = OpLabel
 ; CHECK:                  OpReturn
 ; CHECK:                  OpFunctionEnd
-; CHECK: %[[#func_41:]] = OpFunction %[[#void:]] None %[[#]]
+; CHECK: %[[#func_41:]] = OpFunction %[[#void]] None %[[#]]
 ; CHECK:    %[[#bb58:]] = OpLabel
 ; CHECK:                  OpReturn
 ; CHECK:                  OpFunctionEnd

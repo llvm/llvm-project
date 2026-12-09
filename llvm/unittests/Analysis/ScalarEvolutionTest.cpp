@@ -119,10 +119,14 @@ TEST_F(ScalarEvolutionsTest, SCEVUnknownRAUW) {
   V2->replaceAllUsesWith(V1);
   V1->replaceAllUsesWith(V0);
 
-  // After the RAUWs, these should all be pointing to V0.
+  // After the RAUWs, existing SCEVUnknown nodes must still refer to their
+  // original values because RAUW does not delete them.
   EXPECT_EQ(cast<SCEVUnknown>(M0->getOperand(1))->getValue(), V0);
-  EXPECT_EQ(cast<SCEVUnknown>(M1->getOperand(1))->getValue(), V0);
-  EXPECT_EQ(cast<SCEVUnknown>(M2->getOperand(1))->getValue(), V0);
+  EXPECT_EQ(cast<SCEVUnknown>(M1->getOperand(1))->getValue(), V1);
+  EXPECT_EQ(cast<SCEVUnknown>(M2->getOperand(1))->getValue(), V2);
+  EXPECT_EQ(SE.getSCEV(V0), S0);
+  EXPECT_EQ(SE.getSCEV(V1), S1);
+  EXPECT_EQ(SE.getSCEV(V2), S2);
 }
 
 TEST_F(ScalarEvolutionsTest, SimplifiedPHI) {

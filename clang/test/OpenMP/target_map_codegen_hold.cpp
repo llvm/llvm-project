@@ -180,15 +180,15 @@ void ST::test_present_members() {
 // CHECK-USE-PPC64LE-NEXT:    store i32 [[II]], ptr [[II_ADDR]], align 4
 // CHECK-USE-PPC64LE-NEXT:    [[TMP0:%.*]] = load i32, ptr [[II_ADDR]], align 4
 // CHECK-USE-PPC64LE-NEXT:    store i32 [[TMP0]], ptr [[A]], align 4
-// CHECK-USE-PPC64LE-NEXT:    [[I:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[ST1]], i32 0, i32 0
-// CHECK-USE-PPC64LE-NEXT:    [[J:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[ST1]], i32 0, i32 1
-// CHECK-USE-PPC64LE-NEXT:    [[TMP1:%.*]] = getelementptr i32, ptr [[J]], i32 1
+// CHECK-USE-PPC64LE-NEXT:    [[I:%.*]] = getelementptr inbounds nuw i8, ptr [[ST1]], i64 0
+// CHECK-USE-PPC64LE-NEXT:    [[J:%.*]] = getelementptr inbounds nuw i8, ptr [[ST1]], i64 4
+// CHECK-USE-PPC64LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[J]], i64 4
 // CHECK-USE-PPC64LE-NEXT:    [[TMP2:%.*]] = ptrtoaddr ptr [[TMP1]] to i64
 // CHECK-USE-PPC64LE-NEXT:    [[TMP3:%.*]] = ptrtoaddr ptr [[I]] to i64
 // CHECK-USE-PPC64LE-NEXT:    [[TMP4:%.*]] = sub i64 [[TMP2]], [[TMP3]]
-// CHECK-USE-PPC64LE-NEXT:    [[I1:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[ST2]], i32 0, i32 0
-// CHECK-USE-PPC64LE-NEXT:    [[J2:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[ST2]], i32 0, i32 1
-// CHECK-USE-PPC64LE-NEXT:    [[TMP5:%.*]] = getelementptr i32, ptr [[J2]], i32 1
+// CHECK-USE-PPC64LE-NEXT:    [[I1:%.*]] = getelementptr inbounds nuw i8, ptr [[ST2]], i64 0
+// CHECK-USE-PPC64LE-NEXT:    [[J2:%.*]] = getelementptr inbounds nuw i8, ptr [[ST2]], i64 4
+// CHECK-USE-PPC64LE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[J2]], i64 4
 // CHECK-USE-PPC64LE-NEXT:    [[TMP6:%.*]] = ptrtoaddr ptr [[TMP5]] to i64
 // CHECK-USE-PPC64LE-NEXT:    [[TMP7:%.*]] = ptrtoaddr ptr [[I1]] to i64
 // CHECK-USE-PPC64LE-NEXT:    [[TMP8:%.*]] = sub i64 [[TMP6]], [[TMP7]]
@@ -345,22 +345,22 @@ void ST::test_present_members() {
 // CHECK-USE-PPC64LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[ST1_ADDR]], align 8, !nonnull [[META8:![0-9]+]], !align [[META9:![0-9]+]]
 // CHECK-USE-PPC64LE-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[A_ADDR]], align 8, !nonnull [[META8]], !align [[META9]]
 // CHECK-USE-PPC64LE-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[ST2_ADDR]], align 8, !nonnull [[META8]], !align [[META9]]
-// CHECK-USE-PPC64LE-NEXT:    [[I:%.*]] = getelementptr inbounds nuw [[STRUCT_ST:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK-USE-PPC64LE-NEXT:    [[I:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK-USE-PPC64LE-NEXT:    [[TMP3:%.*]] = load i32, ptr [[I]], align 4
 // CHECK-USE-PPC64LE-NEXT:    [[INC:%.*]] = add nsw i32 [[TMP3]], 1
 // CHECK-USE-PPC64LE-NEXT:    store i32 [[INC]], ptr [[I]], align 4
 // CHECK-USE-PPC64LE-NEXT:    [[TMP4:%.*]] = load i32, ptr [[TMP1]], align 4
 // CHECK-USE-PPC64LE-NEXT:    [[INC1:%.*]] = add nsw i32 [[TMP4]], 1
 // CHECK-USE-PPC64LE-NEXT:    store i32 [[INC1]], ptr [[TMP1]], align 4
-// CHECK-USE-PPC64LE-NEXT:    [[J:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[TMP0]], i32 0, i32 1
+// CHECK-USE-PPC64LE-NEXT:    [[J:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 4
 // CHECK-USE-PPC64LE-NEXT:    [[TMP5:%.*]] = load i32, ptr [[J]], align 4
 // CHECK-USE-PPC64LE-NEXT:    [[INC2:%.*]] = add nsw i32 [[TMP5]], 1
 // CHECK-USE-PPC64LE-NEXT:    store i32 [[INC2]], ptr [[J]], align 4
-// CHECK-USE-PPC64LE-NEXT:    [[I3:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[TMP2]], i32 0, i32 0
+// CHECK-USE-PPC64LE-NEXT:    [[I3:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 0
 // CHECK-USE-PPC64LE-NEXT:    [[TMP6:%.*]] = load i32, ptr [[I3]], align 4
 // CHECK-USE-PPC64LE-NEXT:    [[INC4:%.*]] = add nsw i32 [[TMP6]], 1
 // CHECK-USE-PPC64LE-NEXT:    store i32 [[INC4]], ptr [[I3]], align 4
-// CHECK-USE-PPC64LE-NEXT:    [[J5:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[TMP2]], i32 0, i32 1
+// CHECK-USE-PPC64LE-NEXT:    [[J5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i64 4
 // CHECK-USE-PPC64LE-NEXT:    [[TMP7:%.*]] = load i32, ptr [[J5]], align 4
 // CHECK-USE-PPC64LE-NEXT:    [[INC6:%.*]] = add nsw i32 [[TMP7]], 1
 // CHECK-USE-PPC64LE-NEXT:    store i32 [[INC6]], ptr [[J5]], align 4
@@ -392,9 +392,9 @@ void ST::test_present_members() {
 // CHECK-USE-PPC64LE-NEXT:    [[KERNEL_ARGS:%.*]] = alloca [[STRUCT___TGT_KERNEL_ARGUMENTS:%.*]], align 8
 // CHECK-USE-PPC64LE-NEXT:    store ptr [[THIS]], ptr [[THIS_ADDR]], align 8
 // CHECK-USE-PPC64LE-NEXT:    [[THIS1:%.*]] = load ptr, ptr [[THIS_ADDR]], align 8
-// CHECK-USE-PPC64LE-NEXT:    [[I:%.*]] = getelementptr inbounds nuw [[STRUCT_ST:%.*]], ptr [[THIS1]], i32 0, i32 0
-// CHECK-USE-PPC64LE-NEXT:    [[J:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[THIS1]], i32 0, i32 1
-// CHECK-USE-PPC64LE-NEXT:    [[TMP0:%.*]] = getelementptr i32, ptr [[J]], i32 1
+// CHECK-USE-PPC64LE-NEXT:    [[I:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 0
+// CHECK-USE-PPC64LE-NEXT:    [[J:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 4
+// CHECK-USE-PPC64LE-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[J]], i64 4
 // CHECK-USE-PPC64LE-NEXT:    [[TMP1:%.*]] = ptrtoaddr ptr [[TMP0]] to i64
 // CHECK-USE-PPC64LE-NEXT:    [[TMP2:%.*]] = ptrtoaddr ptr [[I]] to i64
 // CHECK-USE-PPC64LE-NEXT:    [[TMP3:%.*]] = sub i64 [[TMP1]], [[TMP2]]
@@ -472,11 +472,11 @@ void ST::test_present_members() {
 // CHECK-USE-PPC64LE-NEXT:    store ptr [[THIS]], ptr [[THIS_ADDR]], align 8
 // CHECK-USE-PPC64LE-NEXT:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR]], align 8
 // CHECK-USE-PPC64LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[THIS_ADDR]], align 8
-// CHECK-USE-PPC64LE-NEXT:    [[I:%.*]] = getelementptr inbounds nuw [[STRUCT_ST:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK-USE-PPC64LE-NEXT:    [[I:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // CHECK-USE-PPC64LE-NEXT:    [[TMP1:%.*]] = load i32, ptr [[I]], align 4
 // CHECK-USE-PPC64LE-NEXT:    [[INC:%.*]] = add nsw i32 [[TMP1]], 1
 // CHECK-USE-PPC64LE-NEXT:    store i32 [[INC]], ptr [[I]], align 4
-// CHECK-USE-PPC64LE-NEXT:    [[J:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[TMP0]], i32 0, i32 1
+// CHECK-USE-PPC64LE-NEXT:    [[J:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 4
 // CHECK-USE-PPC64LE-NEXT:    [[TMP2:%.*]] = load i32, ptr [[J]], align 4
 // CHECK-USE-PPC64LE-NEXT:    [[INC1:%.*]] = add nsw i32 [[TMP2]], 1
 // CHECK-USE-PPC64LE-NEXT:    store i32 [[INC1]], ptr [[J]], align 4
@@ -502,16 +502,16 @@ void ST::test_present_members() {
 // CHECK-USE-I386-NEXT:    store i32 [[II]], ptr [[II_ADDR]], align 4
 // CHECK-USE-I386-NEXT:    [[TMP0:%.*]] = load i32, ptr [[II_ADDR]], align 4
 // CHECK-USE-I386-NEXT:    store i32 [[TMP0]], ptr [[A]], align 4
-// CHECK-USE-I386-NEXT:    [[I:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[ST1]], i32 0, i32 0
-// CHECK-USE-I386-NEXT:    [[J:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[ST1]], i32 0, i32 1
-// CHECK-USE-I386-NEXT:    [[TMP1:%.*]] = getelementptr i32, ptr [[J]], i32 1
+// CHECK-USE-I386-NEXT:    [[I:%.*]] = getelementptr inbounds nuw i8, ptr [[ST1]], i32 0
+// CHECK-USE-I386-NEXT:    [[J:%.*]] = getelementptr inbounds nuw i8, ptr [[ST1]], i32 4
+// CHECK-USE-I386-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[J]], i32 4
 // CHECK-USE-I386-NEXT:    [[TMP2:%.*]] = ptrtoaddr ptr [[TMP1]] to i32
 // CHECK-USE-I386-NEXT:    [[TMP3:%.*]] = ptrtoaddr ptr [[I]] to i32
 // CHECK-USE-I386-NEXT:    [[TMP4:%.*]] = sub i32 [[TMP2]], [[TMP3]]
 // CHECK-USE-I386-NEXT:    [[TMP5:%.*]] = zext i32 [[TMP4]] to i64
-// CHECK-USE-I386-NEXT:    [[I1:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[ST2]], i32 0, i32 0
-// CHECK-USE-I386-NEXT:    [[J2:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[ST2]], i32 0, i32 1
-// CHECK-USE-I386-NEXT:    [[TMP6:%.*]] = getelementptr i32, ptr [[J2]], i32 1
+// CHECK-USE-I386-NEXT:    [[I1:%.*]] = getelementptr inbounds nuw i8, ptr [[ST2]], i32 0
+// CHECK-USE-I386-NEXT:    [[J2:%.*]] = getelementptr inbounds nuw i8, ptr [[ST2]], i32 4
+// CHECK-USE-I386-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[J2]], i32 4
 // CHECK-USE-I386-NEXT:    [[TMP7:%.*]] = ptrtoaddr ptr [[TMP6]] to i32
 // CHECK-USE-I386-NEXT:    [[TMP8:%.*]] = ptrtoaddr ptr [[I1]] to i32
 // CHECK-USE-I386-NEXT:    [[TMP9:%.*]] = sub i32 [[TMP7]], [[TMP8]]
@@ -669,22 +669,22 @@ void ST::test_present_members() {
 // CHECK-USE-I386-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[ST1_ADDR]], align 4, !nonnull [[META9:![0-9]+]], !align [[META10:![0-9]+]]
 // CHECK-USE-I386-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[A_ADDR]], align 4, !nonnull [[META9]], !align [[META10]]
 // CHECK-USE-I386-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[ST2_ADDR]], align 4, !nonnull [[META9]], !align [[META10]]
-// CHECK-USE-I386-NEXT:    [[I:%.*]] = getelementptr inbounds nuw [[STRUCT_ST:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK-USE-I386-NEXT:    [[I:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i32 0
 // CHECK-USE-I386-NEXT:    [[TMP3:%.*]] = load i32, ptr [[I]], align 4
 // CHECK-USE-I386-NEXT:    [[INC:%.*]] = add nsw i32 [[TMP3]], 1
 // CHECK-USE-I386-NEXT:    store i32 [[INC]], ptr [[I]], align 4
 // CHECK-USE-I386-NEXT:    [[TMP4:%.*]] = load i32, ptr [[TMP1]], align 4
 // CHECK-USE-I386-NEXT:    [[INC1:%.*]] = add nsw i32 [[TMP4]], 1
 // CHECK-USE-I386-NEXT:    store i32 [[INC1]], ptr [[TMP1]], align 4
-// CHECK-USE-I386-NEXT:    [[J:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[TMP0]], i32 0, i32 1
+// CHECK-USE-I386-NEXT:    [[J:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i32 4
 // CHECK-USE-I386-NEXT:    [[TMP5:%.*]] = load i32, ptr [[J]], align 4
 // CHECK-USE-I386-NEXT:    [[INC2:%.*]] = add nsw i32 [[TMP5]], 1
 // CHECK-USE-I386-NEXT:    store i32 [[INC2]], ptr [[J]], align 4
-// CHECK-USE-I386-NEXT:    [[I3:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[TMP2]], i32 0, i32 0
+// CHECK-USE-I386-NEXT:    [[I3:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i32 0
 // CHECK-USE-I386-NEXT:    [[TMP6:%.*]] = load i32, ptr [[I3]], align 4
 // CHECK-USE-I386-NEXT:    [[INC4:%.*]] = add nsw i32 [[TMP6]], 1
 // CHECK-USE-I386-NEXT:    store i32 [[INC4]], ptr [[I3]], align 4
-// CHECK-USE-I386-NEXT:    [[J5:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[TMP2]], i32 0, i32 1
+// CHECK-USE-I386-NEXT:    [[J5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i32 4
 // CHECK-USE-I386-NEXT:    [[TMP7:%.*]] = load i32, ptr [[J5]], align 4
 // CHECK-USE-I386-NEXT:    [[INC6:%.*]] = add nsw i32 [[TMP7]], 1
 // CHECK-USE-I386-NEXT:    store i32 [[INC6]], ptr [[J5]], align 4
@@ -716,9 +716,9 @@ void ST::test_present_members() {
 // CHECK-USE-I386-NEXT:    [[KERNEL_ARGS:%.*]] = alloca [[STRUCT___TGT_KERNEL_ARGUMENTS:%.*]], align 8
 // CHECK-USE-I386-NEXT:    store ptr [[THIS]], ptr [[THIS_ADDR]], align 4
 // CHECK-USE-I386-NEXT:    [[THIS1:%.*]] = load ptr, ptr [[THIS_ADDR]], align 4
-// CHECK-USE-I386-NEXT:    [[I:%.*]] = getelementptr inbounds nuw [[STRUCT_ST:%.*]], ptr [[THIS1]], i32 0, i32 0
-// CHECK-USE-I386-NEXT:    [[J:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[THIS1]], i32 0, i32 1
-// CHECK-USE-I386-NEXT:    [[TMP0:%.*]] = getelementptr i32, ptr [[J]], i32 1
+// CHECK-USE-I386-NEXT:    [[I:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i32 0
+// CHECK-USE-I386-NEXT:    [[J:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i32 4
+// CHECK-USE-I386-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[J]], i32 4
 // CHECK-USE-I386-NEXT:    [[TMP1:%.*]] = ptrtoaddr ptr [[TMP0]] to i32
 // CHECK-USE-I386-NEXT:    [[TMP2:%.*]] = ptrtoaddr ptr [[I]] to i32
 // CHECK-USE-I386-NEXT:    [[TMP3:%.*]] = sub i32 [[TMP1]], [[TMP2]]
@@ -797,11 +797,11 @@ void ST::test_present_members() {
 // CHECK-USE-I386-NEXT:    store ptr [[THIS]], ptr [[THIS_ADDR]], align 4
 // CHECK-USE-I386-NEXT:    store ptr [[DYN_PTR]], ptr [[DYN_PTR_ADDR]], align 4
 // CHECK-USE-I386-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[THIS_ADDR]], align 4
-// CHECK-USE-I386-NEXT:    [[I:%.*]] = getelementptr inbounds nuw [[STRUCT_ST:%.*]], ptr [[TMP0]], i32 0, i32 0
+// CHECK-USE-I386-NEXT:    [[I:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i32 0
 // CHECK-USE-I386-NEXT:    [[TMP1:%.*]] = load i32, ptr [[I]], align 4
 // CHECK-USE-I386-NEXT:    [[INC:%.*]] = add nsw i32 [[TMP1]], 1
 // CHECK-USE-I386-NEXT:    store i32 [[INC]], ptr [[I]], align 4
-// CHECK-USE-I386-NEXT:    [[J:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[TMP0]], i32 0, i32 1
+// CHECK-USE-I386-NEXT:    [[J:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i32 4
 // CHECK-USE-I386-NEXT:    [[TMP2:%.*]] = load i32, ptr [[J]], align 4
 // CHECK-USE-I386-NEXT:    [[INC1:%.*]] = add nsw i32 [[TMP2]], 1
 // CHECK-USE-I386-NEXT:    store i32 [[INC1]], ptr [[J]], align 4
@@ -827,15 +827,15 @@ void ST::test_present_members() {
 // CHECK-NOUSE-PPC64LE-NEXT:    store i32 [[II]], ptr [[II_ADDR]], align 4
 // CHECK-NOUSE-PPC64LE-NEXT:    [[TMP0:%.*]] = load i32, ptr [[II_ADDR]], align 4
 // CHECK-NOUSE-PPC64LE-NEXT:    store i32 [[TMP0]], ptr [[A]], align 4
-// CHECK-NOUSE-PPC64LE-NEXT:    [[I:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[ST1]], i32 0, i32 0
-// CHECK-NOUSE-PPC64LE-NEXT:    [[J:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[ST1]], i32 0, i32 1
-// CHECK-NOUSE-PPC64LE-NEXT:    [[TMP1:%.*]] = getelementptr i32, ptr [[J]], i32 1
+// CHECK-NOUSE-PPC64LE-NEXT:    [[I:%.*]] = getelementptr inbounds nuw i8, ptr [[ST1]], i64 0
+// CHECK-NOUSE-PPC64LE-NEXT:    [[J:%.*]] = getelementptr inbounds nuw i8, ptr [[ST1]], i64 4
+// CHECK-NOUSE-PPC64LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[J]], i64 4
 // CHECK-NOUSE-PPC64LE-NEXT:    [[TMP2:%.*]] = ptrtoaddr ptr [[TMP1]] to i64
 // CHECK-NOUSE-PPC64LE-NEXT:    [[TMP3:%.*]] = ptrtoaddr ptr [[I]] to i64
 // CHECK-NOUSE-PPC64LE-NEXT:    [[TMP4:%.*]] = sub i64 [[TMP2]], [[TMP3]]
-// CHECK-NOUSE-PPC64LE-NEXT:    [[I1:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[ST2]], i32 0, i32 0
-// CHECK-NOUSE-PPC64LE-NEXT:    [[J2:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[ST2]], i32 0, i32 1
-// CHECK-NOUSE-PPC64LE-NEXT:    [[TMP5:%.*]] = getelementptr i32, ptr [[J2]], i32 1
+// CHECK-NOUSE-PPC64LE-NEXT:    [[I1:%.*]] = getelementptr inbounds nuw i8, ptr [[ST2]], i64 0
+// CHECK-NOUSE-PPC64LE-NEXT:    [[J2:%.*]] = getelementptr inbounds nuw i8, ptr [[ST2]], i64 4
+// CHECK-NOUSE-PPC64LE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[J2]], i64 4
 // CHECK-NOUSE-PPC64LE-NEXT:    [[TMP6:%.*]] = ptrtoaddr ptr [[TMP5]] to i64
 // CHECK-NOUSE-PPC64LE-NEXT:    [[TMP7:%.*]] = ptrtoaddr ptr [[I1]] to i64
 // CHECK-NOUSE-PPC64LE-NEXT:    [[TMP8:%.*]] = sub i64 [[TMP6]], [[TMP7]]
@@ -1005,9 +1005,9 @@ void ST::test_present_members() {
 // CHECK-NOUSE-PPC64LE-NEXT:    [[KERNEL_ARGS:%.*]] = alloca [[STRUCT___TGT_KERNEL_ARGUMENTS:%.*]], align 8
 // CHECK-NOUSE-PPC64LE-NEXT:    store ptr [[THIS]], ptr [[THIS_ADDR]], align 8
 // CHECK-NOUSE-PPC64LE-NEXT:    [[THIS1:%.*]] = load ptr, ptr [[THIS_ADDR]], align 8
-// CHECK-NOUSE-PPC64LE-NEXT:    [[I:%.*]] = getelementptr inbounds nuw [[STRUCT_ST:%.*]], ptr [[THIS1]], i32 0, i32 0
-// CHECK-NOUSE-PPC64LE-NEXT:    [[J:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[THIS1]], i32 0, i32 1
-// CHECK-NOUSE-PPC64LE-NEXT:    [[TMP0:%.*]] = getelementptr i32, ptr [[J]], i32 1
+// CHECK-NOUSE-PPC64LE-NEXT:    [[I:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 0
+// CHECK-NOUSE-PPC64LE-NEXT:    [[J:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i64 4
+// CHECK-NOUSE-PPC64LE-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[J]], i64 4
 // CHECK-NOUSE-PPC64LE-NEXT:    [[TMP1:%.*]] = ptrtoaddr ptr [[TMP0]] to i64
 // CHECK-NOUSE-PPC64LE-NEXT:    [[TMP2:%.*]] = ptrtoaddr ptr [[I]] to i64
 // CHECK-NOUSE-PPC64LE-NEXT:    [[TMP3:%.*]] = sub i64 [[TMP1]], [[TMP2]]
@@ -1104,16 +1104,16 @@ void ST::test_present_members() {
 // CHECK-NOUSE-I386-NEXT:    store i32 [[II]], ptr [[II_ADDR]], align 4
 // CHECK-NOUSE-I386-NEXT:    [[TMP0:%.*]] = load i32, ptr [[II_ADDR]], align 4
 // CHECK-NOUSE-I386-NEXT:    store i32 [[TMP0]], ptr [[A]], align 4
-// CHECK-NOUSE-I386-NEXT:    [[I:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[ST1]], i32 0, i32 0
-// CHECK-NOUSE-I386-NEXT:    [[J:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[ST1]], i32 0, i32 1
-// CHECK-NOUSE-I386-NEXT:    [[TMP1:%.*]] = getelementptr i32, ptr [[J]], i32 1
+// CHECK-NOUSE-I386-NEXT:    [[I:%.*]] = getelementptr inbounds nuw i8, ptr [[ST1]], i32 0
+// CHECK-NOUSE-I386-NEXT:    [[J:%.*]] = getelementptr inbounds nuw i8, ptr [[ST1]], i32 4
+// CHECK-NOUSE-I386-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[J]], i32 4
 // CHECK-NOUSE-I386-NEXT:    [[TMP2:%.*]] = ptrtoaddr ptr [[TMP1]] to i32
 // CHECK-NOUSE-I386-NEXT:    [[TMP3:%.*]] = ptrtoaddr ptr [[I]] to i32
 // CHECK-NOUSE-I386-NEXT:    [[TMP4:%.*]] = sub i32 [[TMP2]], [[TMP3]]
 // CHECK-NOUSE-I386-NEXT:    [[TMP5:%.*]] = zext i32 [[TMP4]] to i64
-// CHECK-NOUSE-I386-NEXT:    [[I1:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[ST2]], i32 0, i32 0
-// CHECK-NOUSE-I386-NEXT:    [[J2:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[ST2]], i32 0, i32 1
-// CHECK-NOUSE-I386-NEXT:    [[TMP6:%.*]] = getelementptr i32, ptr [[J2]], i32 1
+// CHECK-NOUSE-I386-NEXT:    [[I1:%.*]] = getelementptr inbounds nuw i8, ptr [[ST2]], i32 0
+// CHECK-NOUSE-I386-NEXT:    [[J2:%.*]] = getelementptr inbounds nuw i8, ptr [[ST2]], i32 4
+// CHECK-NOUSE-I386-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[J2]], i32 4
 // CHECK-NOUSE-I386-NEXT:    [[TMP7:%.*]] = ptrtoaddr ptr [[TMP6]] to i32
 // CHECK-NOUSE-I386-NEXT:    [[TMP8:%.*]] = ptrtoaddr ptr [[I1]] to i32
 // CHECK-NOUSE-I386-NEXT:    [[TMP9:%.*]] = sub i32 [[TMP7]], [[TMP8]]
@@ -1284,9 +1284,9 @@ void ST::test_present_members() {
 // CHECK-NOUSE-I386-NEXT:    [[KERNEL_ARGS:%.*]] = alloca [[STRUCT___TGT_KERNEL_ARGUMENTS:%.*]], align 8
 // CHECK-NOUSE-I386-NEXT:    store ptr [[THIS]], ptr [[THIS_ADDR]], align 4
 // CHECK-NOUSE-I386-NEXT:    [[THIS1:%.*]] = load ptr, ptr [[THIS_ADDR]], align 4
-// CHECK-NOUSE-I386-NEXT:    [[I:%.*]] = getelementptr inbounds nuw [[STRUCT_ST:%.*]], ptr [[THIS1]], i32 0, i32 0
-// CHECK-NOUSE-I386-NEXT:    [[J:%.*]] = getelementptr inbounds nuw [[STRUCT_ST]], ptr [[THIS1]], i32 0, i32 1
-// CHECK-NOUSE-I386-NEXT:    [[TMP0:%.*]] = getelementptr i32, ptr [[J]], i32 1
+// CHECK-NOUSE-I386-NEXT:    [[I:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i32 0
+// CHECK-NOUSE-I386-NEXT:    [[J:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i32 4
+// CHECK-NOUSE-I386-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[J]], i32 4
 // CHECK-NOUSE-I386-NEXT:    [[TMP1:%.*]] = ptrtoaddr ptr [[TMP0]] to i32
 // CHECK-NOUSE-I386-NEXT:    [[TMP2:%.*]] = ptrtoaddr ptr [[I]] to i32
 // CHECK-NOUSE-I386-NEXT:    [[TMP3:%.*]] = sub i32 [[TMP1]], [[TMP2]]
