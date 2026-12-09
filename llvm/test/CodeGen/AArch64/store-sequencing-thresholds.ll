@@ -387,20 +387,20 @@ define void @test_promotion_clears_analyzable_sequencing_store(ptr noalias %a, p
   ret void
 }
 
-define void @test_overflow_promotion_clears_analyzable_frontier(ptr noalias %a, ptr %p, i64 %i) {
-; CHECK-LABEL: test_overflow_promotion_clears_analyzable_frontier:%bb.0
+define void @test_overflow_promotion_retains_non_aliasing_analyzable_store(ptr noalias %a, ptr %p, i64 %i) {
+; CHECK-LABEL: test_overflow_promotion_retains_non_aliasing_analyzable_store:%bb.0
 ; FRONTIER:       Promoting SU([[S0:[0-9]+]]) to sequencing store
 ; FRONTIER:       Promoting SU([[S1:[0-9]+]]) to sequencing store
 ; FRONTIER-NOT:   Promoting
 ; FRONTIER:       SU({{[0-9]+}}): STRWroX {{.*}} :: (store (s32) into %ir.a.gep.i)
 ; FRONTIER-NOT:   {{^}}SU(
 ; FRONTIER:       Successors:
+; FRONTIER-NEXT:    SU([[A:[0-9]+]]): Ord Latency=0 Memory
 ; FRONTIER-NEXT:    SU([[S1]]): Ord Latency=0 Barrier
 ; FRONTIER-NOT:     Ord
 ; FRONTIER:       SU([[S1]]): STRWui {{.*}} :: (store (s32) into %ir.p)
 ; FRONTIER-NOT:   {{^}}SU(
 ; FRONTIER:       Successors:
-; FRONTIER-NEXT:    SU([[A:[0-9]+]]): Ord Latency=0 Barrier
 ; FRONTIER-NEXT:    SU([[S0]]): Ord Latency=0 Barrier
 ; FRONTIER-NEXT:    SU({{[0-9]+}}): Ord Latency=0 Barrier
 ; FRONTIER-NEXT:    SU({{[0-9]+}}): Ord Latency=0 Barrier
@@ -425,20 +425,20 @@ define void @test_overflow_promotion_clears_analyzable_frontier(ptr noalias %a, 
   ret void
 }
 
-define i32 @test_overflow_promotion_clears_analyzable_load(ptr noalias %a, ptr %p, i64 %i) {
-; CHECK-LABEL: test_overflow_promotion_clears_analyzable_load:%bb.0
+define i32 @test_overflow_promotion_retains_non_aliasing_analyzable_load(ptr noalias %a, ptr %p, i64 %i) {
+; CHECK-LABEL: test_overflow_promotion_retains_non_aliasing_analyzable_load:%bb.0
 ; FRONTIER:       Promoting SU([[S0:[0-9]+]]) to sequencing store
 ; FRONTIER:       Promoting SU([[S1:[0-9]+]]) to sequencing store
 ; FRONTIER-NOT:   Promoting
 ; FRONTIER:       SU({{[0-9]+}}): STRWroX {{.*}} :: (store (s32) into %ir.a.gep.i)
 ; FRONTIER-NOT:   {{^}}SU(
 ; FRONTIER:       Successors:
+; FRONTIER-NEXT:    SU([[L:[0-9]+]]): Ord Latency=1 Memory
 ; FRONTIER-NEXT:    SU([[S1]]): Ord Latency=0 Barrier
 ; FRONTIER-NOT:     Ord
 ; FRONTIER:       SU([[S1]]): STRWui {{.*}} :: (store (s32) into %ir.p)
 ; FRONTIER-NOT:   {{^}}SU(
 ; FRONTIER:       Successors:
-; FRONTIER-NEXT:    SU([[L:[0-9]+]]): Ord Latency=1 Barrier
 ; FRONTIER-NEXT:    SU([[S0]]): Ord Latency=0 Barrier
 ; FRONTIER-NEXT:    SU({{[0-9]+}}): Ord Latency=0 Barrier
 ; FRONTIER-NEXT:    SU({{[0-9]+}}): Ord Latency=0 Barrier

@@ -903,17 +903,16 @@ void ScheduleDAGDependencyBuilder::updateSequencingStore(
     UnanalyzableMemopFrontier &UF, SUnit *SU, UnderlyingObjectsVector &&Objs) {
   assert(SU->getInstr()->mayStore() &&
          "Only store instructions should be used as sequencing stores");
-  // If the underlying MemopFrontier wants updating, we're over size and
-  // therefore shouldn't try to retain no-alias entries.
-  bool ShouldPreserveNoAlias = !shouldUpdate(UF.Frontier);
   AnalyzableFrontiers.remove_if([&](auto &Item) {
-    pruneFrontier(Item.second, SU,
-                  /*PreserveNoAliasStores=*/ShouldPreserveNoAlias,
-                  /*PreserveNoAliasLoads=*/ShouldPreserveNoAlias);
+    pruneFrontier(Item.second, SU, /*PreserveNoAliasStores=*/true,
+                  /*PreserveNoAliasLoads=*/true);
     return Item.second.size() == 0;
   });
+  // If the underlying MemopFrontier wants updating, we're over size and
+  // therefore shouldn't try to preserve no alias loads.
+  bool ShouldPreserveNoAliasLoads = !shouldUpdate(UF.Frontier);
   updateSequencingStore(UF.Frontier, SU,
-                        /*PreserveNoAliasLoads=*/ShouldPreserveNoAlias);
+                        /*PreserveNoAliasLoads=*/ShouldPreserveNoAliasLoads);
   UF.BaseObjects = std::move(Objs);
   UF.SeenSequencingLoad = false;
 }
