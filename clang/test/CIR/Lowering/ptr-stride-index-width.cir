@@ -10,7 +10,7 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
   // LLVM:   [[NEG:%.+]] = sub nsw i32 0, [[N]]
   // LLVM:   store i32 [[NEG]], ptr [[OUT]]
   // LLVM:   [[EXT:%.+]] = sext i32 [[NEG]] to i64
-  // LLVM:   [[GEP:%.+]] = getelementptr i32, ptr [[PTR]], i64 [[EXT]]
+  // LLVM:   [[GEP:%.+]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[EXT]]
   // LLVM:   ret ptr [[GEP]]
   cir.func @minus_multi_use_as_ptr_stride(%arg0: !cir.ptr<!s32i>, %arg1: !s32i,
                                           %arg2: !cir.ptr<!s32i>) -> !cir.ptr<!s32i> {
@@ -23,7 +23,7 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
   // LLVM-LABEL: define ptr {{.*}}@unsigned_stride_arg(
   // LLVM-SAME: ptr [[PTR:%.+]], i32 [[INDEX:%.+]])
   // LLVM:   [[EXT:%.+]] = zext i32 [[INDEX]] to i64
-  // LLVM:   getelementptr i32, ptr [[PTR]], i64 [[EXT]]
+  // LLVM:   getelementptr [4 x i8], ptr [[PTR]], i64 [[EXT]]
   cir.func @unsigned_stride_arg(%ptr: !cir.ptr<!s32i>, %index: !u32i) -> !cir.ptr<!s32i> {
     %0 = cir.ptr_stride %ptr, %index : (!cir.ptr<!s32i>, !u32i) -> !cir.ptr<!s32i>
     cir.return %0 : !cir.ptr<!s32i>
