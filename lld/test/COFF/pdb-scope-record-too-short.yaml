@@ -1,0 +1,68 @@
+# Check that a symbol record that opens a scope, but is too short to hold the
+# parent and end offsets that are filled in when the scope is closed, is
+# rejected as corrupt.
+
+# RUN: yaml2obj --docnum=1 %s -o %t1.obj
+# RUN: lld-link %t1.obj -debug -nodefaultlib -entry:main -out:%t1.exe -pdb:%t1.pdb 2>&1 | FileCheck %s --check-prefix=WARN1
+# RUN: llvm-pdbutil dump -symbols %t1.pdb | FileCheck %s
+# RUN: lld-link %t1.obj -debug:noghash -nodefaultlib -entry:main -out:%t1.exe -pdb:%t1.pdb 2>&1 | FileCheck %s --check-prefix=WARN1
+# RUN: llvm-pdbutil dump -symbols %t1.pdb | FileCheck %s
+
+# RUN: yaml2obj --docnum=2 %s -o %t2.obj
+# RUN: lld-link %t2.obj -debug -nodefaultlib -entry:main -out:%t2.exe -pdb:%t2.pdb 2>&1 | FileCheck %s --check-prefix=WARN2
+# RUN: llvm-pdbutil dump -symbols %t2.pdb | FileCheck %s
+# RUN: lld-link %t2.obj -debug:noghash -nodefaultlib -entry:main -out:%t2.exe -pdb:%t2.pdb 2>&1 | FileCheck %s --check-prefix=WARN2
+# RUN: llvm-pdbutil dump -symbols %t2.pdb | FileCheck %s
+
+# WARN1: warning: corrupt symbol records in {{.*}}1.obj
+# WARN2: warning: corrupt symbol records in {{.*}}2.obj
+
+# CHECK:     Mod 0000 | `{{.*}}.obj`:
+# CHECK-NOT: S_BLOCK32
+# CHECK:     Mod 0001 | `* Linker *`:
+
+# S_BLOCK32 with only the record prefix, followed by S_END.
+--- !COFF
+header:
+  Machine:         IMAGE_FILE_MACHINE_AMD64
+  Characteristics: [  ]
+sections:
+  - Name:            .text
+    Characteristics: [ IMAGE_SCN_CNT_CODE, IMAGE_SCN_MEM_EXECUTE, IMAGE_SCN_MEM_READ ]
+    Alignment:       16
+    SectionData:     C3
+  - Name:            '.debug$S'
+    Characteristics: [ IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_MEM_DISCARDABLE, IMAGE_SCN_MEM_READ ]
+    Alignment:       4
+    SectionData:     04000000F1000000080000000200031102000600
+symbols:
+  - Name:            main
+    Value:           0
+    SectionNumber:   1
+    SimpleType:      IMAGE_SYM_TYPE_NULL
+    ComplexType:     IMAGE_SYM_DTYPE_FUNCTION
+    StorageClass:    IMAGE_SYM_CLASS_EXTERNAL
+...
+
+# S_BLOCK32 with a parent offset, but no end offset, followed by S_END.
+--- !COFF
+header:
+  Machine:         IMAGE_FILE_MACHINE_AMD64
+  Characteristics: [  ]
+sections:
+  - Name:            .text
+    Characteristics: [ IMAGE_SCN_CNT_CODE, IMAGE_SCN_MEM_EXECUTE, IMAGE_SCN_MEM_READ ]
+    Alignment:       16
+    SectionData:     C3
+  - Name:            '.debug$S'
+    Characteristics: [ IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_MEM_DISCARDABLE, IMAGE_SCN_MEM_READ ]
+    Alignment:       4
+    SectionData:     04000000F10000000C000000060003110000000002000600
+symbols:
+  - Name:            main
+    Value:           0
+    SectionNumber:   1
+    SimpleType:      IMAGE_SYM_TYPE_NULL
+    ComplexType:     IMAGE_SYM_DTYPE_FUNCTION
+    StorageClass:    IMAGE_SYM_CLASS_EXTERNAL
+...
