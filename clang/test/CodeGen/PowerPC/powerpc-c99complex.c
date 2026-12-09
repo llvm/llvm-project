@@ -11,8 +11,8 @@ _Complex float foo1(_Complex float x) {
 // CHECK:                   ret { float, float }
 
 // PPC32LNX-CLANG23-LABEL:  define{{.*}} void @foo1(ptr dead_on_unwind noalias writable sret({ float, float }) align 4 %agg.result, ptr noundef byval({ float, float }) align 4 %x) #0 {
-// PPC32LNX-CLANG23:        [[RETREAL:%.*]] = getelementptr inbounds nuw { float, float }, ptr %agg.result, i32 0, i32 0
-// PPC32LNX-CLANG23-NEXT:   [[RETIMAG:%.*]] = getelementptr inbounds nuw { float, float }, ptr %agg.result, i32 0, i32 1
+// PPC32LNX-CLANG23:        [[RETREAL:%.*]] = getelementptr inbounds nuw i8, ptr %agg.result, i32 0
+// PPC32LNX-CLANG23-NEXT:   [[RETIMAG:%.*]] = getelementptr inbounds nuw i8, ptr %agg.result, i32 4
 // PPC32LNX-CLANG23-NEXT:   store float %{{.*}}, ptr [[RETREAL]], align 4
 // PPC32LNX-CLANG23-NEXT:   store float %{{.*}}, ptr [[RETIMAG]], align 4
 
@@ -22,12 +22,12 @@ _Complex float foo1(_Complex float x) {
 // PPC32LNX-NEXT:    [[RETVAL:%.*]] = alloca { float, float }, align 4
 // PPC32LNX-NEXT:    [[X:%.*]] = alloca { float, float }, align 4
 // PPC32LNX-NEXT:    store i64 [[X_COERCE]], ptr [[X]], align 4
-// PPC32LNX-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[X]], i32 0, i32 0
+// PPC32LNX-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // PPC32LNX-NEXT:    [[X_REAL:%.*]] = load float, ptr [[X_REALP]], align 4
-// PPC32LNX-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[X]], i32 0, i32 1
+// PPC32LNX-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 4
 // PPC32LNX-NEXT:    [[X_IMAG:%.*]] = load float, ptr [[X_IMAGP]], align 4
-// PPC32LNX-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 0
-// PPC32LNX-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 1
+// PPC32LNX-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// PPC32LNX-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 4
 // PPC32LNX-NEXT:    store float [[X_REAL]], ptr [[RETVAL_REALP]], align 4
 // PPC32LNX-NEXT:    store float [[X_IMAG]], ptr [[RETVAL_IMAGP]], align 4
 // PPC32LNX-NEXT:    [[TMP0:%.*]] = load i64, ptr [[RETVAL]], align 4
@@ -40,8 +40,8 @@ _Complex double foo2(_Complex double x) {
 // CHECK:                   ret { double, double }
 
 // PPC32LNX-CLANG23-LABEL:  define{{.*}} void @foo2(ptr dead_on_unwind noalias writable sret({ double, double }) align 8 %agg.result, ptr noundef byval({ double, double }) align 8 %x) #0 {
-// PPC32LNX-CLANG23:        [[RETREAL:%.*]] = getelementptr inbounds nuw { double, double }, ptr %agg.result, i32 0, i32 0
-// PPC32LNX-CLANG23-NEXT:   [[RETIMAG:%.*]] = getelementptr inbounds nuw { double, double }, ptr %agg.result, i32 0, i32 1
+// PPC32LNX-CLANG23:        [[RETREAL:%.*]] = getelementptr inbounds nuw i8, ptr %agg.result, i32 0
+// PPC32LNX-CLANG23-NEXT:   [[RETIMAG:%.*]] = getelementptr inbounds nuw i8, ptr %agg.result, i32 8
 // PPC32LNX-CLANG23-NEXT:   store double %{{.*}}, ptr [[RETREAL]], align 8
 // PPC32LNX-CLANG23-NEXT:   store double %{{.*}}, ptr [[RETIMAG]], align 8
 
@@ -51,12 +51,12 @@ _Complex double foo2(_Complex double x) {
 // PPC32LNX-NEXT:    [[RETVAL:%.*]] = alloca { double, double }, align 8
 // PPC32LNX-NEXT:    [[X:%.*]] = alloca { double, double }, align 8
 // PPC32LNX-NEXT:    store [4 x i32] [[X_COERCE]], ptr [[X]], align 8
-// PPC32LNX-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 0
+// PPC32LNX-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // PPC32LNX-NEXT:    [[X_REAL:%.*]] = load double, ptr [[X_REALP]], align 8
-// PPC32LNX-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 1
+// PPC32LNX-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // PPC32LNX-NEXT:    [[X_IMAG:%.*]] = load double, ptr [[X_IMAGP]], align 8
-// PPC32LNX-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[RETVAL]], i32 0, i32 0
-// PPC32LNX-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[RETVAL]], i32 0, i32 1
+// PPC32LNX-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// PPC32LNX-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 8
 // PPC32LNX-NEXT:    store double [[X_REAL]], ptr [[RETVAL_REALP]], align 8
 // PPC32LNX-NEXT:    store double [[X_IMAG]], ptr [[RETVAL_IMAGP]], align 8
 // PPC32LNX-NEXT:    [[TMP0:%.*]] = load [4 x i32], ptr [[RETVAL]], align 8
@@ -72,8 +72,8 @@ _Complex long double foo3(_Complex long double x) {
 // CHECK-LDBL128:           ret { ppc_fp128, ppc_fp128 }
 
 // PPC32LNX-CLANG23-LABEL:  define{{.*}} void @foo3(ptr dead_on_unwind noalias writable sret({ ppc_fp128, ppc_fp128 }) align 16 %agg.result, ptr noundef byval({ ppc_fp128, ppc_fp128 }) align 16 %x) #0 {
-// PPC32LNX-CLANG23:        [[RETREAL:%.*]] = getelementptr inbounds nuw { ppc_fp128, ppc_fp128 }, ptr %agg.result, i32 0, i32 0
-// PPC32LNX-CLANG23-NEXT:   [[RETIMAG:%.*]] = getelementptr inbounds nuw { ppc_fp128, ppc_fp128 }, ptr %agg.result, i32 0, i32 1
+// PPC32LNX-CLANG23:        [[RETREAL:%.*]] = getelementptr inbounds nuw i8, ptr %agg.result, i32 0
+// PPC32LNX-CLANG23-NEXT:   [[RETIMAG:%.*]] = getelementptr inbounds nuw i8, ptr %agg.result, i32 16
 // PPC32LNX-CLANG23-NEXT:   store ppc_fp128 %{{.*}}, ptr [[RETREAL]], align 16
 // PPC32LNX-CLANG23-NEXT:   store ppc_fp128 %{{.*}}, ptr [[RETIMAG]], align 16
 
@@ -83,12 +83,12 @@ _Complex long double foo3(_Complex long double x) {
 // PPC32LNX-NEXT:    [[RETVAL:%.*]] = alloca { ppc_fp128, ppc_fp128 }, align 16
 // PPC32LNX-NEXT:    [[X:%.*]] = alloca { ppc_fp128, ppc_fp128 }, align 16
 // PPC32LNX-NEXT:    store [8 x i32] [[X_COERCE]], ptr [[X]], align 16
-// PPC32LNX-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { ppc_fp128, ppc_fp128 }, ptr [[X]], i32 0, i32 0
+// PPC32LNX-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // PPC32LNX-NEXT:    [[X_REAL:%.*]] = load ppc_fp128, ptr [[X_REALP]], align 16
-// PPC32LNX-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { ppc_fp128, ppc_fp128 }, ptr [[X]], i32 0, i32 1
+// PPC32LNX-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 16
 // PPC32LNX-NEXT:    [[X_IMAG:%.*]] = load ppc_fp128, ptr [[X_IMAGP]], align 16
-// PPC32LNX-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { ppc_fp128, ppc_fp128 }, ptr [[RETVAL]], i32 0, i32 0
-// PPC32LNX-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { ppc_fp128, ppc_fp128 }, ptr [[RETVAL]], i32 0, i32 1
+// PPC32LNX-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// PPC32LNX-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 16
 // PPC32LNX-NEXT:    store ppc_fp128 [[X_REAL]], ptr [[RETVAL_REALP]], align 16
 // PPC32LNX-NEXT:    store ppc_fp128 [[X_IMAG]], ptr [[RETVAL_IMAGP]], align 16
 // PPC32LNX-NEXT:    [[TMP0:%.*]] = load [8 x i32], ptr [[RETVAL]], align 16

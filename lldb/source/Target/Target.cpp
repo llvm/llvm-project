@@ -2025,11 +2025,14 @@ void Target::ModulesDidLoad(ModuleList &module_list) {
       LoadTypeSummariesForModule(module_sp);
       LoadFormattersForModule(module_sp);
     }
-    m_breakpoint_list.UpdateBreakpoints(module_list, true, false);
-    m_internal_breakpoint_list.UpdateBreakpoints(module_list, true, false);
+    // Process::ModulesDidLoad clears the list of missing language runtimes.
+    // Call it before updating breakpoints, because exception breakpoints ask
+    // for the language runtime while they update.
     if (m_process_sp) {
       m_process_sp->ModulesDidLoad(module_list);
     }
+    m_breakpoint_list.UpdateBreakpoints(module_list, true, false);
+    m_internal_breakpoint_list.UpdateBreakpoints(module_list, true, false);
     m_scratch_type_system_map.ForEach([&](lldb::TypeSystemSP type_system) {
       type_system->ModulesDidLoad(module_list);
       return true;
@@ -2043,11 +2046,8 @@ void Target::ModulesDidLoad(ModuleList &module_list) {
 
 void Target::SymbolsDidLoad(ModuleList &module_list) {
   if (m_valid && module_list.GetSize()) {
-    if (m_process_sp) {
-      for (LanguageRuntime *runtime : m_process_sp->GetLanguageRuntimes()) {
-        runtime->SymbolsDidLoad(module_list);
-      }
-    }
+    if (m_process_sp)
+      m_process_sp->SymbolsDidLoad(module_list);
 
     m_breakpoint_list.UpdateBreakpoints(module_list, true, false);
     m_internal_breakpoint_list.UpdateBreakpoints(module_list, true, false);
@@ -3635,8 +3635,9 @@ Status Target::Install(ProcessLaunchInfo *launch_info) {
   return error;
 }
 
-bool Target::ResolveLoadAddress(addr_t load_addr, Address &so_addr,
-                                uint32_t stop_id, bool allow_section_end) {
+bool Target::ResolveLoadAddress(const ProcessAddress &load_addr,
+                                Address &so_addr, uint32_t stop_id,
+                                bool allow_section_end) {
   return m_section_load_history.ResolveLoadAddress(stop_id, load_addr, so_addr,
                                                    allow_section_end);
 }
@@ -3647,12 +3648,13 @@ bool Target::ResolveFileAddress(lldb::addr_t file_addr,
 }
 
 bool Target::SetSectionLoadAddress(const SectionSP &section_sp,
-                                   addr_t new_section_load_addr,
+                                   const ProcessAddress &new_section_load_addr,
                                    bool warn_multiple) {
-  const addr_t old_section_load_addr =
+  const ProcessAddress old_section_load_addr =
       m_section_load_history.GetSectionLoadAddress(
           SectionLoadHistory::eStopIDNow, section_sp);
-  if (old_section_load_addr != new_section_load_addr) {
+  if (old_section_load_addr.GetSpaceAndValue() !=
+      new_section_load_addr.GetSpaceAndValue()) {
     uint32_t stop_id = 0;
     ProcessSP process_sp(GetProcessSP());
     if (process_sp)
@@ -3706,7 +3708,7 @@ bool Target::SetSectionUnloaded(const lldb::SectionSP &section_sp) {
 }
 
 bool Target::SetSectionUnloaded(const lldb::SectionSP &section_sp,
-                                addr_t load_addr) {
+                                const ProcessAddress &load_addr) {
   uint32_t stop_id = 0;
   ProcessSP process_sp(GetProcessSP());
   if (process_sp)
@@ -6242,7 +6244,8 @@ void Target::ResetStatistics() { m_stats.Reset(*this); }
 
 bool Target::HasLoadedSections() { return !GetSectionLoadList().IsEmpty(); }
 
-lldb::addr_t Target::GetSectionLoadAddress(const lldb::SectionSP &section_sp) {
+ProcessAddress
+Target::GetSectionLoadAddress(const lldb::SectionSP &section_sp) {
   return GetSectionLoadList().GetSectionLoadAddress(section_sp);
 }
 

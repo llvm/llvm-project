@@ -20,12 +20,12 @@
 // PPC32-NEXT:    [[RETVAL:%.*]] = alloca { i8, i8 }, align 1
 // PPC32-NEXT:    [[C:%.*]] = alloca { i8, i8 }, align 1
 // PPC32-NEXT:    store i16 [[C_COERCE]], ptr [[C]], align 1
-// PPC32-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[C]], i32 0, i32 0
+// PPC32-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // PPC32-NEXT:    [[C_REAL:%.*]] = load i8, ptr [[C_REALP]], align 1
-// PPC32-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[C]], i32 0, i32 1
+// PPC32-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 1
 // PPC32-NEXT:    [[C_IMAG:%.*]] = load i8, ptr [[C_IMAGP]], align 1
-// PPC32-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[RETVAL]], i32 0, i32 0
-// PPC32-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[RETVAL]], i32 0, i32 1
+// PPC32-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// PPC32-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 1
 // PPC32-NEXT:    store i8 [[C_REAL]], ptr [[RETVAL_REALP]], align 1
 // PPC32-NEXT:    store i8 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 1
 // PPC32-NEXT:    [[TMP0:%.*]] = load i16, ptr [[RETVAL]], align 1
@@ -34,20 +34,20 @@
 // COMPAT23-LABEL: define dso_local void @complex_char(
 // COMPAT23-SAME: ptr dead_on_unwind noalias writable sret({ i8, i8 }) align 1 [[AGG_RESULT:%.*]], ptr noundef byval({ i8, i8 }) align 1 [[C:%.*]]) #[[ATTR0:[0-9]+]] {
 // COMPAT23-NEXT:  [[ENTRY:.*:]]
-// COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[C]], i32 0, i32 0
+// COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // COMPAT23-NEXT:    [[C_REAL:%.*]] = load i8, ptr [[C_REALP]], align 1
-// COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[C]], i32 0, i32 1
+// COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 1
 // COMPAT23-NEXT:    [[C_IMAG:%.*]] = load i8, ptr [[C_IMAGP]], align 1
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[AGG_RESULT]], i32 0, i32 0
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 1
 // COMPAT23-NEXT:    store i8 [[C_REAL]], ptr [[AGG_RESULT_REALP]], align 1
 // COMPAT23-NEXT:    store i8 [[C_IMAG]], ptr [[AGG_RESULT_IMAGP]], align 1
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP1:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[AGG_RESULT]], i32 0, i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
 // COMPAT23-NEXT:    [[AGG_RESULT_REAL:%.*]] = load i8, ptr [[AGG_RESULT_REALP1]], align 1
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP2:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 1
 // COMPAT23-NEXT:    [[AGG_RESULT_IMAG:%.*]] = load i8, ptr [[AGG_RESULT_IMAGP2]], align 1
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP3:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[AGG_RESULT]], i32 0, i32 0
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP4:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 1
 // COMPAT23-NEXT:    store i8 [[AGG_RESULT_REAL]], ptr [[AGG_RESULT_REALP3]], align 1
 // COMPAT23-NEXT:    store i8 [[AGG_RESULT_IMAG]], ptr [[AGG_RESULT_IMAGP4]], align 1
 // COMPAT23-NEXT:    ret void
@@ -56,12 +56,12 @@
 // OPENBSD-COMPAT23-SAME: ptr noundef byval({ i8, i8 }) align 1 [[C:%.*]]) #[[ATTR0:[0-9]+]] {
 // OPENBSD-COMPAT23-NEXT:  [[ENTRY:.*:]]
 // OPENBSD-COMPAT23-NEXT:    [[RETVAL:%.*]] = alloca { i8, i8 }, align 1
-// OPENBSD-COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[C]], i32 0, i32 0
+// OPENBSD-COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // OPENBSD-COMPAT23-NEXT:    [[C_REAL:%.*]] = load i8, ptr [[C_REALP]], align 1
-// OPENBSD-COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[C]], i32 0, i32 1
+// OPENBSD-COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 1
 // OPENBSD-COMPAT23-NEXT:    [[C_IMAG:%.*]] = load i8, ptr [[C_IMAGP]], align 1
-// OPENBSD-COMPAT23-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[RETVAL]], i32 0, i32 0
-// OPENBSD-COMPAT23-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[RETVAL]], i32 0, i32 1
+// OPENBSD-COMPAT23-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// OPENBSD-COMPAT23-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 1
 // OPENBSD-COMPAT23-NEXT:    store i8 [[C_REAL]], ptr [[RETVAL_REALP]], align 1
 // OPENBSD-COMPAT23-NEXT:    store i8 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 1
 // OPENBSD-COMPAT23-NEXT:    [[TMP0:%.*]] = load i16, ptr [[RETVAL]], align 1
@@ -75,12 +75,12 @@ _Complex char complex_char(_Complex char c) { return c; }
 // PPC32-NEXT:    [[RETVAL:%.*]] = alloca { i16, i16 }, align 2
 // PPC32-NEXT:    [[C:%.*]] = alloca { i16, i16 }, align 2
 // PPC32-NEXT:    store i32 [[C_COERCE]], ptr [[C]], align 2
-// PPC32-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[C]], i32 0, i32 0
+// PPC32-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // PPC32-NEXT:    [[C_REAL:%.*]] = load i16, ptr [[C_REALP]], align 2
-// PPC32-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[C]], i32 0, i32 1
+// PPC32-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 2
 // PPC32-NEXT:    [[C_IMAG:%.*]] = load i16, ptr [[C_IMAGP]], align 2
-// PPC32-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[RETVAL]], i32 0, i32 0
-// PPC32-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[RETVAL]], i32 0, i32 1
+// PPC32-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// PPC32-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 2
 // PPC32-NEXT:    store i16 [[C_REAL]], ptr [[RETVAL_REALP]], align 2
 // PPC32-NEXT:    store i16 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 2
 // PPC32-NEXT:    [[TMP0:%.*]] = load i32, ptr [[RETVAL]], align 2
@@ -89,20 +89,20 @@ _Complex char complex_char(_Complex char c) { return c; }
 // COMPAT23-LABEL: define dso_local void @complex_short(
 // COMPAT23-SAME: ptr dead_on_unwind noalias writable sret({ i16, i16 }) align 2 [[AGG_RESULT:%.*]], ptr noundef byval({ i16, i16 }) align 2 [[C:%.*]]) #[[ATTR0]] {
 // COMPAT23-NEXT:  [[ENTRY:.*:]]
-// COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[C]], i32 0, i32 0
+// COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // COMPAT23-NEXT:    [[C_REAL:%.*]] = load i16, ptr [[C_REALP]], align 2
-// COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[C]], i32 0, i32 1
+// COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 2
 // COMPAT23-NEXT:    [[C_IMAG:%.*]] = load i16, ptr [[C_IMAGP]], align 2
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[AGG_RESULT]], i32 0, i32 0
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 2
 // COMPAT23-NEXT:    store i16 [[C_REAL]], ptr [[AGG_RESULT_REALP]], align 2
 // COMPAT23-NEXT:    store i16 [[C_IMAG]], ptr [[AGG_RESULT_IMAGP]], align 2
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP1:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[AGG_RESULT]], i32 0, i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
 // COMPAT23-NEXT:    [[AGG_RESULT_REAL:%.*]] = load i16, ptr [[AGG_RESULT_REALP1]], align 2
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP2:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 2
 // COMPAT23-NEXT:    [[AGG_RESULT_IMAG:%.*]] = load i16, ptr [[AGG_RESULT_IMAGP2]], align 2
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP3:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[AGG_RESULT]], i32 0, i32 0
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP4:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 2
 // COMPAT23-NEXT:    store i16 [[AGG_RESULT_REAL]], ptr [[AGG_RESULT_REALP3]], align 2
 // COMPAT23-NEXT:    store i16 [[AGG_RESULT_IMAG]], ptr [[AGG_RESULT_IMAGP4]], align 2
 // COMPAT23-NEXT:    ret void
@@ -111,12 +111,12 @@ _Complex char complex_char(_Complex char c) { return c; }
 // OPENBSD-COMPAT23-SAME: ptr noundef byval({ i16, i16 }) align 2 [[C:%.*]]) #[[ATTR0]] {
 // OPENBSD-COMPAT23-NEXT:  [[ENTRY:.*:]]
 // OPENBSD-COMPAT23-NEXT:    [[RETVAL:%.*]] = alloca { i16, i16 }, align 2
-// OPENBSD-COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[C]], i32 0, i32 0
+// OPENBSD-COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // OPENBSD-COMPAT23-NEXT:    [[C_REAL:%.*]] = load i16, ptr [[C_REALP]], align 2
-// OPENBSD-COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[C]], i32 0, i32 1
+// OPENBSD-COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 2
 // OPENBSD-COMPAT23-NEXT:    [[C_IMAG:%.*]] = load i16, ptr [[C_IMAGP]], align 2
-// OPENBSD-COMPAT23-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[RETVAL]], i32 0, i32 0
-// OPENBSD-COMPAT23-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[RETVAL]], i32 0, i32 1
+// OPENBSD-COMPAT23-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// OPENBSD-COMPAT23-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 2
 // OPENBSD-COMPAT23-NEXT:    store i16 [[C_REAL]], ptr [[RETVAL_REALP]], align 2
 // OPENBSD-COMPAT23-NEXT:    store i16 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 2
 // OPENBSD-COMPAT23-NEXT:    [[TMP0:%.*]] = load i32, ptr [[RETVAL]], align 2
@@ -130,12 +130,12 @@ _Complex short complex_short(_Complex short c) { return c; }
 // PPC32-NEXT:    [[RETVAL:%.*]] = alloca { i32, i32 }, align 4
 // PPC32-NEXT:    [[C:%.*]] = alloca { i32, i32 }, align 4
 // PPC32-NEXT:    store i64 [[C_COERCE]], ptr [[C]], align 4
-// PPC32-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 0
+// PPC32-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // PPC32-NEXT:    [[C_REAL:%.*]] = load i32, ptr [[C_REALP]], align 4
-// PPC32-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 1
+// PPC32-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 4
 // PPC32-NEXT:    [[C_IMAG:%.*]] = load i32, ptr [[C_IMAGP]], align 4
-// PPC32-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[RETVAL]], i32 0, i32 0
-// PPC32-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[RETVAL]], i32 0, i32 1
+// PPC32-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// PPC32-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 4
 // PPC32-NEXT:    store i32 [[C_REAL]], ptr [[RETVAL_REALP]], align 4
 // PPC32-NEXT:    store i32 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 4
 // PPC32-NEXT:    [[TMP0:%.*]] = load i64, ptr [[RETVAL]], align 4
@@ -144,20 +144,20 @@ _Complex short complex_short(_Complex short c) { return c; }
 // COMPAT23-LABEL: define dso_local void @complex_int(
 // COMPAT23-SAME: ptr dead_on_unwind noalias writable sret({ i32, i32 }) align 4 [[AGG_RESULT:%.*]], ptr noundef byval({ i32, i32 }) align 4 [[C:%.*]]) #[[ATTR0]] {
 // COMPAT23-NEXT:  [[ENTRY:.*:]]
-// COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 0
+// COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // COMPAT23-NEXT:    [[C_REAL:%.*]] = load i32, ptr [[C_REALP]], align 4
-// COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 1
+// COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 4
 // COMPAT23-NEXT:    [[C_IMAG:%.*]] = load i32, ptr [[C_IMAGP]], align 4
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[AGG_RESULT]], i32 0, i32 0
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 4
 // COMPAT23-NEXT:    store i32 [[C_REAL]], ptr [[AGG_RESULT_REALP]], align 4
 // COMPAT23-NEXT:    store i32 [[C_IMAG]], ptr [[AGG_RESULT_IMAGP]], align 4
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP1:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[AGG_RESULT]], i32 0, i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
 // COMPAT23-NEXT:    [[AGG_RESULT_REAL:%.*]] = load i32, ptr [[AGG_RESULT_REALP1]], align 4
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP2:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 4
 // COMPAT23-NEXT:    [[AGG_RESULT_IMAG:%.*]] = load i32, ptr [[AGG_RESULT_IMAGP2]], align 4
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP3:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[AGG_RESULT]], i32 0, i32 0
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP4:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 4
 // COMPAT23-NEXT:    store i32 [[AGG_RESULT_REAL]], ptr [[AGG_RESULT_REALP3]], align 4
 // COMPAT23-NEXT:    store i32 [[AGG_RESULT_IMAG]], ptr [[AGG_RESULT_IMAGP4]], align 4
 // COMPAT23-NEXT:    ret void
@@ -166,12 +166,12 @@ _Complex short complex_short(_Complex short c) { return c; }
 // OPENBSD-COMPAT23-SAME: ptr noundef byval({ i32, i32 }) align 4 [[C:%.*]]) #[[ATTR0]] {
 // OPENBSD-COMPAT23-NEXT:  [[ENTRY:.*:]]
 // OPENBSD-COMPAT23-NEXT:    [[RETVAL:%.*]] = alloca { i32, i32 }, align 4
-// OPENBSD-COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 0
+// OPENBSD-COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // OPENBSD-COMPAT23-NEXT:    [[C_REAL:%.*]] = load i32, ptr [[C_REALP]], align 4
-// OPENBSD-COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 1
+// OPENBSD-COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 4
 // OPENBSD-COMPAT23-NEXT:    [[C_IMAG:%.*]] = load i32, ptr [[C_IMAGP]], align 4
-// OPENBSD-COMPAT23-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[RETVAL]], i32 0, i32 0
-// OPENBSD-COMPAT23-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[RETVAL]], i32 0, i32 1
+// OPENBSD-COMPAT23-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// OPENBSD-COMPAT23-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 4
 // OPENBSD-COMPAT23-NEXT:    store i32 [[C_REAL]], ptr [[RETVAL_REALP]], align 4
 // OPENBSD-COMPAT23-NEXT:    store i32 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 4
 // OPENBSD-COMPAT23-NEXT:    [[TMP0:%.*]] = load i64, ptr [[RETVAL]], align 4
@@ -185,12 +185,12 @@ _Complex int complex_int(_Complex int c) { return c; }
 // PPC32-NEXT:    [[RETVAL:%.*]] = alloca { i32, i32 }, align 4
 // PPC32-NEXT:    [[C:%.*]] = alloca { i32, i32 }, align 4
 // PPC32-NEXT:    store i64 [[C_COERCE]], ptr [[C]], align 4
-// PPC32-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 0
+// PPC32-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // PPC32-NEXT:    [[C_REAL:%.*]] = load i32, ptr [[C_REALP]], align 4
-// PPC32-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 1
+// PPC32-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 4
 // PPC32-NEXT:    [[C_IMAG:%.*]] = load i32, ptr [[C_IMAGP]], align 4
-// PPC32-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[RETVAL]], i32 0, i32 0
-// PPC32-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[RETVAL]], i32 0, i32 1
+// PPC32-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// PPC32-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 4
 // PPC32-NEXT:    store i32 [[C_REAL]], ptr [[RETVAL_REALP]], align 4
 // PPC32-NEXT:    store i32 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 4
 // PPC32-NEXT:    [[TMP0:%.*]] = load i64, ptr [[RETVAL]], align 4
@@ -199,20 +199,20 @@ _Complex int complex_int(_Complex int c) { return c; }
 // COMPAT23-LABEL: define dso_local void @complex_long(
 // COMPAT23-SAME: ptr dead_on_unwind noalias writable sret({ i32, i32 }) align 4 [[AGG_RESULT:%.*]], ptr noundef byval({ i32, i32 }) align 4 [[C:%.*]]) #[[ATTR0]] {
 // COMPAT23-NEXT:  [[ENTRY:.*:]]
-// COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 0
+// COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // COMPAT23-NEXT:    [[C_REAL:%.*]] = load i32, ptr [[C_REALP]], align 4
-// COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 1
+// COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 4
 // COMPAT23-NEXT:    [[C_IMAG:%.*]] = load i32, ptr [[C_IMAGP]], align 4
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[AGG_RESULT]], i32 0, i32 0
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 4
 // COMPAT23-NEXT:    store i32 [[C_REAL]], ptr [[AGG_RESULT_REALP]], align 4
 // COMPAT23-NEXT:    store i32 [[C_IMAG]], ptr [[AGG_RESULT_IMAGP]], align 4
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP1:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[AGG_RESULT]], i32 0, i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
 // COMPAT23-NEXT:    [[AGG_RESULT_REAL:%.*]] = load i32, ptr [[AGG_RESULT_REALP1]], align 4
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP2:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 4
 // COMPAT23-NEXT:    [[AGG_RESULT_IMAG:%.*]] = load i32, ptr [[AGG_RESULT_IMAGP2]], align 4
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP3:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[AGG_RESULT]], i32 0, i32 0
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP4:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 4
 // COMPAT23-NEXT:    store i32 [[AGG_RESULT_REAL]], ptr [[AGG_RESULT_REALP3]], align 4
 // COMPAT23-NEXT:    store i32 [[AGG_RESULT_IMAG]], ptr [[AGG_RESULT_IMAGP4]], align 4
 // COMPAT23-NEXT:    ret void
@@ -221,12 +221,12 @@ _Complex int complex_int(_Complex int c) { return c; }
 // OPENBSD-COMPAT23-SAME: ptr noundef byval({ i32, i32 }) align 4 [[C:%.*]]) #[[ATTR0]] {
 // OPENBSD-COMPAT23-NEXT:  [[ENTRY:.*:]]
 // OPENBSD-COMPAT23-NEXT:    [[RETVAL:%.*]] = alloca { i32, i32 }, align 4
-// OPENBSD-COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 0
+// OPENBSD-COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // OPENBSD-COMPAT23-NEXT:    [[C_REAL:%.*]] = load i32, ptr [[C_REALP]], align 4
-// OPENBSD-COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[C]], i32 0, i32 1
+// OPENBSD-COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 4
 // OPENBSD-COMPAT23-NEXT:    [[C_IMAG:%.*]] = load i32, ptr [[C_IMAGP]], align 4
-// OPENBSD-COMPAT23-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[RETVAL]], i32 0, i32 0
-// OPENBSD-COMPAT23-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[RETVAL]], i32 0, i32 1
+// OPENBSD-COMPAT23-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// OPENBSD-COMPAT23-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 4
 // OPENBSD-COMPAT23-NEXT:    store i32 [[C_REAL]], ptr [[RETVAL_REALP]], align 4
 // OPENBSD-COMPAT23-NEXT:    store i32 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 4
 // OPENBSD-COMPAT23-NEXT:    [[TMP0:%.*]] = load i64, ptr [[RETVAL]], align 4
@@ -240,12 +240,12 @@ _Complex long complex_long(_Complex long c) { return c; }
 // PPC32-NEXT:    [[RETVAL:%.*]] = alloca { i64, i64 }, align 8
 // PPC32-NEXT:    [[C:%.*]] = alloca { i64, i64 }, align 8
 // PPC32-NEXT:    store [4 x i32] [[C_COERCE]], ptr [[C]], align 8
-// PPC32-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 0
+// PPC32-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // PPC32-NEXT:    [[C_REAL:%.*]] = load i64, ptr [[C_REALP]], align 8
-// PPC32-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 1
+// PPC32-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 8
 // PPC32-NEXT:    [[C_IMAG:%.*]] = load i64, ptr [[C_IMAGP]], align 8
-// PPC32-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[RETVAL]], i32 0, i32 0
-// PPC32-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[RETVAL]], i32 0, i32 1
+// PPC32-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// PPC32-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 8
 // PPC32-NEXT:    store i64 [[C_REAL]], ptr [[RETVAL_REALP]], align 8
 // PPC32-NEXT:    store i64 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 8
 // PPC32-NEXT:    [[TMP0:%.*]] = load [4 x i32], ptr [[RETVAL]], align 8
@@ -254,20 +254,20 @@ _Complex long complex_long(_Complex long c) { return c; }
 // COMPAT23-LABEL: define dso_local void @complex_long_long(
 // COMPAT23-SAME: ptr dead_on_unwind noalias writable sret({ i64, i64 }) align 8 [[AGG_RESULT:%.*]], ptr noundef byval({ i64, i64 }) align 8 [[C:%.*]]) #[[ATTR0]] {
 // COMPAT23-NEXT:  [[ENTRY:.*:]]
-// COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 0
+// COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // COMPAT23-NEXT:    [[C_REAL:%.*]] = load i64, ptr [[C_REALP]], align 8
-// COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 1
+// COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 8
 // COMPAT23-NEXT:    [[C_IMAG:%.*]] = load i64, ptr [[C_IMAGP]], align 8
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[AGG_RESULT]], i32 0, i32 0
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 8
 // COMPAT23-NEXT:    store i64 [[C_REAL]], ptr [[AGG_RESULT_REALP]], align 8
 // COMPAT23-NEXT:    store i64 [[C_IMAG]], ptr [[AGG_RESULT_IMAGP]], align 8
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[AGG_RESULT]], i32 0, i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
 // COMPAT23-NEXT:    [[AGG_RESULT_REAL:%.*]] = load i64, ptr [[AGG_RESULT_REALP1]], align 8
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP2:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 8
 // COMPAT23-NEXT:    [[AGG_RESULT_IMAG:%.*]] = load i64, ptr [[AGG_RESULT_IMAGP2]], align 8
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP3:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[AGG_RESULT]], i32 0, i32 0
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP4:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 8
 // COMPAT23-NEXT:    store i64 [[AGG_RESULT_REAL]], ptr [[AGG_RESULT_REALP3]], align 8
 // COMPAT23-NEXT:    store i64 [[AGG_RESULT_IMAG]], ptr [[AGG_RESULT_IMAGP4]], align 8
 // COMPAT23-NEXT:    ret void
@@ -275,20 +275,20 @@ _Complex long complex_long(_Complex long c) { return c; }
 // OPENBSD-COMPAT23-LABEL: define dso_local void @complex_long_long(
 // OPENBSD-COMPAT23-SAME: ptr dead_on_unwind noalias writable sret({ i64, i64 }) align 8 [[AGG_RESULT:%.*]], ptr noundef byval({ i64, i64 }) align 8 [[C:%.*]]) #[[ATTR0]] {
 // OPENBSD-COMPAT23-NEXT:  [[ENTRY:.*:]]
-// OPENBSD-COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 0
+// OPENBSD-COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // OPENBSD-COMPAT23-NEXT:    [[C_REAL:%.*]] = load i64, ptr [[C_REALP]], align 8
-// OPENBSD-COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[C]], i32 0, i32 1
+// OPENBSD-COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 8
 // OPENBSD-COMPAT23-NEXT:    [[C_IMAG:%.*]] = load i64, ptr [[C_IMAGP]], align 8
-// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[AGG_RESULT]], i32 0, i32 0
-// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[AGG_RESULT]], i32 0, i32 1
+// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
+// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 8
 // OPENBSD-COMPAT23-NEXT:    store i64 [[C_REAL]], ptr [[AGG_RESULT_REALP]], align 8
 // OPENBSD-COMPAT23-NEXT:    store i64 [[C_IMAG]], ptr [[AGG_RESULT_IMAGP]], align 8
-// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_REALP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[AGG_RESULT]], i32 0, i32 0
+// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
 // OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_REAL:%.*]] = load i64, ptr [[AGG_RESULT_REALP1]], align 8
-// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_IMAGP2:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[AGG_RESULT]], i32 0, i32 1
+// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 8
 // OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_IMAG:%.*]] = load i64, ptr [[AGG_RESULT_IMAGP2]], align 8
-// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_REALP3:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[AGG_RESULT]], i32 0, i32 0
-// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_IMAGP4:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[AGG_RESULT]], i32 0, i32 1
+// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_REALP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
+// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_IMAGP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 8
 // OPENBSD-COMPAT23-NEXT:    store i64 [[AGG_RESULT_REAL]], ptr [[AGG_RESULT_REALP3]], align 8
 // OPENBSD-COMPAT23-NEXT:    store i64 [[AGG_RESULT_IMAG]], ptr [[AGG_RESULT_IMAGP4]], align 8
 // OPENBSD-COMPAT23-NEXT:    ret void
@@ -301,12 +301,12 @@ _Complex long long complex_long_long(_Complex long long c) { return c; }
 // PPC32-NEXT:    [[RETVAL:%.*]] = alloca { float, float }, align 4
 // PPC32-NEXT:    [[C:%.*]] = alloca { float, float }, align 4
 // PPC32-NEXT:    store i64 [[C_COERCE]], ptr [[C]], align 4
-// PPC32-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 0
+// PPC32-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // PPC32-NEXT:    [[C_REAL:%.*]] = load float, ptr [[C_REALP]], align 4
-// PPC32-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 1
+// PPC32-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 4
 // PPC32-NEXT:    [[C_IMAG:%.*]] = load float, ptr [[C_IMAGP]], align 4
-// PPC32-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 0
-// PPC32-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 1
+// PPC32-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// PPC32-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 4
 // PPC32-NEXT:    store float [[C_REAL]], ptr [[RETVAL_REALP]], align 4
 // PPC32-NEXT:    store float [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 4
 // PPC32-NEXT:    [[TMP0:%.*]] = load i64, ptr [[RETVAL]], align 4
@@ -315,20 +315,20 @@ _Complex long long complex_long_long(_Complex long long c) { return c; }
 // COMPAT23-LABEL: define dso_local void @complex_float(
 // COMPAT23-SAME: ptr dead_on_unwind noalias writable sret({ float, float }) align 4 [[AGG_RESULT:%.*]], ptr noundef byval({ float, float }) align 4 [[C:%.*]]) #[[ATTR0]] {
 // COMPAT23-NEXT:  [[ENTRY:.*:]]
-// COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 0
+// COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // COMPAT23-NEXT:    [[C_REAL:%.*]] = load float, ptr [[C_REALP]], align 4
-// COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 1
+// COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 4
 // COMPAT23-NEXT:    [[C_IMAG:%.*]] = load float, ptr [[C_IMAGP]], align 4
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[AGG_RESULT]], i32 0, i32 0
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 4
 // COMPAT23-NEXT:    store float [[C_REAL]], ptr [[AGG_RESULT_REALP]], align 4
 // COMPAT23-NEXT:    store float [[C_IMAG]], ptr [[AGG_RESULT_IMAGP]], align 4
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP1:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[AGG_RESULT]], i32 0, i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
 // COMPAT23-NEXT:    [[AGG_RESULT_REAL:%.*]] = load float, ptr [[AGG_RESULT_REALP1]], align 4
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP2:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 4
 // COMPAT23-NEXT:    [[AGG_RESULT_IMAG:%.*]] = load float, ptr [[AGG_RESULT_IMAGP2]], align 4
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP3:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[AGG_RESULT]], i32 0, i32 0
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP4:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 4
 // COMPAT23-NEXT:    store float [[AGG_RESULT_REAL]], ptr [[AGG_RESULT_REALP3]], align 4
 // COMPAT23-NEXT:    store float [[AGG_RESULT_IMAG]], ptr [[AGG_RESULT_IMAGP4]], align 4
 // COMPAT23-NEXT:    ret void
@@ -337,12 +337,12 @@ _Complex long long complex_long_long(_Complex long long c) { return c; }
 // OPENBSD-COMPAT23-SAME: ptr noundef byval({ float, float }) align 4 [[C:%.*]]) #[[ATTR0]] {
 // OPENBSD-COMPAT23-NEXT:  [[ENTRY:.*:]]
 // OPENBSD-COMPAT23-NEXT:    [[RETVAL:%.*]] = alloca { float, float }, align 4
-// OPENBSD-COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 0
+// OPENBSD-COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // OPENBSD-COMPAT23-NEXT:    [[C_REAL:%.*]] = load float, ptr [[C_REALP]], align 4
-// OPENBSD-COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 1
+// OPENBSD-COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 4
 // OPENBSD-COMPAT23-NEXT:    [[C_IMAG:%.*]] = load float, ptr [[C_IMAGP]], align 4
-// OPENBSD-COMPAT23-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 0
-// OPENBSD-COMPAT23-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 1
+// OPENBSD-COMPAT23-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// OPENBSD-COMPAT23-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 4
 // OPENBSD-COMPAT23-NEXT:    store float [[C_REAL]], ptr [[RETVAL_REALP]], align 4
 // OPENBSD-COMPAT23-NEXT:    store float [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 4
 // OPENBSD-COMPAT23-NEXT:    [[TMP0:%.*]] = load i64, ptr [[RETVAL]], align 4
@@ -356,12 +356,12 @@ _Complex float complex_float(_Complex float c) { return c; }
 // PPC32-NEXT:    [[RETVAL:%.*]] = alloca { double, double }, align 8
 // PPC32-NEXT:    [[C:%.*]] = alloca { double, double }, align 8
 // PPC32-NEXT:    store [4 x i32] [[C_COERCE]], ptr [[C]], align 8
-// PPC32-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 0
+// PPC32-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // PPC32-NEXT:    [[C_REAL:%.*]] = load double, ptr [[C_REALP]], align 8
-// PPC32-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 1
+// PPC32-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 8
 // PPC32-NEXT:    [[C_IMAG:%.*]] = load double, ptr [[C_IMAGP]], align 8
-// PPC32-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[RETVAL]], i32 0, i32 0
-// PPC32-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[RETVAL]], i32 0, i32 1
+// PPC32-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// PPC32-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 8
 // PPC32-NEXT:    store double [[C_REAL]], ptr [[RETVAL_REALP]], align 8
 // PPC32-NEXT:    store double [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 8
 // PPC32-NEXT:    [[TMP0:%.*]] = load [4 x i32], ptr [[RETVAL]], align 8
@@ -370,20 +370,20 @@ _Complex float complex_float(_Complex float c) { return c; }
 // COMPAT23-LABEL: define dso_local void @complex_double(
 // COMPAT23-SAME: ptr dead_on_unwind noalias writable sret({ double, double }) align 8 [[AGG_RESULT:%.*]], ptr noundef byval({ double, double }) align 8 [[C:%.*]]) #[[ATTR0]] {
 // COMPAT23-NEXT:  [[ENTRY:.*:]]
-// COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 0
+// COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // COMPAT23-NEXT:    [[C_REAL:%.*]] = load double, ptr [[C_REALP]], align 8
-// COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 1
+// COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 8
 // COMPAT23-NEXT:    [[C_IMAG:%.*]] = load double, ptr [[C_IMAGP]], align 8
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[AGG_RESULT]], i32 0, i32 0
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 8
 // COMPAT23-NEXT:    store double [[C_REAL]], ptr [[AGG_RESULT_REALP]], align 8
 // COMPAT23-NEXT:    store double [[C_IMAG]], ptr [[AGG_RESULT_IMAGP]], align 8
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP1:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[AGG_RESULT]], i32 0, i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
 // COMPAT23-NEXT:    [[AGG_RESULT_REAL:%.*]] = load double, ptr [[AGG_RESULT_REALP1]], align 8
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP2:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 8
 // COMPAT23-NEXT:    [[AGG_RESULT_IMAG:%.*]] = load double, ptr [[AGG_RESULT_IMAGP2]], align 8
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP3:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[AGG_RESULT]], i32 0, i32 0
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP4:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 8
 // COMPAT23-NEXT:    store double [[AGG_RESULT_REAL]], ptr [[AGG_RESULT_REALP3]], align 8
 // COMPAT23-NEXT:    store double [[AGG_RESULT_IMAG]], ptr [[AGG_RESULT_IMAGP4]], align 8
 // COMPAT23-NEXT:    ret void
@@ -391,20 +391,20 @@ _Complex float complex_float(_Complex float c) { return c; }
 // OPENBSD-COMPAT23-LABEL: define dso_local void @complex_double(
 // OPENBSD-COMPAT23-SAME: ptr dead_on_unwind noalias writable sret({ double, double }) align 8 [[AGG_RESULT:%.*]], ptr noundef byval({ double, double }) align 8 [[C:%.*]]) #[[ATTR0]] {
 // OPENBSD-COMPAT23-NEXT:  [[ENTRY:.*:]]
-// OPENBSD-COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 0
+// OPENBSD-COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // OPENBSD-COMPAT23-NEXT:    [[C_REAL:%.*]] = load double, ptr [[C_REALP]], align 8
-// OPENBSD-COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 1
+// OPENBSD-COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 8
 // OPENBSD-COMPAT23-NEXT:    [[C_IMAG:%.*]] = load double, ptr [[C_IMAGP]], align 8
-// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[AGG_RESULT]], i32 0, i32 0
-// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[AGG_RESULT]], i32 0, i32 1
+// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
+// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 8
 // OPENBSD-COMPAT23-NEXT:    store double [[C_REAL]], ptr [[AGG_RESULT_REALP]], align 8
 // OPENBSD-COMPAT23-NEXT:    store double [[C_IMAG]], ptr [[AGG_RESULT_IMAGP]], align 8
-// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_REALP1:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[AGG_RESULT]], i32 0, i32 0
+// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
 // OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_REAL:%.*]] = load double, ptr [[AGG_RESULT_REALP1]], align 8
-// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_IMAGP2:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[AGG_RESULT]], i32 0, i32 1
+// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 8
 // OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_IMAG:%.*]] = load double, ptr [[AGG_RESULT_IMAGP2]], align 8
-// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_REALP3:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[AGG_RESULT]], i32 0, i32 0
-// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_IMAGP4:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[AGG_RESULT]], i32 0, i32 1
+// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_REALP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
+// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_IMAGP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 8
 // OPENBSD-COMPAT23-NEXT:    store double [[AGG_RESULT_REAL]], ptr [[AGG_RESULT_REALP3]], align 8
 // OPENBSD-COMPAT23-NEXT:    store double [[AGG_RESULT_IMAG]], ptr [[AGG_RESULT_IMAGP4]], align 8
 // OPENBSD-COMPAT23-NEXT:    ret void
@@ -417,12 +417,12 @@ _Complex double complex_double(_Complex double c) { return c; }
 // PPC32-NEXT:    [[RETVAL:%.*]] = alloca { ppc_fp128, ppc_fp128 }, align 16
 // PPC32-NEXT:    [[C:%.*]] = alloca { ppc_fp128, ppc_fp128 }, align 16
 // PPC32-NEXT:    store [8 x i32] [[C_COERCE]], ptr [[C]], align 16
-// PPC32-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { ppc_fp128, ppc_fp128 }, ptr [[C]], i32 0, i32 0
+// PPC32-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // PPC32-NEXT:    [[C_REAL:%.*]] = load ppc_fp128, ptr [[C_REALP]], align 16
-// PPC32-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { ppc_fp128, ppc_fp128 }, ptr [[C]], i32 0, i32 1
+// PPC32-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 16
 // PPC32-NEXT:    [[C_IMAG:%.*]] = load ppc_fp128, ptr [[C_IMAGP]], align 16
-// PPC32-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { ppc_fp128, ppc_fp128 }, ptr [[RETVAL]], i32 0, i32 0
-// PPC32-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { ppc_fp128, ppc_fp128 }, ptr [[RETVAL]], i32 0, i32 1
+// PPC32-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 0
+// PPC32-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i32 16
 // PPC32-NEXT:    store ppc_fp128 [[C_REAL]], ptr [[RETVAL_REALP]], align 16
 // PPC32-NEXT:    store ppc_fp128 [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 16
 // PPC32-NEXT:    [[TMP0:%.*]] = load [8 x i32], ptr [[RETVAL]], align 16
@@ -431,20 +431,20 @@ _Complex double complex_double(_Complex double c) { return c; }
 // COMPAT23-LABEL: define dso_local void @complex_long_double(
 // COMPAT23-SAME: ptr dead_on_unwind noalias writable sret({ ppc_fp128, ppc_fp128 }) align 16 [[AGG_RESULT:%.*]], ptr noundef byval({ ppc_fp128, ppc_fp128 }) align 16 [[C:%.*]]) #[[ATTR0]] {
 // COMPAT23-NEXT:  [[ENTRY:.*:]]
-// COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { ppc_fp128, ppc_fp128 }, ptr [[C]], i32 0, i32 0
+// COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // COMPAT23-NEXT:    [[C_REAL:%.*]] = load ppc_fp128, ptr [[C_REALP]], align 16
-// COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { ppc_fp128, ppc_fp128 }, ptr [[C]], i32 0, i32 1
+// COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 16
 // COMPAT23-NEXT:    [[C_IMAG:%.*]] = load ppc_fp128, ptr [[C_IMAGP]], align 16
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP:%.*]] = getelementptr inbounds nuw { ppc_fp128, ppc_fp128 }, ptr [[AGG_RESULT]], i32 0, i32 0
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP:%.*]] = getelementptr inbounds nuw { ppc_fp128, ppc_fp128 }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 16
 // COMPAT23-NEXT:    store ppc_fp128 [[C_REAL]], ptr [[AGG_RESULT_REALP]], align 16
 // COMPAT23-NEXT:    store ppc_fp128 [[C_IMAG]], ptr [[AGG_RESULT_IMAGP]], align 16
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP1:%.*]] = getelementptr inbounds nuw { ppc_fp128, ppc_fp128 }, ptr [[AGG_RESULT]], i32 0, i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
 // COMPAT23-NEXT:    [[AGG_RESULT_REAL:%.*]] = load ppc_fp128, ptr [[AGG_RESULT_REALP1]], align 16
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP2:%.*]] = getelementptr inbounds nuw { ppc_fp128, ppc_fp128 }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 16
 // COMPAT23-NEXT:    [[AGG_RESULT_IMAG:%.*]] = load ppc_fp128, ptr [[AGG_RESULT_IMAGP2]], align 16
-// COMPAT23-NEXT:    [[AGG_RESULT_REALP3:%.*]] = getelementptr inbounds nuw { ppc_fp128, ppc_fp128 }, ptr [[AGG_RESULT]], i32 0, i32 0
-// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP4:%.*]] = getelementptr inbounds nuw { ppc_fp128, ppc_fp128 }, ptr [[AGG_RESULT]], i32 0, i32 1
+// COMPAT23-NEXT:    [[AGG_RESULT_REALP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
+// COMPAT23-NEXT:    [[AGG_RESULT_IMAGP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 16
 // COMPAT23-NEXT:    store ppc_fp128 [[AGG_RESULT_REAL]], ptr [[AGG_RESULT_REALP3]], align 16
 // COMPAT23-NEXT:    store ppc_fp128 [[AGG_RESULT_IMAG]], ptr [[AGG_RESULT_IMAGP4]], align 16
 // COMPAT23-NEXT:    ret void
@@ -452,20 +452,20 @@ _Complex double complex_double(_Complex double c) { return c; }
 // OPENBSD-COMPAT23-LABEL: define dso_local void @complex_long_double(
 // OPENBSD-COMPAT23-SAME: ptr dead_on_unwind noalias writable sret({ double, double }) align 8 [[AGG_RESULT:%.*]], ptr noundef byval({ double, double }) align 8 [[C:%.*]]) #[[ATTR0]] {
 // OPENBSD-COMPAT23-NEXT:  [[ENTRY:.*:]]
-// OPENBSD-COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 0
+// OPENBSD-COMPAT23-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 0
 // OPENBSD-COMPAT23-NEXT:    [[C_REAL:%.*]] = load double, ptr [[C_REALP]], align 8
-// OPENBSD-COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 1
+// OPENBSD-COMPAT23-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i32 8
 // OPENBSD-COMPAT23-NEXT:    [[C_IMAG:%.*]] = load double, ptr [[C_IMAGP]], align 8
-// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[AGG_RESULT]], i32 0, i32 0
-// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[AGG_RESULT]], i32 0, i32 1
+// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
+// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 8
 // OPENBSD-COMPAT23-NEXT:    store double [[C_REAL]], ptr [[AGG_RESULT_REALP]], align 8
 // OPENBSD-COMPAT23-NEXT:    store double [[C_IMAG]], ptr [[AGG_RESULT_IMAGP]], align 8
-// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_REALP1:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[AGG_RESULT]], i32 0, i32 0
+// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
 // OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_REAL:%.*]] = load double, ptr [[AGG_RESULT_REALP1]], align 8
-// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_IMAGP2:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[AGG_RESULT]], i32 0, i32 1
+// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 8
 // OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_IMAG:%.*]] = load double, ptr [[AGG_RESULT_IMAGP2]], align 8
-// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_REALP3:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[AGG_RESULT]], i32 0, i32 0
-// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_IMAGP4:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[AGG_RESULT]], i32 0, i32 1
+// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_REALP3:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 0
+// OPENBSD-COMPAT23-NEXT:    [[AGG_RESULT_IMAGP4:%.*]] = getelementptr inbounds nuw i8, ptr [[AGG_RESULT]], i32 8
 // OPENBSD-COMPAT23-NEXT:    store double [[AGG_RESULT_REAL]], ptr [[AGG_RESULT_REALP3]], align 8
 // OPENBSD-COMPAT23-NEXT:    store double [[AGG_RESULT_IMAG]], ptr [[AGG_RESULT_IMAGP4]], align 8
 // OPENBSD-COMPAT23-NEXT:    ret void

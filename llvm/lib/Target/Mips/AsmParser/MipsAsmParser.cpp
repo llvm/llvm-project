@@ -58,6 +58,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -247,6 +248,9 @@ class MipsAsmParser : public MCTargetAsmParser, public MipsInstEmitter {
   MacroExpanderResultTy tryExpandInstruction(MCInst &Inst, SMLoc IDLoc,
                                              MCStreamer &Out,
                                              const MCSubtargetInfo *STI);
+
+  // Emits a branch together with the delay slot the expansion fills itself.
+  void emitWithFilledDelaySlot(function_ref<void()> EmitBranchAndSlot);
 
   bool expandJalWithRegs(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
                          const MCSubtargetInfo *STI);
@@ -496,8 +500,13 @@ class MipsAsmParser : public MCTargetAsmParser, public MipsInstEmitter {
     FeatureBitset FeatureBits = OldFeatures;
     FeatureBits &= ~MipsAssemblerOptions::AllArchRelatedMask;
     STI.setFeatureBits(FeatureBits);
-    setAvailableFeatures(
-        ComputeAvailableFeatures(STI.ToggleFeature(ArchFeature)));
+    FeatureBits = STI.ToggleFeature(ArchFeature);
+    // Like GNU as, select 64-bit FPRs for MIPS III and later, and MIPS32r6.
+    if ((FeatureBits[Mips::FeatureMips3] ||
+         FeatureBits[Mips::FeatureMips32r6]) &&
+        !FeatureBits[Mips::FeatureFP64Bit])
+      FeatureBits = STI.ToggleFeature(Mips::FeatureFP64Bit);
+    setAvailableFeatures(ComputeAvailableFeatures(FeatureBits));
     AssemblerOptions.back()->setFeatures(STI.getFeatureBits());
     emitHazardNopsForISAChange(OldFeatures);
   }
@@ -3048,6 +3057,22 @@ MipsAsmParser::tryExpandInstruction(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
   }
 }
 
+void MipsAsmParser::emitWithFilledDelaySlot(
+    function_ref<void()> EmitBranchAndSlot) {
+  // In reorder mode, the emitted assembly would get another delay slot when
+  // assembled again (e.g. inline asm). Mark the already filled slot as
+  // noreorder without changing the mode of the surrounding code.
+  if (!AssemblerOptions.back()->isReorder()) {
+    EmitBranchAndSlot();
+    return;
+  }
+  MipsTargetStreamer &TOut = getTargetStreamer();
+  TOut.emitDirectiveSetPush();
+  TOut.emitDirectiveSetNoReorder();
+  EmitBranchAndSlot();
+  TOut.emitDirectiveSetPop();
+}
+
 bool MipsAsmParser::expandJalWithRegs(MCInst &Inst, SMLoc IDLoc,
                                       MCStreamer &Out,
                                       const MCSubtargetInfo *STI) {
@@ -3082,14 +3107,18 @@ bool MipsAsmParser::expandJalWithRegs(MCInst &Inst, SMLoc IDLoc,
     const MCOperand SecondRegOp = Inst.getOperand(1);
     JalrInst.addOperand(SecondRegOp);
   }
-  emitInstruction(JalrInst, *STI);
 
   // If .set reorder is active and branch instruction has a delay slot,
   // emit a NOP after it.
   const MCInstrDesc &MCID = MII.get(JalrInst.getOpcode());
-  if (MCID.hasDelaySlot() && AssemblerOptions.back()->isReorder())
-    TOut.emitEmptyDelaySlot(hasShortDelaySlot(JalrInst), IDLoc,
-                            STI);
+  if (!MCID.hasDelaySlot() || !AssemblerOptions.back()->isReorder()) {
+    emitInstruction(JalrInst, *STI);
+    return false;
+  }
+  emitWithFilledDelaySlot([&] {
+    emitInstruction(JalrInst, *STI);
+    TOut.emitEmptyDelaySlot(hasShortDelaySlot(JalrInst), IDLoc, STI);
+  });
 
   return false;
 }
@@ -4114,13 +4143,18 @@ bool MipsAsmParser::expandUncondBranchMMPseudo(MCInst &Inst, SMLoc IDLoc,
       Inst.addOperand(MCOperand::createImm(Offset.getImm()));
     }
   }
-  emitInstruction(Inst, *STI);
 
   // If .set reorder is active and branch instruction has a delay slot,
   // emit a NOP after it.
   const MCInstrDesc &MCID = MII.get(Inst.getOpcode());
-  if (MCID.hasDelaySlot() && AssemblerOptions.back()->isReorder())
+  if (!MCID.hasDelaySlot() || !AssemblerOptions.back()->isReorder()) {
+    emitInstruction(Inst, *STI);
+    return false;
+  }
+  emitWithFilledDelaySlot([&] {
+    emitInstruction(Inst, *STI);
     TOut.emitEmptyDelaySlot(true, IDLoc, STI);
+  });
 
   return false;
 }
@@ -4803,8 +4837,10 @@ bool MipsAsmParser::expandDivRem(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
       BrTarget = Context.createTempSymbol();
       LabelOp =
           MCOperand::createExpr(MCSymbolRefExpr::create(BrTarget, Context));
-      TOut.emitRRX(Mips::BNE, RtReg, ZeroReg, LabelOp, IDLoc, STI);
-      TOut.emitNop(IDLoc, STI);
+      emitWithFilledDelaySlot([&] {
+        TOut.emitRRX(Mips::BNE, RtReg, ZeroReg, LabelOp, IDLoc, STI);
+        TOut.emitNop(IDLoc, STI);
+      });
     }
 
     if (!UseTraps)
@@ -4812,6 +4848,37 @@ bool MipsAsmParser::expandDivRem(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
 
     if (!UseTraps)
       TOut.getStreamer().emitLabel(BrTarget);
+  }
+
+  // Like GAS, check signed division for overflow (the most negative value
+  // divided by -1) and break or trap with code 6. This needs $at, so skip
+  // it after .set noat.
+  if (Signed && canUseATReg()) {
+    MCRegister ATReg = getATReg(IDLoc);
+    MCSymbol *OvfTarget = Context.createTempSymbol();
+    MCOperand OvfLabel =
+        MCOperand::createExpr(MCSymbolRefExpr::create(OvfTarget, Context));
+    if (loadImmediate(-1, ATReg, MCRegister(), !IsMips64, false, IDLoc, Out,
+                      STI))
+      return true;
+    emitWithFilledDelaySlot([&] {
+      TOut.emitRRX(Mips::BNE, RtReg, ATReg, OvfLabel, IDLoc, STI);
+      TOut.emitNop(IDLoc, STI);
+    });
+    if (loadImmediate(IsMips64 ? std::numeric_limits<int64_t>::min()
+                               : std::numeric_limits<int32_t>::min(),
+                      ATReg, MCRegister(), !IsMips64, false, IDLoc, Out, STI))
+      return true;
+    if (UseTraps) {
+      TOut.emitRRI(Mips::TEQ, RsReg, ATReg, 0x6, IDLoc, STI);
+    } else {
+      emitWithFilledDelaySlot([&] {
+        TOut.emitRRX(Mips::BNE, RsReg, ATReg, OvfLabel, IDLoc, STI);
+        TOut.emitNop(IDLoc, STI);
+      });
+      TOut.emitII(Mips::BREAK, 0x6, 0, IDLoc, STI);
+    }
+    TOut.getStreamer().emitLabel(OvfTarget);
   }
 
   TOut.emitR(isDiv ? Mips::MFLO : Mips::MFHI, RdReg, IDLoc, STI);
@@ -5374,33 +5441,29 @@ bool MipsAsmParser::expandRotation(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
     return true;
   }
 
-  if (hasMips32()) {
-    switch (Inst.getOpcode()) {
-    default:
-      llvm_unreachable("unexpected instruction opcode");
-    case Mips::ROL:
-      FirstShift = Mips::SRLV;
-      SecondShift = Mips::SLLV;
-      break;
-    case Mips::ROR:
-      FirstShift = Mips::SLLV;
-      SecondShift = Mips::SRLV;
-      break;
-    }
-
-    ATReg = getATReg(Inst.getLoc());
-    if (!ATReg)
-      return true;
-
-    TOut.emitRRR(Mips::SUBu, ATReg, Mips::R0, TReg, Inst.getLoc(), STI);
-    TOut.emitRRR(FirstShift, ATReg, SReg, ATReg, Inst.getLoc(), STI);
-    TOut.emitRRR(SecondShift, DReg, SReg, TReg, Inst.getLoc(), STI);
-    TOut.emitRRR(Mips::OR, DReg, DReg, ATReg, Inst.getLoc(), STI);
-
-    return false;
+  switch (Inst.getOpcode()) {
+  default:
+    llvm_unreachable("unexpected instruction opcode");
+  case Mips::ROL:
+    FirstShift = Mips::SRLV;
+    SecondShift = Mips::SLLV;
+    break;
+  case Mips::ROR:
+    FirstShift = Mips::SLLV;
+    SecondShift = Mips::SRLV;
+    break;
   }
 
-  return true;
+  ATReg = getATReg(Inst.getLoc());
+  if (!ATReg)
+    return true;
+
+  TOut.emitRRR(Mips::SUBu, ATReg, Mips::R0, TReg, Inst.getLoc(), STI);
+  TOut.emitRRR(FirstShift, ATReg, SReg, ATReg, Inst.getLoc(), STI);
+  TOut.emitRRR(SecondShift, DReg, SReg, TReg, Inst.getLoc(), STI);
+  TOut.emitRRR(Mips::OR, DReg, DReg, ATReg, Inst.getLoc(), STI);
+
+  return false;
 }
 
 bool MipsAsmParser::expandRotationImm(MCInst &Inst, SMLoc IDLoc,
@@ -5433,37 +5496,33 @@ bool MipsAsmParser::expandRotationImm(MCInst &Inst, SMLoc IDLoc,
     return true;
   }
 
-  if (hasMips32()) {
-    if (ImmValue == 0) {
-      TOut.emitRRI(Mips::SRL, DReg, SReg, 0, Inst.getLoc(), STI);
-      return false;
-    }
-
-    switch (Inst.getOpcode()) {
-    default:
-      llvm_unreachable("unexpected instruction opcode");
-    case Mips::ROLImm:
-      FirstShift = Mips::SLL;
-      SecondShift = Mips::SRL;
-      break;
-    case Mips::RORImm:
-      FirstShift = Mips::SRL;
-      SecondShift = Mips::SLL;
-      break;
-    }
-
-    ATReg = getATReg(Inst.getLoc());
-    if (!ATReg)
-      return true;
-
-    TOut.emitRRI(FirstShift, ATReg, SReg, ImmValue, Inst.getLoc(), STI);
-    TOut.emitRRI(SecondShift, DReg, SReg, 32 - ImmValue, Inst.getLoc(), STI);
-    TOut.emitRRR(Mips::OR, DReg, DReg, ATReg, Inst.getLoc(), STI);
-
+  if (ImmValue == 0) {
+    TOut.emitRRI(Mips::SRL, DReg, SReg, 0, Inst.getLoc(), STI);
     return false;
   }
 
-  return true;
+  switch (Inst.getOpcode()) {
+  default:
+    llvm_unreachable("unexpected instruction opcode");
+  case Mips::ROLImm:
+    FirstShift = Mips::SLL;
+    SecondShift = Mips::SRL;
+    break;
+  case Mips::RORImm:
+    FirstShift = Mips::SRL;
+    SecondShift = Mips::SLL;
+    break;
+  }
+
+  ATReg = getATReg(Inst.getLoc());
+  if (!ATReg)
+    return true;
+
+  TOut.emitRRI(FirstShift, ATReg, SReg, ImmValue, Inst.getLoc(), STI);
+  TOut.emitRRI(SecondShift, DReg, SReg, 32 - ImmValue, Inst.getLoc(), STI);
+  TOut.emitRRR(Mips::OR, DReg, DReg, ATReg, Inst.getLoc(), STI);
+
+  return false;
 }
 
 bool MipsAsmParser::expandDRotation(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
@@ -5499,33 +5558,29 @@ bool MipsAsmParser::expandDRotation(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
     return true;
   }
 
-  if (hasMips64()) {
-    switch (Inst.getOpcode()) {
-    default:
-      llvm_unreachable("unexpected instruction opcode");
-    case Mips::DROL:
-      FirstShift = Mips::DSRLV;
-      SecondShift = Mips::DSLLV;
-      break;
-    case Mips::DROR:
-      FirstShift = Mips::DSLLV;
-      SecondShift = Mips::DSRLV;
-      break;
-    }
-
-    ATReg = getATReg(Inst.getLoc());
-    if (!ATReg)
-      return true;
-
-    TOut.emitRRR(Mips::DSUBu, ATReg, Mips::R0, TReg, Inst.getLoc(), STI);
-    TOut.emitRRR(FirstShift, ATReg, SReg, ATReg, Inst.getLoc(), STI);
-    TOut.emitRRR(SecondShift, DReg, SReg, TReg, Inst.getLoc(), STI);
-    TOut.emitRRR(Mips::OR, DReg, DReg, ATReg, Inst.getLoc(), STI);
-
-    return false;
+  switch (Inst.getOpcode()) {
+  default:
+    llvm_unreachable("unexpected instruction opcode");
+  case Mips::DROL:
+    FirstShift = Mips::DSRLV;
+    SecondShift = Mips::DSLLV;
+    break;
+  case Mips::DROR:
+    FirstShift = Mips::DSLLV;
+    SecondShift = Mips::DSRLV;
+    break;
   }
 
-  return true;
+  ATReg = getATReg(Inst.getLoc());
+  if (!ATReg)
+    return true;
+
+  TOut.emitRRR(Mips::DSUBu, ATReg, Mips::R0, TReg, Inst.getLoc(), STI);
+  TOut.emitRRR(FirstShift, ATReg, SReg, ATReg, Inst.getLoc(), STI);
+  TOut.emitRRR(SecondShift, DReg, SReg, TReg, Inst.getLoc(), STI);
+  TOut.emitRRR(Mips::OR, DReg, DReg, ATReg, Inst.getLoc(), STI);
+
+  return false;
 }
 
 bool MipsAsmParser::expandDRotationImm(MCInst &Inst, SMLoc IDLoc,
@@ -5567,58 +5622,54 @@ bool MipsAsmParser::expandDRotationImm(MCInst &Inst, SMLoc IDLoc,
     return false;
   }
 
-  if (hasMips64()) {
-    if (ImmValue == 0) {
-      TOut.emitRRI(Mips::DSRL, DReg, SReg, 0, Inst.getLoc(), STI);
-      return false;
-    }
-
-    switch (Inst.getOpcode()) {
-    default:
-      llvm_unreachable("unexpected instruction opcode");
-    case Mips::DROLImm:
-      if ((ImmValue >= 1) && (ImmValue <= 31)) {
-        FirstShift = Mips::DSLL;
-        SecondShift = Mips::DSRL32;
-      }
-      if (ImmValue == 32) {
-        FirstShift = Mips::DSLL32;
-        SecondShift = Mips::DSRL32;
-      }
-      if ((ImmValue >= 33) && (ImmValue <= 63)) {
-        FirstShift = Mips::DSLL32;
-        SecondShift = Mips::DSRL;
-      }
-      break;
-    case Mips::DRORImm:
-      if ((ImmValue >= 1) && (ImmValue <= 31)) {
-        FirstShift = Mips::DSRL;
-        SecondShift = Mips::DSLL32;
-      }
-      if (ImmValue == 32) {
-        FirstShift = Mips::DSRL32;
-        SecondShift = Mips::DSLL32;
-      }
-      if ((ImmValue >= 33) && (ImmValue <= 63)) {
-        FirstShift = Mips::DSRL32;
-        SecondShift = Mips::DSLL;
-      }
-      break;
-    }
-
-    ATReg = getATReg(Inst.getLoc());
-    if (!ATReg)
-      return true;
-
-    TOut.emitRRI(FirstShift, ATReg, SReg, ImmValue % 32, Inst.getLoc(), STI);
-    TOut.emitRRI(SecondShift, DReg, SReg, (32 - ImmValue % 32) % 32,
-                 Inst.getLoc(), STI);
-    TOut.emitRRR(Mips::OR, DReg, DReg, ATReg, Inst.getLoc(), STI);
-
+  if (ImmValue == 0) {
+    TOut.emitRRI(Mips::DSRL, DReg, SReg, 0, Inst.getLoc(), STI);
     return false;
   }
 
-  return true;
+  switch (Inst.getOpcode()) {
+  default:
+    llvm_unreachable("unexpected instruction opcode");
+  case Mips::DROLImm:
+    if ((ImmValue >= 1) && (ImmValue <= 31)) {
+      FirstShift = Mips::DSLL;
+      SecondShift = Mips::DSRL32;
+    }
+    if (ImmValue == 32) {
+      FirstShift = Mips::DSLL32;
+      SecondShift = Mips::DSRL32;
+    }
+    if ((ImmValue >= 33) && (ImmValue <= 63)) {
+      FirstShift = Mips::DSLL32;
+      SecondShift = Mips::DSRL;
+    }
+    break;
+  case Mips::DRORImm:
+    if ((ImmValue >= 1) && (ImmValue <= 31)) {
+      FirstShift = Mips::DSRL;
+      SecondShift = Mips::DSLL32;
+    }
+    if (ImmValue == 32) {
+      FirstShift = Mips::DSRL32;
+      SecondShift = Mips::DSLL32;
+    }
+    if ((ImmValue >= 33) && (ImmValue <= 63)) {
+      FirstShift = Mips::DSRL32;
+      SecondShift = Mips::DSLL;
+    }
+    break;
+  }
+
+  ATReg = getATReg(Inst.getLoc());
+  if (!ATReg)
+    return true;
+
+  TOut.emitRRI(FirstShift, ATReg, SReg, ImmValue % 32, Inst.getLoc(), STI);
+  TOut.emitRRI(SecondShift, DReg, SReg, (32 - ImmValue % 32) % 32,
+               Inst.getLoc(), STI);
+  TOut.emitRRR(Mips::OR, DReg, DReg, ATReg, Inst.getLoc(), STI);
+
+  return false;
 }
 
 bool MipsAsmParser::expandAbs(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
@@ -5627,11 +5678,13 @@ bool MipsAsmParser::expandAbs(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
   MCRegister FirstRegOp = Inst.getOperand(0).getReg();
   MCRegister SecondRegOp = Inst.getOperand(1).getReg();
 
-  TOut.emitRI(Mips::BGEZ, SecondRegOp, 8, IDLoc, STI);
-  if (FirstRegOp != SecondRegOp)
-    TOut.emitRRR(Mips::ADDu, FirstRegOp, SecondRegOp, Mips::R0, IDLoc, STI);
-  else
-    TOut.emitEmptyDelaySlot(false, IDLoc, STI);
+  emitWithFilledDelaySlot([&] {
+    TOut.emitRI(Mips::BGEZ, SecondRegOp, 8, IDLoc, STI);
+    if (FirstRegOp != SecondRegOp)
+      TOut.emitRRR(Mips::ADDu, FirstRegOp, SecondRegOp, Mips::R0, IDLoc, STI);
+    else
+      TOut.emitEmptyDelaySlot(false, IDLoc, STI);
+  });
   TOut.emitRRR(Mips::SUB, FirstRegOp, Mips::R0, SecondRegOp, IDLoc, STI);
 
   return false;
@@ -5689,9 +5742,10 @@ bool MipsAsmParser::expandMulO(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
     MCOperand LabelOp =
         MCOperand::createExpr(MCSymbolRefExpr::create(BrTarget, Context));
 
-    TOut.emitRRX(Mips::BEQ, DstReg, ATReg, LabelOp, IDLoc, STI);
-    if (AssemblerOptions.back()->isReorder())
+    emitWithFilledDelaySlot([&] {
+      TOut.emitRRX(Mips::BEQ, DstReg, ATReg, LabelOp, IDLoc, STI);
       TOut.emitNop(IDLoc, STI);
+    });
     TOut.emitII(Mips::BREAK, 6, 0, IDLoc, STI);
 
     TOut.getStreamer().emitLabel(BrTarget);
@@ -5726,9 +5780,10 @@ bool MipsAsmParser::expandMulOU(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
     MCOperand LabelOp =
         MCOperand::createExpr(MCSymbolRefExpr::create(BrTarget, Context));
 
-    TOut.emitRRX(Mips::BEQ, ATReg, Mips::R0, LabelOp, IDLoc, STI);
-    if (AssemblerOptions.back()->isReorder())
+    emitWithFilledDelaySlot([&] {
+      TOut.emitRRX(Mips::BEQ, ATReg, Mips::R0, LabelOp, IDLoc, STI);
       TOut.emitNop(IDLoc, STI);
+    });
     TOut.emitII(Mips::BREAK, 6, 0, IDLoc, STI);
 
     TOut.getStreamer().emitLabel(BrTarget);
