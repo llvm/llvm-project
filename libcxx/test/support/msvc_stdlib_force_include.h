@@ -85,9 +85,6 @@ const AssertionDialogAvoider assertion_dialog_avoider{};
 #  define _HAS_DEPRECATED_TEMPORARY_BUFFER 1
 #  define _HAS_DEPRECATED_UNCAUGHT_EXCEPTION 1
 
-// Silence warnings about the unspecified complex<non-floating-point>
-#  define _SILENCE_NONFLOATING_COMPLEX_DEPRECATION_WARNING
-
 // Silence warnings about features that are deprecated in non-default language modes.
 #  define _SILENCE_ALL_CXX17_DEPRECATION_WARNINGS
 #  define _SILENCE_ALL_CXX20_DEPRECATION_WARNINGS
