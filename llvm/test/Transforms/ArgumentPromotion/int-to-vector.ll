@@ -473,6 +473,111 @@ define void @call_widths(ptr %p) {
   ret void
 }
 
+; Attributes the vector cannot carry are dropped
+define internal i128 @attrs(i128 noundef returned range(i128 0, 8) %v) {
+; CHECK-LABEL: define internal i128 @attrs(
+; CHECK-SAME: <4 x float> noundef [[V_RETYPED:%.*]]) {
+; CHECK-NEXT:    [[V:%.*]] = bitcast <4 x float> [[V_RETYPED]] to i128
+; CHECK-NEXT:    [[F:%.*]] = bitcast i128 [[V]] to <4 x float>
+; CHECK-NEXT:    store <4 x float> [[F]], ptr @g, align 16
+; CHECK-NEXT:    ret i128 [[V]]
+;
+  %f = bitcast i128 %v to <4 x float>
+  store <4 x float> %f, ptr @g
+  ret i128 %v
+}
+
+define i128 @call_attrs(ptr %p) {
+; CHECK-LABEL: define i128 @call_attrs(
+; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:    [[V:%.*]] = load i128, ptr [[P]], align 16
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i128 [[V]] to <4 x float>
+; CHECK-NEXT:    [[R:%.*]] = call i128 @attrs(<4 x float> noundef [[TMP1]])
+; CHECK-NEXT:    [[M:%.*]] = mul i128 [[R]], [[R]]
+; CHECK-NEXT:    ret i128 [[M]]
+;
+  %v = load i128, ptr %p
+  %r = call i128 @attrs(i128 noundef range(i128 0, 8) %v)
+  %m = mul i128 %r, %r
+  ret i128 %m
+}
+
+; A 'range' on a retyped return value is dropped too, on the function and on
+; the call.
+define internal range(i128 0, 8) i128 @ret_range(i128 %v) {
+; CHECK-LABEL: define internal <2 x i64> @ret_range(
+; CHECK-SAME: <2 x i64> [[V_RETYPED:%.*]]) {
+; CHECK-NEXT:    [[V:%.*]] = bitcast <2 x i64> [[V_RETYPED]] to i128
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i128 [[V]] to <2 x i64>
+; CHECK-NEXT:    ret <2 x i64> [[TMP1]]
+;
+  ret i128 %v
+}
+
+define void @call_ret_range(ptr %p, ptr %q) {
+; CHECK-LABEL: define void @call_ret_range(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) {
+; CHECK-NEXT:    [[V:%.*]] = load i128, ptr [[P]], align 16
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i128 [[V]] to <2 x i64>
+; CHECK-NEXT:    [[R:%.*]] = call <2 x i64> @ret_range(<2 x i64> [[TMP1]])
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <2 x i64> [[R]] to i128
+; CHECK-NEXT:    store i128 [[TMP2]], ptr [[Q]], align 16
+; CHECK-NEXT:    ret void
+;
+  %v = load i128, ptr %p
+  %r = call range(i128 0, 8) i128 @ret_range(i128 %v)
+  store i128 %r, ptr %q
+  ret void
+}
+
+define internal void @split_halves(i128 noundef %a, i128 noundef range(i128 0, -32767) %b, ptr %hi, ptr %lo) {
+; CHECK-LABEL: define internal void @split_halves(
+; CHECK-SAME: <2 x i64> noundef [[A_RETYPED:%.*]], <2 x i64> noundef [[B_RETYPED:%.*]], ptr [[HI:%.*]], ptr [[LO:%.*]]) {
+; CHECK-NEXT:    [[B:%.*]] = bitcast <2 x i64> [[B_RETYPED]] to i128
+; CHECK-NEXT:    [[A:%.*]] = bitcast <2 x i64> [[A_RETYPED]] to i128
+; CHECK-NEXT:    [[A_HI_S:%.*]] = lshr i128 [[A]], 64
+; CHECK-NEXT:    [[A_HI:%.*]] = trunc i128 [[A_HI_S]] to i64
+; CHECK-NEXT:    [[A_LO:%.*]] = trunc i128 [[A]] to i64
+; CHECK-NEXT:    [[B_HI_S:%.*]] = lshr i128 [[B]], 64
+; CHECK-NEXT:    [[B_HI:%.*]] = trunc i128 [[B_HI_S]] to i64
+; CHECK-NEXT:    [[B_LO:%.*]] = trunc i128 [[B]] to i64
+; CHECK-NEXT:    [[H:%.*]] = mul i64 [[A_HI]], [[B_HI]]
+; CHECK-NEXT:    [[L:%.*]] = mul i64 [[A_LO]], [[B_LO]]
+; CHECK-NEXT:    store i64 [[H]], ptr [[HI]], align 8
+; CHECK-NEXT:    store i64 [[L]], ptr [[LO]], align 8
+; CHECK-NEXT:    ret void
+;
+  %a.hi.s = lshr i128 %a, 64
+  %a.hi = trunc i128 %a.hi.s to i64
+  %a.lo = trunc i128 %a to i64
+  %b.hi.s = lshr i128 %b, 64
+  %b.hi = trunc i128 %b.hi.s to i64
+  %b.lo = trunc i128 %b to i64
+  %h = mul i64 %a.hi, %b.hi
+  %l = mul i64 %a.lo, %b.lo
+  store i64 %h, ptr %hi
+  store i64 %l, ptr %lo
+  ret void
+}
+
+define void @call_split_halves(ptr %p, ptr %hi, ptr %lo) {
+; CHECK-LABEL: define void @call_split_halves(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[HI:%.*]], ptr [[LO:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = load i128, ptr [[P]], align 16
+; CHECK-NEXT:    [[Q:%.*]] = getelementptr i8, ptr [[P]], i64 16
+; CHECK-NEXT:    [[B:%.*]] = load i128, ptr [[Q]], align 16
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i128 [[A]] to <2 x i64>
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast i128 [[B]] to <2 x i64>
+; CHECK-NEXT:    call void @split_halves(<2 x i64> noundef [[TMP1]], <2 x i64> noundef [[TMP2]], ptr [[HI]], ptr [[LO]])
+; CHECK-NEXT:    ret void
+;
+  %a = load i128, ptr %p
+  %q = getelementptr i8, ptr %p, i64 16
+  %b = load i128, ptr %q
+  call void @split_halves(i128 noundef %a, i128 noundef range(i128 0, -32767) %b, ptr %hi, ptr %lo)
+  ret void
+}
+
 ; Self-recursion.
 define internal i128 @rec(i128 %v, i32 %n) {
 ; CHECK-LABEL: define internal <2 x i64> @rec(

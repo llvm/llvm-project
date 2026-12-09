@@ -59,6 +59,7 @@
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/Argument.h"
+#include "llvm/IR/AttributeMask.h"
 #include "llvm/IR/Attributes.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/CFG.h"
@@ -132,6 +133,17 @@ static Function *doPromotion(
   // the old function, but has modified arguments.
   FunctionType *FTy = F->getFunctionType();
   bool RetypeRet = RetTy != FTy->getReturnType();
+  LLVMContext &Ctx = F->getContext();
+
+  // Drop the attributes that a retyped value can no longer carry.
+  auto FixRetAttrs = [&](AttributeSet AS) {
+    return AS.removeAttributes(Ctx,
+                               AttributeFuncs::typeIncompatible(RetTy, AS));
+  };
+  auto FixParamAttrs = [&](AttributeSet AS, Type *Ty) {
+    AS = AS.removeAttributes(Ctx, AttributeFuncs::typeIncompatible(Ty, AS));
+    return Ty == RetTy ? AS : AS.removeAttribute(Ctx, Attribute::Returned);
+  };
 
   std::vector<Type *> Params;
 
@@ -153,7 +165,7 @@ static Function *doPromotion(
     if (Type *Ty = ArgsToRetype.lookup(&*I)) {
       // Retyped argument
       Params.push_back(Ty);
-      ArgAttrVec.push_back(PAL.getParamAttrs(ArgNo));
+      ArgAttrVec.push_back(FixParamAttrs(PAL.getParamAttrs(ArgNo), Ty));
       NewArgIndices.push_back(NewArgNo++);
       ++NumArgumentsRetyped;
       ORE.emit([&]() {
@@ -165,7 +177,8 @@ static Function *doPromotion(
     } else if (It == ArgsToPromote.end()) {
       // Unchanged argument
       Params.push_back(I->getType());
-      ArgAttrVec.push_back(PAL.getParamAttrs(ArgNo));
+      ArgAttrVec.push_back(
+          FixParamAttrs(PAL.getParamAttrs(ArgNo), I->getType()));
       NewArgIndices.push_back(NewArgNo++);
     } else if (I->use_empty()) {
       // Dead argument (which are always marked as promotable)
@@ -225,7 +238,8 @@ static Function *doPromotion(
   // Recompute the parameter attributes list based on the new arguments for
   // the function.
   NF->setAttributes(AttributeList::get(F->getContext(), PAL.getFnAttrs(),
-                                       PAL.getRetAttrs(), ArgAttrVec));
+                                       FixRetAttrs(PAL.getRetAttrs()),
+                                       ArgAttrVec));
 
   // Remap argument indices in allocsize attribute.
   if (auto AllocSize = NF->getAttributes().getFnAttrs().getAllocSizeArgs()) {
@@ -268,11 +282,12 @@ static Function *doPromotion(
       if (Type *Ty = ArgsToRetype.lookup(&*I)) {
         // Retyped argument
         Args.push_back(RetypeIRB.CreateBitCast(*AI, Ty));
-        ArgAttrVec.push_back(CallPAL.getParamAttrs(ArgNo));
+        ArgAttrVec.push_back(FixParamAttrs(CallPAL.getParamAttrs(ArgNo), Ty));
       } else if (ArgIt == ArgsToPromote.end()) {
         // Unmodified argument
         Args.push_back(*AI);
-        ArgAttrVec.push_back(CallPAL.getParamAttrs(ArgNo));
+        ArgAttrVec.push_back(
+            FixParamAttrs(CallPAL.getParamAttrs(ArgNo), I->getType()));
       } else if (!I->use_empty()) {
         Value *V = *AI;
         for (const auto &Pair : ArgIt->second) {
@@ -323,9 +338,9 @@ static Function *doPromotion(
       NewCS = NewCall;
     }
     NewCS->setCallingConv(CB.getCallingConv());
-    NewCS->setAttributes(AttributeList::get(F->getContext(),
-                                            CallPAL.getFnAttrs(),
-                                            CallPAL.getRetAttrs(), ArgAttrVec));
+    NewCS->setAttributes(
+        AttributeList::get(F->getContext(), CallPAL.getFnAttrs(),
+                           FixRetAttrs(CallPAL.getRetAttrs()), ArgAttrVec));
     NewCS->copyProfileAndDebugMetadata(CB);
     Args.clear();
     ArgAttrVec.clear();
