@@ -85,6 +85,38 @@ int main(int, char**)
       assert(v.get() == &value); // expected was updated with p
       assert(*w == 2);
     }
+    {
+      // Different owners storing the same pointer are not equivalent.
+      int value = 7;
+      std::shared_ptr<int> p(std::make_shared<int>(1), &value);
+      std::shared_ptr<int> v(std::make_shared<int>(3), &value);
+      std::shared_ptr<int> w(new int(2));
+      bool b = std::atomic_compare_exchange_strong(&p, &v, w);
+      assert(b == false);
+      assert(p.get() == &value);
+      assert(*w == 2);
+    }
+    {
+      // Empty shared_ptrs storing the same pointer are equivalent.
+      int value = 7;
+      std::shared_ptr<int> p(std::shared_ptr<int>(), &value);
+      std::shared_ptr<int> v(std::shared_ptr<int>(), &value);
+      std::shared_ptr<int> w(new int(2));
+      bool b = std::atomic_compare_exchange_strong(&p, &v, w);
+      assert(b == true);
+      assert(*p == 2);
+      assert(*w == 2);
+    }
+    {
+      // An empty shared_ptr is not equivalent to one owning a null pointer.
+      std::shared_ptr<int> p;
+      std::shared_ptr<int> v(nullptr, [](int*) {});
+      std::shared_ptr<int> w(new int(2));
+      bool b = std::atomic_compare_exchange_strong(&p, &v, w);
+      assert(b == false);
+      assert(p == nullptr);
+      assert(*w == 2);
+    }
 
   return 0;
 }
