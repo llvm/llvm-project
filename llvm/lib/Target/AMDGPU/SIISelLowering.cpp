@@ -17235,36 +17235,10 @@ SITargetLowering::performExponentOnlyScaleCombine(SDNode *N,
     return DAG.getNode(ISD::INTRINSIC_WO_CHAIN, SDLoc(N), N->getVTList(), Ops);
   }
 
-  if (Scale.hasOneUse()) {
-    if (SimplifyDemandedBits(Scale, Demanded, DCI))
-      return SDValue(N, 0);
-    return SDValue();
-  }
+  if (SimplifyDemandedBits(Scale, Demanded, DCI))
+    return SDValue(N, 0);
 
-  // If every use of the scale is the exponent-only scale operand of a
-  // conversion, then no user needs the remaining bits and the scale can be
-  // simplified for all of them at once.
-  if (!all_of(Scale->uses(), [&](const SDUse &U) {
-        if (U.getResNo() != Scale.getResNo())
-          return true;
-        const SDNode *User = U.getUser();
-        if (User->getOpcode() != ISD::INTRINSIC_WO_CHAIN)
-          return false;
-        std::optional<unsigned> UserScaleArgIdx =
-            AMDGPU::getExponentOnlyScaleArgIdx(User->getConstantOperandVal(0));
-        return UserScaleArgIdx && U.getOperandNo() == *UserScaleArgIdx + 1;
-      }))
-    return SDValue();
-
-  TargetLoweringOpt TLO(DAG, !DCI.isBeforeLegalize(),
-                        !DCI.isBeforeLegalizeOps());
-  KnownBits Known;
-  if (!SimplifyDemandedBits(Scale, Demanded, Known, TLO, /*Depth=*/0,
-                            /*AssumeSingleUse=*/true))
-    return SDValue();
-
-  DCI.CommitTargetLoweringOpt(TLO);
-  return SDValue(N, 0);
+  return SDValue();
 }
 
 // Check if EXTRACT_VECTOR_ELT/INSERT_VECTOR_ELT (<n x e>, var-idx) should be
@@ -17335,6 +17309,33 @@ SITargetLowering::performExtractVectorEltCombine(SDNode *N,
 
   unsigned VecSize = VecVT.getSizeInBits();
   unsigned VecEltSize = VecEltVT.getSizeInBits();
+
+  // If every use of a constant-index extract is the exponent-only scale
+  // operand of a V_CVT_SCALEF32_* conversion, then no user needs the remaining
+  // bits and the extract can be simplified for all of them at once. Doing this
+  // from the extract rather than from each conversion keeps the use-list scan
+  // linear in the number of conversions.
+  if (!DCI.isCalledByLegalizer() && isa<ConstantSDNode>(N->getOperand(1)) &&
+      ResVT == MVT::f32 && !N->use_empty() &&
+      all_of(N->uses(), [](const SDUse &U) {
+        const SDNode *User = U.getUser();
+        if (User->getOpcode() != ISD::INTRINSIC_WO_CHAIN)
+          return false;
+        std::optional<unsigned> ScaleArgIdx =
+            AMDGPU::getExponentOnlyScaleArgIdx(User->getConstantOperandVal(0));
+        // Operand 0 is the intrinsic ID.
+        return ScaleArgIdx && U.getOperandNo() == *ScaleArgIdx + 1;
+      })) {
+    TargetLoweringOpt TLO(DAG, !DCI.isBeforeLegalize(),
+                          !DCI.isBeforeLegalizeOps());
+    KnownBits Known;
+    if (SimplifyDemandedBits(SDValue(N, 0),
+                             AMDGPU::getExponentOnlyScaleDemandedBits(), Known,
+                             TLO, /*Depth=*/0, /*AssumeSingleUse=*/true)) {
+      DCI.CommitTargetLoweringOpt(TLO);
+      return SDValue(N, 0);
+    }
+  }
 
   if ((Vec.getOpcode() == ISD::FNEG || Vec.getOpcode() == ISD::FABS) &&
       allUsesHaveSourceMods(N)) {
