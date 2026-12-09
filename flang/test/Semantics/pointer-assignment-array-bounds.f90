@@ -1,7 +1,7 @@
 ! RUN: %python %S/test_errors.py %s %flang_fc1
 ! Rank-1 integer array lower bounds in a pointer assignment statement:
 !   data-pointer-object ( lower-bounds-expr : ) => data-target
-! F'2023 C1021 If lower-bounds-expr appears in a pointer-assignment-stmt but
+! F2023 C1021 If lower-bounds-expr appears in a pointer-assignment-stmt but
 ! not upper-bounds-expr, it shall be a rank-one array of constant size equal to
 ! the rank of data-pointer-object.
 module bounds_provider

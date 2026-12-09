@@ -992,7 +992,7 @@ public:
   void Post(const BoundsSpec &) { // R1035
     Put(':');
   }
-  void Post(const BoundsBoundsSpec &) { // F'2023 R1034
+  void Post(const BoundsBoundsSpec &) { // F2023 R1034
     Put(':');
   }
   void Unparse(const BoundsRemapping &x) { // R1036

@@ -2106,9 +2106,9 @@ struct BoundsRemapping {
 // R1034 data-pointer-object ->
 //         variable-name | scalar-variable % data-pointer-component-name
 // R1038 proc-pointer-object -> proc-pointer-name | proc-component-ref
-// In Fortran 2023, pointer-assignment-stmt (there R1034) has two more forms
-// of data pointer assignment, in which the bounds of all of the dimensions
-// are given by rank-1 integer array expressions:
+// F2023 R1034 pointer-assignment-stmt has two more forms of data pointer
+// assignment, in which the bounds of all of the dimensions are given by
+// rank-1 integer array expressions:
 //         data-pointer-object ( lower-bounds-expr : ) => data-target |
 //         data-pointer-object ( lower-bounds-expr : upper-bounds-expr ) =>
 //           data-target
@@ -2117,7 +2117,7 @@ struct BoundsRemapping {
 // named after bounds-spec in the way that the standard's
 // explicit-shape-bounds-spec is named after explicit-shape-spec:
 //   bounds-bounds-spec -> lower-bounds-expr :
-// F'2023 R937 lower-bounds-expr -> int-expr
+// F2023 R937 lower-bounds-expr -> int-expr
 // A bounds-bounds-spec can't be distinguished from a bounds-spec-list of one
 // bounds-spec without knowing the rank of the bound, so the parser always
 // produces a bounds-spec-list, and expression semantics rewrites it into a

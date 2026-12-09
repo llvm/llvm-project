@@ -4295,7 +4295,7 @@ const Assignment *ExpressionAnalyzer::Analyze(const parser::AssignmentStmt &x) {
   return common::GetPtrFromOptional(x.typedAssignment->v);
 }
 
-// F'2023 R1034: the parenthesized lower bounds of a data pointer assignment
+// F2023 R1034: the parenthesized lower bounds of a data pointer assignment
 // are either a bounds-spec-list of scalar lower bounds, or a single
 // "lower-bounds-expr :" whose lower bounds are the elements of a rank-1
 // integer array.  The two can't be told apart without knowing the rank of the
