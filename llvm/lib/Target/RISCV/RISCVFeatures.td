@@ -79,7 +79,7 @@ def FeatureStdExtE
       RISCVExtensionBitmask<0, 4>;
 
 def FeatureStdExtZibi
-    : RISCVExperimentalExtension<0, 1, "Branch with Immediate">,
+    : RISCVExtension<1, 0, "Branch with Immediate">,
       RISCVExtensionBitmask<1, 13>;
 def HasStdExtZibi : Predicate<"Subtarget->hasStdExtZibi()">,
                     AssemblerPredicate<(all_of FeatureStdExtZibi),
@@ -476,11 +476,12 @@ def HasStdExtZcmt : Predicate<"Subtarget->hasStdExtZcmt()">,
                            AssemblerPredicate<(all_of FeatureStdExtZcmt),
                            "'Zcmt' (table jump instructions for code-size reduction)">;
 
+// Zce also implies Zcmp and Zcmt except on RV64Y (where it implies Zcy instead).
+// This is handled in RISCVISAInfo and RISCV::updateCZceFeatureImplications.
 def FeatureStdExtZce
     : RISCVExtension<1, 0,
                      "Compressed extensions for microcontrollers",
-                     [FeatureStdExtZca, FeatureStdExtZcb, FeatureStdExtZcmp,
-                      FeatureStdExtZcmt]>;
+                     [FeatureStdExtZca, FeatureStdExtZcb]>;
 
 def FeatureStdExtZcmop
     : RISCVExtension<1, 0, "Compressed May-Be-Operations",
@@ -1074,13 +1075,13 @@ def FeatureStdExtSmcntrpmf
     : RISCVExtension<1, 0, "Cycle and Instret Privilege Mode Filtering">;
 
 def FeatureStdExtSmcsps
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Conditional Stack Pointer Swap at Machine Level">;
 def HasStdExtSmcsps : Predicate<"Subtarget->hasStdExtSmcsps()">,
                       AssemblerPredicate<(all_of FeatureStdExtSmcsps),
                           "'Smcsps' (Conditional Stack Pointer Swap at Machine Level)">;
 def FeatureStdExtSscsps
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Conditional Stack Pointer Swap at Supervisor Level",
                                  [FeatureStdExtSmcsps]>;
 def HasStdExtSscsps : Predicate<"Subtarget->hasStdExtSscsps()">,
@@ -1101,39 +1102,39 @@ def FeatureStdExtSmepmp
     : RISCVExtension<1, 0, "Enhanced Physical Memory Protection">;
 
 def FeatureStdExtSmidctrl
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Interrupt Domain Control Interface at Machine Level",
                                  [FeatureStdExtSmcsrind, FeatureStdExtSmaia]>;
 def FeatureStdExtSsidctrl
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Interrupt Domain Control Interface at Supervisor Level",
                                  [FeatureStdExtSscsrind, FeatureStdExtSsaia]>;
 
 def FeatureStdExtSmijt
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Interrupt Jump Table at Machine Level">;
 def FeatureStdExtSsijt
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Interrupt Jump Table at Supervisor Level">;
 
 def FeatureStdExtSmehv
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Synchronous Exception Hardware Vectoring at Machine Level",
                                  [FeatureStdExtSmijt]>;
 def FeatureStdExtSsehv
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Synchronous Exception Hardware Vectoring at Supervisor Level",
                                  [FeatureStdExtSsijt]>;
 
 def FeatureStdExtSmip
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Support for Interrupt Handler Push/Pop at Machine Level">;
 def HasStdExtSmip : Predicate<"Subtarget->hasStdExtSmip()">,
                     AssemblerPredicate<(all_of FeatureStdExtSmip),
                         "'Smip' (Support for Interrupt Handler Push/Pop at "
                         "Machine Level)">;
 def FeatureStdExtSsip
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Support for Interrupt Handler Push/Pop at Supervisor Level">;
 def HasStdExtSsip : Predicate<"Subtarget->hasStdExtSsip()">,
                     AssemblerPredicate<(all_of FeatureStdExtSsip),
@@ -1141,11 +1142,11 @@ def HasStdExtSsip : Predicate<"Subtarget->hasStdExtSsip()">,
                         "Supervisor Level)">;
 
 def FeatureStdExtSmnip
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Nested Interrupt Preemption Support at Machine Level",
                                  [FeatureStdExtSmidctrl]>;
 def FeatureStdExtSsnip
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Nested Interrupt Preemption Support at Supervisor Level",
                                  [FeatureStdExtSsidctrl]>;
 
@@ -1346,10 +1347,14 @@ def HasStdExtZbkbOrP
 // - -y, +zyhybrid: RVY in Integral Pointer Mode (RVI compatible, but custom-3
 //                  no longer reserved for vendor extension).
 def FeatureStdExtY
-    : RISCVExperimentalExtension<0, 910, "'Base Y' (CHERI)", [],
+    : RISCVExperimentalExtension<0, 911, "'Base Y' (CHERI)", [],
                                  "HasStdExtYCapMode">;
+def FeatureStdExtZcy
+    : RISCVExperimentalExtension<
+          0, 911, "Compressed Capability Load and Store Instructions",
+          [FeatureStdExtZca]>;
 def FeatureStdExtZyhybrid
-    : RISCVExperimentalExtension<0, 910,
+    : RISCVExperimentalExtension<0, 911,
                                  "Hybrid Extension for RVI Compatibility">;
 
 def HasYInstructions
@@ -1357,10 +1362,21 @@ def HasYInstructions
       AssemblerPredicate<(any_of FeatureStdExtY, FeatureStdExtZyhybrid),
                          "'Base Y' (CHERI) or "
                          "'Zyhybrid' (Hybrid Extension for RVI Compatibility)">;
+def HasStdExtZcy
+    : Predicate<"Subtarget->hasStdExtZcy()">,
+      AssemblerPredicate<
+          (all_of FeatureStdExtZcy),
+          "'Zcy' (Compressed Capability Load and Store Instructions)">;
 def HasStdExtZyhybrid
     : Predicate<"Subtarget->hasStdExtZyhybrid()">,
       AssemblerPredicate<(all_of FeatureStdExtZyhybrid),
                          "'Zyhybrid' (Hybrid Extension for RVI Compatibility)">;
+def HasStdExtYCapMode
+    : Predicate<"Subtarget->hasStdExtYCapMode()">,
+      AssemblerPredicate<(all_of FeatureStdExtY), "RVY capability pointer mode">;
+def NoStdExtYCapMode
+    : Predicate<"!Subtarget->hasStdExtYCapMode()">,
+      AssemblerPredicate<(none_of FeatureStdExtY), "RVI integral pointer mode">;
 
 //===----------------------------------------------------------------------===//
 // Vendor extensions

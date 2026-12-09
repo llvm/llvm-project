@@ -175,6 +175,8 @@ public:
   // Process STDIO
   size_t PutSTDIN(const char *buf, size_t buf_size, Status &error) override;
 
+  InferiorInterruptGuard InterruptInferior() override;
+
   // Process Breakpoints
   Status EnableBreakpointSite(BreakpointSite *bp_site) override;
 
@@ -483,8 +485,9 @@ protected:
   DynamicLoader *GetDynamicLoader() override;
 
   bool GetGDBServerRegisterInfoXMLAndProcess(
-    ArchSpec &arch_to_use, std::string xml_filename,
-    std::vector<DynamicRegisterInfo::Register> &registers);
+      ArchSpec &arch_to_use, std::string xml_filename,
+      std::vector<DynamicRegisterInfo::Register> &registers,
+      uint32_t &next_regnum);
 
   // Convert DynamicRegisterInfo::Registers into RegisterInfos and add
   // to the dynamic register list.

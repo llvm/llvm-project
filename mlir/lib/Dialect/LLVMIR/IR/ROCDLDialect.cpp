@@ -1,4 +1,4 @@
-//===- ROCDLDialect.cpp - ROCDL IR Ops and Dialect registration -----------===//
+//===- ROCDLDialect.cpp - ROCDL IR dialect registration -------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -6,20 +6,21 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// This file defines the types and operation details for the ROCDL IR dialect in
-// MLIR, and the LLVM IR dialect.  It also registers the dialect.
+// This file defines the ROCDL IR dialect in MLIR, its attributes and the
+// custom parsers and printers shared by its ops, and registers the dialect.
 //
 // The ROCDL dialect only contains GPU specific additions on top of the general
 // LLVM dialect.
 //
 //===----------------------------------------------------------------------===//
 
-#include "mlir/Dialect/LLVMIR/ROCDLDialect.h"
+#include "mlir/Dialect/LLVMIR/ROCDLDialectDecl.h"
 
 #include "IR/ROCDLOps.h"
 
 #include "mlir/Dialect/GPU/IR/CompilationInterfaces.h"
 #include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
+#include "mlir/Dialect/LLVMIR/ROCDLAttributes.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/DialectImplementation.h"
@@ -29,6 +30,10 @@
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
+
+// We can get the op registration hook from any partition: initial benchmarking
+// showed `Sched` was cheapest.
+#include "mlir/Dialect/LLVMIR/ROCDLSchedOps.h"
 
 using namespace mlir;
 using namespace ROCDL;
@@ -51,8 +56,6 @@ struct ROCDLInlinerInterface final : DialectInlinerInterface {
 
 // TODO: This should be the llvm.rocdl dialect once this is supported.
 void ROCDLDialect::initialize() {
-  registerROCDLDialectOperations(this);
-
   // Support unknown operations because not all ROCDL operations are registered.
   allowUnknownOperations();
   addInterfaces<ROCDLInlinerInterface>();

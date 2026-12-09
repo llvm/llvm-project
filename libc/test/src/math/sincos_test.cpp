@@ -25,6 +25,22 @@ namespace mpfr = LIBC_NAMESPACE::testing::mpfr;
 
 using LIBC_NAMESPACE::testing::tlog;
 
+#ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+#define ASSERT_SINCOS_MATCH_ALL_ROUNDING(input)                                \
+  do {                                                                         \
+    double sin_x, cos_x;                                                       \
+    namespace mpfr = LIBC_NAMESPACE::testing::mpfr;                            \
+                                                                               \
+    mpfr::ForceRoundingMode __r1(mpfr::RoundingMode::Nearest);                 \
+    if (__r1.success) {                                                        \
+      LIBC_NAMESPACE::sincos(input, &sin_x, &cos_x);                           \
+      ASSERT_MPFR_MATCH(mpfr::Operation::Sin, input, sin_x, TOLERANCE + 0.5,   \
+                        mpfr::RoundingMode::Nearest);                          \
+      ASSERT_MPFR_MATCH(mpfr::Operation::Cos, input, cos_x, TOLERANCE + 0.5,   \
+                        mpfr::RoundingMode::Nearest);                          \
+    }                                                                          \
+  } while (0)
+#else
 #define ASSERT_SINCOS_MATCH_ALL_ROUNDING(input)                                \
   do {                                                                         \
     double sin_x, cos_x;                                                       \
@@ -66,6 +82,7 @@ using LIBC_NAMESPACE::testing::tlog;
                         mpfr::RoundingMode::TowardZero);                       \
     }                                                                          \
   } while (0)
+#endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
 
 TEST_F(LlvmLibcSincosTest, TrickyInputs) {
   constexpr double INPUTS[] = {
@@ -106,6 +123,19 @@ TEST_F(LlvmLibcSincosTest, TrickyInputs) {
 
   for (int i = 0; i < N; ++i) {
     ASSERT_SINCOS_MATCH_ALL_ROUNDING(INPUTS[i]);
+  }
+}
+
+TEST_F(LlvmLibcSincosTest, TinyInputs) {
+  constexpr double INPUTS[] = {
+      0x0.0000000000001p-1022, 0x0.0000000000003p-1022,
+      0x0.fffffffffffffp-1022, 0x1.0p-1022,
+      0x1.0000000000001p-1022, 0x1.8000000000001p-1021,
+      0x1.fe48bdeead11fp-1017, 0x1.fffffffffffffp-969,
+  };
+  for (double x : INPUTS) {
+    ASSERT_SINCOS_MATCH_ALL_ROUNDING(x);
+    ASSERT_SINCOS_MATCH_ALL_ROUNDING(-x);
   }
 }
 
