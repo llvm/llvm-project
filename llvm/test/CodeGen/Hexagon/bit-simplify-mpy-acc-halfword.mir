@@ -1,0 +1,292 @@
+# RUN: llc -mtriple=hexagon -run-pass=hexagon-bit-simplify -o - %s | FileCheck %s
+
+# HexagonBitSimplify::getUsedBits() must report the correct MI operand
+# indices for accumulating halfword multiplies.  These have MI layout
+#   (outs Rx), (ins Rx_in, Rs, Rt)
+# so the mpy inputs Rs / Rt are at operand indices 2 and 3 -- not 1 and 2 as
+# in the non-accumulating (outs Rd), (ins Rs, Rt) forms.  When they were
+# reported at 1/2:
+#   * op 1 (the tied 32-bit accumulator) was falsely tagged "uses low 16
+#     bits only" -- unsound, since the accumulator's high half is live in
+#     the add/sub;
+#   * op 3 (Rt) got no bit-info at all, so a redundant extension feeding it
+#     survived the pass.
+#
+# Each function below feeds the pre-BitSimplify MIR for one accumulating
+# halfword-mpy form, with a redundant extension on *both* mpy inputs:
+# A2_sxth / A2_zxth where a low-half slice is read, and A2_andir #-65536
+# (mask off the low 16 bits) where a high-half slice is read.  Both must be
+# eliminated and the mpy rewired to read the COPYed function args directly.
+#
+# Coverage: the four halfword slice selections (ll / lh / hl / hh) plus the
+# nac (subtracting), :sat, i64-dest (mpyd) and unsigned (mpyu) variants.
+# Before the fix, every one of these left the second extension behind.
+
+
+# Rs and Rt both read the low halfword: sxth on each input is redundant.
+# This is the 'a32 += (short)b32 * (short)c32' shape (e.g. silk_SMLABB).
+# CHECK-LABEL: name: acc_ll
+# CHECK-NOT: A2_sxth
+# CHECK: M2_mpy_acc_ll_s0 %0, %1, %2
+# CHECK-NOT: A2_sxth
+---
+name: acc_ll
+tracksRegLiveness: true
+registers:
+  - { id: 0, class: intregs }
+  - { id: 1, class: intregs }
+  - { id: 2, class: intregs }
+  - { id: 3, class: intregs }
+  - { id: 4, class: intregs }
+  - { id: 5, class: intregs }
+liveins:
+  - { reg: '$r0', virtual-reg: '%0' }
+  - { reg: '$r1', virtual-reg: '%1' }
+  - { reg: '$r2', virtual-reg: '%2' }
+body: |
+  bb.0:
+    liveins: $r0, $r1, $r2
+
+    %2:intregs = COPY $r2
+    %1:intregs = COPY $r1
+    %0:intregs = COPY $r0
+    %3:intregs = A2_sxth %1
+    %4:intregs = A2_sxth %2
+    %5:intregs = M2_mpy_acc_ll_s0 %0, %3, %4
+    $r0 = COPY %5
+    PS_jmpret $r31, implicit-def dead $pc, implicit $r0
+...
+
+# Rs reads the low halfword, Rt the high halfword.
+# CHECK-LABEL: name: acc_lh
+# CHECK-NOT: A2_sxth
+# CHECK-NOT: A2_andir
+# CHECK: M2_mpy_acc_lh_s0 %0, %1, %2
+---
+name: acc_lh
+tracksRegLiveness: true
+registers:
+  - { id: 0, class: intregs }
+  - { id: 1, class: intregs }
+  - { id: 2, class: intregs }
+  - { id: 3, class: intregs }
+  - { id: 4, class: intregs }
+  - { id: 5, class: intregs }
+liveins:
+  - { reg: '$r0', virtual-reg: '%0' }
+  - { reg: '$r1', virtual-reg: '%1' }
+  - { reg: '$r2', virtual-reg: '%2' }
+body: |
+  bb.0:
+    liveins: $r0, $r1, $r2
+
+    %2:intregs = COPY $r2
+    %1:intregs = COPY $r1
+    %0:intregs = COPY $r0
+    %3:intregs = A2_sxth %1
+    %4:intregs = A2_andir %2, -65536
+    %5:intregs = M2_mpy_acc_lh_s0 %0, %3, %4
+    $r0 = COPY %5
+    PS_jmpret $r31, implicit-def dead $pc, implicit $r0
+...
+
+# Rs reads the high halfword, Rt the low halfword.
+# CHECK-LABEL: name: acc_hl
+# CHECK-NOT: A2_andir
+# CHECK-NOT: A2_sxth
+# CHECK: M2_mpy_acc_hl_s0 %0, %1, %2
+---
+name: acc_hl
+tracksRegLiveness: true
+registers:
+  - { id: 0, class: intregs }
+  - { id: 1, class: intregs }
+  - { id: 2, class: intregs }
+  - { id: 3, class: intregs }
+  - { id: 4, class: intregs }
+  - { id: 5, class: intregs }
+liveins:
+  - { reg: '$r0', virtual-reg: '%0' }
+  - { reg: '$r1', virtual-reg: '%1' }
+  - { reg: '$r2', virtual-reg: '%2' }
+body: |
+  bb.0:
+    liveins: $r0, $r1, $r2
+
+    %2:intregs = COPY $r2
+    %1:intregs = COPY $r1
+    %0:intregs = COPY $r0
+    %3:intregs = A2_andir %1, -65536
+    %4:intregs = A2_sxth %2
+    %5:intregs = M2_mpy_acc_hl_s0 %0, %3, %4
+    $r0 = COPY %5
+    PS_jmpret $r31, implicit-def dead $pc, implicit $r0
+...
+
+# Rs and Rt both read the high halfword: masking off the low half of each
+# input is redundant.
+# CHECK-LABEL: name: acc_hh
+# CHECK-NOT: A2_andir
+# CHECK: M2_mpy_acc_hh_s0 %0, %1, %2
+# CHECK-NOT: A2_andir
+---
+name: acc_hh
+tracksRegLiveness: true
+registers:
+  - { id: 0, class: intregs }
+  - { id: 1, class: intregs }
+  - { id: 2, class: intregs }
+  - { id: 3, class: intregs }
+  - { id: 4, class: intregs }
+  - { id: 5, class: intregs }
+liveins:
+  - { reg: '$r0', virtual-reg: '%0' }
+  - { reg: '$r1', virtual-reg: '%1' }
+  - { reg: '$r2', virtual-reg: '%2' }
+body: |
+  bb.0:
+    liveins: $r0, $r1, $r2
+
+    %2:intregs = COPY $r2
+    %1:intregs = COPY $r1
+    %0:intregs = COPY $r0
+    %3:intregs = A2_andir %1, -65536
+    %4:intregs = A2_andir %2, -65536
+    %5:intregs = M2_mpy_acc_hh_s0 %0, %3, %4
+    $r0 = COPY %5
+    PS_jmpret $r31, implicit-def dead $pc, implicit $r0
+...
+
+# Subtracting accumulator form (Rx -= mpy) has the same operand layout.
+# CHECK-LABEL: name: nac_ll
+# CHECK-NOT: A2_sxth
+# CHECK: M2_mpy_nac_ll_s0 %0, %1, %2
+# CHECK-NOT: A2_sxth
+---
+name: nac_ll
+tracksRegLiveness: true
+registers:
+  - { id: 0, class: intregs }
+  - { id: 1, class: intregs }
+  - { id: 2, class: intregs }
+  - { id: 3, class: intregs }
+  - { id: 4, class: intregs }
+  - { id: 5, class: intregs }
+liveins:
+  - { reg: '$r0', virtual-reg: '%0' }
+  - { reg: '$r1', virtual-reg: '%1' }
+  - { reg: '$r2', virtual-reg: '%2' }
+body: |
+  bb.0:
+    liveins: $r0, $r1, $r2
+
+    %2:intregs = COPY $r2
+    %1:intregs = COPY $r1
+    %0:intregs = COPY $r0
+    %3:intregs = A2_sxth %1
+    %4:intregs = A2_sxth %2
+    %5:intregs = M2_mpy_nac_ll_s0 %0, %3, %4
+    $r0 = COPY %5
+    PS_jmpret $r31, implicit-def dead $pc, implicit $r0
+...
+
+# Saturating accumulator form.
+# CHECK-LABEL: name: acc_sat_ll
+# CHECK-NOT: A2_sxth
+# CHECK: M2_mpy_acc_sat_ll_s0 %0, %1, %2
+# CHECK-NOT: A2_sxth
+---
+name: acc_sat_ll
+tracksRegLiveness: true
+registers:
+  - { id: 0, class: intregs }
+  - { id: 1, class: intregs }
+  - { id: 2, class: intregs }
+  - { id: 3, class: intregs }
+  - { id: 4, class: intregs }
+  - { id: 5, class: intregs }
+liveins:
+  - { reg: '$r0', virtual-reg: '%0' }
+  - { reg: '$r1', virtual-reg: '%1' }
+  - { reg: '$r2', virtual-reg: '%2' }
+body: |
+  bb.0:
+    liveins: $r0, $r1, $r2
+
+    %2:intregs = COPY $r2
+    %1:intregs = COPY $r1
+    %0:intregs = COPY $r0
+    %3:intregs = A2_sxth %1
+    %4:intregs = A2_sxth %2
+    %5:intregs = M2_mpy_acc_sat_ll_s0 %0, %3, %4, implicit-def $usr_ovf
+    $r0 = COPY %5
+    PS_jmpret $r31, implicit-def dead $pc, implicit $r0
+...
+
+# 64-bit-destination accumulator form: the tied accumulator at op 1 is a
+# register pair, so this also checks the fix does not disturb the
+# doubleregs accumulator while still slicing Rs / Rt at ops 2 / 3.
+# CHECK-LABEL: name: mpyd_acc_hh
+# CHECK-NOT: A2_andir
+# CHECK: M2_mpyd_acc_hh_s0 %0, %1, %2
+# CHECK-NOT: A2_andir
+---
+name: mpyd_acc_hh
+tracksRegLiveness: true
+registers:
+  - { id: 0, class: doubleregs }
+  - { id: 1, class: intregs }
+  - { id: 2, class: intregs }
+  - { id: 3, class: intregs }
+  - { id: 4, class: intregs }
+  - { id: 5, class: doubleregs }
+liveins:
+  - { reg: '$r1', virtual-reg: '%1' }
+  - { reg: '$r2', virtual-reg: '%2' }
+  - { reg: '$d2', virtual-reg: '%0' }
+body: |
+  bb.0:
+    liveins: $r1, $r2, $d2
+
+    %2:intregs = COPY $r2
+    %1:intregs = COPY $r1
+    %0:doubleregs = COPY $d2
+    %3:intregs = A2_andir %1, -65536
+    %4:intregs = A2_andir %2, -65536
+    %5:doubleregs = M2_mpyd_acc_hh_s0 %0, %3, %4
+    $d0 = COPY %5
+    PS_jmpret $r31, implicit-def dead $pc, implicit $d0
+...
+
+# Unsigned accumulator form: the redundant extension is a zxth here.
+# CHECK-LABEL: name: mpyu_acc_ll
+# CHECK-NOT: A2_zxth
+# CHECK: M2_mpyu_acc_ll_s0 %0, %1, %2
+# CHECK-NOT: A2_zxth
+---
+name: mpyu_acc_ll
+tracksRegLiveness: true
+registers:
+  - { id: 0, class: intregs }
+  - { id: 1, class: intregs }
+  - { id: 2, class: intregs }
+  - { id: 3, class: intregs }
+  - { id: 4, class: intregs }
+  - { id: 5, class: intregs }
+liveins:
+  - { reg: '$r0', virtual-reg: '%0' }
+  - { reg: '$r1', virtual-reg: '%1' }
+  - { reg: '$r2', virtual-reg: '%2' }
+body: |
+  bb.0:
+    liveins: $r0, $r1, $r2
+
+    %2:intregs = COPY $r2
+    %1:intregs = COPY $r1
+    %0:intregs = COPY $r0
+    %3:intregs = A2_zxth %1
+    %4:intregs = A2_zxth %2
+    %5:intregs = M2_mpyu_acc_ll_s0 %0, %3, %4
+    $r0 = COPY %5
+    PS_jmpret $r31, implicit-def dead $pc, implicit $r0
+...

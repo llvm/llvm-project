@@ -9,9 +9,12 @@
 #ifndef LLVM_CODEGEN_POSTRASCHEDULERLIST_H
 #define LLVM_CODEGEN_POSTRASCHEDULERLIST_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
+
+class TargetMachine;
 
 class PostRASchedulerPass : public OptionalPassInfoMixin<PostRASchedulerPass> {
   const TargetMachine *TM;

@@ -496,9 +496,9 @@ public:
     for (auto Location : MTracker->locations()) {
       LocIdx Idx = Location.Idx;
       ValueIDNum &VNum = MLocs[Idx.asU64()];
+      VarLocs.push_back(VNum);
       if (VNum == ValueIDNum::EmptyValue)
         continue;
-      VarLocs.push_back(VNum);
 
       // Is there a variable that wants a location for this value? If not, skip.
       ValueLocPair Probe(VNum, LocationAndQuality());
@@ -768,7 +768,8 @@ public:
     }
 
     // If there _is_ no new location, all we had to do was erase.
-    if (NewLocs.empty()) {
+    // Entry values can't be clobbered, so they aren't tracked either.
+    if (NewLocs.empty() || Properties.DIExpr->isEntryValue()) {
       if (It != ActiveVLocs.end())
         ActiveVLocs.erase(It);
       return;

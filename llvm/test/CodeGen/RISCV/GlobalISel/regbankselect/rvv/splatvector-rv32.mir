@@ -10,13 +10,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv1i8
-    ; CHECK: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 1 x s8>) = G_SPLAT_VECTOR [[C]](s32)
-    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 1 x s8>)
+    ; CHECK: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 1 x i8>) = G_SPLAT_VECTOR [[C]](i32)
+    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 1 x i8>)
     ; CHECK-NEXT: PseudoRET implicit $v8
-    %3:_(s32) = G_CONSTANT i32 0
-    %0:_(<vscale x 1 x s8>) = G_SPLAT_VECTOR %3(s32)
-    $v8 = COPY %0(<vscale x 1 x s8>)
+    %3:_(i32) = G_CONSTANT i32 0
+    %0:_(<vscale x 1 x i8>) = G_SPLAT_VECTOR %3(i32)
+    $v8 = COPY %0(<vscale x 1 x i8>)
     PseudoRET implicit $v8
 
 ...
@@ -27,13 +27,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv2i8
-    ; CHECK: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 2 x s8>) = G_SPLAT_VECTOR [[C]](s32)
-    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 2 x s8>)
+    ; CHECK: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 2 x i8>) = G_SPLAT_VECTOR [[C]](i32)
+    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 2 x i8>)
     ; CHECK-NEXT: PseudoRET implicit $v8
-    %3:_(s32) = G_CONSTANT i32 0
-    %0:_(<vscale x 2 x s8>) = G_SPLAT_VECTOR %3(s32)
-    $v8 = COPY %0(<vscale x 2 x s8>)
+    %3:_(i32) = G_CONSTANT i32 0
+    %0:_(<vscale x 2 x i8>) = G_SPLAT_VECTOR %3(i32)
+    $v8 = COPY %0(<vscale x 2 x i8>)
     PseudoRET implicit $v8
 
 ...
@@ -44,13 +44,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv4i8
-    ; CHECK: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 4 x s8>) = G_SPLAT_VECTOR [[C]](s32)
-    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 4 x s8>)
+    ; CHECK: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 4 x i8>) = G_SPLAT_VECTOR [[C]](i32)
+    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 4 x i8>)
     ; CHECK-NEXT: PseudoRET implicit $v8
-    %3:_(s32) = G_CONSTANT i32 0
-    %0:_(<vscale x 4 x s8>) = G_SPLAT_VECTOR %3(s32)
-    $v8 = COPY %0(<vscale x 4 x s8>)
+    %3:_(i32) = G_CONSTANT i32 0
+    %0:_(<vscale x 4 x i8>) = G_SPLAT_VECTOR %3(i32)
+    $v8 = COPY %0(<vscale x 4 x i8>)
     PseudoRET implicit $v8
 
 ...
@@ -61,13 +61,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv8i8
-    ; CHECK: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 8 x s8>) = G_SPLAT_VECTOR [[C]](s32)
-    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 8 x s8>)
+    ; CHECK: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 8 x i8>) = G_SPLAT_VECTOR [[C]](i32)
+    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 8 x i8>)
     ; CHECK-NEXT: PseudoRET implicit $v8
-    %3:_(s32) = G_CONSTANT i32 0
-    %0:_(<vscale x 8 x s8>) = G_SPLAT_VECTOR %3(s32)
-    $v8 = COPY %0(<vscale x 8 x s8>)
+    %3:_(i32) = G_CONSTANT i32 0
+    %0:_(<vscale x 8 x i8>) = G_SPLAT_VECTOR %3(i32)
+    $v8 = COPY %0(<vscale x 8 x i8>)
     PseudoRET implicit $v8
 
 ...
@@ -78,13 +78,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv16i8
-    ; CHECK: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 16 x s8>) = G_SPLAT_VECTOR [[C]](s32)
-    ; CHECK-NEXT: $v8m2 = COPY [[SPLAT_VECTOR]](<vscale x 16 x s8>)
+    ; CHECK: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 16 x i8>) = G_SPLAT_VECTOR [[C]](i32)
+    ; CHECK-NEXT: $v8m2 = COPY [[SPLAT_VECTOR]](<vscale x 16 x i8>)
     ; CHECK-NEXT: PseudoRET implicit $v8m2
-    %3:_(s32) = G_CONSTANT i32 0
-    %0:_(<vscale x 16 x s8>) = G_SPLAT_VECTOR %3(s32)
-    $v8m2 = COPY %0(<vscale x 16 x s8>)
+    %3:_(i32) = G_CONSTANT i32 0
+    %0:_(<vscale x 16 x i8>) = G_SPLAT_VECTOR %3(i32)
+    $v8m2 = COPY %0(<vscale x 16 x i8>)
     PseudoRET implicit $v8m2
 
 ...
@@ -95,13 +95,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv32i8
-    ; CHECK: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 32 x s8>) = G_SPLAT_VECTOR [[C]](s32)
-    ; CHECK-NEXT: $v8m4 = COPY [[SPLAT_VECTOR]](<vscale x 32 x s8>)
+    ; CHECK: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 32 x i8>) = G_SPLAT_VECTOR [[C]](i32)
+    ; CHECK-NEXT: $v8m4 = COPY [[SPLAT_VECTOR]](<vscale x 32 x i8>)
     ; CHECK-NEXT: PseudoRET implicit $v8m4
-    %3:_(s32) = G_CONSTANT i32 0
-    %0:_(<vscale x 32 x s8>) = G_SPLAT_VECTOR %3(s32)
-    $v8m4 = COPY %0(<vscale x 32 x s8>)
+    %3:_(i32) = G_CONSTANT i32 0
+    %0:_(<vscale x 32 x i8>) = G_SPLAT_VECTOR %3(i32)
+    $v8m4 = COPY %0(<vscale x 32 x i8>)
     PseudoRET implicit $v8m4
 
 ...
@@ -112,13 +112,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv64i8
-    ; CHECK: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 64 x s8>) = G_SPLAT_VECTOR [[C]](s32)
-    ; CHECK-NEXT: $v8m8 = COPY [[SPLAT_VECTOR]](<vscale x 64 x s8>)
+    ; CHECK: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 64 x i8>) = G_SPLAT_VECTOR [[C]](i32)
+    ; CHECK-NEXT: $v8m8 = COPY [[SPLAT_VECTOR]](<vscale x 64 x i8>)
     ; CHECK-NEXT: PseudoRET implicit $v8m8
-    %3:_(s32) = G_CONSTANT i32 0
-    %0:_(<vscale x 64 x s8>) = G_SPLAT_VECTOR %3(s32)
-    $v8m8 = COPY %0(<vscale x 64 x s8>)
+    %3:_(i32) = G_CONSTANT i32 0
+    %0:_(<vscale x 64 x i8>) = G_SPLAT_VECTOR %3(i32)
+    $v8m8 = COPY %0(<vscale x 64 x i8>)
     PseudoRET implicit $v8m8
 
 ...
@@ -129,13 +129,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv1i16
-    ; CHECK: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 1 x s16>) = G_SPLAT_VECTOR [[C]](s32)
-    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 1 x s16>)
+    ; CHECK: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 1 x i16>) = G_SPLAT_VECTOR [[C]](i32)
+    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 1 x i16>)
     ; CHECK-NEXT: PseudoRET implicit $v8
-    %3:_(s32) = G_CONSTANT i32 0
-    %0:_(<vscale x 1 x s16>) = G_SPLAT_VECTOR %3(s32)
-    $v8 = COPY %0(<vscale x 1 x s16>)
+    %3:_(i32) = G_CONSTANT i32 0
+    %0:_(<vscale x 1 x i16>) = G_SPLAT_VECTOR %3(i32)
+    $v8 = COPY %0(<vscale x 1 x i16>)
     PseudoRET implicit $v8
 
 ...
@@ -146,13 +146,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv2i16
-    ; CHECK: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 2 x s16>) = G_SPLAT_VECTOR [[C]](s32)
-    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 2 x s16>)
+    ; CHECK: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 2 x i16>) = G_SPLAT_VECTOR [[C]](i32)
+    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 2 x i16>)
     ; CHECK-NEXT: PseudoRET implicit $v8
-    %3:_(s32) = G_CONSTANT i32 0
-    %0:_(<vscale x 2 x s16>) = G_SPLAT_VECTOR %3(s32)
-    $v8 = COPY %0(<vscale x 2 x s16>)
+    %3:_(i32) = G_CONSTANT i32 0
+    %0:_(<vscale x 2 x i16>) = G_SPLAT_VECTOR %3(i32)
+    $v8 = COPY %0(<vscale x 2 x i16>)
     PseudoRET implicit $v8
 
 ...
@@ -163,13 +163,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv4i16
-    ; CHECK: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 4 x s16>) = G_SPLAT_VECTOR [[C]](s32)
-    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 4 x s16>)
+    ; CHECK: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 4 x i16>) = G_SPLAT_VECTOR [[C]](i32)
+    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 4 x i16>)
     ; CHECK-NEXT: PseudoRET implicit $v8
-    %3:_(s32) = G_CONSTANT i32 0
-    %0:_(<vscale x 4 x s16>) = G_SPLAT_VECTOR %3(s32)
-    $v8 = COPY %0(<vscale x 4 x s16>)
+    %3:_(i32) = G_CONSTANT i32 0
+    %0:_(<vscale x 4 x i16>) = G_SPLAT_VECTOR %3(i32)
+    $v8 = COPY %0(<vscale x 4 x i16>)
     PseudoRET implicit $v8
 
 ...
@@ -180,13 +180,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv8i16
-    ; CHECK: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 8 x s16>) = G_SPLAT_VECTOR [[C]](s32)
-    ; CHECK-NEXT: $v8m2 = COPY [[SPLAT_VECTOR]](<vscale x 8 x s16>)
+    ; CHECK: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 8 x i16>) = G_SPLAT_VECTOR [[C]](i32)
+    ; CHECK-NEXT: $v8m2 = COPY [[SPLAT_VECTOR]](<vscale x 8 x i16>)
     ; CHECK-NEXT: PseudoRET implicit $v8m2
-    %3:_(s32) = G_CONSTANT i32 0
-    %0:_(<vscale x 8 x s16>) = G_SPLAT_VECTOR %3(s32)
-    $v8m2 = COPY %0(<vscale x 8 x s16>)
+    %3:_(i32) = G_CONSTANT i32 0
+    %0:_(<vscale x 8 x i16>) = G_SPLAT_VECTOR %3(i32)
+    $v8m2 = COPY %0(<vscale x 8 x i16>)
     PseudoRET implicit $v8m2
 
 ...
@@ -197,13 +197,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv16i16
-    ; CHECK: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 16 x s16>) = G_SPLAT_VECTOR [[C]](s32)
-    ; CHECK-NEXT: $v8m4 = COPY [[SPLAT_VECTOR]](<vscale x 16 x s16>)
+    ; CHECK: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 16 x i16>) = G_SPLAT_VECTOR [[C]](i32)
+    ; CHECK-NEXT: $v8m4 = COPY [[SPLAT_VECTOR]](<vscale x 16 x i16>)
     ; CHECK-NEXT: PseudoRET implicit $v8m4
-    %3:_(s32) = G_CONSTANT i32 0
-    %0:_(<vscale x 16 x s16>) = G_SPLAT_VECTOR %3(s32)
-    $v8m4 = COPY %0(<vscale x 16 x s16>)
+    %3:_(i32) = G_CONSTANT i32 0
+    %0:_(<vscale x 16 x i16>) = G_SPLAT_VECTOR %3(i32)
+    $v8m4 = COPY %0(<vscale x 16 x i16>)
     PseudoRET implicit $v8m4
 
 ...
@@ -214,13 +214,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv32i16
-    ; CHECK: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 32 x s16>) = G_SPLAT_VECTOR [[C]](s32)
-    ; CHECK-NEXT: $v8m8 = COPY [[SPLAT_VECTOR]](<vscale x 32 x s16>)
+    ; CHECK: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 32 x i16>) = G_SPLAT_VECTOR [[C]](i32)
+    ; CHECK-NEXT: $v8m8 = COPY [[SPLAT_VECTOR]](<vscale x 32 x i16>)
     ; CHECK-NEXT: PseudoRET implicit $v8m8
-    %3:_(s32) = G_CONSTANT i32 0
-    %0:_(<vscale x 32 x s16>) = G_SPLAT_VECTOR %3(s32)
-    $v8m8 = COPY %0(<vscale x 32 x s16>)
+    %3:_(i32) = G_CONSTANT i32 0
+    %0:_(<vscale x 32 x i16>) = G_SPLAT_VECTOR %3(i32)
+    $v8m8 = COPY %0(<vscale x 32 x i16>)
     PseudoRET implicit $v8m8
 
 ...
@@ -231,13 +231,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv1i32
-    ; CHECK: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 1 x s32>) = G_SPLAT_VECTOR [[C]](s32)
-    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 1 x s32>)
+    ; CHECK: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 1 x i32>) = G_SPLAT_VECTOR [[C]](i32)
+    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 1 x i32>)
     ; CHECK-NEXT: PseudoRET implicit $v8
-    %1:_(s32) = G_CONSTANT i32 0
-    %0:_(<vscale x 1 x s32>) = G_SPLAT_VECTOR %1(s32)
-    $v8 = COPY %0(<vscale x 1 x s32>)
+    %1:_(i32) = G_CONSTANT i32 0
+    %0:_(<vscale x 1 x i32>) = G_SPLAT_VECTOR %1(i32)
+    $v8 = COPY %0(<vscale x 1 x i32>)
     PseudoRET implicit $v8
 
 ...
@@ -248,13 +248,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv2i32
-    ; CHECK: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 2 x s32>) = G_SPLAT_VECTOR [[C]](s32)
-    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 2 x s32>)
+    ; CHECK: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 2 x i32>) = G_SPLAT_VECTOR [[C]](i32)
+    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 2 x i32>)
     ; CHECK-NEXT: PseudoRET implicit $v8
-    %1:_(s32) = G_CONSTANT i32 0
-    %0:_(<vscale x 2 x s32>) = G_SPLAT_VECTOR %1(s32)
-    $v8 = COPY %0(<vscale x 2 x s32>)
+    %1:_(i32) = G_CONSTANT i32 0
+    %0:_(<vscale x 2 x i32>) = G_SPLAT_VECTOR %1(i32)
+    $v8 = COPY %0(<vscale x 2 x i32>)
     PseudoRET implicit $v8
 
 ...
@@ -265,13 +265,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv4i32
-    ; CHECK: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 4 x s32>) = G_SPLAT_VECTOR [[C]](s32)
-    ; CHECK-NEXT: $v8m2 = COPY [[SPLAT_VECTOR]](<vscale x 4 x s32>)
+    ; CHECK: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 4 x i32>) = G_SPLAT_VECTOR [[C]](i32)
+    ; CHECK-NEXT: $v8m2 = COPY [[SPLAT_VECTOR]](<vscale x 4 x i32>)
     ; CHECK-NEXT: PseudoRET implicit $v8m2
-    %1:_(s32) = G_CONSTANT i32 0
-    %0:_(<vscale x 4 x s32>) = G_SPLAT_VECTOR %1(s32)
-    $v8m2 = COPY %0(<vscale x 4 x s32>)
+    %1:_(i32) = G_CONSTANT i32 0
+    %0:_(<vscale x 4 x i32>) = G_SPLAT_VECTOR %1(i32)
+    $v8m2 = COPY %0(<vscale x 4 x i32>)
     PseudoRET implicit $v8m2
 
 ...
@@ -282,13 +282,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv8i32
-    ; CHECK: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 8 x s32>) = G_SPLAT_VECTOR [[C]](s32)
-    ; CHECK-NEXT: $v8m4 = COPY [[SPLAT_VECTOR]](<vscale x 8 x s32>)
+    ; CHECK: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 8 x i32>) = G_SPLAT_VECTOR [[C]](i32)
+    ; CHECK-NEXT: $v8m4 = COPY [[SPLAT_VECTOR]](<vscale x 8 x i32>)
     ; CHECK-NEXT: PseudoRET implicit $v8m4
-    %1:_(s32) = G_CONSTANT i32 0
-    %0:_(<vscale x 8 x s32>) = G_SPLAT_VECTOR %1(s32)
-    $v8m4 = COPY %0(<vscale x 8 x s32>)
+    %1:_(i32) = G_CONSTANT i32 0
+    %0:_(<vscale x 8 x i32>) = G_SPLAT_VECTOR %1(i32)
+    $v8m4 = COPY %0(<vscale x 8 x i32>)
     PseudoRET implicit $v8m4
 
 ...
@@ -299,13 +299,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv16i32
-    ; CHECK: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 16 x s32>) = G_SPLAT_VECTOR [[C]](s32)
-    ; CHECK-NEXT: $v8m8 = COPY [[SPLAT_VECTOR]](<vscale x 16 x s32>)
+    ; CHECK: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 16 x i32>) = G_SPLAT_VECTOR [[C]](i32)
+    ; CHECK-NEXT: $v8m8 = COPY [[SPLAT_VECTOR]](<vscale x 16 x i32>)
     ; CHECK-NEXT: PseudoRET implicit $v8m8
-    %1:_(s32) = G_CONSTANT i32 0
-    %0:_(<vscale x 16 x s32>) = G_SPLAT_VECTOR %1(s32)
-    $v8m8 = COPY %0(<vscale x 16 x s32>)
+    %1:_(i32) = G_CONSTANT i32 0
+    %0:_(<vscale x 16 x i32>) = G_SPLAT_VECTOR %1(i32)
+    $v8m8 = COPY %0(<vscale x 16 x i32>)
     PseudoRET implicit $v8m8
 
 ...
@@ -401,13 +401,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv1f32
-    ; CHECK: [[C:%[0-9]+]]:fprb(s32) = G_FCONSTANT float 0.000000e+00
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 1 x s32>) = G_SPLAT_VECTOR [[C]](s32)
-    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 1 x s32>)
+    ; CHECK: [[C:%[0-9]+]]:fprb(f32) = G_FCONSTANT float 0.000000e+00
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 1 x f32>) = G_SPLAT_VECTOR [[C]](f32)
+    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 1 x f32>)
     ; CHECK-NEXT: PseudoRET implicit $v8
-    %1:_(s32) = G_FCONSTANT float 0.000000e+00
-    %0:_(<vscale x 1 x s32>) = G_SPLAT_VECTOR %1(s32)
-    $v8 = COPY %0(<vscale x 1 x s32>)
+    %1:_(f32) = G_FCONSTANT float 0.000000e+00
+    %0:_(<vscale x 1 x f32>) = G_SPLAT_VECTOR %1(f32)
+    $v8 = COPY %0(<vscale x 1 x f32>)
     PseudoRET implicit $v8
 
 ...
@@ -418,13 +418,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv2f32
-    ; CHECK: [[C:%[0-9]+]]:fprb(s32) = G_FCONSTANT float 0.000000e+00
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 2 x s32>) = G_SPLAT_VECTOR [[C]](s32)
-    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 2 x s32>)
+    ; CHECK: [[C:%[0-9]+]]:fprb(f32) = G_FCONSTANT float 0.000000e+00
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 2 x f32>) = G_SPLAT_VECTOR [[C]](f32)
+    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 2 x f32>)
     ; CHECK-NEXT: PseudoRET implicit $v8
-    %1:_(s32) = G_FCONSTANT float 0.000000e+00
-    %0:_(<vscale x 2 x s32>) = G_SPLAT_VECTOR %1(s32)
-    $v8 = COPY %0(<vscale x 2 x s32>)
+    %1:_(f32) = G_FCONSTANT float 0.000000e+00
+    %0:_(<vscale x 2 x f32>) = G_SPLAT_VECTOR %1(f32)
+    $v8 = COPY %0(<vscale x 2 x f32>)
     PseudoRET implicit $v8
 
 ...
@@ -435,13 +435,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv4f32
-    ; CHECK: [[C:%[0-9]+]]:fprb(s32) = G_FCONSTANT float 0.000000e+00
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 4 x s32>) = G_SPLAT_VECTOR [[C]](s32)
-    ; CHECK-NEXT: $v8m2 = COPY [[SPLAT_VECTOR]](<vscale x 4 x s32>)
+    ; CHECK: [[C:%[0-9]+]]:fprb(f32) = G_FCONSTANT float 0.000000e+00
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 4 x f32>) = G_SPLAT_VECTOR [[C]](f32)
+    ; CHECK-NEXT: $v8m2 = COPY [[SPLAT_VECTOR]](<vscale x 4 x f32>)
     ; CHECK-NEXT: PseudoRET implicit $v8m2
-    %1:_(s32) = G_FCONSTANT float 0.000000e+00
-    %0:_(<vscale x 4 x s32>) = G_SPLAT_VECTOR %1(s32)
-    $v8m2 = COPY %0(<vscale x 4 x s32>)
+    %1:_(f32) = G_FCONSTANT float 0.000000e+00
+    %0:_(<vscale x 4 x f32>) = G_SPLAT_VECTOR %1(f32)
+    $v8m2 = COPY %0(<vscale x 4 x f32>)
     PseudoRET implicit $v8m2
 
 ...
@@ -452,13 +452,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv8f32
-    ; CHECK: [[C:%[0-9]+]]:fprb(s32) = G_FCONSTANT float 0.000000e+00
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 8 x s32>) = G_SPLAT_VECTOR [[C]](s32)
-    ; CHECK-NEXT: $v8m4 = COPY [[SPLAT_VECTOR]](<vscale x 8 x s32>)
+    ; CHECK: [[C:%[0-9]+]]:fprb(f32) = G_FCONSTANT float 0.000000e+00
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 8 x f32>) = G_SPLAT_VECTOR [[C]](f32)
+    ; CHECK-NEXT: $v8m4 = COPY [[SPLAT_VECTOR]](<vscale x 8 x f32>)
     ; CHECK-NEXT: PseudoRET implicit $v8m4
-    %1:_(s32) = G_FCONSTANT float 0.000000e+00
-    %0:_(<vscale x 8 x s32>) = G_SPLAT_VECTOR %1(s32)
-    $v8m4 = COPY %0(<vscale x 8 x s32>)
+    %1:_(f32) = G_FCONSTANT float 0.000000e+00
+    %0:_(<vscale x 8 x f32>) = G_SPLAT_VECTOR %1(f32)
+    $v8m4 = COPY %0(<vscale x 8 x f32>)
     PseudoRET implicit $v8m4
 
 ...
@@ -469,13 +469,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv16f32
-    ; CHECK: [[C:%[0-9]+]]:fprb(s32) = G_FCONSTANT float 0.000000e+00
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 16 x s32>) = G_SPLAT_VECTOR [[C]](s32)
-    ; CHECK-NEXT: $v8m8 = COPY [[SPLAT_VECTOR]](<vscale x 16 x s32>)
+    ; CHECK: [[C:%[0-9]+]]:fprb(f32) = G_FCONSTANT float 0.000000e+00
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 16 x f32>) = G_SPLAT_VECTOR [[C]](f32)
+    ; CHECK-NEXT: $v8m8 = COPY [[SPLAT_VECTOR]](<vscale x 16 x f32>)
     ; CHECK-NEXT: PseudoRET implicit $v8m8
-    %1:_(s32) = G_FCONSTANT float 0.000000e+00
-    %0:_(<vscale x 16 x s32>) = G_SPLAT_VECTOR %1(s32)
-    $v8m8 = COPY %0(<vscale x 16 x s32>)
+    %1:_(f32) = G_FCONSTANT float 0.000000e+00
+    %0:_(<vscale x 16 x f32>) = G_SPLAT_VECTOR %1(f32)
+    $v8m8 = COPY %0(<vscale x 16 x f32>)
     PseudoRET implicit $v8m8
 
 ...
@@ -486,13 +486,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv1f64
-    ; CHECK: [[C:%[0-9]+]]:fprb(s64) = G_FCONSTANT double 0.000000e+00
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 1 x s64>) = G_SPLAT_VECTOR [[C]](s64)
-    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 1 x s64>)
+    ; CHECK: [[C:%[0-9]+]]:fprb(f64) = G_FCONSTANT double 0.000000e+00
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 1 x f64>) = G_SPLAT_VECTOR [[C]](f64)
+    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 1 x f64>)
     ; CHECK-NEXT: PseudoRET implicit $v8
-    %1:_(s64) = G_FCONSTANT double 0.000000e+00
-    %0:_(<vscale x 1 x s64>) = G_SPLAT_VECTOR %1(s64)
-    $v8 = COPY %0(<vscale x 1 x s64>)
+    %1:_(f64) = G_FCONSTANT double 0.000000e+00
+    %0:_(<vscale x 1 x f64>) = G_SPLAT_VECTOR %1(f64)
+    $v8 = COPY %0(<vscale x 1 x f64>)
     PseudoRET implicit $v8
 
 ...
@@ -503,13 +503,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv2f64
-    ; CHECK: [[C:%[0-9]+]]:fprb(s64) = G_FCONSTANT double 0.000000e+00
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 2 x s64>) = G_SPLAT_VECTOR [[C]](s64)
-    ; CHECK-NEXT: $v8m2 = COPY [[SPLAT_VECTOR]](<vscale x 2 x s64>)
+    ; CHECK: [[C:%[0-9]+]]:fprb(f64) = G_FCONSTANT double 0.000000e+00
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 2 x f64>) = G_SPLAT_VECTOR [[C]](f64)
+    ; CHECK-NEXT: $v8m2 = COPY [[SPLAT_VECTOR]](<vscale x 2 x f64>)
     ; CHECK-NEXT: PseudoRET implicit $v8m2
-    %1:_(s64) = G_FCONSTANT double 0.000000e+00
-    %0:_(<vscale x 2 x s64>) = G_SPLAT_VECTOR %1(s64)
-    $v8m2 = COPY %0(<vscale x 2 x s64>)
+    %1:_(f64) = G_FCONSTANT double 0.000000e+00
+    %0:_(<vscale x 2 x f64>) = G_SPLAT_VECTOR %1(f64)
+    $v8m2 = COPY %0(<vscale x 2 x f64>)
     PseudoRET implicit $v8m2
 
 ...
@@ -520,13 +520,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv4f64
-    ; CHECK: [[C:%[0-9]+]]:fprb(s64) = G_FCONSTANT double 0.000000e+00
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 4 x s64>) = G_SPLAT_VECTOR [[C]](s64)
-    ; CHECK-NEXT: $v8m4 = COPY [[SPLAT_VECTOR]](<vscale x 4 x s64>)
+    ; CHECK: [[C:%[0-9]+]]:fprb(f64) = G_FCONSTANT double 0.000000e+00
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 4 x f64>) = G_SPLAT_VECTOR [[C]](f64)
+    ; CHECK-NEXT: $v8m4 = COPY [[SPLAT_VECTOR]](<vscale x 4 x f64>)
     ; CHECK-NEXT: PseudoRET implicit $v8m4
-    %1:_(s64) = G_FCONSTANT double 0.000000e+00
-    %0:_(<vscale x 4 x s64>) = G_SPLAT_VECTOR %1(s64)
-    $v8m4 = COPY %0(<vscale x 4 x s64>)
+    %1:_(f64) = G_FCONSTANT double 0.000000e+00
+    %0:_(<vscale x 4 x f64>) = G_SPLAT_VECTOR %1(f64)
+    $v8m4 = COPY %0(<vscale x 4 x f64>)
     PseudoRET implicit $v8m4
 
 ...
@@ -537,13 +537,13 @@ regBankSelected: false
 body:             |
   bb.1:
     ; CHECK-LABEL: name: splat_zero_nxv8f64
-    ; CHECK: [[C:%[0-9]+]]:fprb(s64) = G_FCONSTANT double 0.000000e+00
-    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 8 x s64>) = G_SPLAT_VECTOR [[C]](s64)
-    ; CHECK-NEXT: $v8m8 = COPY [[SPLAT_VECTOR]](<vscale x 8 x s64>)
+    ; CHECK: [[C:%[0-9]+]]:fprb(f64) = G_FCONSTANT double 0.000000e+00
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:vrb(<vscale x 8 x f64>) = G_SPLAT_VECTOR [[C]](f64)
+    ; CHECK-NEXT: $v8m8 = COPY [[SPLAT_VECTOR]](<vscale x 8 x f64>)
     ; CHECK-NEXT: PseudoRET implicit $v8m8
-    %1:_(s64) = G_FCONSTANT double 0.000000e+00
-    %0:_(<vscale x 8 x s64>) = G_SPLAT_VECTOR %1(s64)
-    $v8m8 = COPY %0(<vscale x 8 x s64>)
+    %1:_(f64) = G_FCONSTANT double 0.000000e+00
+    %0:_(<vscale x 8 x f64>) = G_SPLAT_VECTOR %1(f64)
+    $v8m8 = COPY %0(<vscale x 8 x f64>)
     PseudoRET implicit $v8m8
 
 ...

@@ -4496,3 +4496,220 @@ define <2 x i16> @merge_v2i16(<2 x i16> %m, <2 x i16> %a, <2 x i16> %b) {
   %r = or <2 x i16> %x, %y
   ret <2 x i16> %r
 }
+
+define i8 @PR244552(i1 %cond) {
+; RV32-LABEL: PR244552:
+; RV32:       # %bb.0:
+; RV32-NEXT:    addi sp, sp, -16
+; RV32-NEXT:    .cfi_def_cfa_offset 16
+; RV32-NEXT:    addi a1, sp, 12
+; RV32-NEXT:    andi a0, a0, 1
+; RV32-NEXT:    sh1add a0, a0, a1
+; RV32-NEXT:    pli.h a1, 255
+; RV32-NEXT:    li a2, 4
+; RV32-NEXT:    sw a1, 12(sp)
+; RV32-NEXT:    sh a2, 0(a0)
+; RV32-NEXT:    lhu a0, 14(sp)
+; RV32-NEXT:    addi sp, sp, 16
+; RV32-NEXT:    .cfi_def_cfa_offset 0
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: PR244552:
+; RV64:       # %bb.0:
+; RV64-NEXT:    addi sp, sp, -16
+; RV64-NEXT:    .cfi_def_cfa_offset 16
+; RV64-NEXT:    addi a1, sp, 8
+; RV64-NEXT:    andi a0, a0, 1
+; RV64-NEXT:    sh2add a0, a0, a1
+; RV64-NEXT:    pli.w a1, 255
+; RV64-NEXT:    li a2, 4
+; RV64-NEXT:    sd a1, 8(sp)
+; RV64-NEXT:    sw a2, 0(a0)
+; RV64-NEXT:    lwu a0, 12(sp)
+; RV64-NEXT:    addi sp, sp, 16
+; RV64-NEXT:    .cfi_def_cfa_offset 0
+; RV64-NEXT:    ret
+  %idx = zext i1 %cond to i32
+  %vec = insertelement <2 x i8> <i8 poison, i8 -1>, i8 4, i32 %idx
+  %res = extractelement <2 x i8> %vec, i32 1
+  ret i8 %res
+}
+
+define <2 x i16> @mm_psati_8_v2i16(<2 x i16> %x) {
+; CHECK-LABEL: mm_psati_8_v2i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    psati.h a0, a0, 8
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %x, <2 x i16> splat (i16 127))
+  %b = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %a, <2 x i16> splat (i16 -128))
+  ret <2 x i16> %b
+}
+
+define <2 x i16> @mm_psati_8_commuted_v2i16(<2 x i16> %x) {
+; CHECK-LABEL: mm_psati_8_commuted_v2i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    psati.h a0, a0, 8
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %x, <2 x i16> splat (i16 -128))
+  %b = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %a, <2 x i16> splat (i16 127))
+  ret <2 x i16> %b
+}
+
+define <2 x i16> @mm_psati_1_v2i16(<2 x i16> %x) {
+; CHECK-LABEL: mm_psati_1_v2i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    psati.h a0, a0, 1
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %x, <2 x i16> zeroinitializer)
+  %b = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %a, <2 x i16> splat (i16 -1))
+  ret <2 x i16> %b
+}
+
+define <2 x i16> @mm_psati_15_v2i16(<2 x i16> %x) {
+; CHECK-LABEL: mm_psati_15_v2i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    psati.h a0, a0, 15
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %x, <2 x i16> splat (i16 16383))
+  %b = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %a, <2 x i16> splat (i16 -16384))
+  ret <2 x i16> %b
+}
+
+define <2 x i16> @mm_psati_16_v2i16(<2 x i16> %x) {
+; CHECK-LABEL: mm_psati_16_v2i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %x, <2 x i16> splat (i16 -32768))
+  %b = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %a, <2 x i16> splat (i16 32767))
+  ret <2 x i16> %b
+}
+
+define <2 x i16> @mm_pusati_8_v2i16(<2 x i16> %x) {
+; CHECK-LABEL: mm_pusati_8_v2i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pusati.h a0, a0, 8
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %x, <2 x i16> splat (i16 255))
+  %b = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %a, <2 x i16> zeroinitializer)
+  ret <2 x i16> %b
+}
+
+define <2 x i16> @mm_pusati_8_commuted_v2i16(<2 x i16> %x) {
+; CHECK-LABEL: mm_pusati_8_commuted_v2i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pusati.h a0, a0, 8
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %x, <2 x i16> zeroinitializer)
+  %b = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %a, <2 x i16> splat (i16 255))
+  ret <2 x i16> %b
+}
+
+define <2 x i16> @mm_pusati_1_v2i16(<2 x i16> %x) {
+; CHECK-LABEL: mm_pusati_1_v2i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pusati.h a0, a0, 1
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %x, <2 x i16> zeroinitializer)
+  %b = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %a, <2 x i16> splat (i16 1))
+  ret <2 x i16> %b
+}
+
+define <2 x i16> @mm_pusati_14_v2i16(<2 x i16> %x) {
+; CHECK-LABEL: mm_pusati_14_v2i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pusati.h a0, a0, 14
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %x, <2 x i16> splat (i16 16383))
+  %b = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %a, <2 x i16> zeroinitializer)
+  ret <2 x i16> %b
+}
+
+define <2 x i16> @mm_pusati_15_v2i16(<2 x i16> %x) {
+; CHECK-LABEL: mm_pusati_15_v2i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pmax.h a0, a0, zero
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %x, <2 x i16> splat (i16 32767))
+  %b = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %a, <2 x i16> zeroinitializer)
+  ret <2 x i16> %b
+}
+
+define <4 x i8> @mm_psati_v4i8_neg(<4 x i8> %x) {
+; CHECK-LABEL: mm_psati_v4i8_neg:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pli.b a1, 15
+; CHECK-NEXT:    pmin.b a0, a0, a1
+; CHECK-NEXT:    pli.b a1, -16
+; CHECK-NEXT:    pmax.b a0, a0, a1
+; CHECK-NEXT:    ret
+  %a = call <4 x i8> @llvm.smin.v4i8(<4 x i8> %x, <4 x i8> splat (i8 15))
+  %b = call <4 x i8> @llvm.smax.v4i8(<4 x i8> %a, <4 x i8> splat (i8 -16))
+  ret <4 x i8> %b
+}
+
+define <4 x i8> @mm_pusati_v4i8_neg(<4 x i8> %x) {
+; CHECK-LABEL: mm_pusati_v4i8_neg:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pli.b a1, 15
+; CHECK-NEXT:    pmin.b a0, a0, a1
+; CHECK-NEXT:    pmax.b a0, a0, zero
+; CHECK-NEXT:    ret
+  %a = call <4 x i8> @llvm.smin.v4i8(<4 x i8> %x, <4 x i8> splat (i8 15))
+  %b = call <4 x i8> @llvm.smax.v4i8(<4 x i8> %a, <4 x i8> zeroinitializer)
+  ret <4 x i8> %b
+}
+
+define <2 x i16> @mm_psati_nonsplat_v2i16_neg(<2 x i16> %x) {
+; RV32-LABEL: mm_psati_nonsplat_v2i16_neg:
+; RV32:       # %bb.0:
+; RV32-NEXT:    li a1, 63
+; RV32-NEXT:    li a2, 127
+; RV32-NEXT:    pack a1, a2, a1
+; RV32-NEXT:    li a2, -64
+; RV32-NEXT:    li a3, -128
+; RV32-NEXT:    pmin.h a0, a0, a1
+; RV32-NEXT:    pack a1, a3, a2
+; RV32-NEXT:    pmax.h a0, a0, a1
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mm_psati_nonsplat_v2i16_neg:
+; RV64:       # %bb.0:
+; RV64-NEXT:    li a1, 63
+; RV64-NEXT:    li a2, 127
+; RV64-NEXT:    ppaire.h a1, a2, a1
+; RV64-NEXT:    li a2, -64
+; RV64-NEXT:    li a3, -128
+; RV64-NEXT:    pmin.h a0, a0, a1
+; RV64-NEXT:    ppaire.h a1, a3, a2
+; RV64-NEXT:    pmax.h a0, a0, a1
+; RV64-NEXT:    ret
+  %a = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %x, <2 x i16> <i16 127, i16 63>)
+  %b = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %a, <2 x i16> <i16 -128, i16 -64>)
+  ret <2 x i16> %b
+}
+
+define <2 x i16> @mm_psati_nonpow2_v2i16_neg(<2 x i16> %x) {
+; CHECK-LABEL: mm_psati_nonpow2_v2i16_neg:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pli.h a1, 100
+; CHECK-NEXT:    pmin.h a0, a0, a1
+; CHECK-NEXT:    pli.h a1, -101
+; CHECK-NEXT:    pmax.h a0, a0, a1
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %x, <2 x i16> splat (i16 100))
+  %b = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %a, <2 x i16> splat (i16 -101))
+  ret <2 x i16> %b
+}
+
+define <2 x i16> @mm_psati_mismatch_v2i16_neg(<2 x i16> %x) {
+; CHECK-LABEL: mm_psati_mismatch_v2i16_neg:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pli.h a1, 127
+; CHECK-NEXT:    pmin.h a0, a0, a1
+; CHECK-NEXT:    pli.h a1, -64
+; CHECK-NEXT:    pmax.h a0, a0, a1
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %x, <2 x i16> splat (i16 127))
+  %b = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %a, <2 x i16> splat (i16 -64))
+  ret <2 x i16> %b
+}

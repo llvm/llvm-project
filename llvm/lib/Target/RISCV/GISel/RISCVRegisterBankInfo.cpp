@@ -167,6 +167,7 @@ bool RISCVRegisterBankInfo::onlyUsesFP(const MachineInstr &MI,
   case RISCV::G_FCVT_WU_RV64:
   case RISCV::G_FCVT_X:
   case RISCV::G_FCVT_XU:
+  case RISCV::G_FROUND:
   case RISCV::G_FCLASS:
   case TargetOpcode::G_FPTOSI:
   case TargetOpcode::G_FPTOUI:
@@ -217,9 +218,26 @@ bool RISCVRegisterBankInfo::anyUseOnlyUseFP(
 static bool useGPRPairForS64(const RISCVSubtarget &ST, LLT Ty) {
   if (!ST.hasStdExtZilsd())
     return false;
+  // With typed LLTs, an i64 always uses a GPR pair. An f64 only uses one when
+  // there is no D extension to hold it in an FPR.
   if (LLT::getUseExtended())
-    return Ty.isInteger();
+    return Ty.isInteger() || !ST.hasStdExtD();
   return !ST.hasStdExtD();
+}
+
+/// Returns true if a scalar floating point value of the given size is held in
+/// an FPR. Otherwise (soft-float, Zfinx, ...) it lives in a GPR.
+static bool hasFPRFor(const RISCVSubtarget &ST, unsigned Size) {
+  switch (Size) {
+  case 16:
+    return ST.hasStdExtZfhmin();
+  case 32:
+    return ST.hasStdExtF();
+  case 64:
+    return ST.hasStdExtD();
+  default:
+    return false;
+  }
 }
 
 static const RegisterBankInfo::ValueMapping *getVRBValueMapping(unsigned Size) {
@@ -511,6 +529,14 @@ RISCVRegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
     OpdsMapping[1] = getFPValueMapping(Ty.getSizeInBits());
     break;
   }
+  case RISCV::G_FROUND: {
+    // Destination, source and the max value all live in an FPR. The remaining
+    // operand is the rounding mode immediate.
+    LLT Ty = MRI.getType(MI.getOperand(0).getReg());
+    OpdsMapping[0] = OpdsMapping[1] = OpdsMapping[2] =
+        getFPValueMapping(Ty.getSizeInBits());
+    break;
+  }
   case TargetOpcode::G_SITOFP:
   case TargetOpcode::G_UITOFP: {
     LLT Ty = MRI.getType(MI.getOperand(0).getReg());
@@ -557,6 +583,40 @@ RISCVRegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
     }
     break;
   }
+  case TargetOpcode::G_BITCAST: {
+    LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
+
+    // If the source already has a bank, keep the bitcast in that bank so it
+    // doesn't introduce a cross bank copy. Users that need another bank will
+    // get a copy there instead.
+    const RegisterBank *SrcRB = getRegBank(MI.getOperand(1).getReg(), MRI, TRI);
+    unsigned Size = DstTy.getSizeInBits().getKnownMinValue();
+    const ValueMapping *Mapping = nullptr;
+    if (SrcRB == &RISCV::VRBRegBank)
+      Mapping = getVRBValueMapping(Size);
+    else if (SrcRB == &RISCV::FPRBRegBank && hasFPRFor(Subtarget, Size))
+      Mapping = getFPValueMapping(Size);
+    else if (SrcRB == &RISCV::GPRBRegBank)
+      Mapping = GPRValueMapping;
+    if (Mapping)
+      return getInstructionMapping(DefaultMappingID, /*Cost=*/1, Mapping,
+                                   NumOperands);
+
+    // Otherwise pick the bank based on the type kind. Scalar bitcasts move
+    // values between the FPR and GPR banks. Vector bitcasts stay in the VR
+    // bank.
+    for (unsigned Idx = 0; Idx < 2; ++Idx) {
+      LLT Ty = MRI.getType(MI.getOperand(Idx).getReg());
+      if (Ty.isVector())
+        OpdsMapping[Idx] =
+            getVRBValueMapping(Ty.getSizeInBits().getKnownMinValue());
+      else if (Ty.isFloat() && hasFPRFor(Subtarget, Ty.getSizeInBits()))
+        OpdsMapping[Idx] = getFPValueMapping(Ty.getSizeInBits());
+      else
+        OpdsMapping[Idx] = GPRValueMapping;
+    }
+    break;
+  }
   case TargetOpcode::G_SPLAT_VECTOR: {
     OpdsMapping[0] = getVRBValueMapping(MRI.getType(MI.getOperand(0).getReg())
                                             .getSizeInBits()
@@ -598,8 +658,7 @@ RISCVRegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
       }
     }
 
-    if (IntrinsicID == Intrinsic::riscv_orc_b ||
-        IntrinsicID == Intrinsic::riscv_vsetvli ||
+    if (IntrinsicID == Intrinsic::riscv_vsetvli ||
         IntrinsicID == Intrinsic::riscv_vsetvlimax) {
       for (unsigned Idx = 0; Idx < NumOperands; ++Idx) {
         const MachineOperand &MO = MI.getOperand(Idx);

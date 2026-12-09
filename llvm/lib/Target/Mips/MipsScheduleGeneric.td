@@ -22,7 +22,7 @@ def MipsGenericModel : SchedMachineModel {
   int MispredictPenalty = 4;
 
   int HighLatency = 37;
-  list<Predicate> UnsupportedFeatures = [];
+  list<Predicate> UnsupportedFeatures = [HasNanoMips];
 
   let CompleteModel = 1;
   let PostRAScheduler = 1;
@@ -305,7 +305,7 @@ def GenericWriteTrap : SchedWriteRes<[GenericIssueCTISTD]>;
 def : InstRW<[GenericWriteTrap], (instrs BREAK, SYSCALL, TEQ, TEQI,
                                   TGE, TGEI, TGEIU, TGEU, TNE,
                                   TNEI, TLT, TLTI, TLTU, TTLTIU,
-                                  TRAP, SDBBP)>;
+                                  TRAP, TRAP_TEQ, SDBBP)>;
 
 // MIPSR6
 // ======
@@ -853,7 +853,7 @@ def : InstRW<[GenericWriteFPUDivS], (instrs FDIV_S)>;
 def : InstRW<[GenericWriteFPUDivD], (instrs FDIV_D32, FDIV_D64)>;
 
 // sqrt.[ds], sqrt.ps
-def : InstRW<[GenericWriteFPUSqrtS], (instrs FSQRT_S)>;
+def : InstRW<[GenericWriteFPUSqrtS], (instrs FSQRT_S, FSQRT_S_R5900)>;
 def : InstRW<[GenericWriteFPUSqrtD], (instrs FSQRT_D32, FSQRT_D64)>;
 
 // rsqrt.[ds], recip.[ds]
@@ -871,8 +871,7 @@ def : InstRW<[GenericWriteFPUMoveGPRFPU], (instrs BuildPairF64,
                                            ExtractElementF64_64, CFC1, CTC1,
                                            MFC1, MFC1_D64, MFHC1_D32,
                                            MFHC1_D64, MTC1, MTC1_D64,
-                                           MTHC1_D32, MTHC1_D64,
-                                           BuildPairF64_FPR)>;
+                                           MTHC1_D32, MTHC1_D64)>;
 
 // swc1, swxc1
 def : InstRW<[GenericWriteFPUStore], (instrs SDC1, SDC164, SDXC1, SDXC164,
