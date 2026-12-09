@@ -15,6 +15,7 @@
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/Support/Debug.h"
@@ -1522,6 +1523,45 @@ void RuntimeLibcallEmitter::emitGetLibcallForIntrinsic(
         "}\n";
 }
 
+// Emit the TLI mappings from the same ABI exports used by runtime libcalls.
+static void emitMathvecMappings(const RecordKeeper &Records, raw_ostream &OS) {
+  if (!Records.getClass("MathvecExport"))
+    return;
+
+  StringMap<std::vector<StringRef>> Aliases;
+  for (const Record *Lowering :
+       Records.getAllDerivedDefinitions("MathvecLowering"))
+    Aliases.try_emplace(Lowering->getValueAsString("Scalar"),
+                        Lowering->getValueAsListOfStrings("Aliases"));
+
+  const auto Exports = Records.getAllDerivedDefinitions("MathvecExport");
+  for (const Record *ABI : Records.getAllDerivedDefinitions("MathvecABI")) {
+    IfDefEmitter IfDef(OS, ("GET_MATHVEC_" + ABI->getName()).str());
+    int64_t Lanes = ABI->getValueAsInt("Lanes");
+    StringRef CC = ABI->getValueAsBit("AArch64VectorPCS")
+                       ? "CallingConv::AArch64_VectorCall"
+                       : "std::nullopt";
+    for (const Record *Export : Exports) {
+      if (Export->getValueAsDef("ABI") != ABI)
+        continue;
+
+      auto EmitMapping = [&](StringRef Scalar) {
+        OS << "  {{\"" << Scalar << "\", \""
+           << Export->getValueAsString("Symbol") << "\", \"_ZGV_LLVM_N" << Lanes
+           << ABI->getValueAsString("Arguments")
+           << "\"}, {ElementCount::getFixed(" << Lanes << "), false, " << CC
+           << "}},\n";
+      };
+      StringRef Scalar = Export->getValueAsString("Scalar");
+      EmitMapping(Scalar);
+      auto It = Aliases.find(Scalar);
+      if (It != Aliases.end())
+        for (StringRef Alias : It->second)
+          EmitMapping(Alias);
+    }
+  }
+}
+
 void RuntimeLibcallEmitter::run(raw_ostream &OS) {
   emitSourceFileHeader("Runtime LibCalls Source Fragment", OS, Records);
   emitGetRuntimeLibcallEnum(OS);
@@ -1530,6 +1570,7 @@ void RuntimeLibcallEmitter::run(raw_ostream &OS) {
   emitGetInitRuntimeLibcallSignatures(OS);
   emitRuntimeLibcallAttributes(OS);
   emitMaskedVectorLibcallMapping(OS);
+  emitMathvecMappings(Records, OS);
 
   emitRuntimeLibcallsInfoMemberDecls(OS);
 

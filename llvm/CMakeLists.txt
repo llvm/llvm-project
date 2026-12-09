@@ -1523,6 +1523,12 @@ if (NOT LLVM_INSTALL_TOOLCHAIN_ONLY)
     PATTERN "LICENSE.TXT"
     )
 
+  # RuntimeLibcalls.td includes libc-owned TableGen file.
+  install(FILES "${libc_path}/shared/Mathvec.td"
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/shared"
+    COMPONENT llvm-headers
+    )
+
   install(DIRECTORY ${LLVM_INCLUDE_DIR}/llvm ${LLVM_INCLUDE_DIR}/llvm-c
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
     COMPONENT llvm-headers

@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 include "llvm/IR/RuntimeLibcallsImpl.td"
+include "shared/Mathvec.td"
 
 //--------------------------------------------------------------------
 // Utility classes
@@ -6388,6 +6389,62 @@ defset list<RuntimeLibcallImpl> AMDLIBM_VECFUNCS = {
   def amd_vrd2_round : RuntimeLibcallImpl<ROUND_V2F64>;
   def amd_vrd4_round : RuntimeLibcallImpl<ROUND_V4F64>;
   def amd_vrd8_round : RuntimeLibcallImpl<ROUND_V8F64>;
+}
+
+//===----------------------------------------------------------------------===//
+// LLVM Vector Math library functions
+//===----------------------------------------------------------------------===//
+
+// Associate libc exports with LLVM lowering records where one exists.
+class MathvecLowering<string scalar, string base, list<string> aliases = []> {
+  string Scalar = scalar;
+  string Base = base;
+  list<string> Aliases = aliases;
+}
+
+defset list<MathvecLowering> MathvecLowerings = {
+  def Mathvec_acosf : MathvecLowering<"acosf", "ACOS", ["llvm.acos.f32"]>;
+  def Mathvec_acoshf : MathvecLowering<"acoshf", "ACOSH">;
+  def Mathvec_asinf : MathvecLowering<"asinf", "ASIN", ["llvm.asin.f32"]>;
+  def Mathvec_asinhf : MathvecLowering<"asinhf", "ASINH">;
+  def Mathvec_atanf : MathvecLowering<"atanf", "ATAN", ["llvm.atan.f32"]>;
+  def Mathvec_atanhf : MathvecLowering<"atanhf", "ATANH">;
+  def Mathvec_cbrtf : MathvecLowering<"cbrtf", "CBRT">;
+  def Mathvec_cosf : MathvecLowering<"cosf", "COS", ["llvm.cos.f32"]>;
+  def Mathvec_coshf : MathvecLowering<"coshf", "COSH", ["llvm.cosh.f32"]>;
+  def Mathvec_cospif : MathvecLowering<"cospif", "COSPI">;
+  def Mathvec_erff : MathvecLowering<"erff", "ERF">;
+  def Mathvec_exp10f : MathvecLowering<"exp10f", "EXP10", ["llvm.exp10.f32"]>;
+  def Mathvec_exp2f : MathvecLowering<"exp2f", "EXP2", ["llvm.exp2.f32"]>;
+  def Mathvec_expf : MathvecLowering<"expf", "EXP", ["llvm.exp.f32"]>;
+  def Mathvec_expm1f : MathvecLowering<"expm1f", "EXPM1">;
+  def Mathvec_log10f : MathvecLowering<"log10f", "LOG10", ["llvm.log10.f32"]>;
+  def Mathvec_log1pf : MathvecLowering<"log1pf", "LOG1P">;
+  def Mathvec_log2f : MathvecLowering<"log2f", "LOG2", ["llvm.log2.f32"]>;
+  def Mathvec_logf : MathvecLowering<"logf", "LOG", ["llvm.log.f32"]>;
+  def Mathvec_sinf : MathvecLowering<"sinf", "SIN", ["llvm.sin.f32"]>;
+  def Mathvec_sinhf : MathvecLowering<"sinhf", "SINH", ["llvm.sinh.f32"]>;
+  def Mathvec_sinpif : MathvecLowering<"sinpif", "SINPI">;
+  def Mathvec_sqrtf : MathvecLowering<"sqrtf", "SQRT">;
+  def Mathvec_tanf : MathvecLowering<"tanf", "TAN", ["llvm.tan.f32"]>;
+  def Mathvec_tanhf : MathvecLowering<"tanhf", "TANH", ["llvm.tanh.f32"]>;
+  def Mathvec_tanpif : MathvecLowering<"tanpif", "TANPI">;
+}
+
+class MathvecRuntimeImpl<RuntimeLibcall call, MathvecExport export>
+    : RuntimeLibcallImpl<call, export.Symbol> {
+  MathvecABI ABI = export.ABI;
+}
+
+defset list<MathvecRuntimeImpl> MathvecImpls = {
+  foreach ABI = MathvecABIs in {
+    foreach Lowering = MathvecLowerings in {
+      defvar Export = !cast<MathvecExport>(ABI.RecordName # "_" # Lowering.Scalar);
+      defvar Call = !cast<RuntimeLibcall>(Lowering.Base # "_V" # ABI.Lanes # "F32");
+      def LLVM_Mathvec_ # ABI.RecordName # "_" # Lowering.Scalar
+          : MathvecRuntimeImpl<Call, Export>;
+    }
+  }
 }
 
 //===----------------------------------------------------------------------===//

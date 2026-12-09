@@ -2,7 +2,8 @@ set(LLVM_TARGET_DEFINITIONS Attributes.td)
 llvm_tablegen(Attributes.inc -gen-attrs)
 
 set(LLVM_TARGET_DEFINITIONS RuntimeLibcalls.td)
-llvm_tablegen(RuntimeLibcalls.inc -gen-runtime-libcalls)
+llvm_tablegen(RuntimeLibcalls.inc -gen-runtime-libcalls
+  EXTRA_INCLUDES "${libc_path}")
 
 set(LLVM_TARGET_DEFINITIONS Intrinsics.td)
 llvm_tablegen(IntrinsicImpl.inc -gen-intrinsic-impl)
