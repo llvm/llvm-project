@@ -920,27 +920,22 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
     // Get the value of the subexpression.
     SVal V = State->getSVal(Ex, SF);
 
-    if (V.isUnknownOrUndef()) {
-      EvalSet.insert(Engine.makeNodeWithBinding(Pred, U, V));
-      break;
-    }
     // C99 6.5.3.3: "The expression !E is equivalent to (0==E)."
     //
     //  Note: technically we do "E == 0", but this is the same in the
     //    transfer functions as "0 == E".
-    SVal Result;
     if (std::optional<Loc> LV = V.getAs<Loc>()) {
       Loc X = svalBuilder.makeNullWithType(Ex->getType());
-      Result = evalBinOp(State, BO_EQ, *LV, X, U->getType());
+      V = evalBinOp(State, BO_EQ, *LV, X, U->getType());
     } else if (Ex->getType()->isFloatingType()) {
       // FIXME: handle floating point types.
-      Result = UnknownVal();
-    } else {
+      V = UnknownVal();
+    } else if (!V.isUnknownOrUndef()) {
       nonloc::ConcreteInt X(getBasicVals().getValue(0, Ex->getType()));
-      Result = evalBinOp(State, BO_EQ, V.castAs<NonLoc>(), X, U->getType());
+      V = evalBinOp(State, BO_EQ, V.castAs<NonLoc>(), X, U->getType());
     }
 
-    EvalSet.insert(Engine.makeNodeWithBinding(Pred, U, Result));
+    EvalSet.insert(Engine.makeNodeWithBinding(Pred, U, V));
     break;
   }
 
