@@ -97,6 +97,15 @@ static bool isEvaluateInMemoryBlockArg(mlir::Value v) {
   return false;
 }
 
+/// Whether `v` is the copy of a LOCAL or LOCAL_INIT variable of a
+/// fir.do_concurrent.loop: storage of its own, created for the loop.
+static bool isDoConcurrentLocalArg(mlir::Value v) {
+  if (auto loop = llvm::dyn_cast_or_null<fir::DoConcurrentLoopOp>(
+          v.getParentRegion()->getParentOp()))
+    return llvm::is_contained(loop.getRegionLocalArgs(), v);
+  return false;
+}
+
 template <typename OMPTypeOp, typename DeclTypeOp>
 static bool isPrivateArg(omp::BlockArgOpenMPOpInterface &argIface,
                          OMPTypeOp &op, DeclTypeOp &declOp) {
@@ -2444,6 +2453,9 @@ AliasAnalysis::getSourceImpl(mlir::Value v, bool getLastInstantiationPoint,
         attributes.set(Attribute::Pointer);
     } else if (isEvaluateInMemoryBlockArg(v)) {
       // hlfir.eval_in_mem block operands is allocated by the operation.
+      type = SourceKind::Allocate;
+      ty = v.getType();
+    } else if (isDoConcurrentLocalArg(v)) {
       type = SourceKind::Allocate;
       ty = v.getType();
     }
