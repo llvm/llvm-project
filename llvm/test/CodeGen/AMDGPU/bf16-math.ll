@@ -11,6 +11,7 @@ define amdgpu_ps void @llvm_sqrt_bf16_v(ptr addrspace(1) %out, bfloat %src) {
 ; TRUE16-NEXT:    v_nop
 ; TRUE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; TRUE16-NEXT:    v_sqrt_bf16_e32 v2.l, v2.l
+; TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; TRUE16-NEXT:    global_store_b16 v[0:1], v2, off
 ; TRUE16-NEXT:    s_endpgm
 ;
@@ -21,6 +22,7 @@ define amdgpu_ps void @llvm_sqrt_bf16_v(ptr addrspace(1) %out, bfloat %src) {
 ; FAKE16-NEXT:    v_nop
 ; FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; FAKE16-NEXT:    v_sqrt_bf16_e32 v2, v2
+; FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; FAKE16-NEXT:    global_store_b16 v[0:1], v2, off
 ; FAKE16-NEXT:    s_endpgm
   %sqrt = call bfloat @llvm.sqrt.bf16(bfloat %src)
@@ -36,6 +38,7 @@ define amdgpu_ps void @llvm_sqrt_bf16_s(ptr addrspace(1) %out, bfloat inreg %src
 ; TRUE16-NEXT:    v_nop
 ; TRUE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; TRUE16-NEXT:    v_sqrt_bf16_e32 v2.l, s0
+; TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; TRUE16-NEXT:    global_store_b16 v[0:1], v2, off
 ; TRUE16-NEXT:    s_endpgm
 ;
@@ -46,6 +49,7 @@ define amdgpu_ps void @llvm_sqrt_bf16_s(ptr addrspace(1) %out, bfloat inreg %src
 ; FAKE16-NEXT:    v_nop
 ; FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; FAKE16-NEXT:    v_sqrt_bf16_e32 v2, s0
+; FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; FAKE16-NEXT:    global_store_b16 v[0:1], v2, off
 ; FAKE16-NEXT:    s_endpgm
   %sqrt = call bfloat @llvm.sqrt.bf16(bfloat %src)
@@ -610,8 +614,8 @@ define amdgpu_ps bfloat @test_clamp_bf16_folding(bfloat %src) {
 ; TRUE16-NEXT:    v_nop
 ; TRUE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; TRUE16-NEXT:    v_exp_bf16_e32 v0.l, v0.l
+; TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; TRUE16-NEXT:    v_nop
-; TRUE16-NEXT:    s_delay_alu instid0(TRANS32_DEP_1)
 ; TRUE16-NEXT:    v_pk_max_num_bf16 v0, v0, v0 op_sel_hi:[0,0] clamp
 ; TRUE16-NEXT:    ; return to shader part epilog
 ;
@@ -622,6 +626,7 @@ define amdgpu_ps bfloat @test_clamp_bf16_folding(bfloat %src) {
 ; FAKE16-NEXT:    v_nop
 ; FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; FAKE16-NEXT:    v_exp_bf16_e64 v0, v0 clamp
+; FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; FAKE16-NEXT:    ; return to shader part epilog
   %exp = call bfloat @llvm.exp2.bf16(bfloat %src)
   %max = call bfloat @llvm.maxnum.bf16(bfloat %exp, bfloat 0.0)
@@ -816,6 +821,7 @@ define amdgpu_ps void @llvm_log2_bf16_v(ptr addrspace(1) %out, bfloat %src) {
 ; TRUE16-NEXT:    v_nop
 ; TRUE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; TRUE16-NEXT:    v_log_bf16_e32 v2.l, v2.l
+; TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; TRUE16-NEXT:    global_store_b16 v[0:1], v2, off
 ; TRUE16-NEXT:    s_endpgm
 ;
@@ -826,6 +832,7 @@ define amdgpu_ps void @llvm_log2_bf16_v(ptr addrspace(1) %out, bfloat %src) {
 ; FAKE16-NEXT:    v_nop
 ; FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; FAKE16-NEXT:    v_log_bf16_e32 v2, v2
+; FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; FAKE16-NEXT:    global_store_b16 v[0:1], v2, off
 ; FAKE16-NEXT:    s_endpgm
   %log = call bfloat @llvm.log2.bf16(bfloat %src)
@@ -841,6 +848,7 @@ define amdgpu_ps void @llvm_log2_bf16_s(ptr addrspace(1) %out, bfloat inreg %src
 ; TRUE16-NEXT:    v_nop
 ; TRUE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; TRUE16-NEXT:    v_log_bf16_e32 v2.l, s0
+; TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; TRUE16-NEXT:    global_store_b16 v[0:1], v2, off
 ; TRUE16-NEXT:    s_endpgm
 ;
@@ -851,6 +859,7 @@ define amdgpu_ps void @llvm_log2_bf16_s(ptr addrspace(1) %out, bfloat inreg %src
 ; FAKE16-NEXT:    v_nop
 ; FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; FAKE16-NEXT:    v_log_bf16_e32 v2, s0
+; FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; FAKE16-NEXT:    global_store_b16 v[0:1], v2, off
 ; FAKE16-NEXT:    s_endpgm
   %log = call bfloat @llvm.log2.bf16(bfloat %src)
@@ -866,6 +875,7 @@ define amdgpu_ps void @llvm_exp2_bf16_v(ptr addrspace(1) %out, bfloat %src) {
 ; TRUE16-NEXT:    v_nop
 ; TRUE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; TRUE16-NEXT:    v_exp_bf16_e32 v2.l, v2.l
+; TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; TRUE16-NEXT:    global_store_b16 v[0:1], v2, off
 ; TRUE16-NEXT:    s_endpgm
 ;
@@ -876,6 +886,7 @@ define amdgpu_ps void @llvm_exp2_bf16_v(ptr addrspace(1) %out, bfloat %src) {
 ; FAKE16-NEXT:    v_nop
 ; FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; FAKE16-NEXT:    v_exp_bf16_e32 v2, v2
+; FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; FAKE16-NEXT:    global_store_b16 v[0:1], v2, off
 ; FAKE16-NEXT:    s_endpgm
   %exp = call bfloat @llvm.exp2.bf16(bfloat %src)
@@ -891,6 +902,7 @@ define amdgpu_ps void @llvm_exp2_bf16_s(ptr addrspace(1) %out, bfloat inreg %src
 ; TRUE16-NEXT:    v_nop
 ; TRUE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; TRUE16-NEXT:    v_exp_bf16_e32 v2.l, s0
+; TRUE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; TRUE16-NEXT:    global_store_b16 v[0:1], v2, off
 ; TRUE16-NEXT:    s_endpgm
 ;
@@ -901,6 +913,7 @@ define amdgpu_ps void @llvm_exp2_bf16_s(ptr addrspace(1) %out, bfloat inreg %src
 ; FAKE16-NEXT:    v_nop
 ; FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; FAKE16-NEXT:    v_exp_bf16_e32 v2, s0
+; FAKE16-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; FAKE16-NEXT:    global_store_b16 v[0:1], v2, off
 ; FAKE16-NEXT:    s_endpgm
   %exp = call bfloat @llvm.exp2.bf16(bfloat %src)
