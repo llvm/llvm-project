@@ -15,102 +15,100 @@ declare i8 @llvm.pext.i8(i8, i8)
 define i64 @pdep_i64(i64 %a, i64 %mask) {
 ; CHECK-BASE-LABEL: pdep_i64:
 ; CHECK-BASE:       # %bb.0:
-; CHECK-BASE-NEXT:    stmg %r11, %r15, 88(%r15)
+; CHECK-BASE-NEXT:    stmg %r9, %r15, 72(%r15)
+; CHECK-BASE-NEXT:    .cfi_offset %r9, -88
+; CHECK-BASE-NEXT:    .cfi_offset %r10, -80
 ; CHECK-BASE-NEXT:    .cfi_offset %r11, -72
 ; CHECK-BASE-NEXT:    .cfi_offset %r12, -64
 ; CHECK-BASE-NEXT:    .cfi_offset %r13, -56
 ; CHECK-BASE-NEXT:    .cfi_offset %r14, -48
 ; CHECK-BASE-NEXT:    .cfi_offset %r15, -40
-; CHECK-BASE-NEXT:    nogrk %r0, %r3, %r3
-; CHECK-BASE-NEXT:    sllg %r1, %r0, 1
-; CHECK-BASE-NEXT:    lgr %r4, %r1
-; CHECK-BASE-NEXT:    rxsbg %r4, %r0, 0, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 0, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 0, 59, 4
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 0, 55, 8
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 0, 47, 16
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 0, 31, 32
-; CHECK-BASE-NEXT:    ngrk %r0, %r4, %r3
-; CHECK-BASE-NEXT:    ncgrk %r4, %r1, %r4
-; CHECK-BASE-NEXT:    lgr %r14, %r4
-; CHECK-BASE-NEXT:    xgrk %r5, %r3, %r0
-; CHECK-BASE-NEXT:    rxsbg %r14, %r4, 0, 62, 1
-; CHECK-BASE-NEXT:    rxsbg %r14, %r14, 0, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r14, %r14, 0, 59, 4
-; CHECK-BASE-NEXT:    rxsbg %r14, %r14, 0, 55, 8
-; CHECK-BASE-NEXT:    rxsbg %r14, %r14, 0, 47, 16
-; CHECK-BASE-NEXT:    rosbg %r5, %r0, 1, 63, 63
-; CHECK-BASE-NEXT:    rxsbg %r14, %r14, 0, 31, 32
-; CHECK-BASE-NEXT:    ngrk %r1, %r14, %r5
-; CHECK-BASE-NEXT:    ncgrk %r14, %r4, %r14
-; CHECK-BASE-NEXT:    lgr %r13, %r14
-; CHECK-BASE-NEXT:    xgr %r5, %r1
-; CHECK-BASE-NEXT:    rxsbg %r13, %r14, 0, 62, 1
-; CHECK-BASE-NEXT:    rxsbg %r13, %r13, 0, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r13, %r13, 0, 59, 4
-; CHECK-BASE-NEXT:    rxsbg %r13, %r13, 0, 55, 8
-; CHECK-BASE-NEXT:    rxsbg %r13, %r13, 0, 47, 16
-; CHECK-BASE-NEXT:    rxsbg %r13, %r13, 0, 31, 32
-; CHECK-BASE-NEXT:    ncgrk %r14, %r14, %r13
-; CHECK-BASE-NEXT:    rosbg %r5, %r1, 2, 63, 62
-; CHECK-BASE-NEXT:    ngrk %r4, %r13, %r5
-; CHECK-BASE-NEXT:    lgr %r13, %r14
-; CHECK-BASE-NEXT:    xgrk %r12, %r5, %r4
-; CHECK-BASE-NEXT:    rxsbg %r13, %r14, 0, 62, 1
-; CHECK-BASE-NEXT:    rxsbg %r13, %r13, 0, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r13, %r13, 0, 59, 4
-; CHECK-BASE-NEXT:    rxsbg %r13, %r13, 0, 55, 8
-; CHECK-BASE-NEXT:    rxsbg %r13, %r13, 0, 47, 16
-; CHECK-BASE-NEXT:    rxsbg %r13, %r13, 0, 31, 32
-; CHECK-BASE-NEXT:    ncgrk %r14, %r14, %r13
-; CHECK-BASE-NEXT:    rosbg %r12, %r4, 4, 63, 60
-; CHECK-BASE-NEXT:    ngrk %r5, %r13, %r12
-; CHECK-BASE-NEXT:    lgr %r13, %r14
-; CHECK-BASE-NEXT:    xgr %r12, %r5
-; CHECK-BASE-NEXT:    rxsbg %r13, %r14, 0, 62, 1
-; CHECK-BASE-NEXT:    rxsbg %r13, %r13, 0, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r13, %r13, 0, 59, 4
-; CHECK-BASE-NEXT:    rxsbg %r13, %r13, 0, 55, 8
-; CHECK-BASE-NEXT:    rxsbg %r13, %r13, 0, 47, 16
-; CHECK-BASE-NEXT:    rxsbg %r13, %r13, 0, 31, 32
-; CHECK-BASE-NEXT:    ncgrk %r14, %r14, %r13
-; CHECK-BASE-NEXT:    rxsbg %r14, %r14, 0, 62, 1
-; CHECK-BASE-NEXT:    rxsbg %r14, %r14, 0, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r14, %r14, 0, 59, 4
-; CHECK-BASE-NEXT:    rosbg %r12, %r5, 8, 63, 56
-; CHECK-BASE-NEXT:    ngrk %r11, %r13, %r12
-; CHECK-BASE-NEXT:    rxsbg %r14, %r14, 0, 55, 8
-; CHECK-BASE-NEXT:    xgr %r12, %r11
-; CHECK-BASE-NEXT:    rxsbg %r14, %r14, 0, 47, 16
-; CHECK-BASE-NEXT:    sllg %r13, %r2, 32
-; CHECK-BASE-NEXT:    rosbg %r12, %r11, 16, 63, 48
-; CHECK-BASE-NEXT:    rxsbg %r14, %r14, 0, 31, 32
+; CHECK-BASE-NEXT:    llihf %r12, 1431655765
+; CHECK-BASE-NEXT:    srlg %r14, %r3, 1
+; CHECK-BASE-NEXT:    oilf %r12, 1431655765
 ; CHECK-BASE-NEXT:    ngr %r14, %r12
-; CHECK-BASE-NEXT:    ngr %r13, %r14
-; CHECK-BASE-NEXT:    ncgrk %r2, %r2, %r14
-; CHECK-BASE-NEXT:    ogr %r2, %r13
-; CHECK-BASE-NEXT:    ncgrk %r14, %r2, %r11
-; CHECK-BASE-NEXT:    sllg %r2, %r2, 16
-; CHECK-BASE-NEXT:    ngr %r2, %r11
-; CHECK-BASE-NEXT:    ogr %r2, %r14
-; CHECK-BASE-NEXT:    ncgrk %r14, %r2, %r5
-; CHECK-BASE-NEXT:    sllg %r2, %r2, 8
-; CHECK-BASE-NEXT:    ngr %r2, %r5
-; CHECK-BASE-NEXT:    ogr %r2, %r14
-; CHECK-BASE-NEXT:    ncgrk %r5, %r2, %r4
-; CHECK-BASE-NEXT:    sllg %r2, %r2, 4
-; CHECK-BASE-NEXT:    ngr %r2, %r4
-; CHECK-BASE-NEXT:    ogr %r2, %r5
-; CHECK-BASE-NEXT:    ncgrk %r4, %r2, %r1
-; CHECK-BASE-NEXT:    sllg %r2, %r2, 2
-; CHECK-BASE-NEXT:    ngr %r1, %r2
-; CHECK-BASE-NEXT:    ogr %r1, %r4
-; CHECK-BASE-NEXT:    ncgrk %r2, %r1, %r0
-; CHECK-BASE-NEXT:    sllg %r1, %r1, 1
+; CHECK-BASE-NEXT:    llihf %r12, 858993459
+; CHECK-BASE-NEXT:    sgrk %r14, %r3, %r14
+; CHECK-BASE-NEXT:    oilf %r12, 858993459
+; CHECK-BASE-NEXT:    llihf %r0, 2139062143
+; CHECK-BASE-NEXT:    ngrk %r11, %r14, %r12
+; CHECK-BASE-NEXT:    srlg %r14, %r14, 2
+; CHECK-BASE-NEXT:    oilf %r0, 2139062143
+; CHECK-BASE-NEXT:    nogrk %r13, %r3, %r3
+; CHECK-BASE-NEXT:    ngr %r14, %r12
+; CHECK-BASE-NEXT:    ncgrk %r4, %r0, %r3
+; CHECK-BASE-NEXT:    lgr %r1, %r13
+; CHECK-BASE-NEXT:    rxsbg %r1, %r4, 0, 62, 1
+; CHECK-BASE-NEXT:    agr %r14, %r11
+; CHECK-BASE-NEXT:    llihf %r4, 1061109567
+; CHECK-BASE-NEXT:    srlg %r12, %r14, 4
+; CHECK-BASE-NEXT:    oilf %r4, 1061109567
+; CHECK-BASE-NEXT:    agr %r14, %r12
+; CHECK-BASE-NEXT:    llihf %r12, 986895
+; CHECK-BASE-NEXT:    ngrk %r5, %r1, %r4
+; CHECK-BASE-NEXT:    rxsbg %r1, %r5, 0, 61, 2
+; CHECK-BASE-NEXT:    oilf %r12, 252645135
+; CHECK-BASE-NEXT:    llihf %r5, 252645135
+; CHECK-BASE-NEXT:    ngr %r14, %r12
+; CHECK-BASE-NEXT:    llihf %r12, 16843009
+; CHECK-BASE-NEXT:    oilf %r12, 16843009
+; CHECK-BASE-NEXT:    oilf %r5, 252645135
+; CHECK-BASE-NEXT:    msgrkc %r14, %r14, %r12
+; CHECK-BASE-NEXT:    ngrk %r12, %r1, %r5
+; CHECK-BASE-NEXT:    srlg %r10, %r2, 0(%r14)
+; CHECK-BASE-NEXT:    llgcr %r9, %r2
+; CHECK-BASE-NEXT:    rxsbg %r1, %r12, 0, 59, 4
+; CHECK-BASE-NEXT:    ncgrk %r12, %r13, %r1
+; CHECK-BASE-NEXT:    rosbg %r9, %r10, 48, 55, 8
+; CHECK-BASE-NEXT:    llihf %r13, 4278124286
+; CHECK-BASE-NEXT:    oilf %r13, 4278124286
+; CHECK-BASE-NEXT:    ngr %r13, %r12
+; CHECK-BASE-NEXT:    srlg %r10, %r14, 32
+; CHECK-BASE-NEXT:    rxsbg %r12, %r13, 1, 63, 63
+; CHECK-BASE-NEXT:    ngrk %r11, %r12, %r4
+; CHECK-BASE-NEXT:    lgr %r13, %r12
+; CHECK-BASE-NEXT:    srlg %r10, %r2, 0(%r10)
+; CHECK-BASE-NEXT:    rxsbg %r13, %r11, 0, 61, 2
+; CHECK-BASE-NEXT:    ngrk %r11, %r13, %r5
+; CHECK-BASE-NEXT:    rxsbg %r13, %r11, 0, 59, 4
+; CHECK-BASE-NEXT:    llihf %r11, 4244438268
+; CHECK-BASE-NEXT:    ncgrk %r12, %r12, %r13
+; CHECK-BASE-NEXT:    oilf %r11, 4244438268
+; CHECK-BASE-NEXT:    ngr %r11, %r12
+; CHECK-BASE-NEXT:    rxsbg %r12, %r11, 2, 63, 62
+; CHECK-BASE-NEXT:    ngrk %r11, %r12, %r5
+; CHECK-BASE-NEXT:    rxsbg %r12, %r11, 0, 59, 4
+; CHECK-BASE-NEXT:    srlk %r11, %r14, 8
+; CHECK-BASE-NEXT:    srlg %r11, %r2, 0(%r11)
+; CHECK-BASE-NEXT:    rosbg %r9, %r11, 40, 47, 16
+; CHECK-BASE-NEXT:    srlk %r11, %r14, 16
+; CHECK-BASE-NEXT:    srlg %r11, %r2, 0(%r11)
+; CHECK-BASE-NEXT:    rosbg %r9, %r11, 0, 39, 24
+; CHECK-BASE-NEXT:    srlk %r11, %r14, 24
+; CHECK-BASE-NEXT:    srlg %r11, %r2, 0(%r11)
+; CHECK-BASE-NEXT:    risbgn %r11, %r11, 24, 159, 32
+; CHECK-BASE-NEXT:    lr %r11, %r9
+; CHECK-BASE-NEXT:    rosbg %r11, %r10, 16, 23, 40
+; CHECK-BASE-NEXT:    srlg %r10, %r14, 40
+; CHECK-BASE-NEXT:    srlg %r10, %r2, 0(%r10)
+; CHECK-BASE-NEXT:    risbgn %r14, %r14, 56, 191, 16
+; CHECK-BASE-NEXT:    srlg %r2, %r2, 0(%r14)
+; CHECK-BASE-NEXT:    rosbg %r11, %r10, 8, 15, 48
+; CHECK-BASE-NEXT:    rosbg %r11, %r2, 0, 7, 56
+; CHECK-BASE-NEXT:    ngr %r12, %r11
+; CHECK-BASE-NEXT:    ngr %r5, %r12
+; CHECK-BASE-NEXT:    xgr %r12, %r11
+; CHECK-BASE-NEXT:    rxsbg %r12, %r5, 0, 59, 4
+; CHECK-BASE-NEXT:    ngr %r13, %r12
+; CHECK-BASE-NEXT:    xgr %r12, %r13
+; CHECK-BASE-NEXT:    ngr %r4, %r13
+; CHECK-BASE-NEXT:    rxsbg %r12, %r4, 0, 61, 2
+; CHECK-BASE-NEXT:    ngr %r1, %r12
+; CHECK-BASE-NEXT:    xgrk %r2, %r12, %r1
 ; CHECK-BASE-NEXT:    ngr %r0, %r1
-; CHECK-BASE-NEXT:    ogr %r0, %r2
-; CHECK-BASE-NEXT:    ngrk %r2, %r0, %r3
-; CHECK-BASE-NEXT:    lmg %r11, %r15, 88(%r15)
+; CHECK-BASE-NEXT:    rxsbg %r2, %r0, 0, 62, 1
+; CHECK-BASE-NEXT:    ngr %r2, %r3
+; CHECK-BASE-NEXT:    lmg %r9, %r15, 72(%r15)
 ; CHECK-BASE-NEXT:    br %r14
 ;
 ; CHECK-Z17-LABEL: pdep_i64:
@@ -181,75 +179,68 @@ define i32 @pdep_i32(i32 %a, i32 %mask) {
 ; CHECK-BASE-NEXT:    .cfi_offset %r13, -56
 ; CHECK-BASE-NEXT:    .cfi_offset %r14, -48
 ; CHECK-BASE-NEXT:    .cfi_offset %r15, -40
-; CHECK-BASE-NEXT:    nork %r0, %r3, %r3
-; CHECK-BASE-NEXT:    sllk %r1, %r0, 1
-; CHECK-BASE-NEXT:    lgr %r4, %r1
-; CHECK-BASE-NEXT:    rxsbg %r4, %r0, 32, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 59, 4
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 55, 8
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 47, 16
-; CHECK-BASE-NEXT:    nrk %r0, %r4, %r3
-; CHECK-BASE-NEXT:    ncrk %r4, %r1, %r4
-; CHECK-BASE-NEXT:    lgr %r14, %r4
-; CHECK-BASE-NEXT:    xrk %r5, %r3, %r0
-; CHECK-BASE-NEXT:    rxsbg %r14, %r4, 32, 62, 1
-; CHECK-BASE-NEXT:    rxsbg %r14, %r14, 32, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r14, %r14, 32, 59, 4
-; CHECK-BASE-NEXT:    rxsbg %r14, %r14, 32, 55, 8
-; CHECK-BASE-NEXT:    rosbg %r5, %r0, 33, 63, 63
-; CHECK-BASE-NEXT:    rxsbg %r14, %r14, 32, 47, 16
-; CHECK-BASE-NEXT:    nrk %r1, %r14, %r5
-; CHECK-BASE-NEXT:    ncrk %r14, %r4, %r14
-; CHECK-BASE-NEXT:    lgr %r13, %r14
-; CHECK-BASE-NEXT:    xr %r5, %r1
-; CHECK-BASE-NEXT:    rxsbg %r13, %r14, 32, 62, 1
-; CHECK-BASE-NEXT:    rxsbg %r13, %r13, 32, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r13, %r13, 32, 59, 4
-; CHECK-BASE-NEXT:    rxsbg %r13, %r13, 32, 55, 8
-; CHECK-BASE-NEXT:    rxsbg %r13, %r13, 32, 47, 16
-; CHECK-BASE-NEXT:    ncrk %r14, %r14, %r13
-; CHECK-BASE-NEXT:    rosbg %r5, %r1, 34, 63, 62
-; CHECK-BASE-NEXT:    nrk %r4, %r13, %r5
-; CHECK-BASE-NEXT:    lgr %r13, %r14
-; CHECK-BASE-NEXT:    xr %r5, %r4
-; CHECK-BASE-NEXT:    rxsbg %r13, %r14, 32, 62, 1
-; CHECK-BASE-NEXT:    rxsbg %r13, %r13, 32, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r13, %r13, 32, 59, 4
-; CHECK-BASE-NEXT:    rxsbg %r13, %r13, 32, 55, 8
-; CHECK-BASE-NEXT:    rxsbg %r13, %r13, 32, 47, 16
-; CHECK-BASE-NEXT:    ncrk %r14, %r14, %r13
-; CHECK-BASE-NEXT:    rxsbg %r14, %r14, 32, 62, 1
-; CHECK-BASE-NEXT:    rxsbg %r14, %r14, 32, 61, 2
-; CHECK-BASE-NEXT:    rosbg %r5, %r4, 36, 63, 60
-; CHECK-BASE-NEXT:    nrk %r12, %r13, %r5
-; CHECK-BASE-NEXT:    rxsbg %r14, %r14, 32, 59, 4
-; CHECK-BASE-NEXT:    xr %r5, %r12
-; CHECK-BASE-NEXT:    rxsbg %r14, %r14, 32, 55, 8
-; CHECK-BASE-NEXT:    rosbg %r5, %r12, 40, 63, 56
-; CHECK-BASE-NEXT:    rxsbg %r14, %r14, 32, 47, 16
-; CHECK-BASE-NEXT:    nr %r5, %r14
-; CHECK-BASE-NEXT:    sllk %r14, %r2, 16
-; CHECK-BASE-NEXT:    nr %r14, %r5
-; CHECK-BASE-NEXT:    ncrk %r2, %r2, %r5
-; CHECK-BASE-NEXT:    or %r2, %r14
-; CHECK-BASE-NEXT:    ncrk %r5, %r2, %r12
-; CHECK-BASE-NEXT:    sll %r2, 8
-; CHECK-BASE-NEXT:    nr %r2, %r12
-; CHECK-BASE-NEXT:    or %r2, %r5
-; CHECK-BASE-NEXT:    ncrk %r5, %r2, %r4
-; CHECK-BASE-NEXT:    sll %r2, 4
-; CHECK-BASE-NEXT:    nr %r2, %r4
-; CHECK-BASE-NEXT:    or %r2, %r5
-; CHECK-BASE-NEXT:    ncrk %r4, %r2, %r1
-; CHECK-BASE-NEXT:    sll %r2, 2
-; CHECK-BASE-NEXT:    nr %r1, %r2
-; CHECK-BASE-NEXT:    or %r1, %r4
-; CHECK-BASE-NEXT:    ncrk %r2, %r1, %r0
-; CHECK-BASE-NEXT:    sll %r1, 1
-; CHECK-BASE-NEXT:    nr %r0, %r1
-; CHECK-BASE-NEXT:    or %r0, %r2
-; CHECK-BASE-NEXT:    nrk %r2, %r0, %r3
+; CHECK-BASE-NEXT:    iilf %r0, 2139062143
+; CHECK-BASE-NEXT:    nork %r4, %r3, %r3
+; CHECK-BASE-NEXT:    ncrk %r1, %r0, %r3
+; CHECK-BASE-NEXT:    lgr %r0, %r4
+; CHECK-BASE-NEXT:    srlk %r14, %r3, 1
+; CHECK-BASE-NEXT:    nilf %r14, 1431655765
+; CHECK-BASE-NEXT:    rxsbg %r0, %r1, 32, 62, 1
+; CHECK-BASE-NEXT:    lr %r1, %r0
+; CHECK-BASE-NEXT:    nilf %r1, 1061109567
+; CHECK-BASE-NEXT:    srk %r14, %r3, %r14
+; CHECK-BASE-NEXT:    srlk %r13, %r14, 2
+; CHECK-BASE-NEXT:    rxsbg %r0, %r1, 32, 61, 2
+; CHECK-BASE-NEXT:    lr %r1, %r0
+; CHECK-BASE-NEXT:    nilf %r1, 252645135
+; CHECK-BASE-NEXT:    nilf %r14, 858993459
+; CHECK-BASE-NEXT:    nilf %r13, 858993459
+; CHECK-BASE-NEXT:    rxsbg %r0, %r1, 32, 59, 4
+; CHECK-BASE-NEXT:    ncrk %r4, %r4, %r0
+; CHECK-BASE-NEXT:    lr %r1, %r4
+; CHECK-BASE-NEXT:    nilf %r1, 4278124286
+; CHECK-BASE-NEXT:    ar %r14, %r13
+; CHECK-BASE-NEXT:    rxsbg %r4, %r1, 33, 63, 63
+; CHECK-BASE-NEXT:    lr %r5, %r4
+; CHECK-BASE-NEXT:    nilf %r5, 1061109567
+; CHECK-BASE-NEXT:    lgr %r1, %r4
+; CHECK-BASE-NEXT:    srlk %r13, %r14, 4
+; CHECK-BASE-NEXT:    rxsbg %r1, %r5, 32, 61, 2
+; CHECK-BASE-NEXT:    lr %r5, %r1
+; CHECK-BASE-NEXT:    nilf %r5, 252645135
+; CHECK-BASE-NEXT:    ar %r14, %r13
+; CHECK-BASE-NEXT:    nilf %r14, 986895
+; CHECK-BASE-NEXT:    rxsbg %r1, %r5, 32, 59, 4
+; CHECK-BASE-NEXT:    ncrk %r4, %r4, %r1
+; CHECK-BASE-NEXT:    lr %r5, %r4
+; CHECK-BASE-NEXT:    msfi %r14, 16843009
+; CHECK-BASE-NEXT:    nilf %r5, 4244438268
+; CHECK-BASE-NEXT:    rxsbg %r4, %r5, 34, 63, 62
+; CHECK-BASE-NEXT:    lr %r5, %r4
+; CHECK-BASE-NEXT:    nilf %r5, 252645135
+; CHECK-BASE-NEXT:    llcr %r13, %r2
+; CHECK-BASE-NEXT:    srlk %r12, %r14, 8
+; CHECK-BASE-NEXT:    rxsbg %r4, %r5, 32, 59, 4
+; CHECK-BASE-NEXT:    srlk %r5, %r2, 0(%r14)
+; CHECK-BASE-NEXT:    rosbg %r13, %r5, 48, 55, 8
+; CHECK-BASE-NEXT:    srlk %r12, %r2, 0(%r12)
+; CHECK-BASE-NEXT:    rosbg %r13, %r12, 40, 47, 16
+; CHECK-BASE-NEXT:    risblg %r5, %r14, 24, 159, 48
+; CHECK-BASE-NEXT:    srl %r2, 0(%r5)
+; CHECK-BASE-NEXT:    rosbg %r13, %r2, 32, 39, 24
+; CHECK-BASE-NEXT:    nr %r4, %r13
+; CHECK-BASE-NEXT:    xr %r13, %r4
+; CHECK-BASE-NEXT:    nilf %r4, 252645135
+; CHECK-BASE-NEXT:    rxsbg %r13, %r4, 32, 59, 4
+; CHECK-BASE-NEXT:    nr %r1, %r13
+; CHECK-BASE-NEXT:    xr %r13, %r1
+; CHECK-BASE-NEXT:    nilf %r1, 1061109567
+; CHECK-BASE-NEXT:    rxsbg %r13, %r1, 32, 61, 2
+; CHECK-BASE-NEXT:    nr %r0, %r13
+; CHECK-BASE-NEXT:    xrk %r2, %r13, %r0
+; CHECK-BASE-NEXT:    nilf %r0, 2139062143
+; CHECK-BASE-NEXT:    rxsbg %r2, %r0, 32, 62, 1
+; CHECK-BASE-NEXT:    nr %r2, %r3
 ; CHECK-BASE-NEXT:    lmg %r12, %r15, 96(%r15)
 ; CHECK-BASE-NEXT:    br %r14
 ;
@@ -301,62 +292,39 @@ define i32 @pdep_i32_const_mask(i32 %a) {
 define i16 @pdep_i16(i16 %a, i16 %mask) {
 ; CHECK-BASE-LABEL: pdep_i16:
 ; CHECK-BASE:       # %bb.0:
-; CHECK-BASE-NEXT:    stmg %r13, %r15, 104(%r15)
-; CHECK-BASE-NEXT:    .cfi_offset %r13, -56
-; CHECK-BASE-NEXT:    .cfi_offset %r14, -48
-; CHECK-BASE-NEXT:    .cfi_offset %r15, -40
 ; CHECK-BASE-NEXT:    nork %r0, %r3, %r3
-; CHECK-BASE-NEXT:    sllk %r1, %r0, 1
-; CHECK-BASE-NEXT:    lgr %r4, %r1
-; CHECK-BASE-NEXT:    rxsbg %r4, %r0, 32, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 59, 4
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 55, 8
-; CHECK-BASE-NEXT:    ncrk %r1, %r1, %r4
-; CHECK-BASE-NEXT:    nrk %r0, %r4, %r3
-; CHECK-BASE-NEXT:    lgr %r4, %r1
-; CHECK-BASE-NEXT:    xrk %r5, %r3, %r0
-; CHECK-BASE-NEXT:    rxsbg %r4, %r1, 32, 62, 1
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 59, 4
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 55, 8
-; CHECK-BASE-NEXT:    ncrk %r1, %r1, %r4
-; CHECK-BASE-NEXT:    rosbg %r5, %r0, 49, 63, 63
-; CHECK-BASE-NEXT:    nrk %r14, %r4, %r5
-; CHECK-BASE-NEXT:    lgr %r4, %r1
-; CHECK-BASE-NEXT:    xr %r5, %r14
-; CHECK-BASE-NEXT:    rxsbg %r4, %r1, 32, 62, 1
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 59, 4
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 55, 8
-; CHECK-BASE-NEXT:    ncrk %r1, %r1, %r4
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 32, 62, 1
-; CHECK-BASE-NEXT:    rosbg %r5, %r14, 50, 63, 62
-; CHECK-BASE-NEXT:    nrk %r13, %r4, %r5
+; CHECK-BASE-NEXT:    lgr %r1, %r0
+; CHECK-BASE-NEXT:    rxsbg %r1, %r0, 32, 62, 1
 ; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 32, 61, 2
-; CHECK-BASE-NEXT:    xr %r5, %r13
 ; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 32, 59, 4
-; CHECK-BASE-NEXT:    sllk %r4, %r2, 8
-; CHECK-BASE-NEXT:    rosbg %r5, %r13, 52, 63, 60
 ; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 32, 55, 8
-; CHECK-BASE-NEXT:    nr %r1, %r5
-; CHECK-BASE-NEXT:    nr %r4, %r1
-; CHECK-BASE-NEXT:    ncrk %r1, %r2, %r1
-; CHECK-BASE-NEXT:    or %r1, %r4
-; CHECK-BASE-NEXT:    ncrk %r2, %r1, %r13
-; CHECK-BASE-NEXT:    sll %r1, 4
-; CHECK-BASE-NEXT:    nr %r1, %r13
-; CHECK-BASE-NEXT:    or %r1, %r2
-; CHECK-BASE-NEXT:    ncrk %r2, %r1, %r14
-; CHECK-BASE-NEXT:    sll %r1, 2
-; CHECK-BASE-NEXT:    nr %r1, %r14
-; CHECK-BASE-NEXT:    or %r1, %r2
-; CHECK-BASE-NEXT:    ncrk %r2, %r1, %r0
-; CHECK-BASE-NEXT:    sll %r1, 1
-; CHECK-BASE-NEXT:    nr %r0, %r1
-; CHECK-BASE-NEXT:    or %r0, %r2
-; CHECK-BASE-NEXT:    nrk %r2, %r0, %r3
-; CHECK-BASE-NEXT:    lmg %r13, %r15, 104(%r15)
+; CHECK-BASE-NEXT:    ncrk %r0, %r0, %r1
+; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 49, 63, 63
+; CHECK-BASE-NEXT:    lr %r4, %r0
+; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 32, 61, 2
+; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 32, 59, 4
+; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 32, 55, 8
+; CHECK-BASE-NEXT:    ncrk %r4, %r4, %r0
+; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 50, 63, 62
+; CHECK-BASE-NEXT:    lr %r5, %r4
+; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 59, 4
+; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 55, 8
+; CHECK-BASE-NEXT:    ncrk %r5, %r5, %r4
+; CHECK-BASE-NEXT:    rxsbg %r5, %r5, 52, 63, 60
+; CHECK-BASE-NEXT:    rxsbg %r5, %r5, 32, 55, 8
+; CHECK-BASE-NEXT:    nr %r5, %r2
+; CHECK-BASE-NEXT:    xr %r2, %r5
+; CHECK-BASE-NEXT:    rxsbg %r2, %r5, 32, 55, 8
+; CHECK-BASE-NEXT:    nr %r4, %r2
+; CHECK-BASE-NEXT:    xr %r2, %r4
+; CHECK-BASE-NEXT:    rxsbg %r2, %r4, 32, 59, 4
+; CHECK-BASE-NEXT:    nr %r0, %r2
+; CHECK-BASE-NEXT:    xr %r2, %r0
+; CHECK-BASE-NEXT:    rxsbg %r2, %r0, 32, 61, 2
+; CHECK-BASE-NEXT:    nr %r1, %r2
+; CHECK-BASE-NEXT:    xr %r2, %r1
+; CHECK-BASE-NEXT:    rxsbg %r2, %r1, 32, 62, 1
+; CHECK-BASE-NEXT:    nr %r2, %r3
 ; CHECK-BASE-NEXT:    br %r14
 ;
 ; CHECK-Z17-LABEL: pdep_i16:
@@ -403,45 +371,29 @@ define i16 @pdep_i16_const_mask(i16 %a) {
 define i8 @pdep_i8(i8 %a, i8 %mask) {
 ; CHECK-BASE-LABEL: pdep_i8:
 ; CHECK-BASE:       # %bb.0:
-; CHECK-BASE-NEXT:    stmg %r14, %r15, 112(%r15)
-; CHECK-BASE-NEXT:    .cfi_offset %r14, -48
-; CHECK-BASE-NEXT:    .cfi_offset %r15, -40
 ; CHECK-BASE-NEXT:    nork %r0, %r3, %r3
-; CHECK-BASE-NEXT:    sllk %r1, %r0, 1
-; CHECK-BASE-NEXT:    lgr %r4, %r1
-; CHECK-BASE-NEXT:    rxsbg %r4, %r0, 32, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 59, 4
-; CHECK-BASE-NEXT:    ncrk %r1, %r1, %r4
-; CHECK-BASE-NEXT:    nrk %r0, %r4, %r3
-; CHECK-BASE-NEXT:    lgr %r4, %r1
-; CHECK-BASE-NEXT:    xrk %r5, %r3, %r0
-; CHECK-BASE-NEXT:    rxsbg %r4, %r1, 32, 62, 1
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 59, 4
-; CHECK-BASE-NEXT:    ncrk %r1, %r1, %r4
-; CHECK-BASE-NEXT:    rosbg %r5, %r0, 57, 63, 63
-; CHECK-BASE-NEXT:    nrk %r14, %r4, %r5
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 32, 62, 1
-; CHECK-BASE-NEXT:    xr %r5, %r14
+; CHECK-BASE-NEXT:    lgr %r1, %r0
+; CHECK-BASE-NEXT:    rxsbg %r1, %r0, 32, 62, 1
 ; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 32, 61, 2
-; CHECK-BASE-NEXT:    sllk %r4, %r2, 4
-; CHECK-BASE-NEXT:    rosbg %r5, %r14, 58, 63, 62
 ; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 32, 59, 4
-; CHECK-BASE-NEXT:    nr %r1, %r5
-; CHECK-BASE-NEXT:    nr %r4, %r1
-; CHECK-BASE-NEXT:    ncrk %r1, %r2, %r1
-; CHECK-BASE-NEXT:    or %r1, %r4
-; CHECK-BASE-NEXT:    ncrk %r2, %r1, %r14
-; CHECK-BASE-NEXT:    sll %r1, 2
-; CHECK-BASE-NEXT:    nr %r1, %r14
-; CHECK-BASE-NEXT:    or %r1, %r2
-; CHECK-BASE-NEXT:    ncrk %r2, %r1, %r0
-; CHECK-BASE-NEXT:    sll %r1, 1
-; CHECK-BASE-NEXT:    nr %r0, %r1
-; CHECK-BASE-NEXT:    or %r0, %r2
-; CHECK-BASE-NEXT:    nrk %r2, %r0, %r3
-; CHECK-BASE-NEXT:    lmg %r14, %r15, 112(%r15)
+; CHECK-BASE-NEXT:    ncrk %r0, %r0, %r1
+; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 57, 63, 63
+; CHECK-BASE-NEXT:    lr %r4, %r0
+; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 32, 61, 2
+; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 32, 59, 4
+; CHECK-BASE-NEXT:    ncrk %r4, %r4, %r0
+; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 58, 63, 62
+; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 59, 4
+; CHECK-BASE-NEXT:    nr %r4, %r2
+; CHECK-BASE-NEXT:    xr %r2, %r4
+; CHECK-BASE-NEXT:    rxsbg %r2, %r4, 32, 59, 4
+; CHECK-BASE-NEXT:    nr %r0, %r2
+; CHECK-BASE-NEXT:    xr %r2, %r0
+; CHECK-BASE-NEXT:    rxsbg %r2, %r0, 32, 61, 2
+; CHECK-BASE-NEXT:    nr %r1, %r2
+; CHECK-BASE-NEXT:    xr %r2, %r1
+; CHECK-BASE-NEXT:    rxsbg %r2, %r1, 32, 62, 1
+; CHECK-BASE-NEXT:    nr %r2, %r3
 ; CHECK-BASE-NEXT:    br %r14
 ;
 ; CHECK-Z17-LABEL: pdep_i8:
@@ -484,89 +436,104 @@ define i8 @pdep_i8_const_mask(i8 %a) {
 define i64 @pext_i64(i64 %a, i64 %mask) {
 ; CHECK-BASE-LABEL: pext_i64:
 ; CHECK-BASE:       # %bb.0:
-; CHECK-BASE-NEXT:    nogrk %r0, %r3, %r3
-; CHECK-BASE-NEXT:    sllg %r1, %r0, 1
+; CHECK-BASE-NEXT:    stmg %r12, %r15, 96(%r15)
+; CHECK-BASE-NEXT:    .cfi_offset %r12, -64
+; CHECK-BASE-NEXT:    .cfi_offset %r13, -56
+; CHECK-BASE-NEXT:    .cfi_offset %r14, -48
+; CHECK-BASE-NEXT:    .cfi_offset %r15, -40
+; CHECK-BASE-NEXT:    llihf %r0, 2139062143
+; CHECK-BASE-NEXT:    oilf %r0, 2139062143
+; CHECK-BASE-NEXT:    nogrk %r1, %r3, %r3
+; CHECK-BASE-NEXT:    ncgrk %r0, %r0, %r3
 ; CHECK-BASE-NEXT:    lgr %r4, %r1
-; CHECK-BASE-NEXT:    rxsbg %r4, %r0, 0, 61, 2
 ; CHECK-BASE-NEXT:    ngr %r2, %r3
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 0, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 0, 59, 4
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 0, 55, 8
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 0, 47, 16
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 0, 31, 32
-; CHECK-BASE-NEXT:    ngrk %r0, %r4, %r3
-; CHECK-BASE-NEXT:    xgr %r3, %r0
-; CHECK-BASE-NEXT:    ngrk %r5, %r2, %r0
-; CHECK-BASE-NEXT:    xgr %r2, %r5
-; CHECK-BASE-NEXT:    rosbg %r3, %r0, 1, 63, 63
-; CHECK-BASE-NEXT:    ncgrk %r0, %r1, %r4
-; CHECK-BASE-NEXT:    rosbg %r2, %r5, 1, 63, 63
-; CHECK-BASE-NEXT:    lgr %r1, %r0
-; CHECK-BASE-NEXT:    rxsbg %r1, %r0, 0, 62, 1
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 0, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 0, 59, 4
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 0, 55, 8
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 0, 47, 16
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 0, 31, 32
-; CHECK-BASE-NEXT:    ncgrk %r0, %r0, %r1
-; CHECK-BASE-NEXT:    ngrk %r4, %r1, %r3
-; CHECK-BASE-NEXT:    lgr %r1, %r0
-; CHECK-BASE-NEXT:    xgr %r3, %r4
-; CHECK-BASE-NEXT:    rxsbg %r1, %r0, 0, 62, 1
-; CHECK-BASE-NEXT:    ngrk %r5, %r2, %r4
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 0, 61, 2
-; CHECK-BASE-NEXT:    xgr %r2, %r5
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 0, 59, 4
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 0, 55, 8
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 0, 47, 16
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 0, 31, 32
-; CHECK-BASE-NEXT:    ncgrk %r0, %r0, %r1
-; CHECK-BASE-NEXT:    rosbg %r3, %r4, 2, 63, 62
-; CHECK-BASE-NEXT:    ngrk %r4, %r1, %r3
-; CHECK-BASE-NEXT:    rosbg %r2, %r5, 2, 63, 62
-; CHECK-BASE-NEXT:    lgr %r1, %r0
-; CHECK-BASE-NEXT:    rxsbg %r1, %r0, 0, 62, 1
-; CHECK-BASE-NEXT:    xgr %r3, %r4
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 0, 61, 2
-; CHECK-BASE-NEXT:    ngrk %r5, %r2, %r4
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 0, 59, 4
-; CHECK-BASE-NEXT:    xgr %r2, %r5
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 0, 55, 8
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 0, 47, 16
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 0, 31, 32
-; CHECK-BASE-NEXT:    ncgrk %r0, %r0, %r1
-; CHECK-BASE-NEXT:    rosbg %r3, %r4, 4, 63, 60
-; CHECK-BASE-NEXT:    ngrk %r4, %r1, %r3
-; CHECK-BASE-NEXT:    rosbg %r2, %r5, 4, 63, 60
-; CHECK-BASE-NEXT:    lgr %r1, %r0
-; CHECK-BASE-NEXT:    rxsbg %r1, %r0, 0, 62, 1
-; CHECK-BASE-NEXT:    ngrk %r5, %r2, %r4
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 0, 61, 2
-; CHECK-BASE-NEXT:    xgr %r3, %r4
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 0, 59, 4
-; CHECK-BASE-NEXT:    xgr %r2, %r5
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 0, 55, 8
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 0, 47, 16
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 0, 31, 32
-; CHECK-BASE-NEXT:    ncgrk %r0, %r0, %r1
-; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 0, 62, 1
-; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 0, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 0, 59, 4
-; CHECK-BASE-NEXT:    rosbg %r3, %r4, 8, 63, 56
-; CHECK-BASE-NEXT:    ngrk %r4, %r1, %r3
-; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 0, 55, 8
-; CHECK-BASE-NEXT:    xgr %r3, %r4
-; CHECK-BASE-NEXT:    rosbg %r2, %r5, 8, 63, 56
-; CHECK-BASE-NEXT:    ngrk %r5, %r2, %r4
-; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 0, 47, 16
-; CHECK-BASE-NEXT:    xgr %r2, %r5
-; CHECK-BASE-NEXT:    rosbg %r3, %r4, 16, 63, 48
-; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 0, 31, 32
-; CHECK-BASE-NEXT:    ngr %r0, %r3
-; CHECK-BASE-NEXT:    rosbg %r2, %r5, 16, 63, 48
+; CHECK-BASE-NEXT:    rxsbg %r4, %r0, 0, 62, 1
+; CHECK-BASE-NEXT:    llihf %r0, 1061109567
+; CHECK-BASE-NEXT:    oilf %r0, 1061109567
+; CHECK-BASE-NEXT:    ngrk %r5, %r4, %r0
+; CHECK-BASE-NEXT:    rxsbg %r4, %r5, 0, 61, 2
+; CHECK-BASE-NEXT:    llihf %r5, 252645135
+; CHECK-BASE-NEXT:    oilf %r5, 252645135
+; CHECK-BASE-NEXT:    ngrk %r14, %r4, %r5
+; CHECK-BASE-NEXT:    rxsbg %r4, %r14, 0, 59, 4
+; CHECK-BASE-NEXT:    llihf %r14, 4278124286
+; CHECK-BASE-NEXT:    ncgrk %r1, %r1, %r4
+; CHECK-BASE-NEXT:    oilf %r14, 4278124286
+; CHECK-BASE-NEXT:    ngrk %r13, %r1, %r14
+; CHECK-BASE-NEXT:    rxsbg %r1, %r13, 1, 63, 63
+; CHECK-BASE-NEXT:    ngr %r0, %r1
+; CHECK-BASE-NEXT:    lgr %r13, %r1
+; CHECK-BASE-NEXT:    ngr %r4, %r2
+; CHECK-BASE-NEXT:    ngr %r14, %r4
+; CHECK-BASE-NEXT:    rxsbg %r13, %r0, 0, 61, 2
+; CHECK-BASE-NEXT:    ngrk %r0, %r13, %r5
+; CHECK-BASE-NEXT:    rxsbg %r13, %r0, 0, 59, 4
+; CHECK-BASE-NEXT:    xgr %r2, %r4
+; CHECK-BASE-NEXT:    rxsbg %r2, %r14, 1, 63, 63
+; CHECK-BASE-NEXT:    ncgrk %r0, %r1, %r13
+; CHECK-BASE-NEXT:    llihf %r1, 4244438268
+; CHECK-BASE-NEXT:    oilf %r1, 4244438268
+; CHECK-BASE-NEXT:    ngr %r13, %r2
+; CHECK-BASE-NEXT:    ngrk %r12, %r0, %r1
+; CHECK-BASE-NEXT:    ngr %r1, %r13
+; CHECK-BASE-NEXT:    xgr %r2, %r13
+; CHECK-BASE-NEXT:    rxsbg %r2, %r1, 2, 63, 62
+; CHECK-BASE-NEXT:    llihf %r4, 1431655765
+; CHECK-BASE-NEXT:    rxsbg %r0, %r12, 2, 63, 62
+; CHECK-BASE-NEXT:    srlg %r1, %r3, 1
+; CHECK-BASE-NEXT:    oilf %r4, 1431655765
+; CHECK-BASE-NEXT:    ngr %r1, %r4
+; CHECK-BASE-NEXT:    sgr %r3, %r1
+; CHECK-BASE-NEXT:    llihf %r1, 858993459
+; CHECK-BASE-NEXT:    oilf %r1, 858993459
+; CHECK-BASE-NEXT:    ngrk %r4, %r3, %r1
+; CHECK-BASE-NEXT:    srlg %r3, %r3, 2
+; CHECK-BASE-NEXT:    ngr %r1, %r3
+; CHECK-BASE-NEXT:    agr %r1, %r4
+; CHECK-BASE-NEXT:    srlg %r3, %r1, 4
+; CHECK-BASE-NEXT:    agr %r1, %r3
+; CHECK-BASE-NEXT:    llihf %r3, 986895
+; CHECK-BASE-NEXT:    oilf %r3, 252645135
+; CHECK-BASE-NEXT:    ngr %r1, %r3
+; CHECK-BASE-NEXT:    llihf %r3, 16843009
+; CHECK-BASE-NEXT:    oilf %r3, 16843009
+; CHECK-BASE-NEXT:    ngr %r5, %r0
+; CHECK-BASE-NEXT:    msgrkc %r1, %r1, %r3
+; CHECK-BASE-NEXT:    rxsbg %r0, %r5, 0, 59, 4
+; CHECK-BASE-NEXT:    llihf %r3, 4042322160
 ; CHECK-BASE-NEXT:    ngr %r0, %r2
-; CHECK-BASE-NEXT:    xgr %r2, %r0
-; CHECK-BASE-NEXT:    rosbg %r2, %r0, 32, 63, 32
+; CHECK-BASE-NEXT:    oilf %r3, 4042322160
+; CHECK-BASE-NEXT:    ngr %r3, %r0
+; CHECK-BASE-NEXT:    xgr %r0, %r2
+; CHECK-BASE-NEXT:    srlk %r4, %r1, 8
+; CHECK-BASE-NEXT:    rxsbg %r0, %r3, 4, 63, 60
+; CHECK-BASE-NEXT:    risbgn %r2, %r0, 56, 191, 56
+; CHECK-BASE-NEXT:    sllg %r2, %r2, 0(%r1)
+; CHECK-BASE-NEXT:    risbgn %r3, %r0, 56, 191, 48
+; CHECK-BASE-NEXT:    sllg %r3, %r3, 0(%r4)
+; CHECK-BASE-NEXT:    rosbg %r2, %r0, 56, 63, 0
+; CHECK-BASE-NEXT:    ogr %r2, %r3
+; CHECK-BASE-NEXT:    risbgn %r3, %r0, 56, 191, 40
+; CHECK-BASE-NEXT:    srlk %r4, %r1, 16
+; CHECK-BASE-NEXT:    sllg %r3, %r3, 0(%r4)
+; CHECK-BASE-NEXT:    ogr %r2, %r3
+; CHECK-BASE-NEXT:    risbgn %r3, %r0, 56, 191, 32
+; CHECK-BASE-NEXT:    srlk %r4, %r1, 24
+; CHECK-BASE-NEXT:    sllg %r3, %r3, 0(%r4)
+; CHECK-BASE-NEXT:    ogr %r2, %r3
+; CHECK-BASE-NEXT:    risbgn %r3, %r0, 56, 191, 24
+; CHECK-BASE-NEXT:    srlg %r4, %r1, 32
+; CHECK-BASE-NEXT:    sllg %r3, %r3, 0(%r4)
+; CHECK-BASE-NEXT:    ogr %r2, %r3
+; CHECK-BASE-NEXT:    risbgn %r3, %r0, 56, 191, 16
+; CHECK-BASE-NEXT:    srlg %r4, %r1, 40
+; CHECK-BASE-NEXT:    sllg %r3, %r3, 0(%r4)
+; CHECK-BASE-NEXT:    srlg %r0, %r0, 56
+; CHECK-BASE-NEXT:    risbgn %r1, %r1, 56, 191, 16
+; CHECK-BASE-NEXT:    ogr %r2, %r3
+; CHECK-BASE-NEXT:    sllg %r0, %r0, 0(%r1)
+; CHECK-BASE-NEXT:    ogr %r2, %r0
+; CHECK-BASE-NEXT:    lmg %r12, %r15, 96(%r15)
 ; CHECK-BASE-NEXT:    br %r14
 ;
 ; CHECK-Z17-LABEL: pext_i64:
@@ -625,71 +592,70 @@ define i64 @pext_i64_const_mask(i64 %a) {
 define i32 @pext_i32(i32 %a, i32 %mask) {
 ; CHECK-BASE-LABEL: pext_i32:
 ; CHECK-BASE:       # %bb.0:
-; CHECK-BASE-NEXT:    nork %r0, %r3, %r3
-; CHECK-BASE-NEXT:    sllk %r1, %r0, 1
+; CHECK-BASE-NEXT:    iilf %r0, 2139062143
+; CHECK-BASE-NEXT:    nork %r1, %r3, %r3
+; CHECK-BASE-NEXT:    ncrk %r0, %r0, %r3
 ; CHECK-BASE-NEXT:    lgr %r4, %r1
-; CHECK-BASE-NEXT:    rxsbg %r4, %r0, 32, 61, 2
 ; CHECK-BASE-NEXT:    nr %r2, %r3
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 59, 4
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 55, 8
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 47, 16
-; CHECK-BASE-NEXT:    ncrk %r1, %r1, %r4
-; CHECK-BASE-NEXT:    nrk %r0, %r4, %r3
-; CHECK-BASE-NEXT:    lgr %r4, %r1
-; CHECK-BASE-NEXT:    xrk %r5, %r3, %r0
-; CHECK-BASE-NEXT:    rxsbg %r4, %r1, 32, 62, 1
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 59, 4
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 55, 8
-; CHECK-BASE-NEXT:    rosbg %r5, %r0, 33, 63, 63
-; CHECK-BASE-NEXT:    nr %r0, %r2
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 47, 16
-; CHECK-BASE-NEXT:    xr %r2, %r0
-; CHECK-BASE-NEXT:    rosbg %r2, %r0, 33, 63, 63
-; CHECK-BASE-NEXT:    nrk %r0, %r4, %r5
-; CHECK-BASE-NEXT:    xr %r5, %r0
-; CHECK-BASE-NEXT:    nrk %r3, %r2, %r0
-; CHECK-BASE-NEXT:    xr %r2, %r3
-; CHECK-BASE-NEXT:    rosbg %r5, %r0, 34, 63, 62
+; CHECK-BASE-NEXT:    rxsbg %r4, %r0, 32, 62, 1
+; CHECK-BASE-NEXT:    lr %r0, %r4
+; CHECK-BASE-NEXT:    nilf %r0, 1061109567
+; CHECK-BASE-NEXT:    rxsbg %r4, %r0, 32, 61, 2
+; CHECK-BASE-NEXT:    lr %r0, %r4
+; CHECK-BASE-NEXT:    nilf %r0, 252645135
+; CHECK-BASE-NEXT:    rxsbg %r4, %r0, 32, 59, 4
 ; CHECK-BASE-NEXT:    ncrk %r0, %r1, %r4
-; CHECK-BASE-NEXT:    rosbg %r2, %r3, 34, 63, 62
-; CHECK-BASE-NEXT:    lgr %r1, %r0
-; CHECK-BASE-NEXT:    rxsbg %r1, %r0, 32, 62, 1
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 32, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 32, 59, 4
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 32, 55, 8
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 32, 47, 16
-; CHECK-BASE-NEXT:    ncrk %r0, %r0, %r1
-; CHECK-BASE-NEXT:    nrk %r3, %r1, %r5
-; CHECK-BASE-NEXT:    lgr %r1, %r0
-; CHECK-BASE-NEXT:    nrk %r4, %r2, %r3
-; CHECK-BASE-NEXT:    rxsbg %r1, %r0, 32, 62, 1
-; CHECK-BASE-NEXT:    xr %r5, %r3
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 32, 61, 2
+; CHECK-BASE-NEXT:    lr %r1, %r0
+; CHECK-BASE-NEXT:    nilf %r1, 4278124286
+; CHECK-BASE-NEXT:    nr %r4, %r2
+; CHECK-BASE-NEXT:    rxsbg %r0, %r1, 33, 63, 63
+; CHECK-BASE-NEXT:    lr %r1, %r0
+; CHECK-BASE-NEXT:    nilf %r1, 1061109567
+; CHECK-BASE-NEXT:    lgr %r5, %r0
 ; CHECK-BASE-NEXT:    xr %r2, %r4
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 32, 59, 4
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 32, 55, 8
-; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 32, 47, 16
-; CHECK-BASE-NEXT:    ncrk %r0, %r0, %r1
-; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 32, 62, 1
-; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 32, 61, 2
-; CHECK-BASE-NEXT:    rosbg %r5, %r3, 36, 63, 60
-; CHECK-BASE-NEXT:    nrk %r3, %r1, %r5
-; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 32, 59, 4
-; CHECK-BASE-NEXT:    xr %r5, %r3
-; CHECK-BASE-NEXT:    rosbg %r2, %r4, 36, 63, 60
-; CHECK-BASE-NEXT:    nrk %r4, %r2, %r3
-; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 32, 55, 8
-; CHECK-BASE-NEXT:    xr %r2, %r4
-; CHECK-BASE-NEXT:    rosbg %r5, %r3, 40, 63, 56
-; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 32, 47, 16
-; CHECK-BASE-NEXT:    nr %r0, %r5
-; CHECK-BASE-NEXT:    rosbg %r2, %r4, 40, 63, 56
+; CHECK-BASE-NEXT:    rxsbg %r5, %r1, 32, 61, 2
+; CHECK-BASE-NEXT:    lr %r1, %r5
+; CHECK-BASE-NEXT:    nilf %r1, 252645135
+; CHECK-BASE-NEXT:    nilf %r4, 4278124286
+; CHECK-BASE-NEXT:    rxsbg %r5, %r1, 32, 59, 4
+; CHECK-BASE-NEXT:    ncrk %r0, %r0, %r5
+; CHECK-BASE-NEXT:    rxsbg %r2, %r4, 33, 63, 63
+; CHECK-BASE-NEXT:    lr %r1, %r0
+; CHECK-BASE-NEXT:    nilf %r1, 4244438268
+; CHECK-BASE-NEXT:    nr %r5, %r2
+; CHECK-BASE-NEXT:    xr %r2, %r5
+; CHECK-BASE-NEXT:    rxsbg %r0, %r1, 34, 63, 62
+; CHECK-BASE-NEXT:    lr %r1, %r0
+; CHECK-BASE-NEXT:    nilf %r1, 252645135
+; CHECK-BASE-NEXT:    nilf %r5, 4244438268
+; CHECK-BASE-NEXT:    rxsbg %r0, %r1, 32, 59, 4
+; CHECK-BASE-NEXT:    srlk %r1, %r3, 1
+; CHECK-BASE-NEXT:    rxsbg %r2, %r5, 34, 63, 62
+; CHECK-BASE-NEXT:    nilf %r1, 1431655765
+; CHECK-BASE-NEXT:    sr %r3, %r1
+; CHECK-BASE-NEXT:    srlk %r1, %r3, 2
+; CHECK-BASE-NEXT:    nilf %r3, 858993459
+; CHECK-BASE-NEXT:    nilf %r1, 858993459
+; CHECK-BASE-NEXT:    ar %r1, %r3
+; CHECK-BASE-NEXT:    srlk %r3, %r1, 4
+; CHECK-BASE-NEXT:    ar %r1, %r3
+; CHECK-BASE-NEXT:    nilf %r1, 986895
 ; CHECK-BASE-NEXT:    nr %r0, %r2
+; CHECK-BASE-NEXT:    msfi %r1, 16843009
 ; CHECK-BASE-NEXT:    xr %r2, %r0
-; CHECK-BASE-NEXT:    rosbg %r2, %r0, 48, 63, 48
-; CHECK-BASE-NEXT:    # kill: def $r2l killed $r2l killed $r2d
+; CHECK-BASE-NEXT:    nilf %r0, 4042322160
+; CHECK-BASE-NEXT:    rxsbg %r2, %r0, 36, 63, 60
+; CHECK-BASE-NEXT:    risblg %r0, %r2, 24, 159, 56
+; CHECK-BASE-NEXT:    sll %r0, 0(%r1)
+; CHECK-BASE-NEXT:    risblg %r3, %r2, 24, 159, 48
+; CHECK-BASE-NEXT:    srlk %r4, %r1, 8
+; CHECK-BASE-NEXT:    rosbg %r0, %r2, 56, 63, 0
+; CHECK-BASE-NEXT:    sll %r3, 0(%r4)
+; CHECK-BASE-NEXT:    srl %r2, 24
+; CHECK-BASE-NEXT:    risblg %r1, %r1, 24, 159, 48
+; CHECK-BASE-NEXT:    or %r0, %r3
+; CHECK-BASE-NEXT:    sll %r2, 0(%r1)
+; CHECK-BASE-NEXT:    or %r2, %r0
 ; CHECK-BASE-NEXT:    br %r14
 ;
 ; CHECK-Z17-LABEL: pext_i32:
@@ -744,52 +710,38 @@ define i16 @pext_i16(i16 %a, i16 %mask) {
 ; CHECK-BASE-LABEL: pext_i16:
 ; CHECK-BASE:       # %bb.0:
 ; CHECK-BASE-NEXT:    nork %r0, %r3, %r3
-; CHECK-BASE-NEXT:    sllk %r1, %r0, 1
-; CHECK-BASE-NEXT:    lgr %r4, %r1
-; CHECK-BASE-NEXT:    rxsbg %r4, %r0, 32, 61, 2
-; CHECK-BASE-NEXT:    nr %r2, %r3
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 59, 4
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 55, 8
-; CHECK-BASE-NEXT:    ncrk %r1, %r1, %r4
-; CHECK-BASE-NEXT:    nrk %r0, %r4, %r3
-; CHECK-BASE-NEXT:    lgr %r4, %r1
-; CHECK-BASE-NEXT:    xrk %r5, %r3, %r0
-; CHECK-BASE-NEXT:    rxsbg %r4, %r1, 32, 62, 1
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 59, 4
-; CHECK-BASE-NEXT:    rosbg %r5, %r0, 49, 63, 63
-; CHECK-BASE-NEXT:    nr %r0, %r2
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 55, 8
-; CHECK-BASE-NEXT:    xr %r2, %r0
-; CHECK-BASE-NEXT:    rosbg %r2, %r0, 49, 63, 63
-; CHECK-BASE-NEXT:    nrk %r0, %r4, %r5
-; CHECK-BASE-NEXT:    xr %r5, %r0
-; CHECK-BASE-NEXT:    nrk %r3, %r2, %r0
-; CHECK-BASE-NEXT:    xr %r2, %r3
-; CHECK-BASE-NEXT:    rosbg %r5, %r0, 50, 63, 62
-; CHECK-BASE-NEXT:    ncrk %r0, %r1, %r4
-; CHECK-BASE-NEXT:    rosbg %r2, %r3, 50, 63, 62
 ; CHECK-BASE-NEXT:    lgr %r1, %r0
+; CHECK-BASE-NEXT:    nr %r2, %r3
 ; CHECK-BASE-NEXT:    rxsbg %r1, %r0, 32, 62, 1
 ; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 32, 61, 2
 ; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 32, 59, 4
 ; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 32, 55, 8
 ; CHECK-BASE-NEXT:    ncrk %r0, %r0, %r1
-; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 32, 62, 1
-; CHECK-BASE-NEXT:    nrk %r3, %r1, %r5
+; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 49, 63, 63
+; CHECK-BASE-NEXT:    nrk %r3, %r2, %r1
+; CHECK-BASE-NEXT:    lr %r1, %r0
+; CHECK-BASE-NEXT:    xr %r2, %r3
 ; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 32, 61, 2
-; CHECK-BASE-NEXT:    nrk %r4, %r2, %r3
 ; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 32, 59, 4
-; CHECK-BASE-NEXT:    xr %r5, %r3
-; CHECK-BASE-NEXT:    rosbg %r5, %r3, 52, 63, 60
-; CHECK-BASE-NEXT:    xr %r2, %r4
+; CHECK-BASE-NEXT:    rxsbg %r2, %r3, 49, 63, 63
 ; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 32, 55, 8
-; CHECK-BASE-NEXT:    nr %r0, %r5
-; CHECK-BASE-NEXT:    rosbg %r2, %r4, 52, 63, 60
+; CHECK-BASE-NEXT:    nrk %r3, %r2, %r0
+; CHECK-BASE-NEXT:    ncrk %r0, %r1, %r0
+; CHECK-BASE-NEXT:    xr %r2, %r3
+; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 50, 63, 62
+; CHECK-BASE-NEXT:    lr %r1, %r0
+; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 32, 59, 4
+; CHECK-BASE-NEXT:    rxsbg %r2, %r3, 50, 63, 62
+; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 32, 55, 8
+; CHECK-BASE-NEXT:    nrk %r3, %r2, %r0
+; CHECK-BASE-NEXT:    ncrk %r0, %r1, %r0
+; CHECK-BASE-NEXT:    xr %r2, %r3
+; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 52, 63, 60
+; CHECK-BASE-NEXT:    rxsbg %r2, %r3, 52, 63, 60
+; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 32, 55, 8
 ; CHECK-BASE-NEXT:    nr %r0, %r2
 ; CHECK-BASE-NEXT:    xr %r2, %r0
-; CHECK-BASE-NEXT:    rosbg %r2, %r0, 56, 63, 56
+; CHECK-BASE-NEXT:    rxsbg %r2, %r0, 56, 63, 56
 ; CHECK-BASE-NEXT:    # kill: def $r2l killed $r2l killed $r2d
 ; CHECK-BASE-NEXT:    br %r14
 ;
@@ -841,43 +793,30 @@ define i16 @pext_i16_const_mask(i16 %a) {
 define i8 @pext_i8(i8 %a, i8 %mask) {
 ; CHECK-BASE-LABEL: pext_i8:
 ; CHECK-BASE:       # %bb.0:
-; CHECK-BASE-NEXT:    stmg %r14, %r15, 112(%r15)
-; CHECK-BASE-NEXT:    .cfi_offset %r14, -48
-; CHECK-BASE-NEXT:    .cfi_offset %r15, -40
 ; CHECK-BASE-NEXT:    nork %r0, %r3, %r3
-; CHECK-BASE-NEXT:    sllk %r1, %r0, 1
-; CHECK-BASE-NEXT:    lgr %r4, %r1
-; CHECK-BASE-NEXT:    rxsbg %r4, %r0, 32, 61, 2
+; CHECK-BASE-NEXT:    lgr %r1, %r0
 ; CHECK-BASE-NEXT:    nr %r2, %r3
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 61, 2
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 59, 4
-; CHECK-BASE-NEXT:    ncrk %r1, %r1, %r4
-; CHECK-BASE-NEXT:    nrk %r0, %r4, %r3
-; CHECK-BASE-NEXT:    lgr %r4, %r1
-; CHECK-BASE-NEXT:    xrk %r5, %r3, %r0
-; CHECK-BASE-NEXT:    rxsbg %r4, %r1, 32, 62, 1
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 61, 2
-; CHECK-BASE-NEXT:    rosbg %r5, %r0, 57, 63, 63
-; CHECK-BASE-NEXT:    nr %r0, %r2
-; CHECK-BASE-NEXT:    rxsbg %r4, %r4, 32, 59, 4
-; CHECK-BASE-NEXT:    xr %r2, %r0
-; CHECK-BASE-NEXT:    rosbg %r2, %r0, 57, 63, 63
-; CHECK-BASE-NEXT:    nrk %r14, %r4, %r5
-; CHECK-BASE-NEXT:    nrk %r0, %r2, %r14
-; CHECK-BASE-NEXT:    xr %r2, %r0
-; CHECK-BASE-NEXT:    xr %r5, %r14
-; CHECK-BASE-NEXT:    rosbg %r2, %r0, 58, 63, 62
-; CHECK-BASE-NEXT:    ncrk %r0, %r1, %r4
-; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 32, 62, 1
+; CHECK-BASE-NEXT:    rxsbg %r1, %r0, 32, 62, 1
+; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 32, 61, 2
+; CHECK-BASE-NEXT:    rxsbg %r1, %r1, 32, 59, 4
+; CHECK-BASE-NEXT:    ncrk %r0, %r0, %r1
+; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 57, 63, 63
+; CHECK-BASE-NEXT:    nrk %r3, %r2, %r1
+; CHECK-BASE-NEXT:    lr %r1, %r0
+; CHECK-BASE-NEXT:    xr %r2, %r3
 ; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 32, 61, 2
-; CHECK-BASE-NEXT:    rosbg %r5, %r14, 58, 63, 62
+; CHECK-BASE-NEXT:    rxsbg %r2, %r3, 57, 63, 63
 ; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 32, 59, 4
-; CHECK-BASE-NEXT:    nr %r0, %r5
+; CHECK-BASE-NEXT:    nrk %r3, %r2, %r0
+; CHECK-BASE-NEXT:    ncrk %r0, %r1, %r0
+; CHECK-BASE-NEXT:    xr %r2, %r3
+; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 58, 63, 62
+; CHECK-BASE-NEXT:    rxsbg %r2, %r3, 58, 63, 62
+; CHECK-BASE-NEXT:    rxsbg %r0, %r0, 32, 59, 4
 ; CHECK-BASE-NEXT:    nr %r0, %r2
 ; CHECK-BASE-NEXT:    xr %r2, %r0
-; CHECK-BASE-NEXT:    rosbg %r2, %r0, 60, 63, 60
+; CHECK-BASE-NEXT:    rxsbg %r2, %r0, 60, 63, 60
 ; CHECK-BASE-NEXT:    # kill: def $r2l killed $r2l killed $r2d
-; CHECK-BASE-NEXT:    lmg %r14, %r15, 112(%r15)
 ; CHECK-BASE-NEXT:    br %r14
 ;
 ; CHECK-Z17-LABEL: pext_i8:
