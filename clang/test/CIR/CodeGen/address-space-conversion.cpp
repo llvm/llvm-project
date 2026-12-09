@@ -67,6 +67,6 @@ void test_side_effect(pi1_t b) {
   // CIR:      %[[#NULL:]] = cir.const #cir.ptr<null> : !cir.ptr<!s32i, target_address_space(2)>
   // CIR-NEXT: cir.store{{.*}} %[[#NULL]], %{{[0-9]+}} : !cir.ptr<!s32i, target_address_space(2)>, !cir.ptr<!cir.ptr<!s32i, target_address_space(2)>>
 
-  // LLVM:      %{{.*}} = getelementptr inbounds nuw i32, ptr addrspace(1) %{{.*}}, i{{32|64}} 1
+  // LLVM:      %{{.*}} = getelementptr inbounds nuw i8, ptr addrspace(1) %{{.*}}, i{{32|64}} 4
   // LLVM:      store ptr addrspace(2) null, ptr %{{.*}}
 }
