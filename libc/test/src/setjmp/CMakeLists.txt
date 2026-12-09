@@ -21,30 +21,28 @@ add_libc_test(
     libc.src.setjmp.setjmp
 )
 
-# On AArch64, also run the tests in each branch protection mode, against
-# setjmp and longjmp built in that mode.
-get_property(setjmp_branch_protection_modes
-  GLOBAL PROPERTY setjmp_branch_protection_modes)
-foreach(mode IN LISTS setjmp_branch_protection_modes)
-  string(MAKE_C_IDENTIFIER ${mode} mode_name)
-  add_libc_test(
-    setjmp_branch_protection_${mode_name}_test
-    SUITE
-      libc-setjmp-tests
-    SRCS
-      setjmp_test.cpp
-    CXX_STANDARD
-      20
-    COMPILE_OPTIONS
-      -mbranch-protection=${mode}
-    DEPENDS
-      libc.hdr.limits_macros
-      libc.src.__support.macros.attributes
-      libc.src.__support.macros.properties.architectures
-      libc.src.setjmp.aarch64.longjmp_branch_protection_${mode_name}
-      libc.src.setjmp.aarch64.setjmp_branch_protection_${mode_name}
-  )
-endforeach()
+if(LLVM_LIBC_FULL_BUILD AND LIBC_TARGET_ARCHITECTURE_IS_AARCH64 AND
+    NOT LIBC_TARGET_OS_IS_DARWIN)
+  foreach(mode pac-ret pac-ret+b-key)
+    string(MAKE_C_IDENTIFIER ${mode} mode_name)
+    add_libc_test(
+      setjmp_${mode_name}_test
+      SUITE
+        libc-setjmp-tests
+      SRCS
+        setjmp_test.cpp
+      CXX_STANDARD
+        20
+      COMPILE_OPTIONS
+        -mbranch-protection=${mode}
+      DEPENDS
+        libc.hdr.limits_macros
+        libc.src.__support.macros.attributes
+        libc.src.__support.macros.properties.architectures
+        libc.src.setjmp.aarch64.setjmp_longjmp_${mode_name}
+    )
+  endforeach()
+endif()
 
 add_libc_test(
   sigsetjmp_test
