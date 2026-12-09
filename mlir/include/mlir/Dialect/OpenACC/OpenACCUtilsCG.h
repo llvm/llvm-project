@@ -133,6 +133,18 @@ void setChunkSizeAttr(Operation *op, int64_t chunkSize);
 /// Return the chunk size carried by \p op, if any.
 std::optional<int64_t> getChunkSize(Operation *op);
 
+/// Return whether this loop's trip count sized its grid dimension.
+///
+/// When set, a grid-stride loop runs at most one iteration per lane while
+/// the grid cap holds.
+bool hasGridCoversTripCountAttr(Operation *op);
+
+/// Record that this loop's trip count sized its grid dimension.
+void setGridCoversTripCountAttr(Operation *op);
+
+/// Clear the record that this loop's trip count sized its grid dimension.
+void removeGridCoversTripCountAttr(Operation *op);
+
 /// Create a gang dim 1 GPUParallelDimsAttr based on the mapping policy.
 inline GPUParallelDimsAttr
 getGangDim1ParDimsAttr(MLIRContext *ctx, ACCToGPUMappingPolicy &policy) {

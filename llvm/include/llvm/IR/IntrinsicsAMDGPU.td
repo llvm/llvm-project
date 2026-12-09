@@ -128,34 +128,12 @@ class TextureIntrinsicFloatInput : DefaultAttrsIntrinsic<[llvm_v4f32_ty], [
   [IntrNoMem]
 >;
 
-class TextureIntrinsicInt32Input : DefaultAttrsIntrinsic<[llvm_v4i32_ty], [
-    llvm_v4i32_ty, // Coord
-    llvm_i32_ty,   // offset_x
-    llvm_i32_ty,   // offset_y,
-    llvm_i32_ty,   // offset_z,
-    llvm_i32_ty,   // resource_id
-    llvm_i32_ty,   // samplerid
-    llvm_i32_ty,   // coord_type_x
-    llvm_i32_ty,   // coord_type_y
-    llvm_i32_ty,   // coord_type_z
-    llvm_i32_ty],  // coord_type_w
-    [IntrNoMem]
->;
-
 def int_r600_store_swizzle :
   Intrinsic<[], [llvm_v4f32_ty, llvm_i32_ty, llvm_i32_ty], [IntrWillReturn, IntrNoCallback, IntrNoFree]
 >;
 
 def int_r600_tex : TextureIntrinsicFloatInput;
 def int_r600_texc : TextureIntrinsicFloatInput;
-def int_r600_txl : TextureIntrinsicFloatInput;
-def int_r600_txlc : TextureIntrinsicFloatInput;
-def int_r600_txb : TextureIntrinsicFloatInput;
-def int_r600_txbc : TextureIntrinsicFloatInput;
-def int_r600_txf : TextureIntrinsicInt32Input;
-def int_r600_txq : TextureIntrinsicInt32Input;
-def int_r600_ddx : TextureIntrinsicFloatInput;
-def int_r600_ddy : TextureIntrinsicFloatInput;
 
 def int_r600_dot4 : DefaultAttrsIntrinsic<[llvm_float_ty],
   [llvm_v4f32_ty, llvm_v4f32_ty], [IntrNoMem, IntrSpeculatable]
@@ -2843,6 +2821,14 @@ def int_amdgcn_s_wait_event_export_ready :
                      IntrNoCallback, IntrNoFree]
 >;
 
+// Emit s_wait_idle instruction, which waits until all dependency and memory
+// counters reach 0.
+def int_amdgcn_s_wait_idle :
+  ClangBuiltin<"__builtin_amdgcn_s_wait_idle">,
+  Intrinsic<[], [], [IntrNoMem, IntrHasSideEffects, IntrWillReturn,
+                     IntrNoCallback, IntrNoFree]
+>;
+
 // WMMA (Wave Matrix Multiply-Accumulate) intrinsics
 //
 // These operations perform a matrix multiplication and accumulation of
@@ -3081,9 +3067,15 @@ def int_amdgcn_ds_read_tr6_b96     : AMDGPULoadIntrinsic<local_ptr_ty>;
 def int_amdgcn_ds_read_tr8_b64     : AMDGPULoadIntrinsic<local_ptr_ty>;
 def int_amdgcn_ds_read_tr16_b64    : AMDGPULoadIntrinsic<local_ptr_ty>;
 
-// i32 @llvm.amdgcn.wave.id()
+// gfx12+ dispatch info builtins/intrinsics.
+let TargetFeatures = "architected-sgprs" in {
+// i32 @llvm.amdgcn.wave.id(). Returns the ID of the wave within the workgroup
+// such that, lane_id + waveSize * wave.id is equal to
+// workitem.id.x + workgroup.size.x * (workitem.id.y + workgroup.size.y * workitem.id.z).
 def int_amdgcn_wave_id :
-  DefaultAttrsIntrinsic<[llvm_i32_ty], [], [NoUndef<RetIndex>, IntrNoMem, IntrSpeculatable]>;
+  ClangBuiltin<"__builtin_amdgcn_wave_id">,
+  PureIntrinsic<[llvm_i32_ty], [], [NoUndef<RetIndex>]>;
+} // end TargetFeatures = "architected-sgprs"
 
 def int_amdgcn_s_prefetch_data :
   DefaultAttrsIntrinsic<[],

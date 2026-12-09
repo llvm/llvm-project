@@ -337,10 +337,11 @@ inline bool operator==(const RangeTy &A, const RangeTy &B) {
 inline bool operator!=(const RangeTy &A, const RangeTy &B) { return !(A == B); }
 
 /// Return the initial value of \p Obj with type \p Ty if that is a constant.
-LLVM_ABI Constant *
-getInitialValueForObj(Attributor &A, const AbstractAttribute &QueryingAA,
-                      Value &Obj, Type &Ty, const TargetLibraryInfo *TLI,
-                      const DataLayout &DL, RangeTy *RangePtr = nullptr);
+LLVM_ABI Constant *getInitialValueForObj(Attributor &A,
+                                         const AbstractAttribute &QueryingAA,
+                                         Value &Obj, Type &Ty,
+                                         const DataLayout &DL,
+                                         RangeTy *RangePtr = nullptr);
 
 /// Collect all potential values \p LI could read into \p PotentialValues. That
 /// is, the only values read by \p LI are assumed to be known and all are in
@@ -1116,10 +1117,12 @@ struct AnalysisGetter {
     return nullptr;
   }
 
-  /// Invalidates the analyses. Valid only when using the new pass manager.
-  void invalidateAnalyses() {
+  /// Invalidates the analyses of each function in \p M individually, which
+  /// allows preserving invariant function analyses like TargetLibraryInfo.
+  void invalidateAnalyses(Module &M) {
     assert(FAM && "Can only be used from the new PM!");
-    FAM->clear();
+    for (Function &F : M)
+      FAM->invalidate(F, PreservedAnalyses::none());
   }
 
   AnalysisGetter(FunctionAnalysisManager &FAM, bool CachedOnly = false)
@@ -1262,9 +1265,8 @@ struct InformationCache {
     return AssumeOnlyValues.contains(&I);
   }
 
-  /// Invalidates the cached analyses. Valid only when using the new pass
-  /// manager.
-  void invalidateAnalyses() { AG.invalidateAnalyses(); }
+  /// Invalidates the cached analyses of \p M.
+  void invalidateAnalyses(Module &M) { AG.invalidateAnalyses(M); }
 
   /// Return the analysis result from a pass \p AP for function \p F.
   template <typename AP>
@@ -1584,6 +1586,9 @@ struct Attributor {
                                  const AbstractAttribute *QueryingAA,
                                  DepClassTy DepClass, bool ForceUpdate = false,
                                  bool UpdateAfterInit = true) {
+    if (!isAllowed<AAType>())
+      return nullptr;
+
     if (!shouldPropagateCallBaseContext(IRP))
       IRP = IRP.stripCallBaseContext();
 
@@ -1669,6 +1674,10 @@ struct Attributor {
     static_assert(std::is_base_of<AbstractAttribute, AAType>::value,
                   "Cannot query an attribute with a type not derived from "
                   "'AbstractAttribute'!");
+    // Attributes of a kind that is not allowed are never created.
+    if (!isAllowed<AAType>())
+      return nullptr;
+
     // Lookup the abstract attribute of type AAType. If found, return it after
     // registering a dependence of QueryingAA on the one returned attribute.
     AbstractAttribute *AAPtr = AAMap.lookup({&AAType::ID, IRP});
@@ -1687,6 +1696,11 @@ struct Attributor {
     if (!AllowInvalidState && !AA->getState().isValidState())
       return nullptr;
     return AA;
+  }
+
+  /// Return true if abstract attributes of type \p AAType may be created.
+  template <typename AAType> bool isAllowed() const {
+    return !Configuration.Allowed || Configuration.Allowed->contains<AAType>();
   }
 
   /// Allows a query AA to request an update if a new query was received.
@@ -1802,9 +1816,6 @@ struct Attributor {
   template <typename AAType>
   bool shouldInitialize(const IRPosition &IRP, bool &ShouldUpdateAA) {
     if (!AAType::isValidIRPositionForInit(*this, IRP))
-      return false;
-
-    if (Configuration.Allowed && !Configuration.Allowed->contains<AAType>())
       return false;
 
     // For now we skip anything in naked and optnone functions.
@@ -2375,12 +2386,14 @@ public:
   /// all call sites are known, hence the function has internal linkage.
   /// If true is returned, \p UsedAssumedInformation is set if assumed
   /// information was used to skip or simplify potential call sites.
+  /// If \p IncludeAssumedDead is set, \p Pred is also invoked on call sites
+  /// that are assumed dead.
   LLVM_ABI bool checkForAllCallSites(function_ref<bool(AbstractCallSite)> Pred,
                                      const Function &Fn,
                                      bool RequireAllCallSites,
                                      const AbstractAttribute *QueryingAA,
                                      bool &UsedAssumedInformation,
-                                     bool CheckPotentiallyDead = false);
+                                     bool IncludeAssumedDead = false);
 
   /// Check \p Pred on all values potentially returned by the function
   /// associated with \p QueryingAA.
@@ -2397,24 +2410,28 @@ public:
   ///
   /// This method will evaluate \p Pred on all instructions with an opcode
   /// present in \p Opcode and return true if \p Pred holds on all of them.
+  /// If \p IncludeAssumedDead is set, \p Pred is also invoked on instructions
+  /// that are assumed dead.
   LLVM_ABI bool checkForAllInstructions(function_ref<bool(Instruction &)> Pred,
                                         const Function *Fn,
                                         const AbstractAttribute *QueryingAA,
                                         ArrayRef<unsigned> Opcodes,
                                         bool &UsedAssumedInformation,
                                         bool CheckBBLivenessOnly = false,
-                                        bool CheckPotentiallyDead = false);
+                                        bool IncludeAssumedDead = false);
 
   /// Check \p Pred on all instructions with an opcode present in \p Opcodes.
   ///
   /// This method will evaluate \p Pred on all instructions with an opcode
   /// present in \p Opcode and return true if \p Pred holds on all of them.
+  /// If \p IncludeAssumedDead is set, \p Pred is also invoked on instructions
+  /// that are assumed dead.
   LLVM_ABI bool checkForAllInstructions(function_ref<bool(Instruction &)> Pred,
                                         const AbstractAttribute &QueryingAA,
                                         ArrayRef<unsigned> Opcodes,
                                         bool &UsedAssumedInformation,
                                         bool CheckBBLivenessOnly = false,
-                                        bool CheckPotentiallyDead = false);
+                                        bool IncludeAssumedDead = false);
 
   /// Check \p Pred on all call-like instructions (=CallBased derived).
   ///
@@ -2423,12 +2440,12 @@ public:
                                        const AbstractAttribute &QueryingAA,
                                        bool &UsedAssumedInformation,
                                        bool CheckBBLivenessOnly = false,
-                                       bool CheckPotentiallyDead = false) {
+                                       bool IncludeAssumedDead = false) {
     return checkForAllInstructions(
         Pred, QueryingAA,
         {(unsigned)Instruction::Invoke, (unsigned)Instruction::CallBr,
          (unsigned)Instruction::Call},
-        UsedAssumedInformation, CheckBBLivenessOnly, CheckPotentiallyDead);
+        UsedAssumedInformation, CheckBBLivenessOnly, IncludeAssumedDead);
   }
 
   /// Check \p Pred on all Read/Write instructions.
@@ -6512,9 +6529,24 @@ template <typename AAType> constexpr uint64_t getAAKindMask() {
   return Bit < NumAAKinds ? uint64_t(1) << Bit : 0;
 }
 
-/// The storage of the IDs of an AAKindSet.
+/// Return the number of \p AATypes without a bit in the mask of AAKindSet.
+template <typename... AATypes> constexpr size_t getNumAAKindsWithoutBit() {
+  return (0 + ... + (getAAKindMask<AATypes>() == 0));
+}
+
+/// The storage of the IDs of the kinds of an AAKindSet without a bit in the
+/// mask.
 template <typename... AATypes>
-inline constexpr const char *AAKindSetIDs[] = {&AATypes::ID...};
+constexpr auto AAKindSetIDs = [] {
+  constexpr bool HasBit[] = {(getAAKindMask<AATypes>() != 0)...};
+  const char *const AllIDs[] = {&AATypes::ID...};
+  std::array<const char *, getNumAAKindsWithoutBit<AATypes...>()> IDs{};
+  for (size_t I = 0, N = 0; I != sizeof...(AATypes); ++I) {
+    if (!HasBit[I])
+      IDs[N++] = AllIDs[I];
+  }
+  return IDs;
+}();
 } // namespace detail
 
 template <typename... AATypes> constexpr AAKindSet AAKindSet::get() {

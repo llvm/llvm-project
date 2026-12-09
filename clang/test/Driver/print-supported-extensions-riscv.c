@@ -15,6 +15,7 @@
 // CHECK-NEXT:     b                    1.0       'B' (the collection of the Zba, Zbb, Zbs extensions)
 // CHECK-NEXT:     v                    1.0       'V' (Vector Extension for Application Processors)
 // CHECK-NEXT:     h                    1.0       'H' (Hypervisor)
+// CHECK-NEXT:     zibi                 1.0       'Zibi' (Branch with Immediate)
 // CHECK-NEXT:     zic64b               1.0       'Zic64b' (Cache Block Size Is 64 Bytes)
 // CHECK-NEXT:     zicbom               1.0       'Zicbom' (Cache-Block Management Instructions)
 // CHECK-NEXT:     zicbop               1.0       'Zicbop' (Cache-Block Prefetch Instructions)
@@ -248,12 +249,12 @@
 // CHECK-NEXT:     xwchc                2.2       'Xwchc' (WCH/QingKe additional compressed opcodes)
 // CHECK-EMPTY:
 // CHECK-NEXT: Experimental extensions
-// CHECK-NEXT:     y                    0.910     'Y' ('Base Y' (CHERI))
+// CHECK-NEXT:     y                    0.911     'Y' ('Base Y' (CHERI))
 // CHECK-NEXT:     p                    0.21      'P' ('Base P' (Packed SIMD))
-// CHECK-NEXT:     zibi                 0.1       'Zibi' (Branch with Immediate)
 // CHECK-NEXT:     zicfilp              1.0       'Zicfilp' (Landing pad)
 // CHECK-NEXT:     zilx                 0.1       'Zilx' (Indexed Integer Load Instructions)
-// CHECK-NEXT:     zyhybrid             0.910     'Zyhybrid' (Hybrid Extension for RVI Compatibility)
+// CHECK-NEXT:     zyhybrid             0.911     'Zyhybrid' (Hybrid Extension for RVI Compatibility)
+// CHECK-NEXT:     zcy                  0.911     'Zcy' (Compressed Capability Load and Store Instructions)
 // CHECK-NEXT:     zvabd                0.9       'Zvabd' (Vector Absolute Difference)
 // CHECK-NEXT:     zvbc32e              0.7       'Zvbc32e' (Vector Carryless Multiplication with 32-bits elements)
 // CHECK-NEXT:     zvdot4a8i            0.1       'Zvdot4a8i' (Vector 4-element Dot Product of packed 8-bit Integers)

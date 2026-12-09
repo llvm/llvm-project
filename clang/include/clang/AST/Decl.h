@@ -2848,6 +2848,11 @@ public:
   /// through an `analyzer_noreturn` attribute on its declaration.
   bool isAnalyzerNoReturn() const;
 
+  /// Determines whether this function is known not to throw, through
+  /// a non-throwing exception specification or a 'nothrow' attribute.
+  /// Returns \c false for unresolved exception specifications.
+  bool isNothrow() const;
+
   /// True if the function was a definition but its body was skipped.
   bool hasSkippedBody() const { return FunctionDeclBits.HasSkippedBody; }
   void setHasSkippedBody(bool Skipped = true) {
@@ -3602,8 +3607,9 @@ public:
 class EnumConstantDecl : public ValueDecl,
                          public Mergeable<EnumConstantDecl>,
                          public APIntStorage {
-  Stmt *Init; // an integer constant expression
+  // Declared first so that it can use the tail padding of APIntStorage.
   bool IsUnsigned;
+  Stmt *Init; // an integer constant expression
 
 protected:
   EnumConstantDecl(const ASTContext &C, DeclContext *DC, SourceLocation L,
@@ -3758,7 +3764,7 @@ protected:
   TypedefNameDecl(Kind DK, ASTContext &C, DeclContext *DC,
                   SourceLocation StartLoc, SourceLocation IdLoc,
                   const IdentifierInfo *Id, TypeSourceInfo *TInfo)
-      : TypeDecl(DK, DC, IdLoc, Id, StartLoc), redeclarable_base(C),
+      : TypeDecl(DK, DC, IdLoc, Id, StartLoc), redeclarable_base(C, this),
         MaybeModedTInfo(TInfo, 0) {}
 
   using redeclarable_base = Redeclarable<TypedefNameDecl>;

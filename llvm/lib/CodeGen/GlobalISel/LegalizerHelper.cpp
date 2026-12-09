@@ -2672,7 +2672,7 @@ LegalizerHelper::widenScalarAddSubOverflow(MachineInstr &MI, unsigned TypeIdx,
   }
 
   if (TypeIdx == 1) {
-    unsigned BoolExtOp = MIRBuilder.getBoolExtOp(WideTy.isVector(), false);
+    unsigned BoolExtOp = MIRBuilder.getBoolExtOp(WideTy.isVector());
 
     Observer.changingInstr(MI);
     if (CarryIn)
@@ -3177,7 +3177,7 @@ LegalizerHelper::widenScalar(MachineInstr &MI, unsigned TypeIdx, LLT WideTy) {
     } else {
       bool IsVec = MRI.getType(MI.getOperand(1).getReg()).isVector();
       // Explicit extension is required here since high bits affect the result.
-      widenScalarSrc(MI, WideTy, 1, MIRBuilder.getBoolExtOp(IsVec, false));
+      widenScalarSrc(MI, WideTy, 1, MIRBuilder.getBoolExtOp(IsVec));
     }
     Observer.changedInstr(MI);
     return Legalized;
@@ -3347,7 +3347,7 @@ LegalizerHelper::widenScalar(MachineInstr &MI, unsigned TypeIdx, LLT WideTy) {
   }
   case TargetOpcode::G_BRCOND:
     Observer.changingInstr(MI);
-    widenScalarSrc(MI, WideTy, 0, MIRBuilder.getBoolExtOp(false, false));
+    widenScalarSrc(MI, WideTy, 0, MIRBuilder.getBoolExtOp(false));
     Observer.changedInstr(MI);
     return Legalized;
 
@@ -4246,7 +4246,8 @@ LegalizerHelper::bitcastExtractSubvector(MachineInstr &MI, unsigned TypeIdx,
     return UnableToLegalize;
 
   Idx /= AdjustAmt;
-  SrcTy = LLT::vector(SrcTyEC.divideCoefficientBy(AdjustAmt), AdjustAmt);
+  SrcTy = LLT::vector(SrcTyEC.divideCoefficientBy(AdjustAmt),
+                      CastTy.getElementType());
   auto CastVec = MIRBuilder.buildBitcast(SrcTy, Src);
   auto PromotedES = MIRBuilder.buildExtractSubvector(CastTy, CastVec, Idx);
   MIRBuilder.buildBitcast(Dst, PromotedES);
@@ -4314,8 +4315,10 @@ LegalizerHelper::bitcastInsertSubvector(MachineInstr &MI, unsigned TypeIdx,
     return UnableToLegalize;
 
   Idx /= AdjustAmt;
-  BigVecTy = LLT::vector(BigVecTyEC.divideCoefficientBy(AdjustAmt), AdjustAmt);
-  SubVecTy = LLT::vector(SubVecTyEC.divideCoefficientBy(AdjustAmt), AdjustAmt);
+  BigVecTy = LLT::vector(BigVecTyEC.divideCoefficientBy(AdjustAmt),
+                         CastTy.getElementType());
+  SubVecTy = LLT::vector(SubVecTyEC.divideCoefficientBy(AdjustAmt),
+                         CastTy.getElementType());
   auto CastBigVec = MIRBuilder.buildBitcast(BigVecTy, BigVec);
   auto CastSubVec = MIRBuilder.buildBitcast(SubVecTy, SubVec);
   auto PromotedIS =
@@ -4745,6 +4748,9 @@ LegalizerHelper::lower(MachineInstr &MI, unsigned TypeIdx, LLT LowerHintTy) {
     return lowerSADDE(MI);
   case TargetOpcode::G_SSUBE:
     return lowerSSUBE(MI);
+  case TargetOpcode::G_UMULL:
+  case TargetOpcode::G_SMULL:
+    return lowerSMULL_UMULL(MI);
   case TargetOpcode::G_UMULH:
   case TargetOpcode::G_SMULH:
     return lowerSMULH_UMULH(MI);
@@ -5840,6 +5846,8 @@ LegalizerHelper::fewerElementsVector(MachineInstr &MI, unsigned TypeIdx,
   case G_PTR_ADD:
   case G_SMULH:
   case G_UMULH:
+  case G_SMULL:
+  case G_UMULL:
   case G_FADD:
   case G_FMUL:
   case G_FSUB:
@@ -7191,6 +7199,26 @@ LegalizerHelper::moreElementsVector(MachineInstr &MI, unsigned TypeIdx,
     Observer.changedInstr(MI);
     return Legalized;
   }
+  case TargetOpcode::G_SMULL:
+  case TargetOpcode::G_UMULL: {
+    Observer.changingInstr(MI);
+    LLT SrcExtTy;
+    LLT DstExtTy;
+    if (TypeIdx == 0) {
+      DstExtTy = MoreTy;
+      SrcExtTy = MoreTy.changeElementType(
+          MRI.getType(MI.getOperand(1).getReg()).getElementType());
+    } else {
+      DstExtTy = MoreTy.changeElementType(
+          MRI.getType(MI.getOperand(0).getReg()).getElementType());
+      SrcExtTy = MoreTy;
+    }
+    moreElementsVectorSrc(MI, SrcExtTy, 1);
+    moreElementsVectorSrc(MI, SrcExtTy, 2);
+    moreElementsVectorDst(MI, DstExtTy, 0);
+    Observer.changedInstr(MI);
+    return Legalized;
+  }
   case TargetOpcode::G_ICMP:
   case TargetOpcode::G_FCMP: {
     if (TypeIdx != 1)
@@ -7538,6 +7566,66 @@ LegalizerHelper::narrowScalarAddSub(MachineInstr &MI, unsigned TypeIdx,
   return Legalized;
 }
 
+/// Compute the high half of the product of two values that are split into
+/// narrow parts, adding the partial products row by row with carry chains
+/// instead of summing zero-extended carries.
+static void buildMulHighWithCarries(MachineIRBuilder &B, LLT NarrowTy,
+                                    ArrayRef<Register> Src1Parts,
+                                    ArrayRef<Register> Src2Parts,
+                                    SmallVectorImpl<Register> &HighParts) {
+  LLT CarryTy = LLT::integer(1);
+  unsigned NumParts = Src1Parts.size();
+  assert(Src2Parts.size() == NumParts && "Expected the same number of parts");
+  assert(NumParts > 1 && "Expected at least two parts");
+  auto Zero = B.buildConstant(NarrowTy, 0);
+
+  // The running sum of the product, one narrow part per element.
+  SmallVector<Register, 8> Acc(2 * NumParts);
+  for (unsigned I = 0; I != NumParts; ++I) {
+    // Build the row Src1Parts[I] * Src2, which takes NumParts + 1 parts.
+    SmallVector<Register, 8> Row;
+    Row.reserve(NumParts + 1);
+    // The low part of the first row is the lowest part of the full product,
+    // which the high half doesn't need, so don't build it.
+    Row.push_back(
+        I == 0 ? Register()
+               : B.buildMul(NarrowTy, Src1Parts[I], Src2Parts[0]).getReg(0));
+    Register Carry;
+    for (unsigned J = 1; J != NumParts; ++J) {
+      auto Lo = B.buildMul(NarrowTy, Src1Parts[I], Src2Parts[J]);
+      auto Hi = B.buildUMulH(NarrowTy, Src1Parts[I], Src2Parts[J - 1]);
+      auto Sum = J == 1 ? B.buildUAddo(NarrowTy, CarryTy, Lo, Hi)
+                        : B.buildUAdde(NarrowTy, CarryTy, Lo, Hi, Carry);
+      Row.push_back(Sum.getReg(0));
+      Carry = Sum.getReg(1);
+    }
+    // The top part of the row cannot overflow.
+    auto HiTop = B.buildUMulH(NarrowTy, Src1Parts[I], Src2Parts[NumParts - 1]);
+    Row.push_back(
+        B.buildUAdde(NarrowTy, CarryTy, HiTop, Zero, Carry).getReg(0));
+
+    if (I == 0) {
+      llvm::copy(Row, Acc.begin());
+      continue;
+    }
+
+    // Add the row into the running sum, starting at part I. The part above
+    // the row is still zero, so the top addition cannot overflow.
+    auto Sum = B.buildUAddo(NarrowTy, CarryTy, Acc[I], Row[0]);
+    Acc[I] = Sum.getReg(0);
+    Carry = Sum.getReg(1);
+    for (unsigned K = 1; K != NumParts; ++K) {
+      Sum = B.buildUAdde(NarrowTy, CarryTy, Acc[I + K], Row[K], Carry);
+      Acc[I + K] = Sum.getReg(0);
+      Carry = Sum.getReg(1);
+    }
+    Acc[I + NumParts] =
+        B.buildUAdde(NarrowTy, CarryTy, Row[NumParts], Zero, Carry).getReg(0);
+  }
+
+  HighParts.append(Acc.begin() + NumParts, Acc.end());
+}
+
 LegalizerHelper::LegalizeResult
 LegalizerHelper::narrowScalarMul(MachineInstr &MI, LLT NarrowTy) {
   auto [DstReg, Src1, Src2] = MI.getFirst3Regs();
@@ -7554,16 +7642,26 @@ LegalizerHelper::narrowScalarMul(MachineInstr &MI, LLT NarrowTy) {
   unsigned NumParts = Size / NarrowSize;
   bool IsMulHigh = MI.getOpcode() == TargetOpcode::G_UMULH ||
                    MI.getOpcode() == TargetOpcode::G_SMULH;
-  unsigned DstTmpParts = NumParts * (IsMulHigh ? 2 : 1);
 
   SmallVector<Register, 2> Src1Parts, Src2Parts;
-  SmallVector<Register, 2> DstTmpRegs(DstTmpParts);
   extractParts(Src1, NarrowTy, NumParts, Src1Parts, MIRBuilder, MRI);
   extractParts(Src2, NarrowTy, NumParts, Src2Parts, MIRBuilder, MRI);
-  multiplyRegisters(DstTmpRegs, Src1Parts, Src2Parts, NarrowTy);
 
-  // Take only high half of registers if this is high mul.
-  ArrayRef<Register> DstRegs(&DstTmpRegs[DstTmpParts - NumParts], NumParts);
+  SmallVector<Register, 2> DstTmpRegs;
+  LLT CarryTy = LLT::integer(1);
+  if (IsMulHigh && NumParts > 1 &&
+      LI.isLegal({TargetOpcode::G_UADDO, {NarrowTy, CarryTy}}) &&
+      LI.isLegal({TargetOpcode::G_UADDE, {NarrowTy, CarryTy}})) {
+    // Chain the carries directly when add-with-carry is available.
+    buildMulHighWithCarries(MIRBuilder, NarrowTy, Src1Parts, Src2Parts,
+                            DstTmpRegs);
+  } else {
+    unsigned DstTmpParts = NumParts * (IsMulHigh ? 2 : 1);
+    DstTmpRegs.resize(DstTmpParts);
+    multiplyRegisters(DstTmpRegs, Src1Parts, Src2Parts, NarrowTy);
+  }
+  // Take only the high half of the registers if this is a high mul.
+  ArrayRef<Register> DstRegs = ArrayRef(DstTmpRegs).take_back(NumParts);
 
   if (MI.getOpcode() == TargetOpcode::G_SMULH) {
     Register UnsignedHigh = MRI.createGenericVirtualRegister(Ty);
@@ -7967,7 +8065,7 @@ LegalizerHelper::narrowScalarCTLS(MachineInstr &MI, unsigned TypeIdx,
   auto ShAmt = B.buildConstant(NarrowTy, NarrowSize - 1);
   auto Sign = B.buildAShr(NarrowTy, Hi, ShAmt);
 
-  auto HiIsSign = B.buildICmp(CmpInst::ICMP_EQ, LLT::scalar(1), Hi, Sign);
+  auto HiIsSign = B.buildICmp(CmpInst::ICMP_EQ, LLT::integer(1), Hi, Sign);
 
   // Invert Lo if Hi is negative. Then count the leading zeros. If there are no
   // leading zeros, then the MSB of Lo is different than the MSB of Hi.
@@ -9335,7 +9433,7 @@ LegalizerHelper::lowerThreewayCompare(MachineInstr &MI) {
                                    Cmp->getRHSReg());
 
   auto &Ctx = MIRBuilder.getMF().getFunction().getContext();
-  auto BC = TLI.getBooleanContents(DstTy.isVector(), /*isFP=*/false);
+  auto BC = TLI.getBooleanContents(DstTy.isVector());
   if (TLI.preferSelectsOverBooleanArithmetic(
           getApproximateEVTForLLT(SrcTy, Ctx)) ||
       BC == TargetLowering::UndefinedBooleanContent) {
@@ -9349,8 +9447,7 @@ LegalizerHelper::lowerThreewayCompare(MachineInstr &MI) {
       std::swap(IsGT, IsLT);
     // Extend boolean results to DstTy, which is at least i2, before subtracting
     // them.
-    unsigned BoolExtOp =
-        MIRBuilder.getBoolExtOp(DstTy.isVector(), /*isFP=*/false);
+    unsigned BoolExtOp = MIRBuilder.getBoolExtOp(DstTy.isVector());
     IsGT = MIRBuilder.buildInstr(BoolExtOp, {DstTy}, {IsGT});
     IsLT = MIRBuilder.buildInstr(BoolExtOp, {DstTy}, {IsLT});
     MIRBuilder.buildSub(Dst, IsGT, IsLT);
@@ -10582,6 +10679,20 @@ LegalizerHelper::lowerReadWriteRegister(MachineInstr &MI) {
 }
 
 LegalizerHelper::LegalizeResult
+LegalizerHelper::lowerSMULL_UMULL(MachineInstr &MI) {
+  bool IsSigned = MI.getOpcode() == TargetOpcode::G_SMULL;
+  unsigned ExtOp = IsSigned ? TargetOpcode::G_SEXT : TargetOpcode::G_ZEXT;
+  Register Dst = MI.getOperand(0).getReg();
+  LLT DstTy = MRI.getType(Dst);
+
+  auto LHS = MIRBuilder.buildInstr(ExtOp, {DstTy}, {MI.getOperand(1)});
+  auto RHS = MIRBuilder.buildInstr(ExtOp, {DstTy}, {MI.getOperand(2)});
+  MIRBuilder.buildMul(Dst, LHS, RHS);
+  MI.eraseFromParent();
+  return Legalized;
+}
+
+LegalizerHelper::LegalizeResult
 LegalizerHelper::lowerSMULH_UMULH(MachineInstr &MI) {
   bool IsSigned = MI.getOpcode() == TargetOpcode::G_SMULH;
   unsigned ExtOp = IsSigned ? TargetOpcode::G_SEXT : TargetOpcode::G_ZEXT;
@@ -10590,11 +10701,25 @@ LegalizerHelper::lowerSMULH_UMULH(MachineInstr &MI) {
   auto SizeInBits = OrigTy.getScalarSizeInBits();
   LLT WideTy = OrigTy.changeElementSize(SizeInBits * 2);
 
-  auto LHS = MIRBuilder.buildInstr(ExtOp, {WideTy}, {MI.getOperand(1)});
-  auto RHS = MIRBuilder.buildInstr(ExtOp, {WideTy}, {MI.getOperand(2)});
-  auto Mul = MIRBuilder.buildMul(WideTy, LHS, RHS);
-  unsigned ShiftOp = IsSigned ? TargetOpcode::G_ASHR : TargetOpcode::G_LSHR;
+  Register Mul;
+  // Generate SMULL / UMULL if supported, or ZExt/SExt + Mul otherwise
+  if (IsSigned &&
+      LI.getAction({TargetOpcode::G_SMULL, {WideTy, OrigTy}}).Action !=
+          LegalizeActions::Unsupported) {
+    Mul = MIRBuilder.buildSMulL(WideTy, MI.getOperand(1), MI.getOperand(2))
+              .getReg(0);
+  } else if (!IsSigned &&
+             LI.getAction({TargetOpcode::G_UMULL, {WideTy, OrigTy}}).Action !=
+                 LegalizeActions::Unsupported) {
+    Mul = MIRBuilder.buildUMulL(WideTy, MI.getOperand(1), MI.getOperand(2))
+              .getReg(0);
+  } else {
+    auto LHS = MIRBuilder.buildInstr(ExtOp, {WideTy}, {MI.getOperand(1)});
+    auto RHS = MIRBuilder.buildInstr(ExtOp, {WideTy}, {MI.getOperand(2)});
+    Mul = MIRBuilder.buildMul(WideTy, LHS, RHS).getReg(0);
+  }
 
+  unsigned ShiftOp = IsSigned ? TargetOpcode::G_ASHR : TargetOpcode::G_LSHR;
   auto ShiftAmt = MIRBuilder.buildConstant(WideTy, SizeInBits);
   auto Shifted = MIRBuilder.buildInstr(ShiftOp, {WideTy}, {Mul, ShiftAmt});
   MIRBuilder.buildTrunc(Result, Shifted);
@@ -10932,7 +11057,7 @@ LegalizerHelper::lowerAbsDiffToSelect(MachineInstr &MI) {
   CmpInst::Predicate Pred = (MI.getOpcode() == TargetOpcode::G_ABDS)
                                 ? CmpInst::ICMP_SGT
                                 : CmpInst::ICMP_UGT;
-  auto ICmp = MIRBuilder.buildICmp(Pred, LLT::scalar(1), LHS, RHS);
+  auto ICmp = MIRBuilder.buildICmp(Pred, LLT::integer(1), LHS, RHS);
   MIRBuilder.buildSelect(DstReg, ICmp, LHSSub, RHSSub);
 
   MI.eraseFromParent();
@@ -11034,10 +11159,10 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerVAArg(MachineInstr &MI) {
   auto VAList = MIRBuilder.buildLoad(PtrTy, ListPtr, *PtrLoadMMO).getReg(0);
 
   const Align A(MI.getOperand(2).getImm());
-  LLT PtrTyAsScalarTy = LLT::scalar(PtrTy.getSizeInBits());
+  LLT PtrTyAsIntegerTy = LLT::integer(PtrTy.getSizeInBits());
   if (A > TLI.getMinStackArgumentAlignment()) {
     Register AlignAmt =
-        MIRBuilder.buildConstant(PtrTyAsScalarTy, A.value() - 1).getReg(0);
+        MIRBuilder.buildConstant(PtrTyAsIntegerTy, A.value() - 1).getReg(0);
     auto AddDst = MIRBuilder.buildPtrAdd(PtrTy, VAList, AlignAmt);
     auto AndDst = MIRBuilder.buildMaskLowPtrBits(PtrTy, AddDst, Log2(A));
     VAList = AndDst.getReg(0);
@@ -11050,7 +11175,7 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerVAArg(MachineInstr &MI) {
   LLT LLTTy = MRI.getType(Dst);
   Type *Ty = getTypeForLLT(LLTTy, Ctx);
   auto IncAmt =
-      MIRBuilder.buildConstant(PtrTyAsScalarTy, DL.getTypeAllocSize(Ty));
+      MIRBuilder.buildConstant(PtrTyAsIntegerTy, DL.getTypeAllocSize(Ty));
   auto Succ = MIRBuilder.buildPtrAdd(PtrTy, VAList, IncAmt);
 
   // Store the increment VAList to the legalized pointer
@@ -11092,16 +11217,29 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerMulfix(MachineInstr &MI) {
   // TODO: Port other lowering paths from SelectionDAG.
   LLT WideTy = Ty.changeElementSize(Ty.getScalarSizeInBits() * 2);
   auto ShiftAmt = MIRBuilder.buildConstant(WideTy, Scale);
-  MachineInstrBuilder ExtLHS{}, ExtRHS{}, Shift{};
-  if (IsSigned) {
-    ExtLHS = MIRBuilder.buildSExt(WideTy, LHS);
-    ExtRHS = MIRBuilder.buildSExt(WideTy, RHS);
+
+  Register Mul;
+  // Generate SMULL / UMULL if supported, or ZExt/SExt + Mul otherwise
+  if (IsSigned && LI.getAction({TargetOpcode::G_SMULL, {WideTy, Ty}}).Action !=
+                      LegalizeActions::Unsupported) {
+    Mul = MIRBuilder.buildSMulL(WideTy, LHS, RHS).getReg(0);
+  } else if (!IsSigned &&
+             LI.getAction({TargetOpcode::G_UMULL, {WideTy, Ty}}).Action !=
+                 LegalizeActions::Unsupported) {
+    Mul = MIRBuilder.buildUMulL(WideTy, LHS, RHS).getReg(0);
   } else {
-    ExtLHS = MIRBuilder.buildZExt(WideTy, LHS);
-    ExtRHS = MIRBuilder.buildZExt(WideTy, RHS);
+    MachineInstrBuilder ExtLHS{}, ExtRHS{};
+    if (IsSigned) {
+      ExtLHS = MIRBuilder.buildSExt(WideTy, LHS);
+      ExtRHS = MIRBuilder.buildSExt(WideTy, RHS);
+    } else {
+      ExtLHS = MIRBuilder.buildZExt(WideTy, LHS);
+      ExtRHS = MIRBuilder.buildZExt(WideTy, RHS);
+    }
+    Mul = MIRBuilder.buildMul(WideTy, ExtLHS, ExtRHS).getReg(0);
   }
 
-  auto Mul = MIRBuilder.buildMul(WideTy, ExtLHS, ExtRHS);
+  MachineInstrBuilder Shift{};
   if (IsSigned)
     Shift = MIRBuilder.buildAShr(WideTy, Mul, ShiftAmt);
   else

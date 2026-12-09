@@ -22,7 +22,7 @@
 #include "llvm/IR/Module.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/ProfileData/PGOCtxProfReader.h"
-#include "llvm/Support/CommandLine.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
 #include <deque>
@@ -33,10 +33,6 @@
 using namespace llvm;
 
 namespace llvm {
-
-cl::opt<std::string>
-    UseCtxProfile("use-ctx-profile", cl::init(""), cl::Hidden,
-                  cl::desc("Use the specified contextual profile file"));
 
 class ProfileAnnotatorImpl final {
   friend class ProfileAnnotator;
@@ -408,19 +404,20 @@ bool ProfileAnnotator::getOutgoingBranchWeights(
 AnalysisKey CtxProfAnalysis::Key;
 
 CtxProfAnalysis::CtxProfAnalysis(std::optional<StringRef> Profile)
-    : Profile([&]() -> std::optional<StringRef> {
-        if (Profile)
-          return *Profile;
-        if (UseCtxProfile.getNumOccurrences())
-          return UseCtxProfile;
-        return std::nullopt;
-      }()) {}
+    : Profile(Profile) {}
+
+StringRef CtxProfAnalysis::getUseCtxProfile(
+    const cl::LibraryOptionsContext &LibraryOptions) {
+  return LibraryOptions.get<AnalysisOptions>().use_ctx_profile.value_or("");
+}
 
 PGOContextualProfile CtxProfAnalysis::run(Module &M,
                                           ModuleAnalysisManager &MAM) {
-  if (!Profile)
+  std::optional<StringRef> Path =
+      Profile ? Profile : getAnalysisOptions(M).use_ctx_profile;
+  if (!Path)
     return {};
-  ErrorOr<std::unique_ptr<MemoryBuffer>> MB = MemoryBuffer::getFile(*Profile);
+  ErrorOr<std::unique_ptr<MemoryBuffer>> MB = MemoryBuffer::getFile(*Path);
   if (auto EC = MB.getError()) {
     M.getContext().emitError("could not open contextual profile file: " +
                              EC.message());

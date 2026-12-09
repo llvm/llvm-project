@@ -23,7 +23,6 @@
 #include "clang/CIR/Dialect/IR/CIROpsEnums.h"
 #include "clang/CIR/Dialect/Passes.h"
 #include "clang/CIR/Dialect/Transforms/CIRTransformUtils.h"
-#include "clang/CIR/MissingFeatures.h"
 
 #include "llvm/ADT/TypeSwitch.h"
 
@@ -88,6 +87,9 @@ bool isCXXABIAttributeLegal(const mlir::TypeConverter &tc,
           [&tc](mlir::TypeAttr ta) { return tc.isLegal(ta.getValue()); })
       .Case<cir::ConstPtrAttr>(
           [&tc](cir::ConstPtrAttr cpa) { return tc.isLegal(cpa.getType()); })
+      .Case<cir::VTableOffsetAttr>([&tc](cir::VTableOffsetAttr voa) {
+        return tc.isLegal(voa.getType());
+      })
       .Case<cir::CXXCtorAttr>(
           [&tc](cir::CXXCtorAttr ca) { return tc.isLegal(ca.getType()); })
       .Case<cir::CXXDtorAttr>(
@@ -175,6 +177,12 @@ mlir::Attribute rewriteAttribute(const mlir::TypeConverter &tc,
       .Case<cir::ConstPtrAttr>([&tc](cir::ConstPtrAttr cpa) {
         return cir::ConstPtrAttr::get(tc.convertType(cpa.getType()),
                                       cpa.getValue());
+      })
+      .Case<cir::VTableOffsetAttr>([&tc, ctx](cir::VTableOffsetAttr voa) {
+        return cir::VTableOffsetAttr::get(
+            ctx,
+            mlir::cast<cir::VTableEntryType>(tc.convertType(voa.getType())),
+            voa.getValue());
       })
       .Case<cir::CXXCtorAttr>([&tc](cir::CXXCtorAttr ca) {
         return cir::CXXCtorAttr::get(tc.convertType(ca.getType()),

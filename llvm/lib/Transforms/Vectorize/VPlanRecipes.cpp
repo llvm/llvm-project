@@ -41,6 +41,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <cassert>
 
 using namespace llvm;
@@ -675,6 +676,8 @@ VPInstruction::VPInstruction(unsigned Opcode, ArrayRef<VPValue *> Operands,
       (!alwaysGeneratesSingleScalar(Opcode) || this->GeneratesSingleScalar) &&
       "GeneratesSingleScalar must be set for opcodes that always generate "
       "a single scalar");
+  assert((!this->GeneratesSingleScalar || !isVectorToScalar()) &&
+         "vector-to-scalar opcodes must not be marked GeneratesSingleScalar");
   assert(flagsValidForOpcode(getOpcode()) &&
          "Set flags not supported for the provided opcode");
   assert(hasRequiredFlagsForOpcode(getOpcode(), getScalarType()) &&
@@ -1081,20 +1084,12 @@ Value *VPInstruction::generate(VPTransformState &State,
            "ExtractPenultimateElement");
     unsigned Offset =
         getOpcode() == VPInstruction::ExtractPenultimateElement ? 2 : 1;
-    Value *Res;
-    if (State.VF.isVector()) {
-      assert(Offset <= State.VF.getKnownMinValue() &&
-             "invalid offset to extract from");
-      // Extract lane VF - Offset from the operand.
-      Res = State.get(getOperand(0), VPLane::getLaneFromEnd(State.VF, Offset));
-    } else {
-      // TODO: Remove ExtractLastLane for scalar VFs.
-      assert(Offset <= 1 && "invalid offset to extract from");
-      Res = State.get(getOperand(0));
-    }
-    if (isa<ExtractElementInst>(Res))
-      Res->setName(Name);
-    return Res;
+    // Extracts from scalar operands are folded in VPlan.
+    assert(State.VF.isVector() && Offset <= State.VF.getKnownMinValue() &&
+           "invalid offset to extract from");
+    Value *Idx = VPLane::getLaneFromEnd(State.VF, Offset)
+                     .getAsRuntimeExpr(Builder, State.VF);
+    return Builder.CreateExtractElement(State.get(getOperand(0)), Idx, Name);
   }
   case VPInstruction::PtrAdd: {
     assert(GenerateSingleScalar && "Can only generate first lane for PtrAdd");
@@ -1128,7 +1123,7 @@ Value *VPInstruction::generate(VPTransformState &State,
     Value *LaneToExtract = State.get(getOperand(0), true);
     Type *IdxTy = getOperand(0)->getScalarType();
     Value *Res = nullptr;
-    Value *RuntimeVF = getRuntimeVF(Builder, IdxTy, State.VF);
+    Value *RuntimeVF = Builder.CreateElementCount(IdxTy, State.VF);
 
     for (unsigned Idx = 1; Idx != getNumOperands(); ++Idx) {
       Value *VectorStart =
@@ -1161,7 +1156,7 @@ Value *VPInstruction::generate(VPTransformState &State,
     // If there are multiple operands, create a chain of selects to pick the
     // first operand with an active lane and add the number of lanes of the
     // preceding operands.
-    Value *RuntimeVF = getRuntimeVF(Builder, Ty, State.VF);
+    Value *RuntimeVF = Builder.CreateElementCount(Ty, State.VF);
     unsigned LastOpIdx = getNumOperands() - 1;
     Value *Res = nullptr;
     for (int Idx = LastOpIdx; Idx >= 0; --Idx) {
@@ -1870,6 +1865,8 @@ VPValue *VPInstruction::getAppliedStartValue() const {
 
 bool VPInstruction::usesFirstLaneOnly(const VPValue *Op) const {
   assert(is_contained(operands(), Op) && "Op must be an operand of the recipe");
+  if (doesGenerateSingleScalar())
+    return true;
   if (vputils::propagatesFirstLaneUse(this, Op))
     return vputils::onlyFirstLaneUsed(this);
 
@@ -1884,19 +1881,14 @@ bool VPInstruction::usesFirstLaneOnly(const VPValue *Op) const {
     return Op == getOperand(0);
   case VPInstruction::ComputeReductionResult:
     return Op == getStartOperand();
-  case Instruction::PHI:
-  case Instruction::Load:
   case VPInstruction::ActiveLaneMask:
   case VPInstruction::WideActiveLaneMask:
-  case VPInstruction::ExplicitVectorLength:
   case VPInstruction::CanonicalIVIncrementForPart:
   case VPInstruction::BranchOnCount:
   case VPInstruction::BranchOnCond:
   case VPInstruction::BranchOnTwoConds:
   case VPInstruction::Broadcast:
-  case VPInstruction::Intrinsic:
   case VPInstruction::ReductionStartVector:
-  case VPInstruction::ResumeForEpilogue:
   case VPInstruction::BuildVector:
     return true;
   case VPInstruction::WideVectorLoad:
@@ -2734,11 +2726,9 @@ Intrinsic::ID VPHistogramRecipe::getHistogramIntrinsicID() const {
 
 InstructionCost VPHistogramRecipe::computeCost(ElementCount VF,
                                                VPCostContext &Ctx) const {
-  // FIXME: Take the gather and scatter into account as well. For now we're
-  //        generating the same cost as the fallback path, but we'll likely
-  //        need to create a new TTI method for determining the cost, including
+  // FIXME: Improve the TTI method for determining the cost, including
   //        whether we can use base + vec-of-smaller-indices or just
-  //        vec-of-pointers.
+  //        vec-of-pointers for the gather and scatter.
   assert(VF.isVector() && "Invalid VF for histogram cost");
   Type *AddressTy = getOperand(0)->getScalarType();
   VPValue *IncAmt = getOperand(1);
@@ -4352,9 +4342,21 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
   case Instruction::ICmp:
   case Instruction::FCmp:
   case Instruction::Freeze:
-    return getCostForRecipeWithOpcode(getOpcode(), ElementCount::getFixed(1),
-                                      Ctx) *
-           (isSingleScalar() ? 1 : VF.getFixedValue());
+  case Instruction::BitCast:
+  case Instruction::SExt:
+  case Instruction::ZExt:
+  case Instruction::FPToUI:
+  case Instruction::FPToSI:
+  case Instruction::FPExt:
+  case Instruction::PtrToInt:
+  case Instruction::PtrToAddr:
+  case Instruction::IntToPtr:
+  case Instruction::SIToFP:
+  case Instruction::UIToFP:
+  case Instruction::Trunc:
+  case Instruction::FPTrunc:
+  case Instruction::Select:
+  case Instruction::AddrSpaceCast:
   case Instruction::SDiv:
   case Instruction::UDiv:
   case Instruction::SRem:
@@ -4367,20 +4369,30 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
     // If any of the operands is from a different replicate region and has its
     // cost skipped, it may have been forced to scalar. Fall back to legacy cost
     // model to avoid cost mis-match.
-    if (any_of(operands(), [&Ctx, VF](VPValue *Op) {
-          auto *PredR = dyn_cast<VPPredInstPHIRecipe>(Op);
-          if (!PredR)
-            return false;
-          return Ctx.skipCostComputation(
-              dyn_cast_or_null<Instruction>(
-                  PredR->getOperand(0)->getUnderlyingValue()),
-              VF.isVector());
-        }))
-      return Ctx.getLegacyCost(UI, VF);
+    if (!Ctx.Opts.force_vplan_cost_model) {
+      switch (UI->getOpcode()) {
+      case Instruction::SDiv:
+      case Instruction::UDiv:
+      case Instruction::SRem:
+      case Instruction::URem:
+        if (any_of(operands(), [&Ctx, VF](VPValue *Op) {
+              auto *PredR = dyn_cast<VPPredInstPHIRecipe>(Op);
+              if (!PredR)
+                return false;
+              return Ctx.skipCostComputation(
+                  dyn_cast_or_null<Instruction>(
+                      PredR->getOperand(0)->getUnderlyingValue()),
+                  VF.isVector());
+            }))
+          return Ctx.getLegacyCost(UI, VF);
+      }
+    }
 
+    Type *ResTy = this->getScalarType();
+    if (!ResTy->isVoidTy() && vputils::onlyScalarValuesUsed(this))
+      ResTy = Type::getVoidTy(ResTy->getContext());
     ScalarCost = ScalarCost * VF.getFixedValue() +
-                 Ctx.getScalarizationOverhead(this->getScalarType(),
-                                              to_vector(operands()), VF);
+                 Ctx.getScalarizationOverhead(ResTy, to_vector(operands()), VF);
     // If the recipe is not predicated (i.e. not in a replicate region), return
     // the scalar cost. Otherwise handle predicated cost.
     const VPRegionBlock *ParentRegion = getRegion();
@@ -4406,12 +4418,13 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
       // Fall back to the legacy cost model, unless the access is single-scalar
       // (PtrSCEV is unused) or predicated (legacy cost includes the region).
       const VPRegionBlock *ParentRegion = getRegion();
-      if (!isSingleScalar() && (!ParentRegion || !ParentRegion->isReplicator()))
+      if (!Ctx.Opts.force_vplan_cost_model && !isSingleScalar() &&
+          (!ParentRegion || !ParentRegion->isReplicator()))
         return Ctx.getLegacyCost(UI, VF);
       PtrSCEV = nullptr;
     }
 
-    Type *ValTy = (IsLoad ? this : getOperand(0))->getScalarType();
+    Type *ValTy = vputils::getLoadStoreValueType(this);
     Type *ScalarPtrTy = PtrOp->getScalarType();
     const Align Alignment = getLoadStoreAlignment(UI);
     unsigned AS = cast<PointerType>(ScalarPtrTy)->getAddressSpace();
@@ -4468,25 +4481,6 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
       }
     }
     return Cost;
-  }
-  case Instruction::BitCast:
-  case Instruction::SExt:
-  case Instruction::ZExt:
-  case Instruction::FPToUI:
-  case Instruction::FPToSI:
-  case Instruction::FPExt:
-  case Instruction::PtrToInt:
-  case Instruction::PtrToAddr:
-  case Instruction::IntToPtr:
-  case Instruction::SIToFP:
-  case Instruction::UIToFP:
-  case Instruction::Trunc:
-  case Instruction::FPTrunc:
-  case Instruction::Select:
-  case Instruction::AddrSpaceCast: {
-    return getCostForRecipeWithOpcode(getOpcode(), ElementCount::getFixed(1),
-                                      Ctx) *
-           (isSingleScalar() ? 1 : VF.getFixedValue());
   }
   case Instruction::ExtractValue:
     return Ctx.TTI.getInsertExtractValueCost(getOpcode(), Ctx.CostKind);
@@ -4585,6 +4579,11 @@ InstructionCost VPBranchOnMaskRecipe::computeCost(ElementCount VF,
 
 void VPPredInstPHIRecipe::execute(VPTransformState &State) {
   llvm_unreachable("recipe must be removed when dissolving replicate region");
+}
+
+bool VPPredInstPHIRecipe::usesScalars(const VPValue *Op) const {
+  assert(is_contained(operands(), Op) && "Op must be an operand of the recipe");
+  return vputils::onlyScalarValuesUsed(this);
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
@@ -4934,6 +4933,7 @@ void VPInterleaveRecipe::execute(VPTransformState &State) {
   assert((!needsMaskForGaps() || !State.VF.isScalable()) &&
          "Masking gaps for scalable vectors is not yet supported.");
   const InterleaveGroup<Instruction> *Group = getInterleaveGroup();
+  SmallVector<Value *, 4> GroupMembers(Group->members());
   Instruction *Instr = Group->getInsertPos();
 
   // Prepare for the vector type of the interleaved load/store.
@@ -4991,7 +4991,7 @@ void VPInterleaveRecipe::execute(VPTransformState &State) {
                                                 Group->getAlign(), "wide.vec");
     applyMetadata(*NewLoad);
     // TODO: Also manage existing metadata using VPIRMetadata.
-    Group->addMetadata(NewLoad);
+    propagateMetadataForVectorization(NewLoad, GroupMembers);
 
     ArrayRef<VPRecipeValue *> VPDefs = definedValues();
     if (VecTy->isScalableTy()) {
@@ -5095,7 +5095,7 @@ void VPInterleaveRecipe::execute(VPTransformState &State) {
 
   applyMetadata(*NewStoreInstr);
   // TODO: Also manage existing metadata using VPIRMetadata.
-  Group->addMetadata(NewStoreInstr);
+  propagateMetadataForVectorization(NewStoreInstr, GroupMembers);
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
@@ -5134,6 +5134,7 @@ void VPInterleaveEVLRecipe::execute(VPTransformState &State) {
   assert(!needsMaskForGaps() &&
          "Masking gaps for scalable vectors is not yet supported.");
   const InterleaveGroup<Instruction> *Group = getInterleaveGroup();
+  SmallVector<Value *, 4> GroupMembers(Group->members());
   Instruction *Instr = Group->getInsertPos();
 
   // Prepare for the vector type of the interleaved load/store.
@@ -5171,7 +5172,7 @@ void VPInterleaveEVLRecipe::execute(VPTransformState &State) {
 
     applyMetadata(*NewLoad);
     // TODO: Also manage existing metadata using VPIRMetadata.
-    Group->addMetadata(NewLoad);
+    propagateMetadataForVectorization(NewLoad, GroupMembers);
 
     // Scalable vectors cannot use arbitrary shufflevectors (only splats),
     // so must use intrinsics to deinterleave.
@@ -5236,7 +5237,7 @@ void VPInterleaveEVLRecipe::execute(VPTransformState &State) {
 
   applyMetadata(*NewStore);
   // TODO: Also manage existing metadata using VPIRMetadata.
-  Group->addMetadata(NewStore);
+  propagateMetadataForVectorization(NewStore, GroupMembers);
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
@@ -5384,7 +5385,7 @@ void VPFirstOrderRecurrencePHIRecipe::execute(VPTransformState &State) {
     auto *One = ConstantInt::get(IdxTy, 1);
     IRBuilder<>::InsertPointGuard Guard(Builder);
     Builder.SetInsertPoint(VectorPH->getTerminator());
-    auto *RuntimeVF = getRuntimeVF(Builder, IdxTy, State.VF);
+    auto *RuntimeVF = Builder.CreateElementCount(IdxTy, State.VF);
     auto *LastIdx = Builder.CreateSub(RuntimeVF, One);
     VectorInit = Builder.CreateInsertElement(
         PoisonValue::get(VecTy), VectorInit, LastIdx, "vector.recur.init");
@@ -5462,12 +5463,6 @@ bool VPBlendRecipe::usesFirstLaneOnly(const VPValue *Op) const {
   assert(vputils::propagatesFirstLaneUse(this, Op) &&
          "Blend should propagate first lane use");
   return vputils::onlyFirstLaneUsed(this);
-}
-
-InstructionCost
-VPConditionalInductionPHIRecipe::computeCost(ElementCount VF,
-                                             VPCostContext &Ctx) const {
-  return Ctx.TTI.getCFInstrCost(Instruction::PHI, Ctx.CostKind);
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)

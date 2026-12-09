@@ -242,17 +242,23 @@ void RISCVAsmBackend::relaxInstruction(MCInst &Inst,
   switch (Inst.getOpcode()) {
   default:
     llvm_unreachable("Opcode not expected!");
+  // These are expanded by hand rather than with `RISCVRVC::uncompress`: the
+  // decompression patterns only accept a bare symbol as the target, but the
+  // assembler also accepts `symbol + offset` here.
   case RISCV::C_BEQZ:
   case RISCV::C_BNEZ:
-  case RISCV::C_J:
-  case RISCV::C_JAL: {
-    [[maybe_unused]] bool Success = RISCVRVC::uncompress(Res, Inst, STI);
-    assert(Success && "Can't uncompress instruction");
-    assert(Res.getOpcode() ==
-               getRelaxedOpcode(Inst.getOpcode(), Inst.getOperands(), STI) &&
-           "Branch Relaxation Error");
+    Res.setOpcode(getRelaxedOpcode(Inst.getOpcode(), Inst.getOperands(), STI));
+    Res.addOperand(Inst.getOperand(0));
+    Res.addOperand(MCOperand::createReg(RISCV::X0));
+    Res.addOperand(Inst.getOperand(1));
     break;
-  }
+  case RISCV::C_J:
+  case RISCV::C_JAL:
+    Res.setOpcode(getRelaxedOpcode(Inst.getOpcode(), Inst.getOperands(), STI));
+    Res.addOperand(MCOperand::createReg(
+        Inst.getOpcode() == RISCV::C_J ? RISCV::X0 : RISCV::X1));
+    Res.addOperand(Inst.getOperand(0));
+    break;
   case RISCV::JAL: {
     // This has to be written manually because the QC.E.J -> JAL is
     // compression-only, so that it is not used when printing disassembly.
@@ -311,6 +317,51 @@ void RISCVAsmBackend::relaxInstruction(MCInst &Inst,
     break;
   }
   Inst = std::move(Res);
+}
+
+void RISCVAsmBackend::relaxInstruction(MCFragment &F) const {
+  MCInst Inst = F.getInst();
+  const MCSubtargetInfo &STI = *F.getSubtargetInfo();
+  relaxInstruction(Inst, STI);
+
+  // A long branch is an inverted branch over a JAL. Under linker relaxation,
+  // the inverted branch targets a symbol after the JAL so that the JAL can be
+  // relaxed.
+  switch (Inst.getOpcode()) {
+  case RISCV::PseudoLongBEQ:
+  case RISCV::PseudoLongBNE:
+  case RISCV::PseudoLongBEQI:
+  case RISCV::PseudoLongBNEI:
+  case RISCV::PseudoLongBLT:
+  case RISCV::PseudoLongBGE:
+  case RISCV::PseudoLongBLTU:
+  case RISCV::PseudoLongBGEU:
+  case RISCV::PseudoLongQC_BEQI:
+  case RISCV::PseudoLongQC_BNEI:
+  case RISCV::PseudoLongQC_BLTI:
+  case RISCV::PseudoLongQC_BGEI:
+  case RISCV::PseudoLongQC_BLTUI:
+  case RISCV::PseudoLongQC_BGEUI:
+  case RISCV::PseudoLongQC_E_BEQI:
+  case RISCV::PseudoLongQC_E_BNEI:
+  case RISCV::PseudoLongQC_E_BLTI:
+  case RISCV::PseudoLongQC_E_BGEI:
+  case RISCV::PseudoLongQC_E_BLTUI:
+  case RISCV::PseudoLongQC_E_BGEUI:
+  case RISCV::PseudoLongCV_BEQIMM:
+  case RISCV::PseudoLongCV_BNEIMM:
+    if (STI.hasFeature(RISCV::FeatureRelax)) {
+      // F must be linker-relaxable, or the skip would resolve to a constant.
+      assert(F.isLinkerRelaxable() && F.getNext());
+      MCSymbol *Skip = getContext().createTempSymbol();
+      Skip->setFragment(F.getNext());
+      Asm->registerSymbol(*Skip);
+      Inst.addOperand(
+          MCOperand::createExpr(MCSymbolRefExpr::create(Skip, getContext())));
+    }
+    break;
+  }
+  F.setInst(Inst);
 }
 
 // Check if an R_RISCV_ALIGN relocation is needed for an alignment directive.

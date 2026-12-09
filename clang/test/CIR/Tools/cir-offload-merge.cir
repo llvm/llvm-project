@@ -36,6 +36,12 @@
 // HIP:      module @host attributes {cir.lowering_options = #cir.lowering_options<{{.*}}cuda_is_device = false, hip = true{{.*}}>, cir.offload.kind = #cir.offload<host>
 // HIP:      module @device_0 attributes {{{.*}}cir.lowering_options = #cir.lowering_options<{{.*}}cuda_is_device = true, hip = true{{.*}}>, cir.offload.kind = #cir.offload<device>
 
+// RUN: not cir-offload-merge -combin %t/host.cir 2>&1 | FileCheck %s --check-prefix=ERR-UNKNOWN
+// ERR-UNKNOWN: error: unknown argument '-combin', did you mean '-combine'?
+
+// RUN: not cir-offload-merge -combine=x %t/host.cir 2>&1 | FileCheck %s --check-prefix=ERR-VALUE
+// ERR-VALUE: error: invalid value 'x' in '-combine=x'
+
 // RUN: not cir-offload-merge %t/host.cir -o %t/out.cir 2>&1 | FileCheck %s --check-prefix=ERR-NO-MODE
 // ERR-NO-MODE: error: expected -combine
 

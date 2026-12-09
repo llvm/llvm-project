@@ -4137,9 +4137,10 @@ void Preprocessor::HandleEmbedDirective(SourceLocation HashLoc,
       this->LookupEmbedFile(Filename, isAngled, /*OpenFile=*/true);
   if (!MaybeFileRef) {
     // could not find file
-    if (Callbacks && Callbacks->EmbedFileNotFound(Filename)) {
+    if (Callbacks && Callbacks->EmbedFileNotFound(Filename))
       return;
-    }
+    if (SuppressIncludeNotFoundError)
+      return;
     Diag(FilenameTok, diag::err_pp_file_not_found) << Filename;
     return;
   }
@@ -4159,23 +4160,12 @@ void Preprocessor::HandleEmbedDirective(SourceLocation HashLoc,
   }
   StringRef BinaryContents = MaybeFile->getBuffer();
 
-  // The order is important between 'offset' and 'limit'; we want to offset
-  // first and then limit second; otherwise we may reduce the notional resource
-  // size to something too small to offset into.
-  if (Params->MaybeOffsetParam) {
-    // FIXME: just like with the limit() and if_empty() parameters, this loses
-    // source fidelity in the AST; it has no idea that there was an offset
-    // involved.
-    // offsets all the way to the end of the file make for an empty file.
-    BinaryContents = BinaryContents.substr(Params->MaybeOffsetParam->Offset);
-  }
-
-  if (Params->MaybeLimitParam) {
-    // FIXME: just like with the clang::offset() and if_empty() parameters,
-    // this loses source fidelity in the AST; it has no idea there was a limit
-    // involved.
-    BinaryContents = BinaryContents.substr(0, Params->MaybeLimitParam->Limit);
-  }
+  // Apply the 'offset' and 'limit' parameters.
+  // FIXME: just like with the if_empty() parameter, this loses source fidelity
+  // in the AST; it has no idea that there was an offset or limit involved.
+  auto [Offset, Size] =
+      Params->getEffectiveOffsetAndSize(BinaryContents.size());
+  BinaryContents = BinaryContents.substr(Offset, Size);
 
   if (Callbacks)
     Callbacks->EmbedDirective(HashLoc, Filename, isAngled, MaybeFileRef,

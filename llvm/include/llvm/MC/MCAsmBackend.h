@@ -24,7 +24,6 @@ class MCAssembler;
 class MCContext;
 struct MCDwarfFrameInfo;
 class MCInst;
-class MCObjectStreamer;
 class MCObjectTargetWriter;
 class MCObjectWriter;
 class MCOperand;
@@ -156,6 +155,10 @@ public:
                                 const MCSubtargetInfo &STI) const {
     llvm_unreachable("Needed if fixupNeedsRelaxationAdvanced may return true");
   }
+
+  /// Relax the instruction in fragment F. Targets may override this to define
+  /// symbols relative to F.
+  virtual void relaxInstruction(MCFragment &F) const;
 
   // Defined by linker relaxation targets.
 

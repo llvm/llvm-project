@@ -18,6 +18,7 @@
 #include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/PostDominators.h"
@@ -697,6 +698,13 @@ void OpenMPIRBuilder::getKernelArgsVector(TargetKernelArgs &KernelArgs,
                 KernelArgs.DynCGroupMem};
 }
 
+/// Add the target's extension attribute to the C int parameter \p ArgNo.
+static void addI32ExtParamAttr(Function &F, unsigned ArgNo) {
+  if (auto AK = TargetLibraryInfo::getExtAttrForI32Param(
+          F.getParent()->getTargetTriple()))
+    F.addParamAttr(ArgNo, AK);
+}
+
 void OpenMPIRBuilder::addAttributes(omp::RuntimeFunction FnID, Function &Fn) {
   LLVMContext &Ctx = Fn.getContext();
 
@@ -835,7 +843,7 @@ Function *OpenMPIRBuilder::getOrCreateRuntimeFunctionPtr(RuntimeFunction FnID) {
 
 CallInst *OpenMPIRBuilder::createRuntimeFunctionCall(FunctionCallee Callee,
                                                      ArrayRef<Value *> Args,
-                                                     StringRef Name) {
+                                                     const Twine &Name) {
   CallInst *Call = Builder.CreateCall(Callee, Args, Name);
   Call->setCallingConv(Config.getRuntimeCC());
   return Call;
@@ -894,6 +902,38 @@ static void hoistNonEntryAllocasToEntryBlock(llvm::Function *Func) {
     if (PostDomTree.properlyDominates(&BB, &Func->getEntryBlock()))
       hoistNonEntryAllocasToEntryBlock(BB);
 }
+
+#ifndef NDEBUG
+/// Return true if \p Name names an OpenMP runtime function.
+static bool isRuntimeFunctionName(StringRef Name) {
+  static const StringSet<> Names = {
+#define OMP_RTL(Enum, Str, ...) Str,
+#include "llvm/Frontend/OpenMP/OMPKinds.def"
+  };
+  return Names.contains(Name);
+}
+
+/// Assert that every direct call to an OpenMP runtime function in \p M has a
+/// debug location if its function has a subprogram.
+static void checkRuntimeCallDebugLocs(Module &M) {
+  for (Function &F : M) {
+    if (!F.getSubprogram())
+      continue;
+    for (Instruction &I : instructions(F)) {
+      auto *CB = dyn_cast<CallBase>(&I);
+      if (!CB || CB->getDebugLoc())
+        continue;
+      Function *Callee = CB->getCalledFunction();
+      if (Callee && isRuntimeFunctionName(Callee->getName())) {
+        errs() << "OpenMP runtime call to '" << Callee->getName()
+               << "' in function '" << F.getName()
+               << "' has no debug location\n";
+        llvm_unreachable("OpenMP runtime call has no debug location");
+      }
+    }
+  }
+}
+#endif
 
 void OpenMPIRBuilder::finalize(Function *Fn) {
   SmallPtrSet<BasicBlock *, 32> ParallelRegionBlockSet;
@@ -1029,7 +1069,8 @@ void OpenMPIRBuilder::finalize(Function *Fn) {
               "OMPIRBuilder finalization \n";
   };
 
-  if (!OffloadInfoManager.empty())
+  // Function finalization must not emit module-wide offload entries.
+  if (!Fn && !OffloadInfoManager.empty())
     createOffloadEntriesAndInfoMetadata(ErrorReportFn);
 
   // Rewrite uses of globals to their replacement declare target globals if
@@ -1037,13 +1078,20 @@ void OpenMPIRBuilder::finalize(Function *Fn) {
   if (Config.isTargetDevice())
     applyDeclareTargetGlobalReplacements();
 
-  if (Config.EmitLLVMUsedMetaInfo.value_or(false)) {
+  if (!Fn && Config.EmitLLVMUsedMetaInfo.value_or(false)) {
     std::vector<WeakTrackingVH> LLVMCompilerUsed = {
         M.getGlobalVariable("__openmp_nvptx_data_transfer_temporary_storage")};
     emitUsed("llvm.compiler.used", LLVMCompilerUsed);
   }
 
   IsFinalized = true;
+
+#ifndef NDEBUG
+  // A caller finalizing one function at a time would have the module walked
+  // once per function, so only check when the whole module is finalized.
+  if (!Fn)
+    checkRuntimeCallDebugLocs(M);
+#endif
 }
 
 bool OpenMPIRBuilder::isFinalized() { return IsFinalized; }
@@ -1349,8 +1397,8 @@ OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createTargetInReduction(
         OrigPtrTy && OrigPtrTy->getAddressSpace() != 0)
       OrigPtr = Builder.CreateAddrSpaceCast(OrigPtr, PtrTy);
 
-    Value *Priv = Builder.CreateCall(GetThData, {Gtid, NullDesc, OrigPtr},
-                                     "omp.inred.priv");
+    Value *Priv = createRuntimeFunctionCall(
+        GetThData, {Gtid, NullDesc, OrigPtr}, "omp.inred.priv");
 
     // Cast the returned private pointer back to the requested address space
     // when it differs.
@@ -1700,7 +1748,7 @@ static Function *createTargetParallelWrapper(OpenMPIRBuilder *OMPIRBuilder,
   Builder.CreateStore(WrapperFn->getArg(1), AddrAlloca);
   Builder.CreateStore(Builder.getInt32(0), ZeroAlloca);
   if (UseArgStruct) {
-    Builder.CreateCall(
+    OMPIRBuilder->createRuntimeFunctionCall(
         OMPIRBuilder->getOrCreateRuntimeFunctionPtr(
             llvm::omp::RuntimeFunction::OMPRTL___kmpc_get_shared_variables),
         {ArgsAlloca});
@@ -2296,20 +2344,45 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createParallel(
   return AfterIP;
 }
 
-void OpenMPIRBuilder::emitFlush(const LocationDescription &Loc) {
-  // Build call void __kmpc_flush(ident_t *loc)
+void OpenMPIRBuilder::emitFlush(const LocationDescription &Loc,
+                                AtomicOrdering AO, AtomicScope Scope) {
+  // A flush with a list is a strong flush, which is treated as seq_cst.
+  if (AO == AtomicOrdering::NotAtomic)
+    AO = AtomicOrdering::SequentiallyConsistent;
+
+  // A flush without a list corresponds to atomic_thread_fence, so on a GPU
+  // emit the fence directly rather than calling into the device runtime.
+  if (Config.IsGPU.value_or(M.getTargetTriple().isGPU())) {
+    StringRef ScopeName =
+        getAtomicScopeIRString(M.getTargetTriple(), Scope).value_or("");
+    Builder.CreateFence(AO, M.getContext().getOrInsertSyncScopeID(ScopeName));
+    return;
+  }
+
   uint32_t SrcLocStrSize;
   Constant *SrcLocStr = getOrCreateSrcLocStr(Loc, SrcLocStrSize);
-  Value *Args[] = {getOrCreateIdent(SrcLocStr, SrcLocStrSize)};
-
-  createRuntimeFunctionCall(getOrCreateRuntimeFunctionPtr(OMPRTL___kmpc_flush),
-                            Args);
+  Value *Ident = getOrCreateIdent(SrcLocStr, SrcLocStrSize);
+  if (AO == AtomicOrdering::SequentiallyConsistent &&
+      Scope == AtomicScope::Device) {
+    // Build call void __kmpc_flush(ident_t *loc)
+    createRuntimeFunctionCall(
+        getOrCreateRuntimeFunctionPtr(OMPRTL___kmpc_flush), {Ident});
+    return;
+  }
+  // Build call void __kmpc_flush_explicit(ident_t *loc, kmp_int32 order,
+  // kmp_int32 scope), where order is an __ATOMIC_* value and scope is a
+  // __MEMORY_SCOPE_* value.
+  Value *Args[] = {Ident, Builder.getInt32(static_cast<unsigned>(toCABI(AO))),
+                   Builder.getInt32(static_cast<unsigned>(Scope))};
+  createRuntimeFunctionCall(
+      getOrCreateRuntimeFunctionPtr(OMPRTL___kmpc_flush_explicit), Args);
 }
 
-void OpenMPIRBuilder::createFlush(const LocationDescription &Loc) {
+void OpenMPIRBuilder::createFlush(const LocationDescription &Loc,
+                                  AtomicOrdering AO, AtomicScope Scope) {
   if (!updateToLocation(Loc))
     return;
-  emitFlush(Loc);
+  emitFlush(Loc, AO, Scope);
 }
 
 void OpenMPIRBuilder::createError(const LocationDescription &Loc, bool IsFatal,
@@ -2509,6 +2582,7 @@ Expected<Value *> OpenMPIRBuilder::createTaskDuplicationFunction(
 
   Function *DupFunction = Function::Create(DupFuncTy, Function::InternalLinkage,
                                            "omp_taskloop_dup", M);
+  addI32ExtParamAttr(*DupFunction, 2);
   Value *DestTaskArg = DupFunction->getArg(0);
   Value *SrcTaskArg = DupFunction->getArg(1);
   Value *LastprivateFlagArg = DupFunction->getArg(2);
@@ -2643,6 +2717,7 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createTaskloop(
     assert(OutlinedFn.hasOneUse() &&
            "there must be a single user for the outlined function");
     CallInst *StaleCI = cast<CallInst>(OutlinedFn.user_back());
+    addI32ExtParamAttr(OutlinedFn, 0);
 
     /* Create the casting for the Bounds Values that can be used when outlining
      * to replace the uses of the fakes with real values */
@@ -2668,7 +2743,7 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createTaskloop(
       // Emit runtime call for @__kmpc_taskgroup
       Function *TaskgroupFn =
           getOrCreateRuntimeFunctionPtr(OMPRTL___kmpc_taskgroup);
-      Builder.CreateCall(TaskgroupFn, {Ident, ThreadID});
+      createRuntimeFunctionCall(TaskgroupFn, {Ident, ThreadID});
     }
 
     // `flags` Argument Configuration
@@ -2709,7 +2784,7 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createTaskloop(
     // Emit the @__kmpc_omp_task_alloc runtime call
     // The runtime call returns a pointer to an area where the task captured
     // variables must be copied before the task is run (TaskData)
-    CallInst *TaskData = Builder.CreateCall(
+    CallInst *TaskData = createRuntimeFunctionCall(
         TaskAllocFn, {/*loc_ref=*/Ident, /*gtid=*/ThreadID, /*flags=*/Flags,
                       /*sizeof_task=*/TaskSize, /*sizeof_shared=*/SharedsSize,
                       /*task_func=*/&OutlinedFn});
@@ -2751,14 +2826,14 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createTaskloop(
     // taskloop runtime call
     Function *TaskloopFn =
         getOrCreateRuntimeFunctionPtr(OMPRTL___kmpc_taskloop);
-    Builder.CreateCall(TaskloopFn, Args);
+    createRuntimeFunctionCall(TaskloopFn, Args);
 
     // Emit the @__kmpc_end_taskgroup runtime call to end the taskgroup if
     // nogroup is not defined
     if (!NoGroup) {
       Function *EndTaskgroupFn =
           getOrCreateRuntimeFunctionPtr(OMPRTL___kmpc_end_taskgroup);
-      Builder.CreateCall(EndTaskgroupFn, {Ident, ThreadID});
+      createRuntimeFunctionCall(EndTaskgroupFn, {Ident, ThreadID});
     }
 
     StaleCI->eraseFromParent();
@@ -2963,6 +3038,7 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createTask(
     assert(OutlinedFn.hasOneUse() &&
            "there must be a single user for the outlined function");
     CallInst *StaleCI = cast<CallInst>(OutlinedFn.user_back());
+    addI32ExtParamAttr(OutlinedFn, 0);
 
     // HasShareds is true if any variables are captured in the outlined region,
     // false otherwise.
@@ -7117,7 +7193,8 @@ void OpenMPIRBuilder::createVirtualRowExecutor(CanonicalLoopInfo *Result,
   Remaining->addIncoming(InitialRemaining, Entry);
   // Only the first row starts at InnerBegin; subsequent rows start at zero.
   // For an inner trip count of one, the existing zero start is sufficient.
-  if (!cast<ConstantInt>(TripCounts.back())->isOne()) {
+  auto *InnerCount = dyn_cast<ConstantInt>(TripCounts.back());
+  if (!InnerCount || !InnerCount->isOne()) {
     PHINode *Start =
         Builder.CreatePHI(IVType, 2, "omp_collapsed.row.start.1.0");
     Start->addIncoming(InnerBegin, Entry);
@@ -7161,6 +7238,15 @@ void OpenMPIRBuilder::createVirtualRowExecutor(CanonicalLoopInfo *Result,
   Guard->getTerminator()->eraseFromParent();
   Builder.SetInsertPoint(Guard);
   Builder.CreateCondBr(IsFinalRow, Result->getExit(), Latch);
+  // Match the retained outer bound to the count used in the total product.
+  cast<CmpInst>(&Result->getCond()->front())->setOperand(1, TripCounts.front());
+
+  // Trip counts are unsigned and may exceed the IV's signed range.
+  // TODO: Preserve nsw when the trip count is known to fit the signed range.
+  for (auto [IV, TripCount] : zip(Plan.IndVars, TripCounts))
+    if (!isa<ConstantInt>(TripCount))
+      cast<BinaryOperator>(IV->getIncomingValue(1))->setHasNoSignedWrap(false);
+
   Plan.IndVars.front()->setIncomingValue(0, OuterBegin);
   Plan.IndVars.front()->setIncomingBlock(0, Entry);
 }
@@ -7231,20 +7317,32 @@ OpenMPIRBuilder::collapseLoops(DebugLoc DL, ArrayRef<CanonicalLoopInfo *> Loops,
 
   if (Config.CollapseMapping == CollapseIVMapping::Virtual) {
     if (Loops.size() != 2)
-      reportFatalInternalError(
-          "Virtual collapse requires two constant-count loops");
+      reportFatalInternalError("Virtual collapse requires two loops");
     SmallVector<Value *, 4> TripCounts;
     for (CanonicalLoopInfo *Loop : Loops) {
       if (Loop->VirtualCollapse)
         Loop->reportUnsupportedVirtualCollapse();
       Value *TC = Loop->getTripCount();
-      if (!isa<ConstantInt>(TC))
-        reportFatalInternalError(
-            "Virtual collapse requires two constant-count loops");
       TripCounts.push_back(TC);
     }
     VirtualRowPlan Plan = planVirtualRowLoop(Loops);
-    // Constant counts fold the product without emitting instructions.
+    if (ComputeIP.isValid())
+      Builder.restoreIP(ComputeIP);
+    else
+      Builder.restoreIP(Loops.front()->getPreheaderIP());
+    Builder.SetCurrentDebugLocation(DL);
+
+    // Freeze each count once so the product, decoding and bounds agree even
+    // for undef or poison inputs.
+    SmallDenseMap<Value *, Value *, 4> Counts;
+    for (Value *&TripCount : TripCounts) {
+      if (isa<ConstantInt, FreezeInst>(TripCount))
+        continue;
+      auto [It, Inserted] = Counts.try_emplace(TripCount, TripCount);
+      if (Inserted)
+        It->second = Builder.CreateFreeze(TripCount, "omp_collapsed.tripcount");
+      TripCount = It->second;
+    }
     Value *CollapsedTripCount =
         Builder.CreateNUWMul(TripCounts.front(), TripCounts.back());
     return createVirtualCollapsedLoop(DL, Loops, Plan, TripCounts,
@@ -8456,7 +8554,7 @@ CallInst *OpenMPIRBuilder::createOMPAlignedAlloc(const LocationDescription &Loc,
 
   Function *Fn = getOrCreateRuntimeFunctionPtr(OMPRTL___kmpc_aligned_alloc);
 
-  return Builder.CreateCall(Fn, Args, Name);
+  return createRuntimeFunctionCall(Fn, Args, Name);
 }
 
 CallInst *OpenMPIRBuilder::createOMPFree(const LocationDescription &Loc,
@@ -8483,7 +8581,7 @@ CallInst *OpenMPIRBuilder::createOMPAllocShared(const LocationDescription &Loc,
 
   Value *Args[] = {Size};
   Function *Fn = getOrCreateRuntimeFunctionPtr(OMPRTL___kmpc_alloc_shared);
-  CallInst *Call = Builder.CreateCall(Fn, Args, Name);
+  CallInst *Call = createRuntimeFunctionCall(Fn, Args, Name);
   Call->addRetAttr(Attribute::getWithAlignment(
       M.getContext(), M.getDataLayout().getPrefTypeAlign(Int64)));
   return Call;
@@ -8504,7 +8602,7 @@ CallInst *OpenMPIRBuilder::createOMPFreeShared(const LocationDescription &Loc,
 
   Value *Args[] = {Addr, Size};
   Function *Fn = getOrCreateRuntimeFunctionPtr(OMPRTL___kmpc_free_shared);
-  return Builder.CreateCall(Fn, Args, Name);
+  return createRuntimeFunctionCall(Fn, Args, Name);
 }
 
 CallInst *OpenMPIRBuilder::createOMPFreeShared(const LocationDescription &Loc,
@@ -9597,6 +9695,7 @@ static Function *emitTargetTaskProxyFunction(
                         /* isVarArg */ false);
   auto ProxyFn = Function::Create(ProxyFnTy, GlobalValue::InternalLinkage,
                                   ".omp_target_task_proxy_func", M);
+  addI32ExtParamAttr(*ProxyFn, 0);
   Value *ThreadId = ProxyFn->getArg(0);
   Value *TaskWithPrivates = ProxyFn->getArg(1);
   ThreadId->setName("thread.id");
@@ -11436,67 +11535,6 @@ Error OpenMPIRBuilder::emitIfClause(Value *Cond, BodyGenCallbackTy ThenGen,
   return Error::success();
 }
 
-bool OpenMPIRBuilder::checkAndEmitFlushAfterAtomic(
-    const LocationDescription &Loc, llvm::AtomicOrdering AO, AtomicKind AK) {
-  assert(!(AO == AtomicOrdering::NotAtomic ||
-           AO == llvm::AtomicOrdering::Unordered) &&
-         "Unexpected Atomic Ordering.");
-
-  bool Flush = false;
-  llvm::AtomicOrdering FlushAO = AtomicOrdering::Monotonic;
-
-  switch (AK) {
-  case Read:
-    if (AO == AtomicOrdering::Acquire || AO == AtomicOrdering::AcquireRelease ||
-        AO == AtomicOrdering::SequentiallyConsistent) {
-      FlushAO = AtomicOrdering::Acquire;
-      Flush = true;
-    }
-    break;
-  case Write:
-  case Compare:
-  case Update:
-    if (AO == AtomicOrdering::Release || AO == AtomicOrdering::AcquireRelease ||
-        AO == AtomicOrdering::SequentiallyConsistent) {
-      FlushAO = AtomicOrdering::Release;
-      Flush = true;
-    }
-    break;
-  case Capture:
-    switch (AO) {
-    case AtomicOrdering::Acquire:
-      FlushAO = AtomicOrdering::Acquire;
-      Flush = true;
-      break;
-    case AtomicOrdering::Release:
-      FlushAO = AtomicOrdering::Release;
-      Flush = true;
-      break;
-    case AtomicOrdering::AcquireRelease:
-    case AtomicOrdering::SequentiallyConsistent:
-      FlushAO = AtomicOrdering::AcquireRelease;
-      Flush = true;
-      break;
-    default:
-      // do nothing - leave silently.
-      break;
-    }
-  }
-
-  if (Flush) {
-    // Currently Flush RT call still doesn't take memory_ordering, so for when
-    // that happens, this tries to do the resolution of which atomic ordering
-    // to use with but issue the flush call
-    // TODO: pass `FlushAO` after memory ordering support is added
-    (void)FlushAO;
-    emitFlush(Loc);
-  }
-
-  // for AO == AtomicOrdering::Monotonic and  all other case combinations
-  // do nothing
-  return Flush;
-}
-
 OpenMPIRBuilder::InsertPointTy
 OpenMPIRBuilder::createAtomicRead(const LocationDescription &Loc,
                                   AtomicOpValue &X, AtomicOpValue &V,
@@ -11544,7 +11582,6 @@ OpenMPIRBuilder::createAtomicRead(const LocationDescription &Loc,
       XRead = Builder.CreateIntToPtr(XLoad, XElemTy, "atomic.ptr.cast");
     }
   }
-  checkAndEmitFlushAfterAtomic(Loc, AO, AtomicKind::Read);
   Builder.CreateStore(XRead, V.Var, V.IsVolatile);
   return Builder.saveIP();
 }
@@ -11585,15 +11622,13 @@ OpenMPIRBuilder::createAtomicWrite(const LocationDescription &Loc,
     XSt->setAtomic(AO);
   }
 
-  checkAndEmitFlushAfterAtomic(Loc, AO, AtomicKind::Write);
   return Builder.saveIP();
 }
 
 OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createAtomicUpdate(
     const LocationDescription &Loc, InsertPointTy AllocaIP, AtomicOpValue &X,
     Value *Expr, AtomicOrdering AO, AtomicRMWInst::BinOp RMWOp,
-    AtomicUpdateCallbackTy &UpdateOp, bool IsXBinopExpr,
-    bool IsIgnoreDenormalMode, bool IsFineGrainedMemory, bool IsRemoteMemory) {
+    AtomicUpdateCallbackTy &UpdateOp, bool IsXBinopExpr, AtomicControl AC) {
   assert(!isConflictIP(Loc.IP, AllocaIP) && "IPs must not be ambiguous");
   if (!updateToLocation(Loc))
     return Loc.IP;
@@ -11608,12 +11643,11 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createAtomicUpdate(
            "OMP atomic update expected a scalar or struct type");
   });
 
-  Expected<std::pair<Value *, Value *>> AtomicResult = emitAtomicUpdate(
-      AllocaIP, X.Var, X.ElemTy, Expr, AO, RMWOp, UpdateOp, X.IsVolatile,
-      IsXBinopExpr, IsIgnoreDenormalMode, IsFineGrainedMemory, IsRemoteMemory);
+  Expected<std::pair<Value *, Value *>> AtomicResult =
+      emitAtomicUpdate(AllocaIP, X.Var, X.ElemTy, Expr, AO, RMWOp, UpdateOp,
+                       X.IsVolatile, IsXBinopExpr, AC);
   if (!AtomicResult)
     return AtomicResult.takeError();
-  checkAndEmitFlushAfterAtomic(Loc, AO, AtomicKind::Update);
   return Builder.saveIP();
 }
 
@@ -11681,11 +11715,24 @@ static AtomicOrdering TransformReleaseAcquireRelease(AtomicOrdering AO) {
   return LoadAO;
 }
 
+static void setAtomicRMWMetadata(AtomicRMWInst *RMWInst, const Triple &T,
+                                 AtomicControl AC) {
+  MDNode *Empty = MDNode::get(RMWInst->getContext(), {});
+  if (AC.IgnoreDenormalMode)
+    RMWInst->setMetadata(LLVMContext::MD_atomic_ignore_denormal_mode, Empty);
+  if (T.isAMDGPU()) {
+    if (!AC.FineGrainedMemory)
+      RMWInst->setMetadata("amdgpu.no.fine.grained.memory", Empty);
+    if (!AC.RemoteMemory)
+      RMWInst->setMetadata("amdgpu.no.remote.memory", Empty);
+  }
+}
+
 Expected<std::pair<Value *, Value *>> OpenMPIRBuilder::emitAtomicUpdate(
     InsertPointTy AllocaIP, Value *X, Type *XElemTy, Value *Expr,
     AtomicOrdering AO, AtomicRMWInst::BinOp RMWOp,
     AtomicUpdateCallbackTy &UpdateOp, bool VolatileX, bool IsXBinopExpr,
-    bool IsIgnoreDenormalMode, bool IsFineGrainedMemory, bool IsRemoteMemory) {
+    AtomicControl AC) {
   // TODO: handle the case where XElemTy is not byte-sized or not a power of 2.
   bool emitRMWOp = false;
   switch (RMWOp) {
@@ -11720,17 +11767,7 @@ Expected<std::pair<Value *, Value *>> OpenMPIRBuilder::emitAtomicUpdate(
   if (emitRMWOp) {
     AtomicRMWInst *RMWInst =
         Builder.CreateAtomicRMW(RMWOp, X, Expr, llvm::MaybeAlign(), AO);
-    if (IsIgnoreDenormalMode)
-      RMWInst->setMetadata(llvm::LLVMContext::MD_atomic_ignore_denormal_mode,
-                           llvm::MDNode::get(Builder.getContext(), {}));
-    if (T.isAMDGPU()) {
-      if (!IsFineGrainedMemory)
-        RMWInst->setMetadata("amdgpu.no.fine.grained.memory",
-                             llvm::MDNode::get(Builder.getContext(), {}));
-      if (!IsRemoteMemory)
-        RMWInst->setMetadata("amdgpu.no.remote.memory",
-                             llvm::MDNode::get(Builder.getContext(), {}));
-    }
+    setAtomicRMWMetadata(RMWInst, T, AC);
     Res.first = RMWInst;
     // not needed except in case of postfix captures. Generate anyway for
     // consistency with the else part. Will be removed with any DCE pass.
@@ -11864,7 +11901,7 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createAtomicCapture(
     AtomicOpValue &V, Value *Expr, AtomicOrdering AO,
     AtomicRMWInst::BinOp RMWOp, AtomicUpdateCallbackTy &UpdateOp,
     bool UpdateExpr, bool IsPostfixUpdate, bool IsXBinopExpr,
-    bool IsIgnoreDenormalMode, bool IsFineGrainedMemory, bool IsRemoteMemory) {
+    AtomicControl AC) {
   if (!updateToLocation(Loc))
     return Loc.IP;
 
@@ -11881,16 +11918,15 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createAtomicCapture(
   // If UpdateExpr is 'x' updated with some `expr` not based on 'x',
   // 'x' is simply atomically rewritten with 'expr'.
   AtomicRMWInst::BinOp AtomicOp = (UpdateExpr ? RMWOp : AtomicRMWInst::Xchg);
-  Expected<std::pair<Value *, Value *>> AtomicResult = emitAtomicUpdate(
-      AllocaIP, X.Var, X.ElemTy, Expr, AO, AtomicOp, UpdateOp, X.IsVolatile,
-      IsXBinopExpr, IsIgnoreDenormalMode, IsFineGrainedMemory, IsRemoteMemory);
+  Expected<std::pair<Value *, Value *>> AtomicResult =
+      emitAtomicUpdate(AllocaIP, X.Var, X.ElemTy, Expr, AO, AtomicOp, UpdateOp,
+                       X.IsVolatile, IsXBinopExpr, AC);
   if (!AtomicResult)
     return AtomicResult.takeError();
   Value *CapturedVal =
       (IsPostfixUpdate ? AtomicResult->first : AtomicResult->second);
   Builder.CreateStore(CapturedVal, V.Var, V.IsVolatile);
 
-  checkAndEmitFlushAfterAtomic(Loc, AO, AtomicKind::Capture);
   return Builder.saveIP();
 }
 
@@ -11898,18 +11934,20 @@ OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createAtomicCompare(
     const LocationDescription &Loc, AtomicOpValue &X, AtomicOpValue &V,
     AtomicOpValue &R, Value *E, Value *D, AtomicOrdering AO,
     omp::OMPAtomicCompareOp Op, bool IsXBinopExpr, bool IsPostfixUpdate,
-    bool IsFailOnly, bool IsWeak) {
+    bool IsFailOnly, bool IsWeak, AtomicControl AC, SyncScope::ID SSID) {
 
   AtomicOrdering Failure = AtomicCmpXchgInst::getStrongestFailureOrdering(AO);
   return createAtomicCompare(Loc, X, V, R, E, D, AO, Op, IsXBinopExpr,
-                             IsPostfixUpdate, IsFailOnly, Failure, IsWeak);
+                             IsPostfixUpdate, IsFailOnly, Failure, IsWeak, AC,
+                             SSID);
 }
 
 OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createAtomicCompare(
     const LocationDescription &Loc, AtomicOpValue &X, AtomicOpValue &V,
     AtomicOpValue &R, Value *E, Value *D, AtomicOrdering AO,
     omp::OMPAtomicCompareOp Op, bool IsXBinopExpr, bool IsPostfixUpdate,
-    bool IsFailOnly, AtomicOrdering Failure, bool IsWeak) {
+    bool IsFailOnly, AtomicOrdering Failure, bool IsWeak, AtomicControl AC,
+    SyncScope::ID SSID) {
 
   if (!updateToLocation(Loc))
     return Loc.IP;
@@ -11967,7 +12005,7 @@ OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createAtomicCompare(
       // Load X atomically.
       LoadInst *XCurr = Builder.CreateLoad(IntCastTy, X.Var,
                                            X.Var->getName() + ".atomic.load");
-      XCurr->setAtomic(AtomicOrdering::Monotonic);
+      XCurr->setAtomic(AtomicOrdering::Monotonic, SSID);
       Value *XFP = Builder.CreateBitCast(XCurr, X.ElemTy);
 
       // IEEE 754: NaN != NaN, but cmpxchg would succeed if E and X have
@@ -12013,7 +12051,7 @@ OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createAtomicCompare(
       // ZeroBB: cmpxchg with X's loaded bit-pattern.
       Builder.SetInsertPoint(ZeroBB);
       AtomicCmpXchgInst *ResZero = Builder.CreateAtomicCmpXchg(
-          X.Var, XCurr, DBCast, MaybeAlign(), AO, Failure);
+          X.Var, XCurr, DBCast, MaybeAlign(), AO, Failure, SSID);
       ResZero->setWeak(IsWeak);
       Value *OldZero = Builder.CreateExtractValue(ResZero, /*Idxs=*/0);
       Value *OkZero = Builder.CreateExtractValue(ResZero, /*Idxs=*/1);
@@ -12022,7 +12060,7 @@ OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createAtomicCompare(
       // NormalBB: original bitwise cmpxchg.
       Builder.SetInsertPoint(NormalBB);
       AtomicCmpXchgInst *ResNormal = Builder.CreateAtomicCmpXchg(
-          X.Var, EBCast, DBCast, MaybeAlign(), AO, Failure);
+          X.Var, EBCast, DBCast, MaybeAlign(), AO, Failure, SSID);
       ResNormal->setWeak(IsWeak);
       Value *OldNormal = Builder.CreateExtractValue(ResNormal, /*Idxs=*/0);
       Value *OkNormal = Builder.CreateExtractValue(ResNormal, /*Idxs=*/1);
@@ -12059,10 +12097,10 @@ OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createAtomicCompare(
         Value *EBCast = Builder.CreateBitCast(E, IntCastTy);
         Value *DBCast = Builder.CreateBitCast(D, IntCastTy);
         Result = Builder.CreateAtomicCmpXchg(X.Var, EBCast, DBCast,
-                                             MaybeAlign(), AO, Failure);
+                                             MaybeAlign(), AO, Failure, SSID);
       } else {
-        Result =
-            Builder.CreateAtomicCmpXchg(X.Var, E, D, MaybeAlign(), AO, Failure);
+        Result = Builder.CreateAtomicCmpXchg(X.Var, E, D, MaybeAlign(), AO,
+                                             Failure, SSID);
       }
       Result->setWeak(IsWeak);
 
@@ -12215,7 +12253,8 @@ OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createAtomicCompare(
     }
 
     AtomicRMWInst *OldValue =
-        Builder.CreateAtomicRMW(NewOp, X.Var, E, MaybeAlign(), AO);
+        Builder.CreateAtomicRMW(NewOp, X.Var, E, MaybeAlign(), AO, SSID);
+    setAtomicRMWMetadata(OldValue, T, AC);
     if (V.Var) {
       Value *CapturedValue = nullptr;
       if (IsPostfixUpdate) {
@@ -12250,8 +12289,6 @@ OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createAtomicCompare(
       Builder.CreateStore(CapturedValue, V.Var, V.IsVolatile);
     }
   }
-
-  checkAndEmitFlushAfterAtomic(Loc, AO, AtomicKind::Compare);
 
   return Builder.saveIP();
 }

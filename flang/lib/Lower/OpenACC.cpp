@@ -1995,8 +1995,7 @@ static void processDoLoopBounds(
         &ivPrivate,
     llvm::SmallVector<mlir::Type> &ivTypes,
     llvm::SmallVector<mlir::Location> &ivLocs,
-    llvm::SmallVector<bool> &inclusiveBounds,
-    llvm::SmallVector<mlir::Location> &locs, uint64_t loopsToProcess,
+    llvm::SmallVector<bool> &inclusiveBounds, uint64_t loopsToProcess,
     llvm::SmallVector<mlir::Value> &reductionOperands,
     llvm::SmallVector<mlir::Value> &firstprivateOperands, AccDataMap &dataMap,
     llvm::SmallVector<std::pair<Fortran::semantics::SymbolRef,
@@ -2006,8 +2005,6 @@ static void processDoLoopBounds(
   bool isDoConcurrent = outerDoConstruct.IsDoConcurrent();
 
   if (isDoConcurrent) {
-    locs.push_back(converter.genLocation(
-        Fortran::parser::FindSourceLocation(outerDoConstruct)));
     const Fortran::parser::LoopControl *loopControl =
         &*outerDoConstruct.GetLoopControl();
     const auto &concurrent =
@@ -2076,7 +2073,6 @@ static void processDoLoopBounds(
         [&](const Fortran::parser::DoConstruct &,
             const Fortran::parser::LoopControl::Bounds &bounds,
             mlir::Location loc) {
-          locs.push_back(loc);
           Fortran::semantics::Symbol &ivSym =
               bounds.Name().thing.symbol->GetUltimate();
           lowerbounds.push_back(genACCLoopControlValue(
@@ -2331,8 +2327,8 @@ static void privatizeInductionVariables(
     llvm::SmallVector<mlir::Value> &privateOperands,
     llvm::SmallVectorImpl<std::pair<mlir::Value, Fortran::semantics::SymbolRef>>
         &ivPrivate,
-    llvm::SmallVector<mlir::Location> &locs, uint64_t loopsToProcess) {
-  // ivTypes and locs will be ignored since no acc.loop control arguments will
+    uint64_t loopsToProcess) {
+  // ivTypes and ivLocs will be ignored since no acc.loop control arguments will
   // be created.
   llvm::SmallVector<mlir::Type> ivTypes;
   llvm::SmallVector<mlir::Location> ivLocs;
@@ -2348,15 +2344,37 @@ static void privatizeInductionVariables(
   visitLoopControl(
       converter, outerDoConstruct, loopsToProcess, eval,
       [&](const Fortran::parser::DoConstruct &doConstruct,
-          const Fortran::parser::LoopControl::Bounds &bounds,
-          mlir::Location loc) {
-        locs.push_back(loc);
+          const Fortran::parser::LoopControl::Bounds &bounds, mlir::Location) {
         Fortran::semantics::Symbol &ivSym =
             bounds.Name().thing.symbol->GetUltimate();
         privatizeIv(converter, ivSym, currentLocation, ivTypes, ivLocs,
                     privateOperands, ivPrivate);
         ivPrivatizedDoConstructs.insert(&doConstruct);
       },
+      /*markInnerCollapsed=*/false);
+}
+
+// Collect the source locations of the loops associated with an acc.loop, the
+// same whether or not the acc.loop gets bounds: one location per counted DO in
+// the nest, or the location of the DO statement of a DO CONCURRENT or DO WHILE.
+static void
+collectLoopLocations(Fortran::lower::AbstractConverter &converter,
+                     const Fortran::parser::DoConstruct &outerDoConstruct,
+                     Fortran::lower::pft::Evaluation &eval,
+                     uint64_t loopsToProcess,
+                     llvm::SmallVector<mlir::Location> &locs) {
+  if (!outerDoConstruct.IsDoNormal()) {
+    locs.push_back(converter.genLocation(
+        Fortran::parser::FindSourceLocation(outerDoConstruct)));
+    return;
+  }
+  // Only read the locations: the bounds or privatization walk of the same
+  // nest marks the inner DOs as needed.
+  visitLoopControl(
+      converter, outerDoConstruct, loopsToProcess, eval,
+      [&](const Fortran::parser::DoConstruct &,
+          const Fortran::parser::LoopControl::Bounds &,
+          mlir::Location loc) { locs.push_back(loc); },
       /*markInnerCollapsed=*/false);
 }
 
@@ -2402,7 +2420,7 @@ buildACCLoopOp(Fortran::lower::AbstractConverter &converter,
     processDoLoopBounds(converter, semanticsContext, currentLocation, stmtCtx,
                         builder, outerDoConstruct, eval, lowerbounds,
                         upperbounds, steps, privateOperands, ivPrivate, ivTypes,
-                        ivLocs, inclusiveBounds, locs, loopsToProcess,
+                        ivLocs, inclusiveBounds, loopsToProcess,
                         reductionOperands, firstprivateOperands, dataMap,
                         localSymPairs, hasDirective);
   } else {
@@ -2413,9 +2431,10 @@ buildACCLoopOp(Fortran::lower::AbstractConverter &converter,
     // CONCURRENT cannot contain early exits.
     if (outerDoConstruct.IsDoNormal())
       privatizeInductionVariables(converter, currentLocation, outerDoConstruct,
-                                  eval, privateOperands, ivPrivate, locs,
+                                  eval, privateOperands, ivPrivate,
                                   loopsToProcess);
   }
+  collectLoopLocations(converter, outerDoConstruct, eval, loopsToProcess, locs);
   llvm::SmallVector<mlir::Value> operands;
   llvm::SmallVector<int32_t> operandSegments;
   addOperands(operands, operandSegments, lowerbounds);

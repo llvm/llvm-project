@@ -116,6 +116,12 @@ bool MCAsmBackend::fixupNeedsRelaxationAdvanced(const MCFragment &,
   return !Resolved;
 }
 
+void MCAsmBackend::relaxInstruction(MCFragment &F) const {
+  MCInst Inst = F.getInst();
+  relaxInstruction(Inst, *F.getSubtargetInfo());
+  F.setInst(Inst);
+}
+
 void MCAsmBackend::maybeAddReloc(const MCFragment &F, const MCFixup &Fixup,
                                  const MCValue &Target, uint64_t &Value,
                                  bool IsResolved) {

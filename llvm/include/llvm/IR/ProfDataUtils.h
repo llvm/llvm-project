@@ -24,6 +24,10 @@
 #include <type_traits>
 
 namespace llvm {
+namespace cl {
+class LibraryOptionsContext;
+} // namespace cl
+
 struct MDProfLabels {
   LLVM_ABI static const char *BranchWeights;
   LLVM_ABI static const char *ValueProfile;
@@ -33,6 +37,10 @@ struct MDProfLabels {
 };
 
 extern LLVM_ABI cl::opt<bool> ProfcheckDisableMetadataFixes;
+
+/// Return -profcheck-in-pipeline.
+LLVM_ABI bool
+getProfcheckInPipeline(const cl::LibraryOptionsContext &LibraryOptions);
 
 /// Profile-based loop metadata that should be accessed only by using
 /// \c llvm::getLoopEstimatedTripCount and \c llvm::setLoopEstimatedTripCount.
