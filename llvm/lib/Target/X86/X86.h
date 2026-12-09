@@ -418,15 +418,6 @@ public:
 
 FunctionPass *createX86WinEHUnwindV2LegacyPass();
 
-/// Capacity check and sub-fragment splitting for Win x64 Unwind V3.
-class X86WinEHUnwindV3Pass
-    : public RequiredPassInfoMixin<X86WinEHUnwindV3Pass> {
-public:
-  X86WinEHUnwindV3Pass() = default;
-  PreservedAnalyses run(MachineFunction &MF,
-                        MachineFunctionAnalysisManager &MFAM);
-};
-
 /// The pass transforms load/store <256 x i32> to AMX load/store intrinsics
 /// or split the data to two <128 x i32>.
 class X86LowerAMXTypePass : public RequiredPassInfoMixin<X86LowerAMXTypePass> {
@@ -465,6 +456,13 @@ public:
 FunctionPass *createX86LowerAMXIntrinsicsLegacyPass();
 
 /// Capacity check and sub-fragment splitting for Win x64 Unwind V3.
+class X86WinEHUnwindV3Pass
+    : public RequiredPassInfoMixin<X86WinEHUnwindV3Pass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
 FunctionPass *createX86WinEHUnwindV3LegacyPass();
 
 /// Returns true when \p MF must use Windows x64 Unwind V3: the module is in V3
