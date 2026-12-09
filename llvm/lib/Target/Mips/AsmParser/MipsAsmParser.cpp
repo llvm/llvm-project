@@ -58,6 +58,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -4847,6 +4848,37 @@ bool MipsAsmParser::expandDivRem(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
 
     if (!UseTraps)
       TOut.getStreamer().emitLabel(BrTarget);
+  }
+
+  // Like GAS, check signed division for overflow (the most negative value
+  // divided by -1) and break or trap with code 6. This needs $at, so skip
+  // it after .set noat.
+  if (Signed && canUseATReg()) {
+    MCRegister ATReg = getATReg(IDLoc);
+    MCSymbol *OvfTarget = Context.createTempSymbol();
+    MCOperand OvfLabel =
+        MCOperand::createExpr(MCSymbolRefExpr::create(OvfTarget, Context));
+    if (loadImmediate(-1, ATReg, MCRegister(), !IsMips64, false, IDLoc, Out,
+                      STI))
+      return true;
+    emitWithFilledDelaySlot([&] {
+      TOut.emitRRX(Mips::BNE, RtReg, ATReg, OvfLabel, IDLoc, STI);
+      TOut.emitNop(IDLoc, STI);
+    });
+    if (loadImmediate(IsMips64 ? std::numeric_limits<int64_t>::min()
+                               : std::numeric_limits<int32_t>::min(),
+                      ATReg, MCRegister(), !IsMips64, false, IDLoc, Out, STI))
+      return true;
+    if (UseTraps) {
+      TOut.emitRRI(Mips::TEQ, RsReg, ATReg, 0x6, IDLoc, STI);
+    } else {
+      emitWithFilledDelaySlot([&] {
+        TOut.emitRRX(Mips::BNE, RsReg, ATReg, OvfLabel, IDLoc, STI);
+        TOut.emitNop(IDLoc, STI);
+      });
+      TOut.emitII(Mips::BREAK, 0x6, 0, IDLoc, STI);
+    }
+    TOut.getStreamer().emitLabel(OvfTarget);
   }
 
   TOut.emitR(isDiv ? Mips::MFLO : Mips::MFHI, RdReg, IDLoc, STI);

@@ -24,4 +24,26 @@ void foo() {
   }
 }
 
+template <typename T> void danglingGslInTemplateInstantiation() {
+  for (auto c : getData()[0]) {
+    (void)c;
+  }
+}
+template void danglingGslInTemplateInstantiation<int>();
+
+template <typename T> struct vec {
+  T *begin() const;
+  T *end() const;
+};
+template <typename T> vec<T> make();
+template <typename T>
+const vec<T> &returnArgument(const vec<T> &v [[clang::lifetimebound]]);
+
+template <typename T> void lifetimeboundRangeInTemplateInstantiation() {
+  for (auto x : returnArgument(make<T>())) {
+    (void)x;
+  }
+}
+template void lifetimeboundRangeInTemplateInstantiation<int>();
+
 // expected-no-diagnostics

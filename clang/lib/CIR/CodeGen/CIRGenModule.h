@@ -253,6 +253,9 @@ public:
   /// Emit llvm.used and llvm.compiler.used globals.
   void emitLLVMUsed();
 
+  /// Exclude a compiler-generated global from sanitizer instrumentation.
+  void disableSanitizerForGlobal(cir::GlobalOp gv);
+
   /// Tell the consumer that this variable has been instantiated.
   void handleCXXStaticMemberVarInstantiation(VarDecl *vd);
 
@@ -487,6 +490,7 @@ public:
     [[maybe_unused]] bool ok = emittedCompoundLiterals.insert({e, gv}).second;
     assert(ok && "compound literal global already emitted");
   }
+  cir::GlobalOp getAddrOfConstantCompoundLiteral(const CompoundLiteralExpr *e);
 
   /// Return a constant array for the given string.
   mlir::Attribute getConstantArrayFromStringLiteral(const StringLiteral *e);

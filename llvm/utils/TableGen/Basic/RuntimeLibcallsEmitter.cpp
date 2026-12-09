@@ -204,15 +204,18 @@ void RuntimeLibcallEmitter::emitGetRuntimeLibcallEnum(raw_ostream &OS) const {
 
   OS << "namespace llvm {\n"
         "namespace RTLIB {\n"
-        "enum Libcall : unsigned short {\n";
+        "enum Libcall : unsigned short {\n"
+        "  UNKNOWN_LIBCALL = 0,\n";
 
   for (const RuntimeLibcall &LibCall : Libcalls.getRuntimeLibcallDefList()) {
     StringRef Name = LibCall.getName();
     OS << "  " << Name << " = " << LibCall.getEnumVal() << ",\n";
   }
 
-  OS << "  UNKNOWN_LIBCALL = " << Libcalls.getRuntimeLibcallDefList().size()
-     << "\n};\n\n"
+  OS << "};\n"
+        "constexpr size_t NumLibcalls = "
+     << Libcalls.getRuntimeLibcallDefList().size() + 1
+     << ";\n\n"
         "enum LibcallImpl : unsigned short {\n"
         "  Unsupported = 0,\n";
 

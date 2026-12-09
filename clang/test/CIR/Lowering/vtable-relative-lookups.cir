@@ -13,8 +13,9 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
     exceptions = false, threadsafe_statics = false, cuda = false,
     cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false,
     gpu_rdc = false, openmp = false, openmp_is_target_device = false,
-    clang_abi_compat = 0, long_double_size = 64, enable_noundef_attrs = true,
-    no_trapping_math = false, ssp_buffer_size = 0>,
+    clang_abi_compat = 0, long_double_size = 64, sanitize_address = false,
+    sanitize_kernel_address = false, sanitize_hwaddress = false,
+    enable_noundef_attrs = true, no_trapping_math = false, ssp_buffer_size = 0>,
     dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>} {
 
   // REL-LABEL: llvm.func @get_virtual_fn
@@ -51,6 +52,20 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
   // PTR:         llvm.load %[[SLOT]] {{.*}} : !llvm.ptr -> i64
   cir.func @get_offset(%arg0: !cir.vptr) -> !s64i {
     %0 = cir.vtable.get_offset %arg0[-3] : !cir.vptr -> !s64i
+    cir.return %0 : !s64i
+  }
+
+  // REL-LABEL: llvm.func @get_offset_inbounds
+  // REL:         %[[OFF:.*]] = llvm.mlir.constant(-12 : i64) : i64
+  // REL:         %[[SLOT:.*]] = llvm.getelementptr inbounds %arg0[%[[OFF]]] : (!llvm.ptr, i64) -> !llvm.ptr, i8
+  // REL:         %[[LOAD:.*]] = llvm.load %[[SLOT]] {{.*}} : !llvm.ptr -> i32
+  // REL:         llvm.sext %[[LOAD]] : i32 to i64
+  // PTR-LABEL: llvm.func @get_offset_inbounds
+  // PTR:         %[[OFF:.*]] = llvm.mlir.constant(-24 : i64) : i64
+  // PTR:         %[[SLOT:.*]] = llvm.getelementptr inbounds %arg0[%[[OFF]]] : (!llvm.ptr, i64) -> !llvm.ptr, i8
+  // PTR:         llvm.load %[[SLOT]] {{.*}} : !llvm.ptr -> i64
+  cir.func @get_offset_inbounds(%arg0: !cir.vptr) -> !s64i {
+    %0 = cir.vtable.get_offset inbounds %arg0[-3] : !cir.vptr -> !s64i
     cir.return %0 : !s64i
   }
 

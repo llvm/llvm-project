@@ -413,3 +413,22 @@ void llvm::applyProfMetadataIfEnabled(
     }
   }
 }
+
+void llvm::mergeSampleProfileImports(Function &Caller, const Function &Callee) {
+  if (&Caller == &Callee)
+    return;
+
+  auto CalleeImports = Callee.getImportGUIDs();
+  if (CalleeImports.empty())
+    return;
+
+  auto Imports = Caller.getImportGUIDs();
+  size_t OldSize = Imports.size();
+  Imports.insert_range(CalleeImports);
+  if (Imports.size() == OldSize)
+    return;
+
+  // Adding import hints does not change how often the caller executed. Use the
+  // sample-profile unknown-count sentinel if the caller has no entry count.
+  Caller.setEntryCount(Caller.getEntryCount().value_or(-1), &Imports);
+}

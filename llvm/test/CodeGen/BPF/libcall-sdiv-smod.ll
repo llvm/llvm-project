@@ -1,15 +1,15 @@
 ; RUN: not llc < %s -mtriple=bpf 2>&1 | FileCheck %s --check-prefix=ERR
-; RUN: not llc < %s -mtriple=bpf -mcpu=v4 -disable-sdiv-smod 2>&1 | FileCheck %s --check-prefix=ERR
-; RUN: not llc < %s -mtriple=bpf -mcpu=v5 -disable-sdiv-smod 2>&1 | FileCheck %s --check-prefix=ERR
+; RUN: not llc < %s -mtriple=bpf -mcpu=v4 -bpf-sdiv-smod=false 2>&1 | FileCheck %s --check-prefix=ERR
+; RUN: not llc < %s -mtriple=bpf -mcpu=v5 -bpf-sdiv-smod=false 2>&1 | FileCheck %s --check-prefix=ERR
 ; RUN: llc < %s -mtriple=bpf -bpf-allows-libcalls | FileCheck %s --check-prefix=ALU32
-; RUN: llc < %s -mtriple=bpf -mcpu=v5 -disable-sdiv-smod -bpf-allows-libcalls | FileCheck %s --check-prefix=ALU32
-; RUN: llc < %s -mtriple=bpf -mcpu=v4 -disable-sdiv-smod -bpf-allows-libcalls | FileCheck %s --check-prefix=ALU32
+; RUN: llc < %s -mtriple=bpf -mcpu=v5 -bpf-sdiv-smod=false -bpf-allows-libcalls | FileCheck %s --check-prefix=ALU32
+; RUN: llc < %s -mtriple=bpf -mcpu=v4 -bpf-sdiv-smod=false -bpf-allows-libcalls | FileCheck %s --check-prefix=ALU32
 ; RUN: llc < %s -mtriple=bpf -mcpu=v3 -bpf-allows-libcalls | FileCheck %s --check-prefix=ALU32
 ; RUN: llc < %s -mtriple=bpf -mcpu=v2 -bpf-allows-libcalls | FileCheck %s --check-prefix=NOALU32
 ; RUN: llc < %s -mtriple=bpf -mcpu=v1 -bpf-allows-libcalls | FileCheck %s --check-prefix=NOALU32
 
 ; sdiv/smod are rejected when the target doesn't support it natively
-; (v1/v2/v3, or v4/v5 with -disable-sdiv-smod). With -bpf-allows-libcalls
+; (v1/v2/v3, or v4/v5 with -bpf-sdiv-smod=false). With -bpf-allows-libcalls
 ; they are lowered to the __divdi3/__divsi3 and __moddi3/__modsi3 libcalls.
 
 ; ERR: unsupported signed division

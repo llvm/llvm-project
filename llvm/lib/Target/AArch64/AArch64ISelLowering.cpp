@@ -3983,6 +3983,39 @@ static bool isCMN(SDValue Op, ISD::CondCode CC, SelectionDAG &DAG) {
           (isSignedIntSetCC(CC) && isSafeSignedCMN(Op, DAG)));
 }
 
+// Returns true for an i32 or i64 equality test against the sign bit (INT32_MIN
+// or INT64_MIN), which no CMP/CMN immediate encodes.
+static bool isSignBitEqualityCmp(SDValue RHS, ISD::CondCode CC) {
+  EVT VT = RHS.getValueType();
+  if ((VT != MVT::i32 && VT != MVT::i64) || !isIntEqualitySetCC(CC))
+    return false;
+  auto *C = dyn_cast<ConstantSDNode>(RHS);
+  return C && C->getAPIntValue().isMinSignedValue();
+}
+
+// Zero minus x overflows exactly when x is INT_MIN, so x == INT_MIN is
+// SUBS xzr, x tested with VS (VC for !=): no constant is materialized and the
+// compare still fuses with a following B.cond. A CCMP if CCOp is set. The
+// SUBS is built directly as emitComparison would turn (SUBS 0, (SUB 0, y))
+// into a CMN, which does not overflow for the same values.
+static SDValue emitSignBitEqualityCmp(SDValue X, ISD::CondCode CC, SDValue CCOp,
+                                      AArch64CC::CondCode Predicate,
+                                      AArch64CC::CondCode &OutCC,
+                                      const SDLoc &DL, SelectionDAG &DAG) {
+  EVT VT = X.getValueType();
+  OutCC = CC == ISD::SETEQ ? AArch64CC::VS : AArch64CC::VC;
+  SDValue Zero = DAG.getConstant(0, DL, VT);
+  if (!CCOp) {
+    SDVTList VTs = DAG.getVTList(VT, FlagsVT);
+    return DAG.getNode(AArch64ISD::SUBS, DL, VTs, Zero, X).getValue(1);
+  }
+  unsigned NZCV = AArch64CC::getNZCVToSatisfyCondCode(
+      AArch64CC::getInvertedCondCode(OutCC));
+  return DAG.getNode(AArch64ISD::CCMP, DL, FlagsVT, Zero, X,
+                     DAG.getConstant(NZCV, DL, MVT::i32),
+                     getCondCode(DAG, Predicate), CCOp);
+}
+
 static SDValue emitStrictFPComparison(SDValue LHS, SDValue RHS, const SDLoc &DL,
                                       SelectionDAG &DAG, SDValue Chain,
                                       bool IsSignaling) {
@@ -4265,6 +4298,8 @@ static SDValue emitConjunctionRec(SelectionDAG &DAG, SDValue Val,
     SDLoc DL(Val);
     // Determine OutCC and handle FP special case.
     if (isInteger) {
+      if (isSignBitEqualityCmp(RHS, CC))
+        return emitSignBitEqualityCmp(LHS, CC, CCOp, Predicate, OutCC, DL, DAG);
       OutCC = changeIntCCToAArch64CC(CC, RHS);
     } else {
       assert(LHS.getValueType().isFloatingPoint());
@@ -4449,6 +4484,13 @@ static bool shouldBeAdjustedToZero(SDValue LHS, const APInt &C,
 static SDValue getAArch64Cmp(SDValue LHS, SDValue RHS, ISD::CondCode CC,
                              SDValue &AArch64cc, SelectionDAG &DAG,
                              const SDLoc &DL) {
+  if (isSignBitEqualityCmp(RHS, CC)) {
+    AArch64CC::CondCode AArch64CC;
+    SDValue Cmp = emitSignBitEqualityCmp(LHS, CC, SDValue(), AArch64CC::AL,
+                                         AArch64CC, DL, DAG);
+    AArch64cc = getCondCode(DAG, AArch64CC);
+    return Cmp;
+  }
   if (ConstantSDNode *RHSC = dyn_cast<ConstantSDNode>(RHS.getNode())) {
     EVT VT = RHS.getValueType();
     APInt C = RHSC->getAPIntValue();
@@ -12296,9 +12338,14 @@ SDValue AArch64TargetLowering::LowerBR_CC(SDValue Op, SelectionDAG &DAG) const {
     // `CSET <Wd>, <cond>` is an alias of `CSINC <Wd>, WZR, WZR, invert(<cond>)`
     auto m_CSET = m_Node<AArch64ISD::CSINC>(
         m_Zero(), m_Zero(), m_ConstInt(InverseCC), m_Value(Flags));
+    // `CSEL <Wd>, 0, 1, <cond>` computes the same value as that CSINC; it is
+    // how the success flag of a cmpxchg comes out of custom lowering.
+    auto m_CSEL = m_Node<AArch64ISD::CSEL>(
+        m_Zero(), m_One(), m_ConstInt(InverseCC), m_Value(Flags));
+    auto m_CSETorCSEL = m_AnyOf(m_CSET, m_CSEL);
     // Note: We look through `& 1` as the result of CSET is known to be 0 or 1.
     if ((CC == ISD::SETEQ || CC == ISD::SETNE) && isNullConstant(RHS) &&
-        sd_match(LHS, m_AnyOf(m_CSET, m_And(m_CSET, m_One())))) {
+        sd_match(LHS, m_AnyOf(m_CSETorCSEL, m_And(m_CSETorCSEL, m_One())))) {
       AArch64CC::CondCode BranchCC = AArch64CC::CondCode(InverseCC);
       if (CC == ISD::SETNE)
         BranchCC = AArch64CC::getInvertedCondCode(BranchCC);

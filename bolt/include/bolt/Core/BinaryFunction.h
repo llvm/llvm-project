@@ -534,6 +534,9 @@ private:
   /// Map labels to corresponding basic blocks.
   DenseMap<const MCSymbol *, BinaryBasicBlock *> LabelToBB;
 
+  /// Unconditional branches created by createUncondBranch(), by target.
+  DenseMap<const MCSymbol *, MCInst> UncondBranches;
+
   using BranchListType = SmallVector<std::pair<uint32_t, uint32_t>, 0>;
   BranchListType TakenBranches;   /// All local taken branches.
   BranchListType IgnoredBranches; /// Branches ignored by CFG purposes.
@@ -839,6 +842,7 @@ private:
     clearList(LSDATypeAddressTable);
 
     clearList(LabelToBB);
+    clearList(UncondBranches);
 
     if (!isMultiEntry())
       clearList(Labels);
@@ -1628,6 +1632,17 @@ public:
     return BB;
   }
 
+  /// Return an unconditional branch to \p Target. Reuses a previously created
+  /// branch to avoid locking the shared MCContext.
+  MCInst createUncondBranch(const MCSymbol *Target) {
+    auto [It, Inserted] = UncondBranches.try_emplace(Target);
+    if (Inserted) {
+      std::unique_lock<llvm::sys::RWMutex> Lock(BC.CtxMutex);
+      BC.MIB->createUncondBranch(It->second, Target, BC.Ctx.get());
+    }
+    return It->second;
+  }
+
   /// Create a new basic block with an optional \p Label and add it to the list
   /// of basic blocks of this function.
   BinaryBasicBlock *addBasicBlock(MCSymbol *Label = nullptr) {
@@ -1837,7 +1852,8 @@ public:
     // We want to ensure RememberState and RestoreState CFIs are in the same
     // list in order to properly populate the StateStack.
     if (I == Instructions.begin() &&
-        Inst.getOperation() != MCCFIInstruction::OpRememberState) {
+        Inst.getOperation() != MCCFIInstruction::OpRememberState &&
+        FrameInstructions.empty()) {
       CIEFrameInstructions.emplace_back(std::forward<MCCFIInstruction>(Inst));
       return;
     }
