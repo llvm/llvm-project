@@ -10,7 +10,7 @@
 #include "VCSVersion.inc"
 #include "lldb/Version/Version.inc"
 
-const char *aix_version_string = " AIX pre-release VRMF: 23.1.4.2 \n";
+const char *aix_version_string = " AIX pre-release VRMF: 23.1.7.0 \n";
 
 static const char *GetLLDBVersion() {
 #ifdef LLDB_FULL_VERSION_STRING
