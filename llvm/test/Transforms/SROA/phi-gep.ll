@@ -552,10 +552,10 @@ define i64 @test_phi_idx_mem2reg_const(i1 %arg) {
 ; CHECK-MODIFY-CFG-NEXT:    br label [[END]]
 ; CHECK-MODIFY-CFG:       end:
 ; CHECK-MODIFY-CFG-NEXT:    [[PHI:%.*]] = phi i64 [ 0, [[BB1]] ], [ 1, [[BB2]] ]
-; CHECK-MODIFY-CFG-NEXT:    [[GETELEMENTPTR_SROA_IDX:%.*]] = icmp eq i64 [[PHI]], 1
+; CHECK-MODIFY-CFG-NEXT:    [[GETELEMENTPTR_SROA_IDX:%.*]] = icmp eq i64 [[PHI]], 0
 ; CHECK-MODIFY-CFG-NEXT:    [[TMP0:%.*]] = icmp ult i64 [[PHI]], 2
 ; CHECK-MODIFY-CFG-NEXT:    call void @llvm.assume(i1 [[TMP0]])
-; CHECK-MODIFY-CFG-NEXT:    [[LOAD_SROA_SPECULATED:%.*]] = select i1 [[GETELEMENTPTR_SROA_IDX]], i64 3, i64 2
+; CHECK-MODIFY-CFG-NEXT:    [[LOAD_SROA_SPECULATED:%.*]] = select i1 [[GETELEMENTPTR_SROA_IDX]], i64 2, i64 3
 ; CHECK-MODIFY-CFG-NEXT:    ret i64 [[LOAD_SROA_SPECULATED]]
 ;
 bb:
@@ -605,10 +605,10 @@ define i64 @test_phi_idx_mem2reg_not_const(i1 %arg, i64 %idx) {
 ; CHECK-MODIFY-CFG-NEXT:    br label [[END]]
 ; CHECK-MODIFY-CFG:       end:
 ; CHECK-MODIFY-CFG-NEXT:    [[PHI:%.*]] = phi i64 [ 0, [[BB1]] ], [ [[IDX:%.*]], [[BB2]] ]
-; CHECK-MODIFY-CFG-NEXT:    [[GETELEMENTPTR_SROA_IDX:%.*]] = icmp eq i64 [[PHI]], 1
+; CHECK-MODIFY-CFG-NEXT:    [[GETELEMENTPTR_SROA_IDX:%.*]] = icmp eq i64 [[PHI]], 0
 ; CHECK-MODIFY-CFG-NEXT:    [[TMP0:%.*]] = icmp ult i64 [[PHI]], 2
 ; CHECK-MODIFY-CFG-NEXT:    call void @llvm.assume(i1 [[TMP0]])
-; CHECK-MODIFY-CFG-NEXT:    [[LOAD_SROA_SPECULATED:%.*]] = select i1 [[GETELEMENTPTR_SROA_IDX]], i64 3, i64 2
+; CHECK-MODIFY-CFG-NEXT:    [[LOAD_SROA_SPECULATED:%.*]] = select i1 [[GETELEMENTPTR_SROA_IDX]], i64 2, i64 3
 ; CHECK-MODIFY-CFG-NEXT:    ret i64 [[LOAD_SROA_SPECULATED]]
 ;
 bb:

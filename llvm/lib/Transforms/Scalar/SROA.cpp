@@ -6435,8 +6435,9 @@ struct TwoSlotGEP {
   /// The index value of the GEP. In the example, this is %idx.
   Value *const Idx;
 
-  /// The value of `Idx` that accesses `Offset1`. 1 in the example.
-  ConstantInt *const Idx1;
+  /// The value of `Idx` that accesses `Offset0`. 0 in the example.
+  /// The other index will always be `Idx0 + 1`.
+  ConstantInt *const Idx0;
 
   /// Byte offsets of the slots. 0 and 4 in the example.
   const uint64_t Offset0, Offset1;
@@ -6525,7 +6526,7 @@ static std::optional<TwoSlotGEP> analyzeTwoSlotGEP(GetElementPtrInst &GEP,
 
   return TwoSlotGEP{&GEP,
                     Idx,
-                    ConstantInt::getSigned(IdxTy, IdxMax),
+                    ConstantInt::getSigned(IdxTy, IdxMin),
                     uint64_t(C + S * IdxMin),
                     uint64_t(C + S * IdxMax),
                     LoadStoreSize};
@@ -6620,11 +6621,24 @@ private:
 
 /// %gep = gep nusw [2 x i32], ptr %alloca, i64 0, i64 %idx
 /// ==>
-/// %gep.sroa.idx = icmp eq i64 %idx, <Idx1>
+/// %gep.sroa.idx = icmp eq i64 %idx, <Idx0>
 /// %gep.sroa.slot0 = gep nusw i8, ptr %alloca, i64 <Offset0>
 /// %gep.sroa.slot1 = gep nusw i8, ptr %alloca, i64 <Offset1>
 /// %gep.sroa.sel = select i1 %gep.sroa.idx,
-///                   ptr %gep.sroa.slot1, ptr %gep.sroa.slot0
+///                   ptr %gep.sroa.slot0, ptr %gep.sroa.slot1
+///
+/// This also adds an assume before each user of the GEP so that when we promote
+/// the two-slot alloca into variables we can still analyze the range of the
+/// index value that indexed the original two-slot alloca. The assumed condition
+/// is `Idx0 <= %idx <= Idx0 + 1`, in the form InstCombine canonicalizes it to:
+///
+///   %off = add i64 %idx, -<Idx0>    ; Omitted when Idx0 is 0.
+///   %inbounds = icmp ult i64 %off, 2
+///   call void @llvm.assume(i1 %inbounds)
+///
+/// We deliberately not generate `assume(%idx == <Idx0> || %idx == <Idx1>)` as
+/// the assumptions of disjunctions don't seem to be handled as well, e.g.
+/// ValueTracking's `findValuesAffectedByCondition` just skips disjunctions.
 static SelectInst *unfoldTwoSlotGEP(const TwoSlotGEP &TS, IRBuilderTy &IRB,
                                     AssumptionCache &AC) {
   GetElementPtrInst *GEP = TS.GEP;
@@ -6635,16 +6649,18 @@ static SelectInst *unfoldTwoSlotGEP(const TwoSlotGEP &TS, IRBuilderTy &IRB,
                             ConstantInt::get(OffsetTy, Offset),
                             GEP->getName() + Name, GEP->getNoWrapFlags());
   };
-  Value *Cond = IRB.CreateICmpEQ(TS.Idx, TS.Idx1, GEP->getName() + ".sroa.idx");
-  Value *Off = TS.Idx;
-  if (!TS.Idx1->isOne())
-    Off = IRB.CreateSub(
-        TS.Idx, ConstantInt::get(TS.Idx1->getType(), TS.Idx1->getValue() - 1));
-  Value *InBounds = IRB.CreateICmpULT(Off, ConstantInt::get(Off->getType(), 2));
+  Value *Cond = IRB.CreateICmpEQ(TS.Idx, TS.Idx0, GEP->getName() + ".sroa.idx");
   Value *Slot0 = CreateSlot(TS.Offset0, ".sroa.slot0");
   Value *Slot1 = CreateSlot(TS.Offset1, ".sroa.slot1");
   Value *Sel = IRB.CreateSelectWithUnknownProfile(
-      Cond, Slot1, Slot0, DEBUG_TYPE, GEP->getName() + ".sroa.sel");
+      Cond, Slot0, Slot1, DEBUG_TYPE, GEP->getName() + ".sroa.sel");
+
+  Value *Off = TS.Idx;
+  if (!TS.Idx0->isZero())
+    Off = IRB.CreateAdd(
+        TS.Idx, ConstantInt::get(TS.Idx0->getType(), -TS.Idx0->getValue()));
+  Value *InBounds = IRB.CreateICmpULT(Off, ConstantInt::get(Off->getType(), 2));
+
   // The assumes are added before the uses that'd be UB if the original GEP is
   // out of bounds, rather than next to the unfolded GEP, so that code paths
   // that don't use the unfolded GEP won't be compiled under the assumption.
@@ -6652,6 +6668,7 @@ static SelectInst *unfoldTwoSlotGEP(const TwoSlotGEP &TS, IRBuilderTy &IRB,
     IRB.SetInsertPoint(cast<Instruction>(U));
     AC.registerAssumption(cast<AssumeInst>(IRB.CreateAssumption(InBounds)));
   }
+
   GEP->replaceAllUsesWith(Sel);
   GEP->eraseFromParent();
   ++NumTwoSlotGEPsUnfolded;
