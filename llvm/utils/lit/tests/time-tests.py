@@ -1,6 +1,6 @@
 ## Check that --skip-test-time-recording skips .lit_test_times.txt recording.
 
-# RUN: %{lit-no-order-opt} --skip-test-time-recording %{inputs}/time-tests
+# RUN: %{lit-no-order-opt-test-time-recording} --skip-test-time-recording %{inputs}/time-tests
 # RUN: not ls %{inputs}/time-tests/.lit_test_times.txt
 
 ## Check that --time-tests (default 20 tests) generates a printed histogram.
