@@ -850,8 +850,6 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
   ProgramStateRef State = Pred->getState();
   const StackFrame *SF = Pred->getStackFrame();
 
-  ExplodedNodeSet EvalSet;
-
   // Lambda for handling the case when the operand is returned unchanged.
   auto MakeNodeForIdentityOp = [U, Ex, Pred, &State, SF, &Engine = Engine]() {
     return Engine.makeNodeWithBinding(Pred, U, State->getSVal(Ex, SF));
@@ -861,20 +859,20 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
   default: {
     ExplodedNodeSet Tmp;
     VisitIncrementDecrementOperator(U, Pred, Tmp);
-    EvalSet.insert(Tmp);
+    Dst.insert(Tmp);
     break;
   }
   case UO_Real: {
     // FIXME: We don't have complex SValues yet.
     if (Ex->getType()->isAnyComplexType()) {
       // Just report "Unknown."
-      EvalSet.insert(Pred);
+      Dst.insert(Pred);
       break;
     }
 
     // For all other types, UO_Real is an identity operation.
     assert (U->getType() == Ex->getType());
-    EvalSet.insert(MakeNodeForIdentityOp());
+    Dst.insert(MakeNodeForIdentityOp());
     break;
   }
 
@@ -882,12 +880,12 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
     // FIXME: We don't have complex SValues yet.
     if (Ex->getType()->isAnyComplexType()) {
       // Just report "Unknown."
-      EvalSet.insert(Pred);
+      Dst.insert(Pred);
       break;
     }
     // For all other types, UO_Imag returns 0.
     SVal X = svalBuilder.makeZeroVal(Ex->getType());
-    EvalSet.insert(Engine.makeNodeWithBinding(Pred, U, X));
+    Dst.insert(Engine.makeNodeWithBinding(Pred, U, X));
     break;
   }
 
@@ -898,12 +896,12 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
 
       if (isa<CXXMethodDecl, FieldDecl, IndirectFieldDecl>(VD)) {
         SVal SV = svalBuilder.getMemberPointer(cast<NamedDecl>(VD));
-        EvalSet.insert(Engine.makeNodeWithBinding(Pred, U, SV));
+        Dst.insert(Engine.makeNodeWithBinding(Pred, U, SV));
         break;
       }
     }
     // Explicitly proceed with default handler for this case cascade.
-    EvalSet.insert(MakeNodeForIdentityOp());
+    Dst.insert(MakeNodeForIdentityOp());
     break;
   }
   case UO_Plus:
@@ -911,7 +909,7 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
     [[fallthrough]];
   case UO_Deref:
   case UO_Extension: {
-    EvalSet.insert(MakeNodeForIdentityOp());
+    Dst.insert(MakeNodeForIdentityOp());
     break;
   }
 
@@ -935,7 +933,12 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
       V = evalBinOp(State, BO_EQ, V.castAs<NonLoc>(), X, U->getType());
     }
 
-    EvalSet.insert(Engine.makeNodeWithBinding(Pred, U, V));
+    ExplodedNode *N = Engine.makeNodeWithBinding(Pred, U, V);
+    if (AMgr.options.ShouldEagerlyAssume)
+      evalEagerlyAssumeBifurcation(Dst, N, U);
+    else
+      Dst.insert(N);
+
     break;
   }
 
@@ -952,15 +955,9 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
       assert(V.isUnknownOrUndef() && "Operand cannot be a Loc!");
     }
 
-    EvalSet.insert(Engine.makeNodeWithBinding(Pred, U, V));
+    Dst.insert(Engine.makeNodeWithBinding(Pred, U, V));
     break;
   }
-  }
-
-  if (AMgr.options.ShouldEagerlyAssume && (U->getOpcode() == UO_LNot)) {
-    evalEagerlyAssumeBifurcation(Dst, EvalSet, U);
-  } else {
-    Dst.insert(EvalSet);
   }
 }
 

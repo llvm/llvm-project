@@ -655,8 +655,8 @@ public:
 
   /// evalEagerlyAssumeBifurcation - Given the nodes in 'Src', eagerly assume
   /// concrete boolean values for 'Ex', storing the resulting nodes in 'Dst'.
-  void evalEagerlyAssumeBifurcation(ExplodedNodeSet &Dst, ExplodedNodeSet &Src,
-                                    const Expr *Ex);
+  void evalEagerlyAssumeBifurcation(ExplodedNodeSet &Dst,
+                                    const ExplodedNodeSet &Src, const Expr *Ex);
 
   bool didEagerlyAssumeBifurcateAt(ProgramStateRef State, const Expr *Ex) const;
 

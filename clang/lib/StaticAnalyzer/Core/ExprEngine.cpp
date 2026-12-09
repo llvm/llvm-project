@@ -3745,7 +3745,7 @@ REGISTER_TRAIT_WITH_PROGRAMSTATE(LastEagerlyAssumeExprIfSuccessful,
                                  const Expr *)
 
 void ExprEngine::evalEagerlyAssumeBifurcation(ExplodedNodeSet &Dst,
-                                              ExplodedNodeSet &Src,
+                                              const ExplodedNodeSet &Src,
                                               const Expr *Ex) {
   for (ExplodedNode *Pred : Src) {
     const StackFrame *SF = Pred->getStackFrame();
