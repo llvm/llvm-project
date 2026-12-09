@@ -117,6 +117,13 @@ void test_s_dcache_wb()
     __builtin_amdgcn_s_dcache_wb();
 }
 
+// CHECK-LABEL: @test_s_wakeup()
+// CHECK: call{{.*}} void @llvm.amdgcn.s.wakeup(i32 0)
+void test_s_wakeup() {
+  if (__builtin_amdgcn_is_invocable(__builtin_amdgcn_s_wakeup))
+    __builtin_amdgcn_s_wakeup(0);
+}
+
 // CHECK-LABEL: @test_mov_dpp_int
 // CHECK: {{.*}}call{{.*}} i32 @llvm.amdgcn.update.dpp.i32(i32 poison, i32 %src, i32 0, i32 15, i32 15, i1 false)
 void test_mov_dpp_int(global int* out, int src)

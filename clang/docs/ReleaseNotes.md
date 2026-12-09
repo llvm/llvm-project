@@ -1602,6 +1602,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 #### AMDGPU Support
 
+- Added `__builtin_amdgcn_s_wakeup(0)` to wake sleeping waves in the current
+  work-group on GFX8 and later.
+
 - Deprecated the following builtins in favor of `__builtin_amdgcn_ballot_w32` or
   `__builtin_amdgcn_ballot_w64`:
   - `__builtin_amdgcn_uicmp`
