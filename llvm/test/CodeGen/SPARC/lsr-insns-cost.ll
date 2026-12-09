@@ -13,8 +13,8 @@ define i32 @two_arrays(ptr %a, ptr %b, i32 %n) nounwind {
 ; V8-LABEL: two_arrays:
 ; V8:       ! %bb.0: ! %entry
 ; V8-NEXT:    cmp %o2, 1
-; V8-NEXT:    bl .LBB0_4
-; V8-NEXT:    nop
+; V8-NEXT:    bl,a .LBB0_4
+; V8-NEXT:    mov %g0, %o3
 ; V8-NEXT:  ! %bb.1: ! %loop.preheader
 ; V8-NEXT:    mov %g0, %o4
 ; V8-NEXT:    mov %g0, %o3
@@ -31,15 +31,14 @@ define i32 @two_arrays(ptr %a, ptr %b, i32 %n) nounwind {
 ; V8-NEXT:    retl
 ; V8-NEXT:    mov %o3, %o0
 ; V8-NEXT:  .LBB0_4:
-; V8-NEXT:    mov %g0, %o3
 ; V8-NEXT:    retl
 ; V8-NEXT:    mov %o3, %o0
 ;
 ; V8-REGS-LABEL: two_arrays:
 ; V8-REGS:       ! %bb.0: ! %entry
 ; V8-REGS-NEXT:    cmp %o2, 1
-; V8-REGS-NEXT:    bl .LBB0_4
-; V8-REGS-NEXT:    nop
+; V8-REGS-NEXT:    bl,a .LBB0_4
+; V8-REGS-NEXT:    mov %g0, %o3
 ; V8-REGS-NEXT:  ! %bb.1: ! %loop.preheader
 ; V8-REGS-NEXT:    mov %g0, %o3
 ; V8-REGS-NEXT:  .LBB0_2: ! %loop
@@ -56,7 +55,6 @@ define i32 @two_arrays(ptr %a, ptr %b, i32 %n) nounwind {
 ; V8-REGS-NEXT:    retl
 ; V8-REGS-NEXT:    mov %o3, %o0
 ; V8-REGS-NEXT:  .LBB0_4:
-; V8-REGS-NEXT:    mov %g0, %o3
 ; V8-REGS-NEXT:    retl
 ; V8-REGS-NEXT:    mov %o3, %o0
 ;
@@ -64,8 +62,8 @@ define i32 @two_arrays(ptr %a, ptr %b, i32 %n) nounwind {
 ; V9:         .register %g2, #scratch
 ; V9-NEXT:  ! %bb.0: ! %entry
 ; V9-NEXT:    cmp %o2, 1
-; V9-NEXT:    bl %icc, .LBB0_4
-; V9-NEXT:    nop
+; V9-NEXT:    bl,a %icc, .LBB0_4
+; V9-NEXT:    mov %g0, %o3
 ; V9-NEXT:  ! %bb.1: ! %loop.preheader
 ; V9-NEXT:    mov %g0, %o4
 ; V9-NEXT:    mov %g0, %o3
@@ -82,15 +80,14 @@ define i32 @two_arrays(ptr %a, ptr %b, i32 %n) nounwind {
 ; V9-NEXT:    retl
 ; V9-NEXT:    mov %o3, %o0
 ; V9-NEXT:  .LBB0_4:
-; V9-NEXT:    mov %g0, %o3
 ; V9-NEXT:    retl
 ; V9-NEXT:    mov %o3, %o0
 ;
 ; V9-REGS-LABEL: two_arrays:
 ; V9-REGS:       ! %bb.0: ! %entry
 ; V9-REGS-NEXT:    cmp %o2, 1
-; V9-REGS-NEXT:    bl %icc, .LBB0_4
-; V9-REGS-NEXT:    nop
+; V9-REGS-NEXT:    bl,a %icc, .LBB0_4
+; V9-REGS-NEXT:    mov %g0, %o3
 ; V9-REGS-NEXT:  ! %bb.1: ! %loop.preheader
 ; V9-REGS-NEXT:    mov %g0, %o3
 ; V9-REGS-NEXT:  .LBB0_2: ! %loop
@@ -107,7 +104,6 @@ define i32 @two_arrays(ptr %a, ptr %b, i32 %n) nounwind {
 ; V9-REGS-NEXT:    retl
 ; V9-REGS-NEXT:    mov %o3, %o0
 ; V9-REGS-NEXT:  .LBB0_4:
-; V9-REGS-NEXT:    mov %g0, %o3
 ; V9-REGS-NEXT:    retl
 ; V9-REGS-NEXT:    mov %o3, %o0
 entry:
