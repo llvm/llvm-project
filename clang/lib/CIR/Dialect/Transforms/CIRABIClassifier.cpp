@@ -137,7 +137,8 @@ static bool isSupportedType(mlir::Type ty, const DataLayout &dl,
     assert(!cir::MissingFeatures::addressSpace());
     return true;
   }
-  if (isa<cir::VoidType, cir::BoolType, cir::MFloat8Type>(ty))
+  if (isa<cir::VoidType, cir::BoolType, cir::MFloat8Type, cir::SveCountType>(
+          ty))
     return true;
   // Every CIR floating-point type carries the semantics the classifier
   // switches on, so all of them are handled.
@@ -288,6 +289,9 @@ static mlir::Type abiTypeToCIR(const llvm::abi::Type *ty, MLIRContext *ctx) {
       .Case([&](const llvm::abi::FloatType *fltTy) {
         return cir::getFloatingPointType(*fltTy->getSemantics(), ctx);
       })
+      .Case([&](const llvm::abi::SveCountType *) {
+        return cir::SveCountType::get(ctx);
+      })
       .Case([&](const llvm::abi::PointerType *ptrTy) {
         auto voidTy = cir::VoidType::get(ctx);
         if (unsigned as = ptrTy->getAddrSpace())
@@ -403,6 +407,8 @@ static const llvm::abi::Type *mapCIRType(mlir::Type type,
         return tb.getOpaqueFloat8Type(
             llvm::Align(cirDL.getTypeLanguageAlignment(type)));
       })
+      .Case(
+          [&](cir::SveCountType) { return tb.getSveCountType(llvm::Align(2)); })
       .Case([&](cir::ComplexType complexTy) {
         return tb.getComplexType(
             mapCIRType(complexTy.getElementType(), typeMapper, dl, cirDL,
@@ -802,7 +808,8 @@ CIRABIClassifierCommon::classifySignature(
 
   auto reject = [&](mlir::Type t) -> bool {
     auto vecTy = dyn_cast<cir::VectorType>(t);
-    if (vecTy && vecTy.isScalable() && !targetSupportsScalableVectors()) {
+    if (((vecTy && vecTy.isScalable()) || isa<cir::SveCountType>(t)) &&
+        !targetSupportsScalableVectors()) {
       emitError() << "scalable vector type " << t
                   << " is not supported by the target";
       return true;
