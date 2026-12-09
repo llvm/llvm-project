@@ -5,7 +5,9 @@
 // CMP32-SAME: %[[ARG:.*]]: index)
 // CMP32: %[[T0:.*]] = arith.constant dense<[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]> : vector<11xi32>
 // CMP32: %[[MAX:.*]] = arith.constant 2147483647 : index
-// CMP32: %[[CLAMPED:.*]] = arith.minsi %[[ARG]], %[[MAX]] : index
+// CMP32: %[[ZERO:.*]] = arith.constant 0 : index
+// CMP32: %[[UPPER:.*]] = arith.minsi %[[ARG]], %[[MAX]] : index
+// CMP32: %[[CLAMPED:.*]] = arith.maxsi %[[UPPER]], %[[ZERO]] : index
 // CMP32: %[[T1:.*]] = arith.index_cast %[[CLAMPED]] : index to i32
 // CMP32: %[[T2:.*]] = llvm.insertelement %[[T1]], %{{.*}}[%{{.*}} : i32] : vector<11xi32>
 // CMP32: %[[T3:.*]] = llvm.shufflevector %[[T2]], %{{.*}} [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] : vector<11xi32>
@@ -30,7 +32,9 @@ func.func @genbool_var_1d(%arg0: index) -> vector<11xi1> {
 // CMP32-SAME: %[[ARG:.*]]: index)
 // CMP32: %[[T0:.*]] = llvm.intr.stepvector : vector<[11]xi32>
 // CMP32: %[[MAX:.*]] = arith.constant 2147483647 : index
-// CMP32: %[[CLAMPED:.*]] = arith.minsi %[[ARG]], %[[MAX]] : index
+// CMP32: %[[ZERO:.*]] = arith.constant 0 : index
+// CMP32: %[[UPPER:.*]] = arith.minsi %[[ARG]], %[[MAX]] : index
+// CMP32: %[[CLAMPED:.*]] = arith.maxsi %[[UPPER]], %[[ZERO]] : index
 // CMP32: %[[T1:.*]] = arith.index_cast %[[CLAMPED]] : index to i32
 // CMP32: %[[T2:.*]] = llvm.insertelement %[[T1]], %{{.*}}[%{{.*}} : i32] : vector<[11]xi32>
 // CMP32: %[[T3:.*]] = llvm.shufflevector %[[T2]], %{{.*}} [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] : vector<[11]xi32>

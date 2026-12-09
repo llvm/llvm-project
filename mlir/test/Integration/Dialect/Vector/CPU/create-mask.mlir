@@ -42,6 +42,14 @@ func.func @entry() {
   vector.print %9 : vector<5xi1>
   // CHECK: ( 1, 1, 1, 1, 1 )
 
+  // Verify that a negative bound produces an all-false mask even when its low
+  // 32 bits are positive. A truncating cast of -2^32 + 9 to i32 gives 9 and an
+  // all-true mask; the fix clamps the bound to 0 before casting.
+  %neg = arith.constant -4294967287 : index  // -2^32 + 9
+  %10 = func.call @create_mask_large_bound(%neg) : (index) -> vector<5xi1>
+  vector.print %10 : vector<5xi1>
+  // CHECK-NEXT: ( 0, 0, 0, 0, 0 )
+
   //
   // 2-D.
   //
@@ -122,8 +130,8 @@ func.func @entry() {
   return
 }
 
-// Helper for the large-bound overflow regression test: takes a runtime index
-// so that vector.create_mask cannot be constant-folded before lowering.
+// Helper for the out-of-i32-range bound tests: takes a runtime index so that
+// vector.create_mask cannot be constant-folded before lowering.
 func.func @create_mask_large_bound(%n : index) -> vector<5xi1> {
   %0 = vector.create_mask %n : vector<5xi1>
   return %0 : vector<5xi1>

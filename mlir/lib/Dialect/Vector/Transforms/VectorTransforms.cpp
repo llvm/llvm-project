@@ -1421,15 +1421,20 @@ static Value buildVectorComparison(PatternRewriter &rewriter, Operation *op,
     indices = arith::AddIOp::create(rewriter, loc, ov, indices);
   }
   // Construct the vector comparison.
-  // When using 32-bit indices, cap `b` at INT32_MAX before casting to prevent
-  // signed overflow for large index values (e.g., 2^51 wrapping to 0 in i32).
-  // Note: for fixed-size vectors, `dim` is a tighter bound (since any b >= dim
-  // already implies all-true), but we use INT32_MAX for uniformity with the
-  // scalable-vector path.
+  // When using 32-bit indices, clamp `b` to [0, INT32_MAX] before casting so
+  // the truncation to i32 cannot change its sign. Without the upper clamp a
+  // large bound can wrap (e.g., 2^51 becomes 0 in i32). Without the lower
+  // clamp a large negative bound can wrap to a positive one (e.g., -2^32 + 9
+  // becomes 9), giving a non-empty mask where it must be all-false.
+  // Note: for fixed-size vectors, `dim` is a tighter upper bound (since any
+  // b >= dim already implies all-true), but we use INT32_MAX for uniformity
+  // with the scalable-vector path.
   if (force32BitVectorIndices) {
     Value maxBound =
         arith::ConstantIndexOp::create(rewriter, loc, (1LL << 31) - 1);
+    Value minBound = arith::ConstantIndexOp::create(rewriter, loc, 0);
     b = arith::MinSIOp::create(rewriter, loc, b, maxBound);
+    b = arith::MaxSIOp::create(rewriter, loc, b, minBound);
   }
   Value bound = getValueOrCreateCastToIndexLike(rewriter, loc, idxType, b);
   Value bounds =
