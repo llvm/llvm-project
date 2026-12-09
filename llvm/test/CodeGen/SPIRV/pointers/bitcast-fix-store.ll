@@ -8,7 +8,7 @@
 ; CHECK-DAG: %[[#TYSTRUCTPTR:]] = OpTypePointer Function %[[#TYSTRUCT]]
 ; CHECK: OpFunction
 ; CHECK: %[[#ARGPTR1:]] = OpFunctionParameter %[[#TYLONGPTR]]
-; CHECK: OpStore %[[#ARGPTR1]] %[[#CONST:]]
+; CHECK: OpStore %[[#ARGPTR1]] %[[#CONST]]
 ; CHECK: OpFunction
 ; CHECK: %[[#OBJ:]] = OpFunctionParameter %[[#TYSTRUCT]]
 ; CHECK: %[[#ARGPTR2:]] = OpFunctionParameter %[[#TYLONGPTR]]

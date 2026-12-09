@@ -35,11 +35,14 @@
 // 6.7, so the `sm66` diagnostics are only expected in the shader model 6.6 runs.
 // The Vulkan target has no shader model and does not restrict integer sampling.
 // Comparison sampling requires a floating point element type at every shader
-// model, so those diagnostics use the `expected` prefix.
+// model, so those diagnostics use the `expected` prefix. Vulkan rejects
+// resources with 16-bit elements.
 
 TEXTURE<int4> TexVec;
 TEXTURE<uint> Tex;
+#ifndef __SPIRV__
 TEXTURE<int16_t> TexShort;
+#endif
 SamplerState Samp;
 SamplerComparisonState SampCmp;
 
@@ -68,9 +71,11 @@ void main(COORD_TYPE uv) {
   // sm66-note-re@*:* {{in instantiation of member function 'hlsl::Texture{{.+}}<vector<int, 4>>::Sample' requested here}}
   TexVec.Sample(Samp, uv);
 
+#ifndef __SPIRV__
   // sm66-error@* {{'SampleLevel' on resources containing 'short' requires shader model 6.7 or newer; the target shader model is 6.6}}
   // sm66-note-re@*:* {{in instantiation of member function 'hlsl::Texture{{.+}}<short>::SampleLevel' requested here}}
   TexShort.SampleLevel(Samp, uv, 0.0f);
+#endif
 
   // Comparison sampling rejects integer element types at every shader model.
   // expected-error@* {{'SampleCmp' and 'SampleCmpLevelZero' require resource to contain a floating point type}}

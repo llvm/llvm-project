@@ -392,6 +392,8 @@ static void parseCodeGenArgs(Fortran::frontend::CodeGenOptions &opts,
 
   for (auto *a : args.filtered(clang::options::OPT_fpass_plugin_EQ))
     opts.LLVMPassPlugins.push_back(a->getValue());
+  for (auto *a : args.filtered(clang::options::OPT_fpass_plugin_arg_EQ))
+    opts.LLVMPassPluginArgs.push_back(a->getValue());
 
   opts.Reciprocals = clang::parseMRecipOption(diags, args);
 
@@ -605,6 +607,9 @@ static void parseCodeGenArgs(Fortran::frontend::CodeGenOptions &opts,
           << arg->getAsString(args) << arg->getValue();
     }
   }
+
+  if (args.hasArg(clang::options::OPT_fcompensated_sum))
+    opts.CompensatedSum = 1;
 }
 
 /// Parses all target input arguments and populates the target
@@ -1944,6 +1949,9 @@ bool CompilerInvocation::createFromArgs(
 
   if (args.hasArg(clang::options::OPT_foffload_device))
     invoc.getLangOpts().OffloadDevice = 1;
+
+  if (args.hasArg(clang::options::OPT_fexperimental_openacc_exec))
+    invoc.getLangOpts().ExperimentalOpenACCExec = 1;
 
   success &= parseLangOptionsArgs(invoc, args, diags);
 

@@ -67,6 +67,29 @@ EnvironmentEntry::EnvironmentEntry(const Expr *E, const StackFrame *SF)
     : std::pair<const Expr *, const StackFrame *>(ignoreTransparentExprs(E),
                                                   SF) {}
 
+Environment::iterator Environment::begin() const {
+  return ExprBindings.begin();
+}
+
+Environment::iterator Environment::end() const { return ExprBindings.end(); }
+
+void Environment::Profile(llvm::FoldingSetNodeID &ID, const Environment *Env) {
+  Env->ExprBindings.Profile(ID);
+}
+
+bool Environment::operator==(const Environment &RHS) const {
+  return ExprBindings == RHS.ExprBindings;
+}
+
+EnvironmentManager::EnvironmentManager(llvm::BumpPtrAllocator &Allocator)
+    : F(Allocator) {}
+
+EnvironmentManager::~EnvironmentManager() = default;
+
+Environment EnvironmentManager::getInitialEnvironment() {
+  return Environment(F.getEmptyMap());
+}
+
 SVal Environment::lookupExpr(const EnvironmentEntry &E) const {
   const SVal* X = ExprBindings.lookup(E);
   if (X) {

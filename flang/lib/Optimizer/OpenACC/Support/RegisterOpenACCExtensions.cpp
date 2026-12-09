@@ -59,6 +59,8 @@ void registerOpenACCExtensions(mlir::DialectRegistry &registry) {
         OutlineIdentityOperandDeclareModel<fir::DeclareOp>>(*ctx);
 
     fir::StoreOp::attachInterface<StoreLikeModel>(*ctx);
+    fir::CallOp::attachInterface<CallModel>(*ctx);
+    fir::DispatchOp::attachInterface<DispatchCallModel>(*ctx);
     fir::AddrOfOp::attachInterface<AddressOfGlobalModel>(*ctx);
     fir::GlobalOp::attachInterface<GlobalVariableModel>(*ctx);
 
@@ -127,6 +129,8 @@ void registerOpenACCExtensions(mlir::DialectRegistry &registry) {
         fir::acc::AccFortranObjectViewModel<mlir::acc::ReductionInitOp>>(*ctx);
     mlir::acc::UnwrapPrivateOp::attachInterface<
         fir::acc::AccFortranObjectViewModel<mlir::acc::UnwrapPrivateOp>>(*ctx);
+    mlir::acc::ReductionCombineOp::attachInterface<
+        fir::acc::ReductionCombineStoreModel>(*ctx);
   });
 
   registerAttrsExtensions(registry);

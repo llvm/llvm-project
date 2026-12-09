@@ -69,7 +69,6 @@ class LLDB_API SBDeclaration;
 class LLDB_API SBEnvironment;
 class LLDB_API SBError;
 class LLDB_API SBEvent;
-class LLDB_API SBEventList;
 class LLDB_API SBExecutionContext;
 class LLDB_API SBExpressionOptions;
 class LLDB_API SBFile;

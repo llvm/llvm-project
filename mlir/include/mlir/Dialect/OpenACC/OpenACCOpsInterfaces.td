@@ -205,6 +205,30 @@ def StoreLikeOpInterface : OpInterface<"StoreLikeOpInterface"> {
   ];
 }
 
+def CallLikeOpInterface : OpInterface<"CallLikeOpInterface"> {
+  let cppNamespace = "::mlir::acc";
+
+  let description = [{
+    An operation that calls a procedure. `isAddressNotCaptured` is true when
+    this call receives `address` and cannot use the storage of `tracked`
+    after it returns. The default is false: the address may be kept.
+  }];
+
+  let methods = [
+    InterfaceMethod<[{
+        Return true when this call receives `address` and cannot use the
+        storage of `tracked` after it returns. `symbolTable`, when
+        non-null, caches symbol lookups across repeated queries. If the
+        caller may invalidate a symbol table, pass null.
+      }],
+      "bool", "isAddressNotCaptured",
+      (ins "::mlir::Value":$tracked, "::mlir::Value":$address,
+           "::mlir::SymbolTableCollection *":$symbolTable), [{
+        return false;
+      }]>,
+  ];
+}
+
 def OffloadRegionOpInterface : OpInterface<"OffloadRegionOpInterface"> {
   let cppNamespace = "::mlir::acc";
 

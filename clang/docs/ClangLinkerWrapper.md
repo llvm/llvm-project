@@ -29,6 +29,8 @@ OPTIONS:
   --help-hidden          Display all available options
   --help                 Display available options (--help-hidden for more)
   --host-triple=<triple> Triple to use for the host compilation
+  --linker-flavor=<gnu|msvc>
+                         Argument style of the host linker (default: gnu)
   --linker-path=<path>   The linker executable to invoke
   -L <dir>               Add <dir> to the library search path
   -l <libname>           Search for library <libname>
@@ -92,6 +94,20 @@ Currently, only SYCL device code for Intel GPUs has a `code` list: the
 architecture is an IGCA target, e.g. `igca_30r`, and `code` lists its Intel
 GPUs, e.g. `xe-mtl-u`.
 
+## Virtual Architecture Images
+
+The `embed-virtual-arch` string entry in an image's offload binary metadata
+records whether to embed the virtual architecture code (e.g. SPIR-V) alongside
+the code compiled ahead of time: `1` to embed it, `0` to drop it. A missing
+entry means the default for the image's offload kind. The driver writes the
+entry only when it differs from that default.
+
+Within a link group, generic images (`arch=generic`, e.g. from objects compiled
+without `--offload-arch`) are ignored. Currently only SYCL acts on this entry:
+if all other images ask to drop the virtual architecture code, the linker
+wrapper passes `--no-embed-virtual-arch` to `clang-sycl-linker`. If only some of
+them do, it warns and does not pass the flag.
+
 ## Debugging
 
 The linker wrapper performs a lot of steps internally, such as input matching,
@@ -141,4 +157,16 @@ section and run a device linking job on it.
 
 ```console
 clang-linker-wrapper --host-triple=x86_64 --linker-path=/usr/bin/ld -- <Args>
+```
+
+For an MSVC-style linker (`link.exe`, `lld-link`), pass `--linker-flavor=msvc`
+so that options such as `-libpath:` are understood and options such as `-link`
+and `-LTCG` are passed through unchanged, instead of being misread as `-l ink`
+and `-L TCG`. The host linker arguments are parsed as GNU-style (`ld`, `ld.lld`)
+by default. The Clang driver passes this option when it builds an MSVC-style
+link.
+
+```console
+clang-linker-wrapper --host-triple=x86_64-pc-windows-msvc --linker-flavor=msvc \
+  --linker-path=lld-link -- <Args>
 ```

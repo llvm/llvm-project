@@ -31,14 +31,14 @@ void case1(A *arg) {
 // X86-NEXT:  %[[COOKIEADDR:.*]] = getelementptr inbounds i8, ptr %0, i32 -4
 // X64-NEXT:  %[[COOKIE:.*]] = load i64, ptr %[[COOKIEADDR]]
 // X86-NEXT:  %[[COOKIE:.*]] = load i32, ptr %[[COOKIEADDR]]
-// X64-NEXT:  %[[END:.*]] = getelementptr inbounds %struct.A, ptr %[[ARR]], i64 %[[COOKIE]]
-// X86-NEXT:  %[[END:.*]] = getelementptr inbounds %struct.A, ptr %[[ARR]], i32 %[[COOKIE]]
+// X64-NEXT:  %[[END:.*]] = getelementptr inbounds [8 x i8], ptr %[[ARR]], i64 %[[COOKIE]]
+// X86-NEXT:  %[[END:.*]] = getelementptr inbounds [4 x i8], ptr %[[ARR]], i32 %[[COOKIE]]
 // CHECK-NEXT:  %[[ISEMPTY:.*]] = icmp eq ptr %[[ARR]], %[[END]]
 // CHECK-NEXT:  br i1 %arraydestroy.isempty, label %arraydestroy.done1, label %arraydestroy.body
 // CHECK: arraydestroy.body:
 // CHECK-NEXT:  %arraydestroy.elementPast = phi ptr [ %delete.end, %delete.notnull ], [ %arraydestroy.element, %arraydestroy.body ]
-// X64-NEXT:  %arraydestroy.element = getelementptr inbounds %struct.A, ptr %arraydestroy.elementPast, i64 -1
-// X86-NEXT:  %arraydestroy.element = getelementptr inbounds %struct.A, ptr %arraydestroy.elementPast, i32 -1
+// X64-NEXT:  %arraydestroy.element = getelementptr inbounds i8, ptr %arraydestroy.elementPast, i64 -8
+// X86-NEXT:  %arraydestroy.element = getelementptr inbounds i8, ptr %arraydestroy.elementPast, i32 -4
 // X64-NEXT:  call void @"??1A@@UEAA@XZ"(ptr noundef nonnull align 8 dead_on_return(8) dereferenceable(8) %arraydestroy.element)
 // X86-NEXT:  call x86_thiscallcc void @"??1A@@UAE@XZ"(ptr noundef nonnull align 4 dead_on_return(4) dereferenceable(4) %arraydestroy.element)
 // CHECK-NEXT:  %arraydestroy.done = icmp eq ptr %arraydestroy.element, %0
@@ -71,14 +71,14 @@ void case2(B *arg) {
 // X86-NEXT:  %[[COOKIEADDR:.*]] = getelementptr inbounds i8, ptr %0, i32 -4
 // X64-NEXT:  %[[COOKIE:.*]] = load i64, ptr %[[COOKIEADDR]]
 // X86-NEXT:  %[[COOKIE:.*]] = load i32, ptr %[[COOKIEADDR]]
-// X64-NEXT:  %[[END:.*]] = getelementptr inbounds %struct.B, ptr %[[ARR]], i64 %[[COOKIE]]
-// X86-NEXT:  %[[END:.*]] = getelementptr inbounds %struct.B, ptr %[[ARR]], i32 %[[COOKIE]]
+// X64-NEXT:  %[[END:.*]] = getelementptr inbounds [8 x i8], ptr %[[ARR]], i64 %[[COOKIE]]
+// X86-NEXT:  %[[END:.*]] = getelementptr inbounds [4 x i8], ptr %[[ARR]], i32 %[[COOKIE]]
 // CHECK-NEXT:  %[[ISEMPTY:.*]] = icmp eq ptr %[[ARR]], %[[END]]
 // CHECK-NEXT:  br i1 %arraydestroy.isempty, label %arraydestroy.done1, label %arraydestroy.body
 // CHECK: arraydestroy.body:
 // CHECK-NEXT:  %arraydestroy.elementPast = phi ptr [ %delete.end, %delete.notnull ], [ %arraydestroy.element, %arraydestroy.body ]
-// X64-NEXT:  %arraydestroy.element = getelementptr inbounds %struct.B, ptr %arraydestroy.elementPast, i64 -1
-// X86-NEXT:  %arraydestroy.element = getelementptr inbounds %struct.B, ptr %arraydestroy.elementPast, i32 -1
+// X64-NEXT:  %arraydestroy.element = getelementptr inbounds i8, ptr %arraydestroy.elementPast, i64 -8
+// X86-NEXT:  %arraydestroy.element = getelementptr inbounds i8, ptr %arraydestroy.elementPast, i32 -4
 // X64-NEXT:  call void @"??1B@@UEAA@XZ"(ptr noundef nonnull align 8 dead_on_return(8) dereferenceable(8) %arraydestroy.element)
 // X86-NEXT:  call x86_thiscallcc void @"??1B@@UAE@XZ"(ptr noundef nonnull align 4 dead_on_return(4) dereferenceable(4) %arraydestroy.element)
 // CHECK-NEXT:  %arraydestroy.done = icmp eq ptr %arraydestroy.element, %0

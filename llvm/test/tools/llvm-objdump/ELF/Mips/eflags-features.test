@@ -1,0 +1,37 @@
+## Check that llvm-objdump selects subtarget features from the e_flags
+## EF_MIPS_ARCH and EF_MIPS_MACH fields, and that values it has no feature
+## for do not crash it.
+
+## The R5900 has no ll. Plain MIPS III does.
+# RUN: yaml2obj %s -DFLAGS="EF_MIPS_ARCH_3" -o %t.mips3
+# RUN: llvm-objdump -d --no-show-raw-insn %t.mips3 | FileCheck %s --check-prefix=MIPS3
+# RUN: yaml2obj %s -DFLAGS="EF_MIPS_ARCH_3, EF_MIPS_MACH_5900" -o %t.r5900
+# RUN: llvm-objdump -d --no-show-raw-insn %t.r5900 | FileCheck %s --check-prefix=R5900
+
+# MIPS3:      0: ll $2, 0x0($4)
+# MIPS3-NEXT: 4: addiu $2, $2, 0x1
+# R5900:      0: <unknown>
+# R5900:      4: addiu $2, $2, 0x1
+
+## An EF_MIPS_MACH value with no LLVM feature.
+# RUN: yaml2obj %s -DFLAGS="EF_MIPS_ARCH_2, EF_MIPS_MACH_LS3A" -o %t.mach
+# RUN: llvm-objdump -d --no-show-raw-insn %t.mach | FileCheck %s --check-prefix=OTHER
+
+## An unknown EF_MIPS_ARCH value. EF_MIPS_ARCH_32R6 | EF_MIPS_ARCH_64 is 0xf0000000.
+# RUN: yaml2obj %s -DFLAGS="EF_MIPS_ARCH_32R6, EF_MIPS_ARCH_64" -o %t.arch
+# RUN: llvm-objdump -d --no-show-raw-insn %t.arch | FileCheck %s --check-prefix=OTHER
+
+# OTHER: 4: addiu $2, $2, 0x1
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_MIPS
+  Flags:   [ [[FLAGS]] ]
+Sections:
+  - Name:    .text
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
+    Content: "000082c001004224"

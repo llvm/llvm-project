@@ -1663,32 +1663,32 @@ define <16 x i64> @unzip2a_dual_v16i64(<16 x i64> %a, <16 x i64> %b) {
 ; ZVE32F-NEXT:    ld a5, 16(a1)
 ; ZVE32F-NEXT:    ld a4, 32(a1)
 ; ZVE32F-NEXT:    ld a6, 48(a1)
-; ZVE32F-NEXT:    ld t2, 64(a2)
-; ZVE32F-NEXT:    ld t3, 80(a2)
-; ZVE32F-NEXT:    ld t4, 96(a2)
-; ZVE32F-NEXT:    ld t5, 112(a2)
-; ZVE32F-NEXT:    ld a7, 64(a1)
-; ZVE32F-NEXT:    ld t1, 80(a1)
-; ZVE32F-NEXT:    ld t0, 96(a1)
+; ZVE32F-NEXT:    ld a7, 64(a2)
+; ZVE32F-NEXT:    ld t0, 80(a2)
+; ZVE32F-NEXT:    ld t1, 96(a2)
+; ZVE32F-NEXT:    ld t2, 112(a2)
+; ZVE32F-NEXT:    ld t3, 64(a1)
+; ZVE32F-NEXT:    ld t4, 80(a1)
+; ZVE32F-NEXT:    ld t5, 96(a1)
 ; ZVE32F-NEXT:    ld a1, 112(a1)
 ; ZVE32F-NEXT:    ld t6, 0(a2)
 ; ZVE32F-NEXT:    ld s1, 16(a2)
 ; ZVE32F-NEXT:    ld s2, 32(a2)
 ; ZVE32F-NEXT:    ld a2, 48(a2)
-; ZVE32F-NEXT:    srli s3, t5, 32
-; ZVE32F-NEXT:    sw t5, 120(sp)
+; ZVE32F-NEXT:    srli s3, t2, 32
+; ZVE32F-NEXT:    sw t2, 120(sp)
 ; ZVE32F-NEXT:    sw s3, 124(sp)
-; ZVE32F-NEXT:    srli t5, t3, 32
-; ZVE32F-NEXT:    sw t3, 104(sp)
-; ZVE32F-NEXT:    sw t5, 108(sp)
-; ZVE32F-NEXT:    srli t3, t4, 32
-; ZVE32F-NEXT:    sw t4, 112(sp)
-; ZVE32F-NEXT:    sw t3, 116(sp)
-; ZVE32F-NEXT:    srli t3, a2, 32
+; ZVE32F-NEXT:    srli t2, t0, 32
+; ZVE32F-NEXT:    sw t0, 104(sp)
+; ZVE32F-NEXT:    sw t2, 108(sp)
+; ZVE32F-NEXT:    srli t0, t1, 32
+; ZVE32F-NEXT:    sw t1, 112(sp)
+; ZVE32F-NEXT:    sw t0, 116(sp)
+; ZVE32F-NEXT:    srli t0, a2, 32
 ; ZVE32F-NEXT:    sw a2, 88(sp)
-; ZVE32F-NEXT:    sw t3, 92(sp)
-; ZVE32F-NEXT:    srli a2, t2, 32
-; ZVE32F-NEXT:    sw t2, 96(sp)
+; ZVE32F-NEXT:    sw t0, 92(sp)
+; ZVE32F-NEXT:    srli a2, a7, 32
+; ZVE32F-NEXT:    sw a7, 96(sp)
 ; ZVE32F-NEXT:    sw a2, 100(sp)
 ; ZVE32F-NEXT:    srli a2, s1, 32
 ; ZVE32F-NEXT:    sw s1, 72(sp)
@@ -1702,17 +1702,17 @@ define <16 x i64> @unzip2a_dual_v16i64(<16 x i64> %a, <16 x i64> %b) {
 ; ZVE32F-NEXT:    srli a1, t6, 32
 ; ZVE32F-NEXT:    sw t6, 64(sp)
 ; ZVE32F-NEXT:    sw a1, 68(sp)
-; ZVE32F-NEXT:    srli a1, t1, 32
-; ZVE32F-NEXT:    sw t1, 40(sp)
+; ZVE32F-NEXT:    srli a1, t4, 32
+; ZVE32F-NEXT:    sw t4, 40(sp)
 ; ZVE32F-NEXT:    sw a1, 44(sp)
-; ZVE32F-NEXT:    srli a1, t0, 32
-; ZVE32F-NEXT:    sw t0, 48(sp)
+; ZVE32F-NEXT:    srli a1, t5, 32
+; ZVE32F-NEXT:    sw t5, 48(sp)
 ; ZVE32F-NEXT:    sw a1, 52(sp)
 ; ZVE32F-NEXT:    srli a1, a6, 32
 ; ZVE32F-NEXT:    sw a6, 24(sp)
 ; ZVE32F-NEXT:    sw a1, 28(sp)
-; ZVE32F-NEXT:    srli a1, a7, 32
-; ZVE32F-NEXT:    sw a7, 32(sp)
+; ZVE32F-NEXT:    srli a1, t3, 32
+; ZVE32F-NEXT:    sw t3, 32(sp)
 ; ZVE32F-NEXT:    sw a1, 36(sp)
 ; ZVE32F-NEXT:    srli a1, a5, 32
 ; ZVE32F-NEXT:    sw a5, 8(sp)

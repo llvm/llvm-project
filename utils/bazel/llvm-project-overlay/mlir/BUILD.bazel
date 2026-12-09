@@ -3810,6 +3810,7 @@ cc_library(
         ":NVGPUPassIncGen",
         ":Pass",
         ":SideEffectInterfaces",
+        ":UBDialect",
         ":VectorDialect",
         "//llvm:Support",
     ],
@@ -6134,6 +6135,7 @@ cc_library(
         ":BufferizationDialect",
         ":BufferizationInterfaces",
         ":ControlFlowDialect",
+        ":ControlFlowInterfaces",
         ":DLTIDialect",
         ":DialectUtils",
         ":ExecutionEngineUtils",
@@ -7159,19 +7161,24 @@ cc_library(
 cc_library(
     name = "ROCDLDialect",
     srcs = [
+        "lib/Dialect/LLVMIR/IR/ROCDLBufferOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLConvertOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLDeprecatedOps.cpp",
         "lib/Dialect/LLVMIR/IR/ROCDLDialect.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLDotOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLIndexOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLLDSDMAOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLLaneOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLMathOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLMemoryOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLMfmaOps.cpp",
         "lib/Dialect/LLVMIR/IR/ROCDLOps.h",
+        "lib/Dialect/LLVMIR/IR/ROCDLSchedOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLSyncOps.cpp",
         "lib/Dialect/LLVMIR/IR/ROCDLTargetInfo.cpp",
-    ] + gentbl_sharded_op_defs(
-        name = "ROCDLOps_sharded_defs",
-        shard_count = 8,
-        source_file = "lib/Dialect/LLVMIR/IR/ROCDLOps.cpp",
-    ),
-    hdrs = [
-        "include/mlir/Dialect/LLVMIR/ROCDLDialect.h",
-        "include/mlir/Dialect/LLVMIR/ROCDLDialectDecl.h",
-        "include/mlir/Dialect/LLVMIR/ROCDLTargetInfo.h",
+        "lib/Dialect/LLVMIR/IR/ROCDLWmmaOps.cpp",
     ],
+    hdrs = glob(["include/mlir/Dialect/LLVMIR/ROCDL*.h"]),
     includes = [
         "include",
         "lib/Dialect/LLVMIR",
@@ -7248,13 +7255,53 @@ td_library(
 gentbl_cc_library(
     name = "ROCDLOpsIncGen",
     tbl_outs = {
-        "include/mlir/Dialect/LLVMIR/ROCDLOps.h.inc": [
+        "include/mlir/Dialect/LLVMIR/ROCDL" + partition + "Ops.h.inc": [
             "-gen-op-decls",
-            "-op-shard-count=8",
-        ],
-        "include/mlir/Dialect/LLVMIR/ROCDLOps.cpp.inc": [
+            "-op-partition=" + partition,
+        ]
+        for partition in [
+            "Buffer",
+            "Convert",
+            "Deprecated",
+            "Dot",
+            "Index",
+            "LDSDMA",
+            "Lane",
+            "Math",
+            "Memory",
+            "Mfma",
+            "Sched",
+            "Sync",
+            "Wmma",
+        ]
+    } | {
+        "include/mlir/Dialect/LLVMIR/ROCDL" + partition + "Ops.cpp.inc": [
             "-gen-op-defs",
-            "-op-shard-count=8",
+            "-op-partition=" + partition,
+        ]
+        for partition in [
+            "Buffer",
+            "Convert",
+            "Deprecated",
+            "Dot",
+            "Index",
+            "LDSDMA",
+            "Lane",
+            "Math",
+            "Memory",
+            "Mfma",
+            "Sched",
+            "Sync",
+            "Wmma",
+        ]
+    } | {
+        "include/mlir/Dialect/LLVMIR/ROCDLOpsTypes.h.inc": [
+            "-gen-typedef-decls",
+            "-typedefs-dialect=rocdl",
+        ],
+        "include/mlir/Dialect/LLVMIR/ROCDLOpsTypes.cpp.inc": [
+            "-gen-typedef-defs",
+            "-typedefs-dialect=rocdl",
         ],
         "include/mlir/Dialect/LLVMIR/ROCDLOpsDialect.h.inc": [
             "-gen-dialect-decls",
@@ -10052,6 +10099,7 @@ cc_library(
         ":ToLLVMIRTranslation",
         ":TransformUtils",
         ":Transforms",
+        "//llvm:Analysis",
         "//llvm:Core",
         "//llvm:FrontendOpenMP",
         "//llvm:Support",
@@ -10409,6 +10457,7 @@ cc_library(
         ":MLProgramTransforms",
         ":MPIDialect",
         ":MathDialect",
+        ":MemRefAllocationOpInterfaceImpl",
         ":MemRefDialect",
         ":MemRefTransforms",
         ":NVGPUDialect",
@@ -14557,14 +14606,23 @@ cc_library(
         [
             "lib/Dialect/MemRef/Transforms/*.cpp",
         ],
+        exclude = [
+            "lib/Dialect/MemRef/Transforms/AllocationOpInterfaceImpl.cpp",
+        ],
     ),
-    hdrs = glob(["include/mlir/Dialect/MemRef/Transforms/*.h"]),
+    hdrs = glob(
+        [
+            "include/mlir/Dialect/MemRef/Transforms/*.h",
+        ],
+        exclude = [
+            "include/mlir/Dialect/MemRef/Transforms/AllocationOpInterfaceImpl.h",
+        ],
+    ),
     includes = ["include"],
     deps = [
         ":AffineDialect",
         ":AffineTransforms",
         ":AffineUtils",
-        ":AllocationOpInterface",
         ":ArithDialect",
         ":ArithTransforms",
         ":ArithUtils",
@@ -14591,6 +14649,19 @@ cc_library(
         ":VectorDialect",
         ":VectorUtils",
         "//llvm:Support",
+    ],
+)
+
+cc_library(
+    name = "MemRefAllocationOpInterfaceImpl",
+    srcs = ["lib/Dialect/MemRef/Transforms/AllocationOpInterfaceImpl.cpp"],
+    hdrs = ["include/mlir/Dialect/MemRef/Transforms/AllocationOpInterfaceImpl.h"],
+    includes = ["include"],
+    deps = [
+        ":AllocationOpInterface",
+        ":BufferizationDialect",
+        ":IR",
+        ":MemRefDialect",
     ],
 )
 
@@ -15150,6 +15221,7 @@ cc_library(
         ":FunctionInterfaces",
         ":IR",
         ":LoopLikeInterface",
+        ":MemRefAllocationOpInterfaceImpl",
         ":MemRefDialect",
         ":MemRefUtils",
         ":Pass",
@@ -15177,6 +15249,7 @@ cc_library(
         ":FuncDialect",
         ":IR",
         ":LoopLikeInterface",
+        ":MemRefAllocationOpInterfaceImpl",
         ":MemRefDialect",
         ":Pass",
         ":SCFDialect",
@@ -15393,10 +15466,12 @@ cc_binary(
     local_defines = ["MLIR_INCLUDE_TESTS"],
     stamp = 0,
     deps = [
+        ":AllExtensions",
         ":AllPassesAndDialects",
         ":IR",
         ":MlirReduceLib",
         ":RegisterAllDialects",
+        ":RegisterAllExtensions",
         ":RegisterAllPasses",
         "//mlir/test:TestDialect",
     ],
