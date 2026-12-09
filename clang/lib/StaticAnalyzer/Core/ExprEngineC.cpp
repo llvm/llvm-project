@@ -857,12 +857,9 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
   };
 
   switch (U->getOpcode()) {
-  default: {
-    ExplodedNodeSet Tmp;
-    VisitIncrementDecrementOperator(U, Pred, Tmp);
-    Dst.insert(Tmp);
+  default:
+    VisitIncrementDecrementOperator(U, Pred, Dst);
     break;
-  }
   case UO_Real: {
     // FIXME: We don't have complex SValues yet.
     if (Ex->getType()->isAnyComplexType()) {
