@@ -19,6 +19,7 @@ add_clang_library(clangDaemonTweaks OBJECT
   DumpAST.cpp
   ExpandDeducedType.cpp
   ExpandMacro.cpp
+  ExpandStructuredBinding.cpp
   ExtractFunction.cpp
   ExtractVariable.cpp
   MemberwiseConstructor.cpp
