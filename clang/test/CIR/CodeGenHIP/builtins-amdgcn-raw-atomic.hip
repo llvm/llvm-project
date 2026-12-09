@@ -1,9 +1,9 @@
 // REQUIRES: amdgpu-registered-target
-// RUN: %clang_cc1 -triple amdgpu9.42-amd-amdhsa -x hip -fclangir -fcuda-is-device -emit-cir %s -o - \
+// RUN: %clang_cc1 -triple amdgpu9.42-amd-amdhsa -x hip -fclangir -fcuda-is-device -verify -emit-cir %s -o - \
 // RUN: | FileCheck --check-prefix=CIR %s
-// RUN: %clang_cc1 -triple amdgpu9.42-amd-amdhsa -x hip -fclangir -fcuda-is-device -emit-llvm %s -o - \
+// RUN: %clang_cc1 -triple amdgpu9.42-amd-amdhsa -x hip -fclangir -fcuda-is-device -verify -emit-llvm %s -o - \
 // RUN: | FileCheck --check-prefix=LLVM %s
-// RUN: %clang_cc1 -triple amdgpu9.42-amd-amdhsa -x hip -fcuda-is-device -emit-llvm %s -o - \
+// RUN: %clang_cc1 -triple amdgpu9.42-amd-amdhsa -x hip -fcuda-is-device -verify -emit-llvm %s -o - \
 // RUN: | FileCheck --check-prefix=LLVM %s
 
 #define __device__ __attribute__((device))
@@ -33,6 +33,14 @@ __device__ unsigned int inc32(unsigned int volatile *p, unsigned int v) {
 // LLVM: atomicrmw uinc_wrap ptr %{{.+}}, i32 %{{.+}} syncscope("agent") seq_cst, align 4, !amdgpu.no.fine.grained.memory
 __device__ unsigned int inc32_nonvolatile(unsigned int *p, unsigned int v) {
   return __builtin_amdgcn_atomic_inc32(p, v, __ATOMIC_SEQ_CST, "agent");
+}
+
+// CIR-LABEL: @_Z19inc32_invalid_orderPjj
+// CIR: cir.atomic.fetch uinc_wrap relaxed syncscope(device) fetch_first %{{.+}}, %{{.+}} : (!cir.ptr<!u32i>, !u32i) -> !u32i {cir.amdgpu_raw_atomic}
+// LLVM-LABEL: @_Z19inc32_invalid_orderPjj
+// LLVM: atomicrmw uinc_wrap ptr %{{.+}}, i32 %{{.+}} syncscope("agent") monotonic, align 4, !amdgpu.no.fine.grained.memory
+__device__ unsigned int inc32_invalid_order(unsigned int *p, unsigned int v) {
+  return __builtin_amdgcn_atomic_inc32(p, v, 42, "agent"); // expected-warning {{memory order argument to atomic operation is invalid}}
 }
 
 // CIR-LABEL: @_Z5inc64PVmm
