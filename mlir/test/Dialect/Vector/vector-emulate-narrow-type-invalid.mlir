@@ -1,6 +1,6 @@
 // RUN: split-file %s %t
-// RUN: mlir-opt --test-emulate-narrow-int="arith-compute-bitwidth=1 memref-load-bitwidth=8" --verify-diagnostics --split-input-file %t/masked-read.mlir
-// RUN: mlir-opt --test-emulate-narrow-int="memref-load-bitwidth=32" --cse --verify-diagnostics --split-input-file %t/non-subbyte-read.mlir
+// RUN: mlir-opt %t/masked-read.mlir --test-emulate-narrow-int="arith-compute-bitwidth=1 memref-load-bitwidth=8" --verify-diagnostics
+// RUN: mlir-opt %t/non-subbyte-read.mlir --test-emulate-narrow-int="memref-load-bitwidth=32" --verify-diagnostics
 
 //--- masked-read.mlir
 

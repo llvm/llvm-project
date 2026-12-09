@@ -729,3 +729,73 @@ func.func @vector_maskedstore_i4_arith_constant(%val_to_store: vector<8xi4>) {
 // CHECK: %[[SELECT:.+]] = arith.select %[[MASK]], %[[VAL_TO_STORE]], %[[LOAD_UPCAST]]
 // CHECK: %[[SELECT_DOWNCAST:.+]] = vector.bitcast %[[SELECT]]
 // CHECK: vector.maskedstore %[[ALLOC]][%[[IDX_FLATTENED]]], %[[COMPRESSED_MASK]], %[[SELECT_DOWNCAST]]
+
+// -----
+
+// Preserve i1 transfer reads when computing divisibility for narrow types.
+// CHECK-LABEL: func @vector_transfer_read_i1(
+// CHECK: %[[READ:.*]] = vector.transfer_read {{.*}} : memref<6xi8>, vector<1xi8>
+// CHECK: %[[BITS:.*]] = vector.bitcast %[[READ]] : vector<1xi8> to vector<8xi1>
+// CHECK: return %[[BITS]] : vector<8xi1>
+// CHECK32-LABEL: func @vector_transfer_read_i1(
+// CHECK32: vector.transfer_read
+// CHECK32: vector.bitcast {{.*}} to vector<{{.*}}xi1>
+// CHECK32: return {{.*}} : vector<8xi1>
+func.func @vector_transfer_read_i1(%i: index, %j: index) -> vector<8xi1> {
+  %pad = arith.constant false
+  %alloc = memref.alloc() : memref<3x16xi1>
+  %read = vector.transfer_read %alloc[%i, %j], %pad {in_bounds = [true]} :
+    memref<3x16xi1>, vector<8xi1>
+  return %read : vector<8xi1>
+}
+
+// -----
+
+// Non-sub-byte elements must not reach the sub-byte-only size helper.
+// CHECK-LABEL: func @vector_transfer_read_i8(
+// CHECK: vector.transfer_read {{.*}} : memref<16xi8>, vector<8xi8>
+// CHECK32-LABEL: func @vector_transfer_read_i8(
+// CHECK32: %[[READ:.*]] = vector.transfer_read {{.*}} : memref<4xi32>, vector<2xi32>
+// CHECK32: %[[BITS:.*]] = vector.bitcast %[[READ]] : vector<2xi32> to vector<8xi8>
+// CHECK32: return %[[BITS]] : vector<8xi8>
+func.func @vector_transfer_read_i8(%i: index) -> vector<8xi8> {
+  %pad = arith.constant 0 : i8
+  %alloc = memref.alloc() : memref<16xi8>
+  %read = vector.transfer_read %alloc[%i], %pad {in_bounds = [true]} :
+    memref<16xi8>, vector<8xi8>
+  return %read : vector<8xi8>
+}
+
+// -----
+
+// Non-sub-byte elements must not reach the sub-byte-only size helper.
+// CHECK-LABEL: func @vector_transfer_read_i16(
+// CHECK: vector.transfer_read {{.*}} : memref<16xi16>, vector<8xi16>
+// CHECK32-LABEL: func @vector_transfer_read_i16(
+// CHECK32: %[[READ:.*]] = vector.transfer_read {{.*}} : memref<8xi32>, vector<4xi32>
+// CHECK32: %[[BITS:.*]] = vector.bitcast %[[READ]] : vector<4xi32> to vector<8xi16>
+// CHECK32: return %[[BITS]] : vector<8xi16>
+func.func @vector_transfer_read_i16(%i: index) -> vector<8xi16> {
+  %pad = arith.constant 0 : i16
+  %alloc = memref.alloc() : memref<16xi16>
+  %read = vector.transfer_read %alloc[%i], %pad {in_bounds = [true]} :
+    memref<16xi16>, vector<8xi16>
+  return %read : vector<8xi16>
+}
+
+// -----
+
+// Non-sub-byte elements must not reach the sub-byte-only size helper.
+// CHECK-LABEL: func @vector_transfer_read_f16(
+// CHECK: vector.transfer_read {{.*}} : memref<16xf16>, vector<8xf16>
+// CHECK32-LABEL: func @vector_transfer_read_f16(
+// CHECK32: %[[READ:.*]] = vector.transfer_read {{.*}} : memref<8xi32>, vector<4xi32>
+// CHECK32: %[[BITS:.*]] = vector.bitcast %[[READ]] : vector<4xi32> to vector<8xf16>
+// CHECK32: return %[[BITS]] : vector<8xf16>
+func.func @vector_transfer_read_f16(%i: index) -> vector<8xf16> {
+  %pad = arith.constant 0.0 : f16
+  %alloc = memref.alloc() : memref<16xf16>
+  %read = vector.transfer_read %alloc[%i], %pad {in_bounds = [true]} :
+    memref<16xf16>, vector<8xf16>
+  return %read : vector<8xf16>
+}

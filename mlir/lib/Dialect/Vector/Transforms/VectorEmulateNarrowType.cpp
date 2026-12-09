@@ -51,9 +51,9 @@ using MemRefValue = TypedValue<MemRefType>;
 // Utils
 //===----------------------------------------------------------------------===//
 
-/// Returns true for element widths supported by this sub-byte emulation. This
-/// is intentionally width-only: both integer and float element types with these
-/// widths are handled by patterns that adhere to this restriction.
+/// Returns true for element widths supported by aligned sub-byte conversions.
+/// This is intentionally width-only: both integer and float element types with
+/// these widths are handled by patterns that adhere to this restriction.
 ///
 /// If you require support for other bit-widths, please use
 /// https://github.com/llvm/llvm-project/issues/131529 to discuss your
@@ -1326,11 +1326,6 @@ struct ConvertVectorTransferRead final
         cast<MemRefType>(adaptor.getBase().getType()).getElementType();
     Type emulatedElemTy = op.getType().getElementType();
     int emulatedBits = emulatedElemTy.getIntOrFloatBitWidth();
-    if (!isSupportedSubByteElementWidth(emulatedBits))
-      return rewriter.notifyMatchFailure(
-          op, "only 2-bit and 4-bit sub-byte type is supported at this "
-              "moment");
-
     int containerBits = containerElemTy.getIntOrFloatBitWidth();
 
     // Check per-element alignment.
@@ -1344,8 +1339,7 @@ struct ConvertVectorTransferRead final
     auto origElements = op.getVectorType().getNumElements();
 
     // Note, per-element-alignment was already verified above.
-    bool isDivisibleInSize =
-        fitsInMultiByteContainerTy(op.getVectorType(), containerElemTy);
+    bool isDivisibleInSize = origElements % emulatedPerContainerElem == 0;
 
     // Pad the padding value with 0s on the left. These bits are discarded and
     // thus their values don't matter.
