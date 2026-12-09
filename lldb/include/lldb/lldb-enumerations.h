@@ -1652,6 +1652,9 @@ FLAGS_ENUM(SymtabState){
     /// A SymbolFile added symbols to, or updated symbols in, the ObjectFile's
     /// symbols.
     eSymtabStateSymbolFileAddedSymbols = (1u << 3),
+    /// A Bloom filter of the symbol names is in the DataFileCache: it was
+    /// loaded from it, saved to it, or was already there.
+    eSymtabStateHasCachedBloomFilter = (1u << 4),
 };
 LLDB_MARK_AS_BITMASK_ENUM(SymtabState)
 

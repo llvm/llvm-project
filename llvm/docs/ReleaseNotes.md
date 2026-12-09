@@ -697,6 +697,9 @@ Makes programs 10x faster by doing Special New Thing.
   using these methods may have to be updated as a result.
 * `SBInitializationOptions` carries process-wide options to a new
   `SBDebugger::Initialize` overload.
+* `lldb.eSymtabStateHasCachedBloomFilter` is a new `SymtabState` flag, returned
+  by `SBModule.GetSymtabState()`: a Bloom filter of the module's symbol names is
+  in the LLDB index cache. `image list --symtab-state-flags` shows it as `B`.
 
 #### Windows
 
