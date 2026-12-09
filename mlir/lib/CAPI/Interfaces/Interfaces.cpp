@@ -241,9 +241,10 @@ void mlirConditionallySpeculatableOpInterfaceAttachFallbackModel(
 
   assert(opInfo.has_value() && "operation not found in context");
 
-  [[maybe_unused]] bool attached =
+  [[maybe_unused]] LogicalResult attached =
       ConditionallySpeculatableCallbackRegistry::attach(*opInfo, callbacks);
-  assert(attached && "operation already implements ConditionallySpeculatable");
+  assert(succeeded(attached) &&
+         "operation already implements ConditionallySpeculatable");
 }
 
 MlirSpeculatability mlirConditionallySpeculatableOpInterfaceGetSpeculatability(
@@ -432,9 +433,10 @@ void mlirMemoryEffectsOpInterfaceAttachFallbackModel(
 
   assert(opInfo.has_value() && "operation not found in context");
 
-  [[maybe_unused]] bool attached =
+  [[maybe_unused]] LogicalResult attached =
       MemoryEffectsCallbackRegistry::attach(*opInfo, callbacks);
-  assert(attached && "operation already implements MemoryEffectsOpInterface");
+  assert(succeeded(attached) &&
+         "operation already implements MemoryEffectsOpInterface");
 }
 
 void mlirMemoryEffectsOpInterfaceGetEffects(

@@ -280,9 +280,10 @@ void mlirTransformOpInterfaceAttachFallbackModel(
 
   assert(opInfo.has_value() && "operation not found in context");
 
-  [[maybe_unused]] bool attached =
+  [[maybe_unused]] LogicalResult attached =
       TransformOpCallbackRegistry::attach(*opInfo, callbacks);
-  assert(attached && "operation already implements TransformOpInterface");
+  assert(succeeded(attached) &&
+         "operation already implements TransformOpInterface");
 }
 
 //===---------------------------------------------------------------------===//
@@ -348,9 +349,9 @@ void mlirPatternDescriptorOpInterfaceAttachFallbackModel(
 
   assert(opInfo.has_value() && "operation not found in context");
 
-  [[maybe_unused]] bool attached =
+  [[maybe_unused]] LogicalResult attached =
       PatternDescriptorCallbackRegistry::attach(*opInfo, callbacks);
-  assert(attached &&
+  assert(succeeded(attached) &&
          "operation already implements PatternDescriptorOpInterface");
 }
 
