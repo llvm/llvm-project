@@ -4656,10 +4656,8 @@ define i1 @or_fcmp_reassoc4(i1 %x, double %a, double %b) {
 
 define i1 @or_ueq_posinf_with_uge(double %x) {
 ; CHECK-LABEL: @or_ueq_posinf_with_uge(
-; CHECK-NEXT:    [[A:%.*]] = fcmp ueq double [[X:%.*]], +inf
-; CHECK-NEXT:    [[B:%.*]] = fcmp uge double [[X]], 7.000000e+00
-; CHECK-NEXT:    [[R:%.*]] = or i1 [[A]], [[B]]
-; CHECK-NEXT:    ret i1 [[R]]
+; CHECK-NEXT:    [[B:%.*]] = fcmp uge double [[X:%.*]], 7.000000e+00
+; CHECK-NEXT:    ret i1 [[B]]
 ;
   %a = fcmp ueq double %x, +inf
   %b = fcmp uge double %x, 7.0
@@ -4669,10 +4667,8 @@ define i1 @or_ueq_posinf_with_uge(double %x) {
 
 define i1 @or_ueq_neginf_with_ule(double %x) {
 ; CHECK-LABEL: @or_ueq_neginf_with_ule(
-; CHECK-NEXT:    [[A:%.*]] = fcmp ueq double [[X:%.*]], -inf
-; CHECK-NEXT:    [[B:%.*]] = fcmp ule double [[X]], 7.000000e+00
-; CHECK-NEXT:    [[R:%.*]] = or i1 [[A]], [[B]]
-; CHECK-NEXT:    ret i1 [[R]]
+; CHECK-NEXT:    [[B:%.*]] = fcmp ule double [[X:%.*]], 7.000000e+00
+; CHECK-NEXT:    ret i1 [[B]]
 ;
   %a = fcmp ueq double %x, -inf
   %b = fcmp ule double %x, 7.0
@@ -4682,12 +4678,10 @@ define i1 @or_ueq_neginf_with_ule(double %x) {
 
 define i1 @or_ueq_posinf_with_unordered_range_checks(double %x) {
 ; CHECK-LABEL: @or_ueq_posinf_with_unordered_range_checks(
-; CHECK-NEXT:    [[ISINF:%.*]] = fcmp ueq double [[X:%.*]], +inf
-; CHECK-NEXT:    [[LO:%.*]] = fcmp ule double [[X]], -9.000000e+00
+; CHECK-NEXT:    [[LO:%.*]] = fcmp ule double [[X:%.*]], -9.000000e+00
 ; CHECK-NEXT:    [[HI:%.*]] = fcmp uge double [[X]], 1.000000e+01
 ; CHECK-NEXT:    [[RANGE:%.*]] = or i1 [[LO]], [[HI]]
-; CHECK-NEXT:    [[R:%.*]] = or i1 [[ISINF]], [[RANGE]]
-; CHECK-NEXT:    ret i1 [[R]]
+; CHECK-NEXT:    ret i1 [[RANGE]]
 ;
   %isinf = fcmp ueq double %x, +inf
   %lo = fcmp ule double %x, -9.0
@@ -4700,10 +4694,8 @@ define i1 @or_ueq_posinf_with_unordered_range_checks(double %x) {
 define i1 @or_fabs_oeq_posinf_with_ogt(double %x) {
 ; CHECK-LABEL: @or_fabs_oeq_posinf_with_ogt(
 ; CHECK-NEXT:    [[FABS:%.*]] = call double @llvm.fabs.f64(double [[X:%.*]])
-; CHECK-NEXT:    [[ISINF:%.*]] = fcmp oeq double [[FABS]], +inf
 ; CHECK-NEXT:    [[BIG:%.*]] = fcmp ogt double [[FABS]], 7.000000e+00
-; CHECK-NEXT:    [[R:%.*]] = or i1 [[ISINF]], [[BIG]]
-; CHECK-NEXT:    ret i1 [[R]]
+; CHECK-NEXT:    ret i1 [[BIG]]
 ;
   %fabs = call double @llvm.fabs.f64(double %x)
   %isinf = fcmp oeq double %fabs, +inf

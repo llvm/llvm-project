@@ -5122,10 +5122,8 @@ declare half @llvm.copysign.f16(half, half)
 
 define i1 @and_one_posinf_with_olt(double %x) {
 ; CHECK-LABEL: @and_one_posinf_with_olt(
-; CHECK-NEXT:    [[A:%.*]] = fcmp one double [[X:%.*]], +inf
-; CHECK-NEXT:    [[B:%.*]] = fcmp olt double [[X]], 7.000000e+00
-; CHECK-NEXT:    [[R:%.*]] = and i1 [[A]], [[B]]
-; CHECK-NEXT:    ret i1 [[R]]
+; CHECK-NEXT:    [[B:%.*]] = fcmp olt double [[X:%.*]], 7.000000e+00
+; CHECK-NEXT:    ret i1 [[B]]
 ;
   %a = fcmp one double %x, +inf
   %b = fcmp olt double %x, 7.0
@@ -5135,10 +5133,8 @@ define i1 @and_one_posinf_with_olt(double %x) {
 
 define i1 @and_one_neginf_with_oge(double %x) {
 ; CHECK-LABEL: @and_one_neginf_with_oge(
-; CHECK-NEXT:    [[A:%.*]] = fcmp one double [[X:%.*]], -inf
-; CHECK-NEXT:    [[B:%.*]] = fcmp oge double [[X]], 7.000000e+00
-; CHECK-NEXT:    [[R:%.*]] = and i1 [[A]], [[B]]
-; CHECK-NEXT:    ret i1 [[R]]
+; CHECK-NEXT:    [[B:%.*]] = fcmp oge double [[X:%.*]], 7.000000e+00
+; CHECK-NEXT:    ret i1 [[B]]
 ;
   %a = fcmp one double %x, -inf
   %b = fcmp oge double %x, 7.0
@@ -5149,10 +5145,8 @@ define i1 @and_one_neginf_with_oge(double %x) {
 define i1 @and_fabs_one_posinf_with_olt(double %x) {
 ; CHECK-LABEL: @and_fabs_one_posinf_with_olt(
 ; CHECK-NEXT:    [[FABS:%.*]] = call double @llvm.fabs.f64(double [[X:%.*]])
-; CHECK-NEXT:    [[FINITE:%.*]] = fcmp one double [[FABS]], +inf
 ; CHECK-NEXT:    [[SMALL:%.*]] = fcmp olt double [[FABS]], 7.000000e+00
-; CHECK-NEXT:    [[R:%.*]] = and i1 [[FINITE]], [[SMALL]]
-; CHECK-NEXT:    ret i1 [[R]]
+; CHECK-NEXT:    ret i1 [[SMALL]]
 ;
   %fabs = call double @llvm.fabs.f64(double %x)
   %finite = fcmp one double %fabs, +inf
@@ -5247,5 +5241,21 @@ define i1 @and_fabs_isfinite_with_ninf_range_check_logical_negative(double %x) {
   %hi = fcmp ninf olt double %x, 10.0
   %range = select i1 %lo, i1 %hi, i1 false
   %r = select i1 %finite, i1 %range, i1 false
+  ret i1 %r
+}
+
+; The exact one/une infinity regions of ppc_fp128 are unknown, because its
+; largest value is conservative. Intersecting them with the largest finite
+; value would claim an empty set, but the check below is true there.
+define i1 @and_not_inf_is_largest_finite_ppc_fp128(ppc_fp128 %x) {
+; CHECK-LABEL: @and_not_inf_is_largest_finite_ppc_fp128(
+; CHECK-NEXT:    [[NOT_INF:%.*]] = fcmp one ppc_fp128 [[X:%.*]], +inf
+; CHECK-NEXT:    [[IS_LARGEST:%.*]] = fcmp oeq ppc_fp128 [[X]], f0x7C8FFFFFFFFFFFFF7FEFFFFFFFFFFFFF
+; CHECK-NEXT:    [[R:%.*]] = and i1 [[NOT_INF]], [[IS_LARGEST]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %not_inf = fcmp one ppc_fp128 %x, 0xM7FF00000000000000000000000000000
+  %is_largest = fcmp oeq ppc_fp128 %x, 0xM7fefffffffffffff7c8fffffffffffff
+  %r = and i1 %not_inf, %is_largest
   ret i1 %r
 }
