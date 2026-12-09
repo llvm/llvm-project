@@ -2173,11 +2173,12 @@ static bool isSignedMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A,
       continue;
     auto IsKnown = [&](Value *Op) {
       Decomposition Side = decompose(Op, Info, /*IsSigned=*/true, DL);
-      if (Side.mul(Coefficient) || Side.add(Rest) || Side.mul(-1))
+      if (Side.mul(Coefficient) || Side.add(Rest))
         return false;
       SmallVector<Value *> NewVariables;
-      RowTy R = getRowForLessEqual(Decomposition(Pred == CmpInst::ICMP_SLT),
-                                   Side, Value2Index, NewVariables);
+      RowTy R = getRowForLessEqual(
+          Side, Decomposition((Pred == CmpInst::ICMP_SLT) ? -1 : 0),
+          Value2Index, NewVariables);
       return !R.empty() && R.back().Id <= Value2Index.size() &&
              Info.getCS(/*Signed=*/true).isConditionImpliedInSubSystem(R);
     };
