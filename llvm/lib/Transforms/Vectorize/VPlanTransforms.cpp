@@ -1980,10 +1980,10 @@ static void removeCommonBlendMask(VPBlendRecipe *Blend) {
                m_LogicalAnd(m_Specific(CommonEdgeMask), m_VPValue())))
       return;
   for (unsigned I = 0; I < Blend->getNumIncomingValues(); I++) {
-    VPValue *OldMask = Blend->getMask(I);
-    Blend->setMask(I, OldMask->getDefiningRecipe()->getOperand(1));
+    auto *OldMask = cast<VPSingleDefRecipe>(Blend->getMask(I));
+    Blend->setMask(I, OldMask->getOperand(1));
     if (OldMask->user_empty())
-      OldMask->getDefiningRecipe()->eraseFromParent();
+      OldMask->eraseFromParent();
   }
 }
 
