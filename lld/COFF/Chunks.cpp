@@ -550,9 +550,22 @@ void SectionChunk::writeAndRelocateSubsection(ArrayRef<uint8_t> sec,
     // Relocations must not straddle the beginning or end of a subsection.
     if (rel.VirtualAddress < vaBegin)
       continue;
-    if (rel.VirtualAddress + 1 >= vaEnd)
+    if (rel.VirtualAddress >= vaEnd)
       break;
-    applyRelocation(&buf[rel.VirtualAddress - vaBegin], rel);
+    // A malformed object file may still have a relocation that straddles the
+    // end of the subsection. A relocation writes at most 8 bytes, so apply one
+    // that is close to the end to a temporary copy, and copy back only the
+    // bytes that belong to this subsection.
+    uint8_t *off = buf + (rel.VirtualAddress - vaBegin);
+    size_t avail = vaEnd - rel.VirtualAddress;
+    if (avail >= sizeof(uint64_t)) {
+      applyRelocation(off, rel);
+      continue;
+    }
+    uint8_t tmp[sizeof(uint64_t)] = {};
+    memcpy(tmp, off, avail);
+    applyRelocation(tmp, rel);
+    memcpy(off, tmp, avail);
   }
 }
 
