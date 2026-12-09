@@ -1824,18 +1824,19 @@ static cir::FuncOp getItaniumDynamicCastFn(CIRGenFunction &cgf) {
   mlir::Type rttiPtrTy = cgf.getBuilder().getUInt8PtrTy();
   mlir::Type ptrDiffTy = cgf.convertType(cgf.getContext().getPointerDiffType());
 
-  // TODO(cir): mark the function as willreturn readonly.
-  assert(!cir::MissingFeatures::opFuncWillReturn());
-  assert(!cir::MissingFeatures::opFuncReadOnly());
-
   // TODO(cir): set the calling convention of the runtime function.
   assert(!cir::MissingFeatures::opFuncCallingConv());
 
   cir::FuncType FTy = cgf.getBuilder().getFuncType(
       {voidPtrTy, rttiPtrTy, rttiPtrTy, ptrDiffTy}, voidPtrTy);
   cir::FuncOp fn = cgf.cgm.createRuntimeFunction(FTy, "__dynamic_cast");
-  fn->setAttr(cir::CIRDialect::getNoThrowAttrName(),
-              mlir::UnitAttr::get(cgf.getBuilder().getContext()));
+
+  // Mark the function as nounwind willreturn readonly.
+  mlir::MLIRContext *ctx = cgf.getBuilder().getContext();
+  fn->setAttr(cir::CIRDialect::getNoThrowAttrName(), mlir::UnitAttr::get(ctx));
+  fn->setAttr(cir::CIRDialect::getWillReturnAttrName(),
+              mlir::UnitAttr::get(ctx));
+  fn.setMemoryEffectsAttr(cir::MemoryEffectsAttr::readOnly(ctx));
   return fn;
 }
 
@@ -2274,23 +2275,26 @@ static mlir::Value performTypeAdjustment(CIRGenFunction &cgf,
   mlir::Value v =
       builder.createPtrBitcast(initialPtr.getPointer(), builder.getUInt8Ty());
   auto i8PtrTy = mlir::cast<cir::PointerType>(v.getType());
+  CharUnits vAlign = initialPtr.getAlignment();
 
   // In a base-to-derived cast, the non-virtual adjustment is applied first.
   if (nonVirtualAdjustment && !isReturnAdjustment) {
     cir::ConstantOp offsetConst = builder.getSInt64(nonVirtualAdjustment, loc);
     v = cir::PtrStrideOp::create(builder, loc, i8PtrTy, v, offsetConst,
                                  /*in_bounds=*/true);
+    vAlign =
+        vAlign.alignmentAtOffset(CharUnits::fromQuantity(nonVirtualAdjustment));
   }
 
   // Perform the virtual adjustment if we have one.
   mlir::Value resultPtr;
   if (virtualAdjustment) {
-    mlir::Value vtablePtr = cgf.getVTablePtr(
-        loc, Address(v, clang::CharUnits::One()), unadjustedClass);
+    mlir::Value vtablePtr =
+        cgf.getVTablePtr(loc, Address(v, vAlign), unadjustedClass);
 
     mlir::Value offset = cir::VTableGetOffsetOp::create(
         builder, loc, cgf.ptrDiffTy, vtablePtr,
-        getVTableEntryIndex(cgf.cgm, virtualAdjustment));
+        getVTableEntryIndex(cgf.cgm, virtualAdjustment), /*in_bounds=*/true);
 
     resultPtr = cir::PtrStrideOp::create(builder, loc, i8PtrTy, v, offset,
                                          /*in_bounds=*/true);

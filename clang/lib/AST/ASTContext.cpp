@@ -6767,9 +6767,12 @@ QualType ASTContext::getObjCInterfaceType(const ObjCInterfaceDecl *Decl,
     return QualType(PrevDecl->TypeForDecl, 0);
   }
 
-  // Prefer the definition, if there is one.
-  if (const ObjCInterfaceDecl *Def = Decl->getDefinition())
-    Decl = Def;
+  // Prefer the definition, if there is one. An implicit declaration has none
+  // when it is created, and looking for one can load declarations from an AST
+  // file that refer back to the declaration being created, so skip it here.
+  if (!Decl->isImplicit())
+    if (const ObjCInterfaceDecl *Def = Decl->getDefinition())
+      Decl = Def;
 
   void *Mem = Allocate(sizeof(ObjCInterfaceType), alignof(ObjCInterfaceType));
   auto *T = new (Mem) ObjCInterfaceType(Decl);
