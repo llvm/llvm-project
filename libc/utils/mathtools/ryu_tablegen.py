@@ -111,7 +111,10 @@ def ceil_log10_pow2(e):
 
 def length_for_num(idx, index_size=IDX_SIZE):
     return (
-        ceil_log10_pow2(idx * index_size) + ceil_log10_pow2(MANT_WIDTH) + BLOCK_SIZE - 1
+        ceil_log10_pow2(idx * index_size)
+        + ceil_log10_pow2(MANT_WIDTH + 1)
+        + BLOCK_SIZE
+        - 1
     ) // BLOCK_SIZE
 
 
