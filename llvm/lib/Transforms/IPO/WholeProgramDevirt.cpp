@@ -2594,19 +2594,22 @@ bool DevirtModule::run() {
                      cast<MDString>(S.first.TypeID)->getString())
                  .WPDRes[S.first.ByteOffset];
 
-    // Whether any caller uses `null_pointer_is_valid`.
-    auto CallerUsesNullPointerIsDefined = [](const CallSiteInfo &CSI) {
-      return any_of(CSI.CallSites, [](const VirtualCallSite &VCS) {
-        return NullPointerIsDefined(
-            VCS.CB.getFunction(),
-            VCS.CB.getCalledOperand()->getType()->getPointerAddressSpace());
-      });
+    // Whether calling null may be defined behavior for a caller of this slot.
+    // Callers in other modules are not visible here, so be conservative.
+    auto CallingNullMayBeDefined = [](const CallSiteInfo &CSI) {
+      return CSI.isExported() ||
+             any_of(CSI.CallSites, [](const VirtualCallSite &VCS) {
+               return NullPointerIsDefined(VCS.CB.getFunction(),
+                                           VCS.CB.getCalledOperand()
+                                               ->getType()
+                                               ->getPointerAddressSpace());
+             });
     };
 
     // Whether a NULL slot indicates that there is no valid call target.
-    bool SkipNullSlots = !CallerUsesNullPointerIsDefined(S.second.CSInfo) &&
+    bool SkipNullSlots = !CallingNullMayBeDefined(S.second.CSInfo) &&
                          none_of(S.second.ConstCSInfo, [&](auto &P) {
-                           return CallerUsesNullPointerIsDefined(P.second);
+                           return CallingNullMayBeDefined(P.second);
                          });
 
     bool HasPublicTarget = true;
