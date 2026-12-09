@@ -20,7 +20,6 @@
 // std::enumerate_view::<iterator>::iterator_concept;
 
 #include <ranges>
-#include <tuple>
 #include <type_traits>
 
 #include "test_iterators.h"
@@ -71,8 +70,8 @@ constexpr void test() {
 
   // Check `iterator_category` for various categories of ranges
   {
-    static_assert(!HasIteratorCategory<EnumerateIteratorFor<cpp17_input_iterator<int*>>>);
-    static_assert(!HasIteratorCategory<EnumerateIteratorFor<cpp20_input_iterator<int*>>>);
+    static_assert(HasIteratorCategory<EnumerateIteratorFor<cpp17_input_iterator<int*>>>);
+    static_assert(HasIteratorCategory<EnumerateIteratorFor<cpp20_input_iterator<int*>>>);
     static_assert(std::is_same_v<EnumerateIteratorFor<ForwardIteratorWithInputCategory>::iterator_category,
                                  std::input_iterator_tag>);
     static_assert(
