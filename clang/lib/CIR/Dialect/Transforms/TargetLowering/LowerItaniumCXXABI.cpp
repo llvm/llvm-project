@@ -839,8 +839,23 @@ LowerItaniumCXXABI::lowerVTableGetTypeInfo(cir::VTableGetTypeInfoOp op,
                                            mlir::OpBuilder &builder) const {
   // The Itanium ABI always places the pointer to the type_info at entry -1 in
   // the vtable.
-  return cir::VTableGetEntryOp::create(builder, op->getLoc(), op.getType(),
-                                       op.getVptr(), /*index=*/-1);
+  mlir::Location loc = op->getLoc();
+  if (!cir::usesRelativeVTables(op->getParentOfType<mlir::ModuleOp>()))
+    return cir::VTableGetEntryOp::create(builder, loc, op.getType(),
+                                         op.getVptr(), /*index=*/-1);
+
+  // In the relative layout the entry refers to a hidden proxy of the type_info
+  // pointer, which has to be loaded.
+  auto proxyPtrTy = cir::PointerType::get(op.getType());
+  mlir::Value proxy = cir::VTableGetEntryOp::create(builder, loc, proxyPtrTy,
+                                                    op.getVptr(), /*index=*/-1);
+  unsigned ptrAlign =
+      lm.getTarget().getPointerAlign(clang::LangAS::Default) / 8;
+  return cir::LoadOp::create(
+      builder, loc, proxy, /*isDeref=*/false, /*isVolatile=*/false,
+      /*isNontemporal=*/false, builder.getI64IntegerAttr(ptrAlign),
+      cir::SyncScopeKindAttr(), cir::MemOrderAttr(),
+      /*invariant=*/false, /*tbaa=*/{});
 }
 
 clang::CharUnits LowerItaniumCXXABI::getArrayCookieSizeImpl(

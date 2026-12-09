@@ -3031,6 +3031,19 @@ auto HvxIdioms::processFxpMulChopped(IRBuilderBase &Builder, Instruction &In,
     Value *ShiftAmt = ConstantInt::get(Prod32->getType(), Op.Frac);
     Value *Shifted = Op.ArithShr ? Builder.CreateAShr(Prod32, ShiftAmt, "asr")
                                  : Builder.CreateLShr(Prod32, ShiftAmt, "lsr");
+    // The product of two Width-bit values takes 2*Width bits, so the shifted
+    // product only fits back into Width-bit elements once at least Width
+    // fraction bits have been dropped. With a shorter shift, truncating here
+    // would cut off bits that belong to the result, so keep the full-precision
+    // value instead and let the caller widen it to the type of the
+    // multiplication. If even that type cannot hold the product then the
+    // multiplication in the source truncated it before shifting, and the
+    // product computed here is not the value that was shifted, so bail out.
+    if (Op.Frac < Width) {
+      if (Op.ResTy->getScalarSizeInBits() < 2 * Width)
+        return nullptr;
+      return Shifted;
+    }
     return Builder.CreateTrunc(Shifted, InpTy, "trn");
   }
 
