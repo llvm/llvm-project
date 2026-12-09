@@ -327,20 +327,20 @@ define i64 @weighted_logical_or3_nested_br(i64 %gas, ptr %m, i64 %n) nounwind {
 ; CHECK-NEXT:    movq (%rsi), %rax
 ; CHECK-NEXT:    addq $32, %rax
 ; CHECK-NEXT:    cmpq 8(%rsi), %rax
-; CHECK-NEXT:    seta %r9b
+; CHECK-NEXT:    seta %r8b
 ; CHECK-NEXT:    cmpq %rax, %rdx
 ; CHECK-NEXT:    movb $1, %cl
-; CHECK-NEXT:    movb $1, %r8b
+; CHECK-NEXT:    movb $1, %r9b
 ; CHECK-NEXT:    ja .LBB16_2
 ; CHECK-NEXT:  # %bb.1: # %select.false
-; CHECK-NEXT:    movl %r9d, %r8d
+; CHECK-NEXT:    movl %r8d, %r9d
 ; CHECK-NEXT:  .LBB16_2: # %select.end
 ; CHECK-NEXT:    cmpq 16(%rsi), %rax
-; CHECK-NEXT:    seta %r9b
-; CHECK-NEXT:    testb %r8b, %r8b
+; CHECK-NEXT:    seta %r8b
+; CHECK-NEXT:    testb %r9b, %r9b
 ; CHECK-NEXT:    jne .LBB16_4
 ; CHECK-NEXT:  # %bb.3: # %select.false2
-; CHECK-NEXT:    movl %r9d, %ecx
+; CHECK-NEXT:    movl %r8d, %ecx
 ; CHECK-NEXT:  .LBB16_4: # %select.end1
 ; CHECK-NEXT:    testb %cl, %cl
 ; CHECK-NEXT:    jne slow@PLT # TAILCALL

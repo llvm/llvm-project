@@ -1684,10 +1684,7 @@ module std {
   module memory {
     module addressof                          { header "__memory/addressof.h" }
     module align                              { header "__memory/align.h" }
-    module allocate_at_least                  {
-      header "__memory/allocate_at_least.h"
-      export new.allocation_result
-    }
+    module allocate_at_least                  { header "__memory/allocate_at_least.h" }
     module allocation_guard                   { header "__memory/allocation_guard.h" }
     module allocator {
       header "__memory/allocator.h"
@@ -1782,7 +1779,6 @@ module std {
   module new {
     header "new"
     module align_val_t          { header "__new/align_val_t.h" }
-    module allocation_result    { header "__new/allocation_result.h" }
     module destroying_delete_t  { header "__new/destroying_delete_t.h" }
     module exceptions           { header "__new/exceptions.h" }
     module global_new_delete    {
@@ -1792,10 +1788,6 @@ module std {
     }
     module interference_size    { header "__new/interference_size.h" }
     module launder              { header "__new/launder.h" }
-    module new_at_least         {
-      header "__new/new_at_least.h"
-      export utility.element_count
-    }
     module new_handler          { header "__new/new_handler.h" }
     module nothrow_t            { header "__new/nothrow_t.h" }
     module placement_new_delete { header "__new/placement_new_delete.h" }
@@ -1955,6 +1947,7 @@ module std {
       export std.ranges.ref_view
     }
     module as_rvalue_view                 { header "__ranges/as_rvalue_view.h" }
+    module cartesian_product_view         { header "__ranges/cartesian_product_view.h" }
     module chunk_by_view {
       header "__ranges/chunk_by_view.h"
       export std.functional.bind_back
@@ -2068,6 +2061,13 @@ module std {
 
   module ratio {
     header "ratio"
+    export *
+  }
+
+  module rcu {
+    module rcu_domain      { header "__rcu/rcu_domain.h" }
+    module rcu_obj_base    { header "__rcu/rcu_obj_base.h" }
+    header "rcu"
     export *
   }
 
@@ -2414,8 +2414,8 @@ module std {
       export * // need to export everything from whatever backend is currently configured
     }
     module backends {
-      module default {
-        header "__pstl/backends/default.h"
+      module composition {
+        header "__pstl/backends/composition.h"
         export std_core.utility_core.empty
       }
       module serial {

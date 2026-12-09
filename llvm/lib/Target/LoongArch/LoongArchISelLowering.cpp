@@ -43,38 +43,6 @@ using namespace llvm;
 
 STATISTIC(NumTailCalls, "Number of tail calls");
 
-enum MaterializeFPImm {
-  NoMaterializeFPImm = 0,
-  MaterializeFPImm2Ins = 2,
-  MaterializeFPImm3Ins = 3,
-  MaterializeFPImm4Ins = 4,
-  MaterializeFPImm5Ins = 5,
-  MaterializeFPImm6Ins = 6
-};
-
-static cl::opt<MaterializeFPImm> MaterializeFPImmInsNum(
-    "loongarch-materialize-float-imm", cl::Hidden,
-    cl::desc("Maximum number of instructions used (including code sequence "
-             "to generate the value and moving the value to FPR) when "
-             "materializing floating-point immediates (default = 3)"),
-    cl::init(MaterializeFPImm3Ins),
-    cl::values(clEnumValN(NoMaterializeFPImm, "0", "Use constant pool"),
-               clEnumValN(MaterializeFPImm2Ins, "2",
-                          "Materialize FP immediate within 2 instructions"),
-               clEnumValN(MaterializeFPImm3Ins, "3",
-                          "Materialize FP immediate within 3 instructions"),
-               clEnumValN(MaterializeFPImm4Ins, "4",
-                          "Materialize FP immediate within 4 instructions"),
-               clEnumValN(MaterializeFPImm5Ins, "5",
-                          "Materialize FP immediate within 5 instructions"),
-               clEnumValN(MaterializeFPImm6Ins, "6",
-                          "Materialize FP immediate within 6 instructions "
-                          "(behaves same as 5 on loongarch64)")));
-
-static cl::opt<bool> ZeroDivCheck("loongarch-check-zero-division", cl::Hidden,
-                                  cl::desc("Trap on integer division by zero."),
-                                  cl::init(false));
-
 LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
                                                  const LoongArchSubtarget &STI)
     : TargetLowering(TM, STI), Subtarget(STI) {
@@ -7565,6 +7533,40 @@ static SDValue combineVectorBitOpOfBitcastShl(SDNode *N, SelectionDAG &DAG) {
   return SDValue();
 }
 
+// Undo the rewrites performANDCombine applies to (and X, mask), so that the
+// BSTRINS patterns in performORCombine match whether the DAG combiner visits
+// the OR or its operands first:
+//   (BSTRPICK X, msb, 0)              -> (and X, mask[msb:0])
+//   (shl (BSTRPICK X, msb, lsb), lsb) -> (and X, mask[msb:lsb])
+//   (shl (BSTRPICK X, msb, 0), c)     -> (shl (and X, mask[msb:0]), c)
+static SDValue unfoldBSTRPICK(SDValue V, SelectionDAG &DAG) {
+  SDValue Pick = V;
+  uint64_t Shamt = 0;
+  if (V.getOpcode() == ISD::SHL && isa<ConstantSDNode>(V.getOperand(1))) {
+    Pick = V.getOperand(0);
+    Shamt = V.getConstantOperandVal(1);
+  }
+  if (Pick.getOpcode() != LoongArchISD::BSTRPICK)
+    return V;
+  EVT VT = V.getValueType();
+  unsigned Bits = VT.getSizeInBits();
+  uint64_t Msb = Pick.getConstantOperandVal(1);
+  uint64_t Lsb = Pick.getConstantOperandVal(2);
+  assert(Lsb <= Msb && Msb < Bits && "Invalid BSTRPICK");
+  if (Lsb != Shamt && Lsb != 0)
+    return V;
+  SDLoc DL(V);
+  SDValue And = DAG.getNode(
+      ISD::AND, DL, VT, Pick.getOperand(0),
+      DAG.getConstant(APInt::getBitsSet(Bits, Lsb, Msb + 1), DL, VT));
+  // A full-width mask folds the AND away.
+  if (And.getOpcode() != ISD::AND)
+    return V;
+  if (Lsb == Shamt)
+    return And;
+  return DAG.getNode(ISD::SHL, DL, VT, And, V.getOperand(1));
+}
+
 static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
                                 TargetLowering::DAGCombinerInfo &DCI,
                                 const LoongArchSubtarget &Subtarget) {
@@ -7590,6 +7592,12 @@ static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
 
   if (ValBits != 32 && ValBits != 64)
     return SDValue();
+
+  // Match on the AND form of the operands, but build results from the
+  // original operands, so the unfolded nodes stay dead.
+  SDValue Orig0 = N0, Orig1 = N1;
+  N0 = unfoldBSTRPICK(N0, DAG);
+  N1 = unfoldBSTRPICK(N1, DAG);
 
 Retry:
   // 1st pattern to match BSTRINS:
@@ -7661,7 +7669,7 @@ Retry:
                          DAG.getConstant(0, DL, GRLenVT));
     }
     return DAG.getNode(LoongArchISD::BSTRINS, DL, ValTy, N0.getOperand(0),
-                       DAG.getNode(ISD::SRL, DL, N1->getValueType(0), N1,
+                       DAG.getNode(ISD::SRL, DL, N1->getValueType(0), Orig1,
                                    DAG.getConstant(MaskIdx0, DL, GRLenVT)),
                        DAG.getConstant(ValBits == 32
                                            ? (MaskIdx0 + (MaskLen0 & 31) - 1)
@@ -7684,7 +7692,7 @@ Retry:
       (MaskIdx0 + MaskLen0 <= ValBits)) {
     LLVM_DEBUG(dbgs() << "Perform OR combine: match pattern 4\n");
     return DAG.getNode(LoongArchISD::BSTRINS, DL, ValTy, N0.getOperand(0),
-                       N1.getOperand(0),
+                       Orig1.getOperand(0),
                        DAG.getConstant((ValBits - 1), DL, GRLenVT),
                        DAG.getConstant(Shamt, DL, GRLenVT));
   }
@@ -7730,7 +7738,7 @@ Retry:
     APInt ShMask(ValBits, CNMask->getZExtValue() << Shamt);
     if (ShMask.isSubsetOf(DAG.computeKnownBits(N0).Zero)) {
       LLVM_DEBUG(dbgs() << "Perform OR combine: match pattern 6\n");
-      return DAG.getNode(LoongArchISD::BSTRINS, DL, ValTy, N0,
+      return DAG.getNode(LoongArchISD::BSTRINS, DL, ValTy, Orig0,
                          N1.getOperand(0).getOperand(0),
                          DAG.getConstant(Shamt + MaskLen - 1, DL, GRLenVT),
                          DAG.getConstant(Shamt, DL, GRLenVT));
@@ -7754,7 +7762,7 @@ Retry:
     APInt ShMask(ValBits, CNMask->getZExtValue());
     if (ShMask.isSubsetOf(DAG.computeKnownBits(N0).Zero)) {
       LLVM_DEBUG(dbgs() << "Perform OR combine: match pattern 7\n");
-      return DAG.getNode(LoongArchISD::BSTRINS, DL, ValTy, N0,
+      return DAG.getNode(LoongArchISD::BSTRINS, DL, ValTy, Orig0,
                          N1.getOperand(0).getOperand(0),
                          DAG.getConstant(MaskIdx + MaskLen - 1, DL, GRLenVT),
                          DAG.getConstant(MaskIdx, DL, GRLenVT));
@@ -7764,6 +7772,7 @@ Retry:
   // (or a, b) and (or b, a) are equivalent, so swap the operands and retry.
   if (!SwapAndRetried) {
     std::swap(N0, N1);
+    std::swap(Orig0, Orig1);
     SwapAndRetried = true;
     goto Retry;
   }
@@ -7785,7 +7794,7 @@ Retry2:
     APInt ShMask(ValBits, CNMask->getZExtValue());
     if (ShMask.isSubsetOf(DAG.computeKnownBits(N0).Zero)) {
       LLVM_DEBUG(dbgs() << "Perform OR combine: match pattern 8\n");
-      return DAG.getNode(LoongArchISD::BSTRINS, DL, ValTy, N0,
+      return DAG.getNode(LoongArchISD::BSTRINS, DL, ValTy, Orig0,
                          DAG.getNode(ISD::SRL, DL, N1->getValueType(0),
                                      N1->getOperand(0),
                                      DAG.getConstant(MaskIdx, DL, GRLenVT)),
@@ -7796,6 +7805,7 @@ Retry2:
   // Swap N0/N1 and retry.
   if (!SwapAndRetried) {
     std::swap(N0, N1);
+    std::swap(Orig0, Orig1);
     SwapAndRetried = true;
     goto Retry2;
   }
@@ -7968,16 +7978,8 @@ static SDValue foldVMskZeroTest(SDValue LHS, SDValue RHS, ISD::CondCode CC,
 //                               +-------------+
 //                               |     CMP     |
 //                               +-------------+
-static SDValue performSETCCCombine(SDNode *N, SelectionDAG &DAG,
-                                   TargetLowering::DAGCombinerInfo &DCI,
-                                   const LoongArchSubtarget &Subtarget) {
-  ISD::CondCode CC = N->getOperandCondCode(2);
-
-  if (N->getValueType(0) == Subtarget.getGRLenVT())
-    if (SDValue V = foldVMskZeroTest(N->getOperand(0), N->getOperand(1), CC,
-                                     SDLoc(N), DAG, Subtarget))
-      return V;
-
+static SDValue combineTruncZExtAndSetcc(SDNode *N, SelectionDAG &DAG, EVT VT,
+                                        ISD::CondCode CC, const SDLoc &DL) {
   SDNode *AndNode = N->getOperand(0).getNode();
   if (AndNode->getOpcode() != ISD::AND)
     return SDValue();
@@ -8033,12 +8035,125 @@ static SDValue performSETCCCombine(SDNode *N, SelectionDAG &DAG,
     return SDValue();
 
   // These truncation and zero-extension nodes are not necessary, remove them.
-  SDValue NewAnd = DAG.getNode(ISD::AND, SDLoc(N), AndNode->getValueType(0),
+  SDValue NewAnd = DAG.getNode(ISD::AND, DL, AndNode->getValueType(0),
                                TruncInputValue1, TruncInputValue2);
-  SDValue NewSetCC =
-      DAG.getSetCC(SDLoc(N), N->getValueType(0), NewAnd, TruncInputValue2, CC);
+  SDValue NewSetCC = DAG.getSetCC(DL, VT, NewAnd, TruncInputValue2, CC);
   DAG.ReplaceAllUsesWith(N, NewSetCC.getNode());
   return SDValue(N, 0);
+}
+
+/// Recursive helper for combineVectorSizedSetCCEquality() to see if we have a
+/// recognizable memcmp expansion.
+static bool isOrXorXorTree(SDValue X, bool Root = true) {
+  if (X.getOpcode() == ISD::OR)
+    return isOrXorXorTree(X.getOperand(0), false) &&
+           isOrXorXorTree(X.getOperand(1), false);
+  if (Root)
+    return false;
+  return X.getOpcode() == ISD::XOR;
+}
+
+/// Recursive helper for combineVectorSizedSetCCEquality() to emit the memcmp
+/// expansion.
+static SDValue emitOrXorXorTree(SDValue X, const SDLoc &DL, SelectionDAG &DAG,
+                                EVT VecVT) {
+  SDValue Op0 = X.getOperand(0);
+  SDValue Op1 = X.getOperand(1);
+  if (X.getOpcode() == ISD::OR) {
+    SDValue A = emitOrXorXorTree(Op0, DL, DAG, VecVT);
+    SDValue B = emitOrXorXorTree(Op1, DL, DAG, VecVT);
+    return DAG.getNode(ISD::OR, DL, VecVT, A, B);
+  }
+  if (X.getOpcode() == ISD::XOR) {
+    SDValue A = DAG.getBitcast(VecVT, Op0);
+    SDValue B = DAG.getBitcast(VecVT, Op1);
+    return DAG.getNode(ISD::XOR, DL, VecVT, A, B);
+  }
+  llvm_unreachable("Impossible");
+}
+
+/// Try to map a 128-bit or 256-bit integer comparison to vector instructions
+/// before type legalization splits it up into chunks.
+static SDValue
+combineVectorSizedSetCCEquality(EVT VT, SDValue X, SDValue Y, ISD::CondCode CC,
+                                const SDLoc &DL, SelectionDAG &DAG,
+                                const LoongArchSubtarget &Subtarget) {
+  assert(isIntEqualitySetCC(CC) && "Bad comparison predicate");
+
+  EVT OpVT = X.getValueType();
+  unsigned OpSize = OpVT.getSizeInBits();
+  MVT GRLenVT = Subtarget.getGRLenVT();
+
+  // We're looking for an oversized integer equality comparison.
+  if (!OpVT.isScalarInteger())
+    return SDValue();
+
+  if (!(OpSize == 128 && Subtarget.hasExtLSX()) &&
+      !(OpSize == 256 && Subtarget.hasExtLASX()))
+    return SDValue();
+
+  if (DAG.getMachineFunction().getFunction().hasFnAttribute(
+          Attribute::NoImplicitFloat))
+    return SDValue();
+
+  // Check if this is a bitwise-combined equality comparison of 2 pairs of
+  // vectors:
+  //   setcc i128 (or (xor A, B), (xor C, D)), 0, eq|ne
+  bool IsOrXorXorTreeCCZero = isNullConstant(Y) && isOrXorXorTree(X);
+
+  // Don't perform this combine if constructing the vector will be expensive.
+  auto IsVectorBitCastCheap = [](SDValue X) {
+    X = peekThroughBitcasts(X);
+    return isa<ConstantSDNode>(X) || X.getValueType().isVector() ||
+           ISD::isNormalLoad(X.getNode());
+  };
+
+  if ((!IsVectorBitCastCheap(X) || !IsVectorBitCastCheap(Y)) &&
+      !IsOrXorXorTreeCCZero)
+    return SDValue();
+
+  // Treat as v16i8 or v32i8.
+  EVT VecVT = MVT::getVectorVT(MVT::i8, OpSize / 8);
+
+  SDValue Cmp;
+  if (IsOrXorXorTreeCCZero) {
+    Cmp = emitOrXorXorTree(X, DL, DAG, VecVT);
+  } else {
+    SDValue VecX = DAG.getBitcast(VecVT, X);
+    SDValue VecY = DAG.getBitcast(VecVT, Y);
+    Cmp = DAG.getNode(ISD::XOR, DL, VecVT, VecX, VecY);
+  }
+
+  SDValue Res = DAG.getNode(CC == ISD::SETNE ? LoongArchISD::VANYNONZERO
+                                             : LoongArchISD::VALLZERO,
+                            DL, GRLenVT, Cmp);
+  return DAG.getZExtOrTrunc(Res, DL, VT);
+}
+
+static SDValue performSETCCCombine(SDNode *N, SelectionDAG &DAG,
+                                   TargetLowering::DAGCombinerInfo &DCI,
+                                   const LoongArchSubtarget &Subtarget) {
+  SDLoc DL(N);
+  EVT VT = N->getValueType(0);
+  SDValue N0 = N->getOperand(0);
+  SDValue N1 = N->getOperand(1);
+  ISD::CondCode CC = N->getOperandCondCode(2);
+
+  if (N->getValueType(0) == Subtarget.getGRLenVT())
+    if (SDValue V = foldVMskZeroTest(N0, N1, CC, DL, DAG, Subtarget))
+      return V;
+
+  if (SDValue V = combineTruncZExtAndSetcc(N, DAG, VT, CC, DL))
+    return V;
+
+  if (!isIntEqualitySetCC(CC))
+    return SDValue();
+
+  if (SDValue V =
+          combineVectorSizedSetCCEquality(VT, N0, N1, CC, DL, DAG, Subtarget))
+    return V;
+
+  return SDValue();
 }
 
 // Strip a single outer ISD::SIGN_EXTEND_INREG from \p V, if present, and
@@ -10177,7 +10292,8 @@ SDValue LoongArchTargetLowering::PerformDAGCombine(SDNode *N,
 
 static MachineBasicBlock *insertDivByZeroTrap(MachineInstr &MI,
                                               MachineBasicBlock *MBB) {
-  if (!ZeroDivCheck)
+  MachineFunction *MF = MBB->getParent();
+  if (!MF->getSubtarget<LoongArchSubtarget>().getCLOpts().check_zero_division)
     return MBB;
 
   // Build instructions:
@@ -10190,7 +10306,6 @@ static MachineBasicBlock *insertDivByZeroTrap(MachineInstr &MI,
   //   fallthrough
   const BasicBlock *LLVM_BB = MBB->getBasicBlock();
   MachineFunction::iterator It = ++MBB->getIterator();
-  MachineFunction *MF = MBB->getParent();
   auto BreakMBB = MF->CreateMachineBasicBlock(LLVM_BB);
   auto SinkMBB = MF->CreateMachineBasicBlock(LLVM_BB);
   MF->insert(It, BreakMBB);
@@ -12116,7 +12231,8 @@ bool LoongArchTargetLowering::isFPImmCheapInGPR(const APFloat &Imm,
   auto Seq =
       LoongArchMatInt::generateInstSeq(Imm.bitcastToAPInt().getSExtValue());
   int InsNum = Seq.size() + ((VT == MVT::f64 && !Subtarget.is64Bit()) ? 2 : 1);
-  return InsNum <= MaterializeFPImmInsNum || Imm.isOne();
+  return InsNum <= int(Subtarget.getCLOpts().materialize_float_imm) ||
+         Imm.isOne();
 }
 
 bool LoongArchTargetLowering::isCheapToSpeculateCttz(Type *) const {
@@ -12879,6 +12995,16 @@ bool LoongArchTargetLowering::isZExtFree(SDValue Val, EVT VT2) const {
   }
 
   return TargetLowering::isZExtFree(Val, VT2);
+}
+
+bool LoongArchTargetLowering::isTypeDesirableForOp(SDNode *N, EVT VT) const {
+  // Vector int to fp sources are widened to the result element size by
+  // ExtendSrcToDst. Do not narrow them back, as that would loop.
+  unsigned Opc = N->getOpcode();
+  if ((Opc == ISD::SINT_TO_FP || Opc == ISD::UINT_TO_FP) && VT.isVector() &&
+      VT.getScalarSizeInBits() < N->getValueType(0).getScalarSizeInBits())
+    return false;
+  return TargetLowering::isTypeDesirableForOp(N, VT);
 }
 
 bool LoongArchTargetLowering::isSExtCheaperThanZExt(EVT SrcVT,

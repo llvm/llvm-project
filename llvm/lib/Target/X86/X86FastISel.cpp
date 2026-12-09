@@ -50,6 +50,10 @@ class X86FastISel final : public FastISel {
   /// make the right decision when generating code for different targets.
   const X86Subtarget *Subtarget;
 
+  /// Cached result of the 64-bit import-call-optimization module flag, which
+  /// FastISel cannot lower; such calls fall back to SelectionDAG.
+  std::optional<bool> HasImportCallOpt;
+
 public:
   explicit X86FastISel(FunctionLoweringInfo &funcInfo,
                        const TargetLibraryInfo *libInfo,
@@ -3434,9 +3438,13 @@ bool X86FastISel::fastLowerCall(CallLoweringInfo &CLI) {
       return false;
 
   // Can't handle import call optimization.
-  if (Is64Bit &&
-      MF->getFunction().getParent()->getModuleFlag("import-call-optimization"))
-    return false;
+  if (Is64Bit) {
+    if (!HasImportCallOpt)
+      HasImportCallOpt = MF->getFunction().getParent()->getModuleFlag(
+                             "import-call-optimization") != nullptr;
+    if (*HasImportCallOpt)
+      return false;
+  }
 
   SmallVector<MVT, 16> OutVTs;
   SmallVector<Type *, 16> ArgTys;

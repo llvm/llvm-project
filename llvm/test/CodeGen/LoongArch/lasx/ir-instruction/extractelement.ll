@@ -304,7 +304,7 @@ define void @vextract_8xi32_zext(ptr %src, ptr %dst) nounwind {
 ; LA64-LABEL: vextract_8xi32_zext:
 ; LA64:       # %bb.0: # %entry
 ; LA64-NEXT:    xvld $xr0, $a0, 0
-; LA64-NEXT:    xvpickve2gr.wu $a0, $xr0, 0
+; LA64-NEXT:    vpickve2gr.wu $a0, $vr0, 0
 ; LA64-NEXT:    st.d $a0, $a1, 0
 ; LA64-NEXT:    ret
 entry:

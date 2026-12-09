@@ -19,6 +19,9 @@
 #include <optional>
 
 namespace llvm {
+namespace cl {
+class LibraryOptionsContext;
+} // namespace cl
 
 class CtxProfAnalysis;
 
@@ -123,6 +126,10 @@ public:
   using Result = PGOContextualProfile;
 
   LLVM_ABI PGOContextualProfile run(Module &M, ModuleAnalysisManager &MAM);
+
+  /// Return -use-ctx-profile.
+  LLVM_ABI static StringRef
+  getUseCtxProfile(const cl::LibraryOptionsContext &LibraryOptions);
 
   /// Get the instruction instrumenting a callsite, or nullptr if that cannot be
   /// found.
