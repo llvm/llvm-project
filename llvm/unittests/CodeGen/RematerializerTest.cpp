@@ -1436,3 +1436,66 @@ TEST_F(RematerializerTest, RecedeRegionBeginBeforeDebug) {
     ASSERT_REGION_SIZES();
   });
 }
+
+/// Instructions whose only operands of a register are undef do not read it and
+/// must not be considered users of the register. The rematerializer used to
+/// treat them as users, preventing deletion of the original register after
+/// rematerialization and extending the live interval of the rematerialized
+/// register to them, which produced a live segment ending at an instruction
+/// that does not read it.
+TEST_F(RematerializerTest, UndefOperandIsNotUser) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    %0:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode
+    %1:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 1, implicit $exec, implicit $mode
+
+  bb.1:
+    S_NOP 0, implicit %0, implicit %1
+    S_NOP 0, implicit undef %0
+
+  bb.2:
+    S_NOP 0, implicit undef %1
+    S_ENDPGM 0
+)MIR";
+  rematerializerTest(MIRBody, [](RematerializerWrapper &RW) {
+    Rematerializer::DependencyReuseInfo DRI;
+    Rollbacker Rollback;
+    RW->addListener(&Rollback);
+
+    const unsigned MBB0 = 0, MBB1 = 1, MBB2 = 2;
+    const RegisterIdx Cst0 = 0, Cst1 = 1;
+    ASSERT_EQ(RW->getNumRegs(), 2U);
+
+    // Undef operands are not reads, so each register has a single user.
+    EXPECT_NUM_USERS(Cst0, 1);
+    EXPECT_NUM_USERS(Cst1, 1);
+    EXPECT_FALSE(RW->getReg(Cst1).Uses.contains(MBB2));
+
+    auto VerifyWithLIS = [&]() -> void {
+      EXPECT_TRUE(RW.MF.verify(&RW.LIS, RW.LIS.getSlotIndexes(),
+                               /*Banner=*/nullptr, /*OS=*/&errs(),
+                               /*AbortOnError=*/false));
+    };
+
+    // Rematerializing both registers to their only user deletes the original
+    // registers, even though undef operands still reference them.
+    const RegisterIdx RematCst0 = RW->rematerializeToRegion(Cst0, MBB1, DRI);
+    const RegisterIdx RematCst1 =
+        RW->rematerializeToRegion(Cst1, MBB1, DRI.clear());
+    VerifyWithLIS();
+    EXPECT_REMAT(RematCst0, Cst0, MBB1, 1);
+    EXPECT_REMAT(RematCst1, Cst1, MBB1, 1);
+    EXPECT_FALSE(RW->getReg(Cst0).isAlive());
+    EXPECT_FALSE(RW->getReg(Cst1).isAlive());
+    RW.moveMIs(MBB0, MBB1, 2);
+    ASSERT_REGION_SIZES();
+
+    // Rollback re-creates the original registers.
+    Rollback.rollback(*RW);
+    VerifyWithLIS();
+    EXPECT_NUM_USERS(Cst0, 1);
+    EXPECT_NUM_USERS(Cst1, 1);
+    RW.moveMIs(MBB1, MBB0, 2);
+    ASSERT_REGION_SIZES();
+  });
+}
