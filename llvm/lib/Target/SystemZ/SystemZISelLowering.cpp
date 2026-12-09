@@ -2351,16 +2351,21 @@ SDValue SystemZTargetLowering::LowerFormalArguments(
 
 static bool canUseSiblingCall(const CCState &ArgCCInfo,
                               SmallVectorImpl<CCValAssign> &ArgLocs,
-                              SmallVectorImpl<ISD::OutputArg> &Outs) {
-  // Punt if there are any indirect or stack arguments, or if the call
+                              SmallVectorImpl<ISD::OutputArg> &Outs,
+                              bool AllowStackArgs) {
+  // Punt if there are any indirect arguments, or stack arguments (unless the
+  // caller can reuse its own incoming argument area for them), or if the call
   // needs the callee-saved argument register R6, or if the call uses
   // the callee-saved register arguments SwiftSelf and SwiftError.
   for (unsigned I = 0, E = ArgLocs.size(); I != E; ++I) {
     CCValAssign &VA = ArgLocs[I];
     if (VA.getLocInfo() == CCValAssign::Indirect)
       return false;
-    if (!VA.isRegLoc())
-      return false;
+    if (!VA.isRegLoc()) {
+      if (!AllowStackArgs)
+        return false;
+      continue;
+    }
     Register Reg = VA.getLocReg();
     if (Reg == SystemZ::R6H || Reg == SystemZ::R6L || Reg == SystemZ::R6D)
       return false;
@@ -2368,6 +2373,24 @@ static bool canUseSiblingCall(const CCState &ArgCCInfo,
       return false;
   }
   return true;
+}
+
+// Order a store into the incoming argument area after all loads of incoming
+// stack arguments, so that no argument is overwritten before it was read.
+static SDValue addTokenForIncomingArgs(SDValue Chain, SelectionDAG &DAG) {
+  SmallVector<SDValue, 8> ArgChains;
+  // Keep the original chain first so that legalization finds CALLSEQ_BEGIN.
+  ArgChains.push_back(Chain);
+  for (SDNode *U : DAG.getEntryNode()->users())
+    if (auto *L = dyn_cast<LoadSDNode>(U)) {
+      SDValue Ptr = L->getBasePtr();
+      if (Ptr.getOpcode() == ISD::ADD)
+        Ptr = Ptr.getOperand(0);
+      if (auto *FI = dyn_cast<FrameIndexSDNode>(Ptr))
+        if (FI->getIndex() < 0)
+          ArgChains.push_back(SDValue(L, 1));
+    }
+  return DAG.getNode(ISD::TokenFactor, SDLoc(Chain), MVT::Other, ArgChains);
 }
 
 static SDValue getADAEntry(SelectionDAG &DAG, SDValue Val, SDLoc DL,
@@ -2413,8 +2436,21 @@ static SDValue getADAEntry(SelectionDAG &DAG, const GlobalValue *GV, SDLoc DL,
   return getADAEntry(DAG, Val, DL, 0, LoadAddr);
 }
 
+// Returns true if the function contains a musttail call.
+static bool containsMustTailCall(const GlobalValue *GV) {
+  const auto *F = dyn_cast_or_null<Function>(GV->getAliaseeObject());
+  if (!F)
+    return false;
+  for (const BasicBlock &BB : *F)
+    for (const Instruction &I : BB)
+      if (const auto *CB = dyn_cast<CallBase>(&I))
+        if (CB->isMustTailCall())
+          return true;
+  return false;
+}
+
 static bool getzOSCalleeAndADA(SelectionDAG &DAG, SDValue &Callee, SDValue &ADA,
-                               SDLoc &DL, SDValue &Chain) {
+                               SDLoc &DL, SDValue &Chain, bool IsTailCall) {
   unsigned ADADelta = 0; // ADA offset in desc.
   unsigned EPADelta = 8; // EPA offset in desc.
   MachineFunction &MF = DAG.getMachineFunction();
@@ -2424,7 +2460,13 @@ static bool getzOSCalleeAndADA(SelectionDAG &DAG, SDValue &Callee, SDValue &ADA,
   if (auto *G = dyn_cast<GlobalAddressSDNode>(Callee)) {
     bool IsInternal = (G->getGlobal()->hasInternalLinkage() ||
                        G->getGlobal()->hasPrivateLinkage());
-    if (IsInternal) {
+    // The called function finds its entry point from the NOP after the call
+    // site. For a relative call, this is computed from the branch offset. This
+    // gives the wrong result if the called function continues with a musttail
+    // call, which replaces the function without changing the return point.
+    // Therefore, such functions are called with BASR, which passes the entry
+    // point in R6, and a musttail call also passes the entry point in R6.
+    if (IsInternal && !IsTailCall && !containsMustTailCall(G->getGlobal())) {
       Register ADAvReg = getOrCreateADAVirtualRegister(MF);
       ADA = DAG.getCopyFromReg(Chain, DL, ADAvReg, PtrVT);
       Callee = DAG.getTargetGlobalAddress(G->getGlobal(), DL, PtrVT);
@@ -2476,12 +2518,12 @@ SystemZTargetLowering::LowerCall(CallLoweringInfo &CLI,
   diagnoseXPLINK64VectorWithoutVF(Subtarget, DAG, Outs);
   diagnoseXPLINK64VectorWithoutVF(Subtarget, DAG, Ins);
 
-  // FIXME: z/OS support to be added in later.
-  if (Subtarget.isTargetXPLINK64()) {
-    if (CLI.CB && CLI.CB->isMustTailCall())
-      report_fatal_error("musttail call is not supported on XPLINK64");
+  // On XPLINK64 only musttail calls are lowered as tail calls. The incoming
+  // argument area is part of the caller's frame and can be reused, since the
+  // prototypes of caller and callee match.
+  const bool IsXPLINK64 = Subtarget.isTargetXPLINK64();
+  if (IsXPLINK64 && !(CLI.CB && CLI.CB->isMustTailCall()))
     IsTailCall = false;
-  }
 
   // Integer args <=32 bits should have an extension attribute.
   verifyNarrowIntegerArgs_Call(CLI, Outs, &MF.getFunction(), Callee);
@@ -2493,7 +2535,7 @@ SystemZTargetLowering::LowerCall(CallLoweringInfo &CLI,
 
   // We don't support GuaranteedTailCallOpt, only automatically-detected
   // sibling calls.
-  if (IsTailCall && !canUseSiblingCall(ArgCCInfo, ArgLocs, Outs))
+  if (IsTailCall && !canUseSiblingCall(ArgCCInfo, ArgLocs, Outs, IsXPLINK64))
     IsTailCall = false;
 
   if (!IsTailCall && CLI.CB && CLI.CB->isMustTailCall())
@@ -2511,6 +2553,7 @@ SystemZTargetLowering::LowerCall(CallLoweringInfo &CLI,
   SmallVector<std::pair<unsigned, SDValue>, 9> RegsToPass;
   SmallVector<SDValue, 8> MemOpChains;
   SDValue StackPtr;
+  SDValue ArgAreaChain;
   for (unsigned I = 0, E = ArgLocs.size(); I != E; ++I) {
     CCValAssign &VA = ArgLocs[I];
     SDValue ArgValue = OutVals[I];
@@ -2565,21 +2608,40 @@ SystemZTargetLowering::LowerCall(CallLoweringInfo &CLI,
 
       // Work out the address of the stack slot.  Unpromoted ints and
       // floats are passed as right-justified 8-byte values.
-      if (!StackPtr.getNode())
-        StackPtr = DAG.getCopyFromReg(Chain, DL,
-                                      Regs->getStackPointerRegister(), PtrVT);
-      unsigned Offset = Regs->getStackPointerBias() + Regs->getCallFrameSize() +
-                        VA.getLocMemOffset();
+      unsigned SlotOffs = 0;
       if (VA.getLocVT() == MVT::i32 || VA.getLocVT() == MVT::f32)
-        Offset += 4;
+        SlotOffs = 4;
       else if (VA.getLocVT() == MVT::f16)
-        Offset += 6;
-      SDValue Address = DAG.getNode(ISD::ADD, DL, PtrVT, StackPtr,
-                                    DAG.getIntPtrConstant(Offset, DL));
+        SlotOffs = 6;
+
+      SDValue Address;
+      MachinePointerInfo DstInfo;
+      if (IsTailCall) {
+        // Reuse the slot in the incoming argument area of this function,
+        // which is where the callee expects its arguments.
+        if (!ArgAreaChain.getNode())
+          ArgAreaChain = addTokenForIncomingArgs(Chain, DAG);
+        unsigned Size = SlotOffs + VA.getLocVT().getSizeInBits() / 8;
+        int FI = MF.getFrameInfo().CreateFixedObject(
+            Size, Regs->getCallFrameSize() + VA.getLocMemOffset(),
+            /*IsImmutable=*/false);
+        Address = DAG.getNode(ISD::ADD, DL, PtrVT, DAG.getFrameIndex(FI, PtrVT),
+                              DAG.getIntPtrConstant(SlotOffs, DL));
+        DstInfo = MachinePointerInfo::getFixedStack(MF, FI, SlotOffs);
+      } else {
+        if (!StackPtr.getNode())
+          StackPtr = DAG.getCopyFromReg(Chain, DL,
+                                        Regs->getStackPointerRegister(), PtrVT);
+        unsigned Offset = Regs->getStackPointerBias() +
+                          Regs->getCallFrameSize() + VA.getLocMemOffset() +
+                          SlotOffs;
+        Address = DAG.getNode(ISD::ADD, DL, PtrVT, StackPtr,
+                              DAG.getIntPtrConstant(Offset, DL));
+      }
 
       // Emit the store.
-      MemOpChains.push_back(
-          DAG.getStore(Chain, DL, ArgValue, Address, MachinePointerInfo()));
+      MemOpChains.push_back(DAG.getStore(IsTailCall ? ArgAreaChain : Chain, DL,
+                                         ArgValue, Address, DstInfo));
 
       // Although long doubles or vectors are passed through the stack when
       // they are vararg (non-fixed arguments), if a long double or vector
@@ -2594,6 +2656,24 @@ SystemZTargetLowering::LowerCall(CallLoweringInfo &CLI,
     }
   }
 
+  // A musttail call from a varargs function forwards the variable arguments.
+  // Those in the stack stay where they are. The variable argument registers
+  // were saved to the incoming argument area in the prologue and may have been
+  // clobbered since, so reload them.
+  if (IsTailCall && IsXPLINK64 && MF.getFunction().isVarArg()) {
+    auto *FuncInfo = MF.getInfo<SystemZMachineFunctionInfo>();
+    unsigned FixedRegs =
+        FuncInfo->getVarArgsFirstGPR() + FuncInfo->getVarArgsFirstFPR();
+    for (unsigned I = FixedRegs; I < SystemZ::XPLINK64NumArgGPRs; ++I) {
+      int FI = MF.getFrameInfo().CreateFixedObject(
+          8, Regs->getCallFrameSize() + I * 8, /*IsImmutable=*/false);
+      SDValue Val =
+          DAG.getLoad(MVT::i64, DL, Chain, DAG.getFrameIndex(FI, PtrVT),
+                      MachinePointerInfo::getFixedStack(MF, FI));
+      RegsToPass.push_back(std::make_pair(SystemZ::XPLINK64ArgGPRs[I], Val));
+    }
+  }
+
   // Join the stores, which are independent of one another.
   if (!MemOpChains.empty())
     Chain = DAG.getNode(ISD::TokenFactor, DL, MVT::Other, MemOpChains);
@@ -2605,7 +2685,7 @@ SystemZTargetLowering::LowerCall(CallLoweringInfo &CLI,
 
   if (Subtarget.isTargetXPLINK64()) {
     SDValue ADA;
-    bool IsBRASL = getzOSCalleeAndADA(DAG, Callee, ADA, DL, Chain);
+    bool IsBRASL = getzOSCalleeAndADA(DAG, Callee, ADA, DL, Chain, IsTailCall);
     if (!IsBRASL) {
       unsigned CalleeReg = static_cast<SystemZXPLINK64Registers *>(Regs)
                                ->getAddressOfCalleeRegister();
