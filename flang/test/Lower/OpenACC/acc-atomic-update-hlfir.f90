@@ -103,6 +103,64 @@ subroutine atomic_max_optional_keyword(a, y, x)
   a = max(a, a3=x, a2=y)
 end subroutine
 
+! An unallocated allocatable or a disassociated pointer is also absent.
+
+!CHECK-LABEL: @_QPatomic_max_allocatable
+!CHECK:   %[[A:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFatomic_max_allocatableEa")
+!CHECK:   %[[X:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFatomic_max_allocatableEx")
+!CHECK:   %[[Y:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFatomic_max_allocatableEy")
+!CHECK:   %[[Y_VAL:.*]] = fir.load %[[Y]]#0 : !fir.ref<i32>
+!CHECK:   %[[X_BOX:.*]] = fir.load %[[X]]#0 : !fir.ref<!fir.box<!fir.heap<i32>>>
+!CHECK:   %[[X_ADDR:.*]] = fir.box_addr %[[X_BOX]] : (!fir.box<!fir.heap<i32>>) -> !fir.heap<i32>
+!CHECK:   %[[X_INT:.*]] = fir.convert %[[X_ADDR]] : (!fir.heap<i32>) -> i64
+!CHECK:   %[[X_ALLOCATED:.*]] = arith.cmpi ne, %[[X_INT]], %{{.*}} : i64
+!CHECK:   %[[X_VAL:.*]] = fir.if %[[X_ALLOCATED]] -> (i32) {
+!CHECK:     %[[X_LOAD:.*]] = fir.load %{{.*}} : !fir.heap<i32>
+!CHECK:     fir.result %[[X_LOAD]] : i32
+!CHECK:   } else {
+!CHECK:     fir.result %[[Y_VAL]] : i32
+!CHECK:   }
+!CHECK:   acc.atomic.update %[[A]]#0 : !fir.ref<i32> {
+!CHECK:   ^bb0(%[[ARG:.*]]: i32):
+!CHECK:     %[[MAX1:.*]] = arith.maxsi %[[ARG]], %[[Y_VAL]] : i32
+!CHECK:     %[[MAX2:.*]] = arith.maxsi %[[MAX1]], %[[X_VAL]] : i32
+!CHECK:     acc.yield %[[MAX2]] : i32
+!CHECK:   }
+subroutine atomic_max_allocatable(a, y, x)
+  integer :: a, y
+  integer, allocatable :: x
+  !$acc atomic update
+  a = max(a, y, x)
+end subroutine
+
+!CHECK-LABEL: @_QPatomic_min_pointer
+!CHECK:   %[[A:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFatomic_min_pointerEa")
+!CHECK:   %[[X:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFatomic_min_pointerEx")
+!CHECK:   %[[Y:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFatomic_min_pointerEy")
+!CHECK:   %[[Y_VAL:.*]] = fir.load %[[Y]]#0 : !fir.ref<i32>
+!CHECK:   %[[X_BOX:.*]] = fir.load %[[X]]#0 : !fir.ref<!fir.box<!fir.ptr<i32>>>
+!CHECK:   %[[X_ADDR:.*]] = fir.box_addr %[[X_BOX]] : (!fir.box<!fir.ptr<i32>>) -> !fir.ptr<i32>
+!CHECK:   %[[X_INT:.*]] = fir.convert %[[X_ADDR]] : (!fir.ptr<i32>) -> i64
+!CHECK:   %[[X_ASSOCIATED:.*]] = arith.cmpi ne, %[[X_INT]], %{{.*}} : i64
+!CHECK:   %[[X_VAL:.*]] = fir.if %[[X_ASSOCIATED]] -> (i32) {
+!CHECK:     %[[X_LOAD:.*]] = fir.load %{{.*}} : !fir.ptr<i32>
+!CHECK:     fir.result %[[X_LOAD]] : i32
+!CHECK:   } else {
+!CHECK:     fir.result %[[Y_VAL]] : i32
+!CHECK:   }
+!CHECK:   acc.atomic.update %[[A]]#0 : !fir.ref<i32> {
+!CHECK:   ^bb0(%[[ARG:.*]]: i32):
+!CHECK:     %[[MIN1:.*]] = arith.minsi %[[ARG]], %[[Y_VAL]] : i32
+!CHECK:     %[[MIN2:.*]] = arith.minsi %[[MIN1]], %[[X_VAL]] : i32
+!CHECK:     acc.yield %[[MIN2]] : i32
+!CHECK:   }
+subroutine atomic_min_pointer(a, y, x)
+  integer :: a, y
+  integer, pointer :: x
+  !$acc atomic update
+  a = min(a, y, x)
+end subroutine
+
 ! The J argument of IAND is required, even when given by keyword.
 
 !CHECK-LABEL: @_QPatomic_iand_optional_keyword
