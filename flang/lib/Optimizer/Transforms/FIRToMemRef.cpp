@@ -116,11 +116,11 @@ static Value peelZeroOffsetViews(Value memref) {
     auto view = dyn_cast<fir::FortranObjectViewOpInterface>(defOp);
     // Marshal-like fir.convert has its own dedicated path.
     // fir.volatile_cast may change volatility, don't peel past it.
-    if (!view || isMarshalLike(defOp) || isa<fir::VolatileCastOp>(defOp) ||
-        view.getViewOffset(result) != 0)
+    if (!view || isMarshalLike(defOp) || isa<fir::VolatileCastOp>(defOp))
       break;
     Value source = view.getViewSource(result);
-    if (!sameAccessedElementType(memref.getType(), source.getType()))
+    if (!source || view.getViewOffset(result) != 0 ||
+        !sameAccessedElementType(memref.getType(), source.getType()))
       break;
     memref = source;
   }
@@ -131,11 +131,12 @@ using MemRefInfo = FailureOr<std::pair<Value, SmallVector<Value>>>;
 
 static llvm::cl::opt<bool> enableFIRConvertOptimizations(
     "enable-fir-convert-opts",
-    llvm::cl::desc("enable emilinating redundant fir.convert in FIR-to-MemRef"),
+    llvm::cl::desc("enable eliminating redundant fir.convert in FIRToMemRef"),
     llvm::cl::init(false), llvm::cl::Hidden);
 
 class FIRToMemRef : public fir::impl::FIRToMemRefBase<FIRToMemRef> {
 public:
+  using FIRToMemRefBase::FIRToMemRefBase;
   void runOnOperation() override;
 
 private:
@@ -507,6 +508,8 @@ void FIRToMemRef::rewriteAlloca(fir::AllocaOp firAlloca,
   std::reverse(sizes.begin(), sizes.end());
 
   auto alloca = memref::AllocaOp::create(rewriter, loc, memrefTy, sizes);
+  // The alignment is not part of the memref type, so carry it over.
+  copyAttribute(firAlloca, alloca, firAlloca.getAlignmentAttrName());
   copyAttribute(firAlloca, alloca, firAlloca.getBindcNameAttrName());
   copyAttribute(firAlloca, alloca, firAlloca.getUniqNameAttrName());
   copyAttribute(firAlloca, alloca, cuf::getDataAttrName());
@@ -1639,7 +1642,9 @@ MemRefInfo FIRToMemRef::getMemRefInfo(Value firMemref,
   // Remaining zero-offset view (fir.declare, ref-to-ref fir.convert,
   // fir.box_addr, fir.volatile_cast, ...): no array_coor underneath, so
   // marshal the view itself to keep naming and getFIRConvert dedup.
-  if (isa<fir::FortranObjectViewOpInterface>(memrefOp))
+  // getFIRConvert handles one-result ops only, which excludes fir.unboxchar.
+  if (isa<fir::FortranObjectViewOpInterface>(memrefOp) &&
+      memrefOp->getNumResults() == 1)
     return marshalView(memOp, memrefOp, firMemref, rewriter, typeConverter,
                        "view memref");
 
@@ -1883,7 +1888,8 @@ void FIRToMemRef::runOnOperation() {
         })
         .Case<fir::LogicalAndOp, fir::LogicalOrOp, fir::EqvOp, fir::NeqvOp>(
             [&](auto logicalOp) {
-              rewriteLogicalOperation(logicalOp, rewriter, typeConverter);
+              if (!preserveLogicalOps)
+                rewriteLogicalOperation(logicalOp, rewriter, typeConverter);
             })
         .Default([](Operation *) {});
   });

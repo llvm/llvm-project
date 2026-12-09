@@ -26,7 +26,7 @@ class ValueObjectCast : public ValueObject {
 public:
   ~ValueObjectCast() override;
 
-  static lldb::ValueObjectSP Create(ValueObject &parent, llvm::StringRef name,
+  static lldb::ValueObjectSP Create(ValueObject &parent, std::string name,
                                     const CompilerType &cast_type);
 
   llvm::Expected<uint64_t> GetByteSize() override;
@@ -37,6 +37,12 @@ public:
 
   bool IsInScope() override;
 
+  AddrAndType GetAddressOf(bool scalar_is_load_address = true) override;
+
+  const char *GetLocationAsCString() override;
+
+  llvm::Error CanSetValue() override;
+
   ValueObject *GetParent() override {
     return ((m_parent != nullptr) ? m_parent->GetParent() : nullptr);
   }
@@ -46,7 +52,7 @@ public:
   }
 
 protected:
-  ValueObjectCast(ValueObject &parent, llvm::StringRef name,
+  ValueObjectCast(ValueObject &parent, std::string name,
                   const CompilerType &cast_type);
 
   bool UpdateValue() override;
@@ -56,6 +62,9 @@ protected:
   CompilerType m_cast_type;
 
 private:
+  /// True if the value is a scalar but the cast lives in the parent's storage.
+  bool LivesInParentStorage();
+
   ValueObjectCast(const ValueObjectCast &) = delete;
   const ValueObjectCast &operator=(const ValueObjectCast &) = delete;
 };

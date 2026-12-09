@@ -32,6 +32,7 @@
 #include "llvm/Pass.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/KnownFPClass.h"
+#include "llvm/Transforms/InstCombine/InstCombiner.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/IntegerDivision.h"
 #include "llvm/Transforms/Utils/Local.h"
@@ -128,9 +129,16 @@ public:
   /// SelectionDAG has an issue where an and asserting the bits are known
   bool replaceMulWithMul24(BinaryOperator &I) const;
 
+  /// \returns true if \p I should stay a plain i64 mul so SelectionDAG can
+  /// fold it into v_mad_[iu]64_[iu]32.
+  bool shouldKeepMulForMad64(const BinaryOperator &I) const;
+
   /// Perform same function as equivalently named function in DAGCombiner. Since
   /// we expand some divisions here, we need to perform this before obscuring.
   bool foldBinOpIntoSelect(BinaryOperator &I) const;
+
+  /// Fold select (X == 0 || Y == 0), +0.0, X * Y into fmul_legacy(X, Y).
+  bool foldSelectToFMulLegacy(SelectInst &I) const;
 
   bool divHasSpecialOptimization(BinaryOperator &I,
                                  Value *Num, Value *Den) const;
@@ -294,7 +302,7 @@ AMDGPUCodeGenPrepareImpl::numBitsUnsigned(Value *Op,
 unsigned
 AMDGPUCodeGenPrepareImpl::numBitsSigned(Value *Op,
                                         const Instruction *CtxI) const {
-  return ComputeMaxSignificantBits(Op, SQ.DL, SQ.AC, CtxI, SQ.DT);
+  return ComputeMaxSignificantBits(Op, SQ.getWithInstruction(CtxI));
 }
 
 static void extractValues(IRBuilder<> &Builder,
@@ -983,7 +991,7 @@ static Value* getMulHu(IRBuilder<> &Builder, Value *LHS, Value *RHS) {
 
 /// Figure out how many bits are really needed for this division.
 /// \p MaxDivBits is an optimization hint to bypass the second
-/// ComputeNumSignBits/computeKnownBits call if the first one is
+/// computeNumSignBits/computeKnownBits call if the first one is
 /// insufficient.
 unsigned AMDGPUCodeGenPrepareImpl::getDivNumBits(BinaryOperator &I, Value *Num,
                                                  Value *Den,
@@ -993,13 +1001,13 @@ unsigned AMDGPUCodeGenPrepareImpl::getDivNumBits(BinaryOperator &I, Value *Num,
          Den->getType()->getScalarSizeInBits());
   unsigned SSBits = Num->getType()->getScalarSizeInBits();
   if (IsSigned) {
-    unsigned RHSSignBits = ComputeNumSignBits(Den, SQ.DL, SQ.AC, &I, SQ.DT);
+    unsigned RHSSignBits = computeNumSignBits(Den, SQ.getWithInstruction(&I));
     // A sign bit needs to be reserved for shrinking.
     unsigned DivBits = SSBits - RHSSignBits + 1;
     if (DivBits > MaxDivBits)
       return SSBits;
 
-    unsigned LHSSignBits = ComputeNumSignBits(Num, SQ.DL, SQ.AC, &I);
+    unsigned LHSSignBits = computeNumSignBits(Num, SQ.getWithInstruction(&I));
 
     unsigned SignBits = std::min(LHSSignBits, RHSSignBits);
     DivBits = SSBits - SignBits + 1;
@@ -1348,17 +1356,12 @@ within the byte are all 0.
 */
 bool AMDGPUCodeGenPrepareImpl::tryNarrowMathIfNoOverflow(Instruction *I) {
   unsigned Opc = I->getOpcode();
-  Type *OldType = I->getType();
 
   if (Opc != Instruction::Add && Opc != Instruction::Mul)
     return false;
 
+  Type *OldType = I->getType();
   unsigned OrigBit = OldType->getScalarSizeInBits();
-
-  if (Opc != Instruction::Add && Opc != Instruction::Mul)
-    llvm_unreachable("Unexpected opcode, only valid for Instruction::Add and "
-                     "Instruction::Mul.");
-
   unsigned MaxBitsNeeded = computeKnownBits(I, DL).countMaxActiveBits();
 
   MaxBitsNeeded = std::max<unsigned>(bit_ceil(MaxBitsNeeded), 8);
@@ -1405,14 +1408,40 @@ bool AMDGPUCodeGenPrepareImpl::tryNarrowMathIfNoOverflow(Instruction *I) {
   return true;
 }
 
+// Mirrors the selector choice in addCoreISelPasses. GlobalISel can be enabled
+// through TargetOptions without the -global-isel flag.
+static bool usesGlobalISel(const TargetMachine &TM) {
+  CGPassBuilderOption Opt = getCGPassBuilderOption(TM);
+  if (Opt.EnableFastISelOption == cl::boolOrDefault::BOU_TRUE)
+    return false;
+  return Opt.EnableGlobalISelOption == cl::boolOrDefault::BOU_TRUE ||
+         (TM.Options.EnableGlobalISel &&
+          Opt.EnableGlobalISelOption != cl::boolOrDefault::BOU_FALSE);
+}
+
+// Mul24 or narrowing would hide the ISD::MUL that tryFoldToMad64_32 matches.
+bool AMDGPUCodeGenPrepareImpl::shouldKeepMulForMad64(
+    const BinaryOperator &I) const {
+  if (I.getOpcode() != Instruction::Mul || !I.getType()->isIntegerTy(64))
+    return false;
+  if (AMDGPU::isNotGFX9Plus(ST) || UA.isUniformAtDef(&I))
+    return false;
+  // Only the SelectionDAG add combine fuses the mul into the mad.
+  if (usesGlobalISel(TM))
+    return false;
+  return I.hasOneUse() && match(I.user_back(), m_Add(m_Value(), m_Value()));
+}
+
 bool AMDGPUCodeGenPrepareImpl::visitBinaryOperator(BinaryOperator &I) {
   if (foldBinOpIntoSelect(I))
     return true;
 
-  if (CLOpts.codegenprepare_mul24 && replaceMulWithMul24(I))
-    return true;
-  if (tryNarrowMathIfNoOverflow(&I))
-    return true;
+  if (!shouldKeepMulForMad64(I)) {
+    if (CLOpts.codegenprepare_mul24 && replaceMulWithMul24(I))
+      return true;
+    if (tryNarrowMathIfNoOverflow(&I))
+      return true;
+  }
 
   bool Changed = false;
   Instruction::BinaryOps Opc = I.getOpcode();
@@ -1468,8 +1497,13 @@ bool AMDGPUCodeGenPrepareImpl::visitBinaryOperator(BinaryOperator &I) {
         NewDiv = expandDivRem32(Builder, I, Num, Den);
       else {
         NewDiv = shrinkDivRem64(Builder, I, Num, Den);
-        if (!NewDiv)
-          Div64ToExpand.push_back(&I);
+        if (!NewDiv && ExpandDiv64InIR) {
+          // The expansion erases its input. Expand a copy so that I is erased
+          // through DeadVals.
+          auto *Copy = cast<BinaryOperator>(Builder.Insert(I.clone()));
+          Div64ToExpand.push_back(Copy);
+          NewDiv = Copy;
+        }
       }
     }
 
@@ -1536,10 +1570,71 @@ bool AMDGPUCodeGenPrepareImpl::visitLoadInst(LoadInst &I) {
   return false;
 }
 
+// select (X == 0 || Y == 0), +0.0, (X * Y) -> fmul_legacy(X, Y)
+bool AMDGPUCodeGenPrepareImpl::foldSelectToFMulLegacy(SelectInst &I) const {
+  if (!I.getType()->isFloatTy())
+    return false;
+
+  // Inverted form: select (X != 0 && Y != 0), X * Y, +0.0.
+  bool Inverted = match(I.getFalseValue(), m_PosZeroFP());
+  if (!Inverted && !match(I.getTrueValue(), m_PosZeroFP()))
+    return false;
+
+  Value *Mul = Inverted ? I.getTrueValue() : I.getFalseValue();
+  Value *X, *Y;
+  if (!match(Mul, m_OneUse(m_FMul(m_Value(X), m_Value(Y)))))
+    return false;
+
+  // The condition must zero-test both fmul operands:
+  //   select (A == 0 || B == 0), +0.0, X * Y
+  //   select (A != 0 && B != 0), X * Y, +0.0
+  // X * X only needs one compare, so B = A.
+  FCmpInst::Predicate ZeroCmpPred =
+      Inverted ? FCmpInst::FCMP_UNE : FCmpInst::FCMP_OEQ;
+  Value *A, *B;
+  auto ZeroCmpA = m_SpecificFCmp(ZeroCmpPred, m_Value(A), m_AnyZeroFP());
+  auto ZeroCmpB = m_SpecificFCmp(ZeroCmpPred, m_Value(B), m_AnyZeroFP());
+  Value *Cond = I.getCondition();
+  if (Inverted ? !match(Cond, m_And(ZeroCmpA, ZeroCmpB))
+               : !match(Cond, m_Or(ZeroCmpA, ZeroCmpB))) {
+    if (!match(Cond, ZeroCmpA))
+      return false;
+    B = A;
+  }
+
+  Value *SA = InstCombiner::stripSignOnlyFPOps(A);
+  Value *SB = InstCombiner::stripSignOnlyFPOps(B);
+  Value *SX = InstCombiner::stripSignOnlyFPOps(X);
+  Value *SY = InstCombiner::stripSignOnlyFPOps(Y);
+  if (!((SA == SX && SB == SY) || (SA == SY && SB == SX)))
+    return false;
+
+  // A stripped nnan/ninf op could create poison that the select hides.
+  if (!impliesPoison(X, SX) || !impliesPoison(Y, SY))
+    return false;
+
+  // The select may hide NaN, Inf or a signed zero from the fmul.
+  FastMathFlags FMF = cast<Instruction>(Mul)->getFastMathFlags();
+  FMF.setNoNaNs(false);
+  FMF.setNoInfs(false);
+  FMF.setNoSignedZeros(I.hasNoSignedZeros());
+
+  IRBuilder<> Builder(&I);
+  Value *LegacyMul =
+      Builder.CreateIntrinsic(Intrinsic::amdgcn_fmul_legacy, {X, Y}, FMF);
+  LegacyMul->takeName(&I);
+  I.replaceAllUsesWith(LegacyMul);
+  DeadVals.push_back(&I);
+  return true;
+}
+
 bool AMDGPUCodeGenPrepareImpl::visitSelectInst(SelectInst &I) {
   FPMathOperator *FPOp = dyn_cast<FPMathOperator>(&I);
   if (!FPOp)
     return false;
+
+  if (foldSelectToFMulLegacy(I))
+    return true;
 
   Value *X;
   Value *Fract = nullptr;

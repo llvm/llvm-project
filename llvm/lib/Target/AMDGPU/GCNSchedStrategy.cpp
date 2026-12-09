@@ -91,6 +91,10 @@ void GCNSchedStrategy::initialize(ScheduleDAGMI *DAG) {
   AGPRExcessLimit =
       Context->RegClassInfo->getNumAllocatableRegs(&AMDGPU::AGPR_32RegClass);
 
+  ArchVGPRBankLimit = VGPRExcessLimit;
+  AGPRBankLimit = AGPRExcessLimit;
+  UnifiedVGPRExcessLimit = ST.hasGFX90AInsts() ? ST.getMaxNumVGPRs(*MF) : 0;
+
   SIMachineFunctionInfo &MFI = *MF->getInfo<SIMachineFunctionInfo>();
   // Set the initial TargetOccupnacy to the maximum occupancy that we can
   // achieve for this function. This effectively sets a lower bound on the
@@ -172,9 +176,10 @@ void GCNSchedStrategy::initialize(ScheduleDAGMI *DAG) {
 /// This works for the common case, but it has a few exceptions that have been
 /// observed through trial and error:
 ///   - Explicit physical register operands
+///   - Implicit allocatable physical register operands
 ///   - Subregister definitions
 ///
-/// In both of those cases, PressureDiff doesn't represent the actual pressure,
+/// In all of those cases, PressureDiff doesn't represent the actual pressure,
 /// and querying LiveIntervals through the RegPressureTracker is needed to get
 /// an accurate value.
 ///
@@ -182,16 +187,22 @@ void GCNSchedStrategy::initialize(ScheduleDAGMI *DAG) {
 /// already allows 80% of SUs to take the fast path without changing scheduling
 /// at all. Further changes would either change scheduling, or require a lot
 /// more logic to recover an accurate pressure estimate from the PressureDiffs.
-static bool canUsePressureDiffs(const SUnit &SU) {
+static bool canUsePressureDiffs(const SUnit &SU,
+                                const MachineRegisterInfo &MRI) {
   if (!SU.isInstr())
     return false;
 
-  // Cannot use pressure diffs for subregister defs or with physregs, it's
-  // imprecise in both cases. For a bundle, check the instructions inside it:
-  // the BUNDLE header only has implicit operands.
+  // Cannot use pressure diffs for subregister defs or with tracked physregs,
+  // it's imprecise in both cases. For a bundle, check the instructions inside
+  // it: the BUNDLE header only has implicit operands.
   for (const auto &Op : const_mi_bundle_ops(*SU.getInstr())) {
-    if (!Op.isReg() || Op.isImplicit())
+    if (!Op.isReg())
       continue;
+    if (Op.isImplicit()) {
+      if (Op.getReg().isPhysical() && MRI.isAllocatable(Op.getReg()))
+        return false;
+      continue;
+    }
     if (Op.getReg().isPhysical() ||
         (Op.isDef() && Op.getSubReg() != AMDGPU::NoSubRegister))
       return false;
@@ -199,38 +210,35 @@ static bool canUsePressureDiffs(const SUnit &SU) {
   return true;
 }
 
-void GCNSchedStrategy::getRegisterPressures(
-    bool AtTop, const RegPressureTracker &RPTracker, SUnit *SU,
-    std::vector<unsigned> &Pressure, std::vector<unsigned> &MaxPressure,
-    const GCNDownwardRPTrackerBase &DownwardTracker,
-    const GCNUpwardRPTracker &UpwardTracker, ScheduleDAGMI *DAG,
-    const SIRegisterInfo *SRI) {
+std::pair<unsigned, unsigned>
+GCNSchedStrategy::getBankedPressure(const GCNRegPressure &RP) const {
+  if (!CLOpts.avgpr_banking)
+    return {RP.getArchVGPRNum(), RP.getAGPRNum()};
+  return RP.getBankedVGPRNum(ArchVGPRBankLimit, AGPRBankLimit);
+}
+
+/// Fills \p Pressure and \p MaxPressure, indexed by pressure set, with the
+/// generic RegPressureTracker's pressure after scheduling \p SU.
+static void getRegisterPressures(bool AtTop,
+                                 const RegPressureTracker &RPTracker, SUnit *SU,
+                                 std::vector<unsigned> &Pressure,
+                                 std::vector<unsigned> &MaxPressure) {
   // getDownwardPressure() and getUpwardPressure() make temporary changes to
   // the tracker, so we need to pass those function a non-const copy.
   RegPressureTracker &TempTracker = const_cast<RegPressureTracker &>(RPTracker);
-  if (!useGCNTrackers()) {
-    AtTop
-        ? TempTracker.getDownwardPressure(SU->getInstr(), Pressure, MaxPressure)
+  AtTop ? TempTracker.getDownwardPressure(SU->getInstr(), Pressure, MaxPressure)
         : TempTracker.getUpwardPressure(SU->getInstr(), Pressure, MaxPressure);
+}
 
-    return;
-  }
-
-  // GCNTrackers
-  Pressure.resize(4, 0);
+GCNRegPressure
+GCNSchedStrategy::getGCNTrackerPressure(bool AtTop, SUnit *SU,
+                                        const SIRegisterInfo *SRI) const {
   MachineInstr *MI = SU->getInstr();
-  GCNRegPressure NewPressure;
-  if (AtTop) {
-    NewPressure = DownwardTracker.bumpDownwardPressure(MI, SRI);
-  } else {
-    GCNUpwardRPTracker TempUpwardTracker(UpwardTracker);
-    TempUpwardTracker.recede(*MI);
-    NewPressure = TempUpwardTracker.getPressure();
-  }
-  Pressure[AMDGPU::RegisterPressureSets::SReg_32] = NewPressure.getSGPRNum();
-  Pressure[AMDGPU::RegisterPressureSets::VGPR_32] =
-      NewPressure.getArchVGPRNum();
-  Pressure[AMDGPU::RegisterPressureSets::AGPR_32] = NewPressure.getAGPRNum();
+  if (AtTop)
+    return DownwardTracker.bumpDownwardPressure(MI, SRI);
+  GCNUpwardRPTracker TempUpwardTracker(UpwardTracker);
+  TempUpwardTracker.recede(*MI);
+  return TempUpwardTracker.getPressure();
 }
 
 void GCNSchedStrategy::initCandidate(SchedCandidate &Cand, SUnit *SU,
@@ -246,68 +254,78 @@ void GCNSchedStrategy::initCandidate(SchedCandidate &Cand, SUnit *SU,
   if (!DAG->isTrackingPressure())
     return;
 
-  Pressure.clear();
-  MaxPressure.clear();
-
-  // We try to use the cached PressureDiffs in the ScheduleDAG whenever
-  // possible over querying the RegPressureTracker.
-  //
-  // RegPressureTracker will make a lot of LIS queries which are very
-  // expensive, it is considered a slow function in this context.
-  //
-  // PressureDiffs are precomputed and cached, and getPressureDiff is just a
-  // trivial lookup into an array. It is pretty much free.
-  //
-  // In EXPENSIVE_CHECKS, we always query RPTracker to verify the results of
-  // PressureDiffs.
-  if (AtTop || !canUsePressureDiffs(*SU) || useGCNTrackers()) {
-    getRegisterPressures(AtTop, RPTracker, SU, Pressure, MaxPressure,
-                         DownwardTracker, UpwardTracker, DAG, SRI);
+  unsigned NewSGPRPressure, NewVGPRPressure, NewAGPRPressure;
+  // Only computed when the GCN trackers are in use.
+  unsigned CandUnifiedVGPRPressure = 0;
+  if (useGCNTrackers()) {
+    GCNRegPressure NewPressure = getGCNTrackerPressure(AtTop, SU, SRI);
+    NewSGPRPressure = NewPressure.getSGPRNum();
+    std::tie(NewVGPRPressure, NewAGPRPressure) = getBankedPressure(NewPressure);
+    CandUnifiedVGPRPressure = GCNRegPressure::getBankedUnifiedVGPRNum(
+        NewVGPRPressure, NewAGPRPressure);
   } else {
-    // Reserve 4 slots.
-    Pressure.resize(4, 0);
-    Pressure[AMDGPU::RegisterPressureSets::SReg_32] = SGPRPressure;
-    Pressure[AMDGPU::RegisterPressureSets::VGPR_32] = VGPRPressure;
-    Pressure[AMDGPU::RegisterPressureSets::AGPR_32] = AGPRPressure;
+    Pressure.clear();
+    MaxPressure.clear();
 
-    for (const auto &Diff : DAG->getPressureDiff(SU)) {
-      if (!Diff.isValid())
-        continue;
-      // PressureDiffs is always bottom-up so if we're working top-down we need
-      // to invert its sign.
-      Pressure[Diff.getPSet()] +=
-          (IsBottomUp ? Diff.getUnitInc() : -Diff.getUnitInc());
-    }
+    // We try to use the cached PressureDiffs in the ScheduleDAG whenever
+    // possible over querying the RegPressureTracker.
+    //
+    // RegPressureTracker will make a lot of LIS queries which are very
+    // expensive, it is considered a slow function in this context.
+    //
+    // PressureDiffs are precomputed and cached, and getPressureDiff is just a
+    // trivial lookup into an array. It is pretty much free.
+    //
+    // In EXPENSIVE_CHECKS, we always query RPTracker to verify the results of
+    // PressureDiffs.
+    if (AtTop || !canUsePressureDiffs(*SU, DAG->MRI)) {
+      getRegisterPressures(AtTop, RPTracker, SU, Pressure, MaxPressure);
+    } else {
+      // Reserve 4 slots.
+      Pressure.resize(4, 0);
+      Pressure[AMDGPU::RegisterPressureSets::SReg_32] = SGPRPressure;
+      Pressure[AMDGPU::RegisterPressureSets::VGPR_32] = VGPRPressure;
+      Pressure[AMDGPU::RegisterPressureSets::AGPR_32] = AGPRPressure;
+
+      for (const auto &Diff : DAG->getPressureDiff(SU)) {
+        if (!Diff.isValid())
+          continue;
+        // PressureDiffs is always bottom-up so if we're working top-down we
+        // need to invert its sign.
+        Pressure[Diff.getPSet()] +=
+            (IsBottomUp ? Diff.getUnitInc() : -Diff.getUnitInc());
+      }
 
 #ifdef EXPENSIVE_CHECKS
-    std::vector<unsigned> CheckPressure, CheckMaxPressure;
-    getRegisterPressures(AtTop, RPTracker, SU, CheckPressure, CheckMaxPressure,
-                         DownwardTracker, UpwardTracker, DAG, SRI);
-    if (Pressure[AMDGPU::RegisterPressureSets::SReg_32] !=
-            CheckPressure[AMDGPU::RegisterPressureSets::SReg_32] ||
-        Pressure[AMDGPU::RegisterPressureSets::VGPR_32] !=
-            CheckPressure[AMDGPU::RegisterPressureSets::VGPR_32] ||
-        Pressure[AMDGPU::RegisterPressureSets::AGPR_32] !=
-            CheckPressure[AMDGPU::RegisterPressureSets::AGPR_32]) {
-      errs() << "Register Pressure is inaccurate when calculated through "
-                "PressureDiff\n"
-             << "SGPR got " << Pressure[AMDGPU::RegisterPressureSets::SReg_32]
-             << ", expected "
-             << CheckPressure[AMDGPU::RegisterPressureSets::SReg_32] << "\n"
-             << "VGPR got " << Pressure[AMDGPU::RegisterPressureSets::VGPR_32]
-             << ", expected "
-             << CheckPressure[AMDGPU::RegisterPressureSets::VGPR_32] << "\n"
-             << "AGPR got " << Pressure[AMDGPU::RegisterPressureSets::AGPR_32]
-             << ", expected "
-             << CheckPressure[AMDGPU::RegisterPressureSets::AGPR_32] << "\n";
-      report_fatal_error("inaccurate register pressure calculation");
-    }
+      std::vector<unsigned> CheckPressure, CheckMaxPressure;
+      getRegisterPressures(AtTop, RPTracker, SU, CheckPressure,
+                           CheckMaxPressure);
+      if (Pressure[AMDGPU::RegisterPressureSets::SReg_32] !=
+              CheckPressure[AMDGPU::RegisterPressureSets::SReg_32] ||
+          Pressure[AMDGPU::RegisterPressureSets::VGPR_32] !=
+              CheckPressure[AMDGPU::RegisterPressureSets::VGPR_32] ||
+          Pressure[AMDGPU::RegisterPressureSets::AGPR_32] !=
+              CheckPressure[AMDGPU::RegisterPressureSets::AGPR_32]) {
+        errs() << "Register Pressure is inaccurate when calculated through "
+                  "PressureDiff\n"
+               << "SGPR got " << Pressure[AMDGPU::RegisterPressureSets::SReg_32]
+               << ", expected "
+               << CheckPressure[AMDGPU::RegisterPressureSets::SReg_32] << "\n"
+               << "VGPR got " << Pressure[AMDGPU::RegisterPressureSets::VGPR_32]
+               << ", expected "
+               << CheckPressure[AMDGPU::RegisterPressureSets::VGPR_32] << "\n"
+               << "AGPR got " << Pressure[AMDGPU::RegisterPressureSets::AGPR_32]
+               << ", expected "
+               << CheckPressure[AMDGPU::RegisterPressureSets::AGPR_32] << "\n";
+        report_fatal_error("inaccurate register pressure calculation");
+      }
 #endif
-  }
+    }
 
-  unsigned NewAGPRPressure = Pressure[AMDGPU::RegisterPressureSets::AGPR_32];
-  unsigned NewSGPRPressure = Pressure[AMDGPU::RegisterPressureSets::SReg_32];
-  unsigned NewVGPRPressure = Pressure[AMDGPU::RegisterPressureSets::VGPR_32];
+    NewSGPRPressure = Pressure[AMDGPU::RegisterPressureSets::SReg_32];
+    NewVGPRPressure = Pressure[AMDGPU::RegisterPressureSets::VGPR_32];
+    NewAGPRPressure = Pressure[AMDGPU::RegisterPressureSets::AGPR_32];
+  }
 
   // If two instructions increase the pressure of different register sets
   // by the same amount, the generic scheduler will prefer to schedule the
@@ -347,6 +365,23 @@ void GCNSchedStrategy::initCandidate(SchedCandidate &Cand, SUnit *SU,
     HasHighPressure = true;
     Cand.RPDelta.Excess = PressureChange(AMDGPU::RegisterPressureSets::SReg_32);
     Cand.RPDelta.Excess.setUnitInc(NewSGPRPressure - SGPRExcessLimit);
+  }
+
+  // Because of alignment padding, the combined file can overflow when both
+  // banks are within limits. This check catches overflow that the others above
+  // miss.
+  if (CLOpts.avgpr_banking && UnifiedVGPRExcessLimit &&
+      CandUnifiedVGPRPressure >= UnifiedVGPRExcessLimit) {
+    HasHighPressure = true;
+    int UnifiedExcess = CandUnifiedVGPRPressure - UnifiedVGPRExcessLimit;
+    PressureChange &Excess = Cand.RPDelta.Excess;
+    bool HasBankExcess =
+        Excess.isValid() &&
+        Excess.getPSet() != AMDGPU::RegisterPressureSets::SReg_32;
+    if (!HasBankExcess || UnifiedExcess > Excess.getUnitInc()) {
+      Excess = PressureChange(AMDGPU::RegisterPressureSets::VGPR_32);
+      Excess.setUnitInc(UnifiedExcess);
+    }
   }
 
   // Register pressure is considered 'CRITICAL' if it is approaching a value
@@ -449,8 +484,8 @@ void GCNSchedStrategy::pickNodeFromQueue(SchedBoundary &Zone,
                             ? static_cast<GCNRPTracker *>(&UpwardTracker)
                             : static_cast<GCNRPTracker *>(&DownwardTracker);
       SGPRPressure = T->getPressure().getSGPRNum();
-      VGPRPressure = T->getPressure().getArchVGPRNum();
-      AGPRPressure = T->getPressure().getAGPRNum();
+      std::tie(VGPRPressure, AGPRPressure) =
+          getBankedPressure(T->getPressure());
     }
   }
   LLVM_DEBUG(dbgs() << "Available Q:\n");
@@ -539,7 +574,7 @@ SUnit *GCNSchedStrategy::pickNodeBidirectional(bool &IsTopNode,
   } else {
     LLVM_DEBUG(traceCandidate(BotCand));
 #ifndef NDEBUG
-    if (shouldVerifyScheduling()) {
+    if (shouldVerifyScheduling(DAG->MF)) {
       SchedCandidate TCand;
       TCand.reset(CandPolicy());
       pickNodeFromQueue(Bot, BotPolicy, DAG->getBotRPTracker(), TCand,
@@ -564,7 +599,7 @@ SUnit *GCNSchedStrategy::pickNodeBidirectional(bool &IsTopNode,
   } else {
     LLVM_DEBUG(traceCandidate(TopCand));
 #ifndef NDEBUG
-    if (shouldVerifyScheduling()) {
+    if (shouldVerifyScheduling(DAG->MF)) {
       SchedCandidate TCand;
       TCand.reset(CandPolicy());
       pickNodeFromQueue(Top, TopPolicy, DAG->getTopRPTracker(), TCand,
@@ -1027,13 +1062,26 @@ void GCNScheduleDAGMILive::schedule() {
   Regions.push_back(std::pair(RegionBegin, RegionEnd));
 }
 
-GCNRegPressure
-GCNScheduleDAGMILive::getRealRegPressure(unsigned RegionIdx) const {
-  if (Regions[RegionIdx].first == Regions[RegionIdx].second)
-    return llvm::getRegPressure(MRI, LiveIns[RegionIdx]);
+GCNRegPressure GCNScheduleDAGMILive::getRealRegPressure(
+    unsigned RegionIdx,
+    std::function<void(const GCNRegPressure &)> PressureCallback) const {
+  if (Regions[RegionIdx].first == Regions[RegionIdx].second) {
+    GCNRegPressure RP = llvm::getRegPressure(MRI, LiveIns[RegionIdx]);
+    if (PressureCallback)
+      PressureCallback(RP);
+    return RP;
+  }
   GCNDownwardRPTracker RPTracker(*LIS);
-  RPTracker.advance(Regions[RegionIdx].first, Regions[RegionIdx].second,
-                    &LiveIns[RegionIdx]);
+  bool HasInstrs =
+      RPTracker.reset(*Regions[RegionIdx].first, Regions[RegionIdx].second,
+                      &LiveIns[RegionIdx]);
+  // reset() does not pass the live-in pressure to the callback.
+  if (PressureCallback) {
+    PressureCallback(RPTracker.getPressure());
+    RPTracker.setPressureCallback(std::move(PressureCallback));
+  }
+  if (HasInstrs)
+    RPTracker.advance(Regions[RegionIdx].second);
   return RPTracker.moveMaxPressure();
 }
 
@@ -1346,8 +1394,11 @@ bool RewriteMFMAFormStage::initGCNSchedStage() {
   // Additionally, we don't use AGPRs at occupancy levels above 1 so there
   // is no need for this pass in that case, either.
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
-  if (!ST.hasGFX90AInsts() || MFI.getMinWavesPerEU() > 1)
+  if (!ST.hasGFX90AInsts() || MFI.getMinWavesPerEU() > 1) {
+    LLVM_DEBUG(dbgs() << "Rewrite MFMA form: skipped, needs gfx90a insts and "
+                         "min waves per EU of 1\n");
     return false;
+  }
 
   RegionsWithExcessArchVGPR.resize(static_cast<unsigned>(DAG.Regions.size()));
   RegionsWithExcessArchVGPR.reset();
@@ -1357,8 +1408,11 @@ bool RewriteMFMAFormStage::initGCNSchedStage() {
       RegionsWithExcessArchVGPR[Region] = true;
   }
 
-  if (RegionsWithExcessArchVGPR.none())
+  if (RegionsWithExcessArchVGPR.none()) {
+    LLVM_DEBUG(dbgs() << "Rewrite MFMA form: skipped, no region exceeds "
+                      << ST.getAddressableNumArchVGPRs() << " ArchVGPRs\n");
     return false;
+  }
 
   TII = ST.getInstrInfo();
   SRI = ST.getRegisterInfo();
@@ -1367,10 +1421,14 @@ bool RewriteMFMAFormStage::initGCNSchedStage() {
   DenseMap<MachineBasicBlock *, std::set<Register>> CopyForUse;
   SmallPtrSet<MachineInstr *, 8> CopyForDef;
 
-  if (!initHeuristics(RewriteCands, CopyForUse, CopyForDef))
+  if (!initHeuristics(RewriteCands, CopyForUse, CopyForDef)) {
+    LLVM_DEBUG(dbgs() << "Rewrite MFMA form: skipped, no candidates\n");
     return false;
+  }
 
   int64_t Cost = getRewriteCost(RewriteCands, CopyForUse, CopyForDef);
+  LLVM_DEBUG(dbgs() << "Rewrite MFMA form: " << RewriteCands.size()
+                    << " candidates, cost " << Cost << '\n');
 
   // If we haven't found the beneficial conditions, prefer the VGPR form which
   // may result in less cross RC copies.
@@ -1709,8 +1767,35 @@ void PreRARematStage::finalizeGCNRegion() {
 }
 
 void GCNSchedStage::checkScheduling() {
+  // The maximum number of arch VGPR on non-unified register file, or the
+  // maximum VGPR + AGPR in the unified register file case.
+  unsigned MaxVGPRs = ST.getMaxNumVGPRs(MF);
+  // The maximum number of arch VGPR for both unified and non-unified register
+  // file.
+  unsigned MaxArchVGPRs = std::min(MaxVGPRs, ST.getAddressableNumArchVGPRs());
+
+  // The region maximum keeps the VGPR and AVGPR pressure of a single point, so
+  // distributing it across the banks can miss a rigid peak at another point.
+  // Distribute the pressure of each point instead.
+  bool AVGPRBanking = ST.getCLOpts().avgpr_banking;
+  unsigned ArchVGPRBankLimit, AGPRBankLimit;
+  std::tie(ArchVGPRBankLimit, AGPRBankLimit) = S.getBankLimits();
+  unsigned BankedArchVGPRPeak = 0, BankedAGPRPeak = 0, BankedUnifiedPeak = 0;
+  std::function<void(const GCNRegPressure &)> TrackBankedPeaks;
+  if (AVGPRBanking) {
+    TrackBankedPeaks = [&](const GCNRegPressure &RP) {
+      auto [ArchNum, AccNum] =
+          RP.getBankedVGPRNum(ArchVGPRBankLimit, AGPRBankLimit);
+      BankedArchVGPRPeak = std::max(BankedArchVGPRPeak, ArchNum);
+      BankedAGPRPeak = std::max(BankedAGPRPeak, AccNum);
+      BankedUnifiedPeak =
+          std::max(BankedUnifiedPeak,
+                   GCNRegPressure::getBankedUnifiedVGPRNum(ArchNum, AccNum));
+    };
+  }
+
   // Check the results of scheduling.
-  PressureAfter = DAG.getRealRegPressure(RegionIdx);
+  PressureAfter = DAG.getRealRegPressure(RegionIdx, TrackBankedPeaks);
 
   LLVM_DEBUG(dbgs() << "Pressure after scheduling: " << print(PressureAfter));
   LLVM_DEBUG(dbgs() << "Region: " << RegionIdx << ".\n");
@@ -1764,17 +1849,18 @@ void GCNSchedStage::checkScheduling() {
     LLVM_DEBUG(dbgs() << "Occupancy lowered for the function to "
                       << DAG.MinOccupancy << ".\n");
   }
-  // The maximum number of arch VGPR on non-unified register file, or the
-  // maximum VGPR + AGPR in the unified register file case.
-  unsigned MaxVGPRs = ST.getMaxNumVGPRs(MF);
-  // The maximum number of arch VGPR for both unified and non-unified register
-  // file.
-  unsigned MaxArchVGPRs = std::min(MaxVGPRs, ST.getAddressableNumArchVGPRs());
   unsigned MaxSGPRs = ST.getMaxNumSGPRs(MF);
 
-  if (PressureAfter.getVGPRNum(ST.hasGFX90AInsts()) > MaxVGPRs ||
-      PressureAfter.getArchVGPRNum() > MaxArchVGPRs ||
-      PressureAfter.getAGPRNum() > MaxArchVGPRs ||
+  bool BankExcess = AVGPRBanking
+                        ? BankedArchVGPRPeak > ArchVGPRBankLimit ||
+                              BankedAGPRPeak > AGPRBankLimit
+                        : PressureAfter.getArchVGPRNum() > MaxArchVGPRs ||
+                              PressureAfter.getAGPRNum() > MaxArchVGPRs;
+
+  unsigned VGPRNum = AVGPRBanking && UnifiedVGPRFile
+                         ? BankedUnifiedPeak
+                         : PressureAfter.getVGPRNum(UnifiedVGPRFile);
+  if (VGPRNum > MaxVGPRs || BankExcess ||
       PressureAfter.getSGPRNum() > MaxSGPRs) {
     DAG.RegionsWithHighRP[RegionIdx] = true;
     DAG.RegionsWithExcessRP[RegionIdx] = true;
@@ -1929,7 +2015,7 @@ bool OccInitialScheduleStage::shouldRevertScheduling(unsigned WavesAfter) {
   if (GCNSchedStage::shouldRevertScheduling(WavesAfter))
     return true;
 
-  if (mayCauseSpilling(WavesAfter))
+  if (shouldRevertInitialSchedule(WavesAfter))
     return true;
 
   return false;
@@ -1946,8 +2032,13 @@ bool UnclusteredHighRPStage::shouldRevertScheduling(unsigned WavesAfter) {
     return true;
   }
 
-  // Do not attempt to relax schedule even more if we are already spilling.
-  if (isRegionWithExcessRP())
+  // Do not attempt to relax schedule even more if we are already spilling
+  // VGPRs, or if reverting would spill VGPRs. SGPRs spill to VGPR lanes, which
+  // is cheap, so if only SGPRs are in excess, still check that the new
+  // schedule does not cost too much latency.
+  if (isRegionWithExcessRP() &&
+      (GCNRPTarget(MF, PressureBefore).hasVectorRegisterExcess() ||
+       GCNRPTarget(MF, PressureAfter).hasVectorRegisterExcess()))
     return false;
 
   LLVM_DEBUG(
@@ -1994,7 +2085,7 @@ bool PreRARematStage::shouldRevertScheduling(unsigned WavesAfter) {
 }
 
 bool ILPInitialScheduleStage::shouldRevertScheduling(unsigned WavesAfter) {
-  if (mayCauseSpilling(WavesAfter))
+  if (shouldRevertInitialSchedule(WavesAfter))
     return true;
 
   return false;
@@ -2002,7 +2093,7 @@ bool ILPInitialScheduleStage::shouldRevertScheduling(unsigned WavesAfter) {
 
 bool MemoryClauseInitialScheduleStage::shouldRevertScheduling(
     unsigned WavesAfter) {
-  return mayCauseSpilling(WavesAfter);
+  return shouldRevertInitialSchedule(WavesAfter);
 }
 
 bool LiveIntervalRPStage::initGCNSchedStage() {
@@ -2081,12 +2172,42 @@ void LiveIntervalRPStage::finalizeGCNRegion() {
 }
 
 bool GCNSchedStage::mayCauseSpilling(unsigned WavesAfter) {
+  // Use the function's retained occupancy as the cap. A region that could
+  // support more waves cannot raise the function's occupancy.
   if (WavesAfter <= MFI.getMinWavesPerEU() && isRegionWithExcessRP() &&
-      !PressureAfter.less(MF, PressureBefore)) {
+      !PressureAfter.less(MF, PressureBefore, DAG.MinOccupancy)) {
     LLVM_DEBUG(dbgs() << "New pressure will result in more spilling.\n");
     return true;
   }
 
+  return false;
+}
+
+bool GCNSchedStage::reducesLatency() {
+  if (DAG.SUnits.empty())
+    return false;
+
+  ScheduleMetrics MBefore = getScheduleMetrics(DAG.SUnits);
+  ScheduleMetrics MAfter = getScheduleMetrics(DAG);
+  LLVM_DEBUG(dbgs() << "Metric before " << MBefore << "\tMetric after "
+                    << MAfter);
+  return MAfter.getMetric() < MBefore.getMetric();
+}
+
+bool GCNSchedStage::shouldRevertInitialSchedule(unsigned WavesAfter) {
+  if (!mayCauseSpilling(WavesAfter))
+    return false;
+  // Use the same cap in both directions so latency only breaks a pressure tie.
+  if (PressureBefore.less(MF, PressureAfter, DAG.MinOccupancy))
+    return true;
+
+  if (!reducesLatency()) {
+    LLVM_DEBUG(dbgs() << "Equivalent RP, new schedule does not reduce "
+                         "latency.\n");
+    return true;
+  }
+  LLVM_DEBUG(dbgs() << "Equivalent RP, keeping schedule with better "
+                       "latency.\n");
   return false;
 }
 
@@ -2382,6 +2503,12 @@ int64_t RewriteMFMAFormStage::getRewriteCost(
     else
       SpillCost *= (int64_t)RelativeFreq;
 
+    LLVM_DEBUG(dbgs() << "Rewrite MFMA form: region " << Region
+                      << " spill cost before " << SpillCostBefore << ", after "
+                      << SpillCostAfter << ", weighted " << SpillCost
+                      << "\n  before: " << print(PressureBefore, &ST)
+                      << "  after: " << print(PressureAfter, &ST));
+
     // If we have increased spilling in any block, just bail.
     if (SpillCost > 0) {
       resetRewriteCandsToVGPR(RewriteCands);
@@ -2422,6 +2549,11 @@ int64_t RewriteMFMAFormStage::getRewriteCost(
       CopyCost += static_cast<unsigned>(RC->getCopyCost() * UseFreq);
     }
   }
+
+  LLVM_DEBUG(dbgs() << "Rewrite MFMA form: spill cost " << Cost
+                    << ", copy cost " << CopyCost << " (" << CopyForDef.size()
+                    << " def copies, " << CopyForUse.size()
+                    << " blocks with use copies)\n");
 
   // Reset the classes that were changed to AGPR for better register bank
   // analysis. We must do rewriting after copy-insertion, as some defs of the

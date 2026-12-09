@@ -89,6 +89,12 @@ class PassBase<string passArg, string base> {
 
   // A set of statistics provided by this pass.
   list<Statistic> statistics = [];
+
+  // The C++ namespace that the code generated for this pass is placed in, e.g.
+  // "::mlir::foo". If empty, the generated code is placed in the scope the
+  // generated file is included in. Files generated from passes with a
+  // namespace must be included at global scope.
+  string cppNamespace = "";
 }
 
 // This class represents an mlir::OperationPass.

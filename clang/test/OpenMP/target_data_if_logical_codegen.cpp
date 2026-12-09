@@ -72,7 +72,7 @@ int main() {
 // CHECK:       omp_if.then:
 // CHECK-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[P]], align 8
 // CHECK-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[P]], align 8
-// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP4]], i64 0
+// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP4]], i64 0
 // CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_BASEPTRS]], i32 0, i32 0
 // CHECK-NEXT:    store ptr [[TMP3]], ptr [[TMP5]], align 8
 // CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_PTRS]], i32 0, i32 0
@@ -93,7 +93,7 @@ int main() {
 // CHECK-NEXT:    br label [[OMP_IF_END]]
 // CHECK:       omp_if.end:
 // CHECK-NEXT:    [[TMP13:%.*]] = load ptr, ptr [[P]], align 8
-// CHECK-NEXT:    [[ARRAYIDX4:%.*]] = getelementptr inbounds i32, ptr [[TMP13]], i64 0
+// CHECK-NEXT:    [[ARRAYIDX4:%.*]] = getelementptr inbounds i8, ptr [[TMP13]], i64 0
 // CHECK-NEXT:    [[TMP14:%.*]] = load i32, ptr [[ARRAYIDX4]], align 4
 // CHECK-NEXT:    [[INC:%.*]] = add nsw i32 [[TMP14]], 1
 // CHECK-NEXT:    store i32 [[INC]], ptr [[ARRAYIDX4]], align 4
@@ -107,7 +107,7 @@ int main() {
 // CHECK-NEXT:    br label [[OMP_IF_END7]]
 // CHECK:       omp_if.end7:
 // CHECK-NEXT:    [[TMP17:%.*]] = load ptr, ptr [[P]], align 8
-// CHECK-NEXT:    [[ARRAYIDX8:%.*]] = getelementptr inbounds i32, ptr [[TMP17]], i64 0
+// CHECK-NEXT:    [[ARRAYIDX8:%.*]] = getelementptr inbounds i8, ptr [[TMP17]], i64 0
 // CHECK-NEXT:    [[TMP18:%.*]] = load i32, ptr [[ARRAYIDX8]], align 4
 // CHECK-NEXT:    [[TOBOOL:%.*]] = icmp ne i32 [[TMP18]], 0
 // CHECK-NEXT:    br i1 [[TOBOOL]], label [[IF_THEN:%.*]], label [[IF_END:%.*]]

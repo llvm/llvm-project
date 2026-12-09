@@ -35,7 +35,7 @@ define double @test_ceil_d_pos_subnorm() {
 ; CHECK-LABEL: define double @test_ceil_d_pos_subnorm() {
 ; CHECK-NEXT:    ret double 1.000000e+00
 ;
-  %res = call double @llvm.nvvm.ceil.d(double 0x380FFFFFC0000000)
+  %res = call double @llvm.nvvm.ceil.d(double f0x380FFFFFC0000000)
   ret double %res
 }
 
@@ -43,7 +43,7 @@ define float @test_ceil_f_pos_subnorm() {
 ; CHECK-LABEL: define float @test_ceil_f_pos_subnorm() {
 ; CHECK-NEXT:    ret float 1.000000e+00
 ;
-  %res = call float @llvm.nvvm.ceil.f(float 0x380FFFFFC0000000)
+  %res = call float @llvm.nvvm.ceil.f(float f0x007FFFFF)
   ret float %res
 }
 
@@ -51,7 +51,7 @@ define float @test_ceil_ftz_f_pos_subnorm() {
 ; CHECK-LABEL: define float @test_ceil_ftz_f_pos_subnorm() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.ceil.ftz.f(float 0x380FFFFFC0000000)
+  %res = call float @llvm.nvvm.ceil.ftz.f(float f0x007FFFFF)
   ret float %res
 }
 
@@ -95,7 +95,7 @@ define float @test_fabs_neg_subnorm() {
 ; CHECK-LABEL: define float @test_fabs_neg_subnorm() {
 ; CHECK-NEXT:    ret float f0x007FFFFF
 ;
-  %res = call float @llvm.nvvm.fabs(float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.fabs(float f0x807FFFFF)
   ret float %res
 }
 
@@ -103,7 +103,7 @@ define float @test_fabs_ftz_neg_subnorm() {
 ; CHECK-LABEL: define float @test_fabs_ftz_neg_subnorm() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fabs.ftz(float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.fabs.ftz(float f0x807FFFFF)
   ret float %res
 }
 
@@ -111,7 +111,7 @@ define float @test_fabs_pos_subnorm() {
 ; CHECK-LABEL: define float @test_fabs_pos_subnorm() {
 ; CHECK-NEXT:    ret float f0x007FFFFF
 ;
-  %res = call float @llvm.nvvm.fabs(float 0x380FFFFFC0000000)
+  %res = call float @llvm.nvvm.fabs(float f0x007FFFFF)
   ret float %res
 }
 
@@ -119,7 +119,7 @@ define float @test_fabs_ftz_pos_subnorm() {
 ; CHECK-LABEL: define float @test_fabs_ftz_pos_subnorm() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fabs.ftz(float 0x380FFFFFC0000000)
+  %res = call float @llvm.nvvm.fabs.ftz(float f0x007FFFFF)
   ret float %res
 }
 
@@ -156,7 +156,7 @@ define double @test_floor_d_neg_subnorm() {
 ; CHECK-LABEL: define double @test_floor_d_neg_subnorm() {
 ; CHECK-NEXT:    ret double -1.000000e+00
 ;
-  %res = call double @llvm.nvvm.floor.d(double 0xB80FFFFFC0000000)
+  %res = call double @llvm.nvvm.floor.d(double f0xB80FFFFFC0000000)
   ret double %res
 }
 
@@ -164,7 +164,7 @@ define float @test_floor_f_neg_subnorm() {
 ; CHECK-LABEL: define float @test_floor_f_neg_subnorm() {
 ; CHECK-NEXT:    ret float -1.000000e+00
 ;
-  %res = call float @llvm.nvvm.floor.f(float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.floor.f(float f0x807FFFFF)
   ret float %res
 }
 
@@ -172,7 +172,7 @@ define float @test_floor_ftz_f_neg_subnorm() {
 ; CHECK-LABEL: define float @test_floor_ftz_f_neg_subnorm() {
 ; CHECK-NEXT:    ret float -0.000000e+00
 ;
-  %res = call float @llvm.nvvm.floor.ftz.f(float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.floor.ftz.f(float f0x807FFFFF)
   ret float %res
 }
 
@@ -211,7 +211,7 @@ define double @test_rcp_rm_d_neg_subnorm() {
 ; CHECK-LABEL: define double @test_rcp_rm_d_neg_subnorm() {
 ; CHECK-NEXT:    ret double f0xC7D0000020000041
 ;
-  %res = call double @llvm.nvvm.rcp.rm.d(double 0xB80FFFFFC0000000)
+  %res = call double @llvm.nvvm.rcp.rm.d(double f0xB80FFFFFC0000000)
   ret double %res
 }
 
@@ -219,16 +219,15 @@ define float @test_rcp_rm_f_neg_subnorm() {
 ; CHECK-LABEL: define float @test_rcp_rm_f_neg_subnorm() {
 ; CHECK-NEXT:    ret float f0xFE800002
 ;
-  %res = call float @llvm.nvvm.rcp.rm.f(float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.rcp.rm.f(float f0x807FFFFF)
   ret float %res
 }
 
 define float @test_rcp_rm_ftz_f_neg_subnorm() {
 ; CHECK-LABEL: define float @test_rcp_rm_ftz_f_neg_subnorm() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.rcp.rm.ftz.f(float f0x807FFFFF)
-; CHECK-NEXT:    ret float [[RES]]
+; CHECK-NEXT:    ret float -inf
 ;
-  %res = call float @llvm.nvvm.rcp.rm.ftz.f(float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.rcp.rm.ftz.f(float f0x807FFFFF)
   ret float %res
 }
 
@@ -263,7 +262,7 @@ define double @test_rcp_rn_d_neg_subnorm() {
 ; CHECK-LABEL: define double @test_rcp_rn_d_neg_subnorm() {
 ; CHECK-NEXT:    ret double f0xC7D0000020000040
 ;
-  %res = call double @llvm.nvvm.rcp.rn.d(double 0xB80FFFFFC0000000)
+  %res = call double @llvm.nvvm.rcp.rn.d(double f0xB80FFFFFC0000000)
   ret double %res
 }
 
@@ -271,16 +270,15 @@ define float @test_rcp_rn_f_neg_subnorm() {
 ; CHECK-LABEL: define float @test_rcp_rn_f_neg_subnorm() {
 ; CHECK-NEXT:    ret float -8.507060e+37
 ;
-  %res = call float @llvm.nvvm.rcp.rn.f(float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.rcp.rn.f(float f0x807FFFFF)
   ret float %res
 }
 
 define float @test_rcp_rn_ftz_f_neg_subnorm() {
 ; CHECK-LABEL: define float @test_rcp_rn_ftz_f_neg_subnorm() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.rcp.rn.ftz.f(float f0x807FFFFF)
-; CHECK-NEXT:    ret float [[RES]]
+; CHECK-NEXT:    ret float -inf
 ;
-  %res = call float @llvm.nvvm.rcp.rn.ftz.f(float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.rcp.rn.ftz.f(float f0x807FFFFF)
   ret float %res
 }
 
@@ -315,7 +313,7 @@ define double @test_rcp_rp_d_neg_subnorm() {
 ; CHECK-LABEL: define double @test_rcp_rp_d_neg_subnorm() {
 ; CHECK-NEXT:    ret double f0xC7D0000020000040
 ;
-  %res = call double @llvm.nvvm.rcp.rp.d(double 0xB80FFFFFC0000000)
+  %res = call double @llvm.nvvm.rcp.rp.d(double f0xB80FFFFFC0000000)
   ret double %res
 }
 
@@ -323,16 +321,15 @@ define float @test_rcp_rp_f_neg_subnorm() {
 ; CHECK-LABEL: define float @test_rcp_rp_f_neg_subnorm() {
 ; CHECK-NEXT:    ret float -8.507060e+37
 ;
-  %res = call float @llvm.nvvm.rcp.rp.f(float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.rcp.rp.f(float f0x807FFFFF)
   ret float %res
 }
 
 define float @test_rcp_rp_ftz_f_neg_subnorm() {
 ; CHECK-LABEL: define float @test_rcp_rp_ftz_f_neg_subnorm() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.rcp.rp.ftz.f(float f0x807FFFFF)
-; CHECK-NEXT:    ret float [[RES]]
+; CHECK-NEXT:    ret float -inf
 ;
-  %res = call float @llvm.nvvm.rcp.rp.ftz.f(float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.rcp.rp.ftz.f(float f0x807FFFFF)
   ret float %res
 }
 
@@ -367,7 +364,7 @@ define double @test_rcp_rz_d_neg_subnorm() {
 ; CHECK-LABEL: define double @test_rcp_rz_d_neg_subnorm() {
 ; CHECK-NEXT:    ret double f0xC7D0000020000040
 ;
-  %res = call double @llvm.nvvm.rcp.rz.d(double 0xB80FFFFFC0000000)
+  %res = call double @llvm.nvvm.rcp.rz.d(double f0xB80FFFFFC0000000)
   ret double %res
 }
 
@@ -375,16 +372,15 @@ define float @test_rcp_rz_f_neg_subnorm() {
 ; CHECK-LABEL: define float @test_rcp_rz_f_neg_subnorm() {
 ; CHECK-NEXT:    ret float -8.507060e+37
 ;
-  %res = call float @llvm.nvvm.rcp.rz.f(float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.rcp.rz.f(float f0x807FFFFF)
   ret float %res
 }
 
 define float @test_rcp_rz_ftz_f_neg_subnorm() {
 ; CHECK-LABEL: define float @test_rcp_rz_ftz_f_neg_subnorm() {
-; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.rcp.rz.ftz.f(float f0x807FFFFF)
-; CHECK-NEXT:    ret float [[RES]]
+; CHECK-NEXT:    ret float -inf
 ;
-  %res = call float @llvm.nvvm.rcp.rz.ftz.f(float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.rcp.rz.ftz.f(float f0x807FFFFF)
   ret float %res
 }
 
@@ -468,7 +464,7 @@ define double @test_round_d_neg_subnorm() {
 ; CHECK-LABEL: define double @test_round_d_neg_subnorm() {
 ; CHECK-NEXT:    ret double -0.000000e+00
 ;
-  %res = call double @llvm.nvvm.round.d(double 0xB80FFFFFC0000000)
+  %res = call double @llvm.nvvm.round.d(double f0xB80FFFFFC0000000)
   ret double %res
 }
 
@@ -476,7 +472,7 @@ define float @test_round_f_neg_subnorm() {
 ; CHECK-LABEL: define float @test_round_f_neg_subnorm() {
 ; CHECK-NEXT:    ret float -0.000000e+00
 ;
-  %res = call float @llvm.nvvm.round.f(float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.round.f(float f0x807FFFFF)
   ret float %res
 }
 
@@ -484,7 +480,7 @@ define float @test_round_ftz_f_neg_subnorm() {
 ; CHECK-LABEL: define float @test_round_ftz_f_neg_subnorm() {
 ; CHECK-NEXT:    ret float -0.000000e+00
 ;
-  %res = call float @llvm.nvvm.round.ftz.f(float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.round.ftz.f(float f0x807FFFFF)
   ret float %res
 }
 
@@ -568,7 +564,7 @@ define double @test_saturate_d_pos_subnorm() {
 ; CHECK-LABEL: define double @test_saturate_d_pos_subnorm() {
 ; CHECK-NEXT:    ret double f0x380FFFFFC0000000
 ;
-  %res = call double @llvm.nvvm.saturate.d(double 0x380FFFFFC0000000)
+  %res = call double @llvm.nvvm.saturate.d(double f0x380FFFFFC0000000)
   ret double %res
 }
 
@@ -576,7 +572,7 @@ define float @test_saturate_f_pos_subnorm() {
 ; CHECK-LABEL: define float @test_saturate_f_pos_subnorm() {
 ; CHECK-NEXT:    ret float f0x007FFFFF
 ;
-  %res = call float @llvm.nvvm.saturate.f(float 0x380FFFFFC0000000)
+  %res = call float @llvm.nvvm.saturate.f(float f0x007FFFFF)
   ret float %res
 }
 
@@ -584,7 +580,7 @@ define float @test_saturate_ftz_f_pos_subnorm() {
 ; CHECK-LABEL: define float @test_saturate_ftz_f_pos_subnorm() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.saturate.ftz.f(float 0x380FFFFFC0000000)
+  %res = call float @llvm.nvvm.saturate.ftz.f(float f0x007FFFFF)
   ret float %res
 }
 
@@ -628,7 +624,7 @@ define float @test_sqrt_f_pos_subnorm() {
 ; CHECK-LABEL: define float @test_sqrt_f_pos_subnorm() {
 ; CHECK-NEXT:    ret float f0x1FFFFFFF
 ;
-  %res = call float @llvm.nvvm.sqrt.f(float 0x380FFFFFC0000000)
+  %res = call float @llvm.nvvm.sqrt.f(float f0x007FFFFF)
   ret float %res
 }
 
@@ -636,7 +632,7 @@ define float @test_sqrt_rn_f_pos_subnorm() {
 ; CHECK-LABEL: define float @test_sqrt_rn_f_pos_subnorm() {
 ; CHECK-NEXT:    ret float f0x1FFFFFFF
 ;
-  %res = call float @llvm.nvvm.sqrt.rn.f(float 0x380FFFFFC0000000)
+  %res = call float @llvm.nvvm.sqrt.rn.f(float f0x007FFFFF)
   ret float %res
 }
 
@@ -644,7 +640,7 @@ define double @test_sqrt_rn_d_pos_subnorm() {
 ; CHECK-LABEL: define double @test_sqrt_rn_d_pos_subnorm() {
 ; CHECK-NEXT:    ret double f0x3BFFFFFFDFFFFFF0
 ;
-  %res = call double @llvm.nvvm.sqrt.rn.d(double 0x380FFFFFC0000000)
+  %res = call double @llvm.nvvm.sqrt.rn.d(double f0x380FFFFFC0000000)
   ret double %res
 }
 
@@ -652,7 +648,7 @@ define float @test_sqrt_rn_ftz_f_pos_subnorm() {
 ; CHECK-LABEL: define float @test_sqrt_rn_ftz_f_pos_subnorm() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.sqrt.rn.ftz.f(float 0x380FFFFFC0000000)
+  %res = call float @llvm.nvvm.sqrt.rn.ftz.f(float f0x007FFFFF)
   ret float %res
 }
 

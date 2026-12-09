@@ -50,6 +50,7 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.string.strstr
     libc.src.string.strtok
     libc.src.string.strtok_r
+    libc.src.string.strverscmp
 
     # string.h entrypoints that depend on malloc
     libc.src.string.strdup
@@ -176,9 +177,13 @@ set(TARGET_LIBM_ENTRYPOINTS
     libc.src.math.cosf
     libc.src.math.cosh
     libc.src.math.coshf
+    libc.src.math.daddf128
     libc.src.math.daddl
+    libc.src.math.ddivf128
     libc.src.math.ddivl
     libc.src.math.dfmal
+    libc.src.math.dmulf128
+    libc.src.math.dsubf128
     libc.src.math.dsubl
     libc.src.math.erff
     libc.src.math.exp
@@ -412,6 +417,7 @@ list(APPEND TARGET_LIBM_ENTRYPOINTS
   libc.src.math.canonicalizef80
   libc.src.math.ceilbf16
   libc.src.math.copysignbf16
+  libc.src.math.coshbf16
   libc.src.math.exp2bf16
   libc.src.math.expbf16
   libc.src.math.fabsbf16
@@ -436,6 +442,7 @@ list(APPEND TARGET_LIBM_ENTRYPOINTS
   libc.src.math.hypotbf16
   libc.src.math.ilogbbf16
   libc.src.math.iscanonicalbf16
+  libc.src.math.isnanbf16
   libc.src.math.issignalingbf16
   libc.src.math.ldexpbf16
   libc.src.math.llogbbf16
@@ -467,6 +474,7 @@ list(APPEND TARGET_LIBM_ENTRYPOINTS
   libc.src.math.sinbf16
   libc.src.math.sinhbf16
   libc.src.math.sqrtbf16
+  libc.src.math.rsqrtbf16
   libc.src.math.tanbf16
   libc.src.math.truncbf16
   libc.src.math.totalorderbf16
@@ -479,4 +487,3 @@ set(TARGET_LLVMLIBC_ENTRYPOINTS
   ${TARGET_LIBC_ENTRYPOINTS}
   ${TARGET_LIBM_ENTRYPOINTS}
 )
-

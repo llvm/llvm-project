@@ -373,11 +373,9 @@ TEST(ClangdAST, GetQualification) {
   // This is done to get an appropriate DeclContext for the insertion location.
   // Qualifications are the required nested name specifier to spell `Foo` at the
   // `insert`ion location.
-  // VisibleNamespaces are assumed to be visible at every insertion location.
   const struct {
     llvm::StringRef Test;
     std::vector<llvm::StringRef> Qualifications;
-    std::vector<std::string> VisibleNamespaces;
   } Cases[] = {
       {
           R"cpp(
@@ -397,7 +395,6 @@ TEST(ClangdAST, GetQualification) {
             void insert(); // Foo
           )cpp",
           {"ns1::ns2::", "ns2::", "", "", "ns2::", ""},
-          {},
       },
       {
           R"cpp(
@@ -418,21 +415,6 @@ TEST(ClangdAST, GetQualification) {
           )cpp",
           {"ns1::ns2::Bar::", "ns2::Bar::", "Bar::", "Bar::", "ns2::Bar::",
            "Bar::"},
-          {},
-      },
-      {
-          R"cpp(
-            namespace ns1 { namespace ns2 { void Foo(); } }
-            void insert(); // ns1::ns2::Foo
-            namespace ns1 {
-              void insert(); // ns2::Foo
-              namespace ns2 {
-                void insert(); // Foo
-              }
-            }
-          )cpp",
-          {"ns1::ns2::", "ns2::", ""},
-          {"ns1::"},
       },
       {
           R"cpp(
@@ -444,7 +426,6 @@ TEST(ClangdAST, GetQualification) {
             void insert(); // ns::Foo
           )cpp",
           {"ns::"},
-          {},
       },
   };
   for (const auto &Case : Cases) {
@@ -467,18 +448,44 @@ TEST(ClangdAST, GetQualification) {
     ASSERT_EQ(InsertionPoints.size(), Case.Qualifications.size());
     for (size_t I = 0, E = InsertionPoints.size(); I != E; ++I) {
       const Decl *D = InsertionPoints[I];
-      if (Case.VisibleNamespaces.empty()) {
-        EXPECT_EQ(getQualification(AST.getASTContext(),
-                                   D->getLexicalDeclContext(), D->getBeginLoc(),
-                                   TargetDecl),
-                  Case.Qualifications[I]);
-      } else {
-        EXPECT_EQ(getQualification(AST.getASTContext(),
-                                   D->getLexicalDeclContext(), TargetDecl,
-                                   Case.VisibleNamespaces),
-                  Case.Qualifications[I]);
-      }
+      EXPECT_EQ(getQualification(AST.getASTContext(),
+                                 D->getLexicalDeclContext(), D->getBeginLoc(),
+                                 TargetDecl),
+                Case.Qualifications[I]);
     }
+  }
+}
+
+TEST(ClangdAST, GetQualificationForEnumInStruct) {
+  const struct {
+    const char *Filename;
+    const char *Expected;
+  } Cases[] = {
+      {"TestTU.c", ""},
+      {"TestTU.cpp", "MaybeSigned::"},
+      {"TestTU.m", ""},               // objective-c
+      {"TestTU.mm", "MaybeSigned::"}, // objective-c++
+  };
+
+  for (const auto &Case : Cases) {
+    SCOPED_TRACE(Case.Filename);
+
+    auto TU = TestTU::withCode(R"(
+      struct MaybeSigned {
+        enum { S, U } tag;
+      };
+      void insert(void);
+    )");
+    TU.Filename = Case.Filename;
+    auto AST = TU.build();
+
+    const auto &Tag = cast<FieldDecl>(findUnqualifiedDecl(AST, "tag"));
+    const auto *Enum = Tag.getType()->castAs<EnumType>()->getDecl();
+    const auto &Insert = findDecl(AST, "insert");
+
+    EXPECT_EQ(getQualification(AST.getASTContext(), Insert.getDeclContext(),
+                               Insert.getBeginLoc(), Enum),
+              Case.Expected);
   }
 }
 

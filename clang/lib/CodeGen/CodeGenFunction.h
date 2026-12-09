@@ -46,6 +46,7 @@
 #include "llvm/IR/ValueHandle.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Transforms/Utils/SanitizerStats.h"
+#include <array>
 #include <optional>
 
 namespace llvm {
@@ -631,6 +632,10 @@ public:
   /// True if CodeGen currently emits the argument of
   /// __builtin_preserve_field_info.
   bool IsInPreserveFieldInfo = false;
+
+  /// The enumerator of a BPF preserve_access_index enum whose reference
+  /// CodeGen currently emits as a __builtin_preserve_enum_value() call.
+  const EnumConstantDecl *BPFPreserveAIEnumerator = nullptr;
 
   /// True if the current statement has nomerge attribute.
   bool InNoMergeAttributedStmt = false;
@@ -2118,6 +2123,7 @@ public:
     class OutlinedRegionBodyRAII {
 
       llvm::AssertingVH<llvm::Instruction> OldAllocaIP;
+      llvm::AssertingVH<llvm::Instruction> OldPostAllocaIP;
       CodeGenFunction::JumpDest OldReturnBlock;
       CodeGenFunction &CGF;
 
@@ -2128,14 +2134,26 @@ public:
         assert(AllocaIP.isValid() &&
                "Must specify Insertion point for allocas of outlined function");
         OldAllocaIP = CGF.AllocaInsertPt;
-        CGF.AllocaInsertPt = &*AllocaIP;
+        OldPostAllocaIP = CGF.PostAllocaInsertPt;
+
+        // Keep allocas and their address-space casts inside the outlined
+        // region. Use a separate marker for allocas so that subsequent allocas
+        // still precede the casts inserted at AllocaIP. The supplied insertion
+        // point may be a terminator, so it cannot itself be cloned as a marker.
+        llvm::Value *Poison = llvm::PoisonValue::get(CGF.Int32Ty);
+        CGF.AllocaInsertPt =
+            new llvm::BitCastInst(Poison, CGF.Int32Ty, "allocapt", AllocaIP);
+        CGF.PostAllocaInsertPt = &*AllocaIP;
 
         OldReturnBlock = CGF.ReturnBlock;
         CGF.ReturnBlock = CGF.getJumpDestInCurrentScope(&RetBB);
       }
 
       ~OutlinedRegionBodyRAII() {
+        llvm::Instruction *AllocaMarker = CGF.AllocaInsertPt;
         CGF.AllocaInsertPt = OldAllocaIP;
+        CGF.PostAllocaInsertPt = OldPostAllocaIP;
+        AllocaMarker->eraseFromParent();
         CGF.ReturnBlock = OldReturnBlock;
       }
     };
@@ -2640,6 +2658,11 @@ public:
   void EmitVTablePtrCheck(const CXXRecordDecl *RD, llvm::Value *VTable,
                           CFITypeCheckKind TCK, SourceLocation Loc);
 
+  /// Emit a CFI check failure handler or trap for a vtable type test result.
+  void EmitVTableCheck(CFITypeCheckKind TCK, CanQualType T, llvm::Metadata *MD,
+                       llvm::Value *VTable, llvm::Value *TypeTest,
+                       SourceLocation Loc, bool UseCrossDsoSlowPath);
+
   /// If whole-program virtual table optimization is enabled, emit an assumption
   /// that VTable is a member of RD's type identifier. Or, if vptr CFI is
   /// enabled, emit a check that VTable is a member of RD's type identifier.
@@ -2655,7 +2678,8 @@ public:
   llvm::Value *EmitVTableTypeCheckedLoad(const CXXRecordDecl *RD,
                                          llvm::Value *VTable,
                                          llvm::Type *VTableTy,
-                                         uint64_t VTableByteOffset);
+                                         uint64_t VTableByteOffset,
+                                         SourceLocation Loc);
 
   /// EnterDtorCleanups - Enter the cleanups necessary to complete the
   /// given phase of destruction for a destructor.  The end result
@@ -3701,9 +3725,12 @@ public:
                                     SourceLocation Loc,
                                     SourceLocation AssumptionLoc,
                                     llvm::Value *Alignment,
-                                    llvm::Value *OffsetValue,
-                                    llvm::Value *TheCheck,
-                                    llvm::Instruction *Assumption);
+                                    llvm::Value *OffsetValue = nullptr);
+
+  void emitReturnAlignmentAssumptionCheck(llvm::Value *Ptr, QualType Ty,
+                                          SourceLocation AssumptionLoc,
+                                          llvm::Value *Alignment,
+                                          llvm::Value *OffsetValue = nullptr);
 
   void emitAlignmentAssumption(llvm::Value *PtrValue, QualType Ty,
                                SourceLocation Loc, SourceLocation AssumptionLoc,
@@ -3765,6 +3792,8 @@ public:
   void EmitDefaultStmt(const DefaultStmt &S, ArrayRef<const Attr *> Attrs);
   void EmitCaseStmt(const CaseStmt &S, ArrayRef<const Attr *> Attrs);
   void EmitCaseStmtRange(const CaseStmt &S, ArrayRef<const Attr *> Attrs);
+  void EmitBPFRelocatedCaseStmt(const CaseStmt &S,
+                                ArrayRef<const Attr *> Attrs);
   void EmitDeferStmt(const DeferStmt &S);
   void EmitAsmStmt(const AsmStmt &S);
 
@@ -3911,7 +3940,8 @@ public:
   std::pair<bool, RValue> EmitOMPAtomicSimpleUpdateExpr(
       LValue X, RValue E, BinaryOperatorKind BO, bool IsXLHSInRHSPart,
       llvm::AtomicOrdering AO, SourceLocation Loc,
-      const llvm::function_ref<RValue(RValue)> CommonGen);
+      const llvm::function_ref<RValue(RValue)> CommonGen,
+      llvm::AtomicScope Scope = llvm::AtomicScope::Device);
   bool EmitOMPFirstprivateClause(const OMPExecutableDirective &D,
                                  OMPPrivateScope &PrivateScope);
   void EmitOMPPrivateClause(const OMPExecutableDirective &D,
@@ -4441,12 +4471,14 @@ public:
 
   RValue EmitAtomicLoad(LValue lvalue, SourceLocation loc,
                         llvm::AtomicOrdering AO, bool IsVolatile = false,
-                        AggValueSlot slot = AggValueSlot::ignored());
+                        AggValueSlot slot = AggValueSlot::ignored(),
+                        llvm::SyncScope::ID SSID = llvm::SyncScope::System);
 
   void EmitAtomicStore(RValue rvalue, LValue lvalue, bool isInit);
 
   void EmitAtomicStore(RValue rvalue, LValue lvalue, llvm::AtomicOrdering AO,
-                       bool IsVolatile, bool isInit);
+                       bool IsVolatile, bool isInit,
+                       llvm::SyncScope::ID SSID = llvm::SyncScope::System);
 
   std::pair<RValue, llvm::Value *> EmitAtomicCompareExchange(
       LValue Obj, RValue Expected, RValue Desired, SourceLocation Loc,
@@ -4472,7 +4504,8 @@ public:
 
   void EmitAtomicUpdate(LValue LVal, llvm::AtomicOrdering AO,
                         const llvm::function_ref<RValue(RValue)> &UpdateOp,
-                        bool IsVolatile);
+                        bool IsVolatile,
+                        llvm::SyncScope::ID SSID = llvm::SyncScope::System);
 
   /// EmitToMemory - Change a scalar value from its value
   /// representation to its in-memory representation.
@@ -4866,6 +4899,7 @@ public:
                                llvm::Value *This, QualType ThisTy,
                                llvm::Value *ImplicitParam,
                                QualType ImplicitParamTy, const CallExpr *E,
+                               SourceLocation Loc,
                                llvm::CallBase **CallOrInvoke = nullptr);
   RValue EmitCXXMemberCallExpr(const CXXMemberCallExpr *E,
                                ReturnValueSlot ReturnValue,
@@ -5467,6 +5501,8 @@ public:
     BCK_CTZPassedZero,
     BCK_CLZPassedZero,
     BCK_AssumePassedFalse,
+    BCK_NonUniformLane,
+    BCK_InactiveLane,
   };
 
   /// Emits an argument for a call to a builtin. If the builtin sanitizer is
@@ -5489,6 +5525,11 @@ public:
   /// passing to a runtime sanitizer handler.
   llvm::Constant *EmitCheckSourceLocation(SourceLocation Loc);
 
+  /// Emit a private unnamed_addr non-constant global containing static
+  /// arguments for a UBSan runtime check handler.
+  llvm::GlobalVariable *
+  EmitCheckStaticData(ArrayRef<llvm::Constant *> StaticArgs);
+
   void EmitKCFIOperandBundle(const CGCallee &Callee,
                              SmallVectorImpl<llvm::OperandBundleDef> &Bundles);
 
@@ -5508,6 +5549,12 @@ public:
                             llvm::Value *Cond, llvm::ConstantInt *TypeId,
                             llvm::Value *Ptr,
                             ArrayRef<llvm::Constant *> StaticArgs);
+
+  /// Build the static argument array {CheckKind, SourceLocation,
+  /// TypeDescriptor} for a UBSan CFICheckFail handler.
+  std::array<llvm::Constant *, 3>
+  EmitCFICheckFailStaticArgs(CFITypeCheckKind CheckKind, SourceLocation Loc,
+                             QualType Type);
 
   /// Emit a reached-unreachable diagnostic if \p Loc is valid and runtime
   /// checking is enabled. Otherwise, just emit an unreachable instruction.
