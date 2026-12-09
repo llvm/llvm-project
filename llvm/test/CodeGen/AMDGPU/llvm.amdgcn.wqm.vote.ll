@@ -510,9 +510,9 @@ end:
 define amdgpu_ps float @vote_not_branch_cond(i32 %x, float %y) #1 {
 ; GFX8-SDAG-LABEL: vote_not_branch_cond:
 ; GFX8-SDAG:       ; %bb.0: ; %entry
-; GFX8-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v0
 ; GFX8-SDAG-NEXT:    v_cmp_eq_u32_e64 s[0:1], 0, v0
-; GFX8-SDAG-NEXT:    v_cndmask_b32_e64 v0, 0, 1.0, vcc
+; GFX8-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v0
+; GFX8-SDAG-NEXT:    v_cndmask_b32_e64 v0, 1.0, 0, s[0:1]
 ; GFX8-SDAG-NEXT:    s_and_saveexec_b64 s[2:3], s[0:1]
 ; GFX8-SDAG-NEXT:  ; %bb.1: ; %if
 ; GFX8-SDAG-NEXT:    s_and_b64 s[0:1], vcc, exec
@@ -541,9 +541,9 @@ define amdgpu_ps float @vote_not_branch_cond(i32 %x, float %y) #1 {
 ;
 ; GFX10-SDAG-LABEL: vote_not_branch_cond:
 ; GFX10-SDAG:       ; %bb.0: ; %entry
-; GFX10-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v0
 ; GFX10-SDAG-NEXT:    v_cmp_eq_u32_e64 s0, 0, v0
-; GFX10-SDAG-NEXT:    v_cndmask_b32_e64 v0, 0, 1.0, vcc_lo
+; GFX10-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v0
+; GFX10-SDAG-NEXT:    v_cndmask_b32_e64 v0, 1.0, 0, s0
 ; GFX10-SDAG-NEXT:    s_and_saveexec_b32 s1, s0
 ; GFX10-SDAG-NEXT:  ; %bb.1: ; %if
 ; GFX10-SDAG-NEXT:    s_and_b32 s0, vcc_lo, exec_lo
@@ -572,9 +572,9 @@ define amdgpu_ps float @vote_not_branch_cond(i32 %x, float %y) #1 {
 ;
 ; GFX11-SDAG-LABEL: vote_not_branch_cond:
 ; GFX11-SDAG:       ; %bb.0: ; %entry
-; GFX11-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v0
 ; GFX11-SDAG-NEXT:    v_cmp_eq_u32_e64 s0, 0, v0
-; GFX11-SDAG-NEXT:    v_cndmask_b32_e64 v0, 0, 1.0, vcc_lo
+; GFX11-SDAG-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v0
+; GFX11-SDAG-NEXT:    v_cndmask_b32_e64 v0, 1.0, 0, s0
 ; GFX11-SDAG-NEXT:    s_and_saveexec_b32 s1, s0
 ; GFX11-SDAG-NEXT:  ; %bb.1: ; %if
 ; GFX11-SDAG-NEXT:    s_and_b32 s0, vcc_lo, exec_lo
