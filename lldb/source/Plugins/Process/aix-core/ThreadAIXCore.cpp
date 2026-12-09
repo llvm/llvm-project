@@ -18,7 +18,7 @@
 
 #include "Plugins/Process/Utility/RegisterContextPOSIX_ppc64.h"
 #include "Register/Common/RegisterInfo_ppc64.h"
-#include "Plugins/Process/elf-core/RegisterContextPOSIXCore_powerpc.h"
+#include "Plugins/Process/elf-core/RegisterContextELFCore_powerpc.h"
 #include "RegisterContextCoreAIX_ppc64.h"
 
 #include "ProcessAIXCore.h"

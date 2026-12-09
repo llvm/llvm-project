@@ -52,6 +52,8 @@ class CodeGenOptions : public CodeGenOptionsBase {
 public:
   /// The paths to the pass plugins that were registered using -fpass-plugin.
   std::vector<std::string> LLVMPassPlugins;
+  /// Arguments to be passed to the pass plugins.
+  std::vector<std::string> LLVMPassPluginArgs;
 
   /// The prefered vector width, if requested by -mprefer-vector-width.
   std::string PreferVectorWidth;
@@ -231,6 +233,9 @@ public:
     /// TODO: Implemention of other values as needed. In Clang, "CX_Promoted"
     /// is implemented. (See clang/Basic/LangOptions.h)
   };
+
+  /// The kind of name table (accelerator table) the debug info asks for.
+  enum class DebugNameTableKind { None, Default, GNU, Apple };
 
   // Define accessors/mutators for code generation options of enumeration type.
 #define CODEGENOPT(Name, Bits, Default)

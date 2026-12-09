@@ -93,9 +93,7 @@ __m128 test_mm_undefined_ps(void) {
   // CIR: cir.return %{{.*}} : !cir.vector<4 x !cir.float>
 
   // LLVM-LABEL: test_mm_undefined_ps
-  // LLVM: store <4 x float> zeroinitializer, ptr %[[A:.*]], align 16
-  // LLVM: %{{.*}} = load <4 x float>, ptr %[[A]], align 16
-  // LLVM: ret <4 x float> %{{.*}}
+  // LLVM: ret <4 x float> zeroinitializer
 
   // OGCG-LABEL: test_mm_undefined_ps
   // OGCG: ret <4 x float> zeroinitializer
@@ -142,13 +140,13 @@ __m128i test_mm_slli_si128_0(__m128i a) {
   // CIR: {{.*}} = cir.cast bitcast {{.*}} : !cir.vector<16 x !{{.*}}8i> -> !cir.vector<2 x !{{.*}}64i>
   // CIR: cir.return {{.*}} : !cir.vector<2 x !{{.*}}64i>
   
-  // LLVM-LABEL test_mm_slli_si128_0
+  // LLVM-LABEL: test_mm_slli_si128_0
   // LLVM: [[CAST]] = bitcast <2 x i64> {{.*}} to <16 x i8>
   // LLVM: [[PSLLDQ:%.*]] = shufflevector <16 x i8> zeroinitializer, <16 x i8> [[CAST]], <16 x i32> <i32 16, i32 17, i32 18, i32 19, i32 20, i32 21, i32 22, i32 23, i32 24, i32 25, i32 26, i32 27, i32 28, i32 29, i32 30, i32 31>
   // LLVM: {{.*}} = bitcast <16 x i8> [[PSLLDQ]] to <2 x i64>
   // LLVM: ret <2 x i64> {{.*}}
 
-  // OGCG-LABEL test_mm_slli_si128_0
+  // OGCG-LABEL: test_mm_slli_si128_0
   // OGCG: [[CAST]] = bitcast <2 x i64> {{.*}} to <16 x i8>
   // OGCG: [[PSLLDQ:%.*]] = shufflevector <16 x i8> zeroinitializer, <16 x i8> [[CAST]], <16 x i32> <i32 16, i32 17, i32 18, i32 19, i32 20, i32 21, i32 22, i32 23, i32 24, i32 25, i32 26, i32 27, i32 28, i32 29, i32 30, i32 31>
   // OGCG: [[CAST1:%.*]] = bitcast <16 x i8> [[PSLLDQ]] to <2 x i64>
@@ -163,9 +161,7 @@ __m128i test_mm_slli_si128_16(__m128i a) {
   // CIR: cir.return {{.*}} : !cir.vector<2 x !{{.*}}64i>
   
   // LLVM-LABEL: test_mm_slli_si128_16
-  // LLVM: store <2 x i64> zeroinitializer, ptr [[ZERO:%.*]]
-  // LLVM: [[RET:%.*]] = load <2 x i64>, ptr [[ZERO]]
-  // LLVM: ret <2 x i64> [[RET]] 
+  // LLVM: ret <2 x i64> zeroinitializer
   
   // OGCG-LABEL: test_mm_slli_si128_16
   // OGCG: [[CAST:%.*]] = bitcast <2 x i64> {{.*}} to <16 x i8>
@@ -224,9 +220,7 @@ __m128i test_mm_srli_si128_16(__m128i a) {
   // CIR: cir.return {{.*}} : !cir.vector<2 x !{{.*}}64i>
   
   // LLVM-LABEL: test_mm_srli_si128_16
-  // LLVM: store <2 x i64> zeroinitializer, ptr [[ZERO:%.*]]
-  // LLVM: [[RET:%.*]] = load <2 x i64>, ptr [[ZERO]]
-  // LLVM: ret <2 x i64> [[RET]] 
+  // LLVM: ret <2 x i64> zeroinitializer
   
   // OGCG-LABEL: test_mm_srli_si128_16
   // OGCG: [[CAST:%.*]] = bitcast <2 x i64> {{.*}} to <16 x i8>

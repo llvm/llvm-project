@@ -46,7 +46,7 @@ void VPlanTransforms::replaceWideCanonicalIVWithWideIV(
     return;
 
   auto *WideCanIV =
-      findUserOf<VPWidenCanonicalIVRecipe>(LoopRegion->getCanonicalIV());
+      findSingleUser<VPWidenCanonicalIVRecipe>(LoopRegion->getCanonicalIV());
   if (!WideCanIV)
     return;
 
@@ -116,10 +116,10 @@ void VPlanTransforms::replaceWideCanonicalIVWithWideIV(
 }
 
 // Add a VPActiveLaneMaskPHIRecipe and related recipes to \p Plan and replace
-// the loop terminator with a branch-on-cond recipe with the negated
-// wide-active-lane-mask as operand. Note that this turns the loop into an
-// uncountable one. Only the existing terminator is replaced, all other existing
-// recipes/users remain unchanged. Return the created VPActiveLaneMaskPHIRecipe.
+// the latch exit check with the negated wide-active-lane-mask. Note that this
+// turns the loop into an uncountable one. Other exit conditions combined with
+// the latch exit check are kept, all other existing recipes/users remain
+// unchanged. Return the created VPActiveLaneMaskPHIRecipe.
 //
 // The function adds the following recipes:
 //
@@ -165,7 +165,7 @@ addVPLaneMaskPhiAndUpdateExitBranch(VPlan &Plan) {
   auto *LaneMaskPhi =
       new VPActiveLaneMaskPHIRecipe(EntryALM, DebugLoc::getUnknown());
   auto *HeaderVPBB = TopRegion->getEntryBasicBlock();
-  LaneMaskPhi->insertBefore(*HeaderVPBB, HeaderVPBB->begin());
+  LaneMaskPhi->insertBefore(HeaderVPBB->begin());
 
   // If the canonical IV increment could overflow, adjust the trip count (TC)
   // to TC - VF * UF.
@@ -179,10 +179,21 @@ addVPLaneMaskPhiAndUpdateExitBranch(VPlan &Plan) {
                                        "trip.count.minus.vf");
   }
 
+  // The latch exit check is either the terminator or a compare combined with
+  // other exit conditions, e.g. by handleMaxMinNumReductions.
+  auto *LatchExit = cast<VPInstruction>(EB->getTerminator());
+  bool IsBranchOnCount = match(LatchExit, m_BranchOnCount());
+  if (!IsBranchOnCount) {
+    LatchExit = findSingleUser<VPInstruction>(
+        CanonicalIVIncrement,
+        m_SpecificICmp(CmpInst::ICMP_EQ, m_Specific(CanonicalIVIncrement),
+                       m_Specific(&Plan.getVectorTripCount())));
+    assert(LatchExit && "expected latch exit compare");
+  }
+
   // Create the active lane mask for the next iteration of the loop before the
-  // original terminator.
-  VPRecipeBase *OriginalTerminator = EB->getTerminator();
-  Builder.setInsertPoint(OriginalTerminator);
+  // latch exit check.
+  Builder.setInsertPoint(LatchExit);
   auto *ALM = Builder.createNaryOp(VPInstruction::WideActiveLaneMask,
                                    {IncrementValue, TC, ALMMultiplier}, DL,
                                    "active.lane.mask.next");
@@ -191,19 +202,58 @@ addVPLaneMaskPhiAndUpdateExitBranch(VPlan &Plan) {
                              "extract.next.alm.part");
   LaneMaskPhi->addBackedgeValue(ALM);
 
-  // Replace the original terminator with BranchOnCond. We have to invert the
+  // Replace the latch exit check with the negated mask. We have to invert the
   // mask here because a true condition means jumping to the exit block.
   auto *NotMask = Builder.createNot(ALM, DL);
-  Builder.createNaryOp(VPInstruction::BranchOnCond, {NotMask}, DL);
-  OriginalTerminator->eraseFromParent();
+  if (IsBranchOnCount)
+    Builder.createNaryOp(VPInstruction::BranchOnCond, {NotMask}, DL);
+  else {
+    assert(LatchExit->getSingleUser()->usesFirstLaneOnly(LatchExit) &&
+           "Single user of latch exit compare must only use the first lane");
+    LatchExit->replaceAllUsesWith(NotMask);
+  }
+  LatchExit->eraseFromParent();
   return LaneMaskPhi;
 }
 
-void VPlanTransforms::materializeHeaderMask(
+/// Create the backedge-taken count, TC - 1, in the vector preheader.
+static VPValue *createScalarBTC(VPlan &Plan) {
+  VPValue *TC = Plan.getTripCount();
+  return VPBuilder(Plan.getVectorPreheader()->getFirstNonPhi())
+      .createSub(TC, Plan.getConstantInt(TC->getScalarType(), 1),
+                 DebugLoc::getCompilerGenerated(), "trip.count.minus.1");
+}
+
+void VPlanTransforms::materializeHeaderMaskAndLastActiveLane(
     VPlan &Plan, bool UseActiveLaneMask, bool UseActiveLaneMaskForControlFlow) {
   VPRegionBlock *LoopRegion = Plan.getVectorLoopRegion();
   VPValue *HeaderMask = LoopRegion->getUsedHeaderMask();
   if (!HeaderMask)
+    return;
+
+  // Lane i of the header mask is active iff CanonicalIV + i <= BTC. After the
+  // last vector iteration, the last active lane is BTC - CanonicalIV.
+  // TODO: Use umin(BTC - CanonicalIV, VFxUF - 1) for users in the loop.
+  VPValue *BTC = nullptr;
+  for (VPUser *U : to_vector(HeaderMask->users())) {
+    if (!match(U, m_LastActiveLane(m_Specific(HeaderMask))))
+      continue;
+    auto *LastActiveLane = cast<VPInstruction>(U);
+    assert(LastActiveLane->getParent() == Plan.getMiddleBlock() &&
+           match(LoopRegion->getExitingBasicBlock()->getTerminator(),
+                 m_BranchOnCount()) &&
+           "expected LastActiveLane only after the last vector iteration");
+    if (!BTC)
+      BTC = createScalarBTC(Plan);
+    DebugLoc DL = LastActiveLane->getDebugLoc();
+    VPBuilder Builder(LastActiveLane);
+    VPValue *Lane = Builder.createSub(BTC, LoopRegion->getCanonicalIV(), DL,
+                                      "last.active.lane");
+    LastActiveLane->replaceAllUsesWith(Builder.createScalarZExtOrTrunc(
+        Lane, LastActiveLane->getScalarType(), DL));
+    LastActiveLane->eraseFromParent();
+  }
+  if (HeaderMask->user_empty())
     return;
 
   if (UseActiveLaneMaskForControlFlow) {
@@ -212,7 +262,7 @@ void VPlanTransforms::materializeHeaderMask(
   }
 
   VPBasicBlock *Header = LoopRegion->getEntryBasicBlock();
-  VPBuilder Builder(Header, Header->getFirstNonPhi());
+  VPBuilder Builder(Header->getFirstNonPhi());
   auto *WideCanonicalIV = Builder.insert(new VPWidenCanonicalIVRecipe(
       LoopRegion->getCanonicalIV(),
       VPIRFlags::WrapFlagsTy(/*HasNUW=*/true, /*HasNSW=*/false)));
@@ -222,16 +272,11 @@ void VPlanTransforms::materializeHeaderMask(
                                 {WideCanonicalIV, Plan.getTripCount()}, nullptr,
                                 "active.lane.mask");
   } else {
-    // Compare against the backedge-taken count, TC - 1, computed in the vector
-    // preheader.
-    VPBasicBlock *VectorPH = Plan.getVectorPreheader();
-    VPValue *TC = Plan.getTripCount();
-    VPValue *BTC =
-        VPBuilder(VectorPH, VectorPH->getFirstNonPhi())
-            .createSub(TC, Plan.getConstantInt(TC->getScalarType(), 1),
-                       DebugLoc::getCompilerGenerated(), "trip.count.minus.1");
+    if (!BTC)
+      BTC = createScalarBTC(Plan);
     if (!Plan.hasScalarVFOnly())
-      BTC = VPBuilder(VectorPH).createNaryOp(VPInstruction::Broadcast, BTC);
+      BTC = VPBuilder(Plan.getVectorPreheader())
+                .createNaryOp(VPInstruction::Broadcast, BTC);
     Mask = Builder.createICmp(CmpInst::ICMP_ULE, WideCanonicalIV, BTC);
   }
   HeaderMask->replaceAllUsesWith(Mask);
@@ -332,7 +377,7 @@ expandVPWidenIntOrFpInduction(VPWidenIntOrFpInductionRecipe *WidenIVR) {
     // inside a loop, such as for EVL tail-folding.
     if (VPRecipeBase *R = VF->getDefiningRecipe())
       if (R->getParent()->getEnclosingLoopRegion())
-        Builder.setInsertPoint(R->getParent(), std::next(R->getIterator()));
+        Builder.setInsertPoint(std::next(R->getIterator()));
 
     // Multiply the vectorization factor by the step using integer or
     // floating-point arithmetic as appropriate.
@@ -348,7 +393,7 @@ expandVPWidenIntOrFpInduction(VPWidenIntOrFpInductionRecipe *WidenIVR) {
   }
 
   VPBasicBlock *ExitingBB = Plan->getVectorLoopRegion()->getExitingBasicBlock();
-  Builder.setInsertPoint(ExitingBB, ExitingBB->getTerminator()->getIterator());
+  Builder.setInsertPoint(ExitingBB->getTerminator());
   auto *Next = Builder.createNaryOp(AddOp, {Prev, Inc}, Flags,
                                     WidenIVR->getDebugLoc(), "vec.ind.next");
 
@@ -399,7 +444,7 @@ static void expandVPWidenPointerInduction(VPWidenPointerInductionRecipe *R) {
 
   // Create actual address geps that use the pointer phi as base and a
   // vectorized version of the step value (<step*0, ..., step*N>) as offset.
-  Builder.setInsertPoint(R->getParent(), R->getParent()->getFirstNonPhi());
+  Builder.setInsertPoint(R->getParent()->getFirstNonPhi());
   Type *StepTy = Step->getScalarType();
   VPValue *Offset = Builder.createNaryOp(VPInstruction::StepVector, {}, StepTy);
   Offset = Builder.createOverflowingOp(Instruction::Mul, {Offset, Step});
@@ -409,7 +454,7 @@ static void expandVPWidenPointerInduction(VPWidenPointerInductionRecipe *R) {
 
   // Create the backedge value for the scalar pointer phi.
   VPBasicBlock *ExitingBB = Plan->getVectorLoopRegion()->getExitingBasicBlock();
-  Builder.setInsertPoint(ExitingBB, ExitingBB->getTerminator()->getIterator());
+  Builder.setInsertPoint(ExitingBB->getTerminator());
   VF = Builder.createScalarZExtOrTrunc(VF, StepTy, DL);
   VPValue *Inc = Builder.createOverflowingOp(Instruction::Mul, {Step, VF});
 
@@ -428,7 +473,7 @@ static void expandVPDerivedIV(VPDerivedIVRecipe *R) {
   Index = StepTy->isIntegerTy()
               ? Builder.createScalarZExtOrTrunc(
                     Index, StepTy, DebugLoc::getCompilerGenerated())
-              : Builder.createScalarCast(Instruction::SIToFP, Index, StepTy,
+              : Builder.createScalarCast(Instruction::UIToFP, Index, StepTy,
                                          DebugLoc::getCompilerGenerated());
   VPIRFlags::WrapFlagsTy Flags = R->getNoWrapFlags();
   switch (R->getInductionKind()) {
@@ -509,18 +554,6 @@ void VPlanTransforms::expandBranchOnTwoConds(VPlan &Plan) {
     VPBlockBase *Succ1 = Successors[1];
     VPBlockBase *Succ2 = Successors[2];
 
-    // If the successor block for both conditions is the same, then combine the
-    // two conditions and plant a single conditional branch.
-    if (Succ0 == Succ1) {
-      VPBuilder Builder(Br);
-      VPValue *Combined = Builder.createOr(Cond0, Cond1, DL);
-      Builder.createNaryOp(VPInstruction::BranchOnCond, {Combined}, DL);
-      VPBlockUtils::connectBlocks(BrOnTwoCondsBB, Succ0);
-      VPBlockUtils::connectBlocks(BrOnTwoCondsBB, Succ2);
-      Br->eraseFromParent();
-      continue;
-    }
-
     assert(!Succ0->getParent() && !Succ1->getParent() && !Succ2->getParent() &&
            !BrOnTwoCondsBB->getParent() && "regions must already be dissolved");
 
@@ -569,6 +602,15 @@ void VPlanTransforms::convertToConcreteRecipes(VPlan &Plan) {
         }
         expandVPWidenPointerInduction(WidenIVR);
         WidenIVR->eraseFromParent();
+        continue;
+      }
+
+      if (auto *CondIV = dyn_cast<VPConditionalInductionPHIRecipe>(&R)) {
+        VPPhi *CondIVPhi = Builder.createScalarPhi(
+            CondIV->getStartValue(), CondIV->getDebugLoc(), "conditional.iv");
+        CondIVPhi->addIncoming(CondIV->getBackedgeValue());
+        CondIV->replaceAllUsesWith(CondIVPhi);
+        CondIV->eraseFromParent();
         continue;
       }
 
@@ -650,17 +692,6 @@ void VPlanTransforms::convertToConcreteRecipes(VPlan &Plan) {
 
         LastActiveL->replaceAllUsesWith(LastLane);
         LastActiveL->eraseFromParent();
-        continue;
-      }
-
-      // Lower MaskedCond with block mask to LogicalAnd.
-      if (match(&R, m_VPInstruction<VPInstruction::MaskedCond>())) {
-        auto *VPI = cast<VPInstruction>(&R);
-        assert(VPI->isMasked() &&
-               "Unmasked MaskedCond should be simplified earlier");
-        VPI->replaceAllUsesWith(Builder.createNaryOp(
-            VPInstruction::LogicalAnd, {VPI->getMask(), VPI->getOperand(0)}));
-        VPI->eraseFromParent();
         continue;
       }
 
@@ -748,20 +779,19 @@ void VPlanTransforms::materializeBroadcasts(VPlan &Plan) {
       continue;
 
     // Add explicit broadcast at the insert point that dominates all users.
-    VPBasicBlock *HoistBlock = VectorPreheader;
     VPBasicBlock::iterator HoistPoint = VectorPreheader->end();
     for (VPUser *User : VPV->users()) {
       if (User->usesScalars(VPV))
         continue;
       if (cast<VPRecipeBase>(User)->getParent() == VectorPreheader)
-        HoistPoint = HoistBlock->getFirstNonPhi();
+        HoistPoint = VectorPreheader->getFirstNonPhi();
       else
         assert(VPDT.dominates(VectorPreheader,
                               cast<VPRecipeBase>(User)->getParent()) &&
                "All users must be in the vector preheader or dominated by it");
     }
 
-    VPBuilder Builder(cast<VPBasicBlock>(HoistBlock), HoistPoint);
+    VPBuilder Builder(HoistPoint);
     auto *Broadcast = Builder.createNaryOp(VPInstruction::Broadcast, {VPV});
     VPV->replaceUsesWithIf(Broadcast, [VPV, Broadcast](VPUser *U) {
       return Broadcast != U && !U->usesScalars(VPV);
@@ -835,7 +865,7 @@ void VPlanTransforms::materializeUnpacks(VPlan &Plan) {
 
         auto *Unpack = new VPInstruction(VPInstruction::Unpack, {Def});
         if (R.isPhi())
-          Unpack->insertBefore(*VPBB, VPBB->getFirstNonPhi());
+          Unpack->insertBefore(VPBB->getFirstNonPhi());
         else
           Unpack->insertAfter(&R);
         Def->replaceUsesWithIf(
@@ -864,7 +894,7 @@ void VPlanTransforms::materializeVectorTripCount(
     // Insert after Step's definition to maintain valid def-use ordering.
     InsertPt = std::next(StepR->getIterator());
   }
-  VPBuilder Builder(VectorPHVPBB, InsertPt);
+  VPBuilder Builder(InsertPt);
 
   // For scalable steps, if TC is a constant and is divisible by the maximum
   // possible runtime step, then TC % Step == 0 for all valid vscale values
@@ -926,7 +956,7 @@ void VPlanTransforms::materializeFactors(VPlan &Plan, VPBasicBlock *VectorPH,
     return;
   }
 
-  VPBuilder Builder(VectorPH, VectorPH->getFirstNonPhi());
+  VPBuilder Builder(VectorPH->getFirstNonPhi());
   Type *TCTy = Plan.getTripCount()->getScalarType();
   VPValue &VF = Plan.getVF();
   VPValue &VFxUF = Plan.getVFxUF();
@@ -955,8 +985,11 @@ void VPlanTransforms::materializeFactors(VPlan &Plan, VPBasicBlock *VectorPH,
 
 VPValue *
 VPlanTransforms::materializeAliasMask(VPlan &Plan, VPBasicBlock *AliasCheckVPBB,
-                                      ArrayRef<PointerDiffInfo> DiffChecks) {
+                                      ArrayRef<PointerDiffInfo> DiffChecks,
+                                      ScalarEvolution &SE) {
   VPBuilder Builder(AliasCheckVPBB);
+  VPSCEVExpander Expander(Builder, SE, DebugLoc::getCompilerGenerated(),
+                          /*HoistOutOf=*/nullptr, /*SafeUDivMode=*/true);
   Type *I1Ty = IntegerType::getInt1Ty(Plan.getContext());
 
   VPValue *IncomingAliasMask = vputils::findIncomingAliasMask(Plan);
@@ -964,9 +997,8 @@ VPlanTransforms::materializeAliasMask(VPlan &Plan, VPBasicBlock *AliasCheckVPBB,
 
   VPValue *AliasMask = nullptr;
   for (const PointerDiffInfo &Check : DiffChecks) {
-    VPValue *Src = vputils::getOrCreateVPValueForSCEVExpr(Plan, Check.SrcStart);
-    VPValue *Sink =
-        vputils::getOrCreateVPValueForSCEVExpr(Plan, Check.SinkStart);
+    VPValue *Src = Expander.expand(Check.SrcStart);
+    VPValue *Sink = Expander.expand(Check.SinkStart);
     Type *AddrType = Src->getScalarType();
 
     // TODO: Only freeze the required pointer (not both src and sink).
@@ -1003,11 +1035,13 @@ VPlanTransforms::materializeAliasMask(VPlan &Plan, VPBasicBlock *AliasCheckVPBB,
 }
 
 void VPlanTransforms::materializeAliasMaskCheckBlock(
-    VPlan &Plan, ArrayRef<PointerDiffInfo> DiffChecks, bool HasBranchWeights) {
+    VPlan &Plan, ArrayRef<PointerDiffInfo> DiffChecks, ScalarEvolution &SE,
+    bool HasBranchWeights) {
   VPBasicBlock *ClampedVFCheck =
       Plan.createVPBasicBlock("vector.clamped.vf.check");
 
-  VPValue *ClampedVF = materializeAliasMask(Plan, ClampedVFCheck, DiffChecks);
+  VPValue *ClampedVF =
+      materializeAliasMask(Plan, ClampedVFCheck, DiffChecks, SE);
   VPBuilder Builder(ClampedVFCheck);
   DebugLoc DL = DebugLoc::getCompilerGenerated();
   Type *TCTy = Plan.getTripCount()->getScalarType();
@@ -1050,12 +1084,15 @@ void VPlanTransforms::materializeAliasMaskCheckBlock(
 void VPlanTransforms::expandSCEVsToVPInstructions(VPlan &Plan,
                                                   ScalarEvolution &SE) {
   auto *Entry = Plan.getEntry();
-  VPBuilder Builder(Entry, Entry->begin());
+  VPBuilder Builder(Entry->begin());
   DebugLoc DL = cast<VPIRBasicBlock>(Entry)
                     ->getIRBasicBlock()
                     ->getTerminator()
                     ->getDebugLoc();
-  VPSCEVExpander Expander(Builder, SE, DL);
+  // SCEVs may come from loop code that does not always execute, so expanding
+  // them in the entry block must not introduce a division by zero.
+  VPSCEVExpander Expander(Builder, SE, DL, /*HoistOutOf=*/nullptr,
+                          /*SafeUDivMode=*/true);
 
   // Expand VPExpandSCEVRecipes to VPInstructions using VPSCEVExpander.
   for (VPExpandSCEVRecipe &ExpSCEV :
@@ -1063,7 +1100,9 @@ void VPlanTransforms::expandSCEVsToVPInstructions(VPlan &Plan,
     if (ExpSCEV.user_empty())
       continue;
     Builder.setInsertPoint(&ExpSCEV);
-    VPValue *Expanded = Expander.expand(ExpSCEV.getSCEV());
+    VPValue *Expanded = Expander.expand(ExpSCEV);
+    if (Expanded == &ExpSCEV)
+      continue;
     ExpSCEV.replaceAllUsesWith(Expanded);
     // TripCount should not be used after expansion to VPInstructions. Reset to
     // poison to avoid dangling references.
@@ -1075,7 +1114,10 @@ void VPlanTransforms::expandSCEVsToVPInstructions(VPlan &Plan,
 
 DenseMap<const SCEV *, Value *>
 VPlanTransforms::expandSCEVs(VPlan &Plan, ScalarEvolution &SE) {
-  SCEVExpander Expander(SE, "induction", /*PreserveLCSSA=*/false);
+  // The IR SCEVExpander may expand expressions early, where they may cause UB.
+  // Use SafeDivisorMode.
+  SCEVExpander Expander(SE, "induction", /*PreserveLCSSA=*/false,
+                        /*SafeDivisorMode=*/true);
 
   auto *Entry = cast<VPIRBasicBlock>(Plan.getEntry());
   BasicBlock *EntryBB = Entry->getIRBasicBlock();
@@ -1104,7 +1146,7 @@ VPlanTransforms::expandSCEVs(VPlan &Plan, ScalarEvolution &SE) {
       EI++;
       continue;
     }
-    VPIRInstruction::create(I)->insertBefore(*Entry, EI);
+    VPIRInstruction::create(I)->insertBefore(EI);
   }
 
   return ExpandedSCEVs;

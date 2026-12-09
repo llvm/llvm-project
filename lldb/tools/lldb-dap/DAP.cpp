@@ -117,13 +117,11 @@ static std::string capitalize(llvm::StringRef str) {
 
 llvm::StringRef DAP::debug_adapter_path = "";
 
-DAP::DAP(Log &log, const ReplMode default_repl_mode,
-         const std::vector<String> &pre_init_commands, bool no_lldbinit,
-         llvm::StringRef client_name, DAPTransport &transport, MainLoop &loop)
-    : log(log), transport(transport), reference_storage(log, configuration),
-      broadcaster("lldb-dap"), repl_mode(default_repl_mode),
-      no_lldbinit(no_lldbinit), m_client_name(client_name), m_loop(loop) {
-  configuration.preInitCommands = pre_init_commands;
+DAP::DAP(llvm::StringRef client_name, SessionOptions session_options, Log &log,
+         DAPTransport &transport, MainLoop &loop)
+    : log(log), transport(transport), options(std::move(session_options)),
+      reference_storage(log, configuration), broadcaster("lldb-dap"),
+      m_client_name(client_name), m_loop(loop) {
   RegisterRequests();
 }
 
@@ -273,9 +271,6 @@ void DAP::SendJSON(const llvm::json::Value &json) {
 }
 
 Id DAP::Send(const Message &message) {
-  // WARN: Don't call the SBAPI while holding the call mutex.
-  // SBAPI calls can log to the console,
-  // and the main loop needs this lock to forward that output.
   std::lock_guard<std::mutex> guard(call_mutex);
   Message msg = std::visit(
       [this](auto &&msg) -> Message {
@@ -301,7 +296,21 @@ Id DAP::Send(const Message &message) {
   }
 
   if (const Response *resp = std::get_if<Response>(&msg)) {
-    if (llvm::Error err = transport.Send(*resp))
+    // FIXME: After all the requests have migrated from LegacyRequestHandler >
+    // RequestHandler<> this should be handled in RequestHandler<>::operator().
+    // If the debugger was interrupted, convert this response into a
+    // 'cancelled' response because we might have a partial result.
+    llvm::Error err = (debugger.InterruptRequested())
+                          ? transport.Send({
+                                /*request_seq=*/resp->request_seq,
+                                /*command=*/resp->command,
+                                /*success=*/false,
+                                /*message=*/eResponseMessageCancelled,
+                                /*body=*/std::nullopt,
+                                /*seq=*/resp->seq,
+                            })
+                          : transport.Send(*resp);
+    if (err)
       DAP_LOG_ERROR(log, std::move(err), "sending response failed: {0}");
     return resp->seq;
   }
@@ -478,8 +487,8 @@ ReplMode DAP::DetectReplMode(lldb::SBFrame &frame, std::string &expression,
     return ReplMode::Command;
   }
 
-  if (repl_mode != ReplMode::Auto)
-    return repl_mode;
+  if (options.repl_mode != ReplMode::Auto)
+    return options.repl_mode;
 
   // To determine if the expression is a command or not, check if the first
   // term is a variable or command. If it's a variable in scope we will prefer
@@ -630,8 +639,7 @@ llvm::Error DAP::RunInitCommands() {
 }
 
 llvm::Error DAP::RunPreInitCommands() {
-  if (!RunLLDBCommands("Running preInitCommands:",
-                       configuration.preInitCommands))
+  if (!RunLLDBCommands("Running preInitCommands:", options.pre_init_commands))
     return createRunLLDBCommandsErrorMessage("preInitCommands");
   return llvm::Error::success();
 }
@@ -1315,7 +1323,7 @@ llvm::Error DAP::InitializeDebugger() {
   // extension used by the test suite to prevent sourcing `.lldbinit` and
   // changing its behavior. The CLI flag --no-lldbinit takes precedence over
   // the DAP parameter.
-  bool should_source_init_files = !no_lldbinit && sourceInitFile;
+  bool should_source_init_files = options.load_lldbinit && sourceInitFile;
   if (should_source_init_files) {
     debugger.SkipLLDBInitFiles(false);
     debugger.SkipAppInitFiles(false);

@@ -47,7 +47,7 @@ LLDB_PLUGIN_DEFINE(ObjectContainerBigArchive)
 ObjectContainerBigArchive::Object::Object() : ar_name() {}
 
 void ObjectContainerBigArchive::Object::Clear() {
-  ar_name.Clear();
+  ar_name.clear();
   modification_time = 0;
   uid = 0;
   gid = 0;
@@ -100,7 +100,7 @@ ObjectContainerBigArchive::Object::Extract(const DataExtractor &data,
       if (last_pos + 1 < 16)
         str.erase(last_pos + 1);
     }
-    ar_name.SetCString(str.c_str());
+    ar_name = str;
   }
 
   str.assign((const char *)data.GetData(&offset, 12), 12);
@@ -126,7 +126,7 @@ ObjectContainerBigArchive::Object::Extract(const DataExtractor &data,
       if (ar_name_ptr == nullptr)
         return LLDB_INVALID_OFFSET;
       str.assign((const char *)ar_name_ptr, ar_name_len);
-      ar_name.SetCString(str.c_str());
+      ar_name = str;
     }
     file_offset = offset;
     file_size = size - ar_name_len;
@@ -166,7 +166,7 @@ size_t ObjectContainerBigArchive::Archive::ParseObjects() {
       llvm::Expected<llvm::StringRef> childNameOrErr = child.getName();
       if (!childNameOrErr)
         continue;
-      obj.ar_name.SetCString(childNameOrErr->str().c_str());
+      obj.ar_name = childNameOrErr->str();
       llvm::Expected<llvm::sys::TimePoint<std::chrono::seconds>> lastModifiedOrErr = child.getLastModified();
       if (!lastModifiedOrErr)
         continue;
@@ -197,41 +197,29 @@ size_t ObjectContainerBigArchive::Archive::ParseObjects() {
 
       size_t obj_idx = m_objects.size();
       m_objects.push_back(obj);
-      // Insert all of the C strings out of order for now...
-      m_object_name_to_index_map.Append(obj.ar_name, obj_idx);
+      m_object_name_to_index_map[obj.ar_name].push_back(obj_idx);
     }
     if (err)
       return 0;
-
-    // Now sort all of the object name pointers
-    m_object_name_to_index_map.Sort();
   }
   return m_objects.size();
 }
 
 ObjectContainerBigArchive::Object *
 ObjectContainerBigArchive::Archive::FindObject(
-    ConstString object_name, const llvm::sys::TimePoint<> &object_mod_time) {
-  const ObjectNameToIndexMap::Entry *match =
-      m_object_name_to_index_map.FindFirstValueForName(object_name);
-  if (!match)
+    llvm::StringRef object_name,
+    const llvm::sys::TimePoint<> &object_mod_time) {
+  auto it = m_object_name_to_index_map.find(object_name);
+  if (it == m_object_name_to_index_map.end())
     return nullptr;
   if (object_mod_time == llvm::sys::TimePoint<>())
-    return &m_objects[match->value];
+    return &m_objects[it->second.front()];
 
   const uint64_t object_modification_date = llvm::sys::toTimeT(object_mod_time);
-  if (m_objects[match->value].modification_time == object_modification_date)
-    return &m_objects[match->value];
-
-  const ObjectNameToIndexMap::Entry *next_match =
-      m_object_name_to_index_map.FindNextValueForName(match);
-  while (next_match) {
-    if (m_objects[next_match->value].modification_time ==
-        object_modification_date)
-      return &m_objects[next_match->value];
-    next_match = m_object_name_to_index_map.FindNextValueForName(next_match);
+  for (uint32_t idx : it->second) {
+    if (m_objects[idx].modification_time == object_modification_date)
+      return &m_objects[idx];
   }
-
   return nullptr;
 }
 
@@ -320,8 +308,8 @@ ObjectContainer *ObjectContainerBigArchive::CreateInstance(
     const lldb::ModuleSP &module_sp, DataBufferSP &data_sp,
     lldb::offset_t data_offset, const FileSpec *file,
     lldb::offset_t file_offset, lldb::offset_t length) {
-  ConstString object_name(module_sp->GetObjectName());
-  if (!object_name)
+  llvm::StringRef object_name(module_sp->GetObjectName());
+  if (object_name.empty())
     return nullptr;
 
   if (data_sp) {
@@ -423,7 +411,7 @@ bool ObjectContainerBigArchive::ParseHeader() {
 }
 
 void ObjectContainerBigArchive::Object::Dump(Stream *s) const {
-  printf("name        = \"%s\"\n", ar_name.GetCString());
+  printf("name        = \"%s\"\n", ar_name.c_str());
   printf("mtime       = 0x%8.8" PRIx32 "\n", modification_time);
   printf("size        = 0x%8.8" PRIx32 " (%" PRIu32 ")\n", size, size);
   printf("file_offset = 0x%16.16" PRIx64 " (%" PRIu64 ")\n", file_offset,
@@ -438,8 +426,7 @@ ObjectFileSP ObjectContainerBigArchive::GetObjectFile(const FileSpec *file) {
     const bool module_has_name = !module_sp->GetObjectName().empty();
     if (module_has_name && m_archive_sp) {
       Object *object = m_archive_sp->FindObject(
-          ConstString(module_sp->GetObjectName()),
-          module_sp->GetObjectModificationTime());
+          module_sp->GetObjectName(), module_sp->GetObjectModificationTime());
       if (object) {
         lldb::offset_t data_offset = object->file_offset;
         DataExtractorSP extractor_sp =
@@ -495,7 +482,7 @@ ModuleSpecList ObjectContainerBigArchive::GetModuleSpecifications(
                 object_specs.GetSize() - 1);
             llvm::sys::TimePoint<> object_mod_time(
                 std::chrono::seconds(object->modification_time));
-            spec.SetObjectName(object->ar_name.GetStringRef().str());
+            spec.SetObjectName(object->ar_name);
             spec.SetObjectOffset(object_file_offset);
             spec.SetObjectSize(file_size - object_file_offset);
             spec.GetObjectModificationTime() = object_mod_time;

@@ -53,7 +53,6 @@
 #include "llvm/Object/SymbolicFile.h"
 #include "llvm/Pass.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/FileSystem.h"
 #include <cassert>
@@ -65,26 +64,9 @@ using namespace llvm::memprof;
 
 #define DEBUG_TYPE "module-summary-analysis"
 
-namespace llvm {
-// This can be used to override the number of callees created from VP metadata
-// normally taken from the -icp-max-prom option with a larger amount, if useful
-// for analysis. Use a separate option so that we can control the number of
-// indirect callees for ThinLTO summary based analysis (e.g. for MemProf which
-// needs this information for a correct and not overly-conservative callsite
-// graph analysis, especially because allocation contexts may not be very
-// frequent), without affecting normal ICP.
-cl::opt<unsigned>
-    MaxSummaryIndirectEdges("module-summary-max-indirect-edges", cl::init(0),
-                            cl::Hidden,
-                            cl::desc("Max number of summary edges added from "
-                                     "indirect call profile metadata"));
-
-LLVM_ABI extern cl::opt<bool> ScalePartialSampleProfileWorkingSetSize;
-
-extern cl::opt<unsigned> MaxNumVTableAnnotations;
-
-extern cl::opt<bool> MemProfReportHintedSizes;
-} // namespace llvm
+unsigned llvm::getMaxSummaryIndirectEdges(const LLVMContext &C) {
+  return getAnalysisOptions(C).module_summary_max_indirect_edges;
+}
 
 // Walk through the operands of a given User via worklist iteration and populate
 // the set of GlobalValue references encountered. Invoked either on an
@@ -149,7 +131,8 @@ findRefEdges(ModuleSummaryIndex &Index, const User *CurUser,
     // MaxNumVTableAnnotations is the maximum number of vtables annotated on
     // the instruction.
     auto ValueDataArray = getValueProfDataFromInst(
-        *I, IPVK_VTableTarget, MaxNumVTableAnnotations, TotalCount);
+        *I, IPVK_VTableTarget, getMaxNumVTableAnnotations(I->getContext()),
+        TotalCount);
 
     for (const auto &V : ValueDataArray)
       RefEdges.insert(Index.getOrInsertValueInfo(/* VTableGUID = */
@@ -495,18 +478,16 @@ static void computeFunctionSummary(
         // to CallGraphEdges to reflect the references from the metadata, and
         // to enable importing for subsequent indirect call promotion and
         // inlining.
-        if (auto *MD = I.getMetadata(LLVMContext::MD_callees)) {
-          for (const auto &Op : MD->operands()) {
-            Function *Callee = mdconst::extract_or_null<Function>(Op);
-            if (Callee)
-              CallGraphEdges[Index.getOrInsertValueInfo(Callee)]
-                  .setHasIndirectCall(true);
-          }
-        }
+        SmallVector<Function *, 4> Callees;
+        if (CB->getCalleesMetadata(Callees))
+          for (Function *Callee : Callees)
+            CallGraphEdges[Index.getOrInsertValueInfo(Callee)]
+                .setHasIndirectCall(true);
 
         CandidateProfileData =
             ICallAnalysis.getPromotionCandidatesForInstruction(
-                &I, TotalCount, NumCandidates, MaxSummaryIndirectEdges);
+                &I, TotalCount, NumCandidates,
+                Opts.module_summary_max_indirect_edges);
         for (const auto &Candidate : CandidateProfileData) {
           auto &Edge =
               CallGraphEdges[Index.getOrInsertValueInfo(Candidate.Value)];
@@ -635,7 +616,8 @@ static void computeFunctionSummary(
     }
   }
 
-  if (PSI->hasPartialSampleProfile() && ScalePartialSampleProfileWorkingSetSize)
+  if (PSI->hasPartialSampleProfile() &&
+      Opts.scale_partial_sample_profile_working_set_size)
     Index.addBlockCount(F.size());
 
   SmallVector<ValueInfo, 0> Refs;
@@ -706,14 +688,11 @@ static void computeFunctionSummary(
   // in sync with the ThinLTO backend handling.
   if (IsThinLTO) {
     for (const BasicBlock &BB : F) {
-      for (const Instruction &I : BB) {
-        const auto *CB = dyn_cast<CallBase>(&I);
-        if (!CB)
-          continue;
+      for (const auto &CB : make_isa_range<CallBase>(BB)) {
         // We already checked these above.
-        if (CallsThatMayHaveMemprofSummary.count(CB))
+        if (CallsThatMayHaveMemprofSummary.count(&CB))
           continue;
-        assert(!mayHaveMemprofSummary(CB));
+        assert(!mayHaveMemprofSummary(&CB));
       }
     }
   }
@@ -733,10 +712,9 @@ static void computeFunctionSummary(
       F.hasFnAttribute(Attribute::NoRecurse), F.returnDoesNotAlias(),
       // FIXME: refactor this to use the same code that inliner is using.
       // Don't try to import functions with noinline attribute.
-      F.getAttributes().hasFnAttr(Attribute::NoInline),
-      F.hasFnAttribute(Attribute::AlwaysInline),
+      F.isNoInline(), F.hasFnAttribute(Attribute::AlwaysInline),
       F.hasFnAttribute(Attribute::NoUnwind), MayThrow, HasUnknownCall,
-      mustBeUnreachableFunction(F)};
+      mustBeUnreachableFunction(F), HasIndirBranchToBlockAddress};
   std::vector<FunctionSummary::ParamAccess> ParamAccesses;
   if (auto *SSI = GetSSICallback(F))
     ParamAccesses = SSI->getParamAccesses(Index);
@@ -1033,7 +1011,8 @@ ModuleSummaryIndex llvm::buildModuleSummaryIndex(
                         F->hasFnAttribute(Attribute::NoUnwind),
                         /* MayThrow */ true,
                         /* HasUnknownCall */ true,
-                        /* MustBeUnreachable */ false},
+                        /* MustBeUnreachable */ false,
+                        /* HasEscapingBlockAddress */ false},
                     SmallVector<ValueInfo, 0>{},
                     SmallVector<FunctionSummary::EdgeTy, 0>{},
                     ArrayRef<GlobalValue::GUID>{},

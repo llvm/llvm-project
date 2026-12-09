@@ -9,16 +9,16 @@
 #ifndef LLDB_SOURCE_PLUGINS_OBJECTCONTAINER_BIG_ARCHIVE_OBJECTCONTAINERBIGARCHIVE_H
 #define LLDB_SOURCE_PLUGINS_OBJECTCONTAINER_BIG_ARCHIVE_OBJECTCONTAINERBIGARCHIVE_H
 
-#include "lldb/Core/UniqueCStringMap.h"
 #include "lldb/Symbol/ObjectContainer.h"
 #include "lldb/Utility/ArchSpec.h"
-#include "lldb/Utility/ConstString.h"
 #include "lldb/Utility/DataExtractor.h"
 #include "lldb/Utility/ArchSpec.h"
 #include "lldb/Utility/ConstString.h"
 #include "lldb/Utility/FileSpec.h"
 #include "lldb/Utility/NonNullSharedPtr.h"
 
+#include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/Support/Chrono.h"
 
 #include <map>
@@ -81,7 +81,7 @@ protected:
     lldb::offset_t Extract(const lldb_private::DataExtractor &data,
                            lldb::offset_t offset);
     /// Object name in the archive.
-    lldb_private::ConstString ar_name;
+    std::string ar_name;
 
     /// Object modification time in the archive.
     uint32_t modification_time = 0;
@@ -141,7 +141,7 @@ protected:
 
     size_t ParseObjects();
 
-    Object *FindObject(lldb_private::ConstString object_name,
+    Object *FindObject(llvm::StringRef object_name,
                        const llvm::sys::TimePoint<> &object_mod_time);
 
     lldb::offset_t GetFileOffset() const { return m_file_offset; }
@@ -160,7 +160,8 @@ protected:
     lldb::DataExtractorSP &GetDataSP() { return m_extractor_sp; }
 
   protected:
-    typedef lldb_private::UniqueCStringMap<uint32_t> ObjectNameToIndexMap;
+    typedef llvm::StringMap<llvm::SmallVector<uint32_t, 1>>
+        ObjectNameToIndexMap;
     // Member Variables
     lldb_private::ArchSpec m_arch;
     llvm::sys::TimePoint<> m_modification_time;

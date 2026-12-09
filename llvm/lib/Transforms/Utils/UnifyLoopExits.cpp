@@ -100,8 +100,7 @@ static void restoreSSA(const DominatorTree &DT, const Loop *L,
   IIMap ExternalUsers;
   for (auto *BB : L->blocks()) {
     for (auto &I : *BB) {
-      for (auto &U : I.uses()) {
-        auto UserInst = cast<Instruction>(U.getUser());
+      for (Instruction *UserInst : I.users()) {
         auto UserBlock = UserInst->getParent();
         if (UserBlock == LoopExitBlock)
           continue;

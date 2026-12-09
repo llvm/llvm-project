@@ -74,6 +74,7 @@ add_lldb_library(liblldb STATIC ${option_framework}
   SBFunction.cpp
   SBHostOS.cpp
   SBInstruction.cpp
+  SBInitializationOptions.cpp
   SBInstructionList.cpp
   SBLanguageRuntime.cpp
   SBLaunchInfo.cpp
@@ -142,6 +143,7 @@ add_lldb_library(liblldb STATIC ${option_framework}
     lldbSymbol
     lldbTarget
     lldbUtility
+    lldbValueObject
     lldbVersion
     ${LLDB_ALL_PLUGINS}
   LINK_COMPONENTS
@@ -183,6 +185,7 @@ add_lldb_library(liblldb ${liblldb_library_type} ${option_framework}
   SBFrameList.cpp
   SBFunction.cpp
   SBHostOS.cpp
+  SBInitializationOptions.cpp
   SBInstruction.cpp
   SBInstructionList.cpp
   SBLanguageRuntime.cpp
