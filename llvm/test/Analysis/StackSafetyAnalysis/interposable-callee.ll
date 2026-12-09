@@ -1,5 +1,6 @@
 ; The summary of a callee is only used if the callee has an exact definition,
-; which is not true for weak, ODR, noipa, or interposable definitions.
+; which is not true for weak, ODR, available_externally, noipa, or
+; interposable definitions.
 ; RUN: opt -passes=print-stack-safety -disable-output %s 2>&1 | FileCheck %s --check-prefixes=CHECK,DEFAULT
 ; With semantic interposition, a callee that is not dso_local can be replaced.
 ; RUN: sed 's/^;ADD;//' %s | opt -passes=print-stack-safety -disable-output 2>&1 | FileCheck %s --check-prefixes=CHECK,SI
@@ -16,7 +17,8 @@ define void @callee(ptr %p) {
   ret void
 }
 
-; Explicitly dso_local, which makes no difference.
+; Explicitly dso_local, so it cannot be interposed even with semantic
+; interposition.
 define dso_local void @local_callee(ptr %p) {
   store i32 0, ptr %p, align 4
   ret void
@@ -39,6 +41,13 @@ define weak_odr void @weak_odr_callee(ptr %p) {
   ret void
 }
 
+; An available_externally definition is not the one that is used, even if it is
+; dso_local.
+define available_externally dso_local void @avail_ext_callee(ptr %p) {
+  store i32 0, ptr %p, align 4
+  ret void
+}
+
 ; noipa functions are not analyzed interprocedurally.
 define void @noipa_callee(ptr %p) noipa {
   store i32 0, ptr %p, align 4
@@ -54,17 +63,20 @@ define void @caller() {
 ; CHECK: d[4]: full-set, @odr_callee(arg0, [0,1))
 ; CHECK: e[4]: full-set, @weak_odr_callee(arg0, [0,1))
 ; CHECK: f[4]: full-set, @noipa_callee(arg0, [0,1))
+; CHECK: g[4]: full-set, @avail_ext_callee(arg0, [0,1))
   %a = alloca i32, align 4
   %b = alloca i32, align 4
   %c = alloca i32, align 4
   %d = alloca i32, align 4
   %e = alloca i32, align 4
   %f = alloca i32, align 4
+  %g = alloca i32, align 4
   call void @callee(ptr %a)
   call void @local_callee(ptr %b)
   call void @weak_callee(ptr %c)
   call void @odr_callee(ptr %d)
   call void @weak_odr_callee(ptr %e)
   call void @noipa_callee(ptr %f)
+  call void @avail_ext_callee(ptr %g)
   ret void
 }
