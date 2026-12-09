@@ -2293,8 +2293,6 @@ Align TargetLoweringBase::getPrefLoopAlignment(
       return Align(FnLoopAlign);
   }
 
-  if (TM.Options.LoopAlignment)
-    return Align(TM.Options.LoopAlignment);
   return PrefLoopAlignment;
 }
 
