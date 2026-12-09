@@ -24,6 +24,34 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "file_mutex",
+    hdrs = ["file_mutex.h"],
+    deps = [
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros/properties:os",
+    ] + select({
+        "@platforms//os:linux": [
+            "//libc/hdr:stdint_proxy",
+            "//libc/hdr/types:pid_t",
+            "//libc/src/__support:libc_assert",
+            "//libc/src/__support/CPP:atomic",
+            "//libc/src/__support/CPP:limits",
+            "//libc/src/__support/CPP:optional",
+            "//libc/src/__support/CPP:type_traits",
+            "//libc/src/__support/macros:optimization",
+            "//libc/src/__support/threads:futex_utils",
+            "//libc/src/__support/threads:identifier",
+            "//libc/src/__support/threads:sleep",
+        ],
+        "//conditions:default": [
+            "//libc/src/__support/threads:mutex",
+            "//libc/src/__support/threads:mutex_common",
+        ],
+    }),
+)
+
+libc_support_library(
     name = "file",
     srcs = [
         "file.cpp",
@@ -34,6 +62,7 @@ libc_support_library(
     ],
     deps = [
         ":file_io_result",
+        ":file_mutex",
         "//libc/hdr:errno_macros",
         "//libc/hdr:stdint_proxy",
         "//libc/hdr:stdio_macros",

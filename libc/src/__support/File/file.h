@@ -21,6 +21,7 @@
 #include "hdr/types/off_t.h"
 #include "hdr/types/wchar_t.h"
 #include "hdr/types/wint_t.h"
+#include "src/__support/File/file_mutex.h"
 #include "src/__support/error_or.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
@@ -118,7 +119,7 @@ private:
   // bytes so we can store a widechar.
   uint8_t ungetc_buf[4];
 
-  Mutex mutex;
+  LIBC_NO_UNIQUE_ADDRESS FileMutex mutex;
 
   // Buffering mode to used to buffer.
   int8_t bufmode;
@@ -175,11 +176,9 @@ public:
       : platform_write(wf), platform_read(rf), platform_seek(sf),
         platform_close(cf), buf(buffer), bufsize(buffer_size), pos(0),
         read_limit(0), prev(nullptr), next(nullptr), mbstate(), mode(mode),
-        ungetc_buf{}, mutex(/*timed=*/false, /*recursive=*/true,
-                            /*robust=*/false, /*pshared=*/false),
-        bufmode(static_cast<int8_t>(buffer_mode)), prev_op(FileOp::NONE),
-        orientation(Orientation::UNORIENTED), own_buf(owned),
-        own_file(owned_file), eof(false), err(false) {
+        ungetc_buf{}, mutex(), bufmode(static_cast<int8_t>(buffer_mode)),
+        prev_op(FileOp::NONE), orientation(Orientation::UNORIENTED),
+        own_buf(owned), own_file(owned_file), eof(false), err(false) {
     adjust_buf();
   }
 
