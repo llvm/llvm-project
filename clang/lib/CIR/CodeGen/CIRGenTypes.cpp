@@ -787,6 +787,8 @@ CIRGenTypes::clangCallConvToCIRCallConv(clang::CallingConv cc) {
     return cir::CallingConv::C;
   case CC_DeviceKernel:
     return cgm.getTargetCIRGenInfo().getDeviceKernelCallingConv();
+  case CC_AArch64VectorCall:
+    return cir::CallingConv::AArch64VectorCall;
   default:
     // TODO(cir): Support the remaining target-specific calling conventions.
     cgm.errorNYI(SourceLocation(), "calling convention",

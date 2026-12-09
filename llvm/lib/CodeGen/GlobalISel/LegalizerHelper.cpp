@@ -5218,6 +5218,11 @@ LegalizerHelper::lower(MachineInstr &MI, unsigned TypeIdx, LLT LowerHintTy) {
   case G_SMULFIXSAT:
   case G_UMULFIXSAT:
     return lowerMulfix(MI);
+  case G_DEBUGTRAP:
+  case G_UBSANTRAP:
+    MIRBuilder.buildTrap().setMIFlags(MI.getFlags());
+    MI.eraseFromParent();
+    return Legalized;
   }
 }
 
