@@ -5526,6 +5526,12 @@ bool VectorCombine::foldSelectShuffle(Instruction &I, bool FromReduction) {
       checkSVNonOpUses(SVI1A) || checkSVNonOpUses(SVI1B))
     return false;
 
+  // The new shuffles are inserted after the binop operands. A callbr result
+  // has no single insertion point after its definition.
+  if (any_of(InputShuffles,
+             [](Instruction *I) { return !I->getInsertionPointAfterDef(); }))
+    return false;
+
   // Collect all the uses that are shuffles that we can transform together. We
   // may not have a single shuffle, but a group that can all be transformed
   // together profitably.
