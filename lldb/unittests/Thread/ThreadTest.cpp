@@ -446,8 +446,8 @@ TEST_F(ThreadTest, ThreadListUpdateDestroysThreadsThatAreGone) {
   backed->SetBackingThread(old_threads[3]);
   new_list.AddThread(backed);
 
-  // Update takes the new threads, keeps every old thread whose ID the new list
-  // has as the ID of a thread or of a backing thread, and destroys the others.
+  // Update replaces the list's threads with the new ones. It destroys old
+  // threads 2 and 5, whose IDs the new list doesn't have, and keeps the others.
   list.Update(new_list);
   EXPECT_EQ(list.GetSize(false), 3u);
   EXPECT_TRUE(old_threads[1]->IsValid());

@@ -1,7 +1,8 @@
 """
-Test that across stops, lldb keeps the thread, and so the index ID, of each
-thread ID that the stop replies still list, creates a thread for a new ID, and
-drops the thread of an ID that the next stop reply does not list.
+Test how lldb updates its thread list from one stop to the next. The first stop
+reply lists threads 1, 2 and 3, and the second lists threads 4, 3 and 1. lldb
+should keep threads 1 and 3 with their index IDs, drop thread 2, and add thread
+4 with a new index ID.
 """
 
 import lldb
@@ -11,11 +12,12 @@ from lldbsuite.test.gdbclientutils import *
 from lldbsuite.test.lldbgdbclient import GDBRemoteTestBase
 
 
-def stop_reply(tid, threads):
-    """A stop reply for thread tid that lists the thread IDs in threads."""
+def stop_reply(stopped_tid, all_tids):
+    """Return a stop reply that reports thread stopped_tid as stopped and lists
+    all_tids as every thread of the process."""
     return "T05thread:%x;threads:%s;reason:exception;description:%s;" % (
-        tid,
-        ",".join("%x" % thread for thread in threads),
+        stopped_tid,
+        ",".join("%x" % tid for tid in all_tids),
         "stopped".encode().hex(),
     )
 
