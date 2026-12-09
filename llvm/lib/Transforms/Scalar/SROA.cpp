@@ -6470,6 +6470,11 @@ static std::optional<TwoSlotGEP> analyzeTwoSlotGEP(GetElementPtrInst &GEP,
   if (Scale.isZero())
     return std::nullopt;
 
+  // To keep it analysis simple bail out early if the offset or scale don't fit
+  // into 64-bits signed.
+  if (ConstOffset.getSignificantBits() > 64 || Scale.getSignificantBits() > 64)
+    return std::nullopt;
+
   // The GEP must only be used by simple (non-atomic, non-volatile) loads and
   // stores.
   uint64_t LoadStoreSize = 0;
