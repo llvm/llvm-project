@@ -935,6 +935,7 @@ SimplifiedTypeClass clang::getSimplifiedTypeClass(CanQualType T) {
     return STC_Arithmetic;
 
   case Type::Pointer:
+  case Type::Borrow:
     return STC_Pointer;
 
   case Type::BlockPointer:

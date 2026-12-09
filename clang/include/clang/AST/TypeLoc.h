@@ -1565,6 +1565,15 @@ public:
   }
 };
 
+/// Wrapper for source info for Safe C++ borrows.
+class BorrowTypeLoc
+    : public PointerLikeTypeLoc<BorrowTypeLoc, BorrowType> {
+public:
+  SourceLocation getCaretLoc() const { return getSigilLoc(); }
+
+  void setCaretLoc(SourceLocation Loc) { setSigilLoc(Loc); }
+};
+
 struct MemberPointerLocInfo : public PointerLikeLocInfo {
   void *QualifierData = nullptr;
 };

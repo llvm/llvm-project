@@ -3283,6 +3283,11 @@ addAssociatedClassesAndNamespaces(AssociatedLookup &Result, QualType Ty) {
       T = cast<BlockPointerType>(T)->getPointeeType().getTypePtr();
       continue;
 
+    // A borrow has the associated classes of its pointee, as a pointer does.
+    case Type::Borrow:
+      T = cast<BorrowType>(T)->getPointeeType().getTypePtr();
+      continue;
+
     // References aren't covered by the standard, but that's such an
     // obvious defect that we cover them anyway.
     case Type::LValueReference:

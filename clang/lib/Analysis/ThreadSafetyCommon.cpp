@@ -746,6 +746,11 @@ til::SExpr *SExprBuilder::translateUnaryOperator(const UnaryOperator *UO,
     // otherwise, & is a no-op
     return translate(UO->getSubExpr(), Ctx);
 
+  // A borrow, like '&', is a no-op on the borrowed place.
+  case UO_Borrow:
+  case UO_BorrowConst:
+    return translate(UO->getSubExpr(), Ctx);
+
   // We treat these as no-ops
   case UO_Deref:
   case UO_Plus:

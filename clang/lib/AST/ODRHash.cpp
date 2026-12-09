@@ -1019,6 +1019,11 @@ public:
     VisitType(T);
   }
 
+  void VisitBorrowType(const BorrowType *T) {
+    AddQualType(T->getPointeeType());
+    VisitType(T);
+  }
+
   void VisitBuiltinType(const BuiltinType *T) {
     ID.AddInteger(T->getKind());
     VisitType(T);

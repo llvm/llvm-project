@@ -255,6 +255,7 @@ class ASTContext : public RefCountedBase<ASTContext> {
   mutable llvm::UniquingSet<PointerType> PointerTypes{GeneralTypesLog2InitSize};
   mutable llvm::UniquingSet<AdjustedType> AdjustedTypes;
   mutable llvm::UniquingSet<BlockPointerType> BlockPointerTypes;
+  mutable llvm::UniquingSet<BorrowType> BorrowTypes;
   mutable llvm::UniquingSet<LValueReferenceType, QualTypeBoolInfo>
       LValueReferenceTypes;
   mutable llvm::UniquingSet<RValueReferenceType, QualTypeBoolInfo>
@@ -1772,6 +1773,10 @@ public:
   /// Return the uniqued reference to the type for a block of the
   /// specified type.
   QualType getBlockPointerType(QualType T) const;
+
+  /// Return the uniqued type for a Safe C++ borrow of \p T. A const-qualified
+  /// \p T gives a shared borrow, otherwise a mutable borrow.
+  QualType getBorrowType(QualType T) const;
 
   /// Gets the struct used to keep track of the descriptor for pointer to
   /// blocks.

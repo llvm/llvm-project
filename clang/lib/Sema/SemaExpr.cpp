@@ -3192,6 +3192,13 @@ ExprResult Sema::PerformObjectMemberConversion(Expr *From,
   if (!RD)
     return From;
 
+  // The base of an arrow may be a Safe C++ borrow; it is accessed through the
+  // equivalent pointer, which a no-op conversion produces.
+  if (const auto *BT = From->getType()->getAs<BorrowType>())
+    From = ImpCastExprToType(From, Context.getPointerType(BT->getPointeeType()),
+                             CK_NoOp)
+               .get();
+
   QualType DestRecordType;
   QualType DestType;
   QualType FromRecordType;
@@ -4717,6 +4724,9 @@ static void forEachVariableArrayType(
       break;
     case Type::BlockPointer:
       T = cast<BlockPointerType>(Ty)->getPointeeType();
+      break;
+    case Type::Borrow:
+      T = cast<BorrowType>(Ty)->getPointeeType();
       break;
     case Type::LValueReference:
     case Type::RValueReference:
@@ -15783,6 +15793,8 @@ static QualType CheckIndirectionOperand(Sema &S, Expr *Op, ExprValueKind &VK,
   {
     Result = PT->getPointeeType();
   }
+  else if (const BorrowType *BT = OpTy->getAs<BorrowType>())
+    Result = BT->getPointeeType();
   else if (const ObjCObjectPointerType *OPT =
              OpTy->getAs<ObjCObjectPointerType>())
     Result = OPT->getPointeeType();
@@ -15867,6 +15879,38 @@ BinaryOperatorKind Sema::ConvertTokenKindToBinaryOpcode(tok::TokenKind Kind) {
   case tok::comma:                Opc = BO_Comma; break;
   }
   return Opc;
+}
+
+QualType Sema::CheckBorrowOperand(ExprResult &Input, SourceLocation OpLoc,
+                                  bool IsShared) {
+  Expr *Op = Input.get();
+  // The value category of a type-dependent operand is not known until
+  // instantiation.
+  if (Op->isTypeDependent())
+    return Context.DependentTy;
+  QualType T = Op->getType();
+
+  // A borrow refers to an object. A prvalue operand is materialized into a
+  // temporary, which lives until the end of the full-expression.
+  if (Op->isPRValue()) {
+    if (T->isVoidType() || T->isFunctionType()) {
+      Diag(OpLoc, diag::err_borrow_operand_not_lvalue)
+          << /*rvalue*/ 0 << T << Op->getSourceRange();
+      return QualType();
+    }
+    Op = CreateMaterializeTemporaryExpr(T, Op,
+                                        /*BoundToLvalueReference=*/true);
+    Input = Op;
+  }
+  if (Op->refersToBitField()) {
+    Diag(OpLoc, diag::err_borrow_operand_not_lvalue)
+        << /*bit-field*/ 1 << T << Op->getSourceRange();
+    return QualType();
+  }
+
+  if (IsShared)
+    T.addConst();
+  return BuildBorrowType(T, OpLoc, DeclarationName());
 }
 
 static inline UnaryOperatorKind ConvertTokenKindToUnaryOpcode(
@@ -16912,6 +16956,11 @@ ExprResult Sema::CreateBuiltinUnaryOp(SourceLocation OpLoc,
           CheckIndirectionOperand(*this, Input.get(), VK, OpLoc, IsAfterAmp);
       break;
     }
+    case UO_Borrow:
+    case UO_BorrowConst:
+      resultType = CheckBorrowOperand(Input, OpLoc,
+                                      /*IsShared=*/Opc == UO_BorrowConst);
+      break;
     case UO_Plus:
     case UO_Minus:
       CanOverflow = Opc == UO_Minus &&
@@ -17207,6 +17256,12 @@ ExprResult Sema::ActOnUnaryOp(Scope *S, SourceLocation OpLoc, tok::TokenKind Op,
                               Expr *Input, bool IsAfterAmp) {
   return BuildUnaryOp(S, OpLoc, ConvertTokenKindToUnaryOpcode(Op), Input,
                       IsAfterAmp);
+}
+
+ExprResult Sema::ActOnBorrowExpr(SourceLocation CaretLoc, bool IsShared,
+                                 Expr *Operand) {
+  return BuildUnaryOp(/*S=*/nullptr, CaretLoc,
+                      IsShared ? UO_BorrowConst : UO_Borrow, Operand);
 }
 
 ExprResult Sema::ActOnAddrLabel(SourceLocation OpLoc, SourceLocation LabLoc,

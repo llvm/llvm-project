@@ -866,6 +866,14 @@ public:
     return cgf.emitLValue(e->getSubExpr()).getPointer();
   }
 
+  // A borrow is represented as the address of its lvalue operand.
+  mlir::Value VisitUnaryBorrow(const UnaryOperator *e) {
+    return cgf.emitLValue(e->getSubExpr()).getPointer();
+  }
+  mlir::Value VisitUnaryBorrowConst(const UnaryOperator *e) {
+    return cgf.emitLValue(e->getSubExpr()).getPointer();
+  }
+
   mlir::Value VisitUnaryDeref(const UnaryOperator *e) {
     if (e->getType()->isVoidType())
       return Visit(e->getSubExpr()); // the actual value should be unused

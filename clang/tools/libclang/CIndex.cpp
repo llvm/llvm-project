@@ -1723,6 +1723,10 @@ bool CursorVisitor::VisitBlockPointerTypeLoc(BlockPointerTypeLoc TL) {
   return Visit(TL.getPointeeLoc());
 }
 
+bool CursorVisitor::VisitBorrowTypeLoc(BorrowTypeLoc TL) {
+  return Visit(TL.getPointeeLoc());
+}
+
 bool CursorVisitor::VisitMemberPointerTypeLoc(MemberPointerTypeLoc TL) {
   return Visit(TL.getPointeeLoc());
 }

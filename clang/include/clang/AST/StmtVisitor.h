@@ -100,6 +100,8 @@ public:
       case UO_Imag:      DISPATCH(UnaryImag,      UnaryOperator);
       case UO_Extension: DISPATCH(UnaryExtension, UnaryOperator);
       case UO_Coawait:   DISPATCH(UnaryCoawait,   UnaryOperator);
+      case UO_Borrow:    DISPATCH(UnaryBorrow,    UnaryOperator);
+      case UO_BorrowConst: DISPATCH(UnaryBorrowConst, UnaryOperator);
       }
     }
 
@@ -174,6 +176,7 @@ public:
   UNARYOP_FALLBACK(Not)       UNARYOP_FALLBACK(LNot)
   UNARYOP_FALLBACK(Real)      UNARYOP_FALLBACK(Imag)
   UNARYOP_FALLBACK(Extension) UNARYOP_FALLBACK(Coawait)
+  UNARYOP_FALLBACK(Borrow)    UNARYOP_FALLBACK(BorrowConst)
 #undef UNARYOP_FALLBACK
 
   // Base case, ignore it. :)

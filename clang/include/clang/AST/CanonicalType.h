@@ -433,6 +433,11 @@ struct CanProxyAdaptor<BlockPointerType>
   LLVM_CLANG_CANPROXY_TYPE_ACCESSOR(getPointeeType)
 };
 
+template <>
+struct CanProxyAdaptor<BorrowType> : public CanProxyBase<BorrowType> {
+  LLVM_CLANG_CANPROXY_TYPE_ACCESSOR(getPointeeType)
+};
+
 template<>
 struct CanProxyAdaptor<ReferenceType> : public CanProxyBase<ReferenceType> {
   LLVM_CLANG_CANPROXY_TYPE_ACCESSOR(getPointeeType)

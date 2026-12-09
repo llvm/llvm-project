@@ -382,6 +382,10 @@ void TypeLocWriter::VisitBlockPointerTypeLoc(BlockPointerTypeLoc TL) {
   addSourceLocation(TL.getCaretLoc());
 }
 
+void TypeLocWriter::VisitBorrowTypeLoc(BorrowTypeLoc TL) {
+  addSourceLocation(TL.getCaretLoc());
+}
+
 void TypeLocWriter::VisitLValueReferenceTypeLoc(LValueReferenceTypeLoc TL) {
   addSourceLocation(TL.getAmpLoc());
 }

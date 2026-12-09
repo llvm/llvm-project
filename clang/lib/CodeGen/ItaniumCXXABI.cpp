@@ -3718,6 +3718,9 @@ void ItaniumRTTIBuilder::BuildVTablePointer(const Type *Ty,
   case Type::Atomic:
   // FIXME: GCC treats block pointers as fundamental types?!
   case Type::BlockPointer:
+  // A borrow uses __fundamental_type_info rather than __pointer_type_info so
+  // that a handler for a pointer never catches a thrown borrow.
+  case Type::Borrow:
     // abi::__fundamental_type_info.
     VTableName = "_ZTVN10__cxxabiv123__fundamental_type_infoE";
     break;
@@ -4020,6 +4023,7 @@ llvm::Constant *ItaniumRTTIBuilder::BuildTypeInfo(
   case Type::CooperativeMatrix:
   case Type::Complex:
   case Type::BlockPointer:
+  case Type::Borrow:
     // Itanium C++ ABI 2.9.5p4:
     // abi::__fundamental_type_info adds no data members to std::type_info.
     break;

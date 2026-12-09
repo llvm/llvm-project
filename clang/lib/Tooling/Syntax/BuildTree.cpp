@@ -116,6 +116,10 @@ struct GetStartLoc : TypeLocVisitor<GetStartLoc, SourceLocation> {
     return HandlePointer(T);
   }
 
+  SourceLocation VisitBorrowTypeLoc(BorrowTypeLoc T) {
+    return HandlePointer(T);
+  }
+
   SourceLocation VisitReferenceTypeLoc(ReferenceTypeLoc T) {
     return HandlePointer(T);
   }

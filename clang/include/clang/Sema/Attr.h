@@ -110,6 +110,8 @@ inline const ParmVarDecl *getFunctionOrMethodParam(const Decl *D,
     TL = RTL.getPointeeLoc();
   else if (auto BPTL = TL.getAsAdjusted<BlockPointerTypeLoc>())
     TL = BPTL.getPointeeLoc();
+  else if (auto BTL = TL.getAsAdjusted<BorrowTypeLoc>())
+    TL = BTL.getPointeeLoc();
 
   if (auto FPTL = TL.getAsAdjusted<FunctionProtoTypeLoc>())
     if (Idx < FPTL.getNumParams())

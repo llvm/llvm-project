@@ -725,6 +725,13 @@ public:
 
     return EmitLValue(E->getSubExpr()).getPointer(CGF);
   }
+  // A borrow is represented as the address of its lvalue operand.
+  Value *VisitUnaryBorrow(const UnaryOperator *E) {
+    return EmitLValue(E->getSubExpr()).getPointer(CGF);
+  }
+  Value *VisitUnaryBorrowConst(const UnaryOperator *E) {
+    return EmitLValue(E->getSubExpr()).getPointer(CGF);
+  }
   Value *VisitUnaryDeref(const UnaryOperator *E) {
     if (E->getType()->isVoidType())
       return Visit(E->getSubExpr()); // the actual value should be unused

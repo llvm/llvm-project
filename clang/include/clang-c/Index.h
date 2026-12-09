@@ -6953,7 +6953,11 @@ enum CXUnaryOperatorKind {
   CXUnaryOperator_Extension,
   /** C++ co_await operator. */
   CXUnaryOperator_Coawait,
-  CXUnaryOperator_Last = CXUnaryOperator_Coawait
+  /** Safe C++ mutable borrow operator. */
+  CXUnaryOperator_Borrow,
+  /** Safe C++ shared borrow operator. */
+  CXUnaryOperator_BorrowConst,
+  CXUnaryOperator_Last = CXUnaryOperator_BorrowConst
 };
 
 /**

@@ -553,6 +553,16 @@ mlir::Type CIRGenTypes::convertType(QualType type) {
     break;
   }
 
+  case Type::Borrow: {
+    // A borrow is represented as a pointer to its pointee.
+    QualType elemTy = cast<BorrowType>(ty)->getPointeeType();
+    mlir::Type pointeeType = convertType(elemTy);
+
+    resultType =
+        builder.getPointerTo(pointeeType, getPointerAddressSpace(elemTy));
+    break;
+  }
+
   case Type::VariableArray: {
     const VariableArrayType *a = cast<VariableArrayType>(ty);
     // CVR index qualifiers are ONLY valid on parameter arrays, which are

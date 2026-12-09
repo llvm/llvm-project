@@ -6206,6 +6206,10 @@ static ImplicitConversionSequence TryObjectArgumentInitialization(
     // When we had a pointer, it's implicitly dereferenced, so we
     // better have an lvalue.
     assert(FromClassification.isLValue());
+  } else if (const auto *BT = FromType->getAs<BorrowType>()) {
+    // A Safe C++ borrow is implicitly dereferenced like a pointer.
+    FromType = BT->getPointeeType();
+    assert(FromClassification.isLValue());
   }
 
   auto ValueKindFromClassification = [](Expr::Classification C) {
@@ -6377,6 +6381,11 @@ ExprResult Sema::PerformImplicitObjectArgumentInitialization(
   Expr::Classification FromClassification;
   if (const PointerType *PT = From->getType()->getAs<PointerType>()) {
     FromRecordType = PT->getPointeeType();
+    DestType = Method->getThisType();
+    FromClassification = Expr::Classification::makeSimpleLValue();
+  } else if (const BorrowType *BT = From->getType()->getAs<BorrowType>()) {
+    // The borrow becomes the 'this' pointer through a no-op conversion below.
+    FromRecordType = BT->getPointeeType();
     DestType = Method->getThisType();
     FromClassification = Expr::Classification::makeSimpleLValue();
   } else {
@@ -8693,6 +8702,8 @@ void Sema::AddConversionCandidate(
   QualType ObjectType = From->getType();
   if (const auto *FromPtrType = ObjectType->getAs<PointerType>())
     ObjectType = FromPtrType->getPointeeType();
+  else if (const auto *FromBorrowType = ObjectType->getAs<BorrowType>())
+    ObjectType = FromBorrowType->getPointeeType();
   const auto *ConversionContext = ObjectType->castAsCXXRecordDecl();
   // C++23 [over.best.ics.general]
   // However, if the target is [...]

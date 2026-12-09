@@ -140,8 +140,8 @@ CodeGenFunction::EmitCXXPseudoDestructorExpr(const CXXPseudoDestructorExpr *E) {
     // If this is s.x, emit s as an lvalue. If it is s->x, emit s as a scalar.
     if (E->isArrow()) {
       BaseValue = EmitPointerWithAlignment(BaseExpr);
-      const auto *PTy = BaseExpr->getType()->castAs<PointerType>();
-      BaseQuals = PTy->getPointeeType().getQualifiers();
+      // The base is a pointer or a Safe C++ borrow.
+      BaseQuals = BaseExpr->getType()->getPointeeType().getQualifiers();
     } else {
       LValue BaseLV = EmitLValue(BaseExpr);
       BaseValue = BaseLV.getAddress();

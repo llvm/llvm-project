@@ -145,6 +145,8 @@ static TypeLoc lookThroughTypedefOrTypeAliasLocs(TypeLoc &SrcTL) {
     return ATL.getOriginalLoc();
   if (BlockPointerTypeLoc BlockPointerTL = TL.getAs<BlockPointerTypeLoc>())
     return BlockPointerTL.getPointeeLoc().getUnqualifiedLoc();
+  if (BorrowTypeLoc BorrowTL = TL.getAs<BorrowTypeLoc>())
+    return BorrowTL.getPointeeLoc().getUnqualifiedLoc();
   if (MemberPointerTypeLoc MemberPointerTL = TL.getAs<MemberPointerTypeLoc>())
     return MemberPointerTL.getPointeeLoc().getUnqualifiedLoc();
 

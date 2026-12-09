@@ -1515,9 +1515,11 @@ static Address EmitPointerWithAlignment(const Expr *E, LValueBaseInfo *BaseInfo,
                                         TBAAAccessInfo *TBAAInfo,
                                         KnownNonNull_t IsKnownNonNull,
                                         CodeGenFunction &CGF) {
-  // We allow this with ObjC object pointers because of fragile ABIs.
+  // We allow this with ObjC object pointers because of fragile ABIs. A Safe
+  // C++ borrow is represented as a pointer.
   assert(E->getType()->isPointerType() ||
-         E->getType()->isObjCObjectPointerType());
+         E->getType()->isObjCObjectPointerType() ||
+         E->getType()->isBorrowType());
   E = E->IgnoreParens();
 
   // Casts:
@@ -5686,8 +5688,9 @@ EmitExtVectorElementExpr(const ExtVectorElementExpr *E) {
     LValueBaseInfo BaseInfo;
     TBAAAccessInfo TBAAInfo;
     Address Ptr = EmitPointerWithAlignment(E->getBase(), &BaseInfo, &TBAAInfo);
-    const auto *PT = E->getBase()->getType()->castAs<PointerType>();
-    Base = MakeAddrLValue(Ptr, PT->getPointeeType(), BaseInfo, TBAAInfo);
+    // The base is a pointer or a Safe C++ borrow.
+    QualType PointeeTy = E->getBase()->getType()->getPointeeType();
+    Base = MakeAddrLValue(Ptr, PointeeTy, BaseInfo, TBAAInfo);
     Base.getQuals().removeObjCGCAttr();
   } else if (E->getBase()->isGLValue()) {
     // Otherwise, if the base is an lvalue ( as in the case of foo.x.x),

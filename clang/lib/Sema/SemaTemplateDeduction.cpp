@@ -2227,6 +2227,21 @@ static TemplateDeductionResult DeduceTemplateArgumentsByTypeMatch(
           /*DeducedFromArrayBound=*/false, HasDeducedAnyParam);
     }
 
+    //     (Safe C++)
+    //
+    //     T^
+    //     const T^
+    case Type::Borrow: {
+      const auto *BP = P->castAs<BorrowType>(), *BA = A->getAs<BorrowType>();
+      if (!BA)
+        return TemplateDeductionResult::NonDeducedMismatch;
+      return DeduceTemplateArgumentsByTypeMatch(
+          S, TemplateParams, BP->getPointeeType(), BA->getPointeeType(), Info,
+          Deduced, TDF & TDF_IgnoreQualifiers,
+          degradeCallPartialOrderingKind(POK),
+          /*DeducedFromArrayBound=*/false, HasDeducedAnyParam);
+    }
+
     //     (clang extension)
     //
     //     T __attribute__(((ext_vector_type(<integral constant>))))
@@ -3861,7 +3876,8 @@ CheckOriginalCallArgDeduction(Sema &S, TemplateDeductionInfo &Info,
   // Also allow conversions which merely strip __attribute__((noreturn)) from
   // function types (recursively).
   bool ObjCLifetimeConversion = false;
-  if ((A->isAnyPointerType() || A->isMemberPointerType()) &&
+  if ((A->isAnyPointerType() || A->isMemberPointerType() ||
+       A->isBorrowType()) &&
       (S.IsQualificationConversion(A, DeducedA, false,
                                    ObjCLifetimeConversion) ||
        S.IsFunctionConversion(A, DeducedA)))
@@ -4530,7 +4546,7 @@ static bool AdjustFunctionParmAndArgTypesForDeduction(
   //       type that can be converted to the deduced A via a qualification
   //       conversion (4.4).
   if (ArgType->isPointerType() || ArgType->isMemberPointerType() ||
-      ArgType->isObjCObjectPointerType())
+      ArgType->isObjCObjectPointerType() || ArgType->isBorrowType())
     TDF |= TDF_IgnoreQualifiers;
   //     - If P is a class and P has the form simple-template-id, then the
   //       transformed A can be a derived class of the deduced A. Likewise,
@@ -7055,6 +7071,11 @@ MarkUsedTemplateParameters(ASTContext &Ctx, QualType T,
                                OnlyDeduced,
                                Depth,
                                Used);
+    break;
+
+  case Type::Borrow:
+    MarkUsedTemplateParameters(Ctx, cast<BorrowType>(T)->getPointeeType(),
+                               OnlyDeduced, Depth, Used);
     break;
 
   case Type::LValueReference:

@@ -97,6 +97,7 @@ cir::TypeEvaluationKind CIRGenFunction::getEvaluationKind(QualType type) {
     case Type::Builtin:
     case Type::Pointer:
     case Type::BlockPointer:
+    case Type::Borrow:
     case Type::LValueReference:
     case Type::RValueReference:
     case Type::MemberPointer:
@@ -1798,6 +1799,10 @@ void CIRGenFunction::emitVariablyModifiedType(QualType type) {
 
     case Type::BlockPointer:
       type = cast<clang::BlockPointerType>(ty)->getPointeeType();
+      break;
+
+    case Type::Borrow:
+      type = cast<clang::BorrowType>(ty)->getPointeeType();
       break;
 
     case Type::LValueReference:

@@ -225,6 +225,9 @@ bool QualType::hasPostfixDeclaratorSyntax() const {
     case Type::BlockPointer:
       QT = cast<BlockPointerType>(T)->getPointeeType();
       break;
+    case Type::Borrow:
+      QT = cast<BorrowType>(T)->getPointeeType();
+      break;
     case Type::MemberPointer:
       QT = cast<MemberPointerType>(T)->getPointeeType();
       break;
@@ -889,6 +892,8 @@ QualType Type::getPointeeType() const {
     return OPT->getPointeeType();
   if (const auto *BPT = getAs<BlockPointerType>())
     return BPT->getPointeeType();
+  if (const auto *BT = getAs<BorrowType>())
+    return BT->getPointeeType();
   if (const auto *RT = getAs<ReferenceType>())
     return RT->getPointeeType();
   if (const auto *MPT = getAs<MemberPointerType>())
@@ -1176,6 +1181,17 @@ public:
       return QualType(T, 0);
 
     return Ctx.getBlockPointerType(pointeeType);
+  }
+
+  QualType VisitBorrowType(const BorrowType *T) {
+    QualType pointeeType = recurse(T->getPointeeType());
+    if (pointeeType.isNull())
+      return {};
+
+    if (pointeeType.getAsOpaquePtr() == T->getPointeeType().getAsOpaquePtr())
+      return QualType(T, 0);
+
+    return Ctx.getBorrowType(pointeeType);
   }
 
   QualType VisitLValueReferenceType(const LValueReferenceType *T) {
@@ -2177,6 +2193,10 @@ public:
     return Visit(T->getPointeeType());
   }
 
+  Type *VisitBorrowType(const BorrowType *T) {
+    return Visit(T->getPointeeType());
+  }
+
   Type *VisitReferenceType(const ReferenceType *T) {
     return Visit(T->getPointeeTypeAsWritten());
   }
@@ -2619,7 +2639,7 @@ Type::ScalarTypeKind Type::getScalarTypeKind() const {
     if (BT->isFixedPointType())
       return STK_FixedPoint;
     llvm_unreachable("unknown scalar builtin type");
-  } else if (isa<PointerType>(T)) {
+  } else if (isa<PointerType, BorrowType>(T)) {
     return STK_CPointer;
   } else if (isa<BlockPointerType>(T)) {
     return STK_BlockPointer;
@@ -2984,6 +3004,7 @@ bool QualType::isCXX98PODType(const ASTContext &Context) const {
 
   case Type::ObjCObjectPointer:
   case Type::BlockPointer:
+  case Type::Borrow:
   case Type::Builtin:
   case Type::Complex:
   case Type::Pointer:
@@ -5188,6 +5209,8 @@ static CachedProperties computeCachedProperties(const Type *T) {
     return Cache::get(cast<PointerType>(T)->getPointeeType());
   case Type::BlockPointer:
     return Cache::get(cast<BlockPointerType>(T)->getPointeeType());
+  case Type::Borrow:
+    return Cache::get(cast<BorrowType>(T)->getPointeeType());
   case Type::LValueReference:
   case Type::RValueReference:
     return Cache::get(cast<ReferenceType>(T)->getPointeeType());
@@ -5289,6 +5312,8 @@ LinkageInfo LinkageComputer::computeTypeLinkageInfo(const Type *T) {
     return computeTypeLinkageInfo(cast<PointerType>(T)->getPointeeType());
   case Type::BlockPointer:
     return computeTypeLinkageInfo(cast<BlockPointerType>(T)->getPointeeType());
+  case Type::Borrow:
+    return computeTypeLinkageInfo(cast<BorrowType>(T)->getPointeeType());
   case Type::LValueReference:
   case Type::RValueReference:
     return computeTypeLinkageInfo(cast<ReferenceType>(T)->getPointeeType());
@@ -5508,7 +5533,8 @@ bool Type::canHaveNullability(bool ResultIfUnknown) const {
     });
   }
 
-  // Non-pointer types.
+  // Non-pointer types. A borrow is never null.
+  case Type::Borrow:
   case Type::Complex:
   case Type::LValueReference:
   case Type::RValueReference:

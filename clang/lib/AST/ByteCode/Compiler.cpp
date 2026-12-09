@@ -8335,6 +8335,12 @@ bool Compiler<Emitter>::VisitUnaryOperator(const UnaryOperator *E) {
     if (DiscardResult)
       return this->discard(SubExpr);
     return this->delegate(SubExpr) && this->emitAddrOf(E);
+  case UO_Borrow:      // ^x
+  case UO_BorrowConst: // ^const x
+    // The operand is an lvalue, so it is already a pointer.
+    if (DiscardResult)
+      return this->discard(SubExpr);
+    return this->delegate(SubExpr) && this->emitAddrOf(E);
   case UO_Deref: // *x
     if (DiscardResult)
       return this->discard(SubExpr);

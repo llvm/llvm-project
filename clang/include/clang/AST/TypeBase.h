@@ -2671,6 +2671,7 @@ public:
   bool isCFIUncheckedCalleeFunctionType() const;
   bool hasPointeeToCFIUncheckedCalleeFunctionType() const;
   bool isBlockPointerType() const;
+  bool isBorrowType() const; // Safe C++ T^
   bool isVoidPointerType() const;
   bool isReferenceType() const;
   bool isLValueReferenceType() const;
@@ -3676,6 +3677,33 @@ public:
   static bool classof(const Type *T) {
     return T->getTypeClass() == BlockPointer;
   }
+};
+
+/// Safe C++ borrow type, 'T^' (a mutable borrow) or 'const T^' (a shared
+/// borrow). A borrow refers to an object like a pointer does, but is never
+/// null, may be dereferenced in a safe context, and is checked by the borrow
+/// checker. It is represented as a pointer.
+class BorrowType : public Type, public llvm::FoldingSetNode {
+  friend class ASTContext; // ASTContext creates these.
+
+  QualType PointeeType;
+
+  BorrowType(QualType Pointee, QualType CanonicalBorrow)
+      : Type(Borrow, CanonicalBorrow, Pointee->getDependence()),
+        PointeeType(Pointee) {}
+
+public:
+  QualType getPointeeType() const { return PointeeType; }
+
+  /// Whether this is a shared borrow, 'const T^'.
+  bool isShared() const { return PointeeType.isConstQualified(); }
+
+  bool isSugared() const { return false; }
+  QualType desugar() const { return QualType(this, 0); }
+
+  QualType getKey() const { return getPointeeType(); }
+
+  static bool classof(const Type *T) { return T->getTypeClass() == Borrow; }
 };
 
 /// Base for LValueReferenceType and RValueReferenceType
@@ -8986,6 +9014,10 @@ inline bool Type::isBlockPointerType() const {
   return isa<BlockPointerType>(CanonicalType);
 }
 
+inline bool Type::isBorrowType() const {
+  return isa<BorrowType>(CanonicalType);
+}
+
 inline bool Type::isReferenceType() const {
   return isa<ReferenceType>(CanonicalType);
 }
@@ -9471,6 +9503,7 @@ inline bool Type::isScalarType() const {
     return IsEnumDeclComplete(ET->getDecl());
   return isa<PointerType>(CanonicalType) ||
          isa<BlockPointerType>(CanonicalType) ||
+         isa<BorrowType>(CanonicalType) ||
          isa<MemberPointerType>(CanonicalType) ||
          isa<ComplexType>(CanonicalType) ||
          isa<ObjCObjectPointerType>(CanonicalType) ||
@@ -9528,7 +9561,7 @@ inline bool Type::canDecayToPointerType() const {
 
 inline bool Type::hasPointerRepresentation() const {
   return (isPointerType() || isReferenceType() || isBlockPointerType() ||
-          isObjCObjectPointerType() || isNullPtrType());
+          isBorrowType() || isObjCObjectPointerType() || isNullPtrType());
 }
 
 inline bool Type::hasObjCPointerRepresentation() const {

@@ -907,8 +907,9 @@ Sema::BuildMemberReferenceExpr(Expr *BaseExpr, QualType BaseExprType,
 
   QualType BaseType = BaseExprType;
   if (IsArrow) {
-    assert(BaseType->isPointerType());
-    BaseType = BaseType->castAs<PointerType>()->getPointeeType();
+    // The base of an arrow is a pointer or a Safe C++ borrow.
+    assert(BaseType->isPointerType() || BaseType->isBorrowType());
+    BaseType = BaseType->getPointeeType();
   }
   R.setBaseObjectType(BaseType);
 
@@ -1263,6 +1264,8 @@ static ExprResult LookupMemberExpr(Sema &S, LookupResult &R,
   if (IsArrow) {
     if (const PointerType *Ptr = BaseType->getAs<PointerType>())
       BaseType = Ptr->getPointeeType();
+    else if (const BorrowType *BT = BaseType->getAs<BorrowType>())
+      BaseType = BT->getPointeeType();
     else if (const ObjCObjectPointerType *Ptr =
                  BaseType->getAs<ObjCObjectPointerType>())
       BaseType = Ptr->getPointeeType();
@@ -1839,7 +1842,8 @@ Sema::BuildFieldReferenceExpr(Expr *BaseExpr, bool IsArrow,
     VK = VK_LValue;
   } else {
     QualType BaseType = BaseExpr->getType();
-    if (IsArrow) BaseType = BaseType->castAs<PointerType>()->getPointeeType();
+    // The base of an arrow is a pointer or a Safe C++ borrow.
+    if (IsArrow) BaseType = BaseType->getPointeeType();
 
     Qualifiers BaseQuals = BaseType.getQualifiers();
 

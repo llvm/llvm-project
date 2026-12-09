@@ -104,6 +104,8 @@ const llvm::abi::Type *QualTypeMapper::convertTypeImpl(QualType QT) {
     return convertBuiltinType(cast<BuiltinType>(QT));
   case Type::Pointer:
     return createPointerTypeForPointee(cast<PointerType>(QT)->getPointeeType());
+  case Type::Borrow:
+    return createPointerTypeForPointee(cast<BorrowType>(QT)->getPointeeType());
   case Type::LValueReference:
   case Type::RValueReference:
     return createPointerTypeForPointee(

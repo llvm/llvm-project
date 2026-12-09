@@ -1020,6 +1020,8 @@ DEF_TRAVERSE_TYPE(PointerType, { TRY_TO(TraverseType(T->getPointeeType())); })
 DEF_TRAVERSE_TYPE(BlockPointerType,
                   { TRY_TO(TraverseType(T->getPointeeType())); })
 
+DEF_TRAVERSE_TYPE(BorrowType, { TRY_TO(TraverseType(T->getPointeeType())); })
+
 DEF_TRAVERSE_TYPE(LValueReferenceType,
                   { TRY_TO(TraverseType(T->getPointeeType())); })
 
@@ -1320,6 +1322,9 @@ DEF_TRAVERSE_TYPELOC(PointerType,
                      { TRY_TO(TraverseTypeLoc(TL.getPointeeLoc())); })
 
 DEF_TRAVERSE_TYPELOC(BlockPointerType,
+                     { TRY_TO(TraverseTypeLoc(TL.getPointeeLoc())); })
+
+DEF_TRAVERSE_TYPELOC(BorrowType,
                      { TRY_TO(TraverseTypeLoc(TL.getPointeeLoc())); })
 
 DEF_TRAVERSE_TYPELOC(LValueReferenceType,

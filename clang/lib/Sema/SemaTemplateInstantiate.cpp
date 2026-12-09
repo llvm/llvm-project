@@ -3164,6 +3164,10 @@ namespace {
       return Visit(T->getPointeeType());
     }
 
+    TemplateTypeParmDecl *VisitBorrowType(const BorrowType *T) {
+      return Visit(T->getPointeeType());
+    }
+
     TemplateTypeParmDecl *VisitReferenceType(const ReferenceType *T) {
       return Visit(T->getPointeeTypeAsWritten());
     }

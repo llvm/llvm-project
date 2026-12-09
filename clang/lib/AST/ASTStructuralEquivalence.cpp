@@ -995,6 +995,13 @@ bool ASTStructuralEquivalence::isEquivalent(
       return false;
     break;
 
+  case Type::Borrow:
+    if (!IsStructurallyEquivalent(Context,
+                                  cast<BorrowType>(T1)->getPointeeType(),
+                                  cast<BorrowType>(T2)->getPointeeType()))
+      return false;
+    break;
+
   case Type::LValueReference:
   case Type::RValueReference: {
     const auto *Ref1 = cast<ReferenceType>(T1);

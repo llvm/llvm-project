@@ -1702,6 +1702,7 @@ void StmtPrinter::VisitUnaryOperator(UnaryOperator *Node) {
     case UO_Real:
     case UO_Imag:
     case UO_Extension:
+    case UO_BorrowConst:
       OS << ' ';
       break;
     case UO_Plus:

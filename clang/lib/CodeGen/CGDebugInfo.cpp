@@ -4527,6 +4527,11 @@ llvm::DIType *CGDebugInfo::CreateTypeNode(QualType Ty, llvm::DIFile *Unit) {
     return CreateType(cast<PointerType>(Ty), Unit);
   case Type::BlockPointer:
     return CreateType(cast<BlockPointerType>(Ty), Unit);
+  case Type::Borrow:
+    // Debuggers see a borrow as a pointer to its pointee.
+    return CreatePointerLikeType(llvm::dwarf::DW_TAG_pointer_type,
+                                 Ty.getTypePtr(),
+                                 cast<BorrowType>(Ty)->getPointeeType(), Unit);
   case Type::Typedef:
     return CreateType(cast<TypedefType>(Ty), Unit);
   case Type::Record:

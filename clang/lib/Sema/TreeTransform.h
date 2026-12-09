@@ -909,6 +909,12 @@ public:
   /// type. Subclasses may override this routine to provide different behavior.
   QualType RebuildBlockPointerType(QualType PointeeType, SourceLocation Sigil);
 
+  /// Build a new Safe C++ borrow type given its pointee type.
+  ///
+  /// By default, performs semantic analysis when building the borrow type.
+  /// Subclasses may override this routine to provide different behavior.
+  QualType RebuildBorrowType(QualType PointeeType, SourceLocation Sigil);
+
   /// Build a new reference type given the type it references.
   ///
   /// By default, performs semantic analysis when building the
@@ -5980,6 +5986,26 @@ TreeTransform<Derived>::TransformBlockPointerType(TypeLocBuilder &TLB,
   }
 
   BlockPointerTypeLoc NewT = TLB.push<BlockPointerTypeLoc>(Result);
+  NewT.setSigilLoc(TL.getSigilLoc());
+  return Result;
+}
+
+template <typename Derived>
+QualType TreeTransform<Derived>::TransformBorrowType(TypeLocBuilder &TLB,
+                                                     BorrowTypeLoc TL) {
+  QualType PointeeType = getDerived().TransformType(TLB, TL.getPointeeLoc());
+  if (PointeeType.isNull())
+    return QualType();
+
+  QualType Result = TL.getType();
+  if (getDerived().AlwaysRebuild() ||
+      PointeeType != TL.getPointeeLoc().getType()) {
+    Result = getDerived().RebuildBorrowType(PointeeType, TL.getSigilLoc());
+    if (Result.isNull())
+      return QualType();
+  }
+
+  BorrowTypeLoc NewT = TLB.push<BorrowTypeLoc>(Result);
   NewT.setSigilLoc(TL.getSigilLoc());
   return Result;
 }
@@ -18285,6 +18311,13 @@ QualType TreeTransform<Derived>::RebuildBlockPointerType(QualType PointeeType,
                                                          SourceLocation Star) {
   return SemaRef.BuildBlockPointerType(PointeeType, Star,
                                        getDerived().getBaseEntity());
+}
+
+template <typename Derived>
+QualType TreeTransform<Derived>::RebuildBorrowType(QualType PointeeType,
+                                                   SourceLocation Caret) {
+  return SemaRef.BuildBorrowType(PointeeType, Caret,
+                                 getDerived().getBaseEntity());
 }
 
 template<typename Derived>

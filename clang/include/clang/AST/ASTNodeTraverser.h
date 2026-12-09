@@ -390,6 +390,7 @@ public:
   void VisitBlockPointerType(const BlockPointerType *T) {
     Visit(T->getPointeeType());
   }
+  void VisitBorrowType(const BorrowType *T) { Visit(T->getPointeeType()); }
   void VisitReferenceType(const ReferenceType *T) {
     Visit(T->getPointeeType());
   }

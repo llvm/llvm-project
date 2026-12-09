@@ -15709,6 +15709,32 @@ public:
   QualType BuildBlockPointerType(QualType T, SourceLocation Loc,
                                  DeclarationName Entity);
 
+  /// Build a Safe C++ borrow type.
+  ///
+  /// \param T The type the borrow refers to; const-qualified for a shared
+  /// borrow.
+  ///
+  /// \param Loc The location of the '^'.
+  ///
+  /// \param Entity The name of the entity that involves the borrow type, if
+  /// known.
+  ///
+  /// \returns A suitable borrow type, if there are no errors. Otherwise,
+  /// returns a NULL type.
+  QualType BuildBorrowType(QualType T, SourceLocation Loc,
+                           DeclarationName Entity);
+
+  /// Check the operand of a Safe C++ borrow expression '^x' (or '^const x'
+  /// when \p IsShared) and return the borrow's type, or a null type after
+  /// diagnosing an invalid operand. A prvalue operand is replaced in \p Input
+  /// by a materialized temporary.
+  QualType CheckBorrowOperand(ExprResult &Input, SourceLocation OpLoc,
+                              bool IsShared);
+
+  /// Parsed a Safe C++ borrow expression '^x' or '^const x'.
+  ExprResult ActOnBorrowExpr(SourceLocation CaretLoc, bool IsShared,
+                             Expr *Operand);
+
   /// Build a paren type including \p T.
   QualType BuildParenType(QualType T);
   QualType BuildAtomicType(QualType T, SourceLocation Loc);

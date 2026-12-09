@@ -6223,6 +6223,7 @@ struct CheckAbstractUsage {
   CheckPolymorphic(ReferenceTypeLoc)
   CheckPolymorphic(MemberPointerTypeLoc)
   CheckPolymorphic(BlockPointerTypeLoc)
+  CheckPolymorphic(BorrowTypeLoc)
   CheckPolymorphic(AtomicTypeLoc)
 
   /// Handle all the types we haven't given a more specific

@@ -4225,6 +4225,11 @@ def err_safe_context_unsafe_operation : Error<
 def err_safe_context_unsafe_call : Error<
   "calling %select{|constructor |destructor |allocation function }0%1, "
   "which is not 'safe', is unsafe in a safe context">;
+def err_borrow_invalid_pointee : Error<
+  "%select{cannot form|'%1' declared as}0 a borrow of "
+  "%select{reference|void|function}2 type %3">;
+def err_borrow_operand_not_lvalue : Error<
+  "cannot borrow %select{an expression|a bit-field}0 of type %1">;
 def err_regparm_mismatch : Error<"function declared with regparm(%0) "
   "attribute was previously declared "
   "%plural{0:without the regparm|:with the regparm(%1)}1 attribute">;

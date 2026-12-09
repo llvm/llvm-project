@@ -1380,6 +1380,11 @@ struct DeclaratorChunk {
     LLVM_PREFERRED_TYPE(bool)
     unsigned OverflowBehaviorIsWrap : 1;
 
+    /// Whether this is a Safe C++ borrow ('^') rather than a pointer ('*').
+    /// A borrow chunk otherwise behaves as a pointer chunk in the declarator.
+    LLVM_PREFERRED_TYPE(bool)
+    unsigned IsBorrow : 1;
+
     void destroy() {
     }
   };
@@ -1785,6 +1790,19 @@ struct DeclaratorChunk {
     I.Ptr.UnalignedQualLoc = UnalignedQualLoc;
     I.Ptr.OverflowBehaviorLoc = OverflowBehaviorLoc;
     I.Ptr.OverflowBehaviorIsWrap = OverflowBehaviorIsWrap;
+    I.Ptr.IsBorrow = false;
+    return I;
+  }
+
+  /// Return a DeclaratorChunk for a Safe C++ borrow. \p TypeQuals qualify the
+  /// borrow itself, as in 'int^ const b'.
+  static DeclaratorChunk getBorrow(unsigned TypeQuals, SourceLocation Loc,
+                                   SourceLocation ConstQualLoc,
+                                   SourceLocation VolatileQualLoc) {
+    DeclaratorChunk I =
+        getPointer(TypeQuals, Loc, ConstQualLoc, VolatileQualLoc,
+                   SourceLocation(), SourceLocation(), SourceLocation());
+    I.Ptr.IsBorrow = true;
     return I;
   }
 

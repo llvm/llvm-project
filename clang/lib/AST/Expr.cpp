@@ -2704,6 +2704,8 @@ bool Expr::isUnusedResultAWarning(const Expr *&WarnE, SourceLocation &Loc,
     case UO_Plus:
     case UO_Minus:
     case UO_AddrOf:
+    case UO_Borrow:
+    case UO_BorrowConst:
     case UO_Not:
     case UO_LNot:
     case UO_Deref:

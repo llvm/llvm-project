@@ -491,6 +491,9 @@ try_again:
     case Type::BlockPointer:
       T = cast<BlockPointerType>(TP)->getPointeeType();
       break;
+    case Type::Borrow:
+      T = cast<BorrowType>(TP)->getPointeeType();
+      break;
     case Type::LValueReference:
     case Type::RValueReference:
       T = cast<ReferenceType>(TP)->getPointeeType();

@@ -2488,6 +2488,11 @@ TypeInfo ASTContext::getTypeInfoImpl(const Type *T) const {
     Width = Target->getPointerWidth(AS);
     Align = Target->getPointerAlign(AS);
     break;
+  case Type::Borrow:
+    AS = cast<BorrowType>(T)->getPointeeType().getAddressSpace();
+    Width = Target->getPointerWidth(AS);
+    Align = Target->getPointerAlign(AS);
+    break;
   case Type::LValueReference:
   case Type::RValueReference:
     // alignof and sizeof should never enter this code path here, so we go
@@ -3467,6 +3472,7 @@ static void encodeTypeForFunctionPointerAuth(const ASTContext &Ctx,
 
   case Type::ObjCObjectPointer:
   case Type::BlockPointer:
+  case Type::Borrow:
     OS << "P";
     return;
 
@@ -4199,6 +4205,25 @@ QualType ASTContext::getBlockPointerType(QualType T) const {
   return QualType(New, 0);
 }
 
+/// getBorrowType - Return the uniqued type for a Safe C++ borrow of the
+/// specified type. A const-qualified pointee makes a shared borrow.
+QualType ASTContext::getBorrowType(QualType T) const {
+  llvm::FoldingSetInsertToken Token;
+  if (BorrowType *BT = BorrowTypes.lookup(T, Token))
+    return QualType(BT, 0);
+
+  QualType Canonical;
+  if (!T.isCanonical()) {
+    Canonical = getBorrowType(getCanonicalType(T));
+
+    assert(!BorrowTypes.lookup(T, Token) && "Shouldn't be in the map!");
+  }
+  auto *New = new (*this, alignof(BorrowType)) BorrowType(T, Canonical);
+  addType(New);
+  BorrowTypes.insert(New, Token);
+  return QualType(New, 0);
+}
+
 /// getLValueReferenceType - Return the uniqued reference to the type for an
 /// lvalue reference to the specified type.
 QualType
@@ -4436,6 +4461,11 @@ QualType ASTContext::getVariableArrayDecayedType(QualType type) const {
   case Type::Pointer:
     result = getPointerType(getVariableArrayDecayedType(
                               cast<PointerType>(ty)->getPointeeType()));
+    break;
+
+  case Type::Borrow:
+    result = getBorrowType(getVariableArrayDecayedType(
+        cast<BorrowType>(ty)->getPointeeType()));
     break;
 
   case Type::LValueReference: {
@@ -7335,6 +7365,16 @@ bool ASTContext::UnwrapSimilarTypes(QualType &T1, QualType &T2,
     return true;
   }
 
+  // Safe C++ borrows are similar when their pointees are, so a mutable borrow
+  // converts to a shared borrow by a qualification conversion.
+  const auto *T1BorrowType = T1->getAs<BorrowType>();
+  const auto *T2BorrowType = T2->getAs<BorrowType>();
+  if (T1BorrowType && T2BorrowType) {
+    T1 = T1BorrowType->getPointeeType();
+    T2 = T2BorrowType->getPointeeType();
+    return true;
+  }
+
   if (const auto *T1MPType = T1->getAsCanonical<MemberPointerType>(),
       *T2MPType = T2->getAsCanonical<MemberPointerType>();
       T1MPType && T2MPType) {
@@ -9844,6 +9884,8 @@ void ASTContext::getObjCEncodingForTypeImpl(QualType T, std::string &S,
   // gcc just blithely ignores member pointers.
   // FIXME: we should do better than that.  'M' is available.
   case Type::MemberPointer:
+  // Safe C++ borrows have no Objective-C encoding.
+  case Type::Borrow:
   // This matches gcc's encoding, even though technically it is insufficient.
   //FIXME. We should do a better job than gcc.
   case Type::Vector:
@@ -12153,6 +12195,7 @@ QualType ASTContext::mergeTypes(QualType LHS, QualType RHS, bool OfBlockPointer,
   case Type::LValueReference:
   case Type::RValueReference:
   case Type::MemberPointer:
+  case Type::Borrow:
     llvm_unreachable("C++ should never be in mergeTypes");
 
   case Type::ObjCInterface:
@@ -14657,6 +14700,10 @@ static QualType getCommonNonSugarTypeNode(const ASTContext &Ctx, const Type *X,
     const auto *PX = cast<BlockPointerType>(X), *PY = cast<BlockPointerType>(Y);
     return Ctx.getBlockPointerType(getCommonPointeeType(Ctx, PX, PY));
   }
+  case Type::Borrow: {
+    const auto *PX = cast<BorrowType>(X), *PY = cast<BorrowType>(Y);
+    return Ctx.getBorrowType(getCommonPointeeType(Ctx, PX, PY));
+  }
   case Type::ObjCObjectPointer: {
     const auto *PX = cast<ObjCObjectPointerType>(X),
                *PY = cast<ObjCObjectPointerType>(Y);
@@ -14916,6 +14963,7 @@ static QualType getCommonSugarTypeNode(const ASTContext &Ctx, const Type *X,
     CANONICAL_TYPE(Atomic)
     CANONICAL_TYPE(BitInt)
     CANONICAL_TYPE(BlockPointer)
+    CANONICAL_TYPE(Borrow)
     CANONICAL_TYPE(Builtin)
     CANONICAL_TYPE(Complex)
     CANONICAL_TYPE(ConstantArray)

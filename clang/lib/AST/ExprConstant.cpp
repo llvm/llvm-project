@@ -9535,7 +9535,8 @@ public:
     bool EvalOK;
     if (E->isArrow()) {
       EvalOK = evaluatePointer(E->getBase(), Result);
-      BaseTy = E->getBase()->getType()->castAs<PointerType>()->getPointeeType();
+      // The base is a pointer or a Safe C++ borrow.
+      BaseTy = E->getBase()->getType()->getPointeeType();
     } else if (E->getBase()->isPRValue()) {
       assert(E->getBase()->getType()->isRecordType());
       EvalOK = EvaluateTemporary(E->getBase(), Result, this->Info);
@@ -10289,6 +10290,13 @@ public:
   bool VisitBinaryOperator(const BinaryOperator *E);
   bool VisitCastExpr(const CastExpr* E);
   bool VisitUnaryAddrOf(const UnaryOperator *E);
+  // A borrow evaluates to the address of its lvalue operand.
+  bool VisitUnaryBorrow(const UnaryOperator *E) {
+    return evaluateLValue(E->getSubExpr(), Result);
+  }
+  bool VisitUnaryBorrowConst(const UnaryOperator *E) {
+    return evaluateLValue(E->getSubExpr(), Result);
+  }
   bool VisitObjCStringLiteral(const ObjCStringLiteral *E)
       { return Success(E); }
   bool VisitObjCBoxedExpr(const ObjCBoxedExpr *E) {
@@ -16673,6 +16681,7 @@ GCCTypeClass EvaluateBuiltinClassifyType(QualType T,
     return LangOpts.CPlusPlus ? GCCTypeClass::Enum : GCCTypeClass::Integer;
 
   case Type::Pointer:
+  case Type::Borrow:
   case Type::ConstantArray:
   case Type::VariableArray:
   case Type::IncompleteArray:
@@ -23284,6 +23293,8 @@ static ICEDiag CheckICE(const Expr* E, const ASTContext &Ctx) {
     case UO_AddrOf:
     case UO_Deref:
     case UO_Coawait:
+    case UO_Borrow:
+    case UO_BorrowConst:
       // C99 6.6/3 allows increment and decrement within unevaluated
       // subexpressions of constant expressions, but they can never be ICEs
       // because an ICE cannot contain an lvalue operand.

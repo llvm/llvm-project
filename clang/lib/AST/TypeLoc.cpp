@@ -256,6 +256,7 @@ SourceLocation TypeLoc::getEndLoc() const {
       [[fallthrough]];
     case Pointer:
     case BlockPointer:
+    case Borrow:
     case MemberPointer:
     case LValueReference:
     case RValueReference:
@@ -834,6 +835,10 @@ namespace {
     }
 
     TypeLoc VisitBlockPointerTypeLoc(BlockPointerTypeLoc T) {
+      return Visit(T.getPointeeLoc());
+    }
+
+    TypeLoc VisitBorrowTypeLoc(BorrowTypeLoc T) {
       return Visit(T.getPointeeLoc());
     }
 

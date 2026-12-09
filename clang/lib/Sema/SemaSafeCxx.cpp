@@ -411,8 +411,11 @@ public:
                VD && isMutableGlobal(VD)) {
       found(E, UnsafeOpKind::MutableGlobal);
     }
-    // 'this' is not treated as a pointer dereference.
-    if (E->isArrow() && !BaseIsThis)
+    // 'this' is not treated as a pointer dereference, and neither is a borrow.
+    // A borrow base may be implicitly converted to the 'this' pointer of a
+    // member call, so look through implicit casts.
+    if (E->isArrow() && !BaseIsThis &&
+        !Base->IgnoreParenImpCasts()->getType()->isBorrowType())
       found(E, UnsafeOpKind::PointerDeref);
     Inherited::VisitMemberExpr(E);
   }

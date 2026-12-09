@@ -79,6 +79,14 @@ let Class = BlockPointerType in {
   def : Creator<[{ return ctx.getBlockPointerType(pointeeType); }]>;
 }
 
+let Class = BorrowType in {
+  def : Property<"pointeeType", QualType> {
+    let Read = [{ node->getPointeeType() }];
+  }
+
+  def : Creator<[{ return ctx.getBorrowType(pointeeType); }]>;
+}
+
 let Class = ReferenceType in {
   def : Property<"pointeeTypeAsWritten", QualType> {
     let Read = [{ node->getPointeeTypeAsWritten() }];
@@ -348,7 +356,13 @@ let Class = FunctionProtoType in {
   def : Property<"safe", Bool> {
     let Read = [{ node->isSafe() }];
   }
+  def : Property<"hasSafeCondition", Bool> {
+    let Read = [{ node->getSafeCondition() != nullptr }];
+  }
+  // Written only when present, so that most function types serialize no
+  // expression.
   def : Property<"safeCondition", ExprRef> {
+    let Conditional = [{ hasSafeCondition }];
     let Read = [{ node->getSafeCondition() }];
   }
   def : Property<"methodQualifiers", Qualifiers> {
@@ -389,7 +403,7 @@ let Class = FunctionProtoType in {
     epi.HasTrailingReturn = trailingReturn;
     epi.CFIUncheckedCallee = cfiUncheckedCallee;
     epi.Safe = safe;
-    epi.SafeCondition = safeCondition;
+    epi.SafeCondition = hasSafeCondition ? *safeCondition : nullptr;
     epi.TypeQuals = methodQualifiers;
     epi.RefQualifier = refQualifier;
     epi.ExceptionSpec = exceptionSpecifier;

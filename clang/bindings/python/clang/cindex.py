@@ -2528,6 +2528,8 @@ class UnaryOperator(BaseEnumeration):
     Imag = 12
     Extension = 13
     Coawait = 14
+    Borrow = 15
+    BorrowConst = 16
 
 
 class StorageClass(BaseEnumeration):

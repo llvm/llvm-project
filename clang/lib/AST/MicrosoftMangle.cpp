@@ -4035,6 +4035,11 @@ void MicrosoftCXXNameMangler::mangleType(const DependentBitIntType *T,
   Error(Range.getBegin(), "DependentBitInt type") << Range;
 }
 
+void MicrosoftCXXNameMangler::mangleType(const BorrowType *T, Qualifiers,
+                                         SourceRange Range) {
+  Error(Range.getBegin(), "Safe C++ borrow type") << Range;
+}
+
 void MicrosoftCXXNameMangler::mangleType(const HLSLAttributedResourceType *T,
                                          Qualifiers, SourceRange Range) {
   llvm_unreachable("HLSL uses Itanium name mangling");

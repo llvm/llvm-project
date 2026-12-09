@@ -2997,6 +2997,26 @@ QualType Sema::BuildBlockPointerType(QualType T,
   return Context.getBlockPointerType(T);
 }
 
+QualType Sema::BuildBorrowType(QualType T, SourceLocation Loc,
+                               DeclarationName Entity) {
+  // A borrow refers to an object, so it can't refer to a reference, void or
+  // a function.
+  int Kind = -1;
+  if (T->isReferenceType())
+    Kind = 0;
+  else if (T->isVoidType())
+    Kind = 1;
+  else if (T->isFunctionType())
+    Kind = 2;
+  if (Kind >= 0) {
+    Diag(Loc, diag::err_borrow_invalid_pointee)
+        << (bool)Entity << getPrintableNameForEntity(Entity) << Kind << T;
+    return QualType();
+  }
+
+  return Context.getBorrowType(T);
+}
+
 QualType Sema::GetTypeFromParser(ParsedType Ty, TypeSourceInfo **TInfo) {
   QualType QT = Ty.get();
   if (QT.isNull()) {
@@ -4909,6 +4929,19 @@ static TypeSourceInfo *GetFullTypeForDeclarator(TypeProcessingState &state,
       }
       break;
     case DeclaratorChunk::Pointer:
+      if (DeclType.Ptr.IsBorrow) {
+        T = S.BuildBorrowType(T, DeclType.Loc, Name);
+        if (T.isNull()) {
+          D.setInvalidType(true);
+          T = Context.IntTy;
+          AreDeclaratorChunksValid = false;
+          break;
+        }
+        if (DeclType.Ptr.TypeQuals)
+          T = S.BuildQualifiedType(T, DeclType.Loc, DeclType.Ptr.TypeQuals);
+        break;
+      }
+
       // Verify that we're not building a pointer to pointer to function with
       // exception specification.
       if (LangOpts.CPlusPlus && S.CheckDistantExceptionSpec(T)) {
@@ -6474,8 +6507,12 @@ namespace {
       TL.setCaretLoc(Chunk.Loc);
     }
     void VisitPointerTypeLoc(PointerTypeLoc TL) {
-      assert(Chunk.Kind == DeclaratorChunk::Pointer);
+      assert(Chunk.Kind == DeclaratorChunk::Pointer && !Chunk.Ptr.IsBorrow);
       TL.setStarLoc(Chunk.Loc);
+    }
+    void VisitBorrowTypeLoc(BorrowTypeLoc TL) {
+      assert(Chunk.Kind == DeclaratorChunk::Pointer && Chunk.Ptr.IsBorrow);
+      TL.setCaretLoc(Chunk.Loc);
     }
     void VisitObjCObjectPointerTypeLoc(ObjCObjectPointerTypeLoc TL) {
       assert(Chunk.Kind == DeclaratorChunk::Pointer);

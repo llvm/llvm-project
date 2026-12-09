@@ -6708,7 +6708,13 @@ void Parser::ParseDeclaratorInternal(Declarator &D,
     // Recursively parse the declarator.
     Actions.runWithSufficientStackSpace(
         D.getBeginLoc(), [&] { ParseDeclaratorInternal(D, DirectDeclParser); });
-    if (Kind == tok::star)
+    if (Kind == tok::caret && isSafeCxxBorrowCaret(Loc))
+      // A Safe C++ borrow, with the type-quals of the borrow itself.
+      D.AddTypeInfo(DeclaratorChunk::getBorrow(DS.getTypeQualifiers(), Loc,
+                                               DS.getConstSpecLoc(),
+                                               DS.getVolatileSpecLoc()),
+                    std::move(DS.getAttributes()), SourceLocation());
+    else if (Kind == tok::star)
       // Remember that we parsed a pointer type, and remember the type-quals.
       D.AddTypeInfo(DeclaratorChunk::getPointer(
                         DS.getTypeQualifiers(), Loc, DS.getConstSpecLoc(),

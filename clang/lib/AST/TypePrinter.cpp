@@ -269,6 +269,7 @@ bool TypePrinter::canPrefixQualifiers(const Type *T,
     case Type::ArrayParameter:
     case Type::Pointer:
     case Type::BlockPointer:
+    case Type::Borrow:
     case Type::LValueReference:
     case Type::RValueReference:
     case Type::MemberPointer:
@@ -432,6 +433,24 @@ void TypePrinter::printBlockPointerBefore(const BlockPointerType *T,
 void TypePrinter::printBlockPointerAfter(const BlockPointerType *T,
                                           raw_ostream &OS) {
   SaveAndRestore NonEmptyPH(HasEmptyPlaceHolder, false);
+  printAfter(T->getPointeeType(), OS);
+}
+
+void TypePrinter::printBorrowBefore(const BorrowType *T, raw_ostream &OS) {
+  IncludeStrongLifetimeRAII Strong(Policy);
+  SaveAndRestore NonEmptyPH(HasEmptyPlaceHolder, false);
+  printBefore(T->getPointeeType(), OS);
+  // Handle things like 'int (^A)[4];' correctly.
+  if (isa<ArrayType>(T->getPointeeType()))
+    OS << '(';
+  OS << '^';
+}
+
+void TypePrinter::printBorrowAfter(const BorrowType *T, raw_ostream &OS) {
+  IncludeStrongLifetimeRAII Strong(Policy);
+  SaveAndRestore NonEmptyPH(HasEmptyPlaceHolder, false);
+  if (isa<ArrayType>(T->getPointeeType()))
+    OS << ')';
   printAfter(T->getPointeeType(), OS);
 }
 

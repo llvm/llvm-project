@@ -7090,9 +7090,12 @@ ExprResult Sema::ActOnStartCXXMemberReference(Scope *S, Expr *Base,
     // If we have a pointer to a dependent type and are using the -> operator,
     // the object type is the type that the pointer points to. We might still
     // have enough information about that type to do something useful.
-    if (OpKind == tok::arrow)
+    if (OpKind == tok::arrow) {
       if (const PointerType *Ptr = BaseType->getAs<PointerType>())
         BaseType = Ptr->getPointeeType();
+      else if (const BorrowType *BT = BaseType->getAs<BorrowType>())
+        BaseType = BT->getPointeeType();
+    }
 
     ObjectType = ParsedType::make(BaseType);
     MayBePseudoDestructor = true;
@@ -7164,7 +7167,7 @@ ExprResult Sema::ActOnStartCXXMemberReference(Scope *S, Expr *Base,
     }
 
     if (OpKind == tok::arrow) {
-      if (BaseType->isPointerType())
+      if (BaseType->isPointerType() || BaseType->isBorrowType())
         BaseType = BaseType->getPointeeType();
       else if (auto *AT = Context.getAsArrayType(BaseType))
         BaseType = AT->getElementType();

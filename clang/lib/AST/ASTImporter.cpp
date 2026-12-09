@@ -1452,6 +1452,14 @@ ExpectedType ASTNodeImporter::VisitBlockPointerType(const BlockPointerType *T) {
   return Importer.getToContext().getBlockPointerType(*ToPointeeTypeOrErr);
 }
 
+ExpectedType ASTNodeImporter::VisitBorrowType(const BorrowType *T) {
+  ExpectedType ToPointeeTypeOrErr = import(T->getPointeeType());
+  if (!ToPointeeTypeOrErr)
+    return ToPointeeTypeOrErr.takeError();
+
+  return Importer.getToContext().getBorrowType(*ToPointeeTypeOrErr);
+}
+
 ExpectedType
 ASTNodeImporter::VisitLValueReferenceType(const LValueReferenceType *T) {
   // FIXME: Check for C++ support in "to" context.

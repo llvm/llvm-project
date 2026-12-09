@@ -1571,6 +1571,23 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
     return ParseObjCAtExpression(AtLoc);
   }
   case tok::caret:
+    if (isSafeCxxBorrowCaret(Tok.getLocation())) {
+      // Safe C++ borrow-expression:
+      //   '^' cast-expression
+      //   '^' 'const' cast-expression
+      if (NotPrimaryExpression)
+        *NotPrimaryExpression = true;
+      SourceLocation CaretLoc = ConsumeToken();
+      bool IsShared = TryConsumeToken(tok::kw_const);
+      Res = ParseCastExpression(CastParseKind::AnyCastExpr);
+      if (!Res.isInvalid()) {
+        Expr *Arg = Res.get();
+        Res = Actions.ActOnBorrowExpr(CaretLoc, IsShared, Arg);
+        if (Res.isInvalid())
+          Res = Actions.CreateRecoveryExpr(CaretLoc, Arg->getEndLoc(), Arg);
+      }
+      return Res;
+    }
     Res = ParseBlockLiteralExpression();
     break;
   case tok::code_completion: {

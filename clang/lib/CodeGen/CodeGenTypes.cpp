@@ -773,6 +773,14 @@ llvm::Type *CodeGenTypes::ConvertType(QualType T) {
     break;
   }
 
+  case Type::Borrow: {
+    // A borrow is represented as a pointer to its pointee.
+    const QualType PTy = cast<BorrowType>(Ty)->getPointeeType();
+    unsigned AS = Context.getTargetAddressSpace(PTy.getAddressSpace());
+    ResultType = llvm::PointerType::get(getLLVMContext(), AS);
+    break;
+  }
+
   case Type::MemberPointer: {
     auto *MPTy = cast<MemberPointerType>(Ty);
     if (!getCXXABI().isMemberPointerConvertible(MPTy)) {

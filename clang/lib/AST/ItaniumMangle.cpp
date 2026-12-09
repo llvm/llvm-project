@@ -2547,6 +2547,7 @@ bool CXXNameMangler::mangleUnresolvedTypeOrSimpleId(QualType Ty,
   case Type::ArrayParameter:
   case Type::Pointer:
   case Type::BlockPointer:
+  case Type::Borrow:
   case Type::LValueReference:
   case Type::RValueReference:
   case Type::MemberPointer:
@@ -4605,6 +4606,13 @@ void CXXNameMangler::mangleType(const ObjCObjectType *T) {
 
 void CXXNameMangler::mangleType(const BlockPointerType *T) {
   Out << "U13block_pointer";
+  mangleType(T->getPointeeType());
+}
+
+// A Safe C++ borrow has no standard mangling; it is mangled as a vendor
+// extended qualifier on its pointee type, as block pointers are.
+void CXXNameMangler::mangleType(const BorrowType *T) {
+  Out << "U6borrow";
   mangleType(T->getPointeeType());
 }
 

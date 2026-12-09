@@ -168,9 +168,11 @@ static Address emitPointerArithmeticAddress(CIRGenFunction &cgf,
 Address CIRGenFunction::emitPointerWithAlignment(const Expr *expr,
                                                  LValueBaseInfo *baseInfo,
                                                  TBAAAccessInfo *tbaaInfo) {
-  // We allow this with ObjC object pointers because of fragile ABIs.
+  // We allow this with ObjC object pointers because of fragile ABIs. A Safe
+  // C++ borrow is represented as a pointer.
   assert(expr->getType()->isPointerType() ||
-         expr->getType()->isObjCObjectPointerType());
+         expr->getType()->isObjCObjectPointerType() ||
+         expr->getType()->isBorrowType());
   expr = expr->IgnoreParens();
 
   // Casts:
@@ -1491,6 +1493,8 @@ LValue CIRGenFunction::emitUnaryOpLValue(const UnaryOperator *e) {
   case UO_PostInc:
   case UO_PostDec:
   case UO_Coawait:
+  case UO_Borrow:
+  case UO_BorrowConst:
     llvm_unreachable("UnaryOperator of non-lvalue kind!");
   }
   llvm_unreachable("Unknown unary operator kind!");

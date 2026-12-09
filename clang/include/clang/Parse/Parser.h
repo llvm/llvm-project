@@ -2935,6 +2935,14 @@ public:
                                       T.getLocation());
   }
 
+  /// Whether a '^' at \p Loc forms a Safe C++ borrow rather than a block
+  /// pointer: in C++ where `#feature on safety` is in effect.
+  bool isSafeCxxBorrowCaret(SourceLocation Loc) const {
+    return getLangOpts().CPlusPlus &&
+           PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
+                                      Loc);
+  }
+
 private:
 
   /// Representation of a class that has been parsed, including

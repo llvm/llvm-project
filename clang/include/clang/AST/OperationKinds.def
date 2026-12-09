@@ -459,6 +459,9 @@ UNARY_OPERATION(Imag, "__imag")
 UNARY_OPERATION(Extension, "__extension__")
 // [C++ Coroutines] co_await operator
 UNARY_OPERATION(Coawait, "co_await")
+// [Safe C++] Mutable and shared borrow: '^x' and '^const x'
+UNARY_OPERATION(Borrow, "^")
+UNARY_OPERATION(BorrowConst, "^const")
 
 #undef CAST_OPERATION
 #undef BINARY_OPERATION

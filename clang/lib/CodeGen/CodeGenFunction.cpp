@@ -255,6 +255,7 @@ TypeEvaluationKind CodeGenFunction::getEvaluationKind(QualType type) {
     case Type::Builtin:
     case Type::Pointer:
     case Type::BlockPointer:
+    case Type::Borrow:
     case Type::LValueReference:
     case Type::RValueReference:
     case Type::MemberPointer:
@@ -2621,6 +2622,10 @@ void CodeGenFunction::EmitVariablyModifiedType(QualType type) {
 
     case Type::BlockPointer:
       type = cast<BlockPointerType>(ty)->getPointeeType();
+      break;
+
+    case Type::Borrow:
+      type = cast<BorrowType>(ty)->getPointeeType();
       break;
 
     case Type::LValueReference:
