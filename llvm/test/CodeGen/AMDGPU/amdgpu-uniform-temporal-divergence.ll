@@ -54,9 +54,6 @@ X:
   ret void
 }
 
-declare i32 @llvm.amdgcn.workitem.id.x()
-declare i32 @llvm.amdgcn.readfirstlane.i32(i32)
-
 define amdgpu_kernel void @temporal_divergence_ballot_chain(ptr addrspace(1) %out, ptr addrspace(1) %data) {
 ; PASS-CHECK-LABEL: define amdgpu_kernel void @temporal_divergence_ballot_chain(
 ; PASS-CHECK-SAME: ptr addrspace(1) [[OUT:%.*]], ptr addrspace(1) [[DATA:%.*]]) {
@@ -305,5 +302,167 @@ entry:
   ret void
 }
 
-declare i32 @llvm.amdgcn.ballot.i32(i1)
-declare i1 @llvm.amdgcn.readlane.i1(i1, i32)
+; The divergent branch is the header's terminator, and threads leave the loop
+; through different exiting blocks in different iterations.
+define amdgpu_kernel void @temporal_divergence_header_branch(ptr addrspace(1) %out, i32 %n, i32 %m) {
+; PASS-CHECK-LABEL: define amdgpu_kernel void @temporal_divergence_header_branch(
+; PASS-CHECK-SAME: ptr addrspace(1) [[OUT:%.*]], i32 [[N:%.*]], i32 [[M:%.*]]) {
+; PASS-CHECK-NEXT:  [[ENTRY:.*]]:
+; PASS-CHECK-NEXT:    [[TID:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
+; PASS-CHECK-NEXT:    [[DIV_COND:%.*]] = icmp ult i32 [[TID]], 7
+; PASS-CHECK-NEXT:    br label %[[H:.*]]
+; PASS-CHECK:       [[H]]:
+; PASS-CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[INC:%.*]], %[[LATCH:.*]] ]
+; PASS-CHECK-NEXT:    br i1 [[DIV_COND]], label %[[EARLY:.*]], label %[[LATCH]]
+; PASS-CHECK:       [[EARLY]]:
+; PASS-CHECK-NEXT:    [[STOP:%.*]] = icmp eq i32 [[I]], [[M]]
+; PASS-CHECK-NEXT:    br i1 [[STOP]], label %[[EXIT:.*]], label %[[LATCH]]
+; PASS-CHECK:       [[LATCH]]:
+; PASS-CHECK-NEXT:    [[INC]] = add i32 [[I]], 1
+; PASS-CHECK-NEXT:    [[DONE:%.*]] = icmp eq i32 [[INC]], [[N]]
+; PASS-CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT]], label %[[H]]
+; PASS-CHECK:       [[EXIT]]:
+; PASS-CHECK-NEXT:    [[RL:%.*]] = call i32 @llvm.amdgcn.readlane.i32(i32 [[I]], i32 0)
+; PASS-CHECK-NEXT:    [[OG:%.*]] = getelementptr i32, ptr addrspace(1) [[OUT]], i32 [[TID]]
+; PASS-CHECK-NEXT:    store i32 [[RL]], ptr addrspace(1) [[OG]], align 4
+; PASS-CHECK-NEXT:    ret void
+;
+; COMB-CHECK-LABEL: define amdgpu_kernel void @temporal_divergence_header_branch(
+; COMB-CHECK-SAME: ptr addrspace(1) [[OUT:%.*]], i32 [[N:%.*]], i32 [[M:%.*]]) {
+; COMB-CHECK-NEXT:  [[ENTRY:.*]]:
+; COMB-CHECK-NEXT:    [[TID:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
+; COMB-CHECK-NEXT:    [[DIV_COND:%.*]] = icmp samesign ult i32 [[TID]], 7
+; COMB-CHECK-NEXT:    br label %[[H:.*]]
+; COMB-CHECK:       [[H]]:
+; COMB-CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[INC:%.*]], %[[H]] ]
+; COMB-CHECK-NEXT:    [[STOP:%.*]] = icmp eq i32 [[I]], [[M]]
+; COMB-CHECK-NEXT:    [[OR_COND:%.*]] = select i1 [[DIV_COND]], i1 [[STOP]], i1 false
+; COMB-CHECK-NEXT:    [[INC]] = add i32 [[I]], 1
+; COMB-CHECK-NEXT:    [[DONE:%.*]] = icmp eq i32 [[INC]], [[N]]
+; COMB-CHECK-NEXT:    [[OR_COND1:%.*]] = select i1 [[OR_COND]], i1 true, i1 [[DONE]]
+; COMB-CHECK-NEXT:    br i1 [[OR_COND1]], label %[[EXIT:.*]], label %[[H]]
+; COMB-CHECK:       [[EXIT]]:
+; COMB-CHECK-NEXT:    [[RL:%.*]] = call i32 @llvm.amdgcn.readlane.i32(i32 [[I]], i32 0)
+; COMB-CHECK-NEXT:    [[TMP0:%.*]] = zext nneg i32 [[TID]] to i64
+; COMB-CHECK-NEXT:    [[OG:%.*]] = getelementptr [4 x i8], ptr addrspace(1) [[OUT]], i64 [[TMP0]]
+; COMB-CHECK-NEXT:    store i32 [[RL]], ptr addrspace(1) [[OG]], align 4
+; COMB-CHECK-NEXT:    ret void
+;
+entry:
+  %tid = call i32 @llvm.amdgcn.workitem.id.x()
+  %div.cond = icmp ult i32 %tid, 7
+  br label %H
+
+H:
+  %i = phi i32 [ 0, %entry ], [ %inc, %latch ]
+  br i1 %div.cond, label %early, label %latch ; divergent branch
+
+early:
+  %stop = icmp eq i32 %i, %m
+  br i1 %stop, label %exit, label %latch
+
+latch:
+  %inc = add i32 %i, 1
+  %done = icmp eq i32 %inc, %n
+  br i1 %done, label %exit, label %H
+
+exit:
+  %rl = call i32 @llvm.amdgcn.readlane.i32(i32 %i, i32 0)
+  %og = getelementptr i32, ptr addrspace(1) %out, i32 %tid
+  store i32 %rl, ptr addrspace(1) %og
+  ret void
+}
+
+; The divergent branch is the header's terminator, and threads leave the loop
+; through different exiting edges into %exit in different iterations, so the
+; phi that selects a constant by the exiting edge is divergent.
+define amdgpu_kernel void @header_branch_divergent_exit_phi(ptr addrspace(1) %out) {
+; PASS-CHECK-LABEL: define amdgpu_kernel void @header_branch_divergent_exit_phi(
+; PASS-CHECK-SAME: ptr addrspace(1) [[OUT:%.*]]) {
+; PASS-CHECK-NEXT:  [[ENTRY:.*]]:
+; PASS-CHECK-NEXT:    [[TID:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
+; PASS-CHECK-NEXT:    br label %[[H:.*]]
+; PASS-CHECK:       [[H]]:
+; PASS-CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[INC:%.*]], %[[LATCH:.*]] ]
+; PASS-CHECK-NEXT:    [[DIV_COND:%.*]] = icmp eq i32 [[I]], [[TID]]
+; PASS-CHECK-NEXT:    br i1 [[DIV_COND]], label %[[A:.*]], label %[[LATCH]]
+; PASS-CHECK:       [[A]]:
+; PASS-CHECK-NEXT:    [[A_COND:%.*]] = icmp ult i32 [[I]], 4
+; PASS-CHECK-NEXT:    br i1 [[A_COND]], label %[[EXIT:.*]], label %[[X:.*]]
+; PASS-CHECK:       [[X]]:
+; PASS-CHECK-NEXT:    [[X_COND:%.*]] = icmp ult i32 [[I]], 8
+; PASS-CHECK-NEXT:    br i1 [[X_COND]], label %[[EXIT]], label %[[LATCH]]
+; PASS-CHECK:       [[LATCH]]:
+; PASS-CHECK-NEXT:    [[INC]] = add i32 [[I]], 1
+; PASS-CHECK-NEXT:    [[DONE:%.*]] = icmp eq i32 [[INC]], 64
+; PASS-CHECK-NEXT:    br i1 [[DONE]], label %[[END:.*]], label %[[H]]
+; PASS-CHECK:       [[EXIT]]:
+; PASS-CHECK-NEXT:    [[V:%.*]] = phi i32 [ 1, %[[A]] ], [ 2, %[[X]] ]
+; PASS-CHECK-NEXT:    [[RL:%.*]] = call i32 @llvm.amdgcn.readlane.i32(i32 [[V]], i32 0)
+; PASS-CHECK-NEXT:    [[OG:%.*]] = getelementptr i32, ptr addrspace(1) [[OUT]], i32 [[TID]]
+; PASS-CHECK-NEXT:    store i32 [[RL]], ptr addrspace(1) [[OG]], align 4
+; PASS-CHECK-NEXT:    br label %[[END]]
+; PASS-CHECK:       [[END]]:
+; PASS-CHECK-NEXT:    ret void
+;
+; COMB-CHECK-LABEL: define amdgpu_kernel void @header_branch_divergent_exit_phi(
+; COMB-CHECK-SAME: ptr addrspace(1) [[OUT:%.*]]) {
+; COMB-CHECK-NEXT:  [[ENTRY:.*]]:
+; COMB-CHECK-NEXT:    [[TID:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
+; COMB-CHECK-NEXT:    br label %[[H:.*]]
+; COMB-CHECK:       [[H]]:
+; COMB-CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[INC:%.*]], %[[LATCH:.*]] ]
+; COMB-CHECK-NEXT:    [[DIV_COND:%.*]] = icmp eq i32 [[I]], [[TID]]
+; COMB-CHECK-NEXT:    br i1 [[DIV_COND]], label %[[A:.*]], label %[[LATCH]]
+; COMB-CHECK:       [[A]]:
+; COMB-CHECK-NEXT:    [[A_COND:%.*]] = icmp ult i32 [[I]], 4
+; COMB-CHECK-NEXT:    br i1 [[A_COND]], label %[[EXIT:.*]], label %[[X:.*]]
+; COMB-CHECK:       [[X]]:
+; COMB-CHECK-NEXT:    [[X_COND:%.*]] = icmp ult i32 [[I]], 8
+; COMB-CHECK-NEXT:    br i1 [[X_COND]], label %[[EXIT]], label %[[LATCH]]
+; COMB-CHECK:       [[LATCH]]:
+; COMB-CHECK-NEXT:    [[INC]] = add i32 [[I]], 1
+; COMB-CHECK-NEXT:    [[DONE:%.*]] = icmp eq i32 [[INC]], 64
+; COMB-CHECK-NEXT:    br i1 [[DONE]], label %[[END:.*]], label %[[H]]
+; COMB-CHECK:       [[EXIT]]:
+; COMB-CHECK-NEXT:    [[V:%.*]] = phi i32 [ 1, %[[A]] ], [ 2, %[[X]] ]
+; COMB-CHECK-NEXT:    [[RL:%.*]] = call i32 @llvm.amdgcn.readlane.i32(i32 [[V]], i32 0)
+; COMB-CHECK-NEXT:    [[TMP0:%.*]] = zext nneg i32 [[TID]] to i64
+; COMB-CHECK-NEXT:    [[OG:%.*]] = getelementptr [4 x i8], ptr addrspace(1) [[OUT]], i64 [[TMP0]]
+; COMB-CHECK-NEXT:    store i32 [[RL]], ptr addrspace(1) [[OG]], align 4
+; COMB-CHECK-NEXT:    br label %[[END]]
+; COMB-CHECK:       [[END]]:
+; COMB-CHECK-NEXT:    ret void
+;
+entry:
+  %tid = call i32 @llvm.amdgcn.workitem.id.x()
+  br label %H
+
+H:
+  %i = phi i32 [ 0, %entry ], [ %inc, %latch ]
+  %div.cond = icmp eq i32 %i, %tid
+  br i1 %div.cond, label %a, label %latch ; divergent branch
+
+a:
+  %a.cond = icmp ult i32 %i, 4
+  br i1 %a.cond, label %exit, label %x
+
+x:
+  %x.cond = icmp ult i32 %i, 8
+  br i1 %x.cond, label %exit, label %latch
+
+latch:
+  %inc = add i32 %i, 1
+  %done = icmp eq i32 %inc, 64
+  br i1 %done, label %end, label %H
+
+exit:
+  %v = phi i32 [ 1, %a ], [ 2, %x ]
+  %rl = call i32 @llvm.amdgcn.readlane.i32(i32 %v, i32 0)
+  %og = getelementptr i32, ptr addrspace(1) %out, i32 %tid
+  store i32 %rl, ptr addrspace(1) %og
+  br label %end
+
+end:
+  ret void
+}

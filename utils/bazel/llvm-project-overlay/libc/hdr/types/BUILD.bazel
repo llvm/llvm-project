@@ -345,6 +345,15 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "off64_t",
+    hdrs = ["off64_t.h"],
+    deps = select({
+        "//libc:full_build": ["//libc/include:llvm_libc_types_off64_t"],
+        "//conditions:default": ["//libc/hdr:fcntl_overlay"],
+    }),
+)
+
+libc_support_library(
     name = "FILE",
     hdrs = ["FILE.h"],
     deps = select({
@@ -508,6 +517,15 @@ libc_support_library(
     hdrs = ["char32_t.h"],
     deps = select({
         "//libc:full_build": ["//libc/include:llvm_libc_types_char32_t"],
+        "//conditions:default": ["//libc/hdr:uchar_overlay"],
+    }),
+)
+
+libc_support_library(
+    name = "char16_t",
+    hdrs = ["char16_t.h"],
+    deps = select({
+        "//libc:full_build": ["//libc/include:llvm_libc_types_char16_t"],
         "//conditions:default": ["//libc/hdr:uchar_overlay"],
     }),
 )

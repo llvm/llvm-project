@@ -134,8 +134,14 @@ add_object_library(
   DEPENDS
     .${LIBC_TARGET_ARCHITECTURE}.vdso
     libc.src.__support.CPP.array
+    libc.src.__support.CPP.bit
+    libc.src.__support.CPP.nullptr_t
     libc.src.__support.CPP.optional
     libc.src.__support.CPP.string_view
+    libc.src.__support.CPP.utility
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.properties.architectures
+    libc.src.__support.macros.sanitizer
     libc.src.__support.threads.callonce
     libc.src.__support.threads.linux.futex_word_type
     libc.src.__support.OSUtil.linux.auxv

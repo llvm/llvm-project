@@ -9,4 +9,5 @@ function(add_irdl_to_cpp_target target irdl_file)
     COMMENT "Building ${irdl_file}..."
   )
   add_custom_target(${target} DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/${irdl_file}.cpp.inc)
+  set_property(TARGET ${target} PROPERTY LLVM_GENERATED_HEADER_TARGET TRUE)
 endfunction()

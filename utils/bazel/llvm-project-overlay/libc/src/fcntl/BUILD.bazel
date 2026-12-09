@@ -84,3 +84,23 @@ libc_function(
         "//libc/src/errno",
     ],
 )
+
+libc_function(
+    name = "splice",
+    srcs = ["linux/splice.cpp"],
+    hdrs = ["splice.h"],
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    deps = [
+        "//libc/hdr/types:off64_t",
+        "//libc/hdr/types:size_t",
+        "//libc/hdr/types:ssize_t",
+        "//libc/src/__support:common",
+        "//libc/src/__support:libc_errno",
+        "//libc/src/__support/OSUtil:syscall",
+        "//libc/src/__support/macros:config",
+        "//libc/src/errno",
+    ],
+)

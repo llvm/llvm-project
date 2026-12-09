@@ -900,16 +900,16 @@ void GenericTaintChecker::checkBeginFunction(CheckerContext &C) const {
           return "";
         std::string Message = "";
         if (BR.isInteresting(ArgvSVal))
-          Message += "'" + ArgvName.str() + "'";
+          Message += ("'" + ArgvName + "'").str();
         if (BR.isInteresting(ArgcSVal)) {
-          if (Message.size() > 0)
+          if (!Message.empty())
             Message += ", ";
-          Message += "'" + ArgcName.str() + "'";
+          Message += ("'" + ArgcName + "'").str();
         }
         if (BR.isInteresting(EnvpSVal)) {
-          if (Message.size() > 0)
+          if (!Message.empty())
             Message += ", ";
-          Message += "'" + EnvpName.str() + "'";
+          Message += ("'" + EnvpName + "'").str();
         }
         return "Taint originated in " + Message;
       });
