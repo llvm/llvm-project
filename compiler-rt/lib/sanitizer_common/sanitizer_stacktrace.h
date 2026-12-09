@@ -89,7 +89,7 @@ uptr StackTrace::GetPreviousInstructionPc(uptr pc) {
   // so we return (pc-2) in that case in order to be safe.
   // For A32 mode we return (pc-4) because all instructions are 32 bit long.
   return (pc - 3) & (~1);
-#elif defined(__sparc__) || defined(__mips__)
+#elif defined(__sparc__) || defined(__mips__) || SANITIZER_HPPA
   return pc - 8;
 #elif SANITIZER_RISCV64
   // RV-64 has variable instruction length...

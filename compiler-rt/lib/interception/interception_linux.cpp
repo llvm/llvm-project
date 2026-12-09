@@ -86,6 +86,14 @@ static int StrCmp(const char *s1, const char *s2) {
 }
 #endif
 
+// Compare as function pointers rather than integers: on PA-RISC, aliases of one
+// function can have distinct function descriptors, which only a function
+// pointer comparison canonicalizes.
+static bool IsSameFunction(uptr a, uptr b) {
+  typedef void (*fn_t)();
+  return reinterpret_cast<fn_t>(a) == reinterpret_cast<fn_t>(b);
+}
+
 static void *GetFuncAddr(const char *name, uptr trampoline) {
 #if SANITIZER_NETBSD
   // FIXME: Find a better way to handle renames
@@ -103,7 +111,7 @@ static void *GetFuncAddr(const char *name, uptr trampoline) {
 
     // In case `name' is not loaded, dlsym ends up finding the actual wrapper.
     // We don't want to intercept the wrapper and have it point to itself.
-    if ((uptr)addr == trampoline)
+    if (IsSameFunction((uptr)addr, trampoline))
       addr = nullptr;
   }
   return addr;
@@ -113,7 +121,7 @@ bool InterceptFunction(const char *name, uptr *ptr_to_real, uptr func,
                        uptr trampoline) {
   void *addr = GetFuncAddr(name, trampoline);
   *ptr_to_real = (uptr)addr;
-  return addr && (func == trampoline);
+  return addr && IsSameFunction(func, trampoline);
 }
 
 // dlvsym is a GNU extension supported by some other platforms.
@@ -126,7 +134,7 @@ bool InterceptFunction(const char *name, const char *ver, uptr *ptr_to_real,
                        uptr func, uptr trampoline) {
   void *addr = GetFuncAddr(name, ver);
   *ptr_to_real = (uptr)addr;
-  return addr && (func == trampoline);
+  return addr && IsSameFunction(func, trampoline);
 }
 #  endif  // SANITIZER_GLIBC || SANITIZER_FREEBSD || SANITIZER_NETBSD
 

@@ -819,7 +819,9 @@ static void GetArgsAndEnv(char ***argv, char ***envp) {
   *envp = __ps_strings->ps_envstr;
 #  else  // SANITIZER_FREEBSD
 #    if !SANITIZER_GO
-  if (&__libc_stack_end) {
+  // On PA-RISC the stack grows up, and argv and envp lie below
+  // __libc_stack_end rather than above it. Read them from /proc instead.
+  if (!SANITIZER_HPPA && &__libc_stack_end) {
     uptr *stack_end = (uptr *)__libc_stack_end;
     // Linux/sparc64 needs an adjustment, cf. glibc
     // sysdeps/sparc/sparc{32,64}/dl-machine.h (DL_STACK_END).
@@ -2280,6 +2282,38 @@ SignalContext::WriteFlag SignalContext::GetWriteFlag() const {
     default:
       return SignalContext::Unknown;
   }
+#  elif defined(__hppa__)
+  // Mask the privilege level, as in GetPcSpBp.
+  u32 instr = *(u32*)(ucontext->uc_mcontext.sc_iaoq[0] & ~(uptr)3);
+  switch (instr >> 26) {
+    case 0x03: {  // Short-displacement and indexed integer loads and stores.
+      u32 ext4 = (instr >> 6) & 0xf;
+      // ext4 8-15 are stores; 5 and 7 are ldcd and ldcw, which clear memory.
+      return ext4 >= 8 || ext4 == 5 || ext4 == 7 ? SignalContext::Write
+                                                 : SignalContext::Read;
+    }
+    case 0x09:  // fldw/fstw, short-displacement and indexed.
+    case 0x0b:  // fldd/fstd, short-displacement and indexed.
+      return (instr >> 9) & 1 ? SignalContext::Write : SignalContext::Read;
+    case 0x10:  // ldb
+    case 0x11:  // ldh
+    case 0x12:  // ldw
+    case 0x13:  // ldw,mb
+    case 0x14:  // ldd, fldd
+    case 0x16:  // fldw
+    case 0x17:  // fldw, ldw,ma
+      return SignalContext::Read;
+    case 0x18:  // stb
+    case 0x19:  // sth
+    case 0x1a:  // stw
+    case 0x1b:  // stw,mb
+    case 0x1c:  // std, fstd
+    case 0x1e:  // fstw
+    case 0x1f:  // fstw, stw,ma
+      return SignalContext::Write;
+    default:
+      return SignalContext::Unknown;
+  }
 #  else
   (void)ucontext;
   return Unknown;  // FIXME: Implement.
@@ -2678,7 +2712,8 @@ static void GetPcSpBp(void *context, uptr *pc, uptr *sp, uptr *bp) {
 #    endif
 #  elif defined(__hppa__)
   ucontext_t *ucontext = (ucontext_t *)context;
-  *pc = ucontext->uc_mcontext.sc_iaoq[0];
+  // The low two bits of an instruction address are the privilege level.
+  *pc = ucontext->uc_mcontext.sc_iaoq[0] & ~(uptr)3;
   /* GCC uses %r3 whenever a frame pointer is needed.  */
   *bp = ucontext->uc_mcontext.sc_gr[3];
   *sp = ucontext->uc_mcontext.sc_gr[30];
