@@ -868,6 +868,10 @@ static void InitializePredefinedMacros(const TargetInfo &TI,
   Builder.defineMacro("__clang_patchlevel__", TOSTR(CLANG_VERSION_PATCHLEVEL));
 #undef TOSTR
 #undef TOSTR2
+  // This compiler accepts the Safe C++ #feature directive. Code that must
+  // also build with other compilers guards #feature lines with this macro.
+  if (LangOpts.CPlusPlus)
+    Builder.defineMacro("__SAFE_CXX__", "1");
   Builder.defineMacro("__clang_version__",
                       "\"" CLANG_VERSION_STRING " "
                       + getClangFullRepositoryVersion() + "\"");

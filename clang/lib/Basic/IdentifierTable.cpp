@@ -457,7 +457,11 @@ tok::PPKeywordKind IdentifierInfo::getPPKeywordID() const {
   CASE( 7, 'd', 'f', defined);
   CASE( 7, 'e', 'i', elifdef);
   CASE( 7, 'i', 'c', include);
-  CASE( 7, 'w', 'r', warning);
+  // "warning" and "feature" have the same hash, so compare both names.
+  case HASH(7, 'w', 'r'):
+    if (!memcmp(Name, "warning", 7))
+      return tok::pp_warning;
+    return memcmp(Name, "feature", 7) ? tok::pp_not_keyword : tok::pp_feature;
 
   CASE( 8, 'e', 'i', elifndef);
   CASE( 8, 'u', 'a', unassert);

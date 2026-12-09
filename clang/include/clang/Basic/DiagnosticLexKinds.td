@@ -560,6 +560,12 @@ def err_pp_invalid_directive : Error<
   "invalid preprocessing directive%select{|, did you mean '#%1'?}0">;
 def warn_pp_invalid_directive : Warning<
   err_pp_invalid_directive.Summary>, InGroup<DiagGroup<"unknown-directives">>;
+
+// Safe C++ #feature directive.
+def err_pp_feature_expected_on_off : Error<
+  "expected 'on' or 'off' after '#feature'">;
+def err_pp_feature_expected_name : Error<"expected a feature name">;
+def err_pp_unknown_feature : Error<"unknown feature %0">;
 def err_pp_unknown_parameter : Error<
   "unknown%select{ | embed}0 preprocessor parameter '%1'">;
 def err_pp_directive_required : Error<

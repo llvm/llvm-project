@@ -151,6 +151,9 @@ PPKEYWORD(unassert)
 PPKEYWORD(__public_macro)
 PPKEYWORD(__private_macro)
 
+// Safe C++ extensions
+PPKEYWORD(feature)
+
 //===----------------------------------------------------------------------===//
 // Language keywords.
 //===----------------------------------------------------------------------===//

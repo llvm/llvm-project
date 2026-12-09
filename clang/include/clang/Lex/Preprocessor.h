@@ -1158,6 +1158,13 @@ private:
   /// The file ID for the preprocessor predefines.
   FileID PredefinesFileID;
 
+  /// Safe C++ feature state recorded by #feature directives. For each file,
+  /// an entry (offset of the directive, mask of SafeCxxFeature bits enabled
+  /// after it), in file-offset order. #feature is scoped to the file that
+  /// contains it, so files without directives have no entry.
+  llvm::DenseMap<FileID, SmallVector<std::pair<unsigned, unsigned>, 2>>
+      SafeCxxFeatureTransitions;
+
   /// The file ID for the PCH through header.
   FileID PCHThroughHeaderFileID;
 
@@ -1364,6 +1371,17 @@ public:
 
   /// Returns the FileID for the preprocessor predefines.
   FileID getPredefinesFileID() const { return PredefinesFileID; }
+
+  /// Safe C++ language features controlled by `#feature on|off <name>`.
+  enum class SafeCxxFeature : unsigned {
+    Safety = 1u << 0,
+  };
+
+  /// Whether \p Feature is enabled at \p Loc: true if the last #feature
+  /// directive naming it, earlier in the same file as the expansion location
+  /// of \p Loc, turned it on.
+  bool isSafeCxxFeatureEnabled(SafeCxxFeature Feature,
+                               SourceLocation Loc) const;
 
   /// \{
   /// Accessors for preprocessor callbacks.
@@ -2894,6 +2912,7 @@ private:
   void HandleDigitDirective(Token &Tok);
   void HandleUserDiagnosticDirective(Token &Tok, bool isWarning);
   void HandleIdentSCCSDirective(Token &Tok);
+  void HandleFeatureDirective(Token &Tok);
   void HandleMacroPublicDirective(Token &Tok);
   void HandleMacroPrivateDirective();
 

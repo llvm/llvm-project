@@ -1513,6 +1513,12 @@ void Preprocessor::HandleDirective(Token &Result) {
       if (getLangOpts().Modules || getLangOpts().ModulesLocalVisibility)
         return HandleMacroPrivateDirective();
       break;
+
+    // Safe C++ extensions. Outside C++, #feature is an invalid directive.
+    case tok::pp_feature:
+      if (getLangOpts().CPlusPlus)
+        return HandleFeatureDirective(Result);
+      break;
     }
     break;
   }
@@ -1838,6 +1844,74 @@ void Preprocessor::HandleUserDiagnosticDirective(Token &Tok,
     Diag(Tok, diag::pp_hash_warning) << Msg;
   else
     Diag(Tok, diag::err_pp_hash_error) << Msg;
+}
+
+/// Handle a Safe C++ `#feature on|off name...` directive. The new state
+/// applies from this directive to the end of the file that contains it, or
+/// to the next #feature directive in that file.
+void Preprocessor::HandleFeatureDirective(Token &Tok) {
+  Token OnOffTok;
+  LexUnexpandedToken(OnOffTok);
+  const IdentifierInfo *OnOff = OnOffTok.getIdentifierInfo();
+  bool Enable;
+  if (OnOff && OnOff->isStr("on")) {
+    Enable = true;
+  } else if (OnOff && OnOff->isStr("off")) {
+    Enable = false;
+  } else {
+    Diag(OnOffTok, diag::err_pp_feature_expected_on_off);
+    if (OnOffTok.isNot(tok::eod))
+      DiscardUntilEndOfDirective();
+    return;
+  }
+
+  Token NameTok;
+  LexUnexpandedToken(NameTok);
+  if (NameTok.is(tok::eod)) {
+    Diag(NameTok, diag::err_pp_feature_expected_name);
+    return;
+  }
+
+  unsigned Mask = 0;
+  for (; NameTok.isNot(tok::eod); LexUnexpandedToken(NameTok)) {
+    const IdentifierInfo *Name = NameTok.getIdentifierInfo();
+    if (!Name) {
+      Diag(NameTok, diag::err_pp_feature_expected_name);
+      DiscardUntilEndOfDirective();
+      break;
+    }
+    if (Name->isStr("safety"))
+      Mask |= static_cast<unsigned>(SafeCxxFeature::Safety);
+    else
+      Diag(NameTok, diag::err_pp_unknown_feature) << Name;
+  }
+  if (!Mask)
+    return;
+
+  auto [FID, Offset] =
+      SourceMgr.getDecomposedExpansionLoc(Tok.getLocation());
+  auto &Transitions = SafeCxxFeatureTransitions[FID];
+  unsigned Current = Transitions.empty() ? 0 : Transitions.back().second;
+  Transitions.push_back({Offset, Enable ? (Current | Mask) : (Current & ~Mask)});
+}
+
+bool Preprocessor::isSafeCxxFeatureEnabled(SafeCxxFeature Feature,
+                                           SourceLocation Loc) const {
+  if (SafeCxxFeatureTransitions.empty() || Loc.isInvalid())
+    return false;
+  auto [FID, Offset] = SourceMgr.getDecomposedExpansionLoc(Loc);
+  auto It = SafeCxxFeatureTransitions.find(FID);
+  if (It == SafeCxxFeatureTransitions.end())
+    return false;
+  const auto &Transitions = It->second;
+  auto After = llvm::upper_bound(
+      Transitions, Offset,
+      [](unsigned Off, const std::pair<unsigned, unsigned> &Entry) {
+        return Off < Entry.first;
+      });
+  if (After == Transitions.begin())
+    return false;
+  return (std::prev(After)->second & static_cast<unsigned>(Feature)) != 0;
 }
 
 /// HandleIdentSCCSDirective - Handle a #ident/#sccs directive.
