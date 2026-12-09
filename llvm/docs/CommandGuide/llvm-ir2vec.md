@@ -58,7 +58,9 @@ embedding training (see
 for details).
 
 See `llvm/utils/mlgo-utils/IR2Vec/generateTriplets.py` for more details on how
-these two modes are used to generate the triplets and entity mappings.
+these two modes are used to generate the triplets and entity mappings. For LLVM
+IR, the script drops intrinsics that no triplet references and renumbers the
+remaining entities.
 
 ### Triplet Generation
 
