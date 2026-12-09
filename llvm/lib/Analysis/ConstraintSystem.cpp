@@ -362,8 +362,5 @@ bool ConstraintSystem::isConditionImpliedInSubSystem(ArrayRef<Entry> R) const {
 
   // A single query: build the component and solve it in place.
   auto [SubCS, NewR] = getSubSystem(R);
-  if (auto Trivial = SubCS.tryTrivialImplication(NewR))
-    return *Trivial;
-  SubCS.addRow(NewR, SubCS.NumVariables);
-  return !SubCS.mayHaveSolution();
+  return isConditionImplied(std::move(SubCS), std::move(NewR));
 }
