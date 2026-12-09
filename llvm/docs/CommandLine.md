@@ -1612,4 +1612,3 @@ Keep the header in `lib/`, as private as the `static cl::opt` it replaces; anoth
 A tool can declare its own options the same way and, including `llvm/Option/OptionsStruct.h`, parse its command line without `cl::`.
 `opt::parseToolArgs(Opts, argc, argv, Alloc, Inputs)` expands response files, sets the members of `Opts`, whose strings refer to `argv` or `Alloc`, and collects the positional arguments, and every argument after `--`, in `Inputs`.
 `T::optTable().printHelp` prints the tool's help.
-A sixth argument collects unknown options instead of reporting them, for a tool that passes library options on to `cl::parseCommandLineOptions`.

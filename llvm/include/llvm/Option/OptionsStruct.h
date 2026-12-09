@@ -140,8 +140,7 @@ public:
 
   Error parseToolArgs(int Argc, const char *const *Argv, StringSaver &Saver,
                       function_ref<bool(const Arg &)> Apply,
-                      SmallVectorImpl<StringRef> &Inputs,
-                      SmallVectorImpl<StringRef> *Unknown) const;
+                      SmallVectorImpl<StringRef> &Inputs) const;
 
 private:
   unsigned UnknownID;
@@ -150,16 +149,14 @@ private:
 /// Parses a tool's command line, expanding response files, into options struct
 /// \p Opts, whose string members refer to \p Argv or \p Alloc. Positional
 /// arguments, and every argument after "--", are appended to \p Inputs.
-/// Unknown options are errors unless \p Unknown, which may be \p Inputs,
-/// collects them, e.g. to pass them on to cl::parseCommandLineOptions.
 template <typename T>
 Error parseToolArgs(T &Opts, int Argc, const char *const *Argv,
-                    BumpPtrAllocator &Alloc, SmallVectorImpl<StringRef> &Inputs,
-                    SmallVectorImpl<StringRef> *Unknown = nullptr) {
+                    BumpPtrAllocator &Alloc,
+                    SmallVectorImpl<StringRef> &Inputs) {
   StringSaver Saver(Alloc);
   return T::optTable().parseToolArgs(
       Argc, Argv, Saver, [&](const Arg &A) { return Opts.apply(A, Alloc); },
-      Inputs, Unknown);
+      Inputs);
 }
 
 } // namespace opt

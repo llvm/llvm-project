@@ -19,24 +19,19 @@ OptionsStructTable::~OptionsStructTable() = default;
 
 Error OptionsStructTable::parseToolArgs(
     int Argc, const char *const *Argv, StringSaver &Saver,
-    function_ref<bool(const Arg &)> Apply, SmallVectorImpl<StringRef> &Inputs,
-    SmallVectorImpl<StringRef> *Unknown) const {
+    function_ref<bool(const Arg &)> Apply,
+    SmallVectorImpl<StringRef> &Inputs) const {
   std::string Err;
-  // ID 0 matches no argument, so no unknown option is an error.
-  InputArgList List =
-      parseArgs(Argc, const_cast<char *const *>(Argv), Unknown ? 0 : UnknownID,
-                Saver, [&](StringRef Msg) {
-                  if (Err.empty())
-                    Err = Msg;
-                });
+  InputArgList List = parseArgs(Argc, const_cast<char *const *>(Argv),
+                                UnknownID, Saver, [&](StringRef Msg) {
+                                  if (Err.empty())
+                                    Err = Msg;
+                                });
   if (!Err.empty())
     return createStringError(Err);
   for (const Arg *A : List) {
-    unsigned Kind = A->getOption().getKind();
-    if (Kind == Option::InputClass)
+    if (A->getOption().getKind() == Option::InputClass)
       Inputs.push_back(A->getValue());
-    else if (Kind == Option::UnknownClass)
-      Unknown->push_back(A->getValue());
     else if (!Apply(*A))
       return createStringError("invalid value '" + Twine(A->getValue()) +
                                "' in '" + A->getAsString(List) + "'");

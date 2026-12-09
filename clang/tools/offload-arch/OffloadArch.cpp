@@ -8,8 +8,6 @@
 
 #include "clang/Basic/Version.h"
 #include "llvm/Option/OptionsStruct.h"
-#include "llvm/Support/CommandLine.h"
-#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/WithColor.h"
 
@@ -70,10 +68,11 @@ static const char Overview[] =
 int main(int argc, char *argv[]) {
   BumpPtrAllocator A;
   OffloadArchOptions Opts;
-  // Leave the remaining arguments, such as LLVM library options, to cl::.
-  SmallVector<StringRef> Rest;
-  if (Error E = opt::parseToolArgs(Opts, argc, argv, A, Rest, &Rest))
+  SmallVector<StringRef> Inputs;
+  if (Error E = opt::parseToolArgs(Opts, argc, argv, A, Inputs))
     error(toString(std::move(E)));
+  if (!Inputs.empty())
+    error("unexpected argument '" + Inputs[0] + "'");
   if (Opts.help) {
     OffloadArchOptions::optTable().printHelp(outs(), "offload-arch [options]",
                                              Overview);
@@ -83,12 +82,6 @@ int main(int argc, char *argv[]) {
     PrintVersion(outs());
     return 0;
   }
-
-  SmallVector<const char *> LibArgv = {argv[0]};
-  for (StringRef Arg : Rest)
-    LibArgv.push_back(Arg.data());
-  cl::LibraryOptionsContext LibraryOptions;
-  cl::parseCommandLineOptions(LibraryOptions, LibArgv);
 
   Verbose = Opts.verbose;
   if (!setHipApiVersion(Opts.hip_api_version))
