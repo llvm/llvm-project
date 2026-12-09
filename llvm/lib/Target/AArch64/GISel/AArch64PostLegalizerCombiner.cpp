@@ -386,8 +386,7 @@ bool matchTruncOrToADDHN(MachineInstr &MI, MachineRegisterInfo &MRI,
 ///  G_BITCAST G_CONCAT_VECTORS (G_BITCAST LHS), RHS
 static bool matchHoistBitcastFromConcat(const MachineInstr &MI, Register High,
                                         const CombinerHelper &Helper,
-                                        const MachineRegisterInfo &MRI,
-                                        LLT &ConcatTy) {
+                                        const MachineRegisterInfo &MRI) {
   if (MI.getNumExplicitOperands() != 3)
     return false;
 
@@ -397,18 +396,17 @@ static bool matchHoistBitcastFromConcat(const MachineInstr &MI, Register High,
   if (!HighTy.isFixedVector() || HighTy == LowTy)
     return false;
 
-  ConcatTy = HighTy.changeElementCount(HighTy.getElementCount() * 2);
+  LLT ConcatTy = HighTy.multiplyElements(2);
   return Helper.isLegal({TargetOpcode::G_BITCAST, {HighTy, LowTy}}) &&
          Helper.isLegal({TargetOpcode::G_CONCAT_VECTORS, {ConcatTy, HighTy}}) &&
          Helper.isLegal({TargetOpcode::G_BITCAST, {DstTy, ConcatTy}});
 }
 
 static void applyHoistBitcastFromConcat(MachineInstr &MI, Register High,
-                                        MachineIRBuilder &B, LLT ConcatTy) {
-  B.setInstrAndDebugLoc(MI);
-  Register Low =
-      B.buildBitcast(B.getMRI()->getType(High), MI.getOperand(1).getReg())
-          .getReg(0);
+                                        MachineIRBuilder &B) {
+  LLT HighTy = B.getMRI()->getType(High);
+  LLT ConcatTy = HighTy.multiplyElements(2);
+  Register Low = B.buildBitcast(HighTy, MI.getOperand(1).getReg()).getReg(0);
   Register Concat = B.buildConcatVectors(ConcatTy, {Low, High}).getReg(0);
   B.buildBitcast(MI.getOperand(0).getReg(), Concat);
   MI.eraseFromParent();

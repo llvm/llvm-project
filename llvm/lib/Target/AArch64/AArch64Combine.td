@@ -526,15 +526,13 @@ def trunc_or_to_addhn : GICombineRule<
   (apply (G_ADDHN $dst, $src1, $src2))
 >;
 
-def concat_type_matchdata : GIDefMatchData<"LLT">;
 def hoist_bitcast_from_concat : GICombineRule<
-  (defs root:$root, concat_type_matchdata:$concat_ty),
+  (defs root:$root),
   (match (G_BITCAST $cast_high, $high),
          (G_CONCAT_VECTORS $dst, $low, $cast_high):$root,
          [{ return matchHoistBitcastFromConcat(*${root}, ${high}.getReg(),
-                                               Helper, MRI, ${concat_ty}); }]),
-  (apply [{ applyHoistBitcastFromConcat(*${root}, ${high}.getReg(), B,
-                                        ${concat_ty}); }])
+                                               Helper, MRI); }]),
+  (apply [{ applyHoistBitcastFromConcat(*${root}, ${high}.getReg(), B); }])
 >;
 
 // Post-legalization combines which should happen at all optimization levels.
