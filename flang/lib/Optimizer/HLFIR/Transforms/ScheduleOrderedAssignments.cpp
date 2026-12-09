@@ -317,6 +317,15 @@ static void gatherMemoryEffectsImpl(
   /// trying to walk back the SSA DAG from the yielded value. But if desired,
   /// this could be changed.
   for (mlir::Operation &op : region.getOps()) {
+    // hlfir.yield_element has no effect as such, but the yielded element is
+    // read when the hlfir.elemental is evaluated. If it is a variable (like
+    // the element of a vector subscripted CHARACTER or derived type array),
+    // no other operation in the region is reading it.
+    if (auto yieldElement = mlir::dyn_cast<hlfir::YieldElementOp>(op)) {
+      mlir::OpOperand &element = yieldElement.getElementValueMutable();
+      if (hlfir::isFortranVariableType(element.get().getType()))
+        effects.emplace_back(mlir::MemoryEffects::Read::get(), &element);
+    }
     if (op.hasTrait<mlir::OpTrait::HasRecursiveMemoryEffects>()) {
       for (mlir::Region &subRegion : op.getRegions())
         gatherMemoryEffectsImpl(subRegion, mayOnlyRead, effects, tree);

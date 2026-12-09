@@ -71,6 +71,21 @@ end subroutine
 !CHECK-NEXT: run 1 save    : where/region_assign1/rhs
 !CHECK-NEXT: run 2 evaluate: where/region_assign1
 
+! The elements of the vector subscripted CHARACTER array are not loaded:
+! they are read where they are yielded.
+subroutine where_rhs_pointer_vector_subscript(msk, idx)
+  logical :: msk(4)
+  integer :: idx(4)
+  character(4), target :: t(4)
+  character(4), pointer :: p(:)
+  p => t
+  where (msk) t = p(idx)
+end subroutine
+!CHECK-LABEL: ------------ scheduling where in _QPwhere_rhs_pointer_vector_subscript ------------
+!CHECK-NEXT: conflict: R/W: {{.*}} W:{{.*}}
+!CHECK-NEXT: run 1 save    : where/region_assign1/rhs
+!CHECK-NEXT: run 2 evaluate: where/region_assign1
+
 ! A local variable without TARGET cannot be associated with the POINTER.
 subroutine where_rhs_pointer_no_target(msk, x)
   logical :: msk(4)
