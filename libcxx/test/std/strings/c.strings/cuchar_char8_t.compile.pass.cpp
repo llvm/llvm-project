@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-// UNSUPPORTED: c++03
+// REQUIRES: std-at-least-c++20
 
 // The following platforms do not provide mbrtoc8 and c8rtomb so the tests fail
 // XFAIL: target={{.+}}-aix{{.*}}
