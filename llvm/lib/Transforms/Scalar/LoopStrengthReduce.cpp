@@ -5670,41 +5670,31 @@ void LSRInstance::SolveRecurse(SmallVectorImpl<const Formula *> &Solution,
     if (LU.Regs.count(S))
       ReqRegs.insert(S);
 
-  bool HasLargeOffsetReuse = false;
-  if (ReqRegs.size() == 1 && LU.Kind == LSRUse::Address &&
-      !(AMK & TTI::AMK_PostIndexed) && LU.AccessTy.MemTy->isSized()) {
-    // Don't duplicate a pointer IV whose start varies in the parent loop.
-    const Loop *ParentLoop = L->getParentLoop();
-    const auto *IV = dyn_cast<SCEVAddRecExpr>(ReqRegs[0]);
-    if (IV && IV->getLoop() == L && IV->getType()->isPointerTy() &&
-        (!ParentLoop || SE.isLoopInvariant(IV->getStart(), ParentLoop)) &&
-        !isBaseRegOnlyAddress(TTI, SE.getDataLayout(), LU)) {
-      for (const Formula &F : LU.Formulae) {
-        // Prefer reuse if the shared pointer alone can address this use.
-        if (F.getNumRegs() == 1 && F.referencesReg(IV) &&
-            F.UnfoldedOffset.isZero() && isAMCompletelyFolded(TTI, LU, F)) {
-          HasLargeOffsetReuse = false;
-          break;
-        }
-        const APInt *C;
-        if (F.ScaledReg == IV && F.Scale == 1 && F.getNumRegs() == 2 &&
-            !F.BaseGV && match(F.BaseRegs.front(), m_scev_APInt(C)) &&
-            C->isSignedIntN(64) &&
-            !isAMCompletelyFolded(TTI, LU.Kind, LU.AccessTy, nullptr,
-                                  Immediate::getFixed(C->getSExtValue()),
-                                  /*HasBaseReg=*/true, /*Scale=*/0))
-          HasLargeOffsetReuse = true;
-      }
-    }
-  }
-
   auto CanSkipReuse = [&](const Formula &F) {
-    if (!HasLargeOffsetReuse || !hasSingleBaseReg(F))
+    if (LU.Kind != LSRUse::Address || ReqRegs.size() != 1 ||
+        !hasSingleBaseReg(F) || F.BaseOffset.isScalable() ||
+        !LU.AccessTy.MemTy->isSized())
       return false;
-    // For a large displacement, a separate IV must start at the GEP base.
+    const auto *SharedIV = dyn_cast<SCEVAddRecExpr>(ReqRegs[0]);
     const auto *IV = dyn_cast<SCEVAddRecExpr>(F.BaseRegs.front());
-    if (!IV || IV->getLoop() != L || !IV->isAffine())
+    if (!SharedIV || !IV || IV->getLoop() != L ||
+        IV->getType() != SharedIV->getType() || !IV->getType()->isPointerTy())
       return false;
+    if (const Loop *Parent = L->getParentLoop();
+        Parent && !SE.isLoopInvariant(SharedIV->getStart(), Parent))
+      return false;
+
+    // Consider a separate pointer when reusing the IV needs a large constant.
+    std::optional<APInt> Diff = SE.computeConstantDifference(IV, SharedIV);
+    if (!Diff || Diff->isZero() || !Diff->isSignedIntN(64) ||
+        isBaseRegOnlyAddress(TTI, SE.getDataLayout(), LU))
+      return false;
+    Immediate Offset = F.BaseOffset + Immediate::getFixed(Diff->getSExtValue());
+    if (isAMCompletelyFolded(TTI, LU.MinOffset, LU.MaxOffset, LU.Kind,
+                             LU.AccessTy, nullptr, Offset,
+                             /*HasBaseReg=*/true, /*Scale=*/0))
+      return false;
+    // Don't introduce a new start address in the preheader.
     return any_of(LU.Fixups, [&](const LSRFixup &Fixup) {
       auto *GEP = dyn_cast<GEPOperator>(Fixup.OperandValToReplace);
       return GEP &&
