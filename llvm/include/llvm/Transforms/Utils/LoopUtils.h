@@ -40,12 +40,10 @@ class PredIteratorCache;
 class ScalarEvolution;
 class SCEV;
 class SCEVExpander;
-class SCEVAddRecExpr;
 class TargetLibraryInfo;
 class LPPassManager;
 class Instruction;
 struct RuntimeCheckingPtrGroup;
-class ConditionalInductionDescriptor;
 class EarliestEscapeAnalysis;
 
 typedef std::pair<const RuntimeCheckingPtrGroup *,
