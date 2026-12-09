@@ -8,11 +8,16 @@
 
 #include <array>
 #include <bitset>
+#include <chrono>
+#include <condition_variable>
+#include <functional>
 #include <map>
+#include <mutex>
 #include <set>
 #include <thread>
 
 #include "lldb/Core/DataFileCache.h"
+#include "lldb/Core/Debugger.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Core/ModuleList.h"
 #include "lldb/Core/PluginManager.h"
@@ -38,6 +43,8 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/DJB.h"
+#include "llvm/Support/ErrorHandling.h"
+#include "llvm/Support/FormatVariadic.h"
 
 using namespace lldb;
 using namespace lldb_private;
@@ -1842,10 +1849,121 @@ void Symtab::LoadSymbols() {
     SaveBloomFilterToCache();
 }
 
+namespace {
+struct DeferredLoadDeadlockCheck {
+  // Builds with assertions are slower, and stop at the timeout.
+#ifdef NDEBUG
+  static constexpr std::chrono::milliseconds g_default_timeout =
+      std::chrono::seconds(60);
+#else
+  static constexpr std::chrono::milliseconds g_default_timeout =
+      std::chrono::seconds(240);
+#endif
+  std::mutex mutex;
+  std::chrono::milliseconds timeout = g_default_timeout;
+  std::function<void(llvm::StringRef message)> handler;
+};
+} // namespace
+
+// Never destroyed, like other globals that threads can still use as LLDB exits.
+static DeferredLoadDeadlockCheck &GetDeferredLoadDeadlockCheck() {
+  static DeferredLoadDeadlockCheck *g_check = new DeferredLoadDeadlockCheck();
+  return *g_check;
+}
+
+void Symtab::SetDeferredLoadDeadlockCheckForTesting(
+    std::chrono::milliseconds timeout,
+    std::function<void(llvm::StringRef message)> handler) {
+  DeferredLoadDeadlockCheck &check = GetDeferredLoadDeadlockCheck();
+  std::lock_guard<std::mutex> guard(check.mutex);
+  check.timeout = timeout;
+  check.handler = std::move(handler);
+}
+
+void Symtab::ResetDeferredLoadDeadlockCheckForTesting() {
+  SetDeferredLoadDeadlockCheckForTesting(
+      DeferredLoadDeadlockCheck::g_default_timeout, nullptr);
+}
+
 /// Locks \a module's mutex, to load its symbol table's deferred symbols.
+///
+/// A Debugger::GetThreadPool() worker that loads deferred symbols deadlocks if
+/// another thread holds the module's mutex while waiting for the worker's
+/// task, see Module::GetMutex(). That only happens when the Bloom filter is
+/// cached, so report it rather than hang. Only a worker that can't lock the
+/// mutex for a long time reports a deadlock.
 static std::unique_lock<std::recursive_mutex>
 LockModuleForDeferredLoad(Module &module) {
-  return std::unique_lock<std::recursive_mutex>(module.GetMutex());
+  std::unique_lock<std::recursive_mutex> lock(module.GetMutex(),
+                                              std::try_to_lock);
+  if (lock.owns_lock())
+    return lock;
+  if (Debugger::IsThreadPoolWorkerThread()) {
+    std::chrono::milliseconds timeout;
+    std::function<void(llvm::StringRef message)> handler;
+    {
+      DeferredLoadDeadlockCheck &check = GetDeferredLoadDeadlockCheck();
+      std::lock_guard<std::mutex> guard(check.mutex);
+      timeout = check.timeout;
+      handler = check.handler;
+    }
+    // Block on the mutex rather than poll, so the worker wakes as soon as it is
+    // unlocked. A watchdog thread reports the deadlock.
+    std::mutex watchdog_mutex;
+    std::condition_variable watchdog_cv;
+    bool locked = false;
+    std::thread watchdog([&]() {
+      {
+        std::unique_lock<std::mutex> guard(watchdog_mutex);
+        if (watchdog_cv.wait_for(guard, timeout, [&] { return locked; }))
+          return;
+      }
+      const std::string message =
+          llvm::formatv(
+              "a thread pool worker has waited {0} ms for the mutex of "
+              "module {1} to load the module's deferred symbols, so the "
+              "thread that holds the mutex is probably waiting for this "
+              "worker: don't hold a module's mutex while waiting for tasks "
+              "that use its symbol table, see Module::GetMutex()",
+              timeout.count(), module.GetFileSpec().GetPath())
+              .str();
+      {
+        // The worker can get the lock while the message is made.
+        std::lock_guard<std::mutex> guard(watchdog_mutex);
+        if (locked)
+          return;
+      }
+      if (handler) {
+        handler(message);
+        return;
+      }
+      LLDB_LOG(GetLog(LLDBLog::Symbols | LLDBLog::Modules), "{0}", message);
+      // Every worker that waits for the module reports it, so warn once.
+      static std::once_flag warned;
+      Debugger::ReportWarning(
+          llvm::formatv("LLDB may be hung: a thread pool worker has waited {0} "
+                        "ms for the mutex of module {1} to load its symbols. "
+                        "This is a bug in LLDB, please report it.",
+                        timeout.count(), module.GetFileSpec().GetPath())
+              .str(),
+          /*debugger_id=*/std::nullopt, &warned);
+      // Builds with assertions stop, so that testing catches it. Others let the
+      // worker go on waiting, as it might not be a deadlock.
+#ifndef NDEBUG
+      llvm::report_fatal_error(llvm::Twine(message));
+#endif
+    });
+    lock.lock();
+    {
+      std::lock_guard<std::mutex> guard(watchdog_mutex);
+      locked = true;
+    }
+    watchdog_cv.notify_one();
+    watchdog.join();
+    return lock;
+  }
+  lock.lock();
+  return lock;
 }
 
 void Symtab::LoadDeferredSymbols(const char *caller,

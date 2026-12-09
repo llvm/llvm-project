@@ -20,6 +20,7 @@
 #include "TestingSupport/TestUtilities.h"
 
 #include "lldb/Core/DataFileCache.h"
+#include "lldb/Core/Debugger.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Core/ModuleList.h"
 #include "lldb/Core/PluginManager.h"
@@ -39,14 +40,17 @@
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/Config/llvm-config.h"
 #include "llvm/Support/DJB.h"
 #include "llvm/Support/Endian.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Format.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
+#include "llvm/Support/ThreadPool.h"
 #include "llvm/Support/raw_ostream.h"
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
@@ -3944,6 +3948,132 @@ TEST_F(SymtabTest, TestConcurrentDeferredLoad) {
     EXPECT_TRUE(symtab->AreSymbolsLoaded());
     EXPECT_EQ(symtab->GetNumSymbols(), num_symbols);
   }
+}
+
+// Used by LockModuleForDeferredLoad(). In builds without threads, the thread
+// pool runs tasks on the thread that waits for them, and its isWorkerThread()
+// is a fatal error, so IsThreadPoolWorkerThread() is always false.
+TEST_F(SymtabTest, TestIsThreadPoolWorkerThread) {
+  std::call_once(TestUtilities::g_debugger_initialize_flag,
+                 [] { Debugger::Initialize(nullptr); });
+  EXPECT_FALSE(Debugger::IsThreadPoolWorkerThread());
+  bool in_task = false;
+  llvm::ThreadPoolTaskGroup group(Debugger::GetThreadPool());
+  group.async([&] { in_task = Debugger::IsThreadPoolWorkerThread(); });
+  group.wait();
+#if LLVM_ENABLE_THREADS
+  EXPECT_TRUE(in_task);
+#else
+  EXPECT_FALSE(in_task);
+#endif
+}
+
+// A thread that holds a module's mutex while it waits for a thread pool task
+// that loads the module's deferred symbols deadlocks with that task, see
+// Module::GetMutex(). A watchdog thread reports it while the worker waits,
+// rather than let it hang without a trace.
+TEST_F(SymtabTest, TestDeferredLoadDeadlockIsReported) {
+#if !LLVM_ENABLE_THREADS
+  GTEST_SKIP() << "the thread pool has no workers without threads";
+#endif
+  std::call_once(TestUtilities::g_debugger_initialize_flag,
+                 [] { Debugger::Initialize(nullptr); });
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.Create(100), llvm::Succeeded());
+  ModuleSP module_sp = file.MakeModule();
+  ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+  Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+
+  auto reported = std::make_shared<std::promise<std::string>>();
+  std::future<std::string> report = reported->get_future();
+  Symtab::SetDeferredLoadDeadlockCheckForTesting(
+      std::chrono::milliseconds(100), [reported](llvm::StringRef message) {
+        reported->set_value(message.str());
+      });
+  llvm::scope_exit reset_check(
+      [] { Symtab::ResetDeferredLoadDeadlockCheckForTesting(); });
+
+  // The task group is declared before the lock, so that if an assertion below
+  // returns early, the mutex is unlocked before the group waits for the task.
+  llvm::ThreadPoolTaskGroup group(Debugger::GetThreadPool());
+  std::unique_lock<std::recursive_mutex> module_lock(module_sp->GetMutex());
+  group.async([symtab] { symtab->SymbolAtIndex(0); });
+  ASSERT_EQ(report.wait_for(std::chrono::seconds(60)),
+            std::future_status::ready)
+      << "the deadlock wasn't reported";
+  const std::string message = report.get();
+  EXPECT_NE(message.find(module_sp->GetFileSpec().GetPath()), std::string::npos)
+      << message;
+  EXPECT_NE(message.find("Module::GetMutex()"), std::string::npos) << message;
+
+  // After the report, the worker goes on waiting. Let it have the mutex.
+  module_lock.unlock();
+  group.wait();
+  EXPECT_TRUE(symtab->AreSymbolsLoaded());
+  EXPECT_EQ(symtab->GetNumSymbols(), file.GetNumSymbols());
+}
+
+// No deadlock is reported for a task that locks its own module's mutex first,
+// as Module::PreloadSymbols() does on a ModuleList::PreloadSymbols() worker, or
+// for a worker that waits briefly for a mutex that another thread holds without
+// waiting for the worker.
+TEST_F(SymtabTest, TestDeferredLoadOnWorkerWithoutDeadlock) {
+#if !LLVM_ENABLE_THREADS
+  GTEST_SKIP() << "the thread pool has no workers without threads";
+#endif
+  std::call_once(TestUtilities::g_debugger_initialize_flag,
+                 [] { Debugger::Initialize(nullptr); });
+  DeferredSymbolsFile file;
+  ASSERT_THAT_ERROR(file.Create(100), llvm::Succeeded());
+  auto num_reports = std::make_shared<std::atomic<int>>(0);
+  auto count_reports = [num_reports](llvm::StringRef) { ++*num_reports; };
+  llvm::scope_exit reset_check(
+      [] { Symtab::ResetDeferredLoadDeadlockCheckForTesting(); });
+
+  {
+    SCOPED_TRACE("a task that locks its own module's mutex");
+    ModuleSP module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    // Locking the mutex again to load the symbols never waits, so even no
+    // time at all is long enough.
+    Symtab::SetDeferredLoadDeadlockCheckForTesting(std::chrono::milliseconds(0),
+                                                   count_reports);
+    llvm::ThreadPoolTaskGroup group(Debugger::GetThreadPool());
+    group.async([module_sp, symtab] {
+      std::lock_guard<std::recursive_mutex> guard(module_sp->GetMutex());
+      symtab->SymbolAtIndex(0);
+    });
+    group.wait();
+    EXPECT_TRUE(symtab->AreSymbolsLoaded());
+  }
+
+  {
+    SCOPED_TRACE("a worker that waits briefly");
+    ModuleSP module_sp = file.MakeModule();
+    ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    Symtab::SetDeferredLoadDeadlockCheckForTesting(std::chrono::seconds(60),
+                                                   count_reports);
+    auto started = std::make_shared<std::promise<void>>();
+    std::future<void> worker_started = started->get_future();
+    llvm::ThreadPoolTaskGroup group(Debugger::GetThreadPool());
+    std::unique_lock<std::recursive_mutex> module_lock(module_sp->GetMutex());
+    group.async([started, symtab] {
+      started->set_value();
+      symtab->SymbolAtIndex(0);
+    });
+    // Hold the mutex for a while after the worker starts, so that it has to
+    // wait for it, but not while waiting for the worker.
+    ASSERT_EQ(worker_started.wait_for(std::chrono::seconds(60)),
+              std::future_status::ready);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    module_lock.unlock();
+    group.wait();
+    EXPECT_TRUE(symtab->AreSymbolsLoaded());
+  }
+
+  EXPECT_EQ(num_reports->load(), 0);
 }
 
 TEST_F(SymtabTest, TestDecodeCStringMaps) {

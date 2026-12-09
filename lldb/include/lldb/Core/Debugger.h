@@ -587,6 +587,10 @@ public:
   /// Shared thread pool. Use only with ThreadPoolTaskGroup.
   static llvm::ThreadPoolInterface &GetThreadPool();
 
+  /// Returns true if the calling thread is a GetThreadPool() worker. Always
+  /// false without LLVM_ENABLE_THREADS, where the thread pool has no workers.
+  static bool IsThreadPoolWorkerThread();
+
   /// Report warning events.
   ///
   /// Warning events will be delivered to any debuggers that have listeners
