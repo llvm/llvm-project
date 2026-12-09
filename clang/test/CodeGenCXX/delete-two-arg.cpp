@@ -1,4 +1,4 @@
-// RUN: %clang_cc1 -triple i686-pc-linux-gnu %s -o - -emit-llvm -verify | FileCheck %s
+// RUN: %clang_cc1 -triple i686-pc-linux-gnu %s -o - -emit-llvm -verify | FileCheck %s --check-prefixes=CHECK,OGCG
 // RUN: %if cir-enabled %{ %clang_cc1 -fclangir -triple i686-pc-linux-gnu %s -o - -emit-llvm -verify | FileCheck %s --check-prefixes=CHECK,CIR %}
 // expected-no-diagnostics
 
@@ -10,7 +10,8 @@ namespace test1 {
   // CHECK-LABEL: define{{.*}} void @_ZN5test11aEPNS_1AE(
   void a(A *x) {
     // CHECK:      load
-    // CHECK-NEXT: icmp {{eq|ne}} {{.*}}, null
+    // OGCG-NEXT:  icmp eq {{.*}}, null
+    // CIR-NEXT:   icmp ne {{.*}}, null
     // CHECK-NEXT: br i1
     // CHECK:      call void @_ZN5test11AdlEPvj(ptr noundef %{{.*}}, i32 noundef 4)
     delete x;
@@ -41,6 +42,8 @@ namespace test2 {
     // CHECK-NEXT: store ptr {{%.*}}, ptr [[P]], align 4
     // CHECK-NEXT: [[T0:%.*]] = load ptr, ptr [[P]], align 4
     // CHECK-NEXT: [[T1:%.*]] = icmp {{eq|ne}} ptr [[T0]], null
+    // OGCG-NEXT:  [[T1:%.*]] = icmp eq {{.*}}, null
+    // CIR-NEXT:   [[T1:%.*]] = icmp ne {{.*}}, null
     // CHECK-NEXT: br i1 [[T1]],
     // CHECK: [[T3:%.*]] = getelementptr inbounds i8, ptr [[T0]], i32 -4
     // CHECK-NEXT: [[T5:%.*]] = load i32, ptr [[T3]]
