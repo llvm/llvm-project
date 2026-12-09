@@ -1,6 +1,5 @@
 #include <stdio.h>
 #include <stdlib.h>
-#include <stdio.h>
 
 int a(int);
 int b(int);
@@ -19,11 +18,12 @@ int a(int val)
 int b(int val)
 {
     int rc = c(val);
-    int puts_val = puts("I am a string\n"); // thread step-out of puts into function b.
+    int puts_val =
+        puts("I am a string\n"); // thread step-out of puts into function b.
     if (!puts_val)
-        return -1;
+      return -1;
     else
-        printf("ptr=%d\n", puts_val);
+      printf("ptr=%d\n", puts_val);
     return rc;                // we should reach here after 3 step-over's.
 }
 
