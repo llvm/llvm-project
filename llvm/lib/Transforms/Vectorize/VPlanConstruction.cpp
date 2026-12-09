@@ -1097,8 +1097,11 @@ void VPlanTransforms::createInLoopReductionRecipes(VPlan &Plan,
       // VPReductionRecipe to apply the header mask. If the tail is folded,
       // select the phi for iterations past the end, as is done for reductions
       // that are not in-loop.
-      if (VPValue *HeaderMask = Plan.getVectorLoopRegion()->getHeaderMask()) {
-        VPValue *BackedgeV = PhiR->getBackedgeValue();
+      VPValue *HeaderMask = Plan.getVectorLoopRegion()->getHeaderMask();
+      VPValue *BackedgeV = PhiR->getBackedgeValue();
+      // A degenerate reduction, whose backedge value is the phi itself, does
+      // not change in the loop and needs no select.
+      if (HeaderMask && BackedgeV != PhiR) {
         VPRecipeBase *BackedgeR = BackedgeV->getDefiningRecipe();
         VPBuilder Builder = VPBuilder::getToInsertAfter(BackedgeR);
         VPInstruction *Sel =
