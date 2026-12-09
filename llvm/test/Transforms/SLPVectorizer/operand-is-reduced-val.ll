@@ -22,15 +22,27 @@ define i64 @src(i32 %a) {
 ; AARCH64-SAME: i32 [[A:%.*]]) {
 ; AARCH64-NEXT:  [[ENTRY:.*:]]
 ; AARCH64-NEXT:    [[TMP0:%.*]] = sext i32 [[A]] to i64
-; AARCH64-NEXT:    [[TMP1:%.*]] = insertelement <4 x i32> poison, i32 [[A]], i64 0
-; AARCH64-NEXT:    [[TMP2:%.*]] = shufflevector <4 x i32> [[TMP1]], <4 x i32> poison, <4 x i32> zeroinitializer
-; AARCH64-NEXT:    [[TMP3:%.*]] = sext <4 x i32> [[TMP2]] to <4 x i64>
-; AARCH64-NEXT:    [[TMP4:%.*]] = add nsw <4 x i64> [[TMP3]], splat (i64 4294967297)
-; AARCH64-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i64> [[TMP4]], <4 x i64> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 0, i32 1, i32 2, i32 3>
-; AARCH64-NEXT:    [[TMP8:%.*]] = and <8 x i64> [[TMP5]], <i64 1, i64 1, i64 1, i64 1, i64 -1, i64 -1, i64 -1, i64 -1>
-; AARCH64-NEXT:    [[TMP9:%.*]] = call i64 @llvm.vector.reduce.add.v8i64(<8 x i64> [[TMP8]])
-; AARCH64-NEXT:    [[OP_RDX:%.*]] = add i64 [[TMP9]], 4294967297
-; AARCH64-NEXT:    [[OP_RDX1:%.*]] = add i64 [[OP_RDX]], [[TMP0]]
+; AARCH64-NEXT:    [[TMP1:%.*]] = add nsw i64 [[TMP0]], 4294967297
+; AARCH64-NEXT:    [[TMP2:%.*]] = sext i32 [[A]] to i64
+; AARCH64-NEXT:    [[TMP3:%.*]] = add nsw i64 [[TMP2]], 4294967297
+; AARCH64-NEXT:    [[TMP4:%.*]] = add i64 [[TMP3]], [[TMP1]]
+; AARCH64-NEXT:    [[TMP5:%.*]] = and i64 [[TMP3]], 1
+; AARCH64-NEXT:    [[TMP6:%.*]] = add i64 [[TMP4]], [[TMP5]]
+; AARCH64-NEXT:    [[TMP7:%.*]] = sext i32 [[A]] to i64
+; AARCH64-NEXT:    [[TMP8:%.*]] = add nsw i64 [[TMP7]], 4294967297
+; AARCH64-NEXT:    [[TMP9:%.*]] = add i64 [[TMP8]], [[TMP6]]
+; AARCH64-NEXT:    [[TMP10:%.*]] = and i64 [[TMP8]], 1
+; AARCH64-NEXT:    [[TMP11:%.*]] = add i64 [[TMP9]], [[TMP10]]
+; AARCH64-NEXT:    [[TMP12:%.*]] = sext i32 [[A]] to i64
+; AARCH64-NEXT:    [[TMP13:%.*]] = add nsw i64 [[TMP12]], 4294967297
+; AARCH64-NEXT:    [[TMP14:%.*]] = add i64 [[TMP13]], [[TMP11]]
+; AARCH64-NEXT:    [[TMP15:%.*]] = and i64 [[TMP13]], 1
+; AARCH64-NEXT:    [[TMP16:%.*]] = add i64 [[TMP14]], [[TMP15]]
+; AARCH64-NEXT:    [[TMP17:%.*]] = sext i32 [[A]] to i64
+; AARCH64-NEXT:    [[TMP18:%.*]] = add nsw i64 [[TMP17]], 4294967297
+; AARCH64-NEXT:    [[TMP19:%.*]] = add i64 [[TMP18]], [[TMP16]]
+; AARCH64-NEXT:    [[TMP20:%.*]] = and i64 [[TMP18]], 1
+; AARCH64-NEXT:    [[OP_RDX1:%.*]] = add i64 [[TMP19]], [[TMP20]]
 ; AARCH64-NEXT:    ret i64 [[OP_RDX1]]
 ;
 entry:
