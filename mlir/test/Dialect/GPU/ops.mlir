@@ -228,6 +228,16 @@ module attributes {gpu.container_module} {
 
   gpu.binary @binary_3 <#gpu.select_object<1>> [#gpu.object<#nvvm.target, "">, #gpu.object<#nvvm.target<chip = "sm_90">, "">]
 
+  // CHECK: gpu.binary @binary_priority_1 <#gpu.select_object<0 : i64, priority = 101>>
+  gpu.binary @binary_priority_1 <#gpu.select_object<0, priority = 101>> [#gpu.object<#nvvm.target, "">]
+
+  // CHECK: gpu.binary @binary_priority_2 <#gpu.select_object<#nvvm.target<chip = "sm_90">, priority = 101>>
+  gpu.binary @binary_priority_2 <#gpu.select_object<#nvvm.target<chip = "sm_90">, priority = 101>> [#gpu.object<#nvvm.target, "">, #gpu.object<#nvvm.target<chip = "sm_90">, "">]
+
+  // Check that the default priority gets elided.
+  // CHECK: gpu.binary @binary_priority_3 <#gpu.select_object<1 : i64>>
+  gpu.binary @binary_priority_3 <#gpu.select_object<1, priority = 123>> [#gpu.object<#nvvm.target, "">, #gpu.object<#nvvm.target<chip = "sm_90">, "">]
+
   gpu.binary @binary_4 [#gpu.object<#nvvm.target, bin = "">,
                         #gpu.object<#nvvm.target, assembly = "">,
                         #gpu.object<#nvvm.target, offload = "">,
@@ -284,6 +294,18 @@ module attributes {gpu.container_module} {
     // CHECK: gpu.launch_func @kernels::@kernel_1 {{.*}} args(%[[VALUES]]#0 : f32, %[[VALUES]]#1 : memref<?xf32, 1>)
     gpu.launch_func @kernels::@kernel_1 blocks in (%cst, %cst, %cst) threads in (%cst, %cst, %cst) args(%values#0 : f32, %values#1 : memref<?xf32, 1>)
 
+    return
+  }
+
+  // The unregistered op may be a symbol table, so the launch is not resolved.
+  // CHECK-LABEL: func @launch_func_in_unregistered_region
+  func.func @launch_func_in_unregistered_region() {
+    %cst = arith.constant 8 : index
+    // CHECK: "unregistered_region"() ({
+    // CHECK: gpu.launch_func @kernels::@kernel_2 blocks in (%{{.*}}, %{{.*}}, %{{.*}}) threads in (%{{.*}}, %{{.*}}, %{{.*}})
+    "unregistered_region"() ({
+      gpu.launch_func @kernels::@kernel_2 blocks in (%cst, %cst, %cst) threads in (%cst, %cst, %cst)
+    }) : () -> ()
     return
   }
 

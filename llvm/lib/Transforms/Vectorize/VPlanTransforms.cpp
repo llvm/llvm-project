@@ -49,24 +49,21 @@ using namespace VPlanPatternMatch;
 using namespace SCEVPatternMatch;
 
 void VPlanTransforms::verifyIfRequested(VPlan &Plan) {
-  const VectorizeOptions &Opts =
-      Plan.getContext().getLibraryOptions().get<VectorizeOptions>();
+  const VectorizeOptions &Opts = getVectorizeOptions(Plan.getContext());
   if (Opts.vplan_verify_each && !verifyVPlanIsValid(Plan))
     report_fatal_error("Broken VPlan found, compilation aborted!");
 }
 
 #ifndef NDEBUG
 bool VPlanTransforms::isPrintingRequested(const VPlan &Plan) {
-  const VectorizeOptions &Opts =
-      Plan.getContext().getLibraryOptions().get<VectorizeOptions>();
+  const VectorizeOptions &Opts = getVectorizeOptions(Plan.getContext());
   return Opts.vplan_print_before_all || Opts.vplan_print_after_all ||
          !Opts.vplan_print_before.empty() || !Opts.vplan_print_after.empty();
 }
 
 void VPlanTransforms::printIfRequested(VPlan &Plan, Function *Fn,
                                        StringRef NumberedPassName, bool After) {
-  const VectorizeOptions &Opts =
-      Plan.getContext().getLibraryOptions().get<VectorizeOptions>();
+  const VectorizeOptions &Opts = getVectorizeOptions(Plan.getContext());
   bool All = After ? Opts.vplan_print_after_all : Opts.vplan_print_before_all;
   ArrayRef<StringRef> Passes =
       After ? Opts.vplan_print_after : Opts.vplan_print_before;
@@ -98,8 +95,7 @@ bool VPlanTransforms::tryToConvertVPInstructionsToVPRecipes(
   // Returns true if the access of \p AccessTy at \p Addr can be widened to a
   // consecutive vector access.
   auto IsConsecutiveAccess = [&](VPValue *Addr, Type *AccessTy) {
-    return !hasIrregularType(AccessTy, Plan.getDataLayout()) &&
-           vputils::getConstantStride(Addr, AccessTy, PSE, OuterLoop) == 1;
+    return vputils::getConstantStride(Addr, AccessTy, PSE, OuterLoop) == 1;
   };
 
   ReversePostOrderTraversal<VPBlockDeepTraversalWrapper<VPBlockBase *>> RPOT(
@@ -131,15 +127,16 @@ bool VPlanTransforms::tryToConvertVPInstructionsToVPRecipes(
         if (LoadInst *Load = dyn_cast<LoadInst>(Inst)) {
           bool IsConsecutive =
               IsConsecutiveAccess(VPI->getOperand(0), VPI->getScalarType());
-          NewRecipe = new VPWidenLoadRecipe(*Load, Ingredient.getOperand(0),
-                                            nullptr /*Mask*/, IsConsecutive,
-                                            *VPI, Ingredient.getDebugLoc());
+          NewRecipe = new VPWidenLoadRecipe(
+              *Load, Ingredient.getOperand(0), nullptr /*Mask*/, IsConsecutive,
+              Load->getAlign(), *VPI, Ingredient.getDebugLoc());
         } else if (StoreInst *Store = dyn_cast<StoreInst>(Inst)) {
           bool IsConsecutive = IsConsecutiveAccess(
               VPI->getOperand(1), VPI->getOperand(0)->getScalarType());
           NewRecipe = new VPWidenStoreRecipe(
               *Store, Ingredient.getOperand(1), Ingredient.getOperand(0),
-              nullptr /*Mask*/, IsConsecutive, *VPI, Ingredient.getDebugLoc());
+              nullptr /*Mask*/, IsConsecutive, Store->getAlign(), *VPI,
+              Ingredient.getDebugLoc());
         } else if (GetElementPtrInst *GEP = dyn_cast<GetElementPtrInst>(Inst)) {
           NewRecipe = new VPWidenGEPRecipe(GEP->getSourceElementType(),
                                            Ingredient.operands(), *VPI,
@@ -285,6 +282,7 @@ canHoistOrSinkWithNoAliasCheck(const MemoryLocation &MemLoc,
                                VPBasicBlock *FirstBB, VPBasicBlock *LastBB,
                                std::optional<SinkStoreInfo> SinkInfo = {}) {
   bool CheckReads = SinkInfo.has_value();
+  ScopedNoAliasAAResult ScopedNoAlias(FirstBB->getPlan()->getContext());
   for (VPBasicBlock *VPBB :
        VPBlockUtils::blocksInSingleSuccessorChainBetween(FirstBB, LastBB)) {
     for (VPRecipeBase &R : *VPBB) {
@@ -301,17 +299,11 @@ canHoistOrSinkWithNoAliasCheck(const MemoryLocation &MemLoc,
         // location.
         return false;
 
-      if (ScopedNoAliasAAResult::alias(*Loc, MemLoc) != AliasResult::NoAlias)
+      if (ScopedNoAlias.alias(*Loc, MemLoc) != AliasResult::NoAlias)
         return false;
     }
   }
   return true;
-}
-
-/// Get the value type of a VPInstruction or VPReplicateRecipe load or store.
-static Type *getLoadStoreValueType(VPSingleDefRecipe *R) {
-  bool IsLoad = vputils::getOpcode(R) == Instruction::Load;
-  return (IsLoad ? R : R->getOperand(0))->getScalarType();
 }
 
 /// Collect either replicated Loads or Stores grouped by their address SCEV and
@@ -336,7 +328,7 @@ collectGroupedReplicateMemOps(
 
       // For loads, operand 0 is address; for stores, operand 1 is address.
       VPValue *Addr = RepR.getOperand(IsLoad ? 0 : 1);
-      const Type *LoadStoreTy = getLoadStoreValueType(&RepR);
+      const Type *LoadStoreTy = vputils::getLoadStoreValueType(&RepR);
       const SCEV *AddrSCEV = vputils::getSCEVExprForVPValue(Addr, PSE, L);
       if (!isa<SCEVCouldNotCompute>(AddrSCEV))
         RecipesByAddressAndType[{AddrSCEV, LoadStoreTy}].push_back(&RepR);
@@ -439,7 +431,7 @@ static bool sinkScalarOperands(VPlan &Plan) {
         return cast<VPRecipeBase>(U)->getParent() != SinkTo;
       });
     }
-    SinkCandidate->moveBefore(*SinkTo, SinkTo->getFirstNonPhi());
+    SinkCandidate->moveBefore(SinkTo->getFirstNonPhi());
     for (VPValue *Op : SinkCandidate->operands())
       InsertIfValidSinkCandidate(SinkTo, Op);
     Changed = true;
@@ -537,7 +529,7 @@ static bool mergeReplicateRegionsIntoSuccessors(VPlan &Plan) {
     //
     // Move recipes to the successor region.
     for (VPRecipeBase &ToMove : make_early_inc_range(reverse(*Then1)))
-      ToMove.moveBefore(*Then2, Then2->getFirstNonPhi());
+      ToMove.moveBefore(Then2->getFirstNonPhi());
 
     auto *Merge1 = cast<VPBasicBlock>(Then1->getSingleSuccessor());
     auto *Merge2 = cast<VPBasicBlock>(Then2->getSingleSuccessor());
@@ -558,7 +550,7 @@ static bool mergeReplicateRegionsIntoSuccessors(VPlan &Plan) {
         Phi1ToMove.eraseFromParent();
         continue;
       }
-      Phi1ToMove.moveBefore(*Merge2, Merge2->begin());
+      Phi1ToMove.moveBefore(Merge2->begin());
     }
 
     // Remove the dead recipes in Region1's entry block.
@@ -621,12 +613,11 @@ static VPRegionBlock *createReplicateRegion(VPReplicateRecipe *PredRecipe,
   SmallVector<VPUser *> Defs = {RecipeWithoutMask};
   if (RecipeWithoutMask->getScalarType()->isStructTy())
     Defs = to_vector(RecipeWithoutMask->users());
-  for (VPUser *U : Defs) {
-    auto *Def = cast<VPReplicateRecipe>(U);
+  for (VPReplicateRecipe *Def : map_range(Defs, CastTo<VPReplicateRecipe>)) {
     assert((Def == RecipeWithoutMask ||
             Def->getOpcode() == Instruction::ExtractValue) &&
            "only extracts can use a predicated struct");
-    Def->moveBefore(*Pred, Pred->end());
+    Def->moveBefore(Pred->end());
     if (Def->user_empty())
       continue;
     auto *PHIRecipe = new VPPredInstPHIRecipe(Def, Def->getDebugLoc());
@@ -685,7 +676,7 @@ bool VPlanTransforms::mergeBlocksIntoPredecessors(VPlan &Plan) {
   for (VPBasicBlock *VPBB : WorkList) {
     VPBasicBlock *PredVPBB = cast<VPBasicBlock>(VPBB->getSinglePredecessor());
     for (VPRecipeBase &R : make_early_inc_range(*VPBB))
-      R.moveBefore(*PredVPBB, PredVPBB->end());
+      R.moveBefore(PredVPBB->end());
     VPBlockUtils::disconnectBlocks(PredVPBB, VPBB);
     auto *ParentRegion = VPBB->getParent();
     if (ParentRegion && ParentRegion->getExiting() == VPBB)
@@ -861,7 +852,7 @@ static void legalizeAndOptimizeInductions(VPlan &Plan) {
     }
   }
 
-  VPBuilder Builder(HeaderVPBB, HeaderVPBB->getFirstNonPhi());
+  VPBuilder Builder(HeaderVPBB->getFirstNonPhi());
   for (VPWidenInductionRecipe *PhiR : WideIVs) {
     // Replace wide pointer inductions which have only their scalars used by
     // PtrAdd(IndStart, ScalarIVSteps (0, Step)).
@@ -961,10 +952,16 @@ getOptimizableIVOf(VPValue *VPV, PredicatedScalarEvolution &PSE) {
              !isa<SCEVCouldNotCompute>(StepSCEV) &&
              IVStepSCEV == SE.getNegativeSCEV(StepSCEV);
     }
-    default:
+    default: {
+      // The pointer induction step is in bytes, so only an i8 GEP of the IV
+      // by the step is an increment.
+      Type *SrcElemTy;
+      ArrayRef<VPValue *> Ops;
       return ID.getKind() == InductionDescriptor::IK_PtrInduction &&
-             match(VPV, m_GetElementPtr(m_Specific(WideIV),
-                                        m_Specific(WideIV->getStepValue())));
+             match(VPV, m_GetElementPtr(SrcElemTy, Ops)) &&
+             SrcElemTy->isIntegerTy(8) && Ops.size() == 2 &&
+             Ops[0] == WideIV && Ops[1] == IVStep;
+    }
     }
     llvm_unreachable("should have been covered by switch above");
   };
@@ -1141,7 +1138,7 @@ void VPlanTransforms::optimizeInductionLiveOutUsers(
   // Compute end values for all inductions.
   VPRegionBlock *VectorRegion = Plan.getVectorLoopRegion();
   auto *VectorPH = cast<VPBasicBlock>(VectorRegion->getSinglePredecessor());
-  VPBuilder VectorPHBuilder(VectorPH, VectorPH->getFirstNonPhi());
+  VPBuilder VectorPHBuilder(VectorPH->getFirstNonPhi());
   DenseMap<VPValue *, VPValue *> EndValues;
   VPValue *ResumeTC =
       Plan.hasTailFolded() ? Plan.getTripCount() : &Plan.getVectorTripCount();
@@ -1166,43 +1163,23 @@ void VPlanTransforms::optimizeInductionLiveOutUsers(
 
   // Then, optimize exit block users.
   for (VPIRBasicBlock *ExitVPBB : Plan.getExitBlocks()) {
-    for (VPRecipeBase &R : ExitVPBB->phis()) {
-      auto *ExitIRI = cast<VPIRPhi>(&R);
-
+    for (VPIRPhi &ExitIRI : map_range(ExitVPBB->phis(), CastTo<VPIRPhi>)) {
       for (auto [Idx, PredVPBB] : enumerate(ExitVPBB->getPredecessors())) {
         VPValue *Escape = nullptr;
         if (PredVPBB == MiddleVPBB) {
-          Escape = optimizeLatchExitInductionUser(
-              Plan, ExitIRI->getOperand(Idx), EndValues, PSE);
+          Escape = optimizeLatchExitInductionUser(Plan, ExitIRI.getOperand(Idx),
+                                                  EndValues, PSE);
           if (!Escape)
             Escape = optimizeLatchExitIVUserViaSCEV(
-                Plan, ExitIRI->getOperand(Idx), PSE, ResumeTC, L);
+                Plan, ExitIRI.getOperand(Idx), PSE, ResumeTC, L);
         } else {
-          Escape = optimizeEarlyExitInductionUser(
-              Plan, ExitIRI->getOperand(Idx), PSE);
+          Escape = optimizeEarlyExitInductionUser(Plan, ExitIRI.getOperand(Idx),
+                                                  PSE);
         }
         if (Escape)
-          ExitIRI->setOperand(Idx, Escape);
+          ExitIRI.setOperand(Idx, Escape);
       }
     }
-  }
-}
-
-void VPlanTransforms::removeRedundantExpandSCEVRecipes(VPlan &Plan) {
-  DenseMap<const SCEV *, VPValue *> SCEV2VPV;
-
-  for (VPExpandSCEVRecipe &ExpR :
-       make_early_inc_range(make_isa_range<VPExpandSCEVRecipe>(
-           *Plan.getEntry()->getEntryBasicBlock()))) {
-    const auto &[V, Inserted] = SCEV2VPV.try_emplace(ExpR.getSCEV(), &ExpR);
-    if (Inserted)
-      continue;
-
-    ExpR.replaceAllUsesWith(V->second);
-    if (&ExpR == Plan.getTripCount())
-      Plan.resetTripCount(V->second);
-
-    ExpR.eraseFromParent();
   }
 }
 
@@ -1295,6 +1272,11 @@ static VPValue *simplifyRecipe(VPlan &Plan, VPSingleDefRecipe *Def) {
 
   VPValue *A, *B;
 
+  // icmp Pred X, X -> true if Pred is true when equal, false otherwise.
+  CmpPredicate Pred;
+  if (match(Def, m_ICmp(Pred, m_VPValue(A), m_Deferred(A))))
+    return ICmpInst::isTrueWhenEqual(Pred) ? Plan.getTrue() : Plan.getFalse();
+
   if (match(Def, m_c_Add(m_VPValue(A), m_ZeroInt())))
     return A;
 
@@ -1328,11 +1310,6 @@ static VPValue *simplifyRecipe(VPlan &Plan, VPSingleDefRecipe *Def) {
                               m_VPValue()))) &&
       A->getScalarType() == Def->getScalarType())
     return A;
-
-  // Simplify MaskedCond with no block mask to its single operand.
-  if (match(Def, m_VPInstruction<VPInstruction::MaskedCond>()) &&
-      !cast<VPInstruction>(Def)->isMasked())
-    return Def->getOperand(0);
 
   // Look through ExtractLastLane.
   if (match(Def, m_ExtractLastLane(m_VPValue(A)))) {
@@ -1385,22 +1362,29 @@ static VPValue *simplifyRecipe(VPlan &Plan, VPSingleDefRecipe *Def) {
       A->getScalarType() == Def->getScalarType())
     return A;
 
+  // Replace extract-lane(0, canonical-WIDEN-INDUCTION) with the region's
+  // scalar canonical IV.
+  VPWidenIntOrFpInductionRecipe *WidenIV;
+  if (match(Def, m_ExtractLane(m_ZeroInt(), m_CanonicalWidenIV(WidenIV))))
+    return WidenIV->getRegion()->getCanonicalIV();
+
   // Some simplifications can only be applied after unrolling. Perform them
   // below.
   if (!Plan.isUnrolled())
     return nullptr;
+
+  // After unrolling, ExtractPenultimateElement extracts from a single part, so
+  // all lanes of a single-scalar operand are the same.
+  if (match(Def, m_ExtractPenultimateElement(m_VPValue(A))) &&
+      isa<VPIRValue, VPInstruction, VPReplicateRecipe>(A) &&
+      vputils::isSingleScalar(A))
+    return A;
 
   // Simplify extracts of the same single-scalar.
   if (match(Def, m_VPInstruction<VPInstruction::ExtractLane>()) &&
       all_equal(drop_begin(Def->operands())) &&
       vputils::isSingleScalar(Def->getOperand(1)))
     return Def->getOperand(1);
-
-  // Replace extract-lane(0, canonical-WIDEN-INDUCTION) with the region's
-  // scalar canonical IV.
-  VPWidenIntOrFpInductionRecipe *WidenIV;
-  if (match(Def, m_ExtractLane(m_ZeroInt(), m_CanonicalWidenIV(WidenIV))))
-    return WidenIV->getRegion()->getCanonicalIV();
 
   // Simplify unrolled VectorPointer without offset, or with zero offset, to
   // just the pointer operand.
@@ -1414,9 +1398,6 @@ static VPValue *simplifyRecipe(VPlan &Plan, VPSingleDefRecipe *Def) {
     if (!Steps->getStartIndex() && vputils::onlyFirstLaneUsed(Steps))
       return Steps->getOperand(0);
 
-  if (Plan.getConcreteUF() == 1 && match(Def, m_ExtractLastPart(m_VPValue(A))))
-    return A;
-
   return nullptr;
 }
 
@@ -1429,15 +1410,23 @@ static bool isAvailableAtEndOf(VPValue *V, const VPBasicBlock *VPBB) {
 
 namespace {
 /// Inserter for VPBuilderBase which appends all created VPSingleDefRecipes to a
-/// worklist, so they get combined as well.
+/// worklist, as well as operands to erased recipes, so they get combined as
+/// well.
 struct VPCombineInserter {
-  SmallVectorImpl<VPSingleDefRecipe *> &Worklist;
+  using WorklistTy =
+      SetVector<VPSingleDefRecipe *, SmallVector<VPSingleDefRecipe *, 256>>;
+  WorklistTy &Worklist;
 
-  void insertHelper(VPRecipeBase *R, VPBasicBlock *VPBB,
-                    VPBasicBlock::iterator It) {
-    VPBB->insert(R, It);
+  void insertHelper(VPRecipeBase *R, VPBasicBlock::iterator It) {
+    R->insertBefore(It);
     if (auto *Def = dyn_cast<VPSingleDefRecipe>(R))
-      Worklist.push_back(Def);
+      Worklist.insert(Def);
+  }
+
+  void eraseRecipe(VPRecipeBase *R) {
+    SmallVector<VPValue *> Ops(R->operands());
+    R->eraseFromParent();
+    Worklist.insert_range(make_isa_range<VPSingleDefRecipe>(Ops));
   }
 };
 
@@ -1504,6 +1493,17 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
             m_c_BinaryOr(m_OneUse(m_LogicalAnd(m_VPValue(X), m_VPValue(Y))),
                          m_VPValue(Z, m_Not(m_Deferred(X))))))
     return Builder.createLogicalOr(Z, Y);
+
+  // (headermask && X) && Y -> headermask && (X && Y)
+  // Keep the header mask outermost, so it can be simplified further when tail
+  // folding, e.g. in optimizeEVLMasks.
+  VPValue *HeaderMask;
+  if (CanCreateNewRecipe &&
+      match(Def,
+            m_LogicalAnd(m_LogicalAnd(m_VPValue(HeaderMask, m_HeaderMask()),
+                                      m_VPValue(X)),
+                         m_VPValue(Y))))
+    return Builder.createLogicalAnd(HeaderMask, Builder.createLogicalAnd(X, Y));
 
   // select C, false, true -> not C
   VPValue *C;
@@ -1629,8 +1629,8 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
                     U->getOperand(1) != Cmp && U->getOperand(2) != Cmp);
           })) {
         Cmp->setPredicate(CmpInst::getInversePredicate(Pred));
-        for (VPUser *U : to_vector(Cmp->users())) {
-          auto *R = cast<VPSingleDefRecipe>(U);
+        for (VPSingleDefRecipe *R :
+             to_vector(map_range(Cmp->users(), CastTo<VPSingleDefRecipe>))) {
           if (match(R, m_Select(m_Specific(Cmp), m_VPValue(X), m_VPValue(Y)))) {
             // select (cmp pred), X, Y -> select (cmp inv_pred), Y, X
             R->setOperand(1, Y);
@@ -1758,8 +1758,8 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
     auto *Phi = cast<VPPhi>(X);
     // If Phi has a second user (besides IVInc's defining recipe), it must be
     // Inc = Phi + Y for the fold to apply.
-    auto *Inc = dyn_cast_if_present<VPSingleDefRecipe>(
-        findUserOf(Phi, m_Add(m_Specific(Phi), m_Specific(Y))));
+    auto *Inc = findSingleUser<VPSingleDefRecipe>(
+        Phi, m_Add(m_Specific(Phi), m_Specific(Y)));
     if ((Phi->getNumUsers() == 1 || (Phi->getNumUsers() == 2 && Inc)) &&
         isAvailableAtEndOf(Y, Phi->getIncomingBlock(0))) {
       Def->replaceAllUsesWith(IVInc);
@@ -1785,13 +1785,13 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
 }
 
 void VPlanTransforms::combineRecipes(VPlan &Plan) {
-  SmallVector<VPSingleDefRecipe *, 256> Worklist;
+  VPCombineInserter::WorklistTy Worklist;
   PostOrderTraversal<VPBlockDeepTraversalWrapper<VPBlockBase *>> POT(
       Plan.getEntry());
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(POT))
     for (VPSingleDefRecipe &Def :
          make_isa_range<VPSingleDefRecipe>(reverse(*VPBB)))
-      Worklist.push_back(&Def);
+      Worklist.insert(&Def);
 
   [[maybe_unused]] unsigned InitWorklistSize = Worklist.size();
 
@@ -1800,6 +1800,10 @@ void VPlanTransforms::combineRecipes(VPlan &Plan) {
     assert(Worklist.size() < InitWorklistSize * 2 &&
            "Worklist is growing large, possible cycle?");
     VPSingleDefRecipe *Def = Worklist.pop_back_val();
+    if (vputils::isDeadRecipe(*Def)) {
+      Builder.eraseRecipe(Def);
+      continue;
+    }
     Builder.setInsertPoint(Def);
     VPSingleDefRecipe *New = combineRecipe(Plan, Def, Builder);
     if (!New)
@@ -1807,11 +1811,11 @@ void VPlanTransforms::combineRecipes(VPlan &Plan) {
     if (New != Def) {
       // Replace the recipe with a new one.
       Def->replaceAllUsesWith(New);
-      Def->eraseFromParent();
-      // TODO: Append users to the worklist (might need a setvector)
+      Builder.eraseRecipe(Def);
+      // TODO: Append users to the worklist.
     } else if (vputils::isDeadRecipe(*Def)) {
       // Recipe was modified - it may be dead now.
-      Def->eraseFromParent();
+      Builder.eraseRecipe(Def);
     }
   }
 }
@@ -1830,33 +1834,6 @@ void VPlanTransforms::simplifyReverses(VPlan &Plan) {
     for (VPRecipeBase &R : make_early_inc_range(*VPBB))
       if (match(&R, m_Reverse(m_Reverse(m_VPValue(X)))))
         R.getVPSingleValue()->replaceAllUsesWith(X);
-}
-
-/// Reassociate (headermask && x) && y -> headermask && (x && y) to allow the
-/// header mask to be simplified further when tail folding, e.g. in
-/// optimizeEVLMasks.
-static void reassociateHeaderMask(VPlan &Plan) {
-  VPValue *HeaderMask = Plan.getVectorLoopRegion()->getHeaderMask();
-  if (!HeaderMask)
-    return;
-
-  SmallVector<VPUser *> Worklist;
-  for (VPUser *U : HeaderMask->users())
-    if (match(U, m_LogicalAnd(m_Specific(HeaderMask), m_VPValue())))
-      append_range(Worklist, cast<VPSingleDefRecipe>(U)->users());
-
-  while (!Worklist.empty()) {
-    auto *R = dyn_cast<VPSingleDefRecipe>(Worklist.pop_back_val());
-    VPValue *X, *Y;
-    if (!R || !match(R, m_LogicalAnd(
-                            m_LogicalAnd(m_Specific(HeaderMask), m_VPValue(X)),
-                            m_VPValue(Y))))
-      continue;
-    append_range(Worklist, R->users());
-    VPBuilder Builder(R);
-    R->replaceAllUsesWith(
-        Builder.createLogicalAnd(HeaderMask, Builder.createLogicalAnd(X, Y)));
-  }
 }
 
 static std::optional<Instruction::BinaryOps>
@@ -1883,13 +1860,13 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
            vp_depth_first_deep(Plan.getEntry()))) {
     for (VPRecipeBase &R : make_early_inc_range(reverse(*VPBB))) {
       if (!isa<VPWidenRecipe, VPWidenGEPRecipe, VPReplicateRecipe,
-               VPWidenIntrinsicRecipe>(&R))
+               VPWidenIntrinsicRecipe, VPWidenLoadRecipe>(&R))
         continue;
       auto *RepR = dyn_cast<VPReplicateRecipe>(&R);
       if (RepR && (RepR->isSingleScalar() || RepR->isPredicated()))
         continue;
 
-      auto *RepOrWidenR = cast<VPRecipeWithIRFlags>(&R);
+      auto *RepOrWidenR = cast<VPSingleDefRecipe>(&R);
       if (RepR && RepR->getOpcode() == Instruction::Store &&
           vputils::isSingleScalar(RepR->getOperand(1))) {
         auto *Clone = new VPReplicateRecipe(
@@ -1928,15 +1905,18 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
         continue;
       }
 
-      // Skip recipes that aren't single scalars.
-      if (!vputils::isSingleScalar(RepOrWidenR))
+      // Skip recipes that aren't single scalars or have no underlying
+      // instruction to create a single-scalar recipe from.
+      if (!RepOrWidenR->getUnderlyingValue() ||
+          !vputils::isSingleScalar(RepOrWidenR))
         continue;
 
       // Predicate to check if a user of Op introduces extra broadcasts.
       auto IntroducesBCastOf = [](const VPValue *Op) {
         return [Op](const VPUser *U) {
           if (auto *VPI = dyn_cast<VPInstruction>(U)) {
-            if (is_contained({VPInstruction::ExtractLastLane,
+            if (is_contained({VPInstruction::ExtractLane,
+                              VPInstruction::ExtractLastLane,
                               VPInstruction::ExtractLastPart,
                               VPInstruction::ExtractPenultimateElement},
                              VPI->getOpcode()))
@@ -1946,7 +1926,11 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
         };
       };
 
-      if (any_of(RepOrWidenR->users(), IntroducesBCastOf(RepOrWidenR)) &&
+      // Skip narrowing if it adds a broadcast of the result without removing a
+      // broadcast of an operand. Always narrow loads, as a scalar load plus a
+      // broadcast is cheaper than a gather.
+      if (!isa<VPWidenLoadRecipe>(RepOrWidenR) &&
+          any_of(RepOrWidenR->users(), IntroducesBCastOf(RepOrWidenR)) &&
           none_of(RepOrWidenR->operands(), [&](VPValue *Op) {
             if (any_of(
                     make_filter_range(Op->users(), not_equal_to(RepOrWidenR)),
@@ -1957,13 +1941,21 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
             bool LiveInNeedsBroadcast =
                 isa<VPIRValue>(Op) && !isa<VPConstant>(Op);
             auto *OpR = dyn_cast<VPReplicateRecipe>(Op);
-            return LiveInNeedsBroadcast || (OpR && OpR->isSingleScalar());
+            // Single-scalar loads are narrowed when this walk reaches them,
+            // after their users.
+            bool IsSingleScalarLoad =
+                isa<VPWidenLoadRecipe>(Op) && vputils::isSingleScalar(Op);
+            return LiveInNeedsBroadcast || (OpR && OpR->isSingleScalar()) ||
+                   IsSingleScalarLoad;
           }))
         continue;
 
+      // Wide loads carry no IR flags.
+      auto *FlagsR = dyn_cast<VPRecipeWithIRFlags>(RepOrWidenR);
+      VPIRFlags Flags = FlagsR ? VPIRFlags(*FlagsR) : VPIRFlags();
       auto *Clone = VPBuilder::createSingleScalarOp(
           vputils::getOpcode(RepOrWidenR), RepOrWidenR->operands(),
-          /*Mask=*/nullptr, *RepOrWidenR, getMetadataOf(RepOrWidenR),
+          /*Mask=*/nullptr, Flags, getMetadataOf(RepOrWidenR),
           DebugLoc::getUnknown(), RepOrWidenR->getScalarType(),
           RepOrWidenR->getUnderlyingInstr());
       Clone->insertBefore(RepOrWidenR);
@@ -1987,8 +1979,12 @@ static void removeCommonBlendMask(VPBlendRecipe *Blend) {
     if (!match(Blend->getMask(I),
                m_LogicalAnd(m_Specific(CommonEdgeMask), m_VPValue())))
       return;
-  for (unsigned I = 0; I < Blend->getNumIncomingValues(); I++)
-    Blend->setMask(I, Blend->getMask(I)->getDefiningRecipe()->getOperand(1));
+  for (unsigned I = 0; I < Blend->getNumIncomingValues(); I++) {
+    auto *OldMask = cast<VPSingleDefRecipe>(Blend->getMask(I));
+    Blend->setMask(I, OldMask->getOperand(1));
+    if (OldMask->user_empty())
+      OldMask->eraseFromParent();
+  }
 }
 
 /// Normalize and simplify VPBlendRecipes. Should be run after combineRecipes
@@ -2112,12 +2108,15 @@ static bool optimizeVectorInductionWidthForTCAndVFUF(VPlan &Plan,
       continue;
 
     // Currently only handle cases where the single user is a header-mask
-    // comparison with the backedge-taken-count.
+    // comparison with the backedge-taken-count, TC - 1.
     VPUser *SingleUser = WideIV->getSingleUser();
+    VPValue *BTC;
     if (!SingleUser ||
-        !match(SingleUser,
-               m_ICmp(m_Specific(WideIV),
-                      m_Broadcast(m_Specific(Plan.getBackedgeTakenCount())))))
+        !match(
+            SingleUser,
+            m_ICmp(m_Specific(WideIV),
+                   m_Broadcast(m_VPValue(
+                       BTC, m_Sub(m_Specific(Plan.getTripCount()), m_One()))))))
       continue;
 
     // Update IV operands and comparison bound to use new narrower type.
@@ -2129,9 +2128,9 @@ static bool optimizeVectorInductionWidthForTCAndVFUF(VPlan &Plan,
         WideIV->getInductionDescriptor(), *WideIV, WideIV->getDebugLoc());
     NewWideIV->insertBefore(WideIV);
 
-    auto *NewBTC = new VPWidenCastRecipe(
-        Instruction::Trunc, Plan.getOrCreateBackedgeTakenCount(), NewIVTy,
-        nullptr, VPIRFlags::getDefaultFlags(Instruction::Trunc));
+    auto *NewBTC =
+        new VPWidenCastRecipe(Instruction::Trunc, BTC, NewIVTy, nullptr,
+                              VPIRFlags::getDefaultFlags(Instruction::Trunc));
     Plan.getVectorPreheader()->appendRecipe(NewBTC);
     auto *Cmp = cast<VPInstruction>(WideIV->getSingleUser());
     Cmp->replaceAllUsesWith(
@@ -2187,13 +2186,11 @@ static bool replaceMaskWithCompareForScalarPlan(VPlan &Plan,
 
   bool MadeChange = false;
   VPBuilder Builder;
-  VPRegionBlock *VectorRegion = Plan.getVectorLoopRegion();
-  VPBasicBlock *PreheaderVPBB = Plan.getVectorPreheader();
-  VPBasicBlock *ExitingVPBB = VectorRegion->getExitingBasicBlock();
 
   VPValue *Start, *TC;
   uint64_t Idx;
-  for (VPBasicBlock *VPBB : {PreheaderVPBB, ExitingVPBB}) {
+  for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
+           vp_depth_first_deep(Plan.getEntry()))) {
     for (VPRecipeBase &R : make_early_inc_range(*VPBB)) {
       if (!match(&R, m_ExtractVectorForPart(
                          m_WideActiveLaneMask(m_VPValue(Start), m_VPValue(TC),
@@ -2218,6 +2215,29 @@ static bool replaceMaskWithCompareForScalarPlan(VPlan &Plan,
   return MadeChange;
 }
 
+/// Return true if the branch \p Term with condition \p Cond (null if \p Term
+/// has no condition operand) is the vector loop's latch check.
+static bool isVectorLatchCheck(VPRecipeBase *Term, VPValue *Cond, VPlan &Plan) {
+  // BranchOnCount compares the canonical IV increment against the vector trip
+  // count, plus an offset for epilogue loops.
+  VPValue *Offset = nullptr;
+  auto m_CanIVInc = m_Add(m_VPValue(), m_Specific(&Plan.getVFxUF()));
+  if (match(Term,
+            m_BranchOnCount(
+                m_CombineOr(m_CanIVInc, m_c_Add(m_CanIVInc, m_VPValue(Offset))),
+                m_VPValue())))
+    return !Offset || Offset->isDefinedOutsideLoopRegions();
+
+  if (!Cond)
+    return false;
+
+  // The active-lane-mask form used when the tail is folded by masking.
+  return match(Cond,
+               m_Not(m_CombineOr(m_WideActiveLaneMask(),
+                                 m_ExtractVectorForPart(m_WideActiveLaneMask(),
+                                                        m_ZeroInt()))));
+}
+
 /// Try to simplify the branch condition of \p Plan. This may restrict the
 /// resulting plan to \p BestVF and \p BestUF.
 static bool simplifyBranchConditionForVFAndUF(VPlan &Plan, ElementCount BestVF,
@@ -2226,22 +2246,13 @@ static bool simplifyBranchConditionForVFAndUF(VPlan &Plan, ElementCount BestVF,
   VPRegionBlock *VectorRegion = Plan.getVectorLoopRegion();
   VPBasicBlock *ExitingVPBB = VectorRegion->getExitingBasicBlock();
   auto *Term = &ExitingVPBB->back();
-  VPValue *Cond;
-  VPValue *Offset = nullptr;
-  auto m_CanIVInc = m_Add(m_VPValue(), m_Specific(&Plan.getVFxUF()));
-  // Check if the branch condition compares the canonical IV increment (for main
-  // loop), or the canonical IV increment plus an offset (for epilog loop).
-  bool MatchedCanIVInc =
-      match(Term,
-            m_BranchOnCount(
-                m_CombineOr(m_CanIVInc, m_c_Add(m_CanIVInc, m_VPValue(Offset))),
-                m_VPValue())) &&
-      (!Offset || Offset->isDefinedOutsideLoopRegions());
-  if (MatchedCanIVInc ||
-      match(Term,
-            m_BranchOnCond(m_Not(m_ExtractVectorForPart(
-                m_WideActiveLaneMask(m_VPValue(), m_VPValue(), m_VPValue()),
-                m_ZeroInt()))))) {
+
+  // Find the branch condition, if there is one.
+  VPValue *Cond = nullptr;
+  if (!match(Term, m_BranchOnCond(m_VPValue(Cond))))
+    match(Term, m_BranchOnTwoConds(m_VPValue(), m_VPValue(Cond)));
+
+  if (isVectorLatchCheck(Term, Cond, Plan)) {
     // Try to simplify the branch condition if VectorTC <= VF * UF when the
     // latch terminator is BranchOnCount or
     // BranchOnCond(Not(ExtractVectorForPart(WideActiveLaneMask), 0))
@@ -2257,13 +2268,8 @@ static bool simplifyBranchConditionForVFAndUF(VPlan &Plan, ElementCount BestVF,
     const SCEV *C = SE.getElementCount(VectorTripCount->getType(), NumElements);
     if (!SE.isKnownPredicate(CmpInst::ICMP_ULE, VectorTripCount, C))
       return false;
-  } else if (match(Term, m_BranchOnCond(m_VPValue(Cond))) ||
-             match(Term, m_BranchOnTwoConds(m_VPValue(), m_VPValue(Cond)))) {
-    // For BranchOnCond, check if we can prove the condition to be true using VF
-    // and UF.
-    if (!isConditionTrueViaVFAndUF(Cond, Plan, BestVF, BestUF, PSE))
-      return false;
-  } else {
+  } else if (!Cond ||
+             !isConditionTrueViaVFAndUF(Cond, Plan, BestVF, BestUF, PSE)) {
     return false;
   }
 
@@ -2314,6 +2320,12 @@ void VPlanTransforms::clearReductionWrapFlags(VPlan &Plan) {
   }
 }
 
+static Align getLoadAlign(const VPSingleDefRecipe *R) {
+  if (auto *MemR = dyn_cast<VPWidenMemoryRecipe>(R))
+    return MemR->getAlign();
+  return cast<LoadInst>(R->getUnderlyingInstr())->getAlign();
+}
+
 namespace {
 struct VPCSEDenseMapInfo : public DenseMapInfo<VPSingleDefRecipe *> {
   /// If recipe \p R will lower to a GEP with a non-i8 source element type,
@@ -2343,13 +2355,12 @@ struct VPCSEDenseMapInfo : public DenseMapInfo<VPSingleDefRecipe *> {
     if (!C || (!C->first && C->second == Instruction::Alloca))
       return false;
 
-    // Widened loads (including the EVL variant) are handled, as cse() only
-    // reuses them within a block with no intervening memory write. Any other
-    // memory access is rejected.
+    // Loads are handled as cse() only reuses them within a block with no
+    // intervening memory write. Any other memory access is rejected.
     if (Def->mayWriteToMemory())
       return false;
     return !Def->mayReadFromMemory() ||
-           isa<VPWidenLoadRecipe, VPWidenLoadEVLRecipe>(Def);
+           (!C->first && C->second == Instruction::Load);
   }
 
   /// Hash the underlying data of \p Def.
@@ -2363,10 +2374,14 @@ struct VPCSEDenseMapInfo : public DenseMapInfo<VPSingleDefRecipe *> {
         return hash_combine(Result, RFlags->getPredicate());
     if (auto *SIVSteps = dyn_cast<VPScalarIVStepsRecipe>(Def))
       return hash_combine(Result, SIVSteps->getInductionOpcode());
+    if (auto *DIV = dyn_cast<VPDerivedIVRecipe>(Def))
+      return hash_combine(Result, DIV->getInductionKind(), DIV->getFPBinOp());
     // Fold in the separately stored consecutive flag. Alignment is left out and
     // handled by cse.
     if (auto *Load = dyn_cast<VPWidenMemoryRecipe>(Def))
       return hash_combine(Result, Load->isConsecutive());
+    if (auto *ExpSCEV = dyn_cast<VPExpandSCEVRecipe>(Def))
+      return hash_combine(Result, ExpSCEV->getSCEV());
     return Result;
   }
 
@@ -2391,10 +2406,20 @@ struct VPCSEDenseMapInfo : public DenseMapInfo<VPSingleDefRecipe *> {
       if (LSIV->getInductionOpcode() !=
           cast<VPScalarIVStepsRecipe>(R)->getInductionOpcode())
         return false;
+    if (auto *LDIV = dyn_cast<VPDerivedIVRecipe>(L)) {
+      auto *RDIV = cast<VPDerivedIVRecipe>(R);
+      if (LDIV->getInductionKind() != RDIV->getInductionKind() ||
+          LDIV->getFPBinOp() != RDIV->getFPBinOp())
+        return false;
+    }
     // Compare the separately stored consecutive flag. Alignment is left out and
     // handled by cse.
     if (auto *LL = dyn_cast<VPWidenMemoryRecipe>(L))
       if (LL->isConsecutive() != cast<VPWidenMemoryRecipe>(R)->isConsecutive())
+        return false;
+    // Whether to expand in IR is left out and handled by cse.
+    if (auto *LExp = dyn_cast<VPExpandSCEVRecipe>(L))
+      if (LExp->getSCEV() != cast<VPExpandSCEVRecipe>(R)->getSCEV())
         return false;
     // Phi recipes can only be equal if they are in the same VPBB, as they
     // implicitly depend on their predecessors.
@@ -2418,8 +2443,8 @@ struct VPCSEDenseMapInfo : public DenseMapInfo<VPSingleDefRecipe *> {
 /// Plan.
 void VPlanTransforms::cse(VPlan &Plan, const VPDominatorTree &VPDT) {
   DenseMap<VPSingleDefRecipe *, VPSingleDefRecipe *, VPCSEDenseMapInfo> CSEMap;
-  // CSE map for widened loads. Must be cleared on recipes that may write to
-  // memory, and at the end of each VPBB.
+  // CSE map for loads. Must be cleared on recipes that may write to memory, and
+  // at the end of each VPBB.
   DenseMap<VPSingleDefRecipe *, VPSingleDefRecipe *, VPCSEDenseMapInfo>
       LoadCSEMap;
 
@@ -2432,7 +2457,7 @@ void VPlanTransforms::cse(VPlan &Plan, const VPDominatorTree &VPDT) {
       auto *Def = dyn_cast<VPSingleDefRecipe>(&R);
       if (!Def || !VPCSEDenseMapInfo::canHandle(Def))
         continue;
-      bool IsLoad = isa<VPWidenLoadRecipe, VPWidenLoadEVLRecipe>(Def);
+      bool IsLoad = vputils::getOpcode(Def) == Instruction::Load;
       auto [It, Inserted] =
           (IsLoad ? LoadCSEMap : CSEMap).try_emplace(Def, Def);
       if (Inserted)
@@ -2442,16 +2467,21 @@ void VPlanTransforms::cse(VPlan &Plan, const VPDominatorTree &VPDT) {
       if (!VPDT.dominates(V->getParent(), VPBB))
         continue;
       if (IsLoad) {
-        auto *EarlierLoad = cast<VPWidenMemoryRecipe>(V);
-        auto *Load = cast<VPWidenMemoryRecipe>(Def);
-        if (EarlierLoad->getAlign() < Load->getAlign()) {
-          // Record Load as the candidate for subsequent loads, as it may be
-          // reusable where EarlierLoad is not.
+        if (getLoadAlign(V) < getLoadAlign(Def)) {
+          // Record Def as the candidate for subsequent loads, as it may be
+          // reusable where V is not.
           It->second = Def;
           continue;
         }
         // Keep only metadata common to both loads on the survivor.
-        EarlierLoad->intersect(*Load);
+        cast<VPIRMetadata>(V)->intersect(*cast<VPIRMetadata>(Def));
+      }
+      // Only expansions in IR can replace expansions in IR.
+      auto *DefExp = dyn_cast<VPExpandSCEVRecipe>(Def);
+      if (DefExp && DefExp->expandInIR() &&
+          !cast<VPExpandSCEVRecipe>(V)->expandInIR()) {
+        It->second = Def;
+        continue;
       }
       // Only keep flags present on both V and Def.
       if (auto *RFlags = dyn_cast<VPRecipeWithIRFlags>(V))
@@ -2460,6 +2490,9 @@ void VPlanTransforms::cse(VPlan &Plan, const VPDominatorTree &VPDT) {
       if (auto *Call = dyn_cast<VPWidenCallRecipe>(V))
         Call->intersectAttrs(*cast<VPWidenCallRecipe>(Def), Plan.getContext());
       Def->replaceAllUsesWith(V);
+      // Reset Plan's TC when TC expressions are CSE'd.
+      if (Def == Plan.getTripCount())
+        Plan.resetTripCount(V);
     }
     LoadCSEMap.clear();
   }
@@ -2474,6 +2507,12 @@ static bool cannotHoistOrSinkRecipe(VPRecipeBase &R, VPBasicBlock *FirstBB,
   if (!isa<VPReplicateRecipe>(R) || !R.mayReadOrWriteMemory() ||
       match(&R, m_Intrinsic<Intrinsic::assume>()))
     return vputils::cannotHoistOrSinkRecipe(R, Sinking);
+
+  // TODO: Support outer-loop plans. Their loop region need not form a
+  // single-successor chain, which the alias check below expects, and sinking
+  // only supports stores with an invariant address.
+  if (FirstBB->getPlan()->isOuterLoop())
+    return true;
 
   // Check that the memory operation doesn't alias between FirstBB and LastBB.
   auto MemLoc = vputils::getMemoryLocation(R);
@@ -2513,7 +2552,7 @@ static void licm(VPlan &Plan, const VPDominatorTree &VPDT) {
       if (cannotHoistOrSinkRecipe(R, LoopRegion->getEntryBasicBlock(),
                                   LoopRegion->getExitingBasicBlock()))
         continue;
-      R.moveBefore(*Preheader, Preheader->end());
+      R.moveBefore(Preheader->end());
     }
   }
 
@@ -2586,7 +2625,7 @@ static void licm(VPlan &Plan, const VPDominatorTree &VPDT) {
              "Defining block must dominate sink block");
       // TODO: Clone the recipe if users are on multiple exit paths, instead of
       // just moving.
-      Def->moveBefore(*SinkBB, SinkBB->getFirstNonPhi());
+      Def->moveBefore(SinkBB->getFirstNonPhi());
     }
   }
 }
@@ -2599,7 +2638,9 @@ void VPlanTransforms::truncateToMinimalBitwidths(
   // cannot use RAUW after creating a new truncate, as this would could make
   // other uses have different types for their operands, making them invalidly
   // typed.
-  DenseMap<VPValue *, VPWidenCastRecipe *> ProcessedTruncs;
+  // An operand may be shared by recipes narrowed to different widths, so the
+  // truncates are keyed by operand and narrowed type.
+  DenseMap<std::pair<VPValue *, Type *>, VPWidenCastRecipe *> ProcessedTruncs;
   VPBasicBlock *PH = Plan.getVectorPreheader();
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
            vp_depth_first_deep(Plan.getVectorLoopRegion()))) {
@@ -2653,7 +2694,8 @@ void VPlanTransforms::truncateToMinimalBitwidths(
         if (OpSizeInBits == NewResSizeInBits)
           continue;
         assert(OpSizeInBits > NewResSizeInBits && "nothing to truncate");
-        auto [ProcessedIter, Inserted] = ProcessedTruncs.try_emplace(Op);
+        auto [ProcessedIter, Inserted] =
+            ProcessedTruncs.try_emplace({Op, NewResTy});
         if (Inserted) {
           VPBuilder Builder;
           if (isa<VPIRValue>(Op))
@@ -2691,7 +2733,8 @@ bool VPlanTransforms::removeBranchOnConst(VPlan &Plan, bool OnlyLatches) {
 
   // Collect all blocks before modifying the CFG so we can identify unreachable
   // ones after constant branch removal.
-  SmallVector<VPBlockBase *> AllBlocks(vp_depth_first_shallow(Plan.getEntry()));
+  SmallVector<VPBlockBase *> AllBlocks =
+      to_vector(vp_depth_first_shallow(Plan.getEntry()));
 
   bool SimplifiedPhi = false;
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(AllBlocks)) {
@@ -2768,13 +2811,11 @@ bool VPlanTransforms::removeBranchOnConst(VPlan &Plan, bool OnlyLatches) {
 void VPlanTransforms::optimize(VPlan &Plan) {
   RUN_VPLAN_PASS(removeRedundantInductionCasts, Plan);
 
-  RUN_VPLAN_PASS(reassociateHeaderMask, Plan);
   RUN_VPLAN_PASS(combineRecipes, Plan);
   RUN_VPLAN_PASS(removeDeadRecipes, Plan);
   RUN_VPLAN_PASS(simplifyBlends, Plan);
   RUN_VPLAN_PASS(legalizeAndOptimizeInductions, Plan);
   RUN_VPLAN_PASS(narrowToSingleScalarRecipes, Plan);
-  RUN_VPLAN_PASS(reassociateHeaderMask, Plan);
   RUN_VPLAN_PASS(combineRecipes, Plan);
   RUN_VPLAN_PASS(removeBranchOnConst, Plan, /*OnlyLatches=*/false);
   RUN_VPLAN_PASS(simplifyReverses, Plan);
@@ -2850,17 +2891,18 @@ void VPlanTransforms::replaceSymbolicStrides(
     RewriteMap[StrideV] = StrideExpr;
   }
 
+  ScalarEvolution &SE = *PSE.getSE();
   for (VPExpandSCEVRecipe &ExpSCEV :
        make_isa_range<VPExpandSCEVRecipe>(*Plan.getEntry())) {
     const SCEV *ScevExpr = ExpSCEV.getSCEV();
-    auto *NewSCEV =
-        SCEVParameterRewriter::rewrite(ScevExpr, *PSE.getSE(), RewriteMap);
-    if (NewSCEV != ScevExpr) {
-      VPValue *NewExp = vputils::getOrCreateVPValueForSCEVExpr(Plan, NewSCEV);
-      ExpSCEV.replaceAllUsesWith(NewExp);
-      if (Plan.getTripCount() == &ExpSCEV)
-        Plan.resetTripCount(NewExp);
-    }
+    const SCEV *NewSCEV =
+        SCEVParameterRewriter::rewrite(ScevExpr, SE, RewriteMap);
+    if (NewSCEV == ScevExpr || !SE.isGuaranteedNotToCauseUB(NewSCEV))
+      continue;
+    VPValue *NewExp = vputils::getOrCreateVPValueForSCEVExpr(Plan, NewSCEV);
+    ExpSCEV.replaceAllUsesWith(NewExp);
+    if (Plan.getTripCount() == &ExpSCEV)
+      Plan.resetTripCount(NewExp);
   }
 }
 
@@ -2967,12 +3009,9 @@ void VPlanTransforms::createInterleaveGroups(
   for (VPBasicBlock *VPBB :
        VPBlockUtils::blocksOnly<VPBasicBlock>(vp_depth_first_shallow(
            Plan.getVectorLoopRegion()->getEntryBasicBlock())))
-    for (VPRecipeBase &R : make_filter_range(*VPBB, [](VPRecipeBase &R) {
-           return isa<VPWidenMemoryRecipe>(&R);
-         })) {
-      auto *MemR = cast<VPWidenMemoryRecipe>(&R);
+    for (VPWidenMemoryRecipe *MemR :
+         make_isa_range<VPWidenMemoryRecipe>(make_pointer_range(*VPBB)))
       IRMemberToRecipe[&MemR->getIngredient()] = MemR;
-    }
 
   // Interleave memory: for each Interleave Group we marked earlier as relevant
   // for this VPlan, replace the Recipes widening its memory instructions with a
@@ -3243,7 +3282,7 @@ getRecipesForUncountableExit(SmallVectorImpl<VPInstruction *> &Recipes,
   //   EMIT vp<%4> = any-of ir<%freeze>
   //   EMIT vp<%5> = icmp eq vp<%index.next>, vp<%1>
   //   EMIT branch-on-two-conds vp<%4>, vp<%5>
-  // Successor(s): middle.block, middle.block, for.body
+  // Successor(s): vector.early.exit, middle.block, for.body
   //
   // middle.block:
   // Successor(s): ir-bb<exit>, scalar.ph
@@ -3338,7 +3377,7 @@ struct EarlyExitInfo {
 ///   EMIT vp<%3> = any-of ir<%freeze>
 ///   EMIT ir<%exitcond.not> = icmp eq ir<%indvars.iv.next>, ir<10000>
 ///   EMIT branch-on-two-conds vp<%3>, ir<%exitcond.not>
-/// Successor(s): middle.block, middle.block, for.body
+/// Successor(s): vector.early.exit, middle.block, for.body
 ///
 /// We currently expect LoopVectorizationLegality to ensure that:
 /// * There must also be a counted exit. We will need to support speculative
@@ -3357,14 +3396,19 @@ static bool handleUncountableExitsWithSideEffects(
     VPBasicBlock *HeaderVPBB, VPBasicBlock *LatchVPBB, VPBasicBlock *MiddleVPBB,
     OptimizationRemarkEmitter *ORE, Loop *TheLoop,
     PredicatedScalarEvolution &PSE, DominatorTree &DT, AssumptionCache *AC) {
+  VPBasicBlock *VectorEarlyExitVPBB =
+      Plan.createVPBasicBlock("vector.early.exit");
+  LatchVPBB->setSuccessors({VectorEarlyExitVPBB, MiddleVPBB, HeaderVPBB});
+  VectorEarlyExitVPBB->setPredecessors({LatchVPBB});
 
   // Disconnect early exiting blocks from successors, remove branches.
   for (auto &Exit : Exits) {
     if (Exit.EarlyExitingVPBB == LatchVPBB)
       continue;
 
-    for (VPRecipeBase &R : Exit.EarlyExitVPBB->phis())
-      cast<VPIRPhi>(&R)->removeIncomingValueFor(Exit.EarlyExitingVPBB);
+    for (VPIRPhi &ExitIRI :
+         map_range(Exit.EarlyExitVPBB->phis(), CastTo<VPIRPhi>))
+      ExitIRI.removeIncomingValueFor(Exit.EarlyExitingVPBB);
     Exit.EarlyExitingVPBB->getTerminator()->eraseFromParent();
     VPBlockUtils::disconnectBlocks(Exit.EarlyExitingVPBB, Exit.EarlyExitVPBB);
   }
@@ -3429,19 +3473,13 @@ static bool handleUncountableExitsWithSideEffects(
   // Check for a single GEP for the condition load to see if we can link it to
   // a widen IV recipe with a step of 1; we're only interested in contiguous
   // accesses for the condition load right now.
-  auto *IV = cast<VPWidenInductionRecipe>(&HeaderVPBB->front());
-  if (!match(IV->getStartValue(), m_SpecificInt(0)) ||
+  VPValue *Idx;
+  VPWidenInductionRecipe *IV = nullptr;
+  if (match(Ptr, m_VPInstruction<Instruction::GetElementPtr>(m_LiveIn(),
+                                                             m_VPValue(Idx))))
+    IV = dyn_cast<VPWidenInductionRecipe>(Idx);
+  if (!IV || !match(IV->getStartValue(), m_SpecificInt(0)) ||
       !match(IV->getStepValue(), m_SpecificInt(1))) {
-    reportVectorizationFailure("Early exit loop with side effects contains "
-                               "load used by the exit condition with an "
-                               "unsupported memory access pattern",
-                               "EarlyExitSideEffectsBadLoadAccessPattern", ORE,
-                               TheLoop);
-    return false;
-  }
-
-  if (!match(Ptr, m_VPInstruction<Instruction::GetElementPtr>(
-                      m_LiveIn(), m_Specific(IV)))) {
     reportVectorizationFailure("Early exit loop with side effects contains "
                                "load used by the exit condition with an "
                                "unsupported memory access pattern",
@@ -3461,19 +3499,13 @@ static bool handleUncountableExitsWithSideEffects(
     InsertIt++;
   }
   for (auto *Recipe : reverse(ConditionRecipes))
-    Recipe->moveBefore(*HeaderVPBB, InsertIt);
+    Recipe->moveBefore(InsertIt);
 
   // Create a mask to represent all lanes that fully execute in the vector loop,
   // stopping short of any early exit.
-  VPBuilder MaskBuilder(HeaderVPBB, InsertIt);
-  VPValue *FirstActive = MaskBuilder.createFirstActiveLane(Cond);
-  Type *IVScalarTy = IV->getScalarType();
-  VPValue *Zero = Plan.getZero(IVScalarTy);
-  FirstActive =
-      MaskBuilder.createScalarZExtOrTrunc(FirstActive, IVScalarTy, DebugLoc());
-  VPValue *Mask = MaskBuilder.createNaryOp(VPInstruction::ActiveLaneMask,
-                                           {Zero, FirstActive}, DebugLoc(),
-                                           "uncountable.exit.mask");
+  VPBuilder MaskBuilder(InsertIt);
+  VPValue *Mask = MaskBuilder.createWidenIntrinsic(Intrinsic::mask_beforefirst,
+                                                   Cond, Cond->getScalarType());
 
   // Convert all other memory operations to use the mask.
   for (VPBasicBlock *VPBB : vp_rpo_plain_cfg_loop_body(HeaderVPBB))
@@ -3490,19 +3522,14 @@ static bool handleUncountableExitsWithSideEffects(
         cast<VPInstruction>(&R)->addMask(Mask);
       }
 
-  // Update middle block branch to compare (IV + however many lanes were active)
-  // against the full trip count, since we may be exiting the vector loop early.
-  // If we didn't take an early exit, we should get the equivalent of VF from
-  // the FirstActiveLane.
-  assert(match(MiddleVPBB->getTerminator(), m_BranchOnCond()) &&
-         "Expected BranchOnCond terminator for MiddleVPBB");
-  VPBuilder MiddleBuilder(MiddleVPBB->getTerminator());
-  VPValue *ScalarIV = MiddleBuilder.createNaryOp(VPInstruction::ExtractLane,
-                                                 {Zero, IV}, DebugLoc());
-  VPValue *ExitIV = MiddleBuilder.createAdd(ScalarIV, FirstActive);
-  VPValue *FullTC =
-      MiddleBuilder.createICmp(CmpInst::ICMP_EQ, ExitIV, Plan.getTripCount());
-  MiddleVPBB->getTerminator()->setOperand(0, FullTC);
+  // The early exit resumes the scalar loop at the first exiting lane.
+  VPBuilder EarlyExitBuilder(VectorEarlyExitVPBB);
+  Type *IVScalarTy = IV->getScalarType();
+  VPValue *FirstActive = EarlyExitBuilder.createScalarZExtOrTrunc(
+      EarlyExitBuilder.createFirstActiveLane(Cond), IVScalarTy, DebugLoc());
+  VPValue *ScalarIV = EarlyExitBuilder.createNaryOp(
+      VPInstruction::ExtractLane, {Plan.getConstantInt(64, 0), IV}, DebugLoc());
+  VPValue *ExitIV = EarlyExitBuilder.createAdd(ScalarIV, FirstActive);
 
   // Update resume phi in scalar.ph.
   VPBasicBlock *ScalarPH = Plan.getScalarPreheader();
@@ -3522,25 +3549,40 @@ static bool handleUncountableExitsWithSideEffects(
       match(ContinueIV->getOperand(0),
             m_VPInstruction<VPInstruction::ExitingIVValue>(m_Specific(IV))) &&
       "Continuing from different IV");
-  ContinueIV->setOperand(0, ExitIV);
+  assert(ContinueIV->getNumIncoming() == 2 && "expected middle and entry");
+  ContinueIV->addIncoming(ContinueIV->getOperand(1));
+  ContinueIV->setOperand(1, ExitIV);
+  ScalarPH->getPredecessors().insert(
+      std::next(ScalarPH->getPredecessors().begin()), VectorEarlyExitVPBB);
+  VectorEarlyExitVPBB->setOneSuccessor(ScalarPH);
   return true;
 }
 
-// Returns true if any non-branch recipe in the loop may have side effects.
-// For now this relies on LoopVectorizationLegality::isVectorizableEarlyExitLoop
-// rejecting loops with side effects other than stores.
-static bool loopMayHaveSideEffects(VPBasicBlock *HeaderVPBB) {
+// Returns true if the loop contains stores, the only writes legality accepts in
+// early-exit loops.
+static bool loopHasStores(VPBasicBlock *HeaderVPBB) {
   return any_of(vp_rpo_plain_cfg_loop_body(HeaderVPBB), [](VPBasicBlock *VPBB) {
-    return any_of(*VPBB, [](VPRecipeBase &R) {
-      return match(&R, m_VPInstruction<Instruction::Store>());
+    return any_of(*VPBB, [VPBB](VPRecipeBase &R) {
+      (void)VPBB;
+      if (match(&R, m_Intrinsic<Intrinsic::pseudoprobe>()))
+        return false;
+      if (!R.mayWriteToMemory()) {
+        assert((!R.mayHaveSideEffects() || &R == VPBB->getTerminator() ||
+                R.isSafeToSpeculativelyExecute()) &&
+               "legality only accepts recipes with side effects that are "
+               "safe to speculate");
+        return false;
+      }
+      assert(match(&R, m_VPInstruction<Instruction::Store>()) &&
+             "legality only accepts stores as writes in early-exit loops");
+      return true;
     });
   });
 }
 
-bool VPlanTransforms::handleUncountableEarlyExits(
+bool VPlanTransforms::handleUncountableExits(
     VPlan &Plan, OptimizationRemarkEmitter *ORE, Loop *TheLoop,
-    PredicatedScalarEvolution &PSE, DominatorTree &DT, AssumptionCache *AC,
-    UncountableExitStyle Style) {
+    PredicatedScalarEvolution &PSE, DominatorTree &DT, AssumptionCache *AC) {
 #ifndef NDEBUG
   VPDominatorTree VPDT(Plan);
 #endif
@@ -3548,13 +3590,12 @@ bool VPlanTransforms::handleUncountableEarlyExits(
   auto *MiddleVPBB = VPBlockUtils::getPlainCFGMiddleBlock(Plan);
   auto [HeaderVPBB, LatchVPBB] = VPBlockUtils::getPlainCFGHeaderAndLatch(Plan);
 
-  if (loopMayHaveSideEffects(HeaderVPBB))
-    Style = UncountableExitStyle::MaskedHandleExitInScalarLoop;
+  bool ReadOnly = !loopHasStores(HeaderVPBB);
 
   // Dereferenceability is checked separately for uncountable exit loops with
   // stores, as only the loads contributing to the exit condition need to
   // be checked.
-  if (Style == UncountableExitStyle::ReadOnly &&
+  if (ReadOnly &&
       !areAllLoadsDereferenceable(HeaderVPBB, TheLoop, PSE, DT, AC)) {
     reportVectorizationFailure(
         "Auto-vectorization of early exit loops with potentially "
@@ -3567,6 +3608,30 @@ bool VPlanTransforms::handleUncountableEarlyExits(
   SmallVector<EarlyExitInfo> Exits;
   for (auto [EarlyExitingVPBB, ExitBlock] :
        vputils::getEarlyExits(Plan, MiddleVPBB)) {
+    // The final value of a reduction is computed in the middle block, which is
+    // only reached when leaving the vector loop via the latch. On early exits,
+    // it is computed from the accumulators of the exiting iteration.
+    // TODO: Support more reductions used on early exits.
+    for (VPIRPhi &ExitIRI : map_range(ExitBlock->phis(), CastTo<VPIRPhi>)) {
+      VPValue *ExitV = ExitIRI.getIncomingValueForBlock(EarlyExitingVPBB);
+      for (VPReductionPHIRecipe &PhiR :
+           make_isa_range<VPReductionPHIRecipe>(HeaderVPBB->phis())) {
+        if (ExitV != PhiR.getBackedgeValue())
+          continue;
+        RecurKind Kind = PhiR.getRecurrenceKind();
+        if (PhiR.isOrdered() || PhiR.hasUsesOutsideReductionChain() ||
+            RecurrenceDescriptor::isAnyOfRecurrenceKind(Kind) ||
+            RecurrenceDescriptor::isFindRecurrenceKind(Kind)) {
+          reportVectorizationFailure(
+              "Found reduction used on an early exit",
+              "Cannot vectorize early exit loop with reduction used on an "
+              "early exit",
+              "ReductionUsedOnEarlyExit", ORE, TheLoop);
+          return false;
+        }
+      }
+    }
+
     // Collect condition for this early exit.
     VPBlockBase *TrueSucc = EarlyExitingVPBB->getSuccessors()[0];
     VPValue *CondOfEarlyExitingVPBB;
@@ -3653,16 +3718,10 @@ bool VPlanTransforms::handleUncountableEarlyExits(
                             {IsAnyExitTaken, IsLatchExitTaken}, LatchDL);
   LatchVPBB->clearSuccessors();
 
-  if (Style == UncountableExitStyle::MaskedHandleExitInScalarLoop) {
-    // If handling the exiting lane in the scalar loop, combine the exit
-    // conditions into a single BranchOnCond.
-    LatchVPBB->setSuccessors({MiddleVPBB, MiddleVPBB, HeaderVPBB});
-    MiddleVPBB->clearPredecessors();
-    MiddleVPBB->setPredecessors({LatchVPBB, LatchVPBB});
+  if (!ReadOnly)
     return handleUncountableExitsWithSideEffects(Plan, Exits, HeaderVPBB,
                                                  LatchVPBB, MiddleVPBB, ORE,
                                                  TheLoop, PSE, DT, AC);
-  }
 
   // Create the vector.early.exit blocks.
   SmallVector<VPBasicBlock *> VectorEarlyExitVPBBs(Exits.size());
@@ -3682,7 +3741,7 @@ bool VPlanTransforms::handleUncountableEarlyExits(
                         : Plan.createVPBasicBlock("vector.early.exit.check");
   DispatchVPBB->setPredecessors({LatchVPBB});
   LatchVPBB->setSuccessors({DispatchVPBB, MiddleVPBB, HeaderVPBB});
-  VPBuilder DispatchBuilder(DispatchVPBB, DispatchVPBB->begin());
+  VPBuilder DispatchBuilder(DispatchVPBB->begin());
   VPValue *FirstActiveLane = DispatchBuilder.createFirstActiveLane(
       {Combined}, DebugLoc::getUnknown(), "first.active.lane");
 
@@ -3724,10 +3783,8 @@ bool VPlanTransforms::handleUncountableEarlyExits(
     // EarlyExitVPBB and adding a new edge between VectorEarlyExitVPBB and
     // EarlyExitVPBB. The extracts at FirstActiveLane are now the incoming
     // values from VectorEarlyExitVPBB.
-    for (VPRecipeBase &R : EarlyExitVPBB->phis()) {
-      auto *ExitIRI = cast<VPIRPhi>(&R);
-      VPValue *IncomingVal =
-          ExitIRI->getIncomingValueForBlock(EarlyExitingVPBB);
+    for (VPIRPhi &ExitIRI : map_range(EarlyExitVPBB->phis(), CastTo<VPIRPhi>)) {
+      VPValue *IncomingVal = ExitIRI.getIncomingValueForBlock(EarlyExitingVPBB);
       VPValue *NewIncoming = IncomingVal;
       if (!isa<VPIRValue>(IncomingVal)) {
         VPBuilder EarlyExitBuilder(VectorEarlyExitVPBB);
@@ -3735,8 +3792,8 @@ bool VPlanTransforms::handleUncountableEarlyExits(
             VPInstruction::ExtractLane, {FirstActiveLane, IncomingVal},
             DebugLoc::getUnknown(), "early.exit.value");
       }
-      ExitIRI->removeIncomingValueFor(EarlyExitingVPBB);
-      ExitIRI->addIncoming(NewIncoming);
+      ExitIRI.removeIncomingValueFor(EarlyExitingVPBB);
+      ExitIRI.addIncoming(NewIncoming);
     }
 
     EarlyExitingVPBB->getTerminator()->eraseFromParent();
@@ -3948,7 +4005,8 @@ tryToMatchAndCreateMulAccumulateReduction(VPReductionRecipe *Red,
   auto ExtendAndReplaceConstantOp = [](VPWidenCastRecipe *ExtA,
                                        VPWidenCastRecipe *&ExtB, VPValue *&ValB,
                                        VPWidenRecipe *Mul) {
-    if (!ExtA || ExtB || !isa<VPIRValue>(ValB))
+    if (!ExtA || ExtB || !isa<VPIRValue>(ValB) ||
+        !match(ExtA, m_ZExtOrSExt(m_VPValue())))
       return;
     Type *NarrowTy = ExtA->getOperand(0)->getScalarType();
     Instruction::CastOps ExtOpc = ExtA->getOpcode();
@@ -4055,7 +4113,6 @@ static void tryToCreateAbstractReductionRecipe(VPReductionRecipe *Red,
 
   VPExpressionRecipe *AbstractR = nullptr;
   auto IP = std::next(Red->getIterator());
-  auto *VPBB = Red->getParent();
   if (auto *MulAcc = tryToMatchAndCreateMulAccumulateReduction(Red, Ctx, Range))
     AbstractR = MulAcc;
   else if (auto *ExtRed = tryToMatchAndCreateExtendedReduction(Red, Ctx, Range))
@@ -4064,7 +4121,7 @@ static void tryToCreateAbstractReductionRecipe(VPReductionRecipe *Red,
   if (!AbstractR)
     return;
 
-  AbstractR->insertBefore(*VPBB, IP);
+  AbstractR->insertBefore(IP);
   Red->replaceAllUsesWith(AbstractR);
 }
 
@@ -4107,7 +4164,7 @@ collectComplementaryPredicatedMemOps(VPlan &Plan,
     if (Recipes.size() < 2)
       continue;
 
-    assert(all_equal(map_range(Recipes, getLoadStoreValueType)) &&
+    assert(all_equal(map_range(Recipes, vputils::getLoadStoreValueType)) &&
            "Expected all recipes in group to have the same load-store type");
 
     // Collect groups with the same or complementary masks.
@@ -4155,6 +4212,25 @@ findRecipeWithMinAlign(ArrayRef<VPReplicateRecipe *> Group) {
   });
 }
 
+/// The address \p Addr is used for the lanes of all memory operations in
+/// \p Group, so only keep flags valid for all their addresses, which are
+/// operand \p AddrIdx of each member.
+static void intersectAddressFlags(VPValue *Addr,
+                                  ArrayRef<VPReplicateRecipe *> Group,
+                                  unsigned AddrIdx) {
+  auto *AddrR = dyn_cast<VPRecipeWithIRFlags>(Addr);
+  if (!AddrR)
+    return;
+  for (VPReplicateRecipe *R : Group) {
+    auto *OtherR = dyn_cast<VPRecipeWithIRFlags>(R->getOperand(AddrIdx));
+    if (OtherR && OtherR->getVPRecipeID() == AddrR->getVPRecipeID() &&
+        vputils::getOpcode(OtherR) == vputils::getOpcode(AddrR))
+      AddrR->intersectFlags(*OtherR);
+    else
+      AddrR->dropPoisonGeneratingFlags();
+  }
+}
+
 void VPlanTransforms::hoistPredicatedLoads(VPlan &Plan,
                                            PredicatedScalarEvolution &PSE,
                                            const Loop *L) {
@@ -4187,6 +4263,8 @@ void VPlanTransforms::hoistPredicatedLoads(VPlan &Plan,
                     return R->isSingleScalar() == IsSingleScalar;
                   }) &&
            "all members in group must agree on IsSingleScalar");
+
+    intersectAddressFlags(EarliestLoad->getOperand(0), Group, /*AddrIdx=*/0);
 
     // Create an unpredicated version of the earliest load with common
     // metadata.
@@ -4234,14 +4312,13 @@ void VPlanTransforms::sinkPredicatedStores(VPlan &Plan,
     // Use the last (most dominated) store's location for the unconditional
     // store.
     VPReplicateRecipe *LastStore = Group.back();
-    VPBasicBlock *InsertBB = LastStore->getParent();
 
     // Collect common alias metadata from all stores in the group.
     VPIRMetadata CommonMetadata = getCommonMetadata(Group);
 
     // Build select chain for stored values.
     VPValue *SelectedValue = Group[0]->getOperand(0);
-    VPBuilder Builder(InsertBB, LastStore->getIterator());
+    VPBuilder Builder(LastStore);
 
     bool IsSingleScalar = Group[0]->isSingleScalar();
     for (unsigned I = 1; I < Group.size(); ++I) {
@@ -4258,12 +4335,14 @@ void VPlanTransforms::sinkPredicatedStores(VPlan &Plan,
     // Find the store with minimum alignment to use.
     auto *StoreWithMinAlign = findRecipeWithMinAlign<StoreInst>(Group);
 
+    intersectAddressFlags(LastStore->getOperand(1), Group, /*AddrIdx=*/1);
+
     // Create unconditional store with selected value and common metadata.
     auto *UnpredicatedStore = new VPReplicateRecipe(
         StoreWithMinAlign->getUnderlyingInstr(),
         {SelectedValue, LastStore->getOperand(1)}, IsSingleScalar,
         /*Mask=*/nullptr, *LastStore, CommonMetadata);
-    UnpredicatedStore->insertBefore(*InsertBB, LastStore->getIterator());
+    UnpredicatedStore->insertBefore(LastStore);
 
     // Remove all predicated stores from the group.
     for (VPReplicateRecipe *Store : Group)
@@ -4277,20 +4356,34 @@ void VPlanTransforms::widenMemoryAccessesByUF(VPlan &Plan, ElementCount VF,
   assert(UF > 1 && "Expected plan to have an UF > 1");
 
   auto m_ContiguousVecPtr = m_VecPtr(m_VPValue(), m_One());
+  VPValue *Multiplier = Plan.getConstantInt(64, 1);
+
+  VPActiveLaneMaskPHIRecipe *MaskPhi = nullptr;
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
            vp_depth_first_shallow(Plan.getVectorLoopRegion()->getEntry()))) {
     for (VPRecipeBase &R : make_early_inc_range(*VPBB)) {
+      VPValue *Mask = nullptr;
       VPValue *StoredValue = nullptr;
-      if (!match(&R, m_WidenLoad(m_ContiguousVecPtr)) &&
-          !match(&R, m_WidenStore(m_ContiguousVecPtr, m_VPValue(StoredValue))))
+      if (!match(&R,
+                 m_CombineOr(
+                     m_WidenLoad(m_ContiguousVecPtr),
+                     m_WidenStore(m_ContiguousVecPtr, m_VPValue(StoredValue)),
+                     m_MaskedLoad(m_ContiguousVecPtr, m_VPValue(Mask)),
+                     m_MaskedStore(m_ContiguousVecPtr, m_VPValue(StoredValue),
+                                   m_VPValue(Mask)))))
         continue;
 
       auto *MemOp = cast<VPWidenMemoryRecipe>(&R);
       assert(MemOp->isConsecutive() && "Expected consecutive load/store");
 
-      // TODO: Support masked loads/stores. This requires widening the header
-      // mask to the same factor as the memory operation.
-      assert(!MemOp->isMasked() && "Masked accesses are not supported yet");
+      // If there's a mask, ensure it's a wide active-lane-mask.
+      if (Mask && !match(Mask, m_ActiveLaneMaskPhi(m_ExtractVectorForPart(),
+                                                   m_ExtractVectorForPart())))
+        continue;
+
+      auto MaskSource = MemOp->isMasked()
+                            ? TargetTransformInfo::MaskSource::ActiveLaneMask
+                            : TargetTransformInfo::MaskSource::None;
 
       Type *AccessType = StoredValue ? StoredValue->getScalarType()
                                      : R.getVPSingleValue()->getScalarType();
@@ -4302,37 +4395,74 @@ void VPlanTransforms::widenMemoryAccessesByUF(VPlan &Plan, ElementCount VF,
         CastHint = Cast->getOpcode();
 
       VectorType *VectorAccessType = VectorType::get(AccessType, VF);
-      if (!TTI.hasMultiVectorLoadStore(
-              /*NumVectors=*/UF, TargetTransformInfo::MaskSource::None,
-              VectorAccessType, IsStore, CastHint))
+      if (!TTI.hasMultiVectorLoadStore(/*NumVectors=*/UF, MaskSource,
+                                       VectorAccessType, IsStore, CastHint))
         continue;
 
       DebugLoc DL = R.getDebugLoc();
       VPValue *Ptr = MemOp->getAddr();
       VPValue *Align = Plan.getConstantInt(64, MemOp->getAlign().value());
-      VPValue *Multiplier = Plan.getConstantInt(64, 1);
 
-      VPBuilder Builder(VPBB, R.getIterator());
+      VPBuilder Builder(&R);
+      VPInstruction *NewMemOp;
       if (IsStore) {
         VPValue *WideStoredValue = Builder.createNaryOp(
             VPInstruction::ConcatVectors, {StoredValue}, DL);
-        Builder.createNaryOp(VPInstruction::WideVectorStore,
-                             {Multiplier, Ptr, Align, WideStoredValue}, nullptr,
-                             {}, *MemOp, R.getDebugLoc());
+        NewMemOp = Builder.createNaryOp(
+            VPInstruction::WideVectorStore,
+            {Multiplier, Ptr, Align, WideStoredValue}, nullptr, {}, *MemOp, DL);
       } else {
         VPValue *OldLoad = R.getVPSingleValue();
-        VPValue *Load = Builder.createNaryOp(
+        NewMemOp = Builder.createNaryOp(
             VPInstruction::WideVectorLoad, {Multiplier, Ptr, Align}, nullptr,
-            {}, *MemOp, R.getDebugLoc(), "", OldLoad->getScalarType());
+            {}, *MemOp, DL, "", OldLoad->getScalarType());
         VPValue *Extract =
             Builder.createNaryOp(VPInstruction::ExtractVectorForPart,
-                                 {Load, Plan.getConstantInt(64, 0)}, DL);
+                                 {NewMemOp, Plan.getConstantInt(64, 0)}, DL);
         OldLoad->replaceAllUsesWith(Extract);
       }
 
       R.eraseFromParent();
+      if (Mask) {
+        assert((!MaskPhi || Mask == MaskPhi) && "Expected a single mask phi");
+        NewMemOp->addMask(Mask);
+        MaskPhi = cast<VPActiveLaneMaskPHIRecipe>(Mask);
+      }
     }
   }
+
+  if (!MaskPhi)
+    return;
+
+  // Widen the mask phi to match the width of the masked loads/stores. This
+  // effectively means removing the `extract-vector-for-part` from the preheader
+  // and latch instead placing a single extract in the header. The
+  // wide-vector-load/store operations can use the mask phi directly.
+  auto *EntryMask = cast<VPInstruction>(MaskPhi->getStartValue());
+  auto *LoopMask = cast<VPInstruction>(MaskPhi->getBackedgeValue());
+  auto *EntryALM = cast<VPInstruction>(EntryMask->getOperand(0));
+  auto *LoopALM = cast<VPInstruction>(LoopMask->getOperand(0));
+
+  assert((EntryALM->getOpcode() == VPInstruction::WideActiveLaneMask &&
+          LoopALM->getOpcode() == VPInstruction::WideActiveLaneMask) &&
+         "Expected incoming values of Phi to be WideActiveLaneMask");
+
+  auto Builder = VPBuilder(&*MaskPhi->getParent()->getFirstNonPhi());
+  auto *MaskPart = Builder.createNaryOp(VPInstruction::ExtractVectorForPart,
+                                        {MaskPhi, Plan.getConstantInt(64, 0)});
+
+  MaskPhi->replaceUsesWithIf(
+      MaskPart, match_fn(m_Unless(m_CombineOr(
+                    m_Specific(MaskPart),
+                    m_VPInstruction<VPInstruction::WideVectorLoad>(),
+                    m_VPInstruction<VPInstruction::WideVectorStore>()))));
+
+  // Remove extra ExtractVectorForPart operations.
+  assert(EntryMask->getOpcode() == VPInstruction::ExtractVectorForPart &&
+         LoopMask->getOpcode() == VPInstruction::ExtractVectorForPart &&
+         "Expected entry/loop extract-vector-for-part ops");
+  EntryMask->replaceAllUsesWith(EntryALM);
+  LoopMask->replaceAllUsesWith(LoopALM);
 }
 
 /// Returns true if \p V is VPWidenLoadRecipe or VPInterleaveRecipe that can be
@@ -4374,7 +4504,6 @@ static bool canNarrowLoad(VPSingleDefRecipe *WideMember0, unsigned OpIdx,
 static bool
 canNarrowOps(ArrayRef<VPValue *> Ops, bool IsScalable,
              DenseMap<VPValue *, SmallVector<VPValue *>> &FirstMembersOf) {
-  SmallVector<VPValue *> Ops0;
   auto *WideMember0 = dyn_cast<VPRecipeWithIRFlags>(Ops[0]);
   if (!WideMember0)
     return false;
@@ -4520,19 +4649,13 @@ static VPValue *narrowInterleaveGroupOp(ArrayRef<VPValue *> Members,
   if (auto *LoadGroup = dyn_cast<VPInterleaveRecipe>(R)) {
     // Narrow interleave group to wide load, as transformed VPlan will only
     // process one original iteration.
-    auto *LI = cast<LoadInst>(LoadGroup->getInterleaveGroup()->getInsertPos());
+    const InterleaveGroup<Instruction> *IG = LoadGroup->getInterleaveGroup();
+    auto *LI = cast<LoadInst>(IG->getInsertPos());
     auto *L = VPBuilder(LoadGroup).createWidenLoad(
         *LI, LoadGroup->getAddr(), LoadGroup->getMask(), /*Consecutive=*/true,
-        *LoadGroup, LoadGroup->getDebugLoc());
+        IG->getAlign(), *LoadGroup, LoadGroup->getDebugLoc());
     NarrowedOps.insert(L);
     return L;
-  }
-
-  if (auto *RepR = dyn_cast<VPReplicateRecipe>(R)) {
-    assert(RepR->isSingleScalar() && RepR->getOpcode() == Instruction::Load &&
-           "must be a single scalar load");
-    NarrowedOps.insert(RepR);
-    return RepR;
   }
 
   auto *WideLoad = cast<VPWidenLoadRecipe>(R);
@@ -4631,15 +4754,13 @@ VPlanTransforms::narrowInterleaveGroups(VPlan &Plan,
       continue;
     }
 
-    // For now, we only support full interleave groups storing load interleave
-    // groups.
-    if (all_of(enumerate(InterleaveR->getStoredValues()), [](auto Op) {
-          VPRecipeBase *DefR = Op.value()->getDefiningRecipe();
-          if (!DefR)
-            return false;
-          auto *IR = dyn_cast<VPInterleaveRecipe>(DefR);
-          return IR && IR->getInterleaveGroup()->isFull() &&
-                 IR->getVPValue(Op.index()) == Op.value();
+    // For now, we only support full interleave groups storing a single full
+    // load interleave group in order.
+    auto *LoadGroup =
+        dyn_cast_or_null<VPInterleaveRecipe>(Member0->getDefiningRecipe());
+    if (LoadGroup && LoadGroup->getInterleaveGroup()->isFull() &&
+        all_of(enumerate(InterleaveR->getStoredValues()), [LoadGroup](auto Op) {
+          return LoadGroup->getVPValue(Op.index()) == Op.value();
         })) {
       StoreGroups.push_back(InterleaveR);
       continue;
@@ -4682,11 +4803,11 @@ VPlanTransforms::narrowInterleaveGroups(VPlan &Plan,
   for (auto *StoreGroup : StoreGroups) {
     VPValue *Res = narrowInterleaveGroupOp(StoreGroup->getStoredValues(),
                                            NarrowedOps, Preheader);
-    auto *SI =
-        cast<StoreInst>(StoreGroup->getInterleaveGroup()->getInsertPos());
+    const InterleaveGroup<Instruction> *IG = StoreGroup->getInterleaveGroup();
+    auto *SI = cast<StoreInst>(IG->getInsertPos());
     VPBuilder(StoreGroup)
         .createWidenStore(*SI, StoreGroup->getAddr(), Res, nullptr,
-                          /*Consecutive=*/true, *StoreGroup,
+                          /*Consecutive=*/true, IG->getAlign(), *StoreGroup,
                           StoreGroup->getDebugLoc());
     StoreGroup->eraseFromParent();
   }
@@ -4696,7 +4817,7 @@ VPlanTransforms::narrowInterleaveGroups(VPlan &Plan,
   VPInstruction *CanIVInc = vputils::findCanonicalIVIncrement(Plan);
   Type *CanIVTy = VectorLoop->getCanonicalIVType();
   VPBasicBlock *VectorPH = Plan.getVectorPreheader();
-  VPBuilder PHBuilder(VectorPH, VectorPH->getFirstNonPhi());
+  VPBuilder PHBuilder(VectorPH->getFirstNonPhi());
 
   VPValue *UF = &Plan.getUF();
   VPValue *Step;
@@ -4728,7 +4849,7 @@ void VPlanTransforms::adjustFirstOrderRecurrenceMiddleUsers(VPlan &Plan,
                                                             VFRange &Range) {
   VPRegionBlock *VectorRegion = Plan.getVectorLoopRegion();
   auto *MiddleVPBB = Plan.getMiddleBlock();
-  VPBuilder MiddleBuilder(MiddleVPBB, MiddleVPBB->getFirstNonPhi());
+  VPBuilder MiddleBuilder(MiddleVPBB->getFirstNonPhi());
 
   auto IsScalableOne = [](ElementCount VF) -> bool {
     return VF == ElementCount::getScalable(1);
@@ -4744,7 +4865,7 @@ void VPlanTransforms::adjustFirstOrderRecurrenceMiddleUsers(VPlan &Plan,
     // createHeaderPhiRecipes. All uses of FOR have already been replaced with
     // RecurSplice there; only RecurSplice itself still references FOR.
     auto *RecurSplice =
-        findUserOf<VPInstruction::FirstOrderRecurrenceSplice>(&FOR);
+        findSingleUser<VPInstruction::FirstOrderRecurrenceSplice>(&FOR);
     assert(RecurSplice && "expected FirstOrderRecurrenceSplice");
 
     // For VF vscale x 1, if vscale = 1, we are unable to extract the
@@ -5011,10 +5132,8 @@ void VPlanTransforms::optimizeFindIVReductions(VPlan &Plan,
         continue;
     }
 
-    VPInstruction *RdxResult = cast<VPInstruction>(vputils::findRecipe(
-        BackedgeVal,
-        match_fn(m_VPInstruction<VPInstruction::ComputeReductionResult>())));
-
+    VPInstruction *RdxResult =
+        findSingleUser<VPInstruction::ComputeReductionResult>(BackedgeVal);
     VPValue *NewFindLastSelect = BackedgeVal;
     VPValue *SelectCond = Cond;
     if (!SentinelVal || IVOfExpressionToSink) {
@@ -5307,6 +5426,10 @@ static void transformToPartialReduction(const PartialReductionDescriptor &Link,
                                         VPReductionPHIRecipe *RdxPhi) {
   VPWidenRecipe *WidenRecipe = Link.ReductionBinOp;
   assert(WidenRecipe->getNumOperands() == 2 && "Expected binary operation");
+  assert(is_contained({Instruction::Add, Instruction::Sub, Instruction::FAdd,
+                       Instruction::FSub},
+                      WidenRecipe->getOpcode()) &&
+         "Partial reductions can only be formed from add and sub links");
 
   VPValue *Accumulator = WidenRecipe->getOperand(Link.AccumulatorOpIdx);
   auto *ExtendedOp = cast<VPSingleDefRecipe>(
@@ -5353,27 +5476,33 @@ static void transformToPartialReduction(const PartialReductionDescriptor &Link,
   }
 
   // Check if WidenRecipe is the final result of the reduction. If so, look
-  // through the Select recipe introduced by tail-folding, otherwise look
-  // through any Blend recipe introduced by predication for the block.
+  // through the Select recipe from tail-folding or the original loop, otherwise
+  // look through any Blend recipe introduced by predication for the block.
   VPValue *ExitSearch =
       Link.Blend ? cast<VPValue>(Link.Blend) : cast<VPValue>(WidenRecipe);
 
   VPValue *Cond = nullptr;
-  VPValue *ExitValue = cast_or_null<VPInstruction>(
-      findUserOf(ExitSearch, m_Select(m_VPValue(Cond), m_Specific(ExitSearch),
-                                      m_Specific(RdxPhi))));
+  auto *ExitValue = findSingleUser<VPSingleDefRecipe>(
+      ExitSearch,
+      m_Select(m_VPValue(Cond), m_Specific(ExitSearch), m_Specific(RdxPhi)));
 
+  VPBuilder Builder(WidenRecipe);
   if (Link.Blend) {
+    // Link.Blend selects between WidenRecipe and the previous value, so
+    // Accumulator, ExtendedOp, and Cond are all defined at this point.
+    Builder.setInsertPoint(Link.Blend);
     std::optional<unsigned> BlendReductionIdx =
         getBlendReductionUpdateValueIdx(Link.Blend);
     assert(BlendReductionIdx &&
            Link.Blend->getIncomingValue(*BlendReductionIdx) == WidenRecipe &&
            "Expected blend to contain the reduction update");
     VPValue *BlendCond = Link.Blend->getMask(*BlendReductionIdx);
-    Cond = ExitValue ? VPBuilder(WidenRecipe)
-                           .createLogicalAnd(Cond, BlendCond,
-                                             WidenRecipe->getDebugLoc())
+    Cond = ExitValue ? Builder.createLogicalAnd(Cond, BlendCond,
+                                                WidenRecipe->getDebugLoc())
                      : BlendCond;
+  } else if (ExitValue) {
+    // The condition of ExitValue may be defined after WidenRecipe.
+    Builder.setInsertPoint(ExitValue);
   }
 
   // When folding the tail, the inactive lanes of the reduction update are
@@ -5392,13 +5521,12 @@ static void transformToPartialReduction(const PartialReductionDescriptor &Link,
   Type *PhiType = RdxPhi->getScalarType();
   RecurKind RdxKind =
       PhiType->isFloatingPointTy() ? RecurKind::FAdd : RecurKind::Add;
-  auto *PartialRed = new VPReductionRecipe(
+  auto *PartialRed = Builder.insert(new VPReductionRecipe(
       RdxKind,
       RdxKind == RecurKind::FAdd ? WidenRecipe->getFastMathFlagsOrNone()
                                  : FastMathFlags(),
       WidenRecipe->getUnderlyingInstr(), Accumulator, ExtendedOp, Cond,
-      RdxUnordered{/*VFScaleFactor=*/Link.ScaleFactor});
-  PartialRed->insertBefore(WidenRecipe);
+      RdxUnordered{/*VFScaleFactor=*/Link.ScaleFactor}));
 
   if (ExitValue)
     ExitValue->replaceAllUsesWith(PartialRed);
@@ -5407,8 +5535,8 @@ static void transformToPartialReduction(const PartialReductionDescriptor &Link,
   WidenRecipe->replaceAllUsesWith(PartialRed);
 
   // For cost-model purposes, fold this into a VPExpression.
-  VPExpressionRecipe *E = createPartialReductionExpression(PartialRed);
-  E->insertBefore(WidenRecipe);
+  VPExpressionRecipe *E =
+      Builder.insert(createPartialReductionExpression(PartialRed));
   PartialRed->replaceAllUsesWith(E);
 }
 
@@ -5580,8 +5708,16 @@ getScaledReductionChain(VPReductionPHIRecipe *RedPhiR) {
   VPValue *ExitValue = RdxResult->getOperand(0);
   match(ExitValue, m_Select(m_VPValue(), m_VPValue(ExitValue), m_VPValue()));
 
-  SmallVector<PartialReductionDescriptor> Chain;
+  // Each link is lowered to a partial add reduction, so only recurrences made
+  // up of add and sub links can be handled.
   RecurKind RK = RedPhiR->getRecurrenceKind();
+  if (!is_contained({RecurKind::Add, RecurKind::Sub,
+                     RecurKind::AddChainWithSubs, RecurKind::FAdd,
+                     RecurKind::FSub, RecurKind::FAddChainWithSubs},
+                    RK))
+    return std::nullopt;
+
+  SmallVector<PartialReductionDescriptor> Chain;
   Type *PhiType = RedPhiR->getScalarType();
   TypeSize PHISize = PhiType->getPrimitiveSizeInBits();
 
@@ -5603,7 +5739,7 @@ getScaledReductionChain(VPReductionPHIRecipe *RedPhiR) {
     }
 
     auto *UpdateR = dyn_cast<VPWidenRecipe>(CurrentValue);
-    if (!UpdateR || !Instruction::isBinaryOp(UpdateR->getOpcode()))
+    if (!UpdateR)
       return std::nullopt;
 
     VPValue *Op = UpdateR->getOperand(1);
@@ -5693,6 +5829,10 @@ void VPlanTransforms::createPartialReductions(VPlan &Plan,
   SmallVector<VPReductionPHIRecipe *, 4> UnorderedReductions;
   for (VPReductionPHIRecipe &RedPhiR :
        make_isa_range<VPReductionPHIRecipe>(HeaderVPBB->phis())) {
+    // Skip reductions used outside the loop region, e.g. on early exits.
+    if (any_of(RedPhiR.users(),
+               [](VPUser *U) { return !cast<VPRecipeBase>(U)->getRegion(); }))
+      continue;
     if (auto Chain = getScaledReductionChain(&RedPhiR))
       PhiToChain.try_emplace(&RedPhiR, std::move(*Chain));
     else if (CostCtx.Opts.use_partial_reductions_by_default &&
@@ -5795,9 +5935,9 @@ void VPlanTransforms::createPartialReductions(VPlan &Plan,
 
   // Validate chains: check that extends are only used by partial reductions,
   // and that reduction bin ops are only used by other partial reductions with
-  // matching scale factors, are outside the loop region or the select
-  // introduced by tail-folding. Otherwise we would create users of scaled
-  // reductions where the types of the other operands don't match.
+  // matching scale factors, are outside the loop region or the select from
+  // tail-folding or the original loop. Otherwise we would create users of
+  // scaled reductions where the types of the other operands don't match.
   for (auto &[RedPhiR, Chain] : PhiToChain) {
     for (const PartialReductionDescriptor &Link : Chain) {
       if (!all_of(Link.ExtendedOp.ExtendsUser->operands(), ExtendUsersValid)) {
@@ -5909,7 +6049,7 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
   };
 
   VPBasicBlock *MiddleVPBB = Plan.getMiddleBlock();
-  VPBuilder FinalRedStoresBuilder(MiddleVPBB, MiddleVPBB->getFirstNonPhi());
+  VPBuilder FinalRedStoresBuilder(MiddleVPBB->getFirstNonPhi());
   VPlanTransforms::runPass(
       "lowerMemoryIdioms", ProcessSubset, Plan, [&](VPInstruction *VPI) {
         if (RecipeBuilder.replaceWithFinalIfReductionStore(
@@ -5937,8 +6077,8 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
   VPlanTransforms::runPass(
       "scalarizeMemOpsWithIrregularTypes", ProcessSubset, Plan,
       [&](VPInstruction *VPI) {
-        Instruction *I = VPI->getUnderlyingInstr();
-        if (hasIrregularType(getLoadStoreType(I), I->getDataLayout()))
+        if (hasIrregularType(vputils::getLoadStoreValueType(VPI),
+                             Plan.getDataLayout()))
           return Scalarize(VPI);
 
         return false;
@@ -5979,8 +6119,7 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
         Instruction *I = VPI->getUnderlyingInstr();
         bool IsLoad = VPI->getOpcode() == Instruction::Load;
         VPValue *Ptr = VPI->getOperand(!IsLoad);
-        Type *ScalarTy =
-            IsLoad ? VPI->getScalarType() : VPI->getOperand(0)->getScalarType();
+        Type *ScalarTy = vputils::getLoadStoreValueType(VPI);
         std::optional<int64_t> Stride =
             vputils::getConstantStride(Ptr, ScalarTy, CostCtx.PSE, CostCtx.L);
         if (Stride != 1 && Stride != -1)
@@ -5991,9 +6130,10 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
         // the target supports a masked load/store for it.
         // TODO: Determine if a load/store needs predication directly in VPlan.
         bool IsPredicated = RecipeBuilder.isPredicatedInst(I);
-        if (IsPredicated && !CostCtx.Config.isLegalMaskedLoadOrStore(
-                                IsLoad, ScalarTy, getLoadStoreAlignment(I),
-                                getLoadStoreAddressSpace(I)))
+        Align Alignment = getLoadStoreAlignment(I);
+        if (IsPredicated &&
+            !CostCtx.Config.isLegalMaskedLoadOrStore(
+                IsLoad, ScalarTy, Alignment, getLoadStoreAddressSpace(I)))
           return false;
 
         VPBuilder Builder(VPI);
@@ -6009,7 +6149,7 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
         if (IsLoad) {
           VPSingleDefRecipe *Load = Builder.createWidenLoad(
               *cast<LoadInst>(I), VectorPtr, Mask,
-              /*Consecutive=*/true, *VPI, VPI->getDebugLoc());
+              /*Consecutive=*/true, Alignment, *VPI, VPI->getDebugLoc());
           // Reverse the loaded values back into program order.
           if (Reverse)
             Load = Builder.createNaryOp(VPInstruction::Reverse, Load,
@@ -6025,7 +6165,7 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
 
         auto *StoreR = Builder.createWidenStore(
             *cast<StoreInst>(I), VectorPtr, StoredVal, Mask,
-            /*Consecutive=*/true, *VPI, VPI->getDebugLoc());
+            /*Consecutive=*/true, Alignment, *VPI, VPI->getDebugLoc());
         return ReplaceWith(VPI, StoreR);
       });
 
@@ -6065,12 +6205,6 @@ void VPlanTransforms::makeScalarizationDecisions(VPlan &Plan, VFRange &Range) {
 
       // We want to drop the mask operand, verify we can safely do that.
       if (VPI.isMasked() && !VPI.isSafeToSpeculativelyExecute())
-        continue;
-
-      // Avoid rewriting IV increment as that interferes with
-      // `removeRedundantCanonicalIVs`.
-      if (VPI.getOpcode() == Instruction::Add &&
-          any_of(VPI.operands(), IsaPred<VPWidenIntOrFpInductionRecipe>))
         continue;
 
       // Other lanes are needed - can't drop them.
@@ -6241,8 +6375,7 @@ bool VPlanTransforms::makeCallWideningDecisions(VPlan &Plan, VFRange &Range,
           Ops.push_back(Mask);
         }
         Ops.push_back(VPI.getOperand(VPI.getNumOperandsWithoutMask() - 1));
-        VPIRAttributes Attrs(*CI, Decision.Variant->getFunctionType(),
-                             VPI.isMasked());
+        VPIRAttributes Attrs(VPI, Decision.Variant->getFunctionType());
         Replacement = new VPWidenCallRecipe(CI, Decision.Variant, Ops, VPI, VPI,
                                             Attrs, VPI.getDebugLoc());
         Widened = true;
@@ -6262,8 +6395,7 @@ bool VPlanTransforms::makeCallWideningDecisions(VPlan &Plan, VFRange &Range,
 }
 
 void VPlanTransforms::narrowInductionTruncates(VPlan &Plan, VFRange &Range,
-                                               const TargetTransformInfo &TTI,
-                                               PredicatedScalarEvolution &PSE) {
+                                               const TargetTransformInfo &TTI) {
   VPRegionBlock *LoopRegion = Plan.getVectorLoopRegion();
   VPBasicBlock *HeaderVPBB = LoopRegion->getEntryBasicBlock();
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
@@ -6276,14 +6408,30 @@ void VPlanTransforms::narrowInductionTruncates(VPlan &Plan, VFRange &Range,
         continue;
 
       VPValue *Op = VPI.getOperand(0);
-      auto *WideIV = getOptimizableIVOf(Op, PSE);
-      if (!WideIV)
+
+      // Also handle the IV plus a loop-invariant %c, e.g. %iv.c below:
+      //
+      //   %iv = phi i64 [ %start, %entry ], [ %iv.next, %loop ]
+      //   %iv.c = add i64 %iv, %c
+      //   %iv.next = add i64 %iv, %step
+      //
+      // %iv.c is an induction with the same step as %iv, but starting at
+      // %start + %c, which is computed once in the vector preheader. This also
+      // covers the increment %iv.next, with %c == %step.
+      VPWidenIntOrFpInductionRecipe *WideIV;
+      VPValue *Offset = nullptr;
+      auto MatchIV = match_bind<VPWidenIntOrFpInductionRecipe>(WideIV);
+      bool IsSub = match(Op, m_Sub(MatchIV, m_VPValue(Offset)));
+      if (!IsSub && !match(Op, MatchIV) &&
+          !match(Op, m_c_Add(MatchIV, m_VPValue(Offset))))
         continue;
 
-      // getOptimizableIVOf also matches an add of the IV and its step, which
-      // is not handled here.
-      // TODO: Also narrow truncates of the incremented IV.
-      if (Op != WideIV)
+      // An IV that is already truncated is not narrowed further.
+      if (WideIV->isTruncated())
+        continue;
+
+      // The IV plus a value that changes in the loop is not an induction.
+      if (Offset && !Offset->isDefinedOutsideLoopRegions())
         continue;
 
       // A truncate that is not widened is left to the scalarization decisions
@@ -6304,14 +6452,20 @@ void VPlanTransforms::narrowInductionTruncates(VPlan &Plan, VFRange &Range,
               IsNarrowingProfitable, Range))
         continue;
 
+      VPValue *Start = WideIV->getStartValue();
+      if (Offset) {
+        VPBuilder PHBuilder(Plan.getVectorPreheader());
+        Start = IsSub ? PHBuilder.createSub(Start, Offset)
+                      : PHBuilder.createAdd(Start, Offset);
+      }
       // Wrap flags of the original induction do not hold in the truncated
       // type, so do not propagate them.
       auto *NarrowIV = new VPWidenIntOrFpInductionRecipe(
-          WideIV->getPHINode(), WideIV->getStartValue(), WideIV->getStepValue(),
+          WideIV->getPHINode(), Start, WideIV->getStepValue(),
           WideIV->getVFValue(), WideIV->getInductionDescriptor(),
           VPI.getScalarType(), VPIRFlags::WrapFlagsTy(false, false),
           VPI.getDebugLoc());
-      NarrowIV->insertBefore(*HeaderVPBB, HeaderVPBB->getFirstNonPhi());
+      NarrowIV->insertBefore(HeaderVPBB->getFirstNonPhi());
       VPI.replaceAllUsesWith(NarrowIV);
       VPI.eraseFromParent();
     }
@@ -6394,11 +6548,14 @@ void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
       }
 
       VPBuilder Builder(&R);
-      // Create the base pointer of strided access.
+      // Create the base pointer of strided access. The access may be
+      // predicated, so the original loop may never evaluate divisions in Start.
       // TODO: reuse VPDerivedIVRecipe for base pointer computation when it
       // supports a general VPValue as the start value.
       VPValue *StartVPV =
-          VPSCEVExpander(Builder, *PSE.getSE(), R.getDebugLoc()).expand(Start);
+          VPSCEVExpander(Builder, *PSE.getSE(), R.getDebugLoc(),
+                         /*HoistOutOf=*/nullptr, /*SafeUDivMode=*/true)
+              .expand(Start);
       VPValue *StrideInBytes = Plan.getOrAddLiveIn(Step->getValue());
       Type *IndexTy = Plan.getDataLayout().getIndexType(Ptr->getScalarType());
       assert(IndexTy == StrideInBytes->getScalarType() &&
@@ -6436,4 +6593,119 @@ void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
       R.eraseFromParent();
     }
   }
+}
+
+void VPlanTransforms::expandMaskBeforeFirst(VPlan &Plan, VPCostContext &Ctx,
+                                            VFRange &Range) {
+  for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
+           vp_depth_first_deep(Plan.getVectorLoopRegion()->getEntry()))) {
+    for (VPRecipeBase &R : make_early_inc_range(*VPBB)) {
+      VPValue *X;
+      if (!match(&R,
+                 m_WidenIntrinsic<Intrinsic::mask_beforefirst>(m_VPValue(X))))
+        continue;
+      auto *BeforeFirst = cast<VPWidenIntrinsicRecipe>(&R);
+      Type *Ty = Plan.getVF().getScalarType();
+      auto IsCheap = [&](ElementCount VF) {
+        Type *MaskTy = toVectorTy(X->getScalarType(), VF);
+        Type *IdxTy = Plan.getDataLayout().getIndexType(Plan.getContext(), 0);
+        IntrinsicCostAttributes CttzElts(
+            Intrinsic::experimental_cttz_elts, IdxTy,
+            {MaskTy, Type::getInt1Ty(Ctx.LLVMCtx)});
+        IntrinsicCostAttributes ActiveLaneMask(Intrinsic::get_active_lane_mask,
+                                               MaskTy, {Ty, Ty});
+        return BeforeFirst->computeCost(VF, Ctx) <
+               Ctx.TTI.getIntrinsicInstrCost(CttzElts, Ctx.CostKind) +
+                   Ctx.TTI.getIntrinsicInstrCost(ActiveLaneMask, Ctx.CostKind);
+      };
+      if (!Range.Start.isScalar() &&
+          LoopVectorizationPlanner::getDecisionAndClampRange(IsCheap, Range))
+        continue;
+
+      VPBuilder Builder(BeforeFirst);
+      DebugLoc DL = BeforeFirst->getDebugLoc();
+      VPValue *FirstActive = Builder.createScalarZExtOrTrunc(
+          Builder.createFirstActiveLane(X, DL), Ty, DL);
+      VPValue *PartStart = Builder.createOverflowingOp(
+          VPInstruction::CanonicalIVIncrementForPart,
+          {Plan.getZero(Ty), &Plan.getVF()});
+      BeforeFirst->replaceAllUsesWith(Builder.createNaryOp(
+          VPInstruction::ActiveLaneMask, {PartStart, FirstActive}, DL));
+      BeforeFirst->eraseFromParent();
+    }
+  }
+}
+
+bool VPlanTransforms::widenCompressingPatterns(VPlan &Plan,
+                                               VPRecipeBuilder &RecipeBuilder,
+                                               ScalarEvolution &SE) {
+  VPBasicBlock *HeaderVPBB = Plan.getVectorLoopRegion()->getEntryBasicBlock();
+  SmallDenseMap<PHINode *, SmallVector<VPInstruction *>> CondIndToMemOps;
+  for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
+           vp_depth_first_shallow(HeaderVPBB))) {
+    for (VPInstruction &VPI : make_isa_range<VPInstruction>(*VPBB)) {
+      if (std::optional<CompressedPtrInfo> Info =
+              RecipeBuilder.getCompressedPtrInfo(&VPI))
+        CondIndToMemOps[Info->ConditionalInductionPHI].push_back(&VPI);
+    }
+  }
+
+  VPBuilder Builder;
+  for (auto &CondIndPhi :
+       make_isa_range<VPConditionalInductionPHIRecipe>(HeaderVPBB->phis())) {
+    // Obtain the mask for the conditional update from the VPBlendRecipe.
+    VPValue *Mask = nullptr;
+    auto *BlendR = cast<VPBlendRecipe>(CondIndPhi.getBackedgeValue());
+    assert(!BlendR->isNormalized() && "Expected to run before simpifyBlends");
+    for (unsigned ValIdx : seq(BlendR->getNumIncomingValues()))
+      if (VPValue *IncomingValue = BlendR->getIncomingValue(ValIdx);
+          IncomingValue != &CondIndPhi) {
+        Mask = BlendR->getMask(ValIdx);
+        break;
+      }
+    assert(Mask && "Expected mask for conditional induction update");
+
+    // Replace all "compressed" loads and stores with expandload and
+    // compressstore respectively.
+    for (VPInstruction *VPI : CondIndToMemOps[CondIndPhi.getPHINode()]) {
+      // Bail out if the mask for the memory op does not match the condition
+      // used to update the conditional induction.
+      if (VPI->getMask() != Mask)
+        return false;
+
+      Builder.setInsertPoint(VPI);
+      auto *CompressedMemOp =
+          Builder.insert(RecipeBuilder.widenCompressedLoadOrStore(VPI));
+
+      VPI->replaceAllUsesWith(CompressedMemOp);
+      VPI->eraseFromParent();
+    }
+
+    // Update the conditional induction to increment by the number of active
+    // lanes in the mask.
+    Type *UpdateType = CondIndPhi.getScalarType();
+    if (UpdateType->isPointerTy())
+      UpdateType = Plan.getDataLayout().getIndexType(UpdateType);
+
+    DebugLoc DL = CondIndPhi.getDebugLoc();
+    const SCEV *StepSCEV = CondIndPhi.getStepSCEV();
+
+    Builder.setInsertPoint(BlendR);
+    VPValue *HandledLanes =
+        Builder.createNaryOp(VPInstruction::NumActiveLanes, Mask, UpdateType,
+                             {}, DL, "handled.lanes");
+    VPValue *Step = VPSCEVExpander(Builder, SE, DL).expand(StepSCEV);
+    if (!isa<VPConstantInt>(Step))
+      Step = Builder.createFreeze(Step);
+
+    VPValue *Offset = Builder.createOverflowingOp(
+        Instruction::Mul, {Step, HandledLanes}, {false, false}, DL);
+    VPValue *Update =
+        CondIndPhi.getScalarType()->isPointerTy()
+            ? Builder.createPtrAdd(&CondIndPhi, Offset, DL, "conditional.step")
+            : Builder.createAdd(&CondIndPhi, Offset, DL, "conditional.step");
+    CondIndPhi.getBackedgeValue()->replaceAllUsesWith(Update);
+  }
+
+  return true;
 }

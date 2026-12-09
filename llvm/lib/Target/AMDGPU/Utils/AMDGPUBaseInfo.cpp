@@ -14,10 +14,12 @@
 #include "Utils/AMDKernelCodeTUtils.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/BinaryFormat/ELF.h"
+#include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/IR/Attributes.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/GlobalValue.h"
+#include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
 #include "llvm/IR/IntrinsicsR600.h"
 #include "llvm/IR/LLVMContext.h"
@@ -314,6 +316,7 @@ unsigned getCompletionActionImplicitArgPosition(unsigned CodeObjectVersion) {
 #define GET_MIMGG16MappingTable_IMPL
 #define GET_MAIInstInfoTable_IMPL
 #define GET_WMMAInstInfoTable_IMPL
+#define GET_VOPCoexecClassTable_IMPL
 #include "AMDGPUGenSearchableTables.inc"
 
 int getMIMGOpcode(unsigned BaseOpcode, unsigned MIMGEncoding,
@@ -375,6 +378,9 @@ struct MUBUFInfo {
   bool has_soffset;
   bool IsBufferInv;
   bool tfe;
+  bool offen;
+  bool idxen;
+  bool addr64;
 };
 
 struct MTBUFInfo {
@@ -384,6 +390,9 @@ struct MTBUFInfo {
   bool has_vaddr;
   bool has_srsrc;
   bool has_soffset;
+  bool offen;
+  bool idxen;
+  bool addr64;
 };
 
 struct SMInfo {
@@ -483,8 +492,15 @@ struct VOP3PHasNoOpSelHiInfo {
 #define GET_getMFMA_F8F6F4_WithSize_IMPL
 #define GET_isMFMA_F8F6F4Table_IMPL
 #define GET_isCvtScaleF32_F32F16ToF8F4Table_IMPL
+#define GET_VLdStIdxOpcodeInfoTable_IMPL
 
 #include "AMDGPUGenSearchableTables.inc"
+
+const VLdStIdxOpcodeInfo *
+getVLdStIdxOpcodeInfoByKey(unsigned BitWidth, bool IsStore, bool IsGPRIdx) {
+  assert(isUInt<16>(BitWidth) && "the table's key is 16 bits");
+  return getVLdStIdxOpcodeInfoByKeyImpl(BitWidth, IsStore, IsGPRIdx);
+}
 
 int getMTBUFBaseOpcode(unsigned Opc) {
   const MTBUFInfo *Info = getMTBUFInfoFromOpcode(Opc);
@@ -558,6 +574,27 @@ bool getMUBUFTfe(unsigned Opc) {
   return Info && Info->tfe;
 }
 
+bool getBUFOffen(unsigned Opc) {
+  if (const MUBUFInfo *Info = getMUBUFOpcodeHelper(Opc))
+    return Info->offen;
+  const MTBUFInfo *Info = getMTBUFOpcodeHelper(Opc);
+  return Info && Info->offen;
+}
+
+bool getBUFIdxen(unsigned Opc) {
+  if (const MUBUFInfo *Info = getMUBUFOpcodeHelper(Opc))
+    return Info->idxen;
+  const MTBUFInfo *Info = getMTBUFOpcodeHelper(Opc);
+  return Info && Info->idxen;
+}
+
+bool getBUFAddr64(unsigned Opc) {
+  if (const MUBUFInfo *Info = getMUBUFOpcodeHelper(Opc))
+    return Info->addr64;
+  const MTBUFInfo *Info = getMTBUFOpcodeHelper(Opc);
+  return Info && Info->addr64;
+}
+
 bool getSMEMIsBuffer(unsigned Opc) {
   return isSMEMOpcodeHelper(Opc) != nullptr;
 }
@@ -582,12 +619,38 @@ bool isVOPCAsmOnly(unsigned Opc) { return isVOPCAsmOnlyOpcodeHelper(Opc); }
 
 bool getMAIIsDGEMM(unsigned Opc) {
   const MAIInstInfo *Info = getMAIInstInfoHelper(Opc);
-  return Info && Info->is_dgemm;
+  return Info && (Info->Variant == MFMAVariant::DGEMM_4Pass ||
+                  Info->Variant == MFMAVariant::DGEMM_16x16x4);
 }
 
 bool getMAIIsGFX940XDL(unsigned Opc) {
   const MAIInstInfo *Info = getMAIInstInfoHelper(Opc);
-  return Info && Info->is_gfx940_xdl;
+  if (!Info)
+    return false;
+
+  switch (Info->Variant) {
+  case MFMAVariant::Unknown:
+  case MFMAVariant::SGEMM_2Pass:
+  case MFMAVariant::SGEMM_8Pass:
+  case MFMAVariant::SGEMM_16Pass:
+  case MFMAVariant::DGEMM_4Pass:
+  case MFMAVariant::DGEMM_16x16x4:
+    return false;
+  case MFMAVariant::XDL_2Pass:
+  case MFMAVariant::XDL_4Pass:
+  case MFMAVariant::XDL_8Pass:
+  case MFMAVariant::XDL_16Pass:
+  case MFMAVariant::XDL2x_4Pass:
+  case MFMAVariant::XDL2x_8Pass:
+  case MFMAVariant::XDL2x_F8_8Pass:
+  case MFMAVariant::XDL2x_F8_16Pass:
+  case MFMAVariant::SMFMAC_4Pass:
+  case MFMAVariant::SMFMAC_8Pass:
+  case MFMAVariant::SMFMAC2x_4Pass:
+  case MFMAVariant::SMFMAC2x_8Pass:
+    return true;
+  }
+  llvm_unreachable("unknown MFMA variant");
 }
 
 bool getWMMAIsXDL(unsigned Opc) {
@@ -801,14 +864,27 @@ bool isGenericAtomic(unsigned Opc) {
 }
 
 bool isAsyncStore(unsigned Opc) {
-  return Opc == GLOBAL_STORE_ASYNC_FROM_LDS_B8_gfx1250 ||
-         Opc == GLOBAL_STORE_ASYNC_FROM_LDS_B32_gfx1250 ||
-         Opc == GLOBAL_STORE_ASYNC_FROM_LDS_B64_gfx1250 ||
-         Opc == GLOBAL_STORE_ASYNC_FROM_LDS_B128_gfx1250 ||
-         Opc == GLOBAL_STORE_ASYNC_FROM_LDS_B8_SADDR_gfx1250 ||
-         Opc == GLOBAL_STORE_ASYNC_FROM_LDS_B32_SADDR_gfx1250 ||
-         Opc == GLOBAL_STORE_ASYNC_FROM_LDS_B64_SADDR_gfx1250 ||
-         Opc == GLOBAL_STORE_ASYNC_FROM_LDS_B128_SADDR_gfx1250;
+  switch (Opc) {
+  case GLOBAL_STORE_ASYNC_FROM_LDS_B8:
+  case GLOBAL_STORE_ASYNC_FROM_LDS_B8_gfx1250:
+  case GLOBAL_STORE_ASYNC_FROM_LDS_B8_SADDR:
+  case GLOBAL_STORE_ASYNC_FROM_LDS_B8_SADDR_gfx1250:
+  case GLOBAL_STORE_ASYNC_FROM_LDS_B32:
+  case GLOBAL_STORE_ASYNC_FROM_LDS_B32_gfx1250:
+  case GLOBAL_STORE_ASYNC_FROM_LDS_B32_SADDR:
+  case GLOBAL_STORE_ASYNC_FROM_LDS_B32_SADDR_gfx1250:
+  case GLOBAL_STORE_ASYNC_FROM_LDS_B64:
+  case GLOBAL_STORE_ASYNC_FROM_LDS_B64_gfx1250:
+  case GLOBAL_STORE_ASYNC_FROM_LDS_B64_SADDR:
+  case GLOBAL_STORE_ASYNC_FROM_LDS_B64_SADDR_gfx1250:
+  case GLOBAL_STORE_ASYNC_FROM_LDS_B128:
+  case GLOBAL_STORE_ASYNC_FROM_LDS_B128_gfx1250:
+  case GLOBAL_STORE_ASYNC_FROM_LDS_B128_SADDR:
+  case GLOBAL_STORE_ASYNC_FROM_LDS_B128_SADDR_gfx1250:
+    return true;
+  default:
+    return false;
+  }
 }
 
 bool isTensorStore(unsigned Opc) {
@@ -1324,7 +1400,7 @@ unsigned getVGPREncodingGranule(const MCSubtargetInfo &STI,
                       ? *EnableWavefrontSize32
                       : STI.getFeatureBits().test(FeatureWavefrontSize32);
 
-  if (STI.getFeatureBits().test(Feature1024AddressableVGPRs))
+  if (STI.getFeatureBits().test(FeatureVGPRMSBs))
     return IsWave32 ? 16 : 8;
 
   return IsWave32 ? 8 : 4;
@@ -1334,7 +1410,7 @@ unsigned getArchVGPRAllocGranule() { return 4; }
 
 unsigned getAddressableNumArchVGPRs(const MCSubtargetInfo &STI) {
   const auto &Features = STI.getFeatureBits();
-  if (Features.test(Feature1024AddressableVGPRs))
+  if (Features.test(FeatureVGPRMSBs))
     return Features.test(FeatureWavefrontSize32) ? 1024 : 512;
   return 256;
 }
@@ -1389,6 +1465,9 @@ unsigned getOccupancyWithNumSGPRs(const MCSubtargetInfo &STI, unsigned SGPRs) {
   if (!isSGPROccupancyLimited(STI))
     return MaxWaves;
 
+  // SGPRs beyond what a wave can allocate are spilled, they do not lower
+  // occupancy further. Pre-RA pressure can exceed that count.
+  SGPRs = std::min(SGPRs, getMaxNumSGPRs(STI, 1, /*Addressable=*/false));
   return getOccupancyWithNumSGPRs(SGPRs, MaxWaves, getTotalNumSGPRs(Kind),
                                   getSGPRAllocGranule(Kind),
                                   getSGPRTrapHandlerReserve(STI));
@@ -2577,8 +2656,8 @@ unsigned hasKernargPreload(const MCSubtargetInfo &STI) {
   return STI.hasFeature(AMDGPU::FeatureKernargPreload);
 }
 
-int32_t getTotalNumVGPRs(bool has90AInsts, int32_t ArgNumAGPR,
-                         int32_t ArgNumVGPR) {
+uint32_t getTotalNumVGPRs(bool has90AInsts, uint32_t ArgNumAGPR,
+                          uint32_t ArgNumVGPR) {
   if (has90AInsts && ArgNumAGPR)
     return alignTo(ArgNumVGPR, 4) + ArgNumAGPR;
   return std::max(ArgNumVGPR, ArgNumAGPR);
@@ -2960,12 +3039,16 @@ bool isInlinableLiteral32(int32_t Literal, bool HasInv2Pi) {
          (Val == 0x3e22f983 && HasInv2Pi);
 }
 
-bool isInlinableLiteralBF16(int16_t Literal, bool HasInv2Pi) {
+bool isInlinableLiteralBF16(int16_t Literal, bool HasInv2Pi, bool *IsBF16) {
   if (!HasInv2Pi)
     return false;
+  if (IsBF16)
+    *IsBF16 = false;
   if (isInlinableIntLiteral(Literal))
     return true;
   uint16_t Val = static_cast<uint16_t>(Literal);
+  if (IsBF16)
+    *IsBF16 = true;
   return Val == 0x3F00 || // 0.5
          Val == 0xBF00 || // -0.5
          Val == 0x3F80 || // 1.0
@@ -3354,9 +3437,17 @@ struct LDSDMAIntrinsic {
 };
 const LDSDMAIntrinsic *lookupLDSDMAIntrinsic(unsigned Intr);
 
+struct ExponentOnlyScaleIntrinsic {
+  unsigned Intr;
+  uint8_t ScaleArg;
+};
+const ExponentOnlyScaleIntrinsic *
+lookupExponentOnlyScaleIntrinsic(unsigned Intr);
+
 #define GET_SourcesOfDivergence_IMPL
 #define GET_UniformIntrinsics_IMPL
 #define GET_LDSDMAIntrinsicTable_IMPL
+#define GET_ExponentOnlyScaleIntrinsics_IMPL
 #define GET_Gfx9BufferFormat_IMPL
 #define GET_Gfx10BufferFormat_IMPL
 #define GET_Gfx11PlusBufferFormat_IMPL
@@ -3373,8 +3464,34 @@ bool isIntrinsicAlwaysUniform(unsigned IntrID) {
   return lookupAlwaysUniform(IntrID);
 }
 
+bool isTriviallyUniform(const Value *V, const Instruction *CtxI) {
+  if (isa<Constant>(V))
+    return true;
+  if (const auto *A = dyn_cast<Argument>(V))
+    return isArgPassedInSGPR(A);
+  if (const auto *II = dyn_cast<IntrinsicInst>(V)) {
+    if (!isIntrinsicAlwaysUniform(II->getIntrinsicID()))
+      return false;
+    // If II and CtxI are in different blocks then there is a possibility of a
+    // temporal divergence.
+    return II->getParent() == CtxI->getParent();
+  }
+  return false;
+}
+
+bool isTriviallyUniform(const Use &U) {
+  return isTriviallyUniform(U.get(), cast<Instruction>(U.getUser()));
+}
+
 bool isLDSDMAIntrinsic(unsigned IntrID) {
   return lookupLDSDMAIntrinsic(IntrID);
+}
+
+std::optional<unsigned> getExponentOnlyScaleArgIdx(unsigned IntrID) {
+  if (const ExponentOnlyScaleIntrinsic *Info =
+          lookupExponentOnlyScaleIntrinsic(IntrID))
+    return Info->ScaleArg;
+  return std::nullopt;
 }
 
 const GcnBufferFormatInfo *getGcnBufferFormatInfo(uint8_t BitsPerComp,
@@ -3634,6 +3751,73 @@ bool isDPALU_DPP(const MCInstrDesc &OpDesc, const MCInstrInfo &MII,
     return true;
 
   return hasAny64BitVGPROperands(OpDesc, MII, ST);
+}
+
+bool isVOP3DPPSrc1RevOpc(const MCSubtargetInfo &STI, unsigned Opc) {
+  switch (Opc) {
+  // The integer subtracts are REV-type on every generation that has them.
+  case AMDGPU::V_SUBREV_U32_e64_dpp:
+  case AMDGPU::V_SUBREV_NC_U32_e64_dpp_gfx11:
+  case AMDGPU::V_SUBREV_NC_U32_e64_dpp_gfx12:
+  case AMDGPU::V_SUBREV_NC_U32_e64_dpp_gfx13:
+  case AMDGPU::V_SUBREV_NC_U32_e64_dpp8_gfx11:
+  case AMDGPU::V_SUBREV_NC_U32_e64_dpp8_gfx12:
+  case AMDGPU::V_SUBREV_NC_U32_e64_dpp8_gfx13:
+  case AMDGPU::V_SUBREV_CO_U32_e64_dpp:
+  case AMDGPU::V_SUBREV_CO_U32_e64_dpp_gfx11:
+  case AMDGPU::V_SUBREV_CO_U32_e64_dpp_gfx12:
+  case AMDGPU::V_SUBREV_CO_U32_e64_dpp_gfx13:
+  case AMDGPU::V_SUBREV_CO_U32_e64_dpp8_gfx11:
+  case AMDGPU::V_SUBREV_CO_U32_e64_dpp8_gfx12:
+  case AMDGPU::V_SUBREV_CO_U32_e64_dpp8_gfx13:
+  case AMDGPU::V_SUBBREV_U32_e64_dpp:
+  case AMDGPU::V_SUBREV_CO_CI_U32_e64_dpp_gfx11:
+  case AMDGPU::V_SUBREV_CO_CI_U32_e64_dpp_gfx12:
+  case AMDGPU::V_SUBREV_CO_CI_U32_e64_dpp_gfx13:
+  case AMDGPU::V_SUBREV_CO_CI_U32_e64_dpp8_gfx11:
+  case AMDGPU::V_SUBREV_CO_CI_U32_e64_dpp8_gfx12:
+  case AMDGPU::V_SUBREV_CO_CI_U32_e64_dpp8_gfx13:
+    return true;
+
+  // The 16- and 32-bit shift REVs are REV-type on GFX13 only. The 64-bit forms
+  // are not, and are deliberately absent.
+  case AMDGPU::V_ASHRREV_I32_e64_dpp_gfx13:
+  case AMDGPU::V_ASHRREV_I32_e64_dpp8_gfx13:
+  case AMDGPU::V_ASHRREV_I16_t16_e64_dpp_gfx13:
+  case AMDGPU::V_ASHRREV_I16_t16_e64_dpp8_gfx13:
+  case AMDGPU::V_ASHRREV_I16_fake16_e64_dpp_gfx13:
+  case AMDGPU::V_ASHRREV_I16_fake16_e64_dpp8_gfx13:
+  case AMDGPU::V_LSHLREV_B32_e64_dpp_gfx13:
+  case AMDGPU::V_LSHLREV_B32_e64_dpp8_gfx13:
+  case AMDGPU::V_LSHLREV_B16_t16_e64_dpp_gfx13:
+  case AMDGPU::V_LSHLREV_B16_t16_e64_dpp8_gfx13:
+  case AMDGPU::V_LSHLREV_B16_fake16_e64_dpp_gfx13:
+  case AMDGPU::V_LSHLREV_B16_fake16_e64_dpp8_gfx13:
+  case AMDGPU::V_LSHRREV_B32_e64_dpp_gfx13:
+  case AMDGPU::V_LSHRREV_B32_e64_dpp8_gfx13:
+  case AMDGPU::V_LSHRREV_B16_t16_e64_dpp_gfx13:
+  case AMDGPU::V_LSHRREV_B16_t16_e64_dpp8_gfx13:
+  case AMDGPU::V_LSHRREV_B16_fake16_e64_dpp_gfx13:
+  case AMDGPU::V_LSHRREV_B16_fake16_e64_dpp8_gfx13:
+    return true;
+  // The pseudos are shared across generations, so ask the subtarget.
+  case AMDGPU::V_ASHRREV_I32_e64_dpp:
+  case AMDGPU::V_ASHRREV_I16_e64_dpp:
+  case AMDGPU::V_ASHRREV_I16_t16_e64_dpp:
+  case AMDGPU::V_ASHRREV_I16_fake16_e64_dpp:
+  case AMDGPU::V_LSHLREV_B32_e64_dpp:
+  case AMDGPU::V_LSHLREV_B16_e64_dpp:
+  case AMDGPU::V_LSHLREV_B16_t16_e64_dpp:
+  case AMDGPU::V_LSHLREV_B16_fake16_e64_dpp:
+  case AMDGPU::V_LSHRREV_B32_e64_dpp:
+  case AMDGPU::V_LSHRREV_B16_e64_dpp:
+  case AMDGPU::V_LSHRREV_B16_t16_e64_dpp:
+  case AMDGPU::V_LSHRREV_B16_fake16_e64_dpp:
+    return isGFX13Plus(STI);
+
+  default:
+    return false;
+  }
 }
 
 bool isPackedSingleSGPRFP32Inst(unsigned Opc) {

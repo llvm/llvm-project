@@ -23,7 +23,11 @@ add_mlir_dialect_library(MLIRArithDialect
   MLIRArithOpsIncGen
   MLIRArithOpsInterfacesIncGen
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRBufferizationDialect>"
+  "$<COMPILE_ONLY:MLIRConvertToEmitC>"
+  PUBLIC
   MLIRCastInterfaces
   MLIRDialect
   MLIRInferIntDivisibilityOpInterface
@@ -31,6 +35,7 @@ add_mlir_dialect_library(MLIRArithDialect
   MLIRInferIntRangeInterface
   MLIRInferTypeOpInterface
   MLIRIR
+  MLIRSideEffectInterfaces
   MLIRUBDialect
   )
 

@@ -72,9 +72,9 @@ define void @test_f32(ptr %p) {
   store volatile float %p225, ptr %p
   %n6125 = call float @llvm.amdgcn.fract.f32(float -6.125)
   store volatile float %n6125, ptr %p
-  %ptiny = call float @llvm.amdgcn.fract.f32(float 0x3810000000000000) ; +min normal
+  %ptiny = call float @llvm.amdgcn.fract.f32(float f0x00800000) ; +min normal
   store volatile float %ptiny, ptr %p
-  %ntiny = call float @llvm.amdgcn.fract.f32(float 0xB810000000000000) ; -min normal
+  %ntiny = call float @llvm.amdgcn.fract.f32(float f0x80800000) ; -min normal
   store volatile float %ntiny, ptr %p
   %pinf = call float @llvm.amdgcn.fract.f32(float +inf) ; +inf
   store volatile float %pinf, ptr %p

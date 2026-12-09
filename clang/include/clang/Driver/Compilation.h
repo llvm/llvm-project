@@ -16,6 +16,8 @@
 #include "clang/Driver/Util.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Option/Option.h"
 #include <cassert>
@@ -96,6 +98,17 @@ class Compilation {
     }
   };
   std::map<TCArgsKey, llvm::opt::DerivedArgList *> TCArgs;
+
+  /// Maps a device toolchain and an IGCA target, e.g. igca_30r, to the Intel
+  /// GPUs from --offload-arch that share that target, e.g. xe-mtl-h and
+  /// xe-mtl-u. Each list is sorted and has no duplicates.
+  llvm::DenseMap<std::pair<const ToolChain *, StringRef>,
+                 llvm::SmallVector<StringRef, 2>>
+      IGCADevices;
+
+  /// The IGCA targets given directly in --offload-arch, e.g. igca_30r, for each
+  /// device toolchain.
+  llvm::DenseSet<std::pair<const ToolChain *, StringRef>> RequestedIGCATargets;
 
   /// Temporary files which should be removed on exit.
   llvm::opt::ArgStringList TempFiles;
@@ -255,6 +268,27 @@ public:
   const llvm::opt::DerivedArgList &
   getArgsForToolChain(const ToolChain *TC, BoundArch BA,
                       Action::OffloadKind DeviceOffloadKind);
+
+  /// Add the Intel GPU \p Device to the GPUs of the IGCA target \p Target for
+  /// the device toolchain \p TC.
+  void addIGCADevice(const ToolChain *TC, StringRef Target, StringRef Device);
+
+  /// \return the Intel GPUs of the IGCA target \p Target for the device
+  /// toolchain \p TC, sorted, or an empty list if there are none.
+  ArrayRef<StringRef> getIGCADevices(const ToolChain *TC,
+                                     StringRef Target) const;
+
+  /// Store that \p Target was given directly in --offload-arch for the
+  /// device toolchain \p TC.
+  void addRequestedIGCATarget(const ToolChain *TC, StringRef Target) {
+    RequestedIGCATargets.insert({TC, Target});
+  }
+
+  /// \return true if \p Target was given directly in --offload-arch for the
+  /// device toolchain \p TC.
+  bool isRequestedIGCATarget(const ToolChain *TC, StringRef Target) const {
+    return RequestedIGCATargets.contains({TC, Target});
+  }
 
   /// addTempFile - Add a file to remove on exit, and returns its
   /// argument.

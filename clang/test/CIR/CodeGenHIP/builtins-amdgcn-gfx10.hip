@@ -108,3 +108,11 @@ __device__ void test_mov_dpp8_uint(unsigned int* out, unsigned int a) {
 __device__ void test_mov_dpp8_short(short x, short *p) {
   *p = __builtin_amdgcn_mov_dpp8(x, 1);
 }
+
+// CIR-LABEL: @_Z16test_s_wait_idlev
+// CIR: cir.call_llvm_intrinsic "amdgcn.s.wait.idle" : () -> !void
+// LLVM: define{{.*}} void @_Z16test_s_wait_idlev
+// LLVM: call void @llvm.amdgcn.s.wait.idle()
+__device__ void test_s_wait_idle() {
+  __builtin_amdgcn_s_wait_idle();
+}
