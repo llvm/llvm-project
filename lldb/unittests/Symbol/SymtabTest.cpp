@@ -16,6 +16,7 @@
 
 #include "lldb/Core/DataFileCache.h"
 #include "lldb/Core/Module.h"
+#include "lldb/Core/ModuleList.h"
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Host/FileSystem.h"
 #include "lldb/Host/HostInfo.h"
@@ -24,10 +25,17 @@
 #include "lldb/Symbol/Symtab.h"
 #include "lldb/Utility/DataEncoder.h"
 #include "lldb/Utility/DataExtractor.h"
+#include "llvm/ADT/SmallString.h"
+#include "llvm/ADT/StringExtras.h"
+#include "llvm/Support/FileSystem.h"
+#include "llvm/Support/Path.h"
 
 #include <chrono>
+#include <condition_variable>
 #include <future>
 #include <memory>
+#include <mutex>
+#include <thread>
 
 #include "gtest/gtest.h"
 
@@ -493,6 +501,413 @@ Symbols:
   EXPECT_TRUE(tester.SymbolIndexesInitialized());
 }
 
+namespace {
+/// A temporary object file from YAML, with an index cache of its own, so that
+/// no other test's cache files are involved. It restores the settings when it
+/// is destroyed.
+class CachedSymbolsFile {
+public:
+  /// With \a cache_symbol_tables, the symbol table cache is enabled, so that
+  /// the modules that MakeModule() makes load their symbols from it.
+  explicit CachedSymbolsFile(bool cache_symbol_tables = true)
+      : m_cache_symbol_tables(cache_symbol_tables) {}
+  CachedSymbolsFile(const CachedSymbolsFile &) = delete;
+  CachedSymbolsFile &operator=(const CachedSymbolsFile &) = delete;
+
+  ~CachedSymbolsFile() {
+    if (!m_cache_dir.empty()) {
+      ModuleListProperties &properties =
+          ModuleList::GetGlobalModuleListProperties();
+      properties.SetLLDBIndexCachePath(m_saved_cache_path);
+      if (m_cache_symbol_tables)
+        SetSymbolTableCacheEnabled(m_saved_symbol_table_cache);
+      llvm::sys::fs::remove_directories(m_cache_dir);
+    }
+    if (!m_path.empty())
+      llvm::sys::fs::remove(m_path);
+  }
+
+  /// Writes the object file, and makes a first module from it, which parses
+  /// its symbols, and saves them in the symbol table cache if it is enabled.
+  llvm::Error CreateFromYaml(const std::string &yaml) {
+    if (llvm::Error error = WriteFileWithIndexCache(yaml))
+      return error;
+    ModuleSP module_sp = MakeModule();
+    ObjectFile *objfile = module_sp->GetObjectFile();
+    Symtab *symtab = objfile ? objfile->GetSymtab() : nullptr;
+    if (!symtab)
+      return llvm::createStringError("the first module has no symbol table");
+    m_num_symbols = symtab->GetNumSymbols();
+    return llvm::Error::success();
+  }
+
+  /// Returns a new module for the object file.
+  ModuleSP MakeModule() const {
+    return std::make_shared<Module>(ModuleSpec(FileSpec(m_path)));
+  }
+
+  /// The number of symbols that loading a module's symbols produces.
+  size_t GetNumSymbols() const { return m_num_symbols; }
+
+  /// The object file's path.
+  const std::string &GetPath() const { return m_path; }
+
+  /// Returns true if the cache has a symbol table file.
+  bool HasSymtabFile() const { return HasCacheFile("-symtab-"); }
+
+  /// Returns true if the cache has a file whose name contains \a kind. Only
+  /// the name: the cache directory's path contains "-symtab-".
+  bool HasCacheFile(llvm::StringRef kind) const {
+    std::error_code error;
+    for (llvm::sys::fs::recursive_directory_iterator it(m_cache_dir, error),
+         end;
+         !error && it != end; it.increment(error))
+      if (llvm::sys::path::filename(it->path()).contains(kind))
+        return true;
+    return false;
+  }
+
+protected:
+  /// Writes the object file to a temporary file, which MakeModule() makes its
+  /// modules from, and points the index cache at a directory of our own.
+  llvm::Error WriteFileWithIndexCache(const std::string &yaml) {
+    llvm::Expected<TestFile> file = TestFile::fromYaml(yaml);
+    if (!file)
+      return file.takeError();
+    llvm::Expected<llvm::sys::fs::TempFile> temp_file =
+        file->writeToTemporaryFile();
+    if (!temp_file)
+      return temp_file.takeError();
+    m_path = temp_file->TmpName;
+    if (llvm::Error error = temp_file->keep())
+      return error;
+
+    // A cache of our own, so that no other test's cache files are involved.
+    llvm::SmallString<128> cache_dir;
+    if (std::error_code error = llvm::sys::fs::createUniqueDirectory(
+            "lldb-symtab-cache", cache_dir))
+      return llvm::errorCodeToError(error);
+    m_cache_dir = std::string(cache_dir);
+    ModuleListProperties &properties =
+        ModuleList::GetGlobalModuleListProperties();
+    m_saved_cache_path = properties.GetLLDBIndexCachePath();
+    m_saved_symbol_table_cache = properties.GetLLDBIndexCacheTypeSymtab();
+    properties.SetLLDBIndexCachePath(FileSpec(m_cache_dir));
+    if (m_cache_symbol_tables)
+      SetSymbolTableCacheEnabled(true);
+    return llvm::Error::success();
+  }
+
+  size_t m_num_symbols = 0;
+
+private:
+  static void SetSymbolTableCacheEnabled(bool enabled) {
+    llvm::consumeError(ModuleList::GetGlobalModuleListProperties()
+                           .SetPropertyValue(nullptr, eVarSetOperationAssign,
+                                             "lldb-index-cache.type.symtab",
+                                             enabled ? "true" : "false")
+                           .ToError());
+  }
+
+  std::string m_path;
+  std::string m_cache_dir;
+  FileSpec m_saved_cache_path;
+  bool m_cache_symbol_tables = false;
+  bool m_saved_symbol_table_cache = false;
+};
+} // namespace
+
+// An arm64 Mach-O dylib with four symbols, three of them in __text, and
+// neither LC_FUNCTION_STARTS nor eh_frame, like a stripped binary. It
+// re-exports two libraries, one by an @rpath path.
+constexpr llvm::StringLiteral kMachODylibYAML = R"(
+--- !mach-o
+IsLittleEndian:  true
+FileHeader:
+  magic:           0xFEEDFACF
+  cputype:         0x100000C
+  cpusubtype:      0x0
+  filetype:        0x6
+  ncmds:           7
+  sizeofcmds:      456
+  flags:           0x200085
+  reserved:        0x0
+LoadCommands:
+  - cmd:             LC_SEGMENT_64
+    cmdsize:         152
+    segname:         __TEXT
+    vmaddr:          0x100000000
+    vmsize:          0x4000
+    fileoff:         0
+    filesize:        0x4000
+    maxprot:         5
+    initprot:        5
+    nsects:          1
+    flags:           0
+    Sections:
+      - sectname:        __text
+        segname:         __TEXT
+        addr:            0x100003F00
+        size:            32
+        offset:          0x3F00
+        align:           2
+        reloff:          0x0
+        nreloc:          0
+        flags:           0x80000400
+        reserved1:       0x0
+        reserved2:       0x0
+        reserved3:       0x0
+        content:         C0035FD6C0035FD6C0035FD6C0035FD6C0035FD6C0035FD6C0035FD6C0035FD6
+  - cmd:             LC_SEGMENT_64
+    cmdsize:         72
+    segname:         __LINKEDIT
+    vmaddr:          0x100004000
+    vmsize:          0x4000
+    fileoff:         0x4000
+    filesize:        104
+    maxprot:         1
+    initprot:        1
+    nsects:          0
+    flags:           0
+  - cmd:             LC_SYMTAB
+    cmdsize:         24
+    symoff:          16384
+    nsyms:           4
+    stroff:          16448
+    strsize:         40
+  - cmd:             LC_DYSYMTAB
+    cmdsize:         80
+    ilocalsym:       0
+    nlocalsym:       0
+    iextdefsym:      0
+    nextdefsym:      4
+    iundefsym:       4
+    nundefsym:       0
+    tocoff:          0
+    ntoc:            0
+    modtaboff:       0
+    nmodtab:         0
+    extrefsymoff:    0
+    nextrefsyms:     0
+    indirectsymoff:  0
+    nindirectsyms:   0
+    extreloff:       0
+    nextrel:         0
+    locreloff:       0
+    nlocrel:         0
+  - cmd:             LC_UUID
+    cmdsize:         24
+    uuid:            6B5E2D5F-1C5A-4F8D-AF47-3D8BE3F2C4A1
+  - cmd:             LC_REEXPORT_DYLIB
+    cmdsize:         56
+    dylib:
+      name:            24
+      timestamp:       0
+      current_version: 0
+      compatibility_version: 0
+    Content:         '/usr/lib/libreexported.dylib'
+    ZeroPadBytes:    3
+  - cmd:             LC_REEXPORT_DYLIB
+    cmdsize:         48
+    dylib:
+      name:            24
+      timestamp:       0
+      current_version: 0
+      compatibility_version: 0
+    Content:         '@rpath/libother.dylib'
+    ZeroPadBytes:    2
+LinkEditData:
+  NameList:
+    - n_strx:          2
+      n_type:          0xF
+      n_sect:          1
+      n_desc:          16
+      n_value:         0x100000000
+    - n_strx:          22
+      n_type:          0xF
+      n_sect:          1
+      n_desc:          0
+      n_value:         0x100003F00
+    - n_strx:          28
+      n_type:          0xF
+      n_sect:          1
+      n_desc:          0
+      n_value:         0x100003F08
+    - n_strx:          33
+      n_type:          0xF
+      n_sect:          1
+      n_desc:          0
+      n_value:         0x100003F10
+  StringTable:
+    - ' '
+    - __mh_execute_header
+    - _main
+    - _foo
+    - _bar
+    - ''
+    - ''
+...
+)";
+
+// ObjectFileMachO reads the re-exported libraries from the load commands, as
+// the symbols aren't parsed when they come from the symbol table cache.
+// Symbol::ResolveReExportedSymbol() needs them.
+TEST_F(SymtabTest, TestMachOReExportedLibrariesDontNeedTheSymbols) {
+  for (bool cache_symbol_tables : {false, true}) {
+    SCOPED_TRACE(cache_symbol_tables ? "symbol table cache" : "parsed");
+    CachedSymbolsFile file(cache_symbol_tables);
+    ASSERT_THAT_ERROR(file.CreateFromYaml(kMachODylibYAML.str()),
+                      llvm::Succeeded());
+    ModuleSP module_sp = file.MakeModule();
+    ObjectFile *objfile = module_sp->GetObjectFile();
+    ASSERT_NE(objfile, nullptr);
+    Symtab *symtab = objfile->GetSymtab();
+    ASSERT_NE(symtab, nullptr);
+    EXPECT_EQ((symtab->GetState() & eSymtabStateLoadedFromCache) != 0,
+              cache_symbol_tables);
+    FileSpecList reexported = objfile->GetReExportedLibraries();
+    ASSERT_EQ(reexported.GetSize(), 2u);
+    // A Mach-O path has forward slashes, also on Windows.
+    EXPECT_EQ(reexported.GetFileSpecAtIndex(0).GetPath(/*denormalize=*/false),
+              "/usr/lib/libreexported.dylib");
+    // Like the other dependent libraries, without an @rpath directory.
+    EXPECT_EQ(reexported.GetFileSpecAtIndex(1).GetPath(), "libother.dylib");
+  }
+}
+
+// ObjectFileMachO doesn't allow assembly emulation unwind plans for a stripped
+// binary without function starts. That is found when the symbols are parsed,
+// and saved with them, so it is known when they come from the symbol table
+// cache.
+TEST_F(SymtabTest, TestMachOMissingFunctionStartsIsSavedWithTheSymbols) {
+  for (bool cache_symbol_tables : {false, true}) {
+    SCOPED_TRACE(cache_symbol_tables ? "symbol table cache" : "parsed");
+    CachedSymbolsFile file(cache_symbol_tables);
+    ASSERT_THAT_ERROR(file.CreateFromYaml(kMachODylibYAML.str()),
+                      llvm::Succeeded());
+    ModuleSP module_sp = file.MakeModule();
+    ObjectFile *objfile = module_sp->GetObjectFile();
+    ASSERT_NE(objfile, nullptr);
+    Symtab *symtab = objfile->GetSymtab();
+    ASSERT_NE(symtab, nullptr);
+    EXPECT_EQ((symtab->GetState() & eSymtabStateLoadedFromCache) != 0,
+              cache_symbol_tables);
+    EXPECT_TRUE(symtab->IsMissingFunctionStarts());
+    EXPECT_FALSE(objfile->AllowAssemblyEmulationUnwindPlans());
+  }
+}
+
+// ObjectFileMachO::GetUUID() reads the header and the load commands, which
+// don't change once the object file is created, so it doesn't lock the module's
+// mutex. Creating the symbol table calls it, for the cache keys, with the
+// symbol table's mutex locked, and threads that hold the module's mutex wait
+// for the symbol table.
+TEST_F(SymtabTest, TestMachOGetUUIDDoesntLockTheModule) {
+  llvm::Expected<TestFile> file = TestFile::fromYaml(kMachODylibYAML);
+  ASSERT_THAT_EXPECTED(file, llvm::Succeeded());
+  auto module_sp = std::make_shared<Module>(file->moduleSpec());
+  ObjectFile *objfile = module_sp->GetObjectFile();
+  ASSERT_NE(objfile, nullptr);
+  const UUID expected = objfile->GetUUID();
+  ASSERT_TRUE(expected.IsValid());
+
+  std::mutex mutex;
+  std::condition_variable cv;
+  bool locked = false;
+  bool release = false;
+  std::thread holder([&] {
+    std::lock_guard<std::recursive_mutex> module_guard(module_sp->GetMutex());
+    std::unique_lock<std::mutex> lock(mutex);
+    locked = true;
+    cv.notify_all();
+    cv.wait(lock, [&] { return release; });
+  });
+  {
+    std::unique_lock<std::mutex> lock(mutex);
+    cv.wait(lock, [&] { return locked; });
+  }
+  std::future<UUID> uuid =
+      std::async(std::launch::async, [&] { return objfile->GetUUID(); });
+  const bool finished =
+      uuid.wait_for(std::chrono::seconds(30)) == std::future_status::ready;
+  {
+    std::lock_guard<std::mutex> lock(mutex);
+    release = true;
+  }
+  cv.notify_all();
+  holder.join();
+  EXPECT_TRUE(finished)
+      << "GetUUID() waited for the mutex that another thread holds";
+  if (finished)
+    EXPECT_EQ(uuid.get(), expected);
+}
+
+// A 32-bit Arm ELF shared library with an Arm function, then a Thumb function
+// with a literal pool. The mapping symbols, $a, $t and $d, give the address
+// classes. LLDB doesn't keep them as symbols.
+constexpr llvm::StringLiteral kArmELFYAML = R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS32
+  Data:            ELFDATA2LSB
+  Type:            ET_DYN
+  Machine:         EM_ARM
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x1000
+    AddressAlign:    0x4
+    Size:            0x30
+Symbols:
+  - Name:            '$a'
+    Section:         .text
+    Value:           0x1000
+  - Name:            '$t'
+    Section:         .text
+    Value:           0x1010
+  - Name:            '$d'
+    Section:         .text
+    Value:           0x1020
+  - Name:            arm_function
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1000
+    Size:            0x10
+  - Name:            thumb_function
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1011
+    Size:            0x20
+...
+)";
+
+// ObjectFileELF builds its address classes from the ELF symbol tables if
+// ParseSymtab() didn't collect them, as when the symbols came from the symbol
+// table cache. They used to come only from ParseSymtab(), so then all of the
+// code was eCode, and Thumb code got Arm breakpoints.
+TEST_F(SymtabTest, TestELFAddressClassesDontNeedParsedSymbols) {
+  for (bool cache_symbol_tables : {false, true}) {
+    SCOPED_TRACE(cache_symbol_tables ? "symbol table cache" : "parsed");
+    CachedSymbolsFile file(cache_symbol_tables);
+    ASSERT_THAT_ERROR(file.CreateFromYaml(kArmELFYAML.str()),
+                      llvm::Succeeded());
+    ModuleSP module_sp = file.MakeModule();
+    ObjectFile *objfile = module_sp->GetObjectFile();
+    ASSERT_NE(objfile, nullptr);
+    Symtab *symtab = objfile->GetSymtab();
+    ASSERT_NE(symtab, nullptr);
+    EXPECT_EQ((symtab->GetState() & eSymtabStateLoadedFromCache) != 0,
+              cache_symbol_tables);
+    EXPECT_EQ(objfile->GetAddressClass(0x1004), AddressClass::eCode);
+    EXPECT_EQ(objfile->GetAddressClass(0x1014),
+              AddressClass::eCodeAlternateISA);
+    EXPECT_EQ(objfile->GetAddressClass(0x1024), AddressClass::eData);
+  }
+}
+
 TEST_F(SymtabTest, TestDecodeCStringMaps) {
   // Symbol tables save out the symbols, but they also save out the symbol table
   // name indexes. These name indexes are a map of sorted ConstString + T pairs
@@ -821,8 +1236,8 @@ LinkEditData:
       0x5f, 0x65, 0x78, 0x65, 0x63, 0x75, 0x74, 0x65, 0x5f, 0x68, 0x65, 0x61,
       0x64, 0x65, 0x72, 0x00, 0x53, 0x59, 0x4d, 0x42,
       // clang-format off
-      0x05, 0x00, 0x00, 0x00, // DataFileCache's CURRENT_CACHE_VERSION
-      0x03,                   // Has a debug map and source files
+      0x06, 0x00, 0x00, 0x00, // DataFileCache's CURRENT_CACHE_VERSION
+      0x03, 0x00, 0x00, 0x00, // Has a debug map and source files
       // clang-format on
       0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x2a,
       0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -2062,6 +2477,13 @@ Symbols:
   const std::string key = symtab->GetCacheKey();
   EXPECT_TRUE(
       llvm::StringRef(key).starts_with(module_sp->GetCacheKey() + "-symtab-"));
+  // The cache file format version is in the key, so LLDBs with different
+  // versions don't remove each other's files.
+  const std::string version_prefix = module_sp->GetCacheKey() + "-symtab-v";
+  ASSERT_TRUE(llvm::StringRef(key).starts_with(version_prefix)) << key;
+  llvm::StringRef version =
+      llvm::StringRef(key).drop_front(version_prefix.size());
+  EXPECT_TRUE(!version.empty() && llvm::isDigit(version.front())) << key;
   // The key doesn't change from one call to the next.
   EXPECT_EQ(symtab->GetCacheKey(), key);
 

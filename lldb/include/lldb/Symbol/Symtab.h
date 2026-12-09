@@ -84,6 +84,23 @@ public:
   ///   True if any symbol is an eSymbolTypeSourceFile symbol, false otherwise.
   bool HasSourceFiles() const;
 
+  /// Set by ObjectFile plug-ins when they parse the symbol table, if it might
+  /// not have a symbol at the start of every function because the object file
+  /// has no list of function starts, like a stripped Mach-O binary with neither
+  /// LC_FUNCTION_STARTS nor eh_frame.
+  void SetIsMissingFunctionStarts(bool missing_function_starts);
+
+  bool IsMissingFunctionStarts() const;
+
+  /// Set whether a symbol that the object file defines, as opposed to a
+  /// synthetic symbol or one that a symbol file adds later, contains the
+  /// executable's entry point. Only ObjectFileELF sets this, for ET_EXEC
+  /// files, so false doesn't mean that there is no such symbol.
+  void SetEntryPointHasSymbol(bool entry_point_has_symbol);
+
+  /// See SetEntryPointHasSymbol().
+  bool EntryPointHasSymbol() const;
+
   void SectionFileAddressesChanged();
   void
   Dump(Stream *s, Target *target, SortOrder sort_type,
@@ -216,6 +233,10 @@ public:
   /// This means we might have two symbol tables cached in the index cache, one
   /// for the main executable and one for the symbol file.
   ///
+  /// The key has the symbol table cache file format version after "-symtab-v",
+  /// so LLDBs with different versions use different cache files, rather than
+  /// removing each other's.
+  ///
   /// The key ends with a hash of the names of the enabled language plugins,
   /// as they determine how symbol names are demangled and indexed. An LLDB
   /// with different language plugins, for example one that supports Swift,
@@ -332,6 +353,9 @@ protected:
 
   /// Set by the object file plug-in, see SetHasDebugMap().
   bool m_has_debug_map = false;
+
+  bool m_missing_function_starts = false;
+  bool m_entry_point_has_symbol = false;
 
   /// Set by the object file plug-in, or calculated and cached by
   /// HasSourceFiles(). Unset when neither has happened yet.
