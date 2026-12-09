@@ -117,6 +117,15 @@ for cachedir in [config.clang_module_cache, config.lldb_module_cache]:
         lit_config.note("Deleting module cache at %s." % cachedir)
         shutil.rmtree(cachedir)
 
+# LLDB's default index cache directory, see ModuleListProperties(), for anything
+# that runs outside a test: each test gets its own, see ShTestLldb.execute().
+# Start each lit.py invocation with it empty, so that the results don't depend
+# on what earlier runs cached.
+if os.path.isdir(config.lldb_index_cache):
+    lit_config.note("Deleting index cache at %s." % config.lldb_index_cache)
+    shutil.rmtree(config.lldb_index_cache)
+config.environment["LLDB_DEFAULT_INDEX_CACHE_DIR"] = config.lldb_index_cache
+
 # Set a default per-test timeout of 10 minutes. Setting a timeout per test
 # requires that killProcessAndChildren() is supported on the platform and
 # lit complains if the value is set but it is not supported.

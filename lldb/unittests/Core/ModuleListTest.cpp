@@ -23,7 +23,14 @@
 #include "Plugins/ObjectFile/ELF/ObjectFileELF.h"
 #include "Plugins/SymbolFile/Symtab/SymbolFileSymtab.h"
 
+#include "llvm/ADT/SmallString.h"
+#include "llvm/Support/Path.h"
+#include "llvm/Support/Process.h"
 #include "gtest/gtest.h"
+
+#include <cstdlib>
+#include <optional>
+#include <string>
 
 using namespace lldb;
 using namespace lldb_private;
@@ -301,5 +308,72 @@ Symbols:
     ASSERT_EQ(count_loaded(), 0u);
     module_list.PreloadSymbols(parallelize);
     EXPECT_EQ(count_loaded(), num_modules);
+  }
+}
+
+namespace {
+/// Sets an environment variable, or unsets it if \a value is null.
+class ScopedEnvironmentVariable {
+public:
+  ScopedEnvironmentVariable(const char *name, const char *value)
+      : m_name(name), m_saved(llvm::sys::Process::GetEnv(name)) {
+    Set(value);
+  }
+  ~ScopedEnvironmentVariable() { Set(m_saved ? m_saved->c_str() : nullptr); }
+
+private:
+  void Set(const char *value) {
+#ifdef _WIN32
+    _putenv_s(m_name, value ? value : "");
+#else
+    if (value)
+      setenv(m_name, value, 1);
+    else
+      unsetenv(m_name);
+#endif
+  }
+
+  const char *m_name;
+  std::optional<std::string> m_saved;
+};
+} // namespace
+
+// LLDB_DEFAULT_INDEX_CACHE_DIR overrides the default index cache directory, so
+// that a test suite can keep LLDB out of the user's index cache.
+TEST(ModuleListTest, IndexCacheDirectoryEnvironmentVariable) {
+  SubsystemRAII<FileSystem> subsystems;
+  const char *name = "LLDB_DEFAULT_INDEX_CACHE_DIR";
+  const FileSpec override_dir("/lldb-index-cache-override");
+  {
+    ScopedEnvironmentVariable env(name, override_dir.GetPath().c_str());
+    ModuleListProperties properties;
+    EXPECT_EQ(properties.GetLLDBIndexCachePath().GetPath(),
+              override_dir.GetPath());
+
+    const FileSpec set_dir("/lldb-index-cache-set");
+    properties.SetLLDBIndexCachePath(set_dir);
+    EXPECT_EQ(properties.GetLLDBIndexCachePath().GetPath(), set_dir.GetPath());
+
+    EXPECT_TRUE(properties
+                    .SetPropertyValue(nullptr, eVarSetOperationClear,
+                                      "lldb-index-cache.path", "")
+                    .Success());
+    EXPECT_EQ(properties.GetLLDBIndexCachePath().GetPath(),
+              override_dir.GetPath());
+  }
+
+  // Unset or empty, it leaves the platform's cache directory as the default.
+  FileSpec platform_dir;
+  llvm::SmallString<128> path;
+  if (llvm::sys::path::cache_directory(path)) {
+    llvm::sys::path::append(path, "lldb", "IndexCache");
+    platform_dir = FileSpec(path);
+  }
+  for (const char *value : {static_cast<const char *>(nullptr), ""}) {
+    SCOPED_TRACE(value ? "empty" : "unset");
+    ScopedEnvironmentVariable env(name, value);
+    ModuleListProperties properties;
+    EXPECT_EQ(properties.GetLLDBIndexCachePath().GetPath(),
+              platform_dir.GetPath());
   }
 }

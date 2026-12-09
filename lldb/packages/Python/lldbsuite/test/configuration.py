@@ -131,6 +131,8 @@ test_build_dir = None
 
 # The clang module cache directory used by lldb.
 lldb_module_cache_dir = None
+# The index cache directory used by lldb.
+lldb_index_cache_dir = None
 # The clang module cache directory used by clang.
 clang_module_cache_dir = None
 

@@ -59,6 +59,11 @@ set(LLDB_TEST_MODULE_CACHE_CLANG "${LLDB_TEST_BUILD_DIRECTORY}/module-cache-clan
 file(MAKE_DIRECTORY ${LLDB_TEST_MODULE_CACHE_LLDB})
 file(MAKE_DIRECTORY ${LLDB_TEST_MODULE_CACHE_CLANG})
 
+# Keep the tests out of the user's LLDB index cache. Symbol table Bloom filters
+# are cached by default, even if the rest of the index cache isn't enabled.
+set(LLDB_TEST_INDEX_CACHE "${LLDB_TEST_BUILD_DIRECTORY}/lldb-index-cache" CACHE PATH "The LLDB index cache used by LLDB while running tests.")
+file(MAKE_DIRECTORY ${LLDB_TEST_INDEX_CACHE})
+
 # Windows and Linux have no built-in ObjC runtime. Turn this on in order to run tests with GNUstep.
 option(LLDB_TEST_OBJC_GNUSTEP "Enable ObjC tests with GNUstep libobjc2 on non-Apple platforms" Off)
 set(LLDB_TEST_OBJC_GNUSTEP_DIR "" CACHE PATH "Custom path to the GNUstep shared library")

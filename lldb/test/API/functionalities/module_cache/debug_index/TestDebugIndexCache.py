@@ -161,9 +161,6 @@ class DebugIndexCacheTestcase(TestBase):
         Test that SBModule.GetSymtabState() reports that the symbol table was
         parsed from the object file the first time, and loaded from the index
         cache when a new module is created for the same file.
-
-        The index cache path is fixed on first use within a process, so this
-        test doesn't look for cache files in its own build directory.
         """
         self.enable_lldb_index_cache()
         src_dir = self.getSourceDir()

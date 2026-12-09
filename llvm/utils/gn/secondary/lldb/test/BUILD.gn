@@ -87,6 +87,8 @@ write_lit_cfg("lit_api_site_cfg") {
     "LLDB_TEST_MODULE_CACHE_LLDB=" +
         rebase_path(
             "$target_gen_dir/lldb-test-build.noindex/module-cache-lldb"),
+    "LLDB_TEST_INDEX_CACHE=" +
+        rebase_path("$target_gen_dir/lldb-test-build.noindex/lldb-index-cache"),
     "LLDB_TEST_PLATFORM_URL=",
     "LLDB_TEST_PLATFORM_WORKING_DIR=",
     "LLDB_TEST_RESOURCE_DIR=",
@@ -157,6 +159,8 @@ write_lit_cfg("lit_shell_site_cfg") {
     "LLDB_TEST_MODULE_CACHE_LLDB=" +
         rebase_path(
             "$target_gen_dir/lldb-test-build.noindex/module-cache-lldb"),
+    "LLDB_TEST_INDEX_CACHE=" +
+        rebase_path("$target_gen_dir/lldb-test-build.noindex/lldb-index-cache"),
     "LLDB_TEST_OBJC_GNUSTEP_DIR=",
     "LLDB_TEST_PLATFORM_URL=",
     "LLDB_TEST_PLATFORM_WORKING_DIR=",
@@ -197,6 +201,8 @@ write_lit_cfg("lit_unit_site_cfg") {
   extra_values = [
     "LLVM_BUILD_MODE=.",
     "LLDB_TEST_EXTRA_TSAN_OPTIONS=",
+    "LLDB_TEST_INDEX_CACHE=" +
+        rebase_path("$target_gen_dir/lldb-test-build.noindex/lldb-index-cache"),
     "LLVM_USE_SANITIZER=",
     "Python3_EXECUTABLE=$python_path",
     "Python3_ROOT_DIR=",  # FIXME
