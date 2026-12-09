@@ -337,6 +337,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   This is available in all C++ language modes as an extension, controlled
   by `-Wc++2d-extensions` and `-Wpre-c++2d-compat`.
 
+- Clang now has partial support for [P3568R4](https://wg21.link/p3568r4)
+  (`break label;` and `continue label;`). Relaxations on label semantics are not
+  implemented yet, but `break` and `continue` statements can accept labels.
+  This is available in all C++ language modes as an extension, controlled
+  by `-Wc++2d-extensions` and `-Wpre-c++2d-compat`.
+
 #### C++2c Feature Support
 
 - `#embed` ([P1967R14](https://wg21.link/P1967R14)) is no longer diagnosed as
@@ -418,6 +424,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   [N3410](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3410.pdf).
   This is also diagnosed in older C language modes as the behavior was
   undefined prior to C2y. (#GH54215)
+
+- `break label;` and `continue label;` are available in older C languages modes
+  in addition to C2y, controlled by `-Wc2y-extensions` and `-Wpre-c2y-compat`.
 
 #### C23 Feature Support
 
@@ -1522,6 +1531,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   template arguments of emitted entities. (#GH232739)
 
 - Fixed crashes when `_Pragma` is used inside another pragma. (#GH225035)
+- Fixed a crash when processing Microsoft `__pragma(mark ...)` directives. (#GH246801)
 - Fixed a crash in preprocessor conditionals containing `_Pragma`.
 - Fixed a crash when recovering from a trailing comma in a vectorization width
   hint, such as `#pragma clang loop vectorize_width(4, )`.
@@ -1890,6 +1900,13 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `-analyzer-config unitybuild-file-extensions=<file-extensions>`.
   The default behavior is unchanged.
 
+- `[[clang::suppress("checker.Name")]]` now suppresses only reports from the
+  named checker or checker package (for example `"core"` or
+  `"core.NullDereference"`). Previously, string arguments were ignored and had
+  no effect. Code that already passes a string that happens to match a Static
+  Analyzer checker name will now have those reports suppressed. Bare
+  `[[clang::suppress]]` and `[[gsl::suppress]]` are unchanged.
+
 - `unix.StdCLibraryFunctions` now ignores `restrict` qualifiers in C library
   declarations such as `fopen` when targeting MSVC to avoid false negatives in
   C99 and later C standards.
@@ -1983,9 +2000,9 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
     another tile's intra-tile loop.
 
 - The `acquire`, `release` and `acq_rel` clauses of the `flush` directive now
-  take effect. On GPUs a flush is emitted as a fence of the requested ordering.
-  On the host, a flush other than a seq_cst flush needs an OpenMP runtime from
-  this release.
+  take effect, and the OpenMP 6.0 `memscope` clause is supported on `flush` and
+  `atomic`. On the host, a flush other than a seq_cst flush at device scope needs
+  an OpenMP runtime from this release.
 - Added parsing and semantic support for `dims` modifier in `num_teams`,
   `thread_limit` and `num_threads` clauses for OpenMP 6.1 or later.
 - Array shaping expressions can now be the base of array sections in the `to`

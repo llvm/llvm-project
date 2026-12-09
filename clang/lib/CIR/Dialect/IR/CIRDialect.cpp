@@ -1100,6 +1100,31 @@ LogicalResult cir::CastOp::verify() {
                               "have the same number of "
                               "elements";
     }
+    // A bitcast converts a scalable SVE vector to and from a fixed-length
+    // vector that is either an SVE vector of the same kind or a generic
+    // vector. A data vector keeps its element type. A predicate's fixed-length
+    // form has 8-bit integer elements.
+    if (kind == cir::CastKind::bitcast &&
+        srcVTy.isScalable() != resVTy.isScalable()) {
+      cir::VectorType fixedTy = srcVTy.isScalable() ? resVTy : srcVTy;
+      cir::VectorType scalableTy = srcVTy.isScalable() ? srcVTy : resVTy;
+      if (fixedTy.getKind() != scalableTy.getKind() &&
+          fixedTy.getKind() != cir::VectorAbiKind::Generic)
+        return emitOpError() << "bitcast between fixed-length and scalable "
+                                "vectors requires a fixed-length vector that "
+                                "is generic or of the same SVE kind";
+      if (scalableTy.getKind() == cir::VectorAbiKind::SVEData &&
+          fixedTy.getElementType() != scalableTy.getElementType())
+        return emitOpError() << "bitcast between fixed-length and scalable "
+                                "SVE data vectors requires the same element "
+                                "type";
+      auto fixedEltTy = mlir::dyn_cast<cir::IntType>(fixedTy.getElementType());
+      if (scalableTy.getKind() == cir::VectorAbiKind::SVEPredicate &&
+          (!fixedEltTy || fixedEltTy.getWidth() != 8))
+        return emitOpError() << "bitcast between fixed-length and scalable "
+                                "SVE predicates requires 8-bit integer "
+                                "elements in the fixed-length vector";
+    }
     // Use the element type of the vector to verify the cast kind. (Except for
     // bitcast, see below.)
     srcType = srcVTy.getElementType();
@@ -1668,9 +1693,16 @@ static mlir::ParseResult parseCallCommon(mlir::OpAsmParser &parser,
         cir::CallingConvAttr::get(parser.getContext(), callingConv));
   }
 
-  if (parser.parseOptionalKeyword("musttail").succeeded())
-    result.addAttribute(CIRDialect::getMustTailAttrName(),
-                        mlir::UnitAttr::get(parser.getContext()));
+  // The `none` kind is the default, so it is not spelled.
+  llvm::StringRef tailCallKindKeyword;
+  if (parser
+          .parseOptionalKeyword(&tailCallKindKeyword,
+                                {"tail", "musttail", "notail"})
+          .succeeded())
+    result.addAttribute(CIRDialect::getTailCallKindAttrName(),
+                        cir::TailCallKindAttr::get(
+                            parser.getContext(),
+                            *cir::symbolizeTailCallKind(tailCallKindKeyword)));
 
   if (parser.parseOptionalKeyword("nothrow").succeeded())
     result.addAttribute(CIRDialect::getNoThrowAttrName(),
@@ -1779,8 +1811,10 @@ static void printCallCommon(mlir::Operation *op,
   if (callingConv != cir::CallingConv::C)
     printer << " cc(" << stringifyCallingConv(callingConv) << ")";
 
-  if (op->hasAttr(CIRDialect::getMustTailAttrName()))
-    printer << " musttail";
+  if (auto tailCallKind = op->getAttrOfType<cir::TailCallKindAttr>(
+          CIRDialect::getTailCallKindAttrName());
+      tailCallKind && tailCallKind.getValue() != cir::TailCallKind::None)
+    printer << " " << stringifyTailCallKind(tailCallKind.getValue());
 
   if (isNothrow)
     printer << " nothrow";
@@ -1794,7 +1828,7 @@ static void printCallCommon(mlir::Operation *op,
   llvm::StringRef elidedAttrs[] = {
       CIRDialect::getCalleeAttrName(),
       CIRDialect::getCallingConvAttrName(),
-      CIRDialect::getMustTailAttrName(),
+      CIRDialect::getTailCallKindAttrName(),
       CIRDialect::getNoThrowAttrName(),
       CIRDialect::getNoUnwindAttrName(),
       CIRDialect::getWillReturnAttrName(),
@@ -2260,7 +2294,7 @@ LogicalResult cir::CleanupScopeOp::verify() {
   // cleanups must never contain musttail calls.
   cir::CallOp mustTailCall;
   getBodyRegion().walk([&](cir::CallOp callOp) {
-    if (!callOp.getMusttail())
+    if (callOp.getTailCallKind() != cir::TailCallKind::MustTail)
       return WalkResult::advance();
     mustTailCall = callOp;
     return WalkResult::interrupt();

@@ -18824,6 +18824,7 @@ void PPCTargetLowering::computeKnownBitsForTargetNode(const SDValue Op,
 
 Align PPCTargetLowering::getPrefLoopAlignment(
     MachineLoop *ML, const MachineBasicBlock *BlockToAlign) const {
+  const Align PrefAlign = TargetLowering::getPrefLoopAlignment(ML);
   switch (Subtarget.getCPUDirective()) {
   default: break;
   case PPC::DIR_970:
@@ -18847,7 +18848,7 @@ Align PPCTargetLowering::getPrefLoopAlignment(
       // Actual alignment of the loop will depend on the hotness check and other
       // logic in alignBlocks.
       if (ML->getLoopDepth() > 1 && ML->getSubLoops().empty())
-        return Align(32);
+        return std::max(PrefAlign, Align(32));
     }
 
     const PPCInstrInfo *TII = Subtarget.getInstrInfo();
@@ -18863,13 +18864,13 @@ Align PPCTargetLowering::getPrefLoopAlignment(
       }
 
     if (LoopSize > 16 && LoopSize <= 32)
-      return Align(32);
+      return std::max(PrefAlign, Align(32));
 
     break;
   }
   }
 
-  return TargetLowering::getPrefLoopAlignment(ML);
+  return PrefAlign;
 }
 
 /// getConstraintType - Given a constraint, return the type of

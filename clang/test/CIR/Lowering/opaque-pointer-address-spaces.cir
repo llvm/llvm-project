@@ -145,7 +145,7 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
 module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
   // CHECK-LABEL: llvm.func @virtual_fn_language_address_space
   cir.func @virtual_fn_language_address_space(%vptr: !cir.vptr) {
-    // CHECK: llvm.getelementptr {{.*}}[0] : (!llvm.ptr) -> !llvm.ptr, !llvm.ptr
+    // CHECK: llvm.getelementptr inbounds {{.*}}[%{{.*}}] : (!llvm.ptr, i64) -> !llvm.ptr, !llvm.ptr
     // CHECK: llvm.load {{.*}} : !llvm.ptr -> !llvm.ptr
     %0 = cir.vtable.get_virtual_fn %vptr[0] : !cir.vptr -> !fnptr
     cir.return

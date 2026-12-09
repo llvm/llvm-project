@@ -10,6 +10,7 @@
 #define LLDB_SOURCE_PLUGINS_PROCESS_GDB_REMOTE_GDBREMOTECOMMUNICATIONSERVERLLGS_H
 
 #include <mutex>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -208,8 +209,13 @@ protected:
 
   PacketResult Handle_QListThreadsInStopReply(StringExtractorGDBRemote &packet);
 
-  PacketResult ResumeProcess(NativeProcessProtocol &process,
-                             const ResumeActionList &actions);
+  /// Resume a process. The caller sends the reply to the request packet.
+  ///
+  /// \return
+  ///     The number of the error to reply with if the process could not be
+  ///     resumed, or std::nullopt if it was resumed.
+  std::optional<uint8_t> ResumeProcess(NativeProcessProtocol &process,
+                                       const ResumeActionList &actions);
 
   PacketResult Handle_C(StringExtractorGDBRemote &packet);
 
@@ -239,6 +245,14 @@ protected:
   PacketResult Handle_H(StringExtractorGDBRemote &packet);
 
   PacketResult Handle_I(StringExtractorGDBRemote &packet);
+
+  /// Interrupt the current process. The caller sends the reply to the request
+  /// packet.
+  ///
+  /// \return
+  ///     The number of the error to reply with if there is no current process
+  ///     or it could not be interrupted, or std::nullopt if it was interrupted.
+  std::optional<uint8_t> InterruptCurrentProcess();
 
   PacketResult Handle_interrupt(StringExtractorGDBRemote &packet);
 

@@ -758,24 +758,24 @@ define <16 x i32> @extrause_load(ptr %p, ptr %q, ptr %r, ptr %s, ptr %z) {
 define <16 x i32> @extrause_shuffle(ptr %p, ptr %q, ptr %r, ptr %s, ptr %z) {
 ; CHECK-LABEL: extrause_shuffle:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ldp s2, s0, [x0, #8]
+; CHECK-NEXT:    ldp s2, s1, [x0, #8]
 ; CHECK-NEXT:    add x8, x1, #8
-; CHECK-NEXT:    ldr s1, [x1, #12]
+; CHECK-NEXT:    ldr s0, [x1, #12]
 ; CHECK-NEXT:    ldp s16, s7, [x2, #8]
 ; CHECK-NEXT:    ldp s3, s5, [x0]
 ; CHECK-NEXT:    add x9, x3, #8
-; CHECK-NEXT:    mov v4.16b, v0.16b
+; CHECK-NEXT:    mov v4.16b, v1.16b
 ; CHECK-NEXT:    ldr s6, [x3, #12]
-; CHECK-NEXT:    mov v0.s[1], v1.s[0]
+; CHECK-NEXT:    mov v1.s[1], v0.s[0]
 ; CHECK-NEXT:    ldp s17, s18, [x2]
 ; CHECK-NEXT:    ld1 { v16.s }[1], [x9]
 ; CHECK-NEXT:    ld1 { v3.s }[1], [x1], #4
 ; CHECK-NEXT:    ld1 { v5.s }[1], [x1]
-; CHECK-NEXT:    mov v4.s[1], v1.s[0]
+; CHECK-NEXT:    mov v4.s[1], v0.s[0]
 ; CHECK-NEXT:    ld1 { v2.s }[1], [x8]
 ; CHECK-NEXT:    ld1 { v17.s }[1], [x3], #4
 ; CHECK-NEXT:    ld1 { v18.s }[1], [x3]
-; CHECK-NEXT:    uaddl v0.8h, v5.8b, v0.8b
+; CHECK-NEXT:    uaddl v0.8h, v5.8b, v1.8b
 ; CHECK-NEXT:    uaddl v2.8h, v3.8b, v2.8b
 ; CHECK-NEXT:    mov v4.s[2], v7.s[0]
 ; CHECK-NEXT:    mov v7.s[1], v6.s[0]
