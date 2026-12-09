@@ -1026,7 +1026,6 @@ Error olCreateQueue_impl(ol_context_handle_t Context, ol_device_handle_t Device,
       return createOffloadError(ErrorCode::UNKNOWN, std::move(Err),
                                 "failed to reuse a destroyed queue");
     }
-    ODBG(OLDT_Sync) << "Reusing outstanding queue " << OutstandingQueue;
     CreatedQueue->AsyncInfo = OutstandingQueue;
   } else if (auto Err = Context->PluginCtx->initAsyncInfo(
                  *Device->Device, &(CreatedQueue->AsyncInfo))) {
@@ -1055,8 +1054,6 @@ Error olDestroyQueue_impl(ol_queue_handle_t Queue) {
     delete Queue->AsyncInfo;
   } else {
     // The queue still has outstanding work. Store it so we can check it later.
-    ODBG(OLDT_Sync) << "Keeping busy queue " << Queue->AsyncInfo
-                    << " for reuse";
     Context->addOutstandingQueue(Device, Queue->AsyncInfo);
   }
 
