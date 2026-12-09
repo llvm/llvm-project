@@ -2219,6 +2219,9 @@ llvm::GlobalVariable *ItaniumCXXABI::getAddrOfVTable(const CXXRecordDecl *RD,
   return VTable;
 }
 
+// Returns true if Base is known to be a direct base class of Derived at offset
+// 0 for any access made through Derived*. This may conservatively return false
+// in some cases even if Base will be at offset 0.
 static bool isZeroOffsetBaseClass(const CodeGenFunction &CGF,
                                   const CXXRecordDecl *Base,
                                   const CXXRecordDecl *Derived) {
@@ -2227,6 +2230,8 @@ static bool isZeroOffsetBaseClass(const CodeGenFunction &CGF,
          declaresSameEntity(Base, Layout.getPrimaryBase());
 }
 
+// Returns true if a CFI check would be emitted for Base, but not for Derived.
+// This can happen when Base and Derived have different LTO visibilities.
 static bool mayLoseCFICheckForDerived(const CodeGenFunction &CGF,
                                       const CXXRecordDecl *Base,
                                       const CXXRecordDecl *Derived) {
@@ -2270,7 +2275,7 @@ getVCallTypeTestClass(CodeGenFunction &CGF, const CXXMethodDecl *MethodDecl,
     return DeclClass;
 
   // Find the most derived type of the declaring class in the cast path that
-  // still shares it's vptrs. The last entry in the path will always be the
+  // still shares its vptrs. The last entry in the path will always be the
   // class declaring the virtual function.
   const CXXRecordDecl *TypeTestClass = DeclClass;
   for (const CXXBaseSpecifier *Base : drop_begin(reverse(CastExpr->path()))) {
