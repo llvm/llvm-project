@@ -76,6 +76,23 @@ TEST_F(LlvmLibcVecCoshfTest, FastPathBoundariesInMixedLanes) {
   }
 }
 
+TEST_F(LlvmLibcVecCoshfTest, RoundingToOneBoundary) {
+  constexpr float CONTROL = 0.5f;
+  constexpr size_t LANES =
+      LIBC_NAMESPACE::cpp::internal::native_vector_size<float>;
+  constexpr uint32_t LAST_ROUNDING_TO_ONE = 0x39b5'04f3U;
+  for (uint32_t offset = 0; offset < 2; ++offset) {
+    const float x = FPBits(LAST_ROUNDING_TO_ONE + offset).get_val();
+    const float expected = FPBits(0x3f80'0000U + offset).get_val();
+    EXPECT_SIMD_EQ(splat(expected), wrap_vector<CoshfOp>(x));
+    for (size_t lane = 0; lane < LANES; ++lane) {
+      auto ref = wrap_ref<CoshfOp>(CONTROL);
+      ref[lane] = expected;
+      EXPECT_SIMD_EQ(ref, wrap_vector<CoshfOp>(CONTROL, x, lane));
+    }
+  }
+}
+
 TEST_F(LlvmLibcVecCoshfTest, InFloatRange) {
   TEST_MATHVEC_FLOAT_RANGE(CoshfOp);
 }
