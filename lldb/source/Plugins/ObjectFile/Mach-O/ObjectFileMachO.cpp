@@ -2386,9 +2386,14 @@ void ObjectFileMachO::ParseSymtab(Symtab &symtab) {
             DataBufferSP func_start_data_sp(
                 ReadMemory(process_sp, func_start_addr,
                            function_starts_load_command.datasize));
-            if (func_start_data_sp)
+            if (func_start_data_sp) {
               function_starts_data.SetData(func_start_data_sp, 0,
                                            func_start_data_sp->GetByteSize());
+            } else {
+              // Else the symbol table could wrongly say that there are no
+              // function starts, see SetHasFunctionStarts().
+              symtab.SetIsIncomplete(true);
+            }
           }
         }
       }
@@ -2605,6 +2610,10 @@ void ObjectFileMachO::ParseSymtab(Symtab &symtab) {
         // should have an offset zero which points to an empty C-string
         // DSC unmapped locals are numbered from nsyms.
         const bool is_dsc_local = nlist_idx >= symtab_load_command.nsyms;
+        // Only a memory module can be incomplete, see
+        // Symtab::SetIsIncomplete().
+        if (IsInMemory())
+          symtab.SetIsIncomplete(true);
         Debugger::ReportError(llvm::formatv(
             "{0}symbol[{1}] has invalid or unterminated string table offset "
             "{2:x} in {3}, ignoring symbol",
@@ -2622,6 +2631,9 @@ void ObjectFileMachO::ParseSymtab(Symtab &symtab) {
       if (process->ReadCStringFromMemory(str_addr, memory_symbol_name,
                                          str_error))
         symbol_name = memory_symbol_name.c_str();
+      // An empty name reads as zero characters, without an error.
+      if (str_error.Fail())
+        symtab.SetIsIncomplete(true);
     }
 
     SymbolType type = eSymbolTypeInvalid;
@@ -3444,6 +3456,14 @@ void ObjectFileMachO::ParseSymtab(Symtab &symtab) {
   }
 #endif
   lldb::offset_t nlist_data_offset = 0;
+
+  // A memory module with fewer symbols than its load commands say wasn't all
+  // read, see Symtab::SetIsIncomplete().
+  if (IsInMemory() &&
+      (nlist_data.GetByteSize() / nlist_byte_size < symtab_load_command.nsyms ||
+       indirect_symbol_index_data.GetByteSize() / sizeof(uint32_t) <
+           m_dysymtab.nindirectsyms))
+    symtab.SetIsIncomplete(true);
 
   if (nlist_data.GetByteSize() > 0) {
 
