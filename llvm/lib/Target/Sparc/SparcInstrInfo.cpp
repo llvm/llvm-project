@@ -982,9 +982,18 @@ bool SparcInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
     assert(!Subtarget.isV9() &&
            "V8BAR should not be emitted on V9 processors!");
 
+    MachineBasicBlock &MBB = *MI.getParent();
+
+    if (Subtarget.hasLeonStbarOptions()) {
+      // Emit stbar #StoreLoad
+      // It acts as a full barrier on LEON5.
+      BuildMI(MBB, MI, MI.getDebugLoc(), get(SP::STBARopt)).addImm(0x2);
+      MBB.erase(MI);
+      return true;
+    }
+
     // Emit stbar; ldstub [%sp-1], %g0
     // The sequence acts as a full barrier on V8 systems.
-    MachineBasicBlock &MBB = *MI.getParent();
     MachineInstr &InstSTBAR =
         *BuildMI(MBB, MI, MI.getDebugLoc(), get(SP::STBAR));
     MachineInstr &InstLDSTUB =
