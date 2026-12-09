@@ -203,6 +203,7 @@ void test_regression_inout_ptr() {
     A(long*) {}
 
     long* get() { return nullptr; }
+    long* release() { return nullptr; }
   };
 
   struct B {

@@ -2191,6 +2191,12 @@ buffer_load_dword off, s[8:11], s3 offset:4095 lds
 buffer_load_dword v1, off, s[4:7], s1 notfe
 // CHECK: buffer_load_dword v1, off, s[4:7], s1   ; encoding: [0x00,0x00,0x50,0xe0,0x00,0x01,0x01,0x01]
 
+buffer_load_dword v1, v2, s[4:7], s1 idxen nooffen
+// CHECK: buffer_load_dword v1, v2, s[4:7], s1 idxen ; encoding: [0x00,0x20,0x50,0xe0,0x02,0x01,0x01,0x01]
+
+buffer_load_dword v1, v2, s[4:7], s1 noidxen offen noaddr64
+// CHECK: buffer_load_dword v1, v2, s[4:7], s1 offen ; encoding: [0x00,0x10,0x50,0xe0,0x02,0x01,0x01,0x01]
+
 buffer_load_dword v1, v[2:3], s[4:7], s1 idxen offen offset:4 glc nolds
 // CHECK: buffer_load_dword v1, v[2:3], s[4:7], s1 idxen offen offset:4 glc ; encoding: [0x04,0x70,0x50,0xe0,0x02,0x01,0x01,0x01]
 

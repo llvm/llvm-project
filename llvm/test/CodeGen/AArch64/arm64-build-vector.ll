@@ -331,13 +331,20 @@ define <4 x bfloat> @negzero_v4bf16(<4 x bfloat> %a) {
 }
 
 define <4 x i32> @repeated_half_v4i32(i32 %a, i32 %b) {
-; CHECK-LABEL: repeated_half_v4i32:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    fmov s0, w0
-; CHECK-NEXT:    mov v0.s[1], w1
-; CHECK-NEXT:    mov v0.s[2], w0
-; CHECK-NEXT:    mov v0.s[3], w1
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: repeated_half_v4i32:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    fmov s0, w0
+; CHECK-SD-NEXT:    mov v0.s[1], w1
+; CHECK-SD-NEXT:    dup v0.2d, v0.d[0]
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: repeated_half_v4i32:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    fmov s0, w0
+; CHECK-GI-NEXT:    mov v0.s[1], w1
+; CHECK-GI-NEXT:    mov v0.s[2], w0
+; CHECK-GI-NEXT:    mov v0.s[3], w1
+; CHECK-GI-NEXT:    ret
   %v0 = insertelement <4 x i32> poison, i32 %a, i64 0
   %v1 = insertelement <4 x i32> %v0, i32 %b, i64 1
   %v2 = insertelement <4 x i32> %v1, i32 %a, i64 2
@@ -346,16 +353,25 @@ define <4 x i32> @repeated_half_v4i32(i32 %a, i32 %b) {
 }
 
 define <8 x i16> @repeated_half_undef_v8i16(i16 %a, i16 %b, i16 %c, i16 %d) {
-; CHECK-LABEL: repeated_half_undef_v8i16:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    fmov s0, w0
-; CHECK-NEXT:    mov v0.h[1], w1
-; CHECK-NEXT:    mov v0.h[2], w2
-; CHECK-NEXT:    mov v0.h[3], w3
-; CHECK-NEXT:    mov v0.h[4], w0
-; CHECK-NEXT:    mov v0.h[6], w2
-; CHECK-NEXT:    mov v0.h[7], w3
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: repeated_half_undef_v8i16:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    fmov s0, w0
+; CHECK-SD-NEXT:    mov v0.h[1], w1
+; CHECK-SD-NEXT:    mov v0.h[2], w2
+; CHECK-SD-NEXT:    mov v0.h[3], w3
+; CHECK-SD-NEXT:    dup v0.2d, v0.d[0]
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: repeated_half_undef_v8i16:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    fmov s0, w0
+; CHECK-GI-NEXT:    mov v0.h[1], w1
+; CHECK-GI-NEXT:    mov v0.h[2], w2
+; CHECK-GI-NEXT:    mov v0.h[3], w3
+; CHECK-GI-NEXT:    mov v0.h[4], w0
+; CHECK-GI-NEXT:    mov v0.h[6], w2
+; CHECK-GI-NEXT:    mov v0.h[7], w3
+; CHECK-GI-NEXT:    ret
   %v0 = insertelement <8 x i16> poison, i16 %a, i64 0
   %v1 = insertelement <8 x i16> %v0, i16 %b, i64 1
   %v2 = insertelement <8 x i16> %v1, i16 %c, i64 2
@@ -367,22 +383,34 @@ define <8 x i16> @repeated_half_undef_v8i16(i16 %a, i16 %b, i16 %c, i16 %d) {
 }
 
 define <8 x half> @repeated_half_v8f16(half %a, half %b, half %c, half %d) {
-; CHECK-LABEL: repeated_half_v8f16:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    // kill: def $h0 killed $h0 def $q0
-; CHECK-NEXT:    mov v4.16b, v0.16b
-; CHECK-NEXT:    // kill: def $h1 killed $h1 def $q1
-; CHECK-NEXT:    // kill: def $h2 killed $h2 def $q2
-; CHECK-NEXT:    // kill: def $h3 killed $h3 def $q3
-; CHECK-NEXT:    mov v4.h[1], v1.h[0]
-; CHECK-NEXT:    mov v4.h[2], v2.h[0]
-; CHECK-NEXT:    mov v4.h[3], v3.h[0]
-; CHECK-NEXT:    mov v4.h[4], v0.h[0]
-; CHECK-NEXT:    mov v4.h[5], v1.h[0]
-; CHECK-NEXT:    mov v4.h[6], v2.h[0]
-; CHECK-NEXT:    mov v4.h[7], v3.h[0]
-; CHECK-NEXT:    mov v0.16b, v4.16b
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: repeated_half_v8f16:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    // kill: def $h0 killed $h0 def $q0
+; CHECK-SD-NEXT:    // kill: def $h1 killed $h1 def $q1
+; CHECK-SD-NEXT:    // kill: def $h2 killed $h2 def $q2
+; CHECK-SD-NEXT:    // kill: def $h3 killed $h3 def $q3
+; CHECK-SD-NEXT:    mov v0.h[1], v1.h[0]
+; CHECK-SD-NEXT:    mov v0.h[2], v2.h[0]
+; CHECK-SD-NEXT:    mov v0.h[3], v3.h[0]
+; CHECK-SD-NEXT:    dup v0.2d, v0.d[0]
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: repeated_half_v8f16:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // kill: def $h0 killed $h0 def $q0
+; CHECK-GI-NEXT:    mov v4.16b, v0.16b
+; CHECK-GI-NEXT:    // kill: def $h1 killed $h1 def $q1
+; CHECK-GI-NEXT:    // kill: def $h2 killed $h2 def $q2
+; CHECK-GI-NEXT:    // kill: def $h3 killed $h3 def $q3
+; CHECK-GI-NEXT:    mov v4.h[1], v1.h[0]
+; CHECK-GI-NEXT:    mov v4.h[2], v2.h[0]
+; CHECK-GI-NEXT:    mov v4.h[3], v3.h[0]
+; CHECK-GI-NEXT:    mov v4.h[4], v0.h[0]
+; CHECK-GI-NEXT:    mov v4.h[5], v1.h[0]
+; CHECK-GI-NEXT:    mov v4.h[6], v2.h[0]
+; CHECK-GI-NEXT:    mov v4.h[7], v3.h[0]
+; CHECK-GI-NEXT:    mov v0.16b, v4.16b
+; CHECK-GI-NEXT:    ret
   %v0 = insertelement <8 x half> poison, half %a, i64 0
   %v1 = insertelement <8 x half> %v0, half %b, i64 1
   %v2 = insertelement <8 x half> %v1, half %c, i64 2

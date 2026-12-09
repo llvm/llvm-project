@@ -696,6 +696,7 @@ cc_library(
     ]),
     deps = [
         ":BinaryFormatELF",
+        ":PISATargetParser",
         ":PPCTargetParser",
         ":SparcTargetParser",
         ":Support",
@@ -991,8 +992,13 @@ cc_binary(
         "utils/TableGen/Basic/RuntimeLibcallsEmitter.cpp",
         "utils/TableGen/Basic/SDNodeProperties.cpp",
         "utils/TableGen/Basic/TableGen.cpp",
+        "utils/TableGen/Basic/TargetFeaturesEmitter.cpp",
         "utils/TableGen/Basic/VTEmitter.cpp",
         "utils/TableGen/llvm-min-tblgen.cpp",
+
+        # TargetParser depends on llvm-min-tblgen outputs, so it cannot be a
+        # regular dependency.
+        "include/llvm/TargetParser/SubtargetFeature.h",
     ],
     copts = llvm_copts,
     stamp = 0,
@@ -1790,6 +1796,24 @@ gentbl_cc_library(
 )
 
 td_library(
+    name = "AVRTargetTdFiles",
+    srcs = glob([
+        "lib/Target/AVR/**/*.td",
+    ]),
+)
+
+gentbl_cc_library(
+    name = "AVRGenTargetFeaturesGen",
+    tbl_outs = {"include/llvm/TargetParser/AVRGenTargetFeatures.inc": ["-gen-target-features"]},
+    tblgen = ":llvm-min-tblgen",
+    td_file = "lib/Target/AVR/AVRTargetParserDef.td",
+    deps = [
+        ":AVRTargetTdFiles",
+        ":CommonTargetTdFiles",
+    ],
+)
+
+td_library(
     name = "RISCVTargetTdFiles",
     srcs = glob([
         "lib/Target/RISCV/**/*.td",
@@ -1800,6 +1824,13 @@ td_library(
     name = "PPCTargetTdFiles",
     srcs = glob([
         "lib/Target/PowerPC/**/*.td",
+    ]),
+)
+
+td_library(
+    name = "PISATargetTdFiles",
+    srcs = glob([
+        "lib/Target/PISA/**/*.td",
     ]),
 )
 
@@ -1882,6 +1913,31 @@ cc_library(
 )
 
 gentbl_cc_library(
+    name = "PISAGenTargetFeaturesGen",
+    tbl_outs = {"include/llvm/TargetParser/PISAGenTargetFeatures.inc": ["-gen-target-features"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/PISA/PISA.td",
+    deps = [
+        ":CommonTargetTdFiles",
+        ":PISATargetTdFiles",
+    ],
+)
+
+cc_library(
+    name = "PISATargetParser",
+    srcs = ["lib/TargetParser/PISATargetParser.cpp"],
+    hdrs = ["include/llvm/TargetParser/PISATargetParser.h"],
+    copts = llvm_copts,
+    includes = ["include"],
+    textual_hdrs = ["include/llvm/TargetParser/PISATargetParser.def"],
+    deps = [
+        ":PISAGenTargetFeaturesGen",
+        ":Support",
+        ":TargetParser",
+    ],
+)
+
+gentbl_cc_library(
     name = "SparcGenTargetFeaturesGen",
     tbl_outs = {"include/llvm/TargetParser/SparcGenTargetFeatures.inc": ["-gen-target-features"]},
     tblgen = ":llvm-tblgen",
@@ -1910,6 +1966,7 @@ cc_library(
     srcs = glob(
         include = ["lib/TargetParser/*.cpp"],
         exclude = [
+            "lib/TargetParser/PISATargetParser.cpp",
             "lib/TargetParser/PPCTargetParser.cpp",
             "lib/TargetParser/SparcTargetParser.cpp",
         ],
@@ -1921,7 +1978,10 @@ cc_library(
             "lib/TargetParser/Unix/*.inc",
         ]),
     }),
-    hdrs = glob(["include/llvm/TargetParser/*.h"]),
+    hdrs = glob([
+        "include/llvm/TargetParser/*.h",
+        "lib/TargetParser/*.h",
+    ]),
     copts = llvm_copts,
     includes = ["include"],
     textual_hdrs = [
@@ -1929,6 +1989,7 @@ cc_library(
         "include/llvm/TargetParser/AArch64FeatPriorities.inc",
         "include/llvm/TargetParser/AArch64TargetParserDef.inc",
         "include/llvm/TargetParser/AMDGPUTargetParserDef.inc",
+        "include/llvm/TargetParser/AVRGenTargetFeatures.inc",
         "include/llvm/TargetParser/RISCVTargetParserDef.inc",
         "include/llvm/TargetParser/R600TargetParserDef.inc",
     ] + glob([
@@ -2298,6 +2359,7 @@ cc_library(
     ]),
     copts = llvm_copts,
     deps = [
+        ":Analysis",
         ":Core",
         ":Support",
     ],
@@ -3181,6 +3243,9 @@ llvm_target_lib_list = [lib for lib in [
                 "lib/Target/BPF/BPFGenSDNodeInfo.inc",
             ),
         ],
+        "tbl_deps": [
+            ":BPFOptionsTableGen",
+        ],
     },
     {
         "name": "Hexagon",
@@ -3346,6 +3411,10 @@ llvm_target_lib_list = [lib for lib in [
                 ["-gen-subtarget"],
                 "lib/Target/LoongArch/LoongArchGenSubtargetInfo.inc",
             ),
+        ],
+        "tbl_deps": [
+            ":LoongArchMCOptionsTableGen",
+            ":LoongArchOptionsTableGen",
         ],
     },
     {
@@ -4333,6 +4402,15 @@ gentbl_cc_library(
 )
 
 gentbl_cc_library(
+    name = "BPFOptionsTableGen",
+    strip_include_prefix = "lib/Target/BPF",
+    tbl_outs = {"lib/Target/BPF/BPFOptions.inc": ["-gen-opt-parser-defs"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/BPF/BPFOptions.td",
+    deps = [":OptParserTdFiles"],
+)
+
+gentbl_cc_library(
     name = "HexagonOptionsTableGen",
     strip_include_prefix = "lib/Target/Hexagon",
     tbl_outs = {"lib/Target/Hexagon/HexagonOptions.inc": ["-gen-opt-parser-defs"]},
@@ -4365,6 +4443,24 @@ gentbl_cc_library(
     tbl_outs = {"lib/Target/Lanai/LanaiOptions.inc": ["-gen-opt-parser-defs"]},
     tblgen = ":llvm-tblgen",
     td_file = "lib/Target/Lanai/LanaiOptions.td",
+    deps = [":OptParserTdFiles"],
+)
+
+gentbl_cc_library(
+    name = "LoongArchMCOptionsTableGen",
+    strip_include_prefix = "lib/Target/LoongArch",
+    tbl_outs = {"lib/Target/LoongArch/LoongArchMCOptions.inc": ["-gen-opt-parser-defs"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/LoongArch/MCTargetDesc/LoongArchMCOptions.td",
+    deps = [":OptParserTdFiles"],
+)
+
+gentbl_cc_library(
+    name = "LoongArchOptionsTableGen",
+    strip_include_prefix = "lib/Target/LoongArch",
+    tbl_outs = {"lib/Target/LoongArch/LoongArchOptions.inc": ["-gen-opt-parser-defs"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/LoongArch/LoongArchOptions.td",
     deps = [":OptParserTdFiles"],
 )
 
@@ -4581,6 +4677,7 @@ gentbl_cc_library(
                 "lib/Target/" + target["name"] + "/Utils/*.h",
             ],
             allow_empty = True,
+            exclude = ["lib/Target/Hexagon/Utils/*"] if target["name"] == "Hexagon" else [],
         ),
         hdrs = glob(
             [
@@ -4609,6 +4706,7 @@ gentbl_cc_library(
                 "lib/Target/" + target["name"] + "/MCTargetDesc/*.def",
             ],
             allow_empty = True,
+            exclude = ["lib/Target/Hexagon/Utils/*"] if target["name"] == "Hexagon" else [],
         ),
         copts = llvm_copts,
         features = [
@@ -4636,7 +4734,7 @@ gentbl_cc_library(
             ":config",
             ":" + target["name"] + "CommonTableGen",
             ":" + target["name"] + "Info",
-        ] + target.get("tbl_deps", []),
+        ] + target.get("tbl_deps", []) + ([":HexagonUtils"] if target["name"] == "Hexagon" else []),
     )],
     [cc_library(
         name = target["name"] + "CodeGen",
@@ -4804,6 +4902,25 @@ gentbl_cc_library(
     )],
 ] for target in llvm_target_lib_list]
 
+# Standalone relocation-application helpers used by RuntimeDyldELF without
+# pulling in Hexagon's MCTargetDesc, TargetInfo, or TableGen targets.
+cc_library(
+    name = "HexagonUtils",
+    srcs = [
+        "lib/Target/Hexagon/Utils/HexagonFindMask.cpp",
+        "lib/Target/Hexagon/Utils/HexagonRelocationInfo.h",
+    ],
+    copts = llvm_copts,
+    textual_hdrs = [
+        "lib/Target/Hexagon/Utils/HexagonDepMask.h",
+    ],
+    deps = [
+        ":BinaryFormat",
+        ":Support",
+        ":Target",
+    ],
+)
+
 cc_library(
     name = "AllTargetsCodeGens",
     copts = llvm_copts,
@@ -4939,6 +5056,7 @@ cc_shared_library(
         ":OrcJIT",
         ":OrcShared",
         ":OrcTargetProcess",
+        ":PISATargetParser",
         ":PPCTargetParser",
         ":Passes",
         ":Plugins",
@@ -4965,7 +5083,7 @@ cc_shared_library(
             "Info",
             "UtilsAndDesc",
         ]
-    ],
+    ] + ([":HexagonUtils"] if "Hexagon" in llvm_targets else []),
 )
 
 cc_library(
@@ -5129,7 +5247,7 @@ cc_library(
         ":Target",
         ":TargetParser",
         ":config",
-    ] + ([":HexagonUtilsAndDesc"] if "Hexagon" in llvm_targets else []),
+    ] + ([":HexagonUtils"] if "Hexagon" in llvm_targets else []),
 )
 
 cc_library(
