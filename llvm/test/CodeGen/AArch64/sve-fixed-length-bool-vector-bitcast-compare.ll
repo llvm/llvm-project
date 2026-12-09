@@ -7,11 +7,12 @@ target triple = "aarch64-unknown-linux-gnu"
 define i1 @any_neg_v2i64(<2 x i64> %x) vscale_range(2,0) #0 {
 ; CHECK-LABEL: any_neg_v2i64:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    cmlt v0.2d, v0.2d, #0
-; CHECK-NEXT:    addp d0, v0.2d
+; CHECK-NEXT:    ptrue p0.d, vl2
+; CHECK-NEXT:    // kill: def $q0 killed $q0 def $z0
+; CHECK-NEXT:    umaxv d0, p0, z0.d
 ; CHECK-NEXT:    fmov x8, d0
-; CHECK-NEXT:    cmp x8, #0
-; CHECK-NEXT:    cset w0, ne
+; CHECK-NEXT:    lsr x0, x8, #63
+; CHECK-NEXT:    // kill: def $w0 killed $w0 killed $x0
 ; CHECK-NEXT:    ret
   %c = icmp slt <2 x i64> %x, zeroinitializer
   %b = bitcast <2 x i1> %c to i2
@@ -24,13 +25,9 @@ define i1 @any_neg_v8i32(ptr %p) vscale_range(2,0) #0 {
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.s, vl8
 ; CHECK-NEXT:    ld1w { z0.s }, p0/z, [x0]
-; CHECK-NEXT:    cmplt p1.s, p0/z, z0.s, #0
-; CHECK-NEXT:    mov z0.s, p1/z, #-1 // =0xffffffffffffffff
-; CHECK-NEXT:    uzp1 z0.h, z0.h, z0.h
-; CHECK-NEXT:    uzp1 z0.b, z0.b, z0.b
-; CHECK-NEXT:    fmov x8, d0
-; CHECK-NEXT:    cmp x8, #0
-; CHECK-NEXT:    cset w0, ne
+; CHECK-NEXT:    umaxv s0, p0, z0.s
+; CHECK-NEXT:    fmov w8, s0
+; CHECK-NEXT:    lsr w0, w8, #31
 ; CHECK-NEXT:    ret
   %x = load <8 x i32>, ptr %p
   %c = icmp slt <8 x i32> %x, zeroinitializer
@@ -44,14 +41,9 @@ define i1 @all_neg_v32i8(ptr %p) vscale_range(2,0) #0 {
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.b, vl32
 ; CHECK-NEXT:    ld1b { z0.b }, p0/z, [x0]
-; CHECK-NEXT:    cmplt p1.b, p0/z, z0.b, #0
-; CHECK-NEXT:    mov z0.b, p1/z, #-1 // =0xffffffffffffffff
-; CHECK-NEXT:    movprfx z1, z0
-; CHECK-NEXT:    ext z1.b, z1.b, z0.b, #16
-; CHECK-NEXT:    and v0.16b, v0.16b, v1.16b
-; CHECK-NEXT:    uminv b0, v0.16b
+; CHECK-NEXT:    uminv b0, p0, z0.b
 ; CHECK-NEXT:    fmov w8, s0
-; CHECK-NEXT:    and w0, w8, #0x1
+; CHECK-NEXT:    ubfx w0, w8, #7, #1
 ; CHECK-NEXT:    ret
   %x = load <32 x i8>, ptr %p
   %c = icmp slt <32 x i8> %x, zeroinitializer
