@@ -190,9 +190,13 @@ static void EmitInlineAsmStr(const char *AsmStr, const MachineInstr *MI,
         break;
       case '(':        // $( -> same as GCC's { character.
         ++LastEmitted; // Consume '(' character.
-        if (CurVariant != -1)
-          report_fatal_error("Nested variants found in inline asm string: '" +
-                             Twine(AsmStr) + "'");
+        if (CurVariant != -1) {
+          const Function &Fn = MI->getMF()->getFunction();
+          Fn.getContext().diagnose(DiagnosticInfoInlineAsm(
+              LocCookie, "nested variants found in inline asm string: '" +
+                             Twine(AsmStr) + "'"));
+          break;
+        }
         CurVariant = 0; // We're in the first variant now.
         break;
       case '|':

@@ -26,7 +26,7 @@ const auto *ptr = get_ptr<HasMem{3}>();
 template<HasMem m>
 int get_x() { return m.x; }
 // CIR-LABEL: cir.func {{.*}}@_Z5get_xIXtl6HasMemLi1EEEEiv()
-// CIR: %[[RET_ALLOCA:.*]] = cir.alloca "__retval" {{.*}} : !cir.ptr<!s32i>
+// CIR: %[[RET_ALLOCA:.*]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!s32i>
 // Note: This is emitted as an 'ignored' expression, but we cannot omit it,
 // since it might be used in an example like below.
 // CIR: %[[GET_GLOB:.*]] = cir.get_global @_ZTAXtl6HasMemLi1EEE : !cir.ptr<!rec_HasMem>
@@ -34,16 +34,12 @@ int get_x() { return m.x; }
 // CIR: cir.store %[[ONE]], %[[RET_ALLOCA]] : !s32i, !cir.ptr<!s32i>
 //
 // LLVM-BOTH-LABEL: define {{.*}}@_Z5get_xIXtl6HasMemLi1EEEEiv()
-// LLVM: %[[RET_ALLOCA:.*]] = alloca i32
-// LLVM: store i32 1, ptr %[[RET_ALLOCA]]
-// LLVM: %[[LOAD_RET:.*]] = load i32, ptr %[[RET_ALLOCA]]
-// LLVM: ret i32 %[[LOAD_RET]]
-// OGCG: ret i32 1
+// LLVM-BOTH: ret i32 1
 
 template<HasMem m>
 HasMem get_m() { return m; }
 // CIR-LABEL: cir.func {{.*}}@_Z5get_mIXtl6HasMemLi2EEEES0_v()
-// CIR: %[[RET_ALLOCA:.*]] = cir.alloca "__retval" align(4) : !cir.ptr<!rec_HasMem>
+// CIR: %[[RET_ALLOCA:.*]] = cir.alloca "" align(4) return_slot : !cir.ptr<!rec_HasMem>
 // CIR: %[[GET_GLOB:.*]] = cir.get_global @_ZTAXtl6HasMemLi2EEE : !cir.ptr<!rec_HasMem>
 // CIR: cir.copy %[[GET_GLOB]] align(4) to %[[RET_ALLOCA]] align(4) : !cir.ptr<!rec_HasMem>
 // CIR-NEXT: %[[RET_PTR:.*]] = cir.cast bitcast %[[RET_ALLOCA]] : !cir.ptr<!rec_HasMem> -> !cir.ptr<!s32i>

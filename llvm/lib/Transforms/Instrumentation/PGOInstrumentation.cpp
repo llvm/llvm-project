@@ -63,6 +63,7 @@
 #include "llvm/Analysis/BlockFrequencyInfo.h"
 #include "llvm/Analysis/BranchProbabilityInfo.h"
 #include "llvm/Analysis/CFG.h"
+#include "llvm/Analysis/GlobalsModRef.h"
 #include "llvm/Analysis/IndirectCallPromotionAnalysis.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
@@ -298,9 +299,10 @@ createIRLevelProfileFlagVar(const InstrumentationOptions &Opts, Module &M,
   auto IRLevelVersionVariable = new GlobalVariable(
       M, IntTy64, true, GlobalValue::WeakAnyLinkage,
       Constant::getIntegerValue(IntTy64, APInt(64, ProfileVersion)), VarName);
-  IRLevelVersionVariable->setVisibility(GlobalValue::HiddenVisibility);
-
   Triple TT(M.getTargetTriple());
+  IRLevelVersionVariable->setVisibility(TT.isGPU()
+                                            ? GlobalValue::ProtectedVisibility
+                                            : GlobalValue::HiddenVisibility);
   if (TT.supportsCOMDAT()) {
     IRLevelVersionVariable->setLinkage(GlobalValue::ExternalLinkage);
     IRLevelVersionVariable->setComdat(M.getOrInsertComdat(VarName));
@@ -429,7 +431,6 @@ private:
   void renameComdatFunction();
 
 public:
-  const TargetLibraryInfo &TLI;
   std::vector<std::vector<VPCandidateInfo>> ValueSites;
   SelectInstVisitor SIVisitor;
   std::string FuncName;
@@ -481,7 +482,7 @@ public:
       bool IsCS = false, bool InstrumentFuncEntry = true,
       bool InstrumentLoopEntries = false, bool HasSingleByteCoverage = false)
       : Opts(Opts), F(Func), IsCS(IsCS), ComdatMembers(ComdatMembers),
-        VPC(Func, TLI), TLI(TLI), ValueSites(IPVK_Last + 1),
+        VPC(Func, TLI), ValueSites(IPVK_Last + 1),
         SIVisitor(Opts, Func, HasSingleByteCoverage),
         MST(F, InstrumentFuncEntry, InstrumentLoopEntries, BPI, BFI, LI),
         BCI(constructBCI(Func, HasSingleByteCoverage, InstrumentFuncEntry)) {
@@ -1919,7 +1920,11 @@ PreservedAnalyses PGOInstrumentationGen::run(Module &M,
                               LookupLI, InstrumentationType))
     return PreservedAnalyses::all();
 
-  return PreservedAnalyses::none();
+  PreservedAnalyses PA = PreservedAnalyses::none();
+  // GlobalsAA is only invalidated when explicitly abandoned, because it's
+  // stateless and survives PreservedAnalyses::none().
+  PA.abandon<GlobalsAA>();
+  return PA;
 }
 
 // Using the ratio b/w sums of profile count values and BFI count values to

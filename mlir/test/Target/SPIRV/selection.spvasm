@@ -10,10 +10,10 @@
 ; CHECK:        spirv.func @main() "None" {
 ; CHECK:          spirv.Variable : !spirv.ptr<vector<4xf32>, Function>
 ; CHECK:          spirv.mlir.selection {
-; CHECK-NEXT:       spirv.BranchConditional {{.*}}, ^[[bb:.+]], ^[[bb:.+]]
-; CHECK-NEXT:     ^[[bb:.+]]
-; CHECK:            spirv.Branch ^[[bb:.+]]
-; CHECK-NEXT:     ^[[bb:.+]]:
+; CHECK-NEXT:       spirv.BranchConditional {{.*}}, ^[[THEN:.+]], ^[[MERGE:.+]]
+; CHECK-NEXT:     ^[[THEN]]
+; CHECK:            spirv.Branch ^[[MERGE]]
+; CHECK-NEXT:     ^[[MERGE]]:
 ; CHECK-NEXT:       spirv.mlir.merge
 ; CHECK-NEXT:     }
 ; CHECK:          spirv.Return

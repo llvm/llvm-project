@@ -132,6 +132,166 @@ define <8 x i32> @three_deinterleave2_tree_with_splats(<8 x i32> %a, <8 x i32> %
   ret <8 x i32> %r
 }
 
+define <8 x i32> @deinterleave2_intree_multi_use(<8 x i32> %v, i32 %x) {
+; CHECK-LABEL: define <8 x i32> @deinterleave2_intree_multi_use(
+; CHECK-SAME: <8 x i32> [[V:%.*]], i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = ashr <8 x i32> [[V]], splat (i32 2)
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp slt <8 x i32> [[TMP1]], splat (i32 3)
+; CHECK-NEXT:    [[DOTSPLATINSERT:%.*]] = insertelement <8 x i32> poison, i32 [[X]], i64 0
+; CHECK-NEXT:    [[DOTSPLAT:%.*]] = shufflevector <8 x i32> [[DOTSPLATINSERT]], <8 x i32> poison, <8 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP3:%.*]] = add <8 x i32> [[TMP1]], [[DOTSPLAT]]
+; CHECK-NEXT:    [[R:%.*]] = select <8 x i1> [[TMP2]], <8 x i32> [[V]], <8 x i32> [[TMP3]]
+; CHECK-NEXT:    ret <8 x i32> [[R]]
+;
+  %x.splat.0 = insertelement <4 x i32> poison, i32 %x, i32 0
+  %x.splat = shufflevector <4 x i32> %x.splat.0, <4 x i32> poison, <4 x i32> zeroinitializer
+
+  %dv = call { <4 x i32>, <4 x i32> } @llvm.vector.deinterleave2(<8 x i32> %v)
+  %v0 = extractvalue { <4 x i32>, <4 x i32> } %dv, 0
+  %v1 = extractvalue { <4 x i32>, <4 x i32> } %dv, 1
+
+  %s0 = ashr <4 x i32> %v0, splat (i32 2)
+  %c0 = icmp slt <4 x i32> %s0, splat (i32 3)
+  %a0 = add <4 x i32> %s0, %x.splat
+  %r0 = select <4 x i1> %c0, <4 x i32> %v0, <4 x i32> %a0
+
+  %s1 = ashr <4 x i32> %v1, splat (i32 2)
+  %c1 = icmp slt <4 x i32> %s1, splat (i32 3)
+  %a1 = add <4 x i32> %s1, %x.splat
+  %r1 = select <4 x i1> %c1, <4 x i32> %v1, <4 x i32> %a1
+
+  %r = call <8 x i32> @llvm.vector.interleave2(<4 x i32> %r0, <4 x i32> %r1)
+  ret <8 x i32> %r
+}
+
+define <8 x i32> @negative_deinterleave2_intree_cross_factor_multi_use(<8 x i32> %v, i32 %x) {
+; CHECK-LABEL: define <8 x i32> @negative_deinterleave2_intree_cross_factor_multi_use(
+; CHECK-SAME: <8 x i32> [[V:%.*]], i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[X_SPLAT_0:%.*]] = insertelement <4 x i32> poison, i32 [[X]], i32 0
+; CHECK-NEXT:    [[X_SPLAT:%.*]] = shufflevector <4 x i32> [[X_SPLAT_0]], <4 x i32> poison, <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[DV:%.*]] = call { <4 x i32>, <4 x i32> } @llvm.vector.deinterleave2.v8i32(<8 x i32> [[V]])
+; CHECK-NEXT:    [[V0:%.*]] = extractvalue { <4 x i32>, <4 x i32> } [[DV]], 0
+; CHECK-NEXT:    [[V1:%.*]] = extractvalue { <4 x i32>, <4 x i32> } [[DV]], 1
+; CHECK-NEXT:    [[S0:%.*]] = ashr <4 x i32> [[V0]], splat (i32 2)
+; CHECK-NEXT:    [[C0:%.*]] = icmp slt <4 x i32> [[S0]], splat (i32 3)
+; CHECK-NEXT:    [[A0:%.*]] = add <4 x i32> [[S0]], [[X_SPLAT]]
+; CHECK-NEXT:    [[R0:%.*]] = select <4 x i1> [[C0]], <4 x i32> [[V0]], <4 x i32> [[A0]]
+; CHECK-NEXT:    [[S1:%.*]] = ashr <4 x i32> [[V1]], splat (i32 2)
+; CHECK-NEXT:    [[C1:%.*]] = icmp slt <4 x i32> [[S0]], splat (i32 3)
+; CHECK-NEXT:    [[A1:%.*]] = add <4 x i32> [[S1]], [[X_SPLAT]]
+; CHECK-NEXT:    [[R1:%.*]] = select <4 x i1> [[C1]], <4 x i32> [[V1]], <4 x i32> [[A1]]
+; CHECK-NEXT:    [[R:%.*]] = call <8 x i32> @llvm.vector.interleave2.v8i32(<4 x i32> [[R0]], <4 x i32> [[R1]])
+; CHECK-NEXT:    ret <8 x i32> [[R]]
+;
+  %x.splat.0 = insertelement <4 x i32> poison, i32 %x, i32 0
+  %x.splat = shufflevector <4 x i32> %x.splat.0, <4 x i32> poison, <4 x i32> zeroinitializer
+
+  %dv = call { <4 x i32>, <4 x i32> } @llvm.vector.deinterleave2(<8 x i32> %v)
+  %v0 = extractvalue { <4 x i32>, <4 x i32> } %dv, 0
+  %v1 = extractvalue { <4 x i32>, <4 x i32> } %dv, 1
+
+  %s0 = ashr <4 x i32> %v0, splat (i32 2)
+  %c0 = icmp slt <4 x i32> %s0, splat (i32 3)
+  %a0 = add <4 x i32> %s0, %x.splat
+  %r0 = select <4 x i1> %c0, <4 x i32> %v0, <4 x i32> %a0
+
+  %s1 = ashr <4 x i32> %v1, splat (i32 2)
+  ; It's used in-tree but in a different factor.
+  %c1 = icmp slt <4 x i32> %s0, splat (i32 3)
+  %a1 = add <4 x i32> %s1, %x.splat
+  %r1 = select <4 x i1> %c1, <4 x i32> %v1, <4 x i32> %a1
+
+  %r = call <8 x i32> @llvm.vector.interleave2(<4 x i32> %r0, <4 x i32> %r1)
+  ret <8 x i32> %r
+}
+
+define <8 x i32> @negative_deinterleave2_single_factor_multi_use(<8 x i32> %v, i32 %x) {
+; CHECK-LABEL: define <8 x i32> @negative_deinterleave2_single_factor_multi_use(
+; CHECK-SAME: <8 x i32> [[V:%.*]], i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[X_SPLAT_0:%.*]] = insertelement <4 x i32> poison, i32 [[X]], i32 0
+; CHECK-NEXT:    [[X_SPLAT:%.*]] = shufflevector <4 x i32> [[X_SPLAT_0]], <4 x i32> poison, <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[DV:%.*]] = call { <4 x i32>, <4 x i32> } @llvm.vector.deinterleave2.v8i32(<8 x i32> [[V]])
+; CHECK-NEXT:    [[V0:%.*]] = extractvalue { <4 x i32>, <4 x i32> } [[DV]], 0
+; CHECK-NEXT:    [[V1:%.*]] = extractvalue { <4 x i32>, <4 x i32> } [[DV]], 1
+; CHECK-NEXT:    [[S0:%.*]] = ashr <4 x i32> [[V0]], splat (i32 2)
+; CHECK-NEXT:    [[C0:%.*]] = icmp slt <4 x i32> [[S0]], splat (i32 3)
+; CHECK-NEXT:    [[A0:%.*]] = add <4 x i32> [[S0]], [[X_SPLAT]]
+; CHECK-NEXT:    [[R0:%.*]] = select <4 x i1> [[C0]], <4 x i32> [[V0]], <4 x i32> [[A0]]
+; CHECK-NEXT:    [[S1:%.*]] = ashr <4 x i32> [[V1]], splat (i32 2)
+; CHECK-NEXT:    [[C1:%.*]] = icmp slt <4 x i32> [[S0]], splat (i32 3)
+; CHECK-NEXT:    [[A1:%.*]] = add <4 x i32> [[V1]], [[X_SPLAT]]
+; CHECK-NEXT:    [[R1:%.*]] = select <4 x i1> [[C1]], <4 x i32> [[V1]], <4 x i32> [[A1]]
+; CHECK-NEXT:    [[R:%.*]] = call <8 x i32> @llvm.vector.interleave2.v8i32(<4 x i32> [[R0]], <4 x i32> [[R1]])
+; CHECK-NEXT:    ret <8 x i32> [[R]]
+;
+  %x.splat.0 = insertelement <4 x i32> poison, i32 %x, i32 0
+  %x.splat = shufflevector <4 x i32> %x.splat.0, <4 x i32> poison, <4 x i32> zeroinitializer
+
+  %dv = call { <4 x i32>, <4 x i32> } @llvm.vector.deinterleave2(<8 x i32> %v)
+  %v0 = extractvalue { <4 x i32>, <4 x i32> } %dv, 0
+  %v1 = extractvalue { <4 x i32>, <4 x i32> } %dv, 1
+
+  %s0 = ashr <4 x i32> %v0, splat (i32 2)
+  %c0 = icmp slt <4 x i32> %s0, splat (i32 3)
+  %a0 = add <4 x i32> %s0, %x.splat
+  %r0 = select <4 x i1> %c0, <4 x i32> %v0, <4 x i32> %a0
+
+  %s1 = ashr <4 x i32> %v1, splat (i32 2)
+  %c1 = icmp slt <4 x i32> %s0, splat (i32 3)
+  %a1 = add <4 x i32> %v1, %x.splat
+  %r1 = select <4 x i1> %c1, <4 x i32> %v1, <4 x i32> %a1
+
+  %r = call <8 x i32> @llvm.vector.interleave2(<4 x i32> %r0, <4 x i32> %r1)
+  ret <8 x i32> %r
+}
+
+define <8 x i32> @negative_deinterleave2_out_of_tree_multi_use(<8 x i32> %v, i32 %x, ptr %out) {
+; CHECK-LABEL: define <8 x i32> @negative_deinterleave2_out_of_tree_multi_use(
+; CHECK-SAME: <8 x i32> [[V:%.*]], i32 [[X:%.*]], ptr [[OUT:%.*]]) {
+; CHECK-NEXT:    [[X_SPLAT_0:%.*]] = insertelement <4 x i32> poison, i32 [[X]], i32 0
+; CHECK-NEXT:    [[X_SPLAT:%.*]] = shufflevector <4 x i32> [[X_SPLAT_0]], <4 x i32> poison, <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[DV:%.*]] = call { <4 x i32>, <4 x i32> } @llvm.vector.deinterleave2.v8i32(<8 x i32> [[V]])
+; CHECK-NEXT:    [[V0:%.*]] = extractvalue { <4 x i32>, <4 x i32> } [[DV]], 0
+; CHECK-NEXT:    [[V1:%.*]] = extractvalue { <4 x i32>, <4 x i32> } [[DV]], 1
+; CHECK-NEXT:    [[S0:%.*]] = ashr <4 x i32> [[V0]], splat (i32 2)
+; CHECK-NEXT:    [[C0:%.*]] = icmp slt <4 x i32> [[S0]], splat (i32 3)
+; CHECK-NEXT:    [[A0:%.*]] = add <4 x i32> [[S0]], [[X_SPLAT]]
+; CHECK-NEXT:    [[R0:%.*]] = select <4 x i1> [[C0]], <4 x i32> [[V0]], <4 x i32> [[A0]]
+; CHECK-NEXT:    [[S1:%.*]] = ashr <4 x i32> [[V1]], splat (i32 2)
+; CHECK-NEXT:    [[C1:%.*]] = icmp slt <4 x i32> [[S1]], splat (i32 3)
+; CHECK-NEXT:    [[A1:%.*]] = add <4 x i32> [[S1]], [[X_SPLAT]]
+; CHECK-NEXT:    [[R1:%.*]] = select <4 x i1> [[C1]], <4 x i32> [[V1]], <4 x i32> [[A1]]
+; CHECK-NEXT:    [[R:%.*]] = call <8 x i32> @llvm.vector.interleave2.v8i32(<4 x i32> [[R0]], <4 x i32> [[R1]])
+; CHECK-NEXT:    [[S:%.*]] = mul <4 x i32> [[A0]], splat (i32 5)
+; CHECK-NEXT:    store <4 x i32> [[S]], ptr [[OUT]], align 16
+; CHECK-NEXT:    ret <8 x i32> [[R]]
+;
+  %x.splat.0 = insertelement <4 x i32> poison, i32 %x, i32 0
+  %x.splat = shufflevector <4 x i32> %x.splat.0, <4 x i32> poison, <4 x i32> zeroinitializer
+
+  %dv = call { <4 x i32>, <4 x i32> } @llvm.vector.deinterleave2(<8 x i32> %v)
+  %v0 = extractvalue { <4 x i32>, <4 x i32> } %dv, 0
+  %v1 = extractvalue { <4 x i32>, <4 x i32> } %dv, 1
+
+  %s0 = ashr <4 x i32> %v0, splat (i32 2)
+  %c0 = icmp slt <4 x i32> %s0, splat (i32 3)
+  %a0 = add <4 x i32> %s0, %x.splat
+  %r0 = select <4 x i1> %c0, <4 x i32> %v0, <4 x i32> %a0
+
+  %s1 = ashr <4 x i32> %v1, splat (i32 2)
+  %c1 = icmp slt <4 x i32> %s1, splat (i32 3)
+  %a1 = add <4 x i32> %s1, %x.splat
+  %r1 = select <4 x i1> %c1, <4 x i32> %v1, <4 x i32> %a1
+
+  %r = call <8 x i32> @llvm.vector.interleave2(<4 x i32> %r0, <4 x i32> %r1)
+
+  ; Out-of-tree use that'll prevent this transformation
+  %s = mul <4 x i32> %a0, splat (i32 5)
+  store <4 x i32> %s, ptr %out
+
+  ret <8 x i32> %r
+}
+
 define <8 x i32> @deinterleave4_only_2_extracts_used(<16 x i32> %a) {
 ; CHECK-LABEL: define <8 x i32> @deinterleave4_only_2_extracts_used(
 ; CHECK-SAME: <16 x i32> [[A:%.*]]) {
@@ -503,4 +663,89 @@ define <8 x i1> @deinterleave2_is_fpclass(<8 x float> %v) {
   %c1 = call <4 x i1> @llvm.is.fpclass.v4f32(<4 x float> %f1, i32 3)
   %r = call <8 x i1> @llvm.vector.interleave2.v8i1(<4 x i1> %c0, <4 x i1> %c1)
   ret <8 x i1> %r
+}
+
+; After validating (%ta, %tb), also check groups that reuse its members.
+define <8 x i16> @duplicate_member(<8 x i64> %w) {
+; CHECK-LABEL: define <8 x i16> @duplicate_member(
+; CHECK-SAME: <8 x i64> [[W:%.*]]) {
+; CHECK-NEXT:    [[D:%.*]] = call { <4 x i64>, <4 x i64> } @llvm.vector.deinterleave2.v8i64(<8 x i64> [[W]])
+; CHECK-NEXT:    [[A:%.*]] = extractvalue { <4 x i64>, <4 x i64> } [[D]], 0
+; CHECK-NEXT:    [[B:%.*]] = extractvalue { <4 x i64>, <4 x i64> } [[D]], 1
+; CHECK-NEXT:    [[TA:%.*]] = trunc <4 x i64> [[A]] to <4 x i16>
+; CHECK-NEXT:    [[TB:%.*]] = trunc <4 x i64> [[B]] to <4 x i16>
+; CHECK-NEXT:    [[X:%.*]] = sub <4 x i16> [[TA]], [[TB]]
+; CHECK-NEXT:    [[Y:%.*]] = sub <4 x i16> [[TB]], [[TB]]
+; CHECK-NEXT:    [[R:%.*]] = call <8 x i16> @llvm.vector.interleave2.v8i16(<4 x i16> [[X]], <4 x i16> [[Y]])
+; CHECK-NEXT:    ret <8 x i16> [[R]]
+;
+  %d = call { <4 x i64>, <4 x i64> } @llvm.vector.deinterleave2.v8i64(<8 x i64> %w)
+  %a = extractvalue { <4 x i64>, <4 x i64> } %d, 0
+  %b = extractvalue { <4 x i64>, <4 x i64> } %d, 1
+  %ta = trunc <4 x i64> %a to <4 x i16>
+  %tb = trunc <4 x i64> %b to <4 x i16>
+  %x = sub <4 x i16> %ta, %tb
+  %y = sub <4 x i16> %tb, %tb
+  %r = call <8 x i16> @llvm.vector.interleave2.v8i16(<4 x i16> %x, <4 x i16> %y)
+  ret <8 x i16> %r
+}
+
+define <8 x i16> @reversed_members(<8 x i64> %w) {
+; CHECK-LABEL: define <8 x i16> @reversed_members(
+; CHECK-SAME: <8 x i64> [[W:%.*]]) {
+; CHECK-NEXT:    [[D:%.*]] = call { <4 x i64>, <4 x i64> } @llvm.vector.deinterleave2.v8i64(<8 x i64> [[W]])
+; CHECK-NEXT:    [[A:%.*]] = extractvalue { <4 x i64>, <4 x i64> } [[D]], 0
+; CHECK-NEXT:    [[B:%.*]] = extractvalue { <4 x i64>, <4 x i64> } [[D]], 1
+; CHECK-NEXT:    [[TA:%.*]] = trunc <4 x i64> [[A]] to <4 x i16>
+; CHECK-NEXT:    [[TB:%.*]] = trunc <4 x i64> [[B]] to <4 x i16>
+; CHECK-NEXT:    [[X:%.*]] = sub <4 x i16> [[TA]], [[TB]]
+; CHECK-NEXT:    [[Y:%.*]] = sub <4 x i16> [[TB]], [[TA]]
+; CHECK-NEXT:    [[R:%.*]] = call <8 x i16> @llvm.vector.interleave2.v8i16(<4 x i16> [[X]], <4 x i16> [[Y]])
+; CHECK-NEXT:    ret <8 x i16> [[R]]
+;
+  %d = call { <4 x i64>, <4 x i64> } @llvm.vector.deinterleave2.v8i64(<8 x i64> %w)
+  %a = extractvalue { <4 x i64>, <4 x i64> } %d, 0
+  %b = extractvalue { <4 x i64>, <4 x i64> } %d, 1
+  %ta = trunc <4 x i64> %a to <4 x i16>
+  %tb = trunc <4 x i64> %b to <4 x i16>
+  %x = sub <4 x i16> %ta, %tb
+  %y = sub <4 x i16> %tb, %ta
+  %r = call <8 x i16> @llvm.vector.interleave2.v8i16(<4 x i16> %x, <4 x i16> %y)
+  ret <8 x i16> %r
+}
+
+; Widening (%add0, %mul1) as an add would subtract the wrong value in odd lanes.
+define <8 x i32> @reused_members_different_opcodes(<8 x i32> %v) {
+; CHECK-LABEL: define <8 x i32> @reused_members_different_opcodes(
+; CHECK-SAME: <8 x i32> [[V:%.*]]) {
+; CHECK-NEXT:    [[DV:%.*]] = call { <4 x i32>, <4 x i32> } @llvm.vector.deinterleave2.v8i32(<8 x i32> [[V]])
+; CHECK-NEXT:    [[V0:%.*]] = extractvalue { <4 x i32>, <4 x i32> } [[DV]], 0
+; CHECK-NEXT:    [[V1:%.*]] = extractvalue { <4 x i32>, <4 x i32> } [[DV]], 1
+; CHECK-NEXT:    [[ADD0:%.*]] = add <4 x i32> [[V0]], splat (i32 3)
+; CHECK-NEXT:    [[MUL0:%.*]] = mul <4 x i32> [[V0]], splat (i32 3)
+; CHECK-NEXT:    [[AND0:%.*]] = and <4 x i32> [[ADD0]], [[MUL0]]
+; CHECK-NEXT:    [[SUB0:%.*]] = sub <4 x i32> [[AND0]], [[ADD0]]
+; CHECK-NEXT:    [[ADD1:%.*]] = add <4 x i32> [[V1]], splat (i32 3)
+; CHECK-NEXT:    [[MUL1:%.*]] = mul <4 x i32> [[V1]], splat (i32 3)
+; CHECK-NEXT:    [[AND1:%.*]] = and <4 x i32> [[ADD1]], [[MUL1]]
+; CHECK-NEXT:    [[SUB1:%.*]] = sub <4 x i32> [[AND1]], [[MUL1]]
+; CHECK-NEXT:    [[R:%.*]] = call <8 x i32> @llvm.vector.interleave2.v8i32(<4 x i32> [[SUB0]], <4 x i32> [[SUB1]])
+; CHECK-NEXT:    ret <8 x i32> [[R]]
+;
+  %dv = call { <4 x i32>, <4 x i32> } @llvm.vector.deinterleave2.v8i32(<8 x i32> %v)
+  %v0 = extractvalue { <4 x i32>, <4 x i32> } %dv, 0
+  %v1 = extractvalue { <4 x i32>, <4 x i32> } %dv, 1
+
+  %add0 = add <4 x i32> %v0, splat (i32 3)
+  %mul0 = mul <4 x i32> %v0, splat (i32 3)
+  %and0 = and <4 x i32> %add0, %mul0
+  %sub0 = sub <4 x i32> %and0, %add0
+
+  %add1 = add <4 x i32> %v1, splat (i32 3)
+  %mul1 = mul <4 x i32> %v1, splat (i32 3)
+  %and1 = and <4 x i32> %add1, %mul1
+  %sub1 = sub <4 x i32> %and1, %mul1
+
+  %r = call <8 x i32> @llvm.vector.interleave2.v8i32(<4 x i32> %sub0, <4 x i32> %sub1)
+  ret <8 x i32> %r
 }

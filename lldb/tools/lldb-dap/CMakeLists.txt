@@ -24,6 +24,7 @@ add_lldb_library(lldbDAP OBJECT
   ProgressEvent.cpp
   ProtocolUtils.cpp
   RunInTerminal.cpp
+  Server.cpp
   SourceBreakpoint.cpp
   Transport.cpp
   Variables.cpp

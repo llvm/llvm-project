@@ -42,7 +42,7 @@ public:
                       static_cast<uint64_t>(idx) * m_element_size;
     StreamString name;
     name.Printf("[%" PRIu64 "]", (uint64_t)idx);
-    return CreateChildValueObjectFromAddress(name.GetString(), offset,
+    return CreateChildValueObjectFromAddress(name.GetString().str(), offset,
                                              m_backend.GetExecutionContextRef(),
                                              m_element_type);
   }

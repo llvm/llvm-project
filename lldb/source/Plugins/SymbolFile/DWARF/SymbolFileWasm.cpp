@@ -56,8 +56,8 @@ BuildDemangledCodeSymbolIndex(Symtab &symtab) {
   return index;
 }
 
-void SymbolFileWasm::AddSymbols(Symtab &symtab) {
-  SymbolFileDWARF::AddSymbols(symtab);
+bool SymbolFileWasm::AddOrModifySymbols(Symtab &symtab) {
+  bool changed = SymbolFileDWARF::AddOrModifySymbols(symtab);
 
   // The Wasm "name" section names functions but not data, so data symbols are
   // absent from the symbol table. Recover them from the DWARF. A subprogram's
@@ -86,6 +86,7 @@ void SymbolFileWasm::AddSymbols(Symtab &symtab) {
   }
 
   std::vector<Symbol> data_symbols;
+  bool updated_symbols = false;
   DWARFDebugInfo &debug_info = DebugInfo();
   const size_t num_units = debug_info.GetNumUnits();
   for (size_t i = 0; i < num_units; ++i) {
@@ -125,8 +126,10 @@ void SymbolFileWasm::AddSymbols(Symtab &symtab) {
           if (it != demangled_index->end())
             symbol = symtab.SymbolAtIndex(it->second);
         }
-        if (symbol && !symbol->GetMangled().GetMangledName())
+        if (symbol && !symbol->GetMangled().GetMangledName()) {
           symbol->GetMangled().SetMangledName(ConstString(mangled));
+          updated_symbols = true;
+        }
         continue;
       }
 
@@ -184,6 +187,8 @@ void SymbolFileWasm::AddSymbols(Symtab &symtab) {
   // sizes.
   for (const Symbol &symbol : data_symbols)
     symtab.AddSymbol(symbol);
+
+  return changed || updated_symbols || !data_symbols.empty();
 }
 
 lldb::offset_t

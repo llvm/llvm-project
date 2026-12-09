@@ -50,26 +50,12 @@ template <typename SubPatternT> struct OneUse_match {
   OneUse_match(const SubPatternT &SP) : SubPat(SP) {}
 
   bool match(const MachineRegisterInfo &MRI, Register Reg) {
-    return MRI.hasOneUse(Reg) && SubPat.match(MRI, Reg);
-  }
-};
-
-template <typename SubPat>
-inline OneUse_match<SubPat> m_OneUse(const SubPat &SP) {
-  return SP;
-}
-
-template <typename SubPatternT> struct OneNonDBGUse_match {
-  SubPatternT SubPat;
-  OneNonDBGUse_match(const SubPatternT &SP) : SubPat(SP) {}
-
-  bool match(const MachineRegisterInfo &MRI, Register Reg) {
     return MRI.hasOneNonDBGUse(Reg) && SubPat.match(MRI, Reg);
   }
 };
 
 template <typename SubPat>
-inline OneNonDBGUse_match<SubPat> m_OneNonDBGUse(const SubPat &SP) {
+inline OneUse_match<SubPat> m_OneUse(const SubPat &SP) {
   return SP;
 }
 
@@ -1108,6 +1094,12 @@ template <typename SrcTy>
 inline UnaryOp_match<SrcTy, TargetOpcode::G_FFLOOR>
 m_GFFloor(const SrcTy &Src) {
   return UnaryOp_match<SrcTy, TargetOpcode::G_FFLOOR>(Src);
+}
+
+template <typename SrcTy>
+inline UnaryOp_match<SrcTy, TargetOpcode::G_SPLAT_VECTOR>
+m_GSplatVector(const SrcTy &Src) {
+  return UnaryOp_match<SrcTy, TargetOpcode::G_SPLAT_VECTOR>(Src);
 }
 
 // General helper for generic MI compares, i.e. G_ICMP and G_FCMP

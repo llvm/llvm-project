@@ -62,10 +62,6 @@ STATISTIC(FlattenedMatrices, "Number of matrix flattenings");
 STATISTIC(ReshapedMatrices, "Number of matrix reshapes");
 STATISTIC(SplitMatrices, "Number of matrix splits");
 
-namespace llvm {
-extern cl::opt<bool> ProfcheckDisableMetadataFixes;
-} // end namespace llvm
-
 /// Helper function to either return Scope, if it is a subprogram or the
 /// attached subprogram for a local scope.
 static DISubprogram *getSubprogram(DIScope *Scope) {
@@ -729,9 +725,9 @@ public:
 
       if (Propagate) {
         NewWorkList.push_back(Inst);
-        for (auto *User : Inst->users())
+        for (Instruction *User : Inst->users())
           if (ShapeMap.count(User) == 0)
-            WorkList.push_back(cast<Instruction>(User));
+            WorkList.push_back(User);
       }
     }
 
@@ -805,9 +801,9 @@ public:
       // worklist, we use their users as seeds for the next round of forward
       // propagation.
       for (size_t I = BeforeProcessingV; I != WorkList.size(); I++)
-        for (User *U : WorkList[I]->users())
-          if (isa<Instruction>(U) && V != U)
-            NewWorkList.push_back(cast<Instruction>(U));
+        for (Instruction *U : WorkList[I]->users())
+          if (V != U)
+            NewWorkList.push_back(U);
     }
     return NewWorkList;
   }
@@ -1718,9 +1714,7 @@ public:
       Result = Builder.CreateAddReduce(Mul);
     else {
       Result = Builder.CreateFAddReduce(
-          ConstantFP::get(
-              cast<FixedVectorType>(LHS->getType())->getElementType(), 0.0),
-          Mul);
+          ConstantFP::getNegativeZero(ElementType), Mul);
       cast<Instruction>(Result)->setFastMathFlags(FMF);
     }
 
@@ -1904,11 +1898,9 @@ public:
     IRBuilder<> Builder(MatMul);
     Check0->getTerminator()->eraseFromParent();
     Builder.SetInsertPoint(Check0);
-    Type *AddrTy = DL.getAddressType(Store->getPointerOperand()->getType());
     Value *StoreBegin = Store->getPointerOperand();
-    Value *StoreEnd = Builder.CreatePtrAdd(
-        StoreBegin, ConstantInt::get(AddrTy, StoreLoc.Size.getValue()),
-        "store.end",
+    Value *StoreEnd = Builder.CreatePtrAddWithUnsignedOffset(
+        StoreBegin, StoreLoc.Size.getValue(), "store.end",
         GEPNoWrapFlags::inBounds() | GEPNoWrapFlags::noUnsignedWrap());
     Value *LoadBegin = Load->getPointerOperand();
     CondBrInst *BR1 = Builder.CreateCondBr(
@@ -1922,9 +1914,8 @@ public:
     Builder.SetInsertPoint(Check1->begin());
     Builder.CreateLifetimeStart(Alloca);
 
-    Value *LoadEnd = Builder.CreatePtrAdd(
-        LoadBegin, ConstantInt::get(AddrTy, LoadLoc.Size.getValue()),
-        "load.end",
+    Value *LoadEnd = Builder.CreatePtrAddWithUnsignedOffset(
+        LoadBegin, LoadLoc.Size.getValue(), "load.end",
         GEPNoWrapFlags::inBounds() | GEPNoWrapFlags::noUnsignedWrap());
     CondBrInst *BR2 = Builder.CreateCondBr(
         Builder.CreateICmpULT(StoreBegin, LoadEnd), Copy, Fusion);
@@ -2013,12 +2004,14 @@ public:
     MatrixTy TileResult(isColumnMajor());
     // Insert in the inner loop header.
     Builder.SetInsertPoint(TI.KLoop.Header->getTerminator());
+    Constant *Init = EltType->isFloatingPointTy()
+                         ? ConstantFP::getNegativeZero(TileVecTy)
+                         : Constant::getNullValue(TileVecTy);
     // Create PHI nodes for the result columns to accumulate across iterations.
     SmallVector<PHINode *, 4> ColumnPhis;
     for (unsigned I = 0; I < Opts.fuse_matrix_tile_size; I++) {
       auto *Phi = Builder.CreatePHI(TileVecTy, 2, "result.vec." + Twine(I));
-      Phi->addIncoming(ConstantAggregateZero::get(TileVecTy),
-                       TI.RowLoop.Header->getSingleSuccessor());
+      Phi->addIncoming(Init, TI.RowLoop.Header->getSingleSuccessor());
       TileResult.addVector(Phi);
       ColumnPhis.push_back(Phi);
     }
@@ -2483,8 +2476,7 @@ public:
     } else {
       CondV.resize(A.getNumVectors());
       llvm::fill(CondV, Cond);
-      if (!ProfcheckDisableMetadataFixes)
-        MDFrom = Inst;
+      MDFrom = Inst;
     }
 
     for (auto [CV, AV, BV] : llvm::zip_equal(CondV, A.vectors(), B.vectors())) {
@@ -2506,7 +2498,6 @@ public:
     std::string Str;
     raw_string_ostream Stream;
     unsigned LineLength = 0;
-    const DataLayout &DL;
 
     /// Mapping from instructions to matrixes. It is used to identify
     /// matrix instructions.
@@ -2526,12 +2517,11 @@ public:
     /// the expression. Re-used sub-expressions are marked as (reused).
     SmallPtrSet<Value *, 8> ReusedExprs;
 
-    ExprLinearizer(const DataLayout &DL,
-                   const MapVector<Value *, MatrixTy> &Inst2Matrix,
+    ExprLinearizer(const MapVector<Value *, MatrixTy> &Inst2Matrix,
                    const DenseMap<Value *, SmallPtrSet<Value *, 2>> &Shared,
                    const SmallSetVector<Value *, 32> &ExprsInSubprogram,
                    Value *Leaf)
-        : Stream(Str), DL(DL), Inst2Matrix(Inst2Matrix), Shared(Shared),
+        : Stream(Str), Inst2Matrix(Inst2Matrix), Shared(Shared),
           ExprsInSubprogram(ExprsInSubprogram), Leaf(Leaf) {}
 
     void indent(unsigned N) {
@@ -2771,12 +2761,10 @@ public:
     const MapVector<Value *, MatrixTy> &Inst2Matrix;
     OptimizationRemarkEmitter &ORE;
     Function &Func;
-    const DataLayout &DL;
 
     RemarkGenerator(const MapVector<Value *, MatrixTy> &Inst2Matrix,
                     OptimizationRemarkEmitter &ORE, Function &Func)
-        : Inst2Matrix(Inst2Matrix), ORE(ORE), Func(Func),
-          DL(Func.getDataLayout()) {}
+        : Inst2Matrix(Inst2Matrix), ORE(ORE), Func(Func) {}
 
     /// Return all leaves of the expressions in \p ExprsInSubprogram. Those are
     /// instructions in Inst2Matrix returning void or without any users in
@@ -2910,7 +2898,7 @@ public:
                 << " are shared with other expressions";
           }
 
-          Rem << ("\n" + linearize(L, Shared, ExprsInSubprogram, DL));
+          Rem << ("\n" + linearize(L, Shared, ExprsInSubprogram));
           ORE.emit(Rem);
         }
       }
@@ -2919,9 +2907,8 @@ public:
     std::string
     linearize(Value *L,
               const DenseMap<Value *, SmallPtrSet<Value *, 2>> &Shared,
-              const SmallSetVector<Value *, 32> &ExprsInSubprogram,
-              const DataLayout &DL) {
-      ExprLinearizer Lin(DL, Inst2Matrix, Shared, ExprsInSubprogram, L);
+              const SmallSetVector<Value *, 32> &ExprsInSubprogram) {
+      ExprLinearizer Lin(Inst2Matrix, Shared, ExprsInSubprogram, L);
       Lin.linearizeExpr(L, 0, false, false);
       return Lin.getResult();
     }
