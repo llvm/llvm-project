@@ -1137,7 +1137,6 @@ def AV_64_PSEUDO_IMM : Operand<i64> {
 
 def VReg32OrOffClass : AsmOperandClass {
   let Name = "VReg32OrOff";
-  let ParserMethod = "parseVReg32OrOff";
 }
 
 def SendMsg : CustomOperand;
