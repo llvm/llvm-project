@@ -12,7 +12,7 @@ define void @near_sp() nounwind {
 ; V8-LABEL: near_sp:
 ; V8:       ! %bb.0:
 ; V8-NEXT:    sethi 8, %g1
-; V8-NEXT:    xor %g1, -96, %g1
+; V8-NEXT:    xor %g1, -104, %g1
 ; V8-NEXT:    save %sp, %g1, %sp
 ; V8-NEXT:    call use
 ; V8-NEXT:    add %sp, 96, %o0
@@ -27,9 +27,9 @@ define void @near_sp() nounwind {
 ; V9-NEXT:    xor %g1, -192, %g1
 ; V9-NEXT:    save %sp, %g1, %sp
 ; V9-NEXT:    call use
-; V9-NEXT:    add %sp, 2239, %o0
+; V9-NEXT:    add %sp, 2231, %o0
 ; V9-NEXT:    mov 1, %i0
-; V9-NEXT:    st %i0, [%sp+2235]
+; V9-NEXT:    st %i0, [%sp+2227]
 ; V9-NEXT:    ret
 ; V9-NEXT:    restore
   %big = alloca [8192 x i8], align 8
@@ -43,25 +43,25 @@ define void @var_sized(i32 %n) nounwind {
 ; V8-LABEL: var_sized:
 ; V8:       ! %bb.0:
 ; V8-NEXT:    sethi 8, %g1
-; V8-NEXT:    xor %g1, -96, %g1
+; V8-NEXT:    xor %g1, -104, %g1
 ; V8-NEXT:    save %sp, %g1, %sp
 ; V8-NEXT:    add %i0, 7, %i0
 ; V8-NEXT:    and %i0, -8, %i0
 ; V8-NEXT:    sub %sp, %i0, %i0
 ; V8-NEXT:    add %i0, -8, %sp
 ; V8-NEXT:    add %i0, 88, %i0
-; V8-NEXT:    sethi 7, %g1
-; V8-NEXT:    xor %g1, -1024, %g1
-; V8-NEXT:    add %g1, %fp, %g1
+; V8-NEXT:    sethi 8, %i1
+; V8-NEXT:    xor %i1, -8, %i1
+; V8-NEXT:    add %i1, %fp, %i1
 ; V8-NEXT:    call use
-; V8-NEXT:    add %g1, 0, %o0
+; V8-NEXT:    add %i1, 0, %o0
 ; V8-NEXT:    call use
 ; V8-NEXT:    mov %i0, %o0
 ; V8-NEXT:    mov 1, %i0
-; V8-NEXT:    sethi 8, %g1
-; V8-NEXT:    xor %g1, -4, %g1
-; V8-NEXT:    add %g1, %fp, %g1
-; V8-NEXT:    st %i0, [%g1]
+; V8-NEXT:    sethi 8, %i1
+; V8-NEXT:    xor %i1, -12, %i1
+; V8-NEXT:    add %i1, %fp, %i1
+; V8-NEXT:    st %i0, [%i1]
 ; V8-NEXT:    ret
 ; V8-NEXT:    restore
 ;
@@ -83,21 +83,21 @@ define void @var_sized(i32 %n) nounwind {
 ; V9-NEXT:    add %i1, 2175, %i0
 ; V9-NEXT:    mov %i1, %sp
 ; V9-NEXT:    add %sp, -48, %sp
-; V9-NEXT:    sethi 6, %g1
-; V9-NEXT:    xor %g1, -1, %g1
-; V9-NEXT:    add %g1, %fp, %g1
+; V9-NEXT:    sethi 6, %i1
+; V9-NEXT:    xor %i1, -9, %i1
+; V9-NEXT:    add %i1, %fp, %i1
 ; V9-NEXT:    call use
-; V9-NEXT:    add %g1, 0, %o0
+; V9-NEXT:    add %i1, 0, %o0
 ; V9-NEXT:    add %sp, 48, %sp
 ; V9-NEXT:    add %sp, -48, %sp
 ; V9-NEXT:    call use
 ; V9-NEXT:    mov %i0, %o0
 ; V9-NEXT:    add %sp, 48, %sp
 ; V9-NEXT:    mov 1, %i0
-; V9-NEXT:    sethi 6, %g1
-; V9-NEXT:    xor %g1, -5, %g1
-; V9-NEXT:    add %g1, %fp, %g1
-; V9-NEXT:    st %i0, [%g1]
+; V9-NEXT:    sethi 6, %i1
+; V9-NEXT:    xor %i1, -13, %i1
+; V9-NEXT:    add %i1, %fp, %i1
+; V9-NEXT:    st %i0, [%i1]
 ; V9-NEXT:    ret
 ; V9-NEXT:    restore
   %big = alloca [8192 x i8], align 8
@@ -114,25 +114,25 @@ define i32 @inline_asm_moves_sp() nounwind {
 ; V8-LABEL: inline_asm_moves_sp:
 ; V8:       ! %bb.0:
 ; V8-NEXT:    sethi 8, %g1
-; V8-NEXT:    xor %g1, -96, %g1
+; V8-NEXT:    xor %g1, -104, %g1
 ; V8-NEXT:    save %sp, %g1, %sp
-; V8-NEXT:    sethi 7, %g1
-; V8-NEXT:    xor %g1, -1024, %g1
-; V8-NEXT:    add %g1, %fp, %g1
+; V8-NEXT:    sethi 8, %i0
+; V8-NEXT:    xor %i0, -8, %i0
+; V8-NEXT:    add %i0, %fp, %i0
 ; V8-NEXT:    call use
-; V8-NEXT:    add %g1, 0, %o0
+; V8-NEXT:    add %i0, 0, %o0
 ; V8-NEXT:    mov 1, %i0
-; V8-NEXT:    sethi 8, %g1
-; V8-NEXT:    xor %g1, -4, %g1
-; V8-NEXT:    add %g1, %fp, %g1
-; V8-NEXT:    st %i0, [%g1]
+; V8-NEXT:    sethi 8, %i1
+; V8-NEXT:    xor %i1, -12, %i1
+; V8-NEXT:    add %i1, %fp, %i1
+; V8-NEXT:    st %i0, [%i1]
 ; V8-NEXT:    !APP
 ; V8-NEXT:    add %sp, -64, %sp
 ; V8-NEXT:    !NO_APP
-; V8-NEXT:    sethi 8, %g1
-; V8-NEXT:    xor %g1, -4, %g1
-; V8-NEXT:    add %g1, %fp, %g1
-; V8-NEXT:    ld [%g1], %i0
+; V8-NEXT:    sethi 8, %i0
+; V8-NEXT:    xor %i0, -12, %i0
+; V8-NEXT:    add %i0, %fp, %i0
+; V8-NEXT:    ld [%i0], %i0
 ; V8-NEXT:    ret
 ; V8-NEXT:    restore
 ;
@@ -141,23 +141,23 @@ define i32 @inline_asm_moves_sp() nounwind {
 ; V9-NEXT:    sethi 8, %g1
 ; V9-NEXT:    xor %g1, -192, %g1
 ; V9-NEXT:    save %sp, %g1, %sp
-; V9-NEXT:    sethi 6, %g1
-; V9-NEXT:    xor %g1, -1, %g1
-; V9-NEXT:    add %g1, %fp, %g1
+; V9-NEXT:    sethi 6, %i0
+; V9-NEXT:    xor %i0, -9, %i0
+; V9-NEXT:    add %i0, %fp, %i0
 ; V9-NEXT:    call use
-; V9-NEXT:    add %g1, 0, %o0
+; V9-NEXT:    add %i0, 0, %o0
 ; V9-NEXT:    mov 1, %i0
-; V9-NEXT:    sethi 6, %g1
-; V9-NEXT:    xor %g1, -5, %g1
-; V9-NEXT:    add %g1, %fp, %g1
-; V9-NEXT:    st %i0, [%g1]
+; V9-NEXT:    sethi 6, %i1
+; V9-NEXT:    xor %i1, -13, %i1
+; V9-NEXT:    add %i1, %fp, %i1
+; V9-NEXT:    st %i0, [%i1]
 ; V9-NEXT:    !APP
 ; V9-NEXT:    add %sp, -64, %sp
 ; V9-NEXT:    !NO_APP
-; V9-NEXT:    sethi 6, %g1
-; V9-NEXT:    xor %g1, -5, %g1
-; V9-NEXT:    add %g1, %fp, %g1
-; V9-NEXT:    ld [%g1], %i0
+; V9-NEXT:    sethi 6, %i0
+; V9-NEXT:    xor %i0, -13, %i0
+; V9-NEXT:    add %i0, %fp, %i0
+; V9-NEXT:    ld [%i0], %i0
 ; V9-NEXT:    ret
 ; V9-NEXT:    restore
   %big = alloca [8192 x i8], align 8
@@ -173,20 +173,20 @@ define void @far_from_both() nounwind {
 ; V8-LABEL: far_from_both:
 ; V8:       ! %bb.0:
 ; V8-NEXT:    sethi 16, %g1
-; V8-NEXT:    xor %g1, -104, %g1
+; V8-NEXT:    xor %g1, -112, %g1
 ; V8-NEXT:    save %sp, %g1, %sp
-; V8-NEXT:    sethi 7, %g1
-; V8-NEXT:    xor %g1, -1024, %g1
-; V8-NEXT:    add %g1, %fp, %g1
+; V8-NEXT:    sethi 8, %i0
+; V8-NEXT:    xor %i0, -8, %i0
+; V8-NEXT:    add %i0, %fp, %i0
 ; V8-NEXT:    call use
-; V8-NEXT:    add %g1, 0, %o0
+; V8-NEXT:    add %i0, 0, %o0
 ; V8-NEXT:    call use
 ; V8-NEXT:    add %sp, 96, %o0
 ; V8-NEXT:    mov 1, %i0
-; V8-NEXT:    sethi 8, %g1
-; V8-NEXT:    xor %g1, -4, %g1
-; V8-NEXT:    add %g1, %fp, %g1
-; V8-NEXT:    st %i0, [%g1]
+; V8-NEXT:    sethi 8, %i1
+; V8-NEXT:    xor %i1, -12, %i1
+; V8-NEXT:    add %i1, %fp, %i1
+; V8-NEXT:    st %i0, [%i1]
 ; V8-NEXT:    ret
 ; V8-NEXT:    restore
 ;
@@ -195,18 +195,18 @@ define void @far_from_both() nounwind {
 ; V9-NEXT:    sethi 16, %g1
 ; V9-NEXT:    xor %g1, -192, %g1
 ; V9-NEXT:    save %sp, %g1, %sp
-; V9-NEXT:    sethi 6, %g1
-; V9-NEXT:    xor %g1, -1, %g1
-; V9-NEXT:    add %g1, %fp, %g1
+; V9-NEXT:    sethi 6, %i0
+; V9-NEXT:    xor %i0, -9, %i0
+; V9-NEXT:    add %i0, %fp, %i0
 ; V9-NEXT:    call use
-; V9-NEXT:    add %g1, 0, %o0
+; V9-NEXT:    add %i0, 0, %o0
 ; V9-NEXT:    call use
-; V9-NEXT:    add %sp, 2231, %o0
+; V9-NEXT:    add %sp, 2223, %o0
 ; V9-NEXT:    mov 1, %i0
-; V9-NEXT:    sethi 6, %g1
-; V9-NEXT:    xor %g1, -5, %g1
-; V9-NEXT:    add %g1, %fp, %g1
-; V9-NEXT:    st %i0, [%g1]
+; V9-NEXT:    sethi 6, %i1
+; V9-NEXT:    xor %i1, -13, %i1
+; V9-NEXT:    add %i1, %fp, %i1
+; V9-NEXT:    st %i0, [%i1]
 ; V9-NEXT:    ret
 ; V9-NEXT:    restore
   %a = alloca [8192 x i8], align 8
@@ -224,26 +224,26 @@ define void @element_near_fp(i32 %v) nounwind {
 ; V8-LABEL: element_near_fp:
 ; V8:       ! %bb.0:
 ; V8-NEXT:    sethi 7, %g1
-; V8-NEXT:    xor %g1, -944, %g1
+; V8-NEXT:    xor %g1, -952, %g1
 ; V8-NEXT:    save %sp, %g1, %sp
 ; V8-NEXT:    call use
-; V8-NEXT:    add %fp, -4000, %o0
+; V8-NEXT:    add %fp, -4008, %o0
 ; V8-NEXT:    call use
 ; V8-NEXT:    add %sp, 96, %o0
-; V8-NEXT:    st %i0, [%fp+-4004]
+; V8-NEXT:    st %i0, [%fp+-4012]
 ; V8-NEXT:    ret
 ; V8-NEXT:    restore
 ;
 ; V9-LABEL: element_near_fp:
 ; V9:       ! %bb.0:
-; V9-NEXT:    sethi 7, %g1
-; V9-NEXT:    xor %g1, -1024, %g1
+; V9-NEXT:    sethi 8, %g1
+; V9-NEXT:    xor %g1, -16, %g1
 ; V9-NEXT:    save %sp, %g1, %sp
 ; V9-NEXT:    call use
-; V9-NEXT:    add %fp, -1953, %o0
+; V9-NEXT:    add %fp, -1961, %o0
 ; V9-NEXT:    call use
-; V9-NEXT:    add %sp, 2223, %o0
-; V9-NEXT:    st %i0, [%fp+-1957]
+; V9-NEXT:    add %sp, 2231, %o0
+; V9-NEXT:    st %i0, [%fp+-1965]
 ; V9-NEXT:    ret
 ; V9-NEXT:    restore
   %a = alloca [4000 x i8], align 8
@@ -262,7 +262,7 @@ define fp128 @split_quad(fp128 %v) nounwind {
 ; V8-LABEL: split_quad:
 ; V8:       ! %bb.0:
 ; V8-NEXT:    sethi 8, %g1
-; V8-NEXT:    xor %g1, -112, %g1
+; V8-NEXT:    xor %g1, -120, %g1
 ; V8-NEXT:    save %sp, %g1, %sp
 ; V8-NEXT:    ldd [%i0], %f0
 ; V8-NEXT:    std %f0, [%sp+104] ! 8-byte Folded Spill
@@ -281,12 +281,12 @@ define fp128 @split_quad(fp128 %v) nounwind {
 ; V9-LABEL: split_quad:
 ; V9:       ! %bb.0:
 ; V9-NEXT:    sethi 8, %g1
-; V9-NEXT:    xor %g1, -192, %g1
+; V9-NEXT:    xor %g1, -208, %g1
 ; V9-NEXT:    save %sp, %g1, %sp
 ; V9-NEXT:    std %f0, [%sp+2223]
 ; V9-NEXT:    std %f2, [%sp+2231] ! 16-byte Folded Spill
 ; V9-NEXT:    call use
-; V9-NEXT:    add %sp, 2239, %o0
+; V9-NEXT:    add %sp, 2247, %o0
 ; V9-NEXT:    ldd [%sp+2223], %f0
 ; V9-NEXT:    ldd [%sp+2231], %f2 ! 16-byte Folded Reload
 ; V9-NEXT:    ret
