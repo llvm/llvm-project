@@ -49,14 +49,14 @@ struct Bcmp {
   // so we advance the pointers manually.
   LIBC_INLINE static BcmpReturnType loop_no_tail(CPtr p1, CPtr p2,
                                                  size_t count) {
-    do {
+    while (count) {
       size_t vl;
       if (riscv::RVV::block(p1, p2, count, vl) >= 0)
         return BcmpReturnType::nonzero();
       p1 += vl;
       p2 += vl;
       count -= vl;
-    } while (count);
+    }
     return BcmpReturnType::zero();
   }
 };
@@ -66,7 +66,7 @@ struct Memcmp {
   // difference.
   LIBC_INLINE static MemcmpReturnType loop_no_tail(CPtr p1, CPtr p2,
                                                    size_t count) {
-    do {
+    while (count) {
       size_t vl;
       auto index = riscv::RVV::block(p1, p2, count, vl);
       if (index >= 0) {
@@ -76,7 +76,7 @@ struct Memcmp {
       p1 += vl;
       p2 += vl;
       count -= vl;
-    } while (count);
+    }
     return MemcmpReturnType::zero();
   }
 };
