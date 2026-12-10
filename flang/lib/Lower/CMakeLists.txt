@@ -1,6 +1,3 @@
-get_property(dialect_libs GLOBAL PROPERTY MLIR_DIALECT_LIBS)
-get_property(extension_libs GLOBAL PROPERTY MLIR_EXTENSION_LIBS)
-
 add_flang_library(FortranLower
   Allocatable.cpp
   Bridge.cpp
@@ -46,14 +43,6 @@ add_flang_library(FortranLower
   [["flang/Lower/PFTBuilder.h"]]
   [["flang/Lower/DirectivesCommon.h"]]
   
-  DEPENDS
-  CUFAttrs
-  CUFDialect
-  FIRDialect
-  FIRTransforms
-  HLFIRDialect
-  MIFDialect
-
   LINK_LIBS
   CUFAttrs
   CUFDialect
@@ -75,15 +64,16 @@ add_flang_library(FortranLower
   FrontendOpenMP
   Support
 
-  MLIR_DEPS
-  ${dialect_libs}
-  ${extension_libs}
-
   MLIR_LIBS
-  ${dialect_libs}
-  ${extension_libs}
   MLIRAffineToStandard
   MLIRFuncDialect
   MLIRLLVMDialect
   MLIRSCFToControlFlow
+  MLIRArithDialect
+  MLIRComplexDialect
+  MLIRControlFlowDialect
+  MLIROpenACCDialect
+  MLIROpenMPDialect
+  MLIRParser
+  MLIRSCFDialect
 )
