@@ -517,7 +517,7 @@ static InputFile *processFile(std::optional<MemoryBufferRef> buffer,
       }
     }
     if (!archiveContents || archiveContents->empty())
-      file->addLazySymbols();
+      file->addLazyMembers();
     loadedArchives[path] = ArchiveFileInfo{file, isCommandLineLoad};
     newFile = file;
     break;
@@ -549,14 +549,10 @@ static InputFile *processFile(std::optional<MemoryBufferRef> buffer,
   }
   if (newFile && !isa<DylibFile>(newFile)) {
     if ((isa<ObjFile>(newFile) || isa<BitcodeFile>(newFile)) && newFile->lazy &&
-        config->forceLoadObjC) {
-      for (Symbol *sym : newFile->symbols)
-        if (sym && sym->getName().starts_with(objc::symbol_names::klass)) {
-          extract(*newFile, "-ObjC");
-          break;
-        }
-      if (newFile->lazy && hasObjCSection(mbref))
-        extract(*newFile, "-ObjC");
+        config->forceLoadObjC &&
+        (definesObjCClass(newFile) || hasObjCSection(mbref))) {
+      newFile->lazy = false;
+      printArchiveMemberLoad("-ObjC", newFile);
     }
 
     // printArchiveMemberLoad() prints both .a and .o names, so no need to
@@ -744,6 +740,8 @@ void macho::resolveLCLinkerOptions() {
                          file.isReexport);
       checkAndCacheFramework(inputFile, file.path);
     }
+
+    loadInputs();
   }
 }
 
@@ -1542,7 +1540,7 @@ static void createFiles(const InputArgList &args) {
       checkAndCacheFramework(inputFile, file.path);
 
       if (ArchiveFile *archive = dyn_cast<ArchiveFile>(inputFile))
-        archive->addLazySymbols();
+        archive->addLazyMembers();
     }
 
     if (!archiveContents.empty())
@@ -1654,16 +1652,16 @@ static void prepareObjCStubs() {
     os << names->selectorName << '\0';
 
     Symbol *classSym = symtab->find(names->classSymbolName);
-    bool needsEarlyUndefinedClassRef =
-        !classSym || isa<LazyArchive>(classSym) || isa<LazyObject>(classSym);
-    // Missing symbols need a placeholder for diagnostics, and lazy symbols need
-    // extraction before markLive(). Do not call addUndefined() for DylibSymbol
-    // here: live stubs reference them later in ObjCStubsSection::addEntry(),
-    // and adding them here would mark real dylib symbols referenced before dead
-    // stripping.
-    if (needsEarlyUndefinedClassRef)
+    // Missing symbols need a placeholder for diagnostics, and a class that is
+    // defined in a lazy file needs that file loaded before markLive(). Do not
+    // call addUndefined() for DylibSymbol here: live stubs reference them later
+    // in ObjCStubsSection::addEntry(), and adding them here would mark real
+    // dylib symbols referenced before dead stripping.
+    if (!classSym) {
       classSym = symtab->addUndefined(names->classSymbolName, /*file=*/nullptr,
                                       /*isWeakRef=*/false);
+      loadInputs();
+    }
     in.objcStubs->recordClassSymbol(sym, classSym);
   }
 
@@ -1690,7 +1688,8 @@ static void referenceStubBinder() {
   bool needsStubHelper = config->outputType == MH_DYLIB ||
                          config->outputType == MH_EXECUTE ||
                          config->outputType == MH_BUNDLE;
-  if (!needsStubHelper || !symtab->find("dyld_stub_binder"))
+  if (!needsStubHelper ||
+      !(symtab->find("dyld_stub_binder") || hasDefinition("dyld_stub_binder")))
     return;
 
   // dyld_stub_binder is used by dyld to resolve lazy bindings. This code here
@@ -1701,6 +1700,7 @@ static void referenceStubBinder() {
   // StubHelperSection::setUp() adds a reference and errors out if
   // dyld_stub_binder doesn't exist in case it is actually needed.
   symtab->addUndefined("dyld_stub_binder", /*file=*/nullptr, /*isWeak=*/false);
+  loadInputs();
 }
 
 static void createAliases() {
@@ -1856,6 +1856,7 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
     in = InStruct();
 
     resetLoadedDylibs();
+    resetLoading();
     resetOutputSegments();
     resetWriter();
     InputFile::resetIdCount();
@@ -2482,6 +2483,7 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
 
     initLLVM(); // must be run before any call to addFile()
     createFiles(args);
+    loadInputs();
 
     // Now that all dylibs have been loaded, search for those that should be
     // re-exported.
@@ -2526,6 +2528,7 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
     handleExplicitExports();
 
     bool didCompileBitcodeFiles = compileBitcodeFiles();
+    loadInputs();
 
     resolveLCLinkerOptions();
 
@@ -2550,6 +2553,7 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
       priorityBuilder.parseOrderFile(orderFile);
 
     referenceStubBinder();
+    finishLoading();
 
     // FIXME: should terminate the link early based on errors encountered so
     // far?

@@ -1,0 +1,72 @@
+# REQUIRES: x86
+## When two --start-lib objects define the same symbol, a reference to it must
+## load only the first.
+
+# RUN: rm -rf %t; split-file %s %t
+# RUN: llvm-mc -filetype=obj -triple=x86_64-apple-macos %t/main.s -o %t/main.o
+# RUN: llvm-mc -filetype=obj -triple=x86_64-apple-macos %t/a.s -o %t/a.o
+# RUN: llvm-mc -filetype=obj -triple=x86_64-apple-macos %t/b.s -o %t/b.o
+# RUN: %lld -lSystem %t/main.o --start-lib %t/a.o %t/b.o --end-lib \
+# RUN:   -why_load -o %t/out | FileCheck %s
+
+# CHECK:     _foo forced load of {{.*}}a.o
+# CHECK-NOT: b.o
+
+## A symbol defined by an already-loaded lazy object must satisfy later
+## references so an earlier lazy object defining the same symbol is not loaded.
+# RUN: llvm-mc -filetype=obj -triple=x86_64-apple-macos %t/main2.s -o %t/main2.o
+# RUN: llvm-mc -filetype=obj -triple=x86_64-apple-macos %t/z.s -o %t/z.o
+# RUN: llvm-mc -filetype=obj -triple=x86_64-apple-macos %t/x.s -o %t/x.o
+# RUN: llvm-mc -filetype=obj -triple=x86_64-apple-macos %t/w.s -o %t/w.o
+# RUN: %lld -lSystem %t/main2.o --start-lib %t/z.o --end-lib \
+# RUN:   --start-lib %t/x.o %t/w.o --end-lib -why_load -o %t/out2 | FileCheck %s --check-prefix=SATISFIED
+# RUN: rm -f %t/libz.a %t/libx.a
+# RUN: llvm-ar rcs %t/libz.a %t/z.o
+# RUN: llvm-ar rcs %t/libx.a %t/x.o %t/w.o
+# RUN: %lld -lSystem %t/main2.o %t/libz.a %t/libx.a \
+# RUN:   -why_load -o %t/out3 | FileCheck %s --check-prefix=SATISFIED
+
+# SATISFIED:     _bar forced load of {{.*}}x.o
+# SATISFIED:     _baz forced load of {{.*}}w.o
+# SATISFIED-NOT: z.o
+
+#--- main.s
+.globl _main
+_main:
+  callq _foo
+  ret
+
+#--- a.s
+.globl _foo
+_foo:
+  ret
+
+#--- b.s
+.globl _foo
+_foo:
+  ret
+
+#--- main2.s
+.globl _main
+_main:
+  callq _bar
+  ret
+
+#--- z.s
+.globl _foo
+_foo:
+  ret
+
+#--- x.s
+.globl _bar, _foo
+_bar:
+  callq _baz
+  ret
+_foo:
+  ret
+
+#--- w.s
+.globl _baz
+_baz:
+  callq _foo
+  ret
