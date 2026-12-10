@@ -424,7 +424,7 @@ void AMDGPUAsmPrinter::emitInstruction(const MachineInstr *MI) {
       return;
     }
 
-    if (MI->getOpcode() == AMDGPU::ASYNCMARK) {
+    if (SIInstrInfo::isAsyncMark(MI->getOpcode())) {
       if (isVerbose()) {
         std::string Comment;
         raw_string_ostream OS(Comment);

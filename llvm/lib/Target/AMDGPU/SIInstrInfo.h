@@ -940,6 +940,18 @@ public:
   /// _PASYNC LDS DMA pseudos.
   bool isAsync(const MachineInstr &MI) const;
 
+  /// \returns true if \p Opcode appends an asyncmark.
+  static bool isAsyncMark(unsigned Opcode) {
+    return Opcode == AMDGPU::ASYNCMARK || Opcode == AMDGPU::ASYNCMARK_NOMEMDEP;
+  }
+
+  /// \returns true if \p MI has unmodeled side effects but does not order
+  /// memory accesses, so unrelated loads and stores may be scheduled or merged
+  /// across it.
+  static bool allowsMemoryReordering(const MachineInstr &MI) {
+    return MI.getOpcode() == AMDGPU::ASYNCMARK_NOMEMDEP;
+  }
+
   /// \returns the asyncmark stage that the async operation initiated by \p MI
   /// belongs to, or no stage if \p MI does not initiate an async operation.
   AMDGPU::AsyncStages getAsyncStage(const MachineInstr &MI) const;

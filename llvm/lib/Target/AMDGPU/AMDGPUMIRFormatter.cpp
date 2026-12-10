@@ -150,6 +150,7 @@ void AMDGPUMIRFormatter::printImm(raw_ostream &OS, const MachineInstr &MI,
 
   switch (MI.getOpcode()) {
   case AMDGPU::ASYNCMARK:
+  case AMDGPU::ASYNCMARK_NOMEMDEP:
   case AMDGPU::WAIT_ASYNCMARK:
     if (OpIdx == MI.getNumExplicitOperands() - 1u)
       printAsyncStageMaskImm(Imm, OS);
@@ -195,6 +196,7 @@ bool AMDGPUMIRFormatter::parseImmMnemonic(const unsigned OpCode,
   case AMDGPU::S_DELAY_ALU:
     return parseSDelayAluImmMnemonic(OpIdx, Imm, Src, ErrorCallback);
   case AMDGPU::ASYNCMARK:
+  case AMDGPU::ASYNCMARK_NOMEMDEP:
     if (OpIdx == 0)
       return parseAsyncStageMaskImmMnemonic(OpIdx, Imm, Src, ErrorCallback);
     break;

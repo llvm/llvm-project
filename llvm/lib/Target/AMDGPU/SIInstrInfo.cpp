@@ -6398,7 +6398,7 @@ bool SIInstrInfo::verifyInstruction(const MachineInstr &MI,
     }
   }
 
-  if (Opcode == AMDGPU::ASYNCMARK || Opcode == AMDGPU::WAIT_ASYNCMARK) {
+  if (isAsyncMark(Opcode) || Opcode == AMDGPU::WAIT_ASYNCMARK) {
     int64_t Mask = MI.getOperand(MI.getNumExplicitOperands() - 1).getImm();
     if (!AMDGPU::isValidAsyncStageMask(Mask)) {
       ErrInfo = "invalid asyncmark stage mask";
@@ -12537,7 +12537,7 @@ void SIInstrInfo::enforceOperandRCAlignment(MachineInstr &MI,
 }
 
 bool SIInstrInfo::isGlobalMemoryObject(const MachineInstr *MI) const {
-  if (isIGLP(*MI))
+  if (isIGLP(*MI) || allowsMemoryReordering(*MI))
     return false;
 
   return TargetInstrInfo::isGlobalMemoryObject(MI);

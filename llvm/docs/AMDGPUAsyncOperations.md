@@ -77,6 +77,15 @@ Appends an asyncmark to the current sequence of every stage named in the mask
 `K`. The sequences of the stages that `K` does not name are unaffected. `K` must
 be a constant stage mask.
 
+### `@llvm.amdgcn.asyncmark.nomemdep(i32 %K)`
+
+Appends an asyncmark to the same stage sequences as `llvm.amdgcn.asyncmark`.
+Unlike `llvm.amdgcn.asyncmark`, it is not a memory barrier during instruction
+scheduling and load/store merging in the backend, so unrelated memory
+instructions can move across it there. Async operations and waits remain ordered
+with respect to the mark. IR optimizations treat both forms alike, as if they
+read and write arbitrary memory.
+
 ### `@llvm.amdgcn.wait.asyncmark(i16 %N, i32 %K)`
 
 For every stage named by the mask `K`, ensures that the length of the current

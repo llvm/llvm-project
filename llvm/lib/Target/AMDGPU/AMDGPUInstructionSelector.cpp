@@ -2450,6 +2450,7 @@ bool AMDGPUInstructionSelector::selectG_INTRINSIC_W_SIDE_EFFECTS(
   case Intrinsic::amdgcn_tensor_store_from_lds:
     return selectTensorLoadStore(I, IntrinsicID);
   case Intrinsic::amdgcn_asyncmark:
+  case Intrinsic::amdgcn_asyncmark_nomemdep:
   case Intrinsic::amdgcn_wait_asyncmark:
     if (!Subtarget->hasAsyncMark())
       return false;
