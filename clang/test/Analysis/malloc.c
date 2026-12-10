@@ -954,8 +954,7 @@ void symbolLostWithStrcpy(char *s) {
 
 
 // The same test as the one above, but with what is actually generated on a mac.
-// AIX does not provide the __builtin___*_chk builtins.
-#ifndef _AIX
+#ifndef _AIX // AIX does not provide the __builtin___*_chk builtins.
 static __inline char *
 __inline_strcpy_chk (char *restrict __dest, const char *restrict __src)
 {

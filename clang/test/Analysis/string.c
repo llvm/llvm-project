@@ -1765,8 +1765,7 @@ void memset29_plain_int_zero(void) {
   clang_analyzer_eval(x == 0); // expected-warning{{TRUE}}
 }
 
-// AIX does not provide the __builtin___*_chk builtins.
-#ifndef _AIX
+#ifndef _AIX // AIX does not provide the __builtin___*_chk builtins.
 void test_memset_chk(void) {
   int x;
   __builtin___memset_chk(&x, 0, sizeof(x), __builtin_object_size(&x, 0));

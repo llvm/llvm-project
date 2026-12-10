@@ -330,8 +330,7 @@ void nb19() [[clang::nonblocking]] {
 }
 
 // Fortified builtins, as used by _FORTIFY_SOURCE wrappers
-// AIX does not provide the __builtin___*_chk builtins.
-#ifndef _AIX
+#ifndef _AIX // AIX does not provide the __builtin___*_chk builtins.
 void nb19a(char *dst, const char *src, __SIZE_TYPE__ n, __builtin_va_list ap) [[clang::nonblocking]] {
 	__builtin___memcpy_chk(dst, src, n, __builtin_object_size(dst, 0));
 	__builtin___memset_chk(dst, 0, n, __builtin_object_size(dst, 0));

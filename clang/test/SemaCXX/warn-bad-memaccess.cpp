@@ -87,8 +87,7 @@ void test_warn() {
       // expected-warning{{source of this '__builtin_memcpy' call is a pointer to dynamic class}} \
       // expected-note {{explicitly cast the pointer to silence this warning}}
 
-// AIX does not provide the __builtin___*_chk builtins.
-#ifndef _AIX
+#ifndef _AIX // AIX does not provide the __builtin___*_chk builtins.
   __builtin___memset_chk(&x1, 0, sizeof x1, sizeof x1); //                    \
       // expected-warning {{destination for this '__builtin___memset_chk' call is a pointer to dynamic class}} \
       // expected-note {{explicitly cast the pointer to silence this warning}}

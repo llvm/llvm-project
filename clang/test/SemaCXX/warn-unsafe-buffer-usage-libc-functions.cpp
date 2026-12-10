@@ -94,8 +94,7 @@ void f(char * p, char * q, std::span<char> s, std::span<char> s2) {
 
   memcpy();                   // expected-warning{{function 'memcpy' is unsafe}}
   __builtin_memcpy(p, q, 64); // expected-warning{{function '__builtin_memcpy' is unsafe}}
-// AIX does not provide the __builtin___*_chk builtins.
-#ifndef _AIX
+#ifndef _AIX // AIX does not provide the __builtin___*_chk builtins.
   __builtin___memcpy_chk(p, q, 8, 64);  // expected-warning{{function '__builtin___memcpy_chk' is unsafe}}
 #endif
   __asan_memcpy();                      // expected-warning{{function '__asan_memcpy' is unsafe}}
@@ -211,8 +210,7 @@ void ff(char * p, char * q, std::span<char> s, std::span<char> s2) {
 #pragma clang diagnostic ignored "-Wunsafe-buffer-usage-in-libc-call"
   memcpy();
   __builtin_memcpy(p, q, 64);
-// AIX does not provide the __builtin___*_chk builtins.
-#ifndef _AIX
+#ifndef _AIX // AIX does not provide the __builtin___*_chk builtins.
   __builtin___memcpy_chk(p, q, 8, 64);
 #endif
   __asan_memcpy();
@@ -552,8 +550,7 @@ void builtin_memset() {
 
   // may be memory-safe but considered unsafe by the check
   __builtin_memset(&i, 0 , 4); // expected-warning{{function '__builtin_memset' is unsafe}}
-// AIX does not provide the __builtin___*_chk builtins.
-#ifndef _AIX
+#ifndef _AIX // AIX does not provide the __builtin___*_chk builtins.
   __builtin___memset_chk(&i, 0 , 4, 4); // expected-warning{{function '__builtin___memset_chk' is unsafe}}
   __builtin___memset_chk(&i, 0 , sizeof(i), sizeof(i)); // expected-warning{{function '__builtin___memset_chk' is unsafe}}
   __builtin___memset_chk(&i, 0, sizeof(int), sizeof(int)); // expected-warning{{function '__builtin___memset_chk' is unsafe}}

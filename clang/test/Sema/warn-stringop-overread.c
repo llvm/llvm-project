@@ -138,8 +138,7 @@ void test_bcopy_no_warning(void) {
   bcopy(src, dst, 10); // no warning
 }
 
-// AIX does not provide the __builtin___*_chk builtins.
-#ifndef _AIX
+#ifndef _AIX // AIX does not provide the __builtin___*_chk builtins.
 void test_memcpy_chk_overread(void) {
   char dst[100];
   char src[4];
