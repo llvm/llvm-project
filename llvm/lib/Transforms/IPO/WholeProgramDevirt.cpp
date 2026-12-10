@@ -718,7 +718,7 @@ struct DevirtIndex {
 
 PreservedAnalyses WholeProgramDevirtPass::run(Module &M,
                                               ModuleAnalysisManager &MAM) {
-  const bool DevirtualizeSpeculatively =
+  const bool EnableSpeculativeDevirt =
       DevirtSpeculatively || getIPOOptions(M).devirtualize_speculatively;
 
   // Preserving the proxy invalidates each function individually, which keeps
@@ -727,7 +727,7 @@ PreservedAnalyses WholeProgramDevirtPass::run(Module &M,
   ChangedPA.preserve<FunctionAnalysisManagerModuleProxy>();
 
   if (UseCommandLine) {
-    if (!DevirtModule::runForTesting(M, MAM, DevirtualizeSpeculatively))
+    if (!DevirtModule::runForTesting(M, MAM, EnableSpeculativeDevirt))
       return PreservedAnalyses::all();
     return ChangedPA;
   }
@@ -739,7 +739,7 @@ PreservedAnalyses WholeProgramDevirtPass::run(Module &M,
     Export = nullptr;
   }
 
-  if (!DevirtModule(M, MAM, Export, ImportSummary, DevirtualizeSpeculatively)
+  if (!DevirtModule(M, MAM, Export, ImportSummary, EnableSpeculativeDevirt)
            .run())
     return PreservedAnalyses::all();
   return ChangedPA;
