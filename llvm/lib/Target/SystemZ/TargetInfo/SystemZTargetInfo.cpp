@@ -17,9 +17,17 @@ Target &llvm::getTheSystemZTarget() {
   return TheSystemZTarget;
 }
 
+Target &llvm::getTheSystemZ32Target() {
+  static Target TheSystemZ32Target;
+  return TheSystemZ32Target;
+}
+
 // NOLINTNEXTLINE(readability-identifier-naming)
 extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void
 LLVMInitializeSystemZTargetInfo() {
   RegisterTarget<Triple::systemz, /*HasJIT=*/true> X(
       getTheSystemZTarget(), "systemz", "SystemZ", "SystemZ");
+
+  RegisterTarget<Triple::systemz32, /*HasJIT=*/true> Y(
+      getTheSystemZ32Target(), "systemz32", "SystemZ32", "SystemZ32");
 }

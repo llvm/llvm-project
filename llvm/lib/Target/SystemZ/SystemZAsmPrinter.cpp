@@ -648,6 +648,8 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void
 LLVMInitializeSystemZAsmPrinter() {
   TargetRegistry::RegisterAsmPrinter(getTheSystemZTarget(),
                                      createSystemZAsmPrinter);
+  TargetRegistry::RegisterAsmPrinter(getTheSystemZ32Target(),
+                                     createSystemZAsmPrinter);
 }
 
 PreservedAnalyses SystemZAsmPrinterBeginPass::run(Module &M,
