@@ -6,9 +6,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-// The frozen C++03 headers don't have the rounding fix in discrete_distribution.
-// XFAIL: FROZEN-CXX03-HEADERS-FIXME
-
 // <random>
 
 // template<class IntType = int>
