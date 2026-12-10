@@ -24,7 +24,7 @@
 
 _LIBCPP_BEGIN_NAMESPACE_STD
 
-#if _LIBCPP_STD_VER >= 26 && _LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU
+#if _LIBCPP_STD_VER >= 26 && _LIBCPP_HAS_RCU
 
 class rcu_atomic_list_view;
 
@@ -111,7 +111,7 @@ inline void rcu_singly_list_view::splice_back(rcu_atomic_list_view& other) noexc
   this->splice_back(tmp);
 }
 
-#endif // _LIBCPP_STD_VER >= 26 && _LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU
+#endif // _LIBCPP_STD_VER >= 26 && _LIBCPP_HAS_RCU
 
 _LIBCPP_END_NAMESPACE_STD
 
