@@ -167,6 +167,7 @@ public:
       : TargetPassConfig(TM, PM) {
     disablePass(&GCLoweringID);
     disablePass(&ShadowStackGCLoweringID);
+    disablePass(&GCMachineCodeAnalysisID);
     disablePass(&XRayInstrumentationID);
   }
 
@@ -182,9 +183,6 @@ public:
   void addPreRegBankSelect() override;
   bool addRegBankSelect() override;
   bool addGlobalInstructionSelect() override;
-  FunctionPass *createTargetRegisterAllocator(bool) override { return nullptr; }
-  void addRegAssignAndRewriteFast() override {}
-  void addRegAssignAndRewriteOptimized() override {}
   void addPreRegAlloc() override;
   void addPostRegAlloc() override;
   void addPreEmitPass() override;
@@ -212,20 +210,10 @@ void PISAPassConfig::addIRPasses() {
   // A temporary solution to prevent divergent barrier calls.
   addPass(createPISALayoutPass());
 
-  // Disable passes that assume physical registers exist.
+  // Disable post-RA passes not desired by PISA.
   disablePass(&PrologEpilogCodeInserterID);
-  disablePass(&MachineLateInstrsCleanupID);
-  disablePass(&MachineCopyPropagationID);
   disablePass(&TailDuplicateLegacyID);
-  disablePass(&StackMapLivenessID);
   disablePass(&LiveDebugValuesID);
-  disablePass(&PostRAMachineSinkingID);
-  disablePass(&PostRASchedulerID);
-  disablePass(&FuncletLayoutID);
-  disablePass(&PatchableFunctionID);
-  disablePass(&ShrinkWrapID);
-  disablePass(&RemoveLoadsIntoFakeUsesID);
-  disablePass(&GCMachineCodeAnalysisID);
 }
 
 void PISAPassConfig::addISelPrepare() {
