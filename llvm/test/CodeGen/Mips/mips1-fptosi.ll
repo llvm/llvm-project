@@ -18,9 +18,7 @@ define i32 @fptosi_f32(float %x) {
 ; MIPS1-NEXT:    nop
 ; MIPS1-NEXT:    cvt.w.s $f0, $f12
 ; MIPS1-NEXT:    ctc1 $1, $31
-; MIPS1-NEXT:    nop
 ; MIPS1-NEXT:    mfc1 $2, $f0
-; MIPS1-NEXT:    nop
 ; MIPS1-NEXT:    jr $ra
 ; MIPS1-NEXT:    nop
 ;
@@ -28,7 +26,6 @@ define i32 @fptosi_f32(float %x) {
 ; MIPS2:       # %bb.0: # %entry
 ; MIPS2-NEXT:    trunc.w.s $f0, $f12
 ; MIPS2-NEXT:    mfc1 $2, $f0
-; MIPS2-NEXT:    nop
 ; MIPS2-NEXT:    jr $ra
 ; MIPS2-NEXT:    nop
 entry:
@@ -47,9 +44,7 @@ define i32 @fptosi_f64(double %x) {
 ; MIPS1-NEXT:    nop
 ; MIPS1-NEXT:    cvt.w.d $f0, $f12
 ; MIPS1-NEXT:    ctc1 $1, $31
-; MIPS1-NEXT:    nop
 ; MIPS1-NEXT:    mfc1 $2, $f0
-; MIPS1-NEXT:    nop
 ; MIPS1-NEXT:    jr $ra
 ; MIPS1-NEXT:    nop
 ;
@@ -57,7 +52,6 @@ define i32 @fptosi_f64(double %x) {
 ; MIPS2:       # %bb.0: # %entry
 ; MIPS2-NEXT:    trunc.w.d $f0, $f12
 ; MIPS2-NEXT:    mfc1 $2, $f0
-; MIPS2-NEXT:    nop
 ; MIPS2-NEXT:    jr $ra
 ; MIPS2-NEXT:    nop
 entry:

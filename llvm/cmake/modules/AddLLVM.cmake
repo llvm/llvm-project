@@ -678,20 +678,48 @@ function(llvm_republish_generated_headers target)
 endfunction()
 
 # Shared mode links these items PRIVATE. Keep their header interfaces visible
-# to <target>'s consumers through a helper interface library; CMake resolves
-# names, paths, flags and generator expressions there.
+# to <target>'s consumers through a helper library, <target>.demoted, that
+# links them; CMake resolves names, paths, flags and generator expressions
+# there. The helper is an INTERFACE library whose interface property is
+# queried, except on CMake 3.31.0 through 3.31.3. Those versions start a new
+# traversal for each nested interface property query (CMake issue 26457), so
+# generation time grows with the number of paths to a library and reaches
+# minutes on Flang. There the helper links the items PRIVATE and its
+# implementation property is queried, so all paths share a single traversal.
+# TODO: Remove the workaround once the minimum required CMake version is
+# 3.31.4 or higher.
 function(llvm_republish_demoted_links target)
   if("${ARGN}" STREQUAL "")
     return()
   endif()
-  if(NOT TARGET ${target}.demoted)
-    add_library(${target}.demoted INTERFACE)
+  set(helper ${target}.demoted)
+  if(CMAKE_VERSION VERSION_LESS 3.31.4)
+    set(link_scope PRIVATE)
+    set(header_property LLVM_GENERATED_HEADERS)
+  else()
+    set(link_scope INTERFACE)
+    set(header_property INTERFACE_LLVM_GENERATED_HEADERS)
+  endif()
+  if(NOT TARGET ${helper})
+    if(link_scope STREQUAL "PRIVATE")
+      # An OBJECT library is the cheapest target type that has a link
+      # implementation. It must list a source and name a linker language:
+      # a CMake file is never compiled, and C need not be enabled.
+      add_library(${helper} OBJECT EXCLUDE_FROM_ALL
+        "${CMAKE_CURRENT_FUNCTION_LIST_FILE}")
+      get_subproject_title(subproject_title)
+      set_target_properties(${helper} PROPERTIES
+        LINKER_LANGUAGE C
+        FOLDER "${subproject_title}/Object Libraries")
+    else()
+      add_library(${helper} INTERFACE)
+    endif()
     string(CONCAT headers "$<BUILD_LOCAL_INTERFACE:"
-      "$<TARGET_PROPERTY:${target}.demoted,INTERFACE_LLVM_GENERATED_HEADERS>>")
+      "$<TARGET_PROPERTY:${helper},${header_property}>>")
     set_property(TARGET ${target} APPEND PROPERTY
       INTERFACE_LLVM_GENERATED_HEADERS "${headers}")
   endif()
-  target_link_libraries(${target}.demoted INTERFACE ${ARGN})
+  target_link_libraries(${helper} ${link_scope} ${ARGN})
 endfunction()
 
 # llvm_add_library(name sources...
@@ -722,7 +750,11 @@ endfunction()
 #   LINK_COMPONENTS components...
 #     Same as the variable LLVM_LINK_COMPONENTS.
 #   LINK_LIBS lib_targets...
-#     Same semantics as target_link_libraries().
+#     Same semantics as target_link_libraries(). A $<COMPILE_ONLY:lib> item
+#     orders compilation after lib's generated headers without building lib.
+#     Pass such items here rather than to target_link_libraries(): CMake 4.4
+#     and newer build lib when a compiled target links the item directly. To
+#     add one after creation, link it through an INTERFACE library.
 #   ADDITIONAL_HEADERS
 #     May specify header files for IDE generators.
 #   SONAME
@@ -743,16 +775,21 @@ function(llvm_add_library name)
     "ADDITIONAL_HEADERS;PRECOMPILE_HEADERS;DEPENDS;LINK_COMPONENTS;LINK_LIBS;OBJLIBS"
     ${ARGN})
 
-  # Collect the unkeyed items before COMPILE_ONLY items are wrapped, and the
-  # last keyword, which the LLVM components take.
+  # Collect the unkeyed items and the last keyword, which the LLVM components
+  # take. Move each COMPILE_ONLY item to an INTERFACE helper library,
+  # <name>.compile_only.<scope>, which <name> links in the item's place.
+  # CMake 4.4 and newer order a target after the COMPILE_ONLY items in its own
+  # link libraries (CMake issue #27792), which would build the libraries they
+  # name. An item in the interface of a linked library adds no such ordering,
+  # so only the generated headers it publishes are built first.
   set(unkeyed_link_libs)
   set(last_link_scope)
   set(link_libs)
   foreach(lib IN LISTS ARG_LINK_LIBS)
     if(lib MATCHES "^(PRIVATE|PUBLIC|INTERFACE)$")
       set(last_link_scope "${lib}")
-    elseif(NOT last_link_scope)
-      list(APPEND unkeyed_link_libs "${lib}")
+      list(APPEND link_libs "${lib}")
+      continue()
     endif()
     if(lib MATCHES "\\$<COMPILE_ONLY:")
       string(REGEX MATCHALL "\\$<" genex_opens "${lib}")
@@ -766,11 +803,25 @@ function(llvm_add_library name)
         message(SEND_ERROR
           "${name}: LINK_LIBS item '${lib}' cannot be INTERFACE: "
           "it would not order directly compiled dependents; use PUBLIC")
+      else()
+        if(last_link_scope)
+          string(TOLOWER "${last_link_scope}" helper_scope)
+        else()
+          set(helper_scope unkeyed)
+        endif()
+        set(helper ${name}.compile_only.${helper_scope})
+        if(TARGET ${helper})
+          target_link_libraries(${helper} INTERFACE "${lib}")
+          continue()
+        endif()
+        add_library(${helper} INTERFACE)
+        target_link_libraries(${helper} INTERFACE "${lib}")
+        # Keep the helper, a PUBLIC one included, out of exports.
+        set(lib "$<BUILD_LOCAL_INTERFACE:${helper}>")
       endif()
-      # Keep COMPILE_ONLY items, PUBLIC ones included, out of exports.
-      if(NOT lib MATCHES "^\\$<BUILD_LOCAL_INTERFACE:")
-        set(lib "$<BUILD_LOCAL_INTERFACE:${lib}>")
-      endif()
+    endif()
+    if(NOT last_link_scope)
+      list(APPEND unkeyed_link_libs "${lib}")
     endif()
     list(APPEND link_libs "${lib}")
   endforeach()
@@ -1128,7 +1179,7 @@ function(llvm_add_library name)
   # configurations. The nested ${name}_static call (ARG_OBJLIBS) inherits
   # obj_name but compiles nothing.
   if(NOT ARG_OBJLIBS AND
-     (obj_name OR XCODE OR "${ARG_LINK_LIBS}" MATCHES "\\$<COMPILE_ONLY:" OR
+     (obj_name OR XCODE OR
       TARGET ${name}_pch_export OR TARGET ${name}_pch_import OR TARGET ${name}_pch_static))
     llvm_add_generated_header_bridge(${name})
   elseif(NOT ARG_OBJLIBS)

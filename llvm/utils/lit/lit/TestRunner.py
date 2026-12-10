@@ -1051,7 +1051,7 @@ def executeScriptInternal(
             cmds.append(
                 ShUtil.ShParser(ln, litConfig.isWindows, test.config.pipefail).parse()
             )
-        except:
+        except ShUtil.ShParseError:
             raise ScriptFatal(
                 f"shell parser error on {dbg}: {command.lstrip()}\n"
             ) from None

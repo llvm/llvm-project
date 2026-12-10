@@ -131,11 +131,12 @@ using MemRefInfo = FailureOr<std::pair<Value, SmallVector<Value>>>;
 
 static llvm::cl::opt<bool> enableFIRConvertOptimizations(
     "enable-fir-convert-opts",
-    llvm::cl::desc("enable emilinating redundant fir.convert in FIR-to-MemRef"),
+    llvm::cl::desc("enable eliminating redundant fir.convert in FIRToMemRef"),
     llvm::cl::init(false), llvm::cl::Hidden);
 
 class FIRToMemRef : public fir::impl::FIRToMemRefBase<FIRToMemRef> {
 public:
+  using FIRToMemRefBase::FIRToMemRefBase;
   void runOnOperation() override;
 
 private:
@@ -1869,6 +1870,7 @@ void FIRToMemRef::runOnOperation() {
   FIRToMemRefTypeConverter typeConverter(mod);
 
   typeConverter.setConvertComplexTypes(true);
+  typeConverter.setPreserveLogicalTypes(preserveLogicalOps);
 
   PatternRewriter rewriter(context);
   domInfo = new DominanceInfo(op);
@@ -1887,7 +1889,8 @@ void FIRToMemRef::runOnOperation() {
         })
         .Case<fir::LogicalAndOp, fir::LogicalOrOp, fir::EqvOp, fir::NeqvOp>(
             [&](auto logicalOp) {
-              rewriteLogicalOperation(logicalOp, rewriter, typeConverter);
+              if (!preserveLogicalOps)
+                rewriteLogicalOperation(logicalOp, rewriter, typeConverter);
             })
         .Default([](Operation *) {});
   });
