@@ -688,10 +688,14 @@ static bool isByCopySnapshotLoad(mlir::Operation *op,
   auto it = llvm::find(mapArgs, blockArg);
   if (it == mapArgs.end())
     return false;
-  auto mapInfo = targetOp.getMapVars()[std::distance(mapArgs.begin(), it)]
-                     .getDefiningOp<mlir::omp::MapInfoOp>();
-  if (!mapInfo ||
-      mapInfo.getMapCaptureType() != mlir::omp::VariableCaptureKind::ByCopy)
+  // The map entry block arguments correspond one-to-one, in order, to the
+  // target's `map_entries` operands, and the omp.target verifier requires each
+  // of those operands to be defined by an omp.map.info op. The cast therefore
+  // cannot fail on valid IR.
+  auto mapInfo = mlir::cast<mlir::omp::MapInfoOp>(
+      targetOp.getMapVars()[std::distance(mapArgs.begin(), it)]
+          .getDefiningOp());
+  if (mapInfo.getMapCaptureType() != mlir::omp::VariableCaptureKind::ByCopy)
     return false;
 
   return llvm::all_of(blockArg.getUsers(), [](mlir::Operation *user) {
