@@ -146,7 +146,7 @@
 "[P1719R2](https://wg21.link/P1719R2)","Mandating the Standard Library: Clause 26 - Numerics library","2019-11 (Belfast)","","","[#100023](https://github.com/llvm/llvm-project/issues/100023)",""
 "[P1720R2](https://wg21.link/P1720R2)","Mandating the Standard Library: Clause 28 - Localization library","2019-11 (Belfast)","","","[#100025](https://github.com/llvm/llvm-project/issues/100025)",""
 "[P1721R2](https://wg21.link/P1721R2)","Mandating the Standard Library: Clause 29 - Input/Output library","2019-11 (Belfast)","","","[#100026](https://github.com/llvm/llvm-project/issues/100026)",""
-"[P1722R2](https://wg21.link/P1722R2)","Mandating the Standard Library: Clause 30 - Regular Expression library","2019-11 (Belfast)","","","[#100027](https://github.com/llvm/llvm-project/issues/100027)",""
+"[P1722R2](https://wg21.link/P1722R2)","Mandating the Standard Library: Clause 30 - Regular Expression library","2019-11 (Belfast)","{{Complete}}","","[#100027](https://github.com/llvm/llvm-project/issues/100027)",""
 "[P1723R2](https://wg21.link/P1723R2)","Mandating the Standard Library: Clause 31 - Atomics library","2019-11 (Belfast)","","","[#100029](https://github.com/llvm/llvm-project/issues/100029)",""
 "[P1855R0](https://wg21.link/P1855R0)","Make `<compare>` freestanding","2019-11 (Belfast)","","","[#100030](https://github.com/llvm/llvm-project/issues/100030)",""
 "[P1862R1](https://wg21.link/P1862R1)","Ranges adaptors for non-copyable iterators","2019-11 (Belfast)","{{Complete}}","16","[#104187](https://github.com/llvm/llvm-project/issues/104187)",""

@@ -255,9 +255,6 @@ class alignas(8) EHCleanupScope : public EHScope {
   /// The nearest normal cleanup scope enclosing this one.
   EHScopeStack::stable_iterator EnclosingNormal;
 
-  /// The nearest EH scope enclosing this one.
-  EHScopeStack::stable_iterator EnclosingEH;
-
   /// The dual entry/exit block along the normal edge.  This is lazily
   /// created if needed before the cleanup is popped.
   llvm::BasicBlock *NormalBlock;
@@ -312,8 +309,8 @@ class alignas(8) EHCleanupScope : public EHScope {
                      llvm::SetVector<llvm::Instruction *> &Uses) {
       if (!I || !Uses.insert(I))
         return;
-      for (auto *User : I->users())
-        CollectUses(cast<llvm::Instruction>(User), Uses);
+      for (llvm::Instruction *User : I->users())
+        CollectUses(User, Uses);
     }
   };
   mutable struct AuxillaryAllocas *AuxAllocas;
