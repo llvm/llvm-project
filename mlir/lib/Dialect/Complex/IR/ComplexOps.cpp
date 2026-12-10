@@ -304,7 +304,7 @@ OpFoldResult SubOp::fold(FoldAdaptor adaptor) {
         arith::bitEnumContainsAll(getFastmath(), arith::FastMathFlags::nsz);
     auto isFoldableZero = [&](Attribute attr) {
       const APFloat &value = llvm::cast<FloatAttr>(attr).getValue();
-      return value.isPosZero() || (hasNsz && value.isZero());
+      return value.isPosZero() || (hasNsz && value.isNegZero());
     };
     auto arrayAttr = constantOp.getValue();
     if (isFoldableZero(arrayAttr[0]) && isFoldableZero(arrayAttr[1]))
@@ -363,14 +363,6 @@ OpFoldResult ConjOp::fold(FoldAdaptor adaptor) {
 //===----------------------------------------------------------------------===//
 
 OpFoldResult MulOp::fold(FoldAdaptor adaptor) {
-  // a * (1.0 + 0.0i) is (a.re * 1.0 - a.im * 0.0, a.im * 1.0 + a.re * 0.0):
-  // an infinite component of `a` makes the other result component NaN, and the
-  // zero products can flip the sign of a zero component of `a`. So the fold
-  // below requires `nnan` and `nsz`.
-  if (!arith::bitEnumContainsAll(getFastmath(), arith::FastMathFlags::nnan |
-                                                    arith::FastMathFlags::nsz))
-    return {};
-
   auto constant = getRhs().getDefiningOp<ConstantOp>();
   if (!constant)
     return {};
@@ -379,11 +371,23 @@ OpFoldResult MulOp::fold(FoldAdaptor adaptor) {
   APFloat real = cast<FloatAttr>(arrayAttr[0]).getValue();
   APFloat imag = cast<FloatAttr>(arrayAttr[1]).getValue();
 
-  if (!imag.isZero())
+  if (!imag.isZero() || real != APFloat(real.getSemantics(), 1))
     return {};
 
   // complex.mul(a, complex.constant<1.0, 0.0>) -> a
-  if (real == APFloat(real.getSemantics(), 1))
+  // a * (1.0 + 0.0i) is (a.re * 1.0 - a.im * 0.0, a.im * 1.0 + a.re * 0.0):
+  // an infinite component of `a` makes the other result component NaN, and the
+  // zero products can flip the sign of a zero component of `a`. So this
+  // requires `nnan` and `nsz`, unless `a` is a constant with finite non-zero
+  // components.
+  auto isFiniteNonZero = [](Attribute attr) {
+    return cast<FloatAttr>(attr).getValue().isFiniteNonZero();
+  };
+  ArrayAttr lhsArrayAttr = dyn_cast_if_present<ArrayAttr>(adaptor.getLhs());
+  if ((lhsArrayAttr && lhsArrayAttr.size() == 2 &&
+       isFiniteNonZero(lhsArrayAttr[0]) && isFiniteNonZero(lhsArrayAttr[1])) ||
+      arith::bitEnumContainsAll(getFastmath(), arith::FastMathFlags::nnan |
+                                                   arith::FastMathFlags::nsz))
     return getLhs();
 
   return {};

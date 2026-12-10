@@ -381,6 +381,40 @@ func.func @mul_one_without_nsz(%a: complex<f32>) -> complex<f32> {
   return %mul : complex<f32>
 }
 
+// CHECK-LABEL: func @mul_one_constant_lhs
+func.func @mul_one_constant_lhs() -> complex<f32> {
+  // CHECK: %[[A:.*]] = complex.constant [-2.000000e+00 : f32, 3.000000e+00 : f32] : complex<f32>
+  // CHECK-NEXT: return %[[A]] : complex<f32>
+  %a = complex.constant [-2.0 : f32, 3.0 : f32] : complex<f32>
+  %one = complex.constant [1.0 : f32, 0.0 : f32] : complex<f32>
+  %mul = complex.mul %a, %one : complex<f32>
+  return %mul : complex<f32>
+}
+
+// CHECK-LABEL: func @mul_one_constant_lhs_with_neg_zero
+func.func @mul_one_constant_lhs_with_neg_zero() -> complex<f32> {
+  // CHECK-DAG: %[[ONE:.*]] = complex.constant [1.000000e+00 : f32, 0.000000e+00 : f32] : complex<f32>
+  // CHECK-DAG: %[[A:.*]] = complex.constant [-0.000000e+00 : f32, -1.000000e+00 : f32] : complex<f32>
+  // CHECK: %[[MUL:.*]] = complex.mul %[[A]], %[[ONE]] : complex<f32>
+  // CHECK: return %[[MUL]] : complex<f32>
+  %a = complex.constant [-0.0 : f32, -1.0 : f32] : complex<f32>
+  %one = complex.constant [1.0 : f32, 0.0 : f32] : complex<f32>
+  %mul = complex.mul %a, %one : complex<f32>
+  return %mul : complex<f32>
+}
+
+// CHECK-LABEL: func @mul_one_constant_lhs_with_inf
+func.func @mul_one_constant_lhs_with_inf() -> complex<f32> {
+  // CHECK-DAG: %[[ONE:.*]] = complex.constant [1.000000e+00 : f32, 0.000000e+00 : f32] : complex<f32>
+  // CHECK-DAG: %[[A:.*]] = complex.constant [0x7F800000 : f32, 1.000000e+00 : f32] : complex<f32>
+  // CHECK: %[[MUL:.*]] = complex.mul %[[A]], %[[ONE]] : complex<f32>
+  // CHECK: return %[[MUL]] : complex<f32>
+  %a = complex.constant [0x7F800000 : f32, 1.0 : f32] : complex<f32>
+  %one = complex.constant [1.0 : f32, 0.0 : f32] : complex<f32>
+  %mul = complex.mul %a, %one : complex<f32>
+  return %mul : complex<f32>
+}
+
 // CHECK-LABEL: func @fold_between_complex
 //  CHECK-SAME: %[[ARG0:.*]]: complex<f32>
 func.func @fold_between_complex(%arg0 : complex<f32>) -> complex<f32> {
