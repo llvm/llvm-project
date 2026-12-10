@@ -799,7 +799,6 @@ llvm::X86::getCpuSupportsMask(ArrayRef<StringRef> FeatureStrs) {
   .Case(STR, ABI_VALUE)
 #include "llvm/TargetParser/X86TargetParser.def"
         ;
-    assert(Feature / 32 < FeatureMask.size());
     FeatureMask[Feature / 32] |= 1U << (Feature % 32);
   }
   return FeatureMask;

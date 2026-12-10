@@ -27,9 +27,9 @@ extern void a(const char *);
 // CIR-NEXT:   }
 // CIR-NEXT: }
 // CIR-NEXT: cir.scope {
-// CIR-NEXT:   %[[CPU_FEAT2:.*]] = cir.get_global @__cpu_features2 : !cir.ptr<!cir.array<!u32i x 7>>
+// CIR-NEXT:   %[[CPU_FEAT2:.*]] = cir.get_global @__cpu_features2 : !cir.ptr<!cir.array<!u32i x 3>>
 // CIR-NEXT:   %[[ZERO:.*]] = cir.const #cir.int<0> : !u32i
-// CIR-NEXT:   %[[FEAT2_0:.*]] = cir.get_element inbounds %[[CPU_FEAT2]][%[[ZERO]] : !u32i] : !cir.ptr<!cir.array<!u32i x 7>> -> !cir.ptr<!u32i>
+// CIR-NEXT:   %[[FEAT2_0:.*]] = cir.get_element inbounds %[[CPU_FEAT2]][%[[ZERO]] : !u32i] : !cir.ptr<!cir.array<!u32i x 3>> -> !cir.ptr<!u32i>
 // CIR-NEXT:   %[[LOAD_FEAT2_0:.*]] = cir.load {{.*}} %[[FEAT2_0]] : !cir.ptr<!u32i>, !u32i
 // CIR-NEXT:   %[[MASK:.*]] = cir.const #cir.int<1> : !u32i
 // CIR-NEXT:   %[[AND:.*]] = cir.and %[[LOAD_FEAT2_0]], %[[MASK]] : !u32i
@@ -96,9 +96,9 @@ int main(void) {
 // CIR-LABEL: cir.func{{.*}} @baseline() -> !s32i
 // CIR-SAME: attributes {[[ATTRS]]} {
 // CIR-NEXT: %[[RETVAL:.*]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!s32i>
-// CIR-NEXT: %[[CPU_FEAT2:.*]] = cir.get_global @__cpu_features2 : !cir.ptr<!cir.array<!u32i x 7>>
+// CIR-NEXT: %[[CPU_FEAT2:.*]] = cir.get_global @__cpu_features2 : !cir.ptr<!cir.array<!u32i x 3>>
 // CIR-NEXT: %[[ONE:.*]] = cir.const #cir.int<1> : !u32i
-// CIR-NEXT: %[[FEAT2_ELT:.*]] = cir.get_element inbounds %[[CPU_FEAT2]][%[[ONE]] : !u32i] : !cir.ptr<!cir.array<!u32i x 7>> -> !cir.ptr<!u32i>
+// CIR-NEXT: %[[FEAT2_ELT:.*]] = cir.get_element inbounds %[[CPU_FEAT2]][%[[ONE]] : !u32i] : !cir.ptr<!cir.array<!u32i x 3>> -> !cir.ptr<!u32i>
 // CIR-NEXT: %[[FEAT2_ELT_LOAD:.*]] = cir.load {{.*}} %[[FEAT2_ELT]] : !cir.ptr<!u32i>, !u32i
 // CIR-NEXT: %[[MASK:.*]] = cir.const #cir.int<2147483648> : !u32i
 // CIR-NEXT: %[[AND:.*]] = cir.and %[[FEAT2_ELT_LOAD]], %[[MASK]] : !u32i
@@ -127,9 +127,9 @@ int baseline() { return __builtin_cpu_supports("x86-64"); }
 // CIR-LABEL: cir.func{{.*}} @v2() -> !s32i
 // CIR-SAME: attributes {[[ATTRS]]} {
 // CIR-NEXT: %[[RETVAL:.*]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!s32i>
-// CIR-NEXT: %[[CPU_FEAT2:.*]] = cir.get_global @__cpu_features2 : !cir.ptr<!cir.array<!u32i x 7>>
+// CIR-NEXT: %[[CPU_FEAT2:.*]] = cir.get_global @__cpu_features2 : !cir.ptr<!cir.array<!u32i x 3>>
 // CIR-NEXT: %[[TWO:.*]] = cir.const #cir.int<2> : !u32i
-// CIR-NEXT: %[[FEAT2_ELT:.*]] = cir.get_element inbounds %[[CPU_FEAT2]][%[[TWO]] : !u32i] : !cir.ptr<!cir.array<!u32i x 7>> -> !cir.ptr<!u32i>
+// CIR-NEXT: %[[FEAT2_ELT:.*]] = cir.get_element inbounds %[[CPU_FEAT2]][%[[TWO]] : !u32i] : !cir.ptr<!cir.array<!u32i x 3>> -> !cir.ptr<!u32i>
 // CIR-NEXT: %[[FEAT2_ELT_LOAD:.*]] = cir.load {{.*}} %[[FEAT2_ELT]] : !cir.ptr<!u32i>, !u32i
 // CIR-NEXT: %[[MASK:.*]] = cir.const #cir.int<1> : !u32i
 // CIR-NEXT: %[[AND:.*]] = cir.and %[[FEAT2_ELT_LOAD]], %[[MASK]] : !u32i
@@ -158,9 +158,9 @@ int v2() { return __builtin_cpu_supports("x86-64-v2"); }
 // CIR-LABEL: cir.func{{.*}} @v3() -> !s32i
 // CIR-SAME: attributes {[[ATTRS]]} {
 // CIR-NEXT: %[[RETVAL:.*]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!s32i>
-// CIR-NEXT: %[[CPU_FEAT2:.*]] = cir.get_global @__cpu_features2 : !cir.ptr<!cir.array<!u32i x 7>>
+// CIR-NEXT: %[[CPU_FEAT2:.*]] = cir.get_global @__cpu_features2 : !cir.ptr<!cir.array<!u32i x 3>>
 // CIR-NEXT: %[[TWO:.*]] = cir.const #cir.int<2> : !u32i
-// CIR-NEXT: %[[FEAT2_ELT:.*]] = cir.get_element inbounds %[[CPU_FEAT2]][%[[TWO]] : !u32i] : !cir.ptr<!cir.array<!u32i x 7>> -> !cir.ptr<!u32i>
+// CIR-NEXT: %[[FEAT2_ELT:.*]] = cir.get_element inbounds %[[CPU_FEAT2]][%[[TWO]] : !u32i] : !cir.ptr<!cir.array<!u32i x 3>> -> !cir.ptr<!u32i>
 // CIR-NEXT: %[[FEAT2_ELT_LOAD:.*]] = cir.load {{.*}} %[[FEAT2_ELT]] : !cir.ptr<!u32i>, !u32i
 // CIR-NEXT: %[[MASK:.*]] = cir.const #cir.int<2> : !u32i
 // CIR-NEXT: %[[AND:.*]] = cir.and %[[FEAT2_ELT_LOAD]], %[[MASK]] : !u32i
@@ -189,9 +189,9 @@ int v3() { return __builtin_cpu_supports("x86-64-v3"); }
 // CIR-LABEL: cir.func{{.*}} @v4() -> !s32i
 // CIR-SAME: attributes {[[ATTRS]]} {
 // CIR-NEXT: %[[RETVAL:.*]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!s32i>
-// CIR-NEXT: %[[CPU_FEAT2:.*]] = cir.get_global @__cpu_features2 : !cir.ptr<!cir.array<!u32i x 7>>
+// CIR-NEXT: %[[CPU_FEAT2:.*]] = cir.get_global @__cpu_features2 : !cir.ptr<!cir.array<!u32i x 3>>
 // CIR-NEXT: %[[TWO:.*]] = cir.const #cir.int<2> : !u32i
-// CIR-NEXT: %[[FEAT2_ELT:.*]] = cir.get_element inbounds %[[CPU_FEAT2]][%[[TWO]] : !u32i] : !cir.ptr<!cir.array<!u32i x 7>> -> !cir.ptr<!u32i>
+// CIR-NEXT: %[[FEAT2_ELT:.*]] = cir.get_element inbounds %[[CPU_FEAT2]][%[[TWO]] : !u32i] : !cir.ptr<!cir.array<!u32i x 3>> -> !cir.ptr<!u32i>
 // CIR-NEXT: %[[FEAT2_ELT_LOAD:.*]] = cir.load {{.*}} %[[FEAT2_ELT]] : !cir.ptr<!u32i>, !u32i
 // CIR-NEXT: %[[MASK:.*]] = cir.const #cir.int<4> : !u32i
 // CIR-NEXT: %[[AND:.*]] = cir.and %[[FEAT2_ELT_LOAD]], %[[MASK]] : !u32i

@@ -683,7 +683,7 @@ Value *CodeGenFunction::EmitX86CpuSupports(ArrayRef<StringRef> FeatureStrs) {
 }
 
 llvm::Value *
-CodeGenFunction::EmitX86CpuSupports(llvm::X86::CpuSupportsMask FeatureMask) {
+CodeGenFunction::EmitX86CpuSupports(ArrayRef<uint32_t> FeatureMask) {
   Value *Result = Builder.getTrue();
   if (FeatureMask[0] != 0) {
     // Matching the struct layout from the compiler-rt/libgcc structure that is

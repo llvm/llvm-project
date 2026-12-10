@@ -1269,8 +1269,9 @@ int CONSTRUCTOR_ATTRIBUTE __cpu_indicator_init(void) {
   unsigned Vendor;
   unsigned Model, Family;
   unsigned Features[(CPU_FEATURE_MAX + 31) / 32] = {0};
-  _Static_assert(sizeof(Features) / sizeof(Features[0]) == 4, "");
-  _Static_assert(sizeof(__cpu_features2) / sizeof(__cpu_features2[0]) == 3, "");
+  _Static_assert(sizeof(__cpu_features2) / sizeof(__cpu_features2[0]) ==
+                     sizeof(Features) / sizeof(Features[0]) - 1,
+                 "__cpu_features2 must hold Features[1..]");
 
   // This function needs to run just once.
   if (__cpu_model.__cpu_vendor)

@@ -1165,9 +1165,8 @@ CIRGenFunction::emitX86CpuSupports(mlir::Location loc,
   return emitX86CpuSupports(loc, llvm::X86::getCpuSupportsMask(featureStrs));
 }
 
-mlir::Value
-CIRGenFunction::emitX86CpuSupports(mlir::Location loc,
-                                   llvm::X86::CpuSupportsMask featureMask) {
+mlir::Value CIRGenFunction::emitX86CpuSupports(mlir::Location loc,
+                                               ArrayRef<uint32_t> featureMask) {
   mlir::Type u32 = builder.getUInt32Ty();
   mlir::Value result;
 

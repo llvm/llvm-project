@@ -2754,7 +2754,7 @@ public:
   mlir::Value emitX86CpuSupports(mlir::Location loc,
                                  ArrayRef<StringRef> FeatureStrs);
   mlir::Value emitX86CpuSupports(mlir::Location loc,
-                                 std::array<uint32_t, 8> FeatureMask);
+                                 ArrayRef<uint32_t> FeatureMask);
   mlir::Value emitX86CpuInit(mlir::Location loc);
   using MSVCIntrin = CodeGenUtils::MSVCIntrin;
   mlir::Value emitX86MSVCIntrin(MSVCIntrin builtinID, const CallExpr *E);

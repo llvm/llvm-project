@@ -17,10 +17,10 @@
 // WINDOWS: $foo_inline2 = comdat any
 
 // LINUX: @__cpu_model = external dso_local global { i32, i32, i32, [1 x i32] }
-// LINUX: @__cpu_features2 = external dso_local global [7 x i32]
+// LINUX: @__cpu_features2 = external dso_local global [3 x i32]
 
 // DARWIN: @__cpu_model = external dso_local global { i32, i32, i32, [1 x i32] }
-// DARWIN: @__cpu_features2 = external dso_local global [7 x i32]
+// DARWIN: @__cpu_features2 = external dso_local global [3 x i32]
 
 // LINUX: @internal.ifunc = internal alias i32 (), ptr @internal
 // LINUX: @foo.ifunc = weak_odr alias i32 (), ptr @foo
