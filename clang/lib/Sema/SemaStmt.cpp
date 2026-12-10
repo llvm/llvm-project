@@ -4066,9 +4066,21 @@ bool Sema::DeduceFunctionTypeFromReturnExpr(FunctionDecl *FD,
     return true;
   }
 
-  if (!FD->isInvalidDecl() && AT->getDeducedType() != Deduced)
+  if (!FD->isInvalidDecl() && AT->getDeducedType() != Deduced) {
+    // Safe C++: a deduced return type is subject to lifetime elision.
+    if (const auto *FPT = FD->getType()->getAs<FunctionProtoType>()) {
+      bool ReturnElisionFailed;
+      const FunctionLifetimeInfo *Lifetimes =
+          Context.normalizeFunctionLifetimeInfo(
+              FPT->getLifetimeInfo(), FPT->getReturnType(),
+              FPT->getParamTypes(), Deduced, FPT->getParamTypes(),
+              ReturnElisionFailed);
+      if (ReturnElisionFailed)
+        DiagnoseReturnLifetimeElision(Lifetimes, ReturnLoc);
+    }
     // Update all declarations of the function to have the deduced return type.
     Context.adjustDeducedFunctionResultType(FD, Deduced);
+  }
 
   if (!Deduced->isDependentType() && !Deduced->isRecordType() &&
       !FD->isFunctionTemplateSpecialization())

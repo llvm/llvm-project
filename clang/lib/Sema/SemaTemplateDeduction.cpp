@@ -3763,6 +3763,14 @@ TemplateDeductionResult Sema::SubstituteExplicitTemplateArguments(
   if (FunctionType) {
     auto EPI = Proto->getExtProtoInfo();
     EPI.ExtParameterInfos = ExtParamInfos.getPointerOrNull(ParamTypes.size());
+    // Safe C++: the substituted signature is subject to lifetime elision. A
+    // return type whose lifetimes can't be elided is a substitution failure.
+    bool ReturnElisionFailed;
+    EPI.LifetimeInfo = Context.normalizeFunctionLifetimeInfo(
+        EPI.LifetimeInfo, Proto->getReturnType(), Proto->getParamTypes(),
+        ResultType, ParamTypes, ReturnElisionFailed);
+    if (ReturnElisionFailed)
+      return TemplateDeductionResult::SubstitutionFailure;
     *FunctionType = BuildFunctionType(ResultType, ParamTypes,
                                       Function->getLocation(),
                                       Function->getDeclName(),

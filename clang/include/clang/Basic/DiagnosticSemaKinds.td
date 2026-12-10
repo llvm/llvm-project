@@ -4236,6 +4236,10 @@ def err_borrow_uninitialized : Error<
   "%select{variable|member|new expression|array element|temporary}0 of "
   "borrow type %1 must be initialized">;
 def err_lifetime_undeclared : Error<"use of undeclared lifetime '%0'">;
+def err_lifetime_return_elision : Error<
+  "cannot infer the lifetime of the return type: the function has "
+  "%select{no lifetime parameters|%1 lifetime parameters}0; "
+  "give the return type a lifetime argument">;
 def err_lifetime_args_on_type : Error<
   "lifetime arguments on type %0, which has no lifetime parameters">;
 def err_lifetime_args_too_many : Error<

@@ -138,11 +138,16 @@ struct LifetimeConstraint {
 /// parameters, their outlives-constraints, and the lifetime arguments on its
 /// return and parameter types.
 ///
-/// The arguments (the "fingerprint") are collected in a fixed order: the
-/// return type, then each parameter type; within a type, each borrow's own
-/// lifetime before its pointee's, and each class type's lifetime arguments in
-/// order. Borrows and classes with no written lifetime contribute Unbound
-/// entries, so the position of each entry follows from the canonical types.
+/// The arguments (the "fingerprint") are collected in a fixed order: each
+/// parameter type, then the return type, so that deducing a return type only
+/// adds entries at the end; within a type, each borrow's own lifetime before
+/// its pointee's, and each class type's lifetime arguments in order. Borrows
+/// and classes with no written lifetime contribute Unbound entries until
+/// lifetime elision binds them, so the position of each entry follows from the
+/// canonical types.
+///
+/// Lifetime parameters invented by elision come after the declared ones and
+/// have no name.
 /// The fingerprint is what makes 'void/(a, b)(int^/a, int^/b)' and
 /// 'void/(a)(int^/a, int^/a)' different types: lifetime arguments are sugar
 /// on the parameter types themselves.

@@ -7025,18 +7025,22 @@ QualType TreeTransform<Derived>::TransformFunctionProtoType(
   }
 
   // The lifetime arguments recorded in a Safe C++ lifetime parameterization
-  // follow the return and parameter types, which may have changed.
-  if (const FunctionLifetimeInfo *Lifetimes = EPI.LifetimeInfo;
-      Lifetimes && (ResultType != T->getReturnType() ||
-                    T->getParamTypes() != llvm::ArrayRef(ParamTypes))) {
-    SmallVector<LifetimeArg, 8> Args;
-    SemaRef.Context.collectLifetimeArgs(ResultType, Args);
-    for (QualType ParamType : ParamTypes)
-      SemaRef.Context.collectLifetimeArgs(ParamType, Args);
-    EPI.LifetimeInfo = SemaRef.Context.getFunctionLifetimeInfo(
-        Lifetimes->getParamNames(), Lifetimes->getNumParams(),
-        Lifetimes->getConstraints(), Args);
-    EPIChanged = true;
+  // follow the return and parameter types, which may have changed; a
+  // signature that is no longer dependent is subject to lifetime elision.
+  if (ResultType != T->getReturnType() ||
+      T->getParamTypes() != llvm::ArrayRef(ParamTypes)) {
+    bool ReturnElisionFailed;
+    const FunctionLifetimeInfo *Lifetimes =
+        SemaRef.Context.normalizeFunctionLifetimeInfo(
+            EPI.LifetimeInfo, T->getReturnType(), T->getParamTypes(),
+            ResultType, ParamTypes, ReturnElisionFailed);
+    // A signature that wasn't dependent was diagnosed when it was formed.
+    if (ReturnElisionFailed && T->isDependentType())
+      SemaRef.DiagnoseReturnLifetimeElision(Lifetimes, TL.getBeginLoc());
+    if (Lifetimes != EPI.LifetimeInfo) {
+      EPI.LifetimeInfo = Lifetimes;
+      EPIChanged = true;
+    }
   }
 
   QualType Result = TL.getType();

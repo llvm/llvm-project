@@ -5649,8 +5649,8 @@ static TypeSourceInfo *GetFullTypeForDeclarator(TypeProcessingState &state,
           if (First != chunkIndex)
             LifetimeParams = nullptr;
         }
-        EPI.LifetimeInfo =
-            S.BuildFunctionLifetimeInfo(LifetimeParams, T, ParamTys);
+        EPI.LifetimeInfo = S.BuildFunctionLifetimeInfo(LifetimeParams, T,
+                                                       ParamTys, DeclType.Loc);
         T = Context.getFunctionType(T, ParamTys, EPI);
       }
       break;

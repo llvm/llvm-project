@@ -9,6 +9,7 @@
 #include "clang/AST/SafeCxxLifetime.h"
 #include "clang/Basic/IdentifierTable.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/raw_ostream.h"
 
 using namespace clang;
@@ -84,7 +85,14 @@ void FunctionLifetimeInfo::Profile(llvm::FoldingSetNodeID &ID,
 }
 
 void FunctionLifetimeInfo::printParams(raw_ostream &OS) const {
-  if (NumParams == 0 && NumConstraints == 0)
+  // Parameters invented by lifetime elision have no name. With spelled names,
+  // only the declared parameters are printed, so the type prints as written;
+  // without names (a canonical type), every parameter is printed.
+  SmallVector<unsigned, 4> Printed;
+  for (unsigned I = 0; I != NumParams; ++I)
+    if (!HasNames || getParamName(I))
+      Printed.push_back(I);
+  if (Printed.empty() && NumConstraints == 0)
     return;
   auto PrintParam = [&](unsigned I) {
     if (const IdentifierInfo *Name = getParamName(I))
@@ -93,13 +101,13 @@ void FunctionLifetimeInfo::printParams(raw_ostream &OS) const {
       OS << '#' << I;
   };
   OS << "/(";
-  for (unsigned I = 0; I != NumParams; ++I) {
+  for (unsigned I = 0; I != Printed.size(); ++I) {
     if (I)
       OS << ", ";
-    PrintParam(I);
+    PrintParam(Printed[I]);
   }
   if (NumConstraints) {
-    OS << (NumParams ? " where " : "where ");
+    OS << (Printed.empty() ? "where " : " where ");
     for (unsigned I = 0; I != NumConstraints; ++I) {
       if (I)
         OS << ", ";

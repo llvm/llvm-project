@@ -1508,6 +1508,29 @@ public:
   void collectLifetimeArgs(QualType T,
                            SmallVectorImpl<LifetimeArg> &Args) const;
 
+  /// Safe C++: the lifetime parameterization of a function type with return
+  /// type \p ResultTy and parameter types \p ParamTys, after lifetime
+  /// elision, or null if it has no lifetime parameters, constraints or
+  /// lifetime arguments.
+  ///
+  /// \p Info supplies the lifetime parameters and constraints, or is null for
+  /// a function type with no lifetime-parameter-list. If its lifetime
+  /// arguments are not empty, they were collected from \p OldResultTy and
+  /// \p OldParamTys, the types of a function type being rebuilt (a template
+  /// instantiation or a deduced return type), and are kept for the positions
+  /// those types still have; positions the new types add come from the new
+  /// types. Otherwise the arguments come from the new types alone.
+  ///
+  /// Elision, when no type is dependent: each unbound or '/_' lifetime of a
+  /// parameter type gets a new lifetime parameter, with no name, after the
+  /// declared ones. Each unbound or '/_' lifetime of the return type gets the
+  /// function's lifetime parameter if it has exactly one; otherwise it stays
+  /// unbound and \p ReturnElisionFailed is set.
+  const FunctionLifetimeInfo *normalizeFunctionLifetimeInfo(
+      const FunctionLifetimeInfo *Info, QualType OldResultTy,
+      ArrayRef<QualType> OldParamTys, QualType ResultTy,
+      ArrayRef<QualType> ParamTys, bool &ReturnElisionFailed) const;
+
   /// Safe C++: the uniqued lifetime parameterization of a function type.
   /// \p Names is empty or has \p NumParams entries.
   const FunctionLifetimeInfo *

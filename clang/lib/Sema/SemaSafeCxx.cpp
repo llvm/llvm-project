@@ -788,21 +788,23 @@ QualType Sema::BuildLifetimeBoundType(QualType T,
 const FunctionLifetimeInfo *
 Sema::BuildFunctionLifetimeInfo(const ParsedLifetimeParams *Params,
                                 QualType ResultType,
-                                ArrayRef<QualType> ParamTypes) {
-  SmallVector<LifetimeArg, 8> Args;
-  Context.collectLifetimeArgs(ResultType, Args);
-  for (QualType ParamType : ParamTypes)
-    Context.collectLifetimeArgs(ParamType, Args);
+                                ArrayRef<QualType> ParamTypes,
+                                SourceLocation Loc) {
+  const FunctionLifetimeInfo *Declared = nullptr;
+  if (Params)
+    Declared = Context.getFunctionLifetimeInfo(
+        Params->Names, Params->Names.size(), Params->Constraints, {});
+  bool ReturnElisionFailed;
+  const FunctionLifetimeInfo *Info = Context.normalizeFunctionLifetimeInfo(
+      Declared, QualType(), {}, ResultType, ParamTypes, ReturnElisionFailed);
+  if (ReturnElisionFailed)
+    DiagnoseReturnLifetimeElision(Info, Loc);
+  return Info;
+}
 
-  // A function type with no lifetime syntax has no lifetime
-  // parameterization, so ordinary function types are unchanged.
-  if (!Params && llvm::all_of(Args, [](LifetimeArg Arg) {
-        return Arg.isUnbound();
-      }))
-    return nullptr;
-
-  if (!Params)
-    return Context.getFunctionLifetimeInfo({}, 0, {}, Args);
-  return Context.getFunctionLifetimeInfo(Params->Names, Params->Names.size(),
-                                         Params->Constraints, Args);
+void Sema::DiagnoseReturnLifetimeElision(const FunctionLifetimeInfo *Info,
+                                         SourceLocation Loc) {
+  unsigned NumParams = Info ? Info->getNumParams() : 0;
+  Diag(Loc, diag::err_lifetime_return_elision) << (NumParams != 0)
+                                               << NumParams;
 }

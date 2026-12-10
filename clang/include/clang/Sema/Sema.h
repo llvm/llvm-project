@@ -15764,12 +15764,21 @@ public:
   /// unchanged after a diagnostic.
   QualType BuildLifetimeBoundType(QualType T, ArrayRef<ParsedLifetimeArg> Args);
 
-  /// The lifetime parameterization of a function type with return type
-  /// \p ResultType and parameter types \p ParamTypes, or null if it has no
-  /// lifetime parameters (\p Params is null) and no lifetime arguments.
+  /// The lifetime parameterization of a function type declared with lifetime
+  /// parameters \p Params (or none, if null), return type \p ResultType and
+  /// parameter types \p ParamTypes, after lifetime elision; null if it has no
+  /// lifetime parameters and no lifetime arguments. Diagnoses at \p Loc a
+  /// return type whose lifetimes can't be elided.
   const FunctionLifetimeInfo *
   BuildFunctionLifetimeInfo(const ParsedLifetimeParams *Params,
-                            QualType ResultType, ArrayRef<QualType> ParamTypes);
+                            QualType ResultType, ArrayRef<QualType> ParamTypes,
+                            SourceLocation Loc);
+
+  /// Diagnose at \p Loc a return type with unbound lifetimes in a function
+  /// type with parameterization \p Info, which doesn't have exactly one
+  /// lifetime parameter to elide them to.
+  void DiagnoseReturnLifetimeElision(const FunctionLifetimeInfo *Info,
+                                     SourceLocation Loc);
 
   /// Check the operand of a Safe C++ borrow expression '^x' (or '^const x'
   /// when \p IsShared) and return the borrow's type, or a null type after
