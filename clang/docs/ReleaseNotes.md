@@ -1111,7 +1111,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed implicit modules not being rebuilt after changes to `#embed` files.
 - Fixed `clang-scan-deps` not reporting dependencies from `#embed` and `__has_embed`.
 - Fixed an assertion when encountering malformed `struct` and `enum` declarations with missing closing braces. (#GH118061)
-- Clang no longer accepts a label, `case` or `default` label with no following statement as the substatement of an `if`, `switch` or loop, such as `if (a) L: }`. A label may only be followed directly by `}` when it appears in a compound statement. (#GH237246)
+- Clang now rejects a label, `case` or `default` label with no following statement as the substatement of an `if`, `switch` or loop, such as `if (a) L: }`, with a dedicated error. A label may only be followed directly by `}` when it appears in a compound statement. (#GH237246)
 
 #### Bug Fixes to Compiler Builtins
 
