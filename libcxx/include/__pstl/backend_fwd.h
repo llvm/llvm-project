@@ -550,6 +550,18 @@ struct __set_union;
 //                                _Compare __comp) const noexcept;
 
 template <class _Backend, class _ExecutionPolicy>
+struct __shift_left;
+// template <class _Policy, class _ForwardIterator, class _Distance>
+// optional<_ForwardIterator>
+// operator()(_Policy&&, _ForwardIterator __first, _ForwardIterator __last, _Distance __n) const noexcept;
+
+template <class _Backend, class _ExecutionPolicy>
+struct __shift_right;
+// template <class _Policy, class _ForwardIterator, class _Distance>
+// optional<_ForwardIterator>
+// operator()(_Policy&&, _ForwardIterator __first, _ForwardIterator __last, _Distance __n) const noexcept;
+
+template <class _Backend, class _ExecutionPolicy>
 struct __sort;
 // template <class _Policy, class _RandomAccessIterator, class _Comp>
 // optional<__empty>
