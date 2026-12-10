@@ -15,10 +15,10 @@
 
 define i32 @smulh(i32 %arg) {
 ; SSE2-LABEL: 'smulh'
-; SSE2-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:5 Lat:15 SizeLat:7 for: %I64 = call i64 @llvm.smulh.i64(i64 undef, i64 undef)
-; SSE2-NEXT:  Cost Model: Found costs of RThru:19 CodeSize:8 Lat:28 SizeLat:12 for: %V2I64 = call <2 x i64> @llvm.smulh.v2i64(<2 x i64> undef, <2 x i64> undef)
-; SSE2-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:12 Lat:52 SizeLat:20 for: %V4I64 = call <4 x i64> @llvm.smulh.v4i64(<4 x i64> undef, <4 x i64> undef)
-; SSE2-NEXT:  Cost Model: Found costs of RThru:76 CodeSize:20 Lat:100 SizeLat:36 for: %V8I64 = call <8 x i64> @llvm.smulh.v8i64(<8 x i64> undef, <8 x i64> undef)
+; SSE2-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:2 Lat:5 SizeLat:3 for: %I64 = call i64 @llvm.smulh.i64(i64 undef, i64 undef)
+; SSE2-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:12 Lat:11 SizeLat:14 for: %V2I64 = call <2 x i64> @llvm.smulh.v2i64(<2 x i64> undef, <2 x i64> undef)
+; SSE2-NEXT:  Cost Model: Found costs of RThru:12 CodeSize:24 Lat:22 SizeLat:28 for: %V4I64 = call <4 x i64> @llvm.smulh.v4i64(<4 x i64> undef, <4 x i64> undef)
+; SSE2-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:48 Lat:44 SizeLat:56 for: %V8I64 = call <8 x i64> @llvm.smulh.v8i64(<8 x i64> undef, <8 x i64> undef)
 ; SSE2-NEXT:  Cost Model: Found costs of RThru:5 CodeSize:4 Lat:9 SizeLat:5 for: %I32 = call i32 @llvm.smulh.i32(i32 undef, i32 undef)
 ; SSE2-NEXT:  Cost Model: Found costs of RThru:5 CodeSize:15 Lat:11 SizeLat:15 for: %V4I32 = call <4 x i32> @llvm.smulh.v4i32(<4 x i32> undef, <4 x i32> undef)
 ; SSE2-NEXT:  Cost Model: Found costs of RThru:10 CodeSize:30 Lat:22 SizeLat:30 for: %V8I32 = call <8 x i32> @llvm.smulh.v8i32(<8 x i32> undef, <8 x i32> undef)
@@ -34,10 +34,10 @@ define i32 @smulh(i32 %arg) {
 ; SSE2-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; SSSE3-LABEL: 'smulh'
-; SSSE3-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:5 Lat:15 SizeLat:7 for: %I64 = call i64 @llvm.smulh.i64(i64 undef, i64 undef)
-; SSSE3-NEXT:  Cost Model: Found costs of RThru:19 CodeSize:8 Lat:28 SizeLat:12 for: %V2I64 = call <2 x i64> @llvm.smulh.v2i64(<2 x i64> undef, <2 x i64> undef)
-; SSSE3-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:12 Lat:52 SizeLat:20 for: %V4I64 = call <4 x i64> @llvm.smulh.v4i64(<4 x i64> undef, <4 x i64> undef)
-; SSSE3-NEXT:  Cost Model: Found costs of RThru:76 CodeSize:20 Lat:100 SizeLat:36 for: %V8I64 = call <8 x i64> @llvm.smulh.v8i64(<8 x i64> undef, <8 x i64> undef)
+; SSSE3-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:2 Lat:5 SizeLat:3 for: %I64 = call i64 @llvm.smulh.i64(i64 undef, i64 undef)
+; SSSE3-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:12 Lat:11 SizeLat:14 for: %V2I64 = call <2 x i64> @llvm.smulh.v2i64(<2 x i64> undef, <2 x i64> undef)
+; SSSE3-NEXT:  Cost Model: Found costs of RThru:12 CodeSize:24 Lat:22 SizeLat:28 for: %V4I64 = call <4 x i64> @llvm.smulh.v4i64(<4 x i64> undef, <4 x i64> undef)
+; SSSE3-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:48 Lat:44 SizeLat:56 for: %V8I64 = call <8 x i64> @llvm.smulh.v8i64(<8 x i64> undef, <8 x i64> undef)
 ; SSSE3-NEXT:  Cost Model: Found costs of RThru:5 CodeSize:4 Lat:9 SizeLat:5 for: %I32 = call i32 @llvm.smulh.i32(i32 undef, i32 undef)
 ; SSSE3-NEXT:  Cost Model: Found costs of RThru:5 CodeSize:15 Lat:11 SizeLat:15 for: %V4I32 = call <4 x i32> @llvm.smulh.v4i32(<4 x i32> undef, <4 x i32> undef)
 ; SSSE3-NEXT:  Cost Model: Found costs of RThru:10 CodeSize:30 Lat:22 SizeLat:30 for: %V8I32 = call <8 x i32> @llvm.smulh.v8i32(<8 x i32> undef, <8 x i32> undef)
@@ -53,10 +53,10 @@ define i32 @smulh(i32 %arg) {
 ; SSSE3-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; SSE42-LABEL: 'smulh'
-; SSE42-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:5 Lat:15 SizeLat:7 for: %I64 = call i64 @llvm.smulh.i64(i64 undef, i64 undef)
-; SSE42-NEXT:  Cost Model: Found costs of RThru:19 CodeSize:8 Lat:28 SizeLat:12 for: %V2I64 = call <2 x i64> @llvm.smulh.v2i64(<2 x i64> undef, <2 x i64> undef)
-; SSE42-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:12 Lat:52 SizeLat:20 for: %V4I64 = call <4 x i64> @llvm.smulh.v4i64(<4 x i64> undef, <4 x i64> undef)
-; SSE42-NEXT:  Cost Model: Found costs of RThru:76 CodeSize:20 Lat:100 SizeLat:36 for: %V8I64 = call <8 x i64> @llvm.smulh.v8i64(<8 x i64> undef, <8 x i64> undef)
+; SSE42-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:2 Lat:5 SizeLat:3 for: %I64 = call i64 @llvm.smulh.i64(i64 undef, i64 undef)
+; SSE42-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:10 Lat:11 SizeLat:14 for: %V2I64 = call <2 x i64> @llvm.smulh.v2i64(<2 x i64> undef, <2 x i64> undef)
+; SSE42-NEXT:  Cost Model: Found costs of RThru:12 CodeSize:20 Lat:22 SizeLat:28 for: %V4I64 = call <4 x i64> @llvm.smulh.v4i64(<4 x i64> undef, <4 x i64> undef)
+; SSE42-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:40 Lat:44 SizeLat:56 for: %V8I64 = call <8 x i64> @llvm.smulh.v8i64(<8 x i64> undef, <8 x i64> undef)
 ; SSE42-NEXT:  Cost Model: Found costs of RThru:5 CodeSize:4 Lat:9 SizeLat:5 for: %I32 = call i32 @llvm.smulh.i32(i32 undef, i32 undef)
 ; SSE42-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:6 Lat:9 SizeLat:7 for: %V4I32 = call <4 x i32> @llvm.smulh.v4i32(<4 x i32> undef, <4 x i32> undef)
 ; SSE42-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:12 Lat:18 SizeLat:14 for: %V8I32 = call <8 x i32> @llvm.smulh.v8i32(<8 x i32> undef, <8 x i32> undef)
@@ -72,10 +72,10 @@ define i32 @smulh(i32 %arg) {
 ; SSE42-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; AVX1-LABEL: 'smulh'
-; AVX1-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:5 Lat:15 SizeLat:7 for: %I64 = call i64 @llvm.smulh.i64(i64 undef, i64 undef)
-; AVX1-NEXT:  Cost Model: Found costs of RThru:19 CodeSize:8 Lat:28 SizeLat:12 for: %V2I64 = call <2 x i64> @llvm.smulh.v2i64(<2 x i64> undef, <2 x i64> undef)
-; AVX1-NEXT:  Cost Model: Found costs of RThru:41 CodeSize:12 Lat:52 SizeLat:20 for: %V4I64 = call <4 x i64> @llvm.smulh.v4i64(<4 x i64> undef, <4 x i64> undef)
-; AVX1-NEXT:  Cost Model: Found costs of RThru:82 CodeSize:20 Lat:100 SizeLat:36 for: %V8I64 = call <8 x i64> @llvm.smulh.v8i64(<8 x i64> undef, <8 x i64> undef)
+; AVX1-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:2 Lat:5 SizeLat:3 for: %I64 = call i64 @llvm.smulh.i64(i64 undef, i64 undef)
+; AVX1-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:10 Lat:11 SizeLat:14 for: %V2I64 = call <2 x i64> @llvm.smulh.v2i64(<2 x i64> undef, <2 x i64> undef)
+; AVX1-NEXT:  Cost Model: Found costs of RThru:12 CodeSize:22 Lat:15 SizeLat:30 for: %V4I64 = call <4 x i64> @llvm.smulh.v4i64(<4 x i64> undef, <4 x i64> undef)
+; AVX1-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:44 Lat:30 SizeLat:60 for: %V8I64 = call <8 x i64> @llvm.smulh.v8i64(<8 x i64> undef, <8 x i64> undef)
 ; AVX1-NEXT:  Cost Model: Found costs of RThru:5 CodeSize:4 Lat:9 SizeLat:5 for: %I32 = call i32 @llvm.smulh.i32(i32 undef, i32 undef)
 ; AVX1-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:6 Lat:9 SizeLat:7 for: %V4I32 = call <4 x i32> @llvm.smulh.v4i32(<4 x i32> undef, <4 x i32> undef)
 ; AVX1-NEXT:  Cost Model: Found costs of RThru:9 CodeSize:14 Lat:11 SizeLat:18 for: %V8I32 = call <8 x i32> @llvm.smulh.v8i32(<8 x i32> undef, <8 x i32> undef)
@@ -91,10 +91,10 @@ define i32 @smulh(i32 %arg) {
 ; AVX1-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; AVX2-LABEL: 'smulh'
-; AVX2-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:5 Lat:15 SizeLat:7 for: %I64 = call i64 @llvm.smulh.i64(i64 undef, i64 undef)
-; AVX2-NEXT:  Cost Model: Found costs of RThru:19 CodeSize:8 Lat:28 SizeLat:12 for: %V2I64 = call <2 x i64> @llvm.smulh.v2i64(<2 x i64> undef, <2 x i64> undef)
-; AVX2-NEXT:  Cost Model: Found costs of 2 for: %V4I64 = call <4 x i64> @llvm.smulh.v4i64(<4 x i64> undef, <4 x i64> undef)
-; AVX2-NEXT:  Cost Model: Found costs of 4 for: %V8I64 = call <8 x i64> @llvm.smulh.v8i64(<8 x i64> undef, <8 x i64> undef)
+; AVX2-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:2 Lat:5 SizeLat:3 for: %I64 = call i64 @llvm.smulh.i64(i64 undef, i64 undef)
+; AVX2-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:10 Lat:14 SizeLat:14 for: %V2I64 = call <2 x i64> @llvm.smulh.v2i64(<2 x i64> undef, <2 x i64> undef)
+; AVX2-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:22 Lat:19 SizeLat:30 for: %V4I64 = call <4 x i64> @llvm.smulh.v4i64(<4 x i64> undef, <4 x i64> undef)
+; AVX2-NEXT:  Cost Model: Found costs of RThru:34 CodeSize:44 Lat:38 SizeLat:60 for: %V8I64 = call <8 x i64> @llvm.smulh.v8i64(<8 x i64> undef, <8 x i64> undef)
 ; AVX2-NEXT:  Cost Model: Found costs of RThru:5 CodeSize:4 Lat:9 SizeLat:5 for: %I32 = call i32 @llvm.smulh.i32(i32 undef, i32 undef)
 ; AVX2-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:6 Lat:9 SizeLat:7 for: %V4I32 = call <4 x i32> @llvm.smulh.v4i32(<4 x i32> undef, <4 x i32> undef)
 ; AVX2-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:6 Lat:9 SizeLat:12 for: %V8I32 = call <8 x i32> @llvm.smulh.v8i32(<8 x i32> undef, <8 x i32> undef)
@@ -110,10 +110,10 @@ define i32 @smulh(i32 %arg) {
 ; AVX2-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; AVX512F-LABEL: 'smulh'
-; AVX512F-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:5 Lat:15 SizeLat:7 for: %I64 = call i64 @llvm.smulh.i64(i64 undef, i64 undef)
-; AVX512F-NEXT:  Cost Model: Found costs of RThru:15 CodeSize:8 Lat:28 SizeLat:12 for: %V2I64 = call <2 x i64> @llvm.smulh.v2i64(<2 x i64> undef, <2 x i64> undef)
-; AVX512F-NEXT:  Cost Model: Found costs of 2 for: %V4I64 = call <4 x i64> @llvm.smulh.v4i64(<4 x i64> undef, <4 x i64> undef)
-; AVX512F-NEXT:  Cost Model: Found costs of 2 for: %V8I64 = call <8 x i64> @llvm.smulh.v8i64(<8 x i64> undef, <8 x i64> undef)
+; AVX512F-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:2 Lat:5 SizeLat:3 for: %I64 = call i64 @llvm.smulh.i64(i64 undef, i64 undef)
+; AVX512F-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:9 Lat:13 SizeLat:13 for: %V2I64 = call <2 x i64> @llvm.smulh.v2i64(<2 x i64> undef, <2 x i64> undef)
+; AVX512F-NEXT:  Cost Model: Found costs of RThru:13 CodeSize:22 Lat:17 SizeLat:30 for: %V4I64 = call <4 x i64> @llvm.smulh.v4i64(<4 x i64> undef, <4 x i64> undef)
+; AVX512F-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:27 Lat:24 SizeLat:28 for: %V8I64 = call <8 x i64> @llvm.smulh.v8i64(<8 x i64> undef, <8 x i64> undef)
 ; AVX512F-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:4 Lat:9 SizeLat:5 for: %I32 = call i32 @llvm.smulh.i32(i32 undef, i32 undef)
 ; AVX512F-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:6 Lat:9 SizeLat:7 for: %V4I32 = call <4 x i32> @llvm.smulh.v4i32(<4 x i32> undef, <4 x i32> undef)
 ; AVX512F-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:6 Lat:9 SizeLat:6 for: %V8I32 = call <8 x i32> @llvm.smulh.v8i32(<8 x i32> undef, <8 x i32> undef)
@@ -129,10 +129,10 @@ define i32 @smulh(i32 %arg) {
 ; AVX512F-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; AVX512BW-LABEL: 'smulh'
-; AVX512BW-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:5 Lat:15 SizeLat:7 for: %I64 = call i64 @llvm.smulh.i64(i64 undef, i64 undef)
-; AVX512BW-NEXT:  Cost Model: Found costs of RThru:15 CodeSize:8 Lat:28 SizeLat:12 for: %V2I64 = call <2 x i64> @llvm.smulh.v2i64(<2 x i64> undef, <2 x i64> undef)
-; AVX512BW-NEXT:  Cost Model: Found costs of 2 for: %V4I64 = call <4 x i64> @llvm.smulh.v4i64(<4 x i64> undef, <4 x i64> undef)
-; AVX512BW-NEXT:  Cost Model: Found costs of 2 for: %V8I64 = call <8 x i64> @llvm.smulh.v8i64(<8 x i64> undef, <8 x i64> undef)
+; AVX512BW-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:2 Lat:5 SizeLat:3 for: %I64 = call i64 @llvm.smulh.i64(i64 undef, i64 undef)
+; AVX512BW-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:9 Lat:13 SizeLat:13 for: %V2I64 = call <2 x i64> @llvm.smulh.v2i64(<2 x i64> undef, <2 x i64> undef)
+; AVX512BW-NEXT:  Cost Model: Found costs of RThru:13 CodeSize:22 Lat:17 SizeLat:30 for: %V4I64 = call <4 x i64> @llvm.smulh.v4i64(<4 x i64> undef, <4 x i64> undef)
+; AVX512BW-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:27 Lat:24 SizeLat:28 for: %V8I64 = call <8 x i64> @llvm.smulh.v8i64(<8 x i64> undef, <8 x i64> undef)
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:4 Lat:9 SizeLat:5 for: %I32 = call i32 @llvm.smulh.i32(i32 undef, i32 undef)
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:6 Lat:9 SizeLat:7 for: %V4I32 = call <4 x i32> @llvm.smulh.v4i32(<4 x i32> undef, <4 x i32> undef)
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:6 Lat:9 SizeLat:6 for: %V8I32 = call <8 x i32> @llvm.smulh.v8i32(<8 x i32> undef, <8 x i32> undef)
@@ -148,10 +148,10 @@ define i32 @smulh(i32 %arg) {
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; AVX512DQ-LABEL: 'smulh'
-; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:5 Lat:15 SizeLat:7 for: %I64 = call i64 @llvm.smulh.i64(i64 undef, i64 undef)
-; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:15 CodeSize:8 Lat:28 SizeLat:12 for: %V2I64 = call <2 x i64> @llvm.smulh.v2i64(<2 x i64> undef, <2 x i64> undef)
-; AVX512DQ-NEXT:  Cost Model: Found costs of 2 for: %V4I64 = call <4 x i64> @llvm.smulh.v4i64(<4 x i64> undef, <4 x i64> undef)
-; AVX512DQ-NEXT:  Cost Model: Found costs of 2 for: %V8I64 = call <8 x i64> @llvm.smulh.v8i64(<8 x i64> undef, <8 x i64> undef)
+; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:2 Lat:5 SizeLat:3 for: %I64 = call i64 @llvm.smulh.i64(i64 undef, i64 undef)
+; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:9 Lat:13 SizeLat:13 for: %V2I64 = call <2 x i64> @llvm.smulh.v2i64(<2 x i64> undef, <2 x i64> undef)
+; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:17 Lat:21 SizeLat:21 for: %V4I64 = call <4 x i64> @llvm.smulh.v4i64(<4 x i64> undef, <4 x i64> undef)
+; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:13 CodeSize:17 Lat:23 SizeLat:22 for: %V8I64 = call <8 x i64> @llvm.smulh.v8i64(<8 x i64> undef, <8 x i64> undef)
 ; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:4 Lat:9 SizeLat:5 for: %I32 = call i32 @llvm.smulh.i32(i32 undef, i32 undef)
 ; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:6 Lat:9 SizeLat:7 for: %V4I32 = call <4 x i32> @llvm.smulh.v4i32(<4 x i32> undef, <4 x i32> undef)
 ; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:6 Lat:9 SizeLat:6 for: %V8I32 = call <8 x i32> @llvm.smulh.v8i32(<8 x i32> undef, <8 x i32> undef)
@@ -167,10 +167,10 @@ define i32 @smulh(i32 %arg) {
 ; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; BMI2-LABEL: 'smulh'
-; BMI2-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:5 Lat:15 SizeLat:7 for: %I64 = call i64 @llvm.smulh.i64(i64 undef, i64 undef)
-; BMI2-NEXT:  Cost Model: Found costs of RThru:19 CodeSize:8 Lat:28 SizeLat:12 for: %V2I64 = call <2 x i64> @llvm.smulh.v2i64(<2 x i64> undef, <2 x i64> undef)
-; BMI2-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:12 Lat:52 SizeLat:20 for: %V4I64 = call <4 x i64> @llvm.smulh.v4i64(<4 x i64> undef, <4 x i64> undef)
-; BMI2-NEXT:  Cost Model: Found costs of RThru:76 CodeSize:20 Lat:100 SizeLat:36 for: %V8I64 = call <8 x i64> @llvm.smulh.v8i64(<8 x i64> undef, <8 x i64> undef)
+; BMI2-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:2 Lat:5 SizeLat:3 for: %I64 = call i64 @llvm.smulh.i64(i64 undef, i64 undef)
+; BMI2-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:12 Lat:11 SizeLat:14 for: %V2I64 = call <2 x i64> @llvm.smulh.v2i64(<2 x i64> undef, <2 x i64> undef)
+; BMI2-NEXT:  Cost Model: Found costs of RThru:12 CodeSize:24 Lat:22 SizeLat:28 for: %V4I64 = call <4 x i64> @llvm.smulh.v4i64(<4 x i64> undef, <4 x i64> undef)
+; BMI2-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:48 Lat:44 SizeLat:56 for: %V8I64 = call <8 x i64> @llvm.smulh.v8i64(<8 x i64> undef, <8 x i64> undef)
 ; BMI2-NEXT:  Cost Model: Found costs of RThru:5 CodeSize:4 Lat:9 SizeLat:5 for: %I32 = call i32 @llvm.smulh.i32(i32 undef, i32 undef)
 ; BMI2-NEXT:  Cost Model: Found costs of RThru:5 CodeSize:15 Lat:11 SizeLat:15 for: %V4I32 = call <4 x i32> @llvm.smulh.v4i32(<4 x i32> undef, <4 x i32> undef)
 ; BMI2-NEXT:  Cost Model: Found costs of RThru:10 CodeSize:30 Lat:22 SizeLat:30 for: %V8I32 = call <8 x i32> @llvm.smulh.v8i32(<8 x i32> undef, <8 x i32> undef)
@@ -210,10 +210,10 @@ define i32 @smulh(i32 %arg) {
 
 define i32 @umulh(i32 %arg) {
 ; SSE2-LABEL: 'umulh'
-; SSE2-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:5 Lat:15 SizeLat:7 for: %I64 = call i64 @llvm.umulh.i64(i64 undef, i64 undef)
-; SSE2-NEXT:  Cost Model: Found costs of RThru:19 CodeSize:8 Lat:28 SizeLat:12 for: %V2I64 = call <2 x i64> @llvm.umulh.v2i64(<2 x i64> undef, <2 x i64> undef)
-; SSE2-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:12 Lat:52 SizeLat:20 for: %V4I64 = call <4 x i64> @llvm.umulh.v4i64(<4 x i64> undef, <4 x i64> undef)
-; SSE2-NEXT:  Cost Model: Found costs of RThru:76 CodeSize:20 Lat:100 SizeLat:36 for: %V8I64 = call <8 x i64> @llvm.umulh.v8i64(<8 x i64> undef, <8 x i64> undef)
+; SSE2-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:2 Lat:5 SizeLat:3 for: %I64 = call i64 @llvm.umulh.i64(i64 undef, i64 undef)
+; SSE2-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:12 Lat:11 SizeLat:14 for: %V2I64 = call <2 x i64> @llvm.umulh.v2i64(<2 x i64> undef, <2 x i64> undef)
+; SSE2-NEXT:  Cost Model: Found costs of RThru:12 CodeSize:24 Lat:22 SizeLat:28 for: %V4I64 = call <4 x i64> @llvm.umulh.v4i64(<4 x i64> undef, <4 x i64> undef)
+; SSE2-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:48 Lat:44 SizeLat:56 for: %V8I64 = call <8 x i64> @llvm.umulh.v8i64(<8 x i64> undef, <8 x i64> undef)
 ; SSE2-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:2 Lat:7 SizeLat:3 for: %I32 = call i32 @llvm.umulh.i32(i32 undef, i32 undef)
 ; SSE2-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:7 Lat:9 SizeLat:7 for: %V4I32 = call <4 x i32> @llvm.umulh.v4i32(<4 x i32> undef, <4 x i32> undef)
 ; SSE2-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:14 Lat:18 SizeLat:14 for: %V8I32 = call <8 x i32> @llvm.umulh.v8i32(<8 x i32> undef, <8 x i32> undef)
@@ -229,10 +229,10 @@ define i32 @umulh(i32 %arg) {
 ; SSE2-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; SSSE3-LABEL: 'umulh'
-; SSSE3-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:5 Lat:15 SizeLat:7 for: %I64 = call i64 @llvm.umulh.i64(i64 undef, i64 undef)
-; SSSE3-NEXT:  Cost Model: Found costs of RThru:19 CodeSize:8 Lat:28 SizeLat:12 for: %V2I64 = call <2 x i64> @llvm.umulh.v2i64(<2 x i64> undef, <2 x i64> undef)
-; SSSE3-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:12 Lat:52 SizeLat:20 for: %V4I64 = call <4 x i64> @llvm.umulh.v4i64(<4 x i64> undef, <4 x i64> undef)
-; SSSE3-NEXT:  Cost Model: Found costs of RThru:76 CodeSize:20 Lat:100 SizeLat:36 for: %V8I64 = call <8 x i64> @llvm.umulh.v8i64(<8 x i64> undef, <8 x i64> undef)
+; SSSE3-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:2 Lat:5 SizeLat:3 for: %I64 = call i64 @llvm.umulh.i64(i64 undef, i64 undef)
+; SSSE3-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:12 Lat:11 SizeLat:14 for: %V2I64 = call <2 x i64> @llvm.umulh.v2i64(<2 x i64> undef, <2 x i64> undef)
+; SSSE3-NEXT:  Cost Model: Found costs of RThru:12 CodeSize:24 Lat:22 SizeLat:28 for: %V4I64 = call <4 x i64> @llvm.umulh.v4i64(<4 x i64> undef, <4 x i64> undef)
+; SSSE3-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:48 Lat:44 SizeLat:56 for: %V8I64 = call <8 x i64> @llvm.umulh.v8i64(<8 x i64> undef, <8 x i64> undef)
 ; SSSE3-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:2 Lat:7 SizeLat:3 for: %I32 = call i32 @llvm.umulh.i32(i32 undef, i32 undef)
 ; SSSE3-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:7 Lat:9 SizeLat:7 for: %V4I32 = call <4 x i32> @llvm.umulh.v4i32(<4 x i32> undef, <4 x i32> undef)
 ; SSSE3-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:14 Lat:18 SizeLat:14 for: %V8I32 = call <8 x i32> @llvm.umulh.v8i32(<8 x i32> undef, <8 x i32> undef)
@@ -248,10 +248,10 @@ define i32 @umulh(i32 %arg) {
 ; SSSE3-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; SSE42-LABEL: 'umulh'
-; SSE42-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:5 Lat:15 SizeLat:7 for: %I64 = call i64 @llvm.umulh.i64(i64 undef, i64 undef)
-; SSE42-NEXT:  Cost Model: Found costs of RThru:19 CodeSize:8 Lat:28 SizeLat:12 for: %V2I64 = call <2 x i64> @llvm.umulh.v2i64(<2 x i64> undef, <2 x i64> undef)
-; SSE42-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:12 Lat:52 SizeLat:20 for: %V4I64 = call <4 x i64> @llvm.umulh.v4i64(<4 x i64> undef, <4 x i64> undef)
-; SSE42-NEXT:  Cost Model: Found costs of RThru:76 CodeSize:20 Lat:100 SizeLat:36 for: %V8I64 = call <8 x i64> @llvm.umulh.v8i64(<8 x i64> undef, <8 x i64> undef)
+; SSE42-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:2 Lat:5 SizeLat:3 for: %I64 = call i64 @llvm.umulh.i64(i64 undef, i64 undef)
+; SSE42-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:10 Lat:11 SizeLat:14 for: %V2I64 = call <2 x i64> @llvm.umulh.v2i64(<2 x i64> undef, <2 x i64> undef)
+; SSE42-NEXT:  Cost Model: Found costs of RThru:12 CodeSize:20 Lat:22 SizeLat:28 for: %V4I64 = call <4 x i64> @llvm.umulh.v4i64(<4 x i64> undef, <4 x i64> undef)
+; SSE42-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:40 Lat:44 SizeLat:56 for: %V8I64 = call <8 x i64> @llvm.umulh.v8i64(<8 x i64> undef, <8 x i64> undef)
 ; SSE42-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:2 Lat:7 SizeLat:3 for: %I32 = call i32 @llvm.umulh.i32(i32 undef, i32 undef)
 ; SSE42-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:6 Lat:9 SizeLat:7 for: %V4I32 = call <4 x i32> @llvm.umulh.v4i32(<4 x i32> undef, <4 x i32> undef)
 ; SSE42-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:12 Lat:18 SizeLat:14 for: %V8I32 = call <8 x i32> @llvm.umulh.v8i32(<8 x i32> undef, <8 x i32> undef)
@@ -267,10 +267,10 @@ define i32 @umulh(i32 %arg) {
 ; SSE42-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; AVX1-LABEL: 'umulh'
-; AVX1-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:5 Lat:15 SizeLat:7 for: %I64 = call i64 @llvm.umulh.i64(i64 undef, i64 undef)
-; AVX1-NEXT:  Cost Model: Found costs of RThru:19 CodeSize:8 Lat:28 SizeLat:12 for: %V2I64 = call <2 x i64> @llvm.umulh.v2i64(<2 x i64> undef, <2 x i64> undef)
-; AVX1-NEXT:  Cost Model: Found costs of RThru:41 CodeSize:12 Lat:52 SizeLat:20 for: %V4I64 = call <4 x i64> @llvm.umulh.v4i64(<4 x i64> undef, <4 x i64> undef)
-; AVX1-NEXT:  Cost Model: Found costs of RThru:82 CodeSize:20 Lat:100 SizeLat:36 for: %V8I64 = call <8 x i64> @llvm.umulh.v8i64(<8 x i64> undef, <8 x i64> undef)
+; AVX1-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:2 Lat:5 SizeLat:3 for: %I64 = call i64 @llvm.umulh.i64(i64 undef, i64 undef)
+; AVX1-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:10 Lat:11 SizeLat:14 for: %V2I64 = call <2 x i64> @llvm.umulh.v2i64(<2 x i64> undef, <2 x i64> undef)
+; AVX1-NEXT:  Cost Model: Found costs of RThru:12 CodeSize:22 Lat:15 SizeLat:30 for: %V4I64 = call <4 x i64> @llvm.umulh.v4i64(<4 x i64> undef, <4 x i64> undef)
+; AVX1-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:44 Lat:30 SizeLat:60 for: %V8I64 = call <8 x i64> @llvm.umulh.v8i64(<8 x i64> undef, <8 x i64> undef)
 ; AVX1-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:2 Lat:7 SizeLat:3 for: %I32 = call i32 @llvm.umulh.i32(i32 undef, i32 undef)
 ; AVX1-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:6 Lat:9 SizeLat:7 for: %V4I32 = call <4 x i32> @llvm.umulh.v4i32(<4 x i32> undef, <4 x i32> undef)
 ; AVX1-NEXT:  Cost Model: Found costs of RThru:9 CodeSize:14 Lat:11 SizeLat:18 for: %V8I32 = call <8 x i32> @llvm.umulh.v8i32(<8 x i32> undef, <8 x i32> undef)
@@ -286,10 +286,10 @@ define i32 @umulh(i32 %arg) {
 ; AVX1-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; AVX2-LABEL: 'umulh'
-; AVX2-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:5 Lat:15 SizeLat:7 for: %I64 = call i64 @llvm.umulh.i64(i64 undef, i64 undef)
-; AVX2-NEXT:  Cost Model: Found costs of RThru:19 CodeSize:8 Lat:28 SizeLat:12 for: %V2I64 = call <2 x i64> @llvm.umulh.v2i64(<2 x i64> undef, <2 x i64> undef)
-; AVX2-NEXT:  Cost Model: Found costs of 2 for: %V4I64 = call <4 x i64> @llvm.umulh.v4i64(<4 x i64> undef, <4 x i64> undef)
-; AVX2-NEXT:  Cost Model: Found costs of 4 for: %V8I64 = call <8 x i64> @llvm.umulh.v8i64(<8 x i64> undef, <8 x i64> undef)
+; AVX2-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:2 Lat:5 SizeLat:3 for: %I64 = call i64 @llvm.umulh.i64(i64 undef, i64 undef)
+; AVX2-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:9 Lat:13 SizeLat:15 for: %V2I64 = call <2 x i64> @llvm.umulh.v2i64(<2 x i64> undef, <2 x i64> undef)
+; AVX2-NEXT:  Cost Model: Found costs of RThru:10 CodeSize:15 Lat:13 SizeLat:29 for: %V4I64 = call <4 x i64> @llvm.umulh.v4i64(<4 x i64> undef, <4 x i64> undef)
+; AVX2-NEXT:  Cost Model: Found costs of RThru:20 CodeSize:30 Lat:26 SizeLat:58 for: %V8I64 = call <8 x i64> @llvm.umulh.v8i64(<8 x i64> undef, <8 x i64> undef)
 ; AVX2-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:2 Lat:7 SizeLat:3 for: %I32 = call i32 @llvm.umulh.i32(i32 undef, i32 undef)
 ; AVX2-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:6 Lat:9 SizeLat:7 for: %V4I32 = call <4 x i32> @llvm.umulh.v4i32(<4 x i32> undef, <4 x i32> undef)
 ; AVX2-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:6 Lat:9 SizeLat:12 for: %V8I32 = call <8 x i32> @llvm.umulh.v8i32(<8 x i32> undef, <8 x i32> undef)
@@ -305,10 +305,10 @@ define i32 @umulh(i32 %arg) {
 ; AVX2-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; AVX512F-LABEL: 'umulh'
-; AVX512F-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:5 Lat:15 SizeLat:7 for: %I64 = call i64 @llvm.umulh.i64(i64 undef, i64 undef)
-; AVX512F-NEXT:  Cost Model: Found costs of RThru:15 CodeSize:8 Lat:28 SizeLat:12 for: %V2I64 = call <2 x i64> @llvm.umulh.v2i64(<2 x i64> undef, <2 x i64> undef)
-; AVX512F-NEXT:  Cost Model: Found costs of 2 for: %V4I64 = call <4 x i64> @llvm.umulh.v4i64(<4 x i64> undef, <4 x i64> undef)
-; AVX512F-NEXT:  Cost Model: Found costs of 2 for: %V8I64 = call <8 x i64> @llvm.umulh.v8i64(<8 x i64> undef, <8 x i64> undef)
+; AVX512F-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:2 Lat:5 SizeLat:3 for: %I64 = call i64 @llvm.umulh.i64(i64 undef, i64 undef)
+; AVX512F-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:9 Lat:13 SizeLat:15 for: %V2I64 = call <2 x i64> @llvm.umulh.v2i64(<2 x i64> undef, <2 x i64> undef)
+; AVX512F-NEXT:  Cost Model: Found costs of RThru:5 CodeSize:15 Lat:11 SizeLat:15 for: %V4I64 = call <4 x i64> @llvm.umulh.v4i64(<4 x i64> undef, <4 x i64> undef)
+; AVX512F-NEXT:  Cost Model: Found costs of RThru:9 CodeSize:14 Lat:20 SizeLat:15 for: %V8I64 = call <8 x i64> @llvm.umulh.v8i64(<8 x i64> undef, <8 x i64> undef)
 ; AVX512F-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:2 Lat:7 SizeLat:3 for: %I32 = call i32 @llvm.umulh.i32(i32 undef, i32 undef)
 ; AVX512F-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:6 Lat:9 SizeLat:7 for: %V4I32 = call <4 x i32> @llvm.umulh.v4i32(<4 x i32> undef, <4 x i32> undef)
 ; AVX512F-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:6 Lat:9 SizeLat:6 for: %V8I32 = call <8 x i32> @llvm.umulh.v8i32(<8 x i32> undef, <8 x i32> undef)
@@ -324,10 +324,10 @@ define i32 @umulh(i32 %arg) {
 ; AVX512F-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; AVX512BW-LABEL: 'umulh'
-; AVX512BW-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:5 Lat:15 SizeLat:7 for: %I64 = call i64 @llvm.umulh.i64(i64 undef, i64 undef)
-; AVX512BW-NEXT:  Cost Model: Found costs of RThru:15 CodeSize:8 Lat:28 SizeLat:12 for: %V2I64 = call <2 x i64> @llvm.umulh.v2i64(<2 x i64> undef, <2 x i64> undef)
-; AVX512BW-NEXT:  Cost Model: Found costs of 2 for: %V4I64 = call <4 x i64> @llvm.umulh.v4i64(<4 x i64> undef, <4 x i64> undef)
-; AVX512BW-NEXT:  Cost Model: Found costs of 2 for: %V8I64 = call <8 x i64> @llvm.umulh.v8i64(<8 x i64> undef, <8 x i64> undef)
+; AVX512BW-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:2 Lat:5 SizeLat:3 for: %I64 = call i64 @llvm.umulh.i64(i64 undef, i64 undef)
+; AVX512BW-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:9 Lat:13 SizeLat:15 for: %V2I64 = call <2 x i64> @llvm.umulh.v2i64(<2 x i64> undef, <2 x i64> undef)
+; AVX512BW-NEXT:  Cost Model: Found costs of RThru:5 CodeSize:15 Lat:11 SizeLat:15 for: %V4I64 = call <4 x i64> @llvm.umulh.v4i64(<4 x i64> undef, <4 x i64> undef)
+; AVX512BW-NEXT:  Cost Model: Found costs of RThru:9 CodeSize:14 Lat:20 SizeLat:15 for: %V8I64 = call <8 x i64> @llvm.umulh.v8i64(<8 x i64> undef, <8 x i64> undef)
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:2 Lat:7 SizeLat:3 for: %I32 = call i32 @llvm.umulh.i32(i32 undef, i32 undef)
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:6 Lat:9 SizeLat:7 for: %V4I32 = call <4 x i32> @llvm.umulh.v4i32(<4 x i32> undef, <4 x i32> undef)
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:6 Lat:9 SizeLat:6 for: %V8I32 = call <8 x i32> @llvm.umulh.v8i32(<8 x i32> undef, <8 x i32> undef)
@@ -343,10 +343,10 @@ define i32 @umulh(i32 %arg) {
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; AVX512DQ-LABEL: 'umulh'
-; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:5 Lat:15 SizeLat:7 for: %I64 = call i64 @llvm.umulh.i64(i64 undef, i64 undef)
-; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:15 CodeSize:8 Lat:28 SizeLat:12 for: %V2I64 = call <2 x i64> @llvm.umulh.v2i64(<2 x i64> undef, <2 x i64> undef)
-; AVX512DQ-NEXT:  Cost Model: Found costs of 2 for: %V4I64 = call <4 x i64> @llvm.umulh.v4i64(<4 x i64> undef, <4 x i64> undef)
-; AVX512DQ-NEXT:  Cost Model: Found costs of 2 for: %V8I64 = call <8 x i64> @llvm.umulh.v8i64(<8 x i64> undef, <8 x i64> undef)
+; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:2 Lat:5 SizeLat:3 for: %I64 = call i64 @llvm.umulh.i64(i64 undef, i64 undef)
+; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:9 Lat:13 SizeLat:15 for: %V2I64 = call <2 x i64> @llvm.umulh.v2i64(<2 x i64> undef, <2 x i64> undef)
+; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:5 CodeSize:15 Lat:11 SizeLat:15 for: %V4I64 = call <4 x i64> @llvm.umulh.v4i64(<4 x i64> undef, <4 x i64> undef)
+; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:9 CodeSize:14 Lat:20 SizeLat:15 for: %V8I64 = call <8 x i64> @llvm.umulh.v8i64(<8 x i64> undef, <8 x i64> undef)
 ; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:2 Lat:7 SizeLat:3 for: %I32 = call i32 @llvm.umulh.i32(i32 undef, i32 undef)
 ; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:6 Lat:9 SizeLat:7 for: %V4I32 = call <4 x i32> @llvm.umulh.v4i32(<4 x i32> undef, <4 x i32> undef)
 ; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:6 Lat:9 SizeLat:6 for: %V8I32 = call <8 x i32> @llvm.umulh.v8i32(<8 x i32> undef, <8 x i32> undef)
@@ -362,10 +362,10 @@ define i32 @umulh(i32 %arg) {
 ; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; BMI2-LABEL: 'umulh'
-; BMI2-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:5 Lat:15 SizeLat:7 for: %I64 = call i64 @llvm.umulh.i64(i64 undef, i64 undef)
-; BMI2-NEXT:  Cost Model: Found costs of RThru:19 CodeSize:8 Lat:28 SizeLat:12 for: %V2I64 = call <2 x i64> @llvm.umulh.v2i64(<2 x i64> undef, <2 x i64> undef)
-; BMI2-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:12 Lat:52 SizeLat:20 for: %V4I64 = call <4 x i64> @llvm.umulh.v4i64(<4 x i64> undef, <4 x i64> undef)
-; BMI2-NEXT:  Cost Model: Found costs of RThru:76 CodeSize:20 Lat:100 SizeLat:36 for: %V8I64 = call <8 x i64> @llvm.umulh.v8i64(<8 x i64> undef, <8 x i64> undef)
+; BMI2-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:2 Lat:5 SizeLat:4 for: %I64 = call i64 @llvm.umulh.i64(i64 undef, i64 undef)
+; BMI2-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:12 Lat:11 SizeLat:14 for: %V2I64 = call <2 x i64> @llvm.umulh.v2i64(<2 x i64> undef, <2 x i64> undef)
+; BMI2-NEXT:  Cost Model: Found costs of RThru:12 CodeSize:24 Lat:22 SizeLat:28 for: %V4I64 = call <4 x i64> @llvm.umulh.v4i64(<4 x i64> undef, <4 x i64> undef)
+; BMI2-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:48 Lat:44 SizeLat:56 for: %V8I64 = call <8 x i64> @llvm.umulh.v8i64(<8 x i64> undef, <8 x i64> undef)
 ; BMI2-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:2 Lat:7 SizeLat:3 for: %I32 = call i32 @llvm.umulh.i32(i32 undef, i32 undef)
 ; BMI2-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:7 Lat:9 SizeLat:7 for: %V4I32 = call <4 x i32> @llvm.umulh.v4i32(<4 x i32> undef, <4 x i32> undef)
 ; BMI2-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:14 Lat:18 SizeLat:14 for: %V8I32 = call <8 x i32> @llvm.umulh.v8i32(<8 x i32> undef, <8 x i32> undef)
