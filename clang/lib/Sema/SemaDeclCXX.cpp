@@ -2693,12 +2693,7 @@ void Sema::DiagnoseImmediateEscalatingReason(FunctionDecl *FD) {
         Diag(E, E->getDirectCallee(), /*IsCall=*/true);
         return false;
       }
-
-      for (Expr *A : E->arguments())
-        if (!TraverseStmt(A))
-          return false;
-
-      return true;
+      return DynamicRecursiveASTVisitor::TraverseCallExpr(E);
     }
 
     bool VisitDeclRefExpr(DeclRefExpr *E) override {
