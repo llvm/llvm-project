@@ -449,7 +449,8 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
     if ((!MMO->getSize().hasValue() ||
          MMO->getAlign() < MMO->getSize().getValue()) &&
         !STI.systemSupportsUnalignedAccess()) {
-      if (MMO->getSize() != 4 || !isRegInGprb(I.getOperand(0).getReg(), MRI))
+      if (STI.isLexra() || MMO->getSize() != 4 ||
+          !isRegInGprb(I.getOperand(0).getReg(), MRI))
         return false;
 
       unsigned LeftOffset = SignedOffset + (STI.isLittle() ? 3 : 0);

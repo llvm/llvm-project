@@ -273,7 +273,7 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
   setOperationAction(ISD::SDIVREM, MVT::i32, Custom);
   setOperationAction(ISD::UDIVREM, MVT::i32, Custom);
   setOperationAction(ISD::ATOMIC_FENCE,       MVT::Other, Custom);
-  if (Subtarget.hasMips32r6()) {
+  if (Subtarget.hasMips32r6() || Subtarget.isLexra()) {
     setOperationAction(ISD::LOAD,               MVT::i32, Legal);
     setOperationAction(ISD::STORE,              MVT::i32, Legal);
   } else {
@@ -606,7 +606,7 @@ bool MipsSETargetLowering::allowsMisalignedMemoryAccesses(
     if (Fast)
       *Fast = 1;
     return true;
-  } else if (Subtarget.hasMips32r6()) {
+  } else if (Subtarget.hasMips32r6() || Subtarget.isLexra()) {
     return false;
   }
 

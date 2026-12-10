@@ -39,8 +39,8 @@ static constexpr llvm::StringLiteral ValidCPUNames[] = {
     {"mips1"},  {"mips2"},    {"mips3"},    {"mips4"},    {"mips5"},
     {"mips32"}, {"mips32r2"}, {"mips32r3"}, {"mips32r5"}, {"mips32r6"},
     {"mips64"}, {"mips64r2"}, {"mips64r3"}, {"mips64r5"}, {"mips64r6"},
-    {"octeon"}, {"octeon+"},  {"p5600"},    {"r5900"},    {"i6400"},
-    {"i6500"}};
+    {"octeon"}, {"octeon+"},  {"p5600"},    {"r5900"},    {"lexra"},
+    {"i6400"},  {"i6500"}};
 
 bool MipsTargetInfo::isValidCPUName(StringRef Name) const {
   return llvm::is_contained(ValidCPUNames, Name);
@@ -59,7 +59,7 @@ void MipsTargetInfo::setISAFromFeatures(
   for (const auto &Feature : Features) {
     auto [Level, Rev] =
         llvm::StringSwitch<std::pair<unsigned, unsigned>>(Feature)
-            .Case("+mips1", {1, 0})
+            .Cases({"+mips1", "+lexra"}, {1, 0})
             .Case("+mips2", {2, 0})
             .Cases({"+mips3", "+r5900"}, {3, 0})
             .Case("+mips4", {4, 0})
