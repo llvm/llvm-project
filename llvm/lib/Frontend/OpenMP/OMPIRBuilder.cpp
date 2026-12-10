@@ -18,12 +18,10 @@
 #include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/Analysis/AssumptionCache.h"
-#include "llvm/Analysis/CodeMetrics.h"
 #include "llvm/Analysis/LoopInfo.h"
-#include "llvm/Analysis/OptimizationRemarkEmitter.h"
 #include "llvm/Analysis/PostDominators.h"
-#include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Bitcode/BitcodeReader.h"
 #include "llvm/Frontend/Offloading/Utility.h"
@@ -48,19 +46,14 @@
 #include "llvm/IR/PassManager.h"
 #include "llvm/IR/ReplaceConstant.h"
 #include "llvm/IR/Value.h"
-#include "llvm/MC/TargetRegistry.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/NVVMAttributes.h"
 #include "llvm/Support/VirtualFileSystem.h"
-#include "llvm/Target/TargetMachine.h"
-#include "llvm/Target/TargetOptions.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/Cloning.h"
 #include "llvm/Transforms/Utils/CodeExtractor.h"
-#include "llvm/Transforms/Utils/LoopPeel.h"
-#include "llvm/Transforms/Utils/UnrollLoop.h"
 
 #include <cstdint>
 #include <optional>
@@ -75,12 +68,6 @@ static cl::opt<bool>
                          cl::desc("Use optimistic attributes describing "
                                   "'as-if' properties of runtime calls."),
                          cl::init(false));
-
-static cl::opt<double> UnrollThresholdFactor(
-    "openmp-ir-builder-unroll-threshold-factor", cl::Hidden,
-    cl::desc("Factor for the unroll threshold to account for code "
-             "simplifications still taking place"),
-    cl::init(1.5));
 
 static cl::opt<bool> UseDefaultMaxThreads(
     "openmp-ir-builder-use-default-max-threads", cl::Hidden,
@@ -711,6 +698,13 @@ void OpenMPIRBuilder::getKernelArgsVector(TargetKernelArgs &KernelArgs,
                 KernelArgs.DynCGroupMem};
 }
 
+/// Add the target's extension attribute to the C int parameter \p ArgNo.
+static void addI32ExtParamAttr(Function &F, unsigned ArgNo) {
+  if (auto AK = TargetLibraryInfo::getExtAttrForI32Param(
+          F.getParent()->getTargetTriple()))
+    F.addParamAttr(ArgNo, AK);
+}
+
 void OpenMPIRBuilder::addAttributes(omp::RuntimeFunction FnID, Function &Fn) {
   LLVMContext &Ctx = Fn.getContext();
 
@@ -764,58 +758,39 @@ void OpenMPIRBuilder::addAttributes(omp::RuntimeFunction FnID, Function &Fn) {
 FunctionCallee
 OpenMPIRBuilder::getOrCreateRuntimeFunction(Module &M, RuntimeFunction FnID) {
   FunctionType *FnTy = nullptr;
-  Function *Fn = nullptr;
+  StringRef Name;
 
-  // Try to find the declation in the module first.
   switch (FnID) {
 #define OMP_RTL(Enum, Str, IsVarArg, ReturnType, ...)                          \
   case Enum:                                                                   \
     FnTy = FunctionType::get(ReturnType, ArrayRef<Type *>{__VA_ARGS__},        \
                              IsVarArg);                                        \
-    Fn = M.getFunction(Str);                                                   \
+    Name = Str;                                                                \
     break;
 #include "llvm/Frontend/OpenMP/OMPKinds.def"
   }
 
-  if (!Fn) {
-    // Create a new declaration if we need one.
-    switch (FnID) {
-#define OMP_RTL(Enum, Str, ...)                                                \
-  case Enum:                                                                   \
-    Fn = Function::Create(FnTy, GlobalValue::ExternalLinkage, Str, M);         \
-    break;
-#include "llvm/Frontend/OpenMP/OMPKinds.def"
-    }
-    Fn->setCallingConv(Config.getRuntimeCC());
+  return M.getOrInsertFunction(Name, FnTy, [&](Function &Fn) {
+    Fn.setCallingConv(Config.getRuntimeCC());
     // Add information if the runtime function takes a callback function
     if (FnID == OMPRTL___kmpc_fork_call || FnID == OMPRTL___kmpc_fork_teams) {
-      if (!Fn->hasMetadata(LLVMContext::MD_callback)) {
-        LLVMContext &Ctx = Fn->getContext();
-        MDBuilder MDB(Ctx);
-        // Annotate the callback behavior of the runtime function:
-        //  - The callback callee is argument number 2 (microtask).
-        //  - The first two arguments of the callback callee are unknown (-1).
-        //  - All variadic arguments to the runtime function are passed to the
-        //    callback callee.
-        Fn->addMetadata(
-            LLVMContext::MD_callback,
-            *MDNode::get(Ctx, {MDB.createCallbackEncoding(
-                                  2, {-1, -1}, /* VarArgsArePassed */ true)}));
-      }
+      LLVMContext &Ctx = Fn.getContext();
+      MDBuilder MDB(Ctx);
+      // Annotate the callback behavior of the runtime function:
+      //  - The callback callee is argument number 2 (microtask).
+      //  - The first two arguments of the callback callee are unknown (-1).
+      //  - All variadic arguments to the runtime function are passed to the
+      //    callback callee.
+      Fn.addMetadata(
+          LLVMContext::MD_callback,
+          *MDNode::get(Ctx, {MDB.createCallbackEncoding(
+                                2, {-1, -1}, /* VarArgsArePassed */ true)}));
     }
 
-    LLVM_DEBUG(dbgs() << "Created OpenMP runtime function " << Fn->getName()
-                      << " with type " << *Fn->getFunctionType() << "\n");
-    addAttributes(FnID, *Fn);
-
-  } else {
-    LLVM_DEBUG(dbgs() << "Found OpenMP runtime function " << Fn->getName()
-                      << " with type " << *Fn->getFunctionType() << "\n");
-  }
-
-  assert(Fn && "Failed to create OpenMP runtime function");
-
-  return {FnTy, Fn};
+    LLVM_DEBUG(dbgs() << "Created OpenMP runtime function " << Fn.getName()
+                      << " with type " << *Fn.getFunctionType() << "\n");
+    addAttributes(FnID, Fn);
+  });
 }
 
 Expected<BasicBlock *>
@@ -868,7 +843,7 @@ Function *OpenMPIRBuilder::getOrCreateRuntimeFunctionPtr(RuntimeFunction FnID) {
 
 CallInst *OpenMPIRBuilder::createRuntimeFunctionCall(FunctionCallee Callee,
                                                      ArrayRef<Value *> Args,
-                                                     StringRef Name) {
+                                                     const Twine &Name) {
   CallInst *Call = Builder.CreateCall(Callee, Args, Name);
   Call->setCallingConv(Config.getRuntimeCC());
   return Call;
@@ -927,6 +902,38 @@ static void hoistNonEntryAllocasToEntryBlock(llvm::Function *Func) {
     if (PostDomTree.properlyDominates(&BB, &Func->getEntryBlock()))
       hoistNonEntryAllocasToEntryBlock(BB);
 }
+
+#ifndef NDEBUG
+/// Return true if \p Name names an OpenMP runtime function.
+static bool isRuntimeFunctionName(StringRef Name) {
+  static const StringSet<> Names = {
+#define OMP_RTL(Enum, Str, ...) Str,
+#include "llvm/Frontend/OpenMP/OMPKinds.def"
+  };
+  return Names.contains(Name);
+}
+
+/// Assert that every direct call to an OpenMP runtime function in \p M has a
+/// debug location if its function has a subprogram.
+static void checkRuntimeCallDebugLocs(Module &M) {
+  for (Function &F : M) {
+    if (!F.getSubprogram())
+      continue;
+    for (Instruction &I : instructions(F)) {
+      auto *CB = dyn_cast<CallBase>(&I);
+      if (!CB || CB->getDebugLoc())
+        continue;
+      Function *Callee = CB->getCalledFunction();
+      if (Callee && isRuntimeFunctionName(Callee->getName())) {
+        errs() << "OpenMP runtime call to '" << Callee->getName()
+               << "' in function '" << F.getName()
+               << "' has no debug location\n";
+        llvm_unreachable("OpenMP runtime call has no debug location");
+      }
+    }
+  }
+}
+#endif
 
 void OpenMPIRBuilder::finalize(Function *Fn) {
   SmallPtrSet<BasicBlock *, 32> ParallelRegionBlockSet;
@@ -1062,7 +1069,8 @@ void OpenMPIRBuilder::finalize(Function *Fn) {
               "OMPIRBuilder finalization \n";
   };
 
-  if (!OffloadInfoManager.empty())
+  // Function finalization must not emit module-wide offload entries.
+  if (!Fn && !OffloadInfoManager.empty())
     createOffloadEntriesAndInfoMetadata(ErrorReportFn);
 
   // Rewrite uses of globals to their replacement declare target globals if
@@ -1070,13 +1078,20 @@ void OpenMPIRBuilder::finalize(Function *Fn) {
   if (Config.isTargetDevice())
     applyDeclareTargetGlobalReplacements();
 
-  if (Config.EmitLLVMUsedMetaInfo.value_or(false)) {
+  if (!Fn && Config.EmitLLVMUsedMetaInfo.value_or(false)) {
     std::vector<WeakTrackingVH> LLVMCompilerUsed = {
         M.getGlobalVariable("__openmp_nvptx_data_transfer_temporary_storage")};
     emitUsed("llvm.compiler.used", LLVMCompilerUsed);
   }
 
   IsFinalized = true;
+
+#ifndef NDEBUG
+  // A caller finalizing one function at a time would have the module walked
+  // once per function, so only check when the whole module is finalized.
+  if (!Fn)
+    checkRuntimeCallDebugLocs(M);
+#endif
 }
 
 bool OpenMPIRBuilder::isFinalized() { return IsFinalized; }
@@ -1382,8 +1397,8 @@ OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createTargetInReduction(
         OrigPtrTy && OrigPtrTy->getAddressSpace() != 0)
       OrigPtr = Builder.CreateAddrSpaceCast(OrigPtr, PtrTy);
 
-    Value *Priv = Builder.CreateCall(GetThData, {Gtid, NullDesc, OrigPtr},
-                                     "omp.inred.priv");
+    Value *Priv = createRuntimeFunctionCall(
+        GetThData, {Gtid, NullDesc, OrigPtr}, "omp.inred.priv");
 
     // Cast the returned private pointer back to the requested address space
     // when it differs.
@@ -1733,7 +1748,7 @@ static Function *createTargetParallelWrapper(OpenMPIRBuilder *OMPIRBuilder,
   Builder.CreateStore(WrapperFn->getArg(1), AddrAlloca);
   Builder.CreateStore(Builder.getInt32(0), ZeroAlloca);
   if (UseArgStruct) {
-    Builder.CreateCall(
+    OMPIRBuilder->createRuntimeFunctionCall(
         OMPIRBuilder->getOrCreateRuntimeFunctionPtr(
             llvm::omp::RuntimeFunction::OMPRTL___kmpc_get_shared_variables),
         {ArgsAlloca});
@@ -2329,20 +2344,45 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createParallel(
   return AfterIP;
 }
 
-void OpenMPIRBuilder::emitFlush(const LocationDescription &Loc) {
-  // Build call void __kmpc_flush(ident_t *loc)
+void OpenMPIRBuilder::emitFlush(const LocationDescription &Loc,
+                                AtomicOrdering AO, AtomicScope Scope) {
+  // A flush with a list is a strong flush, which is treated as seq_cst.
+  if (AO == AtomicOrdering::NotAtomic)
+    AO = AtomicOrdering::SequentiallyConsistent;
+
+  // A flush without a list corresponds to atomic_thread_fence, so on a GPU
+  // emit the fence directly rather than calling into the device runtime.
+  if (Config.IsGPU.value_or(M.getTargetTriple().isGPU())) {
+    StringRef ScopeName =
+        getAtomicScopeIRString(M.getTargetTriple(), Scope).value_or("");
+    Builder.CreateFence(AO, M.getContext().getOrInsertSyncScopeID(ScopeName));
+    return;
+  }
+
   uint32_t SrcLocStrSize;
   Constant *SrcLocStr = getOrCreateSrcLocStr(Loc, SrcLocStrSize);
-  Value *Args[] = {getOrCreateIdent(SrcLocStr, SrcLocStrSize)};
-
-  createRuntimeFunctionCall(getOrCreateRuntimeFunctionPtr(OMPRTL___kmpc_flush),
-                            Args);
+  Value *Ident = getOrCreateIdent(SrcLocStr, SrcLocStrSize);
+  if (AO == AtomicOrdering::SequentiallyConsistent &&
+      Scope == AtomicScope::Device) {
+    // Build call void __kmpc_flush(ident_t *loc)
+    createRuntimeFunctionCall(
+        getOrCreateRuntimeFunctionPtr(OMPRTL___kmpc_flush), {Ident});
+    return;
+  }
+  // Build call void __kmpc_flush_explicit(ident_t *loc, kmp_int32 order,
+  // kmp_int32 scope), where order is an __ATOMIC_* value and scope is a
+  // __MEMORY_SCOPE_* value.
+  Value *Args[] = {Ident, Builder.getInt32(static_cast<unsigned>(toCABI(AO))),
+                   Builder.getInt32(static_cast<unsigned>(Scope))};
+  createRuntimeFunctionCall(
+      getOrCreateRuntimeFunctionPtr(OMPRTL___kmpc_flush_explicit), Args);
 }
 
-void OpenMPIRBuilder::createFlush(const LocationDescription &Loc) {
+void OpenMPIRBuilder::createFlush(const LocationDescription &Loc,
+                                  AtomicOrdering AO, AtomicScope Scope) {
   if (!updateToLocation(Loc))
     return;
-  emitFlush(Loc);
+  emitFlush(Loc, AO, Scope);
 }
 
 void OpenMPIRBuilder::createError(const LocationDescription &Loc, bool IsFatal,
@@ -2542,6 +2582,7 @@ Expected<Value *> OpenMPIRBuilder::createTaskDuplicationFunction(
 
   Function *DupFunction = Function::Create(DupFuncTy, Function::InternalLinkage,
                                            "omp_taskloop_dup", M);
+  addI32ExtParamAttr(*DupFunction, 2);
   Value *DestTaskArg = DupFunction->getArg(0);
   Value *SrcTaskArg = DupFunction->getArg(1);
   Value *LastprivateFlagArg = DupFunction->getArg(2);
@@ -2676,6 +2717,7 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createTaskloop(
     assert(OutlinedFn.hasOneUse() &&
            "there must be a single user for the outlined function");
     CallInst *StaleCI = cast<CallInst>(OutlinedFn.user_back());
+    addI32ExtParamAttr(OutlinedFn, 0);
 
     /* Create the casting for the Bounds Values that can be used when outlining
      * to replace the uses of the fakes with real values */
@@ -2701,7 +2743,7 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createTaskloop(
       // Emit runtime call for @__kmpc_taskgroup
       Function *TaskgroupFn =
           getOrCreateRuntimeFunctionPtr(OMPRTL___kmpc_taskgroup);
-      Builder.CreateCall(TaskgroupFn, {Ident, ThreadID});
+      createRuntimeFunctionCall(TaskgroupFn, {Ident, ThreadID});
     }
 
     // `flags` Argument Configuration
@@ -2742,7 +2784,7 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createTaskloop(
     // Emit the @__kmpc_omp_task_alloc runtime call
     // The runtime call returns a pointer to an area where the task captured
     // variables must be copied before the task is run (TaskData)
-    CallInst *TaskData = Builder.CreateCall(
+    CallInst *TaskData = createRuntimeFunctionCall(
         TaskAllocFn, {/*loc_ref=*/Ident, /*gtid=*/ThreadID, /*flags=*/Flags,
                       /*sizeof_task=*/TaskSize, /*sizeof_shared=*/SharedsSize,
                       /*task_func=*/&OutlinedFn});
@@ -2784,14 +2826,14 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createTaskloop(
     // taskloop runtime call
     Function *TaskloopFn =
         getOrCreateRuntimeFunctionPtr(OMPRTL___kmpc_taskloop);
-    Builder.CreateCall(TaskloopFn, Args);
+    createRuntimeFunctionCall(TaskloopFn, Args);
 
     // Emit the @__kmpc_end_taskgroup runtime call to end the taskgroup if
     // nogroup is not defined
     if (!NoGroup) {
       Function *EndTaskgroupFn =
           getOrCreateRuntimeFunctionPtr(OMPRTL___kmpc_end_taskgroup);
-      Builder.CreateCall(EndTaskgroupFn, {Ident, ThreadID});
+      createRuntimeFunctionCall(EndTaskgroupFn, {Ident, ThreadID});
     }
 
     StaleCI->eraseFromParent();
@@ -2996,6 +3038,7 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createTask(
     assert(OutlinedFn.hasOneUse() &&
            "there must be a single user for the outlined function");
     CallInst *StaleCI = cast<CallInst>(OutlinedFn.user_back());
+    addI32ExtParamAttr(OutlinedFn, 0);
 
     // HasShareds is true if any variables are captured in the outlined region,
     // false otherwise.
@@ -7150,7 +7193,8 @@ void OpenMPIRBuilder::createVirtualRowExecutor(CanonicalLoopInfo *Result,
   Remaining->addIncoming(InitialRemaining, Entry);
   // Only the first row starts at InnerBegin; subsequent rows start at zero.
   // For an inner trip count of one, the existing zero start is sufficient.
-  if (!cast<ConstantInt>(TripCounts.back())->isOne()) {
+  auto *InnerCount = dyn_cast<ConstantInt>(TripCounts.back());
+  if (!InnerCount || !InnerCount->isOne()) {
     PHINode *Start =
         Builder.CreatePHI(IVType, 2, "omp_collapsed.row.start.1.0");
     Start->addIncoming(InnerBegin, Entry);
@@ -7194,6 +7238,15 @@ void OpenMPIRBuilder::createVirtualRowExecutor(CanonicalLoopInfo *Result,
   Guard->getTerminator()->eraseFromParent();
   Builder.SetInsertPoint(Guard);
   Builder.CreateCondBr(IsFinalRow, Result->getExit(), Latch);
+  // Match the retained outer bound to the count used in the total product.
+  cast<CmpInst>(&Result->getCond()->front())->setOperand(1, TripCounts.front());
+
+  // Trip counts are unsigned and may exceed the IV's signed range.
+  // TODO: Preserve nsw when the trip count is known to fit the signed range.
+  for (auto [IV, TripCount] : zip(Plan.IndVars, TripCounts))
+    if (!isa<ConstantInt>(TripCount))
+      cast<BinaryOperator>(IV->getIncomingValue(1))->setHasNoSignedWrap(false);
+
   Plan.IndVars.front()->setIncomingValue(0, OuterBegin);
   Plan.IndVars.front()->setIncomingBlock(0, Entry);
 }
@@ -7264,20 +7317,32 @@ OpenMPIRBuilder::collapseLoops(DebugLoc DL, ArrayRef<CanonicalLoopInfo *> Loops,
 
   if (Config.CollapseMapping == CollapseIVMapping::Virtual) {
     if (Loops.size() != 2)
-      reportFatalInternalError(
-          "Virtual collapse requires two constant-count loops");
+      reportFatalInternalError("Virtual collapse requires two loops");
     SmallVector<Value *, 4> TripCounts;
     for (CanonicalLoopInfo *Loop : Loops) {
       if (Loop->VirtualCollapse)
         Loop->reportUnsupportedVirtualCollapse();
       Value *TC = Loop->getTripCount();
-      if (!isa<ConstantInt>(TC))
-        reportFatalInternalError(
-            "Virtual collapse requires two constant-count loops");
       TripCounts.push_back(TC);
     }
     VirtualRowPlan Plan = planVirtualRowLoop(Loops);
-    // Constant counts fold the product without emitting instructions.
+    if (ComputeIP.isValid())
+      Builder.restoreIP(ComputeIP);
+    else
+      Builder.restoreIP(Loops.front()->getPreheaderIP());
+    Builder.SetCurrentDebugLocation(DL);
+
+    // Freeze each count once so the product, decoding and bounds agree even
+    // for undef or poison inputs.
+    SmallDenseMap<Value *, Value *, 4> Counts;
+    for (Value *&TripCount : TripCounts) {
+      if (isa<ConstantInt, FreezeInst>(TripCount))
+        continue;
+      auto [It, Inserted] = Counts.try_emplace(TripCount, TripCount);
+      if (Inserted)
+        It->second = Builder.CreateFreeze(TripCount, "omp_collapsed.tripcount");
+      TripCount = It->second;
+    }
     Value *CollapsedTripCount =
         Builder.CreateNUWMul(TripCounts.front(), TripCounts.back());
     return createVirtualCollapsedLoop(DL, Loops, Plan, TripCounts,
@@ -7984,180 +8049,6 @@ void OpenMPIRBuilder::applySimd(CanonicalLoopInfo *CanonicalLoop,
   addLoopMetadata(CanonicalLoop, LoopMDList);
 }
 
-/// Create the TargetMachine object to query the backend for optimization
-/// preferences.
-///
-/// Ideally, this would be passed from the front-end to the OpenMPBuilder, but
-/// e.g. Clang does not pass it to its CodeGen layer and creates it only when
-/// needed for the LLVM pass pipline. We use some default options to avoid
-/// having to pass too many settings from the frontend that probably do not
-/// matter.
-///
-/// Currently, TargetMachine is only used sometimes by the unrollLoopPartial
-/// method. If we are going to use TargetMachine for more purposes, especially
-/// those that are sensitive to TargetOptions, RelocModel and CodeModel, it
-/// might become be worth requiring front-ends to pass on their TargetMachine,
-/// or at least cache it between methods. Note that while fontends such as Clang
-/// have just a single main TargetMachine per translation unit, "target-cpu" and
-/// "target-features" that determine the TargetMachine are per-function and can
-/// be overrided using __attribute__((target("OPTIONS"))).
-static std::unique_ptr<TargetMachine>
-createTargetMachine(Function *F, CodeGenOptLevel OptLevel) {
-  Module *M = F->getParent();
-
-  StringRef CPU = F->getFnAttribute("target-cpu").getValueAsString();
-  StringRef Features = F->getFnAttribute("target-features").getValueAsString();
-  const llvm::Triple &Triple = M->getTargetTriple();
-
-  std::string Error;
-  const llvm::Target *TheTarget = TargetRegistry::lookupTarget(Triple, Error);
-  if (!TheTarget)
-    return {};
-
-  llvm::TargetOptions Options;
-  return std::unique_ptr<TargetMachine>(TheTarget->createTargetMachine(
-      Triple, CPU, Features, Options, /*RelocModel=*/std::nullopt,
-      /*CodeModel=*/std::nullopt, OptLevel));
-}
-
-/// Heuristically determine the best-performant unroll factor for \p CLI. This
-/// depends on the target processor. We are re-using the same heuristics as the
-/// LoopUnrollPass.
-static int32_t computeHeuristicUnrollFactor(CanonicalLoopInfo *CLI) {
-  Function *F = CLI->getFunction();
-
-  // Assume the user requests the most aggressive unrolling, even if the rest of
-  // the code is optimized using a lower setting.
-  CodeGenOptLevel OptLevel = CodeGenOptLevel::Aggressive;
-  std::unique_ptr<TargetMachine> TM = createTargetMachine(F, OptLevel);
-
-  // Blocks must have terminators.
-  // FIXME: Don't run analyses on incomplete/invalid IR.
-  SmallVector<Instruction *> UIs;
-  for (BasicBlock &BB : *F)
-    if (!BB.hasTerminator())
-      UIs.push_back(new UnreachableInst(F->getContext(), &BB));
-
-  FunctionAnalysisManager FAM;
-  FAM.registerPass([]() { return TargetLibraryAnalysis(); });
-  FAM.registerPass([]() { return AssumptionAnalysis(); });
-  FAM.registerPass([]() { return DominatorTreeAnalysis(); });
-  FAM.registerPass([]() { return LoopAnalysis(); });
-  FAM.registerPass([]() { return ScalarEvolutionAnalysis(); });
-  FAM.registerPass([]() { return PassInstrumentationAnalysis(); });
-  TargetIRAnalysis TIRA;
-  if (TM)
-    TIRA = TargetIRAnalysis(
-        [&](const Function &F) { return TM->getTargetTransformInfo(F); });
-  FAM.registerPass([&]() { return TIRA; });
-
-  TargetIRAnalysis::Result &&TTI = TIRA.run(*F, FAM);
-  ScalarEvolutionAnalysis SEA;
-  ScalarEvolution &&SE = SEA.run(*F, FAM);
-  DominatorTreeAnalysis DTA;
-  DominatorTree &&DT = DTA.run(*F, FAM);
-  LoopAnalysis LIA;
-  LoopInfo &&LI = LIA.run(*F, FAM);
-  AssumptionAnalysis ACT;
-  AssumptionCache &&AC = ACT.run(*F, FAM);
-  OptimizationRemarkEmitter ORE{F};
-
-  for (Instruction *I : UIs)
-    I->eraseFromParent();
-
-  Loop *L = LI.getLoopFor(CLI->getHeader());
-  assert(L && "Expecting CanonicalLoopInfo to be recognized as a loop");
-
-  TargetTransformInfo::UnrollingPreferences UP = gatherUnrollingPreferences(
-      L, SE, TTI,
-      /*BlockFrequencyInfo=*/nullptr,
-      /*ProfileSummaryInfo=*/nullptr, ORE, static_cast<int>(OptLevel),
-      /*UserThreshold=*/std::nullopt,
-      /*UserAllowPartial=*/true,
-      /*UserAllowRuntime=*/true,
-      /*UserUpperBound=*/std::nullopt,
-      /*UserFullUnrollMaxCount=*/std::nullopt);
-
-  UP.Force = true;
-
-  // Account for additional optimizations taking place before the LoopUnrollPass
-  // would unroll the loop.
-  UP.Threshold *= UnrollThresholdFactor;
-  UP.PartialThreshold *= UnrollThresholdFactor;
-
-  // Use normal unroll factors even if the rest of the code is optimized for
-  // size.
-  UP.OptSizeThreshold = UP.Threshold;
-  UP.PartialOptSizeThreshold = UP.PartialThreshold;
-
-  LLVM_DEBUG(dbgs() << "Unroll heuristic thresholds:\n"
-                    << "  Threshold=" << UP.Threshold << "\n"
-                    << "  PartialThreshold=" << UP.PartialThreshold << "\n"
-                    << "  OptSizeThreshold=" << UP.OptSizeThreshold << "\n"
-                    << "  PartialOptSizeThreshold="
-                    << UP.PartialOptSizeThreshold << "\n");
-
-  // Disable peeling.
-  TargetTransformInfo::PeelingPreferences PP =
-      gatherPeelingPreferences(L, SE, TTI,
-                               /*UserAllowPeeling=*/false,
-                               /*UserAllowProfileBasedPeeling=*/false,
-                               /*UnrollingSpecficValues=*/false);
-
-  SmallPtrSet<const Value *, 32> EphValues;
-  CodeMetrics::collectEphemeralValues(L, &AC, EphValues);
-
-  // Assume that reads and writes to stack variables can be eliminated by
-  // Mem2Reg, SROA or LICM. That is, don't count them towards the loop body's
-  // size.
-  for (BasicBlock *BB : L->blocks()) {
-    for (Instruction &I : *BB) {
-      Value *Ptr;
-      if (auto *Load = dyn_cast<LoadInst>(&I)) {
-        Ptr = Load->getPointerOperand();
-      } else if (auto *Store = dyn_cast<StoreInst>(&I)) {
-        Ptr = Store->getPointerOperand();
-      } else
-        continue;
-
-      Ptr = Ptr->stripPointerCasts();
-
-      if (auto *Alloca = dyn_cast<AllocaInst>(Ptr)) {
-        if (Alloca->getParent() == &F->getEntryBlock())
-          EphValues.insert(&I);
-      }
-    }
-  }
-
-  UnrollCostEstimator UCE(L, TTI, EphValues, UP.BEInsns);
-
-  // Loop is not unrollable if the loop contains certain instructions.
-  if (!UCE.canUnroll()) {
-    LLVM_DEBUG(dbgs() << "Loop not considered unrollable\n");
-    return 1;
-  }
-
-  LLVM_DEBUG(dbgs() << "Estimated loop size is " << UCE.getRolledLoopSize()
-                    << "\n");
-
-  // TODO: Determine trip count of \p CLI if constant, computeUnrollCount might
-  // be able to use it.
-  int TripCount = 0;
-  int MaxTripCount = 0;
-  bool MaxOrZero = false;
-  unsigned TripMultiple = 0;
-
-  unsigned Factor =
-      computeUnrollCount(L, TTI, DT, &LI, &AC, SE, EphValues, &ORE, TripCount,
-                         MaxTripCount, MaxOrZero, TripMultiple, UCE, UP, PP);
-  LLVM_DEBUG(dbgs() << "Suggesting unroll factor of " << Factor << "\n");
-
-  // This function returns 1 to signal to not unroll a loop.
-  if (Factor == 0)
-    return 1;
-  return Factor;
-}
-
 void OpenMPIRBuilder::unrollLoopPartial(DebugLoc DL, CanonicalLoopInfo *Loop,
                                         int32_t Factor,
                                         CanonicalLoopInfo **UnrolledCLI) {
@@ -8184,11 +8075,10 @@ void OpenMPIRBuilder::unrollLoopPartial(DebugLoc DL, CanonicalLoopInfo *Loop,
     return;
   }
 
-  // Heuristically determine the unroll factor.
   if (Factor == 0) {
     if (Loop->VirtualCollapse)
       Loop->reportUnsupportedVirtualCollapse();
-    Factor = computeHeuristicUnrollFactor(Loop);
+    Factor = omp::DefaultPartialUnrollFactor;
   }
 
   // No change required with unroll factor 1.
@@ -8664,7 +8554,7 @@ CallInst *OpenMPIRBuilder::createOMPAlignedAlloc(const LocationDescription &Loc,
 
   Function *Fn = getOrCreateRuntimeFunctionPtr(OMPRTL___kmpc_aligned_alloc);
 
-  return Builder.CreateCall(Fn, Args, Name);
+  return createRuntimeFunctionCall(Fn, Args, Name);
 }
 
 CallInst *OpenMPIRBuilder::createOMPFree(const LocationDescription &Loc,
@@ -8691,7 +8581,7 @@ CallInst *OpenMPIRBuilder::createOMPAllocShared(const LocationDescription &Loc,
 
   Value *Args[] = {Size};
   Function *Fn = getOrCreateRuntimeFunctionPtr(OMPRTL___kmpc_alloc_shared);
-  CallInst *Call = Builder.CreateCall(Fn, Args, Name);
+  CallInst *Call = createRuntimeFunctionCall(Fn, Args, Name);
   Call->addRetAttr(Attribute::getWithAlignment(
       M.getContext(), M.getDataLayout().getPrefTypeAlign(Int64)));
   return Call;
@@ -8712,7 +8602,7 @@ CallInst *OpenMPIRBuilder::createOMPFreeShared(const LocationDescription &Loc,
 
   Value *Args[] = {Addr, Size};
   Function *Fn = getOrCreateRuntimeFunctionPtr(OMPRTL___kmpc_free_shared);
-  return Builder.CreateCall(Fn, Args, Name);
+  return createRuntimeFunctionCall(Fn, Args, Name);
 }
 
 CallInst *OpenMPIRBuilder::createOMPFreeShared(const LocationDescription &Loc,
@@ -8866,13 +8756,17 @@ Constant *OpenMPIRBuilder::emitKernelEnvironment(
 
   // Manifest the launch configuration in the metadata matching the kernel
   // environment.
-  if (Attrs.MinTeams.front() > 1 || Attrs.MaxTeams.front() > 0)
+  bool UnidimTeams = Attrs.MinTeams.size() == 1 && Attrs.MaxTeams.size() == 1;
+  if (UnidimTeams)
     writeTeamsForKernel(T, *Kernel, Attrs.MinTeams.front(),
                         Attrs.MaxTeams.front());
 
-  // Don't derive or write thread bounds for Bare kernels.
-  int32_t MaxThreadsVal = Attrs.MaxThreads.front();
-  if (Attrs.ExecFlags != omp::OMP_TGT_EXEC_MODE_BARE) {
+  // Don't derive or write thread bounds for Bare kernels or multidimensional
+  // spaces.
+  bool UnidimThreads =
+      Attrs.MinThreads.size() == 1 && Attrs.MaxThreads.size() == 1;
+  int32_t MaxThreadsVal = UnidimThreads ? Attrs.MaxThreads.front() : 0;
+  if (UnidimThreads && Attrs.ExecFlags != omp::OMP_TGT_EXEC_MODE_BARE) {
     // If MaxThreads is not set and needs adjustment, select the maximum
     // between the default workgroup size and the MinThreads value. This is
     // only meaningful for targets with a known grid value (i.e. GPUs); for
@@ -8898,11 +8792,13 @@ Constant *OpenMPIRBuilder::emitKernelEnvironment(
                                  MaxThreadsVal);
   }
 
-  Constant *MinThreads =
-      ConstantInt::getSigned(Int32, Attrs.MinThreads.front());
+  Constant *MinThreads = ConstantInt::getSigned(
+      Int32, UnidimThreads ? Attrs.MinThreads.front() : 1);
   Constant *MaxThreads = ConstantInt::getSigned(Int32, MaxThreadsVal);
-  Constant *MinTeams = ConstantInt::getSigned(Int32, Attrs.MinTeams.front());
-  Constant *MaxTeams = ConstantInt::getSigned(Int32, Attrs.MaxTeams.front());
+  Constant *MinTeams =
+      ConstantInt::getSigned(Int32, UnidimTeams ? Attrs.MinTeams.front() : 1);
+  Constant *MaxTeams =
+      ConstantInt::getSigned(Int32, UnidimTeams ? Attrs.MaxTeams.front() : 0);
   Constant *ReductionDataSize =
       ConstantInt::getSigned(Int32, Attrs.ReductionDataSize);
 
@@ -9105,7 +9001,11 @@ void OpenMPIRBuilder::writeTeamsForKernel(const Triple &T, Function &Kernel,
       Kernel.addFnAttr("amdgpu-max-num-workgroups", llvm::utostr(UB) + ",1,1");
   }
 
-  Kernel.addFnAttr("omp_target_num_teams", std::to_string(LB));
+  // Do not include the OpenMP-specific attribute if the lower and upper bounds
+  // are different or unknown. Runtime-call folding using this value is not
+  // valid in such cases.
+  if (UB == LB && LB > 0)
+    Kernel.addFnAttr("omp_target_num_teams", std::to_string(LB));
 }
 
 void OpenMPIRBuilder::setOutlinedTargetRegionFunctionAttributes(
@@ -9742,28 +9642,10 @@ static Expected<Function *> createOutlinedFunction(
 /// Given a task descriptor, TaskWithPrivates, return the pointer to the block
 /// of pointers containing shared data between the parent task and the created
 /// task.
-static LoadInst *loadSharedDataFromTaskDescriptor(OpenMPIRBuilder &OMPIRBuilder,
-                                                  IRBuilderBase &Builder,
-                                                  Value *TaskWithPrivates,
-                                                  Type *TaskWithPrivatesTy) {
-
-  Type *TaskTy = OMPIRBuilder.Task;
+static LoadInst *loadSharedDataFromTaskDescriptor(IRBuilderBase &Builder,
+                                                  Value *TaskWithPrivates) {
   LLVMContext &Ctx = Builder.getContext();
-  Value *TaskT =
-      Builder.CreateStructGEP(TaskWithPrivatesTy, TaskWithPrivates, 0);
-  Value *Shareds = TaskT;
-  // TaskWithPrivatesTy can be one of the following
-  // 1. %struct.task_with_privates = type { %struct.kmp_task_ompbuilder_t,
-  //                                        %struct.privates }
-  // 2. %struct.kmp_task_ompbuilder_t ;; This is simply TaskTy
-  //
-  // In the former case, that is when  TaskWithPrivatesTy != TaskTy,
-  // its first member has to be the task descriptor. TaskTy is the type of the
-  // task descriptor. TaskT is the pointer to the task descriptor. Loading the
-  // first member of TaskT, gives us the pointer to shared data.
-  if (TaskWithPrivatesTy != TaskTy)
-    Shareds = Builder.CreateStructGEP(TaskTy, TaskT, 0);
-  return Builder.CreateLoad(PointerType::getUnqual(Ctx), Shareds);
+  return Builder.CreateLoad(PointerType::getUnqual(Ctx), TaskWithPrivates);
 }
 /// Create an entry point for a target task with the following.
 /// It'll have the following signature
@@ -9823,6 +9705,7 @@ static Function *emitTargetTaskProxyFunction(
                         /* isVarArg */ false);
   auto ProxyFn = Function::Create(ProxyFnTy, GlobalValue::InternalLinkage,
                                   ".omp_target_task_proxy_func", M);
+  addI32ExtParamAttr(*ProxyFn, 0);
   Value *ThreadId = ProxyFn->getArg(0);
   Value *TaskWithPrivates = ProxyFn->getArg(1);
   ThreadId->setName("thread.id");
@@ -9870,8 +9753,8 @@ static Function *emitTargetTaskProxyFunction(
 
     Value *SharedsSize = Builder.getInt64(StructSize);
 
-    LoadInst *LoadShared = loadSharedDataFromTaskDescriptor(
-        OMPBuilder, Builder, TaskWithPrivates, TaskWithPrivatesTy);
+    LoadInst *LoadShared =
+        loadSharedDataFromTaskDescriptor(Builder, TaskWithPrivates);
 
     Builder.CreateMemCpy(
         NewArgStructAlloca, NewArgStructAlloca->getAlign(), LoadShared,
@@ -9908,9 +9791,10 @@ static Type *getOffloadingArrayType(Value *V) {
 // %struct.kmp_task_ompbuilder_t is returned.
 static StructType *
 createTaskWithPrivatesTy(OpenMPIRBuilder &OMPIRBuilder,
-                         ArrayRef<Value *> OffloadingArraysToPrivatize) {
+                         ArrayRef<Value *> OffloadingArraysToPrivatize,
+                         ArrayRef<Type *> DescriptorTypes) {
 
-  if (OffloadingArraysToPrivatize.empty())
+  if (OffloadingArraysToPrivatize.empty() && DescriptorTypes.empty())
     return OMPIRBuilder.Task;
 
   SmallVector<Type *, 4> StructFieldTypes;
@@ -9922,6 +9806,7 @@ createTaskWithPrivatesTy(OpenMPIRBuilder &OMPIRBuilder,
     assert(ArrayTy && "ArrayType cannot be nullptr");
     StructFieldTypes.push_back(ArrayTy);
   }
+  llvm::append_range(StructFieldTypes, DescriptorTypes);
   StructType *PrivatesStructTy =
       StructType::create(StructFieldTypes, "struct.privates");
   return StructType::create({OMPIRBuilder.Task, PrivatesStructTy},
@@ -10125,9 +10010,14 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::emitTargetTask(
       }
     }
   }
+  auto NonContiguousDescriptors = RTArgs.NonContiguousDescriptors;
+  if (!NeedsTargetTask)
+    NonContiguousDescriptors.clear();
   OI->PostOutlineCB = [this, ToBeDeleted, Dependencies, NeedsTargetTask,
-                       DeviceID, OffloadingArraysToPrivatize](
-                          Function &OutlinedFn) mutable {
+                       DeviceID, OffloadingArraysToPrivatize,
+                       NonContiguousDescriptors,
+                       PointersArray =
+                           RTArgs.PointersArray](Function &OutlinedFn) mutable {
     assert(OutlinedFn.hasOneUse() &&
            "there must be a single user for the outlined function");
 
@@ -10151,8 +10041,13 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::emitTargetTask(
     int SharedArgOperandNo =
         HasShareds ? OffloadingArraysToPrivatize.size() + 1 : 0;
 
-    StructType *TaskWithPrivatesTy =
-        createTaskWithPrivatesTy(*this, OffloadingArraysToPrivatize);
+    // Descriptor storage is not an argument to the outlined function. It is
+    // reached indirectly through the task-private pointer array.
+    SmallVector<Type *, 2> DescriptorTypes;
+    for (const auto &Descriptor : NonContiguousDescriptors)
+      DescriptorTypes.push_back(Descriptor.Storage->getAllocatedType());
+    StructType *TaskWithPrivatesTy = createTaskWithPrivatesTy(
+        *this, OffloadingArraysToPrivatize, DescriptorTypes);
     StructType *PrivatesTy = nullptr;
 
     if (!OffloadingArraysToPrivatize.empty())
@@ -10243,14 +10138,14 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::emitTargetTask(
     Align Alignment = TaskData->getPointerAlignment(M.getDataLayout());
     if (HasShareds) {
       Value *Shareds = StaleCI->getArgOperand(SharedArgOperandNo);
-      Value *TaskShareds = loadSharedDataFromTaskDescriptor(
-          *this, Builder, TaskData, TaskWithPrivatesTy);
+      Value *TaskShareds = loadSharedDataFromTaskDescriptor(Builder, TaskData);
       Builder.CreateMemCpy(TaskShareds, Alignment, Shareds, Alignment,
                            SharedsSize);
     }
     if (!OffloadingArraysToPrivatize.empty()) {
       Value *Privates =
           Builder.CreateStructGEP(TaskWithPrivatesTy, TaskData, 1);
+      Value *PrivatePointersArray = nullptr;
       for (unsigned int i = 0; i < OffloadingArraysToPrivatize.size(); ++i) {
         Value *PtrToPrivatize = OffloadingArraysToPrivatize[i];
         [[maybe_unused]] Type *ArrayType =
@@ -10266,6 +10161,23 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::emitTargetTask(
         Builder.CreateMemCpy(
             Dst, Alignment, PtrToPrivatize, Alignment,
             Builder.getInt64(M.getDataLayout().getTypeStoreSize(ElementType)));
+        if (PtrToPrivatize == PointersArray)
+          PrivatePointersArray = Dst;
+      }
+      // Snapshot the encounter-time bounds before enqueueing the task, then
+      // redirect its pointer entries to descriptors owned by that task.
+      for (auto [I, Descriptor] : llvm::enumerate(NonContiguousDescriptors)) {
+        assert(PrivatePointersArray && "missing task-private pointer array");
+        Value *Dst = Builder.CreateStructGEP(
+            PrivatesTy, Privates, OffloadingArraysToPrivatize.size() + I);
+        Builder.CreateMemCpy(
+            Dst, Alignment, Descriptor.Storage, Descriptor.Storage->getAlign(),
+            Builder.getInt64(M.getDataLayout().getTypeStoreSize(
+                Descriptor.Storage->getAllocatedType())));
+        Value *Entry = Builder.CreateConstInBoundsGEP2_32(
+            getOffloadingArrayType(PointersArray), PrivatePointersArray, 0,
+            Descriptor.MapIndex);
+        Builder.CreateAlignedStore(Dst, Entry, Alignment);
       }
     }
 
@@ -10740,6 +10652,7 @@ void OpenMPIRBuilder::emitOffloadingArraysArgument(IRBuilderBase &Builder,
   auto Int64Ty = Type::getInt64Ty(M.getContext());
   auto Int64PtrTy = UnqualPtrTy;
 
+  RTArgs.NonContiguousDescriptors = Info.RTArgs.NonContiguousDescriptors;
   if (!Info.NumberOfPtrs) {
     RTArgs.BasePointersArray = ConstantPointerNull::get(VoidPtrPtrTy);
     RTArgs.PointersArray = ConstantPointerNull::get(VoidPtrPtrTy);
@@ -10819,6 +10732,7 @@ void OpenMPIRBuilder::emitNonContiguousDescriptor(InsertPointTy AllocaIP,
     ArrayType *ArrayTy = ArrayType::get(DimTy, NonContigInfo.Dims[I]);
     AllocaInst *DimsAddr =
         Builder.CreateAlloca(ArrayTy, /* ArraySize = */ nullptr, "dims");
+    Info.RTArgs.NonContiguousDescriptors.push_back({I, DimsAddr});
     Builder.restoreIP(CodeGenIP);
     for (unsigned II = 0, EE = NonContigInfo.Dims[I]; II < EE; ++II) {
       unsigned RevIdx = EE - II - 1;
@@ -10919,7 +10833,8 @@ Expected<Function *> OpenMPIRBuilder::emitUserDefinedMapper(
                                    llvm::Value *BeginArg)>
         GenMapInfoCB,
     Type *ElemTy, StringRef FuncName, CustomMapperCallbackTy CustomMapperCB,
-    bool PreserveMemberOfFlags, bool PropagatePresentToPointee) {
+    bool PreserveMemberOfFlags, bool PropagatePresentToPointeeStorage,
+    bool PropagatePresentToNonPointeeStorage) {
   SmallVector<Type *> Params;
   Params.emplace_back(Builder.getPtrTy());
   Params.emplace_back(Builder.getPtrTy());
@@ -10993,95 +10908,90 @@ Expected<Function *> OpenMPIRBuilder::emitUserDefinedMapper(
   if (!Info)
     return Info.takeError();
 
-  // Call the runtime API __tgt_mapper_num_components to get the number of
-  // pre-existing components.
-  Value *OffloadingArgs[] = {MapperHandle};
-  Value *PreviousSize = createRuntimeFunctionCall(
-      getOrCreateRuntimeFunction(M, OMPRTL___tgt_mapper_num_components),
-      OffloadingArgs);
-  Value *ShiftedPreviousSize =
-      Builder.CreateShl(PreviousSize, Builder.getInt64(getFlagMemberOffset()));
+  // Number of components already in the mapper handle, shifted into the
+  // MEMBER_OF field; assigned below, once a conditional leading parent (if
+  // any) has been pushed, and read by pushComponent through the reference
+  // capture.
+  Value *ShiftedPreviousSize = nullptr;
 
-  // Fill up the runtime mapper handle for all components.
-  for (unsigned I = 0; I < Info->BasePointers.size(); ++I) {
-    Value *CurBaseArg = Info->BasePointers[I];
-    Value *CurBeginArg = Info->Pointers[I];
-    Value *CurSizeArg = Info->Sizes[I];
-    Value *CurNameArg = Info->Names.size()
-                            ? Info->Names[I]
-                            : Constant::getNullValue(Builder.getPtrTy());
-
-    Value *OriMapType = Builder.getInt64(
-        static_cast<std::underlying_type_t<OpenMPOffloadMappingFlags>>(
-            Info->Types[I]));
-    auto RawType =
-        static_cast<std::underlying_type_t<OpenMPOffloadMappingFlags>>(
-            Info->Types[I]);
+  // Emits a single mapper sub-component: computes the MEMBER_OF-adjusted map
+  // type, applies map-type-modifier propagation, and pushes it either via a
+  // child mapper function or __tgt_push_mapper_component. Returns the last
+  // basic block emitted, so callers can update the outer per-array-element
+  // loop's PHI incoming block.
+  //
+  // Add MEMBER_OF (ShiftedPreviousSize) to group this sub-map with the
+  // current array element (N = __tgt_mapper_num_components() at loop body
+  // start).
+  //
+  // Example 1:
+  //   struct S { int x; int *p; };
+  //
+  //   mapper:  #pragma omp declare mapper(id: S s) map(s.x, s.p[0:10])
+  //   use:     S arr[2]; ... map(arr)
+  //   entries per element:
+  //
+  //     &arr[i],      &arr[i].x,    sizeof(int),    MEMBER_OF(N)|TO|FROM
+  //     &arr[i].p[0], &arr[i].p[0], 10*sizeof(int), TO|FROM        (*)
+  //     &arr[i].p,    &arr[i].p[0], sizeof(int*),   ATTACH         (**)
+  //
+  // Example 2:
+  //   struct S1 { int x; int y; };
+  //   struct S2 { int z; S1 *s1p; };
+  //
+  //   mapper:  #pragma omp declare mapper(S2 s2) map(s2.z, s2.s1p->x,
+  //                                                  s2.s1p->y)
+  //   use:     S2 arr[2]; ... map(arr)
+  //   entries per element:
+  //
+  //     &arr[i],        &arr[i].z,      sizeof(int), MEMBER_OF(N)|TO|FROM
+  //     &arr[i].s1p[0], &arr[i].s1p->x, sizeof(s1p->x..y), ALLOC (*)
+  //     &arr[i].s1p[0], &arr[i].s1p->x, 4, MEMBER_OF(N+2)|TO|FROM (*)(***)
+  //     &arr[i].s1p[0], &arr[i].s1p->y, 4, MEMBER_OF(N+2)|TO|FROM (*)(***)
+  //     &arr[i].s1p,    &arr[i].s1p->x, sizeof(ptr), ATTACH (**)
+  //
+  //     x/y carry inner MEMBER_OF(2)
+  //          which is shifted by N to become MEMBER_OF(N+2).
+  //
+  //     HasAttachPtr is set on all of the s1p entries except the ATTACH one:
+  //     the combined ALLOC entry for the s1p->x..y block, and the individual
+  //     x/y entries that are MEMBER_OF that block, all describe storage
+  //     reached through the attach ptr arr[i].s1p.
+  //
+  // Entries of the following kinds do NOT receive a new outer MEMBER_OF
+  // linking them to the parent struct:
+  //
+  //   * (*) Entries with HasAttachPtr: they represent pointee data that
+  //     occupies a different storage block than the struct being mapped, so
+  //     they are not a member of it. They may still be MEMBER_OF an entry
+  //     within that pointee block, in which case those pre-existing bits are
+  //     shifted -- see (***).
+  //   * (**) ATTACH entries: they are not a member of anything — they just
+  //     link a ptr to its ptee.
+  //   * All entries when PreserveMemberOfFlags is set (the Flang/MLIR path):
+  //     its pre-shaped entries already carry their final MEMBER_OF bits.
+  //     TODO: set HasAttachPtr from Flang for entries whose storage is the
+  //     pointee's (e.g. s%p(0:10)) and drop PreserveMemberOfFlags in favor of
+  //     it.
+  //
+  // (***) If such an entry already has its own MEMBER_OF bits (e.g. the
+  // s1p->x/y entries above), those bits are still shifted by N.
+  auto pushComponent = [&](Value *CurBaseArg, Value *CurBeginArg,
+                           Value *CurSizeArg, Value *CurNameArg,
+                           uint64_t RawType, bool HasAttachPtrFlag,
+                           Function *ChildMapperFn) -> BasicBlock * {
+    Value *OriMapType = Builder.getInt64(RawType);
     constexpr uint64_t MemberOfMask =
         static_cast<uint64_t>(OpenMPOffloadMappingFlags::OMP_MAP_MEMBER_OF);
     constexpr uint64_t AttachBit =
         static_cast<std::underlying_type_t<OpenMPOffloadMappingFlags>>(
             OpenMPOffloadMappingFlags::OMP_MAP_ATTACH);
+    constexpr uint64_t PtrAndObjBit =
+        static_cast<std::underlying_type_t<OpenMPOffloadMappingFlags>>(
+            OpenMPOffloadMappingFlags::OMP_MAP_PTR_AND_OBJ);
 
-    // Add MEMBER_OF (ShiftedPreviousSize) to group this sub-map with the
-    // current array element (N = __tgt_mapper_num_components() at loop body
-    // start).
-    //
-    // Example 1:
-    //   struct S { int x; int *p; };
-    //
-    //   mapper:  #pragma omp declare mapper(id: S s) map(s.x, s.p[0:10])
-    //   use:     S arr[2]; ... map(arr)
-    //   entries per element:
-    //
-    //     &arr[i],      &arr[i].x,    sizeof(int),    MEMBER_OF(N)|TO|FROM
-    //     &arr[i].p[0], &arr[i].p[0], 10*sizeof(int), TO|FROM        (*)
-    //     &arr[i].p,    &arr[i].p[0], sizeof(int*),   ATTACH         (**)
-    //
-    // Example 2:
-    //   struct S1 { int x; int y; };
-    //   struct S2 { int z; S1 *s1p; };
-    //
-    //   mapper:  #pragma omp declare mapper(S2 s2) map(s2.z, s2.s1p->x,
-    //                                                  s2.s1p->y)
-    //   use:     S2 arr[2]; ... map(arr)
-    //   entries per element:
-    //
-    //     &arr[i],        &arr[i].z,      sizeof(int), MEMBER_OF(N)|TO|FROM
-    //     &arr[i].s1p[0], &arr[i].s1p->x, sizeof(s1p->x..y), ALLOC (*)
-    //     &arr[i].s1p[0], &arr[i].s1p->x, 4, MEMBER_OF(N+2)|TO|FROM (*)(***)
-    //     &arr[i].s1p[0], &arr[i].s1p->y, 4, MEMBER_OF(N+2)|TO|FROM (*)(***)
-    //     &arr[i].s1p,    &arr[i].s1p->x, sizeof(ptr), ATTACH (**)
-    //
-    //     x/y carry inner MEMBER_OF(2)
-    //          which is shifted by N to become MEMBER_OF(N+2).
-    //
-    //     HasAttachPtr is set on all of the s1p entries except the ATTACH one:
-    //     the combined ALLOC entry for the s1p->x..y block, and the individual
-    //     x/y entries that are MEMBER_OF that block, all describe storage
-    //     reached through the attach ptr arr[i].s1p.
-    //
-    // Entries of the following kinds do NOT receive a new outer MEMBER_OF
-    // linking them to the parent struct:
-    //
-    //   * (*) Entries with HasAttachPtr: they represent pointee data that
-    //     occupies a different storage block than the struct being mapped, so
-    //     they are not a member of it. They may still be MEMBER_OF an entry
-    //     within that pointee block, in which case those pre-existing bits are
-    //     shifted -- see (***).
-    //   * (**) ATTACH entries: they are not a member of anything — they just
-    //     link a ptr to its ptee.
-    //   * All entries when PreserveMemberOfFlags is set (the Flang/MLIR path):
-    //     its pre-shaped entries already carry their final MEMBER_OF bits.
-    //     TODO: set HasAttachPtr from Flang for entries whose storage is the
-    //     pointee's (e.g. s%p(0:10)) and drop PreserveMemberOfFlags in favor of
-    //     it.
-    //
-    // (***) If such an entry already has its own MEMBER_OF bits (e.g. the
-    // s1p->x/y entries above), those bits are still shifted by N.
     Value *MemberMapType;
-    if (PreserveMemberOfFlags || (RawType & AttachBit) ||
-        Info->HasAttachPtr[I]) {
+    if (PreserveMemberOfFlags || (RawType & AttachBit) || HasAttachPtrFlag) {
       if (RawType & MemberOfMask)
         MemberMapType = Builder.CreateNUWAdd(OriMapType, ShiftedPreviousSize);
       else
@@ -11158,7 +11068,6 @@ Expected<Function *> OpenMPIRBuilder::emitUserDefinedMapper(
                 OpenMPOffloadMappingFlags::OMP_MAP_TO)));
     // In case of tofrom, do nothing.
     emitBlock(EndBB, MapperFn);
-    LastBB = EndBB;
     PHINode *CurMapType =
         Builder.CreatePHI(Builder.getInt64Ty(), 4, "omp.maptype");
     CurMapType->addIncoming(AllocMapType, AllocBB);
@@ -11180,33 +11089,40 @@ Expected<Function *> OpenMPIRBuilder::emitUserDefinedMapper(
     //
     // ALWAYS/DELETE/CLOSE are propagated to every (non-ATTACH) entry.
     //
-    // PRESENT is propagated only to entries that have an attach ptr
-    // (HasAttachPtr): the pointee data, which occupies a different storage
-    // block than the struct being mapped and so is not covered by the
-    // present-check on the struct's own storage. A present modifier on the
-    // outer clause must still require that pointee to be present on the device.
+    // PRESENT propagation is controlled independently for entries describing
+    // pointee storage (HasAttachPtr) and entries describing non-pointee
+    // storage. This lets frontends select current Clang behavior (pointee only)
+    // or OpenMP 6.x behavior for mapper propagation (all eligible storage).
+    // PRESENT is not propagated to ATTACH or PTR_AND_OBJ entries.
     //
-    // This is gated on \p PropagatePresentToPointee (set by callers only for
-    // OpenMP >= 6.0). Before 6.0 the present modifier is treated as not
-    // applying to the pointee: the spec committee confirmed the divergence
-    // between the present "motion" modifier (to/from) and the present map-type
-    // modifier (map) was unintentional, to be fixed as an OpenMP 6.0 erratum,
-    // so for 5.2 present is ignored for the pointee for both map and to/from.
+    // Pointee storage is gated on \p PropagatePresentToPointeeStorage (set by
+    // caller only for OpenMP >= 6.0). Before 6.0 the present modifier is
+    // treated as not applying to the pointee: the spec committee confirmed the
+    // divergence between the present "motion" modifier (to/from) and the
+    // present map-type modifier (map) was unintentional, to be fixed as an
+    // OpenMP 6.0 erratum, so for 5.2 present is ignored for the pointee for
+    // both map and to/from.
     //
-    // TODO: PRESENT should also be propagated to the struct's own members
-    // (e.g. the s.x, s.y of map(present, mapper(id): s)) so that an absent
-    // member triggers the present-check. We cannot do that yet: while pointer
-    // members are mapped with PTR_AND_OBJ, a single combined entry allocates
-    // the whole struct (including the pointer's storage), so propagating
-    // PRESENT to it would wrongly require the pointer's pointee to be present.
-    // Enable member propagation once Clang stops emitting PTR_AND_OBJ and uses
-    // attach-style maps throughout.
+    // Non-pointee storage is gated on \p PropagatePresentToNonPointeeStorage:
+    // PRESENT is ten propagated to the struct's own members (e.g. the s.x,
+    // s.y of map(present, mapper(id): s)) so that an absent member triggers
+    // the present-check.
+    //
+    // Present cannot be mapped to members with PTR_AND_OBJ, a single combined
+    // entry allocates the whole struct (including the pointer's storage),
+    // so propagating PRESENT to it would wrongly require the pointer's
+    // pointee to be present.
     uint64_t ModifierBits =
         static_cast<std::underlying_type_t<OpenMPOffloadMappingFlags>>(
             OpenMPOffloadMappingFlags::OMP_MAP_ALWAYS |
             OpenMPOffloadMappingFlags::OMP_MAP_DELETE |
             OpenMPOffloadMappingFlags::OMP_MAP_CLOSE);
-    if (PropagatePresentToPointee && Info->HasAttachPtr[I])
+    bool IsPresentEligibleStorage = !(RawType & (AttachBit | PtrAndObjBit));
+    bool PropagatePresent =
+        IsPresentEligibleStorage &&
+        (HasAttachPtrFlag ? PropagatePresentToPointeeStorage
+                          : PropagatePresentToNonPointeeStorage);
+    if (PropagatePresent)
       ModifierBits |=
           static_cast<std::underlying_type_t<OpenMPOffloadMappingFlags>>(
               OpenMPOffloadMappingFlags::OMP_MAP_PRESENT);
@@ -11223,13 +11139,9 @@ Expected<Function *> OpenMPIRBuilder::emitUserDefinedMapper(
 
     Value *OffloadingArgs[] = {MapperHandle, CurBaseArg,   CurBeginArg,
                                CurSizeArg,   FinalMapType, CurNameArg};
-
-    auto ChildMapperFn = CustomMapperCB(I);
-    if (!ChildMapperFn)
-      return ChildMapperFn.takeError();
-    if (*ChildMapperFn) {
+    if (ChildMapperFn) {
       // Call the corresponding mapper function.
-      createRuntimeFunctionCall(*ChildMapperFn, OffloadingArgs)
+      createRuntimeFunctionCall(ChildMapperFn, OffloadingArgs)
           ->setDoesNotThrow();
     } else {
       // Call the runtime API __tgt_push_mapper_component to fill up the runtime
@@ -11238,6 +11150,93 @@ Expected<Function *> OpenMPIRBuilder::emitUserDefinedMapper(
           getOrCreateRuntimeFunction(M, OMPRTL___tgt_push_mapper_component),
           OffloadingArgs);
     }
+    return EndBB;
+  };
+
+  // A leading parent synthesized for the dynamic segments is pushed only when
+  // some segment will contribute components. Its own map type carries no
+  // MEMBER_OF bits, so it does not read ShiftedPreviousSize.
+  unsigned FirstStaticIdx = 0;
+  if (Info->LeadingParentCond) {
+    assert(PreserveMemberOfFlags &&
+           "conditional leading parent requires pre-shaped MEMBER_OF flags");
+    assert(!Info->BasePointers.empty() && "no leading parent component");
+    BasicBlock *PushBB =
+        BasicBlock::Create(M.getContext(), "omp.iterparent.push");
+    BasicBlock *ContBB =
+        BasicBlock::Create(M.getContext(), "omp.iterparent.cont");
+    Builder.CreateCondBr(Info->LeadingParentCond, PushBB, ContBB);
+    emitBlock(PushBB, MapperFn);
+    Value *CurNameArg = Info->Names.size()
+                            ? Info->Names[0]
+                            : Constant::getNullValue(Builder.getPtrTy());
+    pushComponent(
+        Info->BasePointers[0], Info->Pointers[0], Info->Sizes[0], CurNameArg,
+        static_cast<std::underlying_type_t<OpenMPOffloadMappingFlags>>(
+            Info->Types[0]),
+        Info->HasAttachPtr[0], /*ChildMapperFn=*/nullptr);
+    Builder.CreateBr(ContBB);
+    emitBlock(ContBB, MapperFn);
+    LastBB = ContBB;
+    FirstStaticIdx = 1;
+  }
+
+  // Call the runtime API __tgt_mapper_num_components to get the number of
+  // pre-existing components. The compile-time MEMBER_OF indices count the
+  // leading parent as component 0 whether or not it was pushed; reading the
+  // count after that push and subtracting one yields the right base in both
+  // cases (N if pushed, N - 1 if skipped, N being the count at body start).
+  Value *OffloadingArgs[] = {MapperHandle};
+  Value *PreviousSize = createRuntimeFunctionCall(
+      getOrCreateRuntimeFunction(M, OMPRTL___tgt_mapper_num_components),
+      OffloadingArgs);
+  if (Info->LeadingParentCond)
+    PreviousSize = Builder.CreateSub(PreviousSize, Builder.getInt64(1));
+  ShiftedPreviousSize =
+      Builder.CreateShl(PreviousSize, Builder.getInt64(getFlagMemberOffset()));
+
+  // Fill up the runtime mapper handle for all statically-known components.
+  for (unsigned I = FirstStaticIdx; I < Info->BasePointers.size(); ++I) {
+    Value *CurNameArg = Info->Names.size()
+                            ? Info->Names[I]
+                            : Constant::getNullValue(Builder.getPtrTy());
+    Expected<Function *> ChildMapperFn = CustomMapperCB(I);
+    if (!ChildMapperFn)
+      return ChildMapperFn.takeError();
+    LastBB = pushComponent(
+        Info->BasePointers[I], Info->Pointers[I], Info->Sizes[I], CurNameArg,
+        static_cast<std::underlying_type_t<OpenMPOffloadMappingFlags>>(
+            Info->Types[I]),
+        Info->HasAttachPtr[I], *ChildMapperFn);
+  }
+
+  // Fill up the runtime mapper handle for components whose count is only
+  // known at runtime (produced by an `iterator` modifier on the mapper's own
+  // map clause): push each one individually, from inside a generated loop,
+  // via the same __tgt_push_mapper_component call used above.
+  for (MapInfosTy::DynamicSegment &Seg : Info->DynamicSegments) {
+    LocationDescription Loc(Builder);
+    auto BodyGen = [&](InsertPointTy BodyIP, Value *LinearIV) -> Error {
+      Builder.restoreIP(BodyIP);
+      Expected<SmallVector<Value *, 3>> EntryOrErr =
+          Seg.GenEntry(Builder, LinearIV);
+      if (!EntryOrErr)
+        return EntryOrErr.takeError();
+      SmallVector<Value *, 3> &Entry = *EntryOrErr;
+      pushComponent(
+          Entry[0], Entry[1], Entry[2],
+          Constant::getNullValue(Builder.getPtrTy()),
+          static_cast<std::underlying_type_t<OpenMPOffloadMappingFlags>>(
+              Seg.Type),
+          Seg.HasAttachPtr, Seg.ChildMapperFn);
+      return Error::success();
+    };
+    InsertPointOrErrorTy AfterIP =
+        createIteratorLoop(Loc, Seg.Count, BodyGen, "mapper.iterator");
+    if (!AfterIP)
+      return AfterIP.takeError();
+    Builder.restoreIP(*AfterIP);
+    LastBB = Builder.GetInsertBlock();
   }
 
   // Update the pointer to point to the next element that needs to be mapped,
@@ -11546,67 +11545,6 @@ Error OpenMPIRBuilder::emitIfClause(Value *Cond, BodyGenCallbackTy ThenGen,
   return Error::success();
 }
 
-bool OpenMPIRBuilder::checkAndEmitFlushAfterAtomic(
-    const LocationDescription &Loc, llvm::AtomicOrdering AO, AtomicKind AK) {
-  assert(!(AO == AtomicOrdering::NotAtomic ||
-           AO == llvm::AtomicOrdering::Unordered) &&
-         "Unexpected Atomic Ordering.");
-
-  bool Flush = false;
-  llvm::AtomicOrdering FlushAO = AtomicOrdering::Monotonic;
-
-  switch (AK) {
-  case Read:
-    if (AO == AtomicOrdering::Acquire || AO == AtomicOrdering::AcquireRelease ||
-        AO == AtomicOrdering::SequentiallyConsistent) {
-      FlushAO = AtomicOrdering::Acquire;
-      Flush = true;
-    }
-    break;
-  case Write:
-  case Compare:
-  case Update:
-    if (AO == AtomicOrdering::Release || AO == AtomicOrdering::AcquireRelease ||
-        AO == AtomicOrdering::SequentiallyConsistent) {
-      FlushAO = AtomicOrdering::Release;
-      Flush = true;
-    }
-    break;
-  case Capture:
-    switch (AO) {
-    case AtomicOrdering::Acquire:
-      FlushAO = AtomicOrdering::Acquire;
-      Flush = true;
-      break;
-    case AtomicOrdering::Release:
-      FlushAO = AtomicOrdering::Release;
-      Flush = true;
-      break;
-    case AtomicOrdering::AcquireRelease:
-    case AtomicOrdering::SequentiallyConsistent:
-      FlushAO = AtomicOrdering::AcquireRelease;
-      Flush = true;
-      break;
-    default:
-      // do nothing - leave silently.
-      break;
-    }
-  }
-
-  if (Flush) {
-    // Currently Flush RT call still doesn't take memory_ordering, so for when
-    // that happens, this tries to do the resolution of which atomic ordering
-    // to use with but issue the flush call
-    // TODO: pass `FlushAO` after memory ordering support is added
-    (void)FlushAO;
-    emitFlush(Loc);
-  }
-
-  // for AO == AtomicOrdering::Monotonic and  all other case combinations
-  // do nothing
-  return Flush;
-}
-
 OpenMPIRBuilder::InsertPointTy
 OpenMPIRBuilder::createAtomicRead(const LocationDescription &Loc,
                                   AtomicOpValue &X, AtomicOpValue &V,
@@ -11654,7 +11592,6 @@ OpenMPIRBuilder::createAtomicRead(const LocationDescription &Loc,
       XRead = Builder.CreateIntToPtr(XLoad, XElemTy, "atomic.ptr.cast");
     }
   }
-  checkAndEmitFlushAfterAtomic(Loc, AO, AtomicKind::Read);
   Builder.CreateStore(XRead, V.Var, V.IsVolatile);
   return Builder.saveIP();
 }
@@ -11695,15 +11632,13 @@ OpenMPIRBuilder::createAtomicWrite(const LocationDescription &Loc,
     XSt->setAtomic(AO);
   }
 
-  checkAndEmitFlushAfterAtomic(Loc, AO, AtomicKind::Write);
   return Builder.saveIP();
 }
 
 OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createAtomicUpdate(
     const LocationDescription &Loc, InsertPointTy AllocaIP, AtomicOpValue &X,
     Value *Expr, AtomicOrdering AO, AtomicRMWInst::BinOp RMWOp,
-    AtomicUpdateCallbackTy &UpdateOp, bool IsXBinopExpr,
-    bool IsIgnoreDenormalMode, bool IsFineGrainedMemory, bool IsRemoteMemory) {
+    AtomicUpdateCallbackTy &UpdateOp, bool IsXBinopExpr, AtomicControl AC) {
   assert(!isConflictIP(Loc.IP, AllocaIP) && "IPs must not be ambiguous");
   if (!updateToLocation(Loc))
     return Loc.IP;
@@ -11718,12 +11653,11 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createAtomicUpdate(
            "OMP atomic update expected a scalar or struct type");
   });
 
-  Expected<std::pair<Value *, Value *>> AtomicResult = emitAtomicUpdate(
-      AllocaIP, X.Var, X.ElemTy, Expr, AO, RMWOp, UpdateOp, X.IsVolatile,
-      IsXBinopExpr, IsIgnoreDenormalMode, IsFineGrainedMemory, IsRemoteMemory);
+  Expected<std::pair<Value *, Value *>> AtomicResult =
+      emitAtomicUpdate(AllocaIP, X.Var, X.ElemTy, Expr, AO, RMWOp, UpdateOp,
+                       X.IsVolatile, IsXBinopExpr, AC);
   if (!AtomicResult)
     return AtomicResult.takeError();
-  checkAndEmitFlushAfterAtomic(Loc, AO, AtomicKind::Update);
   return Builder.saveIP();
 }
 
@@ -11791,11 +11725,24 @@ static AtomicOrdering TransformReleaseAcquireRelease(AtomicOrdering AO) {
   return LoadAO;
 }
 
+static void setAtomicRMWMetadata(AtomicRMWInst *RMWInst, const Triple &T,
+                                 AtomicControl AC) {
+  MDNode *Empty = MDNode::get(RMWInst->getContext(), {});
+  if (AC.IgnoreDenormalMode)
+    RMWInst->setMetadata(LLVMContext::MD_atomic_ignore_denormal_mode, Empty);
+  if (T.isAMDGPU()) {
+    if (!AC.FineGrainedMemory)
+      RMWInst->setMetadata("amdgpu.no.fine.grained.memory", Empty);
+    if (!AC.RemoteMemory)
+      RMWInst->setMetadata("amdgpu.no.remote.memory", Empty);
+  }
+}
+
 Expected<std::pair<Value *, Value *>> OpenMPIRBuilder::emitAtomicUpdate(
     InsertPointTy AllocaIP, Value *X, Type *XElemTy, Value *Expr,
     AtomicOrdering AO, AtomicRMWInst::BinOp RMWOp,
     AtomicUpdateCallbackTy &UpdateOp, bool VolatileX, bool IsXBinopExpr,
-    bool IsIgnoreDenormalMode, bool IsFineGrainedMemory, bool IsRemoteMemory) {
+    AtomicControl AC) {
   // TODO: handle the case where XElemTy is not byte-sized or not a power of 2.
   bool emitRMWOp = false;
   switch (RMWOp) {
@@ -11830,17 +11777,7 @@ Expected<std::pair<Value *, Value *>> OpenMPIRBuilder::emitAtomicUpdate(
   if (emitRMWOp) {
     AtomicRMWInst *RMWInst =
         Builder.CreateAtomicRMW(RMWOp, X, Expr, llvm::MaybeAlign(), AO);
-    if (IsIgnoreDenormalMode)
-      RMWInst->setMetadata(llvm::LLVMContext::MD_atomic_ignore_denormal_mode,
-                           llvm::MDNode::get(Builder.getContext(), {}));
-    if (T.isAMDGPU()) {
-      if (!IsFineGrainedMemory)
-        RMWInst->setMetadata("amdgpu.no.fine.grained.memory",
-                             llvm::MDNode::get(Builder.getContext(), {}));
-      if (!IsRemoteMemory)
-        RMWInst->setMetadata("amdgpu.no.remote.memory",
-                             llvm::MDNode::get(Builder.getContext(), {}));
-    }
+    setAtomicRMWMetadata(RMWInst, T, AC);
     Res.first = RMWInst;
     // not needed except in case of postfix captures. Generate anyway for
     // consistency with the else part. Will be removed with any DCE pass.
@@ -11974,7 +11911,7 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createAtomicCapture(
     AtomicOpValue &V, Value *Expr, AtomicOrdering AO,
     AtomicRMWInst::BinOp RMWOp, AtomicUpdateCallbackTy &UpdateOp,
     bool UpdateExpr, bool IsPostfixUpdate, bool IsXBinopExpr,
-    bool IsIgnoreDenormalMode, bool IsFineGrainedMemory, bool IsRemoteMemory) {
+    AtomicControl AC) {
   if (!updateToLocation(Loc))
     return Loc.IP;
 
@@ -11991,16 +11928,15 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createAtomicCapture(
   // If UpdateExpr is 'x' updated with some `expr` not based on 'x',
   // 'x' is simply atomically rewritten with 'expr'.
   AtomicRMWInst::BinOp AtomicOp = (UpdateExpr ? RMWOp : AtomicRMWInst::Xchg);
-  Expected<std::pair<Value *, Value *>> AtomicResult = emitAtomicUpdate(
-      AllocaIP, X.Var, X.ElemTy, Expr, AO, AtomicOp, UpdateOp, X.IsVolatile,
-      IsXBinopExpr, IsIgnoreDenormalMode, IsFineGrainedMemory, IsRemoteMemory);
+  Expected<std::pair<Value *, Value *>> AtomicResult =
+      emitAtomicUpdate(AllocaIP, X.Var, X.ElemTy, Expr, AO, AtomicOp, UpdateOp,
+                       X.IsVolatile, IsXBinopExpr, AC);
   if (!AtomicResult)
     return AtomicResult.takeError();
   Value *CapturedVal =
       (IsPostfixUpdate ? AtomicResult->first : AtomicResult->second);
   Builder.CreateStore(CapturedVal, V.Var, V.IsVolatile);
 
-  checkAndEmitFlushAfterAtomic(Loc, AO, AtomicKind::Capture);
   return Builder.saveIP();
 }
 
@@ -12008,18 +11944,20 @@ OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createAtomicCompare(
     const LocationDescription &Loc, AtomicOpValue &X, AtomicOpValue &V,
     AtomicOpValue &R, Value *E, Value *D, AtomicOrdering AO,
     omp::OMPAtomicCompareOp Op, bool IsXBinopExpr, bool IsPostfixUpdate,
-    bool IsFailOnly, bool IsWeak) {
+    bool IsFailOnly, bool IsWeak, AtomicControl AC, SyncScope::ID SSID) {
 
   AtomicOrdering Failure = AtomicCmpXchgInst::getStrongestFailureOrdering(AO);
   return createAtomicCompare(Loc, X, V, R, E, D, AO, Op, IsXBinopExpr,
-                             IsPostfixUpdate, IsFailOnly, Failure, IsWeak);
+                             IsPostfixUpdate, IsFailOnly, Failure, IsWeak, AC,
+                             SSID);
 }
 
 OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createAtomicCompare(
     const LocationDescription &Loc, AtomicOpValue &X, AtomicOpValue &V,
     AtomicOpValue &R, Value *E, Value *D, AtomicOrdering AO,
     omp::OMPAtomicCompareOp Op, bool IsXBinopExpr, bool IsPostfixUpdate,
-    bool IsFailOnly, AtomicOrdering Failure, bool IsWeak) {
+    bool IsFailOnly, AtomicOrdering Failure, bool IsWeak, AtomicControl AC,
+    SyncScope::ID SSID) {
 
   if (!updateToLocation(Loc))
     return Loc.IP;
@@ -12077,7 +12015,7 @@ OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createAtomicCompare(
       // Load X atomically.
       LoadInst *XCurr = Builder.CreateLoad(IntCastTy, X.Var,
                                            X.Var->getName() + ".atomic.load");
-      XCurr->setAtomic(AtomicOrdering::Monotonic);
+      XCurr->setAtomic(AtomicOrdering::Monotonic, SSID);
       Value *XFP = Builder.CreateBitCast(XCurr, X.ElemTy);
 
       // IEEE 754: NaN != NaN, but cmpxchg would succeed if E and X have
@@ -12123,7 +12061,7 @@ OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createAtomicCompare(
       // ZeroBB: cmpxchg with X's loaded bit-pattern.
       Builder.SetInsertPoint(ZeroBB);
       AtomicCmpXchgInst *ResZero = Builder.CreateAtomicCmpXchg(
-          X.Var, XCurr, DBCast, MaybeAlign(), AO, Failure);
+          X.Var, XCurr, DBCast, MaybeAlign(), AO, Failure, SSID);
       ResZero->setWeak(IsWeak);
       Value *OldZero = Builder.CreateExtractValue(ResZero, /*Idxs=*/0);
       Value *OkZero = Builder.CreateExtractValue(ResZero, /*Idxs=*/1);
@@ -12132,7 +12070,7 @@ OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createAtomicCompare(
       // NormalBB: original bitwise cmpxchg.
       Builder.SetInsertPoint(NormalBB);
       AtomicCmpXchgInst *ResNormal = Builder.CreateAtomicCmpXchg(
-          X.Var, EBCast, DBCast, MaybeAlign(), AO, Failure);
+          X.Var, EBCast, DBCast, MaybeAlign(), AO, Failure, SSID);
       ResNormal->setWeak(IsWeak);
       Value *OldNormal = Builder.CreateExtractValue(ResNormal, /*Idxs=*/0);
       Value *OkNormal = Builder.CreateExtractValue(ResNormal, /*Idxs=*/1);
@@ -12169,10 +12107,10 @@ OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createAtomicCompare(
         Value *EBCast = Builder.CreateBitCast(E, IntCastTy);
         Value *DBCast = Builder.CreateBitCast(D, IntCastTy);
         Result = Builder.CreateAtomicCmpXchg(X.Var, EBCast, DBCast,
-                                             MaybeAlign(), AO, Failure);
+                                             MaybeAlign(), AO, Failure, SSID);
       } else {
-        Result =
-            Builder.CreateAtomicCmpXchg(X.Var, E, D, MaybeAlign(), AO, Failure);
+        Result = Builder.CreateAtomicCmpXchg(X.Var, E, D, MaybeAlign(), AO,
+                                             Failure, SSID);
       }
       Result->setWeak(IsWeak);
 
@@ -12325,7 +12263,8 @@ OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createAtomicCompare(
     }
 
     AtomicRMWInst *OldValue =
-        Builder.CreateAtomicRMW(NewOp, X.Var, E, MaybeAlign(), AO);
+        Builder.CreateAtomicRMW(NewOp, X.Var, E, MaybeAlign(), AO, SSID);
+    setAtomicRMWMetadata(OldValue, T, AC);
     if (V.Var) {
       Value *CapturedValue = nullptr;
       if (IsPostfixUpdate) {
@@ -12360,8 +12299,6 @@ OpenMPIRBuilder::InsertPointTy OpenMPIRBuilder::createAtomicCompare(
       Builder.CreateStore(CapturedValue, V.Var, V.IsVolatile);
     }
   }
-
-  checkAndEmitFlushAfterAtomic(Loc, AO, AtomicKind::Compare);
 
   return Builder.saveIP();
 }
@@ -12691,6 +12628,7 @@ void OpenMPIRBuilder::createOffloadEntriesAndInfoMetadata(
                         TargetRegionEntryInfo>,
               16>
       OrderedEntries(OffloadInfoManager.size());
+  SmallVector<MDNode *, 16> OrderedMetadata(OffloadInfoManager.size());
 
   // Auxiliary methods to create metadata values and strings.
   auto &&GetMDInt = [this](unsigned V) {
@@ -12702,7 +12640,7 @@ void OpenMPIRBuilder::createOffloadEntriesAndInfoMetadata(
   // Create the offloading info metadata node.
   NamedMDNode *MD = M.getOrInsertNamedMetadata("omp_offload.info");
   auto &&TargetRegionMetadataEmitter =
-      [&C, MD, &OrderedEntries, &GetMDInt, &GetMDString](
+      [&C, &OrderedMetadata, &OrderedEntries, &GetMDInt, &GetMDString](
           const TargetRegionEntryInfo &EntryInfo,
           const OffloadEntriesInfoManager::OffloadEntryInfoTargetRegion &E) {
         // Generate metadata for target regions. Each entry of this metadata
@@ -12725,15 +12663,14 @@ void OpenMPIRBuilder::createOffloadEntriesAndInfoMetadata(
         // Save this entry in the right position of the ordered entries array.
         OrderedEntries[E.getOrder()] = std::make_pair(&E, EntryInfo);
 
-        // Add metadata to the named metadata node.
-        MD->addOperand(MDNode::get(C, Ops));
+        OrderedMetadata[E.getOrder()] = MDNode::get(C, Ops);
       };
 
   OffloadInfoManager.actOnTargetRegionEntriesInfo(TargetRegionMetadataEmitter);
 
   // Create function that emits metadata for each device global variable entry;
   auto &&DeviceGlobalVarMetadataEmitter =
-      [&C, &OrderedEntries, &GetMDInt, &GetMDString, MD](
+      [&C, &OrderedMetadata, &OrderedEntries, &GetMDInt, &GetMDString](
           StringRef MangledName,
           const OffloadEntriesInfoManager::OffloadEntryInfoDeviceGlobalVar &E) {
         // Generate metadata for global variables. Each entry of this metadata
@@ -12750,12 +12687,16 @@ void OpenMPIRBuilder::createOffloadEntriesAndInfoMetadata(
         TargetRegionEntryInfo varInfo(MangledName, 0, 0, 0);
         OrderedEntries[E.getOrder()] = std::make_pair(&E, varInfo);
 
-        // Add metadata to the named metadata node.
-        MD->addOperand(MDNode::get(C, Ops));
+        OrderedMetadata[E.getOrder()] = MDNode::get(C, Ops);
       };
 
   OffloadInfoManager.actOnDeviceGlobalVarEntriesInfo(
       DeviceGlobalVarMetadataEmitter);
+
+  for (MDNode *Node : OrderedMetadata) {
+    assert(Node && "All ordered metadata entries must exist!");
+    MD->addOperand(Node);
+  }
 
   for (const auto &E : OrderedEntries) {
     assert(E.first && "All ordered entries must exist!");

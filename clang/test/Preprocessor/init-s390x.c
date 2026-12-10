@@ -198,6 +198,7 @@
 // S390X-ZOS:       #define __64BIT__ 1
 // S390X-ZOS:       #define __BFP__ 1
 // S390X-ZOS:       #define __BOOL__ 1
+// S390X-ZOS:       #define __CHARSET_LIB 1
 // S390X-ZOS:       #define __COMPILER_VER__ 0x50000000
 // S390X-ZOS:       #define __LONGNAME__ 1
 // S390X-ZOS:       #define __MVS__ 1

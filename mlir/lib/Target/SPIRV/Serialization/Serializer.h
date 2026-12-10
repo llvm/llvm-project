@@ -42,8 +42,8 @@ void encodeInstructionInto(SmallVectorImpl<uint32_t> &binary, spirv::Opcode op,
 /// the SPIR-V spec.
 class Serializer {
 public:
-  /// Creates a serializer for the given SPIR-V `module`.
-  explicit Serializer(spirv::ModuleOp module,
+  /// Creates a serializer for the given SPIR-V `moduleOp`.
+  explicit Serializer(spirv::ModuleOp moduleOp,
                       const SerializationOptions &options);
 
   /// Serializes the remembered SPIR-V module.
@@ -226,6 +226,11 @@ private:
     return constIDMap.lookup(value);
   }
 
+  uint32_t
+  getConstantCompositeID(std::pair<Attribute, Type> valueTypePair) const {
+    return constCompositeIDMap.lookup(valueTypePair);
+  }
+
   uint32_t getConstantCompositeReplicateID(
       std::pair<Attribute, Type> valueTypePair) const {
     return constCompositeReplicateIDMap.lookup(valueTypePair);
@@ -399,7 +404,7 @@ private:
 
 private:
   /// The SPIR-V module to be serialized.
-  spirv::ModuleOp module;
+  spirv::ModuleOp moduleOp;
 
   /// An MLIR builder for getting MLIR constructs.
   mlir::Builder mlirBuilder;
@@ -482,6 +487,9 @@ private:
   /// Map from constant values to their <id>s.
   DenseMap<Attribute, uint32_t> constIDMap;
 
+  /// Map from a composite constant's value and type to their <id>s.
+  DenseMap<std::pair<Attribute, Type>, uint32_t> constCompositeIDMap;
+
   /// Map from a replicated composite constant's value and type to their <id>s.
   DenseMap<std::pair<Attribute, Type>, uint32_t> constCompositeReplicateIDMap;
 
@@ -502,6 +510,10 @@ private:
 
   /// Map from the Type to the <id> that represents undef value of that type.
   DenseMap<Type, uint32_t> undefValIDMap;
+
+  /// Map from function symbol to the <id> of its
+  /// OpConstantFunctionPointerINTEL.
+  llvm::StringMap<uint32_t> functionPointerIDMap;
 
   /// Map from results of normal operations to their <id>s.
   DenseMap<Value, uint32_t> valueIDMap;

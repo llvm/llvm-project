@@ -69,6 +69,7 @@ device. Some functions are implemented fully on the GPU, while others require a
 | strstr        | {{ check }} |              |
 | strtok        | {{ check }} |              |
 | strtok_r      | {{ check }} |              |
+| strverscmp    | {{ check }} |              |
 | strxfrm       | {{ check }} |              |
 
 ## strings.h
