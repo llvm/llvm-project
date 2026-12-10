@@ -633,9 +633,10 @@ RISCVRegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
     break;
   }
   case TargetOpcode::G_EXTRACT_VECTOR_ELT: {
+    // Integer extracts are legalized to G_VMV_X_S, so this is an FP extract of
+    // element 0, which is selected to vfmv.f.s.
     LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
-    OpdsMapping[0] = DstTy.isFloat() ? getFPValueMapping(DstTy.getSizeInBits())
-                                     : GPRValueMapping;
+    OpdsMapping[0] = getFPValueMapping(DstTy.getSizeInBits());
     OpdsMapping[1] = getVRBValueMapping(MRI.getType(MI.getOperand(1).getReg())
                                             .getSizeInBits()
                                             .getKnownMinValue());
