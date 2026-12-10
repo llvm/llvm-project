@@ -78,21 +78,21 @@ func.func @brgemm_hf8_A_flat_B_flat(%arg0: !memrefA, %arg1: !memrefB,
           %17 = vector.transfer_read %subview_1[%c0, %c0, %c48], %1
               {in_bounds = [true, true, true]} : !subB, !vecB
           %18 = vector.contract #trait %12, %14, %arg15
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %19 = vector.contract #trait %12, %15, %arg16
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %20 = vector.contract #trait %12, %16, %arg17
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %21 = vector.contract #trait %12, %17, %arg18
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %22 = vector.contract #trait %13, %14, %arg19
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %23 = vector.contract #trait %13, %15, %arg20
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %24 = vector.contract #trait %13, %16, %arg21
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %25 = vector.contract #trait %13, %17, %arg22
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           scf.yield %18, %19, %20, %21, %22, %23, %24, %25
               : !vecC, !vecC, !vecC, !vecC, !vecC, !vecC, !vecC, !vecC
         }
@@ -1059,21 +1059,21 @@ func.func @brgemm_hf8_A_vnni_trans_B_vnni(%arg0: !memrefA, %arg1: !memrefB,
           %17 = vector.transfer_read %subview_1[%c0, %c0, %c48, %c0], %1
               {in_bounds = [true, true, true, true]} : !subB, !vecB
           %18 = vector.contract #trait %12, %14, %arg15
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %19 = vector.contract #trait %12, %15, %arg16
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %20 = vector.contract #trait %12, %16, %arg17
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %21 = vector.contract #trait %12, %17, %arg18
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %22 = vector.contract #trait %13, %14, %arg19
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %23 = vector.contract #trait %13, %15, %arg20
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %24 = vector.contract #trait %13, %16, %arg21
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %25 = vector.contract #trait %13, %17, %arg22
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           scf.yield %18, %19, %20, %21, %22, %23, %24, %25
               : !vecC, !vecC, !vecC, !vecC, !vecC, !vecC, !vecC, !vecC
         }

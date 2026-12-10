@@ -84,7 +84,8 @@ static Value getSourceBuffer(Value operand) {
   return srcBuff;
 }
 
-static SmallVector<int64_t> getNonUnitDims(VectorType type) {
+// Returns the dims that are neither unit nor the 16-wide tile size.
+static SmallVector<int64_t> getNonTileNonUnitDims(VectorType type) {
   SmallVector<int64_t> dims;
   llvm::copy_if(type.getShape(), std::back_inserter(dims),
                 [](int64_t dim) { return dim != 16 && dim != 1; });
@@ -104,12 +105,12 @@ static LogicalResult validateContractOp(vector::ContractionOp contractOp,
     return failure();
 
   auto accTy = dyn_cast<VectorType>(contractOp.getAccType());
-  if (!accTy || !getNonUnitDims(accTy).empty())
+  if (!accTy || !getNonTileNonUnitDims(accTy).empty())
     return failure();
 
   // Flat i8/f8 operands have K == 16, so no extra dim is expected.
   auto hasValidKDim = [&](VectorType type) {
-    SmallVector<int64_t> dims = getNonUnitDims(type);
+    SmallVector<int64_t> dims = getNonTileNonUnitDims(type);
     if (kDim == 16)
       return dims.empty();
     return dims.size() == 1 && dims[0] == kDim;
