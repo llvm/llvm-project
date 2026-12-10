@@ -45,9 +45,6 @@ public:
   };
 
 private:
-  /// Parallel outlined function work for workers to execute.
-  llvm::SmallVector<llvm::Function *, 16> Work;
-
   struct EntryFunctionState {
     SourceLocation Loc;
   };

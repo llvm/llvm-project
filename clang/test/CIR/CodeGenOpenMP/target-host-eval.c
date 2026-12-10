@@ -109,3 +109,31 @@ void parallel_without_loop() {
 // CIR-DEVICE-NEXT:    omp.target kernel_type(generic) {
 // CIR-DEVICE-NEXT:      omp.parallel {
 // CIR-DEVICE:             cir.call @work(
+
+// The composite `distribute parallel for` also emits its own copy of the
+// lower bound inside the omp.target.
+void variable_lb_composite(int n) {
+#pragma omp target teams distribute parallel for map(to: n)
+  for (int i = n; i < 10; ++i)
+    work(i);
+}
+
+// CIR-HOST-LABEL: cir.func{{.*}}@variable_lb_composite
+// CIR-HOST:         %[[HOST_LB:.*]] = cir.alloca ".capture_expr." align(4) init : !cir.ptr<!s32i>
+// CIR-HOST:         cir.store align(4) %{{.*}}, %[[HOST_LB]]
+// CIR-HOST:         omp.target kernel_type(spmd) host_eval(%{{.*}} -> %[[AZERO:.*]], %{{.*}} -> %[[ATRIPCOUNT:.*]], %{{.*}} -> %[[AONE:.*]] : i32, i32, i32) map_entries(%{{.*}} -> %[[N:.*]] : !cir.ptr<!s32i>) {
+// CIR-HOST-NEXT:      omp.teams {
+// CIR-HOST-NEXT:        %[[LB:.*]] = cir.alloca ".capture_expr." align(4) init : !cir.ptr<!s32i>
+// CIR-HOST:             %[[LB_VAL:.*]] = cir.load align(4) %[[N]] : !cir.ptr<!s32i>, !s32i
+// CIR-HOST-NEXT:        cir.store align(4) %[[LB_VAL]], %[[LB]]
+// CIR-HOST:             omp.parallel
+// CIR-HOST:               omp.distribute {
+// CIR-HOST-NEXT:            omp.wsloop {
+// CIR-HOST-NEXT:              omp.loop_nest (%{{.*}}) : i32 = (%[[AZERO]]) to (%[[ATRIPCOUNT]]) step (%[[AONE]]) {
+// CIR-HOST:                     cir.load align(4) %[[LB]] : !cir.ptr<!s32i>, !s32i
+// CIR-HOST:                     cir.call @work(
+
+// CIR-DEVICE-LABEL: cir.func{{.*}}@variable_lb_composite
+// CIR-DEVICE:         omp.target kernel_type(spmd) map_entries(
+// CIR-DEVICE:           omp.teams {
+// CIR-DEVICE:             omp.loop_nest

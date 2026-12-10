@@ -59,7 +59,7 @@ public:
 
       bool TraverseDecl(Decl *D) override {
         llvm::SaveAndRestore SavedDecl(DeclWithIssue);
-        if (D && (isa<FunctionDecl>(D) || isa<ObjCMethodDecl>(D)))
+        if (isa_and_nonnull<FunctionDecl, ObjCMethodDecl>(D))
           DeclWithIssue = D;
         return DynamicRecursiveASTVisitor::TraverseDecl(D);
       }

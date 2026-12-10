@@ -148,12 +148,12 @@ std::unique_ptr<CIRCXXABI> createItaniumCXXABI(LowerModule &lm) {
         /*use32BitVTableOffsetABI=*/true);
 
   case clang::TargetCXXABI::GenericItanium:
+  case clang::TargetCXXABI::Fuchsia:
     return std::make_unique<LowerItaniumCXXABI>(lm);
 
   case clang::TargetCXXABI::GenericARM:
   case clang::TargetCXXABI::iOS:
   case clang::TargetCXXABI::WatchOS:
-  case clang::TargetCXXABI::Fuchsia:
   case clang::TargetCXXABI::GenericMIPS:
   case clang::TargetCXXABI::WebAssembly:
   case clang::TargetCXXABI::XL:
@@ -279,7 +279,7 @@ mlir::TypedAttr LowerItaniumCXXABI::lowerMethodConstant(
     // The member pointer holds the offset in bytes of the vtable entry from the
     // address point.
     uint64_t vtableOffset = attr.getVtableIndex().value() *
-                            cir::getVTableEntrySize(lm.getModule(), layout);
+                            cir::getVTableEntrySize(attr.getContext(), layout);
 
     if (useARMMethodPtrABI) {
       // ARM C++ ABI 3.2.1:
@@ -378,8 +378,8 @@ void LowerItaniumCXXABI::lowerGetMethod(
                             op.getObject().getType().getAddrSpace());
   mlir::Value thisVoidPtr = cir::CastOp::create(
       locBuilder, thisVoidPtrTy, cir::CastKind::bitcast, loweredObjectPtr);
-  thisArg =
-      cir::PtrStrideOp::create(locBuilder, thisVoidPtrTy, thisVoidPtr, adj);
+  thisArg = cir::PtrStrideOp::create(locBuilder, thisVoidPtrTy, thisVoidPtr,
+                                     adj, /*in_bounds=*/true);
 
   // Load the "ptr" field of the member function pointer and determine if it
   // points to a virtual function.
@@ -400,8 +400,8 @@ void LowerItaniumCXXABI::lowerGetMethod(
   auto buildVirtualCallee = [&](mlir::OpBuilder &b, mlir::Location loc) {
     // Load vtable pointer.
     auto vtablePtrPtr = cir::VTableGetVPtrOp::create(b, loc, thisArg);
-    assert(!cir::MissingFeatures::opTBAA());
-    mlir::Value vtablePtr = cir::LoadOp::create(b, loc, vtablePtrPtr);
+    auto vtablePtr = cir::LoadOp::create(b, loc, vtablePtrPtr);
+    vtablePtr.setTbaaAttr(op.getTbaaAttr());
 
     // Apply the offset.
     // On ARM64, to reserve extra space in virtual member function pointers,
@@ -728,9 +728,11 @@ static mlir::Value buildDynamicCastAfterNullCheck(cir::DynamicCastOp op,
   // TODO(cir): set the runtime calling convention to this call.
   assert(!cir::MissingFeatures::opFuncCallingConv());
 
-  mlir::Value castedPtr = cir::CallOp::create(builder, loc, dynCastFuncRef,
-                                              voidPtrTy, dynCastFuncArgs)
-                              .getResult();
+  cir::CallOp dynCastCall = cir::CallOp::create(builder, loc, dynCastFuncRef,
+                                                voidPtrTy, dynCastFuncArgs);
+  // Like classic codegen, which emits a nounwind runtime call.
+  dynCastCall.setNounwind(true);
+  mlir::Value castedPtr = dynCastCall.getResult();
 
   assert(mlir::isa<cir::PointerType>(castedPtr.getType()) &&
          "the return value of __dynamic_cast should be a ptr");
@@ -778,11 +780,12 @@ static mlir::Value buildDynamicCastToVoidAfterNullCheck(
                           /*alignment=*/builder.getI64IntegerAttr(vptrAlign),
                           /*sync_scope=*/cir::SyncScopeKindAttr(),
                           /*mem_order=*/cir::MemOrderAttr(),
-                          /*invariant=*/false, /*tbaa=*/{});
+                          /*invariant=*/false, op.getTbaaAttr());
   // The Itanium ABI always places an offset to the complete object at entry -2
   // in the vtable.
   mlir::Value offsetToTop = cir::VTableGetOffsetOp::create(
-      builder, loc, getPtrDiffCIRTy(lm), vptr, /*index=*/-2);
+      builder, loc, getPtrDiffCIRTy(lm), vptr, /*index=*/-2,
+      /*in_bounds=*/true);
 
   // Add the offset to the given pointer to get the cast result.
   // Cast the input pointer to a uint8_t* to allow pointer arithmetic.
@@ -792,8 +795,8 @@ static mlir::Value buildDynamicCastToVoidAfterNullCheck(
                             op.getSrc().getType().getAddrSpace());
   mlir::Value srcBytePtr = cir::CastOp::create(
       builder, loc, u8PtrTy, cir::CastKind::bitcast, op.getSrc());
-  auto dstBytePtr =
-      cir::PtrStrideOp::create(builder, loc, u8PtrTy, srcBytePtr, offsetToTop);
+  auto dstBytePtr = cir::PtrStrideOp::create(builder, loc, u8PtrTy, srcBytePtr,
+                                             offsetToTop, /*in_bounds=*/true);
   // Cast the result to a void*.
   return cir::CastOp::create(builder, loc, op.getType(), cir::CastKind::bitcast,
                              dstBytePtr);
@@ -836,8 +839,23 @@ LowerItaniumCXXABI::lowerVTableGetTypeInfo(cir::VTableGetTypeInfoOp op,
                                            mlir::OpBuilder &builder) const {
   // The Itanium ABI always places the pointer to the type_info at entry -1 in
   // the vtable.
-  return cir::VTableGetEntryOp::create(builder, op->getLoc(), op.getType(),
-                                       op.getVptr(), /*index=*/-1);
+  mlir::Location loc = op->getLoc();
+  if (!cir::usesRelativeVTables(op->getParentOfType<mlir::ModuleOp>()))
+    return cir::VTableGetEntryOp::create(builder, loc, op.getType(),
+                                         op.getVptr(), /*index=*/-1);
+
+  // In the relative layout the entry refers to a hidden proxy of the type_info
+  // pointer, which has to be loaded.
+  auto proxyPtrTy = cir::PointerType::get(op.getType());
+  mlir::Value proxy = cir::VTableGetEntryOp::create(builder, loc, proxyPtrTy,
+                                                    op.getVptr(), /*index=*/-1);
+  unsigned ptrAlign =
+      lm.getTarget().getPointerAlign(clang::LangAS::Default) / 8;
+  return cir::LoadOp::create(
+      builder, loc, proxy, /*isDeref=*/false, /*isVolatile=*/false,
+      /*isNontemporal=*/false, builder.getI64IntegerAttr(ptrAlign),
+      cir::SyncScopeKindAttr(), cir::MemOrderAttr(),
+      /*invariant=*/false, /*tbaa=*/{});
 }
 
 clang::CharUnits LowerItaniumCXXABI::getArrayCookieSizeImpl(
@@ -870,8 +888,8 @@ mlir::Value LowerItaniumCXXABI::readArrayCookieImpl(
   if (!countOffset.isZero()) {
     mlir::Value offsetVal = cir::ConstantOp::create(
         builder, loc, cir::IntAttr::get(ptrDiffTy, countOffset.getQuantity()));
-    countBytePtr =
-        cir::PtrStrideOp::create(builder, loc, u8PtrTy, allocPtr, offsetVal);
+    countBytePtr = cir::PtrStrideOp::create(builder, loc, u8PtrTy, allocPtr,
+                                            offsetVal, /*in_bounds=*/true);
     countAlignment = cookieAlignment.alignmentAtOffset(countOffset);
   }
 

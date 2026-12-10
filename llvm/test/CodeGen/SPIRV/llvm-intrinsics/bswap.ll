@@ -24,7 +24,7 @@
 ; CHECK-SPIRV-COUNT-2: OpBitwiseAnd %[[#TypeInt32]]
 ; CHECK-SPIRV-COUNT-2: OpBitwiseOr %[[#TypeInt32]]
 ; CHECK-SPIRV: %[[#RetVal:]] = OpBitwiseOr %[[#TypeInt32]]
-; CHECK-SPIRV: OpReturnValue %[[#RetVal:]]
+; CHECK-SPIRV: OpReturnValue %[[#RetVal]]
 ; CHECK-SPIRV: OpFunctionEnd
 
 ; CHECK-SPIRV: %[[#FuncNameInt64]]  = OpFunction %[[#TypeInt64]]

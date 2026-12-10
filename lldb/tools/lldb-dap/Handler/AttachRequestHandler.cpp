@@ -29,12 +29,7 @@ namespace lldb_dap {
 /// Since attaching is debugger/runtime specific, the arguments for this request
 /// are not part of this specification.
 Error AttachRequestHandler::Run(const AttachRequestArguments &args) const {
-  // Initialize DAP debugger and related components if not sharing previously
-  // launched debugger.
-  std::optional<DAPSession> session = args.session;
-
-  if (Error err =
-          session ? dap.InitializeDebugger(*session) : dap.InitializeDebugger())
+  if (Error err = dap.InitializeDebugger())
     return err;
 
   dap.SetConfiguration(args.configuration, /*is_attach=*/true);
@@ -59,23 +54,9 @@ Error AttachRequestHandler::Run(const AttachRequestArguments &args) const {
   dap.ConfigureSourceMaps();
 
   lldb::SBError error;
-  lldb::SBTarget target;
-  if (session) {
-    // Use the unique target ID to get the target.
-    target = dap.debugger.FindTargetByGloballyUniqueID(session->targetId);
-    if (!target.IsValid()) {
-      error.SetErrorString(
-          llvm::formatv("invalid targetId {0} in attach config",
-                        session->targetId)
-              .str()
-              .c_str());
-    }
-  } else {
-    // Attach by name passes a process name as program, so this can fail.
-    lldb::SBError create_error;
-    target = dap.CreateTarget(create_error);
-  }
-
+  // Attach by name passes a process name as program, so this can fail.
+  lldb::SBError create_error;
+  lldb::SBTarget target = dap.CreateTarget(create_error);
   if (target.IsValid())
     dap.SetTarget(target);
 
@@ -132,7 +113,7 @@ Error AttachRequestHandler::Run(const AttachRequestArguments &args) const {
       connect_url += std::to_string(args.gdbRemotePort);
       dap.target.ConnectRemote(listener, connect_url.c_str(), "gdb-remote",
                                error);
-    } else if (!session) {
+    } else {
       // Attach by pid or process name.
       lldb::SBAttachInfo attach_info;
       if (args.pid != LLDB_INVALID_PROCESS_ID)

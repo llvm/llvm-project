@@ -43,6 +43,7 @@ def CIR_Dialect : Dialect {
 
   let extraClassDeclaration = [{
     static llvm::StringRef getSourceLanguageAttrName() { return "cir.lang"; }
+    static llvm::StringRef getErrnoTBAAAttrName() { return "cir.errno_tbaa"; }
     static llvm::StringRef getTripleAttrName() { return "cir.triple"; }
     // TargetInfo::getABI(), e.g. "avx512" on x86 or "aapcs" on ARM.
     static llvm::StringRef getTargetABIAttrName() { return "cir.target_abi"; }
@@ -61,6 +62,7 @@ def CIR_Dialect : Dialect {
     static llvm::StringRef getMemoryEffectsAttrName() { return "memory_effects"; }
     static llvm::StringRef getUwtableAttrName() { return "uwtable"; }
     static llvm::StringRef getFramePointerAttrName() { return "frame_pointer"; }
+    static llvm::StringRef getVScaleRangeAttrName() { return "vscale_range"; }
     static llvm::StringRef getReturnsTwiceAttrName() { return "returns_twice"; }
     static llvm::StringRef getColdAttrName() { return "cold"; }
     static llvm::StringRef getHotAttrName() { return "hot"; }
@@ -69,6 +71,10 @@ def CIR_Dialect : Dialect {
     static llvm::StringRef getConvergentAttrName() { return "convergent"; }
     static llvm::StringRef getNoRecurseAttrName() { return "norecurse"; }
     static llvm::StringRef getMustProgressAttrName() { return "mustprogress"; }
+    static llvm::StringRef getLikelyModuleLocalAttrName() {
+      return "likely_module_local";
+    }
+    static llvm::StringRef getNoSanitizeAttrName() { return "cir.nosanitize"; }
     static llvm::StringRef getSYCLModuleIdAttrName() { return "sycl-module-id"; }
     static llvm::StringRef getDontCallErrorAttrName() { return "dontcall-error"; }
     static llvm::StringRef getDontCallWarnAttrName() { return "dontcall-warn"; }
@@ -80,6 +86,7 @@ def CIR_Dialect : Dialect {
     static llvm::StringRef getWillReturnAttrName() { return "willreturn"; }
     static llvm::StringRef getModuleLevelAsmAttrName() { return "cir.module_asm"; }
     static llvm::StringRef getModuleFramePointerAttrName() { return "cir.frame_pointer"; }
+    static llvm::StringRef getSanitizerMetadataAttrName() { return "cir.sanitizer_metadata"; }
     static llvm::StringRef getGlobalCtorsAttrName() { return "cir.global_ctors"; }
     static llvm::StringRef getGlobalDtorsAttrName() { return "cir.global_dtors"; }
     static llvm::StringRef getOffloadContainerAttrName() { return "cir.offload.container"; }
@@ -152,7 +159,7 @@ def CIR_Dialect : Dialect {
     static llvm::StringRef getSDKVersionAttrName() { return "cir.sdk_version"; }
     // Hash of the -cuid compilation unit ID. Absent when no CUID was given.
     static llvm::StringRef getCUIDHashAttrName() { return "cir.cuid_hash"; }
-    static llvm::StringRef getMustTailAttrName() { return "musttail"; }
+    static llvm::StringRef getTailCallKindAttrName() { return "tail_call_kind"; }
     static llvm::StringRef getCatchCopyThunkAttrName() { return "cir.eh.catch_copy_thunk"; }
 
     static llvm::StringRef getAMDGPUCodeObjectVersionAttrName() { return "cir.amdhsa_code_object_version"; }
