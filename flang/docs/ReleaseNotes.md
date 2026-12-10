@@ -238,6 +238,15 @@ page](https://llvm.org/releases/).
 
 ## Build System Changes
 
+- Flang libraries and tools no longer link every MLIR dialect and
+  extension library; each lists the MLIR libraries it uses. `FIRSupport` no
+  longer links `MLIRRegisterAllDialects` or `MLIRRegisterAllExtensions`.
+  `InitFIR.h` includes only the dialect and pass headers it registers; the
+  set of registered dialects and passes is unchanged. Out-of-tree code that
+  relied on `InitFIR.h` including `mlir/InitAllDialects.h` or
+  `mlir/Conversion/Passes.h`, or on those two libraries arriving through
+  `FIRSupport`, must include and link them itself.
+
 ## New Issues Found
 
 ## Additional Information
