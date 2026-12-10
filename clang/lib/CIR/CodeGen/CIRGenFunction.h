@@ -3274,7 +3274,7 @@ public:
   /// The number of scalar elements in `elementTy`, as a 64-bit signless
   /// integer. It is the stride of an `acc.bounds` for a dimension whose
   /// elements have this type.
-  mlir::Value emitOpenACCElementCount(QualType elementTy, mlir::Location loc);
+  mlir::Value emitOpenACCElementCount(mlir::Location loc, QualType elementTy);
 
   mlir::LogicalResult
   emitOpenACCComputeConstruct(const OpenACCComputeConstruct &s);

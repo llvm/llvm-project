@@ -27,7 +27,7 @@ mlir::Value createBound(CIRGenFunction &cgf, CIRGen::CIRGenBuilderTy &builder,
   mlir::Value startIdx = cgf.createOpenACCConstantInt(boundLoc, 64, 0);
   // Consecutive elements of a dimension are separated by all the elements of
   // the dimensions inside it, which is what an element of this one holds.
-  mlir::Value stride = cgf.emitOpenACCElementCount(elementTy, boundLoc);
+  mlir::Value stride = cgf.emitOpenACCElementCount(boundLoc, elementTy);
 
   auto bound = mlir::acc::DataBoundsOp::create(builder, boundLoc, lowerBound,
                                                upperBound);
@@ -76,8 +76,8 @@ mlir::Value CIRGenFunction::createOpenACCConstantInt(mlir::Location loc,
   return constOp;
 }
 
-mlir::Value CIRGenFunction::emitOpenACCElementCount(QualType elementTy,
-                                                    mlir::Location loc) {
+mlir::Value CIRGenFunction::emitOpenACCElementCount(mlir::Location loc,
+                                                    QualType elementTy) {
   int64_t constantElements = 1;
   mlir::Value dynamicElements;
 
