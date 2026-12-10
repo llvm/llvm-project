@@ -52,7 +52,7 @@ svuint32_t test_svld1uwq_vnum_u32(svbool_t pred, uint32_t const * base) {
 
 // LLVM:    [[TMP0:%.*]] = call <vscale x 1 x i1> @llvm.aarch64.sve.convert.from.svbool.nxv1i1(<vscale x 16 x i1> [[PRED:%.*]])
 // LLVM:    [[TMP1:%.*]] = call i64 @llvm.vscale.i64()
-// LLVM:    [[DOTIDX:%.*]] = mul{{( nsw)?}} i64 [[TMP1]], -32
+// LLVM:    [[DOTIDX:%.*]] = mul nsw i64 [[TMP1]], -32
 // LLVM:    [[TMP2:%.*]] = getelementptr i8, ptr [[BASE:%.*]], i64 [[DOTIDX]]
 // LLVM:    [[TMP3:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.ld1uwq.nxv4i32.p0(<vscale x 1 x i1> [[TMP0]], ptr [[TMP2]])
 // LLVM:    ret <vscale x 4 x i32> [[TMP3]]
@@ -81,7 +81,7 @@ svint32_t test_svld1uwq_vnum_s32(svbool_t pred, int32_t const * base) {
 
 // LLVM:    [[TMP0:%.*]] = call <vscale x 1 x i1> @llvm.aarch64.sve.convert.from.svbool.nxv1i1(<vscale x 16 x i1> [[PRED:%.*]])
 // LLVM:    [[TMP1:%.*]] = call i64 @llvm.vscale.i64()
-// LLVM:    [[DOTIDX:%.*]] = mul{{( nuw nsw)?}} i64 [[TMP1]], 28
+// LLVM:    [[DOTIDX:%.*]] = mul nuw nsw i64 [[TMP1]], 28
 // LLVM:    [[TMP2:%.*]] = getelementptr i8, ptr [[BASE:%.*]], i64 [[DOTIDX]]
 // LLVM:    [[TMP3:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.ld1uwq.nxv4i32.p0(<vscale x 1 x i1> [[TMP0]], ptr [[TMP2]])
 // LLVM:    ret <vscale x 4 x i32> [[TMP3]]
@@ -110,7 +110,7 @@ svfloat32_t test_svld1uwq_vnum_f32(svbool_t pred, float32_t const * base) {
 
 // LLVM:    [[TMP0:%.*]] = call <vscale x 1 x i1> @llvm.aarch64.sve.convert.from.svbool.nxv1i1(<vscale x 16 x i1> [[PRED:%.*]])
 // LLVM:    [[TMP1:%.*]] = call i64 @llvm.vscale.i64()
-// LLVM:    [[DOTIDX:%.*]] = mul{{( nsw)?}} i64 [[TMP1]], -32
+// LLVM:    [[DOTIDX:%.*]] = mul nsw i64 [[TMP1]], -32
 // LLVM:    [[TMP2:%.*]] = getelementptr i8, ptr [[BASE:%.*]], i64 [[DOTIDX]]
 // LLVM:    [[TMP3:%.*]] = call <vscale x 4 x float> @llvm.aarch64.sve.ld1uwq.nxv4f32.p0(<vscale x 1 x i1> [[TMP0]], ptr [[TMP2]])
 // LLVM:    ret <vscale x 4 x float> [[TMP3]]
@@ -139,7 +139,7 @@ svuint64_t test_svld1udq_vnum_u64(svbool_t pred, uint64_t const * base) {
 
 // LLVM:    [[TMP0:%.*]] = call <vscale x 1 x i1> @llvm.aarch64.sve.convert.from.svbool.nxv1i1(<vscale x 16 x i1> [[PRED:%.*]])
 // LLVM:    [[TMP1:%.*]] = call i64 @llvm.vscale.i64()
-// LLVM:    [[DOTIDX:%.*]] = mul{{( nuw nsw)?}} i64 [[TMP1]], 56
+// LLVM:    [[DOTIDX:%.*]] = mul nuw nsw i64 [[TMP1]], 56
 // LLVM:    [[TMP2:%.*]] = getelementptr i8, ptr [[BASE:%.*]], i64 [[DOTIDX]]
 // LLVM:    [[TMP3:%.*]] = call <vscale x 2 x i64> @llvm.aarch64.sve.ld1udq.nxv2i64.p0(<vscale x 1 x i1> [[TMP0]], ptr [[TMP2]])
 // LLVM:    ret <vscale x 2 x i64> [[TMP3]]
@@ -168,7 +168,7 @@ svint64_t test_svld1udq_vnum_s64(svbool_t pred, int64_t const * base) {
 
 // LLVM:    [[TMP0:%.*]] = call <vscale x 1 x i1> @llvm.aarch64.sve.convert.from.svbool.nxv1i1(<vscale x 16 x i1> [[PRED:%.*]])
 // LLVM:    [[TMP1:%.*]] = call i64 @llvm.vscale.i64()
-// LLVM:    [[DOTIDX:%.*]] = mul{{( nsw)?}} i64 [[TMP1]], -64
+// LLVM:    [[DOTIDX:%.*]] = mul nsw i64 [[TMP1]], -64
 // LLVM:    [[TMP2:%.*]] = getelementptr i8, ptr [[BASE:%.*]], i64 [[DOTIDX]]
 // LLVM:    [[TMP3:%.*]] = call <vscale x 2 x i64> @llvm.aarch64.sve.ld1udq.nxv2i64.p0(<vscale x 1 x i1> [[TMP0]], ptr [[TMP2]])
 // LLVM:    ret <vscale x 2 x i64> [[TMP3]]
@@ -197,7 +197,7 @@ svfloat64_t test_svld1udq_vnum_f64(svbool_t pred, float64_t const * base) {
 
 // LLVM:    [[TMP0:%.*]] = call <vscale x 1 x i1> @llvm.aarch64.sve.convert.from.svbool.nxv1i1(<vscale x 16 x i1> [[PRED:%.*]])
 // LLVM:    [[TMP1:%.*]] = call i64 @llvm.vscale.i64()
-// LLVM:    [[DOTIDX:%.*]] = mul{{( nuw nsw)?}} i64 [[TMP1]], 56
+// LLVM:    [[DOTIDX:%.*]] = mul nuw nsw i64 [[TMP1]], 56
 // LLVM:    [[TMP2:%.*]] = getelementptr i8, ptr [[BASE:%.*]], i64 [[DOTIDX]]
 // LLVM:    [[TMP3:%.*]] = call <vscale x 2 x double> @llvm.aarch64.sve.ld1udq.nxv2f64.p0(<vscale x 1 x i1> [[TMP0]], ptr [[TMP2]])
 // LLVM:    ret <vscale x 2 x double> [[TMP3]]
