@@ -729,6 +729,10 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
     return cir::CallingConv::C;
   };
 
+  auto deleteFnOp =
+      mlir::SymbolTable::lookupNearestSymbolFrom<cir::FuncOp>(op, deleteFn);
+  assert(deleteFnOp && "operator delete[] must be declared");
+
   cir::CleanupKind cleanupKind =
       op.getDtorMayThrow() ? cir::CleanupKind::All : cir::CleanupKind::Normal;
   cir::CleanupScopeOp::create(
@@ -777,7 +781,14 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
 
         auto deleteCall =
             cir::CallOp::create(b, l, deleteFn, cir::VoidType(), callArgs);
-        deleteCall.setCallingConv(getCalleeCallingConv(deleteFn));
+        deleteCall.setCallingConv(deleteFnOp.getCallingConv());
+        // The call takes the same parameter attributes (noundef, allocptr) as
+        // the callee's declaration.
+        if (mlir::ArrayAttr calleeArgAttrs = deleteFnOp.getArgAttrsAttr()) {
+          assert(calleeArgAttrs.size() == callArgs.size() &&
+                 "delete call arguments must match the callee's parameters");
+          deleteCall.setArgAttrsAttr(calleeArgAttrs);
+        }
         // operator delete[] is implicitly nothrow per [basic.stc.dynamic],
         // matching classic CodeGen's `nounwind` attribute on the call.
         deleteCall.setNothrowAttr(b.getUnitAttr());

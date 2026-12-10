@@ -3632,8 +3632,9 @@ Instruction *InstCombinerImpl::visitGetElementPtrInst(GetElementPtrInst &GEP) {
     }
   }
 
-  // nusw + nneg -> nuw
+  // nusw implies nuw if both index and scale are nneg.
   if (GEP.hasNoUnsignedSignedWrap() && !GEP.hasNoUnsignedWrap() &&
+      isIntN(IdxWidth - 1, TyAllocSize) &&
       isKnownNonNegative(Idx, SQ.getWithInstruction(&GEP))) {
     GEP.setNoWrapFlags(GEP.getNoWrapFlags() | GEPNoWrapFlags::noUnsignedWrap());
     return &GEP;
