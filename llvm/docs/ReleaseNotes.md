@@ -316,6 +316,15 @@ Makes programs 10x faster by doing Special New Thing.
 - The IR Outliner has been removed, due to lack of a maintainer and the presence
   of correctness issues.
 
+- Added `-pgo-treat-zero-mismatch-as-cold` (off by default) to opt in to
+  marking functions with hash mismatches whose recorded profile counters are
+  all zero as cold (`entry_count = 0` and `cold` attribute) during PGO profile
+  use.
+
+- Added `-pgo-treat-missing-func={none,cold,hot}` (default `none`) to control
+  how PGO profile use annotates instrumentable functions missing from the
+  profile (`cold` sets `entry_count = 0` and `cold`; `hot` sets `hot`).
+
 ### Changes to Vectorizers
 
 ### Changes to the AArch64 Backend
@@ -415,6 +424,10 @@ Makes programs 10x faster by doing Special New Thing.
 ### Changes to the Hexagon Backend
 
 ### Changes to the LoongArch Backend
+
+* A `preserve_most` function no longer preserves the registers it uses to
+  return a value. Restoring R4 and R5 in the epilogue could clobber the return
+  value.
 
 ### Changes to the MIPS Backend
 

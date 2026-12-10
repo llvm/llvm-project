@@ -1,0 +1,5 @@
+1 BITMAP "subdir\image.bmp"
+2 BITMAP "nested\\nested_bitmap.bmp"
+3 BITMAP nested\nested_bitmap.bmp
+4 ICON "subdir\icon-png.ico"
+5 RCDATA "subdir\\webpage1.html"
