@@ -3227,6 +3227,7 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
            DirectConversionPattern<spirv::CLAtanOp, LLVM::ATanOp>,
            DirectConversionPattern<spirv::CLAtan2Op, LLVM::ATan2Op>,
            DirectConversionPattern<spirv::CLSqrtOp, LLVM::SqrtOp>,
+           DirectConversionPattern<spirv::CLNativeSqrtOp, LLVM::SqrtOp>,
            DirectConversionPattern<spirv::CLTruncOp, LLVM::FTruncOp>,
            DirectConversionPattern<spirv::CLCopysignOp, LLVM::CopySignOp>,
            DirectConversionPattern<spirv::CLFmodOp, LLVM::FRemOp>,

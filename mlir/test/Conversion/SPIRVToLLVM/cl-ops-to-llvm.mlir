@@ -55,6 +55,10 @@ spirv.func @cl_unary_float(%arg0: f32, %arg1: vector<3xf32>) "None" {
   %21 = spirv.CL.trunc %arg0 : f32
   // CHECK: llvm.intr.sin(%{{.*}}) : (vector<3xf32>) -> vector<3xf32>
   %22 = spirv.CL.sin %arg1 : vector<3xf32>
+  // CHECK: llvm.intr.sqrt(%{{.*}}) : (f32) -> f32
+  %23 = spirv.CL.native_sqrt %arg0 : f32
+  // CHECK: llvm.intr.sqrt(%{{.*}}) : (vector<3xf32>) -> vector<3xf32>
+  %24 = spirv.CL.native_sqrt %arg1 : vector<3xf32>
   spirv.Return
 }
 
