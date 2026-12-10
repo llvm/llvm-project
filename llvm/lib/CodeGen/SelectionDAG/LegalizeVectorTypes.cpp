@@ -4311,7 +4311,7 @@ SDValue DAGTypeLegalizer::SplitVecOp_VECTOR_SHUFFLE_VAR(SDNode *N,
       TLI.getBitWidthForCttzElements(MaskVT, VT.getVectorElementCount(),
                                      /*ZeroIsPoison=*/true, &VScaleRange));
   if (IdxBits >= MaskVT.getScalarSizeInBits() ||
-      !TLI.isOperationLegalOrCustom(ISD::VECTOR_SHUFFLE_VAR, VT))
+      !TLI.isOperationLegalOrCustomOrPromote(ISD::VECTOR_SHUFFLE_VAR, VT))
     return TLI.expandVECTOR_SHUFFLE_VAR(N, DAG);
 
   EVT NewMaskVT = MaskVT.changeVectorElementType(
