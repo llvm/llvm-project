@@ -391,6 +391,9 @@ let Class = FunctionProtoType in {
   def : Property<"functionEffectConds", Array<EffectConditionExpr>> {
     let Read = [{ node->getFunctionEffectConditions() }];
   }
+  def : Property<"lifetimeInfo", FunctionLifetimeInfoRef> {
+    let Read = [{ node->getLifetimeInfo() }];
+  }
 
   def : Creator<[{
     auto extInfo = FunctionType::ExtInfo(noReturn, hasRegParm, regParm,
@@ -404,6 +407,7 @@ let Class = FunctionProtoType in {
     epi.CFIUncheckedCallee = cfiUncheckedCallee;
     epi.Safe = safe;
     epi.SafeCondition = hasSafeCondition ? *safeCondition : nullptr;
+    epi.LifetimeInfo = lifetimeInfo;
     epi.TypeQuals = methodQualifiers;
     epi.RefQualifier = refQualifier;
     epi.ExceptionSpec = exceptionSpecifier;
@@ -649,6 +653,19 @@ let Class = ParenType in {
 
   def : Creator<[{
     return ctx.getParenType(innerType);
+  }]>;
+}
+
+let Class = LifetimeBoundType in {
+  def : Property<"underlyingType", QualType> {
+    let Read = [{ node->getUnderlyingType() }];
+  }
+  def : Property<"lifetimeArgs", Array<LifetimeArg>> {
+    let Read = [{ node->getLifetimeArgs() }];
+  }
+
+  def : Creator<[{
+    return ctx.getLifetimeBoundType(underlyingType, lifetimeArgs);
   }]>;
 }
 

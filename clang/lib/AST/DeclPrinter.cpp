@@ -757,6 +757,13 @@ void DeclPrinter::VisitFunctionDecl(FunctionDecl *D) {
     if (D->hasWrittenPrototype())
       FT = dyn_cast<FunctionProtoType>(AFT);
 
+    // A Safe C++ lifetime-parameter-list follows the declarator-id.
+    if (const auto *ProtoTy = dyn_cast<FunctionProtoType>(AFT))
+      if (const FunctionLifetimeInfo *Lifetimes = ProtoTy->getLifetimeInfo()) {
+        llvm::raw_string_ostream LOut(Proto);
+        Lifetimes->printParams(LOut);
+      }
+
     Proto += "(";
     if (FT) {
       llvm::raw_string_ostream POut(Proto);
@@ -1180,6 +1187,15 @@ void DeclPrinter::VisitCXXRecordDecl(CXXRecordDecl *D) {
         printTemplateArguments(TArgAsWritten->arguments(), TParams);
       else
         printTemplateArguments(S->getTemplateArgs().asArray(), TParams);
+    }
+
+    // A Safe C++ lifetime-parameter-list follows the class name.
+    if (auto Lifetimes = Context.getClassLifetimeParams(D)) {
+      Out << "/(";
+      llvm::interleaveComma(*Lifetimes, Out, [&](const IdentifierInfo *Name) {
+        Out << Name->getName();
+      });
+      Out << ')';
     }
   }
 

@@ -1246,6 +1246,16 @@ bool ASTStructuralEquivalence::isEquivalent(
       return false;
     break;
 
+  case Type::LifetimeBound: {
+    const auto *L1 = cast<LifetimeBoundType>(T1);
+    const auto *L2 = cast<LifetimeBoundType>(T2);
+    if (!llvm::equal(L1->getLifetimeArgs(), L2->getLifetimeArgs()) ||
+        !IsStructurallyEquivalent(Context, L1->getUnderlyingType(),
+                                  L2->getUnderlyingType()))
+      return false;
+    break;
+  }
+
   case Type::BTFTagAttributed:
     if (!IsStructurallyEquivalent(
             Context, cast<BTFTagAttributedType>(T1)->getWrappedType(),

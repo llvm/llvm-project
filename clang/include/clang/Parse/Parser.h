@@ -2947,6 +2947,29 @@ public:
   /// and its location returned, and the second becomes the current token.
   SourceLocation SplitCaretCaretToken();
 
+  /// Whether the current token starts a Safe C++ lifetime argument, '/a' or
+  /// '/static', where safety is on.
+  bool isSafeCxxLifetimeArgStart() {
+    return Tok.is(tok::slash) && isSafeCxxBorrowCaret(Tok.getLocation()) &&
+           NextToken().isOneOf(tok::identifier, tok::kw_static);
+  }
+
+  /// Whether the current token starts a Safe C++ lifetime-parameter-list,
+  /// '/(', where safety is on.
+  bool isSafeCxxLifetimeParamListStart() {
+    return Tok.is(tok::slash) && isSafeCxxBorrowCaret(Tok.getLocation()) &&
+           NextToken().is(tok::l_paren);
+  }
+
+  /// Parse one lifetime argument: '/a', '/static' or '/_'. Returns false
+  /// after a diagnostic.
+  bool ParseSafeCxxLifetimeArg(ParsedLifetimeArg &Arg);
+
+  /// Parse a lifetime-parameter-list: '/(a, b where a : b)'. Returns false
+  /// after a diagnostic. The list is consumed either way, and \p Params
+  /// keeps the names and constraints that were valid.
+  bool ParseSafeCxxLifetimeParams(ParsedLifetimeParams &Params);
+
 private:
 
   /// Representation of a class that has been parsed, including

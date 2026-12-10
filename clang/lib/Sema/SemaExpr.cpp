@@ -4760,6 +4760,7 @@ static void forEachVariableArrayType(
     case Type::HLSLAttributedResource:
     case Type::SubstTemplateTypeParm:
     case Type::MacroQualified:
+    case Type::LifetimeBound:
     case Type::CountAttributed:
     case Type::LateParsedAttr:
       // Keep walking after single level desugaring.

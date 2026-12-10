@@ -1182,6 +1182,9 @@ DEF_TRAVERSE_TYPE(LateParsedAttrType,
 DEF_TRAVERSE_TYPE(BTFTagAttributedType,
                   { TRY_TO(TraverseType(T->getWrappedType())); })
 
+DEF_TRAVERSE_TYPE(LifetimeBoundType,
+                  { TRY_TO(TraverseType(T->getUnderlyingType())); })
+
 DEF_TRAVERSE_TYPE(OverflowBehaviorType,
                   { TRY_TO(TraverseType(T->getUnderlyingType())); })
 
@@ -1540,6 +1543,9 @@ DEF_TRAVERSE_TYPELOC(LateParsedAttrType,
 
 DEF_TRAVERSE_TYPELOC(BTFTagAttributedType,
                      { TRY_TO(TraverseTypeLoc(TL.getWrappedLoc())); })
+
+DEF_TRAVERSE_TYPELOC(LifetimeBoundType,
+                     { TRY_TO(TraverseTypeLoc(TL.getInnerLoc())); })
 
 DEF_TRAVERSE_TYPELOC(OverflowBehaviorType,
                      { TRY_TO(TraverseTypeLoc(TL.getWrappedLoc())); })

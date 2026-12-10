@@ -2581,6 +2581,7 @@ bool CXXNameMangler::mangleUnresolvedTypeOrSimpleId(QualType Ty,
   case Type::Atomic:
   case Type::Pipe:
   case Type::MacroQualified:
+  case Type::LifetimeBound:
   case Type::BitInt:
   case Type::DependentBitInt:
   case Type::CountAttributed:
@@ -3849,6 +3850,46 @@ void CXXNameMangler::mangleType(const FunctionProtoType *T) {
     Out << "U4safeIX";
     mangleExpression(Cond);
     Out << "EE";
+  }
+
+  // A Safe C++ lifetime parameterization is part of the function type too.
+  // It is mangled as one vendor-extended qualifier whose name encodes the
+  // canonical form:
+  //   lt <param count> { c <longer> o (<shorter> | s) } _ { <arg> }
+  // where each <arg> is u (unbound), s (static), p (placeholder),
+  // f <depth> x <index> (function parameter) or k <index> (class parameter).
+  if (const FunctionLifetimeInfo *Lifetimes = T->getLifetimeInfo()) {
+    SmallString<32> Name;
+    llvm::raw_svector_ostream OS(Name);
+    OS << "lt" << Lifetimes->getNumParams();
+    for (const LifetimeConstraint &C : Lifetimes->getConstraints()) {
+      OS << 'c' << C.Longer << 'o';
+      if (C.Shorter == LifetimeConstraint::Static)
+        OS << 's';
+      else
+        OS << C.Shorter;
+    }
+    OS << '_';
+    for (LifetimeArg Arg : Lifetimes->getArgs()) {
+      switch (Arg.getKind()) {
+      case LifetimeArg::Unbound:
+        OS << 'u';
+        break;
+      case LifetimeArg::Static:
+        OS << 's';
+        break;
+      case LifetimeArg::Placeholder:
+        OS << 'p';
+        break;
+      case LifetimeArg::FunctionParam:
+        OS << 'f' << Arg.getDepth() << 'x' << Arg.getIndex();
+        break;
+      case LifetimeArg::ClassParam:
+        OS << 'k' << Arg.getIndex();
+        break;
+      }
+    }
+    Out << 'U' << Name.size() << Name;
   }
 
   // Mangle CV-qualifiers, if present.  These are 'this' qualifiers,

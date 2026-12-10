@@ -449,6 +449,9 @@ public:
   void VisitBTFTagAttributedType(const BTFTagAttributedType *T) {
     Visit(T->getWrappedType());
   }
+  void VisitLifetimeBoundType(const LifetimeBoundType *T) {
+    Visit(T->getUnderlyingType());
+  }
   void VisitOverflowBehaviorType(const OverflowBehaviorType *T) {
     Visit(T->getUnderlyingType());
   }

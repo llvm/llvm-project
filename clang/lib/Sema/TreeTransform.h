@@ -1110,6 +1110,11 @@ public:
   }
 
   /// Build a new MacroDefined type.
+  /// Build a new Safe C++ lifetime-bound type.
+  QualType RebuildLifetimeBoundType(QualType T, ArrayRef<LifetimeArg> Args) {
+    return SemaRef.Context.getLifetimeBoundType(T, Args);
+  }
+
   QualType RebuildMacroQualifiedType(QualType T,
                                      const IdentifierInfo *MacroII) {
     return SemaRef.Context.getMacroQualifiedType(T, MacroII);
@@ -7019,6 +7024,21 @@ QualType TreeTransform<Derived>::TransformFunctionProtoType(
     }
   }
 
+  // The lifetime arguments recorded in a Safe C++ lifetime parameterization
+  // follow the return and parameter types, which may have changed.
+  if (const FunctionLifetimeInfo *Lifetimes = EPI.LifetimeInfo;
+      Lifetimes && (ResultType != T->getReturnType() ||
+                    T->getParamTypes() != llvm::ArrayRef(ParamTypes))) {
+    SmallVector<LifetimeArg, 8> Args;
+    SemaRef.Context.collectLifetimeArgs(ResultType, Args);
+    for (QualType ParamType : ParamTypes)
+      SemaRef.Context.collectLifetimeArgs(ParamType, Args);
+    EPI.LifetimeInfo = SemaRef.Context.getFunctionLifetimeInfo(
+        Lifetimes->getParamNames(), Lifetimes->getNumParams(),
+        Lifetimes->getConstraints(), Args);
+    EPIChanged = true;
+  }
+
   QualType Result = TL.getType();
   if (getDerived().AlwaysRebuild() || ResultType != T->getReturnType() ||
       T->getParamTypes() != llvm::ArrayRef(ParamTypes) || EPIChanged) {
@@ -8180,6 +8200,36 @@ TreeTransform<Derived>::TransformParenType(TypeLocBuilder &TLB,
   ParenTypeLoc NewTL = TLB.push<ParenTypeLoc>(Result);
   NewTL.setLParenLoc(TL.getLParenLoc());
   NewTL.setRParenLoc(TL.getRParenLoc());
+  return Result;
+}
+
+template <typename Derived>
+QualType
+TreeTransform<Derived>::TransformLifetimeBoundType(TypeLocBuilder &TLB,
+                                                   LifetimeBoundTypeLoc TL) {
+  QualType Inner = getDerived().TransformType(TLB, TL.getInnerLoc());
+  if (Inner.isNull())
+    return QualType();
+
+  QualType Result = TL.getType();
+  if (getDerived().AlwaysRebuild() || Inner != TL.getInnerLoc().getType()) {
+    Result = getDerived().RebuildLifetimeBoundType(
+        Inner, TL.getTypePtr()->getLifetimeArgs());
+    if (Result.isNull())
+      return QualType();
+  }
+
+  // Qualifiers have no location data, so qualifiers that substitution put on
+  // the inner type can move outside the lifetime-bound node, where
+  // getLifetimeBoundType puts them.
+  if (Inner.hasLocalQualifiers())
+    TLB.TypeWasModifiedSafely(Inner.getLocalUnqualifiedType());
+  LifetimeBoundTypeLoc NewTL =
+      TLB.push<LifetimeBoundTypeLoc>(Result.getLocalUnqualifiedType());
+  NewTL.setSlashLoc(TL.getSlashLoc());
+  NewTL.setEndLoc(TL.getEndLoc());
+  if (Result.hasLocalQualifiers())
+    TLB.TypeWasModifiedSafely(Result);
   return Result;
 }
 

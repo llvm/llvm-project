@@ -6540,7 +6540,141 @@ void Parser::ParseTypeQualifierListOpt(
   }
 }
 
+bool Parser::ParseSafeCxxLifetimeArg(ParsedLifetimeArg &Arg) {
+  assert(Tok.is(tok::slash) && "not a lifetime argument");
+  SourceLocation SlashLoc = ConsumeToken();
+  if (Tok.is(tok::kw_static)) {
+    Arg = {LifetimeArg::getStatic(), SlashLoc, ConsumeToken()};
+    return true;
+  }
+  if (Tok.isNot(tok::identifier)) {
+    Diag(Tok, diag::err_lifetime_arg_expected);
+    return false;
+  }
+  const IdentifierInfo *Name = Tok.getIdentifierInfo();
+  SourceLocation NameLoc = ConsumeToken();
+  std::optional<LifetimeArg> Resolved = Actions.ActOnLifetimeArg(Name, NameLoc);
+  if (!Resolved)
+    return false;
+  Arg = {*Resolved, SlashLoc, NameLoc};
+  return true;
+}
+
+bool Parser::ParseSafeCxxLifetimeParams(ParsedLifetimeParams &Params) {
+  assert(isSafeCxxLifetimeParamListStart() && "not a lifetime parameter list");
+  Params.Loc = ConsumeToken();
+  BalancedDelimiterTracker T(*this, tok::l_paren);
+  T.consumeOpen();
+
+  auto IsWhere = [&] {
+    return Tok.is(tok::identifier) && Tok.getIdentifierInfo()->isStr("where");
+  };
+  auto Find = [&](const IdentifierInfo *Name) -> std::optional<unsigned> {
+    auto It = llvm::find(Params.Names, Name);
+    if (It == Params.Names.end())
+      return std::nullopt;
+    return It - Params.Names.begin();
+  };
+
+  bool Invalid = false;
+  if (!IsWhere() && Tok.isNot(tok::r_paren)) {
+    while (true) {
+      if (Tok.isNot(tok::identifier) || IsWhere()) {
+        Diag(Tok, diag::err_lifetime_param_expected);
+        Invalid = true;
+        break;
+      }
+      const IdentifierInfo *Name = Tok.getIdentifierInfo();
+      SourceLocation NameLoc = ConsumeToken();
+      if (Name->isStr("_")) {
+        Diag(NameLoc, diag::err_lifetime_param_reserved) << Name->getName();
+        Invalid = true;
+      } else if (Find(Name)) {
+        Diag(NameLoc, diag::err_lifetime_param_duplicate) << Name->getName();
+        Invalid = true;
+      } else {
+        Params.Names.push_back(Name);
+        Params.NameLocs.push_back(NameLoc);
+      }
+      if (!TryConsumeToken(tok::comma))
+        break;
+    }
+  }
+
+  // Resolve one side of an outlives-constraint against this list. A name
+  // that is not a lifetime parameter but names a type would be a
+  // type-parameter constraint such as 'T : static'.
+  auto Resolve = [&](const IdentifierInfo *Name,
+                     SourceLocation Loc) -> std::optional<unsigned> {
+    if (auto Index = Find(Name))
+      return Index;
+    if (Actions.getTypeName(*Name, Loc, getCurScope()))
+      Diag(Loc, diag::err_lifetime_type_constraint_unsupported);
+    else
+      Diag(Loc, diag::err_lifetime_constraint_unknown) << Name->getName();
+    return std::nullopt;
+  };
+
+  if (!Invalid && IsWhere()) {
+    ConsumeToken();
+    while (true) {
+      if (Tok.isNot(tok::identifier)) {
+        Diag(Tok, diag::err_lifetime_param_expected);
+        Invalid = true;
+        break;
+      }
+      const IdentifierInfo *Longer = Tok.getIdentifierInfo();
+      SourceLocation LongerLoc = ConsumeToken();
+      if (ExpectAndConsume(tok::colon)) {
+        Invalid = true;
+        break;
+      }
+      bool ShorterIsStatic = Tok.is(tok::kw_static);
+      if (!ShorterIsStatic && Tok.isNot(tok::identifier)) {
+        Diag(Tok, diag::err_lifetime_param_expected);
+        Invalid = true;
+        break;
+      }
+      const IdentifierInfo *Shorter =
+          ShorterIsStatic ? nullptr : Tok.getIdentifierInfo();
+      SourceLocation ShorterLoc = ConsumeToken();
+
+      std::optional<unsigned> LongerIndex = Resolve(Longer, LongerLoc);
+      std::optional<unsigned> ShorterIndex =
+          ShorterIsStatic ? std::optional<unsigned>(LifetimeConstraint::Static)
+                          : Resolve(Shorter, ShorterLoc);
+      if (LongerIndex && ShorterIndex)
+        Params.Constraints.push_back({*LongerIndex, *ShorterIndex});
+      else
+        Invalid = true;
+      if (!TryConsumeToken(tok::comma))
+        break;
+    }
+  }
+
+  if (Tok.isNot(tok::r_paren)) {
+    if (!Invalid)
+      Diag(Tok, diag::err_expected) << tok::r_paren;
+    Invalid = true;
+    SkipUntil(tok::r_paren, StopAtSemi | StopBeforeMatch);
+  }
+  T.consumeClose();
+  return !Invalid;
+}
+
 void Parser::ParseDeclarator(Declarator &D) {
+  // Safe C++ lifetime arguments on the type specifier, as in
+  // 'string_view/a x' and 'info/a^ p'. They belong to the decl-specifiers,
+  // so they are parsed once, before the first declarator.
+  if (isSafeCxxLifetimeArgStart() && D.getDeclSpec().hasTypeSpecifier() &&
+      D.getDeclSpec().getLifetimeArgs().empty()) {
+    while (isSafeCxxLifetimeArgStart()) {
+      ParsedLifetimeArg Arg;
+      if (ParseSafeCxxLifetimeArg(Arg))
+        D.getMutableDeclSpec().addLifetimeArg(Arg);
+    }
+  }
+
   /// This implements the 'declarator' production in the C grammar, then checks
   /// for well-formedness and issues diagnostics.
   Actions.runWithSufficientStackSpace(D.getBeginLoc(), [&] {
@@ -6744,16 +6878,28 @@ void Parser::ParseDeclaratorInternal(Declarator &D,
                               !D.mayOmitIdentifier());
     D.ExtendWithDeclSpec(DS);
 
+    // The lifetime argument of a Safe C++ borrow, as in 'int^/a'.
+    bool IsBorrow = Kind == tok::caret && isSafeCxxBorrowCaret(Loc);
+    std::optional<ParsedLifetimeArg> BorrowLifetime;
+    if (IsBorrow && isSafeCxxLifetimeArgStart()) {
+      ParsedLifetimeArg Arg;
+      if (ParseSafeCxxLifetimeArg(Arg))
+        BorrowLifetime = Arg;
+    }
+
     // Recursively parse the declarator.
     Actions.runWithSufficientStackSpace(
         D.getBeginLoc(), [&] { ParseDeclaratorInternal(D, DirectDeclParser); });
-    if (Kind == tok::caret && isSafeCxxBorrowCaret(Loc))
+    if (IsBorrow) {
       // A Safe C++ borrow, with the type-quals of the borrow itself.
-      D.AddTypeInfo(DeclaratorChunk::getBorrow(DS.getTypeQualifiers(), Loc,
-                                               DS.getConstSpecLoc(),
-                                               DS.getVolatileSpecLoc()),
-                    std::move(DS.getAttributes()), SourceLocation());
-    else if (Kind == tok::star)
+      DeclaratorChunk Chunk =
+          DeclaratorChunk::getBorrow(DS.getTypeQualifiers(), Loc,
+                                     DS.getConstSpecLoc(),
+                                     DS.getVolatileSpecLoc());
+      if (BorrowLifetime)
+        Chunk.setBorrowLifetime(*BorrowLifetime);
+      D.AddTypeInfo(Chunk, std::move(DS.getAttributes()), SourceLocation());
+    } else if (Kind == tok::star)
       // Remember that we parsed a pointer type, and remember the type-quals.
       D.AddTypeInfo(DeclaratorChunk::getPointer(
                         DS.getTypeQualifiers(), Loc, DS.getConstSpecLoc(),
@@ -7116,6 +7262,21 @@ void Parser::ParseDirectDeclarator(Declarator &D) {
  PastIdentifier:
   assert(D.isPastIdentifier() &&
          "Haven't past the location of the identifier yet?");
+
+  // A Safe C++ lifetime-parameter-list after the declarator-id, or in an
+  // abstract function declarator: 'f/(a, b)(...)', 'void/(a)(...)'. Its
+  // lifetimes are visible in the parameters and trailing return type.
+  Sema::SafeCxxLifetimeScopeRAII LifetimeScope(Actions);
+  if (!D.getLifetimeParams() && isSafeCxxLifetimeParamListStart()) {
+    // An invalid list keeps its valid names, so their uses aren't diagnosed
+    // a second time.
+    ParsedLifetimeParams Params;
+    ParseSafeCxxLifetimeParams(Params);
+    LifetimeScope.enter(Params.Names);
+    D.setLifetimeParams(std::move(Params));
+    if (Tok.isNot(tok::l_paren))
+      Diag(Tok, diag::err_lifetime_params_not_function);
+  }
 
   // Don't parse attributes unless we have parsed an unparenthesized name.
   if (D.hasName() && !D.getNumTypeObjects())

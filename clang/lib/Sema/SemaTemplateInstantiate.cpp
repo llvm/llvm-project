@@ -3209,6 +3209,10 @@ namespace {
       return Visit(T->getUnderlyingType());
     }
 
+    TemplateTypeParmDecl *VisitLifetimeBoundType(const LifetimeBoundType *T) {
+      return Visit(T->getUnderlyingType());
+    }
+
     TemplateTypeParmDecl *VisitAdjustedType(const AdjustedType *T) {
       return Visit(T->getOriginalType());
     }

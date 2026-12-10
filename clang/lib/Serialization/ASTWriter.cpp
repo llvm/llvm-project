@@ -624,6 +624,11 @@ void TypeLocWriter::VisitBTFTagAttributedTypeLoc(BTFTagAttributedTypeLoc TL) {
   // Nothing to do.
 }
 
+void TypeLocWriter::VisitLifetimeBoundTypeLoc(LifetimeBoundTypeLoc TL) {
+  addSourceLocation(TL.getSlashLoc());
+  addSourceLocation(TL.getEndLoc());
+}
+
 void TypeLocWriter::VisitOverflowBehaviorTypeLoc(OverflowBehaviorTypeLoc TL) {
   addSourceLocation(TL.getAttrLoc());
 }

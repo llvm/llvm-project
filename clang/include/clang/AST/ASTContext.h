@@ -256,6 +256,8 @@ class ASTContext : public RefCountedBase<ASTContext> {
   mutable llvm::UniquingSet<AdjustedType> AdjustedTypes;
   mutable llvm::UniquingSet<BlockPointerType> BlockPointerTypes;
   mutable llvm::UniquingSet<BorrowType> BorrowTypes;
+  mutable llvm::FoldingSet<LifetimeBoundType> LifetimeBoundTypes;
+  mutable llvm::FoldingSet<FunctionLifetimeInfo> FunctionLifetimeInfos;
   mutable llvm::UniquingSet<LValueReferenceType, QualTypeBoolInfo>
       LValueReferenceTypes;
   mutable llvm::UniquingSet<RValueReferenceType, QualTypeBoolInfo>
@@ -1483,6 +1485,41 @@ public:
   /// been checked performs only safe operations. Not serialized.
   llvm::DenseMap<const FunctionDecl *, bool> SafeCxxDefaultedSafety;
 
+private:
+  /// Safe C++: the lifetime parameters of each class declared with a
+  /// lifetime-parameter-list, keyed by the canonical declaration of the class
+  /// or class template pattern. Not serialized.
+  llvm::DenseMap<const CXXRecordDecl *, ArrayRef<const IdentifierInfo *>>
+      SafeCxxClassLifetimeParams;
+
+public:
+  /// Safe C++: record the lifetime parameters of class \p RD.
+  void setClassLifetimeParams(const CXXRecordDecl *RD,
+                              ArrayRef<const IdentifierInfo *> Names);
+
+  /// Safe C++: the lifetime parameters of class \p RD, looking through
+  /// template specializations and instantiated member classes to the
+  /// declaration that has them. Null if \p RD has no lifetime-parameter-list.
+  std::optional<ArrayRef<const IdentifierInfo *>>
+  getClassLifetimeParams(const CXXRecordDecl *RD) const;
+
+  /// Safe C++: append the lifetime arguments on \p T to \p Args, in the order
+  /// described for FunctionLifetimeInfo.
+  void collectLifetimeArgs(QualType T,
+                           SmallVectorImpl<LifetimeArg> &Args) const;
+
+  /// Safe C++: the uniqued lifetime parameterization of a function type.
+  /// \p Names is empty or has \p NumParams entries.
+  const FunctionLifetimeInfo *
+  getFunctionLifetimeInfo(ArrayRef<const IdentifierInfo *> Names,
+                          unsigned NumParams,
+                          ArrayRef<LifetimeConstraint> Constraints,
+                          ArrayRef<LifetimeArg> Args) const;
+
+  /// Safe C++: the canonical form of \p Info, without spelled names.
+  const FunctionLifetimeInfo *
+  getCanonicalFunctionLifetimeInfo(const FunctionLifetimeInfo *Info) const;
+
   /// Map of SYCL kernels indexed by the unique type used to name the kernel.
   /// Entries are not serialized but are recreated on deserialization of a
   /// sycl_kernel_entry_point attributed function declaration.
@@ -1777,6 +1814,12 @@ public:
   /// Return the uniqued type for a Safe C++ borrow of \p T. A const-qualified
   /// \p T gives a shared borrow, otherwise a mutable borrow.
   QualType getBorrowType(QualType T) const;
+
+  /// Return the uniqued sugar type for Safe C++ lifetime arguments \p Args
+  /// on \p Underlying. The qualifiers of \p Underlying are kept outside the
+  /// new node.
+  QualType getLifetimeBoundType(QualType Underlying,
+                                ArrayRef<LifetimeArg> Args) const;
 
   /// Gets the struct used to keep track of the descriptor for pointer to
   /// blocks.

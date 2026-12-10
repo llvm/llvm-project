@@ -870,6 +870,10 @@ namespace {
       return Visit(T.getWrappedLoc());
     }
 
+    TypeLoc VisitLifetimeBoundTypeLoc(LifetimeBoundTypeLoc T) {
+      return Visit(T.getInnerLoc());
+    }
+
     TypeLoc VisitOverflowBehaviorTypeLoc(OverflowBehaviorTypeLoc T) {
       return Visit(T.getWrappedLoc());
     }

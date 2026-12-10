@@ -304,6 +304,11 @@ bool TypePrinter::canPrefixQualifiers(const Type *T,
           cast<PackIndexingType>(UnderlyingType)->getPattern().getTypePtr(),
           NeedARCStrongQualifier);
     }
+    case Type::LifetimeBound:
+      return canPrefixQualifiers(cast<LifetimeBoundType>(UnderlyingType)
+                                     ->getUnderlyingType()
+                                     .getTypePtr(),
+                                 NeedARCStrongQualifier);
   }
 
   return CanPrefixQualifiers;
@@ -1028,6 +1033,8 @@ void TypePrinter::printFunctionProtoAfter(const FunctionProtoType *T,
     OS << ')';
   SaveAndRestore NonEmptyPH(HasEmptyPlaceHolder, false);
 
+  if (const FunctionLifetimeInfo *Lifetimes = T->getLifetimeInfo())
+    Lifetimes->printParams(OS);
   OS << '(';
   {
     ParamPolicyRAII ParamPolicy(Policy);
@@ -1348,6 +1355,26 @@ void TypePrinter::printMacroQualifiedBefore(const MacroQualifiedType *T,
 void TypePrinter::printMacroQualifiedAfter(const MacroQualifiedType *T,
                                            raw_ostream &OS) {
   printAfter(T->getModifiedType(), OS);
+}
+
+void TypePrinter::printLifetimeBoundBefore(const LifetimeBoundType *T,
+                                           raw_ostream &OS) {
+  {
+    // The lifetime arguments follow the type directly, as in 'int ^/a' and
+    // 'string_view/a'; the space before a declarator name comes after them.
+    SaveAndRestore EmptyPH(HasEmptyPlaceHolder, true);
+    printBefore(T->getUnderlyingType(), OS);
+  }
+  for (LifetimeArg Arg : T->getLifetimeArgs()) {
+    OS << '/';
+    Arg.print(OS);
+  }
+  spaceBeforePlaceHolder(OS);
+}
+
+void TypePrinter::printLifetimeBoundAfter(const LifetimeBoundType *T,
+                                          raw_ostream &OS) {
+  printAfter(T->getUnderlyingType(), OS);
 }
 
 void TypePrinter::printTypedefAfter(const TypedefType *T, raw_ostream &OS) {}

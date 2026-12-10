@@ -14,6 +14,7 @@
 
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/DeclCXX.h"
+#include "clang/AST/DeclTemplate.h"
 #include "clang/AST/EvaluatedExprVisitor.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/StmtCXX.h"
@@ -670,4 +671,138 @@ Expr *Sema::ActOnSafeSpecifierCondition(Expr *Cond, bool &IsSafe) {
 
   IsSafe = Result.getBoolValue();
   return nullptr;
+}
+
+//===----------------------------------------------------------------------===//
+// Lifetime parameters and arguments
+//===----------------------------------------------------------------------===//
+
+static std::optional<unsigned>
+findLifetimeParam(ArrayRef<const IdentifierInfo *> Names,
+                  const IdentifierInfo *Name) {
+  auto It = llvm::find(Names, Name);
+  if (It == Names.end())
+    return std::nullopt;
+  return It - Names.begin();
+}
+
+std::optional<LifetimeArg> Sema::ActOnLifetimeArg(const IdentifierInfo *Name,
+                                                  SourceLocation Loc) {
+  if (Name->isStr("_"))
+    return LifetimeArg::getPlaceholder();
+
+  // Lifetime parameter lists of declarators still being parsed. Each one is a
+  // function type that binds lifetimes, so each adds a level of depth.
+  unsigned Depth = 0;
+  for (const auto &Scope : llvm::reverse(SafeCxxLifetimeScopes)) {
+    if (auto Index = findLifetimeParam(Scope, Name))
+      return LifetimeArg::getFunctionParam(Depth, *Index, Name);
+    ++Depth;
+  }
+
+  // The lifetime parameters of enclosing functions, then of the innermost
+  // enclosing class.
+  for (const DeclContext *DC = CurContext; DC; DC = DC->getParent()) {
+    if (const auto *FD = dyn_cast<FunctionDecl>(DC)) {
+      const auto *FPT = FD->getType()->getAs<FunctionProtoType>();
+      const FunctionLifetimeInfo *Info =
+          FPT ? FPT->getLifetimeInfo() : nullptr;
+      if (Info && Info->getNumParams()) {
+        if (auto Index = findLifetimeParam(Info->getParamNames(), Name))
+          return LifetimeArg::getFunctionParam(Depth, *Index, Name);
+        ++Depth;
+      }
+      continue;
+    }
+    if (const auto *RD = dyn_cast<CXXRecordDecl>(DC)) {
+      if (auto Params = Context.getClassLifetimeParams(RD))
+        if (auto Index = findLifetimeParam(*Params, Name))
+          return LifetimeArg::getClassParam(*Index, Name);
+      break;
+    }
+    if (!isa<BlockDecl, CapturedDecl>(DC))
+      break;
+  }
+
+  Diag(Loc, diag::err_lifetime_undeclared) << Name->getName();
+  return std::nullopt;
+}
+
+void Sema::ActOnClassLifetimeParams(Decl *TagD,
+                                    const ParsedLifetimeParams &Params) {
+  if (!TagD)
+    return;
+  if (auto *Template = dyn_cast<ClassTemplateDecl>(TagD))
+    TagD = Template->getTemplatedDecl();
+  auto *RD = dyn_cast<CXXRecordDecl>(TagD);
+  if (!RD)
+    return;
+
+  // Every declaration of the class repeats its lifetime parameters.
+  if (auto Previous = Context.getClassLifetimeParams(RD)) {
+    if (!llvm::equal(*Previous, Params.Names)) {
+      Diag(Params.Loc, diag::err_class_lifetime_params_mismatch) << RD;
+      if (const CXXRecordDecl *Prev = RD->getPreviousDecl())
+        Diag(Prev->getLocation(), diag::note_previous_lifetime_params);
+    }
+    return;
+  }
+  Context.setClassLifetimeParams(RD, Params.Names);
+}
+
+QualType Sema::BuildLifetimeBoundType(QualType T,
+                                      ArrayRef<ParsedLifetimeArg> Args) {
+  if (Args.empty() || T.isNull())
+    return T;
+  SourceLocation Loc = Args.front().SlashLoc;
+  SmallVector<LifetimeArg, 2> Resolved;
+  for (const ParsedLifetimeArg &Arg : Args)
+    Resolved.push_back(Arg.Arg);
+
+  if (!T->isDependentType()) {
+    if (T->isBorrowType()) {
+      if (Args.size() > 1) {
+        Diag(Args[1].SlashLoc, diag::err_lifetime_args_too_many)
+            << /*borrow*/ 0 << T << 1;
+        return T;
+      }
+    } else {
+      const CXXRecordDecl *RD = T->getAsCXXRecordDecl();
+      std::optional<ArrayRef<const IdentifierInfo *>> Params;
+      if (RD)
+        Params = Context.getClassLifetimeParams(RD);
+      if (!Params) {
+        Diag(Loc, diag::err_lifetime_args_on_type) << T;
+        return T;
+      }
+      if (Args.size() > Params->size()) {
+        Diag(Args[Params->size()].SlashLoc, diag::err_lifetime_args_too_many)
+            << /*class*/ 1 << T << unsigned(Params->size());
+        return T;
+      }
+    }
+  }
+  return Context.getLifetimeBoundType(T, Resolved);
+}
+
+const FunctionLifetimeInfo *
+Sema::BuildFunctionLifetimeInfo(const ParsedLifetimeParams *Params,
+                                QualType ResultType,
+                                ArrayRef<QualType> ParamTypes) {
+  SmallVector<LifetimeArg, 8> Args;
+  Context.collectLifetimeArgs(ResultType, Args);
+  for (QualType ParamType : ParamTypes)
+    Context.collectLifetimeArgs(ParamType, Args);
+
+  // A function type with no lifetime syntax has no lifetime
+  // parameterization, so ordinary function types are unchanged.
+  if (!Params && llvm::all_of(Args, [](LifetimeArg Arg) {
+        return Arg.isUnbound();
+      }))
+    return nullptr;
+
+  if (!Params)
+    return Context.getFunctionLifetimeInfo({}, 0, {}, Args);
+  return Context.getFunctionLifetimeInfo(Params->Names, Params->Names.size(),
+                                         Params->Constraints, Args);
 }

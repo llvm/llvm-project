@@ -54,6 +54,23 @@ struct TemplateIdAnnotation;
 struct LateParsedAttribute;
 struct LateParsedTypeAttribute;
 
+/// A Safe C++ lifetime argument as written: '/a', '/static' or '/_', already
+/// resolved to the lifetime it names.
+struct ParsedLifetimeArg {
+  LifetimeArg Arg;
+  SourceLocation SlashLoc;
+  SourceLocation NameLoc;
+};
+
+/// A Safe C++ lifetime-parameter-list as written: '/(a, b where a : b)'.
+struct ParsedLifetimeParams {
+  SmallVector<const IdentifierInfo *, 2> Names;
+  SmallVector<SourceLocation, 2> NameLocs;
+  SmallVector<LifetimeConstraint, 1> Constraints;
+  /// The location of the '/'.
+  SourceLocation Loc;
+};
+
 /// Represents a C++ nested-name-specifier or a global scope specifier.
 ///
 /// These can be in 3 states:
@@ -474,6 +491,10 @@ private:
   // late attributes
   LateParsedTypeAttrInfoList LateParsedAttrs;
 
+  /// Safe C++ lifetime arguments written after the type specifier, as in
+  /// 'string_view/a'.
+  SmallVector<ParsedLifetimeArg, 1> LifetimeArgs;
+
   // Scope specifier for the type spec, if applicable.
   CXXScopeSpec TypeScope;
 
@@ -596,6 +617,11 @@ public:
   bool isTypeSpecOwned() const { return TypeSpecOwned; }
   bool isTypeRep() const { return isTypeRep((TST) TypeSpecType); }
   bool isTypeSpecPipe() const { return TypeSpecPipe; }
+
+  ArrayRef<ParsedLifetimeArg> getLifetimeArgs() const { return LifetimeArgs; }
+  void addLifetimeArg(const ParsedLifetimeArg &Arg) {
+    LifetimeArgs.push_back(Arg);
+  }
   bool isTypeSpecSat() const { return TypeSpecSat; }
   bool isConstrainedAuto() const { return ConstrainedAuto; }
 
@@ -1385,6 +1411,21 @@ struct DeclaratorChunk {
     LLVM_PREFERRED_TYPE(bool)
     unsigned IsBorrow : 1;
 
+    /// Whether a borrow has a lifetime argument, as in 'int^/a'.
+    LLVM_PREFERRED_TYPE(bool)
+    unsigned HasLifetime : 1;
+
+    /// The borrow's lifetime argument (LifetimeArg::getOpaqueValue) and its
+    /// spelled name.
+    uint32_t LifetimeOpaque;
+    const IdentifierInfo *LifetimeName;
+    SourceLocation LifetimeSlashLoc;
+    SourceLocation LifetimeNameLoc;
+
+    LifetimeArg getLifetime() const {
+      return LifetimeArg::fromOpaqueValue(LifetimeOpaque, LifetimeName);
+    }
+
     void destroy() {
     }
   };
@@ -1791,6 +1832,11 @@ struct DeclaratorChunk {
     I.Ptr.OverflowBehaviorLoc = OverflowBehaviorLoc;
     I.Ptr.OverflowBehaviorIsWrap = OverflowBehaviorIsWrap;
     I.Ptr.IsBorrow = false;
+    I.Ptr.HasLifetime = false;
+    I.Ptr.LifetimeOpaque = 0;
+    I.Ptr.LifetimeName = nullptr;
+    I.Ptr.LifetimeSlashLoc = SourceLocation();
+    I.Ptr.LifetimeNameLoc = SourceLocation();
     return I;
   }
 
@@ -1804,6 +1850,16 @@ struct DeclaratorChunk {
                    SourceLocation(), SourceLocation(), SourceLocation());
     I.Ptr.IsBorrow = true;
     return I;
+  }
+
+  /// Give a borrow chunk the lifetime argument \p Arg, as in 'int^/a'.
+  void setBorrowLifetime(const ParsedLifetimeArg &Arg) {
+    assert(Kind == Pointer && Ptr.IsBorrow && "not a borrow chunk");
+    Ptr.HasLifetime = true;
+    Ptr.LifetimeOpaque = Arg.Arg.getOpaqueValue();
+    Ptr.LifetimeName = Arg.Arg.getName();
+    Ptr.LifetimeSlashLoc = Arg.SlashLoc;
+    Ptr.LifetimeNameLoc = Arg.NameLoc;
   }
 
   /// Return a DeclaratorChunk for a reference.
@@ -2128,6 +2184,10 @@ private:
   /// the location of the comma before this declarator.
   SourceLocation CommaLoc;
 
+  /// The Safe C++ lifetime-parameter-list of the function declarator closest
+  /// to the declarator-id, as in 'f/(a, b)(...)' or 'void/(a)(...)'.
+  std::optional<ParsedLifetimeParams> LifetimeParams;
+
   /// If provided, the source location of the ellipsis used to describe
   /// this declarator as a parameter pack.
   SourceLocation EllipsisLoc;
@@ -2137,6 +2197,13 @@ private:
   friend struct DeclaratorChunk;
 
 public:
+  void setLifetimeParams(ParsedLifetimeParams Params) {
+    LifetimeParams = std::move(Params);
+  }
+  const ParsedLifetimeParams *getLifetimeParams() const {
+    return LifetimeParams ? &*LifetimeParams : nullptr;
+  }
+
   /// `DS` and `DeclarationAttrs` must outlive the `Declarator`. In particular,
   /// take care not to pass temporary objects for these parameters.
   ///
@@ -2261,6 +2328,7 @@ public:
     CommaLoc = SourceLocation();
     EllipsisLoc = SourceLocation();
     PackIndexingExpr = nullptr;
+    LifetimeParams.reset();
   }
 
   /// mayOmitIdentifier - Return true if the identifier is either optional or

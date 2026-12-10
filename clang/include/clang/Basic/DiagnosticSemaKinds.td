@@ -4235,6 +4235,15 @@ def err_throw_or_catch_borrow : Error<
 def err_borrow_uninitialized : Error<
   "%select{variable|member|new expression|array element|temporary}0 of "
   "borrow type %1 must be initialized">;
+def err_lifetime_undeclared : Error<"use of undeclared lifetime '%0'">;
+def err_lifetime_args_on_type : Error<
+  "lifetime arguments on type %0, which has no lifetime parameters">;
+def err_lifetime_args_too_many : Error<
+  "too many lifetime arguments for %select{borrow|class}0 type %1 "
+  "(expected at most %2)">;
+def err_class_lifetime_params_mismatch : Error<
+  "lifetime parameters of %0 differ from a previous declaration">;
+def note_previous_lifetime_params : Note<"previous declaration is here">;
 def err_regparm_mismatch : Error<"function declared with regparm(%0) "
   "attribute was previously declared "
   "%plural{0:without the regparm|:with the regparm(%1)}1 attribute">;

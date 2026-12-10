@@ -248,6 +248,33 @@ public:
     return FunctionEffect::fromOpaqueInt32(value);
   }
 
+  LifetimeArg readLifetimeArg() {
+    uint32_t value = asImpl().readUInt32();
+    const IdentifierInfo *name = asImpl().readIdentifier();
+    return LifetimeArg::fromOpaqueValue(value, name);
+  }
+
+  const FunctionLifetimeInfo *readFunctionLifetimeInfoRef() {
+    if (!asImpl().readBool())
+      return nullptr;
+    unsigned numParams = asImpl().readUInt32();
+    llvm::SmallVector<const IdentifierInfo *, 4> names;
+    if (asImpl().readBool())
+      for (unsigned i = 0; i != numParams; ++i)
+        names.push_back(asImpl().readIdentifier());
+    llvm::SmallVector<LifetimeConstraint, 4> constraints;
+    for (unsigned i = 0, n = asImpl().readUInt32(); i != n; ++i) {
+      unsigned longer = asImpl().readUInt32();
+      unsigned shorter = asImpl().readUInt32();
+      constraints.push_back({longer, shorter});
+    }
+    llvm::SmallVector<LifetimeArg, 8> args;
+    for (unsigned i = 0, n = asImpl().readUInt32(); i != n; ++i)
+      args.push_back(readLifetimeArg());
+    return getASTContext().getFunctionLifetimeInfo(names, numParams,
+                                                   constraints, args);
+  }
+
   EffectConditionExpr readEffectConditionExpr() {
     return EffectConditionExpr{asImpl().readExprRef()};
   }

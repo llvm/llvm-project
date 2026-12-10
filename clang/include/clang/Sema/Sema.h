@@ -15724,6 +15724,53 @@ public:
   QualType BuildBorrowType(QualType T, SourceLocation Loc,
                            DeclarationName Entity);
 
+  /// Safe C++ lifetime parameter lists of declarators being parsed, innermost
+  /// last. Lifetimes of a function whose declaration exists are found through
+  /// CurContext instead.
+  SmallVector<SmallVector<const IdentifierInfo *, 2>, 2> SafeCxxLifetimeScopes;
+
+  /// RAII object that makes the lifetime parameters of a declarator being
+  /// parsed visible to the lifetime arguments inside it.
+  class SafeCxxLifetimeScopeRAII {
+    Sema &S;
+    bool Active;
+
+  public:
+    SafeCxxLifetimeScopeRAII(Sema &S) : S(S), Active(false) {}
+    void enter(ArrayRef<const IdentifierInfo *> Names) {
+      assert(!Active && "lifetime scope entered twice");
+      S.SafeCxxLifetimeScopes.emplace_back(Names.begin(), Names.end());
+      Active = true;
+    }
+    ~SafeCxxLifetimeScopeRAII() {
+      if (Active)
+        S.SafeCxxLifetimeScopes.pop_back();
+    }
+  };
+
+  /// Resolve the lifetime argument '/Name' written at \p Loc: '_' is a
+  /// placeholder; otherwise the innermost lifetime parameter named \p Name of
+  /// a declarator being parsed, the current function, or the innermost
+  /// enclosing class. Diagnoses an undeclared lifetime.
+  std::optional<LifetimeArg> ActOnLifetimeArg(const IdentifierInfo *Name,
+                                              SourceLocation Loc);
+
+  /// Record the lifetime-parameter-list of the class \p TagD.
+  void ActOnClassLifetimeParams(Decl *TagD,
+                                const ParsedLifetimeParams &Params);
+
+  /// Apply lifetime arguments to \p T, which must be a borrow (one argument)
+  /// or a class with at least as many lifetime parameters. Returns \p T
+  /// unchanged after a diagnostic.
+  QualType BuildLifetimeBoundType(QualType T, ArrayRef<ParsedLifetimeArg> Args);
+
+  /// The lifetime parameterization of a function type with return type
+  /// \p ResultType and parameter types \p ParamTypes, or null if it has no
+  /// lifetime parameters (\p Params is null) and no lifetime arguments.
+  const FunctionLifetimeInfo *
+  BuildFunctionLifetimeInfo(const ParsedLifetimeParams *Params,
+                            QualType ResultType, ArrayRef<QualType> ParamTypes);
+
   /// Check the operand of a Safe C++ borrow expression '^x' (or '^const x'
   /// when \p IsShared) and return the borrow's type, or a null type after
   /// diagnosing an invalid operand. A prvalue operand is replaced in \p Input

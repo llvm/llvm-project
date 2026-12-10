@@ -1422,6 +1422,37 @@ public:
   }
 };
 
+struct LifetimeBoundLocInfo {
+  SourceLocation SlashLoc;
+  SourceLocation EndLoc;
+};
+
+/// Source locations of Safe C++ lifetime arguments: the first '/' and the
+/// last lifetime name.
+class LifetimeBoundTypeLoc
+    : public ConcreteTypeLoc<UnqualTypeLoc, LifetimeBoundTypeLoc,
+                             LifetimeBoundType, LifetimeBoundLocInfo> {
+public:
+  void initializeLocal(ASTContext &Context, SourceLocation Loc) {
+    setSlashLoc(Loc);
+    setEndLoc(Loc);
+  }
+
+  TypeLoc getInnerLoc() const { return getInnerTypeLoc(); }
+
+  SourceLocation getSlashLoc() const { return getLocalData()->SlashLoc; }
+  void setSlashLoc(SourceLocation Loc) { getLocalData()->SlashLoc = Loc; }
+
+  SourceLocation getEndLoc() const { return getLocalData()->EndLoc; }
+  void setEndLoc(SourceLocation Loc) { getLocalData()->EndLoc = Loc; }
+
+  QualType getInnerType() const { return getTypePtr()->getUnderlyingType(); }
+
+  SourceRange getLocalSourceRange() const {
+    return SourceRange(getSlashLoc(), getEndLoc());
+  }
+};
+
 struct ParenLocInfo {
   SourceLocation LParenLoc;
   SourceLocation RParenLoc;
@@ -2879,6 +2910,8 @@ inline T TypeLoc::getAsAdjusted() const {
       Cur = ATL.getOriginalLoc();
     else if (auto MQL = Cur.getAs<MacroQualifiedTypeLoc>())
       Cur = MQL.getInnerLoc();
+    else if (auto LBL = Cur.getAs<LifetimeBoundTypeLoc>())
+      Cur = LBL.getInnerLoc();
     else
       break;
   }

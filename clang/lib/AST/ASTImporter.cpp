@@ -1642,6 +1642,19 @@ ASTNodeImporter::VisitFunctionProtoType(const FunctionProtoType *T) {
   ToEPI.ExceptionSpec.SourceTemplate =
       importChecked(Err, FromEPI.ExceptionSpec.SourceTemplate);
   ToEPI.ExceptionSpec.Exceptions = ExceptionTypes;
+  ToEPI.Safe = FromEPI.Safe;
+  ToEPI.SafeCondition = importChecked(Err, FromEPI.SafeCondition);
+  if (const FunctionLifetimeInfo *FromInfo = FromEPI.LifetimeInfo) {
+    SmallVector<const IdentifierInfo *, 4> ToNames;
+    for (const IdentifierInfo *Name : FromInfo->getParamNames())
+      ToNames.push_back(Importer.Import(Name));
+    SmallVector<LifetimeArg, 8> ToArgs;
+    for (LifetimeArg Arg : FromInfo->getArgs())
+      ToArgs.push_back(LifetimeArg::fromOpaqueValue(
+          Arg.getOpaqueValue(), Importer.Import(Arg.getName())));
+    ToEPI.LifetimeInfo = Importer.getToContext().getFunctionLifetimeInfo(
+        ToNames, FromInfo->getNumParams(), FromInfo->getConstraints(), ToArgs);
+  }
 
   if (Err)
     return std::move(Err);
@@ -2039,6 +2052,19 @@ ExpectedType clang::ASTNodeImporter::VisitAdjustedType(const AdjustedType *T) {
 ExpectedType clang::ASTNodeImporter::VisitBitIntType(const BitIntType *T) {
   return Importer.getToContext().getBitIntType(T->isUnsigned(),
                                                T->getNumBits());
+}
+
+ExpectedType
+ASTNodeImporter::VisitLifetimeBoundType(const LifetimeBoundType *T) {
+  ExpectedType ToUnderlyingTypeOrErr = import(T->getUnderlyingType());
+  if (!ToUnderlyingTypeOrErr)
+    return ToUnderlyingTypeOrErr.takeError();
+  SmallVector<LifetimeArg, 4> ToArgs;
+  for (LifetimeArg Arg : T->getLifetimeArgs())
+    ToArgs.push_back(LifetimeArg::fromOpaqueValue(
+        Arg.getOpaqueValue(), Importer.Import(Arg.getName())));
+  return Importer.getToContext().getLifetimeBoundType(*ToUnderlyingTypeOrErr,
+                                                      ToArgs);
 }
 
 ExpectedType clang::ASTNodeImporter::VisitBTFTagAttributedType(

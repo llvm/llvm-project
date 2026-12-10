@@ -225,6 +225,30 @@ public:
     asImpl().writeUInt32(E.toOpaqueInt32());
   }
 
+  void writeLifetimeArg(LifetimeArg arg) {
+    asImpl().writeUInt32(arg.getOpaqueValue());
+    asImpl().writeIdentifier(arg.getName());
+  }
+
+  void writeFunctionLifetimeInfoRef(const FunctionLifetimeInfo *info) {
+    asImpl().writeBool(info != nullptr);
+    if (!info)
+      return;
+    asImpl().writeUInt32(info->getNumParams());
+    ArrayRef<const IdentifierInfo *> names = info->getParamNames();
+    asImpl().writeBool(!names.empty());
+    for (const IdentifierInfo *name : names)
+      asImpl().writeIdentifier(name);
+    asImpl().writeUInt32(info->getConstraints().size());
+    for (const LifetimeConstraint &c : info->getConstraints()) {
+      asImpl().writeUInt32(c.Longer);
+      asImpl().writeUInt32(c.Shorter);
+    }
+    asImpl().writeUInt32(info->getArgs().size());
+    for (LifetimeArg arg : info->getArgs())
+      writeLifetimeArg(arg);
+  }
+
   void writeEffectConditionExpr(EffectConditionExpr CE) {
     asImpl().writeExprRef(CE.getCondition());
   }

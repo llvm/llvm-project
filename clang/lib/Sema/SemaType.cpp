@@ -3384,6 +3384,7 @@ static QualType GetDeclSpecTypeForDeclarator(TypeProcessingState &state,
   case UnqualifiedIdKind::IK_LiteralOperatorId:
   case UnqualifiedIdKind::IK_TemplateId:
     T = ConvertDeclSpecToType(state);
+    T = SemaRef.BuildLifetimeBoundType(T, D.getDeclSpec().getLifetimeArgs());
 
     if (!D.isInvalidType() && D.getDeclSpec().isTypeSpecOwned()) {
       OwnedTagDecl = cast<TagDecl>(D.getDeclSpec().getRepAsDecl());
@@ -4939,6 +4940,8 @@ static TypeSourceInfo *GetFullTypeForDeclarator(TypeProcessingState &state,
         }
         if (DeclType.Ptr.TypeQuals)
           T = S.BuildQualifiedType(T, DeclType.Loc, DeclType.Ptr.TypeQuals);
+        if (DeclType.Ptr.HasLifetime)
+          T = Context.getLifetimeBoundType(T, DeclType.Ptr.getLifetime());
         break;
       }
 
@@ -5635,6 +5638,19 @@ static TypeSourceInfo *GetFullTypeForDeclarator(TypeProcessingState &state,
                                         : ASIdx);
           EPI.TypeQuals.addAddressSpace(AS);
         }
+
+        // A lifetime-parameter-list belongs to the function declarator
+        // closest to the declarator-id.
+        const ParsedLifetimeParams *LifetimeParams = D.getLifetimeParams();
+        if (LifetimeParams) {
+          unsigned First = 0;
+          while (D.getTypeObject(First).Kind != DeclaratorChunk::Function)
+            ++First;
+          if (First != chunkIndex)
+            LifetimeParams = nullptr;
+        }
+        EPI.LifetimeInfo =
+            S.BuildFunctionLifetimeInfo(LifetimeParams, T, ParamTys);
         T = Context.getFunctionType(T, ParamTys, EPI);
       }
       break;
@@ -6677,6 +6693,20 @@ GetTypeSourceInfoForDeclarator(TypeProcessingState &State,
         break;
       }
 
+      case TypeLoc::LifetimeBound: {
+        // The lifetime argument of a borrow chunk, as in 'int^/a'.
+        const DeclaratorChunk &Chunk = D.getTypeObject(i);
+        auto TL = CurrTL.castAs<LifetimeBoundTypeLoc>();
+        if (Chunk.Kind == DeclaratorChunk::Pointer && Chunk.Ptr.HasLifetime) {
+          TL.setSlashLoc(Chunk.Ptr.LifetimeSlashLoc);
+          TL.setEndLoc(Chunk.Ptr.LifetimeNameLoc);
+        } else {
+          TL.initializeLocal(S.Context, Chunk.Loc);
+        }
+        CurrTL = TL.getInnerLoc().getUnqualifiedLoc();
+        break;
+      }
+
       case TypeLoc::DependentAddressSpace: {
         auto TL = CurrTL.castAs<DependentAddressSpaceTypeLoc>();
         // An attribute written after the declarator-id appertains to the
@@ -6707,6 +6737,14 @@ GetTypeSourceInfoForDeclarator(TypeProcessingState &State,
     assert(TL.getFullDataSize() == CurrTL.getFullDataSize());
     memcpy(CurrTL.getOpaqueData(), TL.getOpaqueData(), TL.getFullDataSize());
   } else {
+    // Lifetime arguments on the type specifier, as in 'string_view/a'.
+    if (auto TL = CurrTL.getAs<LifetimeBoundTypeLoc>();
+        TL && !D.getDeclSpec().getLifetimeArgs().empty()) {
+      ArrayRef<ParsedLifetimeArg> Args = D.getDeclSpec().getLifetimeArgs();
+      TL.setSlashLoc(Args.front().SlashLoc);
+      TL.setEndLoc(Args.back().NameLoc);
+      CurrTL = TL.getInnerLoc().getUnqualifiedLoc();
+    }
     TypeSpecLocFiller(S, S.Context, State, D.getDeclSpec()).Visit(CurrTL);
   }
 

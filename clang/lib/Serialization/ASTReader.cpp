@@ -7867,6 +7867,11 @@ void TypeLocReader::VisitBTFTagAttributedTypeLoc(BTFTagAttributedTypeLoc TL) {
   // Nothing to do.
 }
 
+void TypeLocReader::VisitLifetimeBoundTypeLoc(LifetimeBoundTypeLoc TL) {
+  TL.setSlashLoc(readSourceLocation());
+  TL.setEndLoc(readSourceLocation());
+}
+
 void TypeLocReader::VisitOverflowBehaviorTypeLoc(OverflowBehaviorTypeLoc TL) {
   TL.setAttrLoc(readSourceLocation());
 }

@@ -1024,6 +1024,13 @@ public:
     VisitType(T);
   }
 
+  void VisitLifetimeBoundType(const LifetimeBoundType *T) {
+    for (LifetimeArg Arg : T->getLifetimeArgs())
+      ID.AddInteger(Arg.getOpaqueValue());
+    AddQualType(T->getUnderlyingType());
+    VisitType(T);
+  }
+
   void VisitBuiltinType(const BuiltinType *T) {
     ID.AddInteger(T->getKind());
     VisitType(T);
@@ -1095,6 +1102,15 @@ public:
     ID.AddInteger(T->getNumParams());
     for (auto ParamType : T->getParamTypes())
       AddQualType(ParamType);
+    if (const FunctionLifetimeInfo *Lifetimes = T->getLifetimeInfo()) {
+      ID.AddInteger(Lifetimes->getNumParams());
+      for (const LifetimeConstraint &C : Lifetimes->getConstraints()) {
+        ID.AddInteger(C.Longer);
+        ID.AddInteger(C.Shorter);
+      }
+      for (LifetimeArg Arg : Lifetimes->getArgs())
+        ID.AddInteger(Arg.getOpaqueValue());
+    }
 
     VisitFunctionType(T);
   }

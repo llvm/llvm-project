@@ -1890,6 +1890,15 @@ void Parser::ParseClassSpecifier(tok::TokenKind TagTokKind,
     }
   }
 
+  // A Safe C++ lifetime-parameter-list follows the class name, as in
+  // 'class string_view/(a) { ... };'.
+  std::optional<ParsedLifetimeParams> ClassLifetimeParams;
+  if ((Name || TemplateId) && isSafeCxxLifetimeParamListStart()) {
+    ParsedLifetimeParams Params;
+    ParseSafeCxxLifetimeParams(Params);
+    ClassLifetimeParams = std::move(Params);
+  }
+
   // There are four options here.
   //  - If we are in a trailing return type, this is always just a reference,
   //    and we must not try to parse a definition. For instance,
@@ -2246,6 +2255,10 @@ void Parser::ParseClassSpecifier(tok::TokenKind TagTokKind,
         TemplateInfo.Kind == ParsedTemplateKind::Template)
       diagsFromTag.redelay();
   }
+
+  if (ClassLifetimeParams && !TagOrTempResult.isInvalid())
+    Actions.ActOnClassLifetimeParams(TagOrTempResult.get(),
+                                     *ClassLifetimeParams);
 
   // If there is a body, parse it and inform the actions module.
   if (TUK == TagUseKind::Definition) {

@@ -2251,6 +2251,10 @@ public:
     return Visit(T->getUnderlyingType());
   }
 
+  Type *VisitLifetimeBoundType(const LifetimeBoundType *T) {
+    return Visit(T->getUnderlyingType());
+  }
+
   Type *VisitOverflowBehaviorType(const OverflowBehaviorType *T) {
     return Visit(T->getUnderlyingType());
   }
@@ -3989,6 +3993,7 @@ FunctionProtoType::FunctionProtoType(QualType result, ArrayRef<QualType> params,
     auto &ExtraBits = *getTrailingObjects<FunctionTypeExtraBitfields>();
     ExtraBits = FunctionTypeExtraBitfields();
     ExtraBits.Safe = epi.Safe;
+    ExtraBits.LifetimeInfo = epi.LifetimeInfo;
   } else {
     FunctionTypeBits.HasExtraBitfields = false;
   }
@@ -4297,6 +4302,8 @@ void FunctionProtoType::Profile(llvm::FoldingSetNodeID &ID, QualType Result,
   ID.AddBoolean(epi.SafeCondition);
   if (epi.SafeCondition)
     epi.SafeCondition->Profile(ID, Context, /*Canonical=*/true);
+  // Lifetime infos are uniqued, so their address identifies them.
+  ID.AddPointer(epi.LifetimeInfo);
 
   for (unsigned Idx = 0; Idx != EffectCount; ++Idx) {
     ID.AddInteger(epi.FunctionEffects.Effects[Idx].toOpaqueInt32());
@@ -4473,6 +4480,24 @@ UsingType::UsingType(ElaboratedTypeKeyword Keyword,
 }
 
 QualType MacroQualifiedType::desugar() const { return getUnderlyingType(); }
+
+LifetimeBoundType::LifetimeBoundType(QualType UnderlyingTy, QualType CanonTy,
+                                     ArrayRef<LifetimeArg> Args)
+    : Type(LifetimeBound, CanonTy, UnderlyingTy->getDependence()),
+      UnderlyingTy(UnderlyingTy), NumArgs(Args.size()) {
+  llvm::uninitialized_copy(Args, getTrailingObjects());
+}
+
+void LifetimeBoundType::Profile(llvm::FoldingSetNodeID &ID,
+                                QualType Underlying,
+                                ArrayRef<LifetimeArg> Args) {
+  ID.AddPointer(Underlying.getAsOpaquePtr());
+  ID.AddInteger(Args.size());
+  for (LifetimeArg Arg : Args) {
+    ID.AddInteger(Arg.getOpaqueValue());
+    ID.AddPointer(Arg.getName());
+  }
+}
 
 QualType MacroQualifiedType::getModifiedType() const {
   // Step over MacroQualifiedTypes from the same macro to find the type

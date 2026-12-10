@@ -944,6 +944,20 @@ def err_alias_declaration_pack_expansion : Error<
 // Safe C++
 def err_safe_specifier_before_exception_spec : Error<
   "'safe' must follow the exception specification">;
+def err_lifetime_param_expected : Error<
+  "expected a lifetime parameter name">;
+def err_lifetime_param_duplicate : Error<
+  "lifetime parameter '%0' declared more than once">;
+def err_lifetime_param_reserved : Error<
+  "'%0' cannot be the name of a lifetime parameter">;
+def err_lifetime_constraint_unknown : Error<
+  "'%0' is not a lifetime parameter of this list">;
+def err_lifetime_type_constraint_unsupported : Error<
+  "outlives-constraints on type parameters are not supported yet">;
+def err_lifetime_arg_expected : Error<
+  "expected a lifetime name after '/'">;
+def err_lifetime_params_not_function : Error<
+  "a lifetime-parameter-list must be followed by a function parameter list">;
 
 // C++11 override control
 def err_override_control_interface : Error<

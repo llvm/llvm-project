@@ -19,6 +19,7 @@
 
 #include "clang/AST/DependenceFlags.h"
 #include "clang/AST/NestedNameSpecifierBase.h"
+#include "clang/AST/SafeCxxLifetime.h"
 #include "clang/AST/TemplateName.h"
 #include "clang/Basic/AddressSpaces.h"
 #include "clang/Basic/AttrKinds.h"
@@ -5139,6 +5140,9 @@ public:
     LLVM_PREFERRED_TYPE(bool)
     unsigned HasSafeCondition : 1;
 
+    /// The Safe C++ lifetime parameterization, or null.
+    const FunctionLifetimeInfo *LifetimeInfo = nullptr;
+
     FunctionTypeExtraBitfields()
         : NumExceptionType(0), HasExtraAttributeInfo(false),
           HasArmTypeAttributes(false), EffectsHaveConditions(false),
@@ -5784,6 +5788,8 @@ public:
     /// The value-dependent condition of a Safe C++ safe(expr) specifier, or
     /// null. A non-dependent condition is folded into Safe.
     Expr *SafeCondition = nullptr;
+    /// The Safe C++ lifetime parameterization, or null.
+    const FunctionLifetimeInfo *LifetimeInfo = nullptr;
 
     LLVM_PREFERRED_TYPE(bool)
     unsigned Variadic : 1;
@@ -5829,7 +5835,8 @@ public:
       return ExceptionSpec.Type == EST_Dynamic ||
              requiresFunctionProtoTypeArmAttributes() ||
              requiresFunctionProtoTypeExtraAttributeInfo() ||
-             !FunctionEffects.empty() || Safe || SafeCondition;
+             !FunctionEffects.empty() || Safe || SafeCondition ||
+             LifetimeInfo;
     }
 
     bool requiresFunctionProtoTypeArmAttributes() const {
@@ -5999,6 +6006,14 @@ public:
     return getTrailingObjects<Expr *>()[getExceptionSpecSize().NumExprPtr];
   }
 
+  /// The Safe C++ lifetime parameterization of this function type, or null
+  /// if it has no lifetime parameters and no lifetime arguments.
+  const FunctionLifetimeInfo *getLifetimeInfo() const {
+    if (!FunctionTypeBits.HasExtraBitfields)
+      return nullptr;
+    return getTrailingObjects<FunctionTypeExtraBitfields>()->LifetimeInfo;
+  }
+
   unsigned getNumParams() const { return FunctionTypeBits.NumParams; }
 
   QualType getParamType(unsigned i) const {
@@ -6026,6 +6041,7 @@ public:
     EPI.FunctionEffects = getFunctionEffects();
     EPI.Safe = isSafe();
     EPI.SafeCondition = getSafeCondition();
+    EPI.LifetimeInfo = getLifetimeInfo();
     return EPI;
   }
 
@@ -6628,6 +6644,48 @@ public:
 
   static bool classof(const Type *T) {
     return T->getTypeClass() == MacroQualified;
+  }
+};
+
+/// Safe C++ lifetime arguments on a borrow ('int^/a') or on a class type with
+/// lifetime parameters ('string_view/a'). The arguments are sugar: they take
+/// no part in conversions, overload resolution or template argument
+/// deduction. A function type records the arguments on its return and
+/// parameter types in its FunctionLifetimeInfo, which is part of its
+/// canonical type.
+///
+/// The underlying type is unqualified; qualifiers go outside this node.
+class LifetimeBoundType final
+    : public Type,
+      public llvm::FoldingSetNode,
+      private llvm::TrailingObjects<LifetimeBoundType, LifetimeArg> {
+  friend class ASTContext; // ASTContext creates these.
+  friend TrailingObjects;
+
+  QualType UnderlyingTy;
+  unsigned NumArgs;
+
+  LifetimeBoundType(QualType UnderlyingTy, QualType CanonTy,
+                    ArrayRef<LifetimeArg> Args);
+
+public:
+  QualType getUnderlyingType() const { return UnderlyingTy; }
+
+  ArrayRef<LifetimeArg> getLifetimeArgs() const {
+    return getTrailingObjects(NumArgs);
+  }
+
+  bool isSugared() const { return true; }
+  QualType desugar() const { return UnderlyingTy; }
+
+  void Profile(llvm::FoldingSetNodeID &ID) const {
+    Profile(ID, UnderlyingTy, getLifetimeArgs());
+  }
+  static void Profile(llvm::FoldingSetNodeID &ID, QualType Underlying,
+                      ArrayRef<LifetimeArg> Args);
+
+  static bool classof(const Type *T) {
+    return T->getTypeClass() == LifetimeBound;
   }
 };
 

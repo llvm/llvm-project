@@ -2595,6 +2595,10 @@ TypeInfo ASTContext::getTypeInfoImpl(const Type *T) const {
     return getTypeInfo(
         cast<MacroQualifiedType>(T)->getUnderlyingType().getTypePtr());
 
+  case Type::LifetimeBound:
+    return getTypeInfo(
+        cast<LifetimeBoundType>(T)->getUnderlyingType().getTypePtr());
+
   case Type::ObjCTypeParam:
     return getTypeInfo(cast<ObjCTypeParamType>(T)->desugar().getTypePtr());
 
@@ -3915,6 +3919,12 @@ ASTContext::adjustType(QualType Orig,
                                  MQT->getMacroIdentifier());
   }
 
+  case Type::LifetimeBound: {
+    const auto *LBT = cast<LifetimeBoundType>(Orig);
+    return getLifetimeBoundType(adjustType(LBT->getUnderlyingType(), Adjust),
+                                LBT->getLifetimeArgs());
+  }
+
   default:
     return Adjust(Orig);
   }
@@ -4222,6 +4232,150 @@ QualType ASTContext::getBorrowType(QualType T) const {
   addType(New);
   BorrowTypes.insert(New, Token);
   return QualType(New, 0);
+}
+
+QualType ASTContext::getLifetimeBoundType(QualType Underlying,
+                                          ArrayRef<LifetimeArg> Args) const {
+  assert(!Args.empty() && "lifetime-bound type with no lifetime arguments");
+  SplitQualType Split = Underlying.split();
+  QualType Unqual(Split.Ty, 0);
+
+  llvm::FoldingSetNodeID ID;
+  LifetimeBoundType::Profile(ID, Unqual, Args);
+  llvm::FoldingSetInsertToken Token;
+  if (LifetimeBoundType *LBT = LifetimeBoundTypes.lookup(ID, Token))
+    return getQualifiedType(QualType(LBT, 0), Split.Quals);
+
+  QualType Canon = getCanonicalType(Unqual);
+  void *Mem = Allocate(LifetimeBoundType::totalSizeToAlloc<LifetimeArg>(
+                           Args.size()),
+                       alignof(LifetimeBoundType));
+  auto *New = new (Mem) LifetimeBoundType(Unqual, Canon, Args);
+  addType(New);
+  LifetimeBoundTypes.insert(New, Token);
+  return getQualifiedType(QualType(New, 0), Split.Quals);
+}
+
+const FunctionLifetimeInfo *ASTContext::getFunctionLifetimeInfo(
+    ArrayRef<const IdentifierInfo *> Names, unsigned NumParams,
+    ArrayRef<LifetimeConstraint> Constraints,
+    ArrayRef<LifetimeArg> Args) const {
+  assert((Names.empty() || Names.size() == NumParams) &&
+         "lifetime parameter names don't match the parameter count");
+  llvm::FoldingSetNodeID ID;
+  FunctionLifetimeInfo::Profile(ID, Names, NumParams, Constraints, Args);
+  llvm::FoldingSetInsertToken Token;
+  if (FunctionLifetimeInfo *Info = FunctionLifetimeInfos.lookup(ID, Token))
+    return Info;
+
+  void *Mem = Allocate(
+      FunctionLifetimeInfo::totalSizeToAlloc<const IdentifierInfo *,
+                                             LifetimeConstraint, LifetimeArg>(
+          Names.size(), Constraints.size(), Args.size()),
+      alignof(FunctionLifetimeInfo));
+  auto *New = new (Mem) FunctionLifetimeInfo(Names, NumParams, Constraints, Args);
+  FunctionLifetimeInfos.insert(New, Token);
+  return New;
+}
+
+const FunctionLifetimeInfo *ASTContext::getCanonicalFunctionLifetimeInfo(
+    const FunctionLifetimeInfo *Info) const {
+  if (!Info || Info->isCanonical())
+    return Info;
+  SmallVector<LifetimeArg, 8> Args;
+  for (LifetimeArg Arg : Info->getArgs())
+    Args.push_back(Arg.withoutName());
+  return getFunctionLifetimeInfo({}, Info->getNumParams(),
+                                 Info->getConstraints(), Args);
+}
+
+void ASTContext::setClassLifetimeParams(const CXXRecordDecl *RD,
+                                        ArrayRef<const IdentifierInfo *> Names) {
+  auto *Copy = new (*this) const IdentifierInfo *[Names.size()];
+  llvm::copy(Names, Copy);
+  SafeCxxClassLifetimeParams[RD->getCanonicalDecl()] =
+      ArrayRef<const IdentifierInfo *>(Copy, Names.size());
+}
+
+std::optional<ArrayRef<const IdentifierInfo *>>
+ASTContext::getClassLifetimeParams(const CXXRecordDecl *RD) const {
+  if (SafeCxxClassLifetimeParams.empty())
+    return std::nullopt;
+  while (RD) {
+    auto It = SafeCxxClassLifetimeParams.find(RD->getCanonicalDecl());
+    if (It != SafeCxxClassLifetimeParams.end())
+      return It->second;
+    // A specialization or an instantiated member class has the lifetime
+    // parameters of the declaration it was instantiated from.
+    if (const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD)) {
+      // An explicit specialization declares its own lifetime parameters.
+      if (Spec->getSpecializationKind() == TSK_ExplicitSpecialization)
+        return std::nullopt;
+      auto From = Spec->getSpecializedTemplateOrPartial();
+      if (auto *Partial =
+              dyn_cast<ClassTemplatePartialSpecializationDecl *>(From))
+        RD = Partial;
+      else
+        RD = cast<ClassTemplateDecl *>(From)->getTemplatedDecl();
+      continue;
+    }
+    RD = RD->getInstantiatedFromMemberClass();
+  }
+  return std::nullopt;
+}
+
+void ASTContext::collectLifetimeArgs(QualType T,
+                                     SmallVectorImpl<LifetimeArg> &Args) const {
+  while (true) {
+    if (T.isNull())
+      return;
+    if (const auto *LBT = dyn_cast<LifetimeBoundType>(T.getTypePtr())) {
+      QualType Inner = LBT->getUnderlyingType();
+      ArrayRef<LifetimeArg> Written = LBT->getLifetimeArgs();
+      if (const auto *BT = Inner->getAs<BorrowType>()) {
+        // A borrow's own lifetime comes before its pointee's.
+        Args.push_back(Written.front());
+        T = BT->getPointeeType();
+        continue;
+      }
+      // A class type: its written arguments, padded with Unbound for any
+      // parameters left unspecified. Template arguments are not walked.
+      Args.append(Written.begin(), Written.end());
+      if (const auto *RD = Inner->getAsCXXRecordDecl())
+        if (auto Params = getClassLifetimeParams(RD))
+          for (size_t I = Written.size(); I < Params->size(); ++I)
+            Args.push_back(LifetimeArg::getUnbound());
+      return;
+    }
+    QualType Desugared = T.getSingleStepDesugaredType(*this);
+    if (Desugared != T) {
+      T = Desugared;
+      continue;
+    }
+    const Type *Ty = T.getTypePtr();
+    if (const auto *BT = dyn_cast<BorrowType>(Ty)) {
+      Args.push_back(LifetimeArg::getUnbound());
+      T = BT->getPointeeType();
+      continue;
+    }
+    if (const auto *PT = dyn_cast<PointerType>(Ty)) {
+      T = PT->getPointeeType();
+      continue;
+    }
+    if (const auto *RT = dyn_cast<ReferenceType>(Ty)) {
+      T = RT->getPointeeType();
+      continue;
+    }
+    if (const auto *AT = dyn_cast<ArrayType>(Ty)) {
+      T = AT->getElementType();
+      continue;
+    }
+    if (const auto *RD = Ty->getAsCXXRecordDecl())
+      if (auto Params = getClassLifetimeParams(RD))
+        Args.append(Params->size(), LifetimeArg::getUnbound());
+    // Function types carry their own lifetime parameterization.
+    return;
+  }
 }
 
 /// getLValueReferenceType - Return the uniqued reference to the type for an
@@ -5236,7 +5390,8 @@ QualType ASTContext::getFunctionTypeInternal(
 
   // Determine whether the type being created is already canonical or not.
   bool isCanonical = !Unique && IsCanonicalExceptionSpec &&
-                     isCanonicalResultType(ResultTy) && !EPI.HasTrailingReturn;
+                     isCanonicalResultType(ResultTy) && !EPI.HasTrailingReturn &&
+                     (!EPI.LifetimeInfo || EPI.LifetimeInfo->isCanonical());
   for (unsigned i = 0; i != NumArgs && isCanonical; ++i)
     if (!ArgArray[i].isCanonicalAsParam())
       isCanonical = false;
@@ -5257,6 +5412,8 @@ QualType ASTContext::getFunctionTypeInternal(
     llvm::SmallVector<QualType, 8> ExceptionTypeStorage;
     FunctionProtoType::ExtProtoInfo CanonicalEPI = EPI;
     CanonicalEPI.HasTrailingReturn = false;
+    CanonicalEPI.LifetimeInfo =
+        getCanonicalFunctionLifetimeInfo(EPI.LifetimeInfo);
 
     if (IsCanonicalExceptionSpec) {
       // Exception spec is already OK.
@@ -15071,6 +15228,14 @@ static QualType getCommonSugarTypeNode(const ASTContext &Ctx, const Type *X,
     if (IX != MY->getMacroIdentifier())
       return QualType();
     return Ctx.getMacroQualifiedType(Ctx.getQualifiedType(Underlying), IX);
+  }
+  case Type::LifetimeBound: {
+    const auto *LX = cast<LifetimeBoundType>(X),
+               *LY = cast<LifetimeBoundType>(Y);
+    if (!llvm::equal(LX->getLifetimeArgs(), LY->getLifetimeArgs()))
+      return QualType();
+    return Ctx.getLifetimeBoundType(Ctx.getQualifiedType(Underlying),
+                                    LX->getLifetimeArgs());
   }
   case Type::SubstTemplateTypeParm: {
     const auto *SX = cast<SubstTemplateTypeParmType>(X),

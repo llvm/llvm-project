@@ -418,6 +418,11 @@ Parser::TPResult Parser::isStartOfTemplateTypeParameter() {
     case tok::greatergreater:
       return TPResult::True;
 
+    case tok::plus:
+      // A Safe C++ lifetime binder parameter, 'class T+'.
+      return isSafeCxxBorrowCaret(Tok.getLocation()) ? TPResult::True
+                                                     : TPResult::False;
+
     default:
       return TPResult::False;
     }
@@ -465,6 +470,11 @@ Parser::TPResult Parser::isStartOfTemplateTypeParameter() {
     // These indicate that a comma was missed after a type parameter, not that
     // we have found a non-type parameter.
     return TPResult::True;
+
+  case tok::plus:
+    // A Safe C++ lifetime binder parameter, 'typename T+'.
+    return isSafeCxxBorrowCaret(Tok.getLocation()) ? TPResult::True
+                                                   : TPResult::False;
 
   default:
     return TPResult::False;
@@ -654,6 +664,13 @@ NamedDecl *Parser::ParseTypeParameter(unsigned Depth, unsigned Position) {
   bool AlreadyHasEllipsis = EllipsisLoc.isValid();
   if (TryConsumeToken(tok::ellipsis, EllipsisLoc))
     DiagnoseMisplacedEllipsis(EllipsisLoc, NameLoc, AlreadyHasEllipsis, true);
+
+  // A Safe C++ lifetime binder parameter, 'typename T+'. Every class template
+  // invents template lifetime parameters for the lifetime binders of its
+  // arguments, so 'T+' means the same as 'T'.
+  if (Tok.is(tok::plus) && ParamName &&
+      isSafeCxxBorrowCaret(Tok.getLocation()))
+    ConsumeToken();
 
   // Grab a default argument (if available).
   // Per C++0x [basic.scope.pdecl]p9, we parse the default argument before

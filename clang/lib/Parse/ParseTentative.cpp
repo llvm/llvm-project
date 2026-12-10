@@ -834,6 +834,7 @@ Parser::TPResult Parser::TryParsePtrOperatorSeq() {
         (Tok.is(tok::caretcaret) && isSafeCxxBorrowCaret(Tok.getLocation())) ||
         (Tok.is(tok::annot_cxxscope) && NextToken().is(tok::star))) {
       // ptr-operator
+      bool IsCaret = Tok.isOneOf(tok::caret, tok::caretcaret);
       ConsumeAnyToken();
 
       // Skip attributes.
@@ -845,6 +846,12 @@ Parser::TPResult Parser::TryParsePtrOperatorSeq() {
                          tok::kw__Nullable_result, tok::kw__Null_unspecified,
                          tok::kw__Atomic))
         ConsumeToken();
+
+      // The lifetime argument of a Safe C++ borrow, as in 'int^/a'.
+      if (IsCaret && isSafeCxxLifetimeArgStart()) {
+        ConsumeToken();
+        ConsumeToken();
+      }
     } else {
       return TPResult::True;
     }
@@ -938,6 +945,11 @@ Parser::TPResult Parser::TryParseDeclarator(bool mayBeAbstract,
                                             bool mayHaveIdentifier,
                                             bool mayHaveDirectInit,
                                             bool mayHaveTrailingReturnType) {
+  // Safe C++ lifetime arguments on the type specifier, as in
+  // 'string_view/a x'. A type is never followed by '/' in an expression.
+  if (isSafeCxxLifetimeArgStart())
+    return TPResult::True;
+
   // declarator:
   //   direct-declarator
   //   ptr-operator declarator
@@ -1000,6 +1012,11 @@ Parser::TPResult Parser::TryParseDeclarator(bool mayBeAbstract,
   } else if (!mayBeAbstract) {
     return TPResult::False;
   }
+
+  // A Safe C++ lifetime-parameter-list, as in 'f/(a)(...)' or
+  // 'void/(a)(...)', can only start a function declarator.
+  if (isSafeCxxLifetimeParamListStart())
+    return TPResult::True;
 
   if (mayHaveDirectInit)
     return TPResult::Ambiguous;

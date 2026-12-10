@@ -132,6 +132,7 @@ add_clang_library(clangAST
   TemplateBase.cpp
   TemplateName.cpp
   TextNodeDumper.cpp
+  SafeCxxLifetime.cpp
   Type.cpp
   TypeLoc.cpp
   TypePrinter.cpp
