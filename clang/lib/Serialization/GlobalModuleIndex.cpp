@@ -259,7 +259,6 @@ GlobalModuleIndex::GlobalModuleIndex(
       Modules[ID].Dependencies.insert(Modules[ID].Dependencies.end(),
                                       Record.begin() + Idx,
                                       Record.begin() + Idx + NumDeps);
-      Idx += NumDeps;
 
       // Record this module as an unresolved module.
       // FIXME: this doesn't work correctly for module names containing path
