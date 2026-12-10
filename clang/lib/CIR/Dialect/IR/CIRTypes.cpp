@@ -47,7 +47,7 @@ bool cir::isBitIntType(mlir::Type ty) {
 static bool hasScalableSize(mlir::Type ty) {
   if (auto vecTy = mlir::dyn_cast<cir::VectorType>(ty))
     return vecTy.isScalable();
-  return mlir::isa<cir::SveCountType>(ty);
+  return mlir::isa<cir::SveCountType, cir::SveTupleType>(ty);
 }
 
 cir::FPTypeInterface cir::getFloatingPointType(const llvm::fltSemantics &sem,
@@ -1878,6 +1878,35 @@ SveCountType::getABIAlignment(const mlir::DataLayout &dataLayout,
   // See
   // https://github.com/ARM-software/abi-aa/blob/main/aapcs64/aapcs64.rst#fundamental-data-types
   return 2;
+}
+
+//===----------------------------------------------------------------------===//
+// SveTupleType Definitions
+//===----------------------------------------------------------------------===//
+
+mlir::LogicalResult
+SveTupleType::verify(llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
+                     cir::VectorType vectorType, unsigned numVectors) {
+  if (!vectorType.isScalable() || !vectorType.isSVE())
+    return emitError() << "an SVE tuple must hold scalable SVE data or "
+                          "predicate vectors, got "
+                       << vectorType;
+  if (numVectors < 2 || numVectors > 4)
+    return emitError() << "an SVE tuple must hold 2, 3, or 4 vectors, got "
+                       << numVectors;
+  return mlir::success();
+}
+
+llvm::TypeSize
+SveTupleType::getTypeSizeInBits(const mlir::DataLayout &dataLayout,
+                                mlir::DataLayoutEntryListRef params) const {
+  return dataLayout.getTypeSizeInBits(getVectorType()) * getNumVectors();
+}
+
+uint64_t
+SveTupleType::getABIAlignment(const mlir::DataLayout &dataLayout,
+                              mlir::DataLayoutEntryListRef params) const {
+  return dataLayout.getTypeABIAlignment(getVectorType());
 }
 
 //===----------------------------------------------------------------------===//

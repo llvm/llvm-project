@@ -1,0 +1,45 @@
+// RUN: cir-opt %s -verify-diagnostics -split-input-file
+
+!s32i = !cir.int<s, 32>
+
+// expected-error @below {{an SVE tuple must hold scalable SVE data or predicate vectors, got '!cir.vector<4 x !cir.int<s, 32>>'}}
+cir.func private @fixed_vector(!cir.svetuple<!cir.vector<4 x !s32i> x 2>)
+
+// -----
+
+!s32i = !cir.int<s, 32>
+
+// expected-error @+2 {{an SVE tuple must hold scalable SVE data or predicate vectors, got '!cir.vector<16 x !cir.int<s, 32>, sve_data>'}}
+cir.func private @fixed_sve_vector(
+    !cir.svetuple<!cir.vector<16 x !s32i, sve_data> x 2>)
+
+// -----
+
+!s32i = !cir.int<s, 32>
+
+// expected-error @+2 {{an SVE tuple must hold 2, 3, or 4 vectors, got 1}}
+cir.func private @one_vector(
+    !cir.svetuple<!cir.vector<[4] x !s32i, sve_data> x 1>)
+
+// -----
+
+!s32i = !cir.int<s, 32>
+
+// expected-error @+2 {{an SVE tuple must hold 2, 3, or 4 vectors, got 5}}
+cir.func private @five_vectors(
+    !cir.svetuple<!cir.vector<[4] x !s32i, sve_data> x 5>)
+
+// -----
+
+!s32i = !cir.int<s, 32>
+
+// expected-error @+2 {{an array cannot have scalable size element type '!cir.svetuple<!cir.vector<[4] x !cir.int<s, 32>, sve_data> x 2>'}}
+cir.func private @tuple_array(
+    !cir.array<!cir.svetuple<!cir.vector<[4] x !s32i, sve_data> x 2> x 2>)
+
+// -----
+
+!s32i = !cir.int<s, 32>
+
+// expected-error @below {{record member at index 0 cannot have scalable size type '!cir.svetuple<!cir.vector<[4] x !cir.int<s, 32>, sve_data> x 2>'}}
+!rec_S = !cir.struct<"S" {data !cir.svetuple<!cir.vector<[4] x !s32i, sve_data> x 2>}>
