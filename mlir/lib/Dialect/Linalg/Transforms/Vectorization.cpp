@@ -2850,10 +2850,11 @@ struct PadOpVectorizationWithTransferWritePattern
     rewriter.setInsertionPoint(xferOp);
 
     SmallVector<bool> inBounds(xferOp.getVectorType().getRank(), false);
-    auto newXferOp = rewriter.replaceOpWithNewOp<vector::TransferWriteOp>(
-        xferOp, padOp.getSource().getType(), xferOp.getVector(),
-        padOp.getSource(), xferOp.getIndices(), xferOp.getPermutationMapAttr(),
-        xferOp.getMask(), rewriter.getBoolArrayAttr(inBounds));
+    Operation *newXferOp = vector::createWriteOrMaskedWrite(
+        rewriter, xferOp.getLoc(), xferOp.getVector(), padOp.getSource(),
+        xferOp.getIndices(),
+        /*useInBoundsInsteadOfMasking=*/false, xferOp.getPermutationMap());
+
     rewriter.replaceOp(trimPadding, newXferOp->getResult(0));
 
     return success();
