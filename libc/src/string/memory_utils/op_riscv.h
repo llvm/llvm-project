@@ -135,6 +135,17 @@ template <typename V> LIBC_INLINE void store(Ptr dst, V value, size_t vl) {
   __riscv_vse8(reinterpret_cast<uint8_t *>(dst), value, vl);
 }
 
+// The first count lanes are active, where 1 <= count <= Width <= VLMAX.
+template <size_t Width>
+LIBC_INLINE void store_variable_length_masked(Ptr dst, vuint8m2_t bytes,
+                                              size_t count) {
+  static_assert(Width <= 64, "The byte mask must fit in one word");
+  const uint64_t mask = ~uint64_t(0) >> (-count % 64);
+  const auto word = __riscv_vmv_s_x_u64m1(mask, 1);
+  const auto active = __riscv_vreinterpret_v_u64m1_b4(word);
+  __riscv_vse8(active, reinterpret_cast<uint8_t *>(dst), bytes, Width);
+}
+
 #ifdef LIBC_TARGET_CPU_HAS_RISCV_ZVL256B
 LIBC_INLINE_VAR constexpr size_t kZvlBytes = 32;
 #else

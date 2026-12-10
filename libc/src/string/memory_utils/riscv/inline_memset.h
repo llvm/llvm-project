@@ -53,30 +53,53 @@ LIBC_INLINE void inline_memset_rvv_zvl(Ptr dst, uint8_t value, size_t count) {
 
 #if defined(LIBC_TARGET_ARCH_IS_RISCV64) &&                                    \
     defined(LIBC_TARGET_CPU_HAS_RISCV_RVV)
-LIBC_INLINE void inline_memset_rvv_variable_length(Ptr dst, uint8_t value,
-                                                   size_t count) {
+template <size_t WIDTH>
+LIBC_INLINE void inline_memset_rvv_narrow_then_wide(Ptr dst, uint8_t value,
+                                                    size_t count) {
   namespace rvv = riscv::rvv;
-  constexpr size_t ALIGN = 64;
-  const size_t gap = distance_to_align_up<ALIGN>(dst);
-  size_t prefix = count < gap ? count : gap;
-  while (prefix) {
-    const size_t vl = rvv::vsetvl_e8<2>(prefix);
-    rvv::store(dst, rvv::splat<2>(value, vl), vl);
-    dst += vl;
-    count -= vl;
-    prefix -= vl;
-  }
   if (!count)
     return;
 
-  const size_t width = rvv::vsetvlmax_e8<8>();
-  const auto bytes = rvv::splat<8>(value, width);
-  while (count > width) {
-    rvv::store(dst, bytes, width);
-    dst += width;
-    count -= width;
+  // Leave a multiple of WIDTH after the masked head.
+  const size_t remaining = (count - 1) & ~(WIDTH - 1);
+  const size_t head = count - remaining;
+  const auto narrow = rvv::splat<2>(value, WIDTH);
+  rvv::store_variable_length_masked<WIDTH>(dst, narrow, head);
+  if (!remaining)
+    return;
+  dst += head;
+
+  // Finish short fills with m2 before setting up the m8 loop.
+  count = remaining;
+  for (unsigned i = 0; i < 2; ++i) {
+    rvv::store(dst, narrow, WIDTH);
+    dst += WIDTH;
+    count -= WIDTH;
+    if (!count)
+      return;
   }
-  rvv::store(dst, bytes, count);
+
+  // Align the first m8 store within the last completed m2 strip.
+  const size_t overlap = distance_to_align_down<32>(dst);
+  dst -= overlap;
+  count += overlap;
+  const size_t step = rvv::vsetvlmax_e8<8>();
+  const auto wide = rvv::splat<8>(value, step);
+  while (count > step) {
+    rvv::store(dst, wide, step);
+    dst += step;
+    count -= step;
+  }
+  rvv::store(dst, wide, count);
+}
+
+LIBC_INLINE void inline_memset_rvv_variable_length(Ptr dst, uint8_t value,
+                                                   size_t count) {
+  if constexpr (riscv::rvv::kZvlBytes < 32) {
+    if (riscv::rvv::vsetvlmax_e8<2>() < 64)
+      return inline_memset_rvv_narrow_then_wide<32>(dst, value, count);
+  }
+  inline_memset_rvv_narrow_then_wide<64>(dst, value, count);
 }
 #endif // LIBC_TARGET_ARCH_IS_RISCV64 && LIBC_TARGET_CPU_HAS_RISCV_RVV
 
