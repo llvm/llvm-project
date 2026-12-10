@@ -1,7 +1,8 @@
 # REQUIRES: x86
 # RUN: split-file %s %t
 # RUN: llvm-mc -filetype=obj -triple=x86_64 %t/unknown.s -o %t/unknown.o
-# RUN: ld.lld --entry=0 %t/unknown.o -o %t/unknown 2>&1 | FileCheck %s --check-prefix=UNKNOWN --implicit-check-not="mixed ODR checker"
+# RUN: ld.lld --entry=0 --odr-report=%t/unknown.json %t/unknown.o -o %t/unknown 2>&1 | FileCheck %s --check-prefix=UNKNOWN --implicit-check-not="mixed ODR checker"
+# RUN: FileCheck %s --check-prefix=EMPTY < %t/unknown.json
 # RUN: llvm-mc -filetype=obj -triple=x86_64 %t/short.s -o %t/short.o
 # RUN: ld.lld --entry=0 %t/short.o -o %t/short 2>&1 | FileCheck %s --check-prefix=SHORT
 # RUN: yaml2obj %t/flags.yaml -o %t/flags.o
@@ -13,6 +14,8 @@
 # RUN: llvm-readobj --sections %t/empty | FileCheck %s --check-prefix=EMPTY-OUTPUT
 
 # UNKNOWN: warning: {{.*}}: invalid .llvm.odr section: invalid ODR role/mode flags; skipping
+# EMPTY: "symbols_checked": 0
+# EMPTY: "violations": []
 # SHORT: warning: {{.*}}: invalid .llvm.odr section: truncated compression header; skipping
 # FLAGS: Type: SHT_LLVM_ODRTAB
 # FLAGS: SHF_LLVM_ODR_CHECK

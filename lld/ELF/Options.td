@@ -515,6 +515,12 @@ defm undefined: Eq<"undefined", "Force undefined symbol during linking">,
 defm undefined_glob: EEq<"undefined-glob", "Force undefined symbol during linking">,
   MetaVarName<"<pattern>">;
 
+def odr_report: J<"odr-report=">,
+  HelpText<"Write detected ODR violations as JSON">;
+
+def odr_whitelist: J<"odr-whitelist=">,
+  HelpText<"Suppress ODR diagnostics for exact symbols in a text list or JSON report">;
+
 defm odr_error: B<"odr-error",
   "Report ODR violations as errors (default: warnings)",
   "Report ODR violations as warnings (default)">;

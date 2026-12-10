@@ -18,6 +18,10 @@
 #include "llvm/Demangle/Demangle.h"
 #include "llvm/Support/Compression.h"
 #include "llvm/Support/Endian.h"
+#include "llvm/Support/FileSystem.h"
+#include "llvm/Support/FormatVariadic.h"
+#include "llvm/Support/JSON.h"
+#include "llvm/Support/raw_ostream.h"
 
 using namespace llvm;
 using namespace lld;
@@ -132,7 +136,10 @@ void elf::checkOdrViolations(Ctx &ctx) {
            "is incomplete; recompile checked inputs with the same ODR "
            "checker option";
 
+  bool reportRequested = !ctx.arg.odrReport.empty();
   std::string odrErrors;
+  json::Array violations;
+  size_t whitelistedCount = 0;
   for (unsigned mode = 0; mode != 2; ++mode)
     for (const auto &entry : ctx.symtab->odrTab) {
       StringRef symbol = entry.getKey();
@@ -143,6 +150,8 @@ void elf::checkOdrViolations(Ctx &ctx) {
       std::string name = demangle(mangled);
       if (StringRef(name).starts_with("typeinfo name for "))
         name.erase(0, 18);
+      bool whitelisted = ctx.arg.odrWhitelist.count(symbol) ||
+                         ctx.arg.odrWhitelist.count(name);
       SmallVector<unsigned, 0> hashes;
       for (const auto &bucket : buckets)
         hashes.push_back(bucket.first);
@@ -150,6 +159,7 @@ void elf::checkOdrViolations(Ctx &ctx) {
       std::string output = "ODR violation detected: " + name;
       if (mangled != name)
         output += " [" + mangled + "]";
+      json::Array hashesJson;
       for (unsigned hash : hashes) {
         const auto &definitions = buckets.find(hash)->second;
         output += "\n>>> hash " + utohexstr(hash);
@@ -158,21 +168,71 @@ void elf::checkOdrViolations(Ctx &ctx) {
         if (definitions.size() > 1)
           output += "\n>>> and " + std::to_string(definitions.size() - 1) +
                     " other file" + (definitions.size() == 2 ? "" : "s");
+        json::Array definitionsJson;
+        for (const auto &definition : definitions)
+          definitionsJson.push_back(json::Object{{"location", definition.first},
+                                                 {"file", definition.second}});
+        hashesJson.push_back(
+            json::Object{{"hash", utohexstr(hash)},
+                         {"definitions", std::move(definitionsJson)}});
+      }
+      violations.push_back(
+          json::Object{{"symbol", name},
+                       {"mangled", mangled},
+                       {"hash_mode", mode ? "FullDefinition" : "TypeLayout"},
+                       {"hashes", std::move(hashesJson)},
+                       {"whitelisted", whitelisted}});
+      if (whitelisted) {
+        ++whitelistedCount;
+        continue;
       }
       if (!odrErrors.empty())
         odrErrors += '\n';
       odrErrors += output;
     }
 
+  // Persist all conflicts, including suppressed ones, before issuing errors.
+  if (reportRequested) {
+    std::error_code ec;
+    raw_fd_ostream os(ctx.arg.odrReport, ec, sys::fs::OF_None);
+    if (ec)
+      Err(ctx) << "--odr-report=: cannot open " << ctx.arg.odrReport
+               << ": " << ec.message();
+    else {
+      os << formatv("{0:2}",
+                    json::Value(json::Object{
+                        {"odr_check_performed", true},
+                        {"symbols_checked",
+                         static_cast<int64_t>(ctx.symtab->odrTab.size())},
+                        {"whitelisted_violations",
+                         static_cast<int64_t>(whitelistedCount)},
+                        {"violations", std::move(violations)}}));
+      if (ctx.arg.odrReport == "-")
+        os.flush();
+      else
+        os.close();
+      if (os.has_error()) {
+        ec = os.error();
+        os.clear_error();
+        Err(ctx) << "--odr-report=: cannot write " << ctx.arg.odrReport
+                 << ": " << ec.message();
+      }
+    }
+  }
   if (!odrErrors.empty()) {
     if (ctx.arg.odrError)
       Err(ctx) << odrErrors;
     else
       Warn(ctx) << odrErrors;
   } else if (!ctx.symtab->odrTab.empty()) {
-    std::string result = "no violations detected (" +
-                         std::to_string(ctx.symtab->odrTab.size()) +
-                         " symbols checked";
+    std::string result = whitelistedCount
+                             ? "no unsuppressed violations detected"
+                             : "no violations detected";
+    result +=
+        " (" + std::to_string(ctx.symtab->odrTab.size()) + " symbols checked";
+    if (whitelistedCount)
+      result +=
+          ", " + std::to_string(whitelistedCount) + " whitelisted violations";
     ctx.e.message("ODR check completed: " + result + ")", ctx.e.errs());
   }
 }
