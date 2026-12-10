@@ -843,6 +843,14 @@ struct UnrollGatherPattern : public OpRewritePattern<vector::GatherOp> {
     auto targetShape = getTargetShape(options, iface);
     if (!targetShape)
       return failure();
+    if (sourceVectorType.getShape().size() != targetShape->size())
+      return rewriter.notifyMatchFailure(
+          gatherOp,
+          "expected source input vector rank to match target shape rank");
+    if (hasUnsupportedScalableDims(sourceVectorType, *targetShape))
+      return rewriter.notifyMatchFailure(
+          gatherOp,
+          "only an unsplit scalable trailing vector dim is supported");
     SmallVector<int64_t> strides(targetShape->size(), 1);
     Location loc = gatherOp.getLoc();
     ArrayRef<int64_t> originalSize = gatherOp.getVectorType().getShape();
@@ -851,8 +859,11 @@ struct UnrollGatherPattern : public OpRewritePattern<vector::GatherOp> {
     Value result =
         arith::ConstantOp::create(rewriter, loc, sourceVectorType,
                                   rewriter.getZeroAttr(sourceVectorType));
+    // If the vector has a scalable dim, it must be trailing and kept whole,
+    // so the tiles keep it scalable.
     auto targetType =
-        VectorType::get(*targetShape, sourceVectorType.getElementType());
+        VectorType::get(*targetShape, sourceVectorType.getElementType(),
+                        sourceVectorType.getScalableDims());
 
     SmallVector<int64_t> loopOrder =
         gatherOp.getUnrollOrder(options.reverseDefaultTraversalOrder);

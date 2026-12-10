@@ -1575,5 +1575,7 @@ infrastructure:
 tools:llubi:
   - changed-files:
     - any-glob-to-any-file:
+      - llvm/include/llvm/UBAwareInterpreter/**
+      - llvm/lib/UBAwareInterpreter/**
       - llvm/tools/llubi/**
       - llvm/test/tools/llubi/**
