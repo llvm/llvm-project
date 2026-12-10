@@ -1456,29 +1456,10 @@ struct AAAMDGPUAGPRAlloc
       // Obtain the AGPR Attribute from the caller function
       const auto *CallerInfo = A.getAAFor<AAAMDGPUAGPRAlloc>(
           *this, IRPosition::function(*Caller), DepClassTy::REQUIRED);
-      auto &InfoCache = static_cast<AMDGPUInformationCache &>(A.getInfoCache());
-      // Obtain Caller budget from the Information Cache
-      const GCNSubtarget &CallerST =
-          InfoCache.TM.getSubtarget<GCNSubtarget>(*Caller);
-      unsigned Callerbudget = CallerST.getMaxNumVGPRs(*Caller);
-      // Obtain Callee budget from the Information Cache
-      Function *Callee = getAssociatedFunction();
-      const GCNSubtarget &CalleeST =
-          InfoCache.TM.getSubtarget<GCNSubtarget>(*Callee);
-      unsigned Calleebudget = CalleeST.getMaxNumVGPRs(*Callee);
-
-      unsigned Budgetdifference = Callerbudget - Calleebudget;
       // Check if the caller function has a valid state
-      if (!CallerInfo || !CallerInfo->isValidState()) {
+      if (!CallerInfo || !CallerInfo->isValidState())
         return false;
-      }
-
-      // Take the maximum AGPR allocation from the caller
-      unsigned Maximuminherited =
-          (CallerInfo->Max.getAssumed() > Budgetdifference)
-              ? CallerInfo->Max.getAssumed() - Budgetdifference
-              : 0u;
-      MaxAGPRs.takeAssumedMaximum(Maximuminherited);
+      MaxAGPRs.takeAssumedMaximum(CallerInfo->Max.getAssumed());
       return true;
     };
 
@@ -1511,15 +1492,18 @@ struct AAAMDGPUAGPRAlloc
 
   ChangeStatus manifest(Attributor &A) override {
     LLVMContext &Ctx = getAssociatedFunction()->getContext();
-    SmallString<4> Buffer;
-    raw_svector_ostream OS(Buffer);
+    // Without a known maximum, fall back to the default half split, which is
+    // only known in codegen.
+    AMDGPU::AGPRAllocAttr Attr;
     if (Max.isValidState())
-      OS << Min.getAssumed() << ',' << Max.getAssumed();
+      Attr = Max.getAssumed() > Min.getAssumed()
+                 ? AMDGPU::AGPRAllocAttr(Min.getAssumed(), Max.getAssumed())
+                 : AMDGPU::AGPRAllocAttr(Min.getAssumed());
     else
-      OS << Min.getAssumed();
-
+      Attr = AMDGPU::AGPRAllocAttr(Min.getAssumed(), std::nullopt);
     return A.manifestAttrs(
-        getIRPosition(), {Attribute::get(Ctx, "amdgpu-agpr-alloc", OS.str())});
+        getIRPosition(),
+        {Attribute::get(Ctx, "amdgpu-agpr-alloc", Attr.to_string())});
   }
 
   StringRef getName() const override { return "AAAMDGPUAGPRAlloc"; }
