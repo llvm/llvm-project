@@ -155,7 +155,7 @@ func.func @_QPalloc_char_array() {
 // CHECK: %[[CONV:.*]] = fir.convert %[[BYTES]] : (index) -> i64
 // CHECK: fir.call @_FortranACUFMemAlloc(%[[CONV]], %c0{{.*}}, %{{.*}}, %{{.*}}) {cuf.data_attr = #cuf.cuda<device>}
 
-// A run time length is the type parameter of the op.
+// A runtime length is the type parameter of the op.
 func.func @_QPalloc_char_dynamic(%arg0: i32) {
   %0 = cuf.alloc !fir.char<1,?>(%arg0 : i32) uniq_name("_QFalloc_char_dynamicEc") bindc_name("c") data_attr(device) -> !fir.ref<!fir.char<1,?>>
   %1 = cuf.alloc !fir.array<4x!fir.char<2,?>>(%arg0 : i32) uniq_name("_QFalloc_char_dynamicEe") bindc_name("e") data_attr(device) -> !fir.ref<!fir.array<4x!fir.char<2,?>>>

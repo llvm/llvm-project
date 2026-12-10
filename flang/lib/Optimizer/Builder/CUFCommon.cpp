@@ -158,7 +158,7 @@ int cuf::computeElementByteSize(mlir::Location loc, mlir::Type type,
         mlir::cast<mlir::FloatType>(t.getElementType()).getWidth() / 8;
     return 2 * elemSize;
   }
-  // The size of a CHARACTER with a run time length is not known here.
+  // The size of a CHARACTER with a runtime length is not known here.
   if (auto t{mlir::dyn_cast<fir::CharacterType>(eleTy)};
       t && t.hasConstantLen())
     return t.getLen() * kindMap.getCharacterBitsize(t.getFKind()) / 8;

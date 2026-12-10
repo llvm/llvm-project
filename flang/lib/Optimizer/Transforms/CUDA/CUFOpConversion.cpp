@@ -415,7 +415,7 @@ struct CUFDataTransferOpConversion
       }
 
       // CHARACTER sides that differ in length or rank, or whose length is
-      // only known at run time, are not a plain copy of bytes. Assign them
+      // only known at runtime, are not a plain copy of bytes. Assign them
       // through their descriptors.
       if (auto charTy = mlir::dyn_cast<fir::CharacterType>(
               fir::unwrapSequenceType(dstTy));

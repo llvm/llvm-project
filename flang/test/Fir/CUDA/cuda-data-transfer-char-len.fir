@@ -107,7 +107,7 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<!llvm.ptr, dense<
     return
   }
 
-  // Run time lengths.
+  // Runtime lengths.
   func.func @_QPdynamic_length(%arg0: !fir.ref<!fir.array<4x!fir.char<1,?>>> {cuf.data_attr = #cuf.cuda<device>, fir.bindc_name = "e"}, %arg1: !fir.ref<!fir.array<4x!fir.char<1,?>>> {fir.bindc_name = "h"}, %le: index, %lh: index) {
     %scope = fir.dummy_scope : !fir.dscope
     %c4 = arith.constant 4 : index
