@@ -15532,6 +15532,12 @@ QualType Sema::CheckAddressOfOperand(ExprResult &OrigOp, SourceLocation OpLoc) {
   if (OrigOp.get()->isTypeDependent())
     return Context.DependentTy;
 
+  if (PseudoObject().isDirectWasmGlobalAccess(OrigOp.get())) {
+    Diag(OpLoc, diag::err_wasm_global_address_taken)
+        << OrigOp.get()->getSourceRange();
+    return QualType();
+  }
+
   assert(!OrigOp.get()->hasPlaceholderType());
 
   // Make sure to ignore parentheses in subsequent checks

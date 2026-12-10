@@ -49,6 +49,11 @@ extern "C" int update_global() {
 extern "C" int update_narrow_global(int value) {
   return narrow_g += value;
 }
+extern "C" int copy_reference() {
+  const int &value = exported_g;
+  exported_g = 7;
+  return value;
+}
 // CHECK-DAG: @exported_g = addrspace(1) global i32 0
 // CHECK-DAG: @narrow_g = addrspace(1) global i8 0
 // CHECK-DAG: @redeclared_g = addrspace(1) global i32 0
@@ -99,6 +104,11 @@ extern "C" int update_narrow_global(int value) {
 // VALUE: [[NEW:%.*]] = add {{.*}}i32 [[OLD]], 1
 // VALUE: store i32 [[NEW]], ptr addrspace(1) @exported_g
 // VALUE: ret i32 [[NEW]]
+
+// VALUE-LABEL: define{{.*}} @copy_reference(
+// VALUE: [[COPY:%.*]] = load i32, ptr addrspace(1) @exported_g
+// VALUE: store i32 7, ptr addrspace(1) @exported_g
+// VALUE: ret i32 [[COPY]]
 
 // PCH-LABEL: define{{.*}} @update_global()
 // PCH: load i32, ptr addrspace(1) @exported_g

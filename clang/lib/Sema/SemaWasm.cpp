@@ -13,6 +13,7 @@
 #include "clang/Sema/SemaWasm.h"
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/Decl.h"
+#include "clang/AST/Expr.h"
 #include "clang/AST/Type.h"
 #include "clang/Basic/AddressSpaces.h"
 #include "clang/Basic/DiagnosticSema.h"
@@ -489,6 +490,24 @@ bool SemaWasm::checkWebAssemblyGlobal(VarDecl *VD) {
       (Type->isRealFloatingType() && getASTContext().getTypeSize(Type) < 32))
     return Diag(Loc, diag::err_wasm_global_unsupported_type) << Type;
   return false;
+}
+
+bool SemaWasm::checkWebAssemblyGlobalInitializer(VarDecl *VD) {
+  Expr *Init = VD->getInit();
+  if (!Init || Init->isValueDependent() || VD->getType()->isDependentType())
+    return false;
+
+  const APValue *Value = VD->evaluateValue();
+  if (!Value)
+    return false;
+
+  if ((Value->isInt() && Value->getInt().isZero()) ||
+      (Value->isFloat() && Value->getFloat().isPosZero()) ||
+      (Value->isLValue() && Value->isNullPointer()))
+    return false;
+
+  return Diag(Init->getExprLoc(), diag::err_wasm_global_nonzero_initializer)
+         << Init->getSourceRange();
 }
 
 } // namespace clang

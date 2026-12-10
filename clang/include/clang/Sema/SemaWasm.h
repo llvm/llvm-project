@@ -52,6 +52,7 @@ public:
   void handleWebAssemblyImportNameAttr(Decl *D, const ParsedAttr &AL);
   void handleWebAssemblyGlobalAttr(Decl *D, const ParsedAttr &AL);
   bool checkWebAssemblyGlobal(VarDecl *VD);
+  bool checkWebAssemblyGlobalInitializer(VarDecl *VD);
 };
 } // namespace clang
 

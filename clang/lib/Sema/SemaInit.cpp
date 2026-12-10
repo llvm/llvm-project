@@ -5560,7 +5560,8 @@ static void TryReferenceInitializationCore(Sema &S,
   Sema::ReferenceCompareResult RefRelationship =
       S.CompareReferenceRelationship(DeclLoc, cv1T1, cv2T2, &RefConv);
 
-  if (RefRelationship >= Sema::Ref_Related &&
+  if (isLValueRef && !T1Quals.hasConst() &&
+      RefRelationship >= Sema::Ref_Related &&
       S.PseudoObject().isDirectWasmGlobalAccess(Initializer)) {
     Sequence.SetFailed(InitializationSequence::FK_WasmGlobalReferenceBinding);
     return;

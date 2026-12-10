@@ -14273,6 +14273,10 @@ def err_wasm_global_thread_local : Error<
   "'wasm_global' attribute cannot be applied to a thread-local variable">;
 def err_wasm_global_reference_binding : Error<
   "cannot bind a reference to a WebAssembly global">;
+def err_wasm_global_address_taken : Error<
+  "cannot take the address of a WebAssembly global">;
+def err_wasm_global_nonzero_initializer : Error<
+  "nonzero constant initializer is not supported for a WebAssembly global">;
 def err_wasm_reference_pr : Error<
   "%select{pointer|reference}0 to WebAssembly reference type is not allowed">;
 def err_wasm_ca_reference : Error<

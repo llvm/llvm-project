@@ -7644,6 +7644,17 @@ Clang supports the `[[clang::wasm_global]]` attribute for the WebAssembly
 target. This attribute declares that a variable is stored as a WebAssembly
 global rather than in linear memory.
 
+The attribute requires global storage and must appear on the first declaration.
+It supports boolean, integer and enum types up to 64 bits, `float`, `double`,
+and pointers, but not WebAssembly reference types. It cannot be combined with
+thread-local storage or an explicit address space.
+
+Reads, assignments and prefix updates produce values. The slot cannot be
+addressed or bound to a non-const lvalue reference. Const lvalue references and
+rvalue references bind to temporary snapshot copies, not to the slot; normal
+temporary lifetime rules apply.
+Constant initializers must be zero (positive zero for floating-point types).
+
 WebAssembly globals can be imported or exported using the
 `import_module`, `import_name`, and `export_name` attributes.
   }];

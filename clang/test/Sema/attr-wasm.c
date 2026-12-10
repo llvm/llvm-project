@@ -60,10 +60,13 @@ extern int wasm_global_array[2]
 extern int wasm_global_value __attribute__((wasm_global));
 extern int wasm_global_value;
 int wasm_global_value = 0;
-extern int *wasm_global_pointer __attribute__((wasm_global));
+int wasm_global_nonzero __attribute__((wasm_global)) = 1; // expected-error {{nonzero constant initializer is not supported for a WebAssembly global}}
+extern int ordinary_value;
+int *wasm_global_nonnull __attribute__((wasm_global)) = &ordinary_value; // expected-error {{nonzero constant initializer is not supported for a WebAssembly global}}
+int *wasm_global_pointer __attribute__((wasm_global)) = 0;
 extern long long wasm_global_integer __attribute__((wasm_global));
 extern unsigned _BitInt(64) wasm_global_bitint __attribute__((wasm_global));
-extern double wasm_global_double __attribute__((wasm_global));
+double wasm_global_double __attribute__((wasm_global)) = 0.0;
 extern _Complex double wasm_global_complex
 	__attribute__((wasm_global)); // expected-error {{'wasm_global' attribute does not support type}}
 extern long double wasm_global_long_double
@@ -79,6 +82,6 @@ __thread int wasm_global_gnu_tls
 		__attribute__((wasm_global)); // expected-error {{'wasm_global' attribute cannot be applied to a thread-local variable}}
 
 void wasm_global_address_test(void) {
-	int *pointer = &wasm_global_value; // expected-error {{cannot take the address}}
+	int *pointer = &wasm_global_value; // expected-error {{cannot take the address of a WebAssembly global}}
 }
 

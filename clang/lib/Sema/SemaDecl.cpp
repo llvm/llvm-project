@@ -15455,6 +15455,12 @@ void Sema::CheckCompleteVariableDeclaration(VarDecl *var) {
     }
   }
 
+  if (var->hasAttr<WebAssemblyGlobalAttr>() &&
+      Wasm().checkWebAssemblyGlobalInitializer(var)) {
+    var->setInvalidDecl();
+    return;
+  }
+
   // Apply section attributes and pragmas to global variables.
   if (GlobalStorage && var->isThisDeclarationADefinition() &&
       !inTemplateInstantiation()) {
