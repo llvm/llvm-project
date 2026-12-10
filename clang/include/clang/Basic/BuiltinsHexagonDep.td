@@ -2150,21 +2150,175 @@ let Features = HVXV83.Features in {
 // V68 HMX Instructions.
 
 let Features = V68.Features in {
+  def M8_mxclracc : HexagonBuiltin<"void()">;
   def M8_mxclracc_hf : HexagonBuiltin<"void()">;
+  def M8_mxcvta_sat_uh : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvta_sat_uh_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvta_uh : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvta_uh_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtb_sat_uh : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtb_sat_uh_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtb_uh : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtb_uh_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_dm_sat_ub : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_dm_sat_ub_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_dm_ub : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_dm_ub_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_sat_hf : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_sat_hf_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_sat_pos_hf : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_sat_pos_hf_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_sat_ub : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_sat_ub_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_ub : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtl_ub_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_dm_sat_ub : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_dm_sat_ub_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_dm_ub : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_dm_ub_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_sat_hf : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_sat_hf_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_sat_pos_hf : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_sat_pos_hf_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_sat_ub : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_sat_ub_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_ub : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtr_ub_r : HexagonBuiltin<"void(void *, int)">;
   def M8_mxmem2_bias : HexagonBuiltin<"void(void *)">;
   def M8_mxmem2_st_bias : HexagonBuiltin<"void(void *)">;
+  def M8_mxmem_bias : HexagonBuiltin<"void(void *)">;
+  def M8_mxmem_blk_dm_act_ub : HexagonBuiltin<"void(unsigned int, int)">;
   def M8_mxmem_blk_sm_act_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_blk_sm_act_ub : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_dm_act_ub : HexagonBuiltin<"void(unsigned int, int)">;
   def M8_mxmem_sm_act_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_sm_act_ub : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_st_bias : HexagonBuiltin<"void(void *)">;
+  def M8_mxmem_wei_b : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_wei_b1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_wei_c : HexagonBuiltin<"void(unsigned int, int)">;
   def M8_mxmem_wei_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_wei_n : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_wei_sb1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_wei_sc : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_wei_sm : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmema_wei_b : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmema_wei_b1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmema_wei_c : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmema_wei_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmema_wei_n : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmema_wei_sb1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmema_wei_sc : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmema_wei_sm : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemd_blk_dm_act_ub : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemd_blk_sm_act_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemd_blk_sm_act_ub : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdi_wei_b : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdi_wei_b1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdi_wei_c : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdi_wei_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdi_wei_n : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdi_wei_sb1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdi_wei_sc : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdi_wei_sm : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdp_wei_b : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdp_wei_b1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdp_wei_c : HexagonBuiltin<"void(unsigned int, int)">;
   def M8_mxmemdp_wei_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdp_wei_n : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdp_wei_sb1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdp_wei_sc : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdp_wei_sm : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdr_wei_b : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdr_wei_b1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdr_wei_c : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdr_wei_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdr_wei_n : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdr_wei_sb1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdr_wei_sc : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdr_wei_sm : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_blk_dm_act_ub : HexagonBuiltin<"void(unsigned int, int)">;
   def M8_mxmems_blk_sm_act_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_blk_sm_act_ub : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_wei_b : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_wei_b1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_wei_c : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_wei_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_wei_n : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_wei_sb1 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_wei_sc : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_wei_sm : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemu_blk_dm_act_ub : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemu_blk_sm_act_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemu_blk_sm_act_ub : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxswap : HexagonBuiltin<"void()">;
+  def M8_mxswap_hf : HexagonBuiltin<"void()">;
+}
+
+// V69 HMX Instructions.
+
+let Features = V69.Features in {
+  def M8_mxcvta_sat_uh2x2 : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvta_sat_uh2x2_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvta_uh2x2 : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvta_uh2x2_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtb_sat_uh2x2 : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtb_sat_uh2x2_r : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtb_uh2x2 : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxcvtb_uh2x2_r : HexagonBuiltin<"void(void *, int)">;
 }
 
 // V73 HMX Instructions.
 
 let Features = V73.Features in {
   def M8_cvt_rs_hf : HexagonBuiltin<"void(int)">;
+  def M8_cvt_rs_ub : HexagonBuiltin<"void(int)">;
+  def M8_cvt_rs_ub_sc0 : HexagonBuiltin<"void(int)">;
+  def M8_cvt_rs_ub_sc1 : HexagonBuiltin<"void(int)">;
+  def M8_cvt_rs_uh_2x1 : HexagonBuiltin<"void(int)">;
+  def M8_cvt_rs_uh_2x2 : HexagonBuiltin<"void(int)">;
   def M8_mxmem : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxmem_2x2 : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxmem_cm : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxmem_wei_n_2x : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmema_wei_n_2x : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdi_wei_n_2x : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdp_wei_n_2x : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdr_wei_n_2x : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_wei_n_2x : HexagonBuiltin<"void(unsigned int, int)">;
+}
+
+// V79 HMX Instructions.
+
+let Features = V79.Features in {
+  def M8_mxmem_blk_sm_act_f8 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_cm_deep : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxmem_deep : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxmem_sm_act_f8 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_wei_f8 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmema_wei_f8 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemd_blk_sm_act_f8 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdi_wei_f8 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdp_wei_f8 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdr_wei_f8 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_blk_sm_act_f8 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_wei_f8 : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemu_blk_sm_act_f8 : HexagonBuiltin<"void(unsigned int, int)">;
+}
+
+// V81 HMX Instructions.
+
+let Features = V81.Features in {
+  def M8_cvt_rs_f8 : HexagonBuiltin<"void(int)">;
+  def M8_mxmem_deep_f8 : HexagonBuiltin<"void(void *, int)">;
+  def M8_mxmem_f8 : HexagonBuiltin<"void(void *, int)">;
+}
+
+// V83 HMX Instructions.
+
+let Features = V83.Features in {
+  def M8_cvt_rs_uh_2x1_sc0 : HexagonBuiltin<"void(int)">;
+  def M8_cvt_rs_uh_2x1_sc1 : HexagonBuiltin<"void(int)">;
 }
 
 // V85 HLX Instructions.
