@@ -429,6 +429,10 @@ static bool FixIrreducibleImpl(Function &F, CycleInfo &CI, DominatorTree &DT,
   for (auto C : CI.cycles())
     Changed |= fixIrreducible(C, CI, DT, LI, SwitchGuards);
 
+  // Postcondition: every reachable cycle is reducible.
+  assert(all_of(CI.cycles(), [&](CycleRef C) { return CI.isReducible(C); }) &&
+         "Irreducible cycle remains after FixIrreducible!");
+
   if (!Changed)
     return false;
 
