@@ -507,10 +507,11 @@ static bool isSignExtendingOpW(const MachineInstr &MI,
 using PHIOperand = std::pair<MachineInstr *, unsigned>;
 
 /// Return true if all definitions reaching \p SrcReg sign-extend their output.
-/// If \p PHIFixes is non-null, the incoming values of PHIs from blocks with a
-/// smaller loop depth than \p UseMBB that are legal to hoist into are assumed
-/// to be sign-extended and the PHI operands are added to \p PHIFixes; the
-/// caller must then sign-extend them in their incoming blocks.
+/// If \p PHIFixes is non-null, the incoming values of PHIs from blocks that are
+/// legal to hoist into and whose innermost loop, if any, strictly contains the
+/// innermost loop of \p UseMBB are assumed to be sign-extended and the PHI
+/// operands are added to \p PHIFixes; the caller must then sign-extend them in
+/// their incoming blocks.
 static bool isSignExtendedW(Register SrcReg, const LoongArchSubtarget &ST,
                             const MachineRegisterInfo &MRI,
                             SmallPtrSetImpl<MachineInstr *> &FixableDef,
@@ -644,15 +645,18 @@ static bool isSignExtendedW(Register SrcReg, const LoongArchSubtarget &ST,
         if (!MI->getOperand(I).isReg())
           return false;
 
-        // A block with a smaller loop depth than UseMBB can't be inside
-        // UseMBB's innermost loop, so this also excludes sibling loops of the
-        // same depth that may be just as hot.
+        // Only hoist out of loops: the incoming block must either not be in a
+        // loop, or be in a loop that strictly contains UseMBB's innermost loop.
+        // Comparing loop depths is not enough, as an unrelated loop of a
+        // smaller depth may be hotter than UseMBB.
         // The sign-extension is inserted before the terminators of the
         // incoming block, which is too late if control flow may leave the
         // block earlier, i.e. at an INLINEASM_BR or a call that may unwind.
         if (PHIFixes && MI->isPHI()) {
           const MachineBasicBlock *InMBB = MI->getOperand(I + 1).getMBB();
-          if (MLI->getLoopDepth(InMBB) < MLI->getLoopDepth(UseMBB) &&
+          const MachineLoop *InLoop = MLI->getLoopFor(InMBB);
+          if (InLoop != MLI->getLoopFor(UseMBB) &&
+              (!InLoop || InLoop->contains(UseMBB)) &&
               InMBB->isLegalToHoistInto()) {
             PHIFixes->insert({MI, I});
             continue;
