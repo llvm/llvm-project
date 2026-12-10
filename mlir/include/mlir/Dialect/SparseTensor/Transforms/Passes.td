@@ -239,6 +239,7 @@ def LowerForeachToSCF : Pass<"lower-sparse-foreach-to-scf", "func::FuncOp"> {
   }];
   let constructor = "mlir::createLowerForeachToSCFPass()";
   let dependentDialects = [
+    "bufferization::BufferizationDialect",
     "memref::MemRefDialect",
     "scf::SCFDialect",
     "sparse_tensor::SparseTensorDialect",
