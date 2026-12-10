@@ -26,7 +26,7 @@ $ PATH=build/bin:$PATH inspect-lit-test.py test.mlir
 $ inspect-lit-test.py test.mlir --func foo --run all
 $ inspect-lit-test.py test.mlir --func foo --run 2,3 -o out.mlir
 $ inspect-lit-test.py test.mlir --func foo --extra-args=--mlir-print-ir-after-all
-$ inspect-lit-test.py test.mlir --run all --check
+$ inspect-lit-test.py test.mlir --check
 
 Notes:
   - Tools are looked up in PATH. From the root of the LLVM project, you can run
@@ -63,6 +63,8 @@ TOOL_RE = re.compile(r"^(not\s+)?\S+")
 SUBST_RE = re.compile(r"%%|%[sSptT](?![a-zA-Z_])")
 # A marker that separates chunks in a test file.
 SPLIT_MARKER = "// -----"
+# The error of FileCheck when none of its prefixes is used in the test file.
+NO_CHECKS_MSG = "error: no check strings found with prefix"
 
 
 def symbol_def_re(name):
@@ -174,8 +176,8 @@ def main():
     parser.add_argument("test", help="the lit test file")
     parser.add_argument(
         "--run",
-        default="1",
-        help="RUN lines to execute: N, a list N,M,... or 'all' (default: 1).\n"
+        help="RUN lines to execute: N, a list N,M,... or 'all' (default: 1,\n"
+        "or 'all' with --check).\n"
         "A RUN line continued with `\\` counts as one. The selected lines\n"
         "run in order and share %%t.",
     )
@@ -191,7 +193,8 @@ def main():
         "--check",
         action="store_true",
         help="keep FileCheck and print PASS or FAIL for each RUN line. Stops\n"
-        "at the first failure.",
+        "at the first failure. With --func, the RUN lines without check\n"
+        "lines for the function print SKIP.",
     )
     parser.add_argument(
         "--extra-args",
@@ -216,6 +219,8 @@ def main():
     run_lines = get_run_lines(lines)
     if not run_lines:
         sys.exit(f"error: no RUN lines in {args.test}")
+    if args.run is None:
+        args.run = "all" if args.check else "1"
     selected = parse_run_arg(args.run, len(run_lines))
 
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -275,9 +280,22 @@ def main():
             # Run the command in a shell with `pipefail`.
             shell = ["bash", "-o", "pipefail", "-c", real_cmd]
 
-            # If --check is specified, run the command and print PASS or FAIL.
+            # If --check is specified, run the command and print PASS, SKIP or
+            # FAIL. With --func, a RUN line whose prefixes are all used only in
+            # the other chunks does not check the function, so it is skipped.
             if args.check:
-                if subprocess.run(shell, cwd=tmpdir, env=filecheck_env).returncode:
+                res = subprocess.run(
+                    shell,
+                    cwd=tmpdir,
+                    env=filecheck_env,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+                if args.func and NO_CHECKS_MSG in res.stderr:
+                    print(f"SKIP: RUN {n}: no check lines for @{args.func}")
+                    continue
+                sys.stderr.write(res.stderr)
+                if res.returncode:
                     sys.exit(f"FAIL: RUN {n}: {cmd}")
                 print(f"PASS: RUN {n}: {cmd}")
                 continue
