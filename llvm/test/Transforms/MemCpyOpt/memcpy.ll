@@ -508,8 +508,7 @@ define void @immut_param_memory_argmem_read_no_readonly(ptr align 4 noalias %val
 ; CHECK-LABEL: @immut_param_memory_argmem_read_no_readonly(
 ; CHECK-NEXT:    [[VAL1:%.*]] = alloca i8, align 4
 ; CHECK-NEXT:    call void @f(ptr [[VAL1]])
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[VAL1]], ptr align 4 [[VAL:%.*]], i64 1, i1 false)
-; CHECK-NEXT:    call void @f(ptr align 4 captures(none) [[VAL1]]) #[[ATTR6]]
+; CHECK-NEXT:    call void @f(ptr align 4 captures(none) [[VAL:%.*]]) #[[ATTR6]]
 ; CHECK-NEXT:    ret void
 ;
   %val1 = alloca i8, align 4
@@ -517,6 +516,71 @@ define void @immut_param_memory_argmem_read_no_readonly(ptr align 4 noalias %val
   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %val1, ptr align 4 %val, i64 1, i1 false)
   call void @f(ptr align 4 nocapture %val1) memory(argmem: read)
   ret void
+}
+
+define void @immut_param_memory_read_no_readonly(ptr align 4 noalias %val) {
+; CHECK-LABEL: @immut_param_memory_read_no_readonly(
+; CHECK-NEXT:    call void @f(ptr align 4 captures(none) [[VAL:%.*]]) #[[ATTR7:[0-9]+]]
+; CHECK-NEXT:    ret void
+;
+  %val1 = alloca i8, align 4
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %val1, ptr align 4 %val, i64 1, i1 false)
+  call void @f(ptr align 4 captures(none) %val1) memory(read)
+  ret void
+}
+
+define void @immut_param_memory_argmem_read_other_write_unescaped(ptr align 4 noalias %val) {
+; CHECK-LABEL: @immut_param_memory_argmem_read_other_write_unescaped(
+; CHECK-NEXT:    call void @f(ptr align 4 captures(none) [[VAL:%.*]]) #[[ATTR8:[0-9]+]]
+; CHECK-NEXT:    ret void
+;
+  %val1 = alloca i8, align 4
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %val1, ptr align 4 %val, i64 1, i1 false)
+  call void @f(ptr align 4 captures(none) %val1) memory(readwrite, argmem: read)
+  ret void
+}
+
+; Can't remove memcpy because escaped alloca may be modified via other memory.
+define void @immut_param_memory_argmem_read_other_write_escaped(ptr align 4 noalias %val) {
+; CHECK-LABEL: @immut_param_memory_argmem_read_other_write_escaped(
+; CHECK-NEXT:    [[VAL1:%.*]] = alloca i8, align 4
+; CHECK-NEXT:    call void @f(ptr [[VAL1]])
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[VAL1]], ptr align 4 [[VAL:%.*]], i64 1, i1 false)
+; CHECK-NEXT:    call void @f(ptr align 4 captures(none) [[VAL1]]) #[[ATTR8]]
+; CHECK-NEXT:    ret void
+;
+  %val1 = alloca i8, align 4
+  call void @f(ptr %val1) ; escape
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %val1, ptr align 4 %val, i64 1, i1 false)
+  call void @f(ptr align 4 captures(none) %val1) memory(readwrite, argmem: read)
+  ret void
+}
+
+; Can't remove memcpy because src may be modified via other memory.
+define void @immut_param_memory_argmem_read_other_write_alias_src(ptr align 4 %val) {
+; CHECK-LABEL: @immut_param_memory_argmem_read_other_write_alias_src(
+; CHECK-NEXT:    [[VAL1:%.*]] = alloca i8, align 4
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[VAL1]], ptr align 4 [[VAL:%.*]], i64 1, i1 false)
+; CHECK-NEXT:    call void @f(ptr align 4 captures(none) [[VAL1]]) #[[ATTR8]]
+; CHECK-NEXT:    ret void
+;
+  %val1 = alloca i8, align 4
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %val1, ptr align 4 %val, i64 1, i1 false)
+  call void @f(ptr align 4 captures(none) %val1) memory(readwrite, argmem: read)
+  ret void
+}
+
+declare i32 @memcmp(ptr captures(none), ptr captures(none), i64) memory(argmem: read)
+
+define i32 @immut_param_memcmp(ptr align 4 %val, ptr align 4 %other) {
+; CHECK-LABEL: @immut_param_memcmp(
+; CHECK-NEXT:    [[RES:%.*]] = call i32 @memcmp(ptr [[VAL:%.*]], ptr [[OTHER:%.*]], i64 16)
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+  %val1 = alloca [16 x i8], align 4
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %val1, ptr align 4 %val, i64 16, i1 false)
+  %res = call i32 @memcmp(ptr %val1, ptr %other, i64 16)
+  ret i32 %res
 }
 
 ; Can't remove memcpy because dest may be written.
@@ -822,7 +886,7 @@ define void @byval_param_profile_metadata(ptr align 4 byval(i32) %ptr) {
 
 define void @memcpy_memory_none(ptr %p, ptr %p2, i64 %size) {
 ; CHECK-LABEL: @memcpy_memory_none(
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[P:%.*]], ptr [[P2:%.*]], i64 [[SIZE:%.*]], i1 false) #[[ATTR7:[0-9]+]]
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[P:%.*]], ptr [[P2:%.*]], i64 [[SIZE:%.*]], i1 false) #[[ATTR9:[0-9]+]]
 ; CHECK-NEXT:    ret void
 ;
   call void @llvm.memcpy.p0.p0.i64(ptr %p, ptr %p2, i64 %size, i1 false) memory(none)

@@ -2323,10 +2323,13 @@ bool MemCpyOptPass::iterateOnFunction(Function &F) {
       else if (auto *M = dyn_cast<MemMoveInst>(I))
         RepeatInstruction = processMemMove(M, BI);
       else if (auto *CB = dyn_cast<CallBase>(I)) {
+        bool ArgMemIsReadOnly =
+            !isModSet(CB->getMemoryEffects().getModRef(IRMemLocation::ArgMem));
         for (unsigned i = 0, e = CB->arg_size(); i != e; ++i) {
           if (CB->isByValArgument(i))
             MadeChange |= processByValArgument(*CB, i);
-          else if (CB->onlyReadsMemory(i))
+          else if (CB->getArgOperand(i)->getType()->isPointerTy() &&
+                   (CB->onlyReadsMemory(i) || ArgMemIsReadOnly))
             MadeChange |= processImmutArgument(*CB, i);
         }
       }
