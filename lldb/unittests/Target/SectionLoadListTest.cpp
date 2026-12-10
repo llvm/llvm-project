@@ -42,7 +42,7 @@ protected:
   ///     The section that \a load_addr resolves to, or nullptr if it resolves
   ///     to none.
   static const Section *ResolvedSection(const SectionLoadList &list,
-                                        addr_t load_addr);
+                                        const ProcessAddress &load_addr);
 
   // The module reads its object file from this file's bytes without copying
   // them, so the file must outlive the module.
@@ -88,8 +88,9 @@ Sections:
   ASSERT_NE(m_data_sp, nullptr);
 }
 
-const Section *SectionLoadListTest::ResolvedSection(const SectionLoadList &list,
-                                                    addr_t load_addr) {
+const Section *
+SectionLoadListTest::ResolvedSection(const SectionLoadList &list,
+                                     const ProcessAddress &load_addr) {
   Address addr;
   if (!list.ResolveLoadAddress(load_addr, addr))
     return nullptr;
@@ -198,4 +199,70 @@ TEST_F(SectionLoadListTest, UnloadSectionAtAddressItLost) {
   EXPECT_TRUE(list.SetSectionUnloaded(m_data_sp, 0x10000));
   EXPECT_EQ(ResolvedSection(list, 0x10010), nullptr);
   EXPECT_TRUE(list.IsEmpty());
+}
+
+TEST_F(SectionLoadListTest, SameAddressInTwoAddressSpaces) {
+  SectionLoadList list;
+  const ProcessAddress default_addr = 0x10000;
+  const ProcessAddress other_addr(0x10000, 1);
+  ASSERT_TRUE(list.SetSectionLoadAddress(m_text_sp, default_addr));
+  ASSERT_TRUE(list.SetSectionLoadAddress(m_data_sp, other_addr));
+
+  EXPECT_EQ(list.GetSectionLoadAddress(m_text_sp), default_addr);
+  EXPECT_EQ(list.GetSectionLoadAddress(m_data_sp), other_addr);
+  EXPECT_EQ(ResolvedSection(list, 0x10010), m_text_sp.get());
+
+  Address so_addr;
+  ASSERT_TRUE(list.ResolveLoadAddress(ProcessAddress(0x10010, 1), so_addr));
+  EXPECT_EQ(so_addr.GetSection(), m_data_sp);
+  EXPECT_EQ(so_addr.GetOffset(), 0x10u);
+}
+
+TEST_F(SectionLoadListTest, LookupStaysInAddressSpace) {
+  SectionLoadList list;
+  ASSERT_TRUE(
+      list.SetSectionLoadAddress(m_text_sp, ProcessAddress(0x10000, 1)));
+  ASSERT_TRUE(
+      list.SetSectionLoadAddress(m_data_sp, ProcessAddress(0x20000, 2)));
+
+  // The closest section at or below this address is in address space 1.
+  EXPECT_EQ(ResolvedSection(list, ProcessAddress(0x10010, 2)), nullptr);
+  // Every section is in an address space after the default one.
+  EXPECT_EQ(ResolvedSection(list, 0x10010), nullptr);
+}
+
+TEST_F(SectionLoadListTest, UnloadKeepsOtherAddressSpace) {
+  SectionLoadList list;
+  const ProcessAddress other_addr(0x10000, 1);
+  ASSERT_TRUE(list.SetSectionLoadAddress(m_text_sp, 0x10000));
+  ASSERT_TRUE(list.SetSectionLoadAddress(m_data_sp, other_addr));
+
+  EXPECT_TRUE(list.SetSectionUnloaded(m_data_sp, other_addr));
+  EXPECT_EQ(ResolvedSection(list, other_addr), nullptr);
+  EXPECT_EQ(ResolvedSection(list, 0x10000), m_text_sp.get());
+}
+
+TEST_F(SectionLoadListTest, MoveToAnotherAddressSpace) {
+  SectionLoadList list;
+  const ProcessAddress other_addr(0x10000, 1);
+  ASSERT_TRUE(list.SetSectionLoadAddress(m_text_sp, 0x10000));
+
+  // The same address in another address space is another place.
+  EXPECT_TRUE(list.SetSectionLoadAddress(m_text_sp, other_addr));
+  EXPECT_EQ(ResolvedSection(list, 0x10000), nullptr);
+  EXPECT_EQ(ResolvedSection(list, other_addr), m_text_sp.get());
+}
+
+TEST_F(SectionLoadListTest, ThreadPlaysNoPart) {
+  SectionLoadList list;
+  ASSERT_TRUE(list.SetSectionLoadAddress(
+      m_text_sp, ProcessAddress(0x10000, 1, /*tid=*/1)));
+
+  // A section is loaded for every thread, so the same address with another
+  // thread changes nothing.
+  EXPECT_FALSE(list.SetSectionLoadAddress(
+      m_text_sp, ProcessAddress(0x10000, 1, /*tid=*/2)));
+  EXPECT_EQ(list.GetSectionLoadAddress(m_text_sp), ProcessAddress(0x10000, 1));
+  EXPECT_EQ(ResolvedSection(list, ProcessAddress(0x10010, 1, /*tid=*/3)),
+            m_text_sp.get());
 }

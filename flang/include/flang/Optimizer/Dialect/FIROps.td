@@ -1650,7 +1650,8 @@ def fir_BoxTypeDescOp : fir_SimpleOneResultOp<"box_tdesc", [NoMemoryEffect]> {
 //===----------------------------------------------------------------------===//
 
 def fir_ArrayCoorOp
-    : fir_Op<"array_coor", [NoMemoryEffect, AttrSizedOperandSegments,
+    : fir_Op<"array_coor", [NoMemoryEffect, ConditionallySpeculatable,
+                            AttrSizedOperandSegments,
                             fir_FortranObjectViewOpInterface]> {
 
   let summary = "Find the coordinate of an element of an array";
@@ -1698,6 +1699,9 @@ def fir_ArrayCoorOp
     // FortranObjectViewOpInterface methods:
     mlir::Value getViewSource(mlir::OpResult) { return getMemref(); }
     std::optional<std::int64_t> getViewOffset(mlir::OpResult);
+
+    // Interface method for ConditionallySpeculatable.
+    mlir::Speculation::Speculatability getSpeculatability();
   }];
 }
 
