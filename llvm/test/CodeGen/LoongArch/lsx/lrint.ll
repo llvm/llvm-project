@@ -157,17 +157,17 @@ define <2 x i64> @lrint_v2i64_v2f64(<2 x double> %x) nounwind {
 ; LA32:       # %bb.0:
 ; LA32-NEXT:    addi.w $sp, $sp, -48
 ; LA32-NEXT:    st.w $ra, $sp, 44 # 4-byte Folded Spill
-; LA32-NEXT:    vst $vr0, $sp, 0 # 16-byte Folded Spill
+; LA32-NEXT:    vst $vr0, $sp, 16 # 16-byte Folded Spill
 ; LA32-NEXT:    # kill: def $f0_64 killed $f0_64 killed $vr0
 ; LA32-NEXT:    bl lrint
 ; LA32-NEXT:    vinsgr2vr.w $vr0, $a0, 0
 ; LA32-NEXT:    vinsgr2vr.w $vr0, $a1, 1
-; LA32-NEXT:    vst $vr0, $sp, 16 # 16-byte Folded Spill
-; LA32-NEXT:    vld $vr0, $sp, 0 # 16-byte Folded Reload
+; LA32-NEXT:    vst $vr0, $sp, 0 # 16-byte Folded Spill
+; LA32-NEXT:    vld $vr0, $sp, 16 # 16-byte Folded Reload
 ; LA32-NEXT:    vreplvei.d $vr0, $vr0, 1
 ; LA32-NEXT:    # kill: def $f0_64 killed $f0_64 killed $vr0
 ; LA32-NEXT:    bl lrint
-; LA32-NEXT:    vld $vr0, $sp, 16 # 16-byte Folded Reload
+; LA32-NEXT:    vld $vr0, $sp, 0 # 16-byte Folded Reload
 ; LA32-NEXT:    vinsgr2vr.w $vr0, $a0, 2
 ; LA32-NEXT:    vinsgr2vr.w $vr0, $a1, 3
 ; LA32-NEXT:    ld.w $ra, $sp, 44 # 4-byte Folded Reload
@@ -203,17 +203,17 @@ define <2 x i64> @llrint_v2i64_v2f64(<2 x double> %x) nounwind {
 ; LA32:       # %bb.0:
 ; LA32-NEXT:    addi.w $sp, $sp, -48
 ; LA32-NEXT:    st.w $ra, $sp, 44 # 4-byte Folded Spill
-; LA32-NEXT:    vst $vr0, $sp, 0 # 16-byte Folded Spill
+; LA32-NEXT:    vst $vr0, $sp, 16 # 16-byte Folded Spill
 ; LA32-NEXT:    # kill: def $f0_64 killed $f0_64 killed $vr0
 ; LA32-NEXT:    bl llrint
 ; LA32-NEXT:    vinsgr2vr.w $vr0, $a0, 0
 ; LA32-NEXT:    vinsgr2vr.w $vr0, $a1, 1
-; LA32-NEXT:    vst $vr0, $sp, 16 # 16-byte Folded Spill
-; LA32-NEXT:    vld $vr0, $sp, 0 # 16-byte Folded Reload
+; LA32-NEXT:    vst $vr0, $sp, 0 # 16-byte Folded Spill
+; LA32-NEXT:    vld $vr0, $sp, 16 # 16-byte Folded Reload
 ; LA32-NEXT:    vreplvei.d $vr0, $vr0, 1
 ; LA32-NEXT:    # kill: def $f0_64 killed $f0_64 killed $vr0
 ; LA32-NEXT:    bl llrint
-; LA32-NEXT:    vld $vr0, $sp, 16 # 16-byte Folded Reload
+; LA32-NEXT:    vld $vr0, $sp, 0 # 16-byte Folded Reload
 ; LA32-NEXT:    vinsgr2vr.w $vr0, $a0, 2
 ; LA32-NEXT:    vinsgr2vr.w $vr0, $a1, 3
 ; LA32-NEXT:    ld.w $ra, $sp, 44 # 4-byte Folded Reload

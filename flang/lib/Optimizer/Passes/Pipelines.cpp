@@ -13,7 +13,9 @@
 #include "flang/Optimizer/Builder/MIFCommon.h"
 #include "flang/Optimizer/Dialect/FIROps.h"
 #include "flang/Optimizer/OpenACC/Passes.h"
-#include "mlir/Conversion/Passes.h"
+#include "mlir/Conversion/ComplexToStandard/ComplexToStandard.h"
+#include "mlir/Conversion/MathToFuncs/MathToFuncs.h"
+#include "mlir/Conversion/MathToLLVM/MathToLLVM.h"
 #include "mlir/Dialect/LLVMIR/Transforms/Passes.h"
 #include "mlir/Dialect/OpenMP/Transforms/Passes.h"
 #include "llvm/Support/CommandLine.h"
@@ -591,12 +593,12 @@ void registerFlangPipelinePasses() {
   mlir::registerInlinerPass();
 
   // MLIR conversion passes used in the pipeline.
-  mlir::registerSCFToControlFlowPass();
-  mlir::registerConvertMathToFuncs();
-  mlir::registerConvertComplexToStandardPass();
-  mlir::registerConvertMathToLLVMPass();
+  mlir::registerPass([] { return mlir::createSCFToControlFlowPass(); });
+  mlir::registerPass([] { return mlir::createConvertMathToFuncs(); });
+  mlir::registerPass([] { return mlir::createConvertComplexToStandardPass(); });
+  mlir::registerPass([] { return mlir::createConvertMathToLLVMPass(); });
   mlir::LLVM::registerLLVMAddComdats();
-  mlir::registerReconcileUnrealizedCastsPass();
+  mlir::registerPass([] { return mlir::createReconcileUnrealizedCastsPass(); });
 
   // FIR, HLFIR, and OpenMP passes.
   fir::registerOptCodeGenPasses();
