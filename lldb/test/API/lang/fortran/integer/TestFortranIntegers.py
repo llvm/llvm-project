@@ -9,7 +9,7 @@ from lldbsuite.test.lldbtest import *
 import lldb
 
 
-@skipIfNoFortranCompiler
+@requiresFortranCompiler
 class FortranTestIntegers(TestBase):
     def test_fortran_integers(self):
         """Tests if integers return the correct name, kind and value."""

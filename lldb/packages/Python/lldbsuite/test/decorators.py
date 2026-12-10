@@ -1760,7 +1760,7 @@ def skipUnlessTargetIsHost(func):
     return skipTestIfFn(check_arch_match)(func)
 
 
-def skipIfNoFortranCompiler(func):
+def requiresFortranCompiler(func):
     """Skip the test case if a Fortran compiler is not available."""
 
     def check_for_fortran_compiler():

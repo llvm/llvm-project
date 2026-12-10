@@ -6,7 +6,6 @@ program logical_kinds
     logical(4) :: bool_four
     logical(8) :: bool_eight
 
-
     bool_one   = .true.
     bool_two   = .false.
     bool_four  = .true.

@@ -9,7 +9,7 @@ from lldbsuite.test.lldbtest import *
 import lldb
 
 
-@skipIfNoFortranCompiler
+@requiresFortranCompiler
 class FortranTestComplex(TestBase):
     def test_fortran_complex(self):
         """Tests if complex return the correct name, kind and value."""

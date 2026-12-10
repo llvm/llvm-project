@@ -9,7 +9,7 @@ from lldbsuite.test.lldbtest import *
 import lldb
 
 
-@skipIfNoFortranCompiler
+@requiresFortranCompiler
 class FortranTestLogicals(TestBase):
     def test_fortran_logicals(self):
         """Tests if logicals return the correct name, kind and value."""
@@ -21,26 +21,16 @@ class FortranTestLogicals(TestBase):
 
         frame = thread.GetFrameAtIndex(0)
 
-        bool_one = frame.FindVariable("bool_one")
-        self.assertSuccess(bool_one.GetError(), "Failed to fetch bool_one")
-        self.assertEqual(bool_one.GetTypeName(), "LOGICAL(KIND=1)")
-        self.assertEqual(bool_one.GetByteSize(), 1)
-        self.assertEqual(bool_one.GetValue(), ".TRUE.")
+        checks = [
+            ("bool_one", "LOGICAL(KIND=1)", 1, ".TRUE."),
+            ("bool_two", "LOGICAL(KIND=2)", 2, ".FALSE."),
+            ("bool_four", "LOGICAL(KIND=4)", 4, ".TRUE."),
+            ("bool_eight", "LOGICAL(KIND=8)", 8, ".FALSE."),
+        ]
 
-        bool_two = frame.FindVariable("bool_two")
-        self.assertSuccess(bool_two.GetError(), "Failed to fetch bool_two")
-        self.assertEqual(bool_two.GetTypeName(), "LOGICAL(KIND=2)")
-        self.assertEqual(bool_two.GetByteSize(), 2)
-        self.assertEqual(bool_two.GetValue(), ".FALSE.")
-
-        bool_four = frame.FindVariable("bool_four")
-        self.assertSuccess(bool_four.GetError(), "Failed to fetch bool_four")
-        self.assertEqual(bool_four.GetTypeName(), "LOGICAL(KIND=4)")
-        self.assertEqual(bool_four.GetByteSize(), 4)
-        self.assertEqual(bool_four.GetValue(), ".TRUE.")
-
-        bool_eight = frame.FindVariable("bool_eight")
-        self.assertSuccess(bool_eight.GetError(), "Failed to fetch bool_eight")
-        self.assertEqual(bool_eight.GetTypeName(), "LOGICAL(KIND=8)")
-        self.assertEqual(bool_eight.GetByteSize(), 8)
-        self.assertEqual(bool_eight.GetValue(), ".FALSE.")
+        for name, type_name, size, value in checks:
+            var = frame.FindVariable(name)
+            self.assertSuccess(var.GetError(), "Failed to fetch bool_one")
+            self.assertEqual(var.GetTypeName(), type_name)
+            self.assertEqual(var.GetByteSize(), size)
+            self.assertEqual(var.GetValue(), value)
