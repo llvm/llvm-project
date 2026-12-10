@@ -11,7 +11,7 @@
 %4 = type { float, i32, i32, i32, i32, i32 }
 %5 = type { i32, i32, i32, i32, i32, i32, i32, i32 }
 
-define amdgpu_cs_chain void @_cont_Traversal(i32 inreg %arg, ptr addrspace(4) inreg %arg1, i32 inreg %arg2, i32 inreg %arg3, i32 %arg4, i32 %arg5, i32 %arg6, i32 %arg7, %0 %arg8, [8 x i32] %arg9, [1 x i32] %arg10) local_unnamed_addr #0 align 128 {
+define amdgpu_cs_chain void @_cont_Traversal(i32 inreg %arg, ptr addrspace(4) inreg %arg1, i32 inreg %arg2, i32 inreg %arg3, i32 %arg4, i32 %arg5, i32 %arg6, i32 %arg7, %0 %arg8, [8 x i32] %arg9, [1 x i32] %arg10) local_unnamed_addr "amdgpu-sgpr-hazard-boundary-cull"="true" align 128 {
 ; CHECK-LABEL: _cont_Traversal:
 ; CHECK:       ; %bb.0: ; %bb
 ; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
@@ -764,7 +764,7 @@ bb204:                                            ; preds = %bb203, %bb197
   %i211 = phi i32 [ -1, %bb203 ], [ %i150, %bb197 ]
   %i212 = phi i32 [ -1, %bb203 ], [ %i157, %bb197 ]
   %i213 = phi i64 [ %i59, %bb203 ], [ %i201, %bb197 ]
-  %i214 = call i32 asm sideeffect "; %1", "=v,0"(i32 0) #2
+  %i214 = call i32 asm sideeffect "; %1", "=v,0"(i32 0)
   %i215 = icmp ult i32 %i199, -8
   br i1 %i215, label %bb63, label %bb216
 
@@ -1112,11 +1112,7 @@ bb407:                                            ; preds = %bb404, %bb389, %bb3
   unreachable
 }
 
-declare amdgpu_cs_chain_preserve void @retry_vgpr_alloc.v8i32(<8 x i32> inreg) #1
-
-attributes #0 = { nounwind denormal_fpenv(float: preservesign) memory(readwrite) "amdgpu-dynamic-vgpr-block-size"="16" "amdgpu-flat-work-group-size"="32,32" "amdgpu-memory-bound"="false" "amdgpu-num-sgpr"="4294967295" "amdgpu-num-vgpr"="4294967295" "amdgpu-prealloc-sgpr-spill-vgprs" "amdgpu-sgpr-hazard-boundary-cull"="true" "amdgpu-unroll-threshold"="700" "amdgpu-wave-limiter"="false" "disable-code-sinking" "target-features"="+wavefrontsize32,+cumode,+real-true16" }
-attributes #1 = { denormal_fpenv(float: preservesign) "amdgpu-dynamic-vgpr-block-size"="16" "amdgpu-num-vgpr"="16" "amdgpu-prealloc-sgpr-spill-vgprs" "target-features"="+real-true16" }
-attributes #2 = { convergent nounwind }
+declare amdgpu_cs_chain_preserve void @retry_vgpr_alloc.v8i32(<8 x i32> inreg)
 
 !llvm.module.flags = !{!0}
 
