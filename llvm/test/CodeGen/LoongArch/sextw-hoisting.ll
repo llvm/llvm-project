@@ -701,9 +701,8 @@ define i64 @no_hoist_cold_inner_loop(ptr %a, i64 %n, ptr %b, i64 %m, i32 signext
 ; CHECK-NEXT:  .LBB7_2: # %latch
 ; CHECK-NEXT:    # in Loop: Header=BB7_1 Depth=1
 ; CHECK-NEXT:    xor $a5, $a5, $t0
-; CHECK-NEXT:    srli.d $a7, $t0, 32
 ; CHECK-NEXT:    addi.d $a6, $a6, 1
-; CHECK-NEXT:    addi.w $a7, $a7, 0
+; CHECK-NEXT:    srli.d $a7, $t0, 32
 ; CHECK-NEXT:    bltu $a6, $a1, .LBB7_1
 ; CHECK-NEXT:    b .LBB7_5
 ; CHECK-NEXT:  .LBB7_3: # %inner.preheader
@@ -716,6 +715,7 @@ define i64 @no_hoist_cold_inner_loop(ptr %a, i64 %n, ptr %b, i64 %m, i32 signext
 ; CHECK-NEXT:    # => This Inner Loop Header: Depth=2
 ; CHECK-NEXT:    ld.w $t3, $t2, 0
 ; CHECK-NEXT:    xor $t3, $t3, $a7
+; CHECK-NEXT:    addi.w $t3, $t3, 0
 ; CHECK-NEXT:    slt $t3, $t3, $a4
 ; CHECK-NEXT:    st.w $t3, $t2, 0
 ; CHECK-NEXT:    addi.d $t1, $t1, 1

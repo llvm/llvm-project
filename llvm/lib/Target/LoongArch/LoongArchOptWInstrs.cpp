@@ -35,6 +35,7 @@
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineLoopInfo.h"
@@ -66,6 +67,8 @@ public:
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
+    AU.addRequired<MachineBlockFrequencyInfoWrapperPass>();
+    AU.addPreserved<MachineBlockFrequencyInfoWrapperPass>();
     AU.addRequired<MachineLoopInfoWrapperPass>();
     AU.addPreserved<MachineLoopInfoWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
@@ -79,6 +82,7 @@ public:
 char LoongArchOptWInstrsLegacy::ID = 0;
 INITIALIZE_PASS_BEGIN(LoongArchOptWInstrsLegacy, DEBUG_TYPE,
                       LOONGARCH_OPT_W_INSTRS_NAME, false, false)
+INITIALIZE_PASS_DEPENDENCY(MachineBlockFrequencyInfoWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(MachineLoopInfoWrapperPass)
 INITIALIZE_PASS_END(LoongArchOptWInstrsLegacy, DEBUG_TYPE,
                     LOONGARCH_OPT_W_INSTRS_NAME, false, false)
@@ -735,7 +739,8 @@ static bool removeSExtWInstrs(MachineFunction &MF,
                               const LoongArchInstrInfo &TII,
                               const LoongArchSubtarget &ST,
                               MachineRegisterInfo &MRI,
-                              const MachineLoopInfo &MLI) {
+                              const MachineLoopInfo &MLI,
+                              const MachineBlockFrequencyInfo &MBFI) {
   if (!ST.getCLOpts().sextw_removal)
     return false;
 
@@ -778,6 +783,15 @@ static bool removeSExtWInstrs(MachineFunction &MF,
         if (any_of(PHIFixes, [&](const PHIOperand &Op) {
               return !hasAllWUsers(*Op.first, ST, MRI);
             }))
+          continue;
+        // A smaller loop depth doesn't imply a lower execution frequency, e.g.
+        // if the loop containing MI is rarely entered from a hot outer loop.
+        // Only hoist if fewer sign-extensions are expected to be executed.
+        BlockFrequency HoistedFreq;
+        for (const PHIOperand &Op : PHIFixes)
+          HoistedFreq +=
+              MBFI.getBlockFreq(Op.first->getOperand(Op.second + 1).getMBB());
+        if (!PHIFixes.empty() && HoistedFreq >= MBFI.getBlockFreq(&MBB))
           continue;
       }
 
@@ -902,7 +916,8 @@ static bool convertToWSuffixes(MachineFunction &MF,
   return MadeChange;
 }
 
-static bool optWInstrsInMF(MachineFunction &MF, const MachineLoopInfo &MLI) {
+static bool optWInstrsInMF(MachineFunction &MF, const MachineLoopInfo &MLI,
+                           const MachineBlockFrequencyInfo &MBFI) {
   MachineRegisterInfo &MRI = MF.getRegInfo();
   const LoongArchSubtarget &ST = MF.getSubtarget<LoongArchSubtarget>();
   const LoongArchInstrInfo &TII = *ST.getInstrInfo();
@@ -911,7 +926,7 @@ static bool optWInstrsInMF(MachineFunction &MF, const MachineLoopInfo &MLI) {
     return false;
 
   bool MadeChange = false;
-  MadeChange |= removeSExtWInstrs(MF, TII, ST, MRI, MLI);
+  MadeChange |= removeSExtWInstrs(MF, TII, ST, MRI, MLI, MBFI);
 
   if (ST.getCLOpts().cvt_to_d_suffix && !ST.preferWInst())
     MadeChange |= convertToDSuffixes(MF, TII, ST, MRI);
@@ -927,14 +942,19 @@ bool LoongArchOptWInstrsLegacy::runOnMachineFunction(MachineFunction &MF) {
     return false;
   const MachineLoopInfo &MLI =
       getAnalysis<MachineLoopInfoWrapperPass>().getLI();
-  return optWInstrsInMF(MF, MLI);
+  const MachineBlockFrequencyInfo &MBFI =
+      getAnalysis<MachineBlockFrequencyInfoWrapperPass>().getMBFI();
+  return optWInstrsInMF(MF, MLI, MBFI);
 }
 
 PreservedAnalyses
 LoongArchOptWInstrsPass::run(MachineFunction &MF,
                              MachineFunctionAnalysisManager &MFAM) {
   const MachineLoopInfo &MLI = MFAM.getResult<MachineLoopAnalysis>(MF);
-  return optWInstrsInMF(MF, MLI) ? getMachineFunctionPassPreservedAnalyses()
-                                       .preserveSet<CFGAnalyses>()
-                                 : PreservedAnalyses::all();
+  const MachineBlockFrequencyInfo &MBFI =
+      MFAM.getResult<MachineBlockFrequencyAnalysis>(MF);
+  return optWInstrsInMF(MF, MLI, MBFI)
+             ? getMachineFunctionPassPreservedAnalyses()
+                   .preserveSet<CFGAnalyses>()
+             : PreservedAnalyses::all();
 }
