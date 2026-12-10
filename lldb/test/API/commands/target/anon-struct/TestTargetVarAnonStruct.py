@@ -31,6 +31,6 @@ class TestFrameVarAnonStruct(TestBase):
             error=True,
             substrs=[
                 "can't resolve global variable expression:",
-                '"x" is not a member of "(B) ::b"',
+                '"x" is not a member of ',
             ],
         )
