@@ -1555,11 +1555,6 @@ void CIRGenFunction::emitCXXDeleteExpr(const CXXDeleteExpr *e) {
           builder.getContext(), udp.Size, align,
           isTypeAwareAllocation(udp.TypeAwareDelete), udp.DestroyingDelete);
 
-    // Alignment of the element, used for the 'cookie' later.
-    uint64_t elementAlign = cgm.getASTContext()
-                                .getPreferredTypeAlignInChars(deleteTy)
-                                .getQuantity();
-
     mlir::FlatSymbolRefAttr elementDtor;
     bool hasThrowingDtor = false;
     if (const auto *rd = deleteTy->getAsCXXRecordDecl()) {
@@ -1574,10 +1569,19 @@ void CIRGenFunction::emitCXXDeleteExpr(const CXXDeleteExpr *e) {
       }
     }
 
+    // The element alignment is used to read the array cookie, which is needed
+    // if the element has a destructor or the deallocation function takes the
+    // size.
+    mlir::IntegerAttr elementAlign;
+    if (udp.Size || elementDtor)
+      elementAlign =
+          builder.getI64IntegerAttr(cgm.getASTContext()
+                                        .getPreferredTypeAlignInChars(deleteTy)
+                                        .getQuantity());
+
     cir::DeleteArrayOp::create(builder, ptr.getPointer().getLoc(),
                                ptr.getPointer(), deleteFn, deleteParams,
-                               elementDtor, hasThrowingDtor,
-                               builder.getI64IntegerAttr(elementAlign));
+                               elementDtor, hasThrowingDtor, elementAlign);
   } else {
     emitObjectDelete(*this, e, ptr, deleteTy);
   }
