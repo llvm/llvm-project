@@ -179,12 +179,11 @@ template <class... _Vs>
 cartesian_product_view(_Vs&&...) -> cartesian_product_view<views::all_t<_Vs>...>;
 
 template <class _First, bool _Const>
-class __cartesian_product_view_iterator_base {};
+struct __cartesian_product_view_iterator_base {};
 
-template <view _First, bool _Const>
+template <class _First, bool _Const>
   requires forward_range<__maybe_const<_Const, _First>>
-class __cartesian_product_view_iterator_base<_First, _Const> {
-public:
+struct __cartesian_product_view_iterator_base<_First, _Const> {
   using iterator_category = input_iterator_tag;
 };
 
