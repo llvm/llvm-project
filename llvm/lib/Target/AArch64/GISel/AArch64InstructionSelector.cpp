@@ -3169,6 +3169,35 @@ bool AArch64InstructionSelector::select(MachineInstr &I) {
     const RegisterBank &DstRB = *RBI.getRegBank(DstReg, MRI, TRI);
     const RegisterBank &SrcRB = *RBI.getRegBank(SrcReg, MRI, TRI);
 
+    // Different banks case.
+    if (Opcode == TargetOpcode::G_TRUNC &&
+        DstRB.getID() == AArch64::GPRRegBankID &&
+        SrcRB.getID() == AArch64::FPRRegBankID) {
+      if (SrcTy.isVector() || SrcTy.getSizeInBits() != 128)
+        return false;
+      unsigned Opcode;
+      switch (DstTy.getScalarSizeInBits()) {
+      case 8:
+        Opcode = AArch64::UMOVvi8_idx0;
+        break;
+      case 16:
+        Opcode = AArch64::UMOVvi16_idx0;
+        break;
+      case 32:
+        Opcode = AArch64::UMOVvi32_idx0;
+        break;
+      case 64:
+        Opcode = AArch64::UMOVvi64_idx0;
+        break;
+      default:
+        return false;
+      }
+      I.setDesc(TII.get(Opcode));
+      I.addOperand(MachineOperand::CreateImm(0));
+      constrainSelectedInstRegOperands(I, TII, TRI, RBI);
+      return true;
+    }
+
     if (DstRB.getID() != SrcRB.getID()) {
       LLVM_DEBUG(
           dbgs() << "G_TRUNC/G_PTRTOINT input/output on different banks\n");
