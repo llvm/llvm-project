@@ -1198,7 +1198,7 @@ void CUDAChecker::Enter(const parser::AssignmentStmt &x) {
     }
   }
 
-  if (evaluate::HasCUDADeviceAttrs(assign->lhs) &&
+  if (evaluate::HasEffectiveCUDADeviceData(assign->lhs) &&
       (evaluate::HasCUDAImplicitTransfer(assign->rhs) &&
           !evaluate::HasOnlyCUDAConstntImplicitTransfer(assign->rhs))) {
     if (GetNbOfCUDAManagedOrUnifiedSymbols(assign->lhs) == 1 &&

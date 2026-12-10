@@ -1440,6 +1440,30 @@ bool IsCUDADataAttrSymbol(const Symbol &sym, common::CUDADataAttr attr) {
   return symAttr && *symAttr == attr;
 }
 
+bool IsCUDAImplicitManagedPointer(const Symbol &sym) {
+  const Symbol &ultimate{sym.GetUltimate()};
+  if (const auto *details{
+          ultimate.detailsIf<semantics::ObjectEntityDetails>()}) {
+    return ultimate.attrs().test(semantics::Attr::POINTER) &&
+        details->cudaDataAttrIsImplicit() &&
+        details->cudaDataAttr() == common::CUDADataAttr::Managed;
+  }
+  if (const auto *selector{GetVariableSelector(ultimate)}) {
+    // The symbol the associate name takes its attribute from, as in
+    // GetDesignatedCUDADataAttr.
+    SymbolVector symbols{GetSymbolVector(*selector)};
+    for (auto it{symbols.rbegin()}; it != symbols.rend(); ++it) {
+      if (GetDesignatedCUDADataAttr(*it)) {
+        return IsCUDAImplicitManagedPointer(*it);
+      }
+      if (!it->get().owner().IsDerivedType()) {
+        break;
+      }
+    }
+  }
+  return false;
+}
+
 bool IsCUDADeviceOnlySymbol(const Symbol &sym) {
   if (const auto *details =
           sym.GetUltimate().detailsIf<semantics::ObjectEntityDetails>()) {
