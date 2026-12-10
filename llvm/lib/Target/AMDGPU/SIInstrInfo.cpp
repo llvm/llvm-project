@@ -11848,10 +11848,70 @@ SIInstrInfo::getCalleeOperand(const MachineInstr &MI) const {
   return TargetInstrInfo::getCalleeOperand(MI);
 }
 
+/// Returns true if every value reaching \p Phi, through phis and copies, is a
+/// wave-wide lane mask: the result of amdgcn.if.break, SI_IF or SI_ELSE.
+///
+/// A lane mask is a single scalar value for the whole wave, so all lanes see
+/// the same mask even past a divergent loop exit. LCSSA can put the if.break
+/// result of a loop in such a phi in the exit block, which uniformity analysis
+/// would otherwise report as temporally divergent.
+static bool isLaneMaskPhi(const MachineInstr &Phi,
+                          const MachineRegisterInfo &MRI,
+                          unsigned WavefrontSize) {
+  SmallVector<Register, 8> Worklist;
+  SmallPtrSet<const MachineInstr *, 8> Visited;
+  auto PushIncoming = [&](const MachineInstr &MI) {
+    assert(MI.getOpcode() == TargetOpcode::G_PHI && "expected a G_PHI");
+    if (!Visited.insert(&MI).second)
+      return;
+    for (unsigned I = 1, E = MI.getNumOperands(); I < E; I += 2)
+      Worklist.push_back(MI.getOperand(I).getReg());
+  };
+  PushIncoming(Phi);
+
+  while (!Worklist.empty()) {
+    Register Reg = Worklist.pop_back_val();
+    if (!Reg.isVirtual())
+      return false;
+    LLT Ty = MRI.getType(Reg);
+    if (!Ty.isScalar() || Ty.getSizeInBits() != WavefrontSize)
+      return false;
+
+    const MachineInstr *Def = MRI.getVRegDef(Reg);
+    if (!Def)
+      return false;
+
+    if (const auto *GI = dyn_cast<GIntrinsic>(Def)) {
+      if (!GI->is(Intrinsic::amdgcn_if_break))
+        return false;
+      continue;
+    }
+
+    switch (Def->getOpcode()) {
+    case AMDGPU::SI_IF:
+    case AMDGPU::SI_ELSE:
+      continue;
+    case TargetOpcode::COPY:
+      Worklist.push_back(Def->getOperand(1).getReg());
+      continue;
+    case TargetOpcode::G_PHI:
+      PushIncoming(*Def);
+      continue;
+    default:
+      return false;
+    }
+  }
+  return true;
+}
+
 ValueUniformity
 SIInstrInfo::getGenericValueUniformity(const MachineInstr &MI) const {
   const MachineRegisterInfo &MRI = MI.getMF()->getRegInfo();
   unsigned Opcode = MI.getOpcode();
+
+  if (Opcode == TargetOpcode::G_PHI &&
+      isLaneMaskPhi(MI, MRI, ST.getWavefrontSize()))
+    return ValueUniformity::AlwaysUniform;
 
   auto HandleAddrSpaceCast = [this, &MRI](const MachineInstr &MI) {
     Register Dst = MI.getOperand(0).getReg();

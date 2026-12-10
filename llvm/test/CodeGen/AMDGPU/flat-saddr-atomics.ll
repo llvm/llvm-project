@@ -2,7 +2,7 @@
 ; RUN: llc -global-isel=0 -mtriple=amdgpu12.50-mesa-mesa3d < %s | FileCheck -check-prefixes=GFX1250,GFX1250-SDAG %s
 ; RUN: llc -global-isel -mtriple=amdgpu12.50-mesa-mesa3d < %s | FileCheck -check-prefixes=GFX1250,GFX1250-GISEL %s
 ; RUN: llc -global-isel=0 -mtriple=amdgpu9.50-mesa-mesa3d < %s | FileCheck -check-prefixes=GFX950,GFX950-SDAG %s
-; RUN: llc -global-isel -global-isel-abort=2 -mtriple=amdgpu9.50-mesa-mesa3d < %s | FileCheck -check-prefixes=GFX950,GFX950-GISEL %s
+; RUN: llc -global-isel -mtriple=amdgpu9.50-mesa-mesa3d < %s | FileCheck -check-prefixes=GFX950,GFX950-GISEL %s
 
 ; Test using saddr addressing mode of flat_* atomic instructions. Make
 ; sure these are not incorrectly selected before gfx1250.
@@ -14068,28 +14068,52 @@ define float @flat_atomic_fmax_f32_saddr_rtn(ptr inreg %ptr, float %data) {
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
-; GFX950-LABEL: flat_atomic_fmax_f32_saddr_rtn:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
-; GFX950-NEXT:    flat_load_dword v1, v[2:3] offset:40
-; GFX950-NEXT:    s_mov_b64 s[2:3], 0
-; GFX950-NEXT:    v_max_f32_e32 v4, v0, v0
-; GFX950-NEXT:  .LBB118_1: ; %atomicrmw.start
-; GFX950-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_max_f32_e32 v0, v1, v1
-; GFX950-NEXT:    v_max_f32_e32 v0, v0, v4
-; GFX950-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
-; GFX950-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
-; GFX950-NEXT:    v_mov_b32_e32 v1, v0
-; GFX950-NEXT:    s_andn2_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_cbranch_execnz .LBB118_1
-; GFX950-NEXT:  ; %bb.2: ; %atomicrmw.end
-; GFX950-NEXT:    s_or_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_setpc_b64 s[30:31]
+; GFX950-SDAG-LABEL: flat_atomic_fmax_f32_saddr_rtn:
+; GFX950-SDAG:       ; %bb.0:
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-SDAG-NEXT:    flat_load_dword v1, v[2:3] offset:40
+; GFX950-SDAG-NEXT:    s_mov_b64 s[2:3], 0
+; GFX950-SDAG-NEXT:    v_max_f32_e32 v4, v0, v0
+; GFX950-SDAG-NEXT:  .LBB118_1: ; %atomicrmw.start
+; GFX950-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_max_f32_e32 v0, v1, v1
+; GFX950-SDAG-NEXT:    v_max_f32_e32 v0, v0, v4
+; GFX950-SDAG-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
+; GFX950-SDAG-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
+; GFX950-SDAG-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-SDAG-NEXT:    s_andn2_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_cbranch_execnz .LBB118_1
+; GFX950-SDAG-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-SDAG-NEXT:    s_or_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-GISEL-LABEL: flat_atomic_fmax_f32_saddr_rtn:
+; GFX950-GISEL:       ; %bb.0:
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-GISEL-NEXT:    flat_load_dword v0, v[2:3] offset:40
+; GFX950-GISEL-NEXT:    s_mov_b64 s[0:1], 0
+; GFX950-GISEL-NEXT:    v_max_f32_e32 v1, v1, v1
+; GFX950-GISEL-NEXT:  .LBB118_1: ; %atomicrmw.start
+; GFX950-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v5, v0
+; GFX950-GISEL-NEXT:    v_max_f32_e32 v0, v5, v5
+; GFX950-GISEL-NEXT:    v_max_f32_e32 v4, v0, v1
+; GFX950-GISEL-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[4:5] offset:40 sc0
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v5
+; GFX950-GISEL-NEXT:    s_or_b64 s[0:1], vcc, s[0:1]
+; GFX950-GISEL-NEXT:    s_andn2_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_cbranch_execnz .LBB118_1
+; GFX950-GISEL-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-GISEL-NEXT:    s_or_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_setpc_b64 s[30:31]
   %gep.0 = getelementptr inbounds [512 x float], ptr %ptr, i64 0, i64 10
   %result = atomicrmw fmax ptr %gep.0, float %data syncscope("workgroup") seq_cst, align 8, !amdgpu.no.fine.grained.memory !0
   ret float %result
@@ -14106,28 +14130,51 @@ define void @flat_atomic_fmax_f32_saddr_nortn(ptr inreg %ptr, float %data) {
 ; GFX1250-NEXT:    s_wait_storecnt_dscnt 0x0
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
-; GFX950-LABEL: flat_atomic_fmax_f32_saddr_nortn:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
-; GFX950-NEXT:    flat_load_dword v1, v[2:3] offset:40
-; GFX950-NEXT:    s_mov_b64 s[2:3], 0
-; GFX950-NEXT:    v_max_f32_e32 v4, v0, v0
-; GFX950-NEXT:  .LBB119_1: ; %atomicrmw.start
-; GFX950-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_max_f32_e32 v0, v1, v1
-; GFX950-NEXT:    v_max_f32_e32 v0, v0, v4
-; GFX950-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
-; GFX950-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
-; GFX950-NEXT:    v_mov_b32_e32 v1, v0
-; GFX950-NEXT:    s_andn2_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_cbranch_execnz .LBB119_1
-; GFX950-NEXT:  ; %bb.2: ; %atomicrmw.end
-; GFX950-NEXT:    s_or_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_setpc_b64 s[30:31]
+; GFX950-SDAG-LABEL: flat_atomic_fmax_f32_saddr_nortn:
+; GFX950-SDAG:       ; %bb.0:
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-SDAG-NEXT:    flat_load_dword v1, v[2:3] offset:40
+; GFX950-SDAG-NEXT:    s_mov_b64 s[2:3], 0
+; GFX950-SDAG-NEXT:    v_max_f32_e32 v4, v0, v0
+; GFX950-SDAG-NEXT:  .LBB119_1: ; %atomicrmw.start
+; GFX950-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_max_f32_e32 v0, v1, v1
+; GFX950-SDAG-NEXT:    v_max_f32_e32 v0, v0, v4
+; GFX950-SDAG-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
+; GFX950-SDAG-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
+; GFX950-SDAG-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-SDAG-NEXT:    s_andn2_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_cbranch_execnz .LBB119_1
+; GFX950-SDAG-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-SDAG-NEXT:    s_or_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-GISEL-LABEL: flat_atomic_fmax_f32_saddr_nortn:
+; GFX950-GISEL:       ; %bb.0:
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-GISEL-NEXT:    flat_load_dword v1, v[2:3] offset:40
+; GFX950-GISEL-NEXT:    s_mov_b64 s[0:1], 0
+; GFX950-GISEL-NEXT:    v_max_f32_e32 v4, v0, v0
+; GFX950-GISEL-NEXT:  .LBB119_1: ; %atomicrmw.start
+; GFX950-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_max_f32_e32 v0, v1, v1
+; GFX950-GISEL-NEXT:    v_max_f32_e32 v0, v0, v4
+; GFX950-GISEL-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
+; GFX950-GISEL-NEXT:    s_or_b64 s[0:1], vcc, s[0:1]
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-GISEL-NEXT:    s_andn2_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_cbranch_execnz .LBB119_1
+; GFX950-GISEL-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-GISEL-NEXT:    s_or_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_setpc_b64 s[30:31]
   %gep.0 = getelementptr inbounds [512 x float], ptr %ptr, i64 0, i64 10
   %unused = atomicrmw fmax ptr %gep.0, float %data syncscope("workgroup") seq_cst, align 8, !amdgpu.no.fine.grained.memory !0
   ret void
@@ -14144,28 +14191,52 @@ define float @flat_atomic_fmin_f32_saddr_rtn(ptr inreg %ptr, float %data) {
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
-; GFX950-LABEL: flat_atomic_fmin_f32_saddr_rtn:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
-; GFX950-NEXT:    flat_load_dword v1, v[2:3] offset:40
-; GFX950-NEXT:    s_mov_b64 s[2:3], 0
-; GFX950-NEXT:    v_max_f32_e32 v4, v0, v0
-; GFX950-NEXT:  .LBB120_1: ; %atomicrmw.start
-; GFX950-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_max_f32_e32 v0, v1, v1
-; GFX950-NEXT:    v_min_f32_e32 v0, v0, v4
-; GFX950-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
-; GFX950-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
-; GFX950-NEXT:    v_mov_b32_e32 v1, v0
-; GFX950-NEXT:    s_andn2_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_cbranch_execnz .LBB120_1
-; GFX950-NEXT:  ; %bb.2: ; %atomicrmw.end
-; GFX950-NEXT:    s_or_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_setpc_b64 s[30:31]
+; GFX950-SDAG-LABEL: flat_atomic_fmin_f32_saddr_rtn:
+; GFX950-SDAG:       ; %bb.0:
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-SDAG-NEXT:    flat_load_dword v1, v[2:3] offset:40
+; GFX950-SDAG-NEXT:    s_mov_b64 s[2:3], 0
+; GFX950-SDAG-NEXT:    v_max_f32_e32 v4, v0, v0
+; GFX950-SDAG-NEXT:  .LBB120_1: ; %atomicrmw.start
+; GFX950-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_max_f32_e32 v0, v1, v1
+; GFX950-SDAG-NEXT:    v_min_f32_e32 v0, v0, v4
+; GFX950-SDAG-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
+; GFX950-SDAG-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
+; GFX950-SDAG-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-SDAG-NEXT:    s_andn2_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_cbranch_execnz .LBB120_1
+; GFX950-SDAG-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-SDAG-NEXT:    s_or_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-GISEL-LABEL: flat_atomic_fmin_f32_saddr_rtn:
+; GFX950-GISEL:       ; %bb.0:
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-GISEL-NEXT:    flat_load_dword v0, v[2:3] offset:40
+; GFX950-GISEL-NEXT:    s_mov_b64 s[0:1], 0
+; GFX950-GISEL-NEXT:    v_max_f32_e32 v1, v1, v1
+; GFX950-GISEL-NEXT:  .LBB120_1: ; %atomicrmw.start
+; GFX950-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v5, v0
+; GFX950-GISEL-NEXT:    v_max_f32_e32 v0, v5, v5
+; GFX950-GISEL-NEXT:    v_min_f32_e32 v4, v0, v1
+; GFX950-GISEL-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[4:5] offset:40 sc0
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v5
+; GFX950-GISEL-NEXT:    s_or_b64 s[0:1], vcc, s[0:1]
+; GFX950-GISEL-NEXT:    s_andn2_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_cbranch_execnz .LBB120_1
+; GFX950-GISEL-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-GISEL-NEXT:    s_or_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_setpc_b64 s[30:31]
   %gep.0 = getelementptr inbounds [512 x float], ptr %ptr, i64 0, i64 10
   %result = atomicrmw fmin ptr %gep.0, float %data syncscope("workgroup") seq_cst, align 8, !amdgpu.no.fine.grained.memory !0
   ret float %result
@@ -14182,28 +14253,51 @@ define void @flat_atomic_fmin_f32_saddr_nortn(ptr inreg %ptr, float %data) {
 ; GFX1250-NEXT:    s_wait_storecnt_dscnt 0x0
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
-; GFX950-LABEL: flat_atomic_fmin_f32_saddr_nortn:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
-; GFX950-NEXT:    flat_load_dword v1, v[2:3] offset:40
-; GFX950-NEXT:    s_mov_b64 s[2:3], 0
-; GFX950-NEXT:    v_max_f32_e32 v4, v0, v0
-; GFX950-NEXT:  .LBB121_1: ; %atomicrmw.start
-; GFX950-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_max_f32_e32 v0, v1, v1
-; GFX950-NEXT:    v_min_f32_e32 v0, v0, v4
-; GFX950-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
-; GFX950-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
-; GFX950-NEXT:    v_mov_b32_e32 v1, v0
-; GFX950-NEXT:    s_andn2_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_cbranch_execnz .LBB121_1
-; GFX950-NEXT:  ; %bb.2: ; %atomicrmw.end
-; GFX950-NEXT:    s_or_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_setpc_b64 s[30:31]
+; GFX950-SDAG-LABEL: flat_atomic_fmin_f32_saddr_nortn:
+; GFX950-SDAG:       ; %bb.0:
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-SDAG-NEXT:    flat_load_dword v1, v[2:3] offset:40
+; GFX950-SDAG-NEXT:    s_mov_b64 s[2:3], 0
+; GFX950-SDAG-NEXT:    v_max_f32_e32 v4, v0, v0
+; GFX950-SDAG-NEXT:  .LBB121_1: ; %atomicrmw.start
+; GFX950-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_max_f32_e32 v0, v1, v1
+; GFX950-SDAG-NEXT:    v_min_f32_e32 v0, v0, v4
+; GFX950-SDAG-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
+; GFX950-SDAG-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
+; GFX950-SDAG-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-SDAG-NEXT:    s_andn2_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_cbranch_execnz .LBB121_1
+; GFX950-SDAG-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-SDAG-NEXT:    s_or_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-GISEL-LABEL: flat_atomic_fmin_f32_saddr_nortn:
+; GFX950-GISEL:       ; %bb.0:
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-GISEL-NEXT:    flat_load_dword v1, v[2:3] offset:40
+; GFX950-GISEL-NEXT:    s_mov_b64 s[0:1], 0
+; GFX950-GISEL-NEXT:    v_max_f32_e32 v4, v0, v0
+; GFX950-GISEL-NEXT:  .LBB121_1: ; %atomicrmw.start
+; GFX950-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_max_f32_e32 v0, v1, v1
+; GFX950-GISEL-NEXT:    v_min_f32_e32 v0, v0, v4
+; GFX950-GISEL-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
+; GFX950-GISEL-NEXT:    s_or_b64 s[0:1], vcc, s[0:1]
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-GISEL-NEXT:    s_andn2_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_cbranch_execnz .LBB121_1
+; GFX950-GISEL-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-GISEL-NEXT:    s_or_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_setpc_b64 s[30:31]
   %gep.0 = getelementptr inbounds [512 x float], ptr %ptr, i64 0, i64 10
   %unused = atomicrmw fmin ptr %gep.0, float %data syncscope("workgroup") seq_cst, align 8, !amdgpu.no.fine.grained.memory !0
   ret void
@@ -14301,29 +14395,53 @@ define <2 x half> @flat_atomic_fmax_v2f16_saddr_rtn(ptr inreg %ptr, <2 x half> %
 ; GFX1250-NEXT:    v_mov_b32_e32 v0, v1
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
-; GFX950-LABEL: flat_atomic_fmax_v2f16_saddr_rtn:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
-; GFX950-NEXT:    flat_load_dword v1, v[2:3] offset:40
-; GFX950-NEXT:    s_mov_b64 s[2:3], 0
-; GFX950-NEXT:    v_pk_max_f16 v4, v0, v0
-; GFX950-NEXT:    .p2align 5, , 4
-; GFX950-NEXT:  .LBB124_1: ; %atomicrmw.start
-; GFX950-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_pk_max_f16 v0, v1, v1
-; GFX950-NEXT:    v_pk_max_f16 v0, v0, v4
-; GFX950-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
-; GFX950-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
-; GFX950-NEXT:    v_mov_b32_e32 v1, v0
-; GFX950-NEXT:    s_andn2_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_cbranch_execnz .LBB124_1
-; GFX950-NEXT:  ; %bb.2: ; %atomicrmw.end
-; GFX950-NEXT:    s_or_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_setpc_b64 s[30:31]
+; GFX950-SDAG-LABEL: flat_atomic_fmax_v2f16_saddr_rtn:
+; GFX950-SDAG:       ; %bb.0:
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-SDAG-NEXT:    flat_load_dword v1, v[2:3] offset:40
+; GFX950-SDAG-NEXT:    s_mov_b64 s[2:3], 0
+; GFX950-SDAG-NEXT:    v_pk_max_f16 v4, v0, v0
+; GFX950-SDAG-NEXT:    .p2align 5, , 4
+; GFX950-SDAG-NEXT:  .LBB124_1: ; %atomicrmw.start
+; GFX950-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_pk_max_f16 v0, v1, v1
+; GFX950-SDAG-NEXT:    v_pk_max_f16 v0, v0, v4
+; GFX950-SDAG-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
+; GFX950-SDAG-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
+; GFX950-SDAG-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-SDAG-NEXT:    s_andn2_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_cbranch_execnz .LBB124_1
+; GFX950-SDAG-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-SDAG-NEXT:    s_or_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-GISEL-LABEL: flat_atomic_fmax_v2f16_saddr_rtn:
+; GFX950-GISEL:       ; %bb.0:
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-GISEL-NEXT:    flat_load_dword v0, v[2:3] offset:40
+; GFX950-GISEL-NEXT:    s_mov_b64 s[0:1], 0
+; GFX950-GISEL-NEXT:    v_pk_max_f16 v1, v1, v1
+; GFX950-GISEL-NEXT:  .LBB124_1: ; %atomicrmw.start
+; GFX950-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v5, v0
+; GFX950-GISEL-NEXT:    v_pk_max_f16 v0, v5, v5
+; GFX950-GISEL-NEXT:    v_pk_max_f16 v4, v0, v1
+; GFX950-GISEL-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[4:5] offset:40 sc0
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v5
+; GFX950-GISEL-NEXT:    s_or_b64 s[0:1], vcc, s[0:1]
+; GFX950-GISEL-NEXT:    s_andn2_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_cbranch_execnz .LBB124_1
+; GFX950-GISEL-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-GISEL-NEXT:    s_or_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_setpc_b64 s[30:31]
   %gep.0 = getelementptr inbounds [512 x <2 x half>], ptr %ptr, i64 0, i64 10
   %result = atomicrmw fmax ptr %gep.0, <2 x half> %data syncscope("workgroup") seq_cst, align 8, !amdgpu.no.fine.grained.memory !0
   ret <2 x half> %result
@@ -14355,29 +14473,53 @@ define void @flat_atomic_fmax_v2f16_saddr_nortn(ptr inreg %ptr, <2 x half> %data
 ; GFX1250-NEXT:    s_or_b32 exec_lo, exec_lo, s2
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
-; GFX950-LABEL: flat_atomic_fmax_v2f16_saddr_nortn:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
-; GFX950-NEXT:    flat_load_dword v1, v[2:3] offset:40
-; GFX950-NEXT:    s_mov_b64 s[2:3], 0
-; GFX950-NEXT:    v_pk_max_f16 v4, v0, v0
-; GFX950-NEXT:    .p2align 5, , 4
-; GFX950-NEXT:  .LBB125_1: ; %atomicrmw.start
-; GFX950-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_pk_max_f16 v0, v1, v1
-; GFX950-NEXT:    v_pk_max_f16 v0, v0, v4
-; GFX950-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
-; GFX950-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
-; GFX950-NEXT:    v_mov_b32_e32 v1, v0
-; GFX950-NEXT:    s_andn2_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_cbranch_execnz .LBB125_1
-; GFX950-NEXT:  ; %bb.2: ; %atomicrmw.end
-; GFX950-NEXT:    s_or_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_setpc_b64 s[30:31]
+; GFX950-SDAG-LABEL: flat_atomic_fmax_v2f16_saddr_nortn:
+; GFX950-SDAG:       ; %bb.0:
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-SDAG-NEXT:    flat_load_dword v1, v[2:3] offset:40
+; GFX950-SDAG-NEXT:    s_mov_b64 s[2:3], 0
+; GFX950-SDAG-NEXT:    v_pk_max_f16 v4, v0, v0
+; GFX950-SDAG-NEXT:    .p2align 5, , 4
+; GFX950-SDAG-NEXT:  .LBB125_1: ; %atomicrmw.start
+; GFX950-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_pk_max_f16 v0, v1, v1
+; GFX950-SDAG-NEXT:    v_pk_max_f16 v0, v0, v4
+; GFX950-SDAG-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
+; GFX950-SDAG-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
+; GFX950-SDAG-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-SDAG-NEXT:    s_andn2_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_cbranch_execnz .LBB125_1
+; GFX950-SDAG-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-SDAG-NEXT:    s_or_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-GISEL-LABEL: flat_atomic_fmax_v2f16_saddr_nortn:
+; GFX950-GISEL:       ; %bb.0:
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-GISEL-NEXT:    flat_load_dword v1, v[2:3] offset:40
+; GFX950-GISEL-NEXT:    s_mov_b64 s[0:1], 0
+; GFX950-GISEL-NEXT:    v_pk_max_f16 v4, v0, v0
+; GFX950-GISEL-NEXT:    .p2align 5, , 4
+; GFX950-GISEL-NEXT:  .LBB125_1: ; %atomicrmw.start
+; GFX950-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_pk_max_f16 v0, v1, v1
+; GFX950-GISEL-NEXT:    v_pk_max_f16 v0, v0, v4
+; GFX950-GISEL-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
+; GFX950-GISEL-NEXT:    s_or_b64 s[0:1], vcc, s[0:1]
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-GISEL-NEXT:    s_andn2_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_cbranch_execnz .LBB125_1
+; GFX950-GISEL-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-GISEL-NEXT:    s_or_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_setpc_b64 s[30:31]
   %gep.0 = getelementptr inbounds [512 x <2 x half>], ptr %ptr, i64 0, i64 10
   %unused = atomicrmw fmax ptr %gep.0, <2 x half> %data syncscope("workgroup") seq_cst, align 8, !amdgpu.no.fine.grained.memory !0
   ret void
@@ -14411,29 +14553,53 @@ define <2 x half> @flat_atomic_fmin_v2f16_saddr_rtn(ptr inreg %ptr, <2 x half> %
 ; GFX1250-NEXT:    v_mov_b32_e32 v0, v1
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
-; GFX950-LABEL: flat_atomic_fmin_v2f16_saddr_rtn:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
-; GFX950-NEXT:    flat_load_dword v1, v[2:3] offset:40
-; GFX950-NEXT:    s_mov_b64 s[2:3], 0
-; GFX950-NEXT:    v_pk_max_f16 v4, v0, v0
-; GFX950-NEXT:    .p2align 5, , 4
-; GFX950-NEXT:  .LBB126_1: ; %atomicrmw.start
-; GFX950-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_pk_max_f16 v0, v1, v1
-; GFX950-NEXT:    v_pk_min_f16 v0, v0, v4
-; GFX950-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
-; GFX950-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
-; GFX950-NEXT:    v_mov_b32_e32 v1, v0
-; GFX950-NEXT:    s_andn2_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_cbranch_execnz .LBB126_1
-; GFX950-NEXT:  ; %bb.2: ; %atomicrmw.end
-; GFX950-NEXT:    s_or_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_setpc_b64 s[30:31]
+; GFX950-SDAG-LABEL: flat_atomic_fmin_v2f16_saddr_rtn:
+; GFX950-SDAG:       ; %bb.0:
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-SDAG-NEXT:    flat_load_dword v1, v[2:3] offset:40
+; GFX950-SDAG-NEXT:    s_mov_b64 s[2:3], 0
+; GFX950-SDAG-NEXT:    v_pk_max_f16 v4, v0, v0
+; GFX950-SDAG-NEXT:    .p2align 5, , 4
+; GFX950-SDAG-NEXT:  .LBB126_1: ; %atomicrmw.start
+; GFX950-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_pk_max_f16 v0, v1, v1
+; GFX950-SDAG-NEXT:    v_pk_min_f16 v0, v0, v4
+; GFX950-SDAG-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
+; GFX950-SDAG-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
+; GFX950-SDAG-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-SDAG-NEXT:    s_andn2_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_cbranch_execnz .LBB126_1
+; GFX950-SDAG-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-SDAG-NEXT:    s_or_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-GISEL-LABEL: flat_atomic_fmin_v2f16_saddr_rtn:
+; GFX950-GISEL:       ; %bb.0:
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-GISEL-NEXT:    flat_load_dword v0, v[2:3] offset:40
+; GFX950-GISEL-NEXT:    s_mov_b64 s[0:1], 0
+; GFX950-GISEL-NEXT:    v_pk_max_f16 v1, v1, v1
+; GFX950-GISEL-NEXT:  .LBB126_1: ; %atomicrmw.start
+; GFX950-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v5, v0
+; GFX950-GISEL-NEXT:    v_pk_max_f16 v0, v5, v5
+; GFX950-GISEL-NEXT:    v_pk_min_f16 v4, v0, v1
+; GFX950-GISEL-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[4:5] offset:40 sc0
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v5
+; GFX950-GISEL-NEXT:    s_or_b64 s[0:1], vcc, s[0:1]
+; GFX950-GISEL-NEXT:    s_andn2_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_cbranch_execnz .LBB126_1
+; GFX950-GISEL-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-GISEL-NEXT:    s_or_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_setpc_b64 s[30:31]
   %gep.0 = getelementptr inbounds [512 x <2 x half>], ptr %ptr, i64 0, i64 10
   %result = atomicrmw fmin ptr %gep.0, <2 x half> %data syncscope("workgroup") seq_cst, align 8, !amdgpu.no.fine.grained.memory !0
   ret <2 x half> %result
@@ -14465,29 +14631,53 @@ define void @flat_atomic_fmin_v2f16_saddr_nortn(ptr inreg %ptr, <2 x half> %data
 ; GFX1250-NEXT:    s_or_b32 exec_lo, exec_lo, s2
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
-; GFX950-LABEL: flat_atomic_fmin_v2f16_saddr_nortn:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
-; GFX950-NEXT:    flat_load_dword v1, v[2:3] offset:40
-; GFX950-NEXT:    s_mov_b64 s[2:3], 0
-; GFX950-NEXT:    v_pk_max_f16 v4, v0, v0
-; GFX950-NEXT:    .p2align 5, , 4
-; GFX950-NEXT:  .LBB127_1: ; %atomicrmw.start
-; GFX950-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_pk_max_f16 v0, v1, v1
-; GFX950-NEXT:    v_pk_min_f16 v0, v0, v4
-; GFX950-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
-; GFX950-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
-; GFX950-NEXT:    v_mov_b32_e32 v1, v0
-; GFX950-NEXT:    s_andn2_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_cbranch_execnz .LBB127_1
-; GFX950-NEXT:  ; %bb.2: ; %atomicrmw.end
-; GFX950-NEXT:    s_or_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_setpc_b64 s[30:31]
+; GFX950-SDAG-LABEL: flat_atomic_fmin_v2f16_saddr_nortn:
+; GFX950-SDAG:       ; %bb.0:
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-SDAG-NEXT:    flat_load_dword v1, v[2:3] offset:40
+; GFX950-SDAG-NEXT:    s_mov_b64 s[2:3], 0
+; GFX950-SDAG-NEXT:    v_pk_max_f16 v4, v0, v0
+; GFX950-SDAG-NEXT:    .p2align 5, , 4
+; GFX950-SDAG-NEXT:  .LBB127_1: ; %atomicrmw.start
+; GFX950-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_pk_max_f16 v0, v1, v1
+; GFX950-SDAG-NEXT:    v_pk_min_f16 v0, v0, v4
+; GFX950-SDAG-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
+; GFX950-SDAG-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
+; GFX950-SDAG-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-SDAG-NEXT:    s_andn2_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_cbranch_execnz .LBB127_1
+; GFX950-SDAG-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-SDAG-NEXT:    s_or_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-GISEL-LABEL: flat_atomic_fmin_v2f16_saddr_nortn:
+; GFX950-GISEL:       ; %bb.0:
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-GISEL-NEXT:    flat_load_dword v1, v[2:3] offset:40
+; GFX950-GISEL-NEXT:    s_mov_b64 s[0:1], 0
+; GFX950-GISEL-NEXT:    v_pk_max_f16 v4, v0, v0
+; GFX950-GISEL-NEXT:    .p2align 5, , 4
+; GFX950-GISEL-NEXT:  .LBB127_1: ; %atomicrmw.start
+; GFX950-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_pk_max_f16 v0, v1, v1
+; GFX950-GISEL-NEXT:    v_pk_min_f16 v0, v0, v4
+; GFX950-GISEL-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
+; GFX950-GISEL-NEXT:    s_or_b64 s[0:1], vcc, s[0:1]
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-GISEL-NEXT:    s_andn2_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_cbranch_execnz .LBB127_1
+; GFX950-GISEL-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-GISEL-NEXT:    s_or_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_setpc_b64 s[30:31]
   %gep.0 = getelementptr inbounds [512 x <2 x half>], ptr %ptr, i64 0, i64 10
   %unused = atomicrmw fmin ptr %gep.0, <2 x half> %data syncscope("workgroup") seq_cst, align 8, !amdgpu.no.fine.grained.memory !0
   ret void
@@ -14585,33 +14775,77 @@ define <2 x bfloat> @flat_atomic_fmax_v2bf16_saddr_rtn(ptr inreg %ptr, <2 x bflo
 ; GFX1250-NEXT:    v_mov_b32_e32 v0, v1
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
-; GFX950-LABEL: flat_atomic_fmax_v2bf16_saddr_rtn:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
-; GFX950-NEXT:    flat_load_dword v1, v[2:3] offset:40
-; GFX950-NEXT:    s_mov_b64 s[2:3], 0
-; GFX950-NEXT:    v_and_b32_e32 v4, 0xffff0000, v0
-; GFX950-NEXT:    v_lshlrev_b32_e32 v5, 16, v0
-; GFX950-NEXT:    .p2align 5, , 4
-; GFX950-NEXT:  .LBB130_1: ; %atomicrmw.start
-; GFX950-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_and_b32_e32 v0, 0xffff0000, v1
-; GFX950-NEXT:    v_lshlrev_b32_e32 v6, 16, v1
-; GFX950-NEXT:    v_max_f32_e32 v0, v0, v4
-; GFX950-NEXT:    v_max_f32_e32 v6, v6, v5
-; GFX950-NEXT:    v_cvt_pk_bf16_f32 v0, v6, v0
-; GFX950-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
-; GFX950-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
-; GFX950-NEXT:    v_mov_b32_e32 v1, v0
-; GFX950-NEXT:    s_andn2_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_cbranch_execnz .LBB130_1
-; GFX950-NEXT:  ; %bb.2: ; %atomicrmw.end
-; GFX950-NEXT:    s_or_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_setpc_b64 s[30:31]
+; GFX950-SDAG-LABEL: flat_atomic_fmax_v2bf16_saddr_rtn:
+; GFX950-SDAG:       ; %bb.0:
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-SDAG-NEXT:    flat_load_dword v1, v[2:3] offset:40
+; GFX950-SDAG-NEXT:    s_mov_b64 s[2:3], 0
+; GFX950-SDAG-NEXT:    v_and_b32_e32 v4, 0xffff0000, v0
+; GFX950-SDAG-NEXT:    v_lshlrev_b32_e32 v5, 16, v0
+; GFX950-SDAG-NEXT:    .p2align 5, , 4
+; GFX950-SDAG-NEXT:  .LBB130_1: ; %atomicrmw.start
+; GFX950-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_and_b32_e32 v0, 0xffff0000, v1
+; GFX950-SDAG-NEXT:    v_lshlrev_b32_e32 v6, 16, v1
+; GFX950-SDAG-NEXT:    v_max_f32_e32 v0, v0, v4
+; GFX950-SDAG-NEXT:    v_max_f32_e32 v6, v6, v5
+; GFX950-SDAG-NEXT:    v_cvt_pk_bf16_f32 v0, v6, v0
+; GFX950-SDAG-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
+; GFX950-SDAG-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
+; GFX950-SDAG-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-SDAG-NEXT:    s_andn2_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_cbranch_execnz .LBB130_1
+; GFX950-SDAG-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-SDAG-NEXT:    s_or_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-GISEL-LABEL: flat_atomic_fmax_v2bf16_saddr_rtn:
+; GFX950-GISEL:       ; %bb.0:
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-GISEL-NEXT:    flat_load_dword v0, v[2:3] offset:40
+; GFX950-GISEL-NEXT:    v_lshrrev_b32_e32 v5, 16, v1
+; GFX950-GISEL-NEXT:    s_mov_b64 s[0:1], 0
+; GFX950-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v4, 0x7fff
+; GFX950-GISEL-NEXT:    v_lshlrev_b32_e32 v5, 16, v5
+; GFX950-GISEL-NEXT:    s_mov_b32 s2, 0x7060302
+; GFX950-GISEL-NEXT:  .LBB130_1: ; %atomicrmw.start
+; GFX950-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v7, v0
+; GFX950-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v7
+; GFX950-GISEL-NEXT:    v_lshlrev_b32_e32 v6, 16, v7
+; GFX950-GISEL-NEXT:    v_max_f32_e32 v6, v6, v1
+; GFX950-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
+; GFX950-GISEL-NEXT:    v_bfe_u32 v9, v6, 16, 1
+; GFX950-GISEL-NEXT:    v_max_f32_e32 v0, v0, v5
+; GFX950-GISEL-NEXT:    v_or_b32_e32 v8, 0x400000, v6
+; GFX950-GISEL-NEXT:    v_add3_u32 v9, v9, v6, v4
+; GFX950-GISEL-NEXT:    v_bfe_u32 v11, v0, 16, 1
+; GFX950-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v6
+; GFX950-GISEL-NEXT:    v_or_b32_e32 v10, 0x400000, v0
+; GFX950-GISEL-NEXT:    s_nop 0
+; GFX950-GISEL-NEXT:    v_cndmask_b32_e32 v6, v9, v8, vcc
+; GFX950-GISEL-NEXT:    v_add3_u32 v8, v11, v0, v4
+; GFX950-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
+; GFX950-GISEL-NEXT:    s_nop 1
+; GFX950-GISEL-NEXT:    v_cndmask_b32_e32 v0, v8, v10, vcc
+; GFX950-GISEL-NEXT:    v_perm_b32 v6, v0, v6, s2
+; GFX950-GISEL-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[6:7] offset:40 sc0
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v7
+; GFX950-GISEL-NEXT:    s_or_b64 s[0:1], vcc, s[0:1]
+; GFX950-GISEL-NEXT:    s_andn2_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_cbranch_execnz .LBB130_1
+; GFX950-GISEL-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-GISEL-NEXT:    s_or_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_setpc_b64 s[30:31]
   %gep.0 = getelementptr inbounds [512 x <2 x bfloat>], ptr %ptr, i64 0, i64 10
   %result = atomicrmw fmax ptr %gep.0, <2 x bfloat> %data syncscope("workgroup") seq_cst, align 8, !amdgpu.no.fine.grained.memory !0
   ret <2 x bfloat> %result
@@ -14643,33 +14877,76 @@ define void @flat_atomic_fmax_v2bf16_saddr_nortn(ptr inreg %ptr, <2 x bfloat> %d
 ; GFX1250-NEXT:    s_or_b32 exec_lo, exec_lo, s2
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
-; GFX950-LABEL: flat_atomic_fmax_v2bf16_saddr_nortn:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
-; GFX950-NEXT:    flat_load_dword v1, v[2:3] offset:40
-; GFX950-NEXT:    s_mov_b64 s[2:3], 0
-; GFX950-NEXT:    v_and_b32_e32 v4, 0xffff0000, v0
-; GFX950-NEXT:    v_lshlrev_b32_e32 v5, 16, v0
-; GFX950-NEXT:    .p2align 5, , 4
-; GFX950-NEXT:  .LBB131_1: ; %atomicrmw.start
-; GFX950-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_and_b32_e32 v0, 0xffff0000, v1
-; GFX950-NEXT:    v_lshlrev_b32_e32 v6, 16, v1
-; GFX950-NEXT:    v_max_f32_e32 v0, v0, v4
-; GFX950-NEXT:    v_max_f32_e32 v6, v6, v5
-; GFX950-NEXT:    v_cvt_pk_bf16_f32 v0, v6, v0
-; GFX950-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
-; GFX950-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
-; GFX950-NEXT:    v_mov_b32_e32 v1, v0
-; GFX950-NEXT:    s_andn2_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_cbranch_execnz .LBB131_1
-; GFX950-NEXT:  ; %bb.2: ; %atomicrmw.end
-; GFX950-NEXT:    s_or_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_setpc_b64 s[30:31]
+; GFX950-SDAG-LABEL: flat_atomic_fmax_v2bf16_saddr_nortn:
+; GFX950-SDAG:       ; %bb.0:
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-SDAG-NEXT:    flat_load_dword v1, v[2:3] offset:40
+; GFX950-SDAG-NEXT:    s_mov_b64 s[2:3], 0
+; GFX950-SDAG-NEXT:    v_and_b32_e32 v4, 0xffff0000, v0
+; GFX950-SDAG-NEXT:    v_lshlrev_b32_e32 v5, 16, v0
+; GFX950-SDAG-NEXT:    .p2align 5, , 4
+; GFX950-SDAG-NEXT:  .LBB131_1: ; %atomicrmw.start
+; GFX950-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_and_b32_e32 v0, 0xffff0000, v1
+; GFX950-SDAG-NEXT:    v_lshlrev_b32_e32 v6, 16, v1
+; GFX950-SDAG-NEXT:    v_max_f32_e32 v0, v0, v4
+; GFX950-SDAG-NEXT:    v_max_f32_e32 v6, v6, v5
+; GFX950-SDAG-NEXT:    v_cvt_pk_bf16_f32 v0, v6, v0
+; GFX950-SDAG-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
+; GFX950-SDAG-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
+; GFX950-SDAG-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-SDAG-NEXT:    s_andn2_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_cbranch_execnz .LBB131_1
+; GFX950-SDAG-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-SDAG-NEXT:    s_or_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-GISEL-LABEL: flat_atomic_fmax_v2bf16_saddr_nortn:
+; GFX950-GISEL:       ; %bb.0:
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-GISEL-NEXT:    flat_load_dword v1, v[2:3] offset:40
+; GFX950-GISEL-NEXT:    v_lshrrev_b32_e32 v6, 16, v0
+; GFX950-GISEL-NEXT:    s_mov_b64 s[0:1], 0
+; GFX950-GISEL-NEXT:    v_lshlrev_b32_e32 v4, 16, v0
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v5, 0x7fff
+; GFX950-GISEL-NEXT:    v_lshlrev_b32_e32 v6, 16, v6
+; GFX950-GISEL-NEXT:    s_mov_b32 s2, 0x7060302
+; GFX950-GISEL-NEXT:  .LBB131_1: ; %atomicrmw.start
+; GFX950-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v1
+; GFX950-GISEL-NEXT:    v_lshlrev_b32_e32 v7, 16, v1
+; GFX950-GISEL-NEXT:    v_max_f32_e32 v7, v7, v4
+; GFX950-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
+; GFX950-GISEL-NEXT:    v_bfe_u32 v9, v7, 16, 1
+; GFX950-GISEL-NEXT:    v_max_f32_e32 v0, v0, v6
+; GFX950-GISEL-NEXT:    v_or_b32_e32 v8, 0x400000, v7
+; GFX950-GISEL-NEXT:    v_add3_u32 v9, v9, v7, v5
+; GFX950-GISEL-NEXT:    v_bfe_u32 v11, v0, 16, 1
+; GFX950-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v7
+; GFX950-GISEL-NEXT:    v_or_b32_e32 v10, 0x400000, v0
+; GFX950-GISEL-NEXT:    s_nop 0
+; GFX950-GISEL-NEXT:    v_cndmask_b32_e32 v7, v9, v8, vcc
+; GFX950-GISEL-NEXT:    v_add3_u32 v8, v11, v0, v5
+; GFX950-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
+; GFX950-GISEL-NEXT:    s_nop 1
+; GFX950-GISEL-NEXT:    v_cndmask_b32_e32 v0, v8, v10, vcc
+; GFX950-GISEL-NEXT:    v_perm_b32 v0, v0, v7, s2
+; GFX950-GISEL-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
+; GFX950-GISEL-NEXT:    s_or_b64 s[0:1], vcc, s[0:1]
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-GISEL-NEXT:    s_andn2_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_cbranch_execnz .LBB131_1
+; GFX950-GISEL-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-GISEL-NEXT:    s_or_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_setpc_b64 s[30:31]
   %gep.0 = getelementptr inbounds [512 x <2 x bfloat>], ptr %ptr, i64 0, i64 10
   %unused = atomicrmw fmax ptr %gep.0, <2 x bfloat> %data syncscope("workgroup") seq_cst, align 8, !amdgpu.no.fine.grained.memory !0
   ret void
@@ -14703,33 +14980,77 @@ define <2 x bfloat> @flat_atomic_fmin_v2bf16_saddr_rtn(ptr inreg %ptr, <2 x bflo
 ; GFX1250-NEXT:    v_mov_b32_e32 v0, v1
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
-; GFX950-LABEL: flat_atomic_fmin_v2bf16_saddr_rtn:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
-; GFX950-NEXT:    flat_load_dword v1, v[2:3] offset:40
-; GFX950-NEXT:    s_mov_b64 s[2:3], 0
-; GFX950-NEXT:    v_and_b32_e32 v4, 0xffff0000, v0
-; GFX950-NEXT:    v_lshlrev_b32_e32 v5, 16, v0
-; GFX950-NEXT:    .p2align 5, , 4
-; GFX950-NEXT:  .LBB132_1: ; %atomicrmw.start
-; GFX950-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_and_b32_e32 v0, 0xffff0000, v1
-; GFX950-NEXT:    v_lshlrev_b32_e32 v6, 16, v1
-; GFX950-NEXT:    v_min_f32_e32 v0, v0, v4
-; GFX950-NEXT:    v_min_f32_e32 v6, v6, v5
-; GFX950-NEXT:    v_cvt_pk_bf16_f32 v0, v6, v0
-; GFX950-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
-; GFX950-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
-; GFX950-NEXT:    v_mov_b32_e32 v1, v0
-; GFX950-NEXT:    s_andn2_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_cbranch_execnz .LBB132_1
-; GFX950-NEXT:  ; %bb.2: ; %atomicrmw.end
-; GFX950-NEXT:    s_or_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_setpc_b64 s[30:31]
+; GFX950-SDAG-LABEL: flat_atomic_fmin_v2bf16_saddr_rtn:
+; GFX950-SDAG:       ; %bb.0:
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-SDAG-NEXT:    flat_load_dword v1, v[2:3] offset:40
+; GFX950-SDAG-NEXT:    s_mov_b64 s[2:3], 0
+; GFX950-SDAG-NEXT:    v_and_b32_e32 v4, 0xffff0000, v0
+; GFX950-SDAG-NEXT:    v_lshlrev_b32_e32 v5, 16, v0
+; GFX950-SDAG-NEXT:    .p2align 5, , 4
+; GFX950-SDAG-NEXT:  .LBB132_1: ; %atomicrmw.start
+; GFX950-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_and_b32_e32 v0, 0xffff0000, v1
+; GFX950-SDAG-NEXT:    v_lshlrev_b32_e32 v6, 16, v1
+; GFX950-SDAG-NEXT:    v_min_f32_e32 v0, v0, v4
+; GFX950-SDAG-NEXT:    v_min_f32_e32 v6, v6, v5
+; GFX950-SDAG-NEXT:    v_cvt_pk_bf16_f32 v0, v6, v0
+; GFX950-SDAG-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
+; GFX950-SDAG-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
+; GFX950-SDAG-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-SDAG-NEXT:    s_andn2_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_cbranch_execnz .LBB132_1
+; GFX950-SDAG-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-SDAG-NEXT:    s_or_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-GISEL-LABEL: flat_atomic_fmin_v2bf16_saddr_rtn:
+; GFX950-GISEL:       ; %bb.0:
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-GISEL-NEXT:    flat_load_dword v0, v[2:3] offset:40
+; GFX950-GISEL-NEXT:    v_lshrrev_b32_e32 v5, 16, v1
+; GFX950-GISEL-NEXT:    s_mov_b64 s[0:1], 0
+; GFX950-GISEL-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v4, 0x7fff
+; GFX950-GISEL-NEXT:    v_lshlrev_b32_e32 v5, 16, v5
+; GFX950-GISEL-NEXT:    s_mov_b32 s2, 0x7060302
+; GFX950-GISEL-NEXT:  .LBB132_1: ; %atomicrmw.start
+; GFX950-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v7, v0
+; GFX950-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v7
+; GFX950-GISEL-NEXT:    v_lshlrev_b32_e32 v6, 16, v7
+; GFX950-GISEL-NEXT:    v_min_f32_e32 v6, v6, v1
+; GFX950-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
+; GFX950-GISEL-NEXT:    v_bfe_u32 v9, v6, 16, 1
+; GFX950-GISEL-NEXT:    v_min_f32_e32 v0, v0, v5
+; GFX950-GISEL-NEXT:    v_or_b32_e32 v8, 0x400000, v6
+; GFX950-GISEL-NEXT:    v_add3_u32 v9, v9, v6, v4
+; GFX950-GISEL-NEXT:    v_bfe_u32 v11, v0, 16, 1
+; GFX950-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v6
+; GFX950-GISEL-NEXT:    v_or_b32_e32 v10, 0x400000, v0
+; GFX950-GISEL-NEXT:    s_nop 0
+; GFX950-GISEL-NEXT:    v_cndmask_b32_e32 v6, v9, v8, vcc
+; GFX950-GISEL-NEXT:    v_add3_u32 v8, v11, v0, v4
+; GFX950-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
+; GFX950-GISEL-NEXT:    s_nop 1
+; GFX950-GISEL-NEXT:    v_cndmask_b32_e32 v0, v8, v10, vcc
+; GFX950-GISEL-NEXT:    v_perm_b32 v6, v0, v6, s2
+; GFX950-GISEL-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[6:7] offset:40 sc0
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v7
+; GFX950-GISEL-NEXT:    s_or_b64 s[0:1], vcc, s[0:1]
+; GFX950-GISEL-NEXT:    s_andn2_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_cbranch_execnz .LBB132_1
+; GFX950-GISEL-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-GISEL-NEXT:    s_or_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_setpc_b64 s[30:31]
   %gep.0 = getelementptr inbounds [512 x <2 x bfloat>], ptr %ptr, i64 0, i64 10
   %result = atomicrmw fmin ptr %gep.0, <2 x bfloat> %data syncscope("workgroup") seq_cst, align 8, !amdgpu.no.fine.grained.memory !0
   ret <2 x bfloat> %result
@@ -14761,33 +15082,76 @@ define void @flat_atomic_fmin_v2bf16_saddr_nortn(ptr inreg %ptr, <2 x bfloat> %d
 ; GFX1250-NEXT:    s_or_b32 exec_lo, exec_lo, s2
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
-; GFX950-LABEL: flat_atomic_fmin_v2bf16_saddr_nortn:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
-; GFX950-NEXT:    flat_load_dword v1, v[2:3] offset:40
-; GFX950-NEXT:    s_mov_b64 s[2:3], 0
-; GFX950-NEXT:    v_and_b32_e32 v4, 0xffff0000, v0
-; GFX950-NEXT:    v_lshlrev_b32_e32 v5, 16, v0
-; GFX950-NEXT:    .p2align 5, , 4
-; GFX950-NEXT:  .LBB133_1: ; %atomicrmw.start
-; GFX950-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_and_b32_e32 v0, 0xffff0000, v1
-; GFX950-NEXT:    v_lshlrev_b32_e32 v6, 16, v1
-; GFX950-NEXT:    v_min_f32_e32 v0, v0, v4
-; GFX950-NEXT:    v_min_f32_e32 v6, v6, v5
-; GFX950-NEXT:    v_cvt_pk_bf16_f32 v0, v6, v0
-; GFX950-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
-; GFX950-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
-; GFX950-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
-; GFX950-NEXT:    v_mov_b32_e32 v1, v0
-; GFX950-NEXT:    s_andn2_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_cbranch_execnz .LBB133_1
-; GFX950-NEXT:  ; %bb.2: ; %atomicrmw.end
-; GFX950-NEXT:    s_or_b64 exec, exec, s[2:3]
-; GFX950-NEXT:    s_setpc_b64 s[30:31]
+; GFX950-SDAG-LABEL: flat_atomic_fmin_v2bf16_saddr_nortn:
+; GFX950-SDAG:       ; %bb.0:
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-SDAG-NEXT:    flat_load_dword v1, v[2:3] offset:40
+; GFX950-SDAG-NEXT:    s_mov_b64 s[2:3], 0
+; GFX950-SDAG-NEXT:    v_and_b32_e32 v4, 0xffff0000, v0
+; GFX950-SDAG-NEXT:    v_lshlrev_b32_e32 v5, 16, v0
+; GFX950-SDAG-NEXT:    .p2align 5, , 4
+; GFX950-SDAG-NEXT:  .LBB133_1: ; %atomicrmw.start
+; GFX950-SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_and_b32_e32 v0, 0xffff0000, v1
+; GFX950-SDAG-NEXT:    v_lshlrev_b32_e32 v6, 16, v1
+; GFX950-SDAG-NEXT:    v_min_f32_e32 v0, v0, v4
+; GFX950-SDAG-NEXT:    v_min_f32_e32 v6, v6, v5
+; GFX950-SDAG-NEXT:    v_cvt_pk_bf16_f32 v0, v6, v0
+; GFX950-SDAG-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
+; GFX950-SDAG-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
+; GFX950-SDAG-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-SDAG-NEXT:    s_andn2_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_cbranch_execnz .LBB133_1
+; GFX950-SDAG-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-SDAG-NEXT:    s_or_b64 exec, exec, s[2:3]
+; GFX950-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-GISEL-LABEL: flat_atomic_fmin_v2bf16_saddr_nortn:
+; GFX950-GISEL:       ; %bb.0:
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-GISEL-NEXT:    flat_load_dword v1, v[2:3] offset:40
+; GFX950-GISEL-NEXT:    v_lshrrev_b32_e32 v6, 16, v0
+; GFX950-GISEL-NEXT:    s_mov_b64 s[0:1], 0
+; GFX950-GISEL-NEXT:    v_lshlrev_b32_e32 v4, 16, v0
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v5, 0x7fff
+; GFX950-GISEL-NEXT:    v_lshlrev_b32_e32 v6, 16, v6
+; GFX950-GISEL-NEXT:    s_mov_b32 s2, 0x7060302
+; GFX950-GISEL-NEXT:  .LBB133_1: ; %atomicrmw.start
+; GFX950-GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v1
+; GFX950-GISEL-NEXT:    v_lshlrev_b32_e32 v7, 16, v1
+; GFX950-GISEL-NEXT:    v_min_f32_e32 v7, v7, v4
+; GFX950-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
+; GFX950-GISEL-NEXT:    v_bfe_u32 v9, v7, 16, 1
+; GFX950-GISEL-NEXT:    v_min_f32_e32 v0, v0, v6
+; GFX950-GISEL-NEXT:    v_or_b32_e32 v8, 0x400000, v7
+; GFX950-GISEL-NEXT:    v_add3_u32 v9, v9, v7, v5
+; GFX950-GISEL-NEXT:    v_bfe_u32 v11, v0, 16, 1
+; GFX950-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v7
+; GFX950-GISEL-NEXT:    v_or_b32_e32 v10, 0x400000, v0
+; GFX950-GISEL-NEXT:    s_nop 0
+; GFX950-GISEL-NEXT:    v_cndmask_b32_e32 v7, v9, v8, vcc
+; GFX950-GISEL-NEXT:    v_add3_u32 v8, v11, v0, v5
+; GFX950-GISEL-NEXT:    v_cmp_u_f32_e32 vcc, 0, v0
+; GFX950-GISEL-NEXT:    s_nop 1
+; GFX950-GISEL-NEXT:    v_cndmask_b32_e32 v0, v8, v10, vcc
+; GFX950-GISEL-NEXT:    v_perm_b32 v0, v0, v7, s2
+; GFX950-GISEL-NEXT:    flat_atomic_cmpswap v0, v[2:3], v[0:1] offset:40 sc0
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
+; GFX950-GISEL-NEXT:    s_or_b64 s[0:1], vcc, s[0:1]
+; GFX950-GISEL-NEXT:    v_mov_b32_e32 v1, v0
+; GFX950-GISEL-NEXT:    s_andn2_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_cbranch_execnz .LBB133_1
+; GFX950-GISEL-NEXT:  ; %bb.2: ; %atomicrmw.end
+; GFX950-GISEL-NEXT:    s_or_b64 exec, exec, s[0:1]
+; GFX950-GISEL-NEXT:    s_setpc_b64 s[30:31]
   %gep.0 = getelementptr inbounds [512 x <2 x bfloat>], ptr %ptr, i64 0, i64 10
   %unused = atomicrmw fmin ptr %gep.0, <2 x bfloat> %data syncscope("workgroup") seq_cst, align 8, !amdgpu.no.fine.grained.memory !0
   ret void
@@ -14796,3 +15160,5 @@ define void @flat_atomic_fmin_v2bf16_saddr_nortn(ptr inreg %ptr, <2 x bfloat> %d
 attributes #0 = { argmemonly nounwind willreturn }
 
 !0 = !{}
+;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
+; GFX950: {{.*}}
