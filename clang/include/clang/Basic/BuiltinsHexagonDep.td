@@ -950,6 +950,21 @@ let Features = V68.Features in {
   def Y6_dmwait : HexagonBuiltin<"int()">;
 }
 
+// V83 Scalar Instructions.
+
+let Features = V83.Features in {
+  def A2_nop_rb : HexagonBuiltin<"void()">;
+  def F7_vsfadd : HexagonBuiltin<"double(double, double)">;
+  def F7_vsffma : HexagonBuiltin<"double(double, double, double)">;
+  def F7_vsffms : HexagonBuiltin<"double(double, double, double)">;
+  def F7_vsfmpy : HexagonBuiltin<"double(double, double)">;
+  def F7_vsfsub : HexagonBuiltin<"double(double, double)">;
+  def V2_vallocframe_imm : HexagonBuiltin<"void(unsigned _Constant int)">;
+  def V2_vallocframe_reg : HexagonBuiltin<"void(int)">;
+  def V2_vdeallocframe_imm : HexagonBuiltin<"void(unsigned _Constant int)">;
+  def V2_vdeallocframe_reg : HexagonBuiltin<"void(int)">;
+}
+
 // V60 HVX Instructions.
 
 let Features = HVXV60.Features in {
@@ -2005,6 +2020,7 @@ let Features = HVXV79.Features in {
 }
 
 // V81 HVX Instructions.
+
 let Features = HVXV81.Features in {
   def V6_vabs_qf16_hf : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>)">;
   def V6_vabs_qf16_hf_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>)">;
@@ -2070,19 +2086,85 @@ let Features = HVXV81.Features in {
   def V6_vsub_sf_mix_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
 }
 
-// V83 Scalar Instructions.
+// V83 HVX Instructions.
 
-let Features = V83.Features in {
-  def A2_nop_rb : HexagonBuiltin<"void()">;
-  def F7_vsfadd : HexagonBuiltin<"double(double, double)">;
-  def F7_vsffma : HexagonBuiltin<"double(double, double, double)">;
-  def F7_vsffms : HexagonBuiltin<"double(double, double, double)">;
-  def F7_vsfmpy : HexagonBuiltin<"double(double, double)">;
-  def F7_vsfsub : HexagonBuiltin<"double(double, double)">;
-  def V2_vallocframe_imm : HexagonBuiltin<"void(unsigned _Constant int)">;
-  def V2_vallocframe_reg : HexagonBuiltin<"void(int)">;
-  def V2_vdeallocframe_imm : HexagonBuiltin<"void(unsigned _Constant int)">;
-  def V2_vdeallocframe_reg : HexagonBuiltin<"void(int)">;
+let Features = HVXV83.Features in {
+  def V6_vabsdiffuw : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
+  def V6_vabsdiffuw_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
+  def V6_vadduhhsat : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
+  def V6_vadduhhsat_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
+  def V6_vadduwwsat_dv : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
+  def V6_vadduwwsat_dv_128B : HexagonBuiltin<"_Vector<64, int>(_Vector<64, int>, _Vector<64, int>)">;
+  def V6_vmaxuw : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
+  def V6_vmaxuw_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
+  def V6_vminuw : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
+  def V6_vminuw_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
+  def V6_vmpar_uwuhuw_si : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<16, int>, int)">;
+  def V6_vmpar_uwuhuw_si_128B : HexagonBuiltin<"_Vector<64, int>(_Vector<64, int>, _Vector<32, int>, int)">;
+  def V6_vmpar_wuhw_si : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<16, int>, int)">;
+  def V6_vmpar_wuhw_si_128B : HexagonBuiltin<"_Vector<64, int>(_Vector<64, int>, _Vector<32, int>, int)">;
+  def V6_vmpauhuh : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>, long long int)">;
+  def V6_vmpauhuh_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>, long long int)">;
+  def V6_vmpauhuhuh : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>, long long int)">;
+  def V6_vmpauhuhuh_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>, long long int)">;
+  def V6_vmpsuhuh : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>, long long int)">;
+  def V6_vmpsuhuh_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>, long long int)">;
+  def V6_vmpyewuh_rnd : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
+  def V6_vmpyewuh_rnd_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
+  def V6_vmpyhuh : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
+  def V6_vmpyhuh_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
+  def V6_vmpyhuh_rnd : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
+  def V6_vmpyhuh_rnd_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
+  def V6_vmpyowuh : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
+  def V6_vmpyowuh_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
+  def V6_vmpyowuh_acc : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>, _Vector<16, int>)">;
+  def V6_vmpyowuh_acc_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>, _Vector<32, int>)">;
+  def V6_vmpyowuh_rnd : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
+  def V6_vmpyowuh_rnd_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
+  def V6_vmpyowuh_rnd_acc : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>, _Vector<16, int>)">;
+  def V6_vmpyowuh_rnd_acc_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>, _Vector<32, int>)">;
+  def V6_vmpyrhuh : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, int)">;
+  def V6_vmpyrhuh_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, int)">;
+  def V6_vmpyrhuh_rnd : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, int)">;
+  def V6_vmpyrhuh_rnd_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, int)">;
+  def V6_vmpyrhus : HexagonBuiltin<"_Vector<32, int>(_Vector<16, int>, int)">;
+  def V6_vmpyrhus_128B : HexagonBuiltin<"_Vector<64, int>(_Vector<32, int>, int)">;
+  def V6_vmpyrhus_acc : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<16, int>, int)">;
+  def V6_vmpyrhus_acc_128B : HexagonBuiltin<"_Vector<64, int>(_Vector<64, int>, _Vector<32, int>, int)">;
+  def V6_vmpyruhuh : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, int)">;
+  def V6_vmpyruhuh_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, int)">;
+  def V6_vmpyruhuh_rnd : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, int)">;
+  def V6_vmpyruhuh_rnd_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, int)">;
+  def V6_vmpyuhuh_rnd : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
+  def V6_vmpyuhuh_rnd_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
+  def V6_vnavguh : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
+  def V6_vnavguh_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
+  def V6_vnavguw : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
+  def V6_vnavguw_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
+  def V6_vsubuhhsat : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
+  def V6_vsubuhhsat_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
+  def V6_vsubuwwsat_dv : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
+  def V6_vsubuwwsat_dv_128B : HexagonBuiltin<"_Vector<64, int>(_Vector<64, int>, _Vector<64, int>)">;
+}
+
+// V68 HMX Instructions.
+
+let Features = V68.Features in {
+  def M8_mxclracc_hf : HexagonBuiltin<"void()">;
+  def M8_mxmem2_bias : HexagonBuiltin<"void(void *)">;
+  def M8_mxmem2_st_bias : HexagonBuiltin<"void(void *)">;
+  def M8_mxmem_blk_sm_act_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_sm_act_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmem_wei_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmemdp_wei_hf : HexagonBuiltin<"void(unsigned int, int)">;
+  def M8_mxmems_blk_sm_act_hf : HexagonBuiltin<"void(unsigned int, int)">;
+}
+
+// V73 HMX Instructions.
+
+let Features = V73.Features in {
+  def M8_cvt_rs_hf : HexagonBuiltin<"void(int)">;
+  def M8_mxmem : HexagonBuiltin<"void(void *, int)">;
 }
 
 // V85 HLX Instructions.
@@ -2252,81 +2334,4 @@ let Features = V85.Features in {
   def LX_sub_wwuh : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, short>)">;
   def LX_xor : HexagonBuiltin<"_Vector<1024, short>(_Vector<1024, short>, _Vector<1024, short>)">;
   def LX_xor_w : HexagonBuiltin<"_Vector<1024, int>(_Vector<1024, int>, _Vector<1024, int>)">;
-}
-
-// V83 HVX Instructions.
-
-let Features = HVXV83.Features in {
-  def V6_vabsdiffuw : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
-  def V6_vabsdiffuw_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
-  def V6_vadduhhsat : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
-  def V6_vadduhhsat_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
-  def V6_vadduwwsat_dv : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
-  def V6_vadduwwsat_dv_128B : HexagonBuiltin<"_Vector<64, int>(_Vector<64, int>, _Vector<64, int>)">;
-  def V6_vmaxuw : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
-  def V6_vmaxuw_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
-  def V6_vminuw : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
-  def V6_vminuw_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
-  def V6_vmpar_uwuhuw_si : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<16, int>, int)">;
-  def V6_vmpar_uwuhuw_si_128B : HexagonBuiltin<"_Vector<64, int>(_Vector<64, int>, _Vector<32, int>, int)">;
-  def V6_vmpar_wuhw_si : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<16, int>, int)">;
-  def V6_vmpar_wuhw_si_128B : HexagonBuiltin<"_Vector<64, int>(_Vector<64, int>, _Vector<32, int>, int)">;
-  def V6_vmpauhuh : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>, long long int)">;
-  def V6_vmpauhuh_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>, long long int)">;
-  def V6_vmpauhuhuh : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>, long long int)">;
-  def V6_vmpauhuhuh_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>, long long int)">;
-  def V6_vmpsuhuh : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>, long long int)">;
-  def V6_vmpsuhuh_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>, long long int)">;
-  def V6_vmpyewuh_rnd : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
-  def V6_vmpyewuh_rnd_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
-  def V6_vmpyhuh : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
-  def V6_vmpyhuh_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
-  def V6_vmpyhuh_rnd : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
-  def V6_vmpyhuh_rnd_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
-  def V6_vmpyowuh : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
-  def V6_vmpyowuh_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
-  def V6_vmpyowuh_acc : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>, _Vector<16, int>)">;
-  def V6_vmpyowuh_acc_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>, _Vector<32, int>)">;
-  def V6_vmpyowuh_rnd : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
-  def V6_vmpyowuh_rnd_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
-  def V6_vmpyowuh_rnd_acc : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>, _Vector<16, int>)">;
-  def V6_vmpyowuh_rnd_acc_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>, _Vector<32, int>)">;
-  def V6_vmpyrhuh : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, int)">;
-  def V6_vmpyrhuh_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, int)">;
-  def V6_vmpyrhuh_rnd : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, int)">;
-  def V6_vmpyrhuh_rnd_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, int)">;
-  def V6_vmpyrhus : HexagonBuiltin<"_Vector<32, int>(_Vector<16, int>, int)">;
-  def V6_vmpyrhus_128B : HexagonBuiltin<"_Vector<64, int>(_Vector<32, int>, int)">;
-  def V6_vmpyrhus_acc : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<16, int>, int)">;
-  def V6_vmpyrhus_acc_128B : HexagonBuiltin<"_Vector<64, int>(_Vector<64, int>, _Vector<32, int>, int)">;
-  def V6_vmpyruhuh : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, int)">;
-  def V6_vmpyruhuh_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, int)">;
-  def V6_vmpyruhuh_rnd : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, int)">;
-  def V6_vmpyruhuh_rnd_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, int)">;
-  def V6_vmpyuhuh_rnd : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
-  def V6_vmpyuhuh_rnd_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
-  def V6_vnavguh : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
-  def V6_vnavguh_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
-  def V6_vnavguw : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
-  def V6_vnavguw_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
-  def V6_vsubuhhsat : HexagonBuiltin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>)">;
-  def V6_vsubuhhsat_128B : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
-  def V6_vsubuwwsat_dv : HexagonBuiltin<"_Vector<32, int>(_Vector<32, int>, _Vector<32, int>)">;
-  def V6_vsubuwwsat_dv_128B : HexagonBuiltin<"_Vector<64, int>(_Vector<64, int>, _Vector<64, int>)">;
-}
-
-let Features = V68.Features in {
-  def M8_mxclracc_hf : HexagonBuiltin<"void()">;
-  def M8_mxmem2_bias : HexagonBuiltin<"void(void *)">;
-  def M8_mxmem2_st_bias : HexagonBuiltin<"void(void *)">;
-  def M8_mxmem_blk_sm_act_hf : HexagonBuiltin<"void(unsigned int, int)">;
-  def M8_mxmem_sm_act_hf : HexagonBuiltin<"void(unsigned int, int)">;
-  def M8_mxmem_wei_hf : HexagonBuiltin<"void(unsigned int, int)">;
-  def M8_mxmemdp_wei_hf : HexagonBuiltin<"void(unsigned int, int)">;
-  def M8_mxmems_blk_sm_act_hf : HexagonBuiltin<"void(unsigned int, int)">;
-}
-
-let Features = V73.Features in {
-  def M8_cvt_rs_hf : HexagonBuiltin<"void(int)">;
-  def M8_mxmem : HexagonBuiltin<"void(void *, int)">;
 }
