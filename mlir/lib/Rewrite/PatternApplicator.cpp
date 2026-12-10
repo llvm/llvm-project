@@ -220,10 +220,17 @@ LogicalResult PatternApplicator::matchAndRewrite(
 
 #ifndef NDEBUG
             OpBuilder::Listener *oldListener = rewriter.getListener();
-            auto loggingListener =
-                std::make_unique<RewriterBase::PatternLoggingListener>(
-                    oldListener, pattern->getDebugName());
-            rewriter.setListener(loggingListener.get());
+            std::unique_ptr<RewriterBase::PatternLoggingListener>
+                loggingListener;
+            // Recursive pattern applications otherwise build a chain of
+            // forwarding listeners even when no logging is requested.
+            if (llvm::DebugFlag &&
+                llvm::isCurrentDebugType("pattern-logging-listener", 1)) {
+              loggingListener =
+                  std::make_unique<RewriterBase::PatternLoggingListener>(
+                      oldListener, pattern->getDebugName());
+              rewriter.setListener(loggingListener.get());
+            }
             llvm::scope_exit resetListenerCallback(
                 [&] { rewriter.setListener(oldListener); });
 #endif

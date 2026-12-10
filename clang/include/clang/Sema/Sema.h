@@ -1333,6 +1333,7 @@ public:
 
   OpenCLOptions OpenCLFeatures;
   FPOptions CurFPFeatures;
+  FPOptions DefaultFPFeatures;
 
   const LangOptions &LangOpts;
   Preprocessor &PP;
@@ -7265,6 +7266,10 @@ public:
 
   ExprResult ActOnConstantExpression(ExprResult Res);
 
+  /// Finish an array bound: apply the lvalue conversion and wrap any cleanups
+  /// it queued in an ExprWithCleanups while its evaluation context is open.
+  ExprResult ActOnArrayBound(ExprResult Bound);
+
   // Functions for marking a declaration referenced.  These functions also
   // contain the relevant logic for marking if a reference to a function or
   // variable is an odr-use (in the C++11 sense).  There are separate variants
@@ -11691,6 +11696,17 @@ public:
     FpPragmaStack.CurrentValue = FPO.getChangesFrom(FPOptions(LangOpts));
   }
 
+  /// Returns the floating-point options in effect at the start of the
+  /// translation unit, before any pragma is applied.
+  FPOptions getDefaultFPOptions() const { return DefaultFPFeatures; }
+
+  /// Set the floating-point state to \p FPO applied to the options in effect
+  /// at the start of the translation unit.
+  void setFPOptionsFromOverrides(FPOptionsOverride FPO) {
+    CurFPFeatures = FPO.applyOverrides(DefaultFPFeatures);
+    FpPragmaStack.CurrentValue = FPO;
+  }
+
   ArrayRef<InventedTemplateParameterInfo> getInventedParameterInfos() const {
     return llvm::ArrayRef(InventedParameterInfos.begin() +
                               InventedParameterInfosStart,
@@ -15383,7 +15399,7 @@ public:
   void DiagnoseUnsatisfiedRequiresExpr(const RequiresExpr *RequiresExpr,
                                        bool First = true);
 
-  const NormalizedConstraint *getNormalizedAssociatedConstraints(
+  NormalizedConstraint *getNormalizedAssociatedConstraints(
       ConstrainedDeclOrNestedRequirement Entity,
       ArrayRef<AssociatedConstraint> AssociatedConstraints);
 
@@ -15450,24 +15466,6 @@ private:
 
   // The current stack of constraint satisfactions, so we can exit-early.
   llvm::SmallVector<SatisfactionStackEntryTy, 10> SatisfactionStack;
-
-  /// Used by SetupConstraintCheckingTemplateArgumentsAndScope to set up the
-  /// LocalInstantiationScope of the current non-lambda function. For lambdas,
-  /// use LambdaScopeForCallOperatorInstantiationRAII.
-  bool
-  SetupConstraintScope(FunctionDecl *FD,
-                       std::optional<ArrayRef<TemplateArgument>> TemplateArgs,
-                       const MultiLevelTemplateArgumentList &MLTAL,
-                       LocalInstantiationScope &Scope);
-
-  /// Used during constraint checking, sets up the constraint template argument
-  /// lists, and calls SetupConstraintScope to set up the
-  /// LocalInstantiationScope to have the proper set of ParVarDecls configured.
-  std::optional<MultiLevelTemplateArgumentList>
-  SetupConstraintCheckingTemplateArgumentsAndScope(
-      FunctionDecl *FD, std::optional<ArrayRef<TemplateArgument>> TemplateArgs,
-      LocalInstantiationScope &Scope);
-
   ///@}
 
   //

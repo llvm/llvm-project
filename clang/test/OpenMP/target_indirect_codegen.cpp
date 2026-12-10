@@ -92,20 +92,20 @@ int main() {
 // DEVICE: call {{.*}}void %{{.+}}()
 // DEVICE: call {{.*}}@__llvm_omp_indirect_call_lookup(
 // DEVICE: call {{.*}}void %{{.+}}()
-// DEVICE: getelementptr inbounds nuw %struct.indirect_stru,
+// DEVICE: getelementptr inbounds nuw i8, ptr{{.*}}, i64 0
 // DEVICE: call {{.*}}@__llvm_omp_indirect_call_lookup(
 // DEVICE: call {{.*}}void %{{.+}}()
-// DEVICE: getelementptr inbounds nuw %struct.indirect_stru_nested,
-// DEVICE: getelementptr inbounds nuw %struct.indirect_stru,
+// DEVICE: getelementptr inbounds nuw i8, ptr{{.*}}, i64 0
+// DEVICE: getelementptr inbounds nuw i8, ptr{{.*}}, i64 0
 // DEVICE: call {{.*}}@__llvm_omp_indirect_call_lookup(
 // DEVICE: call {{.*}}void %{{.+}}()
-// DEVICE: getelementptr inbounds {{.*}}[3 x ptr{{[^]]*}}],
+// DEVICE: getelementptr inbounds i8, ptr{{.*}}, i64 0
 // DEVICE: call {{.*}}@__llvm_omp_indirect_call_lookup(
 // DEVICE: call {{.*}}void %{{.+}}()
-// DEVICE: getelementptr inbounds {{.*}}[3 x ptr{{[^]]*}}],
+// DEVICE: getelementptr inbounds i8, ptr{{.*}}, i64 8
 // DEVICE: call {{.*}}@__llvm_omp_indirect_call_lookup(
 // DEVICE: call {{.*}}void %{{.+}}()
-// DEVICE: getelementptr inbounds {{.*}}[3 x ptr{{[^]]*}}],
+// DEVICE: getelementptr inbounds i8, ptr{{.*}}, i64 16
 // DEVICE: call {{.*}}@__llvm_omp_indirect_call_lookup(
 // DEVICE: call {{.*}}void %{{.+}}()
 //.

@@ -47,8 +47,7 @@ ConfigurationDoneRequestHandler::Run(const ConfigurationDoneArguments &) const {
         "launch sequence.");
 
   // Waiting until 'configurationDone' to send target based capabilities in case
-  // the launch or attach scripts adjust the target. The initial dummy target
-  // may have different capabilities than the final target.
+  // the launch or attach scripts adjust the target.
 
   /// Also send here custom capabilities to the client, which is consumed by the
   /// lldb-dap specific editor extension.
