@@ -31,7 +31,7 @@ class DILocalScope;
 class DILayerLoc;
 class DILayerLocList;
 
-extern cl::opt<bool> EnableFSDiscriminator;
+extern LLVM_ABI cl::opt<bool> EnableFSDiscriminator;
 
 #if LLVM_ENABLE_DEBUGLOC_TRACKING_COVERAGE
 #if LLVM_ENABLE_DEBUGLOC_TRACKING_ORIGIN
@@ -193,16 +193,17 @@ public:
     return RHS.get() != LHS;
   }
 
-  static DebugLoc get(LLVMContext &Context, unsigned Line, unsigned Column,
-                      Metadata *Scope, DebugLoc InlinedAt = DebugLoc(),
-                      bool ImplicitCode = false, uint64_t AtomGroup = 0,
-                      uint8_t AtomRank = 0, Metadata *IRLayers = nullptr);
-  static DebugLoc getDistinct(LLVMContext &Context, unsigned Line,
-                              unsigned Column, Metadata *Scope,
-                              DebugLoc InlinedAt = DebugLoc(),
-                              bool ImplicitCode = false, uint64_t AtomGroup = 0,
-                              uint8_t AtomRank = 0,
-                              Metadata *IRLayers = nullptr);
+  LLVM_ABI static DebugLoc get(LLVMContext &Context, unsigned Line,
+                               unsigned Column, Metadata *Scope,
+                               DebugLoc InlinedAt = DebugLoc(),
+                               bool ImplicitCode = false,
+                               uint64_t AtomGroup = 0, uint8_t AtomRank = 0,
+                               Metadata *IRLayers = nullptr);
+  LLVM_ABI static DebugLoc
+  getDistinct(LLVMContext &Context, unsigned Line, unsigned Column,
+              Metadata *Scope, DebugLoc InlinedAt = DebugLoc(),
+              bool ImplicitCode = false, uint64_t AtomGroup = 0,
+              uint8_t AtomRank = 0, Metadata *IRLayers = nullptr);
 
   /// When two instructions are combined into a single instruction we also
   /// need to combine the original locations into a single location.
@@ -339,7 +340,7 @@ public:
   /// will be of type DebugLoc::MDNodeType.
   LLVM_ABI MDNode *getAsMDNode() const;
   LLVM_ABI MDNodeType *getAsTypedMDNode() const;
-  static DebugLoc getFromMDNode(const MDNodeType *L);
+  LLVM_ABI static DebugLoc getFromMDNode(const MDNodeType *L);
 
   /// Check if the DebugLoc corresponds to an implicit code.
   LLVM_ABI bool isImplicitCode() const;
@@ -362,62 +363,63 @@ public:
                                const Module *M = nullptr) const;
   LLVM_ABI void printAsOperand(raw_ostream &OS, ModuleSlotTracker &MST,
                                const Module *M = nullptr) const;
-  bool isDistinct() const;
+  LLVM_ABI bool isDistinct() const;
 
-  LLVMContext &getContext() const;
+  LLVM_ABI LLVMContext &getContext() const;
 
-  uint64_t getAtomGroup() const;
-  uint8_t getAtomRank() const;
+  LLVM_ABI uint64_t getAtomGroup() const;
+  LLVM_ABI uint8_t getAtomRank() const;
 
-  DebugLoc getWithoutAtom() const;
+  LLVM_ABI DebugLoc getWithoutAtom() const;
 
   /// Return the linkage name of Subprogram. If the linkage name is empty,
   /// return scope name (the demangled name).
-  StringRef getSubprogramLinkageName() const;
+  LLVM_ABI StringRef getSubprogramLinkageName() const;
 
-  DIFile *getFile() const;
-  StringRef getFilename() const;
-  StringRef getDirectory() const;
-  std::optional<StringRef> getSource() const;
+  LLVM_ABI DIFile *getFile() const;
+  LLVM_ABI StringRef getFilename() const;
+  LLVM_ABI StringRef getDirectory() const;
+  LLVM_ABI std::optional<StringRef> getSource() const;
 
-  DebugLoc getInlinedAtLocation() const;
+  LLVM_ABI DebugLoc getInlinedAtLocation() const;
 
-  unsigned getDiscriminator() const;
+  LLVM_ABI unsigned getDiscriminator() const;
 
   /// Returns a new DebugLoc with updated \p Discriminator.
-  DebugLoc cloneWithDiscriminator(unsigned Discriminator) const;
+  LLVM_ABI DebugLoc cloneWithDiscriminator(unsigned Discriminator) const;
 
   /// Returns a new DebugLoc with updated base discriminator \p BD. Only the
   /// base discriminator is set in the new DebugLoc, the other encoded values
   /// are elided.
   /// If the discriminator cannot be encoded, the function returns std::nullopt.
-  std::optional<DebugLoc> cloneWithBaseDiscriminator(unsigned BD) const;
+  LLVM_ABI std::optional<DebugLoc>
+  cloneWithBaseDiscriminator(unsigned BD) const;
 
   /// Returns the duplication factor stored in the discriminator, or 1 if no
   /// duplication factor (or 0) is encoded.
-  unsigned getDuplicationFactor() const;
+  LLVM_ABI unsigned getDuplicationFactor() const;
 
   /// Returns the copy identifier stored in the discriminator.
-  unsigned getCopyIdentifier() const;
+  LLVM_ABI unsigned getCopyIdentifier() const;
 
   /// Returns the base discriminator stored in the discriminator.
-  unsigned getBaseDiscriminator() const;
+  LLVM_ABI unsigned getBaseDiscriminator() const;
 
   /// Returns a new DebugLoc with duplication factor \p DF * current
   /// duplication factor encoded in the discriminator. The current duplication
   /// factor is as defined by getDuplicationFactor().
   /// Returns std::nullopt if encoding failed.
-  std::optional<DebugLoc>
+  LLVM_ABI std::optional<DebugLoc>
   cloneByMultiplyingDuplicationFactor(unsigned DF) const;
 
-  Metadata *getRawScope() const;
-  Metadata *getRawInlinedAt() const;
+  LLVM_ABI Metadata *getRawScope() const;
+  LLVM_ABI Metadata *getRawInlinedAt() const;
 
-  DILayerLocList *getIRLayers() const;
-  unsigned getNumLayers() const;
-  DILayerLoc *getLayer(unsigned I) const;
+  LLVM_ABI DILayerLocList *getIRLayers() const;
+  LLVM_ABI unsigned getNumLayers() const;
+  LLVM_ABI DILayerLoc *getLayer(unsigned I) const;
 
-  static bool isPseudoProbeDiscriminator(unsigned Discriminator);
+  LLVM_ABI static bool isPseudoProbeDiscriminator(unsigned Discriminator);
 
   /// Return the masked discriminator value for an input discrimnator value D
   /// (i.e. zero out the (B+1)-th and above bits for D (B is 0-base).
