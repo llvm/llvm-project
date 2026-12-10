@@ -606,6 +606,24 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
     auto ptrTypeLLVM = LLVM::LLVMPointerType::get(
         ctxt, getNumericXeVMAddrSpace(tdescTy.getMemorySpace()));
     if (tileRank >= 2) {
+      int32_t vblocks = tdescTy.getArrayLength();
+      if constexpr (std::is_same_v<OpType, xegpu::PrefetchNdOp>) {
+        constexpr int64_t blockWidth = 16;
+        constexpr int32_t maxBlocks = 8;
+        if (elemBitSize == 16 && tileW > blockWidth) {
+          // XeVM requires 16-wide blocks for 16-bit prefetches. Regroup
+          // adjacent columns without changing the prefetched footprint.
+          int64_t blocksPerTile = tileW / blockWidth;
+          if (tileW % blockWidth != 0 || vblocks <= 0 ||
+              blocksPerTile > maxBlocks / vblocks ||
+              !llvm::isPowerOf2_64(blocksPerTile * vblocks))
+            return rewriter.notifyMatchFailure(
+                op, "Cannot regroup the 16-bit prefetch into 16-wide blocks.");
+          vblocks *= blocksPerTile;
+          tileW = blockWidth;
+        }
+      }
+
       // Compute element byte size.
       Value elemByteSize = arith::ConstantIntOp::create(
           rewriter, loc, rewriter.getI32Type(), elemBitSize / 8);
@@ -673,8 +691,6 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
       }
       // Get tile height from the tensor descriptor type (second-to-last dim).
       auto tileH = tdescTy.getDimSize(tileRank - 2);
-      // Get vblocks from the tensor descriptor type.
-      int32_t vblocks = tdescTy.getArrayLength();
       if constexpr (std::is_same_v<OpType, xegpu::StoreNdOp>) {
         Value src = adaptor.getValue();
         // If store value is a scalar, get value from op instead of adaptor.
