@@ -711,7 +711,9 @@ let AdditionalPredicates = [NotInMicroMips] in {
     let BaseOpcode = "LDC132";
   }
   def SDC1 : MMRel, SW_FT<"sdc1", AFGR64MemOpnd, mem_simm16, store>,
-             LW_FM<0x3d>, ISA_MIPS2, FGR_32;
+             LW_FM<0x3d>, ISA_MIPS2, FGR_32 {
+    let BaseOpcode = "SDC132";
+  }
 }
 
 // Indexed loads and stores.
