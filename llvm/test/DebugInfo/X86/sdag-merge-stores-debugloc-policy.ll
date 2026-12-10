@@ -22,6 +22,8 @@
 ; CHECK-DAG: ![[COPY:[0-9]+]] = distinct !DISubprogram(name: "copy_locations",
 ; CHECK-DAG: ![[COPY_CALL:[0-9]+]] = !DILocation(line: 510, column: 3, scope: ![[COPY]])
 ; CHECK-DAG: ![[COPY_FIRST:[0-9]+]] = !DILocation(line: 20, column: 3, scope: ![[HELPER]], inlinedAt: ![[COPY_CALL]])
+; CHECK-DAG: ![[MISSING_FIRST:[0-9]+]] = distinct !DISubprogram(name: "missing_first",
+; CHECK-DAG: ![[MISSING_FIRST_STORE:[0-9]+]] = !DILocation(line: 610, column: 3, scope: ![[MISSING_FIRST]])
 ; CHECK-DAG: ![[MERGED_CALLER:[0-9]+]] = distinct !DISubprogram(name: "merged_callsite",
 ; CHECK-DAG: ![[MERGED_CALL:[0-9]+]] = !DILocation(line: 0, scope: ![[MERGED_CALLER]])
 ; CHECK-DAG: ![[OTHER_CALL:[0-9]+]] = !DILocation(line: 710, column: 3, scope: ![[MERGED_CALLER]])
@@ -119,10 +121,12 @@ define void @copy_locations(ptr noalias %d, ptr noalias %s) !dbg !150 {
 }
 
 ;; The store at %p has no debug location; the store at %q does. The merged
-;; 64-bit store has none, even with -pick-merged-source-locations.
+;; 64-bit store has none without -pick-merged-source-locations, but has one with
+;; it.
 ; CHECK-LABEL: name: missing_first
 ; CHECK: MOV64mi32
-; CHECK-NOT: debug-location
+; DEFAULT-NOT: debug-location
+; PICK-SAME: debug-location ![[MISSING_FIRST_STORE]]
 ; CHECK-SAME: :: (store (s64)
 define void @missing_first(ptr %p) !dbg !160 {
   store i32 0, ptr %p, align 4
