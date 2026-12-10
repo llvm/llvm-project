@@ -19034,7 +19034,7 @@ static bool isImmediateEscalatingContext(const Sema &SemaRef) {
          !SemaRef.RebuildingImmediateInvocation;
 }
 
-static void RecordImmediateConstantExpr(Sema &SemaRef, Expr *E) {
+static void recordImmediateConstantExpr(Sema &SemaRef, Expr *E) {
   assert(isImmediateEscalatingContext(SemaRef) &&
          "immediate constant expression cannot be immediate-escalating here");
   SemaRef.ExprEvalContexts.back().ReferenceToConsteval.insert(E);
@@ -19283,7 +19283,7 @@ static void RemoveNestedImmediateInvocation(
   }
 }
 
-static void DiagnoseInvalidImmediateConstantExpr(Sema &SemaRef, Expr *E) {
+static void diagnoseInvalidImmediateConstantExpr(Sema &SemaRef, Expr *E) {
   auto *FD = cast<FunctionDecl>(cast<DeclRefExpr>(E)->getDecl());
   const NamedDecl *ND = FD;
   if (isLambdaMethod(FD))
@@ -19367,7 +19367,7 @@ HandleImmediateInvocations(Sema &SemaRef,
     if (Rec.InImmediateEscalatingFunctionContext)
       SemaRef.MarkExpressionAsImmediateEscalating(E);
     else
-      DiagnoseInvalidImmediateConstantExpr(SemaRef, E);
+      diagnoseInvalidImmediateConstantExpr(SemaRef, E);
   }
 }
 
@@ -21658,7 +21658,7 @@ void Sema::MarkDeclRefReferenced(DeclRefExpr *E, const Expr *Base) {
   if (auto *FD = dyn_cast<FunctionDecl>(E->getDecl());
       FD && isImmediateEscalatingContext(*this) && FD->isImmediateFunction() &&
       !FD->isDependentContext())
-    RecordImmediateConstantExpr(*this, E);
+    recordImmediateConstantExpr(*this, E);
   MarkExprReferenced(*this, E->getLocation(), E->getDecl(), E, OdrUse,
                      RefsMinusAssignments);
 }
