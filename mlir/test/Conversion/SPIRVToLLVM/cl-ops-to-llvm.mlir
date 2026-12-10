@@ -218,6 +218,42 @@ spirv.func @mix_vector(%x: vector<4xf32>, %y: vector<4xf32>, %a: vector<4xf32>) 
 }
 
 //===----------------------------------------------------------------------===//
+// spirv.CL.fract
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: @fract_scalar
+spirv.func @fract_scalar(%x: f32, %p: !spirv.ptr<f32, Function>) "None" {
+  // CHECK: %[[FLOOR:.*]] = llvm.intr.floor(%[[X:.*]]) : (f32) -> f32
+  // CHECK: llvm.store %[[FLOOR]], %{{.*}} : f32, !llvm.ptr
+  // CHECK: %[[SUB:.*]] = llvm.fsub %[[X]], %[[FLOOR]] : f32
+  // CHECK: %[[C:.*]] = llvm.mlir.constant(0.99999994 : f32) : f32
+  // CHECK: %[[MIN:.*]] = llvm.intr.minimum(%[[SUB]], %[[C]]) : (f32, f32) -> f32
+  // CHECK: %[[ZERO:.*]] = llvm.mlir.constant(0.000000e+00 : f32) : f32
+  // CHECK: %[[SZERO:.*]] = llvm.intr.copysign(%[[ZERO]], %[[X]]) : (f32, f32) -> f32
+  // CHECK: %[[ISZI:.*]] = "llvm.intr.is.fpclass"(%[[X]]) <{bit = 612 : i32}> : (f32) -> i1
+  // CHECK: llvm.select %[[ISZI]], %[[SZERO]], %[[MIN]] : i1, f32
+  %0 = spirv.CL.fract %x, %p : f32, !spirv.ptr<f32, Function> -> f32
+  spirv.Return
+}
+
+// CHECK-LABEL: @fract_vector
+spirv.func @fract_vector(%x: vector<3xf16>, %p: !spirv.ptr<vector<3xf16>, CrossWorkgroup>) "None" {
+  // CHECK: llvm.store %{{.*}}, %{{.*}} : vector<3xf16>, !llvm.ptr
+  // CHECK: llvm.mlir.constant(dense<9.995110e-01> : vector<3xf16>) : vector<3xf16>
+  // CHECK: %[[ISZI:.*]] = "llvm.intr.is.fpclass"(%{{.*}}) <{bit = 612 : i32}> : (vector<3xf16>) -> vector<3xi1>
+  // CHECK: llvm.select %[[ISZI]], %{{.*}}, %{{.*}} : vector<3xi1>, vector<3xf16>
+  %0 = spirv.CL.fract %x, %p : vector<3xf16>, !spirv.ptr<vector<3xf16>, CrossWorkgroup> -> vector<3xf16>
+  spirv.Return
+}
+
+// CHECK-LABEL: @fract_f64
+spirv.func @fract_f64(%x: f64, %p: !spirv.ptr<f64, Function>) "None" {
+  // CHECK: llvm.mlir.constant(0.99999999999999988 : f64) : f64
+  %0 = spirv.CL.fract %x, %p : f64, !spirv.ptr<f64, Function> -> f64
+  spirv.Return
+}
+
+//===----------------------------------------------------------------------===//
 // spirv.CL.sincos
 //===----------------------------------------------------------------------===//
 
