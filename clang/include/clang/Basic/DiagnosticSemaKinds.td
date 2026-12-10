@@ -11600,7 +11600,8 @@ def err_block_not_allowed_on : Error<
   "}0">;
 def err_sizeless_nonlocal : Error<
   "non-local variable with sizeless type %0">;
-
+def err_builtin_masked_divrem_type_mismatch : Error<
+  "%ordinal0 and %ordinal1 arguments must have the same vector type">;
 def err_vec_masked_load_store_ptr : Error<
  "%ordinal0 argument must be a %1">;
 def err_vec_masked_load_store_size : Error<

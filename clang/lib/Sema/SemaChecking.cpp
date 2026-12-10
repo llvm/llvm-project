@@ -42,6 +42,7 @@
 #include "clang/AST/UnresolvedSet.h"
 #include "clang/Basic/AddressSpaces.h"
 #include "clang/Basic/BuiltinTraits.h"
+#include "clang/Basic/Builtins.h"
 #include "clang/Basic/Diagnostic.h"
 #include "clang/Basic/DiagnosticSema.h"
 #include "clang/Basic/IdentifierTable.h"
@@ -2944,6 +2945,72 @@ static bool ConvertMaskedBuiltinArgs(Sema &S, CallExpr *TheCall) {
   return false;
 }
 
+static bool CheckMaskedDivRemBuiltinArgs(Sema &S, Expr *MaskArg, Expr *Arg1,
+                                         Expr *Arg2) {
+  QualType MaskTy = MaskArg->getType();
+  if (!MaskTy->isExtVectorBoolType())
+    return S.Diag(MaskArg->getBeginLoc(), diag::err_builtin_invalid_arg_type)
+           << 1 << /* vector of */ 4 << /* booleans */ 6 << /* no fp */ 0
+           << MaskTy;
+
+  QualType Arg1Ty = Arg1->getType();
+  QualType Arg2Ty = Arg2->getType();
+
+  const VectorType *Arg1VecTy = Arg1Ty->getAs<VectorType>();
+  const VectorType *Arg2VecTy = Arg2Ty->getAs<VectorType>();
+
+  if (!Arg1Ty->isVectorType() || !Arg1VecTy->getElementType()->isIntegerType())
+    return S.Diag(Arg1->getBeginLoc(), diag::err_builtin_invalid_arg_type)
+           << 2 << /* vector of */ 4 << /* integer */ 1 << /* no fp */ 0
+           << Arg1Ty;
+  if (!Arg2Ty->isVectorType() || !Arg2VecTy->getElementType()->isIntegerType())
+    return S.Diag(Arg2->getBeginLoc(), diag::err_builtin_invalid_arg_type)
+           << 3 << /* vector of */ 4 << /* integer */ 1 << /* no fp */ 0
+           << Arg2Ty;
+
+  return false;
+}
+
+static ExprResult BuiltinMaskedDivRem(Sema &S, CallExpr *TheCall) {
+  if (S.checkArgCount(TheCall, 3))
+    return ExprError();
+
+  if (ConvertMaskedBuiltinArgs(S, TheCall))
+    return ExprError();
+
+  Expr *MaskArg = TheCall->getArg(0);
+  Expr *Arg1 = TheCall->getArg(1);
+  Expr *Arg2 = TheCall->getArg(2);
+  if (TheCall->isTypeDependent())
+    return TheCall;
+
+  if (CheckMaskedDivRemBuiltinArgs(S, MaskArg, Arg1, Arg2))
+    return ExprError();
+
+  QualType MaskTy = MaskArg->getType();
+  QualType Arg1Ty = Arg1->getType();
+  QualType Arg2Ty = Arg2->getType();
+
+  if (!S.Context.hasSameUnqualifiedType(Arg1Ty, Arg2Ty))
+    return S.Diag(Arg1->getBeginLoc(),
+                  diag::err_builtin_masked_divrem_type_mismatch)
+           << 2 << 3;
+
+  const VectorType *MaskVecTy = MaskTy->getAs<VectorType>();
+  const VectorType *Arg1VecTy = Arg1Ty->getAs<VectorType>();
+
+  if (MaskVecTy->getNumElements() != Arg1VecTy->getNumElements()) {
+    return ExprError(
+        S.Diag(TheCall->getBeginLoc(), diag::err_vec_masked_load_store_size)
+        << S.getASTContext().BuiltinInfo.getQuotedName(
+               TheCall->getBuiltinCallee())
+        << MaskTy << Arg1Ty);
+  }
+
+  TheCall->setType(Arg1Ty);
+  return TheCall;
+}
+
 static ExprResult BuiltinMaskedLoad(Sema &S, CallExpr *TheCall) {
   if (S.checkArgCountRange(TheCall, 2, 3))
     return ExprError();
@@ -3469,6 +3536,9 @@ Sema::CheckBuiltinFunctionCall(FunctionDecl *FDecl, unsigned BuiltinID,
     return BuiltinShuffleVector(TheCall);
     // TheCall will be freed by the smart pointer here, but that's fine, since
     // BuiltinShuffleVector guts it, but then doesn't release it.
+  case Builtin::BI__builtin_masked_div:
+  case Builtin::BI__builtin_masked_rem:
+    return BuiltinMaskedDivRem(*this, TheCall);
   case Builtin::BI__builtin_masked_load:
   case Builtin::BI__builtin_masked_expand_load:
     return BuiltinMaskedLoad(*this, TheCall);

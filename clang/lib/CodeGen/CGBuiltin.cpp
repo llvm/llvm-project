@@ -26,15 +26,19 @@
 #include "TargetInfo.h"
 #include "clang/AST/OSLog.h"
 #include "clang/AST/StmtVisitor.h"
+#include "clang/AST/TypeBase.h"
 #include "clang/Basic/DiagnosticFrontend.h"
 #include "clang/Basic/TargetInfo.h"
 #include "clang/CodeGenUtils/TargetUtils.h"
 #include "llvm/ADT/APFloat.h"
+#include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/InlineAsm.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/IntrinsicsX86.h"
 #include "llvm/IR/MatrixBuilder.h"
+#include "llvm/IR/Type.h"
+#include "llvm/IR/Value.h"
 #include "llvm/Support/ConvertUTF.h"
 #include "llvm/Support/ScopedPrinter.h"
 #include <algorithm>
@@ -5070,6 +5074,46 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     return RValue::get(NewCall);
   }
 
+  case Builtin::BI__builtin_masked_rem: {
+    llvm::Value *Mask = EmitScalarExpr(E->getArg(0));
+    llvm::Value *Arg1 = EmitScalarExpr(E->getArg(1));
+    llvm::Value *Arg2 = EmitScalarExpr(E->getArg(2));
+
+    QualType ElemTy =
+        E->getArg(1)->getType()->getAs<VectorType>()->getElementType();
+    llvm::Type *RetTy = CGM.getTypes().ConvertType(E->getType());
+
+    llvm::Value *Result;
+
+    if (ElemTy->isSignedIntegerType())
+      Result = Builder.CreateIntrinsic(llvm::Intrinsic::masked_srem, {RetTy},
+                                       {Arg1, Arg2, Mask});
+    else
+      Result = Builder.CreateIntrinsic(llvm::Intrinsic::masked_urem, {RetTy},
+                                       {Arg1, Arg2, Mask});
+
+    return RValue::get(Result);
+  }
+  case Builtin::BI__builtin_masked_div: {
+    llvm::Value *Mask = EmitScalarExpr(E->getArg(0));
+    llvm::Value *Arg1 = EmitScalarExpr(E->getArg(1));
+    llvm::Value *Arg2 = EmitScalarExpr(E->getArg(2));
+
+    QualType ElemTy =
+        E->getArg(1)->getType()->getAs<VectorType>()->getElementType();
+    llvm::Type *RetTy = CGM.getTypes().ConvertType(E->getType());
+
+    llvm::Value *Result;
+
+    if (ElemTy->isSignedIntegerType())
+      Result = Builder.CreateIntrinsic(llvm::Intrinsic::masked_sdiv, {RetTy},
+                                       {Arg1, Arg2, Mask});
+    else
+      Result = Builder.CreateIntrinsic(llvm::Intrinsic::masked_udiv, {RetTy},
+                                       {Arg1, Arg2, Mask});
+
+    return RValue::get(Result);
+  }
   case Builtin::BI__builtin_masked_load:
   case Builtin::BI__builtin_masked_expand_load: {
     llvm::Value *Mask = EmitScalarExpr(E->getArg(0));
