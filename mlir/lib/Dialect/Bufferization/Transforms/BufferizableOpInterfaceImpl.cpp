@@ -82,6 +82,10 @@ struct AllocTensorOpInterface
       return op->emitError("could not infer memory space");
     }
 
+    if (options.allocTensorTypeConverterFn)
+      return options.allocTensorTypeConverterFn(allocTensorOp.getType(),
+                                                memorySpace, options);
+
     // A copy has the shape of the memref it copies, so the sizes `bufferize`
     // reads from that memref are the copy's dynamic sizes.
     if (allocTensorOp.getCopy())
