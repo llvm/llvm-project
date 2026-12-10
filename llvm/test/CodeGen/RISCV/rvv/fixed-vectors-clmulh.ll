@@ -2487,8 +2487,8 @@ define <2 x i64> @clmulh_v2i64(<2 x i64> %x, <2 x i64> %y) nounwind {
 ; RV32-NEXT:    addi a2, a2, -256
 ; RV32-NEXT:    addi a4, sp, 8
 ; RV32-NEXT:    vand.vx v13, v10, a2
-; RV32-NEXT:    sw zero, 12(sp)
 ; RV32-NEXT:    sw a3, 8(sp)
+; RV32-NEXT:    sw zero, 12(sp)
 ; RV32-NEXT:    vsrl.vi v14, v9, 8
 ; RV32-NEXT:    vlse64.v v10, (a4), zero
 ; RV32-NEXT:    lui a3, 4080
@@ -2890,8 +2890,8 @@ define <2 x i64> @clmulh_v2i64(<2 x i64> %x, <2 x i64> %y) nounwind {
 ; RV32ZVBC32E-NEXT:    addi a2, a2, -256
 ; RV32ZVBC32E-NEXT:    addi a4, sp, 8
 ; RV32ZVBC32E-NEXT:    vand.vx v13, v10, a2
-; RV32ZVBC32E-NEXT:    sw zero, 12(sp)
 ; RV32ZVBC32E-NEXT:    sw a3, 8(sp)
+; RV32ZVBC32E-NEXT:    sw zero, 12(sp)
 ; RV32ZVBC32E-NEXT:    vsrl.vi v14, v8, 8
 ; RV32ZVBC32E-NEXT:    vlse64.v v10, (a4), zero
 ; RV32ZVBC32E-NEXT:    lui a3, 4080
@@ -3216,8 +3216,8 @@ define <4 x i64> @clmulh_v4i64(<4 x i64> %x, <4 x i64> %y) nounwind {
 ; RV32-NEXT:    vor.vv v14, v14, v12
 ; RV32-NEXT:    vsrl.vi v12, v10, 24
 ; RV32-NEXT:    lui a3, 1044480
-; RV32-NEXT:    sw zero, 12(sp)
 ; RV32-NEXT:    sw a3, 8(sp)
+; RV32-NEXT:    sw zero, 12(sp)
 ; RV32-NEXT:    lui a3, 4080
 ; RV32-NEXT:    addi a4, sp, 8
 ; RV32-NEXT:    vand.vx v16, v12, a3
@@ -3651,8 +3651,8 @@ define <4 x i64> @clmulh_v4i64(<4 x i64> %x, <4 x i64> %y) nounwind {
 ; RV32ZVBC32E-NEXT:    vor.vv v14, v14, v12
 ; RV32ZVBC32E-NEXT:    vsrl.vi v12, v8, 24
 ; RV32ZVBC32E-NEXT:    lui a3, 1044480
-; RV32ZVBC32E-NEXT:    sw zero, 12(sp)
 ; RV32ZVBC32E-NEXT:    sw a3, 8(sp)
+; RV32ZVBC32E-NEXT:    sw zero, 12(sp)
 ; RV32ZVBC32E-NEXT:    lui a3, 4080
 ; RV32ZVBC32E-NEXT:    addi a4, sp, 8
 ; RV32ZVBC32E-NEXT:    vand.vx v16, v12, a3
@@ -3983,8 +3983,8 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32-NEXT:    vor.vv v16, v20, v16
 ; RV32-NEXT:    vsrl.vi v20, v12, 24
 ; RV32-NEXT:    lui a3, 1044480
-; RV32-NEXT:    sw zero, 12(sp)
 ; RV32-NEXT:    sw a3, 8(sp)
+; RV32-NEXT:    sw zero, 12(sp)
 ; RV32-NEXT:    lui a3, 4080
 ; RV32-NEXT:    addi a4, sp, 8
 ; RV32-NEXT:    vand.vx v20, v20, a3
@@ -4908,8 +4908,8 @@ define <8 x i64> @clmulh_v8i64(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; RV32ZVBC32E-NEXT:    vor.vv v20, v20, v16
 ; RV32ZVBC32E-NEXT:    vsrl.vi v16, v8, 24
 ; RV32ZVBC32E-NEXT:    lui a3, 1044480
-; RV32ZVBC32E-NEXT:    sw zero, 12(sp)
 ; RV32ZVBC32E-NEXT:    sw a3, 8(sp)
+; RV32ZVBC32E-NEXT:    sw zero, 12(sp)
 ; RV32ZVBC32E-NEXT:    lui a3, 4080
 ; RV32ZVBC32E-NEXT:    addi a4, sp, 8
 ; RV32ZVBC32E-NEXT:    vand.vx v24, v16, a3
@@ -5397,8 +5397,8 @@ define <2 x i64> @clmulh_v2i64_vx(<2 x i64> %a, i64 %b) nounwind {
 ; RV32-NEXT:    addi a4, sp, 8
 ; RV32-NEXT:    addi a2, a2, -256
 ; RV32-NEXT:    vsrl.vi v14, v10, 8
-; RV32-NEXT:    sw zero, 12(sp)
 ; RV32-NEXT:    sw a3, 8(sp)
+; RV32-NEXT:    sw zero, 12(sp)
 ; RV32-NEXT:    vlse64.v v9, (a4), zero
 ; RV32-NEXT:    vand.vx v12, v12, a2
 ; RV32-NEXT:    lui a3, 4080
@@ -5784,8 +5784,8 @@ define <2 x i64> @clmulh_v2i64_vx(<2 x i64> %a, i64 %b) nounwind {
 ; RV32ZVBC-LABEL: clmulh_v2i64_vx:
 ; RV32ZVBC:       # %bb.0:
 ; RV32ZVBC-NEXT:    addi sp, sp, -16
-; RV32ZVBC-NEXT:    sw a1, 12(sp)
 ; RV32ZVBC-NEXT:    sw a0, 8(sp)
+; RV32ZVBC-NEXT:    sw a1, 12(sp)
 ; RV32ZVBC-NEXT:    addi a0, sp, 8
 ; RV32ZVBC-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
 ; RV32ZVBC-NEXT:    vlse64.v v9, (a0), zero
@@ -5816,8 +5816,8 @@ define <2 x i64> @clmulh_v2i64_vx(<2 x i64> %a, i64 %b) nounwind {
 ; RV32ZVBC32E-NEXT:    lui a1, 1044480
 ; RV32ZVBC32E-NEXT:    addi a0, a5, -256
 ; RV32ZVBC32E-NEXT:    vand.vx v13, v9, a0
-; RV32ZVBC32E-NEXT:    sw zero, 12(sp)
 ; RV32ZVBC32E-NEXT:    sw a1, 8(sp)
+; RV32ZVBC32E-NEXT:    sw zero, 12(sp)
 ; RV32ZVBC32E-NEXT:    addi a1, sp, 8
 ; RV32ZVBC32E-NEXT:    vsrl.vi v14, v8, 8
 ; RV32ZVBC32E-NEXT:    vlse64.v v9, (a1), zero
@@ -6141,8 +6141,8 @@ define <2 x i64> @clmulh_v2i64_vx_sext_i32(<2 x i64> %a, i32 %b) nounwind {
 ; RV32-NEXT:    addi a3, a3, -256
 ; RV32-NEXT:    addi a5, sp, 8
 ; RV32-NEXT:    vand.vx v13, v9, a3
-; RV32-NEXT:    sw zero, 12(sp)
 ; RV32-NEXT:    sw a4, 8(sp)
+; RV32-NEXT:    sw zero, 12(sp)
 ; RV32-NEXT:    vlse64.v v9, (a5), zero
 ; RV32-NEXT:    vsrl.vi v14, v10, 8
 ; RV32-NEXT:    lui a4, 4080
@@ -6554,8 +6554,8 @@ define <2 x i64> @clmulh_v2i64_vx_sext_i32(<2 x i64> %a, i32 %b) nounwind {
 ; RV32ZVBC32E-NEXT:    addi a3, a3, -256
 ; RV32ZVBC32E-NEXT:    addi a5, sp, 8
 ; RV32ZVBC32E-NEXT:    vand.vx v12, v9, a3
-; RV32ZVBC32E-NEXT:    sw zero, 12(sp)
 ; RV32ZVBC32E-NEXT:    sw a4, 8(sp)
+; RV32ZVBC32E-NEXT:    sw zero, 12(sp)
 ; RV32ZVBC32E-NEXT:    vsrl.vi v13, v8, 8
 ; RV32ZVBC32E-NEXT:    vlse64.v v9, (a5), zero
 ; RV32ZVBC32E-NEXT:    lui a4, 4080
