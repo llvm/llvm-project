@@ -1,11 +1,15 @@
-//===-- Portable optimization macros ----------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
-// This header file defines portable macros for performance optimization.
+///
+/// \file
+/// This header file defines portable macros for performance optimization.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MACROS_OPTIMIZATION_H
 #define LLVM_LIBC_SRC___SUPPORT_MACROS_OPTIMIZATION_H
@@ -168,9 +172,12 @@ LIBC_ALWAYS_INLINE LIBC_CONSTEXPR_DEFAULT void do_not_optimize(T &val) {
 // Helper macros to compare math implementation namespace tokens in #if
 // directives (e.g. when LIBC_MATH_<FUNC>_IMPL is overridden via -D).
 #define LIBC_MATH_IMPL_ID_double_eval 1
-#define LIBC_MATH_IMPL_ID_float_eval 2
-#define LIBC_MATH_IMPL_ID_float_eval_cr_rn 3
-#define LIBC_MATH_IMPL_ID_integer_eval 4
+#define LIBC_MATH_IMPL_ID_double_eval_fast 2
+#define LIBC_MATH_IMPL_ID_double_eval_small 3
+#define LIBC_MATH_IMPL_ID_float_eval 4
+#define LIBC_MATH_IMPL_ID_float_eval_cr_rn 5
+#define LIBC_MATH_IMPL_ID_integer_eval 6
+
 #define LIBC_MATH_IMPL_CONCAT_INNER(a, b) a##b
 #define LIBC_MATH_IMPL_CONCAT(a, b) LIBC_MATH_IMPL_CONCAT_INNER(a, b)
 #define LIBC_MATH_IMPL_IS(impl, target)                                        \

@@ -63,5 +63,6 @@ libc_support_library(
     deps = [
         ":architectures",
         ":compiler",
+        "//libc/src/__support/macros:config",
     ],
 )

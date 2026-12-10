@@ -2108,7 +2108,14 @@ math_test(
     hdrs = ["NextUpTest.h"],
 )
 
-math_test(name = "pow")
+math_test(
+    name = "pow",
+    deps = [
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/math:pow_double_eval",
+        "//libc/src/__support/math:pow_double_eval_fast",
+    ],
+)
 
 math_test(
     name = "powf",

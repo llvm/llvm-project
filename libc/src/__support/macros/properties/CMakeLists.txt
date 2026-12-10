@@ -22,6 +22,8 @@ add_header_library(
     cpu_features.h
   DEPENDS
     .architectures
+    .compiler
+    libc.src.__support.macros.config
 )
 
 add_header_library(

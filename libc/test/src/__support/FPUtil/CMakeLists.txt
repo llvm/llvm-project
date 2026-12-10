@@ -112,6 +112,7 @@ add_fp_unittest(
     libc.src.__support.FPUtil.double_double
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
+    libc.src.__support.macros.properties.cpu_features
 )
 
 add_fp_unittest(

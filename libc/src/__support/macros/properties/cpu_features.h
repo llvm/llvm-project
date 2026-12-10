@@ -1,19 +1,23 @@
-//===-- Compile time cpu feature detection ----------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
-// This file lists target cpu features by introspecting compiler enabled
-// preprocessor definitions.
+///
+/// \file
+/// This file lists target cpu features by introspecting compiler enabled
+/// preprocessor definitions.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MACROS_PROPERTIES_CPU_FEATURES_H
 #define LLVM_LIBC_SRC___SUPPORT_MACROS_PROPERTIES_CPU_FEATURES_H
 
-#include "architectures.h"
-#include "compiler.h"
+#include "src/__support/macros/config.h"
+#include "src/__support/macros/properties/architectures.h"
+#include "src/__support/macros/properties/compiler.h"
 
 #if defined(__ARM_FEATURE_FP16_SCALAR_ARITHMETIC)
 #define LIBC_TARGET_CPU_HAS_FULLFP16
@@ -164,5 +168,25 @@
     defined(LIBC_TARGET_CPU_HAS_RISCV_FPU_HALF)
 #define LIBC_TARGET_CPU_HAS_FAST_FLOAT16_OPS
 #endif
+
+namespace LIBC_NAMESPACE_DECL {
+
+template <typename T> struct TargetCpuHasFma {
+  static constexpr bool VALUE = false;
+};
+
+#ifdef LIBC_TARGET_CPU_HAS_FMA_FLOAT
+template <> struct TargetCpuHasFma<float> {
+  static constexpr bool VALUE = true;
+};
+#endif // LIBC_TARGET_CPU_HAS_FMA_FLOAT
+
+#ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
+template <> struct TargetCpuHasFma<double> {
+  static constexpr bool VALUE = true;
+};
+#endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
+
+} // namespace LIBC_NAMESPACE_DECL
 
 #endif // LLVM_LIBC_SRC___SUPPORT_MACROS_PROPERTIES_CPU_FEATURES_H

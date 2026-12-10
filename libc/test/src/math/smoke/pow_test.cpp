@@ -13,396 +13,521 @@
 
 #include "hdr/errno_macros.h"
 #include "hdr/fenv_macros.h"
+#include "hdr/stdint_proxy.h"
+#include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/macros/attributes.h"
+#include "src/__support/macros/optimization.h"
+#include "src/__support/math/pow_double_eval.h"
+#include "src/__support/math/pow_double_eval_fast.h"
 #include "src/math/pow.h"
 #include "test/UnitTest/FPMatcher.h"
 #include "test/UnitTest/RoundingModeUtils.h"
 #include "test/UnitTest/Test.h"
 
-using LlvmLibcPowTest = LIBC_NAMESPACE::testing::FPTest<double>;
+#ifdef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+#define TOLERANCE 1
+#else
+#define TOLERANCE 0
+#endif // LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+
 using LIBC_NAMESPACE::fputil::testing::ForceRoundingMode;
 using LIBC_NAMESPACE::fputil::testing::RoundingMode;
 
-TEST_F(LlvmLibcPowTest, SpecialNumbers) {
-  constexpr double NEG_ODD_INTEGER = -3.0;
-  constexpr double NEG_EVEN_INTEGER = -6.0;
-  constexpr double NEG_NON_INTEGER = -1.1;
-  constexpr double POS_ODD_INTEGER = 5.0;
-  constexpr double POS_EVEN_INTEGER = 8.0;
-  constexpr double POS_NON_INTEGER = 1.1;
-  constexpr double ONE_HALF = 0.5;
+LIBC_NOINLINE double pow_double_eval(double x, double y) {
+  return LIBC_NAMESPACE::math::double_eval::pow(x, y);
+}
 
-  for (int i = 0; i < N_ROUNDING_MODES; ++i) {
-    ForceRoundingMode __r(ROUNDING_MODES[i]);
-    if (!__r.success)
-      continue;
+LIBC_NOINLINE double pow_double_eval_fast(double x, double y) {
+  return LIBC_NAMESPACE::math::double_eval_fast::pow(x, y);
+}
 
-    // pow( sNaN, exponent )
-    EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, LIBC_NAMESPACE::pow(sNaN, sNaN),
-                                FE_INVALID);
-    EXPECT_FP_EQ_WITH_EXCEPTION(
-        aNaN, LIBC_NAMESPACE::pow(sNaN, NEG_ODD_INTEGER), FE_INVALID);
-    EXPECT_FP_EQ_WITH_EXCEPTION(
-        aNaN, LIBC_NAMESPACE::pow(sNaN, NEG_EVEN_INTEGER), FE_INVALID);
-    EXPECT_FP_EQ_WITH_EXCEPTION(
-        aNaN, LIBC_NAMESPACE::pow(sNaN, POS_ODD_INTEGER), FE_INVALID);
-    EXPECT_FP_EQ_WITH_EXCEPTION(
-        aNaN, LIBC_NAMESPACE::pow(sNaN, POS_EVEN_INTEGER), FE_INVALID);
-    EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, LIBC_NAMESPACE::pow(sNaN, ONE_HALF),
-                                FE_INVALID);
-    EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, LIBC_NAMESPACE::pow(sNaN, zero),
-                                FE_INVALID);
-    EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, LIBC_NAMESPACE::pow(sNaN, neg_zero),
-                                FE_INVALID);
-    EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, LIBC_NAMESPACE::pow(sNaN, inf),
-                                FE_INVALID);
-    EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, LIBC_NAMESPACE::pow(sNaN, neg_inf),
-                                FE_INVALID);
-    EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, LIBC_NAMESPACE::pow(sNaN, aNaN),
-                                FE_INVALID);
+LIBC_NOINLINE double pow_double_eval_small(double x, double y) {
+  return LIBC_NAMESPACE::math::double_eval_small::pow(x, y);
+}
 
-    // pow( 0.0, exponent )
-    EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, LIBC_NAMESPACE::pow(zero, sNaN),
-                                FE_INVALID);
-    EXPECT_FP_EQ_WITH_EXCEPTION(inf, LIBC_NAMESPACE::pow(zero, NEG_ODD_INTEGER),
-                                FE_DIVBYZERO);
-    EXPECT_FP_EQ_WITH_EXCEPTION(
-        inf, LIBC_NAMESPACE::pow(zero, NEG_EVEN_INTEGER), FE_DIVBYZERO);
-    EXPECT_FP_EQ_WITH_EXCEPTION(inf, LIBC_NAMESPACE::pow(zero, NEG_NON_INTEGER),
-                                FE_DIVBYZERO);
-    EXPECT_FP_EQ(zero, LIBC_NAMESPACE::pow(zero, POS_ODD_INTEGER));
-    EXPECT_FP_EQ(zero, LIBC_NAMESPACE::pow(zero, POS_EVEN_INTEGER));
-    EXPECT_FP_EQ(zero, LIBC_NAMESPACE::pow(zero, POS_NON_INTEGER));
-    EXPECT_FP_EQ(zero, LIBC_NAMESPACE::pow(zero, ONE_HALF));
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(zero, zero));
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(zero, neg_zero));
-    EXPECT_FP_EQ(0.0, LIBC_NAMESPACE::pow(zero, inf));
-    EXPECT_FP_EQ(inf, LIBC_NAMESPACE::pow(zero, neg_inf));
-    EXPECT_FP_IS_NAN(LIBC_NAMESPACE::pow(zero, aNaN));
+class PowTest : public LIBC_NAMESPACE::testing::FPTest<double> {
+public:
+  void test_special_numbers(double (*func)(double, double), int tolerance = 0) {
+    constexpr double NEG_ODD_INTEGER = -3.0;
+    constexpr double NEG_EVEN_INTEGER = -6.0;
+    constexpr double NEG_NON_INTEGER = -1.1;
+    constexpr double POS_ODD_INTEGER = 5.0;
+    constexpr double POS_EVEN_INTEGER = 8.0;
+    constexpr double POS_NON_INTEGER = 1.1;
+    constexpr double ONE_HALF = 0.5;
 
-    // pow( -0.0, exponent )
-    EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, LIBC_NAMESPACE::pow(neg_zero, sNaN),
-                                FE_INVALID);
-    EXPECT_FP_EQ_WITH_EXCEPTION(
-        neg_inf, LIBC_NAMESPACE::pow(neg_zero, NEG_ODD_INTEGER), FE_DIVBYZERO);
-    EXPECT_FP_EQ_WITH_EXCEPTION(
-        inf, LIBC_NAMESPACE::pow(neg_zero, NEG_EVEN_INTEGER), FE_DIVBYZERO);
-    EXPECT_FP_EQ_WITH_EXCEPTION(
-        inf, LIBC_NAMESPACE::pow(neg_zero, NEG_NON_INTEGER), FE_DIVBYZERO);
-    EXPECT_FP_EQ(neg_zero, LIBC_NAMESPACE::pow(neg_zero, POS_ODD_INTEGER));
-    EXPECT_FP_EQ(zero, LIBC_NAMESPACE::pow(neg_zero, POS_EVEN_INTEGER));
-    EXPECT_FP_EQ(zero, LIBC_NAMESPACE::pow(neg_zero, POS_NON_INTEGER));
-    EXPECT_FP_EQ(zero, LIBC_NAMESPACE::pow(neg_zero, ONE_HALF));
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(neg_zero, zero));
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(neg_zero, neg_zero));
-    EXPECT_FP_EQ(0.0, LIBC_NAMESPACE::pow(neg_zero, inf));
-    EXPECT_FP_EQ(inf, LIBC_NAMESPACE::pow(neg_zero, neg_inf));
-    EXPECT_FP_IS_NAN(LIBC_NAMESPACE::pow(neg_zero, aNaN));
+    for (int i = 0; i < N_ROUNDING_MODES; ++i) {
+      ForceRoundingMode __r(ROUNDING_MODES[i]);
+      if (!__r.success)
+        continue;
 
-    // pow( 1.0, exponent )
-    EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, LIBC_NAMESPACE::pow(1.0, sNaN),
-                                FE_INVALID);
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(1.0, zero));
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(1.0, neg_zero));
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(1.0, 1.0));
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(1.0, -1.0));
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(1.0, NEG_ODD_INTEGER));
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(1.0, NEG_EVEN_INTEGER));
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(1.0, NEG_NON_INTEGER));
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(1.0, POS_ODD_INTEGER));
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(1.0, POS_EVEN_INTEGER));
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(1.0, POS_NON_INTEGER));
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(1.0, inf));
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(1.0, neg_inf));
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(1.0, aNaN));
+      const double neg_sNaN = LIBC_NAMESPACE::testing::opaque(
+          FPBits(FPBits::signaling_nan().uintval() | FPBits::SIGN_MASK)
+              .get_val());
 
-    // pow( -1.0, exponent )
-    EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, LIBC_NAMESPACE::pow(-1.0, sNaN),
-                                FE_INVALID);
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(-1.0, zero));
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(-1.0, neg_zero));
-    EXPECT_FP_EQ(-1.0, LIBC_NAMESPACE::pow(-1.0, 1.0));
-    EXPECT_FP_EQ(-1.0, LIBC_NAMESPACE::pow(-1.0, -1.0));
-    EXPECT_FP_EQ(-1.0, LIBC_NAMESPACE::pow(-1.0, NEG_ODD_INTEGER));
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(-1.0, NEG_EVEN_INTEGER));
-    EXPECT_FP_IS_NAN_WITH_EXCEPTION(LIBC_NAMESPACE::pow(-1.0, NEG_NON_INTEGER),
-                                    FE_INVALID);
-    EXPECT_FP_EQ(-1.0, LIBC_NAMESPACE::pow(-1.0, POS_ODD_INTEGER));
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(-1.0, POS_EVEN_INTEGER));
-    EXPECT_FP_IS_NAN_WITH_EXCEPTION(LIBC_NAMESPACE::pow(-1.0, POS_NON_INTEGER),
-                                    FE_INVALID);
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(-1.0, inf));
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(-1.0, neg_inf));
-    EXPECT_FP_IS_NAN(LIBC_NAMESPACE::pow(-1.0, aNaN));
+      // pow( +-sNaN, exponent )
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(sNaN, sNaN), FE_INVALID);
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(neg_sNaN, neg_sNaN), FE_INVALID);
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(neg_sNaN, zero), FE_INVALID);
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(neg_sNaN, POS_EVEN_INTEGER),
+                                  FE_INVALID);
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(1.0, neg_sNaN), FE_INVALID);
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(2.0, neg_sNaN), FE_INVALID);
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(sNaN, NEG_ODD_INTEGER),
+                                  FE_INVALID);
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(sNaN, NEG_EVEN_INTEGER),
+                                  FE_INVALID);
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(sNaN, POS_ODD_INTEGER),
+                                  FE_INVALID);
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(sNaN, POS_EVEN_INTEGER),
+                                  FE_INVALID);
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(sNaN, ONE_HALF), FE_INVALID);
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(sNaN, zero), FE_INVALID);
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(sNaN, neg_zero), FE_INVALID);
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(sNaN, inf), FE_INVALID);
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(sNaN, neg_inf), FE_INVALID);
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(sNaN, aNaN), FE_INVALID);
 
-    // pow( inf, exponent )
-    EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, LIBC_NAMESPACE::pow(inf, sNaN),
-                                FE_INVALID);
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(inf, zero));
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(inf, neg_zero));
-    EXPECT_FP_EQ(inf, LIBC_NAMESPACE::pow(inf, 1.0));
-    EXPECT_FP_EQ(zero, LIBC_NAMESPACE::pow(inf, -1.0));
-    EXPECT_FP_EQ(zero, LIBC_NAMESPACE::pow(inf, NEG_ODD_INTEGER));
-    EXPECT_FP_EQ(zero, LIBC_NAMESPACE::pow(inf, NEG_EVEN_INTEGER));
-    EXPECT_FP_EQ(zero, LIBC_NAMESPACE::pow(inf, NEG_NON_INTEGER));
-    EXPECT_FP_EQ(inf, LIBC_NAMESPACE::pow(inf, POS_ODD_INTEGER));
-    EXPECT_FP_EQ(inf, LIBC_NAMESPACE::pow(inf, POS_EVEN_INTEGER));
-    EXPECT_FP_EQ(inf, LIBC_NAMESPACE::pow(inf, POS_NON_INTEGER));
-    EXPECT_FP_EQ(inf, LIBC_NAMESPACE::pow(inf, ONE_HALF));
-    EXPECT_FP_EQ(inf, LIBC_NAMESPACE::pow(inf, inf));
-    EXPECT_FP_EQ(zero, LIBC_NAMESPACE::pow(inf, neg_inf));
-    EXPECT_FP_IS_NAN(LIBC_NAMESPACE::pow(inf, aNaN));
+      // pow( 0.0, exponent )
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(zero, sNaN), FE_INVALID);
+      EXPECT_FP_EQ_WITH_EXCEPTION(inf, func(zero, NEG_ODD_INTEGER),
+                                  FE_DIVBYZERO);
+      EXPECT_FP_EQ_WITH_EXCEPTION(inf, func(zero, NEG_EVEN_INTEGER),
+                                  FE_DIVBYZERO);
+      EXPECT_FP_EQ_WITH_EXCEPTION(inf, func(zero, NEG_NON_INTEGER),
+                                  FE_DIVBYZERO);
+      EXPECT_FP_EQ(zero, func(zero, POS_ODD_INTEGER));
+      EXPECT_FP_EQ(zero, func(zero, POS_EVEN_INTEGER));
+      EXPECT_FP_EQ(zero, func(zero, POS_NON_INTEGER));
+      EXPECT_FP_EQ(zero, func(zero, ONE_HALF));
+      EXPECT_FP_EQ(1.0, func(zero, zero));
+      EXPECT_FP_EQ(1.0, func(zero, neg_zero));
+      EXPECT_FP_EQ(0.0, func(zero, inf));
+      EXPECT_FP_EQ(inf, func(zero, neg_inf));
+      EXPECT_FP_IS_NAN(func(zero, aNaN));
 
-    // pow( -inf, exponent )
-    EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, LIBC_NAMESPACE::pow(neg_inf, sNaN),
-                                FE_INVALID);
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(neg_inf, zero));
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(neg_inf, neg_zero));
-    EXPECT_FP_EQ(neg_inf, LIBC_NAMESPACE::pow(neg_inf, 1.0));
-    EXPECT_FP_EQ(neg_zero, LIBC_NAMESPACE::pow(neg_inf, -1.0));
-    EXPECT_FP_EQ(neg_zero, LIBC_NAMESPACE::pow(neg_inf, NEG_ODD_INTEGER));
-    EXPECT_FP_EQ(zero, LIBC_NAMESPACE::pow(neg_inf, NEG_EVEN_INTEGER));
-    EXPECT_FP_EQ(zero, LIBC_NAMESPACE::pow(neg_inf, NEG_NON_INTEGER));
-    EXPECT_FP_EQ(neg_inf, LIBC_NAMESPACE::pow(neg_inf, POS_ODD_INTEGER));
-    EXPECT_FP_EQ(inf, LIBC_NAMESPACE::pow(neg_inf, POS_EVEN_INTEGER));
-    EXPECT_FP_EQ(inf, LIBC_NAMESPACE::pow(neg_inf, POS_NON_INTEGER));
-    EXPECT_FP_EQ(inf, LIBC_NAMESPACE::pow(neg_inf, ONE_HALF));
-    EXPECT_FP_EQ(inf, LIBC_NAMESPACE::pow(neg_inf, inf));
-    EXPECT_FP_EQ(zero, LIBC_NAMESPACE::pow(neg_inf, neg_inf));
-    EXPECT_FP_IS_NAN(LIBC_NAMESPACE::pow(neg_inf, aNaN));
+      // pow( -0.0, exponent )
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(neg_zero, sNaN), FE_INVALID);
+      EXPECT_FP_EQ_WITH_EXCEPTION(neg_inf, func(neg_zero, NEG_ODD_INTEGER),
+                                  FE_DIVBYZERO);
+      EXPECT_FP_EQ_WITH_EXCEPTION(inf, func(neg_zero, NEG_EVEN_INTEGER),
+                                  FE_DIVBYZERO);
+      EXPECT_FP_EQ_WITH_EXCEPTION(inf, func(neg_zero, NEG_NON_INTEGER),
+                                  FE_DIVBYZERO);
+      EXPECT_FP_EQ(neg_zero, func(neg_zero, POS_ODD_INTEGER));
+      EXPECT_FP_EQ(zero, func(neg_zero, POS_EVEN_INTEGER));
+      EXPECT_FP_EQ(zero, func(neg_zero, POS_NON_INTEGER));
+      EXPECT_FP_EQ(zero, func(neg_zero, ONE_HALF));
+      EXPECT_FP_EQ(1.0, func(neg_zero, zero));
+      EXPECT_FP_EQ(1.0, func(neg_zero, neg_zero));
+      EXPECT_FP_EQ(0.0, func(neg_zero, inf));
+      EXPECT_FP_EQ(inf, func(neg_zero, neg_inf));
+      EXPECT_FP_IS_NAN(func(neg_zero, aNaN));
 
-    // pow ( aNaN, exponent )
-    EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, LIBC_NAMESPACE::pow(aNaN, sNaN),
-                                FE_INVALID);
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(aNaN, zero));
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(aNaN, neg_zero));
-    EXPECT_FP_IS_NAN(LIBC_NAMESPACE::pow(aNaN, 1.0));
-    EXPECT_FP_IS_NAN(LIBC_NAMESPACE::pow(aNaN, -1.0));
-    EXPECT_FP_IS_NAN(LIBC_NAMESPACE::pow(aNaN, NEG_ODD_INTEGER));
-    EXPECT_FP_IS_NAN(LIBC_NAMESPACE::pow(aNaN, NEG_EVEN_INTEGER));
-    EXPECT_FP_IS_NAN(LIBC_NAMESPACE::pow(aNaN, NEG_NON_INTEGER));
-    EXPECT_FP_IS_NAN(LIBC_NAMESPACE::pow(aNaN, POS_ODD_INTEGER));
-    EXPECT_FP_IS_NAN(LIBC_NAMESPACE::pow(aNaN, POS_EVEN_INTEGER));
-    EXPECT_FP_IS_NAN(LIBC_NAMESPACE::pow(aNaN, POS_NON_INTEGER));
-    EXPECT_FP_IS_NAN(LIBC_NAMESPACE::pow(aNaN, inf));
-    EXPECT_FP_IS_NAN(LIBC_NAMESPACE::pow(aNaN, neg_inf));
-    EXPECT_FP_IS_NAN(LIBC_NAMESPACE::pow(aNaN, aNaN));
+      // pow( 1.0, exponent )
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(1.0, sNaN), FE_INVALID);
+      EXPECT_FP_EQ(1.0, func(1.0, zero));
+      EXPECT_FP_EQ(1.0, func(1.0, neg_zero));
+      EXPECT_FP_EQ(1.0, func(1.0, 1.0));
+      EXPECT_FP_EQ(1.0, func(1.0, -1.0));
+      EXPECT_FP_EQ(1.0, func(1.0, NEG_ODD_INTEGER));
+      EXPECT_FP_EQ(1.0, func(1.0, NEG_EVEN_INTEGER));
+      EXPECT_FP_EQ(1.0, func(1.0, NEG_NON_INTEGER));
+      EXPECT_FP_EQ(1.0, func(1.0, POS_ODD_INTEGER));
+      EXPECT_FP_EQ(1.0, func(1.0, POS_EVEN_INTEGER));
+      EXPECT_FP_EQ(1.0, func(1.0, POS_NON_INTEGER));
+      EXPECT_FP_EQ(1.0, func(1.0, inf));
+      EXPECT_FP_EQ(1.0, func(1.0, neg_inf));
+      EXPECT_FP_EQ(1.0, func(1.0, aNaN));
 
-    // pow ( base, inf )
-    EXPECT_FP_EQ(zero, LIBC_NAMESPACE::pow(0.1, inf));
-    EXPECT_FP_EQ(zero, LIBC_NAMESPACE::pow(-0.1, inf));
-    EXPECT_FP_EQ(inf, LIBC_NAMESPACE::pow(1.1, inf));
-    EXPECT_FP_EQ(inf, LIBC_NAMESPACE::pow(-1.1, inf));
+      // pow( -1.0, exponent )
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(-1.0, sNaN), FE_INVALID);
+      EXPECT_FP_EQ(1.0, func(-1.0, zero));
+      EXPECT_FP_EQ(1.0, func(-1.0, neg_zero));
+      EXPECT_FP_EQ(-1.0, func(-1.0, 1.0));
+      EXPECT_FP_EQ(-1.0, func(-1.0, -1.0));
+      EXPECT_FP_EQ(-1.0, func(-1.0, NEG_ODD_INTEGER));
+      EXPECT_FP_EQ(1.0, func(-1.0, NEG_EVEN_INTEGER));
+      EXPECT_FP_IS_NAN_WITH_EXCEPTION(func(-1.0, NEG_NON_INTEGER), FE_INVALID);
+      EXPECT_FP_EQ(-1.0, func(-1.0, POS_ODD_INTEGER));
+      EXPECT_FP_EQ(1.0, func(-1.0, POS_EVEN_INTEGER));
+      EXPECT_FP_IS_NAN_WITH_EXCEPTION(func(-1.0, POS_NON_INTEGER), FE_INVALID);
+      EXPECT_FP_EQ(1.0, func(-1.0, inf));
+      EXPECT_FP_EQ(1.0, func(-1.0, neg_inf));
+      EXPECT_FP_IS_NAN(func(-1.0, aNaN));
 
-    // pow ( base, -inf )
-    EXPECT_FP_EQ(inf, LIBC_NAMESPACE::pow(0.1, neg_inf));
-    EXPECT_FP_EQ(inf, LIBC_NAMESPACE::pow(-0.1, neg_inf));
-    EXPECT_FP_EQ(zero, LIBC_NAMESPACE::pow(1.1, neg_inf));
-    EXPECT_FP_EQ(zero, LIBC_NAMESPACE::pow(-1.1, neg_inf));
+      // pow( inf, exponent )
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(inf, sNaN), FE_INVALID);
+      EXPECT_FP_EQ(1.0, func(inf, zero));
+      EXPECT_FP_EQ(1.0, func(inf, neg_zero));
+      EXPECT_FP_EQ(inf, func(inf, 1.0));
+      EXPECT_FP_EQ(zero, func(inf, -1.0));
+      EXPECT_FP_EQ(zero, func(inf, NEG_ODD_INTEGER));
+      EXPECT_FP_EQ(zero, func(inf, NEG_EVEN_INTEGER));
+      EXPECT_FP_EQ(zero, func(inf, NEG_NON_INTEGER));
+      EXPECT_FP_EQ(inf, func(inf, POS_ODD_INTEGER));
+      EXPECT_FP_EQ(inf, func(inf, POS_EVEN_INTEGER));
+      EXPECT_FP_EQ(inf, func(inf, POS_NON_INTEGER));
+      EXPECT_FP_EQ(inf, func(inf, ONE_HALF));
+      EXPECT_FP_EQ(inf, func(inf, inf));
+      EXPECT_FP_EQ(zero, func(inf, neg_inf));
+      EXPECT_FP_IS_NAN(func(inf, aNaN));
 
-    // Exact powers of 2:
-    EXPECT_FP_EQ(0x1.0p15, LIBC_NAMESPACE::pow(2.0, 15.0));
-    EXPECT_FP_EQ(0x1.0p126, LIBC_NAMESPACE::pow(2.0, 126.0));
-    EXPECT_FP_EQ(0x1.0p-45, LIBC_NAMESPACE::pow(2.0, -45.0));
-    EXPECT_FP_EQ(0x1.0p-126, LIBC_NAMESPACE::pow(2.0, -126.0));
-    EXPECT_FP_EQ(0x1.0p-149, LIBC_NAMESPACE::pow(2.0, -149.0));
+      // pow( -inf, exponent )
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(neg_inf, sNaN), FE_INVALID);
+      EXPECT_FP_EQ(1.0, func(neg_inf, zero));
+      EXPECT_FP_EQ(1.0, func(neg_inf, neg_zero));
+      EXPECT_FP_EQ(neg_inf, func(neg_inf, 1.0));
+      EXPECT_FP_EQ(neg_zero, func(neg_inf, -1.0));
+      EXPECT_FP_EQ(neg_zero, func(neg_inf, NEG_ODD_INTEGER));
+      EXPECT_FP_EQ(zero, func(neg_inf, NEG_EVEN_INTEGER));
+      EXPECT_FP_EQ(zero, func(neg_inf, NEG_NON_INTEGER));
+      EXPECT_FP_EQ(neg_inf, func(neg_inf, POS_ODD_INTEGER));
+      EXPECT_FP_EQ(inf, func(neg_inf, POS_EVEN_INTEGER));
+      EXPECT_FP_EQ(inf, func(neg_inf, POS_NON_INTEGER));
+      EXPECT_FP_EQ(inf, func(neg_inf, ONE_HALF));
+      EXPECT_FP_EQ(inf, func(neg_inf, inf));
+      EXPECT_FP_EQ(zero, func(neg_inf, neg_inf));
+      EXPECT_FP_IS_NAN(func(neg_inf, aNaN));
 
-    // Exact powers of 10:
-    EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(10.0, 0.0));
-#ifdef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
-    if (ROUNDING_MODES[i] == RoundingMode::Nearest) {
-#endif // LIBC_MATH_HAS_SKIP_ACCURATE_PASS
-      EXPECT_FP_EQ(10.0, LIBC_NAMESPACE::pow(10.0, 1.0));
-      EXPECT_FP_EQ(100.0, LIBC_NAMESPACE::pow(10.0, 2.0));
-      EXPECT_FP_EQ(1000.0, LIBC_NAMESPACE::pow(10.0, 3.0));
-      EXPECT_FP_EQ(10000.0, LIBC_NAMESPACE::pow(10.0, 4.0));
-      EXPECT_FP_EQ(100000.0, LIBC_NAMESPACE::pow(10.0, 5.0));
-      EXPECT_FP_EQ(1000000.0, LIBC_NAMESPACE::pow(10.0, 6.0));
-      EXPECT_FP_EQ(10000000.0, LIBC_NAMESPACE::pow(10.0, 7.0));
-      EXPECT_FP_EQ(100000000.0, LIBC_NAMESPACE::pow(10.0, 8.0));
-      EXPECT_FP_EQ(1000000000.0, LIBC_NAMESPACE::pow(10.0, 9.0));
-      EXPECT_FP_EQ(10000000000.0, LIBC_NAMESPACE::pow(10.0, 10.0));
-#ifdef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+      // pow( aNaN, exponent )
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(aNaN, sNaN), FE_INVALID);
+      EXPECT_FP_EQ(1.0, func(aNaN, zero));
+      EXPECT_FP_EQ(1.0, func(aNaN, neg_zero));
+      EXPECT_FP_IS_NAN(func(aNaN, 1.0));
+      EXPECT_FP_IS_NAN(func(aNaN, -1.0));
+      EXPECT_FP_IS_NAN(func(aNaN, NEG_ODD_INTEGER));
+      EXPECT_FP_IS_NAN(func(aNaN, NEG_EVEN_INTEGER));
+      EXPECT_FP_IS_NAN(func(aNaN, NEG_NON_INTEGER));
+      EXPECT_FP_IS_NAN(func(aNaN, POS_ODD_INTEGER));
+      EXPECT_FP_IS_NAN(func(aNaN, POS_EVEN_INTEGER));
+      EXPECT_FP_IS_NAN(func(aNaN, POS_NON_INTEGER));
+      EXPECT_FP_IS_NAN(func(aNaN, inf));
+      EXPECT_FP_IS_NAN(func(aNaN, neg_inf));
+      EXPECT_FP_IS_NAN(func(aNaN, aNaN));
+
+      // pow( base, inf )
+      EXPECT_FP_EQ(zero, func(0.1, inf));
+      EXPECT_FP_EQ(zero, func(-0.1, inf));
+      EXPECT_FP_EQ(inf, func(1.1, inf));
+      EXPECT_FP_EQ(inf, func(-1.1, inf));
+
+      // pow( base, -inf )
+      EXPECT_FP_EQ(inf, func(0.1, neg_inf));
+      EXPECT_FP_EQ(inf, func(-0.1, neg_inf));
+      EXPECT_FP_EQ(zero, func(1.1, neg_inf));
+      EXPECT_FP_EQ(zero, func(-1.1, neg_inf));
+
+      // Exact powers of 2 and 10:
+      EXPECT_FP_EQ(1.0, func(10.0, 0.0));
+      if (tolerance == 0 || ROUNDING_MODES[i] == RoundingMode::Nearest) {
+        EXPECT_FP_EQ(0x1.0p15, func(2.0, 15.0));
+        EXPECT_FP_EQ(0x1.0p126, func(2.0, 126.0));
+        EXPECT_FP_EQ(0x1.0p-45, func(2.0, -45.0));
+        EXPECT_FP_EQ(0x1.0p-126, func(2.0, -126.0));
+        EXPECT_FP_EQ(0x1.0p-149, func(2.0, -149.0));
+        EXPECT_FP_EQ(10.0, func(10.0, 1.0));
+        EXPECT_FP_EQ(100.0, func(10.0, 2.0));
+        EXPECT_FP_EQ(1000.0, func(10.0, 3.0));
+        EXPECT_FP_EQ(10000.0, func(10.0, 4.0));
+        EXPECT_FP_EQ(100000.0, func(10.0, 5.0));
+        EXPECT_FP_EQ(1000000.0, func(10.0, 6.0));
+        EXPECT_FP_EQ(10000000.0, func(10.0, 7.0));
+        EXPECT_FP_EQ(100000000.0, func(10.0, 8.0));
+        EXPECT_FP_EQ(1000000000.0, func(10.0, 9.0));
+        EXPECT_FP_EQ(10000000000.0, func(10.0, 10.0));
+      } else {
+        auto check_close = [tolerance](double act, double exp) {
+          uint64_t a = FPBits(act).uintval();
+          uint64_t e = FPBits(exp).uintval();
+          EXPECT_LE(a >= e ? a - e : e - a, static_cast<uint64_t>(tolerance));
+        };
+        check_close(func(2.0, 15.0), 0x1.0p15);
+        check_close(func(2.0, 126.0), 0x1.0p126);
+        check_close(func(2.0, -45.0), 0x1.0p-45);
+        check_close(func(2.0, -126.0), 0x1.0p-126);
+        check_close(func(2.0, -149.0), 0x1.0p-149);
+        check_close(func(10.0, 1.0), 10.0);
+        check_close(func(10.0, 2.0), 100.0);
+        check_close(func(10.0, 3.0), 1000.0);
+        check_close(func(10.0, 4.0), 10000.0);
+        check_close(func(10.0, 5.0), 100000.0);
+        check_close(func(10.0, 6.0), 1000000.0);
+        check_close(func(10.0, 7.0), 10000000.0);
+        check_close(func(10.0, 8.0), 100000000.0);
+        check_close(func(10.0, 9.0), 1000000000.0);
+        check_close(func(10.0, 10.0), 10000000000.0);
+      }
+
+      // Overflow / Underflow:
+      double expected_pos_ovf = (ROUNDING_MODES[i] == RoundingMode::Downward ||
+                                 ROUNDING_MODES[i] == RoundingMode::TowardZero)
+                                    ? max_normal
+                                    : inf;
+      double expected_neg_ovf = (ROUNDING_MODES[i] == RoundingMode::Upward ||
+                                 ROUNDING_MODES[i] == RoundingMode::TowardZero)
+                                    ? neg_max_normal
+                                    : neg_inf;
+      double expected_pos_udf =
+          (ROUNDING_MODES[i] == RoundingMode::Upward) ? min_denormal : zero;
+      double expected_neg_udf = (ROUNDING_MODES[i] == RoundingMode::Downward)
+                                    ? -min_denormal
+                                    : neg_zero;
+
+      // Fast-path extreme-exponent early returns (|y * log2(|x|)| ~ 3268.0, odd
+      // integer y = +-2001):
+      EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_ovf, func(3.1, 2001.0),
+                                  FE_OVERFLOW | FE_INEXACT);
+      EXPECT_MATH_ERRNO(ERANGE);
+      EXPECT_FP_EQ_WITH_EXCEPTION(expected_neg_ovf, func(-3.1, 2001.0),
+                                  FE_OVERFLOW | FE_INEXACT);
+      EXPECT_MATH_ERRNO(ERANGE);
+      EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_udf, func(3.1, -2001.0),
+                                  FE_UNDERFLOW | FE_INEXACT);
+      EXPECT_MATH_ERRNO(ERANGE);
+      EXPECT_FP_EQ_WITH_EXCEPTION(expected_neg_udf, func(-3.1, -2001.0),
+                                  FE_UNDERFLOW | FE_INEXACT);
+      EXPECT_MATH_ERRNO(ERANGE);
+
+      // Special-input power-of-2^(+-2^n) shortcut (4^512 = 2^1024, 4^-538 =
+      // 2^-1076):
+      EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_ovf, func(4.0, 512.0),
+                                  FE_OVERFLOW | FE_INEXACT);
+      EXPECT_MATH_ERRNO(ERANGE);
+      EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_udf, func(4.0, -538.0),
+                                  FE_UNDERFLOW | FE_INEXACT);
+      EXPECT_MATH_ERRNO(ERANGE);
+
+      // Fast-path hi >= 1024 overflow when Ziv's test passes (y * log2(|x|) ~
+      // 1024.55 in (1024, 1025), odd integer y = 667):
+      EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_ovf, func(2.9, 667.0),
+                                  FE_OVERFLOW | FE_INEXACT);
+      EXPECT_MATH_ERRNO(ERANGE);
+      EXPECT_FP_EQ_WITH_EXCEPTION(expected_neg_ovf, func(-2.9, 667.0),
+                                  FE_OVERFLOW | FE_INEXACT);
+      EXPECT_MATH_ERRNO(ERANGE);
+
+      // 128-bit accurate-pass overflow: y * log2(|x|) ~ 1024.66 near an exact
+      // 53-bit significand boundary fails Ziv's test in directed rounding (odd
+      // integer y = 1119):
+      EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_ovf,
+                                  func(0x1.e2efc8289032dp+0, 0x1.17cp+10),
+                                  FE_OVERFLOW | FE_INEXACT);
+      EXPECT_MATH_ERRNO(ERANGE);
+      EXPECT_FP_EQ_WITH_EXCEPTION(expected_neg_ovf,
+                                  func(-0x1.e2efc8289032dp+0, 0x1.17cp+10),
+                                  FE_OVERFLOW | FE_INEXACT);
+      EXPECT_MATH_ERRNO(ERANGE);
+
+      // Fast-path subnormal (pow_denorm) underflow (y * log2(|x|) ~ -1075.91 in
+      // (-1076, -1075), odd integer y = 1357):
+      EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_udf,
+                                  func(0x1.27867770a2afep-1, 0x1.534p+10),
+                                  FE_UNDERFLOW | FE_INEXACT);
+      EXPECT_MATH_ERRNO(ERANGE);
+      EXPECT_FP_EQ_WITH_EXCEPTION(expected_neg_udf,
+                                  func(-0x1.27867770a2afep-1, 0x1.534p+10),
+                                  FE_UNDERFLOW | FE_INEXACT);
+      EXPECT_MATH_ERRNO(ERANGE);
+
+      // Extreme |y| >= Y_UPPER_BOUND overflow and underflow in
+      // check_exceptional_cases:
+      EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_ovf,
+                                  func(max_normal, max_normal),
+                                  FE_OVERFLOW | FE_INEXACT);
+      EXPECT_MATH_ERRNO(ERANGE);
+      EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_udf,
+                                  func(min_denormal, max_normal),
+                                  FE_UNDERFLOW | FE_INEXACT);
+      EXPECT_MATH_ERRNO(ERANGE);
+
+      if (tolerance == 0) {
+        // Accurate-pass (128-bit and 256-bit) subnormal underflow: y *
+        // log2(|x|) ~ -1075 - 2^-53.9 right below the 2^-1075 halfway boundary
+        // fails Ziv's test in pow_denorm under FE_TONEAREST (odd integer y =
+        // 32845):
+        EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_udf,
+                                    func(0x1.f483ee2af72acp-1, 0x1.009ap+15),
+                                    FE_UNDERFLOW | FE_INEXACT);
+        EXPECT_MATH_ERRNO(ERANGE);
+        EXPECT_FP_EQ_WITH_EXCEPTION(expected_neg_udf,
+                                    func(-0x1.f483ee2af72acp-1, 0x1.009ap+15),
+                                    FE_UNDERFLOW | FE_INEXACT);
+        EXPECT_MATH_ERRNO(ERANGE);
+
+        // Regression cases where |y_scaled * log2(x)| in [0.5 - 2^-32, 0.5)
+        // rounds to |k| = 1 due to the ROUND_BIAS tie-break offset:
+        double expected_hm_pos = (ROUNDING_MODES[i] == RoundingMode::Upward)
+                                     ? 0x1.00b1afa5ab1a1p0
+                                     : 0x1.00b1afa5ab1ap0;
+        double expected_hm_neg = (ROUNDING_MODES[i] == RoundingMode::Upward)
+                                     ? 0x1.fe9d96b2a39f8p-1
+                                     : 0x1.fe9d96b2a39f7p-1;
+        EXPECT_FP_EQ(expected_hm_pos,
+                     func(0x1.4cccccccccccfp+0, 0x1.522aa83fe58f3p-7));
+        EXPECT_FP_EQ(expected_hm_neg,
+                     func(0x1.4cccccccccccfp+0, -0x1.522aa83fe58f3p-7));
+
+        // Power-of-2 bases where double(e_x * y) rounds to an integer in
+        // [-1074, -1022] while exact e_x * y is not an integer:
+        double expected_p1 = (ROUNDING_MODES[i] == RoundingMode::Downward ||
+                              ROUNDING_MODES[i] == RoundingMode::TowardZero)
+                                 ? 0x0.fffffffffff54p-1022
+                                 : 0x0.fffffffffff55p-1022;
+        EXPECT_FP_EQ_WITH_EXCEPTION(expected_p1,
+                                    func(0x1.0p-1074, 0x1.e735dea121d8fp-1),
+                                    FE_UNDERFLOW | FE_INEXACT);
+        EXPECT_MATH_ERRNO(ERANGE);
+
+        double expected_p2 = (ROUNDING_MODES[i] == RoundingMode::Upward)
+                                 ? 0x1.00000000000cap-1022
+                                 : 0x1.00000000000c9p-1022;
+        EXPECT_FP_EQ(expected_p2, func(0x1.0p-1074, 0x1.e735dea121d8ep-1));
+
+        double expected_p3 = (ROUNDING_MODES[i] == RoundingMode::Upward)
+                                 ? 0x0.fffffffffffdfp-1022
+                                 : 0x0.fffffffffffdep-1022;
+        EXPECT_FP_EQ_WITH_EXCEPTION(expected_p3,
+                                    func(0x1.0p-1021, 0x1.004030241b145p+0),
+                                    FE_UNDERFLOW | FE_INEXACT);
+        EXPECT_MATH_ERRNO(ERANGE);
+
+        double expected_p4 = (ROUNDING_MODES[i] == RoundingMode::Upward)
+                                 ? 0x0.400000000002dp-1022
+                                 : 0x0.400000000002cp-1022;
+        EXPECT_FP_EQ_WITH_EXCEPTION(expected_p4,
+                                    func(8.0, -0x1.5555555555555p+8),
+                                    FE_UNDERFLOW | FE_INEXACT);
+        EXPECT_MATH_ERRNO(ERANGE);
+      } else if (ROUNDING_MODES[i] == RoundingMode::Nearest) {
+        auto check_close = [tolerance](double act, double exp) {
+          uint64_t a = FPBits(act).uintval();
+          uint64_t e = FPBits(exp).uintval();
+          EXPECT_LE(a >= e ? a - e : e - a, static_cast<uint64_t>(tolerance));
+        };
+        check_close(func(0x1.0p-1074, 0x1.e735dea121d8fp-1),
+                    0x0.fffffffffff55p-1022);
+        check_close(func(0x1.0p-1074, 0x1.e735dea121d8ep-1),
+                    0x1.00000000000c9p-1022);
+        check_close(func(0x1.0p-1021, 0x1.004030241b145p+0),
+                    0x0.fffffffffffdep-1022);
+        check_close(func(8.0, -0x1.5555555555555p+8), 0x0.400000000002cp-1022);
+      }
     }
-#endif // LIBC_MATH_HAS_SKIP_ACCURATE_PASS
-
-    // Overflow / Underflow:
-    double expected_pos_ovf = (ROUNDING_MODES[i] == RoundingMode::Downward ||
-                               ROUNDING_MODES[i] == RoundingMode::TowardZero)
-                                  ? max_normal
-                                  : inf;
-    double expected_neg_ovf = (ROUNDING_MODES[i] == RoundingMode::Upward ||
-                               ROUNDING_MODES[i] == RoundingMode::TowardZero)
-                                  ? neg_max_normal
-                                  : neg_inf;
-    double expected_pos_udf =
-        (ROUNDING_MODES[i] == RoundingMode::Upward) ? min_denormal : zero;
-    double expected_neg_udf = (ROUNDING_MODES[i] == RoundingMode::Downward)
-                                  ? -min_denormal
-                                  : neg_zero;
-
-    // Fast-path extreme-exponent early returns (|y * log2(|x|)| ~ 3268.0, odd
-    // integer y = +-2001):
-    EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_ovf,
-                                LIBC_NAMESPACE::pow(3.1, 2001.0),
-                                FE_OVERFLOW | FE_INEXACT);
-    EXPECT_MATH_ERRNO(ERANGE);
-    EXPECT_FP_EQ_WITH_EXCEPTION(expected_neg_ovf,
-                                LIBC_NAMESPACE::pow(-3.1, 2001.0),
-                                FE_OVERFLOW | FE_INEXACT);
-    EXPECT_MATH_ERRNO(ERANGE);
-    EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_udf,
-                                LIBC_NAMESPACE::pow(3.1, -2001.0),
-                                FE_UNDERFLOW | FE_INEXACT);
-    EXPECT_MATH_ERRNO(ERANGE);
-    EXPECT_FP_EQ_WITH_EXCEPTION(expected_neg_udf,
-                                LIBC_NAMESPACE::pow(-3.1, -2001.0),
-                                FE_UNDERFLOW | FE_INEXACT);
-    EXPECT_MATH_ERRNO(ERANGE);
-
-#ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
-    // Special-input power-of-2^(+-2^n) shortcut (4^512 = 2^1024, 4^-538 =
-    // 2^-1076):
-    EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_ovf,
-                                LIBC_NAMESPACE::pow(4.0, 512.0),
-                                FE_OVERFLOW | FE_INEXACT);
-    EXPECT_MATH_ERRNO(ERANGE);
-    EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_udf,
-                                LIBC_NAMESPACE::pow(4.0, -538.0),
-                                FE_UNDERFLOW | FE_INEXACT);
-    EXPECT_MATH_ERRNO(ERANGE);
-
-    // Fast-path shifted-exponent (scale = 2^600) overflow when Ziv's test
-    // passes (y * log2(|x|) ~ 1024.55 in (1024, 1025), odd integer y = 667):
-    EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_ovf,
-                                LIBC_NAMESPACE::pow(2.9, 667.0),
-                                FE_OVERFLOW | FE_INEXACT);
-    EXPECT_MATH_ERRNO(ERANGE);
-    EXPECT_FP_EQ_WITH_EXCEPTION(expected_neg_ovf,
-                                LIBC_NAMESPACE::pow(-2.9, 667.0),
-                                FE_OVERFLOW | FE_INEXACT);
-    EXPECT_MATH_ERRNO(ERANGE);
-
-    // 128-bit accurate-pass overflow: y * log2(|x|) ~ 1024.66 near an exact
-    // 53-bit significand boundary fails Ziv's test in directed rounding (odd
-    // integer y = 1119):
-    EXPECT_FP_EQ_WITH_EXCEPTION(
-        expected_pos_ovf,
-        LIBC_NAMESPACE::pow(0x1.e2efc8289032dp+0, 0x1.17cp+10),
-        FE_OVERFLOW | FE_INEXACT);
-    EXPECT_MATH_ERRNO(ERANGE);
-    EXPECT_FP_EQ_WITH_EXCEPTION(
-        expected_neg_ovf,
-        LIBC_NAMESPACE::pow(-0x1.e2efc8289032dp+0, 0x1.17cp+10),
-        FE_OVERFLOW | FE_INEXACT);
-    EXPECT_MATH_ERRNO(ERANGE);
-
-    // Fast-path subnormal (ziv_test_denorm) underflow (y * log2(|x|) ~ -1075.91
-    // in (-1076, -1075), odd integer y = 1357):
-    EXPECT_FP_EQ_WITH_EXCEPTION(
-        expected_pos_udf,
-        LIBC_NAMESPACE::pow(0x1.27867770a2afep-1, 0x1.534p+10),
-        FE_UNDERFLOW | FE_INEXACT);
-    EXPECT_MATH_ERRNO(ERANGE);
-    EXPECT_FP_EQ_WITH_EXCEPTION(
-        expected_neg_udf,
-        LIBC_NAMESPACE::pow(-0x1.27867770a2afep-1, 0x1.534p+10),
-        FE_UNDERFLOW | FE_INEXACT);
-    EXPECT_MATH_ERRNO(ERANGE);
-
-    // Accurate-pass (128-bit and 256-bit) subnormal underflow: y * log2(|x|) ~
-    // -1075 - 2^-53.9 right below the 2^-1075 halfway boundary fails
-    // ziv_test_denorm in FE_TONEAREST (odd integer y = 32845):
-    EXPECT_FP_EQ_WITH_EXCEPTION(
-        expected_pos_udf,
-        LIBC_NAMESPACE::pow(0x1.f483ee2af72acp-1, 0x1.009ap+15),
-        FE_UNDERFLOW | FE_INEXACT);
-    EXPECT_MATH_ERRNO(ERANGE);
-    EXPECT_FP_EQ_WITH_EXCEPTION(
-        expected_neg_udf,
-        LIBC_NAMESPACE::pow(-0x1.f483ee2af72acp-1, 0x1.009ap+15),
-        FE_UNDERFLOW | FE_INEXACT);
-    EXPECT_MATH_ERRNO(ERANGE);
-#endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
   }
-}
 
 #ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
-TEST_F(LlvmLibcPowTest, HardToRound) {
-  // Tiny |y * log2(x)| < 2^-54 (z_exp <= -55 shortcut in pow_accurate):
-  EXPECT_FP_EQ_ALL_ROUNDING(
-      1.0, 0x1.0000000000001p+0, 1.0, 1.0,
-      LIBC_NAMESPACE::pow(0x1.0000000000001p+0, 0x1.0p-20));
-  EXPECT_FP_EQ_ALL_ROUNDING(
-      1.0, 1.0, 0x1.fffffffffffffp-1, 0x1.fffffffffffffp-1,
-      LIBC_NAMESPACE::pow(0x1.fffffffffffffp-1, 0x1.0p-20));
+  void test_hard_to_round(double (*func)(double, double)) {
+    // Small |y * log2(x)| < 2^-54 (z_exp <= -55 shortcut in pow_accurate):
+    EXPECT_FP_EQ_ALL_ROUNDING(1.0, 0x1.0000000000001p+0, 1.0, 1.0,
+                              func(0x1.0000000000001p+0, 0x1.0p-20));
+    EXPECT_FP_EQ_ALL_ROUNDING(1.0, 1.0, 0x1.fffffffffffffp-1,
+                              0x1.fffffffffffffp-1,
+                              func(0x1.fffffffffffffp-1, 0x1.0p-20));
 
-  // Exact 54-bit halfway midpoint (is_exact_rounding_boundary: x^(3/2) =
-  // 0x1.0006c65a241cb8p+5):
-  EXPECT_FP_EQ_ALL_ROUNDING(0x1.0006c65a241ccp+5, 0x1.0006c65a241ccp+5,
-                            0x1.0006c65a241cbp+5, 0x1.0006c65a241cbp+5,
-                            LIBC_NAMESPACE::pow(0x1.428fe0562p+3, 0x1.8p+0));
+    // Exact 54-bit halfway midpoint (is_exact_rounding_boundary: x^(3/2) =
+    // 0x1.0006c65a241cb8p+5):
+    EXPECT_FP_EQ_ALL_ROUNDING(0x1.0006c65a241ccp+5, 0x1.0006c65a241ccp+5,
+                              0x1.0006c65a241cbp+5, 0x1.0006c65a241cbp+5,
+                              func(0x1.428fe0562p+3, 0x1.8p+0));
 
-  // Near-1.0 bases exercising leading-zero normalization in log2_f128 and
-  // log2_f256 (x < 1 and x > 1, distance < 2^-111 to midpoint):
-  EXPECT_FP_EQ_ALL_ROUNDING(
-      0x1.d94ae07f3a803p-5, 0x1.d94ae07f3a804p-5, 0x1.d94ae07f3a803p-5,
-      0x1.d94ae07f3a803p-5,
-      LIBC_NAMESPACE::pow(0x1.ffe1ba8a18c71p-1, 0x1.81cp+13));
-  EXPECT_FP_EQ_ALL_ROUNDING(
-      0x1.8baa43f9027dfp+17, 0x1.8baa43f9027e0p+17, 0x1.8baa43f9027dfp+17,
-      0x1.8baa43f9027dfp+17,
-      LIBC_NAMESPACE::pow(0x1.0070e1f54c396p+0, 0x1.bbcp+12));
+    // Near-1.0 bases exercising leading-zero normalization in log2_f128 and
+    // log2_f256 (x < 1 and x > 1, distance < 2^-111 to midpoint):
+    EXPECT_FP_EQ_ALL_ROUNDING(0x1.d94ae07f3a803p-5, 0x1.d94ae07f3a804p-5,
+                              0x1.d94ae07f3a803p-5, 0x1.d94ae07f3a803p-5,
+                              func(0x1.ffe1ba8a18c71p-1, 0x1.81cp+13));
+    EXPECT_FP_EQ_ALL_ROUNDING(0x1.8baa43f9027dfp+17, 0x1.8baa43f9027e0p+17,
+                              0x1.8baa43f9027dfp+17, 0x1.8baa43f9027dfp+17,
+                              func(0x1.0070e1f54c396p+0, 0x1.bbcp+12));
 
-  // CORE-MATH 256-bit worst cases (relative distance ~2^-116 to 2^-118 from
-  // 54-bit rounding boundaries, including negative base with odd integer
-  // y = 4025):
-  EXPECT_FP_EQ_ALL_ROUNDING(
-      0x1.0000000000001p+0, 0x1.0000000000001p+0, 1.0, 1.0,
-      LIBC_NAMESPACE::pow(0x1.171436ab898ccp-796, -0x1.db3136be02ca6p-63));
-  EXPECT_FP_EQ_ALL_ROUNDING(
-      0x1.7d646b1ee4f67p-302, 0x1.7d646b1ee4f68p-302, 0x1.7d646b1ee4f67p-302,
-      0x1.7d646b1ee4f67p-302,
-      LIBC_NAMESPACE::pow(0x1.c72ce7406b3cep-1, 0x1.bcp+10));
-  EXPECT_FP_EQ_ALL_ROUNDING(
-      0x1.b10d94bb8fd99p+863, 0x1.b10d94bb8fd99p+863, 0x1.b10d94bb8fd98p+863,
-      0x1.b10d94bb8fd98p+863,
-      LIBC_NAMESPACE::pow(0x1.290eb7bcc6a0ep+0, 0x1.f72p+11));
-  EXPECT_FP_EQ_ALL_ROUNDING(
-      -0x1.b10d94bb8fd99p+863, -0x1.b10d94bb8fd98p+863, -0x1.b10d94bb8fd99p+863,
-      -0x1.b10d94bb8fd98p+863,
-      LIBC_NAMESPACE::pow(-0x1.290eb7bcc6a0ep+0, 0x1.f72p+11));
-}
+    // CORE-MATH 256-bit worst cases (relative distance ~2^-116 to 2^-118 from
+    // 54-bit rounding boundaries, including negative base with odd integer
+    // y = 4025):
+    EXPECT_FP_EQ_ALL_ROUNDING(
+        0x1.0000000000001p+0, 0x1.0000000000001p+0, 1.0, 1.0,
+        func(0x1.171436ab898ccp-796, -0x1.db3136be02ca6p-63));
+    EXPECT_FP_EQ_ALL_ROUNDING(0x1.7d646b1ee4f67p-302, 0x1.7d646b1ee4f68p-302,
+                              0x1.7d646b1ee4f67p-302, 0x1.7d646b1ee4f67p-302,
+                              func(0x1.c72ce7406b3cep-1, 0x1.bcp+10));
+    EXPECT_FP_EQ_ALL_ROUNDING(0x1.b10d94bb8fd99p+863, 0x1.b10d94bb8fd99p+863,
+                              0x1.b10d94bb8fd98p+863, 0x1.b10d94bb8fd98p+863,
+                              func(0x1.290eb7bcc6a0ep+0, 0x1.f72p+11));
+    EXPECT_FP_EQ_ALL_ROUNDING(-0x1.b10d94bb8fd99p+863, -0x1.b10d94bb8fd98p+863,
+                              -0x1.b10d94bb8fd99p+863, -0x1.b10d94bb8fd98p+863,
+                              func(-0x1.290eb7bcc6a0ep+0, 0x1.f72p+11));
+  }
 #endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 
-TEST_F(LlvmLibcPowTest, SubnormalBase) {
-  EXPECT_FP_EQ(0x1.0p825, LIBC_NAMESPACE::pow(0x1.0p-1024, -0x1.9c8p-1));
-  EXPECT_FP_EQ(0x1.0p-512, LIBC_NAMESPACE::pow(0x1.0p-1024, 0.5));
-  EXPECT_FP_EQ(0x1.0p512, LIBC_NAMESPACE::pow(0x1.0p-1024, -0.5));
-}
+  void test_subnormal_base(double (*func)(double, double)) {
+    EXPECT_FP_EQ(0x1.0p825, func(0x1.0p-1024, -0x1.9c8p-1));
+    EXPECT_FP_EQ(0x1.0p-512, func(0x1.0p-1024, 0.5));
+    EXPECT_FP_EQ(0x1.0p512, func(0x1.0p-1024, -0.5));
+  }
 
 #ifdef LIBC_TEST_FTZ_DAZ
+  void test_ftz(double (*func)(double, double)) {
+    LIBC_NAMESPACE::testing::ModifyMXCSR mxcsr(LIBC_NAMESPACE::testing::FTZ);
+    volatile double x = -min_denormal;
+    volatile double y = 0.5;
+    EXPECT_FP_IS_NAN(func(x, y));
+    volatile double two = 2.0;
+    volatile double d = min_denormal;
+    EXPECT_FP_EQ(1.0, func(two, d));
+  }
 
-using namespace LIBC_NAMESPACE::testing;
+  void test_daz(double (*func)(double, double)) {
+    LIBC_NAMESPACE::testing::ModifyMXCSR mxcsr(LIBC_NAMESPACE::testing::DAZ);
+    volatile double x = -min_denormal;
+    volatile double y = 0.5;
+    EXPECT_FP_EQ(0.0, func(x, y));
+    volatile double two = 2.0;
+    volatile double d = min_denormal;
+    EXPECT_FP_EQ(1.0, func(two, d));
+  }
 
-TEST_F(LlvmLibcPowTest, FTZMode) {
-  ModifyMXCSR mxcsr(FTZ);
+  void test_ftzdaz(double (*func)(double, double)) {
+    LIBC_NAMESPACE::testing::ModifyMXCSR mxcsr(LIBC_NAMESPACE::testing::FTZ |
+                                               LIBC_NAMESPACE::testing::DAZ);
+    volatile double x = -min_denormal;
+    volatile double y = 0.5;
+    EXPECT_FP_EQ(0.0, func(x, y));
+    volatile double two = 2.0;
+    volatile double d = min_denormal;
+    EXPECT_FP_EQ(1.0, func(two, d));
+  }
+#endif // LIBC_TEST_FTZ_DAZ
+};
 
-  EXPECT_FP_IS_NAN(LIBC_NAMESPACE::pow(-min_denormal, 0.5));
-  EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(2.0, min_denormal));
+#ifdef LIBC_TEST_FTZ_DAZ
+#define LIST_POW_FTZ_DAZ_TESTS(suffix, func)                                   \
+  TEST_F(LlvmLibcPowTest##suffix, FTZMode) { test_ftz(&func); }                \
+  TEST_F(LlvmLibcPowTest##suffix, DAZMode) { test_daz(&func); }                \
+  TEST_F(LlvmLibcPowTest##suffix, FTZDAZMode) { test_ftzdaz(&func); }
+#else // !LIBC_TEST_FTZ_DAZ
+#define LIST_POW_FTZ_DAZ_TESTS(suffix, func)
+#endif // LIBC_TEST_FTZ_DAZ
+
+#define LIST_POW_TESTS(suffix, func, tolerance)                                \
+  using LlvmLibcPowTest##suffix = PowTest;                                     \
+  TEST_F(LlvmLibcPowTest##suffix, SpecialNumbers) {                            \
+    test_special_numbers(&func, tolerance);                                    \
+  }                                                                            \
+  TEST_F(LlvmLibcPowTest##suffix, SubnormalBase) {                             \
+    test_subnormal_base(&func);                                                \
+  }                                                                            \
+  LIST_POW_FTZ_DAZ_TESTS(suffix, func)                                         \
+  static_assert(true, "Require semicolon.")
+
+LIST_POW_TESTS(Default, LIBC_NAMESPACE::pow, TOLERANCE);
+LIST_POW_TESTS(DoubleEval, pow_double_eval, TOLERANCE);
+LIST_POW_TESTS(DoubleEvalFast, pow_double_eval_fast, /*tolerance=*/1);
+LIST_POW_TESTS(DoubleEvalSmall, pow_double_eval_small, /*tolerance=*/1);
+
+#ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+TEST_F(LlvmLibcPowTestDefault, HardToRound) {
+  test_hard_to_round(&LIBC_NAMESPACE::pow);
 }
-
-TEST_F(LlvmLibcPowTest, DAZMode) {
-  ModifyMXCSR mxcsr(DAZ);
-
-  EXPECT_FP_EQ(0.0, LIBC_NAMESPACE::pow(-min_denormal, 0.5));
-  EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(2.0, min_denormal));
+TEST_F(LlvmLibcPowTestDoubleEval, HardToRound) {
+  test_hard_to_round(&pow_double_eval);
 }
-
-TEST_F(LlvmLibcPowTest, FTZDAZMode) {
-  ModifyMXCSR mxcsr(FTZ | DAZ);
-
-  EXPECT_FP_EQ(0.0, LIBC_NAMESPACE::pow(-min_denormal, 0.5));
-  EXPECT_FP_EQ(1.0, LIBC_NAMESPACE::pow(2.0, min_denormal));
-}
-
-#endif
+#endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
