@@ -1971,6 +1971,8 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     const RoundingMode RM =
         IsStrict ? RoundingMode::Dynamic : RoundingMode::NearestTiesToEven;
 
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+
     bool WantNegative =
         IsAdd &&
         (InterestedClasses & KnownFPClass::OrderedLessThanZeroMask) != fcNone;
@@ -1995,7 +1997,7 @@ void GISelValueTracking::computeKnownFPClass(Register R,
       KnownFPClass KnownSelf;
       computeKnownFPClass(LHS, DemandedElts, InterestedSrcs, KnownSelf,
                           Depth + 1);
-      Known = KnownFPClass::fadd_self(KnownSelf, RM, Mode);
+      Known = KnownFPClass::fadd_self(KnownSelf, RM, Mode, HasNSZ);
       break;
     }
 
@@ -2012,9 +2014,9 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     }
 
     if (IsAdd)
-      Known = KnownFPClass::fadd(KnownLHS, KnownRHS, RM, Mode);
+      Known = KnownFPClass::fadd(KnownLHS, KnownRHS, RM, Mode, HasNSZ);
     else
-      Known = KnownFPClass::fsub(KnownLHS, KnownRHS, RM, Mode);
+      Known = KnownFPClass::fsub(KnownLHS, KnownRHS, RM, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FMUL: {

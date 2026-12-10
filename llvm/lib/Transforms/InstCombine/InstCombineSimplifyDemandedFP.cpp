@@ -445,6 +445,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
   case Instruction::FAdd:
   case Instruction::FSub: {
     KnownFPClass KnownLHS, KnownRHS;
+    const bool HasNSZ = FMF.noSignedZeros();
 
     // fadd x, x can be handled more aggressively.
     if (I->getOperand(0) == I->getOperand(1) &&
@@ -477,6 +478,15 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
           SrcDemandedMask |= fcNegSubnormal;
       }
 
+      // nsz can flip the sign of an input zero, so a demanded zero of either
+      // sign demands both source zeros.
+      if ((DemandedMask & fcZero) && HasNSZ) {
+        SrcDemandedMask |= fcZero;
+        // Any subnormal that can flush to either zero is also demanded.
+        if (Mode.inputsMayBeZero())
+          SrcDemandedMask |= fcSubnormal;
+      }
+
       // Doubling a normal could have resulted in an infinity.
       if (DemandedMask & fcPosInf)
         SrcDemandedMask |= fcPosNormal;
@@ -488,7 +498,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
         return I;
 
       Known = KnownFPClass::fadd_self(KnownLHS, RoundingMode::NearestTiesToEven,
-                                      Mode);
+                                      Mode, HasNSZ);
       KnownRHS = KnownLHS;
     } else {
       FPClassTest SrcDemandedMask = fcFinite;
@@ -511,9 +521,11 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
 
       Known = I->getOpcode() == Instruction::FAdd
                   ? KnownFPClass::fadd(KnownLHS, KnownRHS,
-                                       RoundingMode::NearestTiesToEven, Mode)
+                                       RoundingMode::NearestTiesToEven, Mode,
+                                       HasNSZ)
                   : KnownFPClass::fsub(KnownLHS, KnownRHS,
-                                       RoundingMode::NearestTiesToEven, Mode);
+                                       RoundingMode::NearestTiesToEven, Mode,
+                                       HasNSZ);
     }
 
     Known.knownNot(~DemandedMask);

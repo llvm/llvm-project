@@ -420,22 +420,25 @@ public:
   /// Report known values for fadd
   LLVM_ABI static KnownFPClass fadd(const KnownFPClass &LHS,
                                     const KnownFPClass &RHS, RoundingMode RM,
-                                    DenormalMode Mode);
+                                    DenormalMode Mode, bool MayBeNSZ = true);
 
   LLVM_ABI static KnownFPClass fadd(const KnownFPClass &LHS, const APFloat &RHS,
-                                    RoundingMode RM, DenormalMode Mode);
+                                    RoundingMode RM, DenormalMode Mode,
+                                    bool MayBeNSZ = true);
 
   /// Report known values for fadd x, x
   LLVM_ABI static KnownFPClass fadd_self(const KnownFPClass &Src,
-                                         RoundingMode RM, DenormalMode Mode);
+                                         RoundingMode RM, DenormalMode Mode,
+                                         bool MayBeNSZ = true);
 
   /// Report known values for fsub
   LLVM_ABI static KnownFPClass fsub(const KnownFPClass &LHS,
                                     const KnownFPClass &RHS, RoundingMode RM,
-                                    DenormalMode Mode);
+                                    DenormalMode Mode, bool MayBeNSZ = true);
 
   LLVM_ABI static KnownFPClass fsub(const APFloat &LHS, const KnownFPClass &RHS,
-                                    RoundingMode RM, DenormalMode Mode);
+                                    RoundingMode RM, DenormalMode Mode,
+                                    bool MayBeNSZ = true);
 
   /// Report known values for fmul
   LLVM_ABI static KnownFPClass fmul(const KnownFPClass &LHS,
