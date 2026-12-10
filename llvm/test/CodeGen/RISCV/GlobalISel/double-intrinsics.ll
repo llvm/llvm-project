@@ -713,11 +713,17 @@ define double @floor_f64(double %a) nounwind {
 ;
 ; RV64IFD-LABEL: floor_f64:
 ; RV64IFD:       # %bb.0:
-; RV64IFD-NEXT:    addi sp, sp, -16
-; RV64IFD-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64IFD-NEXT:    call floor
-; RV64IFD-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64IFD-NEXT:    addi sp, sp, 16
+; RV64IFD-NEXT:    li a0, 1075
+; RV64IFD-NEXT:    slli a0, a0, 52
+; RV64IFD-NEXT:    fabs.d fa5, fa0
+; RV64IFD-NEXT:    fmv.d.x fa4, a0
+; RV64IFD-NEXT:    flt.d a0, fa5, fa4
+; RV64IFD-NEXT:    beqz a0, .LBB18_2
+; RV64IFD-NEXT:  # %bb.1:
+; RV64IFD-NEXT:    fcvt.l.d a0, fa0, rdn
+; RV64IFD-NEXT:    fcvt.d.l fa5, a0, rdn
+; RV64IFD-NEXT:    fsgnj.d fa0, fa5, fa0
+; RV64IFD-NEXT:  .LBB18_2:
 ; RV64IFD-NEXT:    ret
 ;
 ; RV32I-LABEL: floor_f64:
@@ -753,11 +759,17 @@ define double @ceil_f64(double %a) nounwind {
 ;
 ; RV64IFD-LABEL: ceil_f64:
 ; RV64IFD:       # %bb.0:
-; RV64IFD-NEXT:    addi sp, sp, -16
-; RV64IFD-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64IFD-NEXT:    call ceil
-; RV64IFD-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64IFD-NEXT:    addi sp, sp, 16
+; RV64IFD-NEXT:    li a0, 1075
+; RV64IFD-NEXT:    slli a0, a0, 52
+; RV64IFD-NEXT:    fabs.d fa5, fa0
+; RV64IFD-NEXT:    fmv.d.x fa4, a0
+; RV64IFD-NEXT:    flt.d a0, fa5, fa4
+; RV64IFD-NEXT:    beqz a0, .LBB19_2
+; RV64IFD-NEXT:  # %bb.1:
+; RV64IFD-NEXT:    fcvt.l.d a0, fa0, rup
+; RV64IFD-NEXT:    fcvt.d.l fa5, a0, rup
+; RV64IFD-NEXT:    fsgnj.d fa0, fa5, fa0
+; RV64IFD-NEXT:  .LBB19_2:
 ; RV64IFD-NEXT:    ret
 ;
 ; RV32I-LABEL: ceil_f64:
@@ -793,11 +805,17 @@ define double @trunc_f64(double %a) nounwind {
 ;
 ; RV64IFD-LABEL: trunc_f64:
 ; RV64IFD:       # %bb.0:
-; RV64IFD-NEXT:    addi sp, sp, -16
-; RV64IFD-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64IFD-NEXT:    call trunc
-; RV64IFD-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64IFD-NEXT:    addi sp, sp, 16
+; RV64IFD-NEXT:    li a0, 1075
+; RV64IFD-NEXT:    slli a0, a0, 52
+; RV64IFD-NEXT:    fabs.d fa5, fa0
+; RV64IFD-NEXT:    fmv.d.x fa4, a0
+; RV64IFD-NEXT:    flt.d a0, fa5, fa4
+; RV64IFD-NEXT:    beqz a0, .LBB20_2
+; RV64IFD-NEXT:  # %bb.1:
+; RV64IFD-NEXT:    fcvt.l.d a0, fa0, rtz
+; RV64IFD-NEXT:    fcvt.d.l fa5, a0, rtz
+; RV64IFD-NEXT:    fsgnj.d fa0, fa5, fa0
+; RV64IFD-NEXT:  .LBB20_2:
 ; RV64IFD-NEXT:    ret
 ;
 ; RV32I-LABEL: trunc_f64:
@@ -833,11 +851,17 @@ define double @rint_f64(double %a) nounwind {
 ;
 ; RV64IFD-LABEL: rint_f64:
 ; RV64IFD:       # %bb.0:
-; RV64IFD-NEXT:    addi sp, sp, -16
-; RV64IFD-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64IFD-NEXT:    call rint
-; RV64IFD-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64IFD-NEXT:    addi sp, sp, 16
+; RV64IFD-NEXT:    li a0, 1075
+; RV64IFD-NEXT:    slli a0, a0, 52
+; RV64IFD-NEXT:    fabs.d fa5, fa0
+; RV64IFD-NEXT:    fmv.d.x fa4, a0
+; RV64IFD-NEXT:    flt.d a0, fa5, fa4
+; RV64IFD-NEXT:    beqz a0, .LBB21_2
+; RV64IFD-NEXT:  # %bb.1:
+; RV64IFD-NEXT:    fcvt.l.d a0, fa0
+; RV64IFD-NEXT:    fcvt.d.l fa5, a0
+; RV64IFD-NEXT:    fsgnj.d fa0, fa5, fa0
+; RV64IFD-NEXT:  .LBB21_2:
 ; RV64IFD-NEXT:    ret
 ;
 ; RV32I-LABEL: rint_f64:
@@ -913,11 +937,17 @@ define double @round_f64(double %a) nounwind {
 ;
 ; RV64IFD-LABEL: round_f64:
 ; RV64IFD:       # %bb.0:
-; RV64IFD-NEXT:    addi sp, sp, -16
-; RV64IFD-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64IFD-NEXT:    call round
-; RV64IFD-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64IFD-NEXT:    addi sp, sp, 16
+; RV64IFD-NEXT:    li a0, 1075
+; RV64IFD-NEXT:    slli a0, a0, 52
+; RV64IFD-NEXT:    fabs.d fa5, fa0
+; RV64IFD-NEXT:    fmv.d.x fa4, a0
+; RV64IFD-NEXT:    flt.d a0, fa5, fa4
+; RV64IFD-NEXT:    beqz a0, .LBB23_2
+; RV64IFD-NEXT:  # %bb.1:
+; RV64IFD-NEXT:    fcvt.l.d a0, fa0, rmm
+; RV64IFD-NEXT:    fcvt.d.l fa5, a0, rmm
+; RV64IFD-NEXT:    fsgnj.d fa0, fa5, fa0
+; RV64IFD-NEXT:  .LBB23_2:
 ; RV64IFD-NEXT:    ret
 ;
 ; RV32I-LABEL: round_f64:
@@ -953,11 +983,17 @@ define double @roundeven_f64(double %a) nounwind {
 ;
 ; RV64IFD-LABEL: roundeven_f64:
 ; RV64IFD:       # %bb.0:
-; RV64IFD-NEXT:    addi sp, sp, -16
-; RV64IFD-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64IFD-NEXT:    call roundeven
-; RV64IFD-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64IFD-NEXT:    addi sp, sp, 16
+; RV64IFD-NEXT:    li a0, 1075
+; RV64IFD-NEXT:    slli a0, a0, 52
+; RV64IFD-NEXT:    fabs.d fa5, fa0
+; RV64IFD-NEXT:    fmv.d.x fa4, a0
+; RV64IFD-NEXT:    flt.d a0, fa5, fa4
+; RV64IFD-NEXT:    beqz a0, .LBB24_2
+; RV64IFD-NEXT:  # %bb.1:
+; RV64IFD-NEXT:    fcvt.l.d a0, fa0, rne
+; RV64IFD-NEXT:    fcvt.d.l fa5, a0, rne
+; RV64IFD-NEXT:    fsgnj.d fa0, fa5, fa0
+; RV64IFD-NEXT:  .LBB24_2:
 ; RV64IFD-NEXT:    ret
 ;
 ; RV32I-LABEL: roundeven_f64:
@@ -1193,17 +1229,17 @@ define i1 @isinf_q_fpclass(fp128 %x) {
 ; RV64IFD-NEXT:    srli a3, a3, 1
 ; RV64IFD-NEXT:    sltiu a0, a0, 0
 ; RV64IFD-NEXT:    xor a1, a1, a3
-; RV64IFD-NEXT:    sub a2, a3, a2
-; RV64IFD-NEXT:    mv a1, a1
-; RV64IFD-NEXT:    lui a3, 16383
-; RV64IFD-NEXT:    sub a2, a2, a0
-; RV64IFD-NEXT:    slli a3, a3, 37
-; RV64IFD-NEXT:    snez a1, a1
-; RV64IFD-NEXT:    beq a2, a3, .LBB28_2
+; RV64IFD-NEXT:    sub a3, a3, a2
+; RV64IFD-NEXT:    mv a2, a1
+; RV64IFD-NEXT:    lui a4, 16383
+; RV64IFD-NEXT:    sub a1, a3, a0
+; RV64IFD-NEXT:    slli a3, a4, 37
+; RV64IFD-NEXT:    snez a2, a2
+; RV64IFD-NEXT:    beq a1, a3, .LBB28_2
 ; RV64IFD-NEXT:  # %bb.1:
-; RV64IFD-NEXT:    sltu a0, a2, a3
+; RV64IFD-NEXT:    sltu a0, a1, a3
 ; RV64IFD-NEXT:  .LBB28_2:
-; RV64IFD-NEXT:    xori a1, a1, 1
+; RV64IFD-NEXT:    xori a1, a2, 1
 ; RV64IFD-NEXT:    and a0, a0, a1
 ; RV64IFD-NEXT:    ret
 ;
@@ -1257,17 +1293,17 @@ define i1 @isinf_q_fpclass(fp128 %x) {
 ; RV64I-NEXT:    srli a3, a3, 1
 ; RV64I-NEXT:    sltiu a0, a0, 0
 ; RV64I-NEXT:    xor a1, a1, a3
-; RV64I-NEXT:    sub a2, a3, a2
-; RV64I-NEXT:    mv a1, a1
-; RV64I-NEXT:    lui a3, 16383
-; RV64I-NEXT:    sub a2, a2, a0
-; RV64I-NEXT:    slli a3, a3, 37
-; RV64I-NEXT:    snez a1, a1
-; RV64I-NEXT:    beq a2, a3, .LBB28_2
+; RV64I-NEXT:    sub a3, a3, a2
+; RV64I-NEXT:    mv a2, a1
+; RV64I-NEXT:    lui a4, 16383
+; RV64I-NEXT:    sub a1, a3, a0
+; RV64I-NEXT:    slli a3, a4, 37
+; RV64I-NEXT:    snez a2, a2
+; RV64I-NEXT:    beq a1, a3, .LBB28_2
 ; RV64I-NEXT:  # %bb.1:
-; RV64I-NEXT:    sltu a0, a2, a3
+; RV64I-NEXT:    sltu a0, a1, a3
 ; RV64I-NEXT:  .LBB28_2:
-; RV64I-NEXT:    xori a1, a1, 1
+; RV64I-NEXT:    xori a1, a2, 1
 ; RV64I-NEXT:    and a0, a0, a1
 ; RV64I-NEXT:    ret
   %1 = call i1 @llvm.is.fpclass.f128(fp128 %x, i32 256)  ; positive infinity
@@ -1332,17 +1368,17 @@ define i1 @isinf_or_zero_q_fpclass(fp128 %x) {
 ; RV64IFD-NEXT:    xor a1, a1, a3
 ; RV64IFD-NEXT:    sltiu a0, a0, 0
 ; RV64IFD-NEXT:    mv a1, a1
-; RV64IFD-NEXT:    sub a3, a3, a2
+; RV64IFD-NEXT:    sub a2, a3, a2
 ; RV64IFD-NEXT:    lui a4, 16383
-; RV64IFD-NEXT:    sub a3, a3, a0
+; RV64IFD-NEXT:    sub a2, a2, a0
 ; RV64IFD-NEXT:    slli a4, a4, 37
-; RV64IFD-NEXT:    snez a2, a1
+; RV64IFD-NEXT:    snez a3, a1
 ; RV64IFD-NEXT:    seqz a1, a5
-; RV64IFD-NEXT:    beq a3, a4, .LBB29_2
+; RV64IFD-NEXT:    beq a2, a4, .LBB29_2
 ; RV64IFD-NEXT:  # %bb.1:
-; RV64IFD-NEXT:    sltu a0, a3, a4
+; RV64IFD-NEXT:    sltu a0, a2, a4
 ; RV64IFD-NEXT:  .LBB29_2:
-; RV64IFD-NEXT:    xori a2, a2, 1
+; RV64IFD-NEXT:    xori a2, a3, 1
 ; RV64IFD-NEXT:    and a0, a0, a2
 ; RV64IFD-NEXT:    or a0, a1, a0
 ; RV64IFD-NEXT:    ret
@@ -1404,17 +1440,17 @@ define i1 @isinf_or_zero_q_fpclass(fp128 %x) {
 ; RV64I-NEXT:    xor a1, a1, a3
 ; RV64I-NEXT:    sltiu a0, a0, 0
 ; RV64I-NEXT:    mv a1, a1
-; RV64I-NEXT:    sub a3, a3, a2
+; RV64I-NEXT:    sub a2, a3, a2
 ; RV64I-NEXT:    lui a4, 16383
-; RV64I-NEXT:    sub a3, a3, a0
+; RV64I-NEXT:    sub a2, a2, a0
 ; RV64I-NEXT:    slli a4, a4, 37
-; RV64I-NEXT:    snez a2, a1
+; RV64I-NEXT:    snez a3, a1
 ; RV64I-NEXT:    seqz a1, a5
-; RV64I-NEXT:    beq a3, a4, .LBB29_2
+; RV64I-NEXT:    beq a2, a4, .LBB29_2
 ; RV64I-NEXT:  # %bb.1:
-; RV64I-NEXT:    sltu a0, a3, a4
+; RV64I-NEXT:    sltu a0, a2, a4
 ; RV64I-NEXT:  .LBB29_2:
-; RV64I-NEXT:    xori a2, a2, 1
+; RV64I-NEXT:    xori a2, a3, 1
 ; RV64I-NEXT:    and a0, a0, a2
 ; RV64I-NEXT:    or a0, a1, a0
 ; RV64I-NEXT:    ret

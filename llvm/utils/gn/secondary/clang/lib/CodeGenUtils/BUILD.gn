@@ -7,11 +7,18 @@ static_library("CodeGenUtils") {
     "//llvm/lib/Support",
   ]
   sources = [
+    "BackendDiagnosticHandler.cpp",
     "CallUtils.cpp",
     "ClassUtils.cpp",
-    "CodeGenUtils.cpp",
+    "EHPersonality.cpp",
     "ExprUtils.cpp",
     "FunctionUtils.cpp",
     "ItaniumCXXABIUtils.cpp",
+    "LoopAttributes.cpp",
+    "ModuleUtils.cpp",
+    "RecordLayoutUtils.cpp",
+    "StmtUtils.cpp",
+    "TBAAUtils.cpp",
+    "TargetUtils.cpp",
   ]
 }

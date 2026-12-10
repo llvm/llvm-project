@@ -26,6 +26,17 @@
 using namespace clang;
 using namespace ento;
 
+// Checks that the first two parameters are pointers to the unqualified type
+// \p Pointee. The caller must ensure that there are at least two parameters.
+static bool areFirstTwoParamsPointersTo(const FunctionProtoType *FPT,
+                                        QualType Pointee) {
+  auto IsPointerToPointee = [Pointee](QualType ParamTy) {
+    const PointerType *PT = ParamTy->getAs<PointerType>();
+    return PT && PT->getPointeeType().getUnqualifiedType() == Pointee;
+  };
+  return llvm::all_of(FPT->param_types().take_front(2), IsPointerToPointee);
+}
+
 static bool isArc4RandomAvailable(const ASTContext &Ctx) {
   const llvm::Triple &T = Ctx.getTargetInfo().getTriple();
   return T.getVendor() == llvm::Triple::Apple ||
@@ -103,8 +114,8 @@ public:
   // Helpers.
   bool checkCall_strCommon(const CallExpr *CE, const FunctionDecl *FD);
 
-  typedef void (WalkAST::*FnCheck)(const CallExpr *, const FunctionDecl *);
-  typedef void (WalkAST::*MsgCheck)(const ObjCMessageExpr *);
+  using FnCheck = void (WalkAST::*)(const CallExpr *, const FunctionDecl *);
+  using MsgCheck = void (WalkAST::*)(const ObjCMessageExpr *);
 
   // Checker-specific methods.
   void checkLoopConditionForFloat(const ForStmt *FS);
@@ -365,15 +376,9 @@ void WalkAST::checkCall_bcmp(const CallExpr *CE, const FunctionDecl *FD) {
   if (FPT->getNumParams() != 3)
     return;
 
-  for (int i = 0; i < 2; i++) {
-    // Verify the first and second argument type is void*.
-    const PointerType *PT = FPT->getParamType(i)->getAs<PointerType>();
-    if (!PT)
-      return;
-
-    if (PT->getPointeeType().getUnqualifiedType() != BR.getContext().VoidTy)
-      return;
-  }
+  // Verify the first and second argument type is void*.
+  if (!areFirstTwoParamsPointersTo(FPT, BR.getContext().VoidTy))
+    return;
 
   // Verify the third argument type is integer.
   if (!FPT->getParamType(2)->isIntegralOrUnscopedEnumerationType())
@@ -407,15 +412,9 @@ void WalkAST::checkCall_bcopy(const CallExpr *CE, const FunctionDecl *FD) {
   if (FPT->getNumParams() != 3)
     return;
 
-  for (int i = 0; i < 2; i++) {
-    // Verify the first and second argument type is void*.
-    const PointerType *PT = FPT->getParamType(i)->getAs<PointerType>();
-    if (!PT)
-      return;
-
-    if (PT->getPointeeType().getUnqualifiedType() != BR.getContext().VoidTy)
-      return;
-  }
+  // Verify the first and second argument type is void*.
+  if (!areFirstTwoParamsPointersTo(FPT, BR.getContext().VoidTy))
+    return;
 
   // Verify the third argument type is integer.
   if (!FPT->getParamType(2)->isIntegralOrUnscopedEnumerationType())
@@ -544,10 +543,9 @@ void WalkAST::checkCall_getpw(const CallExpr *CE, const FunctionDecl *FD) {
   PathDiagnosticLocation CELoc =
     PathDiagnosticLocation::createBegin(CE, BR.getSourceManager(), AC);
   BR.EmitBasicReport(AC->getDecl(), filter.checkName_getpw,
-                     "Potential buffer overflow in call to 'getpw'",
-                     "Security",
+                     "Potential buffer overflow in call to 'getpw'", "Security",
                      "The getpw() function is dangerous as it may overflow the "
-                     "provided buffer. It is obsoleted by getpwuid().",
+                     "provided buffer; it is obsoleted by getpwuid()",
                      CELoc, CE->getCallee()->getSourceRange());
 }
 
@@ -588,7 +586,7 @@ void WalkAST::checkCall_mktemp(const CallExpr *CE, const FunctionDecl *FD) {
                      "Potential insecure temporary file in call 'mktemp'",
                      "Security",
                      "Call to function 'mktemp' is insecure as it always "
-                     "creates or uses insecure temporary file.  Use 'mkstemp' "
+                     "creates or uses insecure temporary file; use 'mkstemp' "
                      "instead",
                      CELoc, CE->getCallee()->getSourceRange());
 }
@@ -629,7 +627,6 @@ void WalkAST::checkCall_mkstemp(const CallExpr *CE, const FunctionDecl *FD) {
 
   // Count the number of X's, taking into account a possible cutoff suffix.
   StringRef str = strArg->getString();
-  unsigned numX = 0;
   unsigned n = str.size();
 
   // Take into account the suffix.
@@ -647,8 +644,7 @@ void WalkAST::checkCall_mkstemp(const CallExpr *CE, const FunctionDecl *FD) {
     n = (n > suffix) ? n - suffix : 0;
   }
 
-  for (unsigned i = 0; i < n; ++i)
-    if (str[i] == 'X') ++numX;
+  unsigned numX = llvm::count(str.take_front(n), 'X');
 
   if (numX >= 6)
     return;
@@ -708,9 +704,9 @@ void WalkAST::checkCall_strcpy(const CallExpr *CE, const FunctionDecl *FD) {
                      "call 'strcpy'",
                      "Security",
                      "Call to function 'strcpy' is insecure as it does not "
-                     "provide bounding of the memory buffer. Replace "
+                     "provide bounding of the memory buffer; replace "
                      "unbounded copy functions with analogous functions that "
-                     "support length arguments such as 'strlcpy'. CWE-119.",
+                     "support length arguments such as 'strlcpy'; CWE-119",
                      CELoc, CE->getCallee()->getSourceRange());
 }
 
@@ -736,9 +732,9 @@ void WalkAST::checkCall_strcat(const CallExpr *CE, const FunctionDecl *FD) {
                      "call 'strcat'",
                      "Security",
                      "Call to function 'strcat' is insecure as it does not "
-                     "provide bounding of the memory buffer. Replace "
+                     "provide bounding of the memory buffer; replace "
                      "unbounded copy functions with analogous functions that "
-                     "support length arguments such as 'strlcat'. CWE-119.",
+                     "support length arguments such as 'strlcat'; CWE-119",
                      CELoc, CE->getCallee()->getSourceRange());
 }
 
@@ -812,7 +808,7 @@ void WalkAST::checkDeprecatedOrUnsafeBufferHandling(const CallExpr *CE,
   }
 
   Out2 << "security checks introduced "
-          "in the C11 standard. Replace with analogous functions that "
+          "in the C11 standard; replace with analogous functions that "
           "support length arguments or provides boundary checks such as '"
        << Name << "_s' in case of C11";
 
@@ -838,17 +834,9 @@ bool WalkAST::checkCall_strCommon(const CallExpr *CE, const FunctionDecl *FD) {
   if (numArgs != 2 && numArgs != 3)
     return false;
 
-  // Verify the type for both arguments.
-  for (int i = 0; i < 2; i++) {
-    // Verify that the arguments are pointers.
-    const PointerType *PT = FPT->getParamType(i)->getAs<PointerType>();
-    if (!PT)
-      return false;
-
-    // Verify that the argument is a 'char*'.
-    if (PT->getPointeeType().getUnqualifiedType() != BR.getContext().CharTy)
-      return false;
-  }
+  // Verify that both arguments are 'char*'.
+  if (!areFirstTwoParamsPointersTo(FPT, BR.getContext().CharTy))
+    return false;
 
   return true;
 }
@@ -892,8 +880,8 @@ void WalkAST::checkCall_rand(const CallExpr *CE, const FunctionDecl *FD) {
   SmallString<256> buf2;
   llvm::raw_svector_ostream os2(buf2);
   os2 << "Function '" << *FD
-      << "' is obsolete because it implements a poor random number generator."
-      << "  Use 'arc4random' instead";
+      << "' is obsolete because it implements a poor random number generator;"
+      << " use 'arc4random' instead";
 
   PathDiagnosticLocation CELoc =
     PathDiagnosticLocation::createBegin(CE, BR.getSourceManager(), AC);
@@ -922,8 +910,9 @@ void WalkAST::checkCall_random(const CallExpr *CE, const FunctionDecl *FD) {
                      "'random' is not a secure random number generator",
                      "Security",
                      "The 'random' function produces a sequence of values that "
-                     "an adversary may be able to predict.  Use 'arc4random' "
-                     "instead", CELoc, CE->getCallee()->getSourceRange());
+                     "an adversary may be able to predict; use 'arc4random' "
+                     "instead",
+                     CELoc, CE->getCallee()->getSourceRange());
 }
 
 //===----------------------------------------------------------------------===//
@@ -943,8 +932,8 @@ void WalkAST::checkCall_vfork(const CallExpr *CE, const FunctionDecl *FD) {
                      "call 'vfork'",
                      "Security",
                      "Call to function 'vfork' is insecure as it can lead to "
-                     "denial of service situations in the parent process. "
-                     "Replace calls to vfork with calls to the safer "
+                     "denial of service situations in the parent process; "
+                     "replace calls to vfork with calls to the safer "
                      "'posix_spawn' function",
                      CELoc, CE->getCallee()->getSourceRange());
 }
@@ -994,8 +983,8 @@ void WalkAST::checkMsg_decodeValueOfObjCType(const ObjCMessageExpr *ME) {
       AC->getDecl(), filter.checkName_decodeValueOfObjCType,
       "Potential buffer overflow in '-decodeValueOfObjCType:at:'", "Security",
       "Deprecated method '-decodeValueOfObjCType:at:' is insecure "
-      "as it can lead to potential buffer overflows. Use the safer "
-      "'-decodeValueOfObjCType:at:size:' method.",
+      "as it can lead to potential buffer overflows; use the safer "
+      "'-decodeValueOfObjCType:at:size:' method",
       MELoc, ME->getSourceRange());
 }
 
@@ -1052,9 +1041,11 @@ void WalkAST::checkUncheckedReturnValue(CallExpr *CE) {
     return;
 
   // The arguments must be integers.
-  for (unsigned i = 0; i < FTP->getNumParams(); i++)
-    if (!FTP->getParamType(i)->isIntegralOrUnscopedEnumerationType())
-      return;
+  auto IsIntegral = [](QualType T) {
+    return T->isIntegralOrUnscopedEnumerationType();
+  };
+  if (!llvm::all_of(FTP->param_types(), IsIntegral))
+    return;
 
   // Issue a warning.
   SmallString<256> buf1;
@@ -1064,7 +1055,7 @@ void WalkAST::checkUncheckedReturnValue(CallExpr *CE) {
   SmallString<256> buf2;
   llvm::raw_svector_ostream os2(buf2);
   os2 << "The return value from the call to '" << *FD
-      << "' is not checked.  If an error occurs in '" << *FD
+      << "' is not checked; if an error occurs in '" << *FD
       << "', the following code may execute with unexpected privileges";
 
   PathDiagnosticLocation CELoc =

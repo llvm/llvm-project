@@ -37319,22 +37319,22 @@ define void @test_nontemporal_vp_scatter_nxv64i8_P1(<vscale x 64 x i8> %val, <vs
 ; CHECK-RV64V-NEXT:    vl8re64.v v8, (s2)
 ; CHECK-RV64V-NEXT:    add a7, s2, a0
 ; CHECK-RV64V-NEXT:    add a5, s2, a5
-; CHECK-RV64V-NEXT:    add a6, s2, a6
+; CHECK-RV64V-NEXT:    add s2, s2, a6
 ; CHECK-RV64V-NEXT:    mv a0, a4
 ; CHECK-RV64V-NEXT:    bltu a4, s0, .LBB915_6
 ; CHECK-RV64V-NEXT:  # %bb.5:
 ; CHECK-RV64V-NEXT:    mv a0, s0
 ; CHECK-RV64V-NEXT:  .LBB915_6:
 ; CHECK-RV64V-NEXT:    vl8re64.v v16, (a7)
-; CHECK-RV64V-NEXT:    csrr a7, vlenb
-; CHECK-RV64V-NEXT:    slli a7, a7, 3
-; CHECK-RV64V-NEXT:    add a7, sp, a7
-; CHECK-RV64V-NEXT:    addi a7, a7, 16
-; CHECK-RV64V-NEXT:    vs8r.v v16, (a7) # vscale x 64-byte Folded Spill
+; CHECK-RV64V-NEXT:    csrr a6, vlenb
+; CHECK-RV64V-NEXT:    slli a6, a6, 3
+; CHECK-RV64V-NEXT:    add a6, sp, a6
+; CHECK-RV64V-NEXT:    addi a6, a6, 16
+; CHECK-RV64V-NEXT:    vs8r.v v16, (a6) # vscale x 64-byte Folded Spill
 ; CHECK-RV64V-NEXT:    vl8re64.v v16, (a5)
 ; CHECK-RV64V-NEXT:    addi a5, sp, 16
 ; CHECK-RV64V-NEXT:    vs8r.v v16, (a5) # vscale x 64-byte Folded Spill
-; CHECK-RV64V-NEXT:    vl8re64.v v0, (a6)
+; CHECK-RV64V-NEXT:    vl8re64.v v0, (s2)
 ; CHECK-RV64V-NEXT:    csrr a5, vlenb
 ; CHECK-RV64V-NEXT:    slli a5, a5, 4
 ; CHECK-RV64V-NEXT:    mv a6, a5
@@ -37629,22 +37629,22 @@ define void @test_nontemporal_vp_scatter_nxv64i8_P1(<vscale x 64 x i8> %val, <vs
 ; CHECK-RV64VC-NEXT:    vl8re64.v v8, (s2)
 ; CHECK-RV64VC-NEXT:    add a7, s2, a0
 ; CHECK-RV64VC-NEXT:    add a5, a5, s2
-; CHECK-RV64VC-NEXT:    add a6, a6, s2
+; CHECK-RV64VC-NEXT:    add s2, s2, a6
 ; CHECK-RV64VC-NEXT:    mv a0, a4
 ; CHECK-RV64VC-NEXT:    bltu a4, s0, .LBB915_6
 ; CHECK-RV64VC-NEXT:  # %bb.5:
 ; CHECK-RV64VC-NEXT:    mv a0, s0
 ; CHECK-RV64VC-NEXT:  .LBB915_6:
 ; CHECK-RV64VC-NEXT:    vl8re64.v v16, (a7)
-; CHECK-RV64VC-NEXT:    csrr a7, vlenb
-; CHECK-RV64VC-NEXT:    slli a7, a7, 3
-; CHECK-RV64VC-NEXT:    add a7, a7, sp
-; CHECK-RV64VC-NEXT:    addi a7, a7, 16
-; CHECK-RV64VC-NEXT:    vs8r.v v16, (a7) # vscale x 64-byte Folded Spill
+; CHECK-RV64VC-NEXT:    csrr a6, vlenb
+; CHECK-RV64VC-NEXT:    slli a6, a6, 3
+; CHECK-RV64VC-NEXT:    add a6, a6, sp
+; CHECK-RV64VC-NEXT:    addi a6, a6, 16
+; CHECK-RV64VC-NEXT:    vs8r.v v16, (a6) # vscale x 64-byte Folded Spill
 ; CHECK-RV64VC-NEXT:    vl8re64.v v16, (a5)
 ; CHECK-RV64VC-NEXT:    addi a5, sp, 16
 ; CHECK-RV64VC-NEXT:    vs8r.v v16, (a5) # vscale x 64-byte Folded Spill
-; CHECK-RV64VC-NEXT:    vl8re64.v v0, (a6)
+; CHECK-RV64VC-NEXT:    vl8re64.v v0, (s2)
 ; CHECK-RV64VC-NEXT:    csrr a5, vlenb
 ; CHECK-RV64VC-NEXT:    slli a5, a5, 4
 ; CHECK-RV64VC-NEXT:    mv a6, a5
@@ -37944,22 +37944,22 @@ define void @test_nontemporal_vp_scatter_nxv64i8_PALL(<vscale x 64 x i8> %val, <
 ; CHECK-RV64V-NEXT:    vl8re64.v v8, (s2)
 ; CHECK-RV64V-NEXT:    add a7, s2, a0
 ; CHECK-RV64V-NEXT:    add a5, s2, a5
-; CHECK-RV64V-NEXT:    add a6, s2, a6
+; CHECK-RV64V-NEXT:    add s2, s2, a6
 ; CHECK-RV64V-NEXT:    mv a0, a4
 ; CHECK-RV64V-NEXT:    bltu a4, s0, .LBB916_6
 ; CHECK-RV64V-NEXT:  # %bb.5:
 ; CHECK-RV64V-NEXT:    mv a0, s0
 ; CHECK-RV64V-NEXT:  .LBB916_6:
 ; CHECK-RV64V-NEXT:    vl8re64.v v16, (a7)
-; CHECK-RV64V-NEXT:    csrr a7, vlenb
-; CHECK-RV64V-NEXT:    slli a7, a7, 3
-; CHECK-RV64V-NEXT:    add a7, sp, a7
-; CHECK-RV64V-NEXT:    addi a7, a7, 16
-; CHECK-RV64V-NEXT:    vs8r.v v16, (a7) # vscale x 64-byte Folded Spill
+; CHECK-RV64V-NEXT:    csrr a6, vlenb
+; CHECK-RV64V-NEXT:    slli a6, a6, 3
+; CHECK-RV64V-NEXT:    add a6, sp, a6
+; CHECK-RV64V-NEXT:    addi a6, a6, 16
+; CHECK-RV64V-NEXT:    vs8r.v v16, (a6) # vscale x 64-byte Folded Spill
 ; CHECK-RV64V-NEXT:    vl8re64.v v16, (a5)
 ; CHECK-RV64V-NEXT:    addi a5, sp, 16
 ; CHECK-RV64V-NEXT:    vs8r.v v16, (a5) # vscale x 64-byte Folded Spill
-; CHECK-RV64V-NEXT:    vl8re64.v v0, (a6)
+; CHECK-RV64V-NEXT:    vl8re64.v v0, (s2)
 ; CHECK-RV64V-NEXT:    csrr a5, vlenb
 ; CHECK-RV64V-NEXT:    slli a5, a5, 4
 ; CHECK-RV64V-NEXT:    mv a6, a5
@@ -38254,22 +38254,22 @@ define void @test_nontemporal_vp_scatter_nxv64i8_PALL(<vscale x 64 x i8> %val, <
 ; CHECK-RV64VC-NEXT:    vl8re64.v v8, (s2)
 ; CHECK-RV64VC-NEXT:    add a7, s2, a0
 ; CHECK-RV64VC-NEXT:    add a5, a5, s2
-; CHECK-RV64VC-NEXT:    add a6, a6, s2
+; CHECK-RV64VC-NEXT:    add s2, s2, a6
 ; CHECK-RV64VC-NEXT:    mv a0, a4
 ; CHECK-RV64VC-NEXT:    bltu a4, s0, .LBB916_6
 ; CHECK-RV64VC-NEXT:  # %bb.5:
 ; CHECK-RV64VC-NEXT:    mv a0, s0
 ; CHECK-RV64VC-NEXT:  .LBB916_6:
 ; CHECK-RV64VC-NEXT:    vl8re64.v v16, (a7)
-; CHECK-RV64VC-NEXT:    csrr a7, vlenb
-; CHECK-RV64VC-NEXT:    slli a7, a7, 3
-; CHECK-RV64VC-NEXT:    add a7, a7, sp
-; CHECK-RV64VC-NEXT:    addi a7, a7, 16
-; CHECK-RV64VC-NEXT:    vs8r.v v16, (a7) # vscale x 64-byte Folded Spill
+; CHECK-RV64VC-NEXT:    csrr a6, vlenb
+; CHECK-RV64VC-NEXT:    slli a6, a6, 3
+; CHECK-RV64VC-NEXT:    add a6, a6, sp
+; CHECK-RV64VC-NEXT:    addi a6, a6, 16
+; CHECK-RV64VC-NEXT:    vs8r.v v16, (a6) # vscale x 64-byte Folded Spill
 ; CHECK-RV64VC-NEXT:    vl8re64.v v16, (a5)
 ; CHECK-RV64VC-NEXT:    addi a5, sp, 16
 ; CHECK-RV64VC-NEXT:    vs8r.v v16, (a5) # vscale x 64-byte Folded Spill
-; CHECK-RV64VC-NEXT:    vl8re64.v v0, (a6)
+; CHECK-RV64VC-NEXT:    vl8re64.v v0, (s2)
 ; CHECK-RV64VC-NEXT:    csrr a5, vlenb
 ; CHECK-RV64VC-NEXT:    slli a5, a5, 4
 ; CHECK-RV64VC-NEXT:    mv a6, a5
@@ -38569,22 +38569,22 @@ define void @test_nontemporal_vp_scatter_nxv64i8_S1(<vscale x 64 x i8> %val, <vs
 ; CHECK-RV64V-NEXT:    vl8re64.v v8, (s2)
 ; CHECK-RV64V-NEXT:    add a7, s2, a0
 ; CHECK-RV64V-NEXT:    add a5, s2, a5
-; CHECK-RV64V-NEXT:    add a6, s2, a6
+; CHECK-RV64V-NEXT:    add s2, s2, a6
 ; CHECK-RV64V-NEXT:    mv a0, a4
 ; CHECK-RV64V-NEXT:    bltu a4, s0, .LBB917_6
 ; CHECK-RV64V-NEXT:  # %bb.5:
 ; CHECK-RV64V-NEXT:    mv a0, s0
 ; CHECK-RV64V-NEXT:  .LBB917_6:
 ; CHECK-RV64V-NEXT:    vl8re64.v v16, (a7)
-; CHECK-RV64V-NEXT:    csrr a7, vlenb
-; CHECK-RV64V-NEXT:    slli a7, a7, 3
-; CHECK-RV64V-NEXT:    add a7, sp, a7
-; CHECK-RV64V-NEXT:    addi a7, a7, 16
-; CHECK-RV64V-NEXT:    vs8r.v v16, (a7) # vscale x 64-byte Folded Spill
+; CHECK-RV64V-NEXT:    csrr a6, vlenb
+; CHECK-RV64V-NEXT:    slli a6, a6, 3
+; CHECK-RV64V-NEXT:    add a6, sp, a6
+; CHECK-RV64V-NEXT:    addi a6, a6, 16
+; CHECK-RV64V-NEXT:    vs8r.v v16, (a6) # vscale x 64-byte Folded Spill
 ; CHECK-RV64V-NEXT:    vl8re64.v v16, (a5)
 ; CHECK-RV64V-NEXT:    addi a5, sp, 16
 ; CHECK-RV64V-NEXT:    vs8r.v v16, (a5) # vscale x 64-byte Folded Spill
-; CHECK-RV64V-NEXT:    vl8re64.v v0, (a6)
+; CHECK-RV64V-NEXT:    vl8re64.v v0, (s2)
 ; CHECK-RV64V-NEXT:    csrr a5, vlenb
 ; CHECK-RV64V-NEXT:    slli a5, a5, 4
 ; CHECK-RV64V-NEXT:    mv a6, a5
@@ -38879,22 +38879,22 @@ define void @test_nontemporal_vp_scatter_nxv64i8_S1(<vscale x 64 x i8> %val, <vs
 ; CHECK-RV64VC-NEXT:    vl8re64.v v8, (s2)
 ; CHECK-RV64VC-NEXT:    add a7, s2, a0
 ; CHECK-RV64VC-NEXT:    add a5, a5, s2
-; CHECK-RV64VC-NEXT:    add a6, a6, s2
+; CHECK-RV64VC-NEXT:    add s2, s2, a6
 ; CHECK-RV64VC-NEXT:    mv a0, a4
 ; CHECK-RV64VC-NEXT:    bltu a4, s0, .LBB917_6
 ; CHECK-RV64VC-NEXT:  # %bb.5:
 ; CHECK-RV64VC-NEXT:    mv a0, s0
 ; CHECK-RV64VC-NEXT:  .LBB917_6:
 ; CHECK-RV64VC-NEXT:    vl8re64.v v16, (a7)
-; CHECK-RV64VC-NEXT:    csrr a7, vlenb
-; CHECK-RV64VC-NEXT:    slli a7, a7, 3
-; CHECK-RV64VC-NEXT:    add a7, a7, sp
-; CHECK-RV64VC-NEXT:    addi a7, a7, 16
-; CHECK-RV64VC-NEXT:    vs8r.v v16, (a7) # vscale x 64-byte Folded Spill
+; CHECK-RV64VC-NEXT:    csrr a6, vlenb
+; CHECK-RV64VC-NEXT:    slli a6, a6, 3
+; CHECK-RV64VC-NEXT:    add a6, a6, sp
+; CHECK-RV64VC-NEXT:    addi a6, a6, 16
+; CHECK-RV64VC-NEXT:    vs8r.v v16, (a6) # vscale x 64-byte Folded Spill
 ; CHECK-RV64VC-NEXT:    vl8re64.v v16, (a5)
 ; CHECK-RV64VC-NEXT:    addi a5, sp, 16
 ; CHECK-RV64VC-NEXT:    vs8r.v v16, (a5) # vscale x 64-byte Folded Spill
-; CHECK-RV64VC-NEXT:    vl8re64.v v0, (a6)
+; CHECK-RV64VC-NEXT:    vl8re64.v v0, (s2)
 ; CHECK-RV64VC-NEXT:    csrr a5, vlenb
 ; CHECK-RV64VC-NEXT:    slli a5, a5, 4
 ; CHECK-RV64VC-NEXT:    mv a6, a5
@@ -39194,22 +39194,22 @@ define void @test_nontemporal_vp_scatter_nxv64i8_ALL(<vscale x 64 x i8> %val, <v
 ; CHECK-RV64V-NEXT:    vl8re64.v v8, (s2)
 ; CHECK-RV64V-NEXT:    add a7, s2, a0
 ; CHECK-RV64V-NEXT:    add a5, s2, a5
-; CHECK-RV64V-NEXT:    add a6, s2, a6
+; CHECK-RV64V-NEXT:    add s2, s2, a6
 ; CHECK-RV64V-NEXT:    mv a0, a4
 ; CHECK-RV64V-NEXT:    bltu a4, s0, .LBB918_6
 ; CHECK-RV64V-NEXT:  # %bb.5:
 ; CHECK-RV64V-NEXT:    mv a0, s0
 ; CHECK-RV64V-NEXT:  .LBB918_6:
 ; CHECK-RV64V-NEXT:    vl8re64.v v16, (a7)
-; CHECK-RV64V-NEXT:    csrr a7, vlenb
-; CHECK-RV64V-NEXT:    slli a7, a7, 3
-; CHECK-RV64V-NEXT:    add a7, sp, a7
-; CHECK-RV64V-NEXT:    addi a7, a7, 16
-; CHECK-RV64V-NEXT:    vs8r.v v16, (a7) # vscale x 64-byte Folded Spill
+; CHECK-RV64V-NEXT:    csrr a6, vlenb
+; CHECK-RV64V-NEXT:    slli a6, a6, 3
+; CHECK-RV64V-NEXT:    add a6, sp, a6
+; CHECK-RV64V-NEXT:    addi a6, a6, 16
+; CHECK-RV64V-NEXT:    vs8r.v v16, (a6) # vscale x 64-byte Folded Spill
 ; CHECK-RV64V-NEXT:    vl8re64.v v16, (a5)
 ; CHECK-RV64V-NEXT:    addi a5, sp, 16
 ; CHECK-RV64V-NEXT:    vs8r.v v16, (a5) # vscale x 64-byte Folded Spill
-; CHECK-RV64V-NEXT:    vl8re64.v v0, (a6)
+; CHECK-RV64V-NEXT:    vl8re64.v v0, (s2)
 ; CHECK-RV64V-NEXT:    csrr a5, vlenb
 ; CHECK-RV64V-NEXT:    slli a5, a5, 4
 ; CHECK-RV64V-NEXT:    mv a6, a5
@@ -39504,22 +39504,22 @@ define void @test_nontemporal_vp_scatter_nxv64i8_ALL(<vscale x 64 x i8> %val, <v
 ; CHECK-RV64VC-NEXT:    vl8re64.v v8, (s2)
 ; CHECK-RV64VC-NEXT:    add a7, s2, a0
 ; CHECK-RV64VC-NEXT:    add a5, a5, s2
-; CHECK-RV64VC-NEXT:    add a6, a6, s2
+; CHECK-RV64VC-NEXT:    add s2, s2, a6
 ; CHECK-RV64VC-NEXT:    mv a0, a4
 ; CHECK-RV64VC-NEXT:    bltu a4, s0, .LBB918_6
 ; CHECK-RV64VC-NEXT:  # %bb.5:
 ; CHECK-RV64VC-NEXT:    mv a0, s0
 ; CHECK-RV64VC-NEXT:  .LBB918_6:
 ; CHECK-RV64VC-NEXT:    vl8re64.v v16, (a7)
-; CHECK-RV64VC-NEXT:    csrr a7, vlenb
-; CHECK-RV64VC-NEXT:    slli a7, a7, 3
-; CHECK-RV64VC-NEXT:    add a7, a7, sp
-; CHECK-RV64VC-NEXT:    addi a7, a7, 16
-; CHECK-RV64VC-NEXT:    vs8r.v v16, (a7) # vscale x 64-byte Folded Spill
+; CHECK-RV64VC-NEXT:    csrr a6, vlenb
+; CHECK-RV64VC-NEXT:    slli a6, a6, 3
+; CHECK-RV64VC-NEXT:    add a6, a6, sp
+; CHECK-RV64VC-NEXT:    addi a6, a6, 16
+; CHECK-RV64VC-NEXT:    vs8r.v v16, (a6) # vscale x 64-byte Folded Spill
 ; CHECK-RV64VC-NEXT:    vl8re64.v v16, (a5)
 ; CHECK-RV64VC-NEXT:    addi a5, sp, 16
 ; CHECK-RV64VC-NEXT:    vs8r.v v16, (a5) # vscale x 64-byte Folded Spill
-; CHECK-RV64VC-NEXT:    vl8re64.v v0, (a6)
+; CHECK-RV64VC-NEXT:    vl8re64.v v0, (s2)
 ; CHECK-RV64VC-NEXT:    csrr a5, vlenb
 ; CHECK-RV64VC-NEXT:    slli a5, a5, 4
 ; CHECK-RV64VC-NEXT:    mv a6, a5
@@ -39818,22 +39818,22 @@ define void @test_nontemporal_vp_scatter_nxv64i8_DEFAULT(<vscale x 64 x i8> %val
 ; CHECK-RV64V-NEXT:    vl8re64.v v8, (s2)
 ; CHECK-RV64V-NEXT:    add a7, s2, a0
 ; CHECK-RV64V-NEXT:    add a5, s2, a5
-; CHECK-RV64V-NEXT:    add a6, s2, a6
+; CHECK-RV64V-NEXT:    add s2, s2, a6
 ; CHECK-RV64V-NEXT:    mv a0, a4
 ; CHECK-RV64V-NEXT:    bltu a4, s0, .LBB919_6
 ; CHECK-RV64V-NEXT:  # %bb.5:
 ; CHECK-RV64V-NEXT:    mv a0, s0
 ; CHECK-RV64V-NEXT:  .LBB919_6:
 ; CHECK-RV64V-NEXT:    vl8re64.v v16, (a7)
-; CHECK-RV64V-NEXT:    csrr a7, vlenb
-; CHECK-RV64V-NEXT:    slli a7, a7, 3
-; CHECK-RV64V-NEXT:    add a7, sp, a7
-; CHECK-RV64V-NEXT:    addi a7, a7, 16
-; CHECK-RV64V-NEXT:    vs8r.v v16, (a7) # vscale x 64-byte Folded Spill
+; CHECK-RV64V-NEXT:    csrr a6, vlenb
+; CHECK-RV64V-NEXT:    slli a6, a6, 3
+; CHECK-RV64V-NEXT:    add a6, sp, a6
+; CHECK-RV64V-NEXT:    addi a6, a6, 16
+; CHECK-RV64V-NEXT:    vs8r.v v16, (a6) # vscale x 64-byte Folded Spill
 ; CHECK-RV64V-NEXT:    vl8re64.v v16, (a5)
 ; CHECK-RV64V-NEXT:    addi a5, sp, 16
 ; CHECK-RV64V-NEXT:    vs8r.v v16, (a5) # vscale x 64-byte Folded Spill
-; CHECK-RV64V-NEXT:    vl8re64.v v0, (a6)
+; CHECK-RV64V-NEXT:    vl8re64.v v0, (s2)
 ; CHECK-RV64V-NEXT:    csrr a5, vlenb
 ; CHECK-RV64V-NEXT:    slli a5, a5, 4
 ; CHECK-RV64V-NEXT:    mv a6, a5
@@ -40128,22 +40128,22 @@ define void @test_nontemporal_vp_scatter_nxv64i8_DEFAULT(<vscale x 64 x i8> %val
 ; CHECK-RV64VC-NEXT:    vl8re64.v v8, (s2)
 ; CHECK-RV64VC-NEXT:    add a7, s2, a0
 ; CHECK-RV64VC-NEXT:    add a5, a5, s2
-; CHECK-RV64VC-NEXT:    add a6, a6, s2
+; CHECK-RV64VC-NEXT:    add s2, s2, a6
 ; CHECK-RV64VC-NEXT:    mv a0, a4
 ; CHECK-RV64VC-NEXT:    bltu a4, s0, .LBB919_6
 ; CHECK-RV64VC-NEXT:  # %bb.5:
 ; CHECK-RV64VC-NEXT:    mv a0, s0
 ; CHECK-RV64VC-NEXT:  .LBB919_6:
 ; CHECK-RV64VC-NEXT:    vl8re64.v v16, (a7)
-; CHECK-RV64VC-NEXT:    csrr a7, vlenb
-; CHECK-RV64VC-NEXT:    slli a7, a7, 3
-; CHECK-RV64VC-NEXT:    add a7, a7, sp
-; CHECK-RV64VC-NEXT:    addi a7, a7, 16
-; CHECK-RV64VC-NEXT:    vs8r.v v16, (a7) # vscale x 64-byte Folded Spill
+; CHECK-RV64VC-NEXT:    csrr a6, vlenb
+; CHECK-RV64VC-NEXT:    slli a6, a6, 3
+; CHECK-RV64VC-NEXT:    add a6, a6, sp
+; CHECK-RV64VC-NEXT:    addi a6, a6, 16
+; CHECK-RV64VC-NEXT:    vs8r.v v16, (a6) # vscale x 64-byte Folded Spill
 ; CHECK-RV64VC-NEXT:    vl8re64.v v16, (a5)
 ; CHECK-RV64VC-NEXT:    addi a5, sp, 16
 ; CHECK-RV64VC-NEXT:    vs8r.v v16, (a5) # vscale x 64-byte Folded Spill
-; CHECK-RV64VC-NEXT:    vl8re64.v v0, (a6)
+; CHECK-RV64VC-NEXT:    vl8re64.v v0, (s2)
 ; CHECK-RV64VC-NEXT:    csrr a5, vlenb
 ; CHECK-RV64VC-NEXT:    slli a5, a5, 4
 ; CHECK-RV64VC-NEXT:    mv a6, a5

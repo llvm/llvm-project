@@ -8,7 +8,7 @@ define <2 x i64> @masked_load_variable(ptr %p, <2 x i1> %mask, <2 x i64> %passth
 ; CHECK-NEXT:    [[TMP2:%.*]] = icmp ne i2 [[TMP1]], 0
 ; CHECK-NEXT:    br i1 [[TMP2]], label [[COND_LOAD:%.*]], label [[ELSE:%.*]]
 ; CHECK:       cond.load:
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i64, ptr [[P:%.*]], i32 0
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 8, !tbaa [[TBAA4:![0-9]+]], !range [[RNG7:![0-9]+]], !invariant.load [[META8:![0-9]+]], !alias.scope [[META9:![0-9]+]], !noalias [[META9]], !nontemporal [[META12:![0-9]+]], !llvm.mem.parallel_loop_access [[META13:![0-9]+]], !llvm.access.group [[META13]], !annotation [[META14:![0-9]+]], !nosanitize [[META8]], !mmra [[META15:![0-9]+]], !noalias.addrspace [[META16:![0-9]+]], !mem.cache_hint [[META17:![0-9]+]]
 ; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <2 x i64> [[PASSTHRU:%.*]], i64 [[TMP4]], i64 0
 ; CHECK-NEXT:    br label [[ELSE]]
@@ -18,7 +18,7 @@ define <2 x i64> @masked_load_variable(ptr %p, <2 x i1> %mask, <2 x i64> %passth
 ; CHECK-NEXT:    [[TMP7:%.*]] = icmp ne i2 [[TMP6]], 0
 ; CHECK-NEXT:    br i1 [[TMP7]], label [[COND_LOAD1:%.*]], label [[ELSE2:%.*]]
 ; CHECK:       cond.load1:
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i64, ptr [[P]], i32 1
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[TMP9:%.*]] = load i64, ptr [[TMP8]], align 8, !tbaa [[TBAA4]], !range [[RNG7]], !invariant.load [[META8]], !alias.scope [[META9]], !noalias [[META9]], !nontemporal [[META12]], !llvm.mem.parallel_loop_access [[META13]], !llvm.access.group [[META13]], !annotation [[META14]], !nosanitize [[META8]], !mmra [[META15]], !noalias.addrspace [[META16]], !mem.cache_hint [[META17]]
 ; CHECK-NEXT:    [[TMP10:%.*]] = insertelement <2 x i64> [[RES_PHI_ELSE]], i64 [[TMP9]], i64 1
 ; CHECK-NEXT:    br label [[ELSE2]]
@@ -32,7 +32,7 @@ define <2 x i64> @masked_load_variable(ptr %p, <2 x i1> %mask, <2 x i64> %passth
 
 define <2 x i64> @masked_load_constant(ptr %p, <2 x i64> %passthru) {
 ; CHECK-LABEL: @masked_load_constant(
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i64, ptr [[P:%.*]], i32 1
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 8
 ; CHECK-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 8, !tbaa [[TBAA19:![0-9]+]], !mem.cache_hint [[META17]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <2 x i64> [[PASSTHRU:%.*]], i64 [[TMP2]], i64 1
 ; CHECK-NEXT:    ret <2 x i64> [[TMP3]]
@@ -58,7 +58,7 @@ define void @masked_store_variable(ptr %p, <2 x i1> %mask, <2 x i64> %value) {
 ; CHECK-NEXT:    br i1 [[TMP2]], label [[COND_STORE:%.*]], label [[ELSE:%.*]]
 ; CHECK:       cond.store:
 ; CHECK-NEXT:    [[TMP3:%.*]] = extractelement <2 x i64> [[VALUE:%.*]], i64 0
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i64, ptr [[P:%.*]], i32 0
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-NEXT:    store i64 [[TMP3]], ptr [[TMP4]], align 8, !tbaa [[TBAA4]], !alias.scope [[META9]], !noalias [[META9]], !nontemporal [[META12]], !llvm.mem.parallel_loop_access [[META13]], !llvm.access.group [[META13]], !annotation [[META14]], !nosanitize [[META8]], !mmra [[META15]], !noalias.addrspace [[META16]], !mem.cache_hint [[META22:![0-9]+]]
 ; CHECK-NEXT:    br label [[ELSE]]
 ; CHECK:       else:
@@ -67,7 +67,7 @@ define void @masked_store_variable(ptr %p, <2 x i1> %mask, <2 x i64> %value) {
 ; CHECK-NEXT:    br i1 [[TMP6]], label [[COND_STORE1:%.*]], label [[ELSE2:%.*]]
 ; CHECK:       cond.store1:
 ; CHECK-NEXT:    [[TMP7:%.*]] = extractelement <2 x i64> [[VALUE]], i64 1
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i64, ptr [[P]], i32 1
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    store i64 [[TMP7]], ptr [[TMP8]], align 8, !tbaa [[TBAA4]], !alias.scope [[META9]], !noalias [[META9]], !nontemporal [[META12]], !llvm.mem.parallel_loop_access [[META13]], !llvm.access.group [[META13]], !annotation [[META14]], !nosanitize [[META8]], !mmra [[META15]], !noalias.addrspace [[META16]], !mem.cache_hint [[META22]]
 ; CHECK-NEXT:    br label [[ELSE2]]
 ; CHECK:       else2:
@@ -80,7 +80,7 @@ define void @masked_store_variable(ptr %p, <2 x i1> %mask, <2 x i64> %value) {
 define void @masked_store_constant(ptr %p, <2 x i64> %value) {
 ; CHECK-LABEL: @masked_store_constant(
 ; CHECK-NEXT:    [[TMP1:%.*]] = extractelement <2 x i64> [[VALUE:%.*]], i64 1
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i64, ptr [[P:%.*]], i32 1
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 8
 ; CHECK-NEXT:    store i64 [[TMP1]], ptr [[TMP2]], align 8, !tbaa [[TBAA19]], !mem.cache_hint [[META22]]
 ; CHECK-NEXT:    ret void
 ;
@@ -184,7 +184,7 @@ define <2 x i64> @masked_expandload_variable(ptr %p, <2 x i1> %mask, <2 x i64> %
 ; CHECK:       cond.load:
 ; CHECK-NEXT:    [[TMP3:%.*]] = load i64, ptr [[P:%.*]], align 1, !mem.cache_hint [[META17]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <2 x i64> [[PASSTHRU:%.*]], i64 [[TMP3]], i64 0
-; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i64, ptr [[P]], i32 1
+; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    br label [[ELSE]]
 ; CHECK:       else:
 ; CHECK-NEXT:    [[RES_PHI_ELSE:%.*]] = phi <2 x i64> [ [[TMP4]], [[COND_LOAD]] ], [ [[PASSTHRU]], [[TMP0:%.*]] ]
@@ -206,7 +206,7 @@ define <2 x i64> @masked_expandload_variable(ptr %p, <2 x i1> %mask, <2 x i64> %
 
 define <2 x i64> @masked_expandload_constant(ptr %p, <2 x i64> %passthru) {
 ; CHECK-LABEL: @masked_expandload_constant(
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i64, ptr [[P:%.*]], i32 0
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-NEXT:    [[LOAD1:%.*]] = load i64, ptr [[TMP1]], align 1, !tbaa [[TBAA4]], !mem.cache_hint [[META17]]
 ; CHECK-NEXT:    [[RES1:%.*]] = insertelement <2 x i64> poison, i64 [[LOAD1]], i64 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <2 x i64> [[RES1]], <2 x i64> [[PASSTHRU:%.*]], <2 x i32> <i32 2, i32 1>
@@ -225,7 +225,7 @@ define void @masked_compressstore_variable(ptr %p, <2 x i1> %mask, <2 x i64> %va
 ; CHECK:       cond.store:
 ; CHECK-NEXT:    [[TMP3:%.*]] = extractelement <2 x i64> [[VALUE:%.*]], i64 0
 ; CHECK-NEXT:    store i64 [[TMP3]], ptr [[P:%.*]], align 1, !mem.cache_hint [[META22]]
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i64, ptr [[P]], i32 1
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    br label [[ELSE]]
 ; CHECK:       else:
 ; CHECK-NEXT:    [[PTR_PHI_ELSE:%.*]] = phi ptr [ [[TMP4]], [[COND_STORE]] ], [ [[P]], [[TMP0:%.*]] ]
@@ -246,7 +246,7 @@ define void @masked_compressstore_variable(ptr %p, <2 x i1> %mask, <2 x i64> %va
 define void @masked_compressstore_constant(ptr %p, <2 x i64> %value) {
 ; CHECK-LABEL: @masked_compressstore_constant(
 ; CHECK-NEXT:    [[ELT1:%.*]] = extractelement <2 x i64> [[VALUE:%.*]], i64 1
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i64, ptr [[P:%.*]], i32 0
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-NEXT:    store i64 [[ELT1]], ptr [[TMP1]], align 1, !tbaa [[TBAA4]], !mem.cache_hint [[META22]]
 ; CHECK-NEXT:    ret void
 ;
@@ -299,7 +299,7 @@ define <2 x float> @masked_load_fpmath(ptr %p, <2 x i1> %mask, <2 x float> %pass
 ; CHECK-NEXT:    [[TMP2:%.*]] = icmp ne i2 [[TMP1]], 0
 ; CHECK-NEXT:    br i1 [[TMP2]], label [[COND_LOAD:%.*]], label [[ELSE:%.*]]
 ; CHECK:       cond.load:
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds float, ptr [[P:%.*]], i32 0
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-NEXT:    [[TMP4:%.*]] = load float, ptr [[TMP3]], align 4, !fpmath [[META24:![0-9]+]]
 ; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <2 x float> [[PASSTHRU:%.*]], float [[TMP4]], i64 0
 ; CHECK-NEXT:    br label [[ELSE]]
@@ -309,7 +309,7 @@ define <2 x float> @masked_load_fpmath(ptr %p, <2 x i1> %mask, <2 x float> %pass
 ; CHECK-NEXT:    [[TMP7:%.*]] = icmp ne i2 [[TMP6]], 0
 ; CHECK-NEXT:    br i1 [[TMP7]], label [[COND_LOAD1:%.*]], label [[ELSE2:%.*]]
 ; CHECK:       cond.load1:
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds float, ptr [[P]], i32 1
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[TMP9:%.*]] = load float, ptr [[TMP8]], align 4, !fpmath [[META24]]
 ; CHECK-NEXT:    [[TMP10:%.*]] = insertelement <2 x float> [[RES_PHI_ELSE]], float [[TMP9]], i64 1
 ; CHECK-NEXT:    br label [[ELSE2]]
@@ -328,7 +328,7 @@ define <2 x i64> @masked_load_debug(ptr %p, <2 x i1> %mask, <2 x i64> %passthru)
 ; CHECK-NEXT:    [[TMP2:%.*]] = icmp ne i2 [[TMP1]], 0, !dbg [[DBG27]]
 ; CHECK-NEXT:    br i1 [[TMP2]], label [[COND_LOAD:%.*]], label [[ELSE:%.*]], !dbg [[DBG27]]
 ; CHECK:       cond.load:
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i64, ptr [[P:%.*]], i32 0, !dbg [[DBG27]]
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0, !dbg [[DBG27]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 8, !dbg [[DBG27]]
 ; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <2 x i64> [[PASSTHRU:%.*]], i64 [[TMP4]], i64 0, !dbg [[DBG27]]
 ; CHECK-NEXT:    br label [[ELSE]], !dbg [[DBG27]]
@@ -338,7 +338,7 @@ define <2 x i64> @masked_load_debug(ptr %p, <2 x i1> %mask, <2 x i64> %passthru)
 ; CHECK-NEXT:    [[TMP7:%.*]] = icmp ne i2 [[TMP6]], 0, !dbg [[DBG27]]
 ; CHECK-NEXT:    br i1 [[TMP7]], label [[COND_LOAD1:%.*]], label [[ELSE2:%.*]], !dbg [[DBG27]]
 ; CHECK:       cond.load1:
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i64, ptr [[P]], i32 1, !dbg [[DBG27]]
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8, !dbg [[DBG27]]
 ; CHECK-NEXT:    [[TMP9:%.*]] = load i64, ptr [[TMP8]], align 8, !dbg [[DBG27]]
 ; CHECK-NEXT:    [[TMP10:%.*]] = insertelement <2 x i64> [[RES_PHI_ELSE]], i64 [[TMP9]], i64 1, !dbg [[DBG27]]
 ; CHECK-NEXT:    br label [[ELSE2]], !dbg [[DBG27]]
@@ -370,7 +370,7 @@ declare <2 x float> @llvm.masked.load.v2f32.p0(ptr, i32, <2 x i1>, <2 x float>)
 !5 = !{!"ScalarizeMaskedMemIntrin metadata"}
 !6 = !{!7}
 !7 = distinct !{!7, !8, !"scope"}
-!8 = distinct !{!8, !"domain"}
+!8 = distinct !{!8, i1 false, !"domain"}
 !9 = distinct !{}
 !10 = !{!"test", !"relaxed"}
 !11 = !{i32 1}
@@ -410,7 +410,7 @@ declare <2 x float> @llvm.masked.load.v2f32.p0(ptr, i32, <2 x i1>, <2 x float>)
 ; CHECK: [[META8]] = !{}
 ; CHECK: [[META9]] = !{[[META10:![0-9]+]]}
 ; CHECK: [[META10]] = distinct !{[[META10]], [[META11:![0-9]+]], !"scope"}
-; CHECK: [[META11]] = distinct !{[[META11]], !"domain"}
+; CHECK: [[META11]] = distinct !{[[META11]], i1 false, !"domain"}
 ; CHECK: [[META12]] = !{i32 1}
 ; CHECK: [[META13]] = distinct !{}
 ; CHECK: [[META14]] = !{!"test.annotation"}

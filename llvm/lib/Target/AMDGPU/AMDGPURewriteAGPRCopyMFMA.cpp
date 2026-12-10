@@ -26,6 +26,7 @@
 #include "GCNSubtarget.h"
 #include "SIMachineFunctionInfo.h"
 #include "SIRegisterInfo.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/LiveRegMatrix.h"
@@ -571,7 +572,7 @@ void AMDGPURewriteAGPRCopyMFMAImpl::eliminateSpillsOfReassignedVGPRs() const {
     }
 
     if (StoreBlocks.empty()) {
-      LLVM_DEBUG(dbgs() << "Skipping " << printReg(Slot, &TRI)
+      LLVM_DEBUG(dbgs() << "Skipping " << printReg(LI->reg(), &TRI)
                         << ": no reachable stores\n");
       continue;
     }
@@ -599,20 +600,28 @@ void AMDGPURewriteAGPRCopyMFMAImpl::eliminateSpillsOfReassignedVGPRs() const {
                  isLoadJointlyDominatedByStores(*MI, *LI, StoreFreeReachable);
         })) {
       LLVM_DEBUG(
-          dbgs() << "Skipping " << printReg(Slot, &TRI)
+          dbgs() << "Skipping " << printReg(LI->reg(), &TRI)
                  << ": some reachable load not jointly dominated by stores\n");
       continue;
     }
 
     const TargetRegisterClass *RC = LSS.getIntervalRegClass(Slot);
 
-    LLVM_DEBUG(dbgs() << "Trying to eliminate " << printReg(Slot, &TRI)
+    LLVM_DEBUG(dbgs() << "Trying to eliminate " << printReg(LI->reg(), &TRI)
                       << " by reassigning\n");
 
     ArrayRef<MCPhysReg> AllocOrder = RegClassInfo.getOrder(RC);
 
+    // The stack slot's LiveInterval may be discontiguous: a slot can be live
+    // in memory around a spill store and around a much later reload. Once
+    // we unspill the slot into a register, however, the value must reside in
+    // that register continuously from its first reference to its last (modulo
+    // the live range splitting that happens later below). Checking
+    // interference against the slot's discontiguous interval could let us pick
+    // a PhysReg that is busy inside a gap, corrupting it. Instead, check
+    // interference over the range the replacement register will occupy.
     for (MCPhysReg PhysReg : AllocOrder) {
-      if (LRM.checkInterference(*LI, PhysReg) != LiveRegMatrix::IK_Free)
+      if (LRM.checkInterference(LI->beginIndex(), LI->endIndex(), PhysReg))
         continue;
 
       LLVM_DEBUG(dbgs() << "Reassigning " << *LI << " to "
@@ -624,9 +633,9 @@ void AMDGPURewriteAGPRCopyMFMAImpl::eliminateSpillsOfReassignedVGPRs() const {
       for (MachineInstr *SpillMI : SpillReferences->second)
         replaceSpillWithCopyToVReg(*SpillMI, Slot, NewVReg);
 
-      // TODO: We should be able to transfer the information from the stack
-      // slot's LiveInterval without recomputing from scratch with the
-      // replacement vreg uses.
+      // TODO: Transferring the stack slot's LiveInterval instead of recomputing
+      // would not be a straight copy: its segments would have to be widened to
+      // cover each store's reaching reloads.
       LiveInterval &NewLI = LIS.createAndComputeVirtRegInterval(NewVReg);
       VRM.grow();
 
@@ -656,13 +665,18 @@ void AMDGPURewriteAGPRCopyMFMAImpl::eliminateSpillsOfReassignedVGPRs() const {
 }
 
 bool AMDGPURewriteAGPRCopyMFMAImpl::run(MachineFunction &MF) const {
+  assert(RegClassInfo.hasCurrentReservedRegs() &&
+         "RegisterClassInfo misses a change to the reserved registers");
+
   // This only applies on subtargets that have a configurable AGPR vs. VGPR
   // allocation.
   if (!ST.hasGFX90AInsts())
     return false;
 
-  // Early exit if no AGPRs were assigned.
-  if (!LRM.isPhysRegUsed(AMDGPU::AGPR0)) {
+  // MRI tracks physical operands and reg masks, not assigned virtual
+  // intervals. Reserved low AGPRs can leave AGPR0 unassigned.
+  if (llvm::none_of(RegClassInfo.getOrder(&AMDGPU::AGPR_32RegClass),
+                    [&](MCPhysReg Reg) { return LRM.isPhysRegUsed(Reg); })) {
     LLVM_DEBUG(dbgs() << "skipping function that did not allocate AGPRs\n");
     return false;
   }

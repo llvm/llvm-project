@@ -16,15 +16,11 @@
 #include "llvm/DebugInfo/PDB/IPDBSession.h"
 #include "llvm/DebugInfo/PDB/PDB.h"
 #include "llvm/DebugInfo/PDB/PDBSymbolFunc.h"
-#include "llvm/DebugInfo/Symbolize/SymbolizableModule.h"
-#include "llvm/Demangle/Demangle.h"
-#include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Object/COFF.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/Format.h"
-#include "llvm/Support/TargetSelect.h"
 #include "llvm/TargetParser/Triple.h"
 #include <optional>
 
@@ -72,7 +68,7 @@ static cl::opt<std::string>
 
 static cl::list<std::string> DisassembleFunctions(
     "disassemble-functions", cl::CommaSeparated,
-    cl::desc("List of functions to print disassembly for. Accept demangled "
+    cl::desc("List of functions to print disassembly for. Accept mangled "
              "names only. Only work with show-disassembly-only"),
     cl::cat(ProfGenCategory));
 
@@ -182,9 +178,8 @@ void BinarySizeContextTracker::trackInlineesOptimizedAway(
     for (auto &ProbeFrame : reverse(ProbeContext)) {
       StringRef CallerName = ProbeFrame.first;
       LineLocation CallsiteLoc(ProbeFrame.second, 0);
-      SizeContext =
-          SizeContext->getOrCreateChildContext(CallsiteLoc,
-                                               FunctionId(CallerName));
+      SizeContext = SizeContext->getOrCreateChildContext(
+          CallsiteLoc, FunctionId(CallerName));
     }
     // Add 0 size to make known.
     SizeContext->addFunctionSize(0);
@@ -200,10 +195,12 @@ void BinarySizeContextTracker::trackInlineesOptimizedAway(
   ProbeContext.pop_back();
 }
 
-ProfiledBinary::ProfiledBinary(const StringRef ExeBinPath,
+ProfiledBinary::ProfiledBinary(const cl::LibraryOptionsContext &LibraryOptions,
+                               const StringRef ExeBinPath,
                                const StringRef DebugBinPath)
-    : Path(ExeBinPath), DebugBinaryPath(DebugBinPath),
-      SymbolizerOpts(getSymbolizerOpts()), ProEpilogTracker(this),
+    : LibraryOptions(LibraryOptions), Path(ExeBinPath),
+      DebugBinaryPath(DebugBinPath), SymbolizerOpts(getSymbolizerOpts()),
+      ProEpilogTracker(this),
       Symbolizer(std::make_unique<symbolize::LLVMSymbolizer>(SymbolizerOpts)),
       TrackFuncContextSize(EnableCSPreInliner && UseContextCostForPreInliner) {
   // Point to executable binary if debug info binary is not specified.
@@ -511,9 +508,11 @@ void ProfiledBinary::decodePseudoProbe(const ObjectFile *Obj) {
         auto GUID = Function::getGUIDAssumingExternalLinkage(F.first());
         if (auto StartAddr = SymbolStartAddrs.lookup(GUID)) {
           FuncStartAddresses[GUID] = StartAddr;
-          FuncRange &Range = StartAddrToFuncRangeMap[StartAddr];
-          GuidFilter.insert(
-              Function::getGUIDAssumingExternalLinkage(Range.getFuncName()));
+          if (FuncRange *Range = findFuncRangeForStartAddr(StartAddr))
+            GuidFilter.insert(
+                Function::getGUIDAssumingExternalLinkage(Range->getFuncName()));
+          else
+            GuidFilter.insert(GUID);
         }
       }
     }
@@ -556,6 +555,14 @@ void ProfiledBinary::decodePseudoProbe(const ObjectFile *Obj) {
         exitWithError("Pseudo Probe decoder fail in .pseudo_probe section");
     }
   }
+
+  // Selected functions have all their probes decoded, including call probes
+  // with no samples. Limit ICP classification to this existing decoded data.
+  if (EnableCSPreInliner && CSPreinlHonorICPLimits)
+    for (const MCDecodedPseudoProbe &Probe :
+         ProbeDecoder.getAddress2ProbesMap())
+      if (Probe.isIndirectCall())
+        IndirectCallProbes.insert({Probe.getGuid(), Probe.getIndex()});
 
   // Build TopLevelProbeFrameMap to track size for optimized inlinees when probe
   // is available
@@ -600,9 +607,17 @@ bool ProfiledBinary::dissassembleSymbol(std::size_t SI, ArrayRef<uint8_t> Bytes,
   std::size_t SE = Symbols.size();
   uint64_t SectionAddress = Section.getAddress();
   uint64_t SectSize = Section.getSize();
+  uint64_t SectionEnd =
+      SectionAddress + std::min<uint64_t>(SectSize, Bytes.size());
   uint64_t StartAddress = Symbols[SI].Addr;
+  // Linker-script symbols (e.g., _etext or page-dir markers in arm64 vmlinux)
+  // can be associated with a text section while having addresses outside its
+  // bounds. Skip out-of-bounds symbols and clamp the disassembly range to the
+  // section end.
+  if (StartAddress < SectionAddress || StartAddress >= SectionEnd)
+    return true;
   uint64_t NextStartAddress =
-      (SI + 1 < SE) ? Symbols[SI + 1].Addr : SectionAddress + SectSize;
+      (SI + 1 < SE) ? std::min(Symbols[SI + 1].Addr, SectionEnd) : SectionEnd;
   FuncRange *FRange = findFuncRange(StartAddress);
   setIsFuncEntry(FRange, FunctionSamples::getCanonicalFnName(Symbols[SI].Name));
   StringRef SymbolName =
@@ -751,6 +766,7 @@ void ProfiledBinary::setUpDisassembler(const ObjectFile *Obj) {
     exitWithError("no register info for target " + TheTriple.str(), FileName);
 
   MCTargetOptions MCOptions;
+  MCOptions.LibraryOptions = &LibraryOptions;
   AsmInfo.reset(TheTarget->createMCAsmInfo(*MRI, TheTriple, MCOptions));
   if (!AsmInfo)
     exitWithError("no assembly info for target " + TheTriple.str(), FileName);
@@ -1200,11 +1216,14 @@ SampleContextFrameVector ProfiledBinary::symbolize(const InstructionPointer &IP,
   return CallStack;
 }
 
+DIGlobal ProfiledBinary::symbolizeData(uint64_t Address) {
+  return unwrapOrError(Symbolizer->symbolizeData(SymbolizerPath.str(),
+                                                 getSectionedAddress(Address)),
+                       SymbolizerPath);
+}
+
 StringRef ProfiledBinary::symbolizeDataAddress(uint64_t Address) {
-  DIGlobal DataDIGlobal =
-      unwrapOrError(Symbolizer->symbolizeData(SymbolizerPath.str(),
-                                              getSectionedAddress(Address)),
-                    SymbolizerPath);
+  DIGlobal DataDIGlobal = symbolizeData(Address);
   return NameStrings.insert(DataDIGlobal.Name).first->getKey();
 }
 

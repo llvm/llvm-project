@@ -564,6 +564,22 @@ define i16 @test_extract_vector_16_elem1(<2 x i16> %a) {
   ret i16 %extracted
 }
 
+define i16 @test_extract_vector_16_variable(<2 x i16> %a, i32 %idx) {
+; RV32-LABEL: test_extract_vector_16_variable:
+; RV32:       # %bb.0:
+; RV32-NEXT:    slli a1, a1, 4
+; RV32-NEXT:    srl a0, a0, a1
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_extract_vector_16_variable:
+; RV64:       # %bb.0:
+; RV64-NEXT:    slli.uw a1, a1, 4
+; RV64-NEXT:    srl a0, a0, a1
+; RV64-NEXT:    ret
+  %res = extractelement <2 x i16> %a, i32 %idx
+  ret i16 %res
+}
+
 define i8 @test_extract_vector_8(<4 x i8> %a) {
 ; CHECK-LABEL: test_extract_vector_8:
 ; CHECK:       # %bb.0:
@@ -581,11 +597,26 @@ define i8 @test_extract_vector_8_elem1(<4 x i8> %a) {
   ret i8 %extracted
 }
 
+define i8 @test_extract_vector_8_variable(<4 x i8> %a, i32 %idx) {
+; RV32-LABEL: test_extract_vector_8_variable:
+; RV32:       # %bb.0:
+; RV32-NEXT:    slli a1, a1, 3
+; RV32-NEXT:    srl a0, a0, a1
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_extract_vector_8_variable:
+; RV64:       # %bb.0:
+; RV64-NEXT:    slli.uw a1, a1, 3
+; RV64-NEXT:    srl a0, a0, a1
+; RV64-NEXT:    ret
+  %res = extractelement <4 x i8> %a, i32 %idx
+  ret i8 %res
+}
+
 define <2 x i16> @test_insert_vector_16(<2 x i16> %a, i16 %val) {
 ; RV32-LABEL: test_insert_vector_16:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    srli a0, a0, 16
-; RV32-NEXT:    pack a0, a1, a0
+; RV32-NEXT:    ppaireo.h a0, a1, a0
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: test_insert_vector_16:
@@ -1354,6 +1385,62 @@ define <2 x i16> @test_psshlr_s_u16x2(<2 x i16> %a, i32 %shamt) {
   ret <2 x i16> %res
 }
 
+define <2 x i16> @test_psll_s_i16x2_zero(<2 x i16> %a) {
+; CHECK-LABEL: test_psll_s_i16x2_zero:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    ret
+  %res = call <2 x i16> @llvm.riscv.psll.v2i16(<2 x i16> %a, i32 0)
+  ret <2 x i16> %res
+}
+
+define <2 x i16> @test_psrl_s_i16x2_zero(<2 x i16> %a) {
+; CHECK-LABEL: test_psrl_s_i16x2_zero:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    ret
+  %res = call <2 x i16> @llvm.riscv.psrl.v2i16(<2 x i16> %a, i32 0)
+  ret <2 x i16> %res
+}
+
+define <2 x i16> @test_psra_s_i16x2_zero(<2 x i16> %a) {
+; CHECK-LABEL: test_psra_s_i16x2_zero:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    ret
+  %res = call <2 x i16> @llvm.riscv.psra.v2i16(<2 x i16> %a, i32 0)
+  ret <2 x i16> %res
+}
+
+define <2 x i16> @test_pssha_s_i16x2_zero(<2 x i16> %a) {
+; CHECK-LABEL: test_pssha_s_i16x2_zero:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    ret
+  %res = call <2 x i16> @llvm.riscv.pssha.v2i16.i32(<2 x i16> %a, i32 0)
+  ret <2 x i16> %res
+}
+
+define <2 x i16> @test_psshar_s_i16x2_zero(<2 x i16> %a) {
+; CHECK-LABEL: test_psshar_s_i16x2_zero:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    ret
+  %res = call <2 x i16> @llvm.riscv.psshar.v2i16.i32(<2 x i16> %a, i32 0)
+  ret <2 x i16> %res
+}
+
+define <2 x i16> @test_psshl_s_u16x2_zero(<2 x i16> %a) {
+; CHECK-LABEL: test_psshl_s_u16x2_zero:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    ret
+  %res = call <2 x i16> @llvm.riscv.psshl.v2i16.i32(<2 x i16> %a, i32 0)
+  ret <2 x i16> %res
+}
+
+define <2 x i16> @test_psshlr_s_u16x2_zero(<2 x i16> %a) {
+; CHECK-LABEL: test_psshlr_s_u16x2_zero:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    ret
+  %res = call <2 x i16> @llvm.riscv.psshlr.v2i16.i32(<2 x i16> %a, i32 0)
+  ret <2 x i16> %res
+}
+
 ; Constant shift amounts select the immediate forms.
 define <2 x i16> @test_pssha_s_i16x2_imm(<2 x i16> %a) {
 ; CHECK-LABEL: test_pssha_s_i16x2_imm:
@@ -1403,10 +1490,36 @@ define <2 x i16> @test_pssha_s_i16x2_neg_imm_max(<2 x i16> %a) {
 define <2 x i16> @test_pssha_s_i16x2_neg_imm_too_large(<2 x i16> %a) {
 ; CHECK-LABEL: test_pssha_s_i16x2_neg_imm_too_large:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    li a1, -16
-; CHECK-NEXT:    pssha.hs a0, a0, a1
+; CHECK-NEXT:    psrai.h a0, a0, 15
 ; CHECK-NEXT:    ret
   %res = call <2 x i16> @llvm.riscv.pssha.v2i16.i32(<2 x i16> %a, i32 -16)
+  ret <2 x i16> %res
+}
+
+define <2 x i16> @test_psshar_s_i16x2_neg_imm_too_large(<2 x i16> %a) {
+; CHECK-LABEL: test_psshar_s_i16x2_neg_imm_too_large:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    li a0, 0
+; CHECK-NEXT:    ret
+  %res = call <2 x i16> @llvm.riscv.psshar.v2i16.i32(<2 x i16> %a, i32 -16)
+  ret <2 x i16> %res
+}
+
+define <2 x i16> @test_psshl_s_u16x2_neg_imm_too_large(<2 x i16> %a) {
+; CHECK-LABEL: test_psshl_s_u16x2_neg_imm_too_large:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    li a0, 0
+; CHECK-NEXT:    ret
+  %res = call <2 x i16> @llvm.riscv.psshl.v2i16.i32(<2 x i16> %a, i32 -16)
+  ret <2 x i16> %res
+}
+
+define <2 x i16> @test_psshlr_s_u16x2_neg_imm_too_large(<2 x i16> %a) {
+; CHECK-LABEL: test_psshlr_s_u16x2_neg_imm_too_large:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    psrli.h a0, a0, 15
+; CHECK-NEXT:    ret
+  %res = call <2 x i16> @llvm.riscv.psshlr.v2i16.i32(<2 x i16> %a, i32 -16)
   ret <2 x i16> %res
 }
 
@@ -2608,10 +2721,10 @@ define <2 x i16> @test_select_v2i16(i1 %cond, <2 x i16> %a, <2 x i16> %b) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    andi a3, a0, 1
 ; CHECK-NEXT:    mv a0, a1
-; CHECK-NEXT:    bnez a3, .LBB184_2
+; CHECK-NEXT:    bnez a3, .LBB196_2
 ; CHECK-NEXT:  # %bb.1:
 ; CHECK-NEXT:    mv a0, a2
-; CHECK-NEXT:  .LBB184_2:
+; CHECK-NEXT:  .LBB196_2:
 ; CHECK-NEXT:    ret
   %res = select i1 %cond, <2 x i16> %a, <2 x i16> %b
   ret <2 x i16> %res
@@ -2622,10 +2735,10 @@ define <4 x i8> @test_select_v4i8(i1 %cond, <4 x i8> %a, <4 x i8> %b) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    andi a3, a0, 1
 ; CHECK-NEXT:    mv a0, a1
-; CHECK-NEXT:    bnez a3, .LBB185_2
+; CHECK-NEXT:    bnez a3, .LBB197_2
 ; CHECK-NEXT:  # %bb.1:
 ; CHECK-NEXT:    mv a0, a2
-; CHECK-NEXT:  .LBB185_2:
+; CHECK-NEXT:  .LBB197_2:
 ; CHECK-NEXT:    ret
   %res = select i1 %cond, <4 x i8> %a, <4 x i8> %b
   ret <4 x i8> %res
@@ -2937,7 +3050,7 @@ define i32 @test_predsum_i8x4_i32(<4 x i8> %a, i32 %b) {
 ;
 ; RV64-LABEL: test_predsum_i8x4_i32:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    zext.w a0, a0
+; RV64-NEXT:    pack a0, a0, zero
 ; RV64-NEXT:    predsum.bs a0, a0, a1
 ; RV64-NEXT:    ret
   %res = call i32 @llvm.riscv.predsum.i32.v4i8(<4 x i8> %a, i32 %b)
@@ -2952,7 +3065,7 @@ define i32 @test_predsumu_u8x4_u32(<4 x i8> %a, i32 %b) {
 ;
 ; RV64-LABEL: test_predsumu_u8x4_u32:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    zext.w a0, a0
+; RV64-NEXT:    pack a0, a0, zero
 ; RV64-NEXT:    predsumu.bs a0, a0, a1
 ; RV64-NEXT:    ret
   %res = call i32 @llvm.riscv.predsumu.i32.v4i8(<4 x i8> %a, i32 %b)
@@ -2967,7 +3080,7 @@ define i32 @test_predsum_i16x2_i32(<2 x i16> %a, i32 %b) {
 ;
 ; RV64-LABEL: test_predsum_i16x2_i32:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    zext.w a0, a0
+; RV64-NEXT:    pack a0, a0, zero
 ; RV64-NEXT:    predsum.hs a0, a0, a1
 ; RV64-NEXT:    ret
   %res = call i32 @llvm.riscv.predsum.i32.v2i16(<2 x i16> %a, i32 %b)
@@ -2982,7 +3095,7 @@ define i32 @test_predsumu_u16x2_u32(<2 x i16> %a, i32 %b) {
 ;
 ; RV64-LABEL: test_predsumu_u16x2_u32:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    zext.w a0, a0
+; RV64-NEXT:    pack a0, a0, zero
 ; RV64-NEXT:    predsumu.hs a0, a0, a1
 ; RV64-NEXT:    ret
   %res = call i32 @llvm.riscv.predsumu.i32.v2i16(<2 x i16> %a, i32 %b)
@@ -3255,8 +3368,8 @@ define i32 @test_pabdsumu_u8x4_u32(<4 x i8> %a, <4 x i8> %b) {
 ;
 ; RV64-LABEL: test_pabdsumu_u8x4_u32:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    zext.w a1, a1
-; RV64-NEXT:    zext.w a0, a0
+; RV64-NEXT:    pack a1, a1, zero
+; RV64-NEXT:    pack a0, a0, zero
 ; RV64-NEXT:    pabdsumu.b a0, a0, a1
 ; RV64-NEXT:    ret
   %res = call i32 @llvm.riscv.pabdsumu.i32.v4i8(<4 x i8> %a, <4 x i8> %b)
@@ -3271,8 +3384,8 @@ define i32 @test_pabdsumau_u8x4_u32(i32 %rd, <4 x i8> %a, <4 x i8> %b) {
 ;
 ; RV64-LABEL: test_pabdsumau_u8x4_u32:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    zext.w a2, a2
-; RV64-NEXT:    zext.w a1, a1
+; RV64-NEXT:    pack a2, a2, zero
+; RV64-NEXT:    pack a1, a1, zero
 ; RV64-NEXT:    pabdsumau.b a0, a1, a2
 ; RV64-NEXT:    ret
   %res = call i32 @llvm.riscv.pabdsumau.i32.v4i8(i32 %rd, <4 x i8> %a, <4 x i8> %b)
@@ -3338,10 +3451,6 @@ define <4 x i8> @test_pnclipp_v4i8(<2 x i16> %a, <2 x i16> %b) {
 ;
 ; RV64-LABEL: test_pnclipp_v4i8:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    srli a2, a1, 16
-; RV64-NEXT:    srli a3, a0, 16
-; RV64-NEXT:    ppaire.h a1, a1, a2
-; RV64-NEXT:    ppaire.h a0, a0, a3
 ; RV64-NEXT:    pack a0, a0, a1
 ; RV64-NEXT:    pnclipp.b a0, a0, a0
 ; RV64-NEXT:    ret
@@ -3357,10 +3466,6 @@ define <4 x i8> @test_pnclipup_v4i8(<2 x i16> %a, <2 x i16> %b) {
 ;
 ; RV64-LABEL: test_pnclipup_v4i8:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    srli a2, a1, 16
-; RV64-NEXT:    srli a3, a0, 16
-; RV64-NEXT:    ppaire.h a1, a1, a2
-; RV64-NEXT:    ppaire.h a0, a0, a3
 ; RV64-NEXT:    pack a0, a0, a1
 ; RV64-NEXT:    pnclipup.b a0, a0, a0
 ; RV64-NEXT:    ret
@@ -3923,100 +4028,13 @@ define i32 @test_maccsu_h11_i32(i32 %rd, <2 x i16> %a, <2 x i16> %b) {
   ret i32 %r
 }
 
-; Scalar multiply high
-define i32 @test_mulh_i32(i32 %rs1, i32 %rs2) {
-; RV32-LABEL: test_mulh_i32:
-; RV32:       # %bb.0:
-; RV32-NEXT:    mulh a0, a0, a1
-; RV32-NEXT:    ret
-;
-; RV64-LABEL: test_mulh_i32:
-; RV64:       # %bb.0:
-; RV64-NEXT:    mul.w00 a0, a0, a1
-; RV64-NEXT:    srli a0, a0, 32
-; RV64-NEXT:    ret
-  %res = call i32 @llvm.smulh.i32(i32 %rs1, i32 %rs2)
-  ret i32 %res
-}
-
-define i32 @test_mulhr_i32(i32 %rs1, i32 %rs2) {
-; RV32-LABEL: test_mulhr_i32:
-; RV32:       # %bb.0:
-; RV32-NEXT:    mulhr a0, a0, a1
-; RV32-NEXT:    ret
-;
-; RV64-LABEL: test_mulhr_i32:
-; RV64:       # %bb.0:
-; RV64-NEXT:    pmulhr.w a0, a0, a1
-; RV64-NEXT:    ret
-  %res = call i32 @llvm.riscv.mulhr.i32(i32 %rs1, i32 %rs2)
-  ret i32 %res
-}
-
-define i32 @test_mulhu_u32(i32 %rs1, i32 %rs2) {
-; RV32-LABEL: test_mulhu_u32:
-; RV32:       # %bb.0:
-; RV32-NEXT:    mulhu a0, a0, a1
-; RV32-NEXT:    ret
-;
-; RV64-LABEL: test_mulhu_u32:
-; RV64:       # %bb.0:
-; RV64-NEXT:    mulu.w00 a0, a0, a1
-; RV64-NEXT:    srli a0, a0, 32
-; RV64-NEXT:    ret
-  %res = call i32 @llvm.umulh.i32(i32 %rs1, i32 %rs2)
-  ret i32 %res
-}
-
-define i32 @test_mulhru_u32(i32 %rs1, i32 %rs2) {
-; RV32-LABEL: test_mulhru_u32:
-; RV32:       # %bb.0:
-; RV32-NEXT:    mulhru a0, a0, a1
-; RV32-NEXT:    ret
-;
-; RV64-LABEL: test_mulhru_u32:
-; RV64:       # %bb.0:
-; RV64-NEXT:    pmulhru.w a0, a0, a1
-; RV64-NEXT:    ret
-  %res = call i32 @llvm.riscv.mulhru.u32(i32 %rs1, i32 %rs2)
-  ret i32 %res
-}
-
-define i32 @test_mulhsu_i32(i32 %rs1, i32 %rs2) {
-; RV32-LABEL: test_mulhsu_i32:
-; RV32:       # %bb.0:
-; RV32-NEXT:    mulhsu a0, a0, a1
-; RV32-NEXT:    ret
-;
-; RV64-LABEL: test_mulhsu_i32:
-; RV64:       # %bb.0:
-; RV64-NEXT:    pmulhsu.w a0, a0, a1
-; RV64-NEXT:    ret
-  %res = call i32 @llvm.riscv.mulhsu.i32(i32 %rs1, i32 %rs2)
-  ret i32 %res
-}
-
-define i32 @test_mulhrsu_i32(i32 %rs1, i32 %rs2) {
-; RV32-LABEL: test_mulhrsu_i32:
-; RV32:       # %bb.0:
-; RV32-NEXT:    mulhrsu a0, a0, a1
-; RV32-NEXT:    ret
-;
-; RV64-LABEL: test_mulhrsu_i32:
-; RV64:       # %bb.0:
-; RV64-NEXT:    pmulhrsu.w a0, a0, a1
-; RV64-NEXT:    ret
-  %res = call i32 @llvm.riscv.mulhrsu.i32(i32 %rs1, i32 %rs2)
-  ret i32 %res
-}
-
 ; Packed multiply high accumulate (v2i16 form)
 define <2 x i16> @test_pmhacc_b0_v2i16(<2 x i16> %rd, <2 x i16> %rs1, <4 x i8> %rs2) {
 ; CHECK-LABEL: test_pmhacc_b0_v2i16:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    pmhacc.h.b0 a0, a1, a2
 ; CHECK-NEXT:    ret
-  %res = call <2 x i16> @llvm.riscv.pmhacc.b0.v2i16(<2 x i16> %rd, <2 x i16> %rs1, <4 x i8> %rs2)
+  %res = call <2 x i16> @llvm.riscv.pmhacc.half.0.v2i16(<2 x i16> %rd, <2 x i16> %rs1, <4 x i8> %rs2)
   ret <2 x i16> %res
 }
 
@@ -4025,7 +4043,7 @@ define <2 x i16> @test_pmhacc_b1_v2i16(<2 x i16> %rd, <2 x i16> %rs1, <4 x i8> %
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    pmhacc.h.b1 a0, a1, a2
 ; CHECK-NEXT:    ret
-  %res = call <2 x i16> @llvm.riscv.pmhacc.b1.v2i16(<2 x i16> %rd, <2 x i16> %rs1, <4 x i8> %rs2)
+  %res = call <2 x i16> @llvm.riscv.pmhacc.half.1.v2i16(<2 x i16> %rd, <2 x i16> %rs1, <4 x i8> %rs2)
   ret <2 x i16> %res
 }
 
@@ -4034,7 +4052,7 @@ define <2 x i16> @test_pmhaccsu_b0_v2i16(<2 x i16> %rd, <2 x i16> %rs1, <4 x i8>
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    pmhaccsu.h.b0 a0, a1, a2
 ; CHECK-NEXT:    ret
-  %res = call <2 x i16> @llvm.riscv.pmhaccsu.b0.v2i16(<2 x i16> %rd, <2 x i16> %rs1, <4 x i8> %rs2)
+  %res = call <2 x i16> @llvm.riscv.pmhaccsu.half.0.v2i16(<2 x i16> %rd, <2 x i16> %rs1, <4 x i8> %rs2)
   ret <2 x i16> %res
 }
 
@@ -4043,7 +4061,7 @@ define <2 x i16> @test_pmhaccsu_b1_v2i16(<2 x i16> %rd, <2 x i16> %rs1, <4 x i8>
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    pmhaccsu.h.b1 a0, a1, a2
 ; CHECK-NEXT:    ret
-  %res = call <2 x i16> @llvm.riscv.pmhaccsu.b1.v2i16(<2 x i16> %rd, <2 x i16> %rs1, <4 x i8> %rs2)
+  %res = call <2 x i16> @llvm.riscv.pmhaccsu.half.1.v2i16(<2 x i16> %rd, <2 x i16> %rs1, <4 x i8> %rs2)
   ret <2 x i16> %res
 }
 
@@ -4053,7 +4071,7 @@ define <2 x i16> @test_pmulh_b0_v2i16(<2 x i16> %a, <4 x i8> %b) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    pmulh.h.b0 a0, a0, a1
 ; CHECK-NEXT:    ret
-  %r = call <2 x i16> @llvm.riscv.pmulh.b0.v2i16(<2 x i16> %a, <4 x i8> %b)
+  %r = call <2 x i16> @llvm.riscv.pmulh.half.0.v2i16(<2 x i16> %a, <4 x i8> %b)
   ret <2 x i16> %r
 }
 
@@ -4062,7 +4080,7 @@ define <2 x i16> @test_pmulh_b1_v2i16(<2 x i16> %a, <4 x i8> %b) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    pmulh.h.b1 a0, a0, a1
 ; CHECK-NEXT:    ret
-  %r = call <2 x i16> @llvm.riscv.pmulh.b1.v2i16(<2 x i16> %a, <4 x i8> %b)
+  %r = call <2 x i16> @llvm.riscv.pmulh.half.1.v2i16(<2 x i16> %a, <4 x i8> %b)
   ret <2 x i16> %r
 }
 
@@ -4071,7 +4089,7 @@ define <2 x i16> @test_pmulhsu_b0_v2i16(<2 x i16> %a, <4 x i8> %b) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    pmulhsu.h.b0 a0, a0, a1
 ; CHECK-NEXT:    ret
-  %r = call <2 x i16> @llvm.riscv.pmulhsu.b0.v2i16(<2 x i16> %a, <4 x i8> %b)
+  %r = call <2 x i16> @llvm.riscv.pmulhsu.half.0.v2i16(<2 x i16> %a, <4 x i8> %b)
   ret <2 x i16> %r
 }
 
@@ -4080,7 +4098,7 @@ define <2 x i16> @test_pmulhsu_b1_v2i16(<2 x i16> %a, <4 x i8> %b) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    pmulhsu.h.b1 a0, a0, a1
 ; CHECK-NEXT:    ret
-  %r = call <2 x i16> @llvm.riscv.pmulhsu.b1.v2i16(<2 x i16> %a, <4 x i8> %b)
+  %r = call <2 x i16> @llvm.riscv.pmulhsu.half.1.v2i16(<2 x i16> %a, <4 x i8> %b)
   ret <2 x i16> %r
 }
 
@@ -4170,9 +4188,9 @@ define <2 x i16> @test_psati_i16x2_max_width(<2 x i16> %a) {
 define <2 x i16> @test_pusati_u16x2(<2 x i16> %a) {
 ; CHECK-LABEL: test_pusati_u16x2:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    pusati.h a0, a0, 0
+; CHECK-NEXT:    pusati.h a0, a0, 1
 ; CHECK-NEXT:    ret
-  %res = call <2 x i16> @llvm.riscv.pusati.v2i16.i32(<2 x i16> %a, i32 0)
+  %res = call <2 x i16> @llvm.riscv.pusati.v2i16.i32(<2 x i16> %a, i32 1)
   ret <2 x i16> %res
 }
 
@@ -4183,4 +4201,586 @@ define <2 x i16> @test_pusati_u16x2_max_width(<2 x i16> %a) {
 ; CHECK-NEXT:    ret
   %res = call <2 x i16> @llvm.riscv.pusati.v2i16.i32(<2 x i16> %a, i32 15)
   ret <2 x i16> %res
+}
+
+define <4 x i8> @test_pslide1up_v4i8(<4 x i8> %rd, i8 %rs1) {
+; RV32-LABEL: test_pslide1up_v4i8:
+; RV32:       # %bb.0:
+; RV32-NEXT:    slli a1, a1, 24
+; RV32-NEXT:    li a2, 8
+; RV32-NEXT:    slx a0, a1, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_pslide1up_v4i8:
+; RV64:       # %bb.0:
+; RV64-NEXT:    slli a1, a1, 56
+; RV64-NEXT:    li a2, 8
+; RV64-NEXT:    slx a0, a1, a2
+; RV64-NEXT:    ret
+  %scalar = insertelement <4 x i8> poison, i8 %rs1, i64 0
+  %res = shufflevector <4 x i8> %rd, <4 x i8> %scalar, <4 x i32> <i32 4, i32 0, i32 1, i32 2>
+  ret <4 x i8> %res
+}
+
+define <4 x i8> @test_pslide1down_v4i8(<4 x i8> %rd, i8 %rs1) {
+; RV32-LABEL: test_pslide1down_v4i8:
+; RV32:       # %bb.0:
+; RV32-NEXT:    li a2, 8
+; RV32-NEXT:    srx a0, a1, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_pslide1down_v4i8:
+; RV64:       # %bb.0:
+; RV64-NEXT:    pack a0, a0, a1
+; RV64-NEXT:    srli a0, a0, 8
+; RV64-NEXT:    ret
+  %scalar = insertelement <4 x i8> poison, i8 %rs1, i64 0
+  %res = shufflevector <4 x i8> %rd, <4 x i8> %scalar, <4 x i32> <i32 1, i32 2, i32 3, i32 4>
+  ret <4 x i8> %res
+}
+
+define <2 x i16> @test_pslide1up_v2i16(<2 x i16> %rd, i16 %rs1) {
+; RV32-LABEL: test_pslide1up_v2i16:
+; RV32:       # %bb.0:
+; RV32-NEXT:    pack a0, a1, a0
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_pslide1up_v2i16:
+; RV64:       # %bb.0:
+; RV64-NEXT:    ppaire.h a0, a1, a0
+; RV64-NEXT:    ret
+  %scalar = insertelement <2 x i16> poison, i16 %rs1, i64 0
+  %res = shufflevector <2 x i16> %rd, <2 x i16> %scalar, <2 x i32> <i32 2, i32 0>
+  ret <2 x i16> %res
+}
+
+define <2 x i16> @test_pslide1down_v2i16(<2 x i16> %rd, i16 %rs1) {
+; CHECK-LABEL: test_pslide1down_v2i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    ppairoe.h a0, a0, a1
+; CHECK-NEXT:    ret
+  %scalar = insertelement <2 x i16> poison, i16 %rs1, i64 0
+  %res = shufflevector <2 x i16> %rd, <2 x i16> %scalar, <2 x i32> <i32 1, i32 2>
+  ret <2 x i16> %res
+}
+
+define <4 x i8> @test_pslideupx_v4i8(<4 x i8> %rd, <4 x i8> %rs1, i32 %rs2) {
+; RV32-LABEL: test_pslideupx_v4i8:
+; RV32:       # %bb.0:
+; RV32-NEXT:    slli a2, a2, 3
+; RV32-NEXT:    slx a0, a1, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_pslideupx_v4i8:
+; RV64:       # %bb.0:
+; RV64-NEXT:    slli a2, a2, 3
+; RV64-NEXT:    slli a1, a1, 32
+; RV64-NEXT:    andi a2, a2, 24
+; RV64-NEXT:    slx a0, a1, a2
+; RV64-NEXT:    ret
+  %rd.bits = bitcast <4 x i8> %rd to i32
+  %rs1.bits = bitcast <4 x i8> %rs1 to i32
+  %shamt = shl i32 %rs2, 3
+  %res.bits = call i32 @llvm.fshl.i32(i32 %rd.bits, i32 %rs1.bits, i32 %shamt)
+  %res = bitcast i32 %res.bits to <4 x i8>
+  ret <4 x i8> %res
+}
+
+define <4 x i8> @test_pslidedownx_v4i8(<4 x i8> %rd, <4 x i8> %rs1, i32 %rs2) {
+; RV32-LABEL: test_pslidedownx_v4i8:
+; RV32:       # %bb.0:
+; RV32-NEXT:    slli a2, a2, 3
+; RV32-NEXT:    srx a0, a1, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_pslidedownx_v4i8:
+; RV64:       # %bb.0:
+; RV64-NEXT:    slli a2, a2, 3
+; RV64-NEXT:    slli a0, a0, 32
+; RV64-NEXT:    ori a2, a2, 32
+; RV64-NEXT:    srx a0, a1, a2
+; RV64-NEXT:    ret
+  %rd.bits = bitcast <4 x i8> %rd to i32
+  %rs1.bits = bitcast <4 x i8> %rs1 to i32
+  %shamt = shl i32 %rs2, 3
+  %res.bits = call i32 @llvm.fshr.i32(i32 %rs1.bits, i32 %rd.bits, i32 %shamt)
+  %res = bitcast i32 %res.bits to <4 x i8>
+  ret <4 x i8> %res
+}
+
+define <2 x i16> @test_pslideupx_v2i16(<2 x i16> %rd, <2 x i16> %rs1, i32 %rs2) {
+; RV32-LABEL: test_pslideupx_v2i16:
+; RV32:       # %bb.0:
+; RV32-NEXT:    slli a2, a2, 4
+; RV32-NEXT:    slx a0, a1, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_pslideupx_v2i16:
+; RV64:       # %bb.0:
+; RV64-NEXT:    slli a2, a2, 4
+; RV64-NEXT:    slli a1, a1, 32
+; RV64-NEXT:    andi a2, a2, 16
+; RV64-NEXT:    slx a0, a1, a2
+; RV64-NEXT:    ret
+  %rd.bits = bitcast <2 x i16> %rd to i32
+  %rs1.bits = bitcast <2 x i16> %rs1 to i32
+  %shamt = shl i32 %rs2, 4
+  %res.bits = call i32 @llvm.fshl.i32(i32 %rd.bits, i32 %rs1.bits, i32 %shamt)
+  %res = bitcast i32 %res.bits to <2 x i16>
+  ret <2 x i16> %res
+}
+
+define <2 x i16> @test_pslidedownx_v2i16(<2 x i16> %rd, <2 x i16> %rs1, i32 %rs2) {
+; RV32-LABEL: test_pslidedownx_v2i16:
+; RV32:       # %bb.0:
+; RV32-NEXT:    slli a2, a2, 4
+; RV32-NEXT:    srx a0, a1, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_pslidedownx_v2i16:
+; RV64:       # %bb.0:
+; RV64-NEXT:    slli a2, a2, 4
+; RV64-NEXT:    slli a0, a0, 32
+; RV64-NEXT:    ori a2, a2, 32
+; RV64-NEXT:    srx a0, a1, a2
+; RV64-NEXT:    ret
+  %rd.bits = bitcast <2 x i16> %rd to i32
+  %rs1.bits = bitcast <2 x i16> %rs1 to i32
+  %shamt = shl i32 %rs2, 4
+  %res.bits = call i32 @llvm.fshr.i32(i32 %rs1.bits, i32 %rd.bits, i32 %shamt)
+  %res = bitcast i32 %res.bits to <2 x i16>
+  ret <2 x i16> %res
+}
+
+define i32 @test_pm2adda_v2i16_i32(i32 %rd, <2 x i16> %a, <2 x i16> %b) {
+; RV32-LABEL: test_pm2adda_v2i16_i32:
+; RV32:       # %bb.0:
+; RV32-NEXT:    pm2adda.h a0, a1, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_pm2adda_v2i16_i32:
+; RV64:       # %bb.0:
+; RV64-NEXT:    pm2add.h a1, a1, a2
+; RV64-NEXT:    addw a0, a0, a1
+; RV64-NEXT:    ret
+  %mul = call i32 @llvm.riscv.pm2add.i32.v2i16(<2 x i16> %a, <2 x i16> %b)
+  %r = add i32 %rd, %mul
+  ret i32 %r
+}
+define i32 @test_pm2adda_x_v2i16_i32(i32 %rd, <2 x i16> %a, <2 x i16> %b) {
+; RV32-LABEL: test_pm2adda_x_v2i16_i32:
+; RV32:       # %bb.0:
+; RV32-NEXT:    pm2adda.hx a0, a1, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_pm2adda_x_v2i16_i32:
+; RV64:       # %bb.0:
+; RV64-NEXT:    pm2add.hx a1, a1, a2
+; RV64-NEXT:    addw a0, a0, a1
+; RV64-NEXT:    ret
+  %mul = call i32 @llvm.riscv.pm2add.x.i32.v2i16(<2 x i16> %a, <2 x i16> %b)
+  %r = add i32 %rd, %mul
+  ret i32 %r
+}
+
+define i32 @test_pm2addau_v2i16_i32(i32 %rd, <2 x i16> %a, <2 x i16> %b) {
+; RV32-LABEL: test_pm2addau_v2i16_i32:
+; RV32:       # %bb.0:
+; RV32-NEXT:    pm2addau.h a0, a1, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_pm2addau_v2i16_i32:
+; RV64:       # %bb.0:
+; RV64-NEXT:    pm2addu.h a1, a1, a2
+; RV64-NEXT:    addw a0, a0, a1
+; RV64-NEXT:    ret
+  %mul = call i32 @llvm.riscv.pm2addu.i32.v2i16(<2 x i16> %a, <2 x i16> %b)
+  %r = add i32 %rd, %mul
+  ret i32 %r
+}
+
+define i32 @test_pmq2adda_v2i16_i32(i32 %rd, <2 x i16> %a, <2 x i16> %b) {
+; RV32-LABEL: test_pmq2adda_v2i16_i32:
+; RV32:       # %bb.0:
+; RV32-NEXT:    pmq2adda.h a0, a1, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_pmq2adda_v2i16_i32:
+; RV64:       # %bb.0:
+; RV64-NEXT:    pmq2add.h a1, a1, a2
+; RV64-NEXT:    addw a0, a0, a1
+; RV64-NEXT:    ret
+  %mul = call i32 @llvm.riscv.pmq2add.i32.v2i16(<2 x i16> %a, <2 x i16> %b)
+  %r = add i32 %rd, %mul
+  ret i32 %r
+}
+
+define i32 @test_pmqr2adda_v2i16_i32(i32 %rd, <2 x i16> %a, <2 x i16> %b) {
+; RV32-LABEL: test_pmqr2adda_v2i16_i32:
+; RV32:       # %bb.0:
+; RV32-NEXT:    pmqr2adda.h a0, a1, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_pmqr2adda_v2i16_i32:
+; RV64:       # %bb.0:
+; RV64-NEXT:    pmqr2add.h a1, a1, a2
+; RV64-NEXT:    addw a0, a0, a1
+; RV64-NEXT:    ret
+  %mul = call i32 @llvm.riscv.pmqr2add.i32.v2i16(<2 x i16> %a, <2 x i16> %b)
+  %r = add i32 %rd, %mul
+  ret i32 %r
+}
+
+define i32 @test_pm2suba_v2i16_i32(i32 %rd, <2 x i16> %a, <2 x i16> %b) {
+; RV32-LABEL: test_pm2suba_v2i16_i32:
+; RV32:       # %bb.0:
+; RV32-NEXT:    pm2suba.h a0, a1, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_pm2suba_v2i16_i32:
+; RV64:       # %bb.0:
+; RV64-NEXT:    pm2sub.h a1, a1, a2
+; RV64-NEXT:    addw a0, a0, a1
+; RV64-NEXT:    ret
+  %mul = call i32 @llvm.riscv.pm2sub.i32.v2i16(<2 x i16> %a, <2 x i16> %b)
+  %r = add i32 %rd, %mul
+  ret i32 %r
+}
+
+define i32 @test_pm2suba_x_v2i16_i32(i32 %rd, <2 x i16> %a, <2 x i16> %b) {
+; RV32-LABEL: test_pm2suba_x_v2i16_i32:
+; RV32:       # %bb.0:
+; RV32-NEXT:    pm2suba.hx a0, a1, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_pm2suba_x_v2i16_i32:
+; RV64:       # %bb.0:
+; RV64-NEXT:    pm2sub.hx a1, a1, a2
+; RV64-NEXT:    addw a0, a0, a1
+; RV64-NEXT:    ret
+  %mul = call i32 @llvm.riscv.pm2sub.x.i32.v2i16(<2 x i16> %a, <2 x i16> %b)
+  %r = add i32 %rd, %mul
+  ret i32 %r
+}
+
+define i32 @test_pm2addasu_v2i16_i32(i32 %rd, <2 x i16> %a, <2 x i16> %b) {
+; RV32-LABEL: test_pm2addasu_v2i16_i32:
+; RV32:       # %bb.0:
+; RV32-NEXT:    pm2addasu.h a0, a1, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_pm2addasu_v2i16_i32:
+; RV64:       # %bb.0:
+; RV64-NEXT:    pm2addsu.h a1, a1, a2
+; RV64-NEXT:    addw a0, a0, a1
+; RV64-NEXT:    ret
+  %mul = call i32 @llvm.riscv.pm2addsu.i32.v2i16(<2 x i16> %a, <2 x i16> %b)
+  %r = add i32 %rd, %mul
+  ret i32 %r
+}
+
+define i32 @test_pm2adda_v2i16_i32_shared(i32 %rd, <2 x i16> %a, <2 x i16> %b, ptr %p) {
+; RV32-LABEL: test_pm2adda_v2i16_i32_shared:
+; RV32:       # %bb.0:
+; RV32-NEXT:    pm2add.h a1, a1, a2
+; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    sw a1, 0(a3)
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_pm2adda_v2i16_i32_shared:
+; RV64:       # %bb.0:
+; RV64-NEXT:    pm2add.h a1, a1, a2
+; RV64-NEXT:    addw a0, a0, a1
+; RV64-NEXT:    sw a1, 0(a3)
+; RV64-NEXT:    ret
+  %mul = call i32 @llvm.riscv.pm2add.i32.v2i16(<2 x i16> %a, <2 x i16> %b)
+  store i32 %mul, ptr %p
+  %r = add i32 %rd, %mul
+  ret i32 %r
+}
+
+define <4 x i8> @merge_v4i8(<4 x i8> %m, <4 x i8> %a, <4 x i8> %b) {
+; CHECK-LABEL: merge_v4i8:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    merge a0, a1, a2
+; CHECK-NEXT:    ret
+  %n = xor <4 x i8> %m, splat (i8 -1)
+  %x = and <4 x i8> %m, %b
+  %y = and <4 x i8> %n, %a
+  %r = or <4 x i8> %x, %y
+  ret <4 x i8> %r
+}
+
+define <2 x i16> @merge_v2i16(<2 x i16> %m, <2 x i16> %a, <2 x i16> %b) {
+; CHECK-LABEL: merge_v2i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    merge a0, a1, a2
+; CHECK-NEXT:    ret
+  %n = xor <2 x i16> %m, splat (i16 -1)
+  %x = and <2 x i16> %m, %b
+  %y = and <2 x i16> %n, %a
+  %r = or <2 x i16> %x, %y
+  ret <2 x i16> %r
+}
+
+define <2 x i16> @test_psshlr_s_u16x2_neg_imm_beyond_width(<2 x i16> %a) {
+; CHECK-LABEL: test_psshlr_s_u16x2_neg_imm_beyond_width:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    li a0, 0
+; CHECK-NEXT:    ret
+  %res = call <2 x i16> @llvm.riscv.psshlr.v2i16.i32(<2 x i16> %a, i32 -17)
+  ret <2 x i16> %res
+}
+
+define <2 x i16> @test_pssha_s_i16x2_imm_too_large(<2 x i16> %a) {
+; CHECK-LABEL: test_pssha_s_i16x2_imm_too_large:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    psslai.h a0, a0, 15
+; CHECK-NEXT:    ret
+  %res = call <2 x i16> @llvm.riscv.pssha.v2i16.i32(<2 x i16> %a, i32 16)
+  ret <2 x i16> %res
+}
+
+define <2 x i16> @test_psshar_s_i16x2_imm_too_large(<2 x i16> %a) {
+; CHECK-LABEL: test_psshar_s_i16x2_imm_too_large:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    psslai.h a0, a0, 15
+; CHECK-NEXT:    ret
+  %res = call <2 x i16> @llvm.riscv.psshar.v2i16.i32(<2 x i16> %a, i32 16)
+  ret <2 x i16> %res
+}
+
+define <2 x i16> @test_psshl_s_u16x2_imm_too_large(<2 x i16> %a) {
+; CHECK-LABEL: test_psshl_s_u16x2_imm_too_large:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pmsnez.h a0, a0
+; CHECK-NEXT:    ret
+  %res = call <2 x i16> @llvm.riscv.psshl.v2i16.i32(<2 x i16> %a, i32 16)
+  ret <2 x i16> %res
+}
+
+define <2 x i16> @test_psshlr_s_u16x2_imm_too_large(<2 x i16> %a) {
+; CHECK-LABEL: test_psshlr_s_u16x2_imm_too_large:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pmsnez.h a0, a0
+; CHECK-NEXT:    ret
+  %res = call <2 x i16> @llvm.riscv.psshlr.v2i16.i32(<2 x i16> %a, i32 16)
+  ret <2 x i16> %res
+}
+
+define i8 @PR244552(i1 %cond) {
+; RV32-LABEL: PR244552:
+; RV32:       # %bb.0:
+; RV32-NEXT:    addi sp, sp, -16
+; RV32-NEXT:    .cfi_def_cfa_offset 16
+; RV32-NEXT:    addi a1, sp, 12
+; RV32-NEXT:    andi a0, a0, 1
+; RV32-NEXT:    sh1add a0, a0, a1
+; RV32-NEXT:    pli.h a1, 255
+; RV32-NEXT:    li a2, 4
+; RV32-NEXT:    sw a1, 12(sp)
+; RV32-NEXT:    sh a2, 0(a0)
+; RV32-NEXT:    lhu a0, 14(sp)
+; RV32-NEXT:    addi sp, sp, 16
+; RV32-NEXT:    .cfi_def_cfa_offset 0
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: PR244552:
+; RV64:       # %bb.0:
+; RV64-NEXT:    addi sp, sp, -16
+; RV64-NEXT:    .cfi_def_cfa_offset 16
+; RV64-NEXT:    addi a1, sp, 8
+; RV64-NEXT:    andi a0, a0, 1
+; RV64-NEXT:    sh2add a0, a0, a1
+; RV64-NEXT:    pli.w a1, 255
+; RV64-NEXT:    li a2, 4
+; RV64-NEXT:    sd a1, 8(sp)
+; RV64-NEXT:    sw a2, 0(a0)
+; RV64-NEXT:    lwu a0, 12(sp)
+; RV64-NEXT:    addi sp, sp, 16
+; RV64-NEXT:    .cfi_def_cfa_offset 0
+; RV64-NEXT:    ret
+  %idx = zext i1 %cond to i32
+  %vec = insertelement <2 x i8> <i8 poison, i8 -1>, i8 4, i32 %idx
+  %res = extractelement <2 x i8> %vec, i32 1
+  ret i8 %res
+}
+
+define <2 x i16> @mm_psati_8_v2i16(<2 x i16> %x) {
+; CHECK-LABEL: mm_psati_8_v2i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    psati.h a0, a0, 8
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %x, <2 x i16> splat (i16 127))
+  %b = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %a, <2 x i16> splat (i16 -128))
+  ret <2 x i16> %b
+}
+
+define <2 x i16> @mm_psati_8_commuted_v2i16(<2 x i16> %x) {
+; CHECK-LABEL: mm_psati_8_commuted_v2i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    psati.h a0, a0, 8
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %x, <2 x i16> splat (i16 -128))
+  %b = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %a, <2 x i16> splat (i16 127))
+  ret <2 x i16> %b
+}
+
+define <2 x i16> @mm_psati_1_v2i16(<2 x i16> %x) {
+; CHECK-LABEL: mm_psati_1_v2i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    psati.h a0, a0, 1
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %x, <2 x i16> zeroinitializer)
+  %b = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %a, <2 x i16> splat (i16 -1))
+  ret <2 x i16> %b
+}
+
+define <2 x i16> @mm_psati_15_v2i16(<2 x i16> %x) {
+; CHECK-LABEL: mm_psati_15_v2i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    psati.h a0, a0, 15
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %x, <2 x i16> splat (i16 16383))
+  %b = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %a, <2 x i16> splat (i16 -16384))
+  ret <2 x i16> %b
+}
+
+define <2 x i16> @mm_psati_16_v2i16(<2 x i16> %x) {
+; CHECK-LABEL: mm_psati_16_v2i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %x, <2 x i16> splat (i16 -32768))
+  %b = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %a, <2 x i16> splat (i16 32767))
+  ret <2 x i16> %b
+}
+
+define <2 x i16> @mm_pusati_8_v2i16(<2 x i16> %x) {
+; CHECK-LABEL: mm_pusati_8_v2i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pusati.h a0, a0, 8
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %x, <2 x i16> splat (i16 255))
+  %b = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %a, <2 x i16> zeroinitializer)
+  ret <2 x i16> %b
+}
+
+define <2 x i16> @mm_pusati_8_commuted_v2i16(<2 x i16> %x) {
+; CHECK-LABEL: mm_pusati_8_commuted_v2i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pusati.h a0, a0, 8
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %x, <2 x i16> zeroinitializer)
+  %b = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %a, <2 x i16> splat (i16 255))
+  ret <2 x i16> %b
+}
+
+define <2 x i16> @mm_pusati_1_v2i16(<2 x i16> %x) {
+; CHECK-LABEL: mm_pusati_1_v2i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pusati.h a0, a0, 1
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %x, <2 x i16> zeroinitializer)
+  %b = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %a, <2 x i16> splat (i16 1))
+  ret <2 x i16> %b
+}
+
+define <2 x i16> @mm_pusati_14_v2i16(<2 x i16> %x) {
+; CHECK-LABEL: mm_pusati_14_v2i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pusati.h a0, a0, 14
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %x, <2 x i16> splat (i16 16383))
+  %b = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %a, <2 x i16> zeroinitializer)
+  ret <2 x i16> %b
+}
+
+define <2 x i16> @mm_pusati_15_v2i16(<2 x i16> %x) {
+; CHECK-LABEL: mm_pusati_15_v2i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pmax.h a0, a0, zero
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %x, <2 x i16> splat (i16 32767))
+  %b = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %a, <2 x i16> zeroinitializer)
+  ret <2 x i16> %b
+}
+
+define <4 x i8> @mm_psati_v4i8_neg(<4 x i8> %x) {
+; CHECK-LABEL: mm_psati_v4i8_neg:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pli.b a1, 15
+; CHECK-NEXT:    pmin.b a0, a0, a1
+; CHECK-NEXT:    pli.b a1, -16
+; CHECK-NEXT:    pmax.b a0, a0, a1
+; CHECK-NEXT:    ret
+  %a = call <4 x i8> @llvm.smin.v4i8(<4 x i8> %x, <4 x i8> splat (i8 15))
+  %b = call <4 x i8> @llvm.smax.v4i8(<4 x i8> %a, <4 x i8> splat (i8 -16))
+  ret <4 x i8> %b
+}
+
+define <4 x i8> @mm_pusati_v4i8_neg(<4 x i8> %x) {
+; CHECK-LABEL: mm_pusati_v4i8_neg:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pli.b a1, 15
+; CHECK-NEXT:    pmin.b a0, a0, a1
+; CHECK-NEXT:    pmax.b a0, a0, zero
+; CHECK-NEXT:    ret
+  %a = call <4 x i8> @llvm.smin.v4i8(<4 x i8> %x, <4 x i8> splat (i8 15))
+  %b = call <4 x i8> @llvm.smax.v4i8(<4 x i8> %a, <4 x i8> zeroinitializer)
+  ret <4 x i8> %b
+}
+
+define <2 x i16> @mm_psati_nonsplat_v2i16_neg(<2 x i16> %x) {
+; RV32-LABEL: mm_psati_nonsplat_v2i16_neg:
+; RV32:       # %bb.0:
+; RV32-NEXT:    li a1, 63
+; RV32-NEXT:    li a2, 127
+; RV32-NEXT:    pack a1, a2, a1
+; RV32-NEXT:    li a2, -64
+; RV32-NEXT:    li a3, -128
+; RV32-NEXT:    pmin.h a0, a0, a1
+; RV32-NEXT:    pack a1, a3, a2
+; RV32-NEXT:    pmax.h a0, a0, a1
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mm_psati_nonsplat_v2i16_neg:
+; RV64:       # %bb.0:
+; RV64-NEXT:    li a1, 63
+; RV64-NEXT:    li a2, 127
+; RV64-NEXT:    ppaire.h a1, a2, a1
+; RV64-NEXT:    li a2, -64
+; RV64-NEXT:    li a3, -128
+; RV64-NEXT:    pmin.h a0, a0, a1
+; RV64-NEXT:    ppaire.h a1, a3, a2
+; RV64-NEXT:    pmax.h a0, a0, a1
+; RV64-NEXT:    ret
+  %a = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %x, <2 x i16> <i16 127, i16 63>)
+  %b = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %a, <2 x i16> <i16 -128, i16 -64>)
+  ret <2 x i16> %b
+}
+
+define <2 x i16> @mm_psati_nonpow2_v2i16_neg(<2 x i16> %x) {
+; CHECK-LABEL: mm_psati_nonpow2_v2i16_neg:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pli.h a1, 100
+; CHECK-NEXT:    pmin.h a0, a0, a1
+; CHECK-NEXT:    pli.h a1, -101
+; CHECK-NEXT:    pmax.h a0, a0, a1
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %x, <2 x i16> splat (i16 100))
+  %b = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %a, <2 x i16> splat (i16 -101))
+  ret <2 x i16> %b
+}
+
+define <2 x i16> @mm_psati_mismatch_v2i16_neg(<2 x i16> %x) {
+; CHECK-LABEL: mm_psati_mismatch_v2i16_neg:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pli.h a1, 127
+; CHECK-NEXT:    pmin.h a0, a0, a1
+; CHECK-NEXT:    pli.h a1, -64
+; CHECK-NEXT:    pmax.h a0, a0, a1
+; CHECK-NEXT:    ret
+  %a = call <2 x i16> @llvm.smin.v2i16(<2 x i16> %x, <2 x i16> splat (i16 127))
+  %b = call <2 x i16> @llvm.smax.v2i16(<2 x i16> %a, <2 x i16> splat (i16 -64))
+  ret <2 x i16> %b
 }

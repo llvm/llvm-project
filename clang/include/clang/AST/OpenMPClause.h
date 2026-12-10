@@ -49,6 +49,55 @@ namespace clang {
 
 class ASTContext;
 
+/// One item in an OpenMP 'adjust_args' parameter list.
+struct OMPAdjustArgsItem {
+  /// One bound of a parameter range.
+  struct Bound {
+    enum BoundKind : uint8_t { Omitted, Expression, NumArgs };
+
+    BoundKind Kind = Omitted;
+    /// The bound expression, or the logical offset for a NumArgs bound.
+    Expr *E = nullptr;
+    bool IsSubtraction = false;
+  };
+
+  enum ItemKind : uint8_t { Single, Range };
+
+  ItemKind Kind = Single;
+  /// A named parameter or positional expression for a Single item.
+  Expr *E = nullptr;
+  Bound Lower;
+  Bound Upper;
+};
+
+/// Describes the source-level contents of one OpenMP 'adjust_args' clause.
+class OMPAdjustArgsDescriptor final
+    : private llvm::TrailingObjects<OMPAdjustArgsDescriptor,
+                                    OMPAdjustArgsItem> {
+  friend TrailingObjects;
+
+  unsigned NumItems;
+
+  OMPAdjustArgsDescriptor(OpenMPAdjustArgsOpKind AdjustOp,
+                          OpenMPNeedDevicePtrModifier NeedDevicePtrModifier,
+                          unsigned NumItems)
+      : NumItems(NumItems), AdjustOp(AdjustOp),
+        NeedDevicePtrModifier(NeedDevicePtrModifier) {}
+
+public:
+  OpenMPAdjustArgsOpKind AdjustOp;
+  OpenMPNeedDevicePtrModifier NeedDevicePtrModifier;
+
+  static OMPAdjustArgsDescriptor *
+  Create(const ASTContext &C, OpenMPAdjustArgsOpKind AdjustOp,
+         OpenMPNeedDevicePtrModifier NeedDevicePtrModifier,
+         ArrayRef<OMPAdjustArgsItem> Items);
+
+  ArrayRef<OMPAdjustArgsItem> items() const {
+    return {getTrailingObjects(), NumItems};
+  }
+};
+
 //===----------------------------------------------------------------------===//
 // AST classes for clauses.
 //===----------------------------------------------------------------------===//
@@ -2348,6 +2397,88 @@ public:
 
   static bool classof(const OMPClause *T) {
     return T->getClauseKind() == llvm::omp::OMPC_severity;
+  }
+};
+
+/// This represents the 'memscope' clause in the '#pragma omp atomic' and
+/// '#pragma omp flush' directives.
+///
+/// \code
+/// #pragma omp flush release memscope(all)
+/// \endcode
+/// In this example directive '#pragma omp flush' has simple 'memscope' clause
+/// with scope specifier 'all'.
+class OMPMemscopeClause final : public OMPClause {
+  friend class OMPClauseReader;
+
+  /// Location of '('
+  SourceLocation LParenLoc;
+
+  /// A kind of the 'memscope' clause.
+  OpenMPMemscopeClauseKind Kind = OMPC_MEMSCOPE_unknown;
+
+  /// Start location of the kind in source code.
+  SourceLocation KindKwLoc;
+
+  /// Set kind of the clause.
+  ///
+  /// \param K Kind of clause.
+  void setMemscopeKind(OpenMPMemscopeClauseKind K) { Kind = K; }
+
+  /// Set clause kind location.
+  ///
+  /// \param KLoc Kind location.
+  void setMemscopeKindKwLoc(SourceLocation KLoc) { KindKwLoc = KLoc; }
+
+  /// Sets the location of '('.
+  void setLParenLoc(SourceLocation Loc) { LParenLoc = Loc; }
+
+public:
+  /// Build 'memscope' clause with argument \a A ('all', 'cgroup' or
+  /// 'device').
+  ///
+  /// \param A Argument of the clause ('all', 'cgroup' or 'device').
+  /// \param ALoc Starting location of the argument.
+  /// \param StartLoc Starting location of the clause.
+  /// \param LParenLoc Location of '('.
+  /// \param EndLoc Ending location of the clause.
+  OMPMemscopeClause(OpenMPMemscopeClauseKind A, SourceLocation ALoc,
+                    SourceLocation StartLoc, SourceLocation LParenLoc,
+                    SourceLocation EndLoc)
+      : OMPClause(llvm::omp::OMPC_memscope, StartLoc, EndLoc),
+        LParenLoc(LParenLoc), Kind(A), KindKwLoc(ALoc) {}
+
+  /// Build an empty clause.
+  OMPMemscopeClause()
+      : OMPClause(llvm::omp::OMPC_memscope, SourceLocation(),
+                  SourceLocation()) {}
+
+  /// Returns the location of '('.
+  SourceLocation getLParenLoc() const { return LParenLoc; }
+
+  /// Returns kind of the clause.
+  OpenMPMemscopeClauseKind getMemscopeKind() const { return Kind; }
+
+  /// Returns location of clause kind.
+  SourceLocation getMemscopeKindKwLoc() const { return KindKwLoc; }
+
+  child_range children() {
+    return child_range(child_iterator(), child_iterator());
+  }
+
+  const_child_range children() const {
+    return const_child_range(const_child_iterator(), const_child_iterator());
+  }
+
+  child_range used_children() {
+    return child_range(child_iterator(), child_iterator());
+  }
+  const_child_range used_children() const {
+    return const_child_range(const_child_iterator(), const_child_iterator());
+  }
+
+  static bool classof(const OMPClause *T) {
+    return T->getClauseKind() == llvm::omp::OMPC_memscope;
   }
 };
 
@@ -10171,6 +10302,7 @@ class OMPChildren final
   friend TrailingObjects;
   friend class OMPClauseReader;
   friend class OMPExecutableDirective;
+  friend class OMPMetaDirective;
   template <typename T> friend class OMPDeclarativeDirective;
 
   /// Numbers of clauses.
@@ -10211,8 +10343,6 @@ public:
   void setAssociatedStmt(Stmt *S) {
     getTrailingObjects<Stmt *>()[NumChildren] = S;
   }
-
-  void setChildren(ArrayRef<Stmt *> Children);
 
   /// Sets the list of variables for this clause.
   ///
@@ -10684,6 +10814,28 @@ public:
   /// Build an empty clause.
   OMPXBareClause() = default;
 };
+
+/// Resolve one 'adjust_args' parameter-list item to the 1-based argument
+/// positions it identifies (OpenMP 6.0 [5.2.1]).
+///
+/// \param Item     A named item, positional item, or parameter range.
+/// \param FD       The base function the OMPDeclareVariantAttr is attached to.
+/// \param NumArgs  The value of 'omp_num_args' at the point of resolution:
+///                 \c max(FD->getNumParams(), Call->getNumArgs()) at a call
+///                 site, or \c FD->getNumParams() with no call site available
+///                 (OpenMP 6.0 [20.1]).
+/// \param Positions Resolved positions are appended here, ascending. Positions
+///                 outside [1, NumArgs] are silently dropped
+///                 (OpenMP 6.0 [9.6.2]).
+/// \returns false if \p Item is not a resolvable item shape, or if a bound is
+///          dependent or not a constant expression.
+///
+/// Emits no diagnostics; callers are responsible for diagnosing invalid items
+/// before calling this function.
+bool resolveOMPAdjustArgsItem(const OMPAdjustArgsItem &Item,
+                              const FunctionDecl *FD, unsigned NumArgs,
+                              const ASTContext &Ctx,
+                              SmallVectorImpl<unsigned> &Positions);
 
 } // namespace clang
 

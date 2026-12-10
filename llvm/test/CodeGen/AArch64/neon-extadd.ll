@@ -1196,56 +1196,56 @@ define <20 x i32> @v20(<20 x i8> %s0, <20 x i8> %s1) {
 ; CHECK-SD-NEXT:    mov v0.b[1], w1
 ; CHECK-SD-NEXT:    ld1 { v3.b }[1], [x11]
 ; CHECK-SD-NEXT:    ld1 { v1.b }[1], [x9]
-; CHECK-SD-NEXT:    add x11, sp, #16
+; CHECK-SD-NEXT:    add x12, sp, #16
 ; CHECK-SD-NEXT:    add x9, sp, #112
-; CHECK-SD-NEXT:    add x13, sp, #184
+; CHECK-SD-NEXT:    add x11, sp, #120
 ; CHECK-SD-NEXT:    ld1 { v2.b }[2], [x10]
-; CHECK-SD-NEXT:    add x12, sp, #120
 ; CHECK-SD-NEXT:    add x14, sp, #32
-; CHECK-SD-NEXT:    ld1 { v3.b }[2], [x11]
-; CHECK-SD-NEXT:    ld1 { v1.b }[2], [x9]
 ; CHECK-SD-NEXT:    ldr b5, [sp, #64]
+; CHECK-SD-NEXT:    ld1 { v3.b }[2], [x12]
+; CHECK-SD-NEXT:    add x12, sp, #184
+; CHECK-SD-NEXT:    ld1 { v1.b }[2], [x9]
 ; CHECK-SD-NEXT:    mov v0.b[2], w2
 ; CHECK-SD-NEXT:    ldr b4, [sp, #224]
-; CHECK-SD-NEXT:    add x11, sp, #128
-; CHECK-SD-NEXT:    ld1 { v2.b }[3], [x13]
-; CHECK-SD-NEXT:    add x13, sp, #24
+; CHECK-SD-NEXT:    add x9, sp, #128
+; CHECK-SD-NEXT:    ld1 { v2.b }[3], [x12]
+; CHECK-SD-NEXT:    add x12, sp, #24
 ; CHECK-SD-NEXT:    add x10, sp, #136
-; CHECK-SD-NEXT:    ld1 { v3.b }[3], [x13]
-; CHECK-SD-NEXT:    ld1 { v1.b }[3], [x12]
-; CHECK-SD-NEXT:    add x12, sp, #192
-; CHECK-SD-NEXT:    add x13, sp, #200
+; CHECK-SD-NEXT:    ld1 { v3.b }[3], [x12]
+; CHECK-SD-NEXT:    ld1 { v1.b }[3], [x11]
+; CHECK-SD-NEXT:    add x11, sp, #192
+; CHECK-SD-NEXT:    add x12, sp, #200
 ; CHECK-SD-NEXT:    add x15, sp, #80
-; CHECK-SD-NEXT:    add x9, sp, #144
+; CHECK-SD-NEXT:    add x13, sp, #144
 ; CHECK-SD-NEXT:    mov v0.b[3], w3
-; CHECK-SD-NEXT:    ld1 { v2.b }[4], [x12]
-; CHECK-SD-NEXT:    add x12, sp, #232
+; CHECK-SD-NEXT:    ld1 { v2.b }[4], [x11]
+; CHECK-SD-NEXT:    add x11, sp, #232
 ; CHECK-SD-NEXT:    ld1 { v3.b }[4], [x14]
 ; CHECK-SD-NEXT:    add x14, sp, #72
-; CHECK-SD-NEXT:    ld1 { v4.b }[1], [x12]
+; CHECK-SD-NEXT:    ld1 { v4.b }[1], [x11]
 ; CHECK-SD-NEXT:    ld1 { v5.b }[1], [x14]
 ; CHECK-SD-NEXT:    add x14, sp, #40
-; CHECK-SD-NEXT:    ld1 { v1.b }[4], [x11]
-; CHECK-SD-NEXT:    ld1 { v2.b }[5], [x13]
-; CHECK-SD-NEXT:    add x12, sp, #208
-; CHECK-SD-NEXT:    add x13, sp, #48
+; CHECK-SD-NEXT:    ld1 { v1.b }[4], [x9]
+; CHECK-SD-NEXT:    ld1 { v2.b }[5], [x12]
+; CHECK-SD-NEXT:    add x11, sp, #208
+; CHECK-SD-NEXT:    add x12, sp, #48
 ; CHECK-SD-NEXT:    mov v0.b[4], w4
 ; CHECK-SD-NEXT:    ld1 { v3.b }[5], [x14]
 ; CHECK-SD-NEXT:    add x14, sp, #240
 ; CHECK-SD-NEXT:    ld1 { v4.b }[2], [x14]
 ; CHECK-SD-NEXT:    ld1 { v5.b }[2], [x15]
 ; CHECK-SD-NEXT:    ld1 { v1.b }[5], [x10]
-; CHECK-SD-NEXT:    ld1 { v2.b }[6], [x12]
-; CHECK-SD-NEXT:    add x11, sp, #216
+; CHECK-SD-NEXT:    ld1 { v2.b }[6], [x11]
+; CHECK-SD-NEXT:    add x9, sp, #216
 ; CHECK-SD-NEXT:    add x10, sp, #56
-; CHECK-SD-NEXT:    ld1 { v3.b }[6], [x13]
-; CHECK-SD-NEXT:    add x12, sp, #248
-; CHECK-SD-NEXT:    add x13, sp, #88
+; CHECK-SD-NEXT:    ld1 { v3.b }[6], [x12]
+; CHECK-SD-NEXT:    add x11, sp, #248
+; CHECK-SD-NEXT:    add x12, sp, #88
 ; CHECK-SD-NEXT:    mov v0.b[5], w5
-; CHECK-SD-NEXT:    ld1 { v4.b }[3], [x12]
-; CHECK-SD-NEXT:    ld1 { v5.b }[3], [x13]
-; CHECK-SD-NEXT:    ld1 { v1.b }[6], [x9]
-; CHECK-SD-NEXT:    ld1 { v2.b }[7], [x11]
+; CHECK-SD-NEXT:    ld1 { v4.b }[3], [x11]
+; CHECK-SD-NEXT:    ld1 { v5.b }[3], [x12]
+; CHECK-SD-NEXT:    ld1 { v1.b }[6], [x13]
+; CHECK-SD-NEXT:    ld1 { v2.b }[7], [x9]
 ; CHECK-SD-NEXT:    add x9, sp, #152
 ; CHECK-SD-NEXT:    ld1 { v3.b }[7], [x10]
 ; CHECK-SD-NEXT:    uaddl v4.8h, v5.8b, v4.8b
@@ -1440,62 +1440,62 @@ define <16 x i32> @i12(<16 x i12> %s0, <16 x i12> %s1) {
 ;
 ; CHECK-GI-LABEL: i12:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    ldr w12, [sp]
-; CHECK-GI-NEXT:    ldr w14, [sp, #32]
+; CHECK-GI-NEXT:    ldr w8, [sp]
+; CHECK-GI-NEXT:    ldr w12, [sp, #32]
 ; CHECK-GI-NEXT:    fmov s0, w0
 ; CHECK-GI-NEXT:    ldr w16, [sp, #128]
 ; CHECK-GI-NEXT:    ldr w17, [sp, #160]
 ; CHECK-GI-NEXT:    fmov s1, w4
-; CHECK-GI-NEXT:    fmov s2, w12
-; CHECK-GI-NEXT:    fmov s3, w14
-; CHECK-GI-NEXT:    ldr w12, [sp, #64]
-; CHECK-GI-NEXT:    ldr w14, [sp, #96]
-; CHECK-GI-NEXT:    ldr w13, [sp, #8]
-; CHECK-GI-NEXT:    ldr w15, [sp, #40]
-; CHECK-GI-NEXT:    fmov s4, w12
+; CHECK-GI-NEXT:    fmov s2, w8
+; CHECK-GI-NEXT:    fmov s3, w12
+; CHECK-GI-NEXT:    ldr w8, [sp, #64]
+; CHECK-GI-NEXT:    ldr w12, [sp, #96]
+; CHECK-GI-NEXT:    ldr w9, [sp, #8]
+; CHECK-GI-NEXT:    ldr w13, [sp, #40]
+; CHECK-GI-NEXT:    fmov s4, w8
 ; CHECK-GI-NEXT:    fmov s6, w16
 ; CHECK-GI-NEXT:    fmov s7, w17
-; CHECK-GI-NEXT:    fmov s5, w14
-; CHECK-GI-NEXT:    mov v2.h[1], w13
-; CHECK-GI-NEXT:    mov v3.h[1], w15
-; CHECK-GI-NEXT:    ldr w13, [sp, #72]
-; CHECK-GI-NEXT:    ldr w15, [sp, #104]
-; CHECK-GI-NEXT:    ldr w12, [sp, #136]
+; CHECK-GI-NEXT:    fmov s5, w12
+; CHECK-GI-NEXT:    mov v2.h[1], w9
+; CHECK-GI-NEXT:    mov v3.h[1], w13
+; CHECK-GI-NEXT:    ldr w9, [sp, #72]
+; CHECK-GI-NEXT:    ldr w13, [sp, #104]
+; CHECK-GI-NEXT:    ldr w8, [sp, #136]
 ; CHECK-GI-NEXT:    ldr w18, [sp, #168]
 ; CHECK-GI-NEXT:    mov v0.h[1], w1
 ; CHECK-GI-NEXT:    mov v1.h[1], w5
-; CHECK-GI-NEXT:    mov v4.h[1], w13
-; CHECK-GI-NEXT:    mov v5.h[1], w15
-; CHECK-GI-NEXT:    mov v6.h[1], w12
+; CHECK-GI-NEXT:    mov v4.h[1], w9
+; CHECK-GI-NEXT:    mov v5.h[1], w13
+; CHECK-GI-NEXT:    mov v6.h[1], w8
 ; CHECK-GI-NEXT:    mov v7.h[1], w18
 ; CHECK-GI-NEXT:    ldr w10, [sp, #16]
-; CHECK-GI-NEXT:    ldr w11, [sp, #48]
-; CHECK-GI-NEXT:    ldr w12, [sp, #80]
-; CHECK-GI-NEXT:    ldr w13, [sp, #112]
-; CHECK-GI-NEXT:    ldr w14, [sp, #144]
-; CHECK-GI-NEXT:    ldr w15, [sp, #176]
+; CHECK-GI-NEXT:    ldr w14, [sp, #48]
+; CHECK-GI-NEXT:    ldr w8, [sp, #80]
+; CHECK-GI-NEXT:    ldr w9, [sp, #112]
+; CHECK-GI-NEXT:    ldr w12, [sp, #144]
+; CHECK-GI-NEXT:    ldr w13, [sp, #176]
 ; CHECK-GI-NEXT:    mov v0.h[2], w2
 ; CHECK-GI-NEXT:    mov v1.h[2], w6
 ; CHECK-GI-NEXT:    mov v2.h[2], w10
-; CHECK-GI-NEXT:    mov v3.h[2], w11
-; CHECK-GI-NEXT:    mov v4.h[2], w12
-; CHECK-GI-NEXT:    mov v5.h[2], w13
-; CHECK-GI-NEXT:    mov v6.h[2], w14
-; CHECK-GI-NEXT:    mov v7.h[2], w15
-; CHECK-GI-NEXT:    ldr w8, [sp, #24]
-; CHECK-GI-NEXT:    ldr w9, [sp, #56]
-; CHECK-GI-NEXT:    ldr w10, [sp, #88]
-; CHECK-GI-NEXT:    ldr w11, [sp, #120]
-; CHECK-GI-NEXT:    ldr w12, [sp, #152]
-; CHECK-GI-NEXT:    ldr w13, [sp, #184]
+; CHECK-GI-NEXT:    mov v3.h[2], w14
+; CHECK-GI-NEXT:    mov v4.h[2], w8
+; CHECK-GI-NEXT:    mov v5.h[2], w9
+; CHECK-GI-NEXT:    mov v6.h[2], w12
+; CHECK-GI-NEXT:    mov v7.h[2], w13
+; CHECK-GI-NEXT:    ldr w11, [sp, #24]
+; CHECK-GI-NEXT:    ldr w15, [sp, #56]
+; CHECK-GI-NEXT:    ldr w8, [sp, #88]
+; CHECK-GI-NEXT:    ldr w9, [sp, #120]
+; CHECK-GI-NEXT:    ldr w10, [sp, #152]
+; CHECK-GI-NEXT:    ldr w12, [sp, #184]
 ; CHECK-GI-NEXT:    mov v0.h[3], w3
 ; CHECK-GI-NEXT:    mov v1.h[3], w7
-; CHECK-GI-NEXT:    mov v2.h[3], w8
-; CHECK-GI-NEXT:    mov v3.h[3], w9
-; CHECK-GI-NEXT:    mov v4.h[3], w10
-; CHECK-GI-NEXT:    mov v5.h[3], w11
-; CHECK-GI-NEXT:    mov v6.h[3], w12
-; CHECK-GI-NEXT:    mov v7.h[3], w13
+; CHECK-GI-NEXT:    mov v2.h[3], w11
+; CHECK-GI-NEXT:    mov v3.h[3], w15
+; CHECK-GI-NEXT:    mov v4.h[3], w8
+; CHECK-GI-NEXT:    mov v5.h[3], w9
+; CHECK-GI-NEXT:    mov v6.h[3], w10
+; CHECK-GI-NEXT:    mov v7.h[3], w12
 ; CHECK-GI-NEXT:    movi v16.4s, #15, msl #8
 ; CHECK-GI-NEXT:    ushll v0.4s, v0.4h, #0
 ; CHECK-GI-NEXT:    ushll v1.4s, v1.4h, #0

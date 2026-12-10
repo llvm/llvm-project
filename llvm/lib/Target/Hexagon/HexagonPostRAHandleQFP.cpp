@@ -75,26 +75,16 @@
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/InitializePasses.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
+
+#include <optional>
 
 #define DEBUG_TYPE "handle-qfp"
 
 using namespace llvm;
 using namespace rdf;
-
-extern cl::opt<QFloatMode> QFloatModeValue;
-
-cl::opt<bool> DisablePostRAHandleQFloat(
-    "disable-handle-qfp", cl::init(false),
-    cl::desc("Disable handling of Qfloat spills/refills after register "
-             "allocation."));
-
-static cl::opt<bool> EnablePostRAXqfCompliance(
-    "enable-postra-xqf-check", cl::init(false),
-    cl::desc("Enable ABI compliance for xqf operands post regalloc."));
 
 namespace llvm {
 FunctionPass *createHexagonPostRAHandleQFP();
@@ -242,11 +232,13 @@ private:
   MCPhysReg findAllocatableReg(MachineInstr *MI) const;
   void insertIEEEToQF(MachineInstr *, Register, MachineOperand, bool is32bit);
   void collectLivenessForSubregs(NodeAddr<UseNode *> &);
+  std::optional<bool> doesDefReachSubRegUse(NodeAddr<DefNode *>,
+                                            NodeAddr<StmtNode *>, Register);
   void insertInstr(MachineInstr *, unsigned, unsigned, unsigned, RegState);
 };
 } // namespace
 
-// This class handles spurious vector instrutions which do not
+// This class handles spurious vector instructions which do not
 // follow the ABI. For eg, vcombine(qf,qf) takes qf operands
 // instead of IEEE type. This diagnostic pass can be used
 // as a final verifier for XQF implementation. Turned off by
@@ -825,7 +817,7 @@ bool HexagonPostRAHandleQFP::HandleNonSatInstr() {
           insertInstr(MI, Hexagon::V6_vconv_sf_qf32, DefHi, DefHi,
                       getRegState(Op) | RegState::Kill);
 
-      } else { // It.second == ConvOperand::Lo
+      } else if (It.second == ConvOperand::Lo) {
         insertIEEEToQF(MI, DefLo, Op, true /* sf type */);
         if (!Op.isKill())
           insertInstr(MI, Hexagon::V6_vconv_sf_qf32, DefLo, DefLo,
@@ -931,6 +923,26 @@ void HexagonPostRAHandleQFP::collectQFPStackRefill(
   RefillMIs.push_back(DfNode);
 }
 
+std::optional<bool> HexagonPostRAHandleQFP::doesDefReachSubRegUse(
+    NodeAddr<DefNode *> RegDef, NodeAddr<StmtNode *> UseStmt, Register SubReg) {
+  NodeAddr<RefNode *> Nearest =
+      LV->getNearestAliasedRef(RegisterRef(SubReg), UseStmt);
+  if (!Nearest.Id)
+    return std::nullopt;
+
+  // A non-phi definition is the value present in this subregister at the use.
+  // Do not walk beyond it to an older pair definition.
+  if (DFG->IsDef(Nearest) && !(Nearest.Addr->getFlags() & NodeAttrs::PhiRef))
+    return Nearest.Id == RegDef.Id;
+
+  NodeSet Visited, Defs;
+  const auto &P =
+      LV->getAllReachingDefsRec(RegisterRef(SubReg), Nearest, Visited, Defs);
+  if (!P.second)
+    return std::nullopt;
+  return P.first.count(RegDef.Id) != 0;
+}
+
 // Iterate over the uses of the qf generating instruction in RDG graph
 // If we get a qf to IEEE convert instruction, add it to a list.
 void HexagonPostRAHandleQFP::collectConvQFInstr(NodeAddr<DefNode *> &RegDef) {
@@ -960,15 +972,29 @@ void HexagonPostRAHandleQFP::collectConvQFInstr(NodeAddr<DefNode *> &RegDef) {
         if (QFNonSatMIs.contains(QFConvInstr))
           Op = QFNonSatMIs[QFConvInstr];
 
-        // Def is double type
-        if (Hexagon::HvxWRRegClass.contains(DefReg))
-          Op = ConvOperand::HiLo;
-        // Def is lo of double type
-        else if (DefReg == HRI->getSubReg(UseReg, Hexagon::vsub_lo))
-          Op |= ConvOperand::Lo;
-        // Def is hi of double type
-        else
-          Op |= ConvOperand::Hi;
+        // Determine which halves of the pair are actually reached by this
+        // definition. A pair definition may have one half redefined before
+        // the use, in which case only the other half still needs conversion.
+        std::optional<bool> ReachesLo = doesDefReachSubRegUse(
+            RegDef, UseStmt, HRI->getSubReg(UseReg, Hexagon::vsub_lo));
+        std::optional<bool> ReachesHi = doesDefReachSubRegUse(
+            RegDef, UseStmt, HRI->getSubReg(UseReg, Hexagon::vsub_hi));
+
+        // If reaching-definition information is unavailable for a half,
+        // fall back to whether this definition covers it. Preserve known
+        // results for the other half, including a known redefinition.
+        bool DefCoversLo = Hexagon::HvxWRRegClass.contains(DefReg) ||
+                           DefReg == HRI->getSubReg(UseReg, Hexagon::vsub_lo);
+        bool DefCoversHi = Hexagon::HvxWRRegClass.contains(DefReg) ||
+                           DefReg == HRI->getSubReg(UseReg, Hexagon::vsub_hi);
+
+        unsigned ReachedOp = ConvOperand::Undefined;
+        if (ReachesLo.value_or(DefCoversLo))
+          ReachedOp |= ConvOperand::Lo;
+        if (ReachesHi.value_or(DefCoversHi))
+          ReachedOp |= ConvOperand::Hi;
+
+        Op |= ReachedOp;
         QFNonSatMIs[QFConvInstr] = Op;
       } else // for other def-use, BothOp is used as default
         QFNonSatMIs[QFConvInstr] = ConvOperand::HiLo;
@@ -1682,14 +1708,13 @@ bool HexagonPostRAHandleQFP::HandleSpills() {
 }
 
 bool HexagonPostRAHandleQFP::runOnMachineFunction(MachineFunction &MF) {
-
-  if (DisablePostRAHandleQFloat)
-    return false;
+  auto &_HST = MF.getSubtarget<HexagonSubtarget>();
+  const HexagonOptions &CLOpts = _HST.getCLOpts();
 
   LLVM_DEBUG(
       dbgs() << "\n=== Entering Hexagon Fixup QF spills and refills pass ===\n"
              << "Mode: ";
-      switch (QFloatModeValue) {
+      switch (CLOpts.qfloat_mode) {
         case QFloatMode::StrictIEEE:
           dbgs() << "Strict IEEE";
           break;
@@ -1706,7 +1731,6 @@ bool HexagonPostRAHandleQFP::runOnMachineFunction(MachineFunction &MF) {
       dbgs() << "\n";);
   bool Changed = false;
 
-  auto &_HST = MF.getSubtarget<HexagonSubtarget>();
   if (!_HST.useHVXOps())
     return false;
 
@@ -1714,7 +1738,7 @@ bool HexagonPostRAHandleQFP::runOnMachineFunction(MachineFunction &MF) {
 
   // If the mode is legacy, the function may not contain qf instructions
   // check if this pass is required to run for legacy mode.
-  if (QFloatModeValue == QFloatMode::Legacy)
+  if (CLOpts.qfloat_mode == QFloatMode::Legacy)
     if (!HII->hasQFPInstrs(MF))
       return false;
 
@@ -1815,7 +1839,7 @@ bool HexagonPostRAHandleQFP::runOnMachineFunction(MachineFunction &MF) {
   IgnoreInsertConvList.clear();
 
   // Option if enabled, checks for qf use-def mismatches
-  if (EnablePostRAXqfCompliance) {
+  if (CLOpts.postra_xqf_check) {
     dbgs() << "\nChecking for ABI compliance for XQF post register \
 allocation for function: "
            << MF.getName() << "\n";

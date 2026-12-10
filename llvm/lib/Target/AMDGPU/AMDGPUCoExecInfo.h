@@ -44,14 +44,15 @@ namespace AMDGPU {
 /// Bitmask for instruction types allowed to co-execute at a stage.
 enum class CoExecMask : uint16_t {
   None = 0,
-  CTRL = 1 << 0,  // Control: s_delay_alu, s_set_vgpr_msb
-  VALU = 1 << 1,  // Vector ALU
-  TRANS = 1 << 2, // Transcendentals (V_EXP etc)
-  SALU = 1 << 3,  // Scalar ALU
-  DS = 1 << 4,    // LDS read/write
-  VMEM = 1 << 5,  // Global memory
-  SMEM = 1 << 6,  // Scalar memory
-  WMMA = 1 << 7,  // Next WMMA (V stages only), or MFMA
+  CTRL = 1 << 0,   // Control: s_delay_alu, s_set_vgpr_msb
+  VALU = 1 << 1,   // Vector ALU
+  TRANS = 1 << 2,  // Transcendentals (V_EXP etc)
+  SALU = 1 << 3,   // Scalar ALU
+  DS = 1 << 4,     // LDS read/write
+  VMEM = 1 << 5,   // Global memory
+  SMEM = 1 << 6,   // Scalar memory
+  WMMA = 1 << 7,   // Next WMMA (V stages only), or MFMA
+  PK_F32 = 1 << 8, // V_PK*_{F32,B32} on gfx942/gfx950
   All = 0xFFFF,
 
   MEM = DS | VMEM | SMEM,
@@ -82,6 +83,7 @@ enum class InstructionFlavor : uint8_t {
   SingleCycleVALU, // Single-cycle VALU (not TRANS, not multi-cycle CVT)
   TRANS,           // Transcendental ops (v_exp, v_log, etc.)
   MultiCycleVALU,  // VALU instructions with repeat rate > 1
+  PackedF32VALU,   // V_PK*_{F32,B32} with packed FP32 ops
   VMEM,            // FLAT/GLOBAL memory operations
   SMEM,            // Scalar memory operations
   DS,              // LDS/GDS operations
@@ -92,7 +94,7 @@ enum class InstructionFlavor : uint8_t {
   NUM_FLAVORS
 };
 
-constexpr StringRef getFlavorName(InstructionFlavor F) {
+inline StringRef getFlavorName(InstructionFlavor F) {
   switch (F) {
   case InstructionFlavor::WMMA:
     return "WMMA";
@@ -102,6 +104,8 @@ constexpr StringRef getFlavorName(InstructionFlavor F) {
     return "TRANS";
   case InstructionFlavor::MultiCycleVALU:
     return "VALU(Nc)";
+  case InstructionFlavor::PackedF32VALU:
+    return "VALU(PK_F32)";
   case InstructionFlavor::VMEM:
     return "VMEM";
   case InstructionFlavor::SMEM:
@@ -128,12 +132,14 @@ InstructionFlavor classifyFlavor(const MachineInstr &MI,
                                  const SIInstrInfo &SII);
 
 /// Map a flavor to the co-execution class it occupies in a window slot.
-constexpr CoExecMaskT getCoExecMask(InstructionFlavor F) {
+inline CoExecMaskT getCoExecMask(InstructionFlavor F) {
   switch (F) {
   case InstructionFlavor::WMMA:
     return CoExecMask::WMMA;
   case InstructionFlavor::TRANS:
     return CoExecMask::TRANS;
+  case InstructionFlavor::PackedF32VALU:
+    return CoExecMask::PK_F32;
   case InstructionFlavor::SingleCycleVALU:
   case InstructionFlavor::MultiCycleVALU:
   // LDS DMA and tensor DMA issue on the VALU pipe.
@@ -212,6 +218,8 @@ inline const char *getCoExecMaskName(CoExecMaskT Mask) {
     return "SMEM";
   case CoExecMask::WMMA:
     return "WMMA";
+  case CoExecMask::PK_F32:
+    return "PK_F32";
   default:
     llvm_unreachable("Not a single instruction class");
   }
@@ -368,8 +376,8 @@ inline CoExecInfo CoExecInfo::build(unsigned UnitOccupancy,
   return Info;
 }
 
-/// Get co-execution info for a gfx950 MFMA instruction.
-CoExecInfo getMFMACoExecInfo(unsigned Opcode);
+/// Get co-execution info for a gfx942 or gfx950 MFMA instruction.
+CoExecInfo getMFMACoExecInfo(unsigned Opcode, const GCNSubtarget &ST);
 
 /// Get co-execution info for a WMMA instruction, selecting the per-cycle slot
 /// pattern from the opcode (and operand formats for the F8F6F4 variants).
@@ -381,7 +389,7 @@ inline CoExecInfo getCoExecInfo(const MachineInstr &MI,
       InstInfo ? InstInfo->CoExecVariant : WMMAVariant::Unknown;
 
   if (TII.isMFMA(Opc))
-    return getMFMACoExecInfo(Opc);
+    return getMFMACoExecInfo(Opc, TII.getSubtarget());
 
   // Scaled variants (LD_SCALE rule) absorb the next WMMA in the last I slot.
   bool HasScaling = InstInfo && InstInfo->HasMatrixScale;

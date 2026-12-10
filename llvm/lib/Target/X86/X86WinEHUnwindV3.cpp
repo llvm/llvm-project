@@ -33,7 +33,6 @@
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 
 using namespace llvm;
@@ -49,7 +48,6 @@ STATISTIC(SubFragmentSplits,
 static constexpr unsigned MaxV3PrologOps = 31;
 static constexpr unsigned MaxV3Epilogs = 7;
 static constexpr unsigned MaxV3EpilogOps = 31;
-static constexpr unsigned EpilogDistanceThreshold = 32767;
 
 /// Approximate byte distance between an epilog and its fragment tail beyond
 /// which the funclet is split into a new chained sub-fragment. The V3
@@ -58,12 +56,7 @@ static constexpr unsigned EpilogDistanceThreshold = 32767;
 /// exact byte offsets aren't known until MC layout, so (like the V2 pass) an
 /// approximate byte count is used as a proxy — instructions are charged
 /// ApproxBytesPerInstr each and alignment padding is added.
-static cl::opt<unsigned> ApproxBytesPerInstr(
-    "x86-wineh-unwindv3-instr-avg-size", cl::Hidden,
-    cl::desc(
-        "Average size of an instruction. This value is used in determining "
-        "split points for chained unwinder info"),
-    cl::init(7));
+static constexpr unsigned EpilogDistanceThreshold = 32767;
 
 /// After reporting a recoverable error for `MF`, erase all SEH pseudo-
 /// instructions and clear the WinCFI flag so the AsmPrinter doesn't try to
@@ -118,48 +111,45 @@ struct FuncletInfo {
   SmallVector<EpilogSplitPoint, 8> Epilogs;
 };
 
-class X86WinEHUnwindV3 : public MachineFunctionPass {
+class X86WinEHUnwindV3Legacy : public MachineFunctionPass {
 public:
   static char ID;
 
-  X86WinEHUnwindV3() : MachineFunctionPass(ID) {
-    initializeX86WinEHUnwindV3Pass(*PassRegistry::getPassRegistry());
+  X86WinEHUnwindV3Legacy() : MachineFunctionPass(ID) {
+    initializeX86WinEHUnwindV3LegacyPass(*PassRegistry::getPassRegistry());
   }
 
   StringRef getPassName() const override { return "WinEH Unwind V3"; }
 
   bool runOnMachineFunction(MachineFunction &MF) override;
-
-private:
-  /// Analyze one funclet (or the main function body) starting at Iter.
-  /// Advances Iter past the analyzed region, stopping at the next funclet
-  /// entry or the end of the function. ApproxBytePos is a running estimate of
-  /// the byte position across the whole function, used to estimate the byte
-  /// distance between epilogs and their fragment tail.
-  static FuncletInfo analyzeFunclet(MachineFunction &MF,
-                                    MachineFunction::iterator &Iter,
-                                    unsigned &ApproxBytePos);
 };
 
 } // end anonymous namespace
 
-char X86WinEHUnwindV3::ID = 0;
+char X86WinEHUnwindV3Legacy::ID = 0;
 
-INITIALIZE_PASS(X86WinEHUnwindV3, "x86-wineh-unwindv3",
+INITIALIZE_PASS(X86WinEHUnwindV3Legacy, "x86-wineh-unwindv3",
                 "Capacity check and sub-fragment splitting for Win64 Unwind v3",
                 false, false)
 
-FunctionPass *llvm::createX86WinEHUnwindV3Pass() {
-  return new X86WinEHUnwindV3();
+FunctionPass *llvm::createX86WinEHUnwindV3LegacyPass() {
+  return new X86WinEHUnwindV3Legacy();
 }
 
-FuncletInfo X86WinEHUnwindV3::analyzeFunclet(MachineFunction &MF,
-                                             MachineFunction::iterator &Iter,
-                                             unsigned &ApproxBytePos) {
+/// Analyze one funclet (or the main function body) starting at Iter.
+/// Advances Iter past the analyzed region, stopping at the next funclet
+/// entry or the end of the function. ApproxBytePos is a running estimate of
+/// the byte position across the whole function, used to estimate the byte
+/// distance between epilogs and their fragment tail.
+static FuncletInfo analyzeFunclet(MachineFunction &MF,
+                                  MachineFunction::iterator &Iter,
+                                  unsigned &ApproxBytePos) {
   FuncletInfo Info;
   bool InEpilog = false;
   bool SeenProlog = false;
   unsigned CurrentEpilogOpCount = 0;
+  const unsigned ApproxBytesPerInstr =
+      MF.getSubtarget<X86Subtarget>().getCLOpts().wineh_unwindv3_instr_avg_size;
 
   for (; Iter != MF.end(); ++Iter) {
     MachineBasicBlock &MBB = *Iter;
@@ -226,7 +216,7 @@ FuncletInfo X86WinEHUnwindV3::analyzeFunclet(MachineFunction &MF,
   return Info;
 }
 
-bool X86WinEHUnwindV3::runOnMachineFunction(MachineFunction &MF) {
+static bool runX86WinEHUnwindV3(MachineFunction &MF) {
   Function &F = MF.getFunction();
   LLVMContext &Ctx = F.getContext();
 
@@ -309,7 +299,8 @@ bool X86WinEHUnwindV3::runOnMachineFunction(MachineFunction &MF) {
     auto SplitAfter = [&](const EpilogSplitPoint &Epilog) {
       MachineBasicBlock *MBB = Epilog.BeginEpilog->getParent();
       BuildMI(*MBB, MBB->begin(), Epilog.BeginEpilog->getDebugLoc(),
-              TII->get(X86::SEH_SplitChainedAtEndOfBlock));
+              TII->get(X86::SEH_SplitChainedAtEndOfBlock))
+          .setMIFlag(MachineInstr::FrameDestroy);
       SubFragmentSplits++;
       Changed = true;
     };
@@ -363,4 +354,16 @@ bool X86WinEHUnwindV3::runOnMachineFunction(MachineFunction &MF) {
     FunctionsProcessed++;
 
   return Changed;
+}
+
+bool X86WinEHUnwindV3Legacy::runOnMachineFunction(MachineFunction &MF) {
+  return runX86WinEHUnwindV3(MF);
+}
+
+PreservedAnalyses
+X86WinEHUnwindV3Pass::run(MachineFunction &MF,
+                          MachineFunctionAnalysisManager &MFAM) {
+  if (!runX86WinEHUnwindV3(MF))
+    return PreservedAnalyses::all();
+  return getMachineFunctionPassPreservedAnalyses().preserveSet<CFGAnalyses>();
 }

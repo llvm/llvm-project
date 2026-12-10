@@ -18,28 +18,32 @@
 #include "lldb/Core/StructuredDataImpl.h"
 #include "lldb/Host/File.h"
 #include "lldb/Interpreter/CommandReturnObject.h"
-#include "lldb/Utility/ConstString.h"
 #include "lldb/Utility/Instrumentation.h"
 #include "lldb/Utility/Status.h"
+#include "lldb/Utility/StringPool.h"
 #include "lldb/lldb-forward.h"
+#include <utility>
 
 using namespace lldb;
 using namespace lldb_private;
 
 SBCommandReturnObjectImpl::SBCommandReturnObjectImpl()
-    : m_ptr(new CommandReturnObject(false)) {}
+    : m_ptr(new CommandReturnObject(false)), m_owned(true) {}
 
 SBCommandReturnObjectImpl::SBCommandReturnObjectImpl(CommandReturnObject &ref)
     : m_ptr(&ref), m_owned(false) {}
 
 SBCommandReturnObjectImpl::SBCommandReturnObjectImpl(
     const SBCommandReturnObjectImpl &rhs)
-    : m_ptr(new CommandReturnObject(*rhs.m_ptr)), m_owned(rhs.m_owned) {}
+    : m_ptr(new CommandReturnObject(*rhs.m_ptr)), m_owned(true) {}
 
 SBCommandReturnObjectImpl &
 SBCommandReturnObjectImpl::operator=(const SBCommandReturnObjectImpl &rhs) {
+  // After the copy-and-swap, `copy` holds the previous state of `this`.
+  // `copy` will be destroyed when it goes out of scope.
   SBCommandReturnObjectImpl copy(rhs);
-  std::swap(*this, copy);
+  std::swap(this->m_ptr, copy.m_ptr);
+  std::swap(this->m_owned, copy.m_owned);
   return *this;
 }
 
@@ -89,22 +93,22 @@ SBCommandReturnObject::operator bool() const {
 const char *SBCommandReturnObject::GetCommand() {
   LLDB_INSTRUMENT_VA(this);
 
-  ConstString output(ref().GetCommand());
-  return output.AsCString(/*value_if_empty*/ "");
+  return StringPool::GetSystemPool().Intern(ref().GetCommand());
 }
 
 const char *SBCommandReturnObject::GetOutput() {
   LLDB_INSTRUMENT_VA(this);
 
-  ConstString output(ref().GetOutputString());
-  return output.AsCString(/*value_if_empty*/ "");
+  const char *output =
+      StringPool::GetSystemPool().Intern(ref().GetOutputString());
+  // Without an output stream there is no string to intern.
+  return output ? output : "";
 }
 
 const char *SBCommandReturnObject::GetError() {
   LLDB_INSTRUMENT_VA(this);
 
-  ConstString output(ref().GetErrorString());
-  return output.AsCString(/*value_if_empty*/ "");
+  return StringPool::GetSystemPool().Intern(ref().GetErrorString());
 }
 
 SBStructuredData SBCommandReturnObject::GetErrorData() {
@@ -348,10 +352,14 @@ void SBCommandReturnObject::SetError(lldb::SBError &error,
                                      const char *fallback_error_cstr) {
   LLDB_INSTRUMENT_VA(this, error, fallback_error_cstr);
 
-  if (error.IsValid() && !error.Fail())
+  if (!error.IsValid()) {
+    if (fallback_error_cstr)
+      ref().SetError(Status::FromErrorString(fallback_error_cstr));
+  } else if (error.Fail()) {
     ref().SetError(error.ref().Clone());
-  else if (fallback_error_cstr)
-    ref().SetError(Status::FromErrorString(fallback_error_cstr));
+  } else if (ref().GetStatus() == eReturnStatusFailed) {
+    ref().SetStatus(eReturnStatusSuccessFinishResult);
+  }
 }
 
 void SBCommandReturnObject::SetError(const char *error_cstr) {

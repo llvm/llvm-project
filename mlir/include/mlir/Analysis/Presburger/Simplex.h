@@ -205,7 +205,9 @@ public:
 
   /// Print the tableau's internal state.
   void print(raw_ostream &os) const;
-  void dump() const;
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  LLVM_DUMP_METHOD void dump() const;
+#endif
 
 protected:
   /// Construct a SimplexBase with the specified number of variables and fixed
@@ -710,7 +712,8 @@ public:
 
   /// Compute the maximum or minimum value of the given row, depending on
   /// direction. The specified row is never pivoted. On return, the row may
-  /// have a negative sample value if the direction is down.
+  /// have a negative sample value if the direction is down. The Simplex must
+  /// not be empty.
   ///
   /// Returns a Fraction denoting the optimum, or a null value if no optimum
   /// exists, i.e., if the expression is unbounded in this direction.
@@ -787,7 +790,8 @@ public:
 
   enum class IneqType { Redundant, Cut, Separate };
 
-  /// Returns the type of the inequality with coefficients `coeffs`.
+  /// Returns the type of the inequality with coefficients `coeffs`. The
+  /// Simplex must not be empty.
   ///
   /// Possible types are:
   /// Redundant   The inequality is satisfied in the polytope
@@ -816,7 +820,8 @@ public:
 private:
   friend class GBRSimplex;
 
-  /// Restore the unknown to a non-negative sample value.
+  /// Restore the unknown to a non-negative sample value. The Simplex must not
+  /// be empty.
   ///
   /// Returns success if the unknown was successfully restored to a non-negative
   /// sample value, failure otherwise.

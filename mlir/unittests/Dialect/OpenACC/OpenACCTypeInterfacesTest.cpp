@@ -8,14 +8,17 @@
 
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMConstantOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMConversionOps.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
+#include "mlir/Dialect/OpenACC/Extensions/AllExtensions.h"
 #include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/IR/BuiltinDialect.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/DialectRegistry.h"
 #include "mlir/IR/MLIRContext.h"
+#include "mlir/IR/Verifier.h"
 #include "gtest/gtest.h"
 
 using namespace mlir;
@@ -23,7 +26,6 @@ using namespace mlir::acc;
 using namespace mlir::LLVM;
 
 namespace {
-
 /// Test model that attaches ReducibleType to IntegerType for testing purposes.
 /// This only implements a small subset of reduction operators to exercise the
 /// interface - a real implementation would handle all valid operators.
@@ -41,6 +43,17 @@ struct TestReducibleIntegerModel
   }
 };
 
+/// Test model that attaches ReducibleType to IndexType to exercise
+/// acc.reduction_accumulate with a non-integer/float/complex ReducibleType.
+struct TestReducibleIndexModel
+    : public ReducibleType::ExternalModel<TestReducibleIndexModel, IndexType> {
+  std::optional<arith::AtomicRMWKind>
+  getAtomicRMWKind(Type type, ReductionOperator redOp) const {
+    if (redOp == ReductionOperator::AccAdd)
+      return arith::AtomicRMWKind::addi;
+    return std::nullopt;
+  }
+};
 } // namespace
 
 //===----------------------------------------------------------------------===//
@@ -54,8 +67,12 @@ protected:
     DialectRegistry registry;
     registry.addExtension(+[](MLIRContext *ctx, BuiltinDialect *dialect) {
       IntegerType::attachInterface<TestReducibleIntegerModel>(*ctx);
+      IndexType::attachInterface<TestReducibleIndexModel>(*ctx);
     });
     context.appendDialectRegistry(registry);
+    DialectRegistry extensions;
+    acc::registerAllExtensions(extensions);
+    context.appendDialectRegistry(extensions);
     context
         .loadDialect<acc::OpenACCDialect, arith::ArithDialect,
                      memref::MemRefDialect, func::FuncDialect, LLVMDialect>();
@@ -92,11 +109,55 @@ TEST_F(OpenACCTypeInterfacesTest, ReducibleTypeGetAtomicRMWKindUnsupported) {
   EXPECT_FALSE(noneKind.has_value());
 }
 
+TEST_F(OpenACCTypeInterfacesTest, ReducibleTypeGetReductionOperatorDefault) {
+  // The test model does not override getReductionOperator, so the default
+  // implementation returns nullopt.
+  Type i32Type = IntegerType::get(&context, 32);
+  auto reducible = dyn_cast<ReducibleType>(i32Type);
+  ASSERT_TRUE(reducible != nullptr);
+
+  OwningOpRef<ModuleOp> module = ModuleOp::create(UnknownLoc::get(&context));
+  EXPECT_FALSE(reducible.getReductionOperator(module.get()).has_value());
+}
+
 TEST_F(OpenACCTypeInterfacesTest, NonReducibleTypeReturnsNull) {
   // Test that a type without the interface attached returns nullptr.
   Type f32Type = Float32Type::get(&context);
   auto reducible = dyn_cast<ReducibleType>(f32Type);
   EXPECT_TRUE(reducible == nullptr);
+}
+
+TEST_F(OpenACCTypeInterfacesTest, ReductionAccumulateWithReducibleType) {
+  Location loc = UnknownLoc::get(&context);
+  Type idxType = IndexType::get(&context);
+  Type i64Type = IntegerType::get(&context, 64);
+  auto parDims = acc::GPUParallelDimsAttr::get(
+      &context, {acc::GPUParallelDimAttr::threadXDim(&context)});
+  auto redOp =
+      acc::ReductionOperatorAttr::get(&context, acc::ReductionOperator::AccAdd);
+
+  auto verifyAccumulate = [&](Type memElemTy) -> LogicalResult {
+    OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
+    OpBuilder builder(module->getBodyRegion());
+    func::FuncOp fn = func::FuncOp::create(builder, loc, "test_accum",
+                                           builder.getFunctionType({}, {}));
+    Block *block = fn.addEntryBlock();
+    builder.setInsertionPointToStart(block);
+
+    Value val = arith::ConstantIndexOp::create(builder, loc, 1);
+    Value mem =
+        memref::AllocaOp::create(builder, loc, MemRefType::get({}, memElemTy));
+    acc::ReductionAccumulateOp::create(builder, loc, val, mem, redOp, parDims);
+    func::ReturnOp::create(builder, loc);
+    return verify(module.get());
+  };
+
+  // Matching value and memref element type (index -> memref<index>) is valid.
+  EXPECT_TRUE(succeeded(verifyAccumulate(idxType)));
+  // Mismatched element type (index -> memref<i64>) is rejected.
+  context.getDiagEngine().registerHandler(
+      [](Diagnostic &) { return success(); });
+  EXPECT_TRUE(failed(verifyAccumulate(i64Type)));
 }
 
 //===----------------------------------------------------------------------===//

@@ -22,6 +22,7 @@
 #include "lldb/Utility/Instrumentation.h"
 #include "lldb/Utility/Scalar.h"
 #include "lldb/Utility/Stream.h"
+#include "lldb/Utility/StringPool.h"
 #include "lldb/ValueObject/ValueObjectConstResult.h"
 
 #include "llvm/ADT/APSInt.h"
@@ -143,6 +144,17 @@ uint64_t SBType::GetByteAlign() {
       m_opaque_sp->GetCompilerType(/*prefer_dynamic=*/false)
           .GetTypeBitAlign(nullptr);
   return llvm::divideCeil(bit_align.value_or(0), 8);
+}
+
+uint64_t SBType::GetByteStride() {
+  LLDB_INSTRUMENT_VA(this);
+
+  if (!IsValid())
+    return 0;
+
+  return m_opaque_sp->GetCompilerType(/*prefer_dynamic=*/false)
+      .GetByteStride()
+      .value_or(0);
 }
 
 bool SBType::IsPointerType() {
@@ -380,7 +392,7 @@ const char *SBTypeStaticField::GetName() {
 
   if (!IsValid())
     return "";
-  return m_opaque_up->GetName().GetCString();
+  return StringPool::GetSystemPool().Intern(m_opaque_up->GetName());
 }
 
 const char *SBTypeStaticField::GetMangledName() {
@@ -388,7 +400,7 @@ const char *SBTypeStaticField::GetMangledName() {
 
   if (!IsValid())
     return "";
-  return m_opaque_up->GetMangledName().GetCString();
+  return StringPool::GetSystemPool().Intern(m_opaque_up->GetMangledName());
 }
 
 SBType SBTypeStaticField::GetType() {
@@ -411,8 +423,8 @@ SBValue SBTypeStaticField::GetConstantValue(lldb::SBTarget target) {
   DataExtractor data;
   value.GetData(data);
   auto value_obj_sp = ValueObjectConstResult::Create(
-      target.GetSP().get(), m_opaque_up->GetType(), m_opaque_up->GetName(),
-      data);
+      target.GetSP().get(), m_opaque_up->GetType(),
+      m_opaque_up->GetName().GetString(), data);
   return SBValue(std::move(value_obj_sp));
 }
 
@@ -548,10 +560,11 @@ SBTypeEnumMemberList SBType::GetEnumMembers() {
     if (this_type.IsValid()) {
       this_type.ForEachEnumerator(
           [&sb_enum_member_list](const CompilerType &integer_type,
-                                 ConstString name,
+                                 llvm::StringRef name,
                                  const llvm::APSInt &value) -> bool {
             SBTypeEnumMember enum_member(std::make_shared<TypeEnumMemberImpl>(
-                std::make_shared<TypeImpl>(integer_type), name, value));
+                std::make_shared<TypeImpl>(integer_type), ConstString(name),
+                value));
             sb_enum_member_list.Append(enum_member);
             return true; // Keep iterating
           });
@@ -623,7 +636,7 @@ const char *SBType::GetName() {
 
   if (!IsValid())
     return "";
-  return m_opaque_sp->GetName().GetCString();
+  return StringPool::GetSystemPool().Intern(m_opaque_sp->GetName());
 }
 
 const char *SBType::GetDisplayTypeName() {
@@ -631,7 +644,7 @@ const char *SBType::GetDisplayTypeName() {
 
   if (!IsValid())
     return "";
-  return m_opaque_sp->GetDisplayTypeName().GetCString();
+  return StringPool::GetSystemPool().Intern(m_opaque_sp->GetDisplayTypeName());
 }
 
 lldb::TypeClass SBType::GetTypeClass() {
@@ -825,7 +838,7 @@ const char *SBTypeMember::GetName() {
   LLDB_INSTRUMENT_VA(this);
 
   if (m_opaque_up)
-    return m_opaque_up->GetName().GetCString();
+    return StringPool::GetSystemPool().Intern(m_opaque_up->GetName());
   return nullptr;
 }
 
@@ -946,7 +959,7 @@ const char *SBTypeMemberFunction::GetName() {
   LLDB_INSTRUMENT_VA(this);
 
   if (m_opaque_sp)
-    return m_opaque_sp->GetName().GetCString();
+    return StringPool::GetSystemPool().Intern(m_opaque_sp->GetName());
   return nullptr;
 }
 
@@ -961,14 +974,14 @@ const char *SBTypeMemberFunction::GetDemangledName() {
     return nullptr;
 
   Mangled mangled(mangled_str);
-  return mangled.GetDemangledName().GetCString();
+  return StringPool::GetSystemPool().Intern(mangled.GetDemangledName());
 }
 
 const char *SBTypeMemberFunction::GetMangledName() {
   LLDB_INSTRUMENT_VA(this);
 
   if (m_opaque_sp)
-    return m_opaque_sp->GetMangledName().GetCString();
+    return StringPool::GetSystemPool().Intern(m_opaque_sp->GetMangledName());
   return nullptr;
 }
 

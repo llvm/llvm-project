@@ -43,7 +43,7 @@ bool2 fn2(bool V) {
 // CHECK-LABEL: define hidden noundef i1 {{.*}}fn3{{.*}}
 // CHECK: [[s:%.*]] = alloca %struct.S, align 1
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 1 [[s]], ptr align 1 [[ConstS]], i32 12, i1 false)
-// CHECK-NEXT: [[BV:%.*]] = getelementptr inbounds nuw %struct.S, ptr [[s]], i32 0, i32 0
+// CHECK-NEXT: [[BV:%.*]] = getelementptr inbounds nuw i8, ptr [[s]], i32 0
 // CHECK-NEXT: [[LBV:%.*]] = load <2 x i32>, ptr [[BV]], align 1
 // CHECK-NEXT: [[LV:%.*]] = icmp ne <2 x i32> [[LBV]], zeroinitializer
 // CHECK-NEXT: [[VX:%.*]] = extractelement <2 x i1> [[LV]], i32 0
@@ -56,7 +56,7 @@ bool fn3() {
 // CHECK-LABEL: define hidden noundef i1 {{.*}}fn4{{.*}}
 // CHECK: [[Arr:%.*]] = alloca [2 x <2 x i32>], align 4
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[Arr]], ptr align 4 [[ConstArr]], i32 16, i1 false)
-// CHECK-NEXT: [[Idx:%.*]] = getelementptr inbounds [2 x <2 x i32>], ptr [[Arr]], i32 0, i32 0
+// CHECK-NEXT: [[Idx:%.*]] = getelementptr inbounds i8, ptr [[Arr]], i32 0
 // CHECK-NEXT: [[L:%.*]] = load <2 x i32>, ptr [[Idx]], align 4
 // CHECK-NEXT: [[LV:%.*]] = icmp ne <2 x i32> [[L]], zeroinitializer
 // CHECK-NEXT: [[VX:%.*]] = extractelement <2 x i1> [[LV]], i32 1
@@ -69,7 +69,7 @@ bool fn4() {
 // CHECK-LABEL: define hidden void {{.*}}fn5{{.*}}
 // CHECK: [[Arr:%.*]] = alloca <2 x i32>, align 4
 // CHECK-NEXT: store <2 x i32> splat (i32 1), ptr [[Arr]], align 4
-// CHECK-NEXT: [[Ptr:%.*]] = getelementptr <2 x i32>, ptr [[Arr]]
+// CHECK-NEXT: [[Ptr:%.*]] = getelementptr i8, ptr [[Arr]]
 // CHECK-NEXT: store i32 0, ptr [[Ptr]], align 4
 // CHECK-NEXT: ret void
 void fn5() {
@@ -84,9 +84,9 @@ void fn5() {
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 1 [[S]], ptr align 1 {{.*}}, i32 12, i1 false)
 // CHECK-NEXT: [[Y:%.*]] = load i32, ptr [[V]], align 4
 // CHECK-NEXT: [[LV:%.*]] = icmp ne i32 [[Y]], 0
-// CHECK-NEXT: [[BV:%.*]] = getelementptr inbounds nuw %struct.S, ptr [[S]], i32 0, i32 0
+// CHECK-NEXT: [[BV:%.*]] = getelementptr inbounds nuw i8, ptr [[S]], i32 0
 // CHECK-NEXT: [[Z:%.*]] = zext i1 [[LV]] to i32
-// CHECK-NEXT: [[Ptr:%.*]] = getelementptr <2 x i32>, ptr [[BV]], i32 0, i32 1
+// CHECK-NEXT: [[Ptr:%.*]] = getelementptr i8, ptr [[BV]], i32 4
 // CHECK-NEXT: store i32 [[Z]], ptr [[Ptr]], align 4
 // CHECK-NEXT: ret void
 void fn6() {
@@ -98,8 +98,8 @@ void fn6() {
 // CHECK-LABEL: define hidden void {{.*}}fn7{{.*}}
 // CHECK: [[Arr:%.*]] = alloca [2 x <2 x i32>], align 4
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[Arr]], ptr align 4 {{.*}}, i32 16, i1 false)
-// CHECK-NEXT: [[Idx:%.*]] = getelementptr inbounds [2 x <2 x i32>], ptr [[Arr]], i32 0, i32 0
-// CHECK-NEXT: %[[Ptr:.*]] = getelementptr <2 x i32>, ptr [[Idx]], i32 0, i32 1
+// CHECK-NEXT: [[Idx:%.*]] = getelementptr inbounds i8, ptr [[Arr]], i32 0
+// CHECK-NEXT: %[[Ptr:.*]] = getelementptr i8, ptr [[Idx]], i32 4
 // CHECK-NEXT: store i32 0, ptr %[[Ptr]], align 4
 // CHECK-NEXT: ret void
 void fn7() {

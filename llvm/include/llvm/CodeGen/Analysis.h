@@ -99,6 +99,11 @@ LLVM_ABI void computeValueLLTs(const DataLayout &DL, Type &Ty,
 /// ExtractTypeInfo - Returns the type info, possibly bitcast, encoded in V.
 LLVM_ABI GlobalValue *ExtractTypeInfo(Value *V);
 
+/// Return true if landingpad result type \p Ty is a struct of an exception
+/// pointer (pointer or integer) and an integer selector, the only lowerable
+/// form.
+LLVM_ABI bool isExceptionPointerAndSelectorType(Type *Ty);
+
 /// getFCmpCondCode - Return the ISD condition code corresponding to
 /// the given LLVM IR floating-point condition code.  This includes
 /// consideration of global floating-point math flags.
@@ -116,6 +121,9 @@ LLVM_ABI ISD::CondCode getICmpCondCode(ICmpInst::Predicate Pred);
 /// getICmpCondCode - Return the LLVM IR integer condition code
 /// corresponding to the given ISD integer condition code.
 LLVM_ABI ICmpInst::Predicate getICmpCondCode(ISD::CondCode Pred);
+
+/// Return the atomic node opcode for an atomicrmw operation.
+LLVM_ABI ISD::NodeType getAtomicRMWOpcode(AtomicRMWInst::BinOp Op);
 
 /// Test if the address of \p GV can be described in debug info as a plain
 /// reference to its symbol, so that a variable holding that address can be

@@ -34,8 +34,11 @@
 #include "LoongArchSubtarget.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
+#include "llvm/IR/Analysis.h"
 
 using namespace llvm;
 
@@ -46,33 +49,15 @@ STATISTIC(NumRemovedSExtW, "Number of removed sign-extensions");
 STATISTIC(NumTransformedToWInstrs,
           "Number of instructions transformed to W-ops");
 
-static cl::opt<bool>
-    DisableSExtWRemoval("loongarch-disable-sextw-removal",
-                        cl::desc("Disable removal of sign-extend insn"),
-                        cl::init(false), cl::Hidden);
-static cl::opt<bool>
-    DisableCvtToDSuffix("loongarch-disable-cvt-to-d-suffix",
-                        cl::desc("Disable convert to D suffix"),
-                        cl::init(false), cl::Hidden);
-
 namespace {
 
-class LoongArchOptWInstrs : public MachineFunctionPass {
+class LoongArchOptWInstrsLegacy : public MachineFunctionPass {
 public:
   static char ID;
 
-  LoongArchOptWInstrs() : MachineFunctionPass(ID) {}
+  LoongArchOptWInstrsLegacy() : MachineFunctionPass(ID) {}
 
   bool runOnMachineFunction(MachineFunction &MF) override;
-  bool removeSExtWInstrs(MachineFunction &MF, const LoongArchInstrInfo &TII,
-                         const LoongArchSubtarget &ST,
-                         MachineRegisterInfo &MRI);
-  bool convertToDSuffixes(MachineFunction &MF, const LoongArchInstrInfo &TII,
-                          const LoongArchSubtarget &ST,
-                          MachineRegisterInfo &MRI);
-  bool convertToWSuffixes(MachineFunction &MF, const LoongArchInstrInfo &TII,
-                          const LoongArchSubtarget &ST,
-                          MachineRegisterInfo &MRI);
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
@@ -84,12 +69,12 @@ public:
 
 } // end anonymous namespace
 
-char LoongArchOptWInstrs::ID = 0;
-INITIALIZE_PASS(LoongArchOptWInstrs, DEBUG_TYPE, LOONGARCH_OPT_W_INSTRS_NAME,
-                false, false)
+char LoongArchOptWInstrsLegacy::ID = 0;
+INITIALIZE_PASS(LoongArchOptWInstrsLegacy, DEBUG_TYPE,
+                LOONGARCH_OPT_W_INSTRS_NAME, false, false)
 
-FunctionPass *llvm::createLoongArchOptWInstrsPass() {
-  return new LoongArchOptWInstrs();
+FunctionPass *llvm::createLoongArchOptWInstrsLegacyPass() {
+  return new LoongArchOptWInstrsLegacy();
 }
 
 // Checks if all users only demand the lower \p OrigBits of the original
@@ -711,11 +696,11 @@ static unsigned getWOp(unsigned Opcode) {
   }
 }
 
-bool LoongArchOptWInstrs::removeSExtWInstrs(MachineFunction &MF,
-                                            const LoongArchInstrInfo &TII,
-                                            const LoongArchSubtarget &ST,
-                                            MachineRegisterInfo &MRI) {
-  if (DisableSExtWRemoval)
+static bool removeSExtWInstrs(MachineFunction &MF,
+                              const LoongArchInstrInfo &TII,
+                              const LoongArchSubtarget &ST,
+                              MachineRegisterInfo &MRI) {
+  if (!ST.getCLOpts().sextw_removal)
     return false;
 
   bool MadeChange = false;
@@ -754,7 +739,6 @@ bool LoongArchOptWInstrs::removeSExtWInstrs(MachineFunction &MF,
 
       LLVM_DEBUG(dbgs() << "Removing redundant sign-extension\n");
       MRI.replaceRegWith(DstReg, SrcReg);
-      MRI.clearKillFlags(SrcReg);
       MI.eraseFromParent();
       ++NumRemovedSExtW;
       MadeChange = true;
@@ -764,10 +748,10 @@ bool LoongArchOptWInstrs::removeSExtWInstrs(MachineFunction &MF,
   return MadeChange;
 }
 
-bool LoongArchOptWInstrs::convertToDSuffixes(MachineFunction &MF,
-                                             const LoongArchInstrInfo &TII,
-                                             const LoongArchSubtarget &ST,
-                                             MachineRegisterInfo &MRI) {
+static bool convertToDSuffixes(MachineFunction &MF,
+                               const LoongArchInstrInfo &TII,
+                               const LoongArchSubtarget &ST,
+                               MachineRegisterInfo &MRI) {
   bool MadeChange = false;
   for (MachineBasicBlock &MBB : MF) {
     for (MachineInstr &MI : MBB) {
@@ -790,10 +774,10 @@ bool LoongArchOptWInstrs::convertToDSuffixes(MachineFunction &MF,
   return MadeChange;
 }
 
-bool LoongArchOptWInstrs::convertToWSuffixes(MachineFunction &MF,
-                                             const LoongArchInstrInfo &TII,
-                                             const LoongArchSubtarget &ST,
-                                             MachineRegisterInfo &MRI) {
+static bool convertToWSuffixes(MachineFunction &MF,
+                               const LoongArchInstrInfo &TII,
+                               const LoongArchSubtarget &ST,
+                               MachineRegisterInfo &MRI) {
   bool MadeChange = false;
   for (MachineBasicBlock &MBB : MF) {
     for (MachineInstr &MI : MBB) {
@@ -842,10 +826,7 @@ bool LoongArchOptWInstrs::convertToWSuffixes(MachineFunction &MF,
   return MadeChange;
 }
 
-bool LoongArchOptWInstrs::runOnMachineFunction(MachineFunction &MF) {
-  if (skipFunction(MF.getFunction()))
-    return false;
-
+static bool optWInstrsInMF(MachineFunction &MF) {
   MachineRegisterInfo &MRI = MF.getRegInfo();
   const LoongArchSubtarget &ST = MF.getSubtarget<LoongArchSubtarget>();
   const LoongArchInstrInfo &TII = *ST.getInstrInfo();
@@ -856,11 +837,25 @@ bool LoongArchOptWInstrs::runOnMachineFunction(MachineFunction &MF) {
   bool MadeChange = false;
   MadeChange |= removeSExtWInstrs(MF, TII, ST, MRI);
 
-  if (!(DisableCvtToDSuffix || ST.preferWInst()))
+  if (ST.getCLOpts().cvt_to_d_suffix && !ST.preferWInst())
     MadeChange |= convertToDSuffixes(MF, TII, ST, MRI);
 
   if (ST.preferWInst())
     MadeChange |= convertToWSuffixes(MF, TII, ST, MRI);
 
   return MadeChange;
+}
+
+bool LoongArchOptWInstrsLegacy::runOnMachineFunction(MachineFunction &MF) {
+  if (skipFunction(MF.getFunction()))
+    return false;
+  return optWInstrsInMF(MF);
+}
+
+PreservedAnalyses
+LoongArchOptWInstrsPass::run(MachineFunction &MF,
+                             MachineFunctionAnalysisManager &MFAM) {
+  return optWInstrsInMF(MF) ? getMachineFunctionPassPreservedAnalyses()
+                                  .preserveSet<CFGAnalyses>()
+                            : PreservedAnalyses::all();
 }
