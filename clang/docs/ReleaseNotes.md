@@ -626,14 +626,30 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
   A requirement naming a parameter of the pointee, such as
   `void (*unlock)(struct BDev *bdev) UNLOCK_FUNCTION(bdev->lock)`, keeps
-  working. Without the flag both forward references remain errors.
+  working. Without the flag, both forward references remain errors in C, but C++
+  accepts them.
 
-- Fixed thread safety attributes on a member of a nested struct or union, named
-  or anonymous, naming a member of the enclosing struct, such as
-  `struct Dst { unsigned len GUARDED_BY(lock); } dst;` after `Mutex lock;`.
-  The requirement is resolved on the enclosing object, `s->lock` for
-  `s->dst.len`, and is reported as `dst->Scratch::lock` when no enclosing
-  object is reachable.
+- Thread safety attributes that name a member, as `mu` or `&mu`, now resolve it
+  on the right object in more cases. This fixes false warnings, but may also
+  newly warn where only another object's capability is held:
+
+  - On a function pointer field, the name refers to the object the field is
+    called through: with `void (*read)(void) REQUIRES(mu);`, calling
+    `dev->read()` requires `dev->mu`.
+
+  - On a member of a nested struct or union, named or anonymous, the name may
+    refer to the enclosing object: with
+    `struct Dst { unsigned len GUARDED_BY(lock); } dst;` after `Mutex lock;`,
+    `s->dst.len` requires `s->lock`. This is reported as `dst->Scratch::lock`
+    when no enclosing object is reachable.
+
+  - On a parameter of a C++ member function, the name refers to `this`: with
+    `void run(void (*cb)() REQUIRES(mu));`, calling `cb` requires `this->mu`.
+
+  - `&mu` no longer matches the `mu` of any object in C, where it now refers to
+    the same object as `mu`, nor in C++ where there is no `this`, as on a static
+    member function or a friend, where no capability matches it. The pointer to
+    member `&S::mu` in C++ still matches the `mu` of any object.
 
 ### Improvements to Clang's diagnostics
 
