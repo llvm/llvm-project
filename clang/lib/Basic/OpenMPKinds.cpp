@@ -855,6 +855,25 @@ bool clang::isOpenMPTaskingDirective(OpenMPDirectiveKind Kind) {
   return Kind == OMPD_task || isOpenMPTaskLoopDirective(Kind);
 }
 
+bool clang::isOpenMPTargetDataTaskClause(OpenMPClauseKind Kind) {
+  switch (Kind) {
+  case OMPC_affinity:
+  case OMPC_allocate:
+  case OMPC_depend:
+  case OMPC_detach:
+  case OMPC_firstprivate:
+  case OMPC_in_reduction:
+  case OMPC_mergeable:
+  case OMPC_nogroup:
+  case OMPC_priority:
+  case OMPC_private:
+  case OMPC_shared:
+    return true;
+  default:
+    return false;
+  }
+}
+
 bool clang::isOpenMPLoopBoundSharingDirective(OpenMPDirectiveKind Kind) {
   return Kind == OMPD_distribute_parallel_for ||
          Kind == OMPD_distribute_parallel_for_simd ||

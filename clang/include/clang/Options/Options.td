@@ -4460,6 +4460,12 @@ defm openmp_optimistic_collapse : BoolFOption<"openmp-optimistic-collapse",
   LangOpts<"OpenMPOptimisticCollapse">, DefaultFalse,
   PosFlag<SetTrue, [], [ClangOption, CC1Option]>,
   NegFlag<SetFalse>, BothFlags<[NoArgumentUnused, HelpHidden], []>>;
+defm openmp_target_data_task : BoolFOption<"openmp-target-data-task",
+  LangOpts<"OpenMPTargetDataTask">, DefaultFalse,
+  PosFlag<SetTrue, [], [], "Run the block of an OpenMP 6.0 'target data' in "
+          "a task, with its task clauses">,
+  NegFlag<SetFalse>,
+  BothFlags<[NoArgumentUnused, HelpHidden], [CC1Option]>>;
 def static_openmp: Flag<["-"], "static-openmp">,
   HelpText<"Use the static host OpenMP runtime while linking.">;
 def fopenmp_new_driver : Flag<["-"], "fopenmp-new-driver">,

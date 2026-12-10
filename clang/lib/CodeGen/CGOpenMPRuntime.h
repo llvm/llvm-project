@@ -852,6 +852,36 @@ public:
                                    const RegionCodeGenTy &TaskgroupOpGen,
                                    SourceLocation Loc);
 
+  /// Emit the task flags of B, the task that runs the block of an OpenMP 6.0
+  /// 'target data'. B is tied and transparent. \a Merged sets the merged
+  /// flag, for a B with a minimal data environment.
+  llvm::Value *emitTargetDataTaskFlags(CodeGenFunction &CGF, bool Merged);
+
+  /// Emit an undeferred task whose body is emitted inline, with no outlined
+  /// function and no shareds. The task is allocated with \a Flags and made
+  /// the current task with __kmpc_omp_task_begin_if0. \a BodyGen runs, and
+  /// __kmpc_omp_task_complete_if0 completes the task on every exit from it.
+  /// \a BodyGen must call Action.Enter(CGF) first.
+  void emitInlinedUndeferredTask(CodeGenFunction &CGF, SourceLocation Loc,
+                                 llvm::Value *Flags,
+                                 const RegionCodeGenTy &BodyGen);
+
+  /// Evaluate the map clauses of the 'target data' \a D, for a build with no
+  /// offload targets, where no mapping is emitted.
+  void emitTargetDataMapEvaluation(CodeGenFunction &CGF,
+                                   const OMPExecutableDirective &D);
+
+  /// Wait for the predecessor tasks of the \a NumDeps dependences in \a Deps,
+  /// with __kmpc_omp_taskwait_deps_51.
+  void emitDependWait(CodeGenFunction &CGF, SourceLocation Loc,
+                      llvm::Value *NumDeps, Address Deps);
+
+  /// Copy the \a NumDeps dependences in \a Deps to a new array. The runtime
+  /// changes the list that a task waits on, so a second wait on the same
+  /// dependences needs its own copy.
+  Address emitDependArrayCopy(CodeGenFunction &CGF, SourceLocation Loc,
+                              llvm::Value *NumDeps, Address Deps);
+
   /// Emits a single region.
   /// \param SingleOpGen Generator for the statement associated with the given
   /// single region.
@@ -1540,11 +1570,14 @@ public:
   /// target directive, or null if no device clause is used.
   /// \param Info A record used to store information that needs to be preserved
   /// until the region is closed.
-  virtual void emitTargetDataCalls(CodeGenFunction &CGF,
-                                   const OMPExecutableDirective &D,
-                                   const Expr *IfCond, const Expr *Device,
-                                   const RegionCodeGenTy &CodeGen,
-                                   CGOpenMPRuntime::TargetDataInfo &Info);
+  /// \param BeforeBeginGen If not null, the map clauses are evaluated before
+  /// the region, with the 'if' and 'device' clauses, and this is called after
+  /// them and before the begin mapper call.
+  virtual void emitTargetDataCalls(
+      CodeGenFunction &CGF, const OMPExecutableDirective &D, const Expr *IfCond,
+      const Expr *Device, const RegionCodeGenTy &CodeGen,
+      CGOpenMPRuntime::TargetDataInfo &Info,
+      llvm::function_ref<void(CodeGenFunction &)> BeforeBeginGen = nullptr);
 
   /// Emit the data mapping/movement code associated with the directive
   /// \a D that should be of the form 'target [{enter|exit} data | update]'.
@@ -2338,7 +2371,9 @@ public:
   void emitTargetDataCalls(CodeGenFunction &CGF,
                            const OMPExecutableDirective &D, const Expr *IfCond,
                            const Expr *Device, const RegionCodeGenTy &CodeGen,
-                           CGOpenMPRuntime::TargetDataInfo &Info) override;
+                           CGOpenMPRuntime::TargetDataInfo &Info,
+                           llvm::function_ref<void(CodeGenFunction &)>
+                               BeforeBeginGen = nullptr) override;
 
   /// Emit the data mapping/movement code associated with the directive
   /// \a D that should be of the form 'target [{enter|exit} data | update]'.

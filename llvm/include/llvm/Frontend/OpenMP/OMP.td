@@ -1300,11 +1300,23 @@ def OMP_Target : Directive<[Spelling<"target">]> {
 def OMP_TargetData : Directive<[Spelling<"target data", 1, 52>,
                                 Spelling<"target_data", 60>]> {
   let allowedClauses = [
+    VersionedClause<OMPC_Affinity, 60>,
+    VersionedClause<OMPC_Allocate, 60>,
+    VersionedClause<OMPC_Depend, 60>,
+    VersionedClause<OMPC_FirstPrivate, 60>,
     VersionedClause<OMPC_If>,
+    VersionedClause<OMPC_InReduction, 60>,
+    VersionedClause<OMPC_Private, 60>,
+    VersionedClause<OMPC_Shared, 60>,
   ];
   let allowedOnceClauses = [
     VersionedClause<OMPC_Default, 60>,
+    VersionedClause<OMPC_Detach, 60>,
     VersionedClause<OMPC_Device>,
+    VersionedClause<OMPC_Mergeable, 60>,
+    VersionedClause<OMPC_NoGroup, 60>,
+    VersionedClause<OMPC_NoWait, 60>,
+    VersionedClause<OMPC_Priority, 60>,
     VersionedClause<OMPC_Transparent, 60>,
   ];
   let requiredClauses = [

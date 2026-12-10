@@ -3335,7 +3335,16 @@ OMPClause *Parser::ParseOpenMPClause(OpenMPDirectiveKind DKind,
   llvm::omp::Version OMPVersion = Actions.getLangOpts().getOpenMPVersion();
 
   auto CheckClauseValid = [&](OpenMPDirectiveKind D, OpenMPClauseKind C) {
-    if (!isAllowedClauseForDirective(D, C, OMPVersion)) {
+    // From OpenMP 6.0, 'target data' takes 'nowait' and the clauses of its
+    // constituent task, B. Codegen does not create B yet, so accept them only
+    // with -fopenmp-target-data-task. Without it, reject them as unexpected,
+    // the same as before OpenMP 6.0 support.
+    bool TargetDataTaskClauseOff =
+        D == OMPD_target_data &&
+        (C == OMPC_nowait || isOpenMPTargetDataTaskClause(C)) &&
+        !getLangOpts().OpenMPTargetDataTask;
+    if (TargetDataTaskClauseOff ||
+        !isAllowedClauseForDirective(D, C, OMPVersion)) {
       Diag(Tok, diag::err_omp_unexpected_clause)
           << getOpenMPClauseName(C) << getOpenMPDirectiveName(D, OMPVersion);
       ErrorFound = true;
@@ -3526,7 +3535,20 @@ OMPClause *Parser::ParseOpenMPClause(OpenMPDirectiveKind DKind,
     if (CKind == OMPC_nowait && PP.LookAhead(/*N=*/0).is(tok::l_paren) &&
         getLangOpts().OpenMP >= 60)
       Clause = ParseOpenMPSingleExprClause(CKind, WrongDirective);
-    else
+    // OpenMP 6.0 allows an argument on 'nogroup' and 'mergeable', but the
+    // clauses have no storage for it yet. Reject it instead of ignoring it:
+    // ignoring it would also drop every clause after it. Read the argument
+    // the way 'nowait' does, so the clauses after it are still parsed and
+    // checked. Below 6.0, the argument gets the usual extra-tokens warning,
+    // as for 'nowait'.
+    else if ((CKind == OMPC_nogroup || CKind == OMPC_mergeable) &&
+             PP.LookAhead(/*N=*/0).is(tok::l_paren) &&
+             getLangOpts().OpenMP >= 60) {
+      Diag(Tok, diag::err_omp_clause_argument_not_supported_yet)
+          << getOpenMPClauseName(CKind);
+      ErrorFound = true;
+      Clause = ParseOpenMPSingleExprClause(CKind, /*ParseOnly=*/true);
+    } else
       Clause = ParseOpenMPClause(CKind, WrongDirective);
     break;
   case OMPC_self_maps:
