@@ -170,7 +170,7 @@ static void restoreIPandDebugLoc(llvm::IRBuilderBase &Builder,
                BB->getParent() ? BB->getParent()->getSubprogram() : nullptr) {
     unsigned Line = FSP->getScopeLine() ? FSP->getScopeLine() : FSP->getLine();
     Builder.SetCurrentDebugLocation(
-        llvm::DILocation::get(FSP->getContext(), Line, /*Column=*/0, FSP));
+        DebugLoc::get(FSP->getContext(), Line, /*Column=*/0, FSP));
   }
 }
 
@@ -1337,16 +1337,16 @@ OpenMPIRBuilder::getOrCreateDefaultSrcLocStr(uint32_t &SrcLocStrSize) {
 Constant *OpenMPIRBuilder::getOrCreateSrcLocStr(DebugLoc DL,
                                                 uint32_t &SrcLocStrSize,
                                                 const Function *F) {
-  DILocation *DIL = DL.get();
+  DebugLoc DIL = DL;
   if (!DIL)
     return getOrCreateDefaultSrcLocStr(SrcLocStrSize);
   StringRef FileName =
-      !DIL->getFilename().empty() ? DIL->getFilename() : M.getName();
-  StringRef Function = DIL->getScope()->getSubprogram()->getName();
+      !DIL.getFilename().empty() ? DIL.getFilename() : M.getName();
+  StringRef Function = DIL.getScope()->getSubprogram()->getName();
   if (Function.empty() && F)
     Function = F->getName();
-  return getOrCreateSrcLocStr(Function, FileName, DIL->getLine(),
-                              DIL->getColumn(), SrcLocStrSize);
+  return getOrCreateSrcLocStr(Function, FileName, DIL.getLine(),
+                              DIL.getColumn(), SrcLocStrSize);
 }
 
 Constant *OpenMPIRBuilder::getOrCreateSrcLocStr(const LocationDescription &Loc,
@@ -9429,7 +9429,7 @@ static void FixupDebugInfoForOutlinedFunction(
     DILocalVariable *Var = DB.createParameterVariable(
         NewSP, "dyn_ptr", ArgNo, NewSP->getFile(), /*LineNo=*/0, VoidPtrTy,
         /*AlwaysPreserve=*/false, DINode::DIFlags::FlagArtificial);
-    auto Loc = DILocation::get(Func->getContext(), 0, 0, NewSP);
+    auto Loc = DebugLoc::get(Func->getContext(), 0, 0, NewSP);
     Argument *LastArg = Func->getArg(Func->arg_size() - 1);
     DB.insertDeclare(LastArg, Var, DB.createExpression(), Loc,
                      &(*Func->begin()));

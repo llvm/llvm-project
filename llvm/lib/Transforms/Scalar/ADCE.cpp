@@ -433,7 +433,7 @@ ADCEChanged AggressiveDeadCodeElimination::removeDeadInstructions() {
           DVR && DVR->isDbgAssign())
         if (!at::getAssignmentInsts(DVR).empty())
           continue;
-      if (AliveScopes.count(DR.getDebugLoc()->getScope()))
+      if (AliveScopes.count(DR.getDebugLoc().getScope()))
         continue;
       I.dropOneDbgRecord(&DR);
     }
@@ -574,7 +574,7 @@ void AggressiveDeadCodeElimination::makeUnconditional(BasicBlock *BB,
   IRBuilder<> Builder(PredTerm);
   auto *NewTerm = Builder.CreateBr(Target);
   LiveInst.insert(NewTerm);
-  if (const DILocation *DL = PredTerm->getDebugLoc())
+  if (DebugLoc DL = PredTerm->getDebugLoc())
     NewTerm->setDebugLoc(DL);
   PredTerm->eraseFromParent();
 }

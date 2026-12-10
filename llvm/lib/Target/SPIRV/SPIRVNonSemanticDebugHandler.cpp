@@ -314,7 +314,7 @@ static const DIBasicType *stripToScalarType(const DIType *Ty) {
 // because a variable with no remaining debug record (e.g. optimized away) must
 // still get a DebugLocalVariable.
 static void collectDebugLocationsAndLocalVariables(
-    const Module &M, SetVector<const DILocation *> &Locations,
+    const Module &M, SetVector<DebugLoc> &Locations,
     SetVector<const DILocalVariable *> &LVs) {
   for (const Function &F : M) {
     const DISubprogram *SP = F.getSubprogram();
@@ -324,10 +324,10 @@ static void collectDebugLocationsAndLocalVariables(
       if (const auto *LV = dyn_cast_or_null<DILocalVariable>(N))
         LVs.insert(LV);
     for (const Instruction &I : instructions(F)) {
-      if (const DILocation *DL = I.getDebugLoc().get())
+      if (DebugLoc DL = I.getDebugLoc())
         Locations.insert(DL);
       for (DbgRecord &DR : I.getDbgRecordRange()) {
-        if (const DILocation *DL = DR.getDebugLoc().get())
+        if (DebugLoc DL = DR.getDebugLoc())
           Locations.insert(DL);
         if (const auto *DVR = dyn_cast<DbgVariableRecord>(&DR))
           if (const DILocalVariable *LV = DVR->getVariable())
@@ -1214,24 +1214,24 @@ auto SPIRVNonSemanticDebugHandler::emitDebugLexicalBlockDiscriminator(
 }
 
 MCRegister SPIRVNonSemanticDebugHandler::getOrEmitDebugInlinedAt(
-    const DILocation *IA, MCRegister VoidTypeReg, MCRegister I32TypeReg,
+    DebugLoc IA, MCRegister VoidTypeReg, MCRegister I32TypeReg,
     MCRegister ExtInstSetReg, SPIRV::ModuleAnalysisInfo &MAI) {
   assert(IA && "IA must not be null in getOrEmitDebugInlinedAt");
 
   if (MCRegister Cached = DebugInlinedAtRegs.lookup(IA))
     return Cached;
 
-  EmitResult<MCRegister> Scope = resolveScope(IA->getScope());
+  EmitResult<MCRegister> Scope = resolveScope(IA.getScope());
   if (!Scope)
     return MCRegister();
 
   MCRegister LineReg =
-      emitOpConstantI32(static_cast<uint32_t>(IA->getLine()), I32TypeReg, MAI);
+      emitOpConstantI32(static_cast<uint32_t>(IA.getLine()), I32TypeReg, MAI);
 
   SmallVector<MCRegister, 3> Ops{LineReg, *Scope.Value};
   // Recurse before building this instruction's operands so an outer
   // inlined-at link is always available.
-  if (const DILocation *Outer = IA->getInlinedAt()) {
+  if (DebugLoc Outer = IA.getInlinedAt()) {
     MCRegister OuterReg = getOrEmitDebugInlinedAt(
         Outer, VoidTypeReg, I32TypeReg, ExtInstSetReg, MAI);
     if (!OuterReg.isValid())
@@ -1914,8 +1914,8 @@ void SPIRVNonSemanticDebugHandler::generateDebugStrings(
       emitOpStringIfNew(NS->getName(), MAI);
   }
 
-  for (const DILocation *DL : UniqueDebugLocations)
-    emitAndCacheScopePathOpStringReg(DL->getScope(), MAI);
+  for (DebugLoc DL : UniqueDebugLocations)
+    emitAndCacheScopePathOpStringReg(DL.getScope(), MAI);
 
   CachedEmptyStringReg = emitOpStringIfNew("", MAI);
 
@@ -2322,7 +2322,7 @@ bool SPIRVNonSemanticDebugHandler::emitDebugScopeForInstruction(
   MCRegister VoidTypeReg = getOrEmitOpTypeVoidReg(MAI);
   MCRegister ExtInstSetReg = MAI.getExtInstSetReg(NSSet);
 
-  const DILocation *CurDL = MI->getDebugLoc().get();
+  DebugLoc CurDL = MI->getDebugLoc();
   if (!CurDL) {
     // No location for the current instruction.
     if (LastScopeMI) {
@@ -2334,13 +2334,12 @@ bool SPIRVNonSemanticDebugHandler::emitDebugScopeForInstruction(
     return true;
   }
 
-  const DIScope *CurScope = CurDL->getScope();
-  const DILocation *CurInlinedAt = CurDL->getInlinedAt();
+  const DIScope *CurScope = CurDL.getScope();
+  DebugLoc CurInlinedAt = CurDL.getInlinedAt();
 
   if (LastScopeMI) {
-    const DILocation *LastDL = LastScopeMI->getDebugLoc().get();
-    if (LastDL->getScope() == CurScope &&
-        LastDL->getInlinedAt() == CurInlinedAt)
+    DebugLoc LastDL = LastScopeMI->getDebugLoc();
+    if (LastDL.getScope() == CurScope && LastDL.getInlinedAt() == CurInlinedAt)
       return true;
   }
 
@@ -2381,7 +2380,7 @@ void SPIRVNonSemanticDebugHandler::emitDebugLineForInstruction(
   MCRegister VoidTypeReg = getOrEmitOpTypeVoidReg(MAI);
   MCRegister ExtInstSetReg = MAI.getExtInstSetReg(NSSet);
 
-  const DILocation *DL = MI->getDebugLoc().get();
+  DebugLoc DL = MI->getDebugLoc();
   if (!DL) {
     // No location for the current instruction
     if (LastLineMI) {
@@ -2399,9 +2398,9 @@ void SPIRVNonSemanticDebugHandler::emitDebugLineForInstruction(
   // needed. Otherwise, emit a new DebugLine region and update LastLineMI.
 
   MCRegister FileStrReg = getCachedScopePathOpStringReg(
-      DL->getScope(), /*UseEmptyPathIfNullScope=*/true);
-  unsigned Line = DL->getLine();
-  unsigned Col = DL->getColumn();
+      DL.getScope(), /*UseEmptyPathIfNullScope=*/true);
+  unsigned Line = DL.getLine();
+  unsigned Col = DL.getColumn();
 
   unsigned I32TypeId = CachedOpTypeInt32Reg.id();
   MCRegister SrcReg = DebugSourceRegByFileStr.lookup(FileStrReg.id());
@@ -2555,8 +2554,8 @@ void SPIRVNonSemanticDebugHandler::generateGlobalDebugInfo(
                             MAI);
 
   // Emit DebugInlinedAt allowing recursive inlining.
-  for (const DILocation *DL : UniqueDebugLocations)
-    if (const DILocation *IA = DL->getInlinedAt())
+  for (DebugLoc DL : UniqueDebugLocations)
+    if (DebugLoc IA = DL.getInlinedAt())
       getOrEmitDebugInlinedAt(IA, VoidTypeReg, I32TypeReg, ExtInstSetReg, MAI);
 
   // Repeating the lookups emitDebugBinding() performs emits a type and a
@@ -2576,12 +2575,12 @@ void SPIRVNonSemanticDebugHandler::generateGlobalDebugInfo(
       ConstantValueRegs.erase(It);
   }
 
-  for (const DILocation *DL : UniqueDebugLocations) {
-    emitOpConstantI32(DL->getLine(), I32TypeReg, MAI);
-    emitOpConstantI32(DL->getColumn(), I32TypeReg, MAI);
-    emitOpConstantI32(DL->getColumn() + 1, I32TypeReg, MAI);
+  for (DebugLoc DL : UniqueDebugLocations) {
+    emitOpConstantI32(DL.getLine(), I32TypeReg, MAI);
+    emitOpConstantI32(DL.getColumn(), I32TypeReg, MAI);
+    emitOpConstantI32(DL.getColumn() + 1, I32TypeReg, MAI);
     MCRegister FileStrReg =
-        getCachedScopePathOpStringReg(DL->getScope(),
+        getCachedScopePathOpStringReg(DL.getScope(),
                                       /*UseEmptyPathIfNullScope=*/true);
     getOrEmitDebugSourceForFileStrReg(FileStrReg, VoidTypeReg, ExtInstSetReg,
                                       MAI);

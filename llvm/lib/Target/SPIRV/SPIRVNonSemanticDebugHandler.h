@@ -174,7 +174,7 @@ class SPIRVNonSemanticDebugHandler : public DebugHandlerBase {
 
   // Distinct DILocations from instruction !dbg attachments and debug program
   // records (#dbg_declare, #dbg_value, #dbg_assign, #dbg_label).
-  SetVector<const DILocation *> UniqueDebugLocations;
+  SetVector<DebugLoc> UniqueDebugLocations;
 
   struct GlobalVariableDebugInfo {
     const DIExpression *Expr = nullptr;
@@ -202,7 +202,7 @@ class SPIRVNonSemanticDebugHandler : public DebugHandlerBase {
   SetVector<const DIScope *> LexicalBlocks;
 
   // DebugInlinedAt result id per DILocation used as an inlined-at chain link.
-  DenseMap<const DILocation *, MCRegister> DebugInlinedAtRegs;
+  DenseMap<DebugLoc, MCRegister> DebugInlinedAtRegs;
 
   // Path \c OpString result id per \c DIScope (CU, \c DIFile, declaration
   // \c DISubprogram, …). Filled during \c generateDebugStrings() using
@@ -814,8 +814,7 @@ private:
   ///
   /// \returns An invalid (default-constructed) \c MCRegister, and emits
   /// nothing, if \p IA's Scope does not resolve.
-  MCRegister getOrEmitDebugInlinedAt(const DILocation *IA,
-                                     MCRegister VoidTypeReg,
+  MCRegister getOrEmitDebugInlinedAt(DebugLoc IA, MCRegister VoidTypeReg,
                                      MCRegister I32TypeReg,
                                      MCRegister ExtInstSetReg,
                                      SPIRV::ModuleAnalysisInfo &MAI);

@@ -337,8 +337,8 @@ static bool isPseudoProbeSensitiveInstruction(const MachineInstr &MI) {
     return true;
   if (!MI.isCall())
     return false;
-  const DILocation *DL = MI.getDebugLoc();
-  return DL && DILocation::isPseudoProbeDiscriminator(DL->getDiscriminator());
+  DebugLoc DL = MI.getDebugLoc();
+  return DL && DebugLoc::isPseudoProbeDiscriminator(DL.getDiscriminator());
 }
 
 static bool haveSamePseudoProbeContext(const MachineInstr &MI1,
@@ -2237,7 +2237,7 @@ bool BranchFolder::HoistCommonCodeInSuccs(MachineBasicBlock *MBB) {
 
       // Merge debug locs on hoisted instructions.
       TI->setDebugLoc(
-          DILocation::getMergedLocation(TI->getDebugLoc(), FI->getDebugLoc()));
+          DebugLoc::getMergedLocation(TI->getDebugLoc(), FI->getDebugLoc()));
       TI->moveBefore(&*Loc);
       ++FI;
     }

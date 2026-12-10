@@ -44,10 +44,10 @@ void PseudoProbeHandler::emitPseudoProbe(uint64_t Guid, uint64_t Index,
   // which means, Function A inlines function B at callsite with a probe id 88,
   // and B inlines C at probe 66 where C is represented by Guid.
   SmallVector<InlineSite, 8> ReversedInlineStack;
-  auto *InlinedAt = DbgLoc ? DbgLoc->getInlinedAt() : nullptr;
+  auto InlinedAt = DbgLoc ? DbgLoc.getInlinedAt() : nullptr;
   while (InlinedAt) {
-    uint32_t Discriminator = InlinedAt->getDiscriminator();
-    auto Name = InlinedAt->getSubprogramLinkageName();
+    uint32_t Discriminator = InlinedAt.getDiscriminator();
+    auto Name = InlinedAt.getSubprogramLinkageName();
     // Strip Coroutine suffixes from CoroSplit Pass, since pseudo probes are
     // generated in an earlier stage.
     Name = FunctionSamples::getCanonicalCoroFnName(Name);
@@ -63,18 +63,18 @@ void PseudoProbeHandler::emitPseudoProbe(uint64_t Guid, uint64_t Index,
     // tells llvm-profgen to reset the unavailable context while retaining the
     // inlinee under the sampled top-level function's probe group.
     uint64_t CallerProbeId =
-        DILocation::isPseudoProbeDiscriminator(Discriminator)
+        DebugLoc::isPseudoProbeDiscriminator(Discriminator)
             ? PseudoProbeDwarfDiscriminator::extractProbeIndex(Discriminator)
             : static_cast<uint32_t>(PseudoProbeReservedId::Invalid);
     ReversedInlineStack.emplace_back(CallerGuid, CallerProbeId);
-    InlinedAt = InlinedAt->getInlinedAt();
+    InlinedAt = InlinedAt.getInlinedAt();
   }
   uint64_t Discriminator = 0;
   // For now only block probes have FS discriminators. See
   // MIRFSDiscriminator.cpp for more details.
   if (EnableFSDiscriminator && DbgLoc &&
       (Type == (uint64_t)PseudoProbeType::Block))
-    Discriminator = DbgLoc->getDiscriminator();
+    Discriminator = DbgLoc.getDiscriminator();
   assert((EnableFSDiscriminator || Discriminator == 0) &&
          "Discriminator should not be set in non-FSAFDO mode");
   SmallVector<InlineSite, 8> InlineStack(llvm::reverse(ReversedInlineStack));
@@ -83,7 +83,7 @@ void PseudoProbeHandler::emitPseudoProbe(uint64_t Guid, uint64_t Index,
 #ifndef NDEBUG
   if (VerifyGuidExistence)
     verifyGuidExistenceInDesc(Guid,
-                              DbgLoc ? DbgLoc->getSubprogramLinkageName() : "");
+                              DbgLoc ? DbgLoc.getSubprogramLinkageName() : "");
 #endif
 }
 
