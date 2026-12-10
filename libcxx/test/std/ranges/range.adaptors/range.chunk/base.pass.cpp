@@ -37,12 +37,12 @@ constexpr bool test() {
 
   // Test `chunk_view.base() &&`
   {
-    std::same_as<std::ranges::ref_view<std::array<int, 8>>> decltype(auto) moved = std::move(chunked).base();
-    assert(std::addressof(moved.base()) == std::addressof(array));
+    std::same_as<std::ranges::ref_view<std::array<int, 8>>> decltype(auto) moved_base = std::move(chunked).base();
+    assert(std::addressof(moved_base.base()) == std::addressof(array));
 
-    std::same_as<std::ranges::ref_view<const std::array<int, 8>>> decltype(auto) const_moved =
+    std::same_as<std::ranges::ref_view<const std::array<int, 8>>> decltype(auto) const_moved_base =
         std::move(const_chunked).base();
-    assert(std::addressof(const_moved.base()) == std::addressof(array));
+    assert(std::addressof(const_moved_base.base()) == std::addressof(array));
   }
 
   return true;
