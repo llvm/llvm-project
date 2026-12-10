@@ -16,6 +16,12 @@
 'clang:temporal-safety':
   - '/LifetimeSafety/i'
 
+'crash':
+  - '/\b(aborts?|assertion|asserts?|crash(?:es)?|ICE|segfaults?)\b/i'
+  
+'debuginfo':
+  - '\[DebugInfo\]'
+
 'flang':
   - '/\bflang(?!\-)\b/i'
 
@@ -67,6 +73,39 @@
 'lldb-dap':
   - '/\[lldb\-dap\]/i'
 
+'llvm:globalisel':
+  - '\[(GISel|GlobalISel)\]'
+
+'llvm:GVN':
+  - '\b(GVN|NewGVN)\b'
+
+'llvm:instcombine':
+  - '\[InstCombine\]'
+
+'llvm:loopvectorize':
+  - '\[(LoopVectorizer?|LV)\]'
+
+'llvm:SCEV':
+  - '\bSCEV\b'
+
+'llvm:SelectionDAG':
+  - '\[(DAG|DAGCombiner|SelectionDAG)\]'
+
+'llvm:SLPVectorizer':
+  - '\b(SLP|SLPVectorizer)\b'
+
+'llvm:vectorcombine':
+  - '\[VectorCombine\]'
+
+'LTO':
+  - '\b(LTO|ThinLTO)\b'
+
+'miscompilation':
+  - '/(miscompilation|miscompiles?)/i'
+
+'PGO':
+  - '\bPGO\b'
+
 'platform:android':
   - '/\bAndroid\b/i'
 
@@ -84,3 +123,7 @@
 
 'platform:windows':
   - '/\bWindows\b\i'
+
+'tools:llubi':
+ - '\bllubi\b'
+ 

@@ -494,6 +494,14 @@ mlir::LogicalResult CIRGenFunction::emitAsmStmt(const AsmStmt &s) {
         // Use ptrtoint as appropriate so that we can do our extension.
         if (isa<cir::PointerType>(argValue.getType()))
           argValue = builder.createPtrToInt(argValue, uIntPtrTy);
+
+        // An integral cast extends by the source's signedness, so make the
+        // input unsigned first to zero-extend it, as the comment above says.
+        if (auto intTy = dyn_cast<cir::IntType>(argValue.getType());
+            intTy && intTy.isSigned())
+          argValue = builder.createIntCast(
+              argValue, builder.getUIntNTy(intTy.getWidth()));
+
         mlir::Type outputTy = convertType(outputType);
         if (isa<cir::IntType>(outputTy))
           argValue = builder.createIntCast(argValue, outputTy);

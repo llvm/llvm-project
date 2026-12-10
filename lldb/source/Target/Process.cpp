@@ -2148,15 +2148,12 @@ size_t Process::ReadMemory(const ProcessAddress &process_addr, void *buf,
       error = Status::FromError(info.takeError());
       return 0;
     }
-    return DoReadMemory(process_addr, buf, size, error);
+    return ReadMemoryFromInferior(process_addr, buf, size, error);
   }
 
   const lldb::addr_t addr = FixAnyAddress(process_addr.GetValue());
 
-  if (!ShouldUseMemoryCache(addr))
-    return DoReadMemory(addr, buf, size, error);
-
-  if (GetDisableMemoryCache())
+  if (!ShouldUseMemoryCache(addr) || GetDisableMemoryCache())
     return ReadMemoryFromInferior(addr, buf, size, error);
 
   const size_t bytes_read = m_memory_cache.Read(addr, buf, size, error);
@@ -2483,12 +2480,17 @@ size_t Process::ReadCStringFromMemory(addr_t addr, char *dst,
   return total_cstr_len;
 }
 
-size_t Process::ReadMemoryFromInferior(addr_t addr, void *buf, size_t size,
-                                       Status &error) {
+size_t Process::ReadMemoryFromInferior(const ProcessAddress &process_addr,
+                                       void *buf, size_t size, Status &error) {
   LLDB_SCOPED_TIMER();
 
-  if (ABISP abi_sp = GetABI())
-    addr = abi_sp->FixAnyAddress(addr);
+  // Address masks and breakpoint sites only describe the default address
+  // space today.
+  const bool is_default_space = process_addr.IsInDefaultAddressSpace();
+  ProcessAddress addr = process_addr;
+  if (is_default_space)
+    if (ABISP abi_sp = GetABI())
+      addr = abi_sp->FixAnyAddress(addr.GetValue());
 
   if (buf == nullptr || size == 0)
     return 0;
@@ -2507,8 +2509,9 @@ size_t Process::ReadMemoryFromInferior(addr_t addr, void *buf, size_t size,
 
   // Replace any software breakpoint opcodes that fall into this range back
   // into "buf" before we return
-  if (bytes_read > 0)
-    RemoveBreakpointOpcodesFromBuffer(addr, bytes_read, (uint8_t *)buf);
+  if (bytes_read > 0 && is_default_space)
+    RemoveBreakpointOpcodesFromBuffer(addr.GetValue(), bytes_read,
+                                      (uint8_t *)buf);
   return bytes_read;
 }
 

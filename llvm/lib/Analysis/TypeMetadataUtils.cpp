@@ -256,7 +256,7 @@ bool llvm::isNullVTableSlot(GlobalVariable *GV, uint64_t Offset, Module &M) {
   uint64_t InitBytes = InitSize.getFixedValue();
   uint64_t PtrBytes = PtrSize.getFixedValue();
   if (Offset > InitBytes || InitBytes - Offset < PtrBytes ||
-      Offset > std::numeric_limits<int64_t>::max())
+      Offset > (uint64_t)std::numeric_limits<int64_t>::max())
     return false;
 
   Constant *C = ConstantFoldLoadFromConst(Init, FnPtrTy, APInt(64, Offset), DL);

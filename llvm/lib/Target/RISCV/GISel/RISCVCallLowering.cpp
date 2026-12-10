@@ -335,6 +335,8 @@ static bool isSupportedArgumentType(Type *T, const RISCVSubtarget &Subtarget,
     return true;
   if (T->isHalfTy() || T->isFloatTy() || T->isDoubleTy() || T->isFP128Ty())
     return true;
+  if (T->isBFloatTy() && Subtarget.hasStdExtZfbfmin())
+    return true;
   if (T->isPointerTy())
     return true;
   if (T->isArrayTy())

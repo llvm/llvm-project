@@ -1333,6 +1333,7 @@ public:
 
   OpenCLOptions OpenCLFeatures;
   FPOptions CurFPFeatures;
+  FPOptions DefaultFPFeatures;
 
   const LangOptions &LangOpts;
   Preprocessor &PP;
@@ -7265,6 +7266,10 @@ public:
 
   ExprResult ActOnConstantExpression(ExprResult Res);
 
+  /// Finish an array bound: apply the lvalue conversion and wrap any cleanups
+  /// it queued in an ExprWithCleanups while its evaluation context is open.
+  ExprResult ActOnArrayBound(ExprResult Bound);
+
   // Functions for marking a declaration referenced.  These functions also
   // contain the relevant logic for marking if a reference to a function or
   // variable is an odr-use (in the C++11 sense).  There are separate variants
@@ -11689,6 +11694,17 @@ public:
   void resetFPOptions(FPOptions FPO) {
     CurFPFeatures = FPO;
     FpPragmaStack.CurrentValue = FPO.getChangesFrom(FPOptions(LangOpts));
+  }
+
+  /// Returns the floating-point options in effect at the start of the
+  /// translation unit, before any pragma is applied.
+  FPOptions getDefaultFPOptions() const { return DefaultFPFeatures; }
+
+  /// Set the floating-point state to \p FPO applied to the options in effect
+  /// at the start of the translation unit.
+  void setFPOptionsFromOverrides(FPOptionsOverride FPO) {
+    CurFPFeatures = FPO.applyOverrides(DefaultFPFeatures);
+    FpPragmaStack.CurrentValue = FPO;
   }
 
   ArrayRef<InventedTemplateParameterInfo> getInventedParameterInfos() const {
