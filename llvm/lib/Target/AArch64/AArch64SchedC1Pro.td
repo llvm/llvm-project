@@ -131,9 +131,10 @@ def : ReadAdvance<ReadVMACAccum, 0>;
 // - ProcResource<N> provides N interchangeable pipeline units per cycle.
 // - ReleaseAtCycles aligns one-for-one with the resource entries and
 //   specifies each entry's occupancy. If omitted, each entry uses one cycle.
-// - Configured in-order models mark writes occupying a resource for more
-//   than one cycle as BeginGroup. This is an issue-group policy, separate
-//   from the throughput and latency reported by the SWOG.
+// - BeginGroup requires the instruction to start a new scheduling group.
+//   llvm-mca enforces this at issue for in-order pipelines and at dispatch
+//   for out-of-order pipelines. Some in-order models set it on writes
+//   that occupy a resource for more than one cycle.
 // - CPU-specific SWOG rules can also mark writes as BeginGroup when
 //   the handwritten model requires it despite short resource occupancy.
 // - For resource R, demand is the sum of its ReleaseAtCycles entries.
@@ -265,7 +266,7 @@ def C1ProWrite_2c_1M0_Fwd1 : SchedWriteRes<[C1ProUnitM0]> {
 def C1ProWrite_2c_1M0_Fwd1_2 : SchedWriteRes<[C1ProUnitM0]> {
   let Latency = 2;
 }
-def C1ProWrite_2c_1M0_Fwd4 : SchedWriteRes<[C1ProUnitM0]> {
+def C1ProWrite_2c_1M0_Fwd21 : SchedWriteRes<[C1ProUnitM0]> {
   let Latency = 2;
 }
 def C1ProWrite_2c_1V_1L01_2rc : SchedWriteRes<[C1ProUnitV, C1ProUnitL01]> {
@@ -346,6 +347,27 @@ def C1ProWrite_3c_1V : SchedWriteRes<[C1ProUnitV]> {
   let Latency = 3;
 }
 def C1ProWrite_3c_1V_Fwd3 : SchedWriteRes<[C1ProUnitV]> {
+  let Latency = 3;
+}
+def C1ProWrite_3c_1V_Fwd6 : SchedWriteRes<[C1ProUnitV]> {
+  let Latency = 3;
+}
+def C1ProWrite_3c_1V_Fwd7 : SchedWriteRes<[C1ProUnitV]> {
+  let Latency = 3;
+}
+def C1ProWrite_3c_1V_Fwd8 : SchedWriteRes<[C1ProUnitV]> {
+  let Latency = 3;
+}
+def C1ProWrite_3c_1V_Fwd35 : SchedWriteRes<[C1ProUnitV]> {
+  let Latency = 3;
+}
+def C1ProWrite_3c_1V_Fwd38 : SchedWriteRes<[C1ProUnitV]> {
+  let Latency = 3;
+}
+def C1ProWrite_3c_1V_Fwd39 : SchedWriteRes<[C1ProUnitV]> {
+  let Latency = 3;
+}
+def C1ProWrite_3c_1V_Fwd40 : SchedWriteRes<[C1ProUnitV]> {
   let Latency = 3;
 }
 def C1ProWrite_3c_1V_1S : SchedWriteRes<[C1ProUnitV, C1ProUnitS]> {
@@ -445,7 +467,64 @@ def C1ProWrite_4c_1V_1L01_2rc : SchedWriteRes<[C1ProUnitV, C1ProUnitL01]> {
 def C1ProWrite_4c_1V0 : SchedWriteRes<[C1ProUnitV0]> {
   let Latency = 4;
 }
+def C1ProWrite_4c_1V0_Fwd9 : SchedWriteRes<[C1ProUnitV0]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V0_Fwd10 : SchedWriteRes<[C1ProUnitV0]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V0_Fwd11 : SchedWriteRes<[C1ProUnitV0]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V0_Fwd12 : SchedWriteRes<[C1ProUnitV0]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V0_Fwd36 : SchedWriteRes<[C1ProUnitV0]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V0_Fwd37 : SchedWriteRes<[C1ProUnitV0]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V0_Fwd41_42 : SchedWriteRes<[C1ProUnitV0]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V0_Fwd43_44_45 : SchedWriteRes<[C1ProUnitV0]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V0_Fwd46 : SchedWriteRes<[C1ProUnitV0]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V0_Fwd47 : SchedWriteRes<[C1ProUnitV0]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V0_Fwd48 : SchedWriteRes<[C1ProUnitV0]> {
+  let Latency = 4;
+}
 def C1ProWrite_4c_1V1 : SchedWriteRes<[C1ProUnitV1]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V1_Fwd4 : SchedWriteRes<[C1ProUnitV1]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V1_Fwd5 : SchedWriteRes<[C1ProUnitV1]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V1_Fwd13 : SchedWriteRes<[C1ProUnitV1]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V1_Fwd14 : SchedWriteRes<[C1ProUnitV1]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V1_Fwd31 : SchedWriteRes<[C1ProUnitV1]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V1_Fwd32 : SchedWriteRes<[C1ProUnitV1]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V1_Fwd33 : SchedWriteRes<[C1ProUnitV1]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V1_Fwd34 : SchedWriteRes<[C1ProUnitV1]> {
   let Latency = 4;
 }
 def C1ProWrite_4c_1I_1L_2rc : SchedWriteRes<[C1ProUnitI, C1ProUnitL]> {
@@ -480,6 +559,36 @@ def C1ProWrite_4c_1V : SchedWriteRes<[C1ProUnitV]> {
   let Latency = 4;
 }
 def C1ProWrite_4c_1V_Fwd3 : SchedWriteRes<[C1ProUnitV]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V_Fwd15 : SchedWriteRes<[C1ProUnitV]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V_Fwd16 : SchedWriteRes<[C1ProUnitV]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V_Fwd17 : SchedWriteRes<[C1ProUnitV]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V_Fwd18 : SchedWriteRes<[C1ProUnitV]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V_Fwd20 : SchedWriteRes<[C1ProUnitV]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V_Fwd22_23 : SchedWriteRes<[C1ProUnitV]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V_Fwd24_25_26 : SchedWriteRes<[C1ProUnitV]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V_Fwd27 : SchedWriteRes<[C1ProUnitV]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V_Fwd28 : SchedWriteRes<[C1ProUnitV]> {
+  let Latency = 4;
+}
+def C1ProWrite_4c_1V_Fwd30 : SchedWriteRes<[C1ProUnitV]> {
   let Latency = 4;
 }
 def C1ProWrite_4c_1CMEPERMF_T3 : SchedWriteRes<[C1ProUnitCMEPERMF]> {
@@ -535,6 +644,12 @@ def C1ProWrite_5c_1M_1L_1I : SchedWriteRes<[C1ProUnitM, C1ProUnitL,
   let Latency = 5;
 }
 def C1ProWrite_5c_1V : SchedWriteRes<[C1ProUnitV]> {
+  let Latency = 5;
+}
+def C1ProWrite_5c_1V_Fwd19 : SchedWriteRes<[C1ProUnitV]> {
+  let Latency = 5;
+}
+def C1ProWrite_5c_1V_Fwd29 : SchedWriteRes<[C1ProUnitV]> {
   let Latency = 5;
 }
 def C1ProWrite_5c_1L_1I : SchedWriteRes<[C1ProUnitL, C1ProUnitI]> {
@@ -1012,7 +1127,7 @@ def C1ProWriteVariant_UMSUBLrrr : SchedWriteVariant<[
 ]>;
 
 // -----------------------------------------------------------------------------
-// Forwarding paths.
+// Define forwarded types
 
 // C1 Pro SWOG section 2.5: 32-bit integer MAC accumulator forwarding.
 def C1ProReadAdvance_1 : SchedReadAdvance<1, [C1ProWrite_2c_1M0_Fwd1,
@@ -1023,13 +1138,190 @@ def C1ProReadAdvance_1 : SchedReadAdvance<1, [C1ProWrite_2c_1M0_Fwd1,
 def C1ProReadAdvance_2 : SchedReadAdvance<1, [C1ProWrite_2c_1M0_Fwd1_2,
     C1ProWrite_2c_1M_Fwd1_2]>;
 
-// C1 Pro SWOG section 2.23: CRC accumulator forwarding.
-def C1ProReadAdvance_3 : SchedReadAdvance<1, [C1ProWrite_2c_1M0_Fwd4]>;
+// SWOG 2.23 CRC / 2-22 AArch64 CRC: CRC checksum ops, accumulator forwarding.
+def C1ProReadAdvance_3 : SchedReadAdvance<1, [C1ProWrite_2c_1M0_Fwd21]>;
 
 // C1 Pro SWOG section 2.12: scalar FP multiply and MAC forwarding to a MAC
 // accumulator.
 def C1ProReadAdvance_4 : SchedReadAdvance<1, [C1ProWrite_3c_1V_Fwd3,
     C1ProWrite_4c_1CMEVXALU_2rc_Fwd3, C1ProWrite_4c_1V_Fwd3], [0, 1, 1]>;
+
+// SWOG 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer
+// instructions: ASIMD dot product, accumulator forwarding.
+def C1ProReadAdvance_5 : SchedReadAdvance<2, [C1ProWrite_3c_1V_Fwd6]>;
+
+// SWOG 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer
+// instructions: ASIMD dot product using signed and unsigned integers,
+// accumulator forwarding.
+def C1ProReadAdvance_6 : SchedReadAdvance<2, [C1ProWrite_3c_1V_Fwd7]>;
+
+// SWOG 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer
+// instructions: ASIMD matrix multiply- accumulate, accumulator forwarding.
+def C1ProReadAdvance_7 : SchedReadAdvance<2, [C1ProWrite_3c_1V_Fwd8]>;
+
+// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
+// integer instructions when not in Streaming SVE mode: Complex dot product 8
+// bit and 16 bit elements vector and indexed forms, accumulator forwarding.
+def C1ProReadAdvance_8 : SchedReadAdvance<2, [C1ProWrite_3c_1V_Fwd35]>;
+
+// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
+// integer instructions when not in Streaming SVE mode: Dot product, 8 bit and
+// 16 bit vector and indexed forms, accumulator forwarding.
+def C1ProReadAdvance_9 : SchedReadAdvance<2, [C1ProWrite_3c_1V_Fwd38]>;
+
+// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
+// integer instructions when not in Streaming SVE mode: Dot product, 8 bit,
+// using signed and unsigned integers, accumulator forwarding.
+def C1ProReadAdvance_10 : SchedReadAdvance<2, [C1ProWrite_3c_1V_Fwd39]>;
+
+// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
+// integer instructions when not in Streaming SVE mode: Matrix multiply-
+// accumulate, accumulator forwarding.
+def C1ProReadAdvance_11 : SchedReadAdvance<2, [C1ProWrite_3c_1V_Fwd40]>;
+
+// SWOG 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer
+// instructions: ASIMD multiply accumulate, accumulator forwarding.
+def C1ProReadAdvance_12 : SchedReadAdvance<3, [C1ProWrite_4c_1V0_Fwd9]>;
+
+// SWOG 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer
+// instructions: ASIMD multiply accumulate high, accumulator forwarding.
+def C1ProReadAdvance_13 : SchedReadAdvance<2, [C1ProWrite_4c_1V0_Fwd10]>;
+
+// SWOG 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer
+// instructions: ASIMD multiply accumulate long, accumulator forwarding.
+def C1ProReadAdvance_14 : SchedReadAdvance<3, [C1ProWrite_4c_1V0_Fwd11]>;
+
+// SWOG 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer
+// instructions: ASIMD multiply accumulate saturating long, accumulator
+// forwarding.
+def C1ProReadAdvance_15 : SchedReadAdvance<2, [C1ProWrite_4c_1V0_Fwd12]>;
+
+// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
+// integer instructions when not in Streaming SVE mode: Complex multiply-add B
+// H, S element size, accumulator forwarding.
+def C1ProReadAdvance_16 : SchedReadAdvance<3, [C1ProWrite_4c_1V0_Fwd36]>;
+
+// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
+// integer instructions when not in Streaming SVE mode: Complex multiply-add D
+// element size, accumulator forwarding.
+def C1ProReadAdvance_17 : SchedReadAdvance<1, [C1ProWrite_4c_1V0_Fwd37]>;
+
+// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
+// integer instructions when not in Streaming SVE mode: Multiply accumulate, B,
+// H, S element size, accumulator forwarding.
+def C1ProReadAdvance_18 : SchedReadAdvance<3, [C1ProWrite_4c_1V0_Fwd41_42]>;
+
+// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
+// integer instructions when not in Streaming SVE mode: Multiply accumulate, D
+// element size, accumulator forwarding.
+def C1ProReadAdvance_19 : SchedReadAdvance<1, [C1ProWrite_4c_1V0_Fwd43_44_45]>;
+
+// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
+// integer instructions when not in Streaming SVE mode: Multiply accumulate
+// long, accumulator forwarding.
+def C1ProReadAdvance_20 : SchedReadAdvance<3, [C1ProWrite_4c_1V0_Fwd46]>;
+
+// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
+// integer instructions when not in Streaming SVE mode: Multiply accumulate
+// saturating doubling long regular, accumulator forwarding.
+def C1ProReadAdvance_21 : SchedReadAdvance<1, [C1ProWrite_4c_1V0_Fwd47]>;
+
+// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
+// integer instructions when not in Streaming SVE mode: Multiply saturating
+// rounding doubling regular/complex accumulate, B, H, S, D element size,
+// accumulator forwarding.
+def C1ProReadAdvance_22 : SchedReadAdvance<1, [C1ProWrite_4c_1V0_Fwd48]>;
+
+// SWOG 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer
+// instructions: ASIMD absolute diﬀ accum, accumulator forwarding.
+def C1ProReadAdvance_23 : SchedReadAdvance<3, [C1ProWrite_4c_1V1_Fwd4]>;
+
+// SWOG 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer
+// instructions: ASIMD absolute diﬀ accum long, accumulator forwarding.
+def C1ProReadAdvance_24 : SchedReadAdvance<3, [C1ProWrite_4c_1V1_Fwd5]>;
+
+// SWOG 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer
+// instructions: ASIMD pairwise add and accumulate long, accumulator forwarding.
+def C1ProReadAdvance_25 : SchedReadAdvance<3, [C1ProWrite_4c_1V1_Fwd13]>;
+
+// SWOG 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer
+// instructions: ASIMD shift accumulate, accumulator forwarding.
+def C1ProReadAdvance_26 : SchedReadAdvance<3, [C1ProWrite_4c_1V1_Fwd14]>;
+
+// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
+// integer instructions when not in Streaming SVE mode: Arithmetic, absolute diﬀ
+// accum, accumulator forwarding.
+def C1ProReadAdvance_27 : SchedReadAdvance<3, [C1ProWrite_4c_1V1_Fwd31]>;
+
+// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
+// integer instructions when not in Streaming SVE mode: Arithmetic, absolute diﬀ
+// accum long, accumulator forwarding.
+def C1ProReadAdvance_28 : SchedReadAdvance<3, [C1ProWrite_4c_1V1_Fwd32]>;
+
+// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
+// integer instructions when not in Streaming SVE mode: Arithmetic, pairwise add
+// and accum long, accumulator forwarding.
+def C1ProReadAdvance_29 : SchedReadAdvance<3, [C1ProWrite_4c_1V1_Fwd33]>;
+
+// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
+// integer instructions when not in Streaming SVE mode: Arithmetic, shift and
+// accumulate, accumulator forwarding.
+def C1ProReadAdvance_30 : SchedReadAdvance<3, [C1ProWrite_4c_1V1_Fwd34]>;
+
+// SWOG 2.17 ASIMD ﬂoating-point instructions / 2-16 AArch64 ASIMD ﬂoating-point
+// instructions: ASIMD FP complex multiply add, accumulator forwarding.
+def C1ProReadAdvance_31 : SchedReadAdvance<2, [C1ProWrite_4c_1V_Fwd15]>;
+
+// SWOG 2.17 ASIMD ﬂoating-point instructions / 2-16 AArch64 ASIMD ﬂoating-point
+// instructions: ASIMD FP multiply accumulate, accumulator forwarding.
+def C1ProReadAdvance_32 : SchedReadAdvance<2, [C1ProWrite_4c_1V_Fwd16]>;
+
+// SWOG 2.17 ASIMD ﬂoating-point instructions / 2-16 AArch64 ASIMD ﬂoating-point
+// instructions: ASIMD FP multiply accumulate long, accumulator forwarding.
+def C1ProReadAdvance_33 : SchedReadAdvance<2, [C1ProWrite_4c_1V_Fwd17]>;
+
+// SWOG 2.18 ASIMD BFloat16 (BF16) instructions / 2-17 AArch64 ASIMD BFloat
+// (BF16) instructions: ASIMD dot product, accumulator forwarding.
+def C1ProReadAdvance_34 : SchedReadAdvance<2, [C1ProWrite_4c_1V_Fwd18]>;
+
+// SWOG 2.18 ASIMD BFloat16 (BF16) instructions / 2-17 AArch64 ASIMD BFloat
+// (BF16) instructions: ASIMD multiply accumulate long, accumulator forwarding.
+def C1ProReadAdvance_35 : SchedReadAdvance<2, [C1ProWrite_4c_1V_Fwd20]>;
+
+// SWOG 2.25 SVE ﬂoating-point instructions when not in Streaming SVE mode /
+// 2-24 SVE ﬂoating-point instructions when not in Streaming SVE mode: Floating
+// point complex multiply add, accumulator forwarding.
+def C1ProReadAdvance_36 : SchedReadAdvance<2, [C1ProWrite_4c_1V_Fwd22_23]>;
+
+// SWOG 2.25 SVE ﬂoating-point instructions when not in Streaming SVE mode /
+// 2-24 SVE ﬂoating-point instructions when not in Streaming SVE mode: Floating
+// point multiply accumulate, accumulator forwarding.
+def C1ProReadAdvance_37 : SchedReadAdvance<2, [C1ProWrite_4c_1V_Fwd24_25_26]>;
+
+// SWOG 2.25 SVE ﬂoating-point instructions when not in Streaming SVE mode /
+// 2-24 SVE ﬂoating-point instructions when not in Streaming SVE mode: Floating
+// point multiply add/sub accumulate long, accumulator forwarding.
+def C1ProReadAdvance_38 : SchedReadAdvance<2, [C1ProWrite_4c_1V_Fwd27]>;
+
+// SWOG 2.26 SVE BFloat16 (BF16) instructions when not in Streaming SVE mode /
+// 2-25 SVE Bﬂoat16 (BF16) instructions when not in Streaming SVE mode: Dot
+// product, accumulator forwarding.
+def C1ProReadAdvance_39 : SchedReadAdvance<2, [C1ProWrite_4c_1V_Fwd28]>;
+
+// SWOG 2.26 SVE BFloat16 (BF16) instructions when not in Streaming SVE mode /
+// 2-25 SVE Bﬂoat16 (BF16) instructions when not in Streaming SVE mode: Multiply
+// accumulate long, accumulator forwarding.
+def C1ProReadAdvance_40 : SchedReadAdvance<2, [C1ProWrite_4c_1V_Fwd30]>;
+
+// SWOG 2.18 ASIMD BFloat16 (BF16) instructions / 2-17 AArch64 ASIMD BFloat
+// (BF16) instructions: ASIMD matrix multiply accumulate, accumulator
+// forwarding.
+def C1ProReadAdvance_41 : SchedReadAdvance<2, [C1ProWrite_5c_1V_Fwd19]>;
+
+// SWOG 2.26 SVE BFloat16 (BF16) instructions when not in Streaming SVE mode /
+// 2-25 SVE Bﬂoat16 (BF16) instructions when not in Streaming SVE mode: Matrix
+// multiply accumulate, accumulator forwarding.
+def C1ProReadAdvance_42 : SchedReadAdvance<2, [C1ProWrite_5c_1V_Fwd29]>;
 
 // -----------------------------------------------------------------------------
 // Per-instruction mappings in SWOG table order.
@@ -1571,11 +1863,11 @@ def : InstRW<[C1ProWrite_2c_1I_1L01_1V], (instrs STPQpre)>;
 // 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer instructions
 
 // ASIMD absolute diﬀ accum
-def : InstRW<[C1ProWrite_4c_1V1], (instregex
+def : InstRW<[C1ProWrite_4c_1V1_Fwd4, C1ProReadAdvance_23], (instregex
     "^(S|U)ABAv(16i8|2i32|4i(16|32)|8i(16|8))$")>;
 
 // ASIMD absolute diﬀ accum long
-def : InstRW<[C1ProWrite_4c_1V1], (instregex
+def : InstRW<[C1ProWrite_4c_1V1_Fwd5, C1ProReadAdvance_24], (instregex
     "^[SU]ABALv(16i8_v8i16|2i32_v2i64|4i(16_v4i32|32_v2i64))$",
     "^[SU]ABALv8i(16_v4i32|8_v8i16)$")>;
 
@@ -1592,11 +1884,11 @@ def : InstRW<[C1ProWrite_6c_1V1_2rc], (instregex
     "^(ADDV|SADDLV|UADDLV)v16i8v$")>;
 
 // ASIMD dot product
-def : InstRW<[C1ProWrite_3c_1V], (instregex
+def : InstRW<[C1ProWrite_3c_1V_Fwd6, C1ProReadAdvance_5], (instregex
     "^(S|U)DOT(lanev(16i8|8i8)|v(16i8|8i8))$")>;
 
 // ASIMD dot product using signed and unsigned integers
-def : InstRW<[C1ProWrite_3c_1V], (instregex
+def : InstRW<[C1ProWrite_3c_1V_Fwd7, C1ProReadAdvance_6], (instregex
     "^SUDOTlanev(16i8|8i8)$",
     "^USDOT(lanev(16i8|8i8)|v(16i8|8i8))$")>;
 
@@ -1605,7 +1897,8 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V
     "^FMOVv(2f(32_ns|64_ns)|4f32_ns)$")>;
 
 // ASIMD matrix multiply- accumulate
-def : InstRW<[C1ProWrite_3c_1V], (instrs SMMLA, UMMLA, USMMLA)>;
+def : InstRW<[C1ProWrite_3c_1V_Fwd8, C1ProReadAdvance_7], (instrs SMMLA, UMMLA,
+    USMMLA)>;
 
 // ASIMD max/min, reduce 4H/4S
 def : InstRW<[C1ProWrite_3c_1V1], (instregex
@@ -1627,22 +1920,22 @@ def : InstRW<[C1ProWrite_4c_1V0], (instregex
     "^SQR?DMULHv((1|4)i(16(_indexed)?|32(_indexed)?)|2i32(_indexed)?)$")>;
 
 // ASIMD multiply accumulate
-def : InstRW<[C1ProWrite_4c_1V0], (instregex
+def : InstRW<[C1ProWrite_4c_1V0_Fwd9, C1ProReadAdvance_12], (instregex
     "^ML[AS]v(16i8|2i32(_indexed)?|4i(16(_indexed)?|32(_indexed)?))$",
     "^ML[AS]v8i(16(_indexed)?|8)$")>;
 
 // ASIMD multiply accumulate high
-def : InstRW<[C1ProWrite_4c_1V0], (instregex
+def : InstRW<[C1ProWrite_4c_1V0_Fwd10, C1ProReadAdvance_13], (instregex
     "^SQRDML(AH|SH)v((1|4)i(16(_indexed)?|32(_indexed)?)|2i32(_indexed)?)$",
     "^SQRDML[AS]Hv8i16(_indexed)?$")>;
 
 // ASIMD multiply accumulate long
-def : InstRW<[C1ProWrite_4c_1V0], (instregex
+def : InstRW<[C1ProWrite_4c_1V0_Fwd11, C1ProReadAdvance_14], (instregex
     "^[SU]ML[AS]Lv(16i8_v8i16|2i32_(indexed|v2i64))$",
     "^[SU]ML[AS]Lv(4i(16_(indexed|v4i32)|32_v2i64)|8i(16_v4i32|8_v8i16))$")>;
 
 // ASIMD multiply accumulate saturating long
-def : InstRW<[C1ProWrite_4c_1V0], (instregex
+def : InstRW<[C1ProWrite_4c_1V0_Fwd12, C1ProReadAdvance_15], (instregex
     "^SQDML[AS]Li(16|32)$",
     "^SQDML[AS]Lv(1i(32_indexed|64_indexed)|2i32_(indexed|v2i64))$",
     "^SQDML[AS]Lv(4i(16_(indexed|v4i32)|32_v2i64)|8i16_v4i32)$")>;
@@ -1662,12 +1955,12 @@ def : InstRW<[C1ProWrite_4c_1V0], (instregex
     "^SQDMULLv(1i(32_indexed|64_indexed)|2i32_(indexed|v2i64))$")>;
 
 // ASIMD pairwise add and accumulate long
-def : InstRW<[C1ProWrite_4c_1V1], (instregex
+def : InstRW<[C1ProWrite_4c_1V1_Fwd13, C1ProReadAdvance_25], (instregex
     "^[SU]ADALPv(16i8_v8i16|2i32_v1i64|4i(16_v2i32|32_v2i64))$",
     "^[SU]ADALPv8i(16_v4i32|8_v4i16)$")>;
 
 // ASIMD shift accumulate
-def : InstRW<[C1ProWrite_4c_1V1], (instregex
+def : InstRW<[C1ProWrite_4c_1V1_Fwd14, C1ProReadAdvance_26], (instregex
     "^[SU]RSRAd$",
     "^(SR?|UR?)SRAv(16i8_shift|2i(32_shift|64_shift)|4i(16_shift|32_shift))$",
     "^[SU](RSRAv8i(16_shift|8_shift)|SRA(d|v8i(16_shift|8_shift)))$")>;
@@ -1714,7 +2007,7 @@ def : InstRW<[C1ProWrite_3c_1V], (instregex
     "^FCADDv(2f(32|64)|4f(16|32)|8f16)$")>;
 
 // ASIMD FP complex multiply add
-def : InstRW<[C1ProWrite_4c_1V], (instregex
+def : InstRW<[C1ProWrite_4c_1V_Fwd15, C1ProReadAdvance_31], (instregex
     "^FCMLAv(2f(32|64)|4f(16(_indexed)?|32(_indexed)?))$",
     "^FCMLAv8f16(_indexed)?$")>;
 
@@ -1802,13 +2095,13 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V
     "^FMULv(4(f(16|32)|i(16_indexed|32_indexed))|8(f16|i16_indexed))$")>;
 
 // ASIMD FP multiply accumulate
-def : InstRW<[C1ProWrite_4c_1V], (instregex
+def : InstRW<[C1ProWrite_4c_1V_Fwd16, C1ProReadAdvance_32], (instregex
     "^FML[AS]v1i(16_indexed|32_indexed|64_indexed)$",
     "^FML[AS]v2(f(32|64)|i(32_indexed|64_indexed))$",
     "^FML[AS]v(4(f(16|32)|i(16_indexed|32_indexed))|8(f16|i16_indexed))$")>;
 
 // ASIMD FP multiply accumulate long
-def : InstRW<[C1ProWrite_4c_1V], (instregex
+def : InstRW<[C1ProWrite_4c_1V_Fwd17, C1ProReadAdvance_33], (instregex
     "^FML(A|S)L(lanev(4|8)f16|v(4|8)f16)$")>;
 
 // ASIMD FP negate
@@ -1853,14 +2146,14 @@ def : InstRW<[C1ProWrite_13c_1V0_2rc], (instrs FSQRTv2f64)>;
 def : InstRW<[C1ProWrite_4c_1V_2rc], (instrs BFCVTN, BFCVTN2)>;
 
 // ASIMD dot product
-def : InstRW<[C1ProWrite_4c_1V], (instregex
+def : InstRW<[C1ProWrite_4c_1V_Fwd18, C1ProReadAdvance_34], (instregex
     "^BF(16DOTlanev(4|8)bf16|DOTv(4|8)bf16)$")>;
 
 // ASIMD matrix multiply accumulate
-def : InstRW<[C1ProWrite_5c_1V], (instrs BFMMLA)>;
+def : InstRW<[C1ProWrite_5c_1V_Fwd19, C1ProReadAdvance_41], (instrs BFMMLA)>;
 
 // ASIMD multiply accumulate long
-def : InstRW<[C1ProWrite_4c_1V], (instregex
+def : InstRW<[C1ProWrite_4c_1V_Fwd20, C1ProReadAdvance_35], (instregex
     "^BFMLAL(B|T)(Idx)?$")>;
 
 // Scalar convert, F32 to BF16
@@ -2222,7 +2515,7 @@ def : InstRW<[C1ProWrite_4c_1V0], (instrs SM4E, SM4ENCKEY)>;
 // 2.23 CRC / 2-22 AArch64 CRC
 
 // CRC checksum ops
-def : InstRW<[C1ProWrite_2c_1M0_Fwd4, C1ProReadAdvance_3], (instregex
+def : InstRW<[C1ProWrite_2c_1M0_Fwd21, C1ProReadAdvance_3], (instregex
     "^CRC32C?(B|H|W|X)rr$")>;
 
 // -----------------------------------------------------------------------------
@@ -2352,8 +2645,10 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V
     "^FCADD_ZPmZ_(D|H|S)$")>;
 
 // Floating point complex multiply add
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V>], (instregex
-    "^FCMLA_Z(PmZZ_(D|H|S)|ZZI_(H|S))$")>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V_Fwd22_23>, ReadDefault, C1ProReadAdvance_36], (instregex
+    "^FCMLA_ZPmZZ_(D|H|S)$")>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V_Fwd22_23>, C1ProReadAdvance_36], (instregex
+    "^FCMLA_ZZZI_(H|S)$")>;
 
 // Floating point convert, long or narrow (F16 to F32 or F32 to F16)
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_4c_1V_2rc>], (instregex
@@ -2425,13 +2720,15 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V
     "^F(MUL_ZZZ(I_(D|H|S)|_(D|H|S))|SCALE_ZPmZ_(D|H|S))$")>;
 
 // Floating point multiply accumulate
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V>], (instregex
-    "^(FMAD|FMLA|FMLS|FMSB|FNMSB|FNMAD|FNMLA|FNMLS)_ZPmZZ_(D|H|S)$",
-    "^(FMLA|FMLS|FNMLA|FNMLS)_ZPZZZ_(D|H|S)_UNDEF$",
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V_Fwd24_25_26>, ReadDefault, C1ProReadAdvance_37], (instregex
+    "^(FML|FNML)(A|S)_ZP(ZZZ_(D|H|S)_UNDEF|mZZ_(D|H|S))$")>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V_Fwd24_25_26>, ReadDefault, ReadDefault, ReadDefault, C1ProReadAdvance_37], (instregex
+    "^F(M|NM)(AD|SB)_ZPmZZ_(D|H|S)$")>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V_Fwd24_25_26>, C1ProReadAdvance_37], (instregex
     "^FML(A|S)_ZZZI_(D|H|S)$")>;
 
 // Floating point multiply add/sub accumulate long
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V>], (instregex
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V_Fwd27>, C1ProReadAdvance_38], (instregex
     "^FML(A|S)L(B|T)_ZZZ(I_SHH|_SHH)$")>;
 
 // Floating point reciprocal estimate, F16
@@ -2519,14 +2816,15 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_4c_1V
     BFCVTNT_ZPmZ, BFCVT_ZPmZ)>;
 
 // Dot product
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXFPDOT, C1ProWrite_4c_1V>], (instrs
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXFPDOT, C1ProWrite_4c_1V_Fwd28>, C1ProReadAdvance_39], (instrs
     BFDOT_ZZI, BFDOT_ZZZ)>;
 
 // Matrix multiply accumulate
-def : InstRW<[C1ProWrite_5c_1V], (instrs BFMMLA_ZZZ_HtoS)>;
+def : InstRW<[C1ProWrite_5c_1V_Fwd29, C1ProReadAdvance_42], (instrs
+    BFMMLA_ZZZ_HtoS)>;
 
 // Multiply accumulate long
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V>], (instregex
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V_Fwd30>, C1ProReadAdvance_40], (instregex
     "^BFMLAL(B|T)_ZZZ(I)?$")>;
 
 // -----------------------------------------------------------------------------
@@ -2538,11 +2836,11 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V
     "^(S|U)ABD_ZP(ZZ_(B|D|H|S)_UNDEF|mZ_(B|D|H|S))$")>;
 
 // Arithmetic, absolute diﬀ accum
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_2rc, C1ProWrite_4c_1V1>], (instregex
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_2rc, C1ProWrite_4c_1V1_Fwd31>, C1ProReadAdvance_27], (instregex
     "^(S|U)ABA_ZZZ_(B|D|H|S)$")>;
 
 // Arithmetic, absolute diﬀ accum long
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_2rc, C1ProWrite_4c_1V1>], (instregex
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_2rc, C1ProWrite_4c_1V1_Fwd32>, C1ProReadAdvance_28], (instregex
     "^(S|U)ABAL(B|T)_ZZZ_(D|H|S)$")>;
 
 // Arithmetic, absolute diﬀ long
@@ -2578,7 +2876,7 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V
     "^ADDP_ZPmZ_(B|D|H|S)$")>;
 
 // Arithmetic, pairwise add and accum long
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_2rc, C1ProWrite_4c_1V1>], (instregex
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_2rc, C1ProWrite_4c_1V1_Fwd33>, ReadDefault, C1ProReadAdvance_29], (instregex
     "^(S|U)ADALP_ZPmZ_(D|H|S)$")>;
 
 // Arithmetic, shift by vector or by wide elements
@@ -2596,7 +2894,7 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V
     "^(ASR|LS(L|R))_ZZI_(B|D|H|S)$")>;
 
 // Arithmetic, shift and accumulate
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_2rc, C1ProWrite_4c_1V1>], (instregex
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXALU_2rc, C1ProWrite_4c_1V1_Fwd34>, C1ProReadAdvance_30], (instregex
     "^[SU](RSRA|SRA)_ZZI_(B|D|H|S)$")>;
 
 // Arithmetic, shift by immediate
@@ -2656,15 +2954,15 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXALU, C1ProWrite_2c_1V
     "^(CADD|SQCADD)_ZZI_(B|D|H|S)$")>;
 
 // Complex dot product 8 bit and 16 bit elements vector and indexed forms
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V>], (instregex
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V_Fwd35>, C1ProReadAdvance_8], (instregex
     "^CDOT_ZZZ(I_(D|S)|_(D|S))$")>;
 
 // Complex multiply-add B H, S element size
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0>], (instregex
-    "^CMLA_ZZZ(I_(H|S)|_(H|S))$")>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0_Fwd36>, C1ProReadAdvance_16], (instregex
+    "^CMLA_ZZZ(I_(H|S)|_(B|H|S))$")>;
 
 // Complex multiply-add D element size
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0>], (instrs
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0_Fwd37>, C1ProReadAdvance_17], (instrs
     CMLA_ZZZ_D)>;
 
 // Conditional extract operations, scalar form
@@ -2705,13 +3003,13 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_11c_1CMEMC_11rc, C1ProWrite_16
     "^(S|U)DIV(R_ZPmZ_D|_ZP(ZZ_D_UNDEF|mZ_D))$")>;
 
 // Dot product, 8 bit and 16 bit vector and indexed forms
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXMUL_2rc, C1ProWrite_3c_1V>], (instregex
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_8c_1CMEVXMUL_2rc, C1ProWrite_3c_1V_Fwd38>, C1ProReadAdvance_9], (instregex
     "^(S|U)DOT_ZZZ(I_Hto(D|S)|_Hto(D|S))$")>;
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V>], (instregex
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V_Fwd38>, C1ProReadAdvance_9], (instregex
     "^(S|U)DOT_ZZZ(I_BtoS|_BtoS)$")>;
 
 // Dot product, 8 bit, using signed and unsigned integers
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V>], (instrs
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_3c_1V_Fwd39>, C1ProReadAdvance_10], (instrs
     SUDOT_ZZZI, USDOT_ZZZ, USDOT_ZZZI)>;
 
 // Duplicate, immediate and indexed form
@@ -2789,7 +3087,8 @@ def : InstRW<[C1ProWrite_2c_1V], (instregex
     "^(MATCH|NMATCH)_PPzZZ_(B|H)$")>;
 
 // Matrix multiply- accumulate
-def : InstRW<[C1ProWrite_3c_1V], (instrs SMMLA_ZZZ, UMMLA_ZZZ, USMMLA_ZZZ)>;
+def : InstRW<[C1ProWrite_3c_1V_Fwd40, C1ProReadAdvance_11], (instrs SMMLA_ZZZ,
+    UMMLA_ZZZ, USMMLA_ZZZ)>;
 
 // Move preﬁx
 def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEPERMS_T2, C1ProWrite_2c_1V>], (instregex
@@ -2806,19 +3105,25 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V
     "^(S|U)MULL(B|T)_ZZZ(I_(D|S)|_(D|H|S))$")>;
 
 // Multiply accumulate, B, H, S element size
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0>], (instregex
-    "^ML(A|S)_Z(P(ZZZ_(B|H|S)_UNDEF|mZZ_(B|H|S))|ZZI_(H|S))$")>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0_Fwd41_42>, ReadDefault, C1ProReadAdvance_18], (instregex
+    "^ML(A|S)_ZP(ZZZ_(B|H|S)_UNDEF|mZZ_(B|H|S))$")>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0_Fwd41_42>, C1ProReadAdvance_18], (instregex
+    "^ML(A|S)_ZZZI_(H|S)$")>;
 
 // Multiply accumulate, D element size
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0>], (instregex
-    "^M((AD|SB)_ZPmZZ_D|L(A|S)_Z(P(ZZZ_D_UNDEF|mZZ_D)|ZZI_D))$")>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0_Fwd43_44_45>, ReadDefault, ReadDefault, ReadDefault, C1ProReadAdvance_19], (instrs
+    MAD_ZPmZZ_D, MSB_ZPmZZ_D)>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0_Fwd43_44_45>, ReadDefault, C1ProReadAdvance_19], (instregex
+    "^ML(A|S)_ZP(ZZZ_D_UNDEF|mZZ_D)$")>;
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0_Fwd43_44_45>, C1ProReadAdvance_19], (instrs
+    MLA_ZZZI_D, MLS_ZZZI_D)>;
 
 // Multiply accumulate long
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0>], (instregex
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0_Fwd46>, C1ProReadAdvance_20], (instregex
     "^(S|U)ML(A|S)L(B|T)_ZZZ(I_(D|S)|_(D|H|S))$")>;
 
 // Multiply accumulate saturating doubling long regular
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0>], (instregex
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0_Fwd47>, C1ProReadAdvance_21], (instregex
     "^SQDML[AS]LB(T_ZZZ_(D|H|S)|_ZZZ(I_(D|S)|_(D|H|S)))$",
     "^SQDML[AS]LT_ZZZ(I_(D|S)|_(D|H|S))$")>;
 
@@ -2832,7 +3137,7 @@ def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V
 
 // Multiply saturating rounding doubling regular/complex accumulate, B, H, S, D
 // element size
-def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0>], (instregex
+def : InstRW<[C1ProStreamingSchedWrite<C1ProWrite_4c_1CMEVXMUL, C1ProWrite_4c_1V0_Fwd48>, C1ProReadAdvance_22], (instregex
     "^SQRDCMLAH_ZZZ(I_(H|S)|_(B|D|H|S))$",
     "^SQRDML(A|S)H_ZZZ(I_(D|H|S)|_(B|D|H|S))$")>;
 
@@ -4084,12 +4389,11 @@ def C1ProWriteCMEZeroZA : SchedWriteRes<[C1ProUnitCMEMML0]> { let Latency = 1; l
 // execution-pipe use.
 def : InstRW<[C1ProWriteRenameOnly], (instrs SETFFR)>;
 
-// The exact B-element CMLA and B/H/S MAD/MSB forms have no resolved
-// non-streaming row.
-// Timing source: C1 Pro SWOG table 2-26 complex multiply-add and multiply
-// accumulate, and C1 SME2 guide VXMUL timings for the same families.
-def : InstRW<[C1ProWriteSVEComplexMAC], (instrs CMLA_ZZZ_B, MAD_ZPmZZ_B,
-    MAD_ZPmZZ_H, MAD_ZPmZZ_S, MSB_ZPmZZ_B, MSB_ZPmZZ_H, MSB_ZPmZZ_S)>;
+// The B/H/S MAD/MSB forms have no resolved non-streaming row.
+// Timing source: C1 Pro SWOG table 2-26 multiply accumulate, and C1 SME2 guide
+// VXMUL timings for the same family.
+def : InstRW<[C1ProWriteSVEComplexMAC], (instrs MAD_ZPmZZ_B, MAD_ZPmZZ_H,
+    MAD_ZPmZZ_S, MSB_ZPmZZ_B, MSB_ZPmZZ_H, MSB_ZPmZZ_S)>;
 
 // The non-streaming guide does not distinguish the double-table form.
 // Timing source: C1 Pro SWOG table 2-26 Table lookup as the base estimate, and
