@@ -2,13 +2,6 @@
 add_flang_library(FIRTestAnalysis
   TestAliasAnalysis.cpp
 
-  DEPENDS
-  FIRDialect
-  FIRBuilder
-  FIRSupport
-  FIRTransforms
-  FIRAnalysis
-
   LINK_LIBS
   FIRDialect
   FIRBuilder
@@ -17,11 +10,7 @@ add_flang_library(FIRTestAnalysis
   FIRAnalysis
   MLIRTestAnalysis
 
-  MLIR_DEPS
-  ${dialect_libs}
-
   MLIR_LIBS
-  ${dialect_libs}
   MLIRFuncDialect
   MLIRLLVMDialect
   MLIRAnalysisBase

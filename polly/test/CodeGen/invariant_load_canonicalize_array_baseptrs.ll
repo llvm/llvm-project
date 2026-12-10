@@ -1,6 +1,6 @@
 ; RUN: opt %loadNPMPolly '-passes=polly<no-default-opts>' -S -plugin-arg=Polly,-polly-invariant-load-hoisting < %s | FileCheck %s
 
-; CHECK: %polly.access.A = getelementptr ptr, ptr %A, i64 0
+; CHECK: %polly.access.A = getelementptr i8, ptr %A, i64 0
 ; CHECK: %polly.access.A.load = load ptr, ptr %polly.access.A
 ; CHECK: store float 4.200000e+01, ptr %polly.access.A.load
 ; CHECK: store float 4.800000e+01, ptr %polly.access.A.load

@@ -111,6 +111,8 @@ set_target_properties(mlir-generic-headers PROPERTIES FOLDER "MLIR/Resources")
 # mlir-headers may be dialect-dependent.
 add_custom_target(mlir-headers)
 set_target_properties(mlir-headers PROPERTIES FOLDER "MLIR/Resources")
+set_target_properties(mlir-headers mlir-generic-headers PROPERTIES
+  LLVM_GENERATED_HEADER_TARGET FALSE)
 add_dependencies(mlir-headers mlir-generic-headers)
 add_custom_target(mlir-doc)
 set_target_properties(mlir-doc PROPERTIES FOLDER "MLIR/Docs")

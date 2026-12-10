@@ -47,6 +47,7 @@ OPTIONS:
                           - 'translation_unit' (default) emits one device image per translation unit that contains at least one entry point;
                           - 'kernel' emits one device image per kernel function;
                           - 'link_unit' emits one device image per linking unit.
+  --no-embed-virtual-arch Drop the virtual architecture code from a device image compiled ahead of time for an Intel GPU
   --no-whole-archive      Disable --whole-archive for the following inputs (default state)
   --ocloc-options=<value> Options passed to ocloc for Intel GPU AOT compilation
   --opencl-aot-options=<value>
@@ -129,6 +130,10 @@ time by the runtime:
 ```console
 clang-sycl-linker --triple=spirv64 --arch=igca_30r --code=xe-mtl-u --code=xe-mtl-h input.bc -o output.bin
 ```
+
+ocloc also embeds the virtual architecture code (SPIR-V) in its output, so that
+the device image can be compiled just in time for compatible GPUs not listed in
+`--code`; `--no-embed-virtual-arch` drops it (`ocloc -exclude_ir`).
 
 ### Linking with Device Libraries
 

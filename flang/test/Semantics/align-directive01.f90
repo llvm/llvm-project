@@ -1,8 +1,17 @@
 ! RUN: %python %S/test_errors.py %s %flang_fc1
 ! !DIR$ ALIGN: placement, value and applicability checks.
 
-!ERROR: !DIR$ ALIGN directive must appear in a program unit
+! A directive before the first program unit, between two program units or
+! after the last one is in no program unit.
+!WARNING: !DIR$ ALIGN directive is ignored because it is not in a program unit [-Wignored-directive]
 !dir$ align(64) :: x
+
+module other
+  real :: used(4)
+end module
+
+!WARNING: !DIR$ ALIGN directive is ignored because it is not in a program unit [-Wignored-directive]
+!dir$ align(64) :: used
 
 module m
   !dir$ align(64) :: ok_module
@@ -30,8 +39,11 @@ module m
   !ERROR: The alignment in !DIR$ ALIGN must be a power of two no greater than 268435456
   !dir$ align(536870912) :: too_big
   real :: zero_value, bad_value, too_big
+  ! The directive does not apply to a named constant. An object that is
+  ! ignored gets one warning, however many directives name it.
+  !WARNING: !DIR$ ALIGN is ignored for 'p' because it is a named constant [-Wignored-directive]
   !dir$ align(16) :: p
-  !ERROR: !DIR$ ALIGN may not apply to named constant 'p'
+  !dir$ align(16) :: p
   real, parameter :: p = 1.0
   ! ALLOCATABLE and POINTER objects are not supported yet: the directive is
   ! ignored with a warning, whichever way the attribute is given.
@@ -53,14 +65,14 @@ module m
   !dir$ align(16) :: bc_stmt
   real :: bc_stmt
   bind(c) :: bc_stmt
-  ! A coarray is an error even when it is ALLOCATABLE.
+  ! A coarray is ignored as a coarray even when it is ALLOCATABLE.
+  !WARNING: !DIR$ ALIGN is ignored for 'co' because it is a coarray [-Wignored-directive]
+  !WARNING: !DIR$ ALIGN is ignored for 'alloc_co' because it is a coarray [-Wignored-directive]
   !dir$ align(16) :: co, alloc_co
-  !ERROR: !DIR$ ALIGN may not apply to coarray 'co'
   real :: co[*]
-  !ERROR: !DIR$ ALIGN may not apply to coarray 'alloc_co'
   real, allocatable :: alloc_co[:]
+  !WARNING: !DIR$ ALIGN is ignored for 'pointee' because it is a Cray pointee [-Wignored-directive]
   !dir$ align(16) :: pointee
-  !ERROR: !DIR$ ALIGN may not apply to Cray pointee 'pointee'
   real :: pointee(4)
   pointer (cray_pointer, pointee)
   !dir$ align(32) :: twice
@@ -73,7 +85,7 @@ module m
   !WARNING: !DIR$ ALIGN on 'same_twice' is not yet implemented and was ignored [-Wignored-directive]
   real :: same_twice
   ! The directive does not declare a name.
-  !ERROR: 'not_declared' must be declared in this scoping unit to be aligned with !DIR$ ALIGN
+  !WARNING: !DIR$ ALIGN is ignored for 'not_declared' because it is not declared in this specification part [-Wignored-directive]
   !dir$ align(64) :: not_declared
   ! Among the components of a derived type, the directive names a component
   ! of the type, declared before or after it. Components are not supported
@@ -87,8 +99,8 @@ module m
     !dir$ align(64) :: acomp
     !ERROR: 'acomp' already has a different !DIR$ ALIGN alignment
     !dir$ align(32) :: acomp
-    !ERROR: !DIR$ ALIGN may not apply to coarray 'ccomp'
     real, allocatable :: ccomp[:]
+    !WARNING: !DIR$ ALIGN is ignored for 'ccomp' because it is a coarray [-Wignored-directive]
     !dir$ align(64) :: ccomp
     !WARNING: !DIR$ ALIGN is not yet implemented for component 'later' and was ignored [-Wignored-directive]
     !dir$ align(64) :: later
@@ -96,14 +108,14 @@ module m
     !WARNING: !DIR$ ALIGN is not yet implemented for ALLOCATABLE or POINTER 'alater' and was ignored [-Wignored-directive]
     !dir$ align(64) :: alater
     real, allocatable :: alater(:)
-    !ERROR: 'ok_module' must be a component declared in this derived type definition to be aligned with !DIR$ ALIGN
+    !WARNING: !DIR$ ALIGN is ignored for 'ok_module' because it is not a component declared in this derived type definition [-Wignored-directive]
     !dir$ align(64) :: ok_module
     procedure(), pointer, nopass :: pcomp
-    !ERROR: 'pcomp' must be a variable to be aligned with !DIR$ ALIGN
+    !WARNING: !DIR$ ALIGN is ignored for 'pcomp' because it is not a variable [-Wignored-directive]
     !dir$ align(64) :: pcomp
-    !ERROR: 'bound' must be a variable to be aligned with !DIR$ ALIGN
+    !WARNING: !DIR$ ALIGN is ignored for 'bound' because it is not a variable [-Wignored-directive]
     !dir$ align(64) :: bound
-    !ERROR: 'gen' must be a variable to be aligned with !DIR$ ALIGN
+    !WARNING: !DIR$ ALIGN is ignored for 'gen' because it is not a variable [-Wignored-directive]
     !dir$ align(64) :: gen
   contains
     procedure, nopass :: bound => sub
@@ -112,9 +124,9 @@ module m
   ! A type that has no type-bound procedure part. A component of a later
   ! type does not count.
   type t2
-    !ERROR: 'ok_module' must be a component declared in this derived type definition to be aligned with !DIR$ ALIGN
+    !WARNING: !DIR$ ALIGN is ignored for 'ok_module' because it is not a component declared in this derived type definition [-Wignored-directive]
     !dir$ align(64) :: ok_module
-    !ERROR: 'c3' must be a component declared in this derived type definition to be aligned with !DIR$ ALIGN
+    !WARNING: !DIR$ ALIGN is ignored for 'c3' because it is not a component declared in this derived type definition [-Wignored-directive]
     !dir$ align(64) :: c3
     real :: c2
   end type
@@ -123,33 +135,40 @@ module m
   type, extends(t2) :: t3
     !WARNING: !DIR$ ALIGN is not yet implemented for component 't2' and was ignored [-Wignored-directive]
     !dir$ align(64) :: t2
-    !ERROR: 'c2' must be a component declared in this derived type definition to be aligned with !DIR$ ALIGN
+    !WARNING: !DIR$ ALIGN is ignored for 'c2' because it is not a component declared in this derived type definition [-Wignored-directive]
     !dir$ align(64) :: c2
     real :: c3
   end type
   type pdt(k, n)
     integer, kind :: k
     integer, len :: n
-    !ERROR: 'k' must be a variable to be aligned with !DIR$ ALIGN
-    !ERROR: 'n' must be a variable to be aligned with !DIR$ ALIGN
+    !WARNING: !DIR$ ALIGN is ignored for 'k' because it is not a variable [-Wignored-directive]
+    !WARNING: !DIR$ ALIGN is ignored for 'n' because it is not a variable [-Wignored-directive]
     !WARNING: !DIR$ ALIGN is not yet implemented for component 'pc' and was ignored [-Wignored-directive]
     !dir$ align(64) :: k, n, pc
     real(k) :: pc(n)
   end type
   type(pdt(4, 8)) :: instance
-  !ERROR: 'sub' must be a variable to be aligned with !DIR$ ALIGN
+  ! The name of a derived type or of a procedure is not a variable.
+  !WARNING: !DIR$ ALIGN is ignored for 't' because it is not a variable [-Wignored-directive]
+  !WARNING: !DIR$ ALIGN is ignored for 'sub' because it is not a variable [-Wignored-directive]
+  !dir$ align(64) :: t, sub
+  ! Such a name gets one warning too, and a different alignment for it is
+  ! still an error.
   !dir$ align(64) :: sub
+  !ERROR: 't' already has a different !DIR$ ALIGN alignment
+  !dir$ align(32) :: t
 contains
   subroutine sub(d, ad)
+    !WARNING: !DIR$ ALIGN is ignored for 'd' because it is a dummy argument [-Wignored-directive]
     !dir$ align(64) :: d
-    !ERROR: !DIR$ ALIGN may not apply to dummy argument 'd'
     real :: d(10)
+    !WARNING: !DIR$ ALIGN is ignored for 'ad' because it is a dummy argument [-Wignored-directive]
     !dir$ align(64) :: ad
-    !ERROR: !DIR$ ALIGN may not apply to dummy argument 'ad'
     real, allocatable :: ad(:)
     ! A host variable cannot be named, but a local variable that hides one
     ! can, even when its declaration follows the directive.
-    !ERROR: 'ok_module' must be declared in this scoping unit to be aligned with !DIR$ ALIGN
+    !WARNING: !DIR$ ALIGN is ignored for 'ok_module' because it is not declared in this specification part [-Wignored-directive]
     !dir$ align(64) :: ok_module
     !dir$ align(64) :: ok_before
     !WARNING: !DIR$ ALIGN on 'ok_before' is not yet implemented and was ignored [-Wignored-directive]
@@ -171,9 +190,9 @@ contains
     ! by then. Neither is a name that appears only in a NAMELIST group,
     ! because the objects of a NAMELIST group are resolved after the
     ! executable part.
-    !ERROR: 'exec_only' must be declared in this scoping unit to be aligned with !DIR$ ALIGN
+    !WARNING: !DIR$ ALIGN is ignored for 'exec_only' because it is not declared in this specification part [-Wignored-directive]
     !dir$ align(64) :: exec_only
-    !ERROR: 'nml_only' must be declared in this scoping unit to be aligned with !DIR$ ALIGN
+    !WARNING: !DIR$ ALIGN is ignored for 'nml_only' because it is not declared in this specification part [-Wignored-directive]
     !dir$ align(64) :: nml_only
     namelist /group/ nml_only
     !dir$ align(64) :: h
@@ -181,11 +200,11 @@ contains
     real :: h(10)
     h = 0.0
     exec_only = 0.0
-    !ERROR: !DIR$ ALIGN directive must appear in the specification part
+    !WARNING: !DIR$ ALIGN directive is ignored because it is not in the specification part [-Wignored-directive]
     !dir$ align(64) :: h
   contains
     subroutine inner()
-      !ERROR: 'h' must be declared in this scoping unit to be aligned with !DIR$ ALIGN
+      !WARNING: !DIR$ ALIGN is ignored for 'h' because it is not declared in this specification part [-Wignored-directive]
       !dir$ align(64) :: h
       h = 1.0
     end subroutine
@@ -196,7 +215,7 @@ contains
       !WARNING: !DIR$ ALIGN is not yet implemented for ALLOCATABLE or POINTER 'ba' and was ignored [-Wignored-directive]
       !dir$ align(64) :: ba
       real, allocatable :: ba(:)
-      !ERROR: 'outer' must be declared in this scoping unit to be aligned with !DIR$ ALIGN
+      !WARNING: !DIR$ ALIGN is ignored for 'outer' because it is not declared in this specification part [-Wignored-directive]
       !dir$ align(64) :: outer
       outer = 1.0
     end block
@@ -226,13 +245,13 @@ contains
   end subroutine
   subroutine no_implicit()
     implicit none
-    !ERROR: 'undeclared' must be declared in this scoping unit to be aligned with !DIR$ ALIGN
+    !WARNING: !DIR$ ALIGN is ignored for 'undeclared' because it is not declared in this specification part [-Wignored-directive]
     !dir$ align(64) :: undeclared
   end subroutine
   ! With a host variable of the same name, DIMENSION and SAVE declare a
   ! local variable, and VOLATILE refers to the host variable.
   subroutine host_names()
-    !ERROR: 'ok_intel' must be declared in this scoping unit to be aligned with !DIR$ ALIGN
+    !WARNING: !DIR$ ALIGN is ignored for 'ok_intel' because it is not declared in this specification part [-Wignored-directive]
     !dir$ align(64) :: ok_module, ok_after, ok_intel
     !WARNING: !DIR$ ALIGN on 'ok_module' is not yet implemented and was ignored [-Wignored-directive]
     dimension ok_module(4)
@@ -241,14 +260,39 @@ contains
     volatile ok_intel
   end subroutine
   function f()
+    !WARNING: !DIR$ ALIGN is ignored for 'f' because it is a function result [-Wignored-directive]
     !dir$ align(64) :: f
-    !ERROR: !DIR$ ALIGN may not apply to function result 'f'
     real :: f(10)
     f = 0.0
   end function
+  function g() result(r)
+    !WARNING: !DIR$ ALIGN is ignored for 'r' because it is a function result [-Wignored-directive]
+    !dir$ align(64) :: r
+    real :: r(10)
+    r = 0.0
+  end function
+  subroutine use_associated()
+    use other, only: used
+    !WARNING: !DIR$ ALIGN is ignored for 'used' because it is not declared in this specification part [-Wignored-directive]
+    !dir$ align(64) :: used
+    used = 0.0
+  end subroutine
+  ! A dummy argument that has only a type may be a procedure. The ignored
+  ! directive does not make it an object.
+  subroutine dummy_procedure(fn, y)
+    real :: y
+    !WARNING: !DIR$ ALIGN is ignored for 'fn' because it is a dummy argument [-Wignored-directive]
+    !dir$ align(64) :: fn
+    real :: fn
+    y = fn(1.0)
+  end subroutine
+  subroutine external_name()
+    external ext
+    !WARNING: !DIR$ ALIGN is ignored for 'ext' because it is not a variable [-Wignored-directive]
+    !dir$ align(64) :: ext
+    call ext
+  end subroutine
 end module
 
-! A directive after the last program unit is not in a specification part
-! either.
-!ERROR: !DIR$ ALIGN directive must appear in the specification part
+!WARNING: !DIR$ ALIGN directive is ignored because it is not in a program unit [-Wignored-directive]
 !dir$ align(64) :: y

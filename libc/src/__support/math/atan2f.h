@@ -326,7 +326,10 @@ LIBC_INLINE float atan2f(float y, float x) {
 #ifdef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
   return static_cast<float>(r);
 #else
-  constexpr uint32_t LOWER_ERR = 4;
+  // Error bound of the fast pass, in ULPs of the double precision result.
+  // In the directed rounding modes each operation is off by up to 1 ULP
+  // instead of 1/2 ULP, so the bound is twice the round-to-nearest bound of 4.
+  constexpr uint32_t LOWER_ERR = 8;
   // Mask sticky bits in double precision before rounding to single precision.
   constexpr uint32_t MASK =
       mask_trailing_ones<uint32_t, fputil::FPBits<double>::SIG_LEN -

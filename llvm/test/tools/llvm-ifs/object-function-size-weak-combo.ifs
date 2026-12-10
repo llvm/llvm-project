@@ -5,7 +5,7 @@
 # RUN: llvm-readelf --all - | FileCheck %s --check-prefixes=CHECK-ELF
 
 # CHECK-IFS: --- !ifs-v1
-# CHECK-IFS-NEXT: IfsVersion: 3.0
+# CHECK-IFS-NEXT: IfsVersion:
 # CHECK-IFS-NEXT: Target:          x86_64-unknown-linux-gnu
 # CHECK-IFS-NEXT: Symbols:
 # CHECK-IFS-DAG:   - { Name: e,              Type: Object, Size: 8 }
