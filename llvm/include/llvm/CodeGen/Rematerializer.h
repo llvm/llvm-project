@@ -237,7 +237,8 @@ public:
   /// Goes through the whole MF and identifies all rematerializable registers.
   /// Returns whether there is any rematerializable register in regions.
   /// Definitions of unrematerializable dependencies whose value is never read
-  /// are moved to fresh registers.
+  /// are moved to fresh registers, and so are undef uses of rematerializable
+  /// registers.
   LLVM_ABI bool analyze();
 
   /// Adds a new listener to the rematerializer.
