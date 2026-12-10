@@ -111,7 +111,7 @@ struct __contains_subrange {
       return __find_first_match(std::move(__first1), __last1, *__first2, __pred, __proj1, __proj2) != __last1;
 
     if constexpr (__size1_known && __size2_known && random_access_iterator<_Iter1>) {
-      const auto __n = static_cast<iter_difference_t<_Iter1>>(__size2);
+      const auto __n      = static_cast<iter_difference_t<_Iter1>>(__size2);
       _Iter1 __last_start = __first1 + (static_cast<iter_difference_t<_Iter1>>(__size1) - __n + 1);
       while (true) {
         __first1 = __find_first_match(std::move(__first1), __last_start, *__first2, __pred, __proj1, __proj2);
