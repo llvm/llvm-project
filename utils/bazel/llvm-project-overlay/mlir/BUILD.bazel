@@ -9112,6 +9112,7 @@ cc_library(
         ":ConvertToEmitCInterface",
         ":EmitCCommon",
         ":EmitCDialect",
+        ":EmitCTransforms",
         ":IR",
         ":LLVMCommonConversion",
         ":Pass",

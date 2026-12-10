@@ -1,5 +1,7 @@
-// RUN: mlir-opt -convert-memref-to-emitc="lower-to-cpp=true" %s -split-input-file -deduplicate-emitc-includes | FileCheck %s --check-prefixes=CPP,CHECK
-// RUN: mlir-opt -convert-memref-to-emitc="lower-to-cpp=false" %s -split-input-file -deduplicate-emitc-includes | FileCheck %s --check-prefixes=NOCPP,CHECK
+// RUN: mlir-opt -convert-memref-to-emitc="lower-to-cpp=true" %s -split-input-file | FileCheck %s --check-prefixes=CPP,CHECK
+// RUN: mlir-opt -convert-memref-to-emitc="lower-to-cpp=false" %s -split-input-file | FileCheck %s --check-prefixes=NOCPP,CHECK
+// RUN: mlir-opt -convert-to-emitc="filter-dialects=memref lower-to-cpp=true" %s -split-input-file | FileCheck %s --check-prefixes=CPP,CHECK
+// RUN: mlir-opt -convert-to-emitc="filter-dialects=memref lower-to-cpp=false" %s -split-input-file | FileCheck %s --check-prefixes=NOCPP,CHECK
 
 func.func @alloc_copy(%arg0: memref<999xi32>) {
   %alloc = memref.alloc() : memref<999xi32>
@@ -9,12 +11,13 @@ func.func @alloc_copy(%arg0: memref<999xi32>) {
   return
 } 
 
-// NOCPP:  emitc.include <"stdlib.h">
-// NOCPP-NEXT:  emitc.include <"string.h">
+// NOCPP:       emitc.include <"string.h">
+// NOCPP-NEXT:  emitc.include <"stdlib.h">
 
-// CPP:  emitc.include <"cstdlib">
-// CPP-NEXT:  emitc.include <"cstring">
+// CPP:       emitc.include <"cstring">
+// CPP-NEXT:  emitc.include <"cstdlib">
 
+// CHECK-NOT:     emitc.include
 // CHECK-LABEL:   func.func @alloc_copy(
 // CHECK-SAME:      %[[ARG0:.*]]: memref<999xi32>) {
 // CHECK:           %[[UNREALIZED_CONVERSION_CAST_0:.*]] = builtin.unrealized_conversion_cast %[[ARG0]] : memref<999xi32> to !emitc.array<999xi32>

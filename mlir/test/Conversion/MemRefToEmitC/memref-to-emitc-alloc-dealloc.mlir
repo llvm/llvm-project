@@ -1,5 +1,7 @@
 // RUN: mlir-opt -convert-memref-to-emitc="lower-to-cpp=true" %s | FileCheck %s --check-prefix=CPP
 // RUN: mlir-opt -convert-memref-to-emitc="lower-to-cpp=false" %s | FileCheck %s --check-prefix=NOCPP
+// RUN: mlir-opt -convert-to-emitc="filter-dialects=memref lower-to-cpp=true" %s | FileCheck %s --check-prefix=CPP
+// RUN: mlir-opt -convert-to-emitc="filter-dialects=memref lower-to-cpp=false" %s | FileCheck %s --check-prefix=NOCPP
 
 /// Tests for converting `memref.alloc` and `memref.dealloc`.
 /// At the moment, `memref.dealloc` lowering only accepts the pointer-backed form
@@ -12,8 +14,7 @@ func.func @alloc_and_dealloc() {
   return
 }
 
-// CPP:      module {
-// CPP-NEXT:   emitc.include <"cstdlib">
+// CPP:        emitc.include <"cstdlib">
 // CPP-LABEL:  alloc_and_dealloc()
 // CPP-NEXT:   %[[ALLOC:.*]] = emitc.call_opaque "sizeof"() <args = [i32]> : () -> !emitc.size_t
 // CPP-NEXT:   %[[ALLOC_SIZE:.*]] = "emitc.constant"() <{value = 999 : index}> : () -> index
@@ -24,8 +25,7 @@ func.func @alloc_and_dealloc() {
 // CPP-NEXT:   emitc.call_opaque "free"(%[[FREE_PTR]]) : (!emitc.ptr<!emitc.opaque<"void">>) -> ()
 // CPP-NEXT:   return
 
-// NOCPP:      module {
-// NOCPP-NEXT:   emitc.include <"stdlib.h">
+// NOCPP:        emitc.include <"stdlib.h">
 // NOCPP-LABEL:  alloc_and_dealloc()
 // NOCPP-NEXT:   %[[ALLOC:.*]] = emitc.call_opaque "sizeof"() <args = [i32]> : () -> !emitc.size_t
 // NOCPP-NEXT:   %[[ALLOC_SIZE:.*]] = "emitc.constant"() <{value = 999 : index}> : () -> index

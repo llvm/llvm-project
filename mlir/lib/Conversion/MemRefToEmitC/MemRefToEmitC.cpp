@@ -14,6 +14,7 @@
 
 #include "mlir/Conversion/ConvertToEmitC/ToEmitCInterface.h"
 #include "mlir/Dialect/EmitC/IR/EmitC.h"
+#include "mlir/Dialect/EmitC/Transforms/Transforms.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/BuiltinTypes.h"
@@ -44,7 +45,8 @@ struct MemRefToEmitCDialectInterface : public ConvertToEmitCPatternInterface {
   void populateConvertToEmitCConversionPatterns(
       ConversionTarget &target, TypeConverter &typeConverter,
       RewritePatternSet &patterns, std::optional<bool> lowerToCpp) const final {
-    populateMemRefToEmitCConversionPatterns(patterns, typeConverter);
+    populateMemRefToEmitCConversionPatterns(patterns, typeConverter,
+                                            lowerToCpp.value_or(false));
   }
 };
 } // namespace
@@ -184,8 +186,25 @@ static Value computeRowMajorLinearIndex(ImplicitLocOpBuilder &builder,
   return linearIndex;
 }
 
-struct ConvertAlloc final : public OpConversionPattern<memref::AllocOp> {
-  using Base::Base;
+template <typename Op> struct LibcCallConversion : OpConversionPattern<Op> {
+  LibcCallConversion(const TypeConverter &converter, MLIRContext *ctx,
+                     StringRef header)
+      : OpConversionPattern<Op>(converter, ctx), header(header) {}
+
+  /// Add the header when emitting the call so both the dedicated and generic
+  /// EmitC passes get the required include without scanning for callee names.
+  void addRequiredHeader(ConversionPatternRewriter &rewriter,
+                         emitc::CallOpaqueOp call) const {
+    emitc::addStandardIncludes(rewriter, call->getParentOfType<ModuleOp>(),
+                               {header});
+  }
+
+private:
+  StringRef header;
+};
+
+struct ConvertAlloc final : LibcCallConversion<memref::AllocOp> {
+  using LibcCallConversion::LibcCallConversion;
   LogicalResult
   matchAndRewrite(memref::AllocOp allocOp, OpAdaptor operands,
                   ConversionPatternRewriter &rewriter) const override {
@@ -230,6 +249,7 @@ struct ConvertAlloc final : public OpConversionPattern<memref::AllocOp> {
         emitc::PointerType::get(
             emitc::OpaqueType::get(rewriter.getContext(), "void")),
         allocFunctionName, args);
+    addRequiredHeader(rewriter, allocCall);
 
     emitc::PointerType targetPointerType = emitc::PointerType::get(elementType);
     emitc::CastOp castOp = emitc::CastOp::create(
@@ -240,8 +260,8 @@ struct ConvertAlloc final : public OpConversionPattern<memref::AllocOp> {
   }
 };
 
-struct ConvertDealloc final : public OpConversionPattern<memref::DeallocOp> {
-  using Base::Base;
+struct ConvertDealloc final : LibcCallConversion<memref::DeallocOp> {
+  using LibcCallConversion::LibcCallConversion;
 
   LogicalResult
   matchAndRewrite(memref::DeallocOp deallocOp, OpAdaptor operands,
@@ -265,13 +285,14 @@ struct ConvertDealloc final : public OpConversionPattern<memref::DeallocOp> {
     emitc::CallOpaqueOp freeCall = emitc::CallOpaqueOp::create(
         rewriter, loc, TypeRange{}, rewriter.getStringAttr(freeFunctionName),
         ValueRange{freeArg});
+    addRequiredHeader(rewriter, freeCall);
     rewriter.replaceOp(deallocOp, freeCall.getResults());
     return success();
   }
 };
 
-struct ConvertCopy final : public OpConversionPattern<memref::CopyOp> {
-  using Base::Base;
+struct ConvertCopy final : LibcCallConversion<memref::CopyOp> {
+  using LibcCallConversion::LibcCallConversion;
 
   LogicalResult
   matchAndRewrite(memref::CopyOp copyOp, OpAdaptor operands,
@@ -342,6 +363,7 @@ struct ConvertCopy final : public OpConversionPattern<memref::CopyOp> {
                                         srcPtr.getResult(),
                                         totalSizeInBytes,
                                     });
+    addRequiredHeader(rewriter, memCpyCall);
 
     rewriter.replaceOp(copyOp, memCpyCall.getResults());
 
@@ -519,8 +541,14 @@ struct ConvertStore final : public OpConversionPattern<memref::StoreOp> {
 } // namespace
 
 void mlir::populateMemRefToEmitCConversionPatterns(
-    RewritePatternSet &patterns, const TypeConverter &converter) {
-  patterns.add<ConvertAlloca, ConvertAlloc, ConvertCopy, ConvertDealloc,
-               ConvertGlobal, ConvertGetGlobal, ConvertLoad, ConvertStore>(
-      converter, patterns.getContext());
+    RewritePatternSet &patterns, const TypeConverter &converter,
+    bool lowerToCpp) {
+  patterns.add<ConvertAlloc, ConvertDealloc>(
+      converter, patterns.getContext(),
+      lowerToCpp ? cppStandardLibraryHeader : cStandardLibraryHeader);
+  patterns.add<ConvertCopy>(
+      converter, patterns.getContext(),
+      lowerToCpp ? cppStringLibraryHeader : cStringLibraryHeader);
+  patterns.add<ConvertAlloca, ConvertGlobal, ConvertGetGlobal, ConvertLoad,
+               ConvertStore>(converter, patterns.getContext());
 }
