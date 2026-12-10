@@ -427,3 +427,83 @@ latch:
 exit:
   ret void
 }
+
+; Negative test: the inner loop is rarely entered, so a sext.w in %latch, which
+; has a smaller loop depth, would be executed more often than the one in %inner.
+define i64 @no_hoist_cold_inner_loop(ptr %a, i64 %n, ptr %b, i64 %m, i32 signext %lim) nounwind {
+; CHECK-LABEL: no_hoist_cold_inner_loop:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    move $a6, $zero
+; CHECK-NEXT:    move $a5, $zero
+; CHECK-NEXT:    move $a7, $zero
+; CHECK-NEXT:    .p2align 4, , 16
+; CHECK-NEXT:  .LBB7_1: # %outer
+; CHECK-NEXT:    # =>This Loop Header: Depth=1
+; CHECK-NEXT:    # Child Loop BB7_4 Depth 2
+; CHECK-NEXT:    slli.d $t0, $a6, 3
+; CHECK-NEXT:    ldx.d $t0, $a0, $t0
+; CHECK-NEXT:    beqz $t0, .LBB7_3
+; CHECK-NEXT:  .LBB7_2: # %latch
+; CHECK-NEXT:    # in Loop: Header=BB7_1 Depth=1
+; CHECK-NEXT:    xor $a5, $a5, $t0
+; CHECK-NEXT:    addi.d $a6, $a6, 1
+; CHECK-NEXT:    srli.d $a7, $t0, 32
+; CHECK-NEXT:    bltu $a6, $a1, .LBB7_1
+; CHECK-NEXT:    b .LBB7_5
+; CHECK-NEXT:  .LBB7_3: # %inner.preheader
+; CHECK-NEXT:    # in Loop: Header=BB7_1 Depth=1
+; CHECK-NEXT:    move $t1, $zero
+; CHECK-NEXT:    move $t2, $a2
+; CHECK-NEXT:    .p2align 4, , 16
+; CHECK-NEXT:  .LBB7_4: # %inner
+; CHECK-NEXT:    # Parent Loop BB7_1 Depth=1
+; CHECK-NEXT:    # => This Inner Loop Header: Depth=2
+; CHECK-NEXT:    ld.w $t3, $t2, 0
+; CHECK-NEXT:    xor $t3, $t3, $a7
+; CHECK-NEXT:    addi.w $t3, $t3, 0
+; CHECK-NEXT:    slt $t3, $t3, $a4
+; CHECK-NEXT:    st.w $t3, $t2, 0
+; CHECK-NEXT:    addi.d $t1, $t1, 1
+; CHECK-NEXT:    addi.d $t2, $t2, 4
+; CHECK-NEXT:    bltu $t1, $a3, .LBB7_4
+; CHECK-NEXT:    b .LBB7_2
+; CHECK-NEXT:  .LBB7_5: # %exit
+; CHECK-NEXT:    move $a0, $a5
+; CHECK-NEXT:    ret
+entry:
+  br label %outer
+
+outer:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %latch ]
+  %h = phi i64 [ 0, %entry ], [ %h.next, %latch ]
+  %prev = phi i32 [ 0, %entry ], [ %prev.next, %latch ]
+  %a.i = getelementptr i64, ptr %a, i64 %i
+  %cur = load i64, ptr %a.i
+  %rare = icmp eq i64 %cur, 0
+  br i1 %rare, label %inner, label %latch, !prof !0
+
+inner:
+  %j = phi i64 [ 0, %outer ], [ %j.next, %inner ]
+  %b.j = getelementptr i32, ptr %b, i64 %j
+  %v = load i32, ptr %b.j
+  %x = xor i32 %v, %prev
+  %lt = icmp slt i32 %x, %lim
+  %z = zext i1 %lt to i32
+  store i32 %z, ptr %b.j
+  %j.next = add i64 %j, 1
+  %jc = icmp ult i64 %j.next, %m
+  br i1 %jc, label %inner, label %latch
+
+latch:
+  %h.next = xor i64 %h, %cur
+  %hi = lshr i64 %cur, 32
+  %prev.next = trunc i64 %hi to i32
+  %i.next = add i64 %i, 1
+  %ic = icmp ult i64 %i.next, %n
+  br i1 %ic, label %outer, label %exit
+
+exit:
+  ret i64 %h.next
+}
+
+!0 = !{!"branch_weights", i32 1, i32 2000}
