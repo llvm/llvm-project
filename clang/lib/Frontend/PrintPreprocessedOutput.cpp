@@ -286,7 +286,6 @@ void PrintPPOutputPPCallbacks::WriteLineInfo(unsigned LineNo,
 /// if some newlines were emitted.
 bool PrintPPOutputPPCallbacks::MoveToLine(unsigned LineNo,
                                           bool RequireStartOfLine) {
-  llvm::errs() << CurLine << ' ' << LineNo << '\n';
   // If it is required to start a new line or finish the current, insert
   // vertical whitespace now and take it into account when moving to the
   // expected line.
