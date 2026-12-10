@@ -1,0 +1,281 @@
+//===- BorrowCheck.cpp - Safe C++ borrow conflict checks ------------------===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+//
+// Accesses have a depth, as in rustc:
+//  - Shallow: the place itself, not what it points to (assignment, the end
+//    of storage). Loans of places reached through a dereference of it are
+//    unaffected: overwriting or ending a borrow doesn't touch its referent.
+//  - Deep: the place and everything reachable from it (reads, moves,
+//    borrows).
+//  - Drop: like Deep, but a destructor doesn't follow dereferences.
+//
+// Two places overlap when one is a prefix of the other, comparing
+// projections pairwise: different fields of a struct, or different base
+// classes, are disjoint; members of a union and array elements may overlap.
+//
+// Loans of places behind a shared borrow are not tracked, as in rustc: what
+// a shared borrow refers to can't be written, moved or ended through it.
+//
+//===----------------------------------------------------------------------===//
+
+#include "clang/Analysis/Analyses/SafeCxx/BorrowCheck.h"
+#include "clang/AST/Decl.h"
+#include "clang/AST/DeclCXX.h"
+#include "llvm/ADT/BitVector.h"
+
+using namespace clang;
+using namespace clang::safecxx::mir;
+
+namespace {
+enum class Depth { Shallow, Deep, Drop };
+
+struct Access {
+  BorrowConflict::AccessKind Kind;
+  const Place *P;
+  Depth D;
+  SourceLocation Loc;
+
+  bool isRead() const {
+    return Kind == BorrowConflict::Read ||
+           Kind == BorrowConflict::SharedBorrow;
+  }
+};
+} // namespace
+
+/// Whether \p Loan, a loan of a place, and an access of \p Accessed with
+/// depth \p D touch overlapping memory.
+static bool placesConflict(const Place &Loan, const Place &Accessed, Depth D) {
+  if (Loan.Local != Accessed.Local)
+    return false;
+  size_t Common = std::min(Loan.Projections.size(),
+                           Accessed.Projections.size());
+  for (size_t I = 0; I < Common; ++I) {
+    const Projection &L = Loan.Projections[I];
+    const Projection &A = Accessed.Projections[I];
+    if (L.K != A.K)
+      return true;
+    switch (L.K) {
+    case Projection::Field:
+      if (L.Member != A.Member)
+        return L.Member->getParent()->isUnion();
+      break;
+    case Projection::Base:
+      if (L.BaseClass != A.BaseClass)
+        return false;
+      break;
+    case Projection::Deref:
+    case Projection::Index:
+      break;
+    }
+  }
+  // The loan is of a part of the accessed place: a shallow access doesn't
+  // reach what the place points to, and a drop doesn't follow pointers.
+  for (size_t I = Common; I < Loan.Projections.size(); ++I)
+    if (Loan.Projections[I].K == Projection::Deref && D != Depth::Deep)
+      return false;
+  return true;
+}
+
+/// Whether \p P is reached through a shared borrow.
+static bool isBehindSharedBorrow(const Body &B, const Place &P) {
+  QualType T = B.Locals[P.Local].Type;
+  for (const Projection &Proj : P.Projections) {
+    if (T.isNull())
+      return false;
+    switch (Proj.K) {
+    case Projection::Deref:
+      if (const auto *BT = T->getAs<BorrowType>()) {
+        if (BT->getPointeeType().isConstQualified())
+          return true;
+        T = BT->getPointeeType();
+      } else if (T->isPointerType() || T->isReferenceType()) {
+        T = T->getPointeeType();
+      } else {
+        T = QualType();
+      }
+      break;
+    case Projection::Field:
+      T = Proj.Member->getType();
+      break;
+    case Projection::Base:
+      T = QualType();
+      break;
+    case Projection::Index:
+      if (const ArrayType *AT = T->getAsArrayTypeUnsafe())
+        T = AT->getElementType();
+      else
+        T = QualType();
+      break;
+    }
+  }
+  return false;
+}
+
+namespace {
+class Checker {
+public:
+  Checker(const RegionInference &RI,
+          llvm::function_ref<void(const BorrowConflict &)> Report)
+      : RI(RI), B(RI.getBody()), Report(Report),
+        Reported(RI.getLoans().size()), Ignored(RI.getLoans().size()) {
+    for (LoanId L = 0; L < RI.getLoans().size(); ++L)
+      if (isBehindSharedBorrow(B, RI.getLoans()[L].P))
+        Ignored.set(L);
+  }
+
+  void run();
+
+private:
+  const RegionInference &RI;
+  const Body &B;
+  llvm::function_ref<void(const BorrowConflict &)> Report;
+  llvm::BitVector Reported;
+  llvm::BitVector Ignored;
+  llvm::SmallVector<Access, 8> Accesses;
+
+  void add(BorrowConflict::AccessKind K, const Place &P, Depth D,
+           SourceLocation Loc) {
+    Accesses.push_back({K, &P, D, Loc});
+  }
+  void addOperand(const Operand &O, SourceLocation Loc) {
+    if (O.K == Operand::Copy)
+      add(BorrowConflict::Read, O.P, Depth::Deep, Loc);
+    else if (O.K == Operand::Move)
+      add(BorrowConflict::Move, O.P, Depth::Deep, Loc);
+  }
+  void collect(const Statement &S);
+  void check(PointId P);
+};
+} // namespace
+
+void Checker::collect(const Statement &S) {
+  SourceLocation Loc = S.Loc;
+  switch (S.K) {
+  case Statement::Assign: {
+    const Rvalue &RV = S.Value;
+    for (const Operand &O : RV.Operands)
+      addOperand(O, Loc);
+    switch (RV.K) {
+    case Rvalue::Borrow:
+      add(BorrowConflict::MutableBorrow, RV.P, Depth::Deep, Loc);
+      break;
+    case Rvalue::SharedBorrow:
+      add(BorrowConflict::SharedBorrow, RV.P, Depth::Deep, Loc);
+      break;
+    case Rvalue::AddressOf:
+      add(RV.Mutable ? BorrowConflict::MutableAddress : BorrowConflict::Read,
+          RV.P, Depth::Deep, Loc);
+      break;
+    default:
+      break;
+    }
+    if (S.Dest)
+      add(BorrowConflict::Write, *S.Dest, Depth::Shallow, Loc);
+    break;
+  }
+  case Statement::Call:
+    if (S.CalleeOperand)
+      addOperand(*S.CalleeOperand, Loc);
+    for (const Operand &O : S.Args)
+      addOperand(O, Loc);
+    if (S.Dest)
+      add(BorrowConflict::Write, *S.Dest, Depth::Shallow, Loc);
+    break;
+  case Statement::StorageDead:
+    add(BorrowConflict::StorageDead, S.Target, Depth::Shallow, Loc);
+    break;
+  case Statement::Drop:
+    add(BorrowConflict::Drop, S.Target, Depth::Drop, Loc);
+    break;
+  case Statement::StorageLive:
+    break;
+  }
+}
+
+void Checker::check(PointId P) {
+  const llvm::BitVector &InScope = RI.getLoansInScope(P);
+  if (InScope.none())
+    return;
+  for (const Access &A : Accesses) {
+    for (unsigned L : InScope.set_bits()) {
+      if (Ignored.test(L) || Reported.test(L))
+        continue;
+      const Loan &Ln = RI.getLoans()[L];
+      if (A.isRead() && !Ln.Mutable)
+        continue;
+      if (!placesConflict(Ln.P, *A.P, A.D))
+        continue;
+      Reported.set(L);
+      Report({A.Kind, *A.P, A.Loc, L});
+      break;
+    }
+  }
+}
+
+void Checker::run() {
+  for (BlockId BB = 0; BB < B.Blocks.size(); ++BB) {
+    const BasicBlock &Block = B.Blocks[BB];
+    if (!Block.Reachable)
+      continue;
+    for (unsigned I = 0; I < Block.Statements.size(); ++I) {
+      Accesses.clear();
+      collect(Block.Statements[I]);
+      check(RI.point({BB, I}));
+    }
+    Accesses.clear();
+    if (Block.Term.Condition)
+      addOperand(*Block.Term.Condition, Block.Term.Loc);
+    check(RI.point({BB, (unsigned)Block.Statements.size()}));
+  }
+}
+
+void safecxx::mir::checkBorrows(
+    const RegionInference &RI,
+    llvm::function_ref<void(const BorrowConflict &)> Report) {
+  Checker(RI, Report).run();
+}
+
+std::string safecxx::mir::describePlace(const Body &B, const Place &P) {
+  const Local &L = B.Locals[P.Local];
+  if (!L.Decl || L.K == Local::Return)
+    return std::string();
+  std::string S = L.Decl->getNameAsString();
+  if (S.empty())
+    return S;
+  // A dereference followed by a member prints as `->`.
+  bool PendingDeref = false;
+  for (const Projection &Proj : P.Projections) {
+    switch (Proj.K) {
+    case Projection::Deref:
+      if (PendingDeref)
+        S = "*" + S;
+      PendingDeref = true;
+      continue;
+    case Projection::Field:
+      if (PendingDeref)
+        S += "->";
+      else
+        S += ".";
+      S += Proj.Member->getNameAsString();
+      break;
+    case Projection::Base:
+      if (PendingDeref)
+        S = "(*" + S + ")";
+      break;
+    case Projection::Index:
+      if (PendingDeref)
+        S = "(*" + S + ")";
+      S += "[...]";
+      break;
+    }
+    PendingDeref = false;
+  }
+  if (PendingDeref)
+    S = "*" + S;
+  return S;
+}

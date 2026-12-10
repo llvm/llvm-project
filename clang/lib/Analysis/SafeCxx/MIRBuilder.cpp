@@ -108,6 +108,10 @@ private:
   llvm::DenseMap<const CXXBindTemporaryExpr *, Place> BoundTemporaries;
   /// The arms of conditional operators, and the operator they belong to.
   llvm::DenseMap<const Expr *, const AbstractConditionalOperator *> Arms;
+  /// Loads of a borrow that is immediately dereferenced (`*a`, `a->f`).
+  /// The dereference projects the borrow's own place, as in rustc's MIR,
+  /// so that accesses through it are accesses through that place.
+  llvm::DenseSet<const Expr *> DerefLoads;
   llvm::DenseMap<const AbstractConditionalOperator *, LocalId>
       ConditionalResults;
   /// Locals whose StorageLive has been emitted.
@@ -345,6 +349,27 @@ void Builder::prepare(const Stmt *S) {
   } else if (const auto *CO = dyn_cast<AbstractConditionalOperator>(S)) {
     Arms[CO->getTrueExpr()->IgnoreParens()] = CO;
     Arms[CO->getFalseExpr()->IgnoreParens()] = CO;
+  } else if (isa<UnaryOperator, MemberExpr>(S)) {
+    const Expr *Ptr = nullptr;
+    if (const auto *UO = dyn_cast<UnaryOperator>(S);
+        UO && UO->getOpcode() == UO_Deref)
+      Ptr = UO->getSubExpr();
+    else if (const auto *ME = dyn_cast<MemberExpr>(S); ME && ME->isArrow())
+      Ptr = ME->getBase();
+    // Conversions of the borrow to a pointer (`p->f` on a borrow) pass the
+    // place through.
+    llvm::SmallVector<const Expr *, 2> Chain;
+    const auto *Cast =
+        Ptr ? dyn_cast<ImplicitCastExpr>(Ptr->IgnoreParens()) : nullptr;
+    while (Cast && Cast->getCastKind() == CK_NoOp) {
+      Chain.push_back(Cast);
+      Cast = dyn_cast<ImplicitCastExpr>(Cast->getSubExpr()->IgnoreParens());
+    }
+    if (Cast && Cast->getCastKind() == CK_LValueToRValue &&
+        Cast->getType()->isBorrowType()) {
+      DerefLoads.insert(Cast);
+      DerefLoads.insert(Chain.begin(), Chain.end());
+    }
   } else if (const auto *ASE = dyn_cast<ArraySubscriptExpr>(S)) {
     // The decay of a subscripted array isn't an access of its own; the
     // subscript indexes the array place.
@@ -734,6 +759,12 @@ Value Builder::lowerCast(const CastExpr *CE) {
     return Value::place(std::move(P));
   }
 
+  if (DerefLoads.count(CE)) {
+    if (CE->getCastKind() == CK_LValueToRValue)
+      return Value::place(toPlace(lower(Sub), Sub));
+    return lower(Sub);
+  }
+
   switch (CE->getCastKind()) {
   case CK_LValueToRValue:
     return finishPrvalue(CE, useOf(Operand::copy(toPlace(lower(Sub), Sub)), CE));
@@ -895,6 +926,16 @@ std::optional<Place> Builder::callDest(const Expr *E, bool &IsGlvalue) {
     return Dest;
   }
   return Place(newTemp(E->getType(), E));
+}
+
+/// Where the scope of \p VD ends: the closing brace of its block, or the
+/// statement that leaves it (return, break, continue, goto).
+static SourceLocation scopeEndLoc(const Stmt *Trigger, const VarDecl *VD) {
+  if (const auto *CS = dyn_cast_or_null<CompoundStmt>(Trigger))
+    return CS->getRBracLoc();
+  if (Trigger)
+    return Trigger->getBeginLoc();
+  return VD->getEndLoc();
 }
 
 static const FunctionProtoType *calleeProtoType(QualType T) {
@@ -1093,24 +1134,28 @@ void Builder::lowerElement(const CFGElement &Elt) {
         return;
       P = Place(It->second.back());
     }
-    emitPlaceStatement(Statement::Drop, std::move(P), VD->getEndLoc(),
-                       nullptr);
+    emitPlaceStatement(
+        Statement::Drop, std::move(P),
+        scopeEndLoc(Elt.castAs<CFGAutomaticObjDtor>().getTriggerStmt(), VD),
+        nullptr);
     return;
   }
   case CFGElement::LifetimeEnds: {
     const VarDecl *VD = Elt.castAs<CFGLifetimeEnds>().getVarDecl();
+    SourceLocation End =
+        scopeEndLoc(Elt.castAs<CFGLifetimeEnds>().getTriggerStmt(), VD);
     LocalId L = localFor(VD);
     if (isa<ParmVarDecl>(VD))
       if (const CXXRecordDecl *RD = VD->getType()->getAsCXXRecordDecl();
           RD && RD->hasDefinition() && !RD->hasTrivialDestructor())
-        emitPlaceStatement(Statement::Drop, Place(L), VD->getEndLoc(),
+        emitPlaceStatement(Statement::Drop, Place(L), End,
                            nullptr);
-    emitPlaceStatement(Statement::StorageDead, Place(L), VD->getEndLoc(),
+    emitPlaceStatement(Statement::StorageDead, Place(L), End,
                        nullptr);
     auto It = ExtendedTemporaries.find(VD);
     if (It != ExtendedTemporaries.end())
       for (LocalId T : It->second)
-        emitPlaceStatement(Statement::StorageDead, Place(T), VD->getEndLoc(),
+        emitPlaceStatement(Statement::StorageDead, Place(T), End,
                            nullptr);
     return;
   }

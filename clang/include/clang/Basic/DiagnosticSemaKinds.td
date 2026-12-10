@@ -4243,6 +4243,14 @@ def err_safecxx_uninitialized_use : Error<
   "partially initialized}0 object '%1' of type %2">;
 def note_safecxx_uninitialized_declared : Note<
   "'%0' declared here">;
+def err_safecxx_borrow_conflict : Error<
+  "cannot %select{read|write to|move out of|borrow|mutably borrow|"
+  "take a mutable address of|drop}0 %select{'%2'|a temporary}1 while it is "
+  "%select{mutably borrowed|borrowed}3">;
+def err_safecxx_borrow_out_of_scope : Error<
+  "%select{'%1'|a temporary}0 goes out of scope while it is still borrowed">;
+def note_safecxx_loan_created : Note<
+  "%select{mutable|shared}0 borrow of %select{'%2'|a temporary}1 created here">;
 def err_lifetime_return_elision : Error<
   "cannot infer the lifetime of the return type: the function has "
   "%select{no lifetime parameters|%1 lifetime parameters}0; "

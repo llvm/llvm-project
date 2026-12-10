@@ -18,6 +18,7 @@
 #include "clang/AST/EvaluatedExprVisitor.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/StmtCXX.h"
+#include "clang/Analysis/Analyses/SafeCxx/BorrowCheck.h"
 #include "clang/Analysis/Analyses/SafeCxx/InitAnalysis.h"
 #include "clang/Analysis/Analyses/SafeCxx/MIR.h"
 #include "clang/Analysis/Analyses/SafeCxx/RegionInference.h"
@@ -639,6 +640,23 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
   safecxx::mir::RegionInference Regions(Context, *MIR);
   if (getLangOpts().SafeCxxDumpRegions)
     Regions.print(llvm::outs(), Context);
+
+  safecxx::mir::checkBorrows(
+      Regions, [&](const safecxx::mir::BorrowConflict &C) {
+        ++NumSafeCxxCheckErrors;
+        std::string Accessed = safecxx::mir::describePlace(*MIR, C.AccessPlace);
+        const safecxx::mir::Loan &L = Regions.getLoans()[C.Loan];
+        std::string Borrowed = safecxx::mir::describePlace(*MIR, L.P);
+        if (C.Access == safecxx::mir::BorrowConflict::StorageDead)
+          Diag(C.Loc, diag::err_safecxx_borrow_out_of_scope)
+              << Accessed.empty() << Accessed;
+        else
+          Diag(C.Loc, diag::err_safecxx_borrow_conflict)
+              << static_cast<unsigned>(C.Access) << Accessed.empty()
+              << Accessed << !L.Mutable;
+        Diag(L.Loc, diag::note_safecxx_loan_created)
+            << !L.Mutable << Borrowed.empty() << Borrowed;
+      });
 }
 
 ExprResult Sema::BuildCXXSafeExpr(SourceLocation KeyLoc, Expr *Operand,

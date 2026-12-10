@@ -1,4 +1,5 @@
 add_clang_library(clangAnalysisSafeCxx
+  BorrowCheck.cpp
   InitAnalysis.cpp
   MIR.cpp
   MIRBuilder.cpp
