@@ -302,22 +302,6 @@ enum class RspQuoting {
   Windows,
 };
 
-/// Write \p Arg to \p OS, quoted and escaped for MSVC-style linkers. This isn't
-/// really complete, but good enough. For example:
-///   \\srv\share\x.lib           ->  \\srv\share\x.lib
-///   my file.obj                 ->  "my file.obj"
-///   -libpath:C:\Program Files\  ->  "-libpath:C:\Program Files\\"
-static void printWindowsArg(raw_ostream &OS, StringRef Arg) {
-  if (!Arg.empty() && Arg.find_first_of(" \t\r\n\v\"") == StringRef::npos) {
-    OS << Arg;
-    return;
-  }
-
-  // Double the backslashes at the end, so they don't escape the closing quote.
-  size_t Trailing = Arg.size() - Arg.rtrim('\\').size();
-  OS << '"' << Arg << std::string(Trailing, '\\') << '"';
-}
-
 /// Execute the command \p ExecutablePath with the arguments \p Args.
 /// If \p Proc is set, launch without waiting and store the process handle.
 /// If the arguments are too long for the command line, they are passed in a
@@ -360,7 +344,7 @@ Error executeCommands(StringRef ExecutablePath, ArrayRef<StringRef> Args,
   raw_svector_ostream OS(Contents);
   for (StringRef Arg : llvm::drop_begin(Args)) {
     if (Quoting == RspQuoting::Windows)
-      printWindowsArg(OS, Arg);
+      sys::printWindowsArg(OS, Arg);
     else
       sys::printArg(OS, Arg, /*Quote=*/true);
     OS << " ";
