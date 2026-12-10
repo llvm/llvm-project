@@ -44,7 +44,11 @@
 #include "flang/Support/default-kinds.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
@@ -901,6 +905,7 @@ public:
     intrinsicUses_.clear();
     nonIntrinsicUses_.clear();
   }
+  void UseOpenMPIdentifiers();
 
 protected:
   std::optional<std::string> implicitUseModuleBeingResolved_;
@@ -916,9 +921,11 @@ private:
   // map: module-name -> (map: remote-name -> local-name)
   llvm::DenseMap<llvm::StringRef, NameMap> useRenames_;
   // Intrinsic and non-intrinsic (explicit or not) module names that
-  // have appeared in USE statements; used for C1406 warnings.
-  std::set<SourceName> intrinsicUses_;
-  std::set<SourceName> nonIntrinsicUses_;
+  // have appeared in USE statements; used for C1406 warnings and for
+  // importing OpenMP identifiers.
+  using ModuleAndScope = std::pair<llvm::StringRef, const Scope *>;
+  llvm::SetVector<ModuleAndScope> intrinsicUses_;
+  llvm::SetVector<ModuleAndScope> nonIntrinsicUses_;
 
   Symbol &SetAccess(const SourceName &, Attr attr, Symbol * = nullptr);
   // A rename in a USE statement: local => use
@@ -931,6 +938,8 @@ private:
   SymbolRename AddUse(const SourceName &, const SourceName &, Symbol *);
   void AddUseForPublicSymbols(SourceName, const std::set<SourceName> &);
   void AddUseForCommonBlocks();
+  void AddUseForOpenMPIdentifiers(
+      SourceName moduleName, const Scope &moduleScope);
   void DoAddUse(
       SourceName, SourceName, Symbol &localSymbol, const Symbol &useSymbol);
   void AddUse(const GenericSpecInfo &);
@@ -4023,9 +4032,8 @@ bool ModuleVisitor::Pre(const parser::Rename::Operators &x) {
     useInfo.Resolve(rename.use);
     localInfo.Resolve(rename.local);
     if (useModuleScope_) {
-      if (auto *moduleSym = useModuleScope_->symbol()) {
-        AddUseRename(local.v.source, use.v.source, moduleSym->name());
-      }
+      AddUseRename(
+          local.v.source, use.v.source, useModuleScope_->GetName().value());
     }
   }
   return false;
@@ -4075,15 +4083,22 @@ void ModuleVisitor::Post(const parser::UseStmt &x) {
   useModuleScope_ = nullptr;
 }
 
+static bool IsOpenMPIdentifier(const Symbol &s) {
+  return s.has<MapperDetails>() || s.has<UserReductionDetails>();
+}
+
 void ModuleVisitor::AddUseForPublicSymbols(
     SourceName location, const std::set<SourceName> &useNames) {
   for (const auto &[name, symbol] : *useModuleScope_) {
     // Default USE imports public names, excluding intrinsic-only and
-    // miscellaneous details.
+    // miscellaneous details, as well as any OpenMP identifiers (those
+    // introduced by DECLARE_xyz directives), as those identifiers are handled
+    // separately.
     if (symbol->attrs().test(Attr::PUBLIC) && !IsUseRenamed(symbol->name()) &&
         (!symbol->implicitAttrs().test(Attr::INTRINSIC) ||
             symbol->has<UseDetails>()) &&
-        !symbol->has<MiscDetails>() && useNames.count(name) == 0) {
+        !symbol->has<MiscDetails>() && !IsOpenMPIdentifier(*symbol) &&
+        useNames.count(name) == 0) {
       if (auto *localSymbol{FindInScope(name)}) {
         DoAddUse(location, localSymbol->name(), *localSymbol, *symbol);
       } else {
@@ -4107,6 +4122,146 @@ void ModuleVisitor::AddUseForCommonBlocks() {
   // scope's USE-associated COMMON blocks.
   for (const auto &[name, symbol] : useModuleScope_->commonBlockUses()) {
     currScope().AddCommonBlockUse(name, symbol->attrs(), symbol->GetUltimate());
+  }
+}
+
+static bool IsReductionAssociatedEntity(const Symbol *entity) {
+  if (auto *generic = entity->detailsIf<GenericDetails>()) {
+    GenericKind kind{generic->kind()};
+    if (kind.IsOperator()) {
+      return true;
+    }
+    if (kind.IsName()) {
+      return omp::IsAllowedReductionFunction(entity->name());
+    }
+  }
+  return false;
+}
+
+void ModuleVisitor::AddUseForOpenMPIdentifiers(
+    SourceName moduleName, const Scope &moduleScope) {
+  //  [6.1:164:5-7], [6.0:154:11-13]
+  //  If a directive appears in the specification part of a module then the
+  //  behavior is as if that directive, with the variables, types and procedures
+  //  that have PRIVATE accessibility omitted, appears in the specification part
+  //  of any compilation unit that references the module unless otherwise
+  //  specified.
+  //  [5.2:52:12-13]
+  //  If a directive appears in the specification part of a module then the
+  //  behavior is as if that directive appears after any references to that
+  //  module.
+  //  [5.1:37:8-9] If a directive appears in the declarative part of a module
+  //  then the behavior is as if that directive appears after any references to
+  //  that module.
+  //
+  //  Specs 5.0 and earlier do not say anything about it.
+  const NameMap &rename{useRenames_[moduleName]};
+  auto getLocalName = [&](SourceName remote) -> SourceName {
+    if (auto f = rename.find(remote); f != rename.end()) {
+      return f->second;
+    } else {
+      return remote;
+    }
+  };
+
+  auto makeRenamedType = [&](const DeclTypeSpec *type, const Symbol *local) {
+    DerivedTypeSpec spec(local->name(), *local);
+    const DeclTypeSpec *localType =
+        currScope().FindInstantiatedDerivedType(spec, type->category());
+    if (!localType) {
+      localType =
+          &currScope().MakeDerivedType(type->category(), std::move(spec));
+    }
+    return localType;
+  };
+
+  auto getSymbolForImported = [&](SourceName localName,
+                                  const Symbol &remoteSym) -> const Symbol * {
+    // Given a local (i.e. in currScope) name return the local symbol with
+    // that name, but only if the local symbol and the remote symbol share
+    // the same ultimate symbol.
+    // This checks if the entity corresponding to the remote symbol has been
+    // use-associated into the current scope and potentially renamed in the
+    // process, but the local name may also appear in the current scope in
+    // other ways.
+    if (auto *localSym = FindInScope(currScope(), localName)) {
+      if (&localSym->GetUltimate() == &remoteSym.GetUltimate()) {
+        return localSym;
+      }
+    }
+    return nullptr;
+  };
+
+  for (const auto &[name, symbol] : moduleScope) {
+    if (!symbol->attrs().test(Attr::PUBLIC) || !IsOpenMPIdentifier(*symbol)) {
+      continue;
+    }
+    const Symbol &ultimate{symbol->GetUltimate()};
+    // If the symbol represents a user reduction, and the reduction name is
+    // the same as the name of an extended/user-defined operator or that of
+    // an allowed intrinsic, and that entity has an accessibility attribute
+    // in the referenced module, then the accessibility of the reduction is
+    // the same as that of the identically-named entity.
+    if (auto *rdetails = ultimate.detailsIf<UserReductionDetails>()) {
+      std::string unmangled{GetReductionFortranId(name)};
+      if (auto *entity = FindInScope(moduleScope, unmangled)) {
+        if (IsReductionAssociatedEntity(entity)) {
+          if (entity->attrs().test(Attr::PRIVATE)) {
+            continue;
+          }
+          SourceName localName{getLocalName(unmangled)};
+          if (!getSymbolForImported(localName, *entity)) {
+            continue;
+          }
+        }
+      }
+
+      // For an original DECLARE_REDUCTION in a module with some type list,
+      // only a subset of the types may be USEd in a referencing program unit,
+      // and the types that are imported may be renamed. For a type that has
+      // been renamed we need to instantiate a new DeclTypeSpec with the new
+      // name, and create a new reduction symbol with the updated
+      // UserReductionDetails.
+      // This way, either a type deletion (not importing it) or renaming will
+      // cause a new reduction symbol to be created. This will ensure that
+      // the names of any derived types in a reduction symbol have not been
+      // renamed between the symbol in the OmpReductionIdentifier and its
+      // ultimate symbol which owns the UserReductionDetails. This, in turn,
+      // will make it possible to detect whether the current scope contains
+      // the local name for the derived type name from the ultimate symbol.
+      UserReductionDetails::TypeMap typeMap;
+      bool changeMade{false};
+      for (auto &[type, decls] : rdetails->GetTypeMap()) {
+        if (auto *dt = type->AsDerived()) {
+          SourceName localName{getLocalName(dt->name())};
+          if (auto *local = getSymbolForImported(localName, dt->typeSymbol())) {
+            if (localName != dt->name()) {
+              typeMap.insert({makeRenamedType(type, local), decls});
+              changeMade = true; // Type renamed.
+              continue;
+            }
+          } else {
+            changeMade = true; // Type deleted.
+            continue;
+          }
+        }
+        // For non-derived or non-renamed types, just copy the map entry.
+        typeMap.insert({type, decls});
+      }
+      if (changeMade) {
+        if (!typeMap.empty()) {
+          UserReductionDetails details(std::move(typeMap));
+          MakeSymbol(name, Attrs{}, std::move(details));
+        }
+        continue;
+      }
+    }
+
+    if (auto *localSymbol{FindInScope(name)}) {
+      DoAddUse(moduleName, localSymbol->name(), *localSymbol, *symbol);
+    } else {
+      DoAddUse(moduleName, moduleName, CopySymbol(name, *symbol), *symbol);
+    }
   }
 }
 
@@ -4170,6 +4325,12 @@ void ModuleVisitor::AddImplicitUseModules() {
   }
 }
 
+void ModuleVisitor::UseOpenMPIdentifiers() {
+  for (const auto &[name, scope] : nonIntrinsicUses_) {
+    AddUseForOpenMPIdentifiers(name, *scope);
+  }
+}
+
 ModuleVisitor::SymbolRename ModuleVisitor::AddUse(
     const SourceName &localName, const SourceName &useName) {
   return AddUse(localName, useName, FindInScope(*useModuleScope_, useName));
@@ -4183,6 +4344,13 @@ ModuleVisitor::SymbolRename ModuleVisitor::AddUse(
   if (!useSymbol) {
     Say(useName, "'%s' not found in module '%s'"_err_en_US, MakeOpName(useName),
         useModuleScope_->GetName().value());
+    return {};
+  }
+  if (useSymbol->has<UserReductionDetails>() ||
+      useSymbol->has<MapperDetails>()) {
+    context().Say(useName,
+        "'%s' cannot be specified in a USE statement"_err_en_US,
+        useSymbol->name());
     return {};
   }
   if (useSymbol->attrs().test(Attr::PRIVATE) &&
@@ -4907,26 +5075,29 @@ Symbol &ModuleVisitor::AddGenericUse(
 // Enforce F'2023 C1406 as a warning
 void ModuleVisitor::AddAndCheckModuleUse(SourceName name, bool isIntrinsic) {
   if (isIntrinsic) {
-    if (auto iter{nonIntrinsicUses_.find(name)};
+    if (auto iter = llvm::find_if(
+            nonIntrinsicUses_, [&](const auto &p) { return p.first == name; });
         iter != nonIntrinsicUses_.end()) {
-      if (auto *msg{context().Warn(common::LanguageFeature::MiscUseExtensions,
+      if (auto *msg = context().Warn(common::LanguageFeature::MiscUseExtensions,
               name,
               "Should not USE the intrinsic module '%s' in the same scope as a USE of the non-intrinsic module"_port_en_US,
-              name)}) {
-        msg->Attach(*iter, "Previous USE of '%s'"_en_US, *iter);
+              name)) {
+        msg->Attach(iter->first, "Previous USE of '%s'"_en_US, iter->first);
       }
     }
-    intrinsicUses_.insert(name);
+    intrinsicUses_.insert({name, useModuleScope_});
   } else {
-    if (auto iter{intrinsicUses_.find(name)}; iter != intrinsicUses_.end()) {
-      if (auto *msg{context().Warn(common::LanguageFeature::MiscUseExtensions,
+    if (auto iter = llvm::find_if(
+            intrinsicUses_, [&](const auto &p) { return p.first == name; });
+        iter != intrinsicUses_.end()) {
+      if (auto *msg = context().Warn(common::LanguageFeature::MiscUseExtensions,
               name,
               "Should not USE the non-intrinsic module '%s' in the same scope as a USE of the intrinsic module"_port_en_US,
-              name)}) {
-        msg->Attach(*iter, "Previous USE of '%s'"_en_US, *iter);
+              name)) {
+        msg->Attach(iter->first, "Previous USE of '%s'"_en_US, iter->first);
       }
     }
-    nonIntrinsicUses_.insert(name);
+    nonIntrinsicUses_.insert({name, useModuleScope_});
   }
 }
 
@@ -10918,6 +11089,7 @@ bool ResolveNamesVisitor::Pre(const parser::SpecificationPart &x) {
   Walk(useStmts);
   AddImplicitUseModules();
   UseCUDABuiltinNames();
+  UseOpenMPIdentifiers();
   ClearUseRenames();
   ClearModuleUses();
   Walk(importStmts);

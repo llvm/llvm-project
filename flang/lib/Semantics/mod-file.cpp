@@ -1038,6 +1038,10 @@ static UseItem ClassifyUseItem(const Symbol &ultimate) {
       ultimate.get<DerivedTypeDetails>().isDECStructure()) {
     return UseItem::PlainUse;
   }
+  if (ultimate.has<MapperDetails>()) {
+    // Mapper names are not writable in a USE, ONLY statement.
+    return UseItem::PlainUse;
+  }
   if (ultimate.has<UserReductionDetails>()) {
     std::string opId{GetReductionFortranId(ultimate.name())};
     const Symbol *opSym{
@@ -1045,18 +1049,8 @@ static UseItem ClassifyUseItem(const Symbol &ultimate) {
     if (opSym && opSym->GetUltimate().has<GenericDetails>()) {
       return UseItem::Skip;
     }
-    // An operator-less reduction (a special function, or an intrinsic operator
-    // on an intrinsic type) has an unwritable mangled name and no operator to
-    // recover through. It can only have been re-exported by a plain USE of the
-    // defining module, so re-export the whole module. The reduction then comes
-    // in as a shared use-association, with no facade-owned duplicate and no
-    // re-resolved directive text. Any entities the facade renames or makes
-    // private are still emitted with their own use/rename/private items, which
-    // the reader honors, so the plain USE does not widen their visibility.
-    llvm::StringRef mangled{ultimate.name().begin(), ultimate.name().size()};
-    if (mangled.starts_with("op.")) {
-      return UseItem::PlainUse;
-    }
+    // Reduction names are not writable in a USE, ONLY statement.
+    return UseItem::PlainUse;
   }
   return UseItem::Writable;
 }
@@ -1546,8 +1540,17 @@ void ModFileWriter::PutUserReduction(
   // The module content for a OpenMP Declare Reduction is the OpenMP
   // declaration. There may be multiple declarations.
   // Decls are pointers, so do not use a reference.
+  const Scope &owner{symbol.owner()};
+  if (owner.kind() != Scope::Kind::Module) {
+    return;
+  }
+  // Only emit directives into the module file whose source file contains
+  // the directive (i.e. not any referencing module).
   for (const auto *decl : details.GetSortedDirectives(context_)) {
-    Unparse(os, *decl, context_.langOptions());
+    const Scope &scope{context_.FindScope(decl->source)};
+    if (&GetProgramUnitOrBlockConstructContaining(scope) == &owner) {
+      Unparse(os, *decl, context_.langOptions());
+    }
   }
   // Emit a Fortran accessibility statement for the reduction identifier
   // so that PRIVATE survives module file round-trips.  Only needed when

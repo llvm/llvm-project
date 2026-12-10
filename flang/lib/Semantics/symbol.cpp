@@ -1067,6 +1067,16 @@ bool UserReductionDetails::SupportsType(const DeclTypeSpec &type) const {
   });
 }
 
+UserReductionDetails::TypeMap::const_iterator UserReductionDetails::FindMatch(
+    const DeclTypeSpec &type) const {
+  for (auto it = typeMap_.begin(), e = typeMap_.end(); it != e; ++it) {
+    if (omp::IsTypeCompatible(*it->first, type)) {
+      return it;
+    }
+  }
+  return typeMap_.end();
+}
+
 llvm::SmallVector<const parser::OpenMPDeclarativeConstruct *>
 UserReductionDetails::GetSortedDirectives(SemanticsContext &semaCtx) const {
   // Sort the directives by their textual representation.

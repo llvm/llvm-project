@@ -870,10 +870,13 @@ public:
   using TypeMap = llvm::DenseMap<const DeclTypeSpec *, DeclSet>;
 
   UserReductionDetails() = default;
+  UserReductionDetails(TypeMap &&map) : typeMap_(std::move(map)) {}
   void AddDecl(const parser::OpenMPDeclarativeConstruct *decl);
   bool SupportsType(const DeclTypeSpec &type) const;
 
   const TypeMap &GetTypeMap() const { return typeMap_; }
+  TypeMap::const_iterator FindMatch(const DeclTypeSpec &type) const;
+
   // Return a list of unique directives (with respect to their address)
   // ordered in a stable manner (independent of map key ordering).
   llvm::SmallVector<const parser::OpenMPDeclarativeConstruct *>

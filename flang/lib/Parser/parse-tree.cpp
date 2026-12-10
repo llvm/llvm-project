@@ -278,6 +278,23 @@ OmpDirectiveName::OmpDirectiveName(const Verbatim &name) {
   source = name.source;
 }
 
+const Name *OmpReductionIdentifier::GetName() const {
+  return common::visit(
+      common::visitors{
+          [&](const parser::DefinedOperator &s) -> const Name * {
+            if (auto *op = std::get_if<parser::DefinedOpName>(&s.u))
+              return &op->v;
+            return nullptr;
+          },
+          [&](const parser::ProcedureDesignator &s) -> const Name * {
+            if (auto *name = std::get_if<parser::Name>(&s.u))
+              return name;
+            return nullptr;
+          },
+      },
+      u);
+}
+
 OmpDependenceType::Value OmpDoacross::GetDepType() const {
   auto &modifiers{std::get<std::optional<std::list<Modifier>>>(t)};
   if (modifiers && !modifiers->empty()) {
