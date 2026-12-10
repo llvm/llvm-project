@@ -16467,21 +16467,12 @@ AArch64TargetLowering::LowerVECTOR_SHUFFLE_VAR(SDValue Op,
   SDLoc DL(Op);
 
   if (VT.isScalableVector()) {
-    // Shuffle unpacked elements as their containers.
-    EVT ContainerVT = getPackedSVEVectorVT(VT.getVectorElementCount());
-    EVT PackedVT = getPackedSVEVectorVT(VT.getVectorElementType());
-    SDValue Table = V;
-    if (VT != PackedVT)
-      Table = DAG.getNode(AArch64ISD::REINTERPRET_CAST, DL, PackedVT, Table);
-    if (PackedVT != ContainerVT)
-      Table = DAG.getNode(AArch64ISD::NVCAST, DL, ContainerVT, Table);
-    SDValue Idx = DAG.getZExtOrTrunc(Mask, DL, ContainerVT);
-    SDValue Res = DAG.getNode(AArch64ISD::TBL, DL, ContainerVT, Table, Idx);
-    if (PackedVT != ContainerVT)
-      Res = DAG.getNode(AArch64ISD::NVCAST, DL, PackedVT, Res);
-    if (VT != PackedVT)
-      Res = DAG.getNode(AArch64ISD::REINTERPRET_CAST, DL, VT, Res);
-    return Res;
+    // Isel patterns match masks of the container's integer type.
+    EVT IdxVT = getPackedSVEVectorVT(VT.getVectorElementCount());
+    if (Mask.getValueType() == IdxVT)
+      return Op;
+    return DAG.getNode(ISD::VECTOR_SHUFFLE_VAR, DL, VT, V,
+                       DAG.getZExtOrTrunc(Mask, DL, IdxVT));
   }
 
   EVT IdxVT = VT.changeVectorElementTypeToInteger();
