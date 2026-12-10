@@ -540,45 +540,45 @@ define <4 x float> @fmuladd_contract_v4f32(<4 x float> %a, <4 x float> %b, <4 x 
 ; SOFT-FLOAT-64R2-NEXT:    .cfi_offset 17, -64
 ; SOFT-FLOAT-64R2-NEXT:    .cfi_offset 16, -72
 ; SOFT-FLOAT-64R2-NEXT:    move $16, $9
-; SOFT-FLOAT-64R2-NEXT:    move $19, $8
+; SOFT-FLOAT-64R2-NEXT:    move $18, $8
 ; SOFT-FLOAT-64R2-NEXT:    move $17, $7
-; SOFT-FLOAT-64R2-NEXT:    move $20, $6
-; SOFT-FLOAT-64R2-NEXT:    move $18, $5
+; SOFT-FLOAT-64R2-NEXT:    move $19, $6
+; SOFT-FLOAT-64R2-NEXT:    move $20, $5
 ; SOFT-FLOAT-64R2-NEXT:    move $21, $4
 ; SOFT-FLOAT-64R2-NEXT:    sll $4, $21, 0
 ; SOFT-FLOAT-64R2-NEXT:    jal __mulsf3
-; SOFT-FLOAT-64R2-NEXT:    sll $5, $20, 0
 ; SOFT-FLOAT-64R2-NEXT:    sll $5, $19, 0
+; SOFT-FLOAT-64R2-NEXT:    sll $5, $18, 0
 ; SOFT-FLOAT-64R2-NEXT:    jal __addsf3
 ; SOFT-FLOAT-64R2-NEXT:    move $4, $2
 ; SOFT-FLOAT-64R2-NEXT:    move $22, $2
-; SOFT-FLOAT-64R2-NEXT:    sll $4, $18, 0
+; SOFT-FLOAT-64R2-NEXT:    sll $4, $20, 0
 ; SOFT-FLOAT-64R2-NEXT:    jal __mulsf3
 ; SOFT-FLOAT-64R2-NEXT:    sll $5, $17, 0
 ; SOFT-FLOAT-64R2-NEXT:    move $23, $2
 ; SOFT-FLOAT-64R2-NEXT:    dsrl $1, $21, 32
 ; SOFT-FLOAT-64R2-NEXT:    sll $4, $1, 0
-; SOFT-FLOAT-64R2-NEXT:    dsrl $1, $20, 32
+; SOFT-FLOAT-64R2-NEXT:    dsrl $1, $19, 32
 ; SOFT-FLOAT-64R2-NEXT:    jal __mulsf3
 ; SOFT-FLOAT-64R2-NEXT:    sll $5, $1, 0
-; SOFT-FLOAT-64R2-NEXT:    dsrl $1, $19, 32
+; SOFT-FLOAT-64R2-NEXT:    dsrl $1, $18, 32
 ; SOFT-FLOAT-64R2-NEXT:    sll $5, $1, 0
-; SOFT-FLOAT-64R2-NEXT:    dext $19, $22, 0, 32
+; SOFT-FLOAT-64R2-NEXT:    dext $18, $22, 0, 32
 ; SOFT-FLOAT-64R2-NEXT:    jal __addsf3
 ; SOFT-FLOAT-64R2-NEXT:    move $4, $2
 ; SOFT-FLOAT-64R2-NEXT:    # kill: def $r2 killed $r2 def $r2_64
 ; SOFT-FLOAT-64R2-NEXT:    dsll $1, $2, 32
 ; SOFT-FLOAT-64R2-NEXT:    sll $5, $16, 0
-; SOFT-FLOAT-64R2-NEXT:    or $19, $19, $1
+; SOFT-FLOAT-64R2-NEXT:    or $18, $18, $1
 ; SOFT-FLOAT-64R2-NEXT:    jal __addsf3
 ; SOFT-FLOAT-64R2-NEXT:    move $4, $23
-; SOFT-FLOAT-64R2-NEXT:    move $20, $2
-; SOFT-FLOAT-64R2-NEXT:    dsrl $1, $18, 32
+; SOFT-FLOAT-64R2-NEXT:    move $19, $2
+; SOFT-FLOAT-64R2-NEXT:    dsrl $1, $20, 32
 ; SOFT-FLOAT-64R2-NEXT:    sll $4, $1, 0
 ; SOFT-FLOAT-64R2-NEXT:    dsrl $1, $17, 32
 ; SOFT-FLOAT-64R2-NEXT:    jal __mulsf3
 ; SOFT-FLOAT-64R2-NEXT:    sll $5, $1, 0
-; SOFT-FLOAT-64R2-NEXT:    dext $17, $20, 0, 32
+; SOFT-FLOAT-64R2-NEXT:    dext $17, $19, 0, 32
 ; SOFT-FLOAT-64R2-NEXT:    dsrl $1, $16, 32
 ; SOFT-FLOAT-64R2-NEXT:    sll $5, $1, 0
 ; SOFT-FLOAT-64R2-NEXT:    jal __addsf3
@@ -586,7 +586,7 @@ define <4 x float> @fmuladd_contract_v4f32(<4 x float> %a, <4 x float> %b, <4 x 
 ; SOFT-FLOAT-64R2-NEXT:    # kill: def $r2 killed $r2 def $r2_64
 ; SOFT-FLOAT-64R2-NEXT:    dsll $1, $2, 32
 ; SOFT-FLOAT-64R2-NEXT:    or $3, $17, $1
-; SOFT-FLOAT-64R2-NEXT:    move $2, $19
+; SOFT-FLOAT-64R2-NEXT:    move $2, $18
 ; SOFT-FLOAT-64R2-NEXT:    ld $16, 8($sp) # 8-byte Folded Reload
 ; SOFT-FLOAT-64R2-NEXT:    ld $17, 16($sp) # 8-byte Folded Reload
 ; SOFT-FLOAT-64R2-NEXT:    ld $18, 24($sp) # 8-byte Folded Reload

@@ -582,16 +582,16 @@ define float @test_select_ole_nan(float %a, float %b, float %x, float %y) {
 ; CHECK-NEXT:    .cfi_offset 57, -4
 ; CHECK-NEXT:    .cfi_offset 56, -8
 ; CHECK-NEXT:    .cfi_offset 31, -16
-; CHECK-NEXT:    mov.s $f25, $f15
+; CHECK-NEXT:    mov.s $f24, $f15
 ; CHECK-NEXT:    jal __lesf2
-; CHECK-NEXT:    mov.s $f24, $f14
+; CHECK-NEXT:    mov.s $f25, $f14
 ; CHECK-NEXT:    slti $1, $2, 1
 ; CHECK-NEXT:    bnez $1, .LBB30_2
 ; CHECK-NEXT:    nop
 ; CHECK-NEXT:  # %bb.1:
-; CHECK-NEXT:    mov.s $f24, $f25
+; CHECK-NEXT:    mov.s $f25, $f24
 ; CHECK-NEXT:  .LBB30_2:
-; CHECK-NEXT:    mov.s $f0, $f24
+; CHECK-NEXT:    mov.s $f0, $f25
 ; CHECK-NEXT:    ld $ra, 0($sp) # 8-byte Folded Reload
 ; CHECK-NEXT:    lwc1 $f24, 8($sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    lwc1 $f25, 12($sp) # 4-byte Folded Reload
