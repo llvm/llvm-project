@@ -7341,7 +7341,7 @@ mlir::LogicalResult CIRToLLVMComplexAddOpLowering::matchAndRewrite(
   mlir::Value rhs = adaptor.getRhs();
   mlir::Location loc = op.getLoc();
 
-  auto complexType = mlir::cast<cir::ComplexType>(op.getLhs().getType());
+  cir::ComplexType complexType = op.getLhs().getType();
   mlir::Type complexElemTy =
       getTypeConverter()->convertType(complexType.getElementType());
   auto lhsReal = mlir::LLVM::ExtractValueOp::create(
@@ -7390,7 +7390,7 @@ mlir::LogicalResult CIRToLLVMComplexSubOpLowering::matchAndRewrite(
   mlir::Value rhs = adaptor.getRhs();
   mlir::Location loc = op.getLoc();
 
-  auto complexType = mlir::cast<cir::ComplexType>(op.getLhs().getType());
+  cir::ComplexType complexType = op.getLhs().getType();
   mlir::Type complexElemTy =
       getTypeConverter()->convertType(complexType.getElementType());
   auto lhsReal = mlir::LLVM::ExtractValueOp::create(
@@ -7439,7 +7439,7 @@ mlir::LogicalResult CIRToLLVMComplexFAddOpLowering::matchAndRewrite(
   mlir::Value rhs = adaptor.getRhs();
   mlir::Location loc = op.getLoc();
 
-  auto complexType = mlir::cast<cir::ComplexType>(op.getLhs().getType());
+  cir::ComplexType complexType = op.getLhs().getType();
   mlir::Type complexElemTy =
       getTypeConverter()->convertType(complexType.getElementType());
   auto lhsReal = mlir::LLVM::ExtractValueOp::create(
@@ -7492,7 +7492,7 @@ mlir::LogicalResult CIRToLLVMComplexFSubOpLowering::matchAndRewrite(
   mlir::Value rhs = adaptor.getRhs();
   mlir::Location loc = op.getLoc();
 
-  auto complexType = mlir::cast<cir::ComplexType>(op.getLhs().getType());
+  cir::ComplexType complexType = op.getLhs().getType();
   mlir::Type complexElemTy =
       getTypeConverter()->convertType(complexType.getElementType());
   auto lhsReal = mlir::LLVM::ExtractValueOp::create(
