@@ -50,6 +50,7 @@
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/TargetSelect.h"
+#include "llvm/Support/Threading.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/IPO.h"
 #include <variant>
@@ -703,13 +704,19 @@ void PollyPassPlugin::registerPassBuilderCallbacks(PassBuilder &PB) {
 }
 
 Error PollyPassPlugin::parseArguments(ArrayRef<const char *> Args) {
-  SmallVector<const char *> Argv = {"Polly"};
-  append_range(Argv, Args);
-  std::string Msg;
-  raw_string_ostream OS(Msg);
-  if (!cl::ParseCommandLineOptions(Argv.size(), Argv.data(), "", &OS))
-    return createStringError(StringRef(Msg).trim());
-  return Error::success();
+  // Polly's options are global cl::opts; LTO instantiates Polly per backend
+  // thread with the same arguments, so parse them only once.
+  static llvm::once_flag ArgParseFlag;
+  static std::optional<std::string> Result;
+  llvm::call_once(ArgParseFlag, [&]() {
+    SmallVector<const char *> Argv = {"Polly"};
+    append_range(Argv, Args);
+    std::string Msg;
+    raw_string_ostream OS(Msg);
+    if (!cl::ParseCommandLineOptions(Argv.size(), Argv.data(), "", &OS))
+      Result = Msg;
+  });
+  return Result ? createStringError(*Result) : Error::success();
 }
 } // namespace polly
 

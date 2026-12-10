@@ -1454,9 +1454,9 @@ void CodeGenAction::executeAction() {
       ci.getInvocation().getCodeGenOpts().LLVMPassPluginArgs;
   if (llvm::Error err = llvm::instantiatePlugins(ci.getPassPlugins(),
                                                  passPluginArgs, passPlugins)) {
-    unsigned diagID = diags.getCustomDiagID(
-        clang::DiagnosticsEngine::Error, "failed to instantiate pass plugins");
-    diags.Report(diagID);
+    unsigned diagID =
+        diags.getCustomDiagID(clang::DiagnosticsEngine::Error, "%0");
+    diags.Report(diagID) << toString(std::move(err));
     return;
   }
 

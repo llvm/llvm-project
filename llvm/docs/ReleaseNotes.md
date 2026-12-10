@@ -243,7 +243,7 @@ Makes programs 10x faster by doing Special New Thing.
 * LLVM pass plugins are now have to subclass `PassPlugin`.
   Plugin options are no longer accepted as ordinary LLVM options by tools.
   Instead, `opt` and `llc` accept `-plugin-arg=<plugin>,<arg>` and pass `<arg>` to the new plugin callback `parseArguments`.
-  A plugin that defines `cl::opt` has to call `cl::ParseCommandLineOptions` itself inside `ParseArguments`.
+  A plugin that defines `cl::opt` has to call `cl::ParseCommandLineOptions` itself in a thread-safe way inside `ParseArguments`.
 
 * The pass plugin `preCodeGenCallback` parameters now match `llvm::runCodeGenPipeline`.
 
