@@ -287,9 +287,6 @@ std::optional<llvm::SmallVector<mlir::Value>> getIteratorElementIndices(
 struct IteratorMapInfo {
   hlfir::Entity entity;
   llvm::SmallVector<mlir::Value> bounds;
-  /// Address of the descriptor (!fir.ref<!fir.box<...>>) when the locator's
-  /// array is an ALLOCATABLE or POINTER; null otherwise.
-  mlir::Value descriptorAddr;
 };
 
 /// Properties needed to validate an iterator map locator without lowering it.

@@ -3171,12 +3171,15 @@ public:
       /// storage-only parent spanning [PointeeParentBegin, +PointeeParentSize)
       /// with base PointeeParentBase is pushed before the loop, if
       /// PointeeParentCond holds (typically "non-zero trip count"), and this
-      /// segment's components are MEMBER_OF it: their Type must then carry no
-      /// MEMBER_OF bits, the index being only known at runtime. After the
-      /// loop, if AttachPtr is set, an ATTACH entry (AttachPtr,
-      /// PointeeParentBegin, AttachPtrSize) is pushed under the same
-      /// condition so the runtime points the device copy of the pointer (or
-      /// descriptor, for AttachPtrSize > sizeof(void*)) at the device pointee.
+      /// segment's components are MEMBER_OF it (with ChildMapperFn, the child
+      /// mapper's entries are instead entries of their own inside it): their
+      /// Type must then carry no MEMBER_OF bits, the index being only known at
+      /// runtime. Like the combined entry of a structure, the parent carries
+      /// the PRESENT and OMPX_HOLD bits of Type. After the loop, if AttachPtr
+      /// is set, an ATTACH entry (AttachPtr, PointeeParentBegin,
+      /// AttachPtrSize) is pushed under the same condition so the runtime
+      /// points the device copy of the pointer (or descriptor, for
+      /// AttachPtrSize > sizeof(void*)) at the device pointee.
       Value *PointeeParentCond = nullptr;
       Value *PointeeParentBase = nullptr;
       Value *PointeeParentBegin = nullptr;
@@ -3186,15 +3189,25 @@ public:
     };
     SmallVector<DynamicSegment, 0> DynamicSegments;
 
-    /// When set, the first statically-known component is a parent synthesized
-    /// only to group the DynamicSegments' components (via MEMBER_OF): it
-    /// spans the range those components cover and is pushed only if this i1
-    /// condition holds at runtime, typically "some segment has a non-zero
-    /// trip count". Skipping it when no component would be grouped under it
-    /// keeps the mapped variable from becoming device-present for an iterator
-    /// that expands to nothing. Consumed by emitUserDefinedMapper only; not
-    /// merged by append().
+    /// When set, the first statically-known component is a parent pushed only
+    /// if this i1 condition holds at runtime: a parent synthesized only to
+    /// group the DynamicSegments' components (via MEMBER_OF), spanning the
+    /// range those components cover, typically under "some segment has a
+    /// non-zero trip count"; or a partial parent of the variable whose members
+    /// are all in ComponentConds, under "one of them is pushed, or a segment
+    /// it groups has elements". Skipping it when no component would be grouped
+    /// under it keeps the mapped variable from becoming device-present for an
+    /// iterator that expands to nothing. Consumed by emitUserDefinedMapper
+    /// only; not merged by append().
     Value *LeadingParentCond = nullptr;
+
+    /// Statically-known components pushed only if their i1 condition holds
+    /// at runtime, such as the pointer or descriptor of a DynamicSegment's
+    /// pointee storage, mapped only together with that storage. Neither such
+    /// a component nor a component after it may be the parent of another
+    /// component. Consumed by emitUserDefinedMapper only; not merged by
+    /// append().
+    DenseMap<unsigned, Value *> ComponentConds;
 
     /// Append arrays in \a CurInfo.
     void append(MapInfosTy &CurInfo) {

@@ -1145,3 +1145,88 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
     llvm.return
   }
 }
+
+// -----
+
+module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
+  // Translation attaches a descriptor to the elements of one iterated entry
+  // only, so two entries of the same descriptor are not supported.
+  omp.declare_mapper @mapper_shared_descriptor : !llvm.struct<"s", (struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>)> {
+  ^bb0(%arg: !llvm.ptr):
+    %c0 = llvm.mlir.constant(0 : i64) : i64
+    %c1 = llvm.mlir.constant(1 : i64) : i64
+    %c4 = llvm.mlir.constant(4 : i64) : i64
+    %desc = llvm.getelementptr %arg[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<"s", (struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>)>
+    %it1 = omp.iterator(%iv: i64) = (%c0 to %c1 step %c1) {
+      %baddr = llvm.getelementptr %desc[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
+      %bounds = omp.map.bounds lower_bound(%iv : i64) upper_bound(%iv : i64) extent(%c4 : i64) stride(%c4 : i64) start_idx(%c0 : i64) stride_in_bytes(true)
+      %m = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
+      omp.yield(%m : !llvm.ptr)
+    } -> !omp.iterated<!llvm.ptr>
+    %it2 = omp.iterator(%jv: i64) = (%c0 to %c1 step %c1) {
+      %baddr = llvm.getelementptr %desc[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
+      %hi = llvm.add %jv, %c4 : i64
+      %bounds = omp.map.bounds lower_bound(%hi : i64) upper_bound(%hi : i64) extent(%c4 : i64) stride(%c4 : i64) start_idx(%c0 : i64) stride_in_bytes(true)
+      %m = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
+      omp.yield(%m : !llvm.ptr)
+    } -> !omp.iterated<!llvm.ptr>
+    // expected-error@below {{not yet implemented: Unhandled clause map/motion clause with iterator modifier in omp.declare_mapper.info operation}}
+    omp.declare_mapper.info map_iterated(%it1, %it2 : !omp.iterated<!llvm.ptr>, !omp.iterated<!llvm.ptr>)
+  }
+
+  llvm.func @target_data_shared_descriptor(%addr : !llvm.ptr) {
+    %map = omp.map.info var_ptr(%addr : !llvm.ptr, !llvm.struct<"s", (struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>)>) map_clauses(tofrom) capture(ByRef) mapper(@mapper_shared_descriptor) name("") -> !llvm.ptr
+    // expected-error@below {{LLVM Translation failed for operation: omp.target_data}}
+    omp.target_data map_entries(%map : !llvm.ptr) {
+      omp.terminator
+    }
+    llvm.return
+  }
+}
+
+// -----
+
+module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
+  omp.declare_mapper @inner_child : !llvm.struct<"e", (i32, i32)> {
+  ^bb0(%arg: !llvm.ptr):
+    %x = llvm.getelementptr %arg[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<"e", (i32, i32)>
+    %mx = omp.map.info var_ptr(%x : !llvm.ptr, i32) map_clauses(tofrom) capture(ByRef) name("") -> !llvm.ptr
+    omp.declare_mapper.info map_entries(%mx : !llvm.ptr)
+  }
+
+  // Elements of the variable with a mapper of their own are not supported
+  // beside the elements of an ALLOCATABLE component.
+  omp.declare_mapper @mapper_child_and_pointee : !llvm.struct<"s", (struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>, array<4 x struct<"e", (i32, i32)>>)> {
+  ^bb0(%arg: !llvm.ptr):
+    %c0 = llvm.mlir.constant(0 : i64) : i64
+    %c1 = llvm.mlir.constant(1 : i64) : i64
+    %c3 = llvm.mlir.constant(3 : i64) : i64
+    %c4 = llvm.mlir.constant(4 : i64) : i64
+    %desc = llvm.getelementptr %arg[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<"s", (struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>, array<4 x struct<"e", (i32, i32)>>)>
+    %mdesc = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(always, to) capture(ByRef) name("") -> !llvm.ptr
+    %parent = omp.map.info var_ptr(%arg : !llvm.ptr, !llvm.struct<"s", (struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>, array<4 x struct<"e", (i32, i32)>>)>) map_clauses(storage) capture(ByRef) members(%mdesc : [0] : !llvm.ptr) name("") partial_map(true) -> !llvm.ptr
+    %ite = omp.iterator(%iv: i64) = (%c0 to %c3 step %c1) {
+      %field = llvm.getelementptr %arg[0, 1] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<"s", (struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>, array<4 x struct<"e", (i32, i32)>>)>
+      %bounds = omp.map.bounds lower_bound(%iv : i64) upper_bound(%iv : i64) extent(%c4 : i64) stride(%c1 : i64) start_idx(%c0 : i64)
+      %m = omp.map.info var_ptr(%field : !llvm.ptr, !llvm.array<4 x struct<"e", (i32, i32)>>) map_clauses(tofrom) capture(ByRef) bounds(%bounds) mapper(@inner_child) name("") -> !llvm.ptr
+      omp.yield(%m : !llvm.ptr)
+    } -> !omp.iterated<!llvm.ptr>
+    %ita = omp.iterator(%jv: i64) = (%c0 to %c3 step %c1) {
+      %baddr = llvm.getelementptr %desc[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
+      %bounds = omp.map.bounds lower_bound(%jv : i64) upper_bound(%jv : i64) extent(%c4 : i64) stride(%c4 : i64) start_idx(%c0 : i64) stride_in_bytes(true)
+      %m = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
+      omp.yield(%m : !llvm.ptr)
+    } -> !omp.iterated<!llvm.ptr>
+    // expected-error@below {{not yet implemented: Unhandled clause map/motion clause with iterator modifier in omp.declare_mapper.info operation}}
+    omp.declare_mapper.info map_entries(%parent, %mdesc : !llvm.ptr, !llvm.ptr) map_iterated(%ite, %ita : !omp.iterated<!llvm.ptr>, !omp.iterated<!llvm.ptr>)
+  }
+
+  llvm.func @target_data_child_and_pointee(%addr : !llvm.ptr) {
+    %map = omp.map.info var_ptr(%addr : !llvm.ptr, !llvm.struct<"s", (struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>, array<4 x struct<"e", (i32, i32)>>)>) map_clauses(tofrom) capture(ByRef) mapper(@mapper_child_and_pointee) name("") -> !llvm.ptr
+    // expected-error@below {{LLVM Translation failed for operation: omp.target_data}}
+    omp.target_data map_entries(%map : !llvm.ptr) {
+      omp.terminator
+    }
+    llvm.return
+  }
+}

@@ -1745,24 +1745,20 @@ mlir::Value genIteratorMapBaseAddr(
 }
 
 // Lower the array base (v%a for v%a(i)) with shape information for bounds.
-// For an ALLOCATABLE or POINTER base, \p descriptorAddr receives the address
-// of its descriptor.
 static hlfir::Entity getIteratorMapEntity(
     Fortran::lower::AbstractConverter &converter, fir::FirOpBuilder &builder,
     Fortran::semantics::SemanticsContext &semaCtx,
     Fortran::lower::StatementContext &stmtCtx, const omp::Object &object,
-    const evaluate::ArrayRef &arrayRef, mlir::Location loc,
-    mlir::Value &descriptorAddr) {
+    const evaluate::ArrayRef &arrayRef, mlir::Location loc) {
   mlir::Value addr = genIteratorMapBaseAddr(converter, builder, semaCtx,
                                             stmtCtx, object, arrayRef, loc);
 
   // Load allocatable and pointer descriptors to access data and shape. Keep
   // the box value until bounds are built; map construction extracts its data
-  // address with fir.box_addr.
-  if (fir::isBoxAddress(addr.getType())) {
-    descriptorAddr = addr;
+  // address with fir.box_addr, unless the entry keeps the descriptor itself
+  // (see buildIteratedMapEntry).
+  if (fir::isBoxAddress(addr.getType()))
     addr = fir::LoadOp::create(builder, loc, addr);
-  }
   return hlfir::Entity{addr};
 }
 
@@ -1864,13 +1860,10 @@ IteratorMapInfo genIteratorMapInfo(
     Fortran::semantics::SemanticsContext &semaCtx,
     Fortran::lower::StatementContext &stmtCtx, const omp::Object &object,
     const evaluate::ArrayRef &arrayRef, mlir::Location loc) {
-  mlir::Value descriptorAddr;
-  hlfir::Entity entity =
-      getIteratorMapEntity(converter, builder, semaCtx, stmtCtx, object,
-                           arrayRef, loc, descriptorAddr);
+  hlfir::Entity entity = getIteratorMapEntity(converter, builder, semaCtx,
+                                              stmtCtx, object, arrayRef, loc);
   return IteratorMapInfo{
-      entity, genIteratorMapBounds(converter, entity, arrayRef, stmtCtx, loc),
-      descriptorAddr};
+      entity, genIteratorMapBounds(converter, entity, arrayRef, stmtCtx, loc)};
 }
 
 } // namespace omp

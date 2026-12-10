@@ -270,10 +270,11 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // Elements of an ALLOCATABLE component, i.e. of pointee storage reached through
 // a descriptor. The iterated entry carries the descriptor in var_ptr and its
 // base address in var_ptr_ptr (the shape of the data entry of an ordinary
-// descriptor map); the descriptor itself is a static member. The elements live
-// outside the variable, so they get a storage-only parent of their own
-// spanning them, whose index is only known at runtime, and an ATTACH entry
-// pointing the device descriptor at them; both are pushed only when the
+// descriptor map); the descriptor itself is a static member with that same
+// var_ptr. The elements live outside the variable, so they get a
+// storage-only parent of their own spanning them, whose index is only known
+// at runtime, and an ATTACH entry pointing the device descriptor at them. The
+// descriptor, the parent and the ATTACH entry are pushed only when the
 // iterator has elements.
 
 module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
@@ -289,10 +290,9 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
     %nval = llvm.load %n : !llvm.ptr -> i32
     %ub = llvm.sext %nval : i32 to i64
     %it = omp.iterator(%iv: i64) = (%c0 to %ub step %c1) {
-      %d = llvm.getelementptr %arg[0, 1] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<"s_alloc", (i32, struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>)>
-      %baddr = llvm.getelementptr %d[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
+      %baddr = llvm.getelementptr %desc[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
       %bounds = omp.map.bounds lower_bound(%iv : i64) upper_bound(%iv : i64) extent(%ub : i64) stride(%c4 : i64) start_idx(%c0 : i64) stride_in_bytes(true)
-      %m = omp.map.info var_ptr(%d : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
+      %m = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
       omp.yield(%m : !llvm.ptr)
     } -> !omp.iterated<!llvm.ptr>
     omp.declare_mapper.info map_entries(%parent, %mdesc : !llvm.ptr, !llvm.ptr) map_iterated(%it : !omp.iterated<!llvm.ptr>)
@@ -313,21 +313,27 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 //
 // Pre-pass: the element address is the descriptor's base address plus the
 // bounds' byte offset; the (loop-invariant) base address field is kept.
+// CHECK: %[[DESC:.*]] = getelementptr %s_alloc, ptr %omp.arraymap.ptrcurrent, i32 0, i32 1
 // CHECK: %[[HAS_TRIPS:.*]] = icmp ne i64 %{{.*}}, 0
 // CHECK: omp_mapper.iterspan.body:
-// CHECK: %[[DATA:.*]] = load ptr, ptr %[[BADDR:.*]], align 8
+// CHECK: %[[BADDR:.*]] = getelementptr { ptr, i64, i32, i8, i8, i8, i8, [1 x [3 x i64]] }, ptr %[[DESC]], i32 0, i32 0
+// CHECK: %[[DATA:.*]] = load ptr, ptr %[[BADDR]], align 8
 // CHECK: %[[OFF:.*]] = mul i64 %{{.*}}, 4
 // CHECK: getelementptr inbounds i8, ptr %[[DATA]], i64 %{{.*}}
 // CHECK: call i64 @llvm.umin.i64
 // CHECK: call i64 @llvm.umax.i64
 // CHECK: store ptr %[[BADDR]], ptr %omp.iterparent.base
 //
-// The descriptor is a static component (its 48 bytes, always copied) ...
+// The descriptor is a static component (its 48 bytes, always copied), pushed
+// only when the iterator has elements ...
 // CHECK: omp.it.cont:
 // CHECK: %[[PBASE:.*]] = load ptr, ptr %omp.iterparent.base
 // CHECK: %[[PBEGIN:.*]] = inttoptr i64 %[[PB:.*]] to ptr
 // CHECK: %[[PSIZE:.*]] = sub i64 %{{.*}}, %[[PB]]
-// CHECK: call void @__tgt_push_mapper_component(ptr %{{.*}}, ptr %[[DESC:.*]], ptr %[[DESC]], i64 48, i64 %{{.*}}, ptr @{{.*}})
+// CHECK: br i1 %[[HAS_TRIPS]], label %omp.component.push, label %omp.component.cont
+// CHECK: omp.component.push:
+// CHECK: call void @__tgt_push_mapper_component(ptr %{{.*}}, ptr %[[DESC]], ptr %[[DESC]], i64 48, i64 %{{.*}}, ptr @{{.*}})
+// CHECK: omp.component.cont:
 //
 // ... then the elements' parent: its index is the component count right
 // before the push, giving the elements MEMBER_OF(count + 1).
@@ -336,6 +342,7 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // CHECK: %[[MEMBER_OF:.*]] = shl i64 %[[IDX]], 48
 // CHECK: br i1 %[[HAS_TRIPS]], label %omp.pteeparent.push, label %omp.pteeparent.cont
 // CHECK: omp.pteeparent.push:
+// CHECK: %[[PTYPE:.*]] = phi i64 [ 0, %{{.*}} ], [ 0, %{{.*}} ], [ 0, %{{.*}} ], [ 0, %{{.*}} ]
 // CHECK: call void @__tgt_push_mapper_component(ptr %{{.*}}, ptr %[[PBASE]], ptr %[[PBEGIN]], i64 %[[PSIZE]], i64 %{{.*}}, ptr null)
 // CHECK: omp.pteeparent.cont:
 //
@@ -351,3 +358,359 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // CHECK: %[[ATTACH_TYPE:.*]] = phi i64 [ 16384, %{{.*}} ], [ 16384, %{{.*}} ], [ 16384, %{{.*}} ], [ 16384, %{{.*}} ]
 // CHECK: call void @__tgt_push_mapper_component(ptr %{{.*}}, ptr %[[PBASE]], ptr %[[PBEGIN]], i64 48, i64 %[[ATTACH_TYPE]], ptr null)
 // CHECK: omp.attach.cont:
+
+// -----
+
+// Like the combined entry of a structure, the parent of the iterated elements
+// is checked for presence, and uses the hold reference count, when they are.
+
+module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
+  omp.declare_mapper @mapper_modifiers_pointee : !llvm.struct<"s_ptee", (struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>)> {
+  ^bb0(%arg: !llvm.ptr):
+    %c0 = llvm.mlir.constant(0 : i64) : i64
+    %c1 = llvm.mlir.constant(1 : i64) : i64
+    %c3 = llvm.mlir.constant(3 : i64) : i64
+    %c4 = llvm.mlir.constant(4 : i64) : i64
+    %desc = llvm.getelementptr %arg[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<"s_ptee", (struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>)>
+    %mdesc = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(always, to) capture(ByRef) name("") -> !llvm.ptr
+    %parent = omp.map.info var_ptr(%arg : !llvm.ptr, !llvm.struct<"s_ptee", (struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>)>) map_clauses(storage) capture(ByRef) members(%mdesc : [0] : !llvm.ptr) name("") partial_map(true) -> !llvm.ptr
+    %it = omp.iterator(%iv: i64) = (%c0 to %c3 step %c1) {
+      %baddr = llvm.getelementptr %desc[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
+      %bounds = omp.map.bounds lower_bound(%iv : i64) upper_bound(%iv : i64) extent(%c4 : i64) stride(%c4 : i64) start_idx(%c0 : i64) stride_in_bytes(true)
+      %m = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(present, ompx_hold, to) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
+      omp.yield(%m : !llvm.ptr)
+    } -> !omp.iterated<!llvm.ptr>
+    omp.declare_mapper.info map_entries(%parent, %mdesc : !llvm.ptr, !llvm.ptr) map_iterated(%it : !omp.iterated<!llvm.ptr>)
+  }
+
+  llvm.func @target_enter_data_modifiers_pointee(%addr : !llvm.ptr) {
+    %map = omp.map.info var_ptr(%addr : !llvm.ptr, !llvm.struct<"s_ptee", (struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>)>) map_clauses(to) capture(ByRef) mapper(@mapper_modifiers_pointee) name("") -> !llvm.ptr
+    omp.target_enter_data map_entries(%map : !llvm.ptr)
+    llvm.return
+  }
+}
+
+// PRESENT (0x1000) and OMPX_HOLD (0x2000) on the parent of the elements.
+// CHECK-LABEL: define internal void @.omp_mapper.mapper_modifiers_pointee
+// CHECK: omp.pteeparent.push:
+// CHECK: %[[PTYPE:.*]] = phi i64 [ 12288, %{{.*}} ], [ 12288, %{{.*}} ], [ 12288, %{{.*}} ], [ 12288, %{{.*}} ]
+// CHECK: %[[PTYPE_MODS:.*]] = or i64 %[[PTYPE]], %{{.*}}
+// CHECK: call void @__tgt_push_mapper_component(ptr %{{.*}}, ptr %{{.*}}, ptr %{{.*}}, i64 %{{.*}}, i64 %[[PTYPE_MODS]], ptr null)
+// CHECK: omp.pteeparent.cont:
+
+// -----
+
+// When the mapper maps the variable whole, the descriptor is part of that map
+// and is pushed whether or not the iterator has elements.
+
+module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
+  omp.declare_mapper @mapper_whole_pointee : !llvm.struct<"s_whole", (i32, struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>)> {
+  ^bb0(%arg: !llvm.ptr):
+    %c0 = llvm.mlir.constant(0 : i64) : i64
+    %c1 = llvm.mlir.constant(1 : i64) : i64
+    %c3 = llvm.mlir.constant(3 : i64) : i64
+    %c4 = llvm.mlir.constant(4 : i64) : i64
+    %desc = llvm.getelementptr %arg[0, 1] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<"s_whole", (i32, struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>)>
+    %mdesc = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(always, to) capture(ByRef) name("") -> !llvm.ptr
+    %whole = omp.map.info var_ptr(%arg : !llvm.ptr, !llvm.struct<"s_whole", (i32, struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>)>) map_clauses(tofrom) capture(ByRef) members(%mdesc : [1] : !llvm.ptr) name("") -> !llvm.ptr
+    %it = omp.iterator(%iv: i64) = (%c0 to %c3 step %c1) {
+      %baddr = llvm.getelementptr %desc[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
+      %bounds = omp.map.bounds lower_bound(%iv : i64) upper_bound(%iv : i64) extent(%c4 : i64) stride(%c4 : i64) start_idx(%c0 : i64) stride_in_bytes(true)
+      %m = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
+      omp.yield(%m : !llvm.ptr)
+    } -> !omp.iterated<!llvm.ptr>
+    omp.declare_mapper.info map_entries(%whole, %mdesc : !llvm.ptr, !llvm.ptr) map_iterated(%it : !omp.iterated<!llvm.ptr>)
+  }
+
+  llvm.func @target_data_whole_pointee(%addr : !llvm.ptr) {
+    %map = omp.map.info var_ptr(%addr : !llvm.ptr, !llvm.struct<"s_whole", (i32, struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>)>) map_clauses(tofrom) capture(ByRef) mapper(@mapper_whole_pointee) name("") -> !llvm.ptr
+    omp.target_data map_entries(%map : !llvm.ptr) {}
+    llvm.return
+  }
+}
+
+// CHECK-LABEL: define internal void @.omp_mapper.mapper_whole_pointee
+// CHECK-NOT: omp.component.push
+// CHECK: omp.pteeparent.push:
+// CHECK-NOT: omp.component.push
+// CHECK: omp.attach.push:
+// CHECK-NOT: omp.component.push
+// CHECK: omp.arraymap.exit:
+
+// -----
+
+// Another static member maps the same descriptor, as the descriptor map of an
+// ordinary locator of the same array does once both share the descriptor
+// value, so the descriptor is pushed whether or not the iterator has elements.
+
+module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
+  omp.declare_mapper @mapper_shared_pointee : !llvm.struct<"s_shared", (i32, struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>)> {
+  ^bb0(%arg: !llvm.ptr):
+    %c0 = llvm.mlir.constant(0 : i64) : i64
+    %c1 = llvm.mlir.constant(1 : i64) : i64
+    %c3 = llvm.mlir.constant(3 : i64) : i64
+    %c4 = llvm.mlir.constant(4 : i64) : i64
+    %desc = llvm.getelementptr %arg[0, 1] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<"s_shared", (i32, struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>)>
+    %mord = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(always, to) capture(ByRef) name("v%a") -> !llvm.ptr
+    %mdesc = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(always, to) capture(ByRef) name("") -> !llvm.ptr
+    %parent = omp.map.info var_ptr(%arg : !llvm.ptr, !llvm.struct<"s_shared", (i32, struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>)>) map_clauses(storage) capture(ByRef) members(%mord, %mdesc : [1], [1] : !llvm.ptr, !llvm.ptr) name("") partial_map(true) -> !llvm.ptr
+    %it = omp.iterator(%iv: i64) = (%c0 to %c3 step %c1) {
+      %baddr = llvm.getelementptr %desc[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
+      %bounds = omp.map.bounds lower_bound(%iv : i64) upper_bound(%iv : i64) extent(%c4 : i64) stride(%c4 : i64) start_idx(%c0 : i64) stride_in_bytes(true)
+      %m = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
+      omp.yield(%m : !llvm.ptr)
+    } -> !omp.iterated<!llvm.ptr>
+    omp.declare_mapper.info map_entries(%parent, %mord, %mdesc : !llvm.ptr, !llvm.ptr, !llvm.ptr) map_iterated(%it : !omp.iterated<!llvm.ptr>)
+  }
+
+  llvm.func @target_data_shared_pointee(%addr : !llvm.ptr) {
+    %map = omp.map.info var_ptr(%addr : !llvm.ptr, !llvm.struct<"s_shared", (i32, struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>)>) map_clauses(tofrom) capture(ByRef) mapper(@mapper_shared_pointee) name("") -> !llvm.ptr
+    omp.target_data map_entries(%map : !llvm.ptr) {}
+    llvm.return
+  }
+}
+
+// CHECK-LABEL: define internal void @.omp_mapper.mapper_shared_pointee
+// CHECK-NOT: omp.component.push
+// CHECK: omp.pteeparent.push:
+// CHECK-NOT: omp.component.push
+// CHECK: omp.attach.push:
+// CHECK-NOT: omp.component.push
+// CHECK: omp.arraymap.exit:
+
+// -----
+
+// Elements with a mapper of their own: the child mapper maps the element's
+// members as entries of their own inside the parent, so the element it is
+// given carries no MEMBER_OF.
+
+module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
+  omp.declare_mapper @inner_pointee : !llvm.struct<"e_ptee", (i32, i32)> {
+  ^bb0(%arg: !llvm.ptr):
+    %x = llvm.getelementptr %arg[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<"e_ptee", (i32, i32)>
+    %mx = omp.map.info var_ptr(%x : !llvm.ptr, i32) map_clauses(tofrom) capture(ByRef) name("") -> !llvm.ptr
+    omp.declare_mapper.info map_entries(%mx : !llvm.ptr)
+  }
+
+  omp.declare_mapper @mapper_child_pointee : !llvm.struct<"s_child", (struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>)> {
+  ^bb0(%arg: !llvm.ptr):
+    %c0 = llvm.mlir.constant(0 : i64) : i64
+    %c1 = llvm.mlir.constant(1 : i64) : i64
+    %c3 = llvm.mlir.constant(3 : i64) : i64
+    %c8 = llvm.mlir.constant(8 : i64) : i64
+    %desc = llvm.getelementptr %arg[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<"s_child", (struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>)>
+    %mdesc = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(always, to) capture(ByRef) name("") -> !llvm.ptr
+    %parent = omp.map.info var_ptr(%arg : !llvm.ptr, !llvm.struct<"s_child", (struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>)>) map_clauses(storage) capture(ByRef) members(%mdesc : [0] : !llvm.ptr) name("") partial_map(true) -> !llvm.ptr
+    %it = omp.iterator(%iv: i64) = (%c0 to %c3 step %c1) {
+      %baddr = llvm.getelementptr %desc[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
+      %bounds = omp.map.bounds lower_bound(%iv : i64) upper_bound(%iv : i64) extent(%c3 : i64) stride(%c8 : i64) start_idx(%c0 : i64) stride_in_bytes(true)
+      %m = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, !llvm.struct<"e_ptee", (i32, i32)>) bounds(%bounds) mapper(@inner_pointee) name("") -> !llvm.ptr
+      omp.yield(%m : !llvm.ptr)
+    } -> !omp.iterated<!llvm.ptr>
+    omp.declare_mapper.info map_entries(%parent, %mdesc : !llvm.ptr, !llvm.ptr) map_iterated(%it : !omp.iterated<!llvm.ptr>)
+  }
+
+  llvm.func @target_data_child_pointee(%addr : !llvm.ptr) {
+    %map = omp.map.info var_ptr(%addr : !llvm.ptr, !llvm.struct<"s_child", (struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>)>) map_clauses(tofrom) capture(ByRef) mapper(@mapper_child_pointee) name("") -> !llvm.ptr
+    omp.target_data map_entries(%map : !llvm.ptr) {}
+    llvm.return
+  }
+}
+
+// CHECK-LABEL: define internal void @.omp_mapper.mapper_child_pointee
+// CHECK: omp.pteeparent.push:
+// CHECK: omp_mapper.iterator.body:
+// CHECK-NOT: add nuw i64 3,
+// CHECK: %[[CTYPE:.*]] = phi i64 [ 0, %{{.*}} ], [ 1, %{{.*}} ], [ 2, %{{.*}} ], [ 3, %{{.*}} ]
+// CHECK: %[[CTYPE_MODS:.*]] = or i64 %[[CTYPE]], %{{.*}}
+// CHECK: call void @.omp_mapper.inner_pointee(ptr %{{.*}}, ptr %{{.*}}, ptr %{{.*}}, i64 %{{.*}}, i64 %[[CTYPE_MODS]], ptr null)
+
+// -----
+
+// Elements of two ALLOCATABLE components and no other member: the variable's
+// partial parent groups only the two descriptors, so it is pushed only when
+// one of them is, and an empty iterator maps nothing of the variable.
+
+module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
+  omp.declare_mapper @mapper_two_pointees : !llvm.struct<"s_two", (struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>, struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>, i32)> {
+  ^bb0(%arg: !llvm.ptr):
+    %c0 = llvm.mlir.constant(0 : i64) : i64
+    %c1 = llvm.mlir.constant(1 : i64) : i64
+    %c4 = llvm.mlir.constant(4 : i64) : i64
+    %desca = llvm.getelementptr %arg[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<"s_two", (struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>, struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>, i32)>
+    %descb = llvm.getelementptr %arg[0, 1] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<"s_two", (struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>, struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>, i32)>
+    %ma = omp.map.info var_ptr(%desca : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(always, to) capture(ByRef) name("") -> !llvm.ptr
+    %mb = omp.map.info var_ptr(%descb : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(always, to) capture(ByRef) name("") -> !llvm.ptr
+    %parent = omp.map.info var_ptr(%arg : !llvm.ptr, !llvm.struct<"s_two", (struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>, struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>, i32)>) map_clauses(storage) capture(ByRef) members(%ma, %mb : [0], [1] : !llvm.ptr, !llvm.ptr) name("") partial_map(true) -> !llvm.ptr
+    %n = llvm.getelementptr %arg[0, 2] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<"s_two", (struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>, struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>, i32)>
+    %nval = llvm.load %n : !llvm.ptr -> i32
+    %ub = llvm.sext %nval : i32 to i64
+    %ita = omp.iterator(%iv: i64) = (%c0 to %ub step %c1) {
+      %baddr = llvm.getelementptr %desca[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
+      %bounds = omp.map.bounds lower_bound(%iv : i64) upper_bound(%iv : i64) extent(%ub : i64) stride(%c4 : i64) start_idx(%c0 : i64) stride_in_bytes(true)
+      %m = omp.map.info var_ptr(%desca : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
+      omp.yield(%m : !llvm.ptr)
+    } -> !omp.iterated<!llvm.ptr>
+    %itb = omp.iterator(%iv: i64) = (%c0 to %ub step %c1) {
+      %baddr = llvm.getelementptr %descb[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
+      %bounds = omp.map.bounds lower_bound(%iv : i64) upper_bound(%iv : i64) extent(%ub : i64) stride(%c4 : i64) start_idx(%c0 : i64) stride_in_bytes(true)
+      %m = omp.map.info var_ptr(%descb : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
+      omp.yield(%m : !llvm.ptr)
+    } -> !omp.iterated<!llvm.ptr>
+    omp.declare_mapper.info map_entries(%parent, %ma, %mb : !llvm.ptr, !llvm.ptr, !llvm.ptr) map_iterated(%ita, %itb : !omp.iterated<!llvm.ptr>, !omp.iterated<!llvm.ptr>)
+  }
+
+  llvm.func @target_data_two_pointees(%addr : !llvm.ptr) {
+    %map = omp.map.info var_ptr(%addr : !llvm.ptr, !llvm.struct<"s_two", (struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>, struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>, i32)>) map_clauses(tofrom) capture(ByRef) mapper(@mapper_two_pointees) name("") -> !llvm.ptr
+    omp.target_data map_entries(%map : !llvm.ptr) {}
+    llvm.return
+  }
+}
+
+// CHECK-LABEL: define internal void @.omp_mapper.mapper_two_pointees
+// CHECK: %[[HAS_TRIPS_A:.*]] = icmp ne i64 %{{.*}}, 0
+// CHECK: %[[HAS_TRIPS_B:.*]] = icmp ne i64 %{{.*}}, 0
+// CHECK: %[[ANY_A:.*]] = or i1 {{.*}}%[[HAS_TRIPS_A]]
+// CHECK: %[[ANY:.*]] = or i1 %[[ANY_A]], %[[HAS_TRIPS_B]]
+// CHECK: br i1 %[[ANY]], label %omp.iterparent.push, label %omp.iterparent.cont
+// CHECK: omp.iterparent.push:
+// CHECK: call void @__tgt_push_mapper_component(
+// CHECK: omp.iterparent.cont:
+//
+// The descriptors' MEMBER_OF counts the parent whether or not it was pushed.
+// CHECK: %[[NUM:.*]] = call i64 @__tgt_mapper_num_components(ptr %{{.*}})
+// CHECK: sub i64 %[[NUM]], 1
+// CHECK: br i1 %[[HAS_TRIPS_A]], label %omp.component.push, label %omp.component.cont
+// CHECK: br i1 %[[HAS_TRIPS_B]], label %omp.component.push{{.*}}, label %omp.component.cont
+
+// -----
+
+// Elements of an ALLOCATABLE component and of a plain array component, with no
+// other member mapped. The descriptor and the plain array's elements are both
+// parts of the variable, so the variable's partial parent groups them and
+// spans both. It is pushed when either of them is.
+
+module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
+  omp.declare_mapper @mapper_pointee_and_plain : !llvm.struct<"s_mixed", (i32, struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>, array<6 x i32>)> {
+  ^bb0(%arg: !llvm.ptr):
+    %c0 = llvm.mlir.constant(0 : i64) : i64
+    %c1 = llvm.mlir.constant(1 : i64) : i64
+    %c4 = llvm.mlir.constant(4 : i64) : i64
+    %c5 = llvm.mlir.constant(5 : i64) : i64
+    %desc = llvm.getelementptr %arg[0, 1] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<"s_mixed", (i32, struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>, array<6 x i32>)>
+    %mdesc = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(always, to) capture(ByRef) name("") -> !llvm.ptr
+    %parent = omp.map.info var_ptr(%arg : !llvm.ptr, !llvm.struct<"s_mixed", (i32, struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>, array<6 x i32>)>) map_clauses(storage) capture(ByRef) members(%mdesc : [1] : !llvm.ptr) name("") partial_map(true) -> !llvm.ptr
+    %n = llvm.getelementptr %arg[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<"s_mixed", (i32, struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>, array<6 x i32>)>
+    %nval = llvm.load %n : !llvm.ptr -> i32
+    %ub = llvm.sext %nval : i32 to i64
+    %itf = omp.iterator(%iv: i64) = (%c0 to %ub step %c1) {
+      %field = llvm.getelementptr %arg[0, 2] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<"s_mixed", (i32, struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>, array<6 x i32>)>
+      %bounds = omp.map.bounds lower_bound(%iv : i64) upper_bound(%iv : i64) extent(%c5 : i64) stride(%c1 : i64) start_idx(%c0 : i64)
+      %m = omp.map.info var_ptr(%field : !llvm.ptr, !llvm.array<6 x i32>) map_clauses(tofrom) capture(ByRef) bounds(%bounds) name("") -> !llvm.ptr
+      omp.yield(%m : !llvm.ptr)
+    } -> !omp.iterated<!llvm.ptr>
+    %ita = omp.iterator(%iv: i64) = (%c0 to %ub step %c1) {
+      %baddr = llvm.getelementptr %desc[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
+      %bounds = omp.map.bounds lower_bound(%iv : i64) upper_bound(%iv : i64) extent(%ub : i64) stride(%c4 : i64) start_idx(%c0 : i64) stride_in_bytes(true)
+      %m = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
+      omp.yield(%m : !llvm.ptr)
+    } -> !omp.iterated<!llvm.ptr>
+    omp.declare_mapper.info map_entries(%parent, %mdesc : !llvm.ptr, !llvm.ptr) map_iterated(%itf, %ita : !omp.iterated<!llvm.ptr>, !omp.iterated<!llvm.ptr>)
+  }
+
+  llvm.func @target_data_pointee_and_plain(%addr : !llvm.ptr) {
+    %map = omp.map.info var_ptr(%addr : !llvm.ptr, !llvm.struct<"s_mixed", (i32, struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>, array<6 x i32>)>) map_clauses(tofrom) capture(ByRef) mapper(@mapper_pointee_and_plain) name("") -> !llvm.ptr
+    omp.target_data map_entries(%map : !llvm.ptr) {}
+    llvm.return
+  }
+}
+
+// CHECK-LABEL: define internal void @.omp_mapper.mapper_pointee_and_plain
+// CHECK: %[[HAS_TRIPS_F:.*]] = icmp ne i64 %{{.*}}, 0
+// CHECK: %[[ANY:.*]] = or i1 {{.*}}%[[HAS_TRIPS_F]]
+// CHECK: %[[HAS_TRIPS_A:.*]] = icmp ne i64 %{{.*}}, 0
+//
+// The parent, storage only (map type 0), spans the descriptor and, when there
+// are any, the plain array's elements.
+// CHECK: %[[PCOND:.*]] = or i1 %[[ANY]], %[[HAS_TRIPS_A]]
+// CHECK: %[[DBEGIN:.*]] = ptrtoint ptr %[[DESC:.*]] to i64
+// CHECK: %[[DMIN:.*]] = call i64 @llvm.umin.i64(i64 %[[DBEGIN]], i64 %{{.*}})
+// CHECK: %omp.iterparent.begin.merged = select i1 %[[ANY]], i64 %[[DMIN]], i64 %[[DBEGIN]]
+// CHECK: %omp.iterparent.end.merged = select i1 %[[ANY]], i64 %{{.*}}, i64 %{{.*}}
+// CHECK: %[[PPTR:.*]] = inttoptr i64 %omp.iterparent.begin.merged to ptr
+// CHECK: %[[PSIZE:.*]] = sub i64 %omp.iterparent.end.merged, %omp.iterparent.begin.merged
+// CHECK: br i1 %[[PCOND]], label %omp.iterparent.push, label %omp.iterparent.cont
+// CHECK: omp.iterparent.push:
+// CHECK: %omp.maptype = phi i64 [ 0, %omp.type.alloc ], [ 0, %omp.type.to ], [ 0, %omp.type.from ], [ 0, %omp.type.to.else ]
+// CHECK: call void @__tgt_push_mapper_component(ptr %{{.*}}, ptr %omp.arraymap.ptrcurrent, ptr %[[PPTR]], i64 %[[PSIZE]], i64 %{{.*}}, ptr @{{.*}})
+// CHECK: omp.iterparent.cont:
+// CHECK: %[[NUM:.*]] = call i64 @__tgt_mapper_num_components(ptr %{{.*}})
+// CHECK: %[[BASE:.*]] = sub i64 %[[NUM]], 1
+// CHECK: %[[SHIFTED:.*]] = shl i64 %[[BASE]], 48
+//
+// The descriptor, MEMBER_OF(1) | ALWAYS | TO, is pushed only with the
+// ALLOCATABLE's elements.
+// CHECK: br i1 %[[HAS_TRIPS_A]], label %omp.component.push, label %omp.component.cont
+// CHECK: omp.component.push:
+// CHECK: add nuw i64 281474976710661, %[[SHIFTED]]
+// CHECK: call void @__tgt_push_mapper_component(ptr %{{.*}}, ptr %[[DESC]], ptr %[[DESC]], i64 48, i64 %{{.*}}, ptr @{{.*}})
+//
+// The plain array's elements, MEMBER_OF(1) | TOFROM.
+// CHECK: omp_mapper.iterator.body:
+// CHECK: add nuw i64 281474976710659, %[[SHIFTED]]
+// CHECK: call void @__tgt_push_mapper_component(ptr %{{.*}}, ptr %{{.*}}, ptr %{{.*}}, i64 %{{.*}}, i64 %{{.*}}, ptr null)
+
+// -----
+
+// One member mapped statically and elements of a plain array component: the
+// member alone would be mapped as an individual entry, so the variable's
+// partial parent is kept for the elements and spans the member too. It is
+// pushed unconditionally, as the member always is.
+
+module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
+  omp.declare_mapper @mapper_member_and_plain : !llvm.struct<"s_one", (i32, array<4 x i32>, array<6 x i32>)> {
+  ^bb0(%arg: !llvm.ptr):
+    %c0 = llvm.mlir.constant(0 : i64) : i64
+    %c1 = llvm.mlir.constant(1 : i64) : i64
+    %c2 = llvm.mlir.constant(2 : i64) : i64
+    %c5 = llvm.mlir.constant(5 : i64) : i64
+    %n = llvm.getelementptr %arg[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<"s_one", (i32, array<4 x i32>, array<6 x i32>)>
+    %mn = omp.map.info var_ptr(%n : !llvm.ptr, i32) map_clauses(to) capture(ByRef) name("") -> !llvm.ptr
+    %parent = omp.map.info var_ptr(%arg : !llvm.ptr, !llvm.struct<"s_one", (i32, array<4 x i32>, array<6 x i32>)>) map_clauses(storage) capture(ByRef) members(%mn : [0] : !llvm.ptr) name("") partial_map(true) -> !llvm.ptr
+    %it = omp.iterator(%iv: i64) = (%c0 to %c2 step %c1) {
+      %field = llvm.getelementptr %arg[0, 2] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<"s_one", (i32, array<4 x i32>, array<6 x i32>)>
+      %bounds = omp.map.bounds lower_bound(%iv : i64) upper_bound(%iv : i64) extent(%c5 : i64) stride(%c1 : i64) start_idx(%c0 : i64)
+      %m = omp.map.info var_ptr(%field : !llvm.ptr, !llvm.array<6 x i32>) map_clauses(tofrom) capture(ByRef) bounds(%bounds) name("") -> !llvm.ptr
+      omp.yield(%m : !llvm.ptr)
+    } inclusive -> !omp.iterated<!llvm.ptr>
+    omp.declare_mapper.info map_entries(%parent, %mn : !llvm.ptr, !llvm.ptr) map_iterated(%it : !omp.iterated<!llvm.ptr>)
+  }
+
+  llvm.func @target_data_member_and_plain(%addr : !llvm.ptr) {
+    %map = omp.map.info var_ptr(%addr : !llvm.ptr, !llvm.struct<"s_one", (i32, array<4 x i32>, array<6 x i32>)>) map_clauses(tofrom) capture(ByRef) mapper(@mapper_member_and_plain) name("") -> !llvm.ptr
+    omp.target_data map_entries(%map : !llvm.ptr) {}
+    llvm.return
+  }
+}
+
+// CHECK-LABEL: define internal void @.omp_mapper.mapper_member_and_plain
+// The parent, storage only (map type 0), spans the member and the elements.
+// CHECK-NOT: omp.iterparent.push
+// CHECK: omp.it.cont:
+// CHECK: %[[NBEGIN:.*]] = ptrtoint ptr %[[N:.*]] to i64
+// CHECK: %[[NMIN:.*]] = call i64 @llvm.umin.i64(i64 %[[NBEGIN]], i64 %{{.*}})
+// CHECK: %omp.iterparent.begin.merged = select i1 true, i64 %[[NMIN]], i64 %[[NBEGIN]]
+// CHECK: %[[PPTR2:.*]] = inttoptr i64 %omp.iterparent.begin.merged to ptr
+// CHECK: %[[PSIZE2:.*]] = sub i64 %omp.iterparent.end.merged, %omp.iterparent.begin.merged
+// CHECK: %[[NUM2:.*]] = call i64 @__tgt_mapper_num_components(ptr %{{.*}})
+// CHECK: %[[SHIFTED2:.*]] = shl i64 %[[NUM2]], 48
+// CHECK-NOT: omp.iterparent.push
+// CHECK: %omp.maptype = phi i64 [ 0, %omp.type.alloc ], [ 0, %omp.type.to ], [ 0, %omp.type.from ], [ 0, %omp.type.to.else ]
+// CHECK: call void @__tgt_push_mapper_component(ptr %{{.*}}, ptr %omp.arraymap.ptrcurrent, ptr %[[PPTR2]], i64 %[[PSIZE2]], i64 %{{.*}}, ptr @{{.*}})
+//
+// The member, MEMBER_OF(1) | TO, and the elements, MEMBER_OF(1) | TOFROM.
+// CHECK: add nuw i64 281474976710657, %[[SHIFTED2]]
+// CHECK: call void @__tgt_push_mapper_component(ptr %{{.*}}, ptr %[[N]], ptr %[[N]], i64 4, i64 %{{.*}}, ptr @{{.*}})
+// CHECK: omp_mapper.iterator.body:
+// CHECK: add nuw i64 281474976710659, %[[SHIFTED2]]
+// CHECK: call void @__tgt_push_mapper_component(ptr %{{.*}}, ptr %{{.*}}, ptr %{{.*}}, i64 %{{.*}}, i64 %{{.*}}, ptr null)

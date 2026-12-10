@@ -723,10 +723,15 @@ static LogicalResult checkImplementationStatus(Operation &op) {
   // `declare_mapper.info` supports a single-dimension iterator whose region
   // (which may itself span several blocks) yields one member-free omp.map.info
   // for a locator described by var_ptr + bounds, or by a descriptor in
-  // var_ptr with its base address in var_ptr_ptr + bounds. Anything else
-  // falls back to the generic (not yet implemented) diagnostic above.
+  // var_ptr with its base address in var_ptr_ptr + bounds, a descriptor being
+  // attached to the elements of one such entry only. Entries of the first kind
+  // with a mapper of their own are not supported beside one of the second.
+  // Anything else falls back to the generic (not yet implemented) diagnostic
+  // above.
   auto checkDeclareMapperMap = [&todo](omp::DeclareMapperInfoOp op,
                                        LogicalResult &result) {
+    llvm::DenseSet<Value> descriptors;
+    bool hasInVariableChildMapper = false;
     for (Value iterVal : op.getMapIterated()) {
       auto itersOp = iterVal.getDefiningOp<omp::IteratorOp>();
       bool supported = itersOp && itersOp.getLoopLowerBounds().size() == 1;
@@ -736,9 +741,13 @@ static LogicalResult checkImplementationStatus(Operation &op) {
         if (supported) {
           auto mapInfoOp =
               yieldOp.getResults()[0].getDefiningOp<omp::MapInfoOp>();
-          supported =
-              mapInfoOp && mapInfoOp.getMembers().empty() &&
-              mapInfoOp.getMapCaptureType() == omp::VariableCaptureKind::ByRef;
+          supported = mapInfoOp && mapInfoOp.getMembers().empty() &&
+                      mapInfoOp.getMapCaptureType() ==
+                          omp::VariableCaptureKind::ByRef &&
+                      (!mapInfoOp.getVarPtrPtr() ||
+                       descriptors.insert(mapInfoOp.getVarPtr()).second);
+          if (supported && !mapInfoOp.getVarPtrPtr() && mapInfoOp.getMapperId())
+            hasInVariableChildMapper = true;
         }
       }
       if (!supported) {
@@ -746,6 +755,12 @@ static LogicalResult checkImplementationStatus(Operation &op) {
         return;
       }
     }
+    // A pointee entry adds its descriptor to the variable's members, and
+    // elements of the variable that a mapper of their own maps are then not
+    // copied to the device unless a map of the whole variable copies them
+    // (not looked for here).
+    if (hasInVariableChildMapper && !descriptors.empty())
+      result = todo("map/motion clause with iterator modifier");
   };
 
   LogicalResult result = success();
@@ -9057,7 +9072,8 @@ static void processMapWithMembersOf(LLVM::ModuleTranslation &moduleTranslation,
                                     llvm::OpenMPIRBuilder &ompBuilder,
                                     DataLayout &dl, MapInfosTy &combinedInfo,
                                     MapInfoData &mapData, uint64_t mapDataIndex,
-                                    TargetDirectiveEnumTy targetDirective) {
+                                    TargetDirectiveEnumTy targetDirective,
+                                    bool parentForSingleMember) {
   assert(!ompBuilder.Config.isTargetDevice() &&
          "function only supported for host device codegen");
 
@@ -9066,8 +9082,10 @@ static void processMapWithMembersOf(LLVM::ModuleTranslation &moduleTranslation,
 
   // If we have a partial map (no parent referenced in the map clauses of the
   // directive, only members) and only a single member, we do not need to bind
-  // the map of the member to the parent, we can pass the member separately.
-  if (parentClause.getMembers().size() == 1 && parentClause.getPartialMap()) {
+  // the map of the member to the parent, we can pass the member separately,
+  // unless the caller groups other entries under that parent.
+  if (parentClause.getMembers().size() == 1 && parentClause.getPartialMap() &&
+      !parentForSingleMember) {
     auto memberClause = llvm::cast<omp::MapInfoOp>(
         parentClause.getMembers()[0].getDefiningOp());
     int memberDataIdx = getMapDataMemberIdx(mapData, memberClause);
@@ -9214,12 +9232,15 @@ createAlteredByCaptureMap(MapInfoData &mapData,
   }
 }
 
-// Generate all map related information and fill the combinedInfo.
+// Generate all map related information and fill the combinedInfo. With
+// \p parentForSingleMember, a partial map with a single member still gets a
+// parent entry, for a caller that groups other entries under it.
 static void genMapInfos(llvm::IRBuilderBase &builder,
                         LLVM::ModuleTranslation &moduleTranslation,
                         DataLayout &dl, MapInfosTy &combinedInfo,
                         MapInfoData &mapData,
-                        TargetDirectiveEnumTy targetDirective) {
+                        TargetDirectiveEnumTy targetDirective,
+                        bool parentForSingleMember = false) {
   assert(!getOpenMPBuilder(moduleTranslation)->Config.isTargetDevice() &&
          "function only supported for host device codegen");
   // We wish to modify some of the methods in which arguments are
@@ -9249,7 +9270,8 @@ static void genMapInfos(llvm::IRBuilderBase &builder,
     auto mapInfoOp = dyn_cast<omp::MapInfoOp>(mapData.MapClause[i]);
     if (!mapInfoOp.getMembers().empty()) {
       processMapWithMembersOf(moduleTranslation, builder, *ompBuilder, dl,
-                              combinedInfo, mapData, i, targetDirective);
+                              combinedInfo, mapData, i, targetDirective,
+                              parentForSingleMember);
       continue;
     }
 
@@ -9377,10 +9399,12 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
     // of their own, reached through the component's descriptor. Lowering
     // gives such an entry the descriptor as var_ptr and its base address as
     // var_ptr_ptr (the shape of the data entry of an ordinary descriptor map)
-    // and maps the descriptor itself as a static member. Here the elements
-    // get a storage-only parent of their own spanning them, and an ATTACH
-    // entry making the device descriptor point at them, both pushed only
-    // when the iterator has elements (see DynamicSegment::PointeeParentBegin).
+    // and maps the descriptor itself as a static member with the same var_ptr.
+    // Here the elements get a storage-only parent of their own spanning them,
+    // and an ATTACH entry making the device descriptor point at them. The
+    // parent, the ATTACH entry and (unless something else maps it too) the
+    // descriptor are pushed only when the iterator has elements (see
+    // DynamicSegment::PointeeParentBegin and MapInfosTy::ComponentConds).
     struct IteratedEntryInfo {
       mlir::omp::IteratorOp itersOp;
       mlir::omp::MapInfoOp mapInfoOp;
@@ -9548,21 +9572,24 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
           captureBase ? builder.CreateLoad(builder.getPtrTy(), baseSlot)
                       : nullptr};
     };
+    bool mapsWholeVariable = false;
+    for (Value mapVar : mapVars) {
+      auto mapOp = cast<omp::MapInfoOp>(mapVar.getDefiningOp());
+      if (mapOp.getVarPtr() != declMapperOp.getSymVal())
+        continue;
+      // A partial map with a single member is emitted as an individual map
+      // of that member (see processMapWithMembersOf), with no parent
+      // component, unless iterated elements of the variable need one. Their
+      // parent must then also span that member, or the member and the
+      // elements would be separate mappings within the variable.
+      if (mapOp.getPartialMap() && mapOp.getMembers().size() == 1 &&
+          !hasInVariableEntries)
+        continue;
+      hasStaticParent = true;
+      if (!mapOp.getPartialMap() && mapOp.getBounds().empty())
+        mapsWholeVariable = true;
+    }
     if (hasInVariableEntries) {
-      bool mapsWholeVariable = false;
-      for (Value mapVar : mapVars) {
-        auto mapOp = cast<omp::MapInfoOp>(mapVar.getDefiningOp());
-        if (mapOp.getVarPtr() != declMapperOp.getSymVal())
-          continue;
-        // A partial map with a single member is emitted as an individual map
-        // of that member (see processMapWithMembersOf), so there is no parent
-        // component to attach the iterated elements to.
-        if (mapOp.getPartialMap() && mapOp.getMembers().size() == 1)
-          continue;
-        hasStaticParent = true;
-        if (!mapOp.getPartialMap() && mapOp.getBounds().empty())
-          mapsWholeVariable = true;
-      }
       if (!mapsWholeVariable) {
         // Span of all in-variable iterated elements as [spanBegin, spanEnd)
         // integers, meaningful only when anyTrips.
@@ -9619,8 +9646,9 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
       }
     }
 
-    // Pointee storage: one span, parent and attach entry per iterator, as
-    // different iterators may belong to different descriptors.
+    // Pointee storage: one span, parent and attach entry per pointee entry.
+    // Different entries belong to different descriptors: lowering gives a
+    // descriptor at most one (see checkImplementationStatus).
     struct PointeeSpan {
       llvm::Value *hasTrips, *begin, *end, *base;
     };
@@ -9638,7 +9666,66 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
     }
 
     genMapInfos(builder, moduleTranslation, dl, combinedInfo, mapData,
-                targetDirective);
+                targetDirective,
+                /*parentForSingleMember=*/hasInVariableEntries);
+
+    // The descriptor of a pointee entry is a static member that lowering maps
+    // with the value the entry keeps in var_ptr. Like the parent and the
+    // ATTACH entry, it is pushed only when the iterator has elements, so the
+    // list item maps nothing for an empty iterator. It is pushed regardless
+    // when something else maps it too: the whole variable, or another
+    // component with the same base and begin, such as the descriptor map of an
+    // ordinary locator of the same array once both share the descriptor value.
+    if (!mapsWholeVariable) {
+      for (auto [i, info] : llvm::enumerate(iteratedEntries)) {
+        if (!info.isPointee)
+          continue;
+        llvm::Value *descriptor =
+            moduleTranslation.lookupValue(info.mapInfoOp.getVarPtr());
+        llvm::SmallVector<unsigned, 1> descriptorIdxs;
+        for (unsigned k = 0, e = combinedInfo.BasePointers.size(); k != e; ++k)
+          if (combinedInfo.BasePointers[k] == descriptor &&
+              combinedInfo.Pointers[k] == descriptor)
+            descriptorIdxs.push_back(k);
+        if (descriptorIdxs.size() == 1)
+          combinedInfo.ComponentConds[descriptorIdxs.front()] =
+              pointeeSpans[i].hasTrips;
+      }
+
+      // A partial parent of the variable whose members are all such
+      // descriptors is needed only when one of them is pushed, or when it also
+      // groups iterated elements of the variable (see below).
+      if (!combinedInfo.ComponentConds.empty() &&
+          !combinedInfo.LeadingParentCond &&
+          !combinedInfo.ComponentConds.count(0) &&
+          combinedInfo.BasePointers[0] == ptrPHI &&
+          (combinedInfo.Types[0] &
+           llvm::omp::OpenMPOffloadMappingFlags::OMP_MAP_MEMBER_OF) ==
+              llvm::omp::OpenMPOffloadMappingFlags::OMP_MAP_NONE) {
+        llvm::omp::OpenMPOffloadMappingFlags parentMemberOf =
+            ompBuilder->getMemberOfFlag(0);
+        llvm::SmallVector<llvm::Value *, 2> memberConds;
+        bool allConditional = true;
+        for (unsigned k = 1, e = combinedInfo.Types.size(); k != e; ++k) {
+          if ((combinedInfo.Types[k] &
+               llvm::omp::OpenMPOffloadMappingFlags::OMP_MAP_MEMBER_OF) !=
+              parentMemberOf)
+            continue;
+          llvm::Value *cond = combinedInfo.ComponentConds.lookup(k);
+          if (!cond) {
+            allConditional = false;
+            break;
+          }
+          memberConds.push_back(cond);
+        }
+        if (allConditional && !memberConds.empty()) {
+          llvm::Value *parentCond = anyTrips ? anyTrips : builder.getFalse();
+          for (llvm::Value *cond : memberConds)
+            parentCond = builder.CreateOr(parentCond, cond);
+          combinedInfo.LeadingParentCond = parentCond;
+        }
+      }
+    }
 
     llvm::omp::OpenMPOffloadMappingFlags iteratedMemberOf =
         llvm::omp::OpenMPOffloadMappingFlags::OMP_MAP_NONE;
