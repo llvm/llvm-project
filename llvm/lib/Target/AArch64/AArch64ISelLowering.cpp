@@ -20775,14 +20775,54 @@ AArch64TargetLowering::isDesirableToCommuteWithShift(const SDNode *N,
 }
 
 bool AArch64TargetLowering::isDesirableToCommuteXorWithShift(
-    bool IsShl, const APInt &XorMask, unsigned ShiftAmt, bool IsVector) const {
-  assert(ShiftAmt < XorMask.getBitWidth() && "Expected valid shift amount");
+    const SDNode *N) const {
+  assert(N->getOpcode() == ISD::XOR &&
+         (N->getOperand(0).getOpcode() == ISD::SHL ||
+          N->getOperand(0).getOpcode() == ISD::SRL) &&
+         "Expected XOR(SHIFT) pattern");
 
-  // Only commute scalar shifts whose entire NOT mask is a hidden shifted mask.
-  if (IsVector)
+  // Only commute if the entire NOT mask is a hidden shifted mask.
+  auto *XorC = dyn_cast<ConstantSDNode>(N->getOperand(1));
+  auto *ShiftC = dyn_cast<ConstantSDNode>(N->getOperand(0).getOperand(1));
+  if (XorC && ShiftC) {
+    unsigned MaskIdx, MaskLen;
+    if (XorC->getAPIntValue().isShiftedMask(MaskIdx, MaskLen)) {
+      unsigned ShiftAmt = ShiftC->getZExtValue();
+      unsigned BitWidth = N->getValueType(0).getScalarSizeInBits();
+      if (N->getOperand(0).getOpcode() == ISD::SHL)
+        return MaskIdx == ShiftAmt && MaskLen == (BitWidth - ShiftAmt);
+      return MaskIdx == 0 && MaskLen == (BitWidth - ShiftAmt);
+    }
+  }
+
+  return false;
+}
+
+bool AArch64TargetLowering::isDesirableToCommuteXorWithShift(
+    const MachineInstr &MI) const {
+  assert(MI.getOpcode() == TargetOpcode::G_XOR && "Expected G_XOR");
+  const MachineRegisterInfo &MRI = MI.getMF()->getRegInfo();
+  const MachineInstr *Shift = MRI.getVRegDef(MI.getOperand(1).getReg());
+  assert((Shift->getOpcode() == TargetOpcode::G_SHL ||
+          Shift->getOpcode() == TargetOpcode::G_LSHR) &&
+         "Expected G_XOR(SHIFT) pattern");
+
+  // Only commute scalars whose entire NOT mask is a hidden shifted mask.
+  LLT Ty = MRI.getType(MI.getOperand(0).getReg());
+  if (Ty.isVector())
     return false;
-  APInt Ones = APInt::getAllOnes(XorMask.getBitWidth());
-  return XorMask == (IsShl ? Ones.shl(ShiftAmt) : Ones.lshr(ShiftAmt));
+  auto XorC =
+      getIConstantVRegValWithLookThrough(MI.getOperand(2).getReg(), MRI);
+  auto ShiftC =
+      getIConstantVRegValWithLookThrough(Shift->getOperand(2).getReg(), MRI);
+  unsigned BitWidth = Ty.getSizeInBits();
+  if (!XorC || !ShiftC || ShiftC->Value.uge(BitWidth))
+    return false;
+  unsigned ShiftAmt = ShiftC->Value.getZExtValue();
+  APInt Ones = APInt::getAllOnes(BitWidth);
+  return XorC->Value == (Shift->getOpcode() == TargetOpcode::G_SHL
+                             ? Ones.shl(ShiftAmt)
+                             : Ones.lshr(ShiftAmt));
 }
 
 // Return true if all users of N are ADDs used by loads/stores of suitable type

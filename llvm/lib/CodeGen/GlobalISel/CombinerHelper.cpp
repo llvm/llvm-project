@@ -9301,8 +9301,7 @@ bool CombinerHelper::simplifyDemandedBitsImpl(MachineInstr &MI, unsigned OpNo,
           Ones = ShiftOpc == TargetOpcode::G_SHL ? Ones.shl(*Amt)
                                                  : Ones.lshr(*Amt);
           if ((Demanded & *C) == (Demanded & Ones) &&
-              TLI.isDesirableToCommuteXorWithShift(
-                  ShiftOpc == TargetOpcode::G_SHL, *C, *Amt, OpTy.isVector()))
+              TLI.isDesirableToCommuteXorWithShift(*DefMI))
             return BuildReplacement([&]() {
               auto Mask = Builder.buildConstant(OpTy, APInt::getAllOnes(BW));
               auto Not =
