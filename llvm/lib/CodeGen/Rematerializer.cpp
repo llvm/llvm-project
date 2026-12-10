@@ -203,7 +203,7 @@ void Rematerializer::transferUserImpl(RegisterIdx FromRegIdx,
       if (DefMI == &UserMI)
         continue;
       for (const MachineOperand &MO : DefMI->all_uses()) {
-        if (MO.getReg() == FromReg && MO.readsReg()) {
+        if (MO.getReg() == FromReg) {
           if (IsNewDep)
             UserDeps.push_back(ToRegIdx);
           return;
@@ -311,10 +311,6 @@ void Rematerializer::deleteReg(RegisterIdx RootIdx) {
       DefMI->eraseFromParent();
     }
     LIS.removeInterval(DefReg);
-    // Undef operands, which are not tracked as users, may still reference the
-    // register. It must keep an empty live interval in that case.
-    if (!MRI.reg_nodbg_empty(DefReg))
-      LIS.createEmptyInterval(DefReg);
     DeleteReg.Defs.clear();
   }
 
@@ -401,7 +397,7 @@ void Rematerializer::DeadDefDelegate::LRE_WillEraseInstruction(
     SmallDenseSet<Register, 2> UsedRegs;
     for (const MachineOperand &MO : MI->all_uses()) {
       Register Reg = MO.getReg();
-      if (!MO.readsReg() || (Reg.isVirtual() && !UsedRegs.insert(Reg).second))
+      if (Reg.isVirtual() && !UsedRegs.insert(Reg).second)
         continue;
       auto RematRegUse = Remater.RegToIdx.find(Reg);
       if (RematRegUse == Remater.RegToIdx.end())
@@ -587,13 +583,18 @@ void Rematerializer::addRegIfRematerializable(
   }
 
   // Collect the candidate's direct users, both rematerializable and
-  // unrematerializable. Instructions whose operands of the register are all
-  // undef do not read it and do not count as users.
+  // unrematerializable. Undef operands do not read the register; they are
+  // collected separately and do not make their instruction a user.
   const bool MoreThanOneDef = RematReg.Defs.size() > 1;
+  SmallVector<MachineOperand *> UndefUses;
   SmallPtrSet<MachineInstr *, 4> SeenUsers;
   for (MachineOperand &UseMO : MRI.use_nodbg_operands(DefReg)) {
+    if (UseMO.isUndef()) {
+      UndefUses.push_back(&UseMO);
+      continue;
+    }
     MachineInstr &UseMI = *UseMO.getParent();
-    if (!UseMO.readsReg() || !SeenUsers.insert(&UseMI).second)
+    if (!SeenUsers.insert(&UseMI).second)
       continue;
     // We are only interested in users that do not define part of the register.
     if (DefSet.contains(&UseMI))
@@ -653,7 +654,16 @@ void Rematerializer::addRegIfRematerializable(
     }
   }
 
-  // The register is rematerializable.
+  // The register is rematerializable. Move undef operands to a fresh register
+  // so that all non-debug uses of a rematerializable register actually read it
+  // and rematerializations never need to consider undef operands.
+  if (!UndefUses.empty()) {
+    Register UndefReg = MRI.cloneVirtualRegister(DefReg);
+    for (MachineOperand *UndefMO : UndefUses)
+      UndefMO->setReg(UndefReg);
+    LIS.createAndComputeVirtRegInterval(UndefReg);
+  }
+
   RematReg.Dependencies = RematDeps.takeVector();
   RegToIdx.insert({DefReg, Regs.size()});
   Regs.push_back(RematReg);
@@ -753,11 +763,6 @@ void Rematerializer::recreateReg(
   }
   const Reg &ModelReg = getReg(ModelRegIdx);
 
-  // The deleted register may have kept an empty interval if undef operands
-  // still referenced it. The interval is re-computed below.
-  if (LIS.hasInterval(DefReg))
-    LIS.removeInterval(DefReg);
-
   for (auto [DefMI, InsertPos] : zip_equal(ModelReg.Defs, Positions)) {
     TII.reMaterialize(*Regions[OriginReg.DefRegion].MBB, InsertPos, DefReg, 0,
                       *DefMI);
@@ -840,18 +845,17 @@ void Rematerializer::postRematerialization(
 
     SmallVector<MachineInstr *, 2> DefsUsingNewDep;
     for (MachineInstr *DefMI : RematReg.Defs) {
-      bool NewDefReadsReg = false;
+      bool NewDefHasReg = false;
       for (MachineOperand &MO : DefMI->operands()) {
         if (!MO.isReg() || MO.getReg() != OldReg)
           continue;
-        NewDefReadsReg |= MO.readsReg();
+        NewDefHasReg = true;
+        DefsUsingNewDep.push_back(DefMI);
         if (OldDepRegIdx != NewDepRegIdx)
           MO.substVirtReg(NewReg, 0, TRI);
       }
-      if (NewDefReadsReg) {
-        DefsUsingNewDep.push_back(DefMI);
+      if (NewDefHasReg)
         Regs[NewDepRegIdx].addUser(DefMI, RematReg.DefRegion);
-      }
     }
     assert(!DefsUsingNewDep.empty() && "no user of dependency");
     extendToNewUsers(NewDepRegIdx, DefsUsingNewDep);
@@ -889,7 +893,7 @@ void Rematerializer::extendToNewUsers(RegisterIdx RegIdx,
     // Derive register lanes read by that user.
     LaneBitmask RegMask;
     for (MachineOperand &MO : UserMI->all_uses()) {
-      if (MO.getReg() == DefReg && MO.readsReg()) {
+      if (MO.getReg() == DefReg) {
         unsigned SubIdx = MO.getSubReg();
         if (SubIdx == 0) {
           RegMask = FullLaneMask;

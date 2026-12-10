@@ -1442,7 +1442,8 @@ TEST_F(RematerializerTest, RecedeRegionBeginBeforeDebug) {
 /// treat them as users, preventing deletion of the original register after
 /// rematerialization and extending the live interval of the rematerialized
 /// register to them, which produced a live segment ending at an instruction
-/// that does not read it.
+/// that does not read it. Rematerializatier analysis now moves undef operands
+/// of rematerializable registers to fresh registers.
 TEST_F(RematerializerTest, UndefOperandIsNotUser) {
   StringRef MIRBody = R"MIR(
   bb.0:
@@ -1461,6 +1462,7 @@ TEST_F(RematerializerTest, UndefOperandIsNotUser) {
     Rematerializer::DependencyReuseInfo DRI;
     Rollbacker Rollback;
     RW->addListener(&Rollback);
+    const MachineRegisterInfo &MRI = RW.MF.getRegInfo();
 
     const unsigned MBB0 = 0, MBB1 = 1, MBB2 = 2;
     const RegisterIdx Cst0 = 0, Cst1 = 1;
@@ -1478,7 +1480,9 @@ TEST_F(RematerializerTest, UndefOperandIsNotUser) {
     };
 
     // Rematerializing both registers to their only user deletes the original
-    // registers, even though undef operands still reference them.
+    // registers, which are no longer referenced anywhere.
+    Register Reg0 = RW->getReg(Cst0).getDefReg();
+    Register Reg1 = RW->getReg(Cst1).getDefReg();
     const RegisterIdx RematCst0 = RW->rematerializeToRegion(Cst0, MBB1, DRI);
     const RegisterIdx RematCst1 =
         RW->rematerializeToRegion(Cst1, MBB1, DRI.clear());
@@ -1487,6 +1491,8 @@ TEST_F(RematerializerTest, UndefOperandIsNotUser) {
     EXPECT_REMAT(RematCst1, Cst1, MBB1, 1);
     EXPECT_FALSE(RW->getReg(Cst0).isAlive());
     EXPECT_FALSE(RW->getReg(Cst1).isAlive());
+    EXPECT_TRUE(MRI.reg_nodbg_empty(Reg0));
+    EXPECT_TRUE(MRI.reg_nodbg_empty(Reg1));
     RW.moveMIs(MBB0, MBB1, 2);
     ASSERT_REGION_SIZES();
 
