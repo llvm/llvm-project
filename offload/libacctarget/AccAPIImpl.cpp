@@ -82,13 +82,13 @@ void acc_free(void *data_dev) { ACC_API_NYI(); }
 int64_t acc_get_default_async(void) { ACC_API_NYI(); }
 
 int acc_get_device_num(acc_device_t dev_type) {
-  return DM->getDeviceNum(dev_type);
+  return getDM().getDeviceNum(dev_type);
 }
 
-acc_device_t acc_get_device_type(void) { return DM->getDeviceType(); }
+acc_device_t acc_get_device_type(void) { return getDM().getDeviceType(); }
 
 int acc_get_num_devices(acc_device_t dev_type) {
-  return DM->getNumDevices(dev_type);
+  return getDM().getNumDevices(dev_type);
 }
 
 size_t acc_get_property(int dev_num, acc_device_t dev_type,
@@ -161,10 +161,12 @@ bool acc_on_device(acc_device_t dev_type) { ACC_API_NYI(); }
 void acc_set_default_async(int64_t async_arg) { ACC_API_NYI(); }
 
 void acc_set_device_num(int dev_num, acc_device_t dev_type) {
-  DM->setDeviceNum(dev_type, dev_num);
+  getDM().setDeviceNum(dev_type, dev_num);
 }
 
-void acc_set_device_type(acc_device_t dev_type) { DM->setDeviceType(dev_type); }
+void acc_set_device_type(acc_device_t dev_type) {
+  getDM().setDeviceType(dev_type);
+}
 
 void acc_shutdown(acc_device_t dev_type) { ACC_API_NYI(); }
 

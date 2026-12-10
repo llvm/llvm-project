@@ -13,6 +13,13 @@
 
 namespace llvm::acc::target {
 extern PluginManager *PM;
+
+inline PluginManager &getPM() {
+  if (!PM)
+    REPORT_FATAL() << "The OpenACC plugin manager was uninitialized.";
+  return *PM;
+}
+
 } // namespace llvm::acc::target
 
 /// Initialize the OpenACC runtime.
