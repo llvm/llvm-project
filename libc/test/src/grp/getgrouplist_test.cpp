@@ -170,7 +170,7 @@ TEST_F(LlvmLibcGrpTest, DoesNotDisturbIteration) {
 
 TEST_F(LlvmLibcGrpTest, UserWithMoreThan32Groups) {
   // Construct a group file containing 35 groups with testuser.
-  // This exercises dynamic reallocation in GidList.
+  // This exercises growing the group list across multiple reallocations.
   LIBC_NAMESPACE::cpp::array<char, 2048> content;
   LIBC_NAMESPACE::cpp::StringStream stream(content);
   for (int i = 1; i <= 35; ++i)
