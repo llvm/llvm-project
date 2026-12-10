@@ -389,18 +389,26 @@ void Tracker::accept(bool AcceptAll) {
 }
 
 #ifndef NDEBUG
-void Tracker::dump(raw_ostream &OS) const {
+void Tracker::print(raw_ostream &OS) const {
   unsigned SnapshotCnt = 0;
+  // Prints all snapshots before ChangeIdx.
+  auto PrintSnapshotsBefore = [&SnapshotCnt, &OS, this](unsigned ChangeIdx) {
+    for (auto ItFirst = find(Snapshots, ChangeIdx), It = ItFirst;
+         It != Snapshots.end() && *It == *ItFirst; ++It)
+      OS << "<Snapshot " << SnapshotCnt++ << ">\n";
+  };
   for (auto [Idx, ChangePtr] : enumerate(Changes)) {
+    PrintSnapshotsBefore(Idx);
     OS << Idx << ". ";
     ChangePtr->dump(OS);
-    if (find(Snapshots, Idx) != Snapshots.end())
-      OS << " [Snapshot " << SnapshotCnt++ << "]";
     OS << "\n";
   }
+  if (!Snapshots.empty())
+    PrintSnapshotsBefore(Changes.size());
 }
+
 void Tracker::dump() const {
-  dump(dbgs());
+  print(dbgs());
   dbgs() << "\n";
 }
 #endif // NDEBUG

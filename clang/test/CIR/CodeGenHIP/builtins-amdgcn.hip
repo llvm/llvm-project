@@ -135,7 +135,7 @@ __device__ void test_grid_size(unsigned *out) {
 // CIR-LABEL: @_Z19test_workgroup_sizePj
 // CIR: %[[P:.*]] = cir.call_llvm_intrinsic "amdgcn.implicitarg.ptr" : () -> !cir.ptr<!void, target_address_space(4)>
 // CIR: %[[OFF:.*]] = cir.const #cir.int<12> : !u64i
-// CIR: %[[GEP:.*]] = cir.ptr_stride %[[P]], %[[OFF]]
+// CIR: %[[GEP:.*]] = cir.ptr_stride inbounds %[[P]], %[[OFF]]
 // CIR: %[[PTR:.*]] = cir.cast bitcast %[[GEP]] : !cir.ptr<!void, target_address_space(4)> -> !cir.ptr<!u16i, target_address_space(4)>
 // CIR: %[[SIZE:.*]] = cir.load invariant align(2) %[[PTR]]
 // CIR: cir.cast integral %[[SIZE]] : !u16i -> !u32i
@@ -143,11 +143,11 @@ __device__ void test_grid_size(unsigned *out) {
 // CIR: cir.const #cir.int<16> : !u64i
 // LLVM-LABEL: @_Z19test_workgroup_sizePj
 // LLVM: [[P:%.*]] = call{{.*}} ptr addrspace(4) @llvm.amdgcn.implicitarg.ptr()
-// LLVM: [[GEP:%.*]] = getelementptr{{.*}} i8, ptr addrspace(4) [[P]], i64 12
+// LLVM: [[GEP:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[P]], i64 12
 // LLVM: [[SIZE:%.*]] = load i16, ptr addrspace(4) [[GEP]], align 2, {{.*}}!invariant.load
 // LLVM: zext i16 [[SIZE]] to i32
-// LLVM: getelementptr{{.*}} i8, ptr addrspace(4) %{{.*}}, i64 14
-// LLVM: getelementptr{{.*}} i8, ptr addrspace(4) %{{.*}}, i64 16
+// LLVM: getelementptr inbounds i8, ptr addrspace(4) %{{.*}}, i64 14
+// LLVM: getelementptr inbounds i8, ptr addrspace(4) %{{.*}}, i64 16
 // LLVM-NOT: @llvm.amdgcn.workgroup.id
 // LLVM: ret void
 __device__ void test_workgroup_size(unsigned *out) {
@@ -431,6 +431,21 @@ __device__ void test_fmed3_f32(float* out, float a, float b, float c) {
 __device__ void test_lerp(unsigned int* out, unsigned int src0, unsigned int src1,
                           unsigned int src2) {
   *out = __builtin_amdgcn_lerp(src0, src1, src2);
+}
+
+// CIR-LABEL: @_Z13test_alignbitPjjjj
+// CIR: %[[SRC0:.*]] = cir.load{{.*}}
+// CIR: %[[SRC1:.*]] = cir.load{{.*}}
+// CIR: %[[SRC2:.*]] = cir.load{{.*}}
+// CIR: cir.fshr %[[SRC0]], %[[SRC1]], %[[SRC2]] : !u32i
+// LLVM: define{{.*}} void @_Z13test_alignbitPjjjj
+// LLVM: %[[SRC0:.*]] = load i32
+// LLVM: %[[SRC1:.*]] = load i32
+// LLVM: %[[SRC2:.*]] = load i32
+// LLVM: call{{.*}} i32 @llvm.fshr.i32(i32 %[[SRC0]], i32 %[[SRC1]], i32 %[[SRC2]])
+__device__ void test_alignbit(unsigned int* out, unsigned int src0, unsigned int src1,
+                              unsigned int src2) {
+  *out = __builtin_amdgcn_alignbit(src0, src1, src2);
 }
 
 // CIR-LABEL: @_Z9test_ubfePjjjj

@@ -76,13 +76,13 @@ int foo(int n) {
 
 // CHECK:       [[ADD:%.+]] = add nsw i32
 // CHECK:       store i32 [[ADD]], ptr [[DEVICE_CAP:%.+]],
-// CHECK:       [[GEP:%.+]] = getelementptr inbounds nuw %{{.+}}, ptr %{{.+}}, i32 0, i32 0
+// CHECK:       [[GEP:%.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, {{i32|i64}} 0
 // CHECK:       [[DEV:%.+]] = load i32, ptr [[DEVICE_CAP]],
 // CHECK:       store i32 [[DEV]], ptr [[GEP]],
 // CHECK:       [[TASK:%.+]] = call ptr @__kmpc_omp_task_alloc(ptr @1, i32 [[GTID:%.+]], i32 1, i[[SZ:32|64]] {{36|64}}, i[[SZ]] 4, ptr [[TASK_ENTRY0:@.+]])
-// CHECK:       getelementptr %struct.kmp_depend_info, ptr [[DEP_START:%.+]], i[[SZ]] 1
-// CHECK:       getelementptr %struct.kmp_depend_info, ptr [[DEP_START]], i[[SZ]] 2
-// CHECK:       getelementptr %struct.kmp_depend_info, ptr [[DEP_START]], i[[SZ]] 3
+// CHECK:       getelementptr i8, ptr [[DEP_START:%.+]], i[[SZ]] {{12|24}}
+// CHECK:       getelementptr i8, ptr [[DEP_START]], i[[SZ]] {{24|48}}
+// CHECK:       getelementptr i8, ptr [[DEP_START]], i[[SZ]] {{36|72}}
 // CHECK:       call void @__kmpc_omp_taskwait_deps_51(ptr @1, i32 [[GTID]], i32 4, ptr [[DEP_START]], i32 0, ptr null, i32 0)
 // CHECK:       call void @__kmpc_omp_task_begin_if0(ptr @1, i32 [[GTID]], ptr [[TASK]])
 // CHECK:       call i32 [[TASK_ENTRY0]](i32 [[GTID]], ptr [[TASK]])
@@ -122,46 +122,49 @@ int foo(int n) {
 
   // CHECK-DAG:   [[BP_START:%.+]] = getelementptr inbounds [4 x ptr], ptr [[BP]], i32 0, i32 0
   // CHECK-DAG:   [[P_START:%.+]] = getelementptr inbounds [4 x ptr], ptr [[P]], i32 0, i32 0
-  // CHECK:       [[GEP:%.+]] = getelementptr inbounds nuw %{{.+}}, ptr %{{.+}}, i32 0, i32 2
+  // CHECK-64:    [[GEP:%.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i64 12
+  // CHECK-32:    [[GEP:%.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i32 8
   // CHECK:       [[DEV:%.+]] = load i32, ptr [[DEVICE_CAP]],
   // CHECK:       store i32 [[DEV]], ptr [[GEP]],
   // CHECK:       [[DEV1:%.+]] = load i32, ptr [[DEVICE_CAP]],
   // CHECK:       [[DEV2:%.+]] = sext i32 [[DEV1]] to i64
 
   // CHECK:       [[TASK:%.+]] = call ptr @__kmpc_omp_target_task_alloc(ptr @{{.*}}, i32 [[GTID]], i32 1, i[[SZ]] {{184|108}}, i[[SZ]] {{16|12}}, ptr [[TASK_ENTRY1_:@.+]], i64 [[DEV2]])
-  // CHECK:       [[BASE:%.+]] = getelementptr inbounds nuw [[TASK_TY1_:%.+]], ptr [[TASK]], i32 0, i32 1
-  // CHECK-64:    [[BP_BASE:%.+]] = getelementptr inbounds nuw [[PRIVS_TY:%.+]], ptr [[BASE]], i32 0, i32 1
+  // CHECK-64:    [[BASE:%.+]] = getelementptr inbounds nuw i8, ptr [[TASK]], i64 40
+  // CHECK-32:    [[BASE:%.+]] = getelementptr inbounds nuw i8, ptr [[TASK]], i32 20
+  // CHECK-64:    [[BP_BASE:%.+]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 8
   // CHECK-64:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[BP_BASE]], ptr align 8 [[BP_START]], i64 32, i1 false)
-  // CHECK-64:    [[P_BASE:%.+]] = getelementptr inbounds nuw [[PRIVS_TY:%.+]], ptr [[BASE]], i32 0, i32 2
+  // CHECK-64:    [[P_BASE:%.+]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 40
   // CHECK-64:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[P_BASE]], ptr align 8 [[P_START]], i64 32, i1 false)
-  // CHECK-64:    [[SZ_BASE:%.+]] = getelementptr inbounds nuw [[PRIVS_TY]], ptr [[BASE]], i32 0, i32 3
+  // CHECK-64:    [[SZ_BASE:%.+]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 72
   // CHECK-64:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[SZ_BASE]], ptr align 8 [[SIZET]], i64 32, i1 false)
-  // CHECK-64:    [[M_BASE:%.+]] = getelementptr inbounds nuw [[PRIVS_TY]], ptr [[BASE]], i32 0, i32 4
+  // CHECK-64:    [[M_BASE:%.+]] = getelementptr inbounds nuw i8, ptr [[BASE]], i64 104
   // CHECK-64:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[M_BASE]], ptr align 8 [[M]], i64 32, i1 false)
-  // CHECK-32:    [[SZ_BASE:%.+]] = getelementptr inbounds nuw [[PRIVS_TY:%.+]], ptr [[BASE]], i32 0, i32 0
+  // CHECK-32:    [[SZ_BASE:%.+]] = getelementptr inbounds nuw i8, ptr [[BASE]], i32 0
   // CHECK-32:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[SZ_BASE]], ptr align 4 [[SIZET]], i32 32, i1 false)
-  // CHECK-32:    [[BP_BASE:%.+]] = getelementptr inbounds nuw [[PRIVS_TY:%.+]], ptr [[BASE]], i32 0, i32 3
+  // CHECK-32:    [[BP_BASE:%.+]] = getelementptr inbounds nuw i8, ptr [[BASE]], i32 40
   // CHECK-32:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[BP_BASE]], ptr align 4 [[BP_START]], i32 16, i1 false)
-  // CHECK-32:    [[P_BASE:%.+]] = getelementptr inbounds nuw [[PRIVS_TY]], ptr [[BASE]], i32 0, i32 4
+  // CHECK-32:    [[P_BASE:%.+]] = getelementptr inbounds nuw i8, ptr [[BASE]], i32 56
   // CHECK-32:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[P_BASE]], ptr align 4 [[P_START]], i32 16, i1 false)
-  // CHECK-32:    [[M_BASE:%.+]] = getelementptr inbounds nuw [[PRIVS_TY]], ptr [[BASE]], i32 0, i32 5
+  // CHECK-32:    [[M_BASE:%.+]] = getelementptr inbounds nuw i8, ptr [[BASE]], i32 72
   // CHECK-32:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[M_BASE]], ptr align 4 [[M]], i32 16, i1 false)
-  // CHECK:       getelementptr %struct.kmp_depend_info, ptr [[DEP_START:%.+]], i[[SZ]] 1
-  // CHECK:       getelementptr %struct.kmp_depend_info, ptr [[DEP_START]], i[[SZ]] 2
+  // CHECK:       getelementptr i8, ptr [[DEP_START:%.+]], i[[SZ]] {{12|24}}
+  // CHECK:       getelementptr i8, ptr [[DEP_START]], i[[SZ]] {{24|48}}
   // CHECK:       call i32 @__kmpc_omp_task_with_deps(ptr @1, i32 [[GTID]], ptr [[TASK]], i32 3, ptr [[DEP_START]], i32 0, ptr null)
   // CHECK:       br label %[[EXIT:.+]]
 
   // CHECK:       [[ELSE]]:
   // CHECK-NOT:   getelementptr inbounds [4 x ptr], ptr
-  // CHECK:       [[GEP:%.+]] = getelementptr inbounds nuw %{{.+}}, ptr %{{.+}}, i32 0, i32 2
+  // CHECK-64:    [[GEP:%.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i64 12
+  // CHECK-32:    [[GEP:%.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i32 8
   // CHECK:       [[DEV:%.+]] = load i32, ptr [[DEVICE_CAP]],
   // CHECK:       store i32 [[DEV]], ptr [[GEP]],
   // CHECK:       [[DEV1:%.+]] = load i32, ptr [[DEVICE_CAP]],
   // CHECK:       [[DEV2:%.+]] = sext i32 [[DEV1]] to i64
 
   // CHECK:       [[TASK:%.+]] = call ptr @__kmpc_omp_target_task_alloc(ptr @1, i32 [[GTID]], i32 1, i[[SZ]] {{56|28}}, i[[SZ]] {{16|12}}, ptr [[TASK_ENTRY1__:@.+]], i64 [[DEV2]])
-  // CHECK:       getelementptr %struct.kmp_depend_info, ptr [[DEP_START:%.+]], i[[SZ]] 1
-  // CHECK:       getelementptr %struct.kmp_depend_info, ptr [[DEP_START]], i[[SZ]] 2
+  // CHECK:       getelementptr i8, ptr [[DEP_START:%.+]], i[[SZ]] {{12|24}}
+  // CHECK:       getelementptr i8, ptr [[DEP_START]], i[[SZ]] {{24|48}}
   // CHECK:       call i32 @__kmpc_omp_task_with_deps(ptr @1, i32 [[GTID]], ptr [[TASK]], i32 3, ptr [[DEP_START]], i32 0, ptr null)
   // CHECK:       br label %[[EXIT:.+]]
   // CHECK:       [[EXIT]]:
@@ -217,7 +220,8 @@ int foo(int n) {
 // CHECK:       [[PTR_REF:%.+]] = load ptr, ptr [[PTR_ADDR]],
 // CHECK:       [[SZ_REF:%.+]] = load ptr, ptr [[SZ_ADDR]],
 // CHECK:       [[M_REF:%.+]] = load ptr, ptr [[M_ADDR]],
-// CHECK:       [[DEVICE_CAP:%.+]] = getelementptr inbounds nuw %{{.+}}, ptr %{{.+}}, i32 0, i32 2
+// CHECK-64:    [[DEVICE_CAP:%.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i64 12
+// CHECK-32:    [[DEVICE_CAP:%.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i32 8
 // CHECK:       [[DEV:%.+]] = load i32, ptr [[DEVICE_CAP]],
 // CHECK:       [[DEVICE:%.+]] = sext i32 [[DEV]] to i64
 // CHECK:       [[RET:%.+]] = call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 [[DEVICE]], i32 -1, i32 0, ptr @.[[TGT_REGION:.+]].region_id, ptr %[[KERNEL_ARGS:.+]])
@@ -237,7 +241,8 @@ int foo(int n) {
 
 // CHECK:       define internal{{.*}} i32 [[TASK_ENTRY1__]](i32{{.*}}, ptr noalias noundef %1)
 // CHECK:       call void {{%.*}}(
-// CHECK:       [[DEVICE_CAP:%.+]] = getelementptr inbounds nuw %{{.+}}, ptr %{{.+}}, i32 0, i32 2
+// CHECK-64:    [[DEVICE_CAP:%.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i64 12
+// CHECK-32:    [[DEVICE_CAP:%.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i32 8
 // CHECK:       [[BP0:%.+]] = load ptr, ptr %
 // CHECK:       [[BP1_I32:%.+]] = load i32, ptr @
 // CHECK-64:    store i32 [[BP1_I32]], ptr [[BP1_PTR:%[^,]+]],

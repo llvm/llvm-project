@@ -49,11 +49,11 @@ static SUnit *pickOnlyChoice(SchedBoundary &Zone) {
 }
 
 /// Build MFMA co-exec rules from the first stage at which SALU, memory (DS and
-/// VMEM), VALU and the next MFMA may issue. MFMA slots are cumulative: each
-/// slot allows what the previous one did and possibly more.
+/// VMEM), VALU, the next MFMA and packed F32 VALU may issue. MFMA slots are
+/// cumulative: each slot allows what the previous one did and possibly more.
 static CoExecInfo buildMFMACoExecInfo(unsigned SALU, unsigned Mem,
                                       unsigned VALU, unsigned MFMA,
-                                      unsigned Window) {
+                                      unsigned PkF32, unsigned Window) {
   assert(Window <= MaxCoExecStages && "co-execution window is too long");
   CoExecInfo Res;
   Res.TotalWindow = Window;
@@ -72,54 +72,97 @@ static CoExecInfo buildMFMACoExecInfo(unsigned SALU, unsigned Mem,
     if (I >= Mem)
       Mask |= CoExecMask::DS | CoExecMask::VMEM;
     if (I >= VALU)
-      Mask |= CoExecMask::VALU;
+      Mask |= CoExecMask::VALU | CoExecMask::TRANS;
     if (I >= MFMA)
       Mask |= CoExecMask::WMMA;
+    if (I >= PkF32)
+      Mask |= CoExecMask::PK_F32;
     Res.Slots[I].Mask = Mask;
   }
   return Res;
 }
 
 /// Get co-execution info for an MFMA instruction.
-CoExecInfo llvm::AMDGPU::getMFMACoExecInfo(unsigned Opcode) {
+CoExecInfo llvm::AMDGPU::getMFMACoExecInfo(unsigned Opcode,
+                                           const GCNSubtarget &ST) {
   const MAIInstInfo *Info = getMAIInstInfoHelper(Opcode);
   MFMAVariant Variant = Info ? Info->Variant : MFMAVariant::Unknown;
 
   switch (Variant) {
-  case MFMAVariant::XDL2x_4Pass:
-  case MFMAVariant::SMFMAC2x_4Pass:
-  case MFMAVariant::XDL2x_8Pass: {
+  case MFMAVariant::XDL2x_4Pass: {
     return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/2, /*VALU=*/2, /*MFMA=*/4,
-                               /*Window=*/8);
+                               /*PkF32=*/7, /*Window=*/8);
+  }
+  case MFMAVariant::XDL2x_8Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/2, /*VALU=*/2, /*MFMA=*/8,
+                               /*PkF32=*/11, /*Window=*/12);
   }
   case MFMAVariant::XDL2x_F8_8Pass: {
     return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/2, /*VALU=*/3, /*MFMA=*/8,
-                               /*Window=*/12);
+                               /*PkF32=*/11, /*Window=*/12);
   }
   case MFMAVariant::XDL2x_F8_16Pass: {
     return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/2, /*VALU=*/3, /*MFMA=*/16,
-                               /*Window=*/20);
+                               /*PkF32=*/19, /*Window=*/20);
+  }
+  case MFMAVariant::SMFMAC2x_4Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/2, /*VALU=*/3, /*MFMA=*/4,
+                               /*PkF32=*/7, /*Window=*/8);
   }
   case MFMAVariant::SMFMAC2x_8Pass: {
-    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/4, /*VALU=*/4, /*MFMA=*/9,
-                               /*Window=*/12);
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/3, /*VALU=*/3, /*MFMA=*/8,
+                               /*PkF32=*/11, /*Window=*/12);
+  }
+  case MFMAVariant::XDL_2Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/1, /*MFMA=*/2,
+                               /*PkF32=*/4, /*Window=*/5);
+  }
+  case MFMAVariant::XDL_4Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/1, /*MFMA=*/4,
+                               /*PkF32=*/6, /*Window=*/7);
+  }
+  case MFMAVariant::XDL_8Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/1, /*MFMA=*/8,
+                               /*PkF32=*/10, /*Window=*/11);
+  }
+  case MFMAVariant::XDL_16Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/1, /*MFMA=*/16,
+                               /*PkF32=*/18, /*Window=*/19);
+  }
+  case MFMAVariant::SMFMAC_4Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/2, /*VALU=*/2, /*MFMA=*/4,
+                               /*PkF32=*/6, /*Window=*/7);
+  }
+  case MFMAVariant::SMFMAC_8Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/2, /*VALU=*/2, /*MFMA=*/8,
+                               /*PkF32=*/10, /*Window=*/11);
+  }
+  case MFMAVariant::SGEMM_2Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/4, /*MFMA=*/2,
+                               /*PkF32=*/4, /*Window=*/5);
+  }
+  case MFMAVariant::SGEMM_8Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/10, /*MFMA=*/8,
+                               /*PkF32=*/10, /*Window=*/11);
+  }
+  case MFMAVariant::SGEMM_16Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/18, /*MFMA=*/16,
+                               /*PkF32=*/18, /*Window=*/19);
+  }
+  case MFMAVariant::DGEMM_4Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/6, /*MFMA=*/4,
+                               /*PkF32=*/6, /*Window=*/7);
   }
   case MFMAVariant::DGEMM_16x16x4: {
-    return buildMFMACoExecInfo(/*SALU=*/0, /*Mem=*/0, /*VALU=*/18, /*MFMA=*/18,
-                               /*Window=*/19);
+    if (ST.hasGFX950Insts()) {
+      return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/18,
+                                 /*MFMA=*/16, /*PkF32=*/18, /*Window=*/19);
+    }
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/10, /*MFMA=*/8,
+                               /*PkF32=*/10, /*Window=*/11);
   }
   case MFMAVariant::Unknown:
-  case MFMAVariant::XDL_2Pass:
-  case MFMAVariant::XDL_4Pass:
-  case MFMAVariant::XDL_8Pass:
-  case MFMAVariant::XDL_16Pass:
-  case MFMAVariant::SMFMAC_4Pass:
-  case MFMAVariant::SMFMAC_8Pass:
-  case MFMAVariant::SGEMM_2Pass:
-  case MFMAVariant::SGEMM_8Pass:
-  case MFMAVariant::SGEMM_16Pass:
-  case MFMAVariant::DGEMM_4Pass:
-    // No co-execution model yet: permissive 9-cycle window.
+    // No co-execution model: permissive 9-cycle window.
     return CoExecInfo::build(0, 9, "AAAAAAAAA");
   }
   llvm_unreachable("unknown MFMA variant");
@@ -154,6 +197,18 @@ InstructionFlavor llvm::AMDGPU::classifyFlavor(const MachineInstr &MI,
 
   if (SII.isTRANS(MI))
     return InstructionFlavor::TRANS;
+
+  if (SII.getSubtarget().hasPackedFP32Ops()) {
+    switch (Opc) {
+    case AMDGPU::V_PK_ADD_F32:
+    case AMDGPU::V_PK_FMA_F32:
+    case AMDGPU::V_PK_MOV_B32:
+    case AMDGPU::V_PK_MUL_F32:
+      return InstructionFlavor::PackedF32VALU;
+    default:
+      break;
+    }
+  }
 
   if (SII.isVALU(MI, /*AllowLDSDMA=*/false)) {
     if (SII.getBlockingCycles(MI) > 1)

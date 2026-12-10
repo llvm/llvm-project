@@ -283,6 +283,13 @@ LLVM_ABI OffloadKind getOffloadKind(StringRef Name);
 /// Convert an offload kind to its string representation.
 LLVM_ABI StringRef getOffloadKindName(OffloadKind Name);
 
+/// \return true if device code of offload kind \p Kind keeps the virtual
+/// architecture code by default. A missing "embed-virtual-arch" entry means
+/// this default.
+inline bool embedsVirtualArchByDefault(OffloadKind Kind) {
+  return Kind == OFK_SYCL;
+}
+
 /// Returns true if an image built for target \p Provided can provide the device
 /// code for a request for target \p Requested. This is directional: a
 /// feature-unspecified or generic image serves a more specific request (e.g. a

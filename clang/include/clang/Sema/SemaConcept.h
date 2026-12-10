@@ -513,7 +513,6 @@ private:
 
   template <typename FormulaType>
   FormulaType Normalize(const NormalizedConstraint &C);
-  void AddUniqueClauseToFormula(Formula &F, Clause C);
 
   Literal find(const AtomicConstraint *);
   Literal find(const FoldExpandedConstraint *);

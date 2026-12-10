@@ -154,7 +154,10 @@ def hlfir_DeclareOp
   let hasVerifier = 1;
 }
 
-def fir_AssignOp : hlfir_Op<"assign", [DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
+def fir_AssignOp : hlfir_Op<"assign", [
+  DeclareOpInterfaceMethods<fir_FortranObjectStoreOpInterface>,
+  DeclareOpInterfaceMethods<MemoryEffectsOpInterface>
+]> {
   let summary = "Assign an expression or variable value to a Fortran variable";
 
   let description = [{
@@ -1274,7 +1277,10 @@ def hlfir_DestroyOp : hlfir_Op<"destroy", [MemoryEffects<[MemFree]>]> {
   let hasCanonicalizeMethod = 1;
 }
 
-def hlfir_CopyInOp : hlfir_Op<"copy_in", [MemoryEffects<[MemAlloc]>]> {
+def hlfir_CopyInOp : hlfir_Op<"copy_in", [
+  DeclareOpInterfaceMethods<fir_FortranObjectStoreOpInterface>,
+  MemoryEffects<[MemAlloc]>
+]> {
   let summary = "copy a variable into a contiguous temporary if it is not contiguous";
   let description = [{
     Copy a variable into a contiguous temporary if the variable is not
@@ -1343,7 +1349,10 @@ def hlfir_CopyInOp : hlfir_Op<"copy_in", [MemoryEffects<[MemAlloc]>]> {
   }];
 }
 
-def hlfir_CopyOutOp : hlfir_Op<"copy_out", [MemoryEffects<[MemFree]>]> {
+def hlfir_CopyOutOp : hlfir_Op<"copy_out", [
+  DeclareOpInterfaceMethods<fir_FortranObjectStoreOpInterface>,
+  MemoryEffects<[MemFree]>
+]> {
   let summary = "copy out a variable after a copy in";
   let description = [{
     If the variable was copied in a temporary in the related hlfir.copy_in,

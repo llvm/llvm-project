@@ -51,9 +51,9 @@ namespace PR37560 {
 // CHECK-LABEL: define {{.*}}@_Z3fn1i(
 int fn1(int x) {
   // CHECK: %[[INITLIST:.*]] = alloca %struct.A
-  // CHECK: %[[A:.*]] = getelementptr inbounds nuw %struct.A, ptr %[[INITLIST]], i32 0, i32 0
+  // CHECK: %[[A:.*]] = getelementptr inbounds nuw i8, ptr %[[INITLIST]], i64 0
   // CHECK: store i32 %{{.*}}, ptr %[[A]], align 4
-  // CHECK: %[[B:.*]] = getelementptr inbounds nuw %struct.A, ptr %[[INITLIST]], i32 0, i32 1
+  // CHECK: %[[B:.*]] = getelementptr inbounds nuw i8, ptr %[[INITLIST]], i64 4
   // CHECK: store i32 5, ptr %[[B]], align 4
   // CHECK: call noundef i32 @_ZN1A1fEv(ptr {{[^,]*}} %[[INITLIST]])
   return A{x, 5}.f();
@@ -64,7 +64,7 @@ struct B { int &r; int &f() { return r; } };
 // CHECK-LABEL: define {{.*}}@_Z3fn2Ri(
 int &fn2(int &v) {
   // CHECK: %[[INITLIST2:.*]] = alloca %struct.B, align 8
-  // CHECK: %[[R:.*]] = getelementptr inbounds nuw %struct.B, ptr %[[INITLIST2:.*]], i32 0, i32 0
+  // CHECK: %[[R:.*]] = getelementptr inbounds nuw i8, ptr %[[INITLIST2:.*]], i64 0
   // CHECK: store ptr %{{.*}}, ptr %[[R]], align 8
   // CHECK: call noundef nonnull align {{[0-9]+}} dereferenceable({{[0-9]+}}) ptr @_ZN1B1fEv(ptr {{[^,]*}} %[[INITLIST2:.*]])
   return B{v}.f();
@@ -76,7 +76,7 @@ int &fn2(int &v) {
 // CHECK: getelementptr inbounds {{.*}}, i64 1
 // CHECK: br i1
 //
-// CHECK: getelementptr inbounds {{.*}}, i64 1
+// CHECK: getelementptr inbounds {{.*}}, i64 20
 // CHECK: icmp eq {{.*}}, getelementptr inbounds nuw (i8, ptr @{{.*}}, i64 600)
 // CHECK: br i1
 //

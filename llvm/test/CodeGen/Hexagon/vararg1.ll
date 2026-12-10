@@ -1,4 +1,4 @@
-; RUN: llc -march=hexagon -mcpu=hexagonv73 -mattr=+hvx,+hvx-length64b -disable-packetizer -enable-local-pullup=false < %s | FileCheck %s
+; RUN: llc -enable-global-sched=true -march=hexagon -mcpu=hexagonv73 -mattr=+hvx,+hvx-length64b -disable-packetizer -enable-local-pullup=false < %s | FileCheck %s
 ; Disabling the packetizer and local pullup to make it easier to check instruction ordering
 ; (argument setup before calls).
 

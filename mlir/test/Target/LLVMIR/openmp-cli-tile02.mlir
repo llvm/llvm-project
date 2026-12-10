@@ -122,7 +122,8 @@ llvm.func @tile_2d_loop(%baseptr: !llvm.ptr, %tc1: i32, %tc2: i32, %ts1: i32, %t
 // CHECK-EMPTY:
 // CHECK-NEXT:  [[OMP_LOOP_REGION12]]:
 // CHECK-NEXT:    %[[TMP22:.+]] = add i32 %[[TMP19:.+]], %[[TMP21:.+]]
-// CHECK-NEXT:    %[[TMP23:.+]] = getelementptr inbounds float, ptr %[[TMP0:.+]], i32 %[[TMP22:.+]]
+// CHECK-NEXT:    %[[TMP23_EXT:.+]] = sext i32 %[[TMP22:.+]] to i64
+// CHECK-NEXT:    %[[TMP23:.+]] = getelementptr inbounds [4 x i8], ptr %[[TMP0:.+]], i64 %[[TMP23_EXT]]
 // CHECK-NEXT:    store float 4.200000e+01, ptr %[[TMP23:.+]], align 4
 // CHECK-NEXT:    br label %[[OMP_REGION_CONT11:.+]]
 // CHECK-EMPTY:
