@@ -11,7 +11,7 @@
 ; CHECK: s_cbranch_execz
 ; CHECK: v_wmma_
 
-@lds = internal addrspace(3) global [1024 x i32] undef, align 4
+@lds = internal addrspace(3) global [1024 x i32] poison, align 4
 declare i1 @llvm.amdgcn.inverse.ballot.i32(i32)
 declare i32 @llvm.amdgcn.workitem.id.x()
 declare <8 x half> @llvm.amdgcn.wmma.f16.16x16x16.f16.v8f16.v8f16.v8f16.v8f16(<8 x half>, <8 x half>, <8 x half>, i1 immarg)
@@ -57,7 +57,7 @@ join:
 ; CHECK: v_nop
 ; CHECK-NEXT: s_setpc_b64
 
-@matrix_return_lds = internal addrspace(3) global [1024 x i32] undef, align 4
+@matrix_return_lds = internal addrspace(3) global [1024 x i32] poison, align 4
 define internal <8 x half> @matrix_return_fn(<8 x half> %a, i32 inreg %mask, ptr addrspace(3) %p) noinline {
   %cond = call i1 @llvm.amdgcn.inverse.ballot.i32(i32 %mask)
   %d = call <8 x half> @llvm.amdgcn.wmma.f16.16x16x16.f16.v8f16.v8f16.v8f16.v8f16(<8 x half> %a, <8 x half> %a, <8 x half> zeroinitializer, i1 0)

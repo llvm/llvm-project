@@ -15,7 +15,7 @@
 ; CHECK-NEXT: v_nop
 ; CHECK-NEXT: s_set_pc_i64
 
-@lds = internal addrspace(3) global [32 x i32] undef, align 4
+@lds = internal addrspace(3) global [32 x i32] poison, align 4
 declare i32 @llvm.amdgcn.workitem.id.x()
 declare i1 @llvm.amdgcn.inverse.ballot.i32(i32)
 declare float @llvm.amdgcn.rcp.f32(float)

@@ -9,7 +9,7 @@
 ; CHECK: s_wait_alu depctr_va_vdst(0)
 ; CHECK: s_set_pc_i64
 
-@half_return_lds = internal addrspace(3) global [1024 x half] undef, align 2
+@half_return_lds = internal addrspace(3) global [1024 x half] poison, align 2
 declare i1 @llvm.amdgcn.inverse.ballot.i32(i32)
 declare half @llvm.amdgcn.sqrt.f16(half)
 define internal <2 x half> @half_return_fn(<2 x half> %x, i32 inreg %mask) noinline {
@@ -50,7 +50,7 @@ define amdgpu_kernel void @half_return(ptr addrspace(1) %in, i32 %m) {
 ; CHECK: v_mov_b32_e32 v0, v0
 ; CHECK-NEXT: v_permlane16_b32
 
-@permute_caller_lds = internal addrspace(3) global [32 x i32] undef, align 4
+@permute_caller_lds = internal addrspace(3) global [32 x i32] poison, align 4
 declare i32 @llvm.amdgcn.permlane16(i32, i32, i32, i32, i1, i1)
 define internal i32 @permute_caller_fn(i32 %x, ptr addrspace(3) %p) noinline {
   %c = icmp slt i32 %x, 0

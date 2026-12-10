@@ -8,7 +8,7 @@
 ; CHECK: s_cbranch_execz
 ; CHECK: s_waitcnt_depctr depctr_va_vdst(0)
 
-@empty_store_lds = internal addrspace(3) global [1024 x i8] undef, align 4
+@empty_store_lds = internal addrspace(3) global [1024 x i8] poison, align 4
 declare i32 @llvm.amdgcn.permlane16.i32(i32, i32, i32, i32, i1 immarg, i1 immarg)
 declare i32 @llvm.amdgcn.workitem.id.x()
 declare float @llvm.amdgcn.rcp.f32(float)
