@@ -63,11 +63,11 @@ LogicalResult scf::matchForLikeLoop(Value iv, OpFoldResult &lb,
 
 static FailureOr<AffineApplyOp>
 canonicalizeMinMaxOp(RewriterBase &rewriter, Operation *op,
-                     FlatAffineValueConstraints constraints) {
+                     const FlatAffineValueConstraints &constraints) {
   RewriterBase::InsertionGuard guard(rewriter);
   rewriter.setInsertionPoint(op);
   FailureOr<AffineValueMap> simplified =
-      affine::simplifyConstrainedMinMaxOp(op, std::move(constraints));
+      affine::simplifyConstrainedMinMaxOp(op, constraints);
   if (failed(simplified))
     return failure();
   return rewriter.replaceOpWithNewOp<AffineApplyOp>(

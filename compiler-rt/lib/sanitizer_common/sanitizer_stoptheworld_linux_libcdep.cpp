@@ -297,6 +297,18 @@ static int TracerThread(void* argument) {
   tracer_thread_argument->mutex.Lock();
   tracer_thread_argument->mutex.Unlock();
 
+  // On Linux <= 5.15, a seccomp kill of a dumpable CLONE_VM task triggers a
+  // coredump that also kills the parent process. Probe ptrace while
+  // non-dumpable, then make the process dumpable so SuspendAllThreads() can
+  // attach. Leave values other than 0 or 1 (e.g. SUID_DUMP_ROOT) unchanged, as
+  // PR_SET_DUMPABLE cannot restore them.
+  int dumpable = internal_prctl(PR_GET_DUMPABLE, 0, 0, 0, 0);
+  if (dumpable == 1)
+    internal_prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
+  internal_ptrace(PTRACE_ATTACH, 0, nullptr, nullptr);
+  if (dumpable == 0 || dumpable == 1)
+    internal_prctl(PR_SET_DUMPABLE, 1, 0, 0, 0);
+
   RAW_CHECK(AddDieCallback(TracerThreadDieCallback));
 
   ThreadSuspender thread_suspender(internal_getppid());
@@ -368,17 +380,13 @@ static __sanitizer_sigset_t old_sigset;
 class StopTheWorldScope {
  public:
   StopTheWorldScope() {
-    // Make this process dumpable. Processes that are not dumpable cannot be
-    // attached to.
     process_was_dumpable_ = internal_prctl(PR_GET_DUMPABLE, 0, 0, 0, 0);
-    if (!process_was_dumpable_)
-      internal_prctl(PR_SET_DUMPABLE, 1, 0, 0, 0);
   }
 
   ~StopTheWorldScope() {
-    // Restore the dumpable flag.
-    if (!process_was_dumpable_)
-      internal_prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
+    // Restore dumpable (PR_SET_DUMPABLE only accepts 0 or 1).
+    if (process_was_dumpable_ == 0 || process_was_dumpable_ == 1)
+      internal_prctl(PR_SET_DUMPABLE, process_was_dumpable_, 0, 0, 0);
   }
 
  private:

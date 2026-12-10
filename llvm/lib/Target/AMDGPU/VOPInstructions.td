@@ -693,6 +693,7 @@ class VOP3Pe_gfx10 <bits<8> op, VOPProfile P> : VOP3Pe<P> {
 class VOP3Pe_gfx11_gfx12<bits<8> op, VOPProfile P> : VOP3Pe_gfx10<op, P>;
 
 class VOP3be_gfx6_gfx7<bits<9> op, VOPProfile p> : VOP3be<p> {
+  bits<0> clamp;
   let Inst{25-17} = op;
 }
 

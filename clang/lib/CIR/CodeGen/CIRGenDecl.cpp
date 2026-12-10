@@ -958,8 +958,13 @@ void CIRGenFunction::emitStaticVarDecl(const VarDecl &d,
   if (const SectionAttr *sa = d.getAttr<SectionAttr>())
     var.setSectionAttr(builder.getStringAttr(sa->getName()));
 
+  if (d.hasAttr<RetainAttr>())
+    cgm.addUsedGlobal(var);
+  else if (d.hasAttr<UsedAttr>())
+    cgm.addUsedOrCompilerUsedGlobal(var);
+
   if (cgm.getCodeGenOpts().KeepPersistentStorageVariables)
-    cgm.errorNYI(d.getSourceRange(), "static var keep persistent storage");
+    cgm.addUsedOrCompilerUsedGlobal(var);
 
   // From traditional codegen:
   // We may have to cast the constant because of the initializer
@@ -1321,8 +1326,9 @@ struct IrregularPartialArrayDestroy final : EHScopeStack::Cleanup {
                 mlir::Value cur = builder.createLoad(loc, iterAddr);
                 cir::ConstantOp negOne = builder.getConstInt(
                     loc, mlir::cast<cir::IntType>(cgf.ptrDiffTy), -1);
-                mlir::Value prev = cir::PtrStrideOp::create(
-                    builder, loc, ptrToElmType, cur, negOne);
+                mlir::Value prev =
+                    cir::PtrStrideOp::create(builder, loc, ptrToElmType, cur,
+                                             negOne, /*in_bounds=*/true);
                 builder.createStore(loc, prev, iterAddr);
                 Address elemAddr = Address(prev, cirElementType, elementAlign);
                 destroyer(cgf, elemAddr, baseElementType);

@@ -32,6 +32,7 @@ private:
 
 public:
   using value_type = std::pair<KeyT, KeyT>;
+  using size_type = typename ImplMap::size_type;
 
   class const_iterator {
     friend class IntervalSet;
@@ -70,6 +71,10 @@ public:
   };
 
   bool empty() const { return Map.empty(); }
+
+  /// Returns the number of ranges in the set. Adjacent ranges that have been
+  /// coalesced count as one.
+  size_type size() const { return Map.size(); }
 
   void clear() { Map.clear(); }
 

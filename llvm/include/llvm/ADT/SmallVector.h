@@ -16,6 +16,7 @@
 
 #include "llvm/ADT/ADL.h"
 #include "llvm/ADT/DenseMapInfo.h"
+#include "llvm/ADT/STLForwardCompat.h"
 #include "llvm/Support/Compiler.h"
 #include <algorithm>
 #include <cassert>
@@ -1299,6 +1300,10 @@ public:
     this->append(R.begin(), R.end());
   }
 
+  template <typename Range>
+  SmallVector(llvm::from_range_t, Range &&R)
+      : SmallVector(adl_begin(R), adl_end(R)) {}
+
   SmallVector(std::initializer_list<T> IL) : SmallVectorImpl<T>(N) {
     this->append(IL);
   }
@@ -1413,9 +1418,9 @@ template <typename Out, typename R> SmallVector<Out> to_vector_of(R &&Range) {
 }
 
 // Explicit instantiations
-extern template class llvm::SmallVectorBase<uint32_t>;
+extern template class LLVM_TEMPLATE_ABI llvm::SmallVectorBase<uint32_t>;
 #if SIZE_MAX > UINT32_MAX
-extern template class llvm::SmallVectorBase<uint64_t>;
+extern template class LLVM_TEMPLATE_ABI llvm::SmallVectorBase<uint64_t>;
 #endif
 
 // Provide DenseMapInfo for SmallVector of a type which has info.
