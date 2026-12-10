@@ -11159,7 +11159,7 @@ SDValue TargetLowering::expandCTTZWithFP(SDNode *Node,
       return SDValue();
     SDValue Float = DAG.getNode(ISD::UINT_TO_FP, dl, MVT::f64, LowBit);
     SDValue FloatBits = DAG.getBitcast(MVT::i64, Float);
-    const fltSemantics &F64Sem = EVT(MVT::f64).getFltSemantics();
+    const fltSemantics &F64Sem = APFloat::IEEEdouble();
     SDValue Exp = DAG.getNode(
         ISD::SRL, dl, MVT::i64, FloatBits,
         DAG.getShiftAmountConstant(F64Sem.precision - 1, MVT::i64, dl));
@@ -11186,13 +11186,11 @@ SDValue TargetLowering::expandCTTZWithFP(SDNode *Node,
     // conversion where the unsigned one is not native.
     Float = DAG.getNode(ISD::SINT_TO_FP, dl, FloatVT, LowBit);
     Float = DAG.getNode(ISD::FABS, dl, FloatVT, Float);
-  } else if (isOperationLegalOrCustom(ISD::UINT_TO_FP, VT)) {
-    Float = DAG.getNode(ISD::UINT_TO_FP, dl, FloatVT, LowBit);
   } else {
     return SDValue();
   }
 
-  const fltSemantics &F32Sem = EVT(MVT::f32).getFltSemantics();
+  const fltSemantics &F32Sem = APFloat::IEEEsingle();
   SDValue FloatBits = DAG.getBitcast(VT, Float);
   SDValue Exp =
       DAG.getNode(ISD::SRL, dl, VT, FloatBits,
