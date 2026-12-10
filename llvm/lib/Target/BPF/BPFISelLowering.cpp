@@ -35,19 +35,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "bpf-lower"
 
-static cl::opt<bool> BPFExpandMemcpyInOrder("bpf-expand-memcpy-in-order",
-  cl::Hidden, cl::init(false),
-  cl::desc("Expand memcpy into load/store pairs in order"));
-
-static cl::opt<unsigned> BPFMinimumJumpTableEntries(
-    "bpf-min-jump-table-entries", cl::init(13), cl::Hidden,
-    cl::desc("Set minimum number of entries to use a jump table on BPF"));
-
-static cl::opt<bool> BPFAllowsLibcalls(
-    "bpf-allows-libcalls", cl::Hidden, cl::init(false),
-    cl::desc("Allow libcalls instead of rejecting unsupported built-in "
-             "functions"));
-
 static void fail(const SDLoc &DL, SelectionDAG &DAG, const Twine &Msg,
                  SDValue Val = {}) {
   std::string Str;
@@ -126,7 +113,7 @@ BPFTargetLowering::BPFTargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::SDIVREM, VT, Expand);
     setOperationAction(ISD::UDIVREM, VT, Expand);
     if (!STI.hasSdivSmod()) {
-      LegalizeAction Action = BPFAllowsLibcalls ? Expand : Custom;
+      LegalizeAction Action = STI.getCLOpts().allows_libcalls ? Expand : Custom;
       setOperationAction(ISD::SDIV, VT, Action);
       setOperationAction(ISD::SREM, VT, Action);
     }
@@ -184,13 +171,13 @@ BPFTargetLowering::BPFTargetLowering(const TargetMachine &TM,
   // that they are in. Its loops start with a relaxed atomic load.
   if (STI.hasLoadAcqStoreRel())
     setMinCmpXchgSizeInBits(32);
-  setMinimumJumpTableEntries(BPFMinimumJumpTableEntries);
+  setMinimumJumpTableEntries(STI.getCLOpts().min_jump_table_entries);
 
   // Function alignments
   setMinFunctionAlignment(Align(8));
   setPrefFunctionAlignment(Align(8));
 
-  if (BPFExpandMemcpyInOrder) {
+  if (STI.getCLOpts().expand_memcpy_in_order) {
     // LLVM generic code will try to expand memcpy into load/store pairs at this
     // stage which is before quite a few IR optimization passes, therefore the
     // loads and stores could potentially be moved apart from each other which
@@ -208,8 +195,7 @@ BPFTargetLowering::BPFTargetLowering(const TargetMachine &TM,
     MaxLoadsPerMemcmp = 0;
   } else {
     // inline memcpy() for kernel to see explicit copy
-    unsigned CommonMaxStores =
-      STI.getSelectionDAGInfo()->getCommonMaxStoresPerMemFunc();
+    unsigned CommonMaxStores = STI.getCLOpts().max_stores_per_memfunc;
 
     MaxStoresPerMemset = MaxStoresPerMemsetOptSize = CommonMaxStores;
     MaxStoresPerMemcpy = MaxStoresPerMemcpyOptSize = CommonMaxStores;
@@ -616,10 +602,10 @@ SDValue BPFTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
   } else if (ExternalSymbolSDNode *E = dyn_cast<ExternalSymbolSDNode>(Callee)) {
     Callee = DAG.getTargetExternalSymbol(E->getSymbol(), PtrVT, 0);
     StringRef Sym = E->getSymbol();
-    if (!BPFAllowsLibcalls && Sym != BPF_TRAP && Sym != "__multi3" &&
-        Sym != "__divti3" && Sym != "__modti3" && Sym != "__udivti3" &&
-        Sym != "__umodti3" && Sym != "memcpy" && Sym != "memset" &&
-        Sym != "memmove")
+    if (!MF.getSubtarget<BPFSubtarget>().getCLOpts().allows_libcalls &&
+        Sym != BPF_TRAP && Sym != "__multi3" && Sym != "__divti3" &&
+        Sym != "__modti3" && Sym != "__udivti3" && Sym != "__umodti3" &&
+        Sym != "memcpy" && Sym != "memset" && Sym != "memmove")
       fail(
           CLI.DL, DAG,
           Twine("A call to built-in function '" + Sym + "' is not supported."));

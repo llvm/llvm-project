@@ -16,7 +16,33 @@ c.jal foo
 
 c.bnez a0, foo
 # A compressed branch (c.bnez) to an unresolved symbol will be relaxed to a (bnez).
-# The (bnez) to an unresolved symbol will in turn be relaxed to (beqz; jal)
+# The (bnez) to an unresolved symbol will in turn be relaxed to (beqz; jal).
+# With linker relaxation, the (beqz) targets a symbol after the (jal).
+# RELAX-NEXT: R_RISCV_RVC_BRANCH 0000000a .L0 + 0
 # RELOC-NEXT: R_RISCV_JAL {{.*}} foo + 0
 # RELAX-NEXT: R_RISCV_RELAX
 # INSTR: c.bnez a0, foo
+
+# Relaxing a compressed branch or jump whose target is a symbol plus an offset
+# must not crash, and must keep the offset as the relocation addend.
+c.j foo+4
+# RELOC-NEXT: R_RISCV_JAL {{.*}} foo + 4
+# RELAX-NEXT: R_RISCV_RELAX
+# INSTR: c.j foo+4
+
+c.jal foo+4
+# RELOC-NEXT: R_RISCV_JAL {{.*}} foo + 4
+# RELAX-NEXT: R_RISCV_RELAX
+# INSTR: c.jal foo+4
+
+c.beqz a0, foo+4
+# RELAX-NEXT: R_RISCV_RVC_BRANCH 00000018 .L0 + 0
+# RELOC-NEXT: R_RISCV_JAL {{.*}} foo + 4
+# RELAX-NEXT: R_RISCV_RELAX
+# INSTR: c.beqz a0, foo+4
+
+c.bnez a0, foo+4
+# RELAX-NEXT: R_RISCV_RVC_BRANCH 0000001e .L0 + 0
+# RELOC-NEXT: R_RISCV_JAL {{.*}} foo + 4
+# RELAX-NEXT: R_RISCV_RELAX
+# INSTR: c.bnez a0, foo+4

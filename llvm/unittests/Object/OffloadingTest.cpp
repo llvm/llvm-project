@@ -387,3 +387,11 @@ TEST(OffloadingTest, checkTargetsWithCode) {
   // device images.
   EXPECT_TRUE(areTargetsCompatible(NoCode, Generic));
 }
+
+TEST(OffloadingTest, checkEmbedsVirtualArchByDefault) {
+  // Only SYCL keeps the virtual architecture code by default.
+  EXPECT_TRUE(embedsVirtualArchByDefault(OFK_SYCL));
+  EXPECT_FALSE(embedsVirtualArchByDefault(OFK_Cuda));
+  EXPECT_FALSE(embedsVirtualArchByDefault(OFK_HIP));
+  EXPECT_FALSE(embedsVirtualArchByDefault(OFK_OpenMP));
+}

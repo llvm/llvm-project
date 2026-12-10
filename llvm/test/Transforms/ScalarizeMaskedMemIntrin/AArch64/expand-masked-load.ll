@@ -10,7 +10,7 @@ define <2 x i64> @scalarize_v2i64(ptr %p, <2 x i1> %mask, <2 x i64> %passthru) {
 ; CHECK-LE-NEXT:    [[TMP2:%.*]] = icmp ne i2 [[TMP1]], 0
 ; CHECK-LE-NEXT:    br i1 [[TMP2]], label [[COND_LOAD:%.*]], label [[ELSE:%.*]]
 ; CHECK-LE:       cond.load:
-; CHECK-LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i64, ptr [[P:%.*]], i32 0
+; CHECK-LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-LE-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 8
 ; CHECK-LE-NEXT:    [[TMP5:%.*]] = insertelement <2 x i64> [[PASSTHRU:%.*]], i64 [[TMP4]], i64 0
 ; CHECK-LE-NEXT:    br label [[ELSE]]
@@ -20,7 +20,7 @@ define <2 x i64> @scalarize_v2i64(ptr %p, <2 x i1> %mask, <2 x i64> %passthru) {
 ; CHECK-LE-NEXT:    [[TMP7:%.*]] = icmp ne i2 [[TMP6]], 0
 ; CHECK-LE-NEXT:    br i1 [[TMP7]], label [[COND_LOAD1:%.*]], label [[ELSE2:%.*]]
 ; CHECK-LE:       cond.load1:
-; CHECK-LE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i64, ptr [[P]], i32 1
+; CHECK-LE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-LE-NEXT:    [[TMP9:%.*]] = load i64, ptr [[TMP8]], align 8
 ; CHECK-LE-NEXT:    [[TMP10:%.*]] = insertelement <2 x i64> [[RES_PHI_ELSE]], i64 [[TMP9]], i64 1
 ; CHECK-LE-NEXT:    br label [[ELSE2]]
@@ -38,7 +38,7 @@ define <2 x i64> @scalarize_v2i64(ptr %p, <2 x i1> %mask, <2 x i64> %passthru) {
 ; CHECK-BE-NEXT:    [[TMP2:%.*]] = icmp ne i2 [[TMP1]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP2]], label [[COND_LOAD:%.*]], label [[ELSE:%.*]]
 ; CHECK-BE:       cond.load:
-; CHECK-BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i64, ptr [[P:%.*]], i32 0
+; CHECK-BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-BE-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 8
 ; CHECK-BE-NEXT:    [[TMP5:%.*]] = insertelement <2 x i64> [[PASSTHRU:%.*]], i64 [[TMP4]], i64 0
 ; CHECK-BE-NEXT:    br label [[ELSE]]
@@ -48,7 +48,7 @@ define <2 x i64> @scalarize_v2i64(ptr %p, <2 x i1> %mask, <2 x i64> %passthru) {
 ; CHECK-BE-NEXT:    [[TMP7:%.*]] = icmp ne i2 [[TMP6]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP7]], label [[COND_LOAD1:%.*]], label [[ELSE2:%.*]]
 ; CHECK-BE:       cond.load1:
-; CHECK-BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i64, ptr [[P]], i32 1
+; CHECK-BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-BE-NEXT:    [[TMP9:%.*]] = load i64, ptr [[TMP8]], align 8
 ; CHECK-BE-NEXT:    [[TMP10:%.*]] = insertelement <2 x i64> [[RES_PHI_ELSE]], i64 [[TMP9]], i64 1
 ; CHECK-BE-NEXT:    br label [[ELSE2]]
@@ -94,7 +94,7 @@ define <2 x i64> @scalarize_v2i64_zero_mask(ptr %p, <2 x i64> %passthru) {
 
 define <2 x i64> @scalarize_v2i64_const_mask(ptr %p, <2 x i64> %passthru) {
 ; CHECK-LE-LABEL: @scalarize_v2i64_const_mask(
-; CHECK-LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i64, ptr [[P:%.*]], i32 1
+; CHECK-LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 8
 ; CHECK-LE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 8
 ; CHECK-LE-NEXT:    [[TMP3:%.*]] = insertelement <2 x i64> [[PASSTHRU:%.*]], i64 [[TMP2]], i64 1
 ; CHECK-LE-NEXT:    ret <2 x i64> [[TMP3]]
@@ -104,7 +104,7 @@ define <2 x i64> @scalarize_v2i64_const_mask(ptr %p, <2 x i64> %passthru) {
 ; CHECK-LE-SVE-NEXT:    ret <2 x i64> [[RET]]
 ;
 ; CHECK-BE-LABEL: @scalarize_v2i64_const_mask(
-; CHECK-BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i64, ptr [[P:%.*]], i32 1
+; CHECK-BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 8
 ; CHECK-BE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 8
 ; CHECK-BE-NEXT:    [[TMP3:%.*]] = insertelement <2 x i64> [[PASSTHRU:%.*]], i64 [[TMP2]], i64 1
 ; CHECK-BE-NEXT:    ret <2 x i64> [[TMP3]]
@@ -121,7 +121,7 @@ define <2 x i24> @scalarize_v2i24(ptr %p, <2 x i1> %mask, <2 x i24> %passthru) {
 ; CHECK-LE-COMMON-NEXT:    [[TMP2:%.*]] = icmp ne i2 [[TMP1]], 0
 ; CHECK-LE-COMMON-NEXT:    br i1 [[TMP2]], label [[COND_LOAD:%.*]], label [[ELSE:%.*]]
 ; CHECK-LE-COMMON:       cond.load:
-; CHECK-LE-COMMON-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i24, ptr [[P:%.*]], i32 0
+; CHECK-LE-COMMON-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-LE-COMMON-NEXT:    [[TMP4:%.*]] = load i24, ptr [[TMP3]], align 1
 ; CHECK-LE-COMMON-NEXT:    [[TMP5:%.*]] = insertelement <2 x i24> [[PASSTHRU:%.*]], i24 [[TMP4]], i64 0
 ; CHECK-LE-COMMON-NEXT:    br label [[ELSE]]
@@ -131,7 +131,7 @@ define <2 x i24> @scalarize_v2i24(ptr %p, <2 x i1> %mask, <2 x i24> %passthru) {
 ; CHECK-LE-COMMON-NEXT:    [[TMP7:%.*]] = icmp ne i2 [[TMP6]], 0
 ; CHECK-LE-COMMON-NEXT:    br i1 [[TMP7]], label [[COND_LOAD1:%.*]], label [[ELSE2:%.*]]
 ; CHECK-LE-COMMON:       cond.load1:
-; CHECK-LE-COMMON-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i24, ptr [[P]], i32 1
+; CHECK-LE-COMMON-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-LE-COMMON-NEXT:    [[TMP9:%.*]] = load i24, ptr [[TMP8]], align 1
 ; CHECK-LE-COMMON-NEXT:    [[TMP10:%.*]] = insertelement <2 x i24> [[RES_PHI_ELSE]], i24 [[TMP9]], i64 1
 ; CHECK-LE-COMMON-NEXT:    br label [[ELSE2]]
@@ -145,7 +145,7 @@ define <2 x i24> @scalarize_v2i24(ptr %p, <2 x i1> %mask, <2 x i24> %passthru) {
 ; CHECK-BE-NEXT:    [[TMP2:%.*]] = icmp ne i2 [[TMP1]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP2]], label [[COND_LOAD:%.*]], label [[ELSE:%.*]]
 ; CHECK-BE:       cond.load:
-; CHECK-BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i24, ptr [[P:%.*]], i32 0
+; CHECK-BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-BE-NEXT:    [[TMP4:%.*]] = load i24, ptr [[TMP3]], align 1
 ; CHECK-BE-NEXT:    [[TMP5:%.*]] = insertelement <2 x i24> [[PASSTHRU:%.*]], i24 [[TMP4]], i64 0
 ; CHECK-BE-NEXT:    br label [[ELSE]]
@@ -155,7 +155,7 @@ define <2 x i24> @scalarize_v2i24(ptr %p, <2 x i1> %mask, <2 x i24> %passthru) {
 ; CHECK-BE-NEXT:    [[TMP7:%.*]] = icmp ne i2 [[TMP6]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP7]], label [[COND_LOAD1:%.*]], label [[ELSE2:%.*]]
 ; CHECK-BE:       cond.load1:
-; CHECK-BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i24, ptr [[P]], i32 1
+; CHECK-BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-BE-NEXT:    [[TMP9:%.*]] = load i24, ptr [[TMP8]], align 1
 ; CHECK-BE-NEXT:    [[TMP10:%.*]] = insertelement <2 x i24> [[RES_PHI_ELSE]], i24 [[TMP9]], i64 1
 ; CHECK-BE-NEXT:    br label [[ELSE2]]
@@ -175,7 +175,7 @@ define <2 x i48> @scalarize_v2i48(ptr %p, <2 x i1> %mask, <2 x i48> %passthru) {
 ; CHECK-LE-COMMON-NEXT:    [[TMP2:%.*]] = icmp ne i2 [[TMP1]], 0
 ; CHECK-LE-COMMON-NEXT:    br i1 [[TMP2]], label [[COND_LOAD:%.*]], label [[ELSE:%.*]]
 ; CHECK-LE-COMMON:       cond.load:
-; CHECK-LE-COMMON-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i48, ptr [[P:%.*]], i32 0
+; CHECK-LE-COMMON-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-LE-COMMON-NEXT:    [[TMP4:%.*]] = load i48, ptr [[TMP3]], align 2
 ; CHECK-LE-COMMON-NEXT:    [[TMP5:%.*]] = insertelement <2 x i48> [[PASSTHRU:%.*]], i48 [[TMP4]], i64 0
 ; CHECK-LE-COMMON-NEXT:    br label [[ELSE]]
@@ -185,7 +185,7 @@ define <2 x i48> @scalarize_v2i48(ptr %p, <2 x i1> %mask, <2 x i48> %passthru) {
 ; CHECK-LE-COMMON-NEXT:    [[TMP7:%.*]] = icmp ne i2 [[TMP6]], 0
 ; CHECK-LE-COMMON-NEXT:    br i1 [[TMP7]], label [[COND_LOAD1:%.*]], label [[ELSE2:%.*]]
 ; CHECK-LE-COMMON:       cond.load1:
-; CHECK-LE-COMMON-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i48, ptr [[P]], i32 1
+; CHECK-LE-COMMON-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-LE-COMMON-NEXT:    [[TMP9:%.*]] = load i48, ptr [[TMP8]], align 2
 ; CHECK-LE-COMMON-NEXT:    [[TMP10:%.*]] = insertelement <2 x i48> [[RES_PHI_ELSE]], i48 [[TMP9]], i64 1
 ; CHECK-LE-COMMON-NEXT:    br label [[ELSE2]]
@@ -199,7 +199,7 @@ define <2 x i48> @scalarize_v2i48(ptr %p, <2 x i1> %mask, <2 x i48> %passthru) {
 ; CHECK-BE-NEXT:    [[TMP2:%.*]] = icmp ne i2 [[TMP1]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP2]], label [[COND_LOAD:%.*]], label [[ELSE:%.*]]
 ; CHECK-BE:       cond.load:
-; CHECK-BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i48, ptr [[P:%.*]], i32 0
+; CHECK-BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-BE-NEXT:    [[TMP4:%.*]] = load i48, ptr [[TMP3]], align 2
 ; CHECK-BE-NEXT:    [[TMP5:%.*]] = insertelement <2 x i48> [[PASSTHRU:%.*]], i48 [[TMP4]], i64 0
 ; CHECK-BE-NEXT:    br label [[ELSE]]
@@ -209,7 +209,7 @@ define <2 x i48> @scalarize_v2i48(ptr %p, <2 x i1> %mask, <2 x i48> %passthru) {
 ; CHECK-BE-NEXT:    [[TMP7:%.*]] = icmp ne i2 [[TMP6]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP7]], label [[COND_LOAD1:%.*]], label [[ELSE2:%.*]]
 ; CHECK-BE:       cond.load1:
-; CHECK-BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i48, ptr [[P]], i32 1
+; CHECK-BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-BE-NEXT:    [[TMP9:%.*]] = load i48, ptr [[TMP8]], align 2
 ; CHECK-BE-NEXT:    [[TMP10:%.*]] = insertelement <2 x i48> [[RES_PHI_ELSE]], i48 [[TMP9]], i64 1
 ; CHECK-BE-NEXT:    br label [[ELSE2]]
@@ -226,7 +226,7 @@ define <1 x half> @scalarize_v1f16(ptr %p, <1 x i1> %mask, <1 x half> %passthru)
 ; CHECK-LE-COMMON-NEXT:    [[TMP1:%.*]] = extractelement <1 x i1> [[MASK:%.*]], i64 0
 ; CHECK-LE-COMMON-NEXT:    br i1 [[TMP1]], label [[COND_LOAD:%.*]], label [[ELSE:%.*]]
 ; CHECK-LE-COMMON:       cond.load:
-; CHECK-LE-COMMON-NEXT:    [[TMP2:%.*]] = getelementptr inbounds half, ptr [[P:%.*]], i32 0
+; CHECK-LE-COMMON-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-LE-COMMON-NEXT:    [[TMP3:%.*]] = load half, ptr [[TMP2]], align 2
 ; CHECK-LE-COMMON-NEXT:    [[TMP4:%.*]] = insertelement <1 x half> [[PASSTHRU:%.*]], half [[TMP3]], i64 0
 ; CHECK-LE-COMMON-NEXT:    br label [[ELSE]]
@@ -238,7 +238,7 @@ define <1 x half> @scalarize_v1f16(ptr %p, <1 x i1> %mask, <1 x half> %passthru)
 ; CHECK-BE-NEXT:    [[TMP1:%.*]] = extractelement <1 x i1> [[MASK:%.*]], i64 0
 ; CHECK-BE-NEXT:    br i1 [[TMP1]], label [[COND_LOAD:%.*]], label [[ELSE:%.*]]
 ; CHECK-BE:       cond.load:
-; CHECK-BE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds half, ptr [[P:%.*]], i32 0
+; CHECK-BE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-BE-NEXT:    [[TMP3:%.*]] = load half, ptr [[TMP2]], align 2
 ; CHECK-BE-NEXT:    [[TMP4:%.*]] = insertelement <1 x half> [[PASSTHRU:%.*]], half [[TMP3]], i64 0
 ; CHECK-BE-NEXT:    br label [[ELSE]]
@@ -255,7 +255,7 @@ define <1 x bfloat> @scalarize_v1bf16(ptr %p, <1 x i1> %mask, <1 x bfloat> %pass
 ; CHECK-LE-COMMON-NEXT:    [[TMP1:%.*]] = extractelement <1 x i1> [[MASK:%.*]], i64 0
 ; CHECK-LE-COMMON-NEXT:    br i1 [[TMP1]], label [[COND_LOAD:%.*]], label [[ELSE:%.*]]
 ; CHECK-LE-COMMON:       cond.load:
-; CHECK-LE-COMMON-NEXT:    [[TMP2:%.*]] = getelementptr inbounds bfloat, ptr [[P:%.*]], i32 0
+; CHECK-LE-COMMON-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-LE-COMMON-NEXT:    [[TMP3:%.*]] = load bfloat, ptr [[TMP2]], align 2
 ; CHECK-LE-COMMON-NEXT:    [[TMP4:%.*]] = insertelement <1 x bfloat> [[PASSTHRU:%.*]], bfloat [[TMP3]], i64 0
 ; CHECK-LE-COMMON-NEXT:    br label [[ELSE]]
@@ -267,7 +267,7 @@ define <1 x bfloat> @scalarize_v1bf16(ptr %p, <1 x i1> %mask, <1 x bfloat> %pass
 ; CHECK-BE-NEXT:    [[TMP1:%.*]] = extractelement <1 x i1> [[MASK:%.*]], i64 0
 ; CHECK-BE-NEXT:    br i1 [[TMP1]], label [[COND_LOAD:%.*]], label [[ELSE:%.*]]
 ; CHECK-BE:       cond.load:
-; CHECK-BE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds bfloat, ptr [[P:%.*]], i32 0
+; CHECK-BE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-BE-NEXT:    [[TMP3:%.*]] = load bfloat, ptr [[TMP2]], align 2
 ; CHECK-BE-NEXT:    [[TMP4:%.*]] = insertelement <1 x bfloat> [[PASSTHRU:%.*]], bfloat [[TMP3]], i64 0
 ; CHECK-BE-NEXT:    br label [[ELSE]]
@@ -284,7 +284,7 @@ define <1 x i1> @scalarize_v1i1(ptr %p, <1 x i1> %mask, <1 x i1> %passthru) vsca
 ; CHECK-LE-COMMON-NEXT:    [[TMP1:%.*]] = extractelement <1 x i1> [[MASK:%.*]], i64 0
 ; CHECK-LE-COMMON-NEXT:    br i1 [[TMP1]], label [[COND_LOAD:%.*]], label [[ELSE:%.*]]
 ; CHECK-LE-COMMON:       cond.load:
-; CHECK-LE-COMMON-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i1, ptr [[P:%.*]], i32 0
+; CHECK-LE-COMMON-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-LE-COMMON-NEXT:    [[TMP3:%.*]] = load i1, ptr [[TMP2]], align 1
 ; CHECK-LE-COMMON-NEXT:    [[TMP4:%.*]] = insertelement <1 x i1> [[PASSTHRU:%.*]], i1 [[TMP3]], i64 0
 ; CHECK-LE-COMMON-NEXT:    br label [[ELSE]]
@@ -296,7 +296,7 @@ define <1 x i1> @scalarize_v1i1(ptr %p, <1 x i1> %mask, <1 x i1> %passthru) vsca
 ; CHECK-BE-NEXT:    [[TMP1:%.*]] = extractelement <1 x i1> [[MASK:%.*]], i64 0
 ; CHECK-BE-NEXT:    br i1 [[TMP1]], label [[COND_LOAD:%.*]], label [[ELSE:%.*]]
 ; CHECK-BE:       cond.load:
-; CHECK-BE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i1, ptr [[P:%.*]], i32 0
+; CHECK-BE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-BE-NEXT:    [[TMP3:%.*]] = load i1, ptr [[TMP2]], align 1
 ; CHECK-BE-NEXT:    [[TMP4:%.*]] = insertelement <1 x i1> [[PASSTHRU:%.*]], i1 [[TMP3]], i64 0
 ; CHECK-BE-NEXT:    br label [[ELSE]]
@@ -315,7 +315,7 @@ define <2 x i16> @scalarize_v2i16(ptr %p, <2 x i1> %mask, <2 x i16> %passthru) {
 ; CHECK-LE-NEXT:    [[TMP2:%.*]] = icmp ne i2 [[TMP1]], 0
 ; CHECK-LE-NEXT:    br i1 [[TMP2]], label [[COND_LOAD:%.*]], label [[ELSE:%.*]]
 ; CHECK-LE:       cond.load:
-; CHECK-LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i16, ptr [[P:%.*]], i32 0
+; CHECK-LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-LE-NEXT:    [[TMP4:%.*]] = load i16, ptr [[TMP3]], align 2
 ; CHECK-LE-NEXT:    [[TMP5:%.*]] = insertelement <2 x i16> [[PASSTHRU:%.*]], i16 [[TMP4]], i64 0
 ; CHECK-LE-NEXT:    br label [[ELSE]]
@@ -325,7 +325,7 @@ define <2 x i16> @scalarize_v2i16(ptr %p, <2 x i1> %mask, <2 x i16> %passthru) {
 ; CHECK-LE-NEXT:    [[TMP7:%.*]] = icmp ne i2 [[TMP6]], 0
 ; CHECK-LE-NEXT:    br i1 [[TMP7]], label [[COND_LOAD1:%.*]], label [[ELSE2:%.*]]
 ; CHECK-LE:       cond.load1:
-; CHECK-LE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 1
+; CHECK-LE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 2
 ; CHECK-LE-NEXT:    [[TMP9:%.*]] = load i16, ptr [[TMP8]], align 2
 ; CHECK-LE-NEXT:    [[TMP10:%.*]] = insertelement <2 x i16> [[RES_PHI_ELSE]], i16 [[TMP9]], i64 1
 ; CHECK-LE-NEXT:    br label [[ELSE2]]
@@ -343,7 +343,7 @@ define <2 x i16> @scalarize_v2i16(ptr %p, <2 x i1> %mask, <2 x i16> %passthru) {
 ; CHECK-BE-NEXT:    [[TMP2:%.*]] = icmp ne i2 [[TMP1]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP2]], label [[COND_LOAD:%.*]], label [[ELSE:%.*]]
 ; CHECK-BE:       cond.load:
-; CHECK-BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i16, ptr [[P:%.*]], i32 0
+; CHECK-BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-BE-NEXT:    [[TMP4:%.*]] = load i16, ptr [[TMP3]], align 2
 ; CHECK-BE-NEXT:    [[TMP5:%.*]] = insertelement <2 x i16> [[PASSTHRU:%.*]], i16 [[TMP4]], i64 0
 ; CHECK-BE-NEXT:    br label [[ELSE]]
@@ -353,7 +353,7 @@ define <2 x i16> @scalarize_v2i16(ptr %p, <2 x i1> %mask, <2 x i16> %passthru) {
 ; CHECK-BE-NEXT:    [[TMP7:%.*]] = icmp ne i2 [[TMP6]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP7]], label [[COND_LOAD1:%.*]], label [[ELSE2:%.*]]
 ; CHECK-BE:       cond.load1:
-; CHECK-BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 1
+; CHECK-BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 2
 ; CHECK-BE-NEXT:    [[TMP9:%.*]] = load i16, ptr [[TMP8]], align 2
 ; CHECK-BE-NEXT:    [[TMP10:%.*]] = insertelement <2 x i16> [[RES_PHI_ELSE]], i16 [[TMP9]], i64 1
 ; CHECK-BE-NEXT:    br label [[ELSE2]]
@@ -372,7 +372,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-LE-NEXT:    [[TMP2:%.*]] = icmp ne i16 [[TMP1]], 0
 ; CHECK-LE-NEXT:    br i1 [[TMP2]], label [[COND_LOAD:%.*]], label [[ELSE:%.*]]
 ; CHECK-LE:       cond.load:
-; CHECK-LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i16, ptr [[P:%.*]], i32 0
+; CHECK-LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-LE-NEXT:    [[TMP4:%.*]] = load i16, ptr [[TMP3]], align 2
 ; CHECK-LE-NEXT:    [[TMP5:%.*]] = insertelement <16 x i16> [[PASSTHRU:%.*]], i16 [[TMP4]], i64 0
 ; CHECK-LE-NEXT:    br label [[ELSE]]
@@ -382,7 +382,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-LE-NEXT:    [[TMP7:%.*]] = icmp ne i16 [[TMP6]], 0
 ; CHECK-LE-NEXT:    br i1 [[TMP7]], label [[COND_LOAD1:%.*]], label [[ELSE2:%.*]]
 ; CHECK-LE:       cond.load1:
-; CHECK-LE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 1
+; CHECK-LE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 2
 ; CHECK-LE-NEXT:    [[TMP9:%.*]] = load i16, ptr [[TMP8]], align 2
 ; CHECK-LE-NEXT:    [[TMP10:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE]], i16 [[TMP9]], i64 1
 ; CHECK-LE-NEXT:    br label [[ELSE2]]
@@ -392,7 +392,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-LE-NEXT:    [[TMP12:%.*]] = icmp ne i16 [[TMP11]], 0
 ; CHECK-LE-NEXT:    br i1 [[TMP12]], label [[COND_LOAD4:%.*]], label [[ELSE5:%.*]]
 ; CHECK-LE:       cond.load4:
-; CHECK-LE-NEXT:    [[TMP13:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 2
+; CHECK-LE-NEXT:    [[TMP13:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-LE-NEXT:    [[TMP14:%.*]] = load i16, ptr [[TMP13]], align 2
 ; CHECK-LE-NEXT:    [[TMP15:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE3]], i16 [[TMP14]], i64 2
 ; CHECK-LE-NEXT:    br label [[ELSE5]]
@@ -402,7 +402,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-LE-NEXT:    [[TMP17:%.*]] = icmp ne i16 [[TMP16]], 0
 ; CHECK-LE-NEXT:    br i1 [[TMP17]], label [[COND_LOAD7:%.*]], label [[ELSE8:%.*]]
 ; CHECK-LE:       cond.load7:
-; CHECK-LE-NEXT:    [[TMP18:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 3
+; CHECK-LE-NEXT:    [[TMP18:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 6
 ; CHECK-LE-NEXT:    [[TMP19:%.*]] = load i16, ptr [[TMP18]], align 2
 ; CHECK-LE-NEXT:    [[TMP20:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE6]], i16 [[TMP19]], i64 3
 ; CHECK-LE-NEXT:    br label [[ELSE8]]
@@ -412,7 +412,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-LE-NEXT:    [[TMP22:%.*]] = icmp ne i16 [[TMP21]], 0
 ; CHECK-LE-NEXT:    br i1 [[TMP22]], label [[COND_LOAD10:%.*]], label [[ELSE11:%.*]]
 ; CHECK-LE:       cond.load10:
-; CHECK-LE-NEXT:    [[TMP23:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 4
+; CHECK-LE-NEXT:    [[TMP23:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-LE-NEXT:    [[TMP24:%.*]] = load i16, ptr [[TMP23]], align 2
 ; CHECK-LE-NEXT:    [[TMP25:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE9]], i16 [[TMP24]], i64 4
 ; CHECK-LE-NEXT:    br label [[ELSE11]]
@@ -422,7 +422,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-LE-NEXT:    [[TMP27:%.*]] = icmp ne i16 [[TMP26]], 0
 ; CHECK-LE-NEXT:    br i1 [[TMP27]], label [[COND_LOAD13:%.*]], label [[ELSE14:%.*]]
 ; CHECK-LE:       cond.load13:
-; CHECK-LE-NEXT:    [[TMP28:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 5
+; CHECK-LE-NEXT:    [[TMP28:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 10
 ; CHECK-LE-NEXT:    [[TMP29:%.*]] = load i16, ptr [[TMP28]], align 2
 ; CHECK-LE-NEXT:    [[TMP30:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE12]], i16 [[TMP29]], i64 5
 ; CHECK-LE-NEXT:    br label [[ELSE14]]
@@ -432,7 +432,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-LE-NEXT:    [[TMP32:%.*]] = icmp ne i16 [[TMP31]], 0
 ; CHECK-LE-NEXT:    br i1 [[TMP32]], label [[COND_LOAD16:%.*]], label [[ELSE17:%.*]]
 ; CHECK-LE:       cond.load16:
-; CHECK-LE-NEXT:    [[TMP33:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 6
+; CHECK-LE-NEXT:    [[TMP33:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 12
 ; CHECK-LE-NEXT:    [[TMP34:%.*]] = load i16, ptr [[TMP33]], align 2
 ; CHECK-LE-NEXT:    [[TMP35:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE15]], i16 [[TMP34]], i64 6
 ; CHECK-LE-NEXT:    br label [[ELSE17]]
@@ -442,7 +442,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-LE-NEXT:    [[TMP37:%.*]] = icmp ne i16 [[TMP36]], 0
 ; CHECK-LE-NEXT:    br i1 [[TMP37]], label [[COND_LOAD19:%.*]], label [[ELSE20:%.*]]
 ; CHECK-LE:       cond.load19:
-; CHECK-LE-NEXT:    [[TMP38:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 7
+; CHECK-LE-NEXT:    [[TMP38:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 14
 ; CHECK-LE-NEXT:    [[TMP39:%.*]] = load i16, ptr [[TMP38]], align 2
 ; CHECK-LE-NEXT:    [[TMP40:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE18]], i16 [[TMP39]], i64 7
 ; CHECK-LE-NEXT:    br label [[ELSE20]]
@@ -452,7 +452,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-LE-NEXT:    [[TMP42:%.*]] = icmp ne i16 [[TMP41]], 0
 ; CHECK-LE-NEXT:    br i1 [[TMP42]], label [[COND_LOAD22:%.*]], label [[ELSE23:%.*]]
 ; CHECK-LE:       cond.load22:
-; CHECK-LE-NEXT:    [[TMP43:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 8
+; CHECK-LE-NEXT:    [[TMP43:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
 ; CHECK-LE-NEXT:    [[TMP44:%.*]] = load i16, ptr [[TMP43]], align 2
 ; CHECK-LE-NEXT:    [[TMP45:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE21]], i16 [[TMP44]], i64 8
 ; CHECK-LE-NEXT:    br label [[ELSE23]]
@@ -462,7 +462,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-LE-NEXT:    [[TMP47:%.*]] = icmp ne i16 [[TMP46]], 0
 ; CHECK-LE-NEXT:    br i1 [[TMP47]], label [[COND_LOAD25:%.*]], label [[ELSE26:%.*]]
 ; CHECK-LE:       cond.load25:
-; CHECK-LE-NEXT:    [[TMP48:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 9
+; CHECK-LE-NEXT:    [[TMP48:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 18
 ; CHECK-LE-NEXT:    [[TMP49:%.*]] = load i16, ptr [[TMP48]], align 2
 ; CHECK-LE-NEXT:    [[TMP50:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE24]], i16 [[TMP49]], i64 9
 ; CHECK-LE-NEXT:    br label [[ELSE26]]
@@ -472,7 +472,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-LE-NEXT:    [[TMP52:%.*]] = icmp ne i16 [[TMP51]], 0
 ; CHECK-LE-NEXT:    br i1 [[TMP52]], label [[COND_LOAD28:%.*]], label [[ELSE29:%.*]]
 ; CHECK-LE:       cond.load28:
-; CHECK-LE-NEXT:    [[TMP53:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 10
+; CHECK-LE-NEXT:    [[TMP53:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 20
 ; CHECK-LE-NEXT:    [[TMP54:%.*]] = load i16, ptr [[TMP53]], align 2
 ; CHECK-LE-NEXT:    [[TMP55:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE27]], i16 [[TMP54]], i64 10
 ; CHECK-LE-NEXT:    br label [[ELSE29]]
@@ -482,7 +482,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-LE-NEXT:    [[TMP57:%.*]] = icmp ne i16 [[TMP56]], 0
 ; CHECK-LE-NEXT:    br i1 [[TMP57]], label [[COND_LOAD31:%.*]], label [[ELSE32:%.*]]
 ; CHECK-LE:       cond.load31:
-; CHECK-LE-NEXT:    [[TMP58:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 11
+; CHECK-LE-NEXT:    [[TMP58:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 22
 ; CHECK-LE-NEXT:    [[TMP59:%.*]] = load i16, ptr [[TMP58]], align 2
 ; CHECK-LE-NEXT:    [[TMP60:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE30]], i16 [[TMP59]], i64 11
 ; CHECK-LE-NEXT:    br label [[ELSE32]]
@@ -492,7 +492,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-LE-NEXT:    [[TMP62:%.*]] = icmp ne i16 [[TMP61]], 0
 ; CHECK-LE-NEXT:    br i1 [[TMP62]], label [[COND_LOAD34:%.*]], label [[ELSE35:%.*]]
 ; CHECK-LE:       cond.load34:
-; CHECK-LE-NEXT:    [[TMP63:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 12
+; CHECK-LE-NEXT:    [[TMP63:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 24
 ; CHECK-LE-NEXT:    [[TMP64:%.*]] = load i16, ptr [[TMP63]], align 2
 ; CHECK-LE-NEXT:    [[TMP65:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE33]], i16 [[TMP64]], i64 12
 ; CHECK-LE-NEXT:    br label [[ELSE35]]
@@ -502,7 +502,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-LE-NEXT:    [[TMP67:%.*]] = icmp ne i16 [[TMP66]], 0
 ; CHECK-LE-NEXT:    br i1 [[TMP67]], label [[COND_LOAD37:%.*]], label [[ELSE38:%.*]]
 ; CHECK-LE:       cond.load37:
-; CHECK-LE-NEXT:    [[TMP68:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 13
+; CHECK-LE-NEXT:    [[TMP68:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 26
 ; CHECK-LE-NEXT:    [[TMP69:%.*]] = load i16, ptr [[TMP68]], align 2
 ; CHECK-LE-NEXT:    [[TMP70:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE36]], i16 [[TMP69]], i64 13
 ; CHECK-LE-NEXT:    br label [[ELSE38]]
@@ -512,7 +512,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-LE-NEXT:    [[TMP72:%.*]] = icmp ne i16 [[TMP71]], 0
 ; CHECK-LE-NEXT:    br i1 [[TMP72]], label [[COND_LOAD40:%.*]], label [[ELSE41:%.*]]
 ; CHECK-LE:       cond.load40:
-; CHECK-LE-NEXT:    [[TMP73:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 14
+; CHECK-LE-NEXT:    [[TMP73:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 28
 ; CHECK-LE-NEXT:    [[TMP74:%.*]] = load i16, ptr [[TMP73]], align 2
 ; CHECK-LE-NEXT:    [[TMP75:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE39]], i16 [[TMP74]], i64 14
 ; CHECK-LE-NEXT:    br label [[ELSE41]]
@@ -522,7 +522,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-LE-NEXT:    [[TMP77:%.*]] = icmp ne i16 [[TMP76]], 0
 ; CHECK-LE-NEXT:    br i1 [[TMP77]], label [[COND_LOAD43:%.*]], label [[ELSE44:%.*]]
 ; CHECK-LE:       cond.load43:
-; CHECK-LE-NEXT:    [[TMP78:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 15
+; CHECK-LE-NEXT:    [[TMP78:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 30
 ; CHECK-LE-NEXT:    [[TMP79:%.*]] = load i16, ptr [[TMP78]], align 2
 ; CHECK-LE-NEXT:    [[TMP80:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE42]], i16 [[TMP79]], i64 15
 ; CHECK-LE-NEXT:    br label [[ELSE44]]
@@ -540,7 +540,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-BE-NEXT:    [[TMP2:%.*]] = icmp ne i16 [[TMP1]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP2]], label [[COND_LOAD:%.*]], label [[ELSE:%.*]]
 ; CHECK-BE:       cond.load:
-; CHECK-BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i16, ptr [[P:%.*]], i32 0
+; CHECK-BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-BE-NEXT:    [[TMP4:%.*]] = load i16, ptr [[TMP3]], align 2
 ; CHECK-BE-NEXT:    [[TMP5:%.*]] = insertelement <16 x i16> [[PASSTHRU:%.*]], i16 [[TMP4]], i64 0
 ; CHECK-BE-NEXT:    br label [[ELSE]]
@@ -550,7 +550,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-BE-NEXT:    [[TMP7:%.*]] = icmp ne i16 [[TMP6]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP7]], label [[COND_LOAD1:%.*]], label [[ELSE2:%.*]]
 ; CHECK-BE:       cond.load1:
-; CHECK-BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 1
+; CHECK-BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 2
 ; CHECK-BE-NEXT:    [[TMP9:%.*]] = load i16, ptr [[TMP8]], align 2
 ; CHECK-BE-NEXT:    [[TMP10:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE]], i16 [[TMP9]], i64 1
 ; CHECK-BE-NEXT:    br label [[ELSE2]]
@@ -560,7 +560,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-BE-NEXT:    [[TMP12:%.*]] = icmp ne i16 [[TMP11]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP12]], label [[COND_LOAD4:%.*]], label [[ELSE5:%.*]]
 ; CHECK-BE:       cond.load4:
-; CHECK-BE-NEXT:    [[TMP13:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 2
+; CHECK-BE-NEXT:    [[TMP13:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-BE-NEXT:    [[TMP14:%.*]] = load i16, ptr [[TMP13]], align 2
 ; CHECK-BE-NEXT:    [[TMP15:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE3]], i16 [[TMP14]], i64 2
 ; CHECK-BE-NEXT:    br label [[ELSE5]]
@@ -570,7 +570,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-BE-NEXT:    [[TMP17:%.*]] = icmp ne i16 [[TMP16]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP17]], label [[COND_LOAD7:%.*]], label [[ELSE8:%.*]]
 ; CHECK-BE:       cond.load7:
-; CHECK-BE-NEXT:    [[TMP18:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 3
+; CHECK-BE-NEXT:    [[TMP18:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 6
 ; CHECK-BE-NEXT:    [[TMP19:%.*]] = load i16, ptr [[TMP18]], align 2
 ; CHECK-BE-NEXT:    [[TMP20:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE6]], i16 [[TMP19]], i64 3
 ; CHECK-BE-NEXT:    br label [[ELSE8]]
@@ -580,7 +580,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-BE-NEXT:    [[TMP22:%.*]] = icmp ne i16 [[TMP21]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP22]], label [[COND_LOAD10:%.*]], label [[ELSE11:%.*]]
 ; CHECK-BE:       cond.load10:
-; CHECK-BE-NEXT:    [[TMP23:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 4
+; CHECK-BE-NEXT:    [[TMP23:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-BE-NEXT:    [[TMP24:%.*]] = load i16, ptr [[TMP23]], align 2
 ; CHECK-BE-NEXT:    [[TMP25:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE9]], i16 [[TMP24]], i64 4
 ; CHECK-BE-NEXT:    br label [[ELSE11]]
@@ -590,7 +590,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-BE-NEXT:    [[TMP27:%.*]] = icmp ne i16 [[TMP26]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP27]], label [[COND_LOAD13:%.*]], label [[ELSE14:%.*]]
 ; CHECK-BE:       cond.load13:
-; CHECK-BE-NEXT:    [[TMP28:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 5
+; CHECK-BE-NEXT:    [[TMP28:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 10
 ; CHECK-BE-NEXT:    [[TMP29:%.*]] = load i16, ptr [[TMP28]], align 2
 ; CHECK-BE-NEXT:    [[TMP30:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE12]], i16 [[TMP29]], i64 5
 ; CHECK-BE-NEXT:    br label [[ELSE14]]
@@ -600,7 +600,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-BE-NEXT:    [[TMP32:%.*]] = icmp ne i16 [[TMP31]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP32]], label [[COND_LOAD16:%.*]], label [[ELSE17:%.*]]
 ; CHECK-BE:       cond.load16:
-; CHECK-BE-NEXT:    [[TMP33:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 6
+; CHECK-BE-NEXT:    [[TMP33:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 12
 ; CHECK-BE-NEXT:    [[TMP34:%.*]] = load i16, ptr [[TMP33]], align 2
 ; CHECK-BE-NEXT:    [[TMP35:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE15]], i16 [[TMP34]], i64 6
 ; CHECK-BE-NEXT:    br label [[ELSE17]]
@@ -610,7 +610,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-BE-NEXT:    [[TMP37:%.*]] = icmp ne i16 [[TMP36]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP37]], label [[COND_LOAD19:%.*]], label [[ELSE20:%.*]]
 ; CHECK-BE:       cond.load19:
-; CHECK-BE-NEXT:    [[TMP38:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 7
+; CHECK-BE-NEXT:    [[TMP38:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 14
 ; CHECK-BE-NEXT:    [[TMP39:%.*]] = load i16, ptr [[TMP38]], align 2
 ; CHECK-BE-NEXT:    [[TMP40:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE18]], i16 [[TMP39]], i64 7
 ; CHECK-BE-NEXT:    br label [[ELSE20]]
@@ -620,7 +620,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-BE-NEXT:    [[TMP42:%.*]] = icmp ne i16 [[TMP41]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP42]], label [[COND_LOAD22:%.*]], label [[ELSE23:%.*]]
 ; CHECK-BE:       cond.load22:
-; CHECK-BE-NEXT:    [[TMP43:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 8
+; CHECK-BE-NEXT:    [[TMP43:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
 ; CHECK-BE-NEXT:    [[TMP44:%.*]] = load i16, ptr [[TMP43]], align 2
 ; CHECK-BE-NEXT:    [[TMP45:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE21]], i16 [[TMP44]], i64 8
 ; CHECK-BE-NEXT:    br label [[ELSE23]]
@@ -630,7 +630,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-BE-NEXT:    [[TMP47:%.*]] = icmp ne i16 [[TMP46]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP47]], label [[COND_LOAD25:%.*]], label [[ELSE26:%.*]]
 ; CHECK-BE:       cond.load25:
-; CHECK-BE-NEXT:    [[TMP48:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 9
+; CHECK-BE-NEXT:    [[TMP48:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 18
 ; CHECK-BE-NEXT:    [[TMP49:%.*]] = load i16, ptr [[TMP48]], align 2
 ; CHECK-BE-NEXT:    [[TMP50:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE24]], i16 [[TMP49]], i64 9
 ; CHECK-BE-NEXT:    br label [[ELSE26]]
@@ -640,7 +640,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-BE-NEXT:    [[TMP52:%.*]] = icmp ne i16 [[TMP51]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP52]], label [[COND_LOAD28:%.*]], label [[ELSE29:%.*]]
 ; CHECK-BE:       cond.load28:
-; CHECK-BE-NEXT:    [[TMP53:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 10
+; CHECK-BE-NEXT:    [[TMP53:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 20
 ; CHECK-BE-NEXT:    [[TMP54:%.*]] = load i16, ptr [[TMP53]], align 2
 ; CHECK-BE-NEXT:    [[TMP55:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE27]], i16 [[TMP54]], i64 10
 ; CHECK-BE-NEXT:    br label [[ELSE29]]
@@ -650,7 +650,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-BE-NEXT:    [[TMP57:%.*]] = icmp ne i16 [[TMP56]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP57]], label [[COND_LOAD31:%.*]], label [[ELSE32:%.*]]
 ; CHECK-BE:       cond.load31:
-; CHECK-BE-NEXT:    [[TMP58:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 11
+; CHECK-BE-NEXT:    [[TMP58:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 22
 ; CHECK-BE-NEXT:    [[TMP59:%.*]] = load i16, ptr [[TMP58]], align 2
 ; CHECK-BE-NEXT:    [[TMP60:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE30]], i16 [[TMP59]], i64 11
 ; CHECK-BE-NEXT:    br label [[ELSE32]]
@@ -660,7 +660,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-BE-NEXT:    [[TMP62:%.*]] = icmp ne i16 [[TMP61]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP62]], label [[COND_LOAD34:%.*]], label [[ELSE35:%.*]]
 ; CHECK-BE:       cond.load34:
-; CHECK-BE-NEXT:    [[TMP63:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 12
+; CHECK-BE-NEXT:    [[TMP63:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 24
 ; CHECK-BE-NEXT:    [[TMP64:%.*]] = load i16, ptr [[TMP63]], align 2
 ; CHECK-BE-NEXT:    [[TMP65:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE33]], i16 [[TMP64]], i64 12
 ; CHECK-BE-NEXT:    br label [[ELSE35]]
@@ -670,7 +670,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-BE-NEXT:    [[TMP67:%.*]] = icmp ne i16 [[TMP66]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP67]], label [[COND_LOAD37:%.*]], label [[ELSE38:%.*]]
 ; CHECK-BE:       cond.load37:
-; CHECK-BE-NEXT:    [[TMP68:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 13
+; CHECK-BE-NEXT:    [[TMP68:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 26
 ; CHECK-BE-NEXT:    [[TMP69:%.*]] = load i16, ptr [[TMP68]], align 2
 ; CHECK-BE-NEXT:    [[TMP70:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE36]], i16 [[TMP69]], i64 13
 ; CHECK-BE-NEXT:    br label [[ELSE38]]
@@ -680,7 +680,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-BE-NEXT:    [[TMP72:%.*]] = icmp ne i16 [[TMP71]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP72]], label [[COND_LOAD40:%.*]], label [[ELSE41:%.*]]
 ; CHECK-BE:       cond.load40:
-; CHECK-BE-NEXT:    [[TMP73:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 14
+; CHECK-BE-NEXT:    [[TMP73:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 28
 ; CHECK-BE-NEXT:    [[TMP74:%.*]] = load i16, ptr [[TMP73]], align 2
 ; CHECK-BE-NEXT:    [[TMP75:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE39]], i16 [[TMP74]], i64 14
 ; CHECK-BE-NEXT:    br label [[ELSE41]]
@@ -690,7 +690,7 @@ define <16 x i16> @scalarize_v16i16(ptr %p, <16 x i1> %mask, <16 x i16> %passthr
 ; CHECK-BE-NEXT:    [[TMP77:%.*]] = icmp ne i16 [[TMP76]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP77]], label [[COND_LOAD43:%.*]], label [[ELSE44:%.*]]
 ; CHECK-BE:       cond.load43:
-; CHECK-BE-NEXT:    [[TMP78:%.*]] = getelementptr inbounds i16, ptr [[P]], i32 15
+; CHECK-BE-NEXT:    [[TMP78:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 30
 ; CHECK-BE-NEXT:    [[TMP79:%.*]] = load i16, ptr [[TMP78]], align 2
 ; CHECK-BE-NEXT:    [[TMP80:%.*]] = insertelement <16 x i16> [[RES_PHI_ELSE42]], i16 [[TMP79]], i64 15
 ; CHECK-BE-NEXT:    br label [[ELSE44]]

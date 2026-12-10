@@ -1193,7 +1193,8 @@ def fir_ReboxAssumedRankOp : fir_Op<"rebox_assumed_rank",
   let hasVerifier = 1;
 }
 
-def fir_EmboxCharOp : fir_Op<"emboxchar", [Pure]> {
+def fir_EmboxCharOp
+    : fir_Op<"emboxchar", [Pure, fir_FortranObjectViewOpInterface]> {
   let summary = "boxes a given CHARACTER reference and its LEN parameter";
 
   let description = [{
@@ -1224,6 +1225,13 @@ def fir_EmboxCharOp : fir_Op<"emboxchar", [Pure]> {
   }];
 
   let hasVerifier = 1;
+
+  let extraClassDeclaration = [{
+    // FortranObjectViewOpInterface methods. The boxchar holds the address of
+    // the CHARACTER data unchanged.
+    mlir::Value getViewSource(mlir::OpResult) { return getMemref(); }
+    std::optional<std::int64_t> getViewOffset(mlir::OpResult) { return 0; }
+  }];
 }
 
 def fir_EmboxProcOp : fir_Op<"emboxproc", [NoMemoryEffect]> {
@@ -1264,7 +1272,9 @@ def fir_EmboxProcOp : fir_Op<"emboxproc", [NoMemoryEffect]> {
   let hasVerifier = 1;
 }
 
-def fir_UnboxCharOp : fir_SimpleOp<"unboxchar", [NoMemoryEffect]> {
+def fir_UnboxCharOp
+    : fir_SimpleOp<"unboxchar", [NoMemoryEffect,
+                                 fir_FortranObjectViewOpInterface]> {
   let summary = "unbox a boxchar value into a pair value";
 
   let description = [{
@@ -1280,6 +1290,19 @@ def fir_UnboxCharOp : fir_SimpleOp<"unboxchar", [NoMemoryEffect]> {
   let arguments = (ins fir_BoxCharType:$boxchar);
 
   let results = (outs fir_ReferenceType, AnyIntegerLike);
+
+  let extraClassDeclaration = [{
+    // FortranObjectViewOpInterface methods. Only the address result is a
+    // view; the LEN result has no view source.
+    mlir::Value getViewSource(mlir::OpResult resultView) {
+      return resultView.getResultNumber() == 0 ? getBoxchar() : mlir::Value{};
+    }
+    std::optional<std::int64_t> getViewOffset(mlir::OpResult resultView) {
+      if (resultView.getResultNumber() == 0)
+        return 0;
+      return std::nullopt;
+    }
+  }];
 }
 
 def fir_UnboxProcOp : fir_SimpleOp<"unboxproc", [NoMemoryEffect]> {
@@ -1398,7 +1421,8 @@ def fir_BoxDimsOp
   }];
 }
 
-def fir_BoxEleSizeOp : fir_SimpleOneResultOp<"box_elesize", [NoMemoryEffect]> {
+def fir_BoxEleSizeOp : fir_SimpleOneResultOp<"box_elesize",
+    [NoMemoryEffect, ConditionallySpeculatable]> {
   let summary = "return the size of an element of the boxed value";
 
   let description = [{
@@ -1419,6 +1443,11 @@ def fir_BoxEleSizeOp : fir_SimpleOneResultOp<"box_elesize", [NoMemoryEffect]> {
   let results = (outs AnyIntegerLike);
 
   let hasCanonicalizer = 1;
+
+  let extraClassDeclaration = [{
+    // Interface method for ConditionallySpeculatable.
+    mlir::Speculation::Speculatability getSpeculatability();
+  }];
 }
 
 def fir_BoxTypeCodeOp : fir_SimpleOneResultOp<"box_typecode", [NoMemoryEffect]>
@@ -1621,7 +1650,8 @@ def fir_BoxTypeDescOp : fir_SimpleOneResultOp<"box_tdesc", [NoMemoryEffect]> {
 //===----------------------------------------------------------------------===//
 
 def fir_ArrayCoorOp
-    : fir_Op<"array_coor", [NoMemoryEffect, AttrSizedOperandSegments,
+    : fir_Op<"array_coor", [NoMemoryEffect, ConditionallySpeculatable,
+                            AttrSizedOperandSegments,
                             fir_FortranObjectViewOpInterface]> {
 
   let summary = "Find the coordinate of an element of an array";
@@ -1669,6 +1699,9 @@ def fir_ArrayCoorOp
     // FortranObjectViewOpInterface methods:
     mlir::Value getViewSource(mlir::OpResult) { return getMemref(); }
     std::optional<std::int64_t> getViewOffset(mlir::OpResult);
+
+    // Interface method for ConditionallySpeculatable.
+    mlir::Speculation::Speculatability getSpeculatability();
   }];
 }
 
@@ -3732,7 +3765,8 @@ def fir_UnpackArrayOp
   let hasVerifier = 1;
 }
 
-def fir_IsContiguousBoxOp : fir_Op<"is_contiguous_box", [NoMemoryEffect]> {
+def fir_IsContiguousBoxOp : fir_Op<"is_contiguous_box",
+    [NoMemoryEffect, ConditionallySpeculatable]> {
   let summary = "Returns true if the boxed entity is contiguous";
   let description = [{
     Returns true iff the boxed entity is contiguous:
@@ -3741,25 +3775,36 @@ def fir_IsContiguousBoxOp : fir_Op<"is_contiguous_box", [NoMemoryEffect]> {
 
     The input box cannot be absent.
   }];
-  let arguments = (ins AnyBoxLike:$box, UnitAttr:$innermost);
+  let arguments = (ins BoxOrClassType:$box, UnitAttr:$innermost);
   let results = (outs I1);
 
   let assemblyFormat = [{
     $box (`innermost` $innermost^):(`whole`)? attr-dict `:` functional-type(operands, results)
   }];
   let hasCanonicalizer = 1;
+
+  let extraClassDeclaration = [{
+    // Interface method for ConditionallySpeculatable.
+    mlir::Speculation::Speculatability getSpeculatability();
+  }];
 }
 
 def fir_BoxTotalElementsOp
-    : fir_SimpleOneResultOp<"box_total_elements", [NoMemoryEffect]> {
+    : fir_SimpleOneResultOp<"box_total_elements",
+          [NoMemoryEffect, ConditionallySpeculatable]> {
   let summary = "Returns the boxed entity's total size in elements";
   let description = [{
     Returns the boxed entity's total size in elements.
     The input box cannot be absent.
   }];
-  let arguments = (ins AnyBoxLike:$box);
+  let arguments = (ins BoxOrClassType:$box);
   let results = (outs AnyIntegerLike);
   let hasCanonicalizer = 1;
+
+  let extraClassDeclaration = [{
+    // Interface method for ConditionallySpeculatable.
+    mlir::Speculation::Speculatability getSpeculatability();
+  }];
 }
 
 def YieldOp : fir_Op<"yield",

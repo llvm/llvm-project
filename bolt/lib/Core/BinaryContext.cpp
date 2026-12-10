@@ -88,11 +88,6 @@ cl::opt<std::string> CompDirOverride(
              "to *.dwo files."),
     cl::Hidden, cl::init(""), cl::cat(BoltCategory));
 
-static cl::opt<bool> CloneConstantIsland("clone-constant-island",
-                                         cl::desc("clone constant islands"),
-                                         cl::Hidden, cl::init(true),
-                                         cl::cat(BoltCategory));
-
 static cl::opt<bool>
     FailOnInvalidPadding("fail-on-invalid-padding", cl::Hidden, cl::init(false),
                          cl::desc("treat invalid code padding as error"),
@@ -171,7 +166,8 @@ BinaryContext::BinaryContext(std::unique_ptr<MCContext> Ctx,
       MOFI(std::move(MOFI)), AsmInfo(std::move(AsmInfo)), MII(std::move(MII)),
       STI(std::move(STI)), InstPrinter(std::move(InstPrinter)),
       MIA(std::move(MIA)), MIB(std::move(MIB)), MRI(std::move(MRI)),
-      DisAsm(std::move(DisAsm)), Logger(Logger), InitialDynoStats(isAArch64()) {
+      DisAsm(std::move(DisAsm)), Logger(Logger), InitialDynoStats(isAArch64()),
+      FinalDynoStats(isAArch64()) {
   RegularPageSize = isAArch64() ? RegularPageSizeAArch64 : RegularPageSizeX86;
   PageAlign = opts::NoHugePages ? RegularPageSize : HugePageSize;
 }
