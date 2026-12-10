@@ -185,9 +185,9 @@ bool executeCompilerInvocation(CompilerInstance *flang) {
   // Load and store LLVM pass plugins.
   for (const std::string &path :
        flang->getInvocation().getCodeGenOpts().LLVMPassPlugins) {
-    if (llvm::Expected<std::unique_ptr<llvm::PassPlugin>> passPlugin =
-            llvm::PassPlugin::load(path)) {
-      flang->addPassPlugin(std::move(passPlugin.get()));
+    if (llvm::Expected<llvm::PassPluginLibraryInfo> passPlugin =
+            llvm::loadPluginFromDSO(path)) {
+      flang->addPassPlugin(passPlugin.get());
     } else {
       unsigned diagID = flang->getDiagnostics().getCustomDiagID(
           clang::DiagnosticsEngine::Error, "unable to load plugin '%0': '%1'");
@@ -195,11 +195,9 @@ bool executeCompilerInvocation(CompilerInstance *flang) {
           << path << toString(passPlugin.takeError());
     }
   }
-  flang->handlePassPluginArguments();
 
   // Add plugins statically compiled into LLVM.
-#define HANDLE_EXTENSION(Ext)                                                  \
-  flang->addPassPlugin(get##Ext##PluginInfo().Instantiate());
+#define HANDLE_EXTENSION(Ext) flang->addPassPlugin(get##Ext##PluginInfo());
 #include "llvm/Support/Extension.def"
 
   // Honor -mllvm. This should happen AFTER plugins have been loaded!

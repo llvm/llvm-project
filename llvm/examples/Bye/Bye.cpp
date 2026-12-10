@@ -86,16 +86,6 @@ public:
 
 } // namespace
 
-static Error parseArguments(ArrayRef<const char *> Args) {
-  SmallVector<const char *, 0> Argv = {"Bye"};
-  append_range(Argv, Args);
-  std::string Msg;
-  raw_string_ostream OS(Msg);
-  if (!cl::ParseCommandLineOptions(Argv.size(), Argv.data(), "", &OS))
-    return createStringError(StringRef(Msg).trim());
-  return Error::success();
-}
-
 llvm::PassPluginLibraryInfo getByePluginInfo() {
   return getPassPluginLibraryInfo<ByePlugin>();
 }

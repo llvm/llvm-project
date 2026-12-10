@@ -403,14 +403,15 @@ int main(int argc, char **argv) {
                               codegen::getToolOptions(), ArrayRef(argv, argc),
                               "llvm system compiler\n");
 
-  SmallVector<std::unique_ptr<PassPlugin>, 1> PluginList;
+  SmallVector<PassPluginLibraryInfo, 1> PluginInfos;
   for (const std::string &Path : PassPlugins) {
-    auto Plugin = PassPlugin::load(Path);
+    auto Plugin = loadPluginFromDSO(Path);
     if (!Plugin)
       reportFatalUsageError(Plugin.takeError());
-    PluginList.emplace_back(std::move(Plugin.get()));
+    PluginInfos.emplace_back(Plugin.get());
   }
-  if (Error E = passPluginArguments(PluginList, PluginArgs))
+  SmallVector<std::unique_ptr<PassPlugin>, 1> PluginList;
+  if (Error E = instantiatePlugins(PluginInfos, PluginArgs, PluginList))
     reportFatalUsageError(std::move(E));
 
   if (!PassPipeline.empty() && !getRunPassNames().empty()) {

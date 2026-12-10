@@ -56,6 +56,7 @@ struct CompilerInstance {
   FunctionAnalysisManager FAM;
   CGSCCAnalysisManager CGAM;
   ModuleAnalysisManager MAM;
+  std::unique_ptr<PassPlugin> Plugin;
 
   SMDiagnostic Error;
 
@@ -63,10 +64,12 @@ struct CompilerInstance {
   void setupPlugin() {
     auto PluginPath = libPath();
     ASSERT_NE("", PluginPath);
-    Expected<std::unique_ptr<PassPlugin>> Plugin = PassPlugin::load(PluginPath);
-    ASSERT_TRUE(!!Plugin) << "Plugin path: " << PluginPath
-                          << " Error: " << Plugin.takeError();
-    (*Plugin)->registerPassBuilderCallbacks(PB);
+    Expected<PassPluginLibraryInfo> PluginInfo = loadPluginFromDSO(PluginPath);
+    ASSERT_TRUE(!!PluginInfo) << "Plugin path: " << PluginPath
+                              << " Error: " << PluginInfo.takeError();
+    // Plugin instance must be alive for the entire compilation.
+    Plugin = PluginInfo->Instantiate();
+    Plugin->registerPassBuilderCallbacks(PB);
   }
 
   // connect the FooOnlyInlineAdvisor to our compiler instance

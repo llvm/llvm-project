@@ -279,24 +279,26 @@ To make `PassBuilder` aware of pass plugins:
 
 ...
 
-// Vector of plugin instantiations.
-SmallVector<std::unique_ptr<PassPlugin>> Plugins;
+// Vector of plugin infos.
+SmallVector<PassPluginLibraryInfo> PluginInfos;
 
 // Instantiate all statically-linked plugins.
-#define HANDLE_EXTENSION(Ext) \
-        Plugins.push_back(get##Ext##PluginInfo().Instantiate());
+#define HANDLE_EXTENSION(Ext) PluginInfos.push_back(get##Ext##PluginInfo());
 #include "llvm/Support/Extension.def"
 
-// Load and instantiate dynamic plugin(s).
+// Load all dynamic plugin(s).
 for (const auto PathToPlugin : PluginPaths) {
-  Expected<std::unique_ptr<PassPlugin>> Plugin = PassPlugin::load(PathToPlugin);
+  Expected<PassPluginLibraryInfo> Plugin = loadPluginFromDSO(PathToPlugin);
   if (!Plugin)
     reportError(Plugin.takeError());
-  Plugins.push_back(std::move(Plugin.get());
+  PluginInfos.push_back(Plugin.get());
 }
 
-// Pass arguments to plugins.
-if (Error E = passPluginArguments(Plugins, PluginArgs))
+// Instantiate plugins and pass arguments to the instances. Note that plugin
+// instances are not required to be thread-safe, multi-threaded drivers must
+// create a separate plugin instance per thread.
+SmallVector<std::unique_ptr<PassPlugin>> Plugins;
+if (Error E = instantiatePlugins(PluginInfos, PluginArgs, Plugins))
   reportError(E);
 
 // Register plugin extensions in PassBuilder.

@@ -33,9 +33,7 @@ class TargetMachine;
 
 /// A loaded pass plugin. This class is supposed to be subclassed out by plugin
 /// implementors; virtual functions provide extension points that are invoked by
-/// the driver. Hosts may invoke callbacks concurrently, e.g. for parallel
-/// ThinLTO backends, so plugins must guard any state they share between
-/// invocations.
+/// the driver. Multi-threaded drivers will instantiate one instance per thread.
 class LLVM_ABI PassPlugin {
   StringRef Name;
 
@@ -44,13 +42,6 @@ public:
   /// <arg> to the plugin with this name.
   PassPlugin(llvm::StringRef Name) : Name(Name) {}
   virtual ~PassPlugin();
-
-  /// Attempts to load a pass plugin from a given file.
-  ///
-  /// \returns Returns an error if either the library cannot be found or loaded,
-  /// there is no public entry point, or the plugin implements the wrong API
-  /// version.
-  static Expected<std::unique_ptr<PassPlugin>> load(StringRef Filename);
 
   StringRef getName() const { return Name; }
 
@@ -99,7 +90,7 @@ public:
 extern "C" {
 /// Information about the plugin required to load its passes
 struct PassPluginLibraryInfo {
-  /// The LLVM API version this plugin is compiled aggainst, should be \c
+  /// The LLVM API version this plugin is compiled against, should be \c
   /// LLVM_PLUGIN_API_VERSION. As plugins use the C++ API, they must be compiled
   /// against the same version of LLVM. This field provides some guard rails
   /// against accidentally loading incompatible plugins, which can lead to
@@ -119,14 +110,23 @@ template <typename T> static PassPluginLibraryInfo getPassPluginLibraryInfo() {
                                }};
 }
 
-/// Passes each "<PluginName>,<arg>" in \p Args to the \c ParseArguments
+/// Attempts to load a pass plugin from a given file.
+///
+/// \returns Returns an error if either the library cannot be found or loaded,
+/// there is no public entry point, or the plugin implements the wrong API
+/// version.
+LLVM_ABI Expected<PassPluginLibraryInfo> loadPluginFromDSO(StringRef Filename);
+
+/// Instantiate plugins in Info, distribute plugin Args to the instances by
+/// plugin name, and store the resulting instances in OutPlugins, which must be
+/// empty when called.
+///
+/// Passes each "<PluginName>,<arg>" in \p Args to the \c parseArguments
 /// callback of the extension in \p Infos with that name. Two extensions with
 /// the same name are an error.
-LLVM_ABI Error passPluginArguments(ArrayRef<PassPlugin *> Plugins,
-                                   ArrayRef<std::string> Args);
-// Convenience function for unique pointer arrays.
-LLVM_ABI Error passPluginArguments(
-    ArrayRef<std::unique_ptr<PassPlugin>> Plugins, ArrayRef<std::string> Args);
+LLVM_ABI Error instantiatePlugins(
+    ArrayRef<PassPluginLibraryInfo> Infos, ArrayRef<std::string> Args,
+    SmallVectorImpl<std::unique_ptr<PassPlugin>> &OutPlugins);
 } // namespace llvm
 
 /// The public entry point for a pass plugin.

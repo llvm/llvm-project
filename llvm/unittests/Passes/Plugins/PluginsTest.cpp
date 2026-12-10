@@ -48,17 +48,20 @@ TEST(PluginsTests, LoadPlugin) {
   auto PluginPath = LibPath();
   ASSERT_NE("", PluginPath);
 
-  Expected<std::unique_ptr<PassPlugin>> Plugin = PassPlugin::load(PluginPath);
-  ASSERT_TRUE(!!Plugin) << "Plugin path: " << PluginPath;
+  Expected<PassPluginLibraryInfo> PluginInfo = loadPluginFromDSO(PluginPath);
+  ASSERT_TRUE(!!PluginInfo) << "Plugin path: " << PluginPath;
 
-  ASSERT_EQ(TEST_PLUGIN_NAME, (*Plugin)->getName());
+  std::unique_ptr<PassPlugin> Plugin = PluginInfo->Instantiate();
+  ASSERT_TRUE(!!Plugin) << "plugin instantion failed";
+
+  ASSERT_EQ(TEST_PLUGIN_NAME, Plugin->getName());
 
   LLVMContext C;
   PassBuilder PB(C);
   ModulePassManager PM;
   ASSERT_THAT_ERROR(PB.parsePassPipeline(PM, "plugin-pass"), Failed());
 
-  (*Plugin)->registerPassBuilderCallbacks(PB);
+  Plugin->registerPassBuilderCallbacks(PB);
   ASSERT_THAT_ERROR(PB.parsePassPipeline(PM, "plugin-pass"), Succeeded());
 }
 
@@ -76,36 +79,41 @@ TEST(PluginsTests, LoadMultiplePlugins) {
   ASSERT_NE("", DoublerPluginPath);
   ASSERT_NE("", TestPluginPath);
 
-  Expected<std::unique_ptr<PassPlugin>> DoublerPlugin1 =
-      PassPlugin::load(DoublerPluginPath);
-  ASSERT_TRUE(!!DoublerPlugin1) << "Plugin path: " << DoublerPluginPath;
+  Expected<PassPluginLibraryInfo> DoublerPluginInfo1 =
+      loadPluginFromDSO(DoublerPluginPath);
+  ASSERT_TRUE(!!DoublerPluginInfo1) << "Plugin path: " << DoublerPluginPath;
+  std::unique_ptr<PassPlugin> DoublerPlugin1 =
+      DoublerPluginInfo1->Instantiate();
 
-  Expected<std::unique_ptr<PassPlugin>> TestPlugin =
-      PassPlugin::load(TestPluginPath);
-  ASSERT_TRUE(!!TestPlugin) << "Plugin path: " << TestPluginPath;
+  Expected<PassPluginLibraryInfo> TestPluginInfo =
+      loadPluginFromDSO(TestPluginPath);
+  ASSERT_TRUE(!!TestPluginInfo) << "Plugin path: " << TestPluginPath;
+  std::unique_ptr<PassPlugin> TestPlugin = TestPluginInfo->Instantiate();
 
   // If llvmGetPassPluginInfo is resolved as a weak symbol taking into account
-  // all loaded symbols, the second call to PassPlugin::load will actually
+  // all loaded symbols, the second call to loadPluginFromDSO will actually
   // return the llvmGetPassPluginInfo from the most recently loaded plugin, in
   // this case TestPlugin.
-  Expected<std::unique_ptr<PassPlugin>> DoublerPlugin2 =
-      PassPlugin::load(DoublerPluginPath);
-  ASSERT_TRUE(!!DoublerPlugin2) << "Plugin path: " << DoublerPluginPath;
+  Expected<PassPluginLibraryInfo> DoublerPluginInfo2 =
+      loadPluginFromDSO(DoublerPluginPath);
+  ASSERT_TRUE(!!DoublerPluginInfo2) << "Plugin path: " << DoublerPluginPath;
+  std::unique_ptr<PassPlugin> DoublerPlugin2 =
+      DoublerPluginInfo2->Instantiate();
 
-  ASSERT_EQ("DoublerPlugin", (*DoublerPlugin1)->getName());
-  ASSERT_EQ(TEST_PLUGIN_NAME, (*TestPlugin)->getName());
+  ASSERT_EQ("DoublerPlugin", DoublerPlugin1->getName());
+  ASSERT_EQ(TEST_PLUGIN_NAME, TestPlugin->getName());
   // Check that the plugin name/version is set correctly when loaded a second
   // time
-  ASSERT_EQ("DoublerPlugin", (*DoublerPlugin2)->getName());
+  ASSERT_EQ("DoublerPlugin", DoublerPlugin2->getName());
 
   LLVMContext C;
   PassBuilder PB(C);
   ModulePassManager PM;
   const char *PipelineText = "module(doubler-pass,plugin-pass,doubler-pass)";
   ASSERT_THAT_ERROR(PB.parsePassPipeline(PM, PipelineText), Failed());
-  (*TestPlugin)->registerPassBuilderCallbacks(PB);
-  (*DoublerPlugin1)->registerPassBuilderCallbacks(PB);
-  (*DoublerPlugin2)->registerPassBuilderCallbacks(PB);
+  TestPlugin->registerPassBuilderCallbacks(PB);
+  DoublerPlugin1->registerPassBuilderCallbacks(PB);
+  DoublerPlugin2->registerPassBuilderCallbacks(PB);
   ASSERT_THAT_ERROR(PB.parsePassPipeline(PM, PipelineText), Succeeded());
 
   SMDiagnostic Err;

@@ -409,7 +409,12 @@ createLTO(const cl::LibraryOptionsContext &LibraryOptions,
   Conf.DefaultTriple = Triple.getTriple();
 
   Conf.OptPipeline = Args.getLastArgValue(OPT_lto_newpm_passes, "");
-  Conf.PassPluginFilenames = PassPlugins;
+  for (const std::string &Path : PassPlugins) {
+    auto Plugin = loadPluginFromDSO(Path);
+    if (!Plugin)
+      return Plugin.takeError();
+    Conf.PassPlugins.emplace_back(Plugin.get());
+  }
   Conf.DebugPassManager = Args.hasArg(OPT_lto_debug_pass_manager);
 
   Conf.DiagHandler = diagnosticHandler;

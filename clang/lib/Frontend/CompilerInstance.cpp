@@ -1129,7 +1129,7 @@ void CompilerInstance::LoadRequestedPlugins() {
 
   // Load and store pass plugins for the back-end.
   for (const std::string &Path : getCodeGenOpts().PassPlugins) {
-    if (auto PassPlugin = llvm::PassPlugin::load(Path)) {
+    if (auto PassPlugin = llvm::loadPluginFromDSO(Path)) {
       PassPlugins.emplace_back(std::move(PassPlugin.get()));
     } else {
       getDiagnostics().Report(diag::err_fe_unable_to_load_plugin)
@@ -1138,8 +1138,7 @@ void CompilerInstance::LoadRequestedPlugins() {
   }
 
   // Add plugins statically compiled into LLVM.
-#define HANDLE_EXTENSION(Ext)                                                  \
-  PassPlugins.push_back(get##Ext##PluginInfo().Instantiate());
+#define HANDLE_EXTENSION(Ext) PassPlugins.push_back(get##Ext##PluginInfo());
 #include "llvm/Support/Extension.def"
 
   // Check if any of the loaded plugins replaces the main AST action

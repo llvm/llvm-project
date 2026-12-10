@@ -1339,44 +1339,11 @@ Error LTO::checkPartiallySplit() {
   return Error::success();
 }
 
-Error LTO::setupPassPlugins() {
-  // Load plugins from file. Failures leave them all unregistered.
-  SmallVector<std::unique_ptr<PassPlugin>, 0> Loaded;
-  for (const std::string &PluginFN : Conf.PassPluginFilenames) {
-    Expected<std::unique_ptr<PassPlugin>> Plugin = PassPlugin::load(PluginFN);
-    if (!Plugin)
-      return Plugin.takeError();
-    Loaded.push_back(std::move(Plugin.get()));
-  }
-
-#define HANDLE_EXTENSION(Ext)                                                  \
-  Loaded.push_back(get##Ext##PluginInfo().Instantiate());
-#include "llvm/Support/Extension.def"
-
-  // Register them ahead of the client loaded ones.
-  SmallVector<PassPlugin *> FromFiles;
-  for (std::unique_ptr<PassPlugin> &Plugin : Loaded) {
-    FromFiles.push_back(Plugin.get());
-    PassPlugins.push_back(std::move(Plugin));
-  }
-  Conf.LoadedPassPlugins.insert(Conf.LoadedPassPlugins.begin(),
-                                FromFiles.begin(), FromFiles.end());
-
-  Conf.PassPluginFilenames.clear();
-
-  if (Conf.PassPluginArgs.empty())
-    return Error::success();
-  return llvm::passPluginArguments(Conf.LoadedPassPlugins, Conf.PassPluginArgs);
-}
-
 Error LTO::run(AddStreamFn AddStream, FileCache Cache,
                bool CacheLTOPartitions) {
   // Call the base class cleanup() explicitly since run() may be invoked on a
   // derived LTO object.
   llvm::scope_exit CleanUp([this]() { LTO::cleanup(); });
-
-  if (Error Err = setupPassPlugins())
-    return Err;
 
   // Compute "dead" symbols, we don't want to import/export these!
   DenseSet<GlobalValue::GUID> GUIDPreservedSymbols;

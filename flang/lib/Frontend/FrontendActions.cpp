@@ -606,6 +606,8 @@ void GetSymbolsSourcesAction::executeAction() {
 // CodeGenActions
 //===----------------------------------------------------------------------===//
 
+// Out-of-line to avoid pulling in LLVM's PassPlugin.h in the header.
+CodeGenAction::CodeGenAction(BackendActionTy act) : action(act) {}
 CodeGenAction::~CodeGenAction() = default;
 
 static llvm::OptimizationLevel
@@ -927,7 +929,8 @@ getOutputStream(CompilerInstance &ci, llvm::StringRef inFile,
 static void generateMachineCodeOrAssemblyImpl(
     CompilerInstance &ci, clang::DiagnosticsEngine &diags,
     llvm::TargetMachine &tm, BackendActionTy act, llvm::Module &llvmModule,
-    const CodeGenOptions &codeGenOpts, llvm::raw_pwrite_stream &os) {
+    const CodeGenOptions &codeGenOpts, llvm::raw_pwrite_stream &os,
+    llvm::ArrayRef<std::unique_ptr<llvm::PassPlugin>> passPlugins) {
   assert(((act == BackendActionTy::Backend_EmitObj) ||
           (act == BackendActionTy::Backend_EmitAssembly)) &&
          "Unsupported action");
@@ -949,7 +952,7 @@ static void generateMachineCodeOrAssemblyImpl(
 
   // Invoke pre-codegen callback from plugin, which might want to take over the
   // entire code generation itself.
-  for (const std::unique_ptr<llvm::PassPlugin> &plugin : ci.getPassPlugins()) {
+  for (const std::unique_ptr<llvm::PassPlugin> &plugin : passPlugins) {
     if (plugin->preCodeGenCallback(
             tm, llvmModule, os, dwoOS ? &dwoOS->os() : nullptr, cgft,
             /*DisableVerify=*/true, /*DisableSimplifyLibCalls=*/false,
@@ -1049,7 +1052,7 @@ void CodeGenAction::runOptimizationPipeline(llvm::raw_pwrite_stream &os) {
                        &pic);
 
   // Register plugin callbacks with PB.
-  for (const std::unique_ptr<llvm::PassPlugin> &plugin : ci.getPassPlugins())
+  for (const std::unique_ptr<llvm::PassPlugin> &plugin : passPlugins)
     plugin->registerPassBuilderCallbacks(pb);
 
   // Register the target library analysis directly and give it a customized
@@ -1446,6 +1449,17 @@ void CodeGenAction::executeAction() {
         codeGenOpts.getCompressDebugSections();
   }
 
+  // Instantiate all the pass plugins.
+  const std::vector<std::string> &passPluginArgs =
+      ci.getInvocation().getCodeGenOpts().LLVMPassPluginArgs;
+  if (llvm::Error err = llvm::instantiatePlugins(ci.getPassPlugins(),
+                                                 passPluginArgs, passPlugins)) {
+    unsigned diagID = diags.getCustomDiagID(
+        clang::DiagnosticsEngine::Error, "failed to instantiate pass plugins");
+    diags.Report(diagID);
+    return;
+  }
+
   const llvm::Triple theTriple(targetOpts.triple);
 
   if (llvmModule->getTargetTriple() != theTriple) {
@@ -1511,7 +1525,7 @@ void CodeGenAction::executeAction() {
       action == BackendActionTy::Backend_EmitObj) {
     generateMachineCodeOrAssemblyImpl(
         ci, diags, *targetMachine, action, *llvmModule, codeGenOpts,
-        ci.isOutputStreamNull() ? *os : ci.getOutputStream());
+        ci.isOutputStreamNull() ? *os : ci.getOutputStream(), passPlugins);
     if (timingMgr.isEnabled())
       llvm::reportAndResetTimings(&ci.getTimingStreamCodeGen());
     return;

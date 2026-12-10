@@ -19,7 +19,7 @@ using namespace llvm;
 
 PassPlugin::~PassPlugin() = default;
 
-Expected<std::unique_ptr<PassPlugin>> PassPlugin::load(StringRef Filename) {
+Expected<PassPluginLibraryInfo> llvm::loadPluginFromDSO(StringRef Filename) {
   std::string Error;
   auto Library =
       sys::DynamicLibrary::getPermanentLibrary(Filename.str().c_str(), &Error);
@@ -50,11 +50,17 @@ Expected<std::unique_ptr<PassPlugin>> PassPlugin::load(StringRef Filename) {
             Twine(LLVM_PLUGIN_API_VERSION) + ".",
         inconvertibleErrorCode());
 
-  return Info.Instantiate();
+  return Info;
 }
 
-Error llvm::passPluginArguments(ArrayRef<PassPlugin *> Plugins,
-                                ArrayRef<std::string> Args) {
+Error llvm::instantiatePlugins(
+    ArrayRef<PassPluginLibraryInfo> Infos, ArrayRef<std::string> Args,
+    SmallVectorImpl<std::unique_ptr<PassPlugin>> &Plugins) {
+  assert(Plugins.empty() && "instantiatePlugins must create all plugins");
+  Plugins.reserve(Infos.size());
+  for (const PassPluginLibraryInfo &Info : Infos)
+    Plugins.emplace_back(Info.Instantiate());
+
   DenseMap<StringRef, unsigned> Index;
   for (auto [I, Plugin] : enumerate(Plugins))
     if (!Index.try_emplace(Plugin->getName(), I).second)
@@ -80,10 +86,4 @@ Error llvm::passPluginArguments(ArrayRef<PassPlugin *> Plugins,
       return E;
   }
   return Error::success();
-}
-
-Error llvm::passPluginArguments(ArrayRef<std::unique_ptr<PassPlugin>> Plugins,
-                                ArrayRef<std::string> Args) {
-  return passPluginArguments(
-      map_to_vector(Plugins, [](const auto &P) { return P.get(); }), Args);
 }

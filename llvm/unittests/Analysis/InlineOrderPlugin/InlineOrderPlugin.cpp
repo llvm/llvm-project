@@ -60,7 +60,6 @@ public:
 
 } // namespace
 
-// /* New PM Registration */
 llvm::PassPluginLibraryInfo getDefaultDynamicInlineOrderPluginInfo() {
   return getPassPluginLibraryInfo<DynamicDefaultInlineOrderPlugin>();
 }

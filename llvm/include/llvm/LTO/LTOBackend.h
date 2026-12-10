@@ -31,6 +31,7 @@ namespace llvm {
 class BitcodeModule;
 class Error;
 class Module;
+class PassPlugin;
 class Target;
 
 namespace lto {
@@ -44,6 +45,7 @@ LLVM_ABI bool opt(const Config &Conf, TargetMachine *TM, unsigned Task,
                   const ModuleSummaryIndex *ImportSummary,
                   const std::vector<uint8_t> &CmdArgs,
                   ArrayRef<StringRef> BitcodeLibFuncs,
+                  ArrayRef<std::unique_ptr<PassPlugin>> PassPlugins,
                   IntrusiveRefCntPtr<vfs::FileSystem> FS = nullptr);
 
 /// Runs a regular LTO backend. The regular LTO backend can also act as the
