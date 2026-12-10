@@ -355,6 +355,7 @@ public:
       : ParentTracker(ParentTracker) {}
 
   Tracker &getParentTracker() { return *ParentTracker; }
+  const Tracker &getParentTracker() const { return *ParentTracker; }
 };
 
 /// Attempts to add visitors to track expression value back to its point of
@@ -520,30 +521,6 @@ public:
                     std::optional<bool> &prunable, bool IsSameFieldName);
 
   static bool isPieceMessageGeneric(const PathDiagnosticPiece *Piece);
-};
-
-/// Suppress reports that might lead to known false positives.
-///
-/// Currently this suppresses reports based on locations of bugs.
-class LikelyFalsePositiveSuppressionBRVisitor final
-    : public BugReporterVisitor {
-public:
-  static void *getTag() {
-    static int Tag = 0;
-    return static_cast<void *>(&Tag);
-  }
-
-  void Profile(llvm::FoldingSetNodeID &ID) const override {
-    ID.AddPointer(getTag());
-  }
-
-  PathDiagnosticPieceRef VisitNode(const ExplodedNode *, BugReporterContext &,
-                                   PathSensitiveBugReport &) override {
-    return nullptr;
-  }
-
-  void finalizeVisitor(const ExplodedNode *N, BugReporterContext &BRC,
-                       PathSensitiveBugReport &BR) override;
 };
 
 /// When a region containing undefined value or '0' value is passed
@@ -749,6 +726,7 @@ public:
     static int Tag = 0;
     ID.AddPointer(&Tag);
     ID.AddPointer(RegionOfInterest);
+    ID.AddInteger(static_cast<int>(TKind));
   }
 
 private:

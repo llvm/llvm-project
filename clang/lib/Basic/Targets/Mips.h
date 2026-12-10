@@ -42,6 +42,8 @@ class LLVM_LIBRARY_VISIBILITY MipsTargetInfo : public TargetInfo {
   // to 6 for MIPS32 and MIPS64 and 0 for the older ISAs.
   unsigned ISALevel = 0;
   unsigned ISARev = 0;
+  // MIPS I and the R5900 have no ll and sc.
+  bool HasLLSC = true;
 
 protected:
   enum FPModeEnum { FPXX, FP32, FP64 } FPMode;
@@ -67,6 +69,7 @@ public:
 
     CanUseBSDABICalls = Triple.isOSFreeBSD() ||
                         Triple.isOSOpenBSD();
+    HasStrictFP = true;
   }
 
   bool isIEEE754_2008Default() const { return ISARev == 6; }
@@ -176,12 +179,18 @@ public:
       Features["mips64r2"] = Features["cnmips"] = true;
     else if (CPU == "octeon+")
       Features["mips64r2"] = Features["cnmips"] = Features["cnmipsp"] = true;
+    else if (StringRef ISA = getISAForCPU(CPU); ISA != CPU)
+      Features[ISA] = true;
     else
       Features[CPU] = true;
     return TargetInfo::initFeatureMap(Features, Diags, CPU, FeaturesVec);
   }
 
   void setISAFromFeatures(const std::vector<std::string> &Features);
+
+  // The ISA a CPU name without a backend feature of its own stands for, or
+  // the CPU name itself.
+  static StringRef getISAForCPU(StringRef CPU);
 
   void getTargetDefines(const LangOptions &Opts,
                         MacroBuilder &Builder) const override;
@@ -393,6 +402,11 @@ public:
       NoOddSpreg = true;
       Features.push_back("+nooddspreg");
     }
+
+    // Without ll and sc, the backend uses libcalls for atomic operations.
+    HasLLSC = ISALevel != 1 && !IsR5900;
+    if (!HasLLSC)
+      MaxAtomicInlineWidth = 0;
 
     resetDataLayout();
 

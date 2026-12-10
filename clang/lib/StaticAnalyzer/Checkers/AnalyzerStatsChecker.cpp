@@ -67,7 +67,9 @@ void AnalyzerStatsChecker::checkEndAnalysis(ExplodedGraph &G,
 
   // Find CFGBlocks that were not covered by any node
   unsigned total = llvm::size(*C);
-  auto IsUnreachable = [&](const CFGBlock *CB) { return !reachable.count(CB); };
+  auto IsUnreachable = [&](const CFGBlock *CB) {
+    return !reachable.contains(CB);
+  };
   unsigned unreachable = llvm::count_if(*C, IsUnreachable);
 
   // We never 'reach' the entry block, so correct the unreachable count

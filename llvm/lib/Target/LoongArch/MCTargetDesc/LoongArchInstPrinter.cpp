@@ -16,7 +16,6 @@
 #include "llvm/MC/MCInst.h"
 #include "llvm/MC/MCSubtargetInfo.h"
 #include "llvm/MC/MCSymbol.h"
-#include "llvm/Support/CommandLine.h"
 using namespace llvm;
 
 #define DEBUG_TYPE "loongarch-asm-printer"
@@ -25,28 +24,20 @@ using namespace llvm;
 #define PRINT_ALIAS_INSTR
 #include "LoongArchGenAsmWriter.inc"
 
-static cl::opt<bool>
-    NoAliases("loongarch-no-aliases",
-              cl::desc("Disable the emission of assembler pseudo instructions"),
-              cl::init(false), cl::Hidden);
+// Set by `-M numeric`. Not a member, as the static getRegisterName reads it.
+static bool NumericReg;
 
-static cl::opt<bool>
-    NumericReg("loongarch-numeric-reg",
-               cl::desc("Print numeric register names rather than the ABI "
-                        "names (such as $r0 instead of $zero)"),
-               cl::init(false), cl::Hidden);
+LoongArchInstPrinter::LoongArchInstPrinter(const MCAsmInfo &MAI,
+                                           const MCInstrInfo &MII,
+                                           const MCRegisterInfo &MRI)
+    : MCInstPrinter(MAI, MII, MRI),
+      CLOpts(LoongArch_MC::getCLOpts(MAI.getTargetOptions())) {}
 
-static cl::opt<bool>
-    Annotate("loongarch-annotate",
-             cl::desc("Print human-readable annotations for some instructions "
-                      "(such as the barrier semantics of dbar hints)"),
-             cl::init(false), cl::Hidden);
-
-// The command-line flag above is used by llvm-mc and llc. It can be used by
-// `llvm-objdump`, but we override the value here to handle options passed to
-// `llvm-objdump` with `-M` (which matches GNU objdump). There did not seem to
-// be an easier way to allow these options in all these tools, without doing it
-// this way.
+// -loongarch-numeric-reg and -loongarch-annotate are used by llvm-mc and llc.
+// They can be used by `llvm-objdump`, but we override their values here to
+// handle options passed to `llvm-objdump` with `-M` (which matches GNU
+// objdump). There did not seem to be an easier way to allow these options in
+// all these tools, without doing it this way.
 bool LoongArchInstPrinter::applyTargetSpecificCLOption(StringRef Opt) {
   if (Opt == "no-aliases") {
     PrintAliases = false;
@@ -100,15 +91,17 @@ void LoongArchInstPrinter::printInst(const MCInst *MI, uint64_t Address,
                                      StringRef Annot,
                                      const MCSubtargetInfo &STI,
                                      raw_ostream &O) {
-  if (!PrintAliases || NoAliases || !printAliasInstr(MI, Address, STI, O))
+  if (!PrintAliases || CLOpts.no_aliases ||
+      !printAliasInstr(MI, Address, STI, O))
     printInstruction(MI, Address, STI, O);
-  if (Annotate && CommentStream && MI->getOpcode() == LoongArch::DBAR)
+  if ((Annotate || CLOpts.annotate) && CommentStream &&
+      MI->getOpcode() == LoongArch::DBAR)
     printDbarAnnotation(MI->getOperand(0).getImm(), *CommentStream);
   printAnnotation(O, Annot);
 }
 
 void LoongArchInstPrinter::printRegName(raw_ostream &O, MCRegister Reg) {
-  markup(O, Markup::Register) << '$' << getRegisterName(Reg);
+  markup(O, Markup::Register) << '$' << getRegisterName(CLOpts, Reg);
 }
 
 void LoongArchInstPrinter::printOperand(const MCInst *MI, unsigned OpNo,
@@ -159,8 +152,11 @@ void LoongArchInstPrinter::printBranchOperand(const MCInst *MI,
   return printOperand(MI, OpNo, STI, O);
 }
 
-const char *LoongArchInstPrinter::getRegisterName(MCRegister Reg) {
+const char *
+LoongArchInstPrinter::getRegisterName(const LoongArchMCOptions &CLOpts,
+                                      MCRegister Reg) {
   // Default print reg alias name
-  return getRegisterName(Reg, NumericReg ? LoongArch::NoRegAltName
-                                         : LoongArch::RegAliasName);
+  return getRegisterName(Reg, NumericReg || CLOpts.numeric_reg
+                                  ? LoongArch::NoRegAltName
+                                  : LoongArch::RegAliasName);
 }

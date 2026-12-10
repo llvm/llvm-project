@@ -82,7 +82,9 @@ constexpr SemanticKind SupportedKinds[] = {SemanticKind::Arbitrary,
                                            SemanticKind::PrimitiveID,
                                            SemanticKind::StencilRef,
                                            SemanticKind::ViewPortArrayIndex,
-                                           SemanticKind::Coverage};
+                                           SemanticKind::Coverage,
+                                           SemanticKind::RenderTargetArrayIndex,
+                                           SemanticKind::InnerCoverage};
 
 // Ensure all stages return a valid SemanticInterpretation
 TEST(HLSLSemanticStagesTest, StagesAreValid) {
@@ -276,6 +278,49 @@ TEST(HLSLSemanticStagesTest, CoverageSignaturePoints) {
       {Triple::Pixel, IOType::Out, SemanticInterpretation::NotPacked},
   };
   expectOnlySignaturePoints(SemanticKind::Coverage, Valid);
+}
+
+// SV_CullDistance is written by the stages before the rasterizer and read by
+// the pixel shader, with the clip/cull packing rules. A vertex input or patch
+// constant with this name is an arbitrary semantic.
+TEST(HLSLSemanticStagesTest, CullDistanceSignaturePoints) {
+  constexpr SemanticInterpretation ClipCull = SemanticInterpretation::ClipCull;
+  constexpr SemanticInterpretation Arb = SemanticInterpretation::Arbitrary;
+  const SignaturePoint Valid[] = {
+      {Triple::Vertex, IOType::In, Arb},
+      {Triple::Vertex, IOType::Out, ClipCull},
+      {Triple::Hull, IOType::In, ClipCull},
+      {Triple::Hull, IOType::Out, ClipCull},
+      {Triple::Hull, IOType::PatchConstantOrPrimitive, Arb},
+      {Triple::Domain, IOType::In, ClipCull},
+      {Triple::Domain, IOType::Out, ClipCull},
+      {Triple::Domain, IOType::PatchConstantOrPrimitive, Arb},
+      {Triple::Geometry, IOType::In, ClipCull},
+      {Triple::Geometry, IOType::Out, ClipCull},
+      {Triple::Pixel, IOType::In, ClipCull},
+      {Triple::Mesh, IOType::Out, ClipCull},
+  };
+  expectOnlySignaturePoints(SemanticKind::CullDistance, Valid);
+}
+
+// SV_RenderTargetArrayIndex is written by the vertex shader and read by the
+// pixel shader. A vertex input with this name is an arbitrary semantic.
+TEST(HLSLSemanticStagesTest, RenderTargetArrayIndexSignaturePoints) {
+  const SignaturePoint Valid[] = {
+      {Triple::Vertex, IOType::In, SemanticInterpretation::Arbitrary},
+      {Triple::Vertex, IOType::Out, SemanticInterpretation::SV},
+      {Triple::Pixel, IOType::In, SemanticInterpretation::SV},
+  };
+  expectOnlySignaturePoints(SemanticKind::RenderTargetArrayIndex, Valid);
+}
+
+// SV_InnerCoverage is read with a dedicated operation and is never placed in a
+// signature. Valid only on pixel inputs.
+TEST(HLSLSemanticStagesTest, InnerCoverageSignaturePoints) {
+  const SignaturePoint Valid[] = {
+      {Triple::Pixel, IOType::In, SemanticInterpretation::NotAllocated},
+  };
+  expectOnlySignaturePoints(SemanticKind::InnerCoverage, Valid);
 }
 
 } // namespace

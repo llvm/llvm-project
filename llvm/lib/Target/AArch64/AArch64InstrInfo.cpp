@@ -1445,6 +1445,23 @@ bool AArch64InstrInfo::isAsCheapAsAMove(const MachineInstr &MI) const {
   case TargetOpcode::COPY:
     return isCheapCopy(MI, RI);
 
+  case AArch64::ADDSWri:
+  case AArch64::ADDSXri:
+  case AArch64::ADDSWrr:
+  case AArch64::ADDSXrr:
+  case AArch64::SUBSWri:
+  case AArch64::SUBSXri:
+  case AArch64::SUBSWrr:
+  case AArch64::SUBSXrr:
+    return MI.registerDefIsDead(AArch64::NZCV, /*TRI=*/nullptr);
+
+  case AArch64::ADDSWrs:
+  case AArch64::ADDSXrs:
+  case AArch64::SUBSWrs:
+  case AArch64::SUBSXrs:
+    if (!MI.registerDefIsDead(AArch64::NZCV, /*TRI=*/nullptr))
+      return false;
+    [[fallthrough]];
   case AArch64::ADDWrs:
   case AArch64::ADDXrs:
   case AArch64::SUBWrs:
@@ -1588,6 +1605,8 @@ bool AArch64InstrInfo::isSEHInstruction(const MachineInstr &MI) {
   switch (Opc) {
     default:
       return false;
+    case AArch64::SEH_StartProc:
+    case AArch64::SEH_EndProc:
     case AArch64::SEH_EndC:
     case AArch64::SEH_StackAlloc:
     case AArch64::SEH_SaveFPLR:
@@ -2599,7 +2618,6 @@ bool AArch64InstrInfo::removeCmpToZeroOrOne(
 
 bool AArch64InstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
   if (MI.getOpcode() != TargetOpcode::LOAD_STACK_GUARD &&
-      MI.getOpcode() != AArch64::CATCHRET &&
       MI.getOpcode() != AArch64::STACK_GUARD_UNMIX)
     return false;
 
@@ -2619,30 +2637,6 @@ bool AArch64InstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
         .addReg(SrcReg);
 
     MBB.erase(MI);
-    return true;
-  }
-
-  if (MI.getOpcode() == AArch64::CATCHRET) {
-    // Skip to the first instruction before the epilog.
-    const TargetInstrInfo *TII =
-      MBB.getParent()->getSubtarget().getInstrInfo();
-    MachineBasicBlock *TargetMBB = MI.getOperand(0).getMBB();
-    auto MBBI = MachineBasicBlock::iterator(MI);
-    MachineBasicBlock::iterator FirstEpilogSEH = std::prev(MBBI);
-    while (FirstEpilogSEH->getFlag(MachineInstr::FrameDestroy) &&
-           FirstEpilogSEH != MBB.begin())
-      FirstEpilogSEH = std::prev(FirstEpilogSEH);
-    if (FirstEpilogSEH != MBB.begin())
-      FirstEpilogSEH = std::next(FirstEpilogSEH);
-    BuildMI(MBB, FirstEpilogSEH, DL, TII->get(AArch64::ADRP))
-        .addReg(AArch64::X0, RegState::Define)
-        .addMBB(TargetMBB, AArch64II::MO_PAGE);
-    BuildMI(MBB, FirstEpilogSEH, DL, TII->get(AArch64::ADDXri))
-        .addReg(AArch64::X0, RegState::Define)
-        .addReg(AArch64::X0)
-        .addMBB(TargetMBB, AArch64II::MO_PAGEOFF | AArch64II::MO_NC)
-        .addImm(0);
-    TargetMBB->setMachineBlockAddressTaken();
     return true;
   }
 
@@ -10912,7 +10906,9 @@ AArch64InstrInfo::getOutliningCandidateInfo(
 
   // Returns true if an instructions is safe to fix up, false otherwise.
   auto IsSafeToFixup = [this, &TRI](MachineInstr &MI) {
-    if (MI.isCall())
+    // Debug instructions are not copied into the outlined function, so a
+    // debug use of SP never needs fixing up.
+    if (MI.isCall() || MI.isDebugInstr())
       return true;
 
     if (!MI.modifiesRegister(AArch64::SP, &TRI) &&

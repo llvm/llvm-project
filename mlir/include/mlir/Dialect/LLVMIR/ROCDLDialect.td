@@ -107,6 +107,39 @@ def ROCDL_Dialect : Dialect {
     can be found in `mlir/test/Dialect/LLVMIR/rocdl.mlir` (op syntax and
     verification) or `mlir/test/Target/LLVMIR/rocdl.mlir` (translation
     to LLVM IR).
+
+    # Op partitions
+
+    The ROCDL dialect's operations are partitioned to save build time, as follows:
+    - `Index`: operations that read IDs and sizes for the execution hierarchy
+      on the GPUs, such as `rocdl.workitem.id.x`.
+    - `Lane`: operations used for cross-lane communication, such as
+      `rocdl.readlane` or `rocdl.update.dpp`.
+    - `Sync`: operations related to barriers and memory counter waits, such as
+      `rocdl.s.barrier` and `rocdl.asyncmark`. Some of these operations are
+      low-level and can violate the memory model if not used carefully.
+    - `Sched`: operations used to control instruction scheduling in the
+      compiler (such as `rocdl.sched.barrier`) and runtime execution (such as
+      `rocdl.s.setprio` and `rocdl.s.nop`).
+    - `Mfma`: the matrix fused multiply-add operations available on various
+      gfx9 chips, including their scaled and sparse variants.
+    - `Wmma`: the wave matrix multiply-accumulate (WMMA) ops that began to be
+      introduced in gfx11, including their scaled and sparse variants.
+    - `Dot`: specialized dot-product intrinsics, like `rocdl.sdot4`.
+    - `Math`: intrinsics for floating-point math operations that either have
+      slightly nonstandard semantics or need to go through the device
+      libraries. LLVM intrinsics should generally be used instead.
+    - `Convert`: operations that convert between specialized types, like
+      `rocdl.cvt.pkrtz` and the scaled `rocdl.cvt.scalef32.*` operations.
+    - `Buffer`: buffer resource (V#) creation and the loads, stores and atomics
+      on those resources, such as `rocdl.make.buffer.rsrc` and
+      `rocdl.raw.ptr.buffer.load`.
+    - `LDSDMA`: operations related to copying data between global memory and
+      LDS, such as `rocdl.load.to.lds` or `rocdl.tensor.store.from.lds`.
+    - `Memory`: memory operations that don't fit in the `Buffer` or `LDSDMA`
+      partitions, such as transposing loads and prefetches.
+    - `Deprecated`: deprecated intrinsics, placed here so they don't blow up
+      build times for people who don't need them.
   }];
 
   let extraClassDeclaration = [{

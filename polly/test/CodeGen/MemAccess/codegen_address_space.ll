@@ -39,5 +39,5 @@ for.end:                                          ; preds = %for.cond
   ret i32 0
 }
 
-; CHECK: %polly.access.A = getelementptr i32, ptr addrspace(5) %A, i64 0
+; CHECK: %polly.access.A = getelementptr i8, ptr addrspace(5) %A, i32 0
 ; CHECK: %tmp2_p_scalar_ = load i32, ptr addrspace(5) %polly.access.A, align 4, !alias.scope !2, !noalias !5
