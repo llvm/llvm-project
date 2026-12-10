@@ -4972,6 +4972,28 @@ TEST(CompletionTest, PreambleFromDifferentTarget) {
   EXPECT_THAT(Signatures.signatures, Not(testing::IsEmpty()));
 }
 
+TEST(CompletionTest, CompletionInPreambleUsesNewLangStandard) {
+  Annotations Test(R"cpp(
+    #if __cplusplus >= 202002L
+    #define CPP20_ONLY_MACRO 1
+    #endif
+    #ifdef CPP20_ONLY_^
+  )cpp");
+  auto TU = TestTU::withCode(Test.code());
+  TU.ExtraArgs = {"-std=c++17"};
+  auto Preamble = TU.preamble();
+  ASSERT_TRUE(Preamble);
+
+  // Switch standard to C++20. Completing inside the preamble skips loading
+  // the stale PCH, so it should use the new C++20 language standard.
+  TU.ExtraArgs = {"-std=c++20"};
+  MockFS FS;
+  auto Inputs = TU.inputs(FS);
+  auto Result = codeComplete(testPath(TU.Filename), Test.point(),
+                             Preamble.get(), Inputs, {});
+  EXPECT_THAT(Result.Completions, Contains(named("CPP20_ONLY_MACRO")));
+}
+
 TEST(CompletionTest, SkipExplicitObjectParameter) {
   Annotations Code(R"cpp(
     struct A {
