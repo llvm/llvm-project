@@ -1378,8 +1378,8 @@ LoongArchInstrInfo::getDefinedConstant(const MachineInstr &MI) const {
 bool LoongArchInstrInfo::getConstValDefinedInReg(const MachineInstr &MI,
                                                  const Register Reg,
                                                  int64_t &ImmVal) const {
-  if (MI.getNumOperands() == 0 || !MI.getOperand(0).isReg() ||
-      MI.getOperand(0).getReg() != Reg)
+  if (MI.getNumDefs() != 1 || MI.getNumExplicitDefs() != 1 ||
+      !MI.getOperand(0).isReg() || MI.getOperand(0).getReg() != Reg)
     return false;
   if (std::optional<int64_t> C = getDefinedConstant(MI)) {
     ImmVal = *C;
@@ -1424,7 +1424,8 @@ bool LoongArchInstrInfo::foldConstantIntoImm(MachineInstr &MI, Register Reg,
     MachineOperand &Rk = MI.getOperand(2);
     assert(Rj.isReg() && Rk.isReg());
     if (Rj.getReg() == Reg) {
-      Rj.setReg(Rk.getReg());
+      if (!commuteInstruction(MI, /*NewMI=*/false, 1, 2))
+        return false;
     } else if (Rk.getReg() != Reg) {
       return false;
     }
@@ -1587,25 +1588,20 @@ bool LoongArchInstrInfo::foldConstantIntoImm(MachineInstr &MI, Register Reg,
 bool LoongArchInstrInfo::foldImmediate(MachineInstr &UseMI, MachineInstr &DefMI,
                                        Register Reg,
                                        MachineRegisterInfo *MRI) const {
-  if (DefMI.getNumOperands() == 0 || !DefMI.getOperand(0).isReg() ||
-      DefMI.getOperand(0).getReg() != Reg)
+  int64_t C;
+  if (!getConstValDefinedInReg(DefMI, Reg, C))
     return false;
 
-  const std::optional<int64_t> C = getDefinedConstant(DefMI);
-  if (!C)
-    return false;
-
-  const bool IsLastUse = MRI && MRI->hasOneNonDBGUse(Reg);
   bool Folded;
-  if (*C == 0)
+  if (C == 0)
     Folded = foldZeroIntoR0(UseMI, Reg);
   else
-    Folded = foldConstantIntoImm(UseMI, Reg, *C);
+    Folded = foldConstantIntoImm(UseMI, Reg, C);
   if (!Folded)
     return false;
 
-  if (IsLastUse)
-    DefMI.eraseFromParent();
+  if (Reg.isVirtual() && MRI->use_nodbg_empty(Reg))
+    DefMI.eraseFromBundle();
   return true;
 }
 
