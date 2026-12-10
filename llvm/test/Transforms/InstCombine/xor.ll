@@ -1690,6 +1690,32 @@ entry:
   ret <2 x i32> %add
 }
 
+define i8 @xor_of_shared_disjoint_or(i8 %x) {
+; CHECK-LABEL: @xor_of_shared_disjoint_or(
+; CHECK-NEXT:    [[OR:%.*]] = or disjoint i8 [[X:%.*]], 1
+; CHECK-NEXT:    call void @use(i8 [[OR]])
+; CHECK-NEXT:    [[XOR:%.*]] = xor i8 [[X]], 17
+; CHECK-NEXT:    ret i8 [[XOR]]
+;
+  %or = or disjoint i8 %x, 1
+  call void @use(i8 %or)
+  %xor = xor i8 %or, 16
+  ret i8 %xor
+}
+
+define i8 @xor_of_shared_or(i8 %x) {
+; CHECK-LABEL: @xor_of_shared_or(
+; CHECK-NEXT:    [[OR:%.*]] = or i8 [[X:%.*]], 1
+; CHECK-NEXT:    call void @use(i8 [[OR]])
+; CHECK-NEXT:    [[XOR:%.*]] = xor i8 [[OR]], 16
+; CHECK-NEXT:    ret i8 [[XOR]]
+;
+  %or = or i8 %x, 1
+  call void @use(i8 %or)
+  %xor = xor i8 %or, 16
+  ret i8 %xor
+}
+
 define i32 @add_with_or(i32 %a, i32 %b, i32 %c) {
 ; CHECK-LABEL: @add_with_or(
 ; CHECK-NEXT:  entry:
