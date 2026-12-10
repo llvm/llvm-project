@@ -1302,7 +1302,7 @@ public:
 
   ~OwnedPythonFile() override {
     assert(m_py_obj);
-    GIL takeGIL;
+    GIL takeGIL(m_interpreter);
     Close();
     // we need to ensure the python object is released while we still
     // hold the GIL
@@ -1310,7 +1310,7 @@ public:
   }
 
   bool IsPythonSideValid() const {
-    GIL takeGIL;
+    GIL takeGIL(m_interpreter);
     auto closed = As<bool>(m_py_obj.GetAttribute("closed"));
     if (!closed) {
       llvm::consumeError(closed.takeError());
@@ -1326,7 +1326,7 @@ public:
   Status Close() override {
     assert(m_py_obj);
     Status py_error, base_error;
-    GIL takeGIL;
+    GIL takeGIL(m_interpreter);
     if (!m_borrowed) {
       auto r = m_py_obj.CallMethod("close");
       if (!r)
@@ -1349,6 +1349,8 @@ public:
 protected:
   PythonFile m_py_obj;
   bool m_borrowed;
+  /// The interpreter that owns the Python object.
+  int64_t m_interpreter = GetCurrentSubInterpreter();
 };
 } // namespace
 
@@ -1383,7 +1385,7 @@ public:
 
   Status Close() override {
     assert(m_py_obj);
-    GIL takeGIL;
+    GIL takeGIL(m_interpreter);
     if (m_borrowed)
       return Flush();
     auto r = m_py_obj.CallMethod("close");
@@ -1394,7 +1396,7 @@ public:
   }
 
   Status Flush() override {
-    GIL takeGIL;
+    GIL takeGIL(m_interpreter);
     auto r = m_py_obj.CallMethod("flush");
     if (!r)
       // Cloning since the wrapped exception may still reference the PyThread.
@@ -1403,7 +1405,7 @@ public:
   }
 
   Expected<File::OpenOptions> GetOptions() const override {
-    GIL takeGIL;
+    GIL takeGIL(m_interpreter);
     return GetOptionsForPyObject(m_py_obj);
   }
 
@@ -1430,7 +1432,7 @@ public:
   int GetDescriptor() const override { return m_descriptor; }
 
   Status Write(const void *buf, size_t &num_bytes) override {
-    GIL takeGIL;
+    GIL takeGIL(m_interpreter);
     PyObject *pybuffer_p = PyMemoryView_FromMemory(
         const_cast<char *>((const char *)buf), num_bytes, PyBUF_READ);
     if (!pybuffer_p)
@@ -1450,7 +1452,7 @@ public:
   }
 
   Status Read(void *buf, size_t &num_bytes) override {
-    GIL takeGIL;
+    GIL takeGIL(m_interpreter);
     static_assert(sizeof(long long) >= sizeof(size_t), "overflow");
     auto pybuffer_obj =
         m_py_obj.CallMethod("read", (unsigned long long)num_bytes);
@@ -1488,7 +1490,7 @@ public:
   int GetDescriptor() const override { return m_descriptor; }
 
   Status Write(const void *buf, size_t &num_bytes) override {
-    GIL takeGIL;
+    GIL takeGIL(m_interpreter);
     auto pystring =
         PythonString::FromUTF8(llvm::StringRef((const char *)buf, num_bytes));
     if (!pystring)
@@ -1508,7 +1510,7 @@ public:
   }
 
   Status Read(void *buf, size_t &num_bytes) override {
-    GIL takeGIL;
+    GIL takeGIL(m_interpreter);
     size_t num_chars = num_bytes / 6;
     size_t orig_num_bytes = num_bytes;
     num_bytes = 0;
@@ -1677,7 +1679,7 @@ Expected<PythonFile> PythonFile::FromFile(File &file, const char *mode) {
 }
 
 Error PythonScript::Init() {
-  if (function.IsValid())
+  if (function.IsValid() && interpreter == GetCurrentSubInterpreter())
     return Error::success();
 
   PythonDictionary globals(PyInitialValue::Empty);
@@ -1692,6 +1694,7 @@ Error PythonScript::Init() {
   if (!f)
     return f.takeError();
   function = std::move(f.get());
+  interpreter = GetCurrentSubInterpreter();
 
   return Error::success();
 }

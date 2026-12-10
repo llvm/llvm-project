@@ -765,6 +765,9 @@ llvm::Expected<PythonObject> runStringMultiLine(const llvm::Twine &string,
 class PythonScript {
   const char *script;
   PythonCallable function;
+  /// The interpreter that compiled the function. A function is only called in
+  /// its own interpreter.
+  int64_t interpreter = 0;
 
   llvm::Error Init();
 
@@ -785,9 +788,16 @@ public:
 
   // Take ownership of the object we received.
   StructuredPythonObject(PythonObject obj)
-      : StructuredData::Generic(obj.release()) {}
+      : StructuredData::Generic(obj.release()),
+        m_interpreter(GetCurrentSubInterpreter()) {}
 
   ~StructuredPythonObject() override {
+    // The object can outlive Python when both go down at process exit.
+    if (!GetValue() || !Py_IsInitialized())
+      return;
+    // Any thread may drop the last reference, but the object has to be
+    // released in its own interpreter.
+    GIL gil(m_interpreter);
     // Hand ownership back to a (temporary) PythonObject instance and let it
     // take care of releasing it.
     PythonObject(PyRefType::Owned, static_cast<PyObject *>(GetValue()));
@@ -801,6 +811,8 @@ private:
   StructuredPythonObject(const StructuredPythonObject &) = delete;
   const StructuredPythonObject &
   operator=(const StructuredPythonObject &) = delete;
+
+  int64_t m_interpreter = 0;
 };
 
 PyObject *RunString(const char *str, int start, PyObject *globals,
