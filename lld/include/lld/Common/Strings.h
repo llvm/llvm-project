@@ -41,6 +41,9 @@ public:
     return !ExactMatch && GlobPatternMatcher.isTrivialMatchAll();
   }
 
+  // Return the string this pattern matches exactly, or "" for a glob.
+  llvm::StringRef exactPattern() const { return ExactPattern; }
+
 private:
   // Whether to do an exact match regardless of wildcard characters.
   bool ExactMatch;
@@ -71,6 +74,10 @@ public:
   void addPattern(SingleStringMatcher Matcher) { patterns.push_back(Matcher); }
 
   bool empty() const { return patterns.empty(); }
+
+  llvm::StringRef exactPattern() const {
+    return patterns.size() == 1 ? patterns[0].exactPattern() : "";
+  }
 
   // Match s against the patterns.
   bool match(llvm::StringRef s) const;

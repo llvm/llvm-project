@@ -612,7 +612,15 @@ LinkerScript::computeInputSections(const InputSectionDescription *cmd,
     for (const SectionPattern &pat : cmd->sectionPatterns) {
       size_t sizeBeforeCurrPat = ret.size();
 
-      for (size_t i = 0, e = sections.size(); i != e; ++i) {
+      // For an exact section name, visit only the sections with that name.
+      auto it = exactSectionIndexes.end();
+      if (StringRef name = pat.sectionPat.exactPattern();
+          !name.empty() && sections.data() == ctx.inputSections.data())
+        it = exactSectionIndexes.find(CachedHashStringRef(name));
+      bool indexed = it != exactSectionIndexes.end();
+      for (size_t j = 0, e = indexed ? it->second.size() : sections.size();
+           j != e; ++j) {
+        size_t i = indexed ? it->second[j] : j;
         // Skip if the section is dead, has been matched by a previous input
         // section description with non-contiguous regions disabled, or has been
         // matched by a previous pattern in this input section description.
@@ -817,6 +825,21 @@ void LinkerScript::processSectionCommands() {
     return true;
   };
 
+  // Collect exact section names for faster matching in computeInputSections.
+  for (SectionCommand *cmd : sectionCommands)
+    if (auto *osd = dyn_cast<OutputDesc>(cmd))
+      for (SectionCommand *subCmd : osd->osec.commands)
+        if (auto *isd = dyn_cast<InputSectionDescription>(subCmd))
+          for (const SectionPattern &pat : isd->sectionPatterns)
+            if (StringRef name = pat.sectionPat.exactPattern(); !name.empty())
+              exactSectionIndexes.try_emplace(CachedHashStringRef(name));
+  if (!exactSectionIndexes.empty())
+    for (auto [i, sec] : llvm::enumerate(ctx.inputSections))
+      if (sec->isLive())
+        if (auto it = exactSectionIndexes.find(CachedHashStringRef(sec->name));
+            it != exactSectionIndexes.end())
+          it->second.push_back(i);
+
   // Process OVERWRITE_SECTIONS first so that it can overwrite the main script
   // or orphans.
   if (ctx.arg.enableNonContiguousRegions && !overwriteSections.empty())
@@ -855,6 +878,7 @@ void LinkerScript::processSectionCommands() {
       sc->sc.assigned = true;
     }
   }
+  exactSectionIndexes.clear();
 
   // Check that input sections cannot spill into or out of INSERT,
   // since the semantics are nebulous. This is also true for OVERWRITE_SECTIONS,
