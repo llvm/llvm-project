@@ -112,6 +112,9 @@ private:
   /// The dereference projects the borrow's own place, as in rustc's MIR,
   /// so that accesses through it are accesses through that place.
   llvm::DenseSet<const Expr *> DerefLoads;
+  /// Loads of a mutable borrow that are converted straight to a shared
+  /// borrow (`const int^ s = m;`): they reborrow `*m` shared.
+  llvm::DenseSet<const Expr *> SharedReborrowLoads;
   llvm::DenseMap<const AbstractConditionalOperator *, LocalId>
       ConditionalResults;
   /// Locals whose StorageLive has been emitted.
@@ -349,6 +352,14 @@ void Builder::prepare(const Stmt *S) {
   } else if (const auto *CO = dyn_cast<AbstractConditionalOperator>(S)) {
     Arms[CO->getTrueExpr()->IgnoreParens()] = CO;
     Arms[CO->getFalseExpr()->IgnoreParens()] = CO;
+  } else if (const auto *Conv = dyn_cast<ImplicitCastExpr>(S);
+             Conv && Conv->getCastKind() == CK_NoOp &&
+             Conv->getType()->isBorrowType() &&
+             Conv->getType()->getPointeeType().isConstQualified()) {
+    if (const auto *Load =
+            dyn_cast<ImplicitCastExpr>(Conv->getSubExpr()->IgnoreParens());
+        Load && Load->getCastKind() == CK_LValueToRValue)
+      SharedReborrowLoads.insert(Load);
   } else if (isa<UnaryOperator, MemberExpr>(S)) {
     const Expr *Ptr = nullptr;
     if (const auto *UO = dyn_cast<UnaryOperator>(S);
@@ -763,6 +774,19 @@ Value Builder::lowerCast(const CastExpr *CE) {
     if (CE->getCastKind() == CK_LValueToRValue)
       return Value::place(toPlace(lower(Sub), Sub));
     return lower(Sub);
+  }
+
+  // Reading a mutable borrow reborrows what it refers to, as in Rust: the
+  // new borrow is a loan on `*a`, so `a` can't be used while it is in use,
+  // and two usable mutable borrows of one object can't arise from a copy.
+  if (CE->getCastKind() == CK_LValueToRValue && Sub->getType()->isBorrowType() &&
+      !Sub->getType()->getPointeeType().isConstQualified()) {
+    Rvalue RV;
+    RV.K = SharedReborrowLoads.count(CE) ? Rvalue::SharedBorrow
+                                          : Rvalue::Borrow;
+    RV.P = toPlace(lower(Sub), Sub).project(Projection::deref());
+    RV.LoanRegion = B.newRegion();
+    return finishPrvalue(CE, std::move(RV));
   }
 
   switch (CE->getCastKind()) {
