@@ -2605,20 +2605,13 @@ define amdgpu_vs i32 @load_i32_max_gfx8_offset(ptr addrspace(6) inreg %ptr) #0 {
 ; GFX67-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX67-NEXT:    ; return to shader part epilog
 ;
-; GFX8-LABEL: load_i32_max_gfx8_offset:
-; GFX8:       ; %bb.0:
-; GFX8-NEXT:    s_mov_b32 s1, 0
-; GFX8-NEXT:    s_load_dword s0, s[0:1], 0xfffff
-; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX8-NEXT:    ; return to shader part epilog
-;
-; GFX9-LABEL: load_i32_max_gfx8_offset:
-; GFX9:       ; %bb.0:
-; GFX9-NEXT:    s_add_i32 s0, s0, 0xfffff
-; GFX9-NEXT:    s_mov_b32 s1, 0
-; GFX9-NEXT:    s_load_dword s0, s[0:1], 0x0
-; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX9-NEXT:    ; return to shader part epilog
+; GFX89-LABEL: load_i32_max_gfx8_offset:
+; GFX89:       ; %bb.0:
+; GFX89-NEXT:    s_add_i32 s0, s0, 0xfffff
+; GFX89-NEXT:    s_mov_b32 s1, 0
+; GFX89-NEXT:    s_load_dword s0, s[0:1], 0x0
+; GFX89-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX89-NEXT:    ; return to shader part epilog
   %gep1 = getelementptr inbounds i8, ptr addrspace(6) %ptr, i32 1048575
   %ld = load i32, ptr addrspace(6) %gep1
   ret i32 %ld

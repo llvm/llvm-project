@@ -580,8 +580,8 @@ define amdgpu_kernel void @aligned_imm(ptr addrspace(1) %data, ptr addrspace(1) 
   ret void
 }
 
-; The scalar buffer intrinsic uses a resource descriptor and byte offsets.
-; Keep the register offset and the 2-byte immediate folded on this path.
+; Record current scalar-buffer code generation. RDNA4 documents separate
+; alignment of the two offsets. This split has only compiler coverage here.
 define amdgpu_ps i32 @buffer_offset(<4 x i32> inreg %desc, ptr addrspace(6) inreg %p) {
 ; GFX9-10-LABEL: buffer_offset:
 ; GFX9-10:       ; %bb.0:

@@ -4,12 +4,25 @@
 @0 = external dso_local addrspace(4) constant [4 x <2 x float>]
 @1 = external dso_local addrspace(4) constant i32
 
-; Test that DAG->DAG ISel is able to pick up the S_LOAD_DWORDX4_SGPR instruction that fetches the offset
-; from a register.
+; The LLPC descriptor offset is resolved by the linker. Align 16 on the
+; completed pointer applies to the sum of its base and byte offset.
 ; GCN-LABEL: name: test_load_zext
-; GCN: %[[OFFSET:[0-9]+]]:sreg_32 = S_MOV_B32 target-flags(amdgpu-abs32-lo) @DescriptorBuffer
-; SDAG: %{{[0-9]+}}:sgpr_128 = S_LOAD_DWORDX4_SGPR_IMM %{{[0-9]+}}, %[[OFFSET]], 0, 0 :: (invariant load (s128) from %ir.12, addrspace 4)
-; GISEL: %{{[0-9]+}}:sgpr_128 = S_LOAD_DWORDX4_SGPR_IMM %{{[0-9]+}}, %[[OFFSET]], 0, 0 :: (invariant load (<4 x i32>) from {{.*}}, addrspace 4)
+; GCN: %[[ARG:[0-9]+]]:{{s(gpr|reg)_32}} = COPY $sgpr2
+; GCN: %[[PC:[0-9]+]]:sreg_64 = S_GETPC_B64_pseudo
+; GCN-DAG: %[[PC_HI:[0-9]+]]:sreg_32 = COPY %[[PC]].sub1
+; GCN-DAG: %[[BASE:[0-9]+]]:{{s(gpr|reg)_64}} = REG_SEQUENCE %[[ARG]], %subreg.sub0, %[[PC_HI]], %subreg.sub1
+; GCN-DAG: %[[RELOC:[0-9]+]]:sreg_32 = S_MOV_B32 target-flags(amdgpu-abs32-lo) @DescriptorBuffer
+; GCN-DAG: %[[ZERO:[0-9]+]]:sreg_32 = S_MOV_B32 0
+; GCN: %[[ZEXT:[0-9]+]]:sreg_64 = REG_SEQUENCE %[[RELOC]], %subreg.sub0, %[[ZERO]], %subreg.sub1
+; GCN-DAG: %[[BASE_LO:[0-9]+]]:sreg_32 = COPY %[[BASE]].sub0
+; GCN-DAG: %[[BASE_HI:[0-9]+]]:sreg_32 = COPY %[[BASE]].sub1
+; GCN-DAG: %[[OFF_LO:[0-9]+]]:sreg_32 = COPY %[[ZEXT]].sub0
+; GCN-DAG: %[[OFF_HI:[0-9]+]]:sreg_32 = COPY %[[ZEXT]].sub1
+; GCN: %[[LO:[0-9]+]]:sreg_32 = S_ADD_U32 %[[BASE_LO]], %[[OFF_LO]], implicit-def $scc
+; GCN-NEXT: %[[HI:[0-9]+]]:sreg_32 = S_ADDC_U32 %[[BASE_HI]], %[[OFF_HI]], implicit-def dead $scc, implicit $scc
+; GCN-NEXT: %[[ADDR:[0-9]+]]:{{sreg_64(_xexec)?}} = REG_SEQUENCE %[[LO]], %subreg.sub0, %[[HI]], %subreg.sub1
+; SDAG-NEXT: %{{[0-9]+}}:sgpr_128 = S_LOAD_DWORDX4_IMM %[[ADDR]], 0, 0 :: (invariant load (s128) from %ir.12, addrspace 4)
+; GISEL-NEXT: %{{[0-9]+}}:sgpr_128 = S_LOAD_DWORDX4_IMM %[[ADDR]], 0, 0 :: (invariant load (<4 x i32>) from %ir.12, addrspace 4)
 define amdgpu_cs void @test_load_zext(i32 inreg %0, i32 inreg %1, i32 inreg %resNode0, i32 inreg %resNode1, <3 x i32> inreg %2, i32 inreg %3, <3 x i32> %4) local_unnamed_addr #2 {
 .entry:
   %5 = call i64 @llvm.amdgcn.s.getpc() #3
@@ -47,20 +60,18 @@ define amdgpu_ps void @test_complex_reg_offset(ptr addrspace(1) %out) {
 }
 
 ; GCN-LABEL: name: test_sgpr_plus_imm_offset
-; SDAG-DAG: %[[BASE0:.*]]:sgpr_32 = COPY $sgpr0
-; SDAG-DAG: %[[BASE1:.*]]:sgpr_32 = COPY $sgpr1
-; SDAG-DAG: %[[OFFSET:.*]]:sgpr_32 = COPY $sgpr2
-; SDAG-DAG: %[[BASE:.*]]:sgpr_64 = REG_SEQUENCE %[[BASE0]], %subreg.sub0, %[[BASE1]], %subreg.sub1
-; SDAG: S_LOAD_DWORD_SGPR_IMM %[[BASE]], %[[OFFSET]], 16,
-; GISEL-DAG: %[[BASE0:.*]]:sreg_32 = COPY $sgpr0
-; GISEL-DAG: %[[BASE1:.*]]:sreg_32 = COPY $sgpr1
-; GISEL-DAG: %[[OFFSET:.*]]:sreg_32 = COPY $sgpr2
-; GISEL-DAG: %[[BASE:.*]]:sreg_64 = REG_SEQUENCE %[[BASE0]], %subreg.sub0, %[[BASE1]], %subreg.sub1
-; GISEL: S_LOAD_DWORD_SGPR_IMM %[[BASE]], %[[OFFSET]], 16,
+; GCN-DAG: %[[BASE0:[0-9]+]]:{{s(gpr|reg)_32}} = COPY $sgpr0
+; GCN-DAG: %[[BASE1:[0-9]+]]:{{s(gpr|reg)_32}} = COPY $sgpr1
+; GCN-DAG: %[[INDEX:[0-9]+]]:{{s(gpr|reg)_32}} = COPY $sgpr2
+; GCN-DAG: %[[BASE:[0-9]+]]:{{s(gpr|reg)_64}} = REG_SEQUENCE %[[BASE0]], %subreg.sub0, %[[BASE1]], %subreg.sub1
+; GCN-DAG: %[[TWO:[0-9]+]]:sreg_32 = S_MOV_B32 2
+; GCN: %[[OFFSET:[0-9]+]]:sreg_32 = S_LSHL_B32 %[[INDEX]], %[[TWO]]
+; GCN: S_LOAD_DWORD_SGPR_IMM %[[BASE]], %[[OFFSET]], 16, 0
 define amdgpu_ps void @test_sgpr_plus_imm_offset(ptr addrspace(4) inreg %base, i32 inreg %offset,
                                                  ptr addrspace(1) inreg %out) {
   %v1 = getelementptr i8, ptr addrspace(4) %base, i64 16
-  %v2 = zext i32 %offset to i64
+  %aligned = shl i32 %offset, 2
+  %v2 = zext i32 %aligned to i64
   %v3 = getelementptr i8, ptr addrspace(4) %v1, i64 %v2
   %v5 = load i32, ptr addrspace(4) %v3, align 4
   store i32 %v5, ptr addrspace(1) %out, align 4
@@ -68,20 +79,18 @@ define amdgpu_ps void @test_sgpr_plus_imm_offset(ptr addrspace(4) inreg %base, i
 }
 
 ; GCN-LABEL: name: test_sgpr_plus_imm_offset_x2
-; SDAG-DAG: %[[BASE0:.*]]:sgpr_32 = COPY $sgpr0
-; SDAG-DAG: %[[BASE1:.*]]:sgpr_32 = COPY $sgpr1
-; SDAG-DAG: %[[OFFSET:.*]]:sgpr_32 = COPY $sgpr2
-; SDAG-DAG: %[[BASE:.*]]:sgpr_64 = REG_SEQUENCE %[[BASE0]], %subreg.sub0, %[[BASE1]], %subreg.sub1
-; SDAG: S_LOAD_DWORDX2_SGPR_IMM_ec %[[BASE]], %[[OFFSET]], 16,
-; GISEL-DAG: %[[BASE0:.*]]:sreg_32 = COPY $sgpr0
-; GISEL-DAG: %[[BASE1:.*]]:sreg_32 = COPY $sgpr1
-; GISEL-DAG: %[[OFFSET:.*]]:sreg_32 = COPY $sgpr2
-; GISEL-DAG: %[[BASE:.*]]:sreg_64 = REG_SEQUENCE %[[BASE0]], %subreg.sub0, %[[BASE1]], %subreg.sub1
-; GISEL: S_LOAD_DWORDX2_SGPR_IMM_ec %[[BASE]], %[[OFFSET]], 16,
+; GCN-DAG: %[[BASE0:[0-9]+]]:{{s(gpr|reg)_32}} = COPY $sgpr0
+; GCN-DAG: %[[BASE1:[0-9]+]]:{{s(gpr|reg)_32}} = COPY $sgpr1
+; GCN-DAG: %[[INDEX:[0-9]+]]:{{s(gpr|reg)_32}} = COPY $sgpr2
+; GCN-DAG: %[[BASE:[0-9]+]]:{{s(gpr|reg)_64}} = REG_SEQUENCE %[[BASE0]], %subreg.sub0, %[[BASE1]], %subreg.sub1
+; GCN-DAG: %[[TWO:[0-9]+]]:sreg_32 = S_MOV_B32 2
+; GCN: %[[OFFSET:[0-9]+]]:sreg_32 = S_LSHL_B32 %[[INDEX]], %[[TWO]]
+; GCN: S_LOAD_DWORDX2_SGPR_IMM_ec %[[BASE]], %[[OFFSET]], 16, 0
 define amdgpu_ps void @test_sgpr_plus_imm_offset_x2(ptr addrspace(4) inreg %base, i32 inreg %offset,
                                                     ptr addrspace(1) inreg %out) {
   %v1 = getelementptr i8, ptr addrspace(4) %base, i64 16
-  %v2 = zext i32 %offset to i64
+  %aligned = shl i32 %offset, 2
+  %v2 = zext i32 %aligned to i64
   %v3 = getelementptr i8, ptr addrspace(4) %v1, i64 %v2
   %v5 = load <2 x i32>, ptr addrspace(4) %v3, align 4
   store <2 x i32> %v5, ptr addrspace(1) %out, align 4

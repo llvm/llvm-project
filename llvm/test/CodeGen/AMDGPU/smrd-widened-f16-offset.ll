@@ -13,7 +13,8 @@
 ; (for example, a dword-aligned base and index 1). The alignment on the load
 ; describes that complete address. When the load is widened to i32, the
 ; displacement must not remain a misaligned SMEM immediate. GFX12 GlobalISel
-; can use a native halfword load with the original 2-byte displacement.
+; can use a native halfword load at displacement 2. For a defined access,
+; both its residual base and its displacement are even.
 define amdgpu_kernel void @widen_f16_load_with_unaligned_imm_offset(ptr addrspace(1) inreg %out, ptr addrspace(4) inreg %base, i32 inreg %index) {
 ; GFX9-SDAG-LABEL: widen_f16_load_with_unaligned_imm_offset:
 ; GFX9-SDAG:       ; %bb.0:
