@@ -28108,6 +28108,12 @@ static SDValue vectorToScalarBitmask(SDValue ComparisonResult,
 
   // All other vector sizes.
   unsigned NumEl = VecVT.getVectorNumElements();
+  // Reject vectors whose mask bits cannot be represented in each scalar lane.
+  // TODO: A better fallback would create enough scalar bitmasks to represent
+  // all vector elements and combine them into the final result.
+  if (VecVT.getScalarSizeInBits() < NumEl)
+    return SDValue();
+
   for (unsigned I = 0; I < NumEl; ++I) {
     unsigned MaskBit = IsLE ? (1u << I) : (1u << (NumEl - 1 - I));
     MaskConstants.push_back(DAG.getConstant(MaskBit, DL, MVT::i64));
