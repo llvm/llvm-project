@@ -4320,9 +4320,14 @@ bool SIRegisterInfo::shouldApplyAntiHints(
                     << ", RecordedMaxOccupancy = " << RecordedMaxOccupancy
                     << ", current occupancy = " << CurrentOccupancy << '\n');
 
+  // The maximum waves per EU (from the attributes, the workgroup size and LDS)
+  // caps the occupancy regardless of the VGPRs.
+  unsigned ReachableOccupancy =
+      std::min(CurrentOccupancy, MFI->getMaxWavesPerEU());
+
   // If we are already at lowest occupancy, then there is no need to protect
   // against occupancy regression.
-  if (CurrentOccupancy == 1)
+  if (ReachableOccupancy == 1)
     return true;
 
   // Do not apply anti-hints if we are reaching close to the VGPR budget. For
@@ -4330,14 +4335,11 @@ bool SIRegisterInfo::shouldApplyAntiHints(
   // disabled early enough that later registers still have headroom to stay at
   // recorded max occupancy. For current occupancy, the 95% cutoff margin is
   // used to not apply anti-hints close to the limit of the current occupancy
-  // budget. The maximum waves per EU (from the attributes, the workgroup size
-  // and LDS) caps the occupancy regardless of the VGPRs, so only the budget of
-  // an occupancy the function can reach is protected.
+  // budget. Only the budget of an occupancy the function can reach is
+  // protected.
   unsigned MaxVGPRsCutOffForRecordedMaxOccupancy =
       (ST.getMaxNumVGPRs(RecordedMaxOccupancy, DynamicVGPRBlockSize) * 80) /
       100;
-  unsigned ReachableOccupancy =
-      std::min(CurrentOccupancy, MFI->getMaxWavesPerEU());
   unsigned MaxVGPRsCutOffForCurrentOccupancy =
       (ST.getMaxNumVGPRs(ReachableOccupancy, DynamicVGPRBlockSize) * 95) / 100;
 
