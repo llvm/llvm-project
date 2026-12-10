@@ -38,6 +38,7 @@
 #include "bolt/Utils/Utils.h"
 #include "llvm/ADT/AddressRanges.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/Statistic.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/DebugInfo/DWARF/DWARFContext.h"
 #include "llvm/DebugInfo/DWARF/DWARFDebugFrame.h"
@@ -58,7 +59,10 @@
 #include "llvm/Support/Errc.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/FormatVariadic.h"
+#include "llvm/Support/JSON.h"
 #include "llvm/Support/ManagedStatic.h"
+#include "llvm/Support/Process.h"
 #include "llvm/Support/Timer.h"
 #include "llvm/Support/ToolOutputFile.h"
 #include "llvm/Support/raw_ostream.h"
@@ -79,8 +83,14 @@ using namespace bolt;
 extern cl::opt<uint32_t> X86AlignBranchBoundary;
 extern cl::opt<bool> X86AlignBranchWithin32BBoundaries;
 
+ALWAYS_ENABLED_STATISTIC(CountOverwrittenFunctions,
+                         "Number of functions rewritten in place");
+ALWAYS_ENABLED_STATISTIC(OverwrittenScore,
+                         "Score of functions rewritten in place");
+
 namespace opts {
 
+extern cl::opt<bool> DynoStatsAll;
 extern cl::list<std::string> HotTextMoveSections;
 extern cl::opt<bool> Hugify;
 extern cl::opt<bool> Instrument;
@@ -88,6 +98,8 @@ extern cl::opt<uint32_t> InstrumentationSleepTime;
 extern cl::opt<bool> KeepNops;
 extern cl::opt<bool> LargeCodeModel;
 extern cl::opt<bool> Lite;
+extern cl::opt<unsigned> PercentileForProfileQualityCheck;
+extern cl::opt<bool> PrintDynoStats;
 extern cl::list<std::string> PrintOnly;
 extern cl::opt<std::string> PrintOnlyFile;
 extern cl::list<std::string> ReorderData;
@@ -991,15 +1003,20 @@ void RewriteInstance::discoverFileObjects() {
     SymbolRef Symbol;
   };
   std::vector<SymbolInfo> SortedSymbols;
-  auto isSymbolInMemory = [this](const SymbolRef &Sym) {
+  auto isSymbolInMemory = [](const SymbolRef &Sym) {
     if (cantFail(Sym.getType()) == SymbolRef::ST_File)
       return false;
     if (cantFail(Sym.getFlags()) & SymbolRef::SF_Absolute)
       return true;
     if (cantFail(Sym.getFlags()) & SymbolRef::SF_Undefined)
       return false;
-    BinarySection Section(*BC, *cantFail(Sym.getSection()));
-    return Section.isAllocatable();
+    const ELFSectionRef Section(*cantFail(Sym.getSection()));
+    const uint64_t SectionFlags = Section.getFlags();
+    // Match BinarySection::isAllocatable(), without constructing a temporary
+    // BinarySection for every symbol.
+    return (SectionFlags & ELF::SHF_ALLOC) &&
+           !(Section.getType() == ELF::SHT_NOBITS &&
+             (SectionFlags & ELF::SHF_TLS));
   };
   auto checkSymbolInSection = [this](const SymbolInfo &S) {
     // Sometimes, we encounter symbols with addresses outside their section. If
@@ -1050,14 +1067,20 @@ void RewriteInstance::discoverFileObjects() {
       return AMarker && !BMarker;
     }
 
-    const auto AType = cantFail(A.Symbol.getType());
-    const auto BType = cantFail(B.Symbol.getType());
-    if (AType == SymbolRef::ST_Function && BType != SymbolRef::ST_Function)
-      return true;
-    if (BType == SymbolRef::ST_Debug && AType != SymbolRef::ST_Debug)
-      return true;
-
-    return false;
+    // For multiple symbols at the same address, the priority order is as
+    // follows: Global function(0), Non-global function(1), Other global
+    // symbol(2), Other non-global symbol(3), Global debug symbol(4), Non-global
+    // debug symbol(5)
+    auto GetPriority = [](const SymbolRef &Symbol) {
+      const auto Type = cantFail(Symbol.getType());
+      const bool IsGlobal = cantFail(Symbol.getFlags()) & SymbolRef::SF_Global;
+      if (Type == SymbolRef::ST_Function)
+        return IsGlobal ? 0 : 1;
+      if (Type == SymbolRef::ST_Debug)
+        return IsGlobal ? 4 : 5;
+      return IsGlobal ? 2 : 3;
+    };
+    return GetPriority(A.Symbol) < GetPriority(B.Symbol);
   };
   llvm::stable_sort(SortedSymbols, CompareSymbols);
 
@@ -1507,7 +1530,7 @@ void RewriteInstance::discoverFileObjects() {
   }
 
   if (BC->isAArch64()) {
-    const RelocationHandler &RH = BC->getRelocationHandler();
+    [[maybe_unused]] const RelocationHandler &RH = BC->getRelocationHandler();
     // Check for dynamic relocations that might be contained in
     // constant islands.
     for (const BinarySection &Section : BC->allocatableSections()) {
@@ -3359,8 +3382,7 @@ void RewriteInstance::handleRelocation(const SectionRef &RelocatedSection,
 
   if (!IsFromCode && !IsWritable && (IsX86 || IsAArch64) &&
       RH.isPCRelative(RType)) {
-    BinaryData *BD = BC->getBinaryDataContainingAddress(Rel.getOffset());
-    if (BD && BD->isVTable()) {
+    if (BC->getVTableContainingAddress(Rel.getOffset())) {
       BinaryFunction *BF = BC->getBinaryFunctionContainingAddress(
           SymbolAddress, /*CheckPastEnd*/ false, /*UseMaxSize*/ true);
       if (BF) {
@@ -5800,7 +5822,8 @@ void RewriteInstance::updateELFSymbolTable(
         }
       }
     }
-    if (Function.hasConstantIsland()) {
+    // Non-emitted functions keep their input markers.
+    if (Function.hasConstantIsland() && Function.isEmitted()) {
       uint64_t DataMark = Function.getOutputDataAddress();
       uint64_t CISize = getConstantIslandSize(Function);
       uint64_t CodeMark = DataMark + CISize;
@@ -5816,7 +5839,8 @@ void RewriteInstance::updateELFSymbolTable(
       Symbols.emplace_back(DataMarkSym);
       Symbols.emplace_back(CodeMarkSym);
     }
-    if (Function.hasConstantIsland() && Function.isSplit()) {
+    if (Function.hasConstantIsland() && Function.isEmitted() &&
+        Function.isSplit()) {
       uint64_t DataMark = Function.getOutputColdDataAddress();
       uint64_t CISize = getConstantIslandSize(Function);
       uint64_t CodeMark = DataMark + CISize;
@@ -6032,14 +6056,14 @@ void RewriteInstance::updateELFSymbolTable(
             NewSymbol.st_shndx = getNewSectionIndex(Symbol.st_shndx);
         }
 
-        // Drop AArch64/RISC-V marker symbols ($d, $x) inside functions —
-        // BOLT generates its own via addExtraSymbols.
-        if (IsMarkerSymbol() &&
-            BC->getBinaryFunctionContainingAddress(Symbol.st_value,
-                                                   /*CheckPastEnd=*/false,
-                                                   /*UseMaxSize=*/true)) {
-          assert(!IsDynSym && "cannot delete symbol");
-          continue;
+        // Emitted functions get new markers from addExtraSymbols.
+        if (IsMarkerSymbol()) {
+          const BinaryFunction *BF = BC->getBinaryFunctionContainingAddress(
+              Symbol.st_value, /*CheckPastEnd=*/false, /*UseMaxSize=*/true);
+          if (BF && BF->isEmitted()) {
+            assert(!IsDynSym && "cannot delete symbol");
+            continue;
+          }
         }
       }
     }
@@ -6650,16 +6674,17 @@ Error RewriteInstance::readELFDynamic(ELFObjectFile<ELFT> *File) {
     return DynamicEntriesOrErr.takeError();
   typename ELFT::DynRange DynamicEntries = DynamicEntriesOrErr.get();
 
+  bool IsPIE = false;
+  bool HasNeeded = false;
   for (const Elf_Dyn &Dyn : DynamicEntries) {
     switch (Dyn.d_tag) {
-    case ELF::DT_FLAGS_1: {
-      auto Flags = Dyn.getVal();
-      if (Flags & ELF::DF_1_PIE && !BC->HasInterpHeader) {
-        BC->outs() << "BOLT-INFO: static pie executable detected\n";
-        BC->IsStaticExecutable = true;
-      }
+    case ELF::DT_NEEDED:
+      HasNeeded = true;
       break;
-    }
+    case ELF::DT_FLAGS_1:
+      if (Dyn.getVal() & ELF::DF_1_PIE)
+        IsPIE = true;
+      break;
     case ELF::DT_INIT:
       BC->InitAddress = Dyn.getPtr();
       break;
@@ -6703,6 +6728,14 @@ Error RewriteInstance::readELFDynamic(ELFObjectFile<ELFT> *File) {
       DynamicRelrEntrySize = Dyn.getVal();
       break;
     }
+  }
+
+  // A static PIE has DF_1_PIE with neither PT_INTERP (unlike -nostdlib -pie
+  // binaries) nor DT_NEEDED (unlike dynamic PIEs linked with
+  // --no-dynamic-linker or a relative interpreter stub).
+  if (IsPIE && !BC->HasInterpHeader && !HasNeeded) {
+    BC->outs() << "BOLT-INFO: static pie executable detected\n";
+    BC->IsStaticExecutable = true;
   }
 
   if (!DynamicRelocationsAddress || !DynamicRelocationsSize) {
@@ -6786,8 +6819,6 @@ void RewriteInstance::rewriteFunctionsInPlace(raw_fd_ostream &OS) {
   Offset = OS.seek(Offset);
   assert((Offset != (uint64_t)-1) && "Error resizing output file");
 
-  uint64_t CountOverwrittenFunctions = 0;
-  uint64_t OverwrittenScore = 0;
   for (BinaryFunction *Function : BC->getAllBinaryFunctions()) {
     if (Function->getImageAddress() == 0 || Function->getImageSize() == 0)
       continue;
@@ -7233,4 +7264,93 @@ bool RewriteInstance::isDebugSection(StringRef SectionName) {
 
 bool RewriteInstance::isCompressedDebugSection(const SectionRef &Section) {
   return (ELFSectionRef(Section).getFlags() & ELF::SHF_COMPRESSED) != 0;
+}
+
+/// Split -stats-json output into BOLT statistics and timers.
+static void getStatisticsAndTimers(json::Object &Stats, json::Object &Timers) {
+  std::string Buf;
+  raw_string_ostream OS(Buf);
+  PrintStatisticsJSON(OS);
+  Expected<json::Value> V = json::parse(Buf);
+  if (!V) {
+    consumeError(V.takeError());
+    return;
+  }
+  json::Object *Obj = V->getAsObject();
+  if (!Obj)
+    return;
+  for (auto &[Key, Value] : *Obj) {
+    StringRef Name = Key;
+    if (Name.starts_with("time."))
+      Timers[Name.str()] = std::move(Value);
+    else if (Name.starts_with("bolt")) // Skip LLVM statistics.
+      Stats[Name.str()] = std::move(Value);
+  }
+}
+
+Error RewriteInstance::writeReportJSON(
+    StringRef Path, std::chrono::steady_clock::time_point StartTime) {
+  json::Object Report{
+      {"version", 1},
+      {"bolt_revision", BoltRevision},
+      {"architecture",
+       Triple::getArchTypeName((llvm::Triple::ArchType)InputFile->getArch())},
+      {"mode", json::Object{{"relocation", BC->HasRelocations},
+                            {"lite", bool(opts::Lite)},
+                            {"bat", bool(opts::EnableBAT)},
+                            {"split_dwarf", bool(BC->getNumDWOCUs())}}}};
+
+  // Printed by rewriteFunctionsInPlace() in non-relocation mode.
+  if (!BC->HasRelocations && BC->TotalScore && CountOverwrittenFunctions)
+    Report["coverage"] = json::Object{
+        {"rewritten_exec_count", OverwrittenScore / (double)BC->TotalScore}};
+
+  const BinaryContext::BinaryStats::ProfileQualityStats &PQ =
+      BC->Stats.ProfileQuality;
+  if (PQ.NumFunctions)
+    Report["profile_quality"] = json::Object{
+        {"percentile", opts::PercentileForProfileQualityCheck.getValue()},
+        {"top_functions", PQ.NumFunctions},
+        {"cfg_discontinuity", PQ.CFGDiscontinuity},
+        {"cg_flow_gap", PQ.CallGraphFlowGap},
+        {"cfg_flow_gap", PQ.CFGFlowGap},
+        {"cfg_flow_gap_worst", PQ.CFGFlowGapWorst},
+        {"eh_usage_bbec", PQ.EHUsageBBEC},
+        {"eh_usage_invoke_ec", PQ.EHUsageInvokeEC}};
+
+  if (opts::PrintDynoStats || opts::DynoStatsAll)
+    Report["dyno_stats"] =
+        json::Object{{"before", BC->InitialDynoStats.toJSON()},
+                     {"after", BC->FinalDynoStats.toJSON()}};
+
+  if (opts::HotText)
+    Report["hot_text"] =
+        json::Object{{"start", getNewValueForSymbol("__hot_start")},
+                     {"end", getNewValueForSymbol("__hot_end")}};
+
+  json::Object Stats, Timers;
+  getStatisticsAndTimers(Stats, Timers);
+  Report["stats"] = std::move(Stats);
+  if (!Timers.empty())
+    Report["timers"] = std::move(Timers);
+
+  if (auto Usage = sys::Process::getStatistics()) {
+    using Seconds = std::chrono::duration<double>;
+    Report["resources"] = json::Object{
+        {"user_time_s", Seconds(Usage->UserTime).count()},
+        {"sys_time_s", Seconds(Usage->TotalTime - Usage->UserTime).count()},
+        {"wall_time_s",
+         Seconds(std::chrono::steady_clock::now() - StartTime).count()},
+        {"peak_rss_kb", Usage->PeakMemory}};
+  }
+
+  std::error_code EC;
+  raw_fd_ostream OS(Path, EC, sys::fs::OF_Text);
+  if (EC)
+    return createFileError(Path, EC);
+  OS << formatv("{0:2}", json::Value(std::move(Report))) << '\n';
+  OS.close();
+  if (OS.has_error())
+    return createFileError(Path, OS.error());
+  return Error::success();
 }

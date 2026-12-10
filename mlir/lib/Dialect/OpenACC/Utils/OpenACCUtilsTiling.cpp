@@ -69,7 +69,10 @@ static mlir::acc::LoopOp createACCLoopFromOriginal(
       origLoop.getVectorAttr(), mlir::ValueRange{}, mlir::DenseI32ArrayAttr{},
       mlir::ArrayAttr{}, origLoop.getCacheOperands(),
       origLoop.getPrivateOperands(), origLoop.getFirstprivateOperands(),
-      origLoop.getReductionOperands(), combinedAttr);
+      origLoop.getReductionOperands(), /*vectorStatic=*/nullptr,
+      /*vectorStaticDeviceType=*/nullptr, /*vectorUnroll=*/nullptr,
+      /*vectorUnrollDeviceType=*/nullptr, /*seqUnroll=*/nullptr,
+      /*seqUnrollDeviceType=*/nullptr, combinedAttr);
   return newLoop;
 }
 
@@ -138,6 +141,7 @@ createElementGroupLoop(mlir::acc::LoopOp tileLoop, mlir::RewriterBase &rewriter,
     elementLoop.removeWorkerNumOperandsDeviceTypeAttr();
     elementLoop.getWorkerNumOperandsMutable().clear();
   }
+  elementLoop.getReductionOperandsMutable().clear();
   rewriter.finalizeOpModification(elementLoop);
 
   // Create the element loop body: one block argument per IV plus a terminator.
@@ -179,14 +183,16 @@ mlir::acc::tileACCLoops(mlir::acc::LoopOp tileLoop,
   }
 
   // Scale each tiled dimension's step by its tile size to form the tile group
-  // loop steps.
+  // loop steps. The tile sizes are in clause order, so the first one belongs
+  // to the innermost tiled IV.
   rewriter.setInsertionPoint(tileLoop);
   llvm::SmallVector<mlir::Value, 3> scaledSteps;
   llvm::SmallVector<mlir::Value, 3> tileLoopSteps;
   for (unsigned i = 0; i < numIVs; ++i) {
     if (i < tileCount) {
-      mlir::Value tileSize = resolveAndCastTileSize(
-          tileSizes[i], defaultTileSize, origSteps[i].getType(), rewriter, loc);
+      mlir::Value tileSize =
+          resolveAndCastTileSize(tileSizes[tileCount - 1 - i], defaultTileSize,
+                                 origSteps[i].getType(), rewriter, loc);
       mlir::Value scaled =
           mlir::arith::MulIOp::create(rewriter, loc, origSteps[i], tileSize);
       scaledSteps.push_back(scaled);
@@ -275,6 +281,8 @@ mlir::acc::tileACCLoops(mlir::acc::LoopOp tileLoop,
   tileLoop.getStepMutable().clear();
   tileLoop.getStepMutable().append(tileLoopSteps);
   removeWorkerVectorFromLoop(tileLoop);
+  tileLoop.getPrivateOperandsMutable().clear();
+  tileLoop.getFirstprivateOperandsMutable().clear();
   rewriter.finalizeOpModification(tileLoop);
 
   return tileLoop;

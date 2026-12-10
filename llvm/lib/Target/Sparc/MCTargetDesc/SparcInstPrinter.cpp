@@ -126,21 +126,8 @@ void SparcInstPrinter::printOperand(const MCInst *MI, int opNum,
   }
 
   if (MO.isImm()) {
-    switch (MI->getOpcode()) {
-      default:
-        markup(O, Markup::Immediate) << formatImm(int32_t(MO.getImm()));
-        return;
-
-      case SP::TICCri: // Fall through
-      case SP::TICCrr: // Fall through
-      case SP::TRAPri: // Fall through
-      case SP::TRAPrr: // Fall through
-      case SP::TXCCri: // Fall through
-      case SP::TXCCrr: // Fall through
-        // Only seven-bit values up to 127.
-        O << ((int) MO.getImm() & 0x7f);
-        return;
-    }
+    markup(O, Markup::Immediate) << formatImm(int32_t(MO.getImm()));
+    return;
   }
 
   assert(MO.isExpr() && "Unknown operand kind in printOperand");
@@ -222,25 +209,35 @@ bool SparcInstPrinter::printGetPCX(const MCInst *MI, unsigned opNum,
   return true;
 }
 
-void SparcInstPrinter::printMembarTag(const MCInst *MI, int opNum,
-                                      const MCSubtargetInfo &STI,
-                                      raw_ostream &O) {
+static void printBarrierTag(const MCInst *MI, int opNum, raw_ostream &O,
+                            unsigned ValidMask) {
   static const char *const TagNames[] = {
-      "#LoadLoad",  "#StoreLoad", "#LoadStore", "#StoreStore",
-      "#Lookaside", "#MemIssue",  "#Sync"};
+      "#LoadLoad", "#StoreLoad", "#LoadStore", "#StoreStore",  "#Lookaside",
+      "#MemIssue", "#Sync",      nullptr,      "#WriteCombine"};
 
   unsigned Imm = MI->getOperand(opNum).getImm();
-
-  if (Imm > 127) {
+  if (Imm & ~ValidMask) {
     O << Imm;
     return;
   }
 
   ListSeparator LS(" | ");
   for (unsigned i = 0; i < std::size(TagNames); i++) {
-    if (Imm & (1 << i))
+    if ((Imm & (1 << i)) && TagNames[i])
       O << LS << TagNames[i];
   }
+}
+
+void SparcInstPrinter::printMembarTag(const MCInst *MI, int opNum,
+                                      const MCSubtargetInfo &STI,
+                                      raw_ostream &O) {
+  printBarrierTag(MI, opNum, O, SparcBarrier::MembarMask);
+}
+
+void SparcInstPrinter::printLeonStbarTag(const MCInst *MI, int opNum,
+                                         const MCSubtargetInfo &STI,
+                                         raw_ostream &O) {
+  printBarrierTag(MI, opNum, O, SparcBarrier::LeonStbarMask);
 }
 
 void SparcInstPrinter::printASITag(const MCInst *MI, int opNum,

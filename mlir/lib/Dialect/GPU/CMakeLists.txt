@@ -40,7 +40,11 @@ add_mlir_dialect_library(MLIRGPUDialect
   # GPU dialect sources include llvm/IR/Attributes.h.
   intrinsics_gen
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRBufferizationDialect>"
+  "$<COMPILE_ONLY:MLIRTransformUtils>"
+  PUBLIC
   MLIRGPUBase
   MLIRArithDialect
   MLIRDLTIDialect
@@ -58,7 +62,7 @@ add_mlir_dialect_library(MLIRGPUDialect
 add_mlir_dialect_library(MLIRGPUTransforms
   Transforms/AllReduceLowering.cpp
   Transforms/AsyncRegionRewriter.cpp
-  Transforms/BufferDeallocationOpInterfaceImpl.cpp
+  Transforms/AttachSelectObject.cpp
   Transforms/DecomposeMemRefs.cpp
   Transforms/EliminateBarriers.cpp
   Transforms/GlobalIdRewriter.cpp
@@ -78,13 +82,11 @@ add_mlir_dialect_library(MLIRGPUTransforms
 
   DEPENDS
   MLIRGPUPassIncGen
-  MLIRParallelLoopMapperEnumsGen
 
   LINK_LIBS PUBLIC
   MLIRAffineUtils
   MLIRArithDialect
   MLIRAsyncDialect
-  MLIRBufferizationDialect
   MLIRDataLayoutInterfaces
   MLIRDialectUtils
   MLIRGPUDialect
@@ -98,6 +100,18 @@ add_mlir_dialect_library(MLIRGPUTransforms
   MLIRSupport
   MLIRTransformUtils
   MLIRVectorDialect
+  )
+
+add_mlir_dialect_library(MLIRGPUBufferDeallocationOpInterfaceImpl
+  Transforms/BufferDeallocationOpInterfaceImpl.cpp
+
+  ADDITIONAL_HEADER_DIRS
+  ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/GPU
+
+  LINK_LIBS PUBLIC
+  MLIRBufferizationDialect
+  MLIRGPUDialect
+  MLIRIR
   )
 
 add_mlir_dialect_library(MLIRGPUNVVMTransforms

@@ -41,6 +41,13 @@ def HasV9   : Predicate<"Subtarget->isV9()">,
 // costs for V8 instructions that are more expensive than their V9 ones.
 def HasNoV9 : Predicate<"!Subtarget->isV9()">;
 
+// HasV8 - This predicate is true when the target processor supports V8
+// instructions. V7 does not have the integer multiply and divide
+// instructions, fsmuld and stbar.
+def HasV8 : Predicate<"Subtarget->isV8()">,
+            AssemblerPredicate<(all_of FeatureV8)>;
+def HasNoV8 : Predicate<"!Subtarget->isV8()">;
+
 // HasVIS - This is true when the target processor has VIS extensions.
 def HasVIS : Predicate<"Subtarget->isVIS()">,
              AssemblerPredicate<(all_of FeatureVIS)>;
@@ -82,11 +89,13 @@ def HasCASA : Predicate<"Subtarget->hasLeonCasa() || Subtarget->isV9()">,
 def HasPWRPSR : Predicate<"Subtarget->hasPWRPSR()">,
                 AssemblerPredicate<(all_of FeaturePWRPSR)>;
 
+def HasLeonStbarOptions : Predicate<"Subtarget->hasLeonStbarOptions()">,
+                          AssemblerPredicate<(all_of LeonStbarOptions)>;
+
 // HasUMAC_SMAC - This is true when the target processor supports the
 // UMAC and SMAC instructions
 def HasUMAC_SMAC : Predicate<"Subtarget->hasUmacSmac()">;
 
-def HasNoFdivSqrtFix : Predicate<"!Subtarget->fixAllFDIVSQRT()">;
 def HasFMULS : Predicate<"!Subtarget->hasNoFMULS()">;
 def HasFSMULD : Predicate<"!Subtarget->hasNoFSMULD()">;
 
@@ -185,14 +194,39 @@ def SparcMEMriAsmOperand : AsmOperandClass {
 
 def simm5Op : Operand<iPTR> {
   let OperandType = "OPERAND_IMMEDIATE";
-  let DecoderMethod = "DecodeSIMM5";
+  let DecoderMethod = "DecodeSIMM<5>";
   let EncoderMethod = "getSImm5OpValue";
 }
 
 def simm13Op : Operand<iPTR> {
   let OperandType = "OPERAND_IMMEDIATE";
-  let DecoderMethod = "DecodeSIMM13";
+  let DecoderMethod = "DecodeSIMM<13>";
   let EncoderMethod = "getSImm13OpValue";
+}
+
+// Immediate operands of movr, movcc, sethi/unimp and Tcc. A symbolic value gets
+// a relocation for the field: R_SPARC_10, R_SPARC_11, R_SPARC_22 and R_SPARC_7
+// respectively.
+def simm10Op : Operand<i32> {
+  let OperandType = "OPERAND_IMMEDIATE";
+  let DecoderMethod = "DecodeSIMM<10>";
+  let EncoderMethod = "getSImm10OpValue";
+}
+
+def simm11Op : Operand<i32> {
+  let OperandType = "OPERAND_IMMEDIATE";
+  let DecoderMethod = "DecodeSIMM<11>";
+  let EncoderMethod = "getSImm11OpValue";
+}
+
+def imm22Op : Operand<i32> {
+  let OperandType = "OPERAND_IMMEDIATE";
+  let EncoderMethod = "getImm22OpValue";
+}
+
+def trapnum : Operand<i32> {
+  let OperandType = "OPERAND_IMMEDIATE";
+  let EncoderMethod = "getTrapNumOpValue";
 }
 
 def MEMrr : Operand<iPTR> {
@@ -238,6 +272,16 @@ def SparcMembarTagAsmOperand : AsmOperandClass {
 def MembarTag : Operand<i32> {
   let PrintMethod = "printMembarTag";
   let ParserMatchClass = SparcMembarTagAsmOperand;
+}
+
+def SparcLeonStbarTagAsmOperand : AsmOperandClass {
+  let Name = "LeonStbarTag";
+  let ParserMethod = "parseLeonStbarTag";
+}
+
+def LeonStbarTag : Operand<i32> {
+  let PrintMethod = "printLeonStbarTag";
+  let ParserMatchClass = SparcLeonStbarTagAsmOperand;
 }
 
 def SparcASITagAsmOperand : AsmOperandClass {
@@ -305,7 +349,9 @@ def calltarget : Operand<i32> {
 // Operand for printing out a condition code.
 let PrintMethod = "printCCOperand" in {
   def CCOp : Operand<i32>;
-  def RegCCOp : Operand<i32>;
+  def RegCCOp : Operand<i32> {
+    let DecoderMethod = "DecodeRegCC";
+  }
 }
 
 def SDTSPcmpicc :
@@ -345,6 +391,27 @@ def SDTSPstorelittle : SDTypeProfile<0, 3, [SDTCisInt<0>, SDTCisPtrTy<1>, SDTCis
 def SPcmpicc : SDNode<"SPISD::CMPICC", SDTSPcmpicc, [SDNPOutGlue]>;
 def SPcmpfcc : SDNode<"SPISD::CMPFCC", SDTSPcmpfcc, [SDNPOutGlue]>;
 def SPcmpfccv9 : SDNode<"SPISD::CMPFCC_V9", SDTSPcmpfcc, [SDNPOutGlue]>;
+
+// Constrained (strict) FP compares. The quiet forms select to fcmp, which only
+// raises an invalid exception for a signaling NaN; the signaling (S) forms
+// select to fcmpe, which raises an invalid exception for any NaN operand.
+let IsStrictFP = true in {
+def SPstrict_cmpfcc     : SDNode<"SPISD::STRICT_CMPFCC", SDTSPcmpfcc,
+                                 [SDNPHasChain, SDNPOutGlue]>;
+def SPstrict_cmpfccs    : SDNode<"SPISD::STRICT_CMPFCCS", SDTSPcmpfcc,
+                                 [SDNPHasChain, SDNPOutGlue]>;
+def SPstrict_cmpfcc_v9  : SDNode<"SPISD::STRICT_CMPFCC_V9", SDTSPcmpfcc,
+                                 [SDNPHasChain, SDNPOutGlue]>;
+def SPstrict_cmpfccs_v9 : SDNode<"SPISD::STRICT_CMPFCCS_V9", SDTSPcmpfcc,
+                                 [SDNPHasChain, SDNPOutGlue]>;
+}
+
+def SPany_cmpfcc : PatFrags<(ops node:$lhs, node:$rhs),
+                            [(SPstrict_cmpfcc node:$lhs, node:$rhs),
+                             (SPcmpfcc node:$lhs, node:$rhs)]>;
+def SPany_cmpfccv9 : PatFrags<(ops node:$lhs, node:$rhs),
+                              [(SPstrict_cmpfcc_v9 node:$lhs, node:$rhs),
+                               (SPcmpfccv9 node:$lhs, node:$rhs)]>;
 def SPbricc : SDNode<"SPISD::BRICC", SDTSPbrcc, [SDNPHasChain, SDNPInGlue]>;
 def SPbpicc : SDNode<"SPISD::BPICC", SDTSPbrcc, [SDNPHasChain, SDNPInGlue]>;
 def SPbpxcc : SDNode<"SPISD::BPXCC", SDTSPbrcc, [SDNPHasChain, SDNPInGlue]>;
@@ -360,10 +427,32 @@ def SPitof  : SDNode<"SPISD::ITOF", SDTSPITOF>;
 def SPftox  : SDNode<"SPISD::FTOX", SDTSPFTOX>;
 def SPxtof  : SDNode<"SPISD::XTOF", SDTSPXTOF>;
 
+// Constrained (strict) FP <-> integer conversions.
+let IsStrictFP = true in {
+def SPstrict_ftoi : SDNode<"SPISD::STRICT_FTOI", SDTSPFTOI, [SDNPHasChain]>;
+def SPstrict_itof : SDNode<"SPISD::STRICT_ITOF", SDTSPITOF, [SDNPHasChain]>;
+def SPstrict_ftox : SDNode<"SPISD::STRICT_FTOX", SDTSPFTOX, [SDNPHasChain]>;
+def SPstrict_xtof : SDNode<"SPISD::STRICT_XTOF", SDTSPXTOF, [SDNPHasChain]>;
+}
+
+def SPany_ftoi : PatFrags<(ops node:$op),
+                          [(SPstrict_ftoi node:$op), (SPftoi node:$op)]>;
+def SPany_itof : PatFrags<(ops node:$op),
+                          [(SPstrict_itof node:$op), (SPitof node:$op)]>;
+def SPany_ftox : PatFrags<(ops node:$op),
+                          [(SPstrict_ftox node:$op), (SPftox node:$op)]>;
+def SPany_xtof : PatFrags<(ops node:$op),
+                          [(SPstrict_xtof node:$op), (SPxtof node:$op)]>;
+
 def SPselecticc : SDNode<"SPISD::SELECT_ICC", SDTSPselectcc, [SDNPInGlue]>;
 def SPselectxcc : SDNode<"SPISD::SELECT_XCC", SDTSPselectcc, [SDNPInGlue]>;
 def SPselectfcc : SDNode<"SPISD::SELECT_FCC", SDTSPselectcc, [SDNPInGlue]>;
 def SPselectreg : SDNode<"SPISD::SELECT_REG", SDTSPselectreg>;
+
+def SPreadcyclecounter
+    : SDNode<"SPISD::READ_CYCLE_COUNTER",
+             SDTypeProfile<2, 0, [SDTCisVT<0, i32>, SDTCisVT<1, i32>]>,
+             [SDNPHasChain, SDNPSideEffect]>;
 
 // GPRC, CHAIN = LOAD_BIG/LITTLE CHAIN, Ptr, Type
 // These are endianness-adjusted load instructions. They load the low "Type"
@@ -413,12 +502,14 @@ def flushw        : SDNode<"SPISD::FLUSHW", SDTNone,
                            [SDNPHasChain, SDNPSideEffect, SDNPMayStore]>;
 
 def tlsadd        : SDNode<"SPISD::TLS_ADD", SDTSPtlsadd>;
-def tlsld         : SDNode<"SPISD::TLS_LD",  SDTSPtlsld>;
+def tlsld         : SDNode<"SPISD::TLS_LD",  SDTSPtlsld,
+                           [SDNPHasChain, SDNPMayLoad, SDNPMemOperand]>;
 def tlscall       : SDNode<"SPISD::TLS_CALL", SDT_SPCall,
                             [SDNPHasChain, SDNPOptInGlue, SDNPOutGlue,
                              SDNPVariadic]>;
 
-def load_gdop : SDNode<"SPISD::LOAD_GDOP",  SDTSPloadgdop>;
+def load_gdop : SDNode<"SPISD::LOAD_GDOP",  SDTSPloadgdop,
+                        [SDNPHasChain, SDNPMayLoad, SDNPMemOperand]>;
 
 def getPCX        : Operand<iPTR> {
   let PrintMethod = "printGetPCX";
@@ -604,6 +695,11 @@ class Pseudo<dag outs, dag ins, string asmstr, list<dag> pattern>
 // Full memory barrier for V8.
 def V8BAR : Pseudo<(outs), (ins), "!V8BAR", []>, Requires<[HasNoV9]>;
 
+let usesCustomInserter = 1, hasNoSchedulingInfo = 1 in
+def ReadCycleCounter
+    : Pseudo<(outs IntRegs:$lo, IntRegs:$hi), (ins), "",
+             [(set IntRegs:$lo, IntRegs:$hi, (SPreadcyclecounter))]>;
+
 // GETPCX for PIC
 let Defs = [O7] in {
   def GETPCX : Pseudo<(outs getPCX:$getpcseq), (ins), "$getpcseq", [] >;
@@ -754,6 +850,13 @@ let mayLoad = 1, isAsmParserOnly = 1 in {
                           (load_gdop ADDRrr:$addr, tglobaladdr:$sym))]>;
 }
 
+def : Pat<(i32 (load_gdop ADDRrr:$addr, tconstpool:$sym)),
+          (GDOP_LDrr ADDRrr:$addr, tconstpool:$sym)>;
+def : Pat<(i32 (load_gdop ADDRrr:$addr, tjumptable:$sym)),
+          (GDOP_LDrr ADDRrr:$addr, tjumptable:$sym)>;
+def : Pat<(i32 (load_gdop ADDRrr:$addr, tblockaddress:$sym)),
+          (GDOP_LDrr ADDRrr:$addr, tblockaddress:$sym)>;
+
 // Section B.4 - Store Integer Instructions, p. 95
 defm STB   : StoreA<"stb", 0b000101, 0b010101, truncstorei8,  IntRegs, i32>;
 defm STH   : StoreA<"sth", 0b000110, 0b010110, truncstorei16, IntRegs, i32>;
@@ -857,7 +960,7 @@ let Predicates = [HasV9], Uses = [ASR3] in
 
 // Section B.9 - SETHI Instruction, p. 104
 def SETHIi: F2_1<0b100,
-                 (outs IntRegs:$rd), (ins i32imm:$imm22),
+                 (outs IntRegs:$rd), (ins imm22Op:$imm22),
                  "sethi $imm22, $rd",
                  [(set i32:$rd, SETHIimm:$imm22)],
                  IIC_iu_instr>;
@@ -944,6 +1047,7 @@ def : Pat<(SPcmpicc i32:$lhs, i32:$rhs), (SUBCCrr $lhs, $rhs)>;
 def : Pat<(SPcmpicc i32:$lhs, (i32 simm13:$rhs)), (SUBCCri $lhs, imm:$rhs)>;
 
 // Section B.18 - Multiply Instructions, p. 113
+let Predicates = [HasV8] in {
 let Defs = [Y] in {
   defm UMUL : F3_12<"umul", 0b001010, umullohi, IntRegs, i32, simm13Op, IIC_iu_umul>;
   defm SMUL : F3_12<"smul", 0b001011, smullohi, IntRegs, i32, simm13Op, IIC_iu_smul>;
@@ -953,12 +1057,14 @@ let Defs = [Y, ICC] in {
   defm UMULCC : F3_12np<"umulcc", 0b011010, IIC_iu_umul>;
   defm SMULCC : F3_12np<"smulcc", 0b011011, IIC_iu_smul>;
 }
+} // Predicates = [HasV8]
 
 let Defs = [Y, ICC], Uses = [Y, ICC] in {
   defm MULSCC : F3_12np<"mulscc", 0b100100>;
 }
 
 // Section B.19 - Divide Instructions, p. 115
+let Predicates = [HasV8] in {
 let Uses = [Y], Defs = [Y] in {
   defm UDIV : F3_12np<"udiv", 0b001110, IIC_iu_div>;
   defm SDIV : F3_12np<"sdiv", 0b001111, IIC_iu_div>;
@@ -968,6 +1074,7 @@ let Uses = [Y], Defs = [Y, ICC] in {
   defm UDIVCC : F3_12np<"udivcc", 0b011110, IIC_iu_div>;
   defm SDIVCC : F3_12np<"sdivcc", 0b011111, IIC_iu_div>;
 }
+} // Predicates = [HasV8]
 
 // Section B.20 - SAVE and RESTORE, p. 117
 defm SAVE    : F3_12np<"save"   , 0b111100>;
@@ -1239,7 +1346,7 @@ let DecoderNamespace = "SparcV8", hasSideEffects = 1, Uses = [ICC], cc = 0b00 in
                         "t$cond $rs1 + $rs2",
                         []>;
   def TRAPri : TRAPSPri<0b111010,
-                        (outs), (ins IntRegs:$rs1, i32imm:$imm, CCOp:$cond),
+                        (outs), (ins IntRegs:$rs1, trapnum:$imm, CCOp:$cond),
                         "t$cond $rs1 + $imm",
                         []>;
 }
@@ -1250,7 +1357,7 @@ multiclass TRAP<string regStr> {
                     !strconcat(!strconcat("t$cond ", regStr), ", $rs1 + $rs2"),
                     []>;
   def ri : TRAPSPri<0b111010,
-                    (outs), (ins IntRegs:$rs1, i32imm:$imm, CCOp:$cond),
+                    (outs), (ins IntRegs:$rs1, trapnum:$imm, CCOp:$cond),
                     !strconcat(!strconcat("t$cond ", regStr), ", $rs1 + $imm"),
                     []>;
 }
@@ -1328,13 +1435,27 @@ let Predicates = [HasNoV9] in {
 }
 
 // Section B.30 - STBAR Instruction
-let hasSideEffects = 1, rd = 0, rs1 = 0b01111, rs2 = 0 in
+let Predicates = [HasV8], hasSideEffects = 1, rd = 0, rs1 = 0b01111, rs2 = 0 in
   def STBAR : F3_1<2, 0b101000, (outs), (ins), "stbar", []>;
 
 
+let Predicates = [HasLeonStbarOptions], hasSideEffects = 1 in
+def STBARopt : F3<(outs), (ins LeonStbarTag:$mask), "stbar $mask", [],
+                  IIC_iu_instr> {
+  bits<9> mask;
+  let op = 2;
+  let rd = 0;
+  let op3 = 0b101000;
+  let rs1 = 0b01111;
+  let Inst{13-9} = 0;
+  let Inst{8} = mask{8};
+  let Inst{7} = 0;
+  let Inst{6-0} = mask{6-0};
+}
+
 // Section B.31 - Unimplemented Instruction
 let rd = 0 in
-  def UNIMP : F2_1<0b000, (outs), (ins i32imm:$imm22),
+  def UNIMP : F2_1<0b000, (outs), (ins imm22Op:$imm22),
                   "unimp $imm22", []>;
 
 // Section B.32 - Flush Instruction Memory
@@ -1352,72 +1473,74 @@ let rd = 0 in {
 }
 
 // Section B.33 - Floating-point Operate (FPop) Instructions
+let Uses = [FSR], mayRaiseFPException = 1 in {
 
 // Convert Integer to Floating-point Instructions, p. 141
 def FITOS : F3_3u<2, 0b110100, 0b011000100,
                  (outs FPRegs:$rd), (ins FPRegs:$rs2),
                  "fitos $rs2, $rd",
-                 [(set FPRegs:$rd, (SPitof FPRegs:$rs2))],
+                 [(set FPRegs:$rd, (SPany_itof FPRegs:$rs2))],
                  IIC_fpu_fast_instr>;
 def FITOD : F3_3u<2, 0b110100, 0b011001000,
                  (outs DFPRegs:$rd), (ins FPRegs:$rs2),
                  "fitod $rs2, $rd",
-                 [(set DFPRegs:$rd, (SPitof FPRegs:$rs2))],
+                 [(set DFPRegs:$rd, (SPany_itof FPRegs:$rs2))],
                  IIC_fpu_fast_instr>;
 def FITOQ : F3_3u<2, 0b110100, 0b011001100,
                  (outs QFPRegs:$rd), (ins FPRegs:$rs2),
                  "fitoq $rs2, $rd",
-                 [(set QFPRegs:$rd, (SPitof FPRegs:$rs2))]>,
+                 [(set QFPRegs:$rd, (SPany_itof FPRegs:$rs2))]>,
                  Requires<[HasHardQuad]>;
 
 // Convert Floating-point to Integer Instructions, p. 142
 def FSTOI : F3_3u<2, 0b110100, 0b011010001,
                  (outs FPRegs:$rd), (ins FPRegs:$rs2),
                  "fstoi $rs2, $rd",
-                 [(set FPRegs:$rd, (SPftoi FPRegs:$rs2))],
+                 [(set FPRegs:$rd, (SPany_ftoi FPRegs:$rs2))],
                  IIC_fpu_fast_instr>;
 def FDTOI : F3_3u<2, 0b110100, 0b011010010,
                  (outs FPRegs:$rd), (ins DFPRegs:$rs2),
                  "fdtoi $rs2, $rd",
-                 [(set FPRegs:$rd, (SPftoi DFPRegs:$rs2))],
+                 [(set FPRegs:$rd, (SPany_ftoi DFPRegs:$rs2))],
                  IIC_fpu_fast_instr>;
 def FQTOI : F3_3u<2, 0b110100, 0b011010011,
                  (outs FPRegs:$rd), (ins QFPRegs:$rs2),
                  "fqtoi $rs2, $rd",
-                 [(set FPRegs:$rd, (SPftoi QFPRegs:$rs2))]>,
+                 [(set FPRegs:$rd, (SPany_ftoi QFPRegs:$rs2))]>,
                  Requires<[HasHardQuad]>;
 
 // Convert between Floating-point Formats Instructions, p. 143
 def FSTOD : F3_3u<2, 0b110100, 0b011001001,
                  (outs DFPRegs:$rd), (ins FPRegs:$rs2),
                  "fstod $rs2, $rd",
-                 [(set f64:$rd, (fpextend f32:$rs2))],
+                 [(set f64:$rd, (any_fpextend f32:$rs2))],
                  IIC_fpu_stod>;
 def FSTOQ : F3_3u<2, 0b110100, 0b011001101,
                  (outs QFPRegs:$rd), (ins FPRegs:$rs2),
                  "fstoq $rs2, $rd",
-                 [(set f128:$rd, (fpextend f32:$rs2))]>,
+                 [(set f128:$rd, (any_fpextend f32:$rs2))]>,
                  Requires<[HasHardQuad]>;
 def FDTOS : F3_3u<2, 0b110100, 0b011000110,
                  (outs FPRegs:$rd), (ins DFPRegs:$rs2),
                  "fdtos $rs2, $rd",
-                 [(set f32:$rd, (fpround f64:$rs2))],
+                 [(set f32:$rd, (any_fpround f64:$rs2))],
                  IIC_fpu_fast_instr>;
 def FDTOQ : F3_3u<2, 0b110100, 0b011001110,
                  (outs QFPRegs:$rd), (ins DFPRegs:$rs2),
                  "fdtoq $rs2, $rd",
-                 [(set f128:$rd, (fpextend f64:$rs2))]>,
+                 [(set f128:$rd, (any_fpextend f64:$rs2))]>,
                  Requires<[HasHardQuad]>;
 def FQTOS : F3_3u<2, 0b110100, 0b011000111,
                  (outs FPRegs:$rd), (ins QFPRegs:$rs2),
                  "fqtos $rs2, $rd",
-                 [(set f32:$rd, (fpround f128:$rs2))]>,
+                 [(set f32:$rd, (any_fpround f128:$rs2))]>,
                  Requires<[HasHardQuad]>;
 def FQTOD : F3_3u<2, 0b110100, 0b011001011,
                  (outs DFPRegs:$rd), (ins QFPRegs:$rs2),
                  "fqtod $rs2, $rd",
-                 [(set f64:$rd, (fpround f128:$rs2))]>,
+                 [(set f64:$rd, (any_fpround f128:$rs2))]>,
                  Requires<[HasHardQuad]>;
+} // Uses = [FSR], mayRaiseFPException = 1
 
 // Floating-point Move Instructions, p. 144
 def FMOVS : F3_3u<2, 0b110100, 0b000000001,
@@ -1436,23 +1559,21 @@ def FABSS : F3_3u<2, 0b110100, 0b000001001,
 
 
 // Floating-point Square Root Instructions, p.145
-// FSQRTS generates an erratum on LEON processors, so by disabling this instruction
-// this will be promoted to use FSQRTD with doubles instead.
-let Predicates = [HasNoFdivSqrtFix] in
+let Uses = [FSR], mayRaiseFPException = 1 in {
 def FSQRTS : F3_3u<2, 0b110100, 0b000101001,
                   (outs FPRegs:$rd), (ins FPRegs:$rs2),
                   "fsqrts $rs2, $rd",
-                  [(set f32:$rd, (fsqrt f32:$rs2))],
+                  [(set f32:$rd, (any_fsqrt f32:$rs2))],
                   IIC_fpu_sqrts>;
 def FSQRTD : F3_3u<2, 0b110100, 0b000101010,
                   (outs DFPRegs:$rd), (ins DFPRegs:$rs2),
                   "fsqrtd $rs2, $rd",
-                  [(set f64:$rd, (fsqrt f64:$rs2))],
+                  [(set f64:$rd, (any_fsqrt f64:$rs2))],
                   IIC_fpu_sqrtd>;
 def FSQRTQ : F3_3u<2, 0b110100, 0b000101011,
                   (outs QFPRegs:$rd), (ins QFPRegs:$rs2),
                   "fsqrtq $rs2, $rd",
-                  [(set f128:$rd, (fsqrt f128:$rs2))]>,
+                  [(set f128:$rd, (any_fsqrt f128:$rs2))]>,
                   Requires<[HasHardQuad]>;
 
 
@@ -1461,33 +1582,33 @@ def FSQRTQ : F3_3u<2, 0b110100, 0b000101011,
 def FADDS  : F3_3<2, 0b110100, 0b001000001,
                   (outs FPRegs:$rd), (ins FPRegs:$rs1, FPRegs:$rs2),
                   "fadds $rs1, $rs2, $rd",
-                  [(set f32:$rd, (fadd f32:$rs1, f32:$rs2))],
+                  [(set f32:$rd, (any_fadd f32:$rs1, f32:$rs2))],
                   IIC_fpu_fast_instr>;
 def FADDD  : F3_3<2, 0b110100, 0b001000010,
                   (outs DFPRegs:$rd), (ins DFPRegs:$rs1, DFPRegs:$rs2),
                   "faddd $rs1, $rs2, $rd",
-                  [(set f64:$rd, (fadd f64:$rs1, f64:$rs2))],
+                  [(set f64:$rd, (any_fadd f64:$rs1, f64:$rs2))],
                   IIC_fpu_fast_instr>;
 def FADDQ  : F3_3<2, 0b110100, 0b001000011,
                   (outs QFPRegs:$rd), (ins QFPRegs:$rs1, QFPRegs:$rs2),
                   "faddq $rs1, $rs2, $rd",
-                  [(set f128:$rd, (fadd f128:$rs1, f128:$rs2))]>,
+                  [(set f128:$rd, (any_fadd f128:$rs1, f128:$rs2))]>,
                   Requires<[HasHardQuad]>;
 
 def FSUBS  : F3_3<2, 0b110100, 0b001000101,
                   (outs FPRegs:$rd), (ins FPRegs:$rs1, FPRegs:$rs2),
                   "fsubs $rs1, $rs2, $rd",
-                  [(set f32:$rd, (fsub f32:$rs1, f32:$rs2))],
+                  [(set f32:$rd, (any_fsub f32:$rs1, f32:$rs2))],
                   IIC_fpu_fast_instr>;
 def FSUBD  : F3_3<2, 0b110100, 0b001000110,
                   (outs DFPRegs:$rd), (ins DFPRegs:$rs1, DFPRegs:$rs2),
                   "fsubd $rs1, $rs2, $rd",
-                  [(set f64:$rd, (fsub f64:$rs1, f64:$rs2))],
+                  [(set f64:$rd, (any_fsub f64:$rs1, f64:$rs2))],
                   IIC_fpu_fast_instr>;
 def FSUBQ  : F3_3<2, 0b110100, 0b001000111,
                   (outs QFPRegs:$rd), (ins QFPRegs:$rs1, QFPRegs:$rs2),
                   "fsubq $rs1, $rs2, $rd",
-                  [(set f128:$rd, (fsub f128:$rs1, f128:$rs2))]>,
+                  [(set f128:$rd, (any_fsub f128:$rs1, f128:$rs2))]>,
                   Requires<[HasHardQuad]>;
 
 
@@ -1495,18 +1616,18 @@ def FSUBQ  : F3_3<2, 0b110100, 0b001000111,
 def FMULS  : F3_3<2, 0b110100, 0b001001001,
                   (outs FPRegs:$rd), (ins FPRegs:$rs1, FPRegs:$rs2),
                   "fmuls $rs1, $rs2, $rd",
-                  [(set f32:$rd, (fmul f32:$rs1, f32:$rs2))],
+                  [(set f32:$rd, (any_fmul f32:$rs1, f32:$rs2))],
                   IIC_fpu_muls>,
 		  Requires<[HasFMULS]>;
 def FMULD  : F3_3<2, 0b110100, 0b001001010,
                   (outs DFPRegs:$rd), (ins DFPRegs:$rs1, DFPRegs:$rs2),
                   "fmuld $rs1, $rs2, $rd",
-                  [(set f64:$rd, (fmul f64:$rs1, f64:$rs2))],
+                  [(set f64:$rd, (any_fmul f64:$rs1, f64:$rs2))],
                   IIC_fpu_muld>;
 def FMULQ  : F3_3<2, 0b110100, 0b001001011,
                   (outs QFPRegs:$rd), (ins QFPRegs:$rs1, QFPRegs:$rs2),
                   "fmulq $rs1, $rs2, $rd",
-                  [(set f128:$rd, (fmul f128:$rs1, f128:$rs2))]>,
+                  [(set f128:$rd, (any_fmul f128:$rs1, f128:$rs2))]>,
                   Requires<[HasHardQuad]>;
 
 def FSMULD : F3_3<2, 0b110100, 0b001101001,
@@ -1515,7 +1636,7 @@ def FSMULD : F3_3<2, 0b110100, 0b001101001,
                   [(set f64:$rd, (fmul (fpextend f32:$rs1),
                                         (fpextend f32:$rs2)))],
                   IIC_fpu_muld>,
-		  Requires<[HasFSMULD]>;
+		  Requires<[HasFSMULD, HasV8]>;
 def FDMULQ : F3_3<2, 0b110100, 0b001101110,
                   (outs QFPRegs:$rd), (ins DFPRegs:$rs1, DFPRegs:$rs2),
                   "fdmulq $rs1, $rs2, $rd",
@@ -1528,18 +1649,19 @@ def FDMULQ : F3_3<2, 0b110100, 0b001101110,
 def FDIVS  : F3_3<2, 0b110100, 0b001001101,
                  (outs FPRegs:$rd), (ins FPRegs:$rs1, FPRegs:$rs2),
                  "fdivs $rs1, $rs2, $rd",
-                 [(set f32:$rd, (fdiv f32:$rs1, f32:$rs2))],
+                 [(set f32:$rd, (any_fdiv f32:$rs1, f32:$rs2))],
                  IIC_fpu_divs>;
 def FDIVD  : F3_3<2, 0b110100, 0b001001110,
                  (outs DFPRegs:$rd), (ins DFPRegs:$rs1, DFPRegs:$rs2),
                  "fdivd $rs1, $rs2, $rd",
-                 [(set f64:$rd, (fdiv f64:$rs1, f64:$rs2))],
+                 [(set f64:$rd, (any_fdiv f64:$rs1, f64:$rs2))],
                  IIC_fpu_divd>;
 def FDIVQ  : F3_3<2, 0b110100, 0b001001111,
                  (outs QFPRegs:$rd), (ins QFPRegs:$rs1, QFPRegs:$rs2),
                  "fdivq $rs1, $rs2, $rd",
-                 [(set f128:$rd, (fdiv f128:$rs1, f128:$rs2))]>,
+                 [(set f128:$rd, (any_fdiv f128:$rs1, f128:$rs2))]>,
                  Requires<[HasHardQuad]>;
+} // Uses = [FSR], mayRaiseFPException = 1
 
 // Floating-point Compare Instructions, p. 148
 // Note: the 2nd template arg is different for these guys.
@@ -1548,21 +1670,38 @@ def FDIVQ  : F3_3<2, 0b110100, 0b001001111,
 // This behavior is modeled with a forced noop after the instruction in
 // DelaySlotFiller.
 
-let Defs = [FCC0], rd = 0, isCodeGenOnly = 1 in {
+let Defs = [FCC0], rd = 0, isCodeGenOnly = 1, mayRaiseFPException = 1 in {
   def FCMPS  : F3_3c<2, 0b110101, 0b001010001,
                    (outs), (ins FPRegs:$rs1, FPRegs:$rs2),
                    "fcmps $rs1, $rs2",
-                   [(SPcmpfcc f32:$rs1, f32:$rs2)],
+                   [(SPany_cmpfcc f32:$rs1, f32:$rs2)],
                    IIC_fpu_cmp>;
   def FCMPD  : F3_3c<2, 0b110101, 0b001010010,
                    (outs), (ins DFPRegs:$rs1, DFPRegs:$rs2),
                    "fcmpd $rs1, $rs2",
-                   [(SPcmpfcc f64:$rs1, f64:$rs2)],
+                   [(SPany_cmpfcc f64:$rs1, f64:$rs2)],
                    IIC_fpu_cmp>;
   def FCMPQ  : F3_3c<2, 0b110101, 0b001010011,
                    (outs), (ins QFPRegs:$rs1, QFPRegs:$rs2),
                    "fcmpq $rs1, $rs2",
-                   [(SPcmpfcc f128:$rs1, f128:$rs2)]>,
+                   [(SPany_cmpfcc f128:$rs1, f128:$rs2)]>,
+                   Requires<[HasHardQuad]>;
+
+  // Signaling compares, used for constrained signaling FP compares.
+  def FCMPES : F3_3c<2, 0b110101, 0b001010101,
+                   (outs), (ins FPRegs:$rs1, FPRegs:$rs2),
+                   "fcmpes $rs1, $rs2",
+                   [(SPstrict_cmpfccs f32:$rs1, f32:$rs2)],
+                   IIC_fpu_cmp>;
+  def FCMPED : F3_3c<2, 0b110101, 0b001010110,
+                   (outs), (ins DFPRegs:$rs1, DFPRegs:$rs2),
+                   "fcmped $rs1, $rs2",
+                   [(SPstrict_cmpfccs f64:$rs1, f64:$rs2)],
+                   IIC_fpu_cmp>;
+  def FCMPEQ : F3_3c<2, 0b110101, 0b001010111,
+                   (outs), (ins QFPRegs:$rs1, QFPRegs:$rs2),
+                   "fcmpeq $rs1, $rs2",
+                   [(SPstrict_cmpfccs f128:$rs1, f128:$rs2)]>,
                    Requires<[HasHardQuad]>;
 }
 
@@ -1573,21 +1712,39 @@ let Defs = [FCC0], rd = 0, isCodeGenOnly = 1 in {
 // the contents of an FCC, since SPARC v9 doesn't have facilities to spill
 // an individual FCC.
 
-let Predicates = [HasV9], Defs = [FCC0], rd = 0, isCodeGenOnly = 1 in {
+let Predicates = [HasV9], Defs = [FCC0], rd = 0, isCodeGenOnly = 1,
+    mayRaiseFPException = 1 in {
   def FCMPS_V9  : F3_3c<2, 0b110101, 0b001010001,
                    (outs), (ins FPRegs:$rs1, FPRegs:$rs2),
                    "fcmps %fcc0, $rs1, $rs2",
-                   [(SPcmpfccv9 f32:$rs1, f32:$rs2)],
+                   [(SPany_cmpfccv9 f32:$rs1, f32:$rs2)],
                    IIC_fpu_fast_instr>;
   def FCMPD_V9  : F3_3c<2, 0b110101, 0b001010010,
                    (outs), (ins DFPRegs:$rs1, DFPRegs:$rs2),
                    "fcmpd %fcc0, $rs1, $rs2",
-                   [(SPcmpfccv9 f64:$rs1, f64:$rs2)],
+                   [(SPany_cmpfccv9 f64:$rs1, f64:$rs2)],
                    IIC_fpu_fast_instr>;
   def FCMPQ_V9  : F3_3c<2, 0b110101, 0b001010011,
                    (outs), (ins QFPRegs:$rs1, QFPRegs:$rs2),
                    "fcmpq %fcc0, $rs1, $rs2",
-                   [(SPcmpfccv9 f128:$rs1, f128:$rs2)]>,
+                   [(SPany_cmpfccv9 f128:$rs1, f128:$rs2)]>,
+                   Requires<[HasHardQuad]>;
+
+  // Signaling compares, used for constrained signaling FP compares.
+  def FCMPES_V9 : F3_3c<2, 0b110101, 0b001010101,
+                   (outs), (ins FPRegs:$rs1, FPRegs:$rs2),
+                   "fcmpes %fcc0, $rs1, $rs2",
+                   [(SPstrict_cmpfccs_v9 f32:$rs1, f32:$rs2)],
+                   IIC_fpu_fast_instr>;
+  def FCMPED_V9 : F3_3c<2, 0b110101, 0b001010110,
+                   (outs), (ins DFPRegs:$rs1, DFPRegs:$rs2),
+                   "fcmped %fcc0, $rs1, $rs2",
+                   [(SPstrict_cmpfccs_v9 f64:$rs1, f64:$rs2)],
+                   IIC_fpu_fast_instr>;
+  def FCMPEQ_V9 : F3_3c<2, 0b110101, 0b001010111,
+                   (outs), (ins QFPRegs:$rs1, QFPRegs:$rs2),
+                   "fcmpeq %fcc0, $rs1, $rs2",
+                   [(SPstrict_cmpfccs_v9 f128:$rs1, f128:$rs2)]>,
                    Requires<[HasHardQuad]>;
 }
 
@@ -1667,7 +1824,7 @@ let Predicates = [HasV9], Constraints = "$f = $rd" in {
 
     def MOVICCri
       : F4_2<0b101100, (outs IntRegs:$rd),
-             (ins i32imm:$simm11, IntRegs:$f, CCOp:$cond),
+             (ins simm11Op:$simm11, IntRegs:$f, CCOp:$cond),
              "mov$cond %icc, $simm11, $rd",
              [(set i32:$rd,
                     (SPselecticc simm11:$simm11, i32:$f, imm:$cond))]>;
@@ -1681,7 +1838,7 @@ let Predicates = [HasV9], Constraints = "$f = $rd" in {
              [(set i32:$rd, (SPselectfcc i32:$rs2, i32:$f, imm:$cond))]>;
     def MOVFCCri
       : F4_2<0b101100, (outs IntRegs:$rd),
-             (ins i32imm:$simm11, IntRegs:$f, CCOp:$cond),
+             (ins simm11Op:$simm11, IntRegs:$f, CCOp:$cond),
              "mov$cond %fcc0, $simm11, $rd",
              [(set i32:$rd,
                     (SPselectfcc simm11:$simm11, i32:$f, imm:$cond))]>;
@@ -1781,7 +1938,7 @@ let hasSideEffects = 1 in {
                    Requires<[HasHardQuad]>;
 }
 
-// Floating point conditional move instrucitons with %fcc0-%fcc3.
+// Floating point conditional move instructions with %fcc0-%fcc3.
 let Predicates = [HasV9] in {
   let Constraints = "$f = $rd", intcc = 0 in {
     def V9MOVFCCrr
@@ -1790,7 +1947,7 @@ let Predicates = [HasV9] in {
              "mov$cond $cc, $rs2, $rd", []>;
     def V9MOVFCCri
       : F4_2<0b101100, (outs IntRegs:$rd),
-             (ins FCCRegs:$cc, i32imm:$simm11, IntRegs:$f, CCOp:$cond),
+             (ins FCCRegs:$cc, simm11Op:$simm11, IntRegs:$f, CCOp:$cond),
              "mov$cond $cc, $simm11, $rd", []>;
     def V9FMOVS_FCC
       : F4_3<0b110101, 0b000001, (outs FPRegs:$rd),
@@ -1841,6 +1998,21 @@ let Predicates = [HasV9], Uses = [ASR3], Constraints = "$swap = $rd" in
                 (outs IntRegs:$rd), (ins IntRegs:$rs1, IntRegs:$rs2,
                                      IntRegs:$swap),
                  "casa [$rs1] %asi, $rs2, $rd", []>;
+
+// 64-bit compare-and-swap in 32-bit V8+ code, the equivalent of GCC's
+// *atomic_compare_and_swapdi_v8plus. The 32-bit halves of the compare and new
+// values are packed into %g/%o registers, casx is issued and the result is
+// split back into halves. The results are written before all inputs are read,
+// so they are early-clobber; $tmp is a scratch register. Expanded after
+// register allocation so no 64-bit value is spilled to a 32-bit stack slot.
+let Predicates = [HasV9], mayLoad = 1, mayStore = 1, hasSideEffects = 0,
+    Constraints = "@earlyclobber $rd_hi,@earlyclobber $rd_lo,@earlyclobber $tmp" in
+  def CASX_V8PLUS
+      : Pseudo<(outs IntRegsV8Plus:$rd_hi, IntRegsV8Plus:$rd_lo,
+                     IntRegsV8Plus:$tmp),
+               (ins IntRegs:$rs1, IntRegs:$cmp_hi, IntRegs:$cmp_lo,
+                    IntRegs:$new_hi, IntRegs:$new_lo),
+               "!CASX_V8PLUS", []>;
 
 // TODO: Add DAG sequence to lower these instructions. Currently, only provided
 // as inline assembler-supported instructions.
@@ -1973,6 +2145,18 @@ def : Pat<(SPhi tglobaladdr:$in), (SETHIi tglobaladdr:$in)>;
 def : Pat<(SPlo tglobaladdr:$in), (ORri (i32 G0), tglobaladdr:$in)>;
 def : Pat<(SPhi tconstpool:$in), (SETHIi tconstpool:$in)>;
 def : Pat<(SPlo tconstpool:$in), (ORri (i32 G0), tconstpool:$in)>;
+def : Pat<(SPhi tjumptable:$in), (SETHIi tjumptable:$in)>;
+def : Pat<(SPlo tjumptable:$in), (ORri (i32 G0), tjumptable:$in)>;
+
+// GOTDATA_OP hix22/lox10 pairs.
+def : Pat<(xor (SPhi tglobaladdr:$in1), (SPlo tglobaladdr:$in2)),
+          (XORri (SETHIi tglobaladdr:$in1), (tglobaladdr:$in2))>;
+def : Pat<(xor (SPhi tconstpool:$in1), (SPlo tconstpool:$in2)),
+          (XORri (SETHIi tconstpool:$in1), (tconstpool:$in2))>;
+def : Pat<(xor (SPhi tjumptable:$in1), (SPlo tjumptable:$in2)),
+          (XORri (SETHIi tjumptable:$in1), (tjumptable:$in2))>;
+def : Pat<(xor (SPhi tblockaddress:$in1), (SPlo tblockaddress:$in2)),
+          (XORri (SETHIi tblockaddress:$in1), (tblockaddress:$in2))>;
 
 // GlobalTLS addresses
 def : Pat<(SPhi tglobaltlsaddr:$in), (SETHIi tglobaltlsaddr:$in)>;
@@ -1989,6 +2173,7 @@ def : Pat<(SPlo tblockaddress:$in), (ORri (i32 G0), tblockaddress:$in)>;
 // Add reg, lo.  This is used when taking the addr of a global/constpool entry.
 def : Pat<(add iPTR:$r, (SPlo tglobaladdr:$in)), (ADDri $r, tglobaladdr:$in)>;
 def : Pat<(add iPTR:$r, (SPlo tconstpool:$in)),  (ADDri $r, tconstpool:$in)>;
+def : Pat<(add iPTR:$r, (SPlo tjumptable:$in)),  (ADDri $r, tjumptable:$in)>;
 def : Pat<(add iPTR:$r, (SPlo tblockaddress:$in)),
                         (ADDri $r, tblockaddress:$in)>;
 }
@@ -2015,8 +2200,16 @@ def : Pat<(i32 (zextloadi1 ADDRri:$src)), (LDUBri ADDRri:$src)>;
 def : Pat<(store (i32 0), ADDRrr:$dst), (STrr ADDRrr:$dst, (i32 G0))>;
 def : Pat<(store (i32 0), ADDRri:$dst), (STri ADDRri:$dst, (i32 G0))>;
 
+// A fence for a single thread, such as atomic_signal_fence, only orders
+// against a signal handler on the same thread. As in GCC, it is only a
+// compiler barrier.
+let AddedComplexity = 1 in {
+  def : Pat<(atomic_fence timm, (i32 0)), (MEMBARRIER)>;
+  def : Pat<(atomic_fence timm, (i64 0)), (MEMBARRIER)>;
+}
+
 // All load-type operations in V8 comes with implicit acquire semantics.
-let Predicates = [HasNoV9] in {
+let Predicates = [HasNoV9, HasV8] in {
   // Acquire -> nop
   def : Pat<(atomic_fence (i32 4), timm), (NOP)>;
   // Release / AcqRel -> stbar
@@ -2024,6 +2217,10 @@ let Predicates = [HasNoV9] in {
   // AcqRel and stronger -> stbar; ldstub [%sp-1], %g0
   def : Pat<(atomic_fence timm, timm), (V8BAR)>;
 }
+
+// V7 has no stbar. As in GCC, a fence is only a compiler barrier there.
+let Predicates = [HasNoV8] in
+  def : Pat<(atomic_fence timm, timm), (MEMBARRIER)>;
 
 // We have to handle both 32 and 64-bit cases.
 let Predicates = [HasV9] in {

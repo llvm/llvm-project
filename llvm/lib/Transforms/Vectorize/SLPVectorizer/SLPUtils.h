@@ -34,16 +34,20 @@
 
 namespace llvm {
 class AssumptionCache;
+class BasicBlock;
 class Constant;
 class DataLayout;
 class DebugLoc;
+class DominatorTree;
 class InsertElementInst;
 class Instruction;
 class IRBuilderBase;
 class LoadInst;
 class Loop;
+class LoopInfo;
 class PHINode;
 class ScalarEvolution;
+class SelectInst;
 class TargetLibraryInfo;
 class Type;
 class Value;
@@ -61,11 +65,16 @@ inline constexpr int UsesLimit = 64;
 /// expressions).
 bool isConstant(Value *V);
 
-/// \returns True if \p V is the integer identity constant for binary \p Opcode
-/// (e.g. 0 for add, 1 for mul, all-ones for and). Floating-point identities are
-/// excluded: a ConstantInt never matches the ConstantFP getBinOpIdentity()
-/// returns for FAdd/FMul, whose identity fast-math may break anyway.
-bool isBinOpIdentityConstant(const Value *V, unsigned Opcode);
+/// \returns the identity constant of type \p Ty for the operands of the
+/// binary \p Opcode chain (e.g. 0 for add, 1 for mul, all-ones for and, -0.0
+/// for fadd, 1.0 for fmul). If \p Negated, the identity of an operand
+/// subtracted from the chain, which is +0.0 for fadd.
+Constant *getReassocIdentity(unsigned Opcode, Type *Ty, bool Negated);
+
+/// \returns True if \p V is the identity constant for the operands of the
+/// binary \p Opcode chain, subtracted from the chain if \p Negated.
+bool isBinOpIdentityConstant(const Value *V, unsigned Opcode,
+                             bool Negated = false);
 
 /// \returns True if \p V is an integer binary operator, which gives an undef
 /// result for the undef operands: neither a shift nor a division.
@@ -302,6 +311,19 @@ Value *createInsertVector(
 Value *createExtractVector(IRBuilderBase &Builder, Value *Vec,
                            unsigned SubVecVF, unsigned Index);
 
+/// \returns true if \p InsertPt dominates all the uses of \p I from the block
+/// of \p InsertPt. Returns false if \p I precedes \p InsertPt and has too many
+/// uses to check.
+bool dominatesAllUses(const DominatorTree &DT, const Instruction &InsertPt,
+                      const Instruction &I);
+
+/// \returns the division of \p X by \p Y in the block \p BB, paired with the
+/// remainder \p Opcode of the same operands, for which \p Pred holds, or
+/// nullptr.
+Instruction *findPairedDivision(unsigned Opcode, Value *X, Value *Y,
+                                const BasicBlock *BB,
+                                function_ref<bool(Instruction *)> Pred);
+
 /// Specifies the way the mask should be analyzed for undefs/poisonous elements
 /// in the shuffle mask.
 enum class UseMask {
@@ -323,7 +345,8 @@ SmallBitVector buildUseMask(int VF, ArrayRef<int> Mask, UseMask MaskArg);
 
 /// Checks if the given value is actually an undefined constant vector.
 /// Also, if the \p UseMask is not empty, tries to check if the non-masked
-/// elements actually mask the insertelement buildvector, if any.
+/// elements actually mask the insertelement buildvector, if any. Elements set
+/// in \p UseMask are unused and always reported as undefined.
 template <bool IsPoisonOnly = false>
 SmallBitVector isUndefVector(const Value *V,
                              const SmallBitVector &UseMask = {});
@@ -358,6 +381,10 @@ bool isSelectedBaseLoad(Type *ScalarTy, ArrayRef<Value *> PointerOps,
 /// the loads \p VL.
 Align computeBlendedLoadBaseAlignment(ArrayRef<Value *> VL,
                                       const DataLayout &DL);
+
+/// Returns the select instruction picking between the candidate base pointers
+/// of the blended loads \p VL.
+SelectInst *getBlendedLoadSelect(ArrayRef<Value *> VL);
 
 /// Returns the common type for the indices of the single-index GEP lanes of
 /// a GEP node with the main op \p VL0, or nullptr if no such type exists.
@@ -546,6 +573,27 @@ const Loop *findInnermostNonInvariantLoop(const Loop *L, ArrayRef<Value *> VL);
 /// \p LoopAwareTripCount. Returns 1 when the budget is 0.
 unsigned getLoopTripCount(const Loop *L, ScalarEvolution &SE,
                           unsigned LoopAwareTripCount);
+
+/// The regions of a sibling loop (the producer) and of the sibling loops after
+/// it without the proven equal trip counts (the consumers), which use the
+/// producer values. The trees, which reach the producer through the consumers,
+/// gather the producer values.
+struct SiblingLoopRegions {
+  /// The producer loop and the blocks after it up to the consumer loops, by
+  /// the block numbers.
+  SmallBitVector Producer;
+  /// The consumer loops and the blocks after them, by the block numbers.
+  SmallBitVector Consumer;
+};
+
+/// \returns the regions of the sibling loops in \p LI, see SiblingLoopRegions.
+SmallVector<SiblingLoopRegions> collectSiblingLoopRegions(const LoopInfo &LI,
+                                                          ScalarEvolution &SE);
+
+/// Check if two insertelement instructions are from the same buildvector.
+bool areTwoInsertFromSameBuildVector(
+    InsertElementInst *VU, InsertElementInst *V,
+    function_ref<Value *(InsertElementInst *)> GetBaseOperand);
 
 } // namespace llvm::slpvectorizer
 

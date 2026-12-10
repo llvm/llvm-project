@@ -15,13 +15,13 @@
 // RUN:   %s -o %t-host.ll
 // RUN: FileCheck --check-prefix=HOST --input-file=%t-host.ll %s
 
-// RUN: %clang_cc1 -x hip -std=c++11 -triple amdgcn-amd-amdhsa -fcuda-is-device \
+// RUN: %clang_cc1 -x hip -std=c++11 -triple amdgpu-amd-amdhsa -fcuda-is-device \
 // RUN:   -fclangir -emit-cir -I%S/../CodeGenCUDA/Inputs %s -o %t-dev.cir
 // RUN: FileCheck --check-prefix=CIR-DEV --input-file=%t-dev.cir %s
-// RUN: %clang_cc1 -x hip -std=c++11 -triple amdgcn-amd-amdhsa -fcuda-is-device \
+// RUN: %clang_cc1 -x hip -std=c++11 -triple amdgpu-amd-amdhsa -fcuda-is-device \
 // RUN:   -fclangir -emit-llvm -I%S/../CodeGenCUDA/Inputs %s -o %t-dev-cir.ll
 // RUN: FileCheck --check-prefix=DEV --input-file=%t-dev-cir.ll %s
-// RUN: %clang_cc1 -x hip -std=c++11 -triple amdgcn-amd-amdhsa -fcuda-is-device \
+// RUN: %clang_cc1 -x hip -std=c++11 -triple amdgpu-amd-amdhsa -fcuda-is-device \
 // RUN:   -emit-llvm -I%S/../CodeGenCUDA/Inputs %s -o %t-dev.ll
 // RUN: FileCheck --check-prefix=DEV --input-file=%t-dev.ll %s
 
@@ -104,7 +104,7 @@ void host_capture_host_ref_by_copy(int *out) {
 }
 
 // HOST-LABEL: @_ZZ28host_capture_host_ref_by_refPiENKUlvE_clEv(
-// HOST: %[[CAP:.*]] = getelementptr inbounds nuw %{{.*}}, ptr %{{.*}}, i32 0, i32 0
+// HOST: %[[CAP:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // HOST: %[[REF:.*]] = load ptr, ptr %[[CAP]]
 // HOST: %[[VAL:.*]] = load i32, ptr %[[REF]]
 // HOST: %[[VAL2:.*]] = add nsw i32 %[[VAL]], 1
@@ -143,7 +143,8 @@ void host_lambda_ref(int *out) {
 }
 
 // HOST-LABEL: define{{.*}} void @_Z28dev_capture_host_ref_by_copyPi(
-// HOST: %[[CAP:.*]] = getelementptr inbounds nuw %{{.*}}, ptr %{{.*}}, i32 0, i32 1
+// HOST: %[[LAMBDA:.*]] = alloca %class.anon{{.*}}, align 8
+// HOST: %[[CAP:.*]] = getelementptr inbounds nuw i8, ptr %[[LAMBDA]], i64 8
 // HOST: %[[VAL:.*]] = load i32, ptr @global_host_var
 // HOST: store i32 %[[VAL]], ptr %[[CAP]]
 // CIR-DEV-LABEL: cir.func {{.*}} @_ZZ28dev_capture_host_ref_by_copyPiENKUlvE_clEv(
@@ -152,7 +153,7 @@ void host_lambda_ref(int *out) {
 // CIR-DEV:         %[[VAL:.*]] = cir.load {{.*}}%[[CAP]] : !cir.ptr<!s32i>, !s32i
 // CIR-DEV:         cir.store {{.*}}%[[VAL]]
 // DEV-LABEL: define internal void @_ZZ28dev_capture_host_ref_by_copyPiENKUlvE_clEv(
-// DEV: %[[CAP:.*]] = getelementptr inbounds nuw %{{.*}}, ptr %{{.*}}, i32 0, i32 1
+// DEV: %[[CAP:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
 // DEV: %[[VAL:.*]] = load i32, ptr %[[CAP]]
 // DEV: store i32 %[[VAL]]
 void dev_capture_host_ref_by_copy(int *out) {

@@ -10,6 +10,7 @@
 #define LLDB_SOURCE_PLUGINS_PROCESS_GDB_REMOTE_GDBREMOTECOMMUNICATIONSERVERLLGS_H
 
 #include <mutex>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -37,8 +38,8 @@ class GDBRemoteCommunicationServerLLGS
 public:
   // Constructors and Destructors
   GDBRemoteCommunicationServerLLGS(
-      MainLoop &mainloop,
-      NativeProcessProtocol::Manager &process_manager);
+      MainLoop &mainloop, NativeProcessProtocol::Manager &process_manager,
+      llvm::StringRef name);
 
   void SetLaunchInfo(const ProcessLaunchInfo &info);
 
@@ -76,6 +77,15 @@ public:
 
   void InstallPlugin(
       std::unique_ptr<lldb_server::LLDBServerAcceleratorPlugin> plugin_up);
+
+  /// Associate this server with the accelerator plugin for this connection.
+  /// The plugin must outlive this server.
+  void SetConnectionAcceleratorPlugin(
+      lldb_server::LLDBServerAcceleratorPlugin &plugin) {
+    m_connection_accelerator_plugin = &plugin;
+  }
+
+  NativeProcessProtocol *GetCurrentProcess() { return m_current_process; }
 
   // NativeProcessProtocol::NativeDelegate overrides
   void InitializeDelegate(NativeProcessProtocol *process) override;
@@ -120,6 +130,10 @@ protected:
   NativeProcessProtocol::Manager &m_process_manager;
   std::vector<std::unique_ptr<lldb_server::LLDBServerAcceleratorPlugin>>
       m_accelerator_plugins;
+  /// The plugin that owns this accelerator connection. This is null for the
+  /// native connection and does not own the plugin.
+  lldb_server::LLDBServerAcceleratorPlugin *m_connection_accelerator_plugin =
+      nullptr;
   lldb::tid_t m_current_tid = LLDB_INVALID_THREAD_ID;
   lldb::tid_t m_continue_tid = LLDB_INVALID_THREAD_ID;
   NativeProcessProtocol *m_current_process;
@@ -136,7 +150,12 @@ protected:
   llvm::StringMap<std::unique_ptr<llvm::MemoryBuffer>> m_xfer_buffer_map;
 
   struct SavedRegisters {
-    std::unordered_map<uint32_t, lldb::DataBufferSP> map;
+    struct State {
+      lldb::DataBufferSP registers;
+      /// The siginfo of the thread, if we were able to get it.
+      std::unique_ptr<llvm::MemoryBuffer> siginfo;
+    };
+    std::unordered_map<uint32_t, State> map;
     uint32_t next_id = 1;
   };
   Guarded<SavedRegisters, std::mutex> m_saved_registers;
@@ -190,8 +209,13 @@ protected:
 
   PacketResult Handle_QListThreadsInStopReply(StringExtractorGDBRemote &packet);
 
-  PacketResult ResumeProcess(NativeProcessProtocol &process,
-                             const ResumeActionList &actions);
+  /// Resume a process. The caller sends the reply to the request packet.
+  ///
+  /// \return
+  ///     The number of the error to reply with if the process could not be
+  ///     resumed, or std::nullopt if it was resumed.
+  std::optional<uint8_t> ResumeProcess(NativeProcessProtocol &process,
+                                       const ResumeActionList &actions);
 
   PacketResult Handle_C(StringExtractorGDBRemote &packet);
 
@@ -221,6 +245,14 @@ protected:
   PacketResult Handle_H(StringExtractorGDBRemote &packet);
 
   PacketResult Handle_I(StringExtractorGDBRemote &packet);
+
+  /// Interrupt the current process. The caller sends the reply to the request
+  /// packet.
+  ///
+  /// \return
+  ///     The number of the error to reply with if there is no current process
+  ///     or it could not be interrupted, or std::nullopt if it was interrupted.
+  std::optional<uint8_t> InterruptCurrentProcess();
 
   PacketResult Handle_interrupt(StringExtractorGDBRemote &packet);
 
@@ -303,6 +335,8 @@ protected:
   PacketResult Handle_T(StringExtractorGDBRemote &packet);
 
   PacketResult Handle_jMultiBreakpoint(StringExtractorGDBRemote &packet);
+
+  PacketResult Handle_jLLDBSettings(StringExtractorGDBRemote &packet);
 
   PacketResult
   Handle_jAcceleratorPluginInitialize(StringExtractorGDBRemote &packet);

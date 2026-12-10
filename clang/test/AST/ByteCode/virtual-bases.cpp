@@ -486,3 +486,51 @@ namespace MostDerivedIsArrayElem {
   static_assert(d[8].n == 7);
   static_assert(d[8].k == 0);
 }
+
+namespace TemoprariesInVirtualBaseInitializer {
+  struct S {};
+  struct C {
+    C(C &, S s = S());
+  };
+  struct D : virtual C {};
+  void foo(D d) { D d2(d); };
+}
+
+/// A return in a destructor body still destroys the virtual bases, once.
+namespace DtorReturn {
+  struct VB {
+    int *log;
+    constexpr ~VB() { *log = *log * 10 + 7; }
+  };
+  struct M1 : virtual VB {
+    constexpr M1() : VB{nullptr} {}
+    constexpr ~M1() { return; }
+  };
+  struct M2 : M1 {
+    constexpr M2(int *log) : VB{log} {}
+    constexpr ~M2() { return; }
+  };
+  constexpr int f() {
+    int log = 0;
+    { M2 m(&log); }
+    return log;
+  }
+  static_assert(f() == 7);
+}
+
+namespace ErrorInInit {
+  struct A {
+    constexpr A() { ; }
+  };
+
+  struct B : virtual A {
+    constexpr B(int *i) : A(foo()) {} // both-error {{use of undeclared identifier 'foo'}}
+  };
+
+  constexpr int bar(int x) {
+    B b(&x);
+    return x;
+  }
+
+  static_assert(bar(0), ""); // both-error {{not an integral constant expression}}
+}
