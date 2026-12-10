@@ -292,7 +292,9 @@ static void combineMetadata(Instruction *K, const Instruction *J,
         K->setMetadata(Kind, JMD);
       break;
     case LLVMContext::MD_nontemporal:
-      // Preserve !nontemporal if it is present on both instructions.
+    case LLVMContext::MD_atomic_ignore_denormal_mode:
+      // Preserve !nontemporal and !atomic.ignore.denormal.mode if they are
+      // present on both instructions.
       if (!AAOnly)
         K->setMetadata(Kind, JMD);
       break;

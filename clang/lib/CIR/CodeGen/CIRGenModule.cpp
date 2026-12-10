@@ -492,7 +492,7 @@ const TargetCIRGenInfo &CIRGenModule::getTargetCIRGenInfo() {
     // z/OS XPLINK target info is not implemented yet.
     // We just default to SystemZ ELF Target for now.
     if (triple.isOSzOS())
-      assert(!cir::MissingFeatures::targetCIRGenInfoOS());
+      assert(!cir::MissingFeatures::zosTargetCIRGenInfo());
     theTargetCIRGenInfo = createSystemZTargetCIRGenInfo(genTypes);
     return *theTargetCIRGenInfo;
   }

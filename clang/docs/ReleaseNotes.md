@@ -1022,6 +1022,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - `-Wunused-but-set-global` can now be silenced with the `used` attribute.
 
+- Add a missing immediate-escalation diagnostic note.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
@@ -1039,6 +1041,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   wide, such as an `int` typedef declared with `__attribute__((aligned(8)))`. (#GH111295)
 - Fixed an assertion failure when converting between an x87 `long double` vector and another vector type of the same size. (#GH173254), (#GH63548)
 - Fixed a constraint comparison bug in partial ordering. (#GH182671)
+- Fixed a null-dereference bug for concept template parameters.
 - Fixed a rejected-valid case that used an explicit object parameter in an out-of-line definition of a nested class member. (#GH136472)
 - Fixed an assertion on omp taskloop transparent (#GH197162)
 - Fixed a bug where `__func__`, `__PRETTY_FUNCTION__` and `__FUNCTION__` were not resolving to the proper function when inside a lambda return type (#GH211811)
@@ -1485,6 +1488,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   or ambiguous overloads when they refer to the same variable template, once
   directly and once through a using-declaration. (#GH249390)
 
+- The in-class initialization of a static data member is now treated as
+  manifestly constant-evaluated when appropriate.
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
@@ -1635,6 +1641,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   matching GCC, or when the `soft-float` target feature is set. `-msoft-float`
   does not set that feature on x86 and still gives 2. `-ffp-eval-method=source`
   no longer warns in these configurations. (#GH198405)
+- `-march=razorlake` is now supported.
 
 #### Arm and AArch64 Support
 

@@ -139,6 +139,7 @@ static_library("LLVMAMDGPUCodeGen") {
   include_dirs = [ "." ]
   sources = [
     "AMDGPUAliasAnalysis.cpp",
+    "AMDGPUAlignWideVALURuns.cpp",
     "AMDGPUAlwaysInlinePass.cpp",
     "AMDGPUAnnotateUniformValues.cpp",
     "AMDGPUArgumentUsageInfo.cpp",

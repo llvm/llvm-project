@@ -113,6 +113,38 @@ define float @test_strict_fsqrt(float %a) #0 {
   ret float %result
 }
 
+; The FPU has no NaN or invalid exception, and its conversions round toward
+; zero, so the constrained compares and conversions use libcalls too.
+define i32 @test_strict_fcmp_olt(float %a, float %b) #0 {
+; CHECK-LABEL: test_strict_fcmp_olt:
+; CHECK: jal __ltsf2
+  %cmp = call i1 @llvm.experimental.constrained.fcmp.f32(float %a, float %b, metadata !"olt", metadata !"fpexcept.strict") #0
+  %result = zext i1 %cmp to i32
+  ret i32 %result
+}
+
+define i32 @test_strict_fcmps_uno(float %a, float %b) #0 {
+; CHECK-LABEL: test_strict_fcmps_uno:
+; CHECK: jal __unordsf2
+  %cmp = call i1 @llvm.experimental.constrained.fcmps.f32(float %a, float %b, metadata !"uno", metadata !"fpexcept.strict") #0
+  %result = zext i1 %cmp to i32
+  ret i32 %result
+}
+
+define float @test_strict_sitofp(i32 %a) #0 {
+; CHECK-LABEL: test_strict_sitofp:
+; CHECK: jal __floatsisf
+  %result = call float @llvm.experimental.constrained.sitofp.f32.i32(i32 %a, metadata !"round.dynamic", metadata !"fpexcept.strict") #0
+  ret float %result
+}
+
+define float @test_strict_uitofp(i32 %a) #0 {
+; CHECK-LABEL: test_strict_uitofp:
+; CHECK: jal __floatunsisf
+  %result = call float @llvm.experimental.constrained.uitofp.f32.i32(i32 %a, metadata !"round.dynamic", metadata !"fpexcept.strict") #0
+  ret float %result
+}
+
 declare float @llvm.sqrt.f32(float)
 
 attributes #0 = { strictfp }
