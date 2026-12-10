@@ -69,5 +69,6 @@ if(TARGET libc.include.signal)
       libc.src.__support.CPP.stringstream
       libc.src.__support.ctype_utils
       libc.src.__support.integer_to_string
+      libc.src.__support.str_to_integer
   )
 endif()

@@ -5375,6 +5375,7 @@ libc_support_library(
         ":__support_integer_to_string",
         ":__support_macros_attributes",
         ":__support_macros_config",
+        ":__support_str_to_integer",
         ":hdr_errno_macros",
         ":hdr_signal_macros",
     ],

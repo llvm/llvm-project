@@ -21,6 +21,7 @@
 #include "src/__support/integer_to_string.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
+#include "src/__support/str_to_integer.h"
 
 namespace LIBC_NAMESPACE_DECL {
 namespace {
@@ -136,6 +137,15 @@ cpp::optional<int> get_signal_number(cpp::string_view sig_name) {
       return PLATFORM_SIGNAL_NAMES[i].num;
   }
 
+  auto parse_decimal = [](cpp::string_view str) -> cpp::optional<int> {
+    if (str.empty() || !internal::isdigit(str[0]))
+      return cpp::nullopt;
+    auto res = internal::strtointeger<int>(str.data(), 10, str.size());
+    if (res.has_error() || static_cast<size_t>(res.parsed_len) != str.size())
+      return cpp::nullopt;
+    return res.value;
+  };
+
 #if defined(SIGRTMIN) && defined(SIGRTMAX)
   if (sig_name == "RTMIN")
     return SIGRTMIN;
@@ -143,82 +153,32 @@ cpp::optional<int> get_signal_number(cpp::string_view sig_name) {
     return SIGRTMAX;
 
   if (sig_name.starts_with("RTMIN+")) {
-    cpp::string_view num_str = sig_name.substr(sizeof("RTMIN+") - 1);
-    if (!num_str.empty()) {
-      int offset = 0;
-      bool valid = true;
-      for (size_t i = 0; i < num_str.size(); ++i) {
-        if (!internal::isdigit(num_str[i])) {
-          valid = false;
-          break;
-        }
-        int d = num_str[i] - '0';
-        if (offset > (2147483647 - d) / 10) {
-          valid = false;
-          break;
-        }
-        offset = offset * 10 + d;
-      }
-      if (valid && offset >= 0 && offset <= (SIGRTMAX - SIGRTMIN) / 2)
-        return SIGRTMIN + offset;
-    }
+    if (auto offset = parse_decimal(sig_name.substr(sizeof("RTMIN+") - 1));
+        offset && *offset >= 0 && *offset <= (SIGRTMAX - SIGRTMIN) / 2)
+      return SIGRTMIN + *offset;
   }
 
   if (sig_name.starts_with("RTMAX-")) {
-    cpp::string_view num_str = sig_name.substr(sizeof("RTMAX-") - 1);
-    if (!num_str.empty()) {
-      int offset = 0;
-      bool valid = true;
-      for (size_t i = 0; i < num_str.size(); ++i) {
-        if (!internal::isdigit(num_str[i])) {
-          valid = false;
-          break;
-        }
-        int d = num_str[i] - '0';
-        if (offset > (2147483647 - d) / 10) {
-          valid = false;
-          break;
-        }
-        offset = offset * 10 + d;
-      }
-      if (valid && offset >= 0 && offset <= (SIGRTMAX - SIGRTMIN) / 2)
-        return SIGRTMAX - offset;
-    }
+    if (auto offset = parse_decimal(sig_name.substr(sizeof("RTMAX-") - 1));
+        offset && *offset >= 0 && *offset <= (SIGRTMAX - SIGRTMIN) / 2)
+      return SIGRTMAX - *offset;
   }
 #endif
 
   // Check if sig_name is a valid integer representation of a signal number.
-  bool all_digits = true;
-  for (size_t i = 0; i < sig_name.size(); ++i) {
-    if (!internal::isdigit(sig_name[i])) {
-      all_digits = false;
-      break;
-    }
-  }
-  if (all_digits) {
-    int num = 0;
-    bool overflow = false;
-    for (size_t i = 0; i < sig_name.size(); ++i) {
-      int d = sig_name[i] - '0';
-      if (num > (2147483647 - d) / 10) {
-        overflow = true;
-        break;
-      }
-      num = num * 10 + d;
-    }
-    if (!overflow && num > 0) {
+  if (auto parsed = parse_decimal(sig_name); parsed && *parsed > 0) {
+    int num = *parsed;
 #ifdef NSIG
-      if (num < NSIG) {
-        char buf[SIG_NAME_BUFFER_SIZE];
-        if (!get_signal_name(num, {buf, sizeof(buf)}).empty())
-          return num;
-      }
-#else
+    if (num < NSIG) {
       char buf[SIG_NAME_BUFFER_SIZE];
       if (!get_signal_name(num, {buf, sizeof(buf)}).empty())
         return num;
-#endif
     }
+#else
+    char buf[SIG_NAME_BUFFER_SIZE];
+    if (!get_signal_name(num, {buf, sizeof(buf)}).empty())
+      return num;
+#endif
   }
 
   return cpp::nullopt;
