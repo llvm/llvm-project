@@ -32,10 +32,6 @@ bool RISCVTargetLowering::isLegalInterleavedAccessType(
   if (!isTypeLegal(VT))
     return false;
 
-  // Strided access case
-  if (Factor == 1)
-    return isLegalStridedLoadStore(VT, Alignment);
-
   if (!isLegalElementTypeForRVV(VT.getScalarType()) ||
       !allowsMemoryAccessForAlignment(VTy->getContext(), DL, VT, AddrSpace,
                                       Alignment))
@@ -260,13 +256,11 @@ bool RISCVTargetLowering::lowerInterleavedLoad(
                       VL, Alignment))
     return false;
 
-  Type *PtrTy = Ptr->getType();
-  unsigned AS = PtrTy->getPointerAddressSpace();
-  if (!isLegalInterleavedAccessType(VTy, MaskFactor, Alignment, AS, DL))
-    return false;
-
   // Lower to strided load.
   if (IsStridedIntrinsic) {
+    if (!isLegalStridedLoadStore(getValueType(DL, VTy), Alignment))
+      return false;
+
     Value *StridedLoad = createStridedLoad(Builder, VTy, XLenTy, Ptr, Mask, VL,
                                            Factor, Alignment, DL);
     for (unsigned Index = 0; Index < Shuffles.size(); ++Index)
@@ -274,6 +268,11 @@ bool RISCVTargetLowering::lowerInterleavedLoad(
           Indices[Index] == 0 ? StridedLoad : PoisonValue::get(VTy));
     return true;
   }
+
+  Type *PtrTy = Ptr->getType();
+  unsigned AS = PtrTy->getPointerAddressSpace();
+  if (!isLegalInterleavedAccessType(VTy, MaskFactor, Alignment, AS, DL))
+    return false;
 
   Value *SegLoad = nullptr;
   // Lower to strided segmented load.
@@ -417,12 +416,10 @@ bool RISCVTargetLowering::lowerDeinterleaveIntrinsicToLoad(
                       Mask, VL, Alignment))
     return false;
 
-  Type *PtrTy = Ptr->getType();
-  unsigned AS = PtrTy->getPointerAddressSpace();
-  if (!isLegalInterleavedAccessType(ResVTy, Factor, Alignment, AS, DL))
-    return false;
-
   if (IsStridedIntrinsic) {
+    if (!isLegalStridedLoadStore(getValueType(DL, ResVTy), Alignment))
+      return false;
+
     Value *StridedLoad = createStridedLoad(Builder, ResVTy, XLenTy, Ptr, Mask,
                                            VL, Factor, Alignment, DL);
     Value *Return = Builder.CreateInsertValue(PoisonValue::get(DI->getType()),
@@ -430,6 +427,11 @@ bool RISCVTargetLowering::lowerDeinterleaveIntrinsicToLoad(
     DI->replaceAllUsesWith(Return);
     return true;
   }
+
+  Type *PtrTy = Ptr->getType();
+  unsigned AS = PtrTy->getPointerAddressSpace();
+  if (!isLegalInterleavedAccessType(ResVTy, Factor, Alignment, AS, DL))
+    return false;
 
   unsigned ElementSizeInBytes = DL.getTypeStoreSize(ResVTy->getElementType());
   Value *Return;
