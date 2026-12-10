@@ -1213,9 +1213,8 @@ LogicalResult mlir::affine::loopUnrollJamByFactor(AffineForOp forOp,
     AffineForOp newForOp =
         cast<AffineForOp>(*oldForOp.replaceWithAdditionalYields(
             rewriter, dupIterOperands, /*replaceInitOperandUsesInLoop=*/false,
-            [&](OpBuilder &b, Location loc, ArrayRef<BlockArgument> newBbArgs) {
-              return dupYieldOperands;
-            }));
+            [&](OpBuilder &b, Location loc, ArrayRef<BlockArgument> newBbArgs)
+                -> SmallVector<Value> { return std::move(dupYieldOperands); }));
     newLoopsWithIterArgs.push_back(newForOp);
     // `forOp` has been replaced with a new loop.
     if (forOpReplaced)

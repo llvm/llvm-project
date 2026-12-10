@@ -3202,6 +3202,113 @@ private:
   }
 };
 
+/// Sets nsw and nuw on the arithmetic operations created while
+/// it is alive. Only valid for the computations of the array sizes,
+/// and the zero-based linear indices and their one-based counterparts,
+/// which are all non-negative.
+class LinearIndexArithScope {
+public:
+  LinearIndexArithScope(fir::FirOpBuilder &builder)
+      : builder{builder}, savedFlags{builder.getIntegerOverflowFlags()} {
+    builder.setIntegerOverflowFlags(mlir::arith::IntegerOverflowFlags::nsw |
+                                    mlir::arith::IntegerOverflowFlags::nuw);
+  }
+  ~LinearIndexArithScope() { builder.setIntegerOverflowFlags(savedFlags); }
+
+private:
+  fir::FirOpBuilder &builder;
+  mlir::arith::IntegerOverflowFlags savedFlags;
+};
+
+/// Compute zero-based linear index given an array extents
+/// and one-based indices:
+///   \p extents: [e0, e1, ..., en]
+///   \p indices: [i0, i1, ..., in]
+///
+/// linear-index :=
+///   (...((in-1)*e(n-1)+(i(n-1)-1))*e(n-2)+...)*e0+(i0-1)
+static mlir::Value computeLinearIndex(mlir::Location loc,
+                                      fir::FirOpBuilder &builder,
+                                      mlir::ValueRange extents,
+                                      mlir::ValueRange indices) {
+  std::size_t rank = extents.size();
+  assert(rank == indices.size());
+  LinearIndexArithScope scope{builder};
+  mlir::Type indexType = builder.getIndexType();
+  mlir::Value zero = builder.createIntegerConstant(loc, indexType, 0);
+  mlir::Value one = builder.createIntegerConstant(loc, indexType, 1);
+  mlir::Value linearIndex = zero;
+  std::size_t idx = 0;
+  for (auto index : llvm::reverse(indices)) {
+    mlir::Value tmp = mlir::arith::SubIOp::create(
+        builder, loc, builder.createConvert(loc, indexType, index), one);
+    tmp = mlir::arith::AddIOp::create(builder, loc, linearIndex, tmp);
+    if (idx + 1 < rank)
+      tmp = mlir::arith::MulIOp::create(
+          builder, loc, tmp,
+          builder.createConvert(loc, indexType, extents[rank - idx - 2]));
+
+    linearIndex = tmp;
+    ++idx;
+  }
+  return linearIndex;
+}
+
+/// Compute one-based array indices from the given zero-based \p linearIndex
+/// and the array \p extents [e0, e1, ..., en].
+///   i0 := linearIndex % e0 + 1
+///   linearIndex := linearIndex / e0
+///   i1 := linearIndex % e1 + 1
+///   linearIndex := linearIndex / e1
+///   ...
+///   i(n-1) := linearIndex % e(n-1) + 1
+///   linearIndex := linearIndex / e(n-1)
+///   if (wrapAround) {
+///     // If the index is allowed to wrap around, then
+///     // we need to modulo it by the last dimension's extent.
+///     in := linearIndex % en + 1
+///   } else {
+///     in := linearIndex + 1
+///   }
+static llvm::SmallVector<mlir::Value, Fortran::common::maxRank>
+delinearizeIndex(mlir::Location loc, fir::FirOpBuilder &builder,
+                 mlir::ValueRange extents, mlir::Value linearIndex,
+                 bool wrapAround) {
+  LinearIndexArithScope scope{builder};
+  llvm::SmallVector<mlir::Value, Fortran::common::maxRank> indices;
+  mlir::Type indexType = builder.getIndexType();
+  mlir::Value one = builder.createIntegerConstant(loc, indexType, 1);
+  linearIndex = builder.createConvert(loc, indexType, linearIndex);
+
+  for (std::size_t dim = 0; dim < extents.size(); ++dim) {
+    mlir::Value extent = builder.createConvert(loc, indexType, extents[dim]);
+    // Avoid the modulo for the last index, unless wrap around is allowed.
+    mlir::Value currentIndex = linearIndex;
+    if (dim != extents.size() - 1 || wrapAround)
+      currentIndex =
+          mlir::arith::RemUIOp::create(builder, loc, linearIndex, extent);
+    // The result of the last division is unused, so it will be DCEd.
+    linearIndex =
+        mlir::arith::DivUIOp::create(builder, loc, linearIndex, extent);
+    indices.push_back(
+        mlir::arith::AddIOp::create(builder, loc, currentIndex, one));
+  }
+  return indices;
+}
+
+/// Return size of an array given its extents.
+static mlir::Value computeArraySize(mlir::Location loc,
+                                    fir::FirOpBuilder &builder,
+                                    mlir::ValueRange extents) {
+  LinearIndexArithScope scope{builder};
+  mlir::Type indexType = builder.getIndexType();
+  mlir::Value size = builder.createIntegerConstant(loc, indexType, 1);
+  for (auto extent : extents)
+    size = mlir::arith::MulIOp::create(
+        builder, loc, size, builder.createConvert(loc, indexType, extent));
+  return size;
+}
+
 class ReshapeAsElementalConversion
     : public mlir::OpRewritePattern<hlfir::ReshapeOp> {
 public:
@@ -3336,113 +3443,6 @@ public:
     return mlir::success();
   }
 
-private:
-  /// Sets nsw and nuw on the arithmetic operations created while
-  /// it is alive. Only valid for the computations of the array sizes,
-  /// and the zero-based linear indices and their one-based counterparts,
-  /// which are all non-negative.
-  class LinearIndexArithScope {
-  public:
-    LinearIndexArithScope(fir::FirOpBuilder &builder)
-        : builder{builder}, savedFlags{builder.getIntegerOverflowFlags()} {
-      builder.setIntegerOverflowFlags(mlir::arith::IntegerOverflowFlags::nsw |
-                                      mlir::arith::IntegerOverflowFlags::nuw);
-    }
-    ~LinearIndexArithScope() { builder.setIntegerOverflowFlags(savedFlags); }
-
-  private:
-    fir::FirOpBuilder &builder;
-    mlir::arith::IntegerOverflowFlags savedFlags;
-  };
-
-  /// Compute zero-based linear index given an array extents
-  /// and one-based indices:
-  ///   \p extents: [e0, e1, ..., en]
-  ///   \p indices: [i0, i1, ..., in]
-  ///
-  /// linear-index :=
-  ///   (...((in-1)*e(n-1)+(i(n-1)-1))*e(n-2)+...)*e0+(i0-1)
-  static mlir::Value computeLinearIndex(mlir::Location loc,
-                                        fir::FirOpBuilder &builder,
-                                        mlir::ValueRange extents,
-                                        mlir::ValueRange indices) {
-    std::size_t rank = extents.size();
-    assert(rank == indices.size());
-    LinearIndexArithScope scope{builder};
-    mlir::Type indexType = builder.getIndexType();
-    mlir::Value zero = builder.createIntegerConstant(loc, indexType, 0);
-    mlir::Value one = builder.createIntegerConstant(loc, indexType, 1);
-    mlir::Value linearIndex = zero;
-    std::size_t idx = 0;
-    for (auto index : llvm::reverse(indices)) {
-      mlir::Value tmp = mlir::arith::SubIOp::create(
-          builder, loc, builder.createConvert(loc, indexType, index), one);
-      tmp = mlir::arith::AddIOp::create(builder, loc, linearIndex, tmp);
-      if (idx + 1 < rank)
-        tmp = mlir::arith::MulIOp::create(
-            builder, loc, tmp,
-            builder.createConvert(loc, indexType, extents[rank - idx - 2]));
-
-      linearIndex = tmp;
-      ++idx;
-    }
-    return linearIndex;
-  }
-
-  /// Compute one-based array indices from the given zero-based \p linearIndex
-  /// and the array \p extents [e0, e1, ..., en].
-  ///   i0 := linearIndex % e0 + 1
-  ///   linearIndex := linearIndex / e0
-  ///   i1 := linearIndex % e1 + 1
-  ///   linearIndex := linearIndex / e1
-  ///   ...
-  ///   i(n-1) := linearIndex % e(n-1) + 1
-  ///   linearIndex := linearIndex / e(n-1)
-  ///   if (wrapAround) {
-  ///     // If the index is allowed to wrap around, then
-  ///     // we need to modulo it by the last dimension's extent.
-  ///     in := linearIndex % en + 1
-  ///   } else {
-  ///     in := linearIndex + 1
-  ///   }
-  static llvm::SmallVector<mlir::Value, Fortran::common::maxRank>
-  delinearizeIndex(mlir::Location loc, fir::FirOpBuilder &builder,
-                   mlir::ValueRange extents, mlir::Value linearIndex,
-                   bool wrapAround) {
-    LinearIndexArithScope scope{builder};
-    llvm::SmallVector<mlir::Value, Fortran::common::maxRank> indices;
-    mlir::Type indexType = builder.getIndexType();
-    mlir::Value one = builder.createIntegerConstant(loc, indexType, 1);
-    linearIndex = builder.createConvert(loc, indexType, linearIndex);
-
-    for (std::size_t dim = 0; dim < extents.size(); ++dim) {
-      mlir::Value extent = builder.createConvert(loc, indexType, extents[dim]);
-      // Avoid the modulo for the last index, unless wrap around is allowed.
-      mlir::Value currentIndex = linearIndex;
-      if (dim != extents.size() - 1 || wrapAround)
-        currentIndex =
-            mlir::arith::RemUIOp::create(builder, loc, linearIndex, extent);
-      // The result of the last division is unused, so it will be DCEd.
-      linearIndex =
-          mlir::arith::DivUIOp::create(builder, loc, linearIndex, extent);
-      indices.push_back(
-          mlir::arith::AddIOp::create(builder, loc, currentIndex, one));
-    }
-    return indices;
-  }
-
-  /// Return size of an array given its extents.
-  static mlir::Value computeArraySize(mlir::Location loc,
-                                      fir::FirOpBuilder &builder,
-                                      mlir::ValueRange extents) {
-    LinearIndexArithScope scope{builder};
-    mlir::Type indexType = builder.getIndexType();
-    mlir::Value size = builder.createIntegerConstant(loc, indexType, 1);
-    for (auto extent : extents)
-      size = mlir::arith::MulIOp::create(
-          builder, loc, size, builder.createConvert(loc, indexType, extent));
-    return size;
-  }
 };
 
 class SimplifyHLFIRIntrinsics

@@ -762,6 +762,9 @@ void ACCImplicitData::generateImplicitDataOps(
     auto newDataClauseOp = generateDataClauseOpForCandidate(
         var, module, builder, computeConstructOp, dominatingDataClauses,
         defaultClause);
+    // No clause is generated for variables that are not handled.
+    if (!newDataClauseOp)
+      continue;
     fillInBoundsForUnknownDimensions(newDataClauseOp, builder);
     LLVM_DEBUG(llvm::dbgs() << "Generated data clause for " << var << ":\n"
                             << "\t" << *newDataClauseOp << "\n");

@@ -24,6 +24,7 @@ def CSR_NoRegs : CalleeSavedRegs<(add)>;
 
 def CSR_NoneRegs : CalleeSavedRegs<(add R1, R22)>;
 
+// R4 and R5 are removed from this list when used to return a value.
 def CSR_MostRegs : CalleeSavedRegs<(add CSR_ILP32S_LP64S,
                                         (sequence "R%u", 4, 11),
                                         (sequence "R%u", 16, 19))>;

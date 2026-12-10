@@ -22,12 +22,12 @@ void test_global_aligned(OverAlignedTy *p) { delete[] p; }
 // CIR-AFTER-NEXT:   cir.yield
 // CIR-AFTER-NEXT: } cleanup normal {
 // CIR-AFTER-NEXT:   %[[ALIGN:.*]] = cir.const #cir.int<128> : !u64i
-// CIR-AFTER-NEXT:   cir.call @_ZdaPvSt11align_val_t(%[[PTR]], %[[ALIGN]]) nothrow : (!cir.ptr<!void>, !u64i) -> ()
+// CIR-AFTER-NEXT:   cir.call @_ZdaPvSt11align_val_t(%[[PTR]], %[[ALIGN]]) nothrow : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}, !u64i {llvm.noundef}) -> ()
 // CIR-AFTER-NEXT:   cir.yield
 // CIR-AFTER-NEXT: }
 
 // LLVM-LABEL: define dso_local void @_Z19test_global_alignedP13OverAlignedTy(
-// LLVM: call void @_ZdaPvSt11align_val_t(ptr {{(allocptr )?}}{{(noundef )?}}%{{.*}}, i64 {{(noundef )?}}128)
+// LLVM: call void @_ZdaPvSt11align_val_t(ptr allocptr noundef %{{.*}}, i64 noundef 128)
 
 struct alignas(128) OverAlignedTyClassDelete {
   OverAlignedTyClassDelete();
@@ -42,12 +42,12 @@ void test_class_align_only(OverAlignedTyClassDelete *p) { delete[] p; }
 // CIR-AFTER-NEXT:   cir.yield
 // CIR-AFTER-NEXT: } cleanup normal {
 // CIR-AFTER-NEXT:   %[[ALIGN:.*]] = cir.const #cir.int<128> : !u64i
-// CIR-AFTER-NEXT:   cir.call @_ZN24OverAlignedTyClassDeletedaEPvSt11align_val_t(%[[PTR]], %[[ALIGN]]) nothrow : (!cir.ptr<!void>, !u64i) -> ()
+// CIR-AFTER-NEXT:   cir.call @_ZN24OverAlignedTyClassDeletedaEPvSt11align_val_t(%[[PTR]], %[[ALIGN]]) nothrow : (!cir.ptr<!void> {llvm.noundef}, !u64i {llvm.noundef}) -> ()
 // CIR-AFTER-NEXT:   cir.yield
 // CIR-AFTER-NEXT: }
 
 // LLVM-LABEL: define dso_local void @_Z21test_class_align_onlyP24OverAlignedTyClassDelete(
-// LLVM: call void @_ZN24OverAlignedTyClassDeletedaEPvSt11align_val_t(ptr {{(noundef )?}}%{{.*}}, i64 {{(noundef )?}}128)
+// LLVM: call void @_ZN24OverAlignedTyClassDeletedaEPvSt11align_val_t(ptr noundef %{{.*}}, i64 noundef 128)
 
 struct alignas(128) OverAlignedTyClassDeleteCookie {
   OverAlignedTyClassDeleteCookie();
@@ -65,12 +65,12 @@ void test_class_size_align(OverAlignedTyClassDeleteCookie *p) { delete[] p; }
 // CIR-AFTER-NEXT: } cleanup normal {
 // CIR-AFTER:        %[[SIZE:.*]] = cir.add %{{.*}}, %{{.*}} : !u64i
 // CIR-AFTER-NEXT:   %[[ALIGN:.*]] = cir.const #cir.int<128> : !u64i
-// CIR-AFTER-NEXT:   cir.call @_ZN30OverAlignedTyClassDeleteCookiedaEPvmSt11align_val_t(%[[PTR]], %[[SIZE]], %[[ALIGN]]) nothrow : (!cir.ptr<!void>, !u64i, !u64i) -> ()
+// CIR-AFTER-NEXT:   cir.call @_ZN30OverAlignedTyClassDeleteCookiedaEPvmSt11align_val_t(%[[PTR]], %[[SIZE]], %[[ALIGN]]) nothrow : (!cir.ptr<!void> {llvm.noundef}, !u64i {llvm.noundef}, !u64i {llvm.noundef}) -> ()
 // CIR-AFTER-NEXT:   cir.yield
 // CIR-AFTER-NEXT: }
 
 // LLVM-LABEL: define dso_local void @_Z21test_class_size_alignP30OverAlignedTyClassDeleteCookie(
-// LLVM: call void @_ZN30OverAlignedTyClassDeleteCookiedaEPvmSt11align_val_t(ptr {{(noundef )?}}%{{.*}}, i64 {{(noundef )?}}%{{.*}}, i64 {{(noundef )?}}128)
+// LLVM: call void @_ZN30OverAlignedTyClassDeleteCookiedaEPvmSt11align_val_t(ptr noundef %{{.*}}, i64 noundef %{{.*}}, i64 noundef 128)
 
 struct alignas(128) OverAlignedTyClassDeleteDtor {
   OverAlignedTyClassDeleteDtor();
@@ -96,13 +96,13 @@ void test_class_align_only_dtor(OverAlignedTyClassDeleteDtor *p) { delete[] p; }
 // CIR-AFTER-NEXT:   cir.yield
 // CIR-AFTER-NEXT: } cleanup normal {
 // CIR-AFTER-NEXT:   %[[ALIGN:.*]] = cir.const #cir.int<128> : !u64i
-// CIR-AFTER-NEXT:   cir.call @_ZN28OverAlignedTyClassDeleteDtordaEPvSt11align_val_t(%[[PTR]], %[[ALIGN]]) nothrow : (!cir.ptr<!void>, !u64i) -> ()
+// CIR-AFTER-NEXT:   cir.call @_ZN28OverAlignedTyClassDeleteDtordaEPvSt11align_val_t(%[[PTR]], %[[ALIGN]]) nothrow : (!cir.ptr<!void> {llvm.noundef}, !u64i {llvm.noundef}) -> ()
 // CIR-AFTER-NEXT:   cir.yield
 // CIR-AFTER-NEXT: }
 
 // LLVM-LABEL: define dso_local void @_Z26test_class_align_only_dtorP28OverAlignedTyClassDeleteDtor(
 // LLVM: call void @_ZN28OverAlignedTyClassDeleteDtorD1Ev(ptr {{.*}}%{{.*}})
-// LLVM: call void @_ZN28OverAlignedTyClassDeleteDtordaEPvSt11align_val_t(ptr {{(noundef )?}}%{{.*}}, i64 {{(noundef )?}}128)
+// LLVM: call void @_ZN28OverAlignedTyClassDeleteDtordaEPvSt11align_val_t(ptr noundef %{{.*}}, i64 noundef 128)
 
 struct alignas(128) OverAlignedTyClassDeleteCookieDtor {
   OverAlignedTyClassDeleteCookieDtor();
@@ -131,10 +131,10 @@ void test_class_size_align_dtor(OverAlignedTyClassDeleteCookieDtor *p) {
 // CIR-AFTER-NEXT: } cleanup normal {
 // CIR-AFTER:        %[[SIZE:.*]] = cir.add %{{.*}}, %{{.*}} : !u64i
 // CIR-AFTER-NEXT:   %[[ALIGN:.*]] = cir.const #cir.int<128> : !u64i
-// CIR-AFTER-NEXT:   cir.call @_ZN34OverAlignedTyClassDeleteCookieDtordaEPvmSt11align_val_t(%7, %[[SIZE]], %[[ALIGN]]) nothrow : (!cir.ptr<!void>, !u64i, !u64i) -> ()
+// CIR-AFTER-NEXT:   cir.call @_ZN34OverAlignedTyClassDeleteCookieDtordaEPvmSt11align_val_t(%7, %[[SIZE]], %[[ALIGN]]) nothrow : (!cir.ptr<!void> {llvm.noundef}, !u64i {llvm.noundef}, !u64i {llvm.noundef}) -> ()
 // CIR-AFTER-NEXT:   cir.yield
 // CIR-AFTER-NEXT: }
 
 // LLVM-LABEL: define dso_local void @_Z26test_class_size_align_dtorP34OverAlignedTyClassDeleteCookieDtor(
 // LLVM: call void @_ZN34OverAlignedTyClassDeleteCookieDtorD1Ev(ptr {{.*}}%{{.*}})
-// LLVM: call void @_ZN34OverAlignedTyClassDeleteCookieDtordaEPvmSt11align_val_t(ptr {{(noundef )?}}%{{.*}}, i64 {{(noundef )?}}%{{.*}}, i64 {{(noundef )?}}128)
+// LLVM: call void @_ZN34OverAlignedTyClassDeleteCookieDtordaEPvmSt11align_val_t(ptr noundef %{{.*}}, i64 noundef %{{.*}}, i64 noundef 128)

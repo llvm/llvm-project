@@ -12,13 +12,13 @@ module attributes {gpu.container_module} {
   llvm.func @foo() {
     // CHECK: [[ARGS:%.*]] = alloca %{{.*}}, align 8
     // CHECK: [[ARGS_ARRAY:%.*]] = alloca ptr, i64 2, align 8
-    // CHECK: [[ARG0:%.*]] = getelementptr inbounds nuw [[ARGS_TY]], ptr [[ARGS]], i32 0, i32 0
+    // CHECK: [[ARG0:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGS]], i64 0
     // CHECK: store i32 32, ptr [[ARG0]], align 4
-    // CHECK: %{{.*}} = getelementptr ptr, ptr [[ARGS_ARRAY]], i32 0
+    // CHECK: %{{.*}} = getelementptr i8, ptr [[ARGS_ARRAY]], i64 0
     // CHECK: store ptr [[ARG0]], ptr %{{.*}}, align 8
-    // CHECK: [[ARG1:%.*]] = getelementptr inbounds nuw [[ARGS_TY]], ptr [[ARGS]], i32 0, i32 1
+    // CHECK: [[ARG1:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGS]], i64 4
     // CHECK: store i32 32, ptr [[ARG1]], align 4
-    // CHECK: %{{.*}} = getelementptr ptr, ptr [[ARGS_ARRAY]], i32 1
+    // CHECK: %{{.*}} = getelementptr i8, ptr [[ARGS_ARRAY]], i64 8
     // CHECK: store ptr [[ARG1]], ptr %{{.*}}, align 8
     // CHECK: [[MODULE:%.*]] = load ptr, ptr @kernel_module_module
     // CHECK: [[FUNC:%.*]] = call ptr @mgpuModuleGetFunction(ptr [[MODULE]], ptr @kernel_module_kernel_name)
@@ -184,4 +184,18 @@ module attributes {gpu.container_module} {
 module attributes {gpu.container_module} {
   // CHECK: @cuda_device_mod_binary = internal constant [4 x i8] c"BLOB", section "__nv_rel_fatbin", align 8
   gpu.binary @cuda_device_mod  [#gpu.object<#nvvm.target, properties = {section = "__nv_rel_fatbin"}, "BLOB">]
+}
+
+// -----
+
+// Checking that an assembly object is loaded with `mgpuModuleLoadJIT`, and that
+// its JIT options are passed, or null if it has none.
+module attributes {gpu.container_module} {
+  // CHECK: @jit_module_jit_options = private unnamed_addr constant [8 x i8] c"-a -b c\00"
+  gpu.binary @jit_module  [#gpu.object<#xevm.target, properties = {O = 3 : i32, jit_options = "-a -b c"}, assembly = "BLOB">]
+  gpu.binary @no_options_module  [#gpu.object<#nvvm.target, properties = {O = 2 : i32}, assembly = "BLOB">]
+  // CHECK-LABEL: @jit_module_load()
+  // CHECK: call ptr @mgpuModuleLoadJIT(ptr @jit_module_binary, i32 3, i64 5, ptr @jit_module_jit_options)
+  // CHECK-LABEL: @no_options_module_load()
+  // CHECK: call ptr @mgpuModuleLoadJIT(ptr @no_options_module_binary, i32 2, i64 5, ptr null)
 }

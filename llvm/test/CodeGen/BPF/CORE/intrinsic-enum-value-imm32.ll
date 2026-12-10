@@ -122,9 +122,9 @@ attributes #1 = { nounwind memory(none) }
 !50 = !DILocation(line: 6, column: 24, scope: !49, atomGroup: 1, atomRank: 2)
 !51 = !DILocation(line: 6, column: 17, scope: !49, atomGroup: 1, atomRank: 1)
 
-; CHECK-IR-DAG: @"llvm.E.signed:11:10$0" = external global i64, !llvm.preserve.access.index ![[#]] #[[#SIGNED:]]
-; CHECK-IR-DAG: @"llvm.U.unsigned:11:2147483648$0" = external global i64, !llvm.preserve.access.index ![[#]] #[[#UNSIGNED:]]
-; CHECK-IR-DAG: @"llvm.E:11:10$0" = external global i64, !llvm.preserve.access.index ![[#]] #[[#AMA:]]
+; CHECK-IR-DAG: @"llvm.E.[[ID:[0-9A-F]+]].signed:11:10$0" = external global i64, !llvm.preserve.access.index ![[#]] #[[#SIGNED:]]
+; CHECK-IR-DAG: @"llvm.U.[[ID]].unsigned:11:2147483648$0" = external global i64, !llvm.preserve.access.index ![[#]] #[[#UNSIGNED:]]
+; CHECK-IR-DAG: @"llvm.E.[[ID]]:11:10$0" = external global i64, !llvm.preserve.access.index ![[#]] #[[#AMA:]]
 ; CHECK-IR-DAG: attributes #[[#SIGNED]] = { "btf_ama" "btf_enum_value_imm32"="signed" }
 ; CHECK-IR-DAG: attributes #[[#UNSIGNED]] = { "btf_ama" "btf_enum_value_imm32"="unsigned" }
 ; CHECK-IR-DAG: attributes #[[#AMA]] = { "btf_ama" }

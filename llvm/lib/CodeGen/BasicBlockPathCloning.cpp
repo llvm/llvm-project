@@ -32,6 +32,7 @@
 // actually-cloned blocks.
 //===----------------------------------------------------------------------===//
 
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/CodeGen/BasicBlockSectionUtils.h"
@@ -171,8 +172,9 @@ bool ApplyCloning(MachineFunction &MF,
   for (const auto &ClonePath : ClonePaths) {
     if (!IsValidCloning(MF, BBIDToBlock, ClonePath)) {
       // We still need to increment the number of clones so we can map
-      // to the cluster info correctly.
-      for (unsigned BBID : ClonePath)
+      // to the cluster info correctly. Skip ClonePath[0], which is the
+      // predecessor block and is never cloned.
+      for (unsigned BBID : llvm::drop_begin(ClonePath))
         ++NClonesForBBID[BBID];
       continue;
     }

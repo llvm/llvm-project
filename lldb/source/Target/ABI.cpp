@@ -92,10 +92,10 @@ ValueObjectSP ABI::GetReturnValueObject(Thread &thread, CompilerType &ast_type,
     // Check in case our value is already a constant value
     if (return_valobj_sp->GetIsConstant()) {
       const_valobj_sp = return_valobj_sp;
-      const_valobj_sp->SetName(persistent_variable_name);
+      const_valobj_sp->SetName(persistent_variable_name.GetString());
     } else
-      const_valobj_sp =
-          return_valobj_sp->CreateConstantValue(persistent_variable_name);
+      const_valobj_sp = return_valobj_sp->CreateConstantValue(
+          persistent_variable_name.GetString());
 
     lldb::ValueObjectSP live_valobj_sp = return_valobj_sp;
 
