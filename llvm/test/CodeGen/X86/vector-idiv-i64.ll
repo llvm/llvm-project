@@ -419,7 +419,7 @@ define <2 x i64> @test_divv_2i64_uniform(<2 x i64> %a, i64 %b) nounwind {
 ; CHECK-NEXT:    # kill: def $xmm0 killed $xmm0 def $zmm0
 ; CHECK-NEXT:    vpbroadcastq %rdi, %xmm1
 ; CHECK-NEXT:    vcvtuqq2pd {rd-sae}, %zmm0, %zmm2
-; CHECK-NEXT:    vcvtusi2sd %rdi, {ru-sae}, %xmm15, %xmm3
+; CHECK-NEXT:    vcvtuqq2pd {ru-sae}, %zmm1, %zmm3
 ; CHECK-NEXT:    vmovddup {{.*#+}} xmm4 = [1.0E+0,1.0E+0]
 ; CHECK-NEXT:    # xmm4 = mem[0,0]
 ; CHECK-NEXT:    vdivsd {rd-sae}, %xmm3, %xmm4, %xmm3
@@ -452,8 +452,7 @@ define <2 x i64> @test_sdivv_2i64_uniform(<2 x i64> %a, i64 %b) nounwind {
 ; CHECK-NEXT:    vpabsq %xmm0, %xmm1
 ; CHECK-NEXT:    vcvtuqq2pd {rd-sae}, %zmm1, %zmm3
 ; CHECK-NEXT:    vpabsq %xmm2, %xmm4
-; CHECK-NEXT:    vmovq %xmm4, %rax
-; CHECK-NEXT:    vcvtusi2sd %rax, {ru-sae}, %xmm15, %xmm5
+; CHECK-NEXT:    vcvtuqq2pd {ru-sae}, %zmm4, %zmm5
 ; CHECK-NEXT:    vmovddup {{.*#+}} xmm6 = [1.0E+0,1.0E+0]
 ; CHECK-NEXT:    # xmm6 = mem[0,0]
 ; CHECK-NEXT:    vdivsd {rd-sae}, %xmm5, %xmm6, %xmm5
@@ -490,7 +489,7 @@ define <2 x i64> @test_remv_2i64_uniform(<2 x i64> %a, i64 %b) nounwind {
 ; CHECK-NEXT:    # kill: def $xmm0 killed $xmm0 def $zmm0
 ; CHECK-NEXT:    vpbroadcastq %rdi, %xmm1
 ; CHECK-NEXT:    vcvtuqq2pd {rd-sae}, %zmm0, %zmm2
-; CHECK-NEXT:    vcvtusi2sd %rdi, {ru-sae}, %xmm15, %xmm3
+; CHECK-NEXT:    vcvtuqq2pd {ru-sae}, %zmm1, %zmm3
 ; CHECK-NEXT:    vmovddup {{.*#+}} xmm4 = [1.0E+0,1.0E+0]
 ; CHECK-NEXT:    # xmm4 = mem[0,0]
 ; CHECK-NEXT:    vdivsd {rd-sae}, %xmm3, %xmm4, %xmm3
@@ -521,8 +520,7 @@ define <2 x i64> @test_sremv_2i64_uniform(<2 x i64> %a, i64 %b) nounwind {
 ; CHECK-NEXT:    vpabsq %xmm0, %xmm2
 ; CHECK-NEXT:    vcvtuqq2pd {rd-sae}, %zmm2, %zmm3
 ; CHECK-NEXT:    vpabsq %xmm1, %xmm4
-; CHECK-NEXT:    vmovq %xmm4, %rax
-; CHECK-NEXT:    vcvtusi2sd %rax, {ru-sae}, %xmm15, %xmm1
+; CHECK-NEXT:    vcvtuqq2pd {ru-sae}, %zmm4, %zmm1
 ; CHECK-NEXT:    vmovddup {{.*#+}} xmm5 = [1.0E+0,1.0E+0]
 ; CHECK-NEXT:    # xmm5 = mem[0,0]
 ; CHECK-NEXT:    vdivsd {rd-sae}, %xmm1, %xmm5, %xmm1
@@ -557,8 +555,7 @@ define <4 x i64> @test_sdivv_4i64_uniform(<4 x i64> %a, i64 %b) nounwind {
 ; CHECK-NEXT:    vpabsq %ymm0, %ymm1
 ; CHECK-NEXT:    vcvtuqq2pd {rd-sae}, %zmm1, %zmm3
 ; CHECK-NEXT:    vpabsq %ymm2, %ymm4
-; CHECK-NEXT:    vmovq %xmm4, %rax
-; CHECK-NEXT:    vcvtusi2sd %rax, {ru-sae}, %xmm15, %xmm5
+; CHECK-NEXT:    vcvtuqq2pd {ru-sae}, %zmm4, %zmm5
 ; CHECK-NEXT:    vmovddup {{.*#+}} xmm6 = [1.0E+0,1.0E+0]
 ; CHECK-NEXT:    # xmm6 = mem[0,0]
 ; CHECK-NEXT:    vdivsd {rd-sae}, %xmm5, %xmm6, %xmm5
@@ -611,7 +608,7 @@ define <16 x i64> @test_divv_16i64_uniform(<16 x i64> %a, i64 %b) nounwind {
 ; CHECK-LABEL: test_divv_16i64_uniform:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vpbroadcastq %rdi, %zmm2
-; CHECK-NEXT:    vcvtusi2sd %rdi, {ru-sae}, %xmm15, %xmm3
+; CHECK-NEXT:    vcvtuqq2pd {ru-sae}, %zmm2, %zmm3
 ; CHECK-NEXT:    vmovddup {{.*#+}} xmm4 = [1.0E+0,1.0E+0]
 ; CHECK-NEXT:    # xmm4 = mem[0,0]
 ; CHECK-NEXT:    vdivsd {rd-sae}, %xmm3, %xmm4, %xmm3
@@ -656,23 +653,23 @@ define <3 x i64> @test_divv_3i64_uniform(<3 x i64> %a, i64 %b) nounwind {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    # kill: def $ymm0 killed $ymm0 def $zmm0
 ; CHECK-NEXT:    vcvtuqq2pd {rd-sae}, %zmm0, %zmm1
-; CHECK-NEXT:    vcvtusi2sd %rdi, {ru-sae}, %xmm15, %xmm2
-; CHECK-NEXT:    vmovddup {{.*#+}} xmm3 = [1.0E+0,1.0E+0]
-; CHECK-NEXT:    # xmm3 = mem[0,0]
-; CHECK-NEXT:    vdivsd {rd-sae}, %xmm2, %xmm3, %xmm2
-; CHECK-NEXT:    vbroadcastsd %xmm2, %zmm2
-; CHECK-NEXT:    vmulpd {rd-sae}, %zmm2, %zmm1, %zmm1
+; CHECK-NEXT:    vpbroadcastq %rdi, %ymm2
+; CHECK-NEXT:    vcvtuqq2pd {ru-sae}, %zmm2, %zmm3
+; CHECK-NEXT:    vmovddup {{.*#+}} xmm4 = [1.0E+0,1.0E+0]
+; CHECK-NEXT:    # xmm4 = mem[0,0]
+; CHECK-NEXT:    vdivsd {rd-sae}, %xmm3, %xmm4, %xmm3
+; CHECK-NEXT:    vbroadcastsd %xmm3, %zmm3
+; CHECK-NEXT:    vmulpd {rd-sae}, %zmm3, %zmm1, %zmm1
 ; CHECK-NEXT:    vcvtpd2uqq {rd-sae}, %zmm1, %zmm1
-; CHECK-NEXT:    vpbroadcastq %rdi, %ymm3
-; CHECK-NEXT:    vpmullq %ymm3, %ymm1, %ymm4
+; CHECK-NEXT:    vpmullq %ymm2, %ymm1, %ymm4
 ; CHECK-NEXT:    vpsubq %ymm4, %ymm0, %ymm0
 ; CHECK-NEXT:    vcvtuqq2pd {rd-sae}, %zmm0, %zmm4
-; CHECK-NEXT:    vmulpd {rd-sae}, %zmm2, %zmm4, %zmm2
-; CHECK-NEXT:    vcvtpd2uqq {rd-sae}, %zmm2, %zmm2
-; CHECK-NEXT:    vpaddq %ymm2, %ymm1, %ymm1
-; CHECK-NEXT:    vpmullq %ymm3, %ymm2, %ymm2
-; CHECK-NEXT:    vpsubq %ymm2, %ymm0, %ymm0
-; CHECK-NEXT:    vpcmpnltuq %ymm3, %ymm0, %k0
+; CHECK-NEXT:    vmulpd {rd-sae}, %zmm3, %zmm4, %zmm3
+; CHECK-NEXT:    vcvtpd2uqq {rd-sae}, %zmm3, %zmm3
+; CHECK-NEXT:    vpaddq %ymm3, %ymm1, %ymm1
+; CHECK-NEXT:    vpmullq %ymm2, %ymm3, %ymm3
+; CHECK-NEXT:    vpsubq %ymm3, %ymm0, %ymm0
+; CHECK-NEXT:    vpcmpnltuq %ymm2, %ymm0, %k0
 ; CHECK-NEXT:    vpmovm2q %k0, %ymm0
 ; CHECK-NEXT:    vpsubq %ymm0, %ymm1, %ymm0
 ; CHECK-NEXT:    retq
@@ -689,8 +686,7 @@ define <4 x i64> @test_sremv_4i64_uniform(<4 x i64> %a, i64 %b) nounwind {
 ; CHECK-NEXT:    vpabsq %ymm0, %ymm2
 ; CHECK-NEXT:    vcvtuqq2pd {rd-sae}, %zmm2, %zmm3
 ; CHECK-NEXT:    vpabsq %ymm1, %ymm4
-; CHECK-NEXT:    vmovq %xmm4, %rax
-; CHECK-NEXT:    vcvtusi2sd %rax, {ru-sae}, %xmm15, %xmm1
+; CHECK-NEXT:    vcvtuqq2pd {ru-sae}, %zmm4, %zmm1
 ; CHECK-NEXT:    vmovddup {{.*#+}} xmm5 = [1.0E+0,1.0E+0]
 ; CHECK-NEXT:    # xmm5 = mem[0,0]
 ; CHECK-NEXT:    vdivsd {rd-sae}, %xmm1, %xmm5, %xmm1
@@ -720,26 +716,26 @@ define <4 x i64> @test_sremv_4i64_uniform(<4 x i64> %a, i64 %b) nounwind {
 define <6 x i64> @test_divv_6i64_uniform(<6 x i64> %a, i64 %b) nounwind {
 ; CHECK-LABEL: test_divv_6i64_uniform:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vcvtusi2sd %rdi, {ru-sae}, %xmm15, %xmm1
-; CHECK-NEXT:    vmovddup {{.*#+}} xmm2 = [1.0E+0,1.0E+0]
-; CHECK-NEXT:    # xmm2 = mem[0,0]
-; CHECK-NEXT:    vdivsd {rd-sae}, %xmm1, %xmm2, %xmm1
-; CHECK-NEXT:    vbroadcastsd %xmm1, %zmm1
-; CHECK-NEXT:    vcvtuqq2pd {rd-sae}, %zmm0, %zmm2
-; CHECK-NEXT:    vmulpd {rd-sae}, %zmm1, %zmm2, %zmm2
-; CHECK-NEXT:    vcvtpd2uqq {rd-sae}, %zmm2, %zmm2
-; CHECK-NEXT:    vpbroadcastq %rdi, %zmm3
-; CHECK-NEXT:    vpmullq %zmm3, %zmm2, %zmm4
+; CHECK-NEXT:    vpbroadcastq %rdi, %zmm1
+; CHECK-NEXT:    vcvtuqq2pd {ru-sae}, %zmm1, %zmm2
+; CHECK-NEXT:    vmovddup {{.*#+}} xmm3 = [1.0E+0,1.0E+0]
+; CHECK-NEXT:    # xmm3 = mem[0,0]
+; CHECK-NEXT:    vdivsd {rd-sae}, %xmm2, %xmm3, %xmm2
+; CHECK-NEXT:    vbroadcastsd %xmm2, %zmm2
+; CHECK-NEXT:    vcvtuqq2pd {rd-sae}, %zmm0, %zmm3
+; CHECK-NEXT:    vmulpd {rd-sae}, %zmm2, %zmm3, %zmm3
+; CHECK-NEXT:    vcvtpd2uqq {rd-sae}, %zmm3, %zmm3
+; CHECK-NEXT:    vpmullq %zmm1, %zmm3, %zmm4
 ; CHECK-NEXT:    vpsubq %zmm4, %zmm0, %zmm0
 ; CHECK-NEXT:    vcvtuqq2pd {rd-sae}, %zmm0, %zmm4
-; CHECK-NEXT:    vmulpd {rd-sae}, %zmm1, %zmm4, %zmm1
-; CHECK-NEXT:    vcvtpd2uqq {rd-sae}, %zmm1, %zmm1
-; CHECK-NEXT:    vpaddq %zmm1, %zmm2, %zmm2
-; CHECK-NEXT:    vpmullq %zmm3, %zmm1, %zmm1
-; CHECK-NEXT:    vpsubq %zmm1, %zmm0, %zmm0
-; CHECK-NEXT:    vpcmpnltuq %zmm3, %zmm0, %k0
+; CHECK-NEXT:    vmulpd {rd-sae}, %zmm2, %zmm4, %zmm2
+; CHECK-NEXT:    vcvtpd2uqq {rd-sae}, %zmm2, %zmm2
+; CHECK-NEXT:    vpaddq %zmm2, %zmm3, %zmm3
+; CHECK-NEXT:    vpmullq %zmm1, %zmm2, %zmm2
+; CHECK-NEXT:    vpsubq %zmm2, %zmm0, %zmm0
+; CHECK-NEXT:    vpcmpnltuq %zmm1, %zmm0, %k0
 ; CHECK-NEXT:    vpmovm2q %k0, %zmm0
-; CHECK-NEXT:    vpsubq %zmm0, %zmm2, %zmm0
+; CHECK-NEXT:    vpsubq %zmm0, %zmm3, %zmm0
 ; CHECK-NEXT:    retq
   %ins = insertelement <6 x i64> poison, i64 %b, i64 0
   %bv = shufflevector <6 x i64> %ins, <6 x i64> poison, <6 x i32> zeroinitializer
@@ -751,10 +747,9 @@ define <4 x i64> @test_divv_4i64_uniform_load(<4 x i64> %a, ptr %p) nounwind {
 ; CHECK-LABEL: test_divv_4i64_uniform_load:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    # kill: def $ymm0 killed $ymm0 def $zmm0
-; CHECK-NEXT:    movq (%rdi), %rax
-; CHECK-NEXT:    vpbroadcastq %rax, %ymm1
+; CHECK-NEXT:    vpbroadcastq (%rdi), %ymm1
 ; CHECK-NEXT:    vcvtuqq2pd {rd-sae}, %zmm0, %zmm2
-; CHECK-NEXT:    vcvtusi2sd %rax, {ru-sae}, %xmm15, %xmm3
+; CHECK-NEXT:    vcvtuqq2pd {ru-sae}, %zmm1, %zmm3
 ; CHECK-NEXT:    vmovddup {{.*#+}} xmm4 = [1.0E+0,1.0E+0]
 ; CHECK-NEXT:    # xmm4 = mem[0,0]
 ; CHECK-NEXT:    vdivsd {rd-sae}, %xmm3, %xmm4, %xmm3
@@ -784,7 +779,7 @@ define <8 x i64> @test_masked_divv_8i64_uniform(<8 x i64> %a, i64 %b, <8 x i1> %
 ; CHECK-LABEL: test_masked_divv_8i64_uniform:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vpbroadcastq %rdi, %zmm1
-; CHECK-NEXT:    vcvtusi2sd %rdi, {ru-sae}, %xmm15, %xmm2
+; CHECK-NEXT:    vcvtuqq2pd {ru-sae}, %zmm1, %zmm2
 ; CHECK-NEXT:    vmovddup {{.*#+}} xmm3 = [1.0E+0,1.0E+0]
 ; CHECK-NEXT:    # xmm3 = mem[0,0]
 ; CHECK-NEXT:    vdivsd {rd-sae}, %xmm2, %xmm3, %xmm2
@@ -815,7 +810,7 @@ define void @test_divv_8i64_uniform_loop(ptr noalias %a, i64 %b, i64 %n) nounwin
 ; CHECK-LABEL: test_divv_8i64_uniform_loop:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    vpbroadcastq %rsi, %zmm0
-; CHECK-NEXT:    vcvtusi2sd %rsi, {ru-sae}, %xmm15, %xmm1
+; CHECK-NEXT:    vcvtuqq2pd {ru-sae}, %zmm0, %zmm1
 ; CHECK-NEXT:    vmovddup {{.*#+}} xmm2 = [1.0E+0,1.0E+0]
 ; CHECK-NEXT:    # xmm2 = mem[0,0]
 ; CHECK-NEXT:    vdivsd {rd-sae}, %xmm1, %xmm2, %xmm1
@@ -866,7 +861,7 @@ define void @test_masked_divv_8i64_uniform_loop(ptr noalias %a, i64 %b, i64 %n, 
 ; CHECK-LABEL: test_masked_divv_8i64_uniform_loop:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    vpbroadcastq %rsi, %zmm0
-; CHECK-NEXT:    vcvtusi2sd %rsi, {ru-sae}, %xmm15, %xmm1
+; CHECK-NEXT:    vcvtuqq2pd {ru-sae}, %zmm0, %zmm1
 ; CHECK-NEXT:    vmovddup {{.*#+}} xmm2 = [1.0E+0,1.0E+0]
 ; CHECK-NEXT:    # xmm2 = mem[0,0]
 ; CHECK-NEXT:    vdivsd {rd-sae}, %xmm1, %xmm2, %xmm1

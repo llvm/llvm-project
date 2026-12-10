@@ -51350,12 +51350,10 @@ static SDValue combineInt64DivRemViaFPReciprocal(SDNode *N, bool IsSigned,
 
   // b_rcp = round_down(1.0 / round_up(double(b)))
   SDValue Recip;
-  if (SDValue SplatB = DAG.getSplatValue(B)) {
-    // Only the packed SAE forms are 512-bit, so a uniform b takes b_rcp from
-    // a scalar divide and a broadcast.
-    SDValue SclB = DAG.getNode(X86ISD::SCALAR_UINT_TO_FP_RND, DL, MVT::v2f64,
-                               DAG.getUNDEF(MVT::v2f64), SplatB,
-                               RU); // vcvtusi2sd {ru-sae}
+  if (DAG.getSplatValue(B)) {
+    // Every lane of a uniform b is the same, so divide lane 0 with a scalar
+    // divide and broadcast the result.
+    SDValue SclB = extractSubVector(UToF(B, RU), 0, DAG, DL, 128);
     SDValue SclOne = DAG.getConstantFP(1.0, DL, MVT::v2f64);
     SDValue SclRecip = DAG.getNode(X86ISD::FDIVS_RND, DL, MVT::v2f64, SclOne,
                                    SclB, RD); // vdivsd {rd-sae}
