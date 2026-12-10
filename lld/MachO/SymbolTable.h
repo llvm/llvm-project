@@ -86,14 +86,29 @@ public:
   Symbol *find(llvm::CachedHashStringRef name);
   Symbol *find(StringRef name) { return find(llvm::CachedHashStringRef(name)); }
 
+  // 64-bit key used to sort per-shard symbol table events into deterministic
+  // input order: (batch [16 bits], file [24 bits], event [24 bits]).
   using EventKey = uint64_t;
   static EventKey makeEventKey(uint32_t batch, uint32_t file, uint32_t event) {
+    assert(batch < (1u << 16) && file < (1u << 24) && event < (1u << 24));
     return (EventKey(batch) << 48) | (EventKey(file) << 24) | event;
   }
-  void beginBatch() { ++batch; }
-  uint32_t currentBatch() const { return batch; }
+  uint32_t beginBatch() {
+    driverCounter = 0;
+    return ++batch;
+  }
 
   void reportDuplicateSymbols();
+
+  static size_t shardIndex(llvm::CachedHashStringRef name) {
+    return name.hash() >> (32 - shardBits);
+  }
+  static constexpr unsigned shardBits = 6;
+  static constexpr size_t numShards = 1 << shardBits;
+
+private:
+  std::pair<Symbol *, bool> insert(llvm::CachedHashStringRef name,
+                                   const InputFile *);
 
   struct DuplicateSymbolDiag {
     EventKey key;
@@ -105,16 +120,6 @@ public:
     uint64_t value2;
     const Symbol *sym;
   };
-
-  static size_t shardIndex(llvm::CachedHashStringRef name) {
-    return name.hash() >> (32 - shardBits);
-  }
-  static constexpr unsigned shardBits = 6;
-  static constexpr size_t numShards = 1 << shardBits;
-
-private:
-  std::pair<Symbol *, bool> insert(llvm::CachedHashStringRef name,
-                                   const InputFile *);
 
   // The table is split into shards by name hash. Each shard is only ever
   // touched by one thread at a time, which is what lets the symbols of many
