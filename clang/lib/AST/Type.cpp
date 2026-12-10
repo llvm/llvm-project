@@ -2111,6 +2111,8 @@ const CXXRecordDecl *Type::getPointeeCXXRecordDecl() const {
     PointeeType = PT->getPointeeType();
   else if (const auto *RT = getAsCanonical<ReferenceType>())
     PointeeType = RT->getPointeeType();
+  else if (const auto *BT = getAsCanonical<BorrowType>())
+    PointeeType = BT->getPointeeType();
   else
     return nullptr;
   return PointeeType->getAsCXXRecordDecl();

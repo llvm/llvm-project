@@ -4067,6 +4067,7 @@ bool InitializationSequence::isAmbiguous() const {
   case FK_ReferenceBindingToInitList:
   case FK_InitListBadDestinationType:
   case FK_DefaultInitOfConst:
+  case FK_BorrowUninitialized:
   case FK_Incomplete:
   case FK_ArrayTypeMismatch:
   case FK_NonConstantArrayInit:
@@ -5082,6 +5083,12 @@ static void TryListInitialization(Sema &S,
                                    TreatUnavailableAsInvalid);
     return;
   }
+  // An empty list would value-initialize a borrow to null, and a borrow has
+  // no null state.
+  if (DestType->isBorrowType() && InitList->getNumInits() == 0) {
+    Sequence.SetFailed(InitializationSequence::FK_BorrowUninitialized);
+    return;
+  }
 
   // For an array of unknown bound (C++20), the base element type must be
   // complete: an empty list creates a zero-length array whose elements are
@@ -5896,6 +5903,12 @@ static void TryValueInitialization(Sema &S,
   //     -- if T is an array type, then each element is value-initialized;
   T = S.Context.getBaseElementType(T);
 
+  // A borrow has no null value to be zero-initialized to.
+  if (T->isBorrowType()) {
+    Sequence.SetFailed(InitializationSequence::FK_BorrowUninitialized);
+    return;
+  }
+
   if (auto *ClassDecl = T->getAsCXXRecordDecl()) {
     bool NeedZeroInitialization = true;
     // C++98:
@@ -5977,6 +5990,13 @@ static void TryDefaultInitialization(Sema &S,
   }
 
   //     - otherwise, no initialization is performed.
+
+  // A borrow must always refer to an object, so it cannot be left
+  // uninitialized.
+  if (DestType->isBorrowType()) {
+    Sequence.SetFailed(InitializationSequence::FK_BorrowUninitialized);
+    return;
+  }
 
   //   If a program calls for the default initialization of an object of
   //   a const-qualified type T, T shall be a class type with a user-provided
@@ -7079,6 +7099,26 @@ void InitializationSequence::InitializeFrom(Sema &S,
   } else if (isa<InitListExpr>(Args[0])) {
     SetFailed(FK_ParenthesizedListInitForScalar);
     return;
+  }
+
+  // Safe C++: an lvalue of class type binds to a shared borrow 'const T^' by
+  // a standard conversion (an implicit '^const', then possibly a
+  // derived-to-base conversion). Conversion functions are considered only if
+  // that fails.
+  if (!SourceType.isNull() && SourceType->isRecordType() &&
+      Initializer->isLValue()) {
+    if (const auto *ToBorrow = DestType->getAs<BorrowType>();
+        ToBorrow && ToBorrow->isShared()) {
+      ImplicitConversionSequence ICS = S.TryImplicitConversion(
+          Initializer, DestType, /*SuppressUserConversions=*/true,
+          Sema::AllowedExplicit::None, /*InOverloadResolution=*/false,
+          /*CStyle=*/Kind.isCStyleOrFunctionalCast(),
+          /*AllowObjCWritebackConversion=*/false);
+      if (ICS.isStandard()) {
+        AddConversionSequenceStep(ICS, DestType, TopLevelOfInitList);
+        return;
+      }
+    }
   }
 
   //    - Otherwise, if the source type is a (possibly cv-qualified) class
@@ -9540,6 +9580,32 @@ bool InitializationSequence::Diagnose(Sema &S,
     }
     break;
 
+  case FK_BorrowUninitialized: {
+    unsigned Select;
+    switch (Entity.getKind()) {
+    case InitializedEntity::EK_Variable:
+      Select = 0;
+      break;
+    case InitializedEntity::EK_Member:
+    case InitializedEntity::EK_ParenAggInitMember:
+      Select = 1;
+      break;
+    case InitializedEntity::EK_New:
+      Select = 2;
+      break;
+    case InitializedEntity::EK_ArrayElement:
+    case InitializedEntity::EK_VectorElement:
+      Select = 3;
+      break;
+    default:
+      Select = 4;
+      break;
+    }
+    S.Diag(Kind.getLocation(), diag::err_borrow_uninitialized)
+        << Select << S.Context.getBaseElementType(DestType);
+    break;
+  }
+
   case FK_Incomplete:
     S.RequireCompleteType(Kind.getLocation(), FailedIncompleteType,
                           diag::err_init_incomplete_type);
@@ -9730,6 +9796,10 @@ void InitializationSequence::dump(raw_ostream &OS) const {
 
     case FK_DefaultInitOfConst:
       OS << "default initialization of a const variable";
+      break;
+
+    case FK_BorrowUninitialized:
+      OS << "default or value initialization of a borrow";
       break;
 
     case FK_Incomplete:

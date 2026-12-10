@@ -891,6 +891,12 @@ static void visitLocalsRetainedByInitializer(IndirectLocalPath &Path,
       Path.push_back({IndirectLocalPathEntry::AddressOf, UO});
       visitLocalsRetainedByReferenceBinding(Path, UO->getSubExpr(),
                                             RK_ReferenceBinding, Visit);
+    } else if (UO->getOpcode() == UO_Borrow ||
+               UO->getOpcode() == UO_BorrowConst) {
+      // A Safe C++ borrow binds like a reference: a borrowed temporary is
+      // lifetime-extended by the entity the borrow initializes.
+      visitLocalsRetainedByReferenceBinding(Path, UO->getSubExpr(),
+                                            RK_ReferenceBinding, Visit);
     }
     break;
   }

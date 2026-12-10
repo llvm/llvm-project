@@ -1138,6 +1138,9 @@ public:
     /// Default-initialization of a 'const' object.
     FK_DefaultInitOfConst,
 
+    /// Default- or value-initialization of a borrow, which has no null state.
+    FK_BorrowUninitialized,
+
     /// Initialization of an incomplete type.
     FK_Incomplete,
 

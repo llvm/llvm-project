@@ -2943,6 +2943,10 @@ public:
                                       Loc);
   }
 
+  /// Split the current '^^' token into two '^' tokens: the first is consumed
+  /// and its location returned, and the second becomes the current token.
+  SourceLocation SplitCaretCaretToken();
+
 private:
 
   /// Representation of a class that has been parsed, including

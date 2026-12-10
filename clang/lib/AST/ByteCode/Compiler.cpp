@@ -599,6 +599,8 @@ bool Compiler<Emitter>::VisitCastExpr(const CastExpr *E) {
     const auto extractRecordDecl = [](QualType Ty) -> const CXXRecordDecl * {
       if (const auto *PT = dyn_cast<PointerType>(Ty))
         return PT->getPointeeType()->castAsCXXRecordDecl();
+      if (const auto *BT = Ty->getAs<BorrowType>())
+        return BT->getPointeeType()->castAsCXXRecordDecl();
       return Ty->castAsCXXRecordDecl();
     };
 

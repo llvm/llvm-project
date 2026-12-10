@@ -4230,6 +4230,11 @@ def err_borrow_invalid_pointee : Error<
   "%select{reference|void|function}2 type %3">;
 def err_borrow_operand_not_lvalue : Error<
   "cannot borrow %select{an expression|a bit-field}0 of type %1">;
+def err_throw_or_catch_borrow : Error<
+  "cannot %select{throw|catch}0 an exception of borrow type %1">;
+def err_borrow_uninitialized : Error<
+  "%select{variable|member|new expression|array element|temporary}0 of "
+  "borrow type %1 must be initialized">;
 def err_regparm_mismatch : Error<"function declared with regparm(%0) "
   "attribute was previously declared "
   "%plural{0:without the regparm|:with the regparm(%1)}1 attribute">;
@@ -5260,7 +5265,7 @@ def err_uninitialized_member_in_ctor : Error<
   "%select{constructor for %1|"
   "implicit default constructor for %1|"
   "cannot use constructor inherited from %1:}0 must explicitly "
-  "initialize the %select{reference|const}2 member %3">;
+  "initialize the %select{reference|const|borrow}2 member %3">;
 def err_default_arg_makes_ctor_special : Error<
   "addition of default argument on redeclaration makes this constructor a "
   "%select{default|copy|move}0 constructor">;
@@ -6576,7 +6581,7 @@ def note_default_constructed_field
 def note_deleted_default_ctor_uninit_field : Note<
   "%select{default constructor of|constructor inherited by}0 "
   "%1 is implicitly deleted because field %2 of "
-  "%select{reference|const-qualified}4 type %3 would not be initialized">;
+  "%select{reference|const-qualified|borrow}4 type %3 would not be initialized">;
 def note_deleted_default_ctor_all_const : Note<
   "%select{default constructor of|constructor inherited by}0 "
   "%1 is implicitly deleted because all "

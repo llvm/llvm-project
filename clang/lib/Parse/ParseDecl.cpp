@@ -2022,6 +2022,8 @@ Parser::DeclGroupPtrTy Parser::ParseSimpleDeclaration(
 
 bool Parser::MightBeDeclarator(DeclaratorContext Context) {
   switch (Tok.getKind()) {
+  case tok::caretcaret:
+    return isSafeCxxBorrowCaret(Tok.getLocation());
   case tok::annot_cxxscope:
   case tok::annot_template_id:
   case tok::caret:
@@ -6546,6 +6548,33 @@ void Parser::ParseDeclarator(Declarator &D) {
   });
 }
 
+SourceLocation Parser::SplitCaretCaretToken() {
+  assert(Tok.is(tok::caretcaret) && "not a '^^' token");
+  SourceLocation TokLoc = Tok.getLocation();
+
+  // The first '^' may be followed by an escaped newline, so find its length.
+  unsigned FirstLength = Lexer::getTokenPrefixLength(
+      TokLoc, 1, PP.getSourceManager(), getLangOpts());
+  SourceLocation FirstLoc = PP.SplitToken(TokLoc, FirstLength);
+  bool CachingTokens = PP.IsPreviousCachedToken(Tok);
+
+  Token First = Tok;
+  First.setKind(tok::caret);
+  First.setLocation(FirstLoc);
+  First.setLength(FirstLength);
+
+  Tok.setKind(tok::caret);
+  Tok.setLength(Tok.getLength() - FirstLength);
+  Tok.setLocation(TokLoc.getLocWithOffset(FirstLength));
+
+  // Keep a backtracking token cache in step with the split.
+  if (CachingTokens)
+    PP.ReplacePreviousCachedToken({First, Tok});
+
+  PrevTokLocation = FirstLoc;
+  return FirstLoc;
+}
+
 static bool isPtrOperatorToken(tok::TokenKind Kind, const LangOptions &Lang,
                                DeclaratorContext TheContext) {
   if (Kind == tok::star || Kind == tok::caret)
@@ -6670,6 +6699,14 @@ void Parser::ParseDeclaratorInternal(Declarator &D,
 
   tok::TokenKind Kind = Tok.getKind();
 
+  // With -freflection '^^' is lexed as one token. In a declarator where
+  // safety is on it is two borrow declarators, as in 'int^^ p'.
+  bool SplitCaretCaret = false;
+  if (Kind == tok::caretcaret && isSafeCxxBorrowCaret(Tok.getLocation())) {
+    SplitCaretCaret = true;
+    Kind = tok::caret;
+  }
+
   if (D.getDeclSpec().isTypeSpecPipe() && !isPipeDeclarator(D)) {
     DeclSpec DS(AttrFactory);
     ParseTypeQualifierListOpt(DS);
@@ -6688,7 +6725,9 @@ void Parser::ParseDeclaratorInternal(Declarator &D,
 
   // Otherwise, '*' -> pointer, '^' -> block, '&' -> lvalue reference,
   // '&&' -> rvalue reference
-  SourceLocation Loc = ConsumeToken();  // Eat the *, ^, & or &&.
+  SourceLocation Loc = SplitCaretCaret
+                           ? SplitCaretCaretToken()
+                           : ConsumeToken(); // Eat the *, ^, & or &&.
   D.SetRangeEnd(Loc);
 
   if (Kind == tok::star || Kind == tok::caret) {

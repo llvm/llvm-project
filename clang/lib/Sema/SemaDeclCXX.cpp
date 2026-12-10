@@ -5212,6 +5212,16 @@ BuildImplicitMemberInitializer(Sema &SemaRef, CXXConstructorDecl *Constructor,
       SemaRef.Diag(Field->getLocation(), diag::note_declared_at);
       return true;
     }
+
+    if (FieldBaseElementType->isBorrowType()) {
+      SemaRef.Diag(Constructor->getLocation(),
+                   diag::err_uninitialized_member_in_ctor)
+          << (int)Constructor->isImplicit()
+          << SemaRef.Context.getCanonicalTagType(Constructor->getParent()) << 2
+          << Field->getDeclName();
+      SemaRef.Diag(Field->getLocation(), diag::note_declared_at);
+      return true;
+    }
   }
 
   if (FieldBaseElementType.hasNonTrivialObjCLifetime()) {
@@ -10435,6 +10445,13 @@ bool SpecialMemberDeletionInfo::shouldDeleteForField(FieldDecl *FD) {
       if (Diagnose)
         S.Diag(FD->getLocation(), diag::note_deleted_default_ctor_uninit_field)
           << !!ICI << MD->getParent() << FD << FieldType << /*Reference*/0;
+      return true;
+    }
+    // Borrows, like references, have no default value.
+    if (FieldType->isBorrowType() && !FD->hasInClassInitializer()) {
+      if (Diagnose)
+        S.Diag(FD->getLocation(), diag::note_deleted_default_ctor_uninit_field)
+            << !!ICI << MD->getParent() << FD << FD->getType() << /*Borrow*/2;
       return true;
     }
     // C++11 [class.ctor]p5 (modified by DR2394): any non-variant non-static
@@ -18058,6 +18075,13 @@ VarDecl *Sema::BuildExceptionDeclaration(Scope *S, TypeSourceInfo *TInfo,
 
   if (ExDeclType->isVariablyModifiedType()) {
     Diag(Loc, diag::err_catch_variably_modified) << ExDeclType;
+    Invalid = true;
+  }
+
+  // Exception objects are never borrows, so a handler for one (or for a
+  // reference to one) can never match.
+  if (ExDeclType.getNonReferenceType()->isBorrowType()) {
+    Diag(Loc, diag::err_throw_or_catch_borrow) << /*IsCatch=*/1 << ExDeclType;
     Invalid = true;
   }
 

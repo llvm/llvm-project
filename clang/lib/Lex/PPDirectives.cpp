@@ -1888,6 +1888,11 @@ void Preprocessor::HandleFeatureDirective(Token &Tok) {
   if (!Mask)
     return;
 
+  // Where safety is on, '^' forms a borrow, so blocks can't be written.
+  if (Enable && (Mask & static_cast<unsigned>(SafeCxxFeature::Safety)) &&
+      LangOpts.Blocks && LangOpts.CPlusPlus)
+    Diag(Tok, diag::warn_pp_feature_safety_blocks);
+
   auto [FID, Offset] =
       SourceMgr.getDecomposedExpansionLoc(Tok.getLocation());
   auto &Transitions = SafeCxxFeatureTransitions[FID];

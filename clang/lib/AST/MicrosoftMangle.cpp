@@ -4035,9 +4035,20 @@ void MicrosoftCXXNameMangler::mangleType(const DependentBitIntType *T,
   Error(Range.getBegin(), "DependentBitInt type") << Range;
 }
 
+// The Microsoft ABI has no borrow type, so 'T^' is mangled as the artificial
+// template specialization '__clang::__borrow<T>'.
 void MicrosoftCXXNameMangler::mangleType(const BorrowType *T, Qualifiers,
                                          SourceRange Range) {
-  Error(Range.getBegin(), "Safe C++ borrow type") << Range;
+  QualType PointeeType = T->getPointeeType();
+
+  llvm::SmallString<64> TemplateMangling;
+  llvm::raw_svector_ostream Stream(TemplateMangling);
+  MicrosoftCXXNameMangler Extra(Context, Stream);
+  Stream << "?$";
+  Extra.mangleSourceName("__borrow");
+  Extra.mangleType(PointeeType, Range, QMM_Escape);
+
+  mangleArtificialTagType(TagTypeKind::Struct, TemplateMangling, {"__clang"});
 }
 
 void MicrosoftCXXNameMangler::mangleType(const HLSLAttributedResourceType *T,

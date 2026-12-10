@@ -829,7 +829,9 @@ Parser::TPResult Parser::TryParsePtrOperatorSeq() {
     if (TryAnnotateOptionalCXXScopeToken(true))
       return TPResult::Error;
 
+    // A '^^' token where safety is on is two borrow declarators.
     if (Tok.isOneOf(tok::star, tok::amp, tok::caret, tok::ampamp) ||
+        (Tok.is(tok::caretcaret) && isSafeCxxBorrowCaret(Tok.getLocation())) ||
         (Tok.is(tok::annot_cxxscope) && NextToken().is(tok::star))) {
       // ptr-operator
       ConsumeAnyToken();

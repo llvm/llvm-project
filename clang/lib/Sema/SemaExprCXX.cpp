@@ -972,6 +972,15 @@ bool Sema::CheckCXXThrowOperand(SourceLocation ThrowLoc,
   //   If the type of the exception would be an incomplete type or a pointer
   //   to an incomplete type other than (cv) void the program is ill-formed.
   QualType Ty = ExceptionObjectTy;
+
+  // A borrow is tied to the lifetime of its referent and cannot outlive the
+  // throwing scope as an exception object.
+  if (Ty->isBorrowType()) {
+    Diag(ThrowLoc, diag::err_throw_or_catch_borrow)
+        << /*IsCatch=*/0 << Ty << E->getSourceRange();
+    return true;
+  }
+
   bool isPointer = false;
   if (const PointerType* Ptr = Ty->getAs<PointerType>()) {
     Ty = Ptr->getPointeeType();
@@ -5003,6 +5012,18 @@ Sema::PerformImplicitConversion(Expr *From, QualType ToType,
                .get();
     break;
 
+  case ICK_Shared_Borrow: {
+    // Build the implicit '^const' so that later analyses see an ordinary
+    // borrow expression.
+    ExprResult FromRes =
+        CreateBuiltinUnaryOp(From->getBeginLoc(), UO_BorrowConst, From);
+    if (FromRes.isInvalid())
+      return ExprError();
+    From = FromRes.get();
+    FromType = From->getType();
+    break;
+  }
+
   default:
     llvm_unreachable("Improper first standard conversion");
   }
@@ -5417,6 +5438,7 @@ Sema::PerformImplicitConversion(Expr *From, QualType ToType,
   case ICK_HLSL_Matrix_Truncation:
   case ICK_HLSL_Vector_Splat:
   case ICK_HLSL_Matrix_Splat:
+  case ICK_Shared_Borrow:
     llvm_unreachable("Improper second standard conversion");
   }
 

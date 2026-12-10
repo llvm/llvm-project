@@ -2967,11 +2967,11 @@ public:
   inline TagDecl *getAsTagDecl() const;
   inline TagDecl *castAsTagDecl() const;
 
-  /// If this is a pointer or reference to a RecordType, return the
+  /// If this is a pointer, borrow or reference to a RecordType, return the
   /// CXXRecordDecl that the type refers to.
   ///
-  /// If this is not a pointer or reference, or the type being pointed to does
-  /// not refer to a CXXRecordDecl, returns NULL.
+  /// If this is not a pointer, borrow or reference, or the type being pointed
+  /// to does not refer to a CXXRecordDecl, returns NULL.
   const CXXRecordDecl *getPointeeCXXRecordDecl() const;
 
   /// Get the DeducedType whose type will be deduced for a variable with

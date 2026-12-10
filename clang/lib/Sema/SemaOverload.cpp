@@ -198,6 +198,7 @@ ImplicitConversionRank clang::GetConversionRank(ImplicitConversionKind Kind) {
       ICR_HLSL_Scalar_Widening,
       ICR_HLSL_Scalar_Widening,
       ICR_Conversion,
+      ICR_Exact_Match,
   };
   static_assert(std::size(Rank) == (int)ICK_Num_Conversion_Kinds);
   return Rank[(int)Kind];
@@ -263,6 +264,7 @@ static const char *GetImplicitConversionName(ImplicitConversionKind Kind) {
       "HLSL vector splat",
       "HLSL matrix splat",
       "HLSL packed type conversion",
+      "Shared borrow",
   };
   static_assert(std::size(Name) == (int)ICK_Num_Conversion_Kinds);
   return Name[Kind];
@@ -2433,7 +2435,12 @@ static bool IsStandardConversion(Sema &S, Expr* From, QualType ToType,
 
   // There are no standard conversions for class types in C++, so
   // abort early. When overloading in C, however, we do permit them.
-  if (S.getLangOpts().CPlusPlus &&
+  // The exception is Safe C++'s implicit shared borrow, which converts an
+  // lvalue of class type to 'const T^'.
+  const auto *ToSharedBorrow = ToType->getAs<BorrowType>();
+  bool IsSharedBorrowOfClass = ToSharedBorrow && ToSharedBorrow->isShared() &&
+                               FromType->isRecordType() && From->isLValue();
+  if (S.getLangOpts().CPlusPlus && !IsSharedBorrowOfClass &&
       (FromType->isRecordType() || ToType->isRecordType()))
     return false;
 
@@ -2514,6 +2521,18 @@ static bool IsStandardConversion(Sema &S, Expr* From, QualType ToType,
 
     SCS.setAllToTypes(ToType);
     return true;
+  } else if (const auto *ToBorrow = ToType->getAs<BorrowType>();
+             ToBorrow && ToBorrow->isShared() && argIsLValue &&
+             S.getLangOpts().CPlusPlus && !FromType->isBorrowType() &&
+             !FromType->isReferenceType() && !From->refersToBitField()) {
+    // An lvalue of type T is implicitly borrowed as if by '^const', giving
+    // 'const T^'. Later steps may then apply a derived-to-base or a
+    // qualification conversion to the borrow. Mutable borrows are never
+    // formed implicitly.
+    SCS.First = ICK_Shared_Borrow;
+    QualType Pointee = FromType;
+    Pointee.addConst();
+    FromType = S.Context.getBorrowType(Pointee);
   } else if (argIsLValue && !FromType->canDecayToPointerType() &&
              S.Context.getCanonicalType(FromType) != S.Context.OverloadTy) {
     // Lvalue-to-rvalue conversion (C++11 4.1):
@@ -3172,6 +3191,27 @@ bool Sema::IsPointerConversion(Expr *From, QualType FromType, QualType ToType,
     return true;
   }
 
+  // Safe C++: a borrow of a derived class converts to a borrow of an
+  // unambiguous base class. Nothing else converts to a borrow here; in
+  // particular a null pointer constant does not.
+  if (const auto *ToBorrow = ToType->getAs<BorrowType>()) {
+    const auto *FromBorrow = FromType->getAs<BorrowType>();
+    if (!FromBorrow)
+      return false;
+    QualType FromPointee = FromBorrow->getPointeeType();
+    QualType ToPointee = ToBorrow->getPointeeType();
+    if (FromPointee->isRecordType() && ToPointee->isRecordType() &&
+        !Context.hasSameUnqualifiedType(FromPointee, ToPointee) &&
+        IsDerivedFrom(From->getBeginLoc(), FromPointee, ToPointee)) {
+      // Keep the source's cv-qualifiers; a qualification conversion may
+      // follow.
+      ConvertedType = Context.getBorrowType(Context.getQualifiedType(
+          ToPointee.getUnqualifiedType(), FromPointee.getQualifiers()));
+      return true;
+    }
+    return false;
+  }
+
   const PointerType* ToTypePtr = ToType->getAs<PointerType>();
   if (!ToTypePtr)
     return false;
@@ -3750,6 +3790,30 @@ bool Sema::CheckPointerConversion(Expr *From, QualType ToType,
       Diag(From->getExprLoc(), diag::warn_non_literal_null_pointer)
         << ToType << From->getSourceRange();
   }
+  const auto *ToBorrow = ToType->getAs<BorrowType>();
+  if (ToBorrow && FromType->isBorrowType()) {
+    // Safe C++: a derived-to-base conversion between borrows.
+    QualType FromPointeeType = FromType->castAs<BorrowType>()->getPointeeType();
+    QualType ToPointeeType = ToBorrow->getPointeeType();
+    if (!Context.hasSameUnqualifiedType(FromPointeeType, ToPointeeType)) {
+      unsigned InaccessibleID = 0;
+      unsigned AmbiguousID = 0;
+      if (Diagnose) {
+        InaccessibleID = diag::err_upcast_to_inaccessible_base;
+        AmbiguousID = diag::err_ambiguous_derived_to_base_conv;
+      }
+      if (CheckDerivedToBaseConversion(
+              FromPointeeType, ToPointeeType, InaccessibleID, AmbiguousID,
+              From->getExprLoc(), From->getSourceRange(), DeclarationName(),
+              &BasePath, IgnoreBaseAccess))
+        return true;
+      Kind = CK_DerivedToBase;
+    } else {
+      Kind = CK_NoOp;
+    }
+    return false;
+  }
+
   if (const PointerType *ToPtrType = ToType->getAs<PointerType>()) {
     if (const PointerType *FromPtrType = FromType->getAs<PointerType>()) {
       QualType FromPointeeType = FromPtrType->getPointeeType(),
@@ -6575,6 +6639,7 @@ static bool CheckConvertedConstantConversions(Sema &S,
   case ICK_Array_To_Pointer:
   case ICK_Function_To_Pointer:
   case ICK_HLSL_Array_RValue:
+  case ICK_Shared_Borrow:
     llvm_unreachable("found a first conversion kind in Second");
 
   case ICK_Function_Conversion:

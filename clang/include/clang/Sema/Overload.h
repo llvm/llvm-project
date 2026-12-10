@@ -213,6 +213,10 @@ class Sema;
     /// HLSL packed type conversion to and from uint
     ICK_HLSL_Packed_Type_Conversion,
 
+    /// Safe C++ lvalue-to-shared-borrow conversion: an lvalue of type T
+    /// binds to 'const T^' as if by '^const'.
+    ICK_Shared_Borrow,
+
     /// The number of conversion kinds
     ICK_Num_Conversion_Kinds,
   };

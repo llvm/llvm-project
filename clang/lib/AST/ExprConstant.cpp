@@ -10554,9 +10554,9 @@ bool PointerExprEvaluator::VisitCastExpr(const CastExpr *E) {
 
     // Now figure out the necessary offset to add to the base LV to get from
     // the derived class to the base class.
-    return HandleLValueBasePath(Info, E, E->getSubExpr()->getType()->
-                                  castAs<PointerType>()->getPointeeType(),
-                                Result);
+    // The operand is a pointer or a Safe C++ borrow.
+    return HandleLValueBasePath(
+        Info, E, E->getSubExpr()->getType()->getPointeeType(), Result);
 
   case CK_BaseToDerived:
     if (!Visit(E->getSubExpr()))
