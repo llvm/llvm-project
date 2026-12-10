@@ -100,8 +100,7 @@ struct DeallocationOptions {
   // The name of the allocation operation whose results are owned, which must
   // implement `AllocationOpInterface`; its `buildClone` builds the clones of
   // buffers. The result of any other operation that allocates is not owned and
-  // thus not deallocated; a buffer returned by a call is owned whatever
-  // allocated it.
+  // thus not deallocated.
   std::string allocationOp = "memref.alloc";
 };
 
