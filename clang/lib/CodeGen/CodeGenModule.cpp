@@ -5425,9 +5425,7 @@ void CodeGenModule::emitMultiVersionFunctions() {
         getLangOpts().getClangABICompat() > LangOptions::ClangABI::Ver23) {
       unsigned ModuleVectorBits =
           getTarget().getABI() == "avx512" ? 512
-          : getTarget().getABI() == "avx" || getTarget().getABI() == "avx2"
-              ? 256
-              : 128;
+          : getTarget().getABI() == "avx" ? 256 : 128;
       for (const auto &Option : Options) {
         GlobalDecl Version = DeclMap.lookup(Option.Function);
         const auto *VersionFD = cast<FunctionDecl>(Version.getDecl());
@@ -5450,12 +5448,18 @@ void CodeGenModule::emitMultiVersionFunctions() {
           continue;
 
         auto CheckType = [&](QualType Ty, SourceLocation Loc, bool IsParam) {
-          const Type *InnerTy = isSingleElementStruct(Ty, getContext());
-          if (!Ty->isVectorType() && (!InnerTy || !InnerTy->isVectorType()))
-            return false;
-          // C++ records passed indirectly have the same ABI at every AVX level.
-          if (InnerTy && getRecordArgABI(Ty, getCXXABI()))
-            return false;
+          if (!Ty->isVectorType()) {
+            // C++ records passed indirectly have the same ABI at every AVX
+            // level.
+            if (!Ty->isRecordType() || getRecordArgABI(Ty, getCXXABI()))
+              return false;
+            const auto &ABITarget =
+                getLLVMABITargetInfo(AbiMapper->getTypeBuilder());
+            const auto *InnerTy =
+                ABITarget.isSingleElementStruct(AbiMapper->convertType(Ty));
+            if (!isa_and_nonnull<llvm::abi::VectorType>(InnerTy))
+              return false;
+          }
           uint64_t Bits = getContext().getTypeSize(Ty);
           if (Bits <= ModuleVectorBits || Bits > VersionVectorBits)
             return false;
