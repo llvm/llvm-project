@@ -113,7 +113,8 @@ define amdgpu_kernel void @test_iglp_opt_mfma_gemm(ptr addrspace(3) noalias %in,
 ; SDAG-NEXT:    ds_write_b128 v0, a[8:11] offset:32800
 ; SDAG-NEXT:    ds_write_b128 v0, a[12:15] offset:32816
 ; SDAG-NEXT:    ds_write_b128 v0, a[0:3] offset:32768
-; SDAG-NEXT:    s_nop 11
+; SDAG-NEXT:    ds_write_b128 v0, a[4:7] offset:32784
+; SDAG-NEXT:    s_nop 10
 ; SDAG-NEXT:    ds_write_b128 v0, a[56:59] offset:24672
 ; SDAG-NEXT:    ds_write_b128 v0, a[60:63] offset:24688
 ; SDAG-NEXT:    ds_write_b128 v0, a[48:51] offset:24640
@@ -122,7 +123,6 @@ define amdgpu_kernel void @test_iglp_opt_mfma_gemm(ptr addrspace(3) noalias %in,
 ; SDAG-NEXT:    ds_write_b128 v0, a[44:47] offset:24624
 ; SDAG-NEXT:    ds_write_b128 v0, a[32:35] offset:24576
 ; SDAG-NEXT:    ds_write_b128 v0, a[36:39] offset:24592
-; SDAG-NEXT:    ds_write_b128 v0, a[4:7] offset:32784
 ; SDAG-NEXT:    s_endpgm
 ;
 ; GISEL-LABEL: test_iglp_opt_mfma_gemm:

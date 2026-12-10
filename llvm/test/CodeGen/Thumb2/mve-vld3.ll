@@ -179,6 +179,7 @@ define void @vld3_v16i32(ptr %src, ptr %dst) {
 ; CHECK-NEXT:    vmov.f32 s22, s15
 ; CHECK-NEXT:    vstrw.32 q0, [r1, #16]
 ; CHECK-NEXT:    vmov.f32 s30, s14
+; CHECK-NEXT:    vstrw.32 q1, [r1]
 ; CHECK-NEXT:    vmov.f32 s20, s17
 ; CHECK-NEXT:    vmov.f32 s23, s26
 ; CHECK-NEXT:    vmov.f32 s28, s16
@@ -190,7 +191,6 @@ define void @vld3_v16i32(ptr %src, ptr %dst) {
 ; CHECK-NEXT:    vmov.f32 s15, s27
 ; CHECK-NEXT:    vadd.i32 q3, q5, q3
 ; CHECK-NEXT:    vstrw.32 q3, [r1, #32]
-; CHECK-NEXT:    vstrw.32 q1, [r1]
 ; CHECK-NEXT:    vpop {d8, d9, d10, d11, d12, d13, d14, d15}
 ; CHECK-NEXT:    bx lr
 
@@ -994,6 +994,7 @@ define void @vld3_v16f32(ptr %src, ptr %dst) {
 ; CHECK-NEXT:    vmov.f32 s22, s15
 ; CHECK-NEXT:    vstrw.32 q0, [r1, #16]
 ; CHECK-NEXT:    vmov.f32 s30, s14
+; CHECK-NEXT:    vstrw.32 q1, [r1]
 ; CHECK-NEXT:    vmov.f32 s20, s17
 ; CHECK-NEXT:    vmov.f32 s23, s26
 ; CHECK-NEXT:    vmov.f32 s28, s16
@@ -1005,7 +1006,6 @@ define void @vld3_v16f32(ptr %src, ptr %dst) {
 ; CHECK-NEXT:    vmov.f32 s15, s27
 ; CHECK-NEXT:    vadd.f32 q3, q5, q3
 ; CHECK-NEXT:    vstrw.32 q3, [r1, #32]
-; CHECK-NEXT:    vstrw.32 q1, [r1]
 ; CHECK-NEXT:    vpop {d8, d9, d10, d11, d12, d13, d14, d15}
 ; CHECK-NEXT:    bx lr
 

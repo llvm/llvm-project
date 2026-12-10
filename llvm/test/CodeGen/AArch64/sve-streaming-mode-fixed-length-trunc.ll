@@ -508,8 +508,8 @@ define void @trunc_v64i16_v64i8(ptr %in, ptr %out) nounwind {
 ; NONEON-NOSVE-NEXT:    add w8, w8, w8
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #320]
 ; NONEON-NOSVE-NEXT:    ldp q2, q0, [sp, #304]
-; NONEON-NOSVE-NEXT:    stp q0, q1, [x24, #32]
 ; NONEON-NOSVE-NEXT:    stp q3, q2, [x24]
+; NONEON-NOSVE-NEXT:    stp q0, q1, [x24, #32]
 ; NONEON-NOSVE-NEXT:    ldp x24, x23, [sp, #384] // 16-byte Folded Reload
 ; NONEON-NOSVE-NEXT:    add sp, sp, #432
 ; NONEON-NOSVE-NEXT:    ret
@@ -1156,10 +1156,10 @@ define void @trunc_v128i16_v128i8(ptr %in, ptr %out) nounwind {
 ; NONEON-NOSVE-NEXT:    add w8, w8, w8
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #688]
 ; NONEON-NOSVE-NEXT:    ldp q5, q2, [sp, #672]
+; NONEON-NOSVE-NEXT:    stp q1, q0, [x25]
 ; NONEON-NOSVE-NEXT:    stp q4, q3, [x25, #32]
 ; NONEON-NOSVE-NEXT:    stp q7, q6, [x25, #64]
 ; NONEON-NOSVE-NEXT:    stp q2, q5, [x25, #96]
-; NONEON-NOSVE-NEXT:    stp q1, q0, [x25]
 ; NONEON-NOSVE-NEXT:    add sp, sp, #800
 ; NONEON-NOSVE-NEXT:    ldp x20, x19, [sp, #80] // 16-byte Folded Reload
 ; NONEON-NOSVE-NEXT:    ldp x22, x21, [sp, #64] // 16-byte Folded Reload
@@ -1738,8 +1738,8 @@ define void @trunc_v64i32_v64i8(ptr %in, ptr %out) nounwind {
 ; NONEON-NOSVE-NEXT:    add w8, w8, w8
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #448]
 ; NONEON-NOSVE-NEXT:    ldp q2, q0, [sp, #432]
-; NONEON-NOSVE-NEXT:    stp q0, q1, [x27, #32]
 ; NONEON-NOSVE-NEXT:    stp q3, q2, [x27]
+; NONEON-NOSVE-NEXT:    stp q0, q1, [x27, #32]
 ; NONEON-NOSVE-NEXT:    add sp, sp, #464
 ; NONEON-NOSVE-NEXT:    ldp x20, x19, [sp, #80] // 16-byte Folded Reload
 ; NONEON-NOSVE-NEXT:    ldp x22, x21, [sp, #64] // 16-byte Folded Reload
@@ -2006,8 +2006,8 @@ define void @trunc_v32i32_v32i16(ptr %in, ptr %out) nounwind {
 ; NONEON-NOSVE-NEXT:    ldp x26, x25, [sp, #240] // 16-byte Folded Reload
 ; NONEON-NOSVE-NEXT:    ldp q2, q0, [sp, #176]
 ; NONEON-NOSVE-NEXT:    ldp x29, x30, [sp, #208] // 16-byte Folded Reload
-; NONEON-NOSVE-NEXT:    stp q0, q1, [x1, #32]
 ; NONEON-NOSVE-NEXT:    stp q3, q2, [x1]
+; NONEON-NOSVE-NEXT:    stp q0, q1, [x1, #32]
 ; NONEON-NOSVE-NEXT:    add sp, sp, #304
 ; NONEON-NOSVE-NEXT:    ret
   %a = load <32 x i32>, ptr %in
@@ -2328,10 +2328,10 @@ define void @trunc_v64i32_v64i16(ptr %in, ptr %out) nounwind {
 ; NONEON-NOSVE-NEXT:    add w8, w8, w8
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #416]
 ; NONEON-NOSVE-NEXT:    ldp q5, q2, [sp, #400]
+; NONEON-NOSVE-NEXT:    stp q1, q0, [x1]
 ; NONEON-NOSVE-NEXT:    stp q4, q3, [x1, #32]
 ; NONEON-NOSVE-NEXT:    stp q7, q6, [x1, #64]
 ; NONEON-NOSVE-NEXT:    stp q2, q5, [x1, #96]
-; NONEON-NOSVE-NEXT:    stp q1, q0, [x1]
 ; NONEON-NOSVE-NEXT:    add sp, sp, #528
 ; NONEON-NOSVE-NEXT:    ldp x20, x19, [sp, #80] // 16-byte Folded Reload
 ; NONEON-NOSVE-NEXT:    ldp x22, x21, [sp, #64] // 16-byte Folded Reload
@@ -3089,8 +3089,8 @@ define void @trunc_v32i64_v32i16(ptr %in, ptr %out) nounwind {
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #320]
 ; NONEON-NOSVE-NEXT:    ldp x26, x25, [sp, #368] // 16-byte Folded Reload
 ; NONEON-NOSVE-NEXT:    ldp q2, q0, [sp, #304]
-; NONEON-NOSVE-NEXT:    stp q0, q1, [x1, #32]
 ; NONEON-NOSVE-NEXT:    stp q3, q2, [x1]
+; NONEON-NOSVE-NEXT:    stp q0, q1, [x1, #32]
 ; NONEON-NOSVE-NEXT:    add sp, sp, #432
 ; NONEON-NOSVE-NEXT:    ret
   %a = load <32 x i64>, ptr %in
@@ -3268,8 +3268,8 @@ define void @trunc_v16i64_v16i32(ptr %in, ptr %out) nounwind {
 ; NONEON-NOSVE-NEXT:    stp w8, w9, [sp, #176]
 ; NONEON-NOSVE-NEXT:    ldp q1, q3, [sp, #128]
 ; NONEON-NOSVE-NEXT:    ldp q2, q0, [sp, #160]
-; NONEON-NOSVE-NEXT:    stp q0, q1, [x1, #32]
 ; NONEON-NOSVE-NEXT:    stp q3, q2, [x1]
+; NONEON-NOSVE-NEXT:    stp q0, q1, [x1, #32]
 ; NONEON-NOSVE-NEXT:    add sp, sp, #192
 ; NONEON-NOSVE-NEXT:    ret
   %a = load <16 x i64>, ptr %in
@@ -3463,12 +3463,12 @@ define void @trunc_v32i64_v32i32(ptr %in, ptr %out) nounwind {
 ; NONEON-NOSVE-NEXT:    str w9, [sp, #288]
 ; NONEON-NOSVE-NEXT:    ldp x24, x23, [sp, #448] // 16-byte Folded Reload
 ; NONEON-NOSVE-NEXT:    ldp q5, q2, [sp, #272]
-; NONEON-NOSVE-NEXT:    stp q4, q3, [x1, #32]
-; NONEON-NOSVE-NEXT:    ldp x26, x25, [sp, #432] // 16-byte Folded Reload
-; NONEON-NOSVE-NEXT:    stp q7, q6, [x1, #64]
-; NONEON-NOSVE-NEXT:    ldp x28, x27, [sp, #416] // 16-byte Folded Reload
-; NONEON-NOSVE-NEXT:    stp q2, q5, [x1, #96]
 ; NONEON-NOSVE-NEXT:    stp q1, q0, [x1]
+; NONEON-NOSVE-NEXT:    ldp x26, x25, [sp, #432] // 16-byte Folded Reload
+; NONEON-NOSVE-NEXT:    stp q4, q3, [x1, #32]
+; NONEON-NOSVE-NEXT:    ldp x28, x27, [sp, #416] // 16-byte Folded Reload
+; NONEON-NOSVE-NEXT:    stp q7, q6, [x1, #64]
+; NONEON-NOSVE-NEXT:    stp q2, q5, [x1, #96]
 ; NONEON-NOSVE-NEXT:    add sp, sp, #496
 ; NONEON-NOSVE-NEXT:    ret
   %a = load <32 x i64>, ptr %in

@@ -120,11 +120,11 @@ define <8 x i8> @smulh_v8i8(<8 x i8> %op1, <8 x i8> %op2) {
 ; NONEON-NOSVE-NEXT:    lsr w11, w11, #8
 ; NONEON-NOSVE-NEXT:    strb w12, [sp, #28]
 ; NONEON-NOSVE-NEXT:    lsr w10, w10, #8
+; NONEON-NOSVE-NEXT:    strb w8, [sp, #24]
 ; NONEON-NOSVE-NEXT:    lsr w9, w9, #8
 ; NONEON-NOSVE-NEXT:    strb w11, [sp, #27]
 ; NONEON-NOSVE-NEXT:    strb w10, [sp, #26]
 ; NONEON-NOSVE-NEXT:    strb w9, [sp, #25]
-; NONEON-NOSVE-NEXT:    strb w8, [sp, #24]
 ; NONEON-NOSVE-NEXT:    ldr d0, [sp, #24]
 ; NONEON-NOSVE-NEXT:    add sp, sp, #32
 ; NONEON-NOSVE-NEXT:    ret
@@ -1249,11 +1249,11 @@ define <8 x i8> @umulh_v8i8(<8 x i8> %op1, <8 x i8> %op2) {
 ; NONEON-NOSVE-NEXT:    lsr w11, w11, #8
 ; NONEON-NOSVE-NEXT:    strb w12, [sp, #28]
 ; NONEON-NOSVE-NEXT:    lsr w10, w10, #8
+; NONEON-NOSVE-NEXT:    strb w8, [sp, #24]
 ; NONEON-NOSVE-NEXT:    lsr w9, w9, #8
 ; NONEON-NOSVE-NEXT:    strb w11, [sp, #27]
 ; NONEON-NOSVE-NEXT:    strb w10, [sp, #26]
 ; NONEON-NOSVE-NEXT:    strb w9, [sp, #25]
-; NONEON-NOSVE-NEXT:    strb w8, [sp, #24]
 ; NONEON-NOSVE-NEXT:    ldr d0, [sp, #24]
 ; NONEON-NOSVE-NEXT:    add sp, sp, #32
 ; NONEON-NOSVE-NEXT:    ret

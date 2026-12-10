@@ -186,8 +186,8 @@ define void @interleave_intrinsic_64_i8(<8 x i8> %v0, <8 x i8> %v1, <8 x i8> %v2
 ; SVE-NEXT:    zip1 z3.d, z7.d, z6.d
 ; SVE-NEXT:    zip1 z0.d, z0.d, z5.d
 ; SVE-NEXT:    zip1 z1.d, z2.d, z1.d
-; SVE-NEXT:    stp q1, q3, [x0, #16]
 ; SVE-NEXT:    str q0, [x0]
+; SVE-NEXT:    stp q1, q3, [x0, #16]
 ; SVE-NEXT:    ldp d13, d12, [sp], #48 // 16-byte Folded Reload
 ; SVE-NEXT:    ret
   %wide = call <48 x i8> @llvm.vector.interleave6.v48i8(<8 x i8> %v0, <8 x i8> %v1, <8 x i8> %v2, <8 x i8> %v3, <8 x i8> %v4, <8 x i8> %v5)
@@ -2106,8 +2106,8 @@ define void @interleave_intrinsic_64_bf16(<4 x bfloat> %v0, <4 x bfloat> %v1, <4
 ; SVE-NEXT:    ldr h0, [sp, #36]
 ; SVE-NEXT:    str h0, [sp, #80]
 ; SVE-NEXT:    ldp q1, q0, [sp, #64]
-; SVE-NEXT:    stp q1, q0, [x0, #16]
 ; SVE-NEXT:    str q2, [x0]
+; SVE-NEXT:    stp q1, q0, [x0, #16]
 ; SVE-NEXT:    add sp, sp, #96
 ; SVE-NEXT:    ret
   %wide = call <24 x bfloat> @llvm.vector.interleave6.v24bf16(<4 x bfloat> %v0, <4 x bfloat> %v1, <4 x bfloat> %v2, <4 x bfloat> %v3, <4 x bfloat> %v4, <4 x bfloat> %v5)
@@ -2422,9 +2422,9 @@ define void @interleave_intrinsic_128_bf16(<8 x bfloat> %v0, <8 x bfloat> %v1, <
 ; SVE-NEXT:    ldr h0, [sp, #76]
 ; SVE-NEXT:    str h0, [sp, #176]
 ; SVE-NEXT:    ldp q3, q0, [sp, #160]
+; SVE-NEXT:    stp q1, q2, [x0]
 ; SVE-NEXT:    stp q4, q5, [x0, #32]
 ; SVE-NEXT:    stp q3, q0, [x0, #64]
-; SVE-NEXT:    stp q1, q2, [x0]
 ; SVE-NEXT:    add sp, sp, #192
 ; SVE-NEXT:    ret
   %wide = call <48 x bfloat> @llvm.vector.interleave6.v48bf16(<8 x bfloat> %v0, <8 x bfloat> %v1, <8 x bfloat> %v2, <8 x bfloat> %v3, <8 x bfloat> %v4, <8 x bfloat> %v5)
@@ -3066,10 +3066,10 @@ define void @interleave_intrinsic_256_bf16(<16 x bfloat> %v0, <16 x bfloat> %v1,
 ; SVE-NEXT:    ldp q17, q6, [sp, #352]
 ; SVE-NEXT:    stp q2, q3, [x0, #32]
 ; SVE-NEXT:    stp q4, q5, [x0, #64]
+; SVE-NEXT:    stp q0, q1, [x0]
 ; SVE-NEXT:    stp q7, q16, [x0, #96]
 ; SVE-NEXT:    stp q18, q19, [x0, #128]
 ; SVE-NEXT:    stp q17, q6, [x0, #160]
-; SVE-NEXT:    stp q0, q1, [x0]
 ; SVE-NEXT:    add sp, sp, #400
 ; SVE-NEXT:    ret
   %wide = call <96 x bfloat> @llvm.vector.interleave6.v96bf16(<16 x bfloat> %v0, <16 x bfloat> %v1, <16 x bfloat> %v2, <16 x bfloat> %v3, <16 x bfloat> %v4, <16 x bfloat> %v5)
@@ -3736,8 +3736,8 @@ define void @interleave_intrinsic_128_i64(<2 x i64> %v0, <2 x i64> %v1, <2 x i64
 ; NEON-NEXT:    zip1 v2.2d, v2.2d, v3.2d
 ; NEON-NEXT:    zip1 v0.2d, v0.2d, v1.2d
 ; NEON-NEXT:    stp q7, q6, [x0, #64]
-; NEON-NEXT:    stp q4, q16, [x0, #32]
 ; NEON-NEXT:    stp q0, q2, [x0]
+; NEON-NEXT:    stp q4, q16, [x0, #32]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: interleave_intrinsic_128_i64:
@@ -3755,8 +3755,8 @@ define void @interleave_intrinsic_128_i64(<2 x i64> %v0, <2 x i64> %v1, <2 x i64
 ; SVE-NEXT:    zip1 z2.d, z2.d, z3.d
 ; SVE-NEXT:    zip1 z0.d, z0.d, z1.d
 ; SVE-NEXT:    stp q7, q6, [x0, #64]
-; SVE-NEXT:    stp q4, q16, [x0, #32]
 ; SVE-NEXT:    stp q0, q2, [x0]
+; SVE-NEXT:    stp q4, q16, [x0, #32]
 ; SVE-NEXT:    ret
   %wide = call <12 x i64> @llvm.vector.interleave6.v12i64(<2 x i64> %v0, <2 x i64> %v1, <2 x i64> %v2, <2 x i64> %v3, <2 x i64> %v4, <2 x i64> %v5)
   store <12 x i64> %wide, ptr %dst, align 16
@@ -3785,8 +3785,8 @@ define void @interleave_intrinsic_256_i64(<4 x i64> %v0, <4 x i64> %v1, <4 x i64
 ; NEON-NEXT:    zip1 v0.2d, v0.2d, v2.2d
 ; NEON-NEXT:    stp q7, q3, [x0, #64]
 ; NEON-NEXT:    stp q21, q20, [x0, #160]
-; NEON-NEXT:    stp q5, q16, [x0, #32]
 ; NEON-NEXT:    stp q0, q1, [x0]
+; NEON-NEXT:    stp q5, q16, [x0, #32]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: interleave_intrinsic_256_i64:
@@ -3818,8 +3818,8 @@ define void @interleave_intrinsic_256_i64(<4 x i64> %v0, <4 x i64> %v1, <4 x i64
 ; SVE-NEXT:    zip1 z0.d, z0.d, z2.d
 ; SVE-NEXT:    stp q16, q22, [x0, #128]
 ; SVE-NEXT:    stp q1, q5, [x0, #32]
-; SVE-NEXT:    stp q21, q20, [x0, #160]
 ; SVE-NEXT:    stp q0, q3, [x0]
+; SVE-NEXT:    stp q21, q20, [x0, #160]
 ; SVE-NEXT:    ret
   %wide = call <24 x i64> @llvm.vector.interleave6.v24i64(<4 x i64> %v0, <4 x i64> %v1, <4 x i64> %v2, <4 x i64> %v3, <4 x i64> %v4, <4 x i64> %v5)
   store <24 x i64> %wide, ptr %dst, align 32
@@ -3836,8 +3836,8 @@ define void @interleave_intrinsic_128_f64(<2 x double> %v0, <2 x double> %v1, <2
 ; NEON-NEXT:    zip1 v2.2d, v2.2d, v3.2d
 ; NEON-NEXT:    zip1 v0.2d, v0.2d, v1.2d
 ; NEON-NEXT:    stp q7, q6, [x0, #64]
-; NEON-NEXT:    stp q4, q16, [x0, #32]
 ; NEON-NEXT:    stp q0, q2, [x0]
+; NEON-NEXT:    stp q4, q16, [x0, #32]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: interleave_intrinsic_128_f64:
@@ -3855,8 +3855,8 @@ define void @interleave_intrinsic_128_f64(<2 x double> %v0, <2 x double> %v1, <2
 ; SVE-NEXT:    zip1 z2.d, z2.d, z3.d
 ; SVE-NEXT:    zip1 z0.d, z0.d, z1.d
 ; SVE-NEXT:    stp q7, q6, [x0, #64]
-; SVE-NEXT:    stp q4, q16, [x0, #32]
 ; SVE-NEXT:    stp q0, q2, [x0]
+; SVE-NEXT:    stp q4, q16, [x0, #32]
 ; SVE-NEXT:    ret
   %wide = call <12 x double> @llvm.vector.interleave6.v12f64(<2 x double> %v0, <2 x double> %v1, <2 x double> %v2, <2 x double> %v3, <2 x double> %v4, <2 x double> %v5)
   store <12 x double> %wide, ptr %dst, align 16
@@ -3885,8 +3885,8 @@ define void @interleave_intrinsic_256_f64(<4 x double> %v0, <4 x double> %v1, <4
 ; NEON-NEXT:    zip1 v0.2d, v0.2d, v2.2d
 ; NEON-NEXT:    stp q7, q3, [x0, #64]
 ; NEON-NEXT:    stp q21, q20, [x0, #160]
-; NEON-NEXT:    stp q5, q16, [x0, #32]
 ; NEON-NEXT:    stp q0, q1, [x0]
+; NEON-NEXT:    stp q5, q16, [x0, #32]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: interleave_intrinsic_256_f64:
@@ -3918,8 +3918,8 @@ define void @interleave_intrinsic_256_f64(<4 x double> %v0, <4 x double> %v1, <4
 ; SVE-NEXT:    zip1 z0.d, z0.d, z2.d
 ; SVE-NEXT:    stp q16, q22, [x0, #128]
 ; SVE-NEXT:    stp q1, q5, [x0, #32]
-; SVE-NEXT:    stp q21, q20, [x0, #160]
 ; SVE-NEXT:    stp q0, q3, [x0]
+; SVE-NEXT:    stp q21, q20, [x0, #160]
 ; SVE-NEXT:    ret
   %wide = call <24 x double> @llvm.vector.interleave6.v24f64(<4 x double> %v0, <4 x double> %v1, <4 x double> %v2, <4 x double> %v3, <4 x double> %v4, <4 x double> %v5)
   store <24 x double> %wide, ptr %dst, align 32

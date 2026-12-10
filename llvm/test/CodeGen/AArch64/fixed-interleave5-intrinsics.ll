@@ -1397,10 +1397,10 @@ define void @interleave5_v4i32(ptr %src, ptr %dst) {
 ; CHECK-NEXT:    mov v6.s[2], v0.s[1]
 ; CHECK-NEXT:    stp q4, q2, [x1, #48]
 ; CHECK-NEXT:    mov v7.s[2], v1.s[0]
+; CHECK-NEXT:    str q5, [x1, #32]
 ; CHECK-NEXT:    mov v6.s[3], v1.s[1]
 ; CHECK-NEXT:    mov v7.s[3], v3.s[0]
 ; CHECK-NEXT:    stp q7, q6, [x1]
-; CHECK-NEXT:    str q5, [x1, #32]
 ; CHECK-NEXT:    ret
   %p1 = getelementptr i8, ptr %src, i64 16
   %p2 = getelementptr i8, ptr %src, i64 32
@@ -1501,6 +1501,7 @@ define void @interleave5_v8i32(ptr %src, ptr %dst) {
 ; CHECK-NEXT:    mov v20.s[3], v2.s[2]
 ; CHECK-NEXT:    mov v19.s[2], v0.s[1]
 ; CHECK-NEXT:    mov v22.s[2], v1.s[0]
+; CHECK-NEXT:    stp q16, q7, [x1, #128]
 ; CHECK-NEXT:    mov v23.s[2], v4.s[0]
 ; CHECK-NEXT:    mov v21.s[2], v2.s[1]
 ; CHECK-NEXT:    stp q18, q5, [x1, #32]
@@ -1511,7 +1512,6 @@ define void @interleave5_v8i32(ptr %src, ptr %dst) {
 ; CHECK-NEXT:    stp q22, q19, [x1]
 ; CHECK-NEXT:    stp q3, q23, [x1, #64]
 ; CHECK-NEXT:    stp q21, q20, [x1, #96]
-; CHECK-NEXT:    stp q16, q7, [x1, #128]
 ; CHECK-NEXT:    ret
   %p1 = getelementptr i8, ptr %src, i64 32
   %p2 = getelementptr i8, ptr %src, i64 64
@@ -1626,8 +1626,8 @@ define void @deinterleave5_v1i64(ptr %src, ptr %dst) {
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ldp q0, q1, [x0]
 ; CHECK-NEXT:    ldr d2, [x0, #32]
-; CHECK-NEXT:    stp q0, q1, [x1]
 ; CHECK-NEXT:    str d2, [x1, #32]
+; CHECK-NEXT:    stp q0, q1, [x1]
 ; CHECK-NEXT:    ret
   %wide = load <5 x i64>, ptr %src, align 8
   %parts = call { <1 x i64>, <1 x i64>, <1 x i64>, <1 x i64>, <1 x i64> } @llvm.vector.deinterleave5.v5i64(<5 x i64> %wide)

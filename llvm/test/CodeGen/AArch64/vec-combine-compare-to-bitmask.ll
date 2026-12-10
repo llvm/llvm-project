@@ -1541,8 +1541,8 @@ define <2 x i8> @vector_to_vector_cast(<16 x i1> %arg) nounwind {
 define <32 x i1> @bitmask_v32i8_split(<32 x i8> %a, <32 x i8> %b) {
 ; CHECK-LABEL: bitmask_v32i8_split:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    adrp x9, .LCPI21_0
 ; CHECK-NEXT:    cmeq v1.16b, v1.16b, v3.16b
+; CHECK-NEXT:    adrp x9, .LCPI21_0
 ; CHECK-NEXT:    cmeq v0.16b, v0.16b, v2.16b
 ; CHECK-NEXT:    ldr q2, [x9, :lo12:.LCPI21_0]
 ; CHECK-NEXT:    and v1.16b, v1.16b, v2.16b
