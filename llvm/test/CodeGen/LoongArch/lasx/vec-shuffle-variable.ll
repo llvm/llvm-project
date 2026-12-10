@@ -9,292 +9,8 @@
 define <4 x i64> @lasx_xvshuf_b(<4 x i64> %a, <4 x i64> %b, <4 x i64> %c) nounwind {
 ; CHECK-LABEL: lasx_xvshuf_b:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    addi.d $sp, $sp, -2032
-; CHECK-NEXT:    st.d $ra, $sp, 2024 # 8-byte Folded Spill
-; CHECK-NEXT:    st.d $fp, $sp, 2016 # 8-byte Folded Spill
-; CHECK-NEXT:    st.d $s0, $sp, 2008 # 8-byte Folded Spill
-; CHECK-NEXT:    st.d $s1, $sp, 2000 # 8-byte Folded Spill
-; CHECK-NEXT:    st.d $s2, $sp, 1992 # 8-byte Folded Spill
-; CHECK-NEXT:    st.d $s3, $sp, 1984 # 8-byte Folded Spill
-; CHECK-NEXT:    st.d $s4, $sp, 1976 # 8-byte Folded Spill
-; CHECK-NEXT:    st.d $s5, $sp, 1968 # 8-byte Folded Spill
-; CHECK-NEXT:    st.d $s6, $sp, 1960 # 8-byte Folded Spill
-; CHECK-NEXT:    st.d $s7, $sp, 1952 # 8-byte Folded Spill
-; CHECK-NEXT:    st.d $s8, $sp, 1944 # 8-byte Folded Spill
-; CHECK-NEXT:    addi.d $fp, $sp, 2032
-; CHECK-NEXT:    addi.d $sp, $sp, -176
-; CHECK-NEXT:    bstrins.d $sp, $zero, 4, 0
-; CHECK-NEXT:    xvori.b $xr3, $xr0, 0
-; CHECK-NEXT:    xvpermi.q $xr3, $xr1, 32
-; CHECK-NEXT:    xvpermi.q $xr0, $xr1, 49
-; CHECK-NEXT:    xvpermi.q $xr1, $xr2, 1
-; CHECK-NEXT:    vext2xv.hu.bu $xr4, $xr1
-; CHECK-NEXT:    xvpermi.q $xr1, $xr4, 1
-; CHECK-NEXT:    vext2xv.wu.hu $xr1, $xr1
-; CHECK-NEXT:    vext2xv.wu.hu $xr4, $xr4
-; CHECK-NEXT:    vext2xv.hu.bu $xr2, $xr2
-; CHECK-NEXT:    xvpermi.q $xr5, $xr2, 1
-; CHECK-NEXT:    vext2xv.wu.hu $xr5, $xr5
-; CHECK-NEXT:    vext2xv.wu.hu $xr6, $xr2
-; CHECK-NEXT:    xvrepli.w $xr2, 31
-; CHECK-NEXT:    movfr2gr.s $a0, $fa6
-; CHECK-NEXT:    xvst $xr0, $sp, 1056
-; CHECK-NEXT:    xvst $xr3, $sp, 1024
-; CHECK-NEXT:    addi.d $a4, $sp, 1024
-; CHECK-NEXT:    bstrins.d $a4, $a0, 4, 0
-; CHECK-NEXT:    movfrh2gr.s $a0, $fa6
-; CHECK-NEXT:    xvst $xr0, $sp, 992
-; CHECK-NEXT:    xvst $xr3, $sp, 960
-; CHECK-NEXT:    addi.d $a1, $sp, 960
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 0
-; CHECK-NEXT:    ld.b $a0, $a1, 0
-; CHECK-NEXT:    st.d $a0, $sp, 56 # 8-byte Folded Spill
-; CHECK-NEXT:    vpickve2gr.w $a0, $vr6, 2
-; CHECK-NEXT:    xvst $xr0, $sp, 928
-; CHECK-NEXT:    xvst $xr3, $sp, 896
-; CHECK-NEXT:    addi.d $a1, $sp, 896
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 0
-; CHECK-NEXT:    ld.b $a0, $a1, 0
-; CHECK-NEXT:    st.d $a0, $sp, 48 # 8-byte Folded Spill
-; CHECK-NEXT:    vpickve2gr.w $a0, $vr6, 3
-; CHECK-NEXT:    xvst $xr0, $sp, 864
-; CHECK-NEXT:    xvst $xr3, $sp, 832
-; CHECK-NEXT:    addi.d $a1, $sp, 832
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 0
-; CHECK-NEXT:    ld.b $a0, $a1, 0
-; CHECK-NEXT:    st.d $a0, $sp, 40 # 8-byte Folded Spill
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr6, 4
-; CHECK-NEXT:    xvst $xr0, $sp, 800
-; CHECK-NEXT:    xvst $xr3, $sp, 768
-; CHECK-NEXT:    addi.d $a1, $sp, 768
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 0
-; CHECK-NEXT:    ld.b $a0, $a1, 0
-; CHECK-NEXT:    st.d $a0, $sp, 32 # 8-byte Folded Spill
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr6, 5
-; CHECK-NEXT:    xvst $xr0, $sp, 736
-; CHECK-NEXT:    xvst $xr3, $sp, 704
-; CHECK-NEXT:    addi.d $a1, $sp, 704
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 0
-; CHECK-NEXT:    ld.b $a0, $a1, 0
-; CHECK-NEXT:    st.d $a0, $sp, 24 # 8-byte Folded Spill
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr6, 6
-; CHECK-NEXT:    xvst $xr0, $sp, 672
-; CHECK-NEXT:    xvst $xr3, $sp, 640
-; CHECK-NEXT:    addi.d $a1, $sp, 640
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 0
-; CHECK-NEXT:    ld.b $a6, $a1, 0
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr6, 7
-; CHECK-NEXT:    xvst $xr0, $sp, 608
-; CHECK-NEXT:    xvst $xr3, $sp, 576
-; CHECK-NEXT:    addi.d $a1, $sp, 576
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 0
-; CHECK-NEXT:    ld.b $a7, $a1, 0
-; CHECK-NEXT:    movfr2gr.s $a0, $fa5
-; CHECK-NEXT:    xvst $xr0, $sp, 544
-; CHECK-NEXT:    xvst $xr3, $sp, 512
-; CHECK-NEXT:    addi.d $a1, $sp, 512
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 0
-; CHECK-NEXT:    ld.b $t0, $a1, 0
-; CHECK-NEXT:    movfrh2gr.s $a0, $fa5
-; CHECK-NEXT:    xvst $xr0, $sp, 480
-; CHECK-NEXT:    xvst $xr3, $sp, 448
-; CHECK-NEXT:    addi.d $a1, $sp, 448
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 0
-; CHECK-NEXT:    ld.b $t1, $a1, 0
-; CHECK-NEXT:    vpickve2gr.w $a0, $vr5, 2
-; CHECK-NEXT:    xvst $xr0, $sp, 416
-; CHECK-NEXT:    xvst $xr3, $sp, 384
-; CHECK-NEXT:    addi.d $a1, $sp, 384
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 0
-; CHECK-NEXT:    ld.b $t2, $a1, 0
-; CHECK-NEXT:    vpickve2gr.w $a0, $vr5, 3
-; CHECK-NEXT:    xvst $xr0, $sp, 352
-; CHECK-NEXT:    xvst $xr3, $sp, 320
-; CHECK-NEXT:    addi.d $a1, $sp, 320
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 0
-; CHECK-NEXT:    ld.b $t3, $a1, 0
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr5, 4
-; CHECK-NEXT:    xvst $xr0, $sp, 288
-; CHECK-NEXT:    xvst $xr3, $sp, 256
-; CHECK-NEXT:    addi.d $a1, $sp, 256
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 0
-; CHECK-NEXT:    ld.b $t5, $a1, 0
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr5, 5
-; CHECK-NEXT:    xvst $xr0, $sp, 224
-; CHECK-NEXT:    xvst $xr3, $sp, 192
-; CHECK-NEXT:    addi.d $a1, $sp, 192
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 0
-; CHECK-NEXT:    ld.b $t4, $a1, 0
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr5, 6
-; CHECK-NEXT:    xvst $xr0, $sp, 160
-; CHECK-NEXT:    xvst $xr3, $sp, 128
-; CHECK-NEXT:    addi.d $a1, $sp, 128
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 0
-; CHECK-NEXT:    ld.b $t6, $a1, 0
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr5, 7
-; CHECK-NEXT:    xvst $xr0, $sp, 96
-; CHECK-NEXT:    xvst $xr3, $sp, 64
-; CHECK-NEXT:    addi.d $a1, $sp, 64
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 0
-; CHECK-NEXT:    ld.b $t7, $a1, 0
-; CHECK-NEXT:    xvand.v $xr4, $xr4, $xr2
-; CHECK-NEXT:    xvbitseti.w $xr4, $xr4, 5
-; CHECK-NEXT:    movfr2gr.s $a0, $fa4
-; CHECK-NEXT:    lu12i.w $a1, 1
-; CHECK-NEXT:    add.d $a1, $sp, $a1
-; CHECK-NEXT:    xvst $xr0, $a1, -2016
-; CHECK-NEXT:    lu12i.w $a1, 1
-; CHECK-NEXT:    add.d $a1, $sp, $a1
-; CHECK-NEXT:    xvst $xr3, $a1, -2048
-; CHECK-NEXT:    andi $a0, $a0, 63
-; CHECK-NEXT:    ori $a1, $zero, 2048
-; CHECK-NEXT:    add.d $a1, $sp, $a1
-; CHECK-NEXT:    add.d $t8, $a1, $a0
-; CHECK-NEXT:    movfrh2gr.s $a0, $fa4
-; CHECK-NEXT:    xvst $xr0, $sp, 2016
-; CHECK-NEXT:    xvst $xr3, $sp, 1984
-; CHECK-NEXT:    andi $a0, $a0, 63
-; CHECK-NEXT:    addi.d $a1, $sp, 1984
-; CHECK-NEXT:    ldx.b $s0, $a0, $a1
-; CHECK-NEXT:    vpickve2gr.w $a0, $vr4, 2
-; CHECK-NEXT:    xvst $xr0, $sp, 1952
-; CHECK-NEXT:    xvst $xr3, $sp, 1920
-; CHECK-NEXT:    andi $a0, $a0, 63
-; CHECK-NEXT:    addi.d $a1, $sp, 1920
-; CHECK-NEXT:    ldx.b $s1, $a0, $a1
-; CHECK-NEXT:    vpickve2gr.w $a0, $vr4, 3
-; CHECK-NEXT:    xvst $xr0, $sp, 1888
-; CHECK-NEXT:    xvst $xr3, $sp, 1856
-; CHECK-NEXT:    andi $a0, $a0, 63
-; CHECK-NEXT:    addi.d $a1, $sp, 1856
-; CHECK-NEXT:    ldx.b $s2, $a0, $a1
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr4, 4
-; CHECK-NEXT:    xvst $xr0, $sp, 1824
-; CHECK-NEXT:    xvst $xr3, $sp, 1792
-; CHECK-NEXT:    andi $a0, $a0, 63
-; CHECK-NEXT:    addi.d $a1, $sp, 1792
-; CHECK-NEXT:    ldx.b $s3, $a0, $a1
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr4, 5
-; CHECK-NEXT:    xvst $xr0, $sp, 1760
-; CHECK-NEXT:    xvst $xr3, $sp, 1728
-; CHECK-NEXT:    andi $a0, $a0, 63
-; CHECK-NEXT:    addi.d $a1, $sp, 1728
-; CHECK-NEXT:    ldx.b $s4, $a0, $a1
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr4, 6
-; CHECK-NEXT:    xvst $xr0, $sp, 1696
-; CHECK-NEXT:    xvst $xr3, $sp, 1664
-; CHECK-NEXT:    andi $a0, $a0, 63
-; CHECK-NEXT:    addi.d $a1, $sp, 1664
-; CHECK-NEXT:    ldx.b $s5, $a0, $a1
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr4, 7
-; CHECK-NEXT:    xvst $xr0, $sp, 1632
-; CHECK-NEXT:    xvst $xr3, $sp, 1600
-; CHECK-NEXT:    andi $a0, $a0, 63
-; CHECK-NEXT:    addi.d $a1, $sp, 1600
-; CHECK-NEXT:    ldx.b $s6, $a0, $a1
-; CHECK-NEXT:    xvand.v $xr1, $xr1, $xr2
-; CHECK-NEXT:    xvbitseti.w $xr1, $xr1, 5
-; CHECK-NEXT:    movfr2gr.s $a0, $fa1
-; CHECK-NEXT:    xvst $xr0, $sp, 1568
-; CHECK-NEXT:    xvst $xr3, $sp, 1536
-; CHECK-NEXT:    andi $a0, $a0, 63
-; CHECK-NEXT:    addi.d $a1, $sp, 1536
-; CHECK-NEXT:    ldx.b $s7, $a0, $a1
-; CHECK-NEXT:    movfrh2gr.s $a0, $fa1
-; CHECK-NEXT:    xvst $xr0, $sp, 1504
-; CHECK-NEXT:    xvst $xr3, $sp, 1472
-; CHECK-NEXT:    andi $a0, $a0, 63
-; CHECK-NEXT:    addi.d $a1, $sp, 1472
-; CHECK-NEXT:    ldx.b $s8, $a0, $a1
-; CHECK-NEXT:    vpickve2gr.w $a0, $vr1, 2
-; CHECK-NEXT:    xvst $xr0, $sp, 1440
-; CHECK-NEXT:    xvst $xr3, $sp, 1408
-; CHECK-NEXT:    andi $a0, $a0, 63
-; CHECK-NEXT:    addi.d $a1, $sp, 1408
-; CHECK-NEXT:    ldx.b $ra, $a0, $a1
-; CHECK-NEXT:    xvst $xr0, $sp, 1376
-; CHECK-NEXT:    xvst $xr3, $sp, 1344
-; CHECK-NEXT:    vpickve2gr.w $a0, $vr1, 3
-; CHECK-NEXT:    andi $a0, $a0, 63
-; CHECK-NEXT:    addi.d $a1, $sp, 1344
-; CHECK-NEXT:    ldx.b $a3, $a0, $a1
-; CHECK-NEXT:    xvst $xr0, $sp, 1312
-; CHECK-NEXT:    xvst $xr3, $sp, 1280
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr1, 4
-; CHECK-NEXT:    andi $a0, $a0, 63
-; CHECK-NEXT:    addi.d $a1, $sp, 1280
-; CHECK-NEXT:    ldx.b $a2, $a0, $a1
-; CHECK-NEXT:    xvst $xr0, $sp, 1248
-; CHECK-NEXT:    xvst $xr3, $sp, 1216
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr1, 5
-; CHECK-NEXT:    andi $a0, $a0, 63
-; CHECK-NEXT:    addi.d $a1, $sp, 1216
-; CHECK-NEXT:    ldx.b $a1, $a0, $a1
-; CHECK-NEXT:    xvst $xr0, $sp, 1184
-; CHECK-NEXT:    xvst $xr3, $sp, 1152
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr1, 6
-; CHECK-NEXT:    andi $a0, $a0, 63
-; CHECK-NEXT:    addi.d $a5, $sp, 1152
-; CHECK-NEXT:    ldx.b $a0, $a0, $a5
-; CHECK-NEXT:    xvst $xr0, $sp, 1120
-; CHECK-NEXT:    xvst $xr3, $sp, 1088
-; CHECK-NEXT:    vldrepl.b $vr0, $a4, 0
-; CHECK-NEXT:    xvpickve2gr.w $a4, $xr1, 7
-; CHECK-NEXT:    andi $a4, $a4, 63
-; CHECK-NEXT:    addi.d $a5, $sp, 1088
-; CHECK-NEXT:    ldx.b $a4, $a4, $a5
-; CHECK-NEXT:    ld.d $a5, $sp, 56 # 8-byte Folded Reload
-; CHECK-NEXT:    vinsgr2vr.b $vr0, $a5, 1
-; CHECK-NEXT:    ld.d $a5, $sp, 48 # 8-byte Folded Reload
-; CHECK-NEXT:    vinsgr2vr.b $vr0, $a5, 2
-; CHECK-NEXT:    ld.d $a5, $sp, 40 # 8-byte Folded Reload
-; CHECK-NEXT:    vinsgr2vr.b $vr0, $a5, 3
-; CHECK-NEXT:    ld.d $a5, $sp, 32 # 8-byte Folded Reload
-; CHECK-NEXT:    vinsgr2vr.b $vr0, $a5, 4
-; CHECK-NEXT:    ld.d $a5, $sp, 24 # 8-byte Folded Reload
-; CHECK-NEXT:    vinsgr2vr.b $vr0, $a5, 5
-; CHECK-NEXT:    vinsgr2vr.b $vr0, $a6, 6
-; CHECK-NEXT:    vinsgr2vr.b $vr0, $a7, 7
-; CHECK-NEXT:    vinsgr2vr.b $vr0, $t0, 8
-; CHECK-NEXT:    vinsgr2vr.b $vr0, $t1, 9
-; CHECK-NEXT:    vinsgr2vr.b $vr0, $t2, 10
-; CHECK-NEXT:    vinsgr2vr.b $vr0, $t3, 11
-; CHECK-NEXT:    vinsgr2vr.b $vr0, $t5, 12
-; CHECK-NEXT:    vldrepl.b $vr1, $t8, 0
-; CHECK-NEXT:    vinsgr2vr.b $vr0, $t4, 13
-; CHECK-NEXT:    vinsgr2vr.b $vr0, $t6, 14
-; CHECK-NEXT:    vinsgr2vr.b $vr0, $t7, 15
-; CHECK-NEXT:    vinsgr2vr.b $vr1, $s0, 1
-; CHECK-NEXT:    vinsgr2vr.b $vr1, $s1, 2
-; CHECK-NEXT:    vinsgr2vr.b $vr1, $s2, 3
-; CHECK-NEXT:    vinsgr2vr.b $vr1, $s3, 4
-; CHECK-NEXT:    vinsgr2vr.b $vr1, $s4, 5
-; CHECK-NEXT:    vinsgr2vr.b $vr1, $s5, 6
-; CHECK-NEXT:    vinsgr2vr.b $vr1, $s6, 7
-; CHECK-NEXT:    vinsgr2vr.b $vr1, $s7, 8
-; CHECK-NEXT:    vinsgr2vr.b $vr1, $s8, 9
-; CHECK-NEXT:    vinsgr2vr.b $vr1, $ra, 10
-; CHECK-NEXT:    vinsgr2vr.b $vr1, $a3, 11
-; CHECK-NEXT:    vinsgr2vr.b $vr1, $a2, 12
-; CHECK-NEXT:    vinsgr2vr.b $vr1, $a1, 13
-; CHECK-NEXT:    vinsgr2vr.b $vr1, $a0, 14
-; CHECK-NEXT:    vinsgr2vr.b $vr1, $a4, 15
-; CHECK-NEXT:    xvpermi.q $xr0, $xr1, 2
-; CHECK-NEXT:    addi.d $sp, $fp, -2048
-; CHECK-NEXT:    addi.d $sp, $sp, -160
-; CHECK-NEXT:    addi.d $sp, $sp, 176
-; CHECK-NEXT:    ld.d $s8, $sp, 1944 # 8-byte Folded Reload
-; CHECK-NEXT:    ld.d $s7, $sp, 1952 # 8-byte Folded Reload
-; CHECK-NEXT:    ld.d $s6, $sp, 1960 # 8-byte Folded Reload
-; CHECK-NEXT:    ld.d $s5, $sp, 1968 # 8-byte Folded Reload
-; CHECK-NEXT:    ld.d $s4, $sp, 1976 # 8-byte Folded Reload
-; CHECK-NEXT:    ld.d $s3, $sp, 1984 # 8-byte Folded Reload
-; CHECK-NEXT:    ld.d $s2, $sp, 1992 # 8-byte Folded Reload
-; CHECK-NEXT:    ld.d $s1, $sp, 2000 # 8-byte Folded Reload
-; CHECK-NEXT:    ld.d $s0, $sp, 2008 # 8-byte Folded Reload
-; CHECK-NEXT:    ld.d $fp, $sp, 2016 # 8-byte Folded Reload
-; CHECK-NEXT:    ld.d $ra, $sp, 2024 # 8-byte Folded Reload
-; CHECK-NEXT:    addi.d $sp, $sp, 2032
+; CHECK-NEXT:    xvandi.b $xr2, $xr2, 31
+; CHECK-NEXT:    xvshuf.b $xr0, $xr0, $xr1, $xr2
 ; CHECK-NEXT:    ret
 entry:
   %v4 = bitcast <4 x i64> %c to <32 x i8>
@@ -414,143 +130,9 @@ entry:
 define <4 x i64> @lasx_xvshuf_h(<4 x i64> %a, <4 x i64> %b, <4 x i64> %c) nounwind {
 ; CHECK-LABEL: lasx_xvshuf_h:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    addi.d $sp, $sp, -1088
-; CHECK-NEXT:    st.d $ra, $sp, 1080 # 8-byte Folded Spill
-; CHECK-NEXT:    st.d $fp, $sp, 1072 # 8-byte Folded Spill
-; CHECK-NEXT:    addi.d $fp, $sp, 1088
-; CHECK-NEXT:    bstrins.d $sp, $zero, 4, 0
-; CHECK-NEXT:    xvori.b $xr3, $xr1, 0
-; CHECK-NEXT:    xvpermi.q $xr3, $xr2, 32
-; CHECK-NEXT:    xvpermi.q $xr1, $xr2, 49
-; CHECK-NEXT:    xvpermi.q $xr2, $xr0, 1
-; CHECK-NEXT:    vext2xv.wu.hu $xr2, $xr2
-; CHECK-NEXT:    vext2xv.wu.hu $xr0, $xr0
-; CHECK-NEXT:    xvrepli.w $xr4, 15
-; CHECK-NEXT:    movfr2gr.s $a1, $fa0
-; CHECK-NEXT:    xvst $xr1, $sp, 1024
-; CHECK-NEXT:    xvst $xr3, $sp, 992
-; CHECK-NEXT:    addi.d $a0, $sp, 992
-; CHECK-NEXT:    bstrins.d $a0, $a1, 4, 1
-; CHECK-NEXT:    movfrh2gr.s $a1, $fa0
-; CHECK-NEXT:    xvst $xr1, $sp, 960
-; CHECK-NEXT:    xvst $xr3, $sp, 928
-; CHECK-NEXT:    addi.d $a2, $sp, 928
-; CHECK-NEXT:    bstrins.d $a2, $a1, 4, 1
-; CHECK-NEXT:    ld.h $a1, $a2, 0
-; CHECK-NEXT:    vpickve2gr.w $a2, $vr0, 2
-; CHECK-NEXT:    xvst $xr1, $sp, 896
-; CHECK-NEXT:    xvst $xr3, $sp, 864
-; CHECK-NEXT:    addi.d $a3, $sp, 864
-; CHECK-NEXT:    bstrins.d $a3, $a2, 4, 1
-; CHECK-NEXT:    ld.h $a2, $a3, 0
-; CHECK-NEXT:    vpickve2gr.w $a3, $vr0, 3
-; CHECK-NEXT:    xvst $xr1, $sp, 832
-; CHECK-NEXT:    xvst $xr3, $sp, 800
-; CHECK-NEXT:    addi.d $a4, $sp, 800
-; CHECK-NEXT:    bstrins.d $a4, $a3, 4, 1
-; CHECK-NEXT:    ld.h $a3, $a4, 0
-; CHECK-NEXT:    xvpickve2gr.w $a4, $xr0, 4
-; CHECK-NEXT:    xvst $xr1, $sp, 768
-; CHECK-NEXT:    xvst $xr3, $sp, 736
-; CHECK-NEXT:    addi.d $a5, $sp, 736
-; CHECK-NEXT:    bstrins.d $a5, $a4, 4, 1
-; CHECK-NEXT:    ld.h $a5, $a5, 0
-; CHECK-NEXT:    xvpickve2gr.w $a4, $xr0, 5
-; CHECK-NEXT:    xvst $xr1, $sp, 704
-; CHECK-NEXT:    xvst $xr3, $sp, 672
-; CHECK-NEXT:    addi.d $a6, $sp, 672
-; CHECK-NEXT:    bstrins.d $a6, $a4, 4, 1
-; CHECK-NEXT:    ld.h $a4, $a6, 0
-; CHECK-NEXT:    xvpickve2gr.w $a6, $xr0, 6
-; CHECK-NEXT:    xvst $xr1, $sp, 640
-; CHECK-NEXT:    xvst $xr3, $sp, 608
-; CHECK-NEXT:    addi.d $a7, $sp, 608
-; CHECK-NEXT:    bstrins.d $a7, $a6, 4, 1
-; CHECK-NEXT:    ld.h $a6, $a7, 0
-; CHECK-NEXT:    xvpickve2gr.w $a7, $xr0, 7
-; CHECK-NEXT:    xvst $xr1, $sp, 576
-; CHECK-NEXT:    xvst $xr3, $sp, 544
-; CHECK-NEXT:    addi.d $t0, $sp, 544
-; CHECK-NEXT:    bstrins.d $t0, $a7, 4, 1
-; CHECK-NEXT:    ld.h $a7, $t0, 0
-; CHECK-NEXT:    xvand.v $xr0, $xr2, $xr4
-; CHECK-NEXT:    xvbitseti.w $xr0, $xr0, 4
-; CHECK-NEXT:    movfr2gr.s $t0, $fa0
-; CHECK-NEXT:    xvst $xr1, $sp, 512
-; CHECK-NEXT:    xvst $xr3, $sp, 480
-; CHECK-NEXT:    andi $t0, $t0, 31
-; CHECK-NEXT:    addi.d $t1, $sp, 480
-; CHECK-NEXT:    alsl.d $t0, $t0, $t1, 1
-; CHECK-NEXT:    movfrh2gr.s $t1, $fa0
-; CHECK-NEXT:    xvst $xr1, $sp, 448
-; CHECK-NEXT:    xvst $xr3, $sp, 416
-; CHECK-NEXT:    andi $t1, $t1, 31
-; CHECK-NEXT:    slli.d $t1, $t1, 1
-; CHECK-NEXT:    addi.d $t2, $sp, 416
-; CHECK-NEXT:    ldx.h $t1, $t1, $t2
-; CHECK-NEXT:    vpickve2gr.w $t2, $vr0, 2
-; CHECK-NEXT:    xvst $xr1, $sp, 384
-; CHECK-NEXT:    xvst $xr3, $sp, 352
-; CHECK-NEXT:    andi $t2, $t2, 31
-; CHECK-NEXT:    slli.d $t2, $t2, 1
-; CHECK-NEXT:    addi.d $t3, $sp, 352
-; CHECK-NEXT:    ldx.h $t2, $t2, $t3
-; CHECK-NEXT:    vpickve2gr.w $t3, $vr0, 3
-; CHECK-NEXT:    xvst $xr1, $sp, 320
-; CHECK-NEXT:    xvst $xr3, $sp, 288
-; CHECK-NEXT:    andi $t3, $t3, 31
-; CHECK-NEXT:    slli.d $t3, $t3, 1
-; CHECK-NEXT:    addi.d $t4, $sp, 288
-; CHECK-NEXT:    ldx.h $t3, $t3, $t4
-; CHECK-NEXT:    xvpickve2gr.w $t4, $xr0, 4
-; CHECK-NEXT:    xvst $xr1, $sp, 256
-; CHECK-NEXT:    xvst $xr3, $sp, 224
-; CHECK-NEXT:    andi $t4, $t4, 31
-; CHECK-NEXT:    slli.d $t4, $t4, 1
-; CHECK-NEXT:    addi.d $t5, $sp, 224
-; CHECK-NEXT:    ldx.h $t4, $t4, $t5
-; CHECK-NEXT:    xvpickve2gr.w $t5, $xr0, 5
-; CHECK-NEXT:    xvst $xr1, $sp, 192
-; CHECK-NEXT:    xvst $xr3, $sp, 160
-; CHECK-NEXT:    andi $t5, $t5, 31
-; CHECK-NEXT:    slli.d $t5, $t5, 1
-; CHECK-NEXT:    addi.d $t6, $sp, 160
-; CHECK-NEXT:    ldx.h $t5, $t5, $t6
-; CHECK-NEXT:    xvpickve2gr.w $t6, $xr0, 6
-; CHECK-NEXT:    xvst $xr1, $sp, 128
-; CHECK-NEXT:    xvst $xr3, $sp, 96
-; CHECK-NEXT:    andi $t6, $t6, 31
-; CHECK-NEXT:    slli.d $t6, $t6, 1
-; CHECK-NEXT:    addi.d $t7, $sp, 96
-; CHECK-NEXT:    ldx.h $t6, $t6, $t7
-; CHECK-NEXT:    xvpickve2gr.w $t7, $xr0, 7
-; CHECK-NEXT:    xvst $xr1, $sp, 64
-; CHECK-NEXT:    xvst $xr3, $sp, 32
-; CHECK-NEXT:    andi $t7, $t7, 31
-; CHECK-NEXT:    vldrepl.h $vr0, $a0, 0
-; CHECK-NEXT:    slli.d $a0, $t7, 1
-; CHECK-NEXT:    addi.d $t7, $sp, 32
-; CHECK-NEXT:    ldx.h $a0, $a0, $t7
-; CHECK-NEXT:    vinsgr2vr.h $vr0, $a1, 1
-; CHECK-NEXT:    vinsgr2vr.h $vr0, $a2, 2
-; CHECK-NEXT:    vinsgr2vr.h $vr0, $a3, 3
-; CHECK-NEXT:    vinsgr2vr.h $vr0, $a5, 4
-; CHECK-NEXT:    vldrepl.h $vr1, $t0, 0
-; CHECK-NEXT:    vinsgr2vr.h $vr0, $a4, 5
-; CHECK-NEXT:    vinsgr2vr.h $vr0, $a6, 6
-; CHECK-NEXT:    vinsgr2vr.h $vr0, $a7, 7
-; CHECK-NEXT:    vinsgr2vr.h $vr1, $t1, 1
-; CHECK-NEXT:    vinsgr2vr.h $vr1, $t2, 2
-; CHECK-NEXT:    vinsgr2vr.h $vr1, $t3, 3
-; CHECK-NEXT:    vinsgr2vr.h $vr1, $t4, 4
-; CHECK-NEXT:    vinsgr2vr.h $vr1, $t5, 5
-; CHECK-NEXT:    vinsgr2vr.h $vr1, $t6, 6
-; CHECK-NEXT:    vinsgr2vr.h $vr1, $a0, 7
-; CHECK-NEXT:    xvpermi.q $xr0, $xr1, 2
-; CHECK-NEXT:    addi.d $sp, $fp, -1088
-; CHECK-NEXT:    ld.d $fp, $sp, 1072 # 8-byte Folded Reload
-; CHECK-NEXT:    ld.d $ra, $sp, 1080 # 8-byte Folded Reload
-; CHECK-NEXT:    addi.d $sp, $sp, 1088
+; CHECK-NEXT:    xvrepli.h $xr3, 15
+; CHECK-NEXT:    xvand.v $xr0, $xr0, $xr3
+; CHECK-NEXT:    xvshuf.h $xr0, $xr1, $xr2
 ; CHECK-NEXT:    ret
 entry:
   %v4 = bitcast <4 x i64> %a to <16 x i16>
@@ -617,81 +199,9 @@ entry:
 define <4 x i64> @lasx_xvshuf_w(<4 x i64> %a, <4 x i64> %b, <4 x i64> %c) nounwind {
 ; CHECK-LABEL: lasx_xvshuf_w:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    addi.d $sp, $sp, -576
-; CHECK-NEXT:    st.d $ra, $sp, 568 # 8-byte Folded Spill
-; CHECK-NEXT:    st.d $fp, $sp, 560 # 8-byte Folded Spill
-; CHECK-NEXT:    addi.d $fp, $sp, 576
-; CHECK-NEXT:    bstrins.d $sp, $zero, 4, 0
-; CHECK-NEXT:    xvori.b $xr3, $xr1, 0
-; CHECK-NEXT:    xvpermi.q $xr3, $xr2, 32
-; CHECK-NEXT:    xvpermi.q $xr1, $xr2, 49
-; CHECK-NEXT:    xvrepli.w $xr2, 7
-; CHECK-NEXT:    xvand.v $xr2, $xr0, $xr2
-; CHECK-NEXT:    movfr2gr.s $a0, $fa0
-; CHECK-NEXT:    xvst $xr1, $sp, 512
-; CHECK-NEXT:    xvst $xr3, $sp, 480
-; CHECK-NEXT:    addi.d $a1, $sp, 480
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 2
-; CHECK-NEXT:    movfrh2gr.s $a0, $fa0
-; CHECK-NEXT:    xvst $xr1, $sp, 448
-; CHECK-NEXT:    xvst $xr3, $sp, 416
-; CHECK-NEXT:    addi.d $a2, $sp, 416
-; CHECK-NEXT:    bstrins.d $a2, $a0, 4, 2
-; CHECK-NEXT:    ld.w $a0, $a2, 0
-; CHECK-NEXT:    vpickve2gr.w $a2, $vr0, 2
-; CHECK-NEXT:    xvst $xr1, $sp, 384
-; CHECK-NEXT:    xvst $xr3, $sp, 352
-; CHECK-NEXT:    addi.d $a3, $sp, 352
-; CHECK-NEXT:    bstrins.d $a3, $a2, 4, 2
-; CHECK-NEXT:    ld.w $a2, $a3, 0
-; CHECK-NEXT:    vpickve2gr.w $a3, $vr0, 3
-; CHECK-NEXT:    xvst $xr1, $sp, 320
-; CHECK-NEXT:    xvst $xr3, $sp, 288
-; CHECK-NEXT:    addi.d $a4, $sp, 288
-; CHECK-NEXT:    bstrins.d $a4, $a3, 4, 2
-; CHECK-NEXT:    ld.w $a3, $a4, 0
-; CHECK-NEXT:    xvpermi.q $xr0, $xr2, 1
-; CHECK-NEXT:    vbitseti.w $vr0, $vr0, 3
-; CHECK-NEXT:    movfr2gr.s $a4, $fa0
-; CHECK-NEXT:    xvst $xr1, $sp, 256
-; CHECK-NEXT:    xvst $xr3, $sp, 224
-; CHECK-NEXT:    andi $a4, $a4, 15
-; CHECK-NEXT:    slli.d $a4, $a4, 2
-; CHECK-NEXT:    movfrh2gr.s $a5, $fa0
-; CHECK-NEXT:    xvst $xr1, $sp, 192
-; CHECK-NEXT:    xvst $xr3, $sp, 160
-; CHECK-NEXT:    andi $a5, $a5, 15
-; CHECK-NEXT:    slli.d $a5, $a5, 2
-; CHECK-NEXT:    addi.d $a6, $sp, 160
-; CHECK-NEXT:    ldx.w $a5, $a5, $a6
-; CHECK-NEXT:    vpickve2gr.w $a6, $vr0, 2
-; CHECK-NEXT:    xvst $xr1, $sp, 128
-; CHECK-NEXT:    xvst $xr3, $sp, 96
-; CHECK-NEXT:    andi $a6, $a6, 15
-; CHECK-NEXT:    slli.d $a6, $a6, 2
-; CHECK-NEXT:    addi.d $a7, $sp, 96
-; CHECK-NEXT:    ldx.w $a6, $a6, $a7
-; CHECK-NEXT:    vpickve2gr.w $a7, $vr0, 3
-; CHECK-NEXT:    xvst $xr1, $sp, 64
-; CHECK-NEXT:    xvst $xr3, $sp, 32
-; CHECK-NEXT:    andi $a7, $a7, 15
-; CHECK-NEXT:    slli.d $a7, $a7, 2
-; CHECK-NEXT:    addi.d $t0, $sp, 32
-; CHECK-NEXT:    fld.s $fa0, $a1, 0
-; CHECK-NEXT:    ldx.w $a1, $a7, $t0
-; CHECK-NEXT:    addi.d $a7, $sp, 224
-; CHECK-NEXT:    fldx.s $fa1, $a4, $a7
-; CHECK-NEXT:    vinsgr2vr.w $vr0, $a0, 1
-; CHECK-NEXT:    vinsgr2vr.w $vr0, $a2, 2
-; CHECK-NEXT:    vinsgr2vr.w $vr0, $a3, 3
-; CHECK-NEXT:    vinsgr2vr.w $vr1, $a5, 1
-; CHECK-NEXT:    vinsgr2vr.w $vr1, $a6, 2
-; CHECK-NEXT:    vinsgr2vr.w $vr1, $a1, 3
-; CHECK-NEXT:    xvpermi.q $xr0, $xr1, 2
-; CHECK-NEXT:    addi.d $sp, $fp, -576
-; CHECK-NEXT:    ld.d $fp, $sp, 560 # 8-byte Folded Reload
-; CHECK-NEXT:    ld.d $ra, $sp, 568 # 8-byte Folded Reload
-; CHECK-NEXT:    addi.d $sp, $sp, 576
+; CHECK-NEXT:    xvrepli.w $xr3, 7
+; CHECK-NEXT:    xvand.v $xr0, $xr0, $xr3
+; CHECK-NEXT:    xvshuf.w $xr0, $xr1, $xr2
 ; CHECK-NEXT:    ret
 entry:
   %v4 = shufflevector <4 x i64> %c, <4 x i64> %b, <8 x i32> <i32 0, i32 1, i32 4, i32 5, i32 2, i32 3, i32 6, i32 7>
@@ -731,54 +241,9 @@ entry:
 define <4 x i64> @lasx_xvshuf_d(<4 x i64> %a, <4 x i64> %b, <4 x i64> %c) nounwind {
 ; CHECK-LABEL: lasx_xvshuf_d:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    addi.d $sp, $sp, -320
-; CHECK-NEXT:    st.d $ra, $sp, 312 # 8-byte Folded Spill
-; CHECK-NEXT:    st.d $fp, $sp, 304 # 8-byte Folded Spill
-; CHECK-NEXT:    addi.d $fp, $sp, 320
-; CHECK-NEXT:    bstrins.d $sp, $zero, 4, 0
-; CHECK-NEXT:    xvori.b $xr3, $xr1, 0
-; CHECK-NEXT:    xvpermi.q $xr3, $xr2, 32
-; CHECK-NEXT:    xvpermi.q $xr1, $xr2, 49
-; CHECK-NEXT:    xvrepli.d $xr2, 3
-; CHECK-NEXT:    xvand.v $xr0, $xr0, $xr2
-; CHECK-NEXT:    xvpickev.w $xr2, $xr0, $xr0
-; CHECK-NEXT:    xvpermi.d $xr2, $xr2, 216
-; CHECK-NEXT:    movfr2gr.s $a0, $fa2
-; CHECK-NEXT:    xvst $xr1, $sp, 64
-; CHECK-NEXT:    xvst $xr3, $sp, 32
-; CHECK-NEXT:    addi.d $a1, $sp, 32
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 3
-; CHECK-NEXT:    movfrh2gr.s $a0, $fa2
-; CHECK-NEXT:    xvst $xr1, $sp, 128
-; CHECK-NEXT:    xvst $xr3, $sp, 96
-; CHECK-NEXT:    addi.d $a2, $sp, 96
-; CHECK-NEXT:    bstrins.d $a2, $a0, 4, 3
-; CHECK-NEXT:    ld.d $a0, $a2, 0
-; CHECK-NEXT:    xvpermi.q $xr0, $xr0, 1
-; CHECK-NEXT:    vshuf4i.w $vr0, $vr0, 8
-; CHECK-NEXT:    vbitseti.w $vr0, $vr0, 2
-; CHECK-NEXT:    movfr2gr.s $a2, $fa0
-; CHECK-NEXT:    xvst $xr1, $sp, 192
-; CHECK-NEXT:    xvst $xr3, $sp, 160
-; CHECK-NEXT:    andi $a2, $a2, 7
-; CHECK-NEXT:    slli.d $a2, $a2, 3
-; CHECK-NEXT:    movfrh2gr.s $a3, $fa0
-; CHECK-NEXT:    xvst $xr1, $sp, 256
-; CHECK-NEXT:    xvst $xr3, $sp, 224
-; CHECK-NEXT:    andi $a3, $a3, 7
-; CHECK-NEXT:    slli.d $a3, $a3, 3
-; CHECK-NEXT:    addi.d $a4, $sp, 224
-; CHECK-NEXT:    ldx.d $a3, $a3, $a4
-; CHECK-NEXT:    fld.d $fa0, $a1, 0
-; CHECK-NEXT:    addi.d $a1, $sp, 160
-; CHECK-NEXT:    fldx.d $fa1, $a2, $a1
-; CHECK-NEXT:    vinsgr2vr.d $vr0, $a0, 1
-; CHECK-NEXT:    vinsgr2vr.d $vr1, $a3, 1
-; CHECK-NEXT:    xvpermi.q $xr0, $xr1, 2
-; CHECK-NEXT:    addi.d $sp, $fp, -320
-; CHECK-NEXT:    ld.d $fp, $sp, 304 # 8-byte Folded Reload
-; CHECK-NEXT:    ld.d $ra, $sp, 312 # 8-byte Folded Reload
-; CHECK-NEXT:    addi.d $sp, $sp, 320
+; CHECK-NEXT:    xvrepli.d $xr3, 3
+; CHECK-NEXT:    xvand.v $xr0, $xr0, $xr3
+; CHECK-NEXT:    xvshuf.d $xr0, $xr1, $xr2
 ; CHECK-NEXT:    ret
 entry:
   %x.i.i = shufflevector <4 x i64> %c, <4 x i64> %b, <8 x i32> <i32 0, i32 1, i32 4, i32 5, i32 2, i32 3, i32 6, i32 7>
@@ -805,73 +270,10 @@ entry:
 define <8 x float> @var_shuffle_v8f32(<8 x float> %a, <8 x float> %b, <8 x i32> %idx) nounwind {
 ; CHECK-LABEL: var_shuffle_v8f32:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    addi.d $sp, $sp, -576
-; CHECK-NEXT:    st.d $ra, $sp, 568 # 8-byte Folded Spill
-; CHECK-NEXT:    st.d $fp, $sp, 560 # 8-byte Folded Spill
-; CHECK-NEXT:    addi.d $fp, $sp, 576
-; CHECK-NEXT:    bstrins.d $sp, $zero, 4, 0
-; CHECK-NEXT:    xvori.b $xr3, $xr1, 0
-; CHECK-NEXT:    xvpermi.q $xr3, $xr0, 32
-; CHECK-NEXT:    xvpermi.q $xr1, $xr0, 49
-; CHECK-NEXT:    movfr2gr.s $a0, $fa2
-; CHECK-NEXT:    xvst $xr1, $sp, 512
-; CHECK-NEXT:    xvst $xr3, $sp, 480
-; CHECK-NEXT:    addi.d $a1, $sp, 480
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 2
-; CHECK-NEXT:    fld.s $fa0, $a1, 0
-; CHECK-NEXT:    movfrh2gr.s $a0, $fa2
-; CHECK-NEXT:    xvst $xr1, $sp, 448
-; CHECK-NEXT:    xvst $xr3, $sp, 416
-; CHECK-NEXT:    addi.d $a1, $sp, 416
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 2
-; CHECK-NEXT:    fld.s $fa4, $a1, 0
-; CHECK-NEXT:    vpickve2gr.w $a0, $vr2, 2
-; CHECK-NEXT:    xvst $xr1, $sp, 384
-; CHECK-NEXT:    xvst $xr3, $sp, 352
-; CHECK-NEXT:    addi.d $a1, $sp, 352
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 2
-; CHECK-NEXT:    fld.s $fa5, $a1, 0
-; CHECK-NEXT:    vpickve2gr.w $a0, $vr2, 3
-; CHECK-NEXT:    xvst $xr1, $sp, 320
-; CHECK-NEXT:    xvst $xr3, $sp, 288
-; CHECK-NEXT:    addi.d $a1, $sp, 288
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 2
-; CHECK-NEXT:    fld.s $fa6, $a1, 0
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr2, 4
-; CHECK-NEXT:    xvst $xr1, $sp, 256
-; CHECK-NEXT:    xvst $xr3, $sp, 224
-; CHECK-NEXT:    addi.d $a1, $sp, 224
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 2
-; CHECK-NEXT:    fld.s $fa7, $a1, 32
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr2, 5
-; CHECK-NEXT:    xvst $xr1, $sp, 192
-; CHECK-NEXT:    xvst $xr3, $sp, 160
-; CHECK-NEXT:    addi.d $a1, $sp, 160
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 2
-; CHECK-NEXT:    fld.s $ft0, $a1, 32
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr2, 6
-; CHECK-NEXT:    xvst $xr1, $sp, 128
-; CHECK-NEXT:    xvst $xr3, $sp, 96
-; CHECK-NEXT:    addi.d $a1, $sp, 96
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 2
-; CHECK-NEXT:    fld.s $ft1, $a1, 32
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr2, 7
-; CHECK-NEXT:    xvst $xr1, $sp, 64
-; CHECK-NEXT:    xvst $xr3, $sp, 32
-; CHECK-NEXT:    addi.d $a1, $sp, 32
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 2
-; CHECK-NEXT:    fld.s $fa1, $a1, 32
-; CHECK-NEXT:    vextrins.w $vr7, $vr8, 16
-; CHECK-NEXT:    vextrins.w $vr7, $vr9, 32
-; CHECK-NEXT:    vextrins.w $vr7, $vr1, 48
-; CHECK-NEXT:    vextrins.w $vr0, $vr4, 16
-; CHECK-NEXT:    vextrins.w $vr0, $vr5, 32
-; CHECK-NEXT:    vextrins.w $vr0, $vr6, 48
-; CHECK-NEXT:    xvpermi.q $xr0, $xr7, 2
-; CHECK-NEXT:    addi.d $sp, $fp, -576
-; CHECK-NEXT:    ld.d $fp, $sp, 560 # 8-byte Folded Reload
-; CHECK-NEXT:    ld.d $ra, $sp, 568 # 8-byte Folded Reload
-; CHECK-NEXT:    addi.d $sp, $sp, 576
+; CHECK-NEXT:    xvrepli.w $xr3, 7
+; CHECK-NEXT:    xvand.v $xr2, $xr2, $xr3
+; CHECK-NEXT:    xvshuf.w $xr2, $xr1, $xr0
+; CHECK-NEXT:    xvori.b $xr0, $xr2, 0
 ; CHECK-NEXT:    ret
 entry:
   %x = shufflevector <8 x float> %a, <8 x float> %b, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 10, i32 11, i32 4, i32 5, i32 6, i32 7, i32 12, i32 13, i32 14, i32 15>
@@ -917,45 +319,10 @@ entry:
 define <4 x double> @var_shuffle_v4f64(<4 x double> %a, <4 x double> %b, <4 x i64> %idx) nounwind {
 ; CHECK-LABEL: var_shuffle_v4f64:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    addi.d $sp, $sp, -320
-; CHECK-NEXT:    st.d $ra, $sp, 312 # 8-byte Folded Spill
-; CHECK-NEXT:    st.d $fp, $sp, 304 # 8-byte Folded Spill
-; CHECK-NEXT:    addi.d $fp, $sp, 320
-; CHECK-NEXT:    bstrins.d $sp, $zero, 4, 0
-; CHECK-NEXT:    xvori.b $xr3, $xr1, 0
-; CHECK-NEXT:    xvpermi.q $xr3, $xr0, 32
-; CHECK-NEXT:    xvpermi.q $xr1, $xr0, 49
-; CHECK-NEXT:    movfr2gr.d $a0, $fa2
-; CHECK-NEXT:    addi.d $a1, $sp, 224
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 3
-; CHECK-NEXT:    xvst $xr1, $sp, 256
-; CHECK-NEXT:    xvst $xr3, $sp, 224
-; CHECK-NEXT:    fld.d $fa0, $a1, 0
-; CHECK-NEXT:    vpickve2gr.d $a0, $vr2, 1
-; CHECK-NEXT:    addi.d $a1, $sp, 160
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 3
-; CHECK-NEXT:    xvst $xr1, $sp, 192
-; CHECK-NEXT:    xvst $xr3, $sp, 160
-; CHECK-NEXT:    fld.d $fa4, $a1, 0
-; CHECK-NEXT:    xvpickve2gr.d $a0, $xr2, 2
-; CHECK-NEXT:    addi.d $a1, $sp, 96
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 3
-; CHECK-NEXT:    xvst $xr1, $sp, 128
-; CHECK-NEXT:    xvst $xr3, $sp, 96
-; CHECK-NEXT:    fld.d $fa5, $a1, 32
-; CHECK-NEXT:    xvpickve2gr.d $a0, $xr2, 3
-; CHECK-NEXT:    addi.d $a1, $sp, 32
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 3
-; CHECK-NEXT:    xvst $xr1, $sp, 64
-; CHECK-NEXT:    xvst $xr3, $sp, 32
-; CHECK-NEXT:    fld.d $fa1, $a1, 32
-; CHECK-NEXT:    vextrins.d $vr5, $vr1, 16
-; CHECK-NEXT:    vextrins.d $vr0, $vr4, 16
-; CHECK-NEXT:    xvpermi.q $xr0, $xr5, 2
-; CHECK-NEXT:    addi.d $sp, $fp, -320
-; CHECK-NEXT:    ld.d $fp, $sp, 304 # 8-byte Folded Reload
-; CHECK-NEXT:    ld.d $ra, $sp, 312 # 8-byte Folded Reload
-; CHECK-NEXT:    addi.d $sp, $sp, 320
+; CHECK-NEXT:    xvrepli.d $xr3, 3
+; CHECK-NEXT:    xvand.v $xr2, $xr2, $xr3
+; CHECK-NEXT:    xvshuf.d $xr2, $xr1, $xr0
+; CHECK-NEXT:    xvori.b $xr0, $xr2, 0
 ; CHECK-NEXT:    ret
 entry:
   %x = shufflevector <4 x double> %a, <4 x double> %b, <8 x i32> <i32 0, i32 1, i32 4, i32 5, i32 2, i32 3, i32 6, i32 7>
@@ -984,45 +351,12 @@ entry:
 define <4 x i64> @var_shuffle_v4i64_low_lanes(<4 x i64> %a, <4 x i64> %b, <4 x i64> %idx) nounwind {
 ; CHECK-LABEL: var_shuffle_v4i64_low_lanes:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    addi.d $sp, $sp, -320
-; CHECK-NEXT:    st.d $ra, $sp, 312 # 8-byte Folded Spill
-; CHECK-NEXT:    st.d $fp, $sp, 304 # 8-byte Folded Spill
-; CHECK-NEXT:    addi.d $fp, $sp, 320
-; CHECK-NEXT:    bstrins.d $sp, $zero, 4, 0
-; CHECK-NEXT:    xvori.b $xr3, $xr1, 0
-; CHECK-NEXT:    xvpermi.q $xr3, $xr0, 32
-; CHECK-NEXT:    xvpermi.q $xr1, $xr0, 49
-; CHECK-NEXT:    movfr2gr.d $a0, $fa2
-; CHECK-NEXT:    addi.d $a1, $sp, 224
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 3
-; CHECK-NEXT:    xvst $xr1, $sp, 256
-; CHECK-NEXT:    xvst $xr3, $sp, 224
-; CHECK-NEXT:    vpickve2gr.d $a0, $vr2, 1
-; CHECK-NEXT:    addi.d $a2, $sp, 160
-; CHECK-NEXT:    bstrins.d $a2, $a0, 4, 3
-; CHECK-NEXT:    xvst $xr1, $sp, 192
-; CHECK-NEXT:    xvst $xr3, $sp, 160
-; CHECK-NEXT:    ld.d $a0, $a2, 0
-; CHECK-NEXT:    xvpickve2gr.d $a2, $xr2, 2
-; CHECK-NEXT:    addi.d $a3, $sp, 96
-; CHECK-NEXT:    bstrins.d $a3, $a2, 4, 3
-; CHECK-NEXT:    xvst $xr1, $sp, 128
-; CHECK-NEXT:    xvst $xr3, $sp, 96
-; CHECK-NEXT:    xvpickve2gr.d $a2, $xr2, 3
-; CHECK-NEXT:    addi.d $a4, $sp, 32
-; CHECK-NEXT:    bstrins.d $a4, $a2, 4, 3
-; CHECK-NEXT:    xvst $xr1, $sp, 64
-; CHECK-NEXT:    xvst $xr3, $sp, 32
-; CHECK-NEXT:    ld.d $a2, $a4, 0
-; CHECK-NEXT:    fld.d $fa1, $a3, 0
-; CHECK-NEXT:    fld.d $fa0, $a1, 0
-; CHECK-NEXT:    vinsgr2vr.d $vr1, $a2, 1
-; CHECK-NEXT:    vinsgr2vr.d $vr0, $a0, 1
-; CHECK-NEXT:    xvpermi.q $xr0, $xr1, 2
-; CHECK-NEXT:    addi.d $sp, $fp, -320
-; CHECK-NEXT:    ld.d $fp, $sp, 304 # 8-byte Folded Reload
-; CHECK-NEXT:    ld.d $ra, $sp, 312 # 8-byte Folded Reload
-; CHECK-NEXT:    addi.d $sp, $sp, 320
+; CHECK-NEXT:    xvrepli.d $xr3, 3
+; CHECK-NEXT:    xvand.v $xr2, $xr2, $xr3
+; CHECK-NEXT:    xvpermi.d $xr0, $xr0, 68
+; CHECK-NEXT:    xvpermi.d $xr1, $xr1, 68
+; CHECK-NEXT:    xvshuf.d $xr2, $xr1, $xr0
+; CHECK-NEXT:    xvori.b $xr0, $xr2, 0
 ; CHECK-NEXT:    ret
 entry:
   %x = shufflevector <4 x i64> %a, <4 x i64> %b, <8 x i32> <i32 0, i32 1, i32 4, i32 5, i32 2, i32 3, i32 6, i32 7>
@@ -1115,30 +449,12 @@ entry:
 define <4 x i64> @var_shuffle_v4i64_undef_mask_elt(<4 x i64> %a, <4 x i64> %b, <4 x i64> %idx) nounwind {
 ; CHECK-LABEL: var_shuffle_v4i64_undef_mask_elt:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    addi.d $sp, $sp, -192
-; CHECK-NEXT:    st.d $ra, $sp, 184 # 8-byte Folded Spill
-; CHECK-NEXT:    st.d $fp, $sp, 176 # 8-byte Folded Spill
-; CHECK-NEXT:    addi.d $fp, $sp, 192
-; CHECK-NEXT:    bstrins.d $sp, $zero, 4, 0
-; CHECK-NEXT:    xvpickev.w $xr2, $xr2, $xr2
-; CHECK-NEXT:    xvpermi.d $xr2, $xr2, 216
-; CHECK-NEXT:    movfr2gr.s $a0, $fa2
-; CHECK-NEXT:    xvst $xr1, $sp, 128
-; CHECK-NEXT:    xvst $xr0, $sp, 96
-; CHECK-NEXT:    addi.d $a1, $sp, 96
-; CHECK-NEXT:    bstrins.d $a1, $a0, 4, 3
-; CHECK-NEXT:    movfrh2gr.s $a0, $fa2
-; CHECK-NEXT:    xvst $xr1, $sp, 64
-; CHECK-NEXT:    xvst $xr0, $sp, 32
-; CHECK-NEXT:    addi.d $a2, $sp, 32
-; CHECK-NEXT:    bstrins.d $a2, $a0, 4, 3
-; CHECK-NEXT:    ld.d $a0, $a2, 0
-; CHECK-NEXT:    fld.d $fa0, $a1, 0
-; CHECK-NEXT:    vinsgr2vr.d $vr0, $a0, 1
-; CHECK-NEXT:    addi.d $sp, $fp, -192
-; CHECK-NEXT:    ld.d $fp, $sp, 176 # 8-byte Folded Reload
-; CHECK-NEXT:    ld.d $ra, $sp, 184 # 8-byte Folded Reload
-; CHECK-NEXT:    addi.d $sp, $sp, 192
+; CHECK-NEXT:    xvori.b $xr3, $xr1, 0
+; CHECK-NEXT:    xvpermi.q $xr3, $xr0, 32
+; CHECK-NEXT:    xvpermi.q $xr1, $xr0, 49
+; CHECK-NEXT:    xvrepli.d $xr0, 3
+; CHECK-NEXT:    xvand.v $xr0, $xr2, $xr0
+; CHECK-NEXT:    xvshuf.d $xr0, $xr1, $xr3
 ; CHECK-NEXT:    ret
 entry:
   %x = shufflevector <4 x i64> %a, <4 x i64> %b, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
