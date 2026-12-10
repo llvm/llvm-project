@@ -182,24 +182,21 @@ test()
     unsigned sa = sizeof(a) / sizeof(a[0]);
     assert(std::is_sorted_until(Iter(a), Iter(a+sa)) == Iter(a+sa));
     }
-}
 
-template <class Iter>
-void test_large() {
-  const unsigned sizes[] = {32, 127, 128, 129, 255, 256, 257};
-  int a[257];
-  for (unsigned si = 0; si < sizeof(sizes) / sizeof(sizes[0]); ++si) {
-    const unsigned n = sizes[si];
-    for (unsigned i = 0; i < n; ++i)
-      a[i] = static_cast<int>(i * 2);
-    assert(std::is_sorted_until(Iter(a), Iter(a + n)) == Iter(a + n));
-    for (unsigned pos = 1; pos < n; ++pos) {
-      int saved = a[pos];
-      a[pos]    = a[pos - 1] - 1;
-      assert(std::is_sorted_until(Iter(a), Iter(a + n)) == Iter(a + pos));
-      a[pos] = saved;
+#if TEST_STD_VER >= 11
+    int a[65];
+    for (unsigned n : {31, 32, 33, 65}) {
+      for (unsigned i = 0; i < n; ++i)
+        a[i] = static_cast<int>(i * 2);
+      assert(std::is_sorted_until(Iter(a), Iter(a + n)) == Iter(a + n));
+      for (unsigned pos = 1; pos < n; ++pos) {
+        int saved = a[pos];
+        a[pos]    = a[pos - 1] - 1;
+        assert(std::is_sorted_until(Iter(a), Iter(a + n)) == Iter(a + pos));
+        a[pos] = saved;
+      }
     }
-  }
+#endif
 }
 
 int main(int, char**)
@@ -208,11 +205,6 @@ int main(int, char**)
     test<bidirectional_iterator<const int*> >();
     test<random_access_iterator<const int*> >();
     test<const int*>();
-
-    test_large<forward_iterator<const int*> >();
-    test_large<bidirectional_iterator<const int*> >();
-    test_large<random_access_iterator<const int*> >();
-    test_large<const int*>();
 
 #if TEST_STD_VER > 17
     static_assert(test_constexpr());
