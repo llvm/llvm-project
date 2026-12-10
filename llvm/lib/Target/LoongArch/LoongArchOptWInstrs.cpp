@@ -504,9 +504,9 @@ using PHIOperand = std::pair<MachineInstr *, unsigned>;
 
 /// Return true if all definitions reaching \p SrcReg sign-extend their output.
 /// If \p PHIFixes is non-null, the incoming values of PHIs from blocks with a
-/// smaller loop depth than \p UseMBB are assumed to be sign-extended and the
-/// PHI operands are added to \p PHIFixes; the caller must then sign-extend
-/// them in their incoming blocks.
+/// smaller loop depth than \p UseMBB that are legal to hoist into are assumed
+/// to be sign-extended and the PHI operands are added to \p PHIFixes; the
+/// caller must then sign-extend them in their incoming blocks.
 static bool isSignExtendedW(Register SrcReg, const LoongArchSubtarget &ST,
                             const MachineRegisterInfo &MRI,
                             SmallPtrSetImpl<MachineInstr *> &FixableDef,
@@ -643,11 +643,16 @@ static bool isSignExtendedW(Register SrcReg, const LoongArchSubtarget &ST,
         // A block with a smaller loop depth than UseMBB can't be inside
         // UseMBB's innermost loop, so this also excludes sibling loops of the
         // same depth that may be just as hot.
-        if (PHIFixes && MI->isPHI() &&
-            MLI->getLoopDepth(MI->getOperand(I + 1).getMBB()) <
-                MLI->getLoopDepth(UseMBB)) {
-          PHIFixes->insert({MI, I});
-          continue;
+        // The sign-extension is inserted before the terminators of the
+        // incoming block, which is too late if control flow may leave the
+        // block earlier, i.e. at an INLINEASM_BR or a call that may unwind.
+        if (PHIFixes && MI->isPHI()) {
+          const MachineBasicBlock *InMBB = MI->getOperand(I + 1).getMBB();
+          if (MLI->getLoopDepth(InMBB) < MLI->getLoopDepth(UseMBB) &&
+              InMBB->isLegalToHoistInto()) {
+            PHIFixes->insert({MI, I});
+            continue;
+          }
         }
 
         if (!AddRegToWorkList(MI->getOperand(I).getReg()))
@@ -797,7 +802,7 @@ static bool removeSExtWInstrs(MachineFunction &MF,
         MachineOperand &Op = PHI->getOperand(OpIdx);
         MachineBasicBlock *InMBB = PHI->getOperand(OpIdx + 1).getMBB();
         Register NewReg = MRI.createVirtualRegister(&LoongArch::GPRRegClass);
-        BuildMI(*InMBB, InMBB->getFirstTerminator(), PHI->getDebugLoc(),
+        BuildMI(*InMBB, InMBB->getFirstTerminator(), DebugLoc(),
                 TII.get(LoongArch::ADDI_W), NewReg)
             .addReg(Op.getReg())
             .addImm(0);

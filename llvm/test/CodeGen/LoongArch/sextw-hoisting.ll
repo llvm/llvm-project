@@ -432,12 +432,12 @@ define void @no_hoist_inlineasm_br(i1 %cond, ptr %dest, i32 %a, i32 %b, i32 sign
 ; CHECK-NEXT:    st.d $s1, $sp, 0 # 8-byte Folded Spill
 ; CHECK-NEXT:    andi $a0, $a0, 1
 ; CHECK-NEXT:    move $fp, $a4
-; CHECK-NEXT:    move $s1, $zero
 ; CHECK-NEXT:    beqz $a0, .LBB5_3
 ; CHECK-NEXT:  # %bb.1: # %asm
+; CHECK-NEXT:    move $s0, $a2
+; CHECK-NEXT:    move $s1, $zero
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    #NO_APP
-; CHECK-NEXT:    addi.w $s0, $a2, 0
 ; CHECK-NEXT:  .LBB5_2: # %exit
 ; CHECK-NEXT:    ld.d $s1, $sp, 0 # 8-byte Folded Reload
 ; CHECK-NEXT:    ld.d $s0, $sp, 8 # 8-byte Folded Reload
@@ -446,17 +446,18 @@ define void @no_hoist_inlineasm_br(i1 %cond, ptr %dest, i32 %a, i32 %b, i32 sign
 ; CHECK-NEXT:    addi.d $sp, $sp, 32
 ; CHECK-NEXT:    ret
 ; CHECK-NEXT:  .LBB5_3: # %ind
-; CHECK-NEXT:    addi.w $s0, $a3, 0
+; CHECK-NEXT:    move $s1, $zero
+; CHECK-NEXT:    move $s0, $a3
 ; CHECK-NEXT:    jr $a1
 ; CHECK-NEXT:    .p2align 4, , 16
 ; CHECK-NEXT:  .LBB5_4: # Inline asm indirect target
 ; CHECK-NEXT:    # %loop
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    # Label of block must be emitted
-; CHECK-NEXT:    move $a0, $s0
+; CHECK-NEXT:    addi.w $a0, $s0, 0
 ; CHECK-NEXT:    pcaddu18i $ra, %call36(use)
 ; CHECK-NEXT:    jirl $ra, $ra, 0
-; CHECK-NEXT:    add.w $s0, $s0, $s1
+; CHECK-NEXT:    add.d $s0, $s0, $s1
 ; CHECK-NEXT:    addi.w $s1, $s1, 1
 ; CHECK-NEXT:    blt $s1, $fp, .LBB5_4
 ; CHECK-NEXT:    b .LBB5_2
@@ -544,21 +545,19 @@ define void @no_hoist_landingpad(i1 %cond, i32 %a, i32 %b, ptr %q, i32 signext %
 ; CHECK-NEXT:    beqz $a0, .LBB6_2
 ; CHECK-NEXT:  # %bb.1: # %then
 ; CHECK-NEXT:  .Ltmp2: # EH_LABEL
-; CHECK-NEXT:    move $s2, $a1
+; CHECK-NEXT:    move $s1, $a1
 ; CHECK-NEXT:    ori $a0, $zero, 1
 ; CHECK-NEXT:    pcaddu18i $ra, %call36(use)
 ; CHECK-NEXT:    jirl $ra, $ra, 0
 ; CHECK-NEXT:  .Ltmp3: # EH_LABEL
-; CHECK-NEXT:    addi.w $s1, $s2, 0
 ; CHECK-NEXT:    b .LBB6_3
 ; CHECK-NEXT:  .LBB6_2: # %else
 ; CHECK-NEXT:  .Ltmp0: # EH_LABEL
-; CHECK-NEXT:    move $s1, $a2
 ; CHECK-NEXT:    ori $a0, $zero, 2
+; CHECK-NEXT:    move $s1, $a2
 ; CHECK-NEXT:    pcaddu18i $ra, %call36(use)
 ; CHECK-NEXT:    jirl $ra, $ra, 0
 ; CHECK-NEXT:  .Ltmp1: # EH_LABEL
-; CHECK-NEXT:    addi.w $s1, $s1, 0
 ; CHECK-NEXT:  .LBB6_3: # %exit
 ; CHECK-NEXT:    ld.d $s2, $sp, 8 # 8-byte Folded Reload
 ; CHECK-NEXT:    ld.d $s1, $sp, 16 # 8-byte Folded Reload
@@ -573,6 +572,7 @@ define void @no_hoist_landingpad(i1 %cond, i32 %a, i32 %b, ptr %q, i32 signext %
 ; CHECK-NEXT:    b .LBB6_6
 ; CHECK-NEXT:  .LBB6_5: # %latch
 ; CHECK-NEXT:    # in Loop: Header=BB6_6 Depth=1
+; CHECK-NEXT:    addi.w $a0, $a0, 0
 ; CHECK-NEXT:    pcaddu18i $ra, %call36(use)
 ; CHECK-NEXT:    jirl $ra, $ra, 0
 ; CHECK-NEXT:    addi.w $s2, $s2, 1
