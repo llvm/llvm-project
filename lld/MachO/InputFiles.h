@@ -176,7 +176,6 @@ public:
           bool builtFromBitcode = false);
   ArrayRef<llvm::MachO::data_in_code_entry> getDataInCode() const;
   ArrayRef<uint8_t> getOptimizationHints() const;
-  template <class LP> void parse();
   template <class LP> void parsePrepare();
   template <class LP> void parseFinish();
   template <class LP> void scan(std::vector<NameEntry *> &hits);
