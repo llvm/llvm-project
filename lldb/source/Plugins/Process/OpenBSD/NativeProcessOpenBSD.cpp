@@ -214,6 +214,7 @@ void NativeProcessOpenBSD::MonitorExited(lldb::pid_t pid, WaitStatus status) {
   m_threads.clear();
   m_step_breakpoints.clear();
   m_threads_stepping_with_breakpoint.clear();
+  m_removed_breakpoints.clear();
 
   SetExitStatus(status, true);
 
@@ -238,6 +239,20 @@ void NativeProcessOpenBSD::MonitorSIGTRAP(lldb::pid_t pid) {
              "fork reported by pid {0} without a trapped thread", GetID());
   }
 
+  auto *trapped_thread =
+      static_cast<NativeThreadOpenBSD *>(GetThreadByID(m_trapped_tid));
+
+  // OpenBSD reports the trap of one thread per stop. Another thread that hit
+  // a breakpoint at the same time waits in the kernel, and reports its trap
+  // when the process is resumed, which can be after lldb removed that
+  // breakpoint. Ignore such a trap and continue the process again.
+  lldb::addr_t bp_addr;
+  if (trapped_thread && m_last_resume_req == PT_CONTINUE &&
+      m_trapped_tid != m_step_tid &&
+      IsStaleBreakpointTrap(*trapped_thread, bp_addr) &&
+      ResumeAfterStaleTrap(*trapped_thread, bp_addr))
+    return;
+
   bool stepped =
       m_step_tid != LLDB_INVALID_THREAD_ID && m_step_tid == m_trapped_tid;
   m_step_tid = LLDB_INVALID_THREAD_ID;
@@ -245,8 +260,6 @@ void NativeProcessOpenBSD::MonitorSIGTRAP(lldb::pid_t pid) {
   // breakpoints put there for the stepping thread. That is not a stop of its
   // own, so report it without a reason and let lldb step again.
   bool hit_step_breakpoint = false;
-  auto *trapped_thread =
-      static_cast<NativeThreadOpenBSD *>(GetThreadByID(m_trapped_tid));
   if (trapped_thread && !m_threads_stepping_with_breakpoint.empty()) {
     if (stepped)
       stepped = IsSoftwareStepComplete(*trapped_thread);
@@ -415,6 +428,8 @@ Status NativeProcessOpenBSD::Resume(const ResumeActionList &resume_actions) {
     RemoveStepBreakpoints();
     return error;
   }
+  m_last_resume_req = req;
+  m_last_resume_target = target;
 
   const bool whole_process = target == GetID();
   for (const auto &abs_thread : m_threads) {
@@ -625,8 +640,24 @@ Status NativeProcessOpenBSD::SetBreakpoint(lldb::addr_t addr, uint32_t size,
   if (hardware)
     return Status::FromErrorString(
         "NativeProcessOpenBSD does not support hardware breakpoints");
-  else
-    return SetSoftwareBreakpoint(addr, size);
+
+  Status error = SetSoftwareBreakpoint(addr, size);
+  if (error.Success())
+    m_removed_breakpoints.erase(addr);
+  return error;
+}
+
+Status NativeProcessOpenBSD::RemoveBreakpoint(lldb::addr_t addr,
+                                              bool hardware) {
+  size_t size = 0;
+  auto it = m_software_breakpoints.find(addr);
+  if (it != m_software_breakpoints.end())
+    size = it->second.breakpoint_opcodes.size();
+
+  Status error = NativeProcessProtocol::RemoveBreakpoint(addr, hardware);
+  if (error.Success() && size != 0 && !HasSoftwareBreakpoint(addr))
+    m_removed_breakpoints[addr] = size;
+  return error;
 }
 
 // OpenBSD's memory map (KERN_PROC_VMMAP) carries no file names, so look
@@ -1039,6 +1070,68 @@ void NativeProcessOpenBSD::RemoveStepBreakpoints() {
 
   m_last_fork_pid = state.pe_other_pid;
   return state.pe_other_pid;
+}
+
+bool NativeProcessOpenBSD::IsStaleBreakpointTrap(NativeThreadOpenBSD &thread,
+                                                 lldb::addr_t &bp_addr) {
+  if (m_removed_breakpoints.empty())
+    return false;
+
+  const size_t pc_offset = GetSoftwareBreakpointPCOffset();
+  const lldb::addr_t pc = thread.GetRegisterContext().GetPC();
+  if (pc < pc_offset)
+    return false;
+  bp_addr = pc - pc_offset;
+
+  auto it = m_removed_breakpoints.find(bp_addr);
+  if (it == m_removed_breakpoints.end() || HasSoftwareBreakpoint(bp_addr))
+    return false;
+
+  // If the program has a trap instruction of its own there, the trap is real.
+  llvm::Expected<llvm::ArrayRef<uint8_t>> opcode =
+      GetSoftwareBreakpointTrapOpcode(it->second);
+  if (!opcode) {
+    llvm::consumeError(opcode.takeError());
+    return false;
+  }
+  llvm::SmallVector<uint8_t, 4> bytes(opcode->size());
+  size_t bytes_read = 0;
+  if (ReadMemory(bp_addr, bytes.data(), bytes.size(), bytes_read).Fail() ||
+      bytes_read != bytes.size())
+    return false;
+  return !llvm::equal(bytes, *opcode);
+}
+
+bool NativeProcessOpenBSD::ResumeAfterStaleTrap(NativeThreadOpenBSD &thread,
+                                                lldb::addr_t bp_addr) {
+  Log *log = GetLog(POSIXLog::Breakpoints);
+  LLDB_LOG(log,
+           "pid {0} tid {1}: ignoring the trap of the removed breakpoint at "
+           "{2:x}",
+           GetID(), thread.GetID(), bp_addr);
+
+  // The PC was saved when the thread took the trap, so it is the breakpoint
+  // address or, on x86, the address after it. Move it back so the original
+  // instruction, which never ran, runs once.
+  NativeRegisterContext &reg_ctx = thread.GetRegisterContext();
+  if (reg_ctx.GetPC() != bp_addr) {
+    Status error = reg_ctx.SetPC(bp_addr);
+    if (error.Fail()) {
+      LLDB_LOG(log, "pid {0} tid {1}: failed to set PC: {2}", GetID(),
+               thread.GetID(), error);
+      return false;
+    }
+  }
+
+  // The signal of the last resume was delivered already, so don't pass it
+  // again.
+  Status error =
+      PtraceWrapper(m_last_resume_req, m_last_resume_target, (void *)1, 0);
+  if (error.Fail()) {
+    LLDB_LOG(log, "pid {0}: failed to resume: {1}", GetID(), error);
+    return false;
+  }
+  return true;
 }
 
 Status NativeProcessOpenBSD::SetForkReporting(bool enable) {
