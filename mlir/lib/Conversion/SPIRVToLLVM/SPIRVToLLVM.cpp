@@ -685,6 +685,27 @@ public:
   }
 };
 
+/// Inlines the op wrapped by SPIR-V SpecConstantOperationOp, which is then
+/// converted by its own pattern.
+class SpecConstantOperationPattern
+    : public SPIRVToLLVMConversion<spirv::SpecConstantOperationOp> {
+public:
+  using SPIRVToLLVMConversion<
+      spirv::SpecConstantOperationOp>::SPIRVToLLVMConversion;
+
+  LogicalResult
+  matchAndRewrite(spirv::SpecConstantOperationOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Block &body = op.getBody().front();
+    auto yieldOp = cast<spirv::YieldOp>(body.getTerminator());
+    Value result = yieldOp.getOperand();
+    rewriter.eraseOp(yieldOp);
+    rewriter.inlineBlockBefore(&body, op);
+    rewriter.replaceOp(op, result);
+    return success();
+  }
+};
+
 class BitFieldSExtractPattern
     : public SPIRVToLLVMConversion<spirv::BitFieldSExtractOp> {
 public:
@@ -3151,7 +3172,8 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
 
   // Constant op
   patterns.add<ConstantCompositePattern, ConstantNullPattern,
-               ConstantScalarAndVectorPattern>(ctx, typeConverter);
+               ConstantScalarAndVectorPattern, SpecConstantOperationPattern>(
+      ctx, typeConverter);
 
   // Control Flow ops
   patterns
