@@ -5924,6 +5924,12 @@ struct OpenACCCacheConstruct {
   std::tuple<Verbatim, AccObjectListWithModifier> t;
 };
 
+struct OpenACCPrefetchConstruct {
+  TUPLE_CLASS_BOILERPLATE(OpenACCPrefetchConstruct);
+  CharBlock source;
+  std::tuple<Verbatim, AccObjectList> t;
+};
+
 struct OpenACCWaitConstruct {
   TUPLE_CLASS_BOILERPLATE(OpenACCWaitConstruct);
   CharBlock source;
@@ -6054,7 +6060,8 @@ struct OpenACCConstruct {
   UNION_CLASS_BOILERPLATE(OpenACCConstruct);
   std::variant<OpenACCBlockConstruct, OpenACCCombinedConstruct,
       OpenACCLoopConstruct, OpenACCStandaloneConstruct, OpenACCCacheConstruct,
-      OpenACCWaitConstruct, OpenACCAtomicConstruct, OpenACCEndConstruct>
+      OpenACCPrefetchConstruct, OpenACCWaitConstruct, OpenACCAtomicConstruct,
+      OpenACCEndConstruct>
       u;
 };
 

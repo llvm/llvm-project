@@ -5470,6 +5470,12 @@ mlir::Value Fortran::lower::genOpenACCConstruct(
           [&](const Fortran::parser::OpenACCCacheConstruct &cacheConstruct) {
             genACC(converter, semanticsContext, cacheConstruct);
           },
+          [&](const Fortran::parser::OpenACCPrefetchConstruct &) {
+            // Prefetch is a hint, so ignoring it is conforming.
+            mlir::emitWarning(converter.getCurrentLocation(),
+                              "not yet implemented: OpenACC prefetch "
+                              "directive, ignored");
+          },
           [&](const Fortran::parser::OpenACCWaitConstruct &waitConstruct) {
             genACC(converter, waitConstruct);
           },

@@ -532,6 +532,7 @@ public:
   READ_FEATURE(OpenACCAtomicConstruct)
   READ_FEATURE(OpenACCBlockConstruct)
   READ_FEATURE(OpenACCCacheConstruct)
+  READ_FEATURE(OpenACCPrefetchConstruct)
   READ_FEATURE(OpenACCCombinedConstruct)
   READ_FEATURE(OpenACCConstruct)
   READ_FEATURE(OpenACCDeclarativeConstruct)

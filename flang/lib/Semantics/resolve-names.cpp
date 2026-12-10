@@ -1541,6 +1541,10 @@ public:
     currScope().AddSourceRange(x.source);
     return true;
   }
+  bool Pre(const parser::OpenACCPrefetchConstruct &x) {
+    currScope().AddSourceRange(x.source);
+    return true;
+  }
   bool Pre(const parser::OpenACCWaitConstruct &x) {
     currScope().AddSourceRange(x.source);
     return true;

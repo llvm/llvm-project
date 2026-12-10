@@ -811,6 +811,7 @@ public:
   NODE(parser, OpenACCAtomicConstruct)
   NODE(parser, OpenACCBlockConstruct)
   NODE(parser, OpenACCCacheConstruct)
+  NODE(parser, OpenACCPrefetchConstruct)
   NODE(parser, OpenACCCombinedConstruct)
   NODE(parser, OpenACCConstruct)
   NODE(parser, OpenACCDeclarativeConstruct)

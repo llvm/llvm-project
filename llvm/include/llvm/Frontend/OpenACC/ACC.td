@@ -431,7 +431,7 @@ def ACC_Cache : Directive<[Spelling<"cache">]> {
   let category = CA_Executable;
 }
 
-// TR26-1
+// TR26-1, s2.11
 def ACC_Prefetch : Directive<[Spelling<"prefetch">]> {
   let association = AS_None;
   let category = CA_Executable;
