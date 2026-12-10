@@ -275,7 +275,7 @@ VoidTask silly_task() {
 // CIR-NEXT:   %[[Cond:.*]] = cir.cmp ne %[[FreeMem]], %[[NullPtr2]]
 // CIR-NEXT:   cir.if %[[Cond]] {
 // CIR-NEXT:     %[[Size:.*]] = cir.coro.intrinsic.size()
-// CIR-NEXT:     cir.call @_ZdlPvm(%[[FreeMem]], %[[Size]]){{.*}}
+// CIR-NEXT:     cir.call @_ZdlPvm(%[[FreeMem]], %[[Size]]) nothrow : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}, !u64i {llvm.noundef}) -> ()
 // CIR-NEXT:   }
 // CIR-NEXT:   cir.yield
 // CIR-NEXT: }, exit : {
@@ -287,7 +287,7 @@ VoidTask silly_task() {
 
 // LLVM: [[CoroFree]]:
 // LLVM:   %[[Size:.*]] = call i64 @llvm.coro.size.i64()
-// LLVM:   call void @_ZdlPvm(ptr noundef %[[FreeMem]], i64 noundef %[[Size]])
+// LLVM:   call void @_ZdlPvm(ptr allocptr noundef %[[FreeMem]], i64 noundef %[[Size]])
 // LLVM:   br label %[[AfterCoroFree]]
 
 // LLVM: [[AfterCoroFree]]:
@@ -299,7 +299,7 @@ VoidTask silly_task() {
 
 // OGCG: coro.free:
 // OGCG:   %[[Size:.*]] = call i64 @llvm.coro.size.i64()
-// OGCG:   call void @_ZdlPvm(ptr {{.*}} %[[FreeMem]], i64 {{.*}} %[[Size]])
+// OGCG:   call void @_ZdlPvm(ptr allocptr noundef %[[FreeMem]], i64 noundef %[[Size]])
 // OGCG:   br label %after.coro.free
 // OGCG: after.coro.free:
 
@@ -457,7 +457,7 @@ VoidTask silly_task() {
 // CIR-FLAT:   cir.brcond %[[NEEDS_FREE]] ^[[CORO_FREE:bb[0-9]+]], ^[[AFTER_CORO_FREE:bb[0-9]+]]
 // CIR-FLAT: ^[[CORO_FREE]]:
 // CIR-FLAT:   %[[SIZE2:.*]] = cir.coro.intrinsic.size()
-// CIR-FLAT:   cir.call @_ZdlPvm(%[[MEM_TO_FREE]], %[[SIZE2]])
+// CIR-FLAT:   cir.call @_ZdlPvm(%[[MEM_TO_FREE]], %[[SIZE2]]) nothrow : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}, !u64i {llvm.noundef}) -> ()
 // CIR-FLAT:   cir.br ^[[AFTER_CORO_FREE]]
 // CIR-FLAT: ^[[AFTER_CORO_FREE]]:
 // CIR-FLAT-NEXT:   cir.br ^[[CORO_RET]]
