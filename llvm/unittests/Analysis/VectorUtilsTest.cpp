@@ -485,6 +485,28 @@ TEST_F(VectorUtilsTest, isSplatValue_Binop) {
   EXPECT_TRUE(isSplatValue(A));
 }
 
+TEST_F(VectorUtilsTest, isSplatValue_Cmp) {
+  parseAssembly(
+      "define <2 x i1> @test(<2 x i8> %x) {\n"
+      "  %v0 = shufflevector <2 x i8> %x, <2 x i8> undef, <2 x i32> <i32 0, i32 0>\n"
+      "  %v1 = shufflevector <2 x i8> %x, <2 x i8> undef, <2 x i32> <i32 1, i32 1>\n"
+      "  %A = icmp slt <2 x i8> %v0, %v1\n"
+      "  ret <2 x i1> %A\n"
+      "}\n");
+  EXPECT_TRUE(isSplatValue(A));
+  EXPECT_FALSE(isSplatValue(A, 0));
+}
+
+TEST_F(VectorUtilsTest, isSplatValue_FCmp_NotOp1) {
+  parseAssembly(
+      "define <2 x i1> @test(<2 x float> %x) {\n"
+      "  %v0 = shufflevector <2 x float> %x, <2 x float> undef, <2 x i32> <i32 1, i32 1>\n"
+      "  %A = fcmp olt <2 x float> %v0, %x\n"
+      "  ret <2 x i1> %A\n"
+      "}\n");
+  EXPECT_FALSE(isSplatValue(A));
+}
+
 TEST_F(VectorUtilsTest, isSplatValue_Binop_index0) {
   parseAssembly(
       "define <2 x i8> @test(<2 x i8> %x) {\n"
