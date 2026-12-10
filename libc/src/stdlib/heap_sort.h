@@ -24,6 +24,7 @@ LIBC_INLINE void heap_sort(const A &array, const F &is_less) {
   size_t start = end / 2;
 
   const auto left_child = [](size_t i) -> size_t { return 2 * i + 1; };
+  const auto parent = [](size_t i) -> size_t { return (i - 1) / 2; };
 
   while (end > 1) {
     if (start > 0) {
@@ -49,12 +50,12 @@ LIBC_INLINE void heap_sort(const A &array, const F &is_less) {
 
     // Backtrack to the deepest node not less than start.
     while (cur != start && is_less(array.get(cur), array.get(start)))
-      cur = (cur - 1) / 2;
+      cur = parent(cur);
 
     // Shift the path up and place start at target.
     size_t target = cur;
     while (cur != start) {
-      cur = (cur - 1) / 2;
+      cur = parent(cur);
       array.swap(cur, target);
     }
   }
