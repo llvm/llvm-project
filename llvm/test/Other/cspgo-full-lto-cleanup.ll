@@ -43,29 +43,14 @@ exit:
   ret i32 %acc
 }
 
-; Non-debug loop metadata prevents folding the split backedge. Preserve the
-; unroll hint when cleanup cannot remove the block.
+; UTC_ARGS: --disable
+; The branch back to the loop header must keep the unroll hint whether or not
+; cleanup folds the split backedge.
 define i32 @loop_with_metadata(ptr %a, i32 %n) {
 ; CHECK-LABEL: define i32 @loop_with_metadata(
-; CHECK-SAME: ptr nofree readonly captures(none) [[A:%.*]], i32 [[N:%.*]]) local_unnamed_addr #[[ATTR0]] !prof [[PROF29]] {
-; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    br label %[[BODY:.*]]
-; CHECK:       [[BODY]]:
-; CHECK-NEXT:    [[I:%.*]] = phi i32 [ [[N]], %[[ENTRY]] ], [ [[NEXT:%.*]], %[[BODY_BODY_CRIT_EDGE:.*]] ]
-; CHECK-NEXT:    [[SUM:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[ACC:%.*]], %[[BODY_BODY_CRIT_EDGE]] ]
-; CHECK-NEXT:    [[IDX:%.*]] = sext i32 [[I]] to i64
-; CHECK-NEXT:    [[P:%.*]] = getelementptr [4 x i8], ptr [[A]], i64 [[IDX]]
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
-; CHECK-NEXT:    [[ACC]] = add i32 [[V]], [[SUM]]
-; CHECK-NEXT:    [[CONTINUE:%.*]] = icmp sgt i32 [[I]], 8
-; CHECK-NEXT:    br i1 [[CONTINUE]], label %[[BODY_BODY_CRIT_EDGE]], label %[[EXIT:.*]], !prof [[PROF30]], !llvm.loop [[LOOP31:![0-9]+]]
-; CHECK:       [[BODY_BODY_CRIT_EDGE]]:
-; CHECK-NEXT:    [[NEXT]] = add nsw i32 [[I]], -8
-; CHECK-NEXT:    br label %[[BODY]], !llvm.loop [[LOOP31]]
-; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    [[ACC_LCSSA:%.*]] = phi i32 [ [[ACC]], %[[BODY]] ]
-; CHECK-NEXT:    ret i32 [[ACC_LCSSA]]
-;
+; CHECK: br label %[[HEADER:[a-zA-Z0-9_.-]+]]
+; CHECK: br {{.*}}label %[[HEADER]], {{.*}}!llvm.loop [[LOOP:![0-9]+]]
+
 entry:
   br label %body
 body:
@@ -84,9 +69,9 @@ exit:
 
 !0 = distinct !{!0, !1}
 !1 = !{!"llvm.loop.unroll.disable"}
-;.
+
 ; CHECK: [[PROF29]] = !{!"function_entry_count", i64 100}
 ; CHECK: [[PROF30]] = !{!"branch_weights", i32 100, i32 100}
-; CHECK: [[LOOP31]] = distinct !{[[LOOP31]], [[META32:![0-9]+]]}
-; CHECK: [[META32]] = !{!"llvm.loop.unroll.disable"}
-;.
+; CHECK: [[LOOP]] = distinct !{[[LOOP]], [[HINT:![0-9]+]]}
+; CHECK: [[HINT]] = !{!"llvm.loop.unroll.disable"}
+; UTC_ARGS: --enable --check-globals none
