@@ -100,9 +100,9 @@ void SystemZTargetCIRGenInfo::handleExternallyVisibleObjABI(
   assert(!cir::MissingFeatures::s390xVectorABIVaArg());
 
   mlir::ModuleOp module = cgm.getModule();
-  llvm::StringRef name = cir::CIRDialect::getS390xVisibleVectorABIAttrName();
-  if (!module->hasAttr(name) && isVectorTypeBased(ty, isParam))
-    module->setAttr(name, mlir::UnitAttr::get(module.getContext()));
+  if (!cir::hasUnitAttr(module, cir::UnitAttrKind::S390xVisibleVectorABI) &&
+      isVectorTypeBased(ty, isParam))
+    cir::setUnitAttr(module, cir::UnitAttrKind::S390xVisibleVectorABI);
 }
 
 void SystemZTargetCIRGenInfo::setTargetAttributes(const Decl *d,

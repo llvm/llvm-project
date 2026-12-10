@@ -5225,7 +5225,7 @@ class CIR_CallOpBase<string mnemonic, list<Trait> extra_traits = []>
     bool $cppClass::isIndirect() { return !getCallee(); }
 
     bool $cppClass::isNoReturn() {
-      return (*this)->hasAttr(cir::CIRDialect::getNoReturnAttrName());
+      return cir::hasUnitAttr(getOperation(), cir::UnitAttrKind::NoReturn);
     }
 
     void $cppClass::setCalleeFromCallable(

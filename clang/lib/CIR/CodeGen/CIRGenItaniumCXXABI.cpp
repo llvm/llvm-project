@@ -1405,8 +1405,7 @@ void CIRGenItaniumCXXABI::emitBadTypeidCall(CIRGenFunction &cgf,
   cir::FuncType fnTy =
       cgf.getBuilder().getFuncType({}, cgf.getBuilder().getVoidTy());
   mlir::NamedAttrList attrs;
-  attrs.set(cir::CIRDialect::getNoReturnAttrName(),
-            mlir::UnitAttr::get(&cgf.cgm.getMLIRContext()));
+  cgf.getBuilder().setUnitAttr(attrs, cir::UnitAttrKind::NoReturn);
 
   // FIXME: Classic codegen only puts the noreturn on the call or invoke, not
   // the declaration. However, when lowering this can become an llvm.invoke,
@@ -1819,8 +1818,7 @@ static void emitCallToBadCast(CIRGenFunction &cgf, mlir::Location loc) {
   assert(!cir::MissingFeatures::opFuncCallingConv());
 
   mlir::NamedAttrList attrs;
-  attrs.set(cir::CIRDialect::getNoReturnAttrName(),
-            mlir::UnitAttr::get(&cgf.cgm.getMLIRContext()));
+  cgf.getBuilder().setUnitAttr(attrs, cir::UnitAttrKind::NoReturn);
 
   cgf.emitRuntimeCall(loc, getBadCastFn(cgf), {}, attrs);
   cir::UnreachableOp::create(cgf.getBuilder(), loc);
@@ -1852,9 +1850,8 @@ static cir::FuncOp getItaniumDynamicCastFn(CIRGenFunction &cgf) {
 
   // Mark the function as nounwind willreturn readonly.
   mlir::MLIRContext *ctx = cgf.getBuilder().getContext();
-  fn->setAttr(cir::CIRDialect::getNoThrowAttrName(), mlir::UnitAttr::get(ctx));
-  fn->setAttr(cir::CIRDialect::getWillReturnAttrName(),
-              mlir::UnitAttr::get(ctx));
+  cir::setUnitAttr(fn, cir::UnitAttrKind::NoThrow);
+  cir::setUnitAttr(fn, cir::UnitAttrKind::WillReturn);
   fn.setMemoryEffectsAttr(cir::MemoryEffectsAttr::readOnly(ctx));
   return fn;
 }
