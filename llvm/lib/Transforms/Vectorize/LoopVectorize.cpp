@@ -648,8 +648,9 @@ public:
   }
 
   /// Returns true if we're required to use a scalar epilogue for at least
-  /// the final iteration of the original loop.
-  bool requiresScalarEpilogue(bool IsVectorizing) const {
+  /// the final iteration of the original loop, assuming the loop is vectorized
+  /// with a vector VF.
+  bool requiresScalarEpilogue() const {
     if (!isEpilogueAllowed()) {
       LLVM_DEBUG(dbgs() << "LV: Loop does not require scalar epilogue\n");
       return false;
@@ -663,7 +664,7 @@ public:
                            "from latch block\n");
       return true;
     }
-    if (IsVectorizing && InterleaveInfo.requiresScalarEpilogue()) {
+    if (InterleaveInfo.requiresScalarEpilogue()) {
       LLVM_DEBUG(dbgs() << "LV: Loop requires scalar epilogue: "
                            "interleaved group requires scalar epilogue\n");
       return true;
@@ -2481,7 +2482,7 @@ LoopVectorizationCostModel::computeMaxVF(ElementCount UserVF, unsigned UserIC) {
   switch (EpilogueLoweringStatus) {
   case CM_EpilogueAllowed:
     return Config.computeFeasibleMaxVF(MaxTC, UserVF, UserIC, false,
-                                       requiresScalarEpilogue(true));
+                                       requiresScalarEpilogue());
   case CM_EpilogueNotAllowedFoldTail:
     [[fallthrough]];
   case CM_EpilogueNotNeededFoldTail:
@@ -2515,7 +2516,7 @@ LoopVectorizationCostModel::computeMaxVF(ElementCount UserVF, unsigned UserIC) {
   }
 
   FixedScalableVFPair MaxFactors = Config.computeFeasibleMaxVF(
-      MaxTC, UserVF, UserIC, true, requiresScalarEpilogue(true));
+      MaxTC, UserVF, UserIC, true, requiresScalarEpilogue());
 
   // Avoid tail folding if the trip count is known to be a multiple of any VF
   // we choose.
@@ -2960,7 +2961,7 @@ static EpilogueLowering getEpilogueTailLowering(
   }
 
   // If scalar epilogue is explicitly required, we can't apply TF.
-  if (MainCM.requiresScalarEpilogue(/*IsVectorizing*/ true)) {
+  if (MainCM.requiresScalarEpilogue()) {
     reportVectorizationInfo(
         "Epilogue tail-folding can't be applied because scalar epilogue is "
         "required. Fall back to a normal epilogue",
@@ -4812,7 +4813,7 @@ void LoopVectorizationCostModel::collectValuesToIgnore() {
   // If a scalar epilogue is required, users outside the loop won't use
   // live-outs from the vector loop but from the scalar epilogue. Ignore them if
   // that is the case.
-  bool RequiresScalarEpilogue = requiresScalarEpilogue(true);
+  bool RequiresScalarEpilogue = requiresScalarEpilogue();
   auto IsLiveOutDead = [this, RequiresScalarEpilogue](User *U) {
     return RequiresScalarEpilogue &&
            !TheLoop->contains(cast<Instruction>(U)->getParent());
