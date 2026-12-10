@@ -28,6 +28,7 @@
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/CodeGen/IntrinsicLowering.h"
 #include "llvm/IR/AttributeMask.h"
+#include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/InstIterator.h"
@@ -35,6 +36,7 @@
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/IntrinsicsSPIRV.h"
+#include "llvm/IR/NoFolder.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/Cloning.h"
@@ -54,6 +56,7 @@ class SPIRVPrepareFunctionsImpl {
   bool terminateBlocksAfterTrap(Module &M, Intrinsic::ID IID);
   Function *removeAggregateTypesFromSignature(Function *F);
   bool removeAggregateTypesFromCalls(Function *F);
+  bool normalizeDirectCalls(Function &F);
 
 public:
   SPIRVPrepareFunctionsImpl(
@@ -1020,6 +1023,104 @@ bool SPIRVPrepareFunctionsImpl::removeAggregateTypesFromCalls(Function *F) {
   return true;
 }
 
+bool SPIRVPrepareFunctionsImpl::normalizeDirectCalls(Function &F) {
+  if (F.isDeclaration())
+    return false;
+  const auto &ST = TM.getSubtarget<SPIRVSubtarget>(F);
+  if (ST.isShader())
+    return false;
+  bool Changed = false;
+  const DataLayout &DL = F.getDataLayout();
+  auto CanConvert = [&](Type *From, Type *To) {
+    if (From == To)
+      return true;
+    if (From->isPointerTy() && To->isPointerTy()) {
+      auto FromSC =
+          addressSpaceToStorageClass(From->getPointerAddressSpace(), ST);
+      auto ToSC = addressSpaceToStorageClass(To->getPointerAddressSpace(), ST);
+      return (FromSC == SPIRV::StorageClass::Generic ||
+              isGenericCastablePtr(FromSC)) &&
+             (ToSC == SPIRV::StorageClass::Generic ||
+              isGenericCastablePtr(ToSC));
+    }
+    return CastInst::isBitOrNoopPointerCastable(From, To, DL);
+  };
+  auto Convert = [](auto &B, Value *V, Type *Ty) {
+    return V->getType()->isPointerTy() && Ty->isPointerTy()
+               ? B.CreateAddrSpaceCast(V, Ty)
+               : B.CreateBitOrPointerCast(V, Ty);
+  };
+
+  auto HasUnsupportedAttrs = [](AttributeList Attrs) {
+    return Attrs.hasFnAttr(Attribute::AllocSize) ||
+           Attrs.hasFnAttr("alloc-variant-zeroed") ||
+           Attrs.hasAttrSomewhere(Attribute::SwiftError) ||
+           Attrs.hasAttrSomewhere(Attribute::Preallocated) ||
+           Attrs.hasAttrSomewhere(Attribute::InAlloca);
+  };
+
+  for (Instruction &I : instructions(F)) {
+    auto *CI = dyn_cast<CallInst>(&I);
+    if (!CI || CI->isMustTailCall())
+      continue;
+    auto *Callee = dyn_cast<Function>(CI->getCalledOperand());
+    if (!Callee || CI->getFunctionType() == Callee->getFunctionType())
+      continue;
+    if (CI->hasOperandBundles() || HasUnsupportedAttrs(CI->getAttributes()) ||
+        HasUnsupportedAttrs(Callee->getAttributes()))
+      continue;
+    FunctionType *FTy = Callee->getFunctionType();
+    if (FTy->isVarArg() || CI->getFunctionType()->isVarArg() ||
+        CI->arg_size() != FTy->getNumParams())
+      continue;
+    Type *RetTy = CI->getType();
+    Type *CalleeRetTy = FTy->getReturnType();
+    if (RetTy != CalleeRetTy &&
+        (!RetTy->isPointerTy() || !CalleeRetTy->isPointerTy() ||
+         !CanConvert(CalleeRetTy, RetTy)))
+      continue;
+    if (Callee->isDeclaration() &&
+        SPIRV::isBuiltin(getOclOrSpirvBuiltinDemangledName(Callee->getName()),
+                         ST.getPreferredInstructionSet()))
+      continue;
+    if (llvm::any_of(enumerate(CI->args()), [&](auto Arg) {
+          return !CanConvert(Arg.value()->getType(),
+                             FTy->getParamType(Arg.index()));
+        }))
+      continue;
+
+    if (!CI->getDebugLoc() && F.getSubprogram())
+      CI->setDebugLoc(DILocation::get(F.getContext(), 0, 0, F.getSubprogram()));
+    IRBuilder<NoFolder> B(CI);
+    for (auto [Idx, Arg] : enumerate(CI->args())) {
+      Type *Ty = FTy->getParamType(Idx);
+      bool ArgChanged = Arg->getType() != Ty;
+      if (ArgChanged) {
+        CI->setArgOperand(Idx, Convert(B, Arg, Ty));
+        CI->removeParamAttrs(Idx,
+                             AttributeFuncs::typeIncompatible(
+                                 Ty, CI->getAttributes().getParamAttrs(Idx)));
+      }
+      if (ArgChanged || RetTy != CalleeRetTy)
+        CI->removeParamAttr(Idx, Attribute::Returned);
+    }
+    if (RetTy != CalleeRetTy) {
+      SmallVector<User *, 8> Users(CI->users());
+      CI->mutateFunctionType(FTy);
+      if (!CI->use_empty()) {
+        B.SetInsertPoint(CI->getNextNode());
+        B.SetCurrentDebugLocation(CI->getDebugLoc());
+        Value *Cast = Convert(B, CI, RetTy);
+        for (User *U : Users)
+          U->replaceUsesOfWith(CI, Cast);
+      }
+    }
+    CI->setCalledFunction(Callee);
+    Changed = true;
+  }
+  return Changed;
+}
+
 bool SPIRVPrepareFunctionsImpl::runOnModule(Module &M) {
   // Resolve the SPIR-V environment from module content before any
   // function-level processing. This must happen before legalization so that
@@ -1066,6 +1167,7 @@ bool SPIRVPrepareFunctionsImpl::runOnModule(Module &M) {
     Changed |= substituteAbortKHRCalls(&F);
     Changed |= substituteIntrinsicCalls(&F);
     Changed |= sortBlocks(F);
+    Changed |= normalizeDirectCalls(F);
     Changed |= removeAggregateTypesFromCalls(&F);
     FuncsWorklist.push_back(&F);
   }
