@@ -11,15 +11,15 @@ body:             |
     ; CHECK-LABEL: name: fcmp_f32
     ; CHECK: liveins: $f10_f, $f11_f
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: [[COPY:%[0-9]+]]:fprb(s32) = COPY $f10_f
-    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:fprb(s32) = COPY $f11_f
-    ; CHECK-NEXT: [[FCMP:%[0-9]+]]:gprb(s64) = G_FCMP floatpred(oeq), [[COPY]](s32), [[COPY1]]
-    ; CHECK-NEXT: $x10 = COPY [[FCMP]](s64)
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:fprb(f32) = COPY $f10_f
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:fprb(f32) = COPY $f11_f
+    ; CHECK-NEXT: [[FCMP:%[0-9]+]]:gprb(i64) = G_FCMP floatpred(oeq), [[COPY]](f32), [[COPY1]]
+    ; CHECK-NEXT: $x10 = COPY [[FCMP]](i64)
     ; CHECK-NEXT: PseudoRET implicit $x10
-    %0:_(s32) = COPY $f10_f
-    %1:_(s32) = COPY $f11_f
-    %4:_(s64) = G_FCMP floatpred(oeq), %0(s32), %1
-    $x10 = COPY %4(s64)
+    %0:_(f32) = COPY $f10_f
+    %1:_(f32) = COPY $f11_f
+    %4:_(i64) = G_FCMP floatpred(oeq), %0(f32), %1
+    $x10 = COPY %4(i64)
     PseudoRET implicit $x10
 
 ...
@@ -33,15 +33,15 @@ body:             |
     ; CHECK-LABEL: name: fcmp_f64
     ; CHECK: liveins: $f10_d, $f11_d
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: [[COPY:%[0-9]+]]:fprb(s64) = COPY $f10_d
-    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:fprb(s64) = COPY $f11_d
-    ; CHECK-NEXT: [[FCMP:%[0-9]+]]:gprb(s64) = G_FCMP floatpred(oeq), [[COPY]](s64), [[COPY1]]
-    ; CHECK-NEXT: $x10 = COPY [[FCMP]](s64)
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:fprb(f64) = COPY $f10_d
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:fprb(f64) = COPY $f11_d
+    ; CHECK-NEXT: [[FCMP:%[0-9]+]]:gprb(i64) = G_FCMP floatpred(oeq), [[COPY]](f64), [[COPY1]]
+    ; CHECK-NEXT: $x10 = COPY [[FCMP]](i64)
     ; CHECK-NEXT: PseudoRET implicit $x10
-    %0:_(s64) = COPY $f10_d
-    %1:_(s64) = COPY $f11_d
-    %4:_(s64) = G_FCMP floatpred(oeq), %0(s64), %1
-    $x10 = COPY %4(s64)
+    %0:_(f64) = COPY $f10_d
+    %1:_(f64) = COPY $f11_d
+    %4:_(i64) = G_FCMP floatpred(oeq), %0(f64), %1
+    $x10 = COPY %4(i64)
     PseudoRET implicit $x10
 
 ...

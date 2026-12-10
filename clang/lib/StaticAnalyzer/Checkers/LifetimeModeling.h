@@ -4,12 +4,12 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/CheckerContext.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/MemRegion.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/SVals.h"
-#include <vector>
+#include "llvm/ADT/SmallVector.h"
 
 namespace clang::ento::lifetime_modeling {
 /// Returns the set of lifetime sources bound to \p Source that are dangling
 /// stack regions.
-std::vector<const MemRegion *>
+SmallVector<const MemRegion *>
 getDanglingRegionsAfterReturn(SVal Source, ProgramStateRef State,
                               CheckerContext &C);
 

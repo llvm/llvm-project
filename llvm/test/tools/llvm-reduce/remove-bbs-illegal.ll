@@ -3,7 +3,11 @@
 ; results in invalid IR. This issue was fixed by:
 ; https://reviews.llvm.org/D131026
 
-; RUN: llvm-reduce --delta-passes=basic-blocks --test %python --test-arg %p/Inputs/remove-bbs.py -abort-on-invalid-reduction %s -o %t
+; RUN: llvm-reduce --delta-passes=basic-blocks --test FileCheck --test-arg --check-prefix=INTERESTING --test-arg %s --test-arg --input-file -abort-on-invalid-reduction %s -o %t
+
+; INTERESTING: interesting1:
+; INTERESTING: interesting2:
+; INTERESTING: interesting3:
 
 define void @f(ptr %x0) {
 uninteresting:

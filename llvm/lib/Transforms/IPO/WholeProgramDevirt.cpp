@@ -73,9 +73,7 @@
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/BasicAliasAnalysis.h"
 #include "llvm/Analysis/BlockFrequencyInfo.h"
-#include "llvm/Analysis/ModuleSummaryAnalysis.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
-#include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/Analysis/TypeMetadataUtils.h"
 #include "llvm/Bitcode/BitcodeReader.h"
 #include "llvm/Bitcode/BitcodeWriter.h"
@@ -102,7 +100,6 @@
 #include "llvm/IR/ProfDataUtils.h"
 #include "llvm/ProfileData/InstrProf.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/DebugCounter.h"
 #include "llvm/Support/Errc.h"
 #include "llvm/Support/Error.h"
@@ -138,56 +135,6 @@ STATISTIC(NumVirtConstProp1Bit,
 STATISTIC(NumVirtConstProp, "Number of virtual constant propagations");
 DEBUG_COUNTER(CallsToDevirt, "calls-to-devirt",
               "Controls how many calls should be devirtualized.");
-
-namespace llvm {
-
-static cl::opt<bool>
-    PrintSummaryDevirt("wholeprogramdevirt-print-index-based", cl::Hidden,
-                       cl::desc("Print index-based devirtualization messages"));
-
-/// Provide a way to force enable whole program visibility in tests.
-/// This is needed to support legacy tests that don't contain
-/// !vcall_visibility metadata (the mere presense of type tests
-/// previously implied hidden visibility).
-static cl::opt<bool>
-    WholeProgramVisibility("whole-program-visibility", cl::Hidden,
-                           cl::desc("Enable whole program visibility"));
-
-/// Provide a way to force disable whole program for debugging or workarounds,
-/// when enabled via the linker.
-static cl::opt<bool> DisableWholeProgramVisibility(
-    "disable-whole-program-visibility", cl::Hidden,
-    cl::desc("Disable whole program visibility (overrides enabling options)"));
-
-/// Provide way to prevent certain function from being devirtualized
-static cl::list<std::string>
-    SkipFunctionNames("wholeprogramdevirt-skip",
-                      cl::desc("Prevent function(s) from being devirtualized"),
-                      cl::Hidden, cl::CommaSeparated);
-
-} // end namespace llvm
-
-/// With Clang, a pure virtual class's deleting destructor is emitted as a
-/// `llvm.trap` intrinsic followed by an unreachable IR instruction. In the
-/// context of whole program devirtualization, the deleting destructor of a pure
-/// virtual class won't be invoked by the source code so safe to skip as a
-/// devirtualize target.
-///
-/// However, not all unreachable functions are safe to skip. In some cases, the
-/// program intends to run such functions and terminate, for instance, a unit
-/// test may run a death test. A non-test program might (or allowed to) invoke
-/// such functions to report failures (whether/when it's a good practice or not
-/// is a different topic).
-///
-/// This option is enabled to keep an unreachable function as a possible
-/// devirtualize target to conservatively keep the program behavior.
-///
-/// TODO: Make a pure virtual class's deleting destructor precisely identifiable
-/// in Clang's codegen for more devirtualization in LLVM.
-static cl::opt<bool> WholeProgramDevirtKeepUnreachableFunction(
-    "wholeprogramdevirt-keep-unreachable-function",
-    cl::desc("Regard unreachable functions as possible devirtualize targets."),
-    cl::Hidden, cl::init(true));
 
 namespace {
 struct PatternList {
@@ -365,9 +312,6 @@ template <> struct llvm::DenseMapInfo<VTableSlotSummary> {
 //   2) All function summaries indicate it's unreachable
 //   3) There is no non-function with the same GUID (which is rare)
 static bool mustBeUnreachableFunction(ValueInfo TheFnVI) {
-  if (WholeProgramDevirtKeepUnreachableFunction)
-    return false;
-
   if ((!TheFnVI) || TheFnVI.getSummaryList().empty()) {
     // Returns false if ValueInfo is absent, or the summary list is empty
     // (e.g., function declarations).
@@ -588,7 +532,7 @@ struct DevirtModule {
             DevirtSpeculatively ||
             (ImportSummary && ImportSummary->withSpeculativeDevirt())) {
     assert(!(ExportSummary && ImportSummary));
-    FunctionsToSkip.init(SkipFunctionNames);
+    FunctionsToSkip.init(Opts.wholeprogramdevirt_skip);
   }
 
   bool areRemarksEnabled();
@@ -607,7 +551,7 @@ struct DevirtModule {
       const std::set<TypeMemberInfo> &TypeMemberInfos, uint64_t ByteOffset,
       ModuleSummaryIndex *ExportSummary, bool &HasPublicTarget);
 
-  void applySingleImplDevirt(VTableSlotInfo &SlotInfo, Constant *TheFn,
+  void applySingleImplDevirt(VTableSlotInfo &SlotInfo, GlobalValue *TheFn,
                              bool HasPublicTarget, bool &IsExported);
   bool trySingleImplDevirt(ModuleSummaryIndex *ExportSummary,
                            MutableArrayRef<VirtualCallTarget> TargetsForSlot,
@@ -705,6 +649,7 @@ struct DevirtModule {
 };
 
 struct DevirtIndex {
+  const IPOOptions &Opts;
   ModuleSummaryIndex &ExportSummary;
   // The set in which to record GUIDs exported from their module by
   // devirtualization, used by client to ensure they are not internalized.
@@ -728,15 +673,15 @@ struct DevirtIndex {
   const bool DevirtSpeculatively;
 
   DevirtIndex(
-      ModuleSummaryIndex &ExportSummary,
+      const IPOOptions &Opts, ModuleSummaryIndex &ExportSummary,
       std::set<GlobalValue::GUID> &ExportedGUIDs,
       std::map<ValueInfo, std::vector<VTableSlotSummary>> &LocalWPDTargetsMap,
       DenseSet<StringRef> *ExternallyVisibleSymbolNamesPtr)
-      : ExportSummary(ExportSummary), ExportedGUIDs(ExportedGUIDs),
+      : Opts(Opts), ExportSummary(ExportSummary), ExportedGUIDs(ExportedGUIDs),
         LocalWPDTargetsMap(LocalWPDTargetsMap),
         ExternallyVisibleSymbolNamesPtr(ExternallyVisibleSymbolNamesPtr),
         DevirtSpeculatively(ExportSummary.withSpeculativeDevirt()) {
-    FunctionsToSkip.init(SkipFunctionNames);
+    FunctionsToSkip.init(Opts.wholeprogramdevirt_skip);
   }
 
   bool tryFindVirtualCallTargets(std::vector<ValueInfo> &TargetsForSlot,
@@ -759,34 +704,33 @@ PreservedAnalyses WholeProgramDevirtPass::run(Module &M,
   const bool DevirtualizeSpeculatively =
       DevirtSpeculatively || getIPOOptions(M).devirtualize_speculatively;
 
+  // Preserving the proxy invalidates each function individually, which keeps
+  // analyses like TargetLibraryInfo.
+  PreservedAnalyses ChangedPA;
+  ChangedPA.preserve<FunctionAnalysisManagerModuleProxy>();
+
   if (UseCommandLine) {
     if (!DevirtModule::runForTesting(M, MAM, DevirtualizeSpeculatively))
       return PreservedAnalyses::all();
-    return PreservedAnalyses::none();
+    return ChangedPA;
   }
 
-  // FIXME: The state of a run should not be kept in the pass. A more resilient
-  // design would create an object in run() that holds the values the run
-  // needs, such as the module, the analyses and the summaries.
-  std::optional<ModuleSummaryIndex> Index;
-  ModuleSummaryIndex *Export = ExportSummary;
-  if (!ExportSummary && !ImportSummary && DevirtualizeSpeculatively) {
-    // Build the ExportSummary from the module.
-    ProfileSummaryInfo PSI(M);
-    Index.emplace(buildModuleSummaryIndex(M, nullptr, &PSI));
-    Export = &*Index;
-  }
-  if (!DevirtModule(M, MAM, Export, ImportSummary, DevirtualizeSpeculatively)
+  if (!DevirtModule(M, MAM, ExportSummary, ImportSummary,
+                    DevirtualizeSpeculatively)
            .run())
     return PreservedAnalyses::all();
-  return PreservedAnalyses::none();
+  return ChangedPA;
 }
 
 // Enable whole program visibility if enabled by client (e.g. linker) or
 // internal option, and not force disabled.
-bool llvm::hasWholeProgramVisibility(bool WholeProgramVisibilityEnabledInLTO) {
-  return (WholeProgramVisibilityEnabledInLTO || WholeProgramVisibility) &&
-         !DisableWholeProgramVisibility;
+bool llvm::hasWholeProgramVisibility(
+    const cl::LibraryOptionsContext &LibraryOptions,
+    bool WholeProgramVisibilityEnabledInLTO) {
+  const IPOOptions &Opts = LibraryOptions.get<IPOOptions>();
+  return (WholeProgramVisibilityEnabledInLTO ||
+          Opts.whole_program_visibility) &&
+         !Opts.disable_whole_program_visibility;
 }
 
 static bool
@@ -835,7 +779,8 @@ void llvm::updateVCallVisibilityInModule(
     const DenseSet<GlobalValue::GUID> &DynamicExportSymbols,
     bool ValidateAllVtablesHaveTypeInfos,
     function_ref<bool(StringRef)> IsVisibleToRegularObj) {
-  if (!hasWholeProgramVisibility(WholeProgramVisibilityEnabledInLTO))
+  if (!hasWholeProgramVisibility(M.getContext().getLibraryOptions(),
+                                 WholeProgramVisibilityEnabledInLTO))
     return;
 
   for (GlobalVariable &GV : M.globals()) {
@@ -865,7 +810,8 @@ void llvm::updatePublicTypeTestCalls(Module &M,
       Intrinsic::getDeclarationIfExists(&M, Intrinsic::public_type_test);
   if (!PublicTypeTestFunc)
     return;
-  if (hasWholeProgramVisibility(WholeProgramVisibilityEnabledInLTO)) {
+  if (hasWholeProgramVisibility(M.getContext().getLibraryOptions(),
+                                WholeProgramVisibilityEnabledInLTO)) {
     Function *TypeTestFunc =
         Intrinsic::getOrInsertDeclaration(&M, Intrinsic::type_test);
     for (Use &U : make_early_inc_range(PublicTypeTestFunc->uses())) {
@@ -908,10 +854,12 @@ void llvm::getVisibleToRegularObjVtableGUIDs(
 /// visibility metadata on vtable definition summaries to linkage unit
 /// visibility in Module summary index (for ThinLTO).
 void llvm::updateVCallVisibilityInIndex(
-    ModuleSummaryIndex &Index, bool WholeProgramVisibilityEnabledInLTO,
+    const cl::LibraryOptionsContext &LibraryOptions, ModuleSummaryIndex &Index,
+    bool WholeProgramVisibilityEnabledInLTO,
     const DenseSet<GlobalValue::GUID> &DynamicExportSymbols,
     const DenseSet<GlobalValue::GUID> &VisibleToRegularObjSymbols) {
-  if (!hasWholeProgramVisibility(WholeProgramVisibilityEnabledInLTO))
+  if (!hasWholeProgramVisibility(LibraryOptions,
+                                 WholeProgramVisibilityEnabledInLTO))
     return;
   for (auto &P : Index) {
     // Don't upgrade the visibility for symbols exported to the dynamic
@@ -935,17 +883,18 @@ void llvm::updateVCallVisibilityInIndex(
 }
 
 void llvm::runWholeProgramDevirtOnIndex(
+    const cl::LibraryOptionsContext &LibraryOptions,
     ModuleSummaryIndex &Summary, std::set<GlobalValue::GUID> &ExportedGUIDs,
     std::map<ValueInfo, std::vector<VTableSlotSummary>> &LocalWPDTargetsMap,
-    DenseSet<StringRef> *ExternallyVisibleSymbolNamesPtr,
-    const LLVMContext *Ctx) {
+    DenseSet<StringRef> *ExternallyVisibleSymbolNamesPtr) {
+  const IPOOptions &Opts = LibraryOptions.get<IPOOptions>();
   // Record in the combined index whether speculative devirtualization is
   // enabled. This is consulted by the index-based WPD below, and by the
   // backends (in particular distributed ThinLTO backends, which do not see the
   // option) so that they apply the speculative resolutions.
-  if (Ctx && getIPOOptions(*Ctx).devirtualize_speculatively)
+  if (Opts.devirtualize_speculatively)
     Summary.setWithSpeculativeDevirt();
-  DevirtIndex(Summary, ExportedGUIDs, LocalWPDTargetsMap,
+  DevirtIndex(Opts, Summary, ExportedGUIDs, LocalWPDTargetsMap,
               ExternallyVisibleSymbolNamesPtr)
       .run();
 }
@@ -1124,7 +1073,8 @@ bool DevirtModule::tryFindVirtualCallTargets(
 
     // We can disregard unreachable functions as possible call targets, as
     // unreachable functions shouldn't be called.
-    if (mustBeUnreachableFunction(Fn, ExportSummary))
+    if (!Opts.wholeprogramdevirt_keep_unreachable_function &&
+        mustBeUnreachableFunction(Fn, ExportSummary))
       continue;
 
     // Save the symbol used in the vtable to use as the devirtualization
@@ -1209,7 +1159,8 @@ bool DevirtIndex::tryFindVirtualCallTargets(
       if (VTP.VTableOffset != P.AddressPointOffset + ByteOffset)
         continue;
 
-      if (mustBeUnreachableFunction(VTP.FuncVI))
+      if (!Opts.wholeprogramdevirt_keep_unreachable_function &&
+          mustBeUnreachableFunction(VTP.FuncVI))
         continue;
 
       TargetsForSlot.push_back(VTP.FuncVI);
@@ -1221,11 +1172,12 @@ bool DevirtIndex::tryFindVirtualCallTargets(
 }
 
 void DevirtModule::applySingleImplDevirt(VTableSlotInfo &SlotInfo,
-                                         Constant *TheFn, bool HasPublicTarget,
+                                         GlobalValue *TheFn,
+                                         bool HasPublicTarget,
                                          bool &IsExported) {
   // Don't devirtualize function if we're told to skip it
   // in -wholeprogramdevirt-skip.
-  if (FunctionsToSkip.match(TheFn->stripPointerCasts()->getName()))
+  if (FunctionsToSkip.match(TheFn->getName()))
     return;
   auto Apply = [&](CallSiteInfo &CSInfo) {
     for (auto &&VCallSite : CSInfo.CallSites) {
@@ -1237,8 +1189,7 @@ void DevirtModule::applySingleImplDevirt(VTableSlotInfo &SlotInfo,
         continue;
 
       if (RemarksEnabled)
-        VCallSite.emitRemark("single-impl",
-                             TheFn->stripPointerCasts()->getName(), OREGetter);
+        VCallSite.emitRemark("single-impl", TheFn->getName(), OREGetter);
       NumSingleImpl++;
       auto &CB = VCallSite.CB;
       assert(!CB.getCalledFunction() && "devirtualizing direct call?");
@@ -1277,7 +1228,7 @@ void DevirtModule::applySingleImplDevirt(VTableSlotInfo &SlotInfo,
         if (ValueData.empty() || TotalCount == 0) {
           Weights = MDB.createLikelyBranchWeights();
         } else {
-          GlobalValue::GUID TargetGUID = cast<GlobalValue>(TheFn)->getGUID();
+          GlobalValue::GUID TargetGUID = TheFn->getGUID();
           auto It = llvm::find_if(ValueData, [&](const InstrProfValueData &VD) {
             return VD.Value == TargetGUID;
           });
@@ -1458,7 +1409,7 @@ bool DevirtIndex::trySingleImplDevirt(MutableArrayRef<ValueInfo> TargetsForSlot,
     return false;
 
   // Collect functions devirtualized at least for one call site for stats.
-  if (PrintSummaryDevirt || AreStatisticsEnabled())
+  if (Opts.wholeprogramdevirt_print_index_based || AreStatisticsEnabled())
     DevirtTargets.insert(TheFn);
 
   auto &S = TheFn.getSummaryList()[0];
@@ -1621,7 +1572,7 @@ void DevirtModule::applyICallBranchFunnel(VTableSlotInfo &SlotInfo,
       llvm::append_range(Args, CB.args());
 
       CallBase *NewCS = nullptr;
-      if (!JT.isDeclaration()) {
+      if (!JT.isDeclaration() && !ProfcheckDisableMetadataFixes) {
         // Accumulate the call frequencies of the original call site, and use
         // that as total entry count for the funnel function.
         auto &F = *CB.getCaller();
@@ -2368,20 +2319,19 @@ void DevirtModule::importResolution(VTableSlot Slot, VTableSlotInfo &SlotInfo) {
     assert(!Res.SingleImplName.empty());
     // The type of the function in the declaration is irrelevant because every
     // call site will cast it to the correct type.
-    Value *SingleImplVal =
-        M.getOrInsertFunction(Res.SingleImplName,
-                              Type::getVoidTy(M.getContext()))
-            .getCallee();
-    if (auto *A = dyn_cast<GlobalAlias>(SingleImplVal->stripPointerCasts()))
+    GlobalValue *SingleImplVal =
+        cast<GlobalValue>(M.getOrInsertFunction(Res.SingleImplName,
+                                                Type::getVoidTy(M.getContext()))
+                              .getCallee());
+    if (auto *A = dyn_cast<GlobalAlias>(SingleImplVal))
       if (!A->isInterposable() && !A->getAliaseeObject()->isInterposable())
         SingleImplVal = A->getAliaseeObject();
-    Constant *SingleImpl = cast<Constant>(SingleImplVal);
 
     // This is the import phase so we should not be exporting anything.
     bool IsExported = false;
     bool IsSpeculative =
         Res.TheKind == WholeProgramDevirtResolution::Speculative;
-    applySingleImplDevirt(SlotInfo, SingleImpl, IsSpeculative, IsExported);
+    applySingleImplDevirt(SlotInfo, SingleImplVal, IsSpeculative, IsExported);
     assert(!IsExported);
   }
 
@@ -2467,8 +2417,6 @@ DevirtModule::lookUpFunctionValueInfo(Function *TheFn,
 
 bool DevirtModule::mustBeUnreachableFunction(
     Function *const F, ModuleSummaryIndex *ExportSummary) {
-  if (WholeProgramDevirtKeepUnreachableFunction)
-    return false;
   // First, learn unreachability by analyzing function IR.
   if (!F->isDeclaration()) {
     // A function must be unreachable if its entry block ends with an
@@ -2786,7 +2734,7 @@ void DevirtIndex::run() {
 
   // Optionally have the thin link print message for each devirtualized
   // function.
-  if (PrintSummaryDevirt)
+  if (Opts.wholeprogramdevirt_print_index_based)
     for (const auto &DT : DevirtTargets)
       errs() << "Devirtualized call to " << DT << "\n";
 

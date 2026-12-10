@@ -274,6 +274,41 @@ define void @test14(ptr %a, ptr %p) {
   ret void
 }
 
+; Don't form a storeStrong call from a store of something other than a pointer,
+; such as the vector store SLP makes of two adjacent strong fields. This used
+; to crash.
+
+declare void @use_pointee(ptr) memory(argmem: readwrite)
+
+; CHECK-LABEL: define void @test15(
+; CHECK: call void @llvm.objc.release(ptr %old)
+; CHECK: store <2 x ptr> %new, ptr %addr, align 8
+; CHECK-NOT: @llvm.objc.storeStrong
+; CHECK: ret void
+define void @test15(ptr %addr, ptr %src, ptr %other) {
+  %other.field = getelementptr inbounds i8, ptr %other, i64 8
+  call void @use_pointee(ptr %other.field)
+  %old = load ptr, ptr %addr, align 8
+  call void @llvm.objc.release(ptr %old)
+  %new = load <2 x ptr>, ptr %src, align 8
+  store <2 x ptr> %new, ptr %addr, align 8
+  ret void
+}
+
+; CHECK-LABEL: define void @test16(
+; CHECK: call void @llvm.objc.release(ptr %old)
+; CHECK: store i64 %new, ptr %addr, align 8
+; CHECK-NOT: @llvm.objc.storeStrong
+; CHECK: ret void
+define void @test16(ptr %addr, i64 %new, ptr %other) {
+  %other.field = getelementptr inbounds i8, ptr %other, i64 8
+  call void @use_pointee(ptr %other.field)
+  %old = load ptr, ptr %addr, align 8
+  call void @llvm.objc.release(ptr %old)
+  store i64 %new, ptr %addr, align 8
+  ret void
+}
+
 !0 = !{}
 
 ; CHECK: attributes [[NUW]] = { nounwind }

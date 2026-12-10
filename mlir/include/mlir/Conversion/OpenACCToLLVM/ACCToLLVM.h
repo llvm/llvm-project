@@ -56,10 +56,11 @@ using ACCAtomicLoadAddressCallback = std::function<Value(Operation *)>;
 void configureACCAtomicConversionLegality(ConversionTarget &target);
 
 /// Populate patterns that lower OpenACC atomic operations to LLVM dialect.
-void populateACCAtomicPatterns(
-    const LLVMTypeConverter &converter, RewritePatternSet &patterns,
-    acc::OpenACCSupport &accSupport,
-    ACCAtomicLoadAddressCallback getLoadAddress = {});
+void populateACCAtomicPatterns(const LLVMTypeConverter &converter,
+                               RewritePatternSet &patterns,
+                               acc::OpenACCSupport &accSupport,
+                               ACCAtomicLoadAddressCallback getLoadAddress = {},
+                               StringRef syncScope = {});
 
 /// Configure conversion legality for OpenACC data directives.
 void configureACCDataDirectiveConversionLegality(ConversionTarget &target);

@@ -24,16 +24,16 @@ void g() {
 }
 
 // CHECK-LABEL: define{{.*}} void @_Z1gv(
-// CHECK: getelementptr inbounds {{.*}}, i32 0, i32 0
+// CHECK: getelementptr inbounds {{.*}}, i64 0
 // CHECK: store i32 1, ptr
-// CHECK: getelementptr inbounds {{.*}}, i32 0, i32 1
+// CHECK: getelementptr inbounds {{.*}}, i64 4
 // CHECK: store i32 2, ptr
 // CHECK: call noundef i32 @"_ZZ1gvENK3$_0clEv"(
 
 // CHECK-LABEL: define internal noundef i32 @"_ZZ1gvENK3$_0clEv"(
-// CHECK: getelementptr inbounds {{.*}}, i32 0, i32 0
+// CHECK: getelementptr inbounds {{.*}}, i64 0
 // CHECK: load i32, ptr
-// CHECK: getelementptr inbounds {{.*}}, i32 0, i32 1
+// CHECK: getelementptr inbounds {{.*}}, i64 4
 // CHECK: load i32, ptr
 
 // CHECK: add nsw i32
@@ -58,11 +58,11 @@ int h(int a) {
   // CHECK: store i32 {{.*}}, ptr %[[A_ADDR]],
   //
   // Initialize init-capture 'b(a)' by reference.
-  // CHECK: getelementptr inbounds {{.*}}, ptr %[[OUTER]], i32 0, i32 0
+  // CHECK: getelementptr inbounds {{.*}}, ptr %[[OUTER]], i64 0
   // CHECK: store ptr %[[A_ADDR]], ptr {{.*}},
   //
   // Initialize init-capture 'c(a)' by copy.
-  // CHECK: getelementptr inbounds {{.*}}, ptr %[[OUTER]], i32 0, i32 1
+  // CHECK: getelementptr inbounds {{.*}}, ptr %[[OUTER]], i64 8
   // CHECK: load i32, ptr %[[A_ADDR]],
   // CHECK: store i32
   //
@@ -75,13 +75,13 @@ int h(int a) {
     //
     // Capture outer 'c' by reference.
     // CHECK: %[[OUTER:.*]] = load ptr, ptr %[[OUTER_ADDR]]
-    // CHECK: getelementptr inbounds {{.*}}, ptr %[[INNER]], i32 0, i32 0
-    // CHECK-NEXT: getelementptr inbounds {{.*}}, ptr %[[OUTER]], i32 0, i32 1
+    // CHECK: getelementptr inbounds {{.*}}, ptr %[[INNER]], i64 0
+    // CHECK-NEXT: getelementptr inbounds {{.*}}, ptr %[[OUTER]], i64 8
     // CHECK-NEXT: store ptr %
     //
     // Capture outer 'b' by copy.
-    // CHECK: getelementptr inbounds {{.*}}, ptr %[[INNER]], i32 0, i32 1
-    // CHECK-NEXT: getelementptr inbounds {{.*}}, ptr %[[OUTER]], i32 0, i32 0
+    // CHECK: getelementptr inbounds {{.*}}, ptr %[[INNER]], i64 8
+    // CHECK-NEXT: getelementptr inbounds {{.*}}, ptr %[[OUTER]], i64 0
     // CHECK-NEXT: load ptr, ptr %
     // CHECK-NEXT: load i32, ptr %
     // CHECK-NEXT: store i32
@@ -97,11 +97,11 @@ int h(int a) {
       // CHECK: %[[INNER:.*]] = load ptr, ptr %[[INNER_ADDR]]
       //
       // Load capture of 'b'
-      // CHECK: getelementptr inbounds {{.*}}, ptr %[[INNER]], i32 0, i32 1
+      // CHECK: getelementptr inbounds {{.*}}, ptr %[[INNER]], i64 8
       // CHECK: load i32, ptr %
       //
       // Load capture of 'c'
-      // CHECK: getelementptr inbounds {{.*}}, ptr %[[INNER]], i32 0, i32 0
+      // CHECK: getelementptr inbounds {{.*}}, ptr %[[INNER]], i64 0
       // CHECK: load ptr, ptr %
       // CHECK: load i32, ptr %
       //
