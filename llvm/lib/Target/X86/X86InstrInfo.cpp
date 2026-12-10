@@ -422,7 +422,7 @@ int X86InstrInfo::getSPAdjust(const MachineInstr &MI) const {
   }
 
   // Currently handle only PUSHes we can reasonably expect to see
-  // in call sequences
+  // in call sequences, and POPs.
   switch (MI.getOpcode()) {
   default:
     return 0;
@@ -436,6 +436,14 @@ int X86InstrInfo::getSPAdjust(const MachineInstr &MI) const {
   case X86::PUSH64rmr:
   case X86::PUSH64i32:
     return 8;
+  case X86::POP32r:
+  case X86::POP32rmm:
+  case X86::POP32rmr:
+    return -4;
+  case X86::POP64r:
+  case X86::POP64rmm:
+  case X86::POP64rmr:
+    return -8;
   }
 }
 
