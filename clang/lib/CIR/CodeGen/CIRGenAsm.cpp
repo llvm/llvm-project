@@ -500,8 +500,7 @@ mlir::LogicalResult CIRGenFunction::emitAsmStmt(const AsmStmt &s) {
         if (auto intTy = dyn_cast<cir::IntType>(argValue.getType());
             intTy && intTy.isSigned())
           argValue = builder.createIntCast(
-              argValue, cir::IntType::get(&getMLIRContext(), intTy.getWidth(),
-                                          /*isSigned=*/false));
+              argValue, builder.getUIntNTy(intTy.getWidth()));
 
         mlir::Type outputTy = convertType(outputType);
         if (isa<cir::IntType>(outputTy))
