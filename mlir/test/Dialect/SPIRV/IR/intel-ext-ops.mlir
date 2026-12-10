@@ -1,4 +1,4 @@
-// RUN: mlir-opt -split-input-file -verify-diagnostics %s | FileCheck %s
+// RUN: mlir-opt --split-input-file --verify-diagnostics %s | FileCheck %s
 
 //===----------------------------------------------------------------------===//
 // spirv.INTEL.ConvertFToBF16
@@ -266,6 +266,54 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [CacheControlsINTEL], [SP
     %0 = spirv.Variable {cache_control_load_intel = [#spirv.cache_control_load_intel<cache_level = 0, load_cache_control = Uncached>, #spirv.cache_control_load_intel<cache_level = 1, load_cache_control = Cached>, #spirv.cache_control_load_intel<cache_level = 2, load_cache_control = InvalidateAfterR>]} : !spirv.ptr<f32, Function>
     // CHECK: spirv.Variable {cache_control_store_intel = [#spirv.cache_control_store_intel<cache_level = 0, store_cache_control = Uncached>, #spirv.cache_control_store_intel<cache_level = 1, store_cache_control = WriteThrough>, #spirv.cache_control_store_intel<cache_level = 2, store_cache_control = WriteBack>]} : !spirv.ptr<f32, Function>
     %1 = spirv.Variable {cache_control_store_intel = [#spirv.cache_control_store_intel<cache_level = 0, store_cache_control = Uncached>, #spirv.cache_control_store_intel<cache_level = 1, store_cache_control = WriteThrough>, #spirv.cache_control_store_intel<cache_level = 2, store_cache_control = WriteBack>]} : !spirv.ptr<f32, Function>
+    spirv.Return
+  }
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.INTEL.ConstantFunctionPointer
+//===----------------------------------------------------------------------===//
+
+spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, FunctionPointersINTEL], [SPV_INTEL_function_pointers]> {
+  spirv.func @callee(%arg0 : i32, %arg1 : f32) -> i32 "None" {
+    spirv.ReturnValue %arg0 : i32
+  }
+
+  spirv.func @constant_function_pointer() "None" {
+    // CHECK: spirv.INTEL.ConstantFunctionPointer @callee : !spirv.ptr<(i32, f32) -> i32, CodeSectionINTEL>
+    %0 = spirv.INTEL.ConstantFunctionPointer @callee : !spirv.ptr<(i32, f32) -> i32, CodeSectionINTEL>
+    spirv.Return
+  }
+}
+
+// -----
+
+spirv.module Physical64 OpenCL {
+  spirv.func @function_pointer_wrong_storage_class() "None" {
+    // expected-error @+1 {{result #0 must be pointer in the CodeSectionINTEL storage class, but got '!spirv.ptr<() -> (), Function>'}}
+    %0 = spirv.INTEL.ConstantFunctionPointer @function_pointer_wrong_storage_class : !spirv.ptr<() -> (), Function>
+    spirv.Return
+  }
+}
+
+// -----
+
+spirv.module Physical64 OpenCL {
+  spirv.func @function_pointer_unknown() "None" {
+    // expected-error @+1 {{function 'unknown' not found in nearest symbol table}}
+    %0 = spirv.INTEL.ConstantFunctionPointer @unknown : !spirv.ptr<() -> (), CodeSectionINTEL>
+    spirv.Return
+  }
+}
+
+// -----
+
+spirv.module Physical64 OpenCL {
+  spirv.func @function_pointer_type_mismatch() "None" {
+    // expected-error @+1 {{result pointee type mismatch: expected '() -> ()', but provided '(i32) -> ()'}}
+    %0 = spirv.INTEL.ConstantFunctionPointer @function_pointer_type_mismatch : !spirv.ptr<(i32) -> (), CodeSectionINTEL>
     spirv.Return
   }
 }

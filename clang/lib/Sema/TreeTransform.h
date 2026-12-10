@@ -1048,6 +1048,12 @@ public:
                                      unsigned NumColumns,
                                      SourceLocation AttributeLoc);
 
+  /// Build a new cooperative matrix type given the element type and
+  /// scope and use and dimensions.
+  QualType RebuildCooperativeMatrixType(QualType ElementType, unsigned Scope,
+                                        unsigned NumRows, unsigned NumColumns,
+                                        unsigned Use);
+
   /// Build a new matrix type given the type and dependently-defined
   /// dimensions.
   QualType RebuildDependentSizedMatrixType(QualType ElementType, Expr *RowExpr,
@@ -2603,6 +2609,19 @@ public:
                                                         LParenLoc, EndLoc);
   }
 
+  /// Build a new OpenMP 'memscope' clause.
+  ///
+  /// By default, performs semantic analysis to build the new OpenMP clause.
+  /// Subclasses may override this routine to provide different behavior.
+  OMPClause *RebuildOMPMemscopeClause(OpenMPMemscopeClauseKind Kind,
+                                      SourceLocation KwLoc,
+                                      SourceLocation StartLoc,
+                                      SourceLocation LParenLoc,
+                                      SourceLocation EndLoc) {
+    return getSema().OpenMP().ActOnOpenMPMemscopeClause(Kind, KwLoc, StartLoc,
+                                                        LParenLoc, EndLoc);
+  }
+
   /// Build a new OpenMP 'message' clause.
   ///
   /// By default, performs semantic analysis to build the new OpenMP clause.
@@ -3249,9 +3268,10 @@ public:
   /// By default, performs semantic analysis to build the new expression.
   /// Subclasses may override this routine to provide different behavior.
   ExprResult RebuildStmtExpr(SourceLocation LParenLoc, Stmt *SubStmt,
-                             SourceLocation RParenLoc, unsigned TemplateDepth) {
-    return getSema().BuildStmtExpr(LParenLoc, SubStmt, RParenLoc,
-                                   TemplateDepth);
+                             SourceLocation RParenLoc, unsigned TemplateDepth,
+                             bool HasResult) {
+    return getSema().BuildStmtExpr(LParenLoc, SubStmt, RParenLoc, TemplateDepth,
+                                   HasResult);
   }
 
   /// Build a new __builtin_choose_expr expression.
@@ -6324,6 +6344,34 @@ TreeTransform<Derived>::TransformConstantMatrixType(TypeLocBuilder &TLB,
   NewTL.setAttrOperandParensRange(TL.getAttrOperandParensRange());
   NewTL.setAttrRowOperand(TL.getAttrRowOperand());
   NewTL.setAttrColumnOperand(TL.getAttrColumnOperand());
+
+  return Result;
+}
+
+template <typename Derived>
+QualType TreeTransform<Derived>::TransformCooperativeMatrixType(
+    TypeLocBuilder &TLB, CooperativeMatrixTypeLoc TL) {
+  const CooperativeMatrixType *T = TL.getTypePtr();
+  QualType ElementType = getDerived().TransformType(T->getElementType());
+  if (ElementType.isNull())
+    return QualType();
+
+  QualType Result = TL.getType();
+  if (getDerived().AlwaysRebuild() || ElementType != T->getElementType()) {
+    Result = getDerived().RebuildCooperativeMatrixType(
+        ElementType, T->getScope(), T->getNumRows(), T->getNumColumns(),
+        T->getUse());
+    if (Result.isNull())
+      return QualType();
+  }
+
+  CooperativeMatrixTypeLoc NewTL = TLB.push<CooperativeMatrixTypeLoc>(Result);
+  NewTL.setAttrNameLoc(TL.getAttrNameLoc());
+  NewTL.setAttrOperandParensRange(TL.getAttrOperandParensRange());
+  NewTL.setAttrScopeOperand(TL.getAttrScopeOperand());
+  NewTL.setAttrRowOperand(TL.getAttrRowOperand());
+  NewTL.setAttrColumnOperand(TL.getAttrColumnOperand());
+  NewTL.setAttrUseOperand(TL.getAttrUseOperand());
 
   return Result;
 }
@@ -11647,6 +11695,14 @@ TreeTransform<Derived>::TransformOMPSeverityClause(OMPSeverityClause *C) {
 
 template <typename Derived>
 OMPClause *
+TreeTransform<Derived>::TransformOMPMemscopeClause(OMPMemscopeClause *C) {
+  return getDerived().RebuildOMPMemscopeClause(
+      C->getMemscopeKind(), C->getMemscopeKindKwLoc(), C->getBeginLoc(),
+      C->getLParenLoc(), C->getEndLoc());
+}
+
+template <typename Derived>
+OMPClause *
 TreeTransform<Derived>::TransformOMPMessageClause(OMPMessageClause *C) {
   ExprResult E = getDerived().TransformExpr(C->getMessageString());
   if (E.isInvalid())
@@ -13682,9 +13738,27 @@ template <typename Derived>
 StmtResult TreeTransform<Derived>::TransformUnresolvedSYCLKernelCallStmt(
     UnresolvedSYCLKernelCallStmt *S) {
   auto *FD = cast<FunctionDecl>(SemaRef.CurContext);
+
   const auto *SKEPAttr = FD->template getAttr<SYCLKernelEntryPointAttr>();
   if (!SKEPAttr || SKEPAttr->isInvalidAttr())
     return StmtError();
+
+  // The kernel name type held by the transformed SKEPAttr should no longer be
+  // dependent. Ensure that is so and retrieve a non-dependent kernel info
+  // specialization type. The call to GetSYCLKernelInfoClassSpecializationType()
+  // doesn't just retrieve the type; it also builds an explicit specialization
+  // declaration. A declaration of the explicit specialization must be built
+  // before the following expression translations are transformed. Otherwise,
+  // those transformations would trigger an implicit instantiation of the kernel
+  // info type when explicit template arguments are transformed which would
+  // build the wrong kind of specialization; one that can't be defined after
+  // the body is translated.
+  assert(!SKEPAttr->getKernelName()->isDependentType() &&
+         "SYCL kernel name type should not be dependent here");
+  QualType InfoType = SemaRef.SYCL().GetSYCLKernelInfoClassSpecializationType(
+      SKEPAttr->getKernelName());
+  (void)InfoType;
+  assert(!InfoType.isNull());
 
   ExprResult IdExpr = getDerived().TransformExpr(S->getKernelLaunchIdExpr());
   if (IdExpr.isInvalid())
@@ -13694,9 +13768,9 @@ StmtResult TreeTransform<Derived>::TransformUnresolvedSYCLKernelCallStmt(
   if (Body.isInvalid())
     return StmtError();
 
+  SemaSYCL::SYCLKernelCallStmtASTFragments ASTFragments{IdExpr.get()};
   StmtResult SR = SemaRef.SYCL().BuildSYCLKernelCallStmt(
-      cast<FunctionDecl>(SemaRef.CurContext), cast<CompoundStmt>(Body.get()),
-      IdExpr.get());
+      FD, cast<CompoundStmt>(Body.get()), ASTFragments);
   if (SR.isInvalid())
     return StmtError();
 
@@ -14310,12 +14384,7 @@ TreeTransform<Derived>::TransformCallExpr(CallExpr *E) {
     = ((Expr *)Callee.get())->getSourceRange().getBegin();
 
   Sema::FPFeaturesStateRAII FPFeaturesState(getSema());
-  if (E->hasStoredFPFeatures()) {
-    FPOptionsOverride NewOverrides = E->getFPFeatures();
-    getSema().CurFPFeatures =
-        NewOverrides.applyOverrides(getSema().getLangOpts());
-    getSema().FpPragmaStack.CurrentValue = NewOverrides;
-  }
+  getSema().setFPOptionsFromOverrides(E->getFPFeatures());
 
   return getDerived().RebuildCallExpr(Callee.get(), FakeLParenLoc,
                                       Args,
@@ -14434,10 +14503,7 @@ TreeTransform<Derived>::TransformBinaryOperator(BinaryOperator *E) {
     return getDerived().RebuildBinaryOperator(
         E->getOperatorLoc(), E->getOpcode(), LHS.get(), RHS.get());
   Sema::FPFeaturesStateRAII FPFeaturesState(getSema());
-  FPOptionsOverride NewOverrides(E->getFPFeatures());
-  getSema().CurFPFeatures =
-      NewOverrides.applyOverrides(getSema().getLangOpts());
-  getSema().FpPragmaStack.CurrentValue = NewOverrides;
+  getSema().setFPOptionsFromOverrides(E->getFPFeatures());
   return getDerived().RebuildBinaryOperator(E->getOperatorLoc(), E->getOpcode(),
                                             LHS.get(), RHS.get());
 }
@@ -14501,10 +14567,7 @@ ExprResult
 TreeTransform<Derived>::TransformCompoundAssignOperator(
                                                       CompoundAssignOperator *E) {
   Sema::FPFeaturesStateRAII FPFeaturesState(getSema());
-  FPOptionsOverride NewOverrides(E->getFPFeatures());
-  getSema().CurFPFeatures =
-      NewOverrides.applyOverrides(getSema().getLangOpts());
-  getSema().FpPragmaStack.CurrentValue = NewOverrides;
+  getSema().setFPOptionsFromOverrides(E->getFPFeatures());
   return getDerived().TransformBinaryOperator(E);
 }
 
@@ -14886,7 +14949,8 @@ TreeTransform<Derived>::TransformStmtExpr(StmtExpr *E) {
   }
 
   return getDerived().RebuildStmtExpr(E->getLParenLoc(), SubStmt.get(),
-                                      E->getRParenLoc(), NewDepth);
+                                      E->getRParenLoc(), NewDepth,
+                                      !E->getType()->isVoidType());
 }
 
 template<typename Derived>
@@ -14996,10 +15060,7 @@ TreeTransform<Derived>::TransformCXXOperatorCallExpr(CXXOperatorCallExpr *E) {
   }
 
   Sema::FPFeaturesStateRAII FPFeaturesState(getSema());
-  FPOptionsOverride NewOverrides(E->getFPFeatures());
-  getSema().CurFPFeatures =
-      NewOverrides.applyOverrides(getSema().getLangOpts());
-  getSema().FpPragmaStack.CurrentValue = NewOverrides;
+  getSema().setFPOptionsFromOverrides(E->getFPFeatures());
 
   Expr *Callee = E->getCallee();
   if (UnresolvedLookupExpr *ULE = dyn_cast<UnresolvedLookupExpr>(Callee)) {
@@ -18304,6 +18365,14 @@ QualType TreeTransform<Derived>::RebuildConstantMatrixType(
       Ctx, llvm::APInt(SizeWidth, NumColumns), SizeTy, AttributeLoc);
   return SemaRef.BuildMatrixType(ElementType, RowExpr, ColumnExpr,
                                  AttributeLoc);
+}
+
+template <typename Derived>
+QualType TreeTransform<Derived>::RebuildCooperativeMatrixType(
+    QualType ElementType, unsigned Scope, unsigned NumRows, unsigned NumColumns,
+    unsigned Use) {
+  return SemaRef.Context.getCooperativeMatrixType(ElementType, Scope, NumRows,
+                                                  NumColumns, Use);
 }
 
 template <typename Derived>

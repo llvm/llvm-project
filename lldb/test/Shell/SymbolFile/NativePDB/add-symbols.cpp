@@ -4,15 +4,7 @@
 // RUN: %build --compiler=clang-cl --nodefaultlib --output=%t.exe %s
 // RUN: mv %t.pdb %t-renamed.pdb
 
-// RUN: env LLDB_USE_NATIVE_PDB_READER=0 %lldb \
-// RUN:   -o "b main" \
-// RUN:   -o "target symbols add %t-renamed.pdb" \
-// RUN:   -o r \
-// RUN:   -o "target variable a" \
-// RUN:   -o "target modules dump symtab" \
-// RUN:   -b %t.exe | FileCheck %s
-
-// RUN: env LLDB_USE_NATIVE_PDB_READER=1 %lldb \
+// RUN: %lldb \
 // RUN:   -o "b main" \
 // RUN:   -o "target symbols add %t-renamed.pdb" \
 // RUN:   -o r \

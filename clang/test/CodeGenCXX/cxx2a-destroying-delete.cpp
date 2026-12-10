@@ -77,11 +77,11 @@ void glob_delete_B(B *b) { ::delete b; }
 // CHECK-MSABI: %[[VTABLE:.*]] = load
 // CHECK-MSABI: %[[DTOR:.*]] = load
 // CHECK-ITANIUM: %[[VTABLE:.*]] = load ptr, ptr %[[b]], align 8
-// CHECK-ITANIUM: %[[COMPLETEOFFSETPTR:.*]] = getelementptr inbounds i64, ptr %[[VTABLE]], i64 -2
+// CHECK-ITANIUM: %[[COMPLETEOFFSETPTR:.*]] = getelementptr inbounds i8, ptr %[[VTABLE]], i64 -16
 // CHECK-ITANIUM: %[[OFFSET:.*]] = load i64, ptr %[[COMPLETEOFFSETPTR]], align 8
 // CHECK-ITANIUM: %[[ALLOCATED:.*]] = getelementptr inbounds i8, ptr %[[b]], i64 %[[OFFSET]]
 // CHECK-ITANIUM: %[[VTABLE1:.*]] = load ptr, ptr %[[b]], align 8
-// CHECK-ITANIUM: %[[DTOR_ADDR:.*]] = getelementptr inbounds ptr, ptr %[[VTABLE1]], i64 0
+// CHECK-ITANIUM: %[[DTOR_ADDR:.*]] = getelementptr inbounds i8, ptr %[[VTABLE1]], i64 0
 // CHECK-ITANIUM: %[[DTOR:.*]] = load ptr, ptr %[[DTOR_ADDR]], align 8
 // CHECK: call {{void|noundef ptr|x86_thiscallcc noundef ptr}} %[[DTOR]](ptr {{[^,]*}} %[[b]]
 // CLANG22-MSABI-SAME: , i32 noundef 5)

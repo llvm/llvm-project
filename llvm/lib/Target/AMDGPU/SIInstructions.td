@@ -4124,23 +4124,6 @@ def : GCNPat <
 } // End foreach Ty = ...
 } // End AddedComplexity = 1
 
-let True16Predicate = UseRealTrue16Insts in {
-def : GCNPat<
-  (i32 (DivergentBinFrag<or>
-    (i32 (zext i16:$src_lo)),
-    (i32 (bitconvert (v2i16 (build_vector (i16 0), (i16 VGPR_16:$src_hi)))))
-  )),
-  (REG_SEQUENCE VGPR_32, $src_lo, lo16, $src_hi, hi16)
->;
-def : GCNPat<
-  (i32 (DivergentBinFrag<or>
-    (i32 (bitconvert (v2i16 (build_vector (i16 0), (i16 VGPR_16:$src_hi))))),
-    (i32 (zext i16:$src_lo))
-  )),
-  (REG_SEQUENCE VGPR_32, $src_lo, lo16, $src_hi, hi16)
->;
-}
-
 let True16Predicate = UseRealTrue16Insts in
 def : GCNPat <
   (v2i16 (DivergentBinFrag<build_vector> (i16 undef), (i16 (trunc i32:$src1)))),
@@ -4323,15 +4306,13 @@ def : GCNPat <
   (COPY $src0)
 >;
 
+foreach vecTy = [v4i16, v4f16, v4bf16] in {
+defvar Ty = vecTy.ElementType;
 def : GCNPat <
-  (v4i16 (scalar_to_vector i16:$src0)),
+  (vecTy (scalar_to_vector Ty:$src0)),
   (INSERT_SUBREG (IMPLICIT_DEF), $src0, sub0)
 >;
-
-def : GCNPat <
-  (v4f16 (scalar_to_vector f16:$src0)),
-  (INSERT_SUBREG (IMPLICIT_DEF), $src0, sub0)
->;
+}
 
 def : GCNPat <
   (v2bf16 (scalar_to_vector bf16:$src0)),
@@ -4356,7 +4337,7 @@ def : GCNPat <
 >;
 }
 
-foreach vecTy = [v4i16, v4f16] in {
+foreach vecTy = [v4i16, v4f16, v4bf16] in {
 defvar Ty = vecTy.ElementType;
 
 def : GCNPat <

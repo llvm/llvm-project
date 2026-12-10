@@ -590,10 +590,7 @@ private:
       // does not have the information to where it is mapped to. Only the
       // MemoryAccesses have that information, not the ScopArrayInfo.
       auto Inst = MA->getAccessInstruction();
-      for (auto User : Inst->users()) {
-        if (!isa<Instruction>(User))
-          return false;
-        auto UserInst = cast<Instruction>(User);
+      for (Instruction *UserInst : Inst->users()) {
 
         if (!S->contains(UserInst)) {
           POLLY_DEBUG(dbgs() << "    Reject because value is escaping\n");

@@ -93,10 +93,10 @@ entry:
   ; CHECK-WIDEN: OpBitReverse %[[#I8]] %[[#]]
   ; CHECK-NATIVE: OpBitReverse  %[[#I2]] %[[#I2_Arg]]
   ; CHECK-EMULATION: OpShiftRightLogical %[[#I2]] %[[#I2_Arg]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseAnd %[[#I2:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseAnd %[[#I2:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpShiftLeftLogical %[[#I2:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseOr %[[#I2:]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseAnd %[[#I2]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseAnd %[[#I2]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpShiftLeftLogical %[[#I2]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseOr %[[#I2]] %[[#]] %[[#]]
 
   %call2 = call i2 @llvm.bitreverse.i2(i2 %a2)
   store i2 %call2, ptr addrspace(1) %res, align 2
@@ -104,10 +104,10 @@ entry:
   ; CHECK-WIDEN: OpBitReverse %[[#I8]] %[[#]]
   ; CHECK-NATIVE: OpBitReverse  %[[#I4]] %[[#I4_Arg]]
   ; CHECK-EMULATION: OpShiftRightLogical %[[#I4]] %[[#I4_Arg]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseAnd %[[#I4:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseAnd %[[#I4:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpShiftLeftLogical %[[#I4:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseOr %[[#I4:]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseAnd %[[#I4]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseAnd %[[#I4]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpShiftLeftLogical %[[#I4]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseOr %[[#I4]] %[[#]] %[[#]]
 
   %call4 = call i4 @llvm.bitreverse.i4(i4 %a4)
   store i4 %call4, ptr addrspace(1) %res, align 4
@@ -137,19 +137,19 @@ entry:
 
   ; CHECK-NATIVE: OpBitReverse  %[[#V2I2]] %[[#V2I2_Arg]]
   ; CHECK-EMULATION: OpShiftRightLogical %[[#V2I2]] %[[#V2I2_Arg]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseAnd %[[#V2I2:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseAnd %[[#V2I2:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpShiftLeftLogical %[[#V2I2:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseOr %[[#V2I2:]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseAnd %[[#V2I2]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseAnd %[[#V2I2]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpShiftLeftLogical %[[#V2I2]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseOr %[[#V2I2]] %[[#]] %[[#]]
   %call2 = call <2 x i2> @llvm.bitreverse.v2i2(<2 x i2> %a2)
   store <2 x i2> %call2, ptr addrspace(1) %res, align 4
 
   ; CHECK-NATIVE: OpBitReverse  %[[#V2I4]] %[[#V2I4_Arg]]
   ; CHECK-EMULATION: OpShiftRightLogical %[[#V2I4]] %[[#V2I4_Arg]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseAnd %[[#V2I4:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseAnd %[[#V2I4:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpShiftLeftLogical %[[#V2I4:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseOr %[[#V2I4:]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseAnd %[[#V2I4]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseAnd %[[#V2I4]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpShiftLeftLogical %[[#V2I4]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseOr %[[#V2I4]] %[[#]] %[[#]]
   %call4 = call <2 x i4> @llvm.bitreverse.v2i4(<2 x i4> %a4)
   store <2 x i4> %call4, ptr addrspace(1) %res, align 8
 
@@ -177,19 +177,19 @@ entry:
 
   ; CHECK-NATIVE: OpBitReverse  %[[#V4I2]] %[[#V4I2_Arg]]
   ; CHECK-EMULATION: OpShiftRightLogical %[[#V4I2]] %[[#V4I2_Arg]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseAnd %[[#V4I2:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseAnd %[[#V4I2:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpShiftLeftLogical %[[#V4I2:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseOr %[[#V4I2:]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseAnd %[[#V4I2]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseAnd %[[#V4I2]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpShiftLeftLogical %[[#V4I2]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseOr %[[#V4I2]] %[[#]] %[[#]]
   %call2 = call <4 x i2> @llvm.bitreverse.v4i2(<4 x i2> %a2)
   store <4 x i2> %call2, ptr addrspace(1) %res, align 4
 
   ; CHECK-NATIVE: OpBitReverse  %[[#V4I4]] %[[#V4I4_Arg]]
   ; CHECK-EMULATION: OpShiftRightLogical %[[#V4I4]] %[[#V4I4_Arg]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseAnd %[[#V4I4:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseAnd %[[#V4I4:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpShiftLeftLogical %[[#V4I4:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseOr %[[#V4I4:]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseAnd %[[#V4I4]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseAnd %[[#V4I4]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpShiftLeftLogical %[[#V4I4]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseOr %[[#V4I4]] %[[#]] %[[#]]
   %call4 = call <4 x i4> @llvm.bitreverse.v4i4(<4 x i4> %a4)
   store <4 x i4> %call4, ptr addrspace(1) %res, align 8
 
@@ -216,19 +216,19 @@ entry:
 
   ; CHECK-NATIVE: OpBitReverse  %[[#V8I2]] %[[#V8I2_Arg]]
   ; CHECK-EMULATION: OpShiftRightLogical %[[#V8I2]] %[[#V8I2_Arg]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseAnd %[[#V8I2:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseAnd %[[#V8I2:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpShiftLeftLogical %[[#V8I2:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseOr %[[#V8I2:]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseAnd %[[#V8I2]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseAnd %[[#V8I2]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpShiftLeftLogical %[[#V8I2]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseOr %[[#V8I2]] %[[#]] %[[#]]
   %call2 = call <8 x i2> @llvm.bitreverse.v8i2(<8 x i2> %a2)
   store <8 x i2> %call2, ptr addrspace(1) %res, align 4
 
   ; CHECK-NATIVE: OpBitReverse  %[[#V8I4]] %[[#V8I4_Arg]]
   ; CHECK-EMULATION: OpShiftRightLogical %[[#V8I4]] %[[#V8I4_Arg]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseAnd %[[#V8I4:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseAnd %[[#V8I4:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpShiftLeftLogical %[[#V8I4:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseOr %[[#V8I4:]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseAnd %[[#V8I4]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseAnd %[[#V8I4]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpShiftLeftLogical %[[#V8I4]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseOr %[[#V8I4]] %[[#]] %[[#]]
   %call4 = call <8 x i4> @llvm.bitreverse.v8i4(<8 x i4> %a4)
   store <8 x i4> %call4, ptr addrspace(1) %res, align 8
 
@@ -255,19 +255,19 @@ entry:
 
   ; CHECK-NATIVE: OpBitReverse  %[[#V16I2]] %[[#V16I2_Arg]]
   ; CHECK-EMULATION: OpShiftRightLogical %[[#V16I2]] %[[#V16I2_Arg]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseAnd %[[#V16I2:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseAnd %[[#V16I2:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpShiftLeftLogical %[[#V16I2:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseOr %[[#V16I2:]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseAnd %[[#V16I2]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseAnd %[[#V16I2]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpShiftLeftLogical %[[#V16I2]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseOr %[[#V16I2]] %[[#]] %[[#]]
   %call2 = call <16 x i2> @llvm.bitreverse.v16i2(<16 x i2> %a2)
   store <16 x i2> %call2, ptr addrspace(1) %res, align 4
 
   ; CHECK-NATIVE: OpBitReverse  %[[#V16I4]] %[[#V16I4_Arg]]
   ; CHECK-EMULATION: OpShiftRightLogical %[[#V16I4]] %[[#V16I4_Arg]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseAnd %[[#V16I4:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseAnd %[[#V16I4:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpShiftLeftLogical %[[#V16I4:]] %[[#]] %[[#]]
-  ; CHECK-EMULATION: OpBitwiseOr %[[#V16I4:]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseAnd %[[#V16I4]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseAnd %[[#V16I4]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpShiftLeftLogical %[[#V16I4]] %[[#]] %[[#]]
+  ; CHECK-EMULATION: OpBitwiseOr %[[#V16I4]] %[[#]] %[[#]]
   %call4 = call <16 x i4> @llvm.bitreverse.v16i4(<16 x i4> %a4)
   store <16 x i4> %call4, ptr addrspace(1) %res, align 8
 

@@ -1,4 +1,4 @@
-// RUN: mlir-translate -no-implicit-module -test-spirv-roundtrip -split-input-file %s | FileCheck %s
+// RUN: mlir-translate --no-implicit-module --test-spirv-roundtrip --split-input-file %s | FileCheck %s
 
 // RUN: %if spirv-tools %{ rm -rf %t %}
 // RUN: %if spirv-tools %{ mkdir %t %}
@@ -127,6 +127,38 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Lin
   // CHECK-LABEL: @function_pointer_type
   // CHECK-SAME: !spirv.ptr<(i32, f32) -> i32, CodeSectionINTEL>, {{%.*}}: !spirv.ptr<() -> (), Function>
   spirv.func @function_pointer_type(%arg0 : !spirv.ptr<(i32, f32) -> i32, CodeSectionINTEL>, %arg1 : !spirv.ptr<() -> (), Function>) "None" {
+    spirv.Return
+  }
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.INTEL.ConstantFunctionPointer
+//===----------------------------------------------------------------------===//
+
+spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Linkage, FunctionPointersINTEL], [SPV_INTEL_function_pointers]> {
+  spirv.func @callee(%arg0 : i32, %arg1 : f32) -> i32 "None" {
+    spirv.ReturnValue %arg0 : i32
+  }
+
+  spirv.func @use(%arg0 : !spirv.ptr<(i32, f32) -> i32, CodeSectionINTEL>, %arg1 : !spirv.ptr<() -> (), CodeSectionINTEL>) "None" {
+    spirv.Return
+  }
+
+  // CHECK-LABEL: @constant_function_pointer
+  spirv.func @constant_function_pointer() "None" {
+    // CHECK: [[FP:%.*]] = spirv.INTEL.ConstantFunctionPointer @callee : !spirv.ptr<(i32, f32) -> i32, CodeSectionINTEL>
+    // CHECK: [[VFP:%.*]] = spirv.INTEL.ConstantFunctionPointer @void_callee : !spirv.ptr<() -> (), CodeSectionINTEL>
+    // CHECK: spirv.FunctionCall @use([[FP]], [[VFP]])
+    %0 = spirv.INTEL.ConstantFunctionPointer @callee : !spirv.ptr<(i32, f32) -> i32, CodeSectionINTEL>
+    %1 = spirv.INTEL.ConstantFunctionPointer @void_callee : !spirv.ptr<() -> (), CodeSectionINTEL>
+    spirv.FunctionCall @use(%0, %1) : (!spirv.ptr<(i32, f32) -> i32, CodeSectionINTEL>, !spirv.ptr<() -> (), CodeSectionINTEL>) -> ()
+    spirv.Return
+  }
+
+  // Defined after its use to cover the forward reference.
+  spirv.func @void_callee() "None" {
     spirv.Return
   }
 }
