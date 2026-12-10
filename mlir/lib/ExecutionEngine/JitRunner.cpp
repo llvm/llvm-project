@@ -181,10 +181,10 @@ static std::optional<unsigned> getCommandLineOptLevel(Options &options) {
 }
 
 // JIT-compile the given module and run "entryPoint" with "args" as arguments.
-static Error
-compileAndExecute(Options &options, Operation *module, StringRef entryPoint,
-                  CompileAndExecuteConfig config, void **args,
-                  std::unique_ptr<llvm::TargetMachine> tm) {
+static Error compileAndExecute(Options &options, Operation *module,
+                               StringRef entryPoint,
+                               CompileAndExecuteConfig config, void **args,
+                               std::unique_ptr<llvm::TargetMachine> tm) {
   SmallVector<StringRef, 4> sharedLibs(options.clSharedLibs.begin(),
                                        options.clSharedLibs.end());
 
