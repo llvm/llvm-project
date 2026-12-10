@@ -86,7 +86,8 @@ class AMDGPUBreakLoadClusterDepsImpl {
   // Number of 32-bit VGPRs; the size of every subreg-set BitVector below.
   unsigned NumVGPR32 = 0;
 
-  // True if any subreg set in \p A is not set in \p B (i.e. A \ B is non-empty).
+  // True if any subreg set in \p A is not set in \p B (i.e. A \ B is
+  // non-empty).
   static bool anySubregsOutside(const BitVector &A, const BitVector &B) {
     BitVector Tmp = A;
     Tmp.reset(B);
@@ -237,7 +238,8 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
       MachineInstr *NewKiller = KillerIns ? KillerIns : nullptr;
       Register OldOldReg = OldReg;
       for (MachineBasicBlock::iterator It = DefToRename->getIterator();
-           anySubregsOutside(OldRegClobbers, ClobberedSubregs) && It != MBB.end();
+           anySubregsOutside(OldRegClobbers, ClobberedSubregs) &&
+           It != MBB.end();
            ++It) {
         if (It->isDebugInstr())
           continue;
@@ -352,7 +354,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
     for (const MachineOperand &Operand : It->operands())
       if (Operand.isReg() && TRI->regsOverlap(Operand.getReg(), OldReg) &&
           anySubregsOutside(getVGPR32Components(Operand.getReg()),
-                          OldRegClobbers))
+                            OldRegClobbers))
         return false;
 
   // Now, perform the rename between (DefToRename, KillerIns)
@@ -380,8 +382,8 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
   const TargetRegisterClass &DefinedRegClass =
       *TRI->getPhysRegBaseClass(OldReg);
   // A candidate tuple occupies CandSubregs 32-bit registers starting at its
-  // hardware index, so its highest subreg is index + CandSubregs - 1.  Require the
-  // whole tuple to fit under the budget, not just its first subreg.
+  // hardware index, so its highest subreg is index + CandSubregs - 1.  Require
+  // the whole tuple to fit under the budget, not just its first subreg.
   unsigned CandSubregs =
       TRI->getRegSizeInBits(DefinedRegClass).getFixedValue() / 32;
   unsigned I;
@@ -594,8 +596,8 @@ bool AMDGPUBreakLoadClusterDepsImpl::run(MachineFunction &MF) {
   TRI = ST->getRegisterInfo();
   TII = ST->getInstrInfo();
   MRI = &MF.getRegInfo();
-  // Subreg sets are indexed by (Reg - AMDGPU::VGPR0), so size them to the number
-  // of 32-bit VGPRs the target defines.
+  // Subreg sets are indexed by (Reg - AMDGPU::VGPR0), so size them to the
+  // number of 32-bit VGPRs the target defines.
   NumVGPR32 = AMDGPU::VGPR_32RegClass.getNumRegs();
   // getDynamicVGPRBlockSize() already returns 0 when dynamic VGPRs are
   // disabled, so no need to guard on isDynamicVGPREnabled().
