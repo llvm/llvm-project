@@ -11,7 +11,7 @@ export namespace std {
 #if _LIBCPP_HAS_LOCALIZATION
   using std::basic_filebuf;
 
-#  if _LIBCPP_HAS_FILESYSTEM
+#  if _LIBCPP_HAS_FILESYSTEM && _LIBCPP_HAS_C_STREAMS
   using std::swap;
 #  endif
 

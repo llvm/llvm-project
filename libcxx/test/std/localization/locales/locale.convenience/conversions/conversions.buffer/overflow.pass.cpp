@@ -18,6 +18,9 @@
 
 // XFAIL: no-wide-characters
 
+// This test uses <fstream>.
+// UNSUPPORTED: no-c-streams
+
 #include <locale>
 #include <cassert>
 #include <codecvt>

@@ -168,6 +168,16 @@ This option can be used to enable or disable the filesystem components on
 platforms that may not support them.
 :::
 
+:::{option} LIBCXX_ENABLE_C_STREAMS:BOOL
+**Default**: `ON`
+
+This option can be used to disable the parts of the library that require the C
+library to provide C style streams like `FILE*`, `stdin`, and the function that
+operate on them. Note that this is different from `LIBCXX_ENABLE_FILESYSTEM`:
+a platform can provide C streams (e.g. a console or semihosting) without providing
+a filesystem.
+:::
+
 :::{option} LIBCXX_ENABLE_WIDE_CHARACTERS:BOOL
 **Default**: `ON`
 

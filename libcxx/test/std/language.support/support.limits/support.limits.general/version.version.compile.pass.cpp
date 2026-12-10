@@ -7074,7 +7074,7 @@
 #    endif
 #  endif
 
-#  if !defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT
+#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_C_STREAMS && _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT)
 #    ifndef __cpp_lib_print
 #      error "__cpp_lib_print should be defined in c++23"
 #    endif
@@ -7083,7 +7083,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_print
-#      error "__cpp_lib_print should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT' is not met!"
+#      error "__cpp_lib_print should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_C_STREAMS && _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT)' is not met!"
 #    endif
 #  endif
 
@@ -8811,7 +8811,7 @@
 #    endif
 #  endif
 
-#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_FILESYSTEM && _LIBCPP_HAS_LOCALIZATION)
+#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_FILESYSTEM && _LIBCPP_HAS_LOCALIZATION && _LIBCPP_HAS_C_STREAMS)
 #    ifndef __cpp_lib_fstream_native_handle
 #      error "__cpp_lib_fstream_native_handle should be defined in c++26"
 #    endif
@@ -8820,7 +8820,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_fstream_native_handle
-#      error "__cpp_lib_fstream_native_handle should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_FILESYSTEM && _LIBCPP_HAS_LOCALIZATION)' is not met!"
+#      error "__cpp_lib_fstream_native_handle should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_FILESYSTEM && _LIBCPP_HAS_LOCALIZATION && _LIBCPP_HAS_C_STREAMS)' is not met!"
 #    endif
 #  endif
 
@@ -9709,7 +9709,7 @@
 #    endif
 #  endif
 
-#  if !defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT
+#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_C_STREAMS && _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT)
 #    ifndef __cpp_lib_print
 #      error "__cpp_lib_print should be defined in c++26"
 #    endif
@@ -9718,7 +9718,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_print
-#      error "__cpp_lib_print should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT' is not met!"
+#      error "__cpp_lib_print should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_C_STREAMS && _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT)' is not met!"
 #    endif
 #  endif
 
@@ -11620,7 +11620,7 @@
 #    endif
 #  endif
 
-#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_FILESYSTEM && _LIBCPP_HAS_LOCALIZATION)
+#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_FILESYSTEM && _LIBCPP_HAS_LOCALIZATION && _LIBCPP_HAS_C_STREAMS)
 #    ifndef __cpp_lib_fstream_native_handle
 #      error "__cpp_lib_fstream_native_handle should be defined in c++29"
 #    endif
@@ -11629,7 +11629,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_fstream_native_handle
-#      error "__cpp_lib_fstream_native_handle should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_FILESYSTEM && _LIBCPP_HAS_LOCALIZATION)' is not met!"
+#      error "__cpp_lib_fstream_native_handle should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_FILESYSTEM && _LIBCPP_HAS_LOCALIZATION && _LIBCPP_HAS_C_STREAMS)' is not met!"
 #    endif
 #  endif
 
@@ -12545,7 +12545,7 @@
 #    endif
 #  endif
 
-#  if !defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT
+#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_C_STREAMS && _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT)
 #    ifndef __cpp_lib_print
 #      error "__cpp_lib_print should be defined in c++29"
 #    endif
@@ -12554,7 +12554,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_print
-#      error "__cpp_lib_print should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT' is not met!"
+#      error "__cpp_lib_print should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_C_STREAMS && _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT)' is not met!"
 #    endif
 #  endif
 

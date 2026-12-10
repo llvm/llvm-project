@@ -9,6 +9,7 @@
 // <cwchar>
 
 // UNSUPPORTED: no-wide-characters
+// UNSUPPORTED: no-c-streams
 
 // Missing wchar string formatting functions.
 // XFAIL: LLVM-LIBC-FIXME

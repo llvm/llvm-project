@@ -481,6 +481,10 @@ inline Tp const& DoNotOptimize(Tp const& value) {
 #  define TEST_HAS_NO_FILESYSTEM
 #endif
 
+#if defined(_LIBCPP_VERSION) && defined(_LIBCPP_HAS_C_STREAMS) && !_LIBCPP_HAS_C_STREAMS
+#  define TEST_HAS_NO_C_STREAMS
+#endif
+
 #if defined(_LIBCPP_VERSION) && defined(_LIBCPP_HAS_C8RTOMB_MBRTOC8) && !_LIBCPP_HAS_C8RTOMB_MBRTOC8
 #  define TEST_HAS_NO_C8RTOMB_MBRTOC8
 #elif defined(_LIBCPP_VERSION) && defined(_LIBCPP_HAS_NO_C8RTOMB_MBRTOC8) /* old libc++ version */

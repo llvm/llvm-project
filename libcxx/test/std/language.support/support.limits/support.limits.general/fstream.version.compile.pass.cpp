@@ -10,6 +10,7 @@
 // and should not be edited manually.
 
 // UNSUPPORTED: no-localization
+// UNSUPPORTED: no-c-streams
 
 // <fstream>
 
@@ -52,7 +53,7 @@
 
 #elif TEST_STD_VER == 26
 
-#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_FILESYSTEM && _LIBCPP_HAS_LOCALIZATION)
+#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_FILESYSTEM && _LIBCPP_HAS_LOCALIZATION && _LIBCPP_HAS_C_STREAMS)
 #    ifndef __cpp_lib_fstream_native_handle
 #      error "__cpp_lib_fstream_native_handle should be defined in c++26"
 #    endif
@@ -61,13 +62,13 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_fstream_native_handle
-#      error "__cpp_lib_fstream_native_handle should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_FILESYSTEM && _LIBCPP_HAS_LOCALIZATION)' is not met!"
+#      error "__cpp_lib_fstream_native_handle should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_FILESYSTEM && _LIBCPP_HAS_LOCALIZATION && _LIBCPP_HAS_C_STREAMS)' is not met!"
 #    endif
 #  endif
 
 #elif TEST_STD_VER > 26
 
-#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_FILESYSTEM && _LIBCPP_HAS_LOCALIZATION)
+#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_FILESYSTEM && _LIBCPP_HAS_LOCALIZATION && _LIBCPP_HAS_C_STREAMS)
 #    ifndef __cpp_lib_fstream_native_handle
 #      error "__cpp_lib_fstream_native_handle should be defined in c++29"
 #    endif
@@ -76,7 +77,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_fstream_native_handle
-#      error "__cpp_lib_fstream_native_handle should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_FILESYSTEM && _LIBCPP_HAS_LOCALIZATION)' is not met!"
+#      error "__cpp_lib_fstream_native_handle should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_FILESYSTEM && _LIBCPP_HAS_LOCALIZATION && _LIBCPP_HAS_C_STREAMS)' is not met!"
 #    endif
 #  endif
 
