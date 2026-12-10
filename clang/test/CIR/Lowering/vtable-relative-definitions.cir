@@ -52,7 +52,7 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
 // CHECK-NEXT:   llvm.comdat_selector @_ZTV1A any
 // CHECK-NEXT: }
 
-// CHECK:      llvm.mlir.global linkonce_odr hidden unnamed_addr constant @_ZTI1A.rtti_proxy() comdat(@__llvm_comdat::@_ZTI1A.rtti_proxy) {{{.*}}dso_local} : !llvm.ptr {
+// CHECK:      llvm.mlir.global linkonce_odr hidden unnamed_addr constant @_ZTI1A.rtti_proxy() comdat(@__llvm_comdat::@_ZTI1A.rtti_proxy) {addr_space = 0 : i32, dso_local} : !llvm.ptr {
 // CHECK-NEXT:   %[[RTTI:.*]] = llvm.mlir.addressof @_ZTI1A : !llvm.ptr
 // CHECK-NEXT:   llvm.return %[[RTTI]]
 
@@ -82,7 +82,7 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
 // CHECK-NEXT:   %[[ALIASEE:.*]] = llvm.mlir.addressof @_ZTV1A.local
 // CHECK-NEXT:   llvm.return %[[ALIASEE]]
 
-// CHECK:      llvm.mlir.global internal unnamed_addr constant @_ZTI1B.rtti_proxy() {{{.*}}dso_local} : !llvm.ptr {
+// CHECK:      llvm.mlir.global internal unnamed_addr constant @_ZTI1B.rtti_proxy() {addr_space = 0 : i32, dso_local} : !llvm.ptr {
 // CHECK:      llvm.mlir.global internal constant @_ZTV1B() {{{.*}}alignment = 4 : i64, dso_local} : !llvm.struct<(array<3 x i32>)> {
 // CHECK-NEXT:   llvm.mlir.addressof @_ZTV1B :
 
@@ -284,3 +284,42 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
   // CHECK: llvm.getelementptr inbounds %[[VTABLE]][%[[OFFSET]]] : (!llvm.ptr, i64) -> !llvm.ptr, i8
   cir.global constant external @_ZTI3Foo = #cir.typeinfo<{#cir.global_offset<@_ZTVN10__cxxabiv117__class_type_infoE, 8, inbounds true> : !ptr, #cir.global_view<@_ZTS3Foo> : !ptr}> : !rec_anon_struct align(8)
 }
+
+// -----
+
+// With hwasan, the proxies of the RTTI are not instrumented, which would give
+// them aliases with tags that can differ between linkage units. That is the
+// case for the ones that can be shared and for the internal ones.
+
+!u8i = !cir.int<u, 8>
+!rec_anon_struct = !cir.struct<{data !cir.array<!cir.vtable_entry x 3>}>
+
+module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options = #cir.lowering_options<
+    exceptions = false, threadsafe_statics = false, cuda = false,
+    cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false,
+    gpu_rdc = false, openmp = false, openmp_is_target_device = false,
+    clang_abi_compat = 0, long_double_size = 64, sanitize_address = false,
+    sanitize_kernel_address = false, sanitize_hwaddress = true,
+    enable_noundef_attrs = true, no_trapping_math = false, ssp_buffer_size = 0>,
+    dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>} {
+
+  cir.func private @_ZN1A1fEv()
+  cir.func private @_ZN1B1fEv()
+  cir.global "private" external @_ZTI1A : !cir.ptr<!u8i>
+  cir.global "private" external @_ZTI1B : !cir.ptr<!u8i>
+
+  cir.global constant linkonce_odr comdat unnamed_addr @_ZTV1A = #cir.vtable<{
+      #cir.const_array<[#cir.vtable_offset<0> : !cir.vtable_entry,
+                        #cir.global_view<@_ZTI1A> : !cir.vtable_entry,
+                        #cir.global_view<@_ZN1A1fEv> : !cir.vtable_entry]> : !cir.array<!cir.vtable_entry x 3>
+    }, address_points = [#cir.address_point<index = 0, offset = 2>]> : !rec_anon_struct align(4)
+
+  cir.global constant internal dso_local @_ZTV1B = #cir.vtable<{
+      #cir.const_array<[#cir.vtable_offset<0> : !cir.vtable_entry,
+                        #cir.global_view<@_ZTI1B> : !cir.vtable_entry,
+                        #cir.global_view<@_ZN1B1fEv> : !cir.vtable_entry]> : !cir.array<!cir.vtable_entry x 3>
+    }, address_points = [#cir.address_point<index = 0, offset = 2>]> : !rec_anon_struct align(4)
+}
+
+// CHECK: llvm.mlir.global linkonce_odr hidden unnamed_addr constant @_ZTI1A.rtti_proxy() comdat(@__llvm_comdat::@_ZTI1A.rtti_proxy) {addr_space = 0 : i32, cir.sanitizer_metadata = #cir.sanitizer_metadata<no_hw_address = true>, dso_local} : !llvm.ptr {
+// CHECK: llvm.mlir.global internal unnamed_addr constant @_ZTI1B.rtti_proxy() {addr_space = 0 : i32, cir.sanitizer_metadata = #cir.sanitizer_metadata<no_hw_address = true>, dso_local} : !llvm.ptr {

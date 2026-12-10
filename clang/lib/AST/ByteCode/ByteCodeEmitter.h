@@ -29,7 +29,6 @@ protected:
   using Local = Scope::Local;
 
 public:
-  using LabelTy = uint32_t;
   /// Compiles the function into the module.
   void compileFunc(const FunctionDecl *FuncDecl, Function *Func);
 
@@ -39,9 +38,9 @@ protected:
   virtual ~ByteCodeEmitter() {}
 
   /// Define a label.
-  void emitLabel(LabelTy Label);
+  void emitLabel(uint32_t Label);
   /// Create a label.
-  LabelTy getLabel() { return ++NextLabel; }
+  uint32_t getLabel() { return ++NextLabel; }
 
   /// Methods implemented by the compiler.
   virtual bool visitFunc(const FunctionDecl *E) = 0;
@@ -58,12 +57,12 @@ protected:
   virtual bool emitBool(bool V, const Expr *E) = 0;
 
   /// Emits jumps.
-  bool jumpTrue(const LabelTy &Label, SourceInfo SI);
-  bool jumpFalse(const LabelTy &Label, SourceInfo SI);
-  bool jump(const LabelTy &Label, SourceInfo SI);
-  bool fallthrough(const LabelTy &Label);
+  bool jumpTrue(uint32_t Label, SourceInfo SI);
+  bool jumpFalse(uint32_t Label, SourceInfo SI);
+  bool jump(uint32_t Label, SourceInfo SI);
+  bool fallthrough(uint32_t Label);
   /// Speculative execution.
-  bool speculate(const CallExpr *E, const LabelTy &EndLabel);
+  bool speculate(const CallExpr *E, uint32_t EndLabel);
 
   /// We're always emitting bytecode.
   bool isActive() const { return true; }
@@ -89,20 +88,20 @@ private:
   /// Program to link to.
   Program &P;
   /// Index of the next available label.
-  LabelTy NextLabel = 0;
+  uint32_t NextLabel = 0;
   /// Offset of the next local variable.
   unsigned NextLocalOffset = 0;
   /// Label information for linker.
-  llvm::DenseMap<LabelTy, unsigned> LabelOffsets;
+  llvm::DenseMap<uint32_t, unsigned> LabelOffsets;
   /// Location of label relocations.
-  llvm::DenseMap<LabelTy, llvm::SmallVector<unsigned, 5>> LabelRelocs;
+  llvm::DenseMap<uint32_t, llvm::SmallVector<unsigned, 5>> LabelRelocs;
   /// Program code.
   llvm::SmallVector<std::byte> Code;
   /// Opcode to expression mapping.
   SourceMap SrcMap;
 
   /// Returns the offset for a jump or records a relocation.
-  int32_t getOffset(LabelTy Label);
+  int32_t getOffset(uint32_t Label);
 
   /// Emits an opcode.
   template <typename... Tys>

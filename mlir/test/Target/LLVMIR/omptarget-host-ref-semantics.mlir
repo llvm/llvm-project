@@ -83,7 +83,7 @@ module attributes {omp.is_gpu = false, omp.is_target_device = false, omp.require
 // CHECK: define void @attach_always_(ptr %[[ARG0:.*]], ptr %[[ARG1:.*]])
 // CHECK:  %[[VAL_0:.*]] = load ptr, ptr %[[ARG1]], align 8
 // CHECK:  %[[VAL_1:.*]] = load ptr, ptr %[[ARG1]], align 8
-// CHECK:  %[[VAL_2:.*]] = getelementptr { ptr, i64, i32, i8, i8, i8, i8 }, ptr %[[ARG0]], i32 1
+// CHECK:  %[[VAL_2:.*]] = getelementptr i8, ptr %[[ARG0]], i64 24
 // CHECK:  %[[VAL_3:.*]] = ptrtoaddr ptr %[[VAL_2]] to i64
 // CHECK:  %[[VAL_4:.*]] = ptrtoaddr ptr %[[ARG0]] to i64
 // CHECK:  %[[VAL_5:.*]] = sub i64 %[[VAL_3]], %[[VAL_4]]
@@ -119,7 +119,7 @@ module attributes {omp.is_gpu = false, omp.is_target_device = false, omp.require
 
 // CHECK: define void @attach_never_(ptr %[[ARG0:.*]], ptr %[[ARG1:.*]])
 // CHECK:  %[[VAL_1:.*]] = load ptr, ptr %[[ARG1]], align 8
-// CHECK:  %[[VAL_2:.*]] = getelementptr { ptr, i64, i32, i8, i8, i8, i8 }, ptr %[[ARG0]], i32 1
+// CHECK:  %[[VAL_2:.*]] = getelementptr i8, ptr %[[ARG0]], i64 24
 // CHECK:  %[[VAL_3:.*]] = ptrtoaddr ptr %[[VAL_2]] to i64
 // CHECK:  %[[VAL_4:.*]] = ptrtoaddr ptr %[[ARG0]] to i64
 // CHECK:  %[[VAL_5:.*]] = sub i64 %[[VAL_3]], %[[VAL_4]]
@@ -146,7 +146,7 @@ module attributes {omp.is_gpu = false, omp.is_target_device = false, omp.require
 // CHECK: define void @attach_auto_(ptr %[[ARG0:.*]], ptr %[[ARG1:.*]])
 // CHECK:  %[[VAL_0:.*]] = load ptr, ptr %[[ARG1]], align 8
 // CHECK:  %[[VAL_1:.*]] = load ptr, ptr %[[ARG1]], align 8
-// CHECK:  %[[VAL_2:.*]] = getelementptr { ptr, i64, i32, i8, i8, i8, i8 }, ptr %[[ARG0]], i32 1
+// CHECK:  %[[VAL_2:.*]] = getelementptr i8, ptr %[[ARG0]], i64 24
 // CHECK:  %[[VAL_3:.*]] = ptrtoaddr ptr %[[VAL_2]] to i64
 // CHECK:  %[[VAL_4:.*]] = ptrtoaddr ptr %[[ARG0]] to i64
 // CHECK:  %[[VAL_5:.*]] = sub i64 %[[VAL_3]], %[[VAL_4]]
@@ -181,7 +181,7 @@ module attributes {omp.is_gpu = false, omp.is_target_device = false, omp.require
 // CHECK: define void @ref_ptr_ptee_(ptr %[[ARG0:.*]], ptr %[[ARG1:.*]])
 // CHECK:  %[[VAL_0:.*]] = load ptr, ptr %[[ARG1]], align 8
 // CHECK:  %[[VAL_1:.*]] = load ptr, ptr %[[ARG1]], align 8
-// CHECK:  %[[VAL_2:.*]] = getelementptr { ptr, i64, i32, i8, i8, i8, i8 }, ptr %[[ARG0]], i32 1
+// CHECK:  %[[VAL_2:.*]] = getelementptr i8, ptr %[[ARG0]], i64 24
 // CHECK:  %[[VAL_3:.*]] = ptrtoaddr ptr %[[VAL_2]] to i64
 // CHECK:  %[[VAL_4:.*]] = ptrtoaddr ptr %[[ARG0]] to i64
 // CHECK:  %[[VAL_5:.*]] = sub i64 %[[VAL_3]], %[[VAL_4]]
@@ -249,7 +249,7 @@ module attributes {omp.is_gpu = false, omp.is_target_device = false, omp.require
 
 // CHECK: define void @ref_ptr_ptee_attach_never_(ptr %[[ARG0:.*]], ptr %[[ARG1:.*]])
 // CHECK:  %[[VAL_1:.*]] = load ptr, ptr %[[ARG1]], align 8
-// CHECK:  %[[VAL_2:.*]] = getelementptr { ptr, i64, i32, i8, i8, i8, i8 }, ptr %[[ARG0]], i32 1
+// CHECK:  %[[VAL_2:.*]] = getelementptr i8, ptr %[[ARG0]], i64 24
 // CHECK:  %[[VAL_3:.*]] = ptrtoaddr ptr %[[VAL_2]] to i64
 // CHECK:  %[[VAL_4:.*]] = ptrtoaddr ptr %[[ARG0]] to i64
 // CHECK:  %[[VAL_5:.*]] = sub i64 %[[VAL_3]], %[[VAL_4]]

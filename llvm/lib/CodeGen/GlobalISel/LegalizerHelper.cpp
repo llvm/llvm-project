@@ -5218,6 +5218,11 @@ LegalizerHelper::lower(MachineInstr &MI, unsigned TypeIdx, LLT LowerHintTy) {
   case G_SMULFIXSAT:
   case G_UMULFIXSAT:
     return lowerMulfix(MI);
+  case G_DEBUGTRAP:
+  case G_UBSANTRAP:
+    MIRBuilder.buildTrap().setMIFlags(MI.getFlags());
+    MI.eraseFromParent();
+    return Legalized;
   }
 }
 
@@ -9878,7 +9883,6 @@ LegalizerHelper::LegalizeResult
 LegalizerHelper::lowerShuffleVector(MachineInstr &MI) {
   auto [DstReg, DstTy, Src0Reg, Src0Ty, Src1Reg, Src1Ty] =
       MI.getFirst3RegLLTs();
-  LLT IdxTy = LLT::scalar(32);
 
   ArrayRef<int> Mask = MI.getOperand(3).getShuffleMask();
   Register Undef;
@@ -9902,9 +9906,10 @@ LegalizerHelper::lowerShuffleVector(MachineInstr &MI) {
     int ExtractIdx = Idx < NumElts ? Idx : Idx - NumElts;
     auto [It, Inserted] = CachedExtract.try_emplace(Idx);
     if (Inserted) {
-      auto IdxK = MIRBuilder.buildConstant(IdxTy, ExtractIdx);
       It->second =
-          MIRBuilder.buildExtractVectorElement(EltTy, SrcVec, IdxK).getReg(0);
+          MIRBuilder
+              .buildExtractVectorElementConstant(EltTy, SrcVec, ExtractIdx)
+              .getReg(0);
     }
     BuildVec.push_back(It->second);
   }
@@ -10782,11 +10787,12 @@ LegalizerHelper::lowerISFPCLASS(MachineInstr &MI) {
   auto Sign =
       MIRBuilder.buildICmp(CmpInst::Predicate::ICMP_NE, DstTy, AsInt, Abs);
 
-  auto Res = MIRBuilder.buildConstant(DstTy, 0);
+  MachineInstrBuilder Res;
   // Clang doesn't support capture of structured bindings:
   LLT DstTyCopy = DstTy;
   const auto appendToRes = [&](MachineInstrBuilder ToAppend) {
-    Res = MIRBuilder.buildOr(DstTyCopy, Res, ToAppend);
+    Res = Res.getInstr() ? MIRBuilder.buildOr(DstTyCopy, Res, ToAppend)
+                         : ToAppend;
   };
 
   // Tests that involve more than one class should be processed first.

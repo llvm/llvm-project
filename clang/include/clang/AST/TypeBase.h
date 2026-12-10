@@ -2363,8 +2363,6 @@ protected:
     LLVM_PREFERRED_TYPE(TypeBitfields)
     unsigned : NumTypeBits;
 
-    static constexpr unsigned NumCoupledDeclsBits = 4;
-    unsigned NumCoupledDecls : NumCoupledDeclsBits;
     LLVM_PREFERRED_TYPE(bool)
     unsigned CountInBytes : 1;
     LLVM_PREFERRED_TYPE(bool)

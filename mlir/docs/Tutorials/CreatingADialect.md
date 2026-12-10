@@ -31,6 +31,9 @@ FooOps.cpp) might be.
 
 ## CMake best practices
 
+See [CMake Infrastructure](../CMakeInfrastructure.md) for library and
+generated-header dependency conventions.
+
 ### TableGen Targets
 
 Operations in dialects are typically declared using the ODS format in

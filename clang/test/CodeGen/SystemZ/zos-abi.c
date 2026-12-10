@@ -542,16 +542,16 @@ int dofmt_s(const char *fmt, ...) {
 // CHECK: [[VA:%[._a-z0-9]+]] = alloca [2 x ptr], align 8
 // CHECK: [[V:%[._a-z0-9]+]] = alloca i32, align 4
 // CHECK: store ptr %{{.*}}, ptr [[FMT_ADDR]], align 8
-// CHECK: [[DECAY1:%[._a-z0-9]+]] = getelementptr inbounds [2 x ptr], ptr [[VA]], i64 0, i64 0
-// CHECK: [[VALIST_CURR1:%[._a-z0-9]+]] = getelementptr inbounds [2 x ptr], ptr [[DECAY1]], i64 0, i64 0
+// CHECK: [[DECAY1:%[._a-z0-9]+]] = getelementptr inbounds i8, ptr [[VA]], i64 0
+// CHECK: [[VALIST_CURR1:%[._a-z0-9]+]] = getelementptr inbounds i8, ptr [[DECAY1]], i64 0
 // CHECK: store ptr null, ptr [[VALIST_CURR1]], align 8
-// CHECK: [[VALIST_NEXT1:%[._a-z0-9]+]] = getelementptr inbounds [2 x ptr], ptr [[DECAY1]], i64 0, i64 1
+// CHECK: [[VALIST_NEXT1:%[._a-z0-9]+]] = getelementptr inbounds i8, ptr [[DECAY1]], i64 8
 // CHECK: call void @llvm.va_start.p0(ptr [[VALIST_NEXT1]])
-// CHECK: [[DECAY2:%[._a-z0-9]+]] = getelementptr inbounds [2 x ptr], ptr [[VA]], i64 0, i64 0
-// CHECK: [[VALIST_CURR2:%[._a-z0-9]+]] = getelementptr inbounds [2 x ptr], ptr [[DECAY2]], i64 0, i64 0
-// CHECK: [[VALIST_NEXT2:%[._a-z0-9]+]] = getelementptr inbounds [2 x ptr], ptr [[DECAY2]], i64 0, i64 1
+// CHECK: [[DECAY2:%[._a-z0-9]+]] = getelementptr inbounds i8, ptr [[VA]], i64 0
+// CHECK: [[VALIST_CURR2:%[._a-z0-9]+]] = getelementptr inbounds i8, ptr [[DECAY2]], i64 0
+// CHECK: [[VALIST_NEXT2:%[._a-z0-9]+]] = getelementptr inbounds i8, ptr [[DECAY2]], i64 8
 // CHECK: [[ARGP_NEXT:%[._a-z0-9]+]] = load ptr, ptr [[VALIST_NEXT2]], align 8
-// CHECK: %0 = getelementptr inbounds i8, ptr [[ARGP_NEXT]], i32 7
+// CHECK: %0 = getelementptr inbounds i8, ptr [[ARGP_NEXT]], i64 7
 // CHECK: [[ARGP_NEXT_ALIGNED:%[._a-z0-9]+]] = call ptr @llvm.ptrmask.p0.i64(ptr %0, i64 -8)
 // CHECK: store ptr [[ARGP_NEXT_ALIGNED]], ptr [[VALIST_CURR2]], align 8
 // CHECK: [[ARGP_NEXT_NEXT:%[._a-z0-9]+]] = getelementptr inbounds i8, ptr [[ARGP_NEXT_ALIGNED]], i64 4
@@ -559,10 +559,10 @@ int dofmt_s(const char *fmt, ...) {
 // CHECK: [[V_ADDR:%[._a-z0-9]+]] = getelementptr inbounds i8, ptr [[ARGP_NEXT_ALIGNED]], i64 4
 // CHECK: [[VAL:%[._a-z0-9]+]] = load i32, ptr [[V_ADDR]], align 4
 // CHECK: store i32 [[VAL]], ptr [[V]], align 4
-// CHECK: [[DECAY3:%[._a-z0-9]+]] = getelementptr inbounds [2 x ptr], ptr [[VA]], i64 0, i64 0
-// CHECK: [[VALIST_CURR3:%[._a-z0-9]+]] = getelementptr inbounds [2 x ptr], ptr [[DECAY3]], i64 0, i64 0
+// CHECK: [[DECAY3:%[._a-z0-9]+]] = getelementptr inbounds i8, ptr [[VA]], i64 0
+// CHECK: [[VALIST_CURR3:%[._a-z0-9]+]] = getelementptr inbounds i8, ptr [[DECAY3]], i64 0
 // CHECK: store ptr null, ptr [[VALIST_CURR3]], align 8
-// CHECK: [[VALIST_NEXT3:%[._a-z0-9]+]] = getelementptr inbounds [2 x ptr], ptr [[DECAY3]], i64 0, i64 1
+// CHECK: [[VALIST_NEXT3:%[._a-z0-9]+]] = getelementptr inbounds i8, ptr [[DECAY3]], i64 8
 // CHECK: call void @llvm.va_end.p0(ptr [[VALIST_NEXT3]])
 // CHECK: [[VAL2:%[._a-z0-9]+]] = load i32, ptr [[V]], align 4
 // CHECK: ret i32 [[VAL2]]
@@ -583,10 +583,10 @@ int va_int_s(__builtin_zos_va_list l) { return __builtin_va_arg(l, int); }
 // CHECK: [[L_ADDR:%[._a-z0-9]+]] = alloca ptr, align 8
 // CHECK: store ptr %{{.*}}, ptr [[L_ADDR]], align 8
 // CHECK: [[VALIST:%[._a-z0-9]+]] = load ptr, ptr [[L_ADDR]], align 8
-// CHECK: [[VALIST_CURR:%[._a-z0-9]+]] = getelementptr inbounds [2 x ptr], ptr [[VALIST]], i64 0, i64 0
-// CHECK: [[VALIST_NEXT:%[._a-z0-9]+]] = getelementptr inbounds [2 x ptr], ptr [[VALIST]], i64 0, i64 1
+// CHECK: [[VALIST_CURR:%[._a-z0-9]+]] = getelementptr inbounds i8, ptr [[VALIST]], i64 0
+// CHECK: [[VALIST_NEXT:%[._a-z0-9]+]] = getelementptr inbounds i8, ptr [[VALIST]], i64 8
 // CHECK: [[ARGP_NEXT:%[._a-z0-9]+]] = load ptr, ptr [[VALIST_NEXT]], align 8
-// CHECK: %1 = getelementptr inbounds i8, ptr %arg.next, i32 7
+// CHECK: %1 = getelementptr inbounds i8, ptr %arg.next, i64 7
 // CHECK: [[ARGP_NEXT_ALIGNED]] = call ptr @llvm.ptrmask.p0.i64(ptr %1, i64 -8)
 // CHECK: store ptr [[ARGP_NEXT_ALIGNED]], ptr [[VALIST_CURR]], align 8
 // CHECK: [[ARGP_NEXT_NEXT:%[._a-z0-9]+]] = getelementptr inbounds i8, ptr [[ARGP_NEXT_ALIGNED]], i64 4
@@ -610,10 +610,10 @@ long va_long_s(__builtin_zos_va_list l) { return __builtin_va_arg(l, long); }
 // CHECK: [[L_ADDR:%[._a-z0-9]+]] = alloca ptr, align 8
 // CHECK: store ptr %{{.*}}, ptr [[L_ADDR]], align 8
 // CHECK: [[VALIST:%[._a-z0-9]+]] = load ptr, ptr [[L_ADDR]], align 8
-// CHECK: [[VALIST_CURR:%[._a-z0-9]+]] = getelementptr inbounds [2 x ptr], ptr [[VALIST]], i64 0, i64 0
-// CHECK: [[VALIST_NEXT:%[._a-z0-9]+]] = getelementptr inbounds [2 x ptr], ptr [[VALIST]], i64 0, i64 1
+// CHECK: [[VALIST_CURR:%[._a-z0-9]+]] = getelementptr inbounds i8, ptr [[VALIST]], i64 0
+// CHECK: [[VALIST_NEXT:%[._a-z0-9]+]] = getelementptr inbounds i8, ptr [[VALIST]], i64 8
 // CHECK: [[ARGP_NEXT:%[._a-z0-9]+]] = load ptr, ptr [[VALIST_NEXT]], align 8
-// CHECK: %1 = getelementptr inbounds i8, ptr %arg.next, i32 7
+// CHECK: %1 = getelementptr inbounds i8, ptr %arg.next, i64 7
 // CHECK: %arg.next.aligned = call ptr @llvm.ptrmask.p0.i64(ptr %1, i64 -8)
 // CHECK: store ptr [[ARGP_NEXT_ALIGNED]], ptr [[VALIST_CURR]], align 8
 // CHECK: [[ARGP_NEXT_NEXT:%[._a-z0-9]+]] = getelementptr inbounds i8, ptr [[ARGP_NEXT_ALIGNED]], i64 8
@@ -632,10 +632,10 @@ struct agg_threedouble va_3double_s(__builtin_zos_va_list l) {
 // CHECK: [[L_ADDR:%[._a-z0-9]+]] = alloca ptr, align 8
 // CHECK: store ptr %{{.*}}, ptr [[L_ADDR]], align 8
 // CHECK: [[VALIST:%[._a-z0-9]+]] = load ptr, ptr [[L_ADDR]], align 8
-// CHECK: [[VALIST_CURR:%[._a-z0-9]+]] = getelementptr inbounds [2 x ptr], ptr [[VALIST]], i64 0, i64 0
-// CHECK: [[VALIST_NEXT:%[._a-z0-9]+]] = getelementptr inbounds [2 x ptr], ptr [[VALIST]], i64 0, i64 1
+// CHECK: [[VALIST_CURR:%[._a-z0-9]+]] = getelementptr inbounds i8, ptr [[VALIST]], i64 0
+// CHECK: [[VALIST_NEXT:%[._a-z0-9]+]] = getelementptr inbounds i8, ptr [[VALIST]], i64 8
 // CHECK: [[ARGP_NEXT:%[._a-z0-9]+]] = load ptr, ptr [[VALIST_NEXT]], align 8
-// CHECK: %1 = getelementptr inbounds i8, ptr %arg.next, i32 7
+// CHECK: %1 = getelementptr inbounds i8, ptr %arg.next, i64 7
 // CHECK: [[ARGP_NEXT_ALIGNED]] = call ptr @llvm.ptrmask.p0.i64(ptr %1, i64 -8)
 // CHECK: store ptr [[ARGP_NEXT_ALIGNED]], ptr [[VALIST_CURR]], align 8
 // CHECK: [[ARGP_NEXT_NEXT:%[._a-z0-9]+]] = getelementptr inbounds i8, ptr [[ARGP_NEXT_ALIGNED]], i64 24

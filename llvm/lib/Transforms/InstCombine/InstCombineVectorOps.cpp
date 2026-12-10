@@ -591,16 +591,17 @@ Instruction *InstCombinerImpl::visitExtractElementInst(ExtractElementInst &EI) {
 
   if (auto *I = dyn_cast<Instruction>(SrcVec)) {
     if (auto *IE = dyn_cast<InsertElementInst>(I)) {
-      // instsimplify already handled the case where the indices are constants
-      // and equal by value, if both are constants, they must not be the same
-      // value, extract from the pre-inserted value instead.
-      if (isa<Constant>(IE->getOperand(2)) && IndexC)
+      // If both indices are constants with different values, extract from the
+      // pre-inserted value instead.
+      auto *InsIdxC = dyn_cast<ConstantInt>(IE->getOperand(2));
+      if (InsIdxC && IndexC &&
+          !APInt::isSameValue(InsIdxC->getValue(), IndexC->getValue()))
         return replaceOperand(EI, 0, IE->getOperand(0));
     } else if (auto *GEP = dyn_cast<GetElementPtrInst>(I)) {
       auto *VecType = cast<VectorType>(GEP->getType());
       ElementCount EC = VecType->getElementCount();
-      uint64_t IdxVal = IndexC ? IndexC->getZExtValue() : 0;
-      if (IndexC && IdxVal < EC.getKnownMinValue() && GEP->hasOneUse()) {
+      if (IndexC && IndexC->getValue().ult(EC.getKnownMinValue()) &&
+          GEP->hasOneUse()) {
         // Find out why we have a vector result - these are a few examples:
         //  1. We have a scalar pointer and a vector of indices, or
         //  2. We have a vector of pointers and a scalar index, or
@@ -1810,10 +1811,10 @@ Instruction *InstCombinerImpl::visitInsertElementInst(InsertElementInst &IE) {
 
     Value *BaseVec, *OtherScalar;
     uint64_t OtherIndexVal;
-    if (match(VecOp, m_OneUse(m_InsertElt(m_Value(BaseVec),
-                                          m_Value(OtherScalar),
-                                          m_ConstantInt(OtherIndexVal)))) &&
-        !isa<Constant>(OtherScalar) && OtherIndexVal > IndexC->getZExtValue()) {
+    if (match(VecOp,
+              m_OneUse(m_InsertElt(m_Value(BaseVec), m_Value(OtherScalar),
+                                   m_ConstantInt(OtherIndexVal)))) &&
+        !isa<Constant>(OtherScalar) && IndexC->getValue().ult(OtherIndexVal)) {
       Value *NewIns = Builder.CreateInsertElement(BaseVec, ScalarOp, IdxOp);
       return InsertElementInst::Create(NewIns, OtherScalar,
                                        Builder.getInt64(OtherIndexVal));

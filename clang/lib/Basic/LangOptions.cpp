@@ -132,8 +132,6 @@ void LangOptions::setLangDefaults(LangOptions &Opts, Language Lang,
   Opts.Digraphs = Std.hasDigraphs();
   Opts.RawStringLiterals = Std.hasRawStringLiterals();
   Opts.AllowLiteralDigitSeparator = Std.allowLiteralDigitSeparator();
-  Opts.NamedLoops = Std.isC2y();
-
   Opts.HLSL = Lang == Language::HLSL;
   if (Opts.HLSL) {
     if (Opts.IncludeDefaultHeader)

@@ -761,13 +761,13 @@ define void @masked_load_v32f32(ptr %ap, ptr %bp, ptr %c) vscale_range(8,0) #0 {
 ; CHECK-NEXT:    mov z5.b, z0.b[20]
 ; CHECK-NEXT:    umov w14, v0.b[1]
 ; CHECK-NEXT:    fmov w10, s0
-; CHECK-NEXT:    fmov w8, s1
+; CHECK-NEXT:    fmov w9, s1
 ; CHECK-NEXT:    mov z1.b, z0.b[21]
 ; CHECK-NEXT:    umov w3, v0.b[9]
 ; CHECK-NEXT:    fmov w11, s3
 ; CHECK-NEXT:    fmov w12, s4
 ; CHECK-NEXT:    umov w1, v0.b[2]
-; CHECK-NEXT:    fmov w9, s2
+; CHECK-NEXT:    fmov w8, s2
 ; CHECK-NEXT:    mov z2.b, z0.b[22]
 ; CHECK-NEXT:    fmov w13, s5
 ; CHECK-NEXT:    fmov w16, s1
@@ -837,17 +837,17 @@ define void @masked_load_v32f32(ptr %ap, ptr %bp, ptr %c) vscale_range(8,0) #0 {
 ; CHECK-NEXT:    ubfiz w14, w18, #27, #1
 ; CHECK-NEXT:    umov w3, v0.b[6]
 ; CHECK-NEXT:    orr w12, w12, w16
-; CHECK-NEXT:    ubfiz w8, w8, #16, #1
-; CHECK-NEXT:    ubfiz w9, w9, #17, #1
+; CHECK-NEXT:    ubfiz w9, w9, #16, #1
+; CHECK-NEXT:    ubfiz w8, w8, #17, #1
 ; CHECK-NEXT:    orr w12, w12, w1
 ; CHECK-NEXT:    orr w11, w11, w14
 ; CHECK-NEXT:    fmov w14, s1
-; CHECK-NEXT:    orr w8, w12, w8
+; CHECK-NEXT:    orr w9, w12, w9
 ; CHECK-NEXT:    ubfiz w12, w13, #28, #1
 ; CHECK-NEXT:    ubfiz w13, w15, #29, #1
 ; CHECK-NEXT:    bfi w10, w3, #6, #1
 ; CHECK-NEXT:    mov z0.b, z0.b[31]
-; CHECK-NEXT:    orr w8, w8, w9
+; CHECK-NEXT:    orr w8, w9, w8
 ; CHECK-NEXT:    orr w11, w11, w12
 ; CHECK-NEXT:    ubfiz w12, w14, #30, #1
 ; CHECK-NEXT:    orr w9, w11, w13
@@ -3973,113 +3973,113 @@ define void @masked_load_v64i8(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    ld1b { z0.b }, p0/z, [x0]
 ; CHECK-EXPAND-NEXT:    ld1b { z1.b }, p0/z, [x1]
 ; CHECK-EXPAND-NEXT:    cmpeq p1.b, p0/z, z0.b, z1.b
-; CHECK-EXPAND-NEXT:    ld1b { z0.b }, p0/z, [x1, x8]
-; CHECK-EXPAND-NEXT:    mov z1.b, p1/z, #-1 // =0xffffffffffffffff
-; CHECK-EXPAND-NEXT:    umov w11, v1.b[1]
-; CHECK-EXPAND-NEXT:    fmov w9, s1
-; CHECK-EXPAND-NEXT:    mov z2.b, z1.b[18]
-; CHECK-EXPAND-NEXT:    mov z3.b, z1.b[19]
-; CHECK-EXPAND-NEXT:    umov w12, v1.b[7]
-; CHECK-EXPAND-NEXT:    umov w13, v1.b[8]
-; CHECK-EXPAND-NEXT:    umov w16, v1.b[9]
-; CHECK-EXPAND-NEXT:    umov w10, v1.b[2]
-; CHECK-EXPAND-NEXT:    umov w14, v1.b[3]
+; CHECK-EXPAND-NEXT:    ld1b { z1.b }, p0/z, [x1, x8]
+; CHECK-EXPAND-NEXT:    mov z0.b, p1/z, #-1 // =0xffffffffffffffff
+; CHECK-EXPAND-NEXT:    umov w10, v0.b[1]
+; CHECK-EXPAND-NEXT:    fmov w9, s0
+; CHECK-EXPAND-NEXT:    mov z2.b, z0.b[18]
+; CHECK-EXPAND-NEXT:    mov z3.b, z0.b[19]
+; CHECK-EXPAND-NEXT:    umov w12, v0.b[7]
+; CHECK-EXPAND-NEXT:    umov w13, v0.b[8]
+; CHECK-EXPAND-NEXT:    umov w16, v0.b[9]
+; CHECK-EXPAND-NEXT:    umov w11, v0.b[2]
+; CHECK-EXPAND-NEXT:    umov w14, v0.b[3]
 ; CHECK-EXPAND-NEXT:    and w9, w9, #0x1
 ; CHECK-EXPAND-NEXT:    fmov w18, s2
-; CHECK-EXPAND-NEXT:    mov z2.b, z1.b[20]
-; CHECK-EXPAND-NEXT:    bfi w9, w11, #1, #1
-; CHECK-EXPAND-NEXT:    fmov w11, s3
-; CHECK-EXPAND-NEXT:    mov z3.b, z1.b[21]
+; CHECK-EXPAND-NEXT:    mov z2.b, z0.b[20]
+; CHECK-EXPAND-NEXT:    bfi w9, w10, #1, #1
+; CHECK-EXPAND-NEXT:    fmov w10, s3
+; CHECK-EXPAND-NEXT:    mov z3.b, z0.b[21]
 ; CHECK-EXPAND-NEXT:    ubfiz w12, w12, #7, #1
 ; CHECK-EXPAND-NEXT:    ubfiz w13, w13, #8, #1
-; CHECK-EXPAND-NEXT:    umov w17, v1.b[10]
+; CHECK-EXPAND-NEXT:    umov w17, v0.b[10]
 ; CHECK-EXPAND-NEXT:    ubfiz w18, w18, #18, #1
 ; CHECK-EXPAND-NEXT:    ubfiz w16, w16, #9, #1
-; CHECK-EXPAND-NEXT:    bfi w9, w10, #2, #1
-; CHECK-EXPAND-NEXT:    ubfiz w11, w11, #19, #1
+; CHECK-EXPAND-NEXT:    bfi w9, w11, #2, #1
+; CHECK-EXPAND-NEXT:    ubfiz w10, w10, #19, #1
 ; CHECK-EXPAND-NEXT:    orr w12, w12, w13
 ; CHECK-EXPAND-NEXT:    fmov w13, s2
 ; CHECK-EXPAND-NEXT:    orr w12, w12, w16
 ; CHECK-EXPAND-NEXT:    fmov w16, s3
-; CHECK-EXPAND-NEXT:    mov z2.b, z1.b[22]
-; CHECK-EXPAND-NEXT:    orr w11, w18, w11
-; CHECK-EXPAND-NEXT:    umov w18, v1.b[11]
+; CHECK-EXPAND-NEXT:    mov z2.b, z0.b[22]
+; CHECK-EXPAND-NEXT:    orr w10, w18, w10
+; CHECK-EXPAND-NEXT:    umov w18, v0.b[11]
 ; CHECK-EXPAND-NEXT:    ubfiz w17, w17, #10, #1
 ; CHECK-EXPAND-NEXT:    ubfiz w13, w13, #20, #1
 ; CHECK-EXPAND-NEXT:    bfi w9, w14, #3, #1
-; CHECK-EXPAND-NEXT:    umov w14, v1.b[12]
+; CHECK-EXPAND-NEXT:    umov w14, v0.b[12]
 ; CHECK-EXPAND-NEXT:    ubfiz w16, w16, #21, #1
-; CHECK-EXPAND-NEXT:    umov w15, v1.b[4]
+; CHECK-EXPAND-NEXT:    umov w15, v0.b[4]
 ; CHECK-EXPAND-NEXT:    orr w12, w12, w17
-; CHECK-EXPAND-NEXT:    orr w11, w11, w13
+; CHECK-EXPAND-NEXT:    orr w10, w10, w13
 ; CHECK-EXPAND-NEXT:    fmov w17, s2
-; CHECK-EXPAND-NEXT:    mov z2.b, z1.b[16]
+; CHECK-EXPAND-NEXT:    mov z2.b, z0.b[16]
 ; CHECK-EXPAND-NEXT:    ubfiz w18, w18, #11, #1
-; CHECK-EXPAND-NEXT:    orr w11, w11, w16
-; CHECK-EXPAND-NEXT:    umov w16, v1.b[13]
-; CHECK-EXPAND-NEXT:    mov z3.b, z1.b[23]
+; CHECK-EXPAND-NEXT:    orr w10, w10, w16
+; CHECK-EXPAND-NEXT:    umov w16, v0.b[13]
+; CHECK-EXPAND-NEXT:    mov z3.b, z0.b[23]
 ; CHECK-EXPAND-NEXT:    ubfiz w14, w14, #12, #1
-; CHECK-EXPAND-NEXT:    umov w10, v1.b[5]
+; CHECK-EXPAND-NEXT:    umov w11, v0.b[5]
 ; CHECK-EXPAND-NEXT:    orr w12, w12, w18
-; CHECK-EXPAND-NEXT:    umov w18, v1.b[14]
+; CHECK-EXPAND-NEXT:    umov w18, v0.b[14]
 ; CHECK-EXPAND-NEXT:    bfi w9, w15, #4, #1
 ; CHECK-EXPAND-NEXT:    fmov w15, s2
-; CHECK-EXPAND-NEXT:    mov z2.b, z1.b[24]
+; CHECK-EXPAND-NEXT:    mov z2.b, z0.b[24]
 ; CHECK-EXPAND-NEXT:    orr w12, w12, w14
 ; CHECK-EXPAND-NEXT:    fmov w14, s3
 ; CHECK-EXPAND-NEXT:    ubfiz w16, w16, #13, #1
-; CHECK-EXPAND-NEXT:    mov z3.b, z1.b[25]
-; CHECK-EXPAND-NEXT:    umov w13, v1.b[6]
+; CHECK-EXPAND-NEXT:    mov z3.b, z0.b[25]
+; CHECK-EXPAND-NEXT:    umov w13, v0.b[6]
 ; CHECK-EXPAND-NEXT:    ubfiz w17, w17, #22, #1
-; CHECK-EXPAND-NEXT:    bfi w9, w10, #5, #1
+; CHECK-EXPAND-NEXT:    bfi w9, w11, #5, #1
 ; CHECK-EXPAND-NEXT:    ubfiz w18, w18, #14, #1
 ; CHECK-EXPAND-NEXT:    orr w12, w12, w16
 ; CHECK-EXPAND-NEXT:    fmov w16, s2
-; CHECK-EXPAND-NEXT:    mov z2.b, z1.b[26]
+; CHECK-EXPAND-NEXT:    mov z2.b, z0.b[26]
 ; CHECK-EXPAND-NEXT:    ubfiz w14, w14, #23, #1
-; CHECK-EXPAND-NEXT:    orr w11, w11, w17
-; CHECK-EXPAND-NEXT:    orr w10, w12, w18
+; CHECK-EXPAND-NEXT:    orr w10, w10, w17
+; CHECK-EXPAND-NEXT:    orr w11, w12, w18
 ; CHECK-EXPAND-NEXT:    fmov w12, s3
-; CHECK-EXPAND-NEXT:    mov z3.b, z1.b[17]
-; CHECK-EXPAND-NEXT:    orr w11, w11, w14
+; CHECK-EXPAND-NEXT:    mov z3.b, z0.b[17]
+; CHECK-EXPAND-NEXT:    orr w10, w10, w14
 ; CHECK-EXPAND-NEXT:    ubfiz w14, w16, #24, #1
 ; CHECK-EXPAND-NEXT:    bfi w9, w13, #6, #1
 ; CHECK-EXPAND-NEXT:    fmov w13, s2
-; CHECK-EXPAND-NEXT:    mov z2.b, z1.b[27]
-; CHECK-EXPAND-NEXT:    umov w17, v1.b[15]
+; CHECK-EXPAND-NEXT:    mov z2.b, z0.b[27]
+; CHECK-EXPAND-NEXT:    umov w17, v0.b[15]
 ; CHECK-EXPAND-NEXT:    ubfiz w12, w12, #25, #1
-; CHECK-EXPAND-NEXT:    orr w11, w11, w14
+; CHECK-EXPAND-NEXT:    orr w10, w10, w14
 ; CHECK-EXPAND-NEXT:    fmov w14, s3
-; CHECK-EXPAND-NEXT:    mov z3.b, z1.b[28]
+; CHECK-EXPAND-NEXT:    mov z3.b, z0.b[28]
 ; CHECK-EXPAND-NEXT:    ubfiz w15, w15, #16, #1
 ; CHECK-EXPAND-NEXT:    ubfiz w13, w13, #26, #1
-; CHECK-EXPAND-NEXT:    orr w11, w11, w12
+; CHECK-EXPAND-NEXT:    orr w10, w10, w12
 ; CHECK-EXPAND-NEXT:    fmov w12, s2
-; CHECK-EXPAND-NEXT:    mov z2.b, z1.b[29]
+; CHECK-EXPAND-NEXT:    mov z2.b, z0.b[29]
 ; CHECK-EXPAND-NEXT:    ubfiz w16, w17, #15, #1
-; CHECK-EXPAND-NEXT:    orr w11, w11, w13
+; CHECK-EXPAND-NEXT:    orr w10, w10, w13
 ; CHECK-EXPAND-NEXT:    fmov w13, s3
-; CHECK-EXPAND-NEXT:    mov z3.b, z1.b[30]
+; CHECK-EXPAND-NEXT:    mov z3.b, z0.b[30]
 ; CHECK-EXPAND-NEXT:    ubfiz w12, w12, #27, #1
-; CHECK-EXPAND-NEXT:    orr w10, w10, w16
-; CHECK-EXPAND-NEXT:    mov z1.b, z1.b[31]
+; CHECK-EXPAND-NEXT:    orr w11, w11, w16
+; CHECK-EXPAND-NEXT:    mov z0.b, z0.b[31]
 ; CHECK-EXPAND-NEXT:    fmov w16, s2
-; CHECK-EXPAND-NEXT:    orr w10, w10, w15
+; CHECK-EXPAND-NEXT:    orr w11, w11, w15
 ; CHECK-EXPAND-NEXT:    ld1b { z2.b }, p0/z, [x0, x8]
 ; CHECK-EXPAND-NEXT:    ubfiz w13, w13, #28, #1
-; CHECK-EXPAND-NEXT:    orr w11, w11, w12
+; CHECK-EXPAND-NEXT:    orr w10, w10, w12
 ; CHECK-EXPAND-NEXT:    ubfiz w12, w14, #17, #1
 ; CHECK-EXPAND-NEXT:    fmov w14, s3
-; CHECK-EXPAND-NEXT:    orr w11, w11, w13
+; CHECK-EXPAND-NEXT:    orr w10, w10, w13
 ; CHECK-EXPAND-NEXT:    ubfiz w13, w16, #29, #1
-; CHECK-EXPAND-NEXT:    orr w10, w10, w12
-; CHECK-EXPAND-NEXT:    orr w9, w9, w10
-; CHECK-EXPAND-NEXT:    cmpeq p2.b, p0/z, z2.b, z0.b
+; CHECK-EXPAND-NEXT:    orr w11, w11, w12
+; CHECK-EXPAND-NEXT:    orr w9, w9, w11
+; CHECK-EXPAND-NEXT:    cmpeq p2.b, p0/z, z2.b, z1.b
 ; CHECK-EXPAND-NEXT:    ubfiz w14, w14, #30, #1
-; CHECK-EXPAND-NEXT:    orr w11, w11, w13
-; CHECK-EXPAND-NEXT:    orr w10, w11, w14
+; CHECK-EXPAND-NEXT:    orr w10, w10, w13
+; CHECK-EXPAND-NEXT:    orr w10, w10, w14
 ; CHECK-EXPAND-NEXT:    orr w9, w9, w10
-; CHECK-EXPAND-NEXT:    fmov w10, s1
+; CHECK-EXPAND-NEXT:    fmov w10, s0
 ; CHECK-EXPAND-NEXT:    orr w9, w9, w10, lsl #31
 ; CHECK-EXPAND-NEXT:    cntp x10, p2, p2.b
 ; CHECK-EXPAND-NEXT:    fmov s0, w9
@@ -4116,21 +4116,21 @@ define void @masked_load_v32i16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    cmpeq p2.h, p0/z, z2.h, z3.h
 ; VBITS_GE_256-NEXT:    mov z0.h, p1/z, #-1 // =0xffffffffffffffff
 ; VBITS_GE_256-NEXT:    ptrue p1.h
-; VBITS_GE_256-NEXT:    mov z2.h, p2/z, #-1 // =0xffffffffffffffff
-; VBITS_GE_256-NEXT:    uzp1 z1.b, z0.b, z0.b
-; VBITS_GE_256-NEXT:    uzp1 z0.b, z2.b, z2.b
-; VBITS_GE_256-NEXT:    umov w8, v1.b[0]
-; VBITS_GE_256-NEXT:    umov w13, v1.b[1]
-; VBITS_GE_256-NEXT:    umov w9, v1.b[7]
+; VBITS_GE_256-NEXT:    mov z1.h, p2/z, #-1 // =0xffffffffffffffff
+; VBITS_GE_256-NEXT:    uzp1 z2.b, z0.b, z0.b
+; VBITS_GE_256-NEXT:    uzp1 z0.b, z1.b, z1.b
+; VBITS_GE_256-NEXT:    umov w8, v2.b[0]
+; VBITS_GE_256-NEXT:    umov w13, v2.b[1]
+; VBITS_GE_256-NEXT:    umov w9, v2.b[7]
 ; VBITS_GE_256-NEXT:    umov w11, v0.b[3]
 ; VBITS_GE_256-NEXT:    umov w12, v0.b[4]
-; VBITS_GE_256-NEXT:    umov w10, v1.b[8]
-; VBITS_GE_256-NEXT:    umov w16, v1.b[9]
-; VBITS_GE_256-NEXT:    umov w17, v1.b[10]
+; VBITS_GE_256-NEXT:    umov w10, v2.b[8]
+; VBITS_GE_256-NEXT:    umov w16, v2.b[9]
+; VBITS_GE_256-NEXT:    umov w17, v2.b[10]
 ; VBITS_GE_256-NEXT:    umov w18, v0.b[5]
-; VBITS_GE_256-NEXT:    umov w14, v1.b[2]
-; VBITS_GE_256-NEXT:    umov w15, v1.b[3]
-; VBITS_GE_256-NEXT:    umov w1, v1.b[4]
+; VBITS_GE_256-NEXT:    umov w14, v2.b[2]
+; VBITS_GE_256-NEXT:    umov w15, v2.b[3]
+; VBITS_GE_256-NEXT:    umov w1, v2.b[4]
 ; VBITS_GE_256-NEXT:    and w8, w8, #0x1
 ; VBITS_GE_256-NEXT:    ubfiz w9, w9, #7, #1
 ; VBITS_GE_256-NEXT:    ubfiz w11, w11, #19, #1
@@ -4140,22 +4140,22 @@ define void @masked_load_v32i16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    ubfiz w10, w10, #8, #1
 ; VBITS_GE_256-NEXT:    ubfiz w16, w16, #9, #1
 ; VBITS_GE_256-NEXT:    orr w11, w11, w12
-; VBITS_GE_256-NEXT:    umov w12, v1.b[11]
+; VBITS_GE_256-NEXT:    umov w12, v2.b[11]
 ; VBITS_GE_256-NEXT:    ubfiz w17, w17, #10, #1
 ; VBITS_GE_256-NEXT:    orr w9, w9, w10
 ; VBITS_GE_256-NEXT:    ubfiz w18, w18, #21, #1
 ; VBITS_GE_256-NEXT:    bfi w8, w14, #2, #1
 ; VBITS_GE_256-NEXT:    umov w14, v0.b[7]
 ; VBITS_GE_256-NEXT:    orr w9, w9, w16
-; VBITS_GE_256-NEXT:    umov w16, v1.b[12]
+; VBITS_GE_256-NEXT:    umov w16, v2.b[12]
 ; VBITS_GE_256-NEXT:    ubfiz w13, w13, #22, #1
 ; VBITS_GE_256-NEXT:    orr w11, w11, w18
 ; VBITS_GE_256-NEXT:    umov w18, v0.b[8]
 ; VBITS_GE_256-NEXT:    orr w9, w9, w17
-; VBITS_GE_256-NEXT:    umov w17, v1.b[13]
+; VBITS_GE_256-NEXT:    umov w17, v2.b[13]
 ; VBITS_GE_256-NEXT:    ubfiz w12, w12, #11, #1
 ; VBITS_GE_256-NEXT:    orr w11, w11, w13
-; VBITS_GE_256-NEXT:    umov w13, v1.b[14]
+; VBITS_GE_256-NEXT:    umov w13, v2.b[14]
 ; VBITS_GE_256-NEXT:    bfi w8, w15, #3, #1
 ; VBITS_GE_256-NEXT:    umov w15, v0.b[9]
 ; VBITS_GE_256-NEXT:    orr w9, w9, w12
@@ -4164,11 +4164,11 @@ define void @masked_load_v32i16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    ubfiz w16, w16, #12, #1
 ; VBITS_GE_256-NEXT:    ubfiz w18, w18, #24, #1
 ; VBITS_GE_256-NEXT:    ubfiz w17, w17, #13, #1
-; VBITS_GE_256-NEXT:    umov w10, v1.b[5]
+; VBITS_GE_256-NEXT:    umov w10, v2.b[5]
 ; VBITS_GE_256-NEXT:    bfi w8, w1, #4, #1
 ; VBITS_GE_256-NEXT:    orr w11, w11, w14
 ; VBITS_GE_256-NEXT:    orr w9, w9, w16
-; VBITS_GE_256-NEXT:    umov w16, v1.b[15]
+; VBITS_GE_256-NEXT:    umov w16, v2.b[15]
 ; VBITS_GE_256-NEXT:    ubfiz w15, w15, #25, #1
 ; VBITS_GE_256-NEXT:    ubfiz w13, w13, #14, #1
 ; VBITS_GE_256-NEXT:    orr w11, w11, w18
@@ -4180,7 +4180,7 @@ define void @masked_load_v32i16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    orr w11, w11, w15
 ; VBITS_GE_256-NEXT:    orr w9, w9, w13
 ; VBITS_GE_256-NEXT:    umov w13, v0.b[12]
-; VBITS_GE_256-NEXT:    umov w14, v1.b[6]
+; VBITS_GE_256-NEXT:    umov w14, v2.b[6]
 ; VBITS_GE_256-NEXT:    umov w15, v0.b[2]
 ; VBITS_GE_256-NEXT:    orr w11, w11, w12
 ; VBITS_GE_256-NEXT:    umov w12, v0.b[13]
@@ -4537,108 +4537,108 @@ define void @masked_load_v32i16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    mov z0.h, p1/z, #-1 // =0xffffffffffffffff
 ; VBITS_GE_512-NEXT:    ptrue p1.h
 ; VBITS_GE_512-NEXT:    uzp1 z0.b, z0.b, z0.b
-; VBITS_GE_512-NEXT:    umov w13, v0.b[1]
-; VBITS_GE_512-NEXT:    fmov w9, s0
-; VBITS_GE_512-NEXT:    umov w12, v0.b[2]
-; VBITS_GE_512-NEXT:    mov z1.b, z0.b[18]
-; VBITS_GE_512-NEXT:    mov z2.b, z0.b[19]
+; VBITS_GE_512-NEXT:    umov w10, v0.b[1]
+; VBITS_GE_512-NEXT:    fmov w8, s0
+; VBITS_GE_512-NEXT:    umov w11, v0.b[2]
 ; VBITS_GE_512-NEXT:    umov w14, v0.b[7]
 ; VBITS_GE_512-NEXT:    umov w15, v0.b[8]
+; VBITS_GE_512-NEXT:    mov z1.b, z0.b[18]
 ; VBITS_GE_512-NEXT:    umov w16, v0.b[9]
-; VBITS_GE_512-NEXT:    umov w11, v0.b[3]
-; VBITS_GE_512-NEXT:    and w9, w9, #0x1
+; VBITS_GE_512-NEXT:    mov z2.b, z0.b[19]
+; VBITS_GE_512-NEXT:    umov w12, v0.b[3]
+; VBITS_GE_512-NEXT:    and w8, w8, #0x1
 ; VBITS_GE_512-NEXT:    umov w17, v0.b[11]
-; VBITS_GE_512-NEXT:    umov w10, v0.b[4]
-; VBITS_GE_512-NEXT:    bfi w9, w13, #1, #1
+; VBITS_GE_512-NEXT:    umov w13, v0.b[4]
+; VBITS_GE_512-NEXT:    bfi w8, w10, #1, #1
 ; VBITS_GE_512-NEXT:    fmov w1, s1
 ; VBITS_GE_512-NEXT:    mov z1.b, z0.b[20]
-; VBITS_GE_512-NEXT:    umov w13, v0.b[10]
+; VBITS_GE_512-NEXT:    umov w10, v0.b[10]
 ; VBITS_GE_512-NEXT:    ubfiz w14, w14, #7, #1
-; VBITS_GE_512-NEXT:    umov w18, v0.b[12]
-; VBITS_GE_512-NEXT:    bfi w9, w12, #2, #1
-; VBITS_GE_512-NEXT:    fmov w12, s2
 ; VBITS_GE_512-NEXT:    ubfiz w15, w15, #8, #1
+; VBITS_GE_512-NEXT:    bfi w8, w11, #2, #1
+; VBITS_GE_512-NEXT:    fmov w11, s2
 ; VBITS_GE_512-NEXT:    mov z2.b, z0.b[16]
-; VBITS_GE_512-NEXT:    ubfiz w1, w1, #18, #1
 ; VBITS_GE_512-NEXT:    ubfiz w16, w16, #9, #1
 ; VBITS_GE_512-NEXT:    orr w14, w14, w15
 ; VBITS_GE_512-NEXT:    fmov w15, s1
 ; VBITS_GE_512-NEXT:    mov z1.b, z0.b[21]
-; VBITS_GE_512-NEXT:    ubfiz w12, w12, #19, #1
-; VBITS_GE_512-NEXT:    ubfiz w13, w13, #10, #1
+; VBITS_GE_512-NEXT:    bfi w8, w12, #3, #1
+; VBITS_GE_512-NEXT:    ubfiz w1, w1, #18, #1
 ; VBITS_GE_512-NEXT:    orr w14, w14, w16
-; VBITS_GE_512-NEXT:    bfi w9, w11, #3, #1
-; VBITS_GE_512-NEXT:    ubfiz w17, w17, #11, #1
-; VBITS_GE_512-NEXT:    umov w3, v0.b[13]
-; VBITS_GE_512-NEXT:    orr w1, w1, w12
-; VBITS_GE_512-NEXT:    fmov w12, s2
+; VBITS_GE_512-NEXT:    fmov w16, s2
 ; VBITS_GE_512-NEXT:    mov z2.b, z0.b[22]
-; VBITS_GE_512-NEXT:    fmov w11, s1
-; VBITS_GE_512-NEXT:    orr w13, w14, w13
+; VBITS_GE_512-NEXT:    ubfiz w10, w10, #10, #1
+; VBITS_GE_512-NEXT:    ubfiz w11, w11, #19, #1
 ; VBITS_GE_512-NEXT:    ubfiz w15, w15, #20, #1
+; VBITS_GE_512-NEXT:    fmov w12, s1
 ; VBITS_GE_512-NEXT:    mov z1.b, z0.b[17]
-; VBITS_GE_512-NEXT:    orr w13, w13, w17
-; VBITS_GE_512-NEXT:    umov w16, v0.b[14]
+; VBITS_GE_512-NEXT:    ubfiz w17, w17, #11, #1
+; VBITS_GE_512-NEXT:    orr w10, w14, w10
 ; VBITS_GE_512-NEXT:    fmov w14, s2
+; VBITS_GE_512-NEXT:    orr w11, w1, w11
 ; VBITS_GE_512-NEXT:    mov z2.b, z0.b[23]
-; VBITS_GE_512-NEXT:    orr w15, w1, w15
-; VBITS_GE_512-NEXT:    ubfiz w11, w11, #21, #1
-; VBITS_GE_512-NEXT:    ubfiz w18, w18, #12, #1
-; VBITS_GE_512-NEXT:    bfi w9, w10, #4, #1
+; VBITS_GE_512-NEXT:    orr w11, w11, w15
+; VBITS_GE_512-NEXT:    umov w18, v0.b[12]
+; VBITS_GE_512-NEXT:    ubfiz w12, w12, #21, #1
+; VBITS_GE_512-NEXT:    umov w1, v0.b[13]
+; VBITS_GE_512-NEXT:    orr w10, w10, w17
+; VBITS_GE_512-NEXT:    ubfiz w14, w14, #22, #1
 ; VBITS_GE_512-NEXT:    fmov w17, s1
 ; VBITS_GE_512-NEXT:    mov z1.b, z0.b[24]
-; VBITS_GE_512-NEXT:    umov w8, v0.b[5]
-; VBITS_GE_512-NEXT:    ubfiz w14, w14, #22, #1
-; VBITS_GE_512-NEXT:    orr w11, w15, w11
-; VBITS_GE_512-NEXT:    umov w15, v0.b[15]
-; VBITS_GE_512-NEXT:    ubfiz w1, w3, #13, #1
-; VBITS_GE_512-NEXT:    orr w13, w13, w18
-; VBITS_GE_512-NEXT:    ubfiz w16, w16, #14, #1
+; VBITS_GE_512-NEXT:    orr w11, w11, w12
+; VBITS_GE_512-NEXT:    umov w15, v0.b[14]
+; VBITS_GE_512-NEXT:    bfi w8, w13, #4, #1
 ; VBITS_GE_512-NEXT:    orr w11, w11, w14
 ; VBITS_GE_512-NEXT:    fmov w14, s2
 ; VBITS_GE_512-NEXT:    mov z2.b, z0.b[25]
-; VBITS_GE_512-NEXT:    fmov w10, s1
+; VBITS_GE_512-NEXT:    ubfiz w18, w18, #12, #1
+; VBITS_GE_512-NEXT:    fmov w13, s1
 ; VBITS_GE_512-NEXT:    mov z1.b, z0.b[26]
-; VBITS_GE_512-NEXT:    orr w13, w13, w1
-; VBITS_GE_512-NEXT:    ubfiz w15, w15, #15, #1
-; VBITS_GE_512-NEXT:    bfi w9, w8, #5, #1
-; VBITS_GE_512-NEXT:    orr w13, w13, w16
+; VBITS_GE_512-NEXT:    umov w9, v0.b[5]
+; VBITS_GE_512-NEXT:    ubfiz w1, w1, #13, #1
+; VBITS_GE_512-NEXT:    umov w12, v0.b[15]
 ; VBITS_GE_512-NEXT:    ubfiz w14, w14, #23, #1
-; VBITS_GE_512-NEXT:    umov w18, v0.b[6]
-; VBITS_GE_512-NEXT:    ubfiz w12, w12, #16, #1
+; VBITS_GE_512-NEXT:    orr w10, w10, w18
+; VBITS_GE_512-NEXT:    ubfiz w15, w15, #14, #1
+; VBITS_GE_512-NEXT:    orr w10, w10, w1
 ; VBITS_GE_512-NEXT:    fmov w1, s1
 ; VBITS_GE_512-NEXT:    mov z1.b, z0.b[28]
-; VBITS_GE_512-NEXT:    ubfiz w10, w10, #24, #1
 ; VBITS_GE_512-NEXT:    orr w11, w11, w14
 ; VBITS_GE_512-NEXT:    fmov w14, s2
 ; VBITS_GE_512-NEXT:    mov z2.b, z0.b[27]
-; VBITS_GE_512-NEXT:    orr w10, w11, w10
-; VBITS_GE_512-NEXT:    orr w11, w13, w15
-; VBITS_GE_512-NEXT:    fmov w16, s1
+; VBITS_GE_512-NEXT:    ubfiz w13, w13, #24, #1
+; VBITS_GE_512-NEXT:    bfi w8, w9, #5, #1
+; VBITS_GE_512-NEXT:    ubfiz w12, w12, #15, #1
+; VBITS_GE_512-NEXT:    orr w10, w10, w15
+; VBITS_GE_512-NEXT:    fmov w15, s1
 ; VBITS_GE_512-NEXT:    mov z1.b, z0.b[30]
-; VBITS_GE_512-NEXT:    orr w11, w11, w12
-; VBITS_GE_512-NEXT:    fmov w8, s2
+; VBITS_GE_512-NEXT:    fmov w9, s2
 ; VBITS_GE_512-NEXT:    mov z2.b, z0.b[29]
+; VBITS_GE_512-NEXT:    orr w11, w11, w13
 ; VBITS_GE_512-NEXT:    ubfiz w13, w14, #25, #1
 ; VBITS_GE_512-NEXT:    ubfiz w14, w1, #26, #1
-; VBITS_GE_512-NEXT:    ubfiz w12, w17, #17, #1
-; VBITS_GE_512-NEXT:    bfi w9, w18, #6, #1
-; VBITS_GE_512-NEXT:    orr w10, w10, w13
-; VBITS_GE_512-NEXT:    ubfiz w13, w16, #28, #1
+; VBITS_GE_512-NEXT:    umov w18, v0.b[6]
+; VBITS_GE_512-NEXT:    orr w10, w10, w12
+; VBITS_GE_512-NEXT:    ubfiz w12, w16, #16, #1
 ; VBITS_GE_512-NEXT:    mov z0.b, z0.b[31]
-; VBITS_GE_512-NEXT:    fmov w15, s2
-; VBITS_GE_512-NEXT:    ubfiz w8, w8, #27, #1
-; VBITS_GE_512-NEXT:    orr w10, w10, w14
+; VBITS_GE_512-NEXT:    fmov w16, s2
+; VBITS_GE_512-NEXT:    orr w11, w11, w13
+; VBITS_GE_512-NEXT:    ubfiz w9, w9, #27, #1
+; VBITS_GE_512-NEXT:    orr w11, w11, w14
 ; VBITS_GE_512-NEXT:    fmov w14, s1
-; VBITS_GE_512-NEXT:    orr w11, w11, w12
-; VBITS_GE_512-NEXT:    orr w8, w10, w8
-; VBITS_GE_512-NEXT:    orr w9, w9, w11
-; VBITS_GE_512-NEXT:    ubfiz w10, w15, #29, #1
-; VBITS_GE_512-NEXT:    orr w8, w8, w13
+; VBITS_GE_512-NEXT:    ubfiz w13, w15, #28, #1
+; VBITS_GE_512-NEXT:    orr w10, w10, w12
+; VBITS_GE_512-NEXT:    ubfiz w12, w17, #17, #1
+; VBITS_GE_512-NEXT:    orr w9, w11, w9
+; VBITS_GE_512-NEXT:    ubfiz w11, w16, #29, #1
+; VBITS_GE_512-NEXT:    bfi w8, w18, #6, #1
+; VBITS_GE_512-NEXT:    orr w9, w9, w13
 ; VBITS_GE_512-NEXT:    ubfiz w13, w14, #30, #1
+; VBITS_GE_512-NEXT:    orr w10, w10, w12
+; VBITS_GE_512-NEXT:    orr w9, w9, w11
 ; VBITS_GE_512-NEXT:    orr w8, w8, w10
-; VBITS_GE_512-NEXT:    orr w8, w8, w13
-; VBITS_GE_512-NEXT:    orr w8, w9, w8
+; VBITS_GE_512-NEXT:    orr w9, w9, w13
+; VBITS_GE_512-NEXT:    orr w8, w8, w9
 ; VBITS_GE_512-NEXT:    fmov w9, s0
 ; VBITS_GE_512-NEXT:    orr w8, w8, w9, lsl #31
 ; VBITS_GE_512-NEXT:    tbz w8, #0, .LBB8_2
@@ -5910,12 +5910,12 @@ define void @masked_load_passthru_v8f64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    ptrue p0.d, vl4
 ; VBITS_GE_256-NEXT:    mov x8, #4 // =0x4
 ; VBITS_GE_256-NEXT:    ld1d { z2.d }, p0/z, [x0, x8, lsl #3]
-; VBITS_GE_256-NEXT:    ld1d { z1.d }, p0/z, [x1, x8, lsl #3]
+; VBITS_GE_256-NEXT:    ld1d { z0.d }, p0/z, [x1, x8, lsl #3]
 ; VBITS_GE_256-NEXT:    ld1d { z3.d }, p0/z, [x0]
-; VBITS_GE_256-NEXT:    ld1d { z0.d }, p0/z, [x1]
+; VBITS_GE_256-NEXT:    ld1d { z1.d }, p0/z, [x1]
 ; VBITS_GE_256-NEXT:    adrp x8, .LCPI12_0
-; VBITS_GE_256-NEXT:    fcmeq p1.d, p0/z, z2.d, z1.d
-; VBITS_GE_256-NEXT:    fcmeq p2.d, p0/z, z3.d, z0.d
+; VBITS_GE_256-NEXT:    fcmeq p1.d, p0/z, z2.d, z0.d
+; VBITS_GE_256-NEXT:    fcmeq p2.d, p0/z, z3.d, z1.d
 ; VBITS_GE_256-NEXT:    mov z2.d, p1/z, #-1 // =0xffffffffffffffff
 ; VBITS_GE_256-NEXT:    ptrue p1.s, vl4
 ; VBITS_GE_256-NEXT:    mov z3.d, p2/z, #-1 // =0xffffffffffffffff
@@ -5949,16 +5949,16 @@ define void @masked_load_passthru_v8f64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    mov z3.d, x8
 ; VBITS_GE_256-NEXT:    cmpeq p2.d, p1/z, z2.d, z3.d
 ; VBITS_GE_256-NEXT:    ldr d2, [x0]
-; VBITS_GE_256-NEXT:    mov z1.d, p2/m, d2
+; VBITS_GE_256-NEXT:    mov z0.d, p2/m, d2
 ; VBITS_GE_256-NEXT:  .LBB12_9: // %else26
 ; VBITS_GE_256-NEXT:    mov x8, #4 // =0x4
-; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
-; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
+; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2, x8, lsl #3]
+; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB12_10: // %cond.load
 ; VBITS_GE_256-NEXT:    ldr d2, [x0], #8
 ; VBITS_GE_256-NEXT:    ptrue p1.d, vl1
-; VBITS_GE_256-NEXT:    mov z0.d, p1/m, z2.d
+; VBITS_GE_256-NEXT:    mov z1.d, p1/m, z2.d
 ; VBITS_GE_256-NEXT:    tbz w8, #1, .LBB12_2
 ; VBITS_GE_256-NEXT:  .LBB12_11: // %cond.load1
 ; VBITS_GE_256-NEXT:    mov w9, #1 // =0x1
@@ -5967,7 +5967,7 @@ define void @masked_load_passthru_v8f64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    mov z3.d, x9
 ; VBITS_GE_256-NEXT:    cmpeq p2.d, p1/z, z2.d, z3.d
 ; VBITS_GE_256-NEXT:    ldr d2, [x0], #8
-; VBITS_GE_256-NEXT:    mov z0.d, p2/m, d2
+; VBITS_GE_256-NEXT:    mov z1.d, p2/m, d2
 ; VBITS_GE_256-NEXT:    tbz w8, #2, .LBB12_3
 ; VBITS_GE_256-NEXT:  .LBB12_12: // %cond.load5
 ; VBITS_GE_256-NEXT:    mov w9, #2 // =0x2
@@ -5976,7 +5976,7 @@ define void @masked_load_passthru_v8f64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    mov z3.d, x9
 ; VBITS_GE_256-NEXT:    cmpeq p2.d, p1/z, z2.d, z3.d
 ; VBITS_GE_256-NEXT:    ldr d2, [x0], #8
-; VBITS_GE_256-NEXT:    mov z0.d, p2/m, d2
+; VBITS_GE_256-NEXT:    mov z1.d, p2/m, d2
 ; VBITS_GE_256-NEXT:    tbz w8, #3, .LBB12_4
 ; VBITS_GE_256-NEXT:  .LBB12_13: // %cond.load9
 ; VBITS_GE_256-NEXT:    mov w9, #3 // =0x3
@@ -5985,12 +5985,12 @@ define void @masked_load_passthru_v8f64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    mov z3.d, x9
 ; VBITS_GE_256-NEXT:    cmpeq p2.d, p1/z, z2.d, z3.d
 ; VBITS_GE_256-NEXT:    ldr d2, [x0], #8
-; VBITS_GE_256-NEXT:    mov z0.d, p2/m, d2
+; VBITS_GE_256-NEXT:    mov z1.d, p2/m, d2
 ; VBITS_GE_256-NEXT:    tbz w8, #4, .LBB12_5
 ; VBITS_GE_256-NEXT:  .LBB12_14: // %cond.load13
 ; VBITS_GE_256-NEXT:    ldr d2, [x0], #8
 ; VBITS_GE_256-NEXT:    ptrue p1.d, vl1
-; VBITS_GE_256-NEXT:    mov z1.d, p1/m, z2.d
+; VBITS_GE_256-NEXT:    mov z0.d, p1/m, z2.d
 ; VBITS_GE_256-NEXT:    tbz w8, #5, .LBB12_6
 ; VBITS_GE_256-NEXT:  .LBB12_15: // %cond.load17
 ; VBITS_GE_256-NEXT:    mov w9, #1 // =0x1
@@ -5999,7 +5999,7 @@ define void @masked_load_passthru_v8f64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    mov z3.d, x9
 ; VBITS_GE_256-NEXT:    cmpeq p2.d, p1/z, z2.d, z3.d
 ; VBITS_GE_256-NEXT:    ldr d2, [x0], #8
-; VBITS_GE_256-NEXT:    mov z1.d, p2/m, d2
+; VBITS_GE_256-NEXT:    mov z0.d, p2/m, d2
 ; VBITS_GE_256-NEXT:    tbz w8, #6, .LBB12_7
 ; VBITS_GE_256-NEXT:  .LBB12_16: // %cond.load21
 ; VBITS_GE_256-NEXT:    mov w9, #2 // =0x2
@@ -6008,7 +6008,7 @@ define void @masked_load_passthru_v8f64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    mov z3.d, x9
 ; VBITS_GE_256-NEXT:    cmpeq p2.d, p1/z, z2.d, z3.d
 ; VBITS_GE_256-NEXT:    ldr d2, [x0], #8
-; VBITS_GE_256-NEXT:    mov z1.d, p2/m, d2
+; VBITS_GE_256-NEXT:    mov z0.d, p2/m, d2
 ; VBITS_GE_256-NEXT:    tbnz w8, #7, .LBB12_8
 ; VBITS_GE_256-NEXT:    b .LBB12_9
 ;
@@ -10235,22 +10235,22 @@ define void @masked_load_sext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    cmpeq p1.h, p0/z, z0.h, #0
 ; VBITS_GE_256-NEXT:    cmpeq p2.h, p0/z, z1.h, #0
 ; VBITS_GE_256-NEXT:    mov z0.h, p1/z, #-1 // =0xffffffffffffffff
-; VBITS_GE_256-NEXT:    mov z2.h, p2/z, #-1 // =0xffffffffffffffff
+; VBITS_GE_256-NEXT:    mov z1.h, p2/z, #-1 // =0xffffffffffffffff
 ; VBITS_GE_256-NEXT:    ptrue p1.b
-; VBITS_GE_256-NEXT:    uzp1 z1.b, z0.b, z0.b
-; VBITS_GE_256-NEXT:    uzp1 z0.b, z2.b, z2.b
-; VBITS_GE_256-NEXT:    umov w8, v1.b[0]
+; VBITS_GE_256-NEXT:    uzp1 z2.b, z0.b, z0.b
+; VBITS_GE_256-NEXT:    uzp1 z0.b, z1.b, z1.b
+; VBITS_GE_256-NEXT:    umov w8, v2.b[0]
 ; VBITS_GE_256-NEXT:    umov w11, v0.b[3]
 ; VBITS_GE_256-NEXT:    umov w12, v0.b[4]
-; VBITS_GE_256-NEXT:    umov w13, v1.b[1]
-; VBITS_GE_256-NEXT:    umov w9, v1.b[7]
-; VBITS_GE_256-NEXT:    umov w10, v1.b[8]
-; VBITS_GE_256-NEXT:    umov w16, v1.b[9]
-; VBITS_GE_256-NEXT:    umov w17, v1.b[10]
+; VBITS_GE_256-NEXT:    umov w13, v2.b[1]
+; VBITS_GE_256-NEXT:    umov w9, v2.b[7]
+; VBITS_GE_256-NEXT:    umov w10, v2.b[8]
+; VBITS_GE_256-NEXT:    umov w16, v2.b[9]
+; VBITS_GE_256-NEXT:    umov w17, v2.b[10]
 ; VBITS_GE_256-NEXT:    umov w18, v0.b[5]
-; VBITS_GE_256-NEXT:    umov w14, v1.b[2]
-; VBITS_GE_256-NEXT:    umov w15, v1.b[3]
-; VBITS_GE_256-NEXT:    umov w1, v1.b[4]
+; VBITS_GE_256-NEXT:    umov w14, v2.b[2]
+; VBITS_GE_256-NEXT:    umov w15, v2.b[3]
+; VBITS_GE_256-NEXT:    umov w1, v2.b[4]
 ; VBITS_GE_256-NEXT:    and w8, w8, #0x1
 ; VBITS_GE_256-NEXT:    ubfiz w11, w11, #19, #1
 ; VBITS_GE_256-NEXT:    ubfiz w12, w12, #20, #1
@@ -10259,7 +10259,7 @@ define void @masked_load_sext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    ubfiz w9, w9, #7, #1
 ; VBITS_GE_256-NEXT:    ubfiz w10, w10, #8, #1
 ; VBITS_GE_256-NEXT:    orr w11, w11, w12
-; VBITS_GE_256-NEXT:    umov w12, v1.b[11]
+; VBITS_GE_256-NEXT:    umov w12, v2.b[11]
 ; VBITS_GE_256-NEXT:    ubfiz w16, w16, #9, #1
 ; VBITS_GE_256-NEXT:    ubfiz w17, w17, #10, #1
 ; VBITS_GE_256-NEXT:    ubfiz w18, w18, #21, #1
@@ -10267,15 +10267,15 @@ define void @masked_load_sext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    bfi w8, w14, #2, #1
 ; VBITS_GE_256-NEXT:    umov w14, v0.b[7]
 ; VBITS_GE_256-NEXT:    orr w9, w9, w16
-; VBITS_GE_256-NEXT:    umov w16, v1.b[12]
+; VBITS_GE_256-NEXT:    umov w16, v2.b[12]
 ; VBITS_GE_256-NEXT:    ubfiz w13, w13, #22, #1
 ; VBITS_GE_256-NEXT:    orr w11, w11, w18
 ; VBITS_GE_256-NEXT:    umov w18, v0.b[8]
 ; VBITS_GE_256-NEXT:    orr w9, w9, w17
-; VBITS_GE_256-NEXT:    umov w17, v1.b[13]
+; VBITS_GE_256-NEXT:    umov w17, v2.b[13]
 ; VBITS_GE_256-NEXT:    ubfiz w12, w12, #11, #1
 ; VBITS_GE_256-NEXT:    orr w11, w11, w13
-; VBITS_GE_256-NEXT:    umov w13, v1.b[14]
+; VBITS_GE_256-NEXT:    umov w13, v2.b[14]
 ; VBITS_GE_256-NEXT:    bfi w8, w15, #3, #1
 ; VBITS_GE_256-NEXT:    umov w15, v0.b[9]
 ; VBITS_GE_256-NEXT:    orr w9, w9, w12
@@ -10283,12 +10283,12 @@ define void @masked_load_sext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    ubfiz w14, w14, #23, #1
 ; VBITS_GE_256-NEXT:    ubfiz w16, w16, #12, #1
 ; VBITS_GE_256-NEXT:    ubfiz w18, w18, #24, #1
-; VBITS_GE_256-NEXT:    umov w10, v1.b[5]
+; VBITS_GE_256-NEXT:    umov w10, v2.b[5]
 ; VBITS_GE_256-NEXT:    ubfiz w17, w17, #13, #1
 ; VBITS_GE_256-NEXT:    orr w11, w11, w14
 ; VBITS_GE_256-NEXT:    bfi w8, w1, #4, #1
 ; VBITS_GE_256-NEXT:    orr w9, w9, w16
-; VBITS_GE_256-NEXT:    umov w16, v1.b[15]
+; VBITS_GE_256-NEXT:    umov w16, v2.b[15]
 ; VBITS_GE_256-NEXT:    ubfiz w15, w15, #25, #1
 ; VBITS_GE_256-NEXT:    ubfiz w13, w13, #14, #1
 ; VBITS_GE_256-NEXT:    orr w11, w11, w18
@@ -10300,7 +10300,7 @@ define void @masked_load_sext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    orr w11, w11, w15
 ; VBITS_GE_256-NEXT:    orr w9, w9, w13
 ; VBITS_GE_256-NEXT:    umov w13, v0.b[12]
-; VBITS_GE_256-NEXT:    umov w14, v1.b[6]
+; VBITS_GE_256-NEXT:    umov w14, v2.b[6]
 ; VBITS_GE_256-NEXT:    umov w15, v0.b[2]
 ; VBITS_GE_256-NEXT:    orr w11, w11, w12
 ; VBITS_GE_256-NEXT:    umov w12, v0.b[13]
@@ -10668,9 +10668,9 @@ define void @masked_load_sext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    umov w15, v0.b[8]
 ; VBITS_GE_512-NEXT:    mov z5.b, z0.b[20]
 ; VBITS_GE_512-NEXT:    umov w18, v0.b[1]
-; VBITS_GE_512-NEXT:    fmov w10, s0
+; VBITS_GE_512-NEXT:    fmov w9, s0
 ; VBITS_GE_512-NEXT:    umov w1, v0.b[9]
-; VBITS_GE_512-NEXT:    fmov w9, s1
+; VBITS_GE_512-NEXT:    fmov w10, s1
 ; VBITS_GE_512-NEXT:    mov z1.b, z0.b[21]
 ; VBITS_GE_512-NEXT:    fmov w11, s3
 ; VBITS_GE_512-NEXT:    fmov w12, s4
@@ -10682,10 +10682,10 @@ define void @masked_load_sext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    fmov w16, s1
 ; VBITS_GE_512-NEXT:    mov z1.b, z0.b[23]
 ; VBITS_GE_512-NEXT:    umov w5, v0.b[10]
-; VBITS_GE_512-NEXT:    and w10, w10, #0x1
+; VBITS_GE_512-NEXT:    and w9, w9, #0x1
 ; VBITS_GE_512-NEXT:    ubfiz w11, w11, #18, #1
 ; VBITS_GE_512-NEXT:    ubfiz w12, w12, #19, #1
-; VBITS_GE_512-NEXT:    bfi w10, w18, #1, #1
+; VBITS_GE_512-NEXT:    bfi w9, w18, #1, #1
 ; VBITS_GE_512-NEXT:    umov w18, v0.b[11]
 ; VBITS_GE_512-NEXT:    orr w14, w14, w15
 ; VBITS_GE_512-NEXT:    fmov w6, s1
@@ -10695,7 +10695,7 @@ define void @masked_load_sext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    ubfiz w1, w1, #9, #1
 ; VBITS_GE_512-NEXT:    ubfiz w13, w13, #20, #1
 ; VBITS_GE_512-NEXT:    orr w11, w11, w12
-; VBITS_GE_512-NEXT:    bfi w10, w3, #2, #1
+; VBITS_GE_512-NEXT:    bfi w9, w3, #2, #1
 ; VBITS_GE_512-NEXT:    ubfiz w3, w5, #10, #1
 ; VBITS_GE_512-NEXT:    fmov w15, s1
 ; VBITS_GE_512-NEXT:    mov z1.b, z0.b[25]
@@ -10722,12 +10722,12 @@ define void @masked_load_sext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    umov w17, v0.b[15]
 ; VBITS_GE_512-NEXT:    ubfiz w3, w3, #13, #1
 ; VBITS_GE_512-NEXT:    orr w12, w12, w13
-; VBITS_GE_512-NEXT:    bfi w10, w4, #3, #1
+; VBITS_GE_512-NEXT:    bfi w9, w4, #3, #1
 ; VBITS_GE_512-NEXT:    ubfiz w16, w16, #14, #1
 ; VBITS_GE_512-NEXT:    fmov w13, s1
 ; VBITS_GE_512-NEXT:    mov z1.b, z0.b[28]
 ; VBITS_GE_512-NEXT:    orr w12, w12, w3
-; VBITS_GE_512-NEXT:    bfi w10, w14, #4, #1
+; VBITS_GE_512-NEXT:    bfi w9, w14, #4, #1
 ; VBITS_GE_512-NEXT:    umov w14, v0.b[5]
 ; VBITS_GE_512-NEXT:    orr w12, w12, w16
 ; VBITS_GE_512-NEXT:    ubfiz w17, w17, #15, #1
@@ -10735,17 +10735,17 @@ define void @masked_load_sext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    ubfiz w15, w15, #24, #1
 ; VBITS_GE_512-NEXT:    fmov w16, s1
 ; VBITS_GE_512-NEXT:    mov z1.b, z0.b[29]
-; VBITS_GE_512-NEXT:    ubfiz w9, w9, #16, #1
+; VBITS_GE_512-NEXT:    ubfiz w10, w10, #16, #1
 ; VBITS_GE_512-NEXT:    orr w12, w12, w17
 ; VBITS_GE_512-NEXT:    orr w11, w11, w4
 ; VBITS_GE_512-NEXT:    umov w3, v0.b[6]
-; VBITS_GE_512-NEXT:    bfi w10, w14, #5, #1
+; VBITS_GE_512-NEXT:    bfi w9, w14, #5, #1
 ; VBITS_GE_512-NEXT:    ubfiz w14, w1, #25, #1
 ; VBITS_GE_512-NEXT:    orr w11, w11, w15
 ; VBITS_GE_512-NEXT:    fmov w17, s1
 ; VBITS_GE_512-NEXT:    mov z1.b, z0.b[30]
 ; VBITS_GE_512-NEXT:    ubfiz w15, w18, #26, #1
-; VBITS_GE_512-NEXT:    orr w9, w12, w9
+; VBITS_GE_512-NEXT:    orr w10, w12, w10
 ; VBITS_GE_512-NEXT:    orr w11, w11, w14
 ; VBITS_GE_512-NEXT:    ubfiz w12, w13, #27, #1
 ; VBITS_GE_512-NEXT:    orr w11, w11, w15
@@ -10754,14 +10754,14 @@ define void @masked_load_sext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    fmov w14, s1
 ; VBITS_GE_512-NEXT:    orr w11, w11, w12
 ; VBITS_GE_512-NEXT:    ubfiz w12, w17, #29, #1
-; VBITS_GE_512-NEXT:    bfi w10, w3, #6, #1
+; VBITS_GE_512-NEXT:    bfi w9, w3, #6, #1
 ; VBITS_GE_512-NEXT:    orr w11, w11, w13
 ; VBITS_GE_512-NEXT:    mov z0.b, z0.b[31]
-; VBITS_GE_512-NEXT:    orr w8, w9, w8
-; VBITS_GE_512-NEXT:    orr w9, w11, w12
-; VBITS_GE_512-NEXT:    ubfiz w13, w14, #30, #1
 ; VBITS_GE_512-NEXT:    orr w8, w10, w8
-; VBITS_GE_512-NEXT:    orr w9, w9, w13
+; VBITS_GE_512-NEXT:    orr w10, w11, w12
+; VBITS_GE_512-NEXT:    ubfiz w13, w14, #30, #1
+; VBITS_GE_512-NEXT:    orr w8, w9, w8
+; VBITS_GE_512-NEXT:    orr w9, w10, w13
 ; VBITS_GE_512-NEXT:    orr w8, w8, w9
 ; VBITS_GE_512-NEXT:    fmov w9, s0
 ; VBITS_GE_512-NEXT:    orr w8, w8, w9, lsl #31
@@ -12371,22 +12371,22 @@ define void @masked_load_zext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    cmpeq p1.h, p0/z, z0.h, #0
 ; VBITS_GE_256-NEXT:    cmpeq p2.h, p0/z, z1.h, #0
 ; VBITS_GE_256-NEXT:    mov z0.h, p1/z, #-1 // =0xffffffffffffffff
-; VBITS_GE_256-NEXT:    mov z2.h, p2/z, #-1 // =0xffffffffffffffff
+; VBITS_GE_256-NEXT:    mov z1.h, p2/z, #-1 // =0xffffffffffffffff
 ; VBITS_GE_256-NEXT:    ptrue p1.b
-; VBITS_GE_256-NEXT:    uzp1 z1.b, z0.b, z0.b
-; VBITS_GE_256-NEXT:    uzp1 z0.b, z2.b, z2.b
-; VBITS_GE_256-NEXT:    umov w8, v1.b[0]
+; VBITS_GE_256-NEXT:    uzp1 z2.b, z0.b, z0.b
+; VBITS_GE_256-NEXT:    uzp1 z0.b, z1.b, z1.b
+; VBITS_GE_256-NEXT:    umov w8, v2.b[0]
 ; VBITS_GE_256-NEXT:    umov w11, v0.b[3]
 ; VBITS_GE_256-NEXT:    umov w12, v0.b[4]
-; VBITS_GE_256-NEXT:    umov w13, v1.b[1]
-; VBITS_GE_256-NEXT:    umov w9, v1.b[7]
-; VBITS_GE_256-NEXT:    umov w10, v1.b[8]
-; VBITS_GE_256-NEXT:    umov w16, v1.b[9]
-; VBITS_GE_256-NEXT:    umov w17, v1.b[10]
+; VBITS_GE_256-NEXT:    umov w13, v2.b[1]
+; VBITS_GE_256-NEXT:    umov w9, v2.b[7]
+; VBITS_GE_256-NEXT:    umov w10, v2.b[8]
+; VBITS_GE_256-NEXT:    umov w16, v2.b[9]
+; VBITS_GE_256-NEXT:    umov w17, v2.b[10]
 ; VBITS_GE_256-NEXT:    umov w18, v0.b[5]
-; VBITS_GE_256-NEXT:    umov w14, v1.b[2]
-; VBITS_GE_256-NEXT:    umov w15, v1.b[3]
-; VBITS_GE_256-NEXT:    umov w1, v1.b[4]
+; VBITS_GE_256-NEXT:    umov w14, v2.b[2]
+; VBITS_GE_256-NEXT:    umov w15, v2.b[3]
+; VBITS_GE_256-NEXT:    umov w1, v2.b[4]
 ; VBITS_GE_256-NEXT:    and w8, w8, #0x1
 ; VBITS_GE_256-NEXT:    ubfiz w11, w11, #19, #1
 ; VBITS_GE_256-NEXT:    ubfiz w12, w12, #20, #1
@@ -12395,7 +12395,7 @@ define void @masked_load_zext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    ubfiz w9, w9, #7, #1
 ; VBITS_GE_256-NEXT:    ubfiz w10, w10, #8, #1
 ; VBITS_GE_256-NEXT:    orr w11, w11, w12
-; VBITS_GE_256-NEXT:    umov w12, v1.b[11]
+; VBITS_GE_256-NEXT:    umov w12, v2.b[11]
 ; VBITS_GE_256-NEXT:    ubfiz w16, w16, #9, #1
 ; VBITS_GE_256-NEXT:    ubfiz w17, w17, #10, #1
 ; VBITS_GE_256-NEXT:    ubfiz w18, w18, #21, #1
@@ -12403,15 +12403,15 @@ define void @masked_load_zext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    bfi w8, w14, #2, #1
 ; VBITS_GE_256-NEXT:    umov w14, v0.b[7]
 ; VBITS_GE_256-NEXT:    orr w9, w9, w16
-; VBITS_GE_256-NEXT:    umov w16, v1.b[12]
+; VBITS_GE_256-NEXT:    umov w16, v2.b[12]
 ; VBITS_GE_256-NEXT:    ubfiz w13, w13, #22, #1
 ; VBITS_GE_256-NEXT:    orr w11, w11, w18
 ; VBITS_GE_256-NEXT:    umov w18, v0.b[8]
 ; VBITS_GE_256-NEXT:    orr w9, w9, w17
-; VBITS_GE_256-NEXT:    umov w17, v1.b[13]
+; VBITS_GE_256-NEXT:    umov w17, v2.b[13]
 ; VBITS_GE_256-NEXT:    ubfiz w12, w12, #11, #1
 ; VBITS_GE_256-NEXT:    orr w11, w11, w13
-; VBITS_GE_256-NEXT:    umov w13, v1.b[14]
+; VBITS_GE_256-NEXT:    umov w13, v2.b[14]
 ; VBITS_GE_256-NEXT:    bfi w8, w15, #3, #1
 ; VBITS_GE_256-NEXT:    umov w15, v0.b[9]
 ; VBITS_GE_256-NEXT:    orr w9, w9, w12
@@ -12419,12 +12419,12 @@ define void @masked_load_zext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    ubfiz w14, w14, #23, #1
 ; VBITS_GE_256-NEXT:    ubfiz w16, w16, #12, #1
 ; VBITS_GE_256-NEXT:    ubfiz w18, w18, #24, #1
-; VBITS_GE_256-NEXT:    umov w10, v1.b[5]
+; VBITS_GE_256-NEXT:    umov w10, v2.b[5]
 ; VBITS_GE_256-NEXT:    ubfiz w17, w17, #13, #1
 ; VBITS_GE_256-NEXT:    orr w11, w11, w14
 ; VBITS_GE_256-NEXT:    bfi w8, w1, #4, #1
 ; VBITS_GE_256-NEXT:    orr w9, w9, w16
-; VBITS_GE_256-NEXT:    umov w16, v1.b[15]
+; VBITS_GE_256-NEXT:    umov w16, v2.b[15]
 ; VBITS_GE_256-NEXT:    ubfiz w15, w15, #25, #1
 ; VBITS_GE_256-NEXT:    ubfiz w13, w13, #14, #1
 ; VBITS_GE_256-NEXT:    orr w11, w11, w18
@@ -12436,7 +12436,7 @@ define void @masked_load_zext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    orr w11, w11, w15
 ; VBITS_GE_256-NEXT:    orr w9, w9, w13
 ; VBITS_GE_256-NEXT:    umov w13, v0.b[12]
-; VBITS_GE_256-NEXT:    umov w14, v1.b[6]
+; VBITS_GE_256-NEXT:    umov w14, v2.b[6]
 ; VBITS_GE_256-NEXT:    umov w15, v0.b[2]
 ; VBITS_GE_256-NEXT:    orr w11, w11, w12
 ; VBITS_GE_256-NEXT:    umov w12, v0.b[13]
@@ -12804,9 +12804,9 @@ define void @masked_load_zext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    umov w15, v0.b[8]
 ; VBITS_GE_512-NEXT:    mov z5.b, z0.b[20]
 ; VBITS_GE_512-NEXT:    umov w18, v0.b[1]
-; VBITS_GE_512-NEXT:    fmov w10, s0
+; VBITS_GE_512-NEXT:    fmov w9, s0
 ; VBITS_GE_512-NEXT:    umov w1, v0.b[9]
-; VBITS_GE_512-NEXT:    fmov w9, s1
+; VBITS_GE_512-NEXT:    fmov w10, s1
 ; VBITS_GE_512-NEXT:    mov z1.b, z0.b[21]
 ; VBITS_GE_512-NEXT:    fmov w11, s3
 ; VBITS_GE_512-NEXT:    fmov w12, s4
@@ -12818,10 +12818,10 @@ define void @masked_load_zext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    fmov w16, s1
 ; VBITS_GE_512-NEXT:    mov z1.b, z0.b[23]
 ; VBITS_GE_512-NEXT:    umov w5, v0.b[10]
-; VBITS_GE_512-NEXT:    and w10, w10, #0x1
+; VBITS_GE_512-NEXT:    and w9, w9, #0x1
 ; VBITS_GE_512-NEXT:    ubfiz w11, w11, #18, #1
 ; VBITS_GE_512-NEXT:    ubfiz w12, w12, #19, #1
-; VBITS_GE_512-NEXT:    bfi w10, w18, #1, #1
+; VBITS_GE_512-NEXT:    bfi w9, w18, #1, #1
 ; VBITS_GE_512-NEXT:    umov w18, v0.b[11]
 ; VBITS_GE_512-NEXT:    orr w14, w14, w15
 ; VBITS_GE_512-NEXT:    fmov w6, s1
@@ -12831,7 +12831,7 @@ define void @masked_load_zext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    ubfiz w1, w1, #9, #1
 ; VBITS_GE_512-NEXT:    ubfiz w13, w13, #20, #1
 ; VBITS_GE_512-NEXT:    orr w11, w11, w12
-; VBITS_GE_512-NEXT:    bfi w10, w3, #2, #1
+; VBITS_GE_512-NEXT:    bfi w9, w3, #2, #1
 ; VBITS_GE_512-NEXT:    ubfiz w3, w5, #10, #1
 ; VBITS_GE_512-NEXT:    fmov w15, s1
 ; VBITS_GE_512-NEXT:    mov z1.b, z0.b[25]
@@ -12858,12 +12858,12 @@ define void @masked_load_zext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    umov w17, v0.b[15]
 ; VBITS_GE_512-NEXT:    ubfiz w3, w3, #13, #1
 ; VBITS_GE_512-NEXT:    orr w12, w12, w13
-; VBITS_GE_512-NEXT:    bfi w10, w4, #3, #1
+; VBITS_GE_512-NEXT:    bfi w9, w4, #3, #1
 ; VBITS_GE_512-NEXT:    ubfiz w16, w16, #14, #1
 ; VBITS_GE_512-NEXT:    fmov w13, s1
 ; VBITS_GE_512-NEXT:    mov z1.b, z0.b[28]
 ; VBITS_GE_512-NEXT:    orr w12, w12, w3
-; VBITS_GE_512-NEXT:    bfi w10, w14, #4, #1
+; VBITS_GE_512-NEXT:    bfi w9, w14, #4, #1
 ; VBITS_GE_512-NEXT:    umov w14, v0.b[5]
 ; VBITS_GE_512-NEXT:    orr w12, w12, w16
 ; VBITS_GE_512-NEXT:    ubfiz w17, w17, #15, #1
@@ -12871,17 +12871,17 @@ define void @masked_load_zext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    ubfiz w15, w15, #24, #1
 ; VBITS_GE_512-NEXT:    fmov w16, s1
 ; VBITS_GE_512-NEXT:    mov z1.b, z0.b[29]
-; VBITS_GE_512-NEXT:    ubfiz w9, w9, #16, #1
+; VBITS_GE_512-NEXT:    ubfiz w10, w10, #16, #1
 ; VBITS_GE_512-NEXT:    orr w12, w12, w17
 ; VBITS_GE_512-NEXT:    orr w11, w11, w4
 ; VBITS_GE_512-NEXT:    umov w3, v0.b[6]
-; VBITS_GE_512-NEXT:    bfi w10, w14, #5, #1
+; VBITS_GE_512-NEXT:    bfi w9, w14, #5, #1
 ; VBITS_GE_512-NEXT:    ubfiz w14, w1, #25, #1
 ; VBITS_GE_512-NEXT:    orr w11, w11, w15
 ; VBITS_GE_512-NEXT:    fmov w17, s1
 ; VBITS_GE_512-NEXT:    mov z1.b, z0.b[30]
 ; VBITS_GE_512-NEXT:    ubfiz w15, w18, #26, #1
-; VBITS_GE_512-NEXT:    orr w9, w12, w9
+; VBITS_GE_512-NEXT:    orr w10, w12, w10
 ; VBITS_GE_512-NEXT:    orr w11, w11, w14
 ; VBITS_GE_512-NEXT:    ubfiz w12, w13, #27, #1
 ; VBITS_GE_512-NEXT:    orr w11, w11, w15
@@ -12890,14 +12890,14 @@ define void @masked_load_zext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    fmov w14, s1
 ; VBITS_GE_512-NEXT:    orr w11, w11, w12
 ; VBITS_GE_512-NEXT:    ubfiz w12, w17, #29, #1
-; VBITS_GE_512-NEXT:    bfi w10, w3, #6, #1
+; VBITS_GE_512-NEXT:    bfi w9, w3, #6, #1
 ; VBITS_GE_512-NEXT:    orr w11, w11, w13
 ; VBITS_GE_512-NEXT:    mov z0.b, z0.b[31]
-; VBITS_GE_512-NEXT:    orr w8, w9, w8
-; VBITS_GE_512-NEXT:    orr w9, w11, w12
-; VBITS_GE_512-NEXT:    ubfiz w13, w14, #30, #1
 ; VBITS_GE_512-NEXT:    orr w8, w10, w8
-; VBITS_GE_512-NEXT:    orr w9, w9, w13
+; VBITS_GE_512-NEXT:    orr w10, w11, w12
+; VBITS_GE_512-NEXT:    ubfiz w13, w14, #30, #1
+; VBITS_GE_512-NEXT:    orr w8, w9, w8
+; VBITS_GE_512-NEXT:    orr w9, w10, w13
 ; VBITS_GE_512-NEXT:    orr w8, w8, w9
 ; VBITS_GE_512-NEXT:    fmov w9, s0
 ; VBITS_GE_512-NEXT:    orr w8, w8, w9, lsl #31
@@ -14502,10 +14502,12 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.b, vl128
 ; CHECK-NEXT:    mov w12, #66 // =0x42
+; CHECK-NEXT:    mov w15, #69 // =0x45
 ; CHECK-NEXT:    mov w17, #70 // =0x46
 ; CHECK-NEXT:    ld1b { z0.b }, p0/z, [x1]
 ; CHECK-NEXT:    cmpeq p1.b, p0/z, z0.b, #0
 ; CHECK-NEXT:    mov z1.b, p1/z, #-1 // =0xffffffffffffffff
+; CHECK-NEXT:    whilels p1.b, xzr, x15
 ; CHECK-NEXT:    umov w8, v1.b[1]
 ; CHECK-NEXT:    fmov w10, s1
 ; CHECK-NEXT:    umov w9, v1.b[2]
@@ -14557,22 +14559,33 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    orr x8, x8, x9, lsl #14
 ; CHECK-NEXT:    and w9, w11, #0x1
 ; CHECK-NEXT:    mov w11, #64 // =0x40
+; CHECK-NEXT:    lastb w10, p0, z1.b
 ; CHECK-NEXT:    orr x8, x8, x9, lsl #15
 ; CHECK-NEXT:    fmov w9, s0
 ; CHECK-NEXT:    mov z0.b, z1.b[18]
+; CHECK-NEXT:    whilels p0.b, xzr, x11
 ; CHECK-NEXT:    and w9, w9, #0x1
 ; CHECK-NEXT:    orr x8, x8, x9, lsl #16
 ; CHECK-NEXT:    fmov w9, s2
 ; CHECK-NEXT:    mov z2.b, z1.b[19]
+; CHECK-NEXT:    lastb w11, p0, z1.b
 ; CHECK-NEXT:    and w9, w9, #0x1
+; CHECK-NEXT:    whilels p0.b, xzr, x12
+; CHECK-NEXT:    mov w12, #67 // =0x43
 ; CHECK-NEXT:    orr x8, x8, x9, lsl #17
 ; CHECK-NEXT:    fmov w9, s0
 ; CHECK-NEXT:    mov z0.b, z1.b[20]
+; CHECK-NEXT:    lastb w13, p0, z1.b
 ; CHECK-NEXT:    and w9, w9, #0x1
+; CHECK-NEXT:    whilels p0.b, xzr, x12
+; CHECK-NEXT:    mov w12, #68 // =0x44
 ; CHECK-NEXT:    orr x8, x8, x9, lsl #18
 ; CHECK-NEXT:    fmov w9, s2
 ; CHECK-NEXT:    mov z2.b, z1.b[21]
+; CHECK-NEXT:    lastb w14, p0, z1.b
+; CHECK-NEXT:    and w15, w11, #0x1
 ; CHECK-NEXT:    and w9, w9, #0x1
+; CHECK-NEXT:    whilels p0.b, xzr, x12
 ; CHECK-NEXT:    orr x8, x8, x9, lsl #19
 ; CHECK-NEXT:    fmov w9, s0
 ; CHECK-NEXT:    mov z0.b, z1.b[22]
@@ -14580,6 +14593,7 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    orr x8, x8, x9, lsl #20
 ; CHECK-NEXT:    fmov w9, s2
 ; CHECK-NEXT:    mov z2.b, z1.b[23]
+; CHECK-NEXT:    and w11, w14, #0x1
 ; CHECK-NEXT:    and w9, w9, #0x1
 ; CHECK-NEXT:    orr x8, x8, x9, lsl #21
 ; CHECK-NEXT:    fmov w9, s0
@@ -14701,71 +14715,57 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    fmov w9, s2
 ; CHECK-NEXT:    mov z2.b, z1.b[53]
 ; CHECK-NEXT:    and w9, w9, #0x1
-; CHECK-NEXT:    fmov w10, s2
-; CHECK-NEXT:    mov z2.b, z1.b[55]
 ; CHECK-NEXT:    orr x8, x8, x9, lsl #51
 ; CHECK-NEXT:    fmov w9, s0
 ; CHECK-NEXT:    mov z0.b, z1.b[54]
-; CHECK-NEXT:    and w10, w10, #0x1
 ; CHECK-NEXT:    and w9, w9, #0x1
-; CHECK-NEXT:    orr x9, x8, x9, lsl #52
-; CHECK-NEXT:    lastb w8, p0, z1.b
-; CHECK-NEXT:    orr x9, x9, x10, lsl #53
-; CHECK-NEXT:    fmov w10, s0
+; CHECK-NEXT:    orr x8, x8, x9, lsl #52
+; CHECK-NEXT:    fmov w9, s2
+; CHECK-NEXT:    mov z2.b, z1.b[55]
+; CHECK-NEXT:    and w9, w9, #0x1
+; CHECK-NEXT:    orr x8, x8, x9, lsl #53
+; CHECK-NEXT:    fmov w9, s0
 ; CHECK-NEXT:    mov z0.b, z1.b[56]
-; CHECK-NEXT:    whilels p0.b, xzr, x11
-; CHECK-NEXT:    fmov w11, s2
-; CHECK-NEXT:    mov z2.b, z1.b[57]
-; CHECK-NEXT:    and w10, w10, #0x1
-; CHECK-NEXT:    orr x10, x9, x10, lsl #54
-; CHECK-NEXT:    and w11, w11, #0x1
-; CHECK-NEXT:    lastb w9, p0, z1.b
-; CHECK-NEXT:    orr x10, x10, x11, lsl #55
-; CHECK-NEXT:    fmov w11, s0
-; CHECK-NEXT:    mov z0.b, z1.b[58]
-; CHECK-NEXT:    whilels p0.b, xzr, x12
-; CHECK-NEXT:    mov w12, #67 // =0x43
-; CHECK-NEXT:    and w11, w11, #0x1
-; CHECK-NEXT:    orr x10, x10, x11, lsl #56
-; CHECK-NEXT:    fmov w11, s2
-; CHECK-NEXT:    mov z2.b, z1.b[59]
-; CHECK-NEXT:    lastb w13, p0, z1.b
-; CHECK-NEXT:    and w11, w11, #0x1
-; CHECK-NEXT:    whilels p0.b, xzr, x12
-; CHECK-NEXT:    mov w12, #68 // =0x44
-; CHECK-NEXT:    orr x10, x10, x11, lsl #57
-; CHECK-NEXT:    fmov w11, s0
-; CHECK-NEXT:    mov z0.b, z1.b[60]
-; CHECK-NEXT:    lastb w14, p0, z1.b
 ; CHECK-NEXT:    and w9, w9, #0x1
-; CHECK-NEXT:    and w11, w11, #0x1
-; CHECK-NEXT:    whilels p0.b, xzr, x12
-; CHECK-NEXT:    orr x10, x10, x11, lsl #58
-; CHECK-NEXT:    fmov w11, s2
+; CHECK-NEXT:    orr x8, x8, x9, lsl #54
+; CHECK-NEXT:    fmov w9, s2
+; CHECK-NEXT:    mov z2.b, z1.b[57]
+; CHECK-NEXT:    and w9, w9, #0x1
+; CHECK-NEXT:    orr x8, x8, x9, lsl #55
+; CHECK-NEXT:    fmov w9, s0
+; CHECK-NEXT:    mov z0.b, z1.b[58]
+; CHECK-NEXT:    and w9, w9, #0x1
+; CHECK-NEXT:    orr x8, x8, x9, lsl #56
+; CHECK-NEXT:    fmov w9, s2
+; CHECK-NEXT:    mov z2.b, z1.b[59]
+; CHECK-NEXT:    and w9, w9, #0x1
+; CHECK-NEXT:    orr x8, x8, x9, lsl #57
+; CHECK-NEXT:    fmov w9, s0
+; CHECK-NEXT:    mov z0.b, z1.b[60]
+; CHECK-NEXT:    and w9, w9, #0x1
+; CHECK-NEXT:    orr x8, x8, x9, lsl #58
+; CHECK-NEXT:    fmov w9, s2
 ; CHECK-NEXT:    mov z2.b, z1.b[61]
-; CHECK-NEXT:    lastb w12, p0, z1.b
-; CHECK-NEXT:    and w11, w11, #0x1
-; CHECK-NEXT:    fmov w15, s2
-; CHECK-NEXT:    ptrue p0.b
-; CHECK-NEXT:    orr x10, x10, x11, lsl #59
-; CHECK-NEXT:    fmov w11, s0
+; CHECK-NEXT:    and w9, w9, #0x1
+; CHECK-NEXT:    fmov w12, s2
+; CHECK-NEXT:    orr x8, x8, x9, lsl #59
+; CHECK-NEXT:    fmov w9, s0
 ; CHECK-NEXT:    mov z0.b, z1.b[62]
-; CHECK-NEXT:    and w11, w11, #0x1
-; CHECK-NEXT:    orr x10, x10, x11, lsl #60
-; CHECK-NEXT:    and w11, w15, #0x1
-; CHECK-NEXT:    and w15, w8, #0x1
-; CHECK-NEXT:    orr x10, x10, x11, lsl #61
-; CHECK-NEXT:    fmov w11, s0
+; CHECK-NEXT:    and w12, w12, #0x1
+; CHECK-NEXT:    and w9, w9, #0x1
+; CHECK-NEXT:    orr x8, x8, x9, lsl #60
+; CHECK-NEXT:    lastb w9, p0, z1.b
+; CHECK-NEXT:    orr x8, x8, x12, lsl #61
+; CHECK-NEXT:    fmov w12, s0
 ; CHECK-NEXT:    mov z0.b, z1.b[63]
-; CHECK-NEXT:    and w11, w11, #0x1
+; CHECK-NEXT:    ptrue p0.b
+; CHECK-NEXT:    and w12, w12, #0x1
 ; CHECK-NEXT:    fmov w16, s0
-; CHECK-NEXT:    orr x10, x10, x11, lsl #62
-; CHECK-NEXT:    mov w11, #69 // =0x45
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    and w11, w14, #0x1
-; CHECK-NEXT:    orr x8, x10, x16, lsl #63
+; CHECK-NEXT:    orr x8, x8, x12, lsl #62
+; CHECK-NEXT:    and w12, w10, #0x1
 ; CHECK-NEXT:    and w10, w13, #0x1
 ; CHECK-NEXT:    mov w13, #71 // =0x47
+; CHECK-NEXT:    orr x8, x8, x16, lsl #63
 ; CHECK-NEXT:    tbz w8, #0, .LBB37_2
 ; CHECK-NEXT:  // %bb.1: // %cond.load
 ; CHECK-NEXT:    ld1rb { z0.b }, p0/z, [x0]
@@ -14775,8 +14775,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:  .LBB37_3: // %else
 ; CHECK-NEXT:    lastb w14, p1, z1.b
-; CHECK-NEXT:    orr x16, x9, x15, lsl #1
-; CHECK-NEXT:    and w9, w12, #0x1
+; CHECK-NEXT:    orr x16, x15, x12, lsl #1
+; CHECK-NEXT:    and w9, w9, #0x1
 ; CHECK-NEXT:    mov w12, #72 // =0x48
 ; CHECK-NEXT:    whilels p1.b, xzr, x17
 ; CHECK-NEXT:    tbz w8, #1, .LBB37_5
@@ -15123,9 +15123,9 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    cmpeq p2.b, p0/z, z2.b, z3.b
 ; CHECK-NEXT:    mov z0.b, p2/m, w12
 ; CHECK-NEXT:  .LBB37_53: // %else98
-; CHECK-NEXT:    lastb w15, p1, z1.b
-; CHECK-NEXT:    orr x10, x16, x10, lsl #26
-; CHECK-NEXT:    and w12, w14, #0x1
+; CHECK-NEXT:    lastb w12, p1, z1.b
+; CHECK-NEXT:    orr x15, x16, x10, lsl #26
+; CHECK-NEXT:    and w10, w14, #0x1
 ; CHECK-NEXT:    whilels p1.b, xzr, x13
 ; CHECK-NEXT:    mov w13, #96 // =0x60
 ; CHECK-NEXT:    tbz w8, #26, .LBB37_55
@@ -15137,36 +15137,36 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    cmpeq p2.b, p0/z, z2.b, z3.b
 ; CHECK-NEXT:    mov z0.b, p2/m, w14
 ; CHECK-NEXT:  .LBB37_55: // %else102
-; CHECK-NEXT:    lastb w16, p1, z1.b
-; CHECK-NEXT:    orr x14, x10, x11, lsl #27
-; CHECK-NEXT:    and w10, w15, #0x1
-; CHECK-NEXT:    mov w11, #97 // =0x61
+; CHECK-NEXT:    lastb w14, p1, z1.b
+; CHECK-NEXT:    orr x15, x15, x11, lsl #27
+; CHECK-NEXT:    and w11, w12, #0x1
+; CHECK-NEXT:    mov w12, #97 // =0x61
 ; CHECK-NEXT:    tbz w8, #27, .LBB37_57
 ; CHECK-NEXT:  // %bb.56: // %cond.load105
-; CHECK-NEXT:    mov w15, #27 // =0x1b
+; CHECK-NEXT:    mov w16, #27 // =0x1b
 ; CHECK-NEXT:    index z2.b, #0, #1
-; CHECK-NEXT:    mov z3.b, w15
-; CHECK-NEXT:    ldrb w15, [x0], #1
+; CHECK-NEXT:    mov z3.b, w16
+; CHECK-NEXT:    ldrb w16, [x0], #1
 ; CHECK-NEXT:    cmpeq p1.b, p0/z, z2.b, z3.b
-; CHECK-NEXT:    mov z0.b, p1/m, w15
+; CHECK-NEXT:    mov z0.b, p1/m, w16
 ; CHECK-NEXT:  .LBB37_57: // %else106
-; CHECK-NEXT:    orr x14, x14, x9, lsl #28
+; CHECK-NEXT:    orr x16, x15, x9, lsl #28
 ; CHECK-NEXT:    whilels p1.b, xzr, x13
-; CHECK-NEXT:    and w9, w16, #0x1
+; CHECK-NEXT:    and w9, w14, #0x1
 ; CHECK-NEXT:    mov w13, #98 // =0x62
 ; CHECK-NEXT:    tbz w8, #28, .LBB37_59
 ; CHECK-NEXT:  // %bb.58: // %cond.load109
-; CHECK-NEXT:    mov w15, #28 // =0x1c
+; CHECK-NEXT:    mov w14, #28 // =0x1c
 ; CHECK-NEXT:    index z2.b, #0, #1
-; CHECK-NEXT:    mov z3.b, w15
-; CHECK-NEXT:    ldrb w15, [x0], #1
+; CHECK-NEXT:    mov z3.b, w14
+; CHECK-NEXT:    ldrb w14, [x0], #1
 ; CHECK-NEXT:    cmpeq p2.b, p0/z, z2.b, z3.b
-; CHECK-NEXT:    mov z0.b, p2/m, w15
+; CHECK-NEXT:    mov z0.b, p2/m, w14
 ; CHECK-NEXT:  .LBB37_59: // %else110
 ; CHECK-NEXT:    lastb w15, p1, z1.b
-; CHECK-NEXT:    orr x12, x14, x12, lsl #29
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #99 // =0x63
+; CHECK-NEXT:    orr x10, x16, x10, lsl #29
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #99 // =0x63
 ; CHECK-NEXT:    tbz w8, #29, .LBB37_61
 ; CHECK-NEXT:  // %bb.60: // %cond.load113
 ; CHECK-NEXT:    mov w14, #29 // =0x1d
@@ -15177,9 +15177,9 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    mov z0.b, p2/m, w14
 ; CHECK-NEXT:  .LBB37_61: // %else114
 ; CHECK-NEXT:    lastb w14, p1, z1.b
-; CHECK-NEXT:    orr x16, x12, x10, lsl #30
+; CHECK-NEXT:    orr x16, x10, x11, lsl #30
 ; CHECK-NEXT:    and w10, w15, #0x1
-; CHECK-NEXT:    mov w12, #100 // =0x64
+; CHECK-NEXT:    mov w11, #100 // =0x64
 ; CHECK-NEXT:    whilels p1.b, xzr, x13
 ; CHECK-NEXT:    tbz w8, #30, .LBB37_63
 ; CHECK-NEXT:  // %bb.62: // %cond.load117
@@ -15193,8 +15193,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x16, x9, lsl #31
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #101 // =0x65
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #101 // =0x65
 ; CHECK-NEXT:    tbz w8, #31, .LBB37_65
 ; CHECK-NEXT:  // %bb.64: // %cond.load121
 ; CHECK-NEXT:    mov w14, #31 // =0x1f
@@ -15207,8 +15207,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #32
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #102 // =0x66
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #102 // =0x66
 ; CHECK-NEXT:    tbz x8, #32, .LBB37_67
 ; CHECK-NEXT:  // %bb.66: // %cond.load125
 ; CHECK-NEXT:    mov w13, #32 // =0x20
@@ -15221,8 +15221,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #33
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #103 // =0x67
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #103 // =0x67
 ; CHECK-NEXT:    tbz x8, #33, .LBB37_69
 ; CHECK-NEXT:  // %bb.68: // %cond.load129
 ; CHECK-NEXT:    mov w14, #33 // =0x21
@@ -15235,8 +15235,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #34
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #104 // =0x68
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #104 // =0x68
 ; CHECK-NEXT:    tbz x8, #34, .LBB37_71
 ; CHECK-NEXT:  // %bb.70: // %cond.load133
 ; CHECK-NEXT:    mov w13, #34 // =0x22
@@ -15249,8 +15249,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #35
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #105 // =0x69
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #105 // =0x69
 ; CHECK-NEXT:    tbz x8, #35, .LBB37_73
 ; CHECK-NEXT:  // %bb.72: // %cond.load137
 ; CHECK-NEXT:    mov w14, #35 // =0x23
@@ -15263,8 +15263,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #36
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #106 // =0x6a
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #106 // =0x6a
 ; CHECK-NEXT:    tbz x8, #36, .LBB37_75
 ; CHECK-NEXT:  // %bb.74: // %cond.load141
 ; CHECK-NEXT:    mov w13, #36 // =0x24
@@ -15277,8 +15277,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #37
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #107 // =0x6b
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #107 // =0x6b
 ; CHECK-NEXT:    tbz x8, #37, .LBB37_77
 ; CHECK-NEXT:  // %bb.76: // %cond.load145
 ; CHECK-NEXT:    mov w14, #37 // =0x25
@@ -15291,8 +15291,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #38
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #108 // =0x6c
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #108 // =0x6c
 ; CHECK-NEXT:    tbz x8, #38, .LBB37_79
 ; CHECK-NEXT:  // %bb.78: // %cond.load149
 ; CHECK-NEXT:    mov w13, #38 // =0x26
@@ -15305,8 +15305,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #39
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #109 // =0x6d
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #109 // =0x6d
 ; CHECK-NEXT:    tbz x8, #39, .LBB37_81
 ; CHECK-NEXT:  // %bb.80: // %cond.load153
 ; CHECK-NEXT:    mov w14, #39 // =0x27
@@ -15319,8 +15319,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #40
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #110 // =0x6e
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #110 // =0x6e
 ; CHECK-NEXT:    tbz x8, #40, .LBB37_83
 ; CHECK-NEXT:  // %bb.82: // %cond.load157
 ; CHECK-NEXT:    mov w13, #40 // =0x28
@@ -15333,8 +15333,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #41
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #111 // =0x6f
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #111 // =0x6f
 ; CHECK-NEXT:    tbz x8, #41, .LBB37_85
 ; CHECK-NEXT:  // %bb.84: // %cond.load161
 ; CHECK-NEXT:    mov w14, #41 // =0x29
@@ -15347,8 +15347,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #42
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #112 // =0x70
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #112 // =0x70
 ; CHECK-NEXT:    tbz x8, #42, .LBB37_87
 ; CHECK-NEXT:  // %bb.86: // %cond.load165
 ; CHECK-NEXT:    mov w13, #42 // =0x2a
@@ -15361,8 +15361,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #43
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #113 // =0x71
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #113 // =0x71
 ; CHECK-NEXT:    tbz x8, #43, .LBB37_89
 ; CHECK-NEXT:  // %bb.88: // %cond.load169
 ; CHECK-NEXT:    mov w14, #43 // =0x2b
@@ -15375,8 +15375,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #44
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #114 // =0x72
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #114 // =0x72
 ; CHECK-NEXT:    tbz x8, #44, .LBB37_91
 ; CHECK-NEXT:  // %bb.90: // %cond.load173
 ; CHECK-NEXT:    mov w13, #44 // =0x2c
@@ -15389,8 +15389,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #45
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #115 // =0x73
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #115 // =0x73
 ; CHECK-NEXT:    tbz x8, #45, .LBB37_93
 ; CHECK-NEXT:  // %bb.92: // %cond.load177
 ; CHECK-NEXT:    mov w14, #45 // =0x2d
@@ -15403,8 +15403,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #46
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #116 // =0x74
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #116 // =0x74
 ; CHECK-NEXT:    tbz x8, #46, .LBB37_95
 ; CHECK-NEXT:  // %bb.94: // %cond.load181
 ; CHECK-NEXT:    mov w13, #46 // =0x2e
@@ -15417,8 +15417,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #47
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #117 // =0x75
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #117 // =0x75
 ; CHECK-NEXT:    tbz x8, #47, .LBB37_97
 ; CHECK-NEXT:  // %bb.96: // %cond.load185
 ; CHECK-NEXT:    mov w14, #47 // =0x2f
@@ -15431,8 +15431,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #48
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #118 // =0x76
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #118 // =0x76
 ; CHECK-NEXT:    tbz x8, #48, .LBB37_99
 ; CHECK-NEXT:  // %bb.98: // %cond.load189
 ; CHECK-NEXT:    mov w13, #48 // =0x30
@@ -15445,8 +15445,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #49
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #119 // =0x77
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #119 // =0x77
 ; CHECK-NEXT:    tbz x8, #49, .LBB37_101
 ; CHECK-NEXT:  // %bb.100: // %cond.load193
 ; CHECK-NEXT:    mov w14, #49 // =0x31
@@ -15459,8 +15459,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #50
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #120 // =0x78
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #120 // =0x78
 ; CHECK-NEXT:    tbz x8, #50, .LBB37_103
 ; CHECK-NEXT:  // %bb.102: // %cond.load197
 ; CHECK-NEXT:    mov w13, #50 // =0x32
@@ -15473,8 +15473,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #51
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #121 // =0x79
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #121 // =0x79
 ; CHECK-NEXT:    tbz x8, #51, .LBB37_105
 ; CHECK-NEXT:  // %bb.104: // %cond.load201
 ; CHECK-NEXT:    mov w14, #51 // =0x33
@@ -15487,8 +15487,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #52
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #122 // =0x7a
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #122 // =0x7a
 ; CHECK-NEXT:    tbz x8, #52, .LBB37_107
 ; CHECK-NEXT:  // %bb.106: // %cond.load205
 ; CHECK-NEXT:    mov w13, #52 // =0x34
@@ -15501,8 +15501,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #53
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #123 // =0x7b
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #123 // =0x7b
 ; CHECK-NEXT:    tbz x8, #53, .LBB37_109
 ; CHECK-NEXT:  // %bb.108: // %cond.load209
 ; CHECK-NEXT:    mov w14, #53 // =0x35
@@ -15515,8 +15515,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #54
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #124 // =0x7c
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #124 // =0x7c
 ; CHECK-NEXT:    tbz x8, #54, .LBB37_111
 ; CHECK-NEXT:  // %bb.110: // %cond.load213
 ; CHECK-NEXT:    mov w13, #54 // =0x36
@@ -15529,8 +15529,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #55
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #125 // =0x7d
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #125 // =0x7d
 ; CHECK-NEXT:    tbz x8, #55, .LBB37_113
 ; CHECK-NEXT:  // %bb.112: // %cond.load217
 ; CHECK-NEXT:    mov w14, #55 // =0x37
@@ -15543,8 +15543,8 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #56
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #126 // =0x7e
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #126 // =0x7e
 ; CHECK-NEXT:    tbz x8, #56, .LBB37_115
 ; CHECK-NEXT:  // %bb.114: // %cond.load221
 ; CHECK-NEXT:    mov w13, #56 // =0x38
@@ -15557,44 +15557,44 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #57
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    whilels p1.b, xzr, x12
 ; CHECK-NEXT:    tbz x8, #57, .LBB37_117
 ; CHECK-NEXT:  // %bb.116: // %cond.load225
-; CHECK-NEXT:    mov w11, #57 // =0x39
-; CHECK-NEXT:    index z2.b, #0, #1
-; CHECK-NEXT:    mov z3.b, w11
-; CHECK-NEXT:    ldrb w11, [x0], #1
-; CHECK-NEXT:    cmpeq p2.b, p0/z, z2.b, z3.b
-; CHECK-NEXT:    mov z0.b, p2/m, w11
-; CHECK-NEXT:  .LBB37_117: // %else226
-; CHECK-NEXT:    lastb w14, p1, z1.b
-; CHECK-NEXT:    orr x15, x15, x10, lsl #58
-; CHECK-NEXT:    and w11, w13, #0x1
-; CHECK-NEXT:    mov w10, #127 // =0x7f
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    tbz x8, #58, .LBB37_119
-; CHECK-NEXT:  // %bb.118: // %cond.load229
-; CHECK-NEXT:    mov w12, #58 // =0x3a
+; CHECK-NEXT:    mov w12, #57 // =0x39
 ; CHECK-NEXT:    index z2.b, #0, #1
 ; CHECK-NEXT:    mov z3.b, w12
 ; CHECK-NEXT:    ldrb w12, [x0], #1
 ; CHECK-NEXT:    cmpeq p2.b, p0/z, z2.b, z3.b
 ; CHECK-NEXT:    mov z0.b, p2/m, w12
+; CHECK-NEXT:  .LBB37_117: // %else226
+; CHECK-NEXT:    lastb w12, p1, z1.b
+; CHECK-NEXT:    orr x14, x15, x10, lsl #58
+; CHECK-NEXT:    and w10, w13, #0x1
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #127 // =0x7f
+; CHECK-NEXT:    tbz x8, #58, .LBB37_119
+; CHECK-NEXT:  // %bb.118: // %cond.load229
+; CHECK-NEXT:    mov w13, #58 // =0x3a
+; CHECK-NEXT:    index z2.b, #0, #1
+; CHECK-NEXT:    mov z3.b, w13
+; CHECK-NEXT:    ldrb w13, [x0], #1
+; CHECK-NEXT:    cmpeq p2.b, p0/z, z2.b, z3.b
+; CHECK-NEXT:    mov z0.b, p2/m, w13
 ; CHECK-NEXT:  .LBB37_119: // %else230
 ; CHECK-NEXT:    lastb w13, p1, z1.b
-; CHECK-NEXT:    orr x12, x15, x9, lsl #59
-; CHECK-NEXT:    and w9, w14, #0x1
+; CHECK-NEXT:    orr x14, x14, x9, lsl #59
+; CHECK-NEXT:    and w9, w12, #0x1
 ; CHECK-NEXT:    tbz x8, #59, .LBB37_121
 ; CHECK-NEXT:  // %bb.120: // %cond.load233
-; CHECK-NEXT:    mov w14, #59 // =0x3b
+; CHECK-NEXT:    mov w12, #59 // =0x3b
 ; CHECK-NEXT:    index z2.b, #0, #1
-; CHECK-NEXT:    mov z3.b, w14
-; CHECK-NEXT:    ldrb w14, [x0], #1
+; CHECK-NEXT:    mov z3.b, w12
+; CHECK-NEXT:    ldrb w12, [x0], #1
 ; CHECK-NEXT:    cmpeq p1.b, p0/z, z2.b, z3.b
-; CHECK-NEXT:    mov z0.b, p1/m, w14
+; CHECK-NEXT:    mov z0.b, p1/m, w12
 ; CHECK-NEXT:  .LBB37_121: // %else234
-; CHECK-NEXT:    orr x12, x12, x11, lsl #60
-; CHECK-NEXT:    whilels p1.b, xzr, x10
+; CHECK-NEXT:    orr x12, x14, x10, lsl #60
+; CHECK-NEXT:    whilels p1.b, xzr, x11
 ; CHECK-NEXT:    and w10, w13, #0x1
 ; CHECK-NEXT:    tbz x8, #60, .LBB37_123
 ; CHECK-NEXT:  // %bb.122: // %cond.load237
@@ -18592,9 +18592,9 @@ define void @masked_load_sext_v32i16i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    umov w15, v0.b[8]
 ; CHECK-NEXT:    mov z5.b, z0.b[20]
 ; CHECK-NEXT:    umov w18, v0.b[1]
-; CHECK-NEXT:    fmov w10, s0
+; CHECK-NEXT:    fmov w9, s0
 ; CHECK-NEXT:    umov w1, v0.b[9]
-; CHECK-NEXT:    fmov w9, s1
+; CHECK-NEXT:    fmov w10, s1
 ; CHECK-NEXT:    mov z1.b, z0.b[21]
 ; CHECK-NEXT:    fmov w11, s3
 ; CHECK-NEXT:    fmov w12, s4
@@ -18606,10 +18606,10 @@ define void @masked_load_sext_v32i16i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    fmov w16, s1
 ; CHECK-NEXT:    mov z1.b, z0.b[23]
 ; CHECK-NEXT:    umov w5, v0.b[10]
-; CHECK-NEXT:    and w10, w10, #0x1
+; CHECK-NEXT:    and w9, w9, #0x1
 ; CHECK-NEXT:    ubfiz w11, w11, #18, #1
 ; CHECK-NEXT:    ubfiz w12, w12, #19, #1
-; CHECK-NEXT:    bfi w10, w18, #1, #1
+; CHECK-NEXT:    bfi w9, w18, #1, #1
 ; CHECK-NEXT:    umov w18, v0.b[11]
 ; CHECK-NEXT:    orr w14, w14, w15
 ; CHECK-NEXT:    fmov w6, s1
@@ -18619,7 +18619,7 @@ define void @masked_load_sext_v32i16i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    ubfiz w1, w1, #9, #1
 ; CHECK-NEXT:    ubfiz w13, w13, #20, #1
 ; CHECK-NEXT:    orr w11, w11, w12
-; CHECK-NEXT:    bfi w10, w3, #2, #1
+; CHECK-NEXT:    bfi w9, w3, #2, #1
 ; CHECK-NEXT:    ubfiz w3, w5, #10, #1
 ; CHECK-NEXT:    fmov w15, s1
 ; CHECK-NEXT:    mov z1.b, z0.b[25]
@@ -18646,12 +18646,12 @@ define void @masked_load_sext_v32i16i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    umov w17, v0.b[15]
 ; CHECK-NEXT:    ubfiz w3, w3, #13, #1
 ; CHECK-NEXT:    orr w12, w12, w13
-; CHECK-NEXT:    bfi w10, w4, #3, #1
+; CHECK-NEXT:    bfi w9, w4, #3, #1
 ; CHECK-NEXT:    ubfiz w16, w16, #14, #1
 ; CHECK-NEXT:    fmov w13, s1
 ; CHECK-NEXT:    mov z1.b, z0.b[28]
 ; CHECK-NEXT:    orr w12, w12, w3
-; CHECK-NEXT:    bfi w10, w14, #4, #1
+; CHECK-NEXT:    bfi w9, w14, #4, #1
 ; CHECK-NEXT:    umov w14, v0.b[5]
 ; CHECK-NEXT:    orr w12, w12, w16
 ; CHECK-NEXT:    ubfiz w17, w17, #15, #1
@@ -18659,17 +18659,17 @@ define void @masked_load_sext_v32i16i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    ubfiz w15, w15, #24, #1
 ; CHECK-NEXT:    fmov w16, s1
 ; CHECK-NEXT:    mov z1.b, z0.b[29]
-; CHECK-NEXT:    ubfiz w9, w9, #16, #1
+; CHECK-NEXT:    ubfiz w10, w10, #16, #1
 ; CHECK-NEXT:    orr w12, w12, w17
 ; CHECK-NEXT:    orr w11, w11, w4
 ; CHECK-NEXT:    umov w3, v0.b[6]
-; CHECK-NEXT:    bfi w10, w14, #5, #1
+; CHECK-NEXT:    bfi w9, w14, #5, #1
 ; CHECK-NEXT:    ubfiz w14, w1, #25, #1
 ; CHECK-NEXT:    orr w11, w11, w15
 ; CHECK-NEXT:    fmov w17, s1
 ; CHECK-NEXT:    mov z1.b, z0.b[30]
 ; CHECK-NEXT:    ubfiz w15, w18, #26, #1
-; CHECK-NEXT:    orr w9, w12, w9
+; CHECK-NEXT:    orr w10, w12, w10
 ; CHECK-NEXT:    orr w11, w11, w14
 ; CHECK-NEXT:    ubfiz w12, w13, #27, #1
 ; CHECK-NEXT:    orr w11, w11, w15
@@ -18678,14 +18678,14 @@ define void @masked_load_sext_v32i16i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    fmov w14, s1
 ; CHECK-NEXT:    orr w11, w11, w12
 ; CHECK-NEXT:    ubfiz w12, w17, #29, #1
-; CHECK-NEXT:    bfi w10, w3, #6, #1
+; CHECK-NEXT:    bfi w9, w3, #6, #1
 ; CHECK-NEXT:    orr w11, w11, w13
 ; CHECK-NEXT:    mov z0.b, z0.b[31]
-; CHECK-NEXT:    orr w8, w9, w8
-; CHECK-NEXT:    orr w9, w11, w12
-; CHECK-NEXT:    ubfiz w13, w14, #30, #1
 ; CHECK-NEXT:    orr w8, w10, w8
-; CHECK-NEXT:    orr w9, w9, w13
+; CHECK-NEXT:    orr w10, w11, w12
+; CHECK-NEXT:    ubfiz w13, w14, #30, #1
+; CHECK-NEXT:    orr w8, w9, w8
+; CHECK-NEXT:    orr w9, w10, w13
 ; CHECK-NEXT:    orr w8, w8, w9
 ; CHECK-NEXT:    fmov w9, s0
 ; CHECK-NEXT:    orr w8, w8, w9, lsl #31
@@ -19050,13 +19050,13 @@ define void @masked_load_sext_v32i32i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    mov z5.b, z0.b[20]
 ; CHECK-NEXT:    umov w14, v0.b[1]
 ; CHECK-NEXT:    fmov w10, s0
-; CHECK-NEXT:    fmov w8, s1
+; CHECK-NEXT:    fmov w9, s1
 ; CHECK-NEXT:    mov z1.b, z0.b[21]
 ; CHECK-NEXT:    umov w3, v0.b[9]
 ; CHECK-NEXT:    fmov w11, s3
 ; CHECK-NEXT:    fmov w12, s4
 ; CHECK-NEXT:    umov w1, v0.b[2]
-; CHECK-NEXT:    fmov w9, s2
+; CHECK-NEXT:    fmov w8, s2
 ; CHECK-NEXT:    mov z2.b, z0.b[22]
 ; CHECK-NEXT:    fmov w13, s5
 ; CHECK-NEXT:    fmov w16, s1
@@ -19126,17 +19126,17 @@ define void @masked_load_sext_v32i32i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    ubfiz w14, w18, #27, #1
 ; CHECK-NEXT:    umov w3, v0.b[6]
 ; CHECK-NEXT:    orr w12, w12, w16
-; CHECK-NEXT:    ubfiz w8, w8, #16, #1
-; CHECK-NEXT:    ubfiz w9, w9, #17, #1
+; CHECK-NEXT:    ubfiz w9, w9, #16, #1
+; CHECK-NEXT:    ubfiz w8, w8, #17, #1
 ; CHECK-NEXT:    orr w12, w12, w1
 ; CHECK-NEXT:    orr w11, w11, w14
 ; CHECK-NEXT:    fmov w14, s1
-; CHECK-NEXT:    orr w8, w12, w8
+; CHECK-NEXT:    orr w9, w12, w9
 ; CHECK-NEXT:    ubfiz w12, w13, #28, #1
 ; CHECK-NEXT:    ubfiz w13, w15, #29, #1
 ; CHECK-NEXT:    bfi w10, w3, #6, #1
 ; CHECK-NEXT:    mov z0.b, z0.b[31]
-; CHECK-NEXT:    orr w8, w8, w9
+; CHECK-NEXT:    orr w8, w9, w8
 ; CHECK-NEXT:    orr w11, w11, w12
 ; CHECK-NEXT:    ubfiz w12, w14, #30, #1
 ; CHECK-NEXT:    orr w9, w11, w13
@@ -19491,10 +19491,12 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.b, vl128
 ; CHECK-NEXT:    mov w12, #66 // =0x42
+; CHECK-NEXT:    mov w15, #69 // =0x45
 ; CHECK-NEXT:    mov w17, #70 // =0x46
 ; CHECK-NEXT:    ld1b { z0.b }, p0/z, [x1]
 ; CHECK-NEXT:    cmpeq p1.b, p0/z, z0.b, #0
 ; CHECK-NEXT:    mov z1.b, p1/z, #-1 // =0xffffffffffffffff
+; CHECK-NEXT:    whilels p1.b, xzr, x15
 ; CHECK-NEXT:    umov w8, v1.b[1]
 ; CHECK-NEXT:    fmov w10, s1
 ; CHECK-NEXT:    umov w9, v1.b[2]
@@ -19546,22 +19548,33 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    orr x8, x8, x9, lsl #14
 ; CHECK-NEXT:    and w9, w11, #0x1
 ; CHECK-NEXT:    mov w11, #64 // =0x40
+; CHECK-NEXT:    lastb w10, p0, z1.b
 ; CHECK-NEXT:    orr x8, x8, x9, lsl #15
 ; CHECK-NEXT:    fmov w9, s0
 ; CHECK-NEXT:    mov z0.b, z1.b[18]
+; CHECK-NEXT:    whilels p0.b, xzr, x11
 ; CHECK-NEXT:    and w9, w9, #0x1
 ; CHECK-NEXT:    orr x8, x8, x9, lsl #16
 ; CHECK-NEXT:    fmov w9, s2
 ; CHECK-NEXT:    mov z2.b, z1.b[19]
+; CHECK-NEXT:    lastb w11, p0, z1.b
 ; CHECK-NEXT:    and w9, w9, #0x1
+; CHECK-NEXT:    whilels p0.b, xzr, x12
+; CHECK-NEXT:    mov w12, #67 // =0x43
 ; CHECK-NEXT:    orr x8, x8, x9, lsl #17
 ; CHECK-NEXT:    fmov w9, s0
 ; CHECK-NEXT:    mov z0.b, z1.b[20]
+; CHECK-NEXT:    lastb w13, p0, z1.b
 ; CHECK-NEXT:    and w9, w9, #0x1
+; CHECK-NEXT:    whilels p0.b, xzr, x12
+; CHECK-NEXT:    mov w12, #68 // =0x44
 ; CHECK-NEXT:    orr x8, x8, x9, lsl #18
 ; CHECK-NEXT:    fmov w9, s2
 ; CHECK-NEXT:    mov z2.b, z1.b[21]
+; CHECK-NEXT:    lastb w14, p0, z1.b
+; CHECK-NEXT:    and w15, w11, #0x1
 ; CHECK-NEXT:    and w9, w9, #0x1
+; CHECK-NEXT:    whilels p0.b, xzr, x12
 ; CHECK-NEXT:    orr x8, x8, x9, lsl #19
 ; CHECK-NEXT:    fmov w9, s0
 ; CHECK-NEXT:    mov z0.b, z1.b[22]
@@ -19569,6 +19582,7 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    orr x8, x8, x9, lsl #20
 ; CHECK-NEXT:    fmov w9, s2
 ; CHECK-NEXT:    mov z2.b, z1.b[23]
+; CHECK-NEXT:    and w11, w14, #0x1
 ; CHECK-NEXT:    and w9, w9, #0x1
 ; CHECK-NEXT:    orr x8, x8, x9, lsl #21
 ; CHECK-NEXT:    fmov w9, s0
@@ -19690,71 +19704,57 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    fmov w9, s2
 ; CHECK-NEXT:    mov z2.b, z1.b[53]
 ; CHECK-NEXT:    and w9, w9, #0x1
-; CHECK-NEXT:    fmov w10, s2
-; CHECK-NEXT:    mov z2.b, z1.b[55]
 ; CHECK-NEXT:    orr x8, x8, x9, lsl #51
 ; CHECK-NEXT:    fmov w9, s0
 ; CHECK-NEXT:    mov z0.b, z1.b[54]
-; CHECK-NEXT:    and w10, w10, #0x1
 ; CHECK-NEXT:    and w9, w9, #0x1
-; CHECK-NEXT:    orr x9, x8, x9, lsl #52
-; CHECK-NEXT:    lastb w8, p0, z1.b
-; CHECK-NEXT:    orr x9, x9, x10, lsl #53
-; CHECK-NEXT:    fmov w10, s0
+; CHECK-NEXT:    orr x8, x8, x9, lsl #52
+; CHECK-NEXT:    fmov w9, s2
+; CHECK-NEXT:    mov z2.b, z1.b[55]
+; CHECK-NEXT:    and w9, w9, #0x1
+; CHECK-NEXT:    orr x8, x8, x9, lsl #53
+; CHECK-NEXT:    fmov w9, s0
 ; CHECK-NEXT:    mov z0.b, z1.b[56]
-; CHECK-NEXT:    whilels p0.b, xzr, x11
-; CHECK-NEXT:    fmov w11, s2
-; CHECK-NEXT:    mov z2.b, z1.b[57]
-; CHECK-NEXT:    and w10, w10, #0x1
-; CHECK-NEXT:    orr x10, x9, x10, lsl #54
-; CHECK-NEXT:    and w11, w11, #0x1
-; CHECK-NEXT:    lastb w9, p0, z1.b
-; CHECK-NEXT:    orr x10, x10, x11, lsl #55
-; CHECK-NEXT:    fmov w11, s0
-; CHECK-NEXT:    mov z0.b, z1.b[58]
-; CHECK-NEXT:    whilels p0.b, xzr, x12
-; CHECK-NEXT:    mov w12, #67 // =0x43
-; CHECK-NEXT:    and w11, w11, #0x1
-; CHECK-NEXT:    orr x10, x10, x11, lsl #56
-; CHECK-NEXT:    fmov w11, s2
-; CHECK-NEXT:    mov z2.b, z1.b[59]
-; CHECK-NEXT:    lastb w13, p0, z1.b
-; CHECK-NEXT:    and w11, w11, #0x1
-; CHECK-NEXT:    whilels p0.b, xzr, x12
-; CHECK-NEXT:    mov w12, #68 // =0x44
-; CHECK-NEXT:    orr x10, x10, x11, lsl #57
-; CHECK-NEXT:    fmov w11, s0
-; CHECK-NEXT:    mov z0.b, z1.b[60]
-; CHECK-NEXT:    lastb w14, p0, z1.b
 ; CHECK-NEXT:    and w9, w9, #0x1
-; CHECK-NEXT:    and w11, w11, #0x1
-; CHECK-NEXT:    whilels p0.b, xzr, x12
-; CHECK-NEXT:    orr x10, x10, x11, lsl #58
-; CHECK-NEXT:    fmov w11, s2
+; CHECK-NEXT:    orr x8, x8, x9, lsl #54
+; CHECK-NEXT:    fmov w9, s2
+; CHECK-NEXT:    mov z2.b, z1.b[57]
+; CHECK-NEXT:    and w9, w9, #0x1
+; CHECK-NEXT:    orr x8, x8, x9, lsl #55
+; CHECK-NEXT:    fmov w9, s0
+; CHECK-NEXT:    mov z0.b, z1.b[58]
+; CHECK-NEXT:    and w9, w9, #0x1
+; CHECK-NEXT:    orr x8, x8, x9, lsl #56
+; CHECK-NEXT:    fmov w9, s2
+; CHECK-NEXT:    mov z2.b, z1.b[59]
+; CHECK-NEXT:    and w9, w9, #0x1
+; CHECK-NEXT:    orr x8, x8, x9, lsl #57
+; CHECK-NEXT:    fmov w9, s0
+; CHECK-NEXT:    mov z0.b, z1.b[60]
+; CHECK-NEXT:    and w9, w9, #0x1
+; CHECK-NEXT:    orr x8, x8, x9, lsl #58
+; CHECK-NEXT:    fmov w9, s2
 ; CHECK-NEXT:    mov z2.b, z1.b[61]
-; CHECK-NEXT:    lastb w12, p0, z1.b
-; CHECK-NEXT:    and w11, w11, #0x1
-; CHECK-NEXT:    fmov w15, s2
-; CHECK-NEXT:    ptrue p0.b
-; CHECK-NEXT:    orr x10, x10, x11, lsl #59
-; CHECK-NEXT:    fmov w11, s0
+; CHECK-NEXT:    and w9, w9, #0x1
+; CHECK-NEXT:    fmov w12, s2
+; CHECK-NEXT:    orr x8, x8, x9, lsl #59
+; CHECK-NEXT:    fmov w9, s0
 ; CHECK-NEXT:    mov z0.b, z1.b[62]
-; CHECK-NEXT:    and w11, w11, #0x1
-; CHECK-NEXT:    orr x10, x10, x11, lsl #60
-; CHECK-NEXT:    and w11, w15, #0x1
-; CHECK-NEXT:    and w15, w8, #0x1
-; CHECK-NEXT:    orr x10, x10, x11, lsl #61
-; CHECK-NEXT:    fmov w11, s0
+; CHECK-NEXT:    and w12, w12, #0x1
+; CHECK-NEXT:    and w9, w9, #0x1
+; CHECK-NEXT:    orr x8, x8, x9, lsl #60
+; CHECK-NEXT:    lastb w9, p0, z1.b
+; CHECK-NEXT:    orr x8, x8, x12, lsl #61
+; CHECK-NEXT:    fmov w12, s0
 ; CHECK-NEXT:    mov z0.b, z1.b[63]
-; CHECK-NEXT:    and w11, w11, #0x1
+; CHECK-NEXT:    ptrue p0.b
+; CHECK-NEXT:    and w12, w12, #0x1
 ; CHECK-NEXT:    fmov w16, s0
-; CHECK-NEXT:    orr x10, x10, x11, lsl #62
-; CHECK-NEXT:    mov w11, #69 // =0x45
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    and w11, w14, #0x1
-; CHECK-NEXT:    orr x8, x10, x16, lsl #63
+; CHECK-NEXT:    orr x8, x8, x12, lsl #62
+; CHECK-NEXT:    and w12, w10, #0x1
 ; CHECK-NEXT:    and w10, w13, #0x1
 ; CHECK-NEXT:    mov w13, #71 // =0x47
+; CHECK-NEXT:    orr x8, x8, x16, lsl #63
 ; CHECK-NEXT:    tbz w8, #0, .LBB43_2
 ; CHECK-NEXT:  // %bb.1: // %cond.load
 ; CHECK-NEXT:    ld1rb { z0.b }, p0/z, [x0]
@@ -19764,8 +19764,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:  .LBB43_3: // %else
 ; CHECK-NEXT:    lastb w14, p1, z1.b
-; CHECK-NEXT:    orr x16, x9, x15, lsl #1
-; CHECK-NEXT:    and w9, w12, #0x1
+; CHECK-NEXT:    orr x16, x15, x12, lsl #1
+; CHECK-NEXT:    and w9, w9, #0x1
 ; CHECK-NEXT:    mov w12, #72 // =0x48
 ; CHECK-NEXT:    whilels p1.b, xzr, x17
 ; CHECK-NEXT:    tbz w8, #1, .LBB43_5
@@ -20112,9 +20112,9 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    cmpeq p2.b, p0/z, z2.b, z3.b
 ; CHECK-NEXT:    mov z0.b, p2/m, w12
 ; CHECK-NEXT:  .LBB43_53: // %else98
-; CHECK-NEXT:    lastb w15, p1, z1.b
-; CHECK-NEXT:    orr x10, x16, x10, lsl #26
-; CHECK-NEXT:    and w12, w14, #0x1
+; CHECK-NEXT:    lastb w12, p1, z1.b
+; CHECK-NEXT:    orr x15, x16, x10, lsl #26
+; CHECK-NEXT:    and w10, w14, #0x1
 ; CHECK-NEXT:    whilels p1.b, xzr, x13
 ; CHECK-NEXT:    mov w13, #96 // =0x60
 ; CHECK-NEXT:    tbz w8, #26, .LBB43_55
@@ -20126,36 +20126,36 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    cmpeq p2.b, p0/z, z2.b, z3.b
 ; CHECK-NEXT:    mov z0.b, p2/m, w14
 ; CHECK-NEXT:  .LBB43_55: // %else102
-; CHECK-NEXT:    lastb w16, p1, z1.b
-; CHECK-NEXT:    orr x14, x10, x11, lsl #27
-; CHECK-NEXT:    and w10, w15, #0x1
-; CHECK-NEXT:    mov w11, #97 // =0x61
+; CHECK-NEXT:    lastb w14, p1, z1.b
+; CHECK-NEXT:    orr x15, x15, x11, lsl #27
+; CHECK-NEXT:    and w11, w12, #0x1
+; CHECK-NEXT:    mov w12, #97 // =0x61
 ; CHECK-NEXT:    tbz w8, #27, .LBB43_57
 ; CHECK-NEXT:  // %bb.56: // %cond.load105
-; CHECK-NEXT:    mov w15, #27 // =0x1b
+; CHECK-NEXT:    mov w16, #27 // =0x1b
 ; CHECK-NEXT:    index z2.b, #0, #1
-; CHECK-NEXT:    mov z3.b, w15
-; CHECK-NEXT:    ldrb w15, [x0], #1
+; CHECK-NEXT:    mov z3.b, w16
+; CHECK-NEXT:    ldrb w16, [x0], #1
 ; CHECK-NEXT:    cmpeq p1.b, p0/z, z2.b, z3.b
-; CHECK-NEXT:    mov z0.b, p1/m, w15
+; CHECK-NEXT:    mov z0.b, p1/m, w16
 ; CHECK-NEXT:  .LBB43_57: // %else106
-; CHECK-NEXT:    orr x14, x14, x9, lsl #28
+; CHECK-NEXT:    orr x16, x15, x9, lsl #28
 ; CHECK-NEXT:    whilels p1.b, xzr, x13
-; CHECK-NEXT:    and w9, w16, #0x1
+; CHECK-NEXT:    and w9, w14, #0x1
 ; CHECK-NEXT:    mov w13, #98 // =0x62
 ; CHECK-NEXT:    tbz w8, #28, .LBB43_59
 ; CHECK-NEXT:  // %bb.58: // %cond.load109
-; CHECK-NEXT:    mov w15, #28 // =0x1c
+; CHECK-NEXT:    mov w14, #28 // =0x1c
 ; CHECK-NEXT:    index z2.b, #0, #1
-; CHECK-NEXT:    mov z3.b, w15
-; CHECK-NEXT:    ldrb w15, [x0], #1
+; CHECK-NEXT:    mov z3.b, w14
+; CHECK-NEXT:    ldrb w14, [x0], #1
 ; CHECK-NEXT:    cmpeq p2.b, p0/z, z2.b, z3.b
-; CHECK-NEXT:    mov z0.b, p2/m, w15
+; CHECK-NEXT:    mov z0.b, p2/m, w14
 ; CHECK-NEXT:  .LBB43_59: // %else110
 ; CHECK-NEXT:    lastb w15, p1, z1.b
-; CHECK-NEXT:    orr x12, x14, x12, lsl #29
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #99 // =0x63
+; CHECK-NEXT:    orr x10, x16, x10, lsl #29
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #99 // =0x63
 ; CHECK-NEXT:    tbz w8, #29, .LBB43_61
 ; CHECK-NEXT:  // %bb.60: // %cond.load113
 ; CHECK-NEXT:    mov w14, #29 // =0x1d
@@ -20166,9 +20166,9 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    mov z0.b, p2/m, w14
 ; CHECK-NEXT:  .LBB43_61: // %else114
 ; CHECK-NEXT:    lastb w14, p1, z1.b
-; CHECK-NEXT:    orr x16, x12, x10, lsl #30
+; CHECK-NEXT:    orr x16, x10, x11, lsl #30
 ; CHECK-NEXT:    and w10, w15, #0x1
-; CHECK-NEXT:    mov w12, #100 // =0x64
+; CHECK-NEXT:    mov w11, #100 // =0x64
 ; CHECK-NEXT:    whilels p1.b, xzr, x13
 ; CHECK-NEXT:    tbz w8, #30, .LBB43_63
 ; CHECK-NEXT:  // %bb.62: // %cond.load117
@@ -20182,8 +20182,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x16, x9, lsl #31
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #101 // =0x65
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #101 // =0x65
 ; CHECK-NEXT:    tbz w8, #31, .LBB43_65
 ; CHECK-NEXT:  // %bb.64: // %cond.load121
 ; CHECK-NEXT:    mov w14, #31 // =0x1f
@@ -20196,8 +20196,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #32
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #102 // =0x66
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #102 // =0x66
 ; CHECK-NEXT:    tbz x8, #32, .LBB43_67
 ; CHECK-NEXT:  // %bb.66: // %cond.load125
 ; CHECK-NEXT:    mov w13, #32 // =0x20
@@ -20210,8 +20210,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #33
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #103 // =0x67
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #103 // =0x67
 ; CHECK-NEXT:    tbz x8, #33, .LBB43_69
 ; CHECK-NEXT:  // %bb.68: // %cond.load129
 ; CHECK-NEXT:    mov w14, #33 // =0x21
@@ -20224,8 +20224,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #34
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #104 // =0x68
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #104 // =0x68
 ; CHECK-NEXT:    tbz x8, #34, .LBB43_71
 ; CHECK-NEXT:  // %bb.70: // %cond.load133
 ; CHECK-NEXT:    mov w13, #34 // =0x22
@@ -20238,8 +20238,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #35
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #105 // =0x69
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #105 // =0x69
 ; CHECK-NEXT:    tbz x8, #35, .LBB43_73
 ; CHECK-NEXT:  // %bb.72: // %cond.load137
 ; CHECK-NEXT:    mov w14, #35 // =0x23
@@ -20252,8 +20252,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #36
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #106 // =0x6a
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #106 // =0x6a
 ; CHECK-NEXT:    tbz x8, #36, .LBB43_75
 ; CHECK-NEXT:  // %bb.74: // %cond.load141
 ; CHECK-NEXT:    mov w13, #36 // =0x24
@@ -20266,8 +20266,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #37
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #107 // =0x6b
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #107 // =0x6b
 ; CHECK-NEXT:    tbz x8, #37, .LBB43_77
 ; CHECK-NEXT:  // %bb.76: // %cond.load145
 ; CHECK-NEXT:    mov w14, #37 // =0x25
@@ -20280,8 +20280,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #38
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #108 // =0x6c
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #108 // =0x6c
 ; CHECK-NEXT:    tbz x8, #38, .LBB43_79
 ; CHECK-NEXT:  // %bb.78: // %cond.load149
 ; CHECK-NEXT:    mov w13, #38 // =0x26
@@ -20294,8 +20294,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #39
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #109 // =0x6d
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #109 // =0x6d
 ; CHECK-NEXT:    tbz x8, #39, .LBB43_81
 ; CHECK-NEXT:  // %bb.80: // %cond.load153
 ; CHECK-NEXT:    mov w14, #39 // =0x27
@@ -20308,8 +20308,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #40
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #110 // =0x6e
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #110 // =0x6e
 ; CHECK-NEXT:    tbz x8, #40, .LBB43_83
 ; CHECK-NEXT:  // %bb.82: // %cond.load157
 ; CHECK-NEXT:    mov w13, #40 // =0x28
@@ -20322,8 +20322,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #41
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #111 // =0x6f
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #111 // =0x6f
 ; CHECK-NEXT:    tbz x8, #41, .LBB43_85
 ; CHECK-NEXT:  // %bb.84: // %cond.load161
 ; CHECK-NEXT:    mov w14, #41 // =0x29
@@ -20336,8 +20336,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #42
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #112 // =0x70
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #112 // =0x70
 ; CHECK-NEXT:    tbz x8, #42, .LBB43_87
 ; CHECK-NEXT:  // %bb.86: // %cond.load165
 ; CHECK-NEXT:    mov w13, #42 // =0x2a
@@ -20350,8 +20350,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #43
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #113 // =0x71
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #113 // =0x71
 ; CHECK-NEXT:    tbz x8, #43, .LBB43_89
 ; CHECK-NEXT:  // %bb.88: // %cond.load169
 ; CHECK-NEXT:    mov w14, #43 // =0x2b
@@ -20364,8 +20364,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #44
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #114 // =0x72
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #114 // =0x72
 ; CHECK-NEXT:    tbz x8, #44, .LBB43_91
 ; CHECK-NEXT:  // %bb.90: // %cond.load173
 ; CHECK-NEXT:    mov w13, #44 // =0x2c
@@ -20378,8 +20378,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #45
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #115 // =0x73
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #115 // =0x73
 ; CHECK-NEXT:    tbz x8, #45, .LBB43_93
 ; CHECK-NEXT:  // %bb.92: // %cond.load177
 ; CHECK-NEXT:    mov w14, #45 // =0x2d
@@ -20392,8 +20392,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #46
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #116 // =0x74
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #116 // =0x74
 ; CHECK-NEXT:    tbz x8, #46, .LBB43_95
 ; CHECK-NEXT:  // %bb.94: // %cond.load181
 ; CHECK-NEXT:    mov w13, #46 // =0x2e
@@ -20406,8 +20406,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #47
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #117 // =0x75
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #117 // =0x75
 ; CHECK-NEXT:    tbz x8, #47, .LBB43_97
 ; CHECK-NEXT:  // %bb.96: // %cond.load185
 ; CHECK-NEXT:    mov w14, #47 // =0x2f
@@ -20420,8 +20420,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #48
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #118 // =0x76
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #118 // =0x76
 ; CHECK-NEXT:    tbz x8, #48, .LBB43_99
 ; CHECK-NEXT:  // %bb.98: // %cond.load189
 ; CHECK-NEXT:    mov w13, #48 // =0x30
@@ -20434,8 +20434,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #49
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #119 // =0x77
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #119 // =0x77
 ; CHECK-NEXT:    tbz x8, #49, .LBB43_101
 ; CHECK-NEXT:  // %bb.100: // %cond.load193
 ; CHECK-NEXT:    mov w14, #49 // =0x31
@@ -20448,8 +20448,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #50
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #120 // =0x78
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #120 // =0x78
 ; CHECK-NEXT:    tbz x8, #50, .LBB43_103
 ; CHECK-NEXT:  // %bb.102: // %cond.load197
 ; CHECK-NEXT:    mov w13, #50 // =0x32
@@ -20462,8 +20462,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #51
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #121 // =0x79
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #121 // =0x79
 ; CHECK-NEXT:    tbz x8, #51, .LBB43_105
 ; CHECK-NEXT:  // %bb.104: // %cond.load201
 ; CHECK-NEXT:    mov w14, #51 // =0x33
@@ -20476,8 +20476,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #52
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #122 // =0x7a
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #122 // =0x7a
 ; CHECK-NEXT:    tbz x8, #52, .LBB43_107
 ; CHECK-NEXT:  // %bb.106: // %cond.load205
 ; CHECK-NEXT:    mov w13, #52 // =0x34
@@ -20490,8 +20490,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #53
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #123 // =0x7b
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #123 // =0x7b
 ; CHECK-NEXT:    tbz x8, #53, .LBB43_109
 ; CHECK-NEXT:  // %bb.108: // %cond.load209
 ; CHECK-NEXT:    mov w14, #53 // =0x35
@@ -20504,8 +20504,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #54
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #124 // =0x7c
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #124 // =0x7c
 ; CHECK-NEXT:    tbz x8, #54, .LBB43_111
 ; CHECK-NEXT:  // %bb.110: // %cond.load213
 ; CHECK-NEXT:    mov w13, #54 // =0x36
@@ -20518,8 +20518,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #55
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
-; CHECK-NEXT:    mov w11, #125 // =0x7d
+; CHECK-NEXT:    whilels p1.b, xzr, x12
+; CHECK-NEXT:    mov w12, #125 // =0x7d
 ; CHECK-NEXT:    tbz x8, #55, .LBB43_113
 ; CHECK-NEXT:  // %bb.112: // %cond.load217
 ; CHECK-NEXT:    mov w14, #55 // =0x37
@@ -20532,8 +20532,8 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x10, lsl #56
 ; CHECK-NEXT:    and w10, w13, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    mov w12, #126 // =0x7e
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #126 // =0x7e
 ; CHECK-NEXT:    tbz x8, #56, .LBB43_115
 ; CHECK-NEXT:  // %bb.114: // %cond.load221
 ; CHECK-NEXT:    mov w13, #56 // =0x38
@@ -20546,44 +20546,44 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    lastb w13, p1, z1.b
 ; CHECK-NEXT:    orr x15, x15, x9, lsl #57
 ; CHECK-NEXT:    and w9, w14, #0x1
-; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    whilels p1.b, xzr, x12
 ; CHECK-NEXT:    tbz x8, #57, .LBB43_117
 ; CHECK-NEXT:  // %bb.116: // %cond.load225
-; CHECK-NEXT:    mov w11, #57 // =0x39
-; CHECK-NEXT:    index z2.b, #0, #1
-; CHECK-NEXT:    mov z3.b, w11
-; CHECK-NEXT:    ldrb w11, [x0], #1
-; CHECK-NEXT:    cmpeq p2.b, p0/z, z2.b, z3.b
-; CHECK-NEXT:    mov z0.b, p2/m, w11
-; CHECK-NEXT:  .LBB43_117: // %else226
-; CHECK-NEXT:    lastb w14, p1, z1.b
-; CHECK-NEXT:    orr x15, x15, x10, lsl #58
-; CHECK-NEXT:    and w11, w13, #0x1
-; CHECK-NEXT:    mov w10, #127 // =0x7f
-; CHECK-NEXT:    whilels p1.b, xzr, x12
-; CHECK-NEXT:    tbz x8, #58, .LBB43_119
-; CHECK-NEXT:  // %bb.118: // %cond.load229
-; CHECK-NEXT:    mov w12, #58 // =0x3a
+; CHECK-NEXT:    mov w12, #57 // =0x39
 ; CHECK-NEXT:    index z2.b, #0, #1
 ; CHECK-NEXT:    mov z3.b, w12
 ; CHECK-NEXT:    ldrb w12, [x0], #1
 ; CHECK-NEXT:    cmpeq p2.b, p0/z, z2.b, z3.b
 ; CHECK-NEXT:    mov z0.b, p2/m, w12
+; CHECK-NEXT:  .LBB43_117: // %else226
+; CHECK-NEXT:    lastb w12, p1, z1.b
+; CHECK-NEXT:    orr x14, x15, x10, lsl #58
+; CHECK-NEXT:    and w10, w13, #0x1
+; CHECK-NEXT:    whilels p1.b, xzr, x11
+; CHECK-NEXT:    mov w11, #127 // =0x7f
+; CHECK-NEXT:    tbz x8, #58, .LBB43_119
+; CHECK-NEXT:  // %bb.118: // %cond.load229
+; CHECK-NEXT:    mov w13, #58 // =0x3a
+; CHECK-NEXT:    index z2.b, #0, #1
+; CHECK-NEXT:    mov z3.b, w13
+; CHECK-NEXT:    ldrb w13, [x0], #1
+; CHECK-NEXT:    cmpeq p2.b, p0/z, z2.b, z3.b
+; CHECK-NEXT:    mov z0.b, p2/m, w13
 ; CHECK-NEXT:  .LBB43_119: // %else230
 ; CHECK-NEXT:    lastb w13, p1, z1.b
-; CHECK-NEXT:    orr x12, x15, x9, lsl #59
-; CHECK-NEXT:    and w9, w14, #0x1
+; CHECK-NEXT:    orr x14, x14, x9, lsl #59
+; CHECK-NEXT:    and w9, w12, #0x1
 ; CHECK-NEXT:    tbz x8, #59, .LBB43_121
 ; CHECK-NEXT:  // %bb.120: // %cond.load233
-; CHECK-NEXT:    mov w14, #59 // =0x3b
+; CHECK-NEXT:    mov w12, #59 // =0x3b
 ; CHECK-NEXT:    index z2.b, #0, #1
-; CHECK-NEXT:    mov z3.b, w14
-; CHECK-NEXT:    ldrb w14, [x0], #1
+; CHECK-NEXT:    mov z3.b, w12
+; CHECK-NEXT:    ldrb w12, [x0], #1
 ; CHECK-NEXT:    cmpeq p1.b, p0/z, z2.b, z3.b
-; CHECK-NEXT:    mov z0.b, p1/m, w14
+; CHECK-NEXT:    mov z0.b, p1/m, w12
 ; CHECK-NEXT:  .LBB43_121: // %else234
-; CHECK-NEXT:    orr x12, x12, x11, lsl #60
-; CHECK-NEXT:    whilels p1.b, xzr, x10
+; CHECK-NEXT:    orr x12, x14, x10, lsl #60
+; CHECK-NEXT:    whilels p1.b, xzr, x11
 ; CHECK-NEXT:    and w10, w13, #0x1
 ; CHECK-NEXT:    tbz x8, #60, .LBB43_123
 ; CHECK-NEXT:  // %bb.122: // %cond.load237
@@ -23581,9 +23581,9 @@ define void @masked_load_zext_v32i16i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    umov w15, v0.b[8]
 ; CHECK-NEXT:    mov z5.b, z0.b[20]
 ; CHECK-NEXT:    umov w18, v0.b[1]
-; CHECK-NEXT:    fmov w10, s0
+; CHECK-NEXT:    fmov w9, s0
 ; CHECK-NEXT:    umov w1, v0.b[9]
-; CHECK-NEXT:    fmov w9, s1
+; CHECK-NEXT:    fmov w10, s1
 ; CHECK-NEXT:    mov z1.b, z0.b[21]
 ; CHECK-NEXT:    fmov w11, s3
 ; CHECK-NEXT:    fmov w12, s4
@@ -23595,10 +23595,10 @@ define void @masked_load_zext_v32i16i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    fmov w16, s1
 ; CHECK-NEXT:    mov z1.b, z0.b[23]
 ; CHECK-NEXT:    umov w5, v0.b[10]
-; CHECK-NEXT:    and w10, w10, #0x1
+; CHECK-NEXT:    and w9, w9, #0x1
 ; CHECK-NEXT:    ubfiz w11, w11, #18, #1
 ; CHECK-NEXT:    ubfiz w12, w12, #19, #1
-; CHECK-NEXT:    bfi w10, w18, #1, #1
+; CHECK-NEXT:    bfi w9, w18, #1, #1
 ; CHECK-NEXT:    umov w18, v0.b[11]
 ; CHECK-NEXT:    orr w14, w14, w15
 ; CHECK-NEXT:    fmov w6, s1
@@ -23608,7 +23608,7 @@ define void @masked_load_zext_v32i16i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    ubfiz w1, w1, #9, #1
 ; CHECK-NEXT:    ubfiz w13, w13, #20, #1
 ; CHECK-NEXT:    orr w11, w11, w12
-; CHECK-NEXT:    bfi w10, w3, #2, #1
+; CHECK-NEXT:    bfi w9, w3, #2, #1
 ; CHECK-NEXT:    ubfiz w3, w5, #10, #1
 ; CHECK-NEXT:    fmov w15, s1
 ; CHECK-NEXT:    mov z1.b, z0.b[25]
@@ -23635,12 +23635,12 @@ define void @masked_load_zext_v32i16i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    umov w17, v0.b[15]
 ; CHECK-NEXT:    ubfiz w3, w3, #13, #1
 ; CHECK-NEXT:    orr w12, w12, w13
-; CHECK-NEXT:    bfi w10, w4, #3, #1
+; CHECK-NEXT:    bfi w9, w4, #3, #1
 ; CHECK-NEXT:    ubfiz w16, w16, #14, #1
 ; CHECK-NEXT:    fmov w13, s1
 ; CHECK-NEXT:    mov z1.b, z0.b[28]
 ; CHECK-NEXT:    orr w12, w12, w3
-; CHECK-NEXT:    bfi w10, w14, #4, #1
+; CHECK-NEXT:    bfi w9, w14, #4, #1
 ; CHECK-NEXT:    umov w14, v0.b[5]
 ; CHECK-NEXT:    orr w12, w12, w16
 ; CHECK-NEXT:    ubfiz w17, w17, #15, #1
@@ -23648,17 +23648,17 @@ define void @masked_load_zext_v32i16i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    ubfiz w15, w15, #24, #1
 ; CHECK-NEXT:    fmov w16, s1
 ; CHECK-NEXT:    mov z1.b, z0.b[29]
-; CHECK-NEXT:    ubfiz w9, w9, #16, #1
+; CHECK-NEXT:    ubfiz w10, w10, #16, #1
 ; CHECK-NEXT:    orr w12, w12, w17
 ; CHECK-NEXT:    orr w11, w11, w4
 ; CHECK-NEXT:    umov w3, v0.b[6]
-; CHECK-NEXT:    bfi w10, w14, #5, #1
+; CHECK-NEXT:    bfi w9, w14, #5, #1
 ; CHECK-NEXT:    ubfiz w14, w1, #25, #1
 ; CHECK-NEXT:    orr w11, w11, w15
 ; CHECK-NEXT:    fmov w17, s1
 ; CHECK-NEXT:    mov z1.b, z0.b[30]
 ; CHECK-NEXT:    ubfiz w15, w18, #26, #1
-; CHECK-NEXT:    orr w9, w12, w9
+; CHECK-NEXT:    orr w10, w12, w10
 ; CHECK-NEXT:    orr w11, w11, w14
 ; CHECK-NEXT:    ubfiz w12, w13, #27, #1
 ; CHECK-NEXT:    orr w11, w11, w15
@@ -23667,14 +23667,14 @@ define void @masked_load_zext_v32i16i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    fmov w14, s1
 ; CHECK-NEXT:    orr w11, w11, w12
 ; CHECK-NEXT:    ubfiz w12, w17, #29, #1
-; CHECK-NEXT:    bfi w10, w3, #6, #1
+; CHECK-NEXT:    bfi w9, w3, #6, #1
 ; CHECK-NEXT:    orr w11, w11, w13
 ; CHECK-NEXT:    mov z0.b, z0.b[31]
-; CHECK-NEXT:    orr w8, w9, w8
-; CHECK-NEXT:    orr w9, w11, w12
-; CHECK-NEXT:    ubfiz w13, w14, #30, #1
 ; CHECK-NEXT:    orr w8, w10, w8
-; CHECK-NEXT:    orr w9, w9, w13
+; CHECK-NEXT:    orr w10, w11, w12
+; CHECK-NEXT:    ubfiz w13, w14, #30, #1
+; CHECK-NEXT:    orr w8, w9, w8
+; CHECK-NEXT:    orr w9, w10, w13
 ; CHECK-NEXT:    orr w8, w8, w9
 ; CHECK-NEXT:    fmov w9, s0
 ; CHECK-NEXT:    orr w8, w8, w9, lsl #31
@@ -24039,13 +24039,13 @@ define void @masked_load_zext_v32i32i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    mov z5.b, z0.b[20]
 ; CHECK-NEXT:    umov w14, v0.b[1]
 ; CHECK-NEXT:    fmov w10, s0
-; CHECK-NEXT:    fmov w8, s1
+; CHECK-NEXT:    fmov w9, s1
 ; CHECK-NEXT:    mov z1.b, z0.b[21]
 ; CHECK-NEXT:    umov w3, v0.b[9]
 ; CHECK-NEXT:    fmov w11, s3
 ; CHECK-NEXT:    fmov w12, s4
 ; CHECK-NEXT:    umov w1, v0.b[2]
-; CHECK-NEXT:    fmov w9, s2
+; CHECK-NEXT:    fmov w8, s2
 ; CHECK-NEXT:    mov z2.b, z0.b[22]
 ; CHECK-NEXT:    fmov w13, s5
 ; CHECK-NEXT:    fmov w16, s1
@@ -24115,17 +24115,17 @@ define void @masked_load_zext_v32i32i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    ubfiz w14, w18, #27, #1
 ; CHECK-NEXT:    umov w3, v0.b[6]
 ; CHECK-NEXT:    orr w12, w12, w16
-; CHECK-NEXT:    ubfiz w8, w8, #16, #1
-; CHECK-NEXT:    ubfiz w9, w9, #17, #1
+; CHECK-NEXT:    ubfiz w9, w9, #16, #1
+; CHECK-NEXT:    ubfiz w8, w8, #17, #1
 ; CHECK-NEXT:    orr w12, w12, w1
 ; CHECK-NEXT:    orr w11, w11, w14
 ; CHECK-NEXT:    fmov w14, s1
-; CHECK-NEXT:    orr w8, w12, w8
+; CHECK-NEXT:    orr w9, w12, w9
 ; CHECK-NEXT:    ubfiz w12, w13, #28, #1
 ; CHECK-NEXT:    ubfiz w13, w15, #29, #1
 ; CHECK-NEXT:    bfi w10, w3, #6, #1
 ; CHECK-NEXT:    mov z0.b, z0.b[31]
-; CHECK-NEXT:    orr w8, w8, w9
+; CHECK-NEXT:    orr w8, w9, w8
 ; CHECK-NEXT:    orr w11, w11, w12
 ; CHECK-NEXT:    ubfiz w12, w14, #30, #1
 ; CHECK-NEXT:    orr w9, w11, w13

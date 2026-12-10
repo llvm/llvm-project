@@ -54,7 +54,7 @@ export void foo() {
 // CHECK-DXIL-SAME: @llvm.dx.resource.handlefrombinding.tdx.TypedBuffer_f32_1_0_0t(
 // CHECK-SPIRV: %[[Handle1:.*]] = call target("spirv.Image", float, 5, 2, 0, 0, 2, 3)
 // CHECK-SPIRV-SAME: @llvm.spv.resource.handlefrombinding.tspirv.Image_f32_5_2_0_0_2_3t(
-// CHECK: %__handle = getelementptr inbounds nuw %"class.hlsl::RWBuffer", ptr %[[Tmp1]], i32 0, i32 0
+// CHECK: %__handle = getelementptr inbounds nuw i8, ptr %[[Tmp1]], i32 0
 // CHECK-DXIL: store target("dx.TypedBuffer", float, 1, 0, 0) %[[Handle1]], ptr %__handle, align 4
 // CHECK-SPIRV: store target("spirv.Image", float, 5, 2, 0, 0, 2, 3) %[[Handle1]], ptr %__handle, align 4
 // CHECK: call {{(spir_func )?}}void @hlsl::RWBuffer<float>::RWBuffer(hlsl::RWBuffer<float> const&)(ptr {{.*}} %[[RetValue1]], ptr {{.*}} %[[Tmp1]])
@@ -78,7 +78,7 @@ export void foo() {
 // CHECK-DXIL-SAME: @llvm.dx.resource.handlefromimplicitbinding.tdx.TypedBuffer_i32_0_0_0t(
 // CHECK-SPIRV: %[[Handle2:.*]] = call target("spirv.Image", i32, 5, 2, 0, 0, 1, 0)
 // CHECK-SPIRV-SAME: @llvm.spv.resource.handlefromimplicitbinding.tspirv.Image_i32_5_2_0_0_1_0t(
-// CHECK: %__handle = getelementptr inbounds nuw %"class.hlsl::Buffer", ptr %[[Tmp2]], i32 0, i32 0
+// CHECK: %__handle = getelementptr inbounds nuw i8, ptr %[[Tmp2]], i32 0
 // CHECK-DXIL: store target("dx.TypedBuffer", i32, 0, 0, 0) %[[Handle2]], ptr %__handle, align 4
 // CHECK-SPIRV: store target("spirv.Image", i32, 5, 2, 0, 0, 1, 0) %[[Handle2]], ptr %__handle, align 4
 // CHECK: call {{(spir_func )?}}void @hlsl::Buffer<unsigned int>::Buffer(hlsl::Buffer<unsigned int> const&)(ptr {{.*}} %[[RetValue2]], ptr {{.*}} %[[Tmp2]])
@@ -98,7 +98,7 @@ export void foo() {
 
 // Buf3 initialization part 3 - body of RWBuffer<int> default C2 constructor that initializes handle to poison
 // CHECK: define linkonce_odr hidden {{(spir_func )?}}void @hlsl::RWBuffer<int>::RWBuffer()(ptr {{.*}} %this)
-// CHECK: %__handle = getelementptr inbounds nuw %"class.hlsl::RWBuffer.0", ptr %{{.*}}, i32 0, i32 0
+// CHECK: %__handle = getelementptr inbounds nuw i8, ptr %{{.*}}, i32 0
 // CHECK-DXIL-NEXT: store target("dx.TypedBuffer", i32, 1, 0, 1) poison, ptr %__handle, align 4
 // CHECK-SPIRV-NEXT: store target("spirv.SignedImage", i32, 5, 2, 0, 0, 2, 24) poison, ptr %__handle, align 4
 

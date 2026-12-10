@@ -31,7 +31,6 @@ enum Opcode : uint32_t;
 /// An emitter which evaluates opcodes as they are emitted.
 class EvalEmitter : public SourceMapper {
 public:
-  using LabelTy = uint32_t;
   using AddrTy = uintptr_t;
   using Local = Scope::Local;
   using PtrCallback =
@@ -78,9 +77,9 @@ protected:
               InterpStack &Stk, FrameAllocator &FrameAlloc);
 
   /// Define a label.
-  void emitLabel(LabelTy Label);
+  void emitLabel(uint32_t Label);
   /// Create a label.
-  LabelTy getLabel();
+  uint32_t getLabel();
 
   /// Methods implemented by the compiler.
   virtual bool visitExpr(const Expr *E, bool DestroyToplevelScope) = 0;
@@ -97,12 +96,12 @@ protected:
   virtual bool emitBool(bool V, const Expr *E) = 0;
 
   /// Emits jumps.
-  bool jumpTrue(const LabelTy &Label, SourceInfo SI);
-  bool jumpFalse(const LabelTy &Label, SourceInfo SI);
-  bool jump(const LabelTy &Label, SourceInfo SI);
-  bool fallthrough(const LabelTy &Label);
+  bool jumpTrue(uint32_t Label, SourceInfo SI);
+  bool jumpFalse(uint32_t Label, SourceInfo SI);
+  bool jump(uint32_t Label, SourceInfo SI);
+  bool fallthrough(uint32_t Label);
   /// Speculative execution.
-  bool speculate(const CallExpr *E, const LabelTy &EndLabel);
+  bool speculate(const CallExpr *E, uint32_t EndLabel);
 
   /// Since expressions can only jump forward, predicated execution is
   /// used to deal with if-else statements.
@@ -152,11 +151,11 @@ private:
   SourceInfo CurrentSource;
 
   /// Next label ID to generate - first label is 1.
-  LabelTy NextLabel = 1;
+  uint32_t NextLabel = 1;
   /// Label being executed - 0 is the entry label.
-  LabelTy CurrentLabel = 0;
+  uint32_t CurrentLabel = 0;
   /// Active block which should be executed.
-  LabelTy ActiveLabel = 0;
+  uint32_t ActiveLabel = 0;
 
 protected:
 #define GET_EVAL_PROTO

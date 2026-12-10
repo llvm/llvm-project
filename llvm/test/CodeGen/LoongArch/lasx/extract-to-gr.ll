@@ -5,12 +5,12 @@
 define signext i32 @extract_v8i32_0(<8 x i32> %v) nounwind {
 ; LA32-LABEL: extract_v8i32_0:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 0
+; LA32-NEXT:    movfr2gr.s $a0, $fa0
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: extract_v8i32_0:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    xvpickve2gr.w $a0, $xr0, 0
+; LA64-NEXT:    movfr2gr.s $a0, $fa0
 ; LA64-NEXT:    ret
   %e = extractelement <8 x i32> %v, i32 0
   ret i32 %e
@@ -19,12 +19,12 @@ define signext i32 @extract_v8i32_0(<8 x i32> %v) nounwind {
 define signext i32 @extract_v8i32_1(<8 x i32> %v) nounwind {
 ; LA32-LABEL: extract_v8i32_1:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 1
+; LA32-NEXT:    movfrh2gr.s $a0, $fa0
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: extract_v8i32_1:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    xvpickve2gr.w $a0, $xr0, 1
+; LA64-NEXT:    movfrh2gr.s $a0, $fa0
 ; LA64-NEXT:    ret
   %e = extractelement <8 x i32> %v, i32 1
   ret i32 %e
@@ -33,12 +33,12 @@ define signext i32 @extract_v8i32_1(<8 x i32> %v) nounwind {
 define signext i32 @extract_v8i32_2(<8 x i32> %v) nounwind {
 ; LA32-LABEL: extract_v8i32_2:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 2
+; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 2
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: extract_v8i32_2:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    xvpickve2gr.w $a0, $xr0, 2
+; LA64-NEXT:    vpickve2gr.w $a0, $vr0, 2
 ; LA64-NEXT:    ret
   %e = extractelement <8 x i32> %v, i32 2
   ret i32 %e
@@ -47,12 +47,12 @@ define signext i32 @extract_v8i32_2(<8 x i32> %v) nounwind {
 define signext i32 @extract_v8i32_3(<8 x i32> %v) nounwind {
 ; LA32-LABEL: extract_v8i32_3:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 3
+; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 3
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: extract_v8i32_3:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    xvpickve2gr.w $a0, $xr0, 3
+; LA64-NEXT:    vpickve2gr.w $a0, $vr0, 3
 ; LA64-NEXT:    ret
   %e = extractelement <8 x i32> %v, i32 3
   ret i32 %e
@@ -75,13 +75,13 @@ define signext i32 @extract_v8i32_4(<8 x i32> %v) nounwind {
 define i64 @extract_v8i32_zext_0(<8 x i32> %v) nounwind {
 ; LA32-LABEL: extract_v8i32_zext_0:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 0
+; LA32-NEXT:    movfr2gr.s $a0, $fa0
 ; LA32-NEXT:    move $a1, $zero
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: extract_v8i32_zext_0:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    xvpickve2gr.wu $a0, $xr0, 0
+; LA64-NEXT:    vpickve2gr.wu $a0, $vr0, 0
 ; LA64-NEXT:    ret
   %e = extractelement <8 x i32> %v, i32 0
   %r = zext i32 %e to i64
@@ -91,13 +91,13 @@ define i64 @extract_v8i32_zext_0(<8 x i32> %v) nounwind {
 define i64 @extract_v8i32_zext_1(<8 x i32> %v) nounwind {
 ; LA32-LABEL: extract_v8i32_zext_1:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 1
+; LA32-NEXT:    movfrh2gr.s $a0, $fa0
 ; LA32-NEXT:    move $a1, $zero
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: extract_v8i32_zext_1:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    xvpickve2gr.wu $a0, $xr0, 1
+; LA64-NEXT:    vpickve2gr.wu $a0, $vr0, 1
 ; LA64-NEXT:    ret
   %e = extractelement <8 x i32> %v, i32 1
   %r = zext i32 %e to i64
@@ -107,13 +107,13 @@ define i64 @extract_v8i32_zext_1(<8 x i32> %v) nounwind {
 define i64 @extract_v8i32_zext_3(<8 x i32> %v) nounwind {
 ; LA32-LABEL: extract_v8i32_zext_3:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 3
+; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 3
 ; LA32-NEXT:    move $a1, $zero
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: extract_v8i32_zext_3:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    xvpickve2gr.wu $a0, $xr0, 3
+; LA64-NEXT:    vpickve2gr.wu $a0, $vr0, 3
 ; LA64-NEXT:    ret
   %e = extractelement <8 x i32> %v, i32 3
   %r = zext i32 %e to i64
@@ -139,13 +139,13 @@ define i64 @extract_v8i32_zext_4(<8 x i32> %v) nounwind {
 define i64 @extract_v4i64_0(<4 x i64> %v) nounwind {
 ; LA32-LABEL: extract_v4i64_0:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 0
-; LA32-NEXT:    xvpickve2gr.w $a1, $xr0, 1
+; LA32-NEXT:    movfr2gr.s $a0, $fa0
+; LA32-NEXT:    movfrh2gr.s $a1, $fa0
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: extract_v4i64_0:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    xvpickve2gr.d $a0, $xr0, 0
+; LA64-NEXT:    movfr2gr.d $a0, $fa0
 ; LA64-NEXT:    ret
   %e = extractelement <4 x i64> %v, i32 0
   ret i64 %e
@@ -154,13 +154,13 @@ define i64 @extract_v4i64_0(<4 x i64> %v) nounwind {
 define i64 @extract_v4i64_1(<4 x i64> %v) nounwind {
 ; LA32-LABEL: extract_v4i64_1:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 2
-; LA32-NEXT:    xvpickve2gr.w $a1, $xr0, 3
+; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 2
+; LA32-NEXT:    vpickve2gr.w $a1, $vr0, 3
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: extract_v4i64_1:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    xvpickve2gr.d $a0, $xr0, 1
+; LA64-NEXT:    vpickve2gr.d $a0, $vr0, 1
 ; LA64-NEXT:    ret
   %e = extractelement <4 x i64> %v, i32 1
   ret i64 %e
@@ -189,7 +189,7 @@ define signext i32 @bitcast_extract_v8f32_0(<8 x float> %v) nounwind {
 ;
 ; LA64-LABEL: bitcast_extract_v8f32_0:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    xvpickve2gr.w $a0, $xr0, 0
+; LA64-NEXT:    movfr2gr.s $a0, $fa0
 ; LA64-NEXT:    ret
   %e = extractelement <8 x float> %v, i32 0
   %r = bitcast float %e to i32
@@ -205,7 +205,7 @@ define signext i32 @bitcast_extract_v8f32_1(<8 x float> %v) nounwind {
 ;
 ; LA64-LABEL: bitcast_extract_v8f32_1:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    xvpickve2gr.w $a0, $xr0, 1
+; LA64-NEXT:    movfrh2gr.s $a0, $fa0
 ; LA64-NEXT:    ret
   %e = extractelement <8 x float> %v, i32 1
   %r = bitcast float %e to i32
@@ -221,7 +221,7 @@ define signext i32 @bitcast_extract_v8f32_2(<8 x float> %v) nounwind {
 ;
 ; LA64-LABEL: bitcast_extract_v8f32_2:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    xvpickve2gr.w $a0, $xr0, 2
+; LA64-NEXT:    vpickve2gr.w $a0, $vr0, 2
 ; LA64-NEXT:    ret
   %e = extractelement <8 x float> %v, i32 2
   %r = bitcast float %e to i32
@@ -253,7 +253,7 @@ define i64 @bitcast_extract_v4f64_0(<4 x double> %v) nounwind {
 ;
 ; LA64-LABEL: bitcast_extract_v4f64_0:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    xvpickve2gr.d $a0, $xr0, 0
+; LA64-NEXT:    movfr2gr.d $a0, $fa0
 ; LA64-NEXT:    ret
   %e = extractelement <4 x double> %v, i32 0
   %r = bitcast double %e to i64
@@ -270,7 +270,7 @@ define i64 @bitcast_extract_v4f64_1(<4 x double> %v) nounwind {
 ;
 ; LA64-LABEL: bitcast_extract_v4f64_1:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    xvpickve2gr.d $a0, $xr0, 1
+; LA64-NEXT:    vpickve2gr.d $a0, $vr0, 1
 ; LA64-NEXT:    ret
   %e = extractelement <4 x double> %v, i32 1
   %r = bitcast double %e to i64

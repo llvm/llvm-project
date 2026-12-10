@@ -1149,7 +1149,7 @@ let Predicates = [HasSVE] in {
   defm FADDA_VPZ   : sve_fp_2op_p_vd<0b000, "fadda",   AArch64fadda_p>;
 } // End HasSVE
 
-class sveFixedLenghtDupLanePat
+class sveFixedLengthDupLanePat
   <ValueType VT, SDPatternOperator DupLane, Instruction Dup, AsmVectorIndexOpnd Imm> :
     Pat<(VT (DupLane (VT V128:$Rn), Imm:$imm)),
         (VT (EXTRACT_SUBREG (
@@ -1204,8 +1204,8 @@ let Predicates = [HasSVE_or_SME] in {
 
   let AddedComplexity = -1 in {
     // TODO: Handle more types as necessary.
-    def : sveFixedLenghtDupLanePat<v2i64, AArch64duplane64, DUP_ZZI_D, sve_elm_idx_extdup_d>;
-    def : sveFixedLenghtDupLanePat<v2f64, AArch64duplane64, DUP_ZZI_D, sve_elm_idx_extdup_d>;
+    def : sveFixedLengthDupLanePat<v2i64, AArch64duplane64, DUP_ZZI_D, sve_elm_idx_extdup_d>;
+    def : sveFixedLengthDupLanePat<v2f64, AArch64duplane64, DUP_ZZI_D, sve_elm_idx_extdup_d>;
   }
 
   // Duplicate +0.0 into all vector elements
