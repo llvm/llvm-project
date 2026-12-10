@@ -34,12 +34,11 @@ using namespace llvm::COFF;
 
 namespace lld::coff {
 namespace {
-static void addTableRVAFixup(const COFFLinkerContext &ctx,
-                             std::vector<pdb::FixupRecord> &out, uint32_t site,
-                             uint32_t target, uint16_t flags = 0) {
-  if (ctx.config.is64())
-    out.emplace_back(getAddr32NBRelocType(ctx.config.machine), flags, site,
-                     target);
+void addTableRVAFixup(const COFFLinkerContext &ctx,
+                      std::vector<pdb::FixupRecord> &out, uint32_t site,
+                      uint32_t target, uint16_t flags = 0) {
+  out.emplace_back(getAddr32NBRelocType(ctx.config.machine), flags, site,
+                   target);
 }
 
 // Import table
@@ -696,34 +695,48 @@ public:
   size_t getSize() const override { return ctx.config.wordsize; }
 
   void writeTo(uint8_t *buf) const override {
-    if (ctx.config.is64()) {
-      write64le(buf, thunk->getRVA() + ctx.config.imageBase);
-    } else {
-      uint32_t bit = 0;
-      // Pointer to thumb code must have the LSB set, so adjust it.
-      if (ctx.config.machine == ARMNT)
-        bit = 1;
-      write32le(buf, (thunk->getRVA() + ctx.config.imageBase) | bit);
-    }
+    uint64_t va = (thunk->getRVA() + ctx.config.imageBase) | getThumbBit();
+    if (ctx.config.is64())
+      write64le(buf, va);
+    else
+      write32le(buf, va);
   }
 
   void getBaserels(std::vector<Baserel> *res) override {
     res->emplace_back(rva, ctx.config.machine);
   }
 
-  void getFixups(const COFFLinkerContext &linkerCtx,
+  void getFixups(const COFFLinkerContext &,
                  std::vector<pdb::FixupRecord> &out) const override {
-    if (!linkerCtx.config.is64())
-      return;
+    uint16_t type;
+    switch (ctx.config.machine) {
+    case I386:
+      type = IMAGE_REL_I386_DIR32;
+      break;
+    case ARMNT:
+      type = IMAGE_REL_ARM_ADDR32;
+      break;
+    case AMD64:
+      type = IMAGE_REL_AMD64_ADDR64;
+      break;
     // Both hybrid views use ARM64 encodings for the IAT, even for x64 thunks.
-    uint16_t type = linkerCtx.config.machine == AMD64 ? IMAGE_REL_AMD64_ADDR64
-                                                      : IMAGE_REL_ARM64_ADDR64;
-    out.emplace_back(type, pdb::FixupRecord::Function, rva, thunk->getRVA());
+    case ARM64:
+    case ARM64EC:
+    case ARM64X:
+      type = IMAGE_REL_ARM64_ADDR64;
+      break;
+    default:
+      llvm_unreachable("unsupported image machine");
+    }
+    out.emplace_back(type, pdb::FixupRecord::Function, rva,
+                     thunk->getRVA() | getThumbBit());
   }
 
   Chunk *thunk;
 
 private:
+  uint32_t getThumbBit() const { return ctx.config.machine == ARMNT ? 1 : 0; }
+
   const COFFLinkerContext &ctx;
 };
 
@@ -805,11 +818,12 @@ public:
 
   void getFixups(const COFFLinkerContext &ctx,
                  std::vector<pdb::FixupRecord> &out) const override {
-    if (!ctx.config.is64())
-      return;
     for (const Export &e : symtab.exports) {
       uint32_t site = rva + (e.ordinal - baseOrdinal) * sizeof(uint32_t);
-      addTableRVAFixup(ctx, out, site, getExportRVA(e), getExportFixupFlags(e));
+      uint32_t target = getExportRVA(e);
+      if (symtab.machine == ARMNT && !e.data && !e.forwardChunk)
+        target |= 1;
+      addTableRVAFixup(ctx, out, site, target, getExportFixupFlags(e));
     }
   }
 
@@ -854,8 +868,6 @@ public:
 
   void getFixups(const COFFLinkerContext &ctx,
                  std::vector<pdb::FixupRecord> &out) const override {
-    if (!ctx.config.is64())
-      return;
     for (auto [i, chunk] : llvm::enumerate(chunks))
       addTableRVAFixup(ctx, out, rva + i * sizeof(uint32_t), chunk->getRVA());
   }

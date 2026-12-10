@@ -46,7 +46,7 @@
 # X86:      S_PUB32 {{.*}} `_func`
 # X86-NEXT: flags = function, addr = 0001:[[#%u,X86_THUNK:]]
 # X86:      Fixup Data
-# X86:      Records: 3
+# X86:      Records: 8
 # X86-NEXT:     RVA    | Source       | TargetRVA  | Target       | Type | Flags  | Tag
 # X86-NEXT:  00001001 | .text | [[#%.8X,0x1000 + X86_THUNK]] | .text | I386_REL32 | 0x8000 | FUNCTION
 # X86-NEXT:  [[#%.8X,0x1000 + X86_THUNK + 2]] | .text | [[#%.8X,0x2000 + X86_IAT]] | .rdata | I386_DIR32 | 0x0000 | DATA
