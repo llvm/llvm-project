@@ -40,6 +40,8 @@ mlirExecutionEngineCreate(MlirModule op, int optLevel, int numPaths,
     consumeError(tmBuilderOrError.takeError());
     return MlirExecutionEngine{nullptr};
   }
+  if (auto level = llvm::CodeGenOpt::getLevel(optLevel))
+    tmBuilderOrError->setCodeGenOptLevel(*level);
   if (enablePIC)
     tmBuilderOrError->setRelocationModel(llvm::Reloc::PIC_);
   tmBuilderOrError->getOptions().MCOptions.LibraryOptions =
@@ -61,7 +63,6 @@ mlirExecutionEngineCreate(MlirModule op, int optLevel, int numPaths,
   ExecutionEngineOptions jitOptions;
   jitOptions.libraryOptions = &llvm::cl::getCAPILibraryOptions();
   jitOptions.transformer = transformer;
-  jitOptions.jitCodeGenOptLevel = static_cast<llvm::CodeGenOptLevel>(optLevel);
   jitOptions.sharedLibPaths = libPaths;
   jitOptions.enableObjectDump = enableObjectDump;
   auto jitOrError = ExecutionEngine::create(unwrap(op), jitOptions,

@@ -22,7 +22,6 @@
 #include "lldb/Core/Value.h"
 #include "lldb/Expression/ExpressionVariable.h"
 #include "lldb/Symbol/TaggedASTType.h"
-#include "lldb/Utility/ConstString.h"
 #include "lldb/lldb-public.h"
 
 namespace llvm {
@@ -67,12 +66,11 @@ public:
                           lldb::ByteOrder byte_order, uint32_t addr_byte_size);
 
   ClangExpressionVariable(ExecutionContextScope *exe_scope, Value &value,
-                          ConstString name, uint16_t flags = EVNone);
+                          std::string name, uint16_t flags = EVNone);
 
   ClangExpressionVariable(const lldb::ValueObjectSP &valobj_sp);
 
-  ClangExpressionVariable(ExecutionContextScope *exe_scope,
-                          ConstString name,
+  ClangExpressionVariable(ExecutionContextScope *exe_scope, std::string name,
                           const TypeFromUser &user_type,
                           lldb::ByteOrder byte_order, uint32_t addr_byte_size);
 

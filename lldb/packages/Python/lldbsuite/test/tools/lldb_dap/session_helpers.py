@@ -1161,6 +1161,11 @@ class DAPTestSession(Session):
 
         return self.verify_stopped(exp_reason, after=response)
 
+    def run_command(
+        self, command: str, *, frameId: Optional[int] = None
+    ) -> EvaluateResponse:
+        return self.evaluate(f"`{command}", frameId=frameId, context="repl")
+
     def evaluate(
         self,
         expression: str,

@@ -78,7 +78,7 @@ public:
                 })),
         TTI(TTI), DT(DT), AA(AA), DL(DL), CostKind(CostKind),
         SQ(*DL, /*TLI=*/nullptr, &DT, &AC),
-        TryEarlyFoldsOnly(TryEarlyFoldsOnly) {}
+        TryEarlyFoldsOnly(TryEarlyFoldsOnly), Worklist(F) {}
 
   bool run();
 
@@ -5526,6 +5526,12 @@ bool VectorCombine::foldSelectShuffle(Instruction &I, bool FromReduction) {
       checkSVNonOpUses(SVI1A) || checkSVNonOpUses(SVI1B))
     return false;
 
+  // The new shuffles are inserted after the binop operands. A callbr result
+  // has no single insertion point after its definition.
+  if (any_of(InputShuffles,
+             [](Instruction *I) { return !I->getInsertionPointAfterDef(); }))
+    return false;
+
   // Collect all the uses that are shuffles that we can transform together. We
   // may not have a single shuffle, but a group that can all be transformed
   // together profitably.
@@ -5651,6 +5657,8 @@ bool VectorCombine::foldSelectShuffle(Instruction &I, bool FromReduction) {
     auto *SV = dyn_cast<ShuffleVectorInst>(I);
     if (!SV)
       return M;
+    if (SV->getMaskValue(M) < 0)
+      return SV->getMaskValue(M);
     if (isa<UndefValue>(SV->getOperand(1)))
       if (auto *SSV = dyn_cast<ShuffleVectorInst>(SV->getOperand(0)))
         if (InputShuffles.contains(SSV))

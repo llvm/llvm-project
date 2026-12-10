@@ -961,7 +961,7 @@ TEST_P(UncheckedOptionalAccessTest, OptionalReturnedFromFuntionCall) {
   ExpectDiagnosticsFor(
       R"(
     #include "unchecked_optional_access_test.h"
-    
+
     struct S {
       $ns::$optional<float> x;
     } s;
@@ -2886,14 +2886,14 @@ TEST_P(
       struct B {
         const A& getA() const { return a; }
 
-        void callWithoutChanges() const { 
-          // no-op 
+        void callWithoutChanges() const {
+          // no-op
         }
 
         A a;
       };
 
-      void target(B& b) {  
+      void target(B& b) {
         if (b.getA().get().has_value()) {
           b.callWithoutChanges(); // calling const method which cannot change A
           b.getA().get().value();
@@ -3038,6 +3038,68 @@ TEST_P(UncheckedOptionalAccessTest, AssertFalseGtestMacroWithNullableValue) {
 
       ASSERT_FALSE(opt.isNull());
       EXPECT_EQ(*opt, 42);
+    }
+  )cc");
+}
+
+// The optional class is recognized by name, so its template parameters need
+// not start with the value type. Here the first parameter is the derived class
+// (CRTP); the value type must come from `value_type`, not template argument 0.
+// This is not how folly::Optional is really defined.
+// A name recognized by the model was required so it was reused for this test
+// to hit the CRTP edge case.
+TEST_P(UncheckedOptionalAccessTest, OptionalWithDerivedFirstTemplateParam) {
+  ExpectDiagnosticsFor(R"cc(
+    #include "unchecked_optional_access_test.h"
+
+    namespace folly {
+    template <typename Derived, typename T>
+    class Optional {
+    public:
+      using value_type = T;
+      bool has_value() const;
+      T &operator*();
+      T &value();
+    };
+    } // namespace folly
+
+    struct IntOptional : folly::Optional<IntOptional, int> {};
+
+    void target(IntOptional opt) {
+      *opt; // [[unsafe]]
+      if (opt.has_value()) {
+        opt.value();
+      }
+    }
+  )cc");
+}
+
+// Simple test when value type is a reference
+TEST_P(UncheckedOptionalAccessTest, OptionalWithReferenceTemplateParam) {
+  ExpectDiagnosticsFor(R"cc(
+    #include "unchecked_optional_access_test.h"
+
+    void target(std::optional<int&> opt) {
+      *opt; // [[unsafe]]
+      if (opt.has_value()) {
+        opt.value();
+      }
+    }
+  )cc");
+}
+
+// Check that outer is engaged, since it refers to inner, even though inner is
+// empty. We should pick up T as the underlying type and not refer to inner's
+// has_value to determine emptiness.
+TEST_P(UncheckedOptionalAccessTest, OptionalWithinOptionalWithReference) {
+  ExpectDiagnosticsFor(R"cc(
+    #include "unchecked_optional_access_test.h"
+
+    void target(std::optional<int> inner) {
+      inner = std::nullopt;
+      std::optional<std::optional<int>&> outer(inner);
+      *outer;
+      *inner; // [[unsafe]]
     }
   )cc");
 }

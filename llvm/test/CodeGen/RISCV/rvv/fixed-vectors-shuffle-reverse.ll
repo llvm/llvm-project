@@ -126,21 +126,21 @@ define <64 x i1> @reverse_v64i1(<64 x i1> %a) {
 ; NO-ZVBB-NEXT:    li a0, 64
 ; NO-ZVBB-NEXT:    vsetvli zero, a0, e8, m4, ta, ma
 ; NO-ZVBB-NEXT:    vmv.v.i v8, 0
-; NO-ZVBB-NEXT:    vmerge.vim v12, v8, 1, v0
+; NO-ZVBB-NEXT:    vmerge.vim v8, v8, 1, v0
 ; NO-ZVBB-NEXT:    vsetvli a1, zero, e16, m2, ta, ma
-; NO-ZVBB-NEXT:    vid.v v8
+; NO-ZVBB-NEXT:    vid.v v12
 ; NO-ZVBB-NEXT:    csrr a1, vlenb
 ; NO-ZVBB-NEXT:    addi a2, a1, -1
-; NO-ZVBB-NEXT:    vrsub.vx v16, v8, a2
+; NO-ZVBB-NEXT:    vrsub.vx v16, v12, a2
 ; NO-ZVBB-NEXT:    vsetvli zero, zero, e8, m1, ta, ma
-; NO-ZVBB-NEXT:    vrgatherei16.vv v11, v12, v16
-; NO-ZVBB-NEXT:    vrgatherei16.vv v10, v13, v16
-; NO-ZVBB-NEXT:    vrgatherei16.vv v9, v14, v16
-; NO-ZVBB-NEXT:    vrgatherei16.vv v8, v15, v16
+; NO-ZVBB-NEXT:    vrgatherei16.vv v15, v8, v16
+; NO-ZVBB-NEXT:    vrgatherei16.vv v14, v9, v16
+; NO-ZVBB-NEXT:    vrgatherei16.vv v13, v10, v16
+; NO-ZVBB-NEXT:    vrgatherei16.vv v12, v11, v16
 ; NO-ZVBB-NEXT:    slli a1, a1, 2
 ; NO-ZVBB-NEXT:    addi a1, a1, -64
 ; NO-ZVBB-NEXT:    vsetvli zero, a0, e8, m4, ta, ma
-; NO-ZVBB-NEXT:    vslidedown.vx v8, v8, a1
+; NO-ZVBB-NEXT:    vslidedown.vx v8, v12, a1
 ; NO-ZVBB-NEXT:    vmsne.vi v0, v8, 0
 ; NO-ZVBB-NEXT:    ret
 ;
@@ -159,25 +159,25 @@ define <128 x i1> @reverse_v128i1(<128 x i1> %a) {
 ; CHECK-NEXT:    li a0, 128
 ; CHECK-NEXT:    vsetvli zero, a0, e8, m8, ta, ma
 ; CHECK-NEXT:    vmv.v.i v8, 0
-; CHECK-NEXT:    vmerge.vim v16, v8, 1, v0
+; CHECK-NEXT:    vmerge.vim v8, v8, 1, v0
 ; CHECK-NEXT:    vsetvli a1, zero, e16, m2, ta, ma
-; CHECK-NEXT:    vid.v v8
+; CHECK-NEXT:    vid.v v16
 ; CHECK-NEXT:    csrr a1, vlenb
 ; CHECK-NEXT:    addi a2, a1, -1
-; CHECK-NEXT:    vrsub.vx v24, v8, a2
+; CHECK-NEXT:    vrsub.vx v24, v16, a2
 ; CHECK-NEXT:    vsetvli zero, zero, e8, m1, ta, ma
-; CHECK-NEXT:    vrgatherei16.vv v15, v16, v24
-; CHECK-NEXT:    vrgatherei16.vv v14, v17, v24
-; CHECK-NEXT:    vrgatherei16.vv v13, v18, v24
-; CHECK-NEXT:    vrgatherei16.vv v12, v19, v24
-; CHECK-NEXT:    vrgatherei16.vv v11, v20, v24
-; CHECK-NEXT:    vrgatherei16.vv v10, v21, v24
-; CHECK-NEXT:    vrgatherei16.vv v9, v22, v24
-; CHECK-NEXT:    vrgatherei16.vv v8, v23, v24
+; CHECK-NEXT:    vrgatherei16.vv v23, v8, v24
+; CHECK-NEXT:    vrgatherei16.vv v22, v9, v24
+; CHECK-NEXT:    vrgatherei16.vv v21, v10, v24
+; CHECK-NEXT:    vrgatherei16.vv v20, v11, v24
+; CHECK-NEXT:    vrgatherei16.vv v19, v12, v24
+; CHECK-NEXT:    vrgatherei16.vv v18, v13, v24
+; CHECK-NEXT:    vrgatherei16.vv v17, v14, v24
+; CHECK-NEXT:    vrgatherei16.vv v16, v15, v24
 ; CHECK-NEXT:    slli a1, a1, 3
 ; CHECK-NEXT:    addi a1, a1, -128
 ; CHECK-NEXT:    vsetvli zero, a0, e8, m8, ta, ma
-; CHECK-NEXT:    vslidedown.vx v8, v8, a1
+; CHECK-NEXT:    vslidedown.vx v8, v16, a1
 ; CHECK-NEXT:    vmsne.vi v0, v8, 0
 ; CHECK-NEXT:    ret
   %res = shufflevector <128 x i1> %a, <128 x i1> poison, <128 x i32> <i32 127, i32 126, i32 125, i32 124, i32 123, i32 122, i32 121, i32 120, i32 119, i32 118, i32 117, i32 116, i32 115, i32 114, i32 113, i32 112, i32 111, i32 110, i32 109, i32 108, i32 107, i32 106, i32 105, i32 104, i32 103, i32 102, i32 101, i32 100, i32 99, i32 98, i32 97, i32 96, i32 95, i32 94, i32 93, i32 92, i32 91, i32 90, i32 89, i32 88, i32 87, i32 86, i32 85, i32 84, i32 83, i32 82, i32 81, i32 80, i32 79, i32 78, i32 77, i32 76, i32 75, i32 74, i32 73, i32 72, i32 71, i32 70, i32 69, i32 68, i32 67, i32 66, i32 65, i32 64, i32 63, i32 62, i32 61, i32 60, i32 59, i32 58, i32 57, i32 56, i32 55, i32 54, i32 53, i32 52, i32 51, i32 50, i32 49, i32 48, i32 47, i32 46, i32 45, i32 44, i32 43, i32 42, i32 41, i32 40, i32 39, i32 38, i32 37, i32 36, i32 35, i32 34, i32 33, i32 32, i32 31, i32 30, i32 29, i32 28, i32 27, i32 26, i32 25, i32 24, i32 23, i32 22, i32 21, i32 20, i32 19, i32 18, i32 17, i32 16, i32 15, i32 14, i32 13, i32 12, i32 11, i32 10, i32 9, i32 8, i32 7, i32 6, i32 5, i32 4, i32 3, i32 2, i32 1, i32 0>

@@ -106,18 +106,18 @@ Symbols:
   auto text_sp = list->FindSectionByName(".text");
   ASSERT_NE(nullptr, text_sp);
 
-  const Symbol *X = module_sp->FindFirstSymbolWithNameAndType(ConstString("X"),
-                                                              eSymbolTypeAny);
+  const Symbol *X =
+      module_sp->FindFirstSymbolWithNameAndType("X", eSymbolTypeAny);
   ASSERT_NE(nullptr, X);
   EXPECT_EQ(bss_sp, X->GetAddress().GetSection());
 
-  const Symbol *Y = module_sp->FindFirstSymbolWithNameAndType(ConstString("Y"),
-                                                              eSymbolTypeAny);
+  const Symbol *Y =
+      module_sp->FindFirstSymbolWithNameAndType("Y", eSymbolTypeAny);
   ASSERT_NE(nullptr, Y);
   EXPECT_EQ(data_sp, Y->GetAddress().GetSection());
 
-  const Symbol *start = module_sp->FindFirstSymbolWithNameAndType(
-      ConstString("_start"), eSymbolTypeAny);
+  const Symbol *start =
+      module_sp->FindFirstSymbolWithNameAndType("_start", eSymbolTypeAny);
   ASSERT_NE(nullptr, start);
   EXPECT_EQ(text_sp, start->GetAddress().GetSection());
 }
@@ -558,18 +558,18 @@ TEST_F(ObjectFileELFTest, SkipsLocalMappingAndDotLSymbols) {
   auto module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
   auto *symtab = module_sp->GetSymtab();
   ASSERT_NE(nullptr, symtab);
-  EXPECT_EQ(nullptr, module_sp->FindFirstSymbolWithNameAndType(
-                         ConstString("$d"), eSymbolTypeAny));
-  EXPECT_EQ(nullptr, module_sp->FindFirstSymbolWithNameAndType(
-                         ConstString("$x"), eSymbolTypeAny));
-  EXPECT_EQ(nullptr, module_sp->FindFirstSymbolWithNameAndType(
-                         ConstString(".Lfoo"), eSymbolTypeAny));
+  EXPECT_EQ(nullptr,
+            module_sp->FindFirstSymbolWithNameAndType("$d", eSymbolTypeAny));
+  EXPECT_EQ(nullptr,
+            module_sp->FindFirstSymbolWithNameAndType("$x", eSymbolTypeAny));
+  EXPECT_EQ(nullptr,
+            module_sp->FindFirstSymbolWithNameAndType(".Lfoo", eSymbolTypeAny));
   // assert that other symbols are present
-  const Symbol *global_func = module_sp->FindFirstSymbolWithNameAndType(
-      ConstString("global_func"), eSymbolTypeAny);
+  const Symbol *global_func =
+      module_sp->FindFirstSymbolWithNameAndType("global_func", eSymbolTypeAny);
   ASSERT_NE(nullptr, global_func);
-  const Symbol *global_obj = module_sp->FindFirstSymbolWithNameAndType(
-      ConstString("global_obj"), eSymbolTypeAny);
+  const Symbol *global_obj =
+      module_sp->FindFirstSymbolWithNameAndType("global_obj", eSymbolTypeAny);
   ASSERT_NE(nullptr, global_obj);
 }
 
@@ -670,8 +670,8 @@ Symbols:
 
   // The zero-sized placeholder stays a plain code symbol whose address (and
   // thus the file-address indexes built from it) is intact.
-  const Symbol *placeholder = module_sp->FindFirstSymbolWithNameAndType(
-      ConstString("mmap"), eSymbolTypeCode);
+  const Symbol *placeholder =
+      module_sp->FindFirstSymbolWithNameAndType("mmap", eSymbolTypeCode);
   ASSERT_NE(nullptr, placeholder);
   EXPECT_TRUE(placeholder->ValueIsAddress());
   EXPECT_EQ(0x1000U, placeholder->GetAddress().GetFileAddress());
@@ -679,7 +679,7 @@ Symbols:
 
   // A function the filter genuinely defines (nonzero size) keeps its
   // definition, matching the dynamic linker's DT_AUXILIARY fallback.
-  const Symbol *real = module_sp->FindFirstSymbolWithNameAndType(
-      ConstString("printf"), eSymbolTypeCode);
+  const Symbol *real =
+      module_sp->FindFirstSymbolWithNameAndType("printf", eSymbolTypeCode);
   ASSERT_NE(nullptr, real);
 }
