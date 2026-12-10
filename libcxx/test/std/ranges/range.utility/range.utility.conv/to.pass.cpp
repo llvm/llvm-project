@@ -11,7 +11,7 @@
 
 // UNSUPPORTED: c++03, c++11, c++14, c++17, c++20
 
-// template<class C, input_range R, class... Args> requires (!view<C>)
+// template<class C, input_range R, class... Args>
 //   constexpr C to(R&& r, Args&&... args);     // Since C++23
 
 #include <ranges>
@@ -23,12 +23,6 @@
 #include "container.h"
 #include "test_iterators.h"
 #include "test_macros.h"
-#include "test_range.h"
-
-template <class Container, class Range, class... Args>
-concept HasTo = requires (Range&& range, Args ...args) {
-  std::ranges::to<Container>(std::forward<Range>(range), std::forward<Args>(args)...);
-};
 
 struct InputRange {
   int x = 0;
@@ -98,11 +92,6 @@ static_assert(!std::ranges::common_range<NonCommonRange>);
 static_assert(std::derived_from<
     typename std::iterator_traits<std::ranges::iterator_t<NonCommonRange>>::iterator_category,
     std::input_iterator_tag>);
-
-using ContainerT = int;
-static_assert(!std::ranges::view<ContainerT>);
-static_assert(HasTo<ContainerT, InputRange>);
-static_assert(!HasTo<test_view<forward_iterator>, InputRange>);
 
 // Note: it's not possible to check the `input_range` constraint because if it's not satisfied, the pipe adaptor
 // overload hijacks the call (it takes unconstrained variadic arguments).

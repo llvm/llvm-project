@@ -90,3 +90,21 @@ void test_unexpected_types() {
   //expected-error-re@*:* {{static assertion failed{{.*}}The target must be a class type}}
   (void)(R{} | std::ranges::to<color>());
 }
+
+void test_views() {
+  using R = std::vector<int>;
+  using V = std::ranges::ref_view<R>;
+  R in    = {1, 2, 3};
+
+  //expected-error-re@*:* {{static assertion failed{{.*}}The target container cannot be a view}}
+  (void)std::ranges::to<V>(in);
+  //expected-error-re@*:* {{static assertion failed{{.*}}The target container cannot be a view}}
+  (void)(in | std::ranges::to<V>());
+
+  // The container type is deduced to a view.
+  auto iota = std::views::iota(0, 10);
+  //expected-error-re@*:* {{static assertion failed{{.*}}The target container cannot be a view}}
+  (void)std::ranges::to<std::ranges::take_view>(iota, 5);
+  //expected-error-re@*:* {{static assertion failed{{.*}}The target container cannot be a view}}
+  (void)(iota | std::ranges::to<std::ranges::ref_view>());
+}
