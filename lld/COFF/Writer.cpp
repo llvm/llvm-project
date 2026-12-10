@@ -38,6 +38,7 @@
 #include <cstdio>
 #include <map>
 #include <memory>
+#include <tuple>
 #include <utility>
 
 using namespace llvm;
@@ -2779,8 +2780,10 @@ void Writer::sortExceptionTable(const ChunkRange &exceptionTable) {
                << " is not a multiple of " << sizeof(T);
   }
 
-  auto compareByBegin = [](const T &a, const T &b) {
-    return a.begin < b.begin;
+  // Use the remaining fields to break ties so the two sort paths lay out
+  // entries with the same begin address identically.
+  auto compare = [](const auto &a, const auto &b) {
+    return a.sortKey() < b.sortKey();
   };
 
   // If the FIXUP stream isn't requested, sort in place to avoid allocating
@@ -2789,7 +2792,7 @@ void Writer::sortExceptionTable(const ChunkRange &exceptionTable) {
   if (!ctx.config.emitFixupStream()) {
     parallelSort(MutableArrayRef<T>(reinterpret_cast<T *>(begin),
                                     reinterpret_cast<T *>(end)),
-                 compareByBegin);
+                 compare);
     return;
   }
 
@@ -2800,16 +2803,16 @@ void Writer::sortExceptionTable(const ChunkRange &exceptionTable) {
   struct IndexedEntry {
     T entry;
     uint32_t oldIndex;
+
+    // Keep the relative order of byte-identical entries for FIXUP remapping.
+    auto sortKey() const { return std::tuple(entry.sortKey(), oldIndex); }
   };
   std::vector<IndexedEntry> sorted;
   sorted.reserve(entries.size());
   for (auto [i, entry] : llvm::enumerate(entries))
     sorted.push_back({entry, static_cast<uint32_t>(i)});
 
-  parallelSort(sorted.begin(), sorted.end(),
-               [&](const IndexedEntry &a, const IndexedEntry &b) {
-                 return compareByBegin(a.entry, b.entry);
-               });
+  parallelSort(sorted, compare);
 
   COFFLinkerContext::PdataSortMap map{exceptionTable.first->getRVA(), sizeof(T),
                                       std::vector<uint32_t>(entries.size())};
@@ -2826,9 +2829,13 @@ void Writer::sortExceptionTables() {
 
   struct EntryX64 {
     ulittle32_t begin, end, unwind;
+
+    auto sortKey() const { return std::tie(begin, end, unwind); }
   };
   struct EntryArm {
     ulittle32_t begin, unwind;
+
+    auto sortKey() const { return std::tie(begin, unwind); }
   };
 
   switch (ctx.config.machine) {
