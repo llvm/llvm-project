@@ -130,19 +130,11 @@ private:
   AsmCond TheCondState;
   std::vector<AsmCond> TheCondStack;
 
-protected:
   /// maps directive names to handler methods in parser
   /// extensions. Extensions register themselves in this map by calling
   /// addDirectiveHandler.
   StringMap<ExtensionDirectiveHandler> ExtensionDirectiveMap;
 
-  /// The name of the HLASM label (column-1 name field) most recently parsed
-  /// by HLASMAsmParser::parseAsHLASMLabel.  Empty if no label was present on
-  /// the current statement.  Set by HLASMAsmParser, readable by extensions
-  /// (e.g. GOFFAsmParser) that need the section/symbol name.
-  std::string LastHLASMLabelName;
-
-private:
   /// Stack of active macro instantiations.
   std::vector<std::unique_ptr<MacroInstantiation>> ActiveMacros;
 
@@ -6541,6 +6533,7 @@ bool HLASMAsmParser::parseAsHLASMLabel(ParseStatementInfo &Info,
   // Record the label name so that directive handlers (e.g. GOFFAsmParser)
   // can retrieve the column-1 name field even after we have consumed it.
   // HLASM names are case-insensitive; keep the spelling of the first use.
+  std::string LastHLASMLabelName;
   if (getContext().getAsmInfo().isHLASM())
     LastHLASMLabelName = getContext().getCanonicalHLASMName(LabelVal).str();
   else
@@ -6581,8 +6574,6 @@ bool HLASMAsmParser::parseAsMachineInstruction(ParseStatementInfo &Info,
 bool HLASMAsmParser::parseStatement(ParseStatementInfo &Info,
                                     MCAsmParserSemaCallback *SI) {
   assert(!hasPendingError() && "parseStatement started with pending error");
-  // Clear the label name from the previous statement.
-  LastHLASMLabelName.clear();
 
   // Should the first token be interpreted as a HLASM Label.
   bool ShouldParseAsHLASMLabel = false;
