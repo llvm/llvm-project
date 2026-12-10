@@ -91,7 +91,8 @@ public:
   ExecutionContext(const ExecutionContext &other)
       : onBreakpointControlExecutionCallback(
             other.onBreakpointControlExecutionCallback),
-        observers(other.observers), breakpoints(other.breakpoints) {}
+        observers(other.observers), breakpoints(other.breakpoints),
+        threadStates(other.threadStates) {}
   ExecutionContext &operator=(const ExecutionContext &other) {
     ExecutionContext tmp(other);
     swap(tmp);
@@ -101,7 +102,8 @@ public:
       : onBreakpointControlExecutionCallback(
             std::move(other.onBreakpointControlExecutionCallback)),
         observers(std::move(other.observers)),
-        breakpoints(std::move(other.breakpoints)) {}
+        breakpoints(std::move(other.breakpoints)),
+        threadStates(std::move(other.threadStates)) {}
   ExecutionContext &operator=(ExecutionContext &&other) {
     ExecutionContext tmp(std::move(other));
     swap(tmp);
@@ -114,6 +116,7 @@ public:
          other.onBreakpointControlExecutionCallback);
     swap(observers, other.observers);
     swap(breakpoints, other.breakpoints);
+    swap(threadStates, other.threadStates);
   }
 
   /// Set the callback that is used to control the execution. Note that this
@@ -187,9 +190,8 @@ private:
     SmallVector<int> rerunControlStack{};
   };
 
-  /// A mutex protecting access to `threadStates`. Recursive due to the way
-  /// `Control::Rerun` is implemented.
-  std::recursive_mutex threadStatesMutex;
+  /// A mutex protecting access to `threadStates`.
+  std::mutex threadStatesMutex;
 
   /// A collection of states to manage multi-threaded action execution.
   std::unordered_map<uint64_t, ProcessingState> threadStates;

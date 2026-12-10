@@ -62,7 +62,7 @@ void ExecutionContext::operator()(llvm::function_ref<void()> transform,
                                   const Action &action) {
   ProcessingState *state = nullptr;
   {
-    std::lock_guard<std::recursive_mutex> lock(threadStatesMutex);
+    std::lock_guard<std::mutex> lock(threadStatesMutex);
     // Note: operator[] may cause the map to grow. The references/pointers to
     // other objects (already used in other threads) are assumed to remain valid
     // in this case due to std::unordered_map behavior.
