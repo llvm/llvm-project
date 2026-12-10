@@ -2,6 +2,7 @@
 ; RUN: opt -passes=constraint-elimination -S %s | FileCheck %s
 
 declare void @use(i8)
+declare void @use.i64(i64)
 
 define i1 @mul_via_range(i8 %a) {
 ; CHECK-LABEL: define i1 @mul_via_range(
@@ -177,4 +178,143 @@ entry:
   call void @use(i8 %s)
   %c = icmp sge i8 %s, %a
   ret i1 %c
+}
+
+define i1 @uge_and_sub_sgt_decompose_in_and(i64 %count, i64 %dst, i64 %l) {
+; CHECK-LABEL: define i1 @uge_and_sub_sgt_decompose_in_and(
+; CHECK-SAME: i64 [[COUNT:%.*]], i64 [[DST:%.*]], i64 [[L:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[NONNEG:%.*]] = icmp sge i64 [[COUNT]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[NONNEG]])
+; CHECK-NEXT:    [[SUB:%.*]] = sub i64 [[COUNT]], [[DST]]
+; CHECK-NEXT:    call void @use.i64(i64 [[SUB]])
+; CHECK-NEXT:    [[C_L:%.*]] = icmp ult i64 [[L]], 33
+; CHECK-NEXT:    [[C_UGE:%.*]] = icmp uge i64 [[COUNT]], [[DST]]
+; CHECK-NEXT:    [[C_SGT:%.*]] = icmp sgt i64 [[SUB]], 95
+; CHECK-NEXT:    [[PRE:%.*]] = and i1 [[C_L]], [[C_UGE]]
+; CHECK-NEXT:    [[COND:%.*]] = and i1 [[PRE]], [[C_SGT]]
+; CHECK-NEXT:    br i1 [[COND]], label %[[THEN:.*]], label %[[EXIT:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    [[DST32:%.*]] = add nuw i64 [[DST]], 32
+; CHECK-NEXT:    [[T1:%.*]] = icmp ult i64 [[COUNT]], [[DST32]]
+; CHECK-NEXT:    [[TO:%.*]] = add nuw i64 [[L]], [[DST]]
+; CHECK-NEXT:    [[INV:%.*]] = add nsw i64 [[COUNT]], -32
+; CHECK-NEXT:    [[T2:%.*]] = icmp ugt i64 [[TO]], [[INV]]
+; CHECK-NEXT:    [[TO16:%.*]] = add nuw i64 [[TO]], 16
+; CHECK-NEXT:    [[T3:%.*]] = icmp ult i64 [[COUNT]], [[TO16]]
+; CHECK-NEXT:    [[OR_1:%.*]] = or i1 [[T1]], [[T2]]
+; CHECK-NEXT:    [[OR_2:%.*]] = or i1 [[OR_1]], [[T3]]
+; CHECK-NEXT:    ret i1 [[OR_2]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %nonneg = icmp sge i64 %count, 0
+  call void @llvm.assume(i1 %nonneg)
+  %sub = sub i64 %count, %dst
+  call void @use.i64(i64 %sub)
+  %c.l = icmp ult i64 %l, 33
+  %c.uge = icmp uge i64 %count, %dst
+  %c.sgt = icmp sgt i64 %sub, 95
+  %pre = and i1 %c.l, %c.uge
+  %cond = and i1 %pre, %c.sgt
+  br i1 %cond, label %then, label %exit
+
+then:
+  %dst32 = add nuw i64 %dst, 32
+  %t1 = icmp ult i64 %count, %dst32
+  %to = add nuw i64 %l, %dst
+  %inv = add nsw i64 %count, -32
+  %t2 = icmp ugt i64 %to, %inv
+  %to16 = add nuw i64 %to, 16
+  %t3 = icmp ult i64 %count, %to16
+  %or.1 = or i1 %t1, %t2
+  %or.2 = or i1 %or.1, %t3
+  ret i1 %or.2
+
+exit:
+  ret i1 false
+}
+
+define i1 @ult_or_sub_slt_decompose_in_or(i64 %count, i64 %from) {
+; CHECK-LABEL: define i1 @ult_or_sub_slt_decompose_in_or(
+; CHECK-SAME: i64 [[COUNT:%.*]], i64 [[FROM:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[NONNEG:%.*]] = icmp sge i64 [[COUNT]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[NONNEG]])
+; CHECK-NEXT:    [[SUB:%.*]] = sub i64 [[COUNT]], [[FROM]]
+; CHECK-NEXT:    call void @use.i64(i64 [[SUB]])
+; CHECK-NEXT:    [[C_ULT:%.*]] = icmp ult i64 [[COUNT]], [[FROM]]
+; CHECK-NEXT:    [[C_SLT:%.*]] = icmp slt i64 [[SUB]], 32
+; CHECK-NEXT:    [[COND:%.*]] = or i1 [[C_ULT]], [[C_SLT]]
+; CHECK-NEXT:    br i1 [[COND]], label %[[EXIT:.*]], label %[[THEN:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    [[FROM32:%.*]] = add nuw i64 [[FROM]], 32
+; CHECK-NEXT:    [[T1:%.*]] = icmp ult i64 [[COUNT]], [[FROM32]]
+; CHECK-NEXT:    [[FROM16:%.*]] = add nuw i64 [[FROM]], 16
+; CHECK-NEXT:    [[T2:%.*]] = icmp ult i64 [[COUNT]], [[FROM16]]
+; CHECK-NEXT:    [[FROM8:%.*]] = add nuw i64 [[FROM]], 8
+; CHECK-NEXT:    [[T3:%.*]] = icmp ult i64 [[COUNT]], [[FROM8]]
+; CHECK-NEXT:    ret i1 [[T1]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %nonneg = icmp sge i64 %count, 0
+  call void @llvm.assume(i1 %nonneg)
+  %sub = sub i64 %count, %from
+  call void @use.i64(i64 %sub)
+  %c.ult = icmp ult i64 %count, %from
+  %c.slt = icmp slt i64 %sub, 32
+  %cond = or i1 %c.ult, %c.slt
+  br i1 %cond, label %exit, label %then
+
+then:
+  %from32 = add nuw i64 %from, 32
+  %t1 = icmp ult i64 %count, %from32
+  %from16 = add nuw i64 %from, 16
+  %t2 = icmp ult i64 %count, %from16
+  %from8 = add nuw i64 %from, 8
+  %t3 = icmp ult i64 %count, %from8
+  %or.1 = or i1 %t1, %t2
+  %or.2 = or i1 %or.1, %t3
+  ret i1 %or.2
+
+exit:
+  ret i1 false
+}
+
+; Without %count >=u %dst the subtract may wrap.
+define i1 @sub_sgt_without_uge_may_wrap(i64 %count, i64 %dst) {
+; CHECK-LABEL: define i1 @sub_sgt_without_uge_may_wrap(
+; CHECK-SAME: i64 [[COUNT:%.*]], i64 [[DST:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[NONNEG:%.*]] = icmp sge i64 [[COUNT]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[NONNEG]])
+; CHECK-NEXT:    [[SUB:%.*]] = sub i64 [[COUNT]], [[DST]]
+; CHECK-NEXT:    call void @use.i64(i64 [[SUB]])
+; CHECK-NEXT:    [[C_SGT:%.*]] = icmp sgt i64 [[SUB]], 95
+; CHECK-NEXT:    br i1 [[C_SGT]], label %[[THEN:.*]], label %[[EXIT:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    [[DST32:%.*]] = add nuw i64 [[DST]], 32
+; CHECK-NEXT:    [[T1:%.*]] = icmp ult i64 [[COUNT]], [[DST32]]
+; CHECK-NEXT:    ret i1 [[T1]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %nonneg = icmp sge i64 %count, 0
+  call void @llvm.assume(i1 %nonneg)
+  %sub = sub i64 %count, %dst
+  call void @use.i64(i64 %sub)
+  %c.sgt = icmp sgt i64 %sub, 95
+  br i1 %c.sgt, label %then, label %exit
+
+then:
+  %dst32 = add nuw i64 %dst, 32
+  %t1 = icmp ult i64 %count, %dst32
+  ret i1 %t1
+
+exit:
+  ret i1 false
 }
