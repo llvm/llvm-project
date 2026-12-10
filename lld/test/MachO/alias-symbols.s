@@ -1,4 +1,4 @@
-# REQUIRES: x86
+# REQUIRES: aarch64, x86
 # RUN: rm -rf %t; split-file %s %t
 # RUN: llvm-mc -filetype=obj -triple=x86_64-apple-darwin %t/aliases.s -o %t/aliases.o
 # RUN: llvm-mc -filetype=obj -triple=x86_64-apple-darwin %t/definitions.s -o %t/definitions.o
@@ -7,6 +7,15 @@
 
 # RUN: %lld -lSystem %t/aliases.o %t/definitions.o -o %t/out
 # RUN: llvm-objdump --macho --syms %t/out | FileCheck %s
+
+## Regression test for ILP32 (arm64_32) N_INDR aliases where the target name
+## sits earlier in the string table than the alias name.
+# RUN: llvm-mc -filetype=obj -triple=arm64_32-apple-watchos7.0 %t/ilp32-alias.s -o %t/ilp32-alias.o
+# RUN: llvm-mc -filetype=obj -triple=arm64_32-apple-watchos7.0 %t/ilp32-target.s -o %t/ilp32-target.o
+# RUN: %no-arg-lld -arch arm64_32 -platform_version watchos 7.0 7.0 -dylib %t/ilp32-alias.o %t/ilp32-target.o -o %t/ilp32-out
+# RUN: llvm-objdump --macho --syms %t/ilp32-out | FileCheck %s --check-prefix=ILP32
+# ILP32-DAG: [[#%.8x,Z_ADDR:]] g     F __TEXT,__text _z_target
+# ILP32-DAG: [[#Z_ADDR]]       g     F __TEXT,__text _a_alias
 
 ## local aliases should be dropped entirely. --implicit-check-not doesn't seem
 ## to work well with -DAG matches, so we check for _local_alias' absence in a
@@ -134,3 +143,12 @@ _pext:
 _main:
 
 .subsections_via_symbols
+
+#--- ilp32-alias.s
+.globl _a_alias
+_a_alias = _z_target
+
+#--- ilp32-target.s
+.globl _z_target
+_z_target:
+  ret
