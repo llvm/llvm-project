@@ -1786,8 +1786,10 @@ Compilation *Driver::BuildCompilation(ArrayRef<const char *> ArgList) {
       BitcodeEmbed = static_cast<BitcodeEmbedMode>(Model);
   }
 
-  // Remove existing compilation database so that each job can append to it.
-  if (Arg *A = Args.getLastArg(options::OPT_MJ))
+  // Remove existing compilation database so that each job can append to it,
+  // unless we are only printing the jobs.
+  if (Arg *A = Args.getLastArg(options::OPT_MJ);
+      A && !Args.hasArg(options::OPT__HASH_HASH_HASH))
     llvm::sys::fs::remove(A->getValue());
 
   // Setting up the jobs for some precompile cases depends on whether we are
