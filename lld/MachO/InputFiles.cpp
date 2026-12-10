@@ -147,6 +147,11 @@ struct macho::NameEntry {
 namespace {
 class OwnerMap {
 public:
+  void ensureInit() {
+    if (!shards)
+      shards = std::make_unique<Shard[]>(numShards);
+  }
+
   NameEntry *intern(CachedHashStringRef name, bool copyName = false) {
     Shard &shard = shards[name.hash() >> (32 - shardBits)];
     std::lock_guard<std::mutex> lock(shard.mutex);
@@ -164,12 +169,14 @@ public:
 
   // Must not run concurrently with intern().
   NameEntry *find(CachedHashStringRef name) {
+    if (!shards)
+      return nullptr;
     Shard &shard = shards[name.hash() >> (32 - shardBits)];
     auto it = shard.entries.find_as(name);
     return it == shard.entries.end() ? nullptr : *it;
   }
 
-  void clear() { shards = std::make_unique<Shard[]>(numShards); }
+  void clear() { shards.reset(); }
 
 private:
   struct EntryInfo {
@@ -192,7 +199,7 @@ private:
   };
   static constexpr unsigned shardBits = 12;
   static constexpr size_t numShards = 1 << shardBits;
-  std::unique_ptr<Shard[]> shards = std::make_unique<Shard[]>(numShards);
+  std::unique_ptr<Shard[]> shards;
 };
 } // namespace
 
@@ -1204,12 +1211,6 @@ void ObjFile::parseSymbols(ArrayRef<typename LP::section> sectionHeaders,
     }
   }
 
-  // Undefined symbols can trigger recursive fetch from Archives due to
-  // LazySymbols. Process defined symbols first so that the relative order
-  // between a defined symbol and an undefined symbol does not change the
-  // symbol resolution behavior. In addition, a set of interconnected symbols
-  // will all be resolved to the same file, instead of being resolved to
-  // different files.
   for (unsigned i : undefineds)
     symbols[i] = parseNonSectionSymbol(nList[i], strtab);
 }
@@ -2725,6 +2726,7 @@ void ArchiveFile::fetchUnopenable() {
       fetch(sym);
   }
   // A later reference may need another of these members.
+  discoveredBy.store(UINT32_MAX, std::memory_order_relaxed);
   lazy = true;
 }
 
@@ -2767,16 +2769,11 @@ void ArchiveFile::fetch(const object::Archive::Symbol &sym) {
                                  ": could not get the member defining symbol " +
                                  toMachOString(sym));
 
-  // `sym` is owned by a LazySym, which will be replace<>()d by make<ObjFile>
-  // and become invalid after that call. Copy it to the stack so we can refer
-  // to it later.
-  const object::Archive::Symbol symCopy = sym;
-
   // ld64 doesn't demangle sym here even with -demangle.
   // Match that: intentionally don't call toMachOString().
-  if (Error e = fetch(c, symCopy.getName()))
+  if (Error e = fetch(c, sym.getName()))
     error(toString(this) + ": could not get the member defining symbol " +
-          toMachOString(symCopy) + ": " + toString(std::move(e)));
+          toMachOString(sym) + ": " + toString(std::move(e)));
 }
 
 Expected<InputFile *>
@@ -2918,9 +2915,11 @@ void macho::queueInput(InputFile &file) {
 }
 
 void macho::referenceSymbol(StringRef name) {
-  if (!loadingFinished)
+  if (!loadingFinished) {
+    owners.ensureInit();
     pendingRoots.push_back(
         owners.intern(CachedHashStringRef(name), /*copyName=*/true));
+  }
 }
 
 bool macho::hasDefinition(StringRef name) {
@@ -2970,6 +2969,7 @@ void macho::loadInputs() {
     std::vector<std::vector<NameEntry *>> hits(files.size());
     {
       TimeTraceScope timeScope("Scan input symtabs");
+      owners.ensureInit();
       parallelFor(0, files.size(),
                   [&](size_t i) { scanInput(files[i], hits[i]); });
     }
