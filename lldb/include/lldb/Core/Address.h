@@ -274,7 +274,8 @@ public:
   ///     from memory only with no representation on disk).
   lldb::addr_t GetFileAddress() const;
 
-  /// Same as GetProcessAddress, but returns just the lldb::addr_t.
+  /// Same as GetProcessAddress, but returns just the lldb::addr_t, without the
+  /// address space.
   lldb::addr_t GetLoadAddress(Target *target) const;
 
   /// Get the load address together with the address space it is in.

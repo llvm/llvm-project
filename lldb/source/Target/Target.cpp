@@ -2174,8 +2174,8 @@ size_t Target::ReadMemory(const Address &addr, void *dst, size_t dst_len,
 
   Address fixed_addr = addr;
   if (ProcessIsValid()) {
-    // As in Process::ReadMemory, only an address in the default address space
-    // has non-address bits to remove.
+    // As in Process::ReadMemory, we only know how to remove non-address bits
+    // from an address in the default address space.
     const ProcessAddress process_addr = addr.GetProcessAddress(this);
     if (process_addr.IsInDefaultAddressSpace())
       if (const ABISP &abi = m_process_sp->GetABI())
