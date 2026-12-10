@@ -2727,3 +2727,189 @@ define i528 @large_promotion(i528 %A) nounwind {
   ret i528 %Z
 }
 declare i528 @llvm.bitreverse.i528(i528)
+
+define void @PR250985(ptr %in, ptr %out) nounwind {
+; X86-LABEL: PR250985:
+; X86:       # %bb.0:
+; X86-NEXT:    pushl %ebx
+; X86-NEXT:    pushl %esi
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %esi
+; X86-NEXT:    cmpb $0, 14(%esi)
+; X86-NEXT:    setne %cl
+; X86-NEXT:    shlb $2, %cl
+; X86-NEXT:    cmpb $0, 15(%esi)
+; X86-NEXT:    setne %dl
+; X86-NEXT:    shlb $3, %dl
+; X86-NEXT:    orb %cl, %dl
+; X86-NEXT:    cmpb $0, 12(%esi)
+; X86-NEXT:    setne %ch
+; X86-NEXT:    cmpb $0, 13(%esi)
+; X86-NEXT:    setne %cl
+; X86-NEXT:    addb %cl, %cl
+; X86-NEXT:    orb %ch, %cl
+; X86-NEXT:    orb %dl, %cl
+; X86-NEXT:    cmpb $0, 10(%esi)
+; X86-NEXT:    setne %dl
+; X86-NEXT:    shlb $2, %dl
+; X86-NEXT:    cmpb $0, 11(%esi)
+; X86-NEXT:    setne %ch
+; X86-NEXT:    shlb $3, %ch
+; X86-NEXT:    orb %dl, %ch
+; X86-NEXT:    cmpb $0, 8(%esi)
+; X86-NEXT:    setne %dh
+; X86-NEXT:    cmpb $0, 9(%esi)
+; X86-NEXT:    setne %dl
+; X86-NEXT:    addb %dl, %dl
+; X86-NEXT:    orb %dh, %dl
+; X86-NEXT:    orb %ch, %dl
+; X86-NEXT:    cmpb $0, 6(%esi)
+; X86-NEXT:    setne %ch
+; X86-NEXT:    shlb $2, %ch
+; X86-NEXT:    cmpb $0, 7(%esi)
+; X86-NEXT:    setne %bl
+; X86-NEXT:    shlb $3, %bl
+; X86-NEXT:    orb %ch, %bl
+; X86-NEXT:    cmpb $0, 4(%esi)
+; X86-NEXT:    setne %ch
+; X86-NEXT:    cmpb $0, 5(%esi)
+; X86-NEXT:    setne %dh
+; X86-NEXT:    addb %dh, %dh
+; X86-NEXT:    orb %ch, %dh
+; X86-NEXT:    orb %bl, %dh
+; X86-NEXT:    cmpb $0, 2(%esi)
+; X86-NEXT:    setne %ch
+; X86-NEXT:    shlb $2, %ch
+; X86-NEXT:    cmpb $0, 3(%esi)
+; X86-NEXT:    setne %bl
+; X86-NEXT:    shlb $3, %bl
+; X86-NEXT:    orb %ch, %bl
+; X86-NEXT:    cmpb $0, (%esi)
+; X86-NEXT:    setne %bh
+; X86-NEXT:    cmpb $0, 1(%esi)
+; X86-NEXT:    setne %ch
+; X86-NEXT:    addb %ch, %ch
+; X86-NEXT:    orb %bh, %ch
+; X86-NEXT:    orb %bl, %ch
+; X86-NEXT:    rolb $4, %ch
+; X86-NEXT:    orb %dh, %ch
+; X86-NEXT:    movb %ch, %dh
+; X86-NEXT:    andb $51, %dh
+; X86-NEXT:    shlb $2, %dh
+; X86-NEXT:    shrb $2, %ch
+; X86-NEXT:    andb $51, %ch
+; X86-NEXT:    orb %dh, %ch
+; X86-NEXT:    movb %ch, %dh
+; X86-NEXT:    andb $85, %dh
+; X86-NEXT:    addb %dh, %dh
+; X86-NEXT:    shrb %ch
+; X86-NEXT:    andb $85, %ch
+; X86-NEXT:    orb %dh, %ch
+; X86-NEXT:    rolb $4, %dl
+; X86-NEXT:    orb %cl, %dl
+; X86-NEXT:    movb %dl, %cl
+; X86-NEXT:    andb $51, %cl
+; X86-NEXT:    shlb $2, %cl
+; X86-NEXT:    shrb $2, %dl
+; X86-NEXT:    andb $51, %dl
+; X86-NEXT:    orb %cl, %dl
+; X86-NEXT:    movb %dl, %cl
+; X86-NEXT:    andb $85, %cl
+; X86-NEXT:    addb %cl, %cl
+; X86-NEXT:    shrb %dl
+; X86-NEXT:    andb $85, %dl
+; X86-NEXT:    orb %cl, %dl
+; X86-NEXT:    movb %dl, 1(%eax)
+; X86-NEXT:    movb %ch, (%eax)
+; X86-NEXT:    popl %esi
+; X86-NEXT:    popl %ebx
+; X86-NEXT:    retl
+;
+; X64-LABEL: PR250985:
+; X64:       # %bb.0:
+; X64-NEXT:    movdqu (%rdi), %xmm0
+; X64-NEXT:    pxor %xmm1, %xmm1
+; X64-NEXT:    pcmpeqb %xmm0, %xmm1
+; X64-NEXT:    pmovmskb %xmm1, %eax
+; X64-NEXT:    notl %eax
+; X64-NEXT:    movd %eax, %xmm0
+; X64-NEXT:    movdqa %xmm0, %xmm1
+; X64-NEXT:    psrlw $4, %xmm1
+; X64-NEXT:    movdqa {{.*#+}} xmm2 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
+; X64-NEXT:    pand %xmm2, %xmm1
+; X64-NEXT:    pand %xmm2, %xmm0
+; X64-NEXT:    psllw $4, %xmm0
+; X64-NEXT:    por %xmm1, %xmm0
+; X64-NEXT:    movdqa %xmm0, %xmm1
+; X64-NEXT:    psrlw $2, %xmm1
+; X64-NEXT:    movdqa {{.*#+}} xmm2 = [51,51,51,51,51,51,51,51,51,51,51,51,51,51,51,51]
+; X64-NEXT:    pand %xmm2, %xmm1
+; X64-NEXT:    pand %xmm2, %xmm0
+; X64-NEXT:    psllw $2, %xmm0
+; X64-NEXT:    por %xmm1, %xmm0
+; X64-NEXT:    movdqa %xmm0, %xmm1
+; X64-NEXT:    psrlw $1, %xmm1
+; X64-NEXT:    movdqa {{.*#+}} xmm2 = [85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85]
+; X64-NEXT:    pand %xmm2, %xmm1
+; X64-NEXT:    pand %xmm2, %xmm0
+; X64-NEXT:    paddb %xmm0, %xmm0
+; X64-NEXT:    por %xmm1, %xmm0
+; X64-NEXT:    movd %xmm0, %eax
+; X64-NEXT:    movw %ax, (%rsi)
+; X64-NEXT:    retq
+;
+; X86XOP-LABEL: PR250985:
+; X86XOP:       # %bb.0:
+; X86XOP-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86XOP-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86XOP-NEXT:    vpxor %xmm0, %xmm0, %xmm0
+; X86XOP-NEXT:    vpcomneqb (%ecx), %xmm0, %xmm0
+; X86XOP-NEXT:    vpshufb {{.*#+}} xmm0 = xmm0[15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0]
+; X86XOP-NEXT:    vpmovmskb %xmm0, %ecx
+; X86XOP-NEXT:    movw %cx, (%eax)
+; X86XOP-NEXT:    retl
+;
+; X86GFNI-LABEL: PR250985:
+; X86GFNI:       # %bb.0:
+; X86GFNI-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86GFNI-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86GFNI-NEXT:    vmovdqu (%ecx), %xmm0
+; X86GFNI-NEXT:    vptestmb %xmm0, %xmm0, %k1
+; X86GFNI-NEXT:    vpternlogd {{.*#+}} zmm0 {%k1} {z} = -1
+; X86GFNI-NEXT:    vpshufd {{.*#+}} zmm0 = zmm0[3,2,1,0,7,6,5,4,11,10,9,8,15,14,13,12]
+; X86GFNI-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm0[6,7,4,5,2,3,0,1]
+; X86GFNI-NEXT:    vptestmd %zmm0, %zmm0, %k0
+; X86GFNI-NEXT:    kmovw %k0, (%eax)
+; X86GFNI-NEXT:    vzeroupper
+; X86GFNI-NEXT:    retl
+;
+; X64GFNI-LABEL: PR250985:
+; X64GFNI:       # %bb.0:
+; X64GFNI-NEXT:    vmovdqu (%rdi), %xmm0
+; X64GFNI-NEXT:    vptestmb %xmm0, %xmm0, %k1
+; X64GFNI-NEXT:    vpternlogd {{.*#+}} zmm0 {%k1} {z} = -1
+; X64GFNI-NEXT:    vpshufd {{.*#+}} zmm0 = zmm0[3,2,1,0,7,6,5,4,11,10,9,8,15,14,13,12]
+; X64GFNI-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm0[6,7,4,5,2,3,0,1]
+; X64GFNI-NEXT:    vptestmd %zmm0, %zmm0, %k0
+; X64GFNI-NEXT:    kmovw %k0, (%rsi)
+; X64GFNI-NEXT:    vzeroupper
+; X64GFNI-NEXT:    retq
+;
+; BMM-LABEL: PR250985:
+; BMM:       # %bb.0:
+; BMM-NEXT:    vmovdqu (%rdi), %xmm0
+; BMM-NEXT:    vptestmb %xmm0, %xmm0, %k1
+; BMM-NEXT:    vpternlogd {{.*#+}} zmm0 {%k1} {z} = -1
+; BMM-NEXT:    vpshufd {{.*#+}} zmm0 = zmm0[3,2,1,0,7,6,5,4,11,10,9,8,15,14,13,12]
+; BMM-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm0[6,7,4,5,2,3,0,1]
+; BMM-NEXT:    vptestmd %zmm0, %zmm0, %k0
+; BMM-NEXT:    kmovw %k0, (%rsi)
+; BMM-NEXT:    vzeroupper
+; BMM-NEXT:    retq
+  %v = load <16 x i8>, ptr %in, align 1
+  %cmp = icmp ne <16 x i8> %v, zeroinitializer
+  %bc = bitcast <16 x i1> %cmp to <2 x i8>
+  %rev = tail call <2 x i8> @llvm.bitreverse.v2i8(<2 x i8> %bc)
+  store <2 x i8> %rev, ptr %out, align 1
+  ret void
+}
