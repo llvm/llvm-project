@@ -471,10 +471,11 @@ void CIRGenFunction::emitStoreThroughLValue(RValue src, LValue dst,
       // Read/modify/write the vector, inserting the new element
       const mlir::Location loc = dst.getVectorPointer().getLoc();
       const mlir::Value vector =
-          builder.createLoad(loc, dst.getVectorAddress());
+          builder.createLoad(loc, dst.getVectorAddress(), dst.isVolatile());
       const mlir::Value newVector = builder.createInsertElement(
           loc, vector, src.getValue(), dst.getVectorIdx());
-      builder.createStore(loc, newVector, dst.getVectorAddress());
+      builder.createStore(loc, newVector, dst.getVectorAddress(),
+                          dst.isVolatileQualified());
       return;
     }
 
@@ -938,7 +939,7 @@ RValue CIRGenFunction::emitLoadOfLValue(LValue lv, SourceLocation loc) {
 
   if (lv.isVectorElt()) {
     const mlir::Value load =
-        builder.createLoad(getLoc(loc), lv.getVectorAddress());
+        builder.createLoad(getLoc(loc), lv.getVectorAddress(), lv.isVolatile());
     return RValue::get(
         builder.createExtractElement(getLoc(loc), load, lv.getVectorIdx()));
   }
@@ -1780,7 +1781,9 @@ CIRGenFunction::emitArraySubscriptExpr(const clang::ArraySubscriptExpr *e) {
 
 mlir::Value CIRGenFunction::emitMatrixIndexExpr(const Expr *e) {
   mlir::Value idx = emitScalarExpr(e);
-  return builder.createIntCast(idx, uIntPtrTy);
+  const uint64_t maxPtrWidth =
+      getContext().getTargetInfo().getMaxPointerWidth();
+  return builder.createIntCast(idx, builder.getUIntNTy(maxPtrWidth));
 }
 
 LValue CIRGenFunction::emitMatrixSubscriptExpr(const MatrixSubscriptExpr *e) {
@@ -2453,8 +2456,11 @@ CIRGenFunction::getOrCreateOpaqueRValueMapping(const OpaqueValueExpr *e) {
 
 LValue CIRGenFunction::emitCompoundLiteralLValue(const CompoundLiteralExpr *e) {
   if (e->isFileScope()) {
-    cgm.errorNYI(e->getSourceRange(), "emitCompoundLiteralLValue: FileScope");
-    return {};
+    cir::GlobalOp globalOp = cgm.getAddrOfConstantCompoundLiteral(e);
+    mlir::Value addr = builder.createGetGlobal(globalOp);
+    CharUnits align = CharUnits::fromQuantity(globalOp.getAlignment().value());
+    return makeAddrLValue(Address(addr, align), e->getType(),
+                          AlignmentSource::Decl);
   }
 
   if (e->getType()->isVariablyModifiedType())
@@ -2716,20 +2722,12 @@ RValue CIRGenFunction::emitCall(clang::QualType calleeTy,
     if (const auto *md =
             dyn_cast_if_present<CXXMethodDecl>(oce->getCalleeDecl());
         md && md->isStatic()) {
-      // C++23 static-member operators (`static operator()` /
-      // `static operator[]`) produce a CXXOperatorCallExpr whose first
-      // argument is the object expression even though the operator is
-      // static.  Emit the object for its side effects and drop it before
-      // walking the parameter arguments.  When the object's type is not the
-      // operator's unqualified class and the address spaces match, Sema
-      // converts it with a CK_NoOp cast, which for an inherited operator
-      // changes the record type without a derived-to-base conversion.  The
-      // object is discarded, so emit it without that cast rather than retype
-      // its address.
       const Expr *object = e->getArg(0);
       if (const auto *ice = dyn_cast<ImplicitCastExpr>(object);
           ice && ice->getCastKind() == CK_NoOp)
         object = ice->getSubExpr();
+      // If we're calling a static operator, we need to emit the object argument
+      // and ignore it.
       emitIgnoredExpr(object);
       arguments = llvm::drop_begin(arguments, 1);
     }

@@ -70,7 +70,7 @@ std::optional<DataLayout> getDataLayout(Operation *op, bool allowDefault) {
 
 ComputeRegionOp buildComputeRegion(Location loc, ValueRange launchArgs,
                                    ValueRange inputArgs, llvm::StringRef origin,
-                                   Region &regionToClone,
+                                   ParMapping parMapping, Region &regionToClone,
                                    RewriterBase &rewriter, IRMapping &mapping,
                                    ValueRange output,
                                    FlatSymbolRefAttr kernelFuncName,
@@ -79,9 +79,9 @@ ComputeRegionOp buildComputeRegion(Location loc, ValueRange launchArgs,
   SmallVector<Type> resultTypes;
   for (auto val : output)
     resultTypes.push_back(val.getType());
-  auto computeRegion =
-      ComputeRegionOp::create(rewriter, loc, resultTypes, launchArgs, inputArgs,
-                              stream, origin, kernelFuncName, kernelModuleName);
+  auto computeRegion = ComputeRegionOp::create(
+      rewriter, loc, resultTypes, launchArgs, inputArgs, stream, origin,
+      kernelFuncName, kernelModuleName, parMapping);
 
   assert(!regionToClone.getBlocks().empty() &&
          "empty region for acc.compute_region");

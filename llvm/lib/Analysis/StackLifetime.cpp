@@ -129,14 +129,11 @@ void StackLifetime::collectMarkers() {
                     BlockMarkerSet.begin()->getSecond());
     } else {
       // Scan the BB to determine the marker order.
-      for (const Instruction &I : *BB) {
-        const IntrinsicInst *II = dyn_cast<IntrinsicInst>(&I);
-        if (!II)
-          continue;
-        auto It = BlockMarkerSet.find(II);
+      for (const auto &II : make_isa_range<IntrinsicInst>(*BB)) {
+        auto It = BlockMarkerSet.find(&II);
         if (It == BlockMarkerSet.end())
           continue;
-        ProcessMarker(II, It->getSecond());
+        ProcessMarker(&II, It->getSecond());
       }
     }
 
@@ -360,9 +357,8 @@ void StackLifetime::print(raw_ostream &OS) {
 PreservedAnalyses StackLifetimePrinterPass::run(Function &F,
                                                 FunctionAnalysisManager &AM) {
   SmallVector<const AllocaInst *, 8> Allocas;
-  for (auto &I : instructions(F))
-    if (const AllocaInst *AI = dyn_cast<AllocaInst>(&I))
-      Allocas.push_back(AI);
+  for (const auto &AI : make_isa_range<AllocaInst>(instructions(F)))
+    Allocas.push_back(&AI);
   StackLifetime SL(F, Allocas, Type);
   SL.run();
   SL.print(OS);

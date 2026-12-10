@@ -72,6 +72,7 @@ public:
 
 protected:
   lldb::StateType m_state = lldb::StateType::eStateInvalid;
+  bool m_suspended = false;
   std::string m_name;
   bool m_single_stepping = false;
   lldb::addr_t m_single_step_start_pc = LLDB_INVALID_ADDRESS;

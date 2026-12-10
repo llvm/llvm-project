@@ -432,7 +432,8 @@ LogicalResult spirv::CompositeConstructOp::verify() {
   SmallVector<unsigned> sizes;
   for (Value component : constituents) {
     if (!isa<VectorType>(component.getType()) &&
-        !component.getType().isIntOrFloat())
+        !component.getType().isIntOrFloat() &&
+        !isa<::mlir::MXI8Type>(component.getType()))
       return emitOpError("operand type mismatch: expected operand to have "
                          "a scalar or vector type, but provided ")
              << component.getType();
@@ -2423,25 +2424,16 @@ LogicalResult spirv::GLLdexpOp::verify() {
 }
 
 //===----------------------------------------------------------------------===//
-// spirv.CL.fract
+// spirv.CL.frexp
 //===----------------------------------------------------------------------===//
 
-static LogicalResult verifyCLPointerStorageClass(Operation *op, Value ptr,
-                                                 StringRef name) {
-  auto storageClass = cast<spirv::PointerType>(ptr.getType()).getStorageClass();
-  if (!llvm::is_contained(
-          {spirv::StorageClass::CrossWorkgroup, spirv::StorageClass::Workgroup,
-           spirv::StorageClass::Function, spirv::StorageClass::Generic},
-          storageClass))
-    return op->emitOpError()
-           << name
-           << " must point to CrossWorkgroup, Workgroup, Function, or Generic "
-              "storage";
+LogicalResult spirv::CLFrexpOp::verify() {
+  Type expType = cast<spirv::PointerType>(getExp().getType()).getPointeeType();
+  if (!getElementTypeOrSelf(expType).isInteger(32) ||
+      failed(verifyCompatibleShape(expType, getX().getType())))
+    return emitOpError("exp must point to a 32-bit integer scalar or vector "
+                       "with the same number of components as x");
   return success();
-}
-
-LogicalResult spirv::CLFractOp::verify() {
-  return verifyCLPointerStorageClass(getOperation(), getPtr(), "ptr");
 }
 
 //===----------------------------------------------------------------------===//
@@ -2469,14 +2461,6 @@ LogicalResult spirv::CLPownOp::verify() {
 LogicalResult spirv::CLRootnOp::verify() {
   return verifyFloatIntegerBuiltin(getOperation(), getX().getType(),
                                    getN().getType());
-}
-
-//===----------------------------------------------------------------------===//
-// spirv.CL.sincos
-//===----------------------------------------------------------------------===//
-
-LogicalResult spirv::CLSincosOp::verify() {
-  return verifyCLPointerStorageClass(getOperation(), getCosval(), "cosval");
 }
 
 //===----------------------------------------------------------------------===//

@@ -22,21 +22,21 @@ define half @f(float %fx, half %y, half %z, ptr %p) {
 ; CHECK-NEXT:    .cfi_offset fs3, -56
 ; CHECK-NEXT:    mv s0, a0
 ; CHECK-NEXT:    fmv.s fs0, fa2
-; CHECK-NEXT:    fmv.s fs2, fa1
+; CHECK-NEXT:    fmv.s fs1, fa1
 ; CHECK-NEXT:    call __truncsfhf2
-; CHECK-NEXT:    fmv.s fs1, fa0
-; CHECK-NEXT:    fmv.s fa0, fs2
-; CHECK-NEXT:    call __extendhfsf2
-; CHECK-NEXT:    fmv.s fs3, fa0
+; CHECK-NEXT:    fmv.s fs2, fa0
 ; CHECK-NEXT:    fmv.s fa0, fs1
 ; CHECK-NEXT:    call __extendhfsf2
-; CHECK-NEXT:    fmv.s fs1, fa0
+; CHECK-NEXT:    fmv.s fs3, fa0
+; CHECK-NEXT:    fmv.s fa0, fs2
+; CHECK-NEXT:    call __extendhfsf2
+; CHECK-NEXT:    fmv.s fs2, fa0
 ; CHECK-NEXT:    flt.s s1, fa0, fs3
 ; CHECK-NEXT:    fmul.s fa0, fa0, fs3
 ; CHECK-NEXT:    call __truncsfhf2
 ; CHECK-NEXT:    bnez s1, .LBB0_2
 ; CHECK-NEXT:  # %bb.1:
-; CHECK-NEXT:    fmv.x.w a0, fs2
+; CHECK-NEXT:    fmv.x.w a0, fs1
 ; CHECK-NEXT:    j .LBB0_3
 ; CHECK-NEXT:  .LBB0_2:
 ; CHECK-NEXT:    fmv.x.w a0, fa0
@@ -44,12 +44,12 @@ define half @f(float %fx, half %y, half %z, ptr %p) {
 ; CHECK-NEXT:    sh a0, 0(s0)
 ; CHECK-NEXT:    fmv.s fa0, fs0
 ; CHECK-NEXT:    call __extendhfsf2
-; CHECK-NEXT:    feq.s a0, fs1, fs1
+; CHECK-NEXT:    feq.s a0, fs2, fs2
 ; CHECK-NEXT:    feq.s a1, fa0, fa0
 ; CHECK-NEXT:    and a0, a0, a1
 ; CHECK-NEXT:    beqz a0, .LBB0_5
 ; CHECK-NEXT:  # %bb.4:
-; CHECK-NEXT:    fmax.s fa0, fs1, fa0
+; CHECK-NEXT:    fmax.s fa0, fs2, fa0
 ; CHECK-NEXT:    j .LBB0_6
 ; CHECK-NEXT:  .LBB0_5:
 ; CHECK-NEXT:    lui a0, 523264

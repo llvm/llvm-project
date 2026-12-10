@@ -13,7 +13,7 @@
 define void @test_bsr0init() {
 ; CHECK-LABEL: test_bsr0init:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    bsrinit %bsr0 # encoding: [0xc4,0xe2,0xfb,0x49,0xc0]
+; CHECK-NEXT:    bsrinit # encoding: [0xc4,0xe2,0xfb,0x49,0xc0]
 ; CHECK-NEXT:    retq # encoding: [0xc3]
   call void @llvm.x86.acev1.bsr0init()
   ret void
