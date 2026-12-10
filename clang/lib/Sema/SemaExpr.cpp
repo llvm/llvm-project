@@ -19156,8 +19156,10 @@ static void EvaluateAndDiagnoseImmediateInvocation(
       return;
     SemaRef.Diag(CE->getBeginLoc(), diag::err_invalid_consteval_call)
         << FD << FD->isConsteval();
-    if (auto Context =
-            SemaRef.InnermostDeclarationWithDelayedImmediateInvocations()) {
+    if (std::optional<
+            Sema::ExpressionEvaluationContextRecord::InitializationContext>
+            Context =
+                SemaRef.InnermostDeclarationWithDelayedImmediateInvocations()) {
       SemaRef.Diag(Context->Loc, diag::note_invalid_consteval_initializer)
           << Context->Decl;
       SemaRef.Diag(Context->Decl->getBeginLoc(), diag::note_declared_at);
@@ -19292,8 +19294,10 @@ static void diagnoseInvalidImmediateConstantExpr(Sema &SemaRef, Expr *E) {
       << ND << isa<CXXRecordDecl>(ND) << FD->isConsteval();
   if (!FD->getBuiltinID())
     SemaRef.Diag(ND->getLocation(), diag::note_declared_at);
-  if (auto Context =
-          SemaRef.InnermostDeclarationWithDelayedImmediateInvocations()) {
+  if (std::optional<
+          Sema::ExpressionEvaluationContextRecord::InitializationContext>
+          Context =
+              SemaRef.InnermostDeclarationWithDelayedImmediateInvocations()) {
     SemaRef.Diag(Context->Loc, diag::note_invalid_consteval_initializer)
         << Context->Decl;
     SemaRef.Diag(Context->Decl->getBeginLoc(), diag::note_declared_at);
