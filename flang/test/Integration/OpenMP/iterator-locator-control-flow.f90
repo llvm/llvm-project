@@ -37,7 +37,7 @@ end
 ! CHECK-SAME: ptr {{[^%]*}}%[[A:[0-9]+]],
 ! CHECK: omp.iterator.region:
 ! CHECK: phi i64
-! CHECK: getelementptr [10 x i32], ptr %[[A]]
+! CHECK: getelementptr [4 x i8], ptr %[[A]]
 ! CHECK: %[[P:.*]] = load ptr, ptr
 ! CHECK: omp.iterator.region.cont:
 ! CHECK: %[[PI:.*]] = ptrtoint ptr %[[P]] to i64
@@ -57,7 +57,7 @@ end
 ! CHECK-SAME: ptr {{[^%]*}}%[[A:[0-9]+]],
 ! CHECK: omp.iterator.region:
 ! CHECK: phi i64
-! CHECK: getelementptr [10 x i32], ptr %[[A]]
+! CHECK: getelementptr [4 x i8], ptr %[[A]]
 ! CHECK: %[[P:.*]] = load ptr, ptr
 ! CHECK: %[[LEN:.*]] = mul i64 %{{.*}}, 4
 ! CHECK: omp.iterator.region.cont:
@@ -79,7 +79,7 @@ end
 ! CHECK-SAME: ptr {{[^%]*}}%[[A:[0-9]+]],
 ! CHECK: omp.iterator.region:
 ! CHECK: call void @_QMmPfa(
-! CHECK: getelementptr [10 x i32], ptr %[[A]]
+! CHECK: getelementptr [4 x i8], ptr %[[A]]
 ! CHECK: %[[P:.*]] = load ptr, ptr
 ! CHECK: omp.iterator.region{{[0-9]+}}:
 ! CHECK: call void @free(

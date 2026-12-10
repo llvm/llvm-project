@@ -12,7 +12,15 @@ add_mlir_dialect_library(MLIRMemRefDialect
   MLIRMemRefOpsIncGen
   MLIRMemoryAccessOpInterfacesIncGen
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRBufferizationDialect>"
+  "$<COMPILE_ONLY:MLIRConvertToEmitC>"
+  "$<COMPILE_ONLY:MLIRConvertToLLVMInterface>"
+  "$<COMPILE_ONLY:MLIRRuntimeVerifiableOpInterface>"
+  PUBLIC
+  # MemRefOps.h.inc includes AlignmentAttrInterface.h.
+  "$<COMPILE_ONLY:MLIRAlignmentAttrInterface>"
   MLIRArithDialect
   MLIRArithUtils
   MLIRControlFlowInterfaces

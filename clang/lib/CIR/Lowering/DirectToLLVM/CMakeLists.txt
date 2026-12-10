@@ -15,10 +15,8 @@ add_clang_library(clangCIRLoweringDirectToLLVM
   LowerToLLVMOpenCLMetadata.cpp
 
   DEPENDS
+  # CIRLowering is not published; each consumer lists it.
   CIRLowering
-  MLIRCIREnumsGen
-  MLIRCIRPassIncGen
-  mlir-headers
 
   LINK_LIBS
   clangCIRLoweringCommon

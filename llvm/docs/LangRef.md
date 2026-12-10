@@ -379,7 +379,7 @@ added in the future:
     the [High-Performance Erlang
     (HiPE)](http://www.it.uu.se/research/group/hipe/) compiler, *the*
     native code compiler of the [Ericsson's Open Source Erlang/OTP
-    system](http://www.erlang.org/download.shtml). It uses more
+    system](https://www.erlang.org/downloads). It uses more
     registers for argument passing than the ordinary C calling
     convention and defines no callee-saved registers. The calling
     convention properly supports {ref}`tail call optimization <tail call section>` but requires
@@ -419,7 +419,8 @@ added in the future:
     - On RISC-V the callee preserves x8-x31 except the x28 register and the
       return registers, if any.
 
-    - On LoongArch the callee preserves r4-r31 except r12-r15 and r20-r21 registers.
+    - On LoongArch the callee preserves r4-r31 except r12-r15 and r20-r21
+      registers and the return registers, if any.
 
     The idea behind this convention is to support calls to runtime functions
     that have a hot path and a cold path. The hot path is usually a small piece
@@ -9015,7 +9016,7 @@ metadata objects (See the {ref}`metadata_callgraph` section) with each
 
 While `!callee_type` and `!callgraph` are private to the Call Graph Section
 pipeline and contain no offsets, LLVM's
-[Control Flow Integrity (CFI)](https://clang.org/docs/ControlFlowIntegrity.html)
+[Control Flow Integrity (CFI)](https://clang.llvm.org/docs/ControlFlowIntegrity.html)
 uses a structurally similar `!type` metadata in its implementation (See
 {doc}`TypeMetadata`), which shares the same type identifier format but includes a
 leading offset for vtable compatibility.
@@ -9065,7 +9066,7 @@ identifier as `MDString`.
 
 While `!callgraph` metadata is structurally similar to LLVM's `!type` metadata
 (which is used by [Control Flow Integrity
-(CFI)](https://clang.org/docs/ControlFlowIntegrity.html) and Whole Program
+(CFI)](https://clang.llvm.org/docs/ControlFlowIntegrity.html) and Whole Program
 Devirtualization), they serve different purposes:
 
 - `!type` (CFI): Contains an offset (e.g., `!{i64 0, !"_ZTSFvvE.generalized"}`)

@@ -651,6 +651,13 @@ LogicalResult MultiDimReductionOp::verify() {
                          << " is incompatible with source type "
                          << getSourceVectorType();
 
+  // Verify supported reduction kind.
+  Type eltType = getSourceVectorType().getElementType();
+  if (!isSupportedCombiningKind(getKind(), eltType))
+    return emitOpError("unsupported reduction type ")
+           << eltType << " for kind '" << stringifyCombiningKind(getKind())
+           << "'";
+
   return success();
 }
 
@@ -690,15 +697,11 @@ struct ElideUnitDimsInMultiDimReduction
 
     // Vector mask setup.
     OpBuilder::InsertionGuard guard(rewriter);
-    Operation *rootOp;
+    Operation *rootOp = getMaskingOpOrSelf(reductionOp);
+    rewriter.setInsertionPoint(rootOp);
     Value mask;
-    if (reductionOp.isMasked()) {
-      rewriter.setInsertionPoint(reductionOp.getMaskingOp());
-      rootOp = reductionOp.getMaskingOp();
+    if (reductionOp.isMasked())
       mask = reductionOp.getMaskingOp().getMask();
-    } else {
-      rootOp = reductionOp;
-    }
 
     Location loc = reductionOp.getLoc();
     Value acc = reductionOp.getAcc();
@@ -849,17 +852,11 @@ struct ElideSingleElementReduction : public OpRewritePattern<ReductionOp> {
                                 PatternRewriter &rewriter) const override {
     // Vector mask setup.
     OpBuilder::InsertionGuard guard(rewriter);
-    auto maskableOp =
-        cast<vector::MaskableOpInterface>(reductionOp.getOperation());
-    Operation *rootOp;
+    Operation *rootOp = getMaskingOpOrSelf(reductionOp);
+    rewriter.setInsertionPoint(rootOp);
     Value mask;
-    if (maskableOp.isMasked()) {
-      rewriter.setInsertionPoint(maskableOp.getMaskingOp());
-      rootOp = maskableOp.getMaskingOp();
-      mask = maskableOp.getMaskingOp().getMask();
-    } else {
-      rootOp = reductionOp;
-    }
+    if (reductionOp.isMasked())
+      mask = reductionOp.getMaskingOp().getMask();
 
     auto vectorType = reductionOp.getSourceVectorType();
     if (vectorType.getRank() != 0 && vectorType.getDimSize(0) != 1)
@@ -8831,6 +8828,13 @@ Operation *mlir::vector::maskOperation(OpBuilder &builder,
   return MaskOp::create(builder, maskableOp->getLoc(),
                         maskableOp->getResultTypes(), mask, maskableOp,
                         createMaskOpRegion);
+}
+
+Operation *mlir::vector::getMaskingOpOrSelf(Operation *op) {
+  auto maskableOp = dyn_cast<MaskableOpInterface>(op);
+  if (maskableOp && maskableOp.isMasked())
+    return maskableOp.getMaskingOp();
+  return op;
 }
 
 /// Creates a vector select operation that picks values from `newValue` or

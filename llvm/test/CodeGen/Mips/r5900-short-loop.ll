@@ -1,5 +1,6 @@
 ; RUN: llc -mtriple=mips64el -mcpu=r5900 < %s | FileCheck %s -check-prefix=FIX
 ; RUN: llc -mtriple=mips64el -mcpu=r5900 -mattr=-fix-r5900 < %s | FileCheck %s -check-prefix=NOFIX
+; RUN: llc -mtriple=mipsel -mcpu=r5900 < %s | FileCheck %s -check-prefix=FIX32
 ;
 ; Test R5900 short loop erratum fix.
 ; The R5900 has a hardware bug where short loops (6 instructions or fewer)
@@ -67,4 +68,80 @@ loop:
 
 exit:
   ret i32 %add
+}
+
+; An empty inline asm emits no instructions, so this loop is still short.
+; FIX32-LABEL: test_short_loop_empty_asm:
+; FIX32:       {{[$.]}}BB{{[0-9]+}}_1:
+; FIX32:       bnez
+; FIX32-NEXT:  nop
+define void @test_short_loop_empty_asm(ptr %p, i32 %n, i32 %k) {
+entry:
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %entry ], [ %inc, %loop ]
+  %q = phi ptr [ %p, %entry ], [ %q1, %loop ]
+  %v = load volatile i32, ptr %q
+  %w = add i32 %v, %k
+  store volatile i32 %w, ptr %q
+  call void asm sideeffect "", ""()
+  %q1 = getelementptr i32, ptr %q, i32 1
+  %inc = add i32 %i, 1
+  %cmp = icmp ne i32 %inc, %n
+  br i1 %cmp, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+; Labels, directives and comments in inline asm emit no instructions either.
+; FIX32-LABEL: test_short_loop_asm_no_insns:
+; FIX32:       {{[$.]}}BB{{[0-9]+}}_1:
+; FIX32:       bnez
+; FIX32-NEXT:  nop
+define void @test_short_loop_asm_no_insns(ptr %p, i32 %n, i32 %k) {
+entry:
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %entry ], [ %inc, %loop ]
+  %q = phi ptr [ %p, %entry ], [ %q1, %loop ]
+  %v = load volatile i32, ptr %q
+  %w = add i32 %v, %k
+  store volatile i32 %w, ptr %q
+  call void asm sideeffect "1:\0A\09.set push # c\0A\09.set pop; x = 1", ""()
+  %q1 = getelementptr i32, ptr %q, i32 1
+  %inc = add i32 %i, 1
+  %cmp = icmp ne i32 %inc, %n
+  br i1 %cmp, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+; Two instructions in inline asm make the loop long enough to fill the delay
+; slot.
+; FIX32-LABEL: test_long_loop_asm:
+; FIX32:       {{[$.]}}BB{{[0-9]+}}_1:
+; FIX32:       bnez
+; FIX32-NEXT:  addiu
+define void @test_long_loop_asm(ptr %p, i32 %n, i32 %k) {
+entry:
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %entry ], [ %inc, %loop ]
+  %q = phi ptr [ %p, %entry ], [ %q1, %loop ]
+  %v = load volatile i32, ptr %q
+  %w = add i32 %v, %k
+  store volatile i32 %w, ptr %q
+  call void asm sideeffect "1: sync\0A\09sync", ""()
+  %q1 = getelementptr i32, ptr %q, i32 1
+  %inc = add i32 %i, 1
+  %cmp = icmp ne i32 %inc, %n
+  br i1 %cmp, label %loop, label %exit
+
+exit:
+  ret void
 }

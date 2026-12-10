@@ -16,6 +16,7 @@
 #include "mlir/IR/Threading.h"
 #include "mlir/Pass/Pass.h"
 #include "mlir/Pass/PassInstrumentation.h"
+#include "mlir/Support/ToolUtilities.h"
 #include "gtest/gtest.h"
 
 #include <array>
@@ -582,4 +583,45 @@ TEST(PassManagerTest, PassInitialization) {
   EXPECT_TRUE(succeeded(pm.run(module.get())));
 }
 
+TEST(PassManagerTest, ReproducerGeneration) {
+  MLIRContext context;
+  OwningOpRef<ModuleOp> module(ModuleOp::create(UnknownLoc::get(&context)));
+
+  std::string output;
+  llvm::raw_string_ostream os(output);
+  ReproducerStreamFactory factory = makeReproducerStreamFactory(os);
+
+  // Copies of the factory share the stream and the split marker state.
+  auto pm1 = PassManager::on<ModuleOp>(&context);
+  auto pm2 = PassManager::on<ModuleOp>(&context);
+  pm1.enableReproducerGeneration(factory);
+  pm2.enableReproducerGeneration(factory);
+  EXPECT_TRUE(succeeded(pm1.run(module.get())));
+  EXPECT_EQ(StringRef(output).count("mlir_reproducer"), 1u);
+  EXPECT_EQ(StringRef(output).count(kDefaultSplitMarker), 0u);
+  EXPECT_TRUE(succeeded(pm2.run(module.get())));
+  EXPECT_EQ(StringRef(output).count("mlir_reproducer"), 2u);
+  EXPECT_EQ(StringRef(output).count(kDefaultSplitMarker), 1u);
+
+  // An empty factory disables the generation.
+  size_t size = output.size();
+  pm1.enableReproducerGeneration(ReproducerStreamFactory());
+  EXPECT_TRUE(succeeded(pm1.run(module.get())));
+  EXPECT_EQ(output.size(), size);
+
+  // The run fails when the factory fails to create a stream.
+  std::string diagnostic;
+  ScopedDiagnosticHandler handler(&context, [&](Diagnostic &diag) {
+    diagnostic = diag.str();
+    return success();
+  });
+  pm1.enableReproducerGeneration(
+      [](std::string &error) -> std::unique_ptr<ReproducerStream> {
+        error = "no stream";
+        return nullptr;
+      });
+  EXPECT_TRUE(failed(pm1.run(module.get())));
+  EXPECT_EQ(diagnostic, "failed to create output stream: no stream");
+  EXPECT_EQ(output.size(), size);
+}
 } // namespace

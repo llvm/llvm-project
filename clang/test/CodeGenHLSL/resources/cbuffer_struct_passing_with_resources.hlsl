@@ -58,22 +58,22 @@ void case1() {
 // CHECK: %sc1 = alloca %struct.MyStructWithCounter, align 4
 
 // s1.a - copy from cbuffer
-// CHECK-NEXT: [[S1_A_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr %s1, i32 0, i32 0
+// CHECK-NEXT: [[S1_A_PTR:%.*]] = getelementptr inbounds i8, ptr %s1, i32 0
 // CHECK-NEXT: [[CBUF_LOAD_A:%.*]] = load i32, ptr addrspace(2) @cbs, align 4
 // CHECK-NEXT: store i32 [[CBUF_LOAD_A]], ptr [[S1_A_PTR]], align 4
 
 // s1.Buf - use global resource @cbs.Buf
-// CHECK-NEXT: [[S1_BUF_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr %s1, i32 0, i32 1
+// CHECK-NEXT: [[S1_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr %s1, i32 4
 // CHECK-NEXT: store ptr @cbs.Buf, ptr [[S1_BUF_PTR]], align 4
 
   MyStruct s1 = cbs;
 
 // sc1.StructBuf - use global resource @cbsWithCounter.StructBuf
-// CHECK-NEXT: [[SC1_STRUCT_BUF_PTR:%.*]] = getelementptr inbounds %struct.MyStructWithCounter, ptr %sc1, i32 0, i32 0
+// CHECK-NEXT: [[SC1_STRUCT_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr %sc1, i32 0
 // CHECK-NEXT: store ptr @cbsWithCounter.StructBuf, ptr [[SC1_STRUCT_BUF_PTR]], align 4
 
 // sc1.f - copy from cbuffer
-// CHECK-NEXT: [[SC1_F_PTR:%.*]] = getelementptr inbounds %struct.MyStructWithCounter, ptr %sc1, i32 0, i32 1
+// CHECK-NEXT: [[SC1_F_PTR:%.*]] = getelementptr inbounds i8, ptr %sc1, i32 8
 // CHECK-NEXT: [[CBUF_LOAD_F:%.*]] = load float, ptr addrspace(2) @cbsWithCounter, align 4
 // CHECK-NEXT: store float [[CBUF_LOAD_F]], ptr [[SC1_F_PTR]], align 4
   
@@ -89,12 +89,12 @@ void case2() {
 // CHECK-NEXT: [[TMP2:%.*]] = alloca %struct.MyStructWithCounter, align 4
 
 // s2.a - copy from cbuffer
-// CHECK-NEXT: [[S2_A_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr %s2, i32 0, i32 0
+// CHECK-NEXT: [[S2_A_PTR:%.*]] = getelementptr inbounds i8, ptr %s2, i32 0
 // CHECK-NEXT: [[CBUF_LOAD_A:%.*]] = load i32, ptr addrspace(2) @cbs, align 4
 // CHECK-NEXT: store i32 [[CBUF_LOAD_A]], ptr [[S2_A_PTR]], align 4
 
 // s2.Buf - use global resource @cbs.Buf
-// CHECK-NEXT: [[S2_BUF_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr %s2, i32 0, i32 1
+// CHECK-NEXT: [[S2_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr %s2, i32 4
 // CHECK-NEXT: store ptr @cbs.Buf, ptr [[S2_BUF_PTR]], align 4
 
 // result of the assignment expression passed along in a temporary
@@ -104,11 +104,11 @@ void case2() {
   s2 = cbs;
 
 // sc2.StructBuf - use global resource @cbsWithCounter.StructBuf
-// CHECK-NEXT: [[SC2_STRUCT_BUF_PTR:%.*]] = getelementptr inbounds %struct.MyStructWithCounter, ptr %sc2, i32 0, i32 0
+// CHECK-NEXT: [[SC2_STRUCT_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr %sc2, i32 0
 // CHECK-NEXT: store ptr @cbsWithCounter.StructBuf, ptr [[SC2_STRUCT_BUF_PTR]], align 4
 
 // sc2.f - copy from cbuffer
-// CHECK-NEXT: [[SC2_F_PTR:%.*]] = getelementptr inbounds %struct.MyStructWithCounter, ptr %sc2, i32 0, i32 1
+// CHECK-NEXT: [[SC2_F_PTR:%.*]] = getelementptr inbounds i8, ptr %sc2, i32 8
 // CHECK-NEXT: [[CBUF_LOAD_F:%.*]] = load float, ptr addrspace(2) @cbsWithCounter, align 4
 // CHECK-NEXT: store float [[CBUF_LOAD_F]], ptr [[SC2_F_PTR]], align 4
 
@@ -126,12 +126,12 @@ void case3() {
 // CHECK: [[TMP2:%.*]] = alloca %struct.MyStructWithCounter, align 4
 
 // tmp1.a - copy from cbuffer
-// CHECK-NEXT: [[TMP1_A_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr [[TMP1]], i32 0, i32 0
+// CHECK-NEXT: [[TMP1_A_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i32 0
 // CHECK-NEXT: [[CBUF_LOAD_A:%.*]] = load i32, ptr addrspace(2) @cbs, align 4
 // CHECK-NEXT: store i32 [[CBUF_LOAD_A]], ptr [[TMP1_A_PTR]], align 4
 
 // tmp1.Buf - use global resource @cbs.Buf
-// CHECK-NEXT: [[TMP1_BUF_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr [[TMP1]], i32 0, i32 1
+// CHECK-NEXT: [[TMP1_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i32 4
 // CHECK-NEXT: store ptr @cbs.Buf, ptr [[TMP1_BUF_PTR]], align 4
 
 // call useMyStruct with the temporary
@@ -140,11 +140,11 @@ void case3() {
   useMyStruct(cbs); 
 
 // tmp2.StructBuf - use global resource @cbsWithCounter.StructBuf
-// CHECK-NEXT: [[TMP2_STRUCT_BUF_PTR:%.*]] = getelementptr inbounds %struct.MyStructWithCounter, ptr [[TMP2]], i32 0, i32 0
+// CHECK-NEXT: [[TMP2_STRUCT_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i32 0
 // CHECK-NEXT: store ptr @cbsWithCounter.StructBuf, ptr [[TMP2_STRUCT_BUF_PTR]], align 4
 
 // tmp2.f - copy from cbuffer
-// CHECK-NEXT: [[TMP2_F_PTR:%.*]] = getelementptr inbounds %struct.MyStructWithCounter, ptr [[TMP2]], i32 0, i32 1
+// CHECK-NEXT: [[TMP2_F_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i32 8
 // CHECK-NEXT: [[CBUF_LOAD_F:%.*]] = load float, ptr addrspace(2) @cbsWithCounter, align 4
 // CHECK-NEXT: store float [[CBUF_LOAD_F]], ptr [[TMP2_F_PTR]], align 4
 
@@ -159,48 +159,48 @@ void case4() {
 // CHECK: %w1 = alloca %struct.WrappaStruct, align 1
 
 // w1.b - copy from cbuffer
-// CHECK-NEXT: [[W1_B_PTR:%.*]] = getelementptr inbounds %struct.WrappaStruct, ptr %w1, i32 0, i32 0
+// CHECK-NEXT: [[W1_B_PTR:%.*]] = getelementptr inbounds i8, ptr %w1, i32 0
 // CHECK-NEXT: [[CBUF_LOAD_B:%.*]] = load float, ptr addrspace(2) @cbw, align 4
 // CHECK-NEXT: store float [[CBUF_LOAD_B]], ptr [[W1_B_PTR]], align 4
 
 // w1.s
-// CHECK-NEXT: [[W1_S_PTR:%.*]] = getelementptr inbounds %struct.WrappaStruct, ptr %w1, i32 0, i32 1
+// CHECK-NEXT: [[W1_S_PTR:%.*]] = getelementptr inbounds i8, ptr %w1, i32 4
 
 // w1.s[0]
-// CHECK-NEXT: [[W1_S_0_PTR:%.*]] = getelementptr inbounds [2 x %struct.MyStruct], ptr [[W1_S_PTR]], i32 0, i32 0
+// CHECK-NEXT: [[W1_S_0_PTR:%.*]] = getelementptr inbounds i8, ptr [[W1_S_PTR]], i32 0
 
 // w1.s[0].a - copy from cbuffer
-// CHECK-NEXT: [[W1_S_0_A_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr [[W1_S_0_PTR]], i32 0, i32 0
+// CHECK-NEXT: [[W1_S_0_A_PTR:%.*]] = getelementptr inbounds i8, ptr [[W1_S_0_PTR]], i32 0
 // CHECK-NEXT: [[CBUF_LOAD_S_0_A:%.*]] = load i32, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @cbw, i32 16), align 4
 // CHECK-NEXT: store i32 [[CBUF_LOAD_S_0_A]], ptr [[W1_S_0_A_PTR]], align 4
   
 // w1.s[0].Buf - use global resource @cbw.s[0].Buf
-// CHECK-NEXT: [[W1_S_0_BUF_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr [[W1_S_0_PTR]], i32 0, i32 1
+// CHECK-NEXT: [[W1_S_0_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr [[W1_S_0_PTR]], i32 4
 // CHECK-NEXT: store ptr @cbw.s.0.Buf, ptr [[W1_S_0_BUF_PTR]], align 4
 
 // w1.s[1]
-// CHECK-NEXT: [[W1_S_1_PTR:%.*]] = getelementptr inbounds [2 x %struct.MyStruct], ptr [[W1_S_PTR]], i32 0, i32 1
+// CHECK-NEXT: [[W1_S_1_PTR:%.*]] = getelementptr inbounds i8, ptr [[W1_S_PTR]], i32 8
 
 // w1.s[1].a - copy from cbuffer
-// CHECK-NEXT: [[W1_S_1_A_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr [[W1_S_1_PTR]], i32 0, i32 0
+// CHECK-NEXT: [[W1_S_1_A_PTR:%.*]] = getelementptr inbounds i8, ptr [[W1_S_1_PTR]], i32 0
 // CHECK-NEXT: [[CBUF_LOAD_S_1_A:%.*]] = load i32, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @cbw, i32 32), align 4
 // CHECK-NEXT: store i32 [[CBUF_LOAD_S_1_A]], ptr [[W1_S_1_A_PTR]], align 4
 
 // w1.s[1].Buf - use global resource @cbw.s.1.Buf
-// CHECK-NEXT: [[W1_S_1_BUF_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr [[W1_S_1_PTR]], i32 0, i32 1
+// CHECK-NEXT: [[W1_S_1_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr [[W1_S_1_PTR]], i32 4
 // CHECK-NEXT: store ptr @cbw.s.1.Buf, ptr [[W1_S_1_BUF_PTR]], align 4
 
 // w1.BufArray
-// CHECK-NEXT: [[W1_BUFARRAY_PTR:%.*]] = getelementptr inbounds %struct.WrappaStruct, ptr %w1, i32 0, i32 2
+// CHECK-NEXT: [[W1_BUFARRAY_PTR:%.*]] = getelementptr inbounds i8, ptr %w1, i32 20
 
 // w1.BufArray[0] - initialize resource array element from binding with counter
-// CHECK-NEXT: [[W1_BUFARRAY_0_PTR:%.*]] = getelementptr [2 x %"class.hlsl::RWStructuredBuffer"], ptr [[W1_BUFARRAY_PTR]], i32 0, i32 0
+// CHECK-NEXT: [[W1_BUFARRAY_0_PTR:%.*]] = getelementptr i8, ptr [[W1_BUFARRAY_PTR]], i32 0
 // CHECK-NEXT: call void @hlsl::RWStructuredBuffer<int>::__createFromImplicitBindingWithImplicitCounter({{[^)]*}})
 // CHECK-SAME: (ptr {{.*}} sret(%"class.hlsl::RWStructuredBuffer") align 4 [[W1_BUFARRAY_0_PTR]],
 // CHECK-SAME:i32 noundef 6, i32 noundef 0, i32 noundef 2, i32 noundef 0, ptr noundef @cbw.BufArray.str, i32 noundef 7)
   
 // w1.BufArray[1] - initialize resource array element from binding with counter
-// CHECK-NEXT: [[W1_BUFARRAY_1_PTR:%.*]] = getelementptr [2 x %"class.hlsl::RWStructuredBuffer"], ptr [[W1_BUFARRAY_PTR]], i32 0, i32 1
+// CHECK-NEXT: [[W1_BUFARRAY_1_PTR:%.*]] = getelementptr i8, ptr [[W1_BUFARRAY_PTR]], i32 8
 // CHECK-NEXT: call void @hlsl::RWStructuredBuffer<int>::__createFromImplicitBindingWithImplicitCounter({{[^)]*}})
 // CHECK-SAME: (ptr {{.*}} sret(%"class.hlsl::RWStructuredBuffer") align 4 [[W1_BUFARRAY_1_PTR]],
 // CHECK-SAME:i32 noundef 6, i32 noundef 0, i32 noundef 2, i32 noundef 1, ptr noundef @cbw.BufArray.str, i32 noundef 7)
@@ -215,48 +215,48 @@ void case5() {
 // CHECK-NEXT: [[TMP:%.*]] = alloca %struct.WrappaStruct, align 1
 
 // w2.b - copy from cbuffer
-// CHECK-NEXT: [[W2_B_PTR:%.*]] = getelementptr inbounds %struct.WrappaStruct, ptr %w2, i32 0, i32 0
+// CHECK-NEXT: [[W2_B_PTR:%.*]] = getelementptr inbounds i8, ptr %w2, i32 0
 // CHECK-NEXT: [[CBUF_LOAD_B:%.*]] = load float, ptr addrspace(2) @cbw, align 4
 // CHECK-NEXT: store float [[CBUF_LOAD_B]], ptr [[W2_B_PTR]], align 4
 
 // w2.s
-// CHECK-NEXT: [[W2_S_PTR:%.*]] = getelementptr inbounds %struct.WrappaStruct, ptr %w2, i32 0, i32 1
+// CHECK-NEXT: [[W2_S_PTR:%.*]] = getelementptr inbounds i8, ptr %w2, i32 4
 
 // w2.s[0]
-// CHECK-NEXT: [[W2_S_0_PTR:%.*]] = getelementptr inbounds [2 x %struct.MyStruct], ptr [[W2_S_PTR]], i32 0, i32 0
+// CHECK-NEXT: [[W2_S_0_PTR:%.*]] = getelementptr inbounds i8, ptr [[W2_S_PTR]], i32 0
 
 // w2.s[0].a - copy from cbuffer
-// CHECK-NEXT: [[W2_S_0_A_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr [[W2_S_0_PTR]], i32 0, i32 0
+// CHECK-NEXT: [[W2_S_0_A_PTR:%.*]] = getelementptr inbounds i8, ptr [[W2_S_0_PTR]], i32 0
 // CHECK-NEXT: [[CBUF_LOAD_S_0_A:%.*]] = load i32, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @cbw, i32 16), align 4
 // CHECK-NEXT: store i32 [[CBUF_LOAD_S_0_A]], ptr [[W2_S_0_A_PTR]], align 4
   
 // w2.s[0].Buf - use global resource @cbw.s[0].Buf
-// CHECK-NEXT: [[W2_S_0_BUF_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr [[W2_S_0_PTR]], i32 0, i32 1
+// CHECK-NEXT: [[W2_S_0_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr [[W2_S_0_PTR]], i32 4
 // CHECK-NEXT: store ptr @cbw.s.0.Buf, ptr [[W2_S_0_BUF_PTR]], align 4
 
 // w2.s[1]
-// CHECK-NEXT: [[W2_S_1_PTR:%.*]] = getelementptr inbounds [2 x %struct.MyStruct], ptr [[W2_S_PTR]], i32 0, i32 1
+// CHECK-NEXT: [[W2_S_1_PTR:%.*]] = getelementptr inbounds i8, ptr [[W2_S_PTR]], i32 8
 
 // w2.s[1].a - copy from cbuffer
-// CHECK-NEXT: [[W2_S_1_A_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr [[W2_S_1_PTR]], i32 0, i32 0
+// CHECK-NEXT: [[W2_S_1_A_PTR:%.*]] = getelementptr inbounds i8, ptr [[W2_S_1_PTR]], i32 0
 // CHECK-NEXT: [[CBUF_LOAD_S_1_A:%.*]] = load i32, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @cbw, i32 32), align 4
 // CHECK-NEXT: store i32 [[CBUF_LOAD_S_1_A]], ptr [[W2_S_1_A_PTR]], align 4
 
 // w2.s[1].Buf - use global resource @cbw.s.1.Buf
-// CHECK-NEXT: [[W2_S_1_BUF_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr [[W2_S_1_PTR]], i32 0, i32 1
+// CHECK-NEXT: [[W2_S_1_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr [[W2_S_1_PTR]], i32 4
 // CHECK-NEXT: store ptr @cbw.s.1.Buf, ptr [[W2_S_1_BUF_PTR]], align 4
 
 // w2.BufArray
-// CHECK-NEXT: [[W2_BUFARRAY_PTR:%.*]] = getelementptr inbounds %struct.WrappaStruct, ptr %w2, i32 0, i32 2
+// CHECK-NEXT: [[W2_BUFARRAY_PTR:%.*]] = getelementptr inbounds i8, ptr %w2, i32 20
 
 // w2.BufArray[0] - initialize resource array element from binding
-// CHECK-NEXT: [[W2_BUFARRAY_0_PTR:%.*]] = getelementptr [2 x %"class.hlsl::RWStructuredBuffer"], ptr [[W2_BUFARRAY_PTR]], i32 0, i32 0
+// CHECK-NEXT: [[W2_BUFARRAY_0_PTR:%.*]] = getelementptr i8, ptr [[W2_BUFARRAY_PTR]], i32 0
 // CHECK-NEXT: call void @hlsl::RWStructuredBuffer<int>::__createFromImplicitBindingWithImplicitCounter({{[^)]*}})
 // CHECK-SAME: (ptr {{.*}} sret(%"class.hlsl::RWStructuredBuffer") align 4 [[W2_BUFARRAY_0_PTR]],
 // CHECK-SAME:i32 noundef 6, i32 noundef 0, i32 noundef 2, i32 noundef 0, ptr noundef @cbw.BufArray.str, i32 noundef 7)
 
 // w2.BufArray[1] - initialize resource array element from binding with counter
-// CHECK-NEXT: [[W2_BUFARRAY_1_PTR:%.*]] = getelementptr [2 x %"class.hlsl::RWStructuredBuffer"], ptr [[W2_BUFARRAY_PTR]], i32 0, i32 1
+// CHECK-NEXT: [[W2_BUFARRAY_1_PTR:%.*]] = getelementptr i8, ptr [[W2_BUFARRAY_PTR]], i32 8
 // CHECK-NEXT: call void @hlsl::RWStructuredBuffer<int>::__createFromImplicitBindingWithImplicitCounter({{[^)]*}})
 // CHECK-SAME: (ptr {{.*}} sret(%"class.hlsl::RWStructuredBuffer") align 4 [[W2_BUFARRAY_1_PTR]],
 // CHECK-SAME:i32 noundef 6, i32 noundef 0, i32 noundef 2, i32 noundef 1, ptr noundef @cbw.BufArray.str, i32 noundef 7)
@@ -274,48 +274,48 @@ void case6() {
 // CHECK: [[TMP:%.*]] = alloca %struct.WrappaStruct, align 1
 
 // tmp.b - copy from cbuffer
-// CHECK-NEXT: [[TMP_B_PTR:%.*]] = getelementptr inbounds %struct.WrappaStruct, ptr [[TMP]], i32 0, i32 0
+// CHECK-NEXT: [[TMP_B_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP]], i32 0
 // CHECK-NEXT: [[CBUF_LOAD_B:%.*]] = load float, ptr addrspace(2) @cbw, align 4
 // CHECK-NEXT: store float [[CBUF_LOAD_B]], ptr [[TMP_B_PTR]], align 4
 
 // tmp.s
-// CHECK-NEXT: [[TMP_S_PTR:%.*]] = getelementptr inbounds %struct.WrappaStruct, ptr [[TMP]], i32 0, i32 1
+// CHECK-NEXT: [[TMP_S_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP]], i32 4
 
 // tmp.s[0]
-// CHECK-NEXT: [[TMP_S_0_PTR:%.*]] = getelementptr inbounds [2 x %struct.MyStruct], ptr [[TMP_S_PTR]], i32 0, i32 0
+// CHECK-NEXT: [[TMP_S_0_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP_S_PTR]], i32 0
 
 // tmp.s[0].a - copy from cbuffer
-// CHECK-NEXT: [[TMP_S_0_A_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr [[TMP_S_0_PTR]], i32 0, i32 0
+// CHECK-NEXT: [[TMP_S_0_A_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP_S_0_PTR]], i32 0
 // CHECK-NEXT: [[CBUF_LOAD_S_0_A:%.*]] = load i32, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @cbw, i32 16), align 4
 // CHECK-NEXT: store i32 [[CBUF_LOAD_S_0_A]], ptr [[TMP_S_0_A_PTR]], align 4
   
 // tmp.s[0].Buf - use global resource @cbw.s[0].Buf
-// CHECK-NEXT: [[TMP_S_0_BUF_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr [[TMP_S_0_PTR]], i32 0, i32 1
+// CHECK-NEXT: [[TMP_S_0_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP_S_0_PTR]], i32 4
 // CHECK-NEXT: store ptr @cbw.s.0.Buf, ptr [[TMP_S_0_BUF_PTR]], align 4
 
 // tmp.s[1]
-// CHECK-NEXT: [[TMP_S_1_PTR:%.*]] = getelementptr inbounds [2 x %struct.MyStruct], ptr [[TMP_S_PTR]], i32 0, i32 1
+// CHECK-NEXT: [[TMP_S_1_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP_S_PTR]], i32 8
 
 // tmp.s[1].a - copy from cbuffer
-// CHECK-NEXT: [[TMP_S_1_A_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr [[TMP_S_1_PTR]], i32 0, i32 0
+// CHECK-NEXT: [[TMP_S_1_A_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP_S_1_PTR]], i32 0
 // CHECK-NEXT: [[CBUF_LOAD_S_1_A:%.*]] = load i32, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @cbw, i32 32), align 4
 // CHECK-NEXT: store i32 [[CBUF_LOAD_S_1_A]], ptr [[TMP_S_1_A_PTR]], align 4
 
 // tmp.s[1].Buf - use global resource @cbw.s.1.Buf
-// CHECK-NEXT: [[TMP_S_1_BUF_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr [[TMP_S_1_PTR]], i32 0, i32 1
+// CHECK-NEXT: [[TMP_S_1_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP_S_1_PTR]], i32 4
 // CHECK-NEXT: store ptr @cbw.s.1.Buf, ptr [[TMP_S_1_BUF_PTR]], align 4
 
 // tmp.BufArray
-// CHECK-NEXT: [[TMP_BUFARRAY_PTR:%.*]] = getelementptr inbounds %struct.WrappaStruct, ptr [[TMP]], i32 0, i32 2
+// CHECK-NEXT: [[TMP_BUFARRAY_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP]], i32 20
 
 // tmp.BufArray[0] - initialize resource array element from binding with counter
-// CHECK-NEXT: [[TMP_BUFARRAY_0_PTR:%.*]] = getelementptr [2 x %"class.hlsl::RWStructuredBuffer"], ptr [[TMP_BUFARRAY_PTR]], i32 0, i32 0
+// CHECK-NEXT: [[TMP_BUFARRAY_0_PTR:%.*]] = getelementptr i8, ptr [[TMP_BUFARRAY_PTR]], i32 0
 // CHECK-NEXT: call void @hlsl::RWStructuredBuffer<int>::__createFromImplicitBindingWithImplicitCounter({{[^)]*}})
 // CHECK-SAME: (ptr {{.*}} sret(%"class.hlsl::RWStructuredBuffer") align 4 [[TMP_BUFARRAY_0_PTR]],
 // CHECK-SAME:i32 noundef 6, i32 noundef 0, i32 noundef 2, i32 noundef 0, ptr noundef @cbw.BufArray.str, i32 noundef 7)
 
 // tmp.BufArray[1] - initialize resource array element from binding with counter
-// CHECK-NEXT: [[TMP_BUFARRAY_1_PTR:%.*]] = getelementptr [2 x %"class.hlsl::RWStructuredBuffer"], ptr [[TMP_BUFARRAY_PTR]], i32 0, i32 1
+// CHECK-NEXT: [[TMP_BUFARRAY_1_PTR:%.*]] = getelementptr i8, ptr [[TMP_BUFARRAY_PTR]], i32 8
 // CHECK-NEXT: call void @hlsl::RWStructuredBuffer<int>::__createFromImplicitBindingWithImplicitCounter({{[^)]*}})
 // CHECK-SAME: (ptr {{.*}} sret(%"class.hlsl::RWStructuredBuffer") align 4 [[TMP_BUFARRAY_1_PTR]],
 // CHECK-SAME:i32 noundef 6, i32 noundef 0, i32 noundef 2, i32 noundef 1, ptr noundef @cbw.BufArray.str, i32 noundef 7)
@@ -332,12 +332,12 @@ void case7() {
 // CHECK: %s3 = alloca %struct.MyStruct, align 4
 
 // s3.a - copy from cbuffer (cbw.s[0].a)
-// CHECK-NEXT: [[S3_A_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr %s3, i32 0, i32 0
+// CHECK-NEXT: [[S3_A_PTR:%.*]] = getelementptr inbounds i8, ptr %s3, i32 0
 // CHECK-NEXT: [[CBUF_LOAD_S_0_A:%.*]] = load i32, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @cbw, i32 16), align 4
 // CHECK-NEXT: store i32 [[CBUF_LOAD_S_0_A]], ptr [[S3_A_PTR]], align 4
 
 // s3.Buf - use global resource @cbw.s.0.Buf
-// CHECK-NEXT: [[S3_BUF_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr %s3, i32 0, i32 1
+// CHECK-NEXT: [[S3_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr %s3, i32 4
 // CHECK-NEXT: store ptr @cbw.s.0.Buf, ptr [[S3_BUF_PTR]], align 4
   MyStruct s3 = cbw.s[0];
 }
@@ -349,12 +349,12 @@ void case8() {
 // CHECK: [[TMP:%.*]] = alloca %struct.MyStruct, align 4
 
 // s4.a - copy from cbuffer (cbw.s[1].a)
-// CHECK-NEXT: [[S4_A_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr %s4, i32 0, i32 0
+// CHECK-NEXT: [[S4_A_PTR:%.*]] = getelementptr inbounds i8, ptr %s4, i32 0
 // CHECK-NEXT: [[CBUF_LOAD_S_1_A:%.*]] = load i32, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @cbw, i32 32), align 4
 // CHECK-NEXT: store i32 [[CBUF_LOAD_S_1_A]], ptr [[S4_A_PTR]], align 4
 
 // s4.Buf - use global resource @cbw.s.1.Buf
-// CHECK-NEXT: [[S4_BUF_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr %s4, i32 0, i32 1
+// CHECK-NEXT: [[S4_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr %s4, i32 4
 // CHECK-NEXT: store ptr @cbw.s.1.Buf, ptr [[S4_BUF_PTR]], align 4
 
 // result of the assignment expression passed along in a temporary
@@ -370,12 +370,12 @@ void case9() {
 // CHECK: [[TMP:%.*]] = alloca %struct.MyStruct, align 4
 
 // tmp.a - copy from cbuffer (cbw.s[0].a)
-// CHECK-NEXT: [[TMP_A_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr [[TMP]], i32 0, i32 0
+// CHECK-NEXT: [[TMP_A_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP]], i32 0
 // CHECK-NEXT: [[CBUF_LOAD_S_0_A:%.*]] = load i32, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @cbw, i32 16), align 4
 // CHECK-NEXT: store i32 [[CBUF_LOAD_S_0_A]], ptr [[TMP_A_PTR]], align 4
 
 // tmp.Buf - use global resource @cbw.s.0.Buf
-// CHECK-NEXT: [[TMP_BUF_PTR:%.*]] = getelementptr inbounds %struct.MyStruct, ptr [[TMP]], i32 0, i32 1
+// CHECK-NEXT: [[TMP_BUF_PTR:%.*]] = getelementptr inbounds i8, ptr [[TMP]], i32 4
 // CHECK-NEXT: store ptr @cbw.s.0.Buf, ptr [[TMP_BUF_PTR]], align 4
 
 // call useMyStruct with the temporary
