@@ -609,8 +609,9 @@ classes are supported. Also, `StorageBuffer` storage class is allowed for
 executing [SPIR-V CPU Runner tests](#spir-v-cpu-runner-tests).
 
 Moreover, `bind` that specifies the descriptor set and the binding number has
-no conversion into LLVM dialect. A variable with `built_in` is renamed to
-`__spirv_BuiltIn<BuiltIn>`, which the SPIR-V backend decorates as `BuiltIn`.
+no conversion into LLVM dialect. `built_in` becomes a `spirv.built_in`
+attribute on `llvm.mlir.global`, which translates to `spirv.Decorations`
+metadata that the SPIR-V backend emits as a `BuiltIn` decoration.
 
 Currently `llvm.mlir.global`s are created with `private` linkage for `Private`
 storage class and `External` for other storage classes, based on SPIR-V spec:

@@ -35,10 +35,6 @@ public:
 /// both exist.
 void encodeBindAttribute(ModuleOp moduleOp);
 
-/// Renames BuiltIn global variables to __spirv_BuiltIn<BuiltIn>, the SPIR-V
-/// friendly LLVM IR name that the SPIR-V backend decorates as BuiltIn.
-void encodeBuiltInAttribute(ModuleOp moduleOp);
-
 /// Populates type conversions with additional SPIR-V types.
 void populateSPIRVToLLVMTypeConversion(
     LLVMTypeConverter &typeConverter,

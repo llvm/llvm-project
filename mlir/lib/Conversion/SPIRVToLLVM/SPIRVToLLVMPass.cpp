@@ -47,7 +47,6 @@ void ConvertSPIRVToLLVMPass::runOnOperation() {
 
   // Encode global variable's descriptor set and binding if they exist.
   encodeBindAttribute(moduleOp);
-  encodeBuiltInAttribute(moduleOp);
 
   RewritePatternSet patterns(context);
 

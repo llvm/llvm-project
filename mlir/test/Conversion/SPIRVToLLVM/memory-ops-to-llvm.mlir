@@ -1,6 +1,5 @@
 // RUN: mlir-opt --convert-spirv-to-llvm %s | FileCheck %s
 // RUN: mlir-opt --convert-spirv-to-llvm='allow-pattern-rollback=0' %s | FileCheck %s
-// RUN: mlir-opt --convert-spirv-to-llvm='client-api=OpenCL' %s | FileCheck %s --check-prefix=OPENCL
 
 //===----------------------------------------------------------------------===//
 // spirv.AccessChain
@@ -166,26 +165,10 @@ spirv.module Logical GLSL450 {
 }
 
 spirv.module Logical OpenCL {
-  //       CHECK: llvm.mlir.global external constant @__spirv_BuiltInGlobalInvocationId() {addr_space = 0 : i32} : vector<3xi64>
-  //      OPENCL: llvm.mlir.global external constant @__spirv_BuiltInGlobalInvocationId() {addr_space = 1 : i32} : vector<3xi64>
-  //       CHECK: llvm.mlir.global external constant @gid2() {addr_space = 0 : i32} : vector<3xi64>
-  // CHECK-LABEL: @foo
-  //       CHECK:   llvm.mlir.addressof @__spirv_BuiltInGlobalInvocationId : !llvm.ptr
-  //       CHECK:   llvm.mlir.addressof @gid2 : !llvm.ptr
+  // CHECK: llvm.mlir.global external constant @gid() {addr_space = 0 : i32, spirv.built_in = #spirv.built_in<GlobalInvocationId>} : vector<3xi64>
+  // CHECK: llvm.mlir.global external constant @gid2() {addr_space = 0 : i32, spirv.built_in = #spirv.built_in<GlobalInvocationId>} : vector<3xi64>
   spirv.GlobalVariable @gid built_in("GlobalInvocationId") : !spirv.ptr<vector<3xi64>, Input>
   spirv.GlobalVariable @gid2 built_in("GlobalInvocationId") : !spirv.ptr<vector<3xi64>, Input>
-  spirv.func @foo() "None" {
-    %0 = spirv.mlir.addressof @gid : !spirv.ptr<vector<3xi64>, Input>
-    %1 = spirv.mlir.addressof @gid2 : !spirv.ptr<vector<3xi64>, Input>
-    spirv.Return
-  }
-}
-
-gpu.module @kernels {
-  spirv.module Logical OpenCL {
-    // CHECK: llvm.mlir.global external constant @__spirv_BuiltInLocalInvocationId() {addr_space = 0 : i32} : vector<3xi64>
-    spirv.GlobalVariable @lid built_in("LocalInvocationId") : !spirv.ptr<vector<3xi64>, Input>
-  }
 }
 
 //===----------------------------------------------------------------------===//

@@ -16,6 +16,7 @@
 #include "mlir/Dialect/LLVMIR/LLVMDialect.h"
 #include "mlir/Dialect/SPIRV/IR/SPIRVEnums.h"
 #include "mlir/Dialect/SPIRV/IR/SPIRVOps.h"
+#include "mlir/Dialect/SPIRV/IR/TargetAndABI.h"
 #include "mlir/Dialect/SPIRV/Utils/LayoutUtils.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/PatternMatch.h"
@@ -1234,6 +1235,13 @@ public:
     if (!dstType)
       return rewriter.notifyMatchFailure(op, "type conversion failed");
 
+    std::optional<spirv::BuiltIn> builtIn;
+    if (StringAttr builtInName = op.getBuiltInAttr()) {
+      builtIn = spirv::symbolizeBuiltIn(builtInName);
+      if (!builtIn)
+        return rewriter.notifyMatchFailure(op, "unknown BuiltIn");
+    }
+
     // Input, Output and Private have one copy per invocation but lower to a
     // single global.
     // This is okay because multiple invocations are not supported yet.
@@ -1274,6 +1282,10 @@ public:
     // Attach location attribute if applicable
     if (locationAttr)
       newGlobalOp->setDiscardableAttr(locationAttrName, locationAttr);
+    if (builtIn)
+      newGlobalOp->setDiscardableAttr(
+          spirv::getBuiltInAttrName(),
+          spirv::BuiltInAttr::get(rewriter.getContext(), *builtIn));
 
     return success();
   }
@@ -3408,24 +3420,4 @@ void mlir::encodeBindAttribute(ModuleOp moduleOp) {
       }
     });
   }
-}
-
-/// Hook for BuiltIn decoration encoding.
-void mlir::encodeBuiltInAttribute(ModuleOp moduleOp) {
-  // GPU to SPIR-V places OpenCL spirv.module ops inside gpu.module.
-  moduleOp.walk([](spirv::ModuleOp spvModule) {
-    SymbolTable symbolTable(spvModule);
-    for (auto op : spvModule.getOps<spirv::GlobalVariableOp>()) {
-      StringAttr builtIn = op.getBuiltInAttr();
-      if (!builtIn)
-        continue;
-      auto nameAttr = StringAttr::get(op->getContext(),
-                                      "__spirv_BuiltIn" + builtIn.getValue());
-      // A second variable with the same BuiltIn keeps its name.
-      if (symbolTable.lookup(nameAttr))
-        continue;
-      if (failed(symbolTable.rename(op, nameAttr)))
-        op.emitError("unable to replace all symbol uses for ") << nameAttr;
-    }
-  });
 }
