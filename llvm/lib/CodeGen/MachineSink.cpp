@@ -47,6 +47,7 @@
 #include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/CodeGen/RegisterPressure.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
+#include "llvm/CodeGen/TargetLowering.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/CodeGen/TargetSchedule.h"
@@ -89,6 +90,7 @@ class MachineSinking {
   const TargetSubtargetInfo *STI = nullptr;
   const TargetInstrInfo *TII = nullptr;
   const TargetRegisterInfo *TRI = nullptr;
+  Register SPReg;                          // The stack pointer register
   MachineRegisterInfo *MRI = nullptr;      // Machine register information
   MachineDominatorTree *DT = nullptr;      // Machine dominator tree
   MachinePostDominatorTree *PDT = nullptr; // Machine post dominator tree
@@ -185,6 +187,27 @@ private:
 
   bool hasStoreBetween(MachineBasicBlock *From, MachineBasicBlock *To,
                        MachineInstr &MI);
+
+  /// Return true if \p MI redefines the stack pointer.
+  ///
+  /// Stack memory below the stack pointer is dead, so an instruction that
+  /// raises the stack pointer ends the lifetime of every stack object it
+  /// deallocates, and a later allocation is free to reuse that storage. This
+  /// is how llvm.stacksave/llvm.stackrestore and dynamic allocas are
+  /// expressed after isel: a plain copy to the stack pointer register, which
+  /// neither mayStore() nor aliases anything. Moving a load across such a copy
+  /// is therefore not justified by alias analysis alone - the no-alias fact
+  /// only holds while both objects are live. The MI scheduler takes the same
+  /// view; see TargetInstrInfo::isSchedulingBoundary().
+  ///
+  /// Call frame setup/destroy pseudos are excluded: they only cover the
+  /// outgoing argument area of the call they bracket, and that call is already
+  /// treated as a barrier by both callers of this predicate.
+  bool modifiesStackPointer(const MachineInstr &MI) const {
+    if (!SPReg.isValid() || TII->isFrameInstr(MI))
+      return false;
+    return MI.modifiesRegister(SPReg, TRI);
+  }
 
   /// Postpone the splitting of the given critical
   /// edge (\p From, \p To).
@@ -777,6 +800,7 @@ bool MachineSinking::run(MachineFunction &MF) {
   STI = &MF.getSubtarget();
   TII = STI->getInstrInfo();
   TRI = STI->getRegisterInfo();
+  SPReg = STI->getTargetLowering()->getStackPointerRegisterToSaveRestore();
   MRI = &MF.getRegInfo();
 
   bool EverMadeChange = false;
@@ -918,6 +942,13 @@ bool MachineSinking::ProcessBlock(MachineBasicBlock &MBB) {
         ProcessDbgInst(MI);
       continue;
     }
+
+    // A redefinition of the stack pointer deallocates the stack memory below
+    // it. Instructions above it in this block are therefore not allowed to
+    // sink past it if they load, for the same reason they may not sink past a
+    // store. isSafeToMove() only reports stores, so record it here.
+    if (modifiesStackPointer(MI))
+      SawStore = true;
 
     if (EnableSinkAndFold && PerformSinkAndFold(MI, &MBB)) {
       MadeChange = true;
@@ -1643,9 +1674,12 @@ bool MachineSinking::hasStoreBetween(MachineBasicBlock *From,
       }
 
       for (MachineInstr &I : *BB) {
-        // Treat as alias conservatively for a call or an ordered memory
-        // operation.
-        if (I.isCall() || I.hasOrderedMemoryRef()) {
+        // Treat as alias conservatively for a call, an ordered memory
+        // operation, or a redefinition of the stack pointer: the latter
+        // deallocates the stack memory below it, so a load of a stack object
+        // must not be moved past it even when nothing in between aliases the
+        // load.
+        if (I.isCall() || I.hasOrderedMemoryRef() || modifiesStackPointer(I)) {
           for (auto *DomBB : HandledDomBlocks) {
             if (DomBB != BB && DT->dominates(DomBB, BB))
               HasStoreCache[std::make_pair(DomBB, To)] = true;
