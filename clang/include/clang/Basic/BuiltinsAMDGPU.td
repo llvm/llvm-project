@@ -284,6 +284,15 @@ def __builtin_amdgcn_struct_buffer_store_format_v4f16 : AMDGPUBuiltin<"void(_Ext
 
 def __builtin_amdgcn_raw_ptr_buffer_atomic_add_i32 : AMDGPUBuiltin<"int(int, __amdgpu_buffer_rsrc_t, int, int, _Constant int)">;
 
+def __builtin_amdgcn_raw_ptr_buffer_atomic_swap_i32 : AMDGPUBuiltin<"int(int, __amdgpu_buffer_rsrc_t, int, int, _Constant int)"> {
+  let Documentation = [DocRawPtrBufferAtomicSwapI32];
+  let ArgNames = ["vdata", "rsrc", "offset", "soffset", "aux"];
+}
+def __builtin_amdgcn_raw_ptr_buffer_atomic_cmpswap_i32 : AMDGPUBuiltin<"int(int, int, __amdgpu_buffer_rsrc_t, int, int, _Constant int)"> {
+  let Documentation = [DocRawPtrBufferAtomicCmpSwapI32];
+  let ArgNames = ["vdata", "compare", "rsrc", "offset", "soffset", "aux"];
+}
+
 def __builtin_amdgcn_raw_ptr_buffer_atomic_fadd_f32 : AMDGPUBuiltin<"float(float, __amdgpu_buffer_rsrc_t, int, int, _Constant int)", [], "atomic-fadd-rtn-insts">;
 def __builtin_amdgcn_raw_ptr_buffer_atomic_fadd_f64 : AMDGPUBuiltin<"double(double, __amdgpu_buffer_rsrc_t, int, int, _Constant int)", [], "flat-buffer-global-fadd-f64-inst"> {
   let Documentation = [DocRawPtrBufferAtomicFAddF64];
