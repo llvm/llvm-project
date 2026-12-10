@@ -1900,6 +1900,20 @@ def: Pat<(i32 (trunc (sra (Su<Mul> Sext64:$Rs, Sext64:$Rt), (i32 32)))),
 def: Pat<(i32 (trunc (srl (Su<Mul> Sext64:$Rs, Sext64:$Rt), (i32 32)))),
          (M2_mpy_up (LoReg Sext64:$Rs), (LoReg Sext64:$Rt))>;
 
+// mpy(Rs,Rt):rnd computes ((Rs * Rt) + 0x80000000) >> 32 on the full 64-bit
+// product, i.e. the rounded high word of a 32x32 signed multiply.  The add of
+// the rounding constant must happen in 64 bits: matching a 32-bit
+// (mulhs + carry) form would be wrong because the constant can carry into the
+// high word.  Requiring the widened operands and the i64 add makes that
+// explicit, and Su<Mul> keeps the product single-use so the plain 64-bit
+// product is not also materialized.
+def: Pat<(i32 (trunc (sra (add (Su<Mul> Sext64:$Rs, Sext64:$Rt),
+                               (i64 2147483648)), (i32 32)))),
+         (M2_dpmpyss_rnd_s0 (LoReg Sext64:$Rs), (LoReg Sext64:$Rt))>;
+def: Pat<(i32 (trunc (srl (add (Su<Mul> Sext64:$Rs, Sext64:$Rt),
+                               (i64 2147483648)), (i32 32)))),
+         (M2_dpmpyss_rnd_s0 (LoReg Sext64:$Rs), (LoReg Sext64:$Rt))>;
+
 def: Pat<(mul (Zext64 I32:$Rs), (Zext64 I32:$Rt)),
          (M2_dpmpyuu_s0 I32:$Rs, I32:$Rt)>;
 def: Pat<(mul (Aext64 I32:$Rs), (Aext64 I32:$Rt)),
