@@ -35,9 +35,13 @@ In addition, the LLVM OpenMP runtime `libomp` supports the OpenMP Tools
 Interface (OMPT) on x86, x86_64, AArch64, and PPC64 on Linux, Windows, and macOS.
 OMPT is also supported for NVIDIA and AMD GPUs.
 
-For the list of supported features from OpenMP 5.0 and 5.1
-see {ref}`OpenMP implementation details <openmp-implementation-details>` and
-{ref}`OpenMP 51 implementation details <openmp-51-implementation-details>`.
+For the list of supported features by OpenMP version, see:
+
+- {ref}`OpenMP 5.0 implementation details <openmp-implementation-details>`
+- {ref}`OpenMP 5.1 implementation details <openmp-51-implementation-details>`
+- {ref}`OpenMP 5.2 implementation details <openmp-5-2-implementation-details>`
+- {ref}`OpenMP 6.0 implementation details <openmp-6-0-implementation-details>`
+- {ref}`OpenMP 6.1 implementation details <openmp-6-1-implementation-details>`
 
 This page tracks OpenMP support in Clang (C/C++) and in the LLVM OpenMP
 runtimes (libomp, libomptarget, the device runtime, OMPT, and OMPD). Runtime
@@ -304,82 +308,79 @@ implementation.
 
 For Fortran, see [Flang OpenMP 6.0 support](https://flang.llvm.org/docs/OpenMPSupport.html#openmp-6-0).
 
-| Feature                                                  | Status              | Reviews                                                                             |
-| -------------------------------------------------------- | ------------------- | ----------------------------------------------------------------------------------- |
-| free-agent threads                                       | {none}`unclaimed`   |                                                                                     |
-| threadset clause                                         | {part}`partial`     | Parse/Sema/Codegen: [PR13580][PR13580]                                              |
-| Recording of task graphs                                 | {part}`in progress` | clang: jtb20                                                                        |
-| Parallel inductions                                      | {none}`unclaimed`   |                                                                                     |
-| init_complete for scan directive                         | {none}`unclaimed`   |                                                                                     |
-| loop interchange transformation                          | {good}`done`        | Clang (interchange): [PR93022][PR93022] Clang (permutation): [PR92030][PR92030]     |
-| loop reverse transformation                              | {good}`done`        | [PR92916][PR92916]                                                                  |
-| loop stripe transformation                               | {good}`done`        | [PR119891][PR119891]                                                                |
-| loop fusion transformation                               | {part}`in progress` | [PR139293][PR139293] [PR161213][PR161213] [PR168898][PR168898]                      |
-| loop index set splitting transformation                  | {good}`done`        | C/C++: @loopacino                                                                   |
-| counts clause on loop split                              | {good}`done`        | C/C++: @loopacino                                                                   |
-| loop transformation apply clause                         | {none}`unclaimed`   |                                                                                     |
-| loop fuse transformation                                 | {good}`done`        |                                                                                     |
-| depth clause on loop fuse                                | {none}`unclaimed`   |                                                                                     |
-| task_iteration                                           | {none}`unclaimed`   |                                                                                     |
-| memscope clause for atomic and flush                     | {none}`unclaimed`   |                                                                                     |
-| transparent clause (hull tasks)                          | {part}`partial`     | Clang parsing/sema [PR174646][PR174646]                                             |
-| rule-based compound directives                           | {part}`in progress` | kparzysz                                                                            |
-| C23, C++23                                               | {none}`unclaimed`   |                                                                                     |
-| decl attribute for declarative directives                | {none}`unclaimed`   |                                                                                     |
-| C attribute syntax                                       | {none}`unclaimed`   |                                                                                     |
-| Optional argument for all clauses                        | {part}`partial`     | Parse/Sema (nowait): [PR159628][PR159628]                                           |
-| Function references for locator list items               | {none}`unclaimed`   |                                                                                     |
-| All clauses accept directive name modifier               | {none}`unclaimed`   |                                                                                     |
-| Extensions to depobj construct                           | {none}`unclaimed`   |                                                                                     |
-| Extensions to atomic construct                           | {none}`unclaimed`   |                                                                                     |
-| Private reductions                                       | {part}`partial`     | Parse/Sema: [PR129938][PR129938] Codegen: [PR134709][PR134709]                      |
-| Self maps                                                | {part}`partial`     | parsing/sema done: [PR129888][PR129888]                                             |
-| Release map type for declare mapper                      | {none}`unclaimed`   |                                                                                     |
-| Extensions to interop construct                          | {none}`unclaimed`   |                                                                                     |
-| no_openmp_constructs                                     | {good}`done`        | [PR125933][PR125933]                                                                |
-| safe_sync and progress with identifier and API           | {none}`unclaimed`   |                                                                                     |
-| OpenMP directives in concurrent loop regions             | {good}`done`        | [PR125621][PR125621]                                                                |
-| atomics constructs on concurrent loop regions            | {good}`done`        | [PR125621][PR125621]                                                                |
-| device_type clause for target construct                  | {none}`unclaimed`   |                                                                                     |
-| nowait for ancestor target directives                    | {none}`unclaimed`   |                                                                                     |
-| New API for devices' num_teams/thread_limit              | {none}`unclaimed`   |                                                                                     |
-| Host and device environment variables                    | {part}`in progress` | @amitamd7                                                                           |
-| num_threads ICV and clause accepts list                  | {none}`unclaimed`   |                                                                                     |
-| Numeric names for environment variables                  | {none}`unclaimed`   |                                                                                     |
-| Increment between places for OMP_PLACES                  | {none}`unclaimed`   |                                                                                     |
-| OMP_AVAILABLE_DEVICES envirable                          | {none}`unclaimed`   | (should wait for "Traits for default device envirable" being done)                  |
-| Traits for default device envirable                      | {part}`in progress` | ro-i                                                                                |
-| Optionally omit array length expression                  | {good}`done`        | (Parse) [PR148048][PR148048], (Sema) [PR152786][PR152786]                           |
-| Canonical loop sequences                                 | {part}`in progress` | Clang: [PR139293][PR139293]                                                         |
-| default clause at target construct                       | {good}`done`        | [PR162910][PR162910]                                                                |
-| ref count update use_device_{ptr, addr}                  | {none}`unclaimed`   |                                                                                     |
-| Clarifications to implicit reductions                    | {none}`unclaimed`   |                                                                                     |
-| ref modifier for map clauses                             | {part}`in progress` |                                                                                     |
-| map-type modifiers in arbitrary position                 | {good}`done`        | [PR90499][PR90499]                                                                  |
-| Lift nesting restriction on concurrent loop              | {good}`done`        | [PR125621][PR125621]                                                                |
-| priority clause for target constructs                    | {none}`unclaimed`   |                                                                                     |
-| changes to target_data construct                         | {none}`unclaimed`   |                                                                                     |
-| Non-const do_not_sync for nowait/nogroup                 | {none}`unclaimed`   |                                                                                     |
-| need_device_addr modifier for adjust_args clause         | {part}`partial`     | Parsing/Sema: [PR143442][PR143442] [PR149586][PR149586]                             |
-| need_device_ptr modifier for adjust_args clause          | {none}`unclaimed`   |                                                                                     |
-| Prescriptive num_threads                                 | {good}`done`        | [PR160659][PR160659] [PR146403][PR146403] [PR146404][PR146404] [PR146405][PR146405] |
-| Message and severity clauses                             | {good}`done`        | [PR146093][PR146093]                                                                |
-| Local clause on declare target                           | {good}`done`        | clang Parse/Sema: [PR186281][PR186281] clang Codegen: [PR196431][PR196431]          |
-| groupprivate directive                                   | {part}`in progress` | Clang parse/sema: [PR158134][PR158134]                                              |
-| variable-category on default clause                      | {good}`done`        |                                                                                     |
-| Changes to omp_target_is_accessible                      | {part}`in progress` |                                                                                     |
-| defaultmap implicit-behavior 'storage'                   | {good}`done`        | [PR158336][PR158336]                                                                |
-| defaultmap implicit-behavior 'private'                   | {good}`done`        | [PR158712][PR158712]                                                                |
-| OMPT: ompt_get_buffer_limits entry point                 | {part}`partial`     | Definition: [PR195829][PR195829]                                                    |
-| OMPT: ompt_any_record_ompt_t for device tracing          | {good}`done`        | [PR195829][PR195829]                                                                |
-| OMPT: ompt_target_data_transfer_rect(_async) & subvolume | {part}`partial`     | Enum: [PR195829][PR195829]                                                          |
-| OMPT: ompt_target_data_transfer(_async)                  | {part}`partial`     | Enum: [PR195829][PR195829]                                                          |
-| OMPT: ompt_target_data_memset(_async)                    | {part}`partial`     | Enum: [PR195829][PR195829] Callbacks: [PR194168][PR194168]                          |
-| OMPT: workdistribute work callback enum                  | {part}`partial`     | Enum: [PR195829][PR195829]                                                          |
-| OMPT: transparent task flag enum (importing/exporting)   | {part}`partial`     | Enum: [PR195829][PR195829]                                                          |
-| OMPT: dependence type {out, inout}_all_memory            | {part}`partial`     | Enum: [PR195829][PR195829]                                                          |
-| OMPT: removed master callback                            | {none}`unclaimed`   |                                                                                     |
-| OMPT: removed sync_region_barrier(_implicit) enum value  | {none}`unclaimed`   |                                                                                     |
+| Feature                                                  | Status              | Reviews                                                                                                  |
+| -------------------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------- |
+| free-agent threads                                       | {none}`unclaimed`   |                                                                                                          |
+| threadset clause                                         | {part}`partial`     | Parse/Sema/Codegen: [PR135807][PR135807]                                                                 |
+| Recording of task graphs                                 | {part}`in progress` | clang: jtb20                                                                                             |
+| Parallel inductions                                      | {none}`unclaimed`   |                                                                                                          |
+| init_complete for scan directive                         | {none}`unclaimed`   |                                                                                                          |
+| loop interchange transformation                          | {good}`done`        | Clang (interchange): [PR93022][PR93022] Clang (permutation): [PR92030][PR92030]                          |
+| loop reverse transformation                              | {good}`done`        | [PR92916][PR92916]                                                                                       |
+| loop stripe transformation                               | {good}`done`        | [PR119891][PR119891]                                                                                     |
+| loop index set splitting transformation                  | {good}`done`        | C/C++: @loopacino                                                                                        |
+| counts clause on loop split                              | {good}`done`        | C/C++: @loopacino                                                                                        |
+| loop transformation apply clause                         | {none}`unclaimed`   |                                                                                                          |
+| loop fuse transformation                                 | {good}`done`        | Clang: [PR139293][PR139293] Flang/MLIR: [PR161213][PR161213] [PR168898][PR168898]                        |
+| task_iteration                                           | {none}`unclaimed`   |                                                                                                          |
+| memscope clause for atomic and flush                     | {none}`unclaimed`   |                                                                                                          |
+| transparent clause (hull tasks)                          | {part}`partial`     | Clang parsing/sema [PR174646][PR174646]                                                                  |
+| rule-based compound directives                           | {part}`in progress` | kparzysz                                                                                                 |
+| C23, C++23                                               | {none}`unclaimed`   |                                                                                                          |
+| decl attribute for declarative directives                | {none}`unclaimed`   |                                                                                                          |
+| C attribute syntax                                       | {none}`unclaimed`   |                                                                                                          |
+| Optional argument for all clauses                        | {part}`partial`     | Parse/Sema (nowait): [PR159628][PR159628]                                                                |
+| Function references for locator list items               | {none}`unclaimed`   |                                                                                                          |
+| All clauses accept directive name modifier               | {none}`unclaimed`   |                                                                                                          |
+| Extensions to depobj construct                           | {none}`unclaimed`   |                                                                                                          |
+| Extensions to atomic construct                           | {none}`unclaimed`   |                                                                                                          |
+| Private reductions                                       | {part}`partial`     | Parse/Sema: [PR129938][PR129938] Codegen: [PR134709][PR134709]                                           |
+| Self maps                                                | {part}`partial`     | parsing/sema done: [PR129888][PR129888]                                                                  |
+| Release map type for declare mapper                      | {none}`unclaimed`   |                                                                                                          |
+| Extensions to interop construct                          | {none}`unclaimed`   |                                                                                                          |
+| no_openmp_constructs                                     | {good}`done`        | [PR125933][PR125933]                                                                                     |
+| safe_sync and progress with identifier and API           | {none}`unclaimed`   |                                                                                                          |
+| OpenMP directives in concurrent loop regions             | {good}`done`        | [PR125621][PR125621]                                                                                     |
+| atomics constructs on concurrent loop regions            | {good}`done`        | [PR125621][PR125621]                                                                                     |
+| device_type clause for target construct                  | {none}`unclaimed`   |                                                                                                          |
+| nowait for ancestor target directives                    | {none}`unclaimed`   |                                                                                                          |
+| New API for devices' num_teams/thread_limit              | {none}`unclaimed`   |                                                                                                          |
+| Host and device environment variables                    | {part}`in progress` | @amitamd7                                                                                                |
+| num_threads ICV and clause accepts list                  | {none}`unclaimed`   |                                                                                                          |
+| Numeric names for environment variables                  | {none}`unclaimed`   |                                                                                                          |
+| Increment between places for OMP_PLACES                  | {none}`unclaimed`   |                                                                                                          |
+| OMP_AVAILABLE_DEVICES envirable                          | {none}`unclaimed`   | (should wait for "Traits for default device envirable" being done)                                       |
+| Traits for default device envirable                      | {part}`in progress` | ro-i                                                                                                     |
+| Optionally omit array length expression                  | {good}`done`        | (Parse) [PR148048][PR148048], (Sema) [PR152786][PR152786]                                                |
+| Canonical loop sequences                                 | {part}`in progress` | Clang: [PR139293][PR139293]                                                                              |
+| default clause at target construct                       | {good}`done`        | [PR162910][PR162910]                                                                                     |
+| ref count update use_device_{ptr, addr}                  | {none}`unclaimed`   |                                                                                                          |
+| Clarifications to implicit reductions                    | {none}`unclaimed`   |                                                                                                          |
+| ref modifier for map clauses                             | {part}`in progress` |                                                                                                          |
+| map-type modifiers in arbitrary position                 | {good}`done`        | [PR90499][PR90499]                                                                                       |
+| Lift nesting restriction on concurrent loop              | {good}`done`        | [PR125621][PR125621]                                                                                     |
+| priority clause for target constructs                    | {none}`unclaimed`   |                                                                                                          |
+| changes to target_data construct                         | {none}`unclaimed`   |                                                                                                          |
+| Non-const do_not_sync for nowait/nogroup                 | {none}`unclaimed`   |                                                                                                          |
+| need_device_addr modifier for adjust_args clause         | {part}`partial`     | Parsing/Sema: [PR143442][PR143442] [PR149586][PR149586]                                                  |
+| Prescriptive num_threads                                 | {good}`done`        | [PR160659][PR160659] [PR146403][PR146403] [PR146404][PR146404] [PR146405][PR146405]                      |
+| Message and severity clauses                             | {good}`done`        | [PR146093][PR146093]                                                                                     |
+| Local clause on declare target                           | {good}`done`        | clang Parse/Sema: [PR186281][PR186281] clang Codegen: [PR196431][PR196431]                               |
+| groupprivate directive                                   | {part}`in progress` | Clang parse/sema: [PR158134][PR158134]                                                                   |
+| variable-category on default clause                      | {good}`done`        |                                                                                                          |
+| Changes to omp_target_is_accessible                      | {part}`in progress` |                                                                                                          |
+| defaultmap implicit-behavior 'storage'                   | {good}`done`        | [PR158336][PR158336]                                                                                     |
+| defaultmap implicit-behavior 'private'                   | {good}`done`        | [PR158712][PR158712]                                                                                     |
+| OMPT: ompt_get_buffer_limits entry point                 | {part}`partial`     | Definition: [PR195829][PR195829]                                                                         |
+| OMPT: ompt_any_record_ompt_t for device tracing          | {good}`done`        | [PR195829][PR195829]                                                                                     |
+| OMPT: ompt_target_data_transfer_rect(_async) & subvolume | {part}`partial`     | Enum: [PR195829][PR195829]                                                                               |
+| OMPT: ompt_target_data_transfer(_async)                  | {part}`partial`     | Enum: [PR195829][PR195829]                                                                               |
+| OMPT: ompt_target_data_memset(_async)                    | {part}`partial`     | Enum: [PR195829][PR195829] Callbacks: [PR194168][PR194168]                                               |
+| OMPT: workdistribute work callback enum                  | {part}`partial`     | Enum: [PR195829][PR195829]                                                                               |
+| OMPT: transparent task flag enum (importing/exporting)   | {part}`partial`     | Enum: [PR195829][PR195829]                                                                               |
+| OMPT: dependence type {out, inout}_all_memory            | {part}`partial`     | Enum: [PR195829][PR195829]                                                                               |
+| OMPT: removed master callback                            | {none}`unclaimed`   |                                                                                                          |
+| OMPT: removed sync_region_barrier(_implicit) enum value  | {none}`unclaimed`   |                                                                                                          |
 
 (openmp-6-0-deprecations)=
 
@@ -392,27 +393,65 @@ For Fortran, see [Flang OpenMP 6.0 support](https://flang.llvm.org/docs/OpenMPSu
 
 (openmp-6-1-implementation-details)=
 
-## OpenMP 6.1 Implementation Details (Experimental)
+## OpenMP 6.1 Implementation Details
 
-The following table provides a quick overview over various OpenMP 6.1 features
-and their implementation status. Since OpenMP 6.1 has not yet been released, the
-following features are experimental and are subject to change at any time.
-Please post on the [Discourse forums (Runtimes - OpenMP category)] for more
+The following table provides a quick overview of various OpenMP 6.1 features
+and their implementation status. Please post on the
+[Discourse forums (Runtimes - OpenMP category)] for more
 information or if you want to help with the
 implementation.
 
-For Fortran, see [Flang OpenMP 6.1 support](https://flang.llvm.org/docs/OpenMPSupport.html#openmp-6-1-future-experimental).
+For Fortran, see [Flang OpenMP 6.1 support](https://flang.llvm.org/docs/OpenMPSupport.html#openmp-6-1).
 
 | Feature                                                            | Status              | Reviews                                                                                                  |
 | ------------------------------------------------------------------ | ------------------- | -------------------------------------------------------------------------------------------------------- |
+| Spatial ICVs and routines for multidimensional execution spaces    | {none}`unclaimed`   |                                                                                                          |
+| dims modifier for num_teams, thread_limit, and num_threads clauses | {part}`partial`     | C/C++: @kevinsala ([PR206412][PR206412], [PR208353][PR208353])                                           |
+| Resource selection in OMP_PLACES abstract names                    | {none}`unclaimed`   |                                                                                                          |
+| Hierarchical place groups in OMP_PLACES                            | {none}`unclaimed`   |                                                                                                          |
+| structured operator in OMP_PLACES                                  | {none}`unclaimed`   |                                                                                                          |
+| reset/noreset modifier for OMP_PROC_BIND                           | {none}`unclaimed`   |                                                                                                          |
+| C++ ::: interpretation in clauses and declare variant              | {none}`unclaimed`   |                                                                                                          |
+| Type conversions in atomic structured blocks                       | {none}`unclaimed`   |                                                                                                          |
+| depth clause on loop fuse                                          | {part}`partial`     | Parsing only; Sema reports "not supported yet"                                                           |
+| fallback argument for need_device_ptr modifier                     | {part}`partial`     | Clang Parsing/Sema: [PR168905][PR168905] [PR169558][PR169558]                                            |
+| fallback modifier for use_device_ptr clause                        | {good}`done`        | Clang: @abhinavgaba ([PR170578][PR170578], [PR173931][PR173931]) RT: @abhinavgaba ([PR169603][PR169603]) |
+| implicit default-behavior for default and defaultmap clauses       | {none}`unclaimed`   |                                                                                                          |
+| reduction_kind clause and noncommutative modifier                  | {none}`unclaimed`   | LLVM clause definition: [PR222745][PR222745]                                                             |
+| per-thread modifier for reduction clause                           | {none}`unclaimed`   |                                                                                                          |
+| present modifier runtime error for assumed-size arrays             | {none}`unclaimed`   |                                                                                                          |
+| attach map-type modifier                                           | {part}`in progress` | C/C++: @abhinavgaba; RT: @abhinavgaba ([PR149036][PR149036], [PR158370][PR158370], [PR210213][PR210213]) |
 | dyn_groupprivate clause                                            | {part}`partial`     | C/C++: Host device support missing                                                                       |
+| groupprivate-information routines                                  | {none}`unclaimed`   |                                                                                                          |
+| vendor trait for device and target_device selector sets            | {none}`unclaimed`   |                                                                                                          |
+| shift clause for tile construct                                    | {none}`unclaimed`   | LLVM clause definition: [PR222745][PR222745]                                                             |
+| sizes-selector modifier for sizes clause                           | {none}`unclaimed`   |                                                                                                          |
 | loop flatten transformation                                        | {part}`partial`     | C/C++: @loopacino ([PR206977][PR206977]); non-rectangular loops are not supported yet                    |
 | depth clause on loop flatten                                       | {good}`done`        | C/C++: @loopacino                                                                                        |
-| loop grid/tile modifiers for sizes clause                          | {none}`unclaimed`   |                                                                                                          |
-| attach map-type modifier                                           | {part}`in progress` | C/C++: @abhinavgaba; RT: @abhinavgaba ([PR149036][PR149036], [PR158370][PR158370], [PR210213][PR210213]) |
-| need_device_ptr modifier for adjust_args clause                    | {part}`partial`     | Clang Parsing/Sema: [PR168905][PR168905] [PR169558][PR169558]                                            |
-| fallback modifier for use_device_ptr clause                        | {good}`done`        | Clang: @abhinavgaba ([PR170578][PR170578], [PR173931][PR173931]) RT: @abhinavgaba ([PR169603][PR169603]) |
-| dims modifier for num_teams, thread_limit, and num_threads clauses | {part}`partial`     | C/C++: @kevinsala ([PR206412][PR208353])                                                                 |
+| relaxed prescriptiveness for num_threads, grainsize, num_tasks     | {none}`unclaimed`   |                                                                                                          |
+| prescriptiveness modifier for thread_limit clause                  | {none}`unclaimed`   |                                                                                                          |
+| message clause on target and teams constructs                      | {none}`unclaimed`   |                                                                                                          |
+| scaled modifier for simdlen clause                                 | {none}`unclaimed`   |                                                                                                          |
+| Removed first-chunk restriction for schedule simd modifier         | {none}`unclaimed`   |                                                                                                          |
+| Narrowed new_chunk_size for static schedule                        | {none}`unclaimed`   |                                                                                                          |
+| taskwait as explicit-task-generating construct                     | {none}`unclaimed`   |                                                                                                          |
+| taskwait dependences for child tasks of exporting tasks            | {none}`unclaimed`   |                                                                                                          |
+| depobj and loc modifiers for depend clause                         | {none}`unclaimed`   |                                                                                                          |
+| omp_default_device predefined identifier                           | {none}`unclaimed`   |                                                                                                          |
+| omp::allocator::user_mem class template                            | {none}`unclaimed`   |                                                                                                          |
+| OMPT type definitions available in omp-tools.h                     | {none}`unclaimed`   |                                                                                                          |
+| omp_get_filtered_devices and omp_get_device_distances              | {none}`unclaimed`   |                                                                                                          |
+| Clarified omp_target_is_accessible return value                    | {none}`unclaimed`   |                                                                                                          |
+| OMPT: set_selective_callback entry point                           | {none}`unclaimed`   |                                                                                                          |
+| OMPT: get_uid_from_device entry point                              | {none}`unclaimed`   |                                                                                                          |
+
+(openmp-6-1-deprecations)=
+
+## OpenMP 6.1 Deprecations
+
+| Feature                                                               | Status            | Reviews |
+| --------------------------------------------------------------------- | ----------------- | ------- |
+| conditional-update-capture structured block without capture statement | {none}`unclaimed` |         |
 
 ## OpenMP Extensions
 
@@ -523,7 +562,7 @@ considered for standardization. Please post on the
 [D157933]: https://reviews.llvm.org/D157933
 [PR66844]: https://github.com/llvm/llvm-project/pull/66844
 [PR70612]: https://github.com/llvm/llvm-project/pull/70612
-[PR13580]: https://github.com/llvm/llvm-project/pull/13580
+[PR135807]: https://github.com/llvm/llvm-project/pull/135807
 [PR90499]: https://github.com/llvm/llvm-project/pull/90499
 [PR92030]: https://github.com/llvm/llvm-project/pull/92030
 [PR92916]: https://github.com/llvm/llvm-project/pull/92916
@@ -587,7 +626,10 @@ considered for standardization. Please post on the
 [PR194168]: https://github.com/llvm/llvm-project/pull/194168
 [PR195829]: https://github.com/llvm/llvm-project/pull/195829
 [PR196431]: https://github.com/llvm/llvm-project/pull/196431
+[PR206412]: https://github.com/llvm/llvm-project/pull/206412
 [PR206977]: https://github.com/llvm/llvm-project/pull/206977
+[PR208353]: https://github.com/llvm/llvm-project/pull/208353
 [PR210213]: https://github.com/llvm/llvm-project/pull/210213
+[PR222745]: https://github.com/llvm/llvm-project/pull/222745
 
 [discourse forums (runtimes - openmp category)]: https://discourse.llvm.org/c/runtimes/openmp/35
