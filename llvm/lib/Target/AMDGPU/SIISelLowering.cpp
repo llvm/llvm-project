@@ -13581,7 +13581,7 @@ static SDValue lowerSubDwordLoadVGPR(LoadSDNode *Load,
       {Load->getChain(), Pos.Index}, MVT::i32, MMO);
   SDValue Bits = DAG.getNode(ISD::SRL, DL, MVT::i32, Dword, Pos.BitOffset);
   SDValue Value = getSubDwordLoadValue(DCI, Load, Bits);
-  return DAG.getMergeValues({Value, Dword.getValue(1)}, DL);
+  return DCI.CombineTo(Load, Value, Dword.getValue(1));
 }
 
 // Lower a naturally aligned 8- or 16-bit VGPR ("as memory") store to one
@@ -13614,7 +13614,9 @@ static SDValue lowerSubDwordStoreVGPR(StoreSDNode *Store, SelectionDAG &DAG) {
 // wide as AMDGPU::getVGPRSplitPartSize allows, and one narrower part for what
 // is left. Each part is lowered again. The parts of a volatile access stay in
 // order.
-static SDValue splitLoadStoreVGPR(MemSDNode *MemOp, SelectionDAG &DAG) {
+static SDValue splitLoadStoreVGPR(MemSDNode *MemOp,
+                                  TargetLowering::DAGCombinerInfo &DCI) {
+  SelectionDAG &DAG = DCI.DAG;
   MachineFunction &MF = DAG.getMachineFunction();
   LLVMContext &Ctx = *DAG.getContext();
   SDLoc DL(MemOp);
@@ -13676,7 +13678,7 @@ static SDValue splitLoadStoreVGPR(MemSDNode *MemOp, SelectionDAG &DAG) {
                               DAG.getBitcast(MemVT, Value), DL,
                               Load->getValueType(0));
     SDValue LoadChain = InOrder ? Chain : DAG.getTokenFactor(DL, Chains);
-    return DAG.getMergeValues({Value, LoadChain}, DL);
+    return DCI.CombineTo(Load, Value, LoadChain);
   }
 
   auto *Store = cast<StoreSDNode>(MemOp);
@@ -13720,7 +13722,9 @@ static SDValue splitLoadStoreVGPR(MemSDNode *MemOp, SelectionDAG &DAG) {
 // Lower a VGPR ("as memory") access of a type that is not a whole number of
 // bytes as one of its store size, with the extra bits zero, as LegalizeDAG does
 // in other address spaces.
-static SDValue lowerNonByteLoadStoreVGPR(MemSDNode *MemOp, SelectionDAG &DAG) {
+static SDValue lowerNonByteLoadStoreVGPR(MemSDNode *MemOp,
+                                         TargetLowering::DAGCombinerInfo &DCI) {
+  SelectionDAG &DAG = DCI.DAG;
   LLVMContext &Ctx = *DAG.getContext();
   SDLoc DL(MemOp);
   EVT MemVT = MemOp->getMemoryVT();
@@ -13760,7 +13764,7 @@ static SDValue lowerNonByteLoadStoreVGPR(MemSDNode *MemOp, SelectionDAG &DAG) {
     Value = DAG.getZExtOrTrunc(Wide, DL, VT);
     break;
   }
-  return DAG.getMergeValues({Value, Wide.getValue(1)}, DL);
+  return DCI.CombineTo(Load, Value, Wide.getValue(1));
 }
 
 // Lower a VGPR ("as memory") load or store to REG_LOAD / REG_STORE nodes
@@ -13780,9 +13784,9 @@ SDValue SITargetLowering::lowerLoadStoreVGPR(SDValue Op,
       return lowerSubDwordStoreVGPR(Store, DAG);
     return lowerSubDwordLoadVGPR(cast<LoadSDNode>(MemOp), DCI);
   case AMDGPU::VGPRAccessKind::NotWholeBytes:
-    return lowerNonByteLoadStoreVGPR(MemOp, DAG);
+    return lowerNonByteLoadStoreVGPR(MemOp, DCI);
   case AMDGPU::VGPRAccessKind::Split:
-    return splitLoadStoreVGPR(MemOp, DAG);
+    return splitLoadStoreVGPR(MemOp, DCI);
   case AMDGPU::VGPRAccessKind::WholeDwords:
     break;
   }
@@ -13809,7 +13813,7 @@ SDValue SITargetLowering::lowerLoadStoreVGPR(SDValue Op,
     SDValue Value = getLoadExtOrTrunc(DAG, Load->getExtensionType(),
                                       DAG.getBitcast(MemVT, NewLoad), DL,
                                       Load->getValueType(0));
-    return DAG.getMergeValues({Value, NewLoad.getValue(1)}, DL);
+    return DCI.CombineTo(Load, Value, NewLoad.getValue(1));
   }
 
   SDValue Chain = MemOp->getChain();
@@ -13839,9 +13843,7 @@ SDValue SITargetLowering::lowerLoadStoreVGPR(SDValue Op,
   // The combiner folds an extension of a whole-dword load into the load.
   Value = getLoadExtOrTrunc(DAG, Load->getExtensionType(), Value, DL,
                             Load->getValueType(0));
-  if (Value == NewLoad)
-    return NewLoad;
-  return DAG.getMergeValues({Value, NewLoad.getValue(1)}, DL);
+  return DCI.CombineTo(Load, Value, NewLoad.getValue(1));
 }
 
 SDValue SITargetLowering::LowerLOAD(SDValue Op, SelectionDAG &DAG) const {

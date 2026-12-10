@@ -325,8 +325,7 @@ define i32 @load_i8(ptr addrspace(13) %p) {
   ret i32 %y
 }
 
-; SelectionDAG puts the whole read-modify-write in one loop, GlobalISel the
-; read and the write each in their own.
+; Both selectors put the whole read-modify-write in one loop.
 define void @store_i8(ptr addrspace(13) %p, i8 %v) {
 ; GFX12-SDAG-LABEL: store_i8:
 ; GFX12-SDAG:       ; %bb.0:
