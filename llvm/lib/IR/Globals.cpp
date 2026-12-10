@@ -175,10 +175,10 @@ GlobalObject::~GlobalObject() {
   setComdat(nullptr);
 }
 
-bool GlobalValue::isInterposable(bool CheckNoIPA) const {
+bool GlobalValue::isInterposable(bool CheckNoIPA, bool CheckLinkage) const {
   if (CheckNoIPA && isNoipaFnDef())
     return true;
-  if (isInterposableLinkage(getLinkage()))
+  if (CheckLinkage && isInterposableLinkage(getLinkage()))
     return true;
   return !isDSOLocal() && getParent() &&
          getParent()->getSemanticInterposition();
