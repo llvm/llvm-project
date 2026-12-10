@@ -2,6 +2,7 @@ add_lldb_library(lldbPluginProcessOpenBSD
   NativeProcessOpenBSD.cpp
   NativeRegisterContextOpenBSD.cpp
   NativeRegisterContextOpenBSD_arch.cpp
+  NativeRegisterContextOpenBSD_x86.cpp
   NativeThreadOpenBSD.cpp
 
   LINK_COMPONENTS
@@ -12,5 +13,6 @@ add_lldb_library(lldbPluginProcessOpenBSD
     lldbTarget
     lldbUtility
     lldbPluginProcessPOSIX
+    lldbPluginProcessUtility
     lldbPluginRegisterNative
   )

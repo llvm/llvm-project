@@ -6,7 +6,7 @@
 // CHECK-LABEL: define {{.*}}float @{{.*}}subscript{{.*}}(i32
 // CHECK: [[REM:%.*]] = urem i32 {{.*}}, 3
 // CHECK-NOT: {{sext|zext}}
-// CHECK: getelementptr {{.*}}[3 x float], ptr {{.*}}, i32 0, i32 [[REM]]
+// CHECK: getelementptr {{.*}}[4 x i8], ptr {{.*}}, i32 [[REM]]
 export float subscript(uint i) {
   float l[3] = {1, 2, 3};
   return l[i % 3];

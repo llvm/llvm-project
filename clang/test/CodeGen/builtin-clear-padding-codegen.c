@@ -22,13 +22,13 @@ struct Empty {};
 // WINDOWS-NEXT:    [[E_ADDR:%.*]] = alloca ptr, align 8
 // WINDOWS-NEXT:    store ptr [[E]], ptr [[E_ADDR]], align 8
 // WINDOWS-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[E_ADDR]], align 8
-// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP1]], align 1
-// WINDOWS-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// WINDOWS-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// WINDOWS-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// WINDOWS-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP3]], align 1
-// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP4]], align 1
 // WINDOWS-NEXT:    ret void
 //
@@ -75,17 +75,17 @@ void testPrimitiveNoPadding(int *i) {
 // LINUX-NEXT:    [[LD_ADDR:%.*]] = alloca ptr, align 8
 // LINUX-NEXT:    store ptr [[LD]], ptr [[LD_ADDR]], align 8
 // LINUX-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[LD_ADDR]], align 8
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 10
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 10
 // LINUX-NEXT:    store i8 0, ptr [[TMP1]], align 2
-// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 11
+// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 11
 // LINUX-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 12
+// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 12
 // LINUX-NEXT:    store i8 0, ptr [[TMP3]], align 4
-// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 13
+// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 13
 // LINUX-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 14
+// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 14
 // LINUX-NEXT:    store i8 0, ptr [[TMP5]], align 2
-// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 15
+// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 15
 // LINUX-NEXT:    store i8 0, ptr [[TMP6]], align 1
 // LINUX-NEXT:    ret void
 //
@@ -124,15 +124,15 @@ void testPrimitiveLongDouble(long double *ld) {
 // CHECK64-LE-NEXT:    [[BI_ADDR:%.*]] = alloca ptr, align 8
 // CHECK64-LE-NEXT:    store ptr [[BI]], ptr [[BI_ADDR]], align 8
 // CHECK64-LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[BI_ADDR]], align 8
-// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 12
+// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 12
 // CHECK64-LE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 4
 // CHECK64-LE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 1
 // CHECK64-LE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 4
-// CHECK64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 13
+// CHECK64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 13
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// CHECK64-LE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 14
+// CHECK64-LE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 14
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP5]], align 2
-// CHECK64-LE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 15
+// CHECK64-LE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 15
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP6]], align 1
 // CHECK64-LE-NEXT:    ret void
 //
@@ -178,13 +178,13 @@ void testPrimitiveLongDouble(long double *ld) {
 // AARCH64-BE-NEXT:    [[BI_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-BE-NEXT:    store ptr [[BI]], ptr [[BI_ADDR]], align 8
 // AARCH64-BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[BI_ADDR]], align 8
-// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP1]], align 16
-// AARCH64-BE-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// AARCH64-BE-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// AARCH64-BE-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// AARCH64-BE-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP3]], align 2
-// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // AARCH64-BE-NEXT:    [[TMP5:%.*]] = load i8, ptr [[TMP4]], align 1
 // AARCH64-BE-NEXT:    [[TMP6:%.*]] = and i8 [[TMP5]], 1
 // AARCH64-BE-NEXT:    store i8 [[TMP6]], ptr [[TMP4]], align 1
@@ -201,7 +201,7 @@ void testBitInt(_BitInt(97) *bi) {
 // CHECK64-LE-NEXT:    [[BI_ADDR:%.*]] = alloca ptr, align 8
 // CHECK64-LE-NEXT:    store ptr [[BI]], ptr [[BI_ADDR]], align 8
 // CHECK64-LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[BI_ADDR]], align 8
-// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP1]], align 1
 // CHECK64-LE-NEXT:    ret void
 //
@@ -231,7 +231,7 @@ void testBitInt(_BitInt(97) *bi) {
 // AARCH64-BE-NEXT:    [[BI_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-BE-NEXT:    store ptr [[BI]], ptr [[BI_ADDR]], align 8
 // AARCH64-BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[BI_ADDR]], align 8
-// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP1]], align 4
 // AARCH64-BE-NEXT:    ret void
 //
@@ -246,15 +246,15 @@ void testBitIntByteAligned(_BitInt(24) *bi) {
 // CHECK64-LE-NEXT:    [[BI_ADDR:%.*]] = alloca ptr, align 8
 // CHECK64-LE-NEXT:    store ptr [[BI]], ptr [[BI_ADDR]], align 8
 // CHECK64-LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[BI_ADDR]], align 8
-// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 12
+// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 12
 // CHECK64-LE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 4
 // CHECK64-LE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 1
 // CHECK64-LE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 4
-// CHECK64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 13
+// CHECK64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 13
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// CHECK64-LE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 14
+// CHECK64-LE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 14
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP5]], align 2
-// CHECK64-LE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 15
+// CHECK64-LE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 15
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP6]], align 1
 // CHECK64-LE-NEXT:    ret void
 //
@@ -300,13 +300,13 @@ void testBitIntByteAligned(_BitInt(24) *bi) {
 // AARCH64-BE-NEXT:    [[BI_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-BE-NEXT:    store ptr [[BI]], ptr [[BI_ADDR]], align 8
 // AARCH64-BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[BI_ADDR]], align 8
-// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP1]], align 16
-// AARCH64-BE-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// AARCH64-BE-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// AARCH64-BE-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// AARCH64-BE-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP3]], align 2
-// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // AARCH64-BE-NEXT:    [[TMP5:%.*]] = load i8, ptr [[TMP4]], align 1
 // AARCH64-BE-NEXT:    [[TMP6:%.*]] = and i8 [[TMP5]], 1
 // AARCH64-BE-NEXT:    store i8 [[TMP6]], ptr [[TMP4]], align 1
@@ -323,29 +323,29 @@ void testVolatileBitInt(volatile _BitInt(97) *bi) {
 // LINUX-NEXT:    [[C_ADDR:%.*]] = alloca ptr, align 8
 // LINUX-NEXT:    store ptr [[C]], ptr [[C_ADDR]], align 8
 // LINUX-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[C_ADDR]], align 8
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 10
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 10
 // LINUX-NEXT:    store i8 0, ptr [[TMP1]], align 2
-// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 11
+// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 11
 // LINUX-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 12
+// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 12
 // LINUX-NEXT:    store i8 0, ptr [[TMP3]], align 4
-// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 13
+// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 13
 // LINUX-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 14
+// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 14
 // LINUX-NEXT:    store i8 0, ptr [[TMP5]], align 2
-// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 15
+// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 15
 // LINUX-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 26
+// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 26
 // LINUX-NEXT:    store i8 0, ptr [[TMP7]], align 2
-// LINUX-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 27
+// LINUX-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 27
 // LINUX-NEXT:    store i8 0, ptr [[TMP8]], align 1
-// LINUX-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i32 28
+// LINUX-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i64 28
 // LINUX-NEXT:    store i8 0, ptr [[TMP9]], align 4
-// LINUX-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i32 29
+// LINUX-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i64 29
 // LINUX-NEXT:    store i8 0, ptr [[TMP10]], align 1
-// LINUX-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i32 30
+// LINUX-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i64 30
 // LINUX-NEXT:    store i8 0, ptr [[TMP11]], align 2
-// LINUX-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i32 31
+// LINUX-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i64 31
 // LINUX-NEXT:    store i8 0, ptr [[TMP12]], align 1
 // LINUX-NEXT:    ret void
 //
@@ -419,19 +419,19 @@ union U2 {
 // CHECK64-NEXT:    [[U_ADDR:%.*]] = alloca ptr, align 8
 // CHECK64-NEXT:    store ptr [[U]], ptr [[U_ADDR]], align 8
 // CHECK64-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[U_ADDR]], align 8
-// CHECK64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// CHECK64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // CHECK64-NEXT:    store i8 0, ptr [[TMP1]], align 1
-// CHECK64-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// CHECK64-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // CHECK64-NEXT:    store i8 0, ptr [[TMP2]], align 2
-// CHECK64-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// CHECK64-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // CHECK64-NEXT:    store i8 0, ptr [[TMP3]], align 1
-// CHECK64-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 4
+// CHECK64-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 4
 // CHECK64-NEXT:    store i8 0, ptr [[TMP4]], align 4
-// CHECK64-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
+// CHECK64-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
 // CHECK64-NEXT:    store i8 0, ptr [[TMP5]], align 1
-// CHECK64-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// CHECK64-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // CHECK64-NEXT:    store i8 0, ptr [[TMP6]], align 2
-// CHECK64-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// CHECK64-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // CHECK64-NEXT:    store i8 0, ptr [[TMP7]], align 1
 // CHECK64-NEXT:    ret void
 //
@@ -492,19 +492,19 @@ struct __attribute__((aligned(4))) Baz {
 // CHECK64-NEXT:    [[BAZ_ADDR:%.*]] = alloca ptr, align 8
 // CHECK64-NEXT:    store ptr [[BAZ]], ptr [[BAZ_ADDR]], align 8
 // CHECK64-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[BAZ_ADDR]], align 8
-// CHECK64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// CHECK64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // CHECK64-NEXT:    store i8 0, ptr [[TMP1]], align 1
-// CHECK64-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// CHECK64-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // CHECK64-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// CHECK64-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
+// CHECK64-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
 // CHECK64-NEXT:    store i8 0, ptr [[TMP3]], align 1
-// CHECK64-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// CHECK64-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // CHECK64-NEXT:    store i8 0, ptr [[TMP4]], align 2
-// CHECK64-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// CHECK64-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // CHECK64-NEXT:    store i8 0, ptr [[TMP5]], align 1
-// CHECK64-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 9
+// CHECK64-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 9
 // CHECK64-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// CHECK64-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 11
+// CHECK64-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 11
 // CHECK64-NEXT:    store i8 0, ptr [[TMP7]], align 1
 // CHECK64-NEXT:    ret void
 //
@@ -541,19 +541,19 @@ void testStructPaddingInBetweenMembers(struct Baz *baz) {
 // CHECK64-NEXT:    [[BAZ_ADDR:%.*]] = alloca ptr, align 8
 // CHECK64-NEXT:    store ptr [[BAZ]], ptr [[BAZ_ADDR]], align 8
 // CHECK64-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[BAZ_ADDR]], align 8
-// CHECK64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// CHECK64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // CHECK64-NEXT:    store i8 0, ptr [[TMP1]], align 1
-// CHECK64-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// CHECK64-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // CHECK64-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// CHECK64-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
+// CHECK64-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
 // CHECK64-NEXT:    store i8 0, ptr [[TMP3]], align 1
-// CHECK64-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// CHECK64-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // CHECK64-NEXT:    store i8 0, ptr [[TMP4]], align 2
-// CHECK64-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// CHECK64-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // CHECK64-NEXT:    store i8 0, ptr [[TMP5]], align 1
-// CHECK64-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 9
+// CHECK64-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 9
 // CHECK64-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// CHECK64-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 11
+// CHECK64-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 11
 // CHECK64-NEXT:    store i8 0, ptr [[TMP7]], align 1
 // CHECK64-NEXT:    ret void
 //
@@ -598,47 +598,47 @@ struct S3 {
 // LINUX-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // LINUX-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // LINUX-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 10
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 10
 // LINUX-NEXT:    store i8 0, ptr [[TMP1]], align 2
-// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 11
+// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 11
 // LINUX-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 12
+// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 12
 // LINUX-NEXT:    store i8 0, ptr [[TMP3]], align 4
-// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 13
+// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 13
 // LINUX-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 14
+// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 14
 // LINUX-NEXT:    store i8 0, ptr [[TMP5]], align 2
-// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 15
+// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 15
 // LINUX-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 17
+// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 17
 // LINUX-NEXT:    store i8 0, ptr [[TMP7]], align 1
-// LINUX-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 18
+// LINUX-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 18
 // LINUX-NEXT:    store i8 0, ptr [[TMP8]], align 2
-// LINUX-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i32 19
+// LINUX-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i64 19
 // LINUX-NEXT:    store i8 0, ptr [[TMP9]], align 1
-// LINUX-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i32 20
+// LINUX-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i64 20
 // LINUX-NEXT:    store i8 0, ptr [[TMP10]], align 4
-// LINUX-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i32 21
+// LINUX-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i64 21
 // LINUX-NEXT:    store i8 0, ptr [[TMP11]], align 1
-// LINUX-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i32 22
+// LINUX-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i64 22
 // LINUX-NEXT:    store i8 0, ptr [[TMP12]], align 2
-// LINUX-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i32 23
+// LINUX-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i64 23
 // LINUX-NEXT:    store i8 0, ptr [[TMP13]], align 1
-// LINUX-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[TMP0]], i32 24
+// LINUX-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[TMP0]], i64 24
 // LINUX-NEXT:    store i8 0, ptr [[TMP14]], align 8
-// LINUX-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP0]], i32 25
+// LINUX-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP0]], i64 25
 // LINUX-NEXT:    store i8 0, ptr [[TMP15]], align 1
-// LINUX-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i32 26
+// LINUX-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i64 26
 // LINUX-NEXT:    store i8 0, ptr [[TMP16]], align 2
-// LINUX-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i32 27
+// LINUX-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i64 27
 // LINUX-NEXT:    store i8 0, ptr [[TMP17]], align 1
-// LINUX-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i32 28
+// LINUX-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i64 28
 // LINUX-NEXT:    store i8 0, ptr [[TMP18]], align 4
-// LINUX-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP0]], i32 29
+// LINUX-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP0]], i64 29
 // LINUX-NEXT:    store i8 0, ptr [[TMP19]], align 1
-// LINUX-NEXT:    [[TMP20:%.*]] = getelementptr i8, ptr [[TMP0]], i32 30
+// LINUX-NEXT:    [[TMP20:%.*]] = getelementptr i8, ptr [[TMP0]], i64 30
 // LINUX-NEXT:    store i8 0, ptr [[TMP20]], align 2
-// LINUX-NEXT:    [[TMP21:%.*]] = getelementptr i8, ptr [[TMP0]], i32 31
+// LINUX-NEXT:    [[TMP21:%.*]] = getelementptr i8, ptr [[TMP0]], i64 31
 // LINUX-NEXT:    store i8 0, ptr [[TMP21]], align 1
 // LINUX-NEXT:    ret void
 //
@@ -648,19 +648,19 @@ struct S3 {
 // WINDOWS-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // WINDOWS-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // WINDOWS-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 9
+// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 9
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP1]], align 1
-// WINDOWS-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 10
+// WINDOWS-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 10
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP2]], align 2
-// WINDOWS-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 11
+// WINDOWS-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 11
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP3]], align 1
-// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 12
+// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 12
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP4]], align 4
-// WINDOWS-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 13
+// WINDOWS-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 13
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP5]], align 1
-// WINDOWS-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 14
+// WINDOWS-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 14
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP6]], align 2
-// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 15
+// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 15
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP7]], align 1
 // WINDOWS-NEXT:    ret void
 //
@@ -692,35 +692,35 @@ struct S3 {
 // AARCH64-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // AARCH64-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// AARCH64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 17
+// AARCH64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 17
 // AARCH64-NEXT:    store i8 0, ptr [[TMP1]], align 1
-// AARCH64-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 18
+// AARCH64-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 18
 // AARCH64-NEXT:    store i8 0, ptr [[TMP2]], align 2
-// AARCH64-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 19
+// AARCH64-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 19
 // AARCH64-NEXT:    store i8 0, ptr [[TMP3]], align 1
-// AARCH64-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 20
+// AARCH64-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 20
 // AARCH64-NEXT:    store i8 0, ptr [[TMP4]], align 4
-// AARCH64-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 21
+// AARCH64-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 21
 // AARCH64-NEXT:    store i8 0, ptr [[TMP5]], align 1
-// AARCH64-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 22
+// AARCH64-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 22
 // AARCH64-NEXT:    store i8 0, ptr [[TMP6]], align 2
-// AARCH64-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 23
+// AARCH64-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 23
 // AARCH64-NEXT:    store i8 0, ptr [[TMP7]], align 1
-// AARCH64-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 24
+// AARCH64-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 24
 // AARCH64-NEXT:    store i8 0, ptr [[TMP8]], align 8
-// AARCH64-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i32 25
+// AARCH64-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i64 25
 // AARCH64-NEXT:    store i8 0, ptr [[TMP9]], align 1
-// AARCH64-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i32 26
+// AARCH64-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i64 26
 // AARCH64-NEXT:    store i8 0, ptr [[TMP10]], align 2
-// AARCH64-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i32 27
+// AARCH64-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i64 27
 // AARCH64-NEXT:    store i8 0, ptr [[TMP11]], align 1
-// AARCH64-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i32 28
+// AARCH64-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i64 28
 // AARCH64-NEXT:    store i8 0, ptr [[TMP12]], align 4
-// AARCH64-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i32 29
+// AARCH64-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i64 29
 // AARCH64-NEXT:    store i8 0, ptr [[TMP13]], align 1
-// AARCH64-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[TMP0]], i32 30
+// AARCH64-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[TMP0]], i64 30
 // AARCH64-NEXT:    store i8 0, ptr [[TMP14]], align 2
-// AARCH64-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP0]], i32 31
+// AARCH64-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP0]], i64 31
 // AARCH64-NEXT:    store i8 0, ptr [[TMP15]], align 1
 // AARCH64-NEXT:    ret void
 //
@@ -743,7 +743,7 @@ struct S11 {
 // CHECK64-LE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // CHECK64-LE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // CHECK64-LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // CHECK64-LE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // CHECK64-LE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 31
 // CHECK64-LE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
@@ -779,7 +779,7 @@ struct S11 {
 // AARCH64-BE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-BE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // AARCH64-BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // AARCH64-BE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // AARCH64-BE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -8
 // AARCH64-BE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
@@ -804,15 +804,15 @@ struct VolatileBitfield {
 // ITANIUM64-LE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // ITANIUM64-LE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // ITANIUM64-LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// ITANIUM64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// ITANIUM64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // ITANIUM64-LE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // ITANIUM64-LE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 15
 // ITANIUM64-LE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
-// ITANIUM64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// ITANIUM64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // ITANIUM64-LE-NEXT:    store i8 0, ptr [[TMP4]], align 2
-// ITANIUM64-LE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// ITANIUM64-LE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // ITANIUM64-LE-NEXT:    store i8 0, ptr [[TMP5]], align 1
-// ITANIUM64-LE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// ITANIUM64-LE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // ITANIUM64-LE-NEXT:    [[TMP7:%.*]] = load i8, ptr [[TMP6]], align 1
 // ITANIUM64-LE-NEXT:    [[TMP8:%.*]] = and i8 [[TMP7]], 7
 // ITANIUM64-LE-NEXT:    store i8 [[TMP8]], ptr [[TMP6]], align 1
@@ -824,27 +824,27 @@ struct VolatileBitfield {
 // WINDOWS-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // WINDOWS-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // WINDOWS-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // WINDOWS-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 4
 // WINDOWS-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 31
 // WINDOWS-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 4
-// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// WINDOWS-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// WINDOWS-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP5]], align 2
-// WINDOWS-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// WINDOWS-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 4
+// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 4
 // WINDOWS-NEXT:    [[TMP8:%.*]] = load i8, ptr [[TMP7]], align 4
 // WINDOWS-NEXT:    [[TMP9:%.*]] = and i8 [[TMP8]], 127
 // WINDOWS-NEXT:    store i8 [[TMP9]], ptr [[TMP7]], align 4
-// WINDOWS-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
+// WINDOWS-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP10]], align 1
-// WINDOWS-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// WINDOWS-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP11]], align 2
-// WINDOWS-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// WINDOWS-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP12]], align 1
-// WINDOWS-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i32 11
+// WINDOWS-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i64 11
 // WINDOWS-NEXT:    [[TMP14:%.*]] = load i8, ptr [[TMP13]], align 1
 // WINDOWS-NEXT:    [[TMP15:%.*]] = and i8 [[TMP14]], 7
 // WINDOWS-NEXT:    store i8 [[TMP15]], ptr [[TMP13]], align 1
@@ -896,15 +896,15 @@ struct VolatileBitfield {
 // AARCH64-BE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-BE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // AARCH64-BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // AARCH64-BE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // AARCH64-BE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -16
 // AARCH64-BE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
-// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP4]], align 2
-// AARCH64-BE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// AARCH64-BE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP5]], align 1
-// AARCH64-BE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// AARCH64-BE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // AARCH64-BE-NEXT:    [[TMP7:%.*]] = load i8, ptr [[TMP6]], align 1
 // AARCH64-BE-NEXT:    [[TMP8:%.*]] = and i8 [[TMP7]], -32
 // AARCH64-BE-NEXT:    store i8 [[TMP8]], ptr [[TMP6]], align 1
@@ -920,15 +920,15 @@ void testVolatileBitfields(struct VolatileBitfield *s) {
 // ITANIUM64-LE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // ITANIUM64-LE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // ITANIUM64-LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// ITANIUM64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// ITANIUM64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // ITANIUM64-LE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // ITANIUM64-LE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 15
 // ITANIUM64-LE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
-// ITANIUM64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// ITANIUM64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // ITANIUM64-LE-NEXT:    store i8 0, ptr [[TMP4]], align 2
-// ITANIUM64-LE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// ITANIUM64-LE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // ITANIUM64-LE-NEXT:    store i8 0, ptr [[TMP5]], align 1
-// ITANIUM64-LE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// ITANIUM64-LE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // ITANIUM64-LE-NEXT:    [[TMP7:%.*]] = load i8, ptr [[TMP6]], align 1
 // ITANIUM64-LE-NEXT:    [[TMP8:%.*]] = and i8 [[TMP7]], 7
 // ITANIUM64-LE-NEXT:    store i8 [[TMP8]], ptr [[TMP6]], align 1
@@ -940,27 +940,27 @@ void testVolatileBitfields(struct VolatileBitfield *s) {
 // WINDOWS-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // WINDOWS-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // WINDOWS-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // WINDOWS-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 4
 // WINDOWS-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 31
 // WINDOWS-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 4
-// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// WINDOWS-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// WINDOWS-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP5]], align 2
-// WINDOWS-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// WINDOWS-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 4
+// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 4
 // WINDOWS-NEXT:    [[TMP8:%.*]] = load i8, ptr [[TMP7]], align 4
 // WINDOWS-NEXT:    [[TMP9:%.*]] = and i8 [[TMP8]], 127
 // WINDOWS-NEXT:    store i8 [[TMP9]], ptr [[TMP7]], align 4
-// WINDOWS-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
+// WINDOWS-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP10]], align 1
-// WINDOWS-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// WINDOWS-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP11]], align 2
-// WINDOWS-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// WINDOWS-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP12]], align 1
-// WINDOWS-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i32 11
+// WINDOWS-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i64 11
 // WINDOWS-NEXT:    [[TMP14:%.*]] = load i8, ptr [[TMP13]], align 1
 // WINDOWS-NEXT:    [[TMP15:%.*]] = and i8 [[TMP14]], 7
 // WINDOWS-NEXT:    store i8 [[TMP15]], ptr [[TMP13]], align 1
@@ -1012,15 +1012,15 @@ void testVolatileBitfields(struct VolatileBitfield *s) {
 // AARCH64-BE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-BE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // AARCH64-BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // AARCH64-BE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // AARCH64-BE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -16
 // AARCH64-BE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
-// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP4]], align 2
-// AARCH64-BE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// AARCH64-BE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP5]], align 1
-// AARCH64-BE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// AARCH64-BE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // AARCH64-BE-NEXT:    [[TMP7:%.*]] = load i8, ptr [[TMP6]], align 1
 // AARCH64-BE-NEXT:    [[TMP8:%.*]] = and i8 [[TMP7]], -32
 // AARCH64-BE-NEXT:    store i8 [[TMP8]], ptr [[TMP6]], align 1
@@ -1065,29 +1065,29 @@ void testArrayNoPadding(void) {
 // LINUX-SAME: ) #[[ATTR0]] {
 // LINUX-NEXT:  [[ENTRY:.*:]]
 // LINUX-NEXT:    [[LD:%.*]] = alloca [2 x x86_fp80], align 16
-// LINUX-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[LD]], i32 10
+// LINUX-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[LD]], i64 10
 // LINUX-NEXT:    store i8 0, ptr [[TMP0]], align 2
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[LD]], i32 11
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[LD]], i64 11
 // LINUX-NEXT:    store i8 0, ptr [[TMP1]], align 1
-// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[LD]], i32 12
+// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[LD]], i64 12
 // LINUX-NEXT:    store i8 0, ptr [[TMP2]], align 4
-// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[LD]], i32 13
+// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[LD]], i64 13
 // LINUX-NEXT:    store i8 0, ptr [[TMP3]], align 1
-// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[LD]], i32 14
+// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[LD]], i64 14
 // LINUX-NEXT:    store i8 0, ptr [[TMP4]], align 2
-// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[LD]], i32 15
+// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[LD]], i64 15
 // LINUX-NEXT:    store i8 0, ptr [[TMP5]], align 1
-// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[LD]], i32 26
+// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[LD]], i64 26
 // LINUX-NEXT:    store i8 0, ptr [[TMP6]], align 2
-// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[LD]], i32 27
+// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[LD]], i64 27
 // LINUX-NEXT:    store i8 0, ptr [[TMP7]], align 1
-// LINUX-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[LD]], i32 28
+// LINUX-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[LD]], i64 28
 // LINUX-NEXT:    store i8 0, ptr [[TMP8]], align 4
-// LINUX-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[LD]], i32 29
+// LINUX-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[LD]], i64 29
 // LINUX-NEXT:    store i8 0, ptr [[TMP9]], align 1
-// LINUX-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[LD]], i32 30
+// LINUX-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[LD]], i64 30
 // LINUX-NEXT:    store i8 0, ptr [[TMP10]], align 2
-// LINUX-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[LD]], i32 31
+// LINUX-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[LD]], i64 31
 // LINUX-NEXT:    store i8 0, ptr [[TMP11]], align 1
 // LINUX-NEXT:    ret void
 //
@@ -1120,29 +1120,29 @@ void testArrayLongDouble() {
 // LINUX-SAME: ) #[[ATTR0]] {
 // LINUX-NEXT:  [[ENTRY:.*:]]
 // LINUX-NEXT:    [[S:%.*]] = alloca [2 x [[STRUCT_S_LOCAL:%.*]]], align 16
-// LINUX-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[S]], i32 5
+// LINUX-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[S]], i64 5
 // LINUX-NEXT:    store i8 0, ptr [[TMP0]], align 1
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[S]], i32 6
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[S]], i64 6
 // LINUX-NEXT:    store i8 0, ptr [[TMP1]], align 2
-// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[S]], i32 7
+// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[S]], i64 7
 // LINUX-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[S]], i32 13
+// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[S]], i64 13
 // LINUX-NEXT:    store i8 0, ptr [[TMP3]], align 1
-// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[S]], i32 14
+// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[S]], i64 14
 // LINUX-NEXT:    store i8 0, ptr [[TMP4]], align 2
-// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[S]], i32 15
+// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[S]], i64 15
 // LINUX-NEXT:    store i8 0, ptr [[TMP5]], align 1
-// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[S]], i32 21
+// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[S]], i64 21
 // LINUX-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[S]], i32 22
+// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[S]], i64 22
 // LINUX-NEXT:    store i8 0, ptr [[TMP7]], align 2
-// LINUX-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[S]], i32 23
+// LINUX-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[S]], i64 23
 // LINUX-NEXT:    store i8 0, ptr [[TMP8]], align 1
-// LINUX-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[S]], i32 29
+// LINUX-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[S]], i64 29
 // LINUX-NEXT:    store i8 0, ptr [[TMP9]], align 1
-// LINUX-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[S]], i32 30
+// LINUX-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[S]], i64 30
 // LINUX-NEXT:    store i8 0, ptr [[TMP10]], align 2
-// LINUX-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[S]], i32 31
+// LINUX-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[S]], i64 31
 // LINUX-NEXT:    store i8 0, ptr [[TMP11]], align 1
 // LINUX-NEXT:    ret void
 //
@@ -1150,29 +1150,29 @@ void testArrayLongDouble() {
 // WINDOWS-SAME: ) #[[ATTR0]] {
 // WINDOWS-NEXT:  [[ENTRY:.*:]]
 // WINDOWS-NEXT:    [[S:%.*]] = alloca [2 x [[STRUCT_S_LOCAL:%.*]]], align 4
-// WINDOWS-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[S]], i32 5
+// WINDOWS-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[S]], i64 5
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP0]], align 1
-// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[S]], i32 6
+// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[S]], i64 6
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP1]], align 2
-// WINDOWS-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[S]], i32 7
+// WINDOWS-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[S]], i64 7
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// WINDOWS-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[S]], i32 13
+// WINDOWS-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[S]], i64 13
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP3]], align 1
-// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[S]], i32 14
+// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[S]], i64 14
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP4]], align 2
-// WINDOWS-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[S]], i32 15
+// WINDOWS-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[S]], i64 15
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP5]], align 1
-// WINDOWS-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[S]], i32 21
+// WINDOWS-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[S]], i64 21
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[S]], i32 22
+// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[S]], i64 22
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP7]], align 2
-// WINDOWS-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[S]], i32 23
+// WINDOWS-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[S]], i64 23
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP8]], align 1
-// WINDOWS-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[S]], i32 29
+// WINDOWS-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[S]], i64 29
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP9]], align 1
-// WINDOWS-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[S]], i32 30
+// WINDOWS-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[S]], i64 30
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP10]], align 2
-// WINDOWS-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[S]], i32 31
+// WINDOWS-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[S]], i64 31
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP11]], align 1
 // WINDOWS-NEXT:    ret void
 //
@@ -1210,29 +1210,29 @@ void testArrayLongDouble() {
 // AARCH64-SAME: ) #[[ATTR0]] {
 // AARCH64-NEXT:  [[ENTRY:.*:]]
 // AARCH64-NEXT:    [[S:%.*]] = alloca [2 x [[STRUCT_S_LOCAL:%.*]]], align 4
-// AARCH64-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[S]], i32 5
+// AARCH64-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[S]], i64 5
 // AARCH64-NEXT:    store i8 0, ptr [[TMP0]], align 1
-// AARCH64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[S]], i32 6
+// AARCH64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[S]], i64 6
 // AARCH64-NEXT:    store i8 0, ptr [[TMP1]], align 2
-// AARCH64-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[S]], i32 7
+// AARCH64-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[S]], i64 7
 // AARCH64-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// AARCH64-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[S]], i32 13
+// AARCH64-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[S]], i64 13
 // AARCH64-NEXT:    store i8 0, ptr [[TMP3]], align 1
-// AARCH64-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[S]], i32 14
+// AARCH64-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[S]], i64 14
 // AARCH64-NEXT:    store i8 0, ptr [[TMP4]], align 2
-// AARCH64-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[S]], i32 15
+// AARCH64-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[S]], i64 15
 // AARCH64-NEXT:    store i8 0, ptr [[TMP5]], align 1
-// AARCH64-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[S]], i32 21
+// AARCH64-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[S]], i64 21
 // AARCH64-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// AARCH64-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[S]], i32 22
+// AARCH64-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[S]], i64 22
 // AARCH64-NEXT:    store i8 0, ptr [[TMP7]], align 2
-// AARCH64-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[S]], i32 23
+// AARCH64-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[S]], i64 23
 // AARCH64-NEXT:    store i8 0, ptr [[TMP8]], align 1
-// AARCH64-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[S]], i32 29
+// AARCH64-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[S]], i64 29
 // AARCH64-NEXT:    store i8 0, ptr [[TMP9]], align 1
-// AARCH64-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[S]], i32 30
+// AARCH64-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[S]], i64 30
 // AARCH64-NEXT:    store i8 0, ptr [[TMP10]], align 2
-// AARCH64-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[S]], i32 31
+// AARCH64-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[S]], i64 31
 // AARCH64-NEXT:    store i8 0, ptr [[TMP11]], align 1
 // AARCH64-NEXT:    ret void
 //
@@ -1267,13 +1267,13 @@ struct ArrOfStructsWithPadding {
 // CHECK64-NEXT:    [[ARR_ADDR:%.*]] = alloca ptr, align 8
 // CHECK64-NEXT:    store ptr [[ARR]], ptr [[ARR_ADDR]], align 8
 // CHECK64-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[ARR_ADDR]], align 8
-// CHECK64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// CHECK64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // CHECK64-NEXT:    store i8 0, ptr [[TMP1]], align 1
-// CHECK64-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// CHECK64-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // CHECK64-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// CHECK64-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
+// CHECK64-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
 // CHECK64-NEXT:    store i8 0, ptr [[TMP3]], align 1
-// CHECK64-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// CHECK64-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // CHECK64-NEXT:    store i8 0, ptr [[TMP4]], align 1
 // CHECK64-NEXT:    ret void
 //
@@ -1303,9 +1303,9 @@ void testArrOfStructsWithPadding(struct ArrOfStructsWithPadding *arr) {
 // CHECK64-NEXT:    [[BAR_ADDR:%.*]] = alloca ptr, align 8
 // CHECK64-NEXT:    store ptr [[BAR]], ptr [[BAR_ADDR]], align 8
 // CHECK64-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[BAR_ADDR]], align 8
-// CHECK64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// CHECK64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // CHECK64-NEXT:    store i8 0, ptr [[TMP1]], align 1
-// CHECK64-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// CHECK64-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // CHECK64-NEXT:    store i8 0, ptr [[TMP2]], align 1
 // CHECK64-NEXT:    ret void
 //
@@ -1334,13 +1334,13 @@ typedef long double LongDouble3Vec __attribute__((ext_vector_type(3)));
 // CHECK64-NEXT:    [[V_ADDR:%.*]] = alloca ptr, align 8
 // CHECK64-NEXT:    store ptr [[V]], ptr [[V_ADDR]], align 8
 // CHECK64-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[V_ADDR]], align 8
-// CHECK64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 12
+// CHECK64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 12
 // CHECK64-NEXT:    store i8 0, ptr [[TMP1]], align 4
-// CHECK64-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 13
+// CHECK64-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 13
 // CHECK64-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// CHECK64-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 14
+// CHECK64-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 14
 // CHECK64-NEXT:    store i8 0, ptr [[TMP3]], align 2
-// CHECK64-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 15
+// CHECK64-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 15
 // CHECK64-NEXT:    store i8 0, ptr [[TMP4]], align 1
 // CHECK64-NEXT:    ret void
 //
@@ -1370,73 +1370,73 @@ void testAttributedType(Float3Vec* v) {
 // LINUX-NEXT:    [[V_ADDR:%.*]] = alloca ptr, align 8
 // LINUX-NEXT:    store ptr [[V]], ptr [[V_ADDR]], align 8
 // LINUX-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[V_ADDR]], align 8
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 30
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 30
 // LINUX-NEXT:    store i8 0, ptr [[TMP1]], align 2
-// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 31
+// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 31
 // LINUX-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 32
+// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 32
 // LINUX-NEXT:    store i8 0, ptr [[TMP3]], align 32
-// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 33
+// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 33
 // LINUX-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 34
+// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 34
 // LINUX-NEXT:    store i8 0, ptr [[TMP5]], align 2
-// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 35
+// LINUX-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 35
 // LINUX-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 36
+// LINUX-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 36
 // LINUX-NEXT:    store i8 0, ptr [[TMP7]], align 4
-// LINUX-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 37
+// LINUX-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 37
 // LINUX-NEXT:    store i8 0, ptr [[TMP8]], align 1
-// LINUX-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i32 38
+// LINUX-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i64 38
 // LINUX-NEXT:    store i8 0, ptr [[TMP9]], align 2
-// LINUX-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i32 39
+// LINUX-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i64 39
 // LINUX-NEXT:    store i8 0, ptr [[TMP10]], align 1
-// LINUX-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i32 40
+// LINUX-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i64 40
 // LINUX-NEXT:    store i8 0, ptr [[TMP11]], align 8
-// LINUX-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i32 41
+// LINUX-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i64 41
 // LINUX-NEXT:    store i8 0, ptr [[TMP12]], align 1
-// LINUX-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i32 42
+// LINUX-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i64 42
 // LINUX-NEXT:    store i8 0, ptr [[TMP13]], align 2
-// LINUX-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[TMP0]], i32 43
+// LINUX-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[TMP0]], i64 43
 // LINUX-NEXT:    store i8 0, ptr [[TMP14]], align 1
-// LINUX-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP0]], i32 44
+// LINUX-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP0]], i64 44
 // LINUX-NEXT:    store i8 0, ptr [[TMP15]], align 4
-// LINUX-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i32 45
+// LINUX-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i64 45
 // LINUX-NEXT:    store i8 0, ptr [[TMP16]], align 1
-// LINUX-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i32 46
+// LINUX-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i64 46
 // LINUX-NEXT:    store i8 0, ptr [[TMP17]], align 2
-// LINUX-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i32 47
+// LINUX-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i64 47
 // LINUX-NEXT:    store i8 0, ptr [[TMP18]], align 1
-// LINUX-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP0]], i32 48
+// LINUX-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP0]], i64 48
 // LINUX-NEXT:    store i8 0, ptr [[TMP19]], align 16
-// LINUX-NEXT:    [[TMP20:%.*]] = getelementptr i8, ptr [[TMP0]], i32 49
+// LINUX-NEXT:    [[TMP20:%.*]] = getelementptr i8, ptr [[TMP0]], i64 49
 // LINUX-NEXT:    store i8 0, ptr [[TMP20]], align 1
-// LINUX-NEXT:    [[TMP21:%.*]] = getelementptr i8, ptr [[TMP0]], i32 50
+// LINUX-NEXT:    [[TMP21:%.*]] = getelementptr i8, ptr [[TMP0]], i64 50
 // LINUX-NEXT:    store i8 0, ptr [[TMP21]], align 2
-// LINUX-NEXT:    [[TMP22:%.*]] = getelementptr i8, ptr [[TMP0]], i32 51
+// LINUX-NEXT:    [[TMP22:%.*]] = getelementptr i8, ptr [[TMP0]], i64 51
 // LINUX-NEXT:    store i8 0, ptr [[TMP22]], align 1
-// LINUX-NEXT:    [[TMP23:%.*]] = getelementptr i8, ptr [[TMP0]], i32 52
+// LINUX-NEXT:    [[TMP23:%.*]] = getelementptr i8, ptr [[TMP0]], i64 52
 // LINUX-NEXT:    store i8 0, ptr [[TMP23]], align 4
-// LINUX-NEXT:    [[TMP24:%.*]] = getelementptr i8, ptr [[TMP0]], i32 53
+// LINUX-NEXT:    [[TMP24:%.*]] = getelementptr i8, ptr [[TMP0]], i64 53
 // LINUX-NEXT:    store i8 0, ptr [[TMP24]], align 1
-// LINUX-NEXT:    [[TMP25:%.*]] = getelementptr i8, ptr [[TMP0]], i32 54
+// LINUX-NEXT:    [[TMP25:%.*]] = getelementptr i8, ptr [[TMP0]], i64 54
 // LINUX-NEXT:    store i8 0, ptr [[TMP25]], align 2
-// LINUX-NEXT:    [[TMP26:%.*]] = getelementptr i8, ptr [[TMP0]], i32 55
+// LINUX-NEXT:    [[TMP26:%.*]] = getelementptr i8, ptr [[TMP0]], i64 55
 // LINUX-NEXT:    store i8 0, ptr [[TMP26]], align 1
-// LINUX-NEXT:    [[TMP27:%.*]] = getelementptr i8, ptr [[TMP0]], i32 56
+// LINUX-NEXT:    [[TMP27:%.*]] = getelementptr i8, ptr [[TMP0]], i64 56
 // LINUX-NEXT:    store i8 0, ptr [[TMP27]], align 8
-// LINUX-NEXT:    [[TMP28:%.*]] = getelementptr i8, ptr [[TMP0]], i32 57
+// LINUX-NEXT:    [[TMP28:%.*]] = getelementptr i8, ptr [[TMP0]], i64 57
 // LINUX-NEXT:    store i8 0, ptr [[TMP28]], align 1
-// LINUX-NEXT:    [[TMP29:%.*]] = getelementptr i8, ptr [[TMP0]], i32 58
+// LINUX-NEXT:    [[TMP29:%.*]] = getelementptr i8, ptr [[TMP0]], i64 58
 // LINUX-NEXT:    store i8 0, ptr [[TMP29]], align 2
-// LINUX-NEXT:    [[TMP30:%.*]] = getelementptr i8, ptr [[TMP0]], i32 59
+// LINUX-NEXT:    [[TMP30:%.*]] = getelementptr i8, ptr [[TMP0]], i64 59
 // LINUX-NEXT:    store i8 0, ptr [[TMP30]], align 1
-// LINUX-NEXT:    [[TMP31:%.*]] = getelementptr i8, ptr [[TMP0]], i32 60
+// LINUX-NEXT:    [[TMP31:%.*]] = getelementptr i8, ptr [[TMP0]], i64 60
 // LINUX-NEXT:    store i8 0, ptr [[TMP31]], align 4
-// LINUX-NEXT:    [[TMP32:%.*]] = getelementptr i8, ptr [[TMP0]], i32 61
+// LINUX-NEXT:    [[TMP32:%.*]] = getelementptr i8, ptr [[TMP0]], i64 61
 // LINUX-NEXT:    store i8 0, ptr [[TMP32]], align 1
-// LINUX-NEXT:    [[TMP33:%.*]] = getelementptr i8, ptr [[TMP0]], i32 62
+// LINUX-NEXT:    [[TMP33:%.*]] = getelementptr i8, ptr [[TMP0]], i64 62
 // LINUX-NEXT:    store i8 0, ptr [[TMP33]], align 2
-// LINUX-NEXT:    [[TMP34:%.*]] = getelementptr i8, ptr [[TMP0]], i32 63
+// LINUX-NEXT:    [[TMP34:%.*]] = getelementptr i8, ptr [[TMP0]], i64 63
 // LINUX-NEXT:    store i8 0, ptr [[TMP34]], align 1
 // LINUX-NEXT:    ret void
 //
@@ -1446,21 +1446,21 @@ void testAttributedType(Float3Vec* v) {
 // WINDOWS-NEXT:    [[V_ADDR:%.*]] = alloca ptr, align 8
 // WINDOWS-NEXT:    store ptr [[V]], ptr [[V_ADDR]], align 8
 // WINDOWS-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[V_ADDR]], align 8
-// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 24
+// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 24
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP1]], align 8
-// WINDOWS-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 25
+// WINDOWS-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 25
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// WINDOWS-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 26
+// WINDOWS-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 26
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP3]], align 2
-// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 27
+// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 27
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// WINDOWS-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 28
+// WINDOWS-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 28
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP5]], align 4
-// WINDOWS-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 29
+// WINDOWS-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 29
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 30
+// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 30
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP7]], align 2
-// WINDOWS-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 31
+// WINDOWS-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 31
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP8]], align 1
 // WINDOWS-NEXT:    ret void
 //
@@ -1494,37 +1494,37 @@ void testAttributedType(Float3Vec* v) {
 // AARCH64-NEXT:    [[V_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-NEXT:    store ptr [[V]], ptr [[V_ADDR]], align 8
 // AARCH64-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[V_ADDR]], align 8
-// AARCH64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 48
+// AARCH64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 48
 // AARCH64-NEXT:    store i8 0, ptr [[TMP1]], align 16
-// AARCH64-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 49
+// AARCH64-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 49
 // AARCH64-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// AARCH64-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 50
+// AARCH64-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 50
 // AARCH64-NEXT:    store i8 0, ptr [[TMP3]], align 2
-// AARCH64-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 51
+// AARCH64-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 51
 // AARCH64-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// AARCH64-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 52
+// AARCH64-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 52
 // AARCH64-NEXT:    store i8 0, ptr [[TMP5]], align 4
-// AARCH64-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 53
+// AARCH64-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 53
 // AARCH64-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// AARCH64-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 54
+// AARCH64-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 54
 // AARCH64-NEXT:    store i8 0, ptr [[TMP7]], align 2
-// AARCH64-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 55
+// AARCH64-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 55
 // AARCH64-NEXT:    store i8 0, ptr [[TMP8]], align 1
-// AARCH64-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i32 56
+// AARCH64-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i64 56
 // AARCH64-NEXT:    store i8 0, ptr [[TMP9]], align 8
-// AARCH64-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i32 57
+// AARCH64-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i64 57
 // AARCH64-NEXT:    store i8 0, ptr [[TMP10]], align 1
-// AARCH64-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i32 58
+// AARCH64-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i64 58
 // AARCH64-NEXT:    store i8 0, ptr [[TMP11]], align 2
-// AARCH64-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i32 59
+// AARCH64-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i64 59
 // AARCH64-NEXT:    store i8 0, ptr [[TMP12]], align 1
-// AARCH64-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i32 60
+// AARCH64-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i64 60
 // AARCH64-NEXT:    store i8 0, ptr [[TMP13]], align 4
-// AARCH64-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[TMP0]], i32 61
+// AARCH64-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[TMP0]], i64 61
 // AARCH64-NEXT:    store i8 0, ptr [[TMP14]], align 1
-// AARCH64-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP0]], i32 62
+// AARCH64-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP0]], i64 62
 // AARCH64-NEXT:    store i8 0, ptr [[TMP15]], align 2
-// AARCH64-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i32 63
+// AARCH64-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i64 63
 // AARCH64-NEXT:    store i8 0, ptr [[TMP16]], align 1
 // AARCH64-NEXT:    ret void
 //
@@ -1545,7 +1545,7 @@ struct UnnamedBitfieldSingleBit {
 // CHECK64-LE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // CHECK64-LE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // CHECK64-LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // CHECK64-LE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // CHECK64-LE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -9
 // CHECK64-LE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
@@ -1581,7 +1581,7 @@ struct UnnamedBitfieldSingleBit {
 // AARCH64-BE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-BE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // AARCH64-BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // AARCH64-BE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // AARCH64-BE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -17
 // AARCH64-BE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
@@ -1606,7 +1606,7 @@ struct UnnamedBitfieldMiddle {
 // CHECK64-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // CHECK64-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // CHECK64-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// CHECK64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// CHECK64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // CHECK64-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // CHECK64-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -25
 // CHECK64-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
@@ -1643,11 +1643,11 @@ struct UnnamedBitfieldSurrounding {
 // CHECK64-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // CHECK64-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // CHECK64-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// CHECK64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// CHECK64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // CHECK64-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // CHECK64-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -4
 // CHECK64-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
-// CHECK64-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// CHECK64-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // CHECK64-NEXT:    [[TMP5:%.*]] = load i8, ptr [[TMP4]], align 1
 // CHECK64-NEXT:    [[TMP6:%.*]] = and i8 [[TMP5]], 63
 // CHECK64-NEXT:    store i8 [[TMP6]], ptr [[TMP4]], align 1
@@ -1690,25 +1690,25 @@ struct UnnamedZeroWidthBitfield {
 // CHECK64-LE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // CHECK64-LE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // CHECK64-LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // CHECK64-LE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 4
 // CHECK64-LE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 15
 // CHECK64-LE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 4
-// CHECK64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// CHECK64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// CHECK64-LE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// CHECK64-LE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP5]], align 2
-// CHECK64-LE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// CHECK64-LE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// CHECK64-LE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 4
+// CHECK64-LE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 4
 // CHECK64-LE-NEXT:    [[TMP8:%.*]] = load i8, ptr [[TMP7]], align 4
 // CHECK64-LE-NEXT:    [[TMP9:%.*]] = and i8 [[TMP8]], 15
 // CHECK64-LE-NEXT:    store i8 [[TMP9]], ptr [[TMP7]], align 4
-// CHECK64-LE-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
+// CHECK64-LE-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP10]], align 1
-// CHECK64-LE-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// CHECK64-LE-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP11]], align 2
-// CHECK64-LE-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// CHECK64-LE-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP12]], align 1
 // CHECK64-LE-NEXT:    ret void
 //
@@ -1774,25 +1774,25 @@ struct UnnamedZeroWidthBitfield {
 // AARCH64-BE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-BE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // AARCH64-BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // AARCH64-BE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 4
 // AARCH64-BE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -16
 // AARCH64-BE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 4
-// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// AARCH64-BE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// AARCH64-BE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP5]], align 2
-// AARCH64-BE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// AARCH64-BE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// AARCH64-BE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 4
+// AARCH64-BE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 4
 // AARCH64-BE-NEXT:    [[TMP8:%.*]] = load i8, ptr [[TMP7]], align 4
 // AARCH64-BE-NEXT:    [[TMP9:%.*]] = and i8 [[TMP8]], -16
 // AARCH64-BE-NEXT:    store i8 [[TMP9]], ptr [[TMP7]], align 4
-// AARCH64-BE-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
+// AARCH64-BE-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP10]], align 1
-// AARCH64-BE-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// AARCH64-BE-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP11]], align 2
-// AARCH64-BE-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// AARCH64-BE-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP12]], align 1
 // AARCH64-BE-NEXT:    ret void
 //
@@ -1826,11 +1826,11 @@ struct UnnamedBitfieldMultiByte {
 // CHECK64-LE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // CHECK64-LE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // CHECK64-LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // CHECK64-LE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 2
 // CHECK64-LE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 15
 // CHECK64-LE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 2
-// CHECK64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// CHECK64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // CHECK64-LE-NEXT:    [[TMP5:%.*]] = load i8, ptr [[TMP4]], align 1
 // CHECK64-LE-NEXT:    [[TMP6:%.*]] = and i8 [[TMP5]], -16
 // CHECK64-LE-NEXT:    store i8 [[TMP6]], ptr [[TMP4]], align 1
@@ -1874,11 +1874,11 @@ struct UnnamedBitfieldMultiByte {
 // AARCH64-BE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-BE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // AARCH64-BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // AARCH64-BE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 2
 // AARCH64-BE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -16
 // AARCH64-BE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 2
-// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // AARCH64-BE-NEXT:    [[TMP5:%.*]] = load i8, ptr [[TMP4]], align 1
 // AARCH64-BE-NEXT:    [[TMP6:%.*]] = and i8 [[TMP5]], 15
 // AARCH64-BE-NEXT:    store i8 [[TMP6]], ptr [[TMP4]], align 1
@@ -1938,7 +1938,7 @@ struct BitfieldEndAligned {
 // CHECK64-LE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // CHECK64-LE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // CHECK64-LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // CHECK64-LE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 2
 // CHECK64-LE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -8
 // CHECK64-LE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 2
@@ -1974,7 +1974,7 @@ struct BitfieldEndAligned {
 // AARCH64-BE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-BE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // AARCH64-BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // AARCH64-BE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 2
 // AARCH64-BE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 31
 // AARCH64-BE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 2
@@ -1999,15 +1999,15 @@ struct BitfieldPartialEnds {
 // CHECK64-LE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // CHECK64-LE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // CHECK64-LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // CHECK64-LE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 4
 // CHECK64-LE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -8
 // CHECK64-LE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 4
-// CHECK64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// CHECK64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // CHECK64-LE-NEXT:    [[TMP5:%.*]] = load i8, ptr [[TMP4]], align 2
 // CHECK64-LE-NEXT:    [[TMP6:%.*]] = and i8 [[TMP5]], 31
 // CHECK64-LE-NEXT:    store i8 [[TMP6]], ptr [[TMP4]], align 2
-// CHECK64-LE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// CHECK64-LE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP7]], align 1
 // CHECK64-LE-NEXT:    ret void
 //
@@ -2053,15 +2053,15 @@ struct BitfieldPartialEnds {
 // AARCH64-BE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-BE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // AARCH64-BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // AARCH64-BE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 4
 // AARCH64-BE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 31
 // AARCH64-BE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 4
-// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // AARCH64-BE-NEXT:    [[TMP5:%.*]] = load i8, ptr [[TMP4]], align 2
 // AARCH64-BE-NEXT:    [[TMP6:%.*]] = and i8 [[TMP5]], -8
 // AARCH64-BE-NEXT:    store i8 [[TMP6]], ptr [[TMP4]], align 2
-// AARCH64-BE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// AARCH64-BE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP7]], align 1
 // AARCH64-BE-NEXT:    ret void
 //
@@ -2082,11 +2082,11 @@ struct BitfieldSingleValueBit {
 // CHECK64-LE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // CHECK64-LE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // CHECK64-LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // CHECK64-LE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // CHECK64-LE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -4
 // CHECK64-LE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
-// CHECK64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// CHECK64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // CHECK64-LE-NEXT:    [[TMP5:%.*]] = load i8, ptr [[TMP4]], align 1
 // CHECK64-LE-NEXT:    [[TMP6:%.*]] = and i8 [[TMP5]], 7
 // CHECK64-LE-NEXT:    store i8 [[TMP6]], ptr [[TMP4]], align 1
@@ -2130,11 +2130,11 @@ struct BitfieldSingleValueBit {
 // AARCH64-BE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-BE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // AARCH64-BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // AARCH64-BE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // AARCH64-BE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -32
 // AARCH64-BE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
-// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // AARCH64-BE-NEXT:    [[TMP5:%.*]] = load i8, ptr [[TMP4]], align 1
 // AARCH64-BE-NEXT:    [[TMP6:%.*]] = and i8 [[TMP5]], 63
 // AARCH64-BE-NEXT:    store i8 [[TMP6]], ptr [[TMP4]], align 1
@@ -2160,17 +2160,17 @@ struct BitfieldMixedMembers {
 // ITANIUM64-LE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // ITANIUM64-LE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // ITANIUM64-LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// ITANIUM64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// ITANIUM64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // ITANIUM64-LE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // ITANIUM64-LE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 7
 // ITANIUM64-LE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
-// ITANIUM64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// ITANIUM64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // ITANIUM64-LE-NEXT:    [[TMP5:%.*]] = load i8, ptr [[TMP4]], align 1
 // ITANIUM64-LE-NEXT:    [[TMP6:%.*]] = and i8 [[TMP5]], 31
 // ITANIUM64-LE-NEXT:    store i8 [[TMP6]], ptr [[TMP4]], align 1
-// ITANIUM64-LE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// ITANIUM64-LE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // ITANIUM64-LE-NEXT:    store i8 0, ptr [[TMP7]], align 2
-// ITANIUM64-LE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// ITANIUM64-LE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // ITANIUM64-LE-NEXT:    store i8 0, ptr [[TMP8]], align 1
 // ITANIUM64-LE-NEXT:    ret void
 //
@@ -2180,41 +2180,41 @@ struct BitfieldMixedMembers {
 // WINDOWS-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // WINDOWS-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // WINDOWS-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP1]], align 1
-// WINDOWS-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// WINDOWS-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP2]], align 2
-// WINDOWS-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// WINDOWS-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP3]], align 1
-// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 4
+// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 4
 // WINDOWS-NEXT:    [[TMP5:%.*]] = load i8, ptr [[TMP4]], align 4
 // WINDOWS-NEXT:    [[TMP6:%.*]] = and i8 [[TMP5]], 7
 // WINDOWS-NEXT:    store i8 [[TMP6]], ptr [[TMP4]], align 4
-// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
+// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP7]], align 1
-// WINDOWS-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// WINDOWS-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP8]], align 2
-// WINDOWS-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// WINDOWS-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP9]], align 1
-// WINDOWS-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i32 9
+// WINDOWS-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i64 9
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP10]], align 1
-// WINDOWS-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i32 10
+// WINDOWS-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i64 10
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP11]], align 2
-// WINDOWS-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i32 11
+// WINDOWS-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i64 11
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP12]], align 1
-// WINDOWS-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i32 12
+// WINDOWS-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i64 12
 // WINDOWS-NEXT:    [[TMP14:%.*]] = load i8, ptr [[TMP13]], align 4
 // WINDOWS-NEXT:    [[TMP15:%.*]] = and i8 [[TMP14]], 31
 // WINDOWS-NEXT:    store i8 [[TMP15]], ptr [[TMP13]], align 4
-// WINDOWS-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i32 13
+// WINDOWS-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i64 13
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP16]], align 1
-// WINDOWS-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i32 14
+// WINDOWS-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i64 14
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP17]], align 2
-// WINDOWS-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i32 15
+// WINDOWS-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i64 15
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP18]], align 1
-// WINDOWS-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP0]], i32 18
+// WINDOWS-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP0]], i64 18
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP19]], align 2
-// WINDOWS-NEXT:    [[TMP20:%.*]] = getelementptr i8, ptr [[TMP0]], i32 19
+// WINDOWS-NEXT:    [[TMP20:%.*]] = getelementptr i8, ptr [[TMP0]], i64 19
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP20]], align 1
 // WINDOWS-NEXT:    ret void
 //
@@ -2264,17 +2264,17 @@ struct BitfieldMixedMembers {
 // AARCH64-BE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-BE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // AARCH64-BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // AARCH64-BE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // AARCH64-BE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -32
 // AARCH64-BE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
-// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // AARCH64-BE-NEXT:    [[TMP5:%.*]] = load i8, ptr [[TMP4]], align 1
 // AARCH64-BE-NEXT:    [[TMP6:%.*]] = and i8 [[TMP5]], -8
 // AARCH64-BE-NEXT:    store i8 [[TMP6]], ptr [[TMP4]], align 1
-// AARCH64-BE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// AARCH64-BE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP7]], align 2
-// AARCH64-BE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// AARCH64-BE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP8]], align 1
 // AARCH64-BE-NEXT:    ret void
 //
@@ -2288,17 +2288,17 @@ void testBitfieldMixedMembers(struct BitfieldMixedMembers *s) {
 // ITANIUM64-LE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // ITANIUM64-LE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // ITANIUM64-LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// ITANIUM64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// ITANIUM64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // ITANIUM64-LE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // ITANIUM64-LE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 7
 // ITANIUM64-LE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
-// ITANIUM64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// ITANIUM64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // ITANIUM64-LE-NEXT:    [[TMP5:%.*]] = load i8, ptr [[TMP4]], align 1
 // ITANIUM64-LE-NEXT:    [[TMP6:%.*]] = and i8 [[TMP5]], 31
 // ITANIUM64-LE-NEXT:    store i8 [[TMP6]], ptr [[TMP4]], align 1
-// ITANIUM64-LE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// ITANIUM64-LE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // ITANIUM64-LE-NEXT:    store i8 0, ptr [[TMP7]], align 2
-// ITANIUM64-LE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// ITANIUM64-LE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // ITANIUM64-LE-NEXT:    store i8 0, ptr [[TMP8]], align 1
 // ITANIUM64-LE-NEXT:    ret void
 //
@@ -2308,41 +2308,41 @@ void testBitfieldMixedMembers(struct BitfieldMixedMembers *s) {
 // WINDOWS-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // WINDOWS-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // WINDOWS-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP1]], align 1
-// WINDOWS-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// WINDOWS-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP2]], align 2
-// WINDOWS-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// WINDOWS-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP3]], align 1
-// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 4
+// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 4
 // WINDOWS-NEXT:    [[TMP5:%.*]] = load i8, ptr [[TMP4]], align 4
 // WINDOWS-NEXT:    [[TMP6:%.*]] = and i8 [[TMP5]], 7
 // WINDOWS-NEXT:    store i8 [[TMP6]], ptr [[TMP4]], align 4
-// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
+// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP7]], align 1
-// WINDOWS-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// WINDOWS-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP8]], align 2
-// WINDOWS-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// WINDOWS-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP9]], align 1
-// WINDOWS-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i32 9
+// WINDOWS-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i64 9
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP10]], align 1
-// WINDOWS-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i32 10
+// WINDOWS-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i64 10
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP11]], align 2
-// WINDOWS-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i32 11
+// WINDOWS-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i64 11
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP12]], align 1
-// WINDOWS-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i32 12
+// WINDOWS-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i64 12
 // WINDOWS-NEXT:    [[TMP14:%.*]] = load i8, ptr [[TMP13]], align 4
 // WINDOWS-NEXT:    [[TMP15:%.*]] = and i8 [[TMP14]], 31
 // WINDOWS-NEXT:    store i8 [[TMP15]], ptr [[TMP13]], align 4
-// WINDOWS-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i32 13
+// WINDOWS-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i64 13
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP16]], align 1
-// WINDOWS-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i32 14
+// WINDOWS-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i64 14
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP17]], align 2
-// WINDOWS-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i32 15
+// WINDOWS-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i64 15
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP18]], align 1
-// WINDOWS-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP0]], i32 18
+// WINDOWS-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP0]], i64 18
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP19]], align 2
-// WINDOWS-NEXT:    [[TMP20:%.*]] = getelementptr i8, ptr [[TMP0]], i32 19
+// WINDOWS-NEXT:    [[TMP20:%.*]] = getelementptr i8, ptr [[TMP0]], i64 19
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP20]], align 1
 // WINDOWS-NEXT:    ret void
 //
@@ -2392,17 +2392,17 @@ void testBitfieldMixedMembers(struct BitfieldMixedMembers *s) {
 // AARCH64-BE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-BE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // AARCH64-BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // AARCH64-BE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // AARCH64-BE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -32
 // AARCH64-BE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
-// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // AARCH64-BE-NEXT:    [[TMP5:%.*]] = load i8, ptr [[TMP4]], align 1
 // AARCH64-BE-NEXT:    [[TMP6:%.*]] = and i8 [[TMP5]], -8
 // AARCH64-BE-NEXT:    store i8 [[TMP6]], ptr [[TMP4]], align 1
-// AARCH64-BE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// AARCH64-BE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP7]], align 2
-// AARCH64-BE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// AARCH64-BE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP8]], align 1
 // AARCH64-BE-NEXT:    ret void
 //
@@ -2425,17 +2425,17 @@ struct BitfieldMixedVolatileMembers {
 // ITANIUM64-LE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // ITANIUM64-LE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // ITANIUM64-LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// ITANIUM64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// ITANIUM64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // ITANIUM64-LE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // ITANIUM64-LE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 7
 // ITANIUM64-LE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
-// ITANIUM64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// ITANIUM64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // ITANIUM64-LE-NEXT:    [[TMP5:%.*]] = load i8, ptr [[TMP4]], align 1
 // ITANIUM64-LE-NEXT:    [[TMP6:%.*]] = and i8 [[TMP5]], 31
 // ITANIUM64-LE-NEXT:    store i8 [[TMP6]], ptr [[TMP4]], align 1
-// ITANIUM64-LE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// ITANIUM64-LE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // ITANIUM64-LE-NEXT:    store i8 0, ptr [[TMP7]], align 2
-// ITANIUM64-LE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// ITANIUM64-LE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // ITANIUM64-LE-NEXT:    store i8 0, ptr [[TMP8]], align 1
 // ITANIUM64-LE-NEXT:    ret void
 //
@@ -2445,41 +2445,41 @@ struct BitfieldMixedVolatileMembers {
 // WINDOWS-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // WINDOWS-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // WINDOWS-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP1]], align 1
-// WINDOWS-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// WINDOWS-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP2]], align 2
-// WINDOWS-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// WINDOWS-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP3]], align 1
-// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 4
+// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 4
 // WINDOWS-NEXT:    [[TMP5:%.*]] = load i8, ptr [[TMP4]], align 4
 // WINDOWS-NEXT:    [[TMP6:%.*]] = and i8 [[TMP5]], 7
 // WINDOWS-NEXT:    store i8 [[TMP6]], ptr [[TMP4]], align 4
-// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
+// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP7]], align 1
-// WINDOWS-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// WINDOWS-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP8]], align 2
-// WINDOWS-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// WINDOWS-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP9]], align 1
-// WINDOWS-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i32 9
+// WINDOWS-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i64 9
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP10]], align 1
-// WINDOWS-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i32 10
+// WINDOWS-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i64 10
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP11]], align 2
-// WINDOWS-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i32 11
+// WINDOWS-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i64 11
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP12]], align 1
-// WINDOWS-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i32 12
+// WINDOWS-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i64 12
 // WINDOWS-NEXT:    [[TMP14:%.*]] = load i8, ptr [[TMP13]], align 4
 // WINDOWS-NEXT:    [[TMP15:%.*]] = and i8 [[TMP14]], 31
 // WINDOWS-NEXT:    store i8 [[TMP15]], ptr [[TMP13]], align 4
-// WINDOWS-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i32 13
+// WINDOWS-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i64 13
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP16]], align 1
-// WINDOWS-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i32 14
+// WINDOWS-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i64 14
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP17]], align 2
-// WINDOWS-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i32 15
+// WINDOWS-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i64 15
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP18]], align 1
-// WINDOWS-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP0]], i32 18
+// WINDOWS-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP0]], i64 18
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP19]], align 2
-// WINDOWS-NEXT:    [[TMP20:%.*]] = getelementptr i8, ptr [[TMP0]], i32 19
+// WINDOWS-NEXT:    [[TMP20:%.*]] = getelementptr i8, ptr [[TMP0]], i64 19
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP20]], align 1
 // WINDOWS-NEXT:    ret void
 //
@@ -2529,17 +2529,17 @@ struct BitfieldMixedVolatileMembers {
 // AARCH64-BE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-BE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // AARCH64-BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // AARCH64-BE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // AARCH64-BE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -32
 // AARCH64-BE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
-// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // AARCH64-BE-NEXT:    [[TMP5:%.*]] = load i8, ptr [[TMP4]], align 1
 // AARCH64-BE-NEXT:    [[TMP6:%.*]] = and i8 [[TMP5]], -8
 // AARCH64-BE-NEXT:    store i8 [[TMP6]], ptr [[TMP4]], align 1
-// AARCH64-BE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// AARCH64-BE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP7]], align 2
-// AARCH64-BE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// AARCH64-BE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP8]], align 1
 // AARCH64-BE-NEXT:    ret void
 //
@@ -2553,17 +2553,17 @@ void testBitfieldMixedVolatileMembers(struct BitfieldMixedVolatileMembers *s) {
 // ITANIUM64-LE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // ITANIUM64-LE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // ITANIUM64-LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// ITANIUM64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// ITANIUM64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // ITANIUM64-LE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // ITANIUM64-LE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 7
 // ITANIUM64-LE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
-// ITANIUM64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// ITANIUM64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // ITANIUM64-LE-NEXT:    [[TMP5:%.*]] = load i8, ptr [[TMP4]], align 1
 // ITANIUM64-LE-NEXT:    [[TMP6:%.*]] = and i8 [[TMP5]], 31
 // ITANIUM64-LE-NEXT:    store i8 [[TMP6]], ptr [[TMP4]], align 1
-// ITANIUM64-LE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// ITANIUM64-LE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // ITANIUM64-LE-NEXT:    store i8 0, ptr [[TMP7]], align 2
-// ITANIUM64-LE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// ITANIUM64-LE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // ITANIUM64-LE-NEXT:    store i8 0, ptr [[TMP8]], align 1
 // ITANIUM64-LE-NEXT:    ret void
 //
@@ -2573,41 +2573,41 @@ void testBitfieldMixedVolatileMembers(struct BitfieldMixedVolatileMembers *s) {
 // WINDOWS-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // WINDOWS-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // WINDOWS-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP1]], align 1
-// WINDOWS-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// WINDOWS-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP2]], align 2
-// WINDOWS-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// WINDOWS-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP3]], align 1
-// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 4
+// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 4
 // WINDOWS-NEXT:    [[TMP5:%.*]] = load i8, ptr [[TMP4]], align 4
 // WINDOWS-NEXT:    [[TMP6:%.*]] = and i8 [[TMP5]], 7
 // WINDOWS-NEXT:    store i8 [[TMP6]], ptr [[TMP4]], align 4
-// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
+// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP7]], align 1
-// WINDOWS-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// WINDOWS-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP8]], align 2
-// WINDOWS-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// WINDOWS-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP9]], align 1
-// WINDOWS-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i32 9
+// WINDOWS-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i64 9
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP10]], align 1
-// WINDOWS-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i32 10
+// WINDOWS-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i64 10
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP11]], align 2
-// WINDOWS-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i32 11
+// WINDOWS-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i64 11
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP12]], align 1
-// WINDOWS-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i32 12
+// WINDOWS-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i64 12
 // WINDOWS-NEXT:    [[TMP14:%.*]] = load i8, ptr [[TMP13]], align 4
 // WINDOWS-NEXT:    [[TMP15:%.*]] = and i8 [[TMP14]], 31
 // WINDOWS-NEXT:    store i8 [[TMP15]], ptr [[TMP13]], align 4
-// WINDOWS-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i32 13
+// WINDOWS-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i64 13
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP16]], align 1
-// WINDOWS-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i32 14
+// WINDOWS-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i64 14
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP17]], align 2
-// WINDOWS-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i32 15
+// WINDOWS-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i64 15
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP18]], align 1
-// WINDOWS-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP0]], i32 18
+// WINDOWS-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP0]], i64 18
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP19]], align 2
-// WINDOWS-NEXT:    [[TMP20:%.*]] = getelementptr i8, ptr [[TMP0]], i32 19
+// WINDOWS-NEXT:    [[TMP20:%.*]] = getelementptr i8, ptr [[TMP0]], i64 19
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP20]], align 1
 // WINDOWS-NEXT:    ret void
 //
@@ -2657,17 +2657,17 @@ void testBitfieldMixedVolatileMembers(struct BitfieldMixedVolatileMembers *s) {
 // AARCH64-BE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-BE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // AARCH64-BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // AARCH64-BE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // AARCH64-BE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -32
 // AARCH64-BE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
-// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // AARCH64-BE-NEXT:    [[TMP5:%.*]] = load i8, ptr [[TMP4]], align 1
 // AARCH64-BE-NEXT:    [[TMP6:%.*]] = and i8 [[TMP5]], -8
 // AARCH64-BE-NEXT:    store i8 [[TMP6]], ptr [[TMP4]], align 1
-// AARCH64-BE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// AARCH64-BE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP7]], align 2
-// AARCH64-BE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// AARCH64-BE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP8]], align 1
 // AARCH64-BE-NEXT:    ret void
 //
@@ -2690,33 +2690,33 @@ struct BitfieldNestedArray {
 // CHECK64-LE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // CHECK64-LE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // CHECK64-LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP1]], align 1
-// CHECK64-LE-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 4
+// CHECK64-LE-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 4
 // CHECK64-LE-NEXT:    [[TMP3:%.*]] = load i8, ptr [[TMP2]], align 4
 // CHECK64-LE-NEXT:    [[TMP4:%.*]] = and i8 [[TMP3]], -8
 // CHECK64-LE-NEXT:    store i8 [[TMP4]], ptr [[TMP2]], align 4
-// CHECK64-LE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// CHECK64-LE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // CHECK64-LE-NEXT:    [[TMP6:%.*]] = load i8, ptr [[TMP5]], align 2
 // CHECK64-LE-NEXT:    [[TMP7:%.*]] = and i8 [[TMP6]], 31
 // CHECK64-LE-NEXT:    store i8 [[TMP7]], ptr [[TMP5]], align 2
-// CHECK64-LE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// CHECK64-LE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP8]], align 1
-// CHECK64-LE-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i32 8
+// CHECK64-LE-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i64 8
 // CHECK64-LE-NEXT:    [[TMP10:%.*]] = load i8, ptr [[TMP9]], align 4
 // CHECK64-LE-NEXT:    [[TMP11:%.*]] = and i8 [[TMP10]], -8
 // CHECK64-LE-NEXT:    store i8 [[TMP11]], ptr [[TMP9]], align 4
-// CHECK64-LE-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i32 10
+// CHECK64-LE-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i64 10
 // CHECK64-LE-NEXT:    [[TMP13:%.*]] = load i8, ptr [[TMP12]], align 2
 // CHECK64-LE-NEXT:    [[TMP14:%.*]] = and i8 [[TMP13]], 31
 // CHECK64-LE-NEXT:    store i8 [[TMP14]], ptr [[TMP12]], align 2
-// CHECK64-LE-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP0]], i32 11
+// CHECK64-LE-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP0]], i64 11
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP15]], align 1
-// CHECK64-LE-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i32 13
+// CHECK64-LE-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i64 13
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP16]], align 1
-// CHECK64-LE-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i32 14
+// CHECK64-LE-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i64 14
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP17]], align 2
-// CHECK64-LE-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i32 15
+// CHECK64-LE-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i64 15
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP18]], align 1
 // CHECK64-LE-NEXT:    ret void
 //
@@ -2798,33 +2798,33 @@ struct BitfieldNestedArray {
 // AARCH64-BE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-BE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // AARCH64-BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP1]], align 1
-// AARCH64-BE-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 4
+// AARCH64-BE-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 4
 // AARCH64-BE-NEXT:    [[TMP3:%.*]] = load i8, ptr [[TMP2]], align 4
 // AARCH64-BE-NEXT:    [[TMP4:%.*]] = and i8 [[TMP3]], 31
 // AARCH64-BE-NEXT:    store i8 [[TMP4]], ptr [[TMP2]], align 4
-// AARCH64-BE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// AARCH64-BE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // AARCH64-BE-NEXT:    [[TMP6:%.*]] = load i8, ptr [[TMP5]], align 2
 // AARCH64-BE-NEXT:    [[TMP7:%.*]] = and i8 [[TMP6]], -8
 // AARCH64-BE-NEXT:    store i8 [[TMP7]], ptr [[TMP5]], align 2
-// AARCH64-BE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// AARCH64-BE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP8]], align 1
-// AARCH64-BE-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i32 8
+// AARCH64-BE-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i64 8
 // AARCH64-BE-NEXT:    [[TMP10:%.*]] = load i8, ptr [[TMP9]], align 4
 // AARCH64-BE-NEXT:    [[TMP11:%.*]] = and i8 [[TMP10]], 31
 // AARCH64-BE-NEXT:    store i8 [[TMP11]], ptr [[TMP9]], align 4
-// AARCH64-BE-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i32 10
+// AARCH64-BE-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i64 10
 // AARCH64-BE-NEXT:    [[TMP13:%.*]] = load i8, ptr [[TMP12]], align 2
 // AARCH64-BE-NEXT:    [[TMP14:%.*]] = and i8 [[TMP13]], -8
 // AARCH64-BE-NEXT:    store i8 [[TMP14]], ptr [[TMP12]], align 2
-// AARCH64-BE-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP0]], i32 11
+// AARCH64-BE-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP0]], i64 11
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP15]], align 1
-// AARCH64-BE-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i32 13
+// AARCH64-BE-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i64 13
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP16]], align 1
-// AARCH64-BE-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i32 14
+// AARCH64-BE-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i64 14
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP17]], align 2
-// AARCH64-BE-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i32 15
+// AARCH64-BE-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i64 15
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP18]], align 1
 // AARCH64-BE-NEXT:    ret void
 //
@@ -2845,11 +2845,11 @@ union BitfieldUnionOverlay {
 // CHECK64-LE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // CHECK64-LE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // CHECK64-LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // CHECK64-LE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 2
 // CHECK64-LE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 31
 // CHECK64-LE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 2
-// CHECK64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// CHECK64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP4]], align 1
 // CHECK64-LE-NEXT:    ret void
 //
@@ -2887,11 +2887,11 @@ union BitfieldUnionOverlay {
 // AARCH64-BE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-BE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // AARCH64-BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // AARCH64-BE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 2
 // AARCH64-BE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -8
 // AARCH64-BE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 2
-// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP4]], align 1
 // AARCH64-BE-NEXT:    ret void
 //
@@ -2912,15 +2912,15 @@ struct BitfieldBoolEnum {
 // ITANIUM64-LE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // ITANIUM64-LE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // ITANIUM64-LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// ITANIUM64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// ITANIUM64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // ITANIUM64-LE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 4
 // ITANIUM64-LE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 63
 // ITANIUM64-LE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 4
-// ITANIUM64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// ITANIUM64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // ITANIUM64-LE-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// ITANIUM64-LE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// ITANIUM64-LE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // ITANIUM64-LE-NEXT:    store i8 0, ptr [[TMP5]], align 2
-// ITANIUM64-LE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// ITANIUM64-LE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // ITANIUM64-LE-NEXT:    store i8 0, ptr [[TMP6]], align 1
 // ITANIUM64-LE-NEXT:    ret void
 //
@@ -2930,35 +2930,35 @@ struct BitfieldBoolEnum {
 // WINDOWS-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // WINDOWS-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // WINDOWS-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // WINDOWS-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 4
 // WINDOWS-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 1
 // WINDOWS-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 4
-// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// WINDOWS-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// WINDOWS-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP5]], align 2
-// WINDOWS-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// WINDOWS-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 4
+// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 4
 // WINDOWS-NEXT:    [[TMP8:%.*]] = load i8, ptr [[TMP7]], align 4
 // WINDOWS-NEXT:    [[TMP9:%.*]] = and i8 [[TMP8]], 3
 // WINDOWS-NEXT:    store i8 [[TMP9]], ptr [[TMP7]], align 4
-// WINDOWS-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
+// WINDOWS-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP10]], align 1
-// WINDOWS-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// WINDOWS-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP11]], align 2
-// WINDOWS-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// WINDOWS-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP12]], align 1
-// WINDOWS-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i32 8
+// WINDOWS-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP0]], i64 8
 // WINDOWS-NEXT:    [[TMP14:%.*]] = load i8, ptr [[TMP13]], align 4
 // WINDOWS-NEXT:    [[TMP15:%.*]] = and i8 [[TMP14]], 7
 // WINDOWS-NEXT:    store i8 [[TMP15]], ptr [[TMP13]], align 4
-// WINDOWS-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i32 9
+// WINDOWS-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i64 9
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP16]], align 1
-// WINDOWS-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i32 10
+// WINDOWS-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i64 10
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP17]], align 2
-// WINDOWS-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i32 11
+// WINDOWS-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i64 11
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP18]], align 1
 // WINDOWS-NEXT:    ret void
 //
@@ -3004,15 +3004,15 @@ struct BitfieldBoolEnum {
 // AARCH64-BE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-BE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // AARCH64-BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // AARCH64-BE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 4
 // AARCH64-BE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -4
 // AARCH64-BE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 4
-// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// AARCH64-BE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// AARCH64-BE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP5]], align 2
-// AARCH64-BE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// AARCH64-BE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP6]], align 1
 // AARCH64-BE-NEXT:    ret void
 //
@@ -3033,21 +3033,21 @@ struct BitfieldBitIntMembers {
 // ITANIUM64-LE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // ITANIUM64-LE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // ITANIUM64-LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// ITANIUM64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 9
+// ITANIUM64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 9
 // ITANIUM64-LE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // ITANIUM64-LE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 127
 // ITANIUM64-LE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
-// ITANIUM64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 10
+// ITANIUM64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 10
 // ITANIUM64-LE-NEXT:    store i8 0, ptr [[TMP4]], align 2
-// ITANIUM64-LE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 11
+// ITANIUM64-LE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 11
 // ITANIUM64-LE-NEXT:    store i8 0, ptr [[TMP5]], align 1
-// ITANIUM64-LE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 12
+// ITANIUM64-LE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 12
 // ITANIUM64-LE-NEXT:    store i8 0, ptr [[TMP6]], align 4
-// ITANIUM64-LE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 13
+// ITANIUM64-LE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 13
 // ITANIUM64-LE-NEXT:    store i8 0, ptr [[TMP7]], align 1
-// ITANIUM64-LE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 14
+// ITANIUM64-LE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 14
 // ITANIUM64-LE-NEXT:    store i8 0, ptr [[TMP8]], align 2
-// ITANIUM64-LE-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i32 15
+// ITANIUM64-LE-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i64 15
 // ITANIUM64-LE-NEXT:    store i8 0, ptr [[TMP9]], align 1
 // ITANIUM64-LE-NEXT:    ret void
 //
@@ -3057,43 +3057,43 @@ struct BitfieldBitIntMembers {
 // WINDOWS-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // WINDOWS-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // WINDOWS-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // WINDOWS-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 8
 // WINDOWS-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 31
 // WINDOWS-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 8
-// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// WINDOWS-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// WINDOWS-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP5]], align 2
-// WINDOWS-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// WINDOWS-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
+// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
 // WINDOWS-NEXT:    [[TMP8:%.*]] = load i8, ptr [[TMP7]], align 1
 // WINDOWS-NEXT:    [[TMP9:%.*]] = and i8 [[TMP8]], 31
 // WINDOWS-NEXT:    store i8 [[TMP9]], ptr [[TMP7]], align 1
-// WINDOWS-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// WINDOWS-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP10]], align 2
-// WINDOWS-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// WINDOWS-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP11]], align 1
-// WINDOWS-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i32 15
+// WINDOWS-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP0]], i64 15
 // WINDOWS-NEXT:    [[TMP13:%.*]] = load i8, ptr [[TMP12]], align 1
 // WINDOWS-NEXT:    [[TMP14:%.*]] = and i8 [[TMP13]], 31
 // WINDOWS-NEXT:    store i8 [[TMP14]], ptr [[TMP12]], align 1
-// WINDOWS-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP0]], i32 16
+// WINDOWS-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP0]], i64 16
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP15]], align 8
-// WINDOWS-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i32 17
+// WINDOWS-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP0]], i64 17
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP16]], align 1
-// WINDOWS-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i32 18
+// WINDOWS-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP0]], i64 18
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP17]], align 2
-// WINDOWS-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i32 19
+// WINDOWS-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP0]], i64 19
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP18]], align 1
-// WINDOWS-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP0]], i32 20
+// WINDOWS-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP0]], i64 20
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP19]], align 4
-// WINDOWS-NEXT:    [[TMP20:%.*]] = getelementptr i8, ptr [[TMP0]], i32 21
+// WINDOWS-NEXT:    [[TMP20:%.*]] = getelementptr i8, ptr [[TMP0]], i64 21
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP20]], align 1
-// WINDOWS-NEXT:    [[TMP21:%.*]] = getelementptr i8, ptr [[TMP0]], i32 22
+// WINDOWS-NEXT:    [[TMP21:%.*]] = getelementptr i8, ptr [[TMP0]], i64 22
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP21]], align 2
-// WINDOWS-NEXT:    [[TMP22:%.*]] = getelementptr i8, ptr [[TMP0]], i32 23
+// WINDOWS-NEXT:    [[TMP22:%.*]] = getelementptr i8, ptr [[TMP0]], i64 23
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP22]], align 1
 // WINDOWS-NEXT:    ret void
 //
@@ -3151,21 +3151,21 @@ struct BitfieldBitIntMembers {
 // AARCH64-BE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-BE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // AARCH64-BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 9
+// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 9
 // AARCH64-BE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // AARCH64-BE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -2
 // AARCH64-BE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
-// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 10
+// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 10
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP4]], align 2
-// AARCH64-BE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 11
+// AARCH64-BE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 11
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP5]], align 1
-// AARCH64-BE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 12
+// AARCH64-BE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 12
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP6]], align 4
-// AARCH64-BE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 13
+// AARCH64-BE-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 13
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP7]], align 1
-// AARCH64-BE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 14
+// AARCH64-BE-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 14
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP8]], align 2
-// AARCH64-BE-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i32 15
+// AARCH64-BE-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP0]], i64 15
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP9]], align 1
 // AARCH64-BE-NEXT:    ret void
 //
@@ -3188,7 +3188,7 @@ struct __attribute__((packed)) BitfieldPackedMembers {
 // ITANIUM64-LE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // ITANIUM64-LE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // ITANIUM64-LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// ITANIUM64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 9
+// ITANIUM64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 9
 // ITANIUM64-LE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // ITANIUM64-LE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 1
 // ITANIUM64-LE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
@@ -3200,17 +3200,17 @@ struct __attribute__((packed)) BitfieldPackedMembers {
 // WINDOWS-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // WINDOWS-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // WINDOWS-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // WINDOWS-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // WINDOWS-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 31
 // WINDOWS-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
-// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// WINDOWS-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// WINDOWS-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP5]], align 1
-// WINDOWS-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 4
+// WINDOWS-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 4
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 12
+// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 12
 // WINDOWS-NEXT:    [[TMP8:%.*]] = load i8, ptr [[TMP7]], align 1
 // WINDOWS-NEXT:    [[TMP9:%.*]] = and i8 [[TMP8]], 15
 // WINDOWS-NEXT:    store i8 [[TMP9]], ptr [[TMP7]], align 1
@@ -3246,7 +3246,7 @@ struct __attribute__((packed)) BitfieldPackedMembers {
 // AARCH64-BE-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-BE-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // AARCH64-BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 9
+// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 9
 // AARCH64-BE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // AARCH64-BE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], -128
 // AARCH64-BE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
@@ -3269,15 +3269,15 @@ struct BitfieldUnnamedOnly {
 // LINUX-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // LINUX-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // LINUX-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// LINUX-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // LINUX-NEXT:    store i8 0, ptr [[TMP1]], align 1
-// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// LINUX-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // LINUX-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// LINUX-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // LINUX-NEXT:    store i8 0, ptr [[TMP3]], align 1
-// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// LINUX-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // LINUX-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 4
+// LINUX-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 4
 // LINUX-NEXT:    store i8 0, ptr [[TMP5]], align 1
 // LINUX-NEXT:    ret void
 //
@@ -3287,21 +3287,21 @@ struct BitfieldUnnamedOnly {
 // WINDOWS-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // WINDOWS-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // WINDOWS-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// WINDOWS-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP1]], align 4
-// WINDOWS-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// WINDOWS-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// WINDOWS-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// WINDOWS-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP3]], align 2
-// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// WINDOWS-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// WINDOWS-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 4
+// WINDOWS-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 4
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP5]], align 4
-// WINDOWS-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
+// WINDOWS-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// WINDOWS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP7]], align 2
-// WINDOWS-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// WINDOWS-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // WINDOWS-NEXT:    store i8 0, ptr [[TMP8]], align 1
 // WINDOWS-NEXT:    ret void
 //
@@ -3335,21 +3335,21 @@ struct BitfieldUnnamedOnly {
 // AARCH64-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8
 // AARCH64-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8
-// AARCH64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// AARCH64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // AARCH64-NEXT:    store i8 0, ptr [[TMP1]], align 4
-// AARCH64-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// AARCH64-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // AARCH64-NEXT:    store i8 0, ptr [[TMP2]], align 1
-// AARCH64-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
+// AARCH64-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
 // AARCH64-NEXT:    store i8 0, ptr [[TMP3]], align 2
-// AARCH64-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
+// AARCH64-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
 // AARCH64-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// AARCH64-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 4
+// AARCH64-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 4
 // AARCH64-NEXT:    store i8 0, ptr [[TMP5]], align 4
-// AARCH64-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
+// AARCH64-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
 // AARCH64-NEXT:    store i8 0, ptr [[TMP6]], align 1
-// AARCH64-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// AARCH64-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // AARCH64-NEXT:    store i8 0, ptr [[TMP7]], align 2
-// AARCH64-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// AARCH64-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // AARCH64-NEXT:    store i8 0, ptr [[TMP8]], align 1
 // AARCH64-NEXT:    ret void
 //
@@ -3365,7 +3365,7 @@ typedef _Bool bool6 __attribute__((ext_vector_type(6)));
 // CHECK64-NEXT:    [[V_ADDR:%.*]] = alloca ptr, align 8
 // CHECK64-NEXT:    store ptr [[V]], ptr [[V_ADDR]], align 8
 // CHECK64-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[V_ADDR]], align 8
-// CHECK64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// CHECK64-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // CHECK64-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // CHECK64-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 63
 // CHECK64-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
@@ -3417,7 +3417,7 @@ typedef _Bool bool12 __attribute__((ext_vector_type(12)));
 // CHECK64-LE-NEXT:    [[V_ADDR:%.*]] = alloca ptr, align 8
 // CHECK64-LE-NEXT:    store ptr [[V]], ptr [[V_ADDR]], align 8
 // CHECK64-LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[V_ADDR]], align 8
-// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
+// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
 // CHECK64-LE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 1
 // CHECK64-LE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 15
 // CHECK64-LE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 1
@@ -3453,7 +3453,7 @@ typedef _Bool bool12 __attribute__((ext_vector_type(12)));
 // AARCH64-BE-NEXT:    [[V_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-BE-NEXT:    store ptr [[V]], ptr [[V_ADDR]], align 8
 // AARCH64-BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[V_ADDR]], align 8
-// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // AARCH64-BE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 2
 // AARCH64-BE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 15
 // AARCH64-BE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 2
@@ -3471,15 +3471,15 @@ typedef _Bool bool33 __attribute__((ext_vector_type(33)));
 // CHECK64-LE-NEXT:    [[V_ADDR:%.*]] = alloca ptr, align 8
 // CHECK64-LE-NEXT:    store ptr [[V]], ptr [[V_ADDR]], align 8
 // CHECK64-LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[V_ADDR]], align 8
-// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 4
+// CHECK64-LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 4
 // CHECK64-LE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 4
 // CHECK64-LE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 1
 // CHECK64-LE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 4
-// CHECK64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
+// CHECK64-LE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// CHECK64-LE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// CHECK64-LE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP5]], align 2
-// CHECK64-LE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// CHECK64-LE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // CHECK64-LE-NEXT:    store i8 0, ptr [[TMP6]], align 1
 // CHECK64-LE-NEXT:    ret void
 //
@@ -3525,15 +3525,15 @@ typedef _Bool bool33 __attribute__((ext_vector_type(33)));
 // AARCH64-BE-NEXT:    [[V_ADDR:%.*]] = alloca ptr, align 8
 // AARCH64-BE-NEXT:    store ptr [[V]], ptr [[V_ADDR]], align 8
 // AARCH64-BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[V_ADDR]], align 8
-// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// AARCH64-BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // AARCH64-BE-NEXT:    [[TMP2:%.*]] = load i8, ptr [[TMP1]], align 8
 // AARCH64-BE-NEXT:    [[TMP3:%.*]] = and i8 [[TMP2]], 1
 // AARCH64-BE-NEXT:    store i8 [[TMP3]], ptr [[TMP1]], align 8
-// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
+// AARCH64-BE-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP4]], align 1
-// AARCH64-BE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
+// AARCH64-BE-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP5]], align 2
-// AARCH64-BE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
+// AARCH64-BE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
 // AARCH64-BE-NEXT:    store i8 0, ptr [[TMP6]], align 1
 // AARCH64-BE-NEXT:    ret void
 //

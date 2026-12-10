@@ -29,6 +29,7 @@
 #include "llvm/CodeGen/InterleavedAccess.h"
 #include "llvm/CodeGen/JMCInstrumenter.h"
 #include "llvm/CodeGen/KCFI.h"
+#include "llvm/CodeGen/LiveRangeShrink.h"
 #include "llvm/CodeGen/MachineCombiner.h"
 #include "llvm/CodeGen/PseudoProbeInserter.h"
 #include "llvm/CodeGen/RegAllocGreedyPass.h"
@@ -334,6 +335,7 @@ void X86CodeGenPassBuilder::addPreEmitPass2(PassManagerWrapper &PMW) {
   // after all real instructions have been added to the epilog.
   if (TT.isOSWindows() && TT.isX86_64()) {
     addMachineFunctionPass(X86WinEHUnwindV2Pass(), PMW);
+    addMachineFunctionPass(X86WinEHUnwindV3Pass(), PMW);
   }
 }
 

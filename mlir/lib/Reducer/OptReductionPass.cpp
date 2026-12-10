@@ -35,11 +35,39 @@ class OptReductionPass : public impl::OptReductionPassBase<OptReductionPass> {
 public:
   using Base::Base;
 
+  /// The passses of the pipeline may need the dialects that are not
+  /// loaded yet. They must be loaded before the outer pass manager
+  /// starts running, since a dialect cannot be loaded while passes run.
+  void getDependentDialects(DialectRegistry &registry) const override;
+
   /// Runs the pass instance in the pass pipeline.
   void runOnOperation() override;
+
+private:
+  /// Returns the pipeline given by `opt-pass` or read from `opt-pass-file`
+  /// Returns failure if the file can't be read.
+  FailureOr<std::string> getPipelineString() const;
 };
 
 } // namespace
+
+FailureOr<std::string> OptReductionPass::getPipelineString() const {
+  if (!optPass.empty() || optPassFile.empty())
+    return std::string(optPass);
+  auto fileOrErr = llvm::MemoryBuffer::getFile(optPassFile);
+  if (!fileOrErr)
+    return failure();
+  return fileOrErr.get()->getBuffer().trim().str();
+}
+
+void OptReductionPass::getDependentDialects(DialectRegistry &registry) const {
+  FailureOr<std::string> pipelineStr = getPipelineString();
+  if (failed(pipelineStr))
+    return;
+  OpPassManager pipeline;
+  if (succeeded(parsePassPipeline(*pipelineStr, pipeline, llvm::nulls())))
+    pipeline.getDependentDialects(registry);
+}
 
 /// Runs the pass instance in the pass pipeline.
 void OptReductionPass::runOnOperation() {

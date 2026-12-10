@@ -62,13 +62,13 @@ define void @main() local_unnamed_addr nounwind {
 ; CHECK-NEXT:    sw s1, 568(sp)
 ; CHECK-NEXT:    call __subtf3
 ; CHECK-NEXT:    lw a0, 584(sp)
-; CHECK-NEXT:    sw a0, 56(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    sw a0, 64(sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    lw a0, 588(sp)
-; CHECK-NEXT:    sw a0, 52(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    sw a0, 56(sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    lw a0, 592(sp)
-; CHECK-NEXT:    sw a0, 40(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    sw a0, 44(sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    lw a0, 596(sp)
-; CHECK-NEXT:    sw a0, 36(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    sw a0, 40(sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    sw zero, 512(sp)
 ; CHECK-NEXT:    sw zero, 516(sp)
 ; CHECK-NEXT:    sw zero, 508(sp)
@@ -81,20 +81,21 @@ define void @main() local_unnamed_addr nounwind {
 ; CHECK-NEXT:    sw s7, 524(sp)
 ; CHECK-NEXT:    sw s6, 520(sp)
 ; CHECK-NEXT:    call __addtf3
-; CHECK-NEXT:    lw s10, 536(sp)
-; CHECK-NEXT:    sw s10, 24(sp) # 4-byte Folded Spill
-; CHECK-NEXT:    lw s9, 540(sp)
-; CHECK-NEXT:    lw s11, 544(sp)
+; CHECK-NEXT:    lw s9, 536(sp)
+; CHECK-NEXT:    sw s9, 28(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lw s11, 540(sp)
+; CHECK-NEXT:    sw s11, 24(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lw s10, 544(sp)
 ; CHECK-NEXT:    lw s5, 548(sp)
 ; CHECK-NEXT:    lui a0, %hi(Y1)
 ; CHECK-NEXT:    lw a1, %lo(Y1)(a0)
 ; CHECK-NEXT:    sw a1, 20(sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    lw a2, %lo(Y1+4)(a0)
-; CHECK-NEXT:    sw a2, 68(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    sw a2, 16(sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    lw a3, %lo(Y1+8)(a0)
-; CHECK-NEXT:    sw a3, 16(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    sw a3, 12(sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    lw a0, %lo(Y1+12)(a0)
-; CHECK-NEXT:    sw a0, 12(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    sw a0, 8(sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    sw a3, 320(sp)
 ; CHECK-NEXT:    sw a0, 324(sp)
 ; CHECK-NEXT:    sw a2, 316(sp)
@@ -108,24 +109,24 @@ define void @main() local_unnamed_addr nounwind {
 ; CHECK-NEXT:    sw s1, 328(sp)
 ; CHECK-NEXT:    call __multf3
 ; CHECK-NEXT:    lw a0, 344(sp)
-; CHECK-NEXT:    sw a0, 64(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    sw a0, 68(sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    lw a0, 348(sp)
 ; CHECK-NEXT:    sw a0, 60(sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    lw a0, 352(sp)
-; CHECK-NEXT:    sw a0, 48(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    sw a0, 52(sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    lw a0, 356(sp)
-; CHECK-NEXT:    sw a0, 44(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    sw a0, 48(sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    sw s8, 480(sp)
 ; CHECK-NEXT:    sw s0, 484(sp)
 ; CHECK-NEXT:    sw s7, 476(sp)
 ; CHECK-NEXT:    sw s6, 472(sp)
-; CHECK-NEXT:    sw s11, 464(sp)
+; CHECK-NEXT:    sw s10, 464(sp)
 ; CHECK-NEXT:    sw s5, 468(sp)
 ; CHECK-NEXT:    addi a0, sp, 488
 ; CHECK-NEXT:    addi a1, sp, 472
 ; CHECK-NEXT:    addi a2, sp, 456
-; CHECK-NEXT:    sw s9, 460(sp)
-; CHECK-NEXT:    sw s10, 456(sp)
+; CHECK-NEXT:    sw s11, 460(sp)
+; CHECK-NEXT:    sw s9, 456(sp)
 ; CHECK-NEXT:    call __addtf3
 ; CHECK-NEXT:    lw a3, 488(sp)
 ; CHECK-NEXT:    lw a4, 492(sp)
@@ -152,43 +153,44 @@ define void @main() local_unnamed_addr nounwind {
 ; CHECK-NEXT:    sw a0, %lo(X+8)(a4)
 ; CHECK-NEXT:    sw a3, %lo(X+4)(a4)
 ; CHECK-NEXT:    sw a2, %lo(X)(a4)
-; CHECK-NEXT:    lw s4, 16(sp) # 4-byte Folded Reload
-; CHECK-NEXT:    sw s4, 224(sp)
 ; CHECK-NEXT:    lw s7, 12(sp) # 4-byte Folded Reload
-; CHECK-NEXT:    sw s7, 228(sp)
-; CHECK-NEXT:    lw a0, 68(sp) # 4-byte Folded Reload
-; CHECK-NEXT:    sw a0, 220(sp)
-; CHECK-NEXT:    lw s10, 20(sp) # 4-byte Folded Reload
-; CHECK-NEXT:    sw s10, 216(sp)
-; CHECK-NEXT:    lw s6, 40(sp) # 4-byte Folded Reload
-; CHECK-NEXT:    sw s6, 240(sp)
-; CHECK-NEXT:    lw s3, 36(sp) # 4-byte Folded Reload
-; CHECK-NEXT:    sw s3, 244(sp)
+; CHECK-NEXT:    sw s7, 224(sp)
+; CHECK-NEXT:    lw s8, 8(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    sw s8, 228(sp)
+; CHECK-NEXT:    lw s4, 16(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    sw s4, 220(sp)
+; CHECK-NEXT:    lw s3, 20(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    sw s3, 216(sp)
+; CHECK-NEXT:    lw s9, 44(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    sw s9, 240(sp)
+; CHECK-NEXT:    lw s11, 40(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    sw s11, 244(sp)
 ; CHECK-NEXT:    addi a0, sp, 248
 ; CHECK-NEXT:    addi a1, sp, 232
 ; CHECK-NEXT:    addi a2, sp, 216
-; CHECK-NEXT:    lw s0, 52(sp) # 4-byte Folded Reload
-; CHECK-NEXT:    sw s0, 236(sp)
-; CHECK-NEXT:    lw s8, 56(sp) # 4-byte Folded Reload
-; CHECK-NEXT:    sw s8, 232(sp)
+; CHECK-NEXT:    lw s6, 56(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    sw s6, 236(sp)
+; CHECK-NEXT:    lw s0, 64(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    sw s0, 232(sp)
 ; CHECK-NEXT:    call __multf3
 ; CHECK-NEXT:    lw a0, 248(sp)
-; CHECK-NEXT:    sw a0, 32(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    sw a0, 36(sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    lw a0, 252(sp)
-; CHECK-NEXT:    sw a0, 28(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    sw a0, 32(sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    lw s1, 256(sp)
 ; CHECK-NEXT:    lw s2, 260(sp)
 ; CHECK-NEXT:    sw zero, 368(sp)
 ; CHECK-NEXT:    sw zero, 372(sp)
 ; CHECK-NEXT:    sw zero, 364(sp)
 ; CHECK-NEXT:    sw zero, 360(sp)
-; CHECK-NEXT:    sw s11, 384(sp)
+; CHECK-NEXT:    sw s10, 384(sp)
 ; CHECK-NEXT:    sw s5, 388(sp)
 ; CHECK-NEXT:    addi a0, sp, 392
 ; CHECK-NEXT:    addi a1, sp, 376
 ; CHECK-NEXT:    addi a2, sp, 360
-; CHECK-NEXT:    sw s9, 380(sp)
 ; CHECK-NEXT:    lw a3, 24(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    sw a3, 380(sp)
+; CHECK-NEXT:    lw a3, 28(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    sw a3, 376(sp)
 ; CHECK-NEXT:    call __multf3
 ; CHECK-NEXT:    lw a0, 400(sp)
@@ -200,20 +202,20 @@ define void @main() local_unnamed_addr nounwind {
 ; CHECK-NEXT:    sw a0, %lo(S+8)(a4)
 ; CHECK-NEXT:    sw a3, %lo(S+4)(a4)
 ; CHECK-NEXT:    sw a2, %lo(S)(a4)
-; CHECK-NEXT:    sw s6, 272(sp)
-; CHECK-NEXT:    sw s3, 276(sp)
-; CHECK-NEXT:    sw s0, 268(sp)
-; CHECK-NEXT:    sw s8, 264(sp)
-; CHECK-NEXT:    lw a0, 48(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    sw s9, 272(sp)
+; CHECK-NEXT:    sw s11, 276(sp)
+; CHECK-NEXT:    sw s6, 268(sp)
+; CHECK-NEXT:    sw s0, 264(sp)
+; CHECK-NEXT:    lw a0, 52(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    sw a0, 288(sp)
-; CHECK-NEXT:    lw a0, 44(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    lw a0, 48(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    sw a0, 292(sp)
 ; CHECK-NEXT:    addi a0, sp, 296
 ; CHECK-NEXT:    addi a1, sp, 280
 ; CHECK-NEXT:    addi a2, sp, 264
 ; CHECK-NEXT:    lw a3, 60(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    sw a3, 284(sp)
-; CHECK-NEXT:    lw a3, 64(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    lw a3, 68(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    sw a3, 280(sp)
 ; CHECK-NEXT:    call __subtf3
 ; CHECK-NEXT:    lw a0, 304(sp)
@@ -234,9 +236,9 @@ define void @main() local_unnamed_addr nounwind {
 ; CHECK-NEXT:    addi a0, sp, 200
 ; CHECK-NEXT:    addi a1, sp, 184
 ; CHECK-NEXT:    addi a2, sp, 168
-; CHECK-NEXT:    lw a3, 28(sp) # 4-byte Folded Reload
-; CHECK-NEXT:    sw a3, 188(sp)
 ; CHECK-NEXT:    lw a3, 32(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    sw a3, 188(sp)
+; CHECK-NEXT:    lw a3, 36(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    sw a3, 184(sp)
 ; CHECK-NEXT:    call __addtf3
 ; CHECK-NEXT:    lw a0, 208(sp)
@@ -252,14 +254,13 @@ define void @main() local_unnamed_addr nounwind {
 ; CHECK-NEXT:    sw zero, 132(sp)
 ; CHECK-NEXT:    sw zero, 124(sp)
 ; CHECK-NEXT:    sw zero, 120(sp)
-; CHECK-NEXT:    sw s4, 144(sp)
-; CHECK-NEXT:    sw s7, 148(sp)
+; CHECK-NEXT:    sw s7, 144(sp)
+; CHECK-NEXT:    sw s8, 148(sp)
 ; CHECK-NEXT:    addi a0, sp, 152
 ; CHECK-NEXT:    addi a1, sp, 136
 ; CHECK-NEXT:    addi a2, sp, 120
-; CHECK-NEXT:    lw a3, 68(sp) # 4-byte Folded Reload
-; CHECK-NEXT:    sw a3, 140(sp)
-; CHECK-NEXT:    sw s10, 136(sp)
+; CHECK-NEXT:    sw s4, 140(sp)
+; CHECK-NEXT:    sw s3, 136(sp)
 ; CHECK-NEXT:    call __multf3
 ; CHECK-NEXT:    lw a3, 152(sp)
 ; CHECK-NEXT:    lw a4, 156(sp)

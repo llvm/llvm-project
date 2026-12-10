@@ -708,7 +708,8 @@ feature_test_macros = [
             "name": "__cpp_lib_execution",
             "values": {"c++17": 201603, "c++20": 201902},
             "headers": ["execution"],
-            "unimplemented": True,
+            "test_suite_guard": "!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL",
+            "libcxx_guard": "_LIBCPP_HAS_EXPERIMENTAL_PSTL",
         },
         {
             "name": "__cpp_lib_expected",
@@ -1366,7 +1367,7 @@ feature_test_macros = [
                 "c++20": 202106,  # P2231R1 Missing constexpr in std::optional and std::variant
                 "c++23": 202110,  # P0798R8 Monadic operations for std::optional + LWG3621 Remove feature-test macro __cpp_lib_monadic_optional
                 "c++26": 202506,  # P2988R12: std::optional<T&>
-                # "c++29": 202611,  # P4189R0: get()ing the pointer from optional
+                "c++29": 202611,  # P4189R0: get()ing the pointer from optional
             },
             "headers": ["optional"],
         },
@@ -1392,7 +1393,8 @@ feature_test_macros = [
                 # "c++26": 202506,  # P3179R9 Parallel Range Algorithms
             },
             "headers": ["algorithm", "numeric"],
-            "unimplemented": True,
+            "test_suite_guard": "!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL",
+            "libcxx_guard": "_LIBCPP_HAS_EXPERIMENTAL_PSTL",
         },
         {
             "name": "__cpp_lib_parallel_scheduler",
@@ -2148,8 +2150,7 @@ def produce_macros_definition_for_std(std):
             result += "# if %s\n" % tc["libcxx_guard"]
             inner_indent += 2
         if get_value_before(tc["values"], std) is not None:
-            assert "test_suite_guard" not in tc.keys()
-            result += "# undef  %s\n" % tc["name"]
+            result += "#%sundef  %s\n" % ((" " * inner_indent), tc["name"])
         line = "#%sdefine %s" % ((" " * inner_indent), tc["name"])
         line += " " * (indent - len(line))
         line += " %sL" % tc["values"][std]
@@ -2485,10 +2486,6 @@ def produce_docs():
     doc_str = """(featuretestmacrotable)=
 
 # Feature Test Macro Support
-
-:::{{contents}}
-:local: true
-:::
 
 ## Overview
 

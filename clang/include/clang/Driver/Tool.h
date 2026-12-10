@@ -10,6 +10,7 @@
 #define LLVM_CLANG_DRIVER_TOOL_H
 
 #include "clang/Basic/LLVM.h"
+#include "clang/Basic/LinkerFlavor.h"
 
 namespace llvm {
 namespace opt {
@@ -55,6 +56,7 @@ public:
   virtual bool canEmitIR() const { return false; }
   virtual bool hasIntegratedCPP() const = 0;
   virtual bool isLinkJob() const { return false; }
+  virtual LinkerFlavor getLinkerFlavor() const { return LinkerFlavor::GNU; }
   virtual bool isDsymutilJob() const { return false; }
 
   /// Does this tool have "good" standardized diagnostics, or should the

@@ -42,6 +42,9 @@ llvm.func @rocdl_special_regs() -> i32 {
   // CHECK: call range(i32 32, 65) i32 @llvm.amdgcn.wavefrontsize()
   %17 = rocdl.wavefrontsize range <i32, 32, 65> : i32
 
+  // CHECK: call i32 @llvm.amdgcn.dispatch.index()
+  %18 = rocdl.dispatch.index : i32
+
   llvm.return %1 : i32
 }
 
