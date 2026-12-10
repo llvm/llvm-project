@@ -37,7 +37,6 @@
 #include "llvm/ADT/GraphTraits.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
-#include "llvm/ADT/iterator_range.h"
 #include <iterator>
 #include <optional>
 #include <type_traits>
@@ -216,22 +215,87 @@ public:
   NodeRef getPath(unsigned n) const { return VisitStack[n].first; }
 };
 
+/// Depth-first traversal of a graph. The traversal state is stored in this
+/// class, not in the iterators: the traversal must outlive its iterators and
+/// can only be traversed once.
+template <class GraphT,
+          class SetType =
+              df_iterator_default_set<typename GraphTraits<GraphT>::NodeRef>,
+          bool ExtStorage = false>
+class DepthFirstTraversal {
+  using IterT = df_iterator<GraphT, SetType, ExtStorage>;
+  using NodeRef = typename GraphTraits<GraphT>::NodeRef;
+
+  IterT It;
+
+  /// Return the current node, or nullptr at the end.
+  NodeRef current() const { return It.getPathLength() == 0 ? nullptr : *It; }
+
+public:
+  class iterator {
+    friend class DepthFirstTraversal;
+
+  public:
+    using iterator_category = std::input_iterator_tag;
+    using value_type = NodeRef;
+    using difference_type = std::ptrdiff_t;
+    using pointer = value_type *;
+    using reference = NodeRef;
+
+  private:
+    DepthFirstTraversal *DFT = nullptr;
+    NodeRef V = nullptr;
+
+  public:
+    iterator() = default;
+
+  private:
+    iterator(DepthFirstTraversal &DFT, value_type V) : DFT(&DFT), V(V) {}
+
+  public:
+    bool operator==(const iterator &X) const { return V == X.V; }
+    bool operator!=(const iterator &X) const { return !(*this == X); }
+
+    reference operator*() const { return V; }
+
+    iterator &operator++() { // Preincrement
+      ++DFT->It;
+      V = DFT->current();
+      return *this;
+    }
+
+    iterator operator++(int) { // Postincrement
+      iterator tmp = *this;
+      ++*this;
+      return tmp;
+    }
+  };
+
+  explicit DepthFirstTraversal(const GraphT &G) : It(IterT::begin(G)) {}
+  DepthFirstTraversal(const GraphT &G, SetType &S) : It(IterT::begin(G, S)) {}
+
+  iterator begin() { return iterator(*this, current()); }
+  iterator end() { return iterator(); }
+};
+
 // Provide global constructors that automatically figure out correct types...
-//
+
+/// Consider using depth_first, which is more efficient.
 template <class T>
 df_iterator<T> df_begin(const T& G) {
   return df_iterator<T>::begin(G);
 }
 
+/// Consider using depth_first, which is more efficient.
 template <class T>
 df_iterator<T> df_end(const T& G) {
   return df_iterator<T>::end(G);
 }
 
-// Provide an accessor method to use them in range-based patterns.
-template <class T>
-iterator_range<df_iterator<T>> depth_first(const T& G) {
-  return make_range(df_begin(G), df_end(G));
+/// Depth-first traversal of a graph. Note: this returns a
+/// DepthFirstTraversal, not an iterator range; \see DepthFirstTraversal.
+template <class T> auto depth_first(const T &G) {
+  return DepthFirstTraversal<T>(G);
 }
 
 // Provide global definitions of external depth first iterators...
@@ -253,10 +317,8 @@ df_ext_iterator<T, SetTy> df_ext_end(const T& G, SetTy &S) {
   return df_ext_iterator<T, SetTy>::end(G, S);
 }
 
-template <class T, class SetTy>
-iterator_range<df_ext_iterator<T, SetTy>> depth_first_ext(const T& G,
-                                                          SetTy &S) {
-  return make_range(df_ext_begin(G, S), df_ext_end(G, S));
+template <class T, class SetTy> auto depth_first_ext(const T &G, SetTy &S) {
+  return DepthFirstTraversal<T, SetTy, true>(G, S);
 }
 
 // Provide global definitions of inverse depth first iterators...
@@ -280,9 +342,8 @@ idf_iterator<T> idf_end(const T& G){
 }
 
 // Provide an accessor method to use them in range-based patterns.
-template <class T>
-iterator_range<idf_iterator<T>> inverse_depth_first(const T& G) {
-  return make_range(idf_begin(G), idf_end(G));
+template <class T> auto inverse_depth_first(const T &G) {
+  return DepthFirstTraversal<Inverse<T>>(Inverse<T>(G));
 }
 
 // Provide global definitions of external inverse depth first iterators...
@@ -307,9 +368,8 @@ idf_ext_iterator<T, SetTy> idf_ext_end(const T& G, SetTy &S) {
 }
 
 template <class T, class SetTy>
-iterator_range<idf_ext_iterator<T, SetTy>> inverse_depth_first_ext(const T& G,
-                                                                   SetTy &S) {
-  return make_range(idf_ext_begin(G, S), idf_ext_end(G, S));
+auto inverse_depth_first_ext(const T &G, SetTy &S) {
+  return DepthFirstTraversal<Inverse<T>, SetTy, true>(Inverse<T>(G), S);
 }
 
 } // end namespace llvm

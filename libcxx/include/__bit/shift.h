@@ -10,6 +10,7 @@
 #define _LIBCPP___BIT_SHIFT_H
 
 #include <__config>
+#include <__type_traits/conditional.h>
 #include <__type_traits/integer_traits.h>
 #include <__type_traits/make_unsigned.h>
 #include <limits>
@@ -24,7 +25,8 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 
 template <__signed_or_unsigned_integer _Tp, __signed_or_unsigned_integer _Shift>
 [[nodiscard]] constexpr _Tp shl(_Tp __t, _Shift __cnt) noexcept {
-  constexpr auto __n = static_cast<_Shift>(numeric_limits<make_unsigned_t<_Tp>>::digits);
+  using __widen_shift_t = _If<__is_signed_integer_v<_Shift>, int, unsigned int>;
+  constexpr auto __n    = static_cast<__widen_shift_t>(numeric_limits<make_unsigned_t<_Tp>>::digits);
   if constexpr (__is_signed_integer_v<_Shift>) {
     if (__cnt < 0) {
       if (__cnt <= -__n) {
@@ -43,7 +45,8 @@ template <__signed_or_unsigned_integer _Tp, __signed_or_unsigned_integer _Shift>
 
 template <__signed_or_unsigned_integer _Tp, __signed_or_unsigned_integer _Shift>
 [[nodiscard]] constexpr _Tp shr(_Tp __t, _Shift __cnt) noexcept {
-  constexpr auto __n = static_cast<_Shift>(numeric_limits<make_unsigned_t<_Tp>>::digits);
+  using __widen_shift_t = _If<__is_signed_integer_v<_Shift>, int, unsigned int>;
+  constexpr auto __n    = static_cast<__widen_shift_t>(numeric_limits<make_unsigned_t<_Tp>>::digits);
   if constexpr (__is_signed_integer_v<_Shift>) {
     if (__cnt < 0) {
       if (__cnt <= -__n)

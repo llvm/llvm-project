@@ -285,3 +285,17 @@ void vec_volatile_swizzle_unused(volatile int4 *p) {
 // LLVM: load volatile <4 x i32>, ptr %{{.*}}, align 16
 // LLVM: load volatile <4 x i32>, ptr %{{.*}}, align 16
 // LLVM: ret void
+
+void vec_volatile_subscript_compound(volatile int4 *p, int i, int v) {
+  (*p)[i] += v;
+}
+
+// CIR-LABEL: cir.func {{.*}} @vec_volatile_subscript_compound
+// CIR: cir.load volatile {{.*}} : !cir.ptr<!cir.vector<4 x !s32i>>, !cir.vector<4 x !s32i>
+// CIR: cir.load volatile {{.*}} : !cir.ptr<!cir.vector<4 x !s32i>>, !cir.vector<4 x !s32i>
+// CIR: cir.store volatile {{.*}} : !cir.vector<4 x !s32i>, !cir.ptr<!cir.vector<4 x !s32i>>
+
+// LLVM-LABEL: @vec_volatile_subscript_compound
+// LLVM: load volatile <4 x i32>, ptr %{{.*}}, align 16
+// LLVM: load volatile <4 x i32>, ptr %{{.*}}, align 16
+// LLVM: store volatile <4 x i32> %{{.*}}, ptr %{{.*}}, align 16

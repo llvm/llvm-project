@@ -277,6 +277,62 @@ bool SIInstrInfo::isSrc1DPPRevOpcode(const GCNSubtarget &ST, uint32_t Opcode) {
   }
 }
 
+bool SIInstrInfo::isBRMSG(const MachineInstr &MI) {
+  if (isSOPP(MI) && MI.isBranch())
+    return true;
+
+  switch (MI.getOpcode()) {
+  case AMDGPU::S_SENDMSG:
+  case AMDGPU::S_SENDMSGHALT:
+  case AMDGPU::S_SENDMSG_RTN_B32:
+  case AMDGPU::S_SENDMSG_RTN_B64:
+  case AMDGPU::S_ENDPGM:
+  case AMDGPU::S_ENDPGM_SAVED:
+  case AMDGPU::S_ENDPGM_ORDERED_PS_DONE:
+  case AMDGPU::S_INCPERFLEVEL:
+  case AMDGPU::S_DECPERFLEVEL:
+  case AMDGPU::S_TTRACEDATA:
+  case AMDGPU::S_TTRACEDATA_IMM:
+  case AMDGPU::S_WAKEUP:
+  case AMDGPU::S_BARRIER_SIGNAL_M0:
+  case AMDGPU::S_BARRIER_SIGNAL_IMM:
+  case AMDGPU::S_BARRIER_SIGNAL_ISFIRST_M0:
+  case AMDGPU::S_BARRIER_SIGNAL_ISFIRST_IMM:
+  case AMDGPU::S_GET_BARRIER_STATE_M0:
+  case AMDGPU::S_GET_BARRIER_STATE_IMM:
+  case AMDGPU::S_BARRIER_INIT_M0:
+  case AMDGPU::S_BARRIER_INIT_IMM:
+  case AMDGPU::S_BARRIER_JOIN_M0:
+  case AMDGPU::S_BARRIER_JOIN_IMM:
+  case AMDGPU::S_WAKEUP_BARRIER_M0:
+  case AMDGPU::S_WAKEUP_BARRIER_IMM:
+  case AMDGPU::S_BARRIER_LEAVE:
+  case AMDGPU::S_BARRIER_LEAVE_IMM:
+    return true;
+  default:
+    return false;
+  }
+}
+
+bool SIInstrInfo::isHWSALU(const MachineInstr &MI) {
+  if (!isSALU(MI) || isBRMSG(MI) || MI.getOpcode() == AMDGPU::S_VERSION)
+    return false;
+
+  if (!isSOPP(MI))
+    return true;
+
+  // Most SOPP instructions are handled by the sequencer without going through
+  // the scalar ALU.
+  switch (MI.getOpcode()) {
+  case AMDGPU::S_TRAP:
+  case AMDGPU::S_ROUND_MODE:
+  case AMDGPU::S_DENORM_MODE:
+    return true;
+  default:
+    return false;
+  }
+}
+
 // Returns true if the result of a VALU instruction depends on exec.
 bool SIInstrInfo::resultDependsOnExec(const MachineInstr &MI) const {
   assert(isVALU(MI, /*AllowLDSDMA=*/true));
@@ -4002,17 +4058,19 @@ int64_t SIInstrInfo::getImmOperandBits(uint8_t OpType, int64_t Imm) const {
       return SignExtend64<32>(Lo_32(Imm) << 16);
     break;
   case AMDGPU::OPERAND_REG_IMM_BF16:
-  case AMDGPU::OPERAND_REG_INLINE_C_BF16:
+  case AMDGPU::OPERAND_REG_INLINE_C_BF16: {
     if (!ST.hasBF16InlineConstFromUpperFP32())
       break;
 
-    // Integer inline constants are sign extended, and literals only encode
-    // the low 16 bits.
-    if (isBF16FPInlineConstant(Imm, ST.hasInv2PiInlineImm()))
+    // Only the low 16 bits are encoded, as an inline constant if possible.
+    // Integer inline constants are sign extended.
+    int64_t Lo16 = SignExtend64<16>(Imm);
+    if (isBF16FPInlineConstant(Lo16, ST.hasInv2PiInlineImm()))
       return SignExtend64<32>((Imm & 0xffff) << 16);
-    if (isInlineConstant(Imm, OpType))
-      return SignExtend64<16>(Imm);
+    if (isInlineConstant(Lo16, OpType))
+      return Lo16;
     return Imm & 0xffff;
+  }
   default:
     break;
   }
@@ -4221,6 +4279,28 @@ static unsigned getNewFMAMKInst(const GCNSubtarget &ST, unsigned Opc) {
   }
 }
 
+// Return true if \p Opc is a mad/fma family which can be converted to to a
+// madmk/madak form with a folded literal constant.
+static bool isMADFMA(unsigned Opc) {
+  switch (Opc) {
+  case AMDGPU::V_MAD_F32_e64:
+  case AMDGPU::V_MAC_F32_e64:
+  case AMDGPU::V_MAD_F16_e64:
+  case AMDGPU::V_MAC_F16_e64:
+  case AMDGPU::V_FMA_F32_e64:
+  case AMDGPU::V_FMAC_F32_e64:
+  case AMDGPU::V_FMA_F16_e64:
+  case AMDGPU::V_FMAC_F16_e64:
+  case AMDGPU::V_FMAC_F16_t16_e64:
+  case AMDGPU::V_FMAC_F16_fake16_e64:
+  case AMDGPU::V_FMA_F64_e64:
+  case AMDGPU::V_FMAC_F64_e64:
+    return true;
+  default:
+    return false;
+  }
+}
+
 bool SIInstrInfo::foldImmediate(MachineInstr &UseMI, MachineInstr &DefMI,
                                 Register Reg, MachineRegisterInfo *MRI) const {
   int64_t Imm;
@@ -4346,16 +4426,10 @@ bool SIInstrInfo::foldImmediate(MachineInstr &UseMI, MachineInstr &DefMI,
     return true;
   }
 
-  if (HasMultipleUses)
-    return false;
+  if (isMADFMA(Opc)) {
+    if (HasMultipleUses)
+      return false;
 
-  if (Opc == AMDGPU::V_MAD_F32_e64 || Opc == AMDGPU::V_MAC_F32_e64 ||
-      Opc == AMDGPU::V_MAD_F16_e64 || Opc == AMDGPU::V_MAC_F16_e64 ||
-      Opc == AMDGPU::V_FMA_F32_e64 || Opc == AMDGPU::V_FMAC_F32_e64 ||
-      Opc == AMDGPU::V_FMA_F16_e64 || Opc == AMDGPU::V_FMAC_F16_e64 ||
-      Opc == AMDGPU::V_FMAC_F16_t16_e64 ||
-      Opc == AMDGPU::V_FMAC_F16_fake16_e64 || Opc == AMDGPU::V_FMA_F64_e64 ||
-      Opc == AMDGPU::V_FMAC_F64_e64) {
     // Don't fold if we are using source or output modifiers. The new VOP2
     // instructions don't have them.
     if (hasAnyModifiersSet(UseMI))
@@ -4555,9 +4629,46 @@ bool SIInstrInfo::foldImmediate(MachineInstr &UseMI, MachineInstr &DefMI,
 
       return true;
     }
+
+    return false;
   }
 
-  return false;
+  // Early exit for generic instructions which will never fold an immediate.
+  if (!isTargetSpecificOpcode(UseMI.getOpcode()))
+    return false;
+
+  // Directly fold inline immediates into the uses. These should be free-ish
+  // regardless of the uses.
+  bool FoldedInlineImm = false;
+
+  for (MachineOperand &UseMO : UseMI.explicit_uses()) {
+    if (!UseMO.isReg() || UseMO.getReg() != Reg || UseMO.isTied())
+      continue;
+
+    unsigned UseOpIdx = UseMO.getOperandNo();
+
+    int64_t ImmVal = Imm;
+    if (unsigned UseSubReg = UseMO.getSubReg()) {
+      std::optional<int64_t> SubImm = extractSubregFromImm(Imm, UseSubReg);
+      if (!SubImm)
+        continue;
+      ImmVal = *SubImm;
+    }
+
+    if (!isInlineConstant(UseMI, UseOpIdx, ImmVal) ||
+        !isImmEquivalentToReg(UseMI, UseOpIdx, ImmVal))
+      continue;
+
+    MachineOperand ImmOp = MachineOperand::CreateImm(ImmVal);
+    if (!isOperandLegal(UseMI, UseOpIdx, &ImmOp))
+      continue;
+
+    UseMO.ChangeToImmediate(ImmVal);
+    FoldedInlineImm = true;
+  }
+
+  // TODO: Consider applying tryConstantFoldOp here
+  return FoldedInlineImm;
 }
 
 static bool
@@ -6044,22 +6155,16 @@ bool SIInstrInfo::verifyInstruction(const MachineInstr &MI,
 
     int DstIdx = AMDGPU::getNamedOperandIdx(Opcode, AMDGPU::OpName::vdst);
 
-    for (int OpIdx : {DstIdx, Src0Idx, Src1Idx, Src2Idx}) {
-      if (OpIdx == -1)
-        continue;
-      const MachineOperand &MO = MI.getOperand(OpIdx);
+    if (!ST.hasSDWAScalar()) {
+      for (int OpIdx : {DstIdx, Src0Idx, Src1Idx, Src2Idx}) {
+        if (OpIdx == -1)
+          continue;
+        const MachineOperand &MO = MI.getOperand(OpIdx);
 
-      if (!ST.hasSDWAScalar()) {
         // Only VGPRS on VI
-        if (!MO.isReg() || !RI.hasVGPRs(RI.getRegClassForReg(MRI, MO.getReg()))) {
+        if (!MO.isReg() ||
+            !RI.hasVGPRs(RI.getRegClassForReg(MRI, MO.getReg()))) {
           ErrInfo = "Only VGPRs allowed as operands in SDWA instructions on VI";
-          return false;
-        }
-      } else {
-        // No immediates on GFX9
-        if (!MO.isReg()) {
-          ErrInfo =
-            "Only reg allowed as operands in SDWA instructions on GFX9+";
           return false;
         }
       }
@@ -9368,7 +9473,8 @@ void SIInstrInfo::moveToVALUImpl(
         MRI.replaceRegWith(DstReg, NewDstReg);
         addUsersToMoveToVALUWorklist(NewDstReg, MRI, Worklist);
         return;
-      } else if (RI.getMatchingSuperRegClass(SrcRegRC, NewDstRC,
+      } else if (!Inst.getOperand(1).getSubReg() &&
+                 RI.getMatchingSuperRegClass(SrcRegRC, NewDstRC,
                                              AMDGPU::lo16)) {
         Inst.getOperand(1).setSubReg(AMDGPU::lo16);
         Register NewDstReg = MRI.createVirtualRegister(NewDstRC);
@@ -12416,24 +12522,6 @@ void SIInstrInfo::enforceOperandRCAlignment(MachineInstr &MI,
   Op.setReg(NewVR);
   Op.setSubReg(AMDGPU::sub0);
   MI.addOperand(MachineOperand::CreateReg(NewVR, false, true));
-}
-
-unsigned SIInstrInfo::getRepeatRate(const MachineInstr &MI) const {
-  if (!SchedModel.hasInstrSchedModel())
-    return 0;
-
-  // The repeat rate is the throughput-limiting resource occupancy: the largest
-  // number of cycles any written processor resource is held.
-  const MCSchedClassDesc *SCDesc = SchedModel.resolveSchedClass(&MI);
-  unsigned RepeatRate = 0;
-  for (TargetSchedModel::ProcResIter
-           PI = SchedModel.getWriteProcResBegin(SCDesc),
-           PE = SchedModel.getWriteProcResEnd(SCDesc);
-       PI != PE; ++PI) {
-    RepeatRate = std::max(RepeatRate, (unsigned)PI->ReleaseAtCycle);
-  }
-
-  return RepeatRate;
 }
 
 bool SIInstrInfo::isGlobalMemoryObject(const MachineInstr *MI) const {

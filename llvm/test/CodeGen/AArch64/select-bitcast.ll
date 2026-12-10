@@ -143,46 +143,47 @@ define void @if_then_else32(ptr %out, i32 %mask, ptr %if_true, ptr %if_false) {
 ; CHECK-LE-NEXT:    adrp x8, .LCPI2_7
 ; CHECK-LE-NEXT:    ldr q23, [x9, :lo12:.LCPI2_6]
 ; CHECK-LE-NEXT:    ldr q20, [x8, :lo12:.LCPI2_7]
-; CHECK-LE-NEXT:    ldp q5, q2, [x2, #64]
+; CHECK-LE-NEXT:    ldp q2, q3, [x2, #64]
 ; CHECK-LE-NEXT:    cmtst v17.4s, v6.4s, v17.4s
 ; CHECK-LE-NEXT:    ldp q21, q22, [x3, #64]
 ; CHECK-LE-NEXT:    adrp x9, .LCPI2_4
 ; CHECK-LE-NEXT:    cmtst v20.4s, v6.4s, v20.4s
 ; CHECK-LE-NEXT:    cmtst v23.4s, v6.4s, v23.4s
-; CHECK-LE-NEXT:    ldp q4, q3, [x2, #96]
 ; CHECK-LE-NEXT:    ldr q24, [x9, :lo12:.LCPI2_4]
+; CHECK-LE-NEXT:    ldp q0, q1, [x2, #96]
 ; CHECK-LE-NEXT:    ldp q18, q19, [x3, #96]
 ; CHECK-LE-NEXT:    adrp x9, .LCPI2_3
 ; CHECK-LE-NEXT:    ldr q25, [x9, :lo12:.LCPI2_3]
 ; CHECK-LE-NEXT:    adrp x9, .LCPI2_2
+; CHECK-LE-NEXT:    bif v2.16b, v21.16b, v17.16b
+; CHECK-LE-NEXT:    cmtst v21.4s, v6.4s, v24.4s
 ; CHECK-LE-NEXT:    adrp x8, .LCPI2_0
-; CHECK-LE-NEXT:    bif v5.16b, v21.16b, v17.16b
 ; CHECK-LE-NEXT:    ldr q17, [x9, :lo12:.LCPI2_2]
 ; CHECK-LE-NEXT:    adrp x9, .LCPI2_1
-; CHECK-LE-NEXT:    cmtst v21.4s, v6.4s, v24.4s
-; CHECK-LE-NEXT:    ldr q24, [x9, :lo12:.LCPI2_1]
-; CHECK-LE-NEXT:    bif v4.16b, v18.16b, v20.16b
+; CHECK-LE-NEXT:    bif v0.16b, v18.16b, v20.16b
 ; CHECK-LE-NEXT:    ldr q18, [x8, :lo12:.LCPI2_0]
+; CHECK-LE-NEXT:    ldr q24, [x9, :lo12:.LCPI2_1]
 ; CHECK-LE-NEXT:    cmtst v25.4s, v6.4s, v25.4s
 ; CHECK-LE-NEXT:    cmtst v17.4s, v6.4s, v17.4s
-; CHECK-LE-NEXT:    bif v3.16b, v19.16b, v23.16b
+; CHECK-LE-NEXT:    bif v1.16b, v19.16b, v23.16b
+; CHECK-LE-NEXT:    ldp q4, q5, [x2, #32]
 ; CHECK-LE-NEXT:    cmtst v23.4s, v6.4s, v24.4s
 ; CHECK-LE-NEXT:    cmtst v6.4s, v6.4s, v18.4s
-; CHECK-LE-NEXT:    ldp q1, q0, [x2, #32]
+; CHECK-LE-NEXT:    bif v3.16b, v22.16b, v21.16b
 ; CHECK-LE-NEXT:    ldp q7, q16, [x2]
-; CHECK-LE-NEXT:    bif v2.16b, v22.16b, v21.16b
 ; CHECK-LE-NEXT:    ldp q19, q20, [x3, #32]
 ; CHECK-LE-NEXT:    ldp q18, q21, [x3]
-; CHECK-LE-NEXT:    stp q4, q3, [x0, #96]
-; CHECK-LE-NEXT:    mov v3.16b, v23.16b
-; CHECK-LE-NEXT:    mov v4.16b, v6.16b
-; CHECK-LE-NEXT:    bif v1.16b, v19.16b, v25.16b
-; CHECK-LE-NEXT:    bif v0.16b, v20.16b, v17.16b
-; CHECK-LE-NEXT:    stp q5, q2, [x0, #64]
-; CHECK-LE-NEXT:    bsl v3.16b, v7.16b, v18.16b
-; CHECK-LE-NEXT:    bsl v4.16b, v16.16b, v21.16b
-; CHECK-LE-NEXT:    stp q1, q0, [x0, #32]
-; CHECK-LE-NEXT:    stp q3, q4, [x0]
+; CHECK-LE-NEXT:    stp q0, q1, [x0, #96]
+; CHECK-LE-NEXT:    mov v0.16b, v17.16b
+; CHECK-LE-NEXT:    mov v1.16b, v23.16b
+; CHECK-LE-NEXT:    stp q2, q3, [x0, #64]
+; CHECK-LE-NEXT:    mov v2.16b, v6.16b
+; CHECK-LE-NEXT:    bif v4.16b, v19.16b, v25.16b
+; CHECK-LE-NEXT:    bsl v0.16b, v5.16b, v20.16b
+; CHECK-LE-NEXT:    bsl v1.16b, v7.16b, v18.16b
+; CHECK-LE-NEXT:    bsl v2.16b, v16.16b, v21.16b
+; CHECK-LE-NEXT:    stp q4, q0, [x0, #32]
+; CHECK-LE-NEXT:    stp q1, q2, [x0]
 ; CHECK-LE-NEXT:    ret
 ;
 ; CHECK-BE-LABEL: if_then_else32:
@@ -190,36 +191,36 @@ define void @if_then_else32(ptr %out, i32 %mask, ptr %if_true, ptr %if_false) {
 ; CHECK-BE-NEXT:    add x9, x2, #112
 ; CHECK-BE-NEXT:    add x8, x2, #96
 ; CHECK-BE-NEXT:    dup v19.4s, w1
-; CHECK-BE-NEXT:    ld1 { v6.4s }, [x9]
+; CHECK-BE-NEXT:    ld1 { v1.4s }, [x9]
 ; CHECK-BE-NEXT:    add x9, x2, #32
-; CHECK-BE-NEXT:    ld1 { v4.4s }, [x8]
+; CHECK-BE-NEXT:    ld1 { v0.4s }, [x8]
 ; CHECK-BE-NEXT:    add x8, x2, #64
-; CHECK-BE-NEXT:    ld1 { v3.4s }, [x9]
+; CHECK-BE-NEXT:    ld1 { v4.4s }, [x9]
 ; CHECK-BE-NEXT:    add x9, x3, #112
-; CHECK-BE-NEXT:    ld1 { v7.4s }, [x8]
+; CHECK-BE-NEXT:    ld1 { v2.4s }, [x8]
 ; CHECK-BE-NEXT:    add x8, x2, #80
 ; CHECK-BE-NEXT:    ld1 { v17.4s }, [x9]
 ; CHECK-BE-NEXT:    adrp x9, .LCPI2_5
 ; CHECK-BE-NEXT:    add x9, x9, :lo12:.LCPI2_5
-; CHECK-BE-NEXT:    ld1 { v5.4s }, [x8]
+; CHECK-BE-NEXT:    ld1 { v3.4s }, [x8]
 ; CHECK-BE-NEXT:    add x8, x2, #48
 ; CHECK-BE-NEXT:    ld1 { v20.4s }, [x9]
 ; CHECK-BE-NEXT:    adrp x9, .LCPI2_6
 ; CHECK-BE-NEXT:    add x9, x9, :lo12:.LCPI2_6
-; CHECK-BE-NEXT:    ld1 { v2.4s }, [x8]
+; CHECK-BE-NEXT:    ld1 { v5.4s }, [x8]
 ; CHECK-BE-NEXT:    add x8, x2, #16
 ; CHECK-BE-NEXT:    ld1 { v22.4s }, [x9]
 ; CHECK-BE-NEXT:    adrp x10, .LCPI2_7
 ; CHECK-BE-NEXT:    add x10, x10, :lo12:.LCPI2_7
-; CHECK-BE-NEXT:    ld1 { v0.4s }, [x8]
+; CHECK-BE-NEXT:    ld1 { v7.4s }, [x8]
 ; CHECK-BE-NEXT:    add x8, x3, #96
 ; CHECK-BE-NEXT:    ld1 { v23.4s }, [x10]
 ; CHECK-BE-NEXT:    ld1 { v16.4s }, [x8]
 ; CHECK-BE-NEXT:    add x8, x3, #64
 ; CHECK-BE-NEXT:    cmtst v20.4s, v19.4s, v20.4s
+; CHECK-BE-NEXT:    ld1 { v18.4s }, [x8]
 ; CHECK-BE-NEXT:    adrp x10, .LCPI2_3
 ; CHECK-BE-NEXT:    add x10, x10, :lo12:.LCPI2_3
-; CHECK-BE-NEXT:    ld1 { v18.4s }, [x8]
 ; CHECK-BE-NEXT:    cmtst v22.4s, v19.4s, v22.4s
 ; CHECK-BE-NEXT:    ld1 { v24.4s }, [x10]
 ; CHECK-BE-NEXT:    adrp x10, .LCPI2_4
@@ -234,45 +235,48 @@ define void @if_then_else32(ptr %out, i32 %mask, ptr %if_true, ptr %if_false) {
 ; CHECK-BE-NEXT:    add x8, x8, :lo12:.LCPI2_0
 ; CHECK-BE-NEXT:    adrp x9, .LCPI2_1
 ; CHECK-BE-NEXT:    add x9, x9, :lo12:.LCPI2_1
-; CHECK-BE-NEXT:    bif v7.16b, v18.16b, v20.16b
+; CHECK-BE-NEXT:    bif v2.16b, v18.16b, v20.16b
 ; CHECK-BE-NEXT:    ld1 { v20.4s }, [x10]
-; CHECK-BE-NEXT:    bif v6.16b, v17.16b, v22.16b
+; CHECK-BE-NEXT:    bif v1.16b, v17.16b, v22.16b
 ; CHECK-BE-NEXT:    ld1 { v17.4s }, [x8]
 ; CHECK-BE-NEXT:    ld1 { v22.4s }, [x9]
-; CHECK-BE-NEXT:    cmtst v25.4s, v19.4s, v25.4s
-; CHECK-BE-NEXT:    add x11, x3, #32
-; CHECK-BE-NEXT:    cmtst v24.4s, v19.4s, v24.4s
-; CHECK-BE-NEXT:    bif v4.16b, v16.16b, v23.16b
-; CHECK-BE-NEXT:    ld1 { v18.4s }, [x11]
+; CHECK-BE-NEXT:    bif v0.16b, v16.16b, v23.16b
 ; CHECK-BE-NEXT:    add x8, x3, #48
-; CHECK-BE-NEXT:    cmtst v20.4s, v19.4s, v20.4s
-; CHECK-BE-NEXT:    cmtst v17.4s, v19.4s, v17.4s
+; CHECK-BE-NEXT:    cmtst v25.4s, v19.4s, v25.4s
+; CHECK-BE-NEXT:    cmtst v24.4s, v19.4s, v24.4s
 ; CHECK-BE-NEXT:    ld1 { v16.4s }, [x8]
+; CHECK-BE-NEXT:    cmtst v20.4s, v19.4s, v20.4s
 ; CHECK-BE-NEXT:    add x8, x3, #16
+; CHECK-BE-NEXT:    cmtst v17.4s, v19.4s, v17.4s
 ; CHECK-BE-NEXT:    cmtst v19.4s, v19.4s, v22.4s
-; CHECK-BE-NEXT:    ld1 { v1.4s }, [x2]
-; CHECK-BE-NEXT:    ld1 { v23.4s }, [x3]
+; CHECK-BE-NEXT:    add x11, x3, #32
 ; CHECK-BE-NEXT:    ld1 { v22.4s }, [x8]
-; CHECK-BE-NEXT:    bif v5.16b, v21.16b, v25.16b
 ; CHECK-BE-NEXT:    add x8, x0, #96
-; CHECK-BE-NEXT:    bif v3.16b, v18.16b, v24.16b
-; CHECK-BE-NEXT:    st1 { v4.4s }, [x8]
+; CHECK-BE-NEXT:    ld1 { v6.4s }, [x2]
+; CHECK-BE-NEXT:    ld1 { v18.4s }, [x11]
+; CHECK-BE-NEXT:    ld1 { v23.4s }, [x3]
+; CHECK-BE-NEXT:    st1 { v0.4s }, [x8]
 ; CHECK-BE-NEXT:    add x8, x0, #112
-; CHECK-BE-NEXT:    bif v2.16b, v16.16b, v20.16b
-; CHECK-BE-NEXT:    st1 { v6.4s }, [x8]
+; CHECK-BE-NEXT:    mov v0.16b, v20.16b
+; CHECK-BE-NEXT:    st1 { v1.4s }, [x8]
 ; CHECK-BE-NEXT:    add x8, x0, #64
-; CHECK-BE-NEXT:    bif v1.16b, v23.16b, v19.16b
-; CHECK-BE-NEXT:    st1 { v7.4s }, [x8]
-; CHECK-BE-NEXT:    add x8, x0, #80
-; CHECK-BE-NEXT:    bif v0.16b, v22.16b, v17.16b
-; CHECK-BE-NEXT:    st1 { v5.4s }, [x8]
-; CHECK-BE-NEXT:    add x8, x0, #32
-; CHECK-BE-NEXT:    st1 { v3.4s }, [x8]
-; CHECK-BE-NEXT:    add x8, x0, #48
+; CHECK-BE-NEXT:    bif v3.16b, v21.16b, v25.16b
+; CHECK-BE-NEXT:    mov v1.16b, v19.16b
 ; CHECK-BE-NEXT:    st1 { v2.4s }, [x8]
+; CHECK-BE-NEXT:    mov v2.16b, v17.16b
+; CHECK-BE-NEXT:    bif v4.16b, v18.16b, v24.16b
+; CHECK-BE-NEXT:    add x8, x0, #80
+; CHECK-BE-NEXT:    bsl v0.16b, v5.16b, v16.16b
+; CHECK-BE-NEXT:    bsl v1.16b, v6.16b, v23.16b
+; CHECK-BE-NEXT:    bsl v2.16b, v7.16b, v22.16b
+; CHECK-BE-NEXT:    st1 { v3.4s }, [x8]
+; CHECK-BE-NEXT:    add x8, x0, #32
+; CHECK-BE-NEXT:    st1 { v4.4s }, [x8]
+; CHECK-BE-NEXT:    add x8, x0, #48
+; CHECK-BE-NEXT:    st1 { v0.4s }, [x8]
 ; CHECK-BE-NEXT:    add x8, x0, #16
 ; CHECK-BE-NEXT:    st1 { v1.4s }, [x0]
-; CHECK-BE-NEXT:    st1 { v0.4s }, [x8]
+; CHECK-BE-NEXT:    st1 { v2.4s }, [x8]
 ; CHECK-BE-NEXT:    ret
 start:
   %t = load <32 x i32>, ptr %if_true, align 4
@@ -290,97 +294,94 @@ define void @if_then_else64(ptr %out, i64 %mask, ptr %if_true, ptr %if_false) no
 ; CHECK-LE-NEXT:    fmov d16, x1
 ; CHECK-LE-NEXT:    adrp x8, .LCPI3_3
 ; CHECK-LE-NEXT:    stp d13, d12, [sp, #128] // 16-byte Folded Spill
-; CHECK-LE-NEXT:    ldr q25, [x8, :lo12:.LCPI3_3]
+; CHECK-LE-NEXT:    ldr q26, [x8, :lo12:.LCPI3_3]
 ; CHECK-LE-NEXT:    adrp x8, .LCPI3_5
-; CHECK-LE-NEXT:    stp d11, d10, [sp, #144] // 16-byte Folded Spill
-; CHECK-LE-NEXT:    ldr q31, [x8, :lo12:.LCPI3_5]
-; CHECK-LE-NEXT:    adrp x8, .LCPI3_6
 ; CHECK-LE-NEXT:    stp d9, d8, [sp, #160] // 16-byte Folded Spill
-; CHECK-LE-NEXT:    dup v26.4s, v16.s[1]
-; CHECK-LE-NEXT:    ldp q1, q22, [x2, #160]
+; CHECK-LE-NEXT:    ldp q22, q21, [x2, #160]
+; CHECK-LE-NEXT:    ldr q31, [x8, :lo12:.LCPI3_5]
+; CHECK-LE-NEXT:    dup v25.4s, v16.s[1]
 ; CHECK-LE-NEXT:    ldp q8, q13, [x3, #176]
+; CHECK-LE-NEXT:    adrp x8, .LCPI3_6
+; CHECK-LE-NEXT:    stp d11, d10, [sp, #144] // 16-byte Folded Spill
+; CHECK-LE-NEXT:    adrp x9, .LCPI3_4
 ; CHECK-LE-NEXT:    ldr q10, [x8, :lo12:.LCPI3_6]
 ; CHECK-LE-NEXT:    adrp x8, .LCPI3_7
 ; CHECK-LE-NEXT:    stp d15, d14, [sp, #112] // 16-byte Folded Spill
-; CHECK-LE-NEXT:    adrp x9, .LCPI3_4
-; CHECK-LE-NEXT:    cmtst v30.4s, v26.4s, v25.4s
+; CHECK-LE-NEXT:    cmtst v30.4s, v25.4s, v26.4s
+; CHECK-LE-NEXT:    cmtst v11.4s, v25.4s, v31.4s
 ; CHECK-LE-NEXT:    ldr q14, [x8, :lo12:.LCPI3_7]
-; CHECK-LE-NEXT:    cmtst v11.4s, v26.4s, v31.4s
-; CHECK-LE-NEXT:    ldp q3, q2, [x2, #128]
+; CHECK-LE-NEXT:    ldp q20, q19, [x2, #192]
 ; CHECK-LE-NEXT:    ldr q27, [x9, :lo12:.LCPI3_4]
-; CHECK-LE-NEXT:    ldp q21, q18, [x2, #192]
+; CHECK-LE-NEXT:    ldp q18, q17, [x2, #224]
 ; CHECK-LE-NEXT:    ldr q12, [x3, #208]
-; CHECK-LE-NEXT:    ldp q17, q7, [x2, #224]
-; CHECK-LE-NEXT:    adrp x8, .LCPI3_0
-; CHECK-LE-NEXT:    bif v22.16b, v8.16b, v30.16b
-; CHECK-LE-NEXT:    cmtst v30.4s, v26.4s, v10.4s
-; CHECK-LE-NEXT:    cmtst v8.4s, v26.4s, v14.4s
 ; CHECK-LE-NEXT:    ldp q29, q28, [x3, #224]
-; CHECK-LE-NEXT:    stp q1, q2, [sp] // 32-byte Folded Spill
-; CHECK-LE-NEXT:    ldp q2, q1, [x2, #96]
-; CHECK-LE-NEXT:    cmtst v9.4s, v26.4s, v27.4s
-; CHECK-LE-NEXT:    bif v18.16b, v12.16b, v11.16b
+; CHECK-LE-NEXT:    adrp x8, .LCPI3_0
+; CHECK-LE-NEXT:    bif v21.16b, v8.16b, v30.16b
+; CHECK-LE-NEXT:    cmtst v30.4s, v25.4s, v10.4s
+; CHECK-LE-NEXT:    cmtst v8.4s, v25.4s, v14.4s
+; CHECK-LE-NEXT:    cmtst v9.4s, v25.4s, v27.4s
+; CHECK-LE-NEXT:    bif v19.16b, v12.16b, v11.16b
 ; CHECK-LE-NEXT:    ldr q11, [x8, :lo12:.LCPI3_0]
 ; CHECK-LE-NEXT:    adrp x8, .LCPI3_1
 ; CHECK-LE-NEXT:    adrp x9, .LCPI3_2
-; CHECK-LE-NEXT:    ldr q12, [x8, :lo12:.LCPI3_1]
-; CHECK-LE-NEXT:    bif v17.16b, v29.16b, v30.16b
-; CHECK-LE-NEXT:    ldr q29, [x9, :lo12:.LCPI3_2]
-; CHECK-LE-NEXT:    bif v7.16b, v28.16b, v8.16b
-; CHECK-LE-NEXT:    stp q3, q1, [sp, #32] // 32-byte Folded Spill
-; CHECK-LE-NEXT:    ldp q0, q1, [x2, #64]
 ; CHECK-LE-NEXT:    dup v16.4s, v16.s[0]
-; CHECK-LE-NEXT:    cmtst v30.4s, v26.4s, v11.4s
-; CHECK-LE-NEXT:    cmtst v28.4s, v26.4s, v12.4s
-; CHECK-LE-NEXT:    cmtst v26.4s, v26.4s, v29.4s
-; CHECK-LE-NEXT:    bif v21.16b, v13.16b, v9.16b
-; CHECK-LE-NEXT:    ldp q9, q15, [x3, #144]
-; CHECK-LE-NEXT:    stp q2, q1, [sp, #64] // 32-byte Folded Spill
-; CHECK-LE-NEXT:    ldp q19, q20, [x2, #32]
-; CHECK-LE-NEXT:    str q0, [sp, #96] // 16-byte Spill
-; CHECK-LE-NEXT:    ldp q23, q24, [x2]
-; CHECK-LE-NEXT:    ldp q8, q13, [x3, #112]
+; CHECK-LE-NEXT:    ldp q1, q7, [x2, #96]
+; CHECK-LE-NEXT:    ldr q12, [x8, :lo12:.LCPI3_1]
+; CHECK-LE-NEXT:    ldp q3, q2, [x2, #64]
+; CHECK-LE-NEXT:    bif v18.16b, v29.16b, v30.16b
+; CHECK-LE-NEXT:    ldr q29, [x9, :lo12:.LCPI3_2]
+; CHECK-LE-NEXT:    cmtst v30.4s, v25.4s, v11.4s
+; CHECK-LE-NEXT:    bif v17.16b, v28.16b, v8.16b
+; CHECK-LE-NEXT:    cmtst v28.4s, v25.4s, v12.4s
+; CHECK-LE-NEXT:    bif v20.16b, v13.16b, v9.16b
 ; CHECK-LE-NEXT:    ldr q6, [x3]
-; CHECK-LE-NEXT:    ldp q1, q0, [x3, #80]
-; CHECK-LE-NEXT:    ldp q3, q2, [x3, #48]
+; CHECK-LE-NEXT:    cmtst v25.4s, v25.4s, v29.4s
+; CHECK-LE-NEXT:    stp q1, q2, [sp] // 32-byte Folded Spill
+; CHECK-LE-NEXT:    ldp q2, q1, [x2, #32]
+; CHECK-LE-NEXT:    ldp q9, q15, [x3, #144]
+; CHECK-LE-NEXT:    ldp q24, q23, [x2, #128]
+; CHECK-LE-NEXT:    stp q3, q1, [sp, #32] // 32-byte Folded Spill
+; CHECK-LE-NEXT:    ldp q0, q1, [x2]
+; CHECK-LE-NEXT:    bif v22.16b, v15.16b, v25.16b
+; CHECK-LE-NEXT:    ldp q8, q13, [x3, #112]
 ; CHECK-LE-NEXT:    ldp q5, q4, [x3, #16]
-; CHECK-LE-NEXT:    stp q21, q18, [x0, #192]
-; CHECK-LE-NEXT:    stp q17, q7, [x0, #224]
-; CHECK-LE-NEXT:    cmtst v7.4s, v16.4s, v14.4s
-; CHECK-LE-NEXT:    ldr q14, [sp] // 16-byte Reload
-; CHECK-LE-NEXT:    cmtst v18.4s, v16.4s, v31.4s
-; CHECK-LE-NEXT:    cmtst v17.4s, v16.4s, v10.4s
-; CHECK-LE-NEXT:    cmtst v21.4s, v16.4s, v27.4s
-; CHECK-LE-NEXT:    bsl v26.16b, v14.16b, v15.16b
-; CHECK-LE-NEXT:    ldr q27, [sp, #48] // 16-byte Reload
-; CHECK-LE-NEXT:    ldr q10, [sp, #16] // 16-byte Reload
-; CHECK-LE-NEXT:    ldr q31, [sp, #32] // 16-byte Reload
+; CHECK-LE-NEXT:    bif v23.16b, v9.16b, v28.16b
+; CHECK-LE-NEXT:    stp q1, q2, [sp, #64] // 32-byte Folded Spill
+; CHECK-LE-NEXT:    ldp q3, q2, [x3, #48]
+; CHECK-LE-NEXT:    str q0, [sp, #96] // 16-byte Spill
+; CHECK-LE-NEXT:    ldp q1, q0, [x3, #80]
+; CHECK-LE-NEXT:    stp q22, q21, [x0, #160]
+; CHECK-LE-NEXT:    ldp q22, q21, [sp] // 32-byte Folded Reload
+; CHECK-LE-NEXT:    stp q20, q19, [x0, #192]
+; CHECK-LE-NEXT:    cmtst v19.4s, v16.4s, v31.4s
+; CHECK-LE-NEXT:    cmtst v20.4s, v16.4s, v27.4s
+; CHECK-LE-NEXT:    stp q18, q17, [x0, #224]
+; CHECK-LE-NEXT:    cmtst v17.4s, v16.4s, v14.4s
+; CHECK-LE-NEXT:    cmtst v18.4s, v16.4s, v10.4s
+; CHECK-LE-NEXT:    bif v24.16b, v13.16b, v30.16b
 ; CHECK-LE-NEXT:    ldp d15, d14, [sp, #112] // 16-byte Folded Reload
-; CHECK-LE-NEXT:    bsl v7.16b, v27.16b, v8.16b
-; CHECK-LE-NEXT:    bsl v28.16b, v10.16b, v9.16b
-; CHECK-LE-NEXT:    bsl v30.16b, v31.16b, v13.16b
-; CHECK-LE-NEXT:    ldp d9, d8, [sp, #160] // 16-byte Folded Reload
-; CHECK-LE-NEXT:    stp q26, q22, [x0, #160]
-; CHECK-LE-NEXT:    cmtst v22.4s, v16.4s, v25.4s
-; CHECK-LE-NEXT:    ldp q26, q25, [sp, #64] // 32-byte Folded Reload
-; CHECK-LE-NEXT:    stp q30, q28, [x0, #128]
-; CHECK-LE-NEXT:    bit v1.16b, v25.16b, v18.16b
-; CHECK-LE-NEXT:    ldr q25, [sp, #96] // 16-byte Reload
-; CHECK-LE-NEXT:    bit v0.16b, v26.16b, v17.16b
-; CHECK-LE-NEXT:    cmtst v17.4s, v16.4s, v29.4s
-; CHECK-LE-NEXT:    cmtst v18.4s, v16.4s, v12.4s
+; CHECK-LE-NEXT:    bit v1.16b, v21.16b, v19.16b
+; CHECK-LE-NEXT:    ldr q21, [sp, #32] // 16-byte Reload
+; CHECK-LE-NEXT:    cmtst v19.4s, v16.4s, v12.4s
+; CHECK-LE-NEXT:    bif v7.16b, v8.16b, v17.16b
+; CHECK-LE-NEXT:    bit v0.16b, v22.16b, v18.16b
+; CHECK-LE-NEXT:    cmtst v17.4s, v16.4s, v26.4s
+; CHECK-LE-NEXT:    bit v2.16b, v21.16b, v20.16b
+; CHECK-LE-NEXT:    cmtst v18.4s, v16.4s, v29.4s
 ; CHECK-LE-NEXT:    cmtst v16.4s, v16.4s, v11.4s
-; CHECK-LE-NEXT:    bit v2.16b, v25.16b, v21.16b
-; CHECK-LE-NEXT:    bit v3.16b, v20.16b, v22.16b
+; CHECK-LE-NEXT:    ldr q20, [sp, #48] // 16-byte Reload
+; CHECK-LE-NEXT:    ldp d9, d8, [sp, #160] // 16-byte Folded Reload
 ; CHECK-LE-NEXT:    ldp d11, d10, [sp, #144] // 16-byte Folded Reload
+; CHECK-LE-NEXT:    stp q24, q23, [x0, #128]
 ; CHECK-LE-NEXT:    stp q0, q7, [x0, #96]
-; CHECK-LE-NEXT:    ldp d13, d12, [sp, #128] // 16-byte Folded Reload
-; CHECK-LE-NEXT:    mov v0.16b, v18.16b
-; CHECK-LE-NEXT:    bit v4.16b, v19.16b, v17.16b
+; CHECK-LE-NEXT:    ldp q0, q7, [sp, #64] // 32-byte Folded Reload
 ; CHECK-LE-NEXT:    stp q2, q1, [x0, #64]
-; CHECK-LE-NEXT:    mov v1.16b, v16.16b
-; CHECK-LE-NEXT:    bsl v0.16b, v24.16b, v5.16b
-; CHECK-LE-NEXT:    bsl v1.16b, v23.16b, v6.16b
+; CHECK-LE-NEXT:    ldr q1, [sp, #96] // 16-byte Reload
+; CHECK-LE-NEXT:    bit v3.16b, v20.16b, v17.16b
+; CHECK-LE-NEXT:    ldp d13, d12, [sp, #128] // 16-byte Folded Reload
+; CHECK-LE-NEXT:    bit v4.16b, v7.16b, v18.16b
+; CHECK-LE-NEXT:    bif v0.16b, v5.16b, v19.16b
+; CHECK-LE-NEXT:    bif v1.16b, v6.16b, v16.16b
 ; CHECK-LE-NEXT:    stp q4, q3, [x0, #32]
 ; CHECK-LE-NEXT:    stp q1, q0, [x0]
 ; CHECK-LE-NEXT:    add sp, sp, #176
@@ -390,167 +391,164 @@ define void @if_then_else64(ptr %out, i64 %mask, ptr %if_true, ptr %if_false) no
 ; CHECK-BE:       // %bb.0: // %start
 ; CHECK-BE-NEXT:    str d14, [sp, #-64]! // 8-byte Folded Spill
 ; CHECK-BE-NEXT:    add x8, x2, #240
-; CHECK-BE-NEXT:    fmov d16, x1
+; CHECK-BE-NEXT:    fmov d0, x1
 ; CHECK-BE-NEXT:    add x9, x2, #224
-; CHECK-BE-NEXT:    ld1 { v5.4s }, [x8]
+; CHECK-BE-NEXT:    ld1 { v17.4s }, [x8]
 ; CHECK-BE-NEXT:    add x8, x2, #192
-; CHECK-BE-NEXT:    ld1 { v6.4s }, [x9]
-; CHECK-BE-NEXT:    ld1 { v7.4s }, [x8]
+; CHECK-BE-NEXT:    ld1 { v16.4s }, [x9]
+; CHECK-BE-NEXT:    ld1 { v20.4s }, [x8]
 ; CHECK-BE-NEXT:    add x8, x2, #176
 ; CHECK-BE-NEXT:    add x9, x2, #160
-; CHECK-BE-NEXT:    ld1 { v18.4s }, [x8]
+; CHECK-BE-NEXT:    ld1 { v22.4s }, [x8]
 ; CHECK-BE-NEXT:    add x8, x2, #128
-; CHECK-BE-NEXT:    rev64 v29.4s, v16.4s
-; CHECK-BE-NEXT:    ld1 { v4.4s }, [x8]
+; CHECK-BE-NEXT:    rev64 v25.4s, v0.4s
+; CHECK-BE-NEXT:    ld1 { v5.4s }, [x8]
 ; CHECK-BE-NEXT:    add x8, x2, #80
-; CHECK-BE-NEXT:    ld1 { v3.4s }, [x9]
-; CHECK-BE-NEXT:    ld1 { v23.4s }, [x8]
+; CHECK-BE-NEXT:    ld1 { v6.4s }, [x9]
+; CHECK-BE-NEXT:    ld1 { v21.4s }, [x8]
 ; CHECK-BE-NEXT:    add x8, x2, #32
 ; CHECK-BE-NEXT:    add x9, x2, #112
-; CHECK-BE-NEXT:    ld1 { v19.4s }, [x8]
+; CHECK-BE-NEXT:    ld1 { v3.4s }, [x8]
 ; CHECK-BE-NEXT:    add x8, x3, #240
-; CHECK-BE-NEXT:    ld1 { v20.4s }, [x9]
+; CHECK-BE-NEXT:    ld1 { v23.4s }, [x9]
 ; CHECK-BE-NEXT:    ld1 { v26.4s }, [x8]
 ; CHECK-BE-NEXT:    add x8, x3, #224
 ; CHECK-BE-NEXT:    add x9, x2, #64
-; CHECK-BE-NEXT:    ld1 { v25.4s }, [x8]
+; CHECK-BE-NEXT:    ld1 { v27.4s }, [x8]
 ; CHECK-BE-NEXT:    add x8, x3, #208
-; CHECK-BE-NEXT:    ld1 { v27.4s }, [x9]
-; CHECK-BE-NEXT:    ld1 { v24.4s }, [x8]
+; CHECK-BE-NEXT:    ld1 { v19.4s }, [x9]
+; CHECK-BE-NEXT:    ld1 { v28.4s }, [x8]
 ; CHECK-BE-NEXT:    adrp x8, .LCPI3_4
 ; CHECK-BE-NEXT:    add x8, x8, :lo12:.LCPI3_4
 ; CHECK-BE-NEXT:    add x9, x2, #16
-; CHECK-BE-NEXT:    dup v21.4s, v29.s[0]
-; CHECK-BE-NEXT:    ld1 { v31.4s }, [x8]
-; CHECK-BE-NEXT:    ld1 { v17.4s }, [x9]
+; CHECK-BE-NEXT:    dup v18.4s, v25.s[0]
+; CHECK-BE-NEXT:    ld1 { v30.4s }, [x8]
+; CHECK-BE-NEXT:    ld1 { v1.4s }, [x9]
 ; CHECK-BE-NEXT:    add x9, x3, #96
 ; CHECK-BE-NEXT:    adrp x8, .LCPI3_5
 ; CHECK-BE-NEXT:    add x8, x8, :lo12:.LCPI3_5
-; CHECK-BE-NEXT:    ld1 { v30.4s }, [x9]
+; CHECK-BE-NEXT:    ld1 { v29.4s }, [x9]
 ; CHECK-BE-NEXT:    adrp x9, .LCPI3_6
 ; CHECK-BE-NEXT:    add x9, x9, :lo12:.LCPI3_6
 ; CHECK-BE-NEXT:    stp d9, d8, [sp, #48] // 16-byte Folded Spill
-; CHECK-BE-NEXT:    ld1 { v8.4s }, [x8]
-; CHECK-BE-NEXT:    ld1 { v9.4s }, [x9]
+; CHECK-BE-NEXT:    ld1 { v31.4s }, [x8]
+; CHECK-BE-NEXT:    ld1 { v8.4s }, [x9]
 ; CHECK-BE-NEXT:    add x9, x3, #64
-; CHECK-BE-NEXT:    cmtst v28.4s, v21.4s, v31.4s
+; CHECK-BE-NEXT:    cmtst v9.4s, v18.4s, v30.4s
 ; CHECK-BE-NEXT:    stp d11, d10, [sp, #32] // 16-byte Folded Spill
 ; CHECK-BE-NEXT:    add x10, x2, #208
 ; CHECK-BE-NEXT:    add x8, x3, #80
 ; CHECK-BE-NEXT:    ld1 { v11.4s }, [x9]
-; CHECK-BE-NEXT:    ld1 { v2.4s }, [x10]
+; CHECK-BE-NEXT:    ld1 { v7.4s }, [x10]
 ; CHECK-BE-NEXT:    add x10, x2, #144
 ; CHECK-BE-NEXT:    ld1 { v10.4s }, [x8]
 ; CHECK-BE-NEXT:    adrp x8, .LCPI3_7
 ; CHECK-BE-NEXT:    add x8, x8, :lo12:.LCPI3_7
 ; CHECK-BE-NEXT:    stp d13, d12, [sp, #16] // 16-byte Folded Spill
-; CHECK-BE-NEXT:    ld1 { v1.4s }, [x10]
+; CHECK-BE-NEXT:    ld1 { v4.4s }, [x10]
 ; CHECK-BE-NEXT:    add x10, x2, #96
-; CHECK-BE-NEXT:    cmtst v12.4s, v21.4s, v8.4s
+; CHECK-BE-NEXT:    cmtst v12.4s, v18.4s, v31.4s
 ; CHECK-BE-NEXT:    ld1 { v13.4s }, [x8]
 ; CHECK-BE-NEXT:    adrp x8, .LCPI3_3
 ; CHECK-BE-NEXT:    add x8, x8, :lo12:.LCPI3_3
-; CHECK-BE-NEXT:    cmtst v14.4s, v21.4s, v9.4s
-; CHECK-BE-NEXT:    ld1 { v22.4s }, [x10]
-; CHECK-BE-NEXT:    bif v27.16b, v11.16b, v28.16b
-; CHECK-BE-NEXT:    ld1 { v28.4s }, [x8]
-; CHECK-BE-NEXT:    dup v29.4s, v29.s[1]
+; CHECK-BE-NEXT:    cmtst v14.4s, v18.4s, v8.4s
+; CHECK-BE-NEXT:    ld1 { v24.4s }, [x10]
+; CHECK-BE-NEXT:    bif v19.16b, v11.16b, v9.16b
+; CHECK-BE-NEXT:    ld1 { v9.4s }, [x8]
+; CHECK-BE-NEXT:    dup v25.4s, v25.s[1]
 ; CHECK-BE-NEXT:    add x8, x3, #192
 ; CHECK-BE-NEXT:    add x9, x3, #112
-; CHECK-BE-NEXT:    cmtst v11.4s, v21.4s, v13.4s
-; CHECK-BE-NEXT:    bif v23.16b, v10.16b, v12.16b
+; CHECK-BE-NEXT:    cmtst v11.4s, v18.4s, v13.4s
+; CHECK-BE-NEXT:    bif v21.16b, v10.16b, v12.16b
 ; CHECK-BE-NEXT:    ld1 { v10.4s }, [x8]
 ; CHECK-BE-NEXT:    ld1 { v12.4s }, [x9]
 ; CHECK-BE-NEXT:    add x8, x3, #176
-; CHECK-BE-NEXT:    bif v22.16b, v30.16b, v14.16b
-; CHECK-BE-NEXT:    cmtst v30.4s, v29.4s, v28.4s
+; CHECK-BE-NEXT:    bif v24.16b, v29.16b, v14.16b
+; CHECK-BE-NEXT:    cmtst v29.4s, v25.4s, v9.4s
 ; CHECK-BE-NEXT:    ld1 { v14.4s }, [x8]
-; CHECK-BE-NEXT:    cmtst v31.4s, v29.4s, v31.4s
+; CHECK-BE-NEXT:    cmtst v30.4s, v25.4s, v30.4s
 ; CHECK-BE-NEXT:    add x9, x3, #144
-; CHECK-BE-NEXT:    cmtst v13.4s, v29.4s, v13.4s
-; CHECK-BE-NEXT:    add x8, x3, #160
-; CHECK-BE-NEXT:    bif v20.16b, v12.16b, v11.16b
+; CHECK-BE-NEXT:    bif v23.16b, v12.16b, v11.16b
 ; CHECK-BE-NEXT:    ld1 { v12.4s }, [x9]
 ; CHECK-BE-NEXT:    add x9, x3, #48
-; CHECK-BE-NEXT:    ld1 { v11.4s }, [x8]
-; CHECK-BE-NEXT:    add x8, x3, #128
-; CHECK-BE-NEXT:    bif v18.16b, v14.16b, v30.16b
+; CHECK-BE-NEXT:    cmtst v13.4s, v25.4s, v13.4s
+; CHECK-BE-NEXT:    add x8, x3, #160
+; CHECK-BE-NEXT:    cmtst v8.4s, v25.4s, v8.4s
+; CHECK-BE-NEXT:    bif v22.16b, v14.16b, v29.16b
 ; CHECK-BE-NEXT:    ld1 { v14.4s }, [x9]
 ; CHECK-BE-NEXT:    adrp x9, .LCPI3_2
 ; CHECK-BE-NEXT:    add x9, x9, :lo12:.LCPI3_2
-; CHECK-BE-NEXT:    cmtst v9.4s, v29.4s, v9.4s
-; CHECK-BE-NEXT:    ld1 { v30.4s }, [x8]
-; CHECK-BE-NEXT:    adrp x8, .LCPI3_0
-; CHECK-BE-NEXT:    add x8, x8, :lo12:.LCPI3_0
-; CHECK-BE-NEXT:    bif v7.16b, v10.16b, v31.16b
-; CHECK-BE-NEXT:    ld1 { v31.4s }, [x9]
-; CHECK-BE-NEXT:    cmtst v8.4s, v29.4s, v8.4s
+; CHECK-BE-NEXT:    ld1 { v11.4s }, [x8]
+; CHECK-BE-NEXT:    add x8, x3, #128
+; CHECK-BE-NEXT:    bif v20.16b, v10.16b, v30.16b
+; CHECK-BE-NEXT:    ld1 { v30.4s }, [x9]
+; CHECK-BE-NEXT:    cmtst v31.4s, v25.4s, v31.4s
 ; CHECK-BE-NEXT:    adrp x9, .LCPI3_1
 ; CHECK-BE-NEXT:    add x9, x9, :lo12:.LCPI3_1
-; CHECK-BE-NEXT:    bif v5.16b, v26.16b, v13.16b
+; CHECK-BE-NEXT:    ld1 { v29.4s }, [x8]
+; CHECK-BE-NEXT:    adrp x8, .LCPI3_0
+; CHECK-BE-NEXT:    add x8, x8, :lo12:.LCPI3_0
 ; CHECK-BE-NEXT:    ld1 { v10.4s }, [x9]
+; CHECK-BE-NEXT:    bif v17.16b, v26.16b, v13.16b
 ; CHECK-BE-NEXT:    ld1 { v26.4s }, [x8]
-; CHECK-BE-NEXT:    bif v6.16b, v25.16b, v9.16b
-; CHECK-BE-NEXT:    cmtst v25.4s, v29.4s, v31.4s
+; CHECK-BE-NEXT:    bif v16.16b, v27.16b, v8.16b
+; CHECK-BE-NEXT:    cmtst v27.4s, v25.4s, v30.4s
 ; CHECK-BE-NEXT:    add x8, x3, #16
+; CHECK-BE-NEXT:    bif v7.16b, v28.16b, v31.16b
+; CHECK-BE-NEXT:    cmtst v8.4s, v25.4s, v10.4s
 ; CHECK-BE-NEXT:    add x10, x2, #48
-; CHECK-BE-NEXT:    bif v2.16b, v24.16b, v8.16b
 ; CHECK-BE-NEXT:    add x9, x3, #32
-; CHECK-BE-NEXT:    ld1 { v24.4s }, [x8]
-; CHECK-BE-NEXT:    cmtst v9.4s, v29.4s, v10.4s
-; CHECK-BE-NEXT:    cmtst v29.4s, v29.4s, v26.4s
+; CHECK-BE-NEXT:    ld1 { v28.4s }, [x8]
+; CHECK-BE-NEXT:    cmtst v25.4s, v25.4s, v26.4s
 ; CHECK-BE-NEXT:    add x8, x0, #240
-; CHECK-BE-NEXT:    ld1 { v0.4s }, [x10]
-; CHECK-BE-NEXT:    ld1 { v16.4s }, [x2]
+; CHECK-BE-NEXT:    ld1 { v2.4s }, [x10]
+; CHECK-BE-NEXT:    ld1 { v0.4s }, [x2]
 ; CHECK-BE-NEXT:    ld1 { v13.4s }, [x9]
-; CHECK-BE-NEXT:    ld1 { v8.4s }, [x3]
-; CHECK-BE-NEXT:    st1 { v5.4s }, [x8]
+; CHECK-BE-NEXT:    ld1 { v31.4s }, [x3]
+; CHECK-BE-NEXT:    st1 { v17.4s }, [x8]
 ; CHECK-BE-NEXT:    add x8, x0, #224
-; CHECK-BE-NEXT:    bif v3.16b, v11.16b, v25.16b
-; CHECK-BE-NEXT:    st1 { v6.4s }, [x8]
+; CHECK-BE-NEXT:    bif v6.16b, v11.16b, v27.16b
+; CHECK-BE-NEXT:    st1 { v16.4s }, [x8]
 ; CHECK-BE-NEXT:    add x8, x0, #208
-; CHECK-BE-NEXT:    st1 { v2.4s }, [x8]
-; CHECK-BE-NEXT:    add x8, x0, #192
-; CHECK-BE-NEXT:    mov v2.16b, v29.16b
+; CHECK-BE-NEXT:    bif v4.16b, v12.16b, v8.16b
 ; CHECK-BE-NEXT:    st1 { v7.4s }, [x8]
-; CHECK-BE-NEXT:    add x8, x0, #176
-; CHECK-BE-NEXT:    bif v1.16b, v12.16b, v9.16b
-; CHECK-BE-NEXT:    st1 { v18.4s }, [x8]
-; CHECK-BE-NEXT:    add x8, x0, #160
-; CHECK-BE-NEXT:    cmtst v5.4s, v21.4s, v26.4s
-; CHECK-BE-NEXT:    bsl v2.16b, v4.16b, v30.16b
-; CHECK-BE-NEXT:    st1 { v3.4s }, [x8]
-; CHECK-BE-NEXT:    cmtst v3.4s, v21.4s, v31.4s
-; CHECK-BE-NEXT:    cmtst v4.4s, v21.4s, v28.4s
-; CHECK-BE-NEXT:    add x8, x0, #144
-; CHECK-BE-NEXT:    st1 { v1.4s }, [x8]
-; CHECK-BE-NEXT:    add x8, x0, #128
-; CHECK-BE-NEXT:    cmtst v1.4s, v21.4s, v10.4s
-; CHECK-BE-NEXT:    ldp d11, d10, [sp, #32] // 16-byte Folded Reload
-; CHECK-BE-NEXT:    st1 { v2.4s }, [x8]
-; CHECK-BE-NEXT:    mov v2.16b, v3.16b
-; CHECK-BE-NEXT:    add x8, x0, #112
-; CHECK-BE-NEXT:    mov v3.16b, v5.16b
-; CHECK-BE-NEXT:    bif v0.16b, v14.16b, v4.16b
+; CHECK-BE-NEXT:    add x8, x0, #192
+; CHECK-BE-NEXT:    bif v5.16b, v29.16b, v25.16b
 ; CHECK-BE-NEXT:    st1 { v20.4s }, [x8]
-; CHECK-BE-NEXT:    add x8, x0, #96
-; CHECK-BE-NEXT:    bsl v1.16b, v17.16b, v24.16b
-; CHECK-BE-NEXT:    bsl v2.16b, v19.16b, v13.16b
+; CHECK-BE-NEXT:    add x8, x0, #176
 ; CHECK-BE-NEXT:    st1 { v22.4s }, [x8]
-; CHECK-BE-NEXT:    add x8, x0, #80
+; CHECK-BE-NEXT:    cmtst v7.4s, v18.4s, v9.4s
+; CHECK-BE-NEXT:    add x8, x0, #160
+; CHECK-BE-NEXT:    st1 { v6.4s }, [x8]
+; CHECK-BE-NEXT:    cmtst v6.4s, v18.4s, v30.4s
+; CHECK-BE-NEXT:    add x8, x0, #144
+; CHECK-BE-NEXT:    st1 { v4.4s }, [x8]
+; CHECK-BE-NEXT:    cmtst v4.4s, v18.4s, v10.4s
+; CHECK-BE-NEXT:    add x8, x0, #128
+; CHECK-BE-NEXT:    cmtst v16.4s, v18.4s, v26.4s
+; CHECK-BE-NEXT:    st1 { v5.4s }, [x8]
+; CHECK-BE-NEXT:    add x8, x0, #112
+; CHECK-BE-NEXT:    bif v2.16b, v14.16b, v7.16b
 ; CHECK-BE-NEXT:    st1 { v23.4s }, [x8]
+; CHECK-BE-NEXT:    add x8, x0, #96
+; CHECK-BE-NEXT:    bif v3.16b, v13.16b, v6.16b
+; CHECK-BE-NEXT:    st1 { v24.4s }, [x8]
+; CHECK-BE-NEXT:    add x8, x0, #80
+; CHECK-BE-NEXT:    bif v1.16b, v28.16b, v4.16b
+; CHECK-BE-NEXT:    st1 { v21.4s }, [x8]
 ; CHECK-BE-NEXT:    add x8, x0, #64
-; CHECK-BE-NEXT:    bsl v3.16b, v16.16b, v8.16b
-; CHECK-BE-NEXT:    st1 { v27.4s }, [x8]
+; CHECK-BE-NEXT:    bif v0.16b, v31.16b, v16.16b
+; CHECK-BE-NEXT:    st1 { v19.4s }, [x8]
 ; CHECK-BE-NEXT:    add x8, x0, #48
-; CHECK-BE-NEXT:    st1 { v0.4s }, [x8]
+; CHECK-BE-NEXT:    st1 { v2.4s }, [x8]
 ; CHECK-BE-NEXT:    add x8, x0, #32
 ; CHECK-BE-NEXT:    ldp d9, d8, [sp, #48] // 16-byte Folded Reload
-; CHECK-BE-NEXT:    st1 { v2.4s }, [x8]
-; CHECK-BE-NEXT:    ldp d13, d12, [sp, #16] // 16-byte Folded Reload
+; CHECK-BE-NEXT:    st1 { v3.4s }, [x8]
+; CHECK-BE-NEXT:    ldp d11, d10, [sp, #32] // 16-byte Folded Reload
 ; CHECK-BE-NEXT:    add x8, x0, #16
+; CHECK-BE-NEXT:    ldp d13, d12, [sp, #16] // 16-byte Folded Reload
 ; CHECK-BE-NEXT:    st1 { v1.4s }, [x8]
-; CHECK-BE-NEXT:    st1 { v3.4s }, [x0]
+; CHECK-BE-NEXT:    st1 { v0.4s }, [x0]
 ; CHECK-BE-NEXT:    ldr d14, [sp], #64 // 8-byte Folded Reload
 ; CHECK-BE-NEXT:    ret
 start:

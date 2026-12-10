@@ -82,6 +82,14 @@ public:
     return c->osidx == 0 ? nullptr : outputSections[c->osidx - 1];
   }
 
+  // Keep one permutation per sorted .pdata range, independent of symbol table.
+  struct PdataSortMap {
+    uint32_t baseRVA;
+    uint32_t entrySize;
+    std::vector<uint32_t> oldToNew;
+  };
+  llvm::SmallVector<PdataSortMap, 2> pdataSortMaps;
+
   // Fake sections for parsing bitcode files.
   FakeSection ltoTextSection;
   FakeSection ltoDataSection;
