@@ -3267,6 +3267,32 @@ void ThreadSafetyAnalyzer::constrainConditionalCondition(
   unionIntoValueState(State, FState, *ASTCtx);
 }
 
+/// Erase the ranges that \p State records for the subexpressions of \p Cond,
+/// the condition of a statement terminator that the edge out of the block
+/// has consumed. These expressions are not evaluated again before the
+/// condition is evaluated again, which erases their ranges anyway, so keeping
+/// them would only make the value state grow with every branch, e.g. with the
+/// range of 'r' below the lvalue-to-rvalue conversion in 'if (r) return 0;'.
+/// Keep the values of trylock calls, whose pending results are evaluated again
+/// at the function exits via CallExpr entries in ExprRanges.
+static void
+eraseConsumedConditionRanges(ThreadSafetyAnalyzer::TrylockValueState &State,
+                             const Expr *Cond) {
+  SmallVector<const Stmt *, 8> Worklist = {Cond};
+  while (!Worklist.empty() && !State.ExprRanges.empty()) {
+    const Stmt *S = Worklist.pop_back_val();
+    if (!S || isa<LambdaExpr, BlockExpr>(S))
+      continue;
+    if (const auto *E = dyn_cast<Expr>(S)) {
+      const auto *CE = dyn_cast<CallExpr>(E);
+      if (!(CE && getTrylockCallee(CE)))
+        State.ExprRanges.erase(E);
+    }
+    for (const Stmt *Child : S->children())
+      Worklist.push_back(Child);
+  }
+}
+
 void ThreadSafetyAnalyzer::constrainValueStateOnEdge(
     TrylockValueState &State, const CFGBlock *PredBlock,
     const CFGBlock *CurrBlock,
@@ -3274,17 +3300,19 @@ void ThreadSafetyAnalyzer::constrainValueStateOnEdge(
     const llvm::DenseSet<const BinaryOperator *> &ValueLogicalOps) {
   constrainValueStateOnEdgeImpl(State, PredBlock, CurrBlock, EscapedVars,
                                 ValueLogicalOps);
-  // The condition of a statement terminator is consumed by the edge. Drop its
-  // range to keep the value state small.
+  // The condition of a statement terminator is consumed by the edge. Drop the
+  // ranges of its subexpressions to keep the value state small. For logical
+  // operators whose boolean value is consumed as an expression, keep the leaf
+  // range itself unless ExprRanges grows too large, since the confluence block
+  // may re-evaluate it.
   const Stmt *Term = PredBlock->getTerminatorStmt();
-  if (!State.Infeasible && Term) {
+  if (!State.Infeasible && Term && !State.ExprRanges.empty()) {
     if (isa<IfStmt, WhileStmt, DoStmt, ForStmt, SwitchStmt>(Term)) {
       if (const auto *Cond = dyn_cast_or_null<Expr>(
               PredBlock->getTerminatorCondition(/*Strip=*/false)))
-        State.ExprRanges.erase(stripNoOpExprWrappers(Cond));
+        eraseConsumedConditionRanges(State, Cond);
     } else if (const auto *TermBO = dyn_cast<BinaryOperator>(Term);
-               TermBO && TermBO->isLogicalOp() &&
-               State.ExprRanges.size() > 16) {
+               TermBO && TermBO->isLogicalOp()) {
       if (const auto *RawCond =
               dyn_cast_or_null<Expr>(PredBlock->getTerminatorCondition())) {
         const Expr *LeafCond = stripNoOpExprWrappers(RawCond);
@@ -3293,7 +3321,17 @@ void ThreadSafetyAnalyzer::constrainValueStateOnEdge(
             break;
           LeafCond = stripNoOpExprWrappers(BO->getRHS());
         }
-        State.ExprRanges.erase(LeafCond);
+        if (ValueLogicalOps.contains(TermBO)) {
+          for (const Stmt *Child : LeafCond->children())
+            if (const auto *ChildE = dyn_cast_or_null<Expr>(Child))
+              eraseConsumedConditionRanges(State, ChildE);
+          if (State.ExprRanges.size() > 16 &&
+              !(isa<CallExpr>(LeafCond) &&
+                getTrylockCallee(cast<CallExpr>(LeafCond))))
+            State.ExprRanges.erase(LeafCond);
+        } else {
+          eraseConsumedConditionRanges(State, LeafCond);
+        }
       }
     }
   }

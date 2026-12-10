@@ -6,6 +6,7 @@
 // RUN: %clang_cc1 -fsyntax-only -verify -Wthread-safety -Wthread-safety-beta -DFORK_LIMIT %s
 // RUN: %clang_cc1 -fsyntax-only -verify -Wthread-safety -Wthread-safety-beta -DSEQUENTIAL_TRYLOCKS %s
 // RUN: %clang_cc1 -fsyntax-only -verify -Wthread-safety -Wthread-safety-beta -DEARLY_RETURNS %s
+// RUN: %clang_cc1 -fsyntax-only -verify -Wthread-safety -Wthread-safety-beta -DEARLY_RETURN_BRANCHES %s
 
 // Verifying the implementation of a trylock function must take neither
 // quadratic time in the size of the function nor exponential time in the
@@ -203,3 +204,36 @@ int early_returns_leak(void) __attribute__((try_acquire_capability(1, mu))) {
   return 0; // expected-warning{{mutex 'mu' is still held at the end of function}}
 }
 #endif
+
+#ifdef EARLY_RETURN_BRANCHES
+// expected-no-diagnostics
+
+// The edge out of 'if (v)' consumes the condition. Keeping the ranges of its
+// subexpressions, e.g. of 'v' below the lvalue-to-rvalue conversion, would
+// make the value state grow with every branch and copying it on each edge
+// quadratic in the number of branches.
+int early_return_branches(void)
+    __attribute__((try_acquire_capability_range(0, 0, mu))) {
+  int v;
+  REP1024({
+    v = get_value();
+    if (v)
+      return -1;
+  })
+  lock(&mu);
+  return 0;
+}
+
+int early_return_logical_ops(void)
+    __attribute__((try_acquire_capability_range(0, 0, mu))) {
+  int v;
+  REP1024({
+    v = get_value();
+    if (v && get_value())
+      return -1;
+  })
+  lock(&mu);
+  return 0;
+}
+#endif
+
