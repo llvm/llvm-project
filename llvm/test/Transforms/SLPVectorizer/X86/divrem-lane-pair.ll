@@ -1042,8 +1042,8 @@ exit:
   ret void
 }
 
-; The scheduling moves the remainders after the uses of the division, which
-; stays scalar and uses the extracts of its operands.
+; The remainder bundle is scheduled after the division's uses, so the
+; division stays scalar.
 define void @urem_udiv_scheduled_after_uses(i32 %x0, i32 %x1, i32 %x2, i32 %x3, i32 %y0, i32 %y1, i32 %y2, i32 %y3, ptr %r, ptr %q, ptr %out) {
 ; CHECK-LABEL: define void @urem_udiv_scheduled_after_uses(
 ; CHECK-SAME: i32 [[X0:%.*]], i32 [[X1:%.*]], i32 [[X2:%.*]], i32 [[X3:%.*]], i32 [[Y0:%.*]], i32 [[Y1:%.*]], i32 [[Y2:%.*]], i32 [[Y3:%.*]], ptr [[R:%.*]], ptr [[Q:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
@@ -1106,6 +1106,38 @@ exit:
   %u1 = add i32 %a2, %a3
   %u2 = add i32 %u0, %u1
   store i32 %u2, ptr %out, align 4
+  ret void
+}
+
+; Same with vectorized operands: the unpaired division still reads lane 0 of
+; the operand vector.
+define void @urem_udiv_scheduled_after_uses_vector_operands(ptr %r, ptr %q) {
+; CHECK-LABEL: define void @urem_udiv_scheduled_after_uses_vector_operands(
+; CHECK-SAME: ptr [[R:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[D0:%.*]] = udiv i32 30, 7
+; CHECK-NEXT:    store i32 [[D0]], ptr [[Q]], align 4
+; CHECK-NEXT:    store <4 x i32> <i32 2, i32 0, i32 5, i32 3>, ptr [[R]], align 4
+; CHECK-NEXT:    ret void
+;
+entry:
+  %a0 = add i32 10, 20
+  %a1 = add i32 30, 40
+  %a2 = add i32 50, 60
+  %a3 = add i32 70, 80
+  %r0 = urem i32 %a0, 7
+  %r1 = urem i32 %a1, 7
+  %r2 = urem i32 %a2, 7
+  %r3 = urem i32 %a3, 7
+  %d0 = udiv i32 %a0, 7
+  store i32 %d0, ptr %q, align 4
+  store i32 %r0, ptr %r, align 4
+  %pr1 = getelementptr inbounds i32, ptr %r, i64 1
+  store i32 %r1, ptr %pr1, align 4
+  %pr2 = getelementptr inbounds i32, ptr %r, i64 2
+  store i32 %r2, ptr %pr2, align 4
+  %pr3 = getelementptr inbounds i32, ptr %r, i64 3
+  store i32 %r3, ptr %pr3, align 4
   ret void
 }
 
