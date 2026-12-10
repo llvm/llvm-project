@@ -10906,7 +10906,9 @@ AArch64InstrInfo::getOutliningCandidateInfo(
 
   // Returns true if an instructions is safe to fix up, false otherwise.
   auto IsSafeToFixup = [this, &TRI](MachineInstr &MI) {
-    if (MI.isCall())
+    // Debug instructions are not copied into the outlined function, so a
+    // debug use of SP never needs fixing up.
+    if (MI.isCall() || MI.isDebugInstr())
       return true;
 
     if (!MI.modifiesRegister(AArch64::SP, &TRI) &&
