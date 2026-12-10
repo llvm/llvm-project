@@ -281,3 +281,55 @@ Sections:
 # CREL-NEXT:     ]
 # CREL-NEXT:   }
 # CREL-NEXT: ]
+
+## Check that we can correctly decode a BBAddrMap in a relocatable object file
+## with REL relocations.
+
+# RUN: yaml2obj -D RELOCATION_SECTION_NAME=.rel.llvm_bb_addr_map \
+# RUN:   -D RELOCATION_SECTION_TYPE=SHT_REL %s -o %t7.o
+# RUN: llvm-readobj %t7.o --bb-addr-map | FileCheck %s --check-prefix=REL
+
+# REL:      BBAddrMap [
+# REL-NEXT:   Function {
+# REL-NEXT:     At: 0x0
+# REL-NEXT:     Name: <?>
+# REL-NEXT:     BB Ranges [
+# REL-NEXT:       {
+# REL-NEXT:         Base Address: 0x0
+# REL-NEXT:         BB Entries [
+# REL-NEXT:           {
+# REL-NEXT:             ID: 0
+# REL-NEXT:             Offset: 0x0
+# REL-NEXT:             Size: 0xF
+# REL-NEXT:             HasReturn: Yes
+# REL-NEXT:             HasTailCall: No
+# REL-NEXT:             IsEHPad: No
+# REL-NEXT:             CanFallThrough: No
+# REL-NEXT:             HasIndirectBranch: No
+# REL-NEXT:           }
+# REL-NEXT:         ]
+# REL-NEXT:       }
+# REL-NEXT:     ]
+# REL-NEXT:   }
+# REL-NEXT:   Function {
+# REL-NEXT:     At: 0x0
+# REL-NEXT:     Name: <?>
+# REL-NEXT:     BB Ranges [
+# REL-NEXT:       {
+# REL-NEXT:         Base Address: 0x0
+# REL-NEXT:         BB Entries [
+# REL-NEXT:           {
+# REL-NEXT:             ID: 0
+# REL-NEXT:             Offset: 0x0
+# REL-NEXT:             Size: 0x11
+# REL-NEXT:             HasReturn: No
+# REL-NEXT:             HasTailCall: No
+# REL-NEXT:             IsEHPad: No
+# REL-NEXT:             CanFallThrough: Yes
+# REL-NEXT:             HasIndirectBranch: No
+# REL-NEXT:           }
+# REL-NEXT:         ]
+# REL-NEXT:       }
+# REL-NEXT:     ]
+# REL-NEXT:   }
+# REL-NEXT: ]
