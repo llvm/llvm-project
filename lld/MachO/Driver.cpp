@@ -1564,8 +1564,6 @@ struct GatherChunk {
   std::vector<SecSpan> spans;
   std::vector<ConcatInputSection *> osecExemplars;
   std::vector<ConcatOutputSection *> osecs;
-  std::vector<std::pair<ConcatInputSection *, uint32_t>> methLists;
-  std::vector<ConcatInputSection *> initOffsets;
   std::vector<std::pair<InputSection *, uint32_t>> otherSecs;
   std::vector<const InputFile *> objcImageFiles;
   size_t dstOffset = 0;
@@ -1588,26 +1586,23 @@ static void gatherChunk(ArrayRef<InputFile *> files, GatherChunk &chunk) {
       if (section->subsections.empty())
         continue;
       if (isa<ConcatInputSection>(section->subsections[0].isec)) {
-        bool isInitOffsets =
-            config->emitInitOffsets &&
-            sectionType(section->flags) == S_MOD_INIT_FUNC_POINTERS;
-        bool checkMethodList = config->emitRelativeMethodLists &&
-                               section->name == section_names::objcConst;
         uint32_t spanBegin = chunk.concats.size();
         for (const Subsection &subsection : section->subsections) {
           auto *isec = cast<ConcatInputSection>(subsection.isec);
-          if (isec->isCoalescedWeak())
+          switch (classifyConcatInputSection(isec)) {
+          case ConcatInputRouting::CoalescedWeak:
             continue;
-          if (checkMethodList && ObjCMethListSection::isMethodList(isec)) {
-            chunk.methLists.push_back({isec, chunk.localOrder++});
+          case ConcatInputRouting::ObjCMethList:
+            chunk.otherSecs.push_back({isec, chunk.localOrder++});
             continue;
+          case ConcatInputRouting::InitOffsets:
+            chunk.otherSecs.push_back({isec, chunk.localOrder});
+            continue;
+          case ConcatInputRouting::ConcatOutput:
+            isec->outSecOff = chunk.localOrder++;
+            chunk.concats.push_back(isec);
+            break;
           }
-          if (isInitOffsets) {
-            chunk.initOffsets.push_back(isec);
-            continue;
-          }
-          isec->outSecOff = chunk.localOrder++;
-          chunk.concats.push_back(isec);
         }
         uint32_t spanEnd = chunk.concats.size();
         if (spanEnd > spanBegin) {
@@ -1629,6 +1624,8 @@ static void gatherChunk(ArrayRef<InputFile *> files, GatherChunk &chunk) {
   }
 }
 
+// Parallel equivalent of calling addInputSection() (in InputSection.cpp) for
+// every section in inputFiles. Keep in sync with addInputSection().
 static void gatherInputSections() {
   TimeTraceScope timeScope("Gathering input sections");
   ArrayRef<InputFile *> files = inputFiles.getArrayRef();
@@ -1654,14 +1651,6 @@ static void gatherInputSections() {
     for (size_t k = 0, ke = chunk.osecExemplars.size(); k < ke; ++k)
       chunk.osecs[k] =
           ConcatOutputSection::getOrCreateForInput(chunk.osecExemplars[k]);
-    for (auto [isec, off] : chunk.methLists) {
-      if (in.objcMethList->inputOrder == UnspecifiedInputOrder)
-        in.objcMethList->inputOrder = orderBase + off;
-      in.objcMethList->addInput(isec);
-      isec->parent = in.objcMethList;
-    }
-    for (ConcatInputSection *isec : chunk.initOffsets)
-      in.initOffsets->addInput(isec);
     for (auto [isec, off] : chunk.otherSecs) {
       inputSectionsOrder = orderBase + off;
       addInputSection(isec);
