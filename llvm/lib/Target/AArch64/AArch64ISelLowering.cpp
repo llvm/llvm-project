@@ -16488,15 +16488,9 @@ AArch64TargetLowering::LowerVECTOR_SHUFFLE_VAR(SDValue Op,
   SDValue Idx = DAG.getZExtOrTrunc(Mask, DL, IdxVT);
 
   // Prefer SVE TBL, which indexes elements rather than bytes.
-  if (Subtarget->isSVEorStreamingSVEAvailable()) {
-    EVT ContainerVT = getContainerForFixedLengthVector(DAG, VT);
-    EVT ContainerIdxVT = ContainerVT.changeVectorElementTypeToInteger();
-    SDValue Res =
-        DAG.getNode(ISD::VECTOR_SHUFFLE_VAR, DL, ContainerVT,
-                    convertToScalableVector(DAG, ContainerVT, V),
-                    convertToScalableVector(DAG, ContainerIdxVT, Idx));
-    return convertFromScalableVector(DAG, VT, Res);
-  }
+  if (Subtarget->isSVEorStreamingSVEAvailable())
+    return LowerToScalableOp(
+        DAG.getNode(ISD::VECTOR_SHUFFLE_VAR, DL, VT, V, Idx), DAG);
 
   assert((VT.is64BitVector() || VT.is128BitVector()) &&
          "Unexpected VECTOR_SHUFFLE_VAR");
@@ -35679,7 +35673,8 @@ SDValue AArch64TargetLowering::LowerToScalableOp(SDValue Op,
     assert(V.getValueType().isFixedLengthVector() &&
            isTypeLegal(V.getValueType()) &&
            "Only fixed length vectors are supported!");
-    Ops.push_back(convertToScalableVector(DAG, ContainerVT, V));
+    Ops.push_back(convertToScalableVector(
+        DAG, getContainerForFixedLengthVector(DAG, V.getValueType()), V));
   }
 
   auto ScalableRes =
