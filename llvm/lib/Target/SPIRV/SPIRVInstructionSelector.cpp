@@ -696,7 +696,6 @@ static bool isConstReg(MachineRegisterInfo *MRI, MachineInstr *OpDef) {
   return true;
 }
 
-// Return true if the virtual register represents a constant
 // A null pointer constant, possibly behind ASSIGN_TYPE or COPY.
 static bool isNullPtrConst(MachineRegisterInfo *MRI, Register Reg) {
   MachineInstr *Def = MRI->getVRegDef(Reg);
@@ -710,6 +709,7 @@ static bool isNullPtrConst(MachineRegisterInfo *MRI, Register Reg) {
          Def->getOperand(1).getCImm()->isZero();
 }
 
+// Return true if the virtual register represents a constant
 static bool isConstReg(MachineRegisterInfo *MRI, Register OpReg) {
   if (MachineInstr *OpDef = MRI->getVRegDef(OpReg))
     return isConstReg(MRI, OpDef);
