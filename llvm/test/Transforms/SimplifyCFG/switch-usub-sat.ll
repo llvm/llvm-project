@@ -8,37 +8,37 @@ define i64 @basic(i64 %a) {
 ; CHECK-SAME: i64 [[A:%.*]]) {
 ; CHECK-NEXT:  start:
 ; CHECK-NEXT:    switch i64 [[A]], label [[DEFAULT_UNREACHABLE:%.*]] [
-; CHECK-NEXT:      i64 1, label [[BB5:%.*]]
-; CHECK-NEXT:      i64 2, label [[BB4:%.*]]
-; CHECK-NEXT:      i64 3, label [[BB6:%.*]]
-; CHECK-NEXT:      i64 0, label [[BB5]]
+; CHECK-NEXT:      i64 1, label [[COMMON_RET:%.*]]
+; CHECK-NEXT:      i64 2, label [[RET5:%.*]]
+; CHECK-NEXT:      i64 3, label [[RET6:%.*]]
+; CHECK-NEXT:      i64 0, label [[COMMON_RET]]
 ; CHECK-NEXT:    ]
 ; CHECK:       default.unreachable:
 ; CHECK-NEXT:    unreachable
 ; CHECK:       common.ret:
-; CHECK-NEXT:    [[COMMON_RET_OP:%.*]] = phi i64 [ 6, [[BB6]] ], [ 5, [[BB4]] ], [ 4, [[START:%.*]] ], [ 4, [[START]] ]
+; CHECK-NEXT:    [[COMMON_RET_OP:%.*]] = phi i64 [ 6, [[RET6]] ], [ 5, [[RET5]] ], [ 4, [[START:%.*]] ], [ 4, [[START]] ]
 ; CHECK-NEXT:    ret i64 [[COMMON_RET_OP]]
-; CHECK:       bb5:
-; CHECK-NEXT:    br label [[BB5]]
-; CHECK:       bb6:
-; CHECK-NEXT:    br label [[BB5]]
+; CHECK:       ret5:
+; CHECK-NEXT:    br label [[COMMON_RET]]
+; CHECK:       ret6:
+; CHECK-NEXT:    br label [[COMMON_RET]]
 ;
 start:
   %_2 = tail call i64 @llvm.usub.sat.i64(i64 %a, i64 1)
   switch i64 %_2, label %default.unreachable [
-  i64 0, label %bb4
-  i64 1, label %bb5
-  i64 2, label %bb6
+  i64 0, label %ret4
+  i64 1, label %ret5
+  i64 2, label %ret6
   ]
 
 default.unreachable:
   unreachable
 
-bb4:
+ret4:
   ret i64 4
-bb5:
+ret5:
   ret i64 5
-bb6:
+ret6:
   ret i64 6
 }
 
@@ -47,58 +47,58 @@ define i64 @adds_cases_that_map_to_zero(i64 %a) {
 ; CHECK-SAME: i64 [[A:%.*]]) {
 ; CHECK-NEXT:  start:
 ; CHECK-NEXT:    switch i64 [[A]], label [[DEFAULT_UNREACHABLE:%.*]] [
-; CHECK-NEXT:      i64 8, label [[BB4:%.*]]
-; CHECK-NEXT:      i64 9, label [[BB5:%.*]]
-; CHECK-NEXT:      i64 10, label [[BB6:%.*]]
-; CHECK-NEXT:      i64 11, label [[BB6]]
-; CHECK-NEXT:      i64 12, label [[BB6]]
-; CHECK-NEXT:      i64 13, label [[BB6]]
-; CHECK-NEXT:      i64 14, label [[BB6]]
-; CHECK-NEXT:      i64 15, label [[BB6]]
-; CHECK-NEXT:      i64 16, label [[BB6]]
-; CHECK-NEXT:      i64 17, label [[BB6]]
-; CHECK-NEXT:      i64 0, label [[BB4]]
-; CHECK-NEXT:      i64 1, label [[BB4]]
-; CHECK-NEXT:      i64 2, label [[BB4]]
-; CHECK-NEXT:      i64 3, label [[BB4]]
-; CHECK-NEXT:      i64 4, label [[BB4]]
-; CHECK-NEXT:      i64 5, label [[BB4]]
-; CHECK-NEXT:      i64 6, label [[BB4]]
-; CHECK-NEXT:      i64 7, label [[BB4]]
+; CHECK-NEXT:      i64 8, label [[COMMON_RET:%.*]]
+; CHECK-NEXT:      i64 9, label [[RET5:%.*]]
+; CHECK-NEXT:      i64 10, label [[RET6:%.*]]
+; CHECK-NEXT:      i64 11, label [[RET6]]
+; CHECK-NEXT:      i64 12, label [[RET6]]
+; CHECK-NEXT:      i64 13, label [[RET6]]
+; CHECK-NEXT:      i64 14, label [[RET6]]
+; CHECK-NEXT:      i64 15, label [[RET6]]
+; CHECK-NEXT:      i64 16, label [[RET6]]
+; CHECK-NEXT:      i64 17, label [[RET6]]
+; CHECK-NEXT:      i64 0, label [[COMMON_RET]]
+; CHECK-NEXT:      i64 1, label [[COMMON_RET]]
+; CHECK-NEXT:      i64 2, label [[COMMON_RET]]
+; CHECK-NEXT:      i64 3, label [[COMMON_RET]]
+; CHECK-NEXT:      i64 4, label [[COMMON_RET]]
+; CHECK-NEXT:      i64 5, label [[COMMON_RET]]
+; CHECK-NEXT:      i64 6, label [[COMMON_RET]]
+; CHECK-NEXT:      i64 7, label [[COMMON_RET]]
 ; CHECK-NEXT:    ]
 ; CHECK:       default.unreachable:
 ; CHECK-NEXT:    unreachable
 ; CHECK:       common.ret:
-; CHECK-NEXT:    [[COMMON_RET_OP:%.*]] = phi i64 [ 6, [[BB6]] ], [ 5, [[BB5]] ], [ 4, [[START:%.*]] ], [ 4, [[START]] ], [ 4, [[START]] ], [ 4, [[START]] ], [ 4, [[START]] ], [ 4, [[START]] ], [ 4, [[START]] ], [ 4, [[START]] ], [ 4, [[START]] ]
+; CHECK-NEXT:    [[COMMON_RET_OP:%.*]] = phi i64 [ 6, [[RET6]] ], [ 5, [[RET5]] ], [ 4, [[START:%.*]] ], [ 4, [[START]] ], [ 4, [[START]] ], [ 4, [[START]] ], [ 4, [[START]] ], [ 4, [[START]] ], [ 4, [[START]] ], [ 4, [[START]] ], [ 4, [[START]] ]
 ; CHECK-NEXT:    ret i64 [[COMMON_RET_OP]]
-; CHECK:       bb5:
-; CHECK-NEXT:    br label [[BB4]]
-; CHECK:       bb6:
-; CHECK-NEXT:    br label [[BB4]]
+; CHECK:       ret5:
+; CHECK-NEXT:    br label [[COMMON_RET]]
+; CHECK:       ret6:
+; CHECK-NEXT:    br label [[COMMON_RET]]
 ;
 start:
   %_2 = tail call i64 @llvm.usub.sat.i64(i64 %a, i64 8)
   switch i64 %_2, label %default.unreachable [
-  i64 0, label %bb4
-  i64 1, label %bb5
-  i64 2, label %bb6
-  i64 3, label %bb6
-  i64 4, label %bb6
-  i64 5, label %bb6
-  i64 6, label %bb6
-  i64 7, label %bb6
-  i64 8, label %bb6
-  i64 9, label %bb6
+  i64 0, label %ret4
+  i64 1, label %ret5
+  i64 2, label %ret6
+  i64 3, label %ret6
+  i64 4, label %ret6
+  i64 5, label %ret6
+  i64 6, label %ret6
+  i64 7, label %ret6
+  i64 8, label %ret6
+  i64 9, label %ret6
   ]
 
 default.unreachable:
   unreachable
 
-bb4:
+ret4:
   ret i64 4
-bb5:
+ret5:
   ret i64 5
-bb6:
+ret6:
   ret i64 6
 }
 
@@ -108,51 +108,89 @@ define i64 @does_not_add_cases_beyond_limit(i64 %a) {
 ; CHECK-NEXT:  start:
 ; CHECK-NEXT:    [[_2:%.*]] = tail call i64 @llvm.usub.sat.i64(i64 [[A]], i64 9)
 ; CHECK-NEXT:    switch i64 [[_2]], label [[DEFAULT_UNREACHABLE:%.*]] [
-; CHECK-NEXT:      i64 0, label [[BB6:%.*]]
-; CHECK-NEXT:      i64 1, label [[BB5:%.*]]
-; CHECK-NEXT:      i64 2, label [[BB4:%.*]]
-; CHECK-NEXT:      i64 3, label [[BB4]]
-; CHECK-NEXT:      i64 4, label [[BB4]]
-; CHECK-NEXT:      i64 5, label [[BB4]]
-; CHECK-NEXT:      i64 6, label [[BB4]]
-; CHECK-NEXT:      i64 7, label [[BB4]]
-; CHECK-NEXT:      i64 8, label [[BB4]]
-; CHECK-NEXT:      i64 9, label [[BB4]]
+; CHECK-NEXT:      i64 0, label [[COMMON_RET:%.*]]
+; CHECK-NEXT:      i64 1, label [[RET5:%.*]]
+; CHECK-NEXT:      i64 2, label [[RET6:%.*]]
+; CHECK-NEXT:      i64 3, label [[RET6]]
+; CHECK-NEXT:      i64 4, label [[RET6]]
+; CHECK-NEXT:      i64 5, label [[RET6]]
+; CHECK-NEXT:      i64 6, label [[RET6]]
+; CHECK-NEXT:      i64 7, label [[RET6]]
+; CHECK-NEXT:      i64 8, label [[RET6]]
+; CHECK-NEXT:      i64 9, label [[RET6]]
 ; CHECK-NEXT:    ]
 ; CHECK:       default.unreachable:
 ; CHECK-NEXT:    unreachable
 ; CHECK:       common.ret:
-; CHECK-NEXT:    [[COMMON_RET_OP:%.*]] = phi i64 [ 6, [[BB4]] ], [ 5, [[BB5]] ], [ 4, [[START:%.*]] ]
+; CHECK-NEXT:    [[COMMON_RET_OP:%.*]] = phi i64 [ 6, [[RET6]] ], [ 5, [[RET5]] ], [ 4, [[START:%.*]] ]
 ; CHECK-NEXT:    ret i64 [[COMMON_RET_OP]]
-; CHECK:       bb5:
-; CHECK-NEXT:    br label [[BB6]]
-; CHECK:       bb6:
-; CHECK-NEXT:    br label [[BB6]]
+; CHECK:       ret5:
+; CHECK-NEXT:    br label [[COMMON_RET]]
+; CHECK:       ret6:
+; CHECK-NEXT:    br label [[COMMON_RET]]
 ;
 start:
   %_2 = tail call i64 @llvm.usub.sat.i64(i64 %a, i64 9)
   switch i64 %_2, label %default.unreachable [
-  i64 0, label %bb4
-  i64 1, label %bb5
-  i64 2, label %bb6
-  i64 3, label %bb6
-  i64 4, label %bb6
-  i64 5, label %bb6
-  i64 6, label %bb6
-  i64 7, label %bb6
-  i64 8, label %bb6
-  i64 9, label %bb6
+  i64 0, label %ret4
+  i64 1, label %ret5
+  i64 2, label %ret6
+  i64 3, label %ret6
+  i64 4, label %ret6
+  i64 5, label %ret6
+  i64 6, label %ret6
+  i64 7, label %ret6
+  i64 8, label %ret6
+  i64 9, label %ret6
   ]
 
 default.unreachable:
   unreachable
 
-bb4:
+ret4:
   ret i64 4
-bb5:
+ret5:
   ret i64 5
-bb6:
+ret6:
   ret i64 6
+}
+
+define i64 @does_not_fire_when_case_would_overflow(i8 %a) {
+; CHECK-LABEL: define i64 @does_not_fire_when_case_would_overflow(
+; CHECK-SAME: i8 [[A:%.*]]) {
+; CHECK-NEXT:  start:
+; CHECK-NEXT:    [[_2:%.*]] = tail call i8 @llvm.usub.sat.i8(i8 [[A]], i8 2)
+; CHECK-NEXT:    switch i8 [[_2]], label [[RET6:%.*]] [
+; CHECK-NEXT:      i8 0, label [[COMMON_RET:%.*]]
+; CHECK-NEXT:      i8 1, label [[RET5:%.*]]
+; CHECK-NEXT:      i8 -2, label [[RET7:%.*]]
+; CHECK-NEXT:    ]
+; CHECK:       common.ret:
+; CHECK-NEXT:    [[COMMON_RET_OP:%.*]] = phi i64 [ 7, [[RET7]] ], [ 5, [[RET5]] ], [ 6, [[RET6]] ], [ 4, [[START:%.*]] ]
+; CHECK-NEXT:    ret i64 [[COMMON_RET_OP]]
+; CHECK:       ret5:
+; CHECK-NEXT:    br label [[COMMON_RET]]
+; CHECK:       ret6:
+; CHECK-NEXT:    br label [[COMMON_RET]]
+; CHECK:       ret7:
+; CHECK-NEXT:    br label [[COMMON_RET]]
+;
+start:
+  %_2 = tail call i8 @llvm.usub.sat.i8(i8 %a, i8 2)
+  switch i8 %_2, label %ret6 [
+  i8 0, label %ret4
+  i8 1, label %ret5
+  i8 254, label %ret7
+  ]
+
+ret4:
+  ret i64 4
+ret5:
+  ret i64 5
+ret6:
+  ret i64 6
+ret7:
+  ret i64 7
 }
 
 define i64 @fires_when_no_zero_branch(i64 %a) {
@@ -160,48 +198,48 @@ define i64 @fires_when_no_zero_branch(i64 %a) {
 ; CHECK-SAME: i64 [[A:%.*]]) {
 ; CHECK-NEXT:  start:
 ; CHECK-NEXT:    switch i64 [[A]], label [[DEFAULT_UNREACHABLE:%.*]] [
-; CHECK-NEXT:      i64 43, label [[BB4:%.*]]
-; CHECK-NEXT:      i64 44, label [[BB5:%.*]]
-; CHECK-NEXT:      i64 45, label [[BB6:%.*]]
-; CHECK-NEXT:      i64 46, label [[BB6]]
-; CHECK-NEXT:      i64 47, label [[BB6]]
-; CHECK-NEXT:      i64 48, label [[BB6]]
-; CHECK-NEXT:      i64 49, label [[BB6]]
-; CHECK-NEXT:      i64 50, label [[BB6]]
-; CHECK-NEXT:      i64 51, label [[BB6]]
+; CHECK-NEXT:      i64 43, label [[COMMON_RET:%.*]]
+; CHECK-NEXT:      i64 44, label [[RET5:%.*]]
+; CHECK-NEXT:      i64 45, label [[RET6:%.*]]
+; CHECK-NEXT:      i64 46, label [[RET6]]
+; CHECK-NEXT:      i64 47, label [[RET6]]
+; CHECK-NEXT:      i64 48, label [[RET6]]
+; CHECK-NEXT:      i64 49, label [[RET6]]
+; CHECK-NEXT:      i64 50, label [[RET6]]
+; CHECK-NEXT:      i64 51, label [[RET6]]
 ; CHECK-NEXT:    ]
 ; CHECK:       default.unreachable:
 ; CHECK-NEXT:    unreachable
 ; CHECK:       common.ret:
-; CHECK-NEXT:    [[COMMON_RET_OP:%.*]] = phi i64 [ 6, [[BB6]] ], [ 5, [[BB5]] ], [ 4, [[START:%.*]] ]
+; CHECK-NEXT:    [[COMMON_RET_OP:%.*]] = phi i64 [ 6, [[RET6]] ], [ 5, [[RET5]] ], [ 4, [[START:%.*]] ]
 ; CHECK-NEXT:    ret i64 [[COMMON_RET_OP]]
-; CHECK:       bb5:
-; CHECK-NEXT:    br label [[BB4]]
-; CHECK:       bb6:
-; CHECK-NEXT:    br label [[BB4]]
+; CHECK:       ret5:
+; CHECK-NEXT:    br label [[COMMON_RET]]
+; CHECK:       ret6:
+; CHECK-NEXT:    br label [[COMMON_RET]]
 ;
 start:
   %_2 = tail call i64 @llvm.usub.sat.i64(i64 %a, i64 42)
   switch i64 %_2, label %default.unreachable [
-  i64 1, label %bb4
-  i64 2, label %bb5
-  i64 3, label %bb6
-  i64 4, label %bb6
-  i64 5, label %bb6
-  i64 6, label %bb6
-  i64 7, label %bb6
-  i64 8, label %bb6
-  i64 9, label %bb6
+  i64 1, label %ret4
+  i64 2, label %ret5
+  i64 3, label %ret6
+  i64 4, label %ret6
+  i64 5, label %ret6
+  i64 6, label %ret6
+  i64 7, label %ret6
+  i64 8, label %ret6
+  i64 9, label %ret6
   ]
 
 default.unreachable:
   unreachable
 
-bb4:
+ret4:
   ret i64 4
-bb5:
+ret5:
   ret i64 5
-bb6:
+ret6:
   ret i64 6
 }
 
@@ -209,68 +247,79 @@ define i64 @splits_zero_case_weight(i64 %a) {
 ; CHECK-LABEL: define i64 @splits_zero_case_weight(
 ; CHECK-SAME: i64 [[A:%.*]]) {
 ; CHECK-NEXT:  start:
-; CHECK-NEXT:    [[_2:%.*]] = tail call i64 @llvm.usub.sat.i64(i64 [[A]], i64 1)
-; CHECK-NEXT:    [[SWITCH_SELECTCMP:%.*]] = icmp eq i64 [[_2]], 1
-; CHECK-NEXT:    [[SWITCH_SELECT:%.*]] = select i1 [[SWITCH_SELECTCMP]], i64 5, i64 6, !prof [[PROF0:![0-9]+]]
-; CHECK-NEXT:    [[SWITCH_SELECTCMP1:%.*]] = icmp eq i64 [[_2]], 0
-; CHECK-NEXT:    [[SWITCH_SELECT2:%.*]] = select i1 [[SWITCH_SELECTCMP1]], i64 4, i64 [[SWITCH_SELECT]], !prof [[PROF1:![0-9]+]]
-; CHECK-NEXT:    ret i64 [[SWITCH_SELECT2]]
+; CHECK-NEXT:    switch i64 [[A]], label [[RET6:%.*]] [
+; CHECK-NEXT:      i64 1, label [[COMMON_RET:%.*]]
+; CHECK-NEXT:      i64 2, label [[RET5:%.*]]
+; CHECK-NEXT:      i64 3, label [[RET7:%.*]]
+; CHECK-NEXT:      i64 0, label [[COMMON_RET]]
+; CHECK-NEXT:    ], !prof [[PROF0:![0-9]+]]
+; CHECK:       common.ret:
+; CHECK-NEXT:    [[COMMON_RET_OP:%.*]] = phi i64 [ 7, [[RET7]] ], [ 5, [[RET5]] ], [ 6, [[RET6]] ], [ 4, [[START:%.*]] ], [ 4, [[START]] ]
+; CHECK-NEXT:    ret i64 [[COMMON_RET_OP]]
+; CHECK:       ret5:
+; CHECK-NEXT:    br label [[COMMON_RET]]
+; CHECK:       ret6:
+; CHECK-NEXT:    br label [[COMMON_RET]]
+; CHECK:       ret7:
+; CHECK-NEXT:    br label [[COMMON_RET]]
 ;
 start:
   %_2 = tail call i64 @llvm.usub.sat.i64(i64 %a, i64 1)
-  switch i64 %_2, label %bb6 [
-  i64 0, label %bb4
-  i64 1, label %bb5
-  ], !prof !{!"branch_weights", i32 3, i32 10, i32 20}
+  switch i64 %_2, label %ret6 [
+  i64 0, label %ret4
+  i64 1, label %ret5
+  i64 2, label %ret7
+  ], !prof !{!"branch_weights", i32 3, i32 10, i32 20, i32 30}
 
-bb4:
+ret4:
   ret i64 4
-bb5:
+ret5:
   ret i64 5
-bb6:
+ret6:
   ret i64 6
+ret7:
+  ret i64 7
 }
 
 define i64 @adds_phi_edge_for_new_cases(i64 %a, i1 %c) {
 ; CHECK-LABEL: define i64 @adds_phi_edge_for_new_cases(
 ; CHECK-SAME: i64 [[A:%.*]], i1 [[C:%.*]]) {
 ; CHECK-NEXT:  start:
-; CHECK-NEXT:    br i1 [[C]], label [[SW:%.*]], label [[BB4:%.*]]
+; CHECK-NEXT:    br i1 [[C]], label [[SW:%.*]], label [[COMMON_RET:%.*]]
 ; CHECK:       sw:
-; CHECK-NEXT:    switch i64 [[A]], label [[BB6:%.*]] [
-; CHECK-NEXT:      i64 2, label [[BB4]]
-; CHECK-NEXT:      i64 3, label [[BB5:%.*]]
-; CHECK-NEXT:      i64 0, label [[BB4]]
-; CHECK-NEXT:      i64 1, label [[BB4]]
+; CHECK-NEXT:    switch i64 [[A]], label [[RET6:%.*]] [
+; CHECK-NEXT:      i64 2, label [[COMMON_RET]]
+; CHECK-NEXT:      i64 3, label [[RET5:%.*]]
+; CHECK-NEXT:      i64 0, label [[COMMON_RET]]
+; CHECK-NEXT:      i64 1, label [[COMMON_RET]]
 ; CHECK-NEXT:    ]
 ; CHECK:       common.ret:
-; CHECK-NEXT:    [[R:%.*]] = phi i64 [ 6, [[BB6]] ], [ 5, [[BB5]] ], [ 10, [[START:%.*]] ], [ 20, [[SW]] ], [ 20, [[SW]] ], [ 20, [[SW]] ]
-; CHECK-NEXT:    ret i64 [[R]]
-; CHECK:       bb5:
-; CHECK-NEXT:    br label [[BB4]]
-; CHECK:       bb6:
-; CHECK-NEXT:    br label [[BB4]]
+; CHECK-NEXT:    [[COMMON_RET_OP:%.*]] = phi i64 [ 6, [[RET6]] ], [ 5, [[RET5]] ], [ 10, [[START:%.*]] ], [ 20, [[SW]] ], [ 20, [[SW]] ], [ 20, [[SW]] ]
+; CHECK-NEXT:    ret i64 [[COMMON_RET_OP]]
+; CHECK:       ret5:
+; CHECK-NEXT:    br label [[COMMON_RET]]
+; CHECK:       ret6:
+; CHECK-NEXT:    br label [[COMMON_RET]]
 ;
 start:
-  br i1 %c, label %sw, label %bb4
+  br i1 %c, label %sw, label %ret4
 
 sw:
   %_2 = tail call i64 @llvm.usub.sat.i64(i64 %a, i64 2)
-  switch i64 %_2, label %bb6 [
-  i64 0, label %bb4
-  i64 1, label %bb5
+  switch i64 %_2, label %ret6 [
+  i64 0, label %ret4
+  i64 1, label %ret5
   ]
 
-bb4:
+ret4:
   %r = phi i64 [ 10, %start ], [ 20, %sw ]
   ret i64 %r
-bb5:
+ret5:
   ret i64 5
-bb6:
+ret6:
   ret i64 6
 }
 
 ;.
-; CHECK: [[PROF0]] = !{!"branch_weights", i32 20, i32 13}
-; CHECK: [[PROF1]] = !{!"branch_weights", i32 10, i32 23}
+; CHECK: [[PROF0]] = !{!"branch_weights", i32 3, i32 5, i32 20, i32 30, i32 5}
 ;.
