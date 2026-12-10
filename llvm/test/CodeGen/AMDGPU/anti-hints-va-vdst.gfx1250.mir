@@ -20,6 +20,8 @@
 #   - V_ADD_U32 followed by DS_READ_B128_gfx9
 #   - V_ADD_U32 followed by BUFFER_LOAD_DWORD_OFFEN (no overlap in either run)
 #   - V_PK_ADD_F32 (64-bit sources) followed by DS_READ_B128_gfx9
+#   - V_ADD_U32 followed by DS_READ_B128_gfx9 with many VGPRs live, at a recorded
+#     occupancy below the occupancy those VGPRs allow
 
 --- |
   define amdgpu_kernel void @test_valu_dsread_anti_hints() #0 {
@@ -37,8 +39,26 @@
     ret void
   }
 
+  define amdgpu_kernel void @test_dsread_recorded_occupancy_2() #1 {
+  bb.0:
+    ret void
+  }
+
+  define amdgpu_kernel void @test_dsread_recorded_occupancy_1() #2 {
+  bb.0:
+    ret void
+  }
+
+  define amdgpu_kernel void @test_dsread_recorded_occupancy_4_at_cutoff() #3 {
+  bb.0:
+    ret void
+  }
+
 
   attributes #0 = { nounwind "amdgpu-agpr-alloc"="0" "frame-pointer"="none" }
+  attributes #1 = { nounwind "amdgpu-agpr-alloc"="0" "frame-pointer"="none" "amdgpu-waves-per-eu"="2,2" "amdgpu-flat-work-group-size"="1,256" }
+  attributes #2 = { nounwind "amdgpu-agpr-alloc"="0" "frame-pointer"="none" "amdgpu-waves-per-eu"="1,1" "amdgpu-flat-work-group-size"="1,128" }
+  attributes #3 = { nounwind "amdgpu-agpr-alloc"="0" "frame-pointer"="none" "amdgpu-waves-per-eu"="4,4" "amdgpu-flat-work-group-size"="1,256" }
 
 ...
 ---
@@ -168,4 +188,130 @@ body:             |
     %3:vreg_64_align2 = V_PK_ADD_F32 8, %0, 8, %1, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
     %4:vreg_128_align2 = DS_READ_B128_gfx9 %2:vgpr_32, 0, 0, implicit $exec
     S_ENDPGM 0, implicit %3, implicit %4
+...
+---
+# Test: recorded occupancy 2 (amdgpu-waves-per-eu=2,2) with 62 VGPRs live.
+# The VGPR count alone allows 16 waves, whose 64-VGPR budget is nearly used
+# up, but the function never runs above 2 waves (512-VGPR budget), so the
+# anti-hint still applies.
+name:            test_dsread_recorded_occupancy_2
+machineFunctionInfo:
+  occupancy:       2
+body:             |
+  bb.0:
+    liveins: $vgpr61
+    ; CHECK-LABEL: name: test_dsread_recorded_occupancy_2
+    ; CHECK: liveins: $vgpr61
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: renamable $vgpr0 = IMPLICIT_DEF
+    ; CHECK-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
+    ; CHECK-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
+    ; CHECK-NEXT: S_WAIT_KMCNT 0
+    ; CHECK-NEXT: renamable $vgpr4 = V_ADD_U32_e32 1, $vgpr0, implicit $exec
+    ; CHECK-NEXT: renamable $vgpr5 = V_ADD_U32_e32 2, killed $vgpr0, implicit $exec
+    ; CHECK-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
+    ; CHECK-NEXT: renamable $vgpr0_vgpr1_vgpr2_vgpr3 = DS_READ_B128_gfx9 killed renamable $vgpr61, 0, 0, implicit $exec
+    ; CHECK-NEXT: S_ENDPGM 0, implicit killed renamable $vgpr0_vgpr1_vgpr2_vgpr3, implicit killed renamable $vgpr4, implicit killed renamable $vgpr5
+    ;
+    ; NOAH-LABEL: name: test_dsread_recorded_occupancy_2
+    ; NOAH: liveins: $vgpr61
+    ; NOAH-NEXT: {{  $}}
+    ; NOAH-NEXT: renamable $vgpr0 = IMPLICIT_DEF
+    ; NOAH-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
+    ; NOAH-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
+    ; NOAH-NEXT: S_WAIT_KMCNT 0
+    ; NOAH-NEXT: renamable $vgpr4 = V_ADD_U32_e32 1, $vgpr0, implicit $exec
+    ; NOAH-NEXT: renamable $vgpr5 = V_ADD_U32_e32 2, killed $vgpr0, implicit $exec
+    ; NOAH-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
+    ; NOAH-NEXT: renamable $vgpr0_vgpr1_vgpr2_vgpr3 = DS_READ_B128_gfx9 killed renamable $vgpr61, 0, 0, implicit $exec
+    ; NOAH-NEXT: S_ENDPGM 0, implicit killed renamable $vgpr0_vgpr1_vgpr2_vgpr3, implicit killed renamable $vgpr4, implicit killed renamable $vgpr5
+    %0:vgpr_32 = IMPLICIT_DEF
+    %4:vgpr_32 = COPY $vgpr61
+    %1:vgpr_32 = V_ADD_U32_e32 1, %0, implicit $exec
+    %2:vgpr_32 = V_ADD_U32_e32 2, %0, implicit $exec
+    %3:vreg_128_align2 = DS_READ_B128_gfx9 %4:vgpr_32, 0, 0, implicit $exec
+    S_ENDPGM 0, implicit %3, implicit %1, implicit %2
+...
+---
+# Test: recorded occupancy 1 (amdgpu-waves-per-eu=1,1) with 251 VGPRs live.
+# There is no higher occupancy to protect, so the anti-hint applies.
+name:            test_dsread_recorded_occupancy_1
+machineFunctionInfo:
+  occupancy:       1
+body:             |
+  bb.0:
+    liveins: $vgpr250
+    ; CHECK-LABEL: name: test_dsread_recorded_occupancy_1
+    ; CHECK: liveins: $vgpr250
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: renamable $vgpr0 = IMPLICIT_DEF
+    ; CHECK-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
+    ; CHECK-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
+    ; CHECK-NEXT: S_WAIT_KMCNT 0
+    ; CHECK-NEXT: renamable $vgpr4 = V_ADD_U32_e32 1, $vgpr0, implicit $exec
+    ; CHECK-NEXT: renamable $vgpr5 = V_ADD_U32_e32 2, killed $vgpr0, implicit $exec
+    ; CHECK-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
+    ; CHECK-NEXT: renamable $vgpr0_vgpr1_vgpr2_vgpr3 = DS_READ_B128_gfx9 killed renamable $vgpr250, 0, 0, implicit $exec
+    ; CHECK-NEXT: S_ENDPGM 0, implicit killed renamable $vgpr0_vgpr1_vgpr2_vgpr3, implicit killed renamable $vgpr4, implicit killed renamable $vgpr5
+    ;
+    ; NOAH-LABEL: name: test_dsread_recorded_occupancy_1
+    ; NOAH: liveins: $vgpr250
+    ; NOAH-NEXT: {{  $}}
+    ; NOAH-NEXT: renamable $vgpr0 = IMPLICIT_DEF
+    ; NOAH-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
+    ; NOAH-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
+    ; NOAH-NEXT: S_WAIT_KMCNT 0
+    ; NOAH-NEXT: renamable $vgpr4 = V_ADD_U32_e32 1, $vgpr0, implicit $exec
+    ; NOAH-NEXT: renamable $vgpr5 = V_ADD_U32_e32 2, killed $vgpr0, implicit $exec
+    ; NOAH-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
+    ; NOAH-NEXT: renamable $vgpr0_vgpr1_vgpr2_vgpr3 = DS_READ_B128_gfx9 killed renamable $vgpr250, 0, 0, implicit $exec
+    ; NOAH-NEXT: S_ENDPGM 0, implicit killed renamable $vgpr0_vgpr1_vgpr2_vgpr3, implicit killed renamable $vgpr4, implicit killed renamable $vgpr5
+    %0:vgpr_32 = IMPLICIT_DEF
+    %4:vgpr_32 = COPY $vgpr250
+    %1:vgpr_32 = V_ADD_U32_e32 1, %0, implicit $exec
+    %2:vgpr_32 = V_ADD_U32_e32 2, %0, implicit $exec
+    %3:vreg_128_align2 = DS_READ_B128_gfx9 %4:vgpr_32, 0, 0, implicit $exec
+    S_ENDPGM 0, implicit %3, implicit %1, implicit %2
+...
+---
+# Test: recorded occupancy 4 (amdgpu-waves-per-eu=4,4) with 220 VGPRs live.
+# This is at or above 80% of the 4-wave budget (204 VGPRs), so the anti-hint is
+# not applied and the va_vdst wait remains.
+name:            test_dsread_recorded_occupancy_4_at_cutoff
+machineFunctionInfo:
+  occupancy:       4
+body:             |
+  bb.0:
+    liveins: $vgpr219
+    ; CHECK-LABEL: name: test_dsread_recorded_occupancy_4_at_cutoff
+    ; CHECK: liveins: $vgpr219
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: renamable $vgpr0 = IMPLICIT_DEF
+    ; CHECK-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
+    ; CHECK-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
+    ; CHECK-NEXT: S_WAIT_KMCNT 0
+    ; CHECK-NEXT: renamable $vgpr4 = V_ADD_U32_e32 1, $vgpr0, implicit $exec
+    ; CHECK-NEXT: renamable $vgpr5 = V_ADD_U32_e32 2, killed $vgpr0, implicit $exec
+    ; CHECK-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
+    ; CHECK-NEXT: renamable $vgpr0_vgpr1_vgpr2_vgpr3 = DS_READ_B128_gfx9 killed renamable $vgpr219, 0, 0, implicit $exec
+    ; CHECK-NEXT: S_ENDPGM 0, implicit killed renamable $vgpr0_vgpr1_vgpr2_vgpr3, implicit killed renamable $vgpr4, implicit killed renamable $vgpr5
+    ;
+    ; NOAH-LABEL: name: test_dsread_recorded_occupancy_4_at_cutoff
+    ; NOAH: liveins: $vgpr219
+    ; NOAH-NEXT: {{  $}}
+    ; NOAH-NEXT: renamable $vgpr0 = IMPLICIT_DEF
+    ; NOAH-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
+    ; NOAH-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
+    ; NOAH-NEXT: S_WAIT_KMCNT 0
+    ; NOAH-NEXT: renamable $vgpr4 = V_ADD_U32_e32 1, $vgpr0, implicit $exec
+    ; NOAH-NEXT: renamable $vgpr5 = V_ADD_U32_e32 2, killed $vgpr0, implicit $exec
+    ; NOAH-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
+    ; NOAH-NEXT: renamable $vgpr0_vgpr1_vgpr2_vgpr3 = DS_READ_B128_gfx9 killed renamable $vgpr219, 0, 0, implicit $exec
+    ; NOAH-NEXT: S_ENDPGM 0, implicit killed renamable $vgpr0_vgpr1_vgpr2_vgpr3, implicit killed renamable $vgpr4, implicit killed renamable $vgpr5
+    %0:vgpr_32 = IMPLICIT_DEF
+    %4:vgpr_32 = COPY $vgpr219
+    %1:vgpr_32 = V_ADD_U32_e32 1, %0, implicit $exec
+    %2:vgpr_32 = V_ADD_U32_e32 2, %0, implicit $exec
+    %3:vreg_128_align2 = DS_READ_B128_gfx9 %4:vgpr_32, 0, 0, implicit $exec
+    S_ENDPGM 0, implicit %3, implicit %1, implicit %2
 ...
