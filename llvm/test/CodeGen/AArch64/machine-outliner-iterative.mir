@@ -1,4 +1,5 @@
 # RUN: llc -mtriple=aarch64 -run-pass=machine-outliner -machine-outliner-reruns=1 %s -o - | FileCheck %s --check-prefix TWO-RUNS
+# RUN: llc -mtriple=aarch64 -passes=machine-outliner -machine-outliner-reruns=1 %s -o - | FileCheck %s --check-prefix TWO-RUNS
 # RUN: llc -mtriple=aarch64 -run-pass=machine-outliner -machine-outliner-reruns=0 %s -o - | FileCheck %s --check-prefix ONE-RUN
 # RUN: llc -mtriple=aarch64 -run-pass=machine-outliner -machine-outliner-reruns=3 %s -o - | FileCheck %s --check-prefix FOUR-RUNS
 
