@@ -2072,6 +2072,11 @@ public:
   void emitAutoVarTypeCleanup(const AutoVarEmission &emission,
                               clang::QualType::DestructionKind dtorKind);
 
+  LangOptions::TrivialAutoVarInitKind getAutoVarInitKind(QualType ty,
+                                                         const VarDecl &d);
+  void emitZeroOrPatternForAutoVarInit(QualType type, const VarDecl &d,
+                                       Address addr);
+
   void maybeEmitDeferredVarDeclInit(const VarDecl *vd);
 
   void emitBaseInitializer(mlir::Location loc, const CXXRecordDecl *classDecl,

@@ -155,6 +155,8 @@ private:
   /// ordinary declaration or definition of the target.
   llvm::SmallPtrSet<mlir::Operation *, 4> weakRefReferences;
 
+  unsigned numAutoVarInit = 0;
+
   /// -------
   /// Annotations
   /// -------
@@ -1098,6 +1100,15 @@ public:
 
   /// Add global annotations for a global value (GlobalOp or FuncOp).
   void addGlobalAnnotations(const clang::ValueDecl *d, mlir::Operation *gv);
+
+  /// Return true if -ftrivial-auto-var-init-stop-after= has been reached.
+  bool stopAutoInit();
+
+  /// Return the byte pattern used for -ftrivial-auto-var-init=pattern on the
+  /// current target (0xAA on 64-bit pointer targets, 0xFF on narrower ones).
+  uint8_t getPatternInitByte() const {
+    return target.getMaxPointerWidth() < 64 ? 0xFF : 0xAA;
+  }
 
 private:
   /// Search \p currentClass and its non-virtual base subobjects for \p field,

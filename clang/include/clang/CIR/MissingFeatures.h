@@ -219,6 +219,7 @@ struct MissingFeatures {
   static bool emitConstrainedFPCall() { return false; }
   static bool emitLifetimeMarkers() { return false; }
   static bool lifetimeMarkersBypass() { return false; }
+  static bool autoVarInitBypass() { return false; }
   static bool emitLValueAlignmentAssumption() { return false; }
   static bool emitMatrixIndexAssumption() { return false; }
   static bool emitNullCheckForDeleteCalls() { return false; }

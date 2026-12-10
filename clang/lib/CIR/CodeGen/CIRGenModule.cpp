@@ -4905,3 +4905,24 @@ void CIRGenModule::emitGlobalAnnotations() {
   }
   deferredAnnotations.clear();
 }
+
+bool CIRGenModule::stopAutoInit() {
+  unsigned stopAfter =
+      getASTContext().getLangOpts().TrivialAutoVarInitStopAfter;
+  if (stopAfter) {
+    // This number is positive only when -ftrivial-auto-var-init-stop-after=* is
+    // used.
+    if (numAutoVarInit >= stopAfter)
+      return true;
+    if (!numAutoVarInit) {
+      getDiags().Report(diag::warn_trivial_auto_var_limit)
+          << stopAfter
+          << (getASTContext().getLangOpts().getTrivialAutoVarInit() ==
+                      LangOptions::TrivialAutoVarInitKind::Zero
+                  ? "zero"
+                  : "pattern");
+    }
+    ++numAutoVarInit;
+  }
+  return false;
+}
