@@ -18,6 +18,31 @@ float func_01(float x, float y) {
 // CHECK:       call float @llvm.experimental.constrained.fadd.f32
 
 
+extern float global;
+
+template <typename T>
+T templ_default_arg(T x, T y = __builtin_sqrtf(global)) {
+  return y;
+}
+
+// The call in the default argument is instantiated at the first use, and
+// should not use the FP options in effect there.
+float func_default_arg_strict(float x) {
+#pragma STDC FENV_ACCESS ON
+  return templ_default_arg(x);
+}
+
+// CHECK-LABEL: define {{.*}} float @_Z23func_default_arg_strictf(
+// CHECK:       call float @llvm.experimental.constrained.sqrt.f32({{.*}}, metadata !"round.tonearest", metadata !"fpexcept.ignore")
+
+float func_default_arg(float x) {
+  return templ_default_arg(x);
+}
+
+// CHECK-LABEL: define {{.*}} float @_Z16func_default_argf(
+// CHECK:       call float @llvm.sqrt.f32(
+
+
 template <typename Ty>
 Ty templ_02(Ty x, Ty y) {
   return x + y;
