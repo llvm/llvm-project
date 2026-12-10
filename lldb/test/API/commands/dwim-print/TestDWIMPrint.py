@@ -195,6 +195,7 @@ class TestCase(TestBase):
         )
         self._expect_cmd("dwim-print gGlobal", "expression")
 
+    @requireMinidumpSave
     def test_postmortem_expressions(self):
         """
         Test that dwim-print evaluates an arithmetic expression via DIL
@@ -229,10 +230,10 @@ class TestCase(TestBase):
             substrs=["note: ran `frame variable &argc`", "(int *) 0x"],
         )
         self.expect(
-            "dwim-print *argv",
-            substrs=["note: ran `frame variable *argv`", "(char *) 0x"],
+            "dwim-print *&argc",
+            substrs=["note: ran `frame variable *&argc`", "(int) 1"],
         )
         self.expect(
-            "dwim-print argv[0]",
-            substrs=["note: ran `frame variable argv[0]`", "(char *) 0x"],
+            "dwim-print (&argc)[0]",
+            substrs=["note: ran `frame variable (&argc)[0]`", "(int) 1"],
         )
