@@ -6402,6 +6402,63 @@ KnownFPClass SelectionDAG::computeKnownFPClass(SDValue Op,
     Known.copysign(KnownSign);
     break;
   }
+  case ISD::FP_EXTEND:
+  case ISD::FP_ROUND: {
+    SDValue Src = Op.getOperand(0);
+    KnownFPClass KnownSrc =
+        computeKnownFPClass(Src, DemandedElts, InterestedClasses, Depth + 1);
+    EVT SrcVT = Src.getValueType();
+    if (Opcode == ISD::FP_EXTEND)
+      Known = KnownFPClass::fpext(KnownSrc, VT.getFltSemantics(),
+                                  SrcVT.getFltSemantics(), getDenormalMode(VT),
+                                  getDenormalMode(SrcVT));
+    else
+      Known = KnownFPClass::fptrunc(
+          KnownSrc, VT.getFltSemantics(), SrcVT.getFltSemantics(),
+          RoundingMode::NearestTiesToEven, getDenormalMode(VT),
+          getDenormalMode(SrcVT));
+    break;
+  }
+  case ISD::SINT_TO_FP:
+  case ISD::UINT_TO_FP: {
+    // Integers convert to neither NaN, subnormals nor -0.0.
+    Known.knownNot(fcNan | fcSubnormal | fcNegZero);
+    if (Opcode == ISD::UINT_TO_FP)
+      Known.signBitMustBeZero();
+
+    // Only compute known bits if we can learn something useful from them. The
+    // sign of an unsigned source is already known, so its known bits can only
+    // rule out +0.0 and +inf.
+    FPClassTest UsefulClasses = Opcode == ISD::UINT_TO_FP
+                                    ? fcPosZero | fcPosInf
+                                    : fcPosZero | fcNormal | fcInf;
+    if (!(InterestedClasses & UsefulClasses))
+      break;
+
+    KnownBits IntKnown =
+        computeKnownBits(Op.getOperand(0), DemandedElts, Depth + 1);
+    if (IntKnown.isNonZero())
+      Known.knownNot(fcPosZero);
+    if (Opcode == ISD::SINT_TO_FP) {
+      if (IntKnown.isNonNegative())
+        Known.signBitMustBeZero();
+      else if (IntKnown.isNegative())
+        Known.signBitMustBeOne();
+    }
+
+    if (InterestedClasses & fcInf) {
+      // The result is finite if the exponent of the largest finite value can
+      // hold the widest integer the source can be.
+      int IntSize = IntKnown.getBitWidth();
+      if (Opcode == ISD::UINT_TO_FP)
+        IntSize -= IntKnown.countMinLeadingZeros();
+      else
+        IntSize -= IntKnown.countMinSignBits();
+      if (ilogb(APFloat::getLargest(VT.getFltSemantics())) >= IntSize)
+        Known.knownNot(fcInf);
+    }
+    break;
+  }
   case ISD::AssertNoFPClass: {
     Known = computeKnownFPClass(Op.getOperand(0), DemandedElts,
                                 InterestedClasses, Depth + 1);

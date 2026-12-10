@@ -672,7 +672,7 @@ define half @v_pow_f16(half %x, half %y) {
 ; GFX8-NEXT:    v_cmp_eq_f32_e64 s[4:5], v4, v1
 ; GFX8-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX8-NEXT:    v_cndmask_b32_e32 v0, v3, v0, vcc
-; GFX8-NEXT:    v_cmp_class_f32_e64 s[4:5], v2, 24
+; GFX8-NEXT:    v_cmp_class_f32_e64 s[4:5], v2, 8
 ; GFX8-NEXT:    v_cmp_neq_f32_e32 vcc, v4, v1
 ; GFX8-NEXT:    v_mov_b32_e32 v1, 0x7fc00000
 ; GFX8-NEXT:    s_and_b64 vcc, s[4:5], vcc
@@ -713,7 +713,7 @@ define half @v_pow_f16(half %x, half %y) {
 ; GFX9-NEXT:    v_cmp_eq_f32_e64 s[4:5], v4, v1
 ; GFX9-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX9-NEXT:    v_cndmask_b32_e32 v0, v3, v0, vcc
-; GFX9-NEXT:    v_cmp_class_f32_e64 s[4:5], v2, 24
+; GFX9-NEXT:    v_cmp_class_f32_e64 s[4:5], v2, 8
 ; GFX9-NEXT:    v_cmp_neq_f32_e32 vcc, v4, v1
 ; GFX9-NEXT:    v_mov_b32_e32 v1, 0x7fc00000
 ; GFX9-NEXT:    s_and_b64 vcc, s[4:5], vcc
@@ -755,7 +755,7 @@ define half @v_pow_f16(half %x, half %y) {
 ; GFX90A-NEXT:    v_cmp_eq_f32_e64 s[4:5], v1, v5
 ; GFX90A-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX90A-NEXT:    v_cndmask_b32_e32 v0, v3, v0, vcc
-; GFX90A-NEXT:    v_cmp_class_f32_e64 s[4:5], v2, 24
+; GFX90A-NEXT:    v_cmp_class_f32_e64 s[4:5], v2, 8
 ; GFX90A-NEXT:    v_cmp_neq_f32_e32 vcc, v1, v5
 ; GFX90A-NEXT:    v_mov_b32_e32 v1, 0x7fc00000
 ; GFX90A-NEXT:    s_and_b64 vcc, s[4:5], vcc
@@ -771,7 +771,7 @@ define half @v_pow_f16(half %x, half %y) {
 ; GFX10-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX10-NEXT:    v_cmp_lt_f32_e64 s4, |v2|, 0x800000
 ; GFX10-NEXT:    v_trunc_f32_e32 v7, v5
-; GFX10-NEXT:    v_cmp_class_f32_e64 s6, v2, 24
+; GFX10-NEXT:    v_cmp_class_f32_e64 s6, v2, 8
 ; GFX10-NEXT:    v_cndmask_b32_e64 v4, 0, 32, s4
 ; GFX10-NEXT:    v_cndmask_b32_e64 v3, 0, 0x42000000, s4
 ; GFX10-NEXT:    s_mov_b32 s4, 0.5
@@ -806,7 +806,7 @@ define half @v_pow_f16(half %x, half %y) {
 ; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-TRUE16-NEXT:    v_cvt_f32_f16_e32 v3, v2.l
 ; GFX11-TRUE16-NEXT:    v_cmp_lt_f32_e64 s0, |v3|, 0x800000
-; GFX11-TRUE16-NEXT:    v_cmp_class_f32_e64 s2, v3, 24
+; GFX11-TRUE16-NEXT:    v_cmp_class_f32_e64 s2, v3, 8
 ; GFX11-TRUE16-NEXT:    v_cndmask_b32_e64 v2, 0, 32, s0
 ; GFX11-TRUE16-NEXT:    v_cndmask_b32_e64 v4, 0, 0x42000000, s0
 ; GFX11-TRUE16-NEXT:    s_mov_b32 s0, 0.5
@@ -854,7 +854,7 @@ define half @v_pow_f16(half %x, half %y) {
 ; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
 ; GFX11-FAKE16-NEXT:    v_cmp_lt_f32_e64 s0, |v2|, 0x800000
 ; GFX11-FAKE16-NEXT:    v_trunc_f32_e32 v7, v5
-; GFX11-FAKE16-NEXT:    v_cmp_class_f32_e64 s2, v2, 24
+; GFX11-FAKE16-NEXT:    v_cmp_class_f32_e64 s2, v2, 8
 ; GFX11-FAKE16-NEXT:    v_cndmask_b32_e64 v4, 0, 32, s0
 ; GFX11-FAKE16-NEXT:    v_cndmask_b32_e64 v3, 0, 0x42000000, s0
 ; GFX11-FAKE16-NEXT:    s_mov_b32 s0, 0.5
@@ -1006,7 +1006,7 @@ define <2 x half> @v_pow_v2f16(<2 x half> %x, <2 x half> %y) {
 ; GFX8-NEXT:    v_ldexp_f32 v5, |v10|, v5
 ; GFX8-NEXT:    v_log_f32_e32 v5, v5
 ; GFX8-NEXT:    v_cvt_f32_f16_e32 v1, v1
-; GFX8-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 24
+; GFX8-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 8
 ; GFX8-NEXT:    v_mov_b32_e32 v2, 0x7fc00000
 ; GFX8-NEXT:    v_sub_f32_e32 v4, v5, v4
 ; GFX8-NEXT:    v_mul_legacy_f32_e32 v4, v1, v4
@@ -1027,7 +1027,7 @@ define <2 x half> @v_pow_v2f16(<2 x half> %x, <2 x half> %y) {
 ; GFX8-NEXT:    v_bfi_b32 v0, s9, v4, v0
 ; GFX8-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX8-NEXT:    v_cndmask_b32_e32 v0, v4, v0, vcc
-; GFX8-NEXT:    v_cmp_class_f32_e64 s[4:5], v10, 24
+; GFX8-NEXT:    v_cmp_class_f32_e64 s[4:5], v10, 8
 ; GFX8-NEXT:    v_cmp_neq_f32_e32 vcc, v5, v1
 ; GFX8-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX8-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc
@@ -1078,7 +1078,7 @@ define <2 x half> @v_pow_v2f16(<2 x half> %x, <2 x half> %y) {
 ; GFX9-NEXT:    v_ldexp_f32 v5, |v10|, v5
 ; GFX9-NEXT:    v_log_f32_e32 v5, v5
 ; GFX9-NEXT:    v_cvt_f32_f16_e32 v1, v1
-; GFX9-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 24
+; GFX9-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 8
 ; GFX9-NEXT:    v_mov_b32_e32 v2, 0x7fc00000
 ; GFX9-NEXT:    v_sub_f32_e32 v4, v5, v4
 ; GFX9-NEXT:    v_mul_legacy_f32_e32 v4, v1, v4
@@ -1099,7 +1099,7 @@ define <2 x half> @v_pow_v2f16(<2 x half> %x, <2 x half> %y) {
 ; GFX9-NEXT:    v_bfi_b32 v0, s9, v4, v0
 ; GFX9-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX9-NEXT:    v_cndmask_b32_e32 v0, v4, v0, vcc
-; GFX9-NEXT:    v_cmp_class_f32_e64 s[4:5], v10, 24
+; GFX9-NEXT:    v_cmp_class_f32_e64 s[4:5], v10, 8
 ; GFX9-NEXT:    v_cmp_neq_f32_e32 vcc, v5, v1
 ; GFX9-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX9-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc
@@ -1151,7 +1151,7 @@ define <2 x half> @v_pow_v2f16(<2 x half> %x, <2 x half> %y) {
 ; GFX90A-NEXT:    v_ldexp_f32 v5, |v10|, v5
 ; GFX90A-NEXT:    v_log_f32_e32 v5, v5
 ; GFX90A-NEXT:    v_cvt_f32_f16_e32 v8, v1
-; GFX90A-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 24
+; GFX90A-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 8
 ; GFX90A-NEXT:    v_fma_mix_f32 v1, v1, s10, neg(0) op_sel_hi:[1,0,0]
 ; GFX90A-NEXT:    v_sub_f32_e32 v4, v5, v4
 ; GFX90A-NEXT:    v_mul_legacy_f32 v4, v8, v4
@@ -1172,7 +1172,7 @@ define <2 x half> @v_pow_v2f16(<2 x half> %x, <2 x half> %y) {
 ; GFX90A-NEXT:    v_bfi_b32 v0, s9, v4, v0
 ; GFX90A-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX90A-NEXT:    v_cndmask_b32_e32 v0, v4, v0, vcc
-; GFX90A-NEXT:    v_cmp_class_f32_e64 s[4:5], v10, 24
+; GFX90A-NEXT:    v_cmp_class_f32_e64 s[4:5], v10, 8
 ; GFX90A-NEXT:    v_cmp_neq_f32_e32 vcc, v1, v8
 ; GFX90A-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX90A-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc
@@ -1201,8 +1201,8 @@ define <2 x half> @v_pow_v2f16(<2 x half> %x, <2 x half> %y) {
 ; GFX10-NEXT:    v_ldexp_f32 v4, |v2|, v4
 ; GFX10-NEXT:    v_ldexp_f32 v6, |v3|, v6
 ; GFX10-NEXT:    v_fma_mix_f32 v10, v1, s5, neg(0) op_sel:[1,0,0] op_sel_hi:[1,0,0]
-; GFX10-NEXT:    v_cmp_class_f32_e64 s8, v2, 24
-; GFX10-NEXT:    v_cmp_class_f32_e64 s9, v3, 24
+; GFX10-NEXT:    v_cmp_class_f32_e64 s8, v2, 8
+; GFX10-NEXT:    v_cmp_class_f32_e64 s9, v3, 8
 ; GFX10-NEXT:    v_log_f32_e32 v4, v4
 ; GFX10-NEXT:    v_log_f32_e32 v6, v6
 ; GFX10-NEXT:    v_sub_f32_e32 v4, v4, v7
@@ -1258,8 +1258,8 @@ define <2 x half> @v_pow_v2f16(<2 x half> %x, <2 x half> %y) {
 ; GFX11-TRUE16-NEXT:    v_cmp_lt_f32_e64 s1, |v3|, 0x800000
 ; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3)
 ; GFX11-TRUE16-NEXT:    v_trunc_f32_e32 v11, v8
-; GFX11-TRUE16-NEXT:    v_cmp_class_f32_e64 s5, v2, 24
-; GFX11-TRUE16-NEXT:    v_cmp_class_f32_e64 s6, v3, 24
+; GFX11-TRUE16-NEXT:    v_cmp_class_f32_e64 s5, v2, 8
+; GFX11-TRUE16-NEXT:    v_cmp_class_f32_e64 s6, v3, 8
 ; GFX11-TRUE16-NEXT:    v_cndmask_b32_e64 v5, 0, 32, s0
 ; GFX11-TRUE16-NEXT:    v_cndmask_b32_e64 v7, 0, 32, s1
 ; GFX11-TRUE16-NEXT:    v_cndmask_b32_e64 v4, 0, 0x42000000, s0
@@ -1336,12 +1336,12 @@ define <2 x half> @v_pow_v2f16(<2 x half> %x, <2 x half> %y) {
 ; GFX11-FAKE16-NEXT:    v_cmp_lt_f32_e64 s0, |v3|, 0x800000
 ; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_4)
 ; GFX11-FAKE16-NEXT:    v_cvt_f32_f16_e32 v8, v8
-; GFX11-FAKE16-NEXT:    v_cmp_class_f32_e64 s5, v3, 24
+; GFX11-FAKE16-NEXT:    v_cmp_class_f32_e64 s5, v3, 8
 ; GFX11-FAKE16-NEXT:    v_lshlrev_b32_e32 v2, 16, v2
 ; GFX11-FAKE16-NEXT:    v_cmp_lt_f32_e64 s1, |v4|, 0x800000
 ; GFX11-FAKE16-NEXT:    v_cndmask_b32_e64 v7, 0, 32, s0
 ; GFX11-FAKE16-NEXT:    v_cndmask_b32_e64 v6, 0, 0x42000000, s0
-; GFX11-FAKE16-NEXT:    v_cmp_class_f32_e64 s6, v4, 24
+; GFX11-FAKE16-NEXT:    v_cmp_class_f32_e64 s6, v4, 8
 ; GFX11-FAKE16-NEXT:    v_cndmask_b32_e64 v5, 0, 32, s1
 ; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(SKIP_2) | instid1(VALU_DEP_3)
 ; GFX11-FAKE16-NEXT:    v_ldexp_f32 v7, |v3|, v7
@@ -1527,7 +1527,7 @@ define <2 x half> @v_pow_v2f16_fneg_lhs(<2 x half> %x, <2 x half> %y) {
 ; GFX8-NEXT:    v_ldexp_f32 v5, |v11|, v5
 ; GFX8-NEXT:    v_log_f32_e32 v5, v5
 ; GFX8-NEXT:    v_cvt_f32_f16_e32 v1, v1
-; GFX8-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 24
+; GFX8-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 8
 ; GFX8-NEXT:    v_mov_b32_e32 v2, 0x7fc00000
 ; GFX8-NEXT:    v_sub_f32_e32 v4, v5, v4
 ; GFX8-NEXT:    v_mul_legacy_f32_e32 v4, v1, v4
@@ -1548,7 +1548,7 @@ define <2 x half> @v_pow_v2f16_fneg_lhs(<2 x half> %x, <2 x half> %y) {
 ; GFX8-NEXT:    v_bfi_b32 v0, s9, v4, v0
 ; GFX8-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX8-NEXT:    v_cndmask_b32_e32 v0, v4, v0, vcc
-; GFX8-NEXT:    v_cmp_class_f32_e64 s[4:5], v11, 24
+; GFX8-NEXT:    v_cmp_class_f32_e64 s[4:5], v11, 8
 ; GFX8-NEXT:    v_cmp_neq_f32_e32 vcc, v5, v1
 ; GFX8-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX8-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc
@@ -1599,7 +1599,7 @@ define <2 x half> @v_pow_v2f16_fneg_lhs(<2 x half> %x, <2 x half> %y) {
 ; GFX9-NEXT:    v_ldexp_f32 v5, |v10|, v5
 ; GFX9-NEXT:    v_log_f32_e32 v5, v5
 ; GFX9-NEXT:    v_cvt_f32_f16_e32 v1, v1
-; GFX9-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 24
+; GFX9-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 8
 ; GFX9-NEXT:    v_mov_b32_e32 v2, 0x7fc00000
 ; GFX9-NEXT:    v_sub_f32_e32 v4, v5, v4
 ; GFX9-NEXT:    v_mul_legacy_f32_e32 v4, v1, v4
@@ -1620,7 +1620,7 @@ define <2 x half> @v_pow_v2f16_fneg_lhs(<2 x half> %x, <2 x half> %y) {
 ; GFX9-NEXT:    v_bfi_b32 v0, s10, v4, v0
 ; GFX9-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX9-NEXT:    v_cndmask_b32_e32 v0, v4, v0, vcc
-; GFX9-NEXT:    v_cmp_class_f32_e64 s[4:5], v10, 24
+; GFX9-NEXT:    v_cmp_class_f32_e64 s[4:5], v10, 8
 ; GFX9-NEXT:    v_cmp_neq_f32_e32 vcc, v5, v1
 ; GFX9-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX9-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc
@@ -1672,7 +1672,7 @@ define <2 x half> @v_pow_v2f16_fneg_lhs(<2 x half> %x, <2 x half> %y) {
 ; GFX90A-NEXT:    v_ldexp_f32 v5, |v10|, v5
 ; GFX90A-NEXT:    v_log_f32_e32 v5, v5
 ; GFX90A-NEXT:    v_cvt_f32_f16_e32 v8, v1
-; GFX90A-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 24
+; GFX90A-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 8
 ; GFX90A-NEXT:    v_fma_mix_f32 v1, v1, s11, neg(0) op_sel_hi:[1,0,0]
 ; GFX90A-NEXT:    v_sub_f32_e32 v4, v5, v4
 ; GFX90A-NEXT:    v_mul_legacy_f32 v4, v8, v4
@@ -1693,7 +1693,7 @@ define <2 x half> @v_pow_v2f16_fneg_lhs(<2 x half> %x, <2 x half> %y) {
 ; GFX90A-NEXT:    v_bfi_b32 v0, s10, v4, v0
 ; GFX90A-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX90A-NEXT:    v_cndmask_b32_e32 v0, v4, v0, vcc
-; GFX90A-NEXT:    v_cmp_class_f32_e64 s[4:5], v10, 24
+; GFX90A-NEXT:    v_cmp_class_f32_e64 s[4:5], v10, 8
 ; GFX90A-NEXT:    v_cmp_neq_f32_e32 vcc, v1, v8
 ; GFX90A-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX90A-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc
@@ -1722,8 +1722,8 @@ define <2 x half> @v_pow_v2f16_fneg_lhs(<2 x half> %x, <2 x half> %y) {
 ; GFX10-NEXT:    v_ldexp_f32 v4, |v2|, v4
 ; GFX10-NEXT:    v_ldexp_f32 v6, |v3|, v6
 ; GFX10-NEXT:    v_fma_mix_f32 v11, v1, s5, neg(0) op_sel:[1,0,0] op_sel_hi:[1,0,0]
-; GFX10-NEXT:    v_cmp_class_f32_e64 s8, v2, 24
-; GFX10-NEXT:    v_cmp_class_f32_e64 s9, v3, 24
+; GFX10-NEXT:    v_cmp_class_f32_e64 s8, v2, 8
+; GFX10-NEXT:    v_cmp_class_f32_e64 s9, v3, 8
 ; GFX10-NEXT:    v_log_f32_e32 v4, v4
 ; GFX10-NEXT:    v_log_f32_e32 v6, v6
 ; GFX10-NEXT:    v_sub_f32_e32 v4, v4, v7
@@ -1778,8 +1778,8 @@ define <2 x half> @v_pow_v2f16_fneg_lhs(<2 x half> %x, <2 x half> %y) {
 ; GFX11-TRUE16-NEXT:    v_xor_b16 v0.h, 0x8000, v0.h
 ; GFX11-TRUE16-NEXT:    v_cmp_lt_f32_e64 s0, |v2|, 0x800000
 ; GFX11-TRUE16-NEXT:    v_cmp_lt_f32_e64 s1, |v3|, 0x800000
-; GFX11-TRUE16-NEXT:    v_cmp_class_f32_e64 s5, v2, 24
-; GFX11-TRUE16-NEXT:    v_cmp_class_f32_e64 s6, v3, 24
+; GFX11-TRUE16-NEXT:    v_cmp_class_f32_e64 s5, v2, 8
+; GFX11-TRUE16-NEXT:    v_cmp_class_f32_e64 s6, v3, 8
 ; GFX11-TRUE16-NEXT:    v_cndmask_b32_e64 v5, 0, 32, s0
 ; GFX11-TRUE16-NEXT:    v_cndmask_b32_e64 v7, 0, 32, s1
 ; GFX11-TRUE16-NEXT:    v_cndmask_b32_e64 v4, 0, 0x42000000, s0
@@ -1860,12 +1860,12 @@ define <2 x half> @v_pow_v2f16_fneg_lhs(<2 x half> %x, <2 x half> %y) {
 ; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_4)
 ; GFX11-FAKE16-NEXT:    v_cvt_f32_f16_e32 v8, v8
 ; GFX11-FAKE16-NEXT:    v_xor_b32_e32 v2, 0x8000, v2
-; GFX11-FAKE16-NEXT:    v_cmp_class_f32_e64 s5, v3, 24
+; GFX11-FAKE16-NEXT:    v_cmp_class_f32_e64 s5, v3, 8
 ; GFX11-FAKE16-NEXT:    v_cmp_lt_f32_e64 s1, |v4|, 0x800000
 ; GFX11-FAKE16-NEXT:    v_cndmask_b32_e64 v7, 0, 32, s0
 ; GFX11-FAKE16-NEXT:    v_cndmask_b32_e64 v6, 0, 0x42000000, s0
 ; GFX11-FAKE16-NEXT:    v_lshlrev_b32_e32 v2, 16, v2
-; GFX11-FAKE16-NEXT:    v_cmp_class_f32_e64 s6, v4, 24
+; GFX11-FAKE16-NEXT:    v_cmp_class_f32_e64 s6, v4, 8
 ; GFX11-FAKE16-NEXT:    v_cndmask_b32_e64 v5, 0, 32, s1
 ; GFX11-FAKE16-NEXT:    v_ldexp_f32 v7, |v3|, v7
 ; GFX11-FAKE16-NEXT:    v_cndmask_b32_e64 v9, 0, 0x42000000, s1
@@ -2051,7 +2051,7 @@ define <2 x half> @v_pow_v2f16_fneg_rhs(<2 x half> %x, <2 x half> %y) {
 ; GFX8-NEXT:    v_ldexp_f32 v5, |v10|, v5
 ; GFX8-NEXT:    v_log_f32_e32 v5, v5
 ; GFX8-NEXT:    v_cvt_f32_f16_e64 v1, -v1
-; GFX8-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 24
+; GFX8-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 8
 ; GFX8-NEXT:    v_mov_b32_e32 v2, 0x7fc00000
 ; GFX8-NEXT:    v_sub_f32_e32 v4, v5, v4
 ; GFX8-NEXT:    v_mul_legacy_f32_e32 v4, v1, v4
@@ -2072,7 +2072,7 @@ define <2 x half> @v_pow_v2f16_fneg_rhs(<2 x half> %x, <2 x half> %y) {
 ; GFX8-NEXT:    v_bfi_b32 v0, s9, v4, v0
 ; GFX8-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX8-NEXT:    v_cndmask_b32_e32 v0, v4, v0, vcc
-; GFX8-NEXT:    v_cmp_class_f32_e64 s[4:5], v10, 24
+; GFX8-NEXT:    v_cmp_class_f32_e64 s[4:5], v10, 8
 ; GFX8-NEXT:    v_cmp_neq_f32_e32 vcc, v5, v1
 ; GFX8-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX8-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc
@@ -2123,7 +2123,7 @@ define <2 x half> @v_pow_v2f16_fneg_rhs(<2 x half> %x, <2 x half> %y) {
 ; GFX9-NEXT:    v_ldexp_f32 v5, |v10|, v5
 ; GFX9-NEXT:    v_log_f32_e32 v5, v5
 ; GFX9-NEXT:    v_cvt_f32_f16_e64 v1, -v1
-; GFX9-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 24
+; GFX9-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 8
 ; GFX9-NEXT:    v_mov_b32_e32 v2, 0x7fc00000
 ; GFX9-NEXT:    v_sub_f32_e32 v4, v5, v4
 ; GFX9-NEXT:    v_mul_legacy_f32_e32 v4, v1, v4
@@ -2144,7 +2144,7 @@ define <2 x half> @v_pow_v2f16_fneg_rhs(<2 x half> %x, <2 x half> %y) {
 ; GFX9-NEXT:    v_bfi_b32 v0, s9, v4, v0
 ; GFX9-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX9-NEXT:    v_cndmask_b32_e32 v0, v4, v0, vcc
-; GFX9-NEXT:    v_cmp_class_f32_e64 s[4:5], v10, 24
+; GFX9-NEXT:    v_cmp_class_f32_e64 s[4:5], v10, 8
 ; GFX9-NEXT:    v_cmp_neq_f32_e32 vcc, v5, v1
 ; GFX9-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX9-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc
@@ -2196,7 +2196,7 @@ define <2 x half> @v_pow_v2f16_fneg_rhs(<2 x half> %x, <2 x half> %y) {
 ; GFX90A-NEXT:    v_ldexp_f32 v5, |v10|, v5
 ; GFX90A-NEXT:    v_log_f32_e32 v5, v5
 ; GFX90A-NEXT:    v_cvt_f32_f16_e64 v8, -v1
-; GFX90A-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 24
+; GFX90A-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 8
 ; GFX90A-NEXT:    v_fma_mix_f32 v1, -v1, s10, neg(0) op_sel_hi:[1,0,0]
 ; GFX90A-NEXT:    v_sub_f32_e32 v4, v5, v4
 ; GFX90A-NEXT:    v_mul_legacy_f32 v4, v8, v4
@@ -2217,7 +2217,7 @@ define <2 x half> @v_pow_v2f16_fneg_rhs(<2 x half> %x, <2 x half> %y) {
 ; GFX90A-NEXT:    v_bfi_b32 v0, s9, v4, v0
 ; GFX90A-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX90A-NEXT:    v_cndmask_b32_e32 v0, v4, v0, vcc
-; GFX90A-NEXT:    v_cmp_class_f32_e64 s[4:5], v10, 24
+; GFX90A-NEXT:    v_cmp_class_f32_e64 s[4:5], v10, 8
 ; GFX90A-NEXT:    v_cmp_neq_f32_e32 vcc, v1, v8
 ; GFX90A-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX90A-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc
@@ -2246,8 +2246,8 @@ define <2 x half> @v_pow_v2f16_fneg_rhs(<2 x half> %x, <2 x half> %y) {
 ; GFX10-NEXT:    v_ldexp_f32 v4, |v2|, v4
 ; GFX10-NEXT:    v_ldexp_f32 v6, |v3|, v6
 ; GFX10-NEXT:    v_fma_mix_f32 v10, -v1, s5, neg(0) op_sel:[1,0,0] op_sel_hi:[1,0,0]
-; GFX10-NEXT:    v_cmp_class_f32_e64 s8, v2, 24
-; GFX10-NEXT:    v_cmp_class_f32_e64 s9, v3, 24
+; GFX10-NEXT:    v_cmp_class_f32_e64 s8, v2, 8
+; GFX10-NEXT:    v_cmp_class_f32_e64 s9, v3, 8
 ; GFX10-NEXT:    v_log_f32_e32 v4, v4
 ; GFX10-NEXT:    v_log_f32_e32 v6, v6
 ; GFX10-NEXT:    v_sub_f32_e32 v4, v4, v7
@@ -2303,8 +2303,8 @@ define <2 x half> @v_pow_v2f16_fneg_rhs(<2 x half> %x, <2 x half> %y) {
 ; GFX11-TRUE16-NEXT:    v_cmp_lt_f32_e64 s1, |v3|, 0x800000
 ; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3)
 ; GFX11-TRUE16-NEXT:    v_trunc_f32_e32 v11, v8
-; GFX11-TRUE16-NEXT:    v_cmp_class_f32_e64 s5, v2, 24
-; GFX11-TRUE16-NEXT:    v_cmp_class_f32_e64 s6, v3, 24
+; GFX11-TRUE16-NEXT:    v_cmp_class_f32_e64 s5, v2, 8
+; GFX11-TRUE16-NEXT:    v_cmp_class_f32_e64 s6, v3, 8
 ; GFX11-TRUE16-NEXT:    v_cndmask_b32_e64 v5, 0, 32, s0
 ; GFX11-TRUE16-NEXT:    v_cndmask_b32_e64 v7, 0, 32, s1
 ; GFX11-TRUE16-NEXT:    v_cndmask_b32_e64 v4, 0, 0x42000000, s0
@@ -2381,12 +2381,12 @@ define <2 x half> @v_pow_v2f16_fneg_rhs(<2 x half> %x, <2 x half> %y) {
 ; GFX11-FAKE16-NEXT:    v_cmp_lt_f32_e64 s0, |v3|, 0x800000
 ; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_4)
 ; GFX11-FAKE16-NEXT:    v_cvt_f32_f16_e64 v8, -v8
-; GFX11-FAKE16-NEXT:    v_cmp_class_f32_e64 s5, v3, 24
+; GFX11-FAKE16-NEXT:    v_cmp_class_f32_e64 s5, v3, 8
 ; GFX11-FAKE16-NEXT:    v_lshlrev_b32_e32 v2, 16, v2
 ; GFX11-FAKE16-NEXT:    v_cmp_lt_f32_e64 s1, |v4|, 0x800000
 ; GFX11-FAKE16-NEXT:    v_cndmask_b32_e64 v7, 0, 32, s0
 ; GFX11-FAKE16-NEXT:    v_cndmask_b32_e64 v6, 0, 0x42000000, s0
-; GFX11-FAKE16-NEXT:    v_cmp_class_f32_e64 s6, v4, 24
+; GFX11-FAKE16-NEXT:    v_cmp_class_f32_e64 s6, v4, 8
 ; GFX11-FAKE16-NEXT:    v_cndmask_b32_e64 v5, 0, 32, s1
 ; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(SKIP_2) | instid1(VALU_DEP_3)
 ; GFX11-FAKE16-NEXT:    v_ldexp_f32 v7, |v3|, v7
@@ -2574,7 +2574,7 @@ define <2 x half> @v_pow_v2f16_fneg_lhs_rhs(<2 x half> %x, <2 x half> %y) {
 ; GFX8-NEXT:    v_ldexp_f32 v5, |v11|, v5
 ; GFX8-NEXT:    v_log_f32_e32 v5, v5
 ; GFX8-NEXT:    v_cvt_f32_f16_e64 v1, -v1
-; GFX8-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 24
+; GFX8-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 8
 ; GFX8-NEXT:    v_mov_b32_e32 v2, 0x7fc00000
 ; GFX8-NEXT:    v_sub_f32_e32 v4, v5, v4
 ; GFX8-NEXT:    v_mul_legacy_f32_e32 v4, v1, v4
@@ -2595,7 +2595,7 @@ define <2 x half> @v_pow_v2f16_fneg_lhs_rhs(<2 x half> %x, <2 x half> %y) {
 ; GFX8-NEXT:    v_bfi_b32 v0, s9, v4, v0
 ; GFX8-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX8-NEXT:    v_cndmask_b32_e32 v0, v4, v0, vcc
-; GFX8-NEXT:    v_cmp_class_f32_e64 s[4:5], v11, 24
+; GFX8-NEXT:    v_cmp_class_f32_e64 s[4:5], v11, 8
 ; GFX8-NEXT:    v_cmp_neq_f32_e32 vcc, v5, v1
 ; GFX8-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX8-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc
@@ -2646,7 +2646,7 @@ define <2 x half> @v_pow_v2f16_fneg_lhs_rhs(<2 x half> %x, <2 x half> %y) {
 ; GFX9-NEXT:    v_ldexp_f32 v5, |v10|, v5
 ; GFX9-NEXT:    v_log_f32_e32 v5, v5
 ; GFX9-NEXT:    v_cvt_f32_f16_e64 v1, -v1
-; GFX9-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 24
+; GFX9-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 8
 ; GFX9-NEXT:    v_mov_b32_e32 v2, 0x7fc00000
 ; GFX9-NEXT:    v_sub_f32_e32 v4, v5, v4
 ; GFX9-NEXT:    v_mul_legacy_f32_e32 v4, v1, v4
@@ -2667,7 +2667,7 @@ define <2 x half> @v_pow_v2f16_fneg_lhs_rhs(<2 x half> %x, <2 x half> %y) {
 ; GFX9-NEXT:    v_bfi_b32 v0, s10, v4, v0
 ; GFX9-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX9-NEXT:    v_cndmask_b32_e32 v0, v4, v0, vcc
-; GFX9-NEXT:    v_cmp_class_f32_e64 s[4:5], v10, 24
+; GFX9-NEXT:    v_cmp_class_f32_e64 s[4:5], v10, 8
 ; GFX9-NEXT:    v_cmp_neq_f32_e32 vcc, v5, v1
 ; GFX9-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX9-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc
@@ -2719,7 +2719,7 @@ define <2 x half> @v_pow_v2f16_fneg_lhs_rhs(<2 x half> %x, <2 x half> %y) {
 ; GFX90A-NEXT:    v_ldexp_f32 v5, |v10|, v5
 ; GFX90A-NEXT:    v_log_f32_e32 v5, v5
 ; GFX90A-NEXT:    v_cvt_f32_f16_e64 v8, -v1
-; GFX90A-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 24
+; GFX90A-NEXT:    v_cmp_class_f32_e64 s[6:7], v2, 8
 ; GFX90A-NEXT:    v_fma_mix_f32 v1, -v1, s11, neg(0) op_sel_hi:[1,0,0]
 ; GFX90A-NEXT:    v_sub_f32_e32 v4, v5, v4
 ; GFX90A-NEXT:    v_mul_legacy_f32 v4, v8, v4
@@ -2740,7 +2740,7 @@ define <2 x half> @v_pow_v2f16_fneg_lhs_rhs(<2 x half> %x, <2 x half> %y) {
 ; GFX90A-NEXT:    v_bfi_b32 v0, s10, v4, v0
 ; GFX90A-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX90A-NEXT:    v_cndmask_b32_e32 v0, v4, v0, vcc
-; GFX90A-NEXT:    v_cmp_class_f32_e64 s[4:5], v10, 24
+; GFX90A-NEXT:    v_cmp_class_f32_e64 s[4:5], v10, 8
 ; GFX90A-NEXT:    v_cmp_neq_f32_e32 vcc, v1, v8
 ; GFX90A-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX90A-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc
@@ -2769,8 +2769,8 @@ define <2 x half> @v_pow_v2f16_fneg_lhs_rhs(<2 x half> %x, <2 x half> %y) {
 ; GFX10-NEXT:    v_ldexp_f32 v4, |v2|, v4
 ; GFX10-NEXT:    v_ldexp_f32 v6, |v3|, v6
 ; GFX10-NEXT:    v_fma_mix_f32 v11, -v1, s5, neg(0) op_sel:[1,0,0] op_sel_hi:[1,0,0]
-; GFX10-NEXT:    v_cmp_class_f32_e64 s8, v2, 24
-; GFX10-NEXT:    v_cmp_class_f32_e64 s9, v3, 24
+; GFX10-NEXT:    v_cmp_class_f32_e64 s8, v2, 8
+; GFX10-NEXT:    v_cmp_class_f32_e64 s9, v3, 8
 ; GFX10-NEXT:    v_log_f32_e32 v4, v4
 ; GFX10-NEXT:    v_log_f32_e32 v6, v6
 ; GFX10-NEXT:    v_sub_f32_e32 v4, v4, v7
@@ -2825,8 +2825,8 @@ define <2 x half> @v_pow_v2f16_fneg_lhs_rhs(<2 x half> %x, <2 x half> %y) {
 ; GFX11-TRUE16-NEXT:    v_xor_b16 v0.h, 0x8000, v0.h
 ; GFX11-TRUE16-NEXT:    v_cmp_lt_f32_e64 s0, |v2|, 0x800000
 ; GFX11-TRUE16-NEXT:    v_cmp_lt_f32_e64 s1, |v3|, 0x800000
-; GFX11-TRUE16-NEXT:    v_cmp_class_f32_e64 s5, v2, 24
-; GFX11-TRUE16-NEXT:    v_cmp_class_f32_e64 s6, v3, 24
+; GFX11-TRUE16-NEXT:    v_cmp_class_f32_e64 s5, v2, 8
+; GFX11-TRUE16-NEXT:    v_cmp_class_f32_e64 s6, v3, 8
 ; GFX11-TRUE16-NEXT:    v_cndmask_b32_e64 v5, 0, 32, s0
 ; GFX11-TRUE16-NEXT:    v_cndmask_b32_e64 v7, 0, 32, s1
 ; GFX11-TRUE16-NEXT:    v_cndmask_b32_e64 v4, 0, 0x42000000, s0
@@ -2907,12 +2907,12 @@ define <2 x half> @v_pow_v2f16_fneg_lhs_rhs(<2 x half> %x, <2 x half> %y) {
 ; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_4)
 ; GFX11-FAKE16-NEXT:    v_cvt_f32_f16_e64 v8, -v8
 ; GFX11-FAKE16-NEXT:    v_xor_b32_e32 v2, 0x8000, v2
-; GFX11-FAKE16-NEXT:    v_cmp_class_f32_e64 s5, v3, 24
+; GFX11-FAKE16-NEXT:    v_cmp_class_f32_e64 s5, v3, 8
 ; GFX11-FAKE16-NEXT:    v_cmp_lt_f32_e64 s1, |v4|, 0x800000
 ; GFX11-FAKE16-NEXT:    v_cndmask_b32_e64 v7, 0, 32, s0
 ; GFX11-FAKE16-NEXT:    v_cndmask_b32_e64 v6, 0, 0x42000000, s0
 ; GFX11-FAKE16-NEXT:    v_lshlrev_b32_e32 v2, 16, v2
-; GFX11-FAKE16-NEXT:    v_cmp_class_f32_e64 s6, v4, 24
+; GFX11-FAKE16-NEXT:    v_cmp_class_f32_e64 s6, v4, 8
 ; GFX11-FAKE16-NEXT:    v_cndmask_b32_e64 v5, 0, 32, s1
 ; GFX11-FAKE16-NEXT:    v_ldexp_f32 v7, |v3|, v7
 ; GFX11-FAKE16-NEXT:    v_cndmask_b32_e64 v9, 0, 0x42000000, s1

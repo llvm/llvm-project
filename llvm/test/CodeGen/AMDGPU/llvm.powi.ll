@@ -79,7 +79,7 @@ define i16 @v_powi_f16(i16 %l, i32 %r) {
 ; GFX8-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX8-NEXT:    v_cndmask_b32_e32 v0, v3, v0, vcc
 ; GFX8-NEXT:    v_cmp_neq_f32_e32 vcc, v4, v1
-; GFX8-NEXT:    v_cmp_class_f32_e64 s[4:5], v2, 24
+; GFX8-NEXT:    v_cmp_class_f32_e64 s[4:5], v2, 8
 ; GFX8-NEXT:    v_mov_b32_e32 v1, 0x7fc00000
 ; GFX8-NEXT:    s_and_b64 vcc, s[4:5], vcc
 ; GFX8-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc
@@ -97,7 +97,7 @@ define i16 @v_powi_f16(i16 %l, i32 %r) {
 ; GFX11-TRUE16-NEXT:    v_trunc_f32_e32 v6, v1
 ; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_3)
 ; GFX11-TRUE16-NEXT:    v_cmp_lt_f32_e64 s0, |v2|, 0x800000
-; GFX11-TRUE16-NEXT:    v_cmp_class_f32_e64 s2, v2, 24
+; GFX11-TRUE16-NEXT:    v_cmp_class_f32_e64 s2, v2, 8
 ; GFX11-TRUE16-NEXT:    v_cmp_neq_f32_e64 s1, v6, v1
 ; GFX11-TRUE16-NEXT:    v_cndmask_b32_e64 v4, 0, 32, s0
 ; GFX11-TRUE16-NEXT:    v_cndmask_b32_e64 v3, 0, 0x42000000, s0
@@ -139,7 +139,7 @@ define i16 @v_powi_f16(i16 %l, i32 %r) {
 ; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
 ; GFX11-FAKE16-NEXT:    v_cmp_lt_f32_e64 s0, |v2|, 0x800000
 ; GFX11-FAKE16-NEXT:    v_trunc_f32_e32 v6, v1
-; GFX11-FAKE16-NEXT:    v_cmp_class_f32_e64 s2, v2, 24
+; GFX11-FAKE16-NEXT:    v_cmp_class_f32_e64 s2, v2, 8
 ; GFX11-FAKE16-NEXT:    v_cndmask_b32_e64 v4, 0, 32, s0
 ; GFX11-FAKE16-NEXT:    v_cndmask_b32_e64 v3, 0, 0x42000000, s0
 ; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(SKIP_1) | instid1(VALU_DEP_4)

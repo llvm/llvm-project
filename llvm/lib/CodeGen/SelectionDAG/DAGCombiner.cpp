@@ -21651,6 +21651,12 @@ SDValue DAGCombiner::visitFABS(SDNode *N) {
   if (SimplifyDemandedBits(SDValue(N, 0)))
     return SDValue(N, 0);
 
+  // fold (fabs x) -> x if the sign bit of x is known to be zero. Known bits
+  // cover integer sources, this also looks through FP operations.
+  if (DAG.computeKnownFPClass(N0, fcNegative | fcNan)
+          .isKnownNever(FPClassMask::kfcNegSignBit))
+    return N0;
+
   if (SDValue Cast = foldSignChangeInBitcast(N))
     return Cast;
 
