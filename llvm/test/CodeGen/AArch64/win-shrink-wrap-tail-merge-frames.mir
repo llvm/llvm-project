@@ -1,0 +1,189 @@
+# RUN: llc -mtriple=aarch64-pc-windows-msvc -run-pass=branch-folder \
+# RUN:   -tail-merge-size=1 -verify-machineinstrs %s -o - | FileCheck %s
+# RUN: llc -mtriple=aarch64-pc-windows-msvc -run-pass=aarch64-win-cfi \
+# RUN:   -verify-machineinstrs %s -o - | FileCheck %s --check-prefix=RANGES
+
+# These are hand-written MIR corner cases, not examples of codegen from LLVM
+# IR. The IR bodies below are placeholders. The real-world trap reproducer is
+# covered by win-shrink-wrap-trap-tail-merge.ll.
+
+# Theoretical: frame lowering does not yet shrink-wrap functions with a
+# personality. Test branch folding directly with two different prologues and
+# a frameless path, each reaching an identical trap that cannot share a PC.
+# CHECK-LABEL: name: multiple_frames
+# CHECK: CBNZW undef $w0, %[[FRAME16:bb\.[0-9]+]]
+# CHECK: CBZW undef $w1, %[[FRAME32:bb\.[0-9]+]]
+# CHECK-NEXT: {{^ +$}}
+# CHECK-NEXT: bb.{{[0-9]+}}:
+# CHECK-NEXT: successors:{{$}}
+# CHECK-NEXT: {{^ +$}}
+# CHECK-NEXT: BRK 1
+# CHECK: [[FRAME16]]:
+# CHECK: $sp = frame-setup SUBXri $sp, 16, 0
+# CHECK-NEXT: frame-setup SEH_StackAlloc 16
+# CHECK-NEXT: frame-setup SEH_PrologEnd
+# CHECK-NEXT: BRK 1
+# CHECK: [[FRAME32]]:
+# CHECK-NEXT: $sp = frame-setup SUBXri $sp, 32, 0
+# CHECK-NEXT: frame-setup SEH_StackAlloc 32
+# CHECK-NEXT: frame-setup SEH_PrologEnd
+# CHECK-NEXT: BRK 1
+# CHECK-NOT: BRK 1
+
+--- |
+  declare i32 @__CxxFrameHandler3(...)
+  define void @multiple_frames() uwtable personality ptr @__CxxFrameHandler3 {
+    unreachable
+  }
+  define void @entry_prologue_suffix() uwtable {
+    unreachable
+  }
+  define void @entry_prologue_continuation() uwtable {
+    unreachable
+  }
+...
+---
+name: multiple_frames
+hasWinCFI: true
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    CBNZW undef $w0, %bb.2
+
+  bb.1:
+    successors: %bb.3, %bb.4
+    CBNZW undef $w1, %bb.4
+    B %bb.3
+
+  bb.2:
+    successors:
+    $sp = frame-setup SUBXri $sp, 16, 0
+    frame-setup SEH_StackAlloc 16
+    frame-setup SEH_PrologEnd
+    BRK 1
+
+  bb.3:
+    successors:
+    $sp = frame-setup SUBXri $sp, 32, 0
+    frame-setup SEH_StackAlloc 32
+    frame-setup SEH_PrologEnd
+    BRK 1
+
+  bb.4:
+    successors:
+    BRK 1
+...
+---
+# Synthetic late-layout case: one block contains both an epilogue and a
+# frameless suffix, even though the prologue is at entry. The two traps must
+# remain distinct, and the suffix must be outside the unwind range.
+# CHECK-LABEL: name: entry_prologue_suffix
+# CHECK: CBNZW undef $w0, %[[FRAMED_SUFFIX:bb\.[0-9]+]]
+# CHECK: SEH_EpilogEnd
+# CHECK-NEXT: HINT 0
+# CHECK-NEXT: BRK 1
+# CHECK-NEXT: {{^ +$}}
+# CHECK-NEXT: [[FRAMED_SUFFIX]]:
+# CHECK-NEXT: BRK 1
+# CHECK-NOT: BRK 1
+# RANGES-LABEL: name: entry_prologue_suffix
+# RANGES: hasExplicitWinCFIRanges: true
+# RANGES: bb.0:
+# RANGES: SEH_StartProc
+# RANGES-NEXT: $sp = frame-setup SUBXri $sp, 16, 0
+# RANGES-NEXT: frame-setup SEH_StackAlloc 16
+# RANGES-NEXT: frame-setup SEH_PrologEnd
+# RANGES: bb.1:
+# RANGES: SEH_EpilogEnd
+# RANGES-NEXT: SEH_EndProc
+# RANGES-NEXT: HINT 0
+# RANGES-NEXT: BRK 1
+# RANGES-NEXT: {{^ +$}}
+# RANGES-NEXT: bb.2:
+# RANGES-NEXT: SEH_StartProc
+# RANGES-NEXT: frame-setup SEH_StackAlloc 16
+# RANGES-NEXT: SEH_EndC
+# RANGES-NEXT: SEH_PrologEnd
+# RANGES-NEXT: BRK 1
+# RANGES-NEXT: SEH_EndProc
+name: entry_prologue_suffix
+hasWinCFI: true
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    $sp = frame-setup SUBXri $sp, 16, 0
+    frame-setup SEH_StackAlloc 16
+    frame-setup SEH_PrologEnd
+    CBNZW undef $w0, %bb.2
+
+  bb.1:
+    successors:
+    frame-destroy SEH_EpilogStart
+    $sp = frame-destroy ADDXri $sp, 16, 0
+    frame-destroy SEH_StackAlloc 16
+    frame-destroy SEH_EpilogEnd
+    HINT 0
+    BRK 1
+
+  bb.2:
+    successors:
+    BRK 1
+...
+---
+# Synthetic CFG case: an epilogue branches to a separate frameless block.
+# The branch itself is covered as the epilogue's final instruction, but its
+# target is not. Its trap must not merge with a trap that still has a frame.
+# CHECK-LABEL: name: entry_prologue_continuation
+# CHECK: CBNZW undef $w0, %[[FRAMED_CONT:bb\.[0-9]+]]
+# CHECK: SEH_EpilogEnd
+# CHECK-NEXT: BRK 1
+# CHECK-NEXT: {{^ +$}}
+# CHECK-NEXT: [[FRAMED_CONT]]:
+# CHECK-NEXT: BRK 1
+# CHECK-NOT: BRK 1
+# RANGES-LABEL: name: entry_prologue_continuation
+# RANGES: hasExplicitWinCFIRanges: true
+# RANGES: bb.1:
+# RANGES: SEH_EpilogEnd
+# RANGES-NEXT: B %bb.2 {
+# RANGES-NEXT: SEH_EndProc
+# RANGES-NEXT: }
+# RANGES-NEXT: {{^ +$}}
+# RANGES-NEXT: bb.2:
+# RANGES-NEXT: successors:{{$}}
+# RANGES-NEXT: {{^ +$}}
+# RANGES-NEXT: BRK 1
+# RANGES-NEXT: {{^ +$}}
+# RANGES-NEXT: bb.3:
+# RANGES-NEXT: SEH_StartProc
+# RANGES-NEXT: frame-setup SEH_StackAlloc 16
+# RANGES-NEXT: SEH_EndC
+# RANGES-NEXT: SEH_PrologEnd
+# RANGES-NEXT: BRK 1
+# RANGES-NEXT: SEH_EndProc
+name: entry_prologue_continuation
+hasWinCFI: true
+body: |
+  bb.0:
+    successors: %bb.1, %bb.3
+    $sp = frame-setup SUBXri $sp, 16, 0
+    frame-setup SEH_StackAlloc 16
+    frame-setup SEH_PrologEnd
+    CBNZW undef $w0, %bb.3
+
+  bb.1:
+    successors: %bb.2
+    frame-destroy SEH_EpilogStart
+    $sp = frame-destroy ADDXri $sp, 16, 0
+    frame-destroy SEH_StackAlloc 16
+    frame-destroy SEH_EpilogEnd
+    B %bb.2
+
+  bb.2:
+    successors:
+    BRK 1
+
+  bb.3:
+    successors:
+    BRK 1
+...
