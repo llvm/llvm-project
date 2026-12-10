@@ -13,7 +13,7 @@ void test_block_nonaddress_capture() {
   // CHECK: [[BLOCK:%.*]] = alloca
   //   flags - no copy/dispose required
   // CHECK: store i32 1073741824, ptr
-  // CHECK: [[CAPTURE:%.*]] = getelementptr inbounds {{.*}} [[BLOCK]], i32 0, i32 5
+  // CHECK: [[CAPTURE:%.*]] = getelementptr inbounds {{.*}} [[BLOCK]], i64 32
   // CHECK: [[LOAD:%.*]] = load ptr, ptr [[VAR]],
   // CHECK: store ptr [[LOAD]], ptr [[CAPTURE]]
   struct A * __ptrauth(1, 0, 15) ptr = createA();
@@ -28,7 +28,7 @@ void test_block_address_capture() {
   // CHECK: [[BLOCK:%.*]] = alloca
   //   flags - copy/dispose required
   // CHECK: store i32 1107296256, ptr
-  // CHECK: [[CAPTURE:%.*]] = getelementptr inbounds {{.*}} [[BLOCK]], i32 0, i32 5
+  // CHECK: [[CAPTURE:%.*]] = getelementptr inbounds {{.*}} [[BLOCK]], i64 32
   // CHECK: [[LOAD:%.*]] = load ptr, ptr [[VAR]],
   // CHECK: [[T0:%.*]] = ptrtoint ptr [[VAR]] to i64
   // CHECK: [[OLDDISC:%.*]] = call i64 @llvm.ptrauth.blend(i64 [[T0]], i64 30)
@@ -48,8 +48,8 @@ void test_block_address_capture() {
 // CHECK: call i64 @llvm.ptrauth.auth(i64 {{%.*}}, i32 1, i64 {{%.*}})
 
 // CHECK: linkonce_odr hidden void @__copy_helper_block_8_32p1d30(
-// CHECK: [[OLDSLOT:%.*]] = getelementptr inbounds {{.*}} {{.*}}, i32 0, i32 5
-// CHECK: [[NEWSLOT:%.*]] = getelementptr inbounds {{.*}} {{.*}}, i32 0, i32 5
+// CHECK: [[OLDSLOT:%.*]] = getelementptr inbounds {{.*}} {{.*}}, i64 32
+// CHECK: [[NEWSLOT:%.*]] = getelementptr inbounds {{.*}} {{.*}}, i64 32
 // CHECK: [[LOAD:%.*]] = load ptr, ptr [[OLDSLOT]],
 // CHECK: [[T0:%.*]] = ptrtoint ptr [[OLDSLOT]] to i64
 // CHECK: [[OLDDISC:%.*]] = call i64 @llvm.ptrauth.blend(i64 [[T0]], i64 30)
@@ -81,12 +81,12 @@ void test_block_address_byref_capture() {
   //   flags - byref requires copy/dispose
   // CHECK: store i32 33554432,
   // CHECK: store i32 48,
-  // CHECK: [[COPY_HELPER_FIELD:%.*]] = getelementptr inbounds nuw [[BYREF_T]], ptr [[BYREF]], i32 0, i32 4
+  // CHECK: [[COPY_HELPER_FIELD:%.*]] = getelementptr inbounds nuw i8, ptr [[BYREF]], i64 24
   // CHECK: [[T0:%.*]] = ptrtoint ptr [[COPY_HELPER_FIELD]] to i64
   // CHECK: [[T1:%.*]] = call i64 @llvm.ptrauth.sign(i64 ptrtoint (ptr @__Block_byref_object_copy_ to i64), i32 0, i64 [[T0]])
   // CHECK: [[T2:%.*]] = inttoptr i64 [[T1]] to ptr
   // CHECK: store ptr [[T2]], ptr [[COPY_HELPER_FIELD]], align
-  // CHECK: [[DISPOSE_HELPER_FIELD:%.*]] = getelementptr inbounds nuw [[BYREF_T]], ptr [[BYREF]], i32 0, i32 5
+  // CHECK: [[DISPOSE_HELPER_FIELD:%.*]] = getelementptr inbounds nuw i8, ptr [[BYREF]], i64 32
   // CHECK: [[T0:%.*]] = ptrtoint ptr [[DISPOSE_HELPER_FIELD]] to i64
   // CHECK: [[T1:%.*]] = call i64 @llvm.ptrauth.sign(i64 ptrtoint (ptr @__Block_byref_object_dispose_ to i64), i32 0, i64 [[T0]])
   // CHECK: [[T2:%.*]] = inttoptr i64 [[T1]] to ptr
@@ -97,8 +97,8 @@ void test_block_address_byref_capture() {
   use_block(^{ return ptr->value; });
 }
 // CHECK-LABEL: define internal void @__Block_byref_object_copy_
-// CHECK: [[NEWSLOT:%.*]] = getelementptr inbounds {{.*}} {{.*}}, i32 0, i32 6
-// CHECK: [[OLDSLOT:%.*]] = getelementptr inbounds {{.*}} {{.*}}, i32 0, i32 6
+// CHECK: [[NEWSLOT:%.*]] = getelementptr inbounds {{.*}} {{.*}}, i64 40
+// CHECK: [[OLDSLOT:%.*]] = getelementptr inbounds {{.*}} {{.*}}, i64 40
 // CHECK: [[LOAD:%.*]] = load ptr, ptr [[OLDSLOT]],
 // CHECK: [[T0:%.*]] = ptrtoint ptr [[OLDSLOT]] to i64
 // CHECK: [[OLDDISC:%.*]] = call i64 @llvm.ptrauth.blend(i64 [[T0]], i64 60)

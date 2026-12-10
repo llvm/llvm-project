@@ -12,6 +12,7 @@
 
 #include "BPF.h"
 #include "BPFCORE.h"
+#include "BPFSubtarget.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/IntrinsicsBPF.h"
@@ -28,16 +29,6 @@
 using namespace llvm;
 using namespace llvm::PatternMatch;
 
-static cl::opt<bool>
-    DisableBPFserializeICMP("bpf-disable-serialize-icmp", cl::Hidden,
-                            cl::desc("BPF: Disable Serializing ICMP insns."),
-                            cl::init(false));
-
-static cl::opt<bool> DisableBPFavoidSpeculation(
-    "bpf-disable-avoid-speculation", cl::Hidden,
-    cl::desc("BPF: Disable Avoiding Speculative Code Motion."),
-    cl::init(false));
-
 namespace {
 class BPFAdjustOptImpl {
   struct PassThroughInfo {
@@ -49,11 +40,13 @@ class BPFAdjustOptImpl {
   };
 
 public:
-  BPFAdjustOptImpl(Module *M) : M(M) {}
+  BPFAdjustOptImpl(const BPFOptions &CLOpts, Module *M)
+      : CLOpts(CLOpts), M(M) {}
 
   bool run();
 
 private:
+  const BPFOptions &CLOpts;
   Module *M;
   SmallVector<PassThroughInfo, 16> PassThroughs;
 
@@ -70,6 +63,15 @@ private:
 
 bool BPFAdjustOptImpl::run() {
   bool Changed = adjustICmpToBuiltin();
+
+  // The verifier checks a global function on its own against its BTF type,
+  // and freplace can replace it. The callers know the prototype and no more.
+  for (Function &F : *M) {
+    if (F.isDeclaration() || F.hasLocalLinkage())
+      continue;
+    F.addFnAttr(Attribute::NoIPA);
+    Changed = true;
+  }
 
   for (Function &F : *M)
     for (auto &BB : F) {
@@ -201,41 +203,39 @@ bool BPFAdjustOptImpl::serializeICMPCrossBB(BasicBlock &BB) {
   //     if (comp1) goto B2 else B3;
   //   B2:
   //     comp2 = icmp <opcode> ...;
+  //     comp2 = __builtin_bpf_passthrough(seq_num, comp2);
   //     if (comp2) goto B4 else B5;
   //   B4:
   //     ...
 
-  // Check basic predecessors, if two of them (say B1, B2) are using
-  // icmp instructions to generate conditions and one is the predesessor
-  // of another (e.g., B1 is the predecessor of B2). Add a passthrough
-  // barrier after icmp inst of block B1.
-  BasicBlock *B2 = BB.getSinglePredecessor();
-  if (!B2)
-    return false;
-
+  // Check basic blocks, if two of them (say B1, B2) are using
+  // icmp instructions to generate conditions and one is the predecessor
+  // of another (e.g., B1 is the predecessor of B2). Add passthrough
+  // barriers after the icmp insts of blocks B1 and B2.
+  BasicBlock *B2 = &BB;
   BasicBlock *B1 = B2->getSinglePredecessor();
   if (!B1)
     return false;
 
-  Instruction *TI = B2->getTerminator();
-  auto *BI = dyn_cast<CondBrInst>(TI);
-  if (!BI)
+  Instruction *TI2 = B2->getTerminator();
+  auto *BI2 = dyn_cast<CondBrInst>(TI2);
+  if (!BI2)
     return false;
-  auto *Cond = dyn_cast<ICmpInst>(BI->getCondition());
-  if (!Cond || &*B2->getFirstNonPHIIt() != Cond)
+  auto *Cond2 = dyn_cast<ICmpInst>(BI2->getCondition());
+  if (!Cond2 || &*B2->getFirstNonPHIIt() != Cond2)
     return false;
-  Value *B2Op0 = Cond->getOperand(0);
-  auto Cond2Op = Cond->getPredicate();
+  Value *B2Op0 = Cond2->getOperand(0);
+  auto Cond2Op = Cond2->getPredicate();
 
-  TI = B1->getTerminator();
-  BI = dyn_cast<CondBrInst>(TI);
-  if (!BI)
+  Instruction *TI1 = B1->getTerminator();
+  auto *BI1 = dyn_cast<CondBrInst>(TI1);
+  if (!BI1)
     return false;
-  Cond = dyn_cast<ICmpInst>(BI->getCondition());
-  if (!Cond)
+  auto *Cond1 = dyn_cast<ICmpInst>(BI1->getCondition());
+  if (!Cond1)
     return false;
-  Value *B1Op0 = Cond->getOperand(0);
-  auto Cond1Op = Cond->getPredicate();
+  Value *B1Op0 = Cond1->getOperand(0);
+  auto Cond1Op = Cond1->getPredicate();
 
   if (B1Op0 != B2Op0)
     return false;
@@ -256,8 +256,8 @@ bool BPFAdjustOptImpl::serializeICMPCrossBB(BasicBlock &BB) {
     return false;
   }
 
-  PassThroughInfo Info(Cond, BI, 0);
-  PassThroughs.push_back(Info);
+  PassThroughs.emplace_back(Cond1, BI1, 0);
+  PassThroughs.emplace_back(Cond2, BI2, 0);
 
   return true;
 }
@@ -297,11 +297,7 @@ bool BPFAdjustOptImpl::avoidSpeculation(Instruction &I) {
   //     ... var ...
   bool isCandidate = false;
   SmallVector<PassThroughInfo, 4> Candidates;
-  for (User *U : I.users()) {
-    Instruction *Inst = dyn_cast<Instruction>(U);
-    if (!Inst)
-      continue;
-
+  for (Instruction *Inst : I.users()) {
     // May cover a little bit more than the
     // above pattern.
     if (auto *Icmp1 = dyn_cast<ICmpInst>(Inst)) {
@@ -358,18 +354,19 @@ bool BPFAdjustOptImpl::avoidSpeculation(Instruction &I) {
 }
 
 void BPFAdjustOptImpl::adjustBasicBlock(BasicBlock &BB) {
-  if (!DisableBPFserializeICMP && serializeICMPCrossBB(BB))
+  if (CLOpts.serialize_icmp && serializeICMPCrossBB(BB))
     return;
 }
 
 void BPFAdjustOptImpl::adjustInst(Instruction &I) {
-  if (!DisableBPFserializeICMP && serializeICMPInBB(I))
+  if (CLOpts.serialize_icmp && serializeICMPInBB(I))
     return;
-  if (!DisableBPFavoidSpeculation && avoidSpeculation(I))
+  if (CLOpts.avoid_speculation && avoidSpeculation(I))
     return;
 }
 
 PreservedAnalyses BPFAdjustOptPass::run(Module &M, ModuleAnalysisManager &AM) {
-  return BPFAdjustOptImpl(&M).run() ? PreservedAnalyses::none()
-                                    : PreservedAnalyses::all();
+  const auto &CLOpts = M.getContext().getLibraryOptions().get<BPFOptions>();
+  return BPFAdjustOptImpl(CLOpts, &M).run() ? PreservedAnalyses::none()
+                                            : PreservedAnalyses::all();
 }

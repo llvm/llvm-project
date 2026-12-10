@@ -16,7 +16,6 @@
 #include "llvm-pdbutil.h"
 
 #include "llvm/DebugInfo/PDB/ConcreteSymbolEnumerator.h"
-#include "llvm/DebugInfo/PDB/IPDBLineNumber.h"
 #include "llvm/DebugInfo/PDB/IPDBSession.h"
 #include "llvm/DebugInfo/PDB/PDBSymbolExe.h"
 #include "llvm/DebugInfo/PDB/PDBSymbolTypeArray.h"
@@ -275,8 +274,6 @@ void TypeDumper::start(const PDBSymbolExe &Exe) {
 }
 
 void TypeDumper::dump(const PDBSymbolTypeEnum &Symbol) {
-  assert(opts::pretty::Enums);
-
   EnumDumper Dumper(Printer);
   Dumper.start(Symbol);
 }
@@ -291,8 +288,6 @@ void TypeDumper::dump(const PDBSymbolTypeUDT &Symbol) {
 }
 
 void TypeDumper::dump(const PDBSymbolTypeTypedef &Symbol) {
-  assert(opts::pretty::Typedefs);
-
   TypedefDumper Dumper(Printer);
   Dumper.start(Symbol);
 }

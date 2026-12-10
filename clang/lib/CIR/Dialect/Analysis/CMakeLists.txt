@@ -1,13 +1,14 @@
 add_clang_library(MLIRCIRAnalysis
   CIRAliasAnalysis.cpp
   CIRBasicAliasAnalysis.cpp
-
-  DEPENDS
-  MLIRPtrMemorySpaceInterfacesIncGen
+  CIRConstantFolding.cpp
+  CIRFunctionExitAnalysis.cpp
+  CIRPointsToAnalysis.cpp
 
   LINK_LIBS PUBLIC
   MLIRCIR
   MLIRIR
   MLIRAnalysisBase
+  MLIRControlFlowInterfaces
   MLIRSideEffectInterfaces
 )

@@ -12,9 +12,12 @@
 //===----------------------------------------------------------------------===//
 
 #include "flang/Lower/MultiImageFortran.h"
+#include "flang/Evaluate/tools.h"
 #include "flang/Lower/AbstractConverter.h"
+#include "flang/Lower/ConvertExprToHLFIR.h"
 #include "flang/Lower/Support/Utils.h"
 #include "flang/Optimizer/Builder/FIRBuilder.h"
+#include "flang/Optimizer/Builder/HLFIRTools.h"
 #include "flang/Optimizer/Builder/MIFCommon.h"
 #include "flang/Optimizer/Builder/Todo.h"
 #include "flang/Parser/parse-tree.h"
@@ -476,12 +479,58 @@ mlir::Value Fortran::lower::genAllocateCoarray(
     uniqName = converter.mangleName(sym);
   mif::AllocCoarrayOp::create(builder, loc, addr, uniqName, lcobounds,
                               ucobounds, stat, errmsg);
+  if (const auto *details =
+          sym.GetUltimate()
+              .detailsIf<Fortran::semantics::ObjectEntityDetails>()) {
+    if (details->init()) {
+      Fortran::lower::SymMap symMap;
+      Fortran::lower::StatementContext stmtCtx;
+      hlfir::Entity initVal = Fortran::lower::convertExprToHLFIR(
+          loc, converter, *details->init(), symMap, stmtCtx);
+      hlfir::Entity base{addr};
+      base = hlfir::derefPointersAndAllocatables(loc, builder, base);
+      hlfir::AssignOp::create(builder, loc, initVal, base);
+      stmtCtx.finalizeAndPop();
+      // Insert post-init synchronization to prevent data races
+      // on subsequent cross-image coindexed access.
+      // TODO: Post-init synchronization for nonallocatable save coarrays can
+      //       and should easily be factored into a single synchronization at
+      //       startup.
+      mif::SyncAllOp::create(builder, loc, /*stat=*/mlir::Value{},
+                             /*errmsg=*/mlir::Value{});
+    }
+  }
+  if (hasStat)
+    return fir::LoadOp::create(builder, loc, stat);
   return stat;
+}
+
+/// Does any cobound of \p sym reference a variable or a function? Such
+/// cobounds are determined on entry to the procedure or BLOCK construct
+/// (F2023 8.5.6.3 p3) and cannot be evaluated at program startup.
+static bool
+hasCoboundsReferencingSymbols(const Fortran::semantics::Symbol &sym) {
+  const auto *object =
+      sym.GetUltimate().detailsIf<Fortran::semantics::ObjectEntityDetails>();
+  if (!object)
+    return false;
+  auto referencesSymbols = [](const Fortran::semantics::Bound &bound) {
+    const auto &expr = bound.GetExplicit();
+    return expr && !Fortran::evaluate::CollectSymbols(*expr).empty();
+  };
+  return llvm::any_of(object->coshape(),
+                      [&](const Fortran::semantics::ShapeSpec &spec) {
+                        return referencesSymbols(spec.lbound()) ||
+                               referencesSymbols(spec.ubound());
+                      });
 }
 
 void Fortran::lower::genAllocateNonAllocatableSaveCoarray(
     Fortran::lower::AbstractConverter &converter, mlir::Location loc,
     const semantics::Symbol &sym, mlir::Value addr) {
+  if (hasCoboundsReferencingSymbols(sym))
+    TODO(loc, "coarray: SAVE coarray with cobounds referencing variables or "
+              "functions");
   fir::FirOpBuilder &builder = converter.getFirOpBuilder();
   mlir::ModuleOp mod = builder.getModule();
   mlir::IRMapping mapping;
@@ -519,4 +568,100 @@ fir::ExtendedValue Fortran::lower::CoarrayExprHelper::genAddr(
 fir::ExtendedValue Fortran::lower::CoarrayExprHelper::genValue(
     const Fortran::evaluate::CoarrayRef &expr) {
   TODO(converter.getCurrentLocation(), "coarray: coarray value");
+}
+
+//===----------------------------------------------------------------------===//
+// EVENT and NOTIFY statements
+//===----------------------------------------------------------------------===//
+
+void Fortran::lower::genNotifyWaitStatement(
+    Fortran::lower::AbstractConverter &converter,
+    const Fortran::parser::NotifyWaitStmt &) {
+  TODO(converter.getCurrentLocation(), "coarray: NOTIFY WAIT runtime");
+}
+
+void Fortran::lower::genEventPostStatement(
+    Fortran::lower::AbstractConverter &converter,
+    const Fortran::parser::EventPostStmt &stmt) {
+  converter.checkCoarrayEnabled();
+  mlir::Location loc = converter.getCurrentLocation();
+  fir::FirOpBuilder &builder = converter.getFirOpBuilder();
+  Fortran::lower::StatementContext stmtCtx;
+
+  // Handle STAT and ERRMSG values
+  const std::list<Fortran::parser::StatOrErrmsg> &statOrErrList =
+      std::get<std::list<Fortran::parser::StatOrErrmsg>>(stmt.t);
+  auto [statAddr, errMsgAddr] = converter.genStatAndErrmsg(loc, statOrErrList);
+
+  // Handle EVENT-VAR and IMAGE_NUMBER
+  auto eventExpr = Fortran::semantics::GetExpr(
+      std::get<Fortran::parser::EventVariable>(stmt.t));
+  mlir::Value event = fir::getBase(
+      converter.genExprBox(loc, *eventExpr, stmtCtx, /*allowCoarray=*/true));
+  llvm::SmallVector<mlir::Value> cosubscripts;
+  if (auto coref{evaluate::ExtractCoarrayRef(eventExpr)}) {
+    cosubscripts =
+        Fortran::lower::getCosubscripts(converter, loc, coref.value());
+    if (coref->stat().has_value())
+      TODO(loc, "event post: event variable with STAT= specifier.");
+    if (coref->team().has_value())
+      TODO(loc, "event post: event variable image selector with TEAM= or "
+                "TEAM_NUMBER= specifier.");
+    if (coref->notify().has_value())
+      mlir::emitError(loc,
+                      "event post: NOTIFY= specifier forbidden in event post.");
+  }
+
+  mif::EventPostOp::create(builder, loc, event, cosubscripts, statAddr,
+                           errMsgAddr);
+}
+
+void Fortran::lower::genEventWaitStatement(
+    Fortran::lower::AbstractConverter &converter,
+    const Fortran::parser::EventWaitStmt &stmt) {
+  converter.checkCoarrayEnabled();
+  fir::FirOpBuilder &builder = converter.getFirOpBuilder();
+  mlir::Location loc = converter.getCurrentLocation();
+  Fortran::lower::StatementContext stmtCtx;
+
+  // Handle STAT ,ERRMSG and UNTIL_COUNT
+  mlir::Value statAddr, errMsg, untilCount;
+  const auto &eventSpecList =
+      std::get<std::list<Fortran::parser::EventWaitSpec>>(stmt.t);
+  for (const Fortran::parser::EventWaitSpec &eventSpec : eventSpecList) {
+    std::visit(
+        Fortran::common::visitors{
+            [&](const Fortran::parser::StatOrErrmsg &statOrErr) {
+              std::visit(
+                  Fortran::common::visitors{
+                      [&](const Fortran::parser::StatVariable &statVar) {
+                        statAddr = fir::getBase(converter.genExprAddr(
+                            loc, Fortran::semantics::GetExpr(statVar),
+                            stmtCtx));
+                      },
+                      [&](const Fortran::parser::MsgVariable &errMsgVar) {
+                        const Fortran::semantics::SomeExpr *expr =
+                            Fortran::semantics::GetExpr(errMsgVar);
+                        errMsg = fir::getBase(
+                            converter.genExprBox(loc, *expr, stmtCtx));
+                      },
+                  },
+                  statOrErr.u);
+            },
+            [&](const Fortran::parser::ScalarIntExpr &untilCountVar) {
+              untilCount = fir::getBase(converter.genExprValue(
+                  loc, Fortran::semantics::GetExpr(untilCountVar), stmtCtx));
+            },
+        },
+        eventSpec.u);
+  }
+
+  // Handle EVENT-VAR
+  auto eventExpr = Fortran::semantics::GetExpr(
+      std::get<Fortran::parser::EventVariable>(stmt.t));
+  mlir::Value eventVar = fir::getBase(
+      converter.genExprAddr(loc, *eventExpr, stmtCtx, /*allowCoarray=*/true));
+
+  mif::EventWaitOp::create(builder, loc, eventVar, untilCount, statAddr,
+                           errMsg);
 }

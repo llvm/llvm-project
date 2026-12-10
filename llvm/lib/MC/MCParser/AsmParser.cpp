@@ -48,7 +48,6 @@
 #include "llvm/MC/MCValue.h"
 #include "llvm/Support/Base64.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MD5.h"
 #include "llvm/Support/MathExtras.h"
@@ -137,7 +136,7 @@ private:
   StringMap<ExtensionDirectiveHandler> ExtensionDirectiveMap;
 
   /// Stack of active macro instantiations.
-  std::vector<MacroInstantiation*> ActiveMacros;
+  std::vector<std::unique_ptr<MacroInstantiation>> ActiveMacros;
 
   /// List of bodies of anonymous macros.
   std::deque<MCAsmMacro> MacroLikeBodies;
@@ -757,12 +756,6 @@ public:
 
 } // end anonymous namespace
 
-namespace llvm {
-
-extern cl::opt<unsigned> AsmMacroMaxNestingDepth;
-
-} // end namespace llvm
-
 AsmParser::AsmParser(SourceMgr &SM, MCContext &Ctx, MCStreamer &Out,
                      const MCAsmInfo &MAI, unsigned CB = 0)
     : MCAsmParser(Ctx, Out, SM, MAI), CurBuffer(CB ? CB : SM.getMainFileID()),
@@ -829,7 +822,7 @@ AsmParser::~AsmParser() {
 
 void AsmParser::printMacroInstantiations() {
   // Print the active macro instantiation stack.
-  for (MacroInstantiation *M : reverse(ActiveMacros))
+  for (const auto &M : reverse(ActiveMacros))
     printMessage(M->InstantiationLoc, SourceMgr::DK_Note,
                  "while in macro instantiation");
 }
@@ -2835,7 +2828,7 @@ bool AsmParser::parseMacroArguments(const MCAsmMacro *M,
 bool AsmParser::handleMacroEntry(MCAsmMacro *M, SMLoc NameLoc) {
   // Arbitrarily limit macro nesting depth (default matches 'as'). We can
   // eliminate this, although we should protect against infinite loops.
-  unsigned MaxNestingDepth = AsmMacroMaxNestingDepth;
+  unsigned MaxNestingDepth = MAI.getAsmMacroMaxNestingDepth();
   if (ActiveMacros.size() == MaxNestingDepth) {
     std::ostringstream MaxNestingDepthError;
     MaxNestingDepthError << "macros cannot be nested more than "
@@ -2868,9 +2861,9 @@ bool AsmParser::handleMacroEntry(MCAsmMacro *M, SMLoc NameLoc) {
 
   // Create the macro instantiation object and add to the current macro
   // instantiation stack.
-  MacroInstantiation *MI = new MacroInstantiation{
-      NameLoc, CurBuffer, getTok().getLoc(), TheCondStack.size()};
-  ActiveMacros.push_back(MI);
+  ActiveMacros.push_back(
+      std::make_unique<MacroInstantiation>(MacroInstantiation{
+          NameLoc, CurBuffer, getTok().getLoc(), TheCondStack.size()}));
 
   ++NumOfMacroInstantiations;
 
@@ -2892,7 +2885,6 @@ void AsmParser::handleMacroExit() {
     Lex();
 
   // Pop the instantiation entry.
-  delete ActiveMacros.back();
   ActiveMacros.pop_back();
 }
 
@@ -3489,7 +3481,7 @@ bool AsmParser::parseDirectiveAlign(bool IsPow2, uint8_t ValueSize) {
 
   // Check whether we should use optimal code alignment for this .align
   // directive.
-  if (MAI.useCodeAlign(*Section) && !HasFillExpr) {
+  if (Section->isText() && !HasFillExpr) {
     getStreamer().emitCodeAlignment(Align(Alignment),
                                     getTargetParser().getSTI(), MaxBytesToFill);
   } else {
@@ -5813,9 +5805,9 @@ void AsmParser::instantiateMacroLikeBody(MCAsmMacro *M, SMLoc DirectiveLoc,
 
   // Create the macro instantiation object and add to the current macro
   // instantiation stack.
-  MacroInstantiation *MI = new MacroInstantiation{
-      DirectiveLoc, CurBuffer, getTok().getLoc(), TheCondStack.size()};
-  ActiveMacros.push_back(MI);
+  ActiveMacros.push_back(
+      std::make_unique<MacroInstantiation>(MacroInstantiation{
+          DirectiveLoc, CurBuffer, getTok().getLoc(), TheCondStack.size()}));
 
   // Jump to the macro instantiation and prime the lexer.
   CurBuffer = SrcMgr.AddNewSourceBuffer(std::move(Instantiation), SMLoc());

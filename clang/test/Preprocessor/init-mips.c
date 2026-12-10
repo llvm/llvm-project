@@ -1671,6 +1671,198 @@
 // MIPS-ARCH-I6500:#define __mips_isa_rev 6
 // MIPS-ARCH-I6500:#define __mips_nan2008 1
 
+// RUN: %clang_cc1 -E -dM -ffreestanding -triple=mips-none-none \
+// RUN:            -target-cpu mips1 < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-ARCH-1 %s
+//
+// MIPS-ARCH-1:#define _MIPS_ARCH "mips1"
+// MIPS-ARCH-1:#define _MIPS_ARCH_MIPS1 1
+// MIPS-ARCH-1:#define _MIPS_ISA _MIPS_ISA_MIPS1
+// MIPS-ARCH-1:#define __mips 1
+// MIPS-ARCH-1-NOT:#define __mips_isa_rev {{.*}}
+
+// RUN: %clang_cc1 -E -dM -ffreestanding -triple=mips-none-none \
+// RUN:            -target-cpu r2000 < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-ARCH-R2000 %s
+//
+// MIPS-ARCH-R2000:#define _MIPS_ARCH "r2000"
+// MIPS-ARCH-R2000:#define _MIPS_ARCH_R2000 1
+// MIPS-ARCH-R2000:#define _MIPS_ISA _MIPS_ISA_MIPS1
+// MIPS-ARCH-R2000:#define __mips 1
+// MIPS-ARCH-R2000-NOT:#define __mips_isa_rev {{.*}}
+
+// RUN: %clang_cc1 -E -dM -ffreestanding -triple=mips-none-none \
+// RUN:            -target-cpu r3000 < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-ARCH-R3000 %s
+//
+// MIPS-ARCH-R3000:#define _MIPS_ARCH "r3000"
+// MIPS-ARCH-R3000:#define _MIPS_ARCH_R3000 1
+// MIPS-ARCH-R3000:#define _MIPS_ISA _MIPS_ISA_MIPS1
+// MIPS-ARCH-R3000:#define __mips 1
+// MIPS-ARCH-R3000-NOT:#define __mips_isa_rev {{.*}}
+
+// RUN: %clang_cc1 -E -dM -ffreestanding -triple=mips-none-none \
+// RUN:            -target-cpu mips2 < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-ARCH-2 %s
+//
+// MIPS-ARCH-2:#define _MIPS_ARCH "mips2"
+// MIPS-ARCH-2:#define _MIPS_ARCH_MIPS2 1
+// MIPS-ARCH-2:#define _MIPS_ISA _MIPS_ISA_MIPS2
+// MIPS-ARCH-2:#define __mips 2
+// MIPS-ARCH-2-NOT:#define __mips_isa_rev {{.*}}
+
+// RUN: %clang_cc1 -E -dM -ffreestanding -triple=mips-none-none \
+// RUN:            -target-cpu r6000 < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-ARCH-R6000 %s
+//
+// MIPS-ARCH-R6000:#define _MIPS_ARCH "r6000"
+// MIPS-ARCH-R6000:#define _MIPS_ARCH_R6000 1
+// MIPS-ARCH-R6000:#define _MIPS_ISA _MIPS_ISA_MIPS2
+// MIPS-ARCH-R6000:#define __mips 2
+// MIPS-ARCH-R6000-NOT:#define __mips_isa_rev {{.*}}
+
+// RUN: %clang_cc1 -E -dM -ffreestanding -triple=mips64-none-none \
+// RUN:            -target-cpu mips3 < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-ARCH-3 %s
+//
+// MIPS-ARCH-3:#define _MIPS_ARCH "mips3"
+// MIPS-ARCH-3:#define _MIPS_ARCH_MIPS3 1
+// MIPS-ARCH-3:#define _MIPS_ISA _MIPS_ISA_MIPS3
+// MIPS-ARCH-3:#define __mips 3
+// MIPS-ARCH-3:#define __mips64 1
+// MIPS-ARCH-3-NOT:#define __mips_isa_rev {{.*}}
+
+// RUN: %clang_cc1 -E -dM -ffreestanding -triple=mips64-none-none \
+// RUN:            -target-cpu r4000 < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-ARCH-R4000 %s
+//
+// MIPS-ARCH-R4000:#define _MIPS_ARCH "r4000"
+// MIPS-ARCH-R4000:#define _MIPS_ARCH_R4000 1
+// MIPS-ARCH-R4000:#define _MIPS_ISA _MIPS_ISA_MIPS3
+// MIPS-ARCH-R4000:#define __mips 3
+// MIPS-ARCH-R4000:#define __mips64 1
+// MIPS-ARCH-R4000-NOT:#define __mips_isa_rev {{.*}}
+
+// RUN: %clang_cc1 -E -dM -ffreestanding -triple=mips64-none-none \
+// RUN:            -target-cpu r4400 < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-ARCH-R4400 %s
+//
+// MIPS-ARCH-R4400:#define _MIPS_ARCH "r4400"
+// MIPS-ARCH-R4400:#define _MIPS_ARCH_R4400 1
+// MIPS-ARCH-R4400:#define _MIPS_ISA _MIPS_ISA_MIPS3
+// MIPS-ARCH-R4400:#define __mips 3
+// MIPS-ARCH-R4400:#define __mips64 1
+// MIPS-ARCH-R4400-NOT:#define __mips_isa_rev {{.*}}
+
+// RUN: %clang_cc1 -E -dM -ffreestanding -triple=mips64-none-none \
+// RUN:            -target-cpu r4600 < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-ARCH-R4600 %s
+//
+// MIPS-ARCH-R4600:#define _MIPS_ARCH "r4600"
+// MIPS-ARCH-R4600:#define _MIPS_ARCH_R4600 1
+// MIPS-ARCH-R4600:#define _MIPS_ISA _MIPS_ISA_MIPS3
+// MIPS-ARCH-R4600:#define __mips 3
+// MIPS-ARCH-R4600:#define __mips64 1
+// MIPS-ARCH-R4600-NOT:#define __mips_isa_rev {{.*}}
+
+// RUN: %clang_cc1 -E -dM -ffreestanding -triple=mips64-none-none \
+// RUN:            -target-cpu orion < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-ARCH-ORION %s
+//
+// MIPS-ARCH-ORION:#define _MIPS_ARCH "orion"
+// MIPS-ARCH-ORION:#define _MIPS_ARCH_ORION 1
+// MIPS-ARCH-ORION:#define _MIPS_ISA _MIPS_ISA_MIPS3
+// MIPS-ARCH-ORION:#define __mips 3
+// MIPS-ARCH-ORION:#define __mips64 1
+// MIPS-ARCH-ORION-NOT:#define __mips_isa_rev {{.*}}
+
+// RUN: %clang_cc1 -E -dM -ffreestanding -triple=mips64-none-none \
+// RUN:            -target-cpu r4700 < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-ARCH-R4700 %s
+//
+// MIPS-ARCH-R4700:#define _MIPS_ARCH "r4700"
+// MIPS-ARCH-R4700:#define _MIPS_ARCH_R4700 1
+// MIPS-ARCH-R4700:#define _MIPS_ISA _MIPS_ISA_MIPS3
+// MIPS-ARCH-R4700:#define __mips 3
+// MIPS-ARCH-R4700:#define __mips64 1
+// MIPS-ARCH-R4700-NOT:#define __mips_isa_rev {{.*}}
+
+// RUN: %clang_cc1 -E -dM -ffreestanding -triple=mips64-none-none \
+// RUN:            -target-cpu vr4300 < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-ARCH-VR4300 %s
+//
+// MIPS-ARCH-VR4300:#define _MIPS_ARCH "vr4300"
+// MIPS-ARCH-VR4300:#define _MIPS_ARCH_VR4300 1
+// MIPS-ARCH-VR4300:#define _MIPS_ISA _MIPS_ISA_MIPS3
+// MIPS-ARCH-VR4300:#define __mips 3
+// MIPS-ARCH-VR4300:#define __mips64 1
+// MIPS-ARCH-VR4300-NOT:#define __mips_isa_rev {{.*}}
+
+// RUN: %clang_cc1 -E -dM -ffreestanding -triple=mips64-none-none \
+// RUN:            -target-cpu loongson2e < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-ARCH-LOONGSON2E %s
+//
+// MIPS-ARCH-LOONGSON2E:#define _MIPS_ARCH "loongson2e"
+// MIPS-ARCH-LOONGSON2E:#define _MIPS_ARCH_LOONGSON2E 1
+// MIPS-ARCH-LOONGSON2E:#define _MIPS_ISA _MIPS_ISA_MIPS3
+// MIPS-ARCH-LOONGSON2E:#define __mips 3
+// MIPS-ARCH-LOONGSON2E:#define __mips64 1
+// MIPS-ARCH-LOONGSON2E-NOT:#define __mips_isa_rev {{.*}}
+
+// RUN: %clang_cc1 -E -dM -ffreestanding -triple=mips64-none-none \
+// RUN:            -target-cpu loongson2f < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-ARCH-LOONGSON2F %s
+//
+// MIPS-ARCH-LOONGSON2F:#define _MIPS_ARCH "loongson2f"
+// MIPS-ARCH-LOONGSON2F:#define _MIPS_ARCH_LOONGSON2F 1
+// MIPS-ARCH-LOONGSON2F:#define _MIPS_ISA _MIPS_ISA_MIPS3
+// MIPS-ARCH-LOONGSON2F:#define __mips 3
+// MIPS-ARCH-LOONGSON2F:#define __mips64 1
+// MIPS-ARCH-LOONGSON2F-NOT:#define __mips_isa_rev {{.*}}
+
+// RUN: %clang_cc1 -E -dM -ffreestanding -triple=mips64-none-none \
+// RUN:            -target-cpu mips4 < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-ARCH-4 %s
+//
+// MIPS-ARCH-4:#define _MIPS_ARCH "mips4"
+// MIPS-ARCH-4:#define _MIPS_ARCH_MIPS4 1
+// MIPS-ARCH-4:#define _MIPS_ISA _MIPS_ISA_MIPS4
+// MIPS-ARCH-4:#define __mips 4
+// MIPS-ARCH-4:#define __mips64 1
+// MIPS-ARCH-4-NOT:#define __mips_isa_rev {{.*}}
+
+// RUN: %clang_cc1 -E -dM -ffreestanding -triple=mips64-none-none \
+// RUN:            -target-cpu mips5 < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-ARCH-5 %s
+//
+// MIPS-ARCH-5:#define _MIPS_ARCH "mips5"
+// MIPS-ARCH-5:#define _MIPS_ARCH_MIPS5 1
+// MIPS-ARCH-5:#define _MIPS_ISA _MIPS_ISA_MIPS5
+// MIPS-ARCH-5:#define __mips 5
+// MIPS-ARCH-5:#define __mips64 1
+// MIPS-ARCH-5-NOT:#define __mips_isa_rev {{.*}}
+
+// RUN: %clang_cc1 -E -dM -ffreestanding -triple=mipsel-none-none \
+// RUN:            -target-cpu r5900 < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-ARCH-R5900 %s
+//
+// MIPS-ARCH-R5900:#define _MIPS_ARCH "r5900"
+// MIPS-ARCH-R5900:#define _MIPS_ARCH_R5900 1
+// MIPS-ARCH-R5900:#define _MIPS_ISA _MIPS_ISA_MIPS3
+// MIPS-ARCH-R5900:#define __mips 3
+// MIPS-ARCH-R5900-NOT:#define __mips_isa_rev {{.*}}
+
+// A MIPS64 CPU with the O32 ABI is still MIPS64.
+//
+// RUN: %clang_cc1 -E -dM -ffreestanding -triple=mips64-none-none \
+// RUN:            -target-abi o32 -target-cpu mips64r2 < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-ARCH-64R2-O32 %s
+//
+// MIPS-ARCH-64R2-O32:#define _MIPS_ISA _MIPS_ISA_MIPS64
+// MIPS-ARCH-64R2-O32:#define __mips 64
+// MIPS-ARCH-64R2-O32-NOT:#define __mips64 {{.*}}
+// MIPS-ARCH-64R2-O32:#define __mips_isa_rev 2
+
 // Check MIPS float ABI macros
 //
 // RUN: %clang_cc1 -E -dM -ffreestanding \
@@ -1861,6 +2053,58 @@
 // MIPS-XXR6:#define __mips_fpr 64
 // MIPS-XXR6:#define __mips_nan2008 1
 
+// Before MIPS32, the odd FPRs can't be used for single-precision arithmetic
+// when the FPRs are 32 bits wide, unless -modd-spreg is given. The R5900 has
+// 32 single-precision FPRs.
+//
+// RUN: %clang_cc1 -target-cpu mips1 \
+// RUN:   -E -dM -triple=mips-none-none < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix SPFPSET-16 %s
+// RUN: %clang_cc1 -target-cpu mips1 -target-feature +single-float \
+// RUN:   -E -dM -triple=mips-none-none < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix SPFPSET-16 %s
+// RUN: %clang_cc1 -target-cpu mips1 -target-feature +soft-float \
+// RUN:   -E -dM -triple=mips-none-none < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix SPFPSET-16 %s
+// RUN: %clang_cc1 -target-cpu mips2 -target-feature -fp64 \
+// RUN:   -E -dM -triple=mips-none-none < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix SPFPSET-16 %s
+// RUN: %clang_cc1 -target-cpu mips4 -target-feature -fp64 \
+// RUN:   -E -dM -triple=mips-none-none < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix SPFPSET-16 %s
+// SPFPSET-16:#define _MIPS_SPFPSET 16
+//
+// RUN: %clang_cc1 -target-cpu mips3 \
+// RUN:   -E -dM -triple=mips64-none-none < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix SPFPSET-32 %s
+// RUN: %clang_cc1 -target-cpu mips1 -target-feature -nooddspreg \
+// RUN:   -E -dM -triple=mips-none-none < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix SPFPSET-32 %s
+// RUN: %clang_cc1 -target-cpu r5900 -target-feature -fp64 \
+// RUN:   -E -dM -triple=mipsel-none-none < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix SPFPSET-32 %s
+// SPFPSET-32:#define _MIPS_SPFPSET 32
+
+// MIPS I and the R5900 have no ll and sc, so atomic operations are libcalls.
+//
+// RUN: %clang_cc1 -target-cpu mips1 \
+// RUN:   -E -dM -triple=mips-none-none < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix NO-LLSC %s
+// RUN: %clang_cc1 -target-cpu r5900 \
+// RUN:   -E -dM -triple=mipsel-none-none < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix NO-LLSC %s
+// RUN: %clang_cc1 -target-cpu r5900 -target-abi n64 \
+// RUN:   -E -dM -triple=mips64el-none-none < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix NO-LLSC %s
+// NO-LLSC:#define __CLANG_ATOMIC_INT_LOCK_FREE 1
+// NO-LLSC-NOT:#define __GCC_HAVE_SYNC_COMPARE_AND_SWAP_{{[0-9]}} 1
+//
+// RUN: %clang_cc1 -target-cpu mips2 \
+// RUN:   -E -dM -triple=mips-none-none < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix LLSC %s
+// LLSC:#define __CLANG_ATOMIC_INT_LOCK_FREE 2
+// LLSC:#define __GCC_HAVE_SYNC_COMPARE_AND_SWAP_4 1
+
 // RUN: %clang_cc1 -target-cpu mips32 \
 // RUN:   -E -dM -triple=mips-unknown-netbsd -mrelocation-model pic < /dev/null \
 // RUN:   | FileCheck -match-full-lines -check-prefix MIPS-ABICALLS-NETBSD %s
@@ -1899,3 +2143,103 @@
 // RUN:   -check-prefix MIPS-ABICALLS-OPENBSD64 %s
 // MIPS-ABICALLS-OPENBSD64: #define __ABICALLS__ 1
 // MIPS-ABICALLS-OPENBSD64: #define __mips_abicalls 1
+
+// Like GCC, R3000 and R4000 give the register size.
+// RUN: %clang_cc1 -E -dM -triple=mips-none-none < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-R3000 %s
+// MIPS-R3000:#define R3000 1
+// MIPS-R3000:#define _R3000 1
+// MIPS-R3000:#define __R3000 1
+// MIPS-R3000:#define __R3000__ 1
+// MIPS-R3000-NOT:#define {{.*}}R4000
+// RUN: %clang_cc1 -E -dM -triple=mips64-none-none < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-R4000 %s
+// MIPS-R4000-NOT:#define {{.*}}R3000
+// MIPS-R4000:#define R4000 1
+// MIPS-R4000:#define _R4000 1
+// MIPS-R4000:#define __R4000 1
+// MIPS-R4000:#define __R4000__ 1
+// RUN: %clang_cc1 -std=c99 -E -dM -triple=mips-none-none < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-R3000-ISO %s
+// MIPS-R3000-ISO-NOT:#define R3000 1
+// MIPS-R3000-ISO:#define _R3000 1
+// MIPS-R3000-ISO:#define __R3000 1
+// MIPS-R3000-ISO:#define __R3000__ 1
+// RUN: %clang_cc1 -std=c99 -E -dM -triple=mips64-none-none < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-R4000-ISO %s
+// MIPS-R4000-ISO-NOT:#define R4000 1
+// MIPS-R4000-ISO:#define _R4000 1
+// MIPS-R4000-ISO:#define __R4000 1
+// MIPS-R4000-ISO:#define __R4000__ 1
+
+// Like GCC, _MIPS_TUNE is the same as _MIPS_ARCH.
+// RUN: %clang_cc1 -target-cpu octeon+ -E -dM -triple=mips64-none-none \
+// RUN:   < /dev/null | FileCheck -match-full-lines -check-prefix MIPS-TUNE %s
+// MIPS-TUNE:#define _MIPS_ARCH "octeon+"
+// MIPS-TUNE:#define _MIPS_ARCH_OCTEONP 1
+// MIPS-TUNE:#define _MIPS_TUNE "octeon+"
+// MIPS-TUNE:#define _MIPS_TUNE_OCTEONP 1
+
+// The language being compiled.
+// RUN: %clang_cc1 -E -dM -triple=mips-none-none < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-LANG-C %s
+// MIPS-LANG-C:#define LANGUAGE_C 1
+// MIPS-LANG-C:#define _LANGUAGE_C 1
+// MIPS-LANG-C:#define __LANGUAGE_C 1
+// MIPS-LANG-C:#define __LANGUAGE_C__ 1
+// MIPS-LANG-C-NOT:#define {{.*}}LANGUAGE_{{(C_PLUS_PLUS|ASSEMBLY|OBJECTIVE_C)}}
+// RUN: %clang_cc1 -x c++ -E -dM -triple=mips-none-none < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-LANG-CXX %s
+// MIPS-LANG-CXX-NOT:#define {{.*}}LANGUAGE_C {{.*}}
+// MIPS-LANG-CXX:#define _LANGUAGE_C_PLUS_PLUS 1
+// MIPS-LANG-CXX:#define __LANGUAGE_C_PLUS_PLUS 1
+// MIPS-LANG-CXX:#define __LANGUAGE_C_PLUS_PLUS__ 1
+// RUN: %clang_cc1 -x assembler-with-cpp -E -dM -triple=mips-none-none \
+// RUN:   < /dev/null | FileCheck -match-full-lines -check-prefix MIPS-LANG-ASM %s
+// MIPS-LANG-ASM:#define LANGUAGE_ASSEMBLY 1
+// MIPS-LANG-ASM:#define _LANGUAGE_ASSEMBLY 1
+// MIPS-LANG-ASM:#define __LANGUAGE_ASSEMBLY 1
+// MIPS-LANG-ASM:#define __LANGUAGE_ASSEMBLY__ 1
+// MIPS-LANG-ASM-NOT:#define {{.*}}LANGUAGE_C
+// RUN: %clang_cc1 -x objective-c -E -dM -triple=mips-none-none < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-LANG-OBJC %s
+// MIPS-LANG-OBJC:#define LANGUAGE_C 1
+// MIPS-LANG-OBJC:#define _LANGUAGE_C 1
+// MIPS-LANG-OBJC:#define _LANGUAGE_OBJECTIVE_C 1
+// MIPS-LANG-OBJC:#define __LANGUAGE_C 1
+// MIPS-LANG-OBJC:#define __LANGUAGE_C__ 1
+// MIPS-LANG-OBJC:#define __LANGUAGE_OBJECTIVE_C 1
+
+// __mips_no_lxc1_sxc1 and __mips_no_madd4 without the MIPS IV FP
+// instructions.
+// RUN: %clang_cc1 -target-cpu mips3 -E -dM -triple=mips-none-none \
+// RUN:   < /dev/null | FileCheck -match-full-lines -check-prefix MIPS-NO-FP4 %s
+// RUN: %clang_cc1 -target-cpu mips32 -E -dM -triple=mips-none-none \
+// RUN:   < /dev/null | FileCheck -match-full-lines -check-prefix MIPS-NO-FP4 %s
+// RUN: %clang_cc1 -target-cpu mips32r6 -E -dM -triple=mips-none-none \
+// RUN:   < /dev/null | FileCheck -match-full-lines -check-prefix MIPS-NO-FP4 %s
+// MIPS-NO-FP4:#define __mips_no_lxc1_sxc1 1
+// MIPS-NO-FP4:#define __mips_no_madd4 1
+// RUN: %clang_cc1 -target-cpu mips4 -E -dM -triple=mips64-none-none \
+// RUN:   < /dev/null | FileCheck -match-full-lines -check-prefix MIPS-FP4 %s
+// RUN: %clang_cc1 -target-cpu mips64 -E -dM -triple=mips64-none-none \
+// RUN:   < /dev/null | FileCheck -match-full-lines -check-prefix MIPS-FP4 %s
+// RUN: %clang_cc1 -target-cpu mips32r2 -E -dM -triple=mips-none-none \
+// RUN:   < /dev/null | FileCheck -match-full-lines -check-prefix MIPS-FP4 %s
+// MIPS-FP4-NOT:#define __mips_no_lxc1_sxc1 1
+// MIPS-FP4-NOT:#define __mips_no_madd4 1
+
+// __mips_strict_alignment before R6, and __mips_msa_width with MSA.
+// RUN: %clang_cc1 -target-cpu mips32r2 -E -dM -triple=mips-none-none \
+// RUN:   < /dev/null | FileCheck -match-full-lines -check-prefix MIPS-STRICT %s
+// MIPS-STRICT:#define __mips_strict_alignment 1
+// RUN: %clang_cc1 -target-cpu mips32r6 -E -dM -triple=mips-none-none \
+// RUN:   < /dev/null | FileCheck -match-full-lines -check-prefix MIPS-NOSTRICT %s
+// MIPS-NOSTRICT-NOT:#define __mips_strict_alignment 1
+// RUN: %clang_cc1 -target-cpu mips32r6 -target-feature +strict-align -E -dM \
+// RUN:   -triple=mips-none-none < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-STRICT %s
+// RUN: %clang_cc1 -target-feature +msa -target-feature +fp64 -E -dM \
+// RUN:   -triple=mips-none-none < /dev/null \
+// RUN:   | FileCheck -match-full-lines -check-prefix MIPS-MSA-WIDTH %s
+// MIPS-MSA-WIDTH:#define __mips_msa_width 128

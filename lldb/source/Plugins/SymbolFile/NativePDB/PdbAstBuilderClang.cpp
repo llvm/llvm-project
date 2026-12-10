@@ -348,14 +348,12 @@ PdbAstBuilderClang::CreateDeclInfoForUndecoratedName(llvm::StringRef name) {
 
   // It might be a class name, try that first.
   std::vector<TypeIndex> types = index.tpi().findRecordsByName(scope_name);
-  while (!types.empty()) {
-    clang::QualType qt = GetOrCreateClangType(types.back());
+  for (TypeIndex ti : llvm::reverse(types)) {
+    clang::QualType qt = GetOrCreateClangType(ti);
     if (qt.isNull())
       continue;
-    clang::TagDecl *tag = qt->getAsTagDecl();
-    if (tag)
+    if (clang::TagDecl *tag = qt->getAsTagDecl())
       return {clang::TagDecl::castToDeclContext(tag), std::string(uname)};
-    types.pop_back();
   }
 
   // If that fails, treat it as a series of namespaces.
@@ -697,18 +695,19 @@ PdbAstBuilderClang::CreateModifierType(const ModifierRecord &modifier) {
   return unmodified_type;
 }
 
-clang::QualType PdbAstBuilderClang::CreateRecordType(PdbTypeSymId id,
-                                                     const TagRecord &record) {
+clang::QualType
+PdbAstBuilderClang::CreateRecordType(PdbTypeSymId id,
+                                     const CVTagRecord &record) {
   clang::DeclContext *context = nullptr;
   std::string uname;
-  std::tie(context, uname) = CreateDeclInfoForType(record, id.index);
+  std::tie(context, uname) = CreateDeclInfoForType(record.asTag(), id.index);
   if (!context)
     return {};
 
-  clang::TagTypeKind ttk = TranslateUdtKind(record);
+  clang::TagTypeKind ttk = TranslateUdtKind(record.asTag());
   ClangASTMetadata metadata;
   metadata.SetUserID(toOpaqueUid(id));
-  metadata.SetIsDynamicCXXType(false);
+  metadata.SetIsDynamicCXXType(IsDynamicTagRecord(record));
 
   CompilerType ct = m_clang.CreateRecordType(
       context, OptionalClangModuleID(), uname, llvm::to_underlying(ttk),
@@ -897,11 +896,9 @@ clang::QualType PdbAstBuilderClang::CreateType(PdbTypeSymId type) {
 
   if (IsTagRecord(cvt)) {
     CVTagRecord tag = CVTagRecord::create(cvt);
-    if (tag.kind() == CVTagRecord::Union)
-      return CreateRecordType(type.index, tag.asUnion());
     if (tag.kind() == CVTagRecord::Enum)
       return CreateEnumType(type.index, tag.asEnum());
-    return CreateRecordType(type.index, tag.asClass());
+    return CreateRecordType(type.index, tag);
   }
 
   if (cvt.kind() == LF_ARRAY) {
@@ -913,6 +910,17 @@ clang::QualType PdbAstBuilderClang::CreateType(PdbTypeSymId type) {
       return {};
     }
     return CreateArrayType(ar);
+  }
+
+  if (cvt.kind() == LF_ALIAS) {
+    AliasRecord ar;
+    llvm::Error err = TypeDeserializer::deserializeAs<AliasRecord>(cvt, ar);
+    if (err) {
+      LLDB_LOG_ERROR(GetLog(LLDBLog::Symbols), std::move(err),
+                     "Failed to deserialize {1} as Alias: {0}", type.index);
+      return {};
+    }
+    return CreateAliasType(type, ar);
   }
 
   if (cvt.kind() == LF_PROCEDURE) {
@@ -989,6 +997,13 @@ clang::QualType PdbAstBuilderClang::GetOrCreateClangType(PdbTypeSymId type) {
     DeclStatus &status = m_decl_to_status[tag];
     status.uid = uid;
     status.resolved = false;
+
+    if (auto *enum_decl = llvm::dyn_cast<clang::EnumDecl>(tag)) {
+      if (!CompleteTagDecl(*enum_decl)) {
+        TypeSystemClang::CompleteTagDeclarationDefinition(ToCompilerType(qt));
+        m_decl_to_status[enum_decl].resolved = true;
+      }
+    }
   }
   return qt;
 }
@@ -1433,7 +1448,7 @@ clang::QualType PdbAstBuilderClang::CreateEnumType(PdbTypeSymId id,
   Declaration declaration;
   CompilerType enum_ct = m_clang.CreateEnumerationType(
       uname, decl_context, OptionalClangModuleID(), declaration,
-      ToCompilerType(underlying_type), er.isScoped());
+      ToCompilerType(underlying_type), /*is_scoped=*/false);
 
   TypeSystemClang::StartTagDeclarationDefinition(enum_ct);
   TypeSystemClang::SetHasExternalStorage(enum_ct.GetOpaqueQualType(), true);
@@ -1456,6 +1471,33 @@ clang::QualType PdbAstBuilderClang::CreateArrayType(const ArrayRecord &ar) {
   CompilerType array_ct = m_clang.CreateArrayType(ToCompilerType(element_type),
                                                   element_count, false);
   return clang::QualType::getFromOpaquePtr(array_ct.GetOpaqueQualType());
+}
+
+clang::QualType PdbAstBuilderClang::CreateAliasType(PdbTypeSymId id,
+                                                    const AliasRecord &ar) {
+  auto [scope, uname] = CreateDeclInfoForUndecoratedName(ar.Name);
+  clang::QualType qt = GetOrCreateClangType(ar.UnderlyingType);
+  if (qt.isNull() || !scope)
+    return {};
+
+  // If this is a nested typedef, prefer to use the one from the record type to
+  // avoid creating a duplicate typedef.
+  if (auto *tag = llvm::dyn_cast<clang::TagDecl>(scope)) {
+    clang::CanQualType qt = m_clang.getASTContext().getCanonicalTagType(tag);
+    if (qt) {
+      CompilerType nested =
+          m_clang.GetDirectNestedTypeWithName(qt.getAsOpaquePtr(), uname);
+      if (nested) {
+        clang::QualType nested_qt = FromCompilerType(nested);
+        if (nested_qt->isTypedefNameType())
+          return nested_qt;
+      }
+    }
+  }
+
+  CompilerType ct = m_clang.CreateTypedef(qt.getAsOpaquePtr(), uname.c_str(),
+                                          ToCompilerDeclContext(scope), 0);
+  return FromCompilerType(ct);
 }
 
 clang::QualType PdbAstBuilderClang::CreateFunctionType(
@@ -1807,4 +1849,48 @@ PdbAstBuilderClang::FindNamespaceDecl(CompilerDeclContext parent_ctx,
       return FindNamespaceDecl(ToCompilerDeclContext(namespace_decl), name);
 
   return {};
+}
+
+bool PdbAstBuilderClang::IsDynamicTagRecord(const CVTagRecord &tag) {
+  // Unions or enums can't be dynamic.
+  if (tag.contextKind() != CompilerContextKind::ClassOrStruct)
+    return false;
+
+  // If a class has a vtable, it is dynamic.
+  if (!tag.asClass().getVTableShape().isNoneType())
+    return true;
+
+  // Otherwise, check if there are any (possibly indirect) virtual bases on the
+  // type.
+  SymbolFileNativePDB *pdb = static_cast<SymbolFileNativePDB *>(
+      m_clang.GetSymbolFile()->GetBackingSymbolFile());
+  PdbIndex &index = pdb->GetIndex();
+
+  std::optional<CVType> cvt = index.tpi().tryGetType(tag.asTag().FieldList);
+  if (!cvt)
+    return false;
+
+  FieldListRecord fl;
+  if (llvm::Error ec =
+          TypeDeserializer::deserializeAs<FieldListRecord>(*cvt, fl)) {
+    llvm::consumeError(std::move(ec));
+    return false;
+  }
+
+  struct Visitor : public TypeVisitorCallbacks {
+    llvm::Error visitKnownMember(CVMemberRecord &CVM,
+                                 VirtualBaseClassRecord &Record) override {
+      m_has_vbase = true;
+      return llvm::Error::success();
+    }
+
+    bool m_has_vbase = false;
+  };
+
+  Visitor visitor;
+  llvm::Error ec = llvm::codeview::visitMemberRecordStream(fl.Data, visitor);
+  if (ec)
+    llvm::consumeError(std::move(ec));
+
+  return visitor.m_has_vbase;
 }

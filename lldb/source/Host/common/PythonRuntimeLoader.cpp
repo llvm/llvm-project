@@ -106,8 +106,17 @@ llvm::Expected<std::string> LoadPythonRuntime() {
   if (IsPythonAlreadyLoaded())
     return std::string();
 
+  const char *override_path = std::getenv("LLDB_PYTHON_LIBRARY");
+  if (override_path && *override_path) {
+    if (llvm::Error err = TryLoad(override_path))
+      return llvm::createStringErrorV("LLDB_PYTHON_LIBRARY: {0}",
+                                      llvm::toString(std::move(err)));
+    return std::string(override_path);
+  }
+
   llvm::Error failures =
-      llvm::createStringError("could not locate the Python runtime library");
+      llvm::createStringError("could not locate the Python runtime library, "
+                              "set LLDB_PYTHON_LIBRARY to its path");
   std::string loaded;
 
   auto try_path = [&](const char *path) -> bool {
@@ -118,14 +127,6 @@ llvm::Expected<std::string> LoadPythonRuntime() {
     loaded = path;
     return true;
   };
-
-  if (const char *override_path = std::getenv("LLDB_PYTHON_LIBRARY");
-      override_path && *override_path) {
-    if (try_path(override_path)) {
-      consumeError(std::move(failures));
-      return loaded;
-    }
-  }
 
 #ifdef LLDB_PYTHON_RUNTIME_LIBRARY_BUILD_PATH
   // The build-time Python is the closest stable-ABI match for what the

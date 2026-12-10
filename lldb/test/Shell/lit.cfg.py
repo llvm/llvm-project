@@ -55,9 +55,10 @@ if config.llvm_use_sanitizer:
     tsan_suppressions = os.path.join(
         os.path.dirname(config.test_source_root), "tsan-suppressions.txt"
     )
-    config.environment["TSAN_OPTIONS"] = (
-        "halt_on_error=1:suppressions=" + tsan_suppressions
-    )
+    tsan_options = "halt_on_error=1:suppressions=" + tsan_suppressions
+    if config.lldb_test_extra_tsan_options:
+        tsan_options += ":" + config.lldb_test_extra_tsan_options
+    config.environment["TSAN_OPTIONS"] = tsan_options
     config.environment["MallocNanoZone"] = "0"
 
 if config.lldb_platform_url and config.cmake_sysroot and config.enable_remote:
@@ -145,6 +146,9 @@ if "native" in config.available_features:
 if config.lldb_enable_python:
     config.available_features.add("python")
 
+if config.lldb_enable_dynamic_scriptinterpreters:
+    config.available_features.add("dynamic-scriptinterpreters")
+
 if getattr(config, "lldb_enable_mte", False):
     config.available_features.add("lldb-mte")
 
@@ -171,8 +175,8 @@ if config.objc_gnustep_dir:
             )
         )
 
-if config.have_dia_sdk:
-    config.available_features.add("diasdk")
+if config.enable_backtrace:
+    config.available_features.add("backtrace")
 
 if platform.system() == "Windows":
     config.environment["LLDB_USE_LLDB_SERVER"] = (
@@ -199,6 +203,9 @@ if platform.system() == "NetBSD" and os.geteuid() != 0:
             can_set_dbregs = False
     except subprocess.CalledProcessError:
         can_set_dbregs = False
+# OpenBSD does not let a debugger set the debug registers.
+if platform.system() == "OpenBSD":
+    can_set_dbregs = False
 if can_set_dbregs:
     config.available_features.add("dbregs-set")
 

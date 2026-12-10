@@ -53,6 +53,7 @@
 #include "llvm/Transforms/Scalar.h"
 #include "llvm/Transforms/Utils/AssumeBundleBuilder.h"
 #include "llvm/Transforms/Utils/Local.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <cassert>
 #include <deque>
 #include <memory>
@@ -134,7 +135,8 @@ struct SimpleValue {
            isa<SelectInst>(Inst) || isa<ExtractElementInst>(Inst) ||
            isa<InsertElementInst>(Inst) || isa<ShuffleVectorInst>(Inst) ||
            isa<ExtractValueInst>(Inst) || isa<InsertValueInst>(Inst) ||
-           isa<FreezeInst>(Inst);
+           isa<FreezeInst>(Inst) || isa<BitExtractInst>(Inst) ||
+           isa<BitInsertInst>(Inst);
   }
 };
 
@@ -238,7 +240,8 @@ static unsigned getHashValueImpl(SimpleValue Val) {
 
   assert((isa<CallInst>(Inst) || isa<ExtractElementInst>(Inst) ||
           isa<InsertElementInst>(Inst) || isa<ShuffleVectorInst>(Inst) ||
-          isa<UnaryOperator>(Inst) || isa<FreezeInst>(Inst)) &&
+          isa<UnaryOperator>(Inst) || isa<FreezeInst>(Inst) ||
+          isa<BitExtractInst>(Inst) || isa<BitInsertInst>(Inst)) &&
          "Invalid/unknown instruction");
 
   // Handle intrinsics with commutative operands.
@@ -275,10 +278,7 @@ unsigned DenseMapInfo<SimpleValue>::getHashValue(SimpleValue Val) {
   // will force all hashing to collide, so we'll exhaustively search
   // the table for a match, and the assertion in isEqual will fire if
   // there's a bug causing equal keys to hash differently.
-  if (Val.Inst->getContext()
-          .getLibraryOptions()
-          .get<ScalarOptions>()
-          .earlycse_debug_hash)
+  if (getScalarOptions(*Val.Inst->getFunction()).earlycse_debug_hash)
     return 0;
 #endif
   return getHashValueImpl(Val);
@@ -1745,8 +1745,7 @@ PreservedAnalyses EarlyCSEPass::run(Function &F,
   auto *MSSA =
       UseMemorySSA ? &AM.getResult<MemorySSAAnalysis>(F).getMSSA() : nullptr;
 
-  EarlyCSE CSE(F.getContext().getLibraryOptions().get<ScalarOptions>(),
-               F.getDataLayout(), TLI, TTI, DT, AC, MSSA);
+  EarlyCSE CSE(getScalarOptions(F), F.getDataLayout(), TLI, TTI, DT, AC, MSSA);
 
   if (!CSE.run())
     return PreservedAnalyses::all();
@@ -1800,8 +1799,8 @@ public:
     auto *MSSA =
         UseMemorySSA ? &getAnalysis<MemorySSAWrapperPass>().getMSSA() : nullptr;
 
-    EarlyCSE CSE(F.getContext().getLibraryOptions().get<ScalarOptions>(),
-                 F.getDataLayout(), TLI, TTI, DT, AC, MSSA);
+    EarlyCSE CSE(getScalarOptions(F), F.getDataLayout(), TLI, TTI, DT, AC,
+                 MSSA);
 
     return CSE.run();
   }

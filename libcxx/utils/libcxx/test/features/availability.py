@@ -71,7 +71,7 @@ features = [
     Feature(
         name="_target-has-llvm-15",
         when=lambda cfg: BooleanExpression.evaluate(
-            "_target-has-llvm-16 || target={{.+}}-apple-macosx{{13.[4-9](.[0-9]+)?}}",
+            "_target-has-llvm-16 || target={{.+}}-apple-macosx{{13.[3-9](.[0-9]+)?}}",
             cfg.available_features,
         ),
     ),
@@ -85,7 +85,7 @@ features = [
     Feature(
         name="_target-has-llvm-13",
         when=lambda cfg: BooleanExpression.evaluate(
-            "_target-has-llvm-14 || target={{.+}}-apple-macosx{{13.[0-3](.[0-9]+)?}}",
+            "_target-has-llvm-14 || target={{.+}}-apple-macosx{{13.[0-2](.[0-9]+)?}}",
             cfg.available_features,
         ),
     ),
@@ -206,6 +206,14 @@ features += [
     # Tests that require std::is_debugger_present()
     Feature(
         name="availability-debugging-missing",
+        when=lambda cfg: BooleanExpression.evaluate(
+            "!libcpp-has-no-availability-markup && (stdlib=apple-libc++ && !_target-has-llvm-24)",
+            cfg.available_features,
+        ),
+    ),
+    # Tests that require rcu support in the built library
+    Feature(
+        name="availability-rcu-missing",
         when=lambda cfg: BooleanExpression.evaluate(
             "!libcpp-has-no-availability-markup && (stdlib=apple-libc++ && !_target-has-llvm-24)",
             cfg.available_features,

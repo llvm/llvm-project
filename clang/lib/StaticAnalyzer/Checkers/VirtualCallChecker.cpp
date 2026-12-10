@@ -13,6 +13,7 @@
 
 #include "clang/AST/Attr.h"
 #include "clang/AST/DeclCXX.h"
+#include "clang/Basic/SourceManager.h"
 #include "clang/StaticAnalyzer/Checkers/BuiltinCheckerRegistration.h"
 #include "clang/StaticAnalyzer/Core/BugReporter/BugReporter.h"
 #include "clang/StaticAnalyzer/Core/BugReporter/BugType.h"
@@ -148,8 +149,7 @@ void VirtualCallChecker::checkPreCall(const CallEvent &Call,
   else
     OS << "bypasses virtual dispatch";
 
-  ExplodedNode *N =
-      IsPure ? C.generateErrorNode() : C.generateNonFatalErrorNode();
+  ExplodedNode *N = IsPure ? C.addSink() : C.generateNonFatalErrorNode();
   if (!N)
     return;
 
