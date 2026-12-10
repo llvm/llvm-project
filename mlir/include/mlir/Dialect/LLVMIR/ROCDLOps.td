@@ -3264,7 +3264,7 @@ def ROCDL_FMed3Op : ROCDL_IntrOp<"fmed3", [0], [], [Pure, AllTypesMatch<["res", 
 //===----------------------------------------------------------------------===//
 
 class ROCDL_Math_IntrOp<string mnemonic, list<Trait> traits = [Pure]> :
-  ROCDL_IntrOp<mnemonic, [0], [], traits, 1>,
+  ROCDL_IntrOp<mnemonic, [0], [], !listconcat(traits, [AllTypesMatch<["arg", "res"]>]), 1>,
   Arguments<(ins LLVM_AnyFloat:$arg)> {
   let results = (outs LLVM_AnyFloat:$res);
   let description = [{
