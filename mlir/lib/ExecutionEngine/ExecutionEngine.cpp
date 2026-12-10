@@ -252,8 +252,7 @@ ExecutionEngine::create(Operation *m, const ExecutionEngineOptions &options,
   if (!llvmModule)
     return makeStringError("could not convert to LLVM IR");
 
-  // If no valid TargetMachine was passed, create a default TM ignoring any
-  // input arguments from the user.
+  // Create a target machine for the host if the caller did not supply one.
   if (!tm) {
     auto tmBuilderOrError = llvm::orc::JITTargetMachineBuilder::detectHost();
     if (!tmBuilderOrError)
@@ -261,14 +260,13 @@ ExecutionEngine::create(Operation *m, const ExecutionEngineOptions &options,
 
     tmBuilderOrError->getOptions().MCOptions.LibraryOptions =
         options.libraryOptions;
+    if (options.jitCodeGenOptLevel)
+      tmBuilderOrError->setCodeGenOptLevel(*options.jitCodeGenOptLevel);
     auto tmOrError = tmBuilderOrError->createTargetMachine();
     if (!tmOrError)
       return tmOrError.takeError();
     tm = std::move(tmOrError.get());
   }
-
-  if (options.jitCodeGenOptLevel)
-    tm->setOptLevel(*options.jitCodeGenOptLevel);
 
   // TODO: Currently, the LLVM module created above has no triple associated
   // with it. Instead, the triple is extracted from the TargetMachine, which is
