@@ -251,3 +251,75 @@ define void @select_v2f64(ptr %res, ptr %a0, ptr %a1) nounwind {
   store <2 x double> %sel, ptr %res
   ret void
 }
+
+define <8 x i16> @select_v8i16_byte_splat(<8 x i16> %a, <8 x i16> %b, <8 x i16> %c) nounwind {
+; CHECK-LABEL: select_v8i16_byte_splat:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vseq.h $vr0, $vr0, $vr1
+; CHECK-NEXT:    vrepli.b $vr1, 127
+; CHECK-NEXT:    vbitsel.v $vr0, $vr2, $vr1, $vr0
+; CHECK-NEXT:    ret
+  %cond = icmp eq <8 x i16> %a, %b
+  %sel = select <8 x i1> %cond, <8 x i16> splat (i16 32639), <8 x i16> %c
+  ret <8 x i16> %sel
+}
+
+define <4 x i32> @select_v4i32_byte_splat(<4 x i32> %a, <4 x i32> %b, <4 x i32> %c) nounwind {
+; CHECK-LABEL: select_v4i32_byte_splat:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vseq.w $vr0, $vr0, $vr1
+; CHECK-NEXT:    vrepli.b $vr1, 127
+; CHECK-NEXT:    vbitsel.v $vr0, $vr2, $vr1, $vr0
+; CHECK-NEXT:    ret
+  %cond = icmp eq <4 x i32> %a, %b
+  %sel = select <4 x i1> %cond, <4 x i32> splat (i32 2139062143), <4 x i32> %c
+  ret <4 x i32> %sel
+}
+
+define <2 x i64> @select_v2i64_byte_splat(<2 x i64> %a, <2 x i64> %b, <2 x i64> %c) nounwind {
+; CHECK-LABEL: select_v2i64_byte_splat:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vseq.d $vr0, $vr0, $vr1
+; CHECK-NEXT:    vrepli.b $vr1, 127
+; CHECK-NEXT:    vbitsel.v $vr0, $vr2, $vr1, $vr0
+; CHECK-NEXT:    ret
+  %cond = icmp eq <2 x i64> %a, %b
+  %sel = select <2 x i1> %cond, <2 x i64> splat (i64 9187201950435737471), <2 x i64> %c
+  ret <2 x i64> %sel
+}
+
+define <4 x float> @select_v4f32_byte_splat(<4 x float> %a, <4 x float> %b, <4 x float> %c) nounwind {
+; CHECK-LABEL: select_v4f32_byte_splat:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vfcmp.ceq.s $vr0, $vr0, $vr1
+; CHECK-NEXT:    vrepli.b $vr1, 63
+; CHECK-NEXT:    vbitsel.v $vr0, $vr2, $vr1, $vr0
+; CHECK-NEXT:    ret
+  %cond = fcmp oeq <4 x float> %a, %b
+  %sel = select <4 x i1> %cond, <4 x float> splat (float 0x3FE7E7E7E0000000), <4 x float> %c
+  ret <4 x float> %sel
+}
+
+define <2 x double> @select_v2f64_byte_splat(<2 x double> %a, <2 x double> %b, <2 x double> %c) nounwind {
+; CHECK-LABEL: select_v2f64_byte_splat:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vfcmp.ceq.d $vr0, $vr0, $vr1
+; CHECK-NEXT:    vrepli.b $vr1, 63
+; CHECK-NEXT:    vbitsel.v $vr0, $vr2, $vr1, $vr0
+; CHECK-NEXT:    ret
+  %cond = fcmp oeq <2 x double> %a, %b
+  %sel = select <2 x i1> %cond, <2 x double> splat (double 0x3F3F3F3F3F3F3F3F), <2 x double> %c
+  ret <2 x double> %sel
+}
+
+define <8 x i16> @select_v8i16_not_byte_splat(<8 x i16> %a, <8 x i16> %b, <8 x i16> %c) nounwind {
+; CHECK-LABEL: select_v8i16_not_byte_splat:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vseq.h $vr0, $vr0, $vr1
+; CHECK-NEXT:    vrepli.h $vr1, 383
+; CHECK-NEXT:    vbitsel.v $vr0, $vr2, $vr1, $vr0
+; CHECK-NEXT:    ret
+  %cond = icmp eq <8 x i16> %a, %b
+  %sel = select <8 x i1> %cond, <8 x i16> splat (i16 383), <8 x i16> %c
+  ret <8 x i16> %sel
+}
