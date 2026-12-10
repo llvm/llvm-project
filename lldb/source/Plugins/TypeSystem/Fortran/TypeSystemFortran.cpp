@@ -80,7 +80,7 @@ static bool DumpLogical(Stream &s, const lldb_private::DataExtractor &data,
                  data_byte_size);
     return false;
   }
-  s << (val == 0 ? ".FALSE." : ".TRUE.");
+  s << ((val & 1) != 0 ? ".TRUE." : ".FALSE.");
   return true;
 }
 
