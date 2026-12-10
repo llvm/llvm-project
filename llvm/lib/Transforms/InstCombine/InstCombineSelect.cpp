@@ -5430,12 +5430,18 @@ Instruction *InstCombinerImpl::visitSelectInst(SelectInst &SI) {
     }
 
     // select(and(X == C, Y != C), Y, X) -> select(X == C, Y, X)
+    // select(and(Y == C, X != C), Y, X) -> select(Y == C, Y, X)
     Value *C;
     if (IsAnd && SelType->isIntegerTy() &&
-        match(A, m_c_SpecificICmp(ICmpInst::ICMP_EQ, m_Specific(FalseVal),
-                                  m_Value(C))) &&
-        match(B, m_c_SpecificICmp(ICmpInst::ICMP_NE, m_Specific(TrueVal),
-                                  m_Specific(C)))) {
+        ((match(A, m_c_SpecificICmp(ICmpInst::ICMP_EQ, m_Specific(FalseVal),
+                                    m_Value(C))) &&
+          match(B, m_c_SpecificICmp(ICmpInst::ICMP_NE, m_Specific(TrueVal),
+                                    m_Specific(C)))) ||
+         (match(A, m_c_SpecificICmp(ICmpInst::ICMP_EQ, m_Specific(TrueVal),
+                                    m_Value(C))) &&
+          match(B, m_c_SpecificICmp(ICmpInst::ICMP_NE, m_Specific(FalseVal),
+                                    m_Specific(C))) &&
+          isGuaranteedNotToBeUndef(TrueVal, &AC, &SI, &DT)))) {
       SelectInst *NewSI =
           SelectInst::Create(A, TrueVal, FalseVal, "", nullptr,
                              ProfcheckDisableMetadataFixes ? nullptr : MDFrom);
