@@ -199,7 +199,6 @@ define <16 x i8> @shuffle_zero_v16i8(<16 x i8> %v, <16 x i8> %mask) nounwind {
 ; XOP-NEXT:    vpcomgtub {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %xmm2
 ; XOP-NEXT:    vpor %xmm1, %xmm2, %xmm1
 ; XOP-NEXT:    vpshufb %xmm1, %xmm0, %xmm0
-; XOP-NEXT:    vpandn %xmm0, %xmm2, %xmm0
 ; XOP-NEXT:    retq
 ;
 ; AVX2-LABEL: shuffle_zero_v16i8:

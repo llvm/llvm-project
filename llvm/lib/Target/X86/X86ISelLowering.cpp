@@ -47316,6 +47316,8 @@ bool X86TargetLowering::canCreateUndefOrPoisonForTargetNode(
   case X86ISD::CMPP:
   case X86ISD::PCMPEQ:
   case X86ISD::PCMPGT:
+  case X86ISD::VPCOM:
+  case X86ISD::VPCOMU:
     return false;
   // SSE signbit extraction.
   case X86ISD::MOVMSK:
