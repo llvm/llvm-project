@@ -173,7 +173,7 @@ void arg_cdwrap(cdwrap_t w) {}
 void arg_arrwrap(arrwrap_t w) {}
 
 // CHECK: define {{.*}}void @arg_arrwrap([3 x i32] %[[W:[^)]+]])
-// GCN:   %[[W_V:.*]] = getelementptr inbounds nuw %struct.arrwrap_t, ptr addrspace(5) %{{.*}}, i32 0, i32 0
+// GCN:   %[[W_V:.*]] = getelementptr inbounds nuw i8, ptr addrspace(5) %{{.*}}, i32 0
 // GCN-NEXT:   store [3 x i32] %[[W]], ptr addrspace(5) %[[W_V]], align 4
 
 void arg_nestwrap(nestwrap_t w) {}
@@ -266,16 +266,16 @@ void call_fnptr(void (*fp)(triple_t), triple_t t) { fp(t); }
 void arg_cdouble(_Complex double c) {}
 
 // CHECK: define {{.*}}void @arg_cdouble(double noundef %[[RE:[^,]+]], double noundef %[[IM:[^)]+]])
-// GCN:   %[[C_RE:.*]] = getelementptr inbounds nuw { double, double }, ptr addrspace(5) %[[C:.*]], i32 0, i32 0
+// GCN:   %[[C_RE:.*]] = getelementptr inbounds nuw i8, ptr addrspace(5) %[[C:.*]], i32 0
 // GCN-NEXT:   store double %[[RE]], ptr addrspace(5) %[[C_RE]], align 8
-// GCN-NEXT:   %[[C_IM:.*]] = getelementptr inbounds nuw { double, double }, ptr addrspace(5) %[[C]], i32 0, i32 1
+// GCN-NEXT:   %[[C_IM:.*]] = getelementptr inbounds nuw i8, ptr addrspace(5) %[[C]], i32 8
 // GCN-NEXT:   store double %[[IM]], ptr addrspace(5) %[[C_IM]], align 8
 
 void arg_clong(_Complex long c) {}
 
 // CHECK: define {{.*}}void @arg_clong(i64 noundef %[[RE:[^,]+]], i64 noundef %[[IM:[^)]+]])
 // GCN:   store i64 %[[RE]], ptr addrspace(5) %{{.*}}, align 8
-// GCN-NEXT:   %{{.*}} = getelementptr inbounds nuw { i64, i64 }, ptr addrspace(5) %{{.*}}, i32 0, i32 1
+// GCN-NEXT:   %{{.*}} = getelementptr inbounds nuw i8, ptr addrspace(5) %{{.*}}, i32 8
 // GCN-NEXT:   store i64 %[[IM]], ptr addrspace(5) %{{.*}}, align 8
 
 // The caller splits it the same way.
@@ -283,7 +283,7 @@ void call_cdouble(_Complex double c) { arg_cdouble(c); }
 
 // CHECK: define {{.*}}void @call_cdouble(double noundef %{{.*}}, double noundef %{{.*}})
 // GCN:   %[[RE:.*]] = load double, ptr addrspace(5) %{{.*}}, align 8
-// GCN-NEXT:   %{{.*}} = getelementptr inbounds nuw { double, double }, ptr addrspace(5) %{{.*}}, i32 0, i32 1
+// GCN-NEXT:   %{{.*}} = getelementptr inbounds nuw i8, ptr addrspace(5) %{{.*}}, i32 8
 // GCN-NEXT:   %[[IM:.*]] = load double, ptr addrspace(5) %{{.*}}, align 8
 // GCN-NEXT:   call void @arg_cdouble(double noundef %[[RE]], double noundef %[[IM]])
 
@@ -292,14 +292,14 @@ void arg_u_pad(u_pad_t u) {}
 
 // CHECK: define {{.*}}void @arg_u_pad(double %[[D:[^,]+]], [8 x i8] %[[PAD:[^)]+]])
 // GCN:   store double %[[D]], ptr addrspace(5) %{{.*}}, align 8
-// GCN-NEXT:   %{{.*}} = getelementptr inbounds nuw {{.*}}, ptr addrspace(5) %{{.*}}, i32 0, i32 1
+// GCN-NEXT:   %{{.*}} = getelementptr inbounds nuw i8, ptr addrspace(5) %{{.*}}, i32 8
 // GCN-NEXT:   store [8 x i8] %[[PAD]], ptr addrspace(5) %{{.*}}
 
 void call_u_pad(u_pad_t u) { arg_u_pad(u); }
 
 // CHECK: define {{.*}}void @call_u_pad(double %{{.*}}, [8 x i8] %{{.*}})
 // GCN:   %[[D:.*]] = load double, ptr %{{.*}}, align 8
-// GCN-NEXT:   %{{.*}} = getelementptr inbounds nuw {{.*}}, ptr %{{.*}}, i32 0, i32 1
+// GCN-NEXT:   %{{.*}} = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
 // GCN-NEXT:   %[[PAD:.*]] = load [8 x i8], ptr %{{.*}}, align 8
 // GCN-NEXT:   call void @arg_u_pad(double %[[D]], [8 x i8] %[[PAD]])
 
@@ -314,14 +314,14 @@ void arg_u_packed(u_packed_t u) {}
 
 // CHECK: define {{.*}}void @arg_u_packed(double %[[D:[^,]+]], [5 x i8] %[[PAD:[^)]+]])
 // GCN:   store double %[[D]], ptr addrspace(5) %{{.*}}, align 1
-// GCN-NEXT:   %{{.*}} = getelementptr inbounds nuw {{.*}}, ptr addrspace(5) %{{.*}}, i32 0, i32 1
+// GCN-NEXT:   %{{.*}} = getelementptr inbounds nuw i8, ptr addrspace(5) %{{.*}}, i32 8
 // GCN-NEXT:   store [5 x i8] %[[PAD]], ptr addrspace(5) %{{.*}}, align 1
 
 // An aggregate of exactly 16 registers is passed direct.
 void arg_big16(big16_t b) {}
 
 // CHECK: define {{.*}}void @arg_big16([16 x i32] %[[B:[^)]+]])
-// GCN:   %[[B_DATA:.*]] = getelementptr inbounds nuw %struct.big16_t, ptr addrspace(5) %{{.*}}, i32 0, i32 0
+// GCN:   %[[B_DATA:.*]] = getelementptr inbounds nuw i8, ptr addrspace(5) %{{.*}}, i32 0
 // GCN-NEXT:   store [16 x i32] %[[B]], ptr addrspace(5) %[[B_DATA]], align 4
 
 // An aggregate past the register budget is passed byref in addrspace(5).
@@ -357,9 +357,9 @@ void arg_budget_exact(int a0, int a1, int a2, int a3, int a4, int a5, int a6,
 
 // CHECK: define {{.*}}void @arg_budget_exact(i32 noundef %{{.*}}, i32 noundef %{{.*}}, i32 noundef %{{.*}}, i32 noundef %{{.*}}, i32 noundef %{{.*}}, i32 noundef %{{.*}}, i32 noundef %{{.*}}, i32 noundef %{{.*}}, i32 noundef %{{.*}}, i32 noundef %{{.*}}, i32 noundef %{{.*}}, i32 noundef %{{.*}}, i32 noundef %{{.*}}, i32 %[[T0:[^,]+]], i32 %[[T1:[^,]+]], i32 %[[T2:[^)]+]])
 // GCN:   store i32 %[[T0]], ptr addrspace(5) %{{.*}}, align 4
-// GCN-NEXT:   %{{.*}} = getelementptr inbounds nuw %struct.triple_t, ptr addrspace(5) %{{.*}}, i32 0, i32 1
+// GCN-NEXT:   %{{.*}} = getelementptr inbounds nuw i8, ptr addrspace(5) %{{.*}}, i32 4
 // GCN-NEXT:   store i32 %[[T1]], ptr addrspace(5) %{{.*}}, align 4
-// GCN-NEXT:   %{{.*}} = getelementptr inbounds nuw %struct.triple_t, ptr addrspace(5) %{{.*}}, i32 0, i32 2
+// GCN-NEXT:   %{{.*}} = getelementptr inbounds nuw i8, ptr addrspace(5) %{{.*}}, i32 8
 // GCN-NEXT:   store i32 %[[T2]], ptr addrspace(5) %{{.*}}, align 4
 
 // An aggregate of up to 64 bits is packed even once the budget is used up.

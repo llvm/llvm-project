@@ -6674,16 +6674,17 @@ Error RewriteInstance::readELFDynamic(ELFObjectFile<ELFT> *File) {
     return DynamicEntriesOrErr.takeError();
   typename ELFT::DynRange DynamicEntries = DynamicEntriesOrErr.get();
 
+  bool IsPIE = false;
+  bool HasNeeded = false;
   for (const Elf_Dyn &Dyn : DynamicEntries) {
     switch (Dyn.d_tag) {
-    case ELF::DT_FLAGS_1: {
-      auto Flags = Dyn.getVal();
-      if (Flags & ELF::DF_1_PIE && !BC->HasInterpHeader) {
-        BC->outs() << "BOLT-INFO: static pie executable detected\n";
-        BC->IsStaticExecutable = true;
-      }
+    case ELF::DT_NEEDED:
+      HasNeeded = true;
       break;
-    }
+    case ELF::DT_FLAGS_1:
+      if (Dyn.getVal() & ELF::DF_1_PIE)
+        IsPIE = true;
+      break;
     case ELF::DT_INIT:
       BC->InitAddress = Dyn.getPtr();
       break;
@@ -6727,6 +6728,14 @@ Error RewriteInstance::readELFDynamic(ELFObjectFile<ELFT> *File) {
       DynamicRelrEntrySize = Dyn.getVal();
       break;
     }
+  }
+
+  // A static PIE has DF_1_PIE with neither PT_INTERP (unlike -nostdlib -pie
+  // binaries) nor DT_NEEDED (unlike dynamic PIEs linked with
+  // --no-dynamic-linker or a relative interpreter stub).
+  if (IsPIE && !BC->HasInterpHeader && !HasNeeded) {
+    BC->outs() << "BOLT-INFO: static pie executable detected\n";
+    BC->IsStaticExecutable = true;
   }
 
   if (!DynamicRelocationsAddress || !DynamicRelocationsSize) {

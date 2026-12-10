@@ -73,5 +73,5 @@ __device__ void local_array() { S arr[4]; }
 // OGCG:         call void @_ZN1SC1Ev(ptr {{.*}} %[[CUR]])
 // OGCG:       arraydestroy.body:
 // OGCG:         %[[PAST:.*]] = phi ptr
-// OGCG:         %[[ELT:.*]] = getelementptr inbounds %struct.S, ptr %[[PAST]], i64 -1
+// OGCG:         %[[ELT:.*]] = getelementptr inbounds i8, ptr %[[PAST]], i64 -4
 // OGCG:         call void @_ZN1SD1Ev(ptr {{.*}} %[[ELT]])

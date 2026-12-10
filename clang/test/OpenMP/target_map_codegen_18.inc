@@ -338,7 +338,7 @@ void explicit_maps_single (int ii){
   // CK19-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
   // CK19-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK19-DAG: store ptr [[SEC0:%[^,]+]], ptr [[P0]]
-  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 0, i{{.+}} 20
+  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 80
 
 // CK19-USE: call void [[CALL02:@.+]](ptr {{[^,]+}}, ptr null)
 // CK19-NOUSE: call void [[CALL02:@.+]](ptr null)
@@ -362,7 +362,7 @@ void explicit_maps_single (int ii){
   // CK19-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
   // CK19-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK19-DAG: store ptr [[SEC0:%[^,]+]], ptr [[P0]]
-  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 0, i{{.+}} 0
+  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 0
 
 // CK19-USE: call void [[CALL03:@.+]](ptr {{[^,]+}}, ptr null)
 // CK19-NOUSE: call void [[CALL03:@.+]](ptr null)
@@ -386,7 +386,7 @@ void explicit_maps_single (int ii){
   // CK19-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
   // CK19-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK19-DAG: store ptr [[SEC0:%[^,]+]], ptr [[P0]]
-  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 0, i{{.+}} 0
+  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 0
 
 // CK19-USE: call void [[CALL04:@.+]](ptr {{[^,]+}}, ptr null)
 // CK19-NOUSE: call void [[CALL04:@.+]](ptr null)
@@ -410,7 +410,7 @@ void explicit_maps_single (int ii){
   // CK19-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
   // CK19-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK19-DAG: store ptr [[SEC0:%[^,]+]], ptr [[P0]]
-  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 0, i{{.+}} 15
+  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 60
 
 // CK19-USE: call void [[CALL05:@.+]](ptr {{[^,]+}}, ptr null)
 // CK19-NOUSE: call void [[CALL05:@.+]](ptr null)
@@ -440,7 +440,7 @@ void explicit_maps_single (int ii){
   // CK19-DAG: store ptr [[SEC0:%[^,]+]], ptr [[P0]]
   // CK19-DAG: store i{{.+}} [[CSVAL0:%[^,]+]], ptr [[S0]]
   // CK19-DAG: [[CSVAL0]] = {{mul nuw i.+ %.*, 4|sext i32 .+ to i64}}
-  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 0, i{{.+}} %{{.*}}
+  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} %{{.*}}
 
 // CK19-USE: call void [[CALL06:@.+]](ptr {{[^,]+}}, ptr null)
 // CK19-NOUSE: call void [[CALL06:@.+]](ptr null)
@@ -470,7 +470,7 @@ void explicit_maps_single (int ii){
   // CK19-DAG: store ptr [[SEC0:%[^,]+]], ptr [[P0]]
   // CK19-DAG: store i{{.+}} [[CSVAL0:%[^,]+]], ptr [[S0]]
   // CK19-DAG: [[CSVAL0]] = {{mul nuw i.+ %.*, 4|sext i32 .+ to i64}}
-  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 0, i{{.+}} 0
+  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 0
 
 // CK19-USE: call void [[CALL07:@.+]](ptr {{[^,]+}}, ptr null)
 // CK19-NOUSE: call void [[CALL07:@.+]](ptr null)
@@ -494,7 +494,7 @@ void explicit_maps_single (int ii){
   // CK19-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
   // CK19-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK19-DAG: store ptr [[SEC0:%[^,]+]], ptr [[P0]]
-  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 0, i{{.+}} %{{.*}}
+  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} %{{.*}}
 
 // CK19-USE: call void [[CALL08:@.+]](ptr {{[^,]+}}, ptr null)
 // CK19-NOUSE: call void [[CALL08:@.+]](ptr null)
@@ -549,7 +549,7 @@ void explicit_maps_single (int ii){
   // CK19-DAG: store ptr [[RVAR0:%.+]], ptr [[BP0]]
   // CK19-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
   // CK19-DAG: [[RVAR0]] = load ptr, ptr [[VAR0:%[^,]+]]
-  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[RVAR00:%.+]], i{{.+}} 20
+  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[RVAR00:%.+]], i{{.+}} 80
   // CK19-DAG: [[RVAR00]] = load ptr, ptr [[VAR0]]
 
   // CK19-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
@@ -557,7 +557,7 @@ void explicit_maps_single (int ii){
   // CK19-DAG: store ptr [[VAR0]], ptr [[BP1]]
   // CK19-DAG: store ptr [[SEC1:%.+]], ptr [[P1]]
   // CK19-DAG: [[RVAR0]] = load ptr, ptr [[VAR0:%[^,]+]]
-  // CK19-DAG: [[SEC1]] = getelementptr {{.*}}ptr [[RVAR1:%.+]], i{{.+}} 20
+  // CK19-DAG: [[SEC1]] = getelementptr {{.*}}ptr [[RVAR1:%.+]], i{{.+}} 80
   // CK19-DAG: [[RVAR1]] = load ptr, ptr [[VAR0]]
 
 // CK19-USE: call void [[CALL10:@.+]](ptr {{[^,]+}}, ptr null)
@@ -625,7 +625,7 @@ void explicit_maps_single (int ii){
   // CK19-DAG: store ptr [[RVAR0:%.+]], ptr [[BP0]]
   // CK19-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
   // CK19-DAG: [[RVAR0]] = load ptr, ptr [[VAR0:%[^,]+]]
-  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[RVAR00:%.+]], i{{.+}} 15
+  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[RVAR00:%.+]], i{{.+}} 60
   // CK19-DAG: [[RVAR00]] = load ptr, ptr [[VAR0]]
 
   // CK19-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
@@ -633,7 +633,7 @@ void explicit_maps_single (int ii){
   // CK19-DAG: store ptr [[VAR0]], ptr [[BP1]]
   // CK19-DAG: store ptr [[SEC1:%.+]], ptr [[P1]]
   // CK19-DAG: [[RVAR0]] = load ptr, ptr [[VAR0:%[^,]+]]
-  // CK19-DAG: [[SEC1]] = getelementptr {{.*}}ptr [[RVAR1:%.+]], i{{.+}} 15
+  // CK19-DAG: [[SEC1]] = getelementptr {{.*}}ptr [[RVAR1:%.+]], i{{.+}} 60
   // CK19-DAG: [[RVAR1]] = load ptr, ptr [[VAR0]]
 
 // CK19-USE: call void [[CALL12:@.+]](ptr {{[^,]+}}, ptr null)
@@ -834,13 +834,13 @@ void explicit_maps_single (int ii){
   // CK19-USE-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
   // CK19-USE-DAG: store ptr [[VAR1:%.+]], ptr [[BP1]]
   // CK19-USE-DAG: store ptr [[SEC1:%.+]], ptr [[P1]]
-  // CK19-USE-DAG: [[SEC1]] = getelementptr {{.*}}ptr [[VAR1]], i{{.+}} 20
+  // CK19-USE-DAG: [[SEC1]] = getelementptr {{.*}}ptr [[VAR1]], i{{.+}} 80
 
   // CK19-NOUSE-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
   // CK19-NOUSE-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
   // CK19-NOUSE-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK19-NOUSE-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
-  // CK19-NOUSE-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 20
+  // CK19-NOUSE-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 80
 
 // CK19-USE: call void [[CALL17:@.+]](i{{.+}} {{[^,]+}}, ptr {{[^,]+}}, ptr null)
 // CK19-NOUSE: call void [[CALL17:@.+]](ptr null)
@@ -948,13 +948,13 @@ void explicit_maps_single (int ii){
   // CK19-USE-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
   // CK19-USE-DAG: store ptr [[VAR1:%.+]], ptr [[BP1]]
   // CK19-USE-DAG: store ptr [[SEC1:%.+]], ptr [[P1]]
-  // CK19-USE-DAG: [[SEC1]] = getelementptr {{.*}}ptr [[VAR1]], i{{.+}} 15
+  // CK19-USE-DAG: [[SEC1]] = getelementptr {{.*}}ptr [[VAR1]], i{{.+}} 60
 
   // CK19-NOUSE-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
   // CK19-NOUSE-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
   // CK19-NOUSE-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK19-NOUSE-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
-  // CK19-NOUSE-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 15
+  // CK19-NOUSE-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 60
 
 // CK19-USE: call void [[CALL20:@.+]](i{{.+}} {{[^,]+}}, ptr {{[^,]+}}, ptr null)
 // CK19-NOUSE: call void [[CALL20:@.+]](ptr null)
@@ -1108,9 +1108,9 @@ void explicit_maps_single (int ii){
   // CK19-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
   // CK19-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK19-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
-  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[SEC00:[^,]+]], i{{.+}} 0, i{{.+}} 2
-  // CK19-DAG: [[SEC00]] = getelementptr {{.*}}ptr [[SEC000:[^,]+]], i{{.+}} 0, i{{.+}} 2
-  // CK19-DAG: [[SEC000]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 0, i{{.+}} 1
+  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[SEC00:[^,]+]], i{{.+}} 8
+  // CK19-DAG: [[SEC00]] = getelementptr {{.*}}ptr [[SEC000:[^,]+]], i{{.+}} 48
+  // CK19-DAG: [[SEC000]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 120
 
 // CK19-USE: call void [[CALL25:@.+]](ptr {{[^,]+}}, ptr null)
 // CK19-NOUSE: call void [[CALL25:@.+]](ptr null)
@@ -1134,9 +1134,9 @@ void explicit_maps_single (int ii){
   // CK19-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
   // CK19-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK19-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
-  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[SEC00:[^,]+]], i{{.+}} 0, i{{.+}} 0
-  // CK19-DAG: [[SEC00]] = getelementptr {{.*}}ptr [[SEC000:[^,]+]], i{{.+}} 0, i{{.+}} 2
-  // CK19-DAG: [[SEC000]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 0, i{{.+}} 1
+  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[SEC00:[^,]+]], i{{.+}} 0
+  // CK19-DAG: [[SEC00]] = getelementptr {{.*}}ptr [[SEC000:[^,]+]], i{{.+}} 48
+  // CK19-DAG: [[SEC000]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 120
 
 // CK19-USE: call void [[CALL26:@.+]](ptr {{[^,]+}}, ptr null)
 // CK19-NOUSE: call void [[CALL26:@.+]](ptr null)
@@ -1160,9 +1160,9 @@ void explicit_maps_single (int ii){
   // CK19-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
   // CK19-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK19-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
-  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[SEC00:[^,]+]], i{{.+}} 0, i{{.+}} 3
-  // CK19-DAG: [[SEC00]] = getelementptr {{.*}}ptr [[SEC000:[^,]+]], i{{.+}} 0, i{{.+}} 2
-  // CK19-DAG: [[SEC000]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 0, i{{.+}} 1
+  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[SEC00:[^,]+]], i{{.+}} 12
+  // CK19-DAG: [[SEC00]] = getelementptr {{.*}}ptr [[SEC000:[^,]+]], i{{.+}} 48
+  // CK19-DAG: [[SEC000]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 120
 
 // CK19-USE: call void [[CALL27:@.+]](ptr {{[^,]+}}, ptr null)
 // CK19-NOUSE: call void [[CALL27:@.+]](ptr null)
@@ -1200,15 +1200,19 @@ void explicit_maps_single (int ii){
   // CK19-NOUSE-DAG: store ptr [[VAR1:%.+]], ptr [[BP0]]
   // CK19-NOUSE-DAG: store ptr [[SEC1:%.+]], ptr [[P0]]
   // CK19-DAG: [[VAR1]] = load ptr, ptr [[VAR11:%[^,]+]]
-  // CK19-DAG: [[VAR11]] = getelementptr {{.*}}ptr [[VAR111:[^,]+]], i{{.+}} 2
+  // CK19-64-DAG: [[VAR11]] = getelementptr {{.*}}ptr [[VAR111:[^,]+]], i64 16
+  // CK19-32-DAG: [[VAR11]] = getelementptr {{.*}}ptr [[VAR111:[^,]+]], i32 8
   // CK19-DAG: [[VAR111]] = load ptr, ptr [[VAR1111:%[^,]+]],
-  // CK19-DAG: [[VAR1111]] = getelementptr {{.*}}ptr [[VAR11111:[^,]+]], i{{.+}} 1
+  // CK19-64-DAG: [[VAR1111]] = getelementptr {{.*}}ptr [[VAR11111:[^,]+]], i64 8
+  // CK19-32-DAG: [[VAR1111]] = getelementptr {{.*}}ptr [[VAR11111:[^,]+]], i32 4
   // CK19-DAG: [[VAR11111]] = load ptr, ptr [[PTR:%mptr]]
-  // CK19-DAG: [[SEC1:%.+]] = getelementptr {{.*}}i32, ptr [[SEC11:%.+]], i{{.*}} 2
+  // CK19-DAG: [[SEC1:%.+]] = getelementptr inbounds nuw i8, ptr [[SEC11:%.+]], i{{.*}} 8
   // CK19-DAG: [[SEC11]] = load ptr, ptr [[SEC111:%[^,]+]]
-  // CK19-DAG: [[SEC111]] = getelementptr {{.*}}ptr [[SEC1111:[^,]+]], i{{.+}} 2
+  // CK19-64-DAG: [[SEC111]] = getelementptr {{.*}}ptr [[SEC1111:[^,]+]], i64 16
+  // CK19-32-DAG: [[SEC111]] = getelementptr {{.*}}ptr [[SEC1111:[^,]+]], i32 8
   // CK19-DAG: [[SEC1111]] = load ptr, ptr [[SEC11111:%[^,]+]],
-  // CK19-DAG: [[SEC11111]] = getelementptr {{.*}}ptr [[SEC111111:[^,]+]], i{{.+}} 1
+  // CK19-64-DAG: [[SEC11111]] = getelementptr {{.*}}ptr [[SEC111111:[^,]+]], i64 8
+  // CK19-32-DAG: [[SEC11111]] = getelementptr {{.*}}ptr [[SEC111111:[^,]+]], i32 4
   // CK19-DAG: [[SEC111111]] = load ptr, ptr [[PTR]]
 
   // CK19-USE-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 2
@@ -1254,15 +1258,19 @@ void explicit_maps_single (int ii){
   // CK19-NOUSE-DAG: store ptr [[VAR1:%.+]], ptr [[BP0]]
   // CK19-NOUSE-DAG: store ptr [[SEC1:%.+]], ptr [[P0]]
   // CK19-DAG: [[VAR1]] = load ptr, ptr [[VAR11:%[^,]+]]
-  // CK19-DAG: [[VAR11]] = getelementptr {{.*}}ptr [[VAR111:[^,]+]], i{{.+}} 2
+  // CK19-64-DAG: [[VAR11]] = getelementptr {{.*}}ptr [[VAR111:[^,]+]], i64 16
+  // CK19-32-DAG: [[VAR11]] = getelementptr {{.*}}ptr [[VAR111:[^,]+]], i32 8
   // CK19-DAG: [[VAR111]] = load ptr, ptr [[VAR1111:%[^,]+]],
-  // CK19-DAG: [[VAR1111]] = getelementptr {{.*}}ptr [[VAR11111:[^,]+]], i{{.+}} 1
+  // CK19-64-DAG: [[VAR1111]] = getelementptr {{.*}}ptr [[VAR11111:[^,]+]], i64 8
+  // CK19-32-DAG: [[VAR1111]] = getelementptr {{.*}}ptr [[VAR11111:[^,]+]], i32 4
   // CK19-DAG: [[VAR11111]] = load ptr, ptr [[PTR:%mptr]]
-  // CK19-DAG: [[SEC1:%.+]] = getelementptr {{.*}}i32, ptr [[SEC11:%.+]], i{{.*}} 3
+  // CK19-DAG: [[SEC1:%.+]] = getelementptr inbounds i8, ptr [[SEC11:%.+]], i{{.*}} 12
   // CK19-DAG: [[SEC11]] = load ptr, ptr [[SEC111:%[^,]+]]
-  // CK19-DAG: [[SEC111]] = getelementptr {{.*}}ptr [[SEC1111:[^,]+]], i{{.+}} 2
+  // CK19-64-DAG: [[SEC111]] = getelementptr {{.*}}ptr [[SEC1111:[^,]+]], i64 16
+  // CK19-32-DAG: [[SEC111]] = getelementptr {{.*}}ptr [[SEC1111:[^,]+]], i32 8
   // CK19-DAG: [[SEC1111]] = load ptr, ptr [[SEC11111:%[^,]+]],
-  // CK19-DAG: [[SEC11111]] = getelementptr {{.*}}ptr [[SEC111111:[^,]+]], i{{.+}} 1
+  // CK19-64-DAG: [[SEC11111]] = getelementptr {{.*}}ptr [[SEC111111:[^,]+]], i64 8
+  // CK19-32-DAG: [[SEC11111]] = getelementptr {{.*}}ptr [[SEC111111:[^,]+]], i32 4
   // CK19-DAG: [[SEC111111]] = load ptr, ptr [[PTR]]
 
   // CK19-USE-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 2
@@ -1434,7 +1442,7 @@ void explicit_maps_single (int ii){
   // CK19-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
   // CK19-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK19-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
-  // CK19-DAG: [[SEC0]] = getelementptr {{.+}}ptr [[VAR0]], i[[Z]] 0, i[[Z]] 0
+  // CK19-DAG: [[SEC0]] = getelementptr {{.+}}ptr [[VAR0]], i[[Z]] 0
 
 // CK19-USE: call void [[CALL33:@.+]](ptr {{[^,]+}}, ptr null)
 // CK19-NOUSE: call void [[CALL33:@.+]](ptr null)
@@ -1458,7 +1466,7 @@ void explicit_maps_single (int ii){
   // CK19-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
   // CK19-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK19-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
-  // CK19-DAG: [[SEC0]] = getelementptr {{.+}}ptr [[VAR0]], i[[Z]] 0, i[[Z]] 0
+  // CK19-DAG: [[SEC0]] = getelementptr {{.+}}ptr [[VAR0]], i[[Z]] 0
 
 // CK19-USE: call void [[CALL34:@.+]](ptr {{[^,]+}}, ptr null)
 // CK19-NOUSE: call void [[CALL34:@.+]](ptr null)
@@ -1488,8 +1496,8 @@ void explicit_maps_single (int ii){
   // CK19-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK19-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
   // CK19-DAG: store i64 [[CSVAL0:%[^,]+]], ptr [[S0]]
-  // CK19-DAG: [[SEC0]] = getelementptr {{.+}}ptr [[SEC00:%[^,]+]], i[[Z]] 0, i[[Z]] 0
-  // CK19-DAG: [[SEC00]] = getelementptr {{.+}}ptr [[VAR0]], i[[Z]] 0, i[[Z]] 1
+  // CK19-DAG: [[SEC0]] = getelementptr {{.+}}ptr [[SEC00:%[^,]+]], i[[Z]] 0
+  // CK19-DAG: [[SEC00]] = getelementptr {{.+}}ptr [[VAR0]], i[[Z]] 1248
   // CK19-DAG: [[CSVAL0]] = {{mul nuw i64 %[^,]+, 104|sext i32 .+ to i64}}
 
 // CK19-USE: call void [[CALL35:@.+]](ptr {{[^,]+}}, ptr null)
@@ -1515,8 +1523,8 @@ void explicit_maps_single (int ii){
   // CK19-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK19-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
   // CK19-DAG: [[SEC0]] = getelementptr {{.+}}ptr [[SEC00:%[^,]+]], i{{.+}} 0
-  // CK19-DAG: [[SEC00]] = getelementptr {{.+}}ptr [[SEC000:%[^,]+]], i{{.+}} 0, i{{.+}} 0
-  // CK19-DAG: [[SEC000]] = getelementptr {{.+}}ptr [[VAR0]], i{{.+}} 0, i{{.+}} 0
+  // CK19-DAG: [[SEC00]] = getelementptr {{.+}}ptr [[SEC000:%[^,]+]], i{{.+}} 0
+  // CK19-DAG: [[SEC000]] = getelementptr {{.+}}ptr [[VAR0]], i{{.+}} 0
 
 // CK19-USE: call void [[CALL36:@.+]](ptr {{[^,]+}}, ptr null)
 // CK19-NOUSE: call void [[CALL36:@.+]](ptr null)
@@ -1799,13 +1807,15 @@ void explicit_maps_single (int ii){
   // CK19-NOUSE-DAG: store ptr [[VAR1:%.+]], ptr [[BP0]]
   // CK19-NOUSE-DAG: store ptr [[SEC1:%.+]], ptr [[P0]]
   // CK19-DAG: [[VAR1]] = load ptr, ptr [[VAR11:%[^,]+]]
-  // CK19-DAG: [[VAR11]] = getelementptr {{.*}}ptr [[VAR111:[^,]+]], i{{.+}} 2
+  // CK19-64-DAG: [[VAR11]] = getelementptr {{.*}}ptr [[VAR111:[^,]+]], i64 16
+  // CK19-32-DAG: [[VAR11]] = getelementptr {{.*}}ptr [[VAR111:[^,]+]], i32 8
   // CK19-DAG: [[VAR111]] = load ptr, ptr [[VAR1111:%[^,]+]],
   // CK19-DAG: [[VAR1111]] = getelementptr {{.*}}ptr [[VAR11111:[^,]+]], i{{.+}} 0
   // CK19-DAG: [[VAR11111]] = load ptr, ptr [[PTR:%mptras]],
   // CK19-DAG: [[SEC1]] = getelementptr {{.*}}ptr [[SEC11:[^,]+]], i{{.+}} 0
   // CK19-DAG: [[SEC11]] = load ptr, ptr [[SEC111:%[^,]+]]
-  // CK19-DAG: [[SEC111]] = getelementptr {{.*}}ptr [[SEC1111:[^,]+]], i{{.+}} 2
+  // CK19-64-DAG: [[SEC111]] = getelementptr {{.*}}ptr [[SEC1111:[^,]+]], i64 16
+  // CK19-32-DAG: [[SEC111]] = getelementptr {{.*}}ptr [[SEC1111:[^,]+]], i32 8
   // CK19-DAG: [[SEC1111]] = load ptr, ptr [[SEC11111:%[^,]+]],
   // CK19-DAG: [[SEC11111]] = getelementptr {{.*}}ptr [[SEC111111:[^,]+]], i{{.+}} 0
   // CK19-DAG: [[SEC111111]] = load ptr, ptr [[PTR]],
@@ -1845,8 +1855,8 @@ void explicit_maps_single (int ii){
   // CK19-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK19-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
   // CK19-DAG: store i64 [[CSVAL0:%[^,]+]], ptr [[S0]]
-  // CK19-DAG: [[SEC0]] = getelementptr {{.+}}ptr [[SEC00:%[^,]+]], i[[Z]] 0, i[[Z]] 0
-  // CK19-DAG: [[SEC00]] = getelementptr {{.+}}ptr [[VAR0]], i[[Z]] 0, i[[Z]] 1
+  // CK19-DAG: [[SEC0]] = getelementptr {{.+}}ptr [[SEC00:%[^,]+]], i[[Z]] 0
+  // CK19-DAG: [[SEC00]] = getelementptr {{.+}}ptr [[VAR0]], i[[Z]] 1248
   // CK19-DAG: [[CSVAL0]] = {{mul nuw i64 %[^,]+, 104|sext i32 .+ to i64}}
 
 // CK19-USE: call void [[CALL43:@.+]](ptr {{[^,]+}}, ptr null)
@@ -1871,7 +1881,7 @@ void explicit_maps_single (int ii){
   // CK19-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
   // CK19-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK19-DAG: store ptr [[SEC0:%[^,]+]], ptr [[P0]]
-  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 0, i{{.+}} 20
+  // CK19-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 80
 
 // CK19-USE: call void [[CALL44:@.+]](ptr {{[^,]+}}, ptr null)
 // CK19-NOUSE: call void [[CALL44:@.+]](ptr null)
