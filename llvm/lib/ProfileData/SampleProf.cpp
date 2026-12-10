@@ -301,6 +301,10 @@ LineLocation FunctionSamples::getCallSiteIdentifier(const DILocation *DIL,
   }
 }
 
+FunctionSamples::InlineCallSite::InlineCallSite(const DILocation &Frame)
+    : Location(getCallSiteIdentifier(Frame.getInlinedAt(), ProfileIsFS)),
+      CalleeName(Frame.getSubprogramLinkageName()) {}
+
 SmallVector<const DILocation *, 10>
 FunctionSamples::getInlineFrames(const DILocation *DIL) {
   assert(DIL);
@@ -317,10 +321,9 @@ const FunctionSamples *FunctionSamples::findLastViableFunctionSamples(
     const {
   const FunctionSamples *FS = this;
   while (!Frames.empty()) {
-    const DILocation *Frame = Frames.back();
-    const auto *Inlinee = FS->findFunctionSamplesAt(
-        getCallSiteIdentifier(Frame->getInlinedAt(), ProfileIsFS),
-        Frame->getSubprogramLinkageName(), Remapper, FuncNameToProfNameMap);
+    InlineCallSite Site(*Frames.back());
+    const auto *Inlinee =
+        Site.findNestedSamples(*FS, Remapper, FuncNameToProfNameMap);
     if (!Inlinee)
       break;
     Frames.pop_back();

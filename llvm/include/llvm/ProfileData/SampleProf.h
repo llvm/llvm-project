@@ -1438,6 +1438,26 @@ public:
       const HashKeyMap<DenseMap, FunctionId, FunctionId>
           *FuncNameToProfNameMap = nullptr) const LLVM_LIFETIME_BOUND;
 
+  /// A call site in the caller and the inlinee named by the debug location.
+  /// Keep the original name: findFunctionSamplesAt handles canonicalization
+  /// and remapping for nested lookup.
+  struct InlineCallSite {
+    LineLocation Location;
+    StringRef CalleeName;
+
+    /// Frame must have an inlined-at location in its caller.
+    LLVM_ABI explicit InlineCallSite(const DILocation &Frame);
+
+    const FunctionSamples *
+    findNestedSamples(const FunctionSamples &Caller LLVM_LIFETIME_BOUND,
+                      SampleProfileReaderItaniumRemapper *Remapper,
+                      const HashKeyMap<DenseMap, FunctionId, FunctionId>
+                          *FuncNameToProfNameMap) const {
+      return Caller.findFunctionSamplesAt(Location, CalleeName, Remapper,
+                                          FuncNameToProfNameMap);
+    }
+  };
+
   /// Collect inline frames, innermost first, excluding the enclosing function.
   LLVM_ABI static SmallVector<const DILocation *, 10>
   getInlineFrames(const DILocation *DIL);

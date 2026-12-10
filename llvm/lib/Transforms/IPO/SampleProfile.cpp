@@ -613,12 +613,8 @@ SampleProfileLoader::findFunctionSamples(const Instruction &Inst) const {
                                                &FuncNameToProfNameMap);
         if (Frames.empty())
           break;
-        const DILocation *Missing = Frames.pop_back_val();
-        FS = findOrphanedRoot(
-            *FS,
-            FunctionSamples::getCallSiteIdentifier(
-                Missing->getInlinedAt(), FunctionSamples::ProfileIsFS),
-            Missing->getSubprogramLinkageName());
+        FunctionSamples::InlineCallSite Missing(*Frames.pop_back_val());
+        FS = findOrphanedRoot(*FS, Missing.Location, Missing.CalleeName);
       }
       it.first->second = FS;
     }
@@ -2147,21 +2143,19 @@ SampleProfileLoader::readInlineFunctionProfiles(const Module &M) {
     SmallVector<std::pair<StringRef, Frame *>> Missing;
     for (unsigned ID : Level) {
       Frame &F = Frames[ID];
-      StringRef Name = FunctionSamples::getCanonicalFnName(
-          F.Location->getSubprogramLinkageName());
+      FunctionSamples::InlineCallSite Site(*F.Location);
       const FunctionSamples *Parent = Frames[F.Parent].Samples;
-      LineLocation Loc = FunctionSamples::getCallSiteIdentifier(
-          F.Location->getInlinedAt(), FunctionSamples::ProfileIsFS);
       if (Parent)
-        F.Samples = Parent->findFunctionSamplesAt(
-            Loc, Name, Reader->getRemapper(), &FuncNameToProfNameMap);
+        F.Samples = Site.findNestedSamples(*Parent, Reader->getRemapper(),
+                                           &FuncNameToProfNameMap);
       if (F.Samples)
         continue;
+      StringRef Name = FunctionSamples::getCanonicalFnName(Site.CalleeName);
       // A known caller without this target cannot use its root for annotation.
       // An unknown caller must not hide deeper frames: it may itself be inlined
       // later, acquiring a nested profile in its new caller.
       if (Parent) {
-        auto Targets = Parent->findCallTargetMapAt(Loc);
+        auto Targets = Parent->findCallTargetMapAt(Site.Location);
         if (!Targets || Targets->find(getRepInFormat(Name)) == Targets->end())
           continue;
       }
