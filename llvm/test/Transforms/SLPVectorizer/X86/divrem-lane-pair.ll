@@ -1048,29 +1048,30 @@ define void @urem_udiv_scheduled_after_uses(i32 %x0, i32 %x1, i32 %x2, i32 %x3, 
 ; CHECK-LABEL: define void @urem_udiv_scheduled_after_uses(
 ; CHECK-SAME: i32 [[X0:%.*]], i32 [[X1:%.*]], i32 [[X2:%.*]], i32 [[X3:%.*]], i32 [[Y0:%.*]], i32 [[Y1:%.*]], i32 [[Y2:%.*]], i32 [[Y3:%.*]], ptr [[R:%.*]], ptr [[Q:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x i32> poison, i32 [[X0]], i64 0
-; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i32> [[TMP0]], i32 [[X1]], i64 1
-; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[X2]], i64 2
-; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> [[TMP2]], i32 [[X3]], i64 3
-; CHECK-NEXT:    [[TMP4:%.*]] = freeze <4 x i32> [[TMP3]]
-; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <4 x i32> poison, i32 [[Y0]], i64 0
-; CHECK-NEXT:    [[TMP6:%.*]] = insertelement <4 x i32> [[TMP5]], i32 [[Y1]], i64 1
-; CHECK-NEXT:    [[TMP7:%.*]] = insertelement <4 x i32> [[TMP6]], i32 [[Y2]], i64 2
-; CHECK-NEXT:    [[TMP8:%.*]] = insertelement <4 x i32> [[TMP7]], i32 [[Y3]], i64 3
-; CHECK-NEXT:    [[TMP9:%.*]] = freeze <4 x i32> [[TMP8]]
-; CHECK-NEXT:    [[TMP10:%.*]] = extractelement <4 x i32> [[TMP4]], i64 0
-; CHECK-NEXT:    [[TMP11:%.*]] = extractelement <4 x i32> [[TMP9]], i64 0
+; CHECK-NEXT:    [[TMP10:%.*]] = freeze i32 [[X0]]
+; CHECK-NEXT:    [[TMP11:%.*]] = freeze i32 [[Y0]]
 ; CHECK-NEXT:    [[D0:%.*]] = udiv i32 [[TMP10]], [[TMP11]]
+; CHECK-NEXT:    [[TMP13:%.*]] = freeze i32 [[X1]]
+; CHECK-NEXT:    [[TMP14:%.*]] = freeze i32 [[X2]]
+; CHECK-NEXT:    [[TMP15:%.*]] = freeze i32 [[X3]]
+; CHECK-NEXT:    [[B1:%.*]] = freeze i32 [[Y1]]
+; CHECK-NEXT:    [[B2:%.*]] = freeze i32 [[Y2]]
+; CHECK-NEXT:    [[B3:%.*]] = freeze i32 [[Y3]]
 ; CHECK-NEXT:    store i32 [[D0]], ptr [[Q]], align 4
 ; CHECK-NEXT:    store i32 [[TMP10]], ptr [[OUT]], align 4
+; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x i32> poison, i32 [[TMP10]], i64 0
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i32> [[TMP0]], i32 [[TMP13]], i64 1
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[TMP14]], i64 2
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i32> [[TMP2]], i32 [[TMP15]], i64 3
+; CHECK-NEXT:    [[TMP7:%.*]] = insertelement <4 x i32> poison, i32 [[TMP11]], i64 0
+; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <4 x i32> [[TMP7]], i32 [[B1]], i64 1
+; CHECK-NEXT:    [[TMP6:%.*]] = insertelement <4 x i32> [[TMP5]], i32 [[B2]], i64 2
+; CHECK-NEXT:    [[TMP9:%.*]] = insertelement <4 x i32> [[TMP6]], i32 [[B3]], i64 3
 ; CHECK-NEXT:    [[TMP12:%.*]] = urem <4 x i32> [[TMP4]], [[TMP9]]
 ; CHECK-NEXT:    store <4 x i32> [[TMP12]], ptr [[R]], align 4
 ; CHECK-NEXT:    br label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    [[TMP13:%.*]] = extractelement <4 x i32> [[TMP4]], i64 1
 ; CHECK-NEXT:    [[U0:%.*]] = add i32 [[TMP10]], [[TMP13]]
-; CHECK-NEXT:    [[TMP14:%.*]] = extractelement <4 x i32> [[TMP4]], i64 2
-; CHECK-NEXT:    [[TMP15:%.*]] = extractelement <4 x i32> [[TMP4]], i64 3
 ; CHECK-NEXT:    [[U1:%.*]] = add i32 [[TMP14]], [[TMP15]]
 ; CHECK-NEXT:    [[U2:%.*]] = add i32 [[U0]], [[U1]]
 ; CHECK-NEXT:    store i32 [[U2]], ptr [[OUT]], align 4
