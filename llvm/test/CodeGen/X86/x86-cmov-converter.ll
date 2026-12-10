@@ -1039,5 +1039,532 @@ exit:
   ret void
 }
 
+declare i32 @bar()
+
+define i32 @test_call_condition() nounwind #0 {
+; CHECK-LABEL: test_call_condition:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    pushq %rbp
+; CHECK-NEXT:    pushq %rbx
+; CHECK-NEXT:    pushq %rax
+; CHECK-NEXT:    movl $1, %ebp
+; CHECK-NEXT:    xorl %ebx, %ebx
+; CHECK-NEXT:  .LBB16_1: # %loop
+; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    callq bar@PLT
+; CHECK-NEXT:    movl %ebp, %ecx
+; CHECK-NEXT:    imull %ebp, %ecx
+; CHECK-NEXT:    imull %eax, %ecx
+; CHECK-NEXT:    movl %ebx, %eax
+; CHECK-NEXT:    testl %ecx, %ecx
+; CHECK-NEXT:    jg .LBB16_3
+; CHECK-NEXT:  # %bb.2: # %loop
+; CHECK-NEXT:    # in Loop: Header=BB16_1 Depth=1
+; CHECK-NEXT:    movl %ebp, %eax
+; CHECK-NEXT:  .LBB16_3: # %loop
+; CHECK-NEXT:    # in Loop: Header=BB16_1 Depth=1
+; CHECK-NEXT:    addl $1, %ebx
+; CHECK-NEXT:    movl %eax, %ebp
+; CHECK-NEXT:    cmpl $1024, %ebx # imm = 0x400
+; CHECK-NEXT:    jne .LBB16_1
+; CHECK-NEXT:  # %bb.4: # %exit
+; CHECK-NEXT:    addq $8, %rsp
+; CHECK-NEXT:    popq %rbx
+; CHECK-NEXT:    popq %rbp
+; CHECK-NEXT:    retq
+;
+; CHECK-FORCEALL-LABEL: test_call_condition:
+; CHECK-FORCEALL:       # %bb.0: # %entry
+; CHECK-FORCEALL-NEXT:    pushq %rbp
+; CHECK-FORCEALL-NEXT:    pushq %rbx
+; CHECK-FORCEALL-NEXT:    pushq %rax
+; CHECK-FORCEALL-NEXT:    movl $1, %ebp
+; CHECK-FORCEALL-NEXT:    xorl %ebx, %ebx
+; CHECK-FORCEALL-NEXT:  .LBB16_1: # %loop
+; CHECK-FORCEALL-NEXT:    # =>This Inner Loop Header: Depth=1
+; CHECK-FORCEALL-NEXT:    callq bar@PLT
+; CHECK-FORCEALL-NEXT:    movl %ebp, %ecx
+; CHECK-FORCEALL-NEXT:    imull %ebp, %ecx
+; CHECK-FORCEALL-NEXT:    imull %eax, %ecx
+; CHECK-FORCEALL-NEXT:    movl %ebx, %eax
+; CHECK-FORCEALL-NEXT:    testl %ecx, %ecx
+; CHECK-FORCEALL-NEXT:    jg .LBB16_3
+; CHECK-FORCEALL-NEXT:  # %bb.2: # %loop
+; CHECK-FORCEALL-NEXT:    # in Loop: Header=BB16_1 Depth=1
+; CHECK-FORCEALL-NEXT:    movl %ebp, %eax
+; CHECK-FORCEALL-NEXT:  .LBB16_3: # %loop
+; CHECK-FORCEALL-NEXT:    # in Loop: Header=BB16_1 Depth=1
+; CHECK-FORCEALL-NEXT:    addl $1, %ebx
+; CHECK-FORCEALL-NEXT:    movl %eax, %ebp
+; CHECK-FORCEALL-NEXT:    cmpl $1024, %ebx # imm = 0x400
+; CHECK-FORCEALL-NEXT:    jne .LBB16_1
+; CHECK-FORCEALL-NEXT:  # %bb.4: # %exit
+; CHECK-FORCEALL-NEXT:    addq $8, %rsp
+; CHECK-FORCEALL-NEXT:    popq %rbx
+; CHECK-FORCEALL-NEXT:    popq %rbp
+; CHECK-FORCEALL-NEXT:    retq
+entry:
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %entry ], [ %i.next, %loop ]
+  %acc = phi i32 [ 1, %entry ], [ %acc.next, %loop ]
+  %c = call i32 @bar()
+  %m1 = mul i32 %acc, %acc
+  %m2 = mul i32 %m1, %c
+  %cmp = icmp sgt i32 %m2, 0
+  %acc.next = select i1 %cmp, i32 %i, i32 %acc
+  %i.next = add nuw nsw i32 %i, 1
+  %exitcond = icmp eq i32 %i.next, 1024
+  br i1 %exitcond, label %exit, label %loop
+
+exit:
+  ret i32 %acc.next
+}
+
+define i32 @test_call_condition_mixed() nounwind #0 {
+; CHECK-LABEL: test_call_condition_mixed:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    pushq %rbp
+; CHECK-NEXT:    pushq %r14
+; CHECK-NEXT:    pushq %rbx
+; CHECK-NEXT:    movl $1, %r14d
+; CHECK-NEXT:    xorl %ebp, %ebp
+; CHECK-NEXT:    xorl %ebx, %ebx
+; CHECK-NEXT:  .LBB17_1: # %loop
+; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    callq bar@PLT
+; CHECK-NEXT:    movl %eax, %edx
+; CHECK-NEXT:    imull %eax, %edx
+; CHECK-NEXT:    imull %eax, %edx
+; CHECK-NEXT:    movl %ebp, %ecx
+; CHECK-NEXT:    testl %edx, %edx
+; CHECK-NEXT:    jg .LBB17_3
+; CHECK-NEXT:  # %bb.2: # %loop
+; CHECK-NEXT:    # in Loop: Header=BB17_1 Depth=1
+; CHECK-NEXT:    movl %eax, %ecx
+; CHECK-NEXT:  .LBB17_3: # %loop
+; CHECK-NEXT:    # in Loop: Header=BB17_1 Depth=1
+; CHECK-NEXT:    movl %r14d, %edx
+; CHECK-NEXT:    imull %r14d, %edx
+; CHECK-NEXT:    addl $1, %edx
+; CHECK-NEXT:    imull %r14d, %edx
+; CHECK-NEXT:    addl $2, %edx
+; CHECK-NEXT:    imull %r14d, %edx
+; CHECK-NEXT:    movl %ebp, %eax
+; CHECK-NEXT:    testl %edx, %edx
+; CHECK-NEXT:    jg .LBB17_5
+; CHECK-NEXT:  # %bb.4: # %loop
+; CHECK-NEXT:    # in Loop: Header=BB17_1 Depth=1
+; CHECK-NEXT:    movl %r14d, %eax
+; CHECK-NEXT:  .LBB17_5: # %loop
+; CHECK-NEXT:    # in Loop: Header=BB17_1 Depth=1
+; CHECK-NEXT:    addl %ecx, %ebx
+; CHECK-NEXT:    addl $1, %ebp
+; CHECK-NEXT:    movl %eax, %r14d
+; CHECK-NEXT:    cmpl $1024, %ebp # imm = 0x400
+; CHECK-NEXT:    jne .LBB17_1
+; CHECK-NEXT:  # %bb.6: # %exit
+; CHECK-NEXT:    addl %ebx, %eax
+; CHECK-NEXT:    popq %rbx
+; CHECK-NEXT:    popq %r14
+; CHECK-NEXT:    popq %rbp
+; CHECK-NEXT:    retq
+;
+; CHECK-FORCEALL-LABEL: test_call_condition_mixed:
+; CHECK-FORCEALL:       # %bb.0: # %entry
+; CHECK-FORCEALL-NEXT:    pushq %rbp
+; CHECK-FORCEALL-NEXT:    pushq %r14
+; CHECK-FORCEALL-NEXT:    pushq %rbx
+; CHECK-FORCEALL-NEXT:    movl $1, %r14d
+; CHECK-FORCEALL-NEXT:    xorl %ebp, %ebp
+; CHECK-FORCEALL-NEXT:    xorl %ebx, %ebx
+; CHECK-FORCEALL-NEXT:  .LBB17_1: # %loop
+; CHECK-FORCEALL-NEXT:    # =>This Inner Loop Header: Depth=1
+; CHECK-FORCEALL-NEXT:    callq bar@PLT
+; CHECK-FORCEALL-NEXT:    movl %eax, %edx
+; CHECK-FORCEALL-NEXT:    imull %eax, %edx
+; CHECK-FORCEALL-NEXT:    imull %eax, %edx
+; CHECK-FORCEALL-NEXT:    movl %ebp, %ecx
+; CHECK-FORCEALL-NEXT:    testl %edx, %edx
+; CHECK-FORCEALL-NEXT:    jg .LBB17_3
+; CHECK-FORCEALL-NEXT:  # %bb.2: # %loop
+; CHECK-FORCEALL-NEXT:    # in Loop: Header=BB17_1 Depth=1
+; CHECK-FORCEALL-NEXT:    movl %eax, %ecx
+; CHECK-FORCEALL-NEXT:  .LBB17_3: # %loop
+; CHECK-FORCEALL-NEXT:    # in Loop: Header=BB17_1 Depth=1
+; CHECK-FORCEALL-NEXT:    movl %r14d, %edx
+; CHECK-FORCEALL-NEXT:    imull %r14d, %edx
+; CHECK-FORCEALL-NEXT:    addl $1, %edx
+; CHECK-FORCEALL-NEXT:    imull %r14d, %edx
+; CHECK-FORCEALL-NEXT:    addl $2, %edx
+; CHECK-FORCEALL-NEXT:    imull %r14d, %edx
+; CHECK-FORCEALL-NEXT:    movl %ebp, %eax
+; CHECK-FORCEALL-NEXT:    testl %edx, %edx
+; CHECK-FORCEALL-NEXT:    jg .LBB17_5
+; CHECK-FORCEALL-NEXT:  # %bb.4: # %loop
+; CHECK-FORCEALL-NEXT:    # in Loop: Header=BB17_1 Depth=1
+; CHECK-FORCEALL-NEXT:    movl %r14d, %eax
+; CHECK-FORCEALL-NEXT:  .LBB17_5: # %loop
+; CHECK-FORCEALL-NEXT:    # in Loop: Header=BB17_1 Depth=1
+; CHECK-FORCEALL-NEXT:    addl %ecx, %ebx
+; CHECK-FORCEALL-NEXT:    addl $1, %ebp
+; CHECK-FORCEALL-NEXT:    movl %eax, %r14d
+; CHECK-FORCEALL-NEXT:    cmpl $1024, %ebp # imm = 0x400
+; CHECK-FORCEALL-NEXT:    jne .LBB17_1
+; CHECK-FORCEALL-NEXT:  # %bb.6: # %exit
+; CHECK-FORCEALL-NEXT:    addl %ebx, %eax
+; CHECK-FORCEALL-NEXT:    popq %rbx
+; CHECK-FORCEALL-NEXT:    popq %r14
+; CHECK-FORCEALL-NEXT:    popq %rbp
+; CHECK-FORCEALL-NEXT:    retq
+entry:
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %entry ], [ %i.next, %loop ]
+  %acc = phi i32 [ 1, %entry ], [ %acc.next, %loop ]
+  %sum = phi i32 [ 0, %entry ], [ %sum.next, %loop ]
+  %c = call i32 @bar()
+  %m1 = mul i32 %c, %c
+  %m2 = mul i32 %m1, %c
+  %cmp1 = icmp sgt i32 %m2, 0
+  %sel1 = select i1 %cmp1, i32 %i, i32 %c
+  %sum.next = add i32 %sum, %sel1
+  %n1 = mul i32 %acc, %acc
+  %a1 = add i32 %n1, 1
+  %n2 = mul i32 %a1, %acc
+  %a2 = add i32 %n2, 2
+  %n3 = mul i32 %a2, %acc
+  %cmp2 = icmp sgt i32 %n3, 0
+  %acc.next = select i1 %cmp2, i32 %i, i32 %acc
+  %i.next = add nuw nsw i32 %i, 1
+  %exitcond = icmp eq i32 %i.next, 1024
+  br i1 %exitcond, label %exit, label %loop
+
+exit:
+  %res = add i32 %acc.next, %sum.next
+  ret i32 %res
+}
+
+define i32 @test_call_condition_blocks_noncritical() nounwind #0 {
+; CHECK-LABEL: test_call_condition_blocks_noncritical:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    pushq %rbp
+; CHECK-NEXT:    pushq %rbx
+; CHECK-NEXT:    pushq %rax
+; CHECK-NEXT:    movl $1, %ebp
+; CHECK-NEXT:    xorl %ebx, %ebx
+; CHECK-NEXT:  .LBB18_1: # %loop
+; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    callq bar@PLT
+; CHECK-NEXT:    movl %ebp, %edx
+; CHECK-NEXT:    imull %ebp, %edx
+; CHECK-NEXT:    imull %eax, %edx
+; CHECK-NEXT:    movl %ebx, %ecx
+; CHECK-NEXT:    testl %edx, %edx
+; CHECK-NEXT:    jg .LBB18_3
+; CHECK-NEXT:  # %bb.2: # %loop
+; CHECK-NEXT:    # in Loop: Header=BB18_1 Depth=1
+; CHECK-NEXT:    movl %ebp, %ecx
+; CHECK-NEXT:  .LBB18_3: # %loop
+; CHECK-NEXT:    # in Loop: Header=BB18_1 Depth=1
+; CHECK-NEXT:    leal 3(%rbx), %edx
+; CHECK-NEXT:    movl %edx, %esi
+; CHECK-NEXT:    imull %edx, %esi
+; CHECK-NEXT:    imull %edx, %esi
+; CHECK-NEXT:    movl %ebx, %eax
+; CHECK-NEXT:    testl %esi, %esi
+; CHECK-NEXT:    jg .LBB18_5
+; CHECK-NEXT:  # %bb.4: # %loop
+; CHECK-NEXT:    # in Loop: Header=BB18_1 Depth=1
+; CHECK-NEXT:    movl %edx, %eax
+; CHECK-NEXT:  .LBB18_5: # %loop
+; CHECK-NEXT:    # in Loop: Header=BB18_1 Depth=1
+; CHECK-NEXT:    addl $1, %ecx
+; CHECK-NEXT:    addl $1, %ebx
+; CHECK-NEXT:    movl %ecx, %ebp
+; CHECK-NEXT:    cmpl $1024, %ebx # imm = 0x400
+; CHECK-NEXT:    jne .LBB18_1
+; CHECK-NEXT:  # %bb.6: # %exit
+; CHECK-NEXT:    addl $1, %eax
+; CHECK-NEXT:    addq $8, %rsp
+; CHECK-NEXT:    popq %rbx
+; CHECK-NEXT:    popq %rbp
+; CHECK-NEXT:    retq
+;
+; CHECK-FORCEALL-LABEL: test_call_condition_blocks_noncritical:
+; CHECK-FORCEALL:       # %bb.0: # %entry
+; CHECK-FORCEALL-NEXT:    pushq %rbp
+; CHECK-FORCEALL-NEXT:    pushq %rbx
+; CHECK-FORCEALL-NEXT:    pushq %rax
+; CHECK-FORCEALL-NEXT:    movl $1, %ebp
+; CHECK-FORCEALL-NEXT:    xorl %ebx, %ebx
+; CHECK-FORCEALL-NEXT:  .LBB18_1: # %loop
+; CHECK-FORCEALL-NEXT:    # =>This Inner Loop Header: Depth=1
+; CHECK-FORCEALL-NEXT:    callq bar@PLT
+; CHECK-FORCEALL-NEXT:    movl %ebp, %edx
+; CHECK-FORCEALL-NEXT:    imull %ebp, %edx
+; CHECK-FORCEALL-NEXT:    imull %eax, %edx
+; CHECK-FORCEALL-NEXT:    movl %ebx, %ecx
+; CHECK-FORCEALL-NEXT:    testl %edx, %edx
+; CHECK-FORCEALL-NEXT:    jg .LBB18_3
+; CHECK-FORCEALL-NEXT:  # %bb.2: # %loop
+; CHECK-FORCEALL-NEXT:    # in Loop: Header=BB18_1 Depth=1
+; CHECK-FORCEALL-NEXT:    movl %ebp, %ecx
+; CHECK-FORCEALL-NEXT:  .LBB18_3: # %loop
+; CHECK-FORCEALL-NEXT:    # in Loop: Header=BB18_1 Depth=1
+; CHECK-FORCEALL-NEXT:    leal 3(%rbx), %edx
+; CHECK-FORCEALL-NEXT:    movl %edx, %esi
+; CHECK-FORCEALL-NEXT:    imull %edx, %esi
+; CHECK-FORCEALL-NEXT:    imull %edx, %esi
+; CHECK-FORCEALL-NEXT:    movl %ebx, %eax
+; CHECK-FORCEALL-NEXT:    testl %esi, %esi
+; CHECK-FORCEALL-NEXT:    jg .LBB18_5
+; CHECK-FORCEALL-NEXT:  # %bb.4: # %loop
+; CHECK-FORCEALL-NEXT:    # in Loop: Header=BB18_1 Depth=1
+; CHECK-FORCEALL-NEXT:    movl %edx, %eax
+; CHECK-FORCEALL-NEXT:  .LBB18_5: # %loop
+; CHECK-FORCEALL-NEXT:    # in Loop: Header=BB18_1 Depth=1
+; CHECK-FORCEALL-NEXT:    addl $1, %ecx
+; CHECK-FORCEALL-NEXT:    addl $1, %ebx
+; CHECK-FORCEALL-NEXT:    movl %ecx, %ebp
+; CHECK-FORCEALL-NEXT:    cmpl $1024, %ebx # imm = 0x400
+; CHECK-FORCEALL-NEXT:    jne .LBB18_1
+; CHECK-FORCEALL-NEXT:  # %bb.6: # %exit
+; CHECK-FORCEALL-NEXT:    addl $1, %eax
+; CHECK-FORCEALL-NEXT:    addq $8, %rsp
+; CHECK-FORCEALL-NEXT:    popq %rbx
+; CHECK-FORCEALL-NEXT:    popq %rbp
+; CHECK-FORCEALL-NEXT:    retq
+entry:
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %entry ], [ %i.next, %loop ]
+  %j = phi i32 [ 3, %entry ], [ %j.next, %loop ]
+  %acc = phi i32 [ 1, %entry ], [ %acc.next, %loop ]
+  %c = call i32 @bar()
+  %m1 = mul i32 %acc, %acc
+  %m2 = mul i32 %m1, %c
+  %cmp1 = icmp sgt i32 %m2, 0
+  %sel1 = select i1 %cmp1, i32 %i, i32 %acc
+  %n1 = mul i32 %j, %j
+  %n2 = mul i32 %n1, %j
+  %cmp2 = icmp sgt i32 %n2, 0
+  %sel2 = select i1 %cmp2, i32 %i, i32 %j
+  %t = add i32 %sel2, 1
+  %acc.next = add i32 %sel1, 1
+  %j.next = add i32 %j, 1
+  %i.next = add nuw nsw i32 %i, 1
+  %exitcond = icmp eq i32 %i.next, 1024
+  br i1 %exitcond, label %exit, label %loop
+
+exit:
+  ret i32 %t
+}
+
+define i32 @test_call_value_operand(i32 %k) nounwind #0 {
+; CHECK-LABEL: test_call_value_operand:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    pushq %rbp
+; CHECK-NEXT:    pushq %r15
+; CHECK-NEXT:    pushq %r14
+; CHECK-NEXT:    pushq %rbx
+; CHECK-NEXT:    pushq %rax
+; CHECK-NEXT:    movl %edi, %ebx
+; CHECK-NEXT:    xorl %r14d, %r14d
+; CHECK-NEXT:    movl $1, %r15d
+; CHECK-NEXT:    xorl %ebp, %ebp
+; CHECK-NEXT:  .LBB19_1: # %loop
+; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    callq bar@PLT
+; CHECK-NEXT:    movl %r15d, %ecx
+; CHECK-NEXT:    imull %r14d, %ecx
+; CHECK-NEXT:    addl $2, %ecx
+; CHECK-NEXT:    imull %ebx, %ecx
+; CHECK-NEXT:    addl $3, %ecx
+; CHECK-NEXT:    imull %r14d, %ecx
+; CHECK-NEXT:    testl %ecx, %ecx
+; CHECK-NEXT:    jg .LBB19_3
+; CHECK-NEXT:  # %bb.2: # %loop
+; CHECK-NEXT:    # in Loop: Header=BB19_1 Depth=1
+; CHECK-NEXT:    movl %r14d, %eax
+; CHECK-NEXT:  .LBB19_3: # %loop
+; CHECK-NEXT:    # in Loop: Header=BB19_1 Depth=1
+; CHECK-NEXT:    addl $1, %eax
+; CHECK-NEXT:    xorl %r14d, %eax
+; CHECK-NEXT:    addl $3, %eax
+; CHECK-NEXT:    xorl %ebx, %eax
+; CHECK-NEXT:    addl %eax, %ebp
+; CHECK-NEXT:    addl $1, %r14d
+; CHECK-NEXT:    addl %ebx, %r15d
+; CHECK-NEXT:    cmpl $1024, %r14d # imm = 0x400
+; CHECK-NEXT:    jne .LBB19_1
+; CHECK-NEXT:  # %bb.4: # %exit
+; CHECK-NEXT:    movl %ebp, %eax
+; CHECK-NEXT:    addq $8, %rsp
+; CHECK-NEXT:    popq %rbx
+; CHECK-NEXT:    popq %r14
+; CHECK-NEXT:    popq %r15
+; CHECK-NEXT:    popq %rbp
+; CHECK-NEXT:    retq
+;
+; CHECK-FORCEALL-LABEL: test_call_value_operand:
+; CHECK-FORCEALL:       # %bb.0: # %entry
+; CHECK-FORCEALL-NEXT:    pushq %rbp
+; CHECK-FORCEALL-NEXT:    pushq %r15
+; CHECK-FORCEALL-NEXT:    pushq %r14
+; CHECK-FORCEALL-NEXT:    pushq %rbx
+; CHECK-FORCEALL-NEXT:    pushq %rax
+; CHECK-FORCEALL-NEXT:    movl %edi, %ebx
+; CHECK-FORCEALL-NEXT:    xorl %r14d, %r14d
+; CHECK-FORCEALL-NEXT:    movl $1, %r15d
+; CHECK-FORCEALL-NEXT:    xorl %ebp, %ebp
+; CHECK-FORCEALL-NEXT:  .LBB19_1: # %loop
+; CHECK-FORCEALL-NEXT:    # =>This Inner Loop Header: Depth=1
+; CHECK-FORCEALL-NEXT:    callq bar@PLT
+; CHECK-FORCEALL-NEXT:    movl %r15d, %ecx
+; CHECK-FORCEALL-NEXT:    imull %r14d, %ecx
+; CHECK-FORCEALL-NEXT:    addl $2, %ecx
+; CHECK-FORCEALL-NEXT:    imull %ebx, %ecx
+; CHECK-FORCEALL-NEXT:    addl $3, %ecx
+; CHECK-FORCEALL-NEXT:    imull %r14d, %ecx
+; CHECK-FORCEALL-NEXT:    testl %ecx, %ecx
+; CHECK-FORCEALL-NEXT:    jg .LBB19_3
+; CHECK-FORCEALL-NEXT:  # %bb.2: # %loop
+; CHECK-FORCEALL-NEXT:    # in Loop: Header=BB19_1 Depth=1
+; CHECK-FORCEALL-NEXT:    movl %r14d, %eax
+; CHECK-FORCEALL-NEXT:  .LBB19_3: # %loop
+; CHECK-FORCEALL-NEXT:    # in Loop: Header=BB19_1 Depth=1
+; CHECK-FORCEALL-NEXT:    addl $1, %eax
+; CHECK-FORCEALL-NEXT:    xorl %r14d, %eax
+; CHECK-FORCEALL-NEXT:    addl $3, %eax
+; CHECK-FORCEALL-NEXT:    xorl %ebx, %eax
+; CHECK-FORCEALL-NEXT:    addl %eax, %ebp
+; CHECK-FORCEALL-NEXT:    addl $1, %r14d
+; CHECK-FORCEALL-NEXT:    addl %ebx, %r15d
+; CHECK-FORCEALL-NEXT:    cmpl $1024, %r14d # imm = 0x400
+; CHECK-FORCEALL-NEXT:    jne .LBB19_1
+; CHECK-FORCEALL-NEXT:  # %bb.4: # %exit
+; CHECK-FORCEALL-NEXT:    movl %ebp, %eax
+; CHECK-FORCEALL-NEXT:    addq $8, %rsp
+; CHECK-FORCEALL-NEXT:    popq %rbx
+; CHECK-FORCEALL-NEXT:    popq %r14
+; CHECK-FORCEALL-NEXT:    popq %r15
+; CHECK-FORCEALL-NEXT:    popq %rbp
+; CHECK-FORCEALL-NEXT:    retq
+entry:
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %entry ], [ %i.next, %loop ]
+  %sum = phi i32 [ 0, %entry ], [ %sum.next, %loop ]
+  %c = call i32 @bar()
+  %m1 = mul i32 %i, %k
+  %a1 = add i32 %m1, 1
+  %m2 = mul i32 %a1, %i
+  %a2 = add i32 %m2, 2
+  %m3 = mul i32 %a2, %k
+  %a3 = add i32 %m3, 3
+  %m4 = mul i32 %a3, %i
+  %cmp = icmp sgt i32 %m4, 0
+  %sel = select i1 %cmp, i32 %c, i32 %i
+  %s1 = add i32 %sel, 1
+  %s2 = xor i32 %s1, %i
+  %s3 = add i32 %s2, 3
+  %s4 = xor i32 %s3, %k
+  %sum.next = add i32 %sum, %s4
+  %i.next = add nuw nsw i32 %i, 1
+  %exitcond = icmp eq i32 %i.next, 1024
+  br i1 %exitcond, label %exit, label %loop
+
+exit:
+  ret i32 %sum.next
+}
+
+define i32 @test_call_outside_loop() nounwind #0 {
+; CHECK-LABEL: test_call_outside_loop:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    pushq %rbp
+; CHECK-NEXT:    pushq %rbx
+; CHECK-NEXT:    pushq %rax
+; CHECK-NEXT:    movl $1, %ebp
+; CHECK-NEXT:    xorl %ebx, %ebx
+; CHECK-NEXT:    callq bar@PLT
+; CHECK-NEXT:  .LBB20_1: # %loop
+; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    movl %ebp, %edx
+; CHECK-NEXT:    imull %ebp, %edx
+; CHECK-NEXT:    imull %eax, %edx
+; CHECK-NEXT:    movl %ebx, %ecx
+; CHECK-NEXT:    testl %edx, %edx
+; CHECK-NEXT:    jg .LBB20_3
+; CHECK-NEXT:  # %bb.2: # %loop
+; CHECK-NEXT:    # in Loop: Header=BB20_1 Depth=1
+; CHECK-NEXT:    movl %ebp, %ecx
+; CHECK-NEXT:  .LBB20_3: # %loop
+; CHECK-NEXT:    # in Loop: Header=BB20_1 Depth=1
+; CHECK-NEXT:    addl $1, %ebx
+; CHECK-NEXT:    movl %ecx, %ebp
+; CHECK-NEXT:    cmpl $1024, %ebx # imm = 0x400
+; CHECK-NEXT:    jne .LBB20_1
+; CHECK-NEXT:  # %bb.4: # %exit
+; CHECK-NEXT:    movl %ecx, %eax
+; CHECK-NEXT:    addq $8, %rsp
+; CHECK-NEXT:    popq %rbx
+; CHECK-NEXT:    popq %rbp
+; CHECK-NEXT:    retq
+;
+; CHECK-FORCEALL-LABEL: test_call_outside_loop:
+; CHECK-FORCEALL:       # %bb.0: # %entry
+; CHECK-FORCEALL-NEXT:    pushq %rbp
+; CHECK-FORCEALL-NEXT:    pushq %rbx
+; CHECK-FORCEALL-NEXT:    pushq %rax
+; CHECK-FORCEALL-NEXT:    movl $1, %ebp
+; CHECK-FORCEALL-NEXT:    xorl %ebx, %ebx
+; CHECK-FORCEALL-NEXT:    callq bar@PLT
+; CHECK-FORCEALL-NEXT:  .LBB20_1: # %loop
+; CHECK-FORCEALL-NEXT:    # =>This Inner Loop Header: Depth=1
+; CHECK-FORCEALL-NEXT:    movl %ebp, %edx
+; CHECK-FORCEALL-NEXT:    imull %ebp, %edx
+; CHECK-FORCEALL-NEXT:    imull %eax, %edx
+; CHECK-FORCEALL-NEXT:    movl %ebx, %ecx
+; CHECK-FORCEALL-NEXT:    testl %edx, %edx
+; CHECK-FORCEALL-NEXT:    jg .LBB20_3
+; CHECK-FORCEALL-NEXT:  # %bb.2: # %loop
+; CHECK-FORCEALL-NEXT:    # in Loop: Header=BB20_1 Depth=1
+; CHECK-FORCEALL-NEXT:    movl %ebp, %ecx
+; CHECK-FORCEALL-NEXT:  .LBB20_3: # %loop
+; CHECK-FORCEALL-NEXT:    # in Loop: Header=BB20_1 Depth=1
+; CHECK-FORCEALL-NEXT:    addl $1, %ebx
+; CHECK-FORCEALL-NEXT:    movl %ecx, %ebp
+; CHECK-FORCEALL-NEXT:    cmpl $1024, %ebx # imm = 0x400
+; CHECK-FORCEALL-NEXT:    jne .LBB20_1
+; CHECK-FORCEALL-NEXT:  # %bb.4: # %exit
+; CHECK-FORCEALL-NEXT:    movl %ecx, %eax
+; CHECK-FORCEALL-NEXT:    addq $8, %rsp
+; CHECK-FORCEALL-NEXT:    popq %rbx
+; CHECK-FORCEALL-NEXT:    popq %rbp
+; CHECK-FORCEALL-NEXT:    retq
+entry:
+  %c = call i32 @bar()
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %entry ], [ %i.next, %loop ]
+  %acc = phi i32 [ 1, %entry ], [ %acc.next, %loop ]
+  %m1 = mul i32 %acc, %acc
+  %m2 = mul i32 %m1, %c
+  %cmp = icmp sgt i32 %m2, 0
+  %acc.next = select i1 %cmp, i32 %i, i32 %acc
+  %i.next = add nuw nsw i32 %i, 1
+  %exitcond = icmp eq i32 %i.next, 1024
+  br i1 %exitcond, label %exit, label %loop
+
+exit:
+  ret i32 %acc.next
+}
+
 attributes #0 = {"target-cpu"="x86-64" "tune-cpu"="x86-64"}
 !0 = !{}
