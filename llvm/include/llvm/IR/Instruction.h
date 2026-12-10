@@ -471,7 +471,7 @@ public:
     return getMetadata(Kind) != nullptr;
   }
 
-  MDNode *getDbgMetadata() const;
+  LLVM_ABI MDNode *getDbgMetadata() const;
 
   /// Get the metadata of given kind attached to this Instruction.
   /// If the metadata is not found then return null.
