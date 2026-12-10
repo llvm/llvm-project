@@ -2784,9 +2784,12 @@ bool X86DAGToDAGISel::matchAddressRecursively(SDValue N, X86ISelAddressMode &AM,
     break;
 
   case ISD::FrameIndex:
+    // Frame index elimination adds the frame offset to the displacement, so a
+    // displacement near the limit must not share an address with a frame
+    // index on any target; 32-bit targets report the overflow as an error.
     if (AM.BaseType == X86ISelAddressMode::RegBase &&
         AM.Base_Reg.getNode() == nullptr &&
-        (!Subtarget->is64Bit() || isDispSafeForFrameIndexOrRegBase(AM.Disp))) {
+        isDispSafeForFrameIndexOrRegBase(AM.Disp)) {
       AM.BaseType = X86ISelAddressMode::FrameIndexBase;
       AM.Base_FrameIndex = cast<FrameIndexSDNode>(N)->getIndex();
       return false;

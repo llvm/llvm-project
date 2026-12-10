@@ -984,6 +984,11 @@ redo_gep:
     const AllocaInst *A = cast<AllocaInst>(V);
     auto SI = FuncInfo.StaticAllocaMap.find(A);
     if (SI != FuncInfo.StaticAllocaMap.end()) {
+      // Frame index elimination adds the frame offset to the displacement and
+      // cannot scavenge a register for an overflow on 32-bit targets, so
+      // materialize the alloca in a register instead (below).
+      if (!Subtarget->is64Bit() && !isInt<31>(AM.Disp))
+        break;
       AM.BaseType = X86AddressMode::FrameIndexBase;
       AM.Base.FrameIndex = SI->second;
       return true;
