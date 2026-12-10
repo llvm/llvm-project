@@ -646,7 +646,6 @@ struct PendingItem {
   ConcatInputSection *isec;
   Relocation *reloc;
 };
-
 } // namespace
 
 void Writer::treatSpecialUndefineds() {
