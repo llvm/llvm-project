@@ -12,25 +12,22 @@ define void @butterfly_trim_extract_tie(ptr %x, float %cos, float %sin, i64 %k, 
 ; CHECK-NEXT:    [[XK0_PTR:%.*]] = getelementptr float, ptr [[X]], i64 [[K]]
 ; CHECK-NEXT:    [[XK1_PTR:%.*]] = getelementptr float, ptr [[XK0_PTR]], i64 1
 ; CHECK-NEXT:    [[XK0_A:%.*]] = load float, ptr [[XK0_PTR]], align 4
-; CHECK-NEXT:    [[TMP10:%.*]] = load <2 x float>, ptr [[XL0_PTR]], align 4
-; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x float> poison, float [[COS]], i64 0
-; CHECK-NEXT:    [[TMP11:%.*]] = shufflevector <2 x float> [[TMP1]], <2 x float> poison, <2 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP12:%.*]] = fmul fast <2 x float> [[TMP10]], [[TMP11]]
-; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <2 x float> poison, float [[SIN]], i64 0
-; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <2 x float> [[TMP4]], <2 x float> poison, <2 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP6:%.*]] = fmul fast <2 x float> [[TMP10]], [[TMP5]]
-; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <2 x float> [[TMP6]], <2 x float> poison, <2 x i32> <i32 1, i32 0>
-; CHECK-NEXT:    [[TMP8:%.*]] = fadd fast <2 x float> [[TMP12]], [[TMP7]]
-; CHECK-NEXT:    [[TMP9:%.*]] = fsub fast <2 x float> [[TMP12]], [[TMP7]]
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <2 x float> [[TMP8]], <2 x float> [[TMP9]], <2 x i32> <i32 0, i32 3>
-; CHECK-NEXT:    [[YR:%.*]] = extractelement <2 x float> [[TMP2]], i64 0
+; CHECK-NEXT:    [[XL0:%.*]] = load float, ptr [[XL0_PTR]], align 4
+; CHECK-NEXT:    [[XL1:%.*]] = load float, ptr [[XL1_PTR]], align 4
+; CHECK-NEXT:    [[M0:%.*]] = fmul fast float [[XL0]], [[COS]]
+; CHECK-NEXT:    [[M1:%.*]] = fmul fast float [[XL1]], [[SIN]]
+; CHECK-NEXT:    [[YR:%.*]] = fadd fast float [[M1]], [[M0]]
+; CHECK-NEXT:    [[M2:%.*]] = fmul fast float [[XL1]], [[COS]]
+; CHECK-NEXT:    [[M3:%.*]] = fmul fast float [[SIN]], [[XL0]]
+; CHECK-NEXT:    [[YI:%.*]] = fsub fast float [[M2]], [[M3]]
 ; CHECK-NEXT:    [[SUB0:%.*]] = fsub fast float [[XK0_A]], [[YR]]
 ; CHECK-NEXT:    store float [[SUB0]], ptr [[XL0_PTR]], align 4
 ; CHECK-NEXT:    [[XK1_A:%.*]] = load float, ptr [[XK1_PTR]], align 4
-; CHECK-NEXT:    [[YI:%.*]] = extractelement <2 x float> [[TMP2]], i64 1
 ; CHECK-NEXT:    [[SUB1:%.*]] = fsub fast float [[XK1_A]], [[YI]]
 ; CHECK-NEXT:    store float [[SUB1]], ptr [[XL1_PTR]], align 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x float>, ptr [[XK0_PTR]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x float> poison, float [[YR]], i64 0
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x float> [[TMP1]], float [[YI]], i64 1
 ; CHECK-NEXT:    [[TMP3:%.*]] = fadd fast <2 x float> [[TMP0]], [[TMP2]]
 ; CHECK-NEXT:    store <2 x float> [[TMP3]], ptr [[XK0_PTR]], align 4
 ; CHECK-NEXT:    ret void
@@ -85,25 +82,22 @@ define void @butterfly_trim_extract_tie_loop(ptr %x, ptr %trg, ptr %out, i64 %k0
 ; CHECK-NEXT:    [[XK0_PTR:%.*]] = getelementptr float, ptr [[X]], i64 [[K]]
 ; CHECK-NEXT:    [[XK1_PTR:%.*]] = getelementptr float, ptr [[XK0_PTR]], i64 1
 ; CHECK-NEXT:    [[XK0_A:%.*]] = load float, ptr [[XK0_PTR]], align 4
-; CHECK-NEXT:    [[TMP10:%.*]] = load <2 x float>, ptr [[XL0_PTR]], align 4
-; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x float> poison, float [[COS]], i64 0
-; CHECK-NEXT:    [[TMP11:%.*]] = shufflevector <2 x float> [[TMP1]], <2 x float> poison, <2 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP12:%.*]] = fmul fast <2 x float> [[TMP10]], [[TMP11]]
-; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <2 x float> poison, float [[SIN]], i64 0
-; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <2 x float> [[TMP4]], <2 x float> poison, <2 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP6:%.*]] = fmul fast <2 x float> [[TMP5]], [[TMP10]]
-; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <2 x float> [[TMP6]], <2 x float> poison, <2 x i32> <i32 1, i32 0>
-; CHECK-NEXT:    [[TMP8:%.*]] = fadd fast <2 x float> [[TMP12]], [[TMP7]]
-; CHECK-NEXT:    [[TMP9:%.*]] = fsub fast <2 x float> [[TMP12]], [[TMP7]]
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <2 x float> [[TMP8]], <2 x float> [[TMP9]], <2 x i32> <i32 0, i32 3>
-; CHECK-NEXT:    [[YR:%.*]] = extractelement <2 x float> [[TMP2]], i64 0
+; CHECK-NEXT:    [[XL0:%.*]] = load float, ptr [[XL0_PTR]], align 4
+; CHECK-NEXT:    [[XL1:%.*]] = load float, ptr [[XL1_PTR]], align 4
+; CHECK-NEXT:    [[M0:%.*]] = fmul fast float [[XL0]], [[COS]]
+; CHECK-NEXT:    [[M1:%.*]] = fmul fast float [[XL1]], [[SIN]]
+; CHECK-NEXT:    [[YR:%.*]] = fadd fast float [[M1]], [[M0]]
+; CHECK-NEXT:    [[M2:%.*]] = fmul fast float [[XL1]], [[COS]]
+; CHECK-NEXT:    [[M3:%.*]] = fmul fast float [[SIN]], [[XL0]]
+; CHECK-NEXT:    [[YI:%.*]] = fsub fast float [[M2]], [[M3]]
 ; CHECK-NEXT:    [[SUB0:%.*]] = fsub fast float [[XK0_A]], [[YR]]
 ; CHECK-NEXT:    store float [[SUB0]], ptr [[XL0_PTR]], align 4
 ; CHECK-NEXT:    [[XK1_A:%.*]] = load float, ptr [[XK1_PTR]], align 4
-; CHECK-NEXT:    [[YI:%.*]] = extractelement <2 x float> [[TMP2]], i64 1
 ; CHECK-NEXT:    [[SUB1:%.*]] = fsub fast float [[XK1_A]], [[YI]]
 ; CHECK-NEXT:    store float [[SUB1]], ptr [[XL1_PTR]], align 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x float>, ptr [[XK0_PTR]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x float> poison, float [[YR]], i64 0
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x float> [[TMP1]], float [[YI]], i64 1
 ; CHECK-NEXT:    [[TMP3:%.*]] = fadd fast <2 x float> [[TMP0]], [[TMP2]]
 ; CHECK-NEXT:    store <2 x float> [[TMP3]], ptr [[XK0_PTR]], align 4
 ; CHECK-NEXT:    [[K_NEXT]] = add nuw nsw i64 [[K]], 2
