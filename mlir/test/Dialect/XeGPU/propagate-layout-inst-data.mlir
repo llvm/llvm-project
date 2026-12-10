@@ -978,7 +978,7 @@ gpu.module @test {
 gpu.module @test {
 // CHECK-LABEL: func.func @reduction_reuses_slice_on_other_dim(
 // CHECK: vector.multi_reduction <add>
-// CHECK-SAME: {layout_result_0 = #xegpu.slice<#xegpu.layout<inst_data = [16, 1], lane_layout = [16, 1], lane_data = [1, 1]>, dims = [1]>} [1]
+// CHECK-SAME: {layout_result_0 = #xegpu.slice<#xegpu.layout<inst_data = [16, 1], lane_layout = [16, 1], lane_data = [1, 1], order = [1, 0]>, dims = [1]>} [1]
 // CHECK: vector.broadcast {{.*}} {layout_result_0 = #xegpu.layout<inst_data = [1, 16], lane_layout = [1, 16], lane_data = [1, 1], order = [0, 1]>}
 func.func @reduction_reuses_slice_on_other_dim(%src: memref<32x16xf16>, %m: !xegpu.mem_desc<32x16xf16>) {
   %c0 = arith.constant 0 : index
@@ -1009,6 +1009,32 @@ func.func @reduction_reused_parent_unit_leading_inst_data(%arg0: memref<4x8xf32>
   %1 = xegpu.convert_layout %0 <{input_layout = #xegpu.slice<#xegpu.layout<inst_data = [2, 8, 16], lane_layout = [1, 1, 16], lane_data = [1, 1, 1]>, dims = [2]>, target_layout = #xegpu.slice<#xegpu.layout<inst_data = [2, 8, 16], lane_layout = [1, 1, 16], lane_data = [1, 1, 1]>, dims = [2]>}> : vector<4x8xf32>
   %c0 = arith.constant 0 : index
   vector.store %1, %arg0[%c0, %c0] : memref<4x8xf32>, vector<4x8xf32>
+  return
+}
+}
+
+// -----
+// The quantization scale pattern: reduce each 32-element block, then broadcast
+// the result back over the block with a broadcast, transpose, and shape_cast.
+// The store's order = [0, 1] permutes into a non-default order for the
+// reduction source, which must be kept.
+gpu.module @test {
+// CHECK-LABEL: func.func @reduction_reuses_slice_keeps_order(
+// CHECK: vector.multi_reduction <maximumf>
+// CHECK-SAME: {layout_result_0 = #xegpu.slice<#xegpu.layout<inst_data = [16, 1, 2], lane_layout = [16, 1, 1], lane_data = [1, 1, 2], order = [0, 2, 1]>, dims = [2]>} [2]
+// CHECK: vector.broadcast {{.*}} {layout_result_0 = #xegpu.layout<inst_data = [32, 16, 1], lane_layout = [1, 16, 1], lane_data = [2, 1, 1], order = [1, 0, 2]>}
+// CHECK: vector.transpose {{.*}} [1, 2, 0] {layout_result_0 = #xegpu.layout<inst_data = [16, 1, 32], lane_layout = [16, 1, 1], lane_data = [1, 1, 2], order = [0, 2, 1]>}
+// CHECK: vector.shape_cast {{.*}} {layout_result_0 = #xegpu.layout<inst_data = [16, 32], lane_layout = [16, 1], lane_data = [1, 2], order = [0, 1]>}
+func.func @reduction_reuses_slice_keeps_order(%src: memref<16x32x32xf16>, %m: !xegpu.mem_desc<16x1024xf16>) {
+  %c0 = arith.constant 0 : index
+  %t = xegpu.create_nd_tdesc %src : memref<16x32x32xf16> -> !xegpu.tensor_desc<16x32x32xf16>
+  %x = xegpu.load_nd %t[%c0, %c0, %c0] : !xegpu.tensor_desc<16x32x32xf16> -> vector<16x32x32xf16>
+  %init = arith.constant dense<0.0> : vector<16x32xf16>
+  %amax = vector.multi_reduction <maximumf>, %x, %init [2] : vector<16x32x32xf16> to vector<16x32xf16>
+  %b = vector.broadcast %amax : vector<16x32xf16> to vector<32x16x32xf16>
+  %bt = vector.transpose %b, [1, 2, 0] : vector<32x16x32xf16> to vector<16x32x32xf16>
+  %s = vector.shape_cast %bt : vector<16x32x32xf16> to vector<16x1024xf16>
+  xegpu.store_matrix %s, %m[0, 0] <{layout = #xegpu.layout<inst_data = [16, 32], lane_layout = [16, 1], lane_data = [1, 2], order = [0, 1]>}> : vector<16x1024xf16>, !xegpu.mem_desc<16x1024xf16>
   return
 }
 }
