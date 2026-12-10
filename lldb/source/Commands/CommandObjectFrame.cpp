@@ -758,7 +758,7 @@ protected:
 
               Stream &output_stream = result.GetOutputStream();
               options.SetRootValueObjectName(
-                  valobj_sp->GetParent() ? entry.c_str() : nullptr);
+                  valobj_sp->GetParent() ? entry.ref().str() : std::string());
 
               // If there is an error while updating the value, it will be
               // printed here as the contents of the value, e.g.
@@ -826,8 +826,8 @@ protected:
                 options.SetFormat(format);
                 options.SetVariableFormatDisplayLanguage(
                     valobj_sp->GetPreferredDisplayLanguage());
-                options.SetRootValueObjectName(
-                    var_sp ? var_sp->GetName().AsCString(nullptr) : nullptr);
+                options.SetRootValueObjectName(var_sp ? var_sp->GetName().str()
+                                                      : std::string());
                 if (llvm::Error error =
                         valobj_sp->Dump(result.GetOutputStream(), options))
                   result.AppendError(toString(std::move(error)));
