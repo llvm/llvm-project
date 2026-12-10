@@ -53,7 +53,9 @@
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
+#include "llvm/Support/SaveAndRestore.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/Target/TargetMachine.h"
 #include <algorithm>
 #include <cassert>
 #include <iterator>
@@ -2607,6 +2609,13 @@ private:
   ///   %dst = COPY %src  <-- This value is a copy of a pruned value.
   bool isPrunedValue(unsigned ValNo, JoinVals &Other);
 
+  /// Number of analyzeValue() calls on this live range that are on the stack.
+  unsigned Depth = 0;
+
+  /// Limit on the analyzeValue() calls on the stack, counted over both live
+  /// ranges being joined.
+  unsigned MaxDepth = ~0U;
+
 public:
   JoinVals(LiveRange &LR, Register Reg, unsigned SubIdx, LaneBitmask LaneMask,
            SmallVectorImpl<VNInfo *> &newVNInfo, const CoalescerPair &cp,
@@ -2617,6 +2626,10 @@ public:
         NewVNInfo(newVNInfo), CP(cp), LIS(lis), Indexes(LIS->getSlotIndexes()),
         TRI(TRI), Assignments(LR.getNumValNums(), -1),
         Vals(LR.getNumValNums()) {}
+
+  /// Limit the recursion depth of mapValues(), which fails when a deeper
+  /// recursion is needed.
+  void setMaxDepth(unsigned Limit) { MaxDepth = Limit; }
 
   /// Analyze defs in LR and compute a value mapping in NewVNInfo.
   /// Returns false if any conflicts were impossible to resolve.
@@ -2770,6 +2783,15 @@ JoinVals::ConflictResolution JoinVals::analyzeValue(unsigned ValNo,
     V.WriteLanes = LaneBitmask::getAll();
     return CR_Keep;
   }
+
+  // Abandon the join when the recursion gets too deep. Marking the value as
+  // analyzed keeps computeAssignment() from analyzing it again.
+  if (Depth + Other.Depth >= MaxDepth) {
+    V.WriteLanes = LaneBitmask::getAll();
+    return CR_Impossible;
+  }
+
+  SaveAndRestore DepthScope(Depth, Depth + 1);
 
   // Get the instruction defining this value, compute the lanes written.
   const MachineInstr *DefMI = nullptr;
@@ -3686,6 +3708,14 @@ RegisterCoalescer::joinVirtRegs(CoalescerPair &CP) {
                    NewVNInfo, CP, LIS, TRI, false, TrackSubRegLiveness);
   JoinVals LHSVals(LHS, CP.getDstReg(), CP.getDstIdx(), LaneBitmask::getNone(),
                    NewVNInfo, CP, LIS, TRI, false, TrackSubRegLiveness);
+
+  // An explicit command-line limit overrides the target's limit. Subrange
+  // joins stay unlimited because joinSubRegRanges() has no failure path.
+  unsigned MaxJoinDepth = Opts.register_coalescer_max_join_depth.value_or(
+      MF->getTarget().Options.RegisterCoalescerMaxJoinDepth);
+
+  RHSVals.setMaxDepth(MaxJoinDepth);
+  LHSVals.setMaxDepth(MaxJoinDepth);
 
   LLVM_DEBUG(dbgs() << "\t\tRHS = " << RHS << "\n\t\tLHS = " << LHS << '\n');
 

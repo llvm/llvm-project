@@ -280,6 +280,11 @@ public:
   /// If greater than 0, override TargetLoweringBase::PrefLoopAlignment.
   unsigned LoopAlignment = 0;
 
+  /// Maximum recursion depth of the register coalescer value mapping when
+  /// joining two live intervals. A join that needs more is abandoned. Unlimited
+  /// by default.
+  unsigned RegisterCoalescerMaxJoinDepth = ~0U;
+
   /// Vector math library to use.
   VectorLibrary VecLib = VectorLibrary::NoLibrary;
 
