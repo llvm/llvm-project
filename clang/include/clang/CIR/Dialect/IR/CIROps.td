@@ -136,11 +136,14 @@ class CIR_Op<string mnemonic, list<Trait> traits = []> :
 
 // Base class for structured control flow ops whose regions take no inputs and
 // yield the parent's results on the way out. Users still have to define
-// `getSuccessorRegions` themselves.
-class CIR_RegionBranchOpBase<string mnemonic, list<Trait> traits = []>
+// `getSuccessorRegions` themselves, and the optional `RegionBranchOpInterface`
+// methods they list in `regionBranchMethods`.
+class CIR_RegionBranchOpBase<string mnemonic, list<Trait> traits = [],
+                             list<string> regionBranchMethods = []>
     : CIR_Op<mnemonic, !listconcat([
         DeclareOpInterfaceMethods<RegionBranchOpInterface,
-                                  ["getSuccessorInputs"]>], traits)> {
+            !listconcat(["getSuccessorInputs"], regionBranchMethods)>],
+        traits)> {
   let extraClassDefinition = [{
     ValueRange $cppClass::getSuccessorInputs(
         mlir::RegionSuccessor successor) {
@@ -154,9 +157,11 @@ class CIR_RegionBranchOpBase<string mnemonic, list<Trait> traits = []>
 
 // Base class for the region-branch ops whose successors do not depend on the
 // operation: any of their regions may be entered from the parent operation, and
-// every region returns to it on exit.
-class CIR_EnterAnyRegionBranchOpBase<string mnemonic, list<Trait> traits = []>
-    : CIR_RegionBranchOpBase<mnemonic, traits> {
+// every region returns to it on exit. Subclasses may narrow which regions are
+// entered for constant operands, through `getEntrySuccessorRegions`.
+class CIR_EnterAnyRegionBranchOpBase<string mnemonic, list<Trait> traits = [],
+                                     list<string> regionBranchMethods = []>
+    : CIR_RegionBranchOpBase<mnemonic, traits, regionBranchMethods> {
   let append extraClassDefinition = [{
     void $cppClass::getSuccessorRegions(
         mlir::RegionBranchPoint point,
@@ -193,6 +198,13 @@ def LoopHintsRequireLoopId : PredOpTrait<
   CPred<"!$loop_hints || $loop_id">
 >;
 
+// 'vectorized' describes a loop that is the result of vectorizing another one,
+// so it is only meaningful in the hints in 'unroll_and_jam_inner'.
+def LoopHintsNotVectorized : PredOpTrait<
+  "'loop_hints' can only have 'vectorized' in 'unroll_and_jam_inner'",
+  CPred<"!$loop_hints || !$loop_hints->getVectorized()">
+>;
+
 // Like `SameTypeOperands`, but the operands are pointers that are only required
 // to share the same pointee type; they may still differ in address space (e.g.
 // a `cir.copy` that assigns through an address-space-qualified pointer).
@@ -214,15 +226,31 @@ def CIR_FenvOpTrait : NativeOpTrait<"FenvOpTrait"> {
 }
 
 defvar CIR_FenvOpTraits = [
-  CIR_FPEnvConstrainedOpInterface,
   ConditionallySpeculatable,
   MemoryEffectsOpInterface,
   CIR_FenvOpTrait
 ];
 
+// Base class for operations constrained by an optional `fenv` attribute.
+// Subclasses prepend their own arguments.
+class CIR_FenvOp<string mnemonic, list<Trait> traits = []>
+    : CIR_Op<mnemonic, traits> {
+  let append traits = CIR_FenvOpTraits;
+  let arguments = (ins OptionalAttr<CIR_FenvAttr>:$fenv);
+}
+
 // Passed as CIR_BinaryOp's hasNoMemoryEffect: fenv ops compute effects
 // dynamically via FenvOpTrait, so they must not inherit NoMemoryEffect.
 defvar CIR_DynamicMemoryEffects = 0;
+
+// Declares isVolatileOrAtomic() on cir.load and cir.store.
+defvar CIR_VolatileOrAtomicAccessDecl = [{
+  /// Returns true if the access is volatile or atomic. Such an access must
+  /// stay as written: it cannot be removed, merged or reordered.
+  bool isVolatileOrAtomic() {
+    return getIsVolatile() || getMemOrder().has_value();
+  }
+}];
 
 //===----------------------------------------------------------------------===//
 // CastOp
@@ -254,6 +282,7 @@ def CIR_CastKind : CIR_I32Enum<"CastKind", "cast kind", [
   I32EnumCase<"ptr_to_bool", 23>,
   // CK_ToVoid
   // CK_MatrixCast
+  // CK_CoopMatrixCast
   // CK_VectorSplat
   I32EnumCase<"integral", 27>,
   I32EnumCase<"int_to_bool", 28>,
@@ -305,9 +334,9 @@ def CIR_CastKind : CIR_I32Enum<"CastKind", "cast kind", [
 
 def CIR_CastKindAttr : CIR_EnumAttr<CIR_CastKind, "cast">;
 
-def CIR_CastOp : CIR_Op<"cast", !listconcat([
+def CIR_CastOp : CIR_FenvOp<"cast", [
   DeclareOpInterfaceMethods<PromotableOpInterface>
-], CIR_FenvOpTraits)> {
+]> {
   let summary = "Conversion between values of different types";
   let description = [{
     Apply the usual C/C++ conversion rules between values. This operation models
@@ -343,6 +372,22 @@ def CIR_CastOp : CIR_Op<"cast", !listconcat([
 
     - `bool_to_float`
 
+    A `bitcast` also converts between a scalable SVE vector and a fixed-length
+    vector, in either direction. The fixed-length vector is either an SVE
+    vector of the same kind or a generic vector. This models the conversion
+    between a sizeless SVE type and a type declared with `arm_sve_vector_bits`
+    or a GNU vector of the same size, and the coercion of a fixed-length SVE
+    argument or return value to its scalable ABI type. The fixed length is the
+    vector length set by `-msve-vector-bits`, and the operation assumes the
+    runtime vector length equals it, so both values hold the same bits. The
+    result is undefined if the runtime vector length differs. A data vector
+    keeps its element type. A predicate converts between a fixed-length form
+    with 8-bit integer elements, one bit per byte of a data vector, and its
+    scalable `!cir.int<u, 1>` form. When lowered to LLVM IR, the fixed-length
+    value occupies the low lanes of the scalable value, using
+    `llvm.vector.insert` or `llvm.vector.extract` and a bitcast between `i8`
+    and `i1` elements for a predicate.
+
     The optional `fenv` attribute describes constraints on the floating-point
     handling of the operation. It is only valid for floating-point cast kinds:
     `floating`, `int_to_float`, `float_to_int`, `float_to_bool`,
@@ -358,11 +403,13 @@ def CIR_CastOp : CIR_Op<"cast", !listconcat([
     %x = cir.cast array_to_ptrdecay %0 
        : !cir.ptr<!cir.array<!s32i x 10>> -> !cir.ptr<!s32i>
     %y = cir.cast floating %f : !cir.double -> !cir.float fenv<>
+    // With -msve-vector-bits=512, vscale is 4.
+    %z = cir.cast bitcast %v
+       : !cir.vector<16 x !s32i, sve_data> -> !cir.vector<[4] x !s32i, sve_data>
     ```
   }];
 
-  let arguments = (ins CIR_CastKindAttr:$kind, CIR_AnyType:$src,
-                       OptionalAttr<CIR_FenvAttr>:$fenv);
+  let prepend arguments = (ins CIR_CastKindAttr:$kind, CIR_AnyType:$src);
   let results = (outs CIR_AnyType:$result);
 
   let assemblyFormat = [{
@@ -491,17 +538,15 @@ def CIR_DynamicCastOp : CIR_Op<"dyn_cast"> {
     cast operation. It is an optional `#cir.dyn_cast_info` attribute that is
     only present when the operation models a down-cast or a side-cast.
 
-    The `relative_layout` argument specifies whether the Itanium C++ ABI vtable
-    uses relative layout. It is only meaningful when the operation models a
-    cast-to-complete operation.
+    The optional `tbaa` attribute holds the type-based alias analysis access
+    tag of the vtable pointer load that a cast to void pointer is lowered to.
+    It is only allowed on a cast to void pointer.
 
     Examples:
 
     ```
     %0 = cir.dyn_cast ptr %p : !cir.ptr<!rec_Base> -> !cir.ptr<!rec_Derived>
-    %1 = cir.dyn_cast ptr relative_layout %p : !cir.ptr<!rec_Base>
-              -> !cir.ptr<!rec_Derived>
-    %2 = cir.dyn_cast ref %r : !cir.ptr<!rec_Base> -> !cir.ptr<!rec_Derived>
+    %1 = cir.dyn_cast ref %r : !cir.ptr<!rec_Base> -> !cir.ptr<!rec_Derived>
               #cir.dyn_cast_info<
                 srcRtti = #cir.global_view<@_ZTI4Base> : !cir.ptr<!u8i>,
                 destRtti = #cir.global_view<@_ZTI7Derived> : !cir.ptr<!u8i>,
@@ -516,7 +561,7 @@ def CIR_DynamicCastOp : CIR_Op<"dyn_cast"> {
     CIR_DynamicCastKindAttr:$kind,
     CIR_PtrToRecordType:$src,
     OptionalAttr<CIR_DynamicCastInfoAttr>:$info,
-    UnitAttr:$relative_layout
+    OptionalAttr<CIR_TBAATagAttr>:$tbaa
   );
 
   let results = (outs
@@ -524,9 +569,9 @@ def CIR_DynamicCastOp : CIR_Op<"dyn_cast"> {
   );
 
   let assemblyFormat = [{
-    enum($kind) (`relative_layout` $relative_layout^)? $src
+    enum($kind) $src
     `:` qualified(type($src)) `->` qualified(type($result))
-    (qualified($info)^)? attr-dict
+    (qualified($info)^)? (`tbaa` `(` $tbaa^ `)`)? attr-dict
   }];
 
   let extraClassDeclaration = [{
@@ -542,6 +587,7 @@ def CIR_DynamicCastOp : CIR_Op<"dyn_cast"> {
     }
   }];
 
+  let hasVerifier = 1;
   let hasLLVMLowering = false;
   let hasCXXABILowering = true;
 }
@@ -559,20 +605,36 @@ def CIR_PtrStrideOp : CIR_Op<"ptr_stride", [
     and an integer stride, similar to a single-index `getelementptr` in LLVM IR.
     It moves the pointer by `stride * sizeof(element_type)` bytes.
 
+    The optional `inbounds` and `nuw` (no unsigned wrap) flags have the
+    semantics of the same flags on LLVM's `getelementptr`.  With `inbounds`,
+    unless `stride` is zero, `base` and the result both point into the same
+    allocated object, or to its end.  `inbounds` also guarantees that scaling
+    `stride` by the element size does not overflow as a signed value, and that
+    adding that signed offset to the unsigned address of `base` does not wrap.
+    With `nuw`, the scaling and the addition do not wrap when `stride` and the
+    address are both treated as unsigned.  The result is poison if the
+    guarantee of a present flag does not hold.
+
     ```
     %2 = cir.const #cir.int<1> : !s32i
     %3 = cir.ptr_stride %1, %2 : (!cir.ptr<!s32i>, !s32i) -> !cir.ptr<!s32i>
+    %4 = cir.ptr_stride inbounds nuw %1, %u : (!cir.ptr<!s32i>, !u32i)
+      -> !cir.ptr<!s32i>
     ```
   }];
 
   let arguments = (ins
     CIR_PointerType:$base,
-    CIR_AnyFundamentalIntType:$stride
+    CIR_AnyFundamentalIntType:$stride,
+    UnitProp:$in_bounds,
+    UnitProp:$no_unsigned_wrap
   );
 
   let results = (outs CIR_PointerType:$result);
 
   let assemblyFormat = [{
+    (`inbounds` $in_bounds^)?
+    (`nuw` $no_unsigned_wrap^)?
     $base`,` $stride `:` functional-type(operands, results) attr-dict
   }];
 
@@ -790,6 +852,9 @@ def CIR_AllocaOp : CIR_Op<"alloca", [
     The `cleanup_dest_slot` attribute indicates that this was a temporary
     alloca generated by the compiler to handle cleanup exit dispatching.
 
+    The `return_slot` attribute marks where a function builds its return value
+    (possibly an NRVO variable) and the temporaries made for sret call results.
+
     The result type is a pointer to the input's type.
 
     Example:
@@ -810,8 +875,8 @@ def CIR_AllocaOp : CIR_Op<"alloca", [
     UnitAttr:$init,
     UnitAttr:$constant,
     UnitAttr:$cleanup_dest_slot,
-    ConfinedAttr<I64Attr, [IntMinValue<1>]>:$alignment,
-    OptionalAttr<CIR_AnnotationArrayAttr>:$annotations
+    UnitAttr:$return_slot,
+    ConfinedAttr<I64Attr, [IntMinValue<1>]>:$alignment
   );
 
   let results = (outs Res<CIR_PointerType, "",
@@ -848,9 +913,10 @@ def CIR_AllocaOp : CIR_Op<"alloca", [
     `align` `(` $alignment `)`
     oilist( `init`              $init
           | `const`             $constant
-          | `cleanup_dest_slot` $cleanup_dest_slot)
+          | `cleanup_dest_slot` $cleanup_dest_slot
+          | `return_slot`       $return_slot)
     (`size` `(` $dynAllocSize^ `)`)? `:` qualified(type($addr))
-    ($annotations^)? attr-dict
+    attr-dict
   }];
 
   let hasCXXABILowering = true;
@@ -863,7 +929,8 @@ def CIR_AllocaOp : CIR_Op<"alloca", [
 def CIR_LoadOp : CIR_Op<"load", [
   TypesMatchWith<"type of 'result' matches pointee type of 'addr'",
     "addr", "result", "mlir::cast<cir::PointerType>($_self).getPointee()">,
-  DeclareOpInterfaceMethods<PromotableMemOpInterface>
+  DeclareOpInterfaceMethods<PromotableMemOpInterface>,
+  DeclareOpInterfaceMethods<MemoryEffectsOpInterface>
 ]> {
   let summary = "Load value from memory adddress";
   let description = [{
@@ -878,6 +945,9 @@ def CIR_LoadOp : CIR_Op<"load", [
 
     A unit attribute `invariant` can be used to indicate that the loaded memory
     never changes, mapping to LLVM IR's `!invariant.load` metadata.
+
+    The optional `tbaa` attribute holds the type-based alias analysis access
+    tag of the load.
 
     Example:
 
@@ -901,15 +971,15 @@ def CIR_LoadOp : CIR_Op<"load", [
     ```
   }];
 
-  let arguments = (ins Arg<CIR_PointerType, "the address to load from",
-                           [MemRead]>:$addr,
+  let arguments = (ins Arg<CIR_PointerType, "the address to load from">:$addr,
                        UnitAttr:$isDeref,
                        UnitAttr:$is_volatile,
                        UnitAttr:$is_nontemporal,
                        OptionalAttr<I64Attr>:$alignment,
                        OptionalAttr<CIR_SyncScopeKindAttr>:$sync_scope,
                        OptionalAttr<CIR_MemOrderAttr>:$mem_order,
-                       UnitAttr:$invariant);
+                       UnitAttr:$invariant,
+                       OptionalAttr<CIR_TBAATagAttr>:$tbaa);
   let results = (outs CIR_AnyType:$result);
 
   let assemblyFormat = [{
@@ -920,7 +990,8 @@ def CIR_LoadOp : CIR_Op<"load", [
     (`align` `(` $alignment^ `)`)?
     (`syncscope` `(` enum($sync_scope)^ `)`)?
     (`atomic` `(` enum($mem_order)^ `)`)?
-    $addr `:` qualified(type($addr)) `,` type($result) attr-dict
+    $addr `:` qualified(type($addr)) `,` type($result)
+    (`tbaa` `(` $tbaa^ `)`)? attr-dict
   }];
 
   let builders = [
@@ -928,15 +999,19 @@ def CIR_LoadOp : CIR_Op<"load", [
       build($_builder, $_state, addr, /*isDeref=*/false,
             /*is_volatile=*/false, /*is_nontemporal=*/false,
             /*alignment=*/mlir::IntegerAttr{}, cir::SyncScopeKindAttr{},
-            cir::MemOrderAttr{}, /*invariant=*/false);
+            cir::MemOrderAttr{}, /*invariant=*/false, /*tbaa=*/{});
     }]>,
     OpBuilder<(ins "mlir::Type":$result, "mlir::Value":$addr), [{
       build($_builder, $_state, result, addr, /*isDeref=*/false,
             /*is_volatile=*/false, /*is_nontemporal=*/false,
             /*alignment=*/mlir::IntegerAttr{}, cir::SyncScopeKindAttr{},
-            cir::MemOrderAttr{}, /*invariant=*/false);
+            cir::MemOrderAttr{}, /*invariant=*/false, /*tbaa=*/{});
     }]>
   ];
+
+  let extraClassDeclaration = CIR_VolatileOrAtomicAccessDecl;
+  let customLLVMLoweringConstructorDecl =
+    LoweringBuilders<(ins "LLVMTBAALowering &":$tbaaLowering)>;
 
   // FIXME: add verifier.
 }
@@ -1002,6 +1077,9 @@ def CIR_StoreOp : CIR_Op<"store", [
     a volatile store. Store's can be marked atomic by using
     `atomic(<mem_order>)`.
 
+    The optional `tbaa` attribute holds the type-based alias analysis access
+    tag of the store.
+
     `alignment` can be used to specify an alignment that's different from the
     default, which is computed from `result`'s type ABI data layout.
 
@@ -1026,7 +1104,8 @@ def CIR_StoreOp : CIR_Op<"store", [
                        UnitAttr:$is_nontemporal,
                        OptionalAttr<I64Attr>:$alignment,
                        OptionalAttr<CIR_SyncScopeKindAttr>:$sync_scope,
-                       OptionalAttr<CIR_MemOrderAttr>:$mem_order);
+                       OptionalAttr<CIR_MemOrderAttr>:$mem_order,
+                       OptionalAttr<CIR_TBAATagAttr>:$tbaa);
 
   let assemblyFormat = [{
     (`volatile` $is_volatile^)?
@@ -1035,6 +1114,7 @@ def CIR_StoreOp : CIR_Op<"store", [
     (`syncscope` `(` enum($sync_scope)^ `)`)?
     (`atomic` `(` enum($mem_order)^ `)`)?
     $value `,` $addr attr-dict `:` type($value) `,` qualified(type($addr))
+    (`tbaa` `(` $tbaa^ `)`)?
   }];
 
   let builders = [
@@ -1044,9 +1124,13 @@ def CIR_StoreOp : CIR_Op<"store", [
             /*is_nontemporal=*/mlir::UnitAttr(),
             /*alignment=*/mlir::IntegerAttr(),
             /*sync_scope=*/cir::SyncScopeKindAttr(),
-            /*mem_order=*/cir::MemOrderAttr());
+            /*mem_order=*/cir::MemOrderAttr(), /*tbaa=*/cir::TBAATagAttr());
     }]>
   ];
+
+  let extraClassDeclaration = CIR_VolatileOrAtomicAccessDecl;
+  let customLLVMLoweringConstructorDecl =
+    LoweringBuilders<(ins "LLVMTBAALowering &":$tbaaLowering)>;
 
   // FIXME: add verifier.
 }
@@ -1110,8 +1194,9 @@ def CIR_ReturnOp : CIR_Op<"return", [
 //===----------------------------------------------------------------------===//
 
 def CIR_IfOp : CIR_RegionBranchOpBase<"if", [
+  DeclareOpInterfaceMethods<PromotableRegionOpInterface>,
   RecursivelySpeculatable, AutomaticAllocationScope, NoRegionArguments
-]> {
+], ["getEntrySuccessorRegions"]> {
   let summary = "the if-then-else operation";
   let description = [{
     The `cir.if` operation represents an if-then-else construct for
@@ -1401,6 +1486,7 @@ def CIR_ResumeFlatOp : CIR_Op<"resume.flat", [
 //===----------------------------------------------------------------------===//
 
 def CIR_ScopeOp : CIR_EnterAnyRegionBranchOpBase<"scope", [
+  DeclareOpInterfaceMethods<PromotableRegionOpInterface>,
   RecursivelySpeculatable, AutomaticAllocationScope, NoRegionArguments,
   RecursiveMemoryEffects
 ]> {
@@ -1873,7 +1959,7 @@ def CIR_IsConstantOp : CIR_Op<"is_constant", [Pure]> {
 
 def CIR_SwitchFlatOp : CIR_Op<"switch.flat", [
   DeclareOpInterfaceMethods<BranchOpInterface, ["getSuccessorForOperands"]>,
-  AttrSizedOperandSegments, Terminator
+  AttrSizedOperandSegments, Pure, Terminator
 ]> {
   let summary = "A flattened version of cir.switch";
 
@@ -1922,7 +2008,7 @@ def CIR_SwitchFlatOp : CIR_Op<"switch.flat", [
 
 def CIR_BrOp : CIR_Op<"br",[
   DeclareOpInterfaceMethods<BranchOpInterface, ["getSuccessorForOperands"]>,
-  Pure, Terminator, LoopHintsRequireLoopId
+  Pure, Terminator, LoopHintsRequireLoopId, LoopHintsNotVectorized
 ]> {
   let summary = "Unconditional branch";
   let description = [{
@@ -2215,6 +2301,9 @@ def CIR_FNegOp : CIR_UnaryOp<"fneg", CIR_AnyFloatOrVecOfFloatType> {
     The `cir.fneg` operation negates the operand. The operand and result must
     have the same type.
 
+    The optional `fastmath_flags` attribute holds the fast-math flags of the
+    operation.
+
     Example:
 
     ```
@@ -2223,6 +2312,19 @@ def CIR_FNegOp : CIR_UnaryOp<"fneg", CIR_AnyFloatOrVecOfFloatType> {
     %5 = cir.fneg %4 : !cir.vector<4 x !cir.float>
     ```
   }];
+
+  let arguments = !con(commonArgs, (ins
+      OptionalAttr<CIR_FastMathFlagsAttr>:$fastmath_flags));
+
+  let assemblyFormat = [{
+    $input `:` type($input) prop-dict attr-dict
+  }];
+
+  let builders = [
+    OpBuilder<(ins "mlir::Value":$input), [{
+      build($_builder, $_state, input, cir::FastMathFlagsAttr{});
+    }]>
+  ];
 
   let hasFolder = 1;
 
@@ -2264,7 +2366,8 @@ def CIR_FreezeOp : CIR_Op<"freeze", [Pure, SameOperandsAndResultType]> {
 
 def CIR_BrCondOp : CIR_Op<"brcond", [
   DeclareOpInterfaceMethods<BranchOpInterface, ["getSuccessorForOperands"]>,
-  Pure, Terminator, AttrSizedOperandSegments, LoopHintsRequireLoopId
+  Pure, Terminator, AttrSizedOperandSegments, LoopHintsRequireLoopId,
+  LoopHintsNotVectorized
 ]> {
   let summary = "Conditional branch";
   let description = [{
@@ -2371,7 +2474,8 @@ def CIR_IndirectBrOp : CIR_Op<"indirect_br", [
 //===----------------------------------------------------------------------===//
 
 class CIR_LoopOpBase<string mnemonic> : CIR_Op<mnemonic, [
-  LoopOpInterface, NoRegionArguments, LoopHintsRequireLoopId
+  LoopOpInterface, NoRegionArguments, LoopHintsRequireLoopId,
+  LoopHintsNotVectorized
 ]> {
   let extraClassDefinition = [{
     void $cppClass::getSuccessorRegions(
@@ -2664,8 +2768,7 @@ def CIR_CmpOpKind : CIR_I32Enum<"CmpOpKind", "compare operation kind", [
 
 def CIR_CmpOpKindAttr : CIR_EnumAttr<CIR_CmpOpKind, "cmp">;
 
-def CIR_CmpOp : CIR_Op<"cmp",
-    !listconcat([SameTypeOperands], CIR_FenvOpTraits)> {
+def CIR_CmpOp : CIR_FenvOp<"cmp", [SameTypeOperands]> {
   let summary = "Compare two values and produce a boolean result";
   let description = [{
     The `cir.cmp` operation compares two operands of the same type and produces
@@ -2700,11 +2803,10 @@ def CIR_CmpOp : CIR_Op<"cmp",
     ```
   }];
 
-  let arguments = (ins
+  let prepend arguments = (ins
     CIR_CmpOpKindAttr:$kind,
     CIR_ComparableType:$lhs,
-    CIR_ComparableType:$rhs,
-    OptionalAttr<CIR_FenvAttr>:$fenv
+    CIR_ComparableType:$rhs
   );
 
   let results = (outs CIR_BoolType:$result);
@@ -2725,9 +2827,110 @@ def CIR_CmpOp : CIR_Op<"cmp",
     }]>
   ];
 
+  let extraClassDeclaration = [{
+    /// The comparison of `lhs` and `rhs` as a `#cir.bool`, when both are
+    /// integer or boolean constants; null otherwise.
+    // TODO: Make this the op's folder. That folds constant comparisons in
+    // the default pipeline too.
+    mlir::Attribute foldConstantOperands(mlir::Attribute lhs,
+                                         mlir::Attribute rhs);
+  }];
+
   let hasVerifier = 1;
   let isLLVMLoweringRecursive = true;
   let hasCXXABILowering = true;
+}
+
+//===----------------------------------------------------------------------===//
+// FCmpOp
+//===----------------------------------------------------------------------===//
+
+def CIR_FCmpOpKind : CIR_I32Enum<"FCmpOpKind", "floating compare operation kind", [
+  I32EnumCase<"_false", 0, "false">,
+  I32EnumCase<"oeq", 1>,
+  I32EnumCase<"ogt", 2>,
+  I32EnumCase<"oge", 3>,
+  I32EnumCase<"olt", 4>,
+  I32EnumCase<"ole", 5>,
+  I32EnumCase<"one", 6>,
+  I32EnumCase<"ord", 7>,
+  I32EnumCase<"ueq", 8>,
+  I32EnumCase<"ugt", 9>,
+  I32EnumCase<"uge", 10>,
+  I32EnumCase<"ult", 11>,
+  I32EnumCase<"ule", 12>,
+  I32EnumCase<"une", 13>,
+  I32EnumCase<"uno", 14>,
+  I32EnumCase<"_true", 15, "true">
+]>;
+
+def CIR_FCmpOpKindAttr : CIR_EnumAttr<CIR_FCmpOpKind, "fcmp">;
+
+def CIR_FCmpOp : CIR_FenvOp<"fcmp", [SameTypeOperands]> {
+  let summary = "Compare two floating point values and produce a boolean result";
+  let description = [{
+    The `cir.fcmp` operation compares two operands of the same floating type and
+    produces a `!cir.bool` result.
+
+    The following comparison predicates are available:
+
+    - `false`: no comparison, always returns false
+    - `oeq`: ordered and equal
+    - `ogt`: ordered and greater than
+    - `oge`: ordered and greater than or equal
+    - `olt`: ordered and less than
+    - `ole`: ordered and less than or equal
+    - `one`: ordered and not equal
+    - `ord`: ordered (no nans)
+    - `ueq`: unordered or equal
+    - `ugt`: unordered or greater than
+    - `uge`: unordered or greater than or equal
+    - `ult`: unordered or less than
+    - `ule`: unordered or less than or equal
+    - `une`: unordered or not equal
+    - `uno`: unordered (either nans)
+    - `true`: no comparison, always returns true
+
+    The optional `fenv` attribute describes constraints on the floating-point
+    handling of the operation. It is only valid for floating-point
+    comparisons.
+
+    `signaling` attribute overrides whether a floating-point
+    comparison raises an invalid exception for quiet NaN operands if fenv
+    attribute is present.
+
+    ```
+    %0 = cir.fcmp olt %x, %y : !cir.float fenv<>
+    ```
+  }];
+
+  let prepend arguments = (ins
+    CIR_FCmpOpKindAttr:$kind,
+    CIR_AnyFloatType:$lhs,
+    CIR_AnyFloatType:$rhs,
+    UnitAttr:$signaling
+  );
+
+  let results = (outs CIR_BoolType:$result);
+
+  let assemblyFormat = [{
+    enum($kind) $lhs `,` $rhs `:` type($lhs)
+    (`signaling` $signaling^)?
+    (`fenv` `` $fenv^)? attr-dict
+  }];
+
+  let builders = [
+    OpBuilder<(ins "cir::FCmpOpKind":$kind, "mlir::Value":$lhs,
+                   "mlir::Value":$rhs), [{
+      build($_builder, $_state, kind, lhs, rhs, /*signaling=*/false,
+        cir::FenvAttr{});
+    }]>,
+    OpBuilder<(ins "mlir::Type":$result, "cir::FCmpOpKind":$kind,
+                   "mlir::Value":$lhs, "mlir::Value":$rhs), [{
+      build($_builder, $_state, result, kind, lhs, rhs, /*signaling=*/false,
+        cir::FenvAttr{});
+    }]>
+  ];
 }
 
 //===----------------------------------------------------------------------===//
@@ -2836,12 +3039,10 @@ class CIR_BinaryOp<string mnemonic, Type type, list<Trait> traits = [],
         DeclareOpInterfaceMethods<CIR_BinaryOpInterface>
       ], traits)>
 {
-  dag commonArgs = (ins
+  let arguments = (ins
     type:$lhs,
     type:$rhs
   );
-
-  let arguments = commonArgs;
 
   let results = (outs type:$result);
 
@@ -3055,9 +3256,10 @@ class CIR_FPBinaryOp<string mnemonic, list<Trait> traits = [],
     : CIR_BinaryOp<mnemonic, type,
                    !listconcat(CIR_FenvOpTraits, traits),
                    CIR_DynamicMemoryEffects> {
-  let arguments = !con(commonArgs, (ins
-      OptionalAttr<CIR_FenvAttr>:$fenv,
-      OptionalAttr<CIR_FastMathFlagsAttr>:$fastmath_flags));
+  let append arguments = (ins
+    OptionalAttr<CIR_FenvAttr>:$fenv,
+    OptionalAttr<CIR_FastMathFlagsAttr>:$fastmath_flags
+  );
   let assemblyFormat = [{
     $lhs `,` $rhs `:` type($lhs) (`fenv` `` $fenv^)? prop-dict attr-dict
   }];
@@ -3404,8 +3606,9 @@ def CIR_SelectOp : CIR_Op<"select", [
 //===----------------------------------------------------------------------===//
 
 def CIR_TernaryOp : CIR_EnterAnyRegionBranchOpBase<"ternary", [
+  DeclareOpInterfaceMethods<PromotableRegionOpInterface>,
   RecursivelySpeculatable, AutomaticAllocationScope, NoRegionArguments
-]> {
+], ["getEntrySuccessorRegions"]> {
   let summary = "The `cond ? a : b` C/C++ ternary operation";
   let description = [{
     The `cir.ternary` operation represents C/C++ ternary, much like a `select`
@@ -3549,6 +3752,12 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
     LoweringPrepare uses it to place the dynamic initializer emitted from
     `ctorRegion` into a priority-specific `_GLOBAL__I_<priority>` function
     instead of the default `_GLOBAL__sub_I_*` function.
+
+    The `type_metadata` attribute holds `!type` entries, see
+    `#cir.type_metadata`.
+
+    The `sanitizer_metadata` attribute controls sanitizer instrumentation of
+    the global, see `SanitizerMetadataAttr`.
   }];
 
   // Note that both sym_name and sym_visibility are tied to Symbol trait.
@@ -3575,9 +3784,11 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
                        OptionalAttr<CIR_DynamicInitInfoAttr>:$dynamic_init_info,
                        OptionalAttr<StrAttr>:$section,
                        OptionalAttr<CIR_AnnotationArrayAttr>:$annotations,
+                       OptionalAttr<CIR_TypeMetadataArrayAttr>:$type_metadata,
                        OptionalAttr<FlatSymbolRefAttr>:$aliasee,
                        UnitAttr:$strictfp,
-                       OptionalAttr<I32Attr>:$init_priority
+                       OptionalAttr<I32Attr>:$init_priority,
+                       OptionalAttr<CIR_SanitizerMetadataAttr>:$sanitizer_metadata
                        );
 
   let regions = (region MaxSizedRegion<1>:$ctorRegion,
@@ -3606,6 +3817,8 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
     (`section` `(` $section^ `)`)?
     (`strictfp` $strictfp^)?
     (`init_priority` `(` $init_priority^ `)`)?
+    (`type_metadata` `(` $type_metadata^ `)`)?
+    (`sanitizer_metadata` `` $sanitizer_metadata^)?
     attr-dict
   }];
 
@@ -3757,7 +3970,14 @@ def CIR_VTableAddrPointOp : CIR_Op<"vtable.address_point", [
 // VTableGetVPtr
 //===----------------------------------------------------------------------===//
 
-def CIR_VTableGetVPtrOp : CIR_Op<"vtable.get_vptr", [Pure]> {
+def CIR_VTableGetVPtrOp : CIR_Op<"vtable.get_vptr", [
+  Pure,
+  TypesMatchWith<
+      "result is a vptr pointer in the address space of 'src'",
+      "src", "result",
+      "cir::PointerType::get(cir::VPtrType::get($_self.getContext()), "
+      "mlir::cast<cir::PointerType>($_self).getAddrSpace())">
+]> {
   let summary = "Get a the address of the vtable pointer for an object";
   let description = [{
     The `vtable.get_vptr` operation retrieves the address of the vptr for a
@@ -3766,7 +3986,7 @@ def CIR_VTableGetVPtrOp : CIR_Op<"vtable.get_vptr", [Pure]> {
     The vptr will always be at offset zero in the object, but this operation
     is more explicit about what is being retrieved than a direct bitcast.
 
-    The return type is always `!cir.ptr<!cir.vptr>`.
+    The return type is `!cir.ptr<!cir.vptr>` in the address space of `src`.
 
     Example:
     ```
@@ -3787,45 +4007,167 @@ def CIR_VTableGetVPtrOp : CIR_Op<"vtable.get_vptr", [Pure]> {
 }
 
 //===----------------------------------------------------------------------===//
-// VTableGetVirtualFnAddrOp
+// VTableGetVirtualFnOp
 //===----------------------------------------------------------------------===//
 
-def CIR_VTableGetVirtualFnAddrOp : CIR_Op<"vtable.get_virtual_fn_addr", [
-  Pure
+def CIR_VTableGetVirtualFnOp : CIR_Op<"vtable.get_virtual_fn", [
+  MemoryEffects<[MemRead]>
 ]> {
-  let summary = "Get a the address of a virtual function pointer";
+  let summary = "Get a virtual function pointer from a vtable";
   let description = [{
-    The `vtable.get_virtual_fn_addr` operation retrieves the address of a
-    virtual function pointer from an object's vtable (__vptr).
-    This is an abstraction to perform the basic pointer arithmetic to get
-    the address of the virtual function pointer, which can then be loaded and
-    called.
+    The `vtable.get_virtual_fn` operation retrieves the pointer to a virtual
+    function from an object's vtable (__vptr). This is an ABI independent
+    abstraction of this operation: how the entry is stored and read is decided
+    when the operation is lowered.
 
-    The `vptr` operand must be a `!cir.ptr<!cir.vptr>` value, which would
-    have been returned by a previous call to `cir.vtable.get_vptr`. The
-    `index` operand is an index of the virtual function in the vtable.
+    The `vptr` operand must be a `!cir.vptr` value, which would have been
+    returned by a previous call to `cir.vtable.get_vptr`. The `index` operand
+    is the index of the virtual function in the vtable, counted from the
+    address point.
 
-    The return type is a pointer-to-pointer to the function type.
+    The `invariant` attribute marks that the entry does not change for as long
+    as the vtable is live, which allows the load of it to be optimized.
+
+    The result is the pointer to the function.
 
     Example:
     ```
     %2 = cir.load %0 : !cir.ptr<!cir.ptr<!rec_C>>, !cir.ptr<!rec_C>
     %3 = cir.vtable.get_vptr %2 : !cir.ptr<!rec_C> -> !cir.ptr<!cir.vptr>
     %4 = cir.load %3 : !cir.ptr<!cir.vptr>, !cir.vptr
-    %5 = cir.vtable.get_virtual_fn_addr %4[2] : !cir.vptr
-                  -> !cir.ptr<!cir.ptr<!cir.func<(!cir.ptr<!rec_C>) -> !s32i>>>
-    %6 = cir.load align(8) %5 : !cir.ptr<!cir.ptr<!cir.func<(!cir.ptr<!rec_C>)
-                                                                 -> !s32i>>>,
-                                !cir.ptr<!cir.func<(!cir.ptr<!rec_C>) -> !s32i>>
-    %7 = cir.call %6(%2) : (!cir.ptr<!cir.func<(!cir.ptr<!rec_C>) -> !s32i>>,
+    %5 = cir.vtable.get_virtual_fn %4[2] : !cir.vptr
+                  -> !cir.ptr<!cir.func<(!cir.ptr<!rec_C>) -> !s32i>>
+    %6 = cir.call %5(%2) : (!cir.ptr<!cir.func<(!cir.ptr<!rec_C>) -> !s32i>>,
                             !cir.ptr<!rec_C>) -> !s32i
     ```
   }];
 
   let arguments = (ins
     CIR_VPtrType:$vptr,
-    I64Attr:$index);
+    I64Attr:$index,
+    UnitAttr:$invariant);
 
+  let results = (outs CIR_PtrToFunc:$result);
+
+  let assemblyFormat = [{
+    $vptr `[` $index `]` (`invariant` $invariant^)? attr-dict
+    `:` qualified(type($vptr)) `->` qualified(type($result))
+  }];
+}
+
+//===----------------------------------------------------------------------===//
+// VTableGetVirtualFnByOffsetOp
+//===----------------------------------------------------------------------===//
+
+def CIR_VTableGetVirtualFnByOffsetOp : CIR_Op<"vtable.get_virtual_fn_by_offset", [
+  MemoryEffects<[MemRead]>
+]> {
+  let summary = "Get a virtual function pointer from a vtable by its offset";
+  let description = [{
+    The `vtable.get_virtual_fn_by_offset` operation is the counterpart of
+    `cir.vtable.get_virtual_fn` for when the entry is only known at run time,
+    such as when calling through a pointer to member function. The entry is
+    identified by its `offset` operand, which is the distance in bytes of the
+    entry from the address point of the vtable, as it is stored in the
+    pointer to member function. How the entry is stored and read is decided
+    when the operation is lowered.
+
+    The `vptr` operand must be a `!cir.vptr` value, which would have been
+    returned by a previous call to `cir.vtable.get_vptr`.
+
+    The result is the pointer to the function.
+
+    Example:
+    ```
+    %4 = cir.load %3 : !cir.ptr<!cir.vptr>, !cir.vptr
+    %5 = cir.vtable.get_virtual_fn_by_offset %4[%offset : !s64i] : !cir.vptr
+                  -> !cir.ptr<!cir.func<(!cir.ptr<!rec_C>) -> !s32i>>
+    ```
+  }];
+
+  let arguments = (ins CIR_VPtrType:$vptr, CIR_IntType:$offset);
+  let results = (outs CIR_PtrToFunc:$result);
+
+  let assemblyFormat = [{
+    $vptr `[` $offset `:` qualified(type($offset)) `]` attr-dict
+    `:` qualified(type($vptr)) `->` qualified(type($result))
+  }];
+}
+
+//===----------------------------------------------------------------------===//
+// VTableGetOffsetOp
+//===----------------------------------------------------------------------===//
+
+def CIR_VTableGetOffsetOp : CIR_Op<"vtable.get_offset", [
+  MemoryEffects<[MemRead]>
+]> {
+  let summary = "Get an offset stored in a vtable";
+  let description = [{
+    The `vtable.get_offset` operation reads an offset that is stored in an
+    object's vtable, such as the offset of a virtual base class or a virtual
+    adjustment for a thunk, in an ABI independent way.
+
+    The `vptr` operand must be a `!cir.vptr` value, which would have been
+    returned by a previous call to `cir.vtable.get_vptr`. The `index` operand
+    is the index of the entry in the vtable, counted from the address point.
+    Entries that precede the address point have a negative index.
+
+    The result is the value of the offset, in bytes.
+
+    The optional `inbounds` flag has the semantics of the same flag on LLVM's
+    `getelementptr` that addresses the entry: the entry is within the vtable.
+
+    Example:
+    ```
+    %3 = cir.vtable.get_vptr %2 : !cir.ptr<!rec_D> -> !cir.ptr<!cir.vptr>
+    %4 = cir.load %3 : !cir.ptr<!cir.vptr>, !cir.vptr
+    %5 = cir.vtable.get_offset %4[-4] : !cir.vptr -> !s64i
+    %6 = cir.vtable.get_offset inbounds %4[-2] : !cir.vptr -> !s64i
+    ```
+  }];
+
+  let arguments = (ins CIR_VPtrType:$vptr, I64Attr:$index,
+                       UnitProp:$in_bounds);
+  let results = (outs CIR_IntType:$result);
+
+  let assemblyFormat = [{
+    (`inbounds` $in_bounds^)?
+    $vptr `[` $index `]` attr-dict
+    `:` qualified(type($vptr)) `->` qualified(type($result))
+  }];
+}
+
+//===----------------------------------------------------------------------===//
+// VTableGetEntryOp
+//===----------------------------------------------------------------------===//
+
+def CIR_VTableGetEntryOp : CIR_Op<"vtable.get_entry", [
+  MemoryEffects<[MemRead]>
+]> {
+  let summary = "Get a pointer entry from a vtable";
+  let description = [{
+    The `vtable.get_entry` operation reads an entry of an object's vtable that
+    holds a pointer, other than a virtual function. This is an ABI independent
+    abstraction of this operation: how the entry is stored and read is decided
+    when the operation is lowered.
+
+    The `vptr` operand must be a `!cir.vptr` value, which would have been
+    returned by a previous call to `cir.vtable.get_vptr`. The `index` operand
+    is the index of the entry in the vtable, counted from the address point.
+    Entries that precede the address point have a negative index.
+
+    The result is the pointer that the entry holds.
+
+    Example:
+    ```
+    %3 = cir.vtable.get_vptr %2 : !cir.ptr<!rec_A> -> !cir.ptr<!cir.vptr>
+    %4 = cir.load %3 : !cir.ptr<!cir.vptr>, !cir.vptr
+    %5 = cir.vtable.get_entry %4[-1] : !cir.vptr
+                  -> !cir.ptr<!rec_std3A3Atype_info>
+    ```
+  }];
+
+  let arguments = (ins CIR_VPtrType:$vptr, I64Attr:$index);
   let results = (outs CIR_PointerType:$result);
 
   let assemblyFormat = [{
@@ -3839,26 +4181,25 @@ def CIR_VTableGetVirtualFnAddrOp : CIR_Op<"vtable.get_virtual_fn_addr", [
 //===----------------------------------------------------------------------===//
 
 def CIR_VTableGetTypeInfoOp : CIR_Op<"vtable.get_type_info", [
-  Pure
+  MemoryEffects<[MemRead]>
 ]> {
-  let summary = "Get the address of the type_info from the vtable";
+  let summary = "Get the type_info of an object from its vtable";
   let description = [{
-    The `vtable.get_type_info` operation retreives the address of the dynamic
-    type_info/rtti object from an object's vtable. This is an ABI independent
-    abstraction of this operation.
+    The `vtable.get_type_info` operation retrieves the pointer to the dynamic
+    type_info/rtti object from an object's vtable (__vptr). This is an ABI
+    independent abstraction of this operation: where the entry is, and how it
+    is stored and read, is decided when the operation is lowered.
 
     The `vptr` operand must be a `!cir.vptr` value, which would have been
     returned by a previous call to `cir.vtable.get_vptr`.
 
-    The return type is a loadable pointer to a `type_info` struct.
+    The result is the pointer to the `type_info` struct.
 
     Example:
     ```
     %5 = cir.vtable.get_vptr %2 : !cir.ptr<!rec_A> -> !cir.ptr<!cir.vptr>
     %6 = cir.load align(8) %5 : !cir.ptr<!cir.vptr>, !cir.vptr
-    %7 = cir.vtable.get_type_info %6 : !cir.vptr -> !cir.ptr<!cir.ptr<!rec_std3A3Atype_info>>
-    %8 = cir.load align(8) %7 : !cir.ptr<!cir.ptr<!rec_std3A3Atype_info>>, !cir.ptr<!rec_std3A3Atype_info>
-
+    %7 = cir.vtable.get_type_info %6 : !cir.vptr -> !cir.ptr<!rec_std3A3Atype_info>
     ```
   }];
 
@@ -4040,7 +4381,9 @@ def CIR_SetBitfieldOp : CIR_Op<"set_bitfield"> {
 // GetBitfieldOp
 //===----------------------------------------------------------------------===//
 
-def CIR_GetBitfieldOp : CIR_Op<"get_bitfield"> {
+def CIR_GetBitfieldOp : CIR_Op<"get_bitfield", [
+  DeclareOpInterfaceMethods<MemoryEffectsOpInterface>
+]> {
   let summary = "Get the information for a bitfield member";
   let description = [{
     The `cir.get_bitfield` operation provides a load-like access to
@@ -4089,7 +4432,7 @@ def CIR_GetBitfieldOp : CIR_Op<"get_bitfield"> {
     }];
 
   let arguments = (ins
-    Arg<CIR_PointerType, "the address to load from", [MemRead]>:$addr,
+    Arg<CIR_PointerType, "the address to load from">:$addr,
     CIR_BitfieldInfoAttr:$bitfield_info,
     DefaultValuedOptionalAttr<I64Attr, "0">:$alignment,
     UnitAttr:$is_volatile
@@ -4302,18 +4645,42 @@ def CIR_GetElementOp : CIR_Op<"get_element", [
     It expects a pointer to the `base` array and the `index` of the element.
     The result pointer preserves the address space of the base pointer.
 
+    The optional `inbounds` and `nuw` (no unsigned wrap) flags have the
+    semantics of the same flags on LLVM's `getelementptr`.  With `inbounds`,
+    unless `index` is zero, `base` and the result both point into the same
+    allocated object, or to its end.  `inbounds` also guarantees that scaling
+    `index` by the element size does not overflow as a signed value, and that
+    adding that signed offset to the unsigned address of `base` does not wrap.
+    With `nuw`, the scaling and the addition do not wrap when `index` and the
+    address are both treated as unsigned.  The result is poison if the
+    guarantee of a present flag does not hold.
+
     Example:
     ```
-    // Suppose we have a array.
+    // Suppose we have an array.
     !s32i = !cir.int<s, 32>
+    !u32i = !cir.int<u, 32>
     !arr_ty = !cir.array<!s32i x 4>
 
     // Get the address of the element at index 1.
-    %elem_1 = cir.get_element %0[1 : !s32i] : !cir.ptr<!array_ty> -> !cir.ptr<!s32i>
+    %elem_1 = cir.get_element %0[1 : !s32i] :
+      !cir.ptr<!arr_ty> -> !cir.ptr<!s32i>
 
     // Get the address of the element at index %i.
     %i = ...
-    %elem_i = cir.get_element %0[%i : !s32i] : !cir.ptr<!array_ty> -> !cir.ptr<!s32i>
+    %elem_i = cir.get_element %0[%i : !s32i] :
+      !cir.ptr<!arr_ty> -> !cir.ptr<!s32i>
+
+    // The same, when %0 and the result are known to be in bounds of the same
+    // allocated object.
+    %elem_ib = cir.get_element inbounds %0[%i : !s32i] :
+      !cir.ptr<!arr_ty> -> !cir.ptr<!s32i>
+
+    // The same, when scaling %u and adding it to %0 are also known not to
+    // wrap as unsigned arithmetic.
+    %u = ...
+    %elem_ibnuw = cir.get_element inbounds nuw %0[%u : !u32i] :
+      !cir.ptr<!arr_ty> -> !cir.ptr<!s32i>
 
     // With address space (e.g., GPU private memory):
     %elem_gpu = cir.get_element %gpu_arr[%i : !s32i] :
@@ -4325,11 +4692,15 @@ def CIR_GetElementOp : CIR_Op<"get_element", [
 
   let arguments = (ins
     Arg<CIR_PtrToArray, "the base address of the array ">:$base,
-    Arg<CIR_AnyFundamentalIntType, "the index of the element">:$index
+    Arg<CIR_AnyFundamentalIntType, "the index of the element">:$index,
+    UnitProp:$in_bounds,
+    UnitProp:$no_unsigned_wrap
   );
   let results = (outs CIR_PointerType : $result);
 
   let assemblyFormat = [{
+    (`inbounds` $in_bounds^)?
+    (`nuw` $no_unsigned_wrap^)?
     $base`[` $index `:` type($index) `]` attr-dict
       `:` qualified(type($base)) `->` qualified(type($result))
   }];
@@ -4360,15 +4731,15 @@ def CIR_OptionalPriorityAttr : OptionalAttr<
   >
 >;
 
-// The enumeration cases are ordered to match `llvm::CallingConv`. The values
-// are CIR-specific and are not in sync with `llvm::CallingConv` or
-// `clang::CallingConv`.
+// Keep these values in sync with llvm::CallingConv in llvm/IR/CallingConv.h.
 def CIR_CallingConv : CIR_I32Enum<"CallingConv", "calling convention", [
   I32EnumCase<"C", 0, "c">,
-  I32EnumCase<"PTXKernel", 1, "ptx_kernel">,
-  I32EnumCase<"SpirFunction", 2, "spir_function">,
-  I32EnumCase<"SpirKernel", 3, "spir_kernel">,
-  I32EnumCase<"AMDGPUKernel", 4, "amdgpu_kernel">
+  I32EnumCase<"PreserveNone", 21, "preserve_none">,
+  I32EnumCase<"PTXKernel", 71, "ptx_kernel">,
+  I32EnumCase<"SpirFunction", 75, "spir_function">,
+  I32EnumCase<"SpirKernel", 76, "spir_kernel">,
+  I32EnumCase<"AMDGPUKernel", 91, "amdgpu_kernel">,
+  I32EnumCase<"AArch64VectorCall", 97, "aarch64_vector_pcs">,
 ]>;
 
 def CIR_CallingConvAttr : CIR_EnumAttr<CIR_CallingConv, "calling_conv">;
@@ -4501,7 +4872,8 @@ def CIR_FuncOp : CIR_Op<"func", [
     OptionalAttr<CIR_FuncInfoAttr>:$func_info,
     OptionalAttr<CIR_AnnotationArrayAttr>:$annotations,
     OptionalAttr<CIR_UnwindTableKindAttr>:$uwtable,
-    OptionalAttr<CIR_FramePointerKindAttr>:$frame_pointer
+    OptionalAttr<CIR_FramePointerKindAttr>:$frame_pointer,
+    OptionalAttr<CIR_VScaleRangeAttr>:$vscale_range
   );
 
   let regions = (region AnyRegion:$body);
@@ -4824,11 +5196,7 @@ class CIR_CallOpBase<string mnemonic, list<Trait> extra_traits = []>
       return getOperand(0);
     }
 
-    /// Set the callee for this operation.
-    void setCalleeFromCallable(::mlir::CallInterfaceCallable callee) {
-      (*this)->setAttr(getCalleeAttrName(),
-                       mlir::cast<mlir::SymbolRefAttr>(callee));
-    }
+    void setCalleeFromCallable(::mlir::CallInterfaceCallable callee);
 
     /// Returns the `cir.func` being called or null if the call is indirect or
     /// cannot be resolved.
@@ -4847,6 +5215,29 @@ class CIR_CallOpBase<string mnemonic, list<Trait> extra_traits = []>
 
   let extraClassDefinition = [{
     bool $cppClass::isIndirect() { return !getCallee(); }
+
+    bool $cppClass::isNoReturn() {
+      return (*this)->hasAttr(cir::CIRDialect::getNoReturnAttrName());
+    }
+
+    void $cppClass::setCalleeFromCallable(
+        ::mlir::CallInterfaceCallable callee) {
+      bool wasIndirect = isIndirect();
+      if (auto symbol = llvm::dyn_cast<mlir::SymbolRefAttr>(callee)) {
+        if (wasIndirect)
+          (*this)->eraseOperand(0);
+        (*this)->setAttr(getCalleeAttrName(), symbol);
+        return;
+      }
+
+      auto calleeValue = llvm::cast<mlir::Value>(callee);
+      if (wasIndirect) {
+        setOperand(0, calleeValue);
+        return;
+      }
+      (*this)->removeAttr(getCalleeAttrName());
+      (*this)->insertOperands(0, calleeValue);
+    }
 
     cir::FuncOp $cppClass::resolveCalleeInTable(
         mlir::SymbolTableCollection &symbolTable) {
@@ -4871,7 +5262,8 @@ class CIR_CallOpBase<string mnemonic, list<Trait> extra_traits = []>
       UnitAttr:$nounwind,
       UnitAttr:$willreturn,
       OptionalAttr<CIR_InlineKindAttr>:$inline_kind,
-      UnitAttr:$musttail,
+      DefaultValuedAttr<CIR_TailCallKindAttr, "cir::TailCallKind::None">
+        :$tail_call_kind,
       OptionalAttr<CIR_MemoryEffectsAttr>:$memory_effects,
       OptionalAttr<DictArrayAttr>:$arg_attrs,
       OptionalAttr<DictArrayAttr>:$res_attrs,
@@ -4900,11 +5292,20 @@ def CIR_CallOp : CIR_CallOpBase<"call", [NoRegionArguments]> {
     Other calling conventions are printed as `cc(<mnemonic>)`, e.g.
     `cc(spir_function)`.
 
+    The `tail_call_kind` attribute says whether the call is a tail call, with
+    the same four states as a call in LLVM IR: `none`, which is the default and
+    is omitted when printed, `tail`, `musttail` and `notail`. A `tail` call is a
+    candidate to be a tail call, such as the call of a thunk to its target,
+    while a `musttail` call is required to be one. A call can only be one of
+    them. They are printed as a keyword after the calling convention.
+
     Example:
 
     ```
     %0 = cir.call @foo()
     cir.call @bar() cc(spir_function) : () -> ()
+    %1 = cir.call @baz() tail : () -> !s32i
+    %2 = cir.call @qux() musttail : () -> !s32i
     ```
   }];
 
@@ -5056,17 +5457,20 @@ def CIR_CoroutineOp : CIR_Op<"coroutine", [
 
     - `unwind`: TODO.
 
-    - `destroy`: destroys the coroutine frame (`coro.free` + `delete`).
-      Reached by an explicit `destroy()` call on a suspended handle, by
-      normal completion through `initial_suspend`, `final_suspend`, or
-      by an exception escaping the coroutine. Falls through to `exit`
-      except when reached due to an escaping exception, where it continues
-      propagating that exception instead.
+    - `destroy`: destroys the coroutine state: the promise, then the
+      parameter copies, then the coroutine frame (`coro.free` + `delete`).
+      Reached by an explicit `destroy()` call on a suspended handle, or by
+      normal completion through `initial_suspend` or `final_suspend`, and
+      falls through to `exit`. It runs the destructors unconditionally, so an
+      exception must not reach it. An exception from one of these destructors
+      still destroys the remaining parameter copies and frees the frame before
+      it leaves the op, through `cir.cleanup.scope` operations of kind `all`
+      around them.
 
     - `exit`: the shared return-to-caller path. Reached directly from any
       suspend point that isn't being destroyed (the coroutine is just
-      pausing), and from `destroy` when it was entered via ordinary
-      dispatch. Holds `coro.end` + the actual `cir.return`.
+      pausing), and from `destroy`. Holds `coro.end` + the actual
+      `cir.return`.
 
   }];
 
@@ -5589,6 +5993,10 @@ def CIR_CopyOp : CIR_Op<"copy",[
     by other objects (e.g. fields marked with `[[no_unique_address]]`). This
     is only valid when the pointee type is a record type.
 
+    The optional `tbaa_struct` attribute describes the fields the copy touches
+    and their TBAA access tags, in case the copy is expanded into scalar memory
+    operations.
+
     Examples:
 
     ```
@@ -5606,7 +6014,8 @@ def CIR_CopyOp : CIR_Op<"copy",[
       OptionalAttr<I64Attr>:$dst_alignment,
       OptionalAttr<I64Attr>:$src_alignment,
       UnitAttr:$is_volatile,
-      UnitAttr:$skip_tail_padding
+      UnitAttr:$skip_tail_padding,
+      OptionalAttr<CIR_TBAAStructFieldArrayAttr>:$tbaa_struct
   );
 
   let assemblyFormat = [{
@@ -5615,8 +6024,22 @@ def CIR_CopyOp : CIR_Op<"copy",[
     $dst (`align` `(` $dst_alignment^ `)`)?
     (`volatile` $is_volatile^)?
     (`skip_tail_padding` $skip_tail_padding^)?
+    (`tbaa_struct` `(` $tbaa_struct^ `)`)?
     attr-dict `:` custom<CopyTypes>(type($src), type($dst))
   }];
+
+  let builders = [
+    OpBuilder<(ins "mlir::Value":$dst, "mlir::Value":$src,
+                   "mlir::IntegerAttr":$dst_alignment,
+                   "mlir::IntegerAttr":$src_alignment,
+                   CArg<"bool", "false">:$is_volatile,
+                   CArg<"bool", "false">:$skip_tail_padding), [{
+      build($_builder, $_state, dst, src, dst_alignment, src_alignment,
+            is_volatile, skip_tail_padding, /*tbaa_struct=*/mlir::ArrayAttr());
+    }]>
+  ];
+  let customLLVMLoweringConstructorDecl =
+    LoweringBuilders<(ins "LLVMTBAALowering &":$tbaaLowering)>;
   let hasVerifier = 1;
 
   let extraClassDeclaration = [{
@@ -5921,7 +6344,9 @@ def CIR_StackRestoreOp : CIR_Op<"stackrestore"> {
 // LifetimeStartOp & LifetimeEndOp
 //===----------------------------------------------------------------------===//
 
-def CIR_LifetimeStartOp : CIR_Op<"lifetime.start"> {
+def CIR_LifetimeStartOp : CIR_Op<"lifetime.start", [
+  DeclareOpInterfaceMethods<PromotableOpInterface>
+]> {
   let summary = "Marks the start of the lifetime of a variable produced by a cir.alloca operation";
   let description = [{
     The `cir.lifetime.start` operation marks the beginning of the lifetime
@@ -5961,7 +6386,9 @@ def CIR_LifetimeStartOp : CIR_Op<"lifetime.start"> {
   let llvmOp = "LifetimeStartOp";
 }
 
-def CIR_LifetimeEndOp : CIR_Op<"lifetime.end"> {
+def CIR_LifetimeEndOp : CIR_Op<"lifetime.end", [
+  DeclareOpInterfaceMethods<PromotableOpInterface>
+]> {
   let summary = "Marks the end of the lifetime of a variable produced by a cir.alloca operation";
   let description = [{
     The `cir.lifetime.end` operation marks the end of the lifetime of the
@@ -6007,6 +6434,15 @@ def CIR_AsmFlavor : CIR_I32Enum<"AsmFlavor", "ATT or Intel",
 
 def CIR_AsmFlavorAttr : CIR_EnumAttr<CIR_AsmFlavor, "asm_flavor">;
 
+def CIR_EmptyDictAttr : Attr<CPred<
+  "::llvm::isa<::mlir::DictionaryAttr>($_self) && "
+  "::llvm::cast<::mlir::DictionaryAttr>($_self).empty()">,
+  "empty dictionary">;
+
+def CIR_AsmOperandAttrArray : CIR_TypedArrayAttrBase<
+  AnyAttrOf<[UnitAttr, CIR_EmptyDictAttr]>,
+  "array of unit attributes or empty dictionaries">;
+
 def CIR_InlineAsmOp : CIR_Op<"asm",
     [DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
   let description = [{
@@ -6020,12 +6456,15 @@ def CIR_InlineAsmOp : CIR_Op<"asm",
     - the output variable index referenced by the input operands.
     - the index of early-clobber operand
 
-    Operand attributes are a storage, where each element corresponds to the
-    operand with the same index. The first index relates to the operation
-    result (if any).
+    `operand_attrs` has one entry per operand, in operand order: a unit
+    attribute marks a memory operand (printed as `maybe_memory`) and an empty
+    dictionary marks any other operand.
     The operands themselves are stored as VariadicOfVariadic in the following
     order: output, input and then in/out operands. When several output operands
     are present, the result type may be represented as an anonymous record type.
+
+    The `convergent` attribute marks asm that may contain convergent
+    operations, so it must not be moved across divergent control flow.
 
     Example:
     ```C++
@@ -6069,16 +6508,29 @@ def CIR_InlineAsmOp : CIR_Op<"asm",
   let arguments =
       (ins VariadicOfVariadic<AnyType, "operands_segments">:$asm_operands,
           StrAttr:$asm_string, StrAttr:$constraints, UnitAttr:$side_effects,
-          CIR_AsmFlavorAttr:$asm_flavor, ArrayAttr:$operand_attrs,
+          UnitAttr:$convergent, CIR_AsmFlavorAttr:$asm_flavor,
+          CIR_AsmOperandAttrArray:$operand_attrs,
           DenseI32ArrayAttr:$operands_segments);
 
   let builders = [OpBuilder<(ins
       "llvm::ArrayRef<mlir::ValueRange>":$asmOperands,
       "llvm::StringRef":$asmString, "llvm::StringRef":$constraints,
-      "bool":$sideEffects, "AsmFlavor":$asmFlavor,
+      "bool":$sideEffects, "bool":$convergent, "AsmFlavor":$asmFlavor,
       "llvm::ArrayRef<mlir::Attribute>":$operandAttrs)>];
 
+  let extraClassDeclaration = [{
+    /// Returns true if the asm operand at `index`, counted over all asm
+    /// operands, is a memory operand: the address of an lvalue that the asm
+    /// reads or writes, from a constraint such as "=*m". It is printed as
+    /// `maybe_memory`.
+    bool isMemoryOperand(unsigned index) {
+      assert(index < getOperandAttrs().size() && "operand index out of range");
+      return mlir::isa<mlir::UnitAttr>(getOperandAttrs()[index]);
+    }
+  }];
+
   let hasCustomAssemblyFormat = 1;
+  let hasVerifier = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -6415,16 +6867,20 @@ def CIR_GetMethodOp : CIR_Op<"get_method"> {
     - The first parameter of the callee must have type `!cir.ptr<!cir.void>`.
     - Types of other parameters of the callee must match the method's
       parameters after the implicit `this` pointer.
+
+    The optional `tbaa` attribute holds the type-based alias analysis access
+    tag of the vtable pointer load that resolving a virtual method needs.
   }];
 
-  let arguments = (ins CIR_MethodType:$method, CIR_PtrToRecordType:$object);
+  let arguments = (ins CIR_MethodType:$method, CIR_PtrToRecordType:$object,
+                       OptionalAttr<CIR_TBAATagAttr>:$tbaa);
   let results = (outs CIR_PtrToFunc:$callee, CIR_VoidPtrType:$adjusted_this);
 
   let assemblyFormat = [{
     $method `,` $object
     `:` `(` qualified(type($method)) `,` qualified(type($object)) `)`
     `->` `(` qualified(type($callee)) `,` qualified(type($adjusted_this)) `)`
-    attr-dict
+    (`tbaa` `(` $tbaa^ `)`)? attr-dict
   }];
 
   let hasVerifier = 1;
@@ -6491,8 +6947,6 @@ def CIR_VecInsertOp : CIR_Op<"vec.insert", [
     $value `,` $vec `[` $index `:` type($index) `]` attr-dict `:`
     qualified(type($vec))
   }];
-
-  let llvmOp = "InsertElementOp";
 }
 
 //===----------------------------------------------------------------------===//
@@ -6524,8 +6978,6 @@ def CIR_VecExtractOp : CIR_Op<"vec.extract", [
   }];
 
   let hasFolder = 1;
-
-  let llvmOp = "ExtractElementOp";
 }
 
 //===----------------------------------------------------------------------===//
@@ -6646,48 +7098,33 @@ def CIR_VecReduceFMulOp : CIR_VecReduceAccFPOp<"fmul", "vector_reduce_fmul">;
 // VecCmpOp
 //===----------------------------------------------------------------------===//
 
-def CIR_VecCmpOp : CIR_Op<"vec.cmp",
-    !listconcat([SameTypeOperands], CIR_FenvOpTraits)> {
+def CIR_VecCmpOp : CIR_Op<"vec.cmp", [Pure, SameTypeOperands]> {
   let summary = "Compare two vectors";
   let description = [{
     The `cir.vec.cmp` operation does an element-wise comparison of two vectors
-    of the same type. The result is a vector of the same size as the operands
+    of the same non-fp type. The result is a vector of the same size as the operands
     whose element type is the signed integral type that is the same size as the
     element type of the operands. The values in the result are 0 or -1.
-
-    The optional `fenv` attribute describes constraints on the floating-point
-    handling of the operation. It is only valid for floating-point vector
-    comparisons.
 
     ```
     %eq = cir.vec.cmp(eq, %vec_a, %vec_b) : !cir.vector<4 x !s32i>, !cir.vector<4 x !s32i>
     %lt = cir.vec.cmp(lt, %vec_a, %vec_b) : !cir.vector<4 x !s32i>, !cir.vector<4 x !s32i>
-    %gt = cir.vec.cmp(gt, %va, %vb) : !cir.vector<4 x !cir.float>, !cir.vector<4 x !s32i> fenv<>
     ```
   }];
 
   let arguments = (ins
     CIR_CmpOpKindAttr:$kind,
-    CIR_VectorType:$lhs,
-    CIR_VectorType:$rhs,
-    OptionalAttr<CIR_FenvAttr>:$fenv
+    CIR_VectorOfIntOrBoolType:$lhs,
+    CIR_VectorOfIntOrBoolType:$rhs
   );
 
   let results = (outs CIR_VectorType:$result);
 
   let assemblyFormat = [{
     `(` enum($kind) `,` $lhs `,` $rhs `)` `:` qualified(type($lhs)) `,`
-    qualified(type($result)) (`fenv` `` $fenv^)? attr-dict
+    qualified(type($result)) attr-dict
   }];
 
-  let builders = [
-    OpBuilder<(ins "mlir::Type":$result, "cir::CmpOpKind":$kind,
-                   "mlir::Value":$lhs, "mlir::Value":$rhs), [{
-      build($_builder, $_state, result, kind, lhs, rhs, cir::FenvAttr{});
-    }]>
-  ];
-
-  let hasVerifier = 1;
   let hasFolder = 1;
 }
 
@@ -6695,29 +7132,7 @@ def CIR_VecCmpOp : CIR_Op<"vec.cmp",
 // VecFCmpOp
 //===----------------------------------------------------------------------===//
 
-def CIR_FCmpOpKind : CIR_I32Enum<"FCmpOpKind", "floating compare operation kind", [
-  I32EnumCase<"_false", 0, "false">,
-  I32EnumCase<"oeq", 1>,
-  I32EnumCase<"ogt", 2>,
-  I32EnumCase<"oge", 3>,
-  I32EnumCase<"olt", 4>,
-  I32EnumCase<"ole", 5>,
-  I32EnumCase<"one", 6>,
-  I32EnumCase<"ord", 7>,
-  I32EnumCase<"ueq", 8>,
-  I32EnumCase<"ugt", 9>,
-  I32EnumCase<"uge", 10>,
-  I32EnumCase<"ult", 11>,
-  I32EnumCase<"ule", 12>,
-  I32EnumCase<"une", 13>,
-  I32EnumCase<"uno", 14>,
-  I32EnumCase<"_true", 15, "true">
-]>;
-
-def CIR_FCmpOpKindAttr : CIR_EnumAttr<CIR_FCmpOpKind, "fcmp">;
-
-def CIR_VecFCmpOp : CIR_Op<"vec.fcmp",
-    !listconcat([SameTypeOperands], CIR_FenvOpTraits)> {
+def CIR_VecFCmpOp : CIR_FenvOp<"vec.fcmp", [SameTypeOperands]> {
   let summary = "Compare two floating point vectors";
   let description = [{
     The `cir.vec.fcmp` operation does an element-wise comparison of two vectors
@@ -6738,12 +7153,11 @@ def CIR_VecFCmpOp : CIR_Op<"vec.fcmp",
     ```
   }];
 
-  let arguments = (ins
+  let prepend arguments = (ins
     CIR_FCmpOpKindAttr:$kind,
     CIR_VectorOfFloatType:$lhs,
     CIR_VectorOfFloatType:$rhs,
-    UnitAttr:$signaling,
-    OptionalAttr<CIR_FenvAttr>:$fenv
+    UnitAttr:$signaling
   );
 
   let results = (outs CIR_VectorType:$result);
@@ -6761,7 +7175,7 @@ def CIR_VecFCmpOp : CIR_Op<"vec.fcmp",
             cir::FenvAttr{});
     }]>
   ];
-
+  let hasFolder = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -6798,12 +7212,12 @@ def CIR_VecShuffleOp : CIR_Op<"vec.shuffle", [
   }];
 
   let arguments = (ins
-    CIR_VectorType:$vec1,
-    CIR_VectorType:$vec2,
+    CIR_AnyVectorOrMatrixType:$vec1,
+    CIR_AnyVectorOrMatrixType:$vec2,
     CIR_IntArrayAttr:$indices
   );
 
-  let results = (outs CIR_VectorType:$result);
+  let results = (outs CIR_AnyVectorOrMatrixType:$result);
   let assemblyFormat = [{
     `(` $vec1 `,` $vec2 `:` qualified(type($vec1)) `)` $indices `:`
      qualified(type($result)) attr-dict
@@ -6919,8 +7333,7 @@ def CIR_VecSplatOp : CIR_Op<"vec.splat", [
   }];
 
   let arguments = (ins CIR_VectorElementType:$value);
-  let results = (outs AnyTypeOf<[CIR_VectorType, CIR_MatrixType],
-                                "vector or matrix type">:$result);
+  let results = (outs CIR_AnyVectorOrMatrixType:$result);
 
   let assemblyFormat = [{
     $value `:` type($value) `,` qualified(type($result)) attr-dict
@@ -6934,7 +7347,8 @@ def CIR_VecSplatOp : CIR_Op<"vec.splat", [
 def CIR_MatrixExtractOp : CIR_Op<"matrix.extract", [
   Pure,
   TypesMatchWith<"type of 'result' matches element type of 'matrix'",
-    "matrix", "result", "mlir::cast<cir::MatrixType>($_self).getElementType()">
+    "matrix", "result", "mlir::cast<cir::MatrixType>($_self).getElementType()">,
+  AllTypesMatch<["rowIdx", "columnIdx"]>
 ]> {
   let summary = "Extract one element from a matrix object";
   let description = [{
@@ -7013,7 +7427,8 @@ def CIR_MatrixInsertOp : CIR_Op<"matrix.insert", [
   Pure,
   AllTypesMatch<["matrix", "result"]>,
   TypesMatchWith<"type of 'value' matches element type of 'matrix'",
-    "matrix", "value", "mlir::cast<cir::MatrixType>($_self).getElementType()">
+    "matrix", "value", "mlir::cast<cir::MatrixType>($_self).getElementType()">,
+  AllTypesMatch<["rowIdx", "columnIdx"]>
 ]> {
   let summary = "Insert one element into a matrix object";
   let description = [{
@@ -7050,6 +7465,7 @@ def CIR_MatrixInsertOp : CIR_Op<"matrix.insert", [
 
 def CIR_MatrixColumnMajorLoadOp : CIR_Op<"matrix.column_major_load", [
   DeclareOpInterfaceMethods<PromotableMemOpInterface>,
+  DeclareOpInterfaceMethods<MemoryEffectsOpInterface>
 ]> {
   let summary = "Matrix column major load";
   let description = [{
@@ -7077,7 +7493,7 @@ def CIR_MatrixColumnMajorLoadOp : CIR_Op<"matrix.column_major_load", [
   }];
 
   let arguments = (ins
-    Arg<CIR_PointerType, "the address to load from", [MemRead]>:$value,
+    Arg<CIR_PointerType, "the address to load from">:$value,
     CIR_IntType:$stride,
     UnitAttr:$is_volatile
   );
@@ -7632,11 +8048,10 @@ def CIR_ComplexDivOp : CIR_ComplexBinOp<"complex.div"> {
 }
 
 class CIR_ComplexFPBinOp<string mnemonic>
-    : CIR_Op<mnemonic, [Pure, SameOperandsAndResultType]> {
-  let arguments = (ins
+    : CIR_FenvOp<mnemonic, [SameOperandsAndResultType]> {
+  let prepend arguments = (ins
     CIR_ComplexOfFloatType:$lhs,
-    CIR_ComplexOfFloatType:$rhs,
-    OptionalAttr<CIR_FenvAttr>:$fenv
+    CIR_ComplexOfFloatType:$rhs
   );
 
   let results = (outs CIR_ComplexOfFloatType:$result);
@@ -7843,15 +8258,15 @@ def CIR_BitClrsbOp : CIR_BitOpBase<"clrsb", CIR_SIntOfWidths<[32, 64]>> {
 }
 
 def CIR_BitClzOp : CIR_BitZeroCountOpBase<"clz",
-  CIR_UIntOfWidths<[8, 16, 32, 64, 128]>
+  CIR_ScalarOrVectorOf<CIR_AnyUIntType>
 > {
   let summary = "Get the number of leading 0-bits in the input";
   let description = [{
     Compute the number of leading 0-bits in the input.
 
-    The input integer must be an unsigned integer. The `cir.clz` operation
-    returns the number of consecutive 0-bits at the most significant bit
-    position in the input.
+    The input must be an unsigned integer or a vector of unsigned integers. The
+    `cir.clz` operation returns the number of consecutive 0-bits at the most
+    significant bit position in the input.
 
     If the `poison_zero` attribute is present, this operation will have
     undefined behavior if the input value is 0.
@@ -7870,15 +8285,15 @@ def CIR_BitClzOp : CIR_BitZeroCountOpBase<"clz",
 }
 
 def CIR_BitCtzOp : CIR_BitZeroCountOpBase<"ctz",
-  CIR_UIntOfWidths<[8, 16, 32, 64, 128]>
+  CIR_ScalarOrVectorOf<CIR_AnyUIntType>
 > {
   let summary = "Get the number of trailing 0-bits in the input";
   let description = [{
     Compute the number of trailing 0-bits in the input.
 
-    The input integer must be an unsigned integer. The `cir.ctz` operation
-    counts the number of consecutive 0-bits starting from the least significant
-    bit.
+    The input must be an unsigned integer or a vector of unsigned integers. The
+    `cir.ctz` operation counts the number of consecutive 0-bits starting from
+    the least significant bit.
 
     If the `poison_zero` attribute is present, this operation will have
     undefined behavior if the input value is 0.
@@ -8255,6 +8670,84 @@ def CIR_AssumeOp : CIR_Op<"assume"> {
   let hasVerifier = 1;
 }
 
+
+//===----------------------------------------------------------------------===//
+// Annotation operations
+//===----------------------------------------------------------------------===//
+
+def CIR_VarAnnotationOp : CIR_Op<"var_annotation"> {
+  let summary = "Annotate the storage of a local variable or parameter";
+  let description = [{
+    Attaches an `annotate` attribute to the local variable or parameter stored
+    at `addr`. Corresponds to `llvm.var.annotation`.
+
+    ```
+    cir.var_annotation %0 [#cir.annotation<"on_local", [7 : i32]>]
+        : !cir.ptr<!s32i>
+    ```
+  }];
+
+  let arguments = (ins CIR_PointerType:$addr,
+                       CIR_AnnotationAttr:$annotation);
+
+  let assemblyFormat = [{
+    $addr ` ` `[` qualified($annotation) `]` `:` qualified(type($addr))
+    attr-dict
+  }];
+  let customLLVMLoweringConstructorDecl = LoweringBuilders<(
+      ins "LLVMAnnotationGlobals &":$annotationGlobals)>;
+}
+
+def CIR_PtrAnnotationOp : CIR_Op<"ptr_annotation", [
+  AllTypesMatch<["addr", "result"]>
+]> {
+  let summary = "Annotate a pointer to a record field";
+  let description = [{
+    Returns `addr` annotated with the `annotate` attribute of a record field;
+    accesses to the field use the result. Corresponds to `llvm.ptr.annotation`.
+
+    ```
+    %1 = cir.ptr_annotation %0 [#cir.annotation<"on_field">] : !cir.ptr<!s32i>
+    ```
+  }];
+
+  let arguments = (ins CIR_PointerType:$addr,
+                       CIR_AnnotationAttr:$annotation);
+  let results = (outs CIR_PointerType:$result);
+
+  let assemblyFormat = [{
+    $addr ` ` `[` qualified($annotation) `]` `:` qualified(type($addr))
+    attr-dict
+  }];
+  let customLLVMLoweringConstructorDecl = LoweringBuilders<(
+      ins "LLVMAnnotationGlobals &":$annotationGlobals)>;
+}
+
+def CIR_AnnotationOp : CIR_Op<"annotation", [
+  AllTypesMatch<["value", "result"]>
+]> {
+  let summary = "Annotate an integer value";
+  let description = [{
+    Returns `value` annotated with a string, as `__builtin_annotation` does.
+    The annotation takes no arguments. Corresponds to `llvm.annotation`.
+
+    ```
+    %1 = cir.annotation %0 [#cir.annotation<"on_builtin">] : !s32i
+    ```
+  }];
+
+  let arguments = (ins CIR_AnyIntType:$value,
+                       CIR_AnnotationAttr:$annotation);
+  let results = (outs CIR_AnyIntType:$result);
+
+  let assemblyFormat = [{
+    $value ` ` `[` qualified($annotation) `]` `:` type($value) attr-dict
+  }];
+
+  let hasVerifier = 1;
+  let customLLVMLoweringConstructorDecl = LoweringBuilders<(
+      ins "LLVMAnnotationGlobals &":$annotationGlobals)>;
+}
 //===----------------------------------------------------------------------===//
 // Branch Probability Operations
 //===----------------------------------------------------------------------===//
@@ -8463,11 +8956,8 @@ def CIR_PtrDiffOp : CIR_Op<"ptr_diff", [Pure, SameTypeOperands]> {
 // The optional `fenv` attribute describes constraints on the floating-point
 // handling of the operation.
 class CIR_UnaryFPToFPBuiltinOp<string mnemonic, string llvmOpName>
-    : CIR_Op<mnemonic,
-             !listconcat([SameOperandsAndResultType], CIR_FenvOpTraits)>
-{
-  let arguments = (ins CIR_AnyFloatOrVecOfFloatType:$src,
-                       OptionalAttr<CIR_FenvAttr>:$fenv);
+    : CIR_FenvOp<mnemonic, [SameOperandsAndResultType]> {
+  let prepend arguments = (ins CIR_AnyFloatOrVecOfFloatType:$src);
   let results = (outs CIR_AnyFloatOrVecOfFloatType:$result);
 
   let assemblyFormat = "$src `:` type($src) (`fenv` `` $fenv^)? attr-dict";
@@ -8583,6 +9073,11 @@ def CIR_Exp10Op : CIR_UnaryFPToFPBuiltinOp<"exp10", "Exp10Op"> {
 
     Floating-point exceptions are ignored, and it does not set `errno`.
   }];
+
+  // LLVM has no constrained exp10 intrinsic, so the op cannot carry an FP
+  // environment; CIRGen calls the library function instead.
+  let constrainedLLVMIntrinsic = "";
+  let hasVerifier = 1;
 }
 
 def CIR_Exp2Op : CIR_UnaryFPToFPBuiltinOp<"exp2", "Exp2Op"> {
@@ -8789,10 +9284,8 @@ def CIR_FloorOp : CIR_UnaryFPToFPBuiltinOp<"floor", "FFloorOp"> {
 }
 
 class CIR_UnaryFPToIntBuiltinOp<string mnemonic, string llvmOpName>
-    : CIR_Op<mnemonic, CIR_FenvOpTraits>
-{
-  let arguments = (ins CIR_AnyFloatType:$src,
-                       OptionalAttr<CIR_FenvAttr>:$fenv);
+    : CIR_FenvOp<mnemonic> {
+  let prepend arguments = (ins CIR_AnyFloatType:$src);
   let results = (outs CIR_IntType:$result);
 
   let summary = [{
@@ -8853,16 +9346,14 @@ def CIR_LlrintOp : CIR_UnaryFPToIntBuiltinOp<"llrint", "LlrintOp"> {
 }
 
 class CIR_BinaryFPToFPBuiltinOp<string mnemonic, string llvmOpName>
-    : CIR_Op<mnemonic,
-             !listconcat([SameOperandsAndResultType], CIR_FenvOpTraits)> {
+    : CIR_FenvOp<mnemonic, [SameOperandsAndResultType]> {
   let summary = [{
     libc builtin equivalent ignoring floating-point exceptions and errno.
   }];
 
-  let arguments = (ins
+  let prepend arguments = (ins
     CIR_AnyFloatOrVecOfFloatType:$lhs,
-    CIR_AnyFloatOrVecOfFloatType:$rhs,
-    OptionalAttr<CIR_FenvAttr>:$fenv
+    CIR_AnyFloatOrVecOfFloatType:$rhs
   );
 
   let results = (outs  CIR_AnyFloatOrVecOfFloatType:$result);
@@ -8965,8 +9456,7 @@ def CIR_ATan2Op : CIR_BinaryFPToFPBuiltinOp<"atan2", "ATan2Op"> {
   let constrainedLLVMIntrinsic = "atan2";
 }
 
-def CIR_LdexpOp : CIR_Op<"ldexp",
-    !listconcat([AllTypesMatch<["src", "result"]>], CIR_FenvOpTraits)> {
+def CIR_LdexpOp : CIR_FenvOp<"ldexp", [AllTypesMatch<["src", "result"]>]> {
   let summary = "Multiplies a floating-point value by an integral power of two";
   let description = [{
     `cir.ldexp` computes `src * 2^exp`.
@@ -8978,10 +9468,9 @@ def CIR_LdexpOp : CIR_Op<"ldexp",
       %r = cir.ldexp %x, %e : !cir.float, !s32i
   }];
 
-  let arguments = (ins
+  let prepend arguments = (ins
     CIR_AnyFloatOrVecOfFloatType:$src,
-    CIR_AnyIntOrVecOfIntType:$exp,
-    OptionalAttr<CIR_FenvAttr>:$fenv
+    CIR_AnyIntOrVecOfIntType:$exp
   );
 
   let results = (outs CIR_AnyFloatOrVecOfFloatType:$result);
@@ -9044,27 +9533,30 @@ def CIR_ModfOp : CIR_Op<"modf", [Pure]> {
   }];
 }
 
+// The optional `fastmath_flags` attribute holds the fast-math flags of the
+// operation.
 class CIR_TernaryFPToFPBuiltinOp<string mnemonic, string llvmOpName>
-    : CIR_Op<mnemonic,
-             !listconcat([SameOperandsAndResultType], CIR_FenvOpTraits)>
-{
-  let arguments = (ins
+    : CIR_FenvOp<mnemonic, [SameOperandsAndResultType]> {
+  let prepend arguments = (ins
     CIR_AnyFloatOrVecOfFloatType:$a,
     CIR_AnyFloatOrVecOfFloatType:$b,
-    CIR_AnyFloatOrVecOfFloatType:$c,
-    OptionalAttr<CIR_FenvAttr>:$fenv
+    CIR_AnyFloatOrVecOfFloatType:$c
+  );
+  let append arguments = (ins
+    OptionalAttr<CIR_FastMathFlagsAttr>:$fastmath_flags
   );
 
   let results = (outs CIR_AnyFloatOrVecOfFloatType:$result);
 
   let assemblyFormat = [{
-    $a `,` $b `,` $c `:` type($a) (`fenv` `` $fenv^)? attr-dict
+    $a `,` $b `,` $c `:` type($a) (`fenv` `` $fenv^)? prop-dict attr-dict
   }];
 
   let builders = [
     OpBuilder<(ins "mlir::Type":$result, "mlir::Value":$a, "mlir::Value":$b,
                    "mlir::Value":$c), [{
-      build($_builder, $_state, result, a, b, c, cir::FenvAttr{});
+      build($_builder, $_state, result, a, b, c, cir::FenvAttr{},
+            cir::FastMathFlagsAttr{});
     }]>
   ];
 
@@ -10338,6 +10830,7 @@ def CIR_AtomicFetchOp : CIR_Op<"atomic.fetch", [
     CIR_AtomicFetchKindAttr:$binop,
     Arg<CIR_MemOrderAttr, "memory order">:$mem_order,
     Arg<CIR_SyncScopeKindAttr, "synchronization scope">:$sync_scope,
+    OptionalAttr<I64Attr>:$alignment,
     UnitAttr:$is_volatile,
     UnitAttr:$fetch_first
   );
@@ -10347,6 +10840,7 @@ def CIR_AtomicFetchOp : CIR_Op<"atomic.fetch", [
     `syncscope` `(` enum($sync_scope) `)`
     (`fetch_first` $fetch_first^)?
     $ptr `,` $val
+    (`align` `(` $alignment^ `)`)?
     (`volatile` $is_volatile^)?
     `:` `(` qualified(type($ptr)) `,` qualified(type($val)) `)`
     `->` type($result) attr-dict
@@ -10394,6 +10888,7 @@ def CIR_AtomicXchgOp : CIR_Op<"atomic.xchg", [
     CIR_AnyType:$val,
     Arg<CIR_MemOrderAttr, "memory order">:$mem_order,
     CIR_SyncScopeKindAttr:$sync_scope,
+    OptionalAttr<I64Attr>:$alignment,
     UnitAttr:$is_volatile
   );
 
@@ -10402,6 +10897,7 @@ def CIR_AtomicXchgOp : CIR_Op<"atomic.xchg", [
     `syncscope` `(` enum($sync_scope) `)`
     (`volatile` $is_volatile^)?
     $ptr `,` $val
+    (`align` `(` $alignment^ `)`)?
     `:` functional-type(operands, results) attr-dict
   }];
 }

@@ -433,6 +433,11 @@ static Constant *getMemSetPatternValue(Value *V, const DataLayout *DL) {
   // Convert to size in bytes.
   Size /= 8;
 
+  // memset.pattern places one copy per allocation size, and requires the
+  // allocation size to equal the store size.
+  if (DL->getTypeAllocSize(V->getType()) != TypeSize::getFixed(Size))
+    return nullptr;
+
   // TODO: If CI is larger than 16-bytes, we can try slicing it in half to see
   // if the top and bottom are the same (e.g. for vectors and large integers).
   if (Size > 16)
@@ -1187,7 +1192,7 @@ bool LoopIdiomRecognize::processLoopStridedStore(
   // MemsetArg is the number of bytes for the memset libcall, and the number
   // of pattern repetitions if the memset.pattern intrinsic is being used.
   Value *MemsetArg;
-  std::optional<int64_t> BytesWritten;
+  std::optional<uint64_t> BytesWritten;
   uint64_t PatternRepsPerTrip = 0;
 
   if (PatternValue &&
@@ -1234,10 +1239,7 @@ bool LoopIdiomRecognize::processLoopStridedStore(
   AAMDNodes AATags = TheStore->getAAMetadata();
   for (Instruction *Store : Stores)
     AATags = AATags.merge(Store->getAAMetadata());
-  if (BytesWritten)
-    AATags = AATags.extendTo(BytesWritten.value());
-  else
-    AATags = AATags.extendTo(-1);
+  AATags = AATags.extendTo(BytesWritten);
 
   CallInst *NewCall;
   if (SplatValue) {
@@ -1548,10 +1550,7 @@ bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(
   AAMDNodes AATags = TheLoad->getAAMetadata();
   AAMDNodes StoreAATags = TheStore->getAAMetadata();
   AATags = AATags.merge(StoreAATags);
-  if (auto CI = dyn_cast<ConstantInt>(NumBytes))
-    AATags = AATags.extendTo(CI->getZExtValue());
-  else
-    AATags = AATags.extendTo(-1);
+  AATags = AATags.extendTo(NumBytes);
 
   CallInst *NewCall = nullptr;
   // Check whether to generate an unordered atomic memcpy:
@@ -2200,7 +2199,6 @@ public:
   ScalarEvolution *SE;
 
   unsigned OpWidth;
-  ConstantInt *StepSizeCI;
   const SCEV *LoadBaseEv;
   Type *OperandType;
 };
@@ -2294,8 +2292,24 @@ bool LoopIdiomRecognize::recognizeAndInsertStrLen() {
       return false;
   }
 
+  // A call in a Windows EH funclet needs the funclet bundle, or WinEHPrepare
+  // removes it and makes the rest of the funclet unreachable.
+  SmallVector<OperandBundleDef, 1> Bundles;
+  SimpleLoopSafetyInfo SafetyInfo(CurLoop);
+  const DenseMap<BasicBlock *, ColorVector> &BlockColors =
+      SafetyInfo.getBlockColors();
+  if (!BlockColors.empty()) {
+    ColorVector Colors = BlockColors.lookup(Preheader);
+    if (Colors.size() != 1)
+      return false;
+    BasicBlock::iterator EHPadIt = Colors.front()->getFirstNonPHIIt();
+    if (EHPadIt != Colors.front()->end() && EHPadIt->isEHPad())
+      Bundles.emplace_back("funclet", &*EHPadIt);
+  }
+
   IRBuilder<> Builder(Preheader->getTerminator());
   Builder.SetCurrentDebugLocation(CurLoop->getStartLoc());
+  Builder.setDefaultOperandBundles(Bundles);
   SCEVExpander Expander(*SE, "strlen_idiom");
   Value *MaterialzedBase = Expander.expandCodeFor(
       Verifier.LoadBaseEv, Verifier.LoadBaseEv->getType(),
@@ -2595,8 +2609,8 @@ static bool detectPopcountIdiom(Loop *CurLoop, BasicBlock *PreCondBB,
 
       // Check if the result of the instruction is live of the loop.
       bool LiveOutLoop = false;
-      for (User *U : Inst.users()) {
-        if ((cast<Instruction>(U))->getParent() != LoopEntry) {
+      for (Instruction *U : Inst.users()) {
+        if (U->getParent() != LoopEntry) {
           LiveOutLoop = true;
           break;
         }
@@ -2755,14 +2769,14 @@ bool LoopIdiomRecognize::insertFFSIfProfitable(Intrinsic::ID IntrinID,
                                                PHINode *CntPhi,
                                                Instruction *CntInst) {
   bool IsCntPhiUsedOutsideLoop = false;
-  for (User *U : CntPhi->users())
-    if (!CurLoop->contains(cast<Instruction>(U))) {
+  for (Instruction *U : CntPhi->users())
+    if (!CurLoop->contains(U)) {
       IsCntPhiUsedOutsideLoop = true;
       break;
     }
   bool IsCntInstUsedOutsideLoop = false;
-  for (User *U : CntInst->users())
-    if (!CurLoop->contains(cast<Instruction>(U))) {
+  for (Instruction *U : CntInst->users())
+    if (!CurLoop->contains(U)) {
       IsCntInstUsedOutsideLoop = true;
       break;
     }
@@ -2858,8 +2872,8 @@ bool LoopIdiomRecognize::recognizeShiftUntilLessThan() {
     return false;
 
   // Abort if CntPhi is used outside of the loop.
-  for (User *U : CntPhi->users())
-    if (!CurLoop->contains(cast<Instruction>(U)))
+  for (Instruction *U : CntPhi->users())
+    if (!CurLoop->contains(U))
       return false;
 
   // It is safe to assume Preheader exist as it was checked in
@@ -2903,9 +2917,6 @@ bool LoopIdiomRecognize::recognizeShiftUntilLessThan() {
 /// If detected, transforms the relevant code to issue the popcount intrinsic
 /// function call, and returns true; otherwise, returns false.
 bool LoopIdiomRecognize::recognizePopcount() {
-  if (TTI->getPopcntSupport(32) != TargetTransformInfo::PSK_FastHardware)
-    return false;
-
   // Counting population are usually conducted by few arithmetic instructions.
   // Such instructions can be easily "absorbed" by vacant slots in a
   // non-compact loop. Therefore, recognizing popcount idiom only makes sense
@@ -2942,6 +2953,18 @@ bool LoopIdiomRecognize::recognizePopcount() {
   PHINode *CntPhi;
   Value *Val;
   if (!detectPopcountIdiom(CurLoop, PreCondBB, CntInst, CntPhi, Val))
+    return false;
+
+  // The loop runs at least once, so the popcount is profitable if it costs no
+  // more than one iteration of the loop.
+  constexpr auto CostKind = TargetTransformInfo::TCK_SizeAndLatency;
+  InstructionCost LoopCost = 0;
+  for (Instruction &I :
+       make_range(LoopBody->getFirstNonPHIIt(), LoopBody->end()))
+    LoopCost += TTI->getInstructionCost(&I, CostKind);
+  Type *Ty = Val->getType();
+  IntrinsicCostAttributes Attrs(Intrinsic::ctpop, Ty, {Ty});
+  if (TTI->getIntrinsicInstrCost(Attrs, CostKind) > LoopCost)
     return false;
 
   transformLoopToPopcount(PreCondBB, CntInst, CntPhi, Val);

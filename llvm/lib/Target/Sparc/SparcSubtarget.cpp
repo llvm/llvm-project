@@ -17,6 +17,7 @@
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Option/LibraryOptions.h"
 #include "llvm/Support/MathExtras.h"
+#include "llvm/TargetParser/SparcTargetParser.h"
 
 using namespace llvm;
 
@@ -35,9 +36,8 @@ SparcSubtarget &SparcSubtarget::initializeSubtargetDependencies(
     StringRef CPU, StringRef TuneCPU, StringRef FS) {
   const Triple &TT = getTargetTriple();
   // Determine default and user specified characteristics
-  std::string CPUName = std::string(CPU);
-  if (CPUName.empty())
-    CPUName = TT.isSPARC64() ? "v9" : "v8";
+  std::string CPUName =
+      std::string(Sparc::getNormalizedSparcTargetCPU(TT, CPU));
 
   if (TuneCPU.empty())
     TuneCPU = CPUName;
@@ -98,7 +98,9 @@ void SparcSubtarget::initLibcallLoweringInfo(LibcallLoweringInfo &Info) const {
     Info.setLibcallImpl(RTLIB::FPEXT_F64_F128, RTLIB::impl__Qp_dtoq);
     Info.setLibcallImpl(RTLIB::FPROUND_F128_F32, RTLIB::impl__Qp_qtos);
     Info.setLibcallImpl(RTLIB::FPROUND_F128_F64, RTLIB::impl__Qp_qtod);
-  } else if (!useSoftFloat()) {
+  } else if (!is64Bit()) {
+    // These names are part of the 32-bit ABI, so they are used with soft-float
+    // too, as in GCC.
     Info.setLibcallImpl(RTLIB::ADD_F128, RTLIB::impl__Q_add);
     Info.setLibcallImpl(RTLIB::SUB_F128, RTLIB::impl__Q_sub);
     Info.setLibcallImpl(RTLIB::MUL_F128, RTLIB::impl__Q_mul);

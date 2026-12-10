@@ -709,8 +709,6 @@ CGCallee ItaniumCXXABI::EmitLoadOfMemberFunctionPointer(
 
   // Check the address of the function pointer if CFI on member function
   // pointers is enabled.
-  llvm::Constant *CheckSourceLocation;
-  llvm::Constant *CheckTypeDesc;
   bool ShouldEmitCFICheck = CGF.SanOpts.has(SanitizerKind::CFIMFCall) &&
                             CGM.HasHiddenLTOVisibility(RD);
 
@@ -800,13 +798,8 @@ CGCallee ItaniumCXXABI::EmitLoadOfMemberFunctionPointer(
 
     if (ShouldEmitCFICheck) {
       // If doing CFI, emit the check.
-      CheckSourceLocation = CGF.EmitCheckSourceLocation(E->getBeginLoc());
-      CheckTypeDesc = CGF.EmitCheckTypeDescriptor(QualType(MPT, 0));
-      llvm::Constant *StaticData[] = {
-          llvm::ConstantInt::get(CGF.Int8Ty, CodeGenFunction::CFITCK_VMFCall),
-          CheckSourceLocation,
-          CheckTypeDesc,
-      };
+      auto StaticData = CGF.EmitCFICheckFailStaticArgs(
+          CodeGenFunction::CFITCK_VMFCall, E->getBeginLoc(), QualType(MPT, 0));
 
       if (CGM.getCodeGenOpts().SanitizeTrap.has(SanitizerKind::CFIMFCall)) {
         CGF.EmitTrapCheck(CheckResult, CheckHandler);
@@ -840,11 +833,8 @@ CGCallee ItaniumCXXABI::EmitLoadOfMemberFunctionPointer(
       auto CheckHandler = SanitizerHandler::CFICheckFail;
       SanitizerDebugLocation SanScope(&CGF, {CheckOrdinal}, CheckHandler);
 
-      llvm::Constant *StaticData[] = {
-          llvm::ConstantInt::get(CGF.Int8Ty, CodeGenFunction::CFITCK_NVMFCall),
-          CheckSourceLocation,
-          CheckTypeDesc,
-      };
+      auto StaticData = CGF.EmitCFICheckFailStaticArgs(
+          CodeGenFunction::CFITCK_NVMFCall, E->getBeginLoc(), QualType(MPT, 0));
 
       llvm::Value *Bit = Builder.getFalse();
       for (const CXXRecordDecl *Base : CGM.getMostBaseClasses(RD)) {
@@ -1997,8 +1987,9 @@ void ItaniumCXXABI::EmitDestructorCall(CodeGenFunction &CGF,
   else
     Callee = CGCallee::forDirect(CGM.getAddrOfCXXStructor(GD), GD);
 
+  // FIXME: Plumb a SourceLocation from EmitDestructorCall callers.
   CGF.EmitCXXDestructorCall(GD, Callee, CGF.getAsNaturalPointerTo(This, ThisTy),
-                            ThisTy, VTT, VTTTy, nullptr);
+                            ThisTy, VTT, VTTTy, nullptr, SourceLocation{});
 }
 
 // Check if any non-inline method has the specified attribute.
@@ -2264,7 +2255,7 @@ CGCallee ItaniumCXXABI::getVirtualFunctionPointer(CodeGenFunction &CGF,
 
   if (!Schema && CGF.ShouldEmitVTableTypeCheckedLoad(MethodDecl->getParent())) {
     VFunc = CGF.EmitVTableTypeCheckedLoad(MethodDecl->getParent(), VTable,
-                                          PtrTy, ByteOffset);
+                                          PtrTy, ByteOffset, Loc);
   } else {
     CGF.EmitTypeMetadataCodeForVCall(MethodDecl->getParent(), VTable, Loc);
 
@@ -2300,6 +2291,7 @@ CGCallee ItaniumCXXABI::getVirtualFunctionPointer(CodeGenFunction &CGF,
 
   CGPointerAuthInfo PointerAuth;
   if (Schema) {
+    assert(!CGM.getLangOpts().RelativeCXXABIVTables);
     assert(VTableSlotPtr && "virtual function pointer not set");
     GD = CGM.getItaniumVTableContext().findOriginalMethod(GD.getCanonicalDecl());
     PointerAuth = CGF.EmitPointerAuthInfo(Schema, VTableSlotPtr, GD, QualType());
@@ -2330,8 +2322,9 @@ llvm::Value *ItaniumCXXABI::EmitVirtualDestructorCall(
     ThisTy = D->getDestroyedType();
   }
 
-  CGF.EmitCXXDestructorCall(GD, Callee, This.emitRawPointer(CGF), ThisTy,
-                            nullptr, QualType(), nullptr, CallOrInvoke);
+  CGF.EmitCXXDestructorCall(
+      GD, Callee, This.emitRawPointer(CGF), ThisTy, nullptr, QualType(),
+      nullptr, CE ? CE->getExprLoc() : D->getBeginLoc(), CallOrInvoke);
   return nullptr;
 }
 
@@ -3258,7 +3251,7 @@ void ItaniumCXXABI::EmitThreadLocalInitFuncs(
         Wrapper->setLinkage(llvm::Function::LinkOnceODRLinkage);
     }
 
-    CGM.SetLLVMFunctionAttributesForDefinition(nullptr, Wrapper);
+    CGM.SetLLVMFunctionAttributesForDefinition(GlobalDecl(), Wrapper);
 
     // Mangle the name for the thread_local initialization function.
     SmallString<256> InitFnName;
@@ -3485,7 +3478,7 @@ ItaniumCXXABI::getOrCreateVirtualFunctionPointerThunk(const CXXMethodDecl *MD) {
                                          getThisAddress(CGF), ThunkTy);
   llvm::CallBase *CallOrInvoke;
   CGF.EmitCall(CallInfo, Callee, ReturnValueSlot(), CallArgs, &CallOrInvoke,
-               /*IsMustTail=*/true, SourceLocation(), true);
+               /*IsMustTail=*/true, MD->getLocation(), true);
   auto *Call = cast<llvm::CallInst>(CallOrInvoke);
   Call->setTailCallKind(llvm::CallInst::TCK_MustTail);
   if (Call->getType()->isVoidTy())
@@ -3566,19 +3559,26 @@ llvm::GlobalVariable *ItaniumRTTIBuilder::GetAddrOfTypeName(
   llvm::raw_svector_ostream Out(Name);
   CGM.getCXXABI().getMangleContext().mangleCXXRTTIName(Ty, Out);
 
-  // We know that the mangled name of the type starts at index 4 of the
-  // mangled name of the typename, so we can just index into it in order to
-  // get the mangled name of the type.
+  // RTTI type-name symbol has form "_ZTS<mangled-string>". The string stored in
+  // type_info object excludes the "_ZTS" prefix. So we skip past the first 4
+  // characters. For types that do not have externally visible Clang/C++
+  // linkage, '*' is prepended to the type-name string so that within libstdc++
+  // RTTI names compare correctly via strcmp across translation units. Linkage
+  // of the type name is used, not the LLVM linkage of the typeinfo.
+  SmallString<256> TypeName;
+  if (!isExternallyVisible(Ty->getLinkage()))
+    TypeName += '*';
+  TypeName += StringRef(Name).substr(4);
   llvm::Constant *Init;
   if (CGM.getTriple().isOSzOS()) {
     // On z/OS, typename is stored as 2 encodings: EBCDIC followed by ASCII.
     SmallString<256> DualEncodedName;
-    llvm::ConverterEBCDIC::convertToEBCDIC(Name.substr(4), DualEncodedName);
+    llvm::ConverterEBCDIC::convertToEBCDIC(TypeName, DualEncodedName);
     DualEncodedName += '\0';
-    DualEncodedName += Name.substr(4);
+    DualEncodedName += TypeName;
     Init = llvm::ConstantDataArray::getString(VMContext, DualEncodedName);
   } else
-    Init = llvm::ConstantDataArray::getString(VMContext, Name.substr(4));
+    Init = llvm::ConstantDataArray::getString(VMContext, TypeName);
 
   auto Align = CGM.getContext().getTypeAlignInChars(CGM.getContext().CharTy);
 
@@ -3713,6 +3713,7 @@ void ItaniumRTTIBuilder::BuildVTablePointer(const Type *Ty,
   case Type::Vector:
   case Type::ExtVector:
   case Type::ConstantMatrix:
+  case Type::CooperativeMatrix:
   case Type::Complex:
   case Type::Atomic:
   // FIXME: GCC treats block pointers as fundamental types?!
@@ -4016,6 +4017,7 @@ llvm::Constant *ItaniumRTTIBuilder::BuildTypeInfo(
   case Type::Vector:
   case Type::ExtVector:
   case Type::ConstantMatrix:
+  case Type::CooperativeMatrix:
   case Type::Complex:
   case Type::BlockPointer:
     // Itanium C++ ABI 2.9.5p4:
@@ -4847,7 +4849,7 @@ static llvm::FunctionCallee getClangCallTerminateFn(CodeGenModule &CGM) {
       cast<llvm::Function>(fnRef.getCallee()->stripPointerCasts());
   if (fn->empty()) {
     CGM.SetLLVMFunctionAttributes(GlobalDecl(), FI, fn, /*IsThunk=*/false);
-    CGM.SetLLVMFunctionAttributesForDefinition(nullptr, fn);
+    CGM.SetLLVMFunctionAttributesForDefinition(GlobalDecl(), fn);
     fn->setDoesNotThrow();
     fn->setDoesNotReturn();
 

@@ -20,8 +20,8 @@ define i32 @select_eq_t0_i32(i32 %c, i32 %a, i32 %b) {
 ;
 ; LA32-LABEL: select_eq_t0_i32:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    sltui $a0, $a0, 1
-; LA32-NEXT:    sub.w $a0, $zero, $a0
+; LA32-NEXT:    sltu $a0, $zero, $a0
+; LA32-NEXT:    addi.w $a0, $a0, -1
 ; LA32-NEXT:    and $a0, $a0, $a1
 ; LA32-NEXT:    ret
   %p = icmp eq i32 %c, 0
@@ -129,8 +129,8 @@ define i32 @select_ne_t0_i32(i32 %c, i32 %a, i32 %b) {
 ;
 ; LA32-LABEL: select_ne_t0_i32:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    sltu $a0, $zero, $a0
-; LA32-NEXT:    sub.w $a0, $zero, $a0
+; LA32-NEXT:    sltui $a0, $a0, 1
+; LA32-NEXT:    addi.w $a0, $a0, -1
 ; LA32-NEXT:    and $a0, $a0, $a1
 ; LA32-NEXT:    ret
   %p = icmp ne i32 %c, 0
@@ -742,20 +742,20 @@ define i64 @select_multi_use_across_call(i64 %c, i64 %a, i64 %b) nounwind {
 ; LA32-NEXT:    st.w $s2, $sp, 12 # 4-byte Folded Spill
 ; LA32-NEXT:    st.w $s3, $sp, 8 # 4-byte Folded Spill
 ; LA32-NEXT:    st.w $s4, $sp, 4 # 4-byte Folded Spill
-; LA32-NEXT:    move $s2, $a5
-; LA32-NEXT:    move $s1, $a4
+; LA32-NEXT:    move $s1, $a5
+; LA32-NEXT:    move $s0, $a4
 ; LA32-NEXT:    move $fp, $a3
-; LA32-NEXT:    move $s0, $a2
+; LA32-NEXT:    move $s2, $a2
 ; LA32-NEXT:    or $s4, $a0, $a1
 ; LA32-NEXT:    sltu $s3, $zero, $s4
 ; LA32-NEXT:    bl g
 ; LA32-NEXT:    bne $s4, $zero, .LBB22_2
 ; LA32-NEXT:  # %bb.1: # %entry
-; LA32-NEXT:    move $fp, $s2
-; LA32-NEXT:    move $s0, $s1
+; LA32-NEXT:    move $fp, $s1
+; LA32-NEXT:    move $s2, $s0
 ; LA32-NEXT:  .LBB22_2: # %entry
-; LA32-NEXT:    add.w $a0, $s0, $s3
-; LA32-NEXT:    sltu $a1, $a0, $s0
+; LA32-NEXT:    add.w $a0, $s2, $s3
+; LA32-NEXT:    sltu $a1, $a0, $s2
 ; LA32-NEXT:    add.w $a1, $fp, $a1
 ; LA32-NEXT:    ld.w $s4, $sp, 4 # 4-byte Folded Reload
 ; LA32-NEXT:    ld.w $s3, $sp, 8 # 4-byte Folded Reload

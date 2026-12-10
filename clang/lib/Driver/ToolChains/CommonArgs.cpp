@@ -110,7 +110,6 @@ static bool useFramePointerForTargetByDefault(const llvm::opt::ArgList &Args,
   case llvm::Triple::sparcel:
   case llvm::Triple::sparcv9:
   case llvm::Triple::amdgpu:
-  case llvm::Triple::r600:
   case llvm::Triple::csky:
   case llvm::Triple::loongarch32:
   case llvm::Triple::loongarch64:
@@ -656,7 +655,9 @@ const char *tools::getLDMOption(const llvm::Triple &T, const ArgList &Args) {
   case llvm::Triple::ve:
     return "elf64ve";
   case llvm::Triple::csky:
-    return "cskyelf_linux";
+    if (T.isOSLinux())
+      return "cskyelf_linux";
+    return "cskyelf";
   default:
     return nullptr;
   }
@@ -678,6 +679,16 @@ void tools::addLinkerCompressDebugSectionsOption(
       TC.getDriver().Diag(diag::err_drv_unsupported_option_argument)
           << A->getSpelling() << V;
   }
+}
+
+bool tools::useMachORelocatableDwarf(const llvm::Triple &T,
+                                     unsigned DwarfVersion) {
+  // 32-bit ARM and x86 Mach-O use scattered relocations.
+  if (T.isARM() || T.isThumb() || T.getArch() == llvm::Triple::x86)
+    return false;
+  return T.isOSBinFormatMachO() && DwarfVersion >= 5 &&
+         !(T.isMacOSX() || T.isiOS() || T.isWatchOS() || T.isXROS() ||
+           T.isDriverKit());
 }
 
 void tools::renderDebugInfoCompressionArgs(const ArgList &Args,
@@ -864,7 +875,6 @@ std::string tools::getCPUName(const Driver &D, const ArgList &Args,
     return systemz::getSystemZTargetCPU(Args, T);
 
   case llvm::Triple::amdgpu:
-  case llvm::Triple::r600:
     return getAMDGPUTargetGPU(T, Args).str();
 
   case llvm::Triple::wasm32:
@@ -946,7 +956,6 @@ void tools::getTargetFeatures(const Driver &D, const llvm::Triple &Triple,
     sparc::getSparcTargetFeatures(D, Triple, Args, Features);
     break;
   case llvm::Triple::amdgpu:
-  case llvm::Triple::r600:
     amdgpu::getAMDGPUTargetFeatures(D, Triple, Args, Features, ForAS);
     break;
   case llvm::Triple::nvptx:
@@ -1229,6 +1238,14 @@ void tools::addLTOOptions(const ToolChain &ToolChain, const ArgList &Args,
         Twine(PluginOptPrefix) + "-global-isel=" +
         (A->getOption().matches(options::OPT_fglobal_isel) ? "1" : "0")));
   }
+
+  if (Arg *A = Args.getLastArg(options::OPT_fdevirtualize_speculatively,
+                               options::OPT_fno_devirtualize_speculatively))
+    CmdArgs.push_back(Args.MakeArgString(
+        Twine(PluginOptPrefix) + "-devirtualize-speculatively=" +
+        (A->getOption().matches(options::OPT_fdevirtualize_speculatively)
+             ? "1"
+             : "0")));
 
   if (IsOSAIX) {
     if (!ToolChain.useIntegratedAs())
@@ -1812,8 +1829,11 @@ collectSanitizerRuntimes(Compilation &C, const ToolChain &TC,
     StaticRuntimes.push_back("dfsan");
   if (SanArgs.needsLsanRt())
     StaticRuntimes.push_back("lsan");
-  if (SanArgs.needsCopyProfRt())
+  if (SanArgs.needsCopyProfRt()) {
     StaticRuntimes.push_back("copyprof");
+    if (SanArgs.linkCXXRuntimes())
+      StaticRuntimes.push_back("copyprof_cxx");
+  }
   if (SanArgs.needsMsanRt()) {
     StaticRuntimes.push_back("msan");
     if (SanArgs.linkCXXRuntimes())
@@ -2625,6 +2645,8 @@ void tools::AddRunTimeLibs(const ToolChain &TC, const Driver &D,
   ToolChain::RuntimeLibType RLT = TC.GetRuntimeLibType(Args);
 
   switch (RLT) {
+  case ToolChain::RLT_None:
+    return;
   case ToolChain::RLT_CompilerRT:
     CmdArgs.push_back(TC.getCompilerRTArgString(Args, "builtins"));
     AddUnwindLibrary(TC, D, CmdArgs, Args);

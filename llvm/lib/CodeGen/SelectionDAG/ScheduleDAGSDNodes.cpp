@@ -14,6 +14,7 @@
 #include "ScheduleDAGSDNodes.h"
 #include "InstrEmitter.h"
 #include "SDNodeDbgValue.h"
+#include "SelectionDAGOptions.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallSet.h"
@@ -29,7 +30,6 @@
 #include "llvm/Config/llvm-config.h"
 #include "llvm/IR/MemoryModelRelaxationAnnotations.h"
 #include "llvm/MC/MCInstrItineraries.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
@@ -38,14 +38,6 @@ using namespace llvm;
 #define DEBUG_TYPE "pre-RA-sched"
 
 STATISTIC(LoadsClustered, "Number of loads clustered together");
-
-// This allows the latency-based scheduler to notice high latency instructions
-// without a target itinerary. The choice of number here has more to do with
-// balancing scheduler heuristics than with the actual machine latency.
-static cl::opt<int> HighLatencyCycles(
-    "sched-high-latency-cycles", cl::Hidden, cl::init(10),
-    cl::desc("Roughly estimate the number of cycles that 'long latency' "
-             "instructions take for targets with no itinerary"));
 
 ScheduleDAGSDNodes::ScheduleDAGSDNodes(MachineFunction &mf)
     : ScheduleDAG(mf), InstrItins(mf.getSubtarget().getInstrItineraryData()) {}
@@ -636,7 +628,7 @@ void ScheduleDAGSDNodes::computeLatency(SUnit *SU) {
   if (!InstrItins || InstrItins->isEmpty()) {
     if (N && N->isMachineOpcode() &&
         TII->isHighLatencyDef(N->getMachineOpcode()))
-      SU->Latency = HighLatencyCycles;
+      SU->Latency = DAG->getSelectionDAGOptions().sched_high_latency_cycles;
     else
       SU->Latency = 1;
     return;
@@ -847,18 +839,27 @@ EmitPhysRegCopy(SUnit *SU, SmallDenseMap<SUnit *, Register, 16> &VRBaseMap,
 }
 
 /// Mark physreg defs dead on \p MI, emitted for a cloned node \p SU. All copies
-/// share one SDNode, so InstrEmitter can't tell which copy lost its users. A
-/// live def of an expensive-to-copy physreg is carried on a scheduler edge by
-/// some copy, so it is dead if \p SU has no such edge.
-static void markClonedNodeDeadDefs(const SUnit &SU, MachineInstr &MI,
-                                   const TargetRegisterInfo *TRI) {
-  for (MachineOperand &MO : MI.implicit_operands()) {
-    if (!MO.isReg() || !MO.isDef() || MO.isDead())
+/// share one SDNode, so InstrEmitter can't tell which copy lost its users.
+///
+/// A physreg result InstrEmitter copied to a virtual register is read by that
+/// copy, so it stays live. Otherwise the users read the physreg through a
+/// successor edge associated with the register. The def is dead if \p SU has
+/// no such edge.
+static void
+markClonedNodeDeadDefs(const SUnit &SU, MachineInstr &MI,
+                       const InstrEmitter::VRBaseMapType &VRBaseMap) {
+  SDNode *N = SU.getNode();
+  const MCInstrDesc &II = MI.getDesc();
+  unsigned ResNo = II.getNumDefs();
+  for (auto [ImplicitDef, MO] :
+       zip(II.implicit_defs(), MI.implicit_operands())) {
+    if (ResNo == N->getNumValues())
+      break;
+    MCPhysReg Reg = ImplicitDef;
+    if (VRBaseMap.lookup(SDValue(N, ResNo++)) != Reg)
       continue;
-    Register Reg = MO.getReg();
-    if (!TRI->getMinimalPhysRegClass(Reg)->expensiveOrImpossibleToCopy())
-      continue;
-    if (none_of(SU.Succs, [=](const SDep &Succ) {
+    assert(MO.isReg() && MO.isDef() && MO.getReg() == Reg);
+    if (none_of(SU.Succs, [Reg](const SDep &Succ) {
           return Succ.isAssignedRegDep() && Succ.getReg() == Reg;
         }))
       MO.setIsDead();
@@ -996,7 +997,7 @@ EmitSchedule(MachineBasicBlock::iterator &InsertPos) {
     }
 
     if (NewInsn && SU->OrigNode->isCloned)
-      markClonedNodeDeadDefs(*SU, *NewInsn, TRI);
+      markClonedNodeDeadDefs(*SU, *NewInsn, VRBaseMap);
   }
 
   // Insert all the dbg_values which have not already been inserted in source

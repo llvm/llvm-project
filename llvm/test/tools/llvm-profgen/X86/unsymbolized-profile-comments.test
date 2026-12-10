@@ -1,0 +1,223 @@
+; RUN: rm -rf %t
+; RUN: split-file %s %t
+; RUN: touch %t/empty.raw.prof
+
+;; Trailing // comments at EOF (non-CS).
+; RUN: llvm-profgen --format=text --unsymbolized-profile=%t/trailing.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/trailing.out
+; RUN: FileCheck %s --input-file=%t/trailing.out --check-prefix=CHECK-NONCS
+
+;; Verify the --up alias works as well.
+; RUN: llvm-profgen --format=text --up=%t/trailing.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/trailing-up.out
+; RUN: diff -u %t/trailing.out %t/trailing-up.out
+
+;; Leading, indented, bare, and interleaved // comments across sections and lists (non-CS).
+; RUN: llvm-profgen --format=text --unsymbolized-profile=%t/interleaved.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/interleaved.out
+; RUN: FileCheck %s --input-file=%t/interleaved.out --check-prefix=CHECK-NONCS
+; RUN: diff -u %t/trailing.out %t/interleaved.out
+
+;; Context-sensitive profile with leading, interleaved, and trailing // comments.
+; RUN: llvm-profgen --format=text --unsymbolized-profile=%t/cs-baseline.raw.prof --binary=%S/Inputs/inline-noprobe2.perfbin --output=%t/cs-baseline.out --profile-summary-cold-count=0 --csspgo-preinliner=0 --gen-cs-nested-profile=0
+; RUN: llvm-profgen --format=text --unsymbolized-profile=%t/cs-comments.raw.prof --binary=%S/Inputs/inline-noprobe2.perfbin --output=%t/cs-comments.out --profile-summary-cold-count=0 --csspgo-preinliner=0 --gen-cs-nested-profile=0
+; RUN: diff -u %t/cs-baseline.out %t/cs-comments.out
+; RUN: FileCheck %s --input-file=%t/cs-comments.out --check-prefix=CHECK-CS
+
+;; Comment-only and empty profiles do not crash or fail; with --fill-zero-for-all-funcs they match 0\n0.
+; RUN: llvm-profgen --format=text --unsymbolized-profile=%t/comment-only.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/comment-only.out 2>&1 | FileCheck %s --check-prefix=WARN-EMPTY
+; RUN: count 0 < %t/comment-only.out
+; RUN: llvm-profgen --format=text --unsymbolized-profile=%t/zero-baseline.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/zero-baseline.out --fill-zero-for-all-funcs
+; RUN: FileCheck %s --input-file=%t/zero-baseline.out --check-prefix=CHECK-ZERO-BASELINE
+; RUN: llvm-profgen --format=text --unsymbolized-profile=%t/comment-only.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/comment-only-zero.out --fill-zero-for-all-funcs
+; RUN: diff -u %t/zero-baseline.out %t/comment-only-zero.out
+; RUN: llvm-profgen --format=text --unsymbolized-profile=%t/empty.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/empty-zero.out --fill-zero-for-all-funcs
+; RUN: diff -u %t/zero-baseline.out %t/empty-zero.out
+
+;; Error diagnostics report accurate 1-based line numbers after skipped // comments.
+; RUN: not llvm-profgen --format=text --unsymbolized-profile=%t/err-single-slash.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/err.out 2>&1 | FileCheck %s --check-prefix=ERR-SINGLE-SLASH
+; RUN: not llvm-profgen --format=text --unsymbolized-profile=%t/err-hash-comment.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/err.out 2>&1 | FileCheck %s --check-prefix=ERR-HASH
+; RUN: not llvm-profgen --format=text --unsymbolized-profile=%t/err-bad-range-after-comment.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/err.out 2>&1 | FileCheck %s --check-prefix=ERR-BAD-RANGE
+; RUN: not llvm-profgen --format=text --unsymbolized-profile=%t/err-blank-line.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/err.out 2>&1 | FileCheck %s --check-prefix=ERR-BLANK
+; RUN: not llvm-profgen --format=text --unsymbolized-profile=%t/err-trailing-slash.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/err.out 2>&1 | FileCheck %s --check-prefix=ERR-TRAILING-SLASH
+; RUN: not llvm-profgen --format=text --unsymbolized-profile=%t/err-truncated-comment.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/err.out 2>&1 | FileCheck %s --check-prefix=ERR-TRUNCATED
+; RUN: not llvm-profgen --format=text --unsymbolized-profile=%t/err-multiple-noncs-blocks.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/err.out 2>&1 | FileCheck %s --check-prefix=ERR-MULTI-BLOCK
+; RUN: not llvm-profgen --format=text --unsymbolized-profile=%t/err-cs-missing-header.raw.prof --binary=%S/Inputs/inline-noprobe2.perfbin --output=%t/err.out 2>&1 | FileCheck %s --check-prefix=ERR-CS-HEADER
+; RUN: not llvm-profgen --format=text --unsymbolized-profile=%t/err-inline-comment.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/err.out 2>&1 | FileCheck %s --check-prefix=ERR-INLINE
+; RUN: not llvm-profgen --format=text --unsymbolized-profile=%t/err-mixed-noncs-cs.raw.prof --binary=%S/Inputs/inline-noprobe.perfbin --output=%t/err.out 2>&1 | FileCheck %s --check-prefix=ERR-MIXED
+
+; CHECK-NONCS:      main:2609:0
+; CHECK-NONCS-NEXT:  0: 0
+; CHECK-NONCS-NEXT:  2: 0
+; CHECK-NONCS-NEXT:  1: foo:2609
+; CHECK-NONCS-NEXT:   2.1: 42
+; CHECK-NONCS-NEXT:   3: 62
+; CHECK-NONCS-NEXT:   3.2: 21
+; CHECK-NONCS-NEXT:   4: 0
+; CHECK-NONCS-NEXT:   65526: 62
+; CHECK-NONCS-NEXT:   3.1: bar:546
+; CHECK-NONCS-NEXT:    1: 42
+; CHECK-NONCS-NEXT:    65533: 42
+; CHECK-NONCS-NEXT:   3.2: bar:189
+; CHECK-NONCS-NEXT:    1: 21
+
+; CHECK-CS:      [partition_pivot_first:4.2 @ swap]:11616:0
+; CHECK-CS-NEXT:  1: 2904
+; CHECK-CS-NEXT:  2: 2904
+; CHECK-CS-NEXT:  3: 2904
+; CHECK-CS-NEXT: [partition_pivot_first]:3523:0
+; CHECK-CS-NEXT:  4.2: 2904 swap:2904
+; CHECK-CS-NEXT:  5: 619 swap:619
+; CHECK-CS-NEXT: [partition_pivot_first:5 @ swap]:2476:0
+; CHECK-CS-NEXT:  1: 619
+; CHECK-CS-NEXT:  2: 619
+; CHECK-CS-NEXT:  3: 619
+
+; WARN-EMPTY: warning: The output profile is empty
+
+; CHECK-ZERO-BASELINE: main:0:0
+
+; ERR-SINGLE-SLASH:        llvm-profgen: error: Invalid raw profile at line 3: / not a comment
+; ERR-HASH:                llvm-profgen: error: Invalid raw profile at line 2: # not a comment
+; ERR-BAD-RANGE:           llvm-profgen: error: Invalid raw profile at line 5: bad-range
+; ERR-BLANK:               llvm-profgen: error: Invalid raw profile at line 5:{{ *$}}
+; ERR-TRAILING-SLASH:      llvm-profgen: error: Invalid raw profile at line 5: / stray
+; ERR-TRAILING-SLASH-NEXT: note: Unexpected content after the single sample counter block in a non-CS profile; only '//' comments may follow
+; ERR-TRUNCATED:           llvm-profgen: error: Invalid raw profile!
+; ERR-MULTI-BLOCK:         llvm-profgen: error: Invalid raw profile at line 7: 1
+; ERR-MULTI-BLOCK-NEXT:    note: Unexpected content after the single sample counter block in a non-CS profile; only '//' comments may follow
+; ERR-CS-HEADER:           llvm-profgen: error: Invalid raw profile at line 7: 1
+; ERR-CS-HEADER-NEXT:      note: Expected a '[context]' header in a CS unsymbolized profile
+; ERR-INLINE:              llvm-profgen: error: Invalid raw profile at line 3: 650-691:21 // inline
+; ERR-MIXED:               llvm-profgen: error: Invalid raw profile at line 6: [main]
+; ERR-MIXED-NEXT:          note: Unexpected content after the single sample counter block in a non-CS profile; only '//' comments may follow
+
+;--- trailing.raw.prof
+3
+650-691:21
+669-677:20
+669-691:21
+2
+677->650:21
+691->669:43
+// build_id: 0x0c9a20bf9c009d0e4e8bbf9fad0300ae00000000
+// /path/to/binary
+;--- interleaved.raw.prof
+// leading comment
+  // indented leading comment
+	// tab-indented leading comment
+//
+3
+// comment before first range
+650-691:21
+  // comment between ranges
+669-677:20
+669-691:21
+// comment between range and branch sections
+2
+// comment before first branch
+677->650:21
+	// comment between branches
+691->669:43
+// trailing comment
+;--- cs-baseline.raw.prof
+[partition_pivot_first:4.2 @ swap]
+  1
+  764-76e:2904
+  1
+  76e->740:2999
+[partition_pivot_first:5 @ swap]
+  2
+  770-770:619
+  77a-783:619
+  0
+;--- cs-comments.raw.prof
+// leading CS comment
+[partition_pivot_first:4.2 @ swap]
+  // comment after context header
+  1
+  // comment before range entry
+  764-76e:2904
+  // comment between sections
+  1
+  // comment before branch entry
+  76e->740:2999
+// comment between context blocks
+  // indented comment between context blocks
+[partition_pivot_first:5 @ swap]
+  2
+  770-770:619
+  // comment inside range list
+  77a-783:619
+  0
+// trailing CS comment
+;--- zero-baseline.raw.prof
+0
+0
+;--- comment-only.raw.prof
+// only comments
+  // indented comment
+//
+;--- err-single-slash.raw.prof
+// comment line 1
+  // comment line 2
+/ not a comment
+;--- err-hash-comment.raw.prof
+// comment line 1
+# not a comment
+;--- err-bad-range-after-comment.raw.prof
+// line 1
+2
+650-691:21
+// line 4
+bad-range
+;--- err-blank-line.raw.prof
+// line 1
+1
+650-691:21
+// line 4
+
+0
+;--- err-trailing-slash.raw.prof
+0
+0
+// trailing comment line 3
+// trailing comment line 4
+/ stray
+;--- err-truncated-comment.raw.prof
+2
+650-691:21
+// comment at EOF does not count as second entry
+;--- err-multiple-noncs-blocks.raw.prof
+// header comment
+1
+650-691:21
+0
+// footer comment 1
+// footer comment 2
+1
+710-720:10
+0
+// trailing comment 1
+// trailing comment 2
+;--- err-cs-missing-header.raw.prof
+[partition_pivot_first:4.2 @ swap]
+  1
+  764-76e:2904
+  1
+  76e->740:2999
+// missing context header on next line
+1
+770-770:619
+0
+;--- err-inline-comment.raw.prof
+// line 1
+1
+650-691:21 // inline
+0
+;--- err-mixed-noncs-cs.raw.prof
+// line 1
+1
+650-691:21
+0
+// line 5
+[main]
+  0
+  0

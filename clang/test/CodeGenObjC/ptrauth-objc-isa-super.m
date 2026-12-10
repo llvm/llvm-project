@@ -45,10 +45,10 @@
   // CHECK: store ptr %self, ptr [[SELF_ADDR]], align 8, !tbaa !{{[0-9]+}}
   // CHECK: store ptr %_cmd, ptr [[CMD_ADDR]], align 8, !tbaa !{{[0-9]+}}
   // CHECK: [[TARGET:%.*]] = load ptr, ptr [[SELF_ADDR]], align 8, !tbaa !{{[0-9]+}}
-  // CHECK: [[OBJC_SUPER_TARGET:%.*]] = getelementptr inbounds nuw %struct._objc_super, ptr [[SUPER_STRUCT]], i32 0, i32 0
+  // CHECK: [[OBJC_SUPER_TARGET:%.*]] = getelementptr inbounds nuw i8, ptr [[SUPER_STRUCT]], i64 0
   // CHECK: store ptr [[TARGET]], ptr [[OBJC_SUPER_TARGET]], align 8
   // CHECK: [[SUPER_REFERENCES:%.*]] = load ptr, ptr @"OBJC_CLASSLIST_SUP_REFS_$_"
-  // CHECK: [[OBJC_SUPER_SUPER:%.*]] = getelementptr inbounds nuw %struct._objc_super, ptr [[SUPER_STRUCT]], i32 0, i32 1
+  // CHECK: [[OBJC_SUPER_SUPER:%.*]] = getelementptr inbounds nuw i8, ptr [[SUPER_STRUCT]], i64 8
   // CHECK: store ptr [[SUPER_REFERENCES]], ptr [[OBJC_SUPER_SUPER:%.*]], align 8
   // CHECK: call void @objc_msgSendSuper2(ptr %objc_super, ptr %4)
 }

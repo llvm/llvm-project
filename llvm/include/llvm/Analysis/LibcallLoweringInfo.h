@@ -30,8 +30,7 @@ class LibcallLoweringInfo {
 private:
   const RTLIB::RuntimeLibcallsInfo &RTLCI;
   /// Stores the implementation choice for each libcall.
-  RTLIB::LibcallImpl LibcallImpls[RTLIB::UNKNOWN_LIBCALL + 1] = {
-      RTLIB::Unsupported};
+  RTLIB::LibcallImpl LibcallImpls[RTLIB::NumLibcalls] = {RTLIB::Unsupported};
 
 public:
   /// Callback applying the caller's context-specific (e.g. subtarget) libcall
@@ -130,6 +129,10 @@ public:
   }
 
   operator bool() const { return RTLCI != nullptr; }
+
+  const RTLIB::RuntimeLibcallsInfo &getRuntimeLibcallsInfo() const {
+    return *RTLCI;
+  }
 
   LLVM_ABI bool invalidate(Module &, const PreservedAnalyses &,
                            ModuleAnalysisManager::Invalidator &);

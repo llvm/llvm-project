@@ -922,6 +922,12 @@ public:
     // if this bit is off, the function might be reachable or unreachable.
     unsigned MustBeUnreachable : 1;
 
+    // Indicate if a function has a basic block whose address is taken by a
+    // non-callbr user (e.g. a computed-goto jump table in a global variable).
+    // Cloning such a function is unsafe because CloneFunction only remaps
+    // block addresses used within the function body.
+    unsigned HasEscapingBlockAddress : 1;
+
     FFlags &operator&=(const FFlags &RHS) {
       this->ReadNone &= RHS.ReadNone;
       this->ReadOnly &= RHS.ReadOnly;
@@ -933,6 +939,7 @@ public:
       this->MayThrow &= RHS.MayThrow;
       this->HasUnknownCall &= RHS.HasUnknownCall;
       this->MustBeUnreachable &= RHS.MustBeUnreachable;
+      this->HasEscapingBlockAddress &= RHS.HasEscapingBlockAddress;
       return *this;
     }
 
@@ -940,7 +947,7 @@ public:
       return this->ReadNone | this->ReadOnly | this->NoRecurse |
              this->ReturnDoesNotAlias | this->NoInline | this->AlwaysInline |
              this->NoUnwind | this->MayThrow | this->HasUnknownCall |
-             this->MustBeUnreachable;
+             this->MustBeUnreachable | this->HasEscapingBlockAddress;
     }
 
     operator std::string() {
@@ -957,6 +964,7 @@ public:
       OS << ", mayThrow: " << this->MayThrow;
       OS << ", hasUnknownCall: " << this->HasUnknownCall;
       OS << ", mustBeUnreachable: " << this->MustBeUnreachable;
+      OS << ", hasEscapingBlockAddress: " << this->HasEscapingBlockAddress;
       OS << ")";
       return Output;
     }
@@ -1371,6 +1379,7 @@ struct WholeProgramDevirtResolution {
     BranchFunnel, ///< When retpoline mitigation is enabled, use a branch funnel
                   ///< that is defined in the merged module. Otherwise same as
                   ///< Indir.
+    Speculative,  ///< Speculative devirtualization
   } TheKind = Indir;
 
   std::string SingleImplName;
@@ -1582,8 +1591,11 @@ private:
   /// Indicates that we have whole program visibility.
   bool WithWholeProgramVisibility = false;
 
-  /// Indicates that summary-based synthetic entry count propagation has run
-  bool HasSyntheticEntryCounts = false;
+  /// Indicates that speculative devirtualization was enabled during the thin
+  /// link, so that backends (including distributed ThinLTO backends, which do
+  /// not see the option) apply the speculative resolutions recorded in the
+  /// index and keep the public type tests needed to find the call sites.
+  bool WithSpeculativeDevirt = false;
 
   /// Indicates that we linked with allocator supporting hot/cold new operators.
   bool WithSupportsHotColdNew = false;
@@ -1793,6 +1805,9 @@ public:
 
   bool withWholeProgramVisibility() const { return WithWholeProgramVisibility; }
   void setWithWholeProgramVisibility() { WithWholeProgramVisibility = true; }
+
+  bool withSpeculativeDevirt() const { return WithSpeculativeDevirt; }
+  void setWithSpeculativeDevirt() { WithSpeculativeDevirt = true; }
 
   bool isReadOnly(const GlobalVarSummary *GVS) const {
     return WithAttributePropagation && GVS->maybeReadOnly();

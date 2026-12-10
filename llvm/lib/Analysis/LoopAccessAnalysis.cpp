@@ -242,6 +242,8 @@ static bool evaluatePtrAddRecAtMaxBTCWillNotWrap(
       SE.getNoopOrZeroExtend(SE.getMinusSCEV(Start, StartPtr), WiderTy);
 
   MaxBTC = SE.applyLoopGuards(MaxBTC, LoopGuards);
+  DerefBytesSCEV = SE.applyLoopGuards(DerefBytesSCEV, LoopGuards);
+  StartOffset = SE.applyLoopGuards(StartOffset, LoopGuards);
 
   const SCEV *AbsStep = SE.getAbsExpr(Step, /*IsNSW=*/false);
   // Total distance (in bytes) between the first and the last
@@ -273,7 +275,6 @@ static bool evaluatePtrAddRecAtMaxBTCWillNotWrap(
     MaxOffset = addSCEVNoOverflow(StartOffset, AccessedBytes, SE);
     if (!MaxOffset)
       return false;
-    DerefBytesSCEV = SE.applyLoopGuards(DerefBytesSCEV, LoopGuards);
   } else {
     // For a negative step StartOffset is the highest offset and AR at MaxBTC
     // is DistToLastIter below it, so it must not fall below StartPtr. The end
@@ -541,7 +542,7 @@ bool RuntimePointerChecking::tryToCreateDiffCheck(
       DC.getInstructionsForAccess(Sink->PointerValue, Sink->IsWritePtr);
   Type *SrcTy = getLoadStoreType(SrcInsts[0]);
   Type *DstTy = getLoadStoreType(SinkInsts[0]);
-  if (isa<ScalableVectorType>(SrcTy) || isa<ScalableVectorType>(DstTy))
+  if (SrcTy->isScalableTy() || DstTy->isScalableTy())
     return false;
 
   const DataLayout &DL = InnerLoop->getHeader()->getDataLayout();
@@ -1131,7 +1132,8 @@ collectCandidateMembers(ArrayRef<StencilDecomposition> Offsets, bool ForMin) {
 /// product is exact: needsChecking() looks only at (DependencySetId,
 /// AliasSetId) and at whether a group writes, and all groups in this
 /// DepSet agree on those, so an external group is checked against all of
-/// them or against none.
+/// them or against none. Pointers in classes erased on retry are only
+/// exempt from checks against each other and never share a DepSet.
 ///
 /// After = NumExternalChecks + NewPredicates + NumBoundOperands:
 /// - the merged group keeps the same IDs, so it is checked against exactly
@@ -1568,7 +1570,14 @@ bool RuntimePointerChecking::needsChecking(unsigned I, unsigned J) const {
     return false;
 
   // Only need to check pointers in the same alias set.
-  return PointerI.AliasSetId == PointerJ.AliasSetId;
+  if (PointerI.AliasSetId != PointerJ.AliasSetId)
+    return false;
+
+  return !UnknownDepCands.isEquivalent(
+             {PointerI.PointerValue, PointerI.IsWritePtr},
+             {PointerJ.PointerValue, PointerJ.IsWritePtr}) ||
+         UnknownDepPtrPairs.contains(
+             {PointerI.PointerValue, PointerJ.PointerValue});
 }
 
 /// Assign each RuntimeCheckingPtrGroup pointer an index for stable UTC output.
@@ -1629,11 +1638,12 @@ public:
 
   AccessAnalysis(const AnalysisOptions &Opts, const Loop *TheLoop,
                  AAResults *AA, const LoopInfo *LI, DominatorTree &DT,
+                 const TargetTransformInfo *TTI,
                  MemoryDepChecker::DepCandidates &DA,
                  PredicatedScalarEvolution &PSE,
                  SmallPtrSetImpl<MDNode *> &LoopAliasScopes)
       : Opts(Opts), TheLoop(TheLoop), EEA(DT, LI), BAA(*AA, &EEA), AST(BAA),
-        LI(LI), DT(DT), DepCands(DA), PSE(PSE),
+        LI(LI), DT(DT), TTI(TTI), DepCands(DA), PSE(PSE),
         LoopAliasScopes(LoopAliasScopes) {
     // We're analyzing dependences across loop iterations.
     BAA.enableCrossIterationMode();
@@ -1684,8 +1694,9 @@ public:
                        const MemoryDepChecker &DepChecker);
 
   /// Goes over all memory accesses, checks whether a RT check is needed
-  /// and builds sets of dependent accesses.
-  void buildDependenceSets();
+  /// and builds sets of dependent accesses. \p DepChecker provides the
+  /// instructions of each access.
+  void buildDependenceSets(const MemoryDepChecker &DepChecker);
 
   /// Initial processing of memory accesses determined that we need to
   /// perform dependency checking.
@@ -1764,6 +1775,9 @@ private:
   /// The dominator tree of the function.
   DominatorTree &DT;
 
+  /// Target transform info, may be null.
+  const TargetTransformInfo *TTI;
+
   /// Sets of potentially dependent accesses - members of one set share an
   /// underlying pointer. The set "CheckDeps" identfies which sets really need a
   /// dependence check.
@@ -1794,7 +1808,7 @@ std::optional<int64_t>
 llvm::getStrideFromAddRec(const SCEVAddRecExpr *AR, const Loop *Lp,
                           Type *AccessTy, Value *Ptr,
                           PredicatedScalarEvolution &PSE) {
-  if (isa<ScalableVectorType>(AccessTy)) {
+  if (AccessTy->isScalableTy()) {
     LLVM_DEBUG(dbgs() << "LAA: Bad stride - Scalable object: " << *AccessTy
                       << "\n");
     return std::nullopt;
@@ -1845,11 +1859,11 @@ llvm::getStrideFromAddRec(const SCEVAddRecExpr *AR, const Loop *Lp,
 
 /// Check whether \p AR is a non-wrapping AddRec. If \p Ptr is not nullptr, use
 /// information from the IR pointer value to determine no-wrap. If \p Predicates
-/// is not nullptr add no-wrap assumptions if needed.
+/// is not nullptr add no-wrap assumptions if needed. We also try to prove
+/// no-wrap based on \p Stride.
 static bool
 isNoWrap(PredicatedScalarEvolution &PSE, const SCEVAddRecExpr *AR, Value *Ptr,
-         Type *AccessTy, const Loop *L, const DominatorTree &DT,
-         std::optional<int64_t> Stride = std::nullopt,
+         const Loop *L, const DominatorTree &DT, std::optional<int64_t> Stride,
          SmallVectorImpl<const SCEVPredicate *> *Predicates = nullptr) {
   // FIXME: This should probably only return true for NUW.
   if (any(AR->getNoWrapFlags()))
@@ -1876,17 +1890,14 @@ isNoWrap(PredicatedScalarEvolution &PSE, const SCEVAddRecExpr *AR, Value *Ptr,
       return true;
   }
 
-  if (!Stride)
-    Stride = getStrideFromAddRec(AR, L, AccessTy, Ptr, PSE);
-  if (Stride) {
-    // If the null pointer is undefined, then a access sequence which would
-    // otherwise access it can be assumed not to unsigned wrap.  Note that this
-    // assumes the object in memory is aligned to the natural alignment.
-    unsigned AddrSpace = AR->getType()->getPointerAddressSpace();
-    if (!NullPointerIsDefined(L->getHeader()->getParent(), AddrSpace) &&
-        (Stride == 1 || Stride == -1))
-      return true;
-  }
+  // If the null pointer is undefined, then a access sequence which would
+  // otherwise access it can be assumed not to unsigned wrap.  Note that
+  // this assumes the object in memory is aligned to the natural
+  // alignment.
+  Function *F = L->getHeader()->getParent();
+  unsigned AddrSpace = AR->getType()->getPointerAddressSpace();
+  if (!NullPointerIsDefined(F, AddrSpace) && (Stride == 1 || Stride == -1))
+    return true;
 
   ScalarEvolution &SE = *PSE.getSE();
   const SCEVPredicate *WrapPred =
@@ -2159,9 +2170,10 @@ bool AccessAnalysis::createCheckForAccess(RuntimePointerChecking &RtCheck,
       P.setPointer(AR);
     }
 
-    if (!isNoWrap(PSE, AR, RTCheckPtrs.size() == 1 ? Ptr : nullptr, AccessTy,
-                  TheLoop, DT, /*Stride=*/std::nullopt,
-                  Assume ? &Predicates : nullptr))
+    std::optional<int64_t> Stride =
+        getStrideFromAddRec(AR, TheLoop, AccessTy, Ptr, PSE);
+    if (!isNoWrap(PSE, AR, RTCheckPtrs.size() == 1 ? Ptr : nullptr, TheLoop, DT,
+                  Stride, Assume ? &Predicates : nullptr))
       return false;
   }
   PSE.addPredicates(Predicates);
@@ -2197,6 +2209,28 @@ bool AccessAnalysis::createCheckForAccess(RuntimePointerChecking &RtCheck,
   return true;
 }
 
+/// Returns true if the address of a pointer in \p AS identifies the accessed
+/// memory location, i.e. the pointer has no non-address bits and its
+/// representation is stable and has no external state.
+static bool addressIdentifiesLocation(unsigned AS, const DataLayout &DL) {
+  return DL.getPointerSizeInBits(AS) == DL.getAddressSizeInBits(AS) &&
+         !DL.hasUnstableRepresentation(AS) && !DL.hasExternalState(AS);
+}
+
+/// Returns true if pointers in \p AS0 and \p AS1 can be compared in runtime
+/// checks, i.e. casts between them are no-ops and both are integral with the
+/// same pointer size.
+static bool areAddrSpacesComparable(unsigned AS0, unsigned AS1,
+                                    const DataLayout &DL,
+                                    const TargetTransformInfo *TTI) {
+  return AS0 == AS1 ||
+         (TTI && TTI->isNoopAddrSpaceCast(AS0, AS1) &&
+          TTI->isNoopAddrSpaceCast(AS1, AS0) &&
+          addressIdentifiesLocation(AS0, DL) &&
+          addressIdentifiesLocation(AS1, DL) &&
+          DL.getPointerSizeInBits(AS0) == DL.getPointerSizeInBits(AS1));
+}
+
 bool AccessAnalysis::canCheckPtrAtRT(RuntimePointerChecking &RtCheck,
                                      Loop *TheLoop,
                                      const SymbolicStrideMap &StridesMap,
@@ -2212,9 +2246,9 @@ bool AccessAnalysis::canCheckPtrAtRT(RuntimePointerChecking &RtCheck,
   if (auto *Deps = DepChecker.getDependences()) {
     // If there are unknown dependences, this means runtime checks are needed to
     // ensure there's no overlap between accesses to the same underlying object.
-    // Remove the equivalence classes containing both source and destination
-    // accesses from DepCands. This ensures runtime checks will be generated
-    // between those accesses and prevents them from being grouped together.
+    // Remove the equivalence classes containing them from DepCands. Within
+    // such a class, only pairs with an unknown dependence need checking. The
+    // other pairs are independent or have a safe dependence.
     for (const auto &Dep : *Deps) {
       if (Dep.Type != MemoryDepChecker::Dependence::Unknown) {
         assert(MemoryDepChecker::Dependence::isSafeForVectorization(Dep.Type) ==
@@ -2222,13 +2256,16 @@ bool AccessAnalysis::canCheckPtrAtRT(RuntimePointerChecking &RtCheck,
                "Should only skip safe dependences");
         continue;
       }
+      MemAccessInfo Src = DepChecker.getAccess(Dep.Source);
+      MemAccessInfo Dst = DepChecker.getAccess(Dep.Destination);
+      RtCheck.UnknownDepPtrPairs.insert({Src.getPointer(), Dst.getPointer()});
+      RtCheck.UnknownDepPtrPairs.insert({Dst.getPointer(), Src.getPointer()});
       // Both accesses are in the same class, which may already have been
       // erased for an earlier dependence.
-      MemAccessInfo Src = DepChecker.getAccess(Dep.Source);
-      [[maybe_unused]] MemAccessInfo Dst =
-          DepChecker.getAccess(Dep.Destination);
       assert((!DepCands.contains(Src) || DepCands.isEquivalent(Src, Dst)) &&
              "Dependences must be between accesses in the same class");
+      for (MemAccessInfo M : DepCands.members(Src))
+        RtCheck.UnknownDepCands.unionSets(Src, M);
       DepCands.eraseClass(Src);
     }
   } else {
@@ -2354,11 +2391,9 @@ bool AccessAnalysis::canCheckPtrAtRT(RuntimePointerChecking &RtCheck,
     ++ASId;
   }
 
-  // If the pointers that we would use for the bounds comparison have different
-  // address spaces, assume the values aren't directly comparable, so we can't
-  // use them for the runtime check. We also have to assume they could
-  // overlap. In the future there should be metadata for whether address spaces
-  // are disjoint.
+  // Pointers in different address spaces may alias, so give up if their bounds
+  // cannot be compared.
+  const DataLayout &DL = TheLoop->getHeader()->getDataLayout();
   unsigned NumPointers = RtCheck.Pointers.size();
   for (unsigned i = 0; i < NumPointers; ++i) {
     for (unsigned j = i + 1; j < NumPointers; ++j) {
@@ -2375,10 +2410,10 @@ bool AccessAnalysis::canCheckPtrAtRT(RuntimePointerChecking &RtCheck,
 
       unsigned ASi = PtrI->getType()->getPointerAddressSpace();
       unsigned ASj = PtrJ->getType()->getPointerAddressSpace();
-      if (ASi != ASj) {
+      if (!areAddrSpacesComparable(ASi, ASj, DL, TTI)) {
         LLVM_DEBUG(
             dbgs() << "LAA: Runtime check would require comparison between"
-                      " different address spaces\n");
+                      " address spaces that cannot be compared\n");
         return false;
       }
     }
@@ -2403,7 +2438,7 @@ bool AccessAnalysis::canCheckPtrAtRT(RuntimePointerChecking &RtCheck,
   return CanDoRTIfNeeded;
 }
 
-void AccessAnalysis::buildDependenceSets() {
+void AccessAnalysis::buildDependenceSets(const MemoryDepChecker &DepChecker) {
   // We process the set twice: first we process read-write pointers, last we
   // process read-only pointers. This allows us to skip dependence tests for
   // read-only pointers.
@@ -2420,6 +2455,20 @@ void AccessAnalysis::buildDependenceSets() {
                                                              : "read"))
              << ")\n";
   });
+
+  // Multiple stores to the same loop-varying pointer need a dependence check if
+  // any of them is predicated, as vectorization may reorder them across
+  // iterations. Stores to invariant addresses are handled separately.
+  ScalarEvolution &SE = *PSE.getSE();
+  auto HasPredicatedStores = [&](Value *Ptr) {
+    auto Stores = DepChecker.getInstructionsForAccess(Ptr, /*IsWrite=*/true);
+    if (Stores.size() < 2 || SE.isLoopInvariant(SE.getSCEV(Ptr), TheLoop))
+      return false;
+    return any_of(Stores, [&](Instruction *I) {
+      return LoopAccessInfo::blockNeedsPredication(I->getParent(), TheLoop,
+                                                   &DT);
+    });
+  };
 
   // The AliasSetTracker has nicely partitioned our pointers by metadata
   // compatibility and potential for underlying-object overlap. As a result, we
@@ -2485,7 +2534,8 @@ void AccessAnalysis::buildDependenceSets() {
           // this is a read only check other writes for conflicts (but only if
           // there is no other write to the ptr - this is an optimization to
           // catch "a[i] = a[i] + " without having to do a dependence check).
-          if ((IsWrite || IsReadOnlyPtr) && AliasSetHasWrite) {
+          if (((IsWrite || IsReadOnlyPtr) && AliasSetHasWrite) ||
+              (IsWrite && HasPredicatedStores(Ptr))) {
             CheckDeps.push_back(Access);
             IsRTCheckAnalysisNeeded = true;
           }
@@ -2556,10 +2606,8 @@ llvm::getPtrStride(PredicatedScalarEvolution &PSE, Type *AccessTy, Value *Ptr,
 
   std::optional<int64_t> Stride =
       getStrideFromAddRec(AR, Lp, AccessTy, Ptr, PSE);
-  if (!ShouldCheckWrap || !Stride)
-    return Stride;
-
-  if (isNoWrap(PSE, AR, Ptr, AccessTy, Lp, DT, Stride, Predicates))
+  if (!ShouldCheckWrap || !Stride ||
+      isNoWrap(PSE, AR, Ptr, Lp, DT, Stride, Predicates))
     return Stride;
 
   LLVM_DEBUG(
@@ -3035,10 +3083,22 @@ MemoryDepChecker::getDependenceDistanceStrideAndSize(
   // At least Src or Sink are loop invariant and the other is strided or
   // invariant.
   if (!StrideAPtrInt || !StrideBPtrInt) {
-    // If both are loop-invariant and access the same location, we cannot
-    // vectorize.
-    if (!StrideAPtrInt && !StrideBPtrInt && Dist->isZero())
-      return MemoryDepChecker::Dependence::InvariantUnsafe;
+    if (!StrideAPtrInt && !StrideBPtrInt && !isa<SCEVCouldNotCompute>(Dist)) {
+      // If both are loop-invariant and access the same location, we cannot
+      // vectorize.
+      if (Dist->isZero())
+        return MemoryDepChecker::Dependence::InvariantUnsafe;
+      // Each access touches the same bytes in every iteration, so they are
+      // independent iff they do not overlap: B, which starts Dist bytes after
+      // A, starts at or after the end of A, or ends at or before the start of
+      // A.
+      const SCEV *AStoreSzSCEV = SE.getStoreSizeOfExpr(Dist->getType(), ATy);
+      const SCEV *BStoreSzSCEV = SE.getStoreSizeOfExpr(Dist->getType(), BTy);
+      if (SE.isKnownPredicate(CmpInst::ICMP_SGE, Dist, AStoreSzSCEV) ||
+          SE.isKnownPredicate(CmpInst::ICMP_SLE, Dist,
+                              SE.getNegativeSCEV(BStoreSzSCEV)))
+        return MemoryDepChecker::Dependence::NoDep;
+    }
     // Otherwise, we can generate a runtime check to disambiguate the accesses.
     return MemoryDepChecker::Dependence::Unknown;
   }
@@ -3366,9 +3426,8 @@ bool MemoryDepChecker::areDepsSafe(const DepCandidates &DepCands,
             mergeInStatus(Dependence::isSafeForVectorization(Type));
 
             // Gather dependences unless we accumulated -max-dependences
-            // dependences.  In that case return as soon as we find the first
-            // unsafe dependence.  This puts a limit on this quadratic
-            // algorithm.
+            // dependences. After that, keep checking without recording until a
+            // dependence is Unsafe.
             if (RecordDependences) {
               if (Type != Dependence::NoDep)
                 Dependences.emplace_back(A.second, B.second, Type);
@@ -3380,7 +3439,8 @@ bool MemoryDepChecker::areDepsSafe(const DepCandidates &DepCands,
                            << "Too many dependences, stopped recording\n");
               }
             }
-            if (!RecordDependences && !isSafeForVectorization())
+            if (!RecordDependences &&
+                Status == VectorizationSafetyStatus::Unsafe)
               return false;
           }
         ++OI;
@@ -3464,6 +3524,7 @@ bool LoopAccessInfo::canAnalyzeLoop() {
 }
 
 bool LoopAccessInfo::analyzeLoop(AAResults *AA, const LoopInfo *LI,
+                                 const TargetTransformInfo *TTI,
                                  const TargetLibraryInfo *TLI,
                                  DominatorTree *DT) {
   // Holds the Load and Store instructions.
@@ -3473,7 +3534,6 @@ bool LoopAccessInfo::analyzeLoop(AAResults *AA, const LoopInfo *LI,
 
   // Holds all the different accesses in the loop.
   unsigned NumReads = 0;
-  unsigned NumReadWrites = 0;
 
   bool HasComplexMemInst = false;
 
@@ -3612,7 +3672,7 @@ bool LoopAccessInfo::analyzeLoop(AAResults *AA, const LoopInfo *LI,
   }
 
   MemoryDepChecker::DepCandidates DepCands;
-  AccessAnalysis Accesses(Opts, TheLoop, AA, LI, *DT, DepCands, *PSE,
+  AccessAnalysis Accesses(Opts, TheLoop, AA, LI, *DT, TTI, DepCands, *PSE,
                           LoopAliasScopes);
 
   // Holds the analyzed pointers. We don't want to call getUnderlyingObjects
@@ -3640,8 +3700,6 @@ bool LoopAccessInfo::analyzeLoop(AAResults *AA, const LoopInfo *LI,
     // list. At this phase it is only a 'write' list.
     Type *AccessTy = getLoadStoreType(ST);
     if (Seen.insert({Ptr, AccessTy}).second) {
-      ++NumReadWrites;
-
       MemoryLocation Loc = MemoryLocation::get(ST);
       // The TBAA metadata could have a control dependency on the predication
       // condition, so we cannot rely on it when determining whether or not we
@@ -3709,17 +3767,17 @@ bool LoopAccessInfo::analyzeLoop(AAResults *AA, const LoopInfo *LI,
                   });
   }
 
-  // If we write (or read-write) to a single destination and there are no other
-  // reads in this loop then is it safe to vectorize: the vectorized stores
-  // preserve ordering via replication or order-preserving @llvm.masked.scatter.
-  if (NumReadWrites == 1 && NumReads == 0) {
+  // If there is a single store and there are no other reads in this loop then
+  // it is safe to vectorize: the vectorized store preserves ordering via
+  // replication or order-preserving @llvm.masked.scatter.
+  if (Stores.size() == 1 && NumReads == 0) {
     LLVM_DEBUG(dbgs() << "LAA: Found a write-only loop!\n");
     return true;
   }
 
   // Build dependence sets and check whether we need a runtime pointer bounds
   // check.
-  Accesses.buildDependenceSets();
+  Accesses.buildDependenceSets(getDepChecker());
 
   // Find pointers with computable bounds. We are going to use this information
   // to place a runtime bound check.
@@ -3996,7 +4054,13 @@ void LoopAccessInfo::collectStridedAccess(Value *MemAccess) {
   if (!StrideExpr)
     return;
 
-  if (match(StrideExpr, m_scev_UndefOrPoison()))
+  const SCEV *StrideOp = StrideExpr;
+  if (const auto *C = dyn_cast<SCEVIntegralCastExpr>(StrideOp))
+    StrideOp = C->getOperand();
+  const auto *StrideBase = cast<SCEVUnknown>(StrideOp);
+  // Don't version undef/poison strides: users of the map replace uses of the
+  // stride value, but undef/poison don't have use-lists.
+  if (match(StrideBase, m_scev_UndefOrPoison()))
     return;
 
   LLVM_DEBUG(dbgs() << "LAA: Found a strided access that is a candidate for "
@@ -4049,14 +4113,9 @@ void LoopAccessInfo::collectStridedAccess(Value *MemAccess) {
   }
   LLVM_DEBUG(dbgs() << "LAA: Found a strided access that we can version.\n");
 
-  // Strip back off the integer cast, and check that our result is a
-  // SCEVUnknown as we expect.
-  const SCEV *StrideBase = StrideExpr;
-  if (const auto *C = dyn_cast<SCEVIntegralCastExpr>(StrideBase))
-    StrideBase = C->getOperand();
   assert(SE->isLoopInvariant(StrideBase, TheLoop) &&
          "users of the map rely on the stride being loop invariant");
-  SymbolicStrides[Ptr] = cast<SCEVUnknown>(StrideBase);
+  SymbolicStrides[Ptr] = StrideBase;
 }
 
 LoopAccessInfo::LoopAccessInfo(Loop *L, ScalarEvolution *SE,
@@ -4081,7 +4140,7 @@ LoopAccessInfo::LoopAccessInfo(Loop *L, ScalarEvolution *SE,
   PtrRtChecking =
       std::make_unique<RuntimePointerChecking>(*DepChecker, SE, LoopGuards);
   if (canAnalyzeLoop())
-    CanVecMem = analyzeLoop(AA, LI, TLI, DT);
+    CanVecMem = analyzeLoop(AA, LI, TTI, TLI, DT);
 }
 
 void LoopAccessInfo::print(raw_ostream &OS, unsigned Depth) const {

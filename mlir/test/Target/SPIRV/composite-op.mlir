@@ -1,4 +1,4 @@
-// RUN: mlir-translate -no-implicit-module -split-input-file -test-spirv-roundtrip %s | FileCheck %s
+// RUN: mlir-translate --no-implicit-module --split-input-file --test-spirv-roundtrip %s | FileCheck %s
 
 // RUN: %if spirv-tools %{ rm -rf %t %}
 // RUN: %if spirv-tools %{ mkdir %t %}
@@ -15,6 +15,11 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
     // CHECK: spirv.CompositeConstruct {{%.*}}, {{%.*}}, {{%.*}} : (f32, f32, f32) -> vector<3xf32>
     %0 = spirv.CompositeConstruct %arg0, %arg1, %arg2 : (f32, f32, f32) -> vector<3xf32>
     spirv.ReturnValue %0: vector<3xf32>
+  }
+  spirv.func @copy_object(%arg0: !spirv.struct<(f32, !spirv.array<4xf32>)>) -> !spirv.struct<(f32, !spirv.array<4xf32>)> "None" {
+    // CHECK: spirv.CopyObject {{%.*}} : !spirv.struct<(f32, !spirv.array<4 x f32>)>
+    %0 = spirv.CopyObject %arg0 : !spirv.struct<(f32, !spirv.array<4xf32>)>
+    spirv.ReturnValue %0: !spirv.struct<(f32, !spirv.array<4xf32>)>
   }
   spirv.func @vector_dynamic_extract(%vec: vector<4xf32>, %id : i32) -> f32 "None" {
     // CHECK: spirv.VectorExtractDynamic %{{.*}}[%{{.*}}] : vector<4xf32>, i32

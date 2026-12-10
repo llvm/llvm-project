@@ -65,6 +65,15 @@
 //      v_log_f32 OPS32
 //      v_mov_b16_e32 OPS16
 //      v_mov_b16_e64 OPS16
+//      v_mov_b16_e64 v5.l, -v1.l
+//      v_mov_b16_e64 v5.l, |v1.l|
+//      v_mov_b16_e64 v5.h, -|v1.h|
+//      v_mov_b16_e64 v5.l, -s1
+//      v_mov_b16 v5.l, -v1.l
+//      v_mov_b16_e64 v5.l, |s1|
+//      v_mov_b16 v5.l, -|s1|
+//      v_mov_b16_e64 v5.l, -|vcc_lo|
+//      v_mov_b16_e64 v5.l, -m0
 //      v_mov_b32 OPS32
 //      v_movreld_b32 OPS32
 //      v_movrels_b32 v5, v1
@@ -2984,6 +2993,33 @@ v_mov_b16_e64 v5.h, src_scc
 
 v_mov_b16_e64 v127.h, 0xfe0b
 // GFX11: v_mov_b16_e64 v127.h, 0xfe0b op_sel:[0,1] ; encoding: [0x7f,0x40,0x9c,0xd5,0xff,0x00,0x01,0x02,0x0b,0xfe,0x00,0x00]
+
+v_mov_b16_e64 v5.l, -v1.l
+// GFX11: v_mov_b16_e64 v5.l, -v1.l               ; encoding: [0x05,0x00,0x9c,0xd5,0x01,0x01,0x01,0x22]
+
+v_mov_b16_e64 v5.l, |v1.l|
+// GFX11: v_mov_b16_e64 v5.l, |v1.l|              ; encoding: [0x05,0x01,0x9c,0xd5,0x01,0x01,0x01,0x02]
+
+v_mov_b16_e64 v5.h, -|v1.h|
+// GFX11: v_mov_b16_e64 v5.h, -|v1.h| op_sel:[1,1] ; encoding: [0x05,0x49,0x9c,0xd5,0x01,0x01,0x01,0x22]
+
+v_mov_b16_e64 v5.l, -s1
+// GFX11: v_mov_b16_e64 v5.l, -s1                 ; encoding: [0x05,0x00,0x9c,0xd5,0x01,0x00,0x01,0x22]
+
+v_mov_b16 v5.l, -v1.l
+// GFX11: v_mov_b16_e64 v5.l, -v1.l               ; encoding: [0x05,0x00,0x9c,0xd5,0x01,0x01,0x01,0x22]
+
+v_mov_b16_e64 v5.l, |s1|
+// GFX11: v_mov_b16_e64 v5.l, |s1|                ; encoding: [0x05,0x01,0x9c,0xd5,0x01,0x00,0x01,0x02]
+
+v_mov_b16 v5.l, -|s1|
+// GFX11: v_mov_b16_e64 v5.l, -|s1|               ; encoding: [0x05,0x01,0x9c,0xd5,0x01,0x00,0x01,0x22]
+
+v_mov_b16_e64 v5.l, -|vcc_lo|
+// GFX11: v_mov_b16_e64 v5.l, -|vcc_lo|           ; encoding: [0x05,0x01,0x9c,0xd5,0x6a,0x00,0x01,0x22]
+
+v_mov_b16_e64 v5.l, -m0
+// GFX11: v_mov_b16_e64 v5.l, -m0                 ; encoding: [0x05,0x00,0x9c,0xd5,0x7d,0x00,0x01,0x22]
 
 v_mov_b32 v5, v1
 // GFX11: v_mov_b32_e32 v5, v1                    ; encoding: [0x01,0x03,0x0a,0x7e]
