@@ -43,7 +43,7 @@ enum ProcessorSubtypes : unsigned {
 };
 
 enum ProcessorFeatureABI : unsigned {
-#define X86_FEATURE_COMPAT(ENUM, STR, PRIORITY, ABI_VALUE) \
+#define X86_FEATURE_COMPAT(ENUM, STR, PRIORITY, ABI_VALUE)                     \
   ABI_##ENUM = ABI_VALUE,
 #include "llvm/TargetParser/X86TargetParser.def"
   CPU_FEATURE_ABI_MAX
