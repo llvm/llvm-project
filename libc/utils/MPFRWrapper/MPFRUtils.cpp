@@ -163,6 +163,20 @@ binary_operation_one_output(Operation op, InputType x, InputType y,
   }
 }
 
+template <typename FloatType, typename IntType>
+MPFRNumber
+float_int_operation(Operation op,
+                    const BinaryInputFloatInt<FloatType, IntType> &input,
+                    unsigned int precision, RoundingMode rounding) {
+  MPFRNumber mpfrInput(input.x, precision, rounding);
+  switch (op) {
+  case Operation::Pown:
+    return mpfrInput.pow_intmax(input.n);
+  default:
+    __builtin_unreachable();
+  }
+}
+
 template <typename InputType>
 cpp::enable_if_t<cpp::is_floating_point_v<InputType>, MPFRNumber>
 binary_operation_two_outputs(Operation op, InputType x, InputType y,
@@ -772,6 +786,43 @@ template bool compare_binary_operation_one_output(Operation,
                                                   RoundingMode);
 #endif // defined(LIBC_TYPES_HAS_NATIVE_FLOAT128) &&
        // defined(LIBC_TYPES_FLOAT128_IS_NOT_LONG_DOUBLE)
+
+template <typename FloatType, typename IntType, typename OutputType>
+bool compare_binary_float_int_operation_one_output(
+    Operation op, const BinaryInputFloatInt<FloatType, IntType> &input,
+    OutputType libc_result, double ulp_tolerance, RoundingMode rounding) {
+  unsigned int precision = get_precision<FloatType>(ulp_tolerance);
+  MPFRNumber mpfr_result = float_int_operation(op, input, precision, rounding);
+  return mpfr_result.ulp(libc_result) <= ulp_tolerance;
+}
+
+template <typename FloatType, typename IntType, typename OutputType>
+void explain_binary_float_int_operation_one_output_error(
+    Operation op, const BinaryInputFloatInt<FloatType, IntType> &input,
+    OutputType libc_result, double ulp_tolerance, RoundingMode rounding) {
+  unsigned int precision = get_precision<FloatType>(ulp_tolerance);
+  MPFRNumber mpfrX(input.x, precision);
+  MPFRNumber mpfr_result = float_int_operation(op, input, precision, rounding);
+  MPFRNumber mpfrMatchValue(libc_result);
+
+  tlog << "Input decimal: x: " << mpfrX.str() << " n: " << input.n << '\n'
+       << "Libc result: " << mpfrMatchValue.str() << '\n'
+       << "MPFR result: " << mpfr_result.str() << '\n'
+       << "Libc result bits: " << str(FPBits<OutputType>(libc_result)) << '\n'
+       << "MPFR rounded bits: "
+       << str(FPBits<OutputType>(mpfr_result.as<OutputType>())) << '\n'
+       << "ULP error: " << mpfr_result.ulp_as_mpfr_number(libc_result).str()
+       << '\n';
+}
+
+template bool compare_binary_float_int_operation_one_output(
+    Operation, const BinaryInputFloatInt<bfloat16, intmax_t> &, bfloat16,
+    double, RoundingMode);
+
+template void explain_binary_float_int_operation_one_output_error(
+    Operation, const BinaryInputFloatInt<bfloat16, intmax_t> &, bfloat16,
+    double, RoundingMode);
+
 template <typename InputType, typename OutputType>
 bool compare_ternary_operation_one_output(Operation op,
                                           const TernaryInput<InputType> &input,
