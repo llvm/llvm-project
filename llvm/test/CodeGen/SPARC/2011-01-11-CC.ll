@@ -556,23 +556,23 @@ define void @test_adde_sube(ptr %a, ptr %b, ptr %sum, ptr %diff) nounwind {
 ; V8:       ! %bb.0: ! %entry
 ; V8-NEXT:    save %sp, -96, %sp
 ; V8-NEXT:    ldd [%i0+8], %i4
-; V8-NEXT:    ldd [%i1+8], %l0
-; V8-NEXT:    ldd [%i0], %g2
+; V8-NEXT:    ldd [%i1+8], %g2
+; V8-NEXT:    ldd [%i0], %l0
 ; V8-NEXT:    ldd [%i1], %l2
-; V8-NEXT:    addcc %i5, %l1, %l5
-; V8-NEXT:    addxcc %i4, %l0, %l4
-; V8-NEXT:    addxcc %g3, %l3, %l1
-; V8-NEXT:    addxcc %g2, %l2, %l0
+; V8-NEXT:    addcc %i5, %g3, %l5
+; V8-NEXT:    addxcc %i4, %g2, %l4
+; V8-NEXT:    addxcc %l1, %l3, %g3
+; V8-NEXT:    addxcc %l0, %l2, %g2
 ; V8-NEXT:    std %l4, [%i2+8]
-; V8-NEXT:    std %l0, [%i2]
+; V8-NEXT:    std %g2, [%i2]
 ; V8-NEXT:    !APP
 ; V8-NEXT:    !NO_APP
-; V8-NEXT:    ldd [%i0+8], %l0
+; V8-NEXT:    ldd [%i0+8], %g2
 ; V8-NEXT:    ldd [%i0], %i0
-; V8-NEXT:    subcc %i5, %l1, %l3
-; V8-NEXT:    subxcc %i4, %l0, %l2
-; V8-NEXT:    subxcc %g3, %i1, %i5
-; V8-NEXT:    subxcc %g2, %i0, %i4
+; V8-NEXT:    subcc %i5, %g3, %l3
+; V8-NEXT:    subxcc %i4, %g2, %l2
+; V8-NEXT:    subxcc %l1, %i1, %i5
+; V8-NEXT:    subxcc %l0, %i0, %i4
 ; V8-NEXT:    std %l2, [%i3+8]
 ; V8-NEXT:    std %i4, [%i3]
 ; V8-NEXT:    ret
@@ -582,23 +582,23 @@ define void @test_adde_sube(ptr %a, ptr %b, ptr %sum, ptr %diff) nounwind {
 ; V9:       ! %bb.0: ! %entry
 ; V9-NEXT:    save %sp, -96, %sp
 ; V9-NEXT:    ldd [%i0+8], %i4
-; V9-NEXT:    ldd [%i1+8], %l0
-; V9-NEXT:    ldd [%i0], %g2
+; V9-NEXT:    ldd [%i1+8], %g2
+; V9-NEXT:    ldd [%i0], %l0
 ; V9-NEXT:    ldd [%i1], %l2
-; V9-NEXT:    addcc %i5, %l1, %l5
-; V9-NEXT:    addxcc %i4, %l0, %l4
-; V9-NEXT:    addxcc %g3, %l3, %l1
-; V9-NEXT:    addxcc %g2, %l2, %l0
+; V9-NEXT:    addcc %i5, %g3, %l5
+; V9-NEXT:    addxcc %i4, %g2, %l4
+; V9-NEXT:    addxcc %l1, %l3, %g3
+; V9-NEXT:    addxcc %l0, %l2, %g2
 ; V9-NEXT:    std %l4, [%i2+8]
-; V9-NEXT:    std %l0, [%i2]
+; V9-NEXT:    std %g2, [%i2]
 ; V9-NEXT:    !APP
 ; V9-NEXT:    !NO_APP
-; V9-NEXT:    ldd [%i0+8], %l0
+; V9-NEXT:    ldd [%i0+8], %g2
 ; V9-NEXT:    ldd [%i0], %i0
-; V9-NEXT:    subcc %i5, %l1, %l3
-; V9-NEXT:    subxcc %i4, %l0, %l2
-; V9-NEXT:    subxcc %g3, %i1, %i5
-; V9-NEXT:    subxcc %g2, %i0, %i4
+; V9-NEXT:    subcc %i5, %g3, %l3
+; V9-NEXT:    subxcc %i4, %g2, %l2
+; V9-NEXT:    subxcc %l1, %i1, %i5
+; V9-NEXT:    subxcc %l0, %i0, %i4
 ; V9-NEXT:    std %l2, [%i3+8]
 ; V9-NEXT:    std %i4, [%i3]
 ; V9-NEXT:    ret

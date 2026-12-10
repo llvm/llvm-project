@@ -1870,6 +1870,7 @@ void FIRToMemRef::runOnOperation() {
   FIRToMemRefTypeConverter typeConverter(mod);
 
   typeConverter.setConvertComplexTypes(true);
+  typeConverter.setPreserveLogicalTypes(preserveLogicalOps);
 
   PatternRewriter rewriter(context);
   domInfo = new DominanceInfo(op);
