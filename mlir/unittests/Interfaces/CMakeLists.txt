@@ -9,6 +9,7 @@ add_mlir_unittest(MLIRInterfacesTests
 
 mlir_target_link_libraries(MLIRInterfacesTests
   PRIVATE
+  MLIRAnalysisManager
   MLIRArithDialect
   MLIRControlFlowInterfaces
   MLIRDataLayoutInterfaces

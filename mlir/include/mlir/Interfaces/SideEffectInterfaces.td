@@ -127,6 +127,10 @@ def ConditionallySpeculatable : OpInterface<"ConditionallySpeculatable"> {
   let description = [{
     An interface used to query information about the speculability of an
     operation.
+
+    Models must implement `getSpeculatability()`. They can also implement
+    `getSpeculatabilityWithAnalysis(AnalysisManager *)` to use analyses from
+    the caller. By default, this hook calls `getSpeculatability()`.
   }];
   let cppNamespace = "::mlir";
   let cppIncludes = ["mlir/Interfaces/SideEffectInterfaces.h"];
@@ -137,7 +141,23 @@ def ConditionallySpeculatable : OpInterface<"ConditionallySpeculatable"> {
         be speculatively executed.  Please see the documentation on the
         Speculatability enum to know how to interpret the return value.
       }],
-      "::mlir::Speculation::Speculatability", "getSpeculatability", (ins)>
+      "::mlir::Speculation::Speculatability", "getSpeculatability", (ins)>,
+    InterfaceMethod<[{
+        Returns the speculatability of this operation. If supplied, the analysis
+        manager must be anchored on this operation or one of its ancestors.
+        The caller must ensure that analyses used by the hook are valid for the
+        current IR. IR edits do not automatically invalidate cached analyses
+        during a pass.
+        The hook must treat a null analysis manager conservatively.
+      }], "::mlir::Speculation::Speculatability", "getSpeculatabilityWithAnalysis",
+      (ins "::mlir::AnalysisManager *":$am), [{}], [{
+        if constexpr (ConcreteOp::template hasTrait<
+                          ::mlir::ConditionallySpeculatable::Trait>())
+          return $_op.getSpeculatability();
+        else
+          return ::llvm::cast<::mlir::ConditionallySpeculatable>(
+              $_op.getOperation()).getSpeculatability();
+      }]>
   ];
 }
 
