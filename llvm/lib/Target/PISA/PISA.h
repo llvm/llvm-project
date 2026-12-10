@@ -51,7 +51,6 @@ createPISAInstructionSelector(const PISATargetMachine &TM,
                               const RegisterBankInfo &RBI);
 
 FunctionPass *createPISALayoutPass();
-MachineFunctionPass *createPISAVerifyTypesPass();
 
 void initializePISACacheHintSelectorPass(PassRegistry &);
 void initializePISAEmitIntrinsicsPass(PassRegistry &);
@@ -71,7 +70,6 @@ void initializePISAReplaceIntrinsicsPass(PassRegistry &);
 void initializePISAScopeSelectorPass(PassRegistry &);
 void initializePISAVerifierPass(PassRegistry &);
 void initializePISALayoutPass(PassRegistry &);
-void initializePISAVerifyTypesPass(PassRegistry &);
 
 namespace PISA {
 LLVM_READONLY int16_t getNamedOperandIdx(uint16_t Opcode, uint16_t NamedIdx);

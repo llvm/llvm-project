@@ -347,9 +347,7 @@ struct VectorTransferOpFlattenPattern final
 
     // The region of `vector.mask` can only hold the masked op, so the address
     // computation goes before the `vector.mask`.
-    auto maskableOp = dyn_cast<vector::MaskableOpInterface>(op.getOperation());
-    if (maskableOp && maskableOp.isMasked())
-      rewriter.setInsertionPoint(maskableOp.getMaskingOp());
+    rewriter.setInsertionPoint(vector::getMaskingOpOrSelf(op));
 
     auto [flatMemref, offset] = getFlattenMemrefAndOffset(
         rewriter, op->getLoc(), memref, op.getIndices());
