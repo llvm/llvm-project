@@ -161,11 +161,18 @@ int main(int, char**) {
   }
   {
     // Check that array and function return types are rejected.
-    using ArrFn = CallObject<true, int*>;
+    using ArrFn  = CallObject<true, int*>;
     using FuncFn = CallObject<true, void (*)()>;
     static_assert(!std::is_nothrow_invocable_r<int[3], ArrFn>::value, "");
     static_assert(!std::is_nothrow_invocable_r<int[], ArrFn>::value, "");
     static_assert(!std::is_nothrow_invocable_r<void(), FuncFn>::value, "");
+
+    // But array and function references can be converted to pointers.
+    using ArrRefFn  = CallObject<true, int (&)[3]>;
+    using FuncRefFn = CallObject<true, void (&)()>;
+    static_assert(std::is_nothrow_invocable_r<int*, ArrRefFn>::value, "");
+    static_assert(std::is_nothrow_invocable_r<void (*)(), FuncFn>::value, "");
+    static_assert(std::is_nothrow_invocable_r<void (*)(), FuncRefFn>::value, "");
   }
   {
     // Check that the conversion to the parameters is properly checked

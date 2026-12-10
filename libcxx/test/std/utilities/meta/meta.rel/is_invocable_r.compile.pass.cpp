@@ -30,6 +30,7 @@ static_assert(std::is_invocable_r<char, decltype(Return<char>)>::value);
 static_assert(std::is_invocable_r<int*, decltype(Return<int*>)>::value);
 static_assert(std::is_invocable_r<int&, decltype(Return<int&>)>::value);
 static_assert(std::is_invocable_r<int&&, decltype(Return<int&&>)>::value);
+static_assert(std::is_invocable_r<void (*)(), decltype(Return<void (*)()>)>::value);
 
 // void result type
 
@@ -59,6 +60,11 @@ static_assert(std::is_invocable_r<const int&, decltype(Return<int>)>::value);
 static_assert(std::is_invocable_r<const int&, decltype(Return<int&>)>::value);
 static_assert(std::is_invocable_r<const int&, decltype(Return<int&&>)>::value);
 static_assert(std::is_invocable_r<const char&, decltype(Return<int>)>::value);
+
+// Array and function references can be converted to pointers.
+static_assert(std::is_invocable_r<int*, decltype(Return<int (&)[3]>)>::value);
+static_assert(std::is_invocable_r<const int*, decltype(Return<int (&)[]>)>::value);
+static_assert(std::is_invocable_r<void (*)(), decltype(Return<void (&)()>)>::value);
 
 // But not a result type where the conversion doesn't work. Since conversion
 // is specified as an implicit conversion (`R r = expr`), this also doesn't
