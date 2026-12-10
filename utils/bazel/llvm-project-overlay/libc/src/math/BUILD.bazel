@@ -2879,7 +2879,7 @@ libc_math_function(
     name = "pownbf16",
     additional_deps = [
         "//libc:__support_fputil_bfloat16",
-        "//libc:hdr_stdint_proxy",
+        "//libc/hdr:stdint_proxy",
         "//libc/src/__support/math:pownbf16",
     ],
 )
