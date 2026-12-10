@@ -106,7 +106,7 @@ void func6() {
 // CHECK:  %[[ELE_0:.*]] = getelementptr i32, ptr %[[ARR]], i32 0
 // CHECK:  %[[TMP:.*]] = load i32, ptr %[[VAR]], align 4
 // CHECK:  store i32 %[[TMP]], ptr %[[ELE_0]], align 4
-// CHECK:  %[[ELE_1:.*]] = getelementptr i32, ptr %[[ELE_0]], i64 1
+// CHECK:  %[[ELE_1:.*]] = getelementptr inbounds i32, ptr %[[ELE_0]], i64 1
 // CHECK:  store i32 5, ptr %[[ELE_1]], align 4
 
 void func7() {

@@ -17,13 +17,11 @@
 #include <__memory/allocator_traits.h>
 #include <__new/align_val_t.h>
 #include <__new/exceptions.h>
-#include <__new/new_at_least.h>
 #include <__type_traits/is_const.h>
 #include <__type_traits/is_constant_evaluated.h>
 #include <__type_traits/is_same.h>
 #include <__type_traits/is_void.h>
 #include <__type_traits/is_volatile.h>
-#include <__utility/element_count.h>
 #include <__utility/forward.h>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
@@ -64,7 +62,7 @@ struct __non_trivially_default_constructible_if<true, _Unique> {
 // `allocator::deallocate`. These are here to the `__builtin_operator`s are never in a constant
 // context due to a Clang bug.
 template <class _Tp, class... _Args>
-_Tp* __operator_new_wrapper(size_t __count, _Args&&... __args) {
+_LIBCPP_NO_SANITIZE("cfi-unrelated-cast") _Tp* __operator_new_wrapper(size_t __count, _Args&&... __args) {
   return static_cast<_Tp*>(__builtin_operator_new(__count * sizeof(_Tp), std::forward<_Args>(__args)...));
 }
 
@@ -113,12 +111,6 @@ public:
 #if _LIBCPP_STD_VER >= 23
   [[nodiscard]] constexpr allocation_result<_Tp*> allocate_at_least(size_t __n) {
     static_assert(sizeof(_Tp) >= 0, "cannot allocate memory for an incomplete type");
-#  if _LIBCPP_AVAILABILITY_HAS_NEW_AT_LEAST
-    if !consteval {
-      auto [__ptr, __count] = std::__new_at_least<value_type>(__element_count(__n));
-      return {__ptr, __count};
-    }
-#  endif
     return {allocate(__n), __n};
   }
 #endif

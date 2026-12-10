@@ -397,7 +397,7 @@ struct OverAligned varargs_aggregate_overaligned(int count, ...) {
 // CIR:     cir.yield %[[TEMP_B]] : !cir.ptr<!u8i>
 // CIR:   }, false {
 // CIR:     %[[BUMP:.+]] = cir.const #cir.int<15> : !s32i
-// CIR:     %[[UNALIGNED:.+]] = cir.ptr_stride %{{.+}}, %[[BUMP]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
+// CIR:     %[[UNALIGNED:.+]] = cir.ptr_stride inbounds %{{.+}}, %[[BUMP]] : (!cir.ptr<!u8i>, !s32i) -> !cir.ptr<!u8i>
 // CIR:     %[[MASK:.+]] = cir.const #cir.int<-16> : !s64i
 // CIR:     %[[ALIGNED:.+]] = cir.ptr_mask %[[UNALIGNED]], %[[MASK]] : (!cir.ptr<!u8i>, !s64i) -> !cir.ptr<!u8i>
 // CIR:     cir.yield %[[ALIGNED]] : !cir.ptr<!u8i>
@@ -415,7 +415,8 @@ struct OverAligned varargs_aggregate_overaligned(int count, ...) {
 // LLVMCIR: %[[TEMP:.+]] = alloca %struct.OverAligned, align 16
 // LLVMCIR: call void @llvm.memcpy.p0.p0.i64(ptr align 16 %[[TEMP]], ptr align 8 %{{.+}}, i64 16, i1 false)
 // OGCG:    call void @llvm.memcpy.p0.p0.i64(ptr align 16 %[[TEMP:.+]], ptr align 8 %{{.+}}, i64 16, i1 false)
-// LLVM:   %[[ALIGNED:.+]] = call ptr @llvm.ptrmask.p0.i64(ptr %{{.+}}, i64 -16)
+// LLVM:   %[[UNALIGNED:.+]] = getelementptr inbounds i8, ptr %{{.+}}, i{{32|64}} 15
+// LLVM:   %[[ALIGNED:.+]] = call ptr @llvm.ptrmask.p0.i64(ptr %[[UNALIGNED]], i64 -16)
 // LLVM:   %[[MEM_NEXT:.+]] = getelementptr i8, ptr %[[ALIGNED]], i{{32|64}} 16
 // LLVMCIR: %[[ADDR:.+]] = phi ptr [ %[[ALIGNED]], %{{.+}} ], [ %[[TEMP]], %{{.+}} ]
 // OGCG:    %[[ADDR:.+]] = phi ptr [ %[[TEMP]], %{{.+}} ], [ %[[ALIGNED]], %{{.+}} ]
@@ -446,7 +447,8 @@ long varargs_overaligned_union(int count, ...) {
 // CIR:   cir.copy %[[RESULT_P]] align(32) to %{{.+}} align(32) : !cir.ptr<!rec_OverAlignedUnion>
 
 // LLVM-LABEL: define dso_local i64 @varargs_overaligned_union(i32 noundef %{{.*}}, ...)
-// LLVM:     %[[ALIGNED:.+]] = call ptr @llvm.ptrmask.p0.i64(ptr %{{.+}}, i64 -32)
+// LLVM:     %[[UNALIGNED:.+]] = getelementptr inbounds i8, ptr %{{.+}}, i{{32|64}} 31
+// LLVM:     %[[ALIGNED:.+]] = call ptr @llvm.ptrmask.p0.i64(ptr %[[UNALIGNED]], i64 -32)
 // LLVM:     call void @llvm.memcpy.p0.p0.i64(ptr align 32 %{{.+}}, ptr align 32 %[[ALIGNED]], i64 32, i1 false)
 
 struct FieldOverAligned {
@@ -468,7 +470,8 @@ long varargs_field_overaligned(int count, ...) {
 // CIR:   cir.copy %[[RESULT_P]] align(32) to %{{.+}} align(32) : !cir.ptr<!rec_FieldOverAligned>
 
 // LLVM-LABEL: define dso_local i64 @varargs_field_overaligned(i32 noundef %{{.*}}, ...)
-// LLVM:     %[[ALIGNED:.+]] = call ptr @llvm.ptrmask.p0.i64(ptr %{{.+}}, i64 -32)
+// LLVM:     %[[UNALIGNED:.+]] = getelementptr inbounds i8, ptr %{{.+}}, i{{32|64}} 31
+// LLVM:     %[[ALIGNED:.+]] = call ptr @llvm.ptrmask.p0.i64(ptr %[[UNALIGNED]], i64 -32)
 // LLVM:     call void @llvm.memcpy.p0.p0.i64(ptr align 32 %{{.+}}, ptr align 32 %[[ALIGNED]], i64 32, i1 false)
 
 struct HoldsOverAlignedUnion {
@@ -490,7 +493,8 @@ long varargs_holds_overaligned_union(int count, ...) {
 // CIR:   cir.copy %[[RESULT_P]] align(32) to %{{.+}} align(32) : !cir.ptr<!rec_HoldsOverAlignedUnion>
 
 // LLVM-LABEL: define dso_local i64 @varargs_holds_overaligned_union(i32 noundef %{{.*}}, ...)
-// LLVM:     %[[ALIGNED:.+]] = call ptr @llvm.ptrmask.p0.i64(ptr %{{.+}}, i64 -32)
+// LLVM:     %[[UNALIGNED:.+]] = getelementptr inbounds i8, ptr %{{.+}}, i{{32|64}} 31
+// LLVM:     %[[ALIGNED:.+]] = call ptr @llvm.ptrmask.p0.i64(ptr %[[UNALIGNED]], i64 -32)
 // LLVM:     call void @llvm.memcpy.p0.p0.i64(ptr align 32 %{{.+}}, ptr align 32 %[[ALIGNED]], i64 32, i1 false)
 
 // Packing lowers the alignment the members imply, and an attribute can still
@@ -515,5 +519,6 @@ long varargs_packed_overaligned(int count, ...) {
 // CIR:   cir.copy %[[RESULT_P]] align(32) to %{{.+}} align(32) : !cir.ptr<!rec_PackedOverAligned>
 
 // LLVM-LABEL: define dso_local i64 @varargs_packed_overaligned(i32 noundef %{{.*}}, ...)
-// LLVM:     %[[ALIGNED:.+]] = call ptr @llvm.ptrmask.p0.i64(ptr %{{.+}}, i64 -32)
+// LLVM:     %[[UNALIGNED:.+]] = getelementptr inbounds i8, ptr %{{.+}}, i{{32|64}} 31
+// LLVM:     %[[ALIGNED:.+]] = call ptr @llvm.ptrmask.p0.i64(ptr %[[UNALIGNED]], i64 -32)
 // LLVM:     call void @llvm.memcpy.p0.p0.i64(ptr align 32 %{{.+}}, ptr align 32 %[[ALIGNED]], i64 32, i1 false)

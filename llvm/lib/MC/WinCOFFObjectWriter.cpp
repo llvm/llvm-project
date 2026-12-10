@@ -874,7 +874,12 @@ void WinCOFFWriter::executePostLayoutBinding() {
 
 void WinCOFFWriter::recordRelocation(const MCFragment &F, const MCFixup &Fixup,
                                      MCValue Target, uint64_t &FixedValue) {
-  assert(Target.getAddSym() && "Relocation must reference a symbol!");
+  if (!Target.getAddSym()) {
+    getContext().reportError(Fixup.getLoc(),
+                             "relocation must reference a symbol");
+    FixedValue = 0;
+    return;
+  }
 
   const MCSymbol &A = *Target.getAddSym();
   if (!A.isRegistered()) {

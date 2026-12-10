@@ -2126,17 +2126,18 @@ static PredefinedIdentKind getPredefinedExprKind(tok::TokenKind Kind) {
 /// to determine the value of a PredefinedExpr. This can be either a
 /// block, lambda, captured statement, function, otherwise a nullptr.
 static Decl *getPredefinedExprDecl(Sema &S, DeclContext *DC) {
-  auto LSI = S.FunctionScopes.rbegin();
-
-  auto tryAdjustLambdaContext = [&S, &LSI](DeclContext *&DC) {
+  auto tryAdjustLambdaContext = [&S](DeclContext *&DC) {
     if (isLambdaCallOperator(DC)) {
-      auto E = S.FunctionScopes.rend();
-      while (LSI != E && !isa<LambdaScopeInfo>(*LSI))
-        ++LSI;
-      assert(LSI != E && "Should be in a lambda scope info");
-      if (dyn_cast<LambdaScopeInfo>(*LSI)->BeforeCompoundStatement)
-        DC = DC->getParent();
-      ++LSI;
+      for (auto FS : llvm::reverse(S.FunctionScopes)) {
+        if (auto *LSI = dyn_cast<LambdaScopeInfo>(FS); LSI != nullptr) {
+          assert(LSI->CallOperator != nullptr &&
+                 "A LambdaScopeInfo should have the call operator");
+          if (LSI->CallOperator == DC && LSI->BeforeCompoundStatement) {
+            DC = DC->getParent();
+            return;
+          }
+        }
+      }
     }
   };
 
@@ -2242,7 +2243,7 @@ Sema::ExpandFunctionLocalPredefinedMacros(ArrayRef<Token> Toks) {
       ExpandedToks.emplace_back(Tok);
       continue;
     }
-    if (isa<TranslationUnitDecl>(CurrentDecl))
+    if (isa<TranslationUnitDecl>(CurrentDecl) && !isUnevaluatedContext())
       Diag(Tok.getLocation(), diag::ext_predef_outside_function);
     // Stringify predefined expression
     Diag(Tok.getLocation(), diag::ext_string_literal_from_predefined)
@@ -3707,7 +3708,10 @@ ExprResult Sema::BuildPredefinedExpr(SourceLocation Loc,
                                      PredefinedIdentKind IK) {
   Decl *currentDecl = getPredefinedExprDecl(*this, CurContext);
   if (!currentDecl) {
-    Diag(Loc, diag::ext_predef_outside_function);
+    // Do not warn in an unevaluated operand, such as glibc's
+    // decltype(assert(...)) at namespace scope. The name is never used there.
+    if (!isUnevaluatedContext())
+      Diag(Loc, diag::ext_predef_outside_function);
     currentDecl = Context.getTranslationUnitDecl();
   }
 
@@ -19943,7 +19947,7 @@ MarkVarDeclODRUsed(ValueDecl *V, SourceLocation Loc, Sema &SemaRef,
                 (VarTarget == SemaCUDA::CVT_Both &&
                  Var->hasAttr<CUDADeviceAttr>() &&
                  !Var->getAttr<CUDADeviceAttr>()->isImplicit())) &&
-               !Var->hasAttr<CUDASharedAttr>() &&
+               !Var->hasAttr<CUDASharedAttr>() && !Var->isStaticLocal() &&
                (UserTarget == CUDAFunctionTarget::Host ||
                 UserTarget == CUDAFunctionTarget::HostDevice)) {
       // Record a CUDA/HIP device side variable if it is ODR-used

@@ -121,7 +121,7 @@ velocity, libc++ drops support for older compilers as newer ones are released.
 
 | Compiler   | Versions       | Restrictions           | Support policy                                                                                                  |
 | ---------- | -------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Clang      | 21, 22, 23-git |                        | latest two stable releases per [LLVM's release page](https://releases.llvm.org) and the development version     |
+| Clang      | 22, 23, 24-git |                        | latest two stable releases per [LLVM's release page](https://releases.llvm.org) and the development version     |
 | AppleClang | 26.6           |                        | latest stable release per [Xcode's release page](https://developer.apple.com/documentation/xcode-release-notes) |
 | Open XL    | 17.1.4 (AIX)   |                        | latest stable release per [Open XL's documentation page](https://www.ibm.com/docs/en/openxl-c-and-cpp-aix)      |
 | GCC        | 16             | In C++11 or later only | latest stable release per [GCC's release page](https://gcc.gnu.org/releases.html)                               |
@@ -133,7 +133,7 @@ Libc++ also supports common platforms and architectures:
 | macOS 11.0+         | i386, x86_64, arm64      | Deployment target lower bound is the minimum between what Chrome resp. the last stable [Xcode release](https://developer.apple.com/support/xcode) support |
 | FreeBSD 12+         | i386, x86_64, arm        |                                                                                                                                                           |
 | Linux               | i386, x86_64, arm, arm64 | Only glibc-2.24 and later and no other libc is officially supported                                                                                       |
-| Android 5.0+        | i386, x86_64, arm, arm64 |                                                                                                                                                           |
+| Android API Level 23+        | i386, x86_64, arm, arm64 | The equivalent Android version for the API Level can be found at [this link](https://apilevels.com/).                                                                                                                                                          |
 | Windows 7+          | i386, x86_64, arm64      | Both MSVC and MinGW style environments, ABI in MSVC environments is {doc}`unstable <DesignDocs/ABIVersioning>`                                            |
 | AIX 7.2TL5+         | powerpc, powerpc64       |                                                                                                                                                           |
 | Embedded (picolibc) | arm                      |                                                                                                                                                           |
@@ -206,6 +206,7 @@ DesignDocs/FeatureTestMacros
 DesignDocs/FileTimeType
 DesignDocs/HeaderRemovalPolicy
 DesignDocs/NoexceptPolicy
+DesignDocs/RCU
 DesignDocs/ThreadingSupportAPI
 DesignDocs/UniquePtrTrivialAbi
 DesignDocs/UnspecifiedBehaviorRandomization

@@ -216,8 +216,14 @@ public:
   /// This means we might have two symbol tables cached in the index cache, one
   /// for the main executable and one for the symbol file.
   ///
+  /// The key ends with a hash of the names of the enabled language plugins,
+  /// as they determine how symbol names are demangled and indexed. An LLDB
+  /// with different language plugins, for example one that supports Swift,
+  /// uses its own cache file for the same object file.
+  ///
   /// \return
-  ///   The unique cache key used to save and retrieve data from the index cache.
+  ///   The unique cache key used to save and retrieve data from the index
+  ///   cache.
   std::string GetCacheKey();
 
   /// Save the symbol table data out into a cache.

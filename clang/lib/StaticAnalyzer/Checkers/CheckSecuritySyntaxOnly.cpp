@@ -26,6 +26,17 @@
 using namespace clang;
 using namespace ento;
 
+// Checks that the first two parameters are pointers to the unqualified type
+// \p Pointee. The caller must ensure that there are at least two parameters.
+static bool areFirstTwoParamsPointersTo(const FunctionProtoType *FPT,
+                                        QualType Pointee) {
+  auto IsPointerToPointee = [Pointee](QualType ParamTy) {
+    const PointerType *PT = ParamTy->getAs<PointerType>();
+    return PT && PT->getPointeeType().getUnqualifiedType() == Pointee;
+  };
+  return llvm::all_of(FPT->param_types().take_front(2), IsPointerToPointee);
+}
+
 static bool isArc4RandomAvailable(const ASTContext &Ctx) {
   const llvm::Triple &T = Ctx.getTargetInfo().getTriple();
   return T.getVendor() == llvm::Triple::Apple ||
@@ -103,8 +114,8 @@ public:
   // Helpers.
   bool checkCall_strCommon(const CallExpr *CE, const FunctionDecl *FD);
 
-  typedef void (WalkAST::*FnCheck)(const CallExpr *, const FunctionDecl *);
-  typedef void (WalkAST::*MsgCheck)(const ObjCMessageExpr *);
+  using FnCheck = void (WalkAST::*)(const CallExpr *, const FunctionDecl *);
+  using MsgCheck = void (WalkAST::*)(const ObjCMessageExpr *);
 
   // Checker-specific methods.
   void checkLoopConditionForFloat(const ForStmt *FS);
@@ -365,15 +376,9 @@ void WalkAST::checkCall_bcmp(const CallExpr *CE, const FunctionDecl *FD) {
   if (FPT->getNumParams() != 3)
     return;
 
-  for (int i = 0; i < 2; i++) {
-    // Verify the first and second argument type is void*.
-    const PointerType *PT = FPT->getParamType(i)->getAs<PointerType>();
-    if (!PT)
-      return;
-
-    if (PT->getPointeeType().getUnqualifiedType() != BR.getContext().VoidTy)
-      return;
-  }
+  // Verify the first and second argument type is void*.
+  if (!areFirstTwoParamsPointersTo(FPT, BR.getContext().VoidTy))
+    return;
 
   // Verify the third argument type is integer.
   if (!FPT->getParamType(2)->isIntegralOrUnscopedEnumerationType())
@@ -407,15 +412,9 @@ void WalkAST::checkCall_bcopy(const CallExpr *CE, const FunctionDecl *FD) {
   if (FPT->getNumParams() != 3)
     return;
 
-  for (int i = 0; i < 2; i++) {
-    // Verify the first and second argument type is void*.
-    const PointerType *PT = FPT->getParamType(i)->getAs<PointerType>();
-    if (!PT)
-      return;
-
-    if (PT->getPointeeType().getUnqualifiedType() != BR.getContext().VoidTy)
-      return;
-  }
+  // Verify the first and second argument type is void*.
+  if (!areFirstTwoParamsPointersTo(FPT, BR.getContext().VoidTy))
+    return;
 
   // Verify the third argument type is integer.
   if (!FPT->getParamType(2)->isIntegralOrUnscopedEnumerationType())
@@ -628,7 +627,6 @@ void WalkAST::checkCall_mkstemp(const CallExpr *CE, const FunctionDecl *FD) {
 
   // Count the number of X's, taking into account a possible cutoff suffix.
   StringRef str = strArg->getString();
-  unsigned numX = 0;
   unsigned n = str.size();
 
   // Take into account the suffix.
@@ -646,8 +644,7 @@ void WalkAST::checkCall_mkstemp(const CallExpr *CE, const FunctionDecl *FD) {
     n = (n > suffix) ? n - suffix : 0;
   }
 
-  for (unsigned i = 0; i < n; ++i)
-    if (str[i] == 'X') ++numX;
+  unsigned numX = llvm::count(str.take_front(n), 'X');
 
   if (numX >= 6)
     return;
@@ -837,17 +834,9 @@ bool WalkAST::checkCall_strCommon(const CallExpr *CE, const FunctionDecl *FD) {
   if (numArgs != 2 && numArgs != 3)
     return false;
 
-  // Verify the type for both arguments.
-  for (int i = 0; i < 2; i++) {
-    // Verify that the arguments are pointers.
-    const PointerType *PT = FPT->getParamType(i)->getAs<PointerType>();
-    if (!PT)
-      return false;
-
-    // Verify that the argument is a 'char*'.
-    if (PT->getPointeeType().getUnqualifiedType() != BR.getContext().CharTy)
-      return false;
-  }
+  // Verify that both arguments are 'char*'.
+  if (!areFirstTwoParamsPointersTo(FPT, BR.getContext().CharTy))
+    return false;
 
   return true;
 }
@@ -1052,9 +1041,11 @@ void WalkAST::checkUncheckedReturnValue(CallExpr *CE) {
     return;
 
   // The arguments must be integers.
-  for (unsigned i = 0; i < FTP->getNumParams(); i++)
-    if (!FTP->getParamType(i)->isIntegralOrUnscopedEnumerationType())
-      return;
+  auto IsIntegral = [](QualType T) {
+    return T->isIntegralOrUnscopedEnumerationType();
+  };
+  if (!llvm::all_of(FTP->param_types(), IsIntegral))
+    return;
 
   // Issue a warning.
   SmallString<256> buf1;

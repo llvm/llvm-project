@@ -155,10 +155,11 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
     // We're using soft promotion for f16, but msa has some instructions for
     // conversion to/from f16. Mark those conversions as custom so we can take
     // advantage of these instructions.
-    for (MVT VT : {MVT::f32, MVT::f64}) {
-      setOperationAction(ISD::FP16_TO_FP, VT, Custom);
-      setOperationAction(ISD::FP_TO_FP16, VT, Custom);
-    }
+    setOperationAction(ISD::FP16_TO_FP, MVT::f32, Custom);
+    setOperationAction(ISD::FP16_TO_FP, MVT::f64, Custom);
+    // Only f32 -> f16 can use fexdo.h directly. Converting f64 -> f16 through
+    // f32 would round twice, so leave it to the __truncdfhf2 libcall.
+    setOperationAction(ISD::FP_TO_FP16, MVT::f32, Custom);
 
     setTargetDAGCombine(
         {ISD::AND, ISD::OR, ISD::SRA, ISD::VSELECT, ISD::XOR, ISD::FP_TO_UINT});
@@ -286,8 +287,12 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
     setOperationAction(ISD::BITCAST, MVT::i64, Custom);
   }
 
+  // Without ldc1/sdc1, or in FP32 mode, where a 4-byte aligned f64 can be
+  // loaded and stored with two lwc1/swc1.
   if (Subtarget.getCLOpts().mno_ldc1_sdc1 ||
-      (Subtarget.hasMips1() && !Subtarget.hasMips2())) {
+      (Subtarget.hasMips1() && !Subtarget.hasMips2()) ||
+      (!Subtarget.isFP64bit() && !Subtarget.isFPXX() &&
+       !Subtarget.systemSupportsUnalignedAccess())) {
     setOperationAction(ISD::LOAD, MVT::f64, Custom);
     setOperationAction(ISD::STORE, MVT::f64, Custom);
   }
@@ -559,27 +564,17 @@ SDValue MipsSETargetLowering::lowerFP16_TO_FP(SDValue Op,
   return Res;
 }
 
-// Lower FP_TO_FP16 (the soft-promote-half representation of an f32/f64 -> f16
-// conversion)
+// Lower FP_TO_FP16 (the soft-promote-half representation of an f32 -> f16
+// conversion).
 SDValue MipsSETargetLowering::lowerFP_TO_FP16(SDValue Op,
                                               SelectionDAG &DAG) const {
   SDLoc DL(Op);
   EVT ResTy = Op.getValueType();
   SDValue In = Op.getOperand(0);
-  assert((In.getValueType() == MVT::f32 || In.getValueType() == MVT::f64) &&
-         "Unexpected FP_TO_FP16");
+  assert(In.getValueType() == MVT::f32 && "Unexpected FP_TO_FP16");
 
-  SDValue F32Vec;
-  if (In.getValueType() == MVT::f64) {
-    // Splat f64 to v2f64, then convert to v4f32.
-    SDValue F64Vec = DAG.getSplatBuildVector(MVT::v2f64, DL, In);
-    F32Vec = DAG.getNode(ISD::INTRINSIC_WO_CHAIN, DL, MVT::v4f32,
-                         DAG.getConstant(Intrinsic::mips_fexdo_w, DL, MVT::i32),
-                         F64Vec, F64Vec);
-  } else {
-    // Splat f32 to v4f32.
-    F32Vec = DAG.getSplatBuildVector(MVT::v4f32, DL, In);
-  }
+  // Splat f32 to v4f32.
+  SDValue F32Vec = DAG.getSplatBuildVector(MVT::v4f32, DL, In);
 
   // Then convert from v4f32 to v8f16.
   SDValue HVec = DAG.getNode(
@@ -1387,18 +1382,38 @@ void MipsSETargetLowering::getOpndList(
                                   Chain);
 }
 
+// Whether to load or store an f64 as two halves in the FPR pair, with lwc1 and
+// swc1: on MIPS I, which has no ldc1 and sdc1, and for a 4-byte aligned f64 in
+// FP32 mode, since ldc1 and sdc1 need 8-byte alignment.
+static bool useFPRPairForF64(const MipsSubtarget &Subtarget, Align A) {
+  if (!Subtarget.hasMips2())
+    return true;
+  return A == Align(4) && !Subtarget.isFP64bit() && !Subtarget.isFPXX() &&
+         !Subtarget.systemSupportsUnalignedAccess();
+}
+
 SDValue MipsSETargetLowering::lowerLOAD(SDValue Op, SelectionDAG &DAG) const {
   LoadSDNode &Nd = *cast<LoadSDNode>(Op);
 
-  if (Nd.getMemoryVT() != MVT::f64 ||
-      (!Subtarget.getCLOpts().mno_ldc1_sdc1 && Subtarget.hasMips2()))
+  if (Nd.getMemoryVT() != MVT::f64)
     return MipsTargetLowering::lowerLOAD(Op, DAG);
 
-  // Replace a double precision load with two i32 loads and a buildpair64.
+  bool FPRPair = useFPRPairForF64(Subtarget, Nd.getAlign());
+  if (!FPRPair && !Subtarget.getCLOpts().mno_ldc1_sdc1) {
+    // A Custom load is not expanded when it is unaligned, so do that here.
+    if (!allowsMemoryAccessForAlignment(*DAG.getContext(), DAG.getDataLayout(),
+                                        MVT::f64, *Nd.getMemOperand())) {
+      auto [Value, NewChain] = expandUnalignedLoad(&Nd, DAG);
+      return DAG.getMergeValues({Value, NewChain}, SDLoc(Op));
+    }
+    return MipsTargetLowering::lowerLOAD(Op, DAG);
+  }
+
+  // Replace a double precision load with two 32-bit loads and a buildpair64.
   SDLoc DL(Op);
   SDValue Ptr = Nd.getBasePtr(), Chain = Nd.getChain();
   EVT PtrVT = Ptr.getValueType();
-  EVT VT = Subtarget.hasMips2() ? MVT::i32 : MVT::f32;
+  EVT VT = FPRPair ? MVT::f32 : MVT::i32;
 
   // i32 load from lower address.
   SDValue Lo = DAG.getLoad(VT, DL, Chain, Ptr, MachinePointerInfo(),
@@ -1414,10 +1429,10 @@ SDValue MipsSETargetLowering::lowerLOAD(SDValue Op, SelectionDAG &DAG) const {
     std::swap(Lo, Hi);
 
   SDValue BP;
-  if (Subtarget.hasMips2())
-    BP = DAG.getNode(MipsISD::BuildPairF64, DL, MVT::f64, Lo, Hi);
-  else
+  if (FPRPair)
     BP = DAG.getNode(MipsISD::BuildPairF64_FPR, DL, MVT::f64, Lo, Hi);
+  else
+    BP = DAG.getNode(MipsISD::BuildPairF64, DL, MVT::f64, Lo, Hi);
 
   SDValue Ops[2] = {BP, Hi.getValue(1)};
   return DAG.getMergeValues(Ops, DL);
@@ -1426,18 +1441,27 @@ SDValue MipsSETargetLowering::lowerLOAD(SDValue Op, SelectionDAG &DAG) const {
 SDValue MipsSETargetLowering::lowerSTORE(SDValue Op, SelectionDAG &DAG) const {
   StoreSDNode &Nd = *cast<StoreSDNode>(Op);
 
-  if (Nd.getMemoryVT() != MVT::f64 ||
-      (!Subtarget.getCLOpts().mno_ldc1_sdc1 && Subtarget.hasMips2()))
+  if (Nd.getMemoryVT() != MVT::f64)
     return MipsTargetLowering::lowerSTORE(Op, DAG);
 
-  // Replace a double precision store with two extractelement64s and i32 stores.
+  bool FPRPair = useFPRPairForF64(Subtarget, Nd.getAlign());
+  if (!FPRPair && !Subtarget.getCLOpts().mno_ldc1_sdc1) {
+    // A Custom store is not expanded when it is unaligned, so do that here.
+    if (!allowsMemoryAccessForAlignment(*DAG.getContext(), DAG.getDataLayout(),
+                                        MVT::f64, *Nd.getMemOperand()))
+      return expandUnalignedStore(&Nd, DAG);
+    return MipsTargetLowering::lowerSTORE(Op, DAG);
+  }
+
+  // Replace a double precision store with two extractelement64s and 32-bit
+  // stores.
   SDLoc DL(Op);
   SDValue Val = Nd.getValue(), Ptr = Nd.getBasePtr(), Chain = Nd.getChain();
   EVT PtrVT = Ptr.getValueType();
-  EVT VT = Subtarget.hasMips2() ? MVT::i32 : MVT::f32;
+  EVT VT = FPRPair ? MVT::f32 : MVT::i32;
 
-  unsigned ExtractOp = Subtarget.hasMips2() ? MipsISD::ExtractElementF64
-                                            : MipsISD::ExtractElementF64_FPR;
+  unsigned ExtractOp =
+      FPRPair ? MipsISD::ExtractElementF64_FPR : MipsISD::ExtractElementF64;
   SDValue Lo =
       DAG.getNode(ExtractOp, DL, VT, Val, DAG.getConstant(0, DL, MVT::i32));
   SDValue Hi =

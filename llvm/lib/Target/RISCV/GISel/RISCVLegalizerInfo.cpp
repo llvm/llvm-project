@@ -926,6 +926,17 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .legalIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST), InsertVectorEltPred,
                    typeIs(2, sXLen)));
 
+  LegalityPredicate ExtractVectorEltPred = [=](const LegalityQuery &Query) {
+    LLT VecTy = Query.Types[1];
+    LLT EltTy = VecTy.getElementType();
+    return VecTy.isScalableVector() && !EltTy.isFloat() &&
+           EltTy.getSizeInBits() <= XLen;
+  };
+
+  getActionDefinitionsBuilder(G_EXTRACT_VECTOR_ELT)
+      .customIf(all(typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
+                    ExtractVectorEltPred, typeIs(2, sXLen)))
+      .clampScalar(2, sXLen, sXLen);
   getActionDefinitionsBuilder({G_INTRINSIC, G_INTRINSIC_W_SIDE_EFFECTS})
       .alwaysLegal();
 
@@ -1569,6 +1580,42 @@ bool RISCVLegalizerInfo::legalizeExtractSubvector(MachineInstr &MI,
   return true;
 }
 
+bool RISCVLegalizerInfo::legalizeExtractVectorElt(MachineInstr &MI,
+                                                  MachineIRBuilder &MIB) const {
+  GExtractVectorElement &EVE = cast<GExtractVectorElement>(MI);
+  MachineRegisterInfo &MRI = *MIB.getMRI();
+  Register Dst = EVE.getReg(0);
+  Register Vec = EVE.getVectorReg();
+  Register Idx = EVE.getIndexReg();
+  LLT VecTy = MRI.getType(Vec);
+  const LLT XLenTy = LLT::integer(STI.getXLen());
+
+  // Slide the requested element down to element 0, using a VL of 1 to avoid
+  // processing more elements than needed. If the index is 0, the element is
+  // already in place.
+  std::optional<int64_t> IdxC = getIConstantVRegSExtVal(Idx, MRI);
+  if (!IdxC || *IdxC != 0) {
+    auto VL = MIB.buildConstant(XLenTy, 1);
+    auto Mask = buildAllOnesMask(VecTy, VL, MIB, MRI);
+    uint64_t Policy = RISCVVType::TAIL_AGNOSTIC | RISCVVType::MASK_AGNOSTIC;
+    Vec = MIB.buildInstr(RISCV::G_VSLIDEDOWN_VL, {VecTy},
+                         {MIB.buildUndef(VecTy), Vec, Idx, Mask, VL, Policy})
+              .getReg(0);
+  }
+
+  // vmv.x.s only reads element 0, and is only selected for types that fit in
+  // one vector register. For a register group, use its low LMUL=1 part.
+  LLT LMUL1Ty = getLMUL1Ty(VecTy);
+  if (TypeSize::isKnownGT(VecTy.getSizeInBits(), LMUL1Ty.getSizeInBits()))
+    Vec = MIB.buildExtractSubvector(LMUL1Ty, Vec, 0).getReg(0);
+
+  // vmv.x.s produces an XLEN-wide value. Truncate it to the element type.
+  auto Elt0 = MIB.buildInstr(RISCV::G_VMV_X_S, {XLenTy}, {Vec});
+  MIB.buildAnyExtOrTrunc(Dst, Elt0);
+  MI.eraseFromParent();
+  return true;
+}
+
 bool RISCVLegalizerInfo::legalizeInsertSubvector(MachineInstr &MI,
                                                  LegalizerHelper &Helper,
                                                  MachineIRBuilder &MIB) const {
@@ -2028,6 +2075,8 @@ bool RISCVLegalizerInfo::legalizeCustom(
     return legalizeExtractSubvector(MI, MIRBuilder);
   case TargetOpcode::G_INSERT_SUBVECTOR:
     return legalizeInsertSubvector(MI, Helper, MIRBuilder);
+  case TargetOpcode::G_EXTRACT_VECTOR_ELT:
+    return legalizeExtractVectorElt(MI, MIRBuilder);
   case TargetOpcode::G_BITREVERSE:
     return legalizeBitreverse(MI, MIRBuilder);
   case TargetOpcode::G_LOAD:
