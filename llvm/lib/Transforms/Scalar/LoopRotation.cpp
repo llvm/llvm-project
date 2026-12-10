@@ -67,7 +67,7 @@ PreservedAnalyses LoopRotatePass::run(Loop &L, LoopAnalysisManager &AM,
                       ? Opts.rotation_max_header_size
                       : 0;
   const DataLayout &DL = L.getHeader()->getDataLayout();
-  const SimplifyQuery SQ = getBestSimplifyQuery(AR, DL);
+  SimplifyQuery SQ(DL, &AR.TLI, &AR.DT, &AR.AC);
 
   std::optional<MemorySSAUpdater> MSSAU;
   if (AR.MSSA)
