@@ -1129,6 +1129,9 @@ def C1ProWriteVariant_UMSUBLrrr : SchedWriteVariant<[
 // -----------------------------------------------------------------------------
 // Define forwarded types
 
+// SWOG 2.5 Divide and multiply instructions / 2-4 AArch64 Divide and multiply
+// instructions
+
 // C1 Pro SWOG section 2.5: 32-bit integer MAC accumulator forwarding.
 def C1ProReadAdvance_1 : SchedReadAdvance<1, [C1ProWrite_2c_1M0_Fwd1,
     C1ProWrite_2c_1M0_Fwd1_2, C1ProWrite_2c_1M_Fwd1, C1ProWrite_2c_1M_Fwd1_2]>;
@@ -1138,8 +1141,8 @@ def C1ProReadAdvance_1 : SchedReadAdvance<1, [C1ProWrite_2c_1M0_Fwd1,
 def C1ProReadAdvance_2 : SchedReadAdvance<1, [C1ProWrite_2c_1M0_Fwd1_2,
     C1ProWrite_2c_1M_Fwd1_2]>;
 
-// SWOG 2.23 CRC / 2-22 AArch64 CRC: CRC checksum ops, accumulator forwarding.
-def C1ProReadAdvance_3 : SchedReadAdvance<1, [C1ProWrite_2c_1M0_Fwd21]>;
+// SWOG 2.12 FP data processing instructions when not in Streaming SVE mode /
+// 2-11 AArch64 FP data processing instructions
 
 // C1 Pro SWOG section 2.12: scalar FP multiply and MAC forwarding to a MAC
 // accumulator.
@@ -1147,181 +1150,145 @@ def C1ProReadAdvance_4 : SchedReadAdvance<1, [C1ProWrite_3c_1V_Fwd3,
     C1ProWrite_4c_1CMEVXALU_2rc_Fwd3, C1ProWrite_4c_1V_Fwd3], [0, 1, 1]>;
 
 // SWOG 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer
-// instructions: ASIMD dot product, accumulator forwarding.
-def C1ProReadAdvance_5 : SchedReadAdvance<2, [C1ProWrite_3c_1V_Fwd6]>;
+// instructions
 
-// SWOG 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer
-// instructions: ASIMD dot product using signed and unsigned integers,
-// accumulator forwarding.
-def C1ProReadAdvance_6 : SchedReadAdvance<2, [C1ProWrite_3c_1V_Fwd7]>;
-
-// SWOG 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer
-// instructions: ASIMD matrix multiply- accumulate, accumulator forwarding.
-def C1ProReadAdvance_7 : SchedReadAdvance<2, [C1ProWrite_3c_1V_Fwd8]>;
-
-// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
-// integer instructions when not in Streaming SVE mode: Complex dot product 8
-// bit and 16 bit elements vector and indexed forms, accumulator forwarding.
-def C1ProReadAdvance_8 : SchedReadAdvance<2, [C1ProWrite_3c_1V_Fwd35]>;
-
-// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
-// integer instructions when not in Streaming SVE mode: Dot product, 8 bit and
-// 16 bit vector and indexed forms, accumulator forwarding.
-def C1ProReadAdvance_9 : SchedReadAdvance<2, [C1ProWrite_3c_1V_Fwd38]>;
-
-// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
-// integer instructions when not in Streaming SVE mode: Dot product, 8 bit,
-// using signed and unsigned integers, accumulator forwarding.
-def C1ProReadAdvance_10 : SchedReadAdvance<2, [C1ProWrite_3c_1V_Fwd39]>;
-
-// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
-// integer instructions when not in Streaming SVE mode: Matrix multiply-
-// accumulate, accumulator forwarding.
-def C1ProReadAdvance_11 : SchedReadAdvance<2, [C1ProWrite_3c_1V_Fwd40]>;
-
-// SWOG 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer
-// instructions: ASIMD multiply accumulate, accumulator forwarding.
-def C1ProReadAdvance_12 : SchedReadAdvance<3, [C1ProWrite_4c_1V0_Fwd9]>;
-
-// SWOG 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer
-// instructions: ASIMD multiply accumulate high, accumulator forwarding.
-def C1ProReadAdvance_13 : SchedReadAdvance<2, [C1ProWrite_4c_1V0_Fwd10]>;
-
-// SWOG 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer
-// instructions: ASIMD multiply accumulate long, accumulator forwarding.
-def C1ProReadAdvance_14 : SchedReadAdvance<3, [C1ProWrite_4c_1V0_Fwd11]>;
-
-// SWOG 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer
-// instructions: ASIMD multiply accumulate saturating long, accumulator
-// forwarding.
-def C1ProReadAdvance_15 : SchedReadAdvance<2, [C1ProWrite_4c_1V0_Fwd12]>;
-
-// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
-// integer instructions when not in Streaming SVE mode: Complex multiply-add B
-// H, S element size, accumulator forwarding.
-def C1ProReadAdvance_16 : SchedReadAdvance<3, [C1ProWrite_4c_1V0_Fwd36]>;
-
-// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
-// integer instructions when not in Streaming SVE mode: Complex multiply-add D
-// element size, accumulator forwarding.
-def C1ProReadAdvance_17 : SchedReadAdvance<1, [C1ProWrite_4c_1V0_Fwd37]>;
-
-// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
-// integer instructions when not in Streaming SVE mode: Multiply accumulate, B,
-// H, S element size, accumulator forwarding.
-def C1ProReadAdvance_18 : SchedReadAdvance<3, [C1ProWrite_4c_1V0_Fwd41_42]>;
-
-// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
-// integer instructions when not in Streaming SVE mode: Multiply accumulate, D
-// element size, accumulator forwarding.
-def C1ProReadAdvance_19 : SchedReadAdvance<1, [C1ProWrite_4c_1V0_Fwd43_44_45]>;
-
-// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
-// integer instructions when not in Streaming SVE mode: Multiply accumulate
-// long, accumulator forwarding.
-def C1ProReadAdvance_20 : SchedReadAdvance<3, [C1ProWrite_4c_1V0_Fwd46]>;
-
-// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
-// integer instructions when not in Streaming SVE mode: Multiply accumulate
-// saturating doubling long regular, accumulator forwarding.
-def C1ProReadAdvance_21 : SchedReadAdvance<1, [C1ProWrite_4c_1V0_Fwd47]>;
-
-// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
-// integer instructions when not in Streaming SVE mode: Multiply saturating
-// rounding doubling regular/complex accumulate, B, H, S, D element size,
-// accumulator forwarding.
-def C1ProReadAdvance_22 : SchedReadAdvance<1, [C1ProWrite_4c_1V0_Fwd48]>;
-
-// SWOG 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer
-// instructions: ASIMD absolute diﬀ accum, accumulator forwarding.
+// ASIMD absolute diﬀ accum, accumulator forwarding.
 def C1ProReadAdvance_23 : SchedReadAdvance<3, [C1ProWrite_4c_1V1_Fwd4]>;
 
-// SWOG 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer
-// instructions: ASIMD absolute diﬀ accum long, accumulator forwarding.
+// ASIMD absolute diﬀ accum long, accumulator forwarding.
 def C1ProReadAdvance_24 : SchedReadAdvance<3, [C1ProWrite_4c_1V1_Fwd5]>;
 
-// SWOG 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer
-// instructions: ASIMD pairwise add and accumulate long, accumulator forwarding.
+// ASIMD dot product, accumulator forwarding.
+def C1ProReadAdvance_5 : SchedReadAdvance<2, [C1ProWrite_3c_1V_Fwd6]>;
+
+// ASIMD dot product using signed and unsigned integers, accumulator forwarding.
+def C1ProReadAdvance_6 : SchedReadAdvance<2, [C1ProWrite_3c_1V_Fwd7]>;
+
+// ASIMD matrix multiply- accumulate, accumulator forwarding.
+def C1ProReadAdvance_7 : SchedReadAdvance<2, [C1ProWrite_3c_1V_Fwd8]>;
+
+// ASIMD multiply accumulate, accumulator forwarding.
+def C1ProReadAdvance_12 : SchedReadAdvance<3, [C1ProWrite_4c_1V0_Fwd9]>;
+
+// ASIMD multiply accumulate high, accumulator forwarding.
+def C1ProReadAdvance_13 : SchedReadAdvance<2, [C1ProWrite_4c_1V0_Fwd10]>;
+
+// ASIMD multiply accumulate long, accumulator forwarding.
+def C1ProReadAdvance_14 : SchedReadAdvance<3, [C1ProWrite_4c_1V0_Fwd11]>;
+
+// ASIMD multiply accumulate saturating long, accumulator forwarding.
+def C1ProReadAdvance_15 : SchedReadAdvance<2, [C1ProWrite_4c_1V0_Fwd12]>;
+
+// ASIMD pairwise add and accumulate long, accumulator forwarding.
 def C1ProReadAdvance_25 : SchedReadAdvance<3, [C1ProWrite_4c_1V1_Fwd13]>;
 
-// SWOG 2.16 ASIMD integer instructions / 2-15 AArch64 ASIMD integer
-// instructions: ASIMD shift accumulate, accumulator forwarding.
+// ASIMD shift accumulate, accumulator forwarding.
 def C1ProReadAdvance_26 : SchedReadAdvance<3, [C1ProWrite_4c_1V1_Fwd14]>;
 
-// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
-// integer instructions when not in Streaming SVE mode: Arithmetic, absolute diﬀ
-// accum, accumulator forwarding.
-def C1ProReadAdvance_27 : SchedReadAdvance<3, [C1ProWrite_4c_1V1_Fwd31]>;
-
-// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
-// integer instructions when not in Streaming SVE mode: Arithmetic, absolute diﬀ
-// accum long, accumulator forwarding.
-def C1ProReadAdvance_28 : SchedReadAdvance<3, [C1ProWrite_4c_1V1_Fwd32]>;
-
-// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
-// integer instructions when not in Streaming SVE mode: Arithmetic, pairwise add
-// and accum long, accumulator forwarding.
-def C1ProReadAdvance_29 : SchedReadAdvance<3, [C1ProWrite_4c_1V1_Fwd33]>;
-
-// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
-// integer instructions when not in Streaming SVE mode: Arithmetic, shift and
-// accumulate, accumulator forwarding.
-def C1ProReadAdvance_30 : SchedReadAdvance<3, [C1ProWrite_4c_1V1_Fwd34]>;
-
 // SWOG 2.17 ASIMD ﬂoating-point instructions / 2-16 AArch64 ASIMD ﬂoating-point
-// instructions: ASIMD FP complex multiply add, accumulator forwarding.
+// instructions
+
+// ASIMD FP complex multiply add, accumulator forwarding.
 def C1ProReadAdvance_31 : SchedReadAdvance<2, [C1ProWrite_4c_1V_Fwd15]>;
 
-// SWOG 2.17 ASIMD ﬂoating-point instructions / 2-16 AArch64 ASIMD ﬂoating-point
-// instructions: ASIMD FP multiply accumulate, accumulator forwarding.
+// ASIMD FP multiply accumulate, accumulator forwarding.
 def C1ProReadAdvance_32 : SchedReadAdvance<2, [C1ProWrite_4c_1V_Fwd16]>;
 
-// SWOG 2.17 ASIMD ﬂoating-point instructions / 2-16 AArch64 ASIMD ﬂoating-point
-// instructions: ASIMD FP multiply accumulate long, accumulator forwarding.
+// ASIMD FP multiply accumulate long, accumulator forwarding.
 def C1ProReadAdvance_33 : SchedReadAdvance<2, [C1ProWrite_4c_1V_Fwd17]>;
 
 // SWOG 2.18 ASIMD BFloat16 (BF16) instructions / 2-17 AArch64 ASIMD BFloat
-// (BF16) instructions: ASIMD dot product, accumulator forwarding.
+// (BF16) instructions
+
+// ASIMD dot product, accumulator forwarding.
 def C1ProReadAdvance_34 : SchedReadAdvance<2, [C1ProWrite_4c_1V_Fwd18]>;
 
-// SWOG 2.18 ASIMD BFloat16 (BF16) instructions / 2-17 AArch64 ASIMD BFloat
-// (BF16) instructions: ASIMD multiply accumulate long, accumulator forwarding.
+// ASIMD matrix multiply accumulate, accumulator forwarding.
+def C1ProReadAdvance_41 : SchedReadAdvance<2, [C1ProWrite_5c_1V_Fwd19]>;
+
+// ASIMD multiply accumulate long, accumulator forwarding.
 def C1ProReadAdvance_35 : SchedReadAdvance<2, [C1ProWrite_4c_1V_Fwd20]>;
 
+// SWOG 2.23 CRC / 2-22 AArch64 CRC
+
+// CRC checksum ops, accumulator forwarding.
+def C1ProReadAdvance_3 : SchedReadAdvance<1, [C1ProWrite_2c_1M0_Fwd21]>;
+
 // SWOG 2.25 SVE ﬂoating-point instructions when not in Streaming SVE mode /
-// 2-24 SVE ﬂoating-point instructions when not in Streaming SVE mode: Floating
-// point complex multiply add, accumulator forwarding.
+// 2-24 SVE ﬂoating-point instructions when not in Streaming SVE mode
+
+// Floating point complex multiply add, accumulator forwarding.
 def C1ProReadAdvance_36 : SchedReadAdvance<2, [C1ProWrite_4c_1V_Fwd22_23]>;
 
-// SWOG 2.25 SVE ﬂoating-point instructions when not in Streaming SVE mode /
-// 2-24 SVE ﬂoating-point instructions when not in Streaming SVE mode: Floating
-// point multiply accumulate, accumulator forwarding.
+// Floating point multiply accumulate, accumulator forwarding.
 def C1ProReadAdvance_37 : SchedReadAdvance<2, [C1ProWrite_4c_1V_Fwd24_25_26]>;
 
-// SWOG 2.25 SVE ﬂoating-point instructions when not in Streaming SVE mode /
-// 2-24 SVE ﬂoating-point instructions when not in Streaming SVE mode: Floating
-// point multiply add/sub accumulate long, accumulator forwarding.
+// Floating point multiply add/sub accumulate long, accumulator forwarding.
 def C1ProReadAdvance_38 : SchedReadAdvance<2, [C1ProWrite_4c_1V_Fwd27]>;
 
 // SWOG 2.26 SVE BFloat16 (BF16) instructions when not in Streaming SVE mode /
-// 2-25 SVE Bﬂoat16 (BF16) instructions when not in Streaming SVE mode: Dot
-// product, accumulator forwarding.
+// 2-25 SVE Bﬂoat16 (BF16) instructions when not in Streaming SVE mode
+
+// Dot product, accumulator forwarding.
 def C1ProReadAdvance_39 : SchedReadAdvance<2, [C1ProWrite_4c_1V_Fwd28]>;
 
-// SWOG 2.26 SVE BFloat16 (BF16) instructions when not in Streaming SVE mode /
-// 2-25 SVE Bﬂoat16 (BF16) instructions when not in Streaming SVE mode: Multiply
-// accumulate long, accumulator forwarding.
+// Matrix multiply accumulate, accumulator forwarding.
+def C1ProReadAdvance_42 : SchedReadAdvance<2, [C1ProWrite_5c_1V_Fwd29]>;
+
+// Multiply accumulate long, accumulator forwarding.
 def C1ProReadAdvance_40 : SchedReadAdvance<2, [C1ProWrite_4c_1V_Fwd30]>;
 
-// SWOG 2.18 ASIMD BFloat16 (BF16) instructions / 2-17 AArch64 ASIMD BFloat
-// (BF16) instructions: ASIMD matrix multiply accumulate, accumulator
-// forwarding.
-def C1ProReadAdvance_41 : SchedReadAdvance<2, [C1ProWrite_5c_1V_Fwd19]>;
+// SWOG 2.27 SVE integer instructions when not in Streaming SVE mode / 2-26 SVE
+// integer instructions when not in Streaming SVE mode
 
-// SWOG 2.26 SVE BFloat16 (BF16) instructions when not in Streaming SVE mode /
-// 2-25 SVE Bﬂoat16 (BF16) instructions when not in Streaming SVE mode: Matrix
-// multiply accumulate, accumulator forwarding.
-def C1ProReadAdvance_42 : SchedReadAdvance<2, [C1ProWrite_5c_1V_Fwd29]>;
+// Arithmetic, absolute diﬀ accum, accumulator forwarding.
+def C1ProReadAdvance_27 : SchedReadAdvance<3, [C1ProWrite_4c_1V1_Fwd31]>;
+
+// Arithmetic, absolute diﬀ accum long, accumulator forwarding.
+def C1ProReadAdvance_28 : SchedReadAdvance<3, [C1ProWrite_4c_1V1_Fwd32]>;
+
+// Arithmetic, pairwise add and accum long, accumulator forwarding.
+def C1ProReadAdvance_29 : SchedReadAdvance<3, [C1ProWrite_4c_1V1_Fwd33]>;
+
+// Arithmetic, shift and accumulate, accumulator forwarding.
+def C1ProReadAdvance_30 : SchedReadAdvance<3, [C1ProWrite_4c_1V1_Fwd34]>;
+
+// Complex dot product 8 bit and 16 bit elements vector and indexed forms,
+// accumulator forwarding.
+def C1ProReadAdvance_8 : SchedReadAdvance<2, [C1ProWrite_3c_1V_Fwd35]>;
+
+// Complex multiply-add B H, S element size, accumulator forwarding.
+def C1ProReadAdvance_16 : SchedReadAdvance<3, [C1ProWrite_4c_1V0_Fwd36]>;
+
+// Complex multiply-add D element size, accumulator forwarding.
+def C1ProReadAdvance_17 : SchedReadAdvance<1, [C1ProWrite_4c_1V0_Fwd37]>;
+
+// Dot product, 8 bit and 16 bit vector and indexed forms, accumulator
+// forwarding.
+def C1ProReadAdvance_9 : SchedReadAdvance<2, [C1ProWrite_3c_1V_Fwd38]>;
+
+// Dot product, 8 bit, using signed and unsigned integers, accumulator
+// forwarding.
+def C1ProReadAdvance_10 : SchedReadAdvance<2, [C1ProWrite_3c_1V_Fwd39]>;
+
+// Matrix multiply- accumulate, accumulator forwarding.
+def C1ProReadAdvance_11 : SchedReadAdvance<2, [C1ProWrite_3c_1V_Fwd40]>;
+
+// Multiply accumulate, B, H, S element size, accumulator forwarding.
+def C1ProReadAdvance_18 : SchedReadAdvance<3, [C1ProWrite_4c_1V0_Fwd41_42]>;
+
+// Multiply accumulate, D element size, accumulator forwarding.
+def C1ProReadAdvance_19 : SchedReadAdvance<1, [C1ProWrite_4c_1V0_Fwd43_44_45]>;
+
+// Multiply accumulate long, accumulator forwarding.
+def C1ProReadAdvance_20 : SchedReadAdvance<3, [C1ProWrite_4c_1V0_Fwd46]>;
+
+// Multiply accumulate saturating doubling long regular, accumulator forwarding.
+def C1ProReadAdvance_21 : SchedReadAdvance<1, [C1ProWrite_4c_1V0_Fwd47]>;
+
+// Multiply saturating rounding doubling regular/complex accumulate, B, H, S, D
+// element size, accumulator forwarding.
+def C1ProReadAdvance_22 : SchedReadAdvance<1, [C1ProWrite_4c_1V0_Fwd48]>;
 
 // -----------------------------------------------------------------------------
 // Per-instruction mappings in SWOG table order.
