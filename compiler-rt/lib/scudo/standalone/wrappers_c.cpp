@@ -432,6 +432,16 @@ SCUDO_PREFIX(malloc_set_add_large_allocation_slack)(int add_slack) {
   Allocator.setAddLargeAllocationSlack(add_slack);
 }
 
+// Drops current free blocks in TSD caches, quarantine, and primary freelists so
+// subsequent allocations use fresh pages. Secondary cache entries are left
+// untouched (call mallopt(M_PURGE_ALL, 0) beforehand if Secondary pages should
+// also be released). Must be called while the process is single threaded.
+// Returns 1 if supported and freelists were abandoned, 0 otherwise (e.g. on
+// 32-bit Primary32).
+INTERFACE WEAK int SCUDO_PREFIX(malloc_abandon_freelists)() {
+  return Allocator.abandonFreeLists() ? 1 : 0;
+}
+
 // Extra Internal functions.
 INTERFACE void __scudo_print_stats(void) { Allocator.printStats(); }
 

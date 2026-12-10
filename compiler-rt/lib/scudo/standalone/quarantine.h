@@ -98,6 +98,15 @@ public:
     atomic_store_relaxed(&From->Size, 0);
   }
 
+  // Forget every quarantined batch without recycling it, so a freshly forked
+  // child does not touch or hand out chunks still shared with its parent.
+  void abandon() {
+    if (List.empty() && getSize() == 0)
+      return;
+    List.clear();
+    atomic_store_relaxed(&Size, 0);
+  }
+
   void enqueueBatch(QuarantineBatch *B) {
     List.push_back(B);
     addToSize(B->Size);
@@ -179,6 +188,7 @@ public:
   uptr getOverheadSize() const { return 0U; }
   void enqueue(UNUSED Callback Cb, UNUSED void *Ptr, UNUSED uptr Size) {}
   void transfer(UNUSED QuarantineCache *From) {}
+  void abandon() {}
   void enqueueBatch(UNUSED QuarantineBatch *B) {}
   QuarantineBatch *dequeueBatch() { return nullptr; }
   void mergeBatches(UNUSED QuarantineCache *ToDeallocate) {}
@@ -245,6 +255,11 @@ public:
     }
     RecycleMutex.lock();
     recycle(0, Cb);
+  }
+
+  void abandon() EXCLUDES(CacheMutex) {
+    ScopedLock L(CacheMutex);
+    Cache.abandon();
   }
 
   void getStats(ScopedString *Str) EXCLUDES(CacheMutex) {
@@ -339,6 +354,7 @@ public:
            UNUSED uptr Size) {}
   void drain(UNUSED CacheT *C, UNUSED Callback Cb) {}
   void drainAndRecycle(UNUSED CacheT *C, UNUSED Callback Cb) {}
+  void abandon() {}
   void getStats(UNUSED ScopedString *Str) const {}
   void disable() {}
   void enable() {}

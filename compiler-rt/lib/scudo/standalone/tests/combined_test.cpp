@@ -935,6 +935,119 @@ SCUDO_TYPED_TEST_SKIP_THREAD_SAFETY(ScudoCombinedTest, ForceCacheDrain) {
   EXPECT_TRUE(Allocator->getQuarantine()->isEmpty());
 }
 
+SCUDO_TYPED_TEST_SKIP_THREAD_SAFETY(ScudoCombinedTest, AbandonFreeLists) {
+  using AllocatorT = typename BaseT::AllocatorT;
+  auto *Allocator = this->Allocator.get();
+  // Test both a size <= quarantine_max_chunk_size (512 in test main) and a
+  // larger primary size that bypasses quarantine (1024). Allocate enough 512B
+  // blocks (> 128 KB thread-local quarantine) to spill into GlobalQuarantine.
+  struct Case {
+    scudo::uptr Size;
+    scudo::uptr Count;
+  };
+  const Case Cases[] = {{512U, 640U}, {1024U, 256U}};
+
+  auto Untag = [&](void *P) {
+    return Allocator->useMemoryTaggingTestOnly() ? scudo::untagPointer(P) : P;
+  };
+
+  for (const Case &C : Cases) {
+    const scudo::uptr Size = C.Size;
+    std::vector<void *> Old;
+    for (scudo::uptr I = 0; I < C.Count; I++) {
+      void *P = Allocator->allocate(Size, Origin);
+      ASSERT_NE(P, nullptr);
+      Old.push_back(P);
+    }
+    // Free half the blocks: depending on Size and config, they land in
+    // thread-local quarantine, global quarantine, TSD caches, or the primary
+    // freelist.
+    std::set<void *> Freed;
+    for (scudo::uptr I = 0; I < Old.size(); I += 2) {
+      Allocator->deallocate(Old[I], Origin);
+      Freed.insert(Untag(Old[I]));
+    }
+    if (Allocator->getQuarantine()->getMaxSize() > 0U && Size == 512U)
+      EXPECT_FALSE(Allocator->getQuarantine()->isEmpty());
+
+    scudo::StatCounters BeforeStats;
+    Allocator->getStats(BeforeStats);
+
+    EXPECT_EQ(Allocator->abandonFreeLists(),
+              AllocatorT::PrimaryT::SupportsAbandonFreeLists);
+
+    scudo::StatCounters AfterStats;
+    Allocator->getStats(AfterStats);
+
+    if (AllocatorT::PrimaryT::SupportsAbandonFreeLists) {
+      {
+        typename AllocatorT::TSDRegistryT::ScopedTSD TSD(
+            *Allocator->getTSDRegistry());
+        EXPECT_TRUE(TSD->getSizeClassAllocator().isEmpty());
+        EXPECT_EQ(TSD->getQuarantineCache().getSize(), 0U);
+      }
+      EXPECT_TRUE(Allocator->getQuarantine()->isEmpty());
+      EXPECT_LT(AfterStats[scudo::StatFree], BeforeStats[scudo::StatFree]);
+    } else {
+      EXPECT_EQ(AfterStats[scudo::StatFree], BeforeStats[scudo::StatFree]);
+    }
+
+    std::vector<void *> New;
+    for (scudo::uptr I = 0; I < 256U; I++) {
+      void *P = Allocator->allocate(Size, Origin);
+      ASSERT_NE(P, nullptr);
+      memset(P, 0x5A, Size);
+      if (AllocatorT::PrimaryT::SupportsAbandonFreeLists)
+        EXPECT_EQ(Freed.count(Untag(P)), 0U);
+      New.push_back(P);
+    }
+
+    for (void *P : New)
+      Allocator->deallocate(P, Origin);
+
+    // Verify iterateOverChunks skips abandoned blocks and still visits live
+    // allocations from before the abandon.
+    std::set<void *> Iterated;
+    std::set<void *> IteratedUntagged;
+    struct IterCtx {
+      std::set<void *> *Tagged;
+      std::set<void *> *Untagged;
+      bool UseMemTag;
+    } Ctx{&Iterated, &IteratedUntagged, Allocator->useMemoryTaggingTestOnly()};
+    Allocator->disable();
+    Allocator->iterateOverChunks(
+        0U, static_cast<scudo::uptr>(-1),
+        [](uintptr_t Base, UNUSED size_t ChunkSize, void *Arg) {
+          auto *C = reinterpret_cast<IterCtx *>(Arg);
+          void *Ptr = reinterpret_cast<void *>(Base);
+          C->Tagged->insert(Ptr);
+          C->Untagged->insert(C->UseMemTag ? scudo::untagPointer(Ptr) : Ptr);
+        },
+        &Ctx);
+    Allocator->enable(/*IsChild=*/false);
+    for (scudo::uptr I = 1; I < Old.size(); I += 2)
+      EXPECT_EQ(Iterated.count(Old[I]), 1U);
+    for (void *P : Freed)
+      EXPECT_EQ(IteratedUntagged.count(P), 0U);
+
+    Allocator->releaseToOS(scudo::ReleaseToOS::ForceAll);
+
+    std::vector<void *> Again;
+    for (scudo::uptr I = 0; I < 512U; I++) {
+      void *P = Allocator->allocate(Size, Origin);
+      ASSERT_NE(P, nullptr);
+      if (AllocatorT::PrimaryT::SupportsAbandonFreeLists)
+        EXPECT_EQ(Freed.count(Untag(P)), 0U);
+      Again.push_back(P);
+    }
+
+    for (void *P : Again)
+      Allocator->deallocate(P, Origin);
+    for (scudo::uptr I = 1; I < Old.size(); I += 2)
+      Allocator->deallocate(Old[I], Origin);
+  }
+}
+
 SCUDO_TYPED_TEST(ScudoCombinedTest, ThreadedCombined) {
   std::mutex Mutex;
   std::condition_variable Cv;

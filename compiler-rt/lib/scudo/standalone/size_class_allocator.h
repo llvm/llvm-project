@@ -95,6 +95,22 @@ template <class SizeClassAllocator> struct SizeClassAllocatorLocalCache {
     DCHECK(isEmpty());
   }
 
+  // Forget every cached block without returning it to the primary, so a
+  // forked child never hands out blocks on pages still shared with its parent.
+  // Skip already-empty classes to avoid dirtying untouched TSD pages. Returns
+  // the number of user bytes forgotten.
+  uptr abandon() {
+    uptr Bytes = 0;
+    for (uptr I = 0; I < NumClasses; ++I) {
+      PerClass *C = &PerClassArray[I];
+      if (C->Count == 0)
+        continue;
+      Bytes += static_cast<uptr>(C->Count) * C->ClassSize;
+      C->Count = 0;
+    }
+    return Bytes;
+  }
+
   void *getBatchClassBlock() {
     void *B = allocate(BatchClassId);
     if (UNLIKELY(!B))
@@ -259,6 +275,14 @@ template <class SizeClassAllocator> struct SizeClassAllocatorNoCache {
     const PerClass *C = &PerClassArray[BatchClassId];
     return C->Count == 0;
   }
+
+  // Only batch class blocks are cached here; they are not counted as free.
+  uptr abandon() {
+    if (PerClassArray[BatchClassId].Count != 0)
+      PerClassArray[BatchClassId].Count = 0;
+    return 0;
+  }
+
   void drain() {
     PerClass *C = &PerClassArray[BatchClassId];
     if (C->Count > 0) {

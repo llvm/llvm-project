@@ -79,6 +79,21 @@ struct TSDRegistrySharedT {
     atomic_store_relaxed(&Initialized, 0);
   }
 
+  // Returns the number of bytes forgotten. NO_THREAD_SAFETY_ANALYSIS is needed
+  // because TSD::lock() is not annotated while getSizeClassAllocator() requires
+  // TSD::Mutex.
+  uptr abandonCaches() NO_THREAD_SAFETY_ANALYSIS {
+    uptr Bytes = 0;
+    u32 TotalTSDs = atomic_load_relaxed(&NumberOfTSDs);
+    for (uptr I = 0; I < TotalTSDs; ++I) {
+      TSDs[I].lock();
+      TSDs[I].getQuarantineCache().abandon();
+      Bytes += TSDs[I].getSizeClassAllocator().abandon();
+      TSDs[I].unlock();
+    }
+    return Bytes;
+  }
+
   void drainCaches(Allocator *Instance) {
     u32 TotalTSDs = atomic_load_relaxed(&NumberOfTSDs);
     for (uptr I = 0; I < TotalTSDs; ++I) {

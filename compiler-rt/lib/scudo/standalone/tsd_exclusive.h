@@ -87,6 +87,21 @@ template <class Allocator> struct TSDRegistryExT {
     atomic_store_relaxed(&Initialized, 0);
   }
 
+  // Only the calling thread's cache and the fallback cache are reachable, so
+  // this must be called while the process is single threaded. Returns the
+  // number of bytes forgotten. NO_THREAD_SAFETY_ANALYSIS is needed because
+  // TSD::lock() is not annotated while getSizeClassAllocator() requires
+  // TSD::Mutex.
+  uptr abandonCaches() NO_THREAD_SAFETY_ANALYSIS {
+    ThreadTSD.getQuarantineCache().abandon();
+    uptr Bytes = ThreadTSD.getSizeClassAllocator().abandon();
+    FallbackTSD.lock();
+    FallbackTSD.getQuarantineCache().abandon();
+    Bytes += FallbackTSD.getSizeClassAllocator().abandon();
+    FallbackTSD.unlock();
+    return Bytes;
+  }
+
   void drainCaches(Allocator *Instance) {
     // We don't have a way to iterate all thread local `ThreadTSD`s. Simply
     // drain the `ThreadTSD` of current thread and `FallbackTSD`.
