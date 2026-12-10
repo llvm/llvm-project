@@ -294,6 +294,12 @@ static bool supportsTransposePropagation(Operation *op) {
          op->hasTrait<OpTrait::tosa::TosaElementwiseOperator>();
 }
 
+// Reordering an all-unit tensor leaves both its shape and its value unchanged.
+static bool isLayoutInvariant(Value value) {
+  auto type = dyn_cast<RankedTensorType>(value.getType());
+  return type && type.hasStaticShape() && type.getNumElements() == 1;
+}
+
 // If successful, collected contains ConstOp, ReshapeOp and TransposeOp as
 // dependency roots, with supported elementwise operations and scalar casts
 // following them in topological order.
@@ -326,6 +332,8 @@ bool TosaReduceTransposes::collectFanIn(Operation *op,
       return false;
 
     for (Value operand : op->getOperands()) {
+      if (isLayoutInvariant(operand))
+        continue;
       // If this is a problem in future, think about alternatives to recursion.
       if (llvm::isa<tosa::MulOp>(op) && operand == op->getOperand(2)) {
         // do not recurse into MulOp's shift operand
@@ -369,6 +377,8 @@ std::optional<Value> TosaReduceTransposes::buildMappedToValue(
   for (Value v : op->getOperands()) {
     if (valuesMap.contains(v)) {
       operands.push_back(valuesMap.at(v));
+    } else if (isLayoutInvariant(v)) {
+      operands.push_back(v);
     } else if (llvm::isa<tosa::MulOp>(op) && v == op->getOperand(2)) {
       // special case for MulOp's shift operand
       operands.push_back(v);
