@@ -878,12 +878,19 @@ def smrd_prefetch : PatFrag <(ops node:$ptr, node:$rw, node:$loc, node:$type),
   }];
 }
 
-def SMRDImm32       : ComplexPattern<iPTR, 2, "SelectSMRDImm32">;
-let WantsRoot = true in {
-  def SMRDImm         : ComplexPattern<iPTR, 2, "SelectSMRDImm">;
-  def SMRDSgpr        : ComplexPattern<iPTR, 3, "SelectSMRDSgpr", [], [], -3>;
-  def SMRDSgprImm     : ComplexPattern<iPTR, 4, "SelectSMRDSgprImm", [], []>;
+// For dword and wider non-buffer loads, preserve carries from the low two
+// address bits by folding only dword-aligned offset parts.
+multiclass SMRDAddrPatterns<string kind> {
+  defvar arg = "<SMRDKind::" # kind # ">";
+  def Imm : ComplexPattern<iPTR, 2, "SelectSMRDImm" # arg>;
+  let WantsRoot = true in {
+    def Sgpr : ComplexPattern<iPTR, 3, "SelectSMRDSgpr" # arg, [], [], -3>;
+    def SgprImm : ComplexPattern<iPTR, 4, "SelectSMRDSgprImm" # arg>;
+  }
 }
+defm SMRD : SMRDAddrPatterns<"NonBuffer">;
+defm SMRDDword : SMRDAddrPatterns<"NonBufferDword">;
+def SMRDImm32       : ComplexPattern<iPTR, 2, "SelectSMRDImm32">;
 def SMRDBufferImm   : ComplexPattern<iPTR, 1, "SelectSMRDBufferImm">;
 def SMRDBufferImm32 : ComplexPattern<iPTR, 1, "SelectSMRDBufferImm32">;
 def SMRDBufferSgprImm : ComplexPattern<iPTR, 2, "SelectSMRDBufferSgprImm">;
@@ -907,7 +914,7 @@ multiclass SMRD_Patterns <string Instr, ValueType vt, PatFrag frag,
                           bit immci = true, string suffix = ""> {
   // 1. IMM offset
   def : GCNPat <
-    (frag (SMRDImm i64:$sbase, i32:$offset)),
+    (frag (SMRDDwordImm i64:$sbase, i32:$offset)),
     (vt (!cast<SM_Pseudo>(Instr#"_IMM"#suffix) $sbase, $offset, 0))>;
 
   // 2. 32-bit IMM offset on CI
@@ -919,19 +926,19 @@ multiclass SMRD_Patterns <string Instr, ValueType vt, PatFrag frag,
 
   // 3. SGPR offset
   def : GCNPat <
-    (frag (SMRDSgpr i64:$sbase, i32:$soffset)),
+    (frag (SMRDDwordSgpr i64:$sbase, i32:$soffset)),
     (vt (!cast<SM_Pseudo>(Instr#"_SGPR"#suffix) $sbase, $soffset, 0))> {
     let SubtargetPredicate = isNotGFX9Plus;
   }
   def : GCNPat <
-    (frag (SMRDSgpr i64:$sbase, i32:$soffset, CPol:$cpol)),
+    (frag (SMRDDwordSgpr i64:$sbase, i32:$soffset, CPol:$cpol)),
     (vt (!cast<SM_Pseudo>(Instr#"_SGPR_IMM"#suffix) $sbase, $soffset, 0, $cpol))> {
     let SubtargetPredicate = isGFX9Plus;
   }
 
   // 4. SGPR+IMM offset
   def : GCNPat <
-    (frag (SMRDSgprImm i64:$sbase, i32:$soffset, i32:$offset, CPol:$cpol)),
+    (frag (SMRDDwordSgprImm i64:$sbase, i32:$soffset, i32:$offset, CPol:$cpol)),
     (vt (!cast<SM_Pseudo>(Instr#"_SGPR_IMM"#suffix) $sbase, $soffset, $offset, $cpol))> {
     let SubtargetPredicate = isGFX9Plus;
   }

@@ -190,30 +190,40 @@ private:
                            SDValue &SAddr, SDValue &Offset,
                            SDValue &CPol) const;
 
+  enum class SMRDKind { NonBuffer, NonBufferDword, Buffer };
   bool SelectSMRDOffset(SDNode *N, SDValue ByteOffsetNode, SDValue *SOffset,
-                        SDValue *Offset, bool Imm32Only = false,
-                        bool IsBuffer = false, bool HasSOffset = false,
-                        int64_t ImmOffset = 0,
+                        SDValue *Offset, bool Imm32Only, SMRDKind Kind,
+                        bool HasSOffset = false, int64_t ImmOffset = 0,
                         bool *ScaleOffset = nullptr) const;
   SDValue Expand32BitAddress(SDValue Addr) const;
   bool SelectSMRDBaseOffset(SDNode *N, SDValue Addr, SDValue &SBase,
-                            SDValue *SOffset, SDValue *Offset,
-                            bool Imm32Only = false, bool IsBuffer = false,
-                            bool HasSOffset = false, int64_t ImmOffset = 0,
+                            SDValue *SOffset, SDValue *Offset, bool Imm32Only,
+                            SMRDKind Kind, bool HasSOffset = false,
+                            int64_t ImmOffset = 0,
                             bool *ScaleOffset = nullptr) const;
   bool SelectSMRD(SDNode *N, SDValue Addr, SDValue &SBase, SDValue *SOffset,
-                  SDValue *Offset, bool Imm32Only = false,
+                  SDValue *Offset, SMRDKind Kind, bool Imm32Only = false,
                   bool *ScaleOffset = nullptr) const;
-  bool SelectSMRDImm(SDNode *N, SDValue Addr, SDValue &SBase,
-                     SDValue &Offset) const;
+  template <SMRDKind Kind>
+  bool SelectSMRDImm(SDValue Addr, SDValue &SBase, SDValue &Offset) const {
+    return SelectSMRD(nullptr, Addr, SBase, nullptr, &Offset, Kind);
+  }
   bool SelectSMRDImm32(SDValue Addr, SDValue &SBase, SDValue &Offset) const;
   bool SelectScaleOffset(SDNode *N, SDValue &Offset, bool IsSigned,
                          bool IsSMEM = false) const;
+  bool SelectSMRDSgpr(SMRDKind Kind, SDNode *N, SDValue Addr, SDValue &SBase,
+                      SDValue &SOffset, SDValue *Offset, SDValue &CPol) const;
+  template <SMRDKind Kind>
   bool SelectSMRDSgpr(SDNode *N, SDValue Addr, SDValue &SBase, SDValue &SOffset,
-                      SDValue &CPol) const;
+                      SDValue &CPol) const {
+    return SelectSMRDSgpr(Kind, N, Addr, SBase, SOffset, nullptr, CPol);
+  }
+  template <SMRDKind Kind>
   bool SelectSMRDSgprImm(SDNode *N, SDValue Addr, SDValue &SBase,
                          SDValue &SOffset, SDValue &Offset,
-                         SDValue &CPol) const;
+                         SDValue &CPol) const {
+    return SelectSMRDSgpr(Kind, N, Addr, SBase, SOffset, &Offset, CPol);
+  }
   bool SelectSMRDBufferImm(SDValue N, SDValue &Offset) const;
   bool SelectSMRDBufferImm32(SDValue N, SDValue &Offset) const;
   bool SelectSMRDBufferSgprImm(SDValue N, SDValue &SOffset,
