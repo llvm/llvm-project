@@ -6337,6 +6337,21 @@ KnownFPClass SelectionDAG::computeKnownFPClass(SDValue Op,
       Known.fneg();
       break;
     }
+    case ISD::FSQRT: {
+      FPClassTest InterestedSrcs = InterestedClasses;
+      if (InterestedClasses & fcNan)
+        InterestedSrcs |= KnownFPClass::OrderedLessThanZeroMask;
+
+      KnownFPClass KnownSrc = computeKnownFPClass(
+          Op.getOperand(0), DemandedElts, InterestedSrcs, Depth + 1);
+
+      const fltSemantics &FltSem =
+          Op.getValueType().getScalarType().getFltSemantics();
+      DenormalMode Mode = getMachineFunction().getDenormalMode(FltSem);
+
+      Known = KnownFPClass::sqrt(KnownSrc, Mode);
+      break;
+    }
     case ISD::BUILD_VECTOR: {
       assert(!VT.isScalableVector());
       bool First = true;
