@@ -445,8 +445,8 @@ lldb::SBType SBModule::FindFirstType(const char *name_cstr) {
 
   ModuleSP module_sp(GetSP());
   if (name_cstr && module_sp) {
-    ConstString name(name_cstr);
-    TypeQuery query(name.GetStringRef(), TypeQueryOptions::e_find_one);
+    llvm::StringRef name(name_cstr);
+    TypeQuery query(name, TypeQueryOptions::e_find_one);
     TypeResults results;
     module_sp->FindTypes(query, results);
     TypeSP type_sp = results.GetFirstType();
@@ -495,7 +495,7 @@ lldb::SBTypeList SBModule::FindTypes(const char *type) {
     TypeResults results;
     module_sp->FindTypes(query, results);
     if (results.GetTypeMap().Empty()) {
-      ConstString name(type);
+      llvm::StringRef name(type);
       auto type_system_or_err =
           module_sp->GetTypeSystemForLanguage(eLanguageTypeC);
       if (auto err = type_system_or_err.takeError()) {
