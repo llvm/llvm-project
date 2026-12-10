@@ -101,8 +101,12 @@ size_t __count_and_cache_adjacent_inequality(
   return __occupied_count;
 }
 
+// Used solely to distinguish real iterators from dummies that should be skipped.
+struct __void_iterator_tag {};
+
 // Copies the elements from [first, last) into [__out_true, ...) and [__optional_out_false, ...) depending on the flag
-// values in the bitset. In case `__optional_out_false` is `__empty`, the `false` branch is dropped entirely.
+// values in the bitset. In case `__optional_out_false` is `__void_iterator_tag`, the `false` branch is dropped
+// entirely.
 template <class _RandomAccessIterator, class _RandomAccessOutputIterator1, class _OptionalRandomAccessOutputIterator2>
 void __flagged_copy(_RandomAccessIterator __first,
                     _RandomAccessIterator __last,
@@ -112,7 +116,7 @@ void __flagged_copy(_RandomAccessIterator __first,
                     __bitset_view __bitset) {
   if (__true_count == 0) [[__unlikely__]] {
     // Edge case: all elements go into `__optional_out_false` if it's not a fake stub.
-    if constexpr (!is_same_v<_OptionalRandomAccessOutputIterator2, __empty>)
+    if constexpr (!is_same_v<_OptionalRandomAccessOutputIterator2, __void_iterator_tag>)
       std::copy(__first, __last, __optional_out_false);
     return;
   }
@@ -127,7 +131,7 @@ void __flagged_copy(_RandomAccessIterator __first,
     if (__bitset.__test(__local_idx)) {
       *__out_true = *__it;
       ++__out_true;
-    } else if constexpr (!is_same_v<_OptionalRandomAccessOutputIterator2, __empty>) {
+    } else if constexpr (!is_same_v<_OptionalRandomAccessOutputIterator2, __void_iterator_tag>) {
       *__optional_out_false = *__it;
       ++__optional_out_false;
     }
@@ -162,7 +166,7 @@ optional<size_t> __parallel_flagged_copy(
 
   // Advances an iterator by the specified distance in case it's not a fake stub, otherwise returns the dummy as-is.
   auto __advance = [](_OptionalRandomAccessOutputIterator2 __iter, size_t __distance) {
-    if constexpr (is_same_v<_OptionalRandomAccessOutputIterator2, __empty>)
+    if constexpr (is_same_v<_OptionalRandomAccessOutputIterator2, __void_iterator_tag>)
       return __iter;
     else
       return __iter + __distance;
@@ -282,7 +286,7 @@ struct __copy_if<__statpart_backend_tag, _ExecutionPolicy> {
           std::move(__first),
           std::move(__last),
           __result,
-          __empty{},
+          __statpart::__void_iterator_tag{},
           [&](_ForwardIterator1 __f, _ForwardIterator1 __l, __statpart::__bitset_view __bs) {
             return __statpart::__count_and_cache_predicate_results(__f, __l, __pred, __bs);
           });
@@ -313,7 +317,7 @@ struct __unique_copy<__statpart_backend_tag, _ExecutionPolicy> {
           std::next(__first),
           std::move(__last),
           std::next(__result),
-          __empty{},
+          __statpart::__void_iterator_tag{},
           [&](_ForwardIterator1 __f, _ForwardIterator1 __l, __statpart::__bitset_view __bs) {
             return __statpart::__count_and_cache_adjacent_inequality(__f, __l, __pred, __bs);
           });
