@@ -455,5 +455,3 @@ clang: warning: diagnostic formatting in SARIF mode is currently unstable [-Wsar
   ],
   "version": "[SARIF version]"
 }
-
-2 warnings and 7 errors generated.
