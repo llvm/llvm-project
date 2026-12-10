@@ -186,6 +186,42 @@ unsigned RISCVSubtarget::getMaxBuildIntsCost() const {
              : getLoadLatency() + 1;
 }
 
+unsigned RISCVSubtarget::getXSfmmMaxTE() const {
+  // Without the option the maximum TE is unknown.
+  if (!CLOpts.xsfmm_max_te)
+    return 0;
+  // The maximum TE can't be less than the TE of the selected xsfmm*t extension.
+  if (*CLOpts.xsfmm_max_te < XSfmmTE)
+    reportFatalUsageError("riscv-xsfmm-max-te must be at least the TE of the "
+                          "selected xsfmm*t extension");
+  return *CLOpts.xsfmm_max_te;
+}
+
+unsigned RISCVSubtarget::getXSfmmMinRowLMUL(unsigned Log2SEW,
+                                            unsigned TWiden) const {
+  unsigned SEW = 1U << Log2SEW;
+  unsigned TEW = SEW * TWiden;
+  // The maximum K dimension depends on SEW.
+  unsigned KMax = SEW == 8 ? 4 : SEW == 16 ? 2 : 1;
+  // LMUL = min(8/KMAX, 8/TWIDEN, ceil(ETE/EVE)). The first two terms don't
+  // depend on the configuration.
+  unsigned Cap = std::min(8 / KMax, 8 / TWiden);
+
+  // Without a known TE or VLEN we can't do better than the cap. This can be
+  // called without the V extension, e.g. when GlobalISel computes the available
+  // features for every function.
+  unsigned MaxTE = getXSfmmMaxTE();
+  if (MaxTE == 0 || !hasVInstructions())
+    return Cap;
+  unsigned MinVLen = getRealMinVLen();
+  if (MinVLen == 0)
+    return Cap;
+
+  unsigned ETE = TEW < 64 ? MaxTE : MaxTE / 2;
+  unsigned EVE = MinVLen / SEW;
+  return std::min(Cap, divideCeil(ETE, EVE));
+}
+
 unsigned RISCVSubtarget::getMispredictionPenalty() const {
   return CLOpts.sched_mispredict_penalty.value_or(
       getSchedModel().MispredictPenalty);

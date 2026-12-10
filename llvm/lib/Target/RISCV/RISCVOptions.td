@@ -86,6 +86,8 @@ defm : ValueField<"riscv-sched-mispredict-penalty", "std::optional<unsigned>", "
   "Override the mispredict penalty (in cycles) in the scheduler model. A non-negative value overrides the target default">;
 defm : BoolField<"riscv-use-aa", "true",
   "Enable the use of AA during codegen">;
+defm : ValueField<"riscv-xsfmm-max-te", "std::optional<unsigned>", "std::nullopt",
+  "Set the maximum TE for Xsfmm">;
 
 // RISCVTargetMachine.cpp
 defm : BoolField<"riscv-enable-cfi-instr-inserter", "false",

@@ -408,6 +408,18 @@ public:
   // pool if exceeded.
   unsigned getMaxBuildIntsCost() const;
 
+  /// The maximum TE (tile edge) that Xsfmm may use from riscv-xsfmm-max-te. It
+  /// must be at least the TE of the selected xsfmm*t extension (a smaller value
+  /// is a fatal error). 0 if the option isn't specified, in which case the
+  /// maximum TE is unknown.
+  unsigned getXSfmmMaxTE() const;
+
+  /// The smallest LMUL (1, 2, 4 or 8) for the vector register group holding
+  /// one row of an Xsfmm matrix operand or tile row that is guaranteed to be
+  /// at least as large as the LMUL the hardware will use. Derived from the
+  /// vset[i]vl[i] LMUL rule using the largest TE and smallest VLEN.
+  unsigned getXSfmmMinRowLMUL(unsigned Log2SEW, unsigned TWiden) const;
+
   unsigned getMispredictionPenalty() const override;
   unsigned getLoadLatency() const override;
 

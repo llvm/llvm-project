@@ -3247,6 +3247,18 @@ void RISCVDAGToDAGISel::Select(SDNode *Node) {
       SDValue TWidenOp = Node->getOperand(ConfigIdx + 3);
       SDValue Chain = Node->getOperand(0);
 
+      // The LMUL of a row must be at least the LMUL the hardware will use. This
+      // is only a restriction when the row is a whole vector of the intrinsic.
+      if (NumVecs > 1 || (IsFF && Log2SEW >= 5)) {
+        unsigned RowLMul = RISCVVType::decodeVLMUL(LMul).first;
+        unsigned MinLMul = Subtarget->getXSfmmMinRowLMUL(
+            Log2SEW, TWidenOp->getAsZExtVal());
+        if (RowLMul < MinLMul)
+          reportFatalUsageError(
+              "sf.mm operand LMUL is smaller than the LMUL required by the "
+              "maximum TE and minimum VLEN");
+      }
+
       // sf.mm.f.f with sew=32, twiden=2 is invalid
       if (IsFF && Log2SEW == 5 && TWidenOp->getAsZExtVal() == 2)
         reportFatalUsageError("sf.mm.f.f doesn't support (sew=32, twiden=2)");

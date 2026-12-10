@@ -524,12 +524,16 @@ foreach vti = [VI8M1, VI8M2, VI8M8,
                VF32M1, VF32M2, VF32M4, VF32M8,
                VI64M1, VI64M2, VI64M4, VI64M8,
                VF64M1, VF64M2, VF64M4, VF64M8] in {
-  def : VPatXSfmmTileMove_T_V<"int_riscv_sf_vtmv_t_v",
-                              "PseudoSF_VTMV_T_V_" # vti.LMul.MX, vti.Vector,
-                              vti.LMul.vrclass, vti.Log2SEW>;
-  def : VPatXSfmmTileMove_V_T<"int_riscv_sf_vtmv_v_t",
-                              "PseudoSF_VTMV_V_T_" # vti.LMul.MX, vti.Vector,
-                              vti.Log2SEW>;
+  // The LMUL must be at least what the hardware will use for the largest TE.
+  let Predicates = [Predicate<"Subtarget->getXSfmmMinRowLMUL(" # vti.Log2SEW #
+                              ", 1) * 8 <= " # vti.LMul.octuple>] in {
+    def : VPatXSfmmTileMove_T_V<"int_riscv_sf_vtmv_t_v",
+                                "PseudoSF_VTMV_T_V_" # vti.LMul.MX, vti.Vector,
+                                vti.LMul.vrclass, vti.Log2SEW>;
+    def : VPatXSfmmTileMove_V_T<"int_riscv_sf_vtmv_v_t",
+                                "PseudoSF_VTMV_V_T_" # vti.LMul.MX, vti.Vector,
+                                vti.Log2SEW>;
+  }
 }
 
 def : VPatXSfmmVTDiscard<"int_riscv_sf_vtdiscard", "PseudoSF_VTDISCARD">;
