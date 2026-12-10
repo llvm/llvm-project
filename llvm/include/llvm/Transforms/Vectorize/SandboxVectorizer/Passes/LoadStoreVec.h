@@ -96,7 +96,7 @@ class LLVM_ABI LoadStoreVec final : public RegionPass {
 
   /// Checks legality of vectorization and \returns the vector type on success,
   /// nullopt otherwise.
-  std::optional<Type *> canVectorize(BndlRef<Instruction *> Bndl);
+  std::optional<Type *> canVectorize(BndlRef<Value *> Bndl);
 
   /// Builds a single vector load out of \p Loads. \returns the new load.
   LoadInst *createVectorLoad(BndlRef<Instruction *> Loads);

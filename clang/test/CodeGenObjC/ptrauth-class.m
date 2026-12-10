@@ -29,7 +29,7 @@ void setTestStructIsa(struct TestStruct *t, Class c) {
   // CHECK: [[T_ADDR:%.*]] = alloca ptr, align 8
   // CHECK: [[C_ADDR:%.*]] = alloca ptr, align 8
   // CHECK: store ptr %c, ptr [[C_ADDR]], align 8
-  // CHECK: [[ISA_SLOT:%.*]] = getelementptr inbounds nuw %struct.TestStruct, ptr %0, i32 0, i32 0
+  // CHECK: [[ISA_SLOT:%.*]] = getelementptr inbounds nuw i8, ptr %0, i64 0
   // CHECK: [[C:%.*]] = load ptr, ptr %c.addr, align 8
   // CHECK: [[CAST_ISA_SLOT:%.*]] = ptrtoint ptr [[ISA_SLOT]] to i64
   // CHECK: [[BLENDED_VALUE:%.*]] = call i64 @llvm.ptrauth.blend(i64 [[CAST_ISA_SLOT]], i64 1234)
@@ -59,7 +59,7 @@ Class getTestStructIsa(struct TestStruct *t) {
   return t->isa;
   // CHECK: [[T_ADDR:%.*]] = alloca ptr, align 8
   // CHECK: [[T_VALUE:%.*]] = load ptr, ptr [[T_ADDR]], align 8
-  // CHECK: [[ISA_SLOT:%.*]] = getelementptr inbounds nuw %struct.TestStruct, ptr [[T_VALUE]], i32 0, i32 0
+  // CHECK: [[ISA_SLOT:%.*]] = getelementptr inbounds nuw i8, ptr [[T_VALUE]], i64 0
   // CHECK: [[ISA_VALUE:%.*]] = load ptr, ptr [[ISA_SLOT]], align 8
   // CHECK: [[CAST_ISA_SLOT:%.*]] = ptrtoint ptr %isa to i64
   // CHECK: [[BLENDED_VALUE:%.*]] = call i64 @llvm.ptrauth.blend(i64 [[CAST_ISA_SLOT]], i64 1234)
