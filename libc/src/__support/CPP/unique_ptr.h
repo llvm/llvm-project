@@ -57,7 +57,7 @@ template <typename T> struct default_delete<T[]> {
 
 /// A smart pointer that owns and manages another object through a pointer.
 template <typename T, typename Deleter = default_delete<T>>
-class LIBC_TRIVIAL_ABI LIBC_GSL_OWNER unique_ptr {
+class LIBC_TRIVIAL_ABI unique_ptr {
   T *ptr = nullptr;
   LIBC_NO_UNIQUE_ADDRESS Deleter deleter;
 
@@ -111,12 +111,9 @@ public:
 
   LIBC_INLINE ~unique_ptr() { reset(); }
 
-  LIBC_INLINE constexpr pointer get() const LIBC_LIFETIMEBOUND { return ptr; }
-  LIBC_INLINE constexpr deleter_type &get_deleter() LIBC_LIFETIMEBOUND {
-    return deleter;
-  }
-  LIBC_INLINE constexpr const deleter_type &
-  get_deleter() const LIBC_LIFETIMEBOUND {
+  LIBC_INLINE constexpr pointer get() const { return ptr; }
+  LIBC_INLINE constexpr deleter_type &get_deleter() { return deleter; }
+  LIBC_INLINE constexpr const deleter_type &get_deleter() const {
     return deleter;
   }
 
@@ -138,11 +135,11 @@ public:
   }
 
   LIBC_INLINE constexpr typename add_lvalue_reference<T>::type
-  operator*() const LIBC_LIFETIMEBOUND {
+  operator*() const {
     LIBC_ASSERT(ptr != nullptr);
     return *ptr;
   }
-  LIBC_INLINE constexpr pointer operator->() const LIBC_LIFETIMEBOUND {
+  LIBC_INLINE constexpr pointer operator->() const {
     LIBC_ASSERT(ptr != nullptr);
     return ptr;
   }
@@ -150,7 +147,7 @@ public:
 
 /// A smart pointer that owns and manages an array of objects through a pointer.
 template <typename T, typename Deleter>
-class LIBC_TRIVIAL_ABI LIBC_GSL_OWNER unique_ptr<T[], Deleter> {
+class LIBC_TRIVIAL_ABI unique_ptr<T[], Deleter> {
   T *ptr = nullptr;
   LIBC_NO_UNIQUE_ADDRESS Deleter deleter;
 
@@ -185,12 +182,9 @@ public:
 
   LIBC_INLINE ~unique_ptr() { reset(); }
 
-  LIBC_INLINE constexpr pointer get() const LIBC_LIFETIMEBOUND { return ptr; }
-  LIBC_INLINE constexpr deleter_type &get_deleter() LIBC_LIFETIMEBOUND {
-    return deleter;
-  }
-  LIBC_INLINE constexpr const deleter_type &
-  get_deleter() const LIBC_LIFETIMEBOUND {
+  LIBC_INLINE constexpr pointer get() const { return ptr; }
+  LIBC_INLINE constexpr deleter_type &get_deleter() { return deleter; }
+  LIBC_INLINE constexpr const deleter_type &get_deleter() const {
     return deleter;
   }
 
@@ -211,7 +205,7 @@ public:
       deleter(old_ptr);
   }
 
-  LIBC_INLINE constexpr T &operator[](size_t i) const LIBC_LIFETIMEBOUND {
+  LIBC_INLINE constexpr T &operator[](size_t i) const {
     LIBC_ASSERT(ptr != nullptr);
     return ptr[i];
   }

@@ -311,6 +311,7 @@ add_header_library(
     tuple.h
   DEPENDS
     .utility
+    libc.src.__support.macros.attributes
 )
 
 add_header_library(

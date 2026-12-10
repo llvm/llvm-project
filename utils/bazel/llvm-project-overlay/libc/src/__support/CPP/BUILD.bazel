@@ -118,6 +118,7 @@ libc_support_library(
     deps = [
         ":type_traits",
         ":utility",
+        "//libc/src/__support/macros:attributes",
     ],
 )
 

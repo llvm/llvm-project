@@ -33,7 +33,7 @@ public:
 
 template <class T> explicit unexpected(T) -> unexpected<T>;
 
-template <class T, class E> class expected {
+template <class T, class E> class LIBC_GSL_OWNER expected {
   union {
     T exp;
     E unexp;
@@ -101,7 +101,7 @@ public:
   }
 };
 
-template <class E> class expected<void, E> {
+template <class E> class LIBC_GSL_OWNER expected<void, E> {
   union {
     char dummy;
     E unexp;

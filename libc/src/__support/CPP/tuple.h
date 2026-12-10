@@ -16,6 +16,7 @@
 
 #include "src/__support/CPP/type_traits/decay.h"
 #include "src/__support/CPP/utility/integer_sequence.h"
+#include "src/__support/macros/attributes.h"
 
 namespace LIBC_NAMESPACE_DECL {
 namespace cpp {
@@ -24,7 +25,7 @@ template <typename... Ts> struct tuple;
 template <> struct tuple<> {};
 
 template <typename Head, typename... Tail>
-struct tuple<Head, Tail...> : tuple<Tail...> {
+struct LIBC_GSL_OWNER tuple<Head, Tail...> : tuple<Tail...> {
   Head head;
 
   LIBC_INLINE constexpr tuple() = default;
@@ -39,11 +40,18 @@ struct tuple<Head, Tail...> : tuple<Tail...> {
   LIBC_INLINE constexpr tuple(const Head &h, const Tail &...t)
       : tuple<Tail...>(t...), head(h) {}
 
-  LIBC_INLINE constexpr Head &get_head() { return head; }
-  LIBC_INLINE constexpr const Head &get_head() const { return head; }
+  LIBC_INLINE constexpr Head &get_head() LIBC_LIFETIMEBOUND { return head; }
+  LIBC_INLINE constexpr const Head &get_head() const LIBC_LIFETIMEBOUND {
+    return head;
+  }
 
-  LIBC_INLINE constexpr tuple<Tail...> &get_tail() { return *this; }
-  LIBC_INLINE constexpr const tuple<Tail...> &get_tail() const { return *this; }
+  LIBC_INLINE constexpr tuple<Tail...> &get_tail() LIBC_LIFETIMEBOUND {
+    return *this;
+  }
+  LIBC_INLINE constexpr const tuple<Tail...> &
+  get_tail() const LIBC_LIFETIMEBOUND {
+    return *this;
+  }
 };
 
 template <typename... Ts> LIBC_INLINE constexpr auto make_tuple(Ts &&...args) {
@@ -54,28 +62,30 @@ template <typename... Ts> LIBC_INLINE constexpr auto tie(Ts &...args) {
 }
 
 template <size_t Idx, typename Head, typename... Tail>
-LIBC_INLINE constexpr auto &get(tuple<Head, Tail...> &t) {
+LIBC_INLINE constexpr auto &get(tuple<Head, Tail...> &t LIBC_LIFETIMEBOUND) {
   if constexpr (Idx == 0)
     return t.get_head();
   else
     return get<Idx - 1>(t.get_tail());
 }
 template <size_t Idx, typename Head, typename... Tail>
-LIBC_INLINE constexpr const auto &get(const tuple<Head, Tail...> &t) {
+LIBC_INLINE constexpr const auto &
+get(const tuple<Head, Tail...> &t LIBC_LIFETIMEBOUND) {
   if constexpr (Idx == 0)
     return t.get_head();
   else
     return get<Idx - 1>(t.get_tail());
 }
 template <size_t Idx, typename Head, typename... Tail>
-LIBC_INLINE constexpr auto &&get(tuple<Head, Tail...> &&t) {
+LIBC_INLINE constexpr auto &&get(tuple<Head, Tail...> &&t LIBC_LIFETIMEBOUND) {
   if constexpr (Idx == 0)
     return static_cast<Head &&>(t.get_head());
   else
     return get<Idx - 1>(static_cast<tuple<Tail...> &&>(t.get_tail()));
 }
 template <size_t Idx, typename Head, typename... Tail>
-LIBC_INLINE constexpr const auto &&get(const tuple<Head, Tail...> &&t) {
+LIBC_INLINE constexpr const auto &&
+get(const tuple<Head, Tail...> &&t LIBC_LIFETIMEBOUND) {
   if constexpr (Idx == 0)
     return static_cast<const Head &&>(t.get_head());
   else
