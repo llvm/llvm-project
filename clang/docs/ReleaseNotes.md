@@ -455,6 +455,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `-fdiagnostics-format=sarif` is passed
   (#GH233241).
 
+- In SARIF output, the artifact that corresponds to the file being compiled
+  now has the role "analysisTarget".
+
+- In SARIF mode, when no diagnostics are emitted, a "analysisTarget" artifact
+  is still emitted, indicating the file being compiled.
+
 - Updates Unicode Names data to Unicode 18.0 (from Unicode 18.0 Beta).
 
 - `clang-scan-deps` now reports the directories whose listing a module depends

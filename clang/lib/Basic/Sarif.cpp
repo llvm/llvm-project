@@ -228,8 +228,11 @@ SarifDocumentWriter::createPhysicalLocation(const CharSourceRange &R) {
     uint32_t Idx = static_cast<uint32_t>(CurrentArtifacts.size());
     const SarifArtifactLocation &Location =
         SarifArtifactLocation::create(FileURI).setIndex(Idx);
+    const char *Role = SourceMgr.isMainFile(FE->getFileEntry())
+                           ? "analysisTarget"
+                           : "resultFile";
     const SarifArtifact &Artifact = SarifArtifact::create(Location)
-                                        .setRoles({"resultFile"})
+                                        .setRoles({Role})
                                         .setLength(FE->getSize())
                                         .setMimeType("text/plain");
     auto StatusIter = CurrentArtifacts.insert({FileURI, Artifact});
@@ -296,6 +299,14 @@ void SarifDocumentWriter::endRun() {
   }
   json::Object &Driver = *Tool.getObject("driver");
   Driver["rules"] = std::move(Rules);
+
+  // Make sure there is an artifact with the "analysisTarget" role even if
+  // no diagnostics were emitted.
+  if (CurrentArtifacts.empty() && SourceMgr.getMainFileID().isValid()) {
+    SourceLocation Loc =
+        SourceMgr.getLocForStartOfFile(SourceMgr.getMainFileID());
+    createPhysicalLocation(CharSourceRange::getCharRange(Loc, Loc));
+  }
 
   // Flush all the artifacts.
   json::Object &Run = getCurrentRun();

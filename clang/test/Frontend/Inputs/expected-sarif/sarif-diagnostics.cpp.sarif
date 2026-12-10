@@ -13,7 +13,7 @@ clang: warning: diagnostic formatting in SARIF mode is currently unstable [-Wsar
           },
           "mimeType": "text/plain",
           "roles": [
-            "resultFile"
+            "analysisTarget"
           ]
         }
       ],
