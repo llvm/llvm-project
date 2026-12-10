@@ -1545,3 +1545,34 @@ module {
   }
 #-}
 ```
+
+### Reproducer Generation Without a Crash
+
+A reproducer can also be generated unconditionally, before each run of a pass
+manager, via `PassManager::enableReproducerGeneration` or via the command line
+flag `mlir-generate-reproducer`. This is useful to extract the input and the
+pipeline of a compiler that embeds MLIR, so that it can be replayed with
+`mlir-opt -run-reproducer`. The reproducer has the same form as a crash
+reproducer and contains the IR before any pass was run. The run fails if the
+reproducer cannot be written.
+
+A process may run several pass managers, or the same one several times:
+
+*   When given a filename, the first reproducer written to this filename in the
+    process overwrites the file. The following ones are written to
+    `<filename>.1`, `<filename>.2`, etc. Numbered files that already exist are
+    never overwritten, they are skipped instead: remove the files left by a
+    previous invocation to get consecutive numbers.
+*   When given `-`, the reproducers are written to stdout, separated by the
+    `// -----` split marker. They can be replayed together with
+    `mlir-opt --split-input-file -run-reproducer`. Redirect the regular output
+    of the tool elsewhere, as it would otherwise be interleaved with the
+    reproducers.
+
+A `ReproducerStreamFactory` can be provided instead of a filename.
+`makeReproducerStreamFactory` creates a factory writing every reproducer to a
+given stream, separated by split markers. Copies of this factory share their
+state and can be installed on multiple pass managers.
+
+A pass that isn't registered has no name in the textual pipeline: a warning is
+emitted when the pipeline contains one, as the reproducer won't replay as-is.

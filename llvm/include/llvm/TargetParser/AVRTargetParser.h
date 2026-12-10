@@ -14,14 +14,20 @@
 #ifndef LLVM_TARGETPARSER_AVRTARGETPARSER_H
 #define LLVM_TARGETPARSER_AVRTARGETPARSER_H
 
+#include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Error.h"
+#include <optional>
 #include <string>
 
 namespace llvm {
 namespace AVR {
 
 LLVM_ABI Expected<std::string> getFeatureSetFromEFlag(const unsigned EFlag);
+
+/// Returns the features the AVR device or device family \p CPU has, including
+/// the ones implied by its family, or std::nullopt if \p CPU is unknown.
+LLVM_ABI std::optional<StringMap<bool>> getCPUFeatures(StringRef CPU);
 
 } // namespace AVR
 } // namespace llvm

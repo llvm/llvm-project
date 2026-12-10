@@ -174,8 +174,8 @@ void Preprocessor::HandlePragmaDirective(PragmaIntroducer Introducer) {
   PragmaHandlers->HandlePragma(*this, Introducer, Tok);
 
   // If the pragma handler didn't read the rest of the line, consume it now.
-  if ((CurTokenLexer && CurTokenLexer->isParsingPreprocessorDirective())
-   || (CurPPLexer && CurPPLexer->ParsingPreprocessorDirective))
+  if ((CurTokenLexer && CurTokenLexer->isParsingPreprocessorDirective()) ||
+      (CurLexer && CurLexer->ParsingPreprocessorDirective))
     DiscardUntilEndOfDirective();
 }
 
@@ -426,7 +426,14 @@ void Preprocessor::HandlePragmaOnce(Token &OnceTok) {
 }
 
 void Preprocessor::HandlePragmaMark(Token &MarkTok) {
-  assert(CurPPLexer && "No current lexer?");
+  if (!CurLexer) {
+    assert(CurTokenLexer && CurTokenLexer->isParsingPreprocessorDirective() &&
+           "Expected a pragma token stream");
+    // __pragma uses a captured token stream, so there is no character lexer
+    // from which to read the uninterpreted text. HandlePragmaDirective will
+    // discard the remaining tokens.
+    return;
+  }
 
   SmallString<64> Buffer;
   CurLexer->ReadToEndOfLine(&Buffer);
@@ -444,9 +451,11 @@ void Preprocessor::HandlePragmaPoison() {
     // This avoids errors on code like:
     //   #pragma GCC poison X
     //   #pragma GCC poison X
-    if (CurPPLexer) CurPPLexer->LexingRawMode = true;
+    if (CurLexer)
+      CurLexer->LexingRawMode = true;
     LexUnexpandedToken(Tok);
-    if (CurPPLexer) CurPPLexer->LexingRawMode = false;
+    if (CurLexer)
+      CurLexer->LexingRawMode = false;
 
     // If we reached the end of line, we're done.
     if (Tok.is(tok::eod)) return;

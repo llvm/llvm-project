@@ -312,3 +312,21 @@ func.func @test_declare_deviceptr_arg_in_parallel(%arg0: memref<?xi8>) {
 // CHECK: acc.declare_exit token(%[[TOKEN]]) dataOperands(%[[DEVPTR]] : memref<10xf32>)
 // CHECK-NOT: acc.copyin
 // CHECK-NOT: acc.copyout
+
+// -----
+
+// A variable that is neither a scalar nor an aggregate, such as a pointer to a
+// pointer, gets no implicit data clause. This must not crash.
+
+func.func @pointer_to_pointer(%a: memref<memref<f32>>) {
+  acc.parallel {
+    %0 = memref.load %a[] : memref<memref<f32>>
+    acc.yield
+  }
+  return
+}
+
+// CHECK-LABEL: func.func @pointer_to_pointer
+// CHECK-NOT: acc.copyin
+// CHECK-NOT: acc.firstprivate
+// CHECK: acc.parallel {

@@ -1113,7 +1113,8 @@ RegsForValue::getRegsAndSizes() const {
 
 void SelectionDAGBuilder::init(GCFunctionInfo *gfi, BatchAAResults *aa,
                                AssumptionCache *ac, const TargetLibraryInfo *li,
-                               const TargetTransformInfo &TTI) {
+                               const TargetTransformInfo &TTI,
+                               OptimizationRemarkEmitter &ORE) {
   BatchAA = aa;
   AC = ac;
   GFI = gfi;
@@ -1122,6 +1123,7 @@ void SelectionDAGBuilder::init(GCFunctionInfo *gfi, BatchAAResults *aa,
   LPadToCallSiteMap.clear();
   CallBrOutputs.clear();
   this->TTI = &TTI;
+  this->ORE = &ORE;
   SL->init(DAG.getTargetLoweringInfo(), TM, DAG.getDataLayout());
   CanDescribeGlobalAddressInLocationList =
       canDescribeGlobalAddressInLocationList(DAG.getMachineFunction());
@@ -5361,7 +5363,6 @@ void SelectionDAGBuilder::visitMaskedLoad(const CallInst &I, bool IsExpanding) {
 
   EVT VT = Src0.getValueType();
   AAMDNodes AAInfo = I.getAAMetadata();
-  const MDNode *Ranges = getRangeMetadata(I);
   const MDNode *MemCacheHint = getMemCacheHint(I, /*OperandNo=*/0);
 
   // Do not serialize masked loads of constant memory with anything.
@@ -5382,7 +5383,7 @@ void SelectionDAGBuilder::visitMaskedLoad(const CallInst &I, bool IsExpanding) {
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(PtrOperand), MMOFlags,
       LocationSize::upperBound(VT.getStoreSize()), Alignment,
-      MMOMetadata(AAInfo, Ranges, MemCacheHint));
+      MMOMetadata(AAInfo, nullptr, MemCacheHint));
 
   // The Load/Res may point to different values and both of them are output
   // variables.
@@ -5445,8 +5446,6 @@ void SelectionDAGBuilder::visitMaskedGather(const CallInst &I) {
   EVT VT = TLI.getValueType(DAG.getDataLayout(), I.getType());
   Align Alignment = I.getParamAlign(0).valueOrOne();
 
-  const MDNode *Ranges = getRangeMetadata(I);
-
   SDValue Root = DAG.getRoot();
   SDValue Base;
   SDValue Index;
@@ -5457,7 +5456,7 @@ void SelectionDAGBuilder::visitMaskedGather(const CallInst &I) {
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(AS), MachineMemOperand::MOLoad,
       LocationSize::beforeOrAfterPointer(), Alignment,
-      MMOMetadata(I.getAAMetadata(), Ranges));
+      MMOMetadata(I.getAAMetadata()));
 
   if (!UniformBase) {
     Base = DAG.getConstant(0, sdl, TLI.getPointerTy(DAG.getDataLayout()));
@@ -6829,8 +6828,6 @@ void SelectionDAGBuilder::visitVectorHistogram(const CallInst &I,
   EVT VT = Inc.getValueType();
   Align Alignment = DAG.getEVTAlign(VT);
 
-  const MDNode *Ranges = getRangeMetadata(I);
-
   SDValue Root = DAG.getRoot();
   SDValue Base;
   SDValue Index;
@@ -6843,8 +6840,7 @@ void SelectionDAGBuilder::visitVectorHistogram(const CallInst &I,
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(AS),
       MachineMemOperand::MOLoad | MachineMemOperand::MOStore,
-      MemoryLocation::UnknownSize, Alignment,
-      MMOMetadata(I.getAAMetadata(), Ranges));
+      MemoryLocation::UnknownSize, Alignment, MMOMetadata(I.getAAMetadata()));
 
   if (!UniformBase) {
     Base = DAG.getConstant(0, sdl, TLI.getPointerTy(DAG.getDataLayout()));
@@ -9032,7 +9028,6 @@ void SelectionDAGBuilder::visitVPLoad(
   Value *PtrOperand = VPIntrin.getArgOperand(0);
   MaybeAlign Alignment = VPIntrin.getPointerAlignment();
   AAMDNodes AAInfo = VPIntrin.getAAMetadata();
-  const MDNode *Ranges = getRangeMetadata(VPIntrin);
   SDValue LD;
   // Do not serialize variable-length loads of constant memory with
   // anything.
@@ -9046,8 +9041,7 @@ void SelectionDAGBuilder::visitVPLoad(
       TLI.getVPIntrinsicMemOperandFlags(VPIntrin);
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(PtrOperand), MMOFlags,
-      LocationSize::beforeOrAfterPointer(), *Alignment,
-      MMOMetadata(AAInfo, Ranges));
+      LocationSize::beforeOrAfterPointer(), *Alignment, MMOMetadata(AAInfo));
   LD = DAG.getLoadVP(VT, DL, InChain, OpValues[0], OpValues[1], OpValues[2],
                      MMO, false /*IsExpanding */);
   if (AddToChain)
@@ -9063,7 +9057,6 @@ void SelectionDAGBuilder::visitVPLoadFF(
   Value *PtrOperand = VPIntrin.getArgOperand(0);
   MaybeAlign Alignment = VPIntrin.getPointerAlignment();
   AAMDNodes AAInfo = VPIntrin.getAAMetadata();
-  const MDNode *Ranges = VPIntrin.getMetadata(LLVMContext::MD_range);
   SDValue LD;
   // Do not serialize variable-length loads of constant memory with
   // anything.
@@ -9074,8 +9067,7 @@ void SelectionDAGBuilder::visitVPLoadFF(
   SDValue InChain = AddToChain ? DAG.getRoot() : DAG.getEntryNode();
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(PtrOperand), MachineMemOperand::MOLoad,
-      LocationSize::beforeOrAfterPointer(), *Alignment,
-      MMOMetadata(AAInfo, Ranges));
+      LocationSize::beforeOrAfterPointer(), *Alignment, MMOMetadata(AAInfo));
   LD = DAG.getLoadFFVP(VT, DL, InChain, OpValues[0], OpValues[1], OpValues[2],
                        MMO);
   SDValue Trunc = DAG.getNode(ISD::TRUNCATE, DL, EVLVT, LD.getValue(1));
@@ -9092,7 +9084,6 @@ void SelectionDAGBuilder::visitVPGather(
   Value *PtrOperand = VPIntrin.getArgOperand(0);
   MaybeAlign Alignment = VPIntrin.getPointerAlignment();
   AAMDNodes AAInfo = VPIntrin.getAAMetadata();
-  const MDNode *Ranges = getRangeMetadata(VPIntrin);
   SDValue LD;
   if (!Alignment)
     Alignment = DAG.getEVTAlign(VT.getScalarType());
@@ -9102,7 +9093,7 @@ void SelectionDAGBuilder::visitVPGather(
       TLI.getVPIntrinsicMemOperandFlags(VPIntrin);
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(AS), MMOFlags, LocationSize::beforeOrAfterPointer(),
-      *Alignment, MMOMetadata(AAInfo, Ranges));
+      *Alignment, MMOMetadata(AAInfo));
   SDValue Base, Index, Scale;
   bool UniformBase =
       getUniformBase(PtrOperand, Base, Index, Scale, this, VPIntrin.getParent(),
@@ -9201,7 +9192,6 @@ void SelectionDAGBuilder::visitVPStridedLoad(
   if (!Alignment)
     Alignment = DAG.getEVTAlign(VT.getScalarType());
   AAMDNodes AAInfo = VPIntrin.getAAMetadata();
-  const MDNode *Ranges = getRangeMetadata(VPIntrin);
   MemoryLocation ML = MemoryLocation::getAfter(PtrOperand, AAInfo);
   bool AddToChain = !BatchAA || !BatchAA->pointsToConstantMemory(ML);
   SDValue InChain = AddToChain ? DAG.getRoot() : DAG.getEntryNode();
@@ -9211,7 +9201,7 @@ void SelectionDAGBuilder::visitVPStridedLoad(
       TLI.getVPIntrinsicMemOperandFlags(VPIntrin);
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(AS), MMOFlags, LocationSize::beforeOrAfterPointer(),
-      *Alignment, MMOMetadata(AAInfo, Ranges));
+      *Alignment, MMOMetadata(AAInfo));
 
   SDValue LD = DAG.getStridedLoadVP(VT, DL, InChain, OpValues[0], OpValues[1],
                                     OpValues[2], OpValues[3], MMO,
@@ -9543,6 +9533,7 @@ void SelectionDAGBuilder::LowerCallTo(const CallBase &CB, SDValue Callee,
   }
 
   std::pair<SDValue, SDValue> Result = lowerInvokable(CLI, EHPadBB);
+  reportTailCallLowering(*ORE, "sdagisel", CB, DAG.getTarget(), CLI.IsTailCall);
 
   if (Result.first.getNode()) {
     Result.first = lowerRangeToAssertZExt(DAG, CB, Result.first);
