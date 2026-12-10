@@ -877,8 +877,10 @@ class IOCSRWR<bits<32> op>
 //===----------------------------------------------------------------------===//
 
 // Arithmetic Operation Instructions
+let isCommutable = 1 in {
 def ADD_W : ALU_3R<0x00100000>,
             Sched<[WriteIALU, ReadIALU, ReadIALU]>;
+}
 def SUB_W : ALU_3R<0x00110000>,
             Sched<[WriteIALU, ReadIALU, ReadIALU]>;
 def ADDI_W : ALU_2RI12<0x02800000, simm12_addlike>,
@@ -897,6 +899,7 @@ def SLTUI : ALU_2RI12<0x02400000, simm12>,
             Sched<[WriteIALU, ReadIALU]>;
 def PCADDU12I : ALU_1RI20<0x1c000000, simm20_pcaddu12i>,
                 Sched<[WriteIPCAdd]>;
+let isCommutable = 1 in {
 def AND  : ALU_3R<0x00148000>,
            Sched<[WriteIALU, ReadIALU, ReadIALU]>;
 def OR   : ALU_3R<0x00150000>,
@@ -905,6 +908,7 @@ def NOR  : ALU_3R<0x00140000>,
            Sched<[WriteIALU, ReadIALU, ReadIALU]>;
 def XOR  : ALU_3R<0x00158000>,
            Sched<[WriteIALU, ReadIALU, ReadIALU]>;
+}
 def ANDI : ALU_2RI12<0x03400000, uimm12>,
            Sched<[WriteIALU, ReadIALU]>;
 // See LoongArchInstrInfo::isAsCheapAsAMove for more details.
@@ -914,12 +918,14 @@ def ORI  : ALU_2RI12<0x03800000, uimm12_ori>,
 def XORI : ALU_2RI12<0x03c00000, uimm12>,
            Sched<[WriteIALU, ReadIALU]>;
 }
+let isCommutable = 1 in {
 def MUL_W   : ALU_3R<0x001c0000>,
               Sched<[WriteIMUL, ReadIMUL, ReadIMUL]>;
 def MULH_W  : ALU_3R<0x001c8000>,
               Sched<[WriteIMUL, ReadIMUL, ReadIMUL]>;
 def MULH_WU : ALU_3R<0x001d0000>,
               Sched<[WriteIMUL, ReadIMUL, ReadIMUL]>;
+}
 let usesCustomInserter = true in {
 def DIV_W   : ALU_3R<0x00200000>,
               Sched<[WriteIDIV32, ReadIDIV32, ReadIDIV32]>;
@@ -1072,8 +1078,10 @@ def BNEZ : BrCCZ_1RI21<0x44000000>;
 let Predicates = [IsLA64] in {
 
 // Arithmetic Operation Instructions for 64-bits
+let isCommutable = 1 in {
 def ADD_D : ALU_3R<0x00108000>,
             Sched<[WriteIALU, ReadIALU, ReadIALU]>;
+}
 def SUB_D : ALU_3R<0x00118000>,
             Sched<[WriteIALU, ReadIALU, ReadIALU]>;
 // ADDI_D isn't always rematerializable, but isReMaterializable will be used as
@@ -1103,6 +1111,7 @@ def LU52I_D : ALU_2RI12<0x03000000, simm12_lu52id>,
 }
 def PCADDU18I : ALU_1RI20<0x1e000000, simm20_pcaddu18i>,
                 Sched<[WriteIPCAdd]>;
+let isCommutable = 1 in {
 def MUL_D     : ALU_3R<0x001d8000>,
                 Sched<[WriteIMUL, ReadIMUL, ReadIMUL]>;
 def MULH_D    : ALU_3R<0x001e0000>,
@@ -1113,6 +1122,7 @@ def MULW_D_W  : ALU_3R<0x001f0000>,
                 Sched<[WriteIMUL, ReadIMUL, ReadIMUL]>;
 def MULW_D_WU : ALU_3R<0x001f8000>,
                 Sched<[WriteIMUL, ReadIMUL, ReadIMUL]>;
+}
 let usesCustomInserter = true in {
 def DIV_D     : ALU_3R<0x00220000>,
                 Sched<[WriteIDIV, ReadIDIV, ReadIDIV]>;
