@@ -66,7 +66,7 @@ bool python::EnableSubInterpreters() {
     return false;
 
   g_main_interpreter = GetInterpreter(PyThreadState_Get());
-  assert(PyInterpreterState_GetID(g_main_interpreter) == 0 &&
+  assert(PyInterpreterState_GetID(g_main_interpreter) == kMainInterpreterID &&
          "not in the main interpreter");
   return true;
 }
@@ -116,15 +116,16 @@ Expected<int64_t> python::CreateSubInterpreter() {
 
 int64_t python::GetCurrentSubInterpreter() {
   if (!g_main_interpreter)
-    return 0;
+    return kMainInterpreterID;
   int64_t id = PyInterpreterState_GetID(GetInterpreter(PyThreadState_Get()));
-  return GetSubInterpreters().Find(id) ? id : 0;
+  return GetSubInterpreters().Find(id) ? id : kMainInterpreterID;
 }
 
 GIL::GIL(int64_t id) {
-  PyInterpreterState *interpreter =
-      id ? GetSubInterpreters().Find(id) : g_main_interpreter;
-  assert((!id || interpreter) && "not a sub-interpreter");
+  PyInterpreterState *interpreter = id == kMainInterpreterID
+                                        ? g_main_interpreter
+                                        : GetSubInterpreters().Find(id);
+  assert((id == kMainInterpreterID || interpreter) && "not a sub-interpreter");
 
   // PyGILState_Ensure chooses the interpreter itself: the one this thread ran
   // last, or else the main interpreter. Use it if that is the selected

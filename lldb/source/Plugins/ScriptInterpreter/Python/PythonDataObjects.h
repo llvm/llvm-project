@@ -65,14 +65,16 @@ class PythonDictionary;
 class PythonInteger;
 class PythonException;
 
+constexpr int64_t kMainInterpreterID = 0;
+
 /// Holds the GIL and keeps a Python interpreter current on the calling thread
 /// until it is destroyed.
 class GIL {
 public:
-  /// Selects the sub-interpreter with this ID. Zero selects the main
-  /// interpreter if EnableSubInterpreters succeeded, and otherwise leaves the
-  /// choice to PyGILState_Ensure.
-  explicit GIL(int64_t id = 0);
+  /// Selects the sub-interpreter with this ID. kMainInterpreterID selects the
+  /// main interpreter if EnableSubInterpreters succeeded, and otherwise leaves
+  /// the choice to PyGILState_Ensure.
+  explicit GIL(int64_t id = kMainInterpreterID);
   ~GIL();
 
   GIL(const GIL &) = delete;
@@ -97,8 +99,8 @@ bool EnableSubInterpreters();
 llvm::Expected<int64_t> CreateSubInterpreter();
 
 /// Returns the ID of the interpreter that is current on the calling thread, or
-/// zero for the main interpreter and any other that CreateSubInterpreter did
-/// not create. The caller must hold the GIL.
+/// kMainInterpreterID for the main interpreter and any other that
+/// CreateSubInterpreter did not create. The caller must hold the GIL.
 int64_t GetCurrentSubInterpreter();
 
 enum class PyObjectType {
@@ -767,7 +769,7 @@ class PythonScript {
   PythonCallable function;
   /// The interpreter that compiled the function. A function is only called in
   /// its own interpreter.
-  int64_t interpreter = 0;
+  int64_t interpreter = kMainInterpreterID;
 
   llvm::Error Init();
 
@@ -812,7 +814,7 @@ private:
   const StructuredPythonObject &
   operator=(const StructuredPythonObject &) = delete;
 
-  int64_t m_interpreter = 0;
+  int64_t m_interpreter = kMainInterpreterID;
 };
 
 PyObject *RunString(const char *str, int start, PyObject *globals,
