@@ -3060,6 +3060,7 @@ unsigned AArch64InstrInfo::getLoadStoreImmIdx(unsigned Opc) {
   default:
     llvm_unreachable("Unhandled Opcode in getLoadStoreImmIdx");
   case AArch64::ADDG:
+  case AArch64::LDAPRO_ZXI:
   case AArch64::LDAPURBi:
   case AArch64::LDAPURHi:
   case AArch64::LDAPURi:
@@ -3109,6 +3110,7 @@ unsigned AArch64InstrInfo::getLoadStoreImmIdx(unsigned Opc) {
   case AArch64::PRFUMi:
   case AArch64::ST2Gi:
   case AArch64::STGi:
+  case AArch64::STLRO_ZXI:
   case AArch64::STLURBi:
   case AArch64::STLURHi:
   case AArch64::STLURWi:
@@ -5348,6 +5350,12 @@ bool AArch64InstrInfo::getMemOpInfo(unsigned Opcode, TypeSize &Scale,
     Scale = Width = TypeSize::getFixed(8);
     MinOffset = 0;
     MaxOffset = 63;
+    break;
+  case AArch64::LDAPRO_ZXI:
+  case AArch64::STLRO_ZXI:
+    Scale = Width = TypeSize::getFixed(32);
+    MinOffset = 0;
+    MaxOffset = 255;
     break;
   }
 

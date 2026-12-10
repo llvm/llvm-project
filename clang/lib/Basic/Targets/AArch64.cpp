@@ -599,6 +599,9 @@ void AArch64TargetInfo::getTargetDefines(const LangOptions &Opts,
   else if (HasRCPC)
     Builder.defineMacro("__ARM_FEATURE_RCPC", "1");
 
+  if (HasSVE_LRCPC)
+    Builder.defineMacro("__ARM_FEATURE_SVE_LRCPC", "1");
+
   if (HasFPRCVT)
     Builder.defineMacro("__ARM_FEATURE_FPRCVT", "1");
 
@@ -978,6 +981,7 @@ void AArch64TargetInfo::computeFeatureLookup() {
       .Cases({"ls64", "ls64_v", "ls64_accdata"}, HasLS64)
       .Case("wfxt", HasWFxT)
       .Case("rcpc3", HasRCPC3)
+      .Case("sve-lrcpc", HasSVE_LRCPC)
       .Case("fp8", HasFP8)
       .Case("fp8fma", HasFP8FMA)
       .Case("fp8dot2", HasFP8DOT2)
@@ -1368,6 +1372,8 @@ bool AArch64TargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
       HasGCS = true;
     if (Feature == "+rcpc3")
       HasRCPC3 = true;
+    if (Feature == "+sve-lrcpc")
+      HasSVE_LRCPC = true;
     if (Feature == "+pauth-lr") {
       HasPAuthLR = true;
       HasPAuth = true;
