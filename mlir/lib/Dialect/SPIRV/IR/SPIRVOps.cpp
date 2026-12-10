@@ -432,7 +432,8 @@ LogicalResult spirv::CompositeConstructOp::verify() {
   SmallVector<unsigned> sizes;
   for (Value component : constituents) {
     if (!isa<VectorType>(component.getType()) &&
-        !component.getType().isIntOrFloat())
+        !component.getType().isIntOrFloat() &&
+        !isa<::mlir::MXI8Type>(component.getType()))
       return emitOpError("operand type mismatch: expected operand to have "
                          "a scalar or vector type, but provided ")
              << component.getType();
