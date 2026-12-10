@@ -2,54 +2,54 @@
 ; RUN: llc -mtriple=riscv64 -mattr=+v,+zvl128b,+d,+zvfh,+zfbfmin,+zvfbfmin < %s | FileCheck %s --check-prefix=CHECK
 
 ; Minimumnum, F32, LMUL = 1/2
-define float @reduce_fminimumnum_v2f32(<2 x float> %val) {
-; CHECK-LABEL: reduce_fminimumnum_v2f32:
+define float @reduce_fminimumnum_nxv1f32(<vscale x 1 x float> %val) {
+; CHECK-LABEL: reduce_fminimumnum_nxv1f32:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetivli zero, 2, e32, mf2, ta, ma
+; CHECK-NEXT:    vsetvli a0, zero, e32, mf2, ta, ma
 ; CHECK-NEXT:    vfredmin.vs v8, v8, v8
 ; CHECK-NEXT:    vfmv.f.s fa0, v8
 ; CHECK-NEXT:    ret
-  %red = call float @llvm.vector.reduce.fminimumnum.v2f32(<2 x float> %val)
+  %red = call float @llvm.vector.reduce.fminimumnum.nxv1f32(<vscale x 1 x float> %val)
   ret float %red
 }
 
 ; Maximumnum, F32, LMUL = 1/2
-define float @reduce_fmaximumnum_v2f32(<2 x float> %val) {
-; CHECK-LABEL: reduce_fmaximumnum_v2f32:
+define float @reduce_fmaximumnum_nxv1f32(<vscale x 1 x float> %val) {
+; CHECK-LABEL: reduce_fmaximumnum_nxv1f32:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetivli zero, 2, e32, mf2, ta, ma
+; CHECK-NEXT:    vsetvli a0, zero, e32, mf2, ta, ma
 ; CHECK-NEXT:    vfredmax.vs v8, v8, v8
 ; CHECK-NEXT:    vfmv.f.s fa0, v8
 ; CHECK-NEXT:    ret
-  %red = call float @llvm.vector.reduce.fmaximumnum.v2f32(<2 x float> %val)
+  %red = call float @llvm.vector.reduce.fmaximumnum.nxv1f32(<vscale x 1 x float> %val)
   ret float %red
 }
 
 ; Minimumnum, F32, LMUL = 1
-define float @reduce_fminimumnum_v4f32(<4 x float> %val) {
-; CHECK-LABEL: reduce_fminimumnum_v4f32:
+define float @reduce_fminimumnum_nxv2f32(<vscale x 2 x float> %val) {
+; CHECK-LABEL: reduce_fminimumnum_nxv2f32:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
+; CHECK-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
 ; CHECK-NEXT:    vfredmin.vs v8, v8, v8
 ; CHECK-NEXT:    vfmv.f.s fa0, v8
 ; CHECK-NEXT:    ret
-  %red = call float @llvm.vector.reduce.fminimumnum.v4f32(<4 x float> %val)
+  %red = call float @llvm.vector.reduce.fminimumnum.nxv2f32(<vscale x 2 x float> %val)
   ret float %red
 }
 
 ; Maximumnum, F32, LMUL = 1
-define float @reduce_fmaximumnum_v4f32(<4 x float> %val) {
-; CHECK-LABEL: reduce_fmaximumnum_v4f32:
+define float @reduce_fmaximumnum_nxv2f32(<vscale x 2 x float> %val) {
+; CHECK-LABEL: reduce_fmaximumnum_nxv2f32:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
+; CHECK-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
 ; CHECK-NEXT:    vfredmax.vs v8, v8, v8
 ; CHECK-NEXT:    vfmv.f.s fa0, v8
 ; CHECK-NEXT:    ret
-  %red = call float @llvm.vector.reduce.fmaximumnum.v4f32(<4 x float> %val)
+  %red = call float @llvm.vector.reduce.fmaximumnum.nxv2f32(<vscale x 2 x float> %val)
   ret float %red
 }
 
-; Minimumnum, F32, LMUL = 2, Scalable
+; Minimumnum, F32, LMUL = 2
 define float @reduce_fminimumnum_nxv4f32(<vscale x 4 x float> %val) {
 ; CHECK-LABEL: reduce_fminimumnum_nxv4f32:
 ; CHECK:       # %bb.0:
@@ -62,108 +62,104 @@ define float @reduce_fminimumnum_nxv4f32(<vscale x 4 x float> %val) {
 }
 
 ; Minimumnum, F32, LMUL = 2
-define float @reduce_fminimumnum_v8f32(<8 x float> %val) {
-; CHECK-LABEL: reduce_fminimumnum_v8f32:
+define float @reduce_fminimumnum_nxv4f32_lmul2(<vscale x 4 x float> %val) {
+; CHECK-LABEL: reduce_fminimumnum_nxv4f32_lmul2:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
 ; CHECK-NEXT:    vfredmin.vs v8, v8, v8
 ; CHECK-NEXT:    vfmv.f.s fa0, v8
 ; CHECK-NEXT:    ret
-  %red = call float @llvm.vector.reduce.fminimumnum.v8f32(<8 x float> %val)
+  %red = call float @llvm.vector.reduce.fminimumnum.nxv4f32(<vscale x 4 x float> %val)
   ret float %red
 }
 
 ; Maximumnum, F32, LMUL = 2
-define float @reduce_fmaximumnum_v8f32(<8 x float> %val) {
-; CHECK-LABEL: reduce_fmaximumnum_v8f32:
+define float @reduce_fmaximumnum_nxv4f32(<vscale x 4 x float> %val) {
+; CHECK-LABEL: reduce_fmaximumnum_nxv4f32:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
 ; CHECK-NEXT:    vfredmax.vs v8, v8, v8
 ; CHECK-NEXT:    vfmv.f.s fa0, v8
 ; CHECK-NEXT:    ret
-  %red = call float @llvm.vector.reduce.fmaximumnum.v8f32(<8 x float> %val)
+  %red = call float @llvm.vector.reduce.fmaximumnum.nxv4f32(<vscale x 4 x float> %val)
   ret float %red
 }
 
 ; Minimumnum, F32, LMUL = 8
-define float @reduce_fminimumnum_v32f32(<32 x float> %val) {
-; CHECK-LABEL: reduce_fminimumnum_v32f32:
+define float @reduce_fminimumnum_nxv16f32(<vscale x 16 x float> %val) {
+; CHECK-LABEL: reduce_fminimumnum_nxv16f32:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    li a0, 32
-; CHECK-NEXT:    vsetvli zero, a0, e32, m8, ta, ma
+; CHECK-NEXT:    vsetvli a0, zero, e32, m8, ta, ma
 ; CHECK-NEXT:    vfredmin.vs v8, v8, v8
 ; CHECK-NEXT:    vfmv.f.s fa0, v8
 ; CHECK-NEXT:    ret
-  %red = call float @llvm.vector.reduce.fminimumnum.v32f32(<32 x float> %val)
+  %red = call float @llvm.vector.reduce.fminimumnum.nxv16f32(<vscale x 16 x float> %val)
   ret float %red
 }
 
 ; Maximumnum, F32, LMUL = 8
-define float @reduce_fmaximumnum_v32f32(<32 x float> %val) {
-; CHECK-LABEL: reduce_fmaximumnum_v32f32:
+define float @reduce_fmaximumnum_nxv16f32(<vscale x 16 x float> %val) {
+; CHECK-LABEL: reduce_fmaximumnum_nxv16f32:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    li a0, 32
-; CHECK-NEXT:    vsetvli zero, a0, e32, m8, ta, ma
+; CHECK-NEXT:    vsetvli a0, zero, e32, m8, ta, ma
 ; CHECK-NEXT:    vfredmax.vs v8, v8, v8
 ; CHECK-NEXT:    vfmv.f.s fa0, v8
 ; CHECK-NEXT:    ret
-  %red = call float @llvm.vector.reduce.fmaximumnum.v32f32(<32 x float> %val)
+  %red = call float @llvm.vector.reduce.fmaximumnum.nxv16f32(<vscale x 16 x float> %val)
   ret float %red
 }
 
 ; Minimumnum, F32, LMUL > 8
-define float @reduce_fminimumnum_v64f32(<64 x float> %val) {
-; CHECK-LABEL: reduce_fminimumnum_v64f32:
+define float @reduce_fminimumnum_nxv32f32(<vscale x 32 x float> %val) {
+; CHECK-LABEL: reduce_fminimumnum_nxv32f32:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    li a0, 32
-; CHECK-NEXT:    vsetvli zero, a0, e32, m8, ta, ma
+; CHECK-NEXT:    vsetvli a0, zero, e32, m8, ta, ma
 ; CHECK-NEXT:    vfmin.vv v8, v8, v16
 ; CHECK-NEXT:    vfredmin.vs v8, v8, v8
 ; CHECK-NEXT:    vfmv.f.s fa0, v8
 ; CHECK-NEXT:    ret
-  %red = call float @llvm.vector.reduce.fminimumnum.v64f32(<64 x float> %val)
+  %red = call float @llvm.vector.reduce.fminimumnum.nxv32f32(<vscale x 32 x float> %val)
   ret float %red
 }
 
 ; Maximumnum, F32, LMUL > 8
-define float @reduce_fmaximumnum_v64f32(<64 x float> %val) {
-; CHECK-LABEL: reduce_fmaximumnum_v64f32:
+define float @reduce_fmaximumnum_nxv32f32(<vscale x 32 x float> %val) {
+; CHECK-LABEL: reduce_fmaximumnum_nxv32f32:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    li a0, 32
-; CHECK-NEXT:    vsetvli zero, a0, e32, m8, ta, ma
+; CHECK-NEXT:    vsetvli a0, zero, e32, m8, ta, ma
 ; CHECK-NEXT:    vfmax.vv v8, v8, v16
 ; CHECK-NEXT:    vfredmax.vs v8, v8, v8
 ; CHECK-NEXT:    vfmv.f.s fa0, v8
 ; CHECK-NEXT:    ret
-  %red = call float @llvm.vector.reduce.fmaximumnum.v64f32(<64 x float> %val)
+  %red = call float @llvm.vector.reduce.fmaximumnum.nxv32f32(<vscale x 32 x float> %val)
   ret float %red
 }
 
 ; Maximumnum, F64, LMUL = 1
-define double @reduce_fmaximumnum_v2f64(<2 x double> %val) {
-; CHECK-LABEL: reduce_fmaximumnum_v2f64:
+define double @reduce_fmaximumnum_nxv1f64(<vscale x 1 x double> %val) {
+; CHECK-LABEL: reduce_fmaximumnum_nxv1f64:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
+; CHECK-NEXT:    vsetvli a0, zero, e64, m1, ta, ma
 ; CHECK-NEXT:    vfredmax.vs v8, v8, v8
 ; CHECK-NEXT:    vfmv.f.s fa0, v8
 ; CHECK-NEXT:    ret
-  %red = call double @llvm.vector.reduce.fmaximumnum.v2f64(<2 x double> %val)
+  %red = call double @llvm.vector.reduce.fmaximumnum.nxv1f64(<vscale x 1 x double> %val)
   ret double %red
 }
 
 ; Minimumnum, F64, LMUL = 2
-define double @reduce_fminimumnum_v4f64(<4 x double> %val) {
-; CHECK-LABEL: reduce_fminimumnum_v4f64:
+define double @reduce_fminimumnum_nxv2f64(<vscale x 2 x double> %val) {
+; CHECK-LABEL: reduce_fminimumnum_nxv2f64:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetivli zero, 4, e64, m2, ta, ma
+; CHECK-NEXT:    vsetvli a0, zero, e64, m2, ta, ma
 ; CHECK-NEXT:    vfredmin.vs v8, v8, v8
 ; CHECK-NEXT:    vfmv.f.s fa0, v8
 ; CHECK-NEXT:    ret
-  %red = call double @llvm.vector.reduce.fminimumnum.v4f64(<4 x double> %val)
+  %red = call double @llvm.vector.reduce.fminimumnum.nxv2f64(<vscale x 2 x double> %val)
   ret double %red
 }
 
-; Minimumnum, F64, LMUL = 8, Scalable
+; Minimumnum, F64, LMUL = 8
 define double @reduce_fminimumnum_nxv8f64(<vscale x 8 x double> %val) {
 ; CHECK-LABEL: reduce_fminimumnum_nxv8f64:
 ; CHECK:       # %bb.0:
@@ -176,41 +172,42 @@ define double @reduce_fminimumnum_nxv8f64(<vscale x 8 x double> %val) {
 }
 
 ; Minimumnum, F16, LMUL = 1/2
-define half @reduce_fminimumnum_v4f16(<4 x half> %val) {
-; CHECK-LABEL: reduce_fminimumnum_v4f16:
+define half @reduce_fminimumnum_nxv2f16(<vscale x 2 x half> %val) {
+; CHECK-LABEL: reduce_fminimumnum_nxv2f16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetivli zero, 4, e16, mf2, ta, ma
+; CHECK-NEXT:    vsetvli a0, zero, e16, mf2, ta, ma
 ; CHECK-NEXT:    vfredmin.vs v8, v8, v8
 ; CHECK-NEXT:    vfmv.f.s fa0, v8
 ; CHECK-NEXT:    ret
-  %red = call half @llvm.vector.reduce.fminimumnum.v4f16(<4 x half> %val)
+  %red = call half @llvm.vector.reduce.fminimumnum.nxv2f16(<vscale x 2 x half> %val)
   ret half %red
 }
 
-; Minimumnum, F16, single-element reduction
-define half @reduce_fminimumnum_v1f16(<1 x half> %val) {
-; CHECK-LABEL: reduce_fminimumnum_v1f16:
+; Minimumnum, F16, LMUL = 1
+define half @reduce_fminimumnum_nxv4f16(<vscale x 4 x half> %val) {
+; CHECK-LABEL: reduce_fminimumnum_nxv4f16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetivli zero, 1, e16, m1, ta, ma
+; CHECK-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
+; CHECK-NEXT:    vfredmin.vs v8, v8, v8
 ; CHECK-NEXT:    vfmv.f.s fa0, v8
 ; CHECK-NEXT:    ret
-  %red = call half @llvm.vector.reduce.fminimumnum.v1f16(<1 x half> %val)
+  %red = call half @llvm.vector.reduce.fminimumnum.nxv4f16(<vscale x 4 x half> %val)
   ret half %red
 }
 
 ; Minimumnum, F16, LMUL = 1/4
-define half @reduce_fminimumnum_v2f16(<2 x half> %val) {
-; CHECK-LABEL: reduce_fminimumnum_v2f16:
+define half @reduce_fminimumnum_nxv1f16(<vscale x 1 x half> %val) {
+; CHECK-LABEL: reduce_fminimumnum_nxv1f16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetivli zero, 2, e16, mf4, ta, ma
+; CHECK-NEXT:    vsetvli a0, zero, e16, mf4, ta, ma
 ; CHECK-NEXT:    vfredmin.vs v8, v8, v8
 ; CHECK-NEXT:    vfmv.f.s fa0, v8
 ; CHECK-NEXT:    ret
-  %red = call half @llvm.vector.reduce.fminimumnum.v2f16(<2 x half> %val)
+  %red = call half @llvm.vector.reduce.fminimumnum.nxv1f16(<vscale x 1 x half> %val)
   ret half %red
 }
 
-; Maximumnum, F16, LMUL = 8, Scalable
+; Maximumnum, F16, LMUL = 8
 define half @reduce_fmaximumnum_nxv32f16(<vscale x 32 x half> %val) {
 ; CHECK-LABEL: reduce_fmaximumnum_nxv32f16:
 ; CHECK:       # %bb.0:
@@ -223,36 +220,36 @@ define half @reduce_fmaximumnum_nxv32f16(<vscale x 32 x half> %val) {
 }
 
 ; Minimumnum, BF16, LMUL = 1/4
-define bfloat @reduce_fminimumnum_v2bf16(<2 x bfloat> %val) {
-; CHECK-LABEL: reduce_fminimumnum_v2bf16:
+define bfloat @reduce_fminimumnum_nxv1bf16(<vscale x 1 x bfloat> %val) {
+; CHECK-LABEL: reduce_fminimumnum_nxv1bf16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetivli zero, 2, e16, mf4, ta, ma
+; CHECK-NEXT:    vsetvli a0, zero, e16, mf4, ta, ma
 ; CHECK-NEXT:    vfwcvtbf16.f.f.v v9, v8
 ; CHECK-NEXT:    vsetvli zero, zero, e32, mf2, ta, ma
 ; CHECK-NEXT:    vfredmin.vs v8, v9, v9
 ; CHECK-NEXT:    vfmv.f.s fa5, v8
 ; CHECK-NEXT:    fcvt.bf16.s fa0, fa5
 ; CHECK-NEXT:    ret
-  %red = call bfloat @llvm.vector.reduce.fminimumnum.v2bf16(<2 x bfloat> %val)
+  %red = call bfloat @llvm.vector.reduce.fminimumnum.nxv1bf16(<vscale x 1 x bfloat> %val)
   ret bfloat %red
 }
 
 ; Minimumnum, BF16, LMUL = 1/2
-define bfloat @reduce_fminimumnum_v4bf16(<4 x bfloat> %val) {
-; CHECK-LABEL: reduce_fminimumnum_v4bf16:
+define bfloat @reduce_fminimumnum_nxv2bf16(<vscale x 2 x bfloat> %val) {
+; CHECK-LABEL: reduce_fminimumnum_nxv2bf16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetivli zero, 4, e16, mf2, ta, ma
+; CHECK-NEXT:    vsetvli a0, zero, e16, mf2, ta, ma
 ; CHECK-NEXT:    vfwcvtbf16.f.f.v v9, v8
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
 ; CHECK-NEXT:    vfredmin.vs v8, v9, v9
 ; CHECK-NEXT:    vfmv.f.s fa5, v8
 ; CHECK-NEXT:    fcvt.bf16.s fa0, fa5
 ; CHECK-NEXT:    ret
-  %red = call bfloat @llvm.vector.reduce.fminimumnum.v4bf16(<4 x bfloat> %val)
+  %red = call bfloat @llvm.vector.reduce.fminimumnum.nxv2bf16(<vscale x 2 x bfloat> %val)
   ret bfloat %red
 }
 
-; Maximumnum, BF16, LMUL = 1, Scalable
+; Maximumnum, BF16, LMUL = 1
 define bfloat @reduce_fmaximumnum_nxv4bf16(<vscale x 4 x bfloat> %val) {
 ; CHECK-LABEL: reduce_fmaximumnum_nxv4bf16:
 ; CHECK:       # %bb.0:
@@ -267,7 +264,7 @@ define bfloat @reduce_fmaximumnum_nxv4bf16(<vscale x 4 x bfloat> %val) {
   ret bfloat %red
 }
 
-; Minimumnum, BF16, LMUL = 4, Scalable
+; Minimumnum, BF16, LMUL = 4
 define bfloat @reduce_fminimumnum_nxv16bf16(<vscale x 16 x bfloat> %val) {
 ; CHECK-LABEL: reduce_fminimumnum_nxv16bf16:
 ; CHECK:       # %bb.0:
@@ -282,7 +279,7 @@ define bfloat @reduce_fminimumnum_nxv16bf16(<vscale x 16 x bfloat> %val) {
   ret bfloat %red
 }
 
-; Maximumnum, BF16, LMUL = 8, Scalable
+; Maximumnum, BF16, LMUL = 8
 define bfloat @reduce_fmaximumnum_nxv32bf16(<vscale x 32 x bfloat> %val) {
 ; CHECK-LABEL: reduce_fmaximumnum_nxv32bf16:
 ; CHECK:       # %bb.0:
