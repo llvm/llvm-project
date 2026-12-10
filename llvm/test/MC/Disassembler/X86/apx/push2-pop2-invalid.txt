@@ -1,0 +1,46 @@
+# RUN: llvm-mc -triple x86_64 -disassemble %s 2>&1 | FileCheck %s
+
+## Neither register of PUSH2/POP2 may be rsp, and POP2 may not name one register
+## twice. Both are #UD.
+
+## push2 %rsp, %rax
+# CHECK: [[#@LINE+1]]:1: warning: invalid instruction encoding
+0x62,0xf4,0x7c,0x18,0xff,0xf4
+
+## push2 %rax, %rsp
+# CHECK: [[#@LINE+1]]:1: warning: invalid instruction encoding
+0x62,0xf4,0x5c,0x18,0xff,0xf0
+
+## push2p %rsp, %rax
+# CHECK: [[#@LINE+1]]:1: warning: invalid instruction encoding
+0x62,0xf4,0xfc,0x18,0xff,0xf4
+
+## push2p %r20, %rsp
+# CHECK: [[#@LINE+1]]:1: warning: invalid instruction encoding
+0x62,0xfc,0xdc,0x18,0xff,0xf4
+
+## pop2 %rsp, %rax
+# CHECK: [[#@LINE+1]]:1: warning: invalid instruction encoding
+0x62,0xf4,0x7c,0x18,0x8f,0xc4
+
+## pop2p %rax, %rsp
+# CHECK: [[#@LINE+1]]:1: warning: invalid instruction encoding
+0x62,0xf4,0xdc,0x18,0x8f,0xc0
+
+## pop2 %rax, %rax
+# CHECK: [[#@LINE+1]]:1: warning: invalid instruction encoding
+0x62,0xf4,0x7c,0x18,0x8f,0xc0
+
+## pop2p %rbx, %rbx
+# CHECK: [[#@LINE+1]]:1: warning: invalid instruction encoding
+0x62,0xf4,0xe4,0x18,0x8f,0xc3
+
+## pop2 %r16, %r16
+# CHECK: [[#@LINE+1]]:1: warning: invalid instruction encoding
+0x62,0xfc,0x7c,0x10,0x8f,0xc0
+
+## Pushing one register twice is fine.
+# CHECK: push2	%rax, %rax
+0x62,0xf4,0x7c,0x18,0xff,0xf0
+# CHECK: push2p	%rax, %rax
+0x62,0xf4,0xfc,0x18,0xff,0xf0
