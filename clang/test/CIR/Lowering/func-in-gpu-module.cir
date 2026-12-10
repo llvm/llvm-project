@@ -1,0 +1,29 @@
+// RUN: cir-opt %s --cir-to-llvm | FileCheck %s
+
+// A function inside a nested symbol table, such as a gpu.module, is replaced
+// in that table and not in the table of the enclosing module.
+
+!s32i = !cir.int<s, 32>
+
+module {
+  gpu.module @kernels {
+    // CHECK: gpu.module @kernels {
+    // CHECK:   llvm.func @twice(%{{.*}}: i32) -> i32
+    cir.func @twice(%arg0: !s32i) -> !s32i {
+      %0 = cir.add %arg0, %arg0 : !s32i
+      cir.return %0 : !s32i
+    }
+    // A call from the same gpu.module resolves to the function in it.
+    // CHECK:   llvm.func @caller
+    // CHECK:     llvm.call @twice
+    cir.func @caller(%arg0: !s32i) -> !s32i {
+      %0 = cir.call @twice(%arg0) : (!s32i) -> !s32i
+      cir.return %0 : !s32i
+    }
+
+    // An alias of a function is replaced in the table of its gpu.module.
+    // CHECK:   llvm.mlir.alias external @twice_alias
+    // CHECK:     llvm.mlir.addressof @twice
+    cir.func @twice_alias(%arg0: !s32i) -> !s32i alias(@twice)
+  }
+}

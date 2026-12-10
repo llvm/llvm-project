@@ -28,7 +28,7 @@
 
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
-#include "llvm/Support/CommandLine.h"
+#include "llvm/Option/OptionsStruct.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/Signals.h"
 #include "llvm/Support/VirtualFileSystem.h"
@@ -39,40 +39,13 @@
 
 using namespace clang;
 
-static llvm::cl::opt<std::string> Expression(
-    "expression", llvm::cl::Required,
-    llvm::cl::desc("Path to a file containing the expression to parse"));
+#define OPTIONS_STRUCT_DECL
+#define OPTIONS_STRUCT_DEFS
+#include "Opts.inc"
 
-static llvm::cl::list<std::string>
-    Imports("import",
-            llvm::cl::desc("Path to a file containing declarations to import"));
-
-static llvm::cl::opt<bool>
-    Direct("direct",
-           llvm::cl::desc("Use the parsed declarations without indirection"));
-
-static llvm::cl::opt<bool> UseOrigins(
-    "use-origins",
-    llvm::cl::desc(
-        "Use DeclContext origin information for more accurate lookups"));
-
-static llvm::cl::list<std::string>
-    ClangArgs("Xcc",
-              llvm::cl::desc("Argument to pass to the CompilerInvocation"),
-              llvm::cl::CommaSeparated);
-
-static llvm::cl::opt<std::string>
-    Input("x", llvm::cl::desc("The language to parse (default: c++)"),
-          llvm::cl::init("c++"));
-
-static llvm::cl::opt<bool> ObjCARC("objc-arc", llvm::cl::init(false),
-                                   llvm::cl::desc("Emable ObjC ARC"));
-
-static llvm::cl::opt<bool> DumpAST("dump-ast", llvm::cl::init(false),
-                                   llvm::cl::desc("Dump combined AST"));
-
-static llvm::cl::opt<bool> DumpIR("dump-ir", llvm::cl::init(false),
-                                  llvm::cl::desc("Dump IR from final parse"));
+static std::vector<std::string> ClangArgs;
+static std::string Input;
+static bool ObjCARC;
 
 namespace init_convenience {
 class TestDiagnosticConsumer : public DiagnosticConsumer {
@@ -176,7 +149,7 @@ std::unique_ptr<CompilerInstance> BuildCompilerInstance() {
 
   {
     using namespace driver::types;
-    ID Id = lookupTypeForTypeSpecifier(Input.c_str());
+    driver::types::ID Id = lookupTypeForTypeSpecifier(Input.c_str());
     assert(Id != TY_INVALID);
     if (isCXX(Id)) {
       Inv->getLangOpts().CPlusPlus = true;
@@ -362,10 +335,39 @@ void Forget(CIAndOrigins &CI, llvm::MutableArrayRef<CIAndOrigins> Imports) {
 int main(int argc, const char **argv) {
   const bool DisableCrashReporting = true;
   llvm::sys::PrintStackTraceOnErrorSignal(argv[0], DisableCrashReporting);
-  llvm::cl::ParseCommandLineOptions(argc, argv);
+
+  llvm::BumpPtrAllocator Alloc;
+  ImportTestOptions Opts;
+  llvm::SmallVector<llvm::StringRef, 0> Inputs;
+  if (llvm::Error E =
+          llvm::opt::parseToolArgs(Opts, argc, argv, Alloc, Inputs)) {
+    llvm::errs() << "error: " << llvm::toString(std::move(E)) << "\n";
+    return 1;
+  }
+  if (Opts.help) {
+    ImportTestOptions::optTable().printHelp(
+        llvm::outs(), "clang-import-test [options]",
+        "ASTImporter/ExternalASTSource testbed");
+    return 0;
+  }
+  if (!Inputs.empty()) {
+    llvm::errs() << "error: unexpected positional argument '" << Inputs[0]
+                 << "'\n";
+    return 1;
+  }
+  if (Opts.expression.empty()) {
+    llvm::errs() << "error: -expression must be specified\n";
+    return 1;
+  }
+  ClangArgs.assign(Opts.Xcc.begin(), Opts.Xcc.end());
+  Input = Opts.x.str();
+  ObjCARC = Opts.objc_arc;
+  bool Direct = Opts.direct;
+  bool UseOrigins = Opts.use_origins;
+
   std::vector<CIAndOrigins> ImportCIs;
-  for (auto I : Imports) {
-    llvm::Expected<CIAndOrigins> ImportCI = Parse(I, {}, false, false);
+  for (llvm::StringRef I : Opts.import) {
+    llvm::Expected<CIAndOrigins> ImportCI = Parse(I.str(), {}, false, false);
     if (auto E = ImportCI.takeError()) {
       llvm::errs() << "error: " << llvm::toString(std::move(E)) << "\n";
       exit(-1);
@@ -382,9 +384,9 @@ int main(int argc, const char **argv) {
   if (UseOrigins)
     for (auto &ImportCI : ImportCIs)
       IndirectCIs.push_back(std::move(ImportCI));
-  llvm::Expected<CIAndOrigins> ExpressionCI =
-      Parse(Expression, (Direct && !UseOrigins) ? ImportCIs : IndirectCIs,
-            DumpAST, DumpIR);
+  llvm::Expected<CIAndOrigins> ExpressionCI = Parse(
+      Opts.expression.str(), (Direct && !UseOrigins) ? ImportCIs : IndirectCIs,
+      Opts.dump_ast, Opts.dump_ir);
   if (auto E = ExpressionCI.takeError()) {
     llvm::errs() << "error: " << llvm::toString(std::move(E)) << "\n";
     exit(-1);

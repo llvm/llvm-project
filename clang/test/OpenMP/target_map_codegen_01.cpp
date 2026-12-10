@@ -110,6 +110,6 @@ void implicit_maps_reference (int a, int *b){
 // CK2: store ptr [[ADDR]], ptr [[REF]],
 // CK2: [[T:%.+]] = load ptr, ptr [[REF]],
 // CK2: [[TT:%.+]] = load ptr, ptr [[T]],
-// CK2: getelementptr inbounds nuw i32, ptr [[TT]], i32 1
+// CK2: getelementptr inbounds nuw i8, ptr [[TT]], {{i32|i64}} 4
 #endif // CK2
 #endif

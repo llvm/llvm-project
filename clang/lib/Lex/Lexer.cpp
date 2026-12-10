@@ -121,6 +121,7 @@ bool Token::isSimpleTypeSpecifier(const LangOptions &LangOpts) const {
   case tok::kw_char16_t:
   case tok::kw_char32_t:
   case tok::kw_typeof:
+  case tok::kw_typeof_unqual:
   case tok::kw_decltype:
   case tok::kw_char8_t:
     return getIdentifierInfo()->isKeyword(LangOpts);
@@ -4764,6 +4765,7 @@ bool Lexer::LexDependencyDirectiveTokenWhileSkipping(Token &Result) {
     case pp_pragma_include_alias:
     case pp_pragma_system_header:
     case pp_include_next:
+    case pp_embed:
     case decl_at_import:
     case cxx_module_decl:
     case cxx_import_decl:

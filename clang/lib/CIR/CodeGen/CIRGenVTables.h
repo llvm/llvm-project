@@ -76,6 +76,9 @@ public:
     return *llvm::cast<clang::ItaniumVTableContext>(vtContext);
   }
 
+  /// Specify a global should not be instrumented with hwasan.
+  void removeHwasanMetadata(cir::GlobalOp gv) const;
+
   /// Generate a construction vtable for the given base subobject.
   cir::GlobalOp
   generateConstructionVTable(const CXXRecordDecl *rd, const BaseSubobject &base,
