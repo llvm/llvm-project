@@ -105,6 +105,19 @@ template <unsigned LMUL> LIBC_INLINE size_t vsetvl_e8(size_t avl) {
   }
 }
 
+template <unsigned LMUL> LIBC_INLINE size_t vsetvlmax_e8() {
+  if constexpr (LMUL == 1)
+    return __riscv_vsetvlmax_e8m1();
+  else if constexpr (LMUL == 2)
+    return __riscv_vsetvlmax_e8m2();
+  else if constexpr (LMUL == 4)
+    return __riscv_vsetvlmax_e8m4();
+  else {
+    static_assert(LMUL == 8, "Expected LMUL 1, 2, 4, or 8");
+    return __riscv_vsetvlmax_e8m8();
+  }
+}
+
 template <unsigned LMUL> LIBC_INLINE auto splat(uint8_t value, size_t vl) {
   if constexpr (LMUL == 1)
     return __riscv_vmv_v_x_u8m1(value, vl);

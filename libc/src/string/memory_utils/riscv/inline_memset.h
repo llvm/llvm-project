@@ -55,19 +55,28 @@ LIBC_INLINE void inline_memset_rvv_zvl(Ptr dst, uint8_t value, size_t count) {
     defined(LIBC_TARGET_CPU_HAS_RISCV_RVV)
 LIBC_INLINE void inline_memset_rvv_variable_length(Ptr dst, uint8_t value,
                                                    size_t count) {
+  namespace rvv = riscv::rvv;
+  constexpr size_t ALIGN = 64;
+  const size_t gap = distance_to_align_up<ALIGN>(dst);
+  size_t prefix = count < gap ? count : gap;
+  while (prefix) {
+    const size_t vl = rvv::vsetvl_e8<2>(prefix);
+    rvv::store(dst, rvv::splat<2>(value, vl), vl);
+    dst += vl;
+    count -= vl;
+    prefix -= vl;
+  }
   if (!count)
     return;
-  size_t vl = riscv::rvv::vsetvl_e8<8>(count);
-  const auto word = riscv::rvv::splat<8>(value, vl);
 
-  for (;;) {
-    riscv::rvv::store(dst, word, vl);
-    count -= vl;
-    if (!count)
-      return;
-    dst += vl;
-    vl = riscv::rvv::vsetvl_e8<8>(count);
+  const size_t width = rvv::vsetvlmax_e8<8>();
+  const auto bytes = rvv::splat<8>(value, width);
+  while (count > width) {
+    rvv::store(dst, bytes, width);
+    dst += width;
+    count -= width;
   }
+  rvv::store(dst, bytes, count);
 }
 #endif // LIBC_TARGET_ARCH_IS_RISCV64 && LIBC_TARGET_CPU_HAS_RISCV_RVV
 
