@@ -5,11 +5,8 @@
 define void @test_amx(i8* %pointer, i8* %base, i64 %stride) {
 ; CHECK-LABEL: test_amx:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    pushq %rbp
-; CHECK-NEXT:    .cfi_def_cfa_offset 16
-; CHECK-NEXT:    subq $3952, %rsp # imm = 0xF70
+; CHECK-NEXT:    subq $3960, %rsp # imm = 0xF78
 ; CHECK-NEXT:    .cfi_def_cfa_offset 3968
-; CHECK-NEXT:    .cfi_offset %rbp, -16
 ; CHECK-NEXT:    vxorps %xmm0, %xmm0, %xmm0
 ; CHECK-NEXT:    vmovups %zmm0, {{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movb $1, {{[0-9]+}}(%rsp)
@@ -24,23 +21,20 @@ define void @test_amx(i8* %pointer, i8* %base, i64 %stride) {
 ; CHECK-NEXT:    movb $8, {{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movw $8, {{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    ldtilecfg {{[0-9]+}}(%rsp)
-; CHECK-NEXT:    movw $8, %ax
 ; CHECK-NEXT:    tileloadd (%rsi,%rdx), %tmm0
 ; CHECK-NEXT:    tilezero %tmm1
 ; CHECK-NEXT:    tilezero %tmm2
-; CHECK-NEXT:    movabsq $64, %rbp
-; CHECK-NEXT:    tilestored %tmm2, 896(%rsp,%rbp) # 1024-byte Folded Spill
-; CHECK-NEXT:    tileloadd 896(%rsp,%rbp), %tmm3 # 1024-byte Folded Reload
+; CHECK-NEXT:    movabsq $64, %rax
+; CHECK-NEXT:    tilestored %tmm2, 896(%rsp,%rax) # 1024-byte Folded Spill
+; CHECK-NEXT:    tileloadd 896(%rsp,%rax), %tmm3 # 1024-byte Folded Reload
 ; CHECK-NEXT:    tdpbf8ps %tmm1, %tmm0, %tmm3
 ; CHECK-NEXT:    tdpbhf8ps %tmm1, %tmm0, %tmm3
-; CHECK-NEXT:    tilestored %tmm2, 1920(%rsp,%rbp) # 1024-byte Folded Spill
-; CHECK-NEXT:    tileloadd 1920(%rsp,%rbp), %tmm4 # 1024-byte Folded Reload
+; CHECK-NEXT:    tilestored %tmm2, 1920(%rsp,%rax) # 1024-byte Folded Spill
+; CHECK-NEXT:    tileloadd 1920(%rsp,%rax), %tmm4 # 1024-byte Folded Reload
 ; CHECK-NEXT:    tdphbf8ps %tmm1, %tmm0, %tmm4
 ; CHECK-NEXT:    tdphf8ps %tmm1, %tmm0, %tmm2
 ; CHECK-NEXT:    tilestored %tmm3, (%rdi,%rdx)
-; CHECK-NEXT:    addq $3952, %rsp # imm = 0xF70
-; CHECK-NEXT:    .cfi_def_cfa_offset 16
-; CHECK-NEXT:    popq %rbp
+; CHECK-NEXT:    addq $3960, %rsp # imm = 0xF78
 ; CHECK-NEXT:    .cfi_def_cfa_offset 8
 ; CHECK-NEXT:    tilerelease
 ; CHECK-NEXT:    vzeroupper
@@ -72,38 +66,38 @@ define dso_local void @__tile_dpbf8ps(ptr %dst, ptr %src1, ptr %src2) #0 {
 ; CHECK-NEXT:    movb %al, {{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movb %al, {{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movb %al, {{[0-9]+}}(%rsp)
-; CHECK-NEXT:    movswq 2(%rdx), %rcx
+; CHECK-NEXT:    movswq 2(%rdx), %rax
+; CHECK-NEXT:    movw %ax, {{[0-9]+}}(%rsp)
+; CHECK-NEXT:    movw %ax, {{[0-9]+}}(%rsp)
+; CHECK-NEXT:    movw %ax, {{[0-9]+}}(%rsp)
+; CHECK-NEXT:    movswq 2(%rsi), %rcx
 ; CHECK-NEXT:    movw %cx, {{[0-9]+}}(%rsp)
-; CHECK-NEXT:    movw %cx, {{[0-9]+}}(%rsp)
-; CHECK-NEXT:    movw %cx, {{[0-9]+}}(%rsp)
-; CHECK-NEXT:    movswq 2(%rsi), %r8
-; CHECK-NEXT:    movw %r8w, {{[0-9]+}}(%rsp)
-; CHECK-NEXT:    movzwl %r8w, %r9d
-; CHECK-NEXT:    movb %r9b, {{[0-9]+}}(%rsp)
-; CHECK-NEXT:    shrl $2, %r9d
-; CHECK-NEXT:    movb %r9b, {{[0-9]+}}(%rsp)
+; CHECK-NEXT:    movzwl %cx, %r8d
+; CHECK-NEXT:    movb %r8b, {{[0-9]+}}(%rsp)
+; CHECK-NEXT:    shrl $2, %r8d
+; CHECK-NEXT:    movb %r8b, {{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    ldtilecfg {{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    addq $64, %rdi
-; CHECK-NEXT:    tileloadd (%rdi,%rcx), %tmm0
+; CHECK-NEXT:    tileloadd (%rdi,%rax), %tmm0
 ; CHECK-NEXT:    addq $64, %rsi
-; CHECK-NEXT:    tileloadd (%rsi,%r8), %tmm1
+; CHECK-NEXT:    tileloadd (%rsi,%rcx), %tmm1
 ; CHECK-NEXT:    addq $64, %rdx
-; CHECK-NEXT:    tileloadd (%rdx,%rcx), %tmm2
+; CHECK-NEXT:    tileloadd (%rdx,%rax), %tmm2
 ; CHECK-NEXT:    movabsq $64, %rbp
 ; CHECK-NEXT:    tilestored %tmm0, 896(%rsp,%rbp) # 1024-byte Folded Spill
 ; CHECK-NEXT:    tileloadd 896(%rsp,%rbp), %tmm3 # 1024-byte Folded Reload
 ; CHECK-NEXT:    tdpbf8ps %tmm2, %tmm1, %tmm3
-; CHECK-NEXT:    tilestored %tmm3, (%rdi,%rcx)
+; CHECK-NEXT:    tilestored %tmm3, (%rdi,%rax)
 ; CHECK-NEXT:    tilestored %tmm0, 1920(%rsp,%rbp) # 1024-byte Folded Spill
 ; CHECK-NEXT:    tileloadd 1920(%rsp,%rbp), %tmm3 # 1024-byte Folded Reload
 ; CHECK-NEXT:    tdpbhf8ps %tmm2, %tmm1, %tmm3
-; CHECK-NEXT:    tilestored %tmm3, (%rdi,%rcx)
+; CHECK-NEXT:    tilestored %tmm3, (%rdi,%rax)
 ; CHECK-NEXT:    tilestored %tmm0, 2944(%rsp,%rbp) # 1024-byte Folded Spill
 ; CHECK-NEXT:    tileloadd 2944(%rsp,%rbp), %tmm3 # 1024-byte Folded Reload
 ; CHECK-NEXT:    tdphbf8ps %tmm2, %tmm1, %tmm3
-; CHECK-NEXT:    tilestored %tmm3, (%rdi,%rcx)
+; CHECK-NEXT:    tilestored %tmm3, (%rdi,%rax)
 ; CHECK-NEXT:    tdphf8ps %tmm2, %tmm1, %tmm0
-; CHECK-NEXT:    tilestored %tmm0, (%rdi,%rcx)
+; CHECK-NEXT:    tilestored %tmm0, (%rdi,%rax)
 ; CHECK-NEXT:    addq $4976, %rsp # imm = 0x1370
 ; CHECK-NEXT:    popq %rbp
 ; CHECK-NEXT:    tilerelease

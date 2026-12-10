@@ -32,8 +32,8 @@ define dso_local void @test_api(i32 %0, i16 signext %1, i16 signext %2) nounwind
 ; CHECK-NEXT:    movl $32, %eax
 ; CHECK-NEXT:    tileloadd (%rcx,%rax), %tmm0
 ; CHECK-NEXT:    tileloadd (%rcx,%rax), %tmm0
-; CHECK-NEXT:    movabsq $64, %r8
-; CHECK-NEXT:    tilestored %tmm0, -64(%rsp,%r8) # 1024-byte Folded Spill
+; CHECK-NEXT:    movabsq $64, %rdx
+; CHECK-NEXT:    tilestored %tmm0, -64(%rsp,%rdx) # 1024-byte Folded Spill
 ; CHECK-NEXT:    tileloadd (%rcx,%rax), %tmm1
 ; CHECK-NEXT:    tileloadd (%rcx,%rax), %tmm3
 ; CHECK-NEXT:    tileloadd (%rcx,%rax), %tmm4
