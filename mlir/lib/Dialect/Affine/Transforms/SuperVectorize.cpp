@@ -21,6 +21,7 @@
 #include "mlir/Dialect/Affine/Utils.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
+#include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
 #include "mlir/Dialect/Vector/Utils/VectorUtils.h"
 #include "mlir/IR/IRMapping.h"
@@ -125,6 +126,9 @@ using namespace vector;
 ///   3. a mix of both, e.g. based on a model.
 /// In the future, these operations will expose a contract to constrain the
 /// search on vectorization patterns and sizes.
+///
+/// Each transfer is emitted under a `vector.mask` that enables the lanes inside
+/// the memref. The examples in this file leave the mask out.
 ///
 /// Occurrence of super-vectorization in the compiler flow:
 /// =======================================================
@@ -1275,7 +1279,7 @@ static Operation *vectorizeAffineLoad(AffineLoadOp loadOp,
 
   Value transferVal = createReadOrMaskedRead(
       state.builder, loadOp.getLoc(), loadOp.getMemRef(), vectorType,
-      /*padValue=*/std::nullopt, /*useInBoundsInsteadOfMasking=*/true, indices,
+      /*padValue=*/std::nullopt, /*useInBoundsInsteadOfMasking=*/false, indices,
       permutationMap);
   Operation *transfer = transferVal.getDefiningOp();
 
@@ -1334,7 +1338,7 @@ static Operation *vectorizeAffineStore(AffineStoreOp storeOp,
   Operation *transfer = createWriteOrMaskedWrite(
       state.builder, storeOp.getLoc(), vectorValue, storeOp.getMemRef(),
       SmallVector<Value>(indices.begin(), indices.end()),
-      /*useInBoundsInsteadOfMasking=*/true, permutationMap);
+      /*useInBoundsInsteadOfMasking=*/false, permutationMap);
   LLVM_DEBUG(dbgs() << "\n[early-vect]+++++ vectorized store: " << *transfer);
 
   // Register replacement for future uses in the scope.

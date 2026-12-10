@@ -552,3 +552,54 @@ typedef TwoArgTemplate</*tmpl*/ int, int> TemplateArgCommented;
 // CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'
 // CHECK-FIXES: using TemplateArgCommented = TwoArgTemplate</*tmpl*/ int, int>;
 } // namespace GH159518
+
+namespace LeadingQualifiers {
+typedef const int ConstInt;
+// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'
+// CHECK-FIXES: using ConstInt = const int;
+
+typedef const int *ConstIntPtr;
+// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'
+// CHECK-FIXES: using ConstIntPtr = const int *;
+
+typedef const int &ConstIntRef;
+// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'
+// CHECK-FIXES: using ConstIntRef = const int &;
+
+typedef volatile int *VolatileIntPtr;
+// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'
+// CHECK-FIXES: using VolatileIntPtr = volatile int *;
+
+typedef const volatile int ConstVolatileInt;
+// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'
+// CHECK-FIXES: using ConstVolatileInt = const volatile int;
+
+typedef const int *const *ConstIntPtrConstPtr;
+// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'
+// CHECK-FIXES: using ConstIntPtrConstPtr = const int *const *;
+
+typedef const struct Tag *ConstTagPtr;
+// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'
+// CHECK-FIXES: using ConstTagPtr = const struct Tag *;
+
+const typedef int QualifierBeforeTypedef;
+// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'
+// CHECK-FIXES: using QualifierBeforeTypedef = const int;
+
+#define CONST const
+typedef CONST int MacroQualifier;
+// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'
+// CHECK-FIXES: using MacroQualifier = CONST int;
+
+typedef const int ConstIntFirst, *ConstIntSecond;
+// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'
+// CHECK-MESSAGES: :[[@LINE-2]]:32: warning: use 'using' instead of 'typedef'
+// CHECK-FIXES: using ConstIntFirst = const int;
+// CHECK-FIXES-NEXT: using ConstIntSecond = ConstIntFirst*;
+
+struct S {
+  typedef const int *MemberConstIntPtr;
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use 'using' instead of 'typedef'
+  // CHECK-FIXES: using MemberConstIntPtr = const int *;
+};
+} // namespace LeadingQualifiers

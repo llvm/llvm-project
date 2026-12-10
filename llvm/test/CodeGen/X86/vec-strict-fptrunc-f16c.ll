@@ -145,6 +145,16 @@ define <4 x half> @fptrunc_v4f32_strict(<4 x float> %a) #0 {
   ret <4 x half> %r
 }
 
+define <8 x half> @fptrunc_v4f32_strict_zero_upper(<4 x float> %a) #0 {
+; CHECK-LABEL: fptrunc_v4f32_strict_zero_upper:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vcvtps2ph $4, %xmm0, %xmm0
+; CHECK-NEXT:    ret{{[l|q]}}
+  %c = tail call <4 x half> @llvm.experimental.constrained.fptrunc.v4f16.v4f32(<4 x float> %a, metadata !"round.dynamic", metadata !"fpexcept.strict") #1
+  %r = shufflevector <4 x half> %c, <4 x half> zeroinitializer, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+  ret <8 x half> %r
+}
+
 define <8 x half> @fptrunc_v8f32_strict(<8 x float> %a) #0 {
 ; CHECK-LABEL: fptrunc_v8f32_strict:
 ; CHECK:       # %bb.0:

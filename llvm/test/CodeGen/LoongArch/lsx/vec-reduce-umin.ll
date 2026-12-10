@@ -25,9 +25,9 @@ define void @vec_reduce_umin_v16i8(ptr %src, ptr %dst) nounwind {
 define void @vec_reduce_umin_v8i8(ptr %src, ptr %dst) nounwind {
 ; LA32-LABEL: vec_reduce_umin_v8i8:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    ld.w $a2, $a0, 4
 ; LA32-NEXT:    fld.s $fa0, $a0, 0
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a2, 1
+; LA32-NEXT:    ld.w $a0, $a0, 4
+; LA32-NEXT:    vinsgr2vr.w $vr0, $a0, 1
 ; LA32-NEXT:    vbsrl.v $vr1, $vr0, 4
 ; LA32-NEXT:    vmin.bu $vr0, $vr1, $vr0
 ; LA32-NEXT:    vbsrl.v $vr1, $vr0, 2
@@ -105,9 +105,9 @@ define void @vec_reduce_umin_v8i16(ptr %src, ptr %dst) nounwind {
 define void @vec_reduce_umin_v4i16(ptr %src, ptr %dst) nounwind {
 ; LA32-LABEL: vec_reduce_umin_v4i16:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    ld.w $a2, $a0, 4
 ; LA32-NEXT:    fld.s $fa0, $a0, 0
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a2, 1
+; LA32-NEXT:    ld.w $a0, $a0, 4
+; LA32-NEXT:    vinsgr2vr.w $vr0, $a0, 1
 ; LA32-NEXT:    vbsrl.v $vr1, $vr0, 4
 ; LA32-NEXT:    vmin.hu $vr0, $vr1, $vr0
 ; LA32-NEXT:    vbsrl.v $vr1, $vr0, 2
@@ -163,9 +163,9 @@ define void @vec_reduce_umin_v4i32(ptr %src, ptr %dst) nounwind {
 define void @vec_reduce_umin_v2i32(ptr %src, ptr %dst) nounwind {
 ; LA32-LABEL: vec_reduce_umin_v2i32:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    ld.w $a2, $a0, 4
 ; LA32-NEXT:    fld.s $fa0, $a0, 0
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a2, 1
+; LA32-NEXT:    ld.w $a0, $a0, 4
+; LA32-NEXT:    vinsgr2vr.w $vr0, $a0, 1
 ; LA32-NEXT:    vbsrl.v $vr1, $vr0, 4
 ; LA32-NEXT:    vmin.wu $vr0, $vr1, $vr0
 ; LA32-NEXT:    vstelm.w $vr0, $a1, 0, 0
@@ -189,9 +189,9 @@ define void @vec_reduce_umin_v2i64(ptr %src, ptr %dst) nounwind {
 ; LA32:       # %bb.0:
 ; LA32-NEXT:    vld $vr0, $a0, 0
 ; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 2
-; LA32-NEXT:    vpickve2gr.w $a2, $vr0, 0
+; LA32-NEXT:    movfr2gr.s $a2, $fa0
 ; LA32-NEXT:    vpickve2gr.w $a3, $vr0, 3
-; LA32-NEXT:    vpickve2gr.w $a4, $vr0, 1
+; LA32-NEXT:    movfrh2gr.s $a4, $fa0
 ; LA32-NEXT:    sltu $a5, $a4, $a3
 ; LA32-NEXT:    xor $a6, $a4, $a3
 ; LA32-NEXT:    sltui $a6, $a6, 1

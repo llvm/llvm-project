@@ -90,18 +90,19 @@ public:
 
 protected:
   lldb::ValueObjectSP
-  CreateChildValueObjectFromExpression(llvm::StringRef name,
+  CreateChildValueObjectFromExpression(std::string name,
                                        llvm::StringRef expression,
                                        const ExecutionContext &exe_ctx);
 
   lldb::ValueObjectSP
-  CreateChildValueObjectFromAddress(llvm::StringRef name, uint64_t address,
+  CreateChildValueObjectFromAddress(std::string name, uint64_t address,
                                     const ExecutionContext &exe_ctx,
                                     CompilerType type, bool do_deref = true);
 
-  lldb::ValueObjectSP CreateChildValueObjectFromData(
-      llvm::StringRef name, const DataExtractor &data,
-      const ExecutionContext &exe_ctx, CompilerType type);
+  lldb::ValueObjectSP
+  CreateChildValueObjectFromData(std::string name, const DataExtractor &data,
+                                 const ExecutionContext &exe_ctx,
+                                 CompilerType type);
 
 private:
   SyntheticChildrenFrontEnd(const SyntheticChildrenFrontEnd &) = delete;
