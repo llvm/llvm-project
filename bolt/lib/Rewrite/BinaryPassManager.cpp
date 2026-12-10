@@ -12,6 +12,7 @@
 #include "bolt/Passes/AllocCombiner.h"
 #include "bolt/Passes/AsmDump.h"
 #include "bolt/Passes/CMOVConversion.h"
+#include "bolt/Passes/DeduBB.h"
 #include "bolt/Passes/FixRISCVCallsPass.h"
 #include "bolt/Passes/FixRelaxationPass.h"
 #include "bolt/Passes/FrameOptimizer.h"
@@ -280,6 +281,12 @@ static cl::opt<bool> ThreeWayBranchFlag("three-way-branch",
                                         cl::ReallyHidden,
                                         cl::cat(BoltOptCategory));
 
+extern cl::opt<bool> DeduBBFlag;
+
+static cl::opt<bool> PrintDeduBB("print-dedubb",
+                                 cl::desc("print functions after DeduBB"),
+                                 cl::Hidden, cl::cat(BoltOptCategory));
+
 static cl::opt<bool> CMOVConversionFlag("cmov-conversion",
                                         cl::desc("fold jcc+mov into cmov"),
                                         cl::ReallyHidden,
@@ -457,6 +464,9 @@ Error BinaryFunctionPassManager::runAllPasses(BinaryContext &BC) {
 
   Manager.registerPass(std::make_unique<IdenticalCodeFolding>(PrintICF),
                        opts::ICF != IdenticalCodeFolding::ICFLevel::None);
+
+  // ICF has folded identical functions; DeduBB folds code that still repeats.
+  Manager.registerPass(std::make_unique<DeduBB>(PrintDeduBB), opts::DeduBBFlag);
 
   Manager.registerPass(std::make_unique<PLTCall>(PrintPLT));
 

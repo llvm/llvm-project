@@ -560,6 +560,22 @@ uint64_t LongJmpPass::getSymbolAddress(const BinaryContext &BC,
     // Look at BinaryContext's resolution for this symbol - this is a symbol not
     // mapped to a BinaryFunction
     ErrorOr<uint64_t> ValueOrError = BC.getSymbolValue(*Target);
+    // DeduBB can add an entry point in the middle of a function. Its symbol
+    // has no input address, so getSymbolValue() fails: use the address this
+    // pass estimated for the block the symbol starts.
+    if (!ValueOrError && TargetFunc && EntryID) {
+      // BOLT maps only block -> entry symbol, so build the reverse map once.
+      if (EntryBlocksDone.insert(TargetFunc).second)
+        for (const BinaryBasicBlock &BB : *TargetFunc)
+          if (const MCSymbol *Sym =
+                  TargetFunc->getSecondaryEntryPointSymbol(BB))
+            EntryBlocks[Sym] = &BB;
+      if (const BinaryBasicBlock *BB = EntryBlocks.lookup(Target)) {
+        auto BBIter = BBAddresses.find(BB);
+        if (BBIter != BBAddresses.end())
+          return BBIter->second;
+      }
+    }
     assert(ValueOrError && "Unrecognized symbol");
     return *ValueOrError;
   }
@@ -1402,12 +1418,17 @@ Error ClusteredRelaxation::buildLayout() {
           SymbolToBB[Label] = BB;
       }
       // Map the secondary entry point, which can differ from the BB label.
-      if (MCSymbol *Label = BF.getLabelAtOffset(BB->getOffset()))
-        if (MCSymbol *EntrySymbol = BF.getSecondaryEntryPointSymbol(Label)) {
-          SymLayout[EntrySymbol] = {ClusterNum, BBOffset};
-          if (BC.usesBTI())
-            SymbolToBB[EntrySymbol] = BB;
-        }
+      // An entry added after disassembly, e.g. by DeduBB, is keyed by the
+      // label of a block that has no input offset.
+      MCSymbol *EntrySymbol = BF.getSecondaryEntryPointSymbol(*BB);
+      if (!EntrySymbol)
+        if (MCSymbol *Label = BF.getLabelAtOffset(BB->getOffset()))
+          EntrySymbol = BF.getSecondaryEntryPointSymbol(Label);
+      if (EntrySymbol) {
+        SymLayout[EntrySymbol] = {ClusterNum, BBOffset};
+        if (BC.usesBTI())
+          SymbolToBB[EntrySymbol] = BB;
+      }
 
       BBOffset += BB->estimateSize();
     }

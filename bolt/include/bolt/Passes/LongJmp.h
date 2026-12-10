@@ -58,6 +58,10 @@ class LongJmpPass : public BinaryFunctionPass {
   FuncAddressesMapTy ColdAddresses;
   DenseMap<const BinaryBasicBlock *, uint64_t> BBAddresses;
 
+  /// The blocks of secondary entry points with no input address, by symbol.
+  mutable DenseMap<const MCSymbol *, const BinaryBasicBlock *> EntryBlocks;
+  mutable DenseSet<const BinaryFunction *> EntryBlocksDone;
+
   /// Used to identify the stub size
   DenseMap<const BinaryBasicBlock *, int> StubBits;
 
