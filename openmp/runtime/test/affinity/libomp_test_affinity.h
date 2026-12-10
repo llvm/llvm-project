@@ -52,7 +52,7 @@ static void affinity_mask_clr(affinity_mask_t *mask, int cpu) {
 }
 
 static int affinity_mask_isset(const affinity_mask_t *mask, int cpu) {
-  return CPU_ISSET_S(cpu, mask->setsize, mask->set);
+  return CPU_ISSET_S(cpu, mask->setsize, mask->set) != 0;
 }
 
 static int affinity_mask_count(const affinity_mask_t *mask) {
