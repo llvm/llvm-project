@@ -9,9 +9,8 @@
 #ifndef LLVM_LIBC_SRC_MATH_POWNBF16_H
 #define LLVM_LIBC_SRC_MATH_POWNBF16_H
 
-#include "hdr/stdint_proxy.h"
-#include "src/__support/FPUtil/bfloat16.h"
 #include "src/__support/macros/config.h"
+#include "src/__support/macros/properties/types.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
