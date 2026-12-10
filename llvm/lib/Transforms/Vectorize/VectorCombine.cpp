@@ -326,10 +326,12 @@ bool VectorCombine::vectorizeLoadInsert(Instruction &I) {
   unsigned AS = Load->getPointerAddressSpace();
   InstructionCost OldCost =
       TTI.getMemoryOpCost(Instruction::Load, LoadTy, Alignment, AS, CostKind);
-  APInt DemandedElts = APInt::getOneBitSet(MinVecNumElts, 0);
-  OldCost +=
-      TTI.getScalarizationOverhead(MinVecTy, DemandedElts,
-                                   /* Insert */ true, HasExtract, CostKind);
+
+  auto *InsertEltTy = cast<FixedVectorType>(I.getType());
+  unsigned InsertEltNumEls = InsertEltTy->getNumElements();
+  APInt DemandedElts = APInt::getOneBitSet(InsertEltNumEls, 0);
+  OldCost += TTI.getScalarizationOverhead(
+      InsertEltTy, DemandedElts, /*Insert=*/true, HasExtract, CostKind);
 
   // New pattern: load VecPtr
   InstructionCost NewCost =
