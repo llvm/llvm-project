@@ -576,7 +576,8 @@ bool CFIReaderWriter::fillCFIInfoFor(BinaryFunction &Function) const {
         // Support for pointer authentication:
         // We need to annotate instructions that modify the RA State, to work
         // out the state of each instruction in PointerAuthCFIAnalyzer Pass.
-        Function.setInstModifiesRAState(DW_CFA_remember_state, Offset);
+        if (!Function.setInstModifiesRAState(DW_CFA_remember_state, Offset))
+          Function.pushInitialRAStateStack();
       }
       break;
     case DW_CFA_restore_state:
@@ -586,7 +587,8 @@ bool CFIReaderWriter::fillCFIInfoFor(BinaryFunction &Function) const {
         // Support for pointer authentication:
         // We need to annotate instructions that modify the RA State, to work
         // out the state of each instruction in PointerAuthCFIAnalyzer Pass.
-        Function.setInstModifiesRAState(DW_CFA_restore_state, Offset);
+        if (!Function.setInstModifiesRAState(DW_CFA_restore_state, Offset))
+          Function.popInitialRAStateStack();
       }
       break;
     case DW_CFA_def_cfa:
