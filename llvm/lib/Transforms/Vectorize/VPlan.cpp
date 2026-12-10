@@ -1084,9 +1084,8 @@ ElementCount VPlan::getEffectiveVF(ElementCount VF) const {
       vputils::findCanonicalIVIncrement(const_cast<VPlan &>(*this));
   assert(CanIVInc && "expected a canonical IV increment");
   VPValue *Step = CanIVInc->getOperand(1);
-  // narrowInterleaveGroups replaces the canonical IV step VFxUF with UF (or
-  // vscale * UF), with the loop region processing a single or vscale
-  // iterations.
+  // Transformations may reduce the number of iterations processed by the loop
+  // region to a single or vscale iterations, independent of VF.
   if (Step == &UF || match(Step, m_c_Mul(m_VScale(), m_Specific(&UF))))
     return ElementCount::get(1, VF.isScalable());
   return VF;
