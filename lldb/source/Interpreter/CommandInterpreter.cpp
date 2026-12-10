@@ -2619,15 +2619,15 @@ int CommandInterpreter::GetOptionArgumentPosition(const char *in_string) {
   return position;
 }
 
-static FileSpec GetHomeOrConfigFile(llvm::StringRef name) {
-  std::string home_file_name = (".lldb" + name).str();
+static FileSpec GetHomeOrConfigFile(llvm::StringRef filename) {
+  std::string home_file_name = (".lldb" + filename).str();
   FileSpec home_file =
       HostInfo::GetUserHomeDir().CopyByAppendingPathComponent(home_file_name);
   FileSpec config_dir = HostInfo::GetUserConfigDir();
   if (FileSystem::Instance().Exists(home_file) || !config_dir) {
     return home_file;
   }
-  return config_dir.CopyByAppendingPathComponent(name);
+  return config_dir.CopyByAppendingPathComponent(filename);
 }
 
 static void GetHomeInitFile(FileSpec &init_file, llvm::StringRef suffix = {}) {
