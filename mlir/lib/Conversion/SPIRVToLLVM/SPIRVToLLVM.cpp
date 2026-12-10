@@ -685,6 +685,27 @@ public:
   }
 };
 
+/// Inlines the op wrapped by SPIR-V SpecConstantOperationOp, which is then
+/// converted by its own pattern.
+class SpecConstantOperationPattern
+    : public SPIRVToLLVMConversion<spirv::SpecConstantOperationOp> {
+public:
+  using SPIRVToLLVMConversion<
+      spirv::SpecConstantOperationOp>::SPIRVToLLVMConversion;
+
+  LogicalResult
+  matchAndRewrite(spirv::SpecConstantOperationOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Block &body = op.getBody().front();
+    auto yieldOp = cast<spirv::YieldOp>(body.getTerminator());
+    Value result = yieldOp.getOperand();
+    rewriter.eraseOp(yieldOp);
+    rewriter.inlineBlockBefore(&body, op);
+    rewriter.replaceOp(op, result);
+    return success();
+  }
+};
+
 class BitFieldSExtractPattern
     : public SPIRVToLLVMConversion<spirv::BitFieldSExtractOp> {
 public:
@@ -834,8 +855,8 @@ public:
     }
 
     rewriter.replaceOpWithNewOp<LLVM::CondBrOp>(
-        op, op.getCondition(), op.getTrueBlockArguments(),
-        op.getFalseBlockArguments(), branchWeights, op.getTrueBlock(),
+        op, adaptor.getCondition(), adaptor.getTrueTargetOperands(),
+        adaptor.getFalseTargetOperands(), branchWeights, op.getTrueBlock(),
         op.getFalseBlock());
     return success();
   }
@@ -1120,21 +1141,33 @@ public:
   }
 };
 
-/// Converts `spirv.ExecutionMode` into a global struct constant that holds
-/// execution mode information.
-class ExecutionModePattern
-    : public SPIRVToLLVMConversion<spirv::ExecutionModeOp> {
+/// Converts `spirv.ExecutionMode` and `spirv.ExecutionModeId` into a global
+/// struct constant that holds execution mode information.
+template <typename SPIRVOp>
+class ExecutionModePattern : public SPIRVToLLVMConversion<SPIRVOp> {
 public:
-  using SPIRVToLLVMConversion<spirv::ExecutionModeOp>::SPIRVToLLVMConversion;
+  using SPIRVToLLVMConversion<SPIRVOp>::SPIRVToLLVMConversion;
 
   LogicalResult
-  matchAndRewrite(spirv::ExecutionModeOp op, OpAdaptor adaptor,
+  matchAndRewrite(SPIRVOp op, typename SPIRVOp::Adaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
+    ArrayRef<Attribute> values = op.getValues().getValue();
+    std::string targetTypeSuffix;
+    if constexpr (std::is_same_v<SPIRVOp, spirv::ExecutionModeIdOp>) {
+      if (op.getExecutionMode() != spirv::ExecutionMode::FPFastMathDefault)
+        return rewriter.notifyMatchFailure(op, "unsupported execution mode");
+      // Name the global after the Target Type, an entry point may have one
+      // FPFastMathDefault per float type.
+      llvm::raw_string_ostream(targetTypeSuffix)
+          << "_" << cast<TypeAttr>(values.front()).getValue();
+      values = values.drop_front();
+    }
+
     // First, create the global struct's name that would be associated with
     // this entry point's execution mode. We set it to be:
     //   __spv__{SPIR-V module name}_{function name}_execution_mode_info_{mode}
     // with a `_{N}` suffix if taken, as some modes may repeat per entry point.
-    ModuleOp moduleOp = op->getParentOfType<ModuleOp>();
+    ModuleOp moduleOp = op->template getParentOfType<ModuleOp>();
     spirv::ExecutionModeAttr executionModeAttr = op.getExecutionModeAttr();
     std::string moduleName;
     if (moduleOp.getName().has_value())
@@ -1142,8 +1175,9 @@ public:
     else
       moduleName = "";
     std::string executionModeInfoName = llvm::formatv(
-        "__spv_{0}_{1}_execution_mode_info_{2}", moduleName, op.getFn().str(),
-        static_cast<uint32_t>(executionModeAttr.getValue()));
+        "__spv_{0}_{1}_execution_mode_info_{2}{3}", moduleName,
+        op.getFn().str(), static_cast<uint32_t>(executionModeAttr.getValue()),
+        targetTypeSuffix);
     if (moduleOp.lookupSymbol(executionModeInfoName)) {
       unsigned uniquingCounter = 0;
       executionModeInfoName =
@@ -1166,7 +1200,6 @@ public:
     auto llvmI32Type = IntegerType::get(context, 32);
     SmallVector<Type, 2> fields;
     fields.push_back(llvmI32Type);
-    ArrayAttr values = op.getValues();
     if (!values.empty()) {
       auto arrayType = LLVM::LLVMArrayType::get(llvmI32Type, values.size());
       fields.push_back(arrayType);
@@ -1195,7 +1228,7 @@ public:
 
     // Insert extra operands if they exist into execution mode info struct.
     for (unsigned i = 0, e = values.size(); i < e; ++i) {
-      auto attr = values.getValue()[i];
+      auto attr = values[i];
       Value entry = LLVM::ConstantOp::create(rewriter, loc, llvmI32Type, attr);
       structValue = LLVM::InsertValueOp::create(
           rewriter, loc, structValue, entry, ArrayRef<int64_t>({1, i}));
@@ -3139,7 +3172,8 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
 
   // Constant op
   patterns.add<ConstantCompositePattern, ConstantNullPattern,
-               ConstantScalarAndVectorPattern>(ctx, typeConverter);
+               ConstantScalarAndVectorPattern, SpecConstantOperationPattern>(
+      ctx, typeConverter);
 
   // Control Flow ops
   patterns
@@ -3152,7 +3186,9 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
           ctx, typeConverter);
 
   // Entry points and execution mode are handled separately.
-  patterns.add<EntryPointPattern, ExecutionModePattern>(ctx, typeConverter);
+  patterns.add<EntryPointPattern, ExecutionModePattern<spirv::ExecutionModeOp>,
+               ExecutionModePattern<spirv::ExecutionModeIdOp>>(ctx,
+                                                               typeConverter);
 
   // GLSL extended instruction set ops
   patterns.add<DirectConversionPattern<spirv::GLCeilOp, LLVM::FCeilOp>,
@@ -3207,6 +3243,7 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
            DirectConversionPattern<spirv::CLFAbsOp, LLVM::FAbsOp>,
            DirectConversionPattern<spirv::CLFloorOp, LLVM::FFloorOp>,
            DirectConversionPattern<spirv::CLFmaOp, LLVM::FMAOp>,
+           DirectConversionPattern<spirv::CLMadOp, LLVM::FMulAddOp>,
            DirectConversionPattern<spirv::CLFMaxOp, LLVM::MaxNumOp>,
            DirectConversionPattern<spirv::CLFMinOp, LLVM::MinNumOp>,
            DirectConversionPattern<spirv::CLLdexpOp, LLVM::LoadExpOp>,
@@ -3226,6 +3263,7 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
            DirectConversionPattern<spirv::CLAtanOp, LLVM::ATanOp>,
            DirectConversionPattern<spirv::CLAtan2Op, LLVM::ATan2Op>,
            DirectConversionPattern<spirv::CLSqrtOp, LLVM::SqrtOp>,
+           DirectConversionPattern<spirv::CLNativeSqrtOp, LLVM::SqrtOp>,
            DirectConversionPattern<spirv::CLTruncOp, LLVM::FTruncOp>,
            DirectConversionPattern<spirv::CLCopysignOp, LLVM::CopySignOp>,
            DirectConversionPattern<spirv::CLFmodOp, LLVM::FRemOp>,
