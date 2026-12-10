@@ -65,11 +65,11 @@ static CIRGenCXXABI *createCXXABI(CIRGenModule &cgm) {
   case TargetCXXABI::GenericAArch64:
   case TargetCXXABI::AppleARM64:
   case TargetCXXABI::GenericARM:
+  case TargetCXXABI::Fuchsia:
     return CreateCIRGenItaniumCXXABI(cgm);
   case TargetCXXABI::Microsoft:
     return CreateCIRGenMicrosoftCXXABI(cgm);
 
-  case TargetCXXABI::Fuchsia:
   case TargetCXXABI::iOS:
   case TargetCXXABI::WatchOS:
   case TargetCXXABI::GenericMIPS:

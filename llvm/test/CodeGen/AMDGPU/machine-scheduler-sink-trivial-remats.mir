@@ -13992,3 +13992,192 @@ body:             |
 
     S_ENDPGM 0
 ...
+# %0 is defined by two instructions in bb.0 and both of its lanes are used in
+# bb.0. Only its sub0 lane is live through the end of bb.0 and used in bb.2,
+# where VGPR pressure is one register above what is needed for an occupancy of
+# 8. Rematerializing %0 into bb.2 must only account for the sub0 lane when
+# updating RP in regions where %0 is live-through, otherwise RP estimates
+# underflow. The rematerialization does not end up increasing occupancy so it
+# is rolled back.
+---
+name:            remat_partially_live_reg
+tracksRegLiveness: true
+machineFunctionInfo:
+  isEntryFunction: true
+body:             |
+  ; GFX908-LABEL: name: remat_partially_live_reg
+  ; GFX908: bb.0:
+  ; GFX908-NEXT:   successors: %bb.2(0x40000000), %bb.1(0x40000000)
+  ; GFX908-NEXT:   liveins: $sgpr4_sgpr5
+  ; GFX908-NEXT: {{  $}}
+  ; GFX908-NEXT:   [[COPY:%[0-9]+]]:sgpr_64 = COPY $sgpr4_sgpr5
+  ; GFX908-NEXT:   [[S_LOAD_DWORDX2_IMM:%[0-9]+]]:sreg_64_xexec_xnull = S_LOAD_DWORDX2_IMM [[COPY]], 0, 0
+  ; GFX908-NEXT:   undef [[V_MOV_B32_e32_:%[0-9]+]].sub0:vreg_64_align2 = V_MOV_B32_e32 0, implicit $exec
+  ; GFX908-NEXT:   [[V_MOV_B32_e32_:%[0-9]+]].sub1:vreg_64_align2 = V_MOV_B32_e32 1, implicit $exec
+  ; GFX908-NEXT:   GLOBAL_STORE_DWORDX2_SADDR [[V_MOV_B32_e32_]].sub0, [[V_MOV_B32_e32_]], [[S_LOAD_DWORDX2_IMM]], 0, 0, implicit $exec
+  ; GFX908-NEXT:   [[V_CMP_EQ_U32_e64_:%[0-9]+]]:sreg_64 = V_CMP_EQ_U32_e64 0, [[V_MOV_B32_e32_]].sub0, implicit $exec
+  ; GFX908-NEXT:   [[COPY1:%[0-9]+]]:sreg_64 = COPY $exec, implicit-def $exec
+  ; GFX908-NEXT:   [[S_AND_B64_:%[0-9]+]]:sreg_64 = S_AND_B64 [[COPY1]], [[V_CMP_EQ_U32_e64_]], implicit-def dead $scc
+  ; GFX908-NEXT:   $exec = S_MOV_B64_term [[S_AND_B64_]]
+  ; GFX908-NEXT:   S_CBRANCH_EXECZ %bb.1, implicit $exec
+  ; GFX908-NEXT:   S_BRANCH %bb.2
+  ; GFX908-NEXT: {{  $}}
+  ; GFX908-NEXT: bb.1:
+  ; GFX908-NEXT:   $exec = S_OR_B64 $exec, [[COPY1]], implicit-def dead $scc
+  ; GFX908-NEXT:   S_ENDPGM 0
+  ; GFX908-NEXT: {{  $}}
+  ; GFX908-NEXT: bb.2:
+  ; GFX908-NEXT:   successors: %bb.1(0x80000000)
+  ; GFX908-NEXT: {{  $}}
+  ; GFX908-NEXT:   undef [[V_MOV_B32_e32_1:%[0-9]+]].sub0:vreg_64_align2 = V_MOV_B32_e32 0, implicit $exec
+  ; GFX908-NEXT:   [[V_MOV_B32_e32_1:%[0-9]+]].sub1:vreg_64_align2 = V_MOV_B32_e32 1, implicit $exec
+  ; GFX908-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 0, 0, implicit $exec
+  ; GFX908-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR1:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 16, 0, implicit $exec
+  ; GFX908-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR2:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 32, 0, implicit $exec
+  ; GFX908-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR3:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 48, 0, implicit $exec
+  ; GFX908-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR4:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 64, 0, implicit $exec
+  ; GFX908-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR5:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 80, 0, implicit $exec
+  ; GFX908-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR6:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 96, 0, implicit $exec
+  ; GFX908-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR7:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 112, 0, implicit $exec
+  ; GFX908-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR8:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 128, 0, implicit $exec
+  ; GFX908-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR9:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 144, 0, implicit $exec
+  ; GFX908-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR10:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 160, 0, implicit $exec
+  ; GFX908-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR11:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 176, 0, implicit $exec
+  ; GFX908-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR12:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 192, 0, implicit $exec
+  ; GFX908-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR13:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 208, 0, implicit $exec
+  ; GFX908-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR14:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 224, 0, implicit $exec
+  ; GFX908-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR15:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 240, 0, implicit $exec
+  ; GFX908-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR]], [[S_LOAD_DWORDX2_IMM]], 256, 0, implicit $exec
+  ; GFX908-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR1]], [[S_LOAD_DWORDX2_IMM]], 272, 0, implicit $exec
+  ; GFX908-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR2]], [[S_LOAD_DWORDX2_IMM]], 288, 0, implicit $exec
+  ; GFX908-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR3]], [[S_LOAD_DWORDX2_IMM]], 304, 0, implicit $exec
+  ; GFX908-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR4]], [[S_LOAD_DWORDX2_IMM]], 320, 0, implicit $exec
+  ; GFX908-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR5]], [[S_LOAD_DWORDX2_IMM]], 336, 0, implicit $exec
+  ; GFX908-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR6]], [[S_LOAD_DWORDX2_IMM]], 352, 0, implicit $exec
+  ; GFX908-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR7]], [[S_LOAD_DWORDX2_IMM]], 368, 0, implicit $exec
+  ; GFX908-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR8]], [[S_LOAD_DWORDX2_IMM]], 384, 0, implicit $exec
+  ; GFX908-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR9]], [[S_LOAD_DWORDX2_IMM]], 400, 0, implicit $exec
+  ; GFX908-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR10]], [[S_LOAD_DWORDX2_IMM]], 416, 0, implicit $exec
+  ; GFX908-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR11]], [[S_LOAD_DWORDX2_IMM]], 432, 0, implicit $exec
+  ; GFX908-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR12]], [[S_LOAD_DWORDX2_IMM]], 448, 0, implicit $exec
+  ; GFX908-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR13]], [[S_LOAD_DWORDX2_IMM]], 464, 0, implicit $exec
+  ; GFX908-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR14]], [[S_LOAD_DWORDX2_IMM]], 480, 0, implicit $exec
+  ; GFX908-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR15]], [[S_LOAD_DWORDX2_IMM]], 496, 0, implicit $exec
+  ; GFX908-NEXT:   S_BRANCH %bb.1
+  ;
+  ; GFX908-GCNTRACKERS-LABEL: name: remat_partially_live_reg
+  ; GFX908-GCNTRACKERS: bb.0:
+  ; GFX908-GCNTRACKERS-NEXT:   successors: %bb.2(0x40000000), %bb.1(0x40000000)
+  ; GFX908-GCNTRACKERS-NEXT:   liveins: $sgpr4_sgpr5
+  ; GFX908-GCNTRACKERS-NEXT: {{  $}}
+  ; GFX908-GCNTRACKERS-NEXT:   [[COPY:%[0-9]+]]:sgpr_64 = COPY $sgpr4_sgpr5
+  ; GFX908-GCNTRACKERS-NEXT:   [[S_LOAD_DWORDX2_IMM:%[0-9]+]]:sreg_64_xexec_xnull = S_LOAD_DWORDX2_IMM [[COPY]], 0, 0
+  ; GFX908-GCNTRACKERS-NEXT:   undef [[V_MOV_B32_e32_:%[0-9]+]].sub0:vreg_64_align2 = V_MOV_B32_e32 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   [[V_MOV_B32_e32_:%[0-9]+]].sub1:vreg_64_align2 = V_MOV_B32_e32 1, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   GLOBAL_STORE_DWORDX2_SADDR [[V_MOV_B32_e32_]].sub0, [[V_MOV_B32_e32_]], [[S_LOAD_DWORDX2_IMM]], 0, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   [[V_CMP_EQ_U32_e64_:%[0-9]+]]:sreg_64 = V_CMP_EQ_U32_e64 0, [[V_MOV_B32_e32_]].sub0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   [[COPY1:%[0-9]+]]:sreg_64 = COPY $exec, implicit-def $exec
+  ; GFX908-GCNTRACKERS-NEXT:   [[S_AND_B64_:%[0-9]+]]:sreg_64 = S_AND_B64 [[COPY1]], [[V_CMP_EQ_U32_e64_]], implicit-def dead $scc
+  ; GFX908-GCNTRACKERS-NEXT:   $exec = S_MOV_B64_term [[S_AND_B64_]]
+  ; GFX908-GCNTRACKERS-NEXT:   S_CBRANCH_EXECZ %bb.1, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   S_BRANCH %bb.2
+  ; GFX908-GCNTRACKERS-NEXT: {{  $}}
+  ; GFX908-GCNTRACKERS-NEXT: bb.1:
+  ; GFX908-GCNTRACKERS-NEXT:   $exec = S_OR_B64 $exec, [[COPY1]], implicit-def dead $scc
+  ; GFX908-GCNTRACKERS-NEXT:   S_ENDPGM 0
+  ; GFX908-GCNTRACKERS-NEXT: {{  $}}
+  ; GFX908-GCNTRACKERS-NEXT: bb.2:
+  ; GFX908-GCNTRACKERS-NEXT:   successors: %bb.1(0x80000000)
+  ; GFX908-GCNTRACKERS-NEXT: {{  $}}
+  ; GFX908-GCNTRACKERS-NEXT:   undef [[V_MOV_B32_e32_1:%[0-9]+]].sub0:vreg_64_align2 = V_MOV_B32_e32 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   [[V_MOV_B32_e32_1:%[0-9]+]].sub1:vreg_64_align2 = V_MOV_B32_e32 1, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 0, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR1:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 16, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR2:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 32, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR3:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 48, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR4:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 64, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR5:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 80, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR6:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 96, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR7:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 112, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR8:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 128, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR9:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 144, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR10:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 160, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR11:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 176, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR12:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 192, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR13:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 208, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR14:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 224, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   [[GLOBAL_LOAD_DWORDX4_SADDR15:%[0-9]+]]:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR [[S_LOAD_DWORDX2_IMM]], [[V_MOV_B32_e32_1]].sub0, 240, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR]], [[S_LOAD_DWORDX2_IMM]], 256, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR1]], [[S_LOAD_DWORDX2_IMM]], 272, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR2]], [[S_LOAD_DWORDX2_IMM]], 288, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR3]], [[S_LOAD_DWORDX2_IMM]], 304, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR4]], [[S_LOAD_DWORDX2_IMM]], 320, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR5]], [[S_LOAD_DWORDX2_IMM]], 336, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR6]], [[S_LOAD_DWORDX2_IMM]], 352, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR7]], [[S_LOAD_DWORDX2_IMM]], 368, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR8]], [[S_LOAD_DWORDX2_IMM]], 384, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR9]], [[S_LOAD_DWORDX2_IMM]], 400, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR10]], [[S_LOAD_DWORDX2_IMM]], 416, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR11]], [[S_LOAD_DWORDX2_IMM]], 432, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR12]], [[S_LOAD_DWORDX2_IMM]], 448, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR13]], [[S_LOAD_DWORDX2_IMM]], 464, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR14]], [[S_LOAD_DWORDX2_IMM]], 480, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   GLOBAL_STORE_DWORDX4_SADDR [[V_MOV_B32_e32_1]].sub0, [[GLOBAL_LOAD_DWORDX4_SADDR15]], [[S_LOAD_DWORDX2_IMM]], 496, 0, implicit $exec
+  ; GFX908-GCNTRACKERS-NEXT:   S_BRANCH %bb.1
+  bb.0:
+    successors: %bb.2, %bb.1
+    liveins: $sgpr4_sgpr5
+
+    %1:sgpr_64 = COPY $sgpr4_sgpr5
+    %2:sreg_64_xexec_xnull = S_LOAD_DWORDX2_IMM %1, 0, 0
+    undef %0.sub0:vreg_64_align2 = V_MOV_B32_e32 0, implicit $exec
+    %0.sub1:vreg_64_align2 = V_MOV_B32_e32 1, implicit $exec
+    GLOBAL_STORE_DWORDX2_SADDR %0.sub0, %0, %2, 0, 0, implicit $exec
+    %3:sreg_64 = V_CMP_EQ_U32_e64 0, %0.sub0, implicit $exec
+    %4:sreg_64 = COPY $exec, implicit-def $exec
+    %5:sreg_64 = S_AND_B64 %4, %3, implicit-def dead $scc
+    $exec = S_MOV_B64_term %5
+    S_CBRANCH_EXECZ %bb.1, implicit $exec
+    S_BRANCH %bb.2
+
+  bb.1:
+    $exec = S_OR_B64 $exec, %4, implicit-def dead $scc
+    S_ENDPGM 0
+
+  bb.2:
+    successors: %bb.1
+
+    %10:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR %2, %0.sub0, 0, 0, implicit $exec
+    %11:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR %2, %0.sub0, 16, 0, implicit $exec
+    %12:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR %2, %0.sub0, 32, 0, implicit $exec
+    %13:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR %2, %0.sub0, 48, 0, implicit $exec
+    %14:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR %2, %0.sub0, 64, 0, implicit $exec
+    %15:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR %2, %0.sub0, 80, 0, implicit $exec
+    %16:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR %2, %0.sub0, 96, 0, implicit $exec
+    %17:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR %2, %0.sub0, 112, 0, implicit $exec
+    %18:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR %2, %0.sub0, 128, 0, implicit $exec
+    %19:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR %2, %0.sub0, 144, 0, implicit $exec
+    %20:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR %2, %0.sub0, 160, 0, implicit $exec
+    %21:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR %2, %0.sub0, 176, 0, implicit $exec
+    %22:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR %2, %0.sub0, 192, 0, implicit $exec
+    %23:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR %2, %0.sub0, 208, 0, implicit $exec
+    %24:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR %2, %0.sub0, 224, 0, implicit $exec
+    %25:vreg_128_align2 = GLOBAL_LOAD_DWORDX4_SADDR %2, %0.sub0, 240, 0, implicit $exec
+    GLOBAL_STORE_DWORDX4_SADDR %0.sub0, %10, %2, 256, 0, implicit $exec
+    GLOBAL_STORE_DWORDX4_SADDR %0.sub0, %11, %2, 272, 0, implicit $exec
+    GLOBAL_STORE_DWORDX4_SADDR %0.sub0, %12, %2, 288, 0, implicit $exec
+    GLOBAL_STORE_DWORDX4_SADDR %0.sub0, %13, %2, 304, 0, implicit $exec
+    GLOBAL_STORE_DWORDX4_SADDR %0.sub0, %14, %2, 320, 0, implicit $exec
+    GLOBAL_STORE_DWORDX4_SADDR %0.sub0, %15, %2, 336, 0, implicit $exec
+    GLOBAL_STORE_DWORDX4_SADDR %0.sub0, %16, %2, 352, 0, implicit $exec
+    GLOBAL_STORE_DWORDX4_SADDR %0.sub0, %17, %2, 368, 0, implicit $exec
+    GLOBAL_STORE_DWORDX4_SADDR %0.sub0, %18, %2, 384, 0, implicit $exec
+    GLOBAL_STORE_DWORDX4_SADDR %0.sub0, %19, %2, 400, 0, implicit $exec
+    GLOBAL_STORE_DWORDX4_SADDR %0.sub0, %20, %2, 416, 0, implicit $exec
+    GLOBAL_STORE_DWORDX4_SADDR %0.sub0, %21, %2, 432, 0, implicit $exec
+    GLOBAL_STORE_DWORDX4_SADDR %0.sub0, %22, %2, 448, 0, implicit $exec
+    GLOBAL_STORE_DWORDX4_SADDR %0.sub0, %23, %2, 464, 0, implicit $exec
+    GLOBAL_STORE_DWORDX4_SADDR %0.sub0, %24, %2, 480, 0, implicit $exec
+    GLOBAL_STORE_DWORDX4_SADDR %0.sub0, %25, %2, 496, 0, implicit $exec
+    S_BRANCH %bb.1
+...

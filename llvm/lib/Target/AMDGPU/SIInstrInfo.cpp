@@ -4058,17 +4058,19 @@ int64_t SIInstrInfo::getImmOperandBits(uint8_t OpType, int64_t Imm) const {
       return SignExtend64<32>(Lo_32(Imm) << 16);
     break;
   case AMDGPU::OPERAND_REG_IMM_BF16:
-  case AMDGPU::OPERAND_REG_INLINE_C_BF16:
+  case AMDGPU::OPERAND_REG_INLINE_C_BF16: {
     if (!ST.hasBF16InlineConstFromUpperFP32())
       break;
 
-    // Integer inline constants are sign extended, and literals only encode
-    // the low 16 bits.
-    if (isBF16FPInlineConstant(Imm, ST.hasInv2PiInlineImm()))
+    // Only the low 16 bits are encoded, as an inline constant if possible.
+    // Integer inline constants are sign extended.
+    int64_t Lo16 = SignExtend64<16>(Imm);
+    if (isBF16FPInlineConstant(Lo16, ST.hasInv2PiInlineImm()))
       return SignExtend64<32>((Imm & 0xffff) << 16);
-    if (isInlineConstant(Imm, OpType))
-      return SignExtend64<16>(Imm);
+    if (isInlineConstant(Lo16, OpType))
+      return Lo16;
     return Imm & 0xffff;
+  }
   default:
     break;
   }
