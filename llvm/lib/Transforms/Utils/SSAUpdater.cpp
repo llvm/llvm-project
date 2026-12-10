@@ -373,12 +373,9 @@ LoadAndStorePromoter(ArrayRef<const Instruction *> Insts,
   SSA.Initialize(SomeVal->getType(), BaseName);
 }
 
-/// Returns true if \p I defines the value of the memory, like a store, with the
-/// value getValueToUseForAlloca(I) instead of reading or writing it. That is
-/// the alloca itself and the lifetime markers: the memory is undefined after
-/// llvm.lifetime.end and before llvm.lifetime.start, as in mem2reg (see
-/// removeIntrinsicUsers in PromoteMemoryToRegister.cpp).
-static bool isAllocaValueDefinition(const Instruction *I) {
+/// Returns true if \p I is the alloca itself or its lifetime markers. We treat
+/// both as a store of an getValueToUseForAlloca value.
+static bool isAllocaOrLifetimeIntrinsic(const Instruction *I) {
   if (isa<AllocaInst>(I))
     return true;
   if (const auto *II = dyn_cast<IntrinsicInst>(I))
@@ -415,7 +412,7 @@ void LoadAndStorePromoter::run(const SmallVectorImpl<Instruction *> &Insts) {
       if (StoreInst *SI = dyn_cast<StoreInst>(User)) {
         updateDebugInfo(SI);
         SSA.AddAvailableValue(BB, SI->getOperand(0));
-      } else if (isAllocaValueDefinition(User)) {
+      } else if (isAllocaOrLifetimeIntrinsic(User)) {
         // We treat AllocaInst as a store of an getValueToUseForAlloca value.
         SSA.AddAvailableValue(BB, getValueToUseForAlloca(User));
       } else {
@@ -429,7 +426,7 @@ void LoadAndStorePromoter::run(const SmallVectorImpl<Instruction *> &Insts) {
     // Otherwise, check to see if this block is all loads.
     bool HasStore = false;
     for (Instruction *I : BlockUses) {
-      if (isa<StoreInst>(I) || isAllocaValueDefinition(I)) {
+      if (isa<StoreInst>(I) || isAllocaOrLifetimeIntrinsic(I)) {
         HasStore = true;
         break;
       }
@@ -477,7 +474,7 @@ void LoadAndStorePromoter::run(const SmallVectorImpl<Instruction *> &Insts) {
 
         // Remember that this is the active value in the block.
         StoredValue = SI->getOperand(0);
-      } else if (isAllocaValueDefinition(I)) {
+      } else if (isAllocaOrLifetimeIntrinsic(I)) {
         // Check if this is an instruction that defines the value of the alloca,
         // in which case we treat it as a store of getValueToUseForAlloca.
         StoredValue = getValueToUseForAlloca(I);
