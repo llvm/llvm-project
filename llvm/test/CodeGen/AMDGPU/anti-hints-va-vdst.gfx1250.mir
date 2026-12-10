@@ -22,6 +22,7 @@
 #   - V_PK_ADD_F32 (64-bit sources) followed by DS_READ_B128_gfx9
 #   - V_ADD_U32 followed by DS_READ_B128_gfx9 with many VGPRs live, at a recorded
 #     occupancy below the occupancy those VGPRs allow
+#   - The same with a minimum amdgpu-waves-per-eu above the recorded occupancy
 
 --- |
   define amdgpu_kernel void @test_valu_dsread_anti_hints() #0 {
@@ -54,11 +55,17 @@
     ret void
   }
 
+  define amdgpu_kernel void @test_dsread_recorded_occupancy_below_min_waves() #4 {
+  bb.0:
+    ret void
+  }
+
 
   attributes #0 = { nounwind "amdgpu-agpr-alloc"="0" "frame-pointer"="none" }
   attributes #1 = { nounwind "amdgpu-agpr-alloc"="0" "frame-pointer"="none" "amdgpu-waves-per-eu"="2,2" "amdgpu-flat-work-group-size"="1,256" }
   attributes #2 = { nounwind "amdgpu-agpr-alloc"="0" "frame-pointer"="none" "amdgpu-waves-per-eu"="1,1" "amdgpu-flat-work-group-size"="1,128" }
   attributes #3 = { nounwind "amdgpu-agpr-alloc"="0" "frame-pointer"="none" "amdgpu-waves-per-eu"="4,4" "amdgpu-flat-work-group-size"="1,256" }
+  attributes #4 = { nounwind "amdgpu-agpr-alloc"="0" "frame-pointer"="none" "amdgpu-waves-per-eu"="16,16" "amdgpu-flat-work-group-size"="1,256" }
 
 ...
 ---
@@ -308,6 +315,49 @@ body:             |
     ; NOAH-NEXT: S_ENDPGM 0, implicit killed renamable $vgpr0_vgpr1_vgpr2_vgpr3, implicit killed renamable $vgpr4, implicit killed renamable $vgpr5
     %0:vgpr_32 = IMPLICIT_DEF
     %4:vgpr_32 = COPY $vgpr219
+    %1:vgpr_32 = V_ADD_U32_e32 1, %0, implicit $exec
+    %2:vgpr_32 = V_ADD_U32_e32 2, %0, implicit $exec
+    %3:vreg_128_align2 = DS_READ_B128_gfx9 %4:vgpr_32, 0, 0, implicit $exec
+    S_ENDPGM 0, implicit %3, implicit %1, implicit %2
+...
+---
+# Test: recorded occupancy 12 below amdgpu-waves-per-eu=16,16, with 62 VGPRs
+# live. Register allocation cannot use more than the 16-wave budget of 64
+# VGPRs, so the anti-hint budget is that one, not the 12-wave budget. 62 VGPRs
+# is at or above its 80% cutoff (51 VGPRs), so the anti-hint does not apply.
+name:            test_dsread_recorded_occupancy_below_min_waves
+machineFunctionInfo:
+  occupancy:       12
+body:             |
+  bb.0:
+    liveins: $vgpr61
+    ; CHECK-LABEL: name: test_dsread_recorded_occupancy_below_min_waves
+    ; CHECK: liveins: $vgpr61
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: renamable $vgpr0 = IMPLICIT_DEF
+    ; CHECK-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
+    ; CHECK-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
+    ; CHECK-NEXT: S_WAIT_KMCNT 0
+    ; CHECK-NEXT: renamable $vgpr4 = V_ADD_U32_e32 1, $vgpr0, implicit $exec
+    ; CHECK-NEXT: renamable $vgpr5 = V_ADD_U32_e32 2, killed $vgpr0, implicit $exec
+    ; CHECK-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
+    ; CHECK-NEXT: renamable $vgpr0_vgpr1_vgpr2_vgpr3 = DS_READ_B128_gfx9 killed renamable $vgpr61, 0, 0, implicit $exec
+    ; CHECK-NEXT: S_ENDPGM 0, implicit killed renamable $vgpr0_vgpr1_vgpr2_vgpr3, implicit killed renamable $vgpr4, implicit killed renamable $vgpr5
+    ;
+    ; NOAH-LABEL: name: test_dsread_recorded_occupancy_below_min_waves
+    ; NOAH: liveins: $vgpr61
+    ; NOAH-NEXT: {{  $}}
+    ; NOAH-NEXT: renamable $vgpr0 = IMPLICIT_DEF
+    ; NOAH-NEXT: S_SETREG_IMM32_B32 2, 2074, implicit-def $mode, implicit $mode
+    ; NOAH-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
+    ; NOAH-NEXT: S_WAIT_KMCNT 0
+    ; NOAH-NEXT: renamable $vgpr4 = V_ADD_U32_e32 1, $vgpr0, implicit $exec
+    ; NOAH-NEXT: renamable $vgpr5 = V_ADD_U32_e32 2, killed $vgpr0, implicit $exec
+    ; NOAH-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
+    ; NOAH-NEXT: renamable $vgpr0_vgpr1_vgpr2_vgpr3 = DS_READ_B128_gfx9 killed renamable $vgpr61, 0, 0, implicit $exec
+    ; NOAH-NEXT: S_ENDPGM 0, implicit killed renamable $vgpr0_vgpr1_vgpr2_vgpr3, implicit killed renamable $vgpr4, implicit killed renamable $vgpr5
+    %0:vgpr_32 = IMPLICIT_DEF
+    %4:vgpr_32 = COPY $vgpr61
     %1:vgpr_32 = V_ADD_U32_e32 1, %0, implicit $exec
     %2:vgpr_32 = V_ADD_U32_e32 2, %0, implicit $exec
     %3:vreg_128_align2 = DS_READ_B128_gfx9 %4:vgpr_32, 0, 0, implicit $exec
