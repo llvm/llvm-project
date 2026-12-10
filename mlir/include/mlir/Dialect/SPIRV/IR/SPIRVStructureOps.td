@@ -741,25 +741,29 @@ def SPIRV_SpecConstantOp
 
     ```
     spv-spec-constant-op ::= `spirv.SpecConstant` symbol-ref-id
-                             `spec_id(` integer `)`
-                             `=` attribute-value (`:` spirv-type)?
+                             (`spec_id(` integer `)`)?
+                             `=` attribute-value (`:` attribute-type)?
+                             (`:` value-type)?
     ```
 
     where `spec_id` specifies the SPIR-V SpecId decoration associated with
-    the op.
+    the op. The optional `value-type` identifies an MXINT8 specialization
+    constant whose default value is stored as an i8 integer attribute.
 
     #### Example:
 
     ```mlir
     spirv.SpecConstant @spec_const1 = true
     spirv.SpecConstant @spec_const2 spec_id(5) = 42 : i32
+    spirv.SpecConstant @mx = 64 : i8 : mxi8
     ```
   }];
 
   let arguments = (ins
     StrAttr:$sym_name,
     TypedAttrInterface:$default_value,
-    OptionalAttr<StrAttr>:$sym_visibility
+    OptionalAttr<StrAttr>:$sym_visibility,
+    OptionalAttr<TypeAttr>:$value_type
   );
 
   let results = (outs);
@@ -767,6 +771,16 @@ def SPIRV_SpecConstantOp
   let hasOpcode = 0;
 
   let autogenSerialization = 0;
+
+  let extraClassDeclaration = [{
+    /// Return the SPIR-V result type, which differs from the i8 default
+    /// attribute type for MXINT8 specialization constants.
+    Type getConstantType() {
+      if (TypeAttr type = getValueTypeAttr())
+        return type.getValue();
+      return getDefaultValue().getType();
+    }
+  }];
 }
 
 // -----

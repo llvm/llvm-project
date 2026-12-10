@@ -1020,13 +1020,13 @@ std::string spirv::Deserializer::getSpecConstantSymbol(uint32_t id) {
   return constName;
 }
 
-spirv::SpecConstantOp
-spirv::Deserializer::createSpecConstant(Location loc, uint32_t resultID,
-                                        TypedAttr defaultValue) {
+spirv::SpecConstantOp spirv::Deserializer::createSpecConstant(
+    Location loc, uint32_t resultID, TypedAttr defaultValue, Type valueType) {
   auto symName = opBuilder.getStringAttr(getSpecConstantSymbol(resultID));
-  auto op = spirv::SpecConstantOp::create(opBuilder, unknownLoc, symName,
-                                          defaultValue,
-                                          /*sym_visibility=*/nullptr);
+  auto op = spirv::SpecConstantOp::create(
+      opBuilder, unknownLoc, symName, defaultValue,
+      /*sym_visibility=*/nullptr,
+      valueType ? TypeAttr::get(valueType) : TypeAttr());
   if (decorations.count(resultID)) {
     for (auto attr : decorations[resultID].getAttrs())
       setInherentOrDiscardableAttr(op, attr.getName(), attr.getValue());
@@ -1270,6 +1270,9 @@ LogicalResult spirv::Deserializer::processType(spirv::Opcode opcode,
                    spirv::FPEncoding::Float8UnsignedE8M0EXT &&
                bitWidth == 8)
         floatTy = opBuilder.getF8E8M0Type();
+      else if (spirv::FPEncoding(operands[2]) == spirv::FPEncoding::MXInt8EXT &&
+               bitWidth == 8)
+        floatTy = ::mlir::MXI8Type::get(context);
       else
         return emitError(unknownLoc, "unsupported OpTypeFloat FP encoding: ")
                << operands[2] << " and bitWidth " << bitWidth;
@@ -1876,6 +1879,18 @@ LogicalResult spirv::Deserializer::processConstant(ArrayRef<uint32_t> operands,
 
   auto resultID = operands[1];
 
+  if (isa<::mlir::MXI8Type>(resultType)) {
+    if (failed(checkOperandSizeForBitwidth(8)))
+      return failure();
+    auto attr =
+        opBuilder.getIntegerAttr(opBuilder.getI8Type(), APInt(8, operands[2]));
+    if (isSpec)
+      createSpecConstant(unknownLoc, resultID, attr, resultType);
+    else
+      constantMap.try_emplace(resultID, attr, resultType);
+    return success();
+  }
+
   if (auto intType = dyn_cast<IntegerType>(resultType)) {
     auto bitwidth = intType.getWidth();
     if (failed(checkOperandSizeForBitwidth(bitwidth))) {
@@ -2300,7 +2315,14 @@ spirv::Deserializer::processConstantNull(ArrayRef<uint32_t> operands) {
 
   auto resultID = operands[1];
   Attribute attr;
-  if (resultType.isIntOrFloat() || isa<VectorType>(resultType)) {
+  if (isa<::mlir::MXI8Type>(resultType)) {
+    attr = opBuilder.getI8IntegerAttr(0);
+  } else if (auto vectorType = dyn_cast<VectorType>(resultType);
+             vectorType && isa<::mlir::MXI8Type>(vectorType.getElementType())) {
+    SmallVector<Attribute> elements(vectorType.getNumElements(),
+                                    opBuilder.getI8IntegerAttr(0));
+    attr = DenseElementsAttr::get(vectorType, elements);
+  } else if (resultType.isIntOrFloat() || isa<VectorType>(resultType)) {
     attr = opBuilder.getZeroAttr(resultType);
   } else if (auto tensorType = dyn_cast<TensorArmType>(resultType)) {
     if (auto element = opBuilder.getZeroAttr(tensorType.getElementType()))

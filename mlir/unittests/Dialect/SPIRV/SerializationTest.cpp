@@ -414,7 +414,7 @@ TEST_F(SerializationTest, LongSpecConstantCompositeIsSplit) {
     std::string name = ("sc" + Twine(i)).str();
     auto sc = spirv::SpecConstantOp::create(
         builder, loc, builder.getStringAttr(name), builder.getI32IntegerAttr(0),
-        /*sym_visibility=*/nullptr);
+        /*sym_visibility=*/nullptr, /*value_type=*/nullptr);
     constituents.push_back(SymbolRefAttr::get(sc));
   }
   spirv::SpecConstantCompositeOp::create(builder, loc, TypeAttr::get(arrayType),

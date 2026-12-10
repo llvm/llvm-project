@@ -675,6 +675,13 @@ LogicalResult Serializer::prepareBasicType(
     return success();
   }
 
+  if (isa<::mlir::MXI8Type>(type)) {
+    typeEnum = spirv::Opcode::OpTypeFloat;
+    operands.push_back(8);
+    operands.push_back(static_cast<uint32_t>(spirv::FPEncoding::MXInt8EXT));
+    return success();
+  }
+
   if (auto floatType = dyn_cast<FloatType>(type)) {
     typeEnum = spirv::Opcode::OpTypeFloat;
     operands.push_back(floatType.getWidth());
@@ -1052,14 +1059,14 @@ Serializer::prepareGraphType(Location loc, GraphType type,
 
 uint32_t Serializer::prepareConstant(Location loc, Type constType,
                                      Attribute valueAttr) {
-  if (auto id = prepareConstantScalar(loc, valueAttr)) {
-    return id;
-  }
+  uint32_t scalarID = prepareConstantScalar(loc, constType, valueAttr);
+  if (scalarID || isa<::mlir::MXI8Type>(constType))
+    return scalarID;
 
   // This is a composite literal. We need to handle each component separately
   // and then emit an OpConstantComposite for the whole.
 
-  if (auto id = getConstantID(valueAttr)) {
+  if (auto id = constCompositeIDMap.lookup({valueAttr, constType})) {
     return id;
   }
 
@@ -1087,7 +1094,7 @@ uint32_t Serializer::prepareConstant(Location loc, Type constType,
     return 0;
   }
 
-  constIDMap[valueAttr] = resultID;
+  constCompositeIDMap[{valueAttr, constType}] = resultID;
   return resultID;
 }
 
@@ -1134,6 +1141,9 @@ Serializer::prepareDenseElementsConstant(Location loc, Type constType,
     if (auto attr = dyn_cast<DenseFPElementsAttr>(valueAttr)) {
       return prepareConstantFp(loc, attr.getValues<FloatAttr>()[index]);
     }
+    if (isa<::mlir::MXI8Type>(constType))
+      return prepareConstant(loc, constType,
+                             valueAttr.getValues<Attribute>()[index]);
     return 0;
   }
 
@@ -1198,6 +1208,31 @@ Serializer::prepareDenseElementsConstant(Location loc, Type constType,
 
 uint32_t Serializer::prepareConstantScalar(Location loc, Attribute valueAttr,
                                            bool isSpec) {
+  if (auto typedAttr = dyn_cast<TypedAttr>(valueAttr))
+    return prepareConstantScalar(loc, typedAttr.getType(), valueAttr, isSpec);
+  return 0;
+}
+
+uint32_t Serializer::prepareConstantScalar(Location loc, Type constType,
+                                           Attribute valueAttr, bool isSpec) {
+  if (isa<::mlir::MXI8Type>(constType)) {
+    auto intAttr = dyn_cast<IntegerAttr>(valueAttr);
+    if (!intAttr || !intAttr.getType().isInteger(8)) {
+      emitError(loc, "expected an 8-bit integer attribute for MXINT8 constant");
+      return 0;
+    }
+    uint32_t bits = static_cast<uint32_t>(intAttr.getValue().getZExtValue());
+    uint32_t typeID = 0;
+    if (failed(processType(loc, constType, typeID)))
+      return 0;
+    uint32_t resultID = getNextID();
+    encodeInstructionInto(typesGlobalValues,
+                          isSpec ? spirv::Opcode::OpSpecConstant
+                                 : spirv::Opcode::OpConstant,
+                          {typeID, resultID, bits});
+    return resultID;
+  }
+
   if (auto floatAttr = dyn_cast<FloatAttr>(valueAttr)) {
     return prepareConstantFp(loc, floatAttr, isSpec);
   }
@@ -1406,13 +1441,22 @@ uint32_t Serializer::prepareConstantFp(Location loc, FloatAttr floatAttr,
 // Returns type of attribute. In case of a TypedAttr this will simply return
 // the type. But for an ArrayAttr which is untyped and can be multidimensional
 // it creates the ArrayType recursively.
-static Type getValueType(Attribute attr) {
+static Type getValueType(Attribute attr, Type expectedType = {}) {
+  // MXINT8 constants store their encoded bits in i8 attributes.
+  if (isa_and_nonnull<::mlir::MXI8Type>(expectedType) &&
+      isa<IntegerAttr>(attr) && cast<IntegerAttr>(attr).getType().isInteger(8))
+    return expectedType;
   if (auto typedAttr = dyn_cast<TypedAttr>(attr)) {
     return typedAttr.getType();
   }
 
   if (auto arrayAttr = dyn_cast<ArrayAttr>(attr)) {
-    return spirv::ArrayType::get(getValueType(arrayAttr[0]), arrayAttr.size());
+    // Propagate the expected element type through nested arrays so raw i8
+    // attributes can represent MXINT8 elements.
+    auto arrayType = dyn_cast_or_null<spirv::ArrayType>(expectedType);
+    Type elementType = arrayType ? arrayType.getElementType() : Type();
+    return spirv::ArrayType::get(getValueType(arrayAttr[0], elementType),
+                                 arrayAttr.size());
   }
 
   return nullptr;
@@ -1431,7 +1475,6 @@ uint32_t Serializer::prepareConstantCompositeReplicate(Location loc,
     return 0;
   }
 
-  Type valueType = getValueType(valueAttr);
   if (!valueAttr)
     return 0;
 
@@ -1441,7 +1484,7 @@ uint32_t Serializer::prepareConstantCompositeReplicate(Location loc,
   Type elementType = compositeType.getElementType(0);
 
   uint32_t constandID;
-  if (elementType == valueType) {
+  if (elementType == getValueType(valueAttr, elementType)) {
     constandID = prepareConstant(loc, elementType, valueAttr);
   } else {
     constandID = prepareConstantCompositeReplicate(loc, elementType, valueAttr);
