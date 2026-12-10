@@ -1150,6 +1150,18 @@ def: OpR_RR_pat<A2_vavguwr, Avgceilu,  v2i32, V2I32>;
 def: OpR_RR_pat<A2_svavgh,  Avgfloors, v2i16, V2I16>;
 def: OpR_RR_pat<A2_svavghs, Avgceils,  v2i16, V2I16>;
 
+// Vector absolute difference.  ABDS/ABDU are formed by the generic combiner
+// from abs(sub a,b); enabled as Legal for these types in HexagonISelLowering.
+// The operands are commutative for abds/abdu, so operand order is a non-issue.
+// There is no scalar-SIMD vabsdiffuh/vabsdiffuw, so unsigned abs-diff is only
+// available for bytes.  The byte forms require V62.
+let Predicates = [HasV62] in {
+  def: OpR_RR_pat<M6_vabsdiffb,  Abds, v8i8,  V8I8>;
+  def: OpR_RR_pat<M6_vabsdiffub, Abdu, v8i8,  V8I8>;
+}
+def: OpR_RR_pat<M2_vabsdiffh,  Abds, v4i16, V4I16>;
+def: OpR_RR_pat<M2_vabsdiffw,  Abds, v2i32, V2I32>;
+
 // --(7) Insert/extract --------------------------------------------------
 //
 
