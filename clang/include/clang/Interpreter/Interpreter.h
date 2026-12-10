@@ -72,9 +72,10 @@ public:
   // The SDK path (CUDA or ROCm) of the device language being offloaded to.
   void SetDeviceSDK(llvm::StringRef Path) { DeviceSDKPath = Path; }
 
-  // Hand over the compilation.
+  // Hand over the compilation. Callbacks are called in the order they were
+  // added.
   void SetDriverCompilationCallback(std::function<DriverCompilationFn> C) {
-    CompilationCB = C;
+    CompilationCBs.push_back(std::move(C));
   }
 
   llvm::Expected<std::unique_ptr<CompilerInstance>>
@@ -97,7 +98,7 @@ private:
 
   std::string OffloadCUID;
 
-  std::optional<std::function<DriverCompilationFn>> CompilationCB;
+  std::vector<std::function<DriverCompilationFn>> CompilationCBs;
 };
 
 class IncrementalAction;
@@ -169,6 +170,11 @@ public:
   llvm::Expected<PartialTranslationUnit &> Parse(llvm::StringRef Code);
   llvm::Error Execute(PartialTranslationUnit &T);
   llvm::Error ParseAndExecute(llvm::StringRef Code, Value *V = nullptr);
+
+  /// Set the optimization level and size used to emit subsequently parsed
+  /// input. \p OptSize mirrors \c CodeGenOptions::OptimizeSize (1 for -Os,
+  /// 2 for -Oz).
+  void setOptLevel(unsigned OptLevel, unsigned OptSize = 0);
 
   /// Undo N previous incremental inputs.
   llvm::Error Undo(unsigned N = 1);

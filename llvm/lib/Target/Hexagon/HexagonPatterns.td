@@ -315,9 +315,19 @@ def f32zero: PatLeaf<(f32 fpimm:$F), [{
 // unspecified.
 def Usxtw:  ComplexPattern<i64, 1, "DetectUseSxtw", [], []>;
 
+// HLXsxth is similar to Usxtw, but detects i16->i32 sign-extension.
+// The returned value has type v1024i32 and contains the value being extended.
+def HLXsxth:  ComplexPattern<v1024i32, 1, "DetectUseSxth", [], []>;
+
+// HLXzxth detects i16->i32 zero-extension (similar to HLXsxth).
+// The returned value has type v1024i32 and contains the value being extended.
+def HLXzxth:  ComplexPattern<v1024i32, 1, "DetectUseZxth", [], []>;
+
 def Aext64: PatFrag<(ops node:$Rs), (i64 (anyext node:$Rs))>;
 def Zext64: PatFrag<(ops node:$Rs), (i64 (zext node:$Rs))>;
 def Sext64: PatLeaf<(i64 Usxtw:$Rs)>;
+def HLXSext32: PatLeaf<(v1024i32 HLXsxth:$Rs)>;
+def HLXZext32: PatLeaf<(v1024i32 HLXzxth:$Rs)>;
 
 def azext: PatFrags<(ops node:$Rs), [(zext node:$Rs), (anyext node:$Rs)]>;
 def asext: PatFrags<(ops node:$Rs), [(sext node:$Rs), (anyext node:$Rs)]>;
@@ -415,6 +425,11 @@ def Sext: pf1<sext>;  def Zext: pf1<zext>;
 
 def Smin: pf2<smin>;  def Smax: pf2<smax>;
 def Umin: pf2<umin>;  def Umax: pf2<umax>;
+
+def Abs: pf1<abs>;
+def Abds: pf2<abds>; def Abdu: pf2<abdu>;
+def Avgfloors: pf2<avgfloors>; def Avgflooru: pf2<avgflooru>;
+def Avgceils: pf2<avgceils>; def Avgceilu: pf2<avgceilu>;
 
 def Rol: pf2<rotl>;
 
@@ -1116,6 +1131,37 @@ def: OpR_RR_pat<A2_vmaxw,  Smax, v2i32, V2I32>;
 def: OpR_RR_pat<A2_vminuw, Umin, v2i32, V2I32>;
 def: OpR_RR_pat<A2_vmaxuw, Umax, v2i32, V2I32>;
 
+// Vector average (halving add).  AVGFLOOR* = (a+b)>>1, AVGCEIL* = (a+b+1)>>1
+// (the ':rnd' instruction form), formed by the generic combiner and enabled
+// as Legal in HexagonISelLowering.  Signed halfword/word and unsigned
+// byte/halfword/word have scalar-SIMD instructions.
+def: OpR_RR_pat<A2_vavgub,  Avgflooru, v8i8,  V8I8>;
+def: OpR_RR_pat<A2_vavgh,   Avgfloors, v4i16, V4I16>;
+def: OpR_RR_pat<A2_vavguh,  Avgflooru, v4i16, V4I16>;
+def: OpR_RR_pat<A2_vavgw,   Avgfloors, v2i32, V2I32>;
+def: OpR_RR_pat<A2_vavguw,  Avgflooru, v2i32, V2I32>;
+def: OpR_RR_pat<A2_vavgubr, Avgceilu,  v8i8,  V8I8>;
+def: OpR_RR_pat<A2_vavghr,  Avgceils,  v4i16, V4I16>;
+def: OpR_RR_pat<A2_vavguhr, Avgceilu,  v4i16, V4I16>;
+def: OpR_RR_pat<A2_vavgwr,  Avgceils,  v2i32, V2I32>;
+def: OpR_RR_pat<A2_vavguwr, Avgceilu,  v2i32, V2I32>;
+
+// 32-bit-wide (IntRegs) v2i16 signed average has its own A2_sv* encodings.
+def: OpR_RR_pat<A2_svavgh,  Avgfloors, v2i16, V2I16>;
+def: OpR_RR_pat<A2_svavghs, Avgceils,  v2i16, V2I16>;
+
+// Vector absolute difference.  ABDS/ABDU are formed by the generic combiner
+// from abs(sub a,b); enabled as Legal for these types in HexagonISelLowering.
+// The operands are commutative for abds/abdu, so operand order is a non-issue.
+// There is no scalar-SIMD vabsdiffuh/vabsdiffuw, so unsigned abs-diff is only
+// available for bytes.  The byte forms require V62.
+let Predicates = [HasV62] in {
+  def: OpR_RR_pat<M6_vabsdiffb,  Abds, v8i8,  V8I8>;
+  def: OpR_RR_pat<M6_vabsdiffub, Abdu, v8i8,  V8I8>;
+}
+def: OpR_RR_pat<M2_vabsdiffh,  Abds, v4i16, V4I16>;
+def: OpR_RR_pat<M2_vabsdiffw,  Abds, v2i32, V2I32>;
+
 // --(7) Insert/extract --------------------------------------------------
 //
 
@@ -1675,6 +1721,21 @@ def: AccRRI_pat<M2_naccii,    Sub, Su<Add>, I32, s32_0ImmPred>;
 def: AccRRI_pat<M2_accii,     Add, Su<Add>, I32, s32_0ImmPred>;
 def: AccRRR_pat<M2_acci,      Add, Su<Add>, I32, I32, I32>;
 
+// Carry-less multiply.
+def: Pat<(i32 (clmul  I32:$Rs, I32:$Rt)), (LoReg (M4_pmpyw I32:$Rs, I32:$Rt))>;
+def: Pat<(i32 (clmulh I32:$Rs, I32:$Rt)), (HiReg (M4_pmpyw I32:$Rs, I32:$Rt))>;
+// The product of two 32-bit polynomials has at most 63 bits, so the reversed
+// high part (bits 62..31) is one 64-bit funnel extraction of the product.
+def: Pat<(i32 (clmulr I32:$Rs, I32:$Rt)),
+         (LoReg (S2_lsr_i_p (M4_pmpyw I32:$Rs, I32:$Rt), 31))>;
+// vpmpyh interleaves the halfwords of its two 32-bit products as
+// {hi.h1, lo.h1, hi.h0, lo.h0}, so the low halves of both lanes are the low
+// word of the result, and the high halves are the high word.
+def: Pat<(v2i16 (clmul  V2I16:$Rs, V2I16:$Rt)),
+         (LoReg (M4_vpmpyh V2I16:$Rs, V2I16:$Rt))>;
+def: Pat<(v2i16 (clmulh V2I16:$Rs, V2I16:$Rt)),
+         (HiReg (M4_vpmpyh V2I16:$Rs, V2I16:$Rt))>;
+
 // Mulh for vectors
 //
 def: Pat<(v2i32 (mulhu V2I32:$Rss, V2I32:$Rtt)),
@@ -1727,19 +1788,21 @@ def Mulhsh4:
 def: Pat<(v2i16 (mulhs  V2I16:$Rs,  V2I16:$Rt)), (Mulhsh2  $Rs,  $Rt)>;
 def: Pat<(v4i16 (mulhs V4I16:$Rss, V4I16:$Rtt)), (Mulhsh4 $Rss, $Rtt)>;
 
-def: Pat<(v2i16 (mulhu V2I16:$Rs, V2I16:$Rt)),
-  (A2_svaddh
-     (Mulhsh2 $Rs, $Rt),
-     (A2_svaddh (LoReg (A2_andp (Combinew $Rt, $Rs),
-                                (S2_asr_i_vh (Combinew $Rs, $Rt), 15))),
-                (HiReg (A2_andp (Combinew $Rt, $Rs),
-                                (S2_asr_i_vh (Combinew $Rs, $Rt), 15)))))>;
+// Unsigned halfword mulh. mpyu(Rs.l,Rt.l) and mpyu(Rs.h,Rt.h) compute the
+// full unsigned 16x16->32 product of each lane, so the high halfword of each
+// product is the unsigned mulh of that lane. Read both with a single
+// combine(.h,.h); no signed multiply plus sign correction is needed.
+def Mulhuh2:
+  OutPatFrag<(ops node:$Rs, node:$Rt),
+             (A2_combine_hh (M2_mpyu_hh_s0 $Rs, $Rt),
+                            (M2_mpyu_ll_s0 $Rs, $Rt))>;
+def Mulhuh4:
+  OutPatFrag<(ops node:$Rss, node:$Rtt),
+             (Combinew (Mulhuh2 (HiReg $Rss), (HiReg $Rtt)),
+                       (Mulhuh2 (LoReg $Rss), (LoReg $Rtt)))>;
 
-def: Pat<(v4i16 (mulhu V4I16:$Rss, V4I16:$Rtt)),
-         (A2_vaddh
-           (Mulhsh4 $Rss, $Rtt),
-           (A2_vaddh (A2_andp V4I16:$Rss, (S2_asr_i_vh $Rtt, 15)),
-                     (A2_andp V4I16:$Rtt, (S2_asr_i_vh $Rss, 15))))>;
+def: Pat<(v2i16 (mulhu  V2I16:$Rs,  V2I16:$Rt)), (Mulhuh2  $Rs,  $Rt)>;
+def: Pat<(v4i16 (mulhu V4I16:$Rss, V4I16:$Rtt)), (Mulhuh4 $Rss, $Rtt)>;
 
 
 def: Pat<(ineg (mul I32:$Rs, u8_0ImmPred:$u8)),
@@ -2193,6 +2256,50 @@ def: Pat<(HexagonAtPcrel I32:$addr),
 // --(12) Load -----------------------------------------------------------
 //
 
+// Prefer to generate below sequence
+//    %new:intregs = S2_addasl_rrri %base:intregs, %17:intregs, 3
+//    %a:intregs = L2_loadri_io %new:intregs, 0
+//    %b:intregs = L2_loadri_io %new:intregs, 4
+// instead of
+//    %new:intregs = S2_addasl_rrri %base:intregs, %17:intregs, 3
+//    %a:intregs = L2_loadri_rr %base:intregs, %17:intregs, 3
+//    %b:intregs = L2_loadri_io %new:intregs, 4
+// This is later transformed to below load widening pass
+//    %new:intregs = S2_addasl_rrri %base:intregs, %17:intregs, 3
+//    %a:doubleregs = L2_loadrd_io %new:intregs, 0
+
+def Addr_RrShl_Check : PatFrag<(ops node:$Rs, node:$Rt, node:$u2),
+                               (add node:$Rs, (shl node:$Rt, node:$u2)),
+                               [{
+  if (N->hasOneUse())
+    return true;
+  for (SDNode::user_iterator UI = N->user_begin(), UE = N->user_end();
+       UI != UE; ++UI) {
+    if (MemSDNode *M = dyn_cast<MemSDNode>(*UI)) {
+      unsigned Size = M->getMemoryVT().getSizeInBits();
+      if (M->getAlign() > Align(Size < 8 ? 1 : Size / 8))
+        return false;
+    }
+  }
+  return true;
+}]>;
+
+def Addr_Rr_Check : PatFrag<(ops node:$Rs, node:$Rt),
+                            (add node:$Rs, node:$Rt),
+                            [{
+  if (N->hasOneUse())
+    return true;
+  for (SDNode::user_iterator UI = N->user_begin(), UE = N->user_end();
+       UI != UE; ++UI) {
+    if (MemSDNode *M = dyn_cast<MemSDNode>(*UI)) {
+      unsigned Size = M->getMemoryVT().getSizeInBits();
+      if (M->getAlign() > Align(Size < 8 ? 1 : Size / 8))
+        return false;
+    }
+  }
+  return true;
+}]>;
+
 def L1toI32:  OutPatFrag<(ops node:$Rs), (A2_subri 0, (i32 $Rs))>;
 def L1toI64:  OutPatFrag<(ops node:$Rs), (ToSext64 (L1toI32 $Rs))>;
 
@@ -2278,12 +2385,12 @@ multiclass Loadxim_pat<PatFrag Load, ValueType VT, PatFrag ValueMod,
 
 // Pattern to select load reg reg-indexed: Rs + Rt<<u2.
 class Loadxr_shl_pat<PatFrag Load, ValueType VT, InstHexagon MI>
-  : Pat<(VT (Load (add I32:$Rs, (i32 (shl I32:$Rt, u2_0ImmPred:$u2))))),
+  : Pat<(VT (Load (Addr_RrShl_Check I32:$Rs, I32:$Rt, u2_0ImmPred:$u2))),
         (VT (MI IntRegs:$Rs, IntRegs:$Rt, imm:$u2))>;
 
 // Pattern to select load reg reg-indexed: Rs + Rt<<0.
 class Loadxr_add_pat<PatFrag Load, ValueType VT, InstHexagon MI>
-  : Pat<(VT (Load (add I32:$Rs, I32:$Rt))),
+  : Pat<(VT (Load (Addr_Rr_Check I32:$Rs, I32:$Rt))),
         (VT (MI IntRegs:$Rs, IntRegs:$Rt, 0))>;
 
 // Pattern to select load reg reg-indexed: Rs + Rt<<u2 with value modifier.
@@ -2679,12 +2786,12 @@ class Storexu_shl_pat<PatFrag Store, PatFrag Value, PatFrag ImmPred, InstHexagon
 
 // Reg<<S + Reg
 class Storexr_shl_pat<PatFrag Store, PatFrag Value, InstHexagon MI>
-  : Pat<(Store Value:$Ru, (add I32:$Rs, (shl I32:$Rt, u2_0ImmPred:$u2))),
+  : Pat<(Store Value:$Ru, (Addr_RrShl_Check I32:$Rs, I32:$Rt, u2_0ImmPred:$u2)),
         (MI IntRegs:$Rs, IntRegs:$Rt, imm:$u2, Value:$Ru)>;
 
 // Reg + Reg
 class Storexr_add_pat<PatFrag Store, PatFrag Value, InstHexagon MI>
-  : Pat<(Store Value:$Ru, (add I32:$Rs, I32:$Rt)),
+  : Pat<(Store Value:$Ru, (Addr_Rr_Check I32:$Rs, I32:$Rt)),
         (MI IntRegs:$Rs, IntRegs:$Rt, 0, Value:$Ru)>;
 
 class Storea_pat<PatFrag Store, PatFrag Value, PatFrag Addr, InstHexagon MI>

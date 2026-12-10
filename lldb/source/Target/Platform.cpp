@@ -1014,6 +1014,11 @@ bool Platform::GetProcessInfo(lldb::pid_t pid,
   return false;
 }
 
+bool Platform::GetDebuggedProcessInfo(Process &process,
+                                      ProcessInstanceInfo &process_info) {
+  return GetProcessInfo(process.GetID(), process_info);
+}
+
 uint32_t Platform::FindProcesses(const ProcessInstanceInfoMatch &match_info,
                                  ProcessInstanceInfoList &process_infos) {
   // Take care of the host case so that each subclass can just call this
@@ -1301,6 +1306,11 @@ Status Platform::PutFile(const FileSpec &source, const FileSpec &destination,
 }
 
 Status Platform::GetFile(const FileSpec &source, const FileSpec &destination) {
+  if (IsHost()) {
+    if (llvm::sys::fs::equivalent(source.GetPath(), destination.GetPath()))
+      return Status();
+    return llvm::sys::fs::copy_file(source.GetPath(), destination.GetPath());
+  }
   return Status::FromErrorString("unimplemented");
 }
 

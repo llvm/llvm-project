@@ -1,4 +1,4 @@
-// RUN: mlir-opt -split-input-file -verify-diagnostics %s | FileCheck %s
+// RUN: mlir-opt --split-input-file --verify-diagnostics %s | FileCheck %s
 
 //===----------------------------------------------------------------------===//
 // spirv.CL.exp
@@ -489,6 +489,34 @@ func.func @fma(%a : vector<3xf32>, %b : vector<3xf32>, %c : vector<3xf32>) -> ()
 // -----
 
 //===----------------------------------------------------------------------===//
+// spirv.CL.mad
+//===----------------------------------------------------------------------===//
+
+func.func @mad(%a : f32, %b : f32, %c : f32) -> () {
+  // CHECK: spirv.CL.mad {{%[^,]*}}, {{%[^,]*}}, {{%[^,]*}} : f32
+  %0 = spirv.CL.mad %a, %b, %c : f32
+  return
+}
+
+// -----
+
+func.func @mad(%a : vector<3xf16>, %b : vector<3xf16>, %c : vector<3xf16>) -> () {
+  // CHECK: spirv.CL.mad {{%[^,]*}}, {{%[^,]*}}, {{%[^,]*}} : vector<3xf16>
+  %0 = spirv.CL.mad %a, %b, %c : vector<3xf16>
+  return
+}
+
+// -----
+
+func.func @mad(%a : i32, %b : i32, %c : i32) -> () {
+  // expected-error @+1 {{op operand #0 must be 16/32/64-bit float or fixed-length vector of 16/32/64-bit float values}}
+  %0 = spirv.CL.mad %a, %b, %c : i32
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
 // spirv.CL.mix
 //===----------------------------------------------------------------------===//
 
@@ -603,6 +631,44 @@ func.func @iminmax(%arg0: i32, %arg1: i32) {
 // -----
 
 //===----------------------------------------------------------------------===//
+// spirv.CL.{s_|u_}{add|sub}_sat
+//===----------------------------------------------------------------------===//
+
+func.func @addsubsat(%arg0: i32, %arg1: i32) {
+  // CHECK: spirv.CL.s_add_sat {{%.*}}, {{%.*}} : i32
+  %1 = spirv.CL.s_add_sat %arg0, %arg1 : i32
+  // CHECK: spirv.CL.u_add_sat {{%.*}}, {{%.*}} : i32
+  %2 = spirv.CL.u_add_sat %arg0, %arg1 : i32
+  // CHECK: spirv.CL.s_sub_sat {{%.*}}, {{%.*}} : i32
+  %3 = spirv.CL.s_sub_sat %arg0, %arg1 : i32
+  // CHECK: spirv.CL.u_sub_sat {{%.*}}, {{%.*}} : i32
+  %4 = spirv.CL.u_sub_sat %arg0, %arg1 : i32
+  return
+}
+
+func.func @addsubsatvec(%arg0: vector<3xi16>, %arg1: vector<3xi16>) {
+  // CHECK: spirv.CL.s_add_sat {{%.*}}, {{%.*}} : vector<3xi16>
+  %1 = spirv.CL.s_add_sat %arg0, %arg1 : vector<3xi16>
+  // CHECK: spirv.CL.u_add_sat {{%.*}}, {{%.*}} : vector<3xi16>
+  %2 = spirv.CL.u_add_sat %arg0, %arg1 : vector<3xi16>
+  // CHECK: spirv.CL.s_sub_sat {{%.*}}, {{%.*}} : vector<3xi16>
+  %3 = spirv.CL.s_sub_sat %arg0, %arg1 : vector<3xi16>
+  // CHECK: spirv.CL.u_sub_sat {{%.*}}, {{%.*}} : vector<3xi16>
+  %4 = spirv.CL.u_sub_sat %arg0, %arg1 : vector<3xi16>
+  return
+}
+
+// -----
+
+func.func @addsat(%arg0 : f32, %arg1 : f32) -> () {
+  // expected-error @+1 {{op operand #0 must be 8/16/32/64-bit integer or fixed-length vector of 8/16/32/64-bit integer values}}
+  %0 = spirv.CL.s_add_sat %arg0, %arg1 : f32
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
 // spirv.CL.rint
 //===----------------------------------------------------------------------===//
 
@@ -650,6 +716,22 @@ func.func @printf(%fmt : !spirv.ptr<i8, UniformConstant>, %arg1 : i32, %arg2 : i
   // CHECK: spirv.CL.printf {{%.*}} {{%.*}}, {{%.*}} : !spirv.ptr<i8, UniformConstant>, i32, i32 -> i32
   %0 = spirv.CL.printf %fmt %arg1, %arg2 : !spirv.ptr<i8, UniformConstant>, i32, i32 -> i32
   return %0 : i32
+}
+
+// -----
+
+func.func @printf_i64_result(%fmt : !spirv.ptr<i8, UniformConstant>) -> () {
+  // expected-error @+1 {{op result #0 must be Int32}}
+  %0 = spirv.CL.printf %fmt : !spirv.ptr<i8, UniformConstant> -> i64
+  return
+}
+
+// -----
+
+func.func @printf_i32_format(%fmt : !spirv.ptr<i32, UniformConstant>) -> () {
+  // expected-error @+1 {{op operand #0 must be pointer to 8-bit integer}}
+  %0 = spirv.CL.printf %fmt : !spirv.ptr<i32, UniformConstant> -> i32
+  return
 }
 
 // -----
@@ -841,6 +923,150 @@ func.func @atan2(%arg0 : f32, %arg1 : f32) -> () {
 func.func @atan2(%arg0 : vector<4xf16>, %arg1 : vector<4xf16>) -> () {
   // CHECK: spirv.CL.atan2 {{%.*}}, {{%.*}} : vector<4xf16>
   %2 = spirv.CL.atan2 %arg0, %arg1 : vector<4xf16>
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.CL.fract
+//===----------------------------------------------------------------------===//
+
+func.func @fract(%arg0 : f32, %arg1 : !spirv.ptr<f32, Function>) -> () {
+  // CHECK: {{%.*}} = spirv.CL.fract {{%.*}}, {{%.*}} : f32, !spirv.ptr<f32, Function> -> f32
+  %0 = spirv.CL.fract %arg0, %arg1 : f32, !spirv.ptr<f32, Function> -> f32
+  return
+}
+
+// -----
+
+func.func @fract_vec(%arg0 : vector<3xf16>, %arg1 : !spirv.ptr<vector<3xf16>, CrossWorkgroup>) -> () {
+  // CHECK: {{%.*}} = spirv.CL.fract {{%.*}}, {{%.*}} : vector<3xf16>, !spirv.ptr<vector<3xf16>, CrossWorkgroup> -> vector<3xf16>
+  %0 = spirv.CL.fract %arg0, %arg1 : vector<3xf16>, !spirv.ptr<vector<3xf16>, CrossWorkgroup> -> vector<3xf16>
+  return
+}
+
+// -----
+
+func.func @fract_wrong_operand_type(%arg0 : i32, %arg1 : !spirv.ptr<i32, Function>) -> () {
+  // expected-error @+1 {{op operand #0 must be 16/32/64-bit float or fixed-length vector of 16/32/64-bit float values}}
+  %0 = spirv.CL.fract %arg0, %arg1 : i32, !spirv.ptr<i32, Function> -> i32
+  return
+}
+
+// -----
+
+func.func @fract_ptr_not_pointer(%arg0 : f32, %arg1 : f32) -> () {
+  // expected-error @+1 {{op operand #1 must be any SPIR-V pointer type, but got 'f32'}}
+  %0 = spirv.CL.fract %arg0, %arg1 : f32, f32 -> f32
+  return
+}
+
+// -----
+
+func.func @fract_wrong_pointee_type(%arg0 : f32, %arg1 : !spirv.ptr<f64, Function>) -> () {
+  // expected-error @+1 {{op failed to verify that `x` type matches pointee type of `ptr`}}
+  %0 = spirv.CL.fract %arg0, %arg1 : f32, !spirv.ptr<f64, Function> -> f32
+  return
+}
+
+// -----
+
+func.func @fract_wrong_result_type(%arg0 : f32, %arg1 : !spirv.ptr<f32, Function>) -> () {
+  // expected-error @+1 {{op failed to verify that all of {x, result} have same type}}
+  %0 = spirv.CL.fract %arg0, %arg1 : f32, !spirv.ptr<f32, Function> -> f64
+  return
+}
+
+// -----
+
+func.func @fract_invalid_Private(%arg0 : f32, %arg1 : !spirv.ptr<f32, Private>) -> () {
+  // expected-error @+1 {{op failed to verify that `ptr` points to CrossWorkgroup or Workgroup or Function or Generic storage}}
+  %0 = spirv.CL.fract %arg0, %arg1 : f32, !spirv.ptr<f32, Private> -> f32
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.CL.frexp
+//===----------------------------------------------------------------------===//
+
+func.func @frexp(%arg0 : f32, %arg1 : !spirv.ptr<i32, Function>) -> () {
+  // CHECK: {{%.*}} = spirv.CL.frexp {{%.*}}, {{%.*}} : f32, !spirv.ptr<i32, Function> -> f32
+  %0 = spirv.CL.frexp %arg0, %arg1 : f32, !spirv.ptr<i32, Function> -> f32
+  return
+}
+
+// -----
+
+func.func @frexp_vec(%arg0 : vector<3xf64>, %arg1 : !spirv.ptr<vector<3xi32>, Workgroup>) -> () {
+  // CHECK: {{%.*}} = spirv.CL.frexp {{%.*}}, {{%.*}} : vector<3xf64>, !spirv.ptr<vector<3xi32>, Workgroup> -> vector<3xf64>
+  %0 = spirv.CL.frexp %arg0, %arg1 : vector<3xf64>, !spirv.ptr<vector<3xi32>, Workgroup> -> vector<3xf64>
+  return
+}
+
+// -----
+
+func.func @frexp_wrong_operand_type(%arg0 : i32, %arg1 : !spirv.ptr<i32, Function>) -> () {
+  // expected-error @+1 {{op operand #0 must be 16/32/64-bit float or fixed-length vector of 16/32/64-bit float values}}
+  %0 = spirv.CL.frexp %arg0, %arg1 : i32, !spirv.ptr<i32, Function> -> i32
+  return
+}
+
+// -----
+
+func.func @frexp_exp_not_pointer(%arg0 : f32, %arg1 : i32) -> () {
+  // expected-error @+1 {{op operand #1 must be any SPIR-V pointer type, but got 'i32'}}
+  %0 = spirv.CL.frexp %arg0, %arg1 : f32, i32 -> f32
+  return
+}
+
+// -----
+
+func.func @frexp_wrong_result_type(%arg0 : f32, %arg1 : !spirv.ptr<i32, Function>) -> () {
+  // expected-error @+1 {{op failed to verify that all of {x, result} have same type}}
+  %0 = spirv.CL.frexp %arg0, %arg1 : f32, !spirv.ptr<i32, Function> -> f64
+  return
+}
+
+// -----
+
+func.func @frexp_float_pointee(%arg0 : f32, %arg1 : !spirv.ptr<f32, Function>) -> () {
+  // expected-error @+1 {{op exp must point to a 32-bit integer scalar or vector with the same number of components as x}}
+  %0 = spirv.CL.frexp %arg0, %arg1 : f32, !spirv.ptr<f32, Function> -> f32
+  return
+}
+
+// -----
+
+func.func @frexp_i64_pointee(%arg0 : f64, %arg1 : !spirv.ptr<i64, Function>) -> () {
+  // expected-error @+1 {{op exp must point to a 32-bit integer scalar or vector with the same number of components as x}}
+  %0 = spirv.CL.frexp %arg0, %arg1 : f64, !spirv.ptr<i64, Function> -> f64
+  return
+}
+
+// -----
+
+func.func @frexp_vector_pointee_for_scalar(%arg0 : f32, %arg1 : !spirv.ptr<vector<2xi32>, Function>) -> () {
+  // expected-error @+1 {{op exp must point to a 32-bit integer scalar or vector with the same number of components as x}}
+  %0 = spirv.CL.frexp %arg0, %arg1 : f32, !spirv.ptr<vector<2xi32>, Function> -> f32
+  return
+}
+
+// -----
+
+func.func @frexp_wrong_pointee_count(%arg0 : vector<3xf32>, %arg1 : !spirv.ptr<vector<2xi32>, Function>) -> () {
+  // expected-error @+1 {{op exp must point to a 32-bit integer scalar or vector with the same number of components as x}}
+  %0 = spirv.CL.frexp %arg0, %arg1 : vector<3xf32>, !spirv.ptr<vector<2xi32>, Function> -> vector<3xf32>
+  return
+}
+
+// -----
+
+func.func @frexp_invalid_UniformConstant(%arg0 : f32, %arg1 : !spirv.ptr<i32, UniformConstant>) -> () {
+  // expected-error @+1 {{op failed to verify that `exp` points to CrossWorkgroup or Workgroup or Function or Generic storage}}
+  %0 = spirv.CL.frexp %arg0, %arg1 : f32, !spirv.ptr<i32, UniformConstant> -> f32
   return
 }
 
@@ -1234,6 +1460,34 @@ func.func @log1p(%arg0 : vector<4xf16>) -> () {
 
 // -----
 
+//===----------------------------------------------------------------------===//
+// spirv.CL.native_sqrt
+//===----------------------------------------------------------------------===//
+
+func.func @native_sqrt(%arg0 : f32) -> () {
+  // CHECK: spirv.CL.native_sqrt {{%.*}} : f32
+  %0 = spirv.CL.native_sqrt %arg0 : f32
+  return
+}
+
+// -----
+
+func.func @native_sqrt(%arg0 : vector<4xf32>) -> () {
+  // CHECK: spirv.CL.native_sqrt {{%.*}} : vector<4xf32>
+  %0 = spirv.CL.native_sqrt %arg0 : vector<4xf32>
+  return
+}
+
+// -----
+
+func.func @native_sqrt(%arg0 : f16) -> () {
+  // expected-error @+1 {{op operand #0 must be Float32 or fixed-length vector of Float32 values of length 2/3/4/8/16 of ranks 1, but got 'f16'}}
+  %0 = spirv.CL.native_sqrt %arg0 : f16
+  return
+}
+
+// -----
+
 func.func @sincos_CrossWorkgroup(%x: f32, %p: !spirv.ptr<f32, CrossWorkgroup>) {
   // CHECK: spirv.CL.sincos {{%.*}}, {{%.*}} : f32, !spirv.ptr<f32, CrossWorkgroup> -> f32
   %0 = spirv.CL.sincos %x, %p : f32, !spirv.ptr<f32, CrossWorkgroup> -> f32
@@ -1259,7 +1513,7 @@ func.func @sincos_Generic(%x: f32, %p: !spirv.ptr<f32, Generic>) {
 // -----
 
 func.func @sincos_invalid_UniformConstant(%x: f32, %p: !spirv.ptr<f32, UniformConstant>) {
-  // expected-error @+1 {{cosval must point to CrossWorkgroup, Workgroup, Function, or Generic storage}}
+  // expected-error @+1 {{op failed to verify that `cosval` points to CrossWorkgroup or Workgroup or Function or Generic storage}}
   %0 = spirv.CL.sincos %x, %p : f32, !spirv.ptr<f32, UniformConstant> -> f32
   return
 }
@@ -1267,7 +1521,7 @@ func.func @sincos_invalid_UniformConstant(%x: f32, %p: !spirv.ptr<f32, UniformCo
 // -----
 
 func.func @sincos_invalid_Private(%x: f32, %p: !spirv.ptr<f32, Private>) {
-  // expected-error @+1 {{cosval must point to CrossWorkgroup, Workgroup, Function, or Generic storage}}
+  // expected-error @+1 {{op failed to verify that `cosval` points to CrossWorkgroup or Workgroup or Function or Generic storage}}
   %0 = spirv.CL.sincos %x, %p : f32, !spirv.ptr<f32, Private> -> f32
   return
 }

@@ -9,15 +9,20 @@
 #include "lldb/DataFormatters/FormatManager.h"
 
 #include "lldb/Core/Debugger.h"
+#include "lldb/Core/PluginManager.h"
 #include "lldb/DataFormatters/FormattersHelpers.h"
 #include "lldb/DataFormatters/LanguageCategory.h"
 #include "lldb/Interpreter/ScriptInterpreter.h"
 #include "lldb/Target/ExecutionContext.h"
 #include "lldb/Target/Language.h"
 #include "lldb/Utility/LLDBLog.h"
+#include "lldb/Utility/Locked.h"
 #include "lldb/Utility/Log.h"
 #include "lldb/ValueObject/ValueObject.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
+
+#include <mutex>
 
 using namespace lldb;
 using namespace lldb_private;
@@ -178,7 +183,7 @@ void FormatManager::GetPossibleMatches(
     FormattersMatchCandidate::Flags current_flags, bool root_level,
     uint32_t ptr_stripped_depth) {
   compiler_type = compiler_type.GetTypeForFormatters();
-  ConstString type_name(compiler_type.GetTypeName());
+  llvm::StringRef type_name(compiler_type.GetTypeName().GetStringRef());
   // A ValueObject that couldn't be made correctly won't necessarily have a
   // target.  We aren't going to find a formatter in this case anyway, so we
   // should just exit.
@@ -190,19 +195,20 @@ void FormatManager::GetPossibleMatches(
   if (valobj.GetBitfieldBitSize() > 0) {
     StreamString sstring;
     sstring.Format("{0}:{1}", type_name, valobj.GetBitfieldBitSize());
-    ConstString bitfieldname(sstring.GetString());
-    entries.push_back({bitfieldname, script_interpreter,
+    llvm::StringRef bitfieldname(sstring.GetString());
+    entries.push_back({bitfieldname.str(), script_interpreter,
                        TypeImpl(compiler_type), current_flags,
                        ptr_stripped_depth});
   }
 
   if (!compiler_type.IsMeaninglessWithoutDynamicResolution()) {
-    entries.push_back({type_name, script_interpreter, TypeImpl(compiler_type),
-                       current_flags, ptr_stripped_depth});
+    entries.push_back({type_name.str(), script_interpreter,
+                       TypeImpl(compiler_type), current_flags,
+                       ptr_stripped_depth});
 
-    ConstString display_type_name(compiler_type.GetTypeName());
+    llvm::StringRef display_type_name(compiler_type.GetTypeName());
     if (display_type_name != type_name)
-      entries.push_back({display_type_name, script_interpreter,
+      entries.push_back({display_type_name.str(), script_interpreter,
                          TypeImpl(compiler_type), current_flags,
                          ptr_stripped_depth});
   }
@@ -413,8 +419,8 @@ void FormatManager::ForEachCategory(TypeCategoryMap::ForEachCallback callback) {
 }
 
 lldb::TypeCategoryImplSP
-FormatManager::GetCategory(ConstString category_name, bool can_create) {
-  if (!category_name)
+FormatManager::GetCategory(llvm::StringRef category_name, bool can_create) {
+  if (category_name.empty())
     return GetCategory(m_default_category_name);
   lldb::TypeCategoryImplSP category;
   if (m_categories_map.Get(category_name, category))
@@ -423,8 +429,8 @@ FormatManager::GetCategory(ConstString category_name, bool can_create) {
   if (!can_create)
     return lldb::TypeCategoryImplSP();
 
-  m_categories_map.Add(category_name,
-                       std::make_shared<TypeCategoryImpl>(this, category_name));
+  m_categories_map.Add(category_name, std::make_shared<TypeCategoryImpl>(
+                                          this, category_name.str()));
   return GetCategory(category_name);
 }
 
@@ -531,7 +537,7 @@ bool FormatManager::ShouldPrintAsOneLiner(ValueObject &valobj) {
         return false;
     }
 
-    total_children_name_len += child_sp->GetName().GetLength();
+    total_children_name_len += child_sp->GetName().size();
 
     // 50 itself is a "randomly" chosen number - the idea is that
     // overly long structs should not get this treatment.
@@ -562,33 +568,76 @@ bool FormatManager::ShouldPrintAsOneLiner(ValueObject &valobj) {
   return true;
 }
 
-ConstString FormatManager::GetTypeForCache(ValueObject &valobj,
-                                           lldb::DynamicValueType use_dynamic) {
+llvm::StringRef
+FormatManager::GetTypeForCache(ValueObject &valobj,
+                               lldb::DynamicValueType use_dynamic) {
   ValueObjectSP valobj_sp = valobj.GetQualifiedRepresentationIfAvailable(
       use_dynamic, valobj.IsSynthetic());
   if (valobj_sp && valobj_sp->GetCompilerType().IsValid()) {
     if (!valobj_sp->GetCompilerType().IsMeaninglessWithoutDynamicResolution())
       return valobj_sp->GetQualifiedTypeName();
   }
-  return ConstString();
+  return llvm::StringRef();
+}
+
+namespace {
+/// A cache from language to candidate languages.
+struct CandidateLanguagesCache {
+  /// The value for GetLanguagePluginsGeneration in which this cache was
+  /// created.
+  uint64_t generation = 0;
+  /// The cached candidate language list for each language.
+  llvm::DenseMap<lldb::LanguageType, std::vector<lldb::LanguageType>> entries;
+};
+} // namespace
+
+static Guarded<CandidateLanguagesCache, std::mutex> &
+GetCandidateLanguagesCache() {
+  static Guarded<CandidateLanguagesCache, std::mutex> g_cache;
+  return g_cache;
+}
+
+static std::vector<lldb::LanguageType>
+ComputeCandidateLanguages(lldb::LanguageType lang_type) {
+  std::vector<lldb::LanguageType> candidates;
+  Language::ForEach([&](Language *language) {
+    for (lldb::LanguageType candidate :
+         language->GetFormatterLanguages(lang_type))
+      if (!llvm::is_contained(candidates, candidate))
+        candidates.push_back(candidate);
+    return IterationAction::Continue;
+  });
+  return candidates;
 }
 
 std::vector<lldb::LanguageType>
 FormatManager::GetCandidateLanguages(lldb::LanguageType lang_type) {
-  switch (lang_type) {
-  case lldb::eLanguageTypeC:
-  case lldb::eLanguageTypeC89:
-  case lldb::eLanguageTypeC99:
-  case lldb::eLanguageTypeC11:
-  case lldb::eLanguageTypeC_plus_plus:
-  case lldb::eLanguageTypeC_plus_plus_03:
-  case lldb::eLanguageTypeC_plus_plus_11:
-  case lldb::eLanguageTypeC_plus_plus_14:
-    return {lldb::eLanguageTypeC_plus_plus, lldb::eLanguageTypeObjC};
-  default:
-    return {lang_type};
+  // Read before computing so a concurrent plugin change discards our result.
+  const uint64_t generation = PluginManager::GetLanguagePluginsGeneration();
+  {
+    LockedPtr<CandidateLanguagesCache, std::mutex> cache =
+        GetCandidateLanguagesCache().Lock();
+
+    // Clear the cache if the language plugins changed, as that can change
+    // the candidate languages.
+    if (cache->generation != generation) {
+      cache->entries.clear();
+      cache->generation = generation;
+    }
+
+    auto it = cache->entries.find(lang_type);
+    if (it != cache->entries.end())
+      return it->second;
   }
-  llvm_unreachable("Fully covered switch");
+
+  std::vector<lldb::LanguageType> candidates =
+      ComputeCandidateLanguages(lang_type);
+
+  LockedPtr<CandidateLanguagesCache, std::mutex> cache =
+      GetCandidateLanguagesCache().Lock();
+  if (cache->generation == generation)
+    cache->entries.try_emplace(lang_type, candidates);
+  return candidates;
 }
 
 LanguageCategory *
@@ -623,7 +672,7 @@ template <> const char *FormatterKind<lldb::TypeSummaryImplSP> = "summary";
 template <> const char *FormatterKind<lldb::SyntheticChildrenSP> = "synthetic";
 } // namespace
 
-#define FORMAT_LOG(Message) "[%s] " Message, FormatterKind<ImplSP>
+#define FORMAT_LOG(Message) "[{0}] " Message, FormatterKind<ImplSP>
 
 template <typename ImplSP>
 ImplSP FormatManager::Get(ValueObject &valobj,
@@ -634,19 +683,19 @@ ImplSP FormatManager::Get(ValueObject &valobj,
 
   Log *log = GetLog(LLDBLog::DataFormatters);
 
-  LLDB_LOGF(log, FORMAT_LOG("Search failed. Giving language a chance."));
+  LLDB_LOG(log, FORMAT_LOG("Search failed. Giving language a chance."));
   for (lldb::LanguageType lang_type : match_data.GetCandidateLanguages()) {
     if (LanguageCategory *lang_category = GetCategoryForLanguage(lang_type)) {
       ImplSP retval_sp;
       if (lang_category->Get(match_data, retval_sp))
         if (retval_sp) {
-          LLDB_LOGF(log, FORMAT_LOG("Language search success. Returning."));
+          LLDB_LOG(log, FORMAT_LOG("Language search success. Returning."));
           return retval_sp;
         }
     }
   }
 
-  LLDB_LOGF(log, FORMAT_LOG("Search failed. Giving hardcoded a chance."));
+  LLDB_LOG(log, FORMAT_LOG("Search failed. Giving hardcoded a chance."));
   return GetHardcoded<ImplSP>(match_data);
 }
 
@@ -654,25 +703,26 @@ template <typename ImplSP>
 ImplSP FormatManager::GetCached(FormattersMatchData &match_data) {
   ImplSP retval_sp;
   Log *log = GetLog(LLDBLog::DataFormatters);
-  if (match_data.GetTypeForCache()) {
-    LLDB_LOGF(log, "\n\n" FORMAT_LOG("Looking into cache for type %s"),
-              match_data.GetTypeForCache().AsCString("<invalid>"));
-    if (m_format_cache.Get(match_data.GetTypeForCache(), retval_sp)) {
-      LLDB_LOGF(log, FORMAT_LOG("Cache search success. Returning."));
+  llvm::StringRef match_data_name(match_data.GetTypeForCache());
+  if (!match_data_name.empty()) {
+    LLDB_LOG(log, "\n\n" FORMAT_LOG("Looking into cache for type {1}"),
+             match_data_name.nonEmptyOr("<invalid>"));
+    if (m_format_cache.Get(match_data_name, retval_sp)) {
+      LLDB_LOG(log, FORMAT_LOG("Cache search success. Returning."));
       LLDB_LOG_VERBOSE(log, "Cache hits: {0} - Cache Misses: {1}",
                        m_format_cache.GetCacheHits(),
                        m_format_cache.GetCacheMisses());
       return retval_sp;
     }
-    LLDB_LOGF(log, FORMAT_LOG("Cache search failed. Going normal route"));
+    LLDB_LOG(log, FORMAT_LOG("Cache search failed. Going normal route"));
   }
 
   m_categories_map.Get(match_data, retval_sp);
-  if (match_data.GetTypeForCache() && (!retval_sp || !retval_sp->NonCacheable())) {
-    LLDB_LOGF(log, FORMAT_LOG("Caching %p for type %s"),
-              static_cast<void *>(retval_sp.get()),
-              match_data.GetTypeForCache().AsCString("<invalid>"));
-    m_format_cache.Set(match_data.GetTypeForCache(), retval_sp);
+  if (!match_data_name.empty() && (!retval_sp || !retval_sp->NonCacheable())) {
+    LLDB_LOG(log, FORMAT_LOG("Caching {1} for type {2}"),
+             static_cast<void *>(retval_sp.get()),
+             match_data_name.nonEmptyOr("<invalid>"));
+    m_format_cache.Set(match_data_name, retval_sp);
   }
   LLDB_LOG_VERBOSE(log, "Cache hits: {0} - Cache Misses: {1}",
                    m_format_cache.GetCacheHits(),
@@ -703,9 +753,9 @@ FormatManager::GetSyntheticChildren(ValueObject &valobj,
 FormatManager::FormatManager()
     : m_last_revision(0), m_format_cache(), m_language_categories_mutex(),
       m_language_categories_map(), m_named_summaries_map(this),
-      m_categories_map(this), m_default_category_name(ConstString("default")),
-      m_system_category_name(ConstString("system")),
-      m_vectortypes_category_name(ConstString("VectorTypes")) {
+      m_categories_map(this), m_default_category_name("default"),
+      m_system_category_name("system"),
+      m_vectortypes_category_name("VectorTypes") {
   LoadSystemFormatters();
   LoadVectorFormatters();
 

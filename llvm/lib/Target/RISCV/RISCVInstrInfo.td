@@ -84,6 +84,10 @@ def riscv_mnret_glue : RVSDNode<"MNRET_GLUE", SDTNone,
                                 [SDNPHasChain, SDNPOptInGlue]>;
 def riscv_mileaveret_glue : RVSDNode<"QC_C_MILEAVERET_GLUE", SDTNone,
                                      [SDNPHasChain, SDNPOptInGlue]>;
+def riscv_mipopret_glue : RVSDNode<"MIPOPRET_GLUE", SDTNone,
+                                   [SDNPHasChain, SDNPOptInGlue]>;
+def riscv_sipopret_glue : RVSDNode<"SIPOPRET_GLUE", SDTNone,
+                                   [SDNPHasChain, SDNPOptInGlue]>;
 
 // Select with condition operator - This selects between a true value and
 // a false value (ops #3 and #4) based on the boolean result of comparing
@@ -228,7 +232,7 @@ def ZeroOffsetMemOpOperand : AsmOperandClass {
   let ParserMethod = "parseZeroOffsetMemOp";
 }
 
-class MemOperand<RegisterClass regClass> : RegisterOperand<regClass>{
+class MemOperand<RegisterClassLike regClass> : RegisterOperand<regClass> {
   let OperandType = "OPERAND_MEMORY";
 }
 
@@ -237,11 +241,11 @@ def GPRMemZeroOffset : MemOperand<GPR> {
   let PrintMethod = "printZeroOffsetMemOp";
 }
 
-def BasePtr : MemOperand<GPR>;
+def BasePtr : MemOperand<BasePtrRegClass>;
 
 def SPMem : MemOperand<SP>;
 
-def BasePtrC : MemOperand<GPRC>;
+def BasePtrC : MemOperand<BasePtrCRegClass>;
 
 class SImmAsmOperand<int width, string suffix = "">
     : ImmAsmOperand<"S", width, suffix> {
@@ -446,7 +450,7 @@ class BareSImm13Lsb0MaybeSym : Operand<OtherVT> {
     int64_t Imm;
     if (MCOp.evaluateAsConstantImm(Imm))
       return isShiftedInt<12, 1>(Imm);
-    return MCOp.isBareSymbolRef();
+    return RISCVOp::isBareSymbolPlusConstant(MCOp);
   }];
 }
 
@@ -504,7 +508,7 @@ def simm21_lsb0_jal : Operand<OtherVT>,
     int64_t Imm;
     if (MCOp.evaluateAsConstantImm(Imm))
       return isShiftedInt<20, 1>(Imm);
-    return MCOp.isBareSymbolRef();
+    return RISCVOp::isBareSymbolPlusConstant(MCOp);
   }];
   let OperandType = "OPERAND_PCREL";
 }
@@ -750,8 +754,9 @@ class BranchCC_rri<bits<3> funct3, string opcodestr>
 }
 
 let hasSideEffects = 0, mayLoad = 1, mayStore = 0 in {
-class Load_ri<bits<3> funct3, string opcodestr, DAGOperand rty = GPR>
-    : RVInstI<funct3, OPC_LOAD, (outs rty:$rd),
+class Load_ri<bits<3> funct3, string opcodestr, DAGOperand rty = GPR,
+              RISCVOpcode opcode = OPC_LOAD>
+    : RVInstI<funct3, opcode, (outs rty:$rd),
               (ins BasePtr:$rs1, simm12_lo_optional:$imm12),
               opcodestr, "$rd, ${imm12}(${rs1})">;
 
@@ -766,8 +771,9 @@ class HLoad_r<bits<7> funct7, bits<5> funct5, string opcodestr>
 // reflecting the order these fields are specified in the instruction
 // encoding.
 let hasSideEffects = 0, mayLoad = 0, mayStore = 1 in {
-class Store_rri<bits<3> funct3, string opcodestr, DAGOperand rty = GPR>
-    : RVInstS<funct3, OPC_STORE, (outs),
+class Store_rri<bits<3> funct3, string opcodestr, DAGOperand rty = GPR,
+                RISCVOpcode opcode = OPC_STORE>
+    : RVInstS<funct3, opcode, (outs),
               (ins rty:$rs2, BasePtr:$rs1, simm12_lo_optional:$imm12),
               opcodestr, "$rs2, ${imm12}(${rs1})">;
 
@@ -1328,6 +1334,7 @@ def AnyRegOperand : AsmOperandClass {
   let Name = "AnyRegOperand";
   let RenderMethod = "addRegOperands";
   let PredicateMethod = "isAnyReg";
+  let DiagnosticString = "operand must be a register";
 }
 
 def AnyReg : Operand<XLenVT> {
@@ -1642,6 +1649,9 @@ def PROBED_STACKALLOC : Pseudo<(outs),
                                (ins GPR:$target),
                                []>,
                                Sched<[]>;
+// Probed stack allocation of a size held in $target, used in function
+// prologues for the RVV area and for stack realignment. The loop subtracts each
+// probed step from $target, which then holds what is left to allocate.
 def PROBED_STACKALLOC_RVV : Pseudo<(outs),
                                    (ins GPR:$target),
                                    []>,
@@ -1957,18 +1967,21 @@ def PseudoRET : Pseudo<(outs), (ins), [(riscv_ret_glue)]>,
 // the callee's lpad accepts the incoming branch (lpad rejects X6 but accepts X7).
 let isCall = 1, isTerminator = 1, isReturn = 1, isBarrier = 1, Uses = [X2],
     Size = 8 in {
-let isCodeGenOnly = 0 in
+// Annoyingly we have to clobber X6 and X7 because the assembler may use Zicfilp
+// to decide which register to use.
+let isCodeGenOnly = 0, Defs = [X6, X7] in
 def PseudoTAIL : Pseudo<(outs), (ins call_symbol:$dst), [],
                         "tail", "$dst">,
                  Sched<[WriteIALU, WriteJalr, ReadJalr]>;
 // PseudoTAILReg is the asm form of "tail address, register" where the
 // register specifies the temp for AUIPC+JALR expansion.
 let isCodeGenOnly = 0, hasSideEffects = 0, mayLoad = 0, mayStore = 0 in
-def PseudoTAILReg : Pseudo<(outs), (ins tail_call_symbol:$dst, GPR:$rs), [],
+def PseudoTAILReg : Pseudo<(outs GPR:$rs), (ins tail_call_symbol:$dst), [],
                             "tail", "$dst, $rs">,
                     Sched<[WriteIALU, WriteJalr, ReadJalr]>;
 // PseudoTAILX7 is CodeGenOnly; used when cf-protection-branch is active.
 // Lowered to PseudoTAILReg with X7 in RISCVAsmPrinter.
+let Defs = [X7] in
 def PseudoTAILX7 : Pseudo<(outs), (ins call_symbol:$dst), []>,
                    Sched<[WriteIALU, WriteJalr, ReadJalr]>;
 }

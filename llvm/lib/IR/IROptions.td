@@ -22,6 +22,8 @@ defm : BoolField<"print-inst-debug-locs", "false",
   "Pretty print debug locations of instructions when dumping">;
 defm : BoolField<"print-prof-data", "false",
   "Pretty print perf data (branch weights, etc) when dumping">;
+defm : BoolField<"print-single-flmd-line", "false",
+  "Print the full contents of a function-local context on a single line">;
 
 // AutoUpgrade.cpp
 defm : BoolField<"auto-upgrade-debug-info", "true",
@@ -50,16 +52,17 @@ defm : BoolField<"i2p-p2i-opt", "true",
 
 // ProfDataUtils.cpp
 defm : BoolField<"elide-all-zero-branch-weights", "ElideAllZeroBranchWeightsDefault", "">;
+// This option is mainly used when constructing the pass pipeline, but is
+// defined here so that it can also control all zero branch weight elision in llvm::setBranchWeights and
+// avoid layering issues.
+defm : BoolField<"profcheck-in-pipeline", "false",
+  "Adds profile verification to the pipeline, erroring if profile information is dropped">;
 
 // SafepointIRVerifier.cpp
 // This option is used for writing test cases. Instead of crashing the program
 // when verification fails, report a message to the console (for FileCheck
 // usage) and continue execution as if nothing happened.
 defm : BoolField<"safepoint-ir-verifier-print-only", "false", "">;
-
-// Value.cpp
-defm : BoolField<"use-dereferenceable-at-point-semantics", "true",
-  "Deref attributes and metadata infer facts at definition only">;
 
 // Verifier.cpp
 defm : BoolField<"verify-noalias-scope-decl-dom", "false",
@@ -68,3 +71,6 @@ defm : BoolField<"verify-noalias-scope-decl-dom", "false",
 // TODO: Remove the old spellings after 2027-04.
 def : AliasOf<"disable-auto-upgrade-debug-info", "auto-upgrade-debug-info=false">;
 def : AliasOf<"disable-i2p-p2i-opt", "i2p-p2i-opt=false">;
+
+// TODO: Remove the old spelling after 2027-06.
+def : AliasOf<"enable-profcheck-in-pipeline", "profcheck-in-pipeline">;

@@ -1,5 +1,7 @@
 // RUN: %clang_cc1 -triple x86_64-linux-gnu -emit-llvm -o - %s | FileCheck %s
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -triple x86_64-linux-gnu -emit-llvm -o - %s | FileCheck %s %}
 // RUN: %clang_cc1 -triple x86_64-linux-gnu -emit-llvm -fdelayed-template-parsing -o - %s | FileCheck %s
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -triple x86_64-linux-gnu -emit-llvm -fdelayed-template-parsing -o - %s | FileCheck %s %}
 
 template <typename T>
 T templ_01(T x, T y) {
@@ -14,6 +16,31 @@ float func_01(float x, float y) {
 // CHECK-LABEL: define {{.*}} @_Z8templ_01IfET_S0_S0_
 // CHECK-SAME:  (float noundef %{{.*}}, float noundef %{{.*}}) #[[ATTR01:[0-9]+]]{{.*}} {
 // CHECK:       call float @llvm.experimental.constrained.fadd.f32
+
+
+extern float global;
+
+template <typename T>
+T templ_default_arg(T x, T y = __builtin_sqrtf(global)) {
+  return y;
+}
+
+// The call in the default argument is instantiated at the first use, and
+// should not use the FP options in effect there.
+float func_default_arg_strict(float x) {
+#pragma STDC FENV_ACCESS ON
+  return templ_default_arg(x);
+}
+
+// CHECK-LABEL: define {{.*}} float @_Z23func_default_arg_strictf(
+// CHECK:       call float @llvm.experimental.constrained.sqrt.f32({{.*}}, metadata !"round.tonearest", metadata !"fpexcept.ignore")
+
+float func_default_arg(float x) {
+  return templ_default_arg(x);
+}
+
+// CHECK-LABEL: define {{.*}} float @_Z16func_default_argf(
+// CHECK:       call float @llvm.sqrt.f32(
 
 
 template <typename Ty>
@@ -35,7 +62,7 @@ float func_02(float x, float y) {
 }
 
 // CHECK-LABEL: define {{.*}} float @_Z8templ_02IfET_S0_S0_
-// CHECK:       %add = fadd float %0, %1
+// CHECK:       fadd float %{{[0-9]+}}, %{{[0-9]+}}
 
 float func_03(float x, float y) {
   return templ_03(x, y);

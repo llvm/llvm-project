@@ -922,3 +922,23 @@ define i32 @PR22415(double %a0) {
   %5 = zext i24 %4 to i32
   ret i32 %5
 }
+
+define <4 x i32> @vzext_movl_phaddd(<4 x i32> %x) {
+; SSE-LABEL: vzext_movl_phaddd:
+; SSE:       # %bb.0:
+; SSE-NEXT:    movq {{.*#+}} xmm0 = xmm0[0],zero
+; SSE-NEXT:    pxor %xmm1, %xmm1
+; SSE-NEXT:    phaddd %xmm1, %xmm0
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: vzext_movl_phaddd:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
+; AVX-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; AVX-NEXT:    vphaddd %xmm1, %xmm0, %xmm0
+; AVX-NEXT:    retq
+  %lo = shufflevector <4 x i32> %x, <4 x i32> zeroinitializer, <4 x i32> <i32 0, i32 1, i32 4, i32 4>
+  %h = call <4 x i32> @llvm.x86.ssse3.phadd.d.128(<4 x i32> %lo, <4 x i32> zeroinitializer)
+  %r = shufflevector <4 x i32> %h, <4 x i32> zeroinitializer, <4 x i32> <i32 0, i32 4, i32 4, i32 4>
+  ret <4 x i32> %r
+}

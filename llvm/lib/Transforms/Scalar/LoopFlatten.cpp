@@ -644,8 +644,7 @@ static OverflowResult checkOverflow(FlattenInfo &FI, DominatorTree *DT,
     return OR;
 
   auto CheckGEP = [&](GetElementPtrInst *GEP, Value *GEPOperand) {
-    for (Value *GEPUser : GEP->users()) {
-      auto *GEPUserInst = cast<Instruction>(GEPUser);
+    for (Instruction *GEPUserInst : GEP->users()) {
       if (!isa<LoadInst>(GEPUserInst) &&
           !(isa<StoreInst>(GEPUserInst) && GEP == GEPUserInst->getOperand(1)))
         continue;
@@ -994,8 +993,7 @@ PreservedAnalyses LoopFlattenPass::run(LoopNest &LN, LoopAnalysisManager &LAM,
   // regardless of whether anything ends up being flattened.
   LoopAccessInfoManager LAIM(AR.SE, AR.AA, AR.DT, AR.LI, &AR.TTI, nullptr,
                              &AR.AC);
-  const ScalarOptions &Opts =
-      LN.getParent()->getContext().getLibraryOptions().get<ScalarOptions>();
+  const ScalarOptions &Opts = getScalarOptions(*LN.getParent());
   for (Loop *InnerLoop : LN.getLoops()) {
     auto *OuterLoop = InnerLoop->getParentLoop();
     if (!OuterLoop)

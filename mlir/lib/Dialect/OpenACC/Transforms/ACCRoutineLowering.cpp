@@ -154,7 +154,7 @@ buildRoutineBody(func::FuncOp deviceFunc, func::FuncOp hostFunc,
   rewriter.setInsertionPointAfter(parWidthVal.getDefiningOp());
   ComputeRegionOp computeRegion = buildComputeRegion(
       loc, {parWidthVal}, inputArgs, RoutineOp::getOperationName(),
-      hostFunc.getBody(), rewriter, mapping,
+      ParMapping::prescriptive, hostFunc.getBody(), rewriter, mapping,
       /*output=*/funcReturnVals, /*kernelFuncName=*/{},
       /*kernelModuleName=*/{}, /*stream=*/{}, sourceArgsToMap);
   if (!computeRegion)
@@ -206,8 +206,7 @@ public:
     SmallVector<std::pair<func::FuncOp, RoutineOp>, 4> accRoutineInfo;
 
     for (RoutineOp routineOp : mod.getOps<RoutineOp>()) {
-      if (routineOp.getBindNameValue() ||
-          routineOp.getBindNameValue(deviceType))
+      if (routineOp.getEffectiveBindName(deviceType))
         continue;
 
       func::FuncOp hostFunc = symTab.lookup<func::FuncOp>(

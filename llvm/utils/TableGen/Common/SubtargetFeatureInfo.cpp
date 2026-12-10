@@ -146,7 +146,7 @@ static bool emitFeaturesAux(const Record *Owner, StringRef TargetName,
                             const Init &Val, bool ParenIfBinOp,
                             raw_ostream &OS) {
   return emitPredicateDag(Owner, Val, ParenIfBinOp, OS,
-                          [&](const Init &Leaf, raw_ostream &OS) {
+                          [&](const Init &Leaf, bool, raw_ostream &OS) {
                             return emitFeatureBitLeaf(TargetName, Leaf, OS);
                           });
 }
@@ -222,7 +222,7 @@ bool llvm::getRequiredFeatures(
       continue;
     }
     const RecordVal *V = R->getValue("AssemblerCondDag");
-    if (!V || !V->getValue() || !isa<DagInit>(V->getValue())) {
+    if (!V || !isa<DagInit>(V->getValue())) {
       // Ignore this predicate for semantic analysis, as it has no subtarget
       // features.
       AllPredicatesParsed = false;

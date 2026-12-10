@@ -20,7 +20,18 @@
 #include "LoopAnnotationImporter.h"
 
 #include "mlir/Dialect/DLTI/DLTI.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMAggregateOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMArithOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMCallOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMConstantOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMConversionOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMDebugIntrinsicOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMInterfaces.h"
+#include "mlir/Dialect/LLVMIR/LLVMMemoryOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMTerminatorOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMVarArgOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMVectorOps.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/Matchers.h"
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
@@ -29,6 +40,7 @@
 
 #include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/PostOrderIterator.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/StringExtras.h"
@@ -189,10 +201,8 @@ static LogicalResult convertInstructionImpl(OpBuilder &odsBuilder,
 
 FlatSymbolRefAttr
 ModuleImport::getMetadataGlobalValueSymbolRef(llvm::GlobalValue *global) {
-  if (auto *globalVar = dyn_cast<llvm::GlobalVariable>(global)) {
-    StringRef name = globalVar->getName();
-    if (name.empty())
-      return getOrCreateNamelessSymbolName(globalVar);
+  if (isa<llvm::GlobalVariable>(global)) {
+    StringRef name = global->getName();
     if (name == getGlobalCtorsVarName() || name == getGlobalDtorsVarName())
       return {};
   }
@@ -205,9 +215,7 @@ ModuleImport::getMetadataGlobalValueSymbolRef(llvm::GlobalValue *global) {
       return {};
   }
 
-  if (global->getName().empty())
-    return {};
-  return FlatSymbolRefAttr::get(context, global->getName());
+  return getGlobalSymbolRef(global);
 }
 
 FlatSymbolRefAttr
@@ -575,6 +583,42 @@ LogicalResult ModuleImport::processTBAAMetadata(const llvm::MDNode *node) {
   return success();
 }
 
+Attribute ModuleImport::convertTBAAStructMetadata(const llvm::MDNode *node) {
+  // Operands come in conceptual groups of three; anything else is malformed.
+  if (node->getNumOperands() == 0 || node->getNumOperands() % 3 != 0)
+    return {};
+
+  SmallVector<Attribute> fields;
+  fields.reserve(node->getNumOperands() / 3);
+  for (unsigned i = 0, e = node->getNumOperands(); i != e; i += 3) {
+    auto *offset = llvm::mdconst::dyn_extract_or_null<llvm::ConstantInt>(
+        node->getOperand(i));
+    auto *size = llvm::mdconst::dyn_extract_or_null<llvm::ConstantInt>(
+        node->getOperand(i + 1));
+    if (!offset || !size)
+      return {};
+    // Offsets and sizes are uint64_t in the attribute. Read them as APInts:
+    // LLVM compares offsets zero-extended, so a narrow constant with its
+    // high bit set (e.g. i32 0x80000000) must keep its unsigned value
+    // rather than sign-extending. Values using more than 64 bits cannot
+    // be represented and are declined.
+    const APInt &offsetAP = offset->getValue();
+    const APInt &sizeAP = size->getValue();
+    if (offsetAP.getActiveBits() > 64 || sizeAP.getActiveBits() > 64)
+      return {};
+    auto *tagNode = dyn_cast_if_present<llvm::MDNode>(node->getOperand(i + 2));
+    if (!tagNode)
+      return {};
+    auto tag = dyn_cast_if_present<TBAATagAttr>(lookupTBAAAttr(tagNode));
+    if (!tag)
+      return {};
+    fields.push_back(builder.getAttr<TBAAStructFieldAttr>(
+        offsetAP.getZExtValue(), sizeAP.getZExtValue(), tag));
+  }
+
+  return builder.getArrayAttr(fields);
+}
+
 LogicalResult
 ModuleImport::processAccessGroupMetadata(const llvm::MDNode *node) {
   Location loc = mlirModule.getLoc();
@@ -613,13 +657,15 @@ ModuleImport::processAliasScopeMetadata(const llvm::MDNode *node) {
 
   // Helper that creates an alias scope domain attribute.
   auto createAliasScopeDomainOp = [&](const llvm::MDNode *aliasDomain) {
+    llvm::AliasScopeDomainNode domainNode(aliasDomain);
     StringAttr description = nullptr;
     StringRef descriptionStr =
         llvm::AliasScopeDomainNode(aliasDomain).getDescription();
     if (!descriptionStr.empty())
       description = builder.getStringAttr(descriptionStr);
     Attribute idAttr = getIdAttr(aliasDomain);
-    return builder.getAttr<AliasScopeDomainAttr>(idAttr, description);
+    return builder.getAttr<AliasScopeDomainAttr>(
+        idAttr, domainNode.hasDisjointScopes(), description);
   };
 
   // Collect the alias scopes and domains to translate them.
@@ -688,8 +734,9 @@ void ModuleImport::addDebugRecord(llvm::DbgVariableRecord *dbgRecord) {
     dbgRecords.insert(dbgRecord);
 }
 
-static Attribute convertCGProfileModuleFlagValue(ModuleOp mlirModule,
-                                                 llvm::MDTuple *mdTuple) {
+static Attribute convertCGProfileModuleFlagValue(
+    ModuleOp mlirModule, llvm::MDTuple *mdTuple,
+    function_ref<FlatSymbolRefAttr(llvm::GlobalValue *)> getSymbolRef) {
   auto getLLVMFunction =
       [&](const llvm::MDOperand &funcMDO) -> llvm::Function * {
     auto *f = cast_or_null<llvm::ValueAsMetadata>(funcMDO);
@@ -710,15 +757,9 @@ static Attribute convertCGProfileModuleFlagValue(ModuleOp mlirModule,
     uint64_t count = cast<llvm::ConstantInt>(llvmConstant)->getZExtValue();
     auto *fromFn = getLLVMFunction(cgEntry->getOperand(0));
     auto *toFn = getLLVMFunction(cgEntry->getOperand(1));
-    // FlatSymbolRefAttr::get(mlirModule->getContext(), llvmFn->getName());
     cgProfile.push_back(ModuleFlagCGProfileEntryAttr::get(
-        mlirModule->getContext(),
-        fromFn ? FlatSymbolRefAttr::get(mlirModule->getContext(),
-                                        fromFn->getName())
-               : nullptr,
-        toFn ? FlatSymbolRefAttr::get(mlirModule->getContext(), toFn->getName())
-             : nullptr,
-        count));
+        mlirModule->getContext(), fromFn ? getSymbolRef(fromFn) : nullptr,
+        toFn ? getSymbolRef(toFn) : nullptr, count));
   }
   return ArrayAttr::get(mlirModule->getContext(), cgProfile);
 }
@@ -1025,9 +1066,10 @@ static Attribute convertProfileSummaryModuleFlagValue(
 /// if the key is unknown or unimplemented.
 static Attribute convertModuleFlagValueFromMDTuple(
     ModuleOp mlirModule, const llvm::Module *llvmModule, StringRef key,
-    llvm::MDTuple *mdTuple, llvm::ModuleSlotTracker &tracker) {
+    llvm::MDTuple *mdTuple, llvm::ModuleSlotTracker &tracker,
+    function_ref<FlatSymbolRefAttr(llvm::GlobalValue *)> getSymbolRef) {
   if (key == LLVMDialect::getModuleFlagKeyCGProfileName())
-    return convertCGProfileModuleFlagValue(mlirModule, mdTuple);
+    return convertCGProfileModuleFlagValue(mlirModule, mdTuple, getSymbolRef);
   if (key == LLVMDialect::getModuleFlagKeyProfileSummaryName())
     return convertProfileSummaryModuleFlagValue(mlirModule, llvmModule, mdTuple,
                                                 tracker);
@@ -1057,9 +1099,11 @@ LogicalResult ModuleImport::convertModuleFlagsMetadata() {
     } else if (auto *mdString = dyn_cast<llvm::MDString>(val)) {
       valAttr = builder.getStringAttr(mdString->getString());
     } else if (auto *mdTuple = dyn_cast<llvm::MDTuple>(val)) {
-      valAttr = convertModuleFlagValueFromMDTuple(mlirModule, llvmModule.get(),
-                                                  key->getString(), mdTuple,
-                                                  getDiagSlotTracker());
+      valAttr = convertModuleFlagValueFromMDTuple(
+          mlirModule, llvmModule.get(), key->getString(), mdTuple,
+          getDiagSlotTracker(), [this](llvm::GlobalValue *global) {
+            return getGlobalSymbolRef(global);
+          });
     }
 
     if (!valAttr) {
@@ -1170,6 +1214,30 @@ LogicalResult ModuleImport::convertMetadata() {
       if (aliasAnalysisNodes.TBAA)
         if (failed(processTBAAMetadata(aliasAnalysisNodes.TBAA)))
           return failure();
+      // A `!tbaa.struct` node reaches its own tags, and those tags may appear
+      // nowhere else in the module. Without walking them here the struct
+      // conversion below finds nothing and the node is declined.
+      if (aliasAnalysisNodes.TBAAStruct) {
+        const llvm::MDNode *structNode = aliasAnalysisNodes.TBAAStruct;
+        // Operands come in groups of three: check the count before
+        // walking the tags. The verifier rejects malformed nodes
+        // before CLI import, so this guards direct API use.
+        bool wellFormed = structNode->getNumOperands() % 3 == 0;
+        if (wellFormed) {
+          for (unsigned i = 2, e = structNode->getNumOperands(); i < e; i += 3)
+            if (auto *tag = dyn_cast_if_present<llvm::MDNode>(
+                    structNode->getOperand(i)))
+              if (failed(processTBAAMetadata(tag)))
+                return failure();
+        }
+        // Convert the struct node itself once its tags are in the map. A
+        // node that cannot be modeled is recorded with a null value so it
+        // is not converted again for every instruction carrying it, and is
+        // declined at attach time.
+        if (!tbaaStructMapping.contains(structNode))
+          tbaaStructMapping.insert(
+              {structNode, convertTBAAStructMetadata(structNode)});
+      }
       if (aliasAnalysisNodes.Scope)
         if (failed(processAliasScopeMetadata(aliasAnalysisNodes.Scope)))
           return failure();
@@ -1568,11 +1636,16 @@ Attribute ModuleImport::getConstantAsAttr(llvm::Constant *constant) {
   return {};
 }
 
+FlatSymbolRefAttr ModuleImport::getGlobalSymbolRef(llvm::GlobalValue *global) {
+  if (global->hasName())
+    return FlatSymbolRefAttr::get(context, global->getName());
+  return getOrCreateNamelessSymbolName(global);
+}
+
 FlatSymbolRefAttr
-ModuleImport::getOrCreateNamelessSymbolName(llvm::GlobalVariable *globalVar) {
-  assert(globalVar->getName().empty() &&
-         "expected to work with a nameless global");
-  auto [it, success] = namelessGlobals.try_emplace(globalVar);
+ModuleImport::getOrCreateNamelessSymbolName(llvm::GlobalValue *global) {
+  assert(!global->hasName() && "expected to work with a nameless global");
+  auto [it, success] = namelessGlobals.try_emplace(global);
   if (!success)
     return it->second;
 
@@ -1602,7 +1675,8 @@ LogicalResult ModuleImport::convertAlias(llvm::GlobalAlias *alias) {
   Type type = convertType(alias->getValueType());
   AliasOp aliasOp = AliasOp::create(
       builder, mlirModule.getLoc(), type,
-      convertLinkageFromLLVM(alias->getLinkage()), alias->getName(),
+      convertLinkageFromLLVM(alias->getLinkage()),
+      getGlobalSymbolRef(alias).getValue(),
       /*dsoLocal=*/alias->isDSOLocal(),
       convertThreadLocalModeFromLLVM(alias->getThreadLocalMode()),
       /*attrs=*/ArrayRef<NamedAttribute>());
@@ -1629,9 +1703,12 @@ LogicalResult ModuleImport::convertIFunc(llvm::GlobalIFunc *ifunc) {
   Type type = convertType(ifunc->getValueType());
   llvm::Constant *resolver = ifunc->getResolver();
   Type resolverType = convertType(resolver->getType());
-  IFuncOp::create(builder, mlirModule.getLoc(), ifunc->getName(), type,
-                  resolver->getName(), resolverType,
-                  convertLinkageFromLLVM(ifunc->getLinkage()),
+  StringRef resolverName = resolver->getName();
+  if (auto *resolverGlobal = dyn_cast<llvm::GlobalValue>(resolver))
+    resolverName = getGlobalSymbolRef(resolverGlobal).getValue();
+  IFuncOp::create(builder, mlirModule.getLoc(),
+                  getGlobalSymbolRef(ifunc).getValue(), type, resolverName,
+                  resolverType, convertLinkageFromLLVM(ifunc->getLinkage()),
                   ifunc->isDSOLocal(), ifunc->getAddressSpace(),
                   convertUnnamedAddrFromLLVM(ifunc->getUnnamedAddr()),
                   convertVisibilityFromLLVM(ifunc->getVisibility()),
@@ -1735,11 +1812,7 @@ LogicalResult ModuleImport::convertGlobal(llvm::GlobalVariable *globalVar) {
     globalExpressionAttrs.push_back(globalExpressionAttr);
   }
 
-  // Workaround to support LLVM's nameless globals. MLIR, in contrast to LLVM,
-  // always requires a symbol name.
-  StringRef globalName = globalVar->getName();
-  if (globalName.empty())
-    globalName = getOrCreateNamelessSymbolName(globalVar).getValue();
+  StringRef globalName = getGlobalSymbolRef(globalVar).getValue();
 
   GlobalOp globalOp = GlobalOp::create(
       builder, mlirModule.getLoc(), type, globalVar->isConstant(),
@@ -1850,13 +1923,13 @@ ModuleImport::convertGlobalCtorsAndDtors(llvm::GlobalVariable *globalVar) {
     auto *gv = dyn_cast_or_null<llvm::GlobalValue>(data);
     Attribute dataAttr;
     if (gv)
-      dataAttr = FlatSymbolRefAttr::get(context, gv->getName());
+      dataAttr = getGlobalSymbolRef(gv);
     else if (data->isNullValue())
       dataAttr = ZeroAttr::get(context);
     else
       return failure();
 
-    funcs.push_back(FlatSymbolRefAttr::get(context, func->getName()));
+    funcs.push_back(getGlobalSymbolRef(func));
     priorities.push_back(priority->getValue().getZExtValue());
     dataList.push_back(dataAttr);
   }
@@ -1980,32 +2053,15 @@ FailureOr<Value> ModuleImport::convertConstant(llvm::Constant *constant) {
     Type type = convertType(dsoLocalEquivalent->getType());
     return DSOLocalEquivalentOp::create(
                builder, loc, type,
-               FlatSymbolRefAttr::get(
-                   builder.getContext(),
-                   dsoLocalEquivalent->getGlobalValue()->getName()))
+               getGlobalSymbolRef(dsoLocalEquivalent->getGlobalValue()))
         .getResult();
   }
 
-  // Convert global variable accesses.
-  if (auto *globalObj = dyn_cast<llvm::GlobalObject>(constant)) {
-    Type type = convertType(globalObj->getType());
-    StringRef globalName = globalObj->getName();
-    FlatSymbolRefAttr symbolRef;
-    // Empty names are only allowed for global variables.
-    if (globalName.empty())
-      symbolRef =
-          getOrCreateNamelessSymbolName(cast<llvm::GlobalVariable>(globalObj));
-    else
-      symbolRef = FlatSymbolRefAttr::get(context, globalName);
-    return AddressOfOp::create(builder, loc, type, symbolRef).getResult();
-  }
-
-  // Convert global alias accesses.
-  if (auto *globalAliasObj = dyn_cast<llvm::GlobalAlias>(constant)) {
-    Type type = convertType(globalAliasObj->getType());
-    StringRef aliaseeName = globalAliasObj->getName();
-    FlatSymbolRefAttr symbolRef = FlatSymbolRefAttr::get(context, aliaseeName);
-    return AddressOfOp::create(builder, loc, type, symbolRef).getResult();
+  // Convert global value accesses.
+  if (auto *global = dyn_cast<llvm::GlobalValue>(constant)) {
+    Type type = convertType(global->getType());
+    return AddressOfOp::create(builder, loc, type, getGlobalSymbolRef(global))
+        .getResult();
   }
 
   // Convert constant expressions.
@@ -2102,8 +2158,7 @@ FailureOr<Value> ModuleImport::convertConstant(llvm::Constant *constant) {
   }
 
   if (auto *blockAddr = dyn_cast<llvm::BlockAddress>(constant)) {
-    auto fnSym =
-        FlatSymbolRefAttr::get(context, blockAddr->getFunction()->getName());
+    FlatSymbolRefAttr fnSym = getGlobalSymbolRef(blockAddr->getFunction());
     auto blockTag =
         BlockTagAttr::get(context, blockAddr->getBasicBlock()->getNumber());
     return BlockAddressOp::create(
@@ -2176,6 +2231,9 @@ FailureOr<Value> ModuleImport::convertValue(llvm::Value *value) {
     if (!mdAttr)
       return emitError(mlirModule.getLoc())
              << "unsupported metadata: " << renderMetadata(md);
+    // The mapped metadata value may also be used in a sibling block.
+    OpBuilder::InsertionGuard guard(builder);
+    builder.setInsertionPointToStart(constantInsertionBlock);
     Value result =
         MetadataAsValueOp::create(builder, UnknownLoc::get(context), mdAttr)
             .getRes();
@@ -2228,6 +2286,27 @@ ModuleImport::convertValues(ArrayRef<llvm::Value *> values) {
   return remapped;
 }
 
+FailureOr<ModuleImport::OperandBundles>
+ModuleImport::convertOperandBundles(ArrayRef<llvm::OperandBundleUse> bundles) {
+  SmallVector<Value> operands;
+  SmallVector<int32_t> sizes;
+  SmallVector<Attribute> tags;
+  sizes.reserve(bundles.size());
+  tags.reserve(bundles.size());
+  for (const llvm::OperandBundleUse &bundle : bundles) {
+    auto converted =
+        convertValues(llvm::to_vector_of<llvm::Value *>(bundle.Inputs));
+    if (failed(converted))
+      return failure();
+    llvm::append_range(operands, *converted);
+    sizes.push_back(converted->size());
+    tags.push_back(builder.getStringAttr(bundle.getTagName()));
+  }
+  return OperandBundles{std::move(operands),
+                        builder.getDenseI32ArrayAttr(sizes),
+                        builder.getArrayAttr(tags)};
+}
+
 LogicalResult ModuleImport::convertIntrinsicArguments(
     ArrayRef<llvm::Value *> values, ArrayRef<llvm::OperandBundleUse> opBundles,
     bool requiresOpBundles, ArrayRef<unsigned> immArgPositions,
@@ -2260,33 +2339,15 @@ LogicalResult ModuleImport::convertIntrinsicArguments(
     valuesOut.push_back(*mlirValue);
   }
 
-  SmallVector<int> opBundleSizes;
-  SmallVector<Attribute> opBundleTagAttrs;
   if (requiresOpBundles) {
-    opBundleSizes.reserve(opBundles.size());
-    opBundleTagAttrs.reserve(opBundles.size());
-
-    for (const llvm::OperandBundleUse &bundle : opBundles) {
-      opBundleSizes.push_back(bundle.Inputs.size());
-      opBundleTagAttrs.push_back(StringAttr::get(context, bundle.getTagName()));
-
-      for (const llvm::Use &opBundleOperand : bundle.Inputs) {
-        auto operandMlirValue = convertValue(opBundleOperand.get());
-        if (failed(operandMlirValue))
-          return failure();
-        valuesOut.push_back(*operandMlirValue);
-      }
-    }
-
-    auto opBundleSizesAttr = DenseI32ArrayAttr::get(context, opBundleSizes);
-    auto opBundleSizesAttrNameAttr =
-        StringAttr::get(context, LLVMDialect::getOpBundleSizesAttrName());
-    attrsOut.push_back({opBundleSizesAttrNameAttr, opBundleSizesAttr});
-
-    auto opBundleTagsAttr = ArrayAttr::get(context, opBundleTagAttrs);
-    auto opBundleTagsAttrNameAttr =
-        StringAttr::get(context, LLVMDialect::getOpBundleTagsAttrName());
-    attrsOut.push_back({opBundleTagsAttrNameAttr, opBundleTagsAttr});
+    FailureOr<OperandBundles> bundles = convertOperandBundles(opBundles);
+    if (failed(bundles))
+      return failure();
+    llvm::append_range(valuesOut, bundles->operands);
+    attrsOut.push_back(builder.getNamedAttr(
+        LLVMDialect::getOpBundleSizesAttrName(), bundles->sizes));
+    attrsOut.push_back(builder.getNamedAttr(
+        LLVMDialect::getOpBundleTagsAttrName(), bundles->tags));
   }
 
   return success();
@@ -2487,7 +2548,7 @@ ModuleImport::convertFunctionType(llvm::CallBase *callInst,
 FlatSymbolRefAttr ModuleImport::convertCalleeName(llvm::CallBase *callInst) {
   llvm::Value *calledOperand = callInst->getCalledOperand();
   if (isa<llvm::Function, llvm::GlobalIFunc>(calledOperand))
-    return SymbolRefAttr::get(context, calledOperand->getName());
+    return getGlobalSymbolRef(cast<llvm::GlobalValue>(calledOperand));
   return {};
 }
 
@@ -2618,6 +2679,8 @@ LogicalResult ModuleImport::convertInstruction(llvm::Instruction *inst) {
 
     auto callOp = [&]() -> FailureOr<Operation *> {
       if (auto *asmI = dyn_cast<llvm::InlineAsm>(calledOperand)) {
+        if (callInst->hasOperandBundles())
+          emitWarning(loc, "dropping operand bundles on inline assembly");
         Type resultTy = convertType(callInst->getType());
         if (!resultTy)
           return failure();
@@ -2632,7 +2695,9 @@ LogicalResult ModuleImport::convertInstruction(llvm::Instruction *inst) {
                    AsmDialectAttr::get(
                        mlirModule.getContext(),
                        convertAsmDialectFromLLVM(asmI->getDialect())),
-                   operandAttrs)
+                   operandAttrs,
+                   callInst->getAttributes().hasFnAttr(
+                       llvm::Attribute::StrictFP))
             .getOperation();
       }
       bool isIncompatibleCall;
@@ -2655,6 +2720,15 @@ LogicalResult ModuleImport::convertInstruction(llvm::Instruction *inst) {
         callee = convertCalleeName(callInst);
       }
       CallOp callOp = CallOp::create(builder, loc, *funcTy, callee, *operands);
+      if (callInst->hasOperandBundles()) {
+        FailureOr<OperandBundles> bundles =
+            convertOperandBundles(llvm::to_vector(callInst->operand_bundles()));
+        if (failed(bundles))
+          return failure();
+        callOp.getOpBundleOperandsMutable().join().assign(bundles->operands);
+        callOp.setOpBundleSizesAttr(bundles->sizes);
+        callOp.setOpBundleTagsAttr(bundles->tags);
+      }
 
       if (failed(convertCallAttributes(callInst, callOp)))
         return failure();
@@ -2752,6 +2826,15 @@ LogicalResult ModuleImport::convertInstruction(llvm::Instruction *inst) {
     auto invokeOp = InvokeOp::create(
         builder, loc, *funcTy, calleeName, *operands, directNormalDest,
         ValueRange(), lookupBlock(invokeInst->getUnwindDest()), unwindArgs);
+    if (invokeInst->hasOperandBundles()) {
+      FailureOr<OperandBundles> bundles =
+          convertOperandBundles(llvm::to_vector(invokeInst->operand_bundles()));
+      if (failed(bundles))
+        return failure();
+      invokeOp.getOpBundleOperandsMutable().join().assign(bundles->operands);
+      invokeOp.setOpBundleSizesAttr(bundles->sizes);
+      invokeOp.setOpBundleTagsAttr(bundles->tags);
+    }
 
     if (failed(convertInvokeAttributes(invokeInst, invokeOp)))
       return failure();
@@ -2908,17 +2991,17 @@ FlatSymbolRefAttr ModuleImport::getPersonalityAsAttr(llvm::Function *f) {
 
   llvm::Constant *pf = f->getPersonalityFn();
 
-  // If it directly has a name, we can use it.
-  if (pf->hasName())
-    return SymbolRefAttr::get(builder.getContext(), pf->getName());
+  // If it is a global, we can use its symbol.
+  if (auto *global = dyn_cast<llvm::GlobalValue>(pf))
+    return getGlobalSymbolRef(global);
 
-  // If it doesn't have a name, currently, only function pointers that are
-  // bitcast to i8* are parsed.
+  // Otherwise, currently, only function pointers that are bitcast to i8* are
+  // parsed.
   if (auto *ce = dyn_cast<llvm::ConstantExpr>(pf)) {
     if (ce->getOpcode() == llvm::Instruction::BitCast &&
         ce->getType() == llvm::PointerType::getUnqual(f->getContext())) {
       if (auto *func = dyn_cast<llvm::Function>(ce->getOperand(0)))
-        return SymbolRefAttr::get(builder.getContext(), func->getName());
+        return getGlobalSymbolRef(func);
     }
   }
   return FlatSymbolRefAttr();
@@ -3002,6 +3085,7 @@ static constexpr std::array kExplicitLLVMFuncOpAttributes{
     StringLiteral("optsize"),
     StringLiteral("returns_twice"),
     StringLiteral("save-reg-params"),
+    StringLiteral("strictfp"),
     StringLiteral("target-features"),
     StringLiteral("trap-func-name"),
     StringLiteral("sample-profile-suffix-elision-policy"),
@@ -3099,6 +3183,8 @@ void ModuleImport::processFunctionAttributes(llvm::Function *func,
     funcOp.setNoUnwind(true);
   if (func->hasFnAttribute(llvm::Attribute::WillReturn))
     funcOp.setWillReturn(true);
+  if (func->hasFnAttribute(llvm::Attribute::StrictFP))
+    funcOp.setStrictfp(true);
   if (func->hasFnAttribute(llvm::Attribute::NoReturn))
     funcOp.setNoreturn(true);
   if (func->hasFnAttribute(llvm::Attribute::OptimizeForSize))
@@ -3332,6 +3418,7 @@ void ModuleImport::convertArgAndResultAttrs(
 template <typename Op>
 static LogicalResult convertCallBaseAttributes(llvm::CallBase *inst, Op op) {
   op.setCConv(convertCConvFromLLVM(inst->getCallingConv()));
+  op.setStrictfp(inst->getAttributes().hasFnAttr(llvm::Attribute::StrictFP));
   return success();
 }
 
@@ -3434,7 +3521,7 @@ LogicalResult ModuleImport::processFunction(llvm::Function *func) {
 
   Location loc = debugImporter->translateFuncLocation(func);
   LLVMFuncOp funcOp = LLVMFuncOp::create(
-      builder, loc, func->getName(), functionType,
+      builder, loc, getGlobalSymbolRef(func).getValue(), functionType,
       convertLinkageFromLLVM(func->getLinkage()), dsoLocal, cconv);
 
   convertArgAndResultAttrs(func, funcOp);

@@ -28,9 +28,34 @@ enum class RecordStackHistoryMode {
   // Add a call to __hwasan_add_frame_record in the runtime.
   libcall,
 };
+
+// How PGO profile use handles instrumentable functions missing from the
+// profile.
+enum class PGOMissingFuncBehavior {
+  // Leave unannotated (unknown entry count).
+  None,
+
+  // Mark as cold (entry count 0 and Attribute::Cold).
+  Cold,
+
+  // Mark as hot (Attribute::Hot).
+  Hot,
+};
 } // namespace llvm
 
 #define OPTIONS_STRUCT_DECL
 #include "InstrumentationOptions.inc"
+
+namespace llvm {
+
+class Function;
+class LLVMContext;
+class Module;
+
+const InstrumentationOptions &getInstrumentationOptions(const LLVMContext &C);
+const InstrumentationOptions &getInstrumentationOptions(const Module &M);
+const InstrumentationOptions &getInstrumentationOptions(const Function &F);
+
+} // namespace llvm
 
 #endif // LLVM_LIB_TRANSFORMS_INSTRUMENTATION_INSTRUMENTATIONOPTIONS_H
