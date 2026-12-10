@@ -92,79 +92,60 @@ define i64 @func2(i64 %x, i64 %y) nounwind {
 ; ARM-NEXT:    ldr r2, [sp, #24] @ 4-byte Reload
 ; ARM-NEXT:    mov r3, r5
 ; ARM-NEXT:    bl __aeabi_lmul
-; ARM-NEXT:    adds r2, r0, r6
+; ARM-NEXT:    adds r0, r0, r6
 ; ARM-NEXT:    adcs r1, r7
 ; ARM-NEXT:    rsbs r3, r1, #0
 ; ARM-NEXT:    adcs r3, r1
-; ARM-NEXT:    movs r0, #1
-; ARM-NEXT:    cmp r2, #1
-; ARM-NEXT:    mov r5, r0
+; ARM-NEXT:    movs r2, #1
+; ARM-NEXT:    cmp r0, #1
+; ARM-NEXT:    mov r5, r2
 ; ARM-NEXT:    bhi .LBB1_2
 ; ARM-NEXT:  @ %bb.1:
 ; ARM-NEXT:    mov r5, r4
 ; ARM-NEXT:  .LBB1_2:
 ; ARM-NEXT:    ands r3, r5
 ; ARM-NEXT:    cmp r1, #0
-; ARM-NEXT:    mov r5, r0
+; ARM-NEXT:    mov r6, r2
 ; ARM-NEXT:    bgt .LBB1_4
 ; ARM-NEXT:  @ %bb.3:
-; ARM-NEXT:    mov r5, r4
+; ARM-NEXT:    mov r6, r4
 ; ARM-NEXT:  .LBB1_4:
-; ARM-NEXT:    orrs r5, r3
-; ARM-NEXT:    lsls r3, r2, #30
+; ARM-NEXT:    orrs r6, r3
+; ARM-NEXT:    lsls r3, r0, #30
 ; ARM-NEXT:    ldr r7, [sp, #16] @ 4-byte Reload
-; ARM-NEXT:    lsrs r6, r7, #2
-; ARM-NEXT:    adds r3, r3, r6
-; ARM-NEXT:    str r3, [sp, #24] @ 4-byte Spill
-; ARM-NEXT:    lsls r6, r7, #30
-; ARM-NEXT:    ldr r3, [sp, #20] @ 4-byte Reload
-; ARM-NEXT:    lsrs r7, r3, #2
-; ARM-NEXT:    adds r7, r6, r7
-; ARM-NEXT:    mvns r6, r4
-; ARM-NEXT:    cmp r5, #0
+; ARM-NEXT:    lsrs r5, r7, #2
+; ARM-NEXT:    adds r3, r3, r5
+; ARM-NEXT:    lsls r5, r7, #30
+; ARM-NEXT:    ldr r7, [sp, #20] @ 4-byte Reload
+; ARM-NEXT:    lsrs r7, r7, #2
+; ARM-NEXT:    adds r7, r5, r7
+; ARM-NEXT:    mvns r5, r4
+; ARM-NEXT:    cmp r6, #0
 ; ARM-NEXT:    beq .LBB1_6
 ; ARM-NEXT:  @ %bb.5:
 ; ARM-NEXT:    ldr r3, .LCPI1_0
-; ARM-NEXT:    str r3, [sp, #24] @ 4-byte Spill
 ; ARM-NEXT:  .LBB1_6:
-; ARM-NEXT:    mov r5, r6
 ; ARM-NEXT:    bne .LBB1_8
 ; ARM-NEXT:  @ %bb.7:
 ; ARM-NEXT:    mov r5, r7
 ; ARM-NEXT:  .LBB1_8:
-; ARM-NEXT:    adds r3, r1, #1
-; ARM-NEXT:    rsbs r7, r3, #0
-; ARM-NEXT:    adcs r7, r3
-; ARM-NEXT:    mvns r3, r0
-; ARM-NEXT:    cmp r2, r3
-; ARM-NEXT:    mov r2, r0
-; ARM-NEXT:    blo .LBB1_10
+; ARM-NEXT:    lsls r2, r2, #31
+; ARM-NEXT:    adds r0, r0, #2
+; ARM-NEXT:    adcs r1, r4
+; ARM-NEXT:    blt .LBB1_10
 ; ARM-NEXT:  @ %bb.9:
-; ARM-NEXT:    mov r2, r4
+; ARM-NEXT:    mov r4, r5
 ; ARM-NEXT:  .LBB1_10:
-; ARM-NEXT:    ands r7, r2
-; ARM-NEXT:    cmp r1, r6
-; ARM-NEXT:    mov r2, r0
 ; ARM-NEXT:    blt .LBB1_12
 ; ARM-NEXT:  @ %bb.11:
-; ARM-NEXT:    mov r2, r4
+; ARM-NEXT:    mov r2, r3
 ; ARM-NEXT:  .LBB1_12:
-; ARM-NEXT:    orrs r2, r7
-; ARM-NEXT:    lsls r1, r0, #31
-; ARM-NEXT:    cmp r2, #0
-; ARM-NEXT:    bne .LBB1_14
-; ARM-NEXT:  @ %bb.13:
-; ARM-NEXT:    mov r4, r5
-; ARM-NEXT:  .LBB1_14:
-; ARM-NEXT:    bne .LBB1_16
-; ARM-NEXT:  @ %bb.15:
-; ARM-NEXT:    ldr r1, [sp, #24] @ 4-byte Reload
-; ARM-NEXT:  .LBB1_16:
 ; ARM-NEXT:    mov r0, r4
+; ARM-NEXT:    mov r1, r2
 ; ARM-NEXT:    add sp, #28
 ; ARM-NEXT:    pop {r4, r5, r6, r7, pc}
 ; ARM-NEXT:    .p2align 2
-; ARM-NEXT:  @ %bb.17:
+; ARM-NEXT:  @ %bb.13:
 ; ARM-NEXT:  .LCPI1_0:
 ; ARM-NEXT:    .long 2147483647 @ 0x7fffffff
   %tmp = call i64 @llvm.smul.fix.sat.i64(i64 %x, i64 %y, i32 2)

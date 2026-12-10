@@ -31,6 +31,7 @@ public:
 
   bool hasIntegratedCPP() const override { return false; }
   bool isLinkJob() const override { return true; }
+  LinkerFlavor getLinkerFlavor() const override { return LinkerFlavor::MSVC; }
 
   void ConstructJob(Compilation &C, const JobAction &JA,
                     const InputInfo &Output, const InputInfoList &Inputs,

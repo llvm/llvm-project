@@ -146,6 +146,9 @@ public:
     MaxAtomicPromoteWidth = 64;
   }
 
+  void adjust(DiagnosticsEngine &Diags, LangOptions &Opts,
+              const TargetInfo *Aux) override;
+
   bool handleTargetFeatures(std::vector<std::string> &Features,
                             DiagnosticsEngine &Diags) override {
     if (!SparcTargetInfo::handleTargetFeatures(Features, Diags))

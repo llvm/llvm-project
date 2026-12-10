@@ -119,5 +119,19 @@ add_entrypoint_object(
     libc.src.__support.common
     libc.src.__support.libc_errno
     libc.src.__support.macros.config
+)
+
+add_entrypoint_object(
+  tee
+  SRCS
+    tee.cpp
+  HDRS
+    ../tee.h
+  DEPENDS
+    libc.hdr.types.size_t
+    libc.hdr.types.ssize_t
+    libc.src.__support.OSUtil.linux.syscall_wrappers.tee
+    libc.src.__support.error_or
+    libc.src.__support.libc_errno
     libc.src.errno.errno
 )
