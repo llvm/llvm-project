@@ -231,7 +231,9 @@ static_assert(HasNoexceptLessEqual<std::constant_wrapper<WithOps{6}>, std::const
 static_assert(HasNoexceptGreater<std::constant_wrapper<WithOps{6}>, std::constant_wrapper<WithOps{3}>>);
 static_assert(HasNoexceptGreaterEqual<std::constant_wrapper<WithOps{6}>, std::constant_wrapper<WithOps{3}>>);
 static_assert(HasNoexceptSpaceship<std::constant_wrapper<WithOps{6}>, std::constant_wrapper<WithOps{3}>> ==
-              IsComparisonCategoryStructural<std::strong_ordering>);
+                  IsComparisonCategoryStructural<std::strong_ordering>,
+              "When strong_ordering is not a structural type, the call falls back to runtime implicit conversion and "
+              "operator<=>, which is noexcept(false).");
 
 // clang-format off
 // Non-structural types use implicit conversion to underlying type
