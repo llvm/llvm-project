@@ -9,6 +9,7 @@
 // <rcu>
 
 // UNSUPPORTED: no-threads
+// UNSUPPORTED: no-thread-local
 // XFAIL: libcpp-has-no-experimental-rcu
 // XFAIL: availability-rcu-missing
 // REQUIRES: can-test-hardening-assertions-extensive

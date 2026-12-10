@@ -1510,8 +1510,25 @@ static bool MemOperandsHaveAlias(const MachineFrameInfo &MFI,
       return false;
     if (PSVb && ValA && !PSVb->mayAlias(&MFI))
       return false;
-    if (PSVa && PSVb && (PSVa == PSVb))
-      SameVal = true;
+    if (PSVa && PSVb) {
+      if (PSVa == PSVb) {
+        SameVal = true;
+      } else {
+        // A non-fixed spill slot is disjoint from every other memory object
+        // except TargetCustom ones, which are target defined and may alias.
+        auto IsSpillSlot = [&](const PseudoSourceValue *PSV) {
+          const auto *FS = dyn_cast<FixedStackPseudoSourceValue>(PSV);
+          return FS && !MFI.isFixedObjectIndex(FS->getFrameIndex()) &&
+                 MFI.isSpillSlotObjectIndex(FS->getFrameIndex());
+        };
+        auto IsDisjointFromSpillSlot = [](const PseudoSourceValue *PSV) {
+          return PSV->kind() < PseudoSourceValue::TargetCustom;
+        };
+        if ((IsSpillSlot(PSVa) && IsDisjointFromSpillSlot(PSVb)) ||
+            (IsSpillSlot(PSVb) && IsDisjointFromSpillSlot(PSVa)))
+          return false;
+      }
+    }
   }
 
   if (SameVal && BothMMONonScalable) {

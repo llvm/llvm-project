@@ -99,6 +99,7 @@ createHexagonELFObjectWriter(uint8_t OSABI, StringRef CPU);
 
 unsigned HexagonGetLastSlot();
 unsigned HexagonConvertUnits(unsigned ItinUnits, unsigned *Lanes);
+StringRef HexagonHVXUnitName(unsigned UnitMask);
 
 } // End llvm namespace
 

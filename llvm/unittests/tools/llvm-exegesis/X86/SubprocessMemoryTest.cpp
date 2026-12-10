@@ -21,7 +21,8 @@ namespace llvm {
 namespace exegesis {
 
 #if defined(__linux__) && !defined(__ANDROID__) &&                             \
-    !(defined(__powerpc__) || defined(__s390x__) || defined(__sparc__))
+    !(defined(__powerpc__) || defined(__s390x__) || defined(__sparc__) ||      \
+      defined(__AARCH64EB__))
 
 class SubprocessMemoryTest : public X86TestBase {
 protected:
