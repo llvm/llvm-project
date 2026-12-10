@@ -4484,71 +4484,6 @@ static Value *simplifySwitchOnSelectUsingRanges(SwitchInst &SI,
   return X;
 }
 
-// Replaces (switch (usub.sat(X, C)) case K:) with (switch (X) case K+C:).
-static Value *simplifySwitchOnUSubSat(SwitchInst &SI) {
-  Value *Cond = SI.getCondition();
-  Value *X;
-  const APInt *C;
-
-  if (!Cond->hasOneUse())
-    return nullptr;
-
-  if (!match(Cond, m_Intrinsic<Intrinsic::usub_sat>(m_Value(X), m_APInt(C))))
-    return nullptr;
-
-  if (C->isZero())
-    return X;
-
-  // Limit the number of new cases that we create.
-  //
-  // All inputs X <= C must be mapped to 0. If there is no existing case for 0,
-  // then the default is used. But if there is, we add C new cases. Generating
-  // too many cases is not profitable and can grow jump tables.
-  //
-  // A maximum of 8 additional cases seems to catch the vast majority of
-  // real-world cases with little downside.
-  auto *Ty = cast<IntegerType>(X->getType());
-  auto ZeroCase = SI.findCaseValue(ConstantInt::get(Ty, 0));
-  BasicBlock *ZeroDest = ZeroCase->getCaseSuccessor();
-  if (ZeroDest != SI.getDefaultDest() && C->ugt(8))
-    return nullptr;
-
-  // Bail if any of the additions would overflow.
-  APInt Max = APInt::getMaxValue(C->getBitWidth()) - *C;
-  if (any_of(SI.cases(), [&](const auto &Case) {
-        return Case.getCaseValue()->getValue().ugt(Max);
-      }))
-    return nullptr;
-
-  for (auto &Case : SI.cases()) {
-    const APInt &K = Case.getCaseValue()->getValue();
-    Case.setValue(ConstantInt::get(SI.getContext(), K + *C));
-  }
-
-  if (ZeroDest != SI.getDefaultDest()) {
-    SwitchInstProfUpdateWrapper SIW(SI);
-
-    // Split the weight of case 0 evenly across the cases that target its BB.
-    unsigned ZeroIdx = ZeroCase->getSuccessorIndex();
-    SwitchInstProfUpdateWrapper::CaseWeightOpt NewWeight;
-    if (auto W = SIW.getSuccessorWeight(ZeroIdx)) {
-      uint64_t N = C->getZExtValue() + 1;
-      NewWeight = *W / N;
-      // The original case keeps the remainder when W / N rounds.
-      SIW.setSuccessorWeight(ZeroIdx, *W / N + *W % N);
-    }
-
-    BasicBlock *BB = SI.getParent();
-    for (uint64_t I = 0, E = C->getZExtValue(); I < E; ++I) {
-      SIW.addCase(ConstantInt::get(Ty, I), ZeroDest, NewWeight);
-      for (PHINode &PN : ZeroDest->phis())
-        PN.addIncoming(PN.getIncomingValueForBlock(BB), BB);
-    }
-  }
-
-  return X;
-}
-
 Instruction *InstCombinerImpl::visitSwitchInst(SwitchInst &SI) {
   Value *Cond = SI.getCondition();
   Value *Op0;
@@ -4582,9 +4517,6 @@ Instruction *InstCombinerImpl::visitSwitchInst(SwitchInst &SI) {
     }
     return replaceOperand(SI, 0, Op0);
   }
-
-  if (Value *NewCond = simplifySwitchOnUSubSat(SI))
-    return replaceOperand(SI, 0, NewCond);
 
   uint64_t ShiftAmt;
   if (match(Cond, m_Shl(m_Value(Op0), m_ConstantInt(ShiftAmt))) &&
