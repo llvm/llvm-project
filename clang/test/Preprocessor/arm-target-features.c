@@ -776,6 +776,26 @@
 // M55: #define __ARM_FP 0xe
 // M55: #define __GCC_HAVE_SYNC_COMPARE_AND_SWAP_1 1
 
+// RUN: %clang -target arm-eabi -mcpu=cortex-m42 -x c -E -dM %s -o - | FileCheck -match-full-lines --check-prefix=M42 %s
+// M42: #define __ARM_ARCH 8
+// M42: #define __ARM_ARCH_8_1M_MAIN__ 1
+// M42: #define __ARM_ARCH_EXT_IDIV__ 1
+// M42-NOT: __ARM_ARCH_ISA_ARM
+// M42: #define __ARM_ARCH_ISA_THUMB 2
+// M42: #define __ARM_ARCH_PROFILE 'M'
+// M42-NOT: __ARM_FEATURE_CRC32
+// M42: #define __ARM_FEATURE_DSP 1
+// M42: #define __ARM_FEATURE_MVE 3
+// M42: #define __ARM_FP 0xe
+// M42: #define __GCC_HAVE_SYNC_COMPARE_AND_SWAP_1 1
+
+// RUN: %clang -target arm-arm-none-eabi -mcpu=cortex-m42+nofp -x c -E -dM %s -o - | FileCheck -match-full-lines --check-prefix=M42-NOFP %s
+// M42-NOFP: #define __ARM_FEATURE_DSP 1
+// M42-NOFP: #define __ARM_FEATURE_MVE 1
+
+// RUN: %clang -target arm-arm-none-eabi -mcpu=cortex-m42+nomve -x c -E -dM %s -o - | FileCheck -match-full-lines --check-prefix=M42-NOMVE %s
+// M42-NOMVE-NOT: #define __ARM_FEATURE_MVE
+
 // Test whether predefines are as expected when targeting krait (soft FP as default).
 // RUN: %clang -target armv7 -mcpu=krait -x c -E -dM %s -o - | FileCheck -match-full-lines --check-prefix=KRAIT %s
 // RUN: %clang -target armv7 -mthumb -mcpu=krait -x c -E -dM %s -o - | FileCheck -match-full-lines --check-prefix=KRAIT %s

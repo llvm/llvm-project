@@ -397,6 +397,8 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the ARM Backend
 
+* Added support for Cortex-M42 (`-mcpu=cortex-m42`), using the same architectural
+  features and scheduling model as STAR-MC3.
 * Using the hard-float procedure call standard without floating-point registers
   is now an error. Previously this would fall back to the soft-float PCS while
   still emitting the hard-float ABI attribute tag.

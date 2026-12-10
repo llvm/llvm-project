@@ -588,6 +588,12 @@
 // RUN: %clang -target arm -mcpu=star-mc3 -### -c %s 2>&1 | FileCheck -check-prefix=CHECK-STAR-MC3 %s
 // CHECK-STAR-MC3:  "-cc1"{{.*}} "-triple" "thumbv8.1m.main-{{.*}} "-target-cpu" "star-mc3"
 
+// RUN: %clang -target arm -mcpu=cortex-m42 -### -c %s 2>&1 | FileCheck -check-prefix=CHECK-CORTEX-M42 %s
+// RUN: %clang -target arm -mcpu=Cortex-M42 -### -c %s 2>&1 | FileCheck -check-prefix=CHECK-CORTEX-M42 %s
+// CHECK-CORTEX-M42:  "-cc1"{{.*}} "-triple" "thumbv8.1m.main-{{.*}} "-target-cpu" "cortex-m42"
+// RUN: %clang -target armeb -mcpu=cortex-m42 -### -c %s 2>&1 | FileCheck -check-prefix=CHECK-BE-CORTEX-M42 %s
+// CHECK-BE-CORTEX-M42:  "-cc1"{{.*}} "-triple" "thumbebv8.1m.main-{{.*}} "-target-cpu" "cortex-m42"
+
 // RUN: %clang -target arm -mcpu=neoverse-n2 -### -c %s 2>&1 | FileCheck -check-prefix=CHECK-NEOVERSE-N2 %s
 // CHECK-NEOVERSE-N2: "-cc1"{{.*}} "-triple" "armv9a-{{.*}}" "-target-cpu" "neoverse-n2"
 
