@@ -16,7 +16,9 @@
 
 #include "llvm/IR/Metadata.h"
 #include "llvm/IR/Module.h"
+#include <cstdint>
 #include <optional>
+#include <utility>
 
 namespace llvm {
 
@@ -27,9 +29,9 @@ namespace llvm {
 MDString *getOCLKernelArgAccessQual(const Function &F, unsigned ArgIdx);
 MDString *getOCLKernelArgName(const Function &F, unsigned ArgIdx);
 
-// Returns the addressing and memory model from spirv.MemoryModel, or
+// Returns the addressing and memory model operands from spirv.MemoryModel, or
 // std::nullopt if the metadata is absent or malformed.
-std::optional<std::pair<uint64_t, uint64_t>>
+std::optional<std::pair<uint32_t, uint32_t>>
 getSPIRVMemoryModel(const Module &M);
 
 } // namespace llvm

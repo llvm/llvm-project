@@ -83,7 +83,7 @@ MDString *getOCLKernelArgName(const Function &F, unsigned ArgIdx) {
   return getOCLKernelArgAttribute(F, ArgIdx, "kernel_arg_name");
 }
 
-std::optional<std::pair<uint64_t, uint64_t>>
+std::optional<std::pair<uint32_t, uint32_t>>
 getSPIRVMemoryModel(const Module &M) {
   NamedMDNode *MemModel = M.getNamedMetadata("spirv.MemoryModel");
   if (!MemModel || MemModel->getNumOperands() == 0)
@@ -91,14 +91,15 @@ getSPIRVMemoryModel(const Module &M) {
   MDNode *MemMD = MemModel->getOperand(0);
   if (MemMD->getNumOperands() < 2)
     return std::nullopt;
-  auto GetUInt = [MemMD](unsigned I) -> std::optional<uint64_t> {
-    if (auto *C =
-            mdconst::dyn_extract_or_null<ConstantInt>(MemMD->getOperand(I)))
-      return C->getValue().tryZExtValue();
-    return std::nullopt;
+  // SPIR-V operands are 32-bit words; reject values that do not fit in 32 bits.
+  auto GetUInt32 = [MemMD](unsigned I) -> std::optional<uint32_t> {
+    auto *C = mdconst::dyn_extract_or_null<ConstantInt>(MemMD->getOperand(I));
+    if (!C || !C->getValue().isIntN(32))
+      return std::nullopt;
+    return static_cast<uint32_t>(C->getZExtValue());
   };
-  std::optional<uint64_t> Addr = GetUInt(0);
-  std::optional<uint64_t> Mem = GetUInt(1);
+  std::optional<uint32_t> Addr = GetUInt32(0);
+  std::optional<uint32_t> Mem = GetUInt32(1);
   if (!Addr || !Mem)
     return std::nullopt;
   return std::make_pair(*Addr, *Mem);

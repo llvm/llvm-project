@@ -149,10 +149,15 @@ void SPIRVModuleAnalysisImpl::setBaseInfo(const Module &M) {
   MAI.Reqs.initAvailableCapabilities(*ST);
 
   // TODO: determine memory model and source language from the configuratoin.
+  std::optional<SPIRV::AddressingModel::AddressingModel> Addr;
+  std::optional<SPIRV::MemoryModel::MemoryModel> Mem;
   if (auto MemModel = getSPIRVMemoryModel(M)) {
-    MAI.Addr =
-        static_cast<SPIRV::AddressingModel::AddressingModel>(MemModel->first);
-    MAI.Mem = static_cast<SPIRV::MemoryModel::MemoryModel>(MemModel->second);
+    Addr = SPIRV::getAddressingModel(MemModel->first);
+    Mem = SPIRV::getMemoryModel(MemModel->second);
+  }
+  if (Addr && Mem) {
+    MAI.Addr = *Addr;
+    MAI.Mem = *Mem;
   } else {
     // TODO: Add support for VulkanMemoryModel.
     MAI.Mem = ST->isShader() ? SPIRV::MemoryModel::GLSL450

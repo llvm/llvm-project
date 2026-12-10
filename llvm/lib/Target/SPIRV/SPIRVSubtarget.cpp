@@ -205,9 +205,18 @@ void SPIRVSubtarget::setEnv(SPIRVEnvType E) {
 void SPIRVSubtarget::resolveEnvFromModule(const Module &M) {
   *GR = SPIRVGlobalRegistry(M.getDataLayout());
 
-  auto MemModel = getSPIRVMemoryModel(M);
-  if (!MemModel && M.getNamedMetadata("spirv.MemoryModel"))
+  std::optional<SPIRV::MemoryModel::MemoryModel> Mem;
+  if (auto MemModel = getSPIRVMemoryModel(M)) {
+    if (!SPIRV::getAddressingModel(MemModel->first))
+      M.getContext().emitError(
+          "Unknown addressing model in spirv.MemoryModel metadata");
+    Mem = SPIRV::getMemoryModel(MemModel->second);
+    if (!Mem)
+      M.getContext().emitError(
+          "Unknown memory model in spirv.MemoryModel metadata");
+  } else if (M.getNamedMetadata("spirv.MemoryModel")) {
     M.getContext().emitError("Invalid spirv.MemoryModel metadata");
+  }
 
   if (Env != Unknown) {
     assert(!(isKernel() && any_of(M,
@@ -221,8 +230,8 @@ void SPIRVSubtarget::resolveEnvFromModule(const Module &M) {
   bool HasShaderAttr = any_of(
       M, [](const Function &F) { return F.hasFnAttribute("hlsl.shader"); });
 
-  if (!HasShaderAttr && MemModel) {
-    switch (MemModel->second) {
+  if (!HasShaderAttr && Mem) {
+    switch (*Mem) {
     case SPIRV::MemoryModel::Simple:
     case SPIRV::MemoryModel::GLSL450:
       HasShaderAttr = true;
@@ -232,10 +241,6 @@ void SPIRVSubtarget::resolveEnvFromModule(const Module &M) {
       AvailableExtensions.insert(SPIRV::Extension::SPV_KHR_vulkan_memory_model);
       break;
     case SPIRV::MemoryModel::OpenCL:
-      break;
-    default:
-      M.getContext().emitError(
-          "Unknown memory model in spirv.MemoryModel metadata");
       break;
     }
   }
