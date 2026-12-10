@@ -18,9 +18,8 @@ namespace __copyprof {
 ReportBuffer::ReportBuffer(usize buffer_size) : buffer_size_(buffer_size) {}
 
 void* ReportBuffer::TryAllocate(usize num_bytes) {
-  if (pos_ + num_bytes > buffer_size_) {
+  if (pos_ + num_bytes > buffer_size_)
     return nullptr;
-  }
   pos_ += num_bytes;
   return data() + pos_ - num_bytes;
 }

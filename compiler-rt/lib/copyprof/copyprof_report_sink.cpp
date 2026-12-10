@@ -24,7 +24,32 @@
 #include "sanitizer_common/sanitizer_list.h"
 #include "sanitizer_common/sanitizer_mutex.h"
 #include "sanitizer_common/sanitizer_placement_new.h"
+#include "sanitizer_common/sanitizer_posix.h"
 #include "sanitizer_common/sanitizer_thread_safety.h"
+
+namespace __sanitizer {
+
+// CopyProf does not intercept `pthread_create`/`pthread_join`, so forward
+// directly to the pthread functions to satisfy `sanitizer_common`'s weak hooks
+// used by `internal_start_thread`/`internal_join_thread`.
+int internal_pthread_create(void* th, void* attr, void* (*callback)(void*),
+                            void* param) {
+  pthread_t handle;
+  int res = pthread_create(
+      &handle, reinterpret_cast<const pthread_attr_t*>(attr), callback, param);
+  // Subtle: `internal_start_thread` leaves its `void *th` output uninitialized
+  // and ignores our return value; zero it on failure so callers observe
+  // `nullptr`.
+  *reinterpret_cast<void**>(th) =
+      res == 0 ? reinterpret_cast<void*>(handle) : nullptr;
+  return res;
+}
+
+int internal_pthread_join(void* th, void** ret) {
+  return pthread_join(reinterpret_cast<pthread_t>(th), ret);
+}
+
+}  // namespace __sanitizer
 
 namespace __copyprof {
 namespace {
@@ -52,20 +77,6 @@ IntrusiveList<ReportBuffer> AllocateBuffers() {
   }
   return buffers;
 }
-
-// There's no portable way to check whether `pthread_t` points to a valid
-// thread handle so use this wrapper to express optionality.
-class PthreadHandle {
- public:
-  PthreadHandle() = default;
-  explicit PthreadHandle(pthread_t handle) : handle_(handle), is_valid_(true) {}
-  bool IsValid() const { return is_valid_; }
-  pthread_t Handle() const { return handle_; }
-
- private:
-  pthread_t handle_ = {};
-  bool is_valid_ = false;
-};
 
 // Used for allocating new buffers and for returning full buffers. The
 // background thread flushes returned buffers to move printing of reports out of
@@ -121,7 +132,7 @@ class ReportSink {
   IntrusiveList<ReportBuffer> pending_flush_buffers_
       SANITIZER_GUARDED_BY(mutex_) = {};
 
-  PthreadHandle thread_handle_ SANITIZER_GUARDED_BY(mutex_);
+  void* thread_handle_ SANITIZER_GUARDED_BY(mutex_) = nullptr;
   Semaphore flush_semaphore_;
   ReportBackend* backend_ = nullptr;
 };
@@ -132,9 +143,8 @@ ReportSink g_sink;
 
 // Returns an available buffer or `nullptr` if none exists.
 ReportBuffer* ReportSink::GetBufferLocked() {
-  if (available_buffers_.empty()) {
+  if (available_buffers_.empty())
     return nullptr;
-  }
   ReportBuffer* buffer = available_buffers_.front();
   available_buffers_.pop_front();
   return buffer;
@@ -146,9 +156,8 @@ void* ThreadStart(void* arg) {
 }
 
 void ReportSink::StartBackgroundThreadLocked() {
-  pthread_t handle;
-  CHECK_EQ(pthread_create(&handle, /*attr=*/nullptr, ThreadStart, this), 0);
-  thread_handle_ = PthreadHandle(handle);
+  thread_handle_ = internal_start_thread(ThreadStart, this);
+  CHECK_NE(thread_handle_, nullptr);
 }
 
 void ReportSink::Enable(ReportBackend* backend) {
@@ -157,7 +166,7 @@ void ReportSink::Enable(ReportBackend* backend) {
   backend_ = backend;
 
   Lock lock(&mutex_);
-  CHECK(!thread_handle_.IsValid());
+  CHECK_EQ(thread_handle_, nullptr);
   // Allocate the first batch up front so that the first reports don't have to.
   if (available_buffers_.empty()) {
     IntrusiveList<ReportBuffer> buffers = AllocateBuffers();
@@ -167,19 +176,18 @@ void ReportSink::Enable(ReportBackend* backend) {
 }
 
 void ReportSink::Disable() {
-  if (backend_ == nullptr) {
+  if (backend_ == nullptr)
     return;
-  }
-  PthreadHandle thread_to_join;
+  void* thread_to_join = nullptr;
   {
     Lock lock(&mutex_);
     accepting_ = false;
     thread_to_join = thread_handle_;
-    thread_handle_ = {};
+    thread_handle_ = nullptr;
   }
-  if (thread_to_join.IsValid()) {
+  if (thread_to_join != nullptr) {
     flush_semaphore_.Post();
-    CHECK_EQ(pthread_join(thread_to_join.Handle(), /*retval=*/nullptr), 0);
+    internal_join_thread(thread_to_join);
   }
   backend_->Finalize();
   InternalFree(backend_);
@@ -187,39 +195,34 @@ void ReportSink::Disable() {
 }
 
 void ReportSink::BackgroundThread() {
-  // Flushes pending buffers as they are returned, blocking on the semaphore
-  // when none are queued, and exits once the sink is disabled and drained.
+  // Each semaphore permit corresponds to either one queued buffer or the
+  // shutdown signal from `Disable()`.
   while (true) {
+    flush_semaphore_.Wait();
     ReportBuffer* buffer = nullptr;
     {
       Lock lock(&mutex_);
-      if (!pending_flush_buffers_.empty()) {
-        buffer = pending_flush_buffers_.front();
-        pending_flush_buffers_.pop_front();
-      } else if (!accepting_) {
+      if (pending_flush_buffers_.empty()) {
+        CHECK(!accepting_);
         return;
       }
+      buffer = pending_flush_buffers_.front();
+      pending_flush_buffers_.pop_front();
     }
-    if (buffer != nullptr) {
-      backend_->Flush(buffer);
-      buffer->Reset();
-      Lock lock(&mutex_);
-      available_buffers_.push_front(buffer);
-    } else {
-      flush_semaphore_.Wait();
-    }
+    backend_->Flush(buffer);
+    buffer->Reset();
+    Lock lock(&mutex_);
+    available_buffers_.push_front(buffer);
   }
 }
 
 ReportBuffer* ReportSink::AcquireReportBuffer() {
   {
     Lock lock(&mutex_);
-    if (!accepting_) {
+    if (!accepting_)
       return nullptr;
-    }
-    if (ReportBuffer* buffer = GetBufferLocked(); buffer != nullptr) {
+    if (ReportBuffer* buffer = GetBufferLocked(); buffer != nullptr)
       return buffer;
-    }
   }
   // Slow path: allocate new buffers but avoid holding the lock while mapping
   // memory.
@@ -231,17 +234,18 @@ ReportBuffer* ReportSink::AcquireReportBuffer() {
 }
 
 void ReportSink::ReturnReportBuffer(ReportBuffer* buffer) {
-  Lock lock(&mutex_);
-  if (accepting_) {
-    pending_flush_buffers_.push_back(buffer);
-    if (!thread_handle_.IsValid()) {
-      StartBackgroundThreadLocked();
+  {
+    Lock lock(&mutex_);
+    if (!accepting_) {
+      buffer->Reset();
+      available_buffers_.push_front(buffer);
+      return;
     }
-    flush_semaphore_.Post();
-    return;
+    pending_flush_buffers_.push_back(buffer);
+    if (thread_handle_ == nullptr)
+      StartBackgroundThreadLocked();
   }
-  buffer->Reset();
-  available_buffers_.push_front(buffer);
+  flush_semaphore_.Post();
 }
 
 }  // namespace
@@ -249,9 +253,8 @@ void ReportSink::ReturnReportBuffer(ReportBuffer* buffer) {
 ReportBuffer* AcquireReportBuffer() { return g_sink.AcquireReportBuffer(); }
 
 void ReturnReportBuffer(ReportBuffer* buffer) {
-  if (buffer != nullptr) {
+  if (buffer != nullptr)
     g_sink.ReturnReportBuffer(buffer);
-  }
 }
 
 void EnableBackgroundFlushing(ReportBackend* backend) {

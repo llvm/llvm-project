@@ -81,9 +81,8 @@ bool SkipReport(const PerThreadReportState& state, usize obj_size,
 void* AllocateReportMem(PerThreadReportState& state) {
   if (LIKELY(state.buffer != nullptr)) {
     if (void* ptr = state.buffer->TryAllocate(sizeof(CopyProfReport));
-        ptr != nullptr) {
+        ptr != nullptr)
       return ptr;
-    }
     // Buffer is full so return it to the sink for flushing.
     ReturnReportBuffer(state.buffer);
   }

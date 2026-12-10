@@ -52,13 +52,11 @@ void InitializeFlags() {
   copyprof_parser.ParseStringFromEnv("COPYPROF_OPTIONS");
   InitializeCommonFlags();
 
-  if (Verbosity()) {
+  if (Verbosity())
     ReportUnrecognizedFlags();
-  }
 
-  if (common_flags()->help) {
+  if (common_flags()->help)
     copyprof_parser.PrintFlagDescriptions();
-  }
 
   if (f->obj_size_threshold < 0) {
     Report("%s: obj_size_threshold must not be negative\n", SanitizerToolName);

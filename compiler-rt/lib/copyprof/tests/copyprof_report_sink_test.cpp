@@ -36,6 +36,12 @@ namespace {
 using ::testing::ElementsAreArray;
 using ::testing::UnorderedElementsAreArray;
 
+// Records which buffers were flushed and how many times `Finalize` was called.
+struct BackendLog {
+  std::vector<const ReportBuffer*> flushed_buffers;
+  int num_finalize_calls = 0;
+};
+
 class CopyProfReportSinkTest : public testing::Test {
  protected:
   void SetUp() override {
@@ -44,13 +50,10 @@ class CopyProfReportSinkTest : public testing::Test {
     // Stopping multiple times is a noop.
     DisableBackgroundFlushing();
   }
-};
 
-// Records which buffers were flushed and how many times `Finalize` was called.
-// Owned by the test because the sink frees the backend when it is disabled.
-struct BackendLog {
-  std::vector<const ReportBuffer*> flushed_buffers;
-  int num_finalize_calls = 0;
+  void TearDown() override { DisableBackgroundFlushing(); }
+
+  BackendLog log_;
 };
 
 // A test backend that records its calls in a `BackendLog`, if one is given.
@@ -61,14 +64,12 @@ class TestBackend final : public ReportBackend {
   }
 
   void Flush(const ReportBuffer* buffer) override {
-    if (log_ != nullptr) {
+    if (log_ != nullptr)
       log_->flushed_buffers.push_back(buffer);
-    }
   }
   void Finalize() override {
-    if (log_ != nullptr) {
+    if (log_ != nullptr)
       ++log_->num_finalize_calls;
-    }
   }
 
  private:
@@ -96,21 +97,18 @@ TEST_F(CopyProfReportSinkTest, ReturningBufferAfterStoppingWorks) {
 TEST_F(CopyProfReportSinkTest, CallbacksInvokedForAllReports) {
   // Acquires a bunch of report buffers, returns them to the sink and asserts
   // that the flush callback was invoked for each of them.
-  BackendLog log;
-  EnableBackgroundFlushing(TestBackend::Create(&log));
+  EnableBackgroundFlushing(TestBackend::Create(&log_));
   std::vector<ReportBuffer*> acquired_buffers;
   for (int i = 0; i < 32; ++i) {
     acquired_buffers.push_back(AcquireReportBuffer());
     EXPECT_NE(acquired_buffers[i], nullptr);
   }
-  for (ReportBuffer* buffer : acquired_buffers) {
-    ReturnReportBuffer(buffer);
-  }
+  for (ReportBuffer* buffer : acquired_buffers) ReturnReportBuffer(buffer);
   DisableBackgroundFlushing();
 
   // Returned buffers must be flushed in FIFO order.
-  EXPECT_THAT(log.flushed_buffers, ElementsAreArray(acquired_buffers));
-  EXPECT_EQ(log.num_finalize_calls, 1);
+  EXPECT_THAT(log_.flushed_buffers, ElementsAreArray(acquired_buffers));
+  EXPECT_EQ(log_.num_finalize_calls, 1);
 }
 
 TEST_F(CopyProfReportSinkTest, MultiThreadedStressTest) {
@@ -118,8 +116,7 @@ TEST_F(CopyProfReportSinkTest, MultiThreadedStressTest) {
   // multi-threaded program.
   // Spawns threads that each repeatedly acquire a buffer, simulate work by
   // sleeping for a short period of time, then return the buffer.
-  BackendLog log;
-  EnableBackgroundFlushing(TestBackend::Create(&log));
+  EnableBackgroundFlushing(TestBackend::Create(&log_));
 
   struct ThreadArgs {
     std::vector<const ReportBuffer*>* acquired_buffers;
@@ -149,16 +146,15 @@ TEST_F(CopyProfReportSinkTest, MultiThreadedStressTest) {
   // least two threads so that buffers are acquired and returned concurrently.
   u32 num_threads = Max<u32>(GetNumberOfCPUs() / 2, 2);
   std::vector<pthread_t> threads(num_threads);
-  for (pthread_t& thread : threads) {
+  for (pthread_t& thread : threads)
     ASSERT_EQ(pthread_create(&thread, /*attr=*/nullptr, thread_func, &args), 0);
-  }
-  for (pthread_t thread : threads) {
+  for (pthread_t thread : threads)
     ASSERT_EQ(pthread_join(thread, /*retval=*/nullptr), 0);
-  }
   DisableBackgroundFlushing();
 
-  EXPECT_THAT(log.flushed_buffers, UnorderedElementsAreArray(acquired_buffers));
-  EXPECT_EQ(log.num_finalize_calls, 1);
+  EXPECT_THAT(log_.flushed_buffers,
+              UnorderedElementsAreArray(acquired_buffers));
+  EXPECT_EQ(log_.num_finalize_calls, 1);
 }
 
 TEST_F(CopyProfReportSinkTest, AcquireReturnsNullWhileDisabled) {
@@ -210,12 +206,11 @@ TEST_F(CopyProfReportSinkTest, LoggingAfterDisablingDropsReports) {
 TEST_F(CopyProfReportSinkTest, DisableWithoutReturningBuffersCallsFinalize) {
   // Background thread is spawned lazily on first returned buffer; disabling
   // before any buffer is returned must still finalize the backend.
-  BackendLog log;
-  EnableBackgroundFlushing(TestBackend::Create(&log));
+  EnableBackgroundFlushing(TestBackend::Create(&log_));
   DisableBackgroundFlushing();
 
-  EXPECT_TRUE(log.flushed_buffers.empty());
-  EXPECT_EQ(log.num_finalize_calls, 1);
+  EXPECT_TRUE(log_.flushed_buffers.empty());
+  EXPECT_EQ(log_.num_finalize_calls, 1);
 }
 
 TEST_F(CopyProfReportSinkTest, BatchBuffersDoNotOverlap) {
@@ -243,12 +238,10 @@ TEST_F(CopyProfReportSinkTest, BatchBuffersDoNotOverlap) {
   EXPECT_EQ(first->pos(), first_count * sizeof(CopyProfReport));
   EXPECT_EQ(second->pos(), second_count * sizeof(CopyProfReport));
 
-  for (usize i = 0; i < first->pos(); ++i) {
+  for (usize i = 0; i < first->pos(); ++i)
     ASSERT_EQ(static_cast<unsigned char>(first->data()[i]), 0xaa);
-  }
-  for (usize i = 0; i < second->pos(); ++i) {
+  for (usize i = 0; i < second->pos(); ++i)
     ASSERT_EQ(static_cast<unsigned char>(second->data()[i]), 0xbb);
-  }
 
   ReturnReportBuffer(first);
   ReturnReportBuffer(second);

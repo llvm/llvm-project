@@ -44,9 +44,8 @@ TEST(CopyProfReportBuffer, CanBeReusedAfterReset) {
   ReportBuffer* buffer =
       new (memory) ReportBuffer(sizeof(memory) - sizeof(ReportBuffer));
   for (char* ptr = reinterpret_cast<char*>(buffer->TryAllocate(1));
-       ptr != nullptr; ptr = reinterpret_cast<char*>(buffer->TryAllocate(1))) {
+       ptr != nullptr; ptr = reinterpret_cast<char*>(buffer->TryAllocate(1)))
     *ptr = 0x66;
-  }
   EXPECT_EQ(buffer->TryAllocate(1), nullptr);
   buffer->Reset();
   char* ptr = reinterpret_cast<char*>(buffer->TryAllocate(1));
