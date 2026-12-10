@@ -152,8 +152,7 @@ define float @lrint_i32_f16_simd(half %x)  {
 ;
 ; CHECK-NOFPRCVT-LABEL: lrint_i32_f16_simd:
 ; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    frintx h0, h0
-; CHECK-NOFPRCVT-NEXT:    fcvtzs w8, h0
+; CHECK-NOFPRCVT-NEXT:    fcvtns w8, h0
 ; CHECK-NOFPRCVT-NEXT:    fmov s0, w8
 ; CHECK-NOFPRCVT-NEXT:    ret
   %val = call i32 @llvm.lrint.i32.f16(half %x)
@@ -181,8 +180,7 @@ define float @lrint_i32_f64_simd(double %x)  {
 ;
 ; CHECK-NOFPRCVT-LABEL: lrint_i32_f64_simd:
 ; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    frintx d0, d0
-; CHECK-NOFPRCVT-NEXT:    fcvtzs w8, d0
+; CHECK-NOFPRCVT-NEXT:    fcvtns w8, d0
 ; CHECK-NOFPRCVT-NEXT:    fmov s0, w8
 ; CHECK-NOFPRCVT-NEXT:    ret
   %val = call i32 @llvm.lrint.i32.f64(double %x)
@@ -199,8 +197,7 @@ define double @lrint_i64_f16_simd(half %x)  {
 ;
 ; CHECK-NOFPRCVT-LABEL: lrint_i64_f16_simd:
 ; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    frintx h0, h0
-; CHECK-NOFPRCVT-NEXT:    fcvtzs x8, h0
+; CHECK-NOFPRCVT-NEXT:    fcvtns x8, h0
 ; CHECK-NOFPRCVT-NEXT:    fmov d0, x8
 ; CHECK-NOFPRCVT-NEXT:    ret
   %val = call i64 @llvm.lrint.i64.f16(half %x)
@@ -217,8 +214,7 @@ define double @lrint_i64_f32_simd(float %x)  {
 ;
 ; CHECK-NOFPRCVT-LABEL: lrint_i64_f32_simd:
 ; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    frintx s0, s0
-; CHECK-NOFPRCVT-NEXT:    fcvtzs x8, s0
+; CHECK-NOFPRCVT-NEXT:    fcvtns x8, s0
 ; CHECK-NOFPRCVT-NEXT:    fmov d0, x8
 ; CHECK-NOFPRCVT-NEXT:    ret
   %val = call i64 @llvm.lrint.i64.f32(float %x)
@@ -250,8 +246,7 @@ define double @llrint_i64_f16_simd(half %x)  {
 ;
 ; CHECK-NOFPRCVT-LABEL: llrint_i64_f16_simd:
 ; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    frintx h0, h0
-; CHECK-NOFPRCVT-NEXT:    fcvtzs x8, h0
+; CHECK-NOFPRCVT-NEXT:    fcvtns x8, h0
 ; CHECK-NOFPRCVT-NEXT:    fmov d0, x8
 ; CHECK-NOFPRCVT-NEXT:    ret
   %val = call i64 @llvm.llrint.i64.f16(half %x)
@@ -268,8 +263,7 @@ define double @llrint_i64_f32_simd(float %x)  {
 ;
 ; CHECK-NOFPRCVT-LABEL: llrint_i64_f32_simd:
 ; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    frintx s0, s0
-; CHECK-NOFPRCVT-NEXT:    fcvtzs x8, s0
+; CHECK-NOFPRCVT-NEXT:    fcvtns x8, s0
 ; CHECK-NOFPRCVT-NEXT:    fmov d0, x8
 ; CHECK-NOFPRCVT-NEXT:    ret
   %val = call i64 @llvm.llrint.i64.f32(float %x)
