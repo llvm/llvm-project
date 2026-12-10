@@ -29,6 +29,7 @@
 #include <cassert>
 #include <concepts>
 #include <functional>
+#include <iterator>
 #include <list>
 #include <ranges>
 #include <utility>
@@ -304,8 +305,8 @@ constexpr void test_iterators() {
   }
 
   auto check = [](auto&& a, auto&& p, bool expected, auto&&... args) {
-    auto whole    = std::ranges::subrange(Iter1(std::begin(a)), Sent1(Iter1(std::end(a))));
-    auto subrange = std::ranges::subrange(Iter2(std::begin(p)), Sent2(Iter2(std::end(p))));
+    auto whole    = std::ranges::subrange(Iter1(std::data(a)), Sent1(Iter1(std::data(a) + std::size(a))));
+    auto subrange = std::ranges::subrange(Iter2(std::data(p)), Sent2(Iter2(std::data(p) + std::size(p))));
     assert(std::ranges::contains_subrange(whole.begin(), whole.end(), subrange.begin(), subrange.end(), args...) ==
            expected);
     assert(std::ranges::contains_subrange(whole, subrange, args...) == expected);
