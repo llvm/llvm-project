@@ -4436,7 +4436,7 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerLoad(GAnyLoad &LoadMI) {
     // Given an alignment larger than the size of the memory, we can increase
     // the size of the load without needing to scalarize it.
     if (Alignment.value() * 8 > MemSizeInBits &&
-        isPowerOf2_64(DstTy.getScalarSizeInBits())) {
+        isPowerOf2_64(DstTy.getScalarSizeInBits()) && !MMO.isVolatile()) {
       LLT MoreTy = DstTy.changeVectorElementCount(
           ElementCount::getFixed(NextPowerOf2(DstTy.getNumElements())));
       MachineMemOperand *NewMMO = MF.getMachineMemOperand(&MMO, 0, MoreTy);
