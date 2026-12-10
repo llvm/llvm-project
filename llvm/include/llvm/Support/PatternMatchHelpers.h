@@ -15,6 +15,7 @@
 #define LLVM_SUPPORT_PATTERNMATCHHELPERS_H
 
 #include "llvm/Support/Casting.h"
+#include <type_traits>
 
 namespace llvm::PatternMatchHelpers {
 /// Matching or combinator leaf case.
@@ -93,11 +94,16 @@ template <typename Ty> struct match_bind { // NOLINT
   Ty *&VR;
   match_bind(Ty *&V) : VR(V) {}
   template <typename ITy> bool match(ITy *V) const {
-    if (auto *CV = dyn_cast<Ty>(V)) {
-      VR = CV;
+    if constexpr (std::is_convertible_v<ITy *, Ty *>) {
+      VR = V; // dyn_cast always succeeds here
       return true;
+    } else {
+      if (auto *CV = dyn_cast<Ty>(V)) {
+        VR = CV;
+        return true;
+      }
+      return false;
     }
-    return false;
   }
 };
 

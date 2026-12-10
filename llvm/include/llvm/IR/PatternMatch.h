@@ -188,8 +188,9 @@ template <typename SPTy> struct ContainsMatchingVectorElement_match {
 
   template <typename ITy> bool match(ITy *V) const {
     auto *C = dyn_cast<Constant>(V);
-    return C && C->containsMatchingVectorElement(
-                    [&](Constant *E) { return SubPattern.match(E); });
+    return C && C->getType()->isVectorTy() &&
+           C->containsMatchingVectorElement(
+               [&](Constant *E) { return SubPattern.match(E); });
   }
 };
 
@@ -262,8 +263,8 @@ template <typename APTy> struct ap_match {
       Res = &CI->getValue();
       return true;
     }
-    if (V->getType()->isVectorTy())
-      if (const auto *C = dyn_cast<Constant>(V))
+    if (const auto *C = dyn_cast<Constant>(V))
+      if (C->getType()->isVectorTy())
         if (auto *CI =
                 dyn_cast_or_null<ConstantTy>(C->getSplatValue(AllowPoison))) {
           Res = &CI->getValue();
@@ -314,34 +315,31 @@ inline ap_match<APFloat> m_APFloatForbidPoison(const APFloat *&Res) {
 template <typename Predicate, typename ConstantVal, bool AllowPoison>
 struct cstval_pred_ty : public Predicate {
 private:
-  bool matchVector(const Value *V) const {
-    if (const auto *C = dyn_cast<Constant>(V)) {
-      if (const auto *CV = dyn_cast_or_null<ConstantVal>(C->getSplatValue()))
-        return this->isValue(CV->getValue());
+  LLVM_ATTRIBUTE_NOINLINE bool matchVector(const Constant *C) const {
+    if (const auto *CV = dyn_cast_or_null<ConstantVal>(C->getSplatValue()))
+      return this->isValue(CV->getValue());
 
-      // Number of elements of a scalable vector unknown at compile time
-      auto *FVTy = dyn_cast<FixedVectorType>(V->getType());
-      if (!FVTy)
+    // Number of elements of a scalable vector unknown at compile time
+    auto *FVTy = dyn_cast<FixedVectorType>(C->getType());
+    if (!FVTy)
+      return false;
+
+    // Non-splat vector constant: check each element for a match.
+    unsigned NumElts = FVTy->getNumElements();
+    assert(NumElts != 0 && "Constant vector with no elements?");
+    bool HasNonPoisonElements = false;
+    for (unsigned i = 0; i != NumElts; ++i) {
+      Constant *Elt = C->getAggregateElement(i);
+      if (!Elt)
         return false;
-
-      // Non-splat vector constant: check each element for a match.
-      unsigned NumElts = FVTy->getNumElements();
-      assert(NumElts != 0 && "Constant vector with no elements?");
-      bool HasNonPoisonElements = false;
-      for (unsigned i = 0; i != NumElts; ++i) {
-        Constant *Elt = C->getAggregateElement(i);
-        if (!Elt)
-          return false;
-        if (AllowPoison && isa<PoisonValue>(Elt))
-          continue;
-        auto *CV = dyn_cast<ConstantVal>(Elt);
-        if (!CV || !this->isValue(CV->getValue()))
-          return false;
-        HasNonPoisonElements = true;
-      }
-      return HasNonPoisonElements;
+      if (AllowPoison && isa<PoisonValue>(Elt))
+        continue;
+      auto *CV = dyn_cast<ConstantVal>(Elt);
+      if (!CV || !this->isValue(CV->getValue()))
+        return false;
+      HasNonPoisonElements = true;
     }
-    return false;
+    return HasNonPoisonElements;
   }
 
 public:
@@ -349,8 +347,9 @@ public:
   template <typename ITy> bool match_impl(ITy *V) const {
     if (const auto *CV = dyn_cast<ConstantVal>(V))
       return this->isValue(CV->getValue());
-    if (isa<VectorType>(V->getType()))
-      return matchVector(V);
+    if (const auto *C = dyn_cast<Constant>(V))
+      if (isa<VectorType>(C->getType()))
+        return matchVector(C);
     return false;
   }
 
@@ -386,8 +385,8 @@ template <typename Predicate> struct api_pred_ty : public Predicate {
         Res = &CI->getValue();
         return true;
       }
-    if (V->getType()->isVectorTy())
-      if (const auto *C = dyn_cast<Constant>(V))
+    if (const auto *C = dyn_cast<Constant>(V))
+      if (C->getType()->isVectorTy())
         if (auto *CI = dyn_cast_or_null<ConstantInt>(
                 C->getSplatValue(/*AllowPoison=*/true)))
           if (this->isValue(CI->getValue())) {
@@ -413,8 +412,8 @@ template <typename Predicate> struct apf_pred_ty : public Predicate {
         Res = &CI->getValue();
         return true;
       }
-    if (V->getType()->isVectorTy())
-      if (const auto *C = dyn_cast<Constant>(V))
+    if (const auto *C = dyn_cast<Constant>(V))
+      if (C->getType()->isVectorTy())
         if (auto *CI = dyn_cast_or_null<ConstantFP>(
                 C->getSplatValue(/* AllowPoison */ true)))
           if (this->isValue(CI->getValue())) {
@@ -975,8 +974,8 @@ struct specific_fpval {
   template <typename ITy> bool match(ITy *V) const {
     if (const auto *CFP = dyn_cast<ConstantFP>(V))
       return CFP->isExactlyValue(Val);
-    if (V->getType()->isVectorTy())
-      if (const auto *C = dyn_cast<Constant>(V))
+    if (const auto *C = dyn_cast<Constant>(V))
+      if (C->getType()->isVectorTy())
         if (auto *CFP = dyn_cast_or_null<ConstantFP>(C->getSplatValue()))
           return CFP->isExactlyValue(Val);
     return false;
@@ -1016,9 +1015,10 @@ template <bool AllowPoison> struct specific_intval {
 
   template <typename ITy> bool match(ITy *V) const {
     const auto *CI = dyn_cast<ConstantInt>(V);
-    if (!CI && V->getType()->isVectorTy())
+    if (!CI)
       if (const auto *C = dyn_cast<Constant>(V))
-        CI = dyn_cast_or_null<ConstantInt>(C->getSplatValue(AllowPoison));
+        if (C->getType()->isVectorTy())
+          CI = dyn_cast_or_null<ConstantInt>(C->getSplatValue(AllowPoison));
 
     return CI && APInt::isSameValue(CI->getValue(), Val);
   }
@@ -1031,9 +1031,10 @@ template <bool AllowPoison> struct specific_intval64 {
 
   template <typename ITy> bool match(ITy *V) const {
     const auto *CI = dyn_cast<ConstantInt>(V);
-    if (!CI && V->getType()->isVectorTy())
+    if (!CI)
       if (const auto *C = dyn_cast<Constant>(V))
-        CI = dyn_cast_or_null<ConstantInt>(C->getSplatValue(AllowPoison));
+        if (C->getType()->isVectorTy())
+          CI = dyn_cast_or_null<ConstantInt>(C->getSplatValue(AllowPoison));
 
     return CI && CI->getValue() == Val;
   }
@@ -1224,15 +1225,20 @@ template <typename Op_t, bool AllowFSubNegZero = false> struct FNeg_match {
 
   FNeg_match(const Op_t &Op) : X(Op) {}
   template <typename OpTy> bool match(OpTy *V) const {
-    auto *FPMO = dyn_cast<FPMathOperator>(V);
-    if (!FPMO)
-      return false;
+    if constexpr (std::is_same_v<std::remove_cv_t<OpTy>, Use>)
+      return matchValue(V->get());
+    else
+      return matchValue(V);
+  }
 
-    if (FPMO->getOpcode() == Instruction::FNeg)
-      return X.match(FPMO->getOperand(0));
+private:
+  template <typename OpTy> bool matchValue(OpTy *V) const {
+    if (V->getValueID() == Value::InstructionVal + Instruction::FNeg)
+      return X.match(cast<UnaryOperator>(V)->getOperand(0));
 
     if constexpr (AllowFSubNegZero) {
-      if (FPMO->getOpcode() == Instruction::FSub) {
+      if (V->getValueID() == Value::InstructionVal + Instruction::FSub) {
+        auto *FPMO = cast<FPMathOperator>(V);
         if (FPMO->hasNoSignedZeros()) {
           // With 'nsz', any zero goes.
           if (!cstfp_pred_ty<is_any_zero_fp>().match(FPMO->getOperand(0)))
@@ -1400,10 +1406,23 @@ struct OverflowingBinaryOp_match {
   OverflowingBinaryOp_match(const LHS_t &LHS, const RHS_t &RHS)
       : L(LHS), R(RHS) {}
 
+  static_assert(Opcode == Instruction::Add || Opcode == Instruction::Sub ||
+                    Opcode == Instruction::Mul || Opcode == Instruction::Shl,
+                "Opcode must be an overflowing binary operator");
+
   template <typename OpTy> bool match(OpTy *V) const {
-    if (auto *Op = dyn_cast<OverflowingBinaryOperator>(V)) {
-      if (Op->getOpcode() != Opcode)
-        return false;
+    if constexpr (std::is_same_v<std::remove_cv_t<OpTy>, Use>)
+      return matchValue(V->get());
+    else
+      return matchValue(V);
+  }
+
+private:
+  template <typename OpTy> bool matchValue(OpTy *V) const {
+    if (V->getValueID() == Value::InstructionVal + Opcode ||
+        (isa<ConstantExpr>(V) &&
+         cast<ConstantExpr>(V)->getOpcode() == Opcode)) {
+      auto *Op = cast<OverflowingBinaryOperator>(V);
       if ((WrapFlags & OverflowingBinaryOperator::NoUnsignedWrap) &&
           !Op->hasNoUnsignedWrap())
         return false;
@@ -1746,6 +1765,24 @@ template <typename T> inline Exact_match<T> m_Exact(const T &SubPattern) {
 // Matchers for CmpInst classes
 //
 
+template <typename Class>
+inline CmpPredicate getCmpPredicateOf(const Class *I) {
+  if constexpr (std::is_same_v<Class, ICmpInst>)
+    return I->getCmpPredicate();
+  else if constexpr (std::is_same_v<Class, FCmpInst>)
+    return I->getPredicate();
+  else
+    return CmpPredicate::get(I);
+}
+
+inline bool cmpPredicatesMatch(CmpPredicate A, CmpPredicate B) {
+  if (A.dropSameSign() == B.dropSameSign())
+    return true;
+  if (!A.hasSameSign() && !B.hasSameSign())
+    return false;
+  return CmpPredicate::getMatching(A, B).has_value();
+}
+
 template <typename LHS_t, typename RHS_t, typename Class,
           bool Commutable = false>
 struct CmpClass_match {
@@ -1764,7 +1801,7 @@ struct CmpClass_match {
     if (auto *I = dyn_cast<Class>(V)) {
       if (L.match(I->getOperand(0)) && R.match(I->getOperand(1))) {
         if (Predicate)
-          *Predicate = CmpPredicate::get(I);
+          *Predicate = getCmpPredicateOf(I);
         return true;
       }
       if (Commutable && L.match(I->getOperand(1)) &&
@@ -1825,12 +1862,12 @@ struct SpecificCmpClass_match {
 
   template <typename OpTy> bool match(OpTy *V) const {
     if (auto *I = dyn_cast<Class>(V)) {
-      if (CmpPredicate::getMatching(CmpPredicate::get(I), Predicate) &&
+      if (cmpPredicatesMatch(getCmpPredicateOf(I), Predicate) &&
           L.match(I->getOperand(0)) && R.match(I->getOperand(1)))
         return true;
       if constexpr (Commutable) {
-        if (CmpPredicate::getMatching(CmpPredicate::get(I),
-                                      CmpPredicate::getSwapped(Predicate)) &&
+        if (cmpPredicatesMatch(getCmpPredicateOf(I),
+                               CmpPredicate::getSwapped(Predicate)) &&
             L.match(I->getOperand(1)) && R.match(I->getOperand(0)))
           return true;
       }
@@ -2378,8 +2415,8 @@ template <typename LHS_t, typename RHS_t> struct ICmpLike_match {
       return true;
     Value *A;
     // trunc nuw x to i1 is equivalent to icmp ne x, 0
-    if (V->getType()->isIntOrIntVectorTy(1) &&
-        PatternMatch::match(V, m_NUWTrunc(m_Value(A))) && L.match(A) &&
+    if (PatternMatch::match(V, m_NUWTrunc(m_Value(A))) &&
+        V->getType()->isIntOrIntVectorTy(1) && L.match(A) &&
         R.match(ConstantInt::getNullValue(A->getType()))) {
       Pred = ICmpInst::ICMP_NE;
       return true;
@@ -3261,7 +3298,8 @@ struct LogicalOp_match {
 
   template <typename T> bool match(T *V) const {
     auto *I = dyn_cast<Instruction>(V);
-    if (!I || !I->getType()->isIntOrIntVectorTy(1))
+    if (!I || (I->getOpcode() != Opcode && !isa<SelectInst>(I)) ||
+        !I->getType()->isIntOrIntVectorTy(1))
       return false;
 
     if (I->getOpcode() == Opcode) {
