@@ -84,7 +84,7 @@ ValueObjectSP ABI::GetReturnValueObject(Thread &thread, CompilerType &ast_type,
     if (!persistent_expression_state)
       return {};
 
-    ConstString persistent_variable_name =
+    std::string persistent_variable_name =
         persistent_expression_state->GetNextPersistentVariableName();
 
     lldb::ValueObjectSP const_valobj_sp;
@@ -92,10 +92,10 @@ ValueObjectSP ABI::GetReturnValueObject(Thread &thread, CompilerType &ast_type,
     // Check in case our value is already a constant value
     if (return_valobj_sp->GetIsConstant()) {
       const_valobj_sp = return_valobj_sp;
-      const_valobj_sp->SetName(persistent_variable_name.GetString());
+      const_valobj_sp->SetName(std::move(persistent_variable_name));
     } else
       const_valobj_sp = return_valobj_sp->CreateConstantValue(
-          persistent_variable_name.GetString());
+          std::move(persistent_variable_name));
 
     lldb::ValueObjectSP live_valobj_sp = return_valobj_sp;
 
