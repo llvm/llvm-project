@@ -469,7 +469,8 @@ public:
     LIBC_NAMESPACE::testing::ModifyMXCSR mxcsr(LIBC_NAMESPACE::testing::FTZ);
     volatile double x = -min_denormal;
     volatile double y = 0.5;
-    EXPECT_FP_IS_NAN(func(x, y));
+    double res = func(x, y);
+    EXPECT_FP_IS_NAN(res);
     volatile double two = 2.0;
     volatile double d = min_denormal;
     EXPECT_FP_EQ(1.0, func(two, d));
