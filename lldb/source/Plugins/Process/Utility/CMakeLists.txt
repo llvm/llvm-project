@@ -17,6 +17,7 @@ add_lldb_library(lldbPluginProcessUtility
   RegisterContextDummy.cpp
   RegisterContextHistory.cpp
   RegisterContextMemory.cpp
+  RegisterContextPOSIX_ppc64.cpp
   RegisterContextThreadMemory.cpp
   StopInfoMachException.cpp
   ThreadMemory.cpp
