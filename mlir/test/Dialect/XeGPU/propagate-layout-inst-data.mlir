@@ -1023,6 +1023,8 @@ gpu.module @test {
 // CHECK: vector.multi_reduction <maximumf>
 // CHECK-SAME: {layout_result_0 = #xegpu.slice<#xegpu.layout<inst_data = [16, 1, 2], lane_layout = [16, 1, 1], lane_data = [1, 1, 2], order = [0, 2, 1]>, dims = [2]>} [2]
 // CHECK: vector.broadcast {{.*}} {layout_result_0 = #xegpu.layout<inst_data = [32, 16, 1], lane_layout = [1, 16, 1], lane_data = [2, 1, 1], order = [1, 0, 2]>}
+// CHECK: vector.transpose {{.*}} [1, 2, 0] {layout_result_0 = #xegpu.layout<inst_data = [16, 1, 32], lane_layout = [16, 1, 1], lane_data = [1, 1, 2], order = [0, 2, 1]>}
+// CHECK: vector.shape_cast {{.*}} {layout_result_0 = #xegpu.layout<inst_data = [16, 32], lane_layout = [16, 1], lane_data = [1, 2], order = [0, 1]>}
 func.func @reduction_reuses_slice_keeps_order(%src: memref<16x32x32xf16>, %m: !xegpu.mem_desc<16x1024xf16>) {
   %c0 = arith.constant 0 : index
   %t = xegpu.create_nd_tdesc %src : memref<16x32x32xf16> -> !xegpu.tensor_desc<16x32x32xf16>
