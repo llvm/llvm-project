@@ -3649,8 +3649,20 @@ void CIRGenModule::setCIRFunctionAttributesForDefinition(
     return;
   }
 
-  assert(!cir::MissingFeatures::opFuncArmStreamingAttr());
-  assert(!cir::MissingFeatures::opFuncArmNewAttr());
+  // Handle SME attributes that apply to function definitions, rather than to
+  // function prototypes.
+  if (decl->hasAttr<ArmLocallyStreamingAttr>())
+    f->setAttr(cir::CIRDialect::getAArch64PStateSMBodyAttrName(),
+               mlir::UnitAttr::get(&getMLIRContext()));
+
+  if (const auto *armNew = decl->getAttr<ArmNewAttr>()) {
+    if (armNew->isNewZA())
+      f->setAttr(cir::CIRDialect::getAArch64NewZAAttrName(),
+                 mlir::UnitAttr::get(&getMLIRContext()));
+    if (armNew->isNewZT0())
+      f->setAttr(cir::CIRDialect::getAArch64NewZT0AttrName(),
+                 mlir::UnitAttr::get(&getMLIRContext()));
+  }
   assert(!cir::MissingFeatures::hlsl());
 
   // Track whether we need to add the optnone attribute, starting with the
