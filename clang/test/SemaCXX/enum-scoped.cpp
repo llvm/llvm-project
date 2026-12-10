@@ -318,6 +318,20 @@ namespace rdar15124329 {
   static_assert(T2 == B::T, "");
 }
 
+namespace bool_underlying_conversion {
+  // The value is converted to the underlying type bool first, so any nonzero
+  // value gives true.
+  enum E : bool { F, T };
+  enum class S : bool { SF, ST };
+  constexpr E e1 = static_cast<E>(12);
+  constexpr E e2 = (E)256;
+  constexpr S s1 = static_cast<S>(2);
+  static_assert(e1 == T, "");
+  static_assert(e2 == T, "");
+  static_assert(s1 == S::ST, "");
+  static_assert(static_cast<E>(0) == F, "");
+}
+
 namespace PR18044 {
   enum class E { a };
 
