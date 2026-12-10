@@ -20,14 +20,13 @@
 #include "hdr/types/struct_if_nameindex.h"
 #include "src/__support/CPP/new.h"
 #include "src/__support/CPP/optional.h"
-#include "src/__support/CPP/scope.h"
 #include "src/__support/CPP/span.h"
 #include "src/__support/CPP/string_view.h"
 #include "src/__support/alloc-checker.h"
-#include "src/__support/blockstore.h"
 #include "src/__support/common.h"
 #include "src/__support/error_or.h"
 #include "src/__support/net/linux/netlink.h"
+#include "src/__support/vector.h"
 #include "src/string/memory_utils/inline_memcpy.h"
 
 #include <linux/if_link.h>
@@ -49,7 +48,7 @@ struct InterfaceEntry {
 /// Messages which are too short, or which don't have an IFLA_IFNAME attribute,
 /// are ignored. Returns ENOBUFS if the store cannot grow.
 LIBC_INLINE ErrorOr<void> add_interface(struct nlmsghdr &nh,
-                                        BlockStore<InterfaceEntry, 16> &store) {
+                                        Vector<InterfaceEntry> &store) {
   auto *ifm = get_nlmsg_header<struct ifinfomsg>(nh);
   if (!ifm)
     return {};
@@ -75,13 +74,11 @@ LIBC_INLINE ErrorOr<void> add_interface(struct nlmsghdr &nh,
 }
 
 LIBC_INLINE ErrorOr<struct if_nameindex *>
-build_if_nameindex_list(BlockStore<InterfaceEntry, 16> &store) {
-  size_t count = 0;
+build_if_nameindex_list(const Vector<InterfaceEntry> &store) {
+  const size_t count = store.size();
   size_t strings_size = 0;
-  for (const InterfaceEntry &entry : store) {
-    ++count;
+  for (const InterfaceEntry &entry : store)
     strings_size += entry.name_length + 1;
-  }
 
   size_t total_size = (count + 1) * sizeof(struct if_nameindex) + strings_size;
   AllocChecker ac;
@@ -126,10 +123,7 @@ LIBC_INLINE ErrorOr<struct if_nameindex *> if_nameindex() {
   // miss some interfaces altogether. In that case, we throw it away and try
   // again.
   for (size_t attempt = 0; attempt < MAX_DUMP_ATTEMPTS; ++attempt) {
-    BlockStore<detail::InterfaceEntry, 16> store;
-    cpp::scope_exit destroy_store([&store]() {
-      BlockStore<detail::InterfaceEntry, 16>::destroy(&store);
-    });
+    Vector<detail::InterfaceEntry> store;
 
     ErrorOr<DumpResult> dump_res = sock.dump(
         RTM_GETLINK, request, RTM_NEWLINK, [&store](struct nlmsghdr &nh) {
