@@ -941,24 +941,24 @@ l2:
 ; that argument or its operand is noalias.
 declare ptr @returned_arg(ptr returned)
 
-; FIXME: The call returns the argument, so it must not be noalias.
+; The call returns the argument, so it must not be noalias.
 define ptr @noalias_cs_arg_returned(ptr %p) {
 ; CHECK-LABEL: define {{[^@]+}}@noalias_cs_arg_returned
 ; CHECK-SAME: (ptr [[P:%.*]]) {
-; CHECK-NEXT:    [[R:%.*]] = call noalias ptr @returned_arg(ptr noalias [[P]])
+; CHECK-NEXT:    [[R:%.*]] = call ptr @returned_arg(ptr noalias [[P]])
 ; CHECK-NEXT:    ret ptr [[R]]
 ;
   %r = call ptr @returned_arg(ptr noalias %p)
   ret ptr %r
 }
 
-; FIXME: The call returns an allocation that escaped, so it must not be noalias.
+; The call returns an allocation that escaped, so it must not be noalias.
 define ptr @escaped_malloc_returned(i64 %n) {
 ; CHECK-LABEL: define {{[^@]+}}@escaped_malloc_returned
 ; CHECK-SAME: (i64 [[N:%.*]]) {
 ; CHECK-NEXT:    [[P:%.*]] = call noalias ptr @malloc(i64 [[N]])
 ; CHECK-NEXT:    store ptr [[P]], ptr @G, align 8
-; CHECK-NEXT:    [[R:%.*]] = call noalias ptr @returned_arg(ptr [[P]])
+; CHECK-NEXT:    [[R:%.*]] = call ptr @returned_arg(ptr [[P]])
 ; CHECK-NEXT:    ret ptr [[R]]
 ;
   %p = call noalias ptr @malloc(i64 %n)
@@ -976,7 +976,7 @@ define internal ptr @returned_internal_arg(ptr %a) {
   ret ptr %a
 }
 
-; FIXME: The call returns an allocation that escaped, so it must not be noalias.
+; The call returns an allocation that escaped, so it must not be noalias.
 define ptr @escaped_malloc_returned_internal(i64 %n) {
 ; TUNIT-LABEL: define {{[^@]+}}@escaped_malloc_returned_internal
 ; TUNIT-SAME: (i64 [[N:%.*]]) {
@@ -988,7 +988,7 @@ define ptr @escaped_malloc_returned_internal(i64 %n) {
 ; CGSCC-SAME: (i64 [[N:%.*]]) {
 ; CGSCC-NEXT:    [[P:%.*]] = call noalias ptr @malloc(i64 [[N]])
 ; CGSCC-NEXT:    call void @use(ptr [[P]])
-; CGSCC-NEXT:    [[R:%.*]] = call noalias ptr @returned_internal_arg(ptr noalias nofree readnone [[P]])
+; CGSCC-NEXT:    [[R:%.*]] = call ptr @returned_internal_arg(ptr noalias nofree readnone [[P]])
 ; CGSCC-NEXT:    ret ptr [[R]]
 ;
   %p = call noalias ptr @malloc(i64 %n)
@@ -997,12 +997,13 @@ define ptr @escaped_malloc_returned_internal(i64 %n) {
   ret ptr %r
 }
 
-; The call returns an allocation that did not escape, so noalias is correct.
+; The call returns an allocation that did not escape, so noalias would be
+; correct, but it is not inferred through the returned argument.
 define ptr @malloc_returned(i64 %n) {
 ; CHECK-LABEL: define {{[^@]+}}@malloc_returned
 ; CHECK-SAME: (i64 [[N:%.*]]) {
 ; CHECK-NEXT:    [[P:%.*]] = call noalias ptr @malloc(i64 [[N]])
-; CHECK-NEXT:    [[R:%.*]] = call noalias ptr @returned_arg(ptr [[P]])
+; CHECK-NEXT:    [[R:%.*]] = call ptr @returned_arg(ptr [[P]])
 ; CHECK-NEXT:    ret ptr [[R]]
 ;
   %p = call noalias ptr @malloc(i64 %n)
