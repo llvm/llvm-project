@@ -855,8 +855,8 @@ void PrintPPOutputPPCallbacks::WriteStringLiteral(StringRef Spelling) {
       OS->write(Spelling.data(), Spelling.size());
       break;
     }
-    OS->write(Spelling.data(), Pos + 1);
-    Spelling = Spelling.substr(Pos + 2);
+    OS->write(Spelling.data(), Pos);
+    Spelling = Spelling.substr(Pos + 1);
   }
 }
 
