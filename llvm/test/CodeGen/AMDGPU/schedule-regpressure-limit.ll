@@ -2,8 +2,8 @@
 ; RUN: llc -enable-amdgpu-aa=0 -mtriple=amdgpu8.02 -misched=gcn-iterative-minreg < %s | FileCheck %s
 ; RUN: llc -enable-amdgpu-aa=0 -mtriple=amdgpu8.02 -misched=gcn-iterative-max-occupancy-experimental < %s | FileCheck %s
 
-; We expect a two digit VGPR usage here, not a three digit.
-; CHECK: NumVgprs: {{[0-9][0-9]$}}
+; We expect at most a two digit VGPR usage here, not a three digit.
+; CHECK: NumVgprs: {{[0-9]?[0-9]$}}
 
 define amdgpu_kernel void @load_fma_store(ptr addrspace(3) nocapture readonly %arg, ptr addrspace(1) nocapture %arg1) {
 bb:
