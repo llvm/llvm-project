@@ -213,10 +213,6 @@ public:
 
   bool Run(bool NoInitialTextSection, bool NoFinalize = false) override;
 
-  StringRef getLastHLASMLabelName() const override {
-    return LastHLASMLabelName;
-  }
-
   void addDirectiveHandler(StringRef Directive,
                            ExtensionDirectiveHandler Handler) override {
     ExtensionDirectiveMap[Directive] = std::move(Handler);
@@ -2946,6 +2942,14 @@ bool AsmParser::parseAssignment(StringRef Name, AssignmentKind Kind) {
   return false;
 }
 
+/// Return true if \p K is a token kind that can be part of an HLASM name:
+/// ordinary identifier characters plus '#', '@' and '$'.
+static bool isHLASMNameToken(AsmToken::TokenKind K) {
+  return K == AsmToken::Identifier || K == AsmToken::Integer ||
+         K == AsmToken::Hash || K == AsmToken::At || K == AsmToken::Dollar ||
+         K == AsmToken::Real;
+}
+
 /// parseIdentifier:
 ///   ::= identifier
 ///   ::= string
@@ -2960,11 +2964,9 @@ bool AsmParser::parseIdentifier(StringRef &Res) {
   // identifier characters (e.g. "L#PPA2", "call_zos_i128#S").  Join adjacent
   // name-constituent tokens the same way the '$'/'@' prefix logic does below.
   if (MAI.isHLASM()) {
+    // Unlike a label, a quoted string may also be part of a name here.
     auto isHLASMNamePart = [](AsmToken::TokenKind K) {
-      return K == AsmToken::Identifier || K == AsmToken::Integer ||
-             K == AsmToken::Hash || K == AsmToken::At ||
-             K == AsmToken::Dollar || K == AsmToken::Real ||
-             K == AsmToken::String;
+      return isHLASMNameToken(K) || K == AsmToken::String;
     };
     if (isHLASMNamePart(Lexer.getKind())) {
       const char *Start = getLexer().getLoc().getPointer();
@@ -6510,12 +6512,7 @@ bool HLASMAsmParser::parseAsHLASMLabel(ParseStatementInfo &Info,
   // up to the first whitespace (e.g. "zos_ada#C", "L#PPA2").
   const char *Start = getLexer().getLoc().getPointer();
   const char *End = Start;
-  auto isHLASMLabelPart = [](AsmToken::TokenKind K) {
-    return K == AsmToken::Identifier || K == AsmToken::Integer ||
-           K == AsmToken::Hash || K == AsmToken::At || K == AsmToken::Dollar ||
-           K == AsmToken::Real;
-  };
-  while (isHLASMLabelPart(getLexer().getKind())) {
+  while (isHLASMNameToken(getLexer().getKind())) {
     const char *TokPtr = getLexer().getLoc().getPointer();
     if (TokPtr != End)
       break;
@@ -6551,26 +6548,6 @@ bool HLASMAsmParser::parseAsHLASMLabel(ParseStatementInfo &Info,
 
   MCSymbol *Sym = getContext().parseSymbol(LastHLASMLabelName);
 
-  // In HLASM-for-GOFF, labels preceding CSECT/CATTR/XATTR are section or
-  // symbol names, not code labels.  Emitting them as labels in the current
-  // section (which may be a PR, ED, or unrelated SD) creates spurious
-  // symbols at the wrong offset.  Skip emitLabel for these directives; the
-  // GOFF directive handlers will use LastHLASMLabelName directly.
-  if (getContext().getAsmInfo().isHLASM()) {
-    StringRef MnemonicStr =
-        getTok().is(AsmToken::Identifier) ? getTok().getString() : StringRef();
-    std::string MnemonicU = MnemonicStr.upper();
-    if (MnemonicU == "CSECT" || MnemonicU == "CATTR" || MnemonicU == "XATTR" ||
-        MnemonicU == "EQU" || MnemonicU == "DS" || MnemonicU == "DC" ||
-        MnemonicU == "ALIAS") {
-      // Mark the symbol redefinable so that any prior or later CSECT/XATTR/EQU
-      // referencing the same name doesn't produce an "already defined" error.
-      Sym->setRedefinable(true);
-      // Do not emit the label into the current section.
-      return false;
-    }
-  }
-
   // Emit the label.
   Out.emitLabel(Sym, LabelLoc);
 
@@ -6596,16 +6573,6 @@ bool HLASMAsmParser::parseAsMachineInstruction(ParseStatementInfo &Info,
   // Once we've parsed the operation entry successfully, lex
   // any spaces to get to the OperandEntries.
   lexLeadingSpaces();
-
-  // Check whether a platform-specific parser extension (e.g. GOFFAsmParser)
-  // has registered this directive.  HLASM directives (CSECT, CATTR, DC, DS,
-  // EXTRN, END, …) are not machine instructions, so they must be dispatched
-  // here before the target instruction parser gets a chance to reject them.
-  ExtensionDirectiveHandler ExtHandler =
-      ExtensionDirectiveMap.lookup(OperationEntryVal);
-  if (ExtHandler.first)
-    return (*ExtHandler.second)(ExtHandler.first, OperationEntryVal,
-                                OperationEntryLoc);
 
   return parseAndMatchAndEmitTargetInstruction(
       Info, OperationEntryVal, OperationEntryTok, OperationEntryLoc);
