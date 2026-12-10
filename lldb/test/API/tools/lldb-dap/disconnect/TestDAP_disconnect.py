@@ -57,6 +57,7 @@ class TestDAP_disconnect(DAPTestCaseBase):
 
     @skipIfWindows
     @expectedFailureNetBSD
+    @skipIfDarwin  # https://github.com/llvm/llvm-project/issues/234890
     def test_attach(self):
         """
         This test attaches to a process that creates a file. We attach and disconnect

@@ -5103,6 +5103,29 @@ void use() {
   }];
 }
 
+def StructuralTypeDocs : Documentation {
+  let Category = DocCatDecl;
+  let Heading = "structural_type";
+  let Content = [{
+A class with this attribute is exempt from the requirement that the base
+classes and non-static data members of a structural type ([temp.param]) are
+public. All other requirements on structural types still apply. It is meant
+for the standard library types that C++26 designates as structural
+([P3861R1](https://wg21.link/p3861r1)).
+
+```c++
+struct [[gnu::structural_type]] S {
+  constexpr S(int n) : n(n) {}
+private:
+  int n;
+};
+
+template<S> struct X {};
+X<S{1}> x;
+```
+  }];
+}
+
 def TrivialABIDocs : Documentation {
   let Category = DocCatDecl;
   let Content = [{
@@ -7011,6 +7034,30 @@ int bar2(bool coin_flip) {
   __attribute__((suppress))
   return *result;  // leak warning is suppressed only on this path
 }
+```
+
+When written as `[[clang::suppress]]`, the attribute accepts optional string
+arguments. In the Clang Static Analyzer, each argument names a checker or a
+checker package, and only reports from the named checkers are suppressed.
+A report is suppressed if it comes from a checker named by an argument, or from
+any checker in a package named by an argument. For example, `core` matches
+`core.NullDereference`, but `core.Null` does not.
+Arguments that match no analyzer checker have no effect.
+
+```c++
+int foo(int *p) {
+  [[clang::suppress("core.NullDereference")]]
+  return *p;  // only core.NullDereference reports are suppressed here
+}
+
+void bar() {
+  [[clang::suppress("core")]] {  // every checker in the "core" package
+    ...
+  }
+}
+
+[[clang::suppress("core.DivideZero", "unix.Malloc")]]  // any listed name
+void baz();
 ```
 
 When written as `[[gsl::suppress]]`, this attribute suppresses specific
