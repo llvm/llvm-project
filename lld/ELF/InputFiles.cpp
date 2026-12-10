@@ -635,7 +635,7 @@ template <class ELFT>
 void ObjFile<ELFT>::readOdrTable(const Elf_Shdr &sec, StringRef name) {
   SmallVector<uint8_t, 0> odrtabflt;
   ArrayRef<uint8_t> contents =
-      CHECK(getObj().getSectionContents(sec), getName());
+      CHECK2(getObj().getSectionContents(sec), this);
   if (contents.empty()) {
     Warn(ctx) << this << ": invalid " << name
               << " section: empty payload; skipping";
@@ -856,7 +856,7 @@ template <class ELFT> void ObjFile<ELFT>::parse(bool ignoreComdats) {
     if (LLVM_LIKELY(sec.sh_type == SHT_PROGBITS))
       continue;
     if (sec.sh_type == SHT_LLVM_ODRTAB) {
-      sections[i] = &InputSection::discarded;
+      sections[i] = ctx.discardedSec;
       readOdrTable(sec, check(obj.getSectionName(sec, shstrtab)));
       continue;
     }
