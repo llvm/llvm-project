@@ -157,7 +157,6 @@ struct True16D16Info {
 
 struct WMMAInstInfo {
   uint32_t Opcode;
-  bool is_wmma_xdl;
   bool HasMatrixScale;
   WMMAVariant CoExecVariant;
 };
@@ -170,6 +169,7 @@ struct VOPCoexecClassInfo {
   uint8_t CoexecOlder64BitAndMul32;
 };
 
+#define GET_VALUCompletionGroup_DECL
 #define GET_MIMGBaseOpcode_DECL
 #define GET_MIMGDim_DECL
 #define GET_MIMGEncoding_DECL
@@ -1029,6 +1029,10 @@ LLVM_READONLY
 FPType getFPDstSelType(unsigned Opc);
 
 bool isDPMACCInstruction(unsigned Opc);
+
+/// \returns the pipe \p Opc completes on with gfx125x.
+LLVM_READONLY
+VALUCompletionGroup getGFX125xCompletion(unsigned Opc);
 
 LLVM_READONLY
 unsigned mapWMMA2AddrTo3AddrOpcode(unsigned Opc);

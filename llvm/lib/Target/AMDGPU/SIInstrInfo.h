@@ -1135,6 +1135,10 @@ public:
 
   bool isXDL(const MachineInstr &MI) const;
 
+  /// \returns the pipe whose completion order \p MI decrements VA_VDST in.
+  AMDGPU::VALUCompletionGroup
+  getVALUCompletionGroup(const MachineInstr &MI) const;
+
   /// On gfx1250, an XDL instruction whose destination spans at least eight
   /// VGPRs decrements VA_VDST only after every earlier-issued VALU instruction,
   /// of any type, has decremented it. Nothing is implied about the order

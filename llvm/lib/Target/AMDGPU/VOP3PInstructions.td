@@ -188,12 +188,14 @@ defm V_PK_MIN_U16 : VOP3PInst<"v_pk_min_u16", VOP3P_Profile<VOP_V2I16_V2I16_V2I1
 defm V_PK_MAX_I16 : VOP3PInst<"v_pk_max_i16", VOP3P_Profile<VOP_V2I16_V2I16_V2I16>, smax>;
 defm V_PK_MAX_U16 : VOP3PInst<"v_pk_max_u16", VOP3P_Profile<VOP_V2I16_V2I16_V2I16>, umax>;
 
-let SubtargetPredicate = HasPackedFP64SingleSGPROps, SchedRW = [WriteDouble] in {
+let SubtargetPredicate = HasPackedFP64SingleSGPROps, SchedRW = [WriteDouble],
+    GFX125xCompletion = CompletionDP in {
 defm V_PK_MAX_NUM_F64 : VOP3PInst<"v_pk_max_num_f64", V_PK_VOP2_F64_Profile, fmaxnum_like>;
 defm V_PK_MIN_NUM_F64 : VOP3PInst<"v_pk_min_num_f64", V_PK_VOP2_F64_Profile, fminnum_like>;
 }
 
-let SubtargetPredicate = HasPackedU64SingleSGPROps, SchedRW = [Write64Bit] in
+let SubtargetPredicate = HasPackedU64SingleSGPROps, SchedRW = [Write64Bit],
+    GFX125xCompletion = CompletionDPOrCoreSide in
 defm V_PK_ADD_NC_U64 : VOP3PInst<"v_pk_add_nc_u64", V_PK_VOP2_I64_Profile, add>;
 
 let SubtargetPredicate = HasIEEEMinimumMaximumInsts, ReadsModeReg = 0 in {
@@ -209,10 +211,11 @@ defm V_PK_LSHLREV_B16 : VOP3PInst<"v_pk_lshlrev_b16", VOP3P_Profile<VOP_V2I16_V2
 defm V_PK_ASHRREV_I16 : VOP3PInst<"v_pk_ashrrev_i16", VOP3P_Profile<VOP_V2I16_V2I16_V2I16>, cashr_rev_16>;
 defm V_PK_LSHRREV_B16 : VOP3PInst<"v_pk_lshrrev_b16", VOP3P_Profile<VOP_V2I16_V2I16_V2I16>, clshr_rev_16>;
 
-let SubtargetPredicate = HasPackedU64SingleSGPROps, SchedRW = [Write64Bit] in {
+let SubtargetPredicate = HasPackedU64SingleSGPROps, SchedRW = [Write64Bit],
+    GFX125xCompletion = CompletionDPOrCoreSide in {
 defm V_PK_SUB_NC_U64 : VOP3PInst<"v_pk_sub_nc_u64", V_PK_VOP2_I64_Profile, sub>;
 defm V_PK_LSHL_ADD_U64 : VOP3PInst<"v_pk_lshl_add_u64", V_PK_LSHL_ADD_U64_Profile>;
-} // End SubtargetPredicate = HasPackedU64SingleSGPROps, , SchedRW = [Write64Bit]
+} // End SubtargetPredicate = HasPackedU64SingleSGPROps, SchedRW = [Write64Bit], GFX125xCompletion = CompletionDPOrCoreSide
 } // End isReMaterializable = 1
 
 let SubtargetPredicate = HasVOP3PInsts in {
@@ -1630,11 +1633,12 @@ let isCommutable = 1, isReMaterializable = 1 in {
     defm V_MAX_BF16_PSEUDO : VOP3Inst <"v_max_bf16", VOP_BF16_BF16_BF16>;
   }
 
-  let SubtargetPredicate = HasPackedFP64SingleSGPROps, SchedRW = [WriteDouble] in {
+  let SubtargetPredicate = HasPackedFP64SingleSGPROps, SchedRW = [WriteDouble],
+      GFX125xCompletion = CompletionDP in {
     defm V_PK_FMA_F64 : VOP3PInst<"v_pk_fma_f64", V_PK_VOP3_F64_Profile, any_fma>;
     defm V_PK_MUL_F64 : VOP3PInst<"v_pk_mul_f64", V_PK_VOP2_F64_Profile, any_fmul>;
     defm V_PK_ADD_F64 : VOP3PInst<"v_pk_add_f64", V_PK_VOP2_F64_Profile, any_fadd>;
-  } // End SubtargetPredicate = HasPackedFP64SingleSGPROps, SchedRW = [WriteDouble]
+  } // End SubtargetPredicate = HasPackedFP64SingleSGPROps, SchedRW = [WriteDouble], GFX125xCompletion = CompletionDP
 } // End isCommutable = 1, isReMaterializable = 1
 
 // GFX950 v_pk_{add,mul}_f32: opsel[1:0] == 2'b10 is invalid. These patterns
@@ -1732,7 +1736,7 @@ class WMMAOpcodeMapping<Instruction TwoAddr, Instruction ThreeAddr> {
   Instruction Opcode3Addr = ThreeAddr;
   Predicate WaveSizePredicate;
   Predicate SubtargetPredicate;
-  field bit is_wmma_xdl;
+  field VALUCompletionGroup GFX125xCompletion;
 }
 
 class WMMAMappingTable : GenericTable {
@@ -2075,7 +2079,7 @@ class VOP3PWMMA_Profile<list<ValueType> ArgTy, bit _IsSWMMAC, int _IndexType,
 def WMMAInstInfoTable : GenericTable {
   let FilterClass = "WMMAInstInfo";
   let CppTypeName = "WMMAInstInfo";
-  let Fields = ["Opcode", "is_wmma_xdl", "HasMatrixScale", "CoExecVariant"];
+  let Fields = ["Opcode", "HasMatrixScale", "CoExecVariant"];
 
   let PrimaryKey = ["Opcode"];
   let PrimaryKeyName = "getWMMAInstInfoHelper";
@@ -2083,7 +2087,6 @@ def WMMAInstInfoTable : GenericTable {
 
 class WMMAInstInfo<VOP3PWMMA_Profile WMMAProfile> {
   Instruction Opcode = !cast<Instruction>(NAME);
-  bit is_wmma_xdl = 0;
   bit HasMatrixScale = WMMAProfile.HasMatrixScale;
   code CoExecVariant = WMMAProfile.CoExecVariant;
 }
@@ -2308,7 +2311,7 @@ multiclass WMMAInst_SrcFormats_mc<string OpName, string Profile> {
 }
 
 let WaveSizePredicate = isWave32 in {
-  let is_wmma_xdl = 1 in {
+  let GFX125xCompletion = CompletionXDL in {
     let SubtargetPredicate = HasWMMAN16Insts in {
       defm V_WMMA_F32_16X16X32_BF16_w32     : WMMAInstGFX12<"v_wmma_f32_16x16x32_bf16",     F32_BF16X32_WMMA_w32, "_w32">;
       defm V_WMMA_BF16_16X16X32_BF16_w32    : WMMAInstGFX12<"v_wmma_bf16_16x16x32_bf16",    BF16_BF16X32_WMMA_w32, "_w32">;
@@ -2364,20 +2367,22 @@ let WaveSizePredicate = isWave32 in {
       defm V_SWMMAC_F32_16X16X64_F16_w32      : SWMMACInstGFX12<"v_swmmac_f32_16x16x64_f16",      F32_F16X64_SWMMAC_w32, "_w32">;
       defm V_SWMMAC_F16_16X16X64_F16_w32      : SWMMACInstGFX12<"v_swmmac_f16_16x16x64_f16",      F16_F16X64_SWMMAC_w32, "_w32">;
     } // End SubtargetPredicate = HasSWMMACGfx1250Insts
-  } // End is_wmma_xdl = 1.
+  } // End GFX125xCompletion = CompletionXDL
 
   let SubtargetPredicate = isGFX125xOnly in {
     defm V_WMMA_F32_16X16X4_F32_w32       : WMMAInstGFX12<"v_wmma_f32_16x16x4_f32",       F32_F32_WMMA_w32, "_w32">;
 
-    let isConvergent = 1 in {
+    // LD_SCALE can decrement VA_VDST before an older XDL instruction.
+    let isConvergent = 1, GFX125xCompletion = CompletionUnordered in {
       defm V_WMMA_LD_SCALE_PAIRED_B32   : VOP3PInst<"v_wmma_ld_scale_paired_b32",   VOP_WMMA_LD_SCALE<i32, VCSrc_b32_Lo256>>;
       defm V_WMMA_LD_SCALE16_PAIRED_B64 : VOP3PInst<"v_wmma_ld_scale16_paired_b64", VOP_WMMA_LD_SCALE<i64, VCSrc_b64_Lo256>>;
-    } // End isConvergent = 1
+    } // End isConvergent = 1, GFX125xCompletion = CompletionUnordered
   } // End SubtargetPredicate = isGFX125xOnly
 
-  let SubtargetPredicate = HasGFX1251GEMMInsts in {
+  let SubtargetPredicate = HasGFX1251GEMMInsts,
+      GFX125xCompletion = CompletionDP in {
     defm V_WMMA_F64_16X16X4_F64_w32      : WMMAInstGFX12<"v_wmma_f64_16x16x4_f64",       F64_F64X4_WMMA_w32, "_w32">;
-  } // End SubtargetPredicate = HasGFX1251GEMMInsts
+  } // End SubtargetPredicate = HasGFX1251GEMMInsts, GFX125xCompletion = CompletionDP
 } // End WaveSizePredicate = isWave32
 
 let WaveSizePredicate = isWave32 in {
