@@ -12,37 +12,69 @@
 #include "PluginManager.h"
 #include "RuntimeState.h"
 #include "openacc.h"
+#include <shared_mutex>
 
-// OpenACC 3.4, sec. 2.3.1 "Modifying and Retrieving ICV Values"
-// Each host thread needs its own value, thus these are `thread_local`.
-//
-// The DeviceManager owns these ICVs and they should not be accessible outside
-// and are thus static.
 namespace llvm::acc::target::icv {
-/// OpenACC 3.4, sec. 2.3 "Internal Control Variables"
-/// "acc-current-device-num-var - controls which device of the selected type is
-/// used."
-static thread_local std::array<DeviceManagerTy::DeviceIdTy,
-                               NumConcreteDeviceTypes>
-    AccCurrentDeviceNumVar = {0};
-/// OpenACC 3.4, sec. 2.3 "Internal Control Variables"
-/// "acc-current-device-type-var - controls which type of device is used."
-/// No value stands for acc_device_default, which is the initial one.
-static thread_local std::optional<ConcreteDeviceType> AccCurrentDeviceTypeVar;
+/// The ICVs that select the device of a host thread.
+struct DeviceSelection {
+  /// OpenACC 3.4, sec. 2.3 "Internal Control Variables"
+  /// "acc-current-device-num-var - controls which device of the selected type
+  /// is used."
+  std::array<DeviceManagerTy::DeviceIdTy, NumConcreteDeviceTypes> DeviceNum =
+      {};
+  /// OpenACC 3.4, sec. 2.3 "Internal Control Variables"
+  /// "acc-current-device-type-var - controls which type of device is used."
+  /// No value stands for acc_device_default, which is the initial one.
+  std::optional<ConcreteDeviceType> DeviceType;
+};
+
+/// The selection of the calling thread.
+/// OpenACC 3.4, sec. 2.3.1 "Modifying and Retrieving ICV Values"
+/// Each host thread needs its own value, thus, the selection is `thread_local`.
+static thread_local DeviceSelection Selection;
+static thread_local bool SelectionInitialized = false;
+
+/// Whether this thread is the initial (or main) thread in the program.
+static thread_local bool IsInitialThread = false;
+
+/// The selection that new threads starts with. It follows the initial thread.
+static DeviceSelection InitialSelection;
+static std::shared_mutex InitialSelectionMutex;
+
 /// The device type to use when the default is asked for. Initially there is
 /// none. When the plugins get initialized we will set the default to one of the
 /// target device types we have available.
 static std::optional<ConcreteDeviceType> DefaultDeviceType;
 
+/// The selection of the calling thread.
+static DeviceSelection &selection() {
+  if (!SelectionInitialized) {
+    std::shared_lock<std::shared_mutex> Lock(InitialSelectionMutex);
+    Selection = InitialSelection;
+    SelectionInitialized = true;
+  }
+  return Selection;
+}
+
+/// Make the selection of the initial thread available for other threads to
+/// inherit.
+static void publishSelection() {
+  if (!IsInitialThread)
+    return;
+  std::unique_lock<std::shared_mutex> Lock(InitialSelectionMutex);
+  InitialSelection = Selection;
+}
+
 /// The current device number of a concrete device type.
 static DeviceManagerTy::DeviceIdTy &currentDeviceNum(ConcreteDeviceType Type) {
-  return AccCurrentDeviceNumVar[getIndex(Type)];
+  return selection().DeviceNum[getIndex(Type)];
 }
 
 /// The device type that the current thread uses: the one it selected, or the
 /// default one. None if there are no devices.
 static std::optional<ConcreteDeviceType> currentDeviceType() {
-  return AccCurrentDeviceTypeVar ? AccCurrentDeviceTypeVar : DefaultDeviceType;
+  const DeviceSelection &Current = selection();
+  return Current.DeviceType ? Current.DeviceType : DefaultDeviceType;
 }
 
 } // namespace llvm::acc::target::icv
@@ -56,8 +88,7 @@ using namespace llvm::acc::target;
 /// The concrete device type that \p DeviceType stands for, if there is one.
 /// acc_device_default is the default device type and acc_device_current the
 /// device type of the current thread, so there is none if there are no devices
-/// at all. acc_device_none, acc_device_host and acc_device_not_host never
-/// stand for a concrete device type. What they mean is up to the caller.
+/// at all.
 static std::optional<ConcreteDeviceType> resolve(acc_device_t DeviceType) {
   switch (DeviceType) {
   case acc_device_default:
@@ -82,6 +113,7 @@ DeviceManagerTy::getSingleDeviceTypeMap(ConcreteDeviceType Type) {
 }
 
 void DeviceManagerTy::init() {
+  icv::IsInitialThread = true;
   refreshDeviceMapping(/*UpdateDeviceType=*/true);
   for (const StringEnvar *Env : {&AccDeviceTypeEnv, &AccDeviceNumEnv})
     if (Env->isPresent())
@@ -112,7 +144,7 @@ void DeviceManagerTy::refreshDeviceMapping(bool UpdateDeviceType) {
 
   if (UpdateDeviceType) {
     // Set the default current device type to a device we have available in the
-    // below order of priority.  Without any device, there is no default device
+    // below order of priority. Without any device, there is no default device
     // type and device operations fail with an error.
     icv::DefaultDeviceType = std::nullopt;
     for (const ConcreteDeviceTypeInfo &Info : ConcreteDeviceTypes) {
@@ -159,15 +191,15 @@ int DeviceManagerTy::getDeviceNum(acc_device_t DeviceType) {
 void DeviceManagerTy::dumpICVs() {
   ODBG_OS([&](llvm::raw_ostream &OS) {
     OS << "acc-current-device-type="
-       << (icv::AccCurrentDeviceTypeVar
-               ? toAccDeviceType(*icv::AccCurrentDeviceTypeVar)
+       << (icv::selection().DeviceType
+               ? toAccDeviceType(*icv::selection().DeviceType)
                : acc_device_default)
        << ", default device type="
        << (icv::DefaultDeviceType ? toAccDeviceType(*icv::DefaultDeviceType)
                                   : acc_device_none)
        << ", acc-current-device-num={";
     for (const ConcreteDeviceTypeInfo &Info : ConcreteDeviceTypes)
-      OS << (&Info == ConcreteDeviceTypes.begin() ? "" : ", ") << Info.AccType
+      OS << (&Info == &*ConcreteDeviceTypes.begin() ? "" : ", ") << Info.AccType
          << ":" << icv::currentDeviceNum(Info.Type);
     OS << "}";
   });
@@ -198,13 +230,6 @@ void DeviceManagerTy::checkAndSetDeviceNum(ConcreteDeviceType Type, int DevNum,
   icv::currentDeviceNum(Type) = DevNum;
 }
 
-void DeviceManagerTy::setAllDeviceNum(int DevNum) {
-  for (const ConcreteDeviceTypeInfo &Info : ConcreteDeviceTypes)
-    if (Info.Type != ConcreteDeviceType::host)
-      checkAndSetDeviceNum(Info.Type, DevNum, /*IgnoreNonExistent=*/true);
-  dumpICVs();
-}
-
 void DeviceManagerTy::setDeviceNum(acc_device_t DeviceType, int DevNum) {
   // OpenACC 3.4, sec. 3.2.4 and 2.14.3: If the value of the device number is
   // negative, the runtime will revert to its default behavior, which is
@@ -214,9 +239,13 @@ void DeviceManagerTy::setDeviceNum(acc_device_t DeviceType, int DevNum) {
 
   // If the value of the device type is zero, or the device_type clause of the
   // set directive does not appear, the selected device number will be used for
-  // all device types.
+  // all accelerator device types.
   if (DeviceType == acc_device_none) {
-    setAllDeviceNum(DevNum);
+    for (const ConcreteDeviceTypeInfo &Info : ConcreteDeviceTypes)
+      if (Info.Type != ConcreteDeviceType::host)
+        checkAndSetDeviceNum(Info.Type, DevNum, /*IgnoreNonExistent=*/true);
+    icv::publishSelection();
+    dumpICVs();
     return;
   }
 
@@ -234,6 +263,7 @@ void DeviceManagerTy::setDeviceNum(acc_device_t DeviceType, int DevNum) {
     REPORT_FATAL() << "Cannot select device " << DevNum
                    << " of the device type " << DeviceType;
   checkAndSetDeviceNum(*Type, DevNum);
+  icv::publishSelection();
   dumpICVs();
 }
 
@@ -246,7 +276,7 @@ acc_device_t DeviceManagerTy::getDeviceType() {
 void DeviceManagerTy::setDeviceType(acc_device_t DeviceType) {
   // The device types that do not name a device type select the default one.
   if (DeviceType == acc_device_none || DeviceType == acc_device_default) {
-    icv::AccCurrentDeviceTypeVar = std::nullopt;
+    icv::selection().DeviceType = std::nullopt;
   } else {
     // A set of types, as acc_device_not_host and acc_device_current, cannot be
     // selected.
@@ -256,8 +286,9 @@ void DeviceManagerTy::setDeviceType(acc_device_t DeviceType) {
     std::optional<ConcreteDeviceType> Type = toConcreteDeviceType(DeviceType);
     if (!Type || getSingleDeviceTypeMap(*Type).empty())
       REPORT_FATAL() << "There are no devices of type " << DeviceType;
-    icv::AccCurrentDeviceTypeVar = Type;
+    icv::selection().DeviceType = Type;
   }
+  icv::publishSelection();
   dumpICVs();
 }
 
