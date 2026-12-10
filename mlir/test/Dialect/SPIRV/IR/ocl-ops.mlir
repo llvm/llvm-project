@@ -929,6 +929,90 @@ func.func @atan2(%arg0 : vector<4xf16>, %arg1 : vector<4xf16>) -> () {
 // -----
 
 //===----------------------------------------------------------------------===//
+// spirv.CL.frexp
+//===----------------------------------------------------------------------===//
+
+func.func @frexp(%arg0 : f32, %arg1 : !spirv.ptr<i32, Function>) -> () {
+  // CHECK: {{%.*}} = spirv.CL.frexp {{%.*}}, {{%.*}} : f32, !spirv.ptr<i32, Function> -> f32
+  %0 = spirv.CL.frexp %arg0, %arg1 : f32, !spirv.ptr<i32, Function> -> f32
+  return
+}
+
+// -----
+
+func.func @frexp_vec(%arg0 : vector<3xf64>, %arg1 : !spirv.ptr<vector<3xi32>, Workgroup>) -> () {
+  // CHECK: {{%.*}} = spirv.CL.frexp {{%.*}}, {{%.*}} : vector<3xf64>, !spirv.ptr<vector<3xi32>, Workgroup> -> vector<3xf64>
+  %0 = spirv.CL.frexp %arg0, %arg1 : vector<3xf64>, !spirv.ptr<vector<3xi32>, Workgroup> -> vector<3xf64>
+  return
+}
+
+// -----
+
+func.func @frexp_wrong_operand_type(%arg0 : i32, %arg1 : !spirv.ptr<i32, Function>) -> () {
+  // expected-error @+1 {{op operand #0 must be 16/32/64-bit float or fixed-length vector of 16/32/64-bit float values}}
+  %0 = spirv.CL.frexp %arg0, %arg1 : i32, !spirv.ptr<i32, Function> -> i32
+  return
+}
+
+// -----
+
+func.func @frexp_exp_not_pointer(%arg0 : f32, %arg1 : i32) -> () {
+  // expected-error @+1 {{op operand #1 must be any SPIR-V pointer type, but got 'i32'}}
+  %0 = spirv.CL.frexp %arg0, %arg1 : f32, i32 -> f32
+  return
+}
+
+// -----
+
+func.func @frexp_wrong_result_type(%arg0 : f32, %arg1 : !spirv.ptr<i32, Function>) -> () {
+  // expected-error @+1 {{op failed to verify that all of {x, result} have same type}}
+  %0 = spirv.CL.frexp %arg0, %arg1 : f32, !spirv.ptr<i32, Function> -> f64
+  return
+}
+
+// -----
+
+func.func @frexp_float_pointee(%arg0 : f32, %arg1 : !spirv.ptr<f32, Function>) -> () {
+  // expected-error @+1 {{op exp must point to a 32-bit integer scalar or vector with the same number of components as x}}
+  %0 = spirv.CL.frexp %arg0, %arg1 : f32, !spirv.ptr<f32, Function> -> f32
+  return
+}
+
+// -----
+
+func.func @frexp_i64_pointee(%arg0 : f64, %arg1 : !spirv.ptr<i64, Function>) -> () {
+  // expected-error @+1 {{op exp must point to a 32-bit integer scalar or vector with the same number of components as x}}
+  %0 = spirv.CL.frexp %arg0, %arg1 : f64, !spirv.ptr<i64, Function> -> f64
+  return
+}
+
+// -----
+
+func.func @frexp_vector_pointee_for_scalar(%arg0 : f32, %arg1 : !spirv.ptr<vector<2xi32>, Function>) -> () {
+  // expected-error @+1 {{op exp must point to a 32-bit integer scalar or vector with the same number of components as x}}
+  %0 = spirv.CL.frexp %arg0, %arg1 : f32, !spirv.ptr<vector<2xi32>, Function> -> f32
+  return
+}
+
+// -----
+
+func.func @frexp_wrong_pointee_count(%arg0 : vector<3xf32>, %arg1 : !spirv.ptr<vector<2xi32>, Function>) -> () {
+  // expected-error @+1 {{op exp must point to a 32-bit integer scalar or vector with the same number of components as x}}
+  %0 = spirv.CL.frexp %arg0, %arg1 : vector<3xf32>, !spirv.ptr<vector<2xi32>, Function> -> vector<3xf32>
+  return
+}
+
+// -----
+
+func.func @frexp_invalid_UniformConstant(%arg0 : f32, %arg1 : !spirv.ptr<i32, UniformConstant>) -> () {
+  // expected-error @+1 {{op failed to verify that `exp` points to CrossWorkgroup or Workgroup or Function or Generic storage}}
+  %0 = spirv.CL.frexp %arg0, %arg1 : f32, !spirv.ptr<i32, UniformConstant> -> f32
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
 // spirv.CL.ilogb
 //===----------------------------------------------------------------------===//
 
@@ -1369,7 +1453,7 @@ func.func @sincos_Generic(%x: f32, %p: !spirv.ptr<f32, Generic>) {
 // -----
 
 func.func @sincos_invalid_UniformConstant(%x: f32, %p: !spirv.ptr<f32, UniformConstant>) {
-  // expected-error @+1 {{cosval must point to CrossWorkgroup, Workgroup, Function, or Generic storage}}
+  // expected-error @+1 {{op failed to verify that `cosval` points to CrossWorkgroup or Workgroup or Function or Generic storage}}
   %0 = spirv.CL.sincos %x, %p : f32, !spirv.ptr<f32, UniformConstant> -> f32
   return
 }
@@ -1377,7 +1461,7 @@ func.func @sincos_invalid_UniformConstant(%x: f32, %p: !spirv.ptr<f32, UniformCo
 // -----
 
 func.func @sincos_invalid_Private(%x: f32, %p: !spirv.ptr<f32, Private>) {
-  // expected-error @+1 {{cosval must point to CrossWorkgroup, Workgroup, Function, or Generic storage}}
+  // expected-error @+1 {{op failed to verify that `cosval` points to CrossWorkgroup or Workgroup or Function or Generic storage}}
   %0 = spirv.CL.sincos %x, %p : f32, !spirv.ptr<f32, Private> -> f32
   return
 }

@@ -785,6 +785,8 @@ CIRGenTypes::clangCallConvToCIRCallConv(clang::CallingConv cc) {
     if (cgm.getTriple().isSPIROrSPIRV())
       return cir::CallingConv::SpirFunction;
     return cir::CallingConv::C;
+  case CC_PreserveNone:
+    return cir::CallingConv::PreserveNone;
   case CC_DeviceKernel:
     return cgm.getTargetCIRGenInfo().getDeviceKernelCallingConv();
   case CC_AArch64VectorCall:

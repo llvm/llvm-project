@@ -1,5 +1,5 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fexperimental-relative-c++-abi-vtables -fclangir -emit-cir %s -o %t.cir
-// RUN: FileCheck --check-prefix=CIR --input-file=%t.cir %s
+// RUN: FileCheck --check-prefix=CIR --input-file=%t.cir %s --implicit-check-not=sanitizer_metadata
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fexperimental-relative-c++-abi-vtables -fclangir -emit-llvm %s -o %t-cir.ll
 // RUN: FileCheck --input-file=%t-cir.ll --check-prefix=LLVM %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fexperimental-relative-c++-abi-vtables -emit-llvm %s -o %t.ll
@@ -24,6 +24,12 @@
 // RUN: FileCheck --input-file=%t-nortti-cir.ll --check-prefix=NORTTI %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fno-rtti -fexperimental-relative-c++-abi-vtables -emit-llvm %s -o %t-nortti.ll
 // RUN: FileCheck --input-file=%t-nortti.ll --check-prefix=NORTTI %s
+// RUN: %clang_cc1 -triple aarch64-unknown-linux-gnu -fexperimental-relative-c++-abi-vtables -fsanitize=hwaddress -fclangir -emit-cir %s -o %t-hwasan.cir
+// RUN: FileCheck --input-file=%t-hwasan.cir --check-prefix=HWASAN %s
+// RUN: %clang_cc1 -triple aarch64-unknown-linux-gnu -fsanitize=hwaddress -fclangir -emit-cir %s -o %t-hwasan-std.cir
+// RUN: FileCheck --input-file=%t-hwasan-std.cir --check-prefix=NOHWASAN %s
+// RUN: %clang_cc1 -triple aarch64-unknown-linux-gnu -fexperimental-relative-c++-abi-vtables -fsanitize=address -fclangir -emit-cir %s -o %t-asan.cir
+// RUN: FileCheck --input-file=%t-asan.cir --check-prefix=NOHWASAN %s
 
 
 struct A {
@@ -105,6 +111,16 @@ struct G : A {
   void f() override;
 };
 void G::f() {}
+
+// X has a construction vtable for its base W, which has a virtual base.
+struct W : virtual V {
+  W();
+};
+struct X : W {
+  X();
+};
+W::W() {}
+X::X() {}
 
 // CIR: @_ZTV1A = #cir.vtable<{#cir.const_array<[#cir.vtable_offset<0> : !cir.vtable_entry, #cir.global_view<@_ZTI1A> : !cir.vtable_entry, #cir.global_view<@_ZN1A1fEv> : !cir.vtable_entry, #cir.global_view<@__cxa_pure_virtual> : !cir.vtable_entry]> : !cir.array<!cir.vtable_entry x 4>}, address_points = [#cir.address_point<index = 0, offset = 2>]>
 
@@ -221,3 +237,18 @@ void G::f() {}
 // NORTTI-DAG: @_ZTV1A = unnamed_addr alias { [4 x i32] }, ptr @_ZTV1A.local
 // NORTTI-DAG: @_ZTV1B = unnamed_addr alias { [3 x i32] }, ptr @_ZTV1B.local
 // NORTTI-DAG: @_ZTV1D = linkonce_odr unnamed_addr alias { [5 x i32], [5 x i32] }, ptr @_ZTV1D.local
+
+// With hwasan the vtables are not instrumented, as the tag in the pointer to
+// one could fail the overflow check of the 32-bit offsets in it. That includes
+// the vtables with a local name, the ones that are not external, and the
+// construction vtables.
+// HWASAN-DAG: @_ZTV1A = {{.*}} sanitizer_metadata<no_hw_address = true>
+// HWASAN-DAG: @_ZTV1D = {{.*}} sanitizer_metadata<no_hw_address = true>
+// HWASAN-DAG: @_ZTVN12_GLOBAL__N_11EE = {{.*}} sanitizer_metadata<no_hw_address = true>
+// HWASAN-DAG: @_ZTC1X0_1W = {{.*}} sanitizer_metadata<no_hw_address = true>
+// The type_info is not one of them.
+// HWASAN-NOT: @_ZTI1A = {{.*}} sanitizer_metadata
+
+// Without hwasan, or when the vtables are not relative, nothing is excluded
+// from the sanitizers.
+// NOHWASAN-NOT: sanitizer_metadata
