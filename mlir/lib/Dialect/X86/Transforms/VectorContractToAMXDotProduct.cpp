@@ -43,20 +43,6 @@ static Value collapseInnerDims(OpBuilder &builder, Location loc, Value input) {
   return memref::CollapseShapeOp::create(builder, loc, input, reassociation);
 }
 
-// Check if a vector.contract operand has a memref read source.
-static bool isReadSrcMemref(Value operand) {
-  Operation *defOp = operand.getDefiningOp();
-  if (!defOp)
-    return false;
-
-  Value srcBuff;
-  llvm::TypeSwitch<Operation *>(operand.getDefiningOp())
-      .Case<TransferReadOp, LoadOp>(
-          [&](auto readOp) { srcBuff = readOp.getOperand(0); });
-
-  return srcBuff && isa<MemRefType>(srcBuff.getType());
-}
-
 // Check if a vector.contract operand reads whole VNNI groups: the memref's
 // static innermost dim is the VNNI factor and the read starts at its origin.
 static bool isVnniOperandRead(Value operand, int64_t vnni) {
@@ -171,51 +157,9 @@ static LogicalResult validateContractOps(OpBuilder &rewriter,
       return failure();
   }
 
-  if (!contractionUsersAfterYield(contractOp.getResult()))
-    return failure();
-
-  VectorType accTy = dyn_cast<VectorType>(contractOp.getAccType());
-  if (!accTy)
-    return failure();
-
-  // The Accumulator dims should be 16 or 1. Like <1x16x16> or <16x16>.
-  ArrayRef<int64_t> accShape = accTy.getShape();
-  SmallVector<int64_t> nonUnitDimAcc;
-  llvm::copy_if(accShape, std::back_inserter(nonUnitDimAcc),
-                [](int64_t dim) { return (dim != 16 && dim != 1); });
-
-  if (nonUnitDimAcc.size() != 0)
-    return failure();
-
-  // The LHS dims should be 16 or vnni or 1. Like <1x16x16x2> or
-  // <16x16x4>. The vnni dims should be 2 or 4.
-  VectorType lhsTy = contractOp.getLhsType();
-  ArrayRef<int64_t> lhsShape = lhsTy.getShape();
-  SmallVector<int64_t> nonUnitDimLhs;
-  llvm::copy_if(lhsShape, std::back_inserter(nonUnitDimLhs),
-                [](int64_t dim) { return (dim != 16 && dim != 1); });
-
-  if (nonUnitDimLhs.size() != 1)
-    return failure();
-
-  if (nonUnitDimLhs[0] != blockingFactor)
-    return failure();
-
-  // The RHS dims should be 16 or vnni or 1. Like <1x16x16x2> or
-  // <16x16x4>. The vnni dims should be 2 or 4.
-  VectorType rhsTy = contractOp.getRhsType();
-  ArrayRef<int64_t> rhsShape = rhsTy.getShape();
-  llvm::SmallVector<int64_t> nonUnitDimRhs;
-  llvm::copy_if(rhsShape, std::back_inserter(nonUnitDimRhs),
-                [](int64_t dim) { return (dim != 16 && dim != 1); });
-
-  if (nonUnitDimRhs.size() != 1)
-    return failure();
-
-  if (nonUnitDimRhs[0] != blockingFactor)
-    return failure();
-
-  return success();
+  // The acc is a 16x16 tile, like <1x16x16>, and the LHS/RHS have one more
+  // dim, like <1x16x16x2> or <16x16x4>.
+  return validateContractTiles(contractOp, blockingFactor);
 }
 
 // Traces an accumulator back through the iter_args of the given loops and
@@ -469,62 +413,6 @@ createTiledDp(OpBuilder &rewriter, Location loc,
   return accumulators;
 }
 
-static SmallVector<Value> createTileZeros(OpBuilder &rewriter, Location loc,
-                                          Type opType, scf::ForOp outerLoop,
-                                          int64_t size) {
-  OpBuilder::InsertionGuard guard(rewriter);
-  rewriter.setInsertionPoint(outerLoop);
-
-  SmallVector<Value> loopItrArgs;
-  auto zeroTileType = amx::TileType::get({16, 16}, opType);
-
-  for (int i = 0; i < size; i++) {
-    auto zeroTile = amx::TileZeroOp::create(rewriter, loc, zeroTileType);
-    loopItrArgs.push_back(zeroTile);
-  }
-  return loopItrArgs;
-}
-
-// Find memref source and indices of the accumulator tile for an AMX
-// contraction. Returns nullopt if the access is not suitable for AMX tile
-// load/store.
-static std::optional<std::pair<Value, SmallVector<Value>>>
-getAccTileAccess(Operation *op) {
-  if (!op)
-    return std::nullopt;
-
-  Value base;
-  VectorType vecTy;
-  ValueRange indices;
-  if (auto transfer = dyn_cast<VectorTransferOpInterface>(op)) {
-    if (transfer.getMask() || transfer.hasOutOfBoundsDim() ||
-        !transfer.getPermutationMap().isMinorIdentity())
-      return std::nullopt;
-    base = transfer.getBase();
-    vecTy = transfer.getVectorType();
-    indices = transfer.getIndices();
-  } else if (auto load = dyn_cast<vector::LoadOp>(op)) {
-    base = load.getBase();
-    vecTy = load.getVectorType();
-    indices = load.getIndices();
-  } else if (auto store = dyn_cast<vector::StoreOp>(op)) {
-    base = store.getBase();
-    vecTy = store.getVectorType();
-    indices = store.getIndices();
-  } else {
-    return std::nullopt;
-  }
-
-  auto memrefTy = dyn_cast<MemRefType>(base.getType());
-  ArrayRef<int64_t> shape = vecTy.getShape();
-  if (!memrefTy || memrefTy.getRank() < 2 || !memrefTy.isLastDimUnitStride() ||
-      shape.size() < 2 || shape.end()[-1] != 16 || shape.end()[-2] != 16 ||
-      llvm::any_of(shape.drop_back(2), [](int64_t d) { return d != 1; }))
-    return std::nullopt;
-
-  return std::make_pair(base, SmallVector<Value>(indices));
-}
-
 // Returns the accumulator read and result write for each contraction if the
 // accumulator can be updated in place through direct AMX tile accesses.
 // If writeOnly is true, only the result writes are considered, and the read
@@ -539,7 +427,7 @@ getInPlaceAccAccesses(ArrayRef<vector::ContractionOp> ops, bool writeOnly) {
       return {std::nullopt, std::nullopt};
     Operation *write = *result.user_begin();
     if (!isa<vector::TransferWriteOp, vector::StoreOp>(write) ||
-        write->getOperand(0) != result || !getAccTileAccess(write))
+        write->getOperand(0) != result || !getTileAccess(write))
       return {std::nullopt, std::nullopt};
     writes.push_back(write);
 
@@ -547,7 +435,7 @@ getInPlaceAccAccesses(ArrayRef<vector::ContractionOp> ops, bool writeOnly) {
       continue;
 
     Operation *read = traceToVectorReadLikeParentOperation(op.getAcc());
-    if (!read || !getAccTileAccess(read))
+    if (!read || !getTileAccess(read))
       return {std::nullopt, std::nullopt};
     reads.push_back(read);
   }
@@ -566,7 +454,7 @@ static SmallVector<Value> createAccTileLoads(OpBuilder &rewriter, Location loc,
   auto tileType = amx::TileType::get({16, 16}, opType);
   SmallVector<Value> tiles;
   for (Operation *read : reads) {
-    auto [base, indices] = *getAccTileAccess(read);
+    auto [base, indices] = *getTileAccess(read);
     tiles.push_back(
         amx::TileLoadOp::create(rewriter, loc, tileType, base, indices));
   }
@@ -631,14 +519,9 @@ createLoops(OpBuilder &rewriter, Location loc, Value lowerBound,
       rewriter, loc, lowerBound, upperBound, step, loopItrArgs,
       [&](OpBuilder &rewriterNewInnerLoop, Location locNewInnerLoop,
           Value ivNewInnerLoop, ValueRange iterArgsNewInnerLoop) {
-        IRMapping mapping;
-        if (outerLoop)
-          if (auto pos = getIndexPosition(contractOp.getLhs(), outerLoop))
-            mapping.map(vectorOpLhs->getOperand(*pos + 1), ivOuterLoop);
-
-        if (auto pos = getIndexPosition(contractOp.getLhs(), innerLoop))
-          mapping.map(vectorOpLhs->getOperand(*pos + 1), ivNewInnerLoop);
-        auto lhsClone = rewriterNewInnerLoop.clone(*vectorOpLhs, mapping);
+        Value matA = cloneOperandSource(rewriterNewInnerLoop, vectorOpLhs,
+                                        contractOp.getLhs(), outerLoop,
+                                        ivOuterLoop, innerLoop, ivNewInnerLoop);
 
         Value indxToStoreInBuffer = c0;
         Value indxToLoadFromBuffer = c0;
@@ -696,31 +579,9 @@ createLoops(OpBuilder &rewriter, Location loc, Value lowerBound,
             }
           }
         }
-        IRMapping rhsMapping;
-
-        Value matB;
-        Operation *rhsOp = vectorOpRhs;
-
-        // Clone for the subview type operations
-        if (rhsOp->getNumOperands() > 0) {
-
-          auto mapIv = [&](scf::ForOp loop, Value iv) {
-            std::optional<unsigned> pos =
-                getIndexPosition(contractOp.getRhs(), loop);
-            if (pos && *pos + 1 < rhsOp->getNumOperands())
-              rhsMapping.map(rhsOp->getOperand(*pos + 1), iv);
-          };
-          if (outerLoop)
-            mapIv(outerLoop, ivOuterLoop);
-          mapIv(innerLoop, ivNewInnerLoop);
-
-          auto rhsClone = rewriterNewInnerLoop.clone(*rhsOp, rhsMapping);
-          matB = rhsClone->getResult(0);
-
-        } else {
-          // The mat B is of kind 'memref.get_global @__constant'
-          matB = rhsOp->getResult(0);
-        }
+        Value matB = cloneOperandSource(rewriterNewInnerLoop, vectorOpRhs,
+                                        contractOp.getRhs(), outerLoop,
+                                        ivOuterLoop, innerLoop, ivNewInnerLoop);
 
         if (!isVnni) {
           if (outerLoop) {
@@ -750,9 +611,9 @@ createLoops(OpBuilder &rewriter, Location loc, Value lowerBound,
         }
         // compute tiled dot-product
         SmallVector<Value> accumulators = createTiledDp(
-            rewriter, locNewInnerLoop, ops, lhsClone->getResult(0), matB,
-            ipType, opType, iterArgsNewInnerLoop, blockingFactor, isVnni,
-            packedBuffer, pack, indxToStoreInBuffer, indxToLoadFromBuffer);
+            rewriter, locNewInnerLoop, ops, matA, matB, ipType, opType,
+            iterArgsNewInnerLoop, blockingFactor, isVnni, packedBuffer, pack,
+            indxToStoreInBuffer, indxToLoadFromBuffer);
 
         scf::YieldOp::create(rewriterNewInnerLoop, locNewInnerLoop,
                              accumulators);
@@ -909,8 +770,8 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
       return rewriter.notifyMatchFailure(
           contractOp, "The accumulator read is in different block.");
 
-    if (!(isReadSrcMemref(contractOp.getLhs()) &&
-          isReadSrcMemref(contractOp.getRhs())))
+    if (!getReadSourceMemref(contractOp.getLhs()) ||
+        !getReadSourceMemref(contractOp.getRhs()))
       return rewriter.notifyMatchFailure(
           contractOp, "The LHS or RHS src is not a MemRef type.");
 
@@ -928,7 +789,7 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
     if (accReadOp->getBlock() == contractOp->getBlock() &&
         resultBlock == contractOp->getBlock()) {
 
-      if (!isReadSrcMemref(contractOp.getAcc()))
+      if (!getReadSourceMemref(contractOp.getAcc()))
         return rewriter.notifyMatchFailure(contractOp,
                                            "The ACC src is not a MemRef type.");
 
@@ -1122,11 +983,7 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
           rewriter, loc, vectorType, resultBuffer, ValueRange{c0, c0}, padding,
           map, inBounds);
 
-      Value resultOp = contractionUsersAfterYield(contractOp.getResult());
-      if (auto vecType = dyn_cast<VectorType>(resultOp.getType()))
-        vecRow = vector::ShapeCastOp::create(rewriter, loc, vecType, vecRow);
-
-      rewriter.replaceAllUsesWith(resultOp, vecRow);
+      replaceContractResult(rewriter, loc, contractOp, vecRow);
       return success();
     }
 
@@ -1135,33 +992,11 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
     // reduction loop.
     // TODOs: Re-factor 2a and 2b.
     SmallVector<scf::ForOp> loopLists;
-    Operation *current = contractOp;
-    while (true) {
-      Operation *parent = current->getParentOfType<scf::ForOp>();
+    if (failed(getReductionLoops(contractOp, resultBlock, loopLists)))
+      return rewriter.notifyMatchFailure(
+          contractOp, "Accumulator read and contract op not within scf.for op");
 
-      if (!parent) {
-        // The accumulator initialization can be hoisted above an enclosing
-        // parallel region (scf.parallel/scf.forall) when the register tile
-        // matches the problem size and the M/N register loops fold away. In
-        // that case the reduction loop(s) collected so far are still valid to
-        // rewrite, so stop climbing instead of bailing out.
-        if (!loopLists.empty())
-          break;
-        return rewriter.notifyMatchFailure(
-            contractOp,
-            "Accumulator read and contract op not within scf.for op");
-      }
-
-      loopLists.push_back(dyn_cast<scf::ForOp>(parent));
-
-      if (resultBlock == parent->getBlock()) {
-        break;
-      }
-
-      current = parent;
-    }
-
-    if (loopLists.size() > 2 || loopLists.size() == 0)
+    if (loopLists.size() > 2)
       return rewriter.notifyMatchFailure(
           contractOp, "Rewrite is supported until reduction loop depth of 2.");
 
@@ -1178,17 +1013,8 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
       return rewriter.notifyMatchFailure(contractOp,
                                          "Failed to get the RHS src.");
     auto [srcBuffRhs, indicesRhs] = *srcIndxRhs;
-    Operation *vectorOpLhs;
-    llvm::TypeSwitch<Operation *>(contractOp.getLhs().getDefiningOp())
-        .Case<TransferReadOp, LoadOp>([&](auto readOp) {
-          vectorOpLhs = readOp.getBase().getDefiningOp();
-        });
-
-    Operation *vectorOpRhs;
-    llvm::TypeSwitch<Operation *>(contractOp.getRhs().getDefiningOp())
-        .Case<TransferReadOp, LoadOp>([&](auto readOp) {
-          vectorOpRhs = readOp.getBase().getDefiningOp();
-        });
+    Operation *vectorOpLhs = srcBuffLhs.getDefiningOp();
+    Operation *vectorOpRhs = srcBuffRhs.getDefiningOp();
 
     if (!vectorOpLhs || !vectorOpRhs)
       return rewriter.notifyMatchFailure(
@@ -1560,7 +1386,7 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
       // zero-initialized: store each one where its contraction result was
       // written.
       for (auto [i, write] : llvm::enumerate(*inPlaceAccWrites)) {
-        auto [base, indices] = *getAccTileAccess(write);
+        auto [base, indices] = *getTileAccess(write);
         rewriter.setInsertionPoint(write);
         amx::TileStoreOp::create(rewriter, write->getLoc(), base, indices,
                                  newLoop.getResult(i));
@@ -1731,17 +1557,8 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
     }
 
     // Replace use of vector.contract with dot-products.
-    for (size_t i = 0; i < ops.size(); i++) {
-      vector::ContractionOp contOp = ops[i];
-      Value vecRow = writeResults[i];
-
-      Value resultWriteOp = contractionUsersAfterYield(contOp.getResult());
-      if (auto vecType = dyn_cast<VectorType>(resultWriteOp.getType()))
-        vecRow = vector::ShapeCastOp::create(rewriter, loc, vecType,
-                                             writeResults[i]);
-
-      rewriter.replaceAllUsesWith(resultWriteOp, vecRow);
-    }
+    for (auto [op, result] : llvm::zip(ops, writeResults))
+      replaceContractResult(rewriter, loc, op, result);
 
     return success();
   }

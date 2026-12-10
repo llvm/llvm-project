@@ -41,55 +41,12 @@ static Operation *getDirectResultWrite(vector::ContractionOp op) {
     return nullptr;
 
   Operation *write = *result.user_begin();
-  if (getMaskingOpOrSelf(write) != write)
-    return nullptr;
-
-  Value base;
-  VectorType vecTy;
-  if (auto transfer = dyn_cast<vector::TransferWriteOp>(write)) {
-    if (transfer.getMask() || transfer.hasOutOfBoundsDim() ||
-        !transfer.getPermutationMap().isMinorIdentity())
-      return nullptr;
-    base = transfer.getBase();
-    vecTy = transfer.getVectorType();
-  } else if (auto store = dyn_cast<vector::StoreOp>(write)) {
-    base = store.getBase();
-    vecTy = store.getVectorType();
-  } else {
-    return nullptr;
-  }
-
-  if (write->getOperand(0) != result)
-    return nullptr;
-
-  auto memrefTy = dyn_cast<MemRefType>(base.getType());
-  ArrayRef<int64_t> shape = vecTy.getShape();
-  if (!memrefTy || memrefTy.getRank() < 2 || !memrefTy.isLastDimUnitStride() ||
-      shape.size() < 2 || shape.end()[-1] != 16 || shape.end()[-2] != 16 ||
-      llvm::any_of(shape.drop_back(2), [](int64_t d) { return d != 1; }))
+  if (getMaskingOpOrSelf(write) != write ||
+      !isa<vector::TransferWriteOp, vector::StoreOp>(write) ||
+      write->getOperand(0) != result || !getTileAccess(write))
     return nullptr;
 
   return write;
-}
-
-// Returns the memref read by a transfer_read/load operand, or null.
-static Value getSourceBuffer(Value operand) {
-  Operation *defOp = operand.getDefiningOp();
-  if (!defOp)
-    return nullptr;
-
-  Value srcBuff;
-  llvm::TypeSwitch<Operation *>(defOp).Case<TransferReadOp, LoadOp>(
-      [&](auto readOp) { srcBuff = readOp.getBase(); });
-  return srcBuff;
-}
-
-// Returns the dims that are neither unit nor the 16-wide tile size.
-static SmallVector<int64_t> getNonTileNonUnitDims(VectorType type) {
-  SmallVector<int64_t> dims;
-  llvm::copy_if(type.getShape(), std::back_inserter(dims),
-                [](int64_t dim) { return dim != 16 && dim != 1; });
-  return dims;
 }
 
 // Checks that a contraction reads from the expected buffers, has a single
@@ -97,49 +54,11 @@ static SmallVector<int64_t> getNonTileNonUnitDims(VectorType type) {
 static LogicalResult validateContractOp(vector::ContractionOp contractOp,
                                         int64_t kDim, Value srcBuffLhs,
                                         Value srcBuffRhs) {
-  if (getSourceBuffer(contractOp.getLhs()) != srcBuffLhs ||
-      getSourceBuffer(contractOp.getRhs()) != srcBuffRhs)
+  if (getReadSourceMemref(contractOp.getLhs()) != srcBuffLhs ||
+      getReadSourceMemref(contractOp.getRhs()) != srcBuffRhs)
     return failure();
 
-  if (!contractionUsersAfterYield(contractOp.getResult()))
-    return failure();
-
-  auto accTy = dyn_cast<VectorType>(contractOp.getAccType());
-  if (!accTy || !getNonTileNonUnitDims(accTy).empty())
-    return failure();
-
-  // Flat i8/f8 operands have K == 16, so no extra dim is expected.
-  auto hasValidKDim = [&](VectorType type) {
-    SmallVector<int64_t> dims = getNonTileNonUnitDims(type);
-    if (kDim == 16)
-      return dims.empty();
-    return dims.size() == 1 && dims[0] == kDim;
-  };
-
-  if (!hasValidKDim(contractOp.getLhsType()) ||
-      !hasValidKDim(contractOp.getRhsType()))
-    return failure();
-
-  return success();
-}
-
-static SmallVector<Value> createTileZeros(OpBuilder &rewriter, Location loc,
-                                          Type ipType, Type opType,
-                                          scf::ForOp loop, int64_t size) {
-  rewriter.setInsertionPoint(loop);
-  // The block-scale registers are only consumed by the f8 MX outer products.
-  if (ipType.isF8E5M2() || ipType.isF8E4M3FN())
-    ace::BlockScaleInitOp::create(rewriter, loc);
-
-  SmallVector<Value> loopItrArgs;
-  auto zeroTileType = amx::TileType::get({16, 16}, opType);
-
-  for (int i = 0; i < size; i++) {
-    auto zeroTile = amx::TileZeroOp::create(rewriter, loc, zeroTileType);
-    loopItrArgs.push_back(zeroTile);
-  }
-
-  return loopItrArgs;
+  return validateContractTiles(contractOp, kDim);
 }
 
 // Loads the lane-group masks @mask_1..@mask_3 as vector<16xi32>; mask_m is 1 in
@@ -694,25 +613,12 @@ static scf::ForOp createLoops(OpBuilder &rewriter, Location loc,
       rewriter, loc, lowerBound, upperBound, step, loopItrArgs,
       [&](OpBuilder &rewriterNewInnerLoop, Location locNewInnerLoop,
           Value ivNewInnerLoop, ValueRange iterArgsNewInnerLoop) {
-        // Clones the operand's source subview with the new loop IVs.
-        auto cloneSource = [&](Operation *srcOp, Value operand) -> Value {
-          if (srcOp->getNumOperands() == 0)
-            return srcOp->getResult(0);
-
-          IRMapping mapping;
-          auto mapIv = [&](scf::ForOp loop, Value iv) {
-            std::optional<unsigned> pos = getIndexPosition(operand, loop);
-            if (pos && *pos + 1 < srcOp->getNumOperands())
-              mapping.map(srcOp->getOperand(*pos + 1), iv);
-          };
-          if (outerLoop)
-            mapIv(outerLoop, ivOuterLoop);
-          mapIv(innerLoop, ivNewInnerLoop);
-          return rewriterNewInnerLoop.clone(*srcOp, mapping)->getResult(0);
-        };
-
-        Value matA = cloneSource(vectorOpLhs, contractOp.getLhs());
-        Value matB = cloneSource(vectorOpRhs, contractOp.getRhs());
+        Value matA = cloneOperandSource(rewriterNewInnerLoop, vectorOpLhs,
+                                        contractOp.getLhs(), outerLoop,
+                                        ivOuterLoop, innerLoop, ivNewInnerLoop);
+        Value matB = cloneOperandSource(rewriterNewInnerLoop, vectorOpRhs,
+                                        contractOp.getRhs(), outerLoop,
+                                        ivOuterLoop, innerLoop, ivNewInnerLoop);
         unsigned numRows = M / 16;
         unsigned numCols = N / 16;
 
@@ -950,36 +856,20 @@ struct VectorContractToACEOuterProduct
     // TODO: Support a single contraction with the accumulator read/write in
     // the same block.
     SmallVector<scf::ForOp> loopLists;
-    Operation *current = contractOp;
-    while (true) {
-      auto parent = current->getParentOfType<scf::ForOp>();
-      if (!parent) {
-        // The accumulator init may be hoisted above an enclosing parallel
-        // region; the reduction loops collected so far are still valid.
-        if (!loopLists.empty())
-          break;
-        return rewriter.notifyMatchFailure(
-            contractOp,
-            "Accumulator read and contract op not within scf.for op");
-      }
-
-      loopLists.push_back(parent);
-      if (resultBlock == parent->getBlock())
-        break;
-
-      current = parent;
-    }
+    if (failed(getReductionLoops(contractOp, resultBlock, loopLists)))
+      return rewriter.notifyMatchFailure(
+          contractOp, "Accumulator read and contract op not within scf.for op");
 
     if (loopLists.size() > 2)
       return rewriter.notifyMatchFailure(
           contractOp, "Rewrite is supported until reduction loop depth of 2.");
 
-    Value srcBuffLhs = getSourceBuffer(contractOp.getLhs());
+    Value srcBuffLhs = getReadSourceMemref(contractOp.getLhs());
     if (!srcBuffLhs)
       return rewriter.notifyMatchFailure(contractOp,
                                          "The LHS src is not a MemRef type.");
 
-    Value srcBuffRhs = getSourceBuffer(contractOp.getRhs());
+    Value srcBuffRhs = getReadSourceMemref(contractOp.getRhs());
     if (!srcBuffRhs)
       return rewriter.notifyMatchFailure(contractOp,
                                          "The RHS src is not a MemRef type.");
@@ -1098,8 +988,12 @@ struct VectorContractToACEOuterProduct
     scf::ForOp outerLoop = loopLists.back();
     scf::ForOp newLoop;
 
+    rewriter.setInsertionPoint(outerLoop);
+    // The block-scale registers are only consumed by the f8 MX outer products.
+    if (isF8)
+      ace::BlockScaleInitOp::create(rewriter, outerLoop.getLoc());
     SmallVector<Value> loopItrArgs = createTileZeros(
-        rewriter, outerLoop.getLoc(), ipType, opType, outerLoop, ops.size());
+        rewriter, outerLoop.getLoc(), opType, outerLoop, ops.size());
 
     // Lane-group masks used by transposeShuffle to gather 4 rows per vector.
     SmallVector<Value> mask(3);
@@ -1226,14 +1120,7 @@ struct VectorContractToACEOuterProduct
       for (auto [k, write] : llvm::enumerate(directWrites)) {
         Value base;
         SmallVector<Value> indices;
-        if (auto transfer = dyn_cast<vector::TransferWriteOp>(write)) {
-          base = transfer.getBase();
-          indices = llvm::to_vector(transfer.getIndices());
-        } else {
-          auto store = cast<vector::StoreOp>(write);
-          base = store.getBase();
-          indices = llvm::to_vector(store.getIndices());
-        }
+        std::tie(base, indices) = *getTileAccess(write);
 
         rewriter.setInsertionPoint(write);
         Location writeLoc = write->getLoc();
@@ -1302,13 +1189,7 @@ struct VectorContractToACEOuterProduct
         auto vec = vector::TransferReadOp::create(
             rewriter, loc, vectorType, allocas[t], ValueRange{c0, c0}, padding,
             map, inBounds);
-
-        Value resultWrite = contractionUsersAfterYield(ops[t].getResult());
-        if (auto vecType = llvm::dyn_cast<VectorType>(resultWrite.getType())) {
-          auto vecRow =
-              mlir::vector::ShapeCastOp::create(rewriter, loc, vecType, vec);
-          rewriter.replaceAllUsesWith(resultWrite, vecRow);
-        }
+        replaceContractResult(rewriter, loc, ops[t], vec);
       }
     };
 

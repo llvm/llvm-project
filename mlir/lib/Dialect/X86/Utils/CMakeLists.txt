@@ -14,4 +14,5 @@ add_mlir_dialect_library(MLIRX86Utils
   MLIRMemRefDialect
   MLIRSCFDialect
   MLIRVectorDialect
+  MLIRX86Dialect
   )
