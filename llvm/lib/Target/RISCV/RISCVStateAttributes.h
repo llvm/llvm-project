@@ -21,9 +21,8 @@ inline bool hasAttribute(const Function &F) {
       continue;
 
     StringRef Kind = A.getKindAsString();
-    if (Kind == "riscv_in" || Kind == "riscv_out" ||
-        Kind == "riscv_inout" || Kind == "riscv_preserves" ||
-        Kind == "riscv_new")
+    if (Kind == "riscv_in" || Kind == "riscv_out" || Kind == "riscv_inout" ||
+        Kind == "riscv_preserves" || Kind == "riscv_new")
       return true;
   }
   return false;
