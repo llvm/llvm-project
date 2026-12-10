@@ -4706,7 +4706,9 @@ static bool isSelectZeroSignInsignificant(SelectInst &SI) {
         continue;
       if (canIgnoreSignBitOfZero(U))
         continue;
-      if (isa<PHINode, SelectInst>(User)) {
+      // Phis, selects, FP min/max can pass a zero's sign through to their
+      // result. Check their users instead.
+      if (isa<PHINode, SelectInst>(User) || isFPMinMaxIntrinsic(User)) {
         if (Visited.insert(User).second)
           Worklist.push_back(User);
         continue;

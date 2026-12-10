@@ -315,6 +315,9 @@ LLVM_ABI std::optional<bool> computeKnownFPSignBit(const Value *V,
                                                    const SimplifyQuery &SQ,
                                                    unsigned Depth = 0);
 
+/// Return true if \p I is an FP min/max intrinsic (including reductions).
+LLVM_ABI bool isFPMinMaxIntrinsic(const Instruction *I);
+
 /// Return true if the sign bit of the FP value can be ignored by the user when
 /// the value is zero.
 LLVM_ABI bool canIgnoreSignBitOfZero(const Use &U);

@@ -1943,7 +1943,9 @@ define float @test_fabs_used_by_maxnum(float %x, float %y) {
 ; Issue #250272
 define double @test_fabs_used_by_maxnum_nsz(double %a, double %b) {
 ; CHECK-LABEL: @test_fabs_used_by_maxnum_nsz(
-; CHECK-NEXT:    [[R:%.*]] = call double @llvm.fabs.f64(double [[A:%.*]])
+; CHECK-NEXT:    [[C:%.*]] = fcmp olt double [[A:%.*]], 0.000000e+00
+; CHECK-NEXT:    [[N:%.*]] = fneg double [[A]]
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[C]], double [[N]], double [[A]]
 ; CHECK-NEXT:    [[M:%.*]] = call nsz double @llvm.maxnum.f64(double [[R]], double [[B:%.*]])
 ; CHECK-NEXT:    ret double [[M]]
 ;
@@ -1956,8 +1958,9 @@ define double @test_fabs_used_by_maxnum_nsz(double %a, double %b) {
 
 define double @test_fneg_fabs_used_by_minnum_nsz(double %a, double %b) {
 ; CHECK-LABEL: @test_fneg_fabs_used_by_minnum_nsz(
-; CHECK-NEXT:    [[TMP1:%.*]] = call double @llvm.fabs.f64(double [[A:%.*]])
-; CHECK-NEXT:    [[R:%.*]] = fneg double [[TMP1]]
+; CHECK-NEXT:    [[C:%.*]] = fcmp ogt double [[A:%.*]], 0.000000e+00
+; CHECK-NEXT:    [[N:%.*]] = fneg double [[A]]
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[C]], double [[N]], double [[A]]
 ; CHECK-NEXT:    [[M:%.*]] = call nsz double @llvm.minnum.f64(double [[R]], double [[B:%.*]])
 ; CHECK-NEXT:    ret double [[M]]
 ;

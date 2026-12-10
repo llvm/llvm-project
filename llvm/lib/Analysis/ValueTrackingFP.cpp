@@ -1753,8 +1753,37 @@ std::optional<bool> llvm::computeKnownFPSignBit(const Value *V,
   return Known.getSignBit();
 }
 
+bool llvm::isFPMinMaxIntrinsic(const Instruction *I) {
+  auto *II = dyn_cast<IntrinsicInst>(I);
+  if (!II)
+    return false;
+  switch (II->getIntrinsicID()) {
+  case Intrinsic::minnum:
+  case Intrinsic::maxnum:
+  case Intrinsic::minimum:
+  case Intrinsic::maximum:
+  case Intrinsic::minimumnum:
+  case Intrinsic::maximumnum:
+  case Intrinsic::vector_reduce_fmin:
+  case Intrinsic::vector_reduce_fmax:
+  case Intrinsic::vector_reduce_fminimum:
+  case Intrinsic::vector_reduce_fmaximum:
+  case Intrinsic::vector_reduce_fminimumnum:
+  case Intrinsic::vector_reduce_fmaximumnum:
+    return true;
+  default:
+    return false;
+  }
+}
+
 bool llvm::canIgnoreSignBitOfZero(const Use &U) {
   auto *User = cast<Instruction>(U.getUser());
+
+  // For FP min/max, the sign of a zero operand can propagate to the result,
+  // even with nsz.
+  if (isFPMinMaxIntrinsic(User))
+    return false;
+
   if (auto *FPOp = dyn_cast<FPMathOperator>(User)) {
     if (FPOp->hasNoSignedZeros())
       return true;

@@ -283,7 +283,8 @@ for.cond.cleanup6:                                ; preds = %for.cond4
 ; nsz on the min/max does not hide the select's zero sign from the return.
 define float @select_used_by_maxnum_nsz_returned(float %a, float %b, float %c) {
 ; CHECK-LABEL: @select_used_by_maxnum_nsz_returned(
-; CHECK-NEXT:    [[SEL:%.*]] = call nnan nsz float @llvm.minnum.f32(float [[A:%.*]], float [[B:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp nnan olt float [[A:%.*]], [[B:%.*]]
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[CMP]], float [[A]], float [[B]]
 ; CHECK-NEXT:    [[MAX:%.*]] = call nsz float @llvm.maxnum.f32(float [[SEL]], float [[C:%.*]])
 ; CHECK-NEXT:    ret float [[MAX]]
 ;
