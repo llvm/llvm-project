@@ -300,18 +300,18 @@ define i64 @no_hoist_i64_phi(i64 %x, ptr %q, ptr %out, i32 signext %n) nounwind 
 ;
 ; NOHOIST-LABEL: no_hoist_i64_phi:
 ; NOHOIST:       # %bb.0: # %entry
+; NOHOIST-NEXT:    move $a4, $a0
 ; NOHOIST-NEXT:    move $a5, $zero
 ; NOHOIST-NEXT:    .p2align 4, , 16
 ; NOHOIST-NEXT:  .LBB3_1: # %loop
 ; NOHOIST-NEXT:    # =>This Inner Loop Header: Depth=1
-; NOHOIST-NEXT:    move $a4, $a0
-; NOHOIST-NEXT:    addi.w $a0, $a0, 0
-; NOHOIST-NEXT:    st.d $a0, $a2, 0
-; NOHOIST-NEXT:    ld.w $a0, $a1, 0
+; NOHOIST-NEXT:    move $a0, $a4
+; NOHOIST-NEXT:    addi.w $a4, $a4, 0
+; NOHOIST-NEXT:    st.d $a4, $a2, 0
+; NOHOIST-NEXT:    ld.w $a4, $a1, 0
 ; NOHOIST-NEXT:    addi.w $a5, $a5, 1
 ; NOHOIST-NEXT:    blt $a5, $a3, .LBB3_1
 ; NOHOIST-NEXT:  # %bb.2: # %exit
-; NOHOIST-NEXT:    move $a0, $a4
 ; NOHOIST-NEXT:    ret
 entry:
   br label %loop
