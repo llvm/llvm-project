@@ -83,8 +83,10 @@ DeviceManagerTy::getSingleDeviceTypeMap(ConcreteDeviceType Type) {
 
 void DeviceManagerTy::init() {
   refreshDeviceMapping(/*UpdateDeviceType=*/true);
-  // TODO: Apply the environment variables ACC_DEVICE_TYPE and ACC_DEVICE_NUM
-  // to the ICVs (OpenACC 3.4, sec. 2.3.1 and chapter 4).
+  for (const StringEnvar *Env : {&AccDeviceTypeEnv, &AccDeviceNumEnv})
+    if (Env->isPresent())
+      REPORT_WARN() << "The environment variable " << Env->getName()
+                    << " is not supported yet";
 }
 
 void DeviceManagerTy::deinit() {}
@@ -198,7 +200,8 @@ void DeviceManagerTy::checkAndSetDeviceNum(ConcreteDeviceType Type, int DevNum,
 
 void DeviceManagerTy::setAllDeviceNum(int DevNum) {
   for (const ConcreteDeviceTypeInfo &Info : ConcreteDeviceTypes)
-    checkAndSetDeviceNum(Info.Type, DevNum, /*IgnoreNonExistent=*/true);
+    if (Info.Type != ConcreteDeviceType::host)
+      checkAndSetDeviceNum(Info.Type, DevNum, /*IgnoreNonExistent=*/true);
   dumpICVs();
 }
 
