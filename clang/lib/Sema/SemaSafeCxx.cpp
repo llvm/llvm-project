@@ -18,7 +18,9 @@
 #include "clang/AST/EvaluatedExprVisitor.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/StmtCXX.h"
+#include "clang/Analysis/Analyses/SafeCxx/MIR.h"
 #include "clang/Basic/DiagnosticSema.h"
+#include "clang/Sema/ScopeInfo.h"
 #include "clang/Sema/Sema.h"
 #include "llvm/ADT/BitVector.h"
 
@@ -596,6 +598,28 @@ void Sema::CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body) {
     Diag(Op.Loc, diag::err_safe_context_unsafe_operation)
         << static_cast<unsigned>(Kind);
   }
+}
+
+void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
+  // Nothing consumes the MIR yet except the dump.
+  if (!getLangOpts().SafeCxxDumpMIR)
+    return;
+  // As in rustc, code with errors isn't borrow checked: the body may hold
+  // unresolved expressions, and types it uses may have failed to
+  // instantiate, which the CFG builder can't handle (Clang's CFG-based
+  // warnings skip such translation units for the same reason).
+  if (FD->isImplicit() || hasUncompilableErrorOccurred() ||
+      (getCurFunction() && getCurFunction()->hasUnrecoverableErrorOccurred()))
+    return;
+  // A lambda's call operator is finished before its closure class is
+  // complete; BuildLambdaExpr calls this again once it is.
+  if (const auto *MD = dyn_cast<CXXMethodDecl>(FD);
+      MD && MD->getParent()->isLambda() &&
+      !MD->getParent()->isCompleteDefinition())
+    return;
+  if (std::unique_ptr<safecxx::mir::Body> MIR =
+          safecxx::mir::buildMIR(Context, FD, Body))
+    MIR->print(llvm::outs(), Context);
 }
 
 ExprResult Sema::BuildCXXSafeExpr(SourceLocation KeyLoc, Expr *Operand,

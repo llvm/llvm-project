@@ -118,6 +118,7 @@ add_clang_library(clangSema
   clangAST
   clangAnalysis
   clangAnalysisLifetimeSafety
+  clangAnalysisSafeCxx
   clangBasic
   clangEdit
   clangLex

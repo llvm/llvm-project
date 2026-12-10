@@ -8919,6 +8919,11 @@ public:
   /// mem-initializers are exempt.
   void CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body);
 
+  /// Safe C++: lower the definition of \p FD, in a file where the safety
+  /// feature is on, to MIR for initialization analysis and borrow checking.
+  /// Safe and unsafe functions alike are checked.
+  void CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body);
+
   /// Safe C++: check the condition of a 'safe(expr)' specifier. Returns the
   /// condition to store in the function type when it is value-dependent, or
   /// null with \p IsSafe set to its value otherwise. \p IsSafe is false if the

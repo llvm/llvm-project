@@ -17016,6 +17016,7 @@ Decl *Sema::ActOnFinishFunctionBody(Decl *dcl, Stmt *Body, bool IsInstantiation,
     if (const auto *FPT = FD->getType()->getAs<FunctionProtoType>();
         FPT && FPT->isSafe())
       CheckSafeFunctionBody(FD, Body);
+    CheckSafeCxxFunctionDefinition(FD, Body);
   }
 
   // Diagnose invalid SYCL kernel entry point function declarations

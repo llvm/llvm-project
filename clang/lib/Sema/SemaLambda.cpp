@@ -16,6 +16,7 @@
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/MangleNumberingContext.h"
 #include "clang/Basic/TargetInfo.h"
+#include "clang/Lex/Preprocessor.h"
 #include "clang/Sema/DeclSpec.h"
 #include "clang/Sema/Initialization.h"
 #include "clang/Sema/Lookup.h"
@@ -2373,6 +2374,15 @@ ExprResult Sema::BuildLambdaExpr(SourceLocation StartLoc,
   ActOnFields(nullptr, Class->getLocation(), Class, Fields, SourceLocation(),
               SourceLocation(), ParsedAttributesView());
   CheckCompletedCXXClass(nullptr, Class);
+
+  // Safe C++: the call operator's body was finished before its class was
+  // complete, so it is lowered for borrow checking now.
+  if (Stmt *Body = CallOperator->getBody();
+      Body && !CallOperator->isInvalidDecl() &&
+      !CallOperator->isDependentContext() &&
+      PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
+                                 CallOperator->getLocation()))
+    CheckSafeCxxFunctionDefinition(CallOperator, Body);
 
   Cleanup.mergeFrom(LambdaCleanup);
 

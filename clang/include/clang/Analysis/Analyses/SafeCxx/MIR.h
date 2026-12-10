@@ -1,0 +1,258 @@
+//===- MIR.h - Safe C++ mid-level IR ----------------------------*- C++ -*-===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+//
+// The mid-level IR on which Safe C++ runs initialization analysis and borrow
+// checking. It follows rustc's MIR: a function is a set of locals and a
+// control flow graph of basic blocks; statements read and write places (a
+// local followed by field, base class, deref and index projections) through
+// operands and rvalues. Every value with a lifetime in its type carries one
+// region variable per lifetime position, and every borrow expression issues
+// a loan with its own region.
+//
+// The IR is lowered from Clang's CFG (see buildMIR), which supplies the
+// evaluation order of subexpressions, implicit destructor calls and the ends
+// of storage duration.
+//
+//===----------------------------------------------------------------------===//
+
+#ifndef LLVM_CLANG_ANALYSIS_ANALYSES_SAFECXX_MIR_H
+#define LLVM_CLANG_ANALYSIS_ANALYSES_SAFECXX_MIR_H
+
+#include "clang/AST/Type.h"
+#include "clang/Basic/SourceLocation.h"
+#include "llvm/ADT/SmallVector.h"
+#include <memory>
+#include <optional>
+#include <vector>
+
+namespace llvm {
+class raw_ostream;
+}
+
+namespace clang {
+class ASTContext;
+class CXXRecordDecl;
+class Expr;
+class FieldDecl;
+class FunctionDecl;
+class FunctionProtoType;
+class Stmt;
+class ValueDecl;
+
+namespace safecxx {
+namespace mir {
+
+using LocalId = unsigned;
+using BlockId = unsigned;
+using RegionId = unsigned;
+
+/// A storage location of the function.
+struct Local {
+  enum Kind : uint8_t {
+    /// The return slot, _0.
+    Return,
+    /// A function parameter, including the implicit object parameter.
+    Param,
+    /// A variable declared in the body.
+    Var,
+    /// A temporary introduced for the value of a subexpression.
+    Temp,
+    /// A variable that isn't local to the function (static storage, a
+    /// captured variable) or a string literal. Always initialized; its
+    /// storage never ends within the function.
+    NonLocal,
+  };
+  Kind K;
+  QualType Type;
+  /// The declaration a Return, Param, Var or NonLocal local stands for.
+  const ValueDecl *Decl = nullptr;
+  /// The expression whose value a Temp holds.
+  const Expr *Origin = nullptr;
+  /// One region per lifetime position of Type, in the order of
+  /// ASTContext::collectLifetimeArgs.
+  llvm::SmallVector<RegionId, 1> Regions;
+};
+
+struct Projection {
+  enum Kind : uint8_t {
+    /// Through a borrow, pointer or reference value.
+    Deref,
+    /// A non-static data member.
+    Field,
+    /// A base class subobject.
+    Base,
+    /// An element of an array; the index is the value of a local.
+    Index,
+  };
+  Kind K;
+  const FieldDecl *Member = nullptr;
+  const CXXRecordDecl *BaseClass = nullptr;
+  LocalId IndexLocal = 0;
+
+  static Projection deref() { return {Deref}; }
+  static Projection field(const FieldDecl *FD) {
+    Projection P{Field};
+    P.Member = FD;
+    return P;
+  }
+  static Projection base(const CXXRecordDecl *RD) {
+    Projection P{Base};
+    P.BaseClass = RD;
+    return P;
+  }
+  static Projection index(LocalId L) {
+    Projection P{Index};
+    P.IndexLocal = L;
+    return P;
+  }
+};
+
+struct Place {
+  LocalId Local = 0;
+  llvm::SmallVector<Projection, 2> Projections;
+
+  Place() = default;
+  explicit Place(LocalId L) : Local(L) {}
+  Place project(Projection P) const {
+    Place R = *this;
+    R.Projections.push_back(P);
+    return R;
+  }
+  bool isLocal() const { return Projections.empty(); }
+};
+
+struct Operand {
+  enum Kind : uint8_t {
+    /// Reads the place, which stays initialized.
+    Copy,
+    /// Reads the place and leaves it uninitialized.
+    Move,
+    /// A value known without reading memory (a literal, an enumerator, the
+    /// address of a function).
+    Constant,
+  };
+  Kind K = Constant;
+  Place P;
+  /// For constants, the expression to print.
+  const Expr *Value = nullptr;
+
+  static Operand copy(Place P) { return {Copy, std::move(P), nullptr}; }
+  static Operand move(Place P) { return {Move, std::move(P), nullptr}; }
+  static Operand constant(const Expr *E) { return {Constant, Place(), E}; }
+};
+
+struct Rvalue {
+  enum Kind : uint8_t {
+    Use,
+    /// `^place`: issues a mutable loan.
+    Borrow,
+    /// `^const place`: issues a shared loan.
+    SharedBorrow,
+    /// The address of a place, for pointers and legacy references. Mutable
+    /// unless the pointee is const.
+    AddressOf,
+    Unary,
+    Binary,
+    Cast,
+    /// A class, array or initializer-list value built from its elements.
+    Aggregate,
+    /// An expression the lowering doesn't model yet; it reads its operands.
+    Opaque,
+  };
+  Kind K = Use;
+  llvm::SmallVector<Operand, 2> Operands;
+  /// The borrowed or addressed place.
+  Place P;
+  /// For borrows, the region of the loan.
+  RegionId LoanRegion = 0;
+  /// For AddressOf, whether the address allows writes.
+  bool Mutable = false;
+  /// For Unary and Binary, the operator (UnaryOperatorKind or
+  /// BinaryOperatorKind); for Cast, the CastKind.
+  unsigned Opcode = 0;
+  /// The expression this was lowered from.
+  const Expr *Origin = nullptr;
+};
+
+struct Statement {
+  enum Kind : uint8_t {
+    /// Dest = Value.
+    Assign,
+    /// Dest = Callee(Args). Dest is absent for a discarded or void result.
+    Call,
+    StorageLive,
+    StorageDead,
+    /// Runs the destructor of the place.
+    Drop,
+  };
+  Kind K;
+  std::optional<Place> Dest;
+  Rvalue Value;
+  /// For calls: the function called directly, or null for an indirect call
+  /// through CalleeOperand.
+  const FunctionDecl *Callee = nullptr;
+  std::optional<Operand> CalleeOperand;
+  llvm::SmallVector<Operand, 4> Args;
+  /// For calls, the type of the function called (its lifetime parameters
+  /// constrain the regions of the arguments and the result).
+  const FunctionProtoType *CalleeType = nullptr;
+  /// For StorageLive, StorageDead and Drop.
+  Place Target;
+  SourceLocation Loc;
+  const Stmt *Origin = nullptr;
+};
+
+struct Terminator {
+  enum Kind : uint8_t {
+    Goto,
+    /// Branches on Condition (when known) to one of Targets.
+    Switch,
+    Return,
+    Unreachable,
+  };
+  Kind K = Unreachable;
+  std::optional<Operand> Condition;
+  llvm::SmallVector<BlockId, 2> Targets;
+  SourceLocation Loc;
+};
+
+struct BasicBlock {
+  std::vector<Statement> Statements;
+  Terminator Term;
+  /// Whether the block is reachable from the entry block.
+  bool Reachable = true;
+};
+
+/// The MIR of one function definition.
+class Body {
+public:
+  const FunctionDecl *Function = nullptr;
+  std::vector<Local> Locals;
+  std::vector<BasicBlock> Blocks;
+  BlockId Entry = 0;
+  unsigned NumRegions = 0;
+
+  RegionId newRegion() { return NumRegions++; }
+
+  /// Prints the body in a textual form for tests and debugging.
+  void print(llvm::raw_ostream &OS, const ASTContext &Ctx) const;
+  void dump(const ASTContext &Ctx) const;
+};
+
+/// Lowers the definition of \p FD, whose body is \p FnBody (\p FD must not
+/// be in a dependent context), to MIR. The body is passed separately because
+/// Sema checks a definition before attaching its body. Returns null if Clang
+/// can't build a CFG for it.
+std::unique_ptr<Body> buildMIR(ASTContext &Ctx, const FunctionDecl *FD,
+                               Stmt *FnBody);
+
+} // namespace mir
+} // namespace safecxx
+} // namespace clang
+
+#endif // LLVM_CLANG_ANALYSIS_ANALYSES_SAFECXX_MIR_H
