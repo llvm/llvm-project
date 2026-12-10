@@ -7,7 +7,11 @@ add_mlir_dialect_library(MLIRIndexDialect
   DEPENDS
   MLIRIndexOpsIncGen
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRConvertToLLVMInterface>"
+  "$<COMPILE_ONLY:MLIRTransformUtils>"
+  PUBLIC
   MLIRDialect
   MLIRIR
   MLIRCastInterfaces

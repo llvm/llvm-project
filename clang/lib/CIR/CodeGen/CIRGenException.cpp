@@ -173,6 +173,7 @@ void CIRGenFunction::emitStartEHSpec(const Decl *d) {
     // everything. The catch itself is performed by the runtime helper that
     // cir.eh.terminate lowers to.
     handlerAttrs.push_back(cir::CatchAllAttr::get(&getMLIRContext()));
+    ehStack.pushTerminate();
   } else {
     handlerAttrs.push_back(cir::EhFilterAttr::get(
         &getMLIRContext(), builder.getArrayAttr(permittedTypes)));
@@ -188,6 +189,9 @@ void CIRGenFunction::emitStartEHSpec(const Decl *d) {
 void CIRGenFunction::emitEndEHSpec(const Decl *) {
   if (!ehSpecTryOp)
     return;
+
+  if (inEHSpecTerminateScope())
+    ehStack.popTerminate();
 
   cir::TryOp tryOp = ehSpecTryOp;
   ehSpecTryOp = cir::TryOp();
@@ -363,7 +367,10 @@ static cir::FuncOp getOrCreateCopyThunk(CIRGenFunction &cgf,
   // Some emission paths (e.g. materializing temporaries for default args via
   // emitAnyExprToTemp) need both a current source location and a lexical
   // scope to anchor allocas. Since we bypass startFunction, install both
-  // explicitly for the lifetime of the thunk's body emission.
+  // explicitly for the lifetime of the thunk's body emission. The copy
+  // executes in a terminate scope (C++ [except.terminate]), so EH cleanups
+  // for temporaries in the copy expression are omitted.
+  EHScopeStack::TerminateScope terminateScope(subCgf.ehStack);
   CIRGenFunction::SourceLocRAIIObject thunkLoc(subCgf, clangLoc);
   CIRGenFunction::LexicalScope thunkScope(subCgf, loc, entry);
 
@@ -541,6 +548,9 @@ mlir::LogicalResult CIRGenFunction::emitCXXTryStmt(
       builder, tryLoc,
       /*tryBuilder=*/
       [&](mlir::OpBuilder &b, mlir::Location loc) {
+        // Push a catch scope so cleanups inside the try body retain their EH
+        // cleanup even when this try is nested inside a terminate scope.
+        EHScopeStack::CatchScope catchScope(ehStack);
         // Create a RunCleanupsScope that allows us to apply any cleanups that
         // are created for statements within the try body before exiting the
         // try body.
