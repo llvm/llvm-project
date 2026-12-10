@@ -716,6 +716,10 @@ ExprResult Sema::BuildMemberReferenceExpr(
 
   // Explicit member accesses.
   } else {
+    // Safe C++: '.' on a borrow accesses the member of the borrowed object,
+    // as '->' does.
+    if (!IsArrow && Base->getType()->isBorrowType())
+      IsArrow = true;
     ExprResult BaseResult = Base;
     ExprResult Result =
         LookupMemberExpr(*this, R, BaseResult, IsArrow, OpLoc, SS,

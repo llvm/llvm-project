@@ -6263,6 +6263,19 @@ static ImplicitConversionSequence TryObjectArgumentInitialization(
     QualType ExplicitParameterType = QualType(),
     bool SuppressUserConversion = false) {
 
+  // A Safe C++ borrow object initializes a borrow explicit object parameter
+  // ('self^') directly rather than through the object it refers to.
+  if (Method->isExplicitObjectMemberFunction() && FromType->isBorrowType()) {
+    if (ExplicitParameterType.isNull())
+      ExplicitParameterType = Method->getFunctionObjectParameterReferenceType();
+    if (ExplicitParameterType->isBorrowType()) {
+      OpaqueValueExpr TmpExpr(Loc, FromType, VK_PRValue);
+      return TryCopyInitialization(S, &TmpExpr, ExplicitParameterType,
+                                   SuppressUserConversion,
+                                   /*InOverloadResolution=*/true, false);
+    }
+  }
+
   // We need to have an object of class type.
   if (const auto *PT = FromType->getAs<PointerType>()) {
     FromType = PT->getPointeeType();
@@ -7007,6 +7020,18 @@ static QualType GetExplicitObjectType(Sema &S, const Expr *MemExprE) {
            M && !M->isImplicitAccess())
     Base = M->getBase();
 
+  // A Safe C++ borrow base keeps its borrow type, so that it can initialize a
+  // 'self^' parameter directly.
+  if (Base) {
+    const Expr *Borrow = Base->IgnoreParens();
+    if (const auto *ICE = dyn_cast<ImplicitCastExpr>(Borrow);
+        ICE && ICE->getCastKind() == CK_NoOp &&
+        ICE->getSubExpr()->getType()->isBorrowType())
+      Borrow = ICE->getSubExpr();
+    if (Borrow->getType()->isBorrowType())
+      return Borrow->getType();
+  }
+
   QualType T = Base ? Base->getType() : S.getCurrentThisType();
 
   if (T->isPointerType())
@@ -7017,6 +7042,25 @@ static QualType GetExplicitObjectType(Sema &S, const Expr *MemExprE) {
 
 static Expr *GetExplicitObjectExpr(Sema &S, Expr *Obj,
                                    const FunctionDecl *Fun) {
+  // A Safe C++ borrow object is passed as is to a borrow explicit object
+  // parameter ('self^'), and otherwise refers to the object it borrows.
+  Expr *Borrow = Obj->IgnoreParens();
+  if (auto *ICE = dyn_cast<ImplicitCastExpr>(Borrow);
+      ICE && ICE->getCastKind() == CK_NoOp &&
+      ICE->getSubExpr()->getType()->isBorrowType())
+    Borrow = ICE->getSubExpr();
+  if (const auto *BT = Borrow->getType()->getAs<BorrowType>()) {
+    if (Fun->getNumParams() > 0 &&
+        Fun->getParamDecl(0)->getType()->isBorrowType())
+      return Borrow;
+    if (Borrow->isGLValue())
+      Borrow = S.DefaultLvalueConversion(Borrow).get();
+    return UnaryOperator::Create(S.getASTContext(), Borrow, UO_Deref,
+                                 BT->getPointeeType(), VK_LValue, OK_Ordinary,
+                                 SourceLocation(), /*CanOverflow=*/false,
+                                 FPOptionsOverride());
+  }
+
   QualType ObjType = Obj->getType();
   if (ObjType->isPointerType()) {
     ObjType = ObjType->getPointeeType();

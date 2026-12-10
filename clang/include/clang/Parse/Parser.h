@@ -2925,6 +2925,11 @@ private:
   /// feature is enabled (see isSafeCxxKeyword).
   IdentifierInfo *Ident_safe = nullptr;
   IdentifierInfo *Ident_unsafe = nullptr;
+  IdentifierInfo *Ident_self = nullptr;
+
+  /// Whether the tokens from the current one spell a Safe C++ 'self'
+  /// parameter: '[const] self [const] [^ [lifetime]]' followed by ',' or ')'.
+  bool isSafeCxxSelfParameterStart();
 
 public:
   /// Whether \p T is the Safe C++ contextual keyword \p II at a location

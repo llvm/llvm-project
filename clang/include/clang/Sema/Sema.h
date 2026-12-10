@@ -8709,6 +8709,10 @@ public:
   /// \returns The type of 'this', if possible. Otherwise, returns a NULL type.
   QualType getCurrentThisType();
 
+  /// The class type a Safe C++ 'self' parameter names: the class whose
+  /// member function is being declared, or a null type outside a class.
+  QualType getSafeCxxSelfClassType();
+
   /// When non-NULL, the C++ 'this' expression is allowed despite the
   /// current context not being a non-static member function. In such cases,
   /// this provides the type used for 'this'.

@@ -3194,10 +3194,22 @@ ExprResult Sema::PerformObjectMemberConversion(Expr *From,
 
   // The base of an arrow may be a Safe C++ borrow; it is accessed through the
   // equivalent pointer, which a no-op conversion produces.
-  if (const auto *BT = From->getType()->getAs<BorrowType>())
+  if (const auto *BT = From->getType()->getAs<BorrowType>()) {
+    if (From->isGLValue()) {
+      ExprResult Loaded = DefaultLvalueConversion(From);
+      if (Loaded.isInvalid())
+        return ExprError();
+      From = Loaded.get();
+      // A borrow of a dependent type is left as a glvalue by the conversion.
+      if (From->isGLValue())
+        From = ImplicitCastExpr::Create(
+            Context, From->getType().getUnqualifiedType(), CK_LValueToRValue,
+            From, /*BasePath=*/nullptr, VK_PRValue, FPOptionsOverride());
+    }
     From = ImpCastExprToType(From, Context.getPointerType(BT->getPointeeType()),
                              CK_NoOp)
                .get();
+  }
 
   QualType DestRecordType;
   QualType DestType;

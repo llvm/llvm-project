@@ -537,6 +537,7 @@ void Parser::Initialize() {
   if (getLangOpts().CPlusPlus) {
     Ident_safe = &PP.getIdentifierTable().get("safe");
     Ident_unsafe = &PP.getIdentifierTable().get("unsafe");
+    Ident_self = &PP.getIdentifierTable().get("self");
   }
 
   Ident_super = &PP.getIdentifierTable().get("super");

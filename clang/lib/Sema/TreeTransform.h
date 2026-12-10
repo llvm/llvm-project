@@ -3100,7 +3100,7 @@ public:
 
     QualType BaseType = Base->getType();
 
-    if (isArrow && !BaseType->isPointerType())
+    if (isArrow && !BaseType->isPointerType() && !BaseType->isBorrowType())
       return ExprError();
 
     // FIXME: this involves duplicating earlier analysis in a lot of
