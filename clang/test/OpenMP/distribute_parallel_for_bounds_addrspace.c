@@ -1,6 +1,6 @@
 // The parallel data-sharing wrapper of a `distribute parallel for` reads the
-// loop bounds from the shared variable list, in team-shared memory. They should
-// be loaded through pointers in the default address space: generic
+// loop bounds from the shared variable list, in team-shared memory. They are
+// loaded through pointers in the default address space: generic
 // (addrspace(4)) on SPIR-V, where addrspace(0) is Function (private) storage,
 // and addrspace(0) on NVPTX and AMDGPU (AS0).
 
@@ -19,11 +19,8 @@
 // expected-no-diagnostics
 
 // CHECK-LABEL: define internal spir_func void @__omp_offloading_{{.*}}_loop_bounds_l{{[0-9]+}}_omp_outlined_omp_outlined_wrapper(
-// EXPECTED:      [[LB:%.*]] = load i64, ptr addrspace(4) %{{.*}}
-// CHECK:         [[LB:%.*]] = load i64, ptr %{{.*}}
-// EXPECTED:      [[UB:%.*]] = load i64, ptr addrspace(4) %{{.*}}
-// CHECK:         [[UB:%.*]] = load i64, ptr %{{.*}}
-// FIXME: The bounds are loaded through private (addrspace(0)) pointers.
+// CHECK:         [[LB:%.*]] = load i64, ptr addrspace(4) %{{.*}}
+// CHECK:         [[UB:%.*]] = load i64, ptr addrspace(4) %{{.*}}
 // CHECK:         call spir_func {{.*}}_omp_outlined({{.*}}, i64 [[LB]], i64 [[UB]],
 
 // AS0-LABEL: define internal void @__omp_offloading_{{.*}}_loop_bounds_l{{[0-9]+}}_omp_outlined_omp_outlined_wrapper(
