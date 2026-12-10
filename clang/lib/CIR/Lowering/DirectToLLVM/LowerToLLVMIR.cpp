@@ -351,6 +351,10 @@ private:
                                   static_cast<uint32_t>(intAttr.getInt()));
       }
     }
+    if (attribute.getName() ==
+        cir::CIRDialect::getS390xVisibleVectorABIAttrName())
+      llvmModule->addModuleFlag(llvm::Module::Warning,
+                                "s390x-visible-vector-ABI", 1);
 
     return mlir::success();
   }
