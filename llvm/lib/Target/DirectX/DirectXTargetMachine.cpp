@@ -114,9 +114,9 @@ public:
     addPass(createDXILRemoveUnusedResourcesLegacyPass());
     addPass(createDXILResourceAccessLegacyPass());
     addPass(createDXILIntrinsicExpansionLegacyPass());
-    addPass(createDXILDataScalarizationLegacyPass());
     if (getDirectXTargetMachine().getTargetTriple().getOSVersion() <
         VersionTuple(6, 9)) {
+      addPass(createDXILDataScalarizationLegacyPass());
       ScalarizerPassOptions DxilScalarOptions;
       DxilScalarOptions.ScalarizeLoadStore = true;
       addPass(createScalarizerPass(DxilScalarOptions));
