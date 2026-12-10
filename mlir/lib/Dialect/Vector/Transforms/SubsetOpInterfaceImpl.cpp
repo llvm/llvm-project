@@ -46,11 +46,9 @@ struct XferOpSubsetOpInterface
     // transferred vector (e.g., by loop-invariant subset hoisting). This
     // requires that each lane maps to the same element in both transfers, so
     // conservatively return false if the permutation maps differ.
-    if (auto other =
-            dyn_cast<VectorTransferOpInterface>(candidate.getOperation())) {
-      if (xferOp.getPermutationMap() != other.getPermutationMap())
-        return false;
-    }
+    auto other = dyn_cast<VectorTransferOpInterface>(candidate.getOperation());
+    if (other && xferOp.getPermutationMap() != other.getPermutationMap())
+      return false;
     return ::mlir::detail::defaultOperatesOnEquivalentSubset(xferOp, candidate,
                                                              equivalenceFn);
   }

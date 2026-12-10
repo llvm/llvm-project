@@ -715,10 +715,7 @@ func.func @do_not_hoist_masked_write(%arg: tensor<4xf32>, %mask: vector<4xi1>) -
 // written vector.
 
 // CHECK-LABEL: func @do_not_hoist_permuted_transfer_write(
-func.func @do_not_hoist_permuted_transfer_write(%arg: tensor<2x2xi32>) -> tensor<2x2xi32> {
-  %lb = "test.foo"() : () -> (index)
-  %ub = "test.foo"() : () -> (index)
-  %step = "test.foo"() : () -> (index)
+func.func @do_not_hoist_permuted_transfer_write(%arg: tensor<2x2xi32>, %lb: index, %ub: index, %step: index) -> tensor<2x2xi32> {
   %c0 = arith.constant 0 : index
   %pad = arith.constant 0 : i32
 
@@ -739,10 +736,7 @@ func.func @do_not_hoist_permuted_transfer_write(%arg: tensor<2x2xi32>) -> tensor
 // vector.
 
 // CHECK-LABEL: func @hoist_same_permutation_transfer_pair(
-func.func @hoist_same_permutation_transfer_pair(%arg: tensor<2x2xi32>) -> tensor<2x2xi32> {
-  %lb = "test.foo"() : () -> (index)
-  %ub = "test.foo"() : () -> (index)
-  %step = "test.foo"() : () -> (index)
+func.func @hoist_same_permutation_transfer_pair(%arg: tensor<2x2xi32>, %lb: index, %ub: index, %step: index) -> tensor<2x2xi32> {
   %c0 = arith.constant 0 : index
   %pad = arith.constant 0 : i32
 
