@@ -9,8 +9,8 @@ void test_1(A *p) {
   // A has default visibility, so no need for type.checked.load.
 // CHECK-LABEL: define{{.*}} void @_Z6test_1P1A
 // NOVFE-LABEL: define dso_local void @_Z6test_1P1A
-// CHECK: [[FN_PTR_ADDR:%.+]] = getelementptr inbounds ptr, ptr {{%.+}}, i64 0
-// NOVFE: [[FN_PTR_ADDR:%.+]] = getelementptr inbounds ptr, ptr {{%.+}}, i64 0
+// CHECK: [[FN_PTR_ADDR:%.+]] = getelementptr inbounds i8, ptr {{%.+}}, i64 0
+// NOVFE: [[FN_PTR_ADDR:%.+]] = getelementptr inbounds i8, ptr {{%.+}}, i64 0
 // CHECK: [[FN_PTR:%.+]] = load ptr, ptr [[FN_PTR_ADDR]]
 // NOVFE: [[FN_PTR:%.+]] = load ptr, ptr [[FN_PTR_ADDR]]
 // CHECK: call void [[FN_PTR]](
@@ -27,8 +27,8 @@ void test_2(B *p) {
   // B has public LTO visibility, so no need for type.checked.load.
 // CHECK-LABEL: define{{.*}} void @_Z6test_2P1B
 // NOVFE-LABEL: define dso_local void @_Z6test_2P1B
-// CHECK: [[FN_PTR_ADDR:%.+]] = getelementptr inbounds ptr, ptr {{%.+}}, i64 0
-// NOVFE: [[FN_PTR_ADDR:%.+]] = getelementptr inbounds ptr, ptr {{%.+}}, i64 0
+// CHECK: [[FN_PTR_ADDR:%.+]] = getelementptr inbounds i8, ptr {{%.+}}, i64 0
+// NOVFE: [[FN_PTR_ADDR:%.+]] = getelementptr inbounds i8, ptr {{%.+}}, i64 0
 // CHECK: [[FN_PTR:%.+]] = load ptr, ptr [[FN_PTR_ADDR]]
 // NOVFE: [[FN_PTR:%.+]] = load ptr, ptr [[FN_PTR_ADDR]]
 // CHECK: call void [[FN_PTR]](

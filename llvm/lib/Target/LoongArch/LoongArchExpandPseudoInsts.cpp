@@ -29,8 +29,6 @@
 
 using namespace llvm;
 
-extern cl::opt<bool> LArchAnnotateTableJump;
-
 #define LOONGARCH_PRERA_EXPAND_PSEUDO_NAME                                     \
   "LoongArch Pre-RA pseudo instruction expansion pass"
 #define LOONGARCH_EXPAND_PSEUDO_NAME                                           \
@@ -608,6 +606,8 @@ static bool expandFunctionCALLPreRA(MachineBasicBlock &MBB,
 static void annotateTableJump(MachineBasicBlock &MBB,
                               MachineBasicBlock::iterator MBBI) {
   MachineFunction *MF = MBB.getParent();
+  if (!MF->getSubtarget<LoongArchSubtarget>().getCLOpts().annotate_tablejump)
+    return;
   MachineRegisterInfo &MRI = MBB.getParent()->getRegInfo();
 
   bool IsFound = false;
@@ -707,8 +707,7 @@ static bool expandMIPreRA(MachineBasicBlock &MBB,
   case LoongArch::PseudoBRIND:
     // If the PseudoBRIND is used to table jump, then emit a label to annotate
     // the `jr` instruction, and save the instructions.
-    if (LArchAnnotateTableJump)
-      annotateTableJump(MBB, MBBI);
+    annotateTableJump(MBB, MBBI);
     break;
   }
   return false;

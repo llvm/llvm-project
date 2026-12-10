@@ -7,6 +7,9 @@
 ; RUN: llc -mcpu=pwr8 -mtriple=powerpc64le-unknown-unknown -verify-machineinstrs \
 ; RUN:   -ppc-asm-full-reg-names -ppc-vsr-nums-as-vr < %s | FileCheck %s \
 ; RUN:   -check-prefix=CHECK-P8
+; RUN: llc -mcpu=ppc64 -mtriple=powerpc64-unknown-unknown -verify-machineinstrs \
+; RUN:   -ppc-asm-full-reg-names -ppc-vsr-nums-as-vr < %s | FileCheck %s \
+; RUN:   -check-prefix=CHECK-PPC64
 
 ; Function Attrs: norecurse nounwind readnone
 define i64 @getPart1(fp128 %in) local_unnamed_addr {
@@ -25,6 +28,11 @@ define i64 @getPart1(fp128 %in) local_unnamed_addr {
 ; CHECK-P8-NEXT:    xxswapd vs0, v2
 ; CHECK-P8-NEXT:    mffprd r3, f0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: getPart1:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mr r3, r4
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = bitcast fp128 %in to i128
   %a.sroa.0.0.extract.trunc = trunc i128 %0 to i64
@@ -47,6 +55,10 @@ define i64 @getPart2(fp128 %in) local_unnamed_addr {
 ; CHECK-P8:       # %bb.0: # %entry
 ; CHECK-P8-NEXT:    mfvsrd r3, v2
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: getPart2:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = bitcast fp128 %in to i128
   %a.sroa.0.8.extract.shift = lshr i128 %0, 64
@@ -78,6 +90,14 @@ define i64 @checkBitcast(fp128 %in, <2 x i64> %in2, ptr %out) local_unnamed_addr
 ; CHECK-P8-NEXT:    xxswapd vs1, v2
 ; CHECK-P8-NEXT:    stxvd2x vs1, 0, r7
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: checkBitcast:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    add r4, r4, r6
+; CHECK-PPC64-NEXT:    std r4, 8(r7)
+; CHECK-PPC64-NEXT:    add r4, r3, r5
+; CHECK-PPC64-NEXT:    std r4, 0(r7)
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = bitcast fp128 %in to <2 x i64>
   %1 = extractelement <2 x i64> %0, i64 0
@@ -103,6 +123,18 @@ define <4 x i32> @truncBitcast(i512 %a) {
 ; CHECK-P8-NEXT:    mtfprd f1, r4
 ; CHECK-P8-NEXT:    xxmrghd v2, vs1, vs0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: truncBitcast:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    rldicl r3, r10, 32, 32
+; CHECK-PPC64-NEXT:    stw r10, -4(r1)
+; CHECK-PPC64-NEXT:    stw r3, -8(r1)
+; CHECK-PPC64-NEXT:    rldicl r3, r9, 32, 32
+; CHECK-PPC64-NEXT:    stw r9, -12(r1)
+; CHECK-PPC64-NEXT:    stw r3, -16(r1)
+; CHECK-PPC64-NEXT:    addi r3, r1, -16
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = trunc i512 %a to i128
   %1 = bitcast i128 %0 to <4 x i32>

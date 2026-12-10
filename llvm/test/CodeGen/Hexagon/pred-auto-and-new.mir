@@ -1,7 +1,7 @@
 # Check that auto AND predication is not applied when the result of AND
 # instruction is used by .new in the same packet.
 
-# RUN: llc -march=hexagon -run-pass=global-schedV2 -verify-machineinstrs %s -o - | FileCheck %s
+# RUN: llc -enable-global-sched=true -march=hexagon -run-pass=global-schedV2 -verify-machineinstrs %s -o - | FileCheck %s
 
 # CHECK: renamable $p0 = C2_cmpgtu renamable $r0, killed renamable $r1
 # CHECK: renamable $p1 = C2_cmpgtu killed renamable $r2, killed renamable $r3

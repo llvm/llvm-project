@@ -78,8 +78,8 @@ VulkanLayoutUtils::decorateType(spirv::StructType structType,
 
 Type VulkanLayoutUtils::decorateType(Type type, VulkanLayoutUtils::Size &size,
                                      VulkanLayoutUtils::Size &alignment) {
-  if (isa<spirv::ScalarType>(type)) {
-    alignment = getScalarTypeAlignment(type);
+  if (auto scalarType = dyn_cast<spirv::ScalarType>(type)) {
+    alignment = getScalarTypeAlignment(scalarType);
     // Vulkan spec does not specify any padding for a scalar type.
     size = alignment;
     return type;
@@ -168,13 +168,13 @@ Type VulkanLayoutUtils::decorateType(spirv::RuntimeArrayType arrayType,
 }
 
 VulkanLayoutUtils::Size
-VulkanLayoutUtils::getScalarTypeAlignment(Type scalarType) {
+VulkanLayoutUtils::getScalarTypeAlignment(spirv::ScalarType scalarType) {
   // According to the Vulkan spec:
   // 1. "A scalar of size N has a scalar alignment of N."
   // 2. "A scalar has a base alignment equal to its scalar alignment."
   // 3. "A scalar, vector or matrix type has an extended alignment equal to its
   // base alignment."
-  unsigned bitWidth = scalarType.getIntOrFloatBitWidth();
+  unsigned bitWidth = scalarType.getBitWidth();
   if (bitWidth == 1)
     return 1;
   return bitWidth / 8;

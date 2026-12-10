@@ -206,6 +206,11 @@ Register X86FixupBWInstImpl::getSuperRegDestIfDead(MachineInstr *OrigMI) const {
   if (SubRegIdx == X86::sub_8bit_hi)
     return Register();
 
+  // Treat reserved registers as always live: their uses need not be modeled
+  // (RET64 has no $rsp operand), so their upper bits can look dead here.
+  if (MF->getRegInfo().isReserved(SuperDestReg))
+    return Register();
+
   // Test all regunits of the super register that are not part of the
   // sub register. If none of them are live then the super register is safe to
   // use.

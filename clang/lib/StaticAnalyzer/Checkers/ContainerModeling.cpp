@@ -1050,13 +1050,10 @@ bool hasLiveIterators(ProgramStateRef State, const MemRegion *Cont) {
       return true;
   }
 
-  auto SymbolMap = State->get<IteratorSymbolMap>();
-  for (const auto &Sym : SymbolMap) {
-    if (Sym.second.getContainer() == Cont)
-      return true;
-  }
-
-  return false;
+  using Entry = std::pair<SymbolRef, IteratorPosition>;
+  return llvm::any_of(State->get<IteratorSymbolMap>(), [Cont](const Entry &E) {
+    return E.second.getContainer() == Cont;
+  });
 }
 
 } // namespace

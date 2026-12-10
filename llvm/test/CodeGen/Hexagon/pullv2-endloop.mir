@@ -1,7 +1,7 @@
 # Check that Global Scheduler V2 pulls up the unbundled endloop.
 # This test requires sparse pullup to be enabled.
 
-# RUN: llc -mtriple=hexagon -mattr=+hlx -run-pass global-schedV2 %s -o - | FileCheck %s
+# RUN: llc -enable-global-sched=true -mtriple=hexagon -mattr=+hlx -run-pass global-schedV2 %s -o - | FileCheck %s
 
 # CHECK-LABEL: name: foo
 # CHECK: BUNDLE

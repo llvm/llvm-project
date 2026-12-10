@@ -32,6 +32,7 @@ clang_target_link_libraries(clangDoc
   clangBasic
   clangFrontend
   clangLex
+  clangSerialization
   clangTooling
   clangToolingCore
   clangUnifiedSymbolResolution

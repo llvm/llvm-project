@@ -440,3 +440,124 @@ outer.latch:
 exit:
   ret void
 }
+
+; The flags of %add evaluated at scope must not be used for %t, which is also
+; executed if %inner is not.
+define i8 @add_at_scope_flags_not_used_outside_loop(i8 noundef %x, i8 noundef %y, i8 noundef %n) {
+; CHECK-LABEL: 'add_at_scope_flags_not_used_outside_loop'
+; CHECK-NEXT:  Classifying expressions for: @add_at_scope_flags_not_used_outside_loop
+; CHECK-NEXT:    %outer.iv = phi i8 [ 0, %entry ], [ %outer.iv.next, %outer.latch ]
+; CHECK-NEXT:    --> {0,+,1}<nuw><%outer.header> U: full-set S: full-set Exits: %n LoopDispositions: { %outer.header: Computable, %inner: Invariant }
+; CHECK-NEXT:    %inner.iv = phi i8 [ 1, %outer.header ], [ %inner.iv.next, %inner ]
+; CHECK-NEXT:    --> {1,+,1}<nuw><nsw><%inner> U: [1,11) S: [1,11) Exits: 10 LoopDispositions: { %inner: Computable, %outer.header: Uniform }
+; CHECK-NEXT:    %umin = call i8 @llvm.umin.i8(i8 %inner.iv, i8 %x)
+; CHECK-NEXT:    --> ({1,+,1}<nuw><nsw><%inner> umin %x) U: [0,11) S: [0,11) Exits: (10 umin %x) LoopDispositions: { %inner: Computable, %outer.header: Uniform }
+; CHECK-NEXT:    %add = add nuw i8 %umin, %y
+; CHECK-NEXT:    --> (({1,+,1}<nuw><nsw><%inner> umin %x) + %y)<nuw> U: full-set S: full-set Exits: ((10 umin %x) + %y)<u nuw> LoopDispositions: { %inner: Computable, %outer.header: Uniform }
+; CHECK-NEXT:    %inner.iv.next = add i8 %inner.iv, 1
+; CHECK-NEXT:    --> {2,+,1}<nuw><nsw><%inner> U: [2,12) S: [2,12) Exits: 11 LoopDispositions: { %inner: Computable, %outer.header: Uniform }
+; CHECK-NEXT:    %outer.iv.next = add i8 %outer.iv, 1
+; CHECK-NEXT:    --> {1,+,1}<nw><%outer.header> U: full-set S: full-set Exits: (1 + %n) LoopDispositions: { %outer.header: Computable, %inner: Invariant }
+; CHECK-NEXT:    %umin.exit = call i8 @llvm.umin.i8(i8 10, i8 %x)
+; CHECK-NEXT:    --> (10 umin %x) U: [0,11) S: [0,11)
+; CHECK-NEXT:    %t = add i8 %umin.exit, %y
+; CHECK-NEXT:    --> ((10 umin %x) + %y) U: full-set S: full-set
+; CHECK-NEXT:  Determining loop execution counts for: @add_at_scope_flags_not_used_outside_loop
+; CHECK-NEXT:  Loop %inner: backedge-taken count is i8 9
+; CHECK-NEXT:  Loop %inner: constant max backedge-taken count is i8 9
+; CHECK-NEXT:  Loop %inner: symbolic max backedge-taken count is i8 9
+; CHECK-NEXT:  Loop %inner: Trip multiple is 10
+; CHECK-NEXT:  Loop %outer.header: backedge-taken count is %n
+; CHECK-NEXT:  Loop %outer.header: constant max backedge-taken count is i8 -1
+; CHECK-NEXT:  Loop %outer.header: symbolic max backedge-taken count is %n
+; CHECK-NEXT:  Loop %outer.header: Trip multiple is 1
+;
+entry:
+  br label %outer.header
+
+outer.header:
+  %outer.iv = phi i8 [ 0, %entry ], [ %outer.iv.next, %outer.latch ]
+  %outer.header.ec = icmp eq i8 %outer.iv, %n
+  br i1 %outer.header.ec, label %exit, label %inner
+
+inner:
+  %inner.iv = phi i8 [ 1, %outer.header ], [ %inner.iv.next, %inner ]
+  %umin = call i8 @llvm.umin.i8(i8 %inner.iv, i8 %x)
+  %add = add nuw i8 %umin, %y
+  call void @use(i8 noundef %add)
+  %inner.iv.next = add i8 %inner.iv, 1
+  %inner.ec = icmp eq i8 %inner.iv.next, 11
+  br i1 %inner.ec, label %outer.latch, label %inner
+
+outer.latch:
+  %outer.iv.next = add i8 %outer.iv, 1
+  br label %outer.header
+
+exit:
+  %umin.exit = call i8 @llvm.umin.i8(i8 10, i8 %x)
+  %t = add i8 %umin.exit, %y
+  ret i8 %t
+}
+
+; The flags of %mul evaluated at scope must not be used for %t, which is also
+; executed if %inner is not.
+define i16 @mul_at_scope_flags_not_used_outside_loop(i8 noundef %x, i8 noundef %y, i8 noundef %n) {
+; CHECK-LABEL: 'mul_at_scope_flags_not_used_outside_loop'
+; CHECK-NEXT:  Classifying expressions for: @mul_at_scope_flags_not_used_outside_loop
+; CHECK-NEXT:    %outer.iv = phi i8 [ 0, %entry ], [ %outer.iv.next, %outer.latch ]
+; CHECK-NEXT:    --> {0,+,1}<nuw><%outer.header> U: full-set S: full-set Exits: %n LoopDispositions: { %outer.header: Computable, %inner: Invariant }
+; CHECK-NEXT:    %inner.iv = phi i8 [ 1, %outer.header ], [ %inner.iv.next, %inner ]
+; CHECK-NEXT:    --> {1,+,1}<nuw><nsw><%inner> U: [1,11) S: [1,11) Exits: 10 LoopDispositions: { %inner: Computable, %outer.header: Uniform }
+; CHECK-NEXT:    %umin = call i8 @llvm.umin.i8(i8 %inner.iv, i8 %x)
+; CHECK-NEXT:    --> ({1,+,1}<nuw><nsw><%inner> umin %x) U: [0,11) S: [0,11) Exits: (10 umin %x) LoopDispositions: { %inner: Computable, %outer.header: Uniform }
+; CHECK-NEXT:    %mul = mul nuw i8 %umin, %y
+; CHECK-NEXT:    --> (({1,+,1}<nuw><nsw><%inner> umin %x) * %y)<nuw> U: full-set S: full-set Exits: ((10 umin %x) * %y)<u nuw> LoopDispositions: { %inner: Computable, %outer.header: Uniform }
+; CHECK-NEXT:    %inner.iv.next = add i8 %inner.iv, 1
+; CHECK-NEXT:    --> {2,+,1}<nuw><nsw><%inner> U: [2,12) S: [2,12) Exits: 11 LoopDispositions: { %inner: Computable, %outer.header: Uniform }
+; CHECK-NEXT:    %outer.iv.next = add i8 %outer.iv, 1
+; CHECK-NEXT:    --> {1,+,1}<nw><%outer.header> U: full-set S: full-set Exits: (1 + %n) LoopDispositions: { %outer.header: Computable, %inner: Invariant }
+; CHECK-NEXT:    %umin.exit = call i8 @llvm.umin.i8(i8 10, i8 %x)
+; CHECK-NEXT:    --> (10 umin %x) U: [0,11) S: [0,11)
+; CHECK-NEXT:    %t = mul i8 %umin.exit, %y
+; CHECK-NEXT:    --> ((10 umin %x) * %y) U: full-set S: full-set
+; CHECK-NEXT:    %z = zext i8 %t to i16
+; CHECK-NEXT:    --> (zext i8 ((10 umin %x) * %y) to i16) U: [0,256) S: [0,256)
+; CHECK-NEXT:  Determining loop execution counts for: @mul_at_scope_flags_not_used_outside_loop
+; CHECK-NEXT:  Loop %inner: backedge-taken count is i8 9
+; CHECK-NEXT:  Loop %inner: constant max backedge-taken count is i8 9
+; CHECK-NEXT:  Loop %inner: symbolic max backedge-taken count is i8 9
+; CHECK-NEXT:  Loop %inner: Trip multiple is 10
+; CHECK-NEXT:  Loop %outer.header: backedge-taken count is %n
+; CHECK-NEXT:  Loop %outer.header: constant max backedge-taken count is i8 -1
+; CHECK-NEXT:  Loop %outer.header: symbolic max backedge-taken count is %n
+; CHECK-NEXT:  Loop %outer.header: Trip multiple is 1
+;
+entry:
+  br label %outer.header
+
+outer.header:
+  %outer.iv = phi i8 [ 0, %entry ], [ %outer.iv.next, %outer.latch ]
+  %outer.header.ec = icmp eq i8 %outer.iv, %n
+  br i1 %outer.header.ec, label %exit, label %inner
+
+inner:
+  %inner.iv = phi i8 [ 1, %outer.header ], [ %inner.iv.next, %inner ]
+  %umin = call i8 @llvm.umin.i8(i8 %inner.iv, i8 %x)
+  %mul = mul nuw i8 %umin, %y
+  call void @use(i8 noundef %mul)
+  %inner.iv.next = add i8 %inner.iv, 1
+  %inner.ec = icmp eq i8 %inner.iv.next, 11
+  br i1 %inner.ec, label %outer.latch, label %inner
+
+outer.latch:
+  %outer.iv.next = add i8 %outer.iv, 1
+  br label %outer.header
+
+exit:
+  %umin.exit = call i8 @llvm.umin.i8(i8 10, i8 %x)
+  %t = mul i8 %umin.exit, %y
+  %z = zext i8 %t to i16
+  ret i16 %z
+}
+
+declare void @use(i8)

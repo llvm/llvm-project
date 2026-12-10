@@ -16,6 +16,7 @@
 
 #include "CIRGenTBAA.h"
 #include "CIRGenCXXABI.h"
+#include "CIRGenTypes.h"
 
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/Mangle.h"
@@ -23,6 +24,7 @@
 #include "clang/Basic/CodeGenOptions.h"
 #include "clang/Basic/TargetInfo.h"
 #include "clang/CIR/MissingFeatures.h"
+#include "clang/CodeGenUtils/RecordLayoutUtils.h"
 #include "clang/CodeGenUtils/TBAAUtils.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallString.h"
@@ -31,10 +33,11 @@ using namespace clang;
 using namespace clang::CIRGen;
 
 CIRGenTBAA::CIRGenTBAA(mlir::MLIRContext &mlirContext, ASTContext &astContext,
-                       CIRGenCXXABI &cxxABI, const CodeGenOptions &codeGenOpts,
+                       CIRGenCXXABI &cxxABI, CIRGenTypes &types,
+                       const CodeGenOptions &codeGenOpts,
                        const LangOptions &features)
     : mlirContext(mlirContext), astContext(astContext), cxxABI(cxxABI),
-      codeGenOpts(codeGenOpts), features(features),
+      types(types), codeGenOpts(codeGenOpts), features(features),
       mangleCtx(ItaniumMangleContext::create(astContext,
                                              astContext.getDiagnostics())) {}
 
@@ -248,6 +251,122 @@ TBAAAccessInfo CIRGenTBAA::getAccessInfo(QualType accessType) {
 
   uint64_t size = astContext.getTypeSizeInChars(accessType).getQuantity();
   return TBAAAccessInfo(getTypeInfo(accessType), size);
+}
+
+TBAAAccessInfo CIRGenTBAA::getVTablePtrAccessInfo() {
+  uint64_t size =
+      astContext
+          .toCharUnitsFromBits(
+              astContext.getTargetInfo().getPointerWidth(LangAS::Default))
+          .getQuantity();
+  return TBAAAccessInfo(cir::TBAAVTablePointerAttr::get(&mlirContext), size);
+}
+
+cir::TBAATagAttr CIRGenTBAA::getErrnoAccessTag() {
+  // Pretend that errno is part of a __libc_errno struct, to indicate that it
+  // should alias with plain integer accesses, but not int member accesses in
+  // structs.
+  cir::TBAATypeDescriptorAttr intDesc = getTypeInfo(astContext.IntTy);
+  auto errnoStruct = cir::TBAAStructAttr::get(
+      &mlirContext, "__libc_errno",
+      cir::TBAAMemberAttr::get(&mlirContext, intDesc, /*offset=*/0));
+  uint64_t size = astContext.getTypeSizeInChars(astContext.IntTy).getQuantity();
+  return getAccessTagInfo(
+      TBAAAccessInfo(errnoStruct, intDesc, /*offset=*/0, size));
+}
+
+bool CIRGenTBAA::collectFields(uint64_t baseOffset, QualType qty,
+                               SmallVectorImpl<mlir::Attribute> &fields,
+                               bool mayAlias) {
+  auto addField = [&](uint64_t offset, uint64_t size,
+                      cir::TBAATypeDescriptorAttr typeDesc) {
+    cir::TBAATagAttr tag = getAccessTagInfo(TBAAAccessInfo(typeDesc, size));
+    if (!tag)
+      return false;
+    fields.push_back(
+        cir::TBAAStructFieldAttr::get(&mlirContext, offset, size, tag));
+    return true;
+  };
+
+  // Things not handled yet include: C++ base classes, bitfields.
+  if (const auto *rt = qty->getAsCanonical<RecordType>()) {
+    if (rt->isUnionType())
+      return addField(baseOffset,
+                      astContext.getTypeSizeInChars(qty).getQuantity(),
+                      getChar());
+
+    const RecordDecl *rd = rt->getDecl()->getDefinition();
+    if (rd->hasFlexibleArrayMember())
+      return false;
+
+    // TODO: Handle C++ base classes.
+    if (const auto *decl = dyn_cast<CXXRecordDecl>(rd))
+      if (!decl->bases().empty())
+        return false;
+
+    const ASTRecordLayout &layout = astContext.getASTRecordLayout(rd);
+    const CIRGenRecordLayout &cirLayout = types.getCIRGenRecordLayout(rd);
+    unsigned idx = 0;
+    for (auto it = rd->field_begin(), end = rd->field_end(); it != end;
+         ++it, ++idx) {
+      if (CodeGenUtils::isEmptyFieldForLayout(astContext, *it))
+        continue;
+
+      uint64_t offset =
+          baseOffset + layout.getFieldOffset(idx) / astContext.getCharWidth();
+
+      // Create a single field for consecutive named bitfields using char as
+      // base type.
+      if (it->isBitField()) {
+        const CIRGenBitFieldInfo &info = cirLayout.getBitFieldInfo(*it);
+        // For big endian targets the first bitfield in the consecutive run is
+        // at the most-significant end.
+        bool isFirst = astContext.getTargetInfo().isBigEndian()
+                           ? info.storageSize - (info.offset + info.size) == 0
+                           : info.offset == 0;
+        if (!isFirst)
+          continue;
+        uint64_t size =
+            llvm::divideCeil(info.storageSize, astContext.getCharWidth());
+        if (!addField(offset, size, getChar()))
+          return false;
+        continue;
+      }
+
+      QualType fieldQTy = it->getType();
+      if (!collectFields(offset, fieldQTy, fields,
+                         mayAlias || CodeGenUtils::typeHasMayAlias(fieldQTy)))
+        return false;
+    }
+    return true;
+  }
+
+  if (const auto *cty = qty->getAsCanonical<ComplexType>()) {
+    QualType elemQTy = cty->getElementType();
+    uint64_t size = astContext.getTypeSizeInChars(elemQTy).getQuantity();
+    cir::TBAATypeDescriptorAttr typeDesc =
+        mayAlias ? getChar() : getTypeInfo(elemQTy);
+    return addField(baseOffset, size, typeDesc) &&
+           addField(baseOffset + size, size, typeDesc);
+  }
+
+  // Otherwise, treat whatever it is as a field.
+  uint64_t size = astContext.getTypeSizeInChars(qty).getQuantity();
+  return addField(baseOffset, size, mayAlias ? getChar() : getTypeInfo(qty));
+}
+
+mlir::ArrayAttr CIRGenTBAA::getTBAAStructInfo(QualType qty) {
+  const clang::Type *ty = astContext.getCanonicalType(qty).getTypePtr();
+  if (undescribedStructTypes.contains(ty))
+    return {};
+
+  SmallVector<mlir::Attribute, 4> fields;
+  if (collectFields(0, qty, fields, CodeGenUtils::typeHasMayAlias(qty)))
+    return mlir::ArrayAttr::get(&mlirContext, fields);
+
+  // For now, handle any other kind of type conservatively.
+  undescribedStructTypes.insert(ty);
+  return {};
 }
 
 cir::TBAATypeDescriptorAttr

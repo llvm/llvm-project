@@ -5269,7 +5269,6 @@ static Value *upgradeAArch64IntrinsicCall(StringRef Name, CallBase *CI,
       Type *V4BF16 =
           FixedVectorType::get(Type::getBFloatTy(F->getContext()), 4);
       Value *Trunc = Builder.CreateFPTrunc(CI->getOperand(0), V4BF16);
-      dbgs() << "Trunc: " << *Trunc << "\n";
       return Builder.CreateShuffleVector(
           Trunc, ConstantAggregateZero::get(V4BF16), ConcatMask);
     } else {

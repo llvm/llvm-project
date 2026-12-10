@@ -173,8 +173,30 @@ MachineInstr *
 FixupLEAsImpl::postRAConvertToLEA(MachineBasicBlock &MBB,
                                   MachineBasicBlock::iterator &MBBI) const {
   MachineInstr &MI = *MBBI;
+  const X86Subtarget &ST = MBB.getParent()->getSubtarget<X86Subtarget>();
   switch (MI.getOpcode()) {
   case X86::MOV32rr:
+    if (ST.is64Bit()) {
+      const MachineOperand &Src = MI.getOperand(1);
+      const MachineOperand &Dest = MI.getOperand(0);
+      // In 64-bit mode the address registers of a LEA are 64-bit, so a 32-bit
+      // copy becomes LEA64_32r on the 64-bit super-register; LEA32r is only
+      // valid in 32-bit mode.
+      MachineInstrBuilder MIB =
+          BuildMI(MBB, MBBI, MI.getDebugLoc(), TII->get(X86::LEA64_32r))
+              .add(Dest)
+              .addReg(getX86SubSuperRegister(Src.getReg(), 64),
+                      getKillRegState(Src.isKill()))
+              .addReg(Src.getReg(), RegState::Implicit)
+              .addImm(1)
+              .addReg(0)
+              .addImm(0)
+              .addReg(0);
+      for (const MachineOperand &MO : MI.implicit_operands())
+        MIB.add(MO);
+      return MIB.getInstr();
+    }
+    [[fallthrough]];
   case X86::MOV64rr: {
     const MachineOperand &Src = MI.getOperand(1);
     const MachineOperand &Dest = MI.getOperand(0);

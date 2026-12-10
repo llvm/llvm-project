@@ -1,4 +1,4 @@
-# RUN: llc -mtriple=hexagon -run-pass global-schedV2 %s -o - | FileCheck %s
+# RUN: llc -enable-global-sched=true -mtriple=hexagon -run-pass global-schedV2 %s -o - | FileCheck %s
 
 # Test that the Global Scheduler V2 does not assert due to a pull up of a
 # DBG_LABEL instruction.
