@@ -38,6 +38,51 @@ TEST(LlvmLibcSScanfTest, SimpleStringConv) {
   ASSERT_STREQ(buffer2, "123");
 }
 
+TEST(LlvmLibcSScanfTest, LiteralPercentConv) {
+  int ret_val;
+  int first = -1;
+  int second = -1;
+  unsigned hex_val = 0;
+  char buffer[16] = {};
+
+  ret_val = LIBC_NAMESPACE::sscanf("%", "%%");
+  EXPECT_EQ(ret_val, 0);
+
+  ret_val = LIBC_NAMESPACE::sscanf("x", "%%");
+  EXPECT_EQ(ret_val, 0);
+
+  ret_val = LIBC_NAMESPACE::sscanf("%42", "%%%d", &first);
+  EXPECT_EQ(ret_val, 1);
+  EXPECT_EQ(first, 42);
+
+  ret_val = LIBC_NAMESPACE::sscanf("%%12 34", "%%%%%d %d", &first, &second);
+  EXPECT_EQ(ret_val, 2);
+  EXPECT_EQ(first, 12);
+  EXPECT_EQ(second, 34);
+
+  ret_val = LIBC_NAMESPACE::sscanf("%4a", "%%%2x", &hex_val);
+  EXPECT_EQ(ret_val, 1);
+  EXPECT_EQ(hex_val, 0x4au);
+
+  hex_val = 0x55u;
+  ret_val = LIBC_NAMESPACE::sscanf("%ZZ", "%%%2x", &hex_val);
+  EXPECT_EQ(ret_val, 0);
+  EXPECT_EQ(hex_val, 0x55u);
+
+  ret_val = LIBC_NAMESPACE::sscanf("100% ok", "%d%% %s", &first, buffer);
+  EXPECT_EQ(ret_val, 2);
+  EXPECT_EQ(first, 100);
+  ASSERT_STREQ(buffer, "ok");
+
+  ret_val = LIBC_NAMESPACE::sscanf("   %", "%%");
+  EXPECT_EQ(ret_val, 0);
+
+  first = -1;
+  ret_val = LIBC_NAMESPACE::sscanf("foo %bar 42", "foo%%bar%d", &first);
+  EXPECT_EQ(ret_val, 1);
+  EXPECT_EQ(first, 42);
+}
+
 TEST(LlvmLibcSScanfTest, IntConvSimple) {
   int ret_val;
   int result = 0;
