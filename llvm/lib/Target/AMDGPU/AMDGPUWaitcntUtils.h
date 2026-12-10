@@ -44,15 +44,6 @@ enum InstCounterType {
   NUM_INST_CNTS = NUM_EXPERT_INST_CNTS
 };
 
-enum VaVdstPipe {
-  VaVdstCSMACC,
-  VaVdstDPMACC,
-  VaVdstTRANS,
-  VaVdstXDL,
-  VaVdstGeneric, // Classes without a pipe of their own.
-  NumVaVdstPipes
-};
-
 StringLiteral getInstCounterName(InstCounterType T);
 
 // Return an iterator over all counters between LOAD_CNT (the first counter)
@@ -86,10 +77,6 @@ struct HardwareLimits {
 } // namespace AMDGPU
 
 template <> struct enum_iteration_traits<AMDGPU::InstCounterType> {
-  static constexpr bool is_iterable = true;
-};
-
-template <> struct enum_iteration_traits<AMDGPU::VaVdstPipe> {
   static constexpr bool is_iterable = true;
 };
 
