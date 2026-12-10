@@ -214,6 +214,37 @@ spirv.func @mix_vector(%x: vector<4xf32>, %y: vector<4xf32>, %a: vector<4xf32>) 
 }
 
 //===----------------------------------------------------------------------===//
+// spirv.CL.frexp
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: @frexp_scalar
+spirv.func @frexp_scalar(%x: f32, %p: !spirv.ptr<i32, Function>) "None" {
+  // CHECK: %[[FREXP:.*]] = llvm.intr.frexp(%[[X:.*]]) : (f32) -> !llvm.struct<(f32, i32)>
+  // CHECK: %[[MANT:.*]] = llvm.extractvalue %[[FREXP]][0] : !llvm.struct<(f32, i32)>
+  // CHECK: %[[EXP:.*]] = llvm.extractvalue %[[FREXP]][1] : !llvm.struct<(f32, i32)>
+  // CHECK: %[[INFNAN:.*]] = "llvm.intr.is.fpclass"(%[[X]]) <{bit = 519 : i32}> : (f32) -> i1
+  // CHECK: %[[ZERO:.*]] = llvm.mlir.zero : i32
+  // CHECK: %[[SEL:.*]] = llvm.select %[[INFNAN]], %[[ZERO]], %[[EXP]] : i1, i32
+  // CHECK: llvm.store %[[SEL]], %{{.*}} : i32, !llvm.ptr
+  %0 = spirv.CL.frexp %x, %p : f32, !spirv.ptr<i32, Function> -> f32
+  // CHECK: llvm.fadd %[[MANT]], %[[MANT]] : f32
+  %1 = spirv.FAdd %0, %0 : f32
+  spirv.Return
+}
+
+// CHECK-LABEL: @frexp_vector
+spirv.func @frexp_vector(%x: vector<3xf64>, %p: !spirv.ptr<vector<3xi32>, CrossWorkgroup>) "None" {
+  // CHECK: %[[FREXP:.*]] = llvm.intr.frexp(%[[X:.*]]) : (vector<3xf64>) -> !llvm.struct<(vector<3xf64>, vector<3xi32>)>
+  // CHECK: %[[EXP:.*]] = llvm.extractvalue %[[FREXP]][1] : !llvm.struct<(vector<3xf64>, vector<3xi32>)>
+  // CHECK: %[[INFNAN:.*]] = "llvm.intr.is.fpclass"(%[[X]]) <{bit = 519 : i32}> : (vector<3xf64>) -> vector<3xi1>
+  // CHECK: %[[ZERO:.*]] = llvm.mlir.zero : vector<3xi32>
+  // CHECK: %[[SEL:.*]] = llvm.select %[[INFNAN]], %[[ZERO]], %[[EXP]] : vector<3xi1>, vector<3xi32>
+  // CHECK: llvm.store %[[SEL]], %{{.*}} : vector<3xi32>, !llvm.ptr
+  %0 = spirv.CL.frexp %x, %p : vector<3xf64>, !spirv.ptr<vector<3xi32>, CrossWorkgroup> -> vector<3xf64>
+  spirv.Return
+}
+
+//===----------------------------------------------------------------------===//
 // spirv.CL.sincos
 //===----------------------------------------------------------------------===//
 

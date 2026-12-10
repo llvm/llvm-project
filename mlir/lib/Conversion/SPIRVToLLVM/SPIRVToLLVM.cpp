@@ -2648,6 +2648,45 @@ public:
   }
 };
 
+/// Converts `spirv.CL.frexp` to `llvm.intr.frexp`, storing the exponent to
+/// `exp`. OpenCL requires a 0 exponent for inf and NaN, where LLVM leaves it
+/// unspecified.
+class CLFrexpPattern : public SPIRVToLLVMConversion<spirv::CLFrexpOp> {
+public:
+  using SPIRVToLLVMConversion<spirv::CLFrexpOp>::SPIRVToLLVMConversion;
+
+  LogicalResult
+  matchAndRewrite(spirv::CLFrexpOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Type srcType = op.getType();
+    Type dstType = getTypeConverter()->convertType(srcType);
+    Type dstExpType = getTypeConverter()->convertType(
+        cast<spirv::PointerType>(op.getExp().getType()).getPointeeType());
+    if (!dstType || !dstExpType)
+      return rewriter.notifyMatchFailure(op, "type conversion failed");
+
+    Location loc = op.getLoc();
+    Value x = adaptor.getX();
+    auto structType = LLVM::LLVMStructType::getLiteral(rewriter.getContext(),
+                                                       {dstType, dstExpType});
+    Value frexp = LLVM::FractionExpOp::create(rewriter, loc, structType, x);
+    Value mantissa = LLVM::ExtractValueOp::create(rewriter, loc, frexp, 0);
+    Value exp = LLVM::ExtractValueOp::create(rewriter, loc, frexp, 1);
+
+    Type i1Type = rewriter.getI1Type();
+    auto vecSrcType = dyn_cast<VectorType>(srcType);
+    Type cmpType =
+        vecSrcType ? VectorType::get(vecSrcType.getShape(), i1Type) : i1Type;
+    Value isInfOrNan = LLVM::IsFPClass::create(rewriter, loc, cmpType, x,
+                                               llvm::fcInf | llvm::fcNan);
+    Value zero = LLVM::ZeroOp::create(rewriter, loc, dstExpType);
+    exp = LLVM::SelectOp::create(rewriter, loc, isInfOrNan, zero, exp);
+    LLVM::StoreOp::create(rewriter, loc, exp, adaptor.getExp());
+    rewriter.replaceOp(op, mantissa);
+    return success();
+  }
+};
+
 /// Converts `spirv.CL.sincos` to `llvm.intr.sincos`, storing the cosine to
 /// `cosval` and returning the sine.
 class CLSincosPattern : public SPIRVToLLVMConversion<spirv::CLSincosOp> {
@@ -3238,8 +3277,8 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
            DirectConversionPattern<spirv::CLUAddSatOp, LLVM::UAddSat>,
            DirectConversionPattern<spirv::CLSSubSatOp, LLVM::SSubSat>,
            DirectConversionPattern<spirv::CLUSubSatOp, LLVM::USubSat>,
-           CLMixPattern, CLSincosPattern, InverseSqrtPattern<spirv::CLRsqrtOp>,
-           SAbsPattern<spirv::CLSAbsOp>,
+           CLFrexpPattern, CLMixPattern, CLSincosPattern,
+           InverseSqrtPattern<spirv::CLRsqrtOp>, SAbsPattern<spirv::CLSAbsOp>,
            ClampPattern<spirv::CLFClampOp, LLVM::MinNumOp, LLVM::MaxNumOp>,
            ClampPattern<spirv::CLSClampOp, LLVM::SMinOp, LLVM::SMaxOp>,
            ClampPattern<spirv::CLUClampOp, LLVM::UMinOp, LLVM::UMaxOp>,
