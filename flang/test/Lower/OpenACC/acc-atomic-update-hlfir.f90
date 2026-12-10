@@ -161,7 +161,7 @@ subroutine atomic_min_pointer(a, y, x)
   a = min(a, y, x)
 end subroutine
 
-! Each argument that may be absent is resolved on its own.
+! An argument that may be absent falls back to the previous argument.
 
 !CHECK-LABEL: @_QPatomic_max_two_optional
 !CHECK:   %[[A:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFatomic_max_two_optionalEa")
@@ -181,7 +181,7 @@ end subroutine
 !CHECK:     %[[Z_LOAD:.*]] = fir.load %[[Z]]#0 : !fir.ref<i32>
 !CHECK:     fir.result %[[Z_LOAD]] : i32
 !CHECK:   } else {
-!CHECK:     fir.result %[[Y_VAL]] : i32
+!CHECK:     fir.result %[[X_VAL]] : i32
 !CHECK:   }
 !CHECK:   acc.atomic.update %[[A]]#0 : !fir.ref<i32> {
 !CHECK:   ^bb0(%[[ARG:.*]]: i32):
@@ -218,7 +218,7 @@ end subroutine
 !CHECK:     %[[P_LOAD:.*]] = fir.load %{{.*}} : !fir.ptr<i32>
 !CHECK:     fir.result %[[P_LOAD]] : i32
 !CHECK:   } else {
-!CHECK:     fir.result %[[Y_VAL]] : i32
+!CHECK:     fir.result %[[X_VAL]] : i32
 !CHECK:   }
 !CHECK:   acc.atomic.update %[[A]]#0 : !fir.ref<i32> {
 !CHECK:   ^bb0(%[[ARG:.*]]: i32):
@@ -233,6 +233,40 @@ subroutine atomic_min_optional_pointer(a, y, x, p)
   integer, pointer :: p
   !$acc atomic update
   a = min(a, y, x, p)
+end subroutine
+
+! An absent argument after a NaN does not change the result:
+! max(1.0, -inf, NaN, <absent>) is NaN.
+
+!CHECK-LABEL: @_QPatomic_max_real_optional
+!CHECK:   %[[A:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFatomic_max_real_optionalEa")
+!CHECK:   %[[X:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFatomic_max_real_optionalEx")
+!CHECK:   %[[Y:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFatomic_max_real_optionalEy")
+!CHECK:   %[[Z:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFatomic_max_real_optionalEz")
+!CHECK:   %[[Y_VAL:.*]] = fir.load %[[Y]]#0 : !fir.ref<f32>
+!CHECK:   %[[X_VAL:.*]] = fir.load %[[X]]#0 : !fir.ref<f32>
+!CHECK:   %[[Z_PRESENT:.*]] = fir.is_present %[[Z]]#0 : (!fir.ref<f32>) -> i1
+!CHECK:   %[[Z_VAL:.*]] = fir.if %[[Z_PRESENT]] -> (f32) {
+!CHECK:     %[[Z_LOAD:.*]] = fir.load %[[Z]]#0 : !fir.ref<f32>
+!CHECK:     fir.result %[[Z_LOAD]] : f32
+!CHECK:   } else {
+!CHECK:     fir.result %[[X_VAL]] : f32
+!CHECK:   }
+!CHECK:   acc.atomic.update %[[A]]#0 : !fir.ref<f32> {
+!CHECK:   ^bb0(%[[ARG:.*]]: f32):
+!CHECK:     %[[CMP1:.*]] = arith.cmpf ogt, %[[ARG]], %[[Y_VAL]] {{.*}}: f32
+!CHECK:     %[[MAX1:.*]] = arith.select %[[CMP1]], %[[ARG]], %[[Y_VAL]] : f32
+!CHECK:     %[[CMP2:.*]] = arith.cmpf ogt, %[[MAX1]], %[[X_VAL]] {{.*}}: f32
+!CHECK:     %[[MAX2:.*]] = arith.select %[[CMP2]], %[[MAX1]], %[[X_VAL]] : f32
+!CHECK:     %[[CMP3:.*]] = arith.cmpf ogt, %[[MAX2]], %[[Z_VAL]] {{.*}}: f32
+!CHECK:     %[[MAX3:.*]] = arith.select %[[CMP3]], %[[MAX2]], %[[Z_VAL]] : f32
+!CHECK:     acc.yield %[[MAX3]] : f32
+!CHECK:   }
+subroutine atomic_max_real_optional(a, y, x, z)
+  real :: a, y, x
+  real, optional :: z
+  !$acc atomic update
+  a = max(a, y, x, z)
 end subroutine
 
 ! The J argument of IAND is required, even when given by keyword.
