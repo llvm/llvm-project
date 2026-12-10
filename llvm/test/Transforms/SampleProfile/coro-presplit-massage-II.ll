@@ -4,19 +4,19 @@
 ; RUN: llvm-profdata merge --sample --extbinary --use-md5 %S/Inputs/coro-presplit-massage-II.prof -o %t.md5.afdo
 ; RUN: opt < %s -passes=sample-profile -sample-profile-file=%t.md5.afdo -sample-profile-coro-massage -S | FileCheck %s
 
-; Test 2: Fast-path co_await is not inverted by 0-count .resume records, and
-; slow-path co_await sums wrapper samples across .ramp (200) and .resume (800).
+; Test 2: Slow-path co_await sums wrapper samples across .ramp (200) and
+; .resume (800). When a wrapper has no samples (sync), the await_ready branch
+; is left unannotated rather than assuming 0.
 ; CHECK-LABEL: define ptr @_Z16coro_ramp_resumev()
 ; CHECK-SAME: !prof ![[ENTRY_PROF:[0-9]+]]
-; CHECK: br i1 %r1, label %sync.ready, label %sync.suspend, {{.*}}!prof ![[SYNC_BR:[0-9]+]]
+; CHECK: br i1 %r1, label %sync.ready, label %sync.suspend, !dbg !{{[0-9]+$}}
 ; CHECK: br i1 %r2, label %async.ready, label %async.suspend, {{.*}}!prof ![[ASYNC_BR:[0-9]+]]
 ; CHECK: switch i8 %sp2, label %coro.ret [
 ; CHECK: ], !dbg !{{[0-9]+}}, !prof ![[ASYNC_SW:[0-9]+]]
 
 ; CHECK-DAG: ![[ENTRY_PROF]] = !{!"function_entry_count", i64 201}
-; CHECK-DAG: ![[SYNC_BR]] = !{!"branch_weights", i32 202, i32 0}
 ; CHECK-DAG: ![[ASYNC_BR]] = !{!"branch_weights", i32 1, i32 1001}
-; CHECK-DAG: ![[ASYNC_SW]] = !{!"branch_weights", i32 0, i32 1001, i32 1}
+; CHECK-DAG: ![[ASYNC_SW]] = !{!"branch_weights", i32 1, i32 1001, i32 1}
 
 declare i1 @_Z16sync_await_readyP9awaitable(ptr)
 declare i32 @_Z17sync_await_resumeP9awaitable(ptr)

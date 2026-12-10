@@ -749,8 +749,7 @@ public:
   void setSkipFlatProf(bool Skip) { SkipFlatProf = Skip; }
 
   /// When reading the samplePGO profiles of a pre-split coroutine function,
-  /// also read the profiles of the .resume function and the await-suspend
-  /// wrappers.
+  /// also read the profile of the .resume function.
   void setReadCoroutineProfiles(bool Read) { ReadCoroutineProfiles = Read; }
 
   /// Return whether any name in the profile contains ".__uniq." suffix.
@@ -873,8 +872,7 @@ protected:
   /// sections with SecFlagFlat flag in ExtBinary mode.
   bool SkipFlatProf = false;
 
-  /// Whether to read the profiles of the post-CoroSplit functions and the
-  /// await-suspend wrappers of the pre-split coroutines functions.
+  /// Whether to read the .resume profiles of pre-split coroutine functions.
   bool ReadCoroutineProfiles = false;
 };
 

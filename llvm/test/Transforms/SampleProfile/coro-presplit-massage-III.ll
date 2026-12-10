@@ -9,19 +9,21 @@
 ; samples in the profile.
 ; CHECK-LABEL: define internal ptr @_Z9coro_loopv.__uniq.12345()
 ; CHECK-SAME: !prof ![[ENTRY_PROF:[0-9]+]]
-; CHECK: br i1 %r0, label %init.ready, label %init.suspend, {{.*}}!prof ![[FAST_PATH:[0-9]+]]
-; CHECK: br i1 %r1, label %sync1.ready, label %sync1.suspend, {{.*}}!prof ![[FAST_PATH]]
+; CHECK: br i1 %r1, label %sync1.ready, label %sync1.suspend, !dbg !{{[0-9]+$}}
+; CHECK: br i1 %cmp, label %for.body, label %loop.exit, {{.*}}!prof ![[LOOP_BR:[0-9]+]]
 ; CHECK: br i1 %r2, label %await2.ready, label %await2.suspend, {{.*}}!prof ![[SUSP_PATH:[0-9]+]]
 ; CHECK: switch i8 %sp2, label %coro.ret [
 ; CHECK: ], !dbg !{{[0-9]+}}, !prof ![[AWAIT2_SW:[0-9]+]]
-; CHECK: br i1 %r3, label %sync2.ready, label %sync2.suspend, {{.*}}!prof ![[FAST_PATH]]
+; CHECK: br i1 %kcmp, label %inner.body, label %inner.end, {{.*}}!prof ![[INNER_BR:[0-9]+]]
+; CHECK: br i1 %r3, label %sync2.ready, label %sync2.suspend, !dbg !{{[0-9]+$}}
 ; CHECK: switch i8 %spf, label %coro.ret [
 ; CHECK: ], !dbg !{{[0-9]+}}, !prof ![[FINAL_SW:[0-9]+]]
 
 ; CHECK-DAG: ![[ENTRY_PROF]] = !{!"function_entry_count", i64 1}
-; CHECK-DAG: ![[FAST_PATH]] = !{!"branch_weights", i32 1, i32 0}
+; CHECK-DAG: ![[LOOP_BR]] = !{!"branch_weights", i32 514, i32 1}
 ; CHECK-DAG: ![[SUSP_PATH]] = !{!"branch_weights", i32 1, i32 514}
-; CHECK-DAG: ![[AWAIT2_SW]] = !{!"branch_weights", i32 0, i32 514, i32 1}
+; CHECK-DAG: ![[AWAIT2_SW]] = !{!"branch_weights", i32 1, i32 514, i32 1}
+; CHECK-DAG: ![[INNER_BR]] = !{!"branch_weights", i32 5031, i32 504}
 ; CHECK-DAG: ![[FINAL_SW]] = !{!"branch_weights", i32 1, i32 6, i32 1}
 
 ; OFF-LABEL: define internal ptr @_Z9coro_loopv.__uniq.12345()

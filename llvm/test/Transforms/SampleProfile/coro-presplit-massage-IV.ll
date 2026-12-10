@@ -5,29 +5,27 @@
 ; RUN: opt < %s -passes=sample-profile -sample-profile-file=%t.md5.afdo -sample-profile-coro-massage -S | FileCheck %s
 
 ; Test 4: await_suspend that returns bool or a coroutine handle.
-; - bool1: await_suspend returns bool and its wrapper has samples. Clang puts
-;   llvm.coro.suspend in a successor of the block that calls await_suspend.
-;   The wrapper samples weight the block that calls await_suspend, so the
-;   await_ready branch goes to the suspend path. The wrapper samples are only
-;   an upper bound of the suspend count, so llvm.coro.suspend gets half of
-;   them and the branch on the await_suspend result gets a 50/50 split.
-; - bool0: await_suspend returns bool and its wrapper has no samples. The
-;   co_await never suspends, so all flow at the await_ready branch goes to the
-;   ready path.
+; - bool1: await_suspend returns bool and its wrapper has samples. The wrapper
+;   samples weight the block that calls await_suspend, so the await_ready
+;   branch goes to the suspend path. The profile does not tell how often
+;   await_suspend returned false, so the branch on its bool result is left
+;   unannotated rather than guessing a split.
+; - bool0: await_suspend returns bool and its wrapper has no samples. Rather
+;   than assuming it never suspended (e.g., an empty or unsampled wrapper),
+;   the await_ready branch is left unannotated.
 ; - handle: await_suspend returns a coroutine handle (symmetric transfer) and
-;   its wrapper has samples. The wrapper samples weight llvm.coro.suspend, so
+;   its wrapper has samples. The wrapper samples weight the suspend block, so
 ;   the await_ready branch goes to the suspend path.
 ; CHECK-LABEL: define ptr @_Z15coro_bool_handlev()
 ; CHECK-SAME: !prof ![[ENTRY_PROF:[0-9]+]]
 ; CHECK: br i1 %r1, label %bool1.ready, label %bool1.suspend, {{.*}}!prof ![[BOOL1_BR:[0-9]+]]
-; CHECK: br i1 %c1, label %bool1.suspend.bool, label %bool1.ready, {{.*}}!prof ![[BOOL1_SUSPEND_BR:[0-9]+]]
-; CHECK: br i1 %r2, label %bool0.ready, label %bool0.suspend, {{.*}}!prof ![[BOOL0_BR:[0-9]+]]
+; CHECK: br i1 %c1, label %bool1.suspend.bool, label %bool1.ready, !dbg !{{[0-9]+$}}
+; CHECK: br i1 %r2, label %bool0.ready, label %bool0.suspend, !dbg !{{[0-9]+$}}
+; CHECK: br i1 %c2, label %bool0.suspend.bool, label %bool0.ready, !dbg !{{[0-9]+$}}
 ; CHECK: br i1 %r3, label %handle.ready, label %handle.suspend, {{.*}}!prof ![[HANDLE_BR:[0-9]+]]
 
 ; CHECK-DAG: ![[ENTRY_PROF]] = !{!"function_entry_count", i64 101}
 ; CHECK-DAG: ![[BOOL1_BR]] = !{!"branch_weights", i32 2, i32 101}
-; CHECK-DAG: ![[BOOL1_SUSPEND_BR]] = !{!"branch_weights", i32 51, i32 51}
-; CHECK-DAG: ![[BOOL0_BR]] = !{!"branch_weights", i32 101, i32 0}
 ; CHECK-DAG: ![[HANDLE_BR]] = !{!"branch_weights", i32 1, i32 101}
 
 declare i1 @_Z11bool1_readyv()

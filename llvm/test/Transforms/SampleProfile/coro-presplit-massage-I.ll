@@ -6,20 +6,18 @@
 ; RUN: opt < %s -passes=sample-profile -sample-profile-file=%S/Inputs/coro-presplit-massage-I.prof -S | FileCheck %s --check-prefix=OFF
 
 ; Test 1: Function entry count comes from .ramp (100 + 1 = 101) and ignores
-; .resume's head samples (1000) and (0, 0) dispatch samples (1000). Clearing
-; (0, 0) also prevents coro.cleanup from polluting init.suspend.
+; .resume's head samples (1000) and (0, 0) dispatch samples (1000).
 ; CHECK-LABEL: define ptr @_Z15coro_entry_onlyv()
 ; CHECK-SAME: !prof ![[ENTRY_PROF:[0-9]+]]
-; CHECK: br i1 %r0, label %init.ready, label %init.suspend, {{.*}}!prof ![[INIT_BR:[0-9]+]]
+; CHECK: call void @_Z9coro_freePv(ptr %free_ptr), !dbg !{{[0-9]+}}, !prof ![[FREE_PROF:[0-9]+]]
 
 ; CHECK-DAG: ![[ENTRY_PROF]] = !{!"function_entry_count", i64 101}
-; CHECK-DAG: ![[INIT_BR]] = !{!"branch_weights", i32 102, i32 0}
+; CHECK-DAG: ![[FREE_PROF]] = !{!"branch_weights", i32 100}
 
-; Without -sample-profile-coro-massage, the (0, 0) samples (100) land on
-; coro.cleanup and flow into init.suspend. This inverts the branch to {2, 101}.
+; Without -sample-profile-coro-massage, the ramp entry count is also 101.
 ; OFF-LABEL: define ptr @_Z15coro_entry_onlyv()
-; OFF: br i1 %r0, label %init.ready, label %init.suspend, {{.*}}!prof ![[OFF_INIT_BR:[0-9]+]]
-; OFF: ![[OFF_INIT_BR]] = !{!"branch_weights", i32 2, i32 101}
+; OFF-SAME: !prof ![[OFF_ENTRY_PROF:[0-9]+]]
+; OFF: ![[OFF_ENTRY_PROF]] = !{!"function_entry_count", i64 101}
 
 declare void @_Z9coro_freePv(ptr)
 declare i1 @_Z11init_ready_P16struct_awaitable(ptr)
