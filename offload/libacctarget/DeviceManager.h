@@ -96,10 +96,6 @@ private:
   /// if the current device number is not a device of \p Type.
   int getPMDeviceId(ConcreteDeviceType Type);
 
-  /// Set the current device number of every accelerator device type that has
-  /// devices.
-  void setAllDeviceNum(int DeviceNum);
-
   /// Print the ICVs of the calling thread, and the default device type.
   void dumpICVs();
 
