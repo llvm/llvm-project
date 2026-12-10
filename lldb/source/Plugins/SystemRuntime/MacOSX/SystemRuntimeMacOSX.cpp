@@ -276,7 +276,7 @@ void SystemRuntimeMacOSX::ReadLibdispatchOffsetsAddress() {
   if (m_dispatch_queue_offsets_addr != LLDB_INVALID_ADDRESS)
     return;
 
-  static ConstString g_dispatch_queue_offsets_symbol_name(
+  static constexpr llvm::StringLiteral g_dispatch_queue_offsets_symbol_name(
       "dispatch_queue_offsets");
   const Symbol *dispatch_queue_offsets_symbol = nullptr;
 
@@ -332,7 +332,7 @@ void SystemRuntimeMacOSX::ReadLibpthreadOffsetsAddress() {
   if (m_libpthread_layout_offsets_addr != LLDB_INVALID_ADDRESS)
     return;
 
-  static ConstString g_libpthread_layout_offsets_symbol_name(
+  static constexpr llvm::StringLiteral g_libpthread_layout_offsets_symbol_name(
       "pthread_layout_offsets");
   const Symbol *libpthread_layout_offsets_symbol = nullptr;
 
@@ -380,7 +380,7 @@ void SystemRuntimeMacOSX::ReadLibdispatchTSDIndexesAddress() {
   if (m_dispatch_tsd_indexes_addr != LLDB_INVALID_ADDRESS)
     return;
 
-  static ConstString g_libdispatch_tsd_indexes_symbol_name(
+  static constexpr llvm::StringLiteral g_libdispatch_tsd_indexes_symbol_name(
       "dispatch_tsd_indexes");
   const Symbol *libdispatch_tsd_indexes_symbol = nullptr;
 
@@ -636,8 +636,9 @@ bool SystemRuntimeMacOSX::BacktraceRecordingHeadersInitialized() {
   if (!module_sp)
     return false;
 
-  static ConstString introspection_dispatch_queue_info_version(
-      "__introspection_dispatch_queue_info_version");
+  static constexpr llvm::StringLiteral
+      introspection_dispatch_queue_info_version(
+          "__introspection_dispatch_queue_info_version");
   SymbolContextList sc_list;
   module_sp->FindSymbolsWithNameAndType(
       introspection_dispatch_queue_info_version, eSymbolTypeData, sc_list);
@@ -649,8 +650,9 @@ bool SystemRuntimeMacOSX::BacktraceRecordingHeadersInitialized() {
   }
   sc_list.Clear();
 
-  static ConstString introspection_dispatch_queue_info_data_offset(
-      "__introspection_dispatch_queue_info_data_offset");
+  static constexpr llvm::StringLiteral
+      introspection_dispatch_queue_info_data_offset(
+          "__introspection_dispatch_queue_info_data_offset");
   module_sp->FindSymbolsWithNameAndType(
       introspection_dispatch_queue_info_data_offset, eSymbolTypeData, sc_list);
   if (!sc_list.IsEmpty()) {
@@ -661,7 +663,7 @@ bool SystemRuntimeMacOSX::BacktraceRecordingHeadersInitialized() {
   }
   sc_list.Clear();
 
-  static ConstString introspection_dispatch_item_info_version(
+  static constexpr llvm::StringLiteral introspection_dispatch_item_info_version(
       "__introspection_dispatch_item_info_version");
   module_sp->FindSymbolsWithNameAndType(
       introspection_dispatch_item_info_version, eSymbolTypeData, sc_list);
@@ -673,8 +675,9 @@ bool SystemRuntimeMacOSX::BacktraceRecordingHeadersInitialized() {
   }
   sc_list.Clear();
 
-  static ConstString introspection_dispatch_item_info_data_offset(
-      "__introspection_dispatch_item_info_data_offset");
+  static constexpr llvm::StringLiteral
+      introspection_dispatch_item_info_data_offset(
+          "__introspection_dispatch_item_info_data_offset");
   module_sp->FindSymbolsWithNameAndType(
       introspection_dispatch_item_info_data_offset, eSymbolTypeData, sc_list);
   if (!sc_list.IsEmpty()) {

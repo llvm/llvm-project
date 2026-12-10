@@ -138,6 +138,7 @@ static_library("CodeGen") {
     "MLRegAllocEvictAdvisor.cpp",
     "MLRegAllocPriorityAdvisor.cpp",
     "MachineBasicBlock.cpp",
+    "MachineBlockAlignment.cpp",
     "MachineBlockFrequencyInfo.cpp",
     "MachineBlockHashInfo.cpp",
     "MachineBlockPlacement.cpp",

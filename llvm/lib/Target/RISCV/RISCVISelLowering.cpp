@@ -19928,12 +19928,13 @@ static SDValue transformAddImmMulImm(SDNode *N, SelectionDAG &DAG,
 }
 
 // add (ext X), (ext Y) -> ext (add X, Y)
-// if the add can't overflow in the narrow type.
+// If X and Y have different types, extend the narrower one to the type of the
+// wider one before forming the add, if the add cannot overflow in that type.
 static SDValue
 combineAddOfExtsAlreadyExtended(SDNode *N, SelectionDAG &DAG,
                                 const RISCVSubtarget &Subtarget) {
   EVT VT = N->getValueType(0);
-  if (!VT.isVector() || !Subtarget.hasVInstructions())
+  if (!VT.isVector() || !Subtarget.hasVInstructions() || !VT.isInteger())
     return SDValue();
 
   // Ensure the user has a widening variant so the extend can be moved after
@@ -19961,16 +19962,20 @@ combineAddOfExtsAlreadyExtended(SDNode *N, SelectionDAG &DAG,
 
   SDValue LHSSrc = LHS.getOperand(0);
   SDValue RHSSrc = RHS.getOperand(0);
-  if (LHSSrc.getValueType() != RHSSrc.getValueType() ||
-      !DAG.getTargetLoweringInfo().isTypeLegal(LHSSrc.getValueType()))
+  EVT LHSSrcVT = LHSSrc.getValueType();
+  EVT RHSSrcVT = RHSSrc.getValueType();
+  if (!DAG.getTargetLoweringInfo().isTypeLegal(LHSSrcVT) ||
+      !DAG.getTargetLoweringInfo().isTypeLegal(RHSSrcVT))
     return SDValue();
 
   if (!DAG.willNotOverflowAdd(ExtOpc == ISD::SIGN_EXTEND, LHSSrc, RHSSrc))
     return SDValue();
 
   SDLoc DL(N);
-  SDValue Add =
-      DAG.getNode(ISD::ADD, DL, LHSSrc.getValueType(), LHSSrc, RHSSrc);
+  EVT WideVT = LHSSrcVT.bitsGT(RHSSrcVT) ? LHSSrcVT : RHSSrcVT;
+  LHSSrc = DAG.getNode(ExtOpc, DL, WideVT, LHSSrc);
+  RHSSrc = DAG.getNode(ExtOpc, DL, WideVT, RHSSrc);
+  SDValue Add = DAG.getNode(ISD::ADD, DL, WideVT, LHSSrc, RHSSrc);
   return DAG.getNode(ExtOpc, DL, N->getValueType(0), Add);
 }
 
@@ -20279,12 +20284,12 @@ static SDValue combinePExtWideningAddSub(SDNode *N, SelectionDAG &DAG,
 
   SDValue Ones = DAG.getConstant(1, DL, LegalSrcVT);
   if (IsSExt) {
-    unsigned Opc = Opcode == ISD::ADD ? RISCVISD::PM2ADD_H : RISCVISD::PM2SUB_H;
+    unsigned Opc = Opcode == ISD::ADD ? RISCVISD::PM2ADD : RISCVISD::PM2SUB;
     return DAG.getNode(Opc, DL, VT, Zip, Ones);
   }
 
   if (Opcode == ISD::ADD)
-    return DAG.getNode(RISCVISD::PM2ADDU_H, DL, VT, Zip, Ones);
+    return DAG.getNode(RISCVISD::PM2ADDU, DL, VT, Zip, Ones);
 
   return SDValue();
 }
@@ -20363,7 +20368,7 @@ static SDValue combinePExtWideningAddAcc(SDNode *N, SelectionDAG &DAG,
   }
 
   SDValue Ones = DAG.getConstant(1, DL, LegalSrcVT);
-  unsigned Opc = IsSExt ? RISCVISD::PM2ADDA_H : RISCVISD::PM2ADDAU_H;
+  unsigned Opc = IsSExt ? RISCVISD::PM2ADDA : RISCVISD::PM2ADDAU;
   return DAG.getNode(Opc, DL, VT, Acc, Zip, Ones);
 }
 
@@ -20419,7 +20424,7 @@ static SDValue combinePExtWideningSubAcc(SDNode *N, SelectionDAG &DAG,
   }
 
   SDValue Ones = DAG.getConstant(1, DL, LegalSrcVT);
-  return DAG.getNode(RISCVISD::PM2SUBA_H, DL, VT, Acc, Zip, Ones);
+  return DAG.getNode(RISCVISD::PM2SUBA, DL, VT, Acc, Zip, Ones);
 }
 
 static SDValue performADDCombine(SDNode *N,
@@ -25974,16 +25979,62 @@ SDValue RISCVTargetLowering::PerformDAGCombine(SDNode *N,
     }
     break;
   }
-  case RISCVISD::PSLL:
+  case RISCVISD::PSLL: {
+    if (isNullConstant(N->getOperand(1)))
+      return N->getOperand(0);
+    break;
+  }
   case RISCVISD::SSHA:
   case RISCVISD::SSHAR:
   case RISCVISD::SSHL:
   case RISCVISD::SSHLR:
+  case RISCVISD::SHA:
   case RISCVISD::SHAR:
+  case RISCVISD::SHL:
   case RISCVISD::SHLR: {
-    if (isNullConstant(N->getOperand(1)))
+    // TODO: Use known-bits analysis for non-constant shift amounts if
+    // motivated by real-world cases.
+    auto *C2 = dyn_cast<ConstantSDNode>(N->getOperand(1));
+    if (!C2)
+      break;
+
+    // The shift amount is a signed value encoded in the low 8 bits.
+    int64_t ShAmt = C2->getAPIntValue().trunc(8).getSExtValue();
+    if (ShAmt == 0)
       return N->getOperand(0);
-    break;
+
+    EVT VT = N->getValueType(0);
+    int64_t EltBits = VT.getScalarSizeInBits();
+    unsigned Opc = N->getOpcode();
+    if (ShAmt >= EltBits) {
+      if (Opc == RISCVISD::SHA || Opc == RISCVISD::SHAR ||
+          Opc == RISCVISD::SHL || Opc == RISCVISD::SHLR)
+        return DAG.getConstant(0, DL, VT);
+
+      if (Opc == RISCVISD::SSHA || Opc == RISCVISD::SSHAR)
+        return DAG.getNode(Opc, DL, VT, N->getOperand(0),
+                           DAG.getConstant(EltBits - 1, DL, XLenVT));
+
+      SDValue Zero = DAG.getConstant(0, DL, VT);
+      if (VT.isVector())
+        return DAG.getSetCC(DL, VT, Zero, N->getOperand(0), ISD::SETULT);
+      return DAG.getNode(RISCVISD::MSLTU, DL, VT, Zero, N->getOperand(0));
+    }
+
+    if (ShAmt > -EltBits)
+      break;
+
+    bool IsSignFill = Opc == RISCVISD::SSHA || Opc == RISCVISD::SHA;
+    bool IsHighBit = Opc == RISCVISD::SSHLR || Opc == RISCVISD::SHLR;
+    // Rounding preserves the high bit only at exactly -EltBits.
+    if (!IsSignFill && (!IsHighBit || ShAmt != -EltBits))
+      return DAG.getConstant(0, DL, VT);
+
+    unsigned ShiftOpc = IsSignFill ? ISD::SRA : ISD::SRL;
+    if (VT.isVector())
+      ShiftOpc = IsSignFill ? RISCVISD::PSRA : RISCVISD::PSRL;
+    return DAG.getNode(ShiftOpc, DL, VT, N->getOperand(0),
+                       DAG.getConstant(EltBits - 1, DL, XLenVT));
   }
   case RISCVISD::PSRL:
   case RISCVISD::PSRA: {

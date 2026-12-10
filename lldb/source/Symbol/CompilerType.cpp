@@ -516,7 +516,7 @@ size_t CompilerType::GetPointerByteSize() const {
 ConstString CompilerType::GetTypeName(bool BaseOnly) const {
   if (IsValid()) {
     if (auto type_system_sp = GetTypeSystem())
-      return type_system_sp->GetTypeName(m_type, BaseOnly);
+      return ConstString(type_system_sp->GetTypeName(m_type, BaseOnly));
   }
   return ConstString("<invalid>");
 }
@@ -524,14 +524,14 @@ ConstString CompilerType::GetTypeName(bool BaseOnly) const {
 ConstString CompilerType::GetDisplayTypeName() const {
   if (IsValid())
     if (auto type_system_sp = GetTypeSystem())
-      return type_system_sp->GetDisplayTypeName(m_type);
+      return ConstString(type_system_sp->GetDisplayTypeName(m_type));
   return ConstString("<invalid>");
 }
 
 ConstString CompilerType::GetMangledTypeName() const {
   if (IsValid()) {
     if (auto type_system_sp = GetTypeSystem())
-      return type_system_sp->GetMangledTypeName(m_type);
+      return ConstString(type_system_sp->GetMangledTypeName(m_type));
   }
   return ConstString("<invalid>");
 }
@@ -828,8 +828,7 @@ lldb::BasicType CompilerType::GetBasicTypeEnumeration() const {
 }
 
 void CompilerType::ForEachEnumerator(
-    std::function<bool(const CompilerType &integer_type,
-                       ConstString name,
+    std::function<bool(const CompilerType &integer_type, llvm::StringRef name,
                        const llvm::APSInt &value)> const &callback) const {
   if (IsValid())
     if (auto type_system_sp = GetTypeSystem())

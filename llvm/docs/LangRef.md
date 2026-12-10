@@ -419,7 +419,8 @@ added in the future:
     - On RISC-V the callee preserves x8-x31 except the x28 register and the
       return registers, if any.
 
-    - On LoongArch the callee preserves r4-r31 except r12-r15 and r20-r21 registers.
+    - On LoongArch the callee preserves r4-r31 except r12-r15 and r20-r21
+      registers and the return registers, if any.
 
     The idea behind this convention is to support calls to runtime functions
     that have a hot path and a cold path. The hot path is usually a small piece
