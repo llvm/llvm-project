@@ -240,8 +240,7 @@ protected:
   ErrorOr<uint64_t> getInstWeightImpl(const InstructionT &Inst);
   virtual ErrorOr<uint64_t> getProbeWeight(const InstructionT &Inst);
   ErrorOr<uint64_t> getBlockWeight(const BasicBlockT *BB);
-  mutable DenseMap<const DILocation *, const FunctionSamples *>
-      DILocation2SampleMap;
+  mutable DenseMap<DebugLoc, const FunctionSamples *> DILocation2SampleMap;
   virtual const FunctionSamples *
   findFunctionSamples(const InstructionT &I) const;
   void printEdgeWeight(raw_ostream &OS, Edge E);
@@ -425,13 +424,13 @@ SampleProfileLoaderBaseImpl<BT>::getInstWeightImpl(const InstructionT &Inst) {
   if (!DLoc)
     return std::error_code();
 
-  const DILocation *DIL = DLoc;
+  DebugLoc DIL = DLoc;
   uint32_t LineOffset = FunctionSamples::getOffset(DIL);
   uint32_t Discriminator;
   if (EnableFSDiscriminator)
-    Discriminator = DIL->getDiscriminator();
+    Discriminator = DIL.getDiscriminator();
   else
-    Discriminator = DIL->getBaseDiscriminator();
+    Discriminator = DIL.getBaseDiscriminator();
 
   ErrorOr<uint64_t> R = FS->findSamplesAt(LineOffset, Discriminator);
   if (R) {
@@ -568,7 +567,7 @@ bool SampleProfileLoaderBaseImpl<BT>::computeBlockWeights(FunctionT &F) {
 template <typename BT>
 const FunctionSamples *SampleProfileLoaderBaseImpl<BT>::findFunctionSamples(
     const InstructionT &Inst) const {
-  const DILocation *DIL = Inst.getDebugLoc();
+  DebugLoc DIL = Inst.getDebugLoc();
   if (!DIL)
     return Samples;
 

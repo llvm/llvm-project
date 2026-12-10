@@ -992,7 +992,7 @@ TEST(MetadataTest, ConvertDbgToDbgVariableRecord) {
   Instruction &I = *M->getFunction("f")->getEntryBlock().getFirstNonPHIIt();
   const DILocalVariable *Var = nullptr;
   const DIExpression *Expr = nullptr;
-  const DILocation *Loc = nullptr;
+  DebugLoc Loc = nullptr;
   const Metadata *MLoc = nullptr;
   DbgVariableRecord *DVR1 = nullptr;
   {
@@ -1000,7 +1000,7 @@ TEST(MetadataTest, ConvertDbgToDbgVariableRecord) {
     ASSERT_TRUE(DPI);
     Var = DPI->getVariable();
     Expr = DPI->getExpression();
-    Loc = DPI->getDebugLoc().get();
+    Loc = DPI->getDebugLoc();
     MLoc = DPI->getRawLocation();
 
     // Test the creation of a DbgVariableRecord and it's conversion back to a
@@ -1311,36 +1311,36 @@ TEST(MetadataTest, InlinedAtMethodsWithMultipleLevels) {
   Instruction &RetInst = MainFunc->getEntryBlock().front();
 
   // Use getDebugLoc() to get the location from the ret instruction.
-  const DILocation *InnermostLoc = RetInst.getDebugLoc().get();
+  DebugLoc InnermostLoc = RetInst.getDebugLoc();
   ASSERT_TRUE(InnermostLoc);
 
   // Test getScope() - should return the immediate scope (inline3).
-  DILocalScope *ImmediateScope = InnermostLoc->getScope();
+  DILocalScope *ImmediateScope = InnermostLoc.getScope();
   ASSERT_TRUE(ImmediateScope);
   EXPECT_TRUE(isa<DISubprogram>(ImmediateScope));
   EXPECT_EQ(cast<DISubprogram>(ImmediateScope)->getName(), "inline3");
 
   // Test getInlinedAt() - should return the next level in the inlining chain.
-  const DILocation *NextLevel = InnermostLoc->getInlinedAt();
+  DebugLoc NextLevel = InnermostLoc.getInlinedAt();
   ASSERT_TRUE(NextLevel);
-  EXPECT_EQ(NextLevel->getLine(), 301u);
-  EXPECT_EQ(cast<DISubprogram>(NextLevel->getScope())->getName(), "inline2");
+  EXPECT_EQ(NextLevel.getLine(), 301u);
+  EXPECT_EQ(cast<DISubprogram>(NextLevel.getScope())->getName(), "inline2");
 
   // Test getInlinedAtLocation() - should return the outermost location.
-  const DILocation *OutermostLoc = InnermostLoc->getInlinedAtLocation();
+  DebugLoc OutermostLoc = InnermostLoc.getInlinedAtLocation();
   ASSERT_TRUE(OutermostLoc);
-  EXPECT_EQ(OutermostLoc->getLine(), 101u);
-  EXPECT_EQ(OutermostLoc->getColumn(), 3u);
-  EXPECT_EQ(OutermostLoc->getInlinedAt(), nullptr);
-  EXPECT_EQ(cast<DISubprogram>(OutermostLoc->getScope())->getName(), "main");
+  EXPECT_EQ(OutermostLoc.getLine(), 101u);
+  EXPECT_EQ(OutermostLoc.getColumn(), 3u);
+  EXPECT_EQ(OutermostLoc.getInlinedAt(), nullptr);
+  EXPECT_EQ(cast<DISubprogram>(OutermostLoc.getScope())->getName(), "main");
 
   // Test getInlinedAtScope() - should return the scope of the outermost
   // location.
-  DILocalScope *InlinedAtScope = InnermostLoc->getInlinedAtScope();
+  DILocalScope *InlinedAtScope = InnermostLoc.getInlinedAtScope();
   ASSERT_TRUE(InlinedAtScope);
   EXPECT_TRUE(isa<DISubprogram>(InlinedAtScope));
   EXPECT_EQ(cast<DISubprogram>(InlinedAtScope)->getName(), "main");
-  EXPECT_EQ(InlinedAtScope, OutermostLoc->getScope());
+  EXPECT_EQ(InlinedAtScope, OutermostLoc.getScope());
 }
 
 // Test that the hashing function for DISubprograms representing methods produce
@@ -1541,10 +1541,10 @@ TEST(DebugLocTest, IntermediateLocBasics) {
   MDString *Kind = MDString::get(Ctx, "IntermediateIR");
   DILayerLoc *Layer = DILayerLoc::get(Ctx, Kind, IntF, 100, 1);
   DILayerLocList *Layers = DILayerLocList::get(Ctx, {Layer});
-  DILocation *Loc =
-      DILocation::get(Ctx, 10, 5, SP, /*InlinedAt=*/nullptr,
-                      /*ImplicitCode=*/false, /*AtomGroup=*/0, /*AtomRank=*/0,
-                      /*IRLayers=*/Layers);
+  DebugLoc Loc =
+      DebugLoc::get(Ctx, 10, 5, SP, /*InlinedAt=*/nullptr,
+                    /*ImplicitCode=*/false, /*AtomGroup=*/0, /*AtomRank=*/0,
+                    /*IRLayers=*/Layers);
 
   DebugLoc DL(Loc);
   EXPECT_TRUE((bool)DL);
@@ -1554,9 +1554,9 @@ TEST(DebugLocTest, IntermediateLocBasics) {
 
   // The layer list is reachable through both DebugLoc and DILocation.
   EXPECT_EQ(DL.getRawIRLayers(), Layers);
-  ASSERT_EQ(Loc->getIRLayers(), Layers);
-  ASSERT_EQ(Loc->getNumLayers(), 1u);
-  DILayerLoc *L0 = Loc->getLayer(0);
+  ASSERT_EQ(Loc.getIRLayers(), Layers);
+  ASSERT_EQ(Loc.getNumLayers(), 1u);
+  DILayerLoc *L0 = Loc.getLayer(0);
   ASSERT_NE(L0, nullptr);
   EXPECT_EQ(L0->getKind(), "IntermediateIR");
   EXPECT_EQ(L0->getFile(), IntF);
@@ -1577,11 +1577,11 @@ TEST(DebugLocTest, IntermediateLocWithAndWithout) {
                          DINode::FlagZero, DISubprogram::SPFlagDefinition);
 
   // A source-only DILocation has no layers.
-  DILocation *SourceLoc = DILocation::get(Ctx, 10, 5, SP);
+  DebugLoc SourceLoc = DebugLoc::get(Ctx, 10, 5, SP);
   DebugLoc DLSourceOnly(SourceLoc);
   EXPECT_EQ(SourceLoc->getRawIRLayers(), nullptr);
-  EXPECT_EQ(SourceLoc->getIRLayers(), nullptr);
-  EXPECT_EQ(SourceLoc->getNumLayers(), 0u);
+  EXPECT_EQ(SourceLoc.getIRLayers(), nullptr);
+  EXPECT_EQ(SourceLoc.getNumLayers(), 0u);
   EXPECT_EQ(DLSourceOnly.getRawIRLayers(), nullptr);
   EXPECT_EQ(DLSourceOnly.get(), SourceLoc);
 
@@ -1589,16 +1589,15 @@ TEST(DebugLocTest, IntermediateLocWithAndWithout) {
   MDString *Kind = MDString::get(Ctx, "IntermediateIR");
   DILayerLoc *Layer = DILayerLoc::get(Ctx, Kind, IntF, 100, 1);
   DILayerLocList *Layers = DILayerLocList::get(Ctx, {Layer});
-  DILocation *LayeredLoc =
-      DILocation::get(Ctx, 10, 5, SP, /*InlinedAt=*/nullptr,
-                      /*ImplicitCode=*/false,
-                      /*AtomGroup=*/0, /*AtomRank=*/0,
-                      /*IRLayers=*/Layers);
+  DebugLoc LayeredLoc = DebugLoc::get(Ctx, 10, 5, SP, /*InlinedAt=*/nullptr,
+                                      /*ImplicitCode=*/false,
+                                      /*AtomGroup=*/0, /*AtomRank=*/0,
+                                      /*IRLayers=*/Layers);
   DebugLoc DLWithInt(LayeredLoc);
   EXPECT_EQ(DLWithInt.getRawIRLayers(), Layers);
-  EXPECT_EQ(LayeredLoc->getIRLayers(), Layers);
-  ASSERT_EQ(LayeredLoc->getNumLayers(), 1u);
-  EXPECT_EQ(LayeredLoc->getLayer(0)->getKind(), "IntermediateIR");
+  EXPECT_EQ(LayeredLoc.getIRLayers(), Layers);
+  ASSERT_EQ(LayeredLoc.getNumLayers(), 1u);
+  EXPECT_EQ(LayeredLoc.getLayer(0)->getKind(), "IntermediateIR");
 }
 
 TEST(DebugLocTest, IntermediateLocEquality) {
@@ -1626,9 +1625,9 @@ TEST(DebugLocTest, IntermediateLocEquality) {
   EXPECT_NE(ListA, ListB);
 
   auto Layered = [&](DILayerLocList *L) {
-    return DILocation::get(Ctx, 10, 5, SP, /*InlinedAt=*/nullptr,
-                           /*ImplicitCode=*/false, /*AtomGroup=*/0,
-                           /*AtomRank=*/0, /*IRLayers=*/L);
+    return DebugLoc::get(Ctx, 10, 5, SP, /*InlinedAt=*/nullptr,
+                         /*ImplicitCode=*/false, /*AtomGroup=*/0,
+                         /*AtomRank=*/0, /*IRLayers=*/L);
   };
   DebugLoc DL1(Layered(ListA));
   DebugLoc DL2(Layered(ListB));
@@ -1665,21 +1664,21 @@ TEST(DebugLocTest, MergedLocationWithIntermediate) {
   DILayerLocList *List2 = DILayerLocList::get(Ctx, {Shared, ExtraB});
 
   auto Layered = [&](DILayerLocList *L) {
-    return DILocation::get(Ctx, 10, 5, SP, /*InlinedAt=*/nullptr,
-                           /*ImplicitCode=*/false, /*AtomGroup=*/0,
-                           /*AtomRank=*/0, /*IRLayers=*/L);
+    return DebugLoc::get(Ctx, 10, 5, SP, /*InlinedAt=*/nullptr,
+                         /*ImplicitCode=*/false, /*AtomGroup=*/0,
+                         /*AtomRank=*/0, /*IRLayers=*/L);
   };
-  DILocation *Loc1 = Layered(List1);
-  DILocation *Loc2 = Layered(List2);
+  DebugLoc Loc1 = Layered(List1);
+  DebugLoc Loc2 = Layered(List2);
   ASSERT_NE(Loc1, Loc2);
 
   // Merging two locations that share a DILayerLoc keeps the shared layer only.
-  DILocation *Merged = DILocation::getMergedLocation(Loc1, Loc2);
+  DebugLoc Merged = DebugLoc::getMergedLocation(Loc1, Loc2);
   ASSERT_NE(Merged, nullptr);
-  EXPECT_EQ(Merged->getLine(), 10u);
-  ASSERT_NE(Merged->getIRLayers(), nullptr);
-  ASSERT_EQ(Merged->getNumLayers(), 1u);
-  EXPECT_EQ(Merged->getLayer(0), Shared);
+  EXPECT_EQ(Merged.getLine(), 10u);
+  ASSERT_NE(Merged.getIRLayers(), nullptr);
+  ASSERT_EQ(Merged.getNumLayers(), 1u);
+  EXPECT_EQ(Merged.getLayer(0), Shared);
 }
 
 TEST(DebugLocTest, MergedLocationPartialIntermediate) {
@@ -1700,27 +1699,27 @@ TEST(DebugLocTest, MergedLocationPartialIntermediate) {
   DILayerLoc *LayerB = DILayerLoc::get(Ctx, Kind, IntF, 200, 2);
   DILayerLocList *LayersB = DILayerLocList::get(Ctx, {LayerB});
 
-  DILocation *Loc1 =
-      DILocation::get(Ctx, 10, 5, SP, /*InlinedAt=*/nullptr,
-                      /*ImplicitCode=*/false, /*AtomGroup=*/0, /*AtomRank=*/0,
-                      /*IRLayers=*/LayersA);
-  DILocation *Loc2 = DILocation::get(Ctx, 10, 5, SP); // no layers
-  DILocation *Loc3 =
-      DILocation::get(Ctx, 10, 5, SP, /*InlinedAt=*/nullptr,
-                      /*ImplicitCode=*/false, /*AtomGroup=*/0, /*AtomRank=*/0,
-                      /*IRLayers=*/LayersB); // disjoint layer set
+  DebugLoc Loc1 =
+      DebugLoc::get(Ctx, 10, 5, SP, /*InlinedAt=*/nullptr,
+                    /*ImplicitCode=*/false, /*AtomGroup=*/0, /*AtomRank=*/0,
+                    /*IRLayers=*/LayersA);
+  DebugLoc Loc2 = DebugLoc::get(Ctx, 10, 5, SP); // no layers
+  DebugLoc Loc3 =
+      DebugLoc::get(Ctx, 10, 5, SP, /*InlinedAt=*/nullptr,
+                    /*ImplicitCode=*/false, /*AtomGroup=*/0, /*AtomRank=*/0,
+                    /*IRLayers=*/LayersB); // disjoint layer set
 
   // One side has no layers at all -> merged keeps none (the !LA || !LB
   // early-out in mergeIRLayers).
-  DILocation *M12 = DILocation::getMergedLocation(Loc1, Loc2);
+  DebugLoc M12 = DebugLoc::getMergedLocation(Loc1, Loc2);
   ASSERT_NE(M12, nullptr);
-  EXPECT_EQ(M12->getLine(), 10u);
+  EXPECT_EQ(M12.getLine(), 10u);
   EXPECT_EQ(M12->getRawIRLayers(), nullptr);
 
   // Both sides have non-empty but DISJOINT layer sets -> empty intersection ->
   // merged keeps no layers (exercises mergeIRLayers' Keep.empty() path, which
   // must not attach an invalid empty DILayerLocList).
-  DILocation *M13 = DILocation::getMergedLocation(Loc1, Loc3);
+  DebugLoc M13 = DebugLoc::getMergedLocation(Loc1, Loc3);
   ASSERT_NE(M13, nullptr);
   EXPECT_EQ(M13->getRawIRLayers(), nullptr);
 }
@@ -1750,19 +1749,19 @@ TEST(DebugLocTest, MergedLocationKeepsCallSiteLayers) {
   DILayerLoc *Layer = DILayerLoc::get(Ctx, Kind, IntF, 100, 1);
   DILayerLocList *CallSiteLayers = DILayerLocList::get(Ctx, {Layer});
 
-  DILocation *CallSite =
-      DILocation::get(Ctx, 50, 1, CallerSP, /*InlinedAt=*/nullptr,
-                      /*ImplicitCode=*/false, /*AtomGroup=*/0, /*AtomRank=*/0,
-                      /*IRLayers=*/CallSiteLayers);
+  DebugLoc CallSite =
+      DebugLoc::get(Ctx, 50, 1, CallerSP, /*InlinedAt=*/nullptr,
+                    /*ImplicitCode=*/false, /*AtomGroup=*/0, /*AtomRank=*/0,
+                    /*IRLayers=*/CallSiteLayers);
 
-  DILocation *LocA = DILocation::get(Ctx, 6, 3, CalleeASP, CallSite);
-  DILocation *LocB = DILocation::get(Ctx, 21, 3, CalleeBSP, CallSite);
+  DebugLoc LocA = DebugLoc::get(Ctx, 6, 3, CalleeASP, CallSite);
+  DebugLoc LocB = DebugLoc::get(Ctx, 21, 3, CalleeBSP, CallSite);
 
-  DILocation *Merged = DILocation::getMergedLocation(LocA, LocB);
+  DebugLoc Merged = DebugLoc::getMergedLocation(LocA, LocB);
   ASSERT_NE(Merged, nullptr);
-  EXPECT_EQ(Merged->getScope(), CallerSP);
-  EXPECT_EQ(Merged->getInlinedAt(), nullptr);
-  EXPECT_EQ(Merged->getIRLayers(), CallSiteLayers);
+  EXPECT_EQ(Merged.getScope(), CallerSP);
+  EXPECT_EQ(Merged.getInlinedAt(), nullptr);
+  EXPECT_EQ(Merged.getIRLayers(), CallSiteLayers);
 }
 
 // Rebuilding a location with a new discriminator must carry `irlayers` over:
@@ -1783,17 +1782,17 @@ TEST(DebugLocTest, CloneWithDiscriminatorPreservesLayers) {
   DILayerLoc *Layer =
       DILayerLoc::get(Ctx, MDString::get(Ctx, "IntermediateIR"), IntF, 42, 5);
   DILayerLocList *List = DILayerLocList::get(Ctx, {Layer});
-  DILocation *Loc =
-      DILocation::get(Ctx, 10, 5, SP, /*InlinedAt=*/nullptr,
-                      /*ImplicitCode=*/false, /*AtomGroup=*/0, /*AtomRank=*/0,
-                      /*IRLayers=*/List);
-  ASSERT_EQ(Loc->getIRLayers(), List);
+  DebugLoc Loc =
+      DebugLoc::get(Ctx, 10, 5, SP, /*InlinedAt=*/nullptr,
+                    /*ImplicitCode=*/false, /*AtomGroup=*/0, /*AtomRank=*/0,
+                    /*IRLayers=*/List);
+  ASSERT_EQ(Loc.getIRLayers(), List);
 
-  std::optional<const DILocation *> Cloned = Loc->cloneWithBaseDiscriminator(7);
+  std::optional<DebugLoc> Cloned = Loc.cloneWithBaseDiscriminator(7);
   ASSERT_TRUE(Cloned.has_value());
   ASSERT_NE(*Cloned, Loc);
-  EXPECT_EQ((*Cloned)->getBaseDiscriminator(), 7u);
-  EXPECT_EQ((*Cloned)->getIRLayers(), List);
+  EXPECT_EQ(*Cloned->getBaseDiscriminator(), 7u);
+  EXPECT_EQ(*Cloned->getIRLayers(), List);
 }
 
 // `distinct !DILayerLoc` is valid IR, so two structurally identical layers can
@@ -1820,20 +1819,20 @@ TEST(DebugLocTest, MergedLocationDistinctLayersCompareStructurally) {
   DILayerLoc *ExtraB = DILayerLoc::get(Ctx, Kind, IntF, 222, 1);
 
   auto Layered = [&](ArrayRef<Metadata *> Layers) {
-    return DILocation::get(Ctx, 10, 5, SP, /*InlinedAt=*/nullptr,
-                           /*ImplicitCode=*/false, /*AtomGroup=*/0,
-                           /*AtomRank=*/0,
-                           /*IRLayers=*/DILayerLocList::get(Ctx, Layers));
+    return DebugLoc::get(Ctx, 10, 5, SP, /*InlinedAt=*/nullptr,
+                         /*ImplicitCode=*/false, /*AtomGroup=*/0,
+                         /*AtomRank=*/0,
+                         /*IRLayers=*/DILayerLocList::get(Ctx, Layers));
   };
-  DILocation *Loc1 = Layered({SharedA, ExtraA});
-  DILocation *Loc2 = Layered({SharedB, ExtraB});
+  DebugLoc Loc1 = Layered({SharedA, ExtraA});
+  DebugLoc Loc2 = Layered({SharedB, ExtraB});
 
-  DILocation *Merged = DILocation::getMergedLocation(Loc1, Loc2);
+  DebugLoc Merged = DebugLoc::getMergedLocation(Loc1, Loc2);
   ASSERT_NE(Merged, nullptr);
   // The structurally equal distinct layer survives; the divergent ones do not.
-  ASSERT_NE(Merged->getIRLayers(), nullptr);
-  ASSERT_EQ(Merged->getNumLayers(), 1u);
-  EXPECT_EQ(Merged->getLayer(0), SharedA);
+  ASSERT_NE(Merged.getIRLayers(), nullptr);
+  ASSERT_EQ(Merged.getNumLayers(), 1u);
+  EXPECT_EQ(Merged.getLayer(0), SharedA);
 }
 
 // The layer nodes behind `irlayers` are uniqued MDNodes: structurally
@@ -1880,19 +1879,19 @@ TEST(DebugLocTest, PrintIntermediateLocWithInlinedAt) {
       DINode::FlagZero, DISubprogram::SPFlagDefinition);
 
   // A DILocation carrying BOTH an inlinedAt chain and an irlayers operand.
-  DILocation *CallSiteLoc = DILocation::get(Ctx, 50, 1, CallerSP);
+  DebugLoc CallSiteLoc = DebugLoc::get(Ctx, 50, 1, CallerSP);
   MDString *Kind = MDString::get(Ctx, "IntermediateIR");
   DILayerLoc *Layer = DILayerLoc::get(Ctx, Kind, IntF, 100, 5);
   DILayerLocList *Layers = DILayerLocList::get(Ctx, {Layer});
-  DILocation *Loc =
-      DILocation::get(Ctx, 10, 3, CalleeSP, CallSiteLoc,
-                      /*ImplicitCode=*/false, /*AtomGroup=*/0, /*AtomRank=*/0,
-                      /*IRLayers=*/Layers);
+  DebugLoc Loc =
+      DebugLoc::get(Ctx, 10, 3, CalleeSP, CallSiteLoc,
+                    /*ImplicitCode=*/false, /*AtomGroup=*/0, /*AtomRank=*/0,
+                    /*IRLayers=*/Layers);
 
   // Print the DILocation node itself so the typed operands are rendered.
   std::string Result;
   raw_string_ostream OS(Result);
-  Loc->print(OS, M.get());
+  Loc.print(OS, M.get());
 
   // The printed node names both trailing operands.
   EXPECT_NE(Result.find("!DILocation("), std::string::npos) << Result;

@@ -357,13 +357,13 @@ body:             |
 
   auto *UnusedMachineNode = MDNode::getDistinct(Context, {});
   (void)UnusedMachineNode;
-  auto *MachineLoc =
-      DILocation::get(Context, 2, 1, DbgValue->getDebugLoc()->getScope());
+  auto MachineLoc =
+      DebugLoc::get(Context, 2, 1, DbgValue->getDebugLoc().getScope());
   auto *MachineNode =
       MDNode::get(Context, {MDString::get(Context, "machine"), MachineLoc});
   MBB->front().addOperand(*MF, MachineOperand::CreateMetadata(MachineNode));
-  auto *InlineMachineLoc =
-      DILocation::get(Context, 3, 1, DbgValue->getDebugLoc()->getScope());
+  auto InlineMachineLoc =
+      DebugLoc::get(Context, 3, 1, DbgValue->getDebugLoc().getScope());
   DbgValue->setDebugLoc(DebugLoc(InlineMachineLoc));
 
   MachineModuleSlotTracker MST(

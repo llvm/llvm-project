@@ -276,7 +276,7 @@ void LVIRReader::addSourceLine(LVElement *Element, const DILocalVariable *V) {
 
 void LVIRReader::addSourceLine(LVElement *Element, DebugLoc DL) {
   assert(DL);
-  addSourceLine(Element, DL->getLine(), DL->getFile());
+  addSourceLine(Element, DL.getLine(), DL.getFile());
 }
 
 void LVIRReader::addSourceLine(LVElement *Element, const DIObjCProperty *OP) {
@@ -443,10 +443,10 @@ LVScope *LVIRReader::getParentScope(DebugLoc DL) {
   LLVM_DEBUG({
     dbgs() << "\n[getParentScope]\n";
     dbgs() << "DL: ";
-    DL->dump(TheModule);
+    DL.dump(TheModule);
   });
 
-  return getParentScopeImpl(cast<DIScope>(DL->getScope()));
+  return getParentScopeImpl(cast<DIScope>(DL.getScope()));
 }
 
 // Get the logical parent for the given metadata node.
@@ -1019,10 +1019,10 @@ LVScope *LVIRReader::getOrCreateInlinedScope(DebugLoc DL) {
   LLVM_DEBUG({
     dbgs() << "\n[getOrCreateInlinedScope]\n";
     dbgs() << "DL: ";
-    DL->dump(TheModule);
+    DL.dump(TheModule);
   });
 
-  const DILocalScope *OriginContext = DL->getScope();
+  const DILocalScope *OriginContext = DL.getScope();
   LLVM_DEBUG({
     dbgs() << "OriginContext: ";
     OriginContext->dump(TheModule);
@@ -1042,13 +1042,13 @@ LVScope *LVIRReader::getOrCreateInlinedScope(DebugLoc DL) {
     return Scope;
   };
 
-  DebugLoc InlinedAt = DL->getInlinedAt();
+  DebugLoc InlinedAt = DL.getInlinedAt();
   if (!InlinedAt)
     return CreateScope(OriginContext);
 
   LLVM_DEBUG({
     dbgs() << "InlinedAt: ";
-    InlinedAt->dump(TheModule);
+    InlinedAt.dump(TheModule);
   });
 
   // Check if the inlined scope is already created.
@@ -1072,9 +1072,9 @@ LVScope *LVIRReader::getOrCreateInlinedScope(DebugLoc DL) {
     InlinedScope->setName(OriginScope->getName());
     InlinedScope->setType(OriginScope->getType());
 
-    InlinedScope->setCallLineNumber(InlinedAt->getLine());
+    InlinedScope->setCallLineNumber(InlinedAt.getLine());
     InlinedScope->setCallFilenameIndex(
-        getOrCreateSourceID(InlinedAt->getFile()));
+        getOrCreateSourceID(InlinedAt.getFile()));
 
     InlinedScope->setReference(OriginScope);
     InlinedScope->setHasReferenceAbstract();
@@ -1089,7 +1089,7 @@ LVScope *LVIRReader::getOrCreateInlinedScope(DebugLoc DL) {
     addInlinedInfo(OriginScope, InlinedScope);
 
     LLVM_DEBUG({
-      DILocalScope *AbstractContext = InlinedAt->getScope();
+      DILocalScope *AbstractContext = InlinedAt.getScope();
       dbgs() << "AbstractContext: ";
       AbstractContext->dump(TheModule);
     });
@@ -1118,7 +1118,7 @@ LVScope *LVIRReader::getOrCreateAbstractScope(DebugLoc DL) {
   LLVM_DEBUG({
     dbgs() << "\n[getOrCreateAbstractScope]\n";
     dbgs() << "DL: ";
-    DL->dump(TheModule);
+    DL.dump(TheModule);
   });
 
   // Create the 'inlined' scope.
@@ -1855,10 +1855,10 @@ LVSymbol *LVIRReader::getOrCreateInlinedVariable(LVSymbol *OriginSymbol,
   LLVM_DEBUG({
     dbgs() << "\n[getOrCreateInlinedVariable]\n";
     dbgs() << "DL: ";
-    DL->dump(TheModule);
+    DL.dump(TheModule);
   });
 
-  DebugLoc InlinedAt = DL->getInlinedAt();
+  DebugLoc InlinedAt = DL.getInlinedAt();
   if (!InlinedAt) {
     return nullptr;
   }
@@ -1871,9 +1871,9 @@ LVSymbol *LVIRReader::getOrCreateInlinedVariable(LVSymbol *OriginSymbol,
     InlinedSymbol->setName(OriginSymbol->getName());
     InlinedSymbol->setType(OriginSymbol->getType());
 
-    InlinedSymbol->setCallLineNumber(InlinedAt->getLine());
+    InlinedSymbol->setCallLineNumber(InlinedAt.getLine());
     InlinedSymbol->setCallFilenameIndex(
-        getOrCreateSourceID(InlinedAt->getFile()));
+        getOrCreateSourceID(InlinedAt.getFile()));
 
     OriginSymbol->setInlineCode(dwarf::DW_INL_inlined);
     InlinedSymbol->setReference(OriginSymbol);
@@ -1903,13 +1903,13 @@ LVSymbol *LVIRReader::getOrCreateVariable(const DIVariable *Var, DebugLoc DL) {
     Var->dump(TheModule);
     if (DL) {
       dbgs() << "DL: ";
-      DL->dump(TheModule);
+      DL.dump(TheModule);
     }
   });
 
   // Use the 'InlinedAt' information to identify a symbol that is being
   // inlined. Its abstract representation is created just once.
-  DebugLoc InlinedAt = DL ? DL->getInlinedAt() : nullptr;
+  DebugLoc InlinedAt = DL ? DL.getInlinedAt() : nullptr;
 
   LVSymbol *Symbol = getSymbolForSeenMD(Var);
   if (Symbol && Symbol->getIsFinalized() && !InlinedAt)
@@ -1993,7 +1993,7 @@ void LVIRReader::printAllInstructions(BasicBlock *BB) {
       }
       if (DebugLoc DL = I.getDebugLoc()) {
         dbgs() << "  DL: ";
-        DL->dump(TheModule);
+        DL.dump(TheModule);
       }
     }
     dbgs() << "End all instructions: '" << SP->getName() << "'\n\n";
@@ -2044,7 +2044,7 @@ void LVIRReader::processBasicBlocks(Function &F) {
 
     // Skip undefined values.
     if (!DbgVar->isKillLocation())
-      getOrCreateVariable(DbgVar->getVariable(), DbgVar->getDebugLoc().get());
+      getOrCreateVariable(DbgVar->getVariable(), DbgVar->getDebugLoc());
   };
 
   // Generate logical debug line before prologue.
@@ -2058,7 +2058,7 @@ void LVIRReader::processBasicBlocks(Function &F) {
       if (DebugLoc DL = I.getDebugLoc()) {
         LLVM_DEBUG({
           dbgs() << "  Location: ";
-          DL->dump(TheModule);
+          DL.dump(TheModule);
         });
         getOrCreateAbstractScope(DL);
       }

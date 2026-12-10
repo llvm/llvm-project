@@ -3006,7 +3006,7 @@ static void writeAsOperandInternal(raw_ostream &Out, const Metadata *MD,
   }
 
   if (const auto *N = dyn_cast<MDNode>(MD)) {
-    if (const auto *Loc = dyn_cast<DILocation>(N);
+    if (const auto Loc = dyn_cast<DILocation>(N);
         Loc && WriterCtx.MST &&
         WriterCtx.MST->shouldPrintDebugLocationInline(Loc)) {
       writeDILocation(Out, Loc, WriterCtx);

@@ -1856,7 +1856,7 @@ void ModuleAddressSanitizer::poisonOneInitializer(Function &GlobalInit) {
   CallInst *CallBefore = IRB.CreateCall(AsanPoisonGlobals, ModuleNameAddr);
   if (DISubprogram *SP = GlobalInit.getSubprogram())
     CallBefore->setDebugLoc(
-        DILocation::get(SP->getContext(), SP->getScopeLine(), 0, SP));
+        DebugLoc::get(SP->getContext(), SP->getScopeLine(), 0, SP));
 
   // Add calls to unpoison all globals before each return instruction.
   for (auto &BB : GlobalInit)
@@ -1867,7 +1867,7 @@ void ModuleAddressSanitizer::poisonOneInitializer(Function &GlobalInit) {
         CallAfter->setDebugLoc(RI->getDebugLoc());
       else if (DISubprogram *SP = GlobalInit.getSubprogram())
         CallAfter->setDebugLoc(
-            DILocation::get(SP->getContext(), SP->getScopeLine(), 0, SP));
+            DebugLoc::get(SP->getContext(), SP->getScopeLine(), 0, SP));
     }
 }
 
@@ -3369,7 +3369,7 @@ void FunctionStackPoisoner::processStaticAllocas() {
   DebugLoc EntryDebugLocation;
   if (auto SP = F.getSubprogram())
     EntryDebugLocation =
-        DILocation::get(SP->getContext(), SP->getScopeLine(), 0, SP);
+        DebugLoc::get(SP->getContext(), SP->getScopeLine(), 0, SP);
 
   Instruction *InsBefore = AllocaVec[0];
   IRBuilder<> IRB(InsBefore);
@@ -3431,10 +3431,10 @@ void FunctionStackPoisoner::processStaticAllocas() {
 
     ASanStackVariableDescription &Desc = *AllocaToSVDMap[APC.AI];
     Desc.LifetimeSize = Desc.Size;
-    if (const DILocation *FnLoc = EntryDebugLocation.get()) {
-      if (const DILocation *LifetimeLoc = APC.InsBefore->getDebugLoc().get()) {
-        if (LifetimeLoc->getFile() == FnLoc->getFile())
-          if (unsigned Line = LifetimeLoc->getLine())
+    if (DebugLoc FnLoc = EntryDebugLocation) {
+      if (DebugLoc LifetimeLoc = APC.InsBefore->getDebugLoc()) {
+        if (LifetimeLoc.getFile() == FnLoc.getFile())
+          if (unsigned Line = LifetimeLoc.getLine())
             Desc.Line = std::min(Desc.Line ? Desc.Line : Line, Line);
       }
     }

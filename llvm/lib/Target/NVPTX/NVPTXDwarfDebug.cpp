@@ -103,9 +103,9 @@ void NVPTXDwarfDebug::recordTargetSourceLine(const DebugLoc &DL,
   // Maintain a work list of .loc to be emitted. If we are emitting the
   // inlined_at directive, we might need to emit additional .loc prior
   // to it for the location contained in the inlined_at.
-  SmallVector<const DILocation *, 8> WorkList;
-  SmallDenseSet<const DILocation *, 8> WorkListSet;
-  const DILocation *EmitLoc = DL.get();
+  SmallVector<DebugLoc, 8> WorkList;
+  SmallDenseSet<DebugLoc, 8> WorkListSet;
+  DebugLoc EmitLoc = DL;
 
   if (!EmitLoc)
     return;
@@ -118,7 +118,7 @@ void NVPTXDwarfDebug::recordTargetSourceLine(const DebugLoc &DL,
 
   while (EmitLoc) {
     // Get the scope for the current location.
-    const DIScope *Scope = EmitLoc->getScope();
+    const DIScope *Scope = EmitLoc.getScope();
     if (!Scope)
       break; // scope is null, we are done.
 
@@ -133,7 +133,7 @@ void NVPTXDwarfDebug::recordTargetSourceLine(const DebugLoc &DL,
     if (!EnhancedLineinfo) // No enhanced lineinfo, we are done.
       break;
 
-    const DILocation *IA = EmitLoc->getInlinedAt();
+    DebugLoc IA = EmitLoc.getInlinedAt();
     // Check if this has inlined_at information, and if the parent location
     // has not yet been emitted. If already emitted, we don't need to
     // re-emit the parent chain.
@@ -146,16 +146,16 @@ void NVPTXDwarfDebug::recordTargetSourceLine(const DebugLoc &DL,
   const unsigned CUID = Asm->OutStreamer->getContext().getDwarfCompileUnitID();
   // Traverse the work list, and emit .loc.
   while (!WorkList.empty()) {
-    const DILocation *Current = WorkList.pop_back_val();
-    const DIScope *Scope = Current->getScope();
+    DebugLoc Current = WorkList.pop_back_val();
+    const DIScope *Scope = Current.getScope();
 
     if (!Scope)
       llvm_unreachable("we shouldn't be here for null scope");
 
-    const DILocation *InlinedAt = Current->getInlinedAt();
+    DebugLoc InlinedAt = Current.getInlinedAt();
     StringRef Fn = Scope->getFilename();
-    const unsigned Line = Current->getLine();
-    const unsigned Col = Current->getColumn();
+    const unsigned Line = Current.getLine();
+    const unsigned Col = Current.getColumn();
     unsigned Discriminator = 0;
     if (Line != 0 && getDwarfVersion() >= 4)
       if (const DILexicalBlockFile *LBF = dyn_cast<DILexicalBlockFile>(Scope))
@@ -166,14 +166,13 @@ void NVPTXDwarfDebug::recordTargetSourceLine(const DebugLoc &DL,
 
     if (EnhancedLineinfo && InlinedAt) {
       const unsigned FileIA = static_cast<DwarfCompileUnit &>(*getUnits()[CUID])
-                                  .getOrCreateSourceID(InlinedAt->getFile());
-      const DISubprogram *SubProgram = getDISubprogram(Current->getScope());
+                                  .getOrCreateSourceID(InlinedAt.getFile());
+      const DISubprogram *SubProgram = getDISubprogram(Current.getScope());
       DwarfStringPoolEntryRef Entry = InfoHolder.getStringPool().getEntry(
           *Asm, SubProgram->getLinkageName());
       Asm->OutStreamer->emitDwarfLocDirectiveWithInlinedAt(
-          FileNo, Line, Col, FileIA, InlinedAt->getLine(),
-          InlinedAt->getColumn(), Entry.getSymbol(), Flags, 0, Discriminator,
-          Fn);
+          FileNo, Line, Col, FileIA, InlinedAt.getLine(), InlinedAt.getColumn(),
+          Entry.getSymbol(), Flags, 0, Discriminator, Fn);
     } else {
       Asm->OutStreamer->emitDwarfLocDirective(FileNo, Line, Col, Flags, 0,
                                               Discriminator, Fn);
@@ -213,16 +212,16 @@ void NVPTXDwarfDebug::recordIntermediateLoc(const DebugLoc &DL,
   // frame that carries layers: it is the most specific intermediate origin for
   // this PC -- the instruction actually being executed -- and for layer-less
   // inlined code it is the nearest enclosing frame (continuous coverage).
-  const DILocation *Loc = DL.get();
+  DebugLoc Loc = DL;
   while (Loc && !Loc->getRawIRLayers())
-    Loc = Loc->getInlinedAt();
+    Loc = Loc.getInlinedAt();
   if (!Loc) {
     // Nothing is current any more, so the next layered instruction re-emits
     // even if it repeats an earlier list.
     PrevIRLayers = nullptr;
     return;
   }
-  DILayerLocList *Layers = Loc->getIRLayers();
+  DILayerLocList *Layers = Loc.getIRLayers();
   // The comparison has to use the resolved list rather than DL's own operand:
   // the walk above may have taken the layers from an enclosing frame, and two
   // instructions with different head locations can share one list.
@@ -266,7 +265,7 @@ void NVPTXDwarfDebug::recordIntermediateLoc(const DebugLoc &DL,
         HashedName = Result.digest();
         SecondaryFilename = HashedName;
       }
-      DIFile *SecondaryFile = DIFile::get(Loc->getContext(), SecondaryFilename,
+      DIFile *SecondaryFile = DIFile::get(Loc.getContext(), SecondaryFilename,
                                           OrigFile->getDirectory());
       CacheIt->second = static_cast<DwarfCompileUnit &>(*getUnits()[CUID])
                             .getOrCreateSourceID(SecondaryFile);

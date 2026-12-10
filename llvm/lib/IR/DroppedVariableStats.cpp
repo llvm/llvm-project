@@ -103,8 +103,8 @@ bool DroppedVariableStats::isVarInScopeAt(DebugLoc Loc, VarID Var) {
   // stopped at Loc can see. Var can only be in the frame of its own
   // inlined instance.
   for (DebugLoc Frame = Loc; Frame; Frame = Frame.getInlinedAt())
-    if (Frame->getInlinedAt() == Var.getInlinedAt())
-      return isScopeChildOfOrEqualTo(Frame->getScope(),
+    if (Frame.getInlinedAt() == Var.getInlinedAt())
+      return isScopeChildOfOrEqualTo(Frame.getScope(),
                                      Var.getVariable()->getScope());
   return false;
 }
