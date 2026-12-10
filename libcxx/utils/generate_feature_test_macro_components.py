@@ -708,7 +708,8 @@ feature_test_macros = [
             "name": "__cpp_lib_execution",
             "values": {"c++17": 201603, "c++20": 201902},
             "headers": ["execution"],
-            "unimplemented": True,
+            "test_suite_guard": "!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL",
+            "libcxx_guard": "_LIBCPP_HAS_EXPERIMENTAL_PSTL",
         },
         {
             "name": "__cpp_lib_expected",
@@ -1392,7 +1393,8 @@ feature_test_macros = [
                 # "c++26": 202506,  # P3179R9 Parallel Range Algorithms
             },
             "headers": ["algorithm", "numeric"],
-            "unimplemented": True,
+            "test_suite_guard": "!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_EXPERIMENTAL_PSTL",
+            "libcxx_guard": "_LIBCPP_HAS_EXPERIMENTAL_PSTL",
         },
         {
             "name": "__cpp_lib_parallel_scheduler",
@@ -1606,8 +1608,8 @@ feature_test_macros = [
             "headers": [
                 "rcu"  # TODO verify this entry since the paper was underspecified.
             ],
-            "test_suite_guard": "!defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU)",
-            "libcxx_guard": "_LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU",
+            "test_suite_guard": "!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_RCU",
+            "libcxx_guard": "_LIBCPP_HAS_RCU",
         },
         {
             "name": "__cpp_lib_reference_from_temporary",
@@ -2484,10 +2486,6 @@ def produce_docs():
     doc_str = """(featuretestmacrotable)=
 
 # Feature Test Macro Support
-
-:::{{contents}}
-:local: true
-:::
 
 ## Overview
 

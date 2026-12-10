@@ -1100,6 +1100,31 @@ LogicalResult cir::CastOp::verify() {
                               "have the same number of "
                               "elements";
     }
+    // A bitcast converts a scalable SVE vector to and from a fixed-length
+    // vector that is either an SVE vector of the same kind or a generic
+    // vector. A data vector keeps its element type. A predicate's fixed-length
+    // form has 8-bit integer elements.
+    if (kind == cir::CastKind::bitcast &&
+        srcVTy.isScalable() != resVTy.isScalable()) {
+      cir::VectorType fixedTy = srcVTy.isScalable() ? resVTy : srcVTy;
+      cir::VectorType scalableTy = srcVTy.isScalable() ? srcVTy : resVTy;
+      if (fixedTy.getKind() != scalableTy.getKind() &&
+          fixedTy.getKind() != cir::VectorAbiKind::Generic)
+        return emitOpError() << "bitcast between fixed-length and scalable "
+                                "vectors requires a fixed-length vector that "
+                                "is generic or of the same SVE kind";
+      if (scalableTy.getKind() == cir::VectorAbiKind::SVEData &&
+          fixedTy.getElementType() != scalableTy.getElementType())
+        return emitOpError() << "bitcast between fixed-length and scalable "
+                                "SVE data vectors requires the same element "
+                                "type";
+      auto fixedEltTy = mlir::dyn_cast<cir::IntType>(fixedTy.getElementType());
+      if (scalableTy.getKind() == cir::VectorAbiKind::SVEPredicate &&
+          (!fixedEltTy || fixedEltTy.getWidth() != 8))
+        return emitOpError() << "bitcast between fixed-length and scalable "
+                                "SVE predicates requires 8-bit integer "
+                                "elements in the fixed-length vector";
+    }
     // Use the element type of the vector to verify the cast kind. (Except for
     // bitcast, see below.)
     srcType = srcVTy.getElementType();
@@ -1610,6 +1635,13 @@ static ParseResult checkEffectAttrKinds(mlir::OpAsmParser &parser,
              << CIRDialect::getFramePointerAttrName()
              << "' must be a #cir.frame_pointer attribute";
 
+  if (mlir::Attribute vscaleRange =
+          attrs.get(CIRDialect::getVScaleRangeAttrName()))
+    if (!mlir::isa<cir::VScaleRangeAttr>(vscaleRange))
+      return parser.emitError(loc, "attribute '")
+             << CIRDialect::getVScaleRangeAttrName()
+             << "' must be a #cir.vscale_range attribute";
+
   for (llvm::StringRef name :
        {CIRDialect::getNoUnwindAttrName(), CIRDialect::getWillReturnAttrName(),
         CIRDialect::getMustProgressAttrName()})
@@ -1668,9 +1700,16 @@ static mlir::ParseResult parseCallCommon(mlir::OpAsmParser &parser,
         cir::CallingConvAttr::get(parser.getContext(), callingConv));
   }
 
-  if (parser.parseOptionalKeyword("musttail").succeeded())
-    result.addAttribute(CIRDialect::getMustTailAttrName(),
-                        mlir::UnitAttr::get(parser.getContext()));
+  // The `none` kind is the default, so it is not spelled.
+  llvm::StringRef tailCallKindKeyword;
+  if (parser
+          .parseOptionalKeyword(&tailCallKindKeyword,
+                                {"tail", "musttail", "notail"})
+          .succeeded())
+    result.addAttribute(CIRDialect::getTailCallKindAttrName(),
+                        cir::TailCallKindAttr::get(
+                            parser.getContext(),
+                            *cir::symbolizeTailCallKind(tailCallKindKeyword)));
 
   if (parser.parseOptionalKeyword("nothrow").succeeded())
     result.addAttribute(CIRDialect::getNoThrowAttrName(),
@@ -1779,8 +1818,10 @@ static void printCallCommon(mlir::Operation *op,
   if (callingConv != cir::CallingConv::C)
     printer << " cc(" << stringifyCallingConv(callingConv) << ")";
 
-  if (op->hasAttr(CIRDialect::getMustTailAttrName()))
-    printer << " musttail";
+  if (auto tailCallKind = op->getAttrOfType<cir::TailCallKindAttr>(
+          CIRDialect::getTailCallKindAttrName());
+      tailCallKind && tailCallKind.getValue() != cir::TailCallKind::None)
+    printer << " " << stringifyTailCallKind(tailCallKind.getValue());
 
   if (isNothrow)
     printer << " nothrow";
@@ -1794,7 +1835,7 @@ static void printCallCommon(mlir::Operation *op,
   llvm::StringRef elidedAttrs[] = {
       CIRDialect::getCalleeAttrName(),
       CIRDialect::getCallingConvAttrName(),
-      CIRDialect::getMustTailAttrName(),
+      CIRDialect::getTailCallKindAttrName(),
       CIRDialect::getNoThrowAttrName(),
       CIRDialect::getNoUnwindAttrName(),
       CIRDialect::getWillReturnAttrName(),
@@ -2080,6 +2121,29 @@ void cir::buildTerminatedBody(OpBuilder &builder, Location loc) {
   cir::YieldOp::create(builder, loc);
 }
 
+void cir::walkBlockAddressLabels(
+    mlir::Operation *op,
+    llvm::function_ref<void(mlir::StringAttr, mlir::StringAttr)> callback) {
+  if (auto blockAddr = mlir::dyn_cast<BlockAddressOp>(op)) {
+    BlockAddrInfoAttr info = blockAddr.getBlockAddrInfo();
+    callback(info.getFunc().getAttr(), info.getLabel());
+    return;
+  }
+  if (!mlir::isa<GlobalOp, ConstantOp>(op))
+    return;
+  op->getName().walkInherentAttrs(
+      op, [&](llvm::StringRef, mlir::Attribute &attr) {
+        attr.walk(
+            [&](BlockAddrInfoAttr info) {
+              callback(info.getFunc().getAttr(), info.getLabel());
+            },
+            [&](BlockAddrDiffAttr diff) {
+              callback(diff.getFunc().getAttr(), diff.getLhsLabel());
+              callback(diff.getFunc().getAttr(), diff.getRhsLabel());
+            });
+      });
+}
+
 /// Given the region at `index`, or the parent operation if `index` is None,
 /// return the successor regions. These are the regions that may be selected
 /// during the flow of control. `operands` is a set of optional attributes that
@@ -2237,7 +2301,7 @@ LogicalResult cir::CleanupScopeOp::verify() {
   // cleanups must never contain musttail calls.
   cir::CallOp mustTailCall;
   getBodyRegion().walk([&](cir::CallOp callOp) {
-    if (!callOp.getMusttail())
+    if (callOp.getTailCallKind() != cir::TailCallKind::MustTail)
       return WalkResult::advance();
     mustTailCall = callOp;
     return WalkResult::interrupt();
@@ -3084,7 +3148,8 @@ static llvm::StringRef getLinkageAttrNameString() { return "linkage"; }
 static bool isFuncAttrInDict(llvm::StringRef name) {
   return name == CIRDialect::getMemoryEffectsAttrName() ||
          name == CIRDialect::getUwtableAttrName() ||
-         name == CIRDialect::getFramePointerAttrName();
+         name == CIRDialect::getFramePointerAttrName() ||
+         name == CIRDialect::getVScaleRangeAttrName();
 }
 
 void cir::FuncOp::build(OpBuilder &builder, OperationState &result,
@@ -4515,6 +4580,55 @@ LogicalResult cir::CmpOp::verify() {
     return emitOpError()
            << "'fenv' is only valid for floating-point comparisons";
   return success();
+}
+
+mlir::Attribute cir::CmpOp::foldConstantOperands(mlir::Attribute lhsAttr,
+                                                 mlir::Attribute rhsAttr) {
+  // Booleans compare as unsigned.
+  llvm::APInt lhs, rhs;
+  bool isSigned = false;
+  if (auto lhsInt = mlir::dyn_cast_if_present<cir::IntAttr>(lhsAttr)) {
+    auto rhsInt = mlir::dyn_cast_if_present<cir::IntAttr>(rhsAttr);
+    if (!rhsInt)
+      return {};
+    lhs = lhsInt.getValue();
+    rhs = rhsInt.getValue();
+    isSigned = mlir::cast<cir::IntType>(lhsInt.getType()).isSigned();
+  } else if (auto lhsBool = mlir::dyn_cast_if_present<cir::BoolAttr>(lhsAttr)) {
+    auto rhsBool = mlir::dyn_cast_if_present<cir::BoolAttr>(rhsAttr);
+    if (!rhsBool)
+      return {};
+    lhs = llvm::APInt(1, lhsBool.getValue());
+    rhs = llvm::APInt(1, rhsBool.getValue());
+  } else {
+    return {};
+  }
+
+  bool result;
+  switch (getKind()) {
+  case cir::CmpOpKind::lt:
+    result = isSigned ? lhs.slt(rhs) : lhs.ult(rhs);
+    break;
+  case cir::CmpOpKind::le:
+    result = isSigned ? lhs.sle(rhs) : lhs.ule(rhs);
+    break;
+  case cir::CmpOpKind::gt:
+    result = isSigned ? lhs.sgt(rhs) : lhs.ugt(rhs);
+    break;
+  case cir::CmpOpKind::ge:
+    result = isSigned ? lhs.sge(rhs) : lhs.uge(rhs);
+    break;
+  case cir::CmpOpKind::eq:
+    result = lhs == rhs;
+    break;
+  case cir::CmpOpKind::ne:
+    result = lhs != rhs;
+    break;
+  case cir::CmpOpKind::one:
+  case cir::CmpOpKind::uno:
+    return {};
+  }
+  return cir::BoolAttr::get(getContext(), result);
 }
 
 //===----------------------------------------------------------------------===//

@@ -25,18 +25,26 @@ void DWARFDebugPubTable::extract(
     function_ref<void(Error)> RecoverableErrorHandler) {
   this->GnuStyle = GnuStyle;
   Sets.clear();
+  parse(
+      Data, GnuStyle, [&](const SetHeader &H) { Sets.push_back({H, {}}); },
+      [&](const Entry &E) { Sets.back().Entries.push_back(E); },
+      RecoverableErrorHandler);
+}
+
+void DWARFDebugPubTable::parse(
+    DWARFDataExtractor Data, bool GnuStyle,
+    function_ref<void(const SetHeader &)> OnSet,
+    function_ref<void(const Entry &)> OnEntry,
+    function_ref<void(Error)> RecoverableErrorHandler) {
   uint64_t Offset = 0;
   while (Data.isValidOffset(Offset)) {
     uint64_t SetOffset = Offset;
-    Sets.push_back({});
-    Set &NewSet = Sets.back();
+    SetHeader NewSet;
 
     DataExtractor::Cursor C(Offset);
     std::tie(NewSet.Length, NewSet.Format) = Data.getInitialLength(C);
     if (!C) {
-      // Drop the newly added set because it does not contain anything useful
-      // to dump.
-      Sets.pop_back();
+      // Skip the set because it does not contain anything useful to dump.
       RecoverableErrorHandler(createStringError(
           errc::invalid_argument,
           "name lookup table at offset 0x%" PRIx64 " parsing failed: %s",
@@ -51,9 +59,10 @@ void DWARFDebugPubTable::extract(
     NewSet.Version = SetData.getU16(C);
     NewSet.Offset = SetData.getRelocatedValue(C, OffsetSize);
     NewSet.Size = SetData.getUnsigned(C, OffsetSize);
+    OnSet(NewSet);
 
     if (!C) {
-      // Preserve the newly added set because at least some fields of the header
+      // The set has been reported because at least some fields of the header
       // are read and can be dumped.
       RecoverableErrorHandler(
           createStringError(errc::invalid_argument,
@@ -70,8 +79,7 @@ void DWARFDebugPubTable::extract(
       uint8_t IndexEntryValue = GnuStyle ? SetData.getU8(C) : 0;
       StringRef Name = SetData.getCStrRef(C);
       if (C)
-        NewSet.Entries.push_back(
-            {DieRef, PubIndexEntryDescriptor(IndexEntryValue), Name});
+        OnEntry({DieRef, PubIndexEntryDescriptor(IndexEntryValue), Name});
     }
 
     if (!C) {

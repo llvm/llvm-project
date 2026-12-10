@@ -84,12 +84,12 @@ void cxx_rewritten_binary_operator_complex_expr() {
 // OGCG: call void @_ZNK11ComplexItemssERKS_(ptr noundef nonnull align 1 dereferenceable(1) %[[A_ADDR]], ptr noundef nonnull align 1 dereferenceable(1) %[[B_ADDR]])
 // OGCG: %[[RESULT:.*]] = call noundef i64 @_ZNK22SpaceshipComplexResultltEi(ptr noundef nonnull align 1 dereferenceable(1) %[[TMP_ADDR]], i32 noundef 0)
 // OGCG: store i64 %[[RESULT]], ptr %[[TMP_RESULT_ADDR]], align 4
-// OGCG: %[[RESULT_REAL_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[TMP_RESULT_ADDR]], i32 0, i32 0
+// OGCG: %[[RESULT_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[TMP_RESULT_ADDR]], i64 0
 // OGCG: %[[RESULT_REAL:.*]] = load i32, ptr %[[RESULT_REAL_PTR]], align 4
-// OGCG: %[[RESULT_IMAG_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[TMP_RESULT_ADDR]], i32 0, i32 1
+// OGCG: %[[RESULT_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[TMP_RESULT_ADDR]], i64 4
 // OGCG: %[[RESULT_IMAG:.*]] = load i32, ptr %[[RESULT_IMAG_PTR]], align 4
-// OGCG: %[[R_REAL_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[R_ADDR]], i32 0, i32 0
-// OGCG: %[[R_IMAG_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[R_ADDR]], i32 0, i32 1
+// OGCG: %[[R_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[R_ADDR]], i64 0
+// OGCG: %[[R_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[R_ADDR]], i64 4
 // OGCG: store i32 %[[RESULT_REAL]], ptr %[[R_REAL_PTR]], align 4
 // OGCG: store i32 %[[RESULT_IMAG]], ptr %[[R_IMAG_PTR]], align 4
 
@@ -140,7 +140,7 @@ void cxx_rewritten_binary_operator_aggr_expr() {
 // OGCG: %[[TMP_ADDR:.*]] = alloca %struct.SpaceshipResult, align 1
 // OGCG: call void @_ZNK4ItemssERKS_(ptr noundef nonnull align 1 dereferenceable(1) %[[A_ADDR]], ptr noundef nonnull align 1 dereferenceable(1) %[[B_ADDR]])
 // OGCG: %[[RESULT:.*]] = call i32 @_ZNK15SpaceshipResultltEi(ptr noundef nonnull align 1 dereferenceable(1) %[[TMP_ADDR]], i32 noundef 0)
-// OGCG: %[[R_ADDR_PTR:.*]] = getelementptr inbounds nuw %struct.Result, ptr %[[R_ADDR:.*]], i32 0, i32 0
+// OGCG: %[[R_ADDR_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[R_ADDR:.*]], i64 0
 // OGCG: store i32 %[[RESULT:.*]], ptr %[[R_ADDR_PTR]], align 4
 
 struct SpaceshipLValueResult {
