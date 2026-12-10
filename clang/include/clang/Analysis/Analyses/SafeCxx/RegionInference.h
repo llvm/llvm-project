@@ -131,6 +131,15 @@ public:
     return TrackedIndex[L] >= 0 && LiveIn[P].test(TrackedIndex[L]);
   }
 
+  /// The locals the statement or terminator at \p P reads (for liveness).
+  void getUses(PointId P, llvm::SmallVectorImpl<LocalId> &Uses) const;
+  /// The successors of point \p P in the control flow graph.
+  void getSuccessors(PointId P, llvm::SmallVectorImpl<PointId> &Succs) const;
+  /// The source location of the statement or terminator at \p P.
+  SourceLocation getSourceLocation(PointId P) const {
+    return locationOf(location(P));
+  }
+
   llvm::ArrayRef<OutlivesConstraint> getConstraints() const {
     return Constraints;
   }

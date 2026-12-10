@@ -727,6 +727,31 @@ void RegionInference::createUniversalRegions() {
     }
 }
 
+void RegionInference::getUses(PointId P,
+                              llvm::SmallVectorImpl<LocalId> &Uses) const {
+  Location L = location(P);
+  const BasicBlock &Block = B.Blocks[L.Block];
+  if (L.Index < Block.Statements.size()) {
+    UseDef UD(Block.Statements[L.Index]);
+    Uses.append(UD.Uses.begin(), UD.Uses.end());
+  } else {
+    UseDef UD(Block.Term, B);
+    Uses.append(UD.Uses.begin(), UD.Uses.end());
+  }
+}
+
+void RegionInference::getSuccessors(
+    PointId P, llvm::SmallVectorImpl<PointId> &Succs) const {
+  Location L = location(P);
+  const BasicBlock &Block = B.Blocks[L.Block];
+  if (L.Index < Block.Statements.size()) {
+    Succs.push_back(P + 1);
+    return;
+  }
+  for (BlockId T : Block.Term.Targets)
+    Succs.push_back(point({T, 0}));
+}
+
 bool RegionInference::isDeclaredOutlives(unsigned A, unsigned Bx) const {
   if (A == Bx || A == 0)
     return true;

@@ -670,6 +670,19 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
               << Accessed << !L.Mutable;
         Diag(L.Loc, diag::note_safecxx_loan_created)
             << !L.Mutable << Borrowed.empty() << Borrowed;
+        if (C.UseLocal && C.UseLoc.isValid()) {
+          const safecxx::mir::Local &U = MIR->Locals[*C.UseLocal];
+          unsigned Kind = 0;
+          std::string Name;
+          if (U.K == safecxx::mir::Local::Return) {
+            Kind = 2;
+          } else if (U.Decl && U.Decl->getDeclName().isIdentifier() &&
+                     !U.Decl->getName().empty()) {
+            Kind = 1;
+            Name = U.Decl->getName().str();
+          }
+          Diag(C.UseLoc, diag::note_safecxx_loan_used) << Kind << Name;
+        }
       });
 }
 

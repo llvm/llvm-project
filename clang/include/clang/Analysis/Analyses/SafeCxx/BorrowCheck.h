@@ -18,6 +18,7 @@
 
 #include "clang/Analysis/Analyses/SafeCxx/RegionInference.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
+#include <optional>
 #include <string>
 
 namespace clang {
@@ -43,6 +44,11 @@ struct BorrowConflict {
   SourceLocation Loc;
   /// The loan in scope that the access conflicts with.
   LoanId Loan;
+  /// A later use that keeps the loan in scope past the access, if found:
+  /// the first use, on some path from the access, of a local whose value
+  /// holds the borrow.
+  SourceLocation UseLoc;
+  std::optional<LocalId> UseLocal;
 };
 
 /// Reports each access that conflicts with a loan in scope, once per loan.

@@ -150,6 +150,7 @@ private:
   }
   void collect(const Statement &S);
   void check(PointId P);
+  void findUse(LoanId L, PointId From, BorrowConflict &C);
 };
 } // namespace
 
@@ -211,9 +212,64 @@ void Checker::check(PointId P) {
       if (!placesConflict(Ln.P, *A.P, A.D))
         continue;
       Reported.set(L);
-      Report({A.Kind, *A.P, A.Loc, L});
+      BorrowConflict C{A.Kind, *A.P, A.Loc, L, SourceLocation(),
+                       std::nullopt};
+      findUse(L, P, C);
+      Report(C);
       break;
     }
+  }
+}
+
+void Checker::findUse(LoanId L, PointId From, BorrowConflict &C) {
+  const Loan &Ln = RI.getLoans()[L];
+  // The regions the loan's region outlives hold the borrow; so do the
+  // locals that have one of them.
+  llvm::BitVector Holds(RI.getNumRegions());
+  llvm::SmallVector<RegionId, 8> Work{Ln.Region};
+  Holds.set(Ln.Region);
+  while (!Work.empty()) {
+    RegionId R = Work.pop_back_val();
+    for (const OutlivesConstraint &OC : RI.getConstraints())
+      if (OC.Longer == R && !Holds.test(OC.Shorter)) {
+        Holds.set(OC.Shorter);
+        Work.push_back(OC.Shorter);
+      }
+  }
+  llvm::BitVector Carriers(B.Locals.size());
+  for (LocalId I = 0; I < B.Locals.size(); ++I)
+    for (RegionId R : B.Locals[I].Regions)
+      if (Holds.test(R))
+        Carriers.set(I);
+
+  // Search forward from the access, within the loan's region.
+  const llvm::BitVector &Region = RI.getRegionValue(Ln.Region);
+  llvm::BitVector Seen(RI.getNumPoints());
+  llvm::SmallVector<PointId, 16> Queue;
+  RI.getSuccessors(From, Queue);
+  llvm::SmallVector<LocalId, 4> Uses;
+  llvm::SmallVector<PointId, 2> Succs;
+  for (size_t I = 0; I < Queue.size(); ++I) {
+    PointId P = Queue[I];
+    if (Seen.test(P) || !Region.test(P))
+      continue;
+    Seen.set(P);
+    Uses.clear();
+    RI.getUses(P, Uses);
+    // The return terminator reads the return slot; the statement that
+    // wrote it is the use worth showing, and it comes earlier.
+    bool IsReturn = RI.location(P).Index ==
+                        B.Blocks[RI.location(P).Block].Statements.size() &&
+                    B.Blocks[RI.location(P).Block].Term.K == Terminator::Return;
+    for (LocalId U : Uses)
+      if (Carriers.test(U) && !(IsReturn && U == 0)) {
+        C.UseLoc = RI.getSourceLocation(P);
+        C.UseLocal = U;
+        return;
+      }
+    Succs.clear();
+    RI.getSuccessors(P, Succs);
+    Queue.append(Succs.begin(), Succs.end());
   }
 }
 

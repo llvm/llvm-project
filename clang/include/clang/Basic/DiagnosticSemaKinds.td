@@ -4254,6 +4254,9 @@ def err_safecxx_lifetime_too_short : Error<
 def note_safecxx_declare_outlives : Note<
   "declare it with the outlives-constraint '%0 : %1' in the function's "
   "lifetime parameters">;
+def note_safecxx_loan_used : Note<
+  "%select{borrow later used here|borrow later used here, through '%1'|"
+  "borrow later returned here}0">;
 def note_safecxx_loan_created : Note<
   "%select{mutable|shared}0 borrow of %select{'%2'|a temporary}1 created here">;
 def err_lifetime_return_elision : Error<
