@@ -588,7 +588,7 @@ TEST(LlvmLibcRegexMatcherTest, AlternationAndGroupingStabilization) {
 
 TEST(LlvmLibcRegexMatcherTest, PlusAndQuestionDesugaringAndStabilization) {
   ExprPool pool;
-  // r+ pushes r and Star(r) separately onto ParsedAtomStack and r? lowers to
+  // r+ pushes r and Star(r) separately onto the parser stack and r? lowers to
   // Alt(EmptyStr, r), interning to identical ExprId handles without orphaned
   // Concat spines.
   ErrorOr<ExprId> plus_a = parse_ere("a+", REG_EXTENDED, pool);
