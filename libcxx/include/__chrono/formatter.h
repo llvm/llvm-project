@@ -189,14 +189,12 @@ void __format_year(basic_stringstream<_CharT>& __sstr, int __year) {
 
 template <class _CharT>
 void __format_century(basic_stringstream<_CharT>& __sstr, int __year) {
-  // TODO FMT Write an issue
-  // [tab:time.format.spec]
-  //   %C The year divided by 100 using floored division. If the result is a
-  //   single decimal digit, it is prefixed with 0.
-
   bool __negative = __year < 0;
   int __century   = (__year - (99 * __negative)) / 100; // floored division
-  __sstr << std::format(_LIBCPP_STATICALLY_WIDEN(_CharT, "{:02}"), __century);
+  if (__negative)
+    __sstr << std::format(_LIBCPP_STATICALLY_WIDEN(_CharT, "-{:02}"), -__century);
+  else
+    __sstr << std::format(_LIBCPP_STATICALLY_WIDEN(_CharT, "{:02}"), __century);
 }
 
 // Implements the %z format specifier according to [tab:time.format.spec], where

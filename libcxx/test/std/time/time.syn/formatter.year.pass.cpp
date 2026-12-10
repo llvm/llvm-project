@@ -269,8 +269,10 @@ static void test_padding() {
   constexpr std::basic_string_view<CharT> fmt = SV("{:%%C='%C'%t%%y='%y'%t%%Y='%Y'%t%n}");
   check(SV("%C='-100'\t%y='99'\t%Y='-9999'\t\n"), fmt, std::chrono::year{-9'999});
   check(SV("%C='-10'\t%y='99'\t%Y='-0999'\t\n"), fmt, std::chrono::year{-999});
-  check(SV("%C='-1'\t%y='99'\t%Y='-0099'\t\n"), fmt, std::chrono::year{-99});
-  check(SV("%C='-1'\t%y='09'\t%Y='-0009'\t\n"), fmt, std::chrono::year{-9});
+  check(SV("%C='-09'\t%y='00'\t%Y='-0900'\t\n"), fmt, std::chrono::year{-900});
+  check(SV("%C='-05'\t%y='56'\t%Y='-0456'\t\n"), fmt, std::chrono::year{-456});
+  check(SV("%C='-01'\t%y='99'\t%Y='-0099'\t\n"), fmt, std::chrono::year{-99});
+  check(SV("%C='-01'\t%y='09'\t%Y='-0009'\t\n"), fmt, std::chrono::year{-9});
   check(SV("%C='00'\t%y='00'\t%Y='0000'\t\n"), fmt, std::chrono::year{0});
   check(SV("%C='00'\t%y='09'\t%Y='0009'\t\n"), fmt, std::chrono::year{9});
   check(SV("%C='00'\t%y='99'\t%Y='0099'\t\n"), fmt, std::chrono::year{99});
