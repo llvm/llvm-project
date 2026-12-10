@@ -345,6 +345,9 @@ public:
     return {0, 0, {BitMask{0}}, *this};
   }
 
+  // The returned pointer is invalidated if a later insert() grows the table.
+  // LIBC_LIFETIMEBOUND does not catch this, since Clang cannot see that the
+  // table's heap storage is reallocated.
   LIBC_INLINE ENTRY *find(const char *key) LIBC_LIFETIMEBOUND {
     uint64_t primary = oneshot_hash(key);
     ENTRY &entry = this->entry(find(key, primary));
@@ -353,6 +356,9 @@ public:
     return &entry;
   }
 
+  // May grow the table, reallocating it and updating |table|. This
+  // invalidates all ENTRY pointers and iterators previously obtained from the
+  // table, which LIBC_LIFETIMEBOUND cannot diagnose.
   LIBC_INLINE static ENTRY *insert(HashTable *&table, ENTRY item) {
     uint64_t primary = table->oneshot_hash(item.key);
     return insert(table, item, primary);
