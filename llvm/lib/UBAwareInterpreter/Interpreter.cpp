@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "ExecutorBase.h"
 #include "Library.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
@@ -23,6 +22,7 @@
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/TargetParser/Triple.h"
 #include "llvm/UBAwareInterpreter/Context.h"
+#include "llvm/UBAwareInterpreter/ExecutorBase.h"
 #include "llvm/UBAwareInterpreter/Value.h"
 
 #include <cassert>
@@ -2424,22 +2424,29 @@ public:
     }
   }
 
-  AnyValue callLibFunc(CallBase &CB, Function *ResolvedCallee,
-                       ArrayRef<AnyValue> CalleeArgs) {
+  AnyValue callExternalFunction(CallBase &CB, Function *ResolvedCallee,
+                                ArrayRef<AnyValue> CalleeArgs) {
+    // The EventHandler hook runs before the built-in library and is consulted
+    // even for functions recognized by TargetLibraryInfo or calls with
+    // nobuiltin.
+    std::optional<AnyValue> ExternalResult =
+        Handler.onExternalCall(*ResolvedCallee, CB, CalleeArgs, *this);
+    if (hasProgramExited())
+      return AnyValue();
+
+    if (ExternalResult)
+      return std::move(*ExternalResult);
+
+    // Fall back to the built-in library.
     LibFunc LF = CurrentFrame->TLI.getLibFunc(*ResolvedCallee);
-    // Respect nobuiltin attributes on call site.
-    if (CB.isNoBuiltin() || LF == NotLibFunc) {
-      Handler.onUnrecognizedInstruction(CB);
-      setFailed();
-      return AnyValue();
+    if (!CB.isNoBuiltin() && LF != NotLibFunc) {
+      if (auto LibCallRes = Lib.executeLibcall(
+              LF, CB.getName(), CB.getFunctionType(), CalleeArgs))
+        return *LibCallRes;
+
+      if (ExitInfo)
+        return AnyValue();
     }
-
-    if (auto LibCallRes = Lib.executeLibcall(LF, CB.getName(),
-                                             CB.getFunctionType(), CalleeArgs))
-      return *LibCallRes;
-
-    if (ExitInfo)
-      return AnyValue();
 
     Handler.onUnrecognizedInstruction(CB);
     setFailed();
@@ -2744,7 +2751,7 @@ public:
       returnFromCallee();
       return;
     } else if (Callee->isDeclaration()) {
-      CurrentFrame->CalleeRetVal = callLibFunc(CB, Callee, CalleeArgs);
+      CurrentFrame->CalleeRetVal = callExternalFunction(CB, Callee, CalleeArgs);
       returnFromCallee();
       return;
     } else {

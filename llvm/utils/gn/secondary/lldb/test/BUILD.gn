@@ -141,6 +141,7 @@ write_lit_cfg("lit_shell_site_cfg") {
     "CLANG_RESOURCE_DIR=" + rebase_path(clang_resource_dir),
     "DEFAULT_SYSROOT=",
     "LIBCXX_LIBRARY_DIR=" + rebase_path("$root_build_dir/lib"),
+    "LLDB_ENABLE_DYNAMIC_SCRIPTINTERPRETERS=0",
     "LLDB_ENABLE_LUA=0",  # FIXME: gn arg, use in Config.h
     "LLVM_ENABLE_LZMA=0",  # FIXME: gn arg, use in llvm-config.h
     "LLDB_ENABLE_MTE=0",
@@ -161,6 +162,7 @@ write_lit_cfg("lit_shell_site_cfg") {
     "LLDB_TEST_PLATFORM_URL=",
     "LLDB_TEST_PLATFORM_WORKING_DIR=",
     "LLDB_TEST_SHELL_DISABLE_REMOTE=True",
+    "LLDB_TEST_TRIPLE=$llvm_current_triple",
     "LLDB_TEST_SYSROOT=",
     "LLDB_TEST_USE_LLDB_SERVER=0",
     "LLDB_TOOL_LLDB_SERVER_BUILD=1",

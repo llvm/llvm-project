@@ -4872,7 +4872,8 @@ def CIR_FuncOp : CIR_Op<"func", [
     OptionalAttr<CIR_FuncInfoAttr>:$func_info,
     OptionalAttr<CIR_AnnotationArrayAttr>:$annotations,
     OptionalAttr<CIR_UnwindTableKindAttr>:$uwtable,
-    OptionalAttr<CIR_FramePointerKindAttr>:$frame_pointer
+    OptionalAttr<CIR_FramePointerKindAttr>:$frame_pointer,
+    OptionalAttr<CIR_VScaleRangeAttr>:$vscale_range
   );
 
   let regions = (region AnyRegion:$body);
@@ -5133,7 +5134,8 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
 
     The `element_align` attribute gives the element type's preferred
     alignment in bytes, which should be the same value the corresponding `new[]`
-    uses to size its array cookie.
+    uses to size its array cookie. It is required when the operation has
+    an `element_dtor` or the `delete_params` takes an allocation size.
   }];
 
   let arguments = (ins
@@ -5142,20 +5144,17 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
     OptionalAttr<CIR_UsualDeleteParamsAttr>:$delete_params,
     OptionalAttr<FlatSymbolRefAttr>:$element_dtor,
     UnitProp:$dtor_may_throw,
-    I64Attr:$element_align
+    OptionalAttr<I64Attr>:$element_align
   );
 
-  let builders = [
-    OpBuilder<(ins "mlir::Value":$address,
-                   "mlir::FlatSymbolRefAttr":$delete_fn,
-                   "cir::UsualDeleteParamsAttr":$delete_params,
-                   "uint64_t":$element_align), [{
-      build($_builder, $_state, address, delete_fn, delete_params,
-            /*element_dtor=*/mlir::FlatSymbolRefAttr{},
-            /*dtor_may_throw=*/false,
-            $_builder.getI64IntegerAttr(element_align));
-    }]>
-  ];
+  let extraClassDeclaration = [{
+    /// Whether this operation reads an array cookie, which requires
+    /// 'element_align'.
+    bool hasArrayCookie() {
+      return getElementDtorAttr() ||
+             (getDeleteParamsAttr() && getDeleteParamsAttr().getSize());
+    }
+  }];
 
   let assemblyFormat = [{
     $address `:` qualified(type($address))
@@ -5163,7 +5162,7 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
     (`delete_params` `` $delete_params^)?
     (`element_dtor` `(` $element_dtor^ `)`)?
     (`dtor_may_throw` $dtor_may_throw^)?
-    `element_align` `(` $element_align `)`
+    (`element_align` `(` $element_align^ `)`)?
     attr-dict
   }];
 

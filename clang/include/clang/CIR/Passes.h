@@ -22,6 +22,9 @@ namespace direct {
 /// Create a pass that fully lowers CIR to the LLVMIR dialect.
 std::unique_ptr<mlir::Pass> createConvertCIRToLLVMPass();
 
+/// Register the passes specific to the CIR-to-LLVM lowering pipeline.
+void registerCIRToLLVMPasses();
+
 /// Adds passes that fully lower CIR to the LLVMIR dialect. When enableOpenMP
 /// is set (-fopenmp), the OpenMP lowering passes are also added. When
 /// enableOptimizations is set, the llvm-simplify-cfg pass runs after

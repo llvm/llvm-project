@@ -702,6 +702,10 @@ LogicalResult cir::DeleteArrayOp::verify() {
   if (getDtorMayThrow() && !getElementDtorAttr())
     return emitOpError(
         "'dtor_may_throw' requires an 'element_dtor' to be present");
+
+  if (!getElementAlignAttr() && hasArrayCookie())
+    return emitOpError("'element_align' must be present if an 'element_dtor' "
+                       "is present or 'delete_params' takes the size");
   return success();
 }
 
@@ -1634,6 +1638,13 @@ static ParseResult checkEffectAttrKinds(mlir::OpAsmParser &parser,
       return parser.emitError(loc, "attribute '")
              << CIRDialect::getFramePointerAttrName()
              << "' must be a #cir.frame_pointer attribute";
+
+  if (mlir::Attribute vscaleRange =
+          attrs.get(CIRDialect::getVScaleRangeAttrName()))
+    if (!mlir::isa<cir::VScaleRangeAttr>(vscaleRange))
+      return parser.emitError(loc, "attribute '")
+             << CIRDialect::getVScaleRangeAttrName()
+             << "' must be a #cir.vscale_range attribute";
 
   for (llvm::StringRef name :
        {CIRDialect::getNoUnwindAttrName(), CIRDialect::getWillReturnAttrName(),
@@ -3141,7 +3152,8 @@ static llvm::StringRef getLinkageAttrNameString() { return "linkage"; }
 static bool isFuncAttrInDict(llvm::StringRef name) {
   return name == CIRDialect::getMemoryEffectsAttrName() ||
          name == CIRDialect::getUwtableAttrName() ||
-         name == CIRDialect::getFramePointerAttrName();
+         name == CIRDialect::getFramePointerAttrName() ||
+         name == CIRDialect::getVScaleRangeAttrName();
 }
 
 void cir::FuncOp::build(OpBuilder &builder, OperationState &result,

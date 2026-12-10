@@ -602,9 +602,23 @@ void CIRGenFunction::startFunction(GlobalDecl gd, QualType returnType,
                 mlir::UnitAttr::get(fn.getContext()));
   }
 
-  // Add the vscale_range attribute, which records the SVE vector length that
-  // fixed-length SVE types and their casts to scalable vectors depend on.
-  assert(!cir::MissingFeatures::vscaleRangeAttr());
+  // Add the vscale_range attribute if the target bounds vscale.
+  TargetInfo::ArmStreamingKind armStreaming =
+      TargetInfo::ArmStreamingKind::NotStreaming;
+  if (fd) {
+    if (const auto *fpt = fd->getType()->getAs<FunctionProtoType>())
+      if (fpt->getAArch64SMEAttributes() &
+          FunctionType::SME_PStateSMCompatibleMask)
+        armStreaming = TargetInfo::ArmStreamingKind::StreamingCompatible;
+    if (IsArmStreamingFunction(fd, /*IncludeLocallyStreaming=*/true))
+      armStreaming = TargetInfo::ArmStreamingKind::Streaming;
+  }
+  const llvm::StringMap<bool> *featureMap =
+      fd ? &getContext().getFunctionFeatureMap(fd) : nullptr;
+  if (std::optional<std::pair<unsigned, unsigned>> vscaleRange =
+          getTarget().getVScaleRange(getLangOpts(), armStreaming, featureMap))
+    fn.setVscaleRangeAttr(cir::VScaleRangeAttr::get(
+        fn.getContext(), vscaleRange->first, vscaleRange->second));
 
   mlir::Block *entryBB = &fn.getBlocks().front();
   builder.setInsertionPointToStart(entryBB);
