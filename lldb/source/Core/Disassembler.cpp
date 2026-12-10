@@ -388,8 +388,7 @@ VariableAnnotator::AnnotateStructured(Instruction &inst) {
     if (!v || v->IsArtificial())
       continue;
 
-    const char *nm = v->GetName().AsCString(nullptr);
-    llvm::StringRef name = nm ? nm : "<anon>";
+    llvm::StringRef name = v->GetName().nonEmptyOr("<anon>");
 
     DWARFExpressionList &exprs = v->LocationExpressionList();
     if (!exprs.IsValid())

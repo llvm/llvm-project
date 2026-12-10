@@ -2654,8 +2654,7 @@ void SymbolFileDWARF::FindGlobalVariables(
     ParseAndAppendGlobalVariable(sc, die, variables);
     while (pruned_idx < variables.GetSize()) {
       VariableSP var_sp = variables.GetVariableAtIndex(pruned_idx);
-      if (name_is_mangled ||
-          var_sp->GetName().GetStringRef().contains(name.GetStringRef()))
+      if (name_is_mangled || var_sp->GetName().contains(name.GetStringRef()))
         ++pruned_idx;
       else
         variables.RemoveVariableAtIndex(pruned_idx);
@@ -4141,9 +4140,10 @@ VariableSP SymbolFileDWARF::ParseVariableDIE(const SymbolContext &sc,
   }
 
   return std::make_shared<Variable>(
-      die.GetID(), name, mangled, type_sp, scope, symbol_context_scope,
-      scope_ranges, &decl, location_list, is_external, is_artificial,
-      location_is_const_value_data, is_static_member, tag_offset);
+      die.GetID(), llvm::StringRef(name).str(), mangled, type_sp, scope,
+      symbol_context_scope, scope_ranges, &decl, location_list, is_external,
+      is_artificial, location_is_const_value_data, is_static_member,
+      tag_offset);
 }
 
 DWARFDIE

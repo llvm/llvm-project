@@ -1161,9 +1161,9 @@ VariableSP SymbolFileNativePDB::CreateGlobalVariable(PdbGlobalSymId var_id) {
   bool location_is_constant_data = false;
   bool static_member = false;
   VariableSP var_sp = std::make_shared<Variable>(
-      toOpaqueUid(var_id), var_name.c_str(), mangled_name.str().c_str(),
-      type_sp, scope, comp_unit.get(), ranges, &decl, location, is_external,
-      artificial, location_is_constant_data, static_member);
+      toOpaqueUid(var_id), var_name, mangled_name, type_sp, scope,
+      comp_unit.get(), ranges, &decl, location, is_external, artificial,
+      location_is_constant_data, static_member);
 
   return var_sp;
 }
@@ -1215,10 +1215,10 @@ SymbolFileNativePDB::CreateConstantSymbol(PdbGlobalSymId var_id,
   bool location_is_constant_data = true;
   bool static_member = false;
   VariableSP var_sp = std::make_shared<Variable>(
-      toOpaqueUid(var_id), var_name.c_str(),
-      /*mangled=*/nullptr, type_sp, eValueTypeVariableGlobal, module.get(),
-      ranges, &decl, location, external, artificial, location_is_constant_data,
-      static_member);
+      toOpaqueUid(var_id), var_name,
+      /*mangled=*/llvm::StringRef(), type_sp, eValueTypeVariableGlobal,
+      module.get(), ranges, &decl, location, external, artificial,
+      location_is_constant_data, static_member);
   return var_sp;
 }
 
@@ -2340,7 +2340,7 @@ void SymbolFileNativePDB::FindGlobalVariables(
     if (!var)
       continue;
     if (is_rooted || !context.empty()) {
-      llvm::StringRef var_name = var->GetName().GetStringRef();
+      llvm::StringRef var_name = var->GetName();
       if (var_name != lookup_name &&
           (is_rooted || !var_name.ends_with(scoped_suffix)))
         continue;
@@ -2687,9 +2687,9 @@ VariableSP SymbolFileNativePDB::CreateLocalVariable(PdbCompilandSymId scope_id,
   bool static_member = false;
   Variable::RangeList scope_ranges;
   VariableSP var_sp = std::make_shared<Variable>(
-      toOpaqueUid(var_id), name.c_str(), name.c_str(), sftype, var_scope, block,
-      scope_ranges, &decl, var_info.location, external, artificial,
-      location_is_constant_data, static_member);
+      toOpaqueUid(var_id), name, name, sftype, var_scope, block, scope_ranges,
+      &decl, var_info.location, external, artificial, location_is_constant_data,
+      static_member);
   if (!is_param) {
     auto ts_or_err = GetTypeSystemForLanguage(comp_unit_sp->GetLanguage());
     if (auto err = ts_or_err.takeError())
@@ -2774,7 +2774,7 @@ SymbolFileNativePDB::GetOrCreateLocalStaticVariable(PdbCompilandSymId scope_id,
   DWARFExpressionList location(module_sp, location_expr, nullptr);
   Declaration decl;
   VariableSP var_sp = std::make_shared<Variable>(
-      toOpaqueUid(var_id), name.str().c_str(), /*mangled=*/nullptr, sftype,
+      toOpaqueUid(var_id), name.str(), /*mangled=*/llvm::StringRef(), sftype,
       scope, block, Variable::RangeList(), &decl, location, /*external=*/false,
       /*artificial=*/false, /*location_is_constant_data=*/false,
       /*static_member=*/false);
