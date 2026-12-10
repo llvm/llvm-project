@@ -52,6 +52,7 @@ add_llvm_unittest(CodeGenTests
   SelectionDAGCSETest.cpp
   SelectionDAGNodeConstructionTest.cpp
   SelectionDAGPatternMatchTest.cpp
+  SelectionDAGUndefPoisonTest.cpp
   SlotIndexesTest.cpp
   TypeTraitsTest.cpp
   TargetOptionsTest.cpp
