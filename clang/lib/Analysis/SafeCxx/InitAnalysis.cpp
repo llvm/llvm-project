@@ -1,0 +1,475 @@
+//===- InitAnalysis.cpp - Safe C++ initialization analysis ----------------===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+//
+// Owned places form a tree of move paths, as in rustc: one root per local,
+// with a child for each field and base class of a class-typed path that is
+// projected somewhere in the body (all of its fields and bases at once, so
+// that initializing every field initializes the whole). Dereferences and
+// array indexing end the owned part of a place.
+//
+// Two bits per path are propagated forward to a fixed point: "maybe
+// initialized" and "maybe uninitialized". Initializing or uninitializing a
+// path does the same to its whole subtree. A path is definitely initialized
+// when no leaf of its subtree is maybe uninitialized.
+//
+//===----------------------------------------------------------------------===//
+
+#include "clang/Analysis/Analyses/SafeCxx/InitAnalysis.h"
+#include "clang/AST/Decl.h"
+#include "clang/AST/DeclCXX.h"
+#include "llvm/ADT/BitVector.h"
+#include "llvm/ADT/DenseSet.h"
+
+using namespace clang;
+using namespace clang::safecxx::mir;
+
+namespace {
+
+class MovePaths {
+public:
+  struct Path {
+    LocalId Local = 0;
+    int Parent = -1;
+    llvm::SmallVector<unsigned, 4> Children;
+    const FieldDecl *Field = nullptr;
+    const CXXRecordDecl *Base = nullptr;
+    QualType Type;
+    bool Expanded = false;
+  };
+
+  explicit MovePaths(const Body &B) {
+    for (LocalId L = 0; L < B.Locals.size(); ++L) {
+      Path P;
+      P.Local = L;
+      P.Type = B.Locals[L].Type;
+      Paths.push_back(std::move(P));
+    }
+  }
+
+  /// The path of the owned prefix of \p P. \p Owned is set when the whole
+  /// place is owned (no dereference or index). \p ElementOfOwned is set
+  /// when the owned prefix is followed by an index: the place is an
+  /// element of an owned array.
+  unsigned lookup(const Place &P, bool &Owned, bool *ElementOfOwned = nullptr) {
+    unsigned Cur = P.Local;
+    Owned = true;
+    if (ElementOfOwned)
+      *ElementOfOwned = false;
+    for (const Projection &Proj : P.Projections) {
+      if (Proj.K != Projection::Field && Proj.K != Projection::Base) {
+        Owned = false;
+        if (ElementOfOwned)
+          *ElementOfOwned = Proj.K == Projection::Index;
+        break;
+      }
+      std::optional<unsigned> Child = child(Cur, Proj);
+      if (!Child) {
+        // A union member: the union has a single state, so writing any
+        // member initializes it and reading any member reads it.
+        if (const auto *RD = Paths[Cur].Type->getAsRecordDecl();
+            RD && RD->isUnion())
+          continue;
+        Owned = false;
+        break;
+      }
+      Cur = *Child;
+    }
+    return Cur;
+  }
+
+  size_t size() const { return Paths.size(); }
+  const Path &operator[](unsigned I) const { return Paths[I]; }
+
+  /// Every path in the subtree of \p P, including \p P.
+  const std::vector<unsigned> &subtree(unsigned P) {
+    auto It = Subtrees.find(P);
+    if (It != Subtrees.end())
+      return It->second;
+    std::vector<unsigned> Out;
+    std::vector<unsigned> Stack{P};
+    while (!Stack.empty()) {
+      unsigned Cur = Stack.back();
+      Stack.pop_back();
+      Out.push_back(Cur);
+      for (unsigned C : Paths[Cur].Children)
+        Stack.push_back(C);
+    }
+    return Subtrees[P] = std::move(Out);
+  }
+
+  /// The leaves of the subtree of \p P.
+  std::vector<unsigned> leaves(unsigned P) {
+    std::vector<unsigned> Out;
+    for (unsigned S : subtree(P))
+      if (Paths[S].Children.empty())
+        Out.push_back(S);
+    return Out;
+  }
+
+private:
+  std::vector<Path> Paths;
+  llvm::DenseMap<unsigned, std::vector<unsigned>> Subtrees;
+
+  std::optional<unsigned> child(unsigned Parent, const Projection &Proj) {
+    expand(Parent);
+    for (unsigned C : Paths[Parent].Children)
+      if ((Proj.K == Projection::Field && Paths[C].Field == Proj.Member) ||
+          (Proj.K == Projection::Base && Paths[C].Base &&
+           Paths[C].Base->getCanonicalDecl() ==
+               Proj.BaseClass->getCanonicalDecl()))
+        return C;
+    return std::nullopt;
+  }
+
+  void expand(unsigned P) {
+    if (Paths[P].Expanded)
+      return;
+    Paths[P].Expanded = true;
+    const auto *RD = Paths[P].Type->getAsCXXRecordDecl();
+    if (!RD || RD->isUnion() || !RD->hasDefinition())
+      return;
+    RD = RD->getDefinition();
+    LocalId L = Paths[P].Local;
+    for (const CXXBaseSpecifier &BS : RD->bases()) {
+      if (BS.isVirtual())
+        continue;
+      Path C;
+      C.Local = L;
+      C.Parent = P;
+      C.Base = BS.getType()->getAsCXXRecordDecl();
+      C.Type = BS.getType();
+      Paths.push_back(std::move(C));
+      Paths[P].Children.push_back(Paths.size() - 1);
+    }
+    for (const FieldDecl *F : RD->fields()) {
+      Path C;
+      C.Local = L;
+      C.Parent = P;
+      C.Field = F;
+      C.Type = F->getType();
+      Paths.push_back(std::move(C));
+      Paths[P].Children.push_back(Paths.size() - 1);
+    }
+  }
+};
+
+struct State {
+  llvm::BitVector MaybeInit, MaybeUninit;
+
+  bool operator==(const State &O) const {
+    return MaybeInit == O.MaybeInit && MaybeUninit == O.MaybeUninit;
+  }
+  void join(const State &O) {
+    MaybeInit |= O.MaybeInit;
+    MaybeUninit |= O.MaybeUninit;
+  }
+};
+
+class InitChecker {
+public:
+  InitChecker(const Body &B,
+              llvm::function_ref<void(const UninitializedUse &)> Report)
+      : B(B), Paths(B), Report(Report) {}
+
+  void run();
+
+private:
+  const Body &B;
+  MovePaths Paths;
+  llvm::function_ref<void(const UninitializedUse &)> Report;
+  /// Whether uses are checked (the final pass) or only effects applied.
+  bool Checking = false;
+  llvm::DenseSet<unsigned> Reported;
+
+  void createPaths();
+  void visitPlace(const Place &P);
+
+  void gen(State &S, unsigned P) {
+    for (unsigned Sub : Paths.subtree(P)) {
+      S.MaybeInit.set(Sub);
+      S.MaybeUninit.reset(Sub);
+    }
+  }
+  void kill(State &S, unsigned P) {
+    for (unsigned Sub : Paths.subtree(P)) {
+      S.MaybeInit.reset(Sub);
+      S.MaybeUninit.set(Sub);
+    }
+  }
+
+  /// A read of the owned prefix of \p P (and of any index locals in it).
+  void use(const State &S, const Place &P, SourceLocation Loc);
+  void usePath(const State &S, unsigned Path, SourceLocation Loc);
+  void useOperand(State &S, const Operand &O, SourceLocation Loc);
+  /// A write of \p P: initializes it when it is owned; otherwise its owned
+  /// prefix is read to reach it.
+  void write(State &S, const Place &P, SourceLocation Loc);
+  void apply(State &S, const Statement &St);
+  void applyTerminator(const State &S, const Terminator &T);
+  std::string nameOf(unsigned Path) const;
+};
+
+} // namespace
+
+void InitChecker::visitPlace(const Place &P) {
+  bool Owned;
+  Paths.lookup(P, Owned);
+}
+
+void InitChecker::createPaths() {
+  // Paths are created up front so that the bit vectors have a fixed size.
+  auto VisitOperand = [&](const Operand &O) {
+    if (O.K != Operand::Constant)
+      visitPlace(O.P);
+  };
+  for (const BasicBlock &BB : B.Blocks) {
+    for (const Statement &St : BB.Statements) {
+      if (St.Dest)
+        visitPlace(*St.Dest);
+      visitPlace(St.Target);
+      for (const Operand &O : St.Value.Operands)
+        VisitOperand(O);
+      if (St.Value.K == Rvalue::Borrow || St.Value.K == Rvalue::SharedBorrow ||
+          St.Value.K == Rvalue::AddressOf)
+        visitPlace(St.Value.P);
+      for (const Operand &O : St.Args)
+        VisitOperand(O);
+      if (St.CalleeOperand)
+        VisitOperand(*St.CalleeOperand);
+    }
+    if (BB.Term.Condition)
+      VisitOperand(*BB.Term.Condition);
+  }
+}
+
+std::string InitChecker::nameOf(unsigned Path) const {
+  std::string Suffix;
+  unsigned Cur = Path;
+  while (Paths[Cur].Parent >= 0) {
+    if (const FieldDecl *F = Paths[Cur].Field; F && !F->getName().empty())
+      Suffix = "." + F->getNameAsString() + Suffix;
+    Cur = Paths[Cur].Parent;
+  }
+  const ValueDecl *D = B.Locals[Paths[Cur].Local].Decl;
+  return (D ? D->getNameAsString() : std::string("<temporary>")) + Suffix;
+}
+
+void InitChecker::usePath(const State &S, unsigned Path, SourceLocation Loc) {
+  if (!Checking)
+    return;
+  const Local &L = B.Locals[Paths[Path].Local];
+  if ((L.K != Local::Var && L.K != Local::Param) || !L.Decl)
+    return;
+
+  bool AnyBoth = false, AnyInit = false, AllInit = true;
+  for (unsigned Leaf : Paths.leaves(Path)) {
+    bool MI = S.MaybeInit.test(Leaf), MU = S.MaybeUninit.test(Leaf);
+    AnyBoth |= MI && MU;
+    AnyInit |= MI && !MU;
+    AllInit &= !MU;
+  }
+  if (AllInit)
+    return;
+
+  // One error per place: later uses of it would repeat the same problem.
+  if (!Reported.insert(Path).second)
+    return;
+  // Nor for a subobject or enclosing object of a place already reported.
+  for (unsigned Up = Path; Paths[Up].Parent >= 0;) {
+    Up = Paths[Up].Parent;
+    if (Reported.count(Up))
+      return;
+  }
+  for (unsigned Sub : Paths.subtree(Path))
+    Reported.insert(Sub);
+
+  UninitializedUse U;
+  U.K = AnyBoth   ? UninitializedUse::PotentiallyUninitialized
+        : AnyInit ? UninitializedUse::PartiallyInitialized
+                  : UninitializedUse::Uninitialized;
+  U.Loc = Loc;
+  U.Decl = L.Decl;
+  U.Name = nameOf(Path);
+  U.Type = Paths[Path].Type;
+  Report(U);
+}
+
+void InitChecker::use(const State &S, const Place &P, SourceLocation Loc) {
+  bool Owned;
+  unsigned Path = Paths.lookup(P, Owned);
+  usePath(S, Path, Loc);
+  for (const Projection &Proj : P.Projections)
+    if (Proj.K == Projection::Index)
+      usePath(S, Proj.IndexLocal, Loc);
+}
+
+void InitChecker::useOperand(State &S, const Operand &O, SourceLocation Loc) {
+  if (O.K == Operand::Constant)
+    return;
+  use(S, O.P, Loc);
+}
+
+void InitChecker::write(State &S, const Place &P, SourceLocation Loc) {
+  bool Owned;
+  unsigned Path = Paths.lookup(P, Owned);
+  if (Owned) {
+    gen(S, Path);
+    return;
+  }
+  // Writing through a dereference reads the pointer; writing an element or
+  // a union member needs the enclosing object to be initialized already.
+  use(S, P, Loc);
+}
+
+void InitChecker::apply(State &S, const Statement &St) {
+  SourceLocation Loc = St.Loc;
+  auto MoveOut = [&](const Operand &O) {
+    if (O.K != Operand::Move)
+      return;
+    bool Owned;
+    unsigned Path = Paths.lookup(O.P, Owned);
+    if (Owned)
+      kill(S, Path);
+  };
+
+  switch (St.K) {
+  case Statement::Assign: {
+    const Rvalue &RV = St.Value;
+    for (const Operand &O : RV.Operands)
+      useOperand(S, O, Loc);
+    bool InitializesThroughAddress = false;
+    switch (RV.K) {
+    case Rvalue::Borrow:
+    case Rvalue::SharedBorrow:
+      use(S, RV.P, Loc);
+      break;
+    case Rvalue::AddressOf:
+      // A mutable address may be used to initialize the object (an
+      // out-parameter), so it isn't a read and the object counts as
+      // initialized from here on. The address of an element of an owned
+      // array (a buffer to be filled) initializes the array.
+      if (RV.Mutable)
+        InitializesThroughAddress = true;
+      else
+        use(S, RV.P, Loc);
+      break;
+    default:
+      break;
+    }
+    for (const Operand &O : RV.Operands)
+      MoveOut(O);
+    if (InitializesThroughAddress) {
+      bool Owned, Element;
+      unsigned Path = Paths.lookup(RV.P, Owned, &Element);
+      if (Owned || Element) {
+        for (const Projection &Proj : RV.P.Projections)
+          if (Proj.K == Projection::Index)
+            usePath(S, Proj.IndexLocal, Loc);
+        gen(S, Path);
+      } else {
+        use(S, RV.P, Loc);
+      }
+    }
+    write(S, *St.Dest, Loc);
+    return;
+  }
+  case Statement::Call:
+    if (St.CalleeOperand)
+      useOperand(S, *St.CalleeOperand, Loc);
+    for (const Operand &O : St.Args)
+      useOperand(S, O, Loc);
+    for (const Operand &O : St.Args)
+      MoveOut(O);
+    if (St.Dest)
+      write(S, *St.Dest, Loc);
+    return;
+  case Statement::StorageLive:
+  case Statement::StorageDead:
+    kill(S, St.Target.Local);
+    return;
+  case Statement::Drop: {
+    bool Owned;
+    unsigned Path = Paths.lookup(St.Target, Owned);
+    if (Owned)
+      kill(S, Path);
+    return;
+  }
+  }
+}
+
+void InitChecker::applyTerminator(const State &S, const Terminator &T) {
+  if (T.Condition && T.Condition->K != Operand::Constant)
+    use(S, T.Condition->P, T.Loc);
+}
+
+void InitChecker::run() {
+  createPaths();
+  size_t N = Paths.size();
+  size_t NB = B.Blocks.size();
+
+  State Bottom{llvm::BitVector(N), llvm::BitVector(N)};
+  std::vector<State> Entry(NB, Bottom);
+  std::vector<bool> Seen(NB, false);
+
+  // At the entry, parameters and objects that aren't local are initialized;
+  // everything else isn't.
+  State Start = Bottom;
+  for (LocalId L = 0; L < B.Locals.size(); ++L) {
+    Local::Kind K = B.Locals[L].K;
+    if (K == Local::Param || K == Local::NonLocal)
+      gen(Start, L);
+    else
+      kill(Start, L);
+  }
+  Entry[B.Entry] = Start;
+  Seen[B.Entry] = true;
+
+  // Blocks are numbered in reverse post-order, so iterating in index order
+  // converges quickly.
+  bool Changed = true;
+  while (Changed) {
+    Changed = false;
+    for (BlockId I = 0; I < NB; ++I) {
+      if (!Seen[I])
+        continue;
+      State S = Entry[I];
+      for (const Statement &St : B.Blocks[I].Statements)
+        apply(S, St);
+      for (BlockId Succ : B.Blocks[I].Term.Targets) {
+        if (!Seen[Succ]) {
+          Seen[Succ] = true;
+          Entry[Succ] = S;
+          Changed = true;
+          continue;
+        }
+        State Joined = Entry[Succ];
+        Joined.join(S);
+        if (!(Joined == Entry[Succ])) {
+          Entry[Succ] = std::move(Joined);
+          Changed = true;
+        }
+      }
+    }
+  }
+
+  Checking = true;
+  for (BlockId I = 0; I < NB; ++I) {
+    if (!Seen[I] || !B.Blocks[I].Reachable)
+      continue;
+    State S = Entry[I];
+    for (const Statement &St : B.Blocks[I].Statements)
+      apply(S, St);
+    applyTerminator(S, B.Blocks[I].Term);
+  }
+}
+
+void clang::safecxx::mir::checkInitialization(
+    const Body &B,
+    llvm::function_ref<void(const UninitializedUse &)> Report) {
+  InitChecker(B, Report).run();
+}

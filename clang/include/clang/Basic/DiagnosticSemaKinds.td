@@ -4238,6 +4238,11 @@ def err_borrow_uninitialized : Error<
 def err_lifetime_undeclared : Error<"use of undeclared lifetime '%0'">;
 def err_class_lifetime_unused : Error<
   "lifetime parameter '%0' of %1 is not used by any non-static data member">;
+def err_safecxx_uninitialized_use : Error<
+  "cannot use %select{uninitialized|potentially uninitialized|"
+  "partially initialized}0 object '%1' of type %2">;
+def note_safecxx_uninitialized_declared : Note<
+  "'%0' declared here">;
 def err_lifetime_return_elision : Error<
   "cannot infer the lifetime of the return type: the function has "
   "%select{no lifetime parameters|%1 lifetime parameters}0; "

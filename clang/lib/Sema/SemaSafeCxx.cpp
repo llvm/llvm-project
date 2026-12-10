@@ -18,6 +18,7 @@
 #include "clang/AST/EvaluatedExprVisitor.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/StmtCXX.h"
+#include "clang/Analysis/Analyses/SafeCxx/InitAnalysis.h"
 #include "clang/Analysis/Analyses/SafeCxx/MIR.h"
 #include "clang/Basic/DiagnosticSema.h"
 #include "clang/Sema/ScopeInfo.h"
@@ -601,14 +602,14 @@ void Sema::CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body) {
 }
 
 void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
-  // Nothing consumes the MIR yet except the dump.
-  if (!getLangOpts().SafeCxxDumpMIR)
-    return;
-  // As in rustc, code with errors isn't borrow checked: the body may hold
+  // As in rustc, code with errors isn't checked: the body may hold
   // unresolved expressions, and types it uses may have failed to
   // instantiate, which the CFG builder can't handle (Clang's CFG-based
-  // warnings skip such translation units for the same reason).
-  if (FD->isImplicit() || hasUncompilableErrorOccurred() ||
+  // warnings skip such translation units for the same reason). Errors from
+  // these checks themselves don't count.
+  bool OtherErrors = hasUncompilableErrorOccurred() &&
+                     getDiagnostics().getNumErrors() > NumSafeCxxCheckErrors;
+  if (FD->isImplicit() || OtherErrors ||
       (getCurFunction() && getCurFunction()->hasUnrecoverableErrorOccurred()))
     return;
   // A lambda's call operator is finished before its closure class is
@@ -617,9 +618,22 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
       MD && MD->getParent()->isLambda() &&
       !MD->getParent()->isCompleteDefinition())
     return;
-  if (std::unique_ptr<safecxx::mir::Body> MIR =
-          safecxx::mir::buildMIR(Context, FD, Body))
+
+  std::unique_ptr<safecxx::mir::Body> MIR =
+      safecxx::mir::buildMIR(Context, FD, Body);
+  if (!MIR)
+    return;
+  if (getLangOpts().SafeCxxDumpMIR)
     MIR->print(llvm::outs(), Context);
+
+  safecxx::mir::checkInitialization(
+      *MIR, [&](const safecxx::mir::UninitializedUse &U) {
+        ++NumSafeCxxCheckErrors;
+        Diag(U.Loc, diag::err_safecxx_uninitialized_use)
+            << static_cast<unsigned>(U.K) << U.Name << U.Type;
+        Diag(U.Decl->getLocation(), diag::note_safecxx_uninitialized_declared)
+            << U.Decl->getName();
+      });
 }
 
 ExprResult Sema::BuildCXXSafeExpr(SourceLocation KeyLoc, Expr *Operand,

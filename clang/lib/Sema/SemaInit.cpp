@@ -5992,8 +5992,18 @@ static void TryDefaultInitialization(Sema &S,
   //     - otherwise, no initialization is performed.
 
   // A borrow must always refer to an object, so it cannot be left
-  // uninitialized.
-  if (DestType->isBorrowType()) {
+  // uninitialized. A local variable is the exception: initialization
+  // analysis rejects any use before it is assigned (deferred
+  // initialization). An array of borrows isn't one, since an element can't
+  // be assigned until the whole array is initialized.
+  const auto *LocalVar =
+      Entity.getKind() == InitializedEntity::EK_Variable
+          ? dyn_cast_or_null<VarDecl>(Entity.getDecl())
+          : nullptr;
+  bool DeferredLocal = LocalVar && LocalVar->hasLocalStorage() &&
+                       !isa<ParmVarDecl>(LocalVar) &&
+                       Entity.getType()->isBorrowType();
+  if (DestType->isBorrowType() && !DeferredLocal) {
     Sequence.SetFailed(InitializationSequence::FK_BorrowUninitialized);
     return;
   }

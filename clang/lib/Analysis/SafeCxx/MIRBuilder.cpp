@@ -205,7 +205,9 @@ LocalId Builder::localFor(const VarDecl *VD) {
   auto It = DeclLocals.find(VD);
   if (It != DeclLocals.end())
     return It->second;
-  bool IsLocal = VD->hasLocalStorage() &&
+  // An init-capture belongs to the call operator but is a member of the
+  // closure object, initialized before the body runs.
+  bool IsLocal = VD->hasLocalStorage() && !VD->isInitCapture() &&
                  VD->getParentFunctionOrMethod() == FD;
   LocalId L = newLocal(IsLocal ? Local::Var : Local::NonLocal, VD->getType(),
                        VD, nullptr);
@@ -970,6 +972,20 @@ Value Builder::lowerCall(const CallExpr *CE) {
 }
 
 Value Builder::lowerConstruct(const CXXConstructExpr *CE) {
+  // Default-initialization by a trivial default constructor leaves the
+  // object uninitialized, as for a scalar declared without an initializer.
+  // An empty class has nothing to leave uninitialized.
+  if (const CXXConstructorDecl *Ctor = CE->getConstructor();
+      Ctor->isDefaultConstructor() && Ctor->isTrivial() &&
+      !CE->requiresZeroInitialization() && !Ctor->getParent()->isEmpty()) {
+    auto It = Targets.find(CE);
+    if (It != Targets.end()) {
+      start(targetPlace(It->second).Local, CE->getExprLoc());
+      return Value::written();
+    }
+    return Value::operand(Operand::move(Place(newTemp(CE->getType(), CE))));
+  }
+
   Statement St;
   St.K = Statement::Call;
   St.Loc = CE->getExprLoc();

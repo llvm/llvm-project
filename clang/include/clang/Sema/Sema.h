@@ -8924,6 +8924,11 @@ public:
   /// Safe and unsafe functions alike are checked.
   void CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body);
 
+  /// Safe C++: the number of errors reported by initialization analysis and
+  /// borrow checking. Checking stops after other uncompilable errors, but
+  /// not after these.
+  unsigned NumSafeCxxCheckErrors = 0;
+
   /// Safe C++: check the condition of a 'safe(expr)' specifier. Returns the
   /// condition to store in the function type when it is value-dependent, or
   /// null with \p IsSafe set to its value otherwise. \p IsSafe is false if the
