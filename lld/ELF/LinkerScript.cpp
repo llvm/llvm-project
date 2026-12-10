@@ -511,16 +511,31 @@ bool LinkerScript::shouldKeep(InputSectionBase *s) {
   return false;
 }
 
+static bool matchesLTOSection(const InputSectionDescription &isd,
+                              StringRef name, const InputFile &file) {
+  for (const SectionPattern &pat : isd.sectionPatterns)
+    if (pat.sectionPat.match(name) && isd.matchesFile(file) &&
+        !pat.excludesFile(file))
+      return true;
+  return false;
+}
+
 bool LinkerScript::shouldKeep(StringRef name, InputFile *file) {
+  // FIXME: Also check flags? Need to synthesize.
   for (InputSectionDescription *id : keptSections) {
-    if (id->matchesFile(*file)) {
-      for (SectionPattern &p : id->sectionPatterns) {
-        if (p.sectionPat.match(name)) {
-          // FIXME: Also check flags?  Need to synthesize.
-          return true;
-        }
-      }
+    if (id->classRef.empty()) {
+      if (matchesLTOSection(*id, name, *file))
+        return true;
+      continue;
     }
+
+    SectionClassDesc *scd =
+        sectionClasses.lookup(CachedHashStringRef(id->classRef));
+    if (!scd)
+      continue;
+    for (InputSectionDescription *classId : scd->sc.commands)
+      if (matchesLTOSection(*classId, name, *file))
+        return true;
   }
   return false;
 }
@@ -598,14 +613,14 @@ StringRef LinkerScript::mapLTOSectionName(StringRef inputSection,
     if (auto *os = dyn_cast<OutputDesc>(cmd)) {
       for (auto *innercmd : os->osec.commands) {
         if (auto *isd = dyn_cast<InputSectionDescription>(innercmd)) {
-          for (const SectionPattern &pat : isd->sectionPatterns) {
-            if (!pat.sectionPat.match(inputSection))
-              continue;
-
-            if (!isd->matchesFile(*file) || pat.excludesFile(*file))
-              continue;
-
-            return os->osec.name;
+          if (isd->classRef.empty()) {
+            if (matchesLTOSection(*isd, inputSection, *file))
+              return os->osec.name;
+          } else if (SectionClassDesc *scd = sectionClasses.lookup(
+                         CachedHashStringRef(isd->classRef))) {
+            for (InputSectionDescription *classIsd : scd->sc.commands)
+              if (matchesLTOSection(*classIsd, inputSection, *file))
+                return os->osec.name;
           }
         }
       }
