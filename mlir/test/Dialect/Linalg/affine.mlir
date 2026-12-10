@@ -40,3 +40,59 @@ func.func @named_batch_matmul(%A: memref<?x?x?xf32>, %B: memref<?x?x?xf32>, %C: 
 //       CHECK:       %[[inc:.*]] = arith.mulf %[[va]], %[[vb]] : f32
 //       CHECK:       %[[res:.*]] = arith.addf %[[vc]], %[[inc]] : f32
 //       CHECK:       affine.store %[[res]], %[[mC]][%[[b]], %[[m]], %[[n]]] : memref<?x?x?xf32>
+
+//----------------------------------------------------------------------------//
+// Loop bounds that are not valid affine dims.
+//----------------------------------------------------------------------------//
+
+// The bound is an scf.for induction variable, which is not a valid affine dim.
+func.func @negative_fill_bound_scf_for_iv(%n: index, %cst: f32) {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  scf.for %i = %c0 to %n step %c1 {
+    %buf = memref.alloc(%i) : memref<?xf32>
+    linalg.fill ins(%cst : f32) outs(%buf : memref<?xf32>)
+  }
+  return
+}
+// CHECK-LABEL: @negative_fill_bound_scf_for_iv
+//       CHECK:   scf.for
+//       CHECK:     linalg.fill
+//   CHECK-NOT:   affine.for
+
+// The bound is the size of an scf.for iter_arg, which is not a valid affine dim
+// either. The ops created to compute it must be erased.
+func.func @negative_fill_bound_scf_for_iter_arg(%n: index, %cst: f32,
+                                                %init: memref<?xf32>) {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %r = scf.for %i = %c0 to %n step %c1
+      iter_args(%buf = %init) -> memref<?xf32> {
+    linalg.fill ins(%cst : f32) outs(%buf : memref<?xf32>)
+    scf.yield %buf : memref<?xf32>
+  }
+  return
+}
+// CHECK-LABEL: @negative_fill_bound_scf_for_iter_arg
+//       CHECK:   scf.for
+//  CHECK-NEXT:     linalg.fill
+//  CHECK-NEXT:     scf.yield
+//   CHECK-NOT:   affine.for
+
+// The bound is a function argument, which is a valid affine symbol.
+func.func @fill_bound_func_arg_in_scf_for(%n: index, %m: index, %cst: f32) {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  scf.for %i = %c0 to %n step %c1 {
+    %buf = memref.alloc(%m) : memref<?xf32>
+    linalg.fill ins(%cst : f32) outs(%buf : memref<?xf32>)
+  }
+  return
+}
+// CHECK-LABEL: @fill_bound_func_arg_in_scf_for
+//  CHECK-SAME:   %{{.*}}: index, %[[M:.*]]: index, %[[CST:.*]]: f32
+//       CHECK:   scf.for
+//       CHECK:     %[[BUF:.*]] = memref.alloc(%[[M]])
+//       CHECK:     affine.for %[[J:.*]] = 0 to %[[M]] {
+//       CHECK:       affine.store %[[CST]], %[[BUF]][%[[J]]]
+//   CHECK-NOT:   linalg.fill
