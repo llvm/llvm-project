@@ -23,6 +23,7 @@
 #include "llvm/ObjectYAML/CodeViewYAMLSymbols.h"
 #include "llvm/ObjectYAML/CodeViewYAMLTypes.h"
 #include "llvm/ObjectYAML/DXContainerYAML.h"
+#include "llvm/ObjectYAML/YAML.h"
 #include "llvm/Support/Endian.h"
 #include "llvm/Support/YAMLTraits.h"
 
@@ -108,6 +109,13 @@ struct PdbDbiSectionContribs {
   std::vector<PdbDbiSectionContrib> Items;
 };
 
+struct PdbDbiFixup {
+  uint16_t Type = 0;
+  llvm::yaml::Hex16 Flags = 0;
+  llvm::yaml::Hex32 Rva = 0;
+  llvm::yaml::Hex32 RvaTarget = 0;
+};
+
 struct PdbDbiStream {
   PdbRaw_DbiVer VerHeader = PdbDbiV70;
   uint32_t Age = 1;
@@ -121,6 +129,8 @@ struct PdbDbiStream {
   COFF::header FakeHeader;
   std::vector<CoffSectionHeader> SectionHeaders;
   std::optional<PdbDbiSectionContribs> SectionContribs;
+  std::optional<std::vector<PdbDbiFixup>> Fixups;
+  std::optional<llvm::yaml::BinaryRef> FixupData;
 };
 
 struct PdbTpiStream {
@@ -165,6 +175,7 @@ LLVM_YAML_DECLARE_MAPPING_TRAITS_PRIVATE(pdb::yaml::StreamBlockList)
 LLVM_YAML_DECLARE_MAPPING_TRAITS_PRIVATE(pdb::yaml::PdbInfoStream)
 LLVM_YAML_DECLARE_MAPPING_TRAITS_PRIVATE(pdb::yaml::PdbDbiSectionContrib)
 LLVM_YAML_DECLARE_MAPPING_TRAITS_PRIVATE(pdb::yaml::PdbDbiSectionContribs)
+LLVM_YAML_DECLARE_MAPPING_TRAITS_PRIVATE(pdb::yaml::PdbDbiFixup)
 LLVM_YAML_DECLARE_MAPPING_TRAITS_PRIVATE(pdb::yaml::PdbDbiStream)
 LLVM_YAML_DECLARE_MAPPING_TRAITS_PRIVATE(pdb::yaml::PdbTpiStream)
 LLVM_YAML_DECLARE_MAPPING_TRAITS_PRIVATE(pdb::yaml::PdbPublicsStream)

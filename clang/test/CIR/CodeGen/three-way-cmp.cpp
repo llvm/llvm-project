@@ -39,7 +39,7 @@ auto three_way_strong(int x, int y) {
 // AFTER-NEXT:   cir.return %{{.+}} : !rec_std3A3A__13A3Astrong_ordering{{.*}}
 
 //      FINAL:   cir.func {{.*}} @_Z16three_way_strongii{{.*}} -> !s8i
-//      FINAL:   %[[RETVAL:.*]] = cir.alloca "__retval" {{.*}} : !cir.ptr<!rec_std3A3A__13A3Astrong_ordering>
+//      FINAL:   %[[RETVAL:.*]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!rec_std3A3A__13A3Astrong_ordering>
 //      FINAL:   %[[RETVAL_PTR:.*]] = cir.cast bitcast %[[RETVAL]] : !cir.ptr<!rec_std3A3A__13A3Astrong_ordering> -> !cir.ptr<!s8i>
 // FINAL-NEXT:   %[[COERCED:.*]] = cir.load align(1) %[[RETVAL_PTR]] : !cir.ptr<!s8i>, !s8i
 // FINAL-NEXT:   cir.return %[[COERCED]] : !s8i
@@ -56,7 +56,7 @@ auto three_way_strong(int x, int y) {
 // LLVM-NEXT:   %[[SEL_LT_GT:.*]] = select i1 %[[CMP_LT]], i8 -1, i8 1
 // LLVM-NEXT:   %[[CMP_EQ:.*]] = icmp eq i32 %[[LHS]], %[[RHS]]
 // LLVM-NEXT:   %[[RES:.*]] = select i1 %[[CMP_EQ]], i8 0, i8 %[[SEL_LT_GT]]
-// LLVM-NEXT:   %[[VALUE_GEP:.*]] = getelementptr inbounds nuw %"class.std::__1::strong_ordering", ptr %[[RETVAL]], i32 0, i32 0
+// LLVM-NEXT:   %[[VALUE_GEP:.*]] = getelementptr inbounds nuw i8, ptr %[[RETVAL]], i64 0
 // LLVM-NEXT:   store i8 %[[RES]], ptr %[[VALUE_GEP]], align 1
 // LLVM-NEXT:   %[[COERCED:.*]] = load i8, ptr %[[RETVAL]], align 1
 // LLVM-NEXT:   ret i8 %[[COERCED]]
@@ -93,7 +93,7 @@ auto three_way_partial(float x, float y) {
 // AFTER-NEXT:   cir.return %{{.+}} : !rec_std3A3A__13A3Apartial_ordering{{.*}}
 
 //      FINAL:   cir.func {{.*}} @_Z17three_way_partialff{{.*}} -> !s8i
-//      FINAL:   %[[RETVAL:.*]] = cir.alloca "__retval" {{.*}} : !cir.ptr<!rec_std3A3A__13A3Apartial_ordering>
+//      FINAL:   %[[RETVAL:.*]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!rec_std3A3A__13A3Apartial_ordering>
 //      FINAL:   %[[RETVAL_PTR:.*]] = cir.cast bitcast %[[RETVAL]] : !cir.ptr<!rec_std3A3A__13A3Apartial_ordering> -> !cir.ptr<!s8i>
 // FINAL-NEXT:   %[[COERCED:.*]] = cir.load align(1) %[[RETVAL_PTR]] : !cir.ptr<!s8i>, !s8i
 // FINAL-NEXT:   cir.return %[[COERCED]] : !s8i
@@ -112,7 +112,7 @@ auto three_way_partial(float x, float y) {
 // LLVM-NEXT:   %[[SEL_GT_EQUN:.*]] = select i1 %[[CMP_GT]], i8 1, i8 %[[SEL_EQ_UN]]
 // LLVM-NEXT:   %[[CMP_LT:.*]] = fcmp olt float %[[LHS]], %[[RHS]]
 // LLVM-NEXT:   %[[RES:.*]] = select i1 %[[CMP_LT]], i8 -1, i8 %[[SEL_GT_EQUN]]
-// LLVM-NEXT:   %[[VALUE_GEP:.*]] = getelementptr inbounds nuw %"class.std::__1::partial_ordering", ptr %[[RETVAL]], i32 0, i32 0
+// LLVM-NEXT:   %[[VALUE_GEP:.*]] = getelementptr inbounds nuw i8, ptr %[[RETVAL]], i64 0
 // LLVM-NEXT:   store i8 %[[RES]], ptr %[[VALUE_GEP]], align 1
 // LLVM-NEXT:   %[[COERCED:.*]] = load i8, ptr %[[RETVAL]], align 1
 // LLVM-NEXT:   ret i8 %[[COERCED]]
@@ -145,7 +145,7 @@ void use_pseudo_ordering(HasMember m1, HasMember m2) {
   // BOTH: cir.store {{.*}}%[[CALL_RES]], %[[G_ALLOCA]] : !rec_std3A3A__13A3Astrong_ordering, !cir.ptr<!rec_std3A3A__13A3Astrong_ordering>
 
   // BOTH: cir.func {{.*}}@_ZNK9HasMemberssERKS_(%{{.*}}: !cir.ptr<!rec_HasMember>{{.*}}, %{{.*}}: !cir.ptr<!rec_HasMember>{{.*}}) -> !rec_std3A3A__13A3Astrong_ordering
-  // BOTH: %[[RET_ALLOCA:.*]] = cir.alloca "__retval" {{.*}} : !cir.ptr<!rec_std3A3A__13A3Astrong_ordering>
+  // BOTH: %[[RET_ALLOCA:.*]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!rec_std3A3A__13A3Astrong_ordering>
   // BOTH: %[[LHS_ALLOCA:.*]] = cir.alloca "this" {{.*}} init : !cir.ptr<!cir.ptr<!rec_HasMember>>
   // BOTH: %[[RHS_ALLOCA:.*]] = cir.alloca "" {{.*}} init const : !cir.ptr<!cir.ptr<!rec_HasMember>>
   // BOTH: %[[LHS_LOAD:.*]] = cir.load deref %[[LHS_ALLOCA]] : !cir.ptr<!cir.ptr<!rec_HasMember>>, !cir.ptr<!rec_HasMember>
@@ -261,7 +261,7 @@ void use_pseudo_ordering(HasMember m1, HasMember m2) {
   // OGCG:   %[[M2_ALLOCA:.*]] = alloca %struct.HasMember
   // OGCG:   %[[G_ALLOCA:.*]] = alloca %"class.std::__1::strong_ordering"
   // OGCG:   %[[CALL_RES:.*]] = call i8 @_ZNK9HasMemberssERKS_(ptr {{.*}}%[[M1_ALLOCA]], ptr {{.*}}%[[M2_ALLOCA]])
-  // OGCG:   %[[G_COERCE:.*]] = getelementptr inbounds nuw %"class.std::__1::strong_ordering", ptr %[[G_ALLOCA]], i32 0, i32 0
+  // OGCG:   %[[G_COERCE:.*]] = getelementptr inbounds nuw i8, ptr %[[G_ALLOCA]], i64 0
   // OGCG:   store i8 %[[CALL_RES]], ptr %[[G_COERCE]]
   // OGCG:   ret void
   // OGCG: }
@@ -299,12 +299,12 @@ void use_pseudo_ordering(HasMember m1, HasMember m2) {
   // OGCG:   %[[MEM_EQ_RES:.*]] = phi ptr [ @_ZNSt3__115strong_ordering5equalE, %[[EQ_TRUE]] ], [ %[[AFTER_LT_RES]], %[[AFTER_LT]] ]
   // OGCG:   call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[CMP_RES]], ptr align 1 %[[MEM_EQ_RES]], i64 1, i1 false)
   // OGCG:   call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[CMP_TEMP]], ptr align 1 %[[CMP_RES]], i64 1, i1 false)
-  // OGCG:   %[[UNSPEC_TEMP:.*]] = getelementptr inbounds nuw %"class.std::__1::strong_ordering", ptr %[[CMP_TEMP]], i32 0, i32 0
+  // OGCG:   %[[UNSPEC_TEMP:.*]] = getelementptr inbounds nuw i8, ptr %[[CMP_TEMP]], i64 0
   // OGCG:   %[[UNSPEC_LOAD:.*]] = load i8, ptr %[[UNSPEC_TEMP]]
   // OGCG:   store { i64, i64 } zeroinitializer, ptr %[[COERCE_ALLOCA]]
-  // OGCG:   %[[COERCE_L_GEP:.*]] = getelementptr inbounds nuw { i64, i64 }, ptr %[[COERCE_ALLOCA]], i32 0, i32 0
+  // OGCG:   %[[COERCE_L_GEP:.*]] = getelementptr inbounds nuw i8, ptr %[[COERCE_ALLOCA]], i64 0
   // OGCG:   %[[COERCE_L:.*]] = load i64, ptr %[[COERCE_L_GEP]]
-  // OGCG:   %[[COERCE_R_GEP:.*]] = getelementptr inbounds nuw { i64, i64 }, ptr %[[COERCE_ALLOCA]], i32 0, i32 1
+  // OGCG:   %[[COERCE_R_GEP:.*]] = getelementptr inbounds nuw i8, ptr %[[COERCE_ALLOCA]], i64 8
   // OGCG:   %[[COERCE_R:.*]] = load i64, ptr %[[COERCE_R_GEP]]
   // OGCG:   %[[UNSPEC_RES:.*]] = call noundef zeroext i1 @_ZNSt3__1neENS_15strong_orderingEMNS_19_CmpUnspecifiedTypeEFvvE(i8 %[[UNSPEC_LOAD]], i64 %[[COERCE_L]], i64 %[[COERCE_R]])
   // OGCG:   br i1 %[[UNSPEC_RES]], label %[[UNSPEC_TRUE:.*]], label %[[UNSPEC_FALSE:.*]]
@@ -318,7 +318,7 @@ void use_pseudo_ordering(HasMember m1, HasMember m2) {
   // OGCG:   br label %[[RETURN_BLOCK]]
   //
   // OGCG: [[RETURN_BLOCK]]:
-  // OGCG:   %[[GEP_RET:.*]] = getelementptr inbounds nuw %"class.std::__1::strong_ordering", ptr %[[RET_ALLOCA]], i32 0, i32 0
+  // OGCG:   %[[GEP_RET:.*]] = getelementptr inbounds nuw i8, ptr %[[RET_ALLOCA]], i64 0
   // OGCG:   %[[GEP_RET_LOAD:.*]] = load i8, ptr %[[GEP_RET]]
   // OGCG:   ret i8 %[[GEP_RET_LOAD]]
 }

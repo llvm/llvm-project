@@ -182,15 +182,13 @@ AnalysisKey PluginInlineAdvisorAnalysis::Key;
 
 bool InlineAdvisorAnalysis::initializeIR2VecVocabIfRequested(
     Module &M, ModuleAnalysisManager &MAM) {
-  if (!getAnalysisOptions(M).ml_inliner_ir2vec_vocab_file.empty()) {
+  if (getAnalysisOptions(M).ml_inliner_use_ir2vec) {
     auto &IR2VecVocabResult = MAM.getResult<IR2VecVocabAnalysis>(M);
     if (!IR2VecVocabResult.isValid()) {
       M.getContext().emitError("Failed to load IR2Vec vocabulary");
       return false;
     }
   }
-  // No vocab file specified is OK; We just don't use IR2Vec
-  // embeddings.
   return true;
 }
 
@@ -629,25 +627,6 @@ OptimizationRemarkEmitter &InlineAdvisor::getCallerORE(CallBase &CB) {
 PreservedAnalyses
 InlineAdvisorAnalysisPrinterPass::run(Module &M, ModuleAnalysisManager &MAM) {
   const auto *IA = MAM.getCachedResult<InlineAdvisorAnalysis>(M);
-  if (!IA)
-    OS << "No Inline Advisor\n";
-  else
-    IA->getAdvisor()->print(OS);
-  return PreservedAnalyses::all();
-}
-
-PreservedAnalyses InlineAdvisorAnalysisPrinterPass::run(
-    LazyCallGraph::SCC &InitialC, CGSCCAnalysisManager &AM, LazyCallGraph &CG,
-    CGSCCUpdateResult &UR) {
-  const auto &MAMProxy =
-      AM.getResult<ModuleAnalysisManagerCGSCCProxy>(InitialC, CG);
-
-  if (InitialC.size() == 0) {
-    OS << "SCC is empty!\n";
-    return PreservedAnalyses::all();
-  }
-  Module &M = *InitialC.begin()->getFunction().getParent();
-  const auto *IA = MAMProxy.getCachedResult<InlineAdvisorAnalysis>(M);
   if (!IA)
     OS << "No Inline Advisor\n";
   else

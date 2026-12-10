@@ -244,6 +244,13 @@ The input LLVM IR/bitcode file (.ll/.bc) or Machine IR file (.mir) to process.
 This positional argument is required for the `triplets` subcommand.
 :::
 
+:::{option} --max-arg-index=<N>
+Make operands at index N or above share the relation ArgN, so that rare
+instructions with many operands do not add a long tail of relations. Applies
+to both `--mode=llvm` and `--mode=mir`. The default, 0, puts no limit on the
+index.
+:::
+
 **entities** subcommand:
 
 :::{option} <input-file>
@@ -276,11 +283,16 @@ header (MAX_RELATION) indicates the maximum relation ID used.
 For LLVM IR (IR2Vec):
 : - **0** = Type relationship (instruction to its type)
   - **1** = Next relationship (sequential instructions)
-  - **2+** = Argument relationships (Arg0, Arg1, Arg2, ...)
+  - **2+** = Argument relationships (Arg0, Arg1, Arg2, ...). A compare
+    predicate follows the operands as one more argument.
 
 For Machine IR (MIR2Vec):
 : - **0** = Next relationship (sequential instructions)
   - **1+** = Argument relationships (Arg0, Arg1, Arg2, ...)
+
+In both modes, `--max-arg-index=N` makes operands at index N or above share the
+relation ArgN, so that rare instructions with many operands do not add a long
+tail of relations. The default, 0, puts no limit on the index.
 
 **Entity IDs:**
 
@@ -309,6 +321,8 @@ For LLVM IR, entities include instruction opcodes (e.g., "Add", "Ret"), types
 For Machine IR, entities include machine opcodes (e.g., "COPY", "ADD"),
 common operands (e.g., "Immediate", "FrameIndex"), physical register classes
 (e.g., "PhyReg_GR32"), and virtual register classes (e.g., "VirtReg_GR32").
+Registers without a register class map to "PhyReg_NoRegClass" or
+"VirtReg_NoRegClass".
 
 ### Embedding Mode Output
 

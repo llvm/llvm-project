@@ -69,6 +69,7 @@
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
 #include "llvm/IR/LLVMContext.h"
+#include "llvm/IR/MemCacheHint.h"
 #include "llvm/IR/Metadata.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/PatternMatch.h"
@@ -2160,6 +2161,7 @@ bool IRTranslatorImpl::translateLoad(const User &U,
   ArrayRef<Register> Regs = getOrCreateVRegs(LI);
   Register Base = getOrCreateVReg(*LI.getPointerOperand());
   AAMDNodes AAInfo = LI.getAAMetadata();
+  const MDNode *MemCacheHint = getMemCacheHint(LI);
 
   const Value *Ptr = LI.getPointerOperand();
 
@@ -2185,7 +2187,8 @@ bool IRTranslatorImpl::translateLoad(const User &U,
     auto *MMO = MF->getMachineMemOperand(
         MachinePointerInfo(LI.getPointerOperand()), Flags,
         MRI->getType(Regs[0]), getMemOpAlign(LI),
-        MMOMetadata(AAInfo, LI.getMetadata(LLVMContext::MD_range)),
+        MMOMetadata(AAInfo, LI.getMetadata(LLVMContext::MD_range),
+                    MemCacheHint),
         LI.getSyncScopeID(), LI.getOrdering());
     MIRBuilder.buildLoad(Regs[0], Base, *MMO);
     return true;
@@ -2202,7 +2205,8 @@ bool IRTranslatorImpl::translateLoad(const User &U,
     Align BaseAlign = getMemOpAlign(LI);
     auto *MMO =
         MF->getMachineMemOperand(Ptr, Flags, MRI->getType(Regs[i]),
-                                 commonAlignment(BaseAlign, Offsets[i]), AAInfo,
+                                 commonAlignment(BaseAlign, Offsets[i]),
+                                 MMOMetadata(AAInfo, nullptr, MemCacheHint),
                                  LI.getSyncScopeID(), LI.getOrdering());
     MIRBuilder.buildLoad(Regs[i], Addr, *MMO);
   }
@@ -2229,11 +2233,13 @@ bool IRTranslatorImpl::translateStore(const User &U,
   }
 
   MachineMemOperand::Flags Flags = TLI->getStoreMemOperandFlags(SI, *DL);
+  const MDNode *MemCacheHint = getMemCacheHint(SI, SI.getPointerOperandIndex());
   // Fast-path the common single-register store.
   if (Vals.size() == 1) {
     auto *MMO = MF->getMachineMemOperand(
         MachinePointerInfo(SI.getPointerOperand()), Flags,
-        MRI->getType(Vals[0]), getMemOpAlign(SI), SI.getAAMetadata(),
+        MRI->getType(Vals[0]), getMemOpAlign(SI),
+        MMOMetadata(SI.getAAMetadata(), nullptr, MemCacheHint),
         SI.getSyncScopeID(), SI.getOrdering());
     MIRBuilder.buildStore(Vals[0], Base, *MMO);
     return true;
@@ -2248,10 +2254,11 @@ bool IRTranslatorImpl::translateStore(const User &U,
 
     MachinePointerInfo Ptr(SI.getPointerOperand(), Offsets[i]);
     Align BaseAlign = getMemOpAlign(SI);
-    auto *MMO = MF->getMachineMemOperand(Ptr, Flags, MRI->getType(Vals[i]),
-                                         commonAlignment(BaseAlign, Offsets[i]),
-                                         SI.getAAMetadata(),
-                                         SI.getSyncScopeID(), SI.getOrdering());
+    auto *MMO = MF->getMachineMemOperand(
+        Ptr, Flags, MRI->getType(Vals[i]),
+        commonAlignment(BaseAlign, Offsets[i]),
+        MMOMetadata(SI.getAAMetadata(), nullptr, MemCacheHint),
+        SI.getSyncScopeID(), SI.getOrdering());
     MIRBuilder.buildStore(Vals[i], Addr, *MMO);
   }
   return true;
@@ -2437,8 +2444,16 @@ bool IRTranslatorImpl::translateGetElementPtr(const User &U,
     WantSplatVector = VectorWidth > 1;
   }
 
-  if (cast<GEPOperator>(U).hasAllZeroIndices())
+  const auto &GEP = cast<GEPOperator>(U);
+  if (GEP.hasAllZeroIndices())
     return translateCopy(U, BaseReg, MIRBuilder);
+
+  // Scalable GEP strides are non-canonical (rewritten to an i8 GEP with an
+  // explicit llvm.vscale). Do not lower them; fail translation so GISel can
+  // fall back to SelectionDAG. The first sequential stride is the alloc size
+  // of this source type.
+  if (GEP.getSourceElementType()->isScalableTy())
+    return false;
 
   // We might need to splat the base pointer into a vector if the offsets
   // are vectors.
@@ -2600,6 +2615,8 @@ bool IRTranslatorImpl::translateMemFunc(const CallInst &CI,
   }
 
   AAMDNodes AAInfo = CI.getAAMetadata();
+  const MDNode *DstMemCacheHint = getMemCacheHint(CI, /*OperandNo=*/0);
+  const MDNode *SrcMemCacheHint = getMemCacheHint(CI, /*OperandNo=*/1);
   if (AA && CopySize &&
       AA->pointsToConstantMemory(MemoryLocation(
           SrcPtr, LocationSize::precise(CopySize->getZExtValue()), AAInfo))) {
@@ -2611,13 +2628,14 @@ bool IRTranslatorImpl::translateMemFunc(const CallInst &CI,
     LoadFlags |= MachineMemOperand::MODereferenceable;
   }
 
-  ICall.addMemOperand(
-      MF->getMachineMemOperand(MachinePointerInfo(CI.getArgOperand(0)),
-                               StoreFlags, 1, DstAlign, AAInfo));
+  ICall.addMemOperand(MF->getMachineMemOperand(
+      MachinePointerInfo(CI.getArgOperand(0)), StoreFlags, 1, DstAlign,
+      MMOMetadata(AAInfo, nullptr, DstMemCacheHint)));
   if (Opcode != TargetOpcode::G_MEMSET &&
       Opcode != TargetOpcode::G_MEMSET_INLINE)
     ICall.addMemOperand(MF->getMachineMemOperand(
-        MachinePointerInfo(SrcPtr), LoadFlags, 1, SrcAlign, AAInfo));
+        MachinePointerInfo(SrcPtr), LoadFlags, 1, SrcAlign,
+        MMOMetadata(AAInfo, nullptr, SrcMemCacheHint)));
 
   return true;
 }
@@ -3686,6 +3704,21 @@ bool IRTranslatorImpl::handleUnsupportedIntrinsic(
   return true;
 }
 
+/// Use Info.size as SelectionDAG does, but keep memVT's type when the sizes
+/// match. An invalid LLT means unknown size.
+static LLT getTgtMemIntrinsicMemTy(const TargetLowering::IntrinsicInfo &Info) {
+  LLT MemTy = Info.memVT.isSimple()
+                  ? getLLTForMVT(Info.memVT.getSimpleVT())
+                  : LLT::scalar(Info.memVT.getStoreSizeInBits());
+  if (!Info.size)
+    return MemTy;
+  LocationSize Size = LocationSize::precise(Info.size);
+  if (!Size.hasValue())
+    return LLT();
+  return MemTy.getSizeInBytes() == Size.getValue() ? MemTy
+                                                   : LLT::scalar(8 * Info.size);
+}
+
 /// Translate a call or callbr to an intrinsic.
 bool IRTranslatorImpl::translateIntrinsic(
     const CallBase &CB, Intrinsic::ID ID, MachineIRBuilder &MIRBuilder,
@@ -3738,9 +3771,7 @@ bool IRTranslatorImpl::translateIntrinsic(
   for (const auto &Info : TgtMemIntrinsicInfos) {
     Align Alignment = Info.align.value_or(
         DL->getABITypeAlign(Info.memVT.getTypeForEVT(CB.getContext())));
-    LLT MemTy = Info.memVT.isSimple()
-                    ? getLLTForMVT(Info.memVT.getSimpleVT())
-                    : LLT::scalar(Info.memVT.getStoreSizeInBits());
+    LLT MemTy = getTgtMemIntrinsicMemTy(Info);
 
     // TODO: We currently just fallback to address space 0 if
     // getTgtMemIntrinsic didn't yield anything useful.
@@ -3751,7 +3782,8 @@ bool IRTranslatorImpl::translateIntrinsic(
       MPI = MachinePointerInfo(*Info.fallbackAddressSpace);
     }
     MIB.addMemOperand(MF->getMachineMemOperand(
-        MPI, Info.flags, MemTy, Alignment, CB.getAAMetadata(), Info.ssid,
+        MPI, Info.flags, MemTy, Alignment,
+        MMOMetadata(CB.getAAMetadata(), nullptr, Info.memCacheHint), Info.ssid,
         Info.order, Info.failureOrder));
   }
 
@@ -4487,8 +4519,10 @@ bool IRTranslatorImpl::translateAtomicCmpXchg(const User &U,
       OldValRes, SuccessRes, Addr, Cmp, NewVal,
       *MF->getMachineMemOperand(
           MachinePointerInfo(I.getPointerOperand()), Flags, MRI->getType(Cmp),
-          getMemOpAlign(I), I.getAAMetadata(), I.getSyncScopeID(),
-          I.getSuccessOrdering(), I.getFailureOrdering()));
+          getMemOpAlign(I),
+          MMOMetadata(I.getAAMetadata(), nullptr,
+                      getMemCacheHint(I, I.getPointerOperandIndex())),
+          I.getSyncScopeID(), I.getSuccessOrdering(), I.getFailureOrdering()));
   return true;
 }
 
@@ -4581,10 +4615,12 @@ bool IRTranslatorImpl::translateAtomicRMW(const User &U,
 
   MIRBuilder.buildAtomicRMW(
       Opcode, Res, Addr, Val,
-      *MF->getMachineMemOperand(MachinePointerInfo(I.getPointerOperand()),
-                                Flags, MRI->getType(Val), getMemOpAlign(I),
-                                I.getAAMetadata(), I.getSyncScopeID(),
-                                I.getOrdering()));
+      *MF->getMachineMemOperand(
+          MachinePointerInfo(I.getPointerOperand()), Flags, MRI->getType(Val),
+          getMemOpAlign(I),
+          MMOMetadata(I.getAAMetadata(), nullptr,
+                      getMemCacheHint(I, I.getPointerOperandIndex())),
+          I.getSyncScopeID(), I.getOrdering()));
   return true;
 }
 
@@ -5322,6 +5358,7 @@ bool IRTranslatorImpl::runOnMachineFunction(
   MRI->reserveVirtRegs(NumValues);
 
   MF->getFrameInfo().setHasMustTailInVarArgFunc(HasMustTailInVarArgFn);
+  MF->setExposesReturnsTwice(F.callsFunctionThatReturnsTwice());
 
   // Make our arguments/constants entry block fallthrough to the IR entry block.
   EntryBB->addSuccessor(&getMBB(F.front()));

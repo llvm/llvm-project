@@ -15,7 +15,7 @@ void f() {
     // OGCG-NOT: store i32 10
   } else {
     result = 20; 
-    // CHECK: cir.const #cir.int<20> : !s32i
+    // CIR: cir.const #cir.int<20> : !s32i
     // LLVM: store i32 20, ptr %1, align 4
     // OGCG: store i32 20, ptr %result, align 4
 
