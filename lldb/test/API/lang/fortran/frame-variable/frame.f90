@@ -6,7 +6,6 @@ program frameVariable
   logical(KIND=1)  :: num_logical
   complex(KIND=8)  :: num_complex
 
-
   num_int    = 152
   num_real   = 2.718281828459045
   num_logical = .TRUE.

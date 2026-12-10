@@ -23,6 +23,9 @@ using namespace lldb_private::plugin::fortran;
 LLDB_PLUGIN_DEFINE(TypeSystemFortran)
 
 // FIXME: DumpDataExtractor does not support bfloat16 (i.e. REAL(KIND=3)).
+// DumpDataExtractor formats COMPLEX numbers as Real + Imag*i. Fortran formats
+// complex numbers as (Real, Imag). We print COMPLEX numbers in Fortran's
+// format.
 static bool DumpComplex(Stream &s, const lldb_private::DataExtractor &data,
                         lldb::offset_t &offset, size_t data_byte_size,
                         ExecutionContextScope *exe_scope,
@@ -57,12 +60,16 @@ static bool DumpComplex(Stream &s, const lldb_private::DataExtractor &data,
   return true;
 }
 
+// Fortran LOGICAL is printed as either .TRUE. or .FALSE. This convention is
+// followed here.
 static bool DumpLogical(Stream &s, const lldb_private::DataExtractor &data,
                         lldb::offset_t &offset, size_t data_byte_size) {
   uint64_t val = 0;
   if (data_byte_size <= 8) {
     val = data.GetMaxU64(&offset, data_byte_size);
   } else if (data_byte_size == 16) {
+    // DataExtractor lacks a 128-bit getter; read the 8-byte half containing
+    // the LSB and skip the remaining 8 bytes.
     const ByteOrder byte_order = data.GetByteOrder();
     if (byte_order == lldb::eByteOrderLittle) {
       val = data.GetU64(&offset);
@@ -80,6 +87,9 @@ static bool DumpLogical(Stream &s, const lldb_private::DataExtractor &data,
                  data_byte_size);
     return false;
   }
+  // We check the least significant bit because:
+  // ifx treats odd numbers as true and even numbers as false.
+  // gfortran and Flang emit 0 for false and 1 for true.
   s << ((val & 1) != 0 ? ".TRUE." : ".FALSE.");
   return true;
 }
@@ -480,29 +490,21 @@ bool TypeSystemFortran::DumpTypeValue(
     return false;
 
   DataExtractor format_data;
+  format_data.SetData(data, 0, data.GetByteSize());
+  format_data.SetAddressByteSize(data.GetAddressByteSize());
+  format_data.SetByteOrder(m_byte_order);
   switch (static_cast<FortranType *>(type)->GetKind()) {
   case FortranType::KIND_INTEGER:
   case FortranType::KIND_REAL:
-    format_data.SetData(data, 0, data.GetByteSize());
-    format_data.SetAddressByteSize(data.GetAddressByteSize());
-    format_data.SetByteOrder(m_byte_order);
     return DumpDataExtractor(format_data, &s, data_offset, format,
-                             data_byte_size, 1 /*item_count*/, UINT32_MAX,
+                             data_byte_size, /*item_count=*/1, UINT32_MAX,
                              LLDB_INVALID_ADDRESS, bitfield_bit_size,
                              bitfield_bit_offset, exe_scope);
 
   case FortranType::KIND_LOGICAL:
-    // For Logical we print either .FALSE. or .TRUE.
-    format_data.SetData(data, 0, data.GetByteSize());
-    format_data.SetAddressByteSize(data.GetAddressByteSize());
-    format_data.SetByteOrder(m_byte_order);
     return DumpLogical(s, format_data, data_offset, data_byte_size);
 
   case FortranType::KIND_COMPLEX:
-    // For Complex we print the value exactly how Fortran prints it.
-    format_data.SetData(data, 0, data.GetByteSize());
-    format_data.SetAddressByteSize(data.GetAddressByteSize());
-    format_data.SetByteOrder(m_byte_order);
     // FIXME: Whether a float is quad precision cannot be determined only by the
     // byte size, gfortran emits 16 bytes for a REAL(KIND=10), which would
     // incorrectly get flagged as quad precision. The types will be updated to
@@ -512,8 +514,6 @@ bool TypeSystemFortran::DumpTypeValue(
                        static_cast<FortranType *>(type)->GetBitSize() == 256);
 
   default:
-    Host::SystemLog(lldb::eSeverityError,
-                    "Error: DumpTypeValue not handled yet.\n");
     return false;
   }
 }
