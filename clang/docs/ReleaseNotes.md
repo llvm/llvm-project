@@ -1022,6 +1022,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - `-Wunused-but-set-global` can now be silenced with the `used` attribute.
 
+- Clang no longer emits diagnostic stats (amount of emitted warnings and errors) in SARIF mode.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping

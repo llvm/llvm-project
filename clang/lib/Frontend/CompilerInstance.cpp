@@ -1083,7 +1083,8 @@ bool CompilerInstance::ExecuteAction(FrontendAction &Act) {
 }
 
 void CompilerInstance::printDiagnosticStats() {
-  if (!getDiagnosticOpts().ShowCarets)
+  if (!getDiagnosticOpts().ShowCarets ||
+      getDiagnosticOpts().getFormat() == DiagnosticOptions::SARIF)
     return;
 
   raw_ostream &OS = getVerboseOutputStream();
