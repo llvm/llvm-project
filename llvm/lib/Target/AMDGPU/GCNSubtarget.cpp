@@ -678,42 +678,40 @@ GCNSubtarget::getMaxNumVectorRegs(const Function &F) const {
     unsigned MinNumAGPRs = 0;
     const unsigned TotalNumAGPRs = AMDGPU::AGPR_32RegClass.getNumRegs();
 
-    const std::pair<unsigned, unsigned> DefaultNumAGPR = {~0u, ~0u};
-
     // TODO: The lower bound should probably force the number of required
     // registers up, overriding amdgpu-waves-per-eu.
-    std::tie(MinNumAGPRs, MaxNumAGPRs) =
-        AMDGPU::getIntegerPairAttribute(F, "amdgpu-agpr-alloc", DefaultNumAGPR,
-                                        /*OnlyFirstRequired=*/true);
+    AMDGPU::AGPRAllocAttr AGPRAlloc = AMDGPU::AGPRAllocAttr::get(F);
 
-    if (MinNumAGPRs == DefaultNumAGPR.first) {
+    if (AGPRAlloc.isUnknown()) {
       // Default to splitting half the registers if AGPRs are required.
       MinNumAGPRs = MaxNumAGPRs = MaxVectorRegs / 2;
     } else {
       // Align to accum_offset's allocation granularity.
-      MinNumAGPRs = alignTo(MinNumAGPRs, 4);
-
-      MinNumAGPRs = std::min(MinNumAGPRs, TotalNumAGPRs);
-      if (MaxNumAGPRs == DefaultNumAGPR.second) {
-        MaxNumAGPRs = MaxVectorRegs / 2;
-      } else {
-        MaxNumAGPRs = alignTo(MaxNumAGPRs, 4);
-        MaxNumAGPRs = std::min(MaxNumAGPRs, TotalNumAGPRs);
-      }
+      MinNumAGPRs =
+          std::min<unsigned>(alignTo(AGPRAlloc.getMin(), 4), TotalNumAGPRs);
+      MaxNumAGPRs = std::min<unsigned>(
+          alignTo(AGPRAlloc.getNumReserved(MaxVectorRegs), 4), TotalNumAGPRs);
     }
-    // Clamp values to be inbounds of our limits, and ensure min <= max.
 
+    // Clamp values to be inbounds of our limits, and ensure min <= reserved.
     MaxNumAGPRs = std::min(std::max(MinNumAGPRs, MaxNumAGPRs), MaxVectorRegs);
-    MinNumAGPRs = std::min({MinNumAGPRs, TotalNumAGPRs, MaxNumAGPRs});
+    MinNumAGPRs = std::min(MinNumAGPRs, MaxNumAGPRs);
 
     // Budget past the addressable VGPRs cannot be used as VGPRs, so raise the
     // AGPR minimum to cover it.
     if (MaxVectorRegs > NumArchVGPRs)
+    {
       MinNumAGPRs = std::max(MinNumAGPRs, MaxVectorRegs - NumArchVGPRs);
+      if (AGPRAlloc.hasMax())
+        MinNumAGPRs = std::min(MinNumAGPRs, MaxNumAGPRs);
+    }
+      
 
+    // Registers reserved beyond MinNumAGPRs belong to the accum_offset of the
+    // kernels that can reach this function, so they are not usable as AGPRs.
     MaxNumVGPRs = std::min(MaxVectorRegs - MaxNumAGPRs, NumArchVGPRs);
-    MaxNumAGPRs =
-        std::min({MaxVectorRegs - MaxNumVGPRs, MinNumAGPRs, MaxNumAGPRs});
+    // In order to be safe, we clamp them numbers of AGPRs to the minimum number of AGPRs required since we cannot be certain that the max number of AGPRs is available
+    MaxNumAGPRs = std::min(MaxVectorRegs - MaxNumVGPRs, MinNumAGPRs);
 
     assert(MaxNumVGPRs + MaxNumAGPRs <= MaxVectorRegs &&
            MaxNumAGPRs <= TotalNumAGPRs && MaxNumVGPRs <= NumArchVGPRs &&

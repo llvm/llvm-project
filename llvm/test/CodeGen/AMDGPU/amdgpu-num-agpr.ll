@@ -38,12 +38,13 @@ define amdgpu_kernel void @min_num_agpr_1_1() #2 {
 attributes #2 = { "amdgpu-waves-per-eu"="8,8" "amdgpu-flat-work-group-size"="64,64" "amdgpu-agpr-alloc"="1,1" }
 
 ; Check parse of single entry 4, interpreted as the minimum. Total budget is 64.
-; WARN: warning: inline asm clobber list contains reserved registers: v32 at line 4
+; WARN: warning: <unknown>:0:0: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in 'min_num_agpr_4__amdgpu_no_agpr': desired occupancy was 8, final occupancy is 7
+; WARN: warning: inline asm clobber list contains reserved registers: v60 at line 4
 define amdgpu_kernel void @min_num_agpr_4__amdgpu_no_agpr() #3 {
   call void asm sideeffect "; clobber $0","~{a0}"(), !srcloc !{i32 4}
   call void asm sideeffect "; clobber $0","~{a3}"(), !srcloc !{i32 4}
-  call void asm sideeffect "; clobber $0","~{v31}"(), !srcloc !{i32 4}
-  call void asm sideeffect "; clobber $0","~{v32}"(), !srcloc !{i32 4}
+  call void asm sideeffect "; clobber $0","~{v59}"(), !srcloc !{i32 4}
+  call void asm sideeffect "; clobber $0","~{v60}"(), !srcloc !{i32 4}
   ret void
 }
 
@@ -421,21 +422,22 @@ define amdgpu_kernel void @min_num_agpr_occ5__min_agpr_8_256() #30 {
 attributes #30 = { "amdgpu-waves-per-eu"="5,5" "amdgpu-flat-work-group-size"="1024,1024" "amdgpu-agpr-alloc"="8,256" }
 
 ; The total vector register budget is 96
-; WARN: warning: inline asm clobber list contains reserved registers: v48 at line 32
+; WARN: warning: <unknown>:0:0: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in 'min_num_agpr_occ5__min_agpr_8': desired occupancy was 5, final occupancy is 4
+; WARN: warning: inline asm clobber list contains reserved registers: v88 at line 32
 ; WARN: warning: inline asm clobber list contains reserved registers: a8 at line 32
 define amdgpu_kernel void @min_num_agpr_occ5__min_agpr_8() #31 {
-  call void asm sideeffect "; clobber $0","~{v47}"(), !srcloc !{i32 32}
-  call void asm sideeffect "; clobber $0","~{v48}"(), !srcloc !{i32 32}
+  call void asm sideeffect "; clobber $0","~{v87}"(), !srcloc !{i32 32}
+  call void asm sideeffect "; clobber $0","~{v88}"(), !srcloc !{i32 32}
   call void asm sideeffect "; clobber $0","~{a7}"(), !srcloc !{i32 32}
   call void asm sideeffect "; clobber $0","~{a8}"(), !srcloc !{i32 32}
   ret void
 }
 
 ; budget is 96
-; WARN: warning: inline asm clobber list contains reserved registers: v48 at line 33
+; WARN: warning: inline asm clobber list contains reserved registers: v88 at line 33
 define amdgpu_kernel void @min_num_agpr_occ5__min_agpr_8_no_agpr_references() #31 {
-  call void asm sideeffect "; clobber $0","~{v47}"(), !srcloc !{i32 33}
-  call void asm sideeffect "; clobber $0","~{v48}"(), !srcloc !{i32 33}
+  call void asm sideeffect "; clobber $0","~{v87}"(), !srcloc !{i32 33}
+  call void asm sideeffect "; clobber $0","~{v88}"(), !srcloc !{i32 33}
   ret void
 }
 
@@ -443,11 +445,12 @@ attributes #31 = { "amdgpu-waves-per-eu"="5,5" "amdgpu-flat-work-group-size"="10
 
 
 ; register budget 256
-; WARN: warning: inline asm clobber list contains reserved registers: v128 at line 34
+; WARN: warning: <unknown>:0:0: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in 'min_num_agpr_occ2__min_agpr_93': desired occupancy was 2, final occupancy is 1
+; WARN: warning: inline asm clobber list contains reserved registers: v160 at line 34
 ; WARN: warning: inline asm clobber list contains reserved registers: a96 at line 34
 define amdgpu_kernel void @min_num_agpr_occ2__min_agpr_93() #33 {
-  call void asm sideeffect "; clobber $0","~{v127}"(), !srcloc !{i32 34}
-  call void asm sideeffect "; clobber $0","~{v128}"(), !srcloc !{i32 34}
+  call void asm sideeffect "; clobber $0","~{v159}"(), !srcloc !{i32 34}
+  call void asm sideeffect "; clobber $0","~{v160}"(), !srcloc !{i32 34}
   call void asm sideeffect "; clobber $0","~{a95}"(), !srcloc !{i32 34}
   call void asm sideeffect "; clobber $0","~{a96}"(), !srcloc !{i32 34}
   ret void
@@ -585,24 +588,26 @@ define amdgpu_kernel void @pessimistic_split_64_64() #45 {
 }
 attributes #45 = { "amdgpu-waves-per-eu"="4,4" "amdgpu-flat-work-group-size"="256,256" }
 
-; Register budget 128, single-entry amdgpu-agpr-alloc=16: VGPR ceiling 64, AGPR ceiling 16.
-; WARN: warning: inline asm clobber list contains reserved registers: v64 at line 47
+; Register budget 128, single-entry amdgpu-agpr-alloc=16: VGPR ceiling 112, AGPR ceiling 16.
+; WARN: warning: <unknown>:0:0: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in 'absent_accum_offset_112_16': desired occupancy was 4, final occupancy is 3
+; WARN: warning: inline asm clobber list contains reserved registers: v112 at line 47
 ; WARN: warning: inline asm clobber list contains reserved registers: a16 at line 47
-define amdgpu_kernel void @absent_accum_offset_64_16() #46 {
-  call void asm sideeffect "; clobber $0","~{v63}"(), !srcloc !{i32 47}
-  call void asm sideeffect "; clobber $0","~{v64}"(), !srcloc !{i32 47}
+define amdgpu_kernel void @absent_accum_offset_112_16() #46 {
+  call void asm sideeffect "; clobber $0","~{v111}"(), !srcloc !{i32 47}
+  call void asm sideeffect "; clobber $0","~{v112}"(), !srcloc !{i32 47}
   call void asm sideeffect "; clobber $0","~{a15}"(), !srcloc !{i32 47}
   call void asm sideeffect "; clobber $0","~{a16}"(), !srcloc !{i32 47}
   ret void
 }
 attributes #46 = { "amdgpu-waves-per-eu"="4,4" "amdgpu-flat-work-group-size"="256,256" "amdgpu-agpr-alloc"="16" }
 
-; Register budget 128, single-entry amdgpu-agpr-alloc=32: VGPR ceiling 64, AGPR ceiling 32.
-; WARN: warning: inline asm clobber list contains reserved registers: v64 at line 48
+; Register budget 128, single-entry amdgpu-agpr-alloc=32: VGPR ceiling 96, AGPR ceiling 32.
+; WARN: warning: <unknown>:0:0: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in 'agpr_alloc_96_32': desired occupancy was 4, final occupancy is 3
+; WARN: warning: inline asm clobber list contains reserved registers: v96 at line 48
 ; WARN: warning: inline asm clobber list contains reserved registers: a32 at line 48
-define amdgpu_kernel void @agpr_alloc_64_32() #47 {
-  call void asm sideeffect "; clobber $0","~{v63}"(), !srcloc !{i32 48}
-  call void asm sideeffect "; clobber $0","~{v64}"(), !srcloc !{i32 48}
+define amdgpu_kernel void @agpr_alloc_96_32() #47 {
+  call void asm sideeffect "; clobber $0","~{v95}"(), !srcloc !{i32 48}
+  call void asm sideeffect "; clobber $0","~{v96}"(), !srcloc !{i32 48}
   call void asm sideeffect "; clobber $0","~{a31}"(), !srcloc !{i32 48}
   call void asm sideeffect "; clobber $0","~{a32}"(), !srcloc !{i32 48}
   ret void
@@ -616,7 +621,7 @@ attributes #47 = { "amdgpu-waves-per-eu"="4,4" "amdgpu-flat-work-group-size"="25
 define amdgpu_kernel void @agpr_alloc_56_72() #48 {
   call void asm sideeffect "; clobber $0","~{v55}"(), !srcloc !{i32 49}
   call void asm sideeffect "; clobber $0","~{v56}"(), !srcloc !{i32 49}
-  call void asm sideeffect "; clobber $0","~{a61}"(), !srcloc !{i32 49}
+  call void asm sideeffect "; clobber $0","~{a71}"(), !srcloc !{i32 49}
   call void asm sideeffect "; clobber $0","~{a72}"(), !srcloc !{i32 49}
   ret void
 }

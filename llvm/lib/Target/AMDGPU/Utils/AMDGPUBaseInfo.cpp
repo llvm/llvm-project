@@ -3910,6 +3910,40 @@ ClusterDimsAttr ClusterDimsAttr::get(const Function &F) {
   return A;
 }
 
+unsigned AGPRAllocAttr::getMin() const {
+  assert(!isUnknown() && "expect a known amdgpu-agpr-alloc");
+  return *Min;
+}
+
+unsigned AGPRAllocAttr::getNumReserved(unsigned MaxVectorRegs) const {
+  unsigned NumReserved = std::max(getMin(), getReserve());
+  return NumReserved;
+}
+
+std::string AGPRAllocAttr::to_string() const {
+  if (isUnknown())
+    return "";
+
+  SmallString<10> Buffer;
+  raw_svector_ostream OS(Buffer);
+  OS << *Min;
+  if (Max)
+    OS << ',' << *Max;
+  return Buffer.c_str();
+}
+
+AGPRAllocAttr AGPRAllocAttr::get(const Function &F) {
+  auto Attr = getIntegerPairAttribute(F, "amdgpu-agpr-alloc",
+                                      /*OnlyFirstRequired=*/true);
+  if (!Attr)
+    return AGPRAllocAttr();
+
+  auto [Min, Max] = *Attr;
+  if (!Max)
+    return AGPRAllocAttr(Min);
+  return AGPRAllocAttr(Min, *Max);
+}
+
 std::optional<APFloat> evaluateRcp(const APFloat &Val) {
   const fltSemantics &Sem = Val.getSemantics();
 
