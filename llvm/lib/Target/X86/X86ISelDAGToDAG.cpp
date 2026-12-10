@@ -1952,6 +1952,16 @@ bool X86DAGToDAGISel::foldOffsetIntoAddress(uint64_t Offset,
         !X86::isOffsetSuitableForCodeModel(Val, M,
                                            AM.hasSymbolicDisplacement()))
       return true;
+    // Without a base or index register, a symbolic displacement is emitted
+    // RIP-relative (see matchWrapper and the end of matchAddress), where it
+    // encodes Sym + Val - PC. The psABI keeps |Sym - PC| below 2^31 - 2^24 in
+    // the small, medium and kernel code models, so only offsets of at most
+    // 2^24 in magnitude are safe there. The wider ranges that
+    // isOffsetSuitableForCodeModel allows hold for absolute displacements only.
+    if (M != CodeModel::Large && AM.hasSymbolicDisplacement() &&
+        (AM.isRIPRelative() || !AM.hasBaseOrIndexReg()) &&
+        (Val < -16 * 1024 * 1024 || Val > 16 * 1024 * 1024))
+      return true;
     // In addition to the checks required for a register base, check that
     // we do not try to use an unsafe Disp with a frame index.
     if (AM.BaseType == X86ISelAddressMode::FrameIndexBase &&

@@ -123,12 +123,14 @@ entry:
 define dso_local i64 @neg_0x80000000() #0 {
 ; STATIC-LABEL: neg_0x80000000:
 ; STATIC:       # %bb.0: # %entry
-; STATIC-NEXT:    leaq foo-2147483648(%rip), %rax
+; STATIC-NEXT:    movq $-2147483648, %rax # imm = 0x80000000
+; STATIC-NEXT:    leaq foo(%rax), %rax
 ; STATIC-NEXT:    retq
 ;
 ; PIC-LABEL: neg_0x80000000:
 ; PIC:       # %bb.0: # %entry
-; PIC-NEXT:    leaq foo-2147483648(%rip), %rax
+; PIC-NEXT:    leaq foo(%rip), %rax
+; PIC-NEXT:    addq $-2147483648, %rax # imm = 0x80000000
 ; PIC-NEXT:    retq
 ;
 ; MSTATIC-LABEL: neg_0x80000000:
@@ -202,24 +204,26 @@ define internal void @bar() #0 {
 define dso_local i64 @fun_neg_0xfeffffff() #0 {
 ; STATIC-LABEL: fun_neg_0xfeffffff:
 ; STATIC:       # %bb.0:
-; STATIC-NEXT:    movl $bar, %eax
-; STATIC-NEXT:    addq $-16777217, %rax # imm = 0xFEFFFFFF
+; STATIC-NEXT:    movq $-16777217, %rax # imm = 0xFEFFFFFF
+; STATIC-NEXT:    leaq bar(%rax), %rax
 ; STATIC-NEXT:    retq
 ;
 ; PIC-LABEL: fun_neg_0xfeffffff:
 ; PIC:       # %bb.0:
-; PIC-NEXT:    leaq bar-16777217(%rip), %rax
+; PIC-NEXT:    leaq bar(%rip), %rax
+; PIC-NEXT:    addq $-16777217, %rax # imm = 0xFEFFFFFF
 ; PIC-NEXT:    retq
 ;
 ; MSTATIC-LABEL: fun_neg_0xfeffffff:
 ; MSTATIC:       # %bb.0:
-; MSTATIC-NEXT:    movl $bar, %eax
-; MSTATIC-NEXT:    addq $-16777217, %rax # imm = 0xFEFFFFFF
+; MSTATIC-NEXT:    movq $-16777217, %rax # imm = 0xFEFFFFFF
+; MSTATIC-NEXT:    leaq bar(%rax), %rax
 ; MSTATIC-NEXT:    retq
 ;
 ; MPIC-LABEL: fun_neg_0xfeffffff:
 ; MPIC:       # %bb.0:
-; MPIC-NEXT:    leaq bar-16777217(%rip), %rax
+; MPIC-NEXT:    leaq bar(%rip), %rax
+; MPIC-NEXT:    addq $-16777217, %rax # imm = 0xFEFFFFFF
 ; MPIC-NEXT:    retq
   ret i64 add (i64 ptrtoint (ptr @bar to i64), i64 -16777217)
 }
