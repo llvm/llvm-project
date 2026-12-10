@@ -11641,7 +11641,32 @@ bool LoongArchTargetLowering::isEligibleForTailCallOptimization(
     if (!TRI->regmaskSubsetEqual(CallerPreserved, CalleePreserved))
       return false;
   }
+
+  // A preserve_mostcc callee does not preserve its return registers, so
+  // only tail call it from a preserve_mostcc function with the same return
+  // type. Otherwise the callee may clobber a register the caller preserves.
+  if (CallerCC == CallingConv::PreserveMost && CalleeCC == CallerCC &&
+      CLI.RetTy != Caller.getReturnType())
+    return false;
+
   return true;
+}
+
+// Return the call preserved mask of a preserve_mostcc callee, which does not
+// preserve the registers it uses to return a value (RetLocs).
+static const uint32_t *
+getPreserveMostCallPreservedMask(MachineFunction &MF,
+                                 ArrayRef<CCValAssign> RetLocs) {
+  const auto *TRI = MF.getSubtarget<LoongArchSubtarget>().getRegisterInfo();
+  const uint32_t *Mask =
+      TRI->getCallPreservedMask(MF, CallingConv::PreserveMost);
+  uint32_t *NewMask = MF.allocateRegMask();
+  llvm::copy(ArrayRef(Mask, MachineOperand::getRegMaskSize(TRI->getNumRegs())),
+             NewMask);
+  for (const CCValAssign &VA : RetLocs)
+    for (MCPhysReg SubReg : TRI->subregs_inclusive(VA.getLocReg()))
+      NewMask[SubReg / 32] &= ~(1u << (SubReg % 32));
+  return NewMask;
 }
 
 static Align getPrefTypeAlign(EVT VT, SelectionDAG &DAG) {
@@ -11975,11 +12000,27 @@ LoongArchTargetLowering::LowerCall(CallLoweringInfo &CLI,
   for (auto &Reg : RegsToPass)
     Ops.push_back(DAG.getRegister(Reg.first, Reg.second.getValueType()));
 
+  // Assign locations to each value returned by this call.
+  SmallVector<CCValAssign> RVLocs;
+  CCState RetCCInfo(CallConv, IsVarArg, MF, RVLocs, *DAG.getContext());
+  analyzeInputArgs(MF, RetCCInfo, Ins, /*IsRet=*/true, CC_LoongArch);
+
+  // LowerReturn is not called when returning through a tail call, so exclude
+  // the return registers of a preserve_mostcc function from its callee saved
+  // registers here.
+  if (IsTailCall && CallConv == CallingConv::PreserveMost &&
+      MF.getFunction().getCallingConv() == CallConv)
+    for (CCValAssign &VA : RVLocs)
+      MF.getRegInfo().disableCalleeSavedRegister(VA.getLocReg());
+
   if (!IsTailCall) {
     // Add a register mask operand representing the call-preserved registers.
     const TargetRegisterInfo *TRI = Subtarget.getRegisterInfo();
     const uint32_t *Mask = TRI->getCallPreservedMask(MF, CallConv);
     assert(Mask && "Missing call preserved mask for calling convention");
+    // A preserve_mostcc callee does not preserve its return registers.
+    if (CallConv == CallingConv::PreserveMost && !RVLocs.empty())
+      Mask = getPreserveMostCallPreservedMask(MF, RVLocs);
     Ops.push_back(DAG.getRegisterMask(Mask));
   }
 
@@ -12019,11 +12060,6 @@ LoongArchTargetLowering::LowerCall(CallLoweringInfo &CLI,
   // Mark the end of the call, which is glued to the call itself.
   Chain = DAG.getCALLSEQ_END(Chain, NumBytes, 0, Glue, DL);
   Glue = Chain.getValue(1);
-
-  // Assign locations to each value returned by this call.
-  SmallVector<CCValAssign> RVLocs;
-  CCState RetCCInfo(CallConv, IsVarArg, MF, RVLocs, *DAG.getContext());
-  analyzeInputArgs(MF, RetCCInfo, Ins, /*IsRet=*/true, CC_LoongArch);
 
   // Copy all of the result registers out of their specified physreg.
   for (unsigned i = 0, e = RVLocs.size(); i != e; ++i) {
@@ -12085,6 +12121,14 @@ SDValue LoongArchTargetLowering::LowerReturn(
                     nullptr, CC_LoongArch);
   if (CallConv == CallingConv::GHC && !RVLocs.empty())
     report_fatal_error("GHC functions return void only");
+
+  // A preserve_mostcc function does not preserve its return registers, as
+  // restoring them in the epilogue would clobber the return value.
+  if (CallConv == CallingConv::PreserveMost)
+    for (CCValAssign &VA : RVLocs)
+      DAG.getMachineFunction().getRegInfo().disableCalleeSavedRegister(
+          VA.getLocReg());
+
   SDValue Glue;
   SmallVector<SDValue, 4> RetOps(1, Chain);
 

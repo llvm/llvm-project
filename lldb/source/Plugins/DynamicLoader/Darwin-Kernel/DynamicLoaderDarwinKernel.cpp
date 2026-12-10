@@ -1151,8 +1151,9 @@ void DynamicLoaderDarwinKernel::LoadKernelModuleIfNeeded() {
     LoadOperatingSystemPlugin(false);
 
     if (m_kernel.IsLoaded() && m_kernel.GetModule()) {
-      static ConstString kext_summary_symbol("gLoadedKextSummaries");
-      static ConstString arm64_T1Sz_value("gT1Sz");
+      static constexpr llvm::StringLiteral kext_summary_symbol(
+          "gLoadedKextSummaries");
+      static constexpr llvm::StringLiteral arm64_T1Sz_value("gT1Sz");
       const Symbol *symbol =
           m_kernel.GetModule()->FindFirstSymbolWithNameAndType(
               kext_summary_symbol, eSymbolTypeAny);

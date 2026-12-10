@@ -702,6 +702,10 @@ LogicalResult cir::DeleteArrayOp::verify() {
   if (getDtorMayThrow() && !getElementDtorAttr())
     return emitOpError(
         "'dtor_may_throw' requires an 'element_dtor' to be present");
+
+  if (!getElementAlignAttr() && hasArrayCookie())
+    return emitOpError("'element_align' must be present if an 'element_dtor' "
+                       "is present or 'delete_params' takes the size");
   return success();
 }
 

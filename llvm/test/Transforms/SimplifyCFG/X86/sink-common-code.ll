@@ -1595,6 +1595,48 @@ if.end:
   ret void
 }
 
+define void @atomic_ignore_denormal_mode(ptr %ptr, float %v, i1 %cond) {
+; CHECK-LABEL: @atomic_ignore_denormal_mode(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[A:%.*]] = atomicrmw fadd ptr [[PTR:%.*]], float [[V:%.*]] monotonic, align 4, !atomic.ignore.denormal.mode [[META8:![0-9]+]]
+; CHECK-NEXT:    ret void
+;
+entry:
+  br i1 %cond, label %if.then, label %if.else
+
+if.then:
+  %a = atomicrmw fadd ptr %ptr, float %v monotonic, align 4, !atomic.ignore.denormal.mode !17
+  br label %if.end
+
+if.else:
+  %b = atomicrmw fadd ptr %ptr, float %v monotonic, align 4, !atomic.ignore.denormal.mode !17
+  br label %if.end
+
+if.end:
+  ret void
+}
+
+define void @atomic_ignore_denormal_mode_mismatch(ptr %ptr, float %v, i1 %cond) {
+; CHECK-LABEL: @atomic_ignore_denormal_mode_mismatch(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[A:%.*]] = atomicrmw fadd ptr [[PTR:%.*]], float [[V:%.*]] monotonic, align 4
+; CHECK-NEXT:    ret void
+;
+entry:
+  br i1 %cond, label %if.then, label %if.else
+
+if.then:
+  %a = atomicrmw fadd ptr %ptr, float %v monotonic, align 4, !atomic.ignore.denormal.mode !17
+  br label %if.end
+
+if.else:
+  %b = atomicrmw fadd ptr %ptr, float %v monotonic, align 4
+  br label %if.end
+
+if.end:
+  ret void
+}
+
 define void @loop_use_in_different_bb(i32 %n) {
 ; CHECK-LABEL: @loop_use_in_different_bb(
 ; CHECK-NEXT:  entry:
@@ -2185,3 +2227,4 @@ declare void @use.ptr(ptr)
 !14 = !DISubroutineType(types: !13)
 !15 = !{!"const float", !2}
 !16 = !{!"special float", !2}
+!17 = !{}

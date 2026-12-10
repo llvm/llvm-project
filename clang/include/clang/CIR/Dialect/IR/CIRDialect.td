@@ -176,6 +176,7 @@ def CIR_Dialect : Dialect {
     static llvm::StringRef getOpenCLCXXVersionAttrName() { return "cir.cl.cxx.version"; }
     static llvm::StringRef getOpenCLSPIRVersionAttrName() { return "cir.cl.spir.version"; }
     static llvm::StringRef getDefaultTlsModelAttrName() { return "cir.default_tls_model"; }
+    static llvm::StringRef getS390xVisibleVectorABIAttrName() { return "cir.s390x_visible_vector_abi"; }
 
     mlir::Type parseType(mlir::DialectAsmParser &parser) const override;
     void printType(mlir::Type type,
