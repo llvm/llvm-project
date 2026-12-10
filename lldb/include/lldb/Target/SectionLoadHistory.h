@@ -12,6 +12,7 @@
 #include <map>
 #include <mutex>
 
+#include "lldb/Utility/ProcessAddress.h"
 #include "lldb/lldb-public.h"
 
 namespace lldb_private {
@@ -41,22 +42,22 @@ public:
   uint32_t GetLastStopID() const;
 
   // Get the section load address given a process stop ID
-  lldb::addr_t GetSectionLoadAddress(uint32_t stop_id,
-                                     const lldb::SectionSP &section_sp);
+  ProcessAddress GetSectionLoadAddress(uint32_t stop_id,
+                                       const lldb::SectionSP &section_sp);
 
-  bool ResolveLoadAddress(uint32_t stop_id, lldb::addr_t load_addr,
+  bool ResolveLoadAddress(uint32_t stop_id, const ProcessAddress &load_addr,
                           Address &so_addr, bool allow_section_end = false);
 
   bool SetSectionLoadAddress(uint32_t stop_id,
                              const lldb::SectionSP &section_sp,
-                             lldb::addr_t load_addr,
+                             const ProcessAddress &load_addr,
                              bool warn_multiple = false);
 
   // The old load address should be specified when unloading to ensure we get
   // the correct instance of the section as a shared library could be loaded at
   // more than one location.
   bool SetSectionUnloaded(uint32_t stop_id, const lldb::SectionSP &section_sp,
-                          lldb::addr_t load_addr);
+                          const ProcessAddress &load_addr);
 
   // Unload all instances of a section. This function can be used on systems
   // that don't support multiple copies of the same shared library to be loaded

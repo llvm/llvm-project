@@ -779,24 +779,23 @@ static void foldPrunedTerminatorsAndMergeBlocks(Function *NewFunc,
 
   // Some blocks may have become unreachable as a result. Find and delete them.
   {
-    SmallPtrSet<BasicBlock *, 16> ReachableBlocks;
-    SmallVector<BasicBlock *, 16> Worklist;
-    Worklist.push_back(&*Begin);
-    while (!Worklist.empty()) {
-      BasicBlock *BB = Worklist.pop_back_val();
-      if (ReachableBlocks.insert(BB).second)
-        append_range(Worklist, successors(BB));
-    }
+    SmallVector<bool> Reachable = computeReachableBlocks(*Begin);
 
     SmallVector<BasicBlock *, 16> UnreachableBlocks;
-    for (BasicBlock &BB : make_range(Begin, NewFunc->end()))
-      if (!ReachableBlocks.contains(&BB))
+    for (BasicBlock &BB : make_range(Begin, NewFunc->end())) {
+      if (!Reachable[BB.getNumber()])
         UnreachableBlocks.push_back(&BB);
-    if (!CodeInfo.OriginallyIndirectCalls.empty())
-      for (BasicBlock *BB : UnreachableBlocks)
-        for (Instruction &I : *BB)
+    }
+
+    if (!CodeInfo.OriginallyIndirectCalls.empty()) {
+      for (BasicBlock *BB : UnreachableBlocks) {
+        for (Instruction &I : *BB) {
           if (isa<CallBase>(&I))
             CodeInfo.removeOriginallyIndirectCall(&I);
+        }
+      }
+    }
+
     DeleteDeadBlocks(UnreachableBlocks);
   }
 

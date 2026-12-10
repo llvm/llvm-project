@@ -7,6 +7,13 @@ tablegen("AArch64TargetParserDef") {
   tblgen_target = "//llvm/utils/TableGen:llvm-min-tblgen"
 }
 
+tablegen("AVRGenTargetFeatures") {
+  visibility = [ ":gen" ]
+  args = [ "-gen-target-features" ]
+  td_file = "//llvm/lib/Target/AVR/AVRTargetParserDef.td"
+  tblgen_target = "//llvm/utils/TableGen:llvm-min-tblgen"
+}
+
 tablegen("PPCGenTargetFeatures") {
   visibility = [ ":gen" ]
   args = [ "-gen-target-features" ]
@@ -42,10 +49,19 @@ tablegen("AMDGPUTargetParserDef") {
   tblgen_target = "//llvm/utils/TableGen:llvm-min-tblgen"
 }
 
+tablegen("PISAGenTargetFeatures") {
+  visibility = [ ":gen" ]
+  args = [ "-gen-target-features" ]
+  td_file = "//llvm/lib/Target/PISA/PISA.td"
+  tblgen_target = "//llvm/utils/TableGen:llvm-min-tblgen"
+}
+
 group("gen") {
   deps = [
     ":AArch64TargetParserDef",
     ":AMDGPUTargetParserDef",
+    ":AVRGenTargetFeatures",
+    ":PISAGenTargetFeatures",
     ":PPCGenTargetFeatures",
     ":R600TargetParserDef",
     ":RISCVTargetParserDef",

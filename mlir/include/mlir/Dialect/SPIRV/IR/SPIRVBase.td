@@ -1544,6 +1544,9 @@ def SPIRV_C_Float4EXT : I32EnumAttrCase<"Float4EXT", 4229> {
 def SPIRV_C_Float8UnsignedE8M0EXT : I32EnumAttrCase<"Float8UnsignedE8M0EXT", 4230> {
   list<Availability> availability = [Extension<[SPV_EXT_ocp_microscaling_types]>];
 }
+def SPIRV_C_MXInt8EXT : I32EnumAttrCase<"MXInt8EXT", 4231> {
+  list<Availability> availability = [Extension<[SPV_EXT_ocp_microscaling_types]>];
+}
 def SPIRV_C_BitcastExtractEXT : I32EnumAttrCase<"BitcastExtractEXT", 4232> {
   list<Availability> availability = [Extension<[SPV_EXT_ocp_microscaling_types]>];
 }
@@ -1651,7 +1654,7 @@ def SPIRV_CapabilityAttr :
       SPIRV_C_AbortKHR, SPIRV_C_TensorFloat32RoundingINTEL, SPIRV_C_MaskedGatherScatterINTEL,
       SPIRV_C_Float8EXT, SPIRV_C_Float8CooperativeMatrixEXT,
       SPIRV_C_Float6EXT, SPIRV_C_Float4EXT, SPIRV_C_Float8UnsignedE8M0EXT,
-      SPIRV_C_BitcastExtractEXT
+      SPIRV_C_MXInt8EXT, SPIRV_C_BitcastExtractEXT
     ]>;
 
 def SPIRV_AM_Logical                 : I32EnumAttrCase<"Logical", 0>;
@@ -3385,6 +3388,9 @@ def SPIRV_FPE_Float4E2M1EXT : I32EnumAttrCase<"Float4E2M1EXT", 4225> {
 def SPIRV_FPE_Float8UnsignedE8M0EXT : I32EnumAttrCase<"Float8UnsignedE8M0EXT", 4226> {
   list<Availability> availability = [Capability<[SPIRV_C_Float8UnsignedE8M0EXT]>];
 }
+def SPIRV_FPE_MXInt8EXT : I32EnumAttrCase<"MXInt8EXT", 4227> {
+  list<Availability> availability = [Capability<[SPIRV_C_MXInt8EXT]>];
+}
 
 def SPIRV_FPEncodingAttr :
     SPIRV_I32EnumAttr<"FPEncoding", "valid SPIR-V FPEncoding", "f_p_encoding", [
@@ -3395,6 +3401,7 @@ def SPIRV_FPEncodingAttr :
       SPIRV_FPE_Float6E3M2EXT,
       SPIRV_FPE_Float4E2M1EXT,
       SPIRV_FPE_Float8UnsignedE8M0EXT,
+      SPIRV_FPE_MXInt8EXT,
     ]>;
 
 def SPIRV_FC_None         : I32BitEnumAttrCaseNone<"None">;
@@ -4416,11 +4423,15 @@ def SPIRV_Float4E2M1EXT : TypeAlias<F4E2M1FN, "Float4E2M1">;
 def SPIRV_Float6E2M3EXT : TypeAlias<F6E2M3FN, "Float6E2M3">;
 def SPIRV_Float6E3M2EXT : TypeAlias<F6E3M2FN, "Float6E3M2">;
 def SPIRV_Float8UnsignedE8M0EXT : TypeAlias<F8E8M0FNU, "Float8UnsignedE8M0">;
+def SPIRV_MXInt8EXT : TypeAlias<MXI8, "MXInt8">;
 def SPIRV_Float : FloatOfWidths<[16, 32, 64]>;
 def SPIRV_Float16or32 : FloatOfWidths<[16, 32]>;
 def SPIRV_AnyFloat : AnyTypeOf<[SPIRV_Float, SPIRV_BFloat16KHR, SPIRV_Float8E4M3EXT, SPIRV_Float8E5M2EXT,
                                  SPIRV_Float4E2M1EXT, SPIRV_Float6E2M3EXT,
                                  SPIRV_Float6E3M2EXT, SPIRV_Float8UnsignedE8M0EXT]>;
+// SPIR-V represents MXINT8 through OpTypeFloat with an FP Encoding, although
+// the OCP format is fixed point rather than floating point.
+def SPIRV_FloatEncoded : AnyTypeOf<[SPIRV_AnyFloat, SPIRV_MXInt8EXT]>;
 def SPIRV_Vector : VectorOfRankAndLengthAndType<[1], [2, 3, 4, 8, 16],
                                        [SPIRV_Bool, SPIRV_Integer, SPIRV_Float]>;
 def SPIRV_FloatVector : VectorOfRankAndLengthAndType<[1], [2, 3, 4, 8, 16],
@@ -4435,7 +4446,7 @@ def SPIRV_ExtendedVector : VectorOfRankAndLengthAndType<[1], [2, 3, 4, 8, 16],
                                         SPIRV_BFloat16KHR, SPIRV_Float8E4M3EXT,
                                         SPIRV_Float8E5M2EXT, SPIRV_Float4E2M1EXT,
                                         SPIRV_Float6E2M3EXT, SPIRV_Float6E3M2EXT,
-                                        SPIRV_Float8UnsignedE8M0EXT]>;
+                                        SPIRV_Float8UnsignedE8M0EXT, SPIRV_MXInt8EXT]>;
 def SPIRV_AnyFloatVector : AnyTypeOf<[SPIRV_FloatVector, SPIRV_ExtendedFloatVector]>;
 // Component type check is done in the type parser for the following SPIR-V
 // dialect-specific types so we use "Any" here.
@@ -4468,7 +4479,7 @@ def SPIRV_AnyUntypedPtr : DialectType<SPIRV_Dialect, SPIRV_IsUntypedPtrType,
                                     "any SPIR-V untyped pointer type">;
 
 def SPIRV_Numerical : AnyTypeOf<[SPIRV_Integer, SPIRV_Float]>;
-def SPIRV_ExtendedNumerical : AnyTypeOf<[SPIRV_Integer, SPIRV_AnyFloat]>;
+def SPIRV_ExtendedNumerical : AnyTypeOf<[SPIRV_Integer, SPIRV_FloatEncoded]>;
 def SPIRV_Scalar : AnyTypeOf<[SPIRV_Numerical, SPIRV_Bool]>;
 def SPIRV_ExtendedScalar : AnyTypeOf<[SPIRV_ExtendedNumerical, SPIRV_Bool]>;
 def SPIRV_Aggregate : AnyTypeOf<[SPIRV_AnyArray, SPIRV_AnyRTArray, SPIRV_AnyStruct]>;
@@ -4477,7 +4488,7 @@ def SPIRV_Composite :
                SPIRV_AnyRTArray, SPIRV_AnyStruct, SPIRV_AnyCooperativeMatrix,
                SPIRV_AnyMatrix, SPIRV_AnyTensorArm]>;
 def SPIRV_Type : AnyTypeOf<[
-    SPIRV_Void, SPIRV_Bool, SPIRV_Integer, SPIRV_AnyFloat,
+    SPIRV_Void, SPIRV_Bool, SPIRV_Integer, SPIRV_AnyFloat, SPIRV_MXInt8EXT,
     SPIRV_ExtendedVector,
     SPIRV_AnyPtr, SPIRV_AnyArray, SPIRV_AnyRTArray, SPIRV_AnyStruct,
     SPIRV_AnyCooperativeMatrix, SPIRV_AnyMatrix, SPIRV_AnySampledImage,

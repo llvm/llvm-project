@@ -129,6 +129,10 @@ public:
   /// SelectionDAG has an issue where an and asserting the bits are known
   bool replaceMulWithMul24(BinaryOperator &I) const;
 
+  /// \returns true if \p I should stay a plain i64 mul so SelectionDAG can
+  /// fold it into v_mad_[iu]64_[iu]32.
+  bool shouldKeepMulForMad64(const BinaryOperator &I) const;
+
   /// Perform same function as equivalently named function in DAGCombiner. Since
   /// we expand some divisions here, we need to perform this before obscuring.
   bool foldBinOpIntoSelect(BinaryOperator &I) const;
@@ -997,13 +1001,13 @@ unsigned AMDGPUCodeGenPrepareImpl::getDivNumBits(BinaryOperator &I, Value *Num,
          Den->getType()->getScalarSizeInBits());
   unsigned SSBits = Num->getType()->getScalarSizeInBits();
   if (IsSigned) {
-    unsigned RHSSignBits = computeNumSignBits(Den, SQ.DL, SQ.AC, &I, SQ.DT);
+    unsigned RHSSignBits = computeNumSignBits(Den, SQ.getWithInstruction(&I));
     // A sign bit needs to be reserved for shrinking.
     unsigned DivBits = SSBits - RHSSignBits + 1;
     if (DivBits > MaxDivBits)
       return SSBits;
 
-    unsigned LHSSignBits = computeNumSignBits(Num, SQ.DL, SQ.AC, &I);
+    unsigned LHSSignBits = computeNumSignBits(Num, SQ.getWithInstruction(&I));
 
     unsigned SignBits = std::min(LHSSignBits, RHSSignBits);
     DivBits = SSBits - SignBits + 1;
@@ -1404,14 +1408,40 @@ bool AMDGPUCodeGenPrepareImpl::tryNarrowMathIfNoOverflow(Instruction *I) {
   return true;
 }
 
+// Mirrors the selector choice in addCoreISelPasses. GlobalISel can be enabled
+// through TargetOptions without the -global-isel flag.
+static bool usesGlobalISel(const TargetMachine &TM) {
+  CGPassBuilderOption Opt = getCGPassBuilderOption(TM);
+  if (Opt.EnableFastISelOption == cl::boolOrDefault::BOU_TRUE)
+    return false;
+  return Opt.EnableGlobalISelOption == cl::boolOrDefault::BOU_TRUE ||
+         (TM.Options.EnableGlobalISel &&
+          Opt.EnableGlobalISelOption != cl::boolOrDefault::BOU_FALSE);
+}
+
+// Mul24 or narrowing would hide the ISD::MUL that tryFoldToMad64_32 matches.
+bool AMDGPUCodeGenPrepareImpl::shouldKeepMulForMad64(
+    const BinaryOperator &I) const {
+  if (I.getOpcode() != Instruction::Mul || !I.getType()->isIntegerTy(64))
+    return false;
+  if (AMDGPU::isNotGFX9Plus(ST) || UA.isUniformAtDef(&I))
+    return false;
+  // Only the SelectionDAG add combine fuses the mul into the mad.
+  if (usesGlobalISel(TM))
+    return false;
+  return I.hasOneUse() && match(I.user_back(), m_Add(m_Value(), m_Value()));
+}
+
 bool AMDGPUCodeGenPrepareImpl::visitBinaryOperator(BinaryOperator &I) {
   if (foldBinOpIntoSelect(I))
     return true;
 
-  if (CLOpts.codegenprepare_mul24 && replaceMulWithMul24(I))
-    return true;
-  if (tryNarrowMathIfNoOverflow(&I))
-    return true;
+  if (!shouldKeepMulForMad64(I)) {
+    if (CLOpts.codegenprepare_mul24 && replaceMulWithMul24(I))
+      return true;
+    if (tryNarrowMathIfNoOverflow(&I))
+      return true;
+  }
 
   bool Changed = false;
   Instruction::BinaryOps Opc = I.getOpcode();

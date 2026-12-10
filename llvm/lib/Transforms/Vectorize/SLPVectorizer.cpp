@@ -458,14 +458,6 @@ public:
         Candidate.getRootNode().getVectorFactor()));
   }
 
-  /// Returns true if the tree results in one of the reduced bitcasts variants.
-  bool isReducedBitcastRoot() const { return Candidate.isReducedBitcastRoot(); }
-
-  /// Returns true if the tree results in the reduced cmp bitcast root.
-  bool isReducedCmpBitcastRoot() const {
-    return Candidate.isReducedCmpBitcastRoot();
-  }
-
   /// Builds external uses of the vectorized scalars, i.e. the list of
   /// vectorized scalars to be extracted, their lanes and their scalar users. \p
   /// ExternallyUsedValues contains additional list of external uses to handle
@@ -2260,6 +2252,12 @@ public:
   void analyzedBundle(ArrayRef<Value *> VL) {
     AnalyzedBundles.insert(hash_value(VL));
   }
+  /// Returns the roots of the separate trees with their sibling loops, saved
+  /// for the operands gathered from these loops, and forgets them.
+  SmallVector<std::pair<const Loop *, SmallVector<Value *>>>
+  takeSiblingLoopRoots() {
+    return std::exchange(Shared.SiblingLoopRoots, {});
+  }
   /// Clear the list of the analyzed reduction root instructions.
   void clearReductionData() {
     AnalyzedReductionsRoots.clear();
@@ -3801,6 +3799,11 @@ private:
     /// without users, consumed after the tree vectorization; must not be
     /// collected as dead operands of the erased scalars.
     SmallPtrSet<Value *, 4> ExternalUseReplacements;
+
+    /// The instructions of the operands, gathered from the sibling loops with
+    /// different trip counts, with these loops, the roots of the separate
+    /// trees. Kept across the candidates.
+    SmallVector<std::pair<const Loop *, SmallVector<Value *>>> SiblingLoopRoots;
 
     /// Clear shared observers before destroying the current candidate.
     void clear() {
@@ -13078,6 +13081,11 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
         auto BailOutToGather = [&]() {
           LLVM_DEBUG(dbgs()
                      << "SLP: Sibling loops have different trip counts.\n");
+          // The PHIs are the seeds of their block, tried before the root is.
+          if (!isa<PHINode>(S.getMainOp()))
+            Shared.SiblingLoopRoots.emplace_back(
+                NewLoopNest[CommonLen],
+                make_filter_range(VL, IsaPred<Instruction>));
           newGatherTreeEntry(VL, S, UserTreeIdx, ReuseShuffleIndices);
         };
         if (Shared.CurrentLoopNest.empty()) {
@@ -19926,7 +19934,8 @@ InstructionCost BoUpSLP::getSpillCost() {
         UserTE->isGather())
       continue;
     Instruction *Use;
-    if (UserTE->hasState() && UserTE->getOpcode() == Instruction::PHI)
+    if (UserTE->State == TreeEntry::Vectorize &&
+        UserTE->getOpcode() == Instruction::PHI)
       Use = cast<PHINode>(UserTE->getMainOp())
                 ->getIncomingBlock(TEPtr->UserTreeIndex.EdgeIdx)
                 ->getTerminator();
@@ -24884,60 +24893,96 @@ ResTy BoUpSLP::processBuildVector(
     SubVectorsMask.clear();
   }
   SmallVector<Value *> StoredGS(GatheredScalars);
-  auto FindReusedSplat = [&](MutableArrayRef<int> Mask, unsigned InputVF,
-                             unsigned I, unsigned SliceSize,
-                             bool IsNotPoisonous) {
-    TreeEntry *UserTE = E->UserTreeIndex.UserTE;
-    if (!UserTE || UserTE->getNumOperands() != 2)
+  auto IsNonPoisonUndef = [](Value *V) {
+    return isa<UndefValue>(V) && !isa<PoisonValue>(V);
+  };
+  // Replacing undef lanes with a possibly-poison scalar is safe only if every
+  // undef lane's user propagates poison from it and no other gather can observe
+  // poison instead of undef.
+  auto DoesUserPropagatePoison = [&](const TreeEntry *TE, Value *V) {
+    const TreeEntry *UserTE = TE->UserTreeIndex.UserTE;
+    if (!UserTE || !UserTE->hasState() ||
+        UserTE->State != TreeEntry::Vectorize ||
+        !UserTE->ReorderIndices.empty())
       return false;
-    if (!isSplat(E->Scalars) || none_of(E->Scalars, [](Value *V) {
-          return isa<UndefValue>(V) && !isa<PoisonValue>(V);
-        }))
+    unsigned EdgeIdx = TE->UserTreeIndex.EdgeIdx;
+    if (EdgeIdx >= UserTE->getNumOperands())
       return false;
-    unsigned EdgeIdx = E->UserTreeIndex.EdgeIdx;
-    if (!IsNotPoisonous) {
-      auto *It = find_if(
-          ArrayRef(Candidate.VectorizableTree).drop_front(UserTE->Idx + 1),
-          [=](const std::unique_ptr<TreeEntry> &TE) {
-            return TE->UserTreeIndex.UserTE == UserTE &&
-                   TE->UserTreeIndex.EdgeIdx != EdgeIdx;
-          });
-      if (It == Candidate.VectorizableTree.end())
-        return false;
-      SmallVector<Value *> GS((*It)->Scalars.begin(), (*It)->Scalars.end());
-      if (!(*It)->ReorderIndices.empty()) {
-        inversePermutation((*It)->ReorderIndices, ReorderMask);
-        reorderScalars(GS, ReorderMask);
-      }
-      if (!all_of(zip(GatheredScalars, GS), [&](const auto &P) {
-            Value *V0 = std::get<0>(P);
-            Value *V1 = std::get<1>(P);
-            return !isa<UndefValue>(V0) || isa<PoisonValue>(V0) ||
-                   (isa<UndefValue>(V0) && !isa<PoisonValue>(V0) &&
-                    is_contained(E->Scalars, V1));
+    ArrayRef<Value *> EdgeOps = UserTE->getOperand(EdgeIdx);
+    if (EdgeOps.size() != UserTE->Scalars.size() ||
+        Shared.TransformedToGatherNodes.contains(UserTE))
+      return false;
+    for (auto [Op, UserV] : zip(EdgeOps, UserTE->Scalars)) {
+      if (!IsNonPoisonUndef(Op))
+        continue;
+      auto *UserI = dyn_cast<Instruction>(UserV);
+      if (!UserI || UserTE->isCopyableElement(UserI) ||
+          none_of(UserI->operands(), [V](const Use &U) {
+            return U.get() == V && propagatesPoison(U);
           }))
         return false;
     }
-    int Idx;
-    if ((Mask.size() < InputVF &&
-         ShuffleVectorInst::isExtractSubvectorMask(Mask, InputVF, Idx) &&
-         Idx == 0) ||
-        (Mask.size() == InputVF &&
-         ShuffleVectorInst::isIdentityMask(Mask, Mask.size()))) {
-      std::iota(
-          std::next(Mask.begin(), I * SliceSize),
-          std::next(Mask.begin(),
-                    I * SliceSize + getNumElems(Mask.size(), SliceSize, I)),
-          0);
-    } else {
-      unsigned IVal =
-          *find_if_not(Mask, [](int Idx) { return Idx == PoisonMaskElem; });
-      std::fill(
-          std::next(Mask.begin(), I * SliceSize),
-          std::next(Mask.begin(),
-                    I * SliceSize + getNumElems(Mask.size(), SliceSize, I)),
-          IVal);
+    return true;
+  };
+  auto CanReplaceUndefsViaUser = [&](Value *V) {
+    if (!SubVectors.empty() || isConstant(V) ||
+        Shared.TransformedToGatherNodes.contains(E) ||
+        !DoesUserPropagatePoison(E, V))
+      return false;
+    auto IsSafeReuse = [&](const TreeEntry *OtherTE) {
+      return OtherTE == E || Shared.DeletedNodes.contains(OtherTE) ||
+             none_of(OtherTE->Scalars, IsNonPoisonUndef) ||
+             DoesUserPropagatePoison(OtherTE, V);
+    };
+    if (auto It = Shared.ValueToGatherNodes.find(V);
+        It != Shared.ValueToGatherNodes.end() &&
+        !all_of(It->second, IsSafeReuse))
+      return false;
+    if (Shared.TransformedToGatherNodes.empty())
+      return true;
+    auto IsSafeTransformed = [&](const TreeEntry *TE) {
+      return !Shared.TransformedToGatherNodes.contains(TE) || IsSafeReuse(TE);
+    };
+    return all_of(getTreeEntries(V), IsSafeTransformed) &&
+           all_of(getSplitTreeEntries(V), IsSafeTransformed);
+  };
+  // Fill undef lanes in Mask from the input vector when safe so shuffle peeking
+  // cannot turn them into poison.
+  auto FillUndefLanes = [&](MutableArrayRef<int> Mask, unsigned InputVF,
+                            unsigned Offset, unsigned NumElems,
+                            bool IsNotPoisonous, bool IsSingleEntry) {
+    if (isSplat(E->Scalars)) {
+      if (!IsNotPoisonous) {
+        const auto *It = find_if_not(E->Scalars, IsaPred<UndefValue>);
+        assert(It != E->Scalars.end() &&
+               "Expected at least one non-undef value.");
+        if (!CanReplaceUndefsViaUser(*It))
+          return false;
+      }
+      int Idx;
+      MutableArrayRef<int> Slice = Mask.slice(Offset, NumElems);
+      if (IsNotPoisonous &&
+          ((Mask.size() < InputVF &&
+            ShuffleVectorInst::isExtractSubvectorMask(Mask, InputVF, Idx) &&
+            Idx == 0) ||
+           (Mask.size() == InputVF &&
+            ShuffleVectorInst::isIdentityMask(Mask, Mask.size())))) {
+        std::iota(Slice.begin(), Slice.end(), Offset);
+      } else {
+        const auto *It = find_if(Slice, not_equal_to(PoisonMaskElem));
+        assert(It != Slice.end() && "Expected non-poison mask element.");
+        fill(Slice, *It);
+      }
+      return true;
     }
+    if (!IsNotPoisonous || !IsSingleEntry || !E->ReuseShuffleIndices.empty() ||
+        InputVF != Mask.size() || GatheredScalars.size() != InputVF ||
+        !all_of(GatheredScalars, IsaPred<UndefValue>) ||
+        !ShuffleVectorInst::isIdentityMask(Mask, InputVF))
+      return false;
+    for (auto [Idx, V] : enumerate(GatheredScalars))
+      if (IsNonPoisonUndef(V))
+        Mask[Idx] = Idx;
     return true;
   };
   BVTy ShuffleBuilder(ScalarTy, Params...);
@@ -25136,7 +25181,7 @@ ResTy BoUpSLP::processBuildVector(
     if (NumNonConsts == 1) {
       // Restore single insert element.
       if (IsSplat) {
-        ReuseMask.assign(VF, PoisonMaskElem);
+        ReuseMask.resize(VF, PoisonMaskElem);
         std::swap(Scalars.front(), Scalars[SinglePos]);
         if (!UndefPos.empty() && UndefPos.front() == 0)
           Scalars.front() = UndefValue::get(OrigScalarTy);
@@ -25146,16 +25191,9 @@ ResTy BoUpSLP::processBuildVector(
       // For undef values, try to replace them with the simple broadcast.
       // We can do it if the broadcasted value is guaranteed to be
       // non-poisonous, or by freezing the incoming scalar value first.
-      auto *It = find_if(Scalars, [this, E](Value *V) {
+      auto *It = find_if(Scalars, [&](Value *V) {
         return !isa<UndefValue>(V) &&
-               (isVectorized(V) || isGuaranteedNotToBePoison(V, AC) ||
-                (E->UserTreeIndex && any_of(V->uses(), [E](const Use &U) {
-                   // Check if the value already used in the same operation in
-                   // one of the nodes already.
-                   return E->UserTreeIndex.EdgeIdx != U.getOperandNo() &&
-                          is_contained(E->UserTreeIndex.UserTE->Scalars,
-                                       U.getUser());
-                 })));
+               (isGuaranteedNotToBePoison(V, AC) || CanReplaceUndefsViaUser(V));
       });
       if (It != Scalars.end()) {
         // Replace undefs by the non-poisoned scalars and emit broadcast.
@@ -25181,8 +25219,9 @@ ResTy BoUpSLP::processBuildVector(
     }
   };
   if (!ExtractShuffles.empty() || !GatherShuffles.empty()) {
-    bool IsNonPoisoned = true;
-    bool IsUsedInExpr = true;
+    bool IsSingleShuffle = ExtractShuffles.empty() || GatherShuffles.empty();
+    bool IsUsedInExpr = IsSingleShuffle && SubVectors.empty() &&
+                        any_of(E->Scalars, IsNonPoisonUndef);
     Value *Vec1 = nullptr;
     if (!ExtractShuffles.empty()) {
       // Gather of extractelements can be represented as just a shuffle of
@@ -25217,17 +25256,14 @@ ResTy BoUpSLP::processBuildVector(
       }
       if (Vec2) {
         IsUsedInExpr = false;
-        IsNonPoisoned &= isGuaranteedNotToBePoison(Vec1, AC) &&
-                         isGuaranteedNotToBePoison(Vec2, AC);
         ShuffleBuilder.add(Vec1, Vec2, ExtractMask);
       } else if (Vec1) {
-        bool IsNotPoisonedVec = isGuaranteedNotToBePoison(Vec1, AC);
-        IsUsedInExpr &= FindReusedSplat(
-            ExtractMask,
-            cast<FixedVectorType>(Vec1->getType())->getNumElements(), 0,
-            ExtractMask.size(), IsNotPoisonedVec);
+        if (IsUsedInExpr)
+          IsUsedInExpr = FillUndefLanes(
+              ExtractMask, getNumElements(Vec1->getType()), 0,
+              ExtractMask.size(), isGuaranteedNotToBePoison(Vec1, AC),
+              /*IsSingleEntry=*/true);
         ShuffleBuilder.add(Vec1, ExtractMask, /*ForExtracts=*/true);
-        IsNonPoisoned &= IsNotPoisonedVec;
       } else {
         IsUsedInExpr = false;
         ShuffleBuilder.add(PoisonValue::get(VecTy), ExtractMask,
@@ -25248,6 +25284,7 @@ ResTy BoUpSLP::processBuildVector(
         if (TEs.empty()) {
           assert(!GatherShuffles[I] &&
                  "No shuffles with empty entries list expected.");
+          IsUsedInExpr = false;
           continue;
         }
         assert((TEs.size() == 1 || TEs.size() == 2) &&
@@ -25257,22 +25294,18 @@ ResTy BoUpSLP::processBuildVector(
         VecMask.assign(VecMask.size(), PoisonMaskElem);
         copy(SubMask, std::next(VecMask.begin(), I * SliceSize));
         if (TEs.size() == 1) {
-          bool IsNotPoisonedVec =
-              TEs.front()->VectorizedValue
-                  ? isGuaranteedNotToBePoison(TEs.front()->VectorizedValue, AC)
-                  : true;
-          IsUsedInExpr &=
-              FindReusedSplat(VecMask, TEs.front()->getVectorFactor(), I,
-                              SliceSize, IsNotPoisonedVec);
+          if (IsUsedInExpr) {
+            bool IsNotPoisonedVec =
+                !TEs.front()->VectorizedValue ||
+                isGuaranteedNotToBePoison(TEs.front()->VectorizedValue, AC);
+            IsUsedInExpr = FillUndefLanes(
+                VecMask, TEs.front()->getVectorFactor(), I * SliceSize, Limit,
+                IsNotPoisonedVec, Entries.size() == 1);
+          }
           ShuffleBuilder.add(*TEs.front(), VecMask);
-          IsNonPoisoned &= IsNotPoisonedVec;
         } else {
           IsUsedInExpr = false;
           ShuffleBuilder.add(*TEs.front(), *TEs.back(), VecMask);
-          if (TEs.front()->VectorizedValue && TEs.back()->VectorizedValue)
-            IsNonPoisoned &=
-                isGuaranteedNotToBePoison(TEs.front()->VectorizedValue, AC) &&
-                isGuaranteedNotToBePoison(TEs.back()->VectorizedValue, AC);
         }
       }
     }
@@ -25284,7 +25317,6 @@ ResTy BoUpSLP::processBuildVector(
     int MSz = Mask.size();
     // Try to build constant vector and shuffle with it only if currently we
     // have a single permutation and more than 1 scalar constants.
-    bool IsSingleShuffle = ExtractShuffles.empty() || GatherShuffles.empty();
     bool IsIdentityShuffle =
         ((UseVecBaseAsInput ||
           all_of(ExtractShuffles,
@@ -25334,11 +25366,8 @@ ResTy BoUpSLP::processBuildVector(
       Value *BV = ShuffleBuilder.gather(GatheredScalars, BVMask.size());
       ShuffleBuilder.add(BV, BVMask);
     }
-    if (all_of(NonConstants, [=](Value *V) {
-          return isa<PoisonValue>(V) ||
-                 (IsSingleShuffle && ((IsIdentityShuffle &&
-                  IsNonPoisoned) || IsUsedInExpr) && isa<UndefValue>(V));
-        }))
+    if (IsUsedInExpr ? all_of(NonConstants, IsaPred<UndefValue>)
+                     : all_of(NonConstants, IsaPred<PoisonValue>))
       Res = ShuffleBuilder.finalize(E->ReuseShuffleIndices, SubVectors,
                                     SubVectorsMask);
     else
@@ -27178,12 +27207,11 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
         Value *Src = vectorizeOperand(E, 0);
         SmallVector<int> ThisMask(calculateShufflevectorMask(E->Scalars));
         if (auto *SVSrc = dyn_cast<ShuffleVectorInst>(Src)) {
-          SmallVector<int> NewMask(ThisMask.size());
-          transform(ThisMask, NewMask.begin(), [&SVSrc](int Mask) {
-            return SVSrc->getShuffleMask()[Mask];
-          });
+          for (int &Mask : ThisMask)
+            if (Mask != PoisonMaskElem)
+              Mask = SVSrc->getMaskValue(Mask);
           V = Builder.CreateShuffleVector(SVSrc->getOperand(0),
-                                          SVSrc->getOperand(1), NewMask);
+                                          SVSrc->getOperand(1), ThisMask);
         } else {
           V = Builder.CreateShuffleVector(Src, ThisMask);
         }
@@ -31397,23 +31425,57 @@ void BoUpSLP::computeMinimumValueSizes() {
     return MaxBitWidth;
   };
 
+  // Returns true if any non-demoted downstream integer user (looking through
+  // reduction ops, whose own wrap flags are dropped) has poison-generating
+  // annotations or there are too many users to check.
+  auto HasUnsafePoisonUsers =
+      [&](Instruction *I,
+          function_ref<bool(const Instruction *)> IsDemoted = {}) {
+        SmallVector<Instruction *> Worklist(1, I);
+        SmallPtrSet<Instruction *, 8> Visited;
+        int NumUsers = 0;
+        while (!Worklist.empty()) {
+          for (Instruction *UI : Worklist.pop_back_val()->users()) {
+            if (++NumUsers > UsesLimit)
+              return true;
+            if (!UI->getType()->isIntOrIntVectorTy() ||
+                !Visited.insert(UI).second || (IsDemoted && IsDemoted(UI)))
+              continue;
+            if (UI->hasPoisonGeneratingAnnotations() &&
+                (!isa<OverflowingBinaryOperator>(UI) ||
+                 !Candidate.UserIgnoreSet.contains(UI)))
+              return true;
+            if (!DB->getDemandedBits(UI).isAllOnes())
+              Worklist.push_back(UI);
+          }
+        }
+        return false;
+      };
+
   // If we can truncate the root, we must collect additional values that might
   // be demoted as a result. That is, those seeded by truncations we will
   // modify.
   // Add reduction ops sizes, if any.
   if (Candidate.isReductionTree() &&
       isa<IntegerType>(Candidate.getRootNodeScalars().front()->getType())) {
+    const TreeEntry &Root = Candidate.getRootNode();
+    bool IsI1ExtAddReduction =
+        Root.State == TreeEntry::Vectorize &&
+        isa<ZExtInst, SExtInst>(Root.getMainOp()) &&
+        isa<ZExtInst, SExtInst>(Root.getAltOp()) &&
+        cast<CastInst>(Root.getMainOp())->getSrcTy() == Builder.getInt1Ty() &&
+        all_of(
+            make_isa_range<Instruction>(Candidate.UserIgnoreSet),
+            [](Instruction *I) { return I->getOpcode() == Instruction::Add; });
     // Convert vector_reduce_add(ZExt(<n x i1>)) to ZExtOrTrunc(ctpop(bitcast <n
     // x i1> to in)).
-    if (all_of(make_isa_range<Instruction>(Candidate.UserIgnoreSet),
-               [](Instruction *I) {
-                 return I->getOpcode() == Instruction::Add;
-               }) &&
-        Candidate.getRootNode().State == TreeEntry::Vectorize &&
-        Candidate.getRootNode().getOpcode() == Instruction::ZExt &&
-        cast<CastInst>(Candidate.getRootNode().getMainOp())->getSrcTy() ==
-            Builder.getInt1Ty()) {
+    if (IsI1ExtAddReduction && !Root.isAltShuffle() &&
+        Root.getOpcode() == Instruction::ZExt) {
       Candidate.ReductionBitWidth = 1;
+    } else if (IsI1ExtAddReduction && Root.isAltShuffle()) {
+      // Each lane is -1, 0 or 1, so the sum needs the active bits of the vector
+      // factor plus a sign bit.
+      Candidate.ReductionBitWidth = bit_width(Root.getVectorFactor()) + 1;
     } else {
       for (Value *V : make_filter_range(Candidate.UserIgnoreSet, [](Value *V) {
              return !isa<PoisonValue>(V);
@@ -31426,17 +31488,20 @@ void BoUpSLP::computeMinimumValueSizes() {
           ++BitWidth1;
         unsigned BitWidth2 = BitWidth1;
         if (!RecurrenceDescriptor::isIntMinMaxRecurrenceKind(getRdxKind(V))) {
-          APInt Mask = DB->getDemandedBits(cast<Instruction>(V));
+          auto *I = cast<Instruction>(V);
+          APInt Mask = DB->getDemandedBits(I);
           BitWidth2 = Mask.getBitWidth() - Mask.countl_zero();
+          if (BitWidth2 < BitWidth1 && HasUnsafePoisonUsers(I))
+            BitWidth2 = BitWidth1;
         }
         Candidate.ReductionBitWidth = std::max(std::min(BitWidth1, BitWidth2),
                                                Candidate.ReductionBitWidth);
       }
-      if (Candidate.ReductionBitWidth < 8 && Candidate.ReductionBitWidth > 1)
-        Candidate.ReductionBitWidth = 8;
-
-      Candidate.ReductionBitWidth = bit_ceil(Candidate.ReductionBitWidth);
     }
+    if (Candidate.ReductionBitWidth < 8 && Candidate.ReductionBitWidth > 1)
+      Candidate.ReductionBitWidth = 8;
+
+    Candidate.ReductionBitWidth = bit_ceil(Candidate.ReductionBitWidth);
   }
   bool IsTopRoot = NodeIdx == 0;
   while (NodeIdx < Candidate.VectorizableTree.size() &&
@@ -31518,26 +31583,7 @@ void BoUpSLP::computeMinimumValueSizes() {
           !IsSigned
               ? computeKnownBits(I, *DL, AC, nullptr, DT).countMaxActiveBits()
               : ComputeMaxSignificantBits(I, SimplifyQuery(*DL, DT, AC));
-      if (NumBits <= MaxBitWidth)
-        return false;
-      SmallVector<Instruction *> Worklist(1, I);
-      SmallPtrSet<Instruction *, 8> Visited;
-      int NumUsers = 0;
-      while (!Worklist.empty()) {
-        for (Instruction *UI : Worklist.pop_back_val()->users()) {
-          if (++NumUsers > UsesLimit)
-            return true;
-          if (Candidate.UserIgnoreSet.contains(UI) ||
-              !UI->getType()->isIntOrIntVectorTy() ||
-              !Visited.insert(UI).second || IsDemotedUser(UI))
-            continue;
-          if (UI->hasPoisonGeneratingAnnotations())
-            return true;
-          if (!DB->getDemandedBits(UI).isAllOnes())
-            Worklist.push_back(UI);
-        }
-      }
-      return false;
+      return NumBits > MaxBitWidth && HasUnsafePoisonUsers(I, IsDemotedUser);
     };
     if (MaxBitWidth != 0 && any_of(ToDemote, [&](unsigned Idx) {
           const TreeEntry &TE = *Candidate.VectorizableTree[Idx];
@@ -31715,11 +31761,41 @@ bool SLPVectorizerPass::runImpl(Function &F, ScalarEvolution *SE_,
   auto IsVisitable = [](BasicBlock *BB) {
     return !BB->isEHPad() && !isa<UnreachableInst>(BB->getTerminator());
   };
-  for (BasicBlock *BB : make_filter_range(POT, IsVisitable)) {
+  // The roots, gathered from the sibling loops, are the seeds of these loops,
+  // vectorized as the separate trees after the other seeds of these loops, not
+  // to preempt their wider trees. These trees may save the new roots. Many
+  // trees gather the same values, so each root is tried once.
+  SmallDenseMap<const Loop *, unsigned> PendingLoopBlocks;
+  for (BasicBlock *BB : make_filter_range(POT, IsVisitable))
+    for (const Loop *L = LI->getLoopFor(BB); L; L = L->getParentLoop())
+      ++PendingLoopBlocks[L];
+  SmallVector<std::pair<const Loop *, SmallVector<Value *>>> SiblingLoopRoots;
+  SmallDenseSet<size_t> SavedSiblingLoopRoots;
+  auto VectorizeSiblingLoopRoots = [&]() {
+    while (true) {
+      for (auto &Root : R.takeSiblingLoopRoots())
+        if (SavedSiblingLoopRoots.insert(hash_value(ArrayRef(Root.second)))
+                .second)
+          SiblingLoopRoots.push_back(std::move(Root));
+      auto *It = find_if(SiblingLoopRoots, [&](const auto &Root) {
+        return !PendingLoopBlocks.lookup(Root.first);
+      });
+      if (It == SiblingLoopRoots.end())
+        return;
+      SmallVector<Value *> VL = std::move(It->second);
+      SiblingLoopRoots.erase(It);
+      if (none_of(VL, [&](Value *V) {
+            auto *I = cast<Instruction>(V);
+            return R.isDeleted(I) || R.isScalarFallbackBlock(I->getParent());
+          }))
+        Changed |= tryToVectorizeList(VL, R, /*MaxVFOnly=*/true);
+    }
+  };
+  auto VectorizeBlock = [&](BasicBlock *BB) {
     // Skip scalar fallback blocks created by runtime alias check versioning:
     // they duplicate the original scalar code and must not be vectorized again.
     if (R.isScalarFallbackBlock(BB))
-      continue;
+      return;
 
     // Start new block - clear the list of reduction roots.
     R.clearReductionData();
@@ -31745,19 +31821,55 @@ bool SLPVectorizerPass::runImpl(Function &F, ScalarEvolution *SE_,
                         << " underlying objects.\n");
       Changed |= vectorizeGEPIndices(BB, R);
     }
-  }
+    for (const Loop *L = LI->getLoopFor(BB); L; L = L->getParentLoop())
+      --PendingLoopBlocks[L];
+    VectorizeSiblingLoopRoots();
+  };
 
   // Vectorized on their own, the FMA candidates lose the fusion with their fmul
   // operands. They are retried after all the blocks, not to preempt the trees
   // of the blocks processed later, e.g. the store chains of a loop body,
   // processed after the latch PHIs reaching the same instructions.
-  R.clearReductionData();
-  SmallSetVector<Instruction *, 8> Empty;
-  for (Instruction *I : make_filter_range(
-           FMACandidates, [&](Instruction *I) { return !R.isDeleted(I); }))
-    Changed |= tryToVectorize(I, R, Empty, /*AllowFMACandidates=*/true);
-  assert(Empty.empty() &&
-         "No new FMA candidates expected during AllowFMACandidates retry.");
+  auto VectorizeFMACandidates = [&]() {
+    R.clearReductionData();
+    SmallSetVector<Instruction *, 8> Empty;
+    for (Instruction *I : make_filter_range(
+             FMACandidates, [&](Instruction *I) { return !R.isDeleted(I); }))
+      Changed |= tryToVectorize(I, R, Empty, /*AllowFMACandidates=*/true);
+    assert(Empty.empty() &&
+           "No new FMA candidates expected during AllowFMACandidates retry.");
+    FMACandidates.clear();
+    VectorizeSiblingLoopRoots();
+  };
+  // The trees, which reach a sibling loop with a different trip count, gather
+  // its values. The producer region of such a loop, with its own FMA
+  // candidates, is visited before its consumer region, so these trees see the
+  // vectorized values of the producer loop.
+  SmallVector<SiblingLoopRegions> AllSiblingLoopRegions =
+      collectSiblingLoopRegions(*LI, *SE);
+  SmallPtrSet<BasicBlock *, 16> VisitedBlocks;
+  auto VisitBlock = [&](auto &Self, BasicBlock *BB) -> void {
+    if (!IsVisitable(BB) || !VisitedBlocks.insert(BB).second)
+      return;
+    for (SiblingLoopRegions &Regions : AllSiblingLoopRegions) {
+      if (Regions.Producer.empty() || !Regions.Consumer.test(BB->getNumber()))
+        continue;
+      // The producer region is visited once.
+      SmallBitVector Producer = std::exchange(Regions.Producer, {});
+      SmallSetVector<Instruction *, 8> OtherFMACandidates =
+          std::exchange(FMACandidates, {});
+      for (BasicBlock *ProducerBB : POT)
+        if (Producer.test(ProducerBB->getNumber()))
+          Self(Self, ProducerBB);
+      VectorizeFMACandidates();
+      FMACandidates = std::move(OtherFMACandidates);
+    }
+    VectorizeBlock(BB);
+  };
+  // Scan the blocks in the function in post order.
+  for (BasicBlock *BB : POT)
+    VisitBlock(VisitBlock, BB);
+  VectorizeFMACandidates();
 
   // Instructions with the single user require just one extract per lane, so
   // they are used as the seeds for the very last attempt, after all the other
@@ -31771,6 +31883,7 @@ bool SLPVectorizerPass::runImpl(Function &F, ScalarEvolution *SE_,
          })) {
       R.clearReductionData();
       Changed |= vectorizeOnceUsedSeeds(BB, R);
+      VectorizeSiblingLoopRoots();
     }
   }
 
@@ -34547,8 +34660,9 @@ public:
                      unsigned Pos, unsigned ReduxWidth, bool OptReusedScalars,
                      bool SameScaleFactor) const {
       if (!Phi || VectorizedTree || HasVectorizedSlices || Pos != 0 ||
-          (OptReusedScalars && SameScaleFactor) || R.isReducedBitcastRoot() ||
-          R.isReducedCmpBitcastRoot() ||
+          (OptReusedScalars && SameScaleFactor) ||
+          R.Candidate.isReducedBitcastRoot() ||
+          R.Candidate.isReducedCmpBitcastRoot() ||
           (NumCalls != 0 && !Root->getType()->isFloatingPointTy()))
         return false;
       if (!all_of(ArrayRef(Candidates).drop_front(ReduxWidth),
@@ -35434,8 +35548,9 @@ public:
 
         // Estimate cost.
         InstructionCost ReductionCost, HorVecCost = 0, RdxOpCost = 0;
-        if (RK == ReductionOrdering::Ordered || V.isReducedBitcastRoot() ||
-            V.isReducedCmpBitcastRoot())
+        if (RK == ReductionOrdering::Ordered ||
+            V.Candidate.isReducedBitcastRoot() ||
+            V.Candidate.isReducedCmpBitcastRoot())
           ReductionCost = 0;
         else
           ReductionCost = getReductionCost(
@@ -35548,8 +35663,9 @@ public:
         // Emit code to correctly handle reused reduced values, if required.
         // The roots, reduced in-tree, produce the scalar result of the or
         // reduction, which is not affected by the reused values.
-        if (OptReusedScalars && !SameScaleFactor && !V.isReducedBitcastRoot() &&
-            !V.isReducedCmpBitcastRoot()) {
+        if (OptReusedScalars && !SameScaleFactor &&
+            !V.Candidate.isReducedBitcastRoot() &&
+            !V.Candidate.isReducedCmpBitcastRoot()) {
           // The reuse counters are stored in the deduplicated candidates
           // order, but the emitted reduction vector lane order is defined by
           // the root node, which may be reordered, split or have copyable
@@ -35636,7 +35752,8 @@ public:
                 ? NarrowedLeafShifts.empty() &&
                       V.Candidate.isSignedMinBitwidthRootNode()
                 : true,
-            V.isReducedBitcastRoot() || V.isReducedCmpBitcastRoot() ||
+            V.Candidate.isReducedBitcastRoot() ||
+                V.Candidate.isReducedCmpBitcastRoot() ||
                 !VectorizedRoot->getType()->isVectorTy(),
             GroupNegated, RootCtx);
         LoopAccVectorized = UseLoopAccForm;

@@ -618,9 +618,9 @@ define <33 x i32> @concat_loads_of_fixed_stack_args(<33 x i32> %a, <33 x i32> %b
 ; RV32-NEXT:    vslideup.vi v16, v20, 4
 ; RV32-NEXT:    addi a2, a1, 60
 ; RV32-NEXT:    vsetivli zero, 1, e32, mf2, ta, ma
-; RV32-NEXT:    vle32.v v22, (a2)
-; RV32-NEXT:    addi a2, a1, 56
 ; RV32-NEXT:    vle32.v v21, (a2)
+; RV32-NEXT:    addi a2, a1, 56
+; RV32-NEXT:    vle32.v v22, (a2)
 ; RV32-NEXT:    vsetivli zero, 2, e32, mf2, ta, ma
 ; RV32-NEXT:    vslideup.vi v10, v11, 1
 ; RV32-NEXT:    vslideup.vi v8, v9, 1
@@ -663,7 +663,7 @@ define <33 x i32> @concat_loads_of_fixed_stack_args(<33 x i32> %a, <33 x i32> %b
 ; RV32-NEXT:    vsetivli zero, 1, e32, mf2, ta, ma
 ; RV32-NEXT:    vle32.v v15, (a2)
 ; RV32-NEXT:    vsetivli zero, 2, e32, mf2, ta, ma
-; RV32-NEXT:    vslideup.vi v21, v22, 1
+; RV32-NEXT:    vslideup.vi v22, v21, 1
 ; RV32-NEXT:    vslideup.vi v20, v23, 1
 ; RV32-NEXT:    addi a2, a1, 12
 ; RV32-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
@@ -672,7 +672,7 @@ define <33 x i32> @concat_loads_of_fixed_stack_args(<33 x i32> %a, <33 x i32> %b
 ; RV32-NEXT:    vle32.v v14, (a2)
 ; RV32-NEXT:    addi a2, a1, 8
 ; RV32-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
-; RV32-NEXT:    vslideup.vi v20, v21, 2
+; RV32-NEXT:    vslideup.vi v20, v22, 2
 ; RV32-NEXT:    vsetivli zero, 1, e32, mf2, ta, ma
 ; RV32-NEXT:    vle32.v v19, (a2)
 ; RV32-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
@@ -730,9 +730,9 @@ define <33 x i32> @concat_loads_of_fixed_stack_args(<33 x i32> %a, <33 x i32> %b
 ; RV64-NEXT:    vslideup.vi v16, v20, 4
 ; RV64-NEXT:    addi a2, a1, 60
 ; RV64-NEXT:    vsetivli zero, 1, e32, mf2, ta, ma
-; RV64-NEXT:    vle32.v v22, (a2)
-; RV64-NEXT:    addi a2, a1, 56
 ; RV64-NEXT:    vle32.v v21, (a2)
+; RV64-NEXT:    addi a2, a1, 56
+; RV64-NEXT:    vle32.v v22, (a2)
 ; RV64-NEXT:    vsetivli zero, 2, e32, mf2, ta, ma
 ; RV64-NEXT:    vslideup.vi v10, v11, 1
 ; RV64-NEXT:    vslideup.vi v8, v9, 1
@@ -775,7 +775,7 @@ define <33 x i32> @concat_loads_of_fixed_stack_args(<33 x i32> %a, <33 x i32> %b
 ; RV64-NEXT:    vsetivli zero, 1, e32, mf2, ta, ma
 ; RV64-NEXT:    vle32.v v15, (a2)
 ; RV64-NEXT:    vsetivli zero, 2, e32, mf2, ta, ma
-; RV64-NEXT:    vslideup.vi v21, v22, 1
+; RV64-NEXT:    vslideup.vi v22, v21, 1
 ; RV64-NEXT:    vslideup.vi v20, v23, 1
 ; RV64-NEXT:    addi a2, a1, 12
 ; RV64-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
@@ -784,7 +784,7 @@ define <33 x i32> @concat_loads_of_fixed_stack_args(<33 x i32> %a, <33 x i32> %b
 ; RV64-NEXT:    vle32.v v14, (a2)
 ; RV64-NEXT:    addi a2, a1, 8
 ; RV64-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
-; RV64-NEXT:    vslideup.vi v20, v21, 2
+; RV64-NEXT:    vslideup.vi v20, v22, 2
 ; RV64-NEXT:    vsetivli zero, 1, e32, mf2, ta, ma
 ; RV64-NEXT:    vle32.v v19, (a2)
 ; RV64-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
@@ -843,9 +843,9 @@ define <33 x i32> @concat_loads_of_fixed_stack_args(<33 x i32> %a, <33 x i32> %b
 ; ZVE64F-NEXT:    vslideup.vi v16, v20, 4
 ; ZVE64F-NEXT:    addi a2, a1, 60
 ; ZVE64F-NEXT:    vsetivli zero, 1, e32, mf2, ta, ma
-; ZVE64F-NEXT:    vle32.v v22, (a2)
-; ZVE64F-NEXT:    addi a2, a1, 56
 ; ZVE64F-NEXT:    vle32.v v21, (a2)
+; ZVE64F-NEXT:    addi a2, a1, 56
+; ZVE64F-NEXT:    vle32.v v22, (a2)
 ; ZVE64F-NEXT:    vsetivli zero, 2, e32, mf2, ta, ma
 ; ZVE64F-NEXT:    vslideup.vi v10, v11, 1
 ; ZVE64F-NEXT:    vslideup.vi v8, v9, 1
@@ -888,7 +888,7 @@ define <33 x i32> @concat_loads_of_fixed_stack_args(<33 x i32> %a, <33 x i32> %b
 ; ZVE64F-NEXT:    vsetivli zero, 1, e32, mf2, ta, ma
 ; ZVE64F-NEXT:    vle32.v v15, (a2)
 ; ZVE64F-NEXT:    vsetivli zero, 2, e32, mf2, ta, ma
-; ZVE64F-NEXT:    vslideup.vi v21, v22, 1
+; ZVE64F-NEXT:    vslideup.vi v22, v21, 1
 ; ZVE64F-NEXT:    vslideup.vi v20, v23, 1
 ; ZVE64F-NEXT:    addi a2, a1, 12
 ; ZVE64F-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
@@ -897,7 +897,7 @@ define <33 x i32> @concat_loads_of_fixed_stack_args(<33 x i32> %a, <33 x i32> %b
 ; ZVE64F-NEXT:    vle32.v v14, (a2)
 ; ZVE64F-NEXT:    addi a2, a1, 8
 ; ZVE64F-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
-; ZVE64F-NEXT:    vslideup.vi v20, v21, 2
+; ZVE64F-NEXT:    vslideup.vi v20, v22, 2
 ; ZVE64F-NEXT:    vsetivli zero, 1, e32, mf2, ta, ma
 ; ZVE64F-NEXT:    vle32.v v19, (a2)
 ; ZVE64F-NEXT:    vsetivli zero, 8, e32, m2, ta, ma

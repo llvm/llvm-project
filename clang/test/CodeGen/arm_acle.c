@@ -1980,7 +1980,7 @@ void test_atomic_store_hint_volatile(volatile int *ptr, int value) {
 // AArch64-LABEL: @test_atomic_store_hint_array_arg(
 // AArch64-NEXT:  entry:
 // AArch64-NEXT:    [[STORAGE:%.*]] = alloca [1 x i32], align 4
-// AArch64-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [1 x i32], ptr [[STORAGE]], i64 0, i64 0
+// AArch64-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[STORAGE]], i64 0
 // AArch64-NEXT:    store atomic i32 0, ptr [[ARRAYDECAY]] monotonic, align 4, !mem.cache_hint [[HINT3]]
 // AArch64-NEXT:    ret void
 //
@@ -2087,7 +2087,7 @@ aliased_int test_atomic_fetch_hint_typedef(aliased_int *ptr, const int data) {
 // AArch64-NEXT:  entry:
 // AArch64-NEXT:    [[STORAGE:%.*]] = alloca [1 x i32], align 4
 // AArch64-NEXT:    call void @llvm.memset.p0.i64(ptr align 4 [[STORAGE]], i8 0, i64 4, i1 false)
-// AArch64-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [1 x i32], ptr [[STORAGE]], i64 0, i64 0
+// AArch64-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[STORAGE]], i64 0
 // AArch64-NEXT:    [[OLD:%.*]] = atomicrmw sub ptr [[ARRAYDECAY]], i32 1 monotonic, align 4, !mem.cache_hint [[FETCH1]]
 // AArch64-NEXT:    ret i32 [[OLD]]
 //
