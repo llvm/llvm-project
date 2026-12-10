@@ -60,7 +60,7 @@ void test(Dtor *ptr) {
 // CIR:     }
 //
 // Call unsized operator delete[] with just the pointer.
-// CIR:     cir.call @_ZdaPv(%[[VOID_PTR]]) nothrow : (!cir.ptr<!void>) -> ()
+// CIR:     cir.call @_ZdaPv(%[[VOID_PTR]]) nothrow : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}) -> ()
 // CIR:   }
 
 // LLVM: define {{.*}} void @_Z4testP4Dtor
@@ -89,7 +89,7 @@ void test(Dtor *ptr) {
 // LLVM: [[LOOP_END]]:
 // LLVM:   br label %[[CALL_DELETE]]
 // LLVM: [[CALL_DELETE]]:
-// LLVM:   call void @_ZdaPv(ptr %[[ALLOC_PTR]])
+// LLVM:   call void @_ZdaPv(ptr allocptr noundef %[[ALLOC_PTR]])
 // LLVM:   br label %[[DONE]]
 // LLVM: [[DONE]]:
 // LLVM:   ret void
@@ -111,7 +111,7 @@ void test(Dtor *ptr) {
 // OGCG:   %[[DESTROY_CMP:.*]] = icmp eq ptr %[[DESTROY_ELEM]], %[[PTR]]
 // OGCG:   br i1 %[[DESTROY_CMP]], label %[[DESTROY_DONE]], label %[[DESTROY_BODY]]
 // OGCG: [[DESTROY_DONE]]:
-// OGCG:   call void @_ZdaPv(ptr {{.*}} %[[ALLOC_PTR]])
+// OGCG:   call void @_ZdaPv(ptr allocptr noundef %[[ALLOC_PTR]])
 // OGCG:   br label %[[DELETE_END]]
 // OGCG: [[DELETE_END]]:
 // OGCG:   ret void
