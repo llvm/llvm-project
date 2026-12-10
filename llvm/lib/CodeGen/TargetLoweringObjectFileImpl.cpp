@@ -15,6 +15,7 @@
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Analysis/StaticDataProfileInfo.h"
 #include "llvm/BinaryFormat/COFF.h"
@@ -22,6 +23,7 @@
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/BinaryFormat/GOFF.h"
 #include "llvm/BinaryFormat/MachO.h"
+#include "llvm/BinaryFormat/ODRHash.h"
 #include "llvm/BinaryFormat/Wasm.h"
 #include "llvm/CodeGen/BasicBlockSectionUtils.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
@@ -65,6 +67,7 @@
 #include "llvm/Support/Base64.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/CodeGen.h"
+#include "llvm/Support/Compression.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/Format.h"
 #include "llvm/Support/Path.h"
@@ -319,6 +322,91 @@ void TargetLoweringObjectFileELF::initialize(MCContext &Ctx,
 void TargetLoweringObjectFileELF::emitModuleMetadata(MCStreamer &Streamer,
                                                      const Module &M) const {
   auto &C = getContext();
+
+  for (auto Mode :
+       {odr::HashMode::TypeLayout, odr::HashMode::FullDefinition}) {
+    auto *ODRTables = M.getNamedMetadata(Mode == odr::HashMode::TypeLayout
+                                             ? "llvm.odrtab"
+                                             : "llvm.odrtab.full");
+    if (!ODRTables)
+      continue;
+    bool Compressed = compression::zlib::isAvailable();
+    bool Is64 = C.getAsmInfo().getCodePointerSize() == 8;
+    uint64_t Flags =
+        odr::sectionFlags(Mode) | (Compressed ? ELF::SHF_COMPRESSED : 0);
+    Streamer.switchSection(C.getELFSection(
+        ".llvm.odr", ELF::SHT_LLVM_ODRTAB, Flags, 0, "", false,
+        Mode == odr::HashMode::TypeLayout ? 1 : 2, nullptr));
+
+    StringMap<SmallVector<unsigned, 4>> OdrFileMap;
+    for (unsigned I = 0; I < ODRTables->getNumOperands(); ++I) {
+      MDNode *Table = ODRTables->getOperand(I);
+      StringRef Filename = cast<MDString>(Table->getOperand(1))->getString();
+      OdrFileMap[Filename].push_back(I);
+    }
+
+    auto write32be = [](uint32_t Val, SmallVectorImpl<uint8_t> &Buf) {
+      Buf.push_back((Val >> 24) & 0xFF);
+      Buf.push_back((Val >> 16) & 0xFF);
+      Buf.push_back((Val >> 8) & 0xFF);
+      Buf.push_back(Val & 0xFF);
+    };
+
+    SmallVector<uint8_t, 0> OdrTabData;
+    write32be(OdrFileMap.size(), OdrTabData);
+    for (const auto &It : OdrFileMap) {
+      StringRef Filename = It.getKey();
+      write32be(Filename.size(), OdrTabData);
+      OdrTabData.append(reinterpret_cast<const uint8_t *>(Filename.data()),
+                        reinterpret_cast<const uint8_t *>(Filename.data()) +
+                            Filename.size());
+      const auto &Indexes = It.getValue();
+      write32be(Indexes.size(), OdrTabData);
+      for (unsigned I : Indexes) {
+        MDNode *Table = ODRTables->getOperand(I);
+        write32be(mdconst::dyn_extract<ConstantInt>(Table->getOperand(2))
+                      ->getZExtValue(),
+                  OdrTabData);
+        write32be(mdconst::dyn_extract<ConstantInt>(Table->getOperand(3))
+                      ->getZExtValue(),
+                  OdrTabData);
+        StringRef Sym = cast<MDString>(Table->getOperand(0))->getString();
+        write32be(Sym.size(), OdrTabData);
+        OdrTabData.append(reinterpret_cast<const uint8_t *>(Sym.data()),
+                          reinterpret_cast<const uint8_t *>(Sym.data()) +
+                              Sym.size());
+        StringRef Name = Table->getNumOperands() > 4
+                             ? cast<MDString>(Table->getOperand(4))->getString()
+                             : (Sym.starts_with("_ZTS") ? StringRef() : Sym);
+        SmallString<128> SymbolName;
+        if (!Name.empty())
+          Mangler::getNameWithPrefix(SymbolName, Name, M.getDataLayout());
+        write32be(SymbolName.size(), OdrTabData);
+        OdrTabData.append(SymbolName.begin(), SymbolName.end());
+      }
+    }
+    if (Compressed) {
+      SmallVector<uint8_t, 0> OdrTabDeflated;
+      compression::zlib::compress(OdrTabData, OdrTabDeflated);
+      Streamer.emitValueToAlignment(Align(Is64 ? 8 : 4));
+      Streamer.emitInt32(ELF::ELFCOMPRESS_ZLIB);
+      if (Is64) {
+        Streamer.emitInt32(0);
+        Streamer.emitInt64(OdrTabData.size());
+        Streamer.emitInt64(1);
+      } else {
+        Streamer.emitInt32(OdrTabData.size());
+        Streamer.emitInt32(1);
+      }
+      Streamer.emitBinaryData(
+          StringRef(reinterpret_cast<const char *>(OdrTabDeflated.data()),
+                    OdrTabDeflated.size()));
+    } else {
+      Streamer.emitBinaryData(
+          StringRef(reinterpret_cast<const char *>(OdrTabData.data()),
+                    OdrTabData.size()));
+    }
+  }
 
   emitLinkerDirectives(Streamer, M);
 
