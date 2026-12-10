@@ -2542,8 +2542,9 @@ bool LSRInstance::OptimizeLoopTermCondToPointer(ICmpInst *Cond,
     Pred = ICmpInst::getSwappedPredicate(Pred);
   Pred = ICmpInst::getSignedPredicate(Pred);
 
-  // Preserve post-index addressing and GPU exits.
-  if (AMK == TTI::AMK_PostIndexed || TTI.hasBranchDivergence())
+  // Preserve post-index addressing, hardware loops and GPU exits.
+  if (AMK == TTI::AMK_PostIndexed || HardwareLoopProfitable ||
+      TTI.hasBranchDivergence())
     return false;
 
   // Use the last address only with a single latch exit.
