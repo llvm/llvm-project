@@ -1989,6 +1989,12 @@ Instruction *InstCombinerImpl::visitAdd(BinaryOperator &I) {
         Builder.CreateIntrinsic(Intrinsic::umax, {I.getType()}, {A, B}));
   }
 
+  // trunc(ctpop(A)) + trunc(ctpop(B)) => trunc(ctpop(A) + ctpop(B))
+  if (match(LHS, m_OneUse(m_Trunc(m_Value(A, m_Ctpop(m_Value()))))) &&
+      match(RHS, m_OneUse(m_Trunc(m_Value(B, m_Ctpop(m_Value()))))) &&
+      A->getType() == B->getType())
+    return new TruncInst(Builder.CreateAdd(A, B), I.getType());
+
   // ctpop(A >> C) + ctpop(A & M) --> ctpop(A & (M | (-1 << C))) if M < (1 << C)
   const APInt *C, *M;
   if (match(&I, m_c_Add(m_OneUse(m_Ctpop(m_LShr(m_Value(A), m_APInt(C)))),
