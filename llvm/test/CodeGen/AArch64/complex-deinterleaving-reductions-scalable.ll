@@ -396,9 +396,9 @@ define %"class.std::complex" @double_complex_mul_v2f64(ptr noundef readonly capt
 ; CHECK-LABEL: double_complex_mul_v2f64:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    movi v0.2d, #0000000000000000
-; CHECK-NEXT:    movi v2.2d, #0000000000000000
-; CHECK-NEXT:    cntd x8
 ; CHECK-NEXT:    movi v1.2d, #0000000000000000
+; CHECK-NEXT:    cntd x8
+; CHECK-NEXT:    movi v2.2d, #0000000000000000
 ; CHECK-NEXT:    movi v3.2d, #0000000000000000
 ; CHECK-NEXT:    rdvl x9, #4
 ; CHECK-NEXT:    ptrue p0.d
@@ -409,20 +409,20 @@ define %"class.std::complex" @double_complex_mul_v2f64(ptr noundef readonly capt
 ; CHECK-NEXT:    add x0, x0, x9
 ; CHECK-NEXT:    ld4d { z16.d - z19.d }, p0/z, [x1]
 ; CHECK-NEXT:    add x1, x1, x9
-; CHECK-NEXT:    fmla z2.d, p0/m, z16.d, z4.d
+; CHECK-NEXT:    fmla z1.d, p0/m, z16.d, z4.d
 ; CHECK-NEXT:    fmla z0.d, p0/m, z16.d, z5.d
 ; CHECK-NEXT:    fmla z3.d, p0/m, z18.d, z6.d
-; CHECK-NEXT:    fmla z1.d, p0/m, z18.d, z7.d
-; CHECK-NEXT:    fmls z2.d, p0/m, z5.d, z17.d
+; CHECK-NEXT:    fmla z2.d, p0/m, z18.d, z7.d
+; CHECK-NEXT:    fmls z1.d, p0/m, z5.d, z17.d
 ; CHECK-NEXT:    fmla z0.d, p0/m, z17.d, z4.d
 ; CHECK-NEXT:    fmls z3.d, p0/m, z7.d, z19.d
-; CHECK-NEXT:    fmla z1.d, p0/m, z19.d, z6.d
+; CHECK-NEXT:    fmla z2.d, p0/m, z19.d, z6.d
 ; CHECK-NEXT:    b.ne .LBB4_1
 ; CHECK-NEXT:  // %bb.2: // %middle.block
-; CHECK-NEXT:    fadd z2.d, z2.d, z3.d
-; CHECK-NEXT:    fadd z1.d, z0.d, z1.d
-; CHECK-NEXT:    faddv d0, p0, z2.d
-; CHECK-NEXT:    faddv d1, p0, z1.d
+; CHECK-NEXT:    fadd z1.d, z1.d, z3.d
+; CHECK-NEXT:    fadd z2.d, z0.d, z2.d
+; CHECK-NEXT:    faddv d0, p0, z1.d
+; CHECK-NEXT:    faddv d1, p0, z2.d
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $z0
 ; CHECK-NEXT:    // kill: def $d1 killed $d1 killed $z1
 ; CHECK-NEXT:    ret

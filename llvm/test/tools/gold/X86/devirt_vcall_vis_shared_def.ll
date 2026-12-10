@@ -10,7 +10,7 @@
 ; RUN: %ld_bfd -m elf_x86_64 -plugin %llvmshlibdir/LLVMgold%shlibext \
 ; RUN:   --plugin-opt=whole-program-visibility \
 ; RUN:   --plugin-opt=save-temps \
-; RUN:   --plugin-opt=-pass-remarks=. \
+; RUN:   --plugin-opt=-pass-remarks=wholeprogramdevirt \
 ; RUN:   %t1a.o %t2a.o -o %t3a 2>&1 | FileCheck %s --check-prefix=REMARK
 ; RUN: llvm-dis %t1a.o.4.opt.bc -o - | FileCheck %s --check-prefix=CHECK-IR
 
@@ -21,7 +21,7 @@
 ; RUN: %ld_bfd -m elf_x86_64 -plugin %llvmshlibdir/LLVMgold%shlibext \
 ; RUN:   --plugin-opt=whole-program-visibility \
 ; RUN:   --plugin-opt=save-temps \
-; RUN:   --plugin-opt=-pass-remarks=. \
+; RUN:   --plugin-opt=-pass-remarks=wholeprogramdevirt \
 ; RUN:   %t1b.o %t2b.o -o %t3b 2>&1 | FileCheck %s --check-prefix=REMARK
 ; RUN: llvm-dis %t1b.o.4.opt.bc -o - | FileCheck %s --check-prefix=CHECK-IR
 
@@ -31,7 +31,7 @@
 ; RUN: %ld_bfd -m elf_x86_64 -plugin %llvmshlibdir/LLVMgold%shlibext \
 ; RUN:   --plugin-opt=whole-program-visibility \
 ; RUN:   --plugin-opt=save-temps \
-; RUN:   --plugin-opt=-pass-remarks=. \
+; RUN:   --plugin-opt=-pass-remarks=wholeprogramdevirt \
 ; RUN:   %t1c.o %t2c.o -o %t3c 2>&1 | FileCheck %s --check-prefix=REMARK
 ; RUN: llvm-dis %t3c.0.4.opt.bc -o - | FileCheck %s --check-prefix=CHECK-IR
 
@@ -45,7 +45,7 @@
 ;; Index based WPD
 ; RUN: %ld_bfd -m elf_x86_64 -plugin %llvmshlibdir/LLVMgold%shlibext \
 ; RUN:   --plugin-opt=whole-program-visibility \
-; RUN:   --plugin-opt=-pass-remarks=. \
+; RUN:   --plugin-opt=-pass-remarks=wholeprogramdevirt \
 ; RUN:   %t1a.o %t.so -o %t4a \
 ; RUN:   --export-dynamic 2>&1 | count 0
 
@@ -53,7 +53,7 @@
 ; RUN: opt --thinlto-bc --thinlto-split-lto-unit -o %t4.o %s
 ; RUN: %ld_bfd -m elf_x86_64 -plugin %llvmshlibdir/LLVMgold%shlibext \
 ; RUN:   --plugin-opt=whole-program-visibility \
-; RUN:   --plugin-opt=-pass-remarks=. \
+; RUN:   --plugin-opt=-pass-remarks=wholeprogramdevirt \
 ; RUN:   %t1b.o %t.so -o %t4b \
 ; RUN:   --export-dynamic 2>&1 | count 0
 
@@ -61,7 +61,7 @@
 ; RUN: opt -o %t4.o %s
 ; RUN: %ld_bfd -m elf_x86_64 -plugin %llvmshlibdir/LLVMgold%shlibext \
 ; RUN:   --plugin-opt=whole-program-visibility \
-; RUN:   --plugin-opt=-pass-remarks=. \
+; RUN:   --plugin-opt=-pass-remarks=wholeprogramdevirt \
 ; RUN:   %t1c.o %t.so -o %t4c \
 ; RUN:   --export-dynamic 2>&1 | count 0
 
