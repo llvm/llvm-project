@@ -35,8 +35,7 @@ struct Pownbf16Checker : public virtual LIBC_NAMESPACE::testing::Test {
     do {
       bfloat16 x = FPBits(bits).get_val();
       for (intmax_t n : EXPONENTS) {
-        // Adjust input struct & Operation::Pown to match MPFRUtils.h
-        mpfr::BinaryInput<bfloat16, intmax_t> input{x, n};
+        mpfr::BinaryInputFloatInt<bfloat16, intmax_t> input{x, n};
         bool correct = TEST_MPFR_MATCH_ROUNDING_SILENTLY(
             mpfr::Operation::Pown, input, LIBC_NAMESPACE::pownbf16(x, n), 0.5,
             rounding);
