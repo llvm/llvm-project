@@ -329,6 +329,9 @@ divl (%rax)
 divq %rcx
 divq (%rax)
 
+endbr32
+endbr64
+
 enter $7, $4095
 
 idivb %dil
@@ -411,6 +414,10 @@ lodsq
 loop 0
 loope 0
 loopne 0
+
+movw (%rax), %ds
+movl %eax, %ds
+movq %rax, %ds
 
 movsb
 movsw
@@ -1329,6 +1336,8 @@ xorq (%rax), %rdi
 # CHECK-NEXT:  11     33    9.00    *             U     divl	(%rax)
 # CHECK-NEXT:  36     94    21.00                 U     divq	%rcx
 # CHECK-NEXT:  37     99    21.00   *             U     divq	(%rax)
+# CHECK-NEXT:  1      1     0.25                  U     endbr32
+# CHECK-NEXT:  1      1     0.25                  U     endbr64
 # CHECK-NEXT:  1      100   0.25                  U     enter	$7, $4095
 # CHECK-NEXT:  9      24    8.00                  U     idivb	%dil
 # CHECK-NEXT:  10     29    8.00    *             U     idivb	(%rax)
@@ -1397,6 +1406,9 @@ xorq (%rax), %rdi
 # CHECK-NEXT:  7      7     2.00                  U     loop	0
 # CHECK-NEXT:  11     11    2.75                  U     loope	0
 # CHECK-NEXT:  11     11    2.75                  U     loopne	0
+# CHECK-NEXT:  1      1     0.25    *             U     movw	(%rax), %ds
+# CHECK-NEXT:  1      1     0.25                  U     movl	%eax, %ds
+# CHECK-NEXT:  1      1     0.25                  U     movq	%rax, %ds
 # CHECK-NEXT:  5      4     1.00    *      *      U     movsb	(%rsi), %es:(%rdi)
 # CHECK-NEXT:  5      4     1.00    *      *      U     movsw	(%rsi), %es:(%rdi)
 # CHECK-NEXT:  5      4     1.00    *      *      U     movsl	(%rsi), %es:(%rdi)
@@ -1962,7 +1974,7 @@ xorq (%rax), %rdi
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]
-# CHECK-NEXT: 192.00  -     674.58 424.58 371.50 371.50 331.00 327.58 696.25 123.00
+# CHECK-NEXT: 192.00  -     675.33 425.33 371.50 371.50 331.00 328.33 697.00 123.00
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    Instructions:
@@ -2261,6 +2273,8 @@ xorq (%rax), %rdi
 # CHECK-NEXT: 9.00    -     3.25   2.75   0.50   0.50    -     2.75   1.25    -     divl	(%rax)
 # CHECK-NEXT: 21.00   -     11.67  6.67    -      -      -     6.67   7.00    -     divq	%rcx
 # CHECK-NEXT: 21.00   -     11.67  6.67   0.50   0.50    -     6.67   7.00    -     divq	(%rax)
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     endbr32
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -      -     endbr64
 # CHECK-NEXT:  -      -     0.25   0.25    -      -      -     0.25   0.25    -     enter	$7, $4095
 # CHECK-NEXT: 8.00    -     2.75   2.75    -      -      -     2.75   0.75    -     idivb	%dil
 # CHECK-NEXT: 8.00    -     2.75   2.75   0.50   0.50    -     2.75   0.75    -     idivb	(%rax)
@@ -2329,6 +2343,9 @@ xorq (%rax), %rdi
 # CHECK-NEXT:  -      -     1.50   1.00    -      -      -     1.00   3.50    -     loop	0
 # CHECK-NEXT:  -      -     3.25   2.25    -      -      -     2.25   3.25    -     loope	0
 # CHECK-NEXT:  -      -     3.25   2.25    -      -      -     2.25   3.25    -     loopne	0
+# CHECK-NEXT:  -      -     0.25   0.25    -      -      -     0.25   0.25    -     movw	(%rax), %ds
+# CHECK-NEXT:  -      -     0.25   0.25    -      -      -     0.25   0.25    -     movl	%eax, %ds
+# CHECK-NEXT:  -      -     0.25   0.25    -      -      -     0.25   0.25    -     movq	%rax, %ds
 # CHECK-NEXT:  -      -     0.50   0.50   1.00   1.00   1.00   0.50   0.50    -     movsb	(%rsi), %es:(%rdi)
 # CHECK-NEXT:  -      -     0.50   0.50   1.00   1.00   1.00   0.50   0.50    -     movsw	(%rsi), %es:(%rdi)
 # CHECK-NEXT:  -      -     0.50   0.50   1.00   1.00   1.00   0.50   0.50    -     movsl	(%rsi), %es:(%rdi)

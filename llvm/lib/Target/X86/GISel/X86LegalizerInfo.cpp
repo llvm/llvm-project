@@ -15,6 +15,7 @@
 #include "X86TargetMachine.h"
 #include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
 #include "llvm/CodeGen/GlobalISel/LegalizerHelper.h"
+#include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
 #include "llvm/CodeGen/MachineConstantPool.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
@@ -25,6 +26,7 @@
 #include "llvm/IR/Type.h"
 
 using namespace llvm;
+using namespace MIPatternMatch;
 using namespace TargetOpcode;
 using namespace LegalizeActions;
 using namespace LegalityPredicates;
@@ -48,8 +50,10 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
   bool HasPOPCNT = Subtarget.hasPOPCNT();
   bool HasLZCNT = Subtarget.hasLZCNT();
   bool HasBMI = Subtarget.hasBMI();
+  bool HasVPOPCNTDQ = Subtarget.hasVPOPCNTDQ();
+  bool HasBITALG = Subtarget.hasBITALG();
 
-  const LLT p0 = LLT::pointer(0, TM.getPointerSizeInBits(0));
+  const LLT p0 = LLT::pointer(0, Subtarget.isTarget64BitLP64() ? 64 : 32);
   const LLT s1 = LLT::scalar(1);
   const LLT s8 = LLT::scalar(8);
   const LLT s16 = LLT::scalar(16);
@@ -284,9 +288,27 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
       .clampScalar(0, s32, sMaxScalar);
 
   // popcount
+  // Vector forms are only legal when a VPOPCNT instruction is available.
+  // 128-bit and 256-bit forms only need the instruction feature itself: for
+  // subtargets without VLX, the avx512_unary_lowering patterns in
+  // X86InstrAVX512.td widen them to the 512-bit instruction. Other vector
+  // queries intentionally match no rule here and are reported as unsupported
+  // rather than falling through to the scalar-only rules below.
   getActionDefinitionsBuilder(G_CTPOP)
       .legalFor(HasPOPCNT, {{s16, s16}, {s32, s32}})
       .legalFor(HasPOPCNT && Is64Bit, {{s64, s64}})
+      .legalFor(HasVPOPCNTDQ, {{v4s32, v4s32},
+                               {v8s32, v8s32},
+                               {v16s32, v16s32},
+                               {v2s64, v2s64},
+                               {v4s64, v4s64},
+                               {v8s64, v8s64}})
+      .legalFor(HasBITALG, {{v16s8, v16s8},
+                            {v32s8, v32s8},
+                            {v64s8, v64s8},
+                            {v8s16, v8s16},
+                            {v16s16, v16s16},
+                            {v32s16, v32s16}})
       .widenScalarToNextPow2(1, /*Min=*/16)
       .clampScalar(1, s16, sMaxScalar)
       .scalarSameSizeAs(0, 1);
@@ -625,7 +647,6 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
   getActionDefinitionsBuilder({G_TRAP, G_DEBUGTRAP, G_UBSANTRAP}).alwaysLegal();
   getActionDefinitionsBuilder(G_INVOKE_REGION_START).alwaysLegal();
 
-  getLegacyLegalizerInfo().computeTables();
   verify(*STI.getInstrInfo());
 }
 
@@ -930,12 +951,12 @@ bool X86LegalizerInfo::legalizeSETROUNDING(MachineInstr &MI,
       MIRBuilder.buildAnd(s16, CWD16, MIRBuilder.buildConstant(s16, 0xf3ff));
 
   // Check if Src is a constant
-  auto *SrcDef = MRI.getVRegDef(Src);
   Register RMBits;
   Register MXCSRRMBits;
 
-  if (SrcDef && SrcDef->getOpcode() == TargetOpcode::G_CONSTANT) {
-    uint64_t RM = getIConstantFromReg(Src, MRI).getZExtValue();
+  APInt SrcCst;
+  if (mi_match(Src, MRI, m_ICst(SrcCst))) {
+    uint64_t RM = SrcCst.getZExtValue();
     int FieldVal = X86::getRoundingModeX86(RM);
 
     if (FieldVal == X86::rmInvalid) {

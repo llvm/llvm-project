@@ -9,6 +9,7 @@
 #ifndef LLVM_LIB_TARGET_X86_X86ASMPRINTER_H
 #define LLVM_LIB_TARGET_X86_X86ASMPRINTER_H
 
+#include "llvm/ADT/MapVector.h"
 #include "llvm/CodeGen/AsmPrinter.h"
 #include "llvm/CodeGen/FaultMaps.h"
 #include "llvm/CodeGen/StackMaps.h"
@@ -55,7 +56,7 @@ private:
     MCSymbol *CalleeSymbol;
     ImportCallKind Kind;
   };
-  DenseMap<MCSection *, std::vector<ImportCallInfo>>
+  MapVector<MCSection *, std::vector<ImportCallInfo>>
       SectionToImportedFunctionCalls;
 
   // This utility class tracks the length of a stackmap instruction's 'shadow'.
@@ -202,11 +203,11 @@ public:
   }
 
   std::function<ProfileSummaryInfo *(Module &)> GetPSI;
-  std::function<StaticDataProfileInfo *(Module &)> GetSDPI;
+  std::function<const StaticDataProfileInfo *(Module &)> GetSDPI;
 };
 
 class X86AsmPrinterBeginPass
-    : public OptionalPassInfoMixin<X86AsmPrinterBeginPass> {
+    : public RequiredPassInfoMixin<X86AsmPrinterBeginPass> {
 public:
   PreservedAnalyses run(Module &M, ModuleAnalysisManager &MAM);
 };
@@ -219,7 +220,7 @@ public:
 };
 
 class X86AsmPrinterEndPass
-    : public OptionalPassInfoMixin<X86AsmPrinterEndPass> {
+    : public RequiredPassInfoMixin<X86AsmPrinterEndPass> {
 public:
   PreservedAnalyses run(Module &M, ModuleAnalysisManager &MAM);
 };

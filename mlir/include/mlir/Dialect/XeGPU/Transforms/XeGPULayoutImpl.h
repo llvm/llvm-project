@@ -11,14 +11,13 @@
 
 #include "mlir/Dialect/XeGPU/IR/XeGPU.h"
 #include "mlir/Dialect/XeGPU/Utils/XeGPUUtils.h"
-#include "mlir/Dialect/XeGPU/uArch/IntelGpuXe2.h"
+#include "mlir/Dialect/XeGPU/uArch/uArchCommon.h"
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/OpDefinition.h"
 #include "mlir/Interfaces/ControlFlowInterfaces.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
 
 namespace mlir {
-
 class VectorType;
 class OpOperand;
 class OpResult;
@@ -34,24 +33,88 @@ class TensorDescType;
 } // namespace xegpu
 
 namespace xegpu {
-
 LogicalResult propagateLayouts(OpBuilder &builder, Operation *target,
                                LayoutKind layoutKind, unsigned indexBitWidth,
                                bool printOnly = false);
 
 LogicalResult resolveLayoutConflicts(Operation *target);
 
+/// Replace layout conversions of cheap producer chains by recomputation.
+void rematerializeConversionSources(OpBuilder &builder, Operation *target);
+
+/// Sink `xegpu.convert_layout` ops past the elementwise operations they feed,
+/// so that an elementwise op runs in the coarser layout.
+void sinkElementwiseConversions(OpBuilder &builder, Operation *target);
+
 /// Callable returning the propagated layout for a given Value, used by the
 /// layout-propagation helpers below.
 using GetLayoutFnTy = llvm::function_ref<DistributeLayoutAttr(Value)>;
 
+/// The region helpers below choose layouts and pass each one to a callback;
+/// the caller decides when it reaches the IR. Layout recovery writes it at
+/// once; layout propagation keeps it and writes it after its walk.
+///
+/// Called with the layout chosen for a use, which ends up as the operand's
+/// temporary layout (layout_operand_N). A null layout means none was chosen.
+using SetOperandLayoutFnTy =
+    llvm::function_ref<void(OpOperand &, DistributeLayoutAttr)>;
+/// Called with the layout chosen for a tensor_desc region argument (e.g. an
+/// scf.for iter_arg), which ends up in the argument's type.
+using SetTDescArgLayoutFnTy =
+    llvm::function_ref<void(BlockArgument, DistributeLayoutAttr)>;
+
 /// Propagate layouts from a region branch op's region entry block arguments
 /// back to its init operands. The block argument's layout is obtained via
-/// `getLayoutOfValue`; the matching layout is then recorded on each init
-/// operand that flows into that block argument (e.g. scf.for's iter_args
-/// inits), and on tensor descriptor block argument types.
-LogicalResult propagateRegionArgsToInits(RegionBranchOpInterface regionOp,
-                                         GetLayoutFnTy getLayoutOfValue);
+/// `getLayoutOfValue`; the matching layout is then recorded, via
+/// `setOperandLayout`, on each init operand that flows into that block
+/// argument (e.g. scf.for's iter_args inits), and, via
+/// `setTDescArgLayout`, for tensor descriptor block arguments.
+LogicalResult
+propagateRegionArgsToInits(RegionBranchOpInterface regionOp,
+                           GetLayoutFnTy getLayoutOfValue,
+                           SetOperandLayoutFnTy setOperandLayout,
+                           SetTDescArgLayoutFnTy setTDescArgLayout);
+
+/// Propagate layouts to the operands of a region branch terminator: each
+/// operand gets, via `getLayoutOfValue`, the layout of the region argument it
+/// feeds, or else of the region result it feeds, recorded via
+/// `setOperandLayout`.
+void propagateRegionResultsToYieldOperands(
+    RegionBranchTerminatorOpInterface terminator,
+    GetLayoutFnTy getLayoutOfValue, SetOperandLayoutFnTy setOperandLayout);
+
+/// Callbacks for walkBackward.
+class BackwardLayoutVisitor {
+public:
+  virtual ~BackwardLayoutVisitor() = default;
+  /// A terminator forwarding values between regions or to their parent op.
+  virtual void
+  visitTerminator(RegionBranchTerminatorOpInterface terminator) = 0;
+  /// A region branch op (e.g. scf.for), visited after all of its regions.
+  virtual void visitRegionOp(RegionBranchOpInterface regionOp) = 0;
+  /// Any other op.
+  virtual void visitRegularOp(Operation *op) = 0;
+  /// Called after visitRegionOp. Return true when a region argument of
+  /// `regionOp` now has a requested layout that differs from the layout the
+  /// terminator feeding it gave its operand.
+  virtual bool shouldRevisitRegions(RegionBranchOpInterface regionOp) {
+    return false;
+  }
+};
+
+/// Walk function bodies under `root` in CFG post-order, visiting ops within
+/// each block back to front and nested regions before their parent op.
+///
+/// Region successors are visited before predecessors where possible. To
+/// break cycles, prefer a region that exits to the parent op; this visits
+/// scf.while's before region before its after region. The only consumers
+/// visited after the producer of their value are those across a loop back
+/// edge (scf.for's yield -> iter_args) and, for scf.while, the uses in its
+/// after region of what scf.condition passes on. A visitor can ask for the
+/// regions of a region op to be walked again (shouldRevisitRegions) once such
+/// a consumer has been seen; this happens at most once more than the number of
+/// region arguments of the op, per visit of the op.
+void walkBackward(Operation *root, BackwardLayoutVisitor &visitor);
 
 /// Attach layout attributes to all vector-type operands of operations within
 /// the given operation's nested region. Reports an error if any vector operand
@@ -82,6 +145,20 @@ dropSgLayoutAndDataOnAttrs(ArrayRef<NamedAttribute> attrs);
 /// Updates the NamedAttribute sequence by dropping inst-data information from
 /// any DistributeLayoutAttr found.
 SmallVector<NamedAttribute> dropInstDataOnAttrs(ArrayRef<NamedAttribute> attrs);
+
+/// Drops inst-data information from DistributeLayoutAttrs stored as inherent
+/// attributes on the operation.
+void dropInstDataOnInherentAttrs(Operation *op);
+
+//===----------------------------------------------------------------------===//
+// Backward layout inference (result layout -> source layout)
+//===----------------------------------------------------------------------===//
+//
+// The infer*SourceLayout helpers below derive the layout of an operation's
+// source operand from the layout of its result. They are the layout rules
+// that the per-op propagation functions of the backward layout propagation
+// apply; it flows layouts from anchor ops (dpas, store_nd, ...) back to their
+// producers.
 
 /// Infers the source layout attribute for a broadcast operation given the
 /// result layout attribute, result shape, and source shape.
@@ -147,17 +224,55 @@ DistributeLayoutAttr inferExtractSourceLayout(DistributeLayoutAttr resLayout,
                                               ArrayRef<int64_t> resShape,
                                               ArrayRef<int64_t> srcShape);
 
-/// Infers the layout attribute for mask and offset operand for Chunked load
-/// and store, given the anchor layout attribute for the value being load/store.
-DistributeLayoutAttr
-inferMaskOffsetLayoutForScatterIO(DistributeLayoutAttr payloadLayout,
-                                  int chunkSize);
-
 /// Infers the source layout attribute for an operand using result layout
 /// attribute
 DistributeLayoutAttr
 inferSourceLayoutFromResultForNonAnchorOp(OpOperand &operand,
                                           DistributeLayoutAttr resLayout);
+
+//===----------------------------------------------------------------------===//
+// Forward layout inference (source layout -> result layout)
+//===----------------------------------------------------------------------===//
+//
+// The infer*ResultLayout helpers below are the forward counterparts of the
+// infer*SourceLayout helpers above: given the layout of an operation's source
+// operand they derive the layout of its result. They are used by the local
+// forward-fill step in XeGPUPropagateLayout that assigns layouts to values not
+// reached by the backward propagation analysis (e.g. loop-carried values whose
+// only consumer is the next iteration).
+
+/// Infers the result layout attribute for a transpose operation given the
+/// source layout attribute and permutation. Inverse of
+/// inferTransposeSourceLayout.
+DistributeLayoutAttr inferTransposeResultLayout(DistributeLayoutAttr srcLayout,
+                                                ArrayRef<int64_t> permutation);
+
+/// Infers the result layout attribute for a shape cast operation given the
+/// source layout attribute, source shape, and result shape. Inverse of
+/// inferShapeCastSourceLayout. Returns nullptr for shape-cast patterns whose
+/// forward direction is ambiguous (e.g. unit-dim expansion).
+DistributeLayoutAttr inferShapeCastResultLayout(DistributeLayoutAttr srcLayout,
+                                                ArrayRef<int64_t> srcShape,
+                                                ArrayRef<int64_t> resShape);
+
+/// Infers the result layout attribute for a non-anchor operation from the
+/// layouts of its source operands (the forward counterpart of
+/// inferSourceLayoutFromResultForNonAnchorOp). `operandLayouts` is indexed by
+/// operand number; entries may be null for operands without a known layout.
+/// Returns nullptr when no forward rule applies (the result is then left
+/// un-laid-out).
+DistributeLayoutAttr inferResultLayoutFromSourceForNonAnchorOp(
+    Operation *op, ArrayRef<DistributeLayoutAttr> operandLayouts);
+
+/// Note on the `consumerLayout` argument used by the consumer-driven setup* /
+/// complete* helpers below:
+///
+/// Layout propagation visits a producer after its consumers, in one backward
+/// scan. The `consumerLayout` passed to these helpers is the layout requested
+/// by the nearest consumer, or null if none requests one. They do not pick
+/// among or merge several consumers' layouts; an inconsistent consumer is
+/// reconciled afterwards by `ResolveLayoutConflicts`, which inserts a
+/// `convert_layout` on that edge.
 
 /// Sets up layout for Multi-Reduction operations by creating a SliceAttr for
 /// the result.
@@ -200,6 +315,46 @@ DistributeLayoutAttr setupInterleaveResultLayout(
     LayoutKind layoutKind, VectorType srcVectorTy, VectorType resVectorTy,
     DistributeLayoutAttr consumerLayout, const uArch::uArch *uArch);
 
+/// Sets up the result layout for a shape cast that splits one source dim into
+/// several consecutive result dims, so that the source layout can be safely
+/// derived by collapsing each split group.
+///
+/// Within a group, the leading dims the lanes do not split and the first dim
+/// they do split may stay partial. Every dim after that is stretched to full:
+/// lane_data becomes dim_size / lane_layout, and inst_data the dim size.
+///
+/// Example:
+///   shape_cast: vector<16x1024xf32> -> vector<16x32x32xf32>
+///   Consumer layout: inst_data = [1, 2, 8], lane_layout = [1, 2, 8],
+///                    lane_data = [1, 1, 1]
+///   Adjusted:        inst_data = [1, 2, 32], lane_layout = [1, 2, 8],
+///                    lane_data = [1, 1, 4]
+///   The adjusted layout collapses to inst_data = [1, 64],
+///   lane_layout = [1, 16], lane_data = [1, 4] on the source, whereas the
+///   unadjusted one would have collapsed to a strided inst_data = [1, 16].
+///
+/// Stretching does not guarantee the result layout is collapsible: collapsing
+/// also requires each lane to own one contiguous run of the source dim, which
+/// the consumer's lane_layout can rule out. This function checks that
+/// restriction on the stretched layout and returns nullptr when it does not
+/// hold, rejecting the consumer layout.
+///
+/// Example of a rejected layout:
+///   shape_cast: vector<16x128xf32> -> vector<16x2x4x16xf32>
+///   Consumer layout: inst_data = [1, 2, 2, 4], lane_layout = [1, 2, 2, 4],
+///                    lane_data = [1, 1, 1, 1]
+///   Adjusted:        inst_data = [1, 2, 4, 16], lane_layout = [1, 2, 2, 4],
+///                    lane_data = [1, 1, 2, 4]
+///   Each lane owns two runs of 4 elements, 16 apart, instead of the 8
+///   contiguous source elements the collapsed lane_data = [1, 8] claims.
+///
+/// Only the inst_data and lane phases are handled; a subgroup-level layout is
+/// returned unchanged.
+DistributeLayoutAttr
+setupShapeCastResultLayout(LayoutKind layoutKind, VectorType srcVectorTy,
+                           VectorType resVectorTy,
+                           DistributeLayoutAttr consumerLayout);
+
 /// Sets up the result layout for an insert strided slice operation.
 /// Creates a result layout based on the specified layout kind (InstData or
 /// Lane).
@@ -208,27 +363,106 @@ DistributeLayoutAttr setupInsertStridedSliceResultLayout(
     DistributeLayoutAttr consumerLayout, const uArch::uArch *uArch);
 
 /// Sets up the anchor layout for a load gather operation.
-DistributeLayoutAttr
-setupLoadGatherAnchorLayout(LayoutKind layoutKind, VectorType vectorTy,
-                            int chunkSize, DistributeLayoutAttr consumerLayout,
-                            const uArch::uArch *uArch);
+/// `contigChunkSize` is the per-lane contiguous run the offsets allow, from
+/// the op's `contiguity` attribute (1 when it is absent).
+/// Use a default scatter IO layout when `consumerLayout` is absent.
+/// `numSg` is needed only for that default in Subgroup mode.
+DistributeLayoutAttr setupLoadGatherAnchorLayout(
+    LayoutKind layoutKind, VectorType vectorTy, int contigChunkSize,
+    DistributeLayoutAttr consumerLayout, int numSg, const uArch::uArch *uArch);
 
 /// Sets up the anchor layout for load matrix operation.
-DistributeLayoutAttr
-setupLoadMatrixAnchorLayout(LayoutKind layoutKind, VectorType vectorTy,
-                            DistributeLayoutAttr consumerLayout,
-                            const uArch::uArch *uArch);
+/// Use a default scatter IO layout when `consumerLayout` is absent.
+/// `numSg` is needed only for that default in Subgroup mode.
+DistributeLayoutAttr setupLoadMatrixAnchorLayout(
+    LayoutKind layoutKind, VectorType vectorTy, int contigChunkSize,
+    DistributeLayoutAttr consumerLayout, int numSg, const uArch::uArch *uArch);
 
 /// Sets up the anchor layout for a store scatter operation.
+/// `contigChunkSize` is the per-lane contiguous run the offsets allow, from
+/// the op's `contiguity` attribute (1 when it is absent).
+/// `numSg` is only used for Subgroup-kind layouts.
 DistributeLayoutAttr setupStoreScatterAnchorLayout(LayoutKind layoutKind,
                                                    VectorType vectorTy,
-                                                   int chunkSize,
+                                                   int contigChunkSize,
+                                                   int numSg,
                                                    const uArch::uArch *uArch);
 
 /// Sets up the anchor layout for a store matrix operation.
+/// `numSg` is only used for Subgroup-kind layouts.
 DistributeLayoutAttr setupStoreMatrixAnchorLayout(LayoutKind layoutKind,
                                                   VectorType vectorTy,
+                                                  int contigChunkSize,
+                                                  int numSg,
                                                   const uArch::uArch *uArch);
+
+/// If the consumer layout has only inst_data (no lane_layout/lane_data),
+/// completes it by running the corresponding scatter-style Lane-kind setup
+/// rule with inst_data as the destination shape. The resulting lane info is
+/// merged with the consumer's inst_data so downstream setup* paths see a
+/// fully-populated layout.
+/// Returns the layout unchanged when it is null, has no inst_data, or already
+/// carries lane info; returns nullopt when the derived lane factorization does
+/// not divide the user's inst_data (an invalid inst_data).
+std::optional<DistributeLayoutAttr> completeScatterLoadLaneLayoutFromInstData(
+    DistributeLayoutAttr userSpecifiedLayout,
+    DistributeLayoutAttr consumerLayout, Type elemTy,
+    const xegpu::uArch::LoadGatherInstruction *uArchInstruction,
+    const int subgroupSize);
+
+/// Like completeScatterLoadLaneLayoutFromInstData, but for scatter stores
+/// (store_scatter / store_matrix). A store is a data sink: lane info is derived
+/// purely from inst_data using the uArch's StoreScatter per-lane store width,
+/// with no consumer layout to reuse.
+std::optional<DistributeLayoutAttr> completeScatterStoreLaneLayoutFromInstData(
+    DistributeLayoutAttr specifiedLayout, Type elemTy,
+    const xegpu::uArch::StoreScatterInstruction *uArchInstruction,
+    const int subgroupSize);
+
+/// Completes a user-provided 2D-block store_nd / prefetch_nd anchor that has
+/// only inst_data. These ops are data sinks, so lane info is derived purely
+/// from inst_data using the shared BlockIOInstructionInterface; one helper
+/// serves both store_nd and prefetch_nd.
+std::optional<DistributeLayoutAttr> completeBlockStoreLaneLayoutFromInstData(
+    DistributeLayoutAttr specifiedLayout, Type elemTy,
+    const xegpu::uArch::BlockIOInstructionInterface *uArchInstruction,
+    const int subgroupSize);
+
+/// Like completeBlockStoreLaneLayoutFromInstData, but for load_nd. The consumer
+/// layout supplies the transform / transpose / packing properties; the lane
+/// factorization is recomputed from inst_data (load-side lane counts differ
+/// from the consumer's).
+std::optional<DistributeLayoutAttr> completeBlockLoadLaneLayoutFromInstData(
+    DistributeLayoutAttr specifiedLayout, DistributeLayoutAttr consumerLayout,
+    Type elemTy,
+    const xegpu::uArch::BlockIOInstructionInterface *uArchInstruction,
+    const int subgroupSize);
+
+/// Sets up the anchor layout for a store_nd operation. StoreNd does not
+/// consider a consumer layout (it is a data sink), and picks its layout from
+/// uArch block parameters. `numSg` is only used for Subgroup-kind layouts.
+DistributeLayoutAttr setupStoreNdAnchorLayout(LayoutKind layoutKind,
+                                              VectorType vectorTy, int numSg,
+                                              const uArch::uArch *uArch);
+
+/// Sets up the anchor layout for a prefetch_nd operation. PrefetchNd has no
+/// value result and thus no consumer; it picks its layout from uArch block
+/// parameters. `numSg` is only used for Subgroup-kind layouts.
+DistributeLayoutAttr setupPrefetchNdAnchorLayout(LayoutKind layoutKind,
+                                                 TensorDescType tdescTy,
+                                                 int numSg,
+                                                 const uArch::uArch *uArch);
+
+/// Sets up the anchor layout for a load_nd operation. LoadNd takes a
+/// (downstream) consumer layout and validates it against uArch constraints;
+/// when valid, the consumer's `inst_data` / `sg_layout` are honored.
+/// Otherwise defaults derived from uArch block parameters are used.
+/// Use the block load's default when `consumerLayout` is absent.
+/// `numSg` is needed only for that default in Subgroup mode.
+DistributeLayoutAttr
+setupLoadNdAnchorLayout(LayoutKind layoutKind, VectorType vectorTy,
+                        DistributeLayoutAttr consumerLayout, int numSg,
+                        const uArch::uArch *uArch);
 
 /// Sets up the anchor layouts for a dpas operands (A, B, and C/D).
 /// The numSg and consumerLayout (optional) are only used by sg layout creation.
@@ -249,19 +483,48 @@ setupDpasMxLayout(LayoutKind layoutKind, VectorType aTy, VectorType bTy,
                   DistributeLayoutAttr consumerLayout, int numSg,
                   const uArch::uArch *uArch);
 
+/// Completes user-provided DPAS A/B/C-D anchors that carry only inst_data by
+/// filling in lane_layout / lane_data derived from the operand shapes (mirrors
+/// the InstData branch of setupDpasLayout). Returns nullopt if the uArch lacks
+/// the matmul instruction.
+std::optional<std::tuple<DistributeLayoutAttr, DistributeLayoutAttr,
+                         DistributeLayoutAttr>>
+completeDpasLaneLayoutFromInstData(DistributeLayoutAttr aLayout,
+                                   DistributeLayoutAttr bLayout,
+                                   DistributeLayoutAttr cdLayout,
+                                   VectorType aTy, VectorType bTy,
+                                   VectorType cdTy, const uArch::uArch *uArch);
+
+/// Like completeDpasLaneLayoutFromInstData, but for dpas_mx: additionally
+/// re-derives the A_scale / B_scale layouts from the completed A / B layouts.
+std::optional<
+    std::tuple<DistributeLayoutAttr, DistributeLayoutAttr, DistributeLayoutAttr,
+               DistributeLayoutAttr, DistributeLayoutAttr>>
+completeDpasMxLaneLayoutFromInstData(DistributeLayoutAttr aLayout,
+                                     DistributeLayoutAttr bLayout,
+                                     DistributeLayoutAttr cdLayout,
+                                     VectorType aTy, VectorType bTy,
+                                     VectorType cdTy, VectorType aScaleTy,
+                                     VectorType bScaleTy,
+                                     const uArch::uArch *uArch);
+
 /// Gets the expected layout for a given consumer operand. This will check if
 /// the owning operation of the consumer operand is one of the special layout
 /// users and determine the expected layout accordingly.
 DistributeLayoutAttr getConsumerLayoutAt(OpOperand &operand);
 
-/// Returns true if `op` is safe and cheap to clone: it has no side effects,
-/// no regions, and all of its operands are themselves trivially
-/// rematerializable (e.g. `vector.step`, splat `arith.constant`, or
-/// `vector.create_mask` whose operands are constants).
+/// Returns true if the vector produced by `op` is cheap to recompute in any
+/// layout, i.e. `rematerialize` would succeed: a bounded chain of pure vector
+/// generators (`vector.step`, splat `arith.constant`, `vector.create_mask`,
+/// scalar `vector.broadcast`) and layout-preserving elementwise ops.
 bool isTriviallyRematerializable(Operation *op);
 
+/// Clone a bounded chain of pure vector generators and layout-preserving
+/// elementwise ops without layout attributes. Each producer is cloned once,
+/// immediately after its original; scalar operands remain shared. Return null
+/// if the chain is ineligible, without modifying the IR.
+Value rematerialize(OpBuilder &builder, Value value);
 } // namespace xegpu
-
 } // namespace mlir
 
 #endif // MLIR_DIALECT_XEGPU_UTILS_XEGPUUTILS_H_

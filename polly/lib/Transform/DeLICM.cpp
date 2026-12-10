@@ -16,6 +16,7 @@
 
 #include "polly/DeLICM.h"
 #include "polly/Options.h"
+#include "polly/ScopDetection.h"
 #include "polly/ScopInfo.h"
 #include "polly/Support/GICHelper.h"
 #include "polly/Support/ISLOStream.h"
@@ -40,7 +41,7 @@ cl::opt<int>
     DelicmMaxOps("polly-delicm-max-ops",
                  cl::desc("Maximum number of isl operations to invest for "
                           "lifetime analysis; 0=no limit"),
-                 cl::init(1000000), cl::cat(PollyCategory));
+                 cl::init(1500000), cl::cat(PollyCategory));
 
 cl::opt<bool> DelicmOverapproximateWrites(
     "polly-delicm-overapproximate-writes",
@@ -48,10 +49,19 @@ cl::opt<bool> DelicmOverapproximateWrites(
         "Do more PHI writes than necessary in order to avoid partial accesses"),
     cl::init(false), cl::Hidden, cl::cat(PollyCategory));
 
-cl::opt<bool> DelicmPartialWrites("polly-delicm-partial-writes",
-                                  cl::desc("Allow partial writes"),
-                                  cl::init(true), cl::Hidden,
-                                  cl::cat(PollyCategory));
+cl::opt<cl::boolOrDefault> DelicmPartialWrites(
+    "polly-delicm-partial-writes",
+    cl::desc("Allow partial writes (default: true; false with "
+             "-polly-optimize-for-vectorization)"),
+    cl::init(cl::boolOrDefault::BOU_UNSET), cl::Hidden, cl::cat(PollyCategory));
+
+/// Partial PHI writes become conditional stores reloaded in the next iteration,
+/// which the LoopVectorizer cannot vectorize.
+static bool allowPartialPHIWrites() {
+  if (DelicmPartialWrites != cl::boolOrDefault::BOU_UNSET)
+    return DelicmPartialWrites == cl::boolOrDefault::BOU_TRUE;
+  return !PollyOptimizeForVectorization;
+}
 
 cl::opt<bool>
     DelicmComputeKnown("polly-delicm-compute-known",
@@ -545,6 +555,13 @@ private:
   /// The number of PHIs mapped to some array element.
   int NumberOfMappedPHIScalars = 0;
 
+  /// Shared ISL operations budget guarding the expensive zone analysis
+  /// (computeZone) and the scalar-to-store collapsing (greedyCollapse). It is
+  /// constructed dormant (AutoEnter=false) and armed narrowly around each
+  /// dangerous region via IslQuotaScope, so the same budget covers both
+  /// regions without ever nesting two armed scopes.
+  IslMaxOperationsGuard MaxOpGuard;
+
   /// Determine whether two knowledges are conflicting with each other.
   ///
   /// @see Knowledge::isConflicting
@@ -573,10 +590,7 @@ private:
       // does not have the information to where it is mapped to. Only the
       // MemoryAccesses have that information, not the ScopArrayInfo.
       auto Inst = MA->getAccessInstruction();
-      for (auto User : Inst->users()) {
-        if (!isa<Instruction>(User))
-          return false;
-        auto UserInst = cast<Instruction>(User);
+      for (Instruction *UserInst : Inst->users()) {
 
         if (!S->contains(UserInst)) {
           POLLY_DEBUG(dbgs() << "    Reject because value is escaping\n");
@@ -895,7 +909,7 @@ private:
       WritesTarget = expandMapping(WritesTarget, UniverseWritesDom);
 
     auto ExpandedWritesDom = WritesTarget.domain();
-    if (!DelicmPartialWrites &&
+    if (!allowPartialPHIWrites() &&
         !UniverseWritesDom.is_subset(ExpandedWritesDom)) {
       POLLY_DEBUG(
           dbgs() << "    Reject because did not find PHI write mapping for "
@@ -1024,9 +1038,35 @@ private:
     auto TargetAccRel = getAccessRelationFor(TargetStoreMA);
 
     // { Zone[] -> DomTarget[] }
-    // For each point in time, find the next target store instance.
-    auto Target =
-        computeScalarReachingOverwrite(Schedule, TargetDom, false, true);
+    // For each point in time, find the next target store instance. This can be
+    // expensive for SCoPs with many modular/quasi-affine constraints, so bound
+    // it with the shared ISL operations budget.
+    isl::map Target;
+    {
+      IslQuotaScope MaxOpScope = MaxOpGuard.enter();
+      Target = computeScalarReachingOverwrite(Schedule, TargetDom, false, true);
+
+      if (MaxOpScope.hasQuotaExceeded()) {
+        DeLICMOutOfQuota++;
+        assert(
+            isl_ctx_last_error(IslCtx.get()) == isl_error_quota &&
+            "The only reason that these things have not been computed should "
+            "be if the max-operations limit hit");
+        POLLY_DEBUG(
+            dbgs() << "collapseScalarsToStore exceeded max_operations\n");
+        DebugLoc Begin, End;
+        getDebugLocations(getBBPairForRegion(&S->getRegion()), Begin, End);
+        OptimizationRemarkAnalysis R(DEBUG_TYPE, "OutOfQuota", Begin,
+                                     S->getEntry());
+        R << "maximal number of operations exceeded during "
+             "collapseScalarsToStore";
+        S->getFunction().getContext().diagnose(R);
+        return false;
+      }
+
+      if (Target.is_null())
+        return false;
+    }
 
     // { Zone[] -> Element[] }
     // Use the target store's write location as a suggestion to map scalars to.
@@ -1187,7 +1227,9 @@ private:
   }
 
 public:
-  DeLICMImpl(Scop *S, LoopInfo *LI) : ZoneAlgorithm("polly-delicm", S, LI) {}
+  DeLICMImpl(Scop *S, LoopInfo *LI)
+      : ZoneAlgorithm("polly-delicm", S, LI),
+        MaxOpGuard(IslCtx.get(), DelicmMaxOps, /*AutoEnter=*/false) {}
 
   /// Calculate the lifetime (definition to last use) of every array element.
   ///
@@ -1200,7 +1242,7 @@ public:
     isl::union_map EltKnown, EltWritten;
 
     {
-      IslMaxOperationsGuard MaxOpGuard(IslCtx.get(), DelicmMaxOps);
+      IslQuotaScope MaxOpScope = MaxOpGuard.enter();
 
       computeCommon();
 
@@ -1239,6 +1281,7 @@ public:
   /// the first processed element claims it.
   void greedyCollapse() {
     bool Modified = false;
+    bool MaxOpQuotaExceeded = false;
 
     for (auto &Stmt : *S) {
       for (auto *MA : Stmt) {
@@ -1334,7 +1377,13 @@ public:
         POLLY_DEBUG(dbgs() << "Analyzing target access " << MA << "\n");
         if (collapseScalarsToStore(MA))
           Modified = true;
+        else if (MaxOpGuard.hasQuotaExceeded()) {
+          MaxOpQuotaExceeded = true;
+          break;
+        }
       }
+      if (MaxOpQuotaExceeded)
+        break;
     }
 
     if (Modified)

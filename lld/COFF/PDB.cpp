@@ -72,6 +72,10 @@ public:
     // as the first "valid" string in the string table, so we do the same in
     // order to maintain as much byte-for-byte compatibility as possible.
     pdbStrTab.insert("");
+
+    // Call current_path() just once instead of once per file for perf reasons.
+    if (std::error_code ec = sys::fs::current_path(cwd))
+      fatal("failed to get current directory: " + ec.message());
   }
 
   /// Emit the basic PDB structure: initial streams, headers, etc.
@@ -153,6 +157,8 @@ private:
   DebugStringTableSubsection pdbStrTab;
 
   llvm::SmallString<128> nativePath;
+
+  llvm::SmallString<128> cwd;
 };
 
 /// Represents an unrelocated DEBUG_S_FRAMEDATA subsection.
@@ -242,7 +248,7 @@ void PDBLinker::pdbMakeAbsolute(SmallVectorImpl<char> &fileName) {
   // nonsensical path.
   if (ctx.config.pdbSourcePath.empty()) {
     sys::path::native(fileName);
-    sys::fs::make_absolute(fileName);
+    sys::path::make_absolute(cwd, fileName);
     sys::path::remove_dots(fileName, true);
     return;
   }

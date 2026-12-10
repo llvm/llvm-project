@@ -321,19 +321,30 @@ RangeSet RangeSet::Factory::getRangeSet(Range From) {
   return makePersistent(std::move(Result));
 }
 
+RangeSet RangeSet::Factory::getFullRangeSet(APSIntType Ty) {
+  for (const auto &[CachedTy, Set] : FullRangeSets)
+    if (CachedTy == Ty)
+      return Set;
+
+  RangeSet Result =
+      getRangeSet(ValueFactory.getMinValue(Ty), ValueFactory.getMaxValue(Ty));
+  FullRangeSets.emplace_back(Ty, Result.Impl);
+  return Result;
+}
+
 RangeSet RangeSet::Factory::makePersistent(ContainerType &&From) {
   llvm::FoldingSetNodeID ID;
-  void *InsertPos;
+  llvm::FoldingSetInsertToken InsertToken;
 
   From.Profile(ID);
-  ContainerType *Result = Cache.FindNodeOrInsertPos(ID, InsertPos);
+  ContainerType *Result = Cache.lookup(ID, InsertToken);
 
   if (!Result) {
     // It is cheaper to fully construct the resulting range on stack
     // and move it to the freshly allocated buffer if we don't have
     // a set like this already.
     Result = construct(std::move(From));
-    Cache.InsertNode(Result, InsertPos);
+    Cache.insert(Result, InsertToken);
   }
 
   return Result;
@@ -597,6 +608,15 @@ RangeSet RangeSet::Factory::intersect(RangeSet LHS, RangeSet RHS) {
   if (LHS.isEmpty() || RHS.isEmpty() || LHS.getMaxValue() < RHS.getMinValue() ||
       RHS.getMaxValue() < LHS.getMinValue())
     return getEmptySet();
+
+  // Shortcut: if one set is a single range covering the other set, the result
+  // is the other set.
+  if (RHS.size() == 1 && RHS.getMinValue() <= LHS.getMinValue() &&
+      LHS.getMaxValue() <= RHS.getMaxValue())
+    return LHS;
+  if (LHS.size() == 1 && LHS.getMinValue() <= RHS.getMinValue() &&
+      RHS.getMaxValue() <= LHS.getMaxValue())
+    return RHS;
 
   return intersect(*LHS.Impl, *RHS.Impl);
 }
@@ -911,7 +931,7 @@ namespace {
 ///     to produce non-trivial classes.
 ///     If, at some point, we can assume that two symbols from two distinct
 ///     classes are equal, we can merge these classes.
-class EquivalenceClass : public llvm::FoldingSetNode {
+class EquivalenceClass {
 public:
   /// Find equivalence class for the given symbol in the given state.
   [[nodiscard]] static inline EquivalenceClass find(ProgramStateRef State,
@@ -1195,6 +1215,8 @@ template <class HeadTy, class SecondTy, class... RestTy>
   return intersect(F, Second, Tail...);
 }
 
+using SymbolRangeMap = llvm::DenseMap<SymbolRef, RangeSet>;
+
 //===----------------------------------------------------------------------===//
 //                           Symbolic reasoning logic
 //===----------------------------------------------------------------------===//
@@ -1209,8 +1231,8 @@ class SymbolicRangeInferrer
 public:
   template <class SourceType>
   static RangeSet inferRange(RangeSet::Factory &F, ProgramStateRef State,
-                             SourceType Origin) {
-    SymbolicRangeInferrer Inferrer(F, State);
+                             SourceType Origin, SymbolRangeMap &Cache) {
+    SymbolicRangeInferrer Inferrer(F, State, Cache);
     return Inferrer.infer(Origin);
   }
 
@@ -1262,8 +1284,10 @@ public:
   }
 
 private:
-  SymbolicRangeInferrer(RangeSet::Factory &F, ProgramStateRef S)
-      : ValueFactory(F.getValueFactory()), RangeFactory(F), State(S) {}
+  SymbolicRangeInferrer(RangeSet::Factory &F, ProgramStateRef S,
+                        SymbolRangeMap &C)
+      : ValueFactory(F.getValueFactory()), RangeFactory(F), State(S), Cache(C) {
+  }
 
   /// Infer range information from the given integer constant.
   ///
@@ -1287,13 +1311,21 @@ private:
   }
 
   RangeSet infer(SymbolRef Sym) {
-    return intersect(RangeFactory,
-                     // Of course, we should take the constraint directly
-                     // associated with this symbol into consideration.
-                     getConstraint(State, Sym),
-                     // Apart from the Sym itself, we can infer quite a lot if
-                     // we look into subexpressions of Sym.
-                     Visit(Sym));
+    if (auto It = Cache.find(Sym); It != Cache.end())
+      return It->second;
+
+    RangeSet Result = intersect(RangeFactory,
+                                // Of course, we should take the constraint
+                                // directly associated with this symbol into
+                                // consideration.
+                                getConstraint(State, Sym),
+                                // Apart from the Sym itself, we can infer quite
+                                // a lot if we look into subexpressions of Sym.
+                                Visit(Sym));
+
+    [[maybe_unused]] bool Inserted = Cache.try_emplace(Sym, Result).second;
+    assert(Inserted);
+    return Result;
   }
 
   RangeSet infer(EquivalenceClass Class) {
@@ -1307,8 +1339,8 @@ private:
   RangeSet infer(QualType T) {
     // Lazily generate a new RangeSet representing all possible values for the
     // given symbol type.
-    RangeSet Result(RangeFactory, ValueFactory.getMinValue(T),
-                    ValueFactory.getMaxValue(T));
+    RangeSet Result =
+        RangeFactory.getFullRangeSet(ValueFactory.getAPSIntType(T));
 
     // References are known to be non-zero.
     if (T->isReferenceType())
@@ -1391,6 +1423,54 @@ private:
   template <BinaryOperator::Opcode Op>
   RangeSet VisitBinaryOperator(Range LHS, Range RHS, QualType T) {
     return infer(T);
+  }
+
+  /// Infer the range of an additive or multiplicative binary operator from the
+  /// ranges of its operands.
+  RangeSet inferFromCorners(BinaryOperator::Opcode Op, Range LHS, Range RHS,
+                            QualType T) {
+    const bool IsUnsigned = T->isUnsignedIntegerOrEnumerationType();
+
+    auto Eval = [&](const llvm::APSInt &L,
+                    const llvm::APSInt &R) -> std::optional<llvm::APSInt> {
+      bool Overflow = false;
+      llvm::APInt Result;
+      switch (Op) {
+      case BO_Add:
+        Result = IsUnsigned ? L.uadd_ov(R, Overflow) : L.sadd_ov(R, Overflow);
+        break;
+      case BO_Sub:
+        Result = IsUnsigned ? L.usub_ov(R, Overflow) : L.ssub_ov(R, Overflow);
+        break;
+      case BO_Mul:
+        Result = IsUnsigned ? L.umul_ov(R, Overflow) : L.smul_ov(R, Overflow);
+        break;
+      default:
+        llvm_unreachable("only +, - and * are handled here");
+      }
+      if (Overflow)
+        return std::nullopt;
+      return llvm::APSInt(Result, IsUnsigned);
+    };
+
+    // Fold over the four corners of the [LHS] x [RHS] rectangle, computing each
+    // one lazily and merging it into the running [Min, Max].
+    std::optional<llvm::APSInt> Min, Max;
+    for (const llvm::APSInt &L : {LHS.From(), LHS.To()}) {
+      for (const llvm::APSInt &R : {RHS.From(), RHS.To()}) {
+        std::optional<llvm::APSInt> Corner = Eval(L, R);
+        // A disengaged corner means the operation overflowed the result type,
+        // so the true result may wrap around and we cannot bound it.
+        if (!Corner.has_value())
+          return infer(T);
+        if (!Min || Corner.value() < *Min)
+          Min = Corner;
+        if (!Max || Corner.value() > *Max)
+          Max = Corner;
+      }
+    }
+    return RangeSet{RangeFactory, ValueFactory.getValue(Min.value()),
+                    ValueFactory.getValue(Max.value())};
   }
 
   /// Return a symmetrical range for the given range and type.
@@ -1624,6 +1704,7 @@ private:
   BasicValueFactory &ValueFactory;
   RangeSet::Factory &RangeFactory;
   ProgramStateRef State;
+  SymbolRangeMap &Cache;
 };
 
 //===----------------------------------------------------------------------===//
@@ -1841,6 +1922,27 @@ RangeSet SymbolicRangeInferrer::VisitBinaryOperator<BO_Rem>(Range LHS,
   return {RangeFactory, ValueFactory.getValue(Min), ValueFactory.getValue(Max)};
 }
 
+template <>
+RangeSet SymbolicRangeInferrer::VisitBinaryOperator<BO_Add>(Range LHS,
+                                                            Range RHS,
+                                                            QualType T) {
+  return inferFromCorners(BO_Add, LHS, RHS, T);
+}
+
+template <>
+RangeSet SymbolicRangeInferrer::VisitBinaryOperator<BO_Sub>(Range LHS,
+                                                            Range RHS,
+                                                            QualType T) {
+  return inferFromCorners(BO_Sub, LHS, RHS, T);
+}
+
+template <>
+RangeSet SymbolicRangeInferrer::VisitBinaryOperator<BO_Mul>(Range LHS,
+                                                            Range RHS,
+                                                            QualType T) {
+  return inferFromCorners(BO_Mul, LHS, RHS, T);
+}
+
 RangeSet SymbolicRangeInferrer::VisitBinaryOperator(RangeSet LHS,
                                                     BinaryOperator::Opcode Op,
                                                     RangeSet RHS, QualType T) {
@@ -1859,6 +1961,12 @@ RangeSet SymbolicRangeInferrer::VisitBinaryOperator(RangeSet LHS,
     return VisitBinaryOperator<BO_And>(LHS, RHS, T);
   case BO_Rem:
     return VisitBinaryOperator<BO_Rem>(LHS, RHS, T);
+  case BO_Add:
+    return VisitBinaryOperator<BO_Add>(LHS, RHS, T);
+  case BO_Sub:
+    return VisitBinaryOperator<BO_Sub>(LHS, RHS, T);
+  case BO_Mul:
+    return VisitBinaryOperator<BO_Mul>(LHS, RHS, T);
   default:
     return infer(T);
   }
@@ -1868,7 +1976,7 @@ RangeSet SymbolicRangeInferrer::VisitBinaryOperator(RangeSet LHS,
 //                  Constraint manager implementation details
 //===----------------------------------------------------------------------===//
 
-class RangeConstraintManager : public RangedConstraintManager {
+class RangeConstraintManager final : public RangedConstraintManager {
 public:
   RangeConstraintManager(ExprEngine *EE, SValBuilder &SVB)
       : RangedConstraintManager(EE, SVB), F(getBasicVals()) {}
@@ -1955,6 +2063,12 @@ public:
 private:
   mutable RangeSet::Factory F;
 
+  /// Ranges memoized for the state queried last. The ProgramStateRef keeps it
+  /// alive, so this manager must be destroyed before the state set (see the
+  /// member order in ProgramStateManager).
+  mutable ProgramStateRef RangeCacheState;
+  mutable SymbolRangeMap RangeCache;
+
   RangeSet getRange(ProgramStateRef State, SymbolRef Sym) const;
   ProgramStateRef setRange(ProgramStateRef State, SymbolRef Sym,
                            RangeSet Range);
@@ -1987,7 +2101,7 @@ private:
 /// Derived class can control which types we handle by defining methods of the
 /// following form:
 ///
-///   bool handle${SYMBOL}To${CONSTRAINT}(const SYMBOL *Sym,
+///   bool assign${SYMBOL}To${CONSTRAINT}(const SYMBOL *Sym,
 ///                                       CONSTRAINT Constraint);
 ///
 /// where SYMBOL is the type of the symbol (e.g. SymSymExpr, SymbolCast, etc.)
@@ -2149,8 +2263,9 @@ private:
       Constraints = CF.add(Constraints, Class, NewConstraint);
 
       for (EquivalenceClass DisequalClass : Class.getDisequalClasses(State)) {
+        SymbolRangeMap DiscardedCache;
         RangeSet UpdatedConstraint = SymbolicRangeInferrer::inferRange(
-            RangeFactory, State, DisequalClass);
+            RangeFactory, State, DisequalClass, DiscardedCache);
 
         UpdatedConstraint = RangeFactory.deletePoint(UpdatedConstraint, *Point);
 
@@ -2229,7 +2344,6 @@ bool ConstraintAssignor::assignSymExprToConst(const SymExpr *Sym,
   for (std::pair<EquivalenceClass, ClassSet> DisequalityEntry :
        DisequalityInfo) {
     EquivalenceClass Class = DisequalityEntry.first;
-    ClassSet DisequalClasses = DisequalityEntry.second;
     State = EquivalenceClass::simplify(Builder, RangeFactory, State, Class);
     if (!State)
       return false;
@@ -2568,9 +2682,9 @@ inline bool EquivalenceClass::addToDisequalityInfo(
   //    At the same time, the same logic does not apply to ranges.
   if (const RangeSet *SecondConstraint = Constraints.lookup(Second))
     if (const llvm::APSInt *Point = SecondConstraint->getConcreteValue()) {
-
+      SymbolRangeMap DiscardedCache;
       RangeSet FirstConstraint = SymbolicRangeInferrer::inferRange(
-          RF, State, First.getRepresentativeSymbol());
+          RF, State, First.getRepresentativeSymbol(), DiscardedCache);
 
       FirstConstraint = RF.deletePoint(FirstConstraint, *Point);
 
@@ -2910,7 +3024,6 @@ RangeConstraintManager::removeDeadBindings(ProgramStateRef State,
   SymbolSet::Factory &SetFactory = State->get_context<SymbolSet>();
 
   ConstraintRangeTy Constraints = State->get<ConstraintRange>();
-  ConstraintRangeTy NewConstraints = Constraints;
   ConstraintRangeTy::Factory &ConstraintFactory =
       State->get_context<ConstraintRange>();
 
@@ -2972,14 +3085,9 @@ RangeConstraintManager::removeDeadBindings(ProgramStateRef State,
   }
 
   // 2. We don't need to track classes for dead symbols.
-  for (std::pair<SymbolRef, EquivalenceClass> SymbolClassPair : Map) {
-    SymbolRef Sym = SymbolClassPair.first;
-
-    if (SymReaper.isDead(Sym)) {
-      ClassMapChanged = true;
-      NewMap = ClassFactory.remove(NewMap, Sym);
-    }
-  }
+  NewMap = ClassFactory.filter(
+      Map, [&](const auto &E) { return !SymReaper.isDead(E.first); });
+  ClassMapChanged = NewMap != Map;
 
   // 3. Remove dead members from classes and remove dead non-trivial classes
   //    and their constraints.
@@ -3037,7 +3145,11 @@ RangeConstraintManager::removeDeadBindings(ProgramStateRef State,
 
 RangeSet RangeConstraintManager::getRange(ProgramStateRef State,
                                           SymbolRef Sym) const {
-  return SymbolicRangeInferrer::inferRange(F, State, Sym);
+  if (RangeCacheState != State) {
+    RangeCache.clear();
+    RangeCacheState = State;
+  }
+  return SymbolicRangeInferrer::inferRange(F, State, Sym, RangeCache);
 }
 
 ProgramStateRef RangeConstraintManager::setRange(ProgramStateRef State,

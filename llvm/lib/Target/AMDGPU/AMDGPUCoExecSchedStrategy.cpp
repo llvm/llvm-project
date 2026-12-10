@@ -12,13 +12,18 @@
 //===----------------------------------------------------------------------===//
 
 #include "AMDGPUCoExecSchedStrategy.h"
+#include "AMDGPUBarrierLatency.h"
 #include "AMDGPUIGroupLP.h"
+#include "GCNHazardRecognizer.h"
 #include "llvm/Support/Debug.h"
 
 using namespace llvm;
 using namespace llvm::AMDGPU;
 
 #define DEBUG_TYPE "machine-scheduler"
+
+// Default VGPR threshold percent for coexec scheduler.
+static constexpr unsigned DefaultCoExecVGPRThresholdPercent = 100;
 
 namespace {
 
@@ -43,6 +48,124 @@ static SUnit *pickOnlyChoice(SchedBoundary &Zone) {
   return OnlyChoice;
 }
 
+/// Build MFMA co-exec rules from the first stage at which SALU, memory (DS and
+/// VMEM), VALU and the next MFMA may issue. MFMA slots are cumulative: each
+/// slot allows what the previous one did and possibly more.
+static CoExecInfo buildMFMACoExecInfo(unsigned SALU, unsigned Mem,
+                                      unsigned VALU, unsigned MFMA,
+                                      unsigned Window) {
+  assert(Window <= MaxCoExecStages && "co-execution window is too long");
+  CoExecInfo Res;
+  Res.TotalWindow = Window;
+
+  // TODO: Implement proper patterns support (for debugging purposes).
+  // Existing pattern letters are WMMA-specific and will probably be confusing
+  // if used as-is for MFMA. Inventing new MFMA-specific letters is an option,
+  // but perhaps the pattern should be instead dynamically reconstructed when
+  // needed by printing specific slots in full instead of a key for them.
+  Res.Pattern = "undefinedundefinedundefinedundefined";
+
+  for (unsigned I = 0; I < Window; ++I) {
+    CoExecMaskT Mask = CoExecMask::None;
+    if (I >= SALU)
+      Mask |= CoExecMask::SALU;
+    if (I >= Mem)
+      Mask |= CoExecMask::DS | CoExecMask::VMEM;
+    if (I >= VALU)
+      Mask |= CoExecMask::VALU | CoExecMask::TRANS;
+    if (I >= MFMA)
+      Mask |= CoExecMask::WMMA;
+    Res.Slots[I].Mask = Mask;
+  }
+  return Res;
+}
+
+/// Get co-execution info for an MFMA instruction.
+CoExecInfo llvm::AMDGPU::getMFMACoExecInfo(unsigned Opcode,
+                                           const GCNSubtarget &ST) {
+  const MAIInstInfo *Info = getMAIInstInfoHelper(Opcode);
+  MFMAVariant Variant = Info ? Info->Variant : MFMAVariant::Unknown;
+
+  switch (Variant) {
+  case MFMAVariant::XDL2x_4Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/2, /*VALU=*/2, /*MFMA=*/4,
+                               /*Window=*/8);
+  }
+  case MFMAVariant::XDL2x_8Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/2, /*VALU=*/2, /*MFMA=*/8,
+                               /*Window=*/12);
+  }
+  case MFMAVariant::XDL2x_F8_8Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/2, /*VALU=*/3, /*MFMA=*/8,
+                               /*Window=*/12);
+  }
+  case MFMAVariant::XDL2x_F8_16Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/2, /*VALU=*/3, /*MFMA=*/16,
+                               /*Window=*/20);
+  }
+  case MFMAVariant::SMFMAC2x_4Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/2, /*VALU=*/3, /*MFMA=*/4,
+                               /*Window=*/8);
+  }
+  case MFMAVariant::SMFMAC2x_8Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/3, /*VALU=*/3, /*MFMA=*/8,
+                               /*Window=*/12);
+  }
+  case MFMAVariant::XDL_2Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/1, /*MFMA=*/2,
+                               /*Window=*/5);
+  }
+  case MFMAVariant::XDL_4Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/1, /*MFMA=*/4,
+                               /*Window=*/7);
+  }
+  case MFMAVariant::XDL_8Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/1, /*MFMA=*/8,
+                               /*Window=*/11);
+  }
+  case MFMAVariant::XDL_16Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/1, /*MFMA=*/16,
+                               /*Window=*/19);
+  }
+  case MFMAVariant::SMFMAC_4Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/2, /*VALU=*/2, /*MFMA=*/4,
+                               /*Window=*/7);
+  }
+  case MFMAVariant::SMFMAC_8Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/2, /*VALU=*/2, /*MFMA=*/8,
+                               /*Window=*/11);
+  }
+  case MFMAVariant::SGEMM_2Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/4, /*MFMA=*/2,
+                               /*Window=*/5);
+  }
+  case MFMAVariant::SGEMM_8Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/10, /*MFMA=*/8,
+                               /*Window=*/11);
+  }
+  case MFMAVariant::SGEMM_16Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/18, /*MFMA=*/16,
+                               /*Window=*/19);
+  }
+  case MFMAVariant::DGEMM_4Pass: {
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/6, /*MFMA=*/4,
+                               /*Window=*/7);
+  }
+  case MFMAVariant::DGEMM_16x16x4: {
+    if (ST.hasGFX950Insts()) {
+      return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/18,
+                                 /*MFMA=*/16, /*Window=*/19);
+    }
+    return buildMFMACoExecInfo(/*SALU=*/1, /*Mem=*/1, /*VALU=*/10, /*MFMA=*/8,
+                               /*Window=*/11);
+  }
+  case MFMAVariant::Unknown:
+    // No co-execution model: permissive 9-cycle window.
+    return CoExecInfo::build(0, 9, "AAAAAAAAA");
+  }
+  llvm_unreachable("unknown MFMA variant");
+}
+
 InstructionFlavor llvm::AMDGPU::classifyFlavor(const MachineInstr &MI,
                                                const SIInstrInfo &SII) {
   if (MI.isDebugInstr())
@@ -51,22 +174,37 @@ InstructionFlavor llvm::AMDGPU::classifyFlavor(const MachineInstr &MI,
   unsigned Opc = MI.getOpcode();
 
   // Check for specific opcodes first.
-  if (Opc == AMDGPU::ATOMIC_FENCE || Opc == AMDGPU::S_WAIT_ASYNCCNT ||
-      Opc == AMDGPU::S_WAIT_TENSORCNT || Opc == AMDGPU::S_BARRIER_WAIT ||
-      Opc == AMDGPU::S_BARRIER_SIGNAL_IMM)
+  if (Opc == AMDGPU::ATOMIC_FENCE || Opc == AMDGPU::S_BARRIER_WAIT ||
+      Opc == AMDGPU::S_BARRIER_SIGNAL_IMM || SII.isWaitcnt(Opc))
     return InstructionFlavor::Fence;
 
   if (SII.isLDSDMA(MI))
     return InstructionFlavor::DMA;
 
-  if (SII.isMFMAorWMMA(MI))
+  if (SII.isMFMA(MI)) {
+    // TODO: Consider further sub-classifying this (XDL, XDL2x, S/DGEMM).
+    // GFX9 SPG sub-classifies MFMA into XDL, XDL2x and S/DGEMM, because only
+    // certain sub-classes can be co-executed in certain slots. For now, we
+    // simply treat them all as one to simplify the change and leave the rest
+    // to a follow-up fine-tuning.
+    return InstructionFlavor::WMMA;
+  }
+
+  if (SII.isWMMA(MI) || SII.isSWMMAC(MI))
     return InstructionFlavor::WMMA;
 
   if (SII.isTRANS(MI))
     return InstructionFlavor::TRANS;
 
-  if (SII.isVALU(MI, /*AllowLDSDMA=*/true))
+  if (SII.isVALU(MI, /*AllowLDSDMA=*/false)) {
+    if (SII.getBlockingCycles(MI) > 1)
+      return InstructionFlavor::MultiCycleVALU;
+
     return InstructionFlavor::SingleCycleVALU;
+  }
+
+  if (SII.isSMRD(MI))
+    return InstructionFlavor::SMEM;
 
   if (SII.isDS(MI))
     return InstructionFlavor::DS;
@@ -138,10 +276,14 @@ void HardwareUnitInfo::markScheduled(SUnit *SU, unsigned BlockingCycles) {
   if (TotalCycles == 0)
     return;
 
+  ScheduledSUs.push_back(SU);
   AllSUs.remove(SU);
   PrioritySUs.remove(SU);
 
-  TotalCycles -= BlockingCycles;
+  // BufferSize 0 is unlimited, while size 1 has no parallel buffering. In
+  // either case, each SU uses the HardwareUnit for BlockingCycles.
+  if (BufferSize <= 1 || (ScheduledSUs.size() % BufferSize == 0))
+    TotalCycles -= std::min(TotalCycles, BlockingCycles);
 
   if (AllSUs.empty())
     return;
@@ -168,6 +310,32 @@ void HardwareUnitInfo::markScheduled(SUnit *SU, unsigned BlockingCycles) {
   }
 }
 
+void HardwareUnitInfo::finalizeCycles() {
+  if (BufferSize == 0 || AllSUs.empty())
+    return;
+
+  // We estimate the amount of cycles it takes to free up a slot in the buffer
+  // as the average cycles per SU.
+  BufferCycles = static_cast<unsigned>(TotalCycles / AllSUs.size());
+  // A single-entry buffer does not reduce TotalCycles.
+  if (BufferSize == 1)
+    return;
+
+  // The TotalCycles is normalized against the BufferSize.
+  // This provides an estimate of the TotalCycles which is not always accurate
+  // -- particularly in cases where we have fewer instructions than the
+  // BufferSize. For example, if we have 2 instructions which each take 50
+  // cycles and a BufferSize of 16, then a TotalCycles of 51 cycles would be
+  // somewhat accurate. This normalization calculates TotalCycles as 6. However,
+  // if we have 64 of these instructions, our normalized estimate of 200 is more
+  // reasonable, given the more accurate measure is 264. Having a completely
+  // accurate measure is not very important, since this metric is mainly used to
+  // compare the relative demand per HardwareUnit across the region. The simpler
+  // estimate makes managing the metric incrementally during scheduling much
+  // simpler.
+  TotalCycles /= BufferSize;
+}
+
 HardwareUnitInfo *
 CandidateHeuristics::getHWUIFromFlavor(InstructionFlavor Flavor) {
   for (HardwareUnitInfo &HWUICand : HWUInfo) {
@@ -178,57 +346,221 @@ CandidateHeuristics::getHWUIFromFlavor(InstructionFlavor Flavor) {
   return nullptr;
 }
 
-unsigned CandidateHeuristics::getHWUICyclesForInst(SUnit *SU) {
-  assert(SchedModel && SchedModel->hasInstrSchedModel());
+unsigned CandidateHeuristics::getMaxBlockingCycles(const MCSchedClassDesc *SC,
+                                                   const MachineInstr *MI) {
   unsigned ReleaseAtCycle = 0;
-  const MCSchedClassDesc *SC = DAG->getSchedClass(SU);
   for (TargetSchedModel::ProcResIter PI = SchedModel->getWriteProcResBegin(SC),
                                      PE = SchedModel->getWriteProcResEnd(SC);
        PI != PE; ++PI) {
-    ReleaseAtCycle = std::max(ReleaseAtCycle, (unsigned)PI->ReleaseAtCycle);
+    ReleaseAtCycle =
+        std::max(ReleaseAtCycle, static_cast<unsigned>(PI->ReleaseAtCycle));
   }
+  ReleaseAtCycle = std::max(ReleaseAtCycle, SII->getBlockingCycles(*MI));
   return ReleaseAtCycle;
 }
 
+unsigned CandidateHeuristics::getHWUICyclesForMI(MachineInstr *MI) {
+  assert(SchedModel && SchedModel->hasInstrSchedModel());
+  if (MI->mayLoadOrStore())
+    return SchedModel->computeInstrLatency(MI, false);
+  return getMaxBlockingCycles(SchedModel->resolveSchedClass(MI), MI);
+}
+
 void CandidateHeuristics::updateForScheduling(SUnit *SU) {
-  HardwareUnitInfo *HWUI =
-      getHWUIFromFlavor(classifyFlavor(*SU->getInstr(), *SII));
+  MachineInstr *MI = SU->getInstr();
+  HardwareUnitInfo *HWUI = getHWUIFromFlavor(classifyFlavor(*MI, *SII));
   assert(HWUI);
-  HWUI->markScheduled(SU, getHWUICyclesForInst(SU));
+  HWUI->markScheduled(SU, getHWUICyclesForMI(MI));
 }
 
 void CandidateHeuristics::initialize(ScheduleDAGMI *SchedDAG,
                                      const TargetSchedModel *TargetSchedModel,
-                                     const TargetRegisterInfo *TRI) {
+                                     const TargetRegisterInfo *TRI,
+                                     const MachineLoopInfo *LoopInfo) {
   DAG = SchedDAG;
   SchedModel = TargetSchedModel;
+  MLI = LoopInfo;
   assert(SchedModel && SchedModel->hasInstrSchedModel());
 
   SRI = static_cast<const SIRegisterInfo *>(TRI);
   SII = static_cast<const SIInstrInfo *>(DAG->TII);
 
-  HWUInfo.resize((int)InstructionFlavor::NUM_FLAVORS);
+  HWUInfo.resize(static_cast<int>(InstructionFlavor::NUM_FLAVORS));
 
   for (unsigned I = 0; I < HWUInfo.size(); I++) {
     HWUInfo[I].reset();
     HWUInfo[I].setType(I);
   }
 
-  HWUInfo[(int)InstructionFlavor::WMMA].setProducesCoexecWindow(true);
-  HWUInfo[(int)InstructionFlavor::MultiCycleVALU].setProducesCoexecWindow(true);
-  HWUInfo[(int)InstructionFlavor::TRANS].setProducesCoexecWindow(true);
+  HWUInfo[static_cast<int>(InstructionFlavor::WMMA)].setProducesCoexecWindow(
+      true);
+  HWUInfo[static_cast<int>(InstructionFlavor::MultiCycleVALU)]
+      .setProducesCoexecWindow(true);
+  HWUInfo[static_cast<int>(InstructionFlavor::TRANS)].setProducesCoexecWindow(
+      true);
+  HWUInfo[static_cast<int>(InstructionFlavor::DS)].setBufferSize(
+      DefaultBufferSizes::DS);
 
-  collectHWUIPressure();
+  collectRegionSummary();
 }
 
-void CandidateHeuristics::collectHWUIPressure() {
+unsigned CandidateHeuristics::getCarriedLatency(SUnit *SU) {
+  if (RegionCarriedLatency == CarriedLatency::Off)
+    return 0;
+
+  MachineInstr *MI = SU->getInstr();
+  unsigned CarriedLatency = 0;
+  const InstructionFlavor Flavor = classifyFlavor(*MI, *SII);
+  if (Flavor == InstructionFlavor::Fence) {
+    MachineBasicBlock *MBB = MI->getParent();
+    // Scan each direct predecessor back to its nearest Fence or block start for
+    // DS instructions.
+    for (auto PredMBB : MBB->predecessors()) {
+      auto I = PredMBB->rbegin();
+      auto E = PredMBB->rend();
+      for (; I != E; I++) {
+        const InstructionFlavor ItFlavor = classifyFlavor(*I, *SII);
+        if (ItFlavor == InstructionFlavor::Fence)
+          break;
+
+        // Found carried latency.
+        if (ItFlavor == InstructionFlavor::DS)
+          CarriedLatency = std::max(CarriedLatency, getHWUICyclesForMI(&*I));
+      }
+    }
+  }
+
+  if (RegionCarriedLatency == CarriedLatency::Fence)
+    return CarriedLatency;
+
+  for (MachineOperand &Op : MI->all_uses()) {
+    auto Reg = Op.getReg();
+    if (!Reg.isVirtual())
+      continue;
+
+    for (MachineInstr &Def : DAG->MRI.def_instructions(Reg)) {
+      // We don't have the proper modelling to accurately measure all carried
+      // latency. Just try to measure carried latency for long latency loads to
+      // avoid long stalls.
+      if (!Def.mayLoad())
+        continue;
+
+      unsigned Latency = getHWUICyclesForMI(&Def);
+
+      // Load is carried across block.
+      if (Def.getParent() != MI->getParent()) {
+        bool FoundUseInDefBlock = false;
+        for (MachineInstr &Use : DAG->MRI.use_nodbg_instructions(Reg)) {
+          if (Use.getParent() != Def.getParent())
+            continue;
+
+          SlotIndex DefIdx = DAG->getLIS()->getInstructionIndex(Def);
+          SlotIndex UseIdx = DAG->getLIS()->getInstructionIndex(Use);
+          // We have a use of this load in the def block that occurs after the
+          // load. In this case we must wait for the load in the def block, and
+          // we do not have any carried latency from this load.
+          if (SlotIndex::isEarlierInstr(DefIdx, UseIdx)) {
+            FoundUseInDefBlock = true;
+            break;
+          }
+        }
+        if (!FoundUseInDefBlock)
+          CarriedLatency = std::max(Latency, CarriedLatency);
+
+        continue;
+      }
+
+      assert(Def.getParent() == MI->getParent());
+      // Load is in the same block.
+      SlotIndex LoadIdx = DAG->getLIS()->getInstructionIndex(Def);
+      SlotIndex UseIdx = DAG->getLIS()->getInstructionIndex(*MI);
+      // The load occurs after this use -- the latency is carried across loop
+      // backedge.
+      if (SlotIndex::isEarlierInstr(UseIdx, LoadIdx))
+        CarriedLatency = std::max(Latency, CarriedLatency);
+    }
+  }
+  return CarriedLatency;
+}
+
+void CandidateHeuristics::collectRegionSummary() {
+  CarriedLatencies.clear();
+  RegionCarriedLatency = CarriedLatency::Off;
+
   if (!SchedModel || !SchedModel->hasInstrSchedModel())
     return;
 
+  // In some cases, we may end up with loads at the end of a predecssor block.
+  // In these cases, it is preferable to defer scheduling a fence which
+  // corresponds with a waitcnt for those loads until the latency of the load
+  // has cleared. Unfortunately, there is no reliable way to determine whether
+  // or not a predecessor block will end up scheduling loads at the end. Here,
+  // we inspect the dependency structure to define a rough heuristic: if we
+  // must schedule  ds_loads after wmma, then we carry the latency of ds_loads
+  // to successor block fences. Currently this only checks for the loop-carried
+  // case, as this will generally have the largest impact on performance.
+  // TODO: 1. extend to different memory instructions, 2. teach carried
+  // latencies about fence legalization.
+  auto mustHaveDSAfter = [this]() {
+    if (!DAG->SUnits.size())
+      return false;
+
+    MachineBasicBlock *MBB = DAG->begin()->getParent();
+    MachineLoop *Loop = MLI->getLoopFor(MBB);
+    if (!Loop || Loop->getNumBlocks() != 1)
+      return false;
+
+    SmallVector<SUnit *, 16> RegionWMMAs;
+
+    for (auto &SU : DAG->SUnits) {
+      if (!SU.getInstr())
+        continue;
+      MachineInstr *MI = SU.getInstr();
+      const InstructionFlavor Flavor = classifyFlavor(*MI, *SII);
+      if (Flavor == InstructionFlavor::WMMA)
+        RegionWMMAs.push_back(&SU);
+    }
+
+    bool MustHaveDSAfter = RegionWMMAs.size();
+
+    for (SUnit *SU : RegionWMMAs) {
+      bool HasDSSucc = false;
+      for (auto &Succ : SU->Succs) {
+        if (!Succ.getSUnit()->getInstr())
+          continue;
+        if (classifyFlavor(*Succ.getSUnit()->getInstr(), *SII) ==
+            InstructionFlavor::DS) {
+          HasDSSucc = true;
+          break;
+        }
+      }
+
+      if (!HasDSSucc) {
+        MustHaveDSAfter = false;
+        break;
+      }
+    }
+
+    return MustHaveDSAfter;
+  };
+
+  std::optional<CarriedLatency> BlockCarriedLatency =
+      DAG->MF.getSubtarget<GCNSubtarget>().getCLOpts().block_carried_latency;
+  RegionCarriedLatency = BlockCarriedLatency ? *BlockCarriedLatency
+                         : mustHaveDSAfter() ? CarriedLatency::Fence
+                                             : CarriedLatency::Off;
+
   for (auto &SU : DAG->SUnits) {
-    const InstructionFlavor Flavor = classifyFlavor(*SU.getInstr(), *SII);
-    HWUInfo[(int)(Flavor)].insert(&SU, getHWUICyclesForInst(&SU));
+    MachineInstr *MI = SU.getInstr();
+    const InstructionFlavor Flavor = classifyFlavor(*MI, *SII);
+    HWUInfo[static_cast<int>(Flavor)].insert(&SU, getHWUICyclesForMI(MI));
+    unsigned CarriedLatency = getCarriedLatency(&SU);
+    if (CarriedLatency)
+      CarriedLatencies[MI] = CarriedLatency;
   }
+
+  for (auto &HWUI : HWUInfo)
+    HWUI.finalizeCycles();
 
   LLVM_DEBUG(dumpRegionSummary());
 }
@@ -269,6 +601,166 @@ void CandidateHeuristics::sortHWUIResources() {
     return static_cast<unsigned>(A.getType()) <
            static_cast<unsigned>(B.getType());
   });
+}
+
+unsigned CandidateHeuristics::getStructuralStallCycles(SchedBoundary &Zone,
+                                                       SUnit *SU) {
+  assert(Zone.isTop() && "effective stall comparison requires top boundary");
+  if (!SU)
+    return 0;
+
+  MachineInstr *MI = SU->getInstr();
+  unsigned CurrCycle = Zone.getCurrCycle();
+  unsigned Stall = 0;
+
+  // Query SchedModel for resource stalls (unbuffered resources).
+  if (SchedModel->hasInstrSchedModel() && SU->hasReservedResource) {
+    const MCSchedClassDesc *SC = DAG->getSchedClass(SU);
+    for (const MCWriteProcResEntry &PE :
+         make_range(SchedModel->getWriteProcResBegin(SC),
+                    SchedModel->getWriteProcResEnd(SC))) {
+      unsigned NextAvail =
+          Zone.getNextResourceCycle(SC, PE.ProcResourceIdx, PE.ReleaseAtCycle,
+                                    PE.AcquireAtCycle)
+              .first;
+      if (NextAvail > CurrCycle)
+        Stall = std::max(Stall, NextAvail - CurrCycle);
+    }
+  }
+
+  // Query HazardRecognizer for sequence-dependent hazard penalties.
+  if (Zone.HazardRec && Zone.HazardRec->isEnabled()) {
+    auto *HR = static_cast<GCNHazardRecognizer *>(Zone.HazardRec.get());
+    Stall = std::max(Stall, HR->getHazardWaitStates(MI));
+  }
+
+  return Stall;
+}
+
+CandidateHeuristics::StallCosts
+CandidateHeuristics::getStallCosts(SUnit *SU, SchedBoundary &Zone) {
+  if (!Zone.isTop())
+    return {};
+
+  auto getBufferFullStalls = [this, &Zone](SUnit *SU) -> unsigned {
+    InstructionFlavor Flavor = classifyFlavor(
+        *SU->getInstr(), *static_cast<const SIInstrInfo *>(DAG->TII));
+    HardwareUnitInfo *HWUI = getHWUIFromFlavor(Flavor);
+
+    // A BufferSize of 0 means "unlimited" buffer, thus we will never fill it.
+    if (HWUI->getBufferSize() == 0)
+      return 0;
+
+    unsigned CurrCycle = Zone.getCurrCycle();
+    unsigned BufferReadyCycle = HWUI->getBufferAvailableCycle(CurrCycle);
+    if (BufferReadyCycle <= CurrCycle)
+      return 0;
+
+    return BufferReadyCycle - CurrCycle;
+  };
+
+  unsigned CurrCycle = Zone.getCurrCycle();
+
+  auto getFenceStalls = [this, &CurrCycle](SUnit *SU) -> unsigned {
+    InstructionFlavor Flavor = classifyFlavor(
+        *SU->getInstr(), *static_cast<const SIInstrInfo *>(DAG->TII));
+
+    if (Flavor != InstructionFlavor::Fence)
+      return 0;
+
+    HardwareUnitInfo *ConsumerHWUI = getHWUIFromFlavor(Flavor);
+    HardwareUnitInfo *ProducerHWUI = getHWUIFromFlavor(InstructionFlavor::DS);
+
+    SUnit *LastProducer = ProducerHWUI->getLastScheduledSU();
+    if (!LastProducer)
+      return 0;
+
+    SUnit *LastConsumer = ConsumerHWUI->getLastScheduledSU();
+    unsigned LastConsumerCycle = LastConsumer ? LastConsumer->TopReadyCycle : 0;
+    unsigned LastProducerCycle = LastProducer->TopReadyCycle;
+
+    if (LastProducerCycle < LastConsumerCycle)
+      return 0;
+
+    unsigned FenceStallFinish =
+        LastProducerCycle + getHWUICyclesForMI(LastProducer->getInstr());
+    return FenceStallFinish <= CurrCycle ? 0 : FenceStallFinish - CurrCycle;
+  };
+
+  unsigned ReadyCycle = SU->TopReadyCycle;
+  StallCosts Costs;
+  Costs.Ready = ReadyCycle > CurrCycle ? ReadyCycle - CurrCycle : 0;
+  Costs.Structural = getStructuralStallCycles(Zone, SU);
+  Costs.Latency = Zone.getLatencyStallCycles(SU);
+  unsigned CarriedLatency = CarriedLatencies.lookup_or(SU->getInstr(), 0);
+  Costs.Carried = CarriedLatency > CurrCycle ? CarriedLatency - CurrCycle : 0;
+  Costs.Buffer = getBufferFullStalls(SU);
+  Costs.Fence = getFenceStalls(SU);
+  Costs.Effective = std::max({Costs.Ready, Costs.Structural, Costs.Latency,
+                              Costs.Carried, Costs.Buffer, Costs.Fence});
+  return Costs;
+}
+
+bool CandidateHeuristics::tryEffectiveStall(
+    GenericSchedulerBase::SchedCandidate &TryCand,
+    GenericSchedulerBase::SchedCandidate &Cand, SchedBoundary &Zone) {
+  // Only implemented for top-down scheduling
+  if (!Zone.isTop())
+    return 0;
+
+  StallCosts TryCosts = getStallCosts(TryCand.SU, Zone);
+  StallCosts CandCosts = getStallCosts(Cand.SU, Zone);
+
+  LLVM_DEBUG(if (TryCosts.Effective || CandCosts.Effective) {
+    dbgs() << "Effective stalls: try=" << TryCosts.Effective
+           << " (ready=" << TryCosts.Ready << ", struct=" << TryCosts.Structural
+           << ", lat=" << TryCosts.Latency << ", carried=" << TryCosts.Carried
+           << ", buffer=" << TryCosts.Buffer << ", fence=" << TryCosts.Fence
+           << ") cand=" << CandCosts.Effective << " (ready=" << CandCosts.Ready
+           << ", struct=" << CandCosts.Structural
+           << ", lat=" << CandCosts.Latency << ", carried=" << CandCosts.Carried
+           << ", buffer=" << CandCosts.Buffer << ", fence=" << CandCosts.Fence
+           << ")\n";
+  });
+
+  return tryLess(TryCosts.Effective, CandCosts.Effective, TryCand, Cand,
+                 AMDGPUCoExecSchedStrategy::Stall);
+}
+
+bool CandidateHeuristics::tryMemoryPipeline(
+    GenericSchedulerBase::SchedCandidate &TryCand,
+    GenericSchedulerBase::SchedCandidate &Cand, SchedBoundary &Zone) {
+
+  InstructionFlavor TryFlavor = classifyFlavor(*TryCand.SU->getInstr(), *SII);
+
+  InstructionFlavor CandFlavor = classifyFlavor(*Cand.SU->getInstr(), *SII);
+
+  bool TryIsMemoryPipeline = TryFlavor == InstructionFlavor::DMA ||
+                             TryFlavor == InstructionFlavor::Fence;
+  bool CandIsMemoryPipeline = CandFlavor == InstructionFlavor::DMA ||
+                              CandFlavor == InstructionFlavor::Fence;
+
+  if (!(TryIsMemoryPipeline || CandIsMemoryPipeline))
+    return false;
+
+  if (TryIsMemoryPipeline)
+    TryIsMemoryPipeline &= getStallCosts(TryCand.SU, Zone).Effective == 0;
+
+  if (CandIsMemoryPipeline)
+    CandIsMemoryPipeline &= getStallCosts(Cand.SU, Zone).Effective == 0;
+
+  if (TryIsMemoryPipeline == CandIsMemoryPipeline)
+    return false;
+
+  if (CandIsMemoryPipeline) {
+    if (Cand.Reason > GenericSchedulerBase::RegCritical)
+      Cand.Reason = GenericSchedulerBase::RegCritical;
+
+    return true;
+  }
+
+  TryCand.Reason = GenericSchedulerBase::RegCritical;
+  return true;
 }
 
 bool CandidateHeuristics::tryCriticalResourceDependency(
@@ -409,18 +901,22 @@ AMDGPUCoExecSchedStrategy::AMDGPUCoExecSchedStrategy(
     : GCNSchedStrategy(C) {
   SchedStages.push_back(GCNSchedStageID::ILPInitialSchedule);
   SchedStages.push_back(GCNSchedStageID::RewriteMFMAForm);
+  SchedStages.push_back(GCNSchedStageID::LiveIntervalRPReschedule);
   SchedStages.push_back(GCNSchedStageID::PreRARematerialize);
   // Use more accurate GCN pressure trackers.
   UseGCNTrackers = true;
+
+  if (!VGPRThresholdPercentOpt.getNumOccurrences())
+    VGPRThresholdPercent = DefaultCoExecVGPRThresholdPercent;
 }
 
 void AMDGPUCoExecSchedStrategy::initPolicy(MachineBasicBlock::iterator Begin,
                                            MachineBasicBlock::iterator End,
                                            unsigned NumRegionInstrs) {
   GCNSchedStrategy::initPolicy(Begin, End, NumRegionInstrs);
-  assert((PreRADirection == MISched::Unspecified ||
-          PreRADirection == MISched::TopDown) &&
-         "coexec scheduler only supports top-down scheduling");
+  MISched::Direction Direction = getPreRADirection(*Context->MF);
+  if (Direction == MISched::BottomUp || Direction == MISched::Bidirectional)
+    report_fatal_error("CoExecSchedStrategy only support TopDown scheduling.");
   RegionPolicy.OnlyTopDown = true;
   RegionPolicy.OnlyBottomUp = false;
   RegionPolicy.ShouldTrackLaneMasks = true;
@@ -433,7 +929,15 @@ void AMDGPUCoExecSchedStrategy::initialize(ScheduleDAGMI *DAG) {
   RegionPolicy.OnlyBottomUp = false;
 
   GCNSchedStrategy::initialize(DAG);
-  Heurs.initialize(DAG, SchedModel, TRI);
+  Heurs.initialize(DAG, SchedModel, TRI, Context->MLI);
+
+  // Replace the default hazard recognizer with our PreRA one so that pre-RA
+  // scheduling accounts for WMMA co-execution slot constraints. This must
+  // happen after GCNSchedStrategy::initialize() because
+  // GenericScheduler::initialize() calls SchedBoundary::reset(), which deletes
+  // and recreates the hazard recognizer each region.
+  Top.HazardRec = std::make_unique<GCNHazardRecognizer>(
+      DAG->MF, GCNHazardRecognizer::OperatingMode::PreRA);
 }
 
 void AMDGPUCoExecSchedStrategy::schedNode(SUnit *SU, bool IsTopNode) {
@@ -493,8 +997,7 @@ SUnit *AMDGPUCoExecSchedStrategy::pickNode(bool &IsTopNode) {
   if (SU->isBottomReady())
     Bot.removeReady(SU);
 
-  LLVM_DEBUG(dbgs() << "Scheduling SU(" << SU->NodeNum << ") "
-                    << *SU->getInstr());
+  LLVM_DEBUG(dbgs() << "Scheduling " << *SU << " " << *SU->getInstr());
 
   assert(IsTopNode && "coexec scheduler must only schedule from top boundary");
   return SU;
@@ -511,14 +1014,17 @@ void AMDGPUCoExecSchedStrategy::pickNodeFromQueue(
   ArrayRef<unsigned> Pressure = RPTracker.getRegSetPressureAtPos();
   unsigned SGPRPressure = 0;
   unsigned VGPRPressure = 0;
+  unsigned AGPRPressure = 0;
   PickedPending = false;
   if (DAG->isTrackingPressure()) {
     if (!useGCNTrackers()) {
       SGPRPressure = Pressure[AMDGPU::RegisterPressureSets::SReg_32];
       VGPRPressure = Pressure[AMDGPU::RegisterPressureSets::VGPR_32];
+      AGPRPressure = Pressure[AMDGPU::RegisterPressureSets::AGPR_32];
     } else {
       SGPRPressure = DownwardTracker.getPressure().getSGPRNum();
-      VGPRPressure = DownwardTracker.getPressure().getArchVGPRNum();
+      std::tie(VGPRPressure, AGPRPressure) =
+          getBankedPressure(DownwardTracker.getPressure());
     }
   }
 
@@ -526,7 +1032,7 @@ void AMDGPUCoExecSchedStrategy::pickNodeFromQueue(
     for (SUnit *SU : Q) {
       SchedCandidate TryCand(ZonePolicy);
       initCandidate(TryCand, SU, Zone.isTop(), RPTracker, SRI, SGPRPressure,
-                    VGPRPressure, IsBottomUp);
+                    VGPRPressure, AGPRPressure, IsBottomUp);
       SchedBoundary *ZoneArg = Cand.AtTop == TryCand.AtTop ? &Zone : nullptr;
       tryCandidateCoexec(Cand, TryCand, ZoneArg);
       if (TryCand.Reason != NoCand) {
@@ -557,7 +1063,7 @@ void AMDGPUCoExecSchedStrategy::dumpPickSummary(SUnit *SU, bool IsTopNode,
   dbgs() << "=== Pick @ Cycle " << Cycle << " ===\n";
 
   const InstructionFlavor Flavor = classifyFlavor(*SU->getInstr(), *SII);
-  dbgs() << "Picked: SU(" << SU->NodeNum << ") ";
+  dbgs() << "Picked: " << *SU << " ";
   SU->getInstr()->print(dbgs(), /*IsStandalone=*/true, /*SkipOpers=*/false,
                         /*SkipDebugLoc=*/true);
   dbgs() << " [" << getFlavorName(Flavor) << "]\n";
@@ -604,8 +1110,15 @@ bool AMDGPUCoExecSchedStrategy::tryCandidateCoexec(SchedCandidate &Cand,
   if (SameBoundary) {
     // Compare candidates by the stall they would introduce if
     // scheduled in the current cycle.
-    if (tryEffectiveStall(Cand, TryCand, *Zone))
+    if (Heurs.tryEffectiveStall(TryCand, Cand, *Zone)) {
+      LastAMDGPUReason = AMDGPUSchedReason::Stall;
       return TryCand.Reason != NoCand;
+    }
+
+    if (Heurs.tryMemoryPipeline(TryCand, Cand, *Zone)) {
+      LastAMDGPUReason = AMDGPUSchedReason::MemoryPipeline;
+      return TryCand.Reason != NoCand;
+    }
 
     Heurs.sortHWUIResources();
     if (Heurs.tryCriticalResource(TryCand, Cand, Zone)) {
@@ -667,44 +1180,6 @@ bool AMDGPUCoExecSchedStrategy::tryCandidateCoexec(SchedCandidate &Cand,
   return false;
 }
 
-bool AMDGPUCoExecSchedStrategy::tryEffectiveStall(SchedCandidate &Cand,
-                                                  SchedCandidate &TryCand,
-                                                  SchedBoundary &Zone) const {
-  // Treat structural and latency stalls as a single scheduling cost for the
-  // current cycle.
-  struct StallCosts {
-    unsigned Ready = 0;
-    unsigned Structural = 0;
-    unsigned Latency = 0;
-    unsigned Effective = 0;
-  };
-
-  unsigned CurrCycle = Zone.getCurrCycle();
-  auto GetStallCosts = [&](SUnit *SU) {
-    unsigned ReadyCycle = Zone.isTop() ? SU->TopReadyCycle : SU->BotReadyCycle;
-    StallCosts Costs;
-    Costs.Ready = ReadyCycle > CurrCycle ? ReadyCycle - CurrCycle : 0;
-    Costs.Structural = getStructuralStallCycles(Zone, SU);
-    Costs.Latency = Zone.getLatencyStallCycles(SU);
-    Costs.Effective = std::max({Costs.Ready, Costs.Structural, Costs.Latency});
-    return Costs;
-  };
-
-  StallCosts TryCosts = GetStallCosts(TryCand.SU);
-  StallCosts CandCosts = GetStallCosts(Cand.SU);
-
-  LLVM_DEBUG(if (TryCosts.Effective || CandCosts.Effective) {
-    dbgs() << "Effective stalls: try=" << TryCosts.Effective
-           << " (ready=" << TryCosts.Ready << ", struct=" << TryCosts.Structural
-           << ", lat=" << TryCosts.Latency << ") cand=" << CandCosts.Effective
-           << " (ready=" << CandCosts.Ready
-           << ", struct=" << CandCosts.Structural
-           << ", lat=" << CandCosts.Latency << ")\n";
-  });
-
-  return tryLess(TryCosts.Effective, CandCosts.Effective, TryCand, Cand, Stall);
-}
-
 ScheduleDAGInstrs *
 llvm::createGCNCoExecMachineScheduler(MachineSchedContext *C) {
   LLVM_DEBUG(dbgs() << "AMDGPU coexec preRA scheduler selected for "
@@ -712,6 +1187,7 @@ llvm::createGCNCoExecMachineScheduler(MachineSchedContext *C) {
   ScheduleDAGMILive *DAG = new GCNScheduleDAGMILive(
       C, std::make_unique<AMDGPUCoExecSchedStrategy>(C));
   DAG->addMutation(createIGroupLPDAGMutation(AMDGPU::SchedulingPhase::Initial));
+  DAG->addMutation(createAMDGPUBarrierLatencyDAGMutation(C->MF));
   return DAG;
 }
 

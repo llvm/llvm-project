@@ -15,7 +15,6 @@
 #include "LoongArchMachineFunctionInfo.h"
 #include "LoongArchTargetObjectFile.h"
 #include "LoongArchTargetTransformInfo.h"
-#include "MCTargetDesc/LoongArchBaseInfo.h"
 #include "TargetInfo/LoongArchTargetInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/CodeGen/Passes.h"
@@ -37,28 +36,30 @@ LLVMInitializeLoongArchTarget() {
   RegisterTargetMachine<LoongArchTargetMachine> X(getTheLoongArch32Target());
   RegisterTargetMachine<LoongArchTargetMachine> Y(getTheLoongArch64Target());
   auto *PR = PassRegistry::getPassRegistry();
-  initializeLoongArchDeadRegisterDefinitionsPass(*PR);
-  initializeLoongArchMergeBaseOffsetOptPass(*PR);
-  initializeLoongArchOptWInstrsPass(*PR);
-  initializeLoongArchPreRAExpandPseudoPass(*PR);
-  initializeLoongArchExpandPseudoPass(*PR);
+  initializeLoongArchDeadRegisterDefinitionsLegacyPass(*PR);
+  initializeLoongArchMemoryBarrierOptLegacyPass(*PR);
+  initializeLoongArchMergeBaseOffsetLegacyPass(*PR);
+  initializeLoongArchOptWInstrsLegacyPass(*PR);
+  initializeLoongArchPreRAExpandPseudoLegacyPass(*PR);
+  initializeLoongArchExpandPseudoLegacyPass(*PR);
   initializeLoongArchDAGToDAGISelLegacyPass(*PR);
-  initializeLoongArchExpandAtomicPseudoPass(*PR);
+  initializeLoongArchExpandAtomicPseudoLegacyPass(*PR);
+  initializeLoongArchLateBranchOptLegacyPass(*PR);
 }
 
-static cl::opt<bool> EnableLoongArchDeadRegisterElimination(
+cl::opt<bool> EnableLoongArchDeadRegisterElimination(
     "loongarch-enable-dead-defs", cl::Hidden,
     cl::desc("Enable the pass that removes dead"
              " definitons and replaces stores to"
              " them with stores to r0"),
     cl::init(true));
 
-static cl::opt<bool>
+cl::opt<bool>
     EnableLoopDataPrefetch("loongarch-enable-loop-data-prefetch", cl::Hidden,
                            cl::desc("Enable the loop data prefetch pass"),
-                           cl::init(false));
+                           cl::init(true));
 
-static cl::opt<bool>
+cl::opt<bool>
     EnableMergeBaseOffset("loongarch-enable-merge-offset",
                           cl::desc("Enable the merge base offset pass"),
                           cl::init(true), cl::Hidden);
@@ -67,6 +68,11 @@ static cl::opt<bool>
     EnableSinkFold("loongarch-enable-sink-fold",
                    cl::desc("Enable sinking and folding of instruction copies"),
                    cl::init(true), cl::Hidden);
+
+cl::opt<bool>
+    EnableMachineCombiner("loongarch-enable-machine-combiner",
+                          cl::desc("Enable the machine combiner pass"),
+                          cl::init(true), cl::Hidden);
 
 static Reloc::Model getEffectiveRelocModel(std::optional<Reloc::Model> RM) {
   return RM.value_or(Reloc::Static);
@@ -96,7 +102,7 @@ LoongArchTargetMachine::LoongArchTargetMachine(
     const Target &T, const Triple &TT, StringRef CPU, StringRef FS,
     const TargetOptions &Options, std::optional<Reloc::Model> RM,
     std::optional<CodeModel::Model> CM, CodeGenOptLevel OL, bool JIT)
-    : CodeGenTargetMachineImpl(T, TT.computeDataLayout(), TT, CPU, FS, Options,
+    : CodeGenTargetMachineImpl(T, TT, CPU, FS, Options,
                                getEffectiveRelocModel(RM),
                                getEffectiveLoongArchCodeModel(TT, CM), OL),
       TLOF(std::make_unique<LoongArchELFTargetObjectFile>()) {
@@ -121,16 +127,7 @@ LoongArchTargetMachine::getSubtargetImpl(const Function &F) const {
   std::string Key = CPU + TuneCPU + FS;
   auto &I = SubtargetMap[Key];
   if (!I) {
-    auto ABIName = Options.MCOptions.getABIName();
-    if (const MDString *ModuleTargetABI = dyn_cast_or_null<MDString>(
-            F.getParent()->getModuleFlag("target-abi"))) {
-      auto TargetABI = LoongArchABI::getTargetABI(ABIName);
-      if (TargetABI != LoongArchABI::ABI_Unknown &&
-          ModuleTargetABI->getString() != ABIName) {
-        report_fatal_error("-target-abi option != target-abi module flag");
-      }
-      ABIName = ModuleTargetABI->getString();
-    }
+    StringRef ABIName = getTargetABIName(*F.getParent());
     I = std::make_unique<LoongArchSubtarget>(TargetTriple, CPU, TuneCPU, FS,
                                              ABIName, *this);
   }
@@ -163,8 +160,10 @@ public:
   void addPreEmitPass2() override;
   void addMachineSSAOptimization() override;
   void addPreRegAlloc() override;
-  bool addRegAssignAndRewriteFast() override;
-  bool addRegAssignAndRewriteOptimized() override;
+  bool addILPOpts() override;
+  void addRegAssignAndRewriteFast() override;
+  void addRegAssignAndRewriteOptimized() override;
+  void addMachineLateOptimization() override;
 };
 } // end namespace
 
@@ -192,7 +191,8 @@ void LoongArchPassConfig::addCodeGenPrepare() {
 }
 
 bool LoongArchPassConfig::addInstSelector() {
-  addPass(createLoongArchISelDag(getLoongArchTargetMachine(), getOptLevel()));
+  addPass(createLoongArchISelDagLegacyPass(getLoongArchTargetMachine(),
+                                           getOptLevel()));
 
   return false;
 }
@@ -205,37 +205,52 @@ LoongArchTargetMachine::getTargetTransformInfo(const Function &F) const {
 void LoongArchPassConfig::addPreEmitPass() { addPass(&BranchRelaxationPassID); }
 
 void LoongArchPassConfig::addPreEmitPass2() {
-  addPass(createLoongArchExpandPseudoPass());
+  addPass(createLoongArchExpandPseudoLegacyPass());
   // Schedule the expansion of AtomicPseudos at the last possible moment,
   // avoiding the possibility for other passes to break the requirements for
   // forward progress in the LL/SC block.
-  addPass(createLoongArchExpandAtomicPseudoPass());
+  addPass(createLoongArchExpandAtomicPseudoLegacyPass());
+  if (TM->getOptLevel() != CodeGenOptLevel::None)
+    addPass(createLoongArchMemoryBarrierOptLegacyPass());
 }
 
 void LoongArchPassConfig::addMachineSSAOptimization() {
   TargetPassConfig::addMachineSSAOptimization();
 
   if (TM->getTargetTriple().isLoongArch64()) {
-    addPass(createLoongArchOptWInstrsPass());
+    addPass(createLoongArchOptWInstrsLegacyPass());
   }
 }
 
 void LoongArchPassConfig::addPreRegAlloc() {
-  addPass(createLoongArchPreRAExpandPseudoPass());
+  addPass(createLoongArchPreRAExpandPseudoLegacyPass());
   if (TM->getOptLevel() != CodeGenOptLevel::None && EnableMergeBaseOffset)
-    addPass(createLoongArchMergeBaseOffsetOptPass());
+    addPass(createLoongArchMergeBaseOffsetLegacyPass());
 }
 
-bool LoongArchPassConfig::addRegAssignAndRewriteFast() {
-  if (TM->getOptLevel() != CodeGenOptLevel::None &&
-      EnableLoongArchDeadRegisterElimination)
-    addPass(createLoongArchDeadRegisterDefinitionsPass());
-  return TargetPassConfig::addRegAssignAndRewriteFast();
+bool LoongArchPassConfig::addILPOpts() {
+  if (EnableMachineCombiner)
+    addPass(&MachineCombinerID);
+
+  return true;
 }
 
-bool LoongArchPassConfig::addRegAssignAndRewriteOptimized() {
+void LoongArchPassConfig::addRegAssignAndRewriteFast() {
   if (TM->getOptLevel() != CodeGenOptLevel::None &&
       EnableLoongArchDeadRegisterElimination)
-    addPass(createLoongArchDeadRegisterDefinitionsPass());
-  return TargetPassConfig::addRegAssignAndRewriteOptimized();
+    addPass(createLoongArchDeadRegisterDefinitionsLegacyPass());
+  TargetPassConfig::addRegAssignAndRewriteFast();
+}
+
+void LoongArchPassConfig::addRegAssignAndRewriteOptimized() {
+  if (TM->getOptLevel() != CodeGenOptLevel::None &&
+      EnableLoongArchDeadRegisterElimination)
+    addPass(createLoongArchDeadRegisterDefinitionsLegacyPass());
+  TargetPassConfig::addRegAssignAndRewriteOptimized();
+}
+
+void LoongArchPassConfig::addMachineLateOptimization() {
+  if (TM->getOptLevel() != CodeGenOptLevel::None)
+    addPass(createLoongArchLateBranchOptLegacyPass());
+  TargetPassConfig::addMachineLateOptimization();
 }

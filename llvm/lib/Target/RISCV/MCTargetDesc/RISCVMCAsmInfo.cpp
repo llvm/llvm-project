@@ -18,45 +18,36 @@
 #include "llvm/TargetParser/Triple.h"
 using namespace llvm;
 
-void RISCVMCAsmInfo::anchor() {}
+static void printSpecifierExpr(const MCAsmInfo &MAI, raw_ostream &OS,
+                               const MCSpecifierExpr &Expr) {
+  auto S = Expr.getSpecifier();
+  bool HasSpecifier = S != RISCV::S_None && S != RISCV::S_CALL_PLT;
+  if (HasSpecifier)
+    OS << '%' << RISCV::getSpecifierName(S) << '(';
+  MAI.printExpr(OS, *Expr.getSubExpr());
+  if (HasSpecifier)
+    OS << ')';
+}
 
 RISCVMCAsmInfo::RISCVMCAsmInfo(const Triple &TT, const MCTargetOptions &Options)
-    : MCAsmInfoELF(Options) {
+    : MCAsmInfoELF(TT, Options) {
   IsLittleEndian = TT.isLittleEndian();
   CodePointerSize = CalleeSaveStackSlotSize = TT.isArch64Bit() ? 8 : 4;
   CommentString = "#";
   AlignmentIsInBytes = false;
   SupportsDebugInformation = true;
-  ExceptionsType = ExceptionHandling::DwarfCFI;
   Data16bitsDirective = "\t.half\t";
   Data32bitsDirective = "\t.word\t";
-}
-
-const MCExpr *RISCVMCAsmInfo::getExprForFDESymbol(const MCSymbol *Sym,
-                                                  unsigned Encoding,
-                                                  MCStreamer &Streamer) const {
-  if (!(Encoding & dwarf::DW_EH_PE_pcrel))
-    return MCAsmInfo::getExprForFDESymbol(Sym, Encoding, Streamer);
-
   // The default symbol subtraction results in an ADD/SUB relocation pair.
   // Processing this relocation pair is problematic when linker relaxation is
   // enabled, so we follow binutils in using the R_RISCV_32_PCREL relocation
   // for the FDE initial location.
-  MCContext &Ctx = Streamer.getContext();
-  const MCExpr *ME = MCSymbolRefExpr::create(Sym, Ctx);
-  assert(Encoding & dwarf::DW_EH_PE_sdata4 && "Unexpected encoding");
-  return MCSpecifierExpr::create(ME, ELF::R_RISCV_32_PCREL, Ctx);
-}
+  DwarfFDERelSymbolSpec = ELF::R_RISCV_32_PCREL;
 
-void RISCVMCAsmInfo::printSpecifierExpr(raw_ostream &OS,
-                                        const MCSpecifierExpr &Expr) const {
-  auto S = Expr.getSpecifier();
-  bool HasSpecifier = S != RISCV::S_None && S != RISCV::S_CALL_PLT;
-  if (HasSpecifier)
-    OS << '%' << RISCV::getSpecifierName(S) << '(';
-  printExpr(OS, *Expr.getSubExpr());
-  if (HasSpecifier)
-    OS << ')';
+  // .bss is supported without .section.
+  SectionDirectives.insert(".bss");
+
+  SpecifierExprPrintFn = printSpecifierExpr;
 }
 
 RISCVMCAsmInfoDarwin::RISCVMCAsmInfoDarwin(const MCTargetOptions &Options)
@@ -68,18 +59,8 @@ RISCVMCAsmInfoDarwin::RISCVMCAsmInfoDarwin(const MCTargetOptions &Options)
   AlignmentIsInBytes = false;
   SupportsDebugInformation = true;
   UseDataRegionDirectives = true;
-  ExceptionsType = ExceptionHandling::DwarfCFI;
   Data16bitsDirective = "\t.half\t";
   Data32bitsDirective = "\t.word\t";
-}
 
-void RISCVMCAsmInfoDarwin::printSpecifierExpr(
-    raw_ostream &OS, const MCSpecifierExpr &Expr) const {
-  auto S = Expr.getSpecifier();
-  bool HasSpecifier = S != RISCV::S_None && S != RISCV::S_CALL_PLT;
-  if (HasSpecifier)
-    OS << '%' << RISCV::getSpecifierName(S) << '(';
-  printExpr(OS, *Expr.getSubExpr());
-  if (HasSpecifier)
-    OS << ')';
+  SpecifierExprPrintFn = printSpecifierExpr;
 }

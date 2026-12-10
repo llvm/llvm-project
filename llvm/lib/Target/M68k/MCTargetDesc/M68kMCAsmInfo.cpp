@@ -12,24 +12,23 @@
 //===----------------------------------------------------------------------===//
 
 #include "M68kMCAsmInfo.h"
-
+#include "llvm/ADT/Enum.h"
 #include "llvm/MC/MCExpr.h"
 #include "llvm/TargetParser/Triple.h"
 
 using namespace llvm;
 
-const MCAsmInfo::AtSpecifier atSpecifiers[] = {
-    {M68k::S_GOTOFF, "GOTOFF"},     {M68k::S_GOTPCREL, "GOTPCREL"},
-    {M68k::S_GOTTPOFF, "GOTTPOFF"}, {M68k::S_PLT, "PLT"},
-    {M68k::S_TLSGD, "TLSGD"},       {M68k::S_TLSLD, "TLSLD"},
-    {M68k::S_TLSLDM, "TLSLDM"},     {M68k::S_TPOFF, "TPOFF"},
+constexpr EnumStringDef<MCAsmInfo::AtSpecifierKind> AtSpecifierDefs[] = {
+    {{"GOTOFF"}, M68k::S_GOTOFF},     {{"GOTPCREL"}, M68k::S_GOTPCREL},
+    {{"GOTTPOFF"}, M68k::S_GOTTPOFF}, {{"PLT"}, M68k::S_PLT},
+    {{"TLSGD"}, M68k::S_TLSGD},       {{"TLSLD"}, M68k::S_TLSLD},
+    {{"TLSLDM"}, M68k::S_TLSLDM},     {{"TPOFF"}, M68k::S_TPOFF},
 };
-
-void M68kELFMCAsmInfo::anchor() {}
+constexpr auto atSpecifiers = BUILD_ENUM_STRINGS(AtSpecifierDefs);
 
 M68kELFMCAsmInfo::M68kELFMCAsmInfo(const Triple &T,
                                    const MCTargetOptions &Options)
-    : MCAsmInfoELF(Options) {
+    : MCAsmInfoELF(T, Options) {
   CodePointerSize = 4;
   CalleeSaveStackSlotSize = 4;
 
@@ -37,9 +36,6 @@ M68kELFMCAsmInfo::M68kELFMCAsmInfo(const Triple &T,
 
   // Debug Information
   SupportsDebugInformation = true;
-
-  // Exceptions handling
-  ExceptionsType = ExceptionHandling::DwarfCFI;
 
   UseMotorolaIntegers = true;
   CommentString = ";";

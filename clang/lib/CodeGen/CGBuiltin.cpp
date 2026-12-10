@@ -28,6 +28,7 @@
 #include "clang/AST/StmtVisitor.h"
 #include "clang/Basic/DiagnosticFrontend.h"
 #include "clang/Basic/TargetInfo.h"
+#include "clang/CodeGenUtils/TargetUtils.h"
 #include "llvm/ADT/APFloat.h"
 #include "llvm/IR/InlineAsm.h"
 #include "llvm/IR/Instruction.h"
@@ -108,8 +109,7 @@ static Value *EmitTargetArchBuiltinExpr(CodeGenFunction *CGF,
   case llvm::Triple::ppc64:
   case llvm::Triple::ppc64le:
     return CGF->EmitPPCBuiltinExpr(BuiltinID, E);
-  case llvm::Triple::r600:
-  case llvm::Triple::amdgcn:
+  case llvm::Triple::amdgpu:
     return CGF->EmitAMDGPUBuiltinExpr(BuiltinID, E);
   case llvm::Triple::systemz:
     return CGF->EmitSystemZBuiltinExpr(BuiltinID, E);
@@ -189,68 +189,43 @@ llvm::Constant *CodeGenModule::getBuiltinLibFunction(const FunctionDecl *FD,
   llvm::SmallString<64> Name;
   GlobalDecl D(FD);
 
-  // TODO: This list should be expanded or refactored after all GCC-compatible
-  // std libcall builtins are implemented.
-  static const SmallDenseMap<unsigned, StringRef, 64> F128Builtins{
-      {Builtin::BI__builtin___fprintf_chk, "__fprintf_chkieee128"},
-      {Builtin::BI__builtin___printf_chk, "__printf_chkieee128"},
-      {Builtin::BI__builtin___snprintf_chk, "__snprintf_chkieee128"},
-      {Builtin::BI__builtin___sprintf_chk, "__sprintf_chkieee128"},
-      {Builtin::BI__builtin___vfprintf_chk, "__vfprintf_chkieee128"},
-      {Builtin::BI__builtin___vprintf_chk, "__vprintf_chkieee128"},
-      {Builtin::BI__builtin___vsnprintf_chk, "__vsnprintf_chkieee128"},
-      {Builtin::BI__builtin___vsprintf_chk, "__vsprintf_chkieee128"},
-      {Builtin::BI__builtin_fprintf, "__fprintfieee128"},
-      {Builtin::BI__builtin_printf, "__printfieee128"},
-      {Builtin::BI__builtin_snprintf, "__snprintfieee128"},
-      {Builtin::BI__builtin_sprintf, "__sprintfieee128"},
-      {Builtin::BI__builtin_vfprintf, "__vfprintfieee128"},
-      {Builtin::BI__builtin_vprintf, "__vprintfieee128"},
-      {Builtin::BI__builtin_vsnprintf, "__vsnprintfieee128"},
-      {Builtin::BI__builtin_vsprintf, "__vsprintfieee128"},
-      {Builtin::BI__builtin_fscanf, "__fscanfieee128"},
-      {Builtin::BI__builtin_scanf, "__scanfieee128"},
-      {Builtin::BI__builtin_sscanf, "__sscanfieee128"},
-      {Builtin::BI__builtin_vfscanf, "__vfscanfieee128"},
-      {Builtin::BI__builtin_vscanf, "__vscanfieee128"},
-      {Builtin::BI__builtin_vsscanf, "__vsscanfieee128"},
-      {Builtin::BI__builtin_nexttowardf128, "__nexttowardieee128"},
-  };
-
-  // The AIX library functions frexpl, ldexpl, and modfl are for 128-bit
-  // IBM 'long double' (i.e. __ibm128). Map to the 'double' versions
-  // if it is 64-bit 'long double' mode.
-  static const SmallDenseMap<unsigned, StringRef, 4> AIXLongDouble64Builtins{
-      {Builtin::BI__builtin_frexpl, "frexp"},
-      {Builtin::BI__builtin_ldexpl, "ldexp"},
-      {Builtin::BI__builtin_modfl, "modf"},
-  };
-
   // If the builtin has been declared explicitly with an assembler label,
   // use the mangled name. This differs from the plain label on platforms
   // that prefix labels.
   if (FD->hasAttr<AsmLabelAttr>())
     Name = getMangledName(D);
-  else {
-    // TODO: This mutation should also be applied to other targets other than
-    // PPC, after backend supports IEEE 128-bit style libcalls.
-    if (getTriple().isPPC64() &&
-        &getTarget().getLongDoubleFormat() == &llvm::APFloat::IEEEquad() &&
-        F128Builtins.contains(BuiltinID))
-      Name = F128Builtins.lookup(BuiltinID);
-    else if (getTriple().isOSAIX() &&
-             &getTarget().getLongDoubleFormat() ==
-                 &llvm::APFloat::IEEEdouble() &&
-             AIXLongDouble64Builtins.contains(BuiltinID))
-      Name = AIXLongDouble64Builtins.lookup(BuiltinID);
-    else
-      Name = Context.BuiltinInfo.getName(BuiltinID).substr(10);
-  }
+  else if (StringRef TargetName = CodeGenUtils::getTargetBuiltinLibFunctionName(
+               BuiltinID, getTarget());
+           !TargetName.empty())
+    Name = TargetName;
+  else
+    Name = Context.BuiltinInfo.getName(BuiltinID).substr(10);
 
   llvm::FunctionType *Ty =
     cast<llvm::FunctionType>(getTypes().ConvertType(FD->getType()));
 
   return GetOrCreateLLVMFunction(Name, Ty, D, /*ForVTable=*/false);
+}
+
+void appendDefaultIntrinsicArgs(SmallVectorImpl<llvm::Value *> &Args,
+                                llvm::Function *F) {
+  llvm::FunctionType *FTy = F->getFunctionType();
+  unsigned NumParams = FTy->getNumParams();
+  if (Args.size() >= NumParams)
+    return;
+
+  auto [FirstDefault, Defaults] =
+      Intrinsic::getAllDefaultArgValues(F->getIntrinsicID());
+  assert(Args.size() >= FirstDefault &&
+         "builtin passes fewer arguments than the intrinsic requires");
+
+  for (unsigned I = Args.size(); I != NumParams; ++I) {
+    llvm::Type *ParamTy = FTy->getParamType(I);
+    unsigned DefaultIdx = I - FirstDefault;
+    assert(ParamTy->isIntegerTy() &&
+           "intrinsic default arguments must be integer-typed");
+    Args.push_back(llvm::ConstantInt::get(ParamTy, Defaults[DefaultIdx]));
+  }
 }
 
 /// Emit the conversions required to turn the given value into an
@@ -296,9 +271,10 @@ Address CheckAtomicAlignment(CodeGenFunction &CGF, const CallExpr *E) {
 
 /// Utility to insert an atomic instruction based on Intrinsic::ID
 /// and the expression node.
-Value *MakeBinaryAtomicValue(
-    CodeGenFunction &CGF, llvm::AtomicRMWInst::BinOp Kind, const CallExpr *E,
-    AtomicOrdering Ordering) {
+Value *MakeBinaryAtomicValue(CodeGenFunction &CGF,
+                             llvm::AtomicRMWInst::BinOp Kind, const CallExpr *E,
+                             AtomicOrdering Ordering,
+                             llvm::SyncScope::ID SSID) {
 
   QualType T = E->getType();
   assert(E->getArg(0)->getType()->isPointerType());
@@ -316,7 +292,7 @@ Value *MakeBinaryAtomicValue(
   Val = EmitToInt(CGF, Val, T, IntType);
 
   llvm::Value *Result =
-      CGF.Builder.CreateAtomicRMW(Kind, DestAddr, Val, Ordering);
+      CGF.Builder.CreateAtomicRMW(Kind, DestAddr, Val, Ordering, SSID);
   // Consider atomics to be volatile in MS kernel mode.
   if (CGF.CGM.getLangOpts().Kernel)
     cast<llvm::AtomicRMWInst>(Result)->setVolatile(true);
@@ -399,7 +375,8 @@ static RValue EmitBinaryAtomicPost(CodeGenFunction &CGF,
 Value *MakeAtomicCmpXchgValue(CodeGenFunction &CGF, const CallExpr *E,
                               bool ReturnBool,
                               llvm::AtomicOrdering SuccessOrdering,
-                              llvm::AtomicOrdering FailureOrdering) {
+                              llvm::AtomicOrdering FailureOrdering,
+                              llvm::SyncScope::ID SSID) {
   QualType T = ReturnBool ? E->getArg(1)->getType() : E->getType();
   Address DestAddr = CheckAtomicAlignment(CGF, E);
 
@@ -412,7 +389,7 @@ Value *MakeAtomicCmpXchgValue(CodeGenFunction &CGF, const CallExpr *E,
   Value *New = EmitToInt(CGF, CGF.EmitScalarExpr(E->getArg(2)), T, IntType);
 
   Value *Pair = CGF.Builder.CreateAtomicCmpXchg(
-      DestAddr, Cmp, New, SuccessOrdering, FailureOrdering);
+      DestAddr, Cmp, New, SuccessOrdering, FailureOrdering, SSID);
   if (ReturnBool)
     // Extract boolean success flag and zext it to int.
     return CGF.Builder.CreateZExt(CGF.Builder.CreateExtractValue(Pair, 1),
@@ -759,10 +736,7 @@ static llvm::Value *emitModfBuiltin(CodeGenFunction &CGF, const CallExpr *E,
 
 /// EmitFAbs - Emit a call to @llvm.fabs().
 static Value *EmitFAbs(CodeGenFunction &CGF, Value *V) {
-  llvm::Value *Call = CGF.Builder.CreateFAbs(V);
-  if (auto *CallI = dyn_cast<llvm::CallInst>(Call))
-    CallI->setDoesNotAccessMemory();
-  return Call;
+  return CGF.Builder.CreateFAbs(V);
 }
 
 /// Emit the computation of the sign bit for a floating point value. Returns
@@ -995,6 +969,10 @@ llvm::Value *CodeGenFunction::emitCountedBySize(const Expr *E,
   // GCC does for consistency's sake.
 
   const Expr *Idx = nullptr;
+  // FIXME: `ArrayElementTy` is misleadingly named. `findStructFieldAccess()`
+  // sets it to the type of the array-subscript base, i.e. the (possibly cast)
+  // *pointer* being indexed (not an element type) or a null QualType when there
+  // is no subscript.
   QualType ArrayElementTy;
   E = findStructFieldAccess(E, &Idx, &ArrayElementTy);
   if (!E)
@@ -1058,7 +1036,7 @@ GetCountFieldAndIndex(CodeGenFunction &CGF, const MemberExpr *ME,
     return std::make_pair<Value *>(nullptr, nullptr);
   Count = CGF.Builder.CreateIntCast(Count, ResType, IsSigned, "count");
 
-  //  index = ptr->index;
+  //  index = idx;
   Value *Index = nullptr;
   if (Idx) {
     bool IdxSigned = Idx->getType()->isSignedIntegerType();
@@ -1074,6 +1052,7 @@ llvm::Value *CodeGenFunction::emitCountedByPointerSize(
     QualType CastedArrayElementTy, unsigned Type, llvm::IntegerType *ResType) {
   assert(E->getCastKind() == CK_LValueToRValue &&
          "must be an LValue to RValue cast");
+  assert(EmittedE && "emitted must not be null");
 
   const MemberExpr *ME =
       dyn_cast<MemberExpr>(E->getSubExpr()->IgnoreParenNoopCasts(getContext()));
@@ -1097,16 +1076,24 @@ llvm::Value *CodeGenFunction::emitCountedByPointerSize(
   //      struct p;
   //      struct s {
   //          /* ... */
-  //          struct p **array __attribute__((counted_by(count)));
+  //          struct p **array __attribute__((ATTR(count)));
   //          int count;
   //      };
   //
   // 1) 'ptr->array':
   //
-  //    count = ptr->count;
+  //    #if ATTR is counted_by_or_null || ATTR is sized_by_or_null
+  //      count = ptr->array ? ptr->count : 0;
+  //    #else
+  //      count = ptr->count;
+  //    #endif
   //
-  //    array_element_size = sizeof (*ptr->array);
-  //    array_size = count * array_element_size;
+  //    #if ATTR is counted_by || ATTR is counted_by_or_null
+  //      array_element_size = sizeof (*ptr->array);
+  //      array_size = count * array_element_size;
+  //    #else
+  //      array_size = count;
+  //    #endif
   //
   //    result = array_size;
   //
@@ -1115,11 +1102,19 @@ llvm::Value *CodeGenFunction::emitCountedByPointerSize(
   //
   // 2) '&((cast) ptr->array)[idx]':
   //
-  //    count = ptr->count;
+  //    #if ATTR is counted_by_or_null || ATTR is sized_by_or_null
+  //      count = ptr->array ? ptr->count : 0;
+  //    #else
+  //      count = ptr->count;
+  //    #endif
   //    index = idx;
   //
-  //    array_element_size = sizeof (*ptr->array);
-  //    array_size = count * array_element_size;
+  //    #if ATTR is counted_by || ATTR is counted_by_or_null
+  //      array_element_size = sizeof (*ptr->array);
+  //      array_size = count * array_element_size;
+  //    #else
+  //      array_size = count;
+  //    #endif
   //
   //    casted_array_element_size = sizeof (*((cast) ptr->array));
   //
@@ -1131,63 +1126,97 @@ llvm::Value *CodeGenFunction::emitCountedByPointerSize(
   //        cmp  = (cmp && index > 0)
   //    return cmp ? result : 0;
 
-  auto GetElementBaseSize = [&](QualType ElementTy) {
-    CharUnits ElementSize =
-        getContext().getTypeSizeInChars(ElementTy->getPointeeType());
+  auto GetPointeeSize = [&](QualType PtrTy) -> CharUnits {
+    assert(!PtrTy.isNull());
+    QualType PointeeTy = PtrTy->getPointeeType();
+    assert(!PointeeTy.isNull() &&
+           (PointeeTy->isVoidType() || !PointeeTy->isIncompleteType()) &&
+           "pointee type must have a computable size");
 
-    if (ElementSize.isZero()) {
-      // This might be a __sized_by (or __counted_by) on a
-      // 'void *', which counts bytes, not elements.
-      [[maybe_unused]] auto *CAT = ElementTy->getAs<CountAttributedType>();
-      assert(CAT && "must have an CountAttributedType");
-
-      ElementSize = CharUnits::One();
+    CharUnits PointeeSize = getContext().getTypeSizeInChars(PointeeTy);
+    if (PointeeSize.isZero()) {
+      // Support GNU extension of treating `void` having size 1.
+      PointeeSize = CharUnits::One();
     }
 
-    return std::optional<CharUnits>(ElementSize);
+    return PointeeSize;
   };
 
-  // Get the sizes of the original array element and the casted array element,
-  // if different.
-  std::optional<CharUnits> ArrayElementBaseSize =
-      GetElementBaseSize(ArrayBaseFD->getType());
-  if (!ArrayElementBaseSize)
-    return nullptr;
-
-  std::optional<CharUnits> CastedArrayElementBaseSize = ArrayElementBaseSize;
-  if (!CastedArrayElementTy.isNull() && CastedArrayElementTy->isPointerType()) {
-    CastedArrayElementBaseSize = GetElementBaseSize(CastedArrayElementTy);
-    if (!CastedArrayElementBaseSize)
-      return nullptr;
-  }
-
   bool IsSigned = CountFD->getType()->isSignedIntegerType();
+  const auto *CountAttributedTy =
+      ArrayBaseFD->getType()->getAs<CountAttributedType>();
+  assert(CountAttributedTy && "the field's type is not a CountAttributedType");
 
   //  count = ptr->count;
-  //  index = ptr->index;
+  //  index = idx;
   Value *Count, *Index;
   std::tie(Count, Index) = GetCountFieldAndIndex(
       *this, ME, ArrayBaseFD, CountFD, Idx, ResType, IsSigned);
   if (!Count)
     return nullptr;
 
-  //  array_element_size = sizeof (*ptr->array)
-  auto *ArrayElementSize = llvm::ConstantInt::get(
-      ResType, ArrayElementBaseSize->getQuantity(), IsSigned);
+  //  For the _or_null variants, a null pointer describes no accessible memory:
+  //    count = ptr->array ? count : 0;
+  if (CountAttributedTy->isOrNull()) {
+    Value *Ptr = nullptr;
+    if (!Idx) {
+      //  1) 'ptr->array'
+      // Reuse the already-emitted pointer value rather than re-loading `ME`.
+      // Re-loading would produce a second, observable access for a volatile
+      // pointer field
+      Ptr = EmittedE;
+    } else {
+      // 2) '&((cast) ptr->array)[idx]'
+      // FIXME: `EmittedE` is the element address, not `ptr->array`, so we fall
+      // back to re-emitting `ME` and the pointer field is loaded twice. This is
+      // normally harmless except when the pointer is `volatile`. Avoiding that
+      // would require restructuring how the base pointer is emitted (it is
+      // handled elsewhere in the callstack), so it is left as-is for now.
+      Ptr = EmitScalarExpr(ME);
+    }
+    Value *IsNull = Builder.CreateIsNull(Ptr);
+    Count = Builder.CreateSelect(IsNull, ConstantInt::get(ResType, 0, IsSigned),
+                                 Count, "count.or.null");
+  }
 
-  //  casted_array_element_size = sizeof (*((cast) ptr->array));
-  auto *CastedArrayElementSize = llvm::ConstantInt::get(
-      ResType, CastedArrayElementBaseSize->getQuantity(), IsSigned);
+  //    #if ATTR is counted_by || ATTR is counted_by_or_null
+  //      array_element_size = sizeof (*ptr->array);
+  //      array_size = count * array_element_size;
+  //    #else
+  //      array_size = count;
+  //    #endif
+  Value *ArraySize;
+  if (!CountAttributedTy->isCountInBytes()) {
+    // `__counted_by`/`__counted_by_or_null` require a complete pointee at use
+    // sites (enforced by Sema) so the element size is computable.
+    CharUnits ArrayElementBaseSize = GetPointeeSize(ArrayBaseFD->getType());
 
-  //  array_size = count * array_element_size;
-  Value *ArraySize = Builder.CreateMul(Count, ArrayElementSize, "array_size",
-                                       !IsSigned, IsSigned);
+    //  array_element_size = sizeof (*ptr->array)
+    auto *ArrayElementSize = llvm::ConstantInt::get(
+        ResType, ArrayElementBaseSize.getQuantity(), IsSigned);
+
+    //  array_size = count * array_element_size;
+    ArraySize = Builder.CreateMul(Count, ArrayElementSize, "array_size",
+                                  !IsSigned, IsSigned);
+  } else {
+    //  array_size = count;
+    ArraySize = Count;
+  }
 
   // Option (1) 'ptr->array'
   //  result = array_size
   Value *Result = ArraySize;
 
   if (Idx) { // Option (2) '&((cast) ptr->array)[idx]'
+    // FIXME: CastedArrayElementTy is confusingly named. It's actually the base
+    // expression of the ArraySubscriptExpr, not the element (pointee) type.
+    CharUnits CastedArrayElementSizeInChars =
+        GetPointeeSize(CastedArrayElementTy);
+
+    //  casted_array_element_size = sizeof (*((cast) ptr->array));
+    auto *CastedArrayElementSize = llvm::ConstantInt::get(
+        ResType, CastedArrayElementSizeInChars.getQuantity(), IsSigned);
+
     //  index_size = index * casted_array_element_size;
     Value *IndexSize = Builder.CreateMul(Index, CastedArrayElementSize,
                                          "index_size", !IsSigned, IsSigned);
@@ -1620,11 +1649,19 @@ static llvm::Value *EmitBitCountExpr(CodeGenFunction &CGF, const Expr *E) {
   // Boolean vectors can be casted directly to its bitfield representation. We
   // intentionally do not round up to the next power of two size and let LLVM
   // handle the trailing bits.
+  //
+  // In big endian mode, the bitfield representation has a reversed bit order,
+  // hence the need to add an operation to reverse it back to the expected
+  // order.
   if (auto *VT = dyn_cast<llvm::FixedVectorType>(ArgType);
       VT && VT->getElementType()->isIntegerTy(1)) {
     llvm::Type *StorageType =
         llvm::Type::getIntNTy(CGF.getLLVMContext(), VT->getNumElements());
     ArgValue = CGF.Builder.CreateBitCast(ArgValue, StorageType);
+
+    if (CGF.getTarget().isBigEndian())
+      ArgValue = CGF.Builder.CreateIntrinsic(Intrinsic::bitreverse,
+                                             {StorageType}, ArgValue);
   }
 
   return ArgValue;
@@ -1717,9 +1754,11 @@ enum class MSVCSetJmpKind {
 };
 }
 
-/// MSVC handles setjmp a bit differently on different platforms. On every
-/// architecture except 32-bit x86, the frame address is passed. On x86, extra
-/// parameters can be passed as variadic arguments, but we always pass none.
+/// MSVC handles setjmp a bit differently on different platforms. On 32-bit x86
+/// extra parameters can be passed as variadic arguments, but we always pass
+/// none. Everywhere else a frame value is passed: the stack pointer as it was
+/// on entry to the function for AArch64 and 32-bit Arm, and the frame address
+/// for the rest.
 static RValue EmitMSVCRTSetJmp(CodeGenFunction &CGF, MSVCSetJmpKind SJKind,
                                const CallExpr *E) {
   llvm::Value *Arg1 = nullptr;
@@ -1734,7 +1773,8 @@ static RValue EmitMSVCRTSetJmp(CodeGenFunction &CGF, MSVCSetJmpKind SJKind,
   } else {
     Name = SJKind == MSVCSetJmpKind::_setjmp ? "_setjmp" : "_setjmpex";
     Arg1Ty = CGF.Int8PtrTy;
-    if (CGF.getTarget().getTriple().getArch() == llvm::Triple::aarch64) {
+    const llvm::Triple &T = CGF.getTarget().getTriple();
+    if (T.getArch() == llvm::Triple::aarch64 || T.isARM() || T.isThumb()) {
       Arg1 = CGF.Builder.CreateCall(
           CGF.CGM.getIntrinsic(Intrinsic::sponentry, CGF.AllocaInt8PtrTy));
     } else
@@ -1810,6 +1850,62 @@ Value *CodeGenFunction::EmitMSVCBuiltinExpr(MSVCIntrin BuiltinID,
 
     Builder.SetInsertPoint(End);
     return Result;
+  }
+  case MSVCIntrin::_CopyDoubleFromInt64:
+  case MSVCIntrin::_CopyFloatFromInt32:
+  case MSVCIntrin::_CopyInt32FromFloat:
+  case MSVCIntrin::_CopyInt64FromDouble: {
+    Value *Arg = EmitScalarExpr(E->getArg(0));
+    llvm::Type *RetTy = ConvertType(E->getType());
+    return Builder.CreateBitCast(Arg, RetTy);
+  }
+  case MSVCIntrin::_CountLeadingOnes:
+  case MSVCIntrin::_CountLeadingZeros: {
+    Value *Arg = EmitScalarExpr(E->getArg(0));
+    if (BuiltinID == MSVCIntrin::_CountLeadingOnes)
+      Arg = Builder.CreateNot(Arg);
+    Function *F = CGM.getIntrinsic(Intrinsic::ctlz, Arg->getType());
+    Value *Result = Builder.CreateCall(F, {Arg, Builder.getFalse()});
+    return Builder.CreateTrunc(Result, ConvertType(E->getType()));
+  }
+  case MSVCIntrin::_CountOneBits: {
+    Value *Arg = EmitScalarExpr(E->getArg(0));
+    Function *F = CGM.getIntrinsic(Intrinsic::ctpop, Arg->getType());
+    Value *Result = Builder.CreateCall(F, Arg);
+    return Builder.CreateTrunc(Result, ConvertType(E->getType()));
+  }
+  case MSVCIntrin::_CountTrailingZeros: {
+    Value *Arg = EmitScalarExpr(E->getArg(0));
+    Function *F = CGM.getIntrinsic(Intrinsic::cttz, Arg->getType());
+    // MSVC leaves 0 undefined; use false for predictable codegen
+    Value *Result = Builder.CreateCall(F, {Arg, Builder.getFalse()});
+    return Builder.CreateTrunc(Result, ConvertType(E->getType()));
+  }
+  case MSVCIntrin::_InterlockedAdd:
+  case MSVCIntrin::_InterlockedAdd_acq:
+  case MSVCIntrin::_InterlockedAdd_rel:
+  case MSVCIntrin::_InterlockedAdd_nf: {
+    AtomicOrdering Ordering = AtomicOrdering::SequentiallyConsistent;
+    if (BuiltinID == MSVCIntrin::_InterlockedAdd_acq)
+      Ordering = AtomicOrdering::Acquire;
+    else if (BuiltinID == MSVCIntrin::_InterlockedAdd_rel)
+      Ordering = AtomicOrdering::Release;
+    else if (BuiltinID == MSVCIntrin::_InterlockedAdd_nf)
+      Ordering = AtomicOrdering::Monotonic;
+    Address DestAddr = CheckAtomicAlignment(*this, E);
+    Value *Val = EmitScalarExpr(E->getArg(1));
+    AtomicRMWInst *RMWI =
+        Builder.CreateAtomicRMW(AtomicRMWInst::Add, DestAddr, Val, Ordering);
+    // Unlike _InterlockedExchangeAdd, this returns the new value.
+    return Builder.CreateAdd(RMWI, Val);
+  }
+  case MSVCIntrin::__prefetch: {
+    Value *Address = EmitScalarExpr(E->getArg(0));
+    Value *RW = llvm::ConstantInt::get(Int32Ty, 0);
+    Value *Locality = ConstantInt::get(Int32Ty, 3);
+    Value *Data = llvm::ConstantInt::get(Int32Ty, 1);
+    Function *F = CGM.getIntrinsic(Intrinsic::prefetch, Address->getType());
+    return Builder.CreateCall(F, {Address, RW, Locality, Data});
   }
   case MSVCIntrin::_InterlockedAnd:
     return MakeBinaryAtomicValue(*this, AtomicRMWInst::And, E);
@@ -1902,6 +1998,10 @@ Value *CodeGenFunction::EmitMSVCBuiltinExpr(MSVCIntrin BuiltinID,
     return EmitAtomicDecrementValue(*this, E);
   case MSVCIntrin::_InterlockedIncrement:
     return EmitAtomicIncrementValue(*this, E);
+
+  case MSVCIntrin::_ReadWriteBarrier:
+    return Builder.CreateFence(llvm::AtomicOrdering::SequentiallyConsistent,
+                               llvm::SyncScope::SingleThread);
 
   case MSVCIntrin::__fastfail: {
     // Request immediate process termination from the kernel. The instruction
@@ -2590,270 +2690,40 @@ RValue CodeGenFunction::emitStdcFirstBit(const CallExpr *E, Intrinsic::ID IntID,
   return RValue::get(Result);
 }
 
-namespace {
+static void ClearPadding(CodeGenFunction &CGF, Address Src,
+                         const ASTContext::BitInterval &PaddingInterval) {
+  uint64_t CharWidth = CGF.getContext().getCharWidth();
 
-// PaddingClearer is a utility class that clears padding bits in a
-// c/c++ type. It traverses the type recursively, collecting occupied
-// bit intervals, and then computes the padding intervals.
-// In the end, it clears the padding bits by writing zeros
-// to the padding intervals bytes-by-bytes. If a byte only contains
-// some padding bits, it writes zeros to only those bits. This is
-// the case for bit-fields.
-struct PaddingClearer {
-  PaddingClearer(CodeGenFunction &F)
-      : CGF(F), CharWidth(CGF.getContext().getCharWidth()) {}
+  auto *I8Ptr = CGF.Builder.CreateBitCast(Src.getBasePointer(), CGF.Int8PtrTy);
+  auto *Zero = ConstantInt::get(CGF.Int8Ty, 0);
 
-  void run(Address Src, QualType Ty) {
-    OccuppiedIntervals.clear();
-    Stack.clear();
+  // Calculate byte indices and bit positions
+  auto StartByte = PaddingInterval.First / CharWidth;
+  auto StartBit = PaddingInterval.First % CharWidth;
+  auto EndByte = PaddingInterval.Last / CharWidth;
+  auto EndBit = PaddingInterval.Last % CharWidth;
 
-    Stack.push_back(Data{0, Ty, true});
-    while (!Stack.empty()) {
-      auto Current = Stack.back();
-      Stack.pop_back();
-      Visit(Current);
-    }
+  if (StartByte == EndByte) {
+    // Interval is within a single byte
+    auto *Index = ConstantInt::get(CGF.IntTy, StartByte);
+    auto *Element = CGF.Builder.CreateGEP(CGF.Int8Ty, I8Ptr, Index);
+    Address ElementAddr(Element, CGF.Int8Ty,
+                        Src.getAlignment().alignmentAtOffset(
+                            CharUnits::fromQuantity(StartByte)));
 
-    MergeOccuppiedIntervals();
-    auto PaddingIntervals =
-        GetPaddingIntervals(CGF.getContext().getTypeSize(Ty));
-    for (const auto &Interval : PaddingIntervals) {
-      ClearPadding(Src, Interval);
-    }
-  }
+    auto *Value = CGF.Builder.CreateLoad(ElementAddr);
 
-private:
-  struct BitInterval {
-    // [First, Last)
-    uint64_t First;
-    uint64_t Last;
-  };
+    // Create mask to clear bits within the byte
+    // We want to clear bits from StartBit to EndBit-1
+    uint8_t bitsToClear = ((1 << EndBit) - 1) & ~((1 << StartBit) - 1);
+    uint8_t bitsToKeep = ~bitsToClear;
+    auto *MaskValue = ConstantInt::get(CGF.Int8Ty, bitsToKeep);
+    auto *NewValue = CGF.Builder.CreateAnd(Value, MaskValue);
 
-  struct Data {
-    uint64_t StartBitOffset;
-    QualType Ty;
-    bool VisitVirtualBase;
-  };
-
-  // Return the number of non padding bits of a scalar type.
-  //
-  // The property that we specifically care about here is whether the scalar
-  // type has padding bits, i.e. are there bits in the type which are not
-  // specified by the ABI.
-  //
-  // We currently don't care about this anywhere else in clang: layout cares
-  // about the ABI size, calling convention code cares about specific types, but
-  // nothing cares about padding specifically. And it's not something we can
-  // easily query from LLVM due to the type system mismatches.
-  // DL.getTypeSizeInBits(convertTypeForLoadStore(T)) is probably close, but the
-  // DataLayout methods aren't really designed for this usage.
-  //
-  // Therefore, it is better to explicitly list all the scalar types containing
-  // padding bits that we know of, namely, _BitInt(N) and x87 long double.
-  uint64_t getScalarOccupiedSizeInBits(QualType Ty) const {
-    if (const auto *BIT = Ty->getAs<BitIntType>())
-      return BIT->getNumBits();
-
-    if (const auto *BT = Ty->getAs<BuiltinType>()) {
-      if (BT->getKind() == BuiltinType::LongDouble &&
-          &CGF.getTarget().getLongDoubleFormat() ==
-              &APFloat::x87DoubleExtended())
-        return APFloat::getSizeInBits(CGF.getTarget().getLongDoubleFormat());
-    }
-
-    return CGF.getContext().getTypeSize(Ty);
-  }
-
-  void Visit(const Data &D) {
-    if (auto *AT = dyn_cast<ConstantArrayType>(D.Ty)) {
-      VisitArray(AT, D.StartBitOffset);
-      return;
-    }
-
-    if (auto *Record = D.Ty->getAsRecordDecl()) {
-      VisitStruct(Record, D.StartBitOffset, D.VisitVirtualBase);
-      return;
-    }
-
-    if (D.Ty->isAtomicType()) {
-      auto Unwrapped = D;
-      Unwrapped.Ty = D.Ty.getAtomicUnqualifiedType();
-      Stack.push_back(Unwrapped);
-      return;
-    }
-
-    if (const auto *Complex = D.Ty->getAs<ComplexType>()) {
-      VisitComplex(Complex, D.StartBitOffset);
-      return;
-    }
-
-    if (const auto *VT = D.Ty->getAs<clang::VectorType>()) {
-      VisitVector(VT, D.StartBitOffset);
-      return;
-    }
-
-    uint64_t SizeBit = getScalarOccupiedSizeInBits(D.Ty);
-    OccuppiedIntervals.push_back(
-        BitInterval{D.StartBitOffset, D.StartBitOffset + SizeBit});
-  }
-
-  void VisitArray(const ConstantArrayType *AT, uint64_t StartBitOffset) {
-    for (uint64_t ArrIndex = 0; ArrIndex < AT->getSize().getLimitedValue();
-         ++ArrIndex) {
-
-      QualType ElementQualType = AT->getElementType();
-      auto ElementSize = CGF.getContext().getTypeSizeInChars(ElementQualType);
-      auto ElementAlign = CGF.getContext().getTypeAlignInChars(ElementQualType);
-      auto Offset = ElementSize.alignTo(ElementAlign);
-
-      Stack.push_back(
-          Data{StartBitOffset + ArrIndex * Offset.getQuantity() * CharWidth,
-               ElementQualType, /*VisitVirtualBase*/ true});
-    }
-  }
-
-  void VisitStruct(const RecordDecl *R, uint64_t StartBitOffset,
-                   bool VisitVirtualBase) {
-    const auto &DL = CGF.CGM.getModule().getDataLayout();
-    const ASTRecordLayout &ASTLayout = CGF.getContext().getASTRecordLayout(R);
-
-    auto *CXXRecord = dyn_cast<CXXRecordDecl>(R);
-
-    if (CXXRecord) {
-      if (ASTLayout.hasOwnVFPtr()) {
-        OccuppiedIntervals.push_back(BitInterval{
-            StartBitOffset, StartBitOffset + DL.getPointerSizeInBits()});
-      }
-
-      const auto VisitBase = [&ASTLayout, StartBitOffset, this](
-                                 const CXXBaseSpecifier &Base, auto GetOffset) {
-        auto *BaseRecord = Base.getType()->getAsCXXRecordDecl();
-        if (!BaseRecord) {
-          return;
-        }
-        auto BaseOffset =
-            std::invoke(GetOffset, ASTLayout, BaseRecord).getQuantity();
-
-        Stack.push_back(Data{StartBitOffset + BaseOffset * CharWidth,
-                             Base.getType(), /*VisitVirtualBase*/ false});
-      };
-
-      for (auto Base : CXXRecord->bases()) {
-        if (!Base.isVirtual()) {
-          VisitBase(Base, &ASTRecordLayout::getBaseClassOffset);
-        }
-      }
-
-      if (VisitVirtualBase) {
-        for (auto VBase : CXXRecord->vbases()) {
-          VisitBase(VBase, &ASTRecordLayout::getVBaseClassOffset);
-        }
-      }
-    }
-
-    for (auto *Field : R->fields()) {
-      // Treat unnamed bitfields as padding.
-      if (Field->isUnnamedBitField())
-        continue;
-
-      auto FieldOffset = ASTLayout.getFieldOffset(Field->getFieldIndex());
-      if (Field->isBitField()) {
-        OccuppiedIntervals.push_back(BitInterval{
-            StartBitOffset + FieldOffset,
-            StartBitOffset + FieldOffset + Field->getBitWidthValue()});
-      } else {
-        Stack.push_back(Data{StartBitOffset + FieldOffset, Field->getType(),
-                             /*VisitVirtualBase*/ true});
-      }
-    }
-  }
-
-  void VisitComplex(const ComplexType *CT, uint64_t StartBitOffset) {
-    QualType ElementQualType = CT->getElementType();
-    auto ElementSize = CGF.getContext().getTypeSizeInChars(ElementQualType);
-    auto ElementAlign = CGF.getContext().getTypeAlignInChars(ElementQualType);
-    auto ImgOffset = ElementSize.alignTo(ElementAlign);
-
-    Stack.push_back(
-        Data{StartBitOffset, ElementQualType, /*VisitVirtualBase*/ true});
-    Stack.push_back(Data{StartBitOffset + ImgOffset.getQuantity() * CharWidth,
-                         ElementQualType, /*VisitVirtualBase*/ true});
-  }
-
-  void VisitVector(const clang::VectorType *VT, uint64_t StartBitOffset) {
-    ASTContext &Ctx = CGF.getContext();
-    uint64_t SizeBit = [&]() -> uint64_t {
-      if (VT->isPackedVectorBoolType(Ctx))
-        return VT->getNumElements();
-      return getScalarOccupiedSizeInBits(VT->getElementType()) *
-             VT->getNumElements();
-    }();
-    OccuppiedIntervals.push_back(
-        BitInterval{StartBitOffset, StartBitOffset + SizeBit});
-  }
-
-  void MergeOccuppiedIntervals() {
-    std::sort(OccuppiedIntervals.begin(), OccuppiedIntervals.end(),
-              [](const BitInterval &lhs, const BitInterval &rhs) {
-                return std::tie(lhs.First, lhs.Last) <
-                       std::tie(rhs.First, rhs.Last);
-              });
-
-    llvm::SmallVector<BitInterval> Merged;
-    Merged.reserve(OccuppiedIntervals.size());
-
-    for (const BitInterval &NextInterval : OccuppiedIntervals) {
-      if (Merged.empty()) {
-        Merged.push_back(NextInterval);
-        continue;
-      }
-      auto &LastInterval = Merged.back();
-
-      if (NextInterval.First > LastInterval.Last) {
-        Merged.push_back(NextInterval);
-      } else {
-        LastInterval.Last = std::max(LastInterval.Last, NextInterval.Last);
-      }
-    }
-
-    OccuppiedIntervals = Merged;
-  }
-
-  llvm::SmallVector<BitInterval>
-  GetPaddingIntervals(uint64_t SizeInBits) const {
-    llvm::SmallVector<BitInterval> Results;
-    if (OccuppiedIntervals.size() == 1 &&
-        OccuppiedIntervals.front().First == 0 &&
-        OccuppiedIntervals.front().Last == SizeInBits) {
-      return Results;
-    }
-    Results.reserve(OccuppiedIntervals.size() + 1);
-    uint64_t CurrentPos = 0;
-    for (const BitInterval &OccupiedInterval : OccuppiedIntervals) {
-      if (OccupiedInterval.First > CurrentPos) {
-        Results.push_back(BitInterval{CurrentPos, OccupiedInterval.First});
-      }
-      CurrentPos = OccupiedInterval.Last;
-    }
-    if (SizeInBits > CurrentPos) {
-      Results.push_back(BitInterval{CurrentPos, SizeInBits});
-    }
-    return Results;
-  }
-
-  void ClearPadding(Address Src, const BitInterval &PaddingInterval) {
-    auto *I8Ptr =
-        CGF.Builder.CreateBitCast(Src.getBasePointer(), CGF.Int8PtrTy);
-    auto *Zero = ConstantInt::get(CGF.Int8Ty, 0);
-
-    // Calculate byte indices and bit positions
-    auto StartByte = PaddingInterval.First / CharWidth;
-    auto StartBit = PaddingInterval.First % CharWidth;
-    auto EndByte = PaddingInterval.Last / CharWidth;
-    auto EndBit = PaddingInterval.Last % CharWidth;
-
-    if (StartByte == EndByte) {
-      // Interval is within a single byte
+    CGF.Builder.CreateStore(NewValue, ElementAddr);
+  } else {
+    // Handle the start byte
+    if (StartBit != 0) {
       auto *Index = ConstantInt::get(CGF.IntTy, StartByte);
       auto *Element = CGF.Builder.CreateGEP(CGF.Int8Ty, I8Ptr, Index);
       Address ElementAddr(Element, CGF.Int8Ty,
@@ -2862,72 +2732,141 @@ private:
 
       auto *Value = CGF.Builder.CreateLoad(ElementAddr);
 
-      // Create mask to clear bits within the byte
-      // We want to clear bits from StartBit to EndBit-1
-      uint8_t bitsToClear = ((1 << EndBit) - 1) & ~((1 << StartBit) - 1);
+      uint8_t bitsToClear = ((1 << (CharWidth - StartBit)) - 1) << StartBit;
       uint8_t bitsToKeep = ~bitsToClear;
       auto *MaskValue = ConstantInt::get(CGF.Int8Ty, bitsToKeep);
       auto *NewValue = CGF.Builder.CreateAnd(Value, MaskValue);
 
       CGF.Builder.CreateStore(NewValue, ElementAddr);
-    } else {
-      // Handle the start byte
-      if (StartBit != 0) {
-        auto *Index = ConstantInt::get(CGF.IntTy, StartByte);
-        auto *Element = CGF.Builder.CreateGEP(CGF.Int8Ty, I8Ptr, Index);
-        Address ElementAddr(Element, CGF.Int8Ty,
-                            Src.getAlignment().alignmentAtOffset(
-                                CharUnits::fromQuantity(StartByte)));
+      ++StartByte;
+    }
 
-        auto *Value = CGF.Builder.CreateLoad(ElementAddr);
+    // Handle full bytes in the middle
+    for (auto Offset = StartByte; Offset < EndByte; ++Offset) {
+      auto *Index = ConstantInt::get(CGF.IntTy, Offset);
+      auto *Element = CGF.Builder.CreateGEP(CGF.Int8Ty, I8Ptr, Index);
+      Address ElementAddr(Element, CGF.Int8Ty,
+                          Src.getAlignment().alignmentAtOffset(
+                              CharUnits::fromQuantity(Offset)));
 
-        uint8_t bitsToClear = ((1 << (CharWidth - StartBit)) - 1) << StartBit;
-        uint8_t bitsToKeep = ~bitsToClear;
-        auto *MaskValue = ConstantInt::get(CGF.Int8Ty, bitsToKeep);
-        auto *NewValue = CGF.Builder.CreateAnd(Value, MaskValue);
+      CGF.Builder.CreateStore(Zero, ElementAddr);
+    }
 
-        CGF.Builder.CreateStore(NewValue, ElementAddr);
-        ++StartByte;
-      }
+    // Handle the end byte
+    if (EndBit != 0) {
+      auto *Index = ConstantInt::get(CGF.IntTy, EndByte);
+      auto *Element = CGF.Builder.CreateGEP(CGF.Int8Ty, I8Ptr, Index);
+      Address ElementAddr(Element, CGF.Int8Ty,
+                          Src.getAlignment().alignmentAtOffset(
+                              CharUnits::fromQuantity(EndByte)));
 
-      // Handle full bytes in the middle
-      for (auto Offset = StartByte; Offset < EndByte; ++Offset) {
-        auto *Index = ConstantInt::get(CGF.IntTy, Offset);
-        auto *Element = CGF.Builder.CreateGEP(CGF.Int8Ty, I8Ptr, Index);
-        Address ElementAddr(Element, CGF.Int8Ty,
-                            Src.getAlignment().alignmentAtOffset(
-                                CharUnits::fromQuantity(Offset)));
+      auto *Value = CGF.Builder.CreateLoad(ElementAddr);
 
-        CGF.Builder.CreateStore(Zero, ElementAddr);
-      }
+      uint8_t bitsToClear = (1 << EndBit) - 1;
+      uint8_t bitsToKeep = ~bitsToClear;
+      auto *MaskValue = ConstantInt::get(CGF.Int8Ty, bitsToKeep);
+      auto *NewValue = CGF.Builder.CreateAnd(Value, MaskValue);
 
-      // Handle the end byte
-      if (EndBit != 0) {
-        auto *Index = ConstantInt::get(CGF.IntTy, EndByte);
-        auto *Element = CGF.Builder.CreateGEP(CGF.Int8Ty, I8Ptr, Index);
-        Address ElementAddr(Element, CGF.Int8Ty,
-                            Src.getAlignment().alignmentAtOffset(
-                                CharUnits::fromQuantity(EndByte)));
-
-        auto *Value = CGF.Builder.CreateLoad(ElementAddr);
-
-        uint8_t bitsToClear = (1 << EndBit) - 1;
-        uint8_t bitsToKeep = ~bitsToClear;
-        auto *MaskValue = ConstantInt::get(CGF.Int8Ty, bitsToKeep);
-        auto *NewValue = CGF.Builder.CreateAnd(Value, MaskValue);
-
-        CGF.Builder.CreateStore(NewValue, ElementAddr);
-      }
+      CGF.Builder.CreateStore(NewValue, ElementAddr);
     }
   }
+}
 
-  CodeGenFunction &CGF;
-  const uint64_t CharWidth;
-  llvm::SmallVector<Data> Stack;
-  llvm::SmallVector<BitInterval> OccuppiedIntervals;
-};
+static std::string getSPIRVBuiltinName(unsigned BuiltinID, bool IsFloat = false,
+                                       bool IsSigned = false) {
+  switch (BuiltinID) {
+  case Builtin::BIcoop_mat_load:
+    return "__spirv_CooperativeMatrixLoadKHR";
+  case Builtin::BIcoop_mat_store:
+    return "__spirv_CooperativeMatrixStoreKHR";
+  case Builtin::BIcoop_mat_mulAdd:
+    return "__spirv_CooperativeMatrixMulAddKHR";
+  case Builtin::BIcoop_mat_binary_add:
+    return (IsFloat) ? "__spirv_FAdd" : "__spirv_IAdd";
+  case Builtin::BIcoop_mat_binary_sub:
+    return (IsFloat) ? "__spirv_FSub" : "__spirv_ISub";
+  case Builtin::BIcoop_mat_binary_mul:
+    return (IsFloat) ? "__spirv_FMul" : "__spirv_IMul";
+  case Builtin::BIcoop_mat_binary_div:
+    return (IsFloat)    ? "__spirv_FDiv"
+           : (IsSigned) ? "__spirv_SDiv"
+                        : "__spirv_UDiv";
+  case Builtin::BIcoop_mat_scalar_mul:
+    return "__spirv_CooperativeMatrixScalarMulKHR";
+  case Builtin::BIcoop_mat_scalar_neg:
+    return (IsFloat) ? "__spirv_FNegate" : "__spirv_SNegate";
+  case Builtin::BIcoop_mat_init:
+    return "__spirv_CompositeConstruct";
+  case Builtin::BIcoop_mat_length:
+    return "__spirv_CooperativeMatrixLengthKHR";
+  }
+  llvm_unreachable("Unsupported builtin");
+}
 
-} // namespace
+static llvm::TargetExtType *getTargetExtType(CodeGenModule &CGM,
+                                             const CooperativeMatrixType *MTy) {
+  llvm::Type *Ty = CGM.getTypes().ConvertTypeForCoopMat(MTy);
+  auto *TargetTy = llvm::dyn_cast<llvm::TargetExtType>(Ty);
+  if (!TargetTy)
+    return nullptr;
+  return TargetTy;
+}
+
+/// Returns a suffix encoding ALL parameters of a spirv.CooperativeMatrixKHR
+/// TargetExtType: element type + scope + rows + cols + use.
+/// E.g. target("spirv.CooperativeMatrixKHR", float, 3, 16, 16, 2) ->
+/// "_f32_sc3_16x16_u2"
+static std::string getCoopMatFullSuffix(llvm::Type *Ty) {
+  auto *TET = cast<llvm::TargetExtType>(Ty);
+  llvm::Type *ElemTy = TET->getTypeParameter(0);
+
+  // Element type string
+  std::string ElemStr;
+  if (ElemTy->isFloatTy())
+    ElemStr = "f32";
+  else if (ElemTy->isHalfTy())
+    ElemStr = "f16";
+  else if (ElemTy->isDoubleTy())
+    ElemStr = "f64";
+  else if (auto *IntTy = dyn_cast<llvm::IntegerType>(ElemTy))
+    ElemStr = "i" + std::to_string(IntTy->getBitWidth());
+  else
+    llvm_unreachable("Unsupported cooperative matrix element type");
+
+  // Integer parameters: scope, rows, cols, use
+  unsigned Scope = TET->getIntParameter(0);
+  unsigned Rows = TET->getIntParameter(1);
+  unsigned Cols = TET->getIntParameter(2);
+  unsigned Use = TET->getIntParameter(3);
+
+  return "_" + ElemStr + "_sc" + std::to_string(Scope) + "_" +
+         std::to_string(Rows) + "x" + std::to_string(Cols) + "_u" +
+         std::to_string(Use);
+}
+
+/// Returns a name suffix encoding the address space of a pointer type,
+/// matching OpenCL/SPIR-V address space conventions.
+/// E.g.  ptr addrspace(1) -> "_global"
+///        ptr addrspace(3) -> "_local"
+///        ptr addrspace(0) -> "_private"
+///        ptr addrspace(4) -> "_generic"
+static std::string getPtrAddrSpaceSuffix(llvm::Type *PtrTy) {
+  unsigned AS = cast<llvm::PointerType>(PtrTy)->getAddressSpace();
+  switch (AS) {
+  case 0:
+    return "_private";
+  case 1:
+    return "_global";
+  case 2:
+    return "_constant";
+  case 3:
+    return "_local";
+  case 4:
+    return "_generic";
+  default:
+    return "_as" + std::to_string(AS);
+  }
+}
 
 RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
                                         const CallExpr *E,
@@ -4149,10 +4088,7 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
   case Builtin::BI__builtin_stdc_bit_ceil: {
     Value *ArgValue = EmitScalarExpr(E->getArg(0));
     llvm::Type *ArgType = ArgValue->getType();
-    unsigned BitWidth = ArgType->getIntegerBitWidth();
     Value *One = ConstantInt::get(ArgType, 1);
-    Value *Two = ConstantInt::get(ArgType, 2);
-
     Value *IsLEOne = Builder.CreateICmpULE(ArgValue, One, "isleone");
 
     BasicBlock *EntryBB = Builder.GetInsertBlock();
@@ -4168,8 +4104,10 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     // 2<<(BitWidth-1-LZ) to get the next power of two. The shift
     // amount is always in [0, BitWidth-1], so when LZ==0 (argument has its MSB
     // set), the result wraps to 0
+    unsigned BitWidth = ArgType->getIntegerBitWidth();
     Value *ShiftAmt =
         Builder.CreateSub(ConstantInt::get(ArgType, BitWidth - 1), LZ);
+    Value *Two = Builder.CreateShl(One, One);
     Value *Tmp = Builder.CreateShl(Two, ShiftAmt);
     Builder.CreateBr(MergeBB);
 
@@ -4213,6 +4151,92 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
 
     // General case: fall back to the library function stdc_memreverse8.
     break;
+  }
+
+  // stdc_load8_*: load N bytes from a const unsigned char* and assemble
+  // into an integer using little-endian or big-endian byte order.
+  case Builtin::BIstdc_load8_leu8:
+  case Builtin::BIstdc_load8_les8:
+  case Builtin::BIstdc_load8_beu8:
+  case Builtin::BIstdc_load8_bes8:
+  case Builtin::BIstdc_load8_aligned_leu8:
+  case Builtin::BIstdc_load8_aligned_les8:
+  case Builtin::BIstdc_load8_aligned_beu8:
+  case Builtin::BIstdc_load8_aligned_bes8:
+  case Builtin::BIstdc_load8_leu16:
+  case Builtin::BIstdc_load8_les16:
+  case Builtin::BIstdc_load8_beu16:
+  case Builtin::BIstdc_load8_bes16:
+  case Builtin::BIstdc_load8_aligned_leu16:
+  case Builtin::BIstdc_load8_aligned_les16:
+  case Builtin::BIstdc_load8_aligned_beu16:
+  case Builtin::BIstdc_load8_aligned_bes16:
+  case Builtin::BIstdc_load8_leu32:
+  case Builtin::BIstdc_load8_les32:
+  case Builtin::BIstdc_load8_beu32:
+  case Builtin::BIstdc_load8_bes32:
+  case Builtin::BIstdc_load8_aligned_leu32:
+  case Builtin::BIstdc_load8_aligned_les32:
+  case Builtin::BIstdc_load8_aligned_beu32:
+  case Builtin::BIstdc_load8_aligned_bes32:
+  case Builtin::BIstdc_load8_leu64:
+  case Builtin::BIstdc_load8_les64:
+  case Builtin::BIstdc_load8_beu64:
+  case Builtin::BIstdc_load8_bes64:
+  case Builtin::BIstdc_load8_aligned_leu64:
+  case Builtin::BIstdc_load8_aligned_les64:
+  case Builtin::BIstdc_load8_aligned_beu64:
+  case Builtin::BIstdc_load8_aligned_bes64: {
+    bool IsBE = BuiltinID == Builtin::BIstdc_load8_beu8 ||
+                BuiltinID == Builtin::BIstdc_load8_bes8 ||
+                BuiltinID == Builtin::BIstdc_load8_beu16 ||
+                BuiltinID == Builtin::BIstdc_load8_bes16 ||
+                BuiltinID == Builtin::BIstdc_load8_beu32 ||
+                BuiltinID == Builtin::BIstdc_load8_bes32 ||
+                BuiltinID == Builtin::BIstdc_load8_beu64 ||
+                BuiltinID == Builtin::BIstdc_load8_bes64 ||
+                BuiltinID == Builtin::BIstdc_load8_aligned_beu8 ||
+                BuiltinID == Builtin::BIstdc_load8_aligned_bes8 ||
+                BuiltinID == Builtin::BIstdc_load8_aligned_beu16 ||
+                BuiltinID == Builtin::BIstdc_load8_aligned_bes16 ||
+                BuiltinID == Builtin::BIstdc_load8_aligned_beu32 ||
+                BuiltinID == Builtin::BIstdc_load8_aligned_bes32 ||
+                BuiltinID == Builtin::BIstdc_load8_aligned_beu64 ||
+                BuiltinID == Builtin::BIstdc_load8_aligned_bes64;
+    bool IsAligned = BuiltinID == Builtin::BIstdc_load8_aligned_leu8 ||
+                     BuiltinID == Builtin::BIstdc_load8_aligned_les8 ||
+                     BuiltinID == Builtin::BIstdc_load8_aligned_beu8 ||
+                     BuiltinID == Builtin::BIstdc_load8_aligned_bes8 ||
+                     BuiltinID == Builtin::BIstdc_load8_aligned_leu16 ||
+                     BuiltinID == Builtin::BIstdc_load8_aligned_les16 ||
+                     BuiltinID == Builtin::BIstdc_load8_aligned_beu16 ||
+                     BuiltinID == Builtin::BIstdc_load8_aligned_bes16 ||
+                     BuiltinID == Builtin::BIstdc_load8_aligned_leu32 ||
+                     BuiltinID == Builtin::BIstdc_load8_aligned_les32 ||
+                     BuiltinID == Builtin::BIstdc_load8_aligned_beu32 ||
+                     BuiltinID == Builtin::BIstdc_load8_aligned_bes32 ||
+                     BuiltinID == Builtin::BIstdc_load8_aligned_leu64 ||
+                     BuiltinID == Builtin::BIstdc_load8_aligned_les64 ||
+                     BuiltinID == Builtin::BIstdc_load8_aligned_beu64 ||
+                     BuiltinID == Builtin::BIstdc_load8_aligned_bes64;
+
+    llvm::Type *IntTy = ConvertType(E->getType());
+    unsigned BitWidth = IntTy->getIntegerBitWidth();
+    assert(
+        (BitWidth == 8 || BitWidth == 16 || BitWidth == 32 || BitWidth == 64) &&
+        "unexpected bit width for stdc_load8_*");
+    Address Addr = EmitPointerWithAlignment(E->getArg(0));
+    if (IsAligned) {
+      CharUnits TypeAlign = getContext().getTypeAlignInChars(E->getType());
+      Addr = Addr.withAlignment(std::max(Addr.getAlignment(), TypeAlign));
+    }
+    Addr = Addr.withElementType(IntTy);
+    Value *Val = Builder.CreateLoad(Addr);
+    if ((BitWidth == 16 || BitWidth == 32 || BitWidth == 64) &&
+        IsBE != getTarget().isBigEndian())
+      Val = Builder.CreateCall(CGM.getIntrinsic(Intrinsic::bswap, IntTy), Val);
+
+    return RValue::get(Val);
   }
 
   case Builtin::BI__builtin_constant_p: {
@@ -4291,12 +4315,13 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
   case Builtin::BI__builtin_prefetch: {
     Value *Locality, *RW, *Address = EmitScalarExpr(E->getArg(0));
     unsigned ICEArguments = (1 << 1) | (1 << 2);
-    // FIXME: Technically these constants should of type 'int', yes?
     RW = (E->getNumArgs() > 1) ? EmitScalarOrConstFoldImmArg(ICEArguments, 1, E)
                                : llvm::ConstantInt::get(Int32Ty, 0);
+    RW = Builder.CreateZExtOrTrunc(RW, Int32Ty);
     Locality = (E->getNumArgs() > 2)
                    ? EmitScalarOrConstFoldImmArg(ICEArguments, 2, E)
                    : llvm::ConstantInt::get(Int32Ty, 3);
+    Locality = Builder.CreateZExtOrTrunc(Locality, Int32Ty);
     Value *Data = llvm::ConstantInt::get(Int32Ty, 1);
     Function *F = CGM.getIntrinsic(Intrinsic::prefetch, Address->getType());
     Builder.CreateCall(F, {Address, RW, Locality, Data});
@@ -4320,11 +4345,17 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     EmitTrapCall(Intrinsic::trap);
     return RValue::get(nullptr);
   case Builtin::BI__builtin_verbose_trap: {
-    llvm::DILocation *TrapLocation = Builder.getCurrentDebugLocation();
+    llvm::DebugLoc CallLocation = Builder.getCurrentDebugLocation();
+    llvm::DILocation *TrapLocation = CallLocation;
     if (getDebugInfo()) {
       TrapLocation = getDebugInfo()->CreateTrapFailureMessageFor(
           TrapLocation, *E->getArg(0)->tryEvaluateString(getContext()),
           *E->getArg(1)->tryEvaluateString(getContext()));
+      // Keep the trap on the builtin's source line. A line-zero location would
+      // leave the trap attributed to the preceding line in the line table.
+      TrapLocation = llvm::DILocation::get(
+          getLLVMContext(), CallLocation.getLine(), CallLocation.getCol(),
+          TrapLocation->getScope(), TrapLocation->getInlinedAt());
     }
     ApplyDebugLocation ApplyTrapDI(*this, TrapLocation);
     // Currently no attempt is made to prevent traps from being merged.
@@ -4389,7 +4420,8 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
   case Builtin::BI__builtin_isless:
   case Builtin::BI__builtin_islessequal:
   case Builtin::BI__builtin_islessgreater:
-  case Builtin::BI__builtin_isunordered: {
+  case Builtin::BI__builtin_isunordered:
+  case Builtin::BI__builtin_iseqsig: {
     // Ordered comparisons: we know the arguments to these are matching scalar
     // floating point values.
     CodeGenFunction::CGFPOptionsRAII FPOptsRAII(*this, E);
@@ -4415,6 +4447,11 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
       break;
     case Builtin::BI__builtin_isunordered:
       LHS = Builder.CreateFCmpUNO(LHS, RHS, "cmp");
+      break;
+    case Builtin::BI__builtin_iseqsig:
+      // Unlike the other comparisons above, iseqsig is signaling: it raises
+      // "invalid" if either operand is a NaN.
+      LHS = Builder.CreateFCmpS(CmpInst::FCMP_OEQ, LHS, RHS, "cmp");
       break;
     }
     // ZExt bool to int type.
@@ -4515,6 +4552,8 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
 
     if (auto *VecTy = QT->getAs<VectorType>())
       QT = VecTy->getElementType();
+    else if (auto *MatTy = QT->getAs<ConstantMatrixType>())
+      QT = MatTy->getElementType();
     if (QT->isIntegerType())
       Result = Builder.CreateBinaryIntrinsic(
           Intrinsic::abs, EmitScalarExpr(E->getArg(0)), Builder.getFalse(),
@@ -4546,6 +4585,12 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
   case Builtin::BI__builtin_elementwise_clmul:
     return RValue::get(
         emitBuiltinWithOneOverloadedType<2>(*this, E, Intrinsic::clmul));
+  case Builtin::BI__builtin_elementwise_pext:
+    return RValue::get(
+        emitBuiltinWithOneOverloadedType<2>(*this, E, Intrinsic::pext));
+  case Builtin::BI__builtin_elementwise_pdep:
+    return RValue::get(
+        emitBuiltinWithOneOverloadedType<2>(*this, E, Intrinsic::pdep));
 
   case Builtin::BI__builtin_elementwise_add_sat:
   case Builtin::BI__builtin_elementwise_sub_sat: {
@@ -4572,11 +4617,10 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     Value *Result;
     if (Op0->getType()->isIntOrIntVectorTy()) {
       QualType Ty = E->getArg(0)->getType();
-      if (auto *VecTy = Ty->getAs<VectorType>())
-        Ty = VecTy->getElementType();
       Result = Builder.CreateBinaryIntrinsic(
-          Ty->isSignedIntegerType() ? Intrinsic::smax : Intrinsic::umax, Op0,
-          Op1, nullptr, "elt.max");
+          Ty->hasSignedIntegerRepresentation() ? Intrinsic::smax
+                                               : Intrinsic::umax,
+          Op0, Op1, nullptr, "elt.max");
     } else
       Result = Builder.CreateMaxNum(Op0, Op1, /*FMFSource=*/nullptr, "elt.max");
     return RValue::get(Result);
@@ -4587,11 +4631,10 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     Value *Result;
     if (Op0->getType()->isIntOrIntVectorTy()) {
       QualType Ty = E->getArg(0)->getType();
-      if (auto *VecTy = Ty->getAs<VectorType>())
-        Ty = VecTy->getElementType();
       Result = Builder.CreateBinaryIntrinsic(
-          Ty->isSignedIntegerType() ? Intrinsic::smin : Intrinsic::umin, Op0,
-          Op1, nullptr, "elt.min");
+          Ty->hasSignedIntegerRepresentation() ? Intrinsic::smin
+                                               : Intrinsic::umin,
+          Op0, Op1, nullptr, "elt.min");
     } else
       Result = Builder.CreateMinNum(Op0, Op1, /*FMFSource=*/nullptr, "elt.min");
     return RValue::get(Result);
@@ -4776,6 +4819,255 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
         MatrixTy->getNumRows(), MatrixTy->getNumColumns());
     addInstToNewSourceAtom(cast<Instruction>(Result), Matrix);
     return RValue::get(Result);
+  }
+
+  case Builtin::BIcoop_mat_load: {
+    auto *PtrTy = E->getArg(0)->getType()->getAs<PointerType>();
+    assert(PtrTy && "arg0 must be of pointer type");
+    (void)PtrTy;
+    Address SrcAddr = EmitPointerWithAlignment(E->getArg(0));
+    EmitNonNullArgCheck(SrcAddr, E->getArg(0)->getType(),
+                        E->getArg(0)->getExprLoc(), FD, 0);
+    const auto *MTy = E->getType()->getAs<CooperativeMatrixType>();
+    if (!MTy)
+      CGM.ErrorUnsupported(E, "coop_mat_load without coop_mat output operand");
+
+    // TODO: Reuse SrcAddr for pointer argument instead of emitting it again.
+    auto Ptr = EmitScalarExpr(E->getArg(0));
+    auto Layout = EmitScalarExpr(E->getArg(2));
+    Layout = Builder.CreateZExtOrTrunc(Layout, Int32Ty);
+    auto Stride = EmitScalarExpr(E->getArg(3));
+    Stride = Builder.CreateZExtOrTrunc(Stride, Int32Ty);
+    // Create a TargetExtType to represent the coop matrix type
+    llvm::TargetExtType *RetType = getTargetExtType(CGM, MTy);
+
+    // Set function type.
+    llvm::FunctionType *FTy = llvm::FunctionType::get(
+        RetType, {Ptr->getType(), Int32Ty, Int32Ty}, false);
+    // Function name mangling.
+    std::string Name =
+        getSPIRVBuiltinName(BuiltinIDIfNoAsmLabel) +
+        getPtrAddrSpaceSuffix(ConvertType(E->getArg(0)->getType())) +
+        getCoopMatFullSuffix(ConvertType(E->getType()));
+
+    llvm::FunctionCallee LoadFn =
+        CGM.getModule().getOrInsertFunction(Name, FTy);
+    if (auto *F = llvm::dyn_cast<llvm::Function>(LoadFn.getCallee()))
+      F->setCallingConv(llvm::CallingConv::SPIR_FUNC);
+    auto *NewCall = Builder.CreateCall(LoadFn, {Ptr, Layout, Stride});
+    NewCall->setCallingConv(llvm::CallingConv::SPIR_FUNC);
+    return RValue::get(NewCall);
+  }
+
+  case Builtin::BIcoop_mat_store: {
+    auto *PtrTy = E->getArg(0)->getType()->getAs<PointerType>();
+    assert(PtrTy && "arg0 must be of pointer type");
+    (void)PtrTy;
+    Address Dst = EmitPointerWithAlignment(E->getArg(0));
+    EmitNonNullArgCheck(Dst, E->getArg(0)->getType(),
+                        E->getArg(0)->getExprLoc(), FD, 0);
+    const auto *MTy = E->getArg(1)->getType()->getAs<CooperativeMatrixType>();
+    if (!MTy)
+      CGM.ErrorUnsupported(E, "coop_mat_store without coop_mat input operand");
+
+    auto Ptr = EmitScalarExpr(E->getArg(0));
+    auto Arg0 = EmitScalarExpr(E->getArg(1));
+    auto Layout = EmitScalarExpr(E->getArg(2));
+    Layout = Builder.CreateZExtOrTrunc(Layout, Int32Ty);
+    auto Stride = EmitScalarExpr(E->getArg(3));
+    Stride = Builder.CreateZExtOrTrunc(Stride, Int32Ty);
+    // Create a TargetExtType to represent the coop matrix type
+    llvm::TargetExtType *ArgType = getTargetExtType(CGM, MTy);
+    // Set function type.
+    llvm::FunctionType *FTy = llvm::FunctionType::get(
+        VoidTy, {Ptr->getType(), ArgType, Int32Ty, Int32Ty}, false);
+    // Function name mangling.
+    std::string Name =
+        getSPIRVBuiltinName(BuiltinIDIfNoAsmLabel) +
+        getPtrAddrSpaceSuffix(ConvertType(E->getArg(0)->getType())) +
+        getCoopMatFullSuffix(ConvertType(E->getArg(1)->getType()));
+
+    llvm::FunctionCallee StoreFn =
+        CGM.getModule().getOrInsertFunction(Name, FTy);
+    if (auto *F = llvm::dyn_cast<llvm::Function>(StoreFn.getCallee()))
+      F->setCallingConv(llvm::CallingConv::SPIR_FUNC);
+    auto *NewCall = Builder.CreateCall(StoreFn, {Ptr, Arg0, Layout, Stride});
+    NewCall->setCallingConv(llvm::CallingConv::SPIR_FUNC);
+    return RValue::get(NewCall);
+  }
+
+  case Builtin::BIcoop_mat_mulAdd: {
+    const auto *MTy = E->getType()->getAs<CooperativeMatrixType>();
+    if (!MTy)
+      CGM.ErrorUnsupported(E,
+                           "coop_mat_mulAdd without coop_mat output operand");
+
+    auto Arg0 = E->getArg(0);
+    auto Arg1 = E->getArg(1);
+    auto Arg2 = E->getArg(2);
+    Value *Zero = Constant::getNullValue(Int32Ty);
+    auto MA = EmitScalarExpr(Arg0);
+    auto MB = EmitScalarExpr(Arg1);
+    auto MC = EmitScalarExpr(Arg2);
+    auto MatrixOperand =
+        (E->getNumArgs() == 4) ? EmitScalarExpr(E->getArg(3)) : Zero;
+    MatrixOperand =
+        Builder.CreateIntCast(MatrixOperand, Int32Ty, /*isSigned=*/false);
+    const auto *MATy = Arg0->getType()->getAs<CooperativeMatrixType>();
+    const auto *MBTy = Arg1->getType()->getAs<CooperativeMatrixType>();
+    const auto *MCTy = Arg2->getType()->getAs<CooperativeMatrixType>();
+
+    auto *RetType = getTargetExtType(CGM, MTy);
+    auto *AType = getTargetExtType(CGM, MATy);
+    auto *BType = getTargetExtType(CGM, MBTy);
+    auto *CType = getTargetExtType(CGM, MCTy);
+    llvm::FunctionType *FTy =
+        llvm::FunctionType::get(RetType, {AType, BType, CType, Int32Ty}, false);
+
+    // Function name mangling.
+    std::string Name = getSPIRVBuiltinName(BuiltinIDIfNoAsmLabel) +
+                       getCoopMatFullSuffix(ConvertType(Arg0->getType())) +
+                       getCoopMatFullSuffix(ConvertType(Arg1->getType())) +
+                       getCoopMatFullSuffix(ConvertType(Arg2->getType()));
+    llvm::FunctionCallee MatMulFn =
+        CGM.getModule().getOrInsertFunction(Name, FTy);
+    if (auto *F = llvm::dyn_cast<llvm::Function>(MatMulFn.getCallee()))
+      F->setCallingConv(llvm::CallingConv::SPIR_FUNC);
+    auto *NewCall = Builder.CreateCall(MatMulFn, {MA, MB, MC, MatrixOperand});
+    NewCall->setCallingConv(llvm::CallingConv::SPIR_FUNC);
+    return RValue::get(NewCall);
+  }
+
+  case Builtin::BIcoop_mat_binary_add:
+  case Builtin::BIcoop_mat_binary_sub:
+  case Builtin::BIcoop_mat_binary_mul:
+  case Builtin::BIcoop_mat_binary_div: {
+    auto Arg0 = EmitScalarExpr(E->getArg(0));
+    auto Arg1 = EmitScalarExpr(E->getArg(1));
+
+    const auto *MTy = E->getType()->getAs<CooperativeMatrixType>();
+    const auto *MATy = E->getArg(0)->getType()->getAs<CooperativeMatrixType>();
+    const auto *MBTy = E->getArg(1)->getType()->getAs<CooperativeMatrixType>();
+    auto *RetType = getTargetExtType(CGM, MTy);
+    auto *AType = getTargetExtType(CGM, MATy);
+    auto *BType = getTargetExtType(CGM, MBTy);
+    llvm::Type *ElTy = ConvertType(MATy->getElementType());
+    // Check if the data is signed/unsigned
+    QualType QT = MTy->getElementType();
+    bool IsSigned = false;
+    if (const BuiltinType *BT = QT->getAs<BuiltinType>()) {
+      IsSigned = BT->isSignedInteger();
+    }
+
+    llvm::FunctionType *FTy =
+        llvm::FunctionType::get(RetType, {AType, BType}, false);
+
+    std::string Name =
+        (ElTy->isIntegerTy())
+            ? getSPIRVBuiltinName(BuiltinIDIfNoAsmLabel, /*IsFloat*/ false,
+                                  IsSigned)
+            : getSPIRVBuiltinName(BuiltinIDIfNoAsmLabel, /*IsFloat*/ true);
+    // Function name mangling.
+    Name = Name + getCoopMatFullSuffix(ConvertType(E->getType()));
+    llvm::FunctionCallee BinaryFn =
+        CGM.getModule().getOrInsertFunction(Name, FTy);
+    if (auto *F = llvm::dyn_cast<llvm::Function>(BinaryFn.getCallee()))
+      F->setCallingConv(llvm::CallingConv::SPIR_FUNC);
+    auto *NewCall = Builder.CreateCall(BinaryFn, {Arg0, Arg1});
+    NewCall->setCallingConv(llvm::CallingConv::SPIR_FUNC);
+    return RValue::get(NewCall);
+  }
+
+  case Builtin::BIcoop_mat_scalar_mul: {
+    auto Arg0 = EmitScalarExpr(E->getArg(0));
+    auto Arg1 = EmitScalarExpr(E->getArg(1));
+    const auto *MTy = E->getType()->getAs<CooperativeMatrixType>();
+    const auto *MATy = E->getArg(0)->getType()->getAs<CooperativeMatrixType>();
+    auto *RetType = getTargetExtType(CGM, MTy);
+    auto *AType = getTargetExtType(CGM, MATy);
+    auto *BType = Arg1->getType();
+
+    // Check if the data is signed/unsigned
+    QualType QT = MTy->getElementType();
+    bool IsSigned = false;
+    if (const BuiltinType *BT = QT->getAs<BuiltinType>()) {
+      IsSigned = BT->isSignedInteger();
+    }
+    llvm::Type *Int1Ty = llvm::Type::getInt1Ty(CGM.getLLVMContext());
+    llvm::Value *isDataSigned = llvm::ConstantInt::get(Int1Ty, IsSigned);
+
+    llvm::FunctionType *FTy =
+        llvm::FunctionType::get(RetType, {AType, BType, Int1Ty}, false);
+    // Function name mangling.
+    std::string Name = getSPIRVBuiltinName(BuiltinIDIfNoAsmLabel) +
+                       getCoopMatFullSuffix(ConvertType(E->getType()));
+    llvm::FunctionCallee ScalarMulFn =
+        CGM.getModule().getOrInsertFunction(Name, FTy);
+    if (auto *F = llvm::dyn_cast<llvm::Function>(ScalarMulFn.getCallee()))
+      F->setCallingConv(llvm::CallingConv::SPIR_FUNC);
+    auto *NewCall = Builder.CreateCall(ScalarMulFn, {Arg0, Arg1, isDataSigned});
+    NewCall->setCallingConv(llvm::CallingConv::SPIR_FUNC);
+    return RValue::get(NewCall);
+  }
+
+  case Builtin::BIcoop_mat_scalar_neg: {
+    auto Arg0 = EmitScalarExpr(E->getArg(0));
+    const auto *MTy = E->getType()->getAs<CooperativeMatrixType>();
+    const auto *MATy = E->getArg(0)->getType()->getAs<CooperativeMatrixType>();
+    auto *RetType = getTargetExtType(CGM, MTy);
+    auto *AType = getTargetExtType(CGM, MATy);
+
+    llvm::FunctionType *FTy = llvm::FunctionType::get(RetType, {AType}, false);
+    // Function name mangling.
+    bool IsFloat = MTy->getElementType()->isFloatingType();
+    std::string Name = getSPIRVBuiltinName(BuiltinIDIfNoAsmLabel, IsFloat) +
+                       getCoopMatFullSuffix(ConvertType(E->getType()));
+    llvm::FunctionCallee ScalarNegFn =
+        CGM.getModule().getOrInsertFunction(Name, FTy);
+    if (auto *F = llvm::dyn_cast<llvm::Function>(ScalarNegFn.getCallee()))
+      F->setCallingConv(llvm::CallingConv::SPIR_FUNC);
+    auto *NewCall = Builder.CreateCall(ScalarNegFn, {Arg0});
+    NewCall->setCallingConv(llvm::CallingConv::SPIR_FUNC);
+    return RValue::get(NewCall);
+  }
+
+  case Builtin::BIcoop_mat_init: {
+    const auto *MTy = E->getType()->getAs<CooperativeMatrixType>();
+    auto Init = EmitScalarExpr(E->getArg(1));
+    auto *RetType = getTargetExtType(CGM, MTy);
+    // Set function type.
+    llvm::FunctionType *FTy =
+        llvm::FunctionType::get(RetType, {Init->getType()}, false);
+    // Function name mangling.
+    std::string Name = getSPIRVBuiltinName(BuiltinIDIfNoAsmLabel) +
+                       getCoopMatFullSuffix(ConvertType(E->getType()));
+    llvm::FunctionCallee InitFn =
+        CGM.getModule().getOrInsertFunction(Name, FTy);
+    if (auto *F = llvm::dyn_cast<llvm::Function>(InitFn.getCallee()))
+      F->setCallingConv(llvm::CallingConv::SPIR_FUNC);
+    auto *NewCall = Builder.CreateCall(InitFn, {Init});
+    NewCall->setCallingConv(llvm::CallingConv::SPIR_FUNC);
+    return RValue::get(NewCall);
+  }
+
+  case Builtin::BIcoop_mat_length: {
+    const auto *MTy = E->getArg(0)->getType()->getAs<CooperativeMatrixType>();
+    auto *AType = getTargetExtType(CGM, MTy);
+    auto Arg0 = EmitScalarExpr(E->getArg(0));
+    llvm::FunctionType *FTy =
+        llvm::FunctionType::get(ConvertType(E->getType()), {AType}, false);
+
+    // Function name mangling.
+    std::string Name =
+        getSPIRVBuiltinName(BuiltinIDIfNoAsmLabel) +
+        getCoopMatFullSuffix(ConvertType(E->getArg(0)->getType()));
+    llvm::FunctionCallee LengthFn =
+        CGM.getModule().getOrInsertFunction(Name, FTy);
+    if (auto *F = llvm::dyn_cast<llvm::Function>(LengthFn.getCallee()))
+      F->setCallingConv(llvm::CallingConv::SPIR_FUNC);
+    auto *NewCall = Builder.CreateCall(LengthFn, {Arg0});
+    NewCall->setCallingConv(llvm::CallingConv::SPIR_FUNC);
+    return RValue::get(NewCall);
   }
 
   case Builtin::BI__builtin_masked_load:
@@ -5305,6 +5597,7 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
   case Builtin::BI__builtin_return_address: {
     Value *Depth = ConstantEmitter(*this).emitAbstract(E->getArg(0),
                                                    getContext().UnsignedIntTy);
+    Depth = Builder.CreateZExtOrTrunc(Depth, Int32Ty);
     Function *F =
         CGM.getIntrinsic(Intrinsic::returnaddress, {CGM.ProgramPtrTy});
     return RValue::get(Builder.CreateCall(F, Depth));
@@ -5317,6 +5610,7 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
   case Builtin::BI__builtin_frame_address: {
     Value *Depth = ConstantEmitter(*this).emitAbstract(E->getArg(0),
                                                    getContext().UnsignedIntTy);
+    Depth = Builder.CreateZExtOrTrunc(Depth, Int32Ty);
     Function *F = CGM.getIntrinsic(Intrinsic::frameaddress, AllocaInt8PtrTy);
     return RValue::get(Builder.CreateCall(F, Depth));
   }
@@ -5453,8 +5747,12 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
   case Builtin::BI__builtin_clear_padding: {
     Address Src = EmitPointerWithAlignment(E->getArg(0));
     auto PointeeTy = E->getArg(0)->getType()->getPointeeType();
-    PaddingClearer clearer{*this};
-    clearer.run(Src, PointeeTy);
+
+    llvm::ArrayRef<ASTContext::BitInterval> Padding =
+        getContext().getPaddingIntervals(PointeeTy);
+    for (const auto &Interval : Padding)
+      ClearPadding(*this, Src, Interval);
+
     return RValue::get(nullptr);
   }
   case Builtin::BI__sync_fetch_and_add:
@@ -5671,16 +5969,16 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
         break;
       case 1:  // memory_order_consume
       case 2:  // memory_order_acquire
-        Builder.CreateFence(llvm::AtomicOrdering::Acquire, SSID);
+        emitAtomicFence(llvm::AtomicOrdering::Acquire, SSID);
         break;
       case 3:  // memory_order_release
-        Builder.CreateFence(llvm::AtomicOrdering::Release, SSID);
+        emitAtomicFence(llvm::AtomicOrdering::Release, SSID);
         break;
       case 4:  // memory_order_acq_rel
-        Builder.CreateFence(llvm::AtomicOrdering::AcquireRelease, SSID);
+        emitAtomicFence(llvm::AtomicOrdering::AcquireRelease, SSID);
         break;
       case 5:  // memory_order_seq_cst
-        Builder.CreateFence(llvm::AtomicOrdering::SequentiallyConsistent, SSID);
+        emitAtomicFence(llvm::AtomicOrdering::SequentiallyConsistent, SSID);
         break;
       }
       return RValue::get(nullptr);
@@ -5697,23 +5995,23 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     llvm::SwitchInst *SI = Builder.CreateSwitch(Order, ContBB);
 
     Builder.SetInsertPoint(AcquireBB);
-    Builder.CreateFence(llvm::AtomicOrdering::Acquire, SSID);
+    emitAtomicFence(llvm::AtomicOrdering::Acquire, SSID);
     Builder.CreateBr(ContBB);
     SI->addCase(Builder.getInt32(1), AcquireBB);
     SI->addCase(Builder.getInt32(2), AcquireBB);
 
     Builder.SetInsertPoint(ReleaseBB);
-    Builder.CreateFence(llvm::AtomicOrdering::Release, SSID);
+    emitAtomicFence(llvm::AtomicOrdering::Release, SSID);
     Builder.CreateBr(ContBB);
     SI->addCase(Builder.getInt32(3), ReleaseBB);
 
     Builder.SetInsertPoint(AcqRelBB);
-    Builder.CreateFence(llvm::AtomicOrdering::AcquireRelease, SSID);
+    emitAtomicFence(llvm::AtomicOrdering::AcquireRelease, SSID);
     Builder.CreateBr(ContBB);
     SI->addCase(Builder.getInt32(4), AcqRelBB);
 
     Builder.SetInsertPoint(SeqCstBB);
-    Builder.CreateFence(llvm::AtomicOrdering::SequentiallyConsistent, SSID);
+    emitAtomicFence(llvm::AtomicOrdering::SequentiallyConsistent, SSID);
     Builder.CreateBr(ContBB);
     SI->addCase(Builder.getInt32(5), SeqCstBB);
 
@@ -5737,32 +6035,30 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
         break;
       case 1: // memory_order_consume
       case 2: // memory_order_acquire
-        Builder.CreateFence(
-            llvm::AtomicOrdering::Acquire,
-            getTargetHooks().getLLVMSyncScopeID(getLangOpts(), SS,
-                                                llvm::AtomicOrdering::Acquire,
-                                                getLLVMContext()));
+        emitAtomicFence(llvm::AtomicOrdering::Acquire,
+                        getTargetHooks().getLLVMSyncScopeID(
+                            getLangOpts(), SS, llvm::AtomicOrdering::Acquire,
+                            getLLVMContext()));
         break;
       case 3: // memory_order_release
-        Builder.CreateFence(
-            llvm::AtomicOrdering::Release,
-            getTargetHooks().getLLVMSyncScopeID(getLangOpts(), SS,
-                                                llvm::AtomicOrdering::Release,
-                                                getLLVMContext()));
+        emitAtomicFence(llvm::AtomicOrdering::Release,
+                        getTargetHooks().getLLVMSyncScopeID(
+                            getLangOpts(), SS, llvm::AtomicOrdering::Release,
+                            getLLVMContext()));
         break;
       case 4: // memory_order_acq_rel
-        Builder.CreateFence(llvm::AtomicOrdering::AcquireRelease,
-                            getTargetHooks().getLLVMSyncScopeID(
-                                getLangOpts(), SS,
-                                llvm::AtomicOrdering::AcquireRelease,
-                                getLLVMContext()));
+        emitAtomicFence(llvm::AtomicOrdering::AcquireRelease,
+                        getTargetHooks().getLLVMSyncScopeID(
+                            getLangOpts(), SS,
+                            llvm::AtomicOrdering::AcquireRelease,
+                            getLLVMContext()));
         break;
       case 5: // memory_order_seq_cst
-        Builder.CreateFence(llvm::AtomicOrdering::SequentiallyConsistent,
-                            getTargetHooks().getLLVMSyncScopeID(
-                                getLangOpts(), SS,
-                                llvm::AtomicOrdering::SequentiallyConsistent,
-                                getLLVMContext()));
+        emitAtomicFence(llvm::AtomicOrdering::SequentiallyConsistent,
+                        getTargetHooks().getLLVMSyncScopeID(
+                            getLangOpts(), SS,
+                            llvm::AtomicOrdering::SequentiallyConsistent,
+                            getLLVMContext()));
         break;
       }
       return RValue::get(nullptr);
@@ -5823,9 +6119,9 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
         SyncScope SS = ScopeModel->isValid(Scp->getZExtValue())
                            ? ScopeModel->map(Scp->getZExtValue())
                            : ScopeModel->map(ScopeModel->getFallBackValue());
-        Builder.CreateFence(Ordering,
-                            getTargetHooks().getLLVMSyncScopeID(
-                                getLangOpts(), SS, Ordering, getLLVMContext()));
+        emitAtomicFence(Ordering,
+                        getTargetHooks().getLLVMSyncScopeID(
+                            getLangOpts(), SS, Ordering, getLLVMContext()));
         Builder.CreateBr(ContBB);
       } else {
         llvm::DenseMap<unsigned, llvm::BasicBlock *> BBs;
@@ -5839,9 +6135,9 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
           SI->addCase(Builder.getInt32(Scp), B);
 
           Builder.SetInsertPoint(B);
-          Builder.CreateFence(Ordering, getTargetHooks().getLLVMSyncScopeID(
-                                            getLangOpts(), ScopeModel->map(Scp),
-                                            Ordering, getLLVMContext()));
+          emitAtomicFence(Ordering, getTargetHooks().getLLVMSyncScopeID(
+                                        getLangOpts(), ScopeModel->map(Scp),
+                                        Ordering, getLLVMContext()));
           Builder.CreateBr(ContBB);
         }
       }
@@ -6251,6 +6547,7 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
 
   case Builtin::BI__builtin_ptrauth_auth:
   case Builtin::BI__builtin_ptrauth_auth_and_resign:
+  case Builtin::BI__builtin_ptrauth_auth_with_pc_and_resign:
   case Builtin::BI__builtin_ptrauth_auth_load_relative_and_sign:
   case Builtin::BI__builtin_ptrauth_blend_discriminator:
   case Builtin::BI__builtin_ptrauth_sign_generic_data:
@@ -6267,6 +6564,17 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
       Args[0] = Builder.CreatePtrToInt(Args[0], IntPtrTy);
 
     switch (BuiltinID) {
+    case Builtin::BI__builtin_ptrauth_auth_with_pc_and_resign:
+      // Convert oldDiscriminator (arg 2), oldPC (arg 3) and newDiscriminator
+      // (arg 5) to intptr_t
+      if (Args[2]->getType()->isPointerTy())
+        Args[2] = Builder.CreatePtrToInt(Args[2], IntPtrTy);
+      if (Args[3]->getType()->isPointerTy())
+        Args[3] = Builder.CreatePtrToInt(Args[3], IntPtrTy);
+      if (Args[5]->getType()->isPointerTy())
+        Args[5] = Builder.CreatePtrToInt(Args[5], IntPtrTy);
+      break;
+
     case Builtin::BI__builtin_ptrauth_auth_and_resign:
     case Builtin::BI__builtin_ptrauth_auth_load_relative_and_sign:
       if (Args[4]->getType()->isPointerTy())
@@ -6296,6 +6604,8 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
         return Intrinsic::ptrauth_auth;
       case Builtin::BI__builtin_ptrauth_auth_and_resign:
         return Intrinsic::ptrauth_resign;
+      case Builtin::BI__builtin_ptrauth_auth_with_pc_and_resign:
+        return Intrinsic::ptrauth_auth_with_pc_and_resign;
       case Builtin::BI__builtin_ptrauth_auth_load_relative_and_sign:
         return Intrinsic::ptrauth_resign_load_relative;
       case Builtin::BI__builtin_ptrauth_blend_discriminator:
@@ -6963,6 +7273,34 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     return RValue::get(Builder.CreateStore(ArgPtr, DestAddr));
   }
 
+  case Builtin::BI__builtin_zos_va_start:
+  case Builtin::BI__builtin_zos_va_end: {
+    // The va_list is an array with 2 elements, called curr and next.
+    // Element curr is set to 0. For builtin_zos_va_start, next is initialized
+    // with a call to @llvm.va_start. Otherwise, next is passed to @llvm.va_end.
+    Address VAList = EmitZOSVAListRef(E->getArg(0));
+    llvm::Type *VAListTy = ConvertType(getContext().getBuiltinZOSVaListType());
+    VAList = VAList.withElementType(VAListTy);
+    Address Curr = Builder.CreateConstArrayGEP(VAList, 0, "curr");
+    Value *Zero = llvm::Constant::getNullValue(VoidPtrTy);
+    Builder.CreateStore(Zero, Curr);
+    Address Next = Builder.CreateConstArrayGEP(VAList, 1, "next");
+    return RValue::get(
+        EmitVAStartEnd(Next.emitRawPointer(*this),
+                       BuiltinID == Builtin::BI__builtin_zos_va_start));
+  }
+  case Builtin::BI__builtin_zos_va_copy: {
+    // Lower this manually because later can't reliably determine the type.
+    Address Dest = EmitZOSVAListRef(E->getArg(0));
+    Address Src = EmitZOSVAListRef(E->getArg(1));
+    llvm::Type *VAListTy = ConvertType(getContext().getBuiltinZOSVaListType());
+    uint64_t SizeBytes =
+        CGM.getDataLayout().getTypeAllocSize(VAListTy).getFixedValue();
+    Value *SizeVal = llvm::ConstantInt::get(Int64Ty, SizeBytes);
+    Builder.CreateMemCpy(Dest, Src, SizeVal, false);
+    return RValue::get(Dest.emitRawPointer(*this));
+  }
+
   case Builtin::BI__builtin_get_device_side_mangled_name: {
     auto Name = CGM.getCUDARuntime().getDeviceSideName(
         cast<DeclRefExpr>(E->getArg(0)->IgnoreImpCasts())->getDecl());
@@ -7052,6 +7390,8 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
 
       Args.push_back(ArgValue);
     }
+
+    appendDefaultIntrinsicArgs(Args, F);
 
     Value *V = Builder.CreateCall(F, Args);
     QualType BuiltinRetType = E->getType();

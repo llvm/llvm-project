@@ -9,6 +9,7 @@ import os
 import time
 
 
+@requireNotWasm("modules carry no build ID to cache on")
 class ModuleCacheTestcaseSimple(TestBase):
     SHARED_BUILD_TESTCASE = False
 
@@ -20,9 +21,9 @@ class ModuleCacheTestcaseSimple(TestBase):
         # Set the lldb module cache directory to a directory inside the build
         # artifacts directory so no other tests are interfered with.
         self.runCmd(
-            'settings set symbols.lldb-index-cache-path "%s"' % (self.cache_dir)
+            'settings set symbols.lldb-index-cache.path "%s"' % (self.cache_dir)
         )
-        self.runCmd("settings set symbols.enable-lldb-index-cache true")
+        self.runCmd("settings set symbols.lldb-index-cache.type.symtab true")
         self.build()
 
     def get_module_cache_files(self, basename):
