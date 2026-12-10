@@ -317,4 +317,3 @@ define <vscale x 4 x i32> @vadd_vv_mask_chain_different_mask_args(<vscale x 4 x 
   ret <vscale x 4 x i32> %x3
 }
 
-declare <vscale x 4 x i32> @llvm.vp.merge.nxv4i32(<vscale x 4 x i1>, <vscale x 4 x i32>, <vscale x 4 x i32>, i32)
