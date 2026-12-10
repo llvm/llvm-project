@@ -179,10 +179,11 @@ bool CombinerHelper::isLegalOrHasNarrowScalar(
   LegalizeActionStep Step = LI->getAction(Query);
   if (Step.Action == LegalizeActions::Legal)
     return true;
-  return Step.Action == LegalizeActions::NarrowScalar &&
-         Query.Types[Step.TypeIdx].getScalarSizeInBits() %
-                 Step.NewType.getScalarSizeInBits() ==
-             0;
+  if (Step.Action != LegalizeActions::NarrowScalar)
+    return false;
+  LLT Ty = Query.Types[Step.TypeIdx];
+  return Ty.isScalar() && Step.NewType.isScalar() &&
+         Ty.getSizeInBits() % Step.NewType.getSizeInBits() == 0;
 }
 
 bool CombinerHelper::isImmConstantLegalOrBeforeLegalizer(unsigned Opc,
