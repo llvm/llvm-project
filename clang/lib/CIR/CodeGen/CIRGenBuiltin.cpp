@@ -1527,10 +1527,10 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
   case Builtin::BI__builtin_expect:
   case Builtin::BI__builtin_expect_with_probability: {
     mlir::Value argValue = emitScalarExpr(e->getArg(0));
+    // The expected value can have side effects even when we omit the hint.
+    mlir::Value expectedValue = emitScalarExpr(e->getArg(1));
     if (cgm.getCodeGenOpts().OptimizationLevel == 0)
       return RValue::get(argValue);
-
-    mlir::Value expectedValue = emitScalarExpr(e->getArg(1));
 
     mlir::FloatAttr probAttr;
     if (builtinIDIfNoAsmLabel == Builtin::BI__builtin_expect_with_probability) {

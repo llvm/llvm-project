@@ -83,6 +83,13 @@ public:
   unsigned getPrefetchDistance() const override;
   unsigned getCacheLineSize() const override;
 
+  bool isLegalAddressingMode(Type *Ty, GlobalValue *BaseGV, int64_t BaseOffset,
+                             bool HasBaseReg, int64_t Scale,
+                             unsigned AddrSpace = 0, Instruction *I = nullptr,
+                             int64_t ScalableOffset = 0) const override;
+
+  bool LSRWithInstrQueries() const override;
+
   /// @}
 
   /// \name Vector TTI Implementations

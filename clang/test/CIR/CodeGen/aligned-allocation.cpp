@@ -20,8 +20,12 @@ void f() {
 // CIR:         cir.call @_ZnwmSt11align_val_t(%[[SIZE_NEW]], %[[ALIGN_NEW]])
 // CIR:         %[[SIZE_DEL:[0-9]+]] = cir.const #cir.int<96> : !u64i
 // CIR:         %[[ALIGN_DEL:[0-9]+]] = cir.const #cir.int<32> : !u64i
-// CIR:         cir.call @_ZdlPvmSt11align_val_t(%{{.+}}, %[[SIZE_DEL]], %[[ALIGN_DEL]])
+// CIR:         cir.call @_ZdlPvmSt11align_val_t(%{{.+}}, %[[SIZE_DEL]], %[[ALIGN_DEL]]) nothrow {builtin} : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}, !u64i {llvm.noundef}, !u64i {llvm.noundef}) -> ()
 
 // LLVM-LABEL: define{{.*}}void @_Z1fv
-// LLVM:         call {{.*}}ptr @_ZnwmSt11align_val_t(i64 {{[^,]*}}96, i64 {{[^,]*}}32)
-// LLVM:         call void @_ZdlPvmSt11align_val_t(ptr {{[^,]*%[^,]+}}, i64 {{[^,]*}}96, i64 {{[^,]*}}32)
+// TODO: CIR does not yet emit `align` on the return value or `allocalign` on the
+// alignment argument of the aligned operator new.
+// LLVM:         call noalias noundef nonnull {{(align 32 )?}}ptr @_ZnwmSt11align_val_t(i64 noundef 96, i64 {{(allocalign )?}}noundef 32)
+// LLVM:         call void @_ZdlPvmSt11align_val_t(ptr allocptr noundef %{{[0-9]+}}, i64 noundef 96, i64 noundef 32)
+// LLVM:         declare noundef nonnull ptr @_ZnwmSt11align_val_t(i64 noundef, i64 noundef)
+// LLVM:         declare void @_ZdlPvmSt11align_val_t(ptr allocptr noundef, i64 noundef, i64 noundef)
