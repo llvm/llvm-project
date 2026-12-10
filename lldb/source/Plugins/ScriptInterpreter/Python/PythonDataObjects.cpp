@@ -86,7 +86,7 @@ public:
 
 private:
   std::mutex m_mutex;
-  llvm::DenseMap<int64_t, PyInterpreterState *> m_interpreters;
+  llvm::SmallDenseMap<int64_t, PyInterpreterState *, 8> m_interpreters;
 };
 } // namespace
 
