@@ -9,6 +9,7 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_PRINTF_CORE_VFPRINTF_INTERNAL_H
 #define LLVM_LIBC_SRC___SUPPORT_PRINTF_CORE_VFPRINTF_INTERNAL_H
 
+#include "hdr/errno_macros.h"
 #include "hdr/types/wchar_t.h"
 #include "hdr/wchar_macros.h"
 #include "src/__support/CPP/string_view.h"
@@ -45,6 +46,12 @@ LIBC_INLINE FileIOResult fwrite_unlocked(const void *ptr, size_t size,
   return reinterpret_cast<LIBC_NAMESPACE::File *>(f)->write_unlocked(
       ptr, size * nmemb);
 }
+
+LIBC_INLINE FileIOResult fwrite_unlocked(const wchar_t *ptr, size_t,
+                                         size_t nmemb, FILE *f) {
+  return reinterpret_cast<LIBC_NAMESPACE::File *>(f)->write_unlocked(
+      ptr, nmemb);
+}
 #else  // defined(LIBC_COPT_STDIO_USE_SYSTEM_FILE)
 LIBC_INLINE int ferror_unlocked(::FILE *f) { return ::ferror_unlocked(f); }
 
@@ -61,6 +68,33 @@ LIBC_INLINE FileIOResult fwrite_unlocked(const void *ptr, size_t size,
   size_t members_written = ::fwrite_unlocked(ptr, size, nmemb, f);
   return {members_written, members_written == nmemb ? 0 : errno};
 }
+
+LIBC_INLINE FileIOResult fwrite_unlocked(const wchar_t *ptr, size_t,
+                                         size_t nmemb, ::FILE *f) {
+  if (nmemb == 0) {
+    if (::fwide(f, 1) <= 0)
+      return {0, EINVAL};
+    return {0};
+  }
+
+  size_t written = 0;
+  while (written < nmemb) {
+    int saved_errno = errno;
+    errno = 0;
+
+    if (::fputwc(ptr[written], f) == WEOF) {
+      int write_errno = errno;
+      if (write_errno == 0)
+        errno = saved_errno;
+      return {written, write_errno};
+    }
+
+    errno = saved_errno;
+    ++written;
+  }
+
+  return {written};
+}
 #endif // LIBC_COPT_STDIO_USE_SYSTEM_FILE
 } // namespace internal
 
@@ -71,38 +105,8 @@ LIBC_INLINE int file_write_hook(cpp::basic_string_view<CharT> new_str,
                                 void *fp) {
   auto *target_file = reinterpret_cast<::FILE *>(fp);
 
-  FileIOResult write_result{0};
-
-  if constexpr (cpp::is_same_v<CharT, wchar_t>) {
-#ifndef LIBC_COPT_STDIO_USE_SYSTEM_FILE
-    write_result = reinterpret_cast<File *>(target_file)
-                       ->write_unlocked(new_str.data(), new_str.size());
-#else
-    size_t written = 0;
-    while (written < new_str.size()) {
-      int saved_errno = errno;
-      errno = 0;
-#if defined(__GLIBC__)
-      if (::fputwc_unlocked(new_str[written], target_file) == WEOF) {
-#else
-      if (::fputwc(new_str[written], target_file) == WEOF) {
-#endif
-        write_result = {written, errno};
-        if (errno == 0)
-          errno = saved_errno;
-        break;
-      }
-      errno = saved_errno;
-      ++written;
-    }
-    if (written == new_str.size())
-      write_result = {written};
-#endif
-  } else {
-    static_assert(cpp::is_same_v<CharT, char>);
-    write_result = internal::fwrite_unlocked(new_str.data(), sizeof(char),
-                                             new_str.size(), target_file);
-  }
+  auto write_result = internal::fwrite_unlocked(
+      new_str.data(), sizeof(CharT), new_str.size(), target_file);
 
   if (write_result.has_error())
     return -write_result.error;
@@ -133,21 +137,14 @@ LIBC_INLINE ErrorOr<size_t> vfprintf_internal(::FILE *__restrict stream,
   internal::flockfile(stream);
 
   if constexpr (cpp::is_same_v<CharT, wchar_t>) {
-#ifndef LIBC_COPT_STDIO_USE_SYSTEM_FILE
     // Establish wide orientation even when the format is empty.
     auto orientation_result =
-        reinterpret_cast<File *>(stream)->write_unlocked(buffer, 0);
+        internal::fwrite_unlocked(buffer, sizeof(CharT), 0, stream);
 
     if (orientation_result.has_error()) {
       internal::funlockfile(stream);
       return Error(orientation_result.error);
     }
-#else
-    if (::fwide(stream, 1) <= 0) {
-      internal::funlockfile(stream);
-      return Error(-FILE_WRITE_ERROR);
-    }
-#endif
   }
 
   auto retval = printf_main(&writer, format, args);

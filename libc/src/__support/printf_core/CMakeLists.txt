@@ -228,6 +228,7 @@ add_header_library(
   HDRS
     vfprintf_internal.h
   DEPENDS
+    libc.hdr.errno_macros
     libc.hdr.types.wchar_t
     libc.hdr.wchar_macros
     libc.src.__support.CPP.string_view
