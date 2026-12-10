@@ -5657,6 +5657,8 @@ bool VectorCombine::foldSelectShuffle(Instruction &I, bool FromReduction) {
     auto *SV = dyn_cast<ShuffleVectorInst>(I);
     if (!SV)
       return M;
+    if (SV->getMaskValue(M) < 0)
+      return SV->getMaskValue(M);
     if (isa<UndefValue>(SV->getOperand(1)))
       if (auto *SSV = dyn_cast<ShuffleVectorInst>(SV->getOperand(0)))
         if (InputShuffles.contains(SSV))
