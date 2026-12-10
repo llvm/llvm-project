@@ -60,7 +60,7 @@ TYPED_TEST(WorkshareTest, DistributeForNoLoopNumThreads) {
   NumTeams = 2;
 
   std::array<int, NumIters> Out = {0, 0, 0, 0};
-  std::array<int, NumIters> Expected = {1, 1, 1, 1};
+  static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1};
 
   // The requested thread count exceeds the actual team size. The no-loop
   // schedule must use the actual size when calculating each team's offset.
@@ -74,6 +74,31 @@ TYPED_TEST(WorkshareTest, DistributeForNoLoopNumThreads) {
         nullptr, +Body, &Out, NumIters, RequestedThreads,
         /*block_chunk=*/TypeParam{0}, /*thread_chunk=*/TypeParam{0},
         /*one_iteration_per_thread=*/1);
+  });
+
+  EXPECT_EQ(Out, Expected);
+}
+
+TYPED_TEST(WorkshareTest, DistributeForThreadChunkOffset) {
+  static constexpr TypeParam NumIters = 4;
+  TeamThreads = 2;
+  NumTeams = 1;
+
+  std::array<int, NumIters> Out = {0, 0, 0, 0};
+  static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1};
+
+  // One block chunk with one two-iteration chunk per thread isolates the
+  // starting offset: thread 0 visits [0, 1], and thread 1 visits [2, 3].
+  __kmpc_parallel_60([&] {
+    auto Body = [](TypeParam I, void *Arg) {
+      ASSERT_GE(I, TypeParam{0});
+      ASSERT_LT(I, NumIters);
+      (*static_cast<decltype(Out) *>(Arg))[I]++;
+    };
+    ompx::StaticLoopChunker<TypeParam, MockWorkshareRuntime>::DistributeFor(
+        nullptr, +Body, &Out, NumIters, static_cast<TypeParam>(TeamThreads),
+        /*block_chunk=*/NumIters, /*thread_chunk=*/TypeParam{2},
+        /*one_iteration_per_thread=*/0);
   });
 
   EXPECT_EQ(Out, Expected);
