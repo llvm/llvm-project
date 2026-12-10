@@ -41,7 +41,6 @@ namespace test2 {
     // CHECK:      [[P:%.*]] = alloca ptr, align 4
     // CHECK-NEXT: store ptr {{%.*}}, ptr [[P]], align 4
     // CHECK-NEXT: [[T0:%.*]] = load ptr, ptr [[P]], align 4
-    // CHECK-NEXT: [[T1:%.*]] = icmp {{eq|ne}} ptr [[T0]], null
     // OGCG-NEXT:  [[T1:%.*]] = icmp eq {{.*}}, null
     // CIR-NEXT:   [[T1:%.*]] = icmp ne {{.*}}, null
     // CHECK-NEXT: br i1 [[T1]],
