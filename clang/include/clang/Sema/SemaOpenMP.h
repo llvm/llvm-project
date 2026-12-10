@@ -29,6 +29,7 @@
 #include "clang/Sema/Ownership.h"
 #include "clang/Sema/SemaBase.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/Frontend/OpenMP/OMP.h.inc"
 #include "llvm/Frontend/OpenMP/OMPConstants.h"
 #include <array>
@@ -361,12 +362,12 @@ public:
   /// Mapped classes whose vtable marking is deferred, for serialization.
   ArrayRef<std::pair<CXXRecordDecl *, SourceLocation>>
   getDeferredOffloadVTables() const {
-    return DeferredOffloadVTables;
+    return DeferredOffloadVTables.getArrayRef();
   }
 
   /// Add a deferred mapped class read from an AST file.
   void addDeferredOffloadVTable(CXXRecordDecl *RD, SourceLocation Loc) {
-    DeferredOffloadVTables.emplace_back(RD, Loc);
+    DeferredOffloadVTables.try_emplace(RD, Loc);
   }
 
   /// Searches for the provided declaration name for OpenMP declare target
@@ -1561,7 +1562,7 @@ private:
   SmallVector<DeclareTargetContextInfo, 4> DeclareTargetNesting;
 
   /// Mapped classes incomplete when their map clause was checked.
-  SmallVector<std::pair<CXXRecordDecl *, SourceLocation>, 4>
+  llvm::SmallMapVector<CXXRecordDecl *, SourceLocation, 4>
       DeferredOffloadVTables;
 
   /// Initialization of data-sharing attributes stack.

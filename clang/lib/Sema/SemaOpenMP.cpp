@@ -7453,7 +7453,8 @@ StmtResult SemaOpenMP::ActOnOpenMPExecutableDirective(
 
   // CodeGen emits the vtables of mapped dynamic classes for offloading, so
   // mark them used; the MS ABI needs this to set up deleting destructors.
-  if (Res.isUsable() && !SemaRef.CurContext->isDependentContext() &&
+  if (Res.isUsable() && !getLangOpts().OpenMPSimd &&
+      !SemaRef.CurContext->isDependentContext() &&
       !SemaRef.isUnevaluatedContext() &&
       (isOpenMPTargetExecutionDirective(Kind) || Kind == OMPD_target_data ||
        (getLangOpts().OpenMPIsTargetDevice &&
@@ -7466,8 +7467,8 @@ StmtResult SemaOpenMP::ActOnOpenMPExecutableDirective(
           continue;
         CXXRecordDecl *Def = RD->getDefinition();
         if (!Def || !Def->isCompleteDefinition()) {
-          DeferredOffloadVTables.emplace_back(RD->getCanonicalDecl(),
-                                              E->getExprLoc());
+          DeferredOffloadVTables.try_emplace(RD->getCanonicalDecl(),
+                                             E->getExprLoc());
           continue;
         }
         OMPMapClause::forEachOffloadVTable(Def, [&](CXXRecordDecl *Class) {
@@ -26039,15 +26040,12 @@ bool SemaOpenMP::markDeferredOffloadVTables() {
   if (DeferredOffloadVTables.empty())
     return false;
   bool MarkedAny = false;
-  decltype(DeferredOffloadVTables) Pending;
-  Pending.swap(DeferredOffloadVTables);
-  for (const auto &Entry : Pending) {
-    CXXRecordDecl *Def = Entry.first->getDefinition();
+  for (const auto &[RD, Loc] : DeferredOffloadVTables.takeVector()) {
+    CXXRecordDecl *Def = RD->getDefinition();
     if (!Def || !Def->isCompleteDefinition()) {
-      DeferredOffloadVTables.push_back(Entry);
+      DeferredOffloadVTables.try_emplace(RD, Loc);
       continue;
     }
-    SourceLocation Loc = Entry.second;
     OMPMapClause::forEachOffloadVTable(Def, [&](CXXRecordDecl *Class) {
       SemaRef.MarkVTableUsed(Loc, Class, /*DefinitionRequired=*/false,
                              /*ForOpenMPOffload=*/true);
