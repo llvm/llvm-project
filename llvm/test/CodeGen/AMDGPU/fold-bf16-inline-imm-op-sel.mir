@@ -98,3 +98,30 @@ body: |
     %2:vgpr_32 = nofpexcept V_MAX_BF16_PSEUDO_e64 0, %0, 4, %1, 0, 0, implicit $mode, implicit $exec
     S_ENDPGM 0, implicit %2
 ...
+
+# Only the low 16 bits of the immediate are encoded, which are a
+# floating-point inline constant.
+---
+name: rcp_bf16_e32_high_bits
+body: |
+  bb.0:
+    ; CHECK-LABEL: name: rcp_bf16_e32_high_bits
+    ; CHECK: [[V_MOV_B32_e32_:%[0-9]+]]:vgpr_32_lo128 = V_MOV_B32_e32 81792, implicit $exec
+    ; CHECK-NEXT: [[V_RCP_BF16_fake16_e32_:%[0-9]+]]:vgpr_32_lo128 = nofpexcept V_RCP_BF16_fake16_e32 [[V_MOV_B32_e32_]], implicit $mode, implicit $exec
+    ; CHECK-NEXT: S_ENDPGM 0, implicit [[V_RCP_BF16_fake16_e32_]]
+    %0:vgpr_32_lo128 = V_MOV_B32_e32 81792, implicit $exec
+    %1:vgpr_32_lo128 = nofpexcept V_RCP_BF16_fake16_e32 %0, implicit $mode, implicit $exec
+    S_ENDPGM 0, implicit %1
+...
+
+---
+name: cvt_f32_bf16_src0_high_bits
+body: |
+  bb.0:
+    ; CHECK-LABEL: name: cvt_f32_bf16_src0_high_bits
+    ; CHECK: [[V_CVT_F32_BF16_fake16_e64_:%[0-9]+]]:vgpr_32 = nofpexcept V_CVT_F32_BF16_fake16_e64 4, 16256, 0, 0, implicit $mode, implicit $exec
+    ; CHECK-NEXT: S_ENDPGM 0, implicit [[V_CVT_F32_BF16_fake16_e64_]]
+    %0:vgpr_32 = V_MOV_B32_e32 81792, implicit $exec
+    %1:vgpr_32 = nofpexcept V_CVT_F32_BF16_fake16_e64 0, %0, 0, 0, implicit $mode, implicit $exec
+    S_ENDPGM 0, implicit %1
+...

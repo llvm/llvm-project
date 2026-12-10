@@ -111,44 +111,39 @@ struct FuncletInfo {
   SmallVector<EpilogSplitPoint, 8> Epilogs;
 };
 
-class X86WinEHUnwindV3 : public MachineFunctionPass {
+class X86WinEHUnwindV3Legacy : public MachineFunctionPass {
 public:
   static char ID;
 
-  X86WinEHUnwindV3() : MachineFunctionPass(ID) {
-    initializeX86WinEHUnwindV3Pass(*PassRegistry::getPassRegistry());
+  X86WinEHUnwindV3Legacy() : MachineFunctionPass(ID) {
+    initializeX86WinEHUnwindV3LegacyPass(*PassRegistry::getPassRegistry());
   }
 
   StringRef getPassName() const override { return "WinEH Unwind V3"; }
 
   bool runOnMachineFunction(MachineFunction &MF) override;
-
-private:
-  /// Analyze one funclet (or the main function body) starting at Iter.
-  /// Advances Iter past the analyzed region, stopping at the next funclet
-  /// entry or the end of the function. ApproxBytePos is a running estimate of
-  /// the byte position across the whole function, used to estimate the byte
-  /// distance between epilogs and their fragment tail.
-  static FuncletInfo analyzeFunclet(MachineFunction &MF,
-                                    MachineFunction::iterator &Iter,
-                                    unsigned &ApproxBytePos);
 };
 
 } // end anonymous namespace
 
-char X86WinEHUnwindV3::ID = 0;
+char X86WinEHUnwindV3Legacy::ID = 0;
 
-INITIALIZE_PASS(X86WinEHUnwindV3, "x86-wineh-unwindv3",
+INITIALIZE_PASS(X86WinEHUnwindV3Legacy, "x86-wineh-unwindv3",
                 "Capacity check and sub-fragment splitting for Win64 Unwind v3",
                 false, false)
 
-FunctionPass *llvm::createX86WinEHUnwindV3Pass() {
-  return new X86WinEHUnwindV3();
+FunctionPass *llvm::createX86WinEHUnwindV3LegacyPass() {
+  return new X86WinEHUnwindV3Legacy();
 }
 
-FuncletInfo X86WinEHUnwindV3::analyzeFunclet(MachineFunction &MF,
-                                             MachineFunction::iterator &Iter,
-                                             unsigned &ApproxBytePos) {
+/// Analyze one funclet (or the main function body) starting at Iter.
+/// Advances Iter past the analyzed region, stopping at the next funclet
+/// entry or the end of the function. ApproxBytePos is a running estimate of
+/// the byte position across the whole function, used to estimate the byte
+/// distance between epilogs and their fragment tail.
+static FuncletInfo analyzeFunclet(MachineFunction &MF,
+                                  MachineFunction::iterator &Iter,
+                                  unsigned &ApproxBytePos) {
   FuncletInfo Info;
   bool InEpilog = false;
   bool SeenProlog = false;
@@ -221,7 +216,7 @@ FuncletInfo X86WinEHUnwindV3::analyzeFunclet(MachineFunction &MF,
   return Info;
 }
 
-bool X86WinEHUnwindV3::runOnMachineFunction(MachineFunction &MF) {
+static bool runX86WinEHUnwindV3(MachineFunction &MF) {
   Function &F = MF.getFunction();
   LLVMContext &Ctx = F.getContext();
 
@@ -359,4 +354,16 @@ bool X86WinEHUnwindV3::runOnMachineFunction(MachineFunction &MF) {
     FunctionsProcessed++;
 
   return Changed;
+}
+
+bool X86WinEHUnwindV3Legacy::runOnMachineFunction(MachineFunction &MF) {
+  return runX86WinEHUnwindV3(MF);
+}
+
+PreservedAnalyses
+X86WinEHUnwindV3Pass::run(MachineFunction &MF,
+                          MachineFunctionAnalysisManager &MFAM) {
+  if (!runX86WinEHUnwindV3(MF))
+    return PreservedAnalyses::all();
+  return getMachineFunctionPassPreservedAnalyses().preserveSet<CFGAnalyses>();
 }
