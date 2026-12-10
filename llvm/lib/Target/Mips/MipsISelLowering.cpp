@@ -1403,6 +1403,11 @@ insertDivByZeroTrap(const MipsMCOptions &MCCLOpts, MachineInstr &MI,
     MachineBasicBlock *BreakMBB = MF->CreateMachineBasicBlock(BB);
     MF->insert(++MBB.getIterator(), BreakMBB);
 
+    // Set the call frame size on entry to the new basic blocks.
+    unsigned CallFrameSize = TII.getCallFrameSizeAt(MI);
+    BreakMBB->setCallFrameSize(CallFrameSize);
+    SinkMBB->setCallFrameSize(CallFrameSize);
+
     // Place the branch at the end of the block. Since MI is defined as having
     // no side effects in TableGen, the filler will place it in the branch delay
     // slot.
@@ -5257,6 +5262,11 @@ MachineBasicBlock *MipsTargetLowering::emitPseudoSELECT(MachineInstr &MI,
   F->insert(It, copy0MBB);
   F->insert(It, sinkMBB);
 
+  // Set the call frame size on entry to the new basic blocks.
+  unsigned CallFrameSize = TII->getCallFrameSizeAt(MI);
+  copy0MBB->setCallFrameSize(CallFrameSize);
+  sinkMBB->setCallFrameSize(CallFrameSize);
+
   // Transfer the remainder of BB and its successor edges to sinkMBB.
   sinkMBB->splice(sinkMBB->begin(), BB,
                   std::next(MachineBasicBlock::iterator(MI)), BB->end());
@@ -5333,6 +5343,11 @@ MipsTargetLowering::emitPseudoD_SELECT(MachineInstr &MI,
   MachineBasicBlock *sinkMBB = F->CreateMachineBasicBlock(LLVM_BB);
   F->insert(It, copy0MBB);
   F->insert(It, sinkMBB);
+
+  // Set the call frame size on entry to the new basic blocks.
+  unsigned CallFrameSize = TII->getCallFrameSizeAt(MI);
+  copy0MBB->setCallFrameSize(CallFrameSize);
+  sinkMBB->setCallFrameSize(CallFrameSize);
 
   // Transfer the remainder of BB and its successor edges to sinkMBB.
   sinkMBB->splice(sinkMBB->begin(), BB,
