@@ -4036,7 +4036,7 @@ bool Compiler<Emitter>::emitCatchHandlers(const CXXTryStmt *S,
 
   // Emit all handlers.
   for (unsigned I = 0; I != NumHandlers; ++I) {
-    LocalScope<Emitter> CS(this);
+    LocalScope<Emitter> HandlerLocalScope(this);
 
     const CXXCatchStmt *Handler = S->getHandler(I);
     const Stmt *HandlerBlock = Handler->getHandlerBlock();
@@ -4055,7 +4055,6 @@ bool Compiler<Emitter>::emitCatchHandlers(const CXXTryStmt *S,
     // Leaving the catch handler scope needs to destroy the exception object.
     ExceptionObjectCleanup<Emitter> ExceptionCleanup(this, ExceptionPtrOffset,
                                                      ExceptionDtorMayThrow);
-    LocalScope<Emitter> CatchScope(this, ScopeKind::Catch);
 
     if (!this->emitGetPtrExceptionValue(Handler))
       return false;
@@ -4097,8 +4096,7 @@ bool Compiler<Emitter>::emitCatchHandlers(const CXXTryStmt *S,
         if (!this->emitSetLocal(*T, LocalOffset, S))
           return false;
       } else {
-        UnsignedOrNone LocalOffset =
-            allocateLocal(ExceptionDecl, CatchType, ScopeKind::Catch);
+        UnsignedOrNone LocalOffset = allocateLocal(ExceptionDecl, CatchType);
         if (!LocalOffset)
           return false;
         if (!this->emitGetPtrLocal(*LocalOffset, Handler))
@@ -4139,13 +4137,10 @@ bool Compiler<Emitter>::emitCatchHandlers(const CXXTryStmt *S,
     if (IsFunctionTryBlock && !this->emitMarkRethrown(Handler))
       return false;
 
-    // Call destructors of the exception object and locals.
-    if (!CatchScope.destroyLocals())
-      return false;
     if (!ExceptionCleanup.emitDestroy())
       return false;
 
-    if (!CS.destroyLocals())
+    if (!HandlerLocalScope.destroyLocals())
       return false;
 
     if (IsFunctionTryBlock) {
