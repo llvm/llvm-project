@@ -20,6 +20,10 @@
 
 #include <stddef.h> // size_t
 
+#ifndef LIBC_COPT_MEMSET_RISCV_USE_STRIPMINING
+#define LIBC_COPT_MEMSET_RISCV_USE_STRIPMINING 1
+#endif
+
 namespace LIBC_NAMESPACE_DECL {
 
 #ifdef LIBC_TARGET_CPU_HAS_RISCV_RVV
@@ -46,6 +50,26 @@ LIBC_INLINE void inline_memset_rvv_zvl(Ptr dst, uint8_t value, size_t count) {
   }
 }
 #endif // LIBC_TARGET_CPU_HAS_RISCV_RVV
+
+#if defined(LIBC_TARGET_ARCH_IS_RISCV64) &&                                    \
+    defined(LIBC_TARGET_CPU_HAS_RISCV_RVV)
+LIBC_INLINE void inline_memset_rvv_variable_length(Ptr dst, uint8_t value,
+                                                   size_t count) {
+  if (!count)
+    return;
+  size_t vl = riscv::rvv::vsetvl_e8<8>(count);
+  const auto word = riscv::rvv::splat<8>(value, vl);
+
+  for (;;) {
+    riscv::rvv::store(dst, word, vl);
+    count -= vl;
+    if (!count)
+      return;
+    dst += vl;
+    vl = riscv::rvv::vsetvl_e8<8>(count);
+  }
+}
+#endif // LIBC_TARGET_ARCH_IS_RISCV64 && LIBC_TARGET_CPU_HAS_RISCV_RVV
 
 [[maybe_unused]] LIBC_INLINE static void
 inline_memset_riscv_fast_misaligned(Ptr dst, uint8_t value, size_t count) {
@@ -94,11 +118,15 @@ inline_memset_riscv_fast_misaligned(Ptr dst, uint8_t value, size_t count) {
 
 LIBC_FLATTEN LIBC_INLINE static void inline_memset_riscv(Ptr dst, uint8_t value,
                                                          size_t count) {
-#if defined(LIBC_TARGET_ARCH_IS_RISCV64) &&                                    \
-    defined(LIBC_TARGET_CPU_HAS_RISCV_MISALIGNED_FAST)
+#if defined(LIBC_TARGET_ARCH_IS_RISCV64)
+#if defined(LIBC_TARGET_CPU_HAS_RISCV_RVV) &&                                  \
+    LIBC_COPT_MEMSET_RISCV_USE_STRIPMINING
+  return inline_memset_rvv_variable_length(dst, value, count);
+#elif defined(LIBC_TARGET_CPU_HAS_RISCV_MISALIGNED_FAST)
   return inline_memset_riscv_fast_misaligned(dst, value, count);
-#elif defined(LIBC_TARGET_ARCH_IS_RISCV64)
+#else
   return inline_memset_aligned_access_64bit(dst, value, count);
+#endif
 #else
   return inline_memset_aligned_access_32bit(dst, value, count);
 #endif

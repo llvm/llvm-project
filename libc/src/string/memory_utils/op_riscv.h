@@ -92,6 +92,36 @@ namespace riscv {
 
 #if defined(LIBC_TARGET_CPU_HAS_RISCV_RVV)
 namespace rvv {
+template <unsigned LMUL> LIBC_INLINE size_t vsetvl_e8(size_t avl) {
+  if constexpr (LMUL == 1)
+    return __riscv_vsetvl_e8m1(avl);
+  else if constexpr (LMUL == 2)
+    return __riscv_vsetvl_e8m2(avl);
+  else if constexpr (LMUL == 4)
+    return __riscv_vsetvl_e8m4(avl);
+  else {
+    static_assert(LMUL == 8, "Expected LMUL 1, 2, 4, or 8");
+    return __riscv_vsetvl_e8m8(avl);
+  }
+}
+
+template <unsigned LMUL> LIBC_INLINE auto splat(uint8_t value, size_t vl) {
+  if constexpr (LMUL == 1)
+    return __riscv_vmv_v_x_u8m1(value, vl);
+  else if constexpr (LMUL == 2)
+    return __riscv_vmv_v_x_u8m2(value, vl);
+  else if constexpr (LMUL == 4)
+    return __riscv_vmv_v_x_u8m4(value, vl);
+  else {
+    static_assert(LMUL == 8, "Expected LMUL 1, 2, 4, or 8");
+    return __riscv_vmv_v_x_u8m8(value, vl);
+  }
+}
+
+template <typename V> LIBC_INLINE void store(Ptr dst, V value, size_t vl) {
+  __riscv_vse8(reinterpret_cast<uint8_t *>(dst), value, vl);
+}
+
 #ifdef LIBC_TARGET_CPU_HAS_RISCV_ZVL256B
 LIBC_INLINE_VAR constexpr size_t kZvlBytes = 32;
 #else
@@ -99,11 +129,11 @@ LIBC_INLINE_VAR constexpr size_t kZvlBytes = 16;
 #endif
 
 LIBC_INLINE vuint8m1_t splat_zvl(uint8_t value) {
-  return __riscv_vmv_v_x_u8m1(value, kZvlBytes);
+  return splat<1>(value, kZvlBytes);
 }
 
 LIBC_INLINE void store_zvl(Ptr dst, vuint8m1_t bytes) {
-  __riscv_vse8(reinterpret_cast<uint8_t *>(dst), bytes, kZvlBytes);
+  store(dst, bytes, kZvlBytes);
 }
 
 } // namespace rvv
