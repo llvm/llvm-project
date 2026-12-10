@@ -491,6 +491,8 @@ AAMDNodes AAMDNodes::merge(const AAMDNodes &Other) const {
   Result.NoAlias = MDNode::intersect(NoAlias, Other.NoAlias);
   Result.NoAliasAddrSpace = MDNode::getMostGenericNoaliasAddrspace(
       NoAliasAddrSpace, Other.NoAliasAddrSpace);
+  Result.EnzymeTrueType =
+      mergeEnzymeTrueType(EnzymeTrueType, Other.EnzymeTrueType);
   return Result;
 }
 
@@ -501,6 +503,9 @@ AAMDNodes AAMDNodes::concat(const AAMDNodes &Other) const {
   Result.NoAlias = MDNode::intersect(NoAlias, Other.NoAlias);
   Result.NoAliasAddrSpace = MDNode::getMostGenericNoaliasAddrspace(
       NoAliasAddrSpace, Other.NoAliasAddrSpace);
+  Result.EnzymeTrueType = mergeEnzymeTrueType(
+      extendToEnzymeTrueType(EnzymeTrueType, std::nullopt),
+      extendToEnzymeTrueType(Other.EnzymeTrueType, std::nullopt));
   return Result;
 }
 
@@ -880,16 +885,22 @@ AAMDNodes AAMDNodes::shift(Value *Offset) const {
 }
 
 AAMDNodes AAMDNodes::extendTo(Value *Size, Value *PrevSize) const {
-  AAMDNodes Result = extendTo(getZExtConstant(Size), getZExtConstant(PrevSize));
-  // If the size is unchanged, the tbaa.struct still describes the access, even
-  // if that size is not a constant.
-  if (Size == PrevSize && !getZExtConstant(Size))
+  std::optional<uint64_t> ConstSize = getZExtConstant(Size);
+  AAMDNodes Result = extendTo(ConstSize, getZExtConstant(PrevSize));
+  // If the size is unchanged, the tbaa.struct and enzyme_truetype still
+  // describe the access, even if that size is not a constant.
+  if (Size && Size == PrevSize && !ConstSize) {
     Result.TBAAStruct = TBAAStruct;
+    Result.EnzymeTrueType = EnzymeTrueType;
+  }
   return Result;
 }
 
 AAMDNodes AAMDNodes::adjustForAccess(unsigned AccessSize) {
   AAMDNodes New = *this;
+  if (New.EnzymeTrueType)
+    New.EnzymeTrueType =
+        extendToEnzymeTrueType(New.EnzymeTrueType, AccessSize, AccessSize);
   MDNode *M = New.TBAAStruct;
 
   // The access may cover several !tbaa.struct fields (e.g. a {int, int} copy
@@ -923,11 +934,19 @@ AAMDNodes AAMDNodes::adjustForAccess(unsigned AccessSize) {
 AAMDNodes AAMDNodes::adjustForAccess(size_t Offset, Type *AccessTy,
                                      const DataLayout &DL) {
   AAMDNodes New = shift(Offset);
-  if (!DL.typeSizeEqualsStoreSize(AccessTy))
-    return New;
   TypeSize Size = DL.getTypeStoreSize(AccessTy);
-  if (Size.isScalable())
+  if (Size.isScalable()) {
+    if (New.EnzymeTrueType)
+      New.EnzymeTrueType =
+          extendToEnzymeTrueType(New.EnzymeTrueType, std::nullopt);
     return New;
+  }
+  if (!DL.typeSizeEqualsStoreSize(AccessTy)) {
+    if (New.EnzymeTrueType)
+      New.EnzymeTrueType = extendToEnzymeTrueType(
+          New.EnzymeTrueType, Size.getKnownMinValue(), Size.getKnownMinValue());
+    return New;
+  }
 
   return New.adjustForAccess(Size.getKnownMinValue());
 }

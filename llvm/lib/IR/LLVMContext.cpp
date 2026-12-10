@@ -289,10 +289,21 @@ void LLVMContext::diagnose(const DiagnosticInfo &DI) {
 /// Return a unique non-zero ID for the specified metadata kind.
 unsigned LLVMContext::getMDKindID(StringRef Name) const {
   // If this is new, assign it its ID.
-  return pImpl->CustomMDKindNames.insert(
-                                     std::make_pair(
-                                         Name, pImpl->CustomMDKindNames.size()))
-      .first->second;
+  auto [It, Inserted] = pImpl->CustomMDKindNames.insert(
+      std::make_pair(Name, pImpl->CustomMDKindNames.size()));
+  if (Inserted) {
+    if (Name == "enzyme_truetype")
+      pImpl->EnzymeTrueTypeMDKind = It->second;
+    else if (Name == "enzyme_type")
+      pImpl->EnzymeTypeMDKind = It->second;
+    else if (Name == "enzyme_stored_type")
+      pImpl->EnzymeStoredTypeMDKind = It->second;
+  }
+  return It->second;
+}
+
+unsigned LLVMContext::getEnzymeTrueTypeMDKind() const {
+  return pImpl->EnzymeTrueTypeMDKind;
 }
 
 /// getHandlerNames - Populate client-supplied smallvector using custom

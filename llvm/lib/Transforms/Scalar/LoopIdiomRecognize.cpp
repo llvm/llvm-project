@@ -237,6 +237,7 @@ private:
                                MaybeAlign StoreAlignment, Value *StoredVal,
                                Instruction *TheStore,
                                SmallPtrSetImpl<Instruction *> &Stores,
+                               ArrayRef<Instruction *> OrderedStores,
                                const SCEVAddRecExpr *Ev, const SCEV *BECount,
                                bool IsNegStride, bool IsLoopMemset = false);
   bool processLoopStoreOfLoopLoad(StoreInst *SI, const SCEV *BECount);
@@ -743,6 +744,7 @@ bool LoopIdiomRecognize::processLoopStores(SmallVectorImpl<StoreInst *> &SL,
     // We found a store instr that starts a chain. Now follow the chain and try
     // to transform it.
     SmallPtrSet<Instruction *, 8> AdjacentStores;
+    SmallVector<Instruction *, 8> OrderedStores;
     StoreInst *HeadStore = I;
     unsigned StoreSize = 0;
 
@@ -750,7 +752,8 @@ bool LoopIdiomRecognize::processLoopStores(SmallVectorImpl<StoreInst *> &SL,
     while (Tails.count(I) || Heads.count(I)) {
       if (TransformedStores.count(I))
         break;
-      AdjacentStores.insert(I);
+      if (AdjacentStores.insert(I).second)
+        OrderedStores.push_back(I);
 
       StoreSize += DL->getTypeStoreSize(I->getValueOperand()->getType());
       // Move to the next value in the chain.
@@ -773,8 +776,8 @@ bool LoopIdiomRecognize::processLoopStores(SmallVectorImpl<StoreInst *> &SL,
     const SCEV *StoreSizeSCEV = SE->getConstant(IntIdxTy, StoreSize);
     if (processLoopStridedStore(StorePtr, StoreSizeSCEV,
                                 MaybeAlign(HeadStore->getAlign()), StoredVal,
-                                HeadStore, AdjacentStores, StoreEv, BECount,
-                                IsNegStride)) {
+                                HeadStore, AdjacentStores, OrderedStores,
+                                StoreEv, BECount, IsNegStride)) {
       TransformedStores.insert_range(AdjacentStores);
       Changed = true;
     }
@@ -973,10 +976,11 @@ bool LoopIdiomRecognize::processLoopMemSet(MemSetInst *MSI,
 
   SmallPtrSet<Instruction *, 1> MSIs;
   MSIs.insert(MSI);
+  Instruction *OrderedMSIs[] = {MSI};
   return processLoopStridedStore(Pointer, SE->getSCEV(MSI->getLength()),
                                  MSI->getDestAlign(), SplatValue, MSI, MSIs,
-                                 cast<SCEVAddRecExpr>(Ev), BECount, IsNegStride,
-                                 /*IsLoopMemset=*/true);
+                                 OrderedMSIs, cast<SCEVAddRecExpr>(Ev), BECount,
+                                 IsNegStride, /*IsLoopMemset=*/true);
 }
 
 /// Return true if \p I is a (simple, loop-invariant-valued) store of the same
@@ -1125,7 +1129,8 @@ static void addRangeAttrFromTripCount(CallInst *NewCall, uint64_t ElemsPerIter,
 bool LoopIdiomRecognize::processLoopStridedStore(
     Value *DestPtr, const SCEV *StoreSizeSCEV, MaybeAlign StoreAlignment,
     Value *StoredVal, Instruction *TheStore,
-    SmallPtrSetImpl<Instruction *> &Stores, const SCEVAddRecExpr *Ev,
+    SmallPtrSetImpl<Instruction *> &Stores,
+    ArrayRef<Instruction *> OrderedStores, const SCEVAddRecExpr *Ev,
     const SCEV *BECount, bool IsNegStride, bool IsLoopMemset) {
   // We currently don't convert inline intrinsics into larger ones, to avoid
   // code size increase. `processLoopMemSet` checks that the intrinsic is not
@@ -1240,6 +1245,29 @@ bool LoopIdiomRecognize::processLoopStridedStore(
   for (Instruction *Store : Stores)
     AATags = AATags.merge(Store->getAAMetadata());
   AATags = AATags.extendTo(BytesWritten);
+
+  std::optional<uint64_t> ElementSize;
+  if (auto *C = dyn_cast<SCEVConstant>(StoreSizeSCEV))
+    ElementSize = C->getAPInt().tryZExtValue();
+  MDNode *ElemTrueType = nullptr;
+  if (OrderedStores.size() == 1) {
+    ElemTrueType = OrderedStores[0]->getAAMetadata().EnzymeTrueType;
+  } else if (ElementSize && !OrderedStores.empty()) {
+    SmallVector<AAMDNodes::EnzymeTrueTypeRange, 8> Ranges;
+    Ranges.reserve(OrderedStores.size());
+    uint64_t Offset = 0;
+    for (Instruction *Store : OrderedStores) {
+      auto *SI = cast<StoreInst>(Store);
+      uint64_t Sz = DL->getTypeStoreSize(SI->getValueOperand()->getType())
+                        .getFixedValue();
+      Ranges.push_back({Offset, Sz, SI->getAAMetadata().EnzymeTrueType});
+      Offset += Sz;
+    }
+    if (Offset == *ElementSize)
+      ElemTrueType = AAMDNodes::concatEnzymeTrueType(Ranges, *ElementSize);
+  }
+  AATags.EnzymeTrueType =
+      AAMDNodes::repeatEnzymeTrueType(ElemTrueType, ElementSize, BytesWritten);
 
   CallInst *NewCall;
   if (SplatValue) {
@@ -1547,10 +1575,17 @@ bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(
   Value *NumBytes =
       Expander.expandCodeFor(NumBytesS, IntIdxTy, Preheader->getTerminator());
 
-  AAMDNodes AATags = TheLoad->getAAMetadata();
+  AAMDNodes LoadAATags = TheLoad->getAAMetadata();
   AAMDNodes StoreAATags = TheStore->getAAMetadata();
-  AATags = AATags.merge(StoreAATags);
+  AAMDNodes AATags = LoadAATags.merge(StoreAATags);
   AATags = AATags.extendTo(NumBytes);
+  MDNode *ElemTrueType = AAMDNodes::combineEnzymeTrueType(
+      LoadAATags.EnzymeTrueType, StoreAATags.EnzymeTrueType);
+  std::optional<uint64_t> NumBytesC;
+  if (auto *CI = dyn_cast<ConstantInt>(NumBytes))
+    NumBytesC = CI->getValue().tryZExtValue();
+  AATags.EnzymeTrueType = AAMDNodes::repeatEnzymeTrueType(
+      ElemTrueType, static_cast<uint64_t>(StoreSize), NumBytesC);
 
   CallInst *NewCall = nullptr;
   // Check whether to generate an unordered atomic memcpy:

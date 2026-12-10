@@ -148,5 +148,172 @@ TEST_F(TBAATest, extendToTBAAStruct) {
             Struct);
 }
 
+TEST_F(TBAATest, EnzymeTrueTypeOperations) {
+  auto *I64 = Type::getInt64Ty(C);
+  auto *I32 = Type::getInt32Ty(C);
+  auto MakeTrueType =
+      [&](std::initializer_list<std::pair<const char *, uint64_t>> Entries) {
+        SmallVector<Metadata *, 8> Ops;
+        for (auto [Ty, Off] : Entries) {
+          Ops.push_back(MDString::get(C, Ty));
+          Ops.push_back(ConstantAsMetadata::get(ConstantInt::get(I64, Off)));
+        }
+        return MDNode::get(C, Ops);
+      };
+
+  MDNode *Double = MakeTrueType({{"Float@double", 0}});
+  MDNode *Int = MakeTrueType({{"Integer", 0}});
+  MDNode *Mixed = MakeTrueType({{"Float@double", 0}, {"Integer", 8}});
+  MDNode *ThreeRun =
+      MakeTrueType({{"Float@double", 0}, {"Integer", 8}, {"Float@double", 16}});
+
+  // shiftEnzymeTrueType
+  EXPECT_EQ(AAMDNodes::shiftEnzymeTrueType(Double, 0), Double);
+  EXPECT_EQ(AAMDNodes::shiftEnzymeTrueType(Double, 8), Double);
+  EXPECT_EQ(AAMDNodes::shiftEnzymeTrueType(Double, std::nullopt), Double);
+  EXPECT_EQ(AAMDNodes::shiftEnzymeTrueType(Mixed, 0), Mixed);
+  EXPECT_EQ(AAMDNodes::shiftEnzymeTrueType(Mixed, 4),
+            MakeTrueType({{"Float@double", 0}, {"Integer", 4}}));
+  EXPECT_EQ(AAMDNodes::shiftEnzymeTrueType(Mixed, 8), Int);
+  EXPECT_EQ(AAMDNodes::shiftEnzymeTrueType(Mixed, 12), Int);
+  EXPECT_EQ(AAMDNodes::shiftEnzymeTrueType(Mixed, std::nullopt), nullptr);
+
+  // extendToEnzymeTrueType
+  AAMDNodes AADouble;
+  AADouble.EnzymeTrueType = Double;
+  EXPECT_EQ(AADouble.extendTo(uint64_t(0)).EnzymeTrueType, nullptr);
+  EXPECT_EQ(AADouble.extendTo(std::nullopt).EnzymeTrueType, Double);
+  EXPECT_EQ(AADouble.extendTo(uint64_t(64)).EnzymeTrueType, Double);
+  EXPECT_EQ(AADouble.extendTo(8, 16).EnzymeTrueType, Double);
+  EXPECT_EQ(AADouble.extendTo(32, 16).EnzymeTrueType, nullptr);
+
+  AAMDNodes AAMixed;
+  AAMixed.EnzymeTrueType = Mixed;
+  EXPECT_EQ(AAMixed.extendTo(0, 16).EnzymeTrueType, nullptr);
+  EXPECT_EQ(AAMixed.extendTo(16, 16).EnzymeTrueType, Mixed);
+  EXPECT_EQ(AAMixed.extendTo(12, 16).EnzymeTrueType, Mixed);
+  EXPECT_EQ(AAMixed.extendTo(8, 16).EnzymeTrueType, Double);
+  EXPECT_EQ(AAMixed.extendTo(4, 16).EnzymeTrueType, Double);
+  EXPECT_EQ(AAMixed.extendTo(32, 16).EnzymeTrueType, nullptr);
+  EXPECT_EQ(AAMixed.extendTo(16).EnzymeTrueType, nullptr);
+  EXPECT_EQ(AAMixed.extendTo(8).EnzymeTrueType, Double);
+
+  auto *F =
+      Function::Create(FunctionType::get(Type::getVoidTy(C), {I64, I64}, false),
+                       Function::ExternalLinkage, "enzyme_ext", M);
+  Value *N = F->getArg(0), *K = F->getArg(1);
+  EXPECT_EQ(AAMixed.extendTo(N, N).EnzymeTrueType, Mixed);
+  EXPECT_EQ(AAMixed.extendTo(N, K).EnzymeTrueType, nullptr);
+  EXPECT_EQ(AAMixed.extendTo(N).EnzymeTrueType, nullptr);
+  EXPECT_EQ(AADouble.extendTo(N).EnzymeTrueType, Double);
+
+  // repeatEnzymeTrueType
+  EXPECT_EQ(AAMDNodes::repeatEnzymeTrueType(Double, 8, std::nullopt), Double);
+  EXPECT_EQ(AAMDNodes::repeatEnzymeTrueType(Double, 8, 64), Double);
+  EXPECT_EQ(AAMDNodes::repeatEnzymeTrueType(Mixed, 16, std::nullopt), nullptr);
+  EXPECT_EQ(AAMDNodes::repeatEnzymeTrueType(Mixed, 16, 24), nullptr);
+  EXPECT_EQ(AAMDNodes::repeatEnzymeTrueType(Mixed, 16, 32),
+            MakeTrueType({{"Float@double", 0},
+                          {"Integer", 8},
+                          {"Float@double", 16},
+                          {"Integer", 24}}));
+  // Adjacent runs of the same type merge across iteration boundaries.
+  EXPECT_EQ(AAMDNodes::repeatEnzymeTrueType(ThreeRun, 24, 48),
+            MakeTrueType({{"Float@double", 0},
+                          {"Integer", 8},
+                          {"Float@double", 16},
+                          {"Integer", 32},
+                          {"Float@double", 40}}));
+
+  // merge / combine / concat
+  AAMDNodes AAEmpty;
+  EXPECT_EQ(AADouble.merge(AADouble).EnzymeTrueType, Double);
+  EXPECT_EQ(AADouble.merge(AAEmpty).EnzymeTrueType, nullptr);
+  EXPECT_EQ(AADouble.merge(AAMixed).EnzymeTrueType, nullptr);
+  EXPECT_EQ(AAMDNodes::combineEnzymeTrueType(Double, nullptr), Double);
+  EXPECT_EQ(AAMDNodes::combineEnzymeTrueType(nullptr, Double), Double);
+  EXPECT_EQ(AAMDNodes::combineEnzymeTrueType(Double, Double), Double);
+  EXPECT_EQ(AAMDNodes::combineEnzymeTrueType(Double, Int), nullptr);
+  EXPECT_EQ(AADouble.concat(AADouble).EnzymeTrueType, Double);
+  EXPECT_EQ(AAMixed.concat(AAMixed).EnzymeTrueType, nullptr);
+
+  // concatEnzymeTrueType
+  EXPECT_EQ(
+      AAMDNodes::concatEnzymeTrueType(
+          {{8, 8, Int}, {0, 8, Double}, {24, 8, Int}, {16, 8, Double}}, 32),
+      MakeTrueType({{"Float@double", 0},
+                    {"Integer", 8},
+                    {"Float@double", 16},
+                    {"Integer", 24}}));
+  // Gap (unannotated range) drops annotation.
+  EXPECT_EQ(
+      AAMDNodes::concatEnzymeTrueType({{0, 8, Double}, {8, 8, nullptr}}, 16),
+      nullptr);
+  // Overlapping agreeing vs conflicting ranges.
+  EXPECT_EQ(
+      AAMDNodes::concatEnzymeTrueType({{0, 8, Double}, {4, 8, Double}}, 12),
+      Double);
+  EXPECT_EQ(AAMDNodes::concatEnzymeTrueType({{0, 8, Double}, {4, 8, Int}}, 12),
+            nullptr);
+
+  // adjustForAccess
+  EXPECT_EQ(AAMixed.adjustForAccess(0, 8).EnzymeTrueType, Double);
+  EXPECT_EQ(AAMixed.adjustForAccess(8, 8).EnzymeTrueType, Int);
+  EXPECT_EQ(AAMixed.adjustForAccess(4, 8).EnzymeTrueType,
+            MakeTrueType({{"Float@double", 0}, {"Integer", 4}}));
+
+  // Instruction::getAAMetadata / setAAMetadata with !enzyme_type &
+  // !enzyme_stored_type
+  auto *BB = BasicBlock::Create(C, "entry", F);
+  auto *PtrTy = PointerType::get(C, 0);
+  auto *NullPtr = ConstantPointerNull::get(PtrTy);
+  auto *LD = new LoadInst(Type::getDoubleTy(C), NullPtr, "ld", BB);
+  MDNode *EnzymeTypeDouble =
+      MDNode::get(C, {MDString::get(C, "Unknown"),
+                      ConstantAsMetadata::get(ConstantInt::getSigned(I32, -1)),
+                      MDNode::get(C, {MDString::get(C, "Float@double")})});
+  LD->setMetadata("enzyme_type", EnzymeTypeDouble);
+  EXPECT_EQ(LD->getAAMetadata().EnzymeTrueType, Double);
+
+  // Partial !enzyme_type on a 16-byte struct leaves bytes [8, 16) unknown.
+  auto *PairTy = StructType::get(C, {Type::getDoubleTy(C), I64});
+  auto *LDPair = new LoadInst(PairTy, NullPtr, "ldp", BB);
+  MDNode *PartialType =
+      MDNode::get(C, {MDString::get(C, "Unknown"),
+                      ConstantAsMetadata::get(ConstantInt::getSigned(I32, 0)),
+                      MDNode::get(C, {MDString::get(C, "Float@double")})});
+  LDPair->setMetadata("enzyme_type", PartialType);
+  EXPECT_EQ(LDPair->getAAMetadata().EnzymeTrueType, nullptr);
+
+  // Complete !enzyme_type on a 16-byte struct converts to !enzyme_truetype.
+  MDNode *CompletePairType =
+      MDNode::get(C, {MDString::get(C, "Unknown"),
+                      ConstantAsMetadata::get(ConstantInt::getSigned(I32, 0)),
+                      MDNode::get(C, {MDString::get(C, "Float@double")}),
+                      ConstantAsMetadata::get(ConstantInt::getSigned(I32, 8)),
+                      MDNode::get(C, {MDString::get(C, "Integer")})});
+  LDPair->setMetadata("enzyme_type", CompletePairType);
+  EXPECT_EQ(LDPair->getAAMetadata().EnzymeTrueType, Mixed);
+
+  // !enzyme_stored_type on StoreInst converts to !enzyme_truetype.
+  auto *ST =
+      new StoreInst(ConstantFP::get(Type::getDoubleTy(C), 0.0), NullPtr, BB);
+  ST->setMetadata("enzyme_stored_type", EnzymeTypeDouble);
+  EXPECT_EQ(ST->getAAMetadata().EnzymeTrueType, Double);
+
+  // !enzyme_type on AllocaInst describes the allocation, not accessed bytes.
+  auto *AI = new AllocaInst(Type::getDoubleTy(C), 0, "a", BB);
+  AI->setMetadata("enzyme_type", EnzymeTypeDouble);
+  EXPECT_EQ(AI->getAAMetadata().EnzymeTrueType, nullptr);
+
+  // setAAMetadata sets and clears !enzyme_truetype.
+  ST->setAAMetadata(AADouble);
+  EXPECT_EQ(ST->getMetadata("enzyme_truetype"), Double);
+  ST->setAAMetadata(AAMDNodes());
+  EXPECT_EQ(ST->getMetadata("enzyme_truetype"), nullptr);
+
+  ReturnInst::Create(C, nullptr, BB);
+}
+
 } // namespace
 } // namespace llvm

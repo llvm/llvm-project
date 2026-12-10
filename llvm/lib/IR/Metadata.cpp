@@ -31,6 +31,7 @@
 #include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/ConstantRangeList.h"
 #include "llvm/IR/Constants.h"
+#include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/IR/DebugProgramInstruction.h"
@@ -38,6 +39,7 @@
 #include "llvm/IR/GlobalObject.h"
 #include "llvm/IR/GlobalVariable.h"
 #include "llvm/IR/Instruction.h"
+#include "llvm/IR/Instructions.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/Module.h"
@@ -1889,11 +1891,352 @@ void Instruction::addAnnotationMetadata(StringRef Name) {
   setMetadata(LLVMContext::MD_annotation, MD);
 }
 
+namespace {
+
+/// Canonical (type, byte offset) runs for !enzyme_truetype.
+/// Offsets are strictly increasing starting at 0, with no "Unknown" entries
+/// and no adjacent entries of the same type.
+using EnzymeByteTypes = SmallVector<std::pair<MDString *, uint64_t>, 4>;
+
+constexpr uint64_t MaxEnzymeTrueTypeEntries = 256;
+
+static std::optional<uint64_t> getKnownFixedFloatSize(StringRef Ty) {
+  if (Ty == "Float@half" || Ty == "Float@bf16")
+    return 2;
+  if (Ty == "Float@float")
+    return 4;
+  if (Ty == "Float@double")
+    return 8;
+  if (Ty == "Float@fp128" || Ty == "Float@ppc128")
+    return 16;
+  return std::nullopt;
+}
+
+static bool isValidEnzymeTypeString(const MDString *Ty) {
+  return Ty && !Ty->getString().empty() && Ty->getString() != "Unknown";
+}
+
+static MDNode *
+buildEnzymeTrueType(LLVMContext &Ctx,
+                    ArrayRef<std::pair<MDString *, uint64_t>> Runs) {
+  if (Runs.empty())
+    return nullptr;
+  Type *I64Ty = Type::getInt64Ty(Ctx);
+  SmallVector<Metadata *, 8> Ops;
+  Ops.reserve(Runs.size() * 2);
+  for (const auto &[Ty, Off] : Runs) {
+    Ops.push_back(Ty);
+    Ops.push_back(ConstantAsMetadata::get(ConstantInt::get(I64Ty, Off)));
+  }
+  return MDNode::get(Ctx, Ops);
+}
+
+static bool parseEnzymeTrueType(const MDNode *MD, EnzymeByteTypes &Out) {
+  Out.clear();
+  if (!MD || MD->getNumOperands() < 2 || MD->getNumOperands() % 2 != 0)
+    return false;
+  EnzymeByteTypes Raw;
+  Raw.reserve(MD->getNumOperands() / 2);
+  for (unsigned Op = 0, E = MD->getNumOperands(); Op < E; Op += 2) {
+    auto *Ty = dyn_cast_or_null<MDString>(MD->getOperand(Op));
+    auto *OffCI =
+        mdconst::dyn_extract_or_null<ConstantInt>(MD->getOperand(Op + 1));
+    if (!isValidEnzymeTypeString(Ty) || !OffCI || OffCI->isNegative())
+      return false;
+    std::optional<uint64_t> Off = OffCI->getValue().tryZExtValue();
+    if (!Off)
+      return false;
+    Raw.emplace_back(Ty, *Off);
+  }
+  llvm::stable_sort(
+      Raw, [](const auto &A, const auto &B) { return A.second < B.second; });
+  if (Raw.front().second != 0)
+    return false;
+  for (const auto &Entry : Raw) {
+    if (!Out.empty() && Entry.second == Out.back().second) {
+      if (Entry.first != Out.back().first)
+        return false;
+      continue;
+    }
+    if (Out.empty() || Out.back().first != Entry.first)
+      Out.push_back(Entry);
+  }
+  return !Out.empty();
+}
+
+static MDNode *convertEnzymeTypeToTrueType(const MDNode *MD,
+                                           std::optional<uint64_t> AccessSize,
+                                           bool IsScalable) {
+  if (!MD || MD->getNumOperands() < 3 || MD->getNumOperands() % 2 != 1)
+    return nullptr;
+  auto *Root = dyn_cast_or_null<MDString>(MD->getOperand(0));
+  if (!Root || Root->getString() != "Unknown")
+    return nullptr;
+
+  EnzymeByteTypes Raw;
+  bool AnyOffset = false;
+  for (unsigned Op = 1, E = MD->getNumOperands(); Op < E; Op += 2) {
+    auto *OffCI = mdconst::dyn_extract_or_null<ConstantInt>(MD->getOperand(Op));
+    auto *Child = dyn_cast_or_null<MDNode>(MD->getOperand(Op + 1));
+    if (!OffCI || !Child || Child->getNumOperands() == 0)
+      return nullptr;
+    auto *Ty = dyn_cast_or_null<MDString>(Child->getOperand(0));
+    if (!isValidEnzymeTypeString(Ty))
+      return nullptr;
+    std::optional<int64_t> Off = OffCI->getValue().trySExtValue();
+    if (!Off || *Off < -1)
+      return nullptr;
+    if (*Off == -1) {
+      AnyOffset = true;
+      Raw.emplace_back(Ty, 0);
+    } else {
+      Raw.emplace_back(Ty, static_cast<uint64_t>(*Off));
+    }
+  }
+
+  // Bail on -1 (any offset) mixed with specific offsets.
+  if (AnyOffset) {
+    if (Raw.size() != 1)
+      return nullptr;
+    return buildEnzymeTrueType(MD->getContext(), Raw);
+  }
+
+  if (IsScalable)
+    return nullptr;
+
+  llvm::stable_sort(
+      Raw, [](const auto &A, const auto &B) { return A.second < B.second; });
+  if (Raw.front().second != 0)
+    return nullptr;
+
+  // Deduplicate identical offsets while rejecting conflicting types.
+  EnzymeByteTypes Unique;
+  for (const auto &Entry : Raw) {
+    if (AccessSize && Entry.second >= *AccessSize)
+      return nullptr;
+    if (!Unique.empty() && Entry.second == Unique.back().second) {
+      if (Entry.first != Unique.back().first)
+        return nullptr;
+      continue;
+    }
+    Unique.push_back(Entry);
+  }
+
+  // Reject partial !enzyme_type trees that leave unannotated gaps after a
+  // fixed-width floating-point entry (e.g. only offset 0 of {double, i64}).
+  for (size_t I = 0, E = Unique.size(); I != E; ++I) {
+    std::optional<uint64_t> NextOff =
+        (I + 1 < E) ? std::optional<uint64_t>(Unique[I + 1].second)
+                    : AccessSize;
+    if (std::optional<uint64_t> FixedSz =
+            getKnownFixedFloatSize(Unique[I].first->getString())) {
+      if (NextOff && *NextOff - Unique[I].second > *FixedSz)
+        return nullptr;
+    }
+  }
+
+  EnzymeByteTypes Merged;
+  for (const auto &Entry : Unique)
+    if (Merged.empty() || Merged.back().first != Entry.first)
+      Merged.push_back(Entry);
+  return buildEnzymeTrueType(MD->getContext(), Merged);
+}
+
+} // end anonymous namespace
+
+MDNode *AAMDNodes::shiftEnzymeTrueType(MDNode *MD,
+                                       std::optional<uint64_t> Offset) {
+  EnzymeByteTypes Runs;
+  if (!parseEnzymeTrueType(MD, Runs))
+    return nullptr;
+  LLVMContext &Ctx = MD->getContext();
+  if (Offset == 0)
+    return buildEnzymeTrueType(Ctx, Runs);
+  if (!Offset)
+    return Runs.size() == 1 ? buildEnzymeTrueType(Ctx, Runs) : nullptr;
+
+  EnzymeByteTypes Shifted;
+  for (size_t I = 0, E = Runs.size(); I != E; ++I) {
+    uint64_t Next =
+        (I + 1 < E) ? Runs[I + 1].second : std::numeric_limits<uint64_t>::max();
+    if (Next <= *Offset)
+      continue;
+    uint64_t NewOff = Runs[I].second <= *Offset ? 0 : Runs[I].second - *Offset;
+    Shifted.emplace_back(Runs[I].first, NewOff);
+  }
+  return buildEnzymeTrueType(Ctx, Shifted);
+}
+
+MDNode *AAMDNodes::extendToEnzymeTrueType(MDNode *MD,
+                                          std::optional<uint64_t> Len,
+                                          std::optional<uint64_t> PrevLen) {
+  if (!MD || Len == 0)
+    return nullptr;
+  EnzymeByteTypes Runs;
+  if (!parseEnzymeTrueType(MD, Runs))
+    return nullptr;
+  LLVMContext &Ctx = MD->getContext();
+  if (PrevLen) {
+    if (!Len || *Len > *PrevLen)
+      return nullptr;
+  } else {
+    if (Runs.size() == 1)
+      return buildEnzymeTrueType(Ctx, Runs);
+    if (!Len || *Len > Runs.back().second)
+      return nullptr;
+  }
+
+  EnzymeByteTypes Clipped;
+  for (const auto &Entry : Runs) {
+    if (Entry.second >= *Len)
+      break;
+    Clipped.push_back(Entry);
+  }
+  return buildEnzymeTrueType(Ctx, Clipped);
+}
+
+MDNode *AAMDNodes::repeatEnzymeTrueType(MDNode *MD,
+                                        std::optional<uint64_t> ElementSize,
+                                        std::optional<uint64_t> NumBytes) {
+  if (!MD || NumBytes == 0)
+    return nullptr;
+  EnzymeByteTypes Runs;
+  if (!parseEnzymeTrueType(MD, Runs))
+    return nullptr;
+  if (ElementSize && Runs.back().second >= *ElementSize)
+    return nullptr;
+  LLVMContext &Ctx = MD->getContext();
+  if (Runs.size() == 1)
+    return buildEnzymeTrueType(Ctx, Runs);
+
+  if (!ElementSize || !NumBytes || *ElementSize == 0 ||
+      *NumBytes % *ElementSize != 0)
+    return nullptr;
+  uint64_t Count = *NumBytes / *ElementSize;
+  if (Count > MaxEnzymeTrueTypeEntries / Runs.size())
+    return nullptr;
+
+  EnzymeByteTypes All;
+  All.reserve(Count * Runs.size());
+  for (uint64_t I = 0; I < Count; ++I) {
+    uint64_t Start = I * *ElementSize;
+    for (const auto &Entry : Runs)
+      if (All.empty() || All.back().first != Entry.first)
+        All.emplace_back(Entry.first, Start + Entry.second);
+  }
+  return buildEnzymeTrueType(Ctx, All);
+}
+
+MDNode *AAMDNodes::mergeEnzymeTrueType(MDNode *A, MDNode *B) {
+  if (!A || !B)
+    return nullptr;
+  EnzymeByteTypes RunsA, RunsB;
+  if (!parseEnzymeTrueType(A, RunsA) || !parseEnzymeTrueType(B, RunsB))
+    return nullptr;
+  if (RunsA != RunsB)
+    return nullptr;
+  return buildEnzymeTrueType(A->getContext(), RunsA);
+}
+
+MDNode *AAMDNodes::combineEnzymeTrueType(MDNode *A, MDNode *B) {
+  if (!A && !B)
+    return nullptr;
+  if (!A) {
+    EnzymeByteTypes RunsB;
+    return parseEnzymeTrueType(B, RunsB)
+               ? buildEnzymeTrueType(B->getContext(), RunsB)
+               : nullptr;
+  }
+  if (!B) {
+    EnzymeByteTypes RunsA;
+    return parseEnzymeTrueType(A, RunsA)
+               ? buildEnzymeTrueType(A->getContext(), RunsA)
+               : nullptr;
+  }
+  return mergeEnzymeTrueType(A, B);
+}
+
+MDNode *AAMDNodes::concatEnzymeTrueType(ArrayRef<EnzymeTrueTypeRange> Ranges,
+                                        uint64_t TotalSize) {
+  if (TotalSize == 0 || Ranges.empty())
+    return nullptr;
+
+  struct Segment {
+    uint64_t Start;
+    uint64_t End;
+    MDString *Ty;
+  };
+  SmallVector<Segment, 16> Segs;
+  LLVMContext *Ctx = nullptr;
+  for (const EnzymeTrueTypeRange &R : Ranges) {
+    if (R.Size == 0)
+      continue;
+    if (R.Offset > TotalSize || R.Size > TotalSize - R.Offset)
+      return nullptr;
+    if (!R.TrueType)
+      continue;
+    Ctx = &R.TrueType->getContext();
+    EnzymeByteTypes Runs;
+    if (!parseEnzymeTrueType(R.TrueType, Runs))
+      return nullptr;
+    if (Runs.back().second >= R.Size)
+      return nullptr;
+    for (size_t I = 0, E = Runs.size(); I != E; ++I) {
+      uint64_t SegStart = R.Offset + Runs[I].second;
+      uint64_t SegEnd = R.Offset + (I + 1 < E ? Runs[I + 1].second : R.Size);
+      Segs.push_back({SegStart, SegEnd, Runs[I].first});
+    }
+  }
+  if (Segs.empty() || !Ctx)
+    return nullptr;
+
+  llvm::sort(Segs, [](const Segment &A, const Segment &B) {
+    return std::tie(A.Start, A.End) < std::tie(B.Start, B.End);
+  });
+
+  SmallVector<Segment, 16> Resolved;
+  uint64_t Covered = 0;
+  for (const Segment &Seg : Segs) {
+    if (Seg.Start > Covered)
+      return nullptr;
+    for (auto It = Resolved.rbegin(), E = Resolved.rend(); It != E; ++It) {
+      if (It->End <= Seg.Start)
+        break;
+      if (It->Ty != Seg.Ty)
+        return nullptr;
+    }
+    if (Seg.End > Covered) {
+      if (!Resolved.empty() && Resolved.back().Ty == Seg.Ty) {
+        Resolved.back().End = Seg.End;
+      } else {
+        if (Resolved.size() >= MaxEnzymeTrueTypeEntries)
+          return nullptr;
+        Resolved.push_back({Covered, Seg.End, Seg.Ty});
+      }
+      Covered = Seg.End;
+    }
+  }
+  if (Covered != TotalSize)
+    return nullptr;
+
+  EnzymeByteTypes Out;
+  Out.reserve(Resolved.size());
+  for (const Segment &Seg : Resolved)
+    Out.emplace_back(Seg.Ty, Seg.Start);
+  return buildEnzymeTrueType(*Ctx, Out);
+}
+
 AAMDNodes Instruction::getAAMetadata() const {
   AAMDNodes Result;
   if (hasMetadataOtherThanDebugLoc()) {
+    const auto &CtxImpl = *getContext().pImpl;
+    unsigned EnzymeTrueTypeKind = CtxImpl.EnzymeTrueTypeMDKind;
+    unsigned EnzymeTypeKind = CtxImpl.EnzymeTypeMDKind;
+    unsigned EnzymeStoredTypeKind = CtxImpl.EnzymeStoredTypeMDKind;
+    MDNode *EnzymeTypeMD = nullptr;
+    MDNode *EnzymeStoredTypeMD = nullptr;
     unsigned Idx = MetadataIndex;
-    const auto &Metadatas = getContext().pImpl->Metadatas;
+    const auto &Metadatas = CtxImpl.Metadatas;
     while (Idx) {
       const MDAttachment &A = Metadatas[Idx];
       switch (A.MDKind) {
@@ -1912,8 +2255,39 @@ AAMDNodes Instruction::getAAMetadata() const {
       case LLVMContext::MD_noalias_addrspace:
         Result.NoAliasAddrSpace = A.Node;
         break;
+      default:
+        if (EnzymeTrueTypeKind && A.MDKind == EnzymeTrueTypeKind)
+          Result.EnzymeTrueType = A.Node;
+        else if (EnzymeTypeKind && A.MDKind == EnzymeTypeKind)
+          EnzymeTypeMD = A.Node;
+        else if (EnzymeStoredTypeKind && A.MDKind == EnzymeStoredTypeKind)
+          EnzymeStoredTypeMD = A.Node;
+        break;
       }
       Idx = A.Next;
+    }
+    if (!Result.EnzymeTrueType && (EnzymeTypeMD || EnzymeStoredTypeMD)) {
+      Type *AccessTy = nullptr;
+      MDNode *TypeMD = nullptr;
+      if (const auto *LI = dyn_cast<LoadInst>(this)) {
+        AccessTy = LI->getType();
+        TypeMD = EnzymeTypeMD;
+      } else if (const auto *SI = dyn_cast<StoreInst>(this)) {
+        AccessTy = SI->getValueOperand()->getType();
+        TypeMD = EnzymeStoredTypeMD ? EnzymeStoredTypeMD : EnzymeTypeMD;
+      }
+      if (TypeMD) {
+        std::optional<uint64_t> AccessSize;
+        if (const BasicBlock *BB = getParent())
+          if (const Function *F = BB->getParent())
+            if (const Module *M = F->getParent()) {
+              TypeSize TS = M->getDataLayout().getTypeStoreSize(AccessTy);
+              if (TS.isFixed())
+                AccessSize = TS.getFixedValue();
+            }
+        Result.EnzymeTrueType = convertEnzymeTypeToTrueType(
+            TypeMD, AccessSize, AccessTy->isScalableTy());
+      }
     }
   }
   return Result;
@@ -1925,6 +2299,10 @@ void Instruction::setAAMetadata(const AAMDNodes &N) {
   setMetadata(LLVMContext::MD_alias_scope, N.Scope);
   setMetadata(LLVMContext::MD_noalias, N.NoAlias);
   setMetadata(LLVMContext::MD_noalias_addrspace, N.NoAliasAddrSpace);
+  if (unsigned ID = getContext().pImpl->EnzymeTrueTypeMDKind)
+    setMetadata(ID, N.EnzymeTrueType);
+  else if (N.EnzymeTrueType)
+    setMetadata("enzyme_truetype", N.EnzymeTrueType);
 }
 
 void Instruction::setNoSanitizeMetadata() {
