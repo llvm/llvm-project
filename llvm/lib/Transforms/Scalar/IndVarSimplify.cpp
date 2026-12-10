@@ -1002,6 +1002,8 @@ static bool shouldPreserveSelfRetentionPredicate(Loop *L, BasicBlock *ExitingBB,
     ContinuePred = ICmpInst::getInverseCmpPredicate(ContinuePred);
 
   for (PHINode &Phi : L->getHeader()->phis()) {
+    if (Phi.hasOneUse())
+      continue;
     Value *Carry = Phi.getIncomingValueForBlock(ExitingBB);
     Value *NewVal;
     CmpPredicate Pred;
