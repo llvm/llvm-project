@@ -244,6 +244,20 @@ static void ms8(unsigned Size, const MCFixup &Fixup, uint64_t &Value,
 
 namespace llvm {
 
+AVRAsmBackend::AVRAsmBackend(Triple::OSType OSType)
+    : MCAsmBackend(llvm::endianness::little), OSType(OSType) {
+  constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
+#include "llvm/BinaryFormat/ELFRelocs/AVR.def"
+#undef ELF_RELOC
+      {{"BFD_RELOC_NONE"}, ELF::R_AVR_NONE},
+      {{"BFD_RELOC_16"}, ELF::R_AVR_16},
+      {{"BFD_RELOC_32"}, ELF::R_AVR_32},
+  };
+  static constexpr auto RelocKinds = BUILD_ENUM_STRINGS(RelocKindDefs);
+  TargetRelocKinds = RelocKinds;
+}
+
 // Prepare value for the target space for it
 void AVRAsmBackend::adjustFixupValue(const MCFixup &Fixup,
                                      const MCValue &Target, uint64_t &Value,
@@ -405,21 +419,6 @@ void AVRAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
     uint8_t mask = (((Value >> (i * 8)) & 0xff));
     Data[i] |= mask;
   }
-}
-
-std::optional<MCFixupKind> AVRAsmBackend::getFixupKind(StringRef Name) const {
-  unsigned Type;
-  Type = llvm::StringSwitch<unsigned>(Name)
-#define ELF_RELOC(X, Y) .Case(#X, Y)
-#include "llvm/BinaryFormat/ELFRelocs/AVR.def"
-#undef ELF_RELOC
-             .Case("BFD_RELOC_NONE", ELF::R_AVR_NONE)
-             .Case("BFD_RELOC_16", ELF::R_AVR_16)
-             .Case("BFD_RELOC_32", ELF::R_AVR_32)
-             .Default(-1u);
-  if (Type != -1u)
-    return static_cast<MCFixupKind>(FirstLiteralRelocationKind + Type);
-  return std::nullopt;
 }
 
 MCFixupKindInfo AVRAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {

@@ -10359,6 +10359,13 @@ public:
     return true;
   }
 
+  bool VisitTypeTraitExpr(const TypeTraitExpr *E) {
+    Result.setFrom(Info.Ctx, E->getAPValue());
+    Result.addArray(Info, E,
+                    cast<ConstantArrayType>(E->getStringLiteral()->getType()));
+    return true;
+  }
+
   bool VisitSYCLUniqueStableNameExpr(const SYCLUniqueStableNameExpr *E) {
     std::string ResultStr = E->ComputeName(Info.Ctx);
 
@@ -16682,6 +16689,7 @@ GCCTypeClass EvaluateBuiltinClassifyType(QualType T,
 
   case Type::BlockPointer:
   case Type::ConstantMatrix:
+  case Type::CooperativeMatrix:
   case Type::ObjCObject:
   case Type::ObjCInterface:
   case Type::ObjCObjectPointer:
@@ -20453,6 +20461,7 @@ bool IntExprEvaluator::VisitCastExpr(const CastExpr *E) {
   case CK_FixedPointCast:
   case CK_IntegralToFixedPoint:
   case CK_MatrixCast:
+  case CK_CoopMatrixCast:
   case CK_HLSLAggregateSplatCast:
     llvm_unreachable("invalid cast kind for integral value");
 
@@ -21394,6 +21403,7 @@ bool ComplexExprEvaluator::VisitCastExpr(const CastExpr *E) {
   case CK_FixedPointToIntegral:
   case CK_IntegralToFixedPoint:
   case CK_MatrixCast:
+  case CK_CoopMatrixCast:
   case CK_HLSLVectorTruncation:
   case CK_HLSLMatrixTruncation:
   case CK_HLSLElementwiseCast:
@@ -22743,10 +22753,6 @@ static bool doEvaluateInitializer(const ASTContext &Ctx, SemaProxy *SProxy,
     // mem-initializer.
     // So we need to make sure temporary objects are destroyed after having
     // evaluated the expression (per C++23 [class.temporary]/p4).
-    //
-    // FIXME: Otherwise this may break test/Modules/pr68702.cpp because the
-    // serialization code calls ParmVarDecl::getDefaultArg() which strips the
-    // outermost FullExpr, such as ExprWithCleanups.
     FullExpressionRAII Scope(Info);
     if (!EvaluateInPlace(EStatus.Val, Info, LVal, E,
                          /*AllowNonLiteralTypes=*/true) ||
@@ -23108,7 +23114,6 @@ static ICEDiag CheckICE(const Expr* E, const ASTContext &Ctx) {
   case Expr::CXXInheritedCtorInitExprClass:
   case Expr::CXXStdInitializerListExprClass:
   case Expr::CXXBindTemporaryExprClass:
-  case Expr::ExprWithCleanupsClass:
   case Expr::CXXTemporaryObjectExprClass:
   case Expr::CXXUnresolvedConstructExprClass:
   case Expr::CXXDependentScopeMemberExprClass:
@@ -23195,6 +23200,11 @@ static ICEDiag CheckICE(const Expr* E, const ASTContext &Ctx) {
 
   case Expr::ConstantExprClass:
     return CheckICE(cast<ConstantExpr>(E)->getSubExpr(), Ctx);
+
+  case Expr::ExprWithCleanupsClass:
+    // Temporaries the operand evaluates are rejected by the operand itself;
+    // the wrapper alone, e.g. around an array bound, does not break an ICE.
+    return CheckICE(cast<ExprWithCleanups>(E)->getSubExpr(), Ctx);
 
   case Expr::ParenExprClass:
     return CheckICE(cast<ParenExpr>(E)->getSubExpr(), Ctx);

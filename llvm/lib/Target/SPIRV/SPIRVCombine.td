@@ -23,11 +23,12 @@ def vector_fdiv_length_to_normalize_lowering : GICombineRule <
   (apply [{ Helper.applySPIRVNormalize(*${root}); }])
 >;
 
+def regtriple_matchdata : GIDefMatchData<"std::tuple<Register, Register, Register>">;
 def vector_select_to_faceforward_lowering : GICombineRule <
-  (defs root:$root),
+  (defs root:$root, regtriple_matchdata:$matchinfo),
   (match (G_SELECT $dst, $cond, $t, $f):$root,
-          [{ return Helper.matchSelectToFaceForward(*${root}); }]),
-  (apply [{ Helper.applySPIRVFaceForward(*${root}); }])
+          [{ return Helper.matchSelectToFaceForward(*${root}, ${matchinfo}); }]),
+  (apply [{ Helper.applySPIRVFaceForward(*${root}, ${matchinfo}); }])
 >;
 
 def matrix_transpose_lowering

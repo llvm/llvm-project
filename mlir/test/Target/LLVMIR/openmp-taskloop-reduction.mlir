@@ -46,8 +46,8 @@ llvm.func @taskloop_reduction_single(%x : !llvm.ptr, %lb : i32, %ub : i32, %step
 // CHECK-SAME:    ptr %[[X:[^,]+]],
 // CHECK:         %[[ARR:.+]] = alloca [1 x %kmp_taskred_input_t]
 // CHECK:         call void @__kmpc_taskgroup(
-// CHECK:         %[[ELEM:.+]] = getelementptr inbounds [1 x %kmp_taskred_input_t], ptr %[[ARR]], i32 0, i32 0
-// CHECK:         %[[SHAR:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[ELEM]], i32 0, i32 0
+// CHECK:         %[[ELEM:.+]] = getelementptr inbounds i8, ptr %[[ARR]], i64 0
+// CHECK:         %[[SHAR:.+]] = getelementptr {{.+}} i8, ptr %[[ELEM]], i64 0
 // CHECK:         store ptr %[[X]], ptr %[[SHAR]]
 // CHECK:         store ptr @__omp_taskloop_taskred_add_i32.red.init
 // CHECK:         store ptr @__omp_taskloop_taskred_add_i32.red.comb

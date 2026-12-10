@@ -135,13 +135,13 @@ define void @lane_mask_v32i1_i64(i64 %index, i64 %TC) {
 ; CHECK-NEXT:    adrp x8, .LCPI6_0
 ; CHECK-NEXT:    adrp x9, .LCPI6_2
 ; CHECK-NEXT:    dup v1.2d, x0
-; CHECK-NEXT:    ldr q2, [x8, :lo12:.LCPI6_0]
+; CHECK-NEXT:    ldr q0, [x8, :lo12:.LCPI6_0]
 ; CHECK-NEXT:    adrp x8, .LCPI6_1
-; CHECK-NEXT:    ldr q4, [x9, :lo12:.LCPI6_2]
-; CHECK-NEXT:    ldr q3, [x8, :lo12:.LCPI6_1]
+; CHECK-NEXT:    ldr q3, [x9, :lo12:.LCPI6_2]
+; CHECK-NEXT:    ldr q2, [x8, :lo12:.LCPI6_1]
 ; CHECK-NEXT:    adrp x8, .LCPI6_3
 ; CHECK-NEXT:    adrp x9, .LCPI6_6
-; CHECK-NEXT:    ldr q5, [x8, :lo12:.LCPI6_3]
+; CHECK-NEXT:    ldr q4, [x8, :lo12:.LCPI6_3]
 ; CHECK-NEXT:    adrp x8, .LCPI6_4
 ; CHECK-NEXT:    ldr q16, [x9, :lo12:.LCPI6_6]
 ; CHECK-NEXT:    ldr q6, [x8, :lo12:.LCPI6_4]
@@ -164,11 +164,11 @@ define void @lane_mask_v32i1_i64(i64 %index, i64 %TC) {
 ; CHECK-NEXT:    ldr q25, [x9, :lo12:.LCPI6_15]
 ; CHECK-NEXT:    ldr q23, [x8, :lo12:.LCPI6_13]
 ; CHECK-NEXT:    adrp x8, .LCPI6_14
-; CHECK-NEXT:    uqadd v2.2d, v1.2d, v2.2d
+; CHECK-NEXT:    uqadd v0.2d, v1.2d, v0.2d
 ; CHECK-NEXT:    ldr q24, [x8, :lo12:.LCPI6_14]
+; CHECK-NEXT:    uqadd v2.2d, v1.2d, v2.2d
 ; CHECK-NEXT:    uqadd v3.2d, v1.2d, v3.2d
 ; CHECK-NEXT:    uqadd v4.2d, v1.2d, v4.2d
-; CHECK-NEXT:    uqadd v5.2d, v1.2d, v5.2d
 ; CHECK-NEXT:    uqadd v6.2d, v1.2d, v6.2d
 ; CHECK-NEXT:    uqadd v7.2d, v1.2d, v7.2d
 ; CHECK-NEXT:    uqadd v16.2d, v1.2d, v16.2d
@@ -181,37 +181,37 @@ define void @lane_mask_v32i1_i64(i64 %index, i64 %TC) {
 ; CHECK-NEXT:    uqadd v23.2d, v1.2d, v23.2d
 ; CHECK-NEXT:    uqadd v24.2d, v1.2d, v24.2d
 ; CHECK-NEXT:    uqadd v1.2d, v1.2d, v25.2d
-; CHECK-NEXT:    dup v0.2d, x1
-; CHECK-NEXT:    cmhi v2.2d, v0.2d, v2.2d
-; CHECK-NEXT:    cmhi v3.2d, v0.2d, v3.2d
-; CHECK-NEXT:    cmhi v18.2d, v0.2d, v18.2d
-; CHECK-NEXT:    cmhi v19.2d, v0.2d, v19.2d
-; CHECK-NEXT:    cmhi v20.2d, v0.2d, v20.2d
-; CHECK-NEXT:    cmhi v21.2d, v0.2d, v21.2d
-; CHECK-NEXT:    cmhi v22.2d, v0.2d, v22.2d
-; CHECK-NEXT:    cmhi v23.2d, v0.2d, v23.2d
-; CHECK-NEXT:    cmhi v24.2d, v0.2d, v24.2d
-; CHECK-NEXT:    cmhi v1.2d, v0.2d, v1.2d
-; CHECK-NEXT:    cmhi v4.2d, v0.2d, v4.2d
-; CHECK-NEXT:    cmhi v5.2d, v0.2d, v5.2d
-; CHECK-NEXT:    cmhi v6.2d, v0.2d, v6.2d
-; CHECK-NEXT:    cmhi v7.2d, v0.2d, v7.2d
-; CHECK-NEXT:    cmhi v16.2d, v0.2d, v16.2d
-; CHECK-NEXT:    cmhi v0.2d, v0.2d, v17.2d
-; CHECK-NEXT:    uzp1 v2.4s, v3.4s, v2.4s
-; CHECK-NEXT:    uzp1 v3.4s, v19.4s, v18.4s
+; CHECK-NEXT:    dup v5.2d, x1
+; CHECK-NEXT:    cmhi v0.2d, v5.2d, v0.2d
+; CHECK-NEXT:    cmhi v2.2d, v5.2d, v2.2d
+; CHECK-NEXT:    cmhi v18.2d, v5.2d, v18.2d
+; CHECK-NEXT:    cmhi v19.2d, v5.2d, v19.2d
+; CHECK-NEXT:    cmhi v20.2d, v5.2d, v20.2d
+; CHECK-NEXT:    cmhi v21.2d, v5.2d, v21.2d
+; CHECK-NEXT:    cmhi v22.2d, v5.2d, v22.2d
+; CHECK-NEXT:    cmhi v23.2d, v5.2d, v23.2d
+; CHECK-NEXT:    cmhi v24.2d, v5.2d, v24.2d
+; CHECK-NEXT:    cmhi v1.2d, v5.2d, v1.2d
+; CHECK-NEXT:    cmhi v3.2d, v5.2d, v3.2d
+; CHECK-NEXT:    cmhi v4.2d, v5.2d, v4.2d
+; CHECK-NEXT:    cmhi v6.2d, v5.2d, v6.2d
+; CHECK-NEXT:    cmhi v7.2d, v5.2d, v7.2d
+; CHECK-NEXT:    cmhi v16.2d, v5.2d, v16.2d
+; CHECK-NEXT:    cmhi v5.2d, v5.2d, v17.2d
+; CHECK-NEXT:    uzp1 v0.4s, v2.4s, v0.4s
+; CHECK-NEXT:    uzp1 v2.4s, v19.4s, v18.4s
 ; CHECK-NEXT:    uzp1 v17.4s, v21.4s, v20.4s
 ; CHECK-NEXT:    uzp1 v18.4s, v23.4s, v22.4s
 ; CHECK-NEXT:    uzp1 v1.4s, v1.4s, v24.4s
-; CHECK-NEXT:    uzp1 v4.4s, v5.4s, v4.4s
-; CHECK-NEXT:    uzp1 v5.4s, v7.4s, v6.4s
-; CHECK-NEXT:    uzp1 v0.4s, v0.4s, v16.4s
-; CHECK-NEXT:    uzp1 v3.8h, v17.8h, v3.8h
+; CHECK-NEXT:    uzp1 v3.4s, v4.4s, v3.4s
+; CHECK-NEXT:    uzp1 v4.4s, v7.4s, v6.4s
+; CHECK-NEXT:    uzp1 v5.4s, v5.4s, v16.4s
+; CHECK-NEXT:    uzp1 v2.8h, v17.8h, v2.8h
 ; CHECK-NEXT:    uzp1 v1.8h, v1.8h, v18.8h
-; CHECK-NEXT:    uzp1 v2.8h, v4.8h, v2.8h
-; CHECK-NEXT:    uzp1 v0.8h, v0.8h, v5.8h
-; CHECK-NEXT:    uzp1 v1.16b, v1.16b, v3.16b
-; CHECK-NEXT:    uzp1 v0.16b, v0.16b, v2.16b
+; CHECK-NEXT:    uzp1 v0.8h, v3.8h, v0.8h
+; CHECK-NEXT:    uzp1 v3.8h, v5.8h, v4.8h
+; CHECK-NEXT:    uzp1 v1.16b, v1.16b, v2.16b
+; CHECK-NEXT:    uzp1 v0.16b, v3.16b, v0.16b
 ; CHECK-NEXT:    // fake_use: $q1
 ; CHECK-NEXT:    // fake_use: $q0
 ; CHECK-NEXT:    ret
