@@ -1408,6 +1408,11 @@ private:
 
   llvm::DenseMap<const Decl *, bool> DefinitionSource;
 
+  /// Whether the current compilation produces the object file for \p F, and
+  /// so must emit the definitions that \p F expects its object file to
+  /// provide.
+  bool isCompilingObjectFileFor(const ModuleFile &F);
+
   /// Friend functions that were defined but might have had their bodies
   /// removed.
   llvm::DenseSet<const FunctionDecl *> ThisDeclarationWasADefinitionSet;

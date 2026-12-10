@@ -4093,8 +4093,7 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
     case MODULAR_CODEGEN_DECLS:
       // FIXME: Skip reading this record if our ASTConsumer doesn't care about
       // them (ie: if we're not codegenerating this module).
-      if (F.Kind == MK_MainFile ||
-          getContext().getLangOpts().BuildingPCHWithObjectFile)
+      if (isCompilingObjectFileFor(F))
         for (unsigned I = 0, N = Record.size(); I != N; /*in loop*/)
           EagerlyDeserializedDecls.push_back(ReadDeclID(F, Record, I));
       break;
@@ -4575,8 +4574,7 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
       break;
 
     case VTABLES_TO_EMIT:
-      if (F.Kind == MK_MainFile ||
-          getContext().getLangOpts().BuildingPCHWithObjectFile)
+      if (isCompilingObjectFileFor(F))
         for (unsigned I = 0, N = Record.size(); I != N;)
           VTablesToEmit.push_back(ReadDeclID(F, Record, I));
       break;
@@ -10292,6 +10290,18 @@ ExternalASTSource::ExtKind ASTReader::hasExternalDefinitions(const Decl *FD) {
   if (I == DefinitionSource.end())
     return EK_ReplyHazy;
   return I->second ? EK_Never : EK_Always;
+}
+
+bool ASTReader::isCompilingObjectFileFor(const ModuleFile &F) {
+  if (F.Kind == MK_MainFile)
+    return true;
+
+  // With -building-pch-with-obj, this compilation produces the object file for
+  // the PCH named by -include-pch. It does not produce the object files for the
+  // PCHs that PCH is chained on, or for any modules it imports. Those are
+  // provided separately.
+  return F.Kind == MK_PCH && F.isDirectlyImported() &&
+         getContext().getLangOpts().BuildingPCHWithObjectFile;
 }
 
 bool ASTReader::wasThisDeclarationADefinition(const FunctionDecl *FD) {
