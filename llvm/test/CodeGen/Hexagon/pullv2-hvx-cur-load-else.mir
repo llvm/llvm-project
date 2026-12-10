@@ -1,4 +1,4 @@
-# RUN: llc -march=hexagon -mcpu=hexagonv79 -mattr=+hvx-length128b,+hvxv79 -run-pass global-schedV2 \
+# RUN: llc -enable-global-sched=true -march=hexagon -mcpu=hexagonv79 -mattr=+hvx-length128b,+hvxv79 -run-pass global-schedV2 \
 # RUN:   -disable-hvx-sched-superblock=false -enable-hvx-two-load-cur-bypass \
 # RUN:   %s -o - | FileCheck %s
 #

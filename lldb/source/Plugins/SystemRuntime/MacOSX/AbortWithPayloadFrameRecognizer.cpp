@@ -133,7 +133,7 @@ AbortWithPayloadFrameRecognizer::RecognizeFrame(lldb::StackFrameSP frame_sp) {
   auto add_to_arguments = [&](llvm::StringRef name, Value *value,
                               bool dynamic) {
     ValueObjectSP cur_valobj_sp =
-        ValueObjectConstResult::Create(frame, *value, ConstString(name));
+        ValueObjectConstResult::Create(frame, *value, name.str());
     cur_valobj_sp = ValueObjectRecognizerSynthesizedValue::Create(
         *cur_valobj_sp, eValueTypeVariableArgument);
     ValueObjectSP dyn_valobj_sp;
