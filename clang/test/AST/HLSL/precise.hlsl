@@ -1,4 +1,4 @@
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -std=hlsl202x -finclude-default-header -ast-dump -verify %s | FileCheck %s
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -std=hlsl202x -finclude-default-header -ffp-contract=off -frounding-math -ffp-exception-behavior=strict -ast-dump -verify %s | FileCheck %s
 // expected-no-diagnostics
 
 // CHECK-LABEL: TypedefDecl {{.*}} pfloat 'float'

@@ -13939,6 +13939,9 @@ def err_hlsl_attr_invalid_ast_node : Error<
    "attribute %0 only applies to %1">;
 def err_hlsl_attr_incompatible
     : Error<"%0 attribute is not compatible with %1 attribute">;
+def err_hlsl_precise_requires_gis : Error<
+    "'precise' currently requires IEEE-strict floating-point mode as a temporary "
+    "implementation limitation; enable it with '-Gis'">;
 def err_hlsl_matrix_layout_non_matrix
     : Error<"%0 attribute can only be applied to a matrix type">;
 def err_hlsl_matrix_layout_conflict

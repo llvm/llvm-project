@@ -3163,7 +3163,12 @@ void SemaHLSL::handleParamModifierAttr(Decl *D, const ParsedAttr &AL) {
 }
 
 void SemaHLSL::handlePreciseAttr(Decl *D, const ParsedAttr &AL) {
-  PreciseUsed = true;
+  const LangOptions &LO = SemaRef.getLangOpts();
+  if (!LO.RoundingMath || LO.getFPExceptionMode() != LangOptions::FPE_Strict ||
+      LO.getDefaultFPContractMode() != LangOptions::FPM_Off) {
+    Diag(AL.getLoc(), diag::err_hlsl_precise_requires_gis);
+    return;
+  }
   HLSLPreciseAttr *NewAttr = HLSLPreciseAttr::Create(getASTContext(), AL);
   if (NewAttr)
     D->addAttr(NewAttr);
