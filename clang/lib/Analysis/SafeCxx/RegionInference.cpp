@@ -547,15 +547,7 @@ RegionInference::RegionInference(const ASTContext &Ctx, const Body &B)
     NumPoints += Block.Statements.size() + 1;
   }
 
-  RegionValues.assign(B.NumRegions, llvm::BitVector(NumPoints));
-  Universal.resize(B.NumRegions);
-  StaticRegion = newRegion();
-  Universal.set(StaticRegion);
-  for (const Local &L : B.Locals)
-    if (L.K == Local::Return || L.K == Local::Param || L.K == Local::NonLocal)
-      for (RegionId R : L.Regions)
-        Universal.set(R);
-
+  createUniversalRegions();
   ConstraintBuilder(*this, Ctx).build();
   computeLiveness();
   addLivenessToRegions();
@@ -564,7 +556,7 @@ RegionInference::RegionInference(const ASTContext &Ctx, const Body &B)
 }
 
 RegionId RegionInference::newRegion() {
-  RegionValues.emplace_back(NumPoints);
+  RegionValues.emplace_back(NumElements);
   Universal.resize(RegionValues.size());
   return RegionValues.size() - 1;
 }
@@ -573,6 +565,225 @@ Location RegionInference::location(PointId P) const {
   auto It = llvm::upper_bound(BlockStart, P);
   BlockId BB = (It - BlockStart.begin()) - 1;
   return {BB, P - BlockStart[BB]};
+}
+
+/// The lifetime positions of each parameter type and of the result type in
+/// \p Info's fingerprint, or false if they don't add up.
+static bool sliceFingerprint(
+    const ASTContext &Ctx, const FunctionProtoType *FPT,
+    const FunctionLifetimeInfo *Info,
+    llvm::SmallVectorImpl<llvm::ArrayRef<LifetimeArg>> &Params,
+    llvm::ArrayRef<LifetimeArg> &Result) {
+  llvm::ArrayRef<LifetimeArg> Fingerprint = Info->getArgs();
+  size_t Pos = 0;
+  for (QualType PT : FPT->getParamTypes()) {
+    unsigned N = countRegions(Ctx, PT);
+    if (Pos + N > Fingerprint.size())
+      return false;
+    Params.push_back(Fingerprint.slice(Pos, N));
+    Pos += N;
+  }
+  unsigned N = countRegions(Ctx, FPT->getReturnType());
+  if (Pos + N != Fingerprint.size())
+    return false;
+  Result = Fingerprint.slice(Pos, N);
+  return true;
+}
+
+void RegionInference::createUniversalRegions() {
+  const auto *FD = B.Function;
+  const auto *FPT =
+      FD ? FD->getType()->getAs<FunctionProtoType>() : nullptr;
+  const FunctionLifetimeInfo *Info = FPT ? FPT->getLifetimeInfo() : nullptr;
+  const auto *MD = dyn_cast_or_null<CXXMethodDecl>(FD);
+  const CXXRecordDecl *Class =
+      MD && MD->isImplicitObjectMemberFunction() ? MD->getParent() : nullptr;
+
+  // The universal regions with a name of their own, then one per position
+  // that names nothing.
+  Universals.push_back({UniversalRegion::Static, 0, 0, "/static"});
+  unsigned FirstFunctionParam = Universals.size();
+  if (Info)
+    for (unsigned I = 0; I < Info->getNumParams(); ++I) {
+      std::string Name;
+      if (const IdentifierInfo *II = Info->getParamName(I))
+        Name = "/" + II->getName().str();
+      Universals.push_back({UniversalRegion::FunctionParam, I, 0, Name});
+    }
+  unsigned FirstClassParam = Universals.size();
+  if (Class) {
+    std::optional<ArrayRef<const IdentifierInfo *>> Names =
+        Ctx.getClassLifetimeParams(Class);
+    for (unsigned I = 0, N = Ctx.getNumClassLifetimeParams(Class); I < N;
+         ++I) {
+      std::string Name;
+      if (Names && I < Names->size() && (*Names)[I])
+        Name = "/" + (*Names)[I]->getName().str();
+      Universals.push_back({UniversalRegion::ClassParam, I, 0, Name});
+    }
+  }
+
+  // Each local of the signature: the fingerprint slice of its type.
+  llvm::SmallVector<llvm::ArrayRef<LifetimeArg>, 4> ParamArgs;
+  llvm::ArrayRef<LifetimeArg> ResultArgs;
+  bool HaveSlices =
+      Info && sliceFingerprint(Ctx, FPT, Info, ParamArgs, ResultArgs);
+  struct Binding {
+    RegionId Local;
+    unsigned Universal;
+  };
+  llvm::SmallVector<Binding, 8> Bindings;
+  for (const Local &L : B.Locals) {
+    if (L.Regions.empty() ||
+        (L.K != Local::Return && L.K != Local::Param && L.K != Local::NonLocal))
+      continue;
+    llvm::ArrayRef<LifetimeArg> Args;
+    bool IsThis = false;
+    if (L.K == Local::Return && HaveSlices)
+      Args = ResultArgs;
+    else if (const auto *PVD = dyn_cast_or_null<ParmVarDecl>(L.Decl);
+             L.K == Local::Param && PVD) {
+      unsigned Index = PVD->getFunctionScopeIndex();
+      if (HaveSlices && Index < ParamArgs.size())
+        Args = ParamArgs[Index];
+    } else if (L.K == Local::Param) {
+      IsThis = true;
+    }
+    std::string Owner =
+        L.K == Local::Return
+            ? std::string("the return value")
+            : (L.Decl ? "'" + L.Decl->getNameAsString() + "'"
+                      : std::string("'this'"));
+    for (size_t K = 0; K < L.Regions.size(); ++K) {
+      std::optional<unsigned> U;
+      if (L.K == Local::NonLocal) {
+        U = 0;
+      } else if (IsThis) {
+        if (FirstClassParam + K < Universals.size())
+          U = FirstClassParam + K;
+      } else if (K < Args.size() && Args.size() == L.Regions.size()) {
+        const LifetimeArg &A = Args[K];
+        if (A.getKind() == LifetimeArg::Static)
+          U = 0;
+        else if (A.getKind() == LifetimeArg::FunctionParam &&
+                 A.getDepth() == 0 &&
+                 FirstFunctionParam + A.getIndex() < FirstClassParam)
+          U = FirstFunctionParam + A.getIndex();
+        else if (A.getKind() == LifetimeArg::ClassParam && Class &&
+                 FirstClassParam + A.getIndex() < Universals.size())
+          U = FirstClassParam + A.getIndex();
+      }
+      if (!U) {
+        U = Universals.size();
+        Universals.push_back(
+            {UniversalRegion::Unrelated, 0, 0, "the lifetime of " + Owner});
+      }
+      if (Universals[*U].Name.empty())
+        Universals[*U].Name = "the lifetime of " + Owner;
+      Bindings.push_back({L.Regions[K], *U});
+    }
+  }
+  for (UniversalRegion &U : Universals)
+    if (U.Name.empty())
+      U.Name = U.K == UniversalRegion::ClassParam
+                   ? "lifetime parameter " + std::to_string(U.Index) +
+                         " of the class"
+                   : "an unused lifetime parameter";
+
+  NumElements = NumPoints + Universals.size();
+  RegionValues.assign(B.NumRegions, llvm::BitVector(NumElements));
+  Universal.resize(B.NumRegions);
+  for (UniversalRegion &U : Universals) {
+    U.Region = newRegion();
+    Universal.set(U.Region);
+  }
+  StaticRegion = Universals[0].Region;
+  for (const Local &L : B.Locals)
+    if (L.K == Local::Return || L.K == Local::Param || L.K == Local::NonLocal)
+      for (RegionId R : L.Regions)
+        Universal.set(R);
+
+  // A local's region is the universal region its position names.
+  Location Signature{OutlivesConstraint::NoBlock, 0};
+  for (const Binding &Bd : Bindings) {
+    RegionId UR = Universals[Bd.Universal].Region;
+    Constraints.push_back({Bd.Local, UR, Signature});
+    Constraints.push_back({UR, Bd.Local, Signature});
+  }
+
+  // Declared outlives-constraints.
+  DeclaredEdges.resize(Universals.size());
+  if (Info)
+    for (const LifetimeConstraint &C : Info->getConstraints()) {
+      unsigned Longer = FirstFunctionParam + C.Longer;
+      unsigned Shorter = C.Shorter == LifetimeConstraint::Static
+                             ? 0
+                             : FirstFunctionParam + C.Shorter;
+      if (Longer >= FirstClassParam || Shorter >= FirstClassParam)
+        continue;
+      DeclaredEdges[Longer].push_back(Shorter);
+      Constraints.push_back(
+          {Universals[Longer].Region, Universals[Shorter].Region, Signature});
+    }
+}
+
+bool RegionInference::isDeclaredOutlives(unsigned A, unsigned Bx) const {
+  if (A == Bx || A == 0)
+    return true;
+  llvm::SmallVector<unsigned, 8> Work{A};
+  llvm::BitVector Seen(Universals.size());
+  Seen.set(A);
+  while (!Work.empty()) {
+    unsigned U = Work.pop_back_val();
+    for (unsigned V : DeclaredEdges[U]) {
+      // 'a : static outlives everything.
+      if (V == Bx || V == 0)
+        return true;
+      if (!Seen.test(V)) {
+        Seen.set(V);
+        Work.push_back(V);
+      }
+    }
+  }
+  return false;
+}
+
+SourceLocation RegionInference::locationOf(Location L) const {
+  const BasicBlock &Block = B.Blocks[L.Block];
+  if (L.Index < Block.Statements.size())
+    return Block.Statements[L.Index].Loc;
+  return Block.Term.Loc;
+}
+
+void RegionInference::checkUniversalRegions(
+    llvm::function_ref<void(const FreeRegionError &)> Report) const {
+  for (unsigned U = 1; U < Universals.size(); ++U) {
+    const llvm::BitVector &Value = RegionValues[Universals[U].Region];
+    for (unsigned V = 0; V < Universals.size(); ++V) {
+      if (!Value.test(NumPoints + V) || isDeclaredOutlives(U, V))
+        continue;
+      // Follow the end marker back to the first statement that moved it.
+      SourceLocation Loc;
+      RegionId R = Universals[U].Region;
+      for (unsigned Steps = 0; Steps < Constraints.size(); ++Steps) {
+        auto It = EndCause.find({R, V});
+        if (It == EndCause.end())
+          break;
+        const OutlivesConstraint &C = Constraints[It->second];
+        if (C.Where.Block != OutlivesConstraint::NoBlock) {
+          Loc = locationOf(C.Where);
+          break;
+        }
+        R = C.Shorter;
+      }
+      if (Loc.isInvalid() && B.Function)
+        Loc = B.Function->getLocation();
+      bool CanDeclare = Universals[U].K == UniversalRegion::FunctionParam &&
+                        (V == 0 || Universals[V].K ==
+                                       UniversalRegion::FunctionParam);
+      Report({U, V, Loc, CanDeclare});
+    }
+  }
 }
 
 void RegionInference::computeLiveness() {
@@ -618,7 +829,10 @@ void RegionInference::computeLiveness() {
 void RegionInference::addLivenessToRegions() {
   for (RegionId R = 0; R < RegionValues.size(); ++R)
     if (Universal.test(R))
-      RegionValues[R].set();
+      RegionValues[R].set(0, NumPoints);
+  for (unsigned U = 0; U < Universals.size(); ++U)
+    RegionValues[Universals[U].Region].set(NumPoints + U);
+  RegionValues[StaticRegion].set(NumPoints, NumElements);
   for (PointId P = 0; P < NumPoints; ++P)
     for (unsigned L : LiveIn[P].set_bits())
       for (RegionId R : B.Locals[Tracked[L]].Regions)
@@ -634,6 +848,11 @@ void RegionInference::solve() {
       const llvm::BitVector &Shorter = RegionValues[C.Shorter];
       if (!Shorter.test(Longer))
         continue;
+      // Remember where each end marker came from, for diagnostics.
+      for (int E = Shorter.find_next(NumPoints - 1); E != -1;
+           E = Shorter.find_next(E))
+        if (!Longer.test(E))
+          EndCause.try_emplace({C.Longer, E - NumPoints}, &C - &Constraints[0]);
       Longer |= Shorter;
       Changed = true;
     }
@@ -719,13 +938,15 @@ static void printPoints(llvm::raw_ostream &OS, const RegionInference &RI,
                         const llvm::BitVector &Points) {
   OS << "{";
   bool First = true;
+  int NumPoints = RI.getNumPoints();
   int P = Points.find_first();
-  while (P != -1) {
+  while (P != -1 && P < NumPoints) {
     Location Start = RI.location(P);
     int End = P;
     while (true) {
       int Next = Points.find_next(End);
-      if (Next != End + 1 || RI.location(Next).Block != Start.Block)
+      if (Next != End + 1 || Next >= NumPoints ||
+          RI.location(Next).Block != Start.Block)
         break;
       End = Next;
     }
@@ -735,6 +956,11 @@ static void printPoints(llvm::raw_ostream &OS, const RegionInference &RI,
     OS << "]";
     First = false;
     P = Points.find_next(End);
+  }
+  for (; P != -1; P = Points.find_next(P)) {
+    OS << (First ? "" : ", ") << "end("
+       << RI.getUniversalRegions()[P - NumPoints].Name << ")";
+    First = false;
   }
   OS << "}";
 }
@@ -759,6 +985,8 @@ void RegionInference::print(llvm::raw_ostream &OS,
     printPoints(OS, *this, Points);
     OS << "\n";
   }
+  for (const UniversalRegion &U : Universals)
+    OS << "  universal '" << U.Region << ": " << U.Name << "\n";
   for (RegionId R = 0; R < RegionValues.size(); ++R) {
     OS << "  '";
     if (R == StaticRegion)
@@ -766,18 +994,26 @@ void RegionInference::print(llvm::raw_ostream &OS,
     else
       OS << R;
     OS << ": ";
-    if (Universal.test(R))
-      OS << "universal";
-    else
+    if (Universal.test(R)) {
+      // Every point; list only the end markers.
+      OS << "universal ";
+      llvm::BitVector Ends = RegionValues[R];
+      Ends.reset(0, NumPoints);
+      printPoints(OS, *this, Ends);
+    } else {
       printPoints(OS, *this, RegionValues[R]);
+    }
     OS << "\n";
   }
   for (const OutlivesConstraint &C : Constraints) {
     auto Name = [&](RegionId R) {
       return R == StaticRegion ? std::string("static") : std::to_string(R);
     };
-    OS << "  '" << Name(C.Longer) << " : '" << Name(C.Shorter) << " @ bb"
-       << C.Where.Block << "[" << C.Where.Index << "]\n";
+    OS << "  '" << Name(C.Longer) << " : '" << Name(C.Shorter);
+    if (C.Where.Block == OutlivesConstraint::NoBlock)
+      OS << " @ signature\n";
+    else
+      OS << " @ bb" << C.Where.Block << "[" << C.Where.Index << "]\n";
   }
   for (LoanId L = 0; L < Loans.size(); ++L) {
     const Loan &Ln = Loans[L];

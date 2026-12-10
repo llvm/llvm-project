@@ -641,6 +641,20 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
   if (getLangOpts().SafeCxxDumpRegions)
     Regions.print(llvm::outs(), Context);
 
+  Regions.checkUniversalRegions(
+      [&](const safecxx::mir::FreeRegionError &E) {
+        ++NumSafeCxxCheckErrors;
+        auto Universals = Regions.getUniversalRegions();
+        const auto &Longer = Universals[E.Longer];
+        const auto &Shorter = Universals[E.Shorter];
+        Diag(E.Loc, diag::err_safecxx_lifetime_too_short)
+            << Longer.Name << Shorter.Name;
+        if (E.CanDeclare && StringRef(Longer.Name).starts_with("/") &&
+            StringRef(Shorter.Name).starts_with("/"))
+          Diag(FD->getLocation(), diag::note_safecxx_declare_outlives)
+              << Longer.Name.substr(1) << Shorter.Name.substr(1);
+      });
+
   safecxx::mir::checkBorrows(
       Regions, [&](const safecxx::mir::BorrowConflict &C) {
         ++NumSafeCxxCheckErrors;

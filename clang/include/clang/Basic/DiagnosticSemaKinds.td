@@ -4249,6 +4249,11 @@ def err_safecxx_borrow_conflict : Error<
   "%select{mutably borrowed|borrowed}3">;
 def err_safecxx_borrow_out_of_scope : Error<
   "%select{'%1'|a temporary}0 goes out of scope while it is still borrowed">;
+def err_safecxx_lifetime_too_short : Error<
+  "lifetime may not live long enough: %0 must outlive %1">;
+def note_safecxx_declare_outlives : Note<
+  "declare it with the outlives-constraint '%0 : %1' in the function's "
+  "lifetime parameters">;
 def note_safecxx_loan_created : Note<
   "%select{mutable|shared}0 borrow of %select{'%2'|a temporary}1 created here">;
 def err_lifetime_return_elision : Error<
