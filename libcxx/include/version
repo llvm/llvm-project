@@ -122,6 +122,7 @@ __cpp_lib_debugging                                     202403L <debugging>
 __cpp_lib_default_template_type_for_algorithm_values    202403L <algorithm> <deque> <forward_list>
                                                                 <list> <ranges> <string>
                                                                 <vector>
+__cpp_lib_destroy_at                                    202611L <memory>
 __cpp_lib_destroying_delete                             201806L <new>
 __cpp_lib_enable_shared_from_this                       201603L <memory>
 __cpp_lib_endian                                        201907L <bit>
@@ -138,6 +139,7 @@ __cpp_lib_filesystem                                    201703L <filesystem>
 __cpp_lib_flat_map                                      202511L <flat_map>
 __cpp_lib_flat_set                                      202511L <flat_set>
 __cpp_lib_format                                        202110L <format>
+__cpp_lib_format_error_code                             202606L <system_error>
 __cpp_lib_format_path                                   202403L <filesystem>
 __cpp_lib_format_ranges                                 202207L <format>
 __cpp_lib_format_uchar                                  202311L <format>
@@ -239,7 +241,8 @@ __cpp_lib_not_fn                                        202306L <functional>
                                                         201603L // C++17
 __cpp_lib_null_iterators                                201304L <iterator>
 __cpp_lib_observable_checkpoint                         202506L <utility>
-__cpp_lib_optional                                      202506L <optional>
+__cpp_lib_optional                                      202611L <optional>
+                                                        202506L // C++26
                                                         202110L // C++23
                                                         202106L // C++20
                                                         201606L // C++17
@@ -421,7 +424,9 @@ __cpp_lib_void_t                                        201411L <type_traits>
 # define __cpp_lib_chrono                               201611L
 # define __cpp_lib_clamp                                201603L
 # define __cpp_lib_enable_shared_from_this              201603L
-// # define __cpp_lib_execution                            201603L
+# if _LIBCPP_HAS_EXPERIMENTAL_PSTL
+#   define __cpp_lib_execution                          201603L
+# endif
 # if _LIBCPP_HAS_FILESYSTEM
 #   define __cpp_lib_filesystem                         201703L
 # endif
@@ -446,7 +451,9 @@ __cpp_lib_void_t                                        201411L <type_traits>
 # define __cpp_lib_nonmember_container_access           201411L
 # define __cpp_lib_not_fn                               201603L
 # define __cpp_lib_optional                             201606L
-// # define __cpp_lib_parallel_algorithm                   201603L
+# if _LIBCPP_HAS_EXPERIMENTAL_PSTL
+#   define __cpp_lib_parallel_algorithm                 201603L
+# endif
 # define __cpp_lib_raw_memory_algorithms                201606L
 # define __cpp_lib_sample                               201603L
 # if _LIBCPP_HAS_THREADS
@@ -505,13 +512,16 @@ __cpp_lib_void_t                                        201411L <type_traits>
 # define __cpp_lib_constexpr_utility                    201811L
 # define __cpp_lib_constexpr_vector                     201907L
 # define __cpp_lib_coroutine                            201902L
+// # define __cpp_lib_destroy_at                           202611L
 # if defined(__cpp_impl_destroying_delete) && __cpp_impl_destroying_delete >= 201806L
 #   define __cpp_lib_destroying_delete                  201806L
 # endif
 # define __cpp_lib_endian                               201907L
 # define __cpp_lib_erase_if                             202002L
-# undef  __cpp_lib_execution
-// # define __cpp_lib_execution                            201902L
+# if _LIBCPP_HAS_EXPERIMENTAL_PSTL
+#   undef  __cpp_lib_execution
+#   define __cpp_lib_execution                          201902L
+# endif
 # if _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT
 #   define __cpp_lib_format                             202110L
 # endif
@@ -605,7 +615,7 @@ __cpp_lib_void_t                                        201411L <type_traits>
 # define __cpp_lib_ranges                               202406L
 // # define __cpp_lib_ranges_as_const                      202207L
 # define __cpp_lib_ranges_as_rvalue                     202207L
-// # define __cpp_lib_ranges_cartesian_product             202207L
+# define __cpp_lib_ranges_cartesian_product             202207L
 // # define __cpp_lib_ranges_chunk                         202202L
 # define __cpp_lib_ranges_chunk_by                      202202L
 # define __cpp_lib_ranges_contains                      202207L
@@ -677,6 +687,7 @@ __cpp_lib_void_t                                        201411L <type_traits>
 # endif
 // # define __cpp_lib_default_template_type_for_algorithm_values 202403L
 // # define __cpp_lib_exception_ptr_cast                   202506L
+// # define __cpp_lib_format_error_code                    202606L
 // # define __cpp_lib_format_path                          202403L
 // # define __cpp_lib_freestanding_algorithm               202311L
 // # define __cpp_lib_freestanding_array                   202311L
@@ -749,7 +760,9 @@ __cpp_lib_void_t                                        201411L <type_traits>
 # define __cpp_lib_ratio                                202306L
 # undef  __cpp_lib_raw_memory_algorithms
 # define __cpp_lib_raw_memory_algorithms                202411L
-// # define __cpp_lib_rcu                                  202306L
+# if _LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU
+#   define __cpp_lib_rcu                                202306L
+# endif
 # define __cpp_lib_reference_wrapper                    202403L
 # define __cpp_lib_saturation_arithmetic                202603L
 // # define __cpp_lib_senders                              202406L
@@ -787,6 +800,8 @@ __cpp_lib_void_t                                        201411L <type_traits>
 # define __cpp_lib_expected                             202606L
 // # define __cpp_lib_map_lookup                           202606L
 // # define __cpp_lib_mdspan_copy                          202606L
+# undef  __cpp_lib_optional
+# define __cpp_lib_optional                             202611L
 // # define __cpp_lib_pointer_tag_pair                     202606L
 // # define __cpp_lib_ranges_slice                         202611L
 // # define __cpp_lib_simd_bitops                          202607L

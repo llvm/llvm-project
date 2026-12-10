@@ -875,6 +875,40 @@ move(_ExecutionPolicy&& __policy, _ForwardIterator __first, _ForwardIterator __l
 }
 
 template <class _ExecutionPolicy,
+          class _RandomAccessIterator,
+          class _RawPolicy                                    = __remove_cvref_t<_ExecutionPolicy>,
+          enable_if_t<is_execution_policy_v<_RawPolicy>, int> = 0>
+void nth_element(_ExecutionPolicy&& __policy,
+                 _RandomAccessIterator __first,
+                 _RandomAccessIterator __nth,
+                 _RandomAccessIterator __last) {
+  _LIBCPP_REQUIRE_CPP17_RANDOM_ACCESS_ITERATOR(_RandomAccessIterator, "nth_element requires RandomAccessIterators");
+  using _Implementation = __pstl::__dispatch<__pstl::__nth_element, __pstl::__current_configuration, _RawPolicy>;
+  __pstl::__handle_exception<_Implementation>(
+      std::forward<_ExecutionPolicy>(__policy), std::move(__first), std::move(__nth), std::move(__last), less{});
+}
+
+template <class _ExecutionPolicy,
+          class _RandomAccessIterator,
+          class _Comp,
+          class _RawPolicy                                    = __remove_cvref_t<_ExecutionPolicy>,
+          enable_if_t<is_execution_policy_v<_RawPolicy>, int> = 0>
+void nth_element(_ExecutionPolicy&& __policy,
+                 _RandomAccessIterator __first,
+                 _RandomAccessIterator __nth,
+                 _RandomAccessIterator __last,
+                 _Comp __comp) {
+  _LIBCPP_REQUIRE_CPP17_RANDOM_ACCESS_ITERATOR(_RandomAccessIterator, "nth_element requires RandomAccessIterators");
+  using _Implementation = __pstl::__dispatch<__pstl::__nth_element, __pstl::__current_configuration, _RawPolicy>;
+  __pstl::__handle_exception<_Implementation>(
+      std::forward<_ExecutionPolicy>(__policy),
+      std::move(__first),
+      std::move(__nth),
+      std::move(__last),
+      std::move(__comp));
+}
+
+template <class _ExecutionPolicy,
           class _ForwardIterator,
           class _ForwardOutIterator,
           class _Tp,

@@ -45,7 +45,9 @@ using namespace llvm::MCD;
 
 #define SGPR_MAX                                                               \
   (isGFX10Plus() ? AMDGPU::EncValues::SGPR_MAX_GFX10                           \
-                 : AMDGPU::EncValues::SGPR_MAX_SI)
+   : STI.hasFeature(AMDGPU::FeatureGCN3Encoding)                               \
+       ? AMDGPU::EncValues::SGPR_MAX_VI                                        \
+       : AMDGPU::EncValues::SGPR_MAX_SI)
 
 using DecodeStatus = llvm::MCDisassembler::DecodeStatus;
 
@@ -62,10 +64,6 @@ AMDGPUDisassembler::AMDGPUDisassembler(const MCSubtargetInfo &STI,
       TargetMaxInstBytes(AMDGPU::getMaxInstLength(STI)),
       TargetID(AMDGPU::createAMDGPUTargetID(STI, "")),
       CodeObjectVersion(AMDGPU::getDefaultAMDHSACodeObjectVersion()) {
-  // ToDo: AMDGPUDisassembler supports only VI ISA.
-  if (!STI.hasFeature(AMDGPU::FeatureGCN3Encoding) && !isGFX10Plus())
-    reportFatalUsageError("disassembly not yet supported for subtarget");
-
   for (auto [Symbol, Code] : AMDGPU::UCVersion::getGFXVersions())
     createConstantSymbolExpr(Symbol, Code);
 
@@ -167,6 +165,17 @@ static int insertNamedMCOperand(MCInst &MI, const MCOperand &Op,
     MI.insert(I, Op);
   }
   return OpIdx;
+}
+
+static DecodeStatus decodeClamp(MCInst &Inst, unsigned Imm, uint64_t Addr,
+                                const MCDisassembler *Decoder) {
+  Inst.addOperand(MCOperand::createImm(Imm));
+  return MCDisassembler::Success;
+}
+
+static DecodeStatus decodeClamp(MCInst &Inst, const MCDisassembler *Decoder) {
+  Inst.addOperand(MCOperand::createImm(0));
+  return MCDisassembler::Success;
 }
 
 static DecodeStatus decodeSOPPBrTarget(MCInst &Inst, uint64_t Imm,
@@ -846,8 +855,16 @@ DecodeStatus AMDGPUDisassembler::getInstruction(MCInst &MI, uint64_t &Size,
           tryDecodeInst(DecoderTableGFX90A64, MI, QW, Address, CS))
         break;
 
-      if ((isVI() || isGFX9()) &&
-          tryDecodeInst(DecoderTableGFX864, MI, QW, Address, CS))
+      if (tryDecodeInst(DecoderTableGFX764, MI, QW, Address, CS))
+        break;
+
+      if (tryDecodeInst(DecoderTableGFX664, MI, QW, Address, CS))
+        break;
+
+      if (tryDecodeInst(DecoderTableGFX6GFX764, MI, QW, Address, CS))
+        break;
+
+      if (tryDecodeInst(DecoderTableGFX864, MI, QW, Address, CS))
         break;
 
       if (isGFX9() && tryDecodeInst(DecoderTableGFX964, MI, QW, Address, CS))
@@ -900,6 +917,12 @@ DecodeStatus AMDGPUDisassembler::getInstruction(MCInst &MI, uint64_t &Size,
     // Try decode 32-bit instruction
     if (Bytes.size() >= 4) {
       const uint32_t DW = eatBytes<uint32_t>(Bytes);
+
+      if (tryDecodeInst(DecoderTableGFX732, MI, DW, Address, CS))
+        break;
+
+      if (tryDecodeInst(DecoderTableGFX6GFX732, MI, DW, Address, CS))
+        break;
 
       if ((isVI() || isGFX9()) &&
           tryDecodeInst(DecoderTableGFX832, MI, DW, Address, CS))
@@ -1710,8 +1733,6 @@ MCOperand AMDGPUDisassembler::createRegOperand(unsigned RegClassID,
 inline
 MCOperand AMDGPUDisassembler::createSRegOperand(unsigned SRegClassID,
                                                 unsigned Val) const {
-  // ToDo: SI/CI have 104 SGPRs, VI - 102
-  // Valery: here we accepting as much as we can, let assembler sort it out
   int shift = 0;
   switch (SRegClassID) {
   case AMDGPU::SGPR_32RegClassID:
@@ -1808,8 +1829,7 @@ AMDGPUDisassembler::decodeLiteralConstant(const MCInstrDesc &Desc,
     Literal = eatBytes<uint32_t>(Bytes);
   }
 
-  // For disassembling always assume all inline constants are available.
-  bool HasInv2Pi = true;
+  bool HasInv2Pi = STI.hasFeature(AMDGPU::FeatureInv2PiInlineImm);
 
   // Invalid instruction codes may contain literals for inline-only
   // operands, so we support them here as well.
@@ -2202,8 +2222,11 @@ MCOperand AMDGPUDisassembler::decodeNonVGPRSrcOp(const MCInst &Inst,
     return createSRegOperand(*ClassId, TTmpIdx);
   }
 
+  unsigned InlineFPMax = STI.hasFeature(AMDGPU::FeatureInv2PiInlineImm)
+                             ? INLINE_FLOATING_C_MAX
+                             : INLINE_FLOATING_C_MAX_GFX6_GFX7;
   if ((INLINE_INTEGER_C_MIN <= Val && Val <= INLINE_INTEGER_C_MAX) ||
-      (INLINE_FLOATING_C_MIN <= Val && Val <= INLINE_FLOATING_C_MAX) ||
+      (INLINE_FLOATING_C_MIN <= Val && Val <= InlineFPMax) ||
       Val == LITERAL_CONST)
     return MCOperand::createImm(Val);
 
@@ -2254,8 +2277,18 @@ MCOperand AMDGPUDisassembler::decodeSpecialReg32(unsigned Val) const {
   // clang-format off
   case 102: return createRegOperand(FLAT_SCR_LO);
   case 103: return createRegOperand(FLAT_SCR_HI);
-  case 104: return createRegOperand(XNACK_MASK_LO);
-  case 105: return createRegOperand(XNACK_MASK_HI);
+  case 104:
+    if (STI.hasFeature(FeatureGCN3Encoding))
+      return createRegOperand(XNACK_MASK_LO);
+    if (STI.hasFeature(FeatureFlatAddressSpace))
+      return createRegOperand(FLAT_SCR_LO);
+    break;
+  case 105:
+    if (STI.hasFeature(FeatureGCN3Encoding))
+      return createRegOperand(XNACK_MASK_HI);
+    if (STI.hasFeature(FeatureFlatAddressSpace))
+      return createRegOperand(FLAT_SCR_HI);
+    break;
   case 106: return createRegOperand(VCC_LO);
   case 107: return createRegOperand(VCC_HI);
   case 108: return createRegOperand(TBA_LO);
@@ -2305,7 +2338,12 @@ MCOperand AMDGPUDisassembler::decodeSpecialReg64(unsigned Val) const {
 
   switch (Val) {
   case 102: return createRegOperand(FLAT_SCR);
-  case 104: return createRegOperand(XNACK_MASK);
+  case 104:
+    if (STI.hasFeature(FeatureGCN3Encoding))
+      return createRegOperand(XNACK_MASK);
+    if (STI.hasFeature(FeatureFlatAddressSpace))
+      return createRegOperand(FLAT_SCR);
+    break;
   case 106: return createRegOperand(VCC);
   case 108: return createRegOperand(TBA);
   case 110: return createRegOperand(TMA);

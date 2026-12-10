@@ -14,11 +14,11 @@
 ; CHECK:    %[[#bb8:]] = OpLabel
 ; CHECK:                 OpReturn
 ; CHECK:                 OpFunctionEnd
-; CHECK: %[[#func_4:]] = OpFunction %[[#void:]] DontInline %[[#]]
+; CHECK: %[[#func_4:]] = OpFunction %[[#void]] DontInline %[[#]]
 ; CHECK:    %[[#bb9:]] = OpLabel
 ; CHECK:                 OpReturn
 ; CHECK:                 OpFunctionEnd
-; CHECK: %[[#func_6:]] = OpFunction %[[#void:]] None %[[#]]
+; CHECK: %[[#func_6:]] = OpFunction %[[#void]] None %[[#]]
 ; CHECK:   %[[#bb10:]] = OpLabel
 ; CHECK:                 OpReturn
 ; CHECK:                 OpFunctionEnd

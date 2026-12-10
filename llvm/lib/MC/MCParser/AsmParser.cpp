@@ -136,7 +136,7 @@ private:
   StringMap<ExtensionDirectiveHandler> ExtensionDirectiveMap;
 
   /// Stack of active macro instantiations.
-  std::vector<MacroInstantiation*> ActiveMacros;
+  std::vector<std::unique_ptr<MacroInstantiation>> ActiveMacros;
 
   /// List of bodies of anonymous macros.
   std::deque<MCAsmMacro> MacroLikeBodies;
@@ -822,7 +822,7 @@ AsmParser::~AsmParser() {
 
 void AsmParser::printMacroInstantiations() {
   // Print the active macro instantiation stack.
-  for (MacroInstantiation *M : reverse(ActiveMacros))
+  for (const auto &M : reverse(ActiveMacros))
     printMessage(M->InstantiationLoc, SourceMgr::DK_Note,
                  "while in macro instantiation");
 }
@@ -2861,9 +2861,9 @@ bool AsmParser::handleMacroEntry(MCAsmMacro *M, SMLoc NameLoc) {
 
   // Create the macro instantiation object and add to the current macro
   // instantiation stack.
-  MacroInstantiation *MI = new MacroInstantiation{
-      NameLoc, CurBuffer, getTok().getLoc(), TheCondStack.size()};
-  ActiveMacros.push_back(MI);
+  ActiveMacros.push_back(
+      std::make_unique<MacroInstantiation>(MacroInstantiation{
+          NameLoc, CurBuffer, getTok().getLoc(), TheCondStack.size()}));
 
   ++NumOfMacroInstantiations;
 
@@ -2885,7 +2885,6 @@ void AsmParser::handleMacroExit() {
     Lex();
 
   // Pop the instantiation entry.
-  delete ActiveMacros.back();
   ActiveMacros.pop_back();
 }
 
@@ -5806,9 +5805,9 @@ void AsmParser::instantiateMacroLikeBody(MCAsmMacro *M, SMLoc DirectiveLoc,
 
   // Create the macro instantiation object and add to the current macro
   // instantiation stack.
-  MacroInstantiation *MI = new MacroInstantiation{
-      DirectiveLoc, CurBuffer, getTok().getLoc(), TheCondStack.size()};
-  ActiveMacros.push_back(MI);
+  ActiveMacros.push_back(
+      std::make_unique<MacroInstantiation>(MacroInstantiation{
+          DirectiveLoc, CurBuffer, getTok().getLoc(), TheCondStack.size()}));
 
   // Jump to the macro instantiation and prime the lexer.
   CurBuffer = SrcMgr.AddNewSourceBuffer(std::move(Instantiation), SMLoc());
