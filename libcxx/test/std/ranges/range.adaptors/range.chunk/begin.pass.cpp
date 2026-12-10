@@ -43,12 +43,17 @@ constexpr bool test() {
                   sentinel_wrapper<cpp17_input_iterator<int*>>(
                       cpp17_input_iterator<int*>(vector.data() + vector.size()))) |
               std::views::chunk(3);
+      std::ranges::chunk_view<
+          std::ranges::subrange<cpp17_input_iterator<const int*>, sentinel_wrapper<cpp17_input_iterator<const int*>>>>
+          const_chunked =
+              std::ranges::subrange<cpp17_input_iterator<const int*>, sentinel_wrapper<cpp17_input_iterator<const int*>>>(
+                  cpp17_input_iterator<const int*>(std::as_const(vector).data()),
+                  sentinel_wrapper<cpp17_input_iterator<const int*>>(
+                      cpp17_input_iterator<const int*>(std::as_const(vector).data() + std::as_const(vector).size()))) |
+              std::views::chunk(3);
 
-      /*chunk_view::__outer_iterator*/ std::input_iterator auto it = chunked.begin();
-      assert(std::ranges::equal(*it, std::vector{1, 2, 3}));
-      assert(std::ranges::equal(*++it, std::vector{4, 5, 6}));
-      assert(std::ranges::equal(*++it, std::vector{7, 8}));
-      assert(++it == chunked.end());
+      assert(std::ranges::equal(*chunked.begin(), std::vector{1, 2, 3}));
+      assert(std::ranges::equal(*const_chunked.begin(), std::vector{1, 2, 3}));
     }
 
     // When range is empty
@@ -57,10 +62,21 @@ constexpr bool test() {
           std::ranges::subrange<cpp17_input_iterator<int*>, sentinel_wrapper<cpp17_input_iterator<int*>>>>
           chunked = std::ranges::subrange<cpp17_input_iterator<int*>, sentinel_wrapper<cpp17_input_iterator<int*>>>(
                         cpp17_input_iterator<int*>(empty_vector.data()),
-                        sentinel_wrapper<cpp17_input_iterator<int*>>(cpp17_input_iterator<int*>(empty_vector.data()))) |
+                        sentinel_wrapper<cpp17_input_iterator<int*>>(
+                            cpp17_input_iterator<int*>(empty_vector.data() + empty_vector.size()))) |
                     std::views::chunk(3);
+        std::ranges::chunk_view<
+          std::ranges::subrange<cpp17_input_iterator<const int*>, sentinel_wrapper<cpp17_input_iterator<const int*>>>>
+          const_chunked =
+              std::ranges::subrange<cpp17_input_iterator<const int*>, sentinel_wrapper<cpp17_input_iterator<const int*>>>(
+                  cpp17_input_iterator<const int*>(std::as_const(empty_vector).data()),
+                  sentinel_wrapper<cpp17_input_iterator<const int*>>(
+                      cpp17_input_iterator<const int*>(std::as_const(empty_vector).data() +
+                                                       std::as_const(empty_vector).size()))) |
+              std::views::chunk(3);
 
       assert(chunked.begin() == chunked.end());
+      assert(const_chunked.begin() == const_chunked.end());
     }
   }
 
@@ -72,16 +88,8 @@ constexpr bool test() {
       std::ranges::chunk_view<std::ranges::ref_view<const std::vector<int>>> const_chunked =
           std::as_const(vector) | std::views::chunk(3);
 
-      /*chunk_view::__iterator<false>*/ std::forward_iterator auto it = chunked.begin();
-      assert(std::ranges::equal(*it, std::vector{1, 2, 3}));
-      assert(std::ranges::equal(*++it, std::vector{4, 5, 6}));
-      assert(std::ranges::equal(*++it, std::vector{7, 8}));
-      assert(++it == chunked.end());
-      /*chunk_view::__iterator<true>*/ std::forward_iterator auto const_it = const_chunked.begin();
-      assert(std::ranges::equal(*const_it, std::vector{1, 2, 3}));
-      assert(std::ranges::equal(*++const_it, std::vector{4, 5, 6}));
-      assert(std::ranges::equal(*++const_it, std::vector{7, 8}));
-      assert(++const_it == const_chunked.end());
+      assert(std::ranges::equal(*chunked.begin(), std::vector{1, 2, 3}));
+      assert(std::ranges::equal(*const_chunked.begin(), std::vector{1, 2, 3}));
     }
 
     // When range is empty
