@@ -589,17 +589,15 @@ body:             |
     ; RV32XQCI-LABEL: name: load_simm12_offset_two_uses
     ; RV32XQCI: liveins: $x10
     ; RV32XQCI-NEXT: {{  $}}
-    ; RV32XQCI-NEXT: $x12 = ADDI $x10, 896
-    ; RV32XQCI-NEXT: dead renamable $x11 = QC_E_LW $x12, 104 :: (load (s32))
-    ; RV32XQCI-NEXT: dead renamable $x10 = QC_E_LW killed $x12, 108 :: (load (s32))
+    ; RV32XQCI-NEXT: dead renamable $x11 = QC_E_LW renamable $x10, 1000 :: (load (s32))
+    ; RV32XQCI-NEXT: dead renamable $x10 = QC_E_LW killed renamable $x10, 1004 :: (load (s32))
     ; RV32XQCI-NEXT: PseudoRET
     ;
     ; RV32XQCI_ZCB-LABEL: name: load_simm12_offset_two_uses
     ; RV32XQCI_ZCB: liveins: $x10
     ; RV32XQCI_ZCB-NEXT: {{  $}}
-    ; RV32XQCI_ZCB-NEXT: $x12 = ADDI $x10, 896
-    ; RV32XQCI_ZCB-NEXT: dead renamable $x11 = QC_E_LW $x12, 104 :: (load (s32))
-    ; RV32XQCI_ZCB-NEXT: dead renamable $x10 = QC_E_LW killed $x12, 108 :: (load (s32))
+    ; RV32XQCI_ZCB-NEXT: dead renamable $x11 = QC_E_LW renamable $x10, 1000 :: (load (s32))
+    ; RV32XQCI_ZCB-NEXT: dead renamable $x10 = QC_E_LW killed renamable $x10, 1004 :: (load (s32))
     ; RV32XQCI_ZCB-NEXT: PseudoRET
     ;
     ; RV32XQCI_NOXQCILIA-LABEL: name: load_simm12_offset_two_uses
@@ -675,20 +673,18 @@ body:             |
     ; RV32XQCI: liveins: $x10
     ; RV32XQCI-NEXT: {{  $}}
     ; RV32XQCI-NEXT: renamable $x11 = ADDI $x0, 1
-    ; RV32XQCI-NEXT: $x12 = ADDI $x10, 896
-    ; RV32XQCI-NEXT: QC_E_SW killed renamable $x11, $x12, 104 :: (volatile store (s32))
+    ; RV32XQCI-NEXT: QC_E_SW killed renamable $x11, renamable $x10, 1000 :: (volatile store (s32))
     ; RV32XQCI-NEXT: renamable $x11 = ADDI $x0, 3
-    ; RV32XQCI-NEXT: QC_E_SW killed renamable $x11, killed $x12, 108 :: (volatile store (s32))
+    ; RV32XQCI-NEXT: QC_E_SW killed renamable $x11, killed renamable $x10, 1004 :: (volatile store (s32))
     ; RV32XQCI-NEXT: PseudoRET
     ;
     ; RV32XQCI_ZCB-LABEL: name: store_simm12_offset_two_uses
     ; RV32XQCI_ZCB: liveins: $x10
     ; RV32XQCI_ZCB-NEXT: {{  $}}
     ; RV32XQCI_ZCB-NEXT: renamable $x11 = ADDI $x0, 1
-    ; RV32XQCI_ZCB-NEXT: $x12 = ADDI $x10, 896
-    ; RV32XQCI_ZCB-NEXT: QC_E_SW killed renamable $x11, $x12, 104 :: (volatile store (s32))
+    ; RV32XQCI_ZCB-NEXT: QC_E_SW killed renamable $x11, renamable $x10, 1000 :: (volatile store (s32))
     ; RV32XQCI_ZCB-NEXT: renamable $x11 = ADDI $x0, 3
-    ; RV32XQCI_ZCB-NEXT: QC_E_SW killed renamable $x11, killed $x12, 108 :: (volatile store (s32))
+    ; RV32XQCI_ZCB-NEXT: QC_E_SW killed renamable $x11, killed renamable $x10, 1004 :: (volatile store (s32))
     ; RV32XQCI_ZCB-NEXT: PseudoRET
     ;
     ; RV32XQCI_NOXQCILIA-LABEL: name: store_simm12_offset_two_uses

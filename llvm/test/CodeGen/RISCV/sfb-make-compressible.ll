@@ -5,9 +5,7 @@
 
 ; Several predicated stack loads in one block, which RISCVMakeCompressible
 ; can rebase onto a shared compressible base register so that the loads
-; are emitted compressed after the pseudos are expanded. Each comment names
-; the pseudos (and plain loads) present just before RISCVMakeCompressible,
-; their count, base and offset, and the expected result.
+; are emitted compressed after the pseudos are expanded.
 
 declare void @use(ptr, ptr)
 declare void @use_pad_obj(ptr, ptr)
@@ -36,22 +34,23 @@ define i32 @sfb_lw_large_multiple_fits_simm26(i32 %a, i1 zeroext %c) nounwind op
 ; CHECK-NEXT:    call use_pad_obj
 ; CHECK-NEXT:    c.mv a0, s1
 ; CHECK-NEXT:    c.mv a1, s1
+; CHECK-NEXT:    qc.e.addi a3, sp, 26368
 ; CHECK-NEXT:    c.beqz s0, .LBB0_2
 ; CHECK-NEXT:  # %bb.1: # %entry
-; CHECK-NEXT:    qc.e.lw a0, 26388(sp)
+; CHECK-NEXT:    c.lw a0, 20(a3)
 ; CHECK-NEXT:  .LBB0_2: # %entry
 ; CHECK-NEXT:    c.beqz s0, .LBB0_4
 ; CHECK-NEXT:  # %bb.3: # %entry
-; CHECK-NEXT:    qc.e.lw a1, 26392(sp)
+; CHECK-NEXT:    c.lw a1, 24(a3)
 ; CHECK-NEXT:  .LBB0_4: # %entry
 ; CHECK-NEXT:    c.mv a2, s1
 ; CHECK-NEXT:    c.beqz s0, .LBB0_6
 ; CHECK-NEXT:  # %bb.5: # %entry
-; CHECK-NEXT:    qc.e.lw a2, 26396(sp)
+; CHECK-NEXT:    c.lw a2, 28(a3)
 ; CHECK-NEXT:  .LBB0_6: # %entry
 ; CHECK-NEXT:    c.beqz s0, .LBB0_8
 ; CHECK-NEXT:  # %bb.7: # %entry
-; CHECK-NEXT:    qc.e.lw s1, 26400(sp)
+; CHECK-NEXT:    c.lw s1, 32(a3)
 ; CHECK-NEXT:  .LBB0_8: # %entry
 ; CHECK-NEXT:    c.add a0, a1
 ; CHECK-NEXT:    c.add a2, s1
@@ -168,22 +167,23 @@ define i32 @sfb_lbu_large_multiple_fits_simm26(i32 %a, i1 zeroext %c) nounwind o
 ; CHECK-NEXT:    call use_pad_obj
 ; CHECK-NEXT:    c.mv a0, s1
 ; CHECK-NEXT:    c.mv a1, s1
+; CHECK-NEXT:    qc.e.addi a3, sp, 26388
 ; CHECK-NEXT:    c.beqz s0, .LBB2_2
 ; CHECK-NEXT:  # %bb.1: # %entry
-; CHECK-NEXT:    qc.e.lbu a0, 26388(sp)
+; CHECK-NEXT:    c.lbu a0, 0(a3)
 ; CHECK-NEXT:  .LBB2_2: # %entry
 ; CHECK-NEXT:    c.beqz s0, .LBB2_4
 ; CHECK-NEXT:  # %bb.3: # %entry
-; CHECK-NEXT:    qc.e.lbu a1, 26389(sp)
+; CHECK-NEXT:    c.lbu a1, 1(a3)
 ; CHECK-NEXT:  .LBB2_4: # %entry
 ; CHECK-NEXT:    c.mv a2, s1
 ; CHECK-NEXT:    c.beqz s0, .LBB2_6
 ; CHECK-NEXT:  # %bb.5: # %entry
-; CHECK-NEXT:    qc.e.lbu a2, 26390(sp)
+; CHECK-NEXT:    c.lbu a2, 2(a3)
 ; CHECK-NEXT:  .LBB2_6: # %entry
 ; CHECK-NEXT:    c.beqz s0, .LBB2_8
 ; CHECK-NEXT:  # %bb.7: # %entry
-; CHECK-NEXT:    qc.e.lbu s1, 26391(sp)
+; CHECK-NEXT:    c.lbu s1, 3(a3)
 ; CHECK-NEXT:  .LBB2_8: # %entry
 ; CHECK-NEXT:    c.add a0, a1
 ; CHECK-NEXT:    c.add a2, s1
@@ -235,13 +235,14 @@ define i32 @sfb_lh_large_multiple_fits_simm26(i32 %a, i1 zeroext %c) nounwind op
 ; CHECK-NEXT:    qc.e.addi a1, sp, 16388
 ; CHECK-NEXT:    call use_pad_obj
 ; CHECK-NEXT:    c.mv a0, s1
+; CHECK-NEXT:    qc.e.addi a1, sp, 26388
 ; CHECK-NEXT:    c.beqz s0, .LBB3_2
 ; CHECK-NEXT:  # %bb.1: # %entry
-; CHECK-NEXT:    qc.e.lh s1, 26390(sp)
+; CHECK-NEXT:    c.lh s1, 2(a1)
 ; CHECK-NEXT:  .LBB3_2: # %entry
 ; CHECK-NEXT:    c.beqz s0, .LBB3_4
 ; CHECK-NEXT:  # %bb.3: # %entry
-; CHECK-NEXT:    qc.e.lh a0, 26388(sp)
+; CHECK-NEXT:    c.lh a0, 0(a1)
 ; CHECK-NEXT:  .LBB3_4: # %entry
 ; CHECK-NEXT:    c.add a0, s1
 ; CHECK-NEXT:    qc.e.addi sp, sp, 32528
@@ -281,13 +282,14 @@ define i32 @sfb_lhu_large_multiple_fits_simm26(i32 %a, i1 zeroext %c) nounwind o
 ; CHECK-NEXT:    qc.e.addi a1, sp, 16388
 ; CHECK-NEXT:    call use_pad_obj
 ; CHECK-NEXT:    c.mv a0, s1
+; CHECK-NEXT:    qc.e.addi a1, sp, 26388
 ; CHECK-NEXT:    c.beqz s0, .LBB4_2
 ; CHECK-NEXT:  # %bb.1: # %entry
-; CHECK-NEXT:    qc.e.lhu s1, 26390(sp)
+; CHECK-NEXT:    c.lhu s1, 2(a1)
 ; CHECK-NEXT:  .LBB4_2: # %entry
 ; CHECK-NEXT:    c.beqz s0, .LBB4_4
 ; CHECK-NEXT:  # %bb.3: # %entry
-; CHECK-NEXT:    qc.e.lhu a0, 26388(sp)
+; CHECK-NEXT:    c.lhu a0, 0(a1)
 ; CHECK-NEXT:  .LBB4_4: # %entry
 ; CHECK-NEXT:    c.add a0, s1
 ; CHECK-NEXT:    qc.e.addi sp, sp, 32528
@@ -331,7 +333,7 @@ define i32 @sfb_lw_large_multiple_mixed_plain(i32 %a, i1 zeroext %c) nounwind op
 ; CHECK-NEXT:    c.lw a1, 28(a2)
 ; CHECK-NEXT:    c.beqz s0, .LBB5_2
 ; CHECK-NEXT:  # %bb.1: # %entry
-; CHECK-NEXT:    qc.e.lw s1, 26388(sp)
+; CHECK-NEXT:    c.lw s1, 20(a2)
 ; CHECK-NEXT:  .LBB5_2: # %entry
 ; CHECK-NEXT:    c.add a0, a1
 ; CHECK-NEXT:    c.add a0, s1
@@ -524,27 +526,29 @@ define i32 @sfb_lw_multiple_plain_and_wide(i32 %a, i1 zeroext %c) nounwind optsi
 ; CHECK-NEXT:    call use
 ; CHECK-NEXT:    c.mv a0, s1
 ; CHECK-NEXT:    c.mv a1, s1
+; CHECK-NEXT:    c.mv a4, s2
 ; CHECK-NEXT:    c.beqz s0, .LBB8_2
 ; CHECK-NEXT:  # %bb.1: # %entry
-; CHECK-NEXT:    lw a0, 0(s2)
+; CHECK-NEXT:    c.lw a0, 0(a4)
 ; CHECK-NEXT:  .LBB8_2: # %entry
 ; CHECK-NEXT:    c.beqz s0, .LBB8_4
 ; CHECK-NEXT:  # %bb.3: # %entry
-; CHECK-NEXT:    lw a1, 4(s2)
+; CHECK-NEXT:    c.lw a1, 4(a4)
 ; CHECK-NEXT:  .LBB8_4: # %entry
 ; CHECK-NEXT:    c.mv a2, s1
 ; CHECK-NEXT:    c.mv a3, s1
 ; CHECK-NEXT:    c.beqz s0, .LBB8_6
 ; CHECK-NEXT:  # %bb.5: # %entry
-; CHECK-NEXT:    lw a2, 8(s2)
+; CHECK-NEXT:    c.lw a2, 8(a4)
 ; CHECK-NEXT:  .LBB8_6: # %entry
+; CHECK-NEXT:    qc.e.addi a4, sp, 9984
 ; CHECK-NEXT:    c.beqz s0, .LBB8_8
 ; CHECK-NEXT:  # %bb.7: # %entry
-; CHECK-NEXT:    qc.e.lw a3, 10016(sp)
+; CHECK-NEXT:    c.lw a3, 32(a4)
 ; CHECK-NEXT:  .LBB8_8: # %entry
 ; CHECK-NEXT:    c.beqz s0, .LBB8_10
 ; CHECK-NEXT:  # %bb.9: # %entry
-; CHECK-NEXT:    qc.e.lw s1, 10020(sp)
+; CHECK-NEXT:    c.lw s1, 36(a4)
 ; CHECK-NEXT:  .LBB8_10: # %entry
 ; CHECK-NEXT:    c.add a0, a1
 ; CHECK-NEXT:    c.add a2, a3
@@ -607,22 +611,23 @@ define i32 @sfb_lw_near_multiple(i32 %a, i1 zeroext %c) nounwind optsize {
 ; CHECK-NEXT:    call use
 ; CHECK-NEXT:    c.mv a0, s1
 ; CHECK-NEXT:    c.mv a1, s1
+; CHECK-NEXT:    c.addi4spn a3, sp, 384
 ; CHECK-NEXT:    c.beqz s0, .LBB9_2
 ; CHECK-NEXT:  # %bb.1: # %entry
-; CHECK-NEXT:    lw a0, 404(sp)
+; CHECK-NEXT:    c.lw a0, 20(a3)
 ; CHECK-NEXT:  .LBB9_2: # %entry
 ; CHECK-NEXT:    c.beqz s0, .LBB9_4
 ; CHECK-NEXT:  # %bb.3: # %entry
-; CHECK-NEXT:    lw a1, 408(sp)
+; CHECK-NEXT:    c.lw a1, 24(a3)
 ; CHECK-NEXT:  .LBB9_4: # %entry
 ; CHECK-NEXT:    c.mv a2, s1
 ; CHECK-NEXT:    c.beqz s0, .LBB9_6
 ; CHECK-NEXT:  # %bb.5: # %entry
-; CHECK-NEXT:    lw a2, 412(sp)
+; CHECK-NEXT:    c.lw a2, 28(a3)
 ; CHECK-NEXT:  .LBB9_6: # %entry
 ; CHECK-NEXT:    c.beqz s0, .LBB9_8
 ; CHECK-NEXT:  # %bb.7: # %entry
-; CHECK-NEXT:    lw s1, 416(sp)
+; CHECK-NEXT:    c.lw s1, 32(a3)
 ; CHECK-NEXT:  .LBB9_8: # %entry
 ; CHECK-NEXT:    c.add a0, a1
 ; CHECK-NEXT:    c.add a2, s1
@@ -780,22 +785,23 @@ define i32 @sfb_lbu_near_multiple(i32 %a, i1 zeroext %c) nounwind optsize #0 {
 ; CHECK-NEXT:    call use
 ; CHECK-NEXT:    c.mv a0, s1
 ; CHECK-NEXT:    c.mv a1, s1
+; CHECK-NEXT:    c.addi4spn a3, sp, 404
 ; CHECK-NEXT:    c.beqz s0, .LBB12_2
 ; CHECK-NEXT:  # %bb.1: # %entry
-; CHECK-NEXT:    lbu a0, 404(sp)
+; CHECK-NEXT:    c.lbu a0, 0(a3)
 ; CHECK-NEXT:  .LBB12_2: # %entry
 ; CHECK-NEXT:    c.beqz s0, .LBB12_4
 ; CHECK-NEXT:  # %bb.3: # %entry
-; CHECK-NEXT:    lbu a1, 405(sp)
+; CHECK-NEXT:    c.lbu a1, 1(a3)
 ; CHECK-NEXT:  .LBB12_4: # %entry
 ; CHECK-NEXT:    c.mv a2, s1
 ; CHECK-NEXT:    c.beqz s0, .LBB12_6
 ; CHECK-NEXT:  # %bb.5: # %entry
-; CHECK-NEXT:    lbu a2, 406(sp)
+; CHECK-NEXT:    c.lbu a2, 2(a3)
 ; CHECK-NEXT:  .LBB12_6: # %entry
 ; CHECK-NEXT:    c.beqz s0, .LBB12_8
 ; CHECK-NEXT:  # %bb.7: # %entry
-; CHECK-NEXT:    lbu s1, 407(sp)
+; CHECK-NEXT:    c.lbu s1, 3(a3)
 ; CHECK-NEXT:  .LBB12_8: # %entry
 ; CHECK-NEXT:    c.add a0, a1
 ; CHECK-NEXT:    c.add a2, s1
@@ -935,11 +941,12 @@ define i32 @sfb_lw_near_multiple_mixed_plain(i32 %a, i1 zeroext %c) nounwind opt
 ; CHECK-NEXT:    c.addi4spn a0, sp, 4
 ; CHECK-NEXT:    c.addi4spn a1, sp, 4
 ; CHECK-NEXT:    call use
-; CHECK-NEXT:    lw a0, 408(sp)
-; CHECK-NEXT:    lw a1, 412(sp)
+; CHECK-NEXT:    c.addi4spn a2, sp, 384
+; CHECK-NEXT:    c.lw a0, 24(a2)
+; CHECK-NEXT:    c.lw a1, 28(a2)
 ; CHECK-NEXT:    c.beqz s0, .LBB15_2
 ; CHECK-NEXT:  # %bb.1: # %entry
-; CHECK-NEXT:    lw s1, 404(sp)
+; CHECK-NEXT:    c.lw s1, 20(a2)
 ; CHECK-NEXT:  .LBB15_2: # %entry
 ; CHECK-NEXT:    c.add a0, a1
 ; CHECK-NEXT:    c.add a0, s1
@@ -984,22 +991,23 @@ define i32 @sfb_lw_far_shared_base(i32 %a, i1 zeroext %c) nounwind optsize {
 ; CHECK-NEXT:    call use
 ; CHECK-NEXT:    c.mv a0, s1
 ; CHECK-NEXT:    c.mv a1, s1
+; CHECK-NEXT:    c.mv a3, s2
 ; CHECK-NEXT:    c.beqz s0, .LBB16_2
 ; CHECK-NEXT:  # %bb.1: # %entry
-; CHECK-NEXT:    lw a0, 0(s2)
+; CHECK-NEXT:    c.lw a0, 0(a3)
 ; CHECK-NEXT:  .LBB16_2: # %entry
 ; CHECK-NEXT:    c.beqz s0, .LBB16_4
 ; CHECK-NEXT:  # %bb.3: # %entry
-; CHECK-NEXT:    lw a1, 4(s2)
+; CHECK-NEXT:    c.lw a1, 4(a3)
 ; CHECK-NEXT:  .LBB16_4: # %entry
 ; CHECK-NEXT:    c.mv a2, s1
 ; CHECK-NEXT:    c.beqz s0, .LBB16_6
 ; CHECK-NEXT:  # %bb.5: # %entry
-; CHECK-NEXT:    lw a2, 8(s2)
+; CHECK-NEXT:    c.lw a2, 8(a3)
 ; CHECK-NEXT:  .LBB16_6: # %entry
 ; CHECK-NEXT:    c.beqz s0, .LBB16_8
 ; CHECK-NEXT:  # %bb.7: # %entry
-; CHECK-NEXT:    lw s1, 12(s2)
+; CHECK-NEXT:    c.lw s1, 12(a3)
 ; CHECK-NEXT:  .LBB16_8: # %entry
 ; CHECK-NEXT:    c.add a0, a1
 ; CHECK-NEXT:    c.add a2, s1
