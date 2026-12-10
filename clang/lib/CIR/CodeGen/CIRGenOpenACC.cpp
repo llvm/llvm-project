@@ -19,13 +19,29 @@ using namespace clang;
 using namespace clang::CIRGen;
 
 namespace {
-mlir::Value createBound(CIRGenFunction &cgf, CIRGen::CIRGenBuilderTy &builder,
-                        mlir::Location boundLoc, mlir::Value lowerBound,
-                        mlir::Value upperBound, mlir::Value extent) {
+mlir::acc::DataBoundsOp
+createBound(CIRGenFunction &cgf, CIRGen::CIRGenBuilderTy &builder,
+            mlir::Location boundLoc, mlir::Value lowerBound,
+            mlir::Value upperBound, mlir::Value extent,
+            int64_t strideConstElements, mlir::Value strideDynElements) {
   // Arrays always have a start-idx of 0.
   mlir::Value startIdx = cgf.createOpenACCConstantInt(boundLoc, 64, 0);
-  // Stride is always 1 in C/C++.
-  mlir::Value stride = cgf.createOpenACCConstantInt(boundLoc, 64, 1);
+  // Consecutive elements of a dimension are separated by all the elements of
+  // the dimensions inside it. Variable length dimensions have a size in a CIR
+  // unsigned integer, so their product is computed in CIR.
+  mlir::Value stride;
+  if (strideDynElements) {
+    if (strideConstElements != 1)
+      strideDynElements =
+          builder.createMul(boundLoc, strideDynElements,
+                            builder.getUInt64(strideConstElements, boundLoc),
+                            cir::OverflowFlags::NoUnsignedWrap);
+    stride = builder.createBuiltinIntCast(
+        boundLoc, strideDynElements,
+        mlir::IntegerType::get(&cgf.getMLIRContext(), 64));
+  } else {
+    stride = cgf.createOpenACCConstantInt(boundLoc, 64, strideConstElements);
+  }
 
   auto bound = mlir::acc::DataBoundsOp::create(builder, boundLoc, lowerBound,
                                                upperBound);
@@ -101,13 +117,23 @@ CIRGenFunction::getOpenACCDataOperandInfo(const Expr *e) {
 
   addBoundType(curVarExpr);
 
+  // The bounds go from the innermost dimension to the outermost one. The stride
+  // of a dimension is the number of elements in all the dimensions inside it,
+  // which is a constant or a runtime value for variable length arrays. When a
+  // dimension has no array type its size is unknown and the stride is 1.
+  bool strideKnown = true;
+  int64_t strideConstElements = 1;
+  mlir::Value strideDynElements;
+
   while (isa<ArraySectionExpr, ArraySubscriptExpr>(curVarExpr)) {
     mlir::Location boundLoc = cgm.getLoc(curVarExpr->getBeginLoc());
     mlir::Value lowerBound;
     mlir::Value upperBound;
     mlir::Value extent;
+    QualType dimBaseTy;
 
     if (const auto *section = dyn_cast<ArraySectionExpr>(curVarExpr)) {
+      dimBaseTy = section->getBaseType();
       if (const Expr *lb = section->getLowerBound())
         lowerBound = emitOpenACCIntExpr(lb);
       else
@@ -130,6 +156,9 @@ CIRGenFunction::getOpenACCDataOperandInfo(const Expr *e) {
       curVarExpr = section->getBase()->IgnoreParenImpCasts();
     } else {
       const auto *subscript = cast<ArraySubscriptExpr>(curVarExpr);
+      // The base of a subscript decays to a pointer, so look through the cast
+      // to get the array type that gives the size of the dimension.
+      dimBaseTy = subscript->getBase()->IgnoreParenImpCasts()->getType();
 
       lowerBound = emitOpenACCIntExpr(subscript->getIdx());
       // Length of an array index is always 1.
@@ -137,8 +166,32 @@ CIRGenFunction::getOpenACCDataOperandInfo(const Expr *e) {
       curVarExpr = subscript->getBase()->IgnoreParenImpCasts();
     }
 
+    // An unknown stride is one.
     bounds.push_back(createBound(*this, this->builder, boundLoc, lowerBound,
-                                 upperBound, extent));
+                                 upperBound, extent,
+                                 strideKnown ? strideConstElements : 1,
+                                 strideKnown ? strideDynElements : nullptr));
+
+    // Compute the stride for the next dimension.
+    if (strideKnown) {
+      if (const auto *arrayTy =
+              getContext().getAsConstantArrayType(dimBaseTy)) {
+        strideConstElements *= arrayTy->getLimitedSize();
+      } else if (const auto *vlaTy =
+                     getContext().getAsVariableArrayType(dimBaseTy)) {
+        mlir::Value vlaSize = vlaSizeMap.lookup(vlaTy->getSizeExpr());
+        if (!vlaSize)
+          strideKnown = false;
+        else if (!strideDynElements)
+          strideDynElements = vlaSize;
+        else
+          strideDynElements =
+              builder.createMul(boundLoc, strideDynElements, vlaSize,
+                                cir::OverflowFlags::NoUnsignedWrap);
+      } else {
+        strideKnown = false;
+      }
+    }
     addBoundType(curVarExpr);
   }
 
