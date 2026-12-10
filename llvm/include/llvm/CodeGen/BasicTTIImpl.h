@@ -3756,7 +3756,7 @@ public:
           TTI::SK_ExtractSubvector, SubTy, Ty, CostKind, {}, NumVecElts, SubTy);
 
       IntrinsicCostAttributes Attrs(IID, SubTy, {SubTy, SubTy}, FMF);
-      MinMaxCost += getIntrinsicInstrCost(Attrs, CostKind);
+      MinMaxCost += thisT()->getIntrinsicInstrCost(Attrs, CostKind);
       Ty = SubTy;
       ++LongVectorCount;
     }
@@ -3771,7 +3771,8 @@ public:
         NumReduxLevels * thisT()->getShuffleCost(TTI::SK_PermuteSingleSrc, Ty,
                                                  Ty, CostKind, {}, 0, Ty);
     IntrinsicCostAttributes Attrs(IID, Ty, {Ty, Ty}, FMF);
-    MinMaxCost += NumReduxLevels * getIntrinsicInstrCost(Attrs, CostKind);
+    MinMaxCost +=
+        NumReduxLevels * thisT()->getIntrinsicInstrCost(Attrs, CostKind);
     // The last min/max should be in vector registers and we counted it above.
     // So just need a single extractelement.
     return ShuffleCost + MinMaxCost +
@@ -3850,7 +3851,7 @@ public:
 
     InstructionCost ExtendCostA = 0;
     if (OpAExtend != TTI::PartialReductionExtendKind::PR_None)
-      ExtendCostA = getCastInstrCost(
+      ExtendCostA = thisT()->getCastInstrCost(
           TTI::getOpcodeForPartialReductionExtendKind(OpAExtend),
           ExtInputVectorType, InputVectorType, TTI::CastContextHint::None,
           CostKind);
@@ -3858,19 +3859,21 @@ public:
     // TODO: add cost of extracting subvectors from the source vector that
     // is to be partially reduced.
     InstructionCost ReductionOpCost =
-        Ratio * getArithmeticInstrCost(Opcode, AccumVectorType, CostKind);
+        Ratio *
+        thisT()->getArithmeticInstrCost(Opcode, AccumVectorType, CostKind);
 
     if (!BinOp)
       return ExtendCostA + ReductionOpCost;
 
     InstructionCost ExtendCostB = 0;
     if (OpBExtend != TTI::PartialReductionExtendKind::PR_None)
-      ExtendCostB = getCastInstrCost(
+      ExtendCostB = thisT()->getCastInstrCost(
           TTI::getOpcodeForPartialReductionExtendKind(OpBExtend),
           ExtInputVectorType, InputVectorType, TTI::CastContextHint::None,
           CostKind);
     return ExtendCostA + ExtendCostB + ReductionOpCost +
-           getArithmeticInstrCost(*BinOp, ExtInputVectorType, CostKind);
+           thisT()->getArithmeticInstrCost(*BinOp, ExtInputVectorType,
+                                           CostKind);
   }
 
   InstructionCost getVectorSplitCost() const { return 1; }
