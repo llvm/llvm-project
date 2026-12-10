@@ -1242,6 +1242,36 @@ func.func @test_resize_unranked_input(%arg0: tensor<*xf32>) -> tensor<1x64x64x8x
 }
 
 // -----
+// CHECK-LABEL: test_resize_dynamic_batch
+func.func @test_resize_dynamic_batch(%input: tensor<?x32x32x8xf32>) -> tensor<1x64x64x?xf32> {
+  %scale = tosa.const_shape values(dense<[4, 2, 4, 2]> : tensor<4xindex>) : () -> !tosa.shape<4>
+  %offset = tosa.const_shape values(dense<[-1, -1]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %border = tosa.const_shape values(dense<[1, 1]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %output = tosa.resize %input, %scale, %offset, %border mode<BILINEAR> : (tensor<?x32x32x8xf32>, !tosa.shape<4>, !tosa.shape<2>, !tosa.shape<2>) -> tensor<1x64x64x?xf32>
+  return %output : tensor<1x64x64x?xf32>
+}
+
+// -----
+// CHECK-LABEL: test_resize_dynamic_channels
+func.func @test_resize_dynamic_channels(%input: tensor<1x32x32x?xf32>) -> tensor<?x64x64x8xf32> {
+  %scale = tosa.const_shape values(dense<[4, 2, 4, 2]> : tensor<4xindex>) : () -> !tosa.shape<4>
+  %offset = tosa.const_shape values(dense<[-1, -1]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %border = tosa.const_shape values(dense<[1, 1]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %output = tosa.resize %input, %scale, %offset, %border mode<BILINEAR> : (tensor<1x32x32x?xf32>, !tosa.shape<4>, !tosa.shape<2>, !tosa.shape<2>) -> tensor<?x64x64x8xf32>
+  return %output : tensor<?x64x64x8xf32>
+}
+
+// -----
+// CHECK-LABEL: test_resize_dynamic_dims
+func.func @test_resize_dynamic_dims(%input: tensor<?x?x?x?xf32>) -> tensor<?x?x?x?xf32> {
+  %scale = tosa.const_shape values(dense<[4, 2, 4, 2]> : tensor<4xindex>) : () -> !tosa.shape<4>
+  %offset = tosa.const_shape values(dense<[-1, -1]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %border = tosa.const_shape values(dense<[1, 1]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %output = tosa.resize %input, %scale, %offset, %border mode<BILINEAR> : (tensor<?x?x?x?xf32>, !tosa.shape<4>, !tosa.shape<2>, !tosa.shape<2>) -> tensor<?x?x?x?xf32>
+  return %output : tensor<?x?x?x?xf32>
+}
+
+// -----
 // CHECK-LABEL: test_resize_enum
 func.func @test_resize_enum(%arg0: tensor<1x32x32x8xf32>) -> tensor<1x64x64x8xf32> {
   %scale = tosa.const_shape values(dense<[4, 2, 4, 2]> : tensor<4xindex>) : () -> !tosa.shape<4>
