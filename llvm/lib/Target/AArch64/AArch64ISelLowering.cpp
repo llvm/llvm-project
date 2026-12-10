@@ -9274,15 +9274,12 @@ static bool shouldPreserveIndexedGlobalBase(SelectionDAG &DAG, SDValue N0,
                                             const AArch64TargetLowering &TLI) {
   const TargetMachine &TM = DAG.getTarget();
   const DataLayout &DL = DAG.getDataLayout();
-  if (N0.getValueType() != MVT::i64 || N0.getOpcode() != ISD::ADD)
+  if (N0.getValueType() != MVT::i64 || N0.getOpcode() != ISD::ADD ||
+      !N0.hasOneUse() || N1.getOpcode() != ISD::SHL)
     return false;
 
   SDValue Global = N0.getOperand(0);
   auto *C = dyn_cast<ConstantSDNode>(N0.getOperand(1));
-  if (!C) {
-    Global = N0.getOperand(1);
-    C = dyn_cast<ConstantSDNode>(N0.getOperand(0));
-  }
   if (!C || Global.getOpcode() != ISD::GlobalAddress || !Global.hasOneUse())
     return false;
 
@@ -9293,6 +9290,7 @@ static bool shouldPreserveIndexedGlobalBase(SelectionDAG &DAG, SDValue N0,
   if (GN->getOffset() < 0 || uint64_t(GN->getOffset()) >= OffsetLimit ||
       C->getAPIntValue().isNegative() || C->isZero())
     return false;
+
   uint64_t OldOffset = uint64_t(GN->getOffset());
   uint64_t ConstantOffset = C->getZExtValue();
   if (ConstantOffset >= OffsetLimit - OldOffset)
@@ -9300,37 +9298,37 @@ static bool shouldPreserveIndexedGlobalBase(SelectionDAG &DAG, SDValue N0,
   // Preserve the global + constant base whenever the other arm is a scaled
   // index.
   SDNode *Address = *N0->user_begin();
-  if (Address->getOpcode() != ISD::ADD || Address->getNumOperands() != 2 ||
+  if (Address->getOpcode() != ISD::ADD ||
       (Address->getOperand(0) != N0 && Address->getOperand(1) != N0))
     return false;
 
   SDValue AddressValue(Address, 0);
   if (!AddressValue.hasOneUse())
     return false;
+
   auto *Load = dyn_cast<LoadSDNode>(*Address->user_begin());
-  if (!Load || Load->getBasePtr() != AddressValue || Load->isVolatile() ||
-      Load->isAtomic())
-    return false;
-  EVT MemVT = Load->getMemoryVT();
-  EVT ResultVT = Load->getValueType(0);
-  if (!((Load->getExtensionType() == ISD::NON_EXTLOAD && ResultVT == MemVT) ||
-        (MemVT == MVT::i32 && ResultVT == MVT::i64 &&
-         (Load->getExtensionType() == ISD::SEXTLOAD ||
-          Load->getExtensionType() == ISD::ZEXTLOAD))))
+  if (!Load || Load->getBasePtr() != AddressValue || !Load->isSimple())
     return false;
 
-  if (N1.getOpcode() != ISD::SHL)
+  EVT MemVT = Load->getMemoryVT();
+  if (MemVT.isScalableVector())
     return false;
+
+  EVT ResultVT = Load->getValueType(0);
+  auto LoadExtensionType = Load->getExtensionType();
+  if (LoadExtensionType == ISD::NON_EXTLOAD && ResultVT != MemVT)
+    return false;
+  if (LoadExtensionType == ISD::EXTLOAD &&
+      !(MemVT == MVT::i32 && ResultVT == MVT::i64))
+    return false;
+
   auto *Shift = dyn_cast<ConstantSDNode>(N1.getOperand(1));
   unsigned Bytes = MemVT.getFixedSizeInBits() / 8;
   if (!Shift || Shift->getZExtValue() != Log2_32(Bytes))
     return false;
+
   SDValue Index = N1.getOperand(0);
   if (Index.getValueType() != MVT::i64 || Index.getOpcode() == ISD::ANY_EXTEND)
-    return false;
-  if ((Index.getOpcode() == ISD::SIGN_EXTEND ||
-       Index.getOpcode() == ISD::ZERO_EXTEND) &&
-      Index.getOperand(0).getValueType() != MVT::i32)
     return false;
 
   TargetLowering::AddrMode AM;
