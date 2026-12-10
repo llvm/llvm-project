@@ -1433,6 +1433,29 @@ bool LoongArchInstrInfo::foldConstantIntoImm(MachineInstr &MI, Register Reg,
     Rk.ChangeToImmediate(C);
     return true;
   };
+  const auto foldRjRkIndexedMemTo = [&](unsigned NewOpc) {
+    MachineOperand &Rj = MI.getOperand(1);
+    MachineOperand &Rk = MI.getOperand(2);
+    assert(Rj.isReg() && Rk.isReg());
+    if (Rj.getReg() == Reg) {
+      // Put Rk into Rj to commute. We can't use commuteInstruction() here
+      // because the LDX and STX family are not commutable in the arithmetic
+      // sense. Their Rj and Rk may behave differently in performance. So we
+      // roll our own poor people's version.
+      Rj.setReg(Rk.getReg());
+      Rj.setSubReg(Rk.getSubReg());
+      Rj.setIsKill(Rk.isKill());
+      Rj.setIsUndef(Rk.isUndef());
+      Rj.setIsInternalRead(Rk.isInternalRead());
+      if (Rk.getReg().isPhysical())
+        Rj.setIsRenamable(Rk.isRenamable());
+    } else if (Rk.getReg() != Reg) {
+      return false;
+    }
+    MI.setDesc(get(NewOpc));
+    Rk.ChangeToImmediate(C);
+    return true;
+  };
   const auto foldRkTo = [&](unsigned NewOpc) {
     MachineOperand &Rk = MI.getOperand(2);
     assert(Rk.isReg());
@@ -1509,79 +1532,79 @@ bool LoongArchInstrInfo::foldConstantIntoImm(MachineInstr &MI, Register Reg,
   case LoongArch::LDX_B:
     if (!isInt<12>(C))
       return false;
-    return foldRkTo(LoongArch::LD_B);
+    return foldRjRkIndexedMemTo(LoongArch::LD_B);
   case LoongArch::LDX_H:
     if (!isInt<12>(C))
       return false;
-    return foldRkTo(LoongArch::LD_H);
+    return foldRjRkIndexedMemTo(LoongArch::LD_H);
   case LoongArch::LDX_W:
     if (!isInt<12>(C))
       return false;
-    return foldRkTo(LoongArch::LD_W);
+    return foldRjRkIndexedMemTo(LoongArch::LD_W);
   case LoongArch::LDX_D:
     if (!isInt<12>(C))
       return false;
-    return foldRkTo(LoongArch::LD_D);
+    return foldRjRkIndexedMemTo(LoongArch::LD_D);
   case LoongArch::LDX_BU:
     if (!isInt<12>(C))
       return false;
-    return foldRkTo(LoongArch::LD_BU);
+    return foldRjRkIndexedMemTo(LoongArch::LD_BU);
   case LoongArch::LDX_HU:
     if (!isInt<12>(C))
       return false;
-    return foldRkTo(LoongArch::LD_HU);
+    return foldRjRkIndexedMemTo(LoongArch::LD_HU);
   case LoongArch::LDX_WU:
     if (!isInt<12>(C))
       return false;
-    return foldRkTo(LoongArch::LD_WU);
+    return foldRjRkIndexedMemTo(LoongArch::LD_WU);
   case LoongArch::STX_B:
     if (!isInt<12>(C))
       return false;
-    return foldRkTo(LoongArch::ST_B);
+    return foldRjRkIndexedMemTo(LoongArch::ST_B);
   case LoongArch::STX_H:
     if (!isInt<12>(C))
       return false;
-    return foldRkTo(LoongArch::ST_H);
+    return foldRjRkIndexedMemTo(LoongArch::ST_H);
   case LoongArch::STX_W:
     if (!isInt<12>(C))
       return false;
-    return foldRkTo(LoongArch::ST_W);
+    return foldRjRkIndexedMemTo(LoongArch::ST_W);
   case LoongArch::STX_D:
     if (!isInt<12>(C))
       return false;
-    return foldRkTo(LoongArch::ST_D);
+    return foldRjRkIndexedMemTo(LoongArch::ST_D);
   case LoongArch::FLDX_S:
     if (!isInt<12>(C))
       return false;
-    return foldRkTo(LoongArch::FLD_S);
+    return foldRjRkIndexedMemTo(LoongArch::FLD_S);
   case LoongArch::FLDX_D:
     if (!isInt<12>(C))
       return false;
-    return foldRkTo(LoongArch::FLD_D);
+    return foldRjRkIndexedMemTo(LoongArch::FLD_D);
   case LoongArch::FSTX_S:
     if (!isInt<12>(C))
       return false;
-    return foldRkTo(LoongArch::FST_S);
+    return foldRjRkIndexedMemTo(LoongArch::FST_S);
   case LoongArch::FSTX_D:
     if (!isInt<12>(C))
       return false;
-    return foldRkTo(LoongArch::FST_D);
+    return foldRjRkIndexedMemTo(LoongArch::FST_D);
   case LoongArch::VLDX:
     if (!isInt<12>(C))
       return false;
-    return foldRkTo(LoongArch::VLD);
+    return foldRjRkIndexedMemTo(LoongArch::VLD);
   case LoongArch::VSTX:
     if (!isInt<12>(C))
       return false;
-    return foldRkTo(LoongArch::VST);
+    return foldRjRkIndexedMemTo(LoongArch::VST);
   case LoongArch::XVLDX:
     if (!isInt<12>(C))
       return false;
-    return foldRkTo(LoongArch::XVLD);
+    return foldRjRkIndexedMemTo(LoongArch::XVLD);
   case LoongArch::XVSTX:
     if (!isInt<12>(C))
       return false;
-    return foldRkTo(LoongArch::XVST);
+    return foldRjRkIndexedMemTo(LoongArch::XVST);
   }
 }
 
@@ -1592,11 +1615,9 @@ bool LoongArchInstrInfo::foldImmediate(MachineInstr &UseMI, MachineInstr &DefMI,
   if (!getConstValDefinedInReg(DefMI, Reg, C))
     return false;
 
-  bool Folded;
+  bool Folded = foldConstantIntoImm(UseMI, Reg, C);
   if (C == 0)
-    Folded = foldZeroIntoR0(UseMI, Reg);
-  else
-    Folded = foldConstantIntoImm(UseMI, Reg, C);
+    Folded |= foldZeroIntoR0(UseMI, Reg);
   if (!Folded)
     return false;
 
