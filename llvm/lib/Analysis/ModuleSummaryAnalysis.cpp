@@ -478,14 +478,11 @@ static void computeFunctionSummary(
         // to CallGraphEdges to reflect the references from the metadata, and
         // to enable importing for subsequent indirect call promotion and
         // inlining.
-        if (auto *MD = I.getMetadata(LLVMContext::MD_callees)) {
-          for (const auto &Op : MD->operands()) {
-            Function *Callee = mdconst::extract_or_null<Function>(Op);
-            if (Callee)
-              CallGraphEdges[Index.getOrInsertValueInfo(Callee)]
-                  .setHasIndirectCall(true);
-          }
-        }
+        SmallVector<Function *, 4> Callees;
+        if (CB->getCalleesMetadata(Callees))
+          for (Function *Callee : Callees)
+            CallGraphEdges[Index.getOrInsertValueInfo(Callee)]
+                .setHasIndirectCall(true);
 
         CandidateProfileData =
             ICallAnalysis.getPromotionCandidatesForInstruction(
@@ -691,14 +688,11 @@ static void computeFunctionSummary(
   // in sync with the ThinLTO backend handling.
   if (IsThinLTO) {
     for (const BasicBlock &BB : F) {
-      for (const Instruction &I : BB) {
-        const auto *CB = dyn_cast<CallBase>(&I);
-        if (!CB)
-          continue;
+      for (const auto &CB : make_isa_range<CallBase>(BB)) {
         // We already checked these above.
-        if (CallsThatMayHaveMemprofSummary.count(CB))
+        if (CallsThatMayHaveMemprofSummary.count(&CB))
           continue;
-        assert(!mayHaveMemprofSummary(CB));
+        assert(!mayHaveMemprofSummary(&CB));
       }
     }
   }

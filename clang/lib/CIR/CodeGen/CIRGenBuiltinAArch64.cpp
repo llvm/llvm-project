@@ -582,6 +582,14 @@ emitCommonNeonSISDBuiltinExpr(CIRGenFunction &cgf,
   case NEON::BI__builtin_neon_vqshlub_n_s8:
   case NEON::BI__builtin_neon_vqshluh_n_s16:
   case NEON::BI__builtin_neon_vqshlus_n_s32:
+  case NEON::BI__builtin_neon_vqabsb_s8:
+  case NEON::BI__builtin_neon_vqabsh_s16:
+  case NEON::BI__builtin_neon_vqabss_s32:
+  case NEON::BI__builtin_neon_vqabsd_s64:
+  case NEON::BI__builtin_neon_vqnegb_s8:
+  case NEON::BI__builtin_neon_vqnegh_s16:
+  case NEON::BI__builtin_neon_vqnegs_s32:
+  case NEON::BI__builtin_neon_vqnegd_s64:
     break;
   }
 
@@ -933,12 +941,19 @@ static mlir::Value emitCommonNeonBuiltinExpr(
   }
   case NEON::BI__builtin_neon_vpadd_v:
   case NEON::BI__builtin_neon_vpaddq_v:
-  case NEON::BI__builtin_neon_vabs_v:
-  case NEON::BI__builtin_neon_vabsq_v:
     cgf.cgm.errorNYI(expr->getSourceRange(),
                      std::string("unimplemented AArch64 builtin call: ") +
                          ctx.BuiltinInfo.getName(builtinID));
     return mlir::Value{};
+  case NEON::BI__builtin_neon_vabs_v:
+  case NEON::BI__builtin_neon_vabsq_v:
+    if (floating)
+      return emitNeonCallToOp<cir::FAbsOp>(cgf.cgm, cgf.getBuilder(), {ty}, ops,
+                                           std::nullopt, ty, loc);
+    return emitNeonCall(cgf.cgm, cgf.getBuilder(), {ty}, ops,
+                        getLLVMIntrNameNoPrefix(
+                            static_cast<llvm::Intrinsic::ID>(llvmIntrinsic)),
+                        ty, loc);
   case NEON::BI__builtin_neon_vadd_v:
   case NEON::BI__builtin_neon_vaddq_v: {
     unsigned numBytes = (builtinID == NEON::BI__builtin_neon_vaddq_v) ? 16 : 8;
@@ -1472,7 +1487,15 @@ static mlir::Value emitCommonNeonBuiltinExpr(
   case NEON::BI__builtin_neon_vraddhn_v:
   case NEON::BI__builtin_neon_vrsubhn_v:
   case NEON::BI__builtin_neon_vqshl_v:
-  case NEON::BI__builtin_neon_vqshlq_v: {
+  case NEON::BI__builtin_neon_vqshlq_v:
+  case NEON::BI__builtin_neon_vcls_v:
+  case NEON::BI__builtin_neon_vclsq_v:
+  case NEON::BI__builtin_neon_vcnt_v:
+  case NEON::BI__builtin_neon_vcntq_v:
+  case NEON::BI__builtin_neon_vqabs_v:
+  case NEON::BI__builtin_neon_vqabsq_v:
+  case NEON::BI__builtin_neon_vqneg_v:
+  case NEON::BI__builtin_neon_vqnegq_v: {
     // Pick the signed/unsigned intrinsic when the builtin has both
     // (UnsignedAlts); otherwise there is a single intrinsic.
     unsigned intrinsic =
@@ -1483,10 +1506,10 @@ static mlir::Value emitCommonNeonBuiltinExpr(
     cir::VectorType argTy =
         deriveNeonBinaryArgType(cgf.getBuilder(), modifier, vTy);
 
-    mlir::Value result =
-        emitNeonCall(cgf.getCIRGenModule(), cgf.getBuilder(),
-                     /*argTypes=*/{argTy, argTy}, ops, llvmIntrName,
-                     /*funcResTy=*/vTy, loc);
+    mlir::Value result = emitNeonCall(
+        cgf.getCIRGenModule(), cgf.getBuilder(),
+        /*argTypes=*/llvm::SmallVector<mlir::Type>(ops.size(), argTy), ops,
+        llvmIntrName, /*funcResTy=*/vTy, loc);
     mlir::Type resultType = cgf.convertType(expr->getType());
     return cgf.getBuilder().createBitcast(result, resultType);
   }

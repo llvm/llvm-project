@@ -655,7 +655,7 @@ namespace BrokenContinueLabel {
   bar: {} // all-note {{here}}
   bar: // all-error {{redefinition of label 'bar'}}
     for (;;) {
-      continue bar; // all-error {{only supported in C2y}}
+      continue bar; // all-warning {{named 'continue' statement is a C++2d extension}}
     }
     return 0;
   }

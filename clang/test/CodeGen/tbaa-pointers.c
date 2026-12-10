@@ -215,7 +215,7 @@ struct S2 {
 // DISABLE-NEXT:    [[PTR_ADDR:%.*]] = alloca ptr, align 8
 // DISABLE-NEXT:    store ptr [[PTR]], ptr [[PTR_ADDR]], align 8, !tbaa [[TBAA6]]
 // DISABLE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8, !tbaa [[TBAA6]]
-// DISABLE-NEXT:    [[S:%.*]] = getelementptr inbounds nuw [[STRUCT_S2:%.*]], ptr [[TMP0]], i32 0, i32 0
+// DISABLE-NEXT:    [[S:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // DISABLE-NEXT:    store ptr null, ptr [[S]], align 8, !tbaa [[TBAA8:![0-9]+]]
 // DISABLE-NEXT:    ret void
 //
@@ -225,7 +225,7 @@ struct S2 {
 // DEFAULT-NEXT:    [[PTR_ADDR:%.*]] = alloca ptr, align 8
 // DEFAULT-NEXT:    store ptr [[PTR]], ptr [[PTR_ADDR]], align 8, !tbaa [[TBAA28:![0-9]+]]
 // DEFAULT-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8, !tbaa [[TBAA28]]
-// DEFAULT-NEXT:    [[S:%.*]] = getelementptr inbounds nuw [[STRUCT_S2:%.*]], ptr [[TMP0]], i32 0, i32 0
+// DEFAULT-NEXT:    [[S:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // DEFAULT-NEXT:    store ptr null, ptr [[S]], align 8, !tbaa [[TBAA30:![0-9]+]]
 // DEFAULT-NEXT:    ret void
 //
@@ -249,8 +249,8 @@ void p2struct2(struct S2 *ptr) {
 // DISABLE-NEXT:    [[TMP3:%.*]] = load i32, ptr [[IDX_ADDR]], align 4, !tbaa [[TBAA10]]
 // DISABLE-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP3]] to i64
 // DISABLE-NEXT:    [[TMP4:%.*]] = mul nsw i64 [[IDXPROM]], [[TMP1]]
-// DISABLE-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP2]], i64 [[TMP4]]
-// DISABLE-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[ARRAYIDX]], i64 0
+// DISABLE-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP2]], i64 [[TMP4]]
+// DISABLE-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[ARRAYIDX]], i64 0
 // DISABLE-NEXT:    store i32 0, ptr [[ARRAYIDX1]], align 4, !tbaa [[TBAA10]]
 // DISABLE-NEXT:    ret void
 //
@@ -269,8 +269,8 @@ void p2struct2(struct S2 *ptr) {
 // DEFAULT-NEXT:    [[TMP3:%.*]] = load i32, ptr [[IDX_ADDR]], align 4, !tbaa [[TBAA32]]
 // DEFAULT-NEXT:    [[IDXPROM:%.*]] = sext i32 [[TMP3]] to i64
 // DEFAULT-NEXT:    [[TMP4:%.*]] = mul nsw i64 [[IDXPROM]], [[TMP1]]
-// DEFAULT-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP2]], i64 [[TMP4]]
-// DEFAULT-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[ARRAYIDX]], i64 0
+// DEFAULT-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP2]], i64 [[TMP4]]
+// DEFAULT-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[ARRAYIDX]], i64 0
 // DEFAULT-NEXT:    store i32 0, ptr [[ARRAYIDX1]], align 4, !tbaa [[TBAA32]]
 // DEFAULT-NEXT:    ret void
 //
@@ -289,7 +289,7 @@ typedef struct {
 // DISABLE-NEXT:    [[PTR_ADDR:%.*]] = alloca ptr, align 8
 // DISABLE-NEXT:    store ptr [[PTR]], ptr [[PTR_ADDR]], align 8, !tbaa [[TBAA6]]
 // DISABLE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8, !tbaa [[TBAA6]]
-// DISABLE-NEXT:    [[I1:%.*]] = getelementptr inbounds nuw [[STRUCT_TYPEDEFS:%.*]], ptr [[TMP0]], i32 0, i32 0
+// DISABLE-NEXT:    [[I1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // DISABLE-NEXT:    store i32 0, ptr [[I1]], align 4, !tbaa [[TBAA11:![0-9]+]]
 // DISABLE-NEXT:    ret void
 //
@@ -299,7 +299,7 @@ typedef struct {
 // DEFAULT-NEXT:    [[PTR_ADDR:%.*]] = alloca ptr, align 8
 // DEFAULT-NEXT:    store ptr [[PTR]], ptr [[PTR_ADDR]], align 8, !tbaa [[TBAA33:![0-9]+]]
 // DEFAULT-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8, !tbaa [[TBAA33]]
-// DEFAULT-NEXT:    [[I1:%.*]] = getelementptr inbounds nuw [[STRUCT_TYPEDEFS:%.*]], ptr [[TMP0]], i32 0, i32 0
+// DEFAULT-NEXT:    [[I1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 0
 // DEFAULT-NEXT:    store i32 0, ptr [[I1]], align 4, !tbaa [[TBAA34:![0-9]+]]
 // DEFAULT-NEXT:    ret void
 //
