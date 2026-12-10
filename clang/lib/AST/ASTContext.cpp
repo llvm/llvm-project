@@ -4762,13 +4762,25 @@ void ASTContext::collectLifetimeArgs(QualType T,
         T = BT->getPointeeType();
         continue;
       }
-      // A class type: its written arguments, padded with Unbound for any
-      // parameters left unspecified. Template arguments are not walked.
-      Args.append(Written.begin(), Written.end());
+      // A class type: its written arguments, then what it has without them
+      // for any parameters left unspecified.
+      SmallVector<LifetimeArg, 4> Defaults;
       if (const auto *RD = Inner->getAsCXXRecordDecl())
-        if (auto Params = getClassLifetimeParams(RD))
-          for (size_t I = Written.size(); I < Params->size(); ++I)
-            Args.push_back(LifetimeArg::getUnbound());
+        collectClassLifetimeDefaults(RD, findTemplateSpecialization(Inner),
+                                     Defaults);
+      Args.append(Written.begin(), Written.end());
+      for (size_t I = Written.size(); I < Defaults.size(); ++I)
+        Args.push_back(Defaults[I]);
+      return;
+    }
+    // A class template specialization as written: lifetimes on its template
+    // arguments are hoisted onto its invented lifetime parameters.
+    // An alias template specialization is looked through to the type it
+    // aliases, whose template arguments are the ones to hoist from.
+    if (const auto *TST = dyn_cast<TemplateSpecializationType>(T.getTypePtr());
+        TST && !TST->isDependentType() && !TST->isTypeAlias()) {
+      if (const auto *RD = TST->getAsCXXRecordDecl())
+        collectClassLifetimeDefaults(RD, TST, Args);
       return;
     }
     QualType Desugared = T.getSingleStepDesugaredType(*this);
@@ -4800,10 +4812,125 @@ void ASTContext::collectLifetimeArgs(QualType T,
       continue;
     }
     if (const auto *RD = Ty->getAsCXXRecordDecl())
-      if (auto Params = getClassLifetimeParams(RD))
-        Args.append(Params->size(), LifetimeArg::getUnbound());
+      collectClassLifetimeDefaults(RD, nullptr, Args);
     // Function types carry their own lifetime parameterization.
     return;
+  }
+}
+
+/// The class template specialization type that \p T spells, looking through
+/// sugar, or null.
+static const TemplateSpecializationType *
+findTemplateSpecialization(const ASTContext &Ctx, QualType T) {
+  while (true) {
+    if (const auto *TST = dyn_cast<TemplateSpecializationType>(T.getTypePtr());
+        TST && !TST->isTypeAlias())
+      return TST;
+    QualType Desugared = T.getSingleStepDesugaredType(Ctx);
+    if (Desugared == T)
+      return nullptr;
+    T = Desugared;
+  }
+}
+
+const TemplateSpecializationType *
+ASTContext::findTemplateSpecialization(QualType T) const {
+  return ::findTemplateSpecialization(*this, T);
+}
+
+unsigned ASTContext::getNumClassLifetimeParams(const CXXRecordDecl *RD) const {
+  // Without borrow types or classes with lifetime parameters, no class has
+  // lifetime parameters. This keeps ordinary C++ code off the paths below.
+  if (BorrowTypes.empty() && SafeCxxClassLifetimeParams.empty())
+    return 0;
+  unsigned Num = 0;
+  if (auto Named = getClassLifetimeParams(RD))
+    Num = Named->size();
+  const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
+  if (!Spec)
+    return Num;
+  auto It = SafeCxxInventedClassLifetimes.find(Spec);
+  if (It != SafeCxxInventedClassLifetimes.end())
+    return Num + It->second;
+  unsigned Invented = 0;
+  SmallVector<LifetimeArg, 4> Scratch;
+  auto Count = [&](const TemplateArgument &Arg) {
+    if (Arg.getKind() != TemplateArgument::Type)
+      return;
+    Scratch.clear();
+    collectLifetimeArgs(Arg.getAsType().getCanonicalType(), Scratch);
+    Invented += Scratch.size();
+  };
+  for (const TemplateArgument &Arg : Spec->getTemplateArgs().asArray()) {
+    if (Arg.getKind() == TemplateArgument::Pack)
+      for (const TemplateArgument &P : Arg.pack_elements())
+        Count(P);
+    else
+      Count(Arg);
+  }
+  SafeCxxInventedClassLifetimes[Spec] = Invented;
+  return Num + Invented;
+}
+
+void ASTContext::collectClassLifetimeDefaults(
+    const CXXRecordDecl *RD, const TemplateSpecializationType *TST,
+    SmallVectorImpl<LifetimeArg> &Args) const {
+  // Without written template arguments, or without invented lifetimes to
+  // hoist onto, every lifetime is unbound; the count is cached per
+  // specialization. Returning here keeps the walk over written arguments,
+  // which are sugared and not cached, off ordinary template code: nested
+  // specializations would otherwise be visited once per path to them.
+  unsigned Total = getNumClassLifetimeParams(RD);
+  unsigned NumNamed = 0;
+  if (auto Named = getClassLifetimeParams(RD))
+    NumNamed = Named->size();
+  const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
+  if (!TST || !Spec || Total == NumNamed) {
+    Args.append(Total, LifetimeArg::getUnbound());
+    return;
+  }
+  Args.append(NumNamed, LifetimeArg::getUnbound());
+
+  // The template arguments as written, with packs flattened. Default
+  // arguments aren't written, so their lifetimes are unbound.
+  SmallVector<QualType, 4> WrittenTypes;
+  for (const TemplateArgument &Arg : TST->template_arguments()) {
+    if (Arg.getKind() == TemplateArgument::Pack) {
+      for (const TemplateArgument &P : Arg.pack_elements())
+        WrittenTypes.push_back(P.getKind() == TemplateArgument::Type
+                                   ? P.getAsType()
+                                   : QualType());
+    } else {
+      WrittenTypes.push_back(Arg.getKind() == TemplateArgument::Type
+                                 ? Arg.getAsType()
+                                 : QualType());
+    }
+  }
+
+  unsigned Position = 0;
+  SmallVector<LifetimeArg, 4> Canonical, Written;
+  auto Add = [&](const TemplateArgument &Arg) {
+    unsigned I = Position++;
+    if (Arg.getKind() != TemplateArgument::Type)
+      return;
+    Canonical.clear();
+    collectLifetimeArgs(Arg.getAsType().getCanonicalType(), Canonical);
+    if (Canonical.empty())
+      return;
+    Written.clear();
+    if (I < WrittenTypes.size() && !WrittenTypes[I].isNull())
+      collectLifetimeArgs(WrittenTypes[I], Written);
+    if (Written.size() == Canonical.size())
+      Args.append(Written.begin(), Written.end());
+    else
+      Args.append(Canonical.size(), LifetimeArg::getUnbound());
+  };
+  for (const TemplateArgument &Arg : Spec->getTemplateArgs().asArray()) {
+    if (Arg.getKind() == TemplateArgument::Pack)
+      for (const TemplateArgument &P : Arg.pack_elements())
+        Add(P);
+    else
+      Add(Arg);
   }
 }
 

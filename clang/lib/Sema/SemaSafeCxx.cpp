@@ -20,6 +20,7 @@
 #include "clang/AST/StmtCXX.h"
 #include "clang/Basic/DiagnosticSema.h"
 #include "clang/Sema/Sema.h"
+#include "llvm/ADT/BitVector.h"
 
 using namespace clang;
 
@@ -767,17 +768,19 @@ QualType Sema::BuildLifetimeBoundType(QualType T,
         return T;
       }
     } else {
+      // A class has its named lifetime parameters and, if it is a class
+      // template specialization, the ones it invents for its template
+      // arguments.
       const CXXRecordDecl *RD = T->getAsCXXRecordDecl();
-      std::optional<ArrayRef<const IdentifierInfo *>> Params;
-      if (RD)
-        Params = Context.getClassLifetimeParams(RD);
-      if (!Params) {
+      bool Declared = RD && Context.getClassLifetimeParams(RD);
+      unsigned NumParams = RD ? Context.getNumClassLifetimeParams(RD) : 0;
+      if (!Declared && NumParams == 0) {
         Diag(Loc, diag::err_lifetime_args_on_type) << T;
         return T;
       }
-      if (Args.size() > Params->size()) {
-        Diag(Args[Params->size()].SlashLoc, diag::err_lifetime_args_too_many)
-            << /*class*/ 1 << T << unsigned(Params->size());
+      if (Args.size() > NumParams) {
+        Diag(Args[NumParams].SlashLoc, diag::err_lifetime_args_too_many)
+            << /*class*/ 1 << T << NumParams;
         return T;
       }
     }
@@ -801,6 +804,43 @@ Sema::BuildFunctionLifetimeInfo(const ParsedLifetimeParams *Params,
   if (ReturnElisionFailed)
     DiagnoseReturnLifetimeElision(Info, Loc);
   return Info;
+}
+
+void Sema::CheckClassLifetimeParamsUsed(const CXXRecordDecl *RD) {
+  // Only the declaration that has the lifetime-parameter-list is checked;
+  // instantiations repeat the pattern's members.
+  if (RD->isInvalidDecl() || RD->getTemplateInstantiationPattern())
+    return;
+  std::optional<ArrayRef<const IdentifierInfo *>> Names =
+      Context.getClassLifetimeParams(RD);
+  if (!Names || Names->empty())
+    return;
+
+  llvm::BitVector Used(Names->size());
+  SmallVector<LifetimeArg, 8> Args;
+  auto Mark = [&](ArrayRef<LifetimeArg> Uses) {
+    for (LifetimeArg Arg : Uses)
+      if (Arg.getKind() == LifetimeArg::ClassParam &&
+          Arg.getIndex() < Names->size())
+        Used.set(Arg.getIndex());
+  };
+  for (const FieldDecl *Field : RD->fields()) {
+    Args.clear();
+    Context.collectLifetimeArgs(Field->getType(), Args);
+    Mark(Args);
+    // A pointer to a function whose signature names the class's lifetimes.
+    QualType Pointee = Field->getType();
+    while (const Type *Ptr = Pointee->getAs<PointerType>())
+      Pointee = Ptr->getPointeeType();
+    if (const auto *FPT = Pointee->getAs<FunctionProtoType>())
+      if (const FunctionLifetimeInfo *Info = FPT->getLifetimeInfo())
+        Mark(Info->getArgs());
+  }
+
+  for (unsigned I = 0; I != Names->size(); ++I)
+    if (!Used.test(I))
+      Diag(RD->getLocation(), diag::err_class_lifetime_unused)
+          << (*Names)[I]->getName() << RD;
 }
 
 void Sema::DiagnoseReturnLifetimeElision(const FunctionLifetimeInfo *Info,

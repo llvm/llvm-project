@@ -15774,6 +15774,10 @@ public:
                             QualType ResultType, ArrayRef<QualType> ParamTypes,
                             SourceLocation Loc);
 
+  /// Diagnose each named lifetime parameter of the class \p RD, just
+  /// defined, that no non-static data member uses.
+  void CheckClassLifetimeParamsUsed(const CXXRecordDecl *RD);
+
   /// Diagnose at \p Loc a return type with unbound lifetimes in a function
   /// type with parameterization \p Info, which doesn't have exactly one
   /// lifetime parameter to elide them to.

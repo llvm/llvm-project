@@ -1492,6 +1492,24 @@ private:
   llvm::DenseMap<const CXXRecordDecl *, ArrayRef<const IdentifierInfo *>>
       SafeCxxClassLifetimeParams;
 
+  /// Safe C++: the number of lifetime parameters each class template
+  /// specialization invents for its template arguments.
+  mutable llvm::DenseMap<const CXXRecordDecl *, unsigned>
+      SafeCxxInventedClassLifetimes;
+
+  /// Safe C++: append the lifetime arguments of the class type \p RD with no
+  /// written lifetime arguments: Unbound for each named parameter, then for
+  /// each invented one the lifetime argument written on the template argument
+  /// in \p TST (if any), or Unbound.
+  void collectClassLifetimeDefaults(const CXXRecordDecl *RD,
+                                    const TemplateSpecializationType *TST,
+                                    SmallVectorImpl<LifetimeArg> &Args) const;
+
+  /// The class template specialization type that \p T spells, looking
+  /// through sugar, or null.
+  const TemplateSpecializationType *
+  findTemplateSpecialization(QualType T) const;
+
 public:
   /// Safe C++: record the lifetime parameters of class \p RD.
   void setClassLifetimeParams(const CXXRecordDecl *RD,
@@ -1502,6 +1520,13 @@ public:
   /// declaration that has them. Null if \p RD has no lifetime-parameter-list.
   std::optional<ArrayRef<const IdentifierInfo *>>
   getClassLifetimeParams(const CXXRecordDecl *RD) const;
+
+  /// Safe C++: the number of lifetime parameters of class \p RD: its named
+  /// ones, then, for a class template specialization, one invented template
+  /// lifetime parameter per lifetime binder of each type template argument,
+  /// in order. Lifetimes written on template arguments are not part of the
+  /// specialization: they are lifetime arguments for the invented parameters.
+  unsigned getNumClassLifetimeParams(const CXXRecordDecl *RD) const;
 
   /// Safe C++: append the lifetime arguments on \p T to \p Args, in the order
   /// described for FunctionLifetimeInfo.
