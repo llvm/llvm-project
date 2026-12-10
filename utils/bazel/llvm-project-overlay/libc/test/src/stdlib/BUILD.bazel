@@ -240,8 +240,10 @@ libc_test(
     name = "strfroml_test",
     srcs = ["strfroml_test.cpp"],
     deps = [
+        "//libc/src/__support:sign",
         "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/macros/properties:architectures",
+        "//libc/src/__support/macros/properties:types",
         "//libc/src/stdlib:strfroml",
     ],
 )

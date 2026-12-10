@@ -1,9 +1,14 @@
-//===-- Unittests for strstr ----------------------------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Unittests for strstr.
+///
 //===----------------------------------------------------------------------===//
 
 #include "src/string/strstr.h"
@@ -111,4 +116,32 @@ TEST(LlvmLibcStrStrTest, MorphedNeedle) {
   ASSERT_STREQ(LIBC_NAMESPACE::strstr(haystack, "tome"), nullptr);
   ASSERT_STREQ(LIBC_NAMESPACE::strstr(haystack, "tire"), nullptr);
   ASSERT_STREQ(LIBC_NAMESPACE::strstr(haystack, "timo"), nullptr);
+}
+
+TEST(LlvmLibcStrStrTest, PeriodicAndOverlappingNeedles) {
+  EXPECT_STREQ(LIBC_NAMESPACE::strstr("bbababab", "ababab"), "ababab");
+  EXPECT_STREQ(LIBC_NAMESPACE::strstr("bbababacababab", "ababab"), "ababab");
+  EXPECT_EQ(LIBC_NAMESPACE::strstr("bbababac", "ababab"), nullptr);
+  EXPECT_STREQ(LIBC_NAMESPACE::strstr("bbababababxyz", "ababab"),
+               "ababababxyz");
+  EXPECT_STREQ(LIBC_NAMESPACE::strstr("xxabaaabaaab", "aaabaaab"), "aaabaaab");
+  EXPECT_STREQ(LIBC_NAMESPACE::strstr("xbabcababcab", "ababcab"), "ababcab");
+  EXPECT_STREQ(LIBC_NAMESPACE::strstr("xbabcababcabxyz", "ababcab"),
+               "ababcabxyz");
+  EXPECT_STREQ(LIBC_NAMESPACE::strstr("xaaaabaaaa", "baaaa"), "baaaa");
+  EXPECT_STREQ(LIBC_NAMESPACE::strstr("aaaaaaaaab", "aaaab"), "aaaab");
+  EXPECT_EQ(LIBC_NAMESPACE::strstr("aaaaaaaaaa", "aaaab"), nullptr);
+}
+
+TEST(LlvmLibcStrStrTest, SingleCharacterAtNonZeroOffset) {
+  EXPECT_STREQ(LIBC_NAMESPACE::strstr("abcdef", "d"), "def");
+  EXPECT_STREQ(LIBC_NAMESPACE::strstr("abcdef", "f"), "f");
+  EXPECT_EQ(LIBC_NAMESPACE::strstr("abcdef", "z"), nullptr);
+}
+
+TEST(LlvmLibcStrStrTest, HighBitCharacters) {
+  constexpr char haystack[] = "\x80\xff\x7f\x80\xff\x81";
+  constexpr char needle[] = "\x80\xff\x81";
+  EXPECT_EQ(static_cast<const char *>(LIBC_NAMESPACE::strstr(haystack, needle)),
+            haystack + 3);
 }

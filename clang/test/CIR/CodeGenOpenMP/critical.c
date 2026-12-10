@@ -4,6 +4,12 @@
 // RUN: FileCheck --input-file=%t-cir.ll %s --check-prefixes=LLVM-CIR,LLVM
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenmp -emit-llvm %s -o %t.ll
 // RUN: FileCheck --input-file=%t.ll %s --check-prefixes=OGCG,LLVM
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenmp -fclangir -O2 -emit-cir %s -o %t-O2.cir
+// RUN: FileCheck --input-file=%t-O2.cir %s --check-prefix=CIR-O2
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenmp -fclangir -O2 -disable-llvm-passes -emit-llvm %s -o %t-cir-O2.ll
+// RUN: FileCheck --input-file=%t-cir-O2.ll %s --check-prefixes=LLVM-CIR,LLVM
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenmp -O2 -disable-llvm-passes -emit-llvm %s -o %t-O2.ll
+// RUN: FileCheck --input-file=%t-O2.ll %s --check-prefixes=OGCG,LLVM
 
 // C++-specific cases (lambdas, references, templates) are in critical.cpp.
 
@@ -148,6 +154,18 @@ void target_parallel_critical(void) {
 // CIR:           cir.alloca "tmp"
 // CIR:           omp.terminator
 // CIR:         }
+
+// CIR-O2-LABEL: cir.func {{.*}}@local_var(
+// CIR-O2:         omp.critical {
+// CIR-O2-NEXT:      %[[TMP:.*]] = cir.alloca "tmp"
+// CIR-O2-NEXT:      cir.lifetime.start %[[TMP]]
+// CIR-O2-NEXT:      cir.cleanup.scope {
+// CIR-O2:           } cleanup normal {
+// CIR-O2-NEXT:        cir.lifetime.end %[[TMP]]
+// CIR-O2-NEXT:        cir.yield
+// CIR-O2-NEXT:      }
+// CIR-O2-NEXT:      omp.terminator
+// CIR-O2-NEXT:    }
 
 // CIR-LABEL: cir.func {{.*}}@in_parallel(
 // CIR:         omp.parallel {

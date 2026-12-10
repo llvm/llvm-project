@@ -13,9 +13,9 @@ consteval Agg is_const(...) {
 // CHECK-NEXT:  entry:
 // CHECK-NEXT:    [[B:%.*]] = alloca i64, align 8
 // CHECK-NEXT:    [[REF_TMP:%.*]] = alloca [[STRUCT_AGG:%.*]], align 8
-// CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw [[STRUCT_AGG]], ptr [[REF_TMP]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 0
 // CHECK-NEXT:    store i32 5, ptr [[TMP0]], align 8
-// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw [[STRUCT_AGG]], ptr [[REF_TMP]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 8
 // CHECK-NEXT:    store i64 19, ptr [[TMP1]], align 8
 // CHECK-NEXT:    store i64 19, ptr [[B]], align 8
 // CHECK-NEXT:    [[TMP2:%.*]] = load i64, ptr [[B]], align 8

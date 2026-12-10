@@ -18,6 +18,7 @@
 #include "clang/Basic/Specifiers.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/Support/JSON.h"
+#include "llvm/Support/Parallel.h"
 
 using namespace llvm;
 using namespace llvm::json;
@@ -1035,19 +1036,31 @@ Error JSONGenerator::generateDocumentation(StringRef RootDir,
       return Err;
   }
 
+  // Compute all contexts up front so the file I/O below can run concurrently
+  // without racing on the map.
+  SmallVector<const StringMapEntry<std::vector<Info *>> *, 0> FileGroups;
+  FileGroups.reserve(FileToInfos.size());
   for (const auto &Group : FileToInfos) {
-    std::error_code FileErr;
-    raw_fd_ostream InfoOS(Group.getKey(), FileErr, sys::fs::OF_Text);
-    if (FileErr)
-      return createFileError("cannot open file " + Group.getKey(), FileErr);
-
-    for (const auto &Info : Group.getValue()) {
+    FileGroups.push_back(&Group);
+    for (auto *Info : Group.getValue())
       if (Info->IT == InfoType::IT_record || Info->IT == InfoType::IT_namespace)
         serializeContexts(Info, Infos);
-      if (Error Err = generateDocForInfo(Info, InfoOS, CDCtx))
-        return Err;
-    }
   }
+
+  // Each output file is independent, so write them in parallel.
+  if (Error Err = llvm::parallelForEachError(
+          FileGroups, [&](const auto *Group) -> Error {
+            std::error_code FileErr;
+            raw_fd_ostream InfoOS(Group->getKey(), FileErr, sys::fs::OF_Text);
+            if (FileErr)
+              return createFileError("cannot open file " + Group->getKey(),
+                                     FileErr);
+            for (auto *Info : Group->getValue())
+              if (Error Err = generateDocForInfo(Info, InfoOS, CDCtx))
+                return Err;
+            return Error::success();
+          }))
+    return Err;
 
   return serializeIndex(RootDir);
 }

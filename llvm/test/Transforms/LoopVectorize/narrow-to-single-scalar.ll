@@ -403,15 +403,14 @@ define i32 @narrow_select_used_by_extract_lane(ptr noalias %src) {
 ; VF4IC1:       [[VECTOR_PH]]:
 ; VF4IC1-NEXT:    [[TMP0:%.*]] = load i32, ptr [[SRC]], align 4
 ; VF4IC1-NEXT:    [[TMP1:%.*]] = icmp eq i32 [[TMP0]], 0
-; VF4IC1-NEXT:    [[TMP2:%.*]] = select i1 [[TMP1]], <4 x i32> zeroinitializer, <4 x i32> splat (i32 2)
+; VF4IC1-NEXT:    [[TMP2:%.*]] = select i1 [[TMP1]], i32 0, i32 2
 ; VF4IC1-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; VF4IC1:       [[VECTOR_BODY]]:
 ; VF4IC1-NEXT:    br label %[[MIDDLE_BLOCK:.*]]
 ; VF4IC1:       [[MIDDLE_BLOCK]]:
-; VF4IC1-NEXT:    [[TMP3:%.*]] = extractelement <4 x i32> [[TMP2]], i64 0
 ; VF4IC1-NEXT:    br label %[[EXIT:.*]]
 ; VF4IC1:       [[EXIT]]:
-; VF4IC1-NEXT:    ret i32 [[TMP3]]
+; VF4IC1-NEXT:    ret i32 [[TMP2]]
 ;
 ; VF2IC2-LABEL: define i32 @narrow_select_used_by_extract_lane(
 ; VF2IC2-SAME: ptr noalias [[SRC:%.*]]) {
@@ -420,15 +419,14 @@ define i32 @narrow_select_used_by_extract_lane(ptr noalias %src) {
 ; VF2IC2:       [[VECTOR_PH]]:
 ; VF2IC2-NEXT:    [[TMP0:%.*]] = load i32, ptr [[SRC]], align 4
 ; VF2IC2-NEXT:    [[TMP1:%.*]] = icmp eq i32 [[TMP0]], 0
-; VF2IC2-NEXT:    [[TMP2:%.*]] = select i1 [[TMP1]], <2 x i32> zeroinitializer, <2 x i32> splat (i32 2)
+; VF2IC2-NEXT:    [[TMP2:%.*]] = select i1 [[TMP1]], i32 0, i32 2
 ; VF2IC2-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; VF2IC2:       [[VECTOR_BODY]]:
 ; VF2IC2-NEXT:    br label %[[MIDDLE_BLOCK:.*]]
 ; VF2IC2:       [[MIDDLE_BLOCK]]:
-; VF2IC2-NEXT:    [[TMP3:%.*]] = extractelement <2 x i32> [[TMP2]], i64 0
 ; VF2IC2-NEXT:    br label %[[EXIT:.*]]
 ; VF2IC2:       [[EXIT]]:
-; VF2IC2-NEXT:    ret i32 [[TMP3]]
+; VF2IC2-NEXT:    ret i32 [[TMP2]]
 ;
 entry:
   br label %loop

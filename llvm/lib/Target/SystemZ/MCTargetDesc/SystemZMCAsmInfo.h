@@ -27,10 +27,6 @@ class SystemZMCAsmInfoGOFF : public MCAsmInfoGOFF {
 public:
   explicit SystemZMCAsmInfoGOFF(const Triple &TT,
                                 const MCTargetOptions &Options);
-  bool evaluateAsRelocatableImpl(const MCSpecifierExpr &Expr, MCValue &Res,
-                                 const MCAssembler *Asm) const override;
-  const MCExpr *getDwarfSectionOffsetExpr(const MCSymbol *Sym, uint64_t Offset,
-                                          MCContext &Ctx) const override;
 };
 
 namespace SystemZ {
@@ -53,6 +49,7 @@ enum {
   S_RCon, // Address of ADA of symbol.
   S_VCon, // Address of external function symbol.
   S_QCon, // Class-based offset.
+  S_JCon, // Length of element or part.
 };
 } // namespace SystemZ
 

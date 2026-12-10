@@ -1,9 +1,14 @@
-//===-- Common header for FMA implementations -------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Generic fused multiply-add (FMA) implementations.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_FPUTIL_GENERIC_FMA_H
@@ -159,7 +164,7 @@ fma(InType x, InType y, InType z) {
     }
   }
 
-  if (LIBC_UNLIKELY(x_bits.is_zero() || y_bits.is_zero() || z_bits.is_zero()))
+  if (LIBC_UNLIKELY(x_bits.is_zero() || y_bits.is_zero()))
     return cast<OutType>(x * y + z);
 
   int x_exp = 0;
@@ -184,7 +189,7 @@ fma(InType x, InType y, InType z) {
     y_exp -= InFPBits::FRACTION_LEN;
     y *= DENORMAL_SCALING;
   }
-  if (LIBC_UNLIKELY(InFPBits(z).is_subnormal())) {
+  if (LIBC_UNLIKELY(z_bits.is_subnormal() && !z_bits.is_zero())) {
     z_exp -= InFPBits::FRACTION_LEN;
     z *= DENORMAL_SCALING;
   }
@@ -211,7 +216,6 @@ fma(InType x, InType y, InType z) {
   // Extract mantissa and append hidden leading bits.
   InStorageType x_mant = x_bits.get_explicit_mantissa();
   InStorageType y_mant = y_bits.get_explicit_mantissa();
-  TmpResultType z_mant = z_bits.get_explicit_mantissa();
 
   // If the exponent of the product x*y > the exponent of z, then no extra
   // precision beside the entire product x*y is needed.  On the other hand, when
@@ -233,7 +237,17 @@ fma(InType x, InType y, InType z) {
   int prod_lsb_exp =
       x_exp + y_exp - (InFPBits::EXP_BIAS + 2 * InFPBits::FRACTION_LEN);
 
+  // When z is zero and x, y are non-zero, round the exact product x * y once to
+  // OutType. Using x * y + z would flip the sign of an underflowed zero, and
+  // using x * y directly would double-round narrowing FMAs or ignore rounding
+  // modes on software-emulated types (e.g., float16).
+  if (LIBC_UNLIKELY(z_bits.is_zero())) {
+    DyadicFloat result(prod_sign, prod_lsb_exp - InFPBits::EXP_BIAS, prod_mant);
+    return result.template as<OutType, /*ShouldSignalExceptions=*/true>();
+  }
+
   constexpr int RESULT_MIN_LEN = PROD_LEN - InFPBits::FRACTION_LEN;
+  TmpResultType z_mant = z_bits.get_explicit_mantissa();
   z_mant <<= RESULT_MIN_LEN;
   int z_lsb_exp = z_exp - (InFPBits::FRACTION_LEN + RESULT_MIN_LEN);
   bool sticky_bits = false;

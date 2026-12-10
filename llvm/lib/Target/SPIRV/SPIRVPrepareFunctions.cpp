@@ -117,16 +117,45 @@ static Function *getOrCreateFunction(Module *M, Type *RetTy,
   return NewF;
 }
 
+// Rewrites a memset with constant value and length as a copy from a constant
+// global array.
+static bool lowerConstantMemSet(MemSetInst *MSI, const SPIRVSubtarget &STI) {
+  auto *Val = dyn_cast<Constant>(MSI->getValue());
+  auto *Len = dyn_cast<ConstantInt>(MSI->getLength());
+  if (!Val || !Len)
+    return false;
+  if (Len->isZero() || (isa<UndefValue>(Val) && !MSI->isVolatile())) {
+    MSI->eraseFromParent();
+    return true;
+  }
+  // Undef bytes may be refined to zeros.
+  if (isa<UndefValue>(Val))
+    Val = Constant::getNullValue(Val->getType());
+  uint64_t Num = Len->getZExtValue();
+  auto *ArrTy = ArrayType::get(Val->getType(), Num);
+  Constant *Init =
+      Val->isNullValue()
+          ? Constant::getNullValue(ArrTy)
+          : ConstantArray::get(ArrTy, SmallVector<Constant *>(Num, Val));
+  // Vulkan rejects initializers on UniformConstant variables.
+  unsigned AS = STI.isShader() ? SPIRVAS::Private : SPIRVAS::UniformConstant;
+  auto *GV = new GlobalVariable(*MSI->getModule(), ArrTy, /*isConstant=*/true,
+                                GlobalValue::InternalLinkage, Init, "", nullptr,
+                                GlobalValue::NotThreadLocal, AS);
+  MaybeAlign Align = MSI->getDestAlign();
+  GV->setAlignment(Align);
+  IRBuilder<> IRB(MSI);
+  IRB.CreateMemTransferInst(MSI->getIntrinsicID() == Intrinsic::memset_inline
+                                ? Intrinsic::memcpy_inline
+                                : Intrinsic::memcpy,
+                            MSI->getDest(), Align, GV, Align, Len,
+                            MSI->isVolatile(), MSI->getAAMetadata());
+  MSI->eraseFromParent();
+  return true;
+}
+
 static bool lowerIntrinsicToFunction(IntrinsicInst *Intrinsic,
                                      const TargetTransformInfo &TTI) {
-  // For @llvm.memset.* intrinsic cases with constant value and length arguments
-  // are emulated via "storing" a constant array to the destination. For other
-  // cases we wrap the intrinsic in @spirv.llvm_memset_* function and expand the
-  // intrinsic to a loop via expandMemSetAsLoop().
-  if (auto *MSI = dyn_cast<MemSetInst>(Intrinsic))
-    if (isa<Constant>(MSI->getValue()) && isa<ConstantInt>(MSI->getLength()))
-      return false; // It is handled later using OpCopyMemorySized.
-
   // An intrinsic with a metadata argument has no SPIR-V lowering and can't be
   // turned into a function.
   if (any_of(Intrinsic->args(), IsaPred<MetadataAsValue>)) {
@@ -596,6 +625,11 @@ bool SPIRVPrepareFunctionsImpl::substituteIntrinsicCalls(Function *F) {
       if (Intrinsic::isTargetIntrinsic(II->getIntrinsicID()) &&
           II->getCalledOperand()->getName().starts_with("llvm.spv"))
         continue;
+      if (auto *MSI = dyn_cast<MemSetInst>(II);
+          MSI && lowerConstantMemSet(MSI, STI)) {
+        Changed = true;
+        continue;
+      }
       switch (II->getIntrinsicID()) {
       case Intrinsic::memset:
       case Intrinsic::bswap:
