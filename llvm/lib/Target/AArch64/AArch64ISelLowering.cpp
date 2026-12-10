@@ -22730,6 +22730,51 @@ static SDValue performANDSETCCCombine(SDNode *N,
   return SDValue();
 }
 
+// (X >> C) & Mask -> ((X & (Mask << C)) >> (C + Scale)) << Scale
+// (X << C) & Mask -> ((X & (Mask >> C)) >> (Scale - C)) << Scale, C < Scale
+// where Mask is a run of ones starting at Scale. The masked right shift is a
+// UBFX (or LSR) and the left shift usually folds into users.
+static SDValue combineMaskedShiftToScale(SDNode *N, SelectionDAG &DAG) {
+  uint64_t Mask;
+  unsigned Scale, MaskLen;
+  if (N->getValueType(0) != MVT::i64 ||
+      !isOpcWithIntImmediate(N, ISD::AND, Mask) ||
+      !isShiftedMask_64(Mask, Scale, MaskLen) || Scale == 0 || Scale > 4 ||
+      !canFoldLeftShiftIntoUsers(N, Scale,
+                                 DAG.getSubtarget<AArch64Subtarget>()))
+    return SDValue();
+
+  // Extends from i32 can only differ above bit 31, which the mask clears.
+  SDValue Shift = N->getOperand(0);
+  bool IsExtended = ISD::isExtOpcode(Shift.getOpcode());
+  if (IsExtended && Shift.hasOneUse() && isUInt<32>(Mask) &&
+      Shift.getOperand(0).getValueType() == MVT::i32)
+    Shift = Shift.getOperand(0);
+  if (!Shift.hasOneUse())
+    return SDValue();
+
+  uint64_t C, FieldMask;
+  EVT VT = Shift.getValueType();
+  unsigned BW = VT.getSizeInBits();
+  if (isOpcWithIntImmediate(Shift.getNode(), ISD::SRL, C) && C + Scale < BW)
+    FieldMask = (Mask << C) & maskTrailingOnes<uint64_t>(BW);
+  else if (isOpcWithIntImmediate(Shift.getNode(), ISD::SHL, C) && C < Scale)
+    FieldMask = Mask >> C;
+  else
+    return SDValue();
+
+  SDLoc DL(N);
+  SDValue X = Shift.getOperand(0);
+  unsigned R = llvm::countr_zero(FieldMask);
+  if (Scale + MaskLen != 64)
+    X = DAG.getNode(ISD::AND, DL, VT, X, DAG.getConstant(FieldMask, DL, VT));
+  X = DAG.getNode(ISD::SRL, DL, VT, X, DAG.getShiftAmountConstant(R, VT, DL));
+  if (IsExtended)
+    X = DAG.getNode(ISD::ZERO_EXTEND, DL, MVT::i64, X);
+  return DAG.getNode(ISD::SHL, DL, MVT::i64, X,
+                     DAG.getShiftAmountConstant(Scale, MVT::i64, DL));
+}
+
 static SDValue performANDCombine(SDNode *N,
                                  TargetLowering::DAGCombinerInfo &DCI) {
   SelectionDAG &DAG = DCI.DAG;
@@ -22748,6 +22793,9 @@ static SDValue performANDCombine(SDNode *N,
 
   if (!DAG.getTargetLoweringInfo().isTypeLegal(VT))
     return SDValue();
+
+  if (SDValue R = combineMaskedShiftToScale(N, DAG))
+    return R;
 
   if (VT.isScalableVector())
     return performSVEAndCombine(N, DCI);
@@ -32439,6 +32487,11 @@ static SDValue performSHLCombine(SDNode *N,
   // causing infinite loop. Result may also be worse.
   SDValue NewRHS = DAG.getNode(ISD::SHL, DL, VT, C1, C2);
   if (!isa<ConstantSDNode>(NewRHS))
+    return SDValue();
+
+  // Don't combine left shifts that fold into users.
+  if (canFoldLeftShiftIntoUsers(N, N->getConstantOperandVal(1),
+                                DAG.getSubtarget<AArch64Subtarget>()))
     return SDValue();
 
   SDValue X = Op0->getOperand(0);

@@ -13,7 +13,7 @@ define { i128, i8 } @muloti_test(i128 %l, i128 %r) nounwind {
 ; SPARC-NEXT:    rd %y, %l7
 ; SPARC-NEXT:    ld [%fp+92], %l5
 ; SPARC-NEXT:    umul %i4, %i3, %i3
-; SPARC-NEXT:    rd %y, %o1
+; SPARC-NEXT:    rd %y, %o2
 ; SPARC-NEXT:    ld [%fp+96], %g3
 ; SPARC-NEXT:    umul %i5, %g2, %l3
 ; SPARC-NEXT:    rd %y, %o0
@@ -22,7 +22,7 @@ define { i128, i8 } @muloti_test(i128 %l, i128 %r) nounwind {
 ; SPARC-NEXT:    add %i3, %i2, %i2
 ; SPARC-NEXT:    umul %i0, %g3, %i3
 ; SPARC-NEXT:    rd %y, %l6
-; SPARC-NEXT:    add %o0, %i2, %o2
+; SPARC-NEXT:    add %o0, %i2, %o1
 ; SPARC-NEXT:    umul %i1, %g3, %i2
 ; SPARC-NEXT:    rd %y, %l0
 ; SPARC-NEXT:    add %i3, %l2, %i3
@@ -30,7 +30,7 @@ define { i128, i8 } @muloti_test(i128 %l, i128 %r) nounwind {
 ; SPARC-NEXT:    addcc %i2, %l3, %l3
 ; SPARC-NEXT:    umul %g2, %g3, %i3
 ; SPARC-NEXT:    rd %y, %i2
-; SPARC-NEXT:    addxcc %l2, %o2, %o4
+; SPARC-NEXT:    addxcc %l2, %o1, %o4
 ; SPARC-NEXT:    umul %g4, %g3, %g3
 ; SPARC-NEXT:    rd %y, %l4
 ; SPARC-NEXT:    addcc %g3, %i2, %i2
@@ -69,9 +69,9 @@ define { i128, i8 } @muloti_test(i128 %l, i128 %r) nounwind {
 ; SPARC-NEXT:    cmp %g4, 0
 ; SPARC-NEXT:  .LBB0_31: ! %start
 ; SPARC-NEXT:    bne .LBB0_8
-; SPARC-NEXT:    mov %l3, %o3
+; SPARC-NEXT:    mov %l3, %g4
 ; SPARC-NEXT:  ! %bb.7: ! %start
-; SPARC-NEXT:    mov %g0, %o3
+; SPARC-NEXT:    mov %g0, %g4
 ; SPARC-NEXT:  .LBB0_8: ! %start
 ; SPARC-NEXT:    cmp %i4, 0
 ; SPARC-NEXT:    bne .LBB0_10
@@ -79,23 +79,23 @@ define { i128, i8 } @muloti_test(i128 %l, i128 %r) nounwind {
 ; SPARC-NEXT:  ! %bb.9: ! %start
 ; SPARC-NEXT:    mov %g0, %o4
 ; SPARC-NEXT:  .LBB0_10: ! %start
-; SPARC-NEXT:    cmp %o1, 0
+; SPARC-NEXT:    cmp %o2, 0
 ; SPARC-NEXT:    bne .LBB0_12
-; SPARC-NEXT:    mov %l3, %o1
+; SPARC-NEXT:    mov %l3, %o3
 ; SPARC-NEXT:  ! %bb.11: ! %start
-; SPARC-NEXT:    mov %g0, %o1
+; SPARC-NEXT:    mov %g0, %o3
 ; SPARC-NEXT:  .LBB0_12: ! %start
 ; SPARC-NEXT:    cmp %l7, 0
 ; SPARC-NEXT:    bne .LBB0_14
-; SPARC-NEXT:    mov %l3, %l7
+; SPARC-NEXT:    mov %l3, %o2
 ; SPARC-NEXT:  ! %bb.13: ! %start
-; SPARC-NEXT:    mov %g0, %l7
+; SPARC-NEXT:    mov %g0, %o2
 ; SPARC-NEXT:  .LBB0_14: ! %start
-; SPARC-NEXT:    cmp %o2, %o0
+; SPARC-NEXT:    cmp %o1, %o0
 ; SPARC-NEXT:    bcs .LBB0_16
-; SPARC-NEXT:    mov %l3, %g4
+; SPARC-NEXT:    mov %l3, %l7
 ; SPARC-NEXT:  ! %bb.15: ! %start
-; SPARC-NEXT:    mov %g0, %g4
+; SPARC-NEXT:    mov %g0, %l7
 ; SPARC-NEXT:  .LBB0_16: ! %start
 ; SPARC-NEXT:    cmp %l5, 0
 ; SPARC-NEXT:    bne .LBB0_18
@@ -115,34 +115,34 @@ define { i128, i8 } @muloti_test(i128 %l, i128 %r) nounwind {
 ; SPARC-NEXT:  ! %bb.21: ! %start
 ; SPARC-NEXT:    mov %g0, %l6
 ; SPARC-NEXT:  .LBB0_22: ! %start
-; SPARC-NEXT:    and %o4, %o3, %o2
+; SPARC-NEXT:    and %o4, %g4, %o1
 ; SPARC-NEXT:    cmp %l1, 0
-; SPARC-NEXT:    and %o0, %l5, %o0
+; SPARC-NEXT:    and %o0, %l5, %l5
 ; SPARC-NEXT:    bne .LBB0_24
-; SPARC-NEXT:    mov %l3, %l1
+; SPARC-NEXT:    mov %l3, %g4
 ; SPARC-NEXT:  ! %bb.23: ! %start
-; SPARC-NEXT:    mov %g0, %l1
+; SPARC-NEXT:    mov %g0, %g4
 ; SPARC-NEXT:  .LBB0_24: ! %start
-; SPARC-NEXT:    or %o2, %o1, %l5
+; SPARC-NEXT:    or %o1, %o3, %l1
 ; SPARC-NEXT:    cmp %l2, %l0
-; SPARC-NEXT:    or %o0, %l6, %l6
+; SPARC-NEXT:    or %l5, %l6, %l2
 ; SPARC-NEXT:    bcs .LBB0_26
 ; SPARC-NEXT:    mov %l3, %l0
 ; SPARC-NEXT:  ! %bb.25: ! %start
 ; SPARC-NEXT:    mov %g0, %l0
 ; SPARC-NEXT:  .LBB0_26: ! %start
-; SPARC-NEXT:    or %l5, %l7, %l2
+; SPARC-NEXT:    or %l1, %o2, %l1
 ; SPARC-NEXT:    orcc %i5, %i4, %g0
-; SPARC-NEXT:    or %l6, %l1, %l1
+; SPARC-NEXT:    or %l2, %g4, %g4
 ; SPARC-NEXT:    bne .LBB0_28
 ; SPARC-NEXT:    mov %l3, %i4
 ; SPARC-NEXT:  ! %bb.27: ! %start
 ; SPARC-NEXT:    mov %g0, %i4
 ; SPARC-NEXT:  .LBB0_28: ! %start
-; SPARC-NEXT:    or %l2, %g4, %i5
+; SPARC-NEXT:    or %l1, %l7, %i5
 ; SPARC-NEXT:    orcc %i1, %i0, %g0
 ; SPARC-NEXT:    bne .LBB0_30
-; SPARC-NEXT:    or %l1, %l0, %i0
+; SPARC-NEXT:    or %g4, %l0, %i0
 ; SPARC-NEXT:  ! %bb.29: ! %start
 ; SPARC-NEXT:    mov %g0, %l3
 ; SPARC-NEXT:  .LBB0_30: ! %start
