@@ -69,6 +69,7 @@
 #include "AppleDWARFIndex.h"
 #include "DWARFASTParser.h"
 #include "DWARFASTParserClang.h"
+#include "DWARFASTParserFortran.h"
 #include "DWARFCompileUnit.h"
 #include "DWARFDebugAranges.h"
 #include "DWARFDebugInfo.h"
@@ -540,6 +541,8 @@ uint32_t StandaloneDWARFLineTableInfo::ResolveSymbolContext(
 
 void SymbolFileDWARF::Initialize() {
   LogChannelDWARF::Initialize();
+  DWARFASTParser::RegisterPlugin(DWARFASTParserClang::CreateInstance);
+  DWARFASTParser::RegisterPlugin(DWARFASTParserFortran::CreateInstance);
   PluginManager::RegisterPlugin(GetPluginNameStatic(),
                                 GetPluginDescriptionStatic(), CreateInstance,
                                 DebuggerInitialize);
@@ -559,6 +562,8 @@ void SymbolFileDWARF::DebuggerInitialize(Debugger &debugger) {
 void SymbolFileDWARF::Terminate() {
   SymbolFileDWARFDebugMap::Terminate();
   PluginManager::UnregisterPlugin(CreateInstance);
+  DWARFASTParser::UnregisterPlugin(DWARFASTParserFortran::CreateInstance);
+  DWARFASTParser::UnregisterPlugin(DWARFASTParserClang::CreateInstance);
   LogChannelDWARF::Terminate();
 }
 
@@ -956,7 +961,7 @@ llvm::DWARFDebugAbbrev *SymbolFileDWARF::DebugAbbrev() {
   if (debug_abbrev_data.GetByteSize() == 0)
     return nullptr;
 
-  ElapsedTime elapsed(m_parse_time);
+  ElapsedTime elapsed(GetDebugInfoParseTimeRef());
   auto abbr =
       std::make_unique<llvm::DWARFDebugAbbrev>(debug_abbrev_data.GetAsLLVM());
   llvm::Error error = abbr->parse();
@@ -1185,7 +1190,7 @@ Function *SymbolFileDWARF::ParseFunction(CompileUnit &comp_unit,
   auto ts = *type_system_or_err;
   if (!ts)
     return nullptr;
-  DWARFASTParser *dwarf_ast = ts->GetDWARFParser();
+  DWARFASTParser *dwarf_ast = DWARFASTParser::GetParser(*ts);
   if (!dwarf_ast)
     return nullptr;
 
@@ -1233,7 +1238,7 @@ SymbolFileDWARF::ConstructFunctionDemangledName(const DWARFDIE &die) {
     LLDB_LOG(GetLog(LLDBLog::Symbols), "Type system no longer live");
     return ConstString();
   }
-  DWARFASTParser *dwarf_ast = ts->GetDWARFParser();
+  DWARFASTParser *dwarf_ast = DWARFASTParser::GetParser(*ts);
   if (!dwarf_ast)
     return ConstString();
 
@@ -1369,7 +1374,7 @@ bool SymbolFileDWARF::ParseSupportFiles(DWARFUnit &dwarf_cu,
   if (offset == DW_INVALID_OFFSET)
     return false;
 
-  ElapsedTime elapsed(m_parse_time);
+  ElapsedTime elapsed(GetDebugInfoParseTimeRef());
   llvm::DWARFDebugLine::Prologue prologue;
   if (!ParseLLVMLineTablePrologue(m_context, prologue, offset,
                                   dwarf_cu.GetOffset()))
@@ -1419,7 +1424,7 @@ SymbolFileDWARF::GetTypeUnitSupportFiles(DWARFTypeUnit &tu) {
                      "SymbolFileDWARF::GetTypeUnitSupportFiles failed to parse "
                      "the line table prologue: {0}");
     };
-    ElapsedTime elapsed(m_parse_time);
+    ElapsedTime elapsed(GetDebugInfoParseTimeRef());
     llvm::Error error = prologue.parse(data, &line_table_offset, report, ctx);
     if (error)
       report(std::move(error));
@@ -1517,7 +1522,7 @@ bool SymbolFileDWARF::ParseLineTable(CompileUnit &comp_unit) {
   if (offset == DW_INVALID_OFFSET)
     return false;
 
-  ElapsedTime elapsed(m_parse_time);
+  ElapsedTime elapsed(GetDebugInfoParseTimeRef());
   llvm::DWARFDebugLine line;
   const llvm::DWARFDebugLine::LineTable *line_table =
       ParseLLVMLineTable(m_context, line, offset, dwarf_cu->GetOffset());
@@ -1547,7 +1552,7 @@ SymbolFileDWARF::ParseDebugMacros(lldb::offset_t *offset) {
   if (iter != m_debug_macros_map.end())
     return iter->second;
 
-  ElapsedTime elapsed(m_parse_time);
+  ElapsedTime elapsed(GetDebugInfoParseTimeRef());
   const DWARFDataExtractor &debug_macro_data = m_context.getOrLoadMacroData();
   if (debug_macro_data.GetByteSize() == 0)
     return DebugMacrosSP();
@@ -1674,9 +1679,10 @@ bool SymbolFileDWARF::ClassOrStructIsVirtual(const DWARFDIE &parent_die) {
 
 void SymbolFileDWARF::ParseDeclsForContext(CompilerDeclContext decl_ctx) {
   auto *type_system = decl_ctx.GetTypeSystem();
-  if (type_system != nullptr)
-    type_system->GetDWARFParser()->EnsureAllDIEsInDeclContextHaveBeenParsed(
-        decl_ctx);
+  if (!type_system)
+    return;
+  if (DWARFASTParser *dwarf_ast = DWARFASTParser::GetParser(*type_system))
+    dwarf_ast->EnsureAllDIEsInDeclContextHaveBeenParsed(decl_ctx);
 }
 
 DWARFDIE
@@ -1808,17 +1814,18 @@ bool SymbolFileDWARF::HasForwardDeclForCompilerType(
   auto clang_type_system = compiler_type.GetTypeSystem<TypeSystemClang>();
   if (!clang_type_system)
     return false;
-  auto *ast_parser =
-      llvm::cast<DWARFASTParserClang>(clang_type_system->GetDWARFParser());
-  return ast_parser->GetClangASTImporter().CanImport(compiler_type);
+  auto *ast_parser = llvm::dyn_cast_or_null<DWARFASTParserClang>(
+      DWARFASTParser::GetParser(*clang_type_system));
+  return ast_parser &&
+         ast_parser->GetClangASTImporter().CanImport(compiler_type);
 }
 
 bool SymbolFileDWARF::CompleteType(CompilerType &compiler_type) {
   std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
   auto clang_type_system = compiler_type.GetTypeSystem<TypeSystemClang>();
   if (clang_type_system) {
-    auto *ast_parser =
-        llvm::cast<DWARFASTParserClang>(clang_type_system->GetDWARFParser());
+    auto *ast_parser = llvm::dyn_cast_or_null<DWARFASTParserClang>(
+        DWARFASTParser::GetParser(*clang_type_system));
     if (ast_parser &&
         ast_parser->GetClangASTImporter().CanImport(compiler_type))
       return ast_parser->GetClangASTImporter().CompleteType(compiler_type);
@@ -2206,11 +2213,13 @@ void SymbolFileDWARF::UpdateExternalModuleListIfNeeded() {
   m_fetched_external_modules = true;
   DWARFDebugInfo &debug_info = DebugInfo();
 
-  // Follow DWO skeleton unit breadcrumbs.
-  const uint32_t num_compile_units = GetNumCompileUnits();
-  for (uint32_t cu_idx = 0; cu_idx < num_compile_units; ++cu_idx) {
+  // Follow DWO skeleton unit breadcrumbs. Count the DWARF units, not the
+  // lldb compile units. A file with .debug_line and no .debug_info has
+  // compile units made from its line tables and no DWARF unit behind them.
+  const size_t num_units = debug_info.GetNumUnits();
+  for (size_t unit_idx = 0; unit_idx < num_units; ++unit_idx) {
     auto *dwarf_cu =
-        llvm::dyn_cast<DWARFCompileUnit>(debug_info.GetUnitAtIndex(cu_idx));
+        llvm::dyn_cast<DWARFCompileUnit>(debug_info.GetUnitAtIndex(unit_idx));
     if (!dwarf_cu)
       continue;
 
@@ -3454,7 +3463,7 @@ SymbolFileDWARF::FindDefinitionDIE(const DWARFDIE &die) {
   std::vector<std::string> template_params;
   DWARFDeclContext die_dwarf_decl_ctx;
   DWARFASTParser *dwarf_ast =
-      type_system ? type_system->GetDWARFParser() : nullptr;
+      type_system ? DWARFASTParser::GetParser(*type_system) : nullptr;
   for (DWARFDIE ctx_die = die; ctx_die && !isUnitType(ctx_die.Tag());
        ctx_die = ctx_die.GetParentDeclContextDIE()) {
     die_dwarf_decl_ctx.AppendDeclContext(ctx_die.Tag(), ctx_die.GetName());
@@ -3541,7 +3550,7 @@ TypeSP SymbolFileDWARF::ParseType(const SymbolContext &sc, const DWARFDIE &die,
   if (!ts)
     return {};
 
-  DWARFASTParser *dwarf_ast = ts->GetDWARFParser();
+  DWARFASTParser *dwarf_ast = DWARFASTParser::GetParser(*ts);
   if (!dwarf_ast)
     return {};
 
@@ -4076,6 +4085,10 @@ VariableSP SymbolFileDWARF::ParseVariableDIE(const SymbolContext &sc,
       if (sc.function) {
         symbol_context_scope =
             sc.function->GetBlock(true).FindBlockByID(sc_parent_die.GetID());
+        // An abstract parent has no block. The variable belongs to the
+        // instance being parsed.
+        if (symbol_context_scope == nullptr)
+          symbol_context_scope = sc.block;
         if (symbol_context_scope == nullptr)
           symbol_context_scope = sc.function;
       }
@@ -4301,6 +4314,32 @@ SymbolFileDWARF::MergeBlockAbstractParameters(const DWARFDIE &block_die,
   return merged;
 }
 
+/// Appends the variables that only the abstract origin of \p block_die
+/// describes, with a location or a constant value. Such a variable is the same
+/// in every instance of the block, so compilers may describe it only there.
+static void AppendAbstractVariables(const DWARFDIE &block_die,
+                                    DIEArray &variable_dies) {
+  DWARFDIE abstract_die = block_die.GetReferencedDIE(DW_AT_abstract_origin);
+  if (!abstract_die)
+    return;
+
+  // A concrete variable inherits the attributes of its abstract origin.
+  llvm::SmallPtrSet<DWARFDebugInfoEntry *, 8> concrete_origins;
+  for (const DIERef &die_ref : variable_dies)
+    concrete_origins.insert(block_die.GetDWARF()
+                                ->GetDIE(die_ref)
+                                .GetReferencedDIE(DW_AT_abstract_origin)
+                                .GetDIE());
+
+  for (DWARFDIE child : abstract_die.children()) {
+    const dw_tag_t tag = child.Tag();
+    if ((tag == DW_TAG_variable || tag == DW_TAG_constant) &&
+        (child.find(DW_AT_location) || child.find(DW_AT_const_value)) &&
+        !concrete_origins.contains(child.GetDIE()))
+      variable_dies.push_back(*child.GetDIERef());
+  }
+}
+
 size_t SymbolFileDWARF::ParseVariablesInFunctionContext(
     const SymbolContext &sc, const DWARFDIE &die,
     const lldb::addr_t func_low_pc) {
@@ -4368,7 +4407,10 @@ size_t SymbolFileDWARF::ParseVariablesInFunctionContextRecursive(
     }
     block_variables =
         MergeBlockAbstractParameters(die, std::move(block_variables));
-    vars_added += PopulateBlockVariableList(*block_variable_list_sp, sc,
+    AppendAbstractVariables(die, block_variables);
+    SymbolContext block_sc = sc;
+    block_sc.block = block;
+    vars_added += PopulateBlockVariableList(*block_variable_list_sp, block_sc,
                                             block_variables, func_low_pc);
     break;
   }
@@ -4840,7 +4882,7 @@ DWARFASTParser *SymbolFileDWARF::GetDWARFParser(DWARFUnit &unit) {
     return nullptr;
   }
   if (auto ts = *type_system_or_err)
-    return ts->GetDWARFParser();
+    return DWARFASTParser::GetParser(*ts);
   return nullptr;
 }
 

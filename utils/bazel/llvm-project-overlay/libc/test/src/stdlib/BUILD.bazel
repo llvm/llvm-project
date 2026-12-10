@@ -240,8 +240,10 @@ libc_test(
     name = "strfroml_test",
     srcs = ["strfroml_test.cpp"],
     deps = [
+        "//libc/src/__support:sign",
         "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/macros/properties:architectures",
+        "//libc/src/__support/macros/properties:types",
         "//libc/src/stdlib:strfroml",
     ],
 )
@@ -302,6 +304,19 @@ libc_test(
         "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/stdlib:strtof",
         "//libc/test/UnitTest:fp_test_helpers",
+    ],
+)
+
+libc_test(
+    name = "strtof128_test",
+    srcs = ["strtof128_test.cpp"],
+    deps = [
+        "//libc/hdr:errno_macros",
+        "//libc/src/__support:uint128",
+        "//libc/src/__support/FPUtil:float128",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/macros/properties:types",
+        "//libc/src/stdlib:strtof128",
     ],
 )
 

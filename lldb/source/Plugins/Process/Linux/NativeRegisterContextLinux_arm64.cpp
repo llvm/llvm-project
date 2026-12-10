@@ -70,9 +70,9 @@ using namespace lldb;
 using namespace lldb_private;
 using namespace lldb_private::process_linux;
 
-NativeRegisterContextLinux_arm64::RegisterSetType
-NativeRegisterContextLinux_arm64::GetInvalidationMask(
-    const RegisterSetType set) const {
+void NativeRegisterContextLinux_arm64::Invalidate(RegisterSetType set) {
+  RegisterSetTypeStorage to_invalidate = 0;
+
   switch (set) {
   case RegisterSetType::FPMR:
   case RegisterSetType::GPR:
@@ -81,21 +81,30 @@ NativeRegisterContextLinux_arm64::GetInvalidationMask(
   case RegisterSetType::PAC:
   case RegisterSetType::POE:
   case RegisterSetType::TLS:
-    return set;
+    to_invalidate = static_cast<RegisterSetTypeStorage>(set);
+    break;
   case RegisterSetType::SVE_HEADER:
   case RegisterSetType::SVE:
   case RegisterSetType::FPR:
-    return RegisterSetType::SVE_HEADER | RegisterSetType::SVE |
-           // SVE registers overlap FP registers in hardware.
-           RegisterSetType::FPR;
+    // SVE registers overlap FP registers in hardware.
+    to_invalidate =
+        static_cast<RegisterSetTypeStorage>(RegisterSetType::SVE_HEADER) |
+        static_cast<RegisterSetTypeStorage>(RegisterSetType::SVE) |
+        static_cast<RegisterSetTypeStorage>(RegisterSetType::FPR);
+    break;
   case RegisterSetType::ZA_HEADER:
   case RegisterSetType::ZA:
   case RegisterSetType::ZT:
     // In the Linux ptrace ABI, writes that enable ZA or ZT result in
     // both ZA and ZT being enabled.
-    return RegisterSetType::ZA_HEADER | RegisterSetType::ZA |
-           RegisterSetType::ZT;
+    to_invalidate =
+        static_cast<RegisterSetTypeStorage>(RegisterSetType::ZA_HEADER) |
+        static_cast<RegisterSetTypeStorage>(RegisterSetType::ZA) |
+        static_cast<RegisterSetTypeStorage>(RegisterSetType::ZT);
+    break;
   }
+
+  m_validity &= ~to_invalidate;
 }
 
 unsigned int NativeRegisterContextLinux_arm64::GetPtraceSet(
@@ -309,8 +318,8 @@ NativeRegisterContextLinux::CreateHostNativeRegisterContextLinux(
 
 llvm::Expected<ArchSpec>
 NativeRegisterContextLinux::DetermineArchitecture(lldb::tid_t tid) {
-  return DetermineArchitectureViaGPR(
-      tid, RegisterInfo_arm64::GetGPRSizeStatic());
+  return DetermineArchitectureViaGPR(tid,
+                                     RegisterInfo_arm64::GetGPRSizeStatic());
 }
 
 NativeRegisterContextLinux_arm64::NativeRegisterContextLinux_arm64(
@@ -337,8 +346,7 @@ NativeRegisterContextLinux_arm64::NativeRegisterContextLinux_arm64(
     m_sve_state = SVEState::Disabled;
 }
 
-RegisterInfo_arm64 &
-NativeRegisterContextLinux_arm64::GetRegisterInfo() const {
+RegisterInfo_arm64 &NativeRegisterContextLinux_arm64::GetRegisterInfo() const {
   return static_cast<RegisterInfo_arm64 &>(*m_register_info_interface_up);
 }
 
@@ -1501,7 +1509,7 @@ Status NativeRegisterContextLinux_arm64::WriteFPR() {
 }
 
 void NativeRegisterContextLinux_arm64::InvalidateAllRegisters() {
-  m_validity = static_cast<RegisterSetType>(0);
+  m_validity = 0;
 
   // Update SVE and ZA registers in case there is change in configuration.
   ConfigureRegisterContext();

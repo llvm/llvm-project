@@ -12,14 +12,49 @@
 // David Pearson, Keshav Pingali - 1994", however enriched with ideas from "The
 // Refined Process Structure Tree - Jussi Vanhatalo, Hagen Voelyer, Jana
 // Koehler - 2009".
-// The algorithm to calculate these data structures however is completely
-// different, as it takes advantage of existing information already available
-// in (Post)dominace tree and dominance frontier passes. This leads to a simpler
-// and in practice hopefully better performing algorithm. The runtime of the
-// algorithms described in the papers above are both linear in graph size,
-// O(V+E), whereas this algorithm is not, as the dominance frontier information
-// itself is not, but in practice runtime seems to be in the order of magnitude
-// of dominance tree calculation.
+//
+// RegionInfo and MachineRegionInfo use the dominator and post-dominator
+// trees to find canonical regions. When both trees are already available,
+// region discovery takes O(V + E) time and O(V) extra space, where V is the
+// number of reachable blocks and E is the number of outgoing edges from
+// those blocks.
+//
+// Consider this CFG:
+//
+//       CFG              Dominator tree         Post-dominator tree
+//
+//      Branch            Branch                 Done
+//        |               |-- Left               |-- Then
+//    +---+---+           |-- Right              |-- Else
+//    v       v           `-- Join               `-- Join
+//   Left   Right             |-- Then               |-- Left
+//    |       |               |-- Else               |-- Right
+//    +---+---+               `-- Done               `-- Branch
+//        v
+//       Join
+//        |
+//    +---+---+
+//    v       v
+//   Then    Else
+//    |       |
+//    +---+---+
+//        v
+//       Done
+//
+// Output:
+//   1. Entry Branch, exit Join. Contains Branch, Left, and Right.
+//   2. Entry Join, exit Done. Contains Join, Then, and Else.
+//
+// RegionInfo groups basic blocks into chains. A block's successor on its
+// chain is its immediate post-dominator, provided the block immediately
+// dominates that successor. In the example, Branch immediately dominates
+// Join and Join immediately post-dominates Branch. The chain is
+// Branch -> Join -> Done.
+//
+// For each exit, the deepest valid entry on the chain gives the canonical
+// region. Both Branch and Join are valid entries for Done. Using Branch
+// would combine the two consecutive regions. See RegionChains in
+// RegionInfoImpl.h for the details.
 //
 // WARNING: LLVM is generally very concerned about compile time such that
 //          the use of additional analysis passes in the default
@@ -55,7 +90,6 @@
 
 namespace llvm {
 
-class DominanceFrontier;
 class Loop;
 class LoopInfo;
 class PostDominatorTree;
@@ -88,7 +122,6 @@ struct RegionTraits<Function> {
   using RegionInfoT = RegionInfo;
   using DomTreeT = DominatorTree;
   using DomTreeNodeT = DomTreeNode;
-  using DomFrontierT = DominanceFrontier;
   using PostDomTreeT = PostDominatorTree;
   using InstT = Instruction;
   using LoopT = Loop;
@@ -676,28 +709,20 @@ class RegionInfoBase {
   using DomTreeT = typename Tr::DomTreeT;
   using DomTreeNodeT = typename Tr::DomTreeNodeT;
   using PostDomTreeT = typename Tr::PostDomTreeT;
-  using DomFrontierT = typename Tr::DomFrontierT;
   using BlockTraits = GraphTraits<BlockT *>;
-  using InvBlockTraits = GraphTraits<Inverse<BlockT *>>;
-  using SuccIterTy = typename BlockTraits::ChildIteratorType;
-  using PredIterTy = typename InvBlockTraits::ChildIteratorType;
 
-  using BBtoBBMap = DenseMap<BlockT *, BlockT *>;
   using BBtoRegionMap = DenseMap<BlockT *, RegionT *>;
 
   RegionInfoBase();
 
   RegionInfoBase(RegionInfoBase &&Arg)
-    : DT(std::move(Arg.DT)), PDT(std::move(Arg.PDT)), DF(std::move(Arg.DF)),
-      TopLevelRegion(std::move(Arg.TopLevelRegion)),
-      BBtoRegion(std::move(Arg.BBtoRegion)) {
+      : DT(std::move(Arg.DT)), TopLevelRegion(std::move(Arg.TopLevelRegion)),
+        BBtoRegion(std::move(Arg.BBtoRegion)) {
     Arg.wipe();
   }
 
   RegionInfoBase &operator=(RegionInfoBase &&RHS) {
     DT = std::move(RHS.DT);
-    PDT = std::move(RHS.PDT);
-    DF = std::move(RHS.DF);
     TopLevelRegion = std::move(RHS.TopLevelRegion);
     BBtoRegion = std::move(RHS.BBtoRegion);
     RHS.wipe();
@@ -707,8 +732,6 @@ class RegionInfoBase {
   ~RegionInfoBase();
 
   DomTreeT *DT;
-  PostDomTreeT *PDT;
-  DomFrontierT *DF;
 
   /// The top level region.
   RegionT *TopLevelRegion = nullptr;
@@ -737,8 +760,6 @@ private:
   /// assignable and destroyable state, but otherwise invalid.
   void wipe() {
     DT = nullptr;
-    PDT = nullptr;
-    DF = nullptr;
     TopLevelRegion = nullptr;
     BBtoRegion.clear();
   }
@@ -748,34 +769,11 @@ private:
   // subregions.
   void verifyBBMap(const RegionT *SR) const;
 
-  // Returns true if BB is in the dominance frontier of
-  // entry, because it was inherited from exit. In the other case there is an
-  // edge going from entry to BB without passing exit.
-  bool isCommonDomFrontier(BlockT *BB, BlockT *entry, BlockT *exit) const;
-
-  // Check if entry and exit surround a valid region, based on
-  // dominance tree and dominance frontier.
-  bool isRegion(BlockT *entry, BlockT *exit) const;
-
-  // Saves a shortcut pointing from entry to exit.
-  // This function may extend this shortcut if possible.
-  void insertShortCut(BlockT *entry, BlockT *exit, BBtoBBMap *ShortCut) const;
-
-  // Returns the next BB that postdominates N, while skipping
-  // all post dominators that cannot finish a canonical region.
-  DomTreeNodeT *getNextPostDom(DomTreeNodeT *N, BBtoBBMap *ShortCut) const;
-
   // A region is trivial, if it contains only one BB.
   bool isTrivialRegion(BlockT *entry, BlockT *exit) const;
 
   // Creates a single entry single exit region.
   RegionT *createRegion(BlockT *entry, BlockT *exit);
-
-  // Detect all regions starting with bb 'entry'.
-  void findRegionsWithEntry(BlockT *entry, BBtoBBMap *ShortCut);
-
-  // Detects regions in F.
-  void scanForRegions(FuncT &F, BBtoBBMap *ShortCut);
 
   // Get the top most parent with the same entry block.
   RegionT *getTopMostParent(RegionT *region);
@@ -784,7 +782,7 @@ private:
   void buildRegionsTree(DomTreeNodeT *N, RegionT *region);
 
   // Detect all regions in function and build the region tree.
-  void calculate(FuncT &F);
+  void calculate(FuncT &F, PostDomTreeT &PDT);
 
 public:
   RegionInfoBase(const RegionInfoBase &) = delete;
@@ -908,8 +906,9 @@ public:
   LLVM_ABI bool invalidate(Function &F, const PreservedAnalyses &PA,
                            FunctionAnalysisManager::Invalidator &);
 
+  /// Rebuild the regions using the dominator and post-dominator trees.
   LLVM_ABI void recalculate(Function &F, DominatorTree *DT,
-                            PostDominatorTree *PDT, DominanceFrontier *DF);
+                            PostDominatorTree *PDT);
 
 #ifndef NDEBUG
   /// Opens a viewer to show the GraphViz visualization of the regions.

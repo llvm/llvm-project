@@ -9,7 +9,13 @@
 #include "mlir/Conversion/MathToNVVM/MathToNVVM.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Func/IR/FuncDialect.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMArithOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMCallOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMConstantOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMConversionOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMFloatIntrinsicOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMMemoryOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
 #include "mlir/Dialect/LLVMIR/NVVMDialectDecl.h"
 #include "mlir/Dialect/Math/IR/Math.h"
 #include "mlir/Dialect/Vector/IR/VectorDialect.h"
@@ -296,16 +302,16 @@ struct ConvertMathToNVVMPass final
 } // namespace
 
 void ConvertMathToNVVMPass::runOnOperation() {
-  auto m = getOperation();
-  MLIRContext *ctx = m.getContext();
+  Operation *op = getOperation();
+  MLIRContext *ctx = op->getContext();
 
-  RewritePatternSet patterns(&getContext());
-  LowerToLLVMOptions options(ctx, DataLayout(m));
+  RewritePatternSet patterns(ctx);
+  LowerToLLVMOptions options(ctx, DataLayout::closest(op));
   LLVMTypeConverter converter(ctx, options);
 
   populateLibDeviceConversionPatterns(converter, patterns, /*benefit=*/1);
 
-  ConversionTarget target(getContext());
+  ConversionTarget target(*ctx);
   target
       .addLegalDialect<BuiltinDialect, func::FuncDialect, vector::VectorDialect,
                        LLVM::LLVMDialect, NVVM::NVVMDialect>();
@@ -313,6 +319,6 @@ void ConvertMathToNVVMPass::runOnOperation() {
                       LLVM::FCeilOp, LLVM::FFloorOp, LLVM::FRemOp, LLVM::LogOp,
                       LLVM::Log10Op, LLVM::Log2Op, LLVM::PowOp, LLVM::SinOp,
                       LLVM::SqrtOp>();
-  if (failed(applyPartialConversion(m, target, std::move(patterns))))
+  if (failed(applyPartialConversion(op, target, std::move(patterns))))
     signalPassFailure();
 }

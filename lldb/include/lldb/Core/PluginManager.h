@@ -345,7 +345,16 @@ public:
 
   static bool UnregisterPlugin(LanguageCreateInstance create_callback);
 
-  static llvm::SmallVector<LanguageCreateInstance> GetLanguageCreateCallbacks();
+  /// Returns the instance of the enabled language plugin that supports
+  /// \p language, creating it on first use, or nullptr if there is none.
+  static Language *GetLanguageInstance(lldb::LanguageType language);
+
+  /// Returns GetLanguageInstance() for every language type that an enabled
+  /// language plugin supports, in language type order.
+  static std::vector<Language *> GetAllLanguageInstances();
+
+  /// Increases whenever the list of plugins changes.
+  static uint64_t GetLanguagePluginsGeneration();
 
   // LanguageRuntime
   static bool RegisterPlugin(
@@ -358,6 +367,10 @@ public:
 
   static llvm::SmallVector<LanguageRuntimeCallbacks>
   GetLanguageRuntimeCallbacks();
+
+  /// Returns a number that changes whenever a language runtime plugin is
+  /// registered, unregistered, enabled or disabled.
+  static uint32_t GetLanguageRuntimePluginGeneration();
 
   // SystemRuntime
   static bool RegisterPlugin(llvm::StringRef name, llvm::StringRef description,

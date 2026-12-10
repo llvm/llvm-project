@@ -284,3 +284,63 @@ cir.func @f32(%arg0: !cir.ptr<!cir.func<(!s32i, ...)>>,
   %3 = cir.call @f31(%arg3, %arg3) : (!u32i, !u32i) -> !s32i
   cir.return
 }
+
+// -----
+
+// A call is only one kind of tail call, so two of them cannot be spelled.
+
+cir.func private @f40()
+cir.func @f41() {
+  // expected-error @below {{expected ':'}}
+  cir.call @f40() musttail tail : () -> ()
+  cir.return
+}
+
+// -----
+
+cir.func private @f42()
+cir.func @f43() {
+  // expected-error @below {{expected ':'}}
+  cir.call @f42() tail musttail : () -> ()
+  cir.return
+}
+
+// -----
+
+cir.func private @f44()
+cir.func @f45() {
+  // expected-error @below {{expected ':'}}
+  cir.call @f44() notail musttail : () -> ()
+  cir.return
+}
+
+// -----
+
+cir.func private @f46()
+cir.func @f47() {
+  // expected-error @below {{expected ':'}}
+  cir.call @f46() tail tail : () -> ()
+  cir.return
+}
+
+// -----
+
+// The kind has to be one of the four that LLVM IR has.
+
+cir.func private @f48()
+cir.func @f49() {
+  // expected-error @below {{expected ':'}}
+  cir.call @f48() maytail : () -> ()
+  cir.return
+}
+
+// -----
+
+// The kind is spelled before the other keywords.
+
+cir.func private @f50()
+cir.func @f51() {
+  // expected-error @below {{expected ':'}}
+  cir.call @f50() nothrow tail : () -> ()
+  cir.return
+}

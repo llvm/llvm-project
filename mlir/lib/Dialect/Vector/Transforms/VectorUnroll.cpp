@@ -14,6 +14,7 @@
 #include "mlir/Dialect/Utils/IndexingUtils.h"
 #include "mlir/Dialect/Vector/Transforms/LoweringPatterns.h"
 #include "mlir/Dialect/Vector/Transforms/VectorTransforms.h"
+#include "mlir/Dialect/Vector/Utils/VectorUtils.h"
 #include "mlir/Interfaces/VectorInterfaces.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLExtras.h"
@@ -85,38 +86,47 @@ static Operation *cloneOpWithOperandsAndTypes(OpBuilder &builder, Location loc,
   return builder.create(state);
 }
 
-/// Return the target shape for unrolling for the given `op`. Return
-/// std::nullopt if the op shouldn't be or cannot be unrolled.
+/// Return the target shape for unrolling for the given op, provided through its
+/// VectorUnrollOpInterface object, `iface`. Return std::nullopt if the op
+/// shouldn't be or cannot be unrolled. Ops masked by an enclosing vector.mask
+/// are rejected unless `allowMasked` is set, which only patterns that slice the
+/// mask for each unrolled op may do.
+///
+/// ATM, target shape can be specified two-fold:
+///   1. Via `VectorUnrollOpInterface` (see `getDefaultUnrollTargetShape`).
+///   2. Via `UnrollVectorOptions` (see `nativeShape`).
+///
+/// Input from a "user" always takes precedence, i.e. 1. is used iff 2. (used
+/// for "user" input) is not available.
 static std::optional<SmallVector<int64_t>>
-getTargetShape(const vector::UnrollVectorOptions &options, Operation *op) {
-  LDBG() << "Get unroll shape for op " << op->getName().getStringRef();
+getTargetShape(const vector::UnrollVectorOptions &options,
+               VectorUnrollOpInterface &iface, bool allowMasked = false) {
+  auto op = iface.getOperation();
+
   if (options.filterConstraint && failed(options.filterConstraint(op))) {
     LDBG() << "--no filter constraint -> BAIL";
     return std::nullopt;
   }
+
+  LDBG() << "Get unroll shape for op " << op->getName().getStringRef();
+  auto tS = iface.getDefaultUnrollTargetShape();
+
   // Unrolling a masked op would put several ops inside its vector.mask region,
   // and the enclosing mask would not be sliced to match them.
   auto maskableOp = dyn_cast<vector::MaskableOpInterface>(op);
-  if (maskableOp && maskableOp.isMasked()) {
+  if (!allowMasked && maskableOp && maskableOp.isMasked()) {
     LDBG() << "--op is masked -> BAIL";
     return std::nullopt;
   }
-  assert(options.nativeShape &&
-         "vector unrolling expects the native shape or native"
-         "shape call back function to be set");
-  auto unrollableVectorOp = dyn_cast<VectorUnrollOpInterface>(op);
-  if (!unrollableVectorOp) {
-    LDBG() << "--not an unrollable op -> BAIL";
-    return std::nullopt;
-  }
-  auto maybeUnrollShape = unrollableVectorOp.getIterationShapeToUnroll();
+  auto maybeUnrollShape = iface.getIterationShapeToUnroll();
   if (!maybeUnrollShape) {
     LDBG() << "--could not get shape of op " << *op << " -> BAIL";
     return std::nullopt;
   }
   LDBG() << "--vector op shape: " << llvm::interleaved(*maybeUnrollShape);
 
-  std::optional<SmallVector<int64_t>> targetShape = options.nativeShape(op);
+  std::optional<SmallVector<int64_t>> targetShape =
+      options.nativeShape ? options.nativeShape(op) : tS;
   if (!targetShape) {
     LDBG() << "--no unrolling target shape defined " << *op << "-> SKIP";
     return std::nullopt;
@@ -136,71 +146,191 @@ getTargetShape(const vector::UnrollVectorOptions &options, Operation *op) {
   return targetShape;
 }
 
-static SmallVector<int64_t>
-getUnrollOrder(unsigned numLoops, Operation *op,
-               const vector::UnrollVectorOptions &options) {
-  SmallVector<int64_t> loopOrder =
-      llvm::to_vector(llvm::seq<int64_t>(0, static_cast<int64_t>(numLoops)));
-  if (options.traversalOrderCallback != nullptr) {
-    std::optional<SmallVector<int64_t>> order =
-        options.traversalOrderCallback(op);
-    if (order) {
-      loopOrder = std::move(*order);
-    }
+/// Fail if `xferOp`, masked by an enclosing vector.mask, is masked in a way
+/// that the transfer unrolling patterns do not support yet.
+template <typename TransferOpTy>
+static LogicalResult
+checkSupportedMaskedTransferUnrolling(TransferOpTy xferOp,
+                                      PatternRewriter &rewriter) {
+  // Extra dimensions from a vector element type are not represented in the
+  // transfer's mask.
+  if (xferOp.getVectorType().getRank() != xferOp.getTransferRank())
+    return rewriter.notifyMatchFailure(
+        xferOp, "masked transfer with a vector element type");
+  if (xferOp.getVectorType().isScalable())
+    return rewriter.notifyMatchFailure(xferOp, "masked scalable transfer");
+  return success();
+}
+
+/// Return true if a non-trailing vector dim is scalable, or if the target
+/// shape would split the scalable trailing vector dim. Scalable dims must
+/// remain whole because tile offsets are static.
+/// TODO: Splitting the trailing scalable dim could be supported with
+/// `vector.scalable.extract` and `vector.scalable.insert`.
+static bool hasUnsupportedScalableDims(VectorType vectorType,
+                                       ArrayRef<int64_t> targetShape) {
+  ArrayRef<bool> scalableDims = vectorType.getScalableDims();
+  if (scalableDims.empty())
+    return false;
+  if (llvm::is_contained(scalableDims.drop_back(), true))
+    return true;
+  return scalableDims.back() &&
+         vectorType.getShape().back() != targetShape.back();
+}
+
+/// Return the map from vector dims to the dims of the mask of `xferOp` (see
+/// maskTile).
+static AffineMap getMaskMap(VectorTransferOpInterface xferOp) {
+  AffineMap maskMap =
+      inversePermutation(compressUnusedDims(xferOp.getPermutationMap()));
+  assert(maskMap && "transfer permutation map is not invertible");
+  return maskMap;
+}
+
+/// Wrap `tiledXferOp`, the new transfer for the tile of `xferOp` at `offsets`
+/// with shape `sizes`, in a vector.mask with the matching tile of `maskingOp`'s
+/// mask (and passthru, if any). `maskingOp` is the vector.mask around the
+/// original transfer; `tiledXferOp` is created outside of it. Return
+/// `tiledXferOp` itself if `maskingOp` is null.
+///
+/// The mask applies to the source, before any permutation or broadcast of a
+/// transfer_read and after the permutation of a transfer_write (see the op
+/// docs), so it is indexed by the source dims that are accessed (see
+/// inferTransferOpMaskType), while `offsets` and `sizes` are in vector
+/// coordinates. `maskMap` translates the latter into the former. E.g., with
+/// 2x2 tiles:
+///
+/// ```mlir
+/// vector.mask %m { vector.transfer_read %src[%i, %j], %pad
+///     { permutation_map = affine_map<(d0, d1) -> (d1, d0)> }
+///     : memref<2x4xf32>, vector<4x2xf32> }
+///     : vector<2x4xi1> -> vector<4x2xf32>
+/// ```
+///
+/// source (2 rows, 4 cols):
+/// ```
+///           col 0  col 1 | col 2  col 3
+///   row 0     a      b   |   c      d
+///   row 1     e      f   |   g      h
+///              tile 0    |    tile 1
+/// ```
+///
+/// vector (4 rows, 2 cols), i.e., the source transposed:
+/// ```
+///           col 0  col 1
+///   row 0     a      e      tile 0
+///   row 1     b      f      tile 0
+///   row 2     c      g      tile 1
+///   row 3     d      h      tile 1
+/// ```
+///
+/// mask (2 rows, 4 cols), same shape as the source, one bit per element:
+/// ```
+///           col 0  col 1 | col 2  col 3
+///   row 0   bit_a  bit_b | bit_c  bit_d
+///   row 1   bit_e  bit_f | bit_g  bit_h
+/// ```
+///
+/// The tile `c d g h` is at [2, 0] in the vector but at [0, 2] in the source,
+/// so it reads `%src[%i, %j + 2]` and uses the mask tile at [0, 2]. With a
+/// broadcast map, e.g., (d0, d1) -> (0, d1), the vector dim 0 has no mask dim,
+/// so the tile at [i, j] uses the mask tile at [j]. A fully broadcast read has
+/// a single-element mask and no mask dims, so every tile uses the whole mask.
+/// The passthru has the vector's shape, so it is sliced at `offsets`.
+static Operation *maskTile(PatternRewriter &rewriter, Location loc,
+                           Operation *tiledXferOp,
+                           vector::MaskingOpInterface maskingOp,
+                           AffineMap maskMap, ArrayRef<int64_t> offsets,
+                           ArrayRef<int64_t> sizes) {
+  if (!maskingOp)
+    return tiledXferOp;
+  SmallVector<int64_t> maskOffsets = maskMap.compose(offsets);
+  SmallVector<int64_t> maskSizes = maskMap.compose(sizes);
+  SmallVector<int64_t> maskStrides(maskOffsets.size(), 1);
+  Value mask = rewriter.createOrFold<vector::ExtractStridedSliceOp>(
+      loc, maskingOp.getMask(), maskOffsets, maskSizes, maskStrides);
+  // The passthru has the vector's shape, so it is sliced like the vector.
+  Value passthru;
+  if (maskingOp.hasPassthru()) {
+    SmallVector<int64_t> strides(offsets.size(), 1);
+    passthru = rewriter.createOrFold<vector::ExtractStridedSliceOp>(
+        loc, maskingOp.getPassthru(), offsets, sizes, strides);
   }
-  return loopOrder;
+  return vector::maskOperation(rewriter, tiledXferOp, mask, passthru);
 }
 
 namespace {
-
 struct UnrollTransferReadPattern
-    : public OpRewritePattern<vector::TransferReadOp> {
+    : public vector::MaskableOpRewritePattern<vector::TransferReadOp> {
   UnrollTransferReadPattern(MLIRContext *context,
                             const vector::UnrollVectorOptions &options,
                             PatternBenefit benefit = 1)
-      : OpRewritePattern<vector::TransferReadOp>(context, benefit),
+      : MaskableOpRewritePattern<vector::TransferReadOp>(context, benefit),
         options(options) {}
 
-  LogicalResult matchAndRewrite(vector::TransferReadOp readOp,
-                                PatternRewriter &rewriter) const override {
+  FailureOr<Value>
+  matchAndRewriteMaskableOp(vector::TransferReadOp readOp,
+                            vector::MaskingOpInterface maskingOp,
+                            PatternRewriter &rewriter) const override {
     // TODO: support 0-d corner case.
     if (readOp.getTransferRank() == 0)
       return failure();
     if (readOp.getMask())
       return failure();
-    auto targetShape = getTargetShape(options, readOp);
+    // A read masked by an enclosing vector.mask is unrolled into one
+    // vector.mask per tile, each with its tile of the mask.
+    if (maskingOp &&
+        failed(checkSupportedMaskedTransferUnrolling(readOp, rewriter)))
+      return failure();
+    // TODO: This is shared between all Unroll patterns - merge.
+    auto iface = dyn_cast<VectorUnrollOpInterface>(readOp.getOperation());
+    auto targetShape = getTargetShape(options, iface, /*allowMasked=*/true);
     if (!targetShape)
       return failure();
     auto sourceVectorType = readOp.getVectorType();
     SmallVector<int64_t> strides(targetShape->size(), 1);
     Location loc = readOp.getLoc();
     ArrayRef<int64_t> originalSize = sourceVectorType.getShape();
+    // Bail-out if rank(source) != rank(target). The rewrite reuses the original
+    // permutation_map and in_bounds attributes, which must match the sliced
+    // vector rank. If needed, we can relax this later.
+    if (originalSize.size() != targetShape->size())
+      return rewriter.notifyMatchFailure(
+          readOp,
+          "expected source input vector rank to match target shape rank");
+    if (hasUnsupportedScalableDims(sourceVectorType, *targetShape))
+      return rewriter.notifyMatchFailure(
+          readOp, "only an unsplit scalable trailing vector dim is supported");
 
     // Prepare the result vector;
     Value result =
         arith::ConstantOp::create(rewriter, loc, sourceVectorType,
                                   rewriter.getZeroAttr(sourceVectorType));
+    // A scalable trailing dim is not split, so the tiles keep it scalable.
     auto targetType =
-        VectorType::get(*targetShape, sourceVectorType.getElementType());
+        VectorType::get(*targetShape, sourceVectorType.getElementType(),
+                        sourceVectorType.getScalableDims());
     SmallVector<Value> originalIndices(readOp.getIndices().begin(),
                                        readOp.getIndices().end());
     SmallVector<int64_t> loopOrder =
-        getUnrollOrder(originalSize.size(), readOp, options);
+        readOp.getUnrollOrder(options.reverseDefaultTraversalOrder);
+    AffineMap maskMap = maskingOp ? getMaskMap(readOp) : AffineMap();
     for (SmallVector<int64_t> elementOffsets :
          StaticTileOffsetRange(originalSize, *targetShape, loopOrder)) {
       SmallVector<Value> indices =
           sliceTransferIndices(elementOffsets, originalIndices,
                                readOp.getPermutationMap(), loc, rewriter);
-      auto slicedRead = vector::TransferReadOp::create(
+      Operation *slicedRead = vector::TransferReadOp::create(
           rewriter, loc, targetType, readOp.getBase(), indices,
           readOp.getPermutationMapAttr(), readOp.getPadding(), readOp.getMask(),
           readOp.getInBoundsAttr());
+      slicedRead = maskTile(rewriter, loc, slicedRead, maskingOp, maskMap,
+                            elementOffsets, *targetShape);
 
       result = rewriter.createOrFold<vector::InsertStridedSliceOp>(
-          loc, slicedRead, result, elementOffsets, strides);
+          loc, slicedRead->getResult(0), result, elementOffsets, strides);
     }
-    rewriter.replaceOp(readOp, result);
-    return success();
+    return result;
   }
 
 private:
@@ -208,22 +338,31 @@ private:
 };
 
 struct UnrollTransferWritePattern
-    : public OpRewritePattern<vector::TransferWriteOp> {
+    : public vector::MaskableOpRewritePattern<vector::TransferWriteOp> {
   UnrollTransferWritePattern(MLIRContext *context,
                              const vector::UnrollVectorOptions &options,
                              PatternBenefit benefit = 1)
-      : OpRewritePattern<vector::TransferWriteOp>(context, benefit),
+      : MaskableOpRewritePattern<vector::TransferWriteOp>(context, benefit),
         options(options) {}
 
-  LogicalResult matchAndRewrite(vector::TransferWriteOp writeOp,
-                                PatternRewriter &rewriter) const override {
+  FailureOr<Value>
+  matchAndRewriteMaskableOp(vector::TransferWriteOp writeOp,
+                            vector::MaskingOpInterface maskingOp,
+                            PatternRewriter &rewriter) const override {
     // TODO: support 0-d corner case.
     if (writeOp.getTransferRank() == 0)
       return failure();
 
     if (writeOp.getMask())
       return failure();
-    auto targetShape = getTargetShape(options, writeOp);
+    // A write masked by an enclosing vector.mask is unrolled into one
+    // vector.mask per tile, each with its tile of the mask.
+    if (maskingOp &&
+        failed(checkSupportedMaskedTransferUnrolling(writeOp, rewriter)))
+      return failure();
+    // TODO: This is shared between all Unroll patterns - merge.
+    auto iface = dyn_cast<VectorUnrollOpInterface>(writeOp.getOperation());
+    auto targetShape = getTargetShape(options, iface, /*allowMasked=*/true);
     if (!targetShape)
       return failure();
     auto sourceVectorType = writeOp.getVectorType();
@@ -237,11 +376,15 @@ struct UnrollTransferWritePattern
       return rewriter.notifyMatchFailure(
           writeOp,
           "expected source input vector rank to match target shape rank");
+    if (hasUnsupportedScalableDims(sourceVectorType, *targetShape))
+      return rewriter.notifyMatchFailure(
+          writeOp, "only an unsplit scalable trailing vector dim is supported");
 
     SmallVector<Value> originalIndices(writeOp.getIndices().begin(),
                                        writeOp.getIndices().end());
     SmallVector<int64_t> loopOrder =
-        getUnrollOrder(originalSize.size(), writeOp, options);
+        writeOp.getUnrollOrder(options.reverseDefaultTraversalOrder);
+    AffineMap maskMap = maskingOp ? getMaskMap(writeOp) : AffineMap();
     Value resultTensor;
     for (SmallVector<int64_t> elementOffsets :
          StaticTileOffsetRange(originalSize, *targetShape, loopOrder)) {
@@ -254,15 +397,14 @@ struct UnrollTransferWritePattern
           rewriter, loc, slicedVector,
           resultTensor ? resultTensor : writeOp.getBase(), indices,
           writeOp.getPermutationMapAttr(), writeOp.getInBoundsAttr());
+      slicedWrite = maskTile(rewriter, loc, slicedWrite, maskingOp, maskMap,
+                             elementOffsets, *targetShape);
       // For the tensor case update the destination for the next transfer write.
       if (!slicedWrite->getResults().empty())
         resultTensor = slicedWrite->getResult(0);
     }
-    if (resultTensor)
-      rewriter.replaceOp(writeOp, resultTensor);
-    else
-      rewriter.eraseOp(writeOp);
-    return success();
+    // A write to a memref has no result to replace.
+    return resultTensor;
   }
 
 private:
@@ -290,7 +432,9 @@ struct UnrollContractionPattern
 
   LogicalResult matchAndRewrite(vector::ContractionOp contractOp,
                                 PatternRewriter &rewriter) const override {
-    auto targetShape = getTargetShape(options, contractOp);
+    // TODO: This is shared between all Unroll patterns - merge.
+    auto iface = dyn_cast<VectorUnrollOpInterface>(contractOp.getOperation());
+    auto targetShape = getTargetShape(options, iface);
     if (!targetShape)
       return failure();
     auto dstVecType = cast<VectorType>(contractOp.getResultType());
@@ -304,8 +448,15 @@ struct UnrollContractionPattern
         llvm::DenseMap<SmallVector<int64_t>, unsigned, OffsetMapInfo>>
         accCache;
 
-    SmallVector<int64_t> loopOrder = getUnrollOrder(
-        contractOp.getIteratorTypes().size(), contractOp, options);
+    // Set-up the unrolling order. If there's a user-specified order, make sure
+    // to use that.
+    SmallVector<int64_t> loopOrder =
+        contractOp.getUnrollOrder(options.reverseDefaultTraversalOrder);
+    if (!options.unrollOrderForContractOp.empty()) {
+      assert(options.unrollOrderForContractOp.size() == originalSize.size() &&
+             "Invalid loop order provided!");
+      loopOrder = options.unrollOrderForContractOp;
+    }
 
     for (SmallVector<int64_t> offsets :
          StaticTileOffsetRange(originalSize, *targetShape, loopOrder)) {
@@ -384,8 +535,11 @@ struct UnrollMultiReductionPattern
 
   LogicalResult matchAndRewrite(vector::MultiDimReductionOp reductionOp,
                                 PatternRewriter &rewriter) const override {
+
+    // TODO: This is shared between all Unroll patterns - merge.
+    auto iface = dyn_cast<VectorUnrollOpInterface>(reductionOp.getOperation());
     std::optional<SmallVector<int64_t>> targetShape =
-        getTargetShape(options, reductionOp);
+        getTargetShape(options, iface);
     if (!targetShape)
       return failure();
     SmallVector<int64_t> originalSize =
@@ -491,13 +645,16 @@ struct UnrollElementwisePattern : public RewritePattern {
                                 PatternRewriter &rewriter) const override {
     if (!OpTrait::hasElementwiseMappableTraits(op) || op->getNumResults() != 1)
       return failure();
-    auto targetShape = getTargetShape(options, op);
+    // TODO: This is shared between all Unroll patterns - merge.
+    auto iface = dyn_cast<VectorUnrollOpInterface>(op);
+    if (!iface)
+      return rewriter.notifyMatchFailure(op, "Not an unrollable elem-wise Op!");
+    auto targetShape = getTargetShape(options, iface);
     if (!targetShape)
       return failure();
     int64_t targetShapeRank = targetShape->size();
     auto dstVecType = cast<VectorType>(op->getResult(0).getType());
-    SmallVector<int64_t> originalSize =
-        *cast<VectorUnrollOpInterface>(op).getIterationShapeToUnroll();
+    SmallVector<int64_t> originalSize = *iface.getIterationShapeToUnroll();
     int64_t originalShapeRank = originalSize.size();
 
     Location loc = op->getLoc();
@@ -571,8 +728,10 @@ struct UnrollReductionPattern : public OpRewritePattern<vector::ReductionOp> {
 
   LogicalResult matchAndRewrite(vector::ReductionOp reductionOp,
                                 PatternRewriter &rewriter) const override {
+    // TODO: This is shared between all Unroll patterns - merge.
+    auto iface = cast<VectorUnrollOpInterface>(*reductionOp);
     std::optional<SmallVector<int64_t>> targetShape =
-        getTargetShape(options, reductionOp);
+        getTargetShape(options, iface);
     if (!targetShape)
       return failure();
     SmallVector<int64_t> originalSize =
@@ -587,8 +746,12 @@ struct UnrollReductionPattern : public OpRewritePattern<vector::ReductionOp> {
       Value slicedOperand =
           rewriter.createOrFold<vector::ExtractStridedSliceOp>(
               loc, reductionOp.getVector(), offsets, *targetShape, strides);
+      SmallVector<Value> operands = {slicedOperand};
+      // The original accumulator goes into the first reduction only.
+      if (!accumulator && reductionOp.getAcc())
+        operands.push_back(reductionOp.getAcc());
       Operation *newOp = cloneOpWithOperandsAndTypes(
-          rewriter, loc, reductionOp, slicedOperand, reductionOp.getType());
+          rewriter, loc, reductionOp, operands, reductionOp.getType());
       Value result = newOp->getResult(0);
 
       if (!accumulator) {
@@ -620,7 +783,9 @@ struct UnrollTransposePattern : public OpRewritePattern<vector::TransposeOp> {
                                 PatternRewriter &rewriter) const override {
     if (transposeOp.getResultVectorType().getRank() == 0)
       return failure();
-    auto targetShape = getTargetShape(options, transposeOp);
+    // TODO: This is shared between all Unroll patterns - merge.
+    auto iface = cast<VectorUnrollOpInterface>(*transposeOp);
+    auto targetShape = getTargetShape(options, iface);
     if (!targetShape)
       return failure();
     auto originalVectorType = transposeOp.getResultVectorType();
@@ -673,9 +838,19 @@ struct UnrollGatherPattern : public OpRewritePattern<vector::GatherOp> {
     VectorType sourceVectorType = gatherOp.getVectorType();
     if (sourceVectorType.getRank() == 0)
       return failure();
-    auto targetShape = getTargetShape(options, gatherOp);
+    // TODO: This is shared between all Unroll patterns - merge.
+    auto iface = cast<VectorUnrollOpInterface>(*gatherOp);
+    auto targetShape = getTargetShape(options, iface);
     if (!targetShape)
       return failure();
+    if (sourceVectorType.getShape().size() != targetShape->size())
+      return rewriter.notifyMatchFailure(
+          gatherOp,
+          "expected source input vector rank to match target shape rank");
+    if (hasUnsupportedScalableDims(sourceVectorType, *targetShape))
+      return rewriter.notifyMatchFailure(
+          gatherOp,
+          "only an unsplit scalable trailing vector dim is supported");
     SmallVector<int64_t> strides(targetShape->size(), 1);
     Location loc = gatherOp.getLoc();
     ArrayRef<int64_t> originalSize = gatherOp.getVectorType().getShape();
@@ -684,11 +859,14 @@ struct UnrollGatherPattern : public OpRewritePattern<vector::GatherOp> {
     Value result =
         arith::ConstantOp::create(rewriter, loc, sourceVectorType,
                                   rewriter.getZeroAttr(sourceVectorType));
+    // If the vector has a scalable dim, it must be trailing and kept whole,
+    // so the tiles keep it scalable.
     auto targetType =
-        VectorType::get(*targetShape, sourceVectorType.getElementType());
+        VectorType::get(*targetShape, sourceVectorType.getElementType(),
+                        sourceVectorType.getScalableDims());
 
     SmallVector<int64_t> loopOrder =
-        getUnrollOrder(originalSize.size(), gatherOp, options);
+        gatherOp.getUnrollOrder(options.reverseDefaultTraversalOrder);
     for (SmallVector<int64_t> elementOffsets :
          StaticTileOffsetRange(originalSize, *targetShape, loopOrder)) {
       // To get the unrolled gather, extract the same slice based on the
@@ -727,7 +905,9 @@ struct UnrollLoadPattern : public OpRewritePattern<vector::LoadOp> {
                                 PatternRewriter &rewriter) const override {
     VectorType vecType = loadOp.getVectorType();
 
-    auto targetShape = getTargetShape(options, loadOp);
+    // TODO: This is shared between all Unroll patterns - merge.
+    auto iface = cast<VectorUnrollOpInterface>(*loadOp);
+    auto targetShape = getTargetShape(options, iface);
     if (!targetShape)
       return failure();
 
@@ -739,7 +919,7 @@ struct UnrollLoadPattern : public OpRewritePattern<vector::LoadOp> {
                                              rewriter.getZeroAttr(vecType));
 
     SmallVector<int64_t> loopOrder =
-        getUnrollOrder(originalShape.size(), loadOp, options);
+        loadOp.getUnrollOrder(options.reverseDefaultTraversalOrder);
 
     auto targetVecType =
         VectorType::get(*targetShape, vecType.getElementType());
@@ -771,7 +951,9 @@ struct UnrollStorePattern : public OpRewritePattern<vector::StoreOp> {
                                 PatternRewriter &rewriter) const override {
     VectorType vecType = storeOp.getVectorType();
 
-    auto targetShape = getTargetShape(options, storeOp);
+    // TODO: This is shared between all Unroll patterns - merge.
+    auto iface = cast<VectorUnrollOpInterface>(*storeOp);
+    auto targetShape = getTargetShape(options, iface);
     if (!targetShape)
       return failure();
 
@@ -783,7 +965,7 @@ struct UnrollStorePattern : public OpRewritePattern<vector::StoreOp> {
     Value vector = storeOp.getValueToStore();
 
     SmallVector<int64_t> loopOrder =
-        getUnrollOrder(originalShape.size(), storeOp, options);
+        storeOp.getUnrollOrder(options.reverseDefaultTraversalOrder);
 
     for (SmallVector<int64_t> offsets :
          StaticTileOffsetRange(originalShape, *targetShape, loopOrder)) {
@@ -810,7 +992,9 @@ struct UnrollBroadcastPattern : public OpRewritePattern<vector::BroadcastOp> {
 
   LogicalResult matchAndRewrite(vector::BroadcastOp broadcastOp,
                                 PatternRewriter &rewriter) const override {
-    auto targetShape = getTargetShape(options, broadcastOp);
+    // TODO: This is shared between all Unroll patterns - merge.
+    auto iface = cast<VectorUnrollOpInterface>(*broadcastOp);
+    auto targetShape = getTargetShape(options, iface);
     if (!targetShape)
       return failure();
 
@@ -954,8 +1138,10 @@ struct UnrollStepPattern : public OpRewritePattern<vector::StepOp> {
 
   LogicalResult matchAndRewrite(vector::StepOp stepOp,
                                 PatternRewriter &rewriter) const override {
+    // TODO: This is shared between all Unroll patterns - merge.
+    auto iface = cast<VectorUnrollOpInterface>(*stepOp);
     std::optional<SmallVector<int64_t>> targetShape =
-        getTargetShape(options, stepOp);
+        getTargetShape(options, iface);
     if (!targetShape)
       return failure();
 
@@ -1082,7 +1268,9 @@ struct UnrollCreateMaskPattern : public OpRewritePattern<vector::CreateMaskOp> {
 
   LogicalResult matchAndRewrite(vector::CreateMaskOp createMaskOp,
                                 PatternRewriter &rewriter) const override {
-    auto targetShape = getTargetShape(options, createMaskOp);
+    // TODO: This is shared between all Unroll patterns - merge.
+    auto iface = cast<VectorUnrollOpInterface>(*createMaskOp);
+    auto targetShape = getTargetShape(options, iface);
     if (!targetShape)
       return failure();
 
@@ -1179,8 +1367,9 @@ struct UnrollConstantMaskPattern
 
   LogicalResult matchAndRewrite(vector::ConstantMaskOp constantMaskOp,
                                 PatternRewriter &rewriter) const override {
-    std::optional<SmallVector<int64_t>> targetShape =
-        getTargetShape(options, constantMaskOp);
+    // TODO: This is shared between all Unroll patterns - merge.
+    auto iface = cast<VectorUnrollOpInterface>(*constantMaskOp);
+    auto targetShape = getTargetShape(options, iface);
     if (!targetShape)
       return failure();
 
@@ -1427,8 +1616,9 @@ struct UnrollShapeCastPattern : public OpRewritePattern<vector::ShapeCastOp> {
 
   LogicalResult matchAndRewrite(vector::ShapeCastOp shapeCastOp,
                                 PatternRewriter &rewriter) const override {
-    std::optional<SmallVector<int64_t>> targetShape =
-        getTargetShape(options, shapeCastOp);
+    // TODO: This is shared between all Unroll patterns - merge.
+    auto iface = cast<VectorUnrollOpInterface>(*shapeCastOp);
+    auto targetShape = getTargetShape(options, iface);
     if (!targetShape)
       return failure();
 
@@ -1532,7 +1722,9 @@ struct UnrollBitCastPattern : public OpRewritePattern<vector::BitCastOp> {
 
   LogicalResult matchAndRewrite(vector::BitCastOp bitCastOp,
                                 PatternRewriter &rewriter) const override {
-    auto targetShape = getTargetShape(options, bitCastOp);
+    // TODO: This is shared between all Unroll patterns - merge.
+    auto iface = cast<VectorUnrollOpInterface>(*bitCastOp);
+    auto targetShape = getTargetShape(options, iface);
     if (!targetShape)
       return rewriter.notifyMatchFailure(bitCastOp,
                                          "failed to get target shape");
@@ -1613,7 +1805,9 @@ struct UnrollInterleavePattern : public OpRewritePattern<vector::InterleaveOp> {
 
   LogicalResult matchAndRewrite(vector::InterleaveOp interleaveOp,
                                 PatternRewriter &rewriter) const override {
-    auto targetShape = getTargetShape(options, interleaveOp);
+    // TODO: This is shared between all Unroll patterns - merge.
+    auto iface = cast<VectorUnrollOpInterface>(*interleaveOp);
+    auto targetShape = getTargetShape(options, iface);
     if (!targetShape)
       return rewriter.notifyMatchFailure(interleaveOp,
                                          "failed to get target shape");
@@ -1692,7 +1886,9 @@ struct UnrollDeinterleavePattern
 
   LogicalResult matchAndRewrite(vector::DeinterleaveOp deinterleaveOp,
                                 PatternRewriter &rewriter) const override {
-    auto targetShape = getTargetShape(options, deinterleaveOp);
+    // TODO: This is shared between all Unroll patterns - merge.
+    auto iface = cast<VectorUnrollOpInterface>(*deinterleaveOp);
+    auto targetShape = getTargetShape(options, iface);
     if (!targetShape)
       return rewriter.notifyMatchFailure(deinterleaveOp,
                                          "failed to get target shape");
@@ -1744,7 +1940,6 @@ struct UnrollDeinterleavePattern
 private:
   vector::UnrollVectorOptions options;
 };
-
 } // namespace
 
 void mlir::vector::populateVectorUnrollPatterns(

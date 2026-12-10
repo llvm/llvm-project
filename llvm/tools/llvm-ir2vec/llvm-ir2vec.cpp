@@ -145,16 +145,25 @@ static cl::opt<EmbeddingLevel>
           cl::init(FunctionLevel), cl::sub(EmbeddingsSubCmd),
           cl::cat(CommonCategory));
 
+// Triplet-specific options
+static cl::opt<unsigned> MaxArgIndex(
+    "max-arg-index",
+    cl::desc("Operands at index N or above share the relation ArgN, so that "
+             "rare instructions with many operands do not introduce a long "
+             "tail of relations (0 = no limit)"),
+    cl::value_desc("N"), cl::init(0), cl::sub(TripletsSubCmd),
+    cl::cat(CommonCategory));
+
 namespace ir2vec {
 
 /// Process the module and generate output based on selected subcommand
 static Error processModule(Module &M, raw_ostream &OS) {
   IR2VecTool Tool(M);
+  Tool.setMaxArgIndex(MaxArgIndex);
 
   if (EmbeddingsSubCmd) {
-    // Initialize vocabulary for embedding generation
-    // Note: Requires --ir2vec-vocab-path option to be set
-    StringRef VocabFile = ir2vec::getVocabFile(M.getContext());
+    const LLVMContext &Context = M.getContext();
+    StringRef VocabFile = getVocabFile(Context);
     if (VocabFile.empty()) {
       return createStringError(
           errc::invalid_argument,
@@ -162,10 +171,11 @@ static Error processModule(Module &M, raw_ostream &OS) {
           "You may need to set it using --ir2vec-vocab-path");
     }
 
-    std::shared_ptr<Vocabulary> Vocab;
-    if (auto Err = ir2vec::loadVocabulary(VocabFile).moveInto(Vocab))
-      return Err;
-    if (auto Err = Tool.setVocabulary(std::move(Vocab)))
+    auto VocabOrErr = Vocabulary::fromFile(VocabFile, Context);
+    if (!VocabOrErr)
+      return VocabOrErr.takeError();
+    auto Vocab = std::make_shared<Vocabulary>(std::move(*VocabOrErr));
+    if (Error Err = Tool.setVocabulary(std::move(Vocab)))
       return Err;
 
     if (!FunctionName.empty()) {
@@ -190,6 +200,10 @@ static Error processModule(Module &M, raw_ostream &OS) {
 
 namespace mir2vec {
 
+static cl::opt<std::string>
+    TargetTriple("mtriple", cl::desc("Override target triple for module"),
+                 cl::cat(MIR2VecCategory));
+
 /// Setup MIR context from input file
 static Error setupMIRContext(const std::string &InputFile, MIRContext &Ctx) {
   SMDiagnostic Err;
@@ -204,6 +218,8 @@ static Error setupMIRContext(const std::string &InputFile, MIRContext &Ctx) {
   auto SetDataLayout = [&](StringRef DataLayoutTargetTriple,
                            StringRef OldDLStr) -> std::optional<std::string> {
     std::string IRTargetTriple = DataLayoutTargetTriple.str();
+    if (!TargetTriple.empty())
+      IRTargetTriple = Triple::normalize(TargetTriple);
     Triple TheTriple = Triple(IRTargetTriple);
     if (TheTriple.getTriple().empty())
       TheTriple.setTriple(sys::getDefaultTargetTriple());
@@ -211,7 +227,8 @@ static Error setupMIRContext(const std::string &InputFile, MIRContext &Ctx) {
     auto TMOrErr = codegen::createTargetMachineForTriple(
         Ctx.Context.getLibraryOptions(), TheTriple);
     if (!TMOrErr) {
-      Err.print(ToolName, errs());
+      WithColor::error(errs(), ToolName)
+          << toString(TMOrErr.takeError()) << "\n";
       exit(1); // Match original behavior
     }
     Ctx.TM = std::move(*TMOrErr);
@@ -270,6 +287,7 @@ static Error processWithVocabulary(MIRContext &Ctx, raw_ostream &OS,
 static Error processModuleForTriplets(MIRContext &Ctx, raw_ostream &OS) {
   return processWithVocabulary(Ctx, OS, /*useLayoutVocab=*/true,
                                [&](MIR2VecTool &Tool) -> Error {
+                                 Tool.setMaxArgIndex(MaxArgIndex);
                                  Tool.writeTripletsToStream(*Ctx.M, OS);
                                  return Error::success();
                                });
@@ -354,7 +372,7 @@ int main(int argc, char **argv) {
       &CommonCategory, &mir2vec::MIR2VecCategory});
   cl::LibraryOptionsContext LibraryOptions;
   cl::parseCommandLineOptions(
-      LibraryOptions, ArrayRef(argv, argc),
+      LibraryOptions, codegen::getToolOptions(), ArrayRef(argv, argc),
       "IR2Vec/MIR2Vec - Embedding Generation Tool\n"
       "Generates embeddings for a given LLVM IR or MIR and "
       "supports triplet generation for vocabulary "

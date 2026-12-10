@@ -75,7 +75,7 @@ void member_access(S *p) {
   // Check the hash against the table:
   //
   // CHECK-NEXT: %[[IDX:.*]] = and i64 %{{.*}}, 127
-  // CHECK-NEXT: getelementptr inbounds [128 x i64], ptr @__ubsan_vptr_type_cache, i32 0, i64 %[[IDX]]
+  // CHECK-NEXT: getelementptr inbounds [8 x i8], ptr @__ubsan_vptr_type_cache, i64 %[[IDX]]
   // CHECK-NEXT: %[[CACHEVAL:.*]] = load i64, ptr
   // CHECK-NEXT: icmp eq i64 %[[CACHEVAL]], %[[HASH]]
   // CHECK-NEXT: br i1
@@ -114,7 +114,7 @@ void member_access(S *p) {
   // CHECK: ptrtoint ptr [[VTABLE2]] to i64
   // CHECK-NEXT: mul i64 %[[#]], -4658895280553007687, !nosanitize
   // [...]
-  // CHECK: getelementptr inbounds [128 x i64], ptr @__ubsan_vptr_type_cache, i32 0, i64 %
+  // CHECK: getelementptr inbounds [8 x i8], ptr @__ubsan_vptr_type_cache, i64 %
   // CHECK: br i1
   // CHECK: call void @__ubsan_handle_dynamic_type_cache_miss({{.*}}, i64 %{{.*}}, i64 %{{.*}})
   // CHECK-NOT: unreachable
@@ -393,13 +393,13 @@ void indirect_function_call(void (*p)(int)) {
   // CHECK: [[PTR:%.+]] = load ptr, ptr
 
   // Signature check
-  // CHECK-NEXT: [[SIGPTR:%.+]] = getelementptr <{ i32, i32 }>, ptr [[PTR]], i32 -1, i32 0
+  // CHECK-NEXT: [[SIGPTR:%.+]] = getelementptr i8, ptr [[PTR]], i64 -8
   // CHECK-NEXT: [[SIG:%.+]] = load i32, ptr [[SIGPTR]]
   // CHECK-NEXT: [[SIGCMP:%.+]] = icmp eq i32 [[SIG]], -1056584962
   // CHECK-NEXT: br i1 [[SIGCMP]]
 
   // CalleeTypeHash check
-  // CHECK: [[CalleeTypeHashPtr:%.+]] = getelementptr <{ i32, i32 }>, ptr [[PTR]], i32 -1, i32 1
+  // CHECK:      [[CalleeTypeHashPtr:%.+]] = getelementptr i8, ptr [[PTR]], i64 -4
   // CHECK-NEXT: [[CalleeTypeHash:%.+]] = load i32, ptr [[CalleeTypeHashPtr]]
   // CHECK-NEXT: [[CalleeTypeHashMatch:%.+]] = icmp eq i32 [[CalleeTypeHash]], -1988405058
   // CHECK-NEXT: br i1 [[CalleeTypeHashMatch]]
@@ -625,7 +625,7 @@ void ThisAlign::this_align_lambda() {
   // CHECK: %[[this_addr:.*]] = alloca
   // CHECK: store ptr %[[this]], ptr %[[this_addr]],
   // CHECK: %[[this_inner:.*]] = load ptr, ptr %[[this_addr]],
-  // CHECK: %[[this_outer_addr:.*]] = getelementptr inbounds nuw %{{.*}}, ptr %[[this_inner]], i32 0, i32 0
+  // CHECK: %[[this_outer_addr:.*]] = getelementptr inbounds nuw i8, ptr %[[this_inner]], i64 0
   // CHECK: %[[this_outer:.*]] = load ptr, ptr %[[this_outer_addr]],
   //
   // CHECK: %[[this_inner_isnonnull:.*]] = icmp ne ptr %[[this_inner]], null
