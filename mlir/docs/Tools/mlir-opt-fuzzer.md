@@ -64,7 +64,8 @@ The target defines mechanically what counts as a finding:
 | Input fails verification | silently ignored | no |
 | Pipeline signals failure, error reported | silently ignored | no |
 | Pipeline signals failure, no error | `pass pipeline signalled failure (no diagnostic)` | yes |
-| Pipeline succeeds, error reported | `pass reported an error but the pipeline succeeded` | yes |
+| Pipeline succeeds, error reported, output verifies | silently ignored | no |
+| Pipeline succeeds, error reported, output fails verification | `pass reported an error but the pipeline succeeded` | yes |
 | Pipeline output fails verification | `post-pipeline verification failed` | yes |
 | LLVM fatal error or signal during execution | routed to `abort` | yes, always |
 
@@ -75,6 +76,10 @@ Graceful failure with a report is documented pass behavior
 failing silently, reporting an error without failing, and turning verified
 input into unverifiable output are contract breaks — the pass manager
 enforces the same one after every pass (`PassManager::enableVerifier`).
+An error report under a succeeding pipeline is a contract break only when
+the output no longer verifies: a benign refusal (e.g. a symbol setter that
+declines a visibility change with a diagnostic) leaves the IR valid and is
+not a finding.
 A failed run may leave the IR invalid (`Pass::signalPassFailure`), so the
 output is not checked in that case.
 

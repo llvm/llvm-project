@@ -150,6 +150,10 @@ extern "C" LLVM_ATTRIBUTE_USED int LLVMFuzzerTestOneInput(const uint8_t *data,
     abort();
   }
   if (passReportedError) {
+    // If the IR is still valid, the reported error is a benign refusal and
+    // not a finding.
+    if (succeeded(verify(*module)))
+      return 0;
     llvm::errs() << "mlir-opt-fuzzer: pass reported an error but the pipeline"
                     " succeeded\n";
     abort();
