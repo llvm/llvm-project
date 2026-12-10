@@ -1,25 +1,25 @@
-.. title:: clang-tidy - misc-header-include-cycle
+```{title} clang-tidy - misc-header-include-cycle
+```
 
-misc-header-include-cycle
-=========================
+# misc-header-include-cycle
 
-Check detects cyclic ``#include`` dependencies between user-defined headers.
+Detects cyclic `#include` dependencies between user-defined headers.
 
-.. code-block:: c++
+```c++
+// Header A.hpp
+#pragma once
+#include "B.hpp"
 
-    // Header A.hpp
-    #pragma once
-    #include "B.hpp"
+// Header B.hpp
+#pragma once
+#include "C.hpp"
 
-    // Header B.hpp
-    #pragma once
-    #include "C.hpp"
+// Header C.hpp
+#pragma once
+#include "A.hpp"
 
-    // Header C.hpp
-    #pragma once
-    #include "A.hpp"
-
-    // Include chain: A->B->C->A
+// Include chain: A->B->C->A
+```
 
 Header files are a crucial part of many C++ programs as they provide a way to
 organize declarations and definitions shared across multiple source files.
@@ -52,7 +52,7 @@ analyzed, system includes such as standard library headers and third-party
 library headers are excluded. System includes are usually well-designed and
 free of include cycles, and ignoring them helps to focus on potential issues
 within the project's own codebase. This limitation doesn't diminish the
-ability to detect ``#include`` cycles within the analyzed code.
+ability to detect `#include` cycles within the analyzed code.
 
 Developers should carefully review any warnings or feedback provided by this
 solution. While the analysis aims to identify and prevent include cycles, there
@@ -60,14 +60,12 @@ may be situations where exceptions or modifications are necessary. It's
 important to exercise judgment and consider the specific context of the
 codebase when making adjustments.
 
-Options
--------
+## Options
 
-.. option:: IgnoredFilesList
-
-    Provides a way to exclude specific files/headers from the warnings raised by
-    a check. This can be achieved by specifying a semicolon-separated list of
-    regular expressions or filenames. This option can be used as an alternative
-    to ``//NOLINT`` when using it is not possible.
-    The default value of this option is an empty string, indicating that no
-    files are ignored by default.
+```{option} IgnoredFilesList
+Provides a way to exclude specific files/headers from the warnings raised by
+a check. This can be achieved by specifying a semicolon-separated list of
+regular expressions or filenames. This option can be used as an alternative
+to `//NOLINT` when using it is not possible.
+Default is an empty string, indicating that no files are ignored by default.
+```
