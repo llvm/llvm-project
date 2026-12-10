@@ -713,13 +713,12 @@ template <class _MapValueT, class _Key, class _TransparentKey, class _Compare>
 struct __lazy_synth_three_way_comparator<__map_value_compare<_Key, _MapValueT, _Compare>, _MapValueT, _TransparentKey> {
   __lazy_synth_three_way_comparator<_Compare, _Key, _TransparentKey> __comp_;
 
-  _LIBCPP_CONSTEXPR_SINCE_CXX26 __lazy_synth_three_way_comparator(
+  __lazy_synth_three_way_comparator(
       _LIBCPP_CTOR_LIFETIMEBOUND const __map_value_compare<_Key, _MapValueT, _Compare>& __comp)
       : __comp_(__comp.key_comp()) {}
 
-  _LIBCPP_CONSTEXPR_SINCE_CXX26 auto
-  operator()(_LIBCPP_LIFETIMEBOUND const _MapValueT& __lhs, _LIBCPP_LIFETIMEBOUND const _TransparentKey& __rhs) const
-      -> decltype(__comp_(__lhs.first, __rhs)) {
+  auto operator()(_LIBCPP_LIFETIMEBOUND const _MapValueT& __lhs,
+                  _LIBCPP_LIFETIMEBOUND const _TransparentKey& __rhs) const -> decltype(__comp_(__lhs.first, __rhs)) {
     return __comp_(__lhs.first, __rhs);
   }
 };
