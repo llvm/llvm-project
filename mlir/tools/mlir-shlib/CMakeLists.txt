@@ -45,6 +45,7 @@ if(LLVM_BUILD_LLVM_DYLIB)
     ${mlir_llvm_link_components}
   )
   target_link_libraries(MLIR PRIVATE ${LLVM_PTHREAD_LIB})
+  llvm_republish_generated_headers(MLIR ${mlir_libs})
 endif()
 
 #message("Libraries included in libMLIR.so: ${mlir_libs}")

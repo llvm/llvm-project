@@ -28,6 +28,7 @@ add_clang_library(MLIRCIR
   MLIRCIROpsShardGen
   MLIRCIRDialectBytecodeIncGen
   MLIRCIREnumsGen
+  MLIRCIRTypeConstraintsIncGen
   mlir-headers
 
   LINK_COMPONENTS

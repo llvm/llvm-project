@@ -171,6 +171,44 @@ class ScriptedProcesTestCase(TestBase):
         self.assertIn("Failed to get scripted thread registers data.", log)
 
     @skipUnlessDarwin
+    def test_scripted_frames_without_pc_or_cfa(self):
+        """Test that scripted thread frames with neither a PC nor a CFA use
+        their index as their CFA, so they resolve to the correct frame."""
+        self.build()
+        target = self.dbg.CreateTarget(self.getBuildArtifact("a.out"))
+        self.assertTrue(target, VALID_TARGET)
+
+        os.environ["SKIP_SCRIPTED_PROCESS_LAUNCH"] = "1"
+
+        def cleanup():
+            del os.environ["SKIP_SCRIPTED_PROCESS_LAUNCH"]
+
+        self.addTearDownHook(cleanup)
+
+        script_path = os.path.join(self.getSourceDir(), "dummy_scripted_process.py")
+        self.runCmd("command script import " + script_path)
+
+        launch_info = lldb.SBLaunchInfo(None)
+        launch_info.SetProcessPluginName("ScriptedProcess")
+        launch_info.SetScriptedProcessClassName(
+            "dummy_scripted_process.NoCFAScriptedProcess"
+        )
+
+        error = lldb.SBError()
+        process = target.Launch(launch_info, error)
+        self.assertSuccess(error)
+
+        thread = process.GetThreadAtIndex(0)
+        names = ["foo", "bar", "baz"]
+        self.assertEqual(thread.GetNumFrames(), len(names))
+        for idx, name in enumerate(names):
+            frame = thread.GetFrameAtIndex(idx)
+            self.assertTrue(frame.IsValid())
+            self.assertEqual(frame.GetPC(), lldb.LLDB_INVALID_ADDRESS)
+            self.assertEqual(frame.GetCFA(), idx)
+            self.assertEqual(frame.GetFunctionName(), name)
+
+    @skipUnlessDarwin
     def test_scripted_extension_instances(self):
         """Test that the threads and frames a scripted process creates in Python
         are listed under their own classes, not under the process's."""

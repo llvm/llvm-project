@@ -18,7 +18,7 @@ entry:
 define noundef half @ddy_fine_half(half noundef %a) {
 entry:
 ; CHECK: %[[#float_16_arg:]] = OpFunctionParameter %[[#float_16]]
-; CHECK: %[[#converted:]] = OpFConvert %[[#float_32:]] %[[#float_16_arg]]
+; CHECK: %[[#converted:]] = OpFConvert %[[#float_32]] %[[#float_16_arg]]
 ; CHECK: %[[#fine:]] = OpDPdyFine %[[#float_32]] %[[#converted]]
 ; CHECK: %[[#]] = OpFConvert %[[#float_16]] %[[#fine]]
   %elt.ddy.fine = call half @llvm.spv.ddy.fine.f16(half %a)
@@ -36,7 +36,7 @@ entry:
 define noundef <4 x half> @ddy_fine_half_vector(<4 x half> noundef %a) {
 entry:
 ; CHECK: %[[#vec4_float_16_arg:]] = OpFunctionParameter %[[#vec4_float_16]]
-; CHECK: %[[#converted:]] = OpFConvert %[[#vec4_float_32:]] %[[#vec4_float_16_arg]]
+; CHECK: %[[#converted:]] = OpFConvert %[[#vec4_float_32]] %[[#vec4_float_16_arg]]
 ; CHECK: %[[#fine:]] = OpDPdyFine %[[#vec4_float_32]] %[[#converted]]
 ; CHECK: %[[#]] = OpFConvert %[[#vec4_float_16]] %[[#fine]]
   %elt.ddy.fine = call <4 x half> @llvm.spv.ddy.fine.v4f16(<4 x half> %a)

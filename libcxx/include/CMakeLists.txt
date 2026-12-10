@@ -693,7 +693,7 @@ set(files
   __ostream/put_character_sequence.h
   __pstl/backend.h
   __pstl/backend_fwd.h
-  __pstl/backends/default.h
+  __pstl/backends/composition.h
   __pstl/backends/serial.h
   __pstl/backends/statpart.h
   __pstl/backends/statpart/any_of.h

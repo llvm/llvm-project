@@ -270,16 +270,13 @@ public:
                                  BugReporter &BR) const {
     const Table &Config = mgr.options.Config;
 
-    SmallVector<const Table::MapEntryTy *, 32> Keys;
-    for (const auto &Entry : Config)
-      Keys.push_back(&Entry);
+    auto Keys = llvm::to_vector<32>(llvm::make_pointer_range(Config));
     llvm::array_pod_sort(Keys.begin(), Keys.end(), compareEntry);
 
     llvm::errs() << "[config]\n";
-    for (unsigned I = 0, E = Keys.size(); I != E; ++I)
-      llvm::errs() << Keys[I]->getKey() << " = "
-                   << (Keys[I]->second.empty() ? "\"\"" : Keys[I]->second)
-                   << '\n';
+    for (const Table::MapEntryTy *Entry : Keys)
+      llvm::errs() << Entry->getKey() << " = "
+                   << (Entry->second.empty() ? "\"\"" : Entry->second) << '\n';
   }
 };
 }

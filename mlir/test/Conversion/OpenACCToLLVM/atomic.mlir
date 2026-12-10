@@ -36,6 +36,47 @@ module {
 
 // -----
 
+// A `complex<f64>` is accessed as an `i128`, which `atomicrmw` does not
+// support, so it is read with a `cmpxchg`.
+
+// CHECK-LABEL: llvm.func @convert_read_complex_f64
+// CHECK: %[[C16_XPTR:.*]] = llvm.getelementptr %{{.*}}[%{{.*}}] : (!llvm.ptr, i64) -> !llvm.ptr, !llvm.struct<(f64, f64)>
+// CHECK: %[[C16_ZERO:.*]] = llvm.mlir.constant(0 : i128) : i128
+// CHECK: %[[C16_RES:.*]] = llvm.cmpxchg %[[C16_XPTR]], %[[C16_ZERO]], %[[C16_ZERO]] monotonic monotonic : !llvm.ptr, i128
+// CHECK: %[[C16_OLD:.*]] = llvm.extractvalue %[[C16_RES]][0] : !llvm.struct<(i128, i1)>
+// CHECK: %[[C16_VPTR:.*]] = llvm.getelementptr %{{.*}}[%{{.*}}] : (!llvm.ptr, i64) -> !llvm.ptr, !llvm.struct<(f64, f64)>
+// CHECK-NEXT: llvm.store %[[C16_OLD]], %[[C16_VPTR]] : i128, !llvm.ptr
+
+module {
+  func.func @convert_read_complex_f64(%v: memref<complex<f64>>, %x: memref<complex<f64>>) {
+    acc.atomic.read %v = %x : memref<complex<f64>>, memref<complex<f64>>, complex<f64>
+    return
+  }
+}
+
+// -----
+
+// A `complex<f64>` read into a real variable is its real part.
+
+// CHECK-LABEL: llvm.func @convert_read_complex_f64_to_real
+// CHECK: %[[C16R_XPTR:.*]] = llvm.getelementptr %{{.*}}[%{{.*}}] : (!llvm.ptr, i64) -> !llvm.ptr, !llvm.struct<(f64, f64)>
+// CHECK: %[[C16R_ZERO:.*]] = llvm.mlir.constant(0 : i128) : i128
+// CHECK: %[[C16R_RES:.*]] = llvm.cmpxchg %[[C16R_XPTR]], %[[C16R_ZERO]], %[[C16R_ZERO]] monotonic monotonic : !llvm.ptr, i128
+// CHECK: %[[C16R_OLD:.*]] = llvm.extractvalue %[[C16R_RES]][0] : !llvm.struct<(i128, i1)>
+// CHECK: %[[C16R_VPTR:.*]] = llvm.getelementptr %{{.*}}[%{{.*}}] : (!llvm.ptr, i64) -> !llvm.ptr, f64
+// CHECK: %[[C16R_LOW:.*]] = llvm.trunc %[[C16R_OLD]] : i128 to i64
+// CHECK: %[[C16R_REAL:.*]] = llvm.bitcast %[[C16R_LOW]] : i64 to f64
+// CHECK-NEXT: llvm.store %[[C16R_REAL]], %[[C16R_VPTR]] : f64, !llvm.ptr
+
+module {
+  func.func @convert_read_complex_f64_to_real(%v: memref<f64>, %x: memref<complex<f64>>) {
+    acc.atomic.read %v = %x : memref<f64>, memref<complex<f64>>, complex<f64>
+    return
+  }
+}
+
+// -----
+
 // A complex value read into a real variable is its real part.
 
 // CHECK-LABEL: llvm.func @convert_read_complex_to_real
@@ -96,7 +137,7 @@ module {
 // CHECK: llvm.br ^bb1(%[[LOAD]] : i32)
 // CHECK: ^bb1(%[[LOOP_ARG:.*]]: i32):
 // CHECK: %[[SUB:.*]] = llvm.sub %{{.*}}, %[[LOOP_ARG]]
-// CHECK: %[[CMPXCHG:.*]] = llvm.cmpxchg %{{.*}}, %[[LOOP_ARG]], %[[SUB]] acq_rel monotonic : !llvm.ptr, i32
+// CHECK: %[[CMPXCHG:.*]] = llvm.cmpxchg %{{.*}}, %[[LOOP_ARG]], %[[SUB]] monotonic monotonic : !llvm.ptr, i32
 // CHECK: %[[NEW_LOADED:.*]] = llvm.extractvalue %[[CMPXCHG]][0]
 // CHECK: %[[OK:.*]] = llvm.extractvalue %[[CMPXCHG]][1]
 // CHECK: llvm.cond_br %[[OK]], ^bb2, ^bb1(%[[NEW_LOADED]] : i32)
@@ -117,7 +158,7 @@ module {
 // Test atomic update with max via cmpi/select (no direct atomicrmw mapping).
 
 // CHECK-LABEL: llvm.func @convert_atomic_max
-// CHECK: llvm.cmpxchg %{{.*}}, %{{.*}}, %{{.*}} acq_rel monotonic : !llvm.ptr, i32
+// CHECK: llvm.cmpxchg %{{.*}}, %{{.*}}, %{{.*}} monotonic monotonic : !llvm.ptr, i32
 
 module {
   func.func @convert_atomic_max(%x: memref<i32>, %val: i32) {
@@ -139,7 +180,7 @@ module {
 // CHECK: llvm.br ^bb1(%[[LOAD]] : i32)
 // CHECK: ^bb1(%[[LOOP_ARG:.*]]: i32):
 // CHECK: %[[MUL:.*]] = llvm.mul %[[LOOP_ARG]], %[[LOOP_ARG]] : i32
-// CHECK: %{{.*}} = llvm.cmpxchg %[[XPTR]], %[[LOOP_ARG]], %[[MUL]] acq_rel monotonic : !llvm.ptr, i32
+// CHECK: %{{.*}} = llvm.cmpxchg %[[XPTR]], %[[LOOP_ARG]], %[[MUL]] monotonic monotonic : !llvm.ptr, i32
 // CHECK: llvm.cond_br %{{.*}}, ^bb2, ^bb1(%{{.*}} : i32)
 
 module {
@@ -162,7 +203,7 @@ module {
 // CHECK: llvm.br ^bb1(%[[LOAD]] : i32)
 // CHECK: ^bb1(%[[LOOP_ARG:.*]]: i32):
 // CHECK: %[[MUL:.*]] = llvm.mul %[[LOOP_ARG]], %[[LOOP_ARG]] : i32
-// CHECK: %{{.*}} = llvm.cmpxchg %[[XPTR]], %[[LOOP_ARG]], %[[MUL]] acq_rel monotonic : !llvm.ptr, i32
+// CHECK: %{{.*}} = llvm.cmpxchg %[[XPTR]], %[[LOOP_ARG]], %[[MUL]] monotonic monotonic : !llvm.ptr, i32
 // CHECK: llvm.cond_br %{{.*}}, ^bb2, ^bb1(%{{.*}} : i32)
 
 module {
@@ -248,7 +289,7 @@ module {
 // CHECK: %[[RW_SHIFT:.*]] = llvm.mlir.constant(32 : i64) : i64
 // CHECK: %[[RW_HIGH_SHIFTED:.*]] = llvm.shl %[[RW_HIGH]], %[[RW_SHIFT]] : i64
 // CHECK: %[[RW_NEW:.*]] = llvm.or %[[RW_HIGH_SHIFTED]], %[[RW_LOW]] : i64
-// CHECK: %[[RW_RES:.*]] = llvm.cmpxchg %[[RW_XPTR]], %[[RW_LOADED]], %[[RW_NEW]] acq_rel monotonic : !llvm.ptr, i64
+// CHECK: %[[RW_RES:.*]] = llvm.cmpxchg %[[RW_XPTR]], %[[RW_LOADED]], %[[RW_NEW]] monotonic monotonic : !llvm.ptr, i64
 // CHECK: %[[RW_OLD:.*]] = llvm.extractvalue %[[RW_RES]][0] : !llvm.struct<(i64, i1)>
 // CHECK: %[[RW_OK:.*]] = llvm.extractvalue %[[RW_RES]][1] : !llvm.struct<(i64, i1)>
 // CHECK: llvm.cond_br %[[RW_OK]], ^bb2, ^bb1(%[[RW_OLD]] : i64)
@@ -282,7 +323,7 @@ module {
 // CHECK: %[[UR_VPTR:.*]] = llvm.getelementptr %{{.*}}[%{{.*}}] : (!llvm.ptr, i64) -> !llvm.ptr, !llvm.struct<(f32, f32)>
 // CHECK: %[[UR_NEW_INT:.*]] = llvm.bitcast %[[UR_NEW]] : f32 to i32
 // CHECK: %[[UR_LOADED_INT:.*]] = llvm.bitcast %[[UR_LOADED]] : f32 to i32
-// CHECK: %[[UR_RES:.*]] = llvm.cmpxchg %[[UR_XPTR]], %[[UR_LOADED_INT]], %[[UR_NEW_INT]] acq_rel monotonic : !llvm.ptr, i32
+// CHECK: %[[UR_RES:.*]] = llvm.cmpxchg %[[UR_XPTR]], %[[UR_LOADED_INT]], %[[UR_NEW_INT]] monotonic monotonic : !llvm.ptr, i32
 // CHECK: %[[UR_OLD_INT:.*]] = llvm.extractvalue %[[UR_RES]][0] : !llvm.struct<(i32, i1)>
 // CHECK: %[[UR_OK:.*]] = llvm.extractvalue %[[UR_RES]][1] : !llvm.struct<(i32, i1)>
 // CHECK: %[[UR_OLD:.*]] = llvm.bitcast %[[UR_OLD_INT]] : i32 to f32
