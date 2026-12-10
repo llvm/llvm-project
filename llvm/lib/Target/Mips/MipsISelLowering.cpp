@@ -39,6 +39,7 @@
 #include "llvm/CodeGen/MachineMemOperand.h"
 #include "llvm/CodeGen/MachineOperand.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
+#include "llvm/CodeGen/SDPatternMatch.h"
 #include "llvm/CodeGen/SelectionDAG.h"
 #include "llvm/CodeGen/SelectionDAGNodes.h"
 #include "llvm/CodeGen/TargetFrameLowering.h"
@@ -251,6 +252,12 @@ MipsTargetLowering::MipsTargetLowering(const MipsTargetMachine &TM,
     setOperationAction(ISD::FMAXNUM_IEEE, MVT::f64, Legal);
     setOperationAction(ISD::FMINNUM, MVT::f64, Legal);
     setOperationAction(ISD::FMAXNUM, MVT::f64, Legal);
+    if (!Subtarget.inMicroMipsMode()) {
+      setOperationAction(ISD::STRICT_FMINNUM, MVT::f32, Legal);
+      setOperationAction(ISD::STRICT_FMAXNUM, MVT::f32, Legal);
+      setOperationAction(ISD::STRICT_FMINNUM, MVT::f64, Legal);
+      setOperationAction(ISD::STRICT_FMAXNUM, MVT::f64, Legal);
+    }
     setOperationAction(ISD::IS_FPCLASS, MVT::f32, Legal);
     setOperationAction(ISD::IS_FPCLASS, MVT::f64, Legal);
     setOperationAction(ISD::FCANONICALIZE, MVT::f32, Legal);
@@ -361,6 +368,12 @@ MipsTargetLowering::MipsTargetLowering(const MipsTargetMachine &TM,
   setOperationAction(ISD::FP_TO_FP16,        MVT::f32,   Expand);
   setOperationAction(ISD::FP16_TO_FP,        MVT::f64,   Expand);
   setOperationAction(ISD::FP_TO_FP16,        MVT::f64,   Expand);
+  // The constrained f16 conversions default to Legal. Use libcalls for them,
+  // extending to f64 through f32.
+  setOperationAction(ISD::STRICT_FP16_TO_FP, MVT::f32, LibCall);
+  setOperationAction(ISD::STRICT_FP_TO_FP16, MVT::f32, LibCall);
+  setOperationAction(ISD::STRICT_FP16_TO_FP, MVT::f64, Expand);
+  setOperationAction(ISD::STRICT_FP_TO_FP16, MVT::f64, LibCall);
 
   setOperationAction(ISD::EH_RETURN, MVT::Other, Custom);
 
@@ -436,6 +449,10 @@ MipsTargetLowering::MipsTargetLowering(const MipsTargetMachine &TM,
   MaxStoresPerMemcpy = 16;
 
   isMicroMips = Subtarget.inMicroMipsMode();
+
+  // Constrained FP operations are lowered explicitly instead of being mutated
+  // to the non-strict ones.
+  IsStrictFPEnabled = true;
 }
 
 const MipsTargetLowering *
@@ -865,6 +882,25 @@ static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
     return DAG.getNode(MipsISD::Ins, DL, ValTy, ShlOperand0,
                        DAG.getConstant(SMPos1, DL, MVT::i32),
                        DAG.getConstant(SMSize1, DL, MVT::i32), AndOperand0);
+  }
+
+  // Match ((src << pos) & mask) | (base & ~mask).
+  using namespace SDPatternMatch;
+  SDValue Src, Base;
+  APInt FieldMask, KeepMask;
+  uint64_t Shift;
+  unsigned Pos, Size;
+  EVT VT = N->getValueType(0);
+  if ((VT == MVT::i32 || VT == MVT::i64) &&
+      sd_match(FirstOperand, m_And(m_Shl(m_Value(Src), m_ConstInt(Shift)),
+                                   m_ConstInt(FieldMask))) &&
+      sd_match(SecondOperand, m_And(m_Value(Base), m_ConstInt(KeepMask))) &&
+      FieldMask == ~KeepMask && FieldMask.isShiftedMask(Pos, Size) &&
+      Shift == Pos) {
+    SDLoc DL(N);
+    return DAG.getNode(MipsISD::Ins, DL, VT, Src,
+                       DAG.getConstant(Pos, DL, MVT::i32),
+                       DAG.getConstant(Size, DL, MVT::i32), Base);
   }
 
   // See if Op's first operand matches (and $src1 , mask0).
@@ -1366,6 +1402,11 @@ insertDivByZeroTrap(const MipsMCOptions &MCCLOpts, MachineInstr &MI,
     MachineFunction *MF = MBB.getParent();
     MachineBasicBlock *BreakMBB = MF->CreateMachineBasicBlock(BB);
     MF->insert(++MBB.getIterator(), BreakMBB);
+
+    // Set the call frame size on entry to the new basic blocks.
+    unsigned CallFrameSize = TII.getCallFrameSizeAt(MI);
+    BreakMBB->setCallFrameSize(CallFrameSize);
+    SinkMBB->setCallFrameSize(CallFrameSize);
 
     // Place the branch at the end of the block. Since MI is defined as having
     // no side effects in TableGen, the filler will place it in the branch delay
@@ -2226,6 +2267,89 @@ SDValue MipsTargetLowering::lowerREADCYCLECOUNTER(SDValue Op,
   return DAG.getMergeValues(Results, DL);
 }
 
+// The R5900 FPU has no NaN. It treats the NaN encodings as numbers, so its
+// compares give the wrong result for them. As for the arithmetic, compare
+// floats that may be NaN with the soft-float libcalls. Otherwise, rewrite the
+// conditions the FPU does not have. Returns the new node, or an empty SDValue
+// to use the FPU as it is.
+SDValue MipsTargetLowering::lowerR5900FPCmp(SDValue Op,
+                                            SelectionDAG &DAG) const {
+  if (!Subtarget.isR5900() || Op.getOpcode() != ISD::SETCC)
+    return SDValue();
+
+  SDValue LHS = Op.getOperand(0);
+  SDValue RHS = Op.getOperand(1);
+  if (LHS.getValueType() != MVT::f32)
+    return SDValue();
+
+  SDLoc DL(Op);
+  EVT VT = Op.getValueType();
+  ISD::CondCode CC = cast<CondCodeSDNode>(Op.getOperand(2))->get();
+
+  if (!Op->getFlags().hasNoNaNs() &&
+      !(DAG.isKnownNeverNaN(LHS) && DAG.isKnownNeverNaN(RHS))) {
+    SDValue NewLHS = LHS, NewRHS = RHS;
+    softenSetCCOperands(DAG, MVT::f32, NewLHS, NewRHS, CC, DL, LHS, RHS);
+    if (!NewRHS)
+      return DAG.getZExtOrTrunc(NewLHS, DL, VT);
+    return DAG.getSetCC(DL, VT, NewLHS, NewRHS, CC);
+  }
+
+  // Without NaN, an unordered condition is the ordered one. The FPU only has
+  // c.f, c.eq, c.lt and c.le, which with their inverses give OEQ, OLT, OLE,
+  // UNE, UGE and UGT.
+  bool Swap = false;
+  switch (CC) {
+  case ISD::SETEQ:
+  case ISD::SETOEQ:
+  case ISD::SETLT:
+  case ISD::SETOLT:
+  case ISD::SETLE:
+  case ISD::SETOLE:
+  case ISD::SETUNE:
+  case ISD::SETUGE:
+  case ISD::SETUGT:
+    return SDValue();
+  case ISD::SETUEQ:
+    CC = ISD::SETOEQ;
+    break;
+  case ISD::SETULT:
+    CC = ISD::SETOLT;
+    break;
+  case ISD::SETULE:
+    CC = ISD::SETOLE;
+    break;
+  case ISD::SETNE:
+  case ISD::SETONE:
+    CC = ISD::SETUNE;
+    break;
+  case ISD::SETGT:
+  case ISD::SETOGT:
+    Swap = true;
+    CC = ISD::SETOLT;
+    break;
+  case ISD::SETGE:
+  case ISD::SETOGE:
+    Swap = true;
+    CC = ISD::SETOLE;
+    break;
+  case ISD::SETO:
+  case ISD::SETTRUE:
+  case ISD::SETTRUE2:
+    return DAG.getBoolConstant(true, DL, VT, MVT::f32);
+  case ISD::SETUO:
+  case ISD::SETFALSE:
+  case ISD::SETFALSE2:
+    return DAG.getBoolConstant(false, DL, VT, MVT::f32);
+  default:
+    llvm_unreachable("Unexpected condition code");
+  }
+
+  if (Swap)
+    std::swap(LHS, RHS);
+  return DAG.getSetCC(DL, VT, LHS, RHS, CC, SDValue(), false, Op->getFlags());
+}
+
 SDValue MipsTargetLowering::lowerBRCOND(SDValue Op, SelectionDAG &DAG) const {
   // The first operand is the chain, the second is the condition, the third is
   // the block to branch to if the condition is true.
@@ -2234,6 +2358,9 @@ SDValue MipsTargetLowering::lowerBRCOND(SDValue Op, SelectionDAG &DAG) const {
   SDLoc DL(Op);
 
   assert(!Subtarget.hasMips32r6() && !Subtarget.hasMips64r6());
+  if (SDValue Cond = lowerR5900FPCmp(Op.getOperand(1), DAG))
+    return DAG.getNode(ISD::BRCOND, DL, MVT::Other, Chain, Cond, Dest);
+
   SDValue CondRes = createFPCmp(DAG, Op.getOperand(1));
 
   // Return if flag is not set by a floating point comparison.
@@ -2253,6 +2380,10 @@ SDValue MipsTargetLowering::
 lowerSELECT(SDValue Op, SelectionDAG &DAG) const
 {
   assert(!Subtarget.hasMips32r6() && !Subtarget.hasMips64r6());
+  if (SDValue Cond = lowerR5900FPCmp(Op.getOperand(0), DAG))
+    return DAG.getSelect(SDLoc(Op), Op.getValueType(), Cond, Op.getOperand(1),
+                         Op.getOperand(2));
+
   SDValue Cond = createFPCmp(DAG, Op.getOperand(0));
 
   // Return if flag is not set by a floating point comparison.
@@ -2276,6 +2407,9 @@ SDValue MipsTargetLowering::lowerSETCC(SDValue Op, SelectionDAG &DAG) const {
     return DAG.getZExtOrTrunc(Res, DL, Op.getValueType());
   }
 
+  if (SDValue Res = lowerR5900FPCmp(Op, DAG))
+    return Res;
+
   SDValue Cond = createFPCmp(DAG, Op);
 
   assert(Cond.getOpcode() == MipsISD::FPCmp &&
@@ -2295,6 +2429,19 @@ SDValue MipsTargetLowering::lowerFSETCC(SDValue Op, SelectionDAG &DAG) const {
   SDValue RHS = Op.getOperand(2);
   ISD::CondCode CC = Op.getOperandCondCode(3);
   bool IsSignaling = Op.getOpcode() == ISD::STRICT_FSETCCS;
+
+  // The R5900 FPU has no NaN and no invalid exception, so use the soft-float
+  // libcalls, as for the constrained arithmetic.
+  if (Subtarget.isR5900()) {
+    assert(LHS.getValueType() == MVT::f32 && "Single-precision FPU expected");
+    SDValue NewLHS = LHS, NewRHS = RHS;
+    softenSetCCOperands(DAG, MVT::f32, NewLHS, NewRHS, CC, DL, LHS, RHS, Chain,
+                        IsSignaling);
+    SDValue Res = NewRHS
+                      ? DAG.getSetCC(DL, Op.getValueType(), NewLHS, NewRHS, CC)
+                      : DAG.getZExtOrTrunc(NewLHS, DL, Op.getValueType());
+    return DAG.getMergeValues({Res, Chain}, DL);
+  }
 
   if (Subtarget.hasMips32r6()) {
     // The patterns only cover the ordered and unordered condition codes.
@@ -2338,8 +2485,8 @@ SDValue MipsTargetLowering::lowerFSETCC(SDValue Op, SelectionDAG &DAG) const {
 
   // A signaling compare must raise invalid for a quiet NaN operand as well.
   // c.cond.fmt does that for the conditions with cond<3> set, which are the
-  // quiet ones plus 8. The R5900 FPU does not implement them.
-  if (IsSignaling && !Subtarget.isR5900())
+  // quiet ones plus 8.
+  if (IsSignaling)
     FCC = static_cast<Mips::CondCode>(FCC + (Mips::FCOND_SF - Mips::FCOND_F));
 
   // Keep the compare on the chain so that it is not reordered with respect
@@ -4258,11 +4405,6 @@ SDValue
 MipsTargetLowering::LowerInterruptReturn(SmallVectorImpl<SDValue> &RetOps,
                                          const SDLoc &DL,
                                          SelectionDAG &DAG) const {
-  MachineFunction &MF = DAG.getMachineFunction();
-  MipsFunctionInfo *MipsFI = MF.getInfo<MipsFunctionInfo>();
-
-  MipsFI->setISR();
-
   return DAG.getNode(MipsISD::ERet, DL, MVT::Other, RetOps);
 }
 
@@ -4782,7 +4924,7 @@ MipsTargetLowering::isOffsetFoldingLegal(const GlobalAddressSDNode *GA) const {
 EVT MipsTargetLowering::getOptimalMemOpType(
     LLVMContext &Context, const MemOp &Op,
     const AttributeList &FuncAttributes) const {
-  if (Subtarget.hasMips64())
+  if (Subtarget.isGP64bit())
     return MVT::i64;
 
   return MVT::i32;
@@ -4809,9 +4951,22 @@ bool MipsTargetLowering::isLegalAddImmediate(int64_t Imm) const {
 unsigned MipsTargetLowering::ComputeNumSignBitsForTargetNode(
     SDValue Op, const APInt &DemandedElts, const SelectionDAG &DAG,
     unsigned Depth) const {
-  // cmp.cond.fmt writes 0 or -1.
-  if (Op.getOpcode() == MipsISD::R6FCmp)
+  switch (Op.getOpcode()) {
+  case MipsISD::R6FCmp:
+  case MipsISD::STRICT_FPCmpR6:
+  case MipsISD::STRICT_FPCmpsR6:
+    // cmp.cond.fmt writes 0 or -1.
     return Op.getScalarValueSizeInBits();
+  }
+
+  // The low word of an f64 compare mask is taken with EXTRACT_SUBREG, so that
+  // FP users can read it from the FPR. Each word of a value that is 0 or -1 is
+  // also 0 or -1.
+  if (Op.isMachineOpcode() &&
+      Op.getMachineOpcode() == TargetOpcode::EXTRACT_SUBREG &&
+      Op.getConstantOperandVal(1) == Mips::sub_lo &&
+      DAG.ComputeNumSignBits(Op.getOperand(0), Depth + 1) == 64)
+    return 32;
   return 1;
 }
 
@@ -5107,6 +5262,11 @@ MachineBasicBlock *MipsTargetLowering::emitPseudoSELECT(MachineInstr &MI,
   F->insert(It, copy0MBB);
   F->insert(It, sinkMBB);
 
+  // Set the call frame size on entry to the new basic blocks.
+  unsigned CallFrameSize = TII->getCallFrameSizeAt(MI);
+  copy0MBB->setCallFrameSize(CallFrameSize);
+  sinkMBB->setCallFrameSize(CallFrameSize);
+
   // Transfer the remainder of BB and its successor edges to sinkMBB.
   sinkMBB->splice(sinkMBB->begin(), BB,
                   std::next(MachineBasicBlock::iterator(MI)), BB->end());
@@ -5183,6 +5343,11 @@ MipsTargetLowering::emitPseudoD_SELECT(MachineInstr &MI,
   MachineBasicBlock *sinkMBB = F->CreateMachineBasicBlock(LLVM_BB);
   F->insert(It, copy0MBB);
   F->insert(It, sinkMBB);
+
+  // Set the call frame size on entry to the new basic blocks.
+  unsigned CallFrameSize = TII->getCallFrameSizeAt(MI);
+  copy0MBB->setCallFrameSize(CallFrameSize);
+  sinkMBB->setCallFrameSize(CallFrameSize);
 
   // Transfer the remainder of BB and its successor edges to sinkMBB.
   sinkMBB->splice(sinkMBB->begin(), BB,

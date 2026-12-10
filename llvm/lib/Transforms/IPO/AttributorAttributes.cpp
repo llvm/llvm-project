@@ -150,7 +150,6 @@ PIPE_OPERATOR(AADereferenceable)
 PIPE_OPERATOR(AAAlign)
 PIPE_OPERATOR(AAInstanceInfo)
 PIPE_OPERATOR(AANoCapture)
-PIPE_OPERATOR(AAValueSimplify)
 PIPE_OPERATOR(AANoFree)
 PIPE_OPERATOR(AAHeapToStack)
 PIPE_OPERATOR(AAIntraFnReachability)
@@ -596,18 +595,22 @@ struct AACalleeToCallSite : public BaseType {
 };
 
 /// Helper function to accumulate uses.
+///
+/// Visit the uses of each value in \p Values and add the users that should be
+/// followed transitively to \p Values.
 template <class AAType, typename StateType = typename AAType::StateType>
-static void followUsesInContext(AAType &AA, Attributor &A,
-                                MustBeExecutedContextExplorer &Explorer,
-                                const Instruction *CtxI,
-                                SetVector<const Use *> &Uses,
-                                StateType &State) {
-  for (unsigned u = 0; u < Uses.size(); ++u) {
-    const Use *U = Uses[u];
-    if (const Instruction *UserI = dyn_cast<Instruction>(U->getUser())) {
-      bool Found = Explorer.isInContextOf(UserI, CtxI);
-      if (Found && AA.followUseInMBEC(A, U, UserI, State))
-        Uses.insert_range(llvm::make_pointer_range(UserI->uses()));
+static void
+followUsesInContext(AAType &AA, Attributor &A,
+                    const MustBeExecutedContextExplorer::Context &Context,
+                    SmallSetVector<const Value *, 8> &Values,
+                    StateType &State) {
+  for (unsigned Idx = 0; Idx < Values.size(); ++Idx) {
+    for (const Use &U : Values[Idx]->uses()) {
+      if (const Instruction *UserI = dyn_cast<Instruction>(U.getUser())) {
+        bool Found = Context.contains(UserI);
+        if (Found && AA.followUseInMBEC(A, &U, UserI, State))
+          Values.insert(UserI);
+      }
     }
   }
 }
@@ -636,12 +639,13 @@ static void followUsesInMBEC(AAType &AA, Attributor &A, StateType &S,
   if (!Explorer)
     return;
 
-  // Container for (transitive) uses of the associated value.
-  SetVector<const Use *> Uses;
-  for (const Use &U : Val.uses())
-    Uses.insert(&U);
+  // Container for the associated value and its users that are followed
+  // transitively.
+  SmallSetVector<const Value *, 8> Values;
+  Values.insert(&Val);
 
-  followUsesInContext<AAType>(AA, A, *Explorer, &CtxI, Uses, S);
+  MustBeExecutedContextExplorer::Context Context = Explorer->getContext(&CtxI);
+  followUsesInContext<AAType>(AA, A, Context, Values, S);
 
   if (S.isAtFixpoint())
     return;
@@ -685,7 +689,7 @@ static void followUsesInMBEC(AAType &AA, Attributor &A, StateType &S,
   //    }
   // }
 
-  Explorer->checkForAllTerminatorsInContext(&CtxI, Pred);
+  Context.checkForAllTerminators(Pred);
   for (const CondBrInst *Br : BrInsts) {
     StateType ParentState;
 
@@ -696,12 +700,13 @@ static void followUsesInMBEC(AAType &AA, Attributor &A, StateType &S,
     for (const BasicBlock *BB : Br->successors()) {
       StateType ChildState;
 
-      size_t BeforeSize = Uses.size();
-      followUsesInContext(AA, A, *Explorer, &BB->front(), Uses, ChildState);
+      size_t BeforeSize = Values.size();
+      followUsesInContext(AA, A, Explorer->getContext(&BB->front()), Values,
+                          ChildState);
 
-      // Erase uses which only appear in the child.
-      for (auto It = Uses.begin() + BeforeSize; It != Uses.end();)
-        It = Uses.erase(It);
+      // Erase values which only appear in the child.
+      for (auto It = Values.begin() + BeforeSize; It != Values.end();)
+        It = Values.erase(It);
 
       ParentState &= ChildState;
     }
@@ -1753,8 +1758,8 @@ ChangeStatus AAPointerInfoFloating::updateImpl(Attributor &A) {
         if (auto *CmpI = dyn_cast<CmpInst>(LoadU.getUser())) {
           if (!CmpI->isEquality() || !CmpI->isTrueWhenEqual())
             continue;
-          for (const Use &CmpU : CmpI->uses()) {
-            if (auto *IntrI = dyn_cast<IntrinsicInst>(CmpU.getUser())) {
+          for (Instruction *CmpUser : CmpI->users()) {
+            if (auto *IntrI = dyn_cast<IntrinsicInst>(CmpUser)) {
               if (!IsValidAssume(*IntrI))
                 continue;
               int Idx = CmpI->getOperandUse(0) == LoadU;
@@ -1828,9 +1833,7 @@ ChangeStatus AAPointerInfoFloating::updateImpl(Attributor &A) {
     if (auto *CB = dyn_cast<CallBase>(Usr)) {
       if (CB->isLifetimeStartOrEnd())
         return true;
-      const auto *TLI =
-          A.getInfoCache().getTargetLibraryInfoForFunction(*CB->getFunction());
-      if (getFreedOperand(CB, TLI) == U)
+      if (getFreedOperand(CB) == U)
         return true;
       if (CB->isArgOperand(&U)) {
         unsigned ArgNo = CB->getArgOperandNo(&U);
@@ -2421,7 +2424,7 @@ bool AANonNull::isImpliedByIR(Attributor &A, const IRPosition &IRP,
               return true;
             },
             IRP.getAssociatedFunction(), nullptr, {Instruction::Ret},
-            UsedAssumedInformation, false, /*CheckPotentiallyDead=*/true))
+            UsedAssumedInformation, false, /*IncludeAssumedDead=*/true))
       return false;
   }
 
@@ -4231,8 +4234,8 @@ struct AAIsDeadFloating : public AAIsDeadValueImpl {
         A.deleteAfterManifest(*I);
         for (size_t i = 0; i < AssumeOnlyInst.size(); ++i) {
           Instruction *AOI = AssumeOnlyInst[i];
-          for (auto *Usr : AOI->users())
-            AssumeOnlyInst.insert(cast<Instruction>(Usr));
+          for (Instruction *Usr : AOI->users())
+            AssumeOnlyInst.insert(Usr);
           A.deleteAfterManifest(*AOI);
         }
         return ChangeStatus::CHANGED;
@@ -6104,452 +6107,6 @@ struct AANoCaptureCallSiteReturned final : AANoCaptureImpl {
 };
 } // namespace
 
-/// ------------------ Value Simplify Attribute ----------------------------
-
-bool ValueSimplifyStateType::unionAssumed(std::optional<Value *> Other) {
-  // FIXME: Add a typecast support.
-  SimplifiedAssociatedValue = AA::combineOptionalValuesInAAValueLatice(
-      SimplifiedAssociatedValue, Other, Ty);
-  if (SimplifiedAssociatedValue == std::optional<Value *>(nullptr))
-    return false;
-
-  LLVM_DEBUG({
-    if (SimplifiedAssociatedValue)
-      dbgs() << "[ValueSimplify] is assumed to be "
-             << **SimplifiedAssociatedValue << "\n";
-    else
-      dbgs() << "[ValueSimplify] is assumed to be <none>\n";
-  });
-  return true;
-}
-
-namespace {
-struct AAValueSimplifyImpl : AAValueSimplify {
-  AAValueSimplifyImpl(const IRPosition &IRP, Attributor &A)
-      : AAValueSimplify(IRP, A) {}
-
-  void initialize(Attributor &A) override {
-    if (getAssociatedValue().getType()->isVoidTy())
-      indicatePessimisticFixpoint();
-    if (A.hasSimplificationCallback(getIRPosition()))
-      indicatePessimisticFixpoint();
-  }
-
-  const std::string getAsStr(Attributor *A) const override {
-    LLVM_DEBUG({
-      dbgs() << "SAV: " << (bool)SimplifiedAssociatedValue << " ";
-      if (SimplifiedAssociatedValue && *SimplifiedAssociatedValue)
-        dbgs() << "SAV: " << **SimplifiedAssociatedValue << " ";
-    });
-    return isValidState() ? (isAtFixpoint() ? "simplified" : "maybe-simple")
-                          : "not-simple";
-  }
-
-  void trackStatistics() const override {}
-
-  std::optional<Value *>
-  getAssumedSimplifiedValue(Attributor &A) const override {
-    return SimplifiedAssociatedValue;
-  }
-
-  /// Ensure the return value is \p V with type \p Ty, if not possible return
-  /// nullptr. If \p Check is true we will only verify such an operation would
-  /// suceed and return a non-nullptr value if that is the case. No IR is
-  /// generated or modified.
-  static Value *ensureType(Attributor &A, Value &V, Type &Ty, Instruction *CtxI,
-                           bool Check) {
-    if (auto *TypedV = AA::getWithType(V, Ty))
-      return TypedV;
-    if (CtxI && V.getType()->canLosslesslyBitCastTo(&Ty))
-      return Check ? &V
-                   : BitCastInst::CreatePointerBitCastOrAddrSpaceCast(
-                         &V, &Ty, "", CtxI->getIterator());
-    return nullptr;
-  }
-
-  /// Reproduce \p I with type \p Ty or return nullptr if that is not posisble.
-  /// If \p Check is true we will only verify such an operation would suceed and
-  /// return a non-nullptr value if that is the case. No IR is generated or
-  /// modified.
-  static Value *reproduceInst(Attributor &A,
-                              const AbstractAttribute &QueryingAA,
-                              Instruction &I, Type &Ty, Instruction *CtxI,
-                              bool Check, ValueToValueMapTy &VMap) {
-    assert(CtxI && "Cannot reproduce an instruction without context!");
-    if (Check && (I.mayReadFromMemory() ||
-                  !isSafeToSpeculativelyExecute(&I, CtxI, /* DT */ nullptr,
-                                                /* TLI */ nullptr)))
-      return nullptr;
-    for (Value *Op : I.operands()) {
-      Value *NewOp = reproduceValue(A, QueryingAA, *Op, Ty, CtxI, Check, VMap);
-      if (!NewOp) {
-        assert(Check && "Manifest of new value unexpectedly failed!");
-        return nullptr;
-      }
-      if (!Check)
-        VMap[Op] = NewOp;
-    }
-    if (Check)
-      return &I;
-
-    Instruction *CloneI = I.clone();
-    // TODO: Try to salvage debug information here.
-    CloneI->setDebugLoc(DebugLoc());
-    VMap[&I] = CloneI;
-    CloneI->insertBefore(CtxI->getIterator());
-    RemapInstruction(CloneI, VMap);
-    return CloneI;
-  }
-
-  /// Reproduce \p V with type \p Ty or return nullptr if that is not posisble.
-  /// If \p Check is true we will only verify such an operation would suceed and
-  /// return a non-nullptr value if that is the case. No IR is generated or
-  /// modified.
-  static Value *reproduceValue(Attributor &A,
-                               const AbstractAttribute &QueryingAA, Value &V,
-                               Type &Ty, Instruction *CtxI, bool Check,
-                               ValueToValueMapTy &VMap) {
-    if (const auto &NewV = VMap.lookup(&V))
-      return NewV;
-    bool UsedAssumedInformation = false;
-    std::optional<Value *> SimpleV = A.getAssumedSimplified(
-        V, QueryingAA, UsedAssumedInformation, AA::Interprocedural);
-    if (!SimpleV.has_value())
-      return PoisonValue::get(&Ty);
-    Value *EffectiveV = &V;
-    if (*SimpleV)
-      EffectiveV = *SimpleV;
-    if (auto *C = dyn_cast<Constant>(EffectiveV))
-      return C;
-    if (CtxI && AA::isValidAtPosition(AA::ValueAndContext(*EffectiveV, *CtxI),
-                                      A.getInfoCache()))
-      return ensureType(A, *EffectiveV, Ty, CtxI, Check);
-    if (auto *I = dyn_cast<Instruction>(EffectiveV))
-      if (Value *NewV = reproduceInst(A, QueryingAA, *I, Ty, CtxI, Check, VMap))
-        return ensureType(A, *NewV, Ty, CtxI, Check);
-    return nullptr;
-  }
-
-  /// Return a value we can use as replacement for the associated one, or
-  /// nullptr if we don't have one that makes sense.
-  Value *manifestReplacementValue(Attributor &A, Instruction *CtxI) const {
-    Value *NewV = SimplifiedAssociatedValue
-                      ? *SimplifiedAssociatedValue
-                      : UndefValue::get(getAssociatedType());
-    if (NewV && NewV != &getAssociatedValue()) {
-      ValueToValueMapTy VMap;
-      // First verify we can reprduce the value with the required type at the
-      // context location before we actually start modifying the IR.
-      if (reproduceValue(A, *this, *NewV, *getAssociatedType(), CtxI,
-                         /* CheckOnly */ true, VMap))
-        return reproduceValue(A, *this, *NewV, *getAssociatedType(), CtxI,
-                              /* CheckOnly */ false, VMap);
-    }
-    return nullptr;
-  }
-
-  /// Helper function for querying AAValueSimplify and updating candidate.
-  /// \param IRP The value position we are trying to unify with SimplifiedValue
-  bool checkAndUpdate(Attributor &A, const AbstractAttribute &QueryingAA,
-                      const IRPosition &IRP, bool Simplify = true) {
-    bool UsedAssumedInformation = false;
-    std::optional<Value *> QueryingValueSimplified = &IRP.getAssociatedValue();
-    if (Simplify)
-      QueryingValueSimplified = A.getAssumedSimplified(
-          IRP, QueryingAA, UsedAssumedInformation, AA::Interprocedural);
-    return unionAssumed(QueryingValueSimplified);
-  }
-
-  /// Returns a candidate is found or not
-  template <typename AAType> bool askSimplifiedValueFor(Attributor &A) {
-    if (!getAssociatedValue().getType()->isIntegerTy())
-      return false;
-
-    // This will also pass the call base context.
-    const auto *AA =
-        A.getAAFor<AAType>(*this, getIRPosition(), DepClassTy::NONE);
-    if (!AA)
-      return false;
-
-    std::optional<Constant *> COpt = AA->getAssumedConstant(A);
-
-    if (!COpt) {
-      SimplifiedAssociatedValue = std::nullopt;
-      A.recordDependence(*AA, *this, DepClassTy::OPTIONAL);
-      return true;
-    }
-    if (auto *C = *COpt) {
-      SimplifiedAssociatedValue = C;
-      A.recordDependence(*AA, *this, DepClassTy::OPTIONAL);
-      return true;
-    }
-    return false;
-  }
-
-  bool askSimplifiedValueForOtherAAs(Attributor &A) {
-    if (askSimplifiedValueFor<AAValueConstantRange>(A))
-      return true;
-    if (askSimplifiedValueFor<AAPotentialConstantValues>(A))
-      return true;
-    return false;
-  }
-
-  ChangeStatus manifest(Attributor &A) override {
-    ChangeStatus Changed = ChangeStatus::UNCHANGED;
-    for (auto &U : getAssociatedValue().uses()) {
-      // Check if we need to adjust the insertion point to make sure the IR is
-      // valid.
-      Instruction *IP = dyn_cast<Instruction>(U.getUser());
-      if (auto *PHI = dyn_cast_or_null<PHINode>(IP))
-        IP = PHI->getIncomingBlock(U)->getTerminator();
-      if (auto *NewV = manifestReplacementValue(A, IP)) {
-        LLVM_DEBUG(dbgs() << "[ValueSimplify] " << getAssociatedValue()
-                          << " -> " << *NewV << " :: " << *this << "\n");
-        if (A.changeUseAfterManifest(U, *NewV))
-          Changed = ChangeStatus::CHANGED;
-      }
-    }
-
-    return Changed | AAValueSimplify::manifest(A);
-  }
-
-  ChangeStatus indicatePessimisticFixpoint() override {
-    SimplifiedAssociatedValue = &getAssociatedValue();
-    return AAValueSimplify::indicatePessimisticFixpoint();
-  }
-};
-
-struct AAValueSimplifyArgument final : AAValueSimplifyImpl {
-  AAValueSimplifyArgument(const IRPosition &IRP, Attributor &A)
-      : AAValueSimplifyImpl(IRP, A) {}
-
-  void initialize(Attributor &A) override {
-    AAValueSimplifyImpl::initialize(A);
-    if (A.hasAttr(getIRPosition(),
-                  {Attribute::InAlloca, Attribute::Preallocated,
-                   Attribute::StructRet, Attribute::Nest, Attribute::ByVal},
-                  /* IgnoreSubsumingPositions */ true))
-      indicatePessimisticFixpoint();
-  }
-
-  ChangeStatus updateImpl(Attributor &A) override {
-    // Byval is only replacable if it is readonly otherwise we would write into
-    // the replaced value and not the copy that byval creates implicitly.
-    Argument *Arg = getAssociatedArgument();
-    if (Arg->hasByValAttr()) {
-      // TODO: We probably need to verify synchronization is not an issue, e.g.,
-      //       there is no race by not copying a constant byval.
-      bool IsKnown;
-      if (!AA::isAssumedReadOnly(A, getIRPosition(), *this, IsKnown))
-        return indicatePessimisticFixpoint();
-    }
-
-    auto Before = SimplifiedAssociatedValue;
-
-    auto PredForCallSite = [&](AbstractCallSite ACS) {
-      const IRPosition &ACSArgPos =
-          IRPosition::callsite_argument(ACS, getCallSiteArgNo());
-      // Check if a coresponding argument was found or if it is on not
-      // associated (which can happen for callback calls).
-      if (ACSArgPos.getPositionKind() == IRPosition::IRP_INVALID)
-        return false;
-
-      // Simplify the argument operand explicitly and check if the result is
-      // valid in the current scope. This avoids refering to simplified values
-      // in other functions, e.g., we don't want to say a an argument in a
-      // static function is actually an argument in a different function.
-      bool UsedAssumedInformation = false;
-      std::optional<Constant *> SimpleArgOp =
-          A.getAssumedConstant(ACSArgPos, *this, UsedAssumedInformation);
-      if (!SimpleArgOp)
-        return true;
-      if (!*SimpleArgOp)
-        return false;
-      if (!AA::isDynamicallyUnique(A, *this, **SimpleArgOp))
-        return false;
-      return unionAssumed(*SimpleArgOp);
-    };
-
-    // Generate a answer specific to a call site context.
-    bool Success;
-    bool UsedAssumedInformation = false;
-    if (hasCallBaseContext() &&
-        getCallBaseContext()->getCalledOperand() == Arg->getParent())
-      Success = PredForCallSite(
-          AbstractCallSite(&getCallBaseContext()->getCalledOperandUse()));
-    else
-      Success = A.checkForAllCallSites(PredForCallSite, *this, true,
-                                       UsedAssumedInformation);
-
-    if (!Success)
-      if (!askSimplifiedValueForOtherAAs(A))
-        return indicatePessimisticFixpoint();
-
-    // If a candidate was found in this update, return CHANGED.
-    return Before == SimplifiedAssociatedValue ? ChangeStatus::UNCHANGED
-                                               : ChangeStatus ::CHANGED;
-  }
-
-  void trackStatistics() const override {
-    STATS_DECLTRACK_ARG_ATTR(value_simplify)
-  }
-};
-
-struct AAValueSimplifyReturned : AAValueSimplifyImpl {
-  AAValueSimplifyReturned(const IRPosition &IRP, Attributor &A)
-      : AAValueSimplifyImpl(IRP, A) {}
-
-  std::optional<Value *>
-  getAssumedSimplifiedValue(Attributor &A) const override {
-    if (!isValidState())
-      return nullptr;
-    return SimplifiedAssociatedValue;
-  }
-
-  ChangeStatus updateImpl(Attributor &A) override {
-    auto Before = SimplifiedAssociatedValue;
-
-    auto ReturnInstCB = [&](Instruction &I) {
-      auto &RI = cast<ReturnInst>(I);
-      return checkAndUpdate(
-          A, *this,
-          IRPosition::value(*RI.getReturnValue(), getCallBaseContext()));
-    };
-
-    bool UsedAssumedInformation = false;
-    if (!A.checkForAllInstructions(ReturnInstCB, *this, {Instruction::Ret},
-                                   UsedAssumedInformation))
-      if (!askSimplifiedValueForOtherAAs(A))
-        return indicatePessimisticFixpoint();
-
-    // If a candidate was found in this update, return CHANGED.
-    return Before == SimplifiedAssociatedValue ? ChangeStatus::UNCHANGED
-                                               : ChangeStatus ::CHANGED;
-  }
-
-  ChangeStatus manifest(Attributor &A) override {
-    // We queried AAValueSimplify for the returned values so they will be
-    // replaced if a simplified form was found. Nothing to do here.
-    return ChangeStatus::UNCHANGED;
-  }
-
-  void trackStatistics() const override {
-    STATS_DECLTRACK_FNRET_ATTR(value_simplify)
-  }
-};
-
-struct AAValueSimplifyFloating : AAValueSimplifyImpl {
-  AAValueSimplifyFloating(const IRPosition &IRP, Attributor &A)
-      : AAValueSimplifyImpl(IRP, A) {}
-
-  void initialize(Attributor &A) override {
-    AAValueSimplifyImpl::initialize(A);
-    Value &V = getAnchorValue();
-
-    // TODO: add other stuffs
-    if (isa<Constant>(V))
-      indicatePessimisticFixpoint();
-  }
-
-  ChangeStatus updateImpl(Attributor &A) override {
-    auto Before = SimplifiedAssociatedValue;
-    if (!askSimplifiedValueForOtherAAs(A))
-      return indicatePessimisticFixpoint();
-
-    // If a candidate was found in this update, return CHANGED.
-    return Before == SimplifiedAssociatedValue ? ChangeStatus::UNCHANGED
-                                               : ChangeStatus ::CHANGED;
-  }
-
-  void trackStatistics() const override {
-    STATS_DECLTRACK_FLOATING_ATTR(value_simplify)
-  }
-};
-
-struct AAValueSimplifyFunction : AAValueSimplifyImpl {
-  AAValueSimplifyFunction(const IRPosition &IRP, Attributor &A)
-      : AAValueSimplifyImpl(IRP, A) {}
-
-  void initialize(Attributor &A) override {
-    SimplifiedAssociatedValue = nullptr;
-    indicateOptimisticFixpoint();
-  }
-  ChangeStatus updateImpl(Attributor &A) override {
-    llvm_unreachable(
-        "AAValueSimplify(Function|CallSite)::updateImpl will not be called");
-  }
-  void trackStatistics() const override {
-    STATS_DECLTRACK_FN_ATTR(value_simplify)
-  }
-};
-
-struct AAValueSimplifyCallSite : AAValueSimplifyFunction {
-  AAValueSimplifyCallSite(const IRPosition &IRP, Attributor &A)
-      : AAValueSimplifyFunction(IRP, A) {}
-  void trackStatistics() const override {
-    STATS_DECLTRACK_CS_ATTR(value_simplify)
-  }
-};
-
-struct AAValueSimplifyCallSiteReturned : AAValueSimplifyImpl {
-  AAValueSimplifyCallSiteReturned(const IRPosition &IRP, Attributor &A)
-      : AAValueSimplifyImpl(IRP, A) {}
-
-  void initialize(Attributor &A) override {
-    AAValueSimplifyImpl::initialize(A);
-    Function *Fn = getAssociatedFunction();
-    assert(Fn && "Did expect an associted function");
-    for (Argument &Arg : Fn->args()) {
-      if (Arg.hasReturnedAttr()) {
-        auto IRP = IRPosition::callsite_argument(*cast<CallBase>(getCtxI()),
-                                                 Arg.getArgNo());
-        if (IRP.getPositionKind() == IRPosition::IRP_CALL_SITE_ARGUMENT &&
-            checkAndUpdate(A, *this, IRP))
-          indicateOptimisticFixpoint();
-        else
-          indicatePessimisticFixpoint();
-        return;
-      }
-    }
-  }
-
-  ChangeStatus updateImpl(Attributor &A) override {
-    return indicatePessimisticFixpoint();
-  }
-
-  void trackStatistics() const override {
-    STATS_DECLTRACK_CSRET_ATTR(value_simplify)
-  }
-};
-
-struct AAValueSimplifyCallSiteArgument : AAValueSimplifyFloating {
-  AAValueSimplifyCallSiteArgument(const IRPosition &IRP, Attributor &A)
-      : AAValueSimplifyFloating(IRP, A) {}
-
-  ChangeStatus manifest(Attributor &A) override {
-    ChangeStatus Changed = ChangeStatus::UNCHANGED;
-    // TODO: We should avoid simplification duplication to begin with.
-    auto *FloatAA = A.lookupAAFor<AAValueSimplify>(
-        IRPosition::value(getAssociatedValue()), this, DepClassTy::NONE);
-    if (FloatAA && FloatAA->getState().isValidState())
-      return Changed;
-
-    if (auto *NewV = manifestReplacementValue(A, getCtxI())) {
-      Use &U = cast<CallBase>(&getAnchorValue())
-                   ->getArgOperandUse(getCallSiteArgNo());
-      if (A.changeUseAfterManifest(U, *NewV))
-        Changed = ChangeStatus::CHANGED;
-    }
-
-    return Changed | AAValueSimplify::manifest(A);
-  }
-
-  void trackStatistics() const override {
-    STATS_DECLTRACK_CSARG_ATTR(value_simplify)
-  }
-};
-} // namespace
-
 /// Collect the non-musttail tail calls in the function of \p QueryingAA. Tail
 /// calls cannot access allocas of the caller.
 /// TODO: Be smarter about new allocas escaping into tail calls.
@@ -6630,23 +6187,20 @@ struct AAHeapToStackFunction final : public AAHeapToStack {
   void initialize(Attributor &A) override {
     AAHeapToStack::initialize(A);
 
-    const Function *F = getAnchorScope();
-    const auto *TLI = A.getInfoCache().getTargetLibraryInfoForFunction(*F);
-
     auto AllocationIdentifierCB = [&](Instruction &I) {
       CallBase *CB = dyn_cast<CallBase>(&I);
       if (!CB)
         return true;
-      if (Value *FreedOp = getFreedOperand(CB, TLI)) {
+      if (Value *FreedOp = getFreedOperand(CB)) {
         DeallocationInfos[CB] = new (A.Allocator) DeallocationInfo{CB, FreedOp};
         return true;
       }
       // To do heap to stack, we need to know that the allocation itself is
       // removable once uses are rewritten, and that we can initialize the
       // alloca to the same pattern as the original allocation result.
-      if (isRemovableAlloc(CB, TLI)) {
+      if (isRemovableAlloc(CB)) {
         auto *I8Ty = Type::getInt8Ty(CB->getParent()->getContext());
-        if (nullptr != getInitialValueOfAllocation(CB, TLI, I8Ty)) {
+        if (nullptr != getInitialValueOfAllocation(CB, I8Ty)) {
           AllocationInfo *AI = new (A.Allocator) AllocationInfo{CB};
           AllocationInfos[CB] = AI;
           AI->IsGlobalizedLocal = isGlobalizedLocal(*CB);
@@ -6659,7 +6213,7 @@ struct AAHeapToStackFunction final : public AAHeapToStack {
     bool Success = A.checkForAllCallLikeInstructions(
         AllocationIdentifierCB, *this, UsedAssumedInformation,
         /* CheckBBLivenessOnly */ false,
-        /* CheckPotentiallyDead */ true);
+        /*IncludeAssumedDead=*/true);
     (void)Success;
     assert(Success && "Did not expect the call base visit callback to fail!");
 
@@ -6743,6 +6297,9 @@ struct AAHeapToStackFunction final : public AAHeapToStack {
 
       for (CallBase *FreeCall : AI.PotentialFreeCalls) {
         LLVM_DEBUG(dbgs() << "H2S: Removing free call: " << *FreeCall << "\n");
+        if (!FreeCall->use_empty())
+          A.changeAfterManifest(IRPosition::callsite_returned(*FreeCall),
+                                *getElidedFreeResult(FreeCall));
         A.deleteAfterManifest(*FreeCall);
         HasChanged = ChangeStatus::CHANGED;
       }
@@ -6781,7 +6338,7 @@ struct AAHeapToStackFunction final : public AAHeapToStack {
       Align Alignment(1);
       if (MaybeAlign RetAlign = AI.CB->getRetAlign())
         Alignment = std::max(Alignment, *RetAlign);
-      if (Value *Align = getAllocAlignment(AI.CB, TLI)) {
+      if (Value *Align = getAllocAlignment(AI.CB)) {
         std::optional<APInt> AlignmentAPI = getAPInt(A, *this, *Align);
         assert(AlignmentAPI && AlignmentAPI->getZExtValue() > 0 &&
                "Expected an alignment during manifest!");
@@ -6800,7 +6357,7 @@ struct AAHeapToStackFunction final : public AAHeapToStack {
             Alloca, AI.CB->getType(), "malloc_cast", AI.CB->getIterator());
 
       auto *I8Ty = Type::getInt8Ty(F->getContext());
-      auto *InitVal = getInitialValueOfAllocation(AI.CB, TLI, I8Ty);
+      auto *InitVal = getInitialValueOfAllocation(AI.CB, I8Ty);
       assert(InitVal &&
              "Must be able to materialize initial memory state of allocation");
 
@@ -6873,7 +6430,6 @@ struct AAHeapToStackFunction final : public AAHeapToStack {
 ChangeStatus AAHeapToStackFunction::updateImpl(Attributor &A) {
   ChangeStatus Changed = ChangeStatus::UNCHANGED;
   const Function *F = getAnchorScope();
-  const auto *TLI = A.getInfoCache().getTargetLibraryInfoForFunction(*F);
 
   const auto *LivenessAA =
       A.getAAFor<AAIsDead>(*this, IRPosition::function(*F), DepClassTy::NONE);
@@ -7113,7 +6669,7 @@ ChangeStatus AAHeapToStackFunction::updateImpl(Attributor &A) {
     if (AI.Status == AllocationInfo::INVALID)
       continue;
 
-    if (Value *Align = getAllocAlignment(AI.CB, TLI)) {
+    if (Value *Align = getAllocAlignment(AI.CB)) {
       std::optional<APInt> APAlign = getAPInt(A, *this, *Align);
       if (!APAlign) {
         // Can't generate an alloca which respects the required alignment
@@ -10925,6 +10481,7 @@ struct AAPotentialValuesImpl : AAPotentialValues {
   virtual void addValue(Attributor &A, StateType &State, Value &V,
                         const Instruction *CtxI, AA::ValueScope S,
                         Function *AnchorScope) const {
+    assert(S != 0 && (S & ~AA::AnyScope) == 0 && "invalid value scope!");
 
     IRPosition ValIRP = IRPosition::value(V);
     if (auto *CB = dyn_cast_or_null<CallBase>(CtxI)) {
@@ -10981,6 +10538,9 @@ struct AAPotentialValuesImpl : AAPotentialValues {
     };
   };
 
+  /// Add the simplified values of \p IRP in scope \p S to our state. Return
+  /// false, and add nothing, if \p IRP could not be simplified or if it has
+  /// more than a few values.
   bool recurseForValue(Attributor &A, const IRPosition &IRP, AA::ValueScope S) {
     SmallMapVector<AA::ValueAndContext, int, 8> ValueScopeMap;
     for (auto CS : {AA::Intraprocedural, AA::Interprocedural}) {
@@ -10994,7 +10554,15 @@ struct AAPotentialValuesImpl : AAPotentialValues {
         return false;
 
       for (auto &It : Values)
-        ValueScopeMap[It] += CS;
+        ValueScopeMap[It] |= CS;
+
+      // Take at most seven value and context pairs. If there are more, the
+      // caller uses the value of IRP itself. Without a limit, the sets can grow
+      // with each step of a chain, and each step then needs one more fixpoint
+      // iteration. 7 is a magic number here, but it is sufficient for most
+      // cases.
+      if (ValueScopeMap.size() > 7)
+        return false;
     }
     for (auto &It : ValueScopeMap)
       addValue(A, getState(), *It.first.getValue(), It.first.getCtxI(),
@@ -11755,13 +11323,9 @@ struct AAPotentialValuesCallSiteReturned : AAPotentialValuesImpl {
 
     Function *Caller = CB->getCaller();
 
-    auto AddScope = [&](AA::ValueScope S) {
-      SmallVector<AA::ValueAndContext> Values;
-      if (!A.getAssumedSimplifiedValues(IRPosition::returned(*Callee), this,
-                                        Values, S, UsedAssumedInformation))
-        return false;
-
-      for (auto &It : Values) {
+    auto AddValues = [&](ArrayRef<AA::ValueAndContext> Values,
+                         AA::ValueScope S) {
+      for (const AA::ValueAndContext &It : Values) {
         Value *V = It.getValue();
         std::optional<Value *> CallerV = A.translateArgumentToCallSiteContent(
             V, *CB, *this, UsedAssumedInformation);
@@ -11776,16 +11340,43 @@ struct AAPotentialValuesCallSiteReturned : AAPotentialValuesImpl {
         }
         if (S == AA::Intraprocedural && !AA::isValidInScope(*V, Caller)) {
           giveUpOnIntraprocedural(A);
-          return true;
+          return;
         }
         addValue(A, getState(), *V, CB, S, getAnchorScope());
       }
-      return true;
     };
-    if (!AddScope(AA::Intraprocedural))
+
+    SmallVector<AA::ValueAndContext> Values;
+    if (!A.getAssumedSimplifiedValues(IRPosition::returned(*Callee), this,
+                                      Values, AA::Intraprocedural,
+                                      UsedAssumedInformation))
       return indicatePessimisticFixpoint();
-    if (!AddScope(AA::Interprocedural))
-      return indicatePessimisticFixpoint();
+    AddValues(Values, AA::Intraprocedural);
+
+    // If the callee returns only its arguments and constants, these values,
+    // translated to this call site, are also the interprocedural values of the
+    // call. The interprocedural values of the callee would add the values
+    // passed at all other call sites, which is imprecise and very expensive if
+    // the callee has many call sites. An empty set does not count, as the
+    // interprocedural values of the callee can be known before the
+    // intraprocedural ones.
+    bool OnlyArgsAndConstants =
+        !Values.empty() && all_of(Values, [&](const AA::ValueAndContext &VAC) {
+          const Value *V = VAC.getValue();
+          if (isa<Constant>(V))
+            return true;
+          const auto *Arg = dyn_cast<Argument>(V);
+          return Arg && Arg->getParent() == Callee;
+        });
+    if (!OnlyArgsAndConstants) {
+      Values.clear();
+      if (!A.getAssumedSimplifiedValues(IRPosition::returned(*Callee), this,
+                                        Values, AA::Interprocedural,
+                                        UsedAssumedInformation))
+        return indicatePessimisticFixpoint();
+    }
+    AddValues(Values, AA::Interprocedural);
+
     return (AssumedBefore == getAssumed()) ? ChangeStatus::UNCHANGED
                                            : ChangeStatus::CHANGED;
   }
@@ -12260,14 +11851,13 @@ struct AAIndirectCallInfoCallSite : public AAIndirectCallInfo {
       : AAIndirectCallInfo(IRP, A) {}
 
   void initialize(Attributor &A) override {
-    auto *MD = getCtxI()->getMetadata(LLVMContext::MD_callees);
-    if (!MD && !A.isClosedWorldModule())
+    SmallVector<Function *, 4> Callees;
+    bool HasCalleesMD = cast<CallBase>(getCtxI())->getCalleesMetadata(Callees);
+    if (!HasCalleesMD && !A.isClosedWorldModule())
       return;
 
-    if (MD) {
-      for (const auto &Op : MD->operands())
-        if (Function *Callee = mdconst::dyn_extract_or_null<Function>(Op))
-          PotentialCallees.insert(Callee);
+    if (HasCalleesMD) {
+      PotentialCallees.insert_range(Callees);
     } else if (A.isClosedWorldModule()) {
       ArrayRef<Function *> IndirectlyCallableFunctions =
           A.getInfoCache().getIndirectlyCallableFunctions(A);
@@ -12419,6 +12009,10 @@ struct AAIndirectCallInfoCallSite : public AAIndirectCallInfo {
     // Special handling for the single callee case.
     if (AllCalleesKnown && AssumedCallees.size() == 1) {
       auto *NewCallee = AssumedCallees.front();
+      if (!A.shouldSpecializeCallSiteForCallee(*this, *CB, *NewCallee,
+                                               /*NumAssumedCallees=*/1))
+        return ChangeStatus::UNCHANGED;
+
       if (isLegalToPromote(*CB, NewCallee)) {
         promoteCall(*CB, NewCallee, nullptr);
         NumIndirectCallsPromoted++;
@@ -12564,7 +12158,7 @@ private:
   /// Map to remember filter results.
   DenseMap<Function *, std::optional<bool>> FilterResults;
 
-  /// If the !callee metadata was present, this set will contain all potential
+  /// If !callees metadata was present, this set will contain all potential
   /// callees (superset).
   SmallSetVector<Function *, 4> PotentialCallees;
 
@@ -13589,7 +13183,6 @@ const char AADereferenceable::ID = 0;
 const char AAAlign::ID = 0;
 const char AAInstanceInfo::ID = 0;
 const char AANoCapture::ID = 0;
-const char AAValueSimplify::ID = 0;
 const char AAHeapToStack::ID = 0;
 const char AAPrivatizablePtr::ID = 0;
 const char AAMemoryBehavior::ID = 0;
@@ -13745,7 +13338,6 @@ CREATE_VALUE_ABSTRACT_ATTRIBUTE_FOR_POSITION(AAAddressSpace)
 CREATE_VALUE_ABSTRACT_ATTRIBUTE_FOR_POSITION(AANoAliasAddrSpace)
 CREATE_VALUE_ABSTRACT_ATTRIBUTE_FOR_POSITION(AAAllocationInfo)
 
-CREATE_ALL_ABSTRACT_ATTRIBUTE_FOR_POSITION(AAValueSimplify)
 CREATE_ALL_ABSTRACT_ATTRIBUTE_FOR_POSITION(AAIsDead)
 CREATE_ALL_ABSTRACT_ATTRIBUTE_FOR_POSITION(AANoFree)
 CREATE_ALL_ABSTRACT_ATTRIBUTE_FOR_POSITION(AAUnderlyingObjects)

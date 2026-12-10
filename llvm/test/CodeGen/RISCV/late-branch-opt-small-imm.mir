@@ -1,0 +1,139 @@
+# RUN: llc -mtriple=riscv64 -mattr=+zca -run-pass=riscv-late-branch-opt -verify-machineinstrs %s -o - | FileCheck %s
+
+--- |
+  define void @debug_values() optsize !dbg !4 { ret void }
+  define void @live_constant() minsize { ret void }
+  define void @noncompact_input() minsize { ret void }
+  define void @uncompressible_immediates() minsize { ret void }
+  define void @opt_for_speed() { ret void }
+
+  !llvm.module.flags = !{!0}
+  !llvm.dbg.cu = !{!1}
+  !0 = !{i32 2, !"Debug Info Version", i32 3}
+  !1 = distinct !DICompileUnit(language: DW_LANG_C11, file: !2, emissionKind: FullDebug)
+  !2 = !DIFile(filename: "test.c", directory: "/")
+  !3 = !DISubroutineType(types: !{null})
+  !4 = distinct !DISubprogram(name: "debug_values", scope: !2, file: !2, type: !3, spFlags: DISPFlagDefinition, unit: !1)
+  !5 = !DILocalVariable(name: "val", scope: !4, file: !2)
+  !6 = !DILocation(line: 1, scope: !4)
+...
+---
+name: debug_values
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $x11, $x15
+
+    ; The first DBG_VALUE describes the live-in x11. The DBG_VALUE_LIST
+    ; still sees the original x15 just before the new ADDI.
+    ; CHECK-LABEL: name: debug_values
+    ; CHECK:      DBG_VALUE $x11, $noreg
+    ; CHECK-NEXT: DBG_VALUE 15, $noreg
+    ; CHECK-NEXT: PSEUDO_PROBE 1, 1, 0, 0, debug-location
+    ; CHECK-NEXT: DBG_VALUE $noreg, 0
+    ; CHECK-NEXT: DBG_VALUE $x11, $noreg, {{.*}}, !DIExpression(DW_OP_LLVM_entry_value, 1)
+    ; CHECK-NEXT: DBG_VALUE_LIST {{.*}}, $x15, 15,
+    ; CHECK-NEXT: $x15 = ADDI killed $x15, -15, debug-location
+    ; CHECK-NEXT: BEQ killed $x15, $x0, %bb.2, debug-location
+    ; CHECK-NEXT: PseudoBR %bb.1
+    DBG_VALUE $x11, $noreg, !5, !DIExpression(), debug-location !6
+    $x11 = ADDI $x0, 15, debug-instr-number 1
+    DBG_VALUE $x11, $noreg, !5, !DIExpression(), debug-location !6
+    PSEUDO_PROBE 1, 1, 0, 0, debug-location !6
+    DBG_VALUE $x11, 0, !5, !DIExpression(), debug-location !6
+    DBG_VALUE $x11, $noreg, !5, !DIExpression(DW_OP_LLVM_entry_value, 1), debug-location !6
+    DBG_VALUE_LIST !5, !DIExpression(DW_OP_LLVM_arg, 0, DW_OP_LLVM_arg, 1, DW_OP_plus, DW_OP_stack_value), $x15, $x11, debug-location !6
+    BEQ $x11, killed $x15, %bb.2, debug-location !6
+    PseudoBR %bb.1
+
+  bb.1:
+    PseudoRET
+
+  bb.2:
+    PseudoRET
+...
+---
+name: live_constant
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $x10
+
+    ; CHECK-LABEL: name: live_constant
+    ; CHECK:      $x11 = ADDI $x0, 15
+    ; CHECK-NEXT: BNE killed $x10, $x11, %bb.2
+    $x11 = ADDI $x0, 15
+    BNE killed $x10, $x11, %bb.2
+
+  bb.1:
+    PseudoRET
+
+  bb.2:
+    liveins: $x11
+    PseudoRET implicit $x11
+...
+---
+name: noncompact_input
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $x16
+
+    ; CHECK-LABEL: name: noncompact_input
+    ; CHECK:      $x11 = ADDI $x0, 15
+    ; CHECK-NEXT: BEQ killed $x16, killed $x11, %bb.2
+    $x11 = ADDI $x0, 15
+    BEQ killed $x16, killed $x11, %bb.2
+
+  bb.1:
+    PseudoRET
+
+  bb.2:
+    PseudoRET
+...
+---
+name: uncompressible_immediates
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $x10
+
+    ; CHECK-LABEL: name: uncompressible_immediates
+    ; CHECK:      $x11 = ADDI $x0, 0
+    ; CHECK-NEXT: BEQ killed $x10, killed $x11, %bb.3
+    $x11 = ADDI $x0, 0
+    BEQ killed $x10, killed $x11, %bb.3
+
+  bb.1:
+    ; -32 fits C.ADDI, but 32 does not fit C.LI.
+    ; CHECK:      $x11 = ADDI $x0, 32
+    ; CHECK-NEXT: BNE killed $x10, killed $x11, %bb.3
+    $x10 = IMPLICIT_DEF
+    $x11 = ADDI $x0, 32
+    BNE killed $x10, killed $x11, %bb.3
+
+  bb.2:
+    PseudoRET
+
+  bb.3:
+    PseudoRET
+...
+---
+name: opt_for_speed
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $x10
+
+    ; CHECK-LABEL: name: opt_for_speed
+    ; CHECK:      $x11 = ADDI $x0, 15
+    ; CHECK-NEXT: BEQ killed $x10, killed $x11, %bb.2
+    $x11 = ADDI $x0, 15
+    BEQ killed $x10, killed $x11, %bb.2
+
+  bb.1:
+    PseudoRET
+
+  bb.2:
+    PseudoRET
+...

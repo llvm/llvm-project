@@ -805,7 +805,6 @@ struct FunctionStackPoisoner : public InstVisitor<FunctionStackPoisoner> {
   DIBuilder DIB;
   LLVMContext *C;
   Type *IntptrTy;
-  Type *IntptrPtrTy;
   ShadowMapping Mapping;
 
   SmallVector<AllocaInst *, 16> AllocaVec;
@@ -841,9 +840,7 @@ struct FunctionStackPoisoner : public InstVisitor<FunctionStackPoisoner> {
                         RuntimeCallInserter &RTCI)
       : Opts(ASan.Opts), F(F), ASan(ASan), RTCI(RTCI),
         DIB(*F.getParent(), /*AllowUnresolved*/ false), C(ASan.C),
-        IntptrTy(ASan.IntptrTy),
-        IntptrPtrTy(PointerType::get(IntptrTy->getContext(), 0)),
-        Mapping(ASan.Mapping),
+        IntptrTy(ASan.IntptrTy), Mapping(ASan.Mapping),
         PoisonStack(Opts.asan_stack &&
                     !F.getParent()->getTargetTriple().isAMDGPU()) {}
 
@@ -1218,6 +1215,12 @@ bool AddressSanitizer::ignoreAccess(Instruction *Inst, Value *Ptr) {
   // selection. As such they cannot have regular uses like an instrumentation
   // function and it makes no sense to track them as memory.
   if (Ptr->isSwiftError())
+    return true;
+
+  // Ignore Swift async context addresses. On WebAssembly they lower to a
+  // local, which cannot have regular uses like an instrumentation function.
+  if (auto *II = dyn_cast<IntrinsicInst>(Ptr);
+      II && II->getIntrinsicID() == Intrinsic::swift_async_context_addr)
     return true;
 
   // Treat memory accesses to promotable allocas as non-interesting since they
@@ -3718,8 +3721,7 @@ void FunctionStackPoisoner::handleDynamicAllocaCall(AllocaInst *AI) {
   Value *NewAddressPtr = IRB.CreateIntToPtr(NewAddress, AI->getType());
 
   // Remove lifetime markers now that this is no longer an alloca.
-  for (User *U : make_early_inc_range(AI->users())) {
-    auto *I = cast<Instruction>(U);
+  for (Instruction *I : make_early_inc_range(AI->users())) {
     if (I->isLifetimeStartOrEnd())
       I->eraseFromParent();
   }

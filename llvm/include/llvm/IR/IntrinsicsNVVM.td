@@ -1962,6 +1962,14 @@ let TargetPrefix = "nvvm" in {
       PureIntrinsic<[llvm_i32_ty], [llvm_i32_ty, llvm_i32_ty]>;
 
   //
+  // Compare and set intrinsics.
+  //
+  def int_nvvm_compare_and_set :
+      PureIntrinsic<[llvm_any_vector_int_ty], [LLVMMatchType<0>, LLVMMatchType<0>, llvm_i32_ty],
+                    [ImmArg<ArgIndex<2>>, Range<ArgIndex<2>, 0, 12>,
+                     ArgInfo<ArgIndex<2>, [ArgName<"cmpOp">, ImmArgPrinter<"printCompareAndSetOp">]>]>;
+
+  //
   // FNS - Find the n-th set bit
   //
   def int_nvvm_fns : NVVMBuiltin,
@@ -2580,6 +2588,34 @@ foreach op = ["test_wait", "try_wait"] in {
   } // scope
 } // op
 
+foreach op = ["test_wait", "try_wait"] in {
+  foreach scope = ["scope_cta", "scope_cluster"] in {
+    foreach phase = ["primary", "conditional"] in {
+      foreach parity = !if(!eq(phase, "conditional"), [true], [true, false]) in {
+        foreach time_limit = !if(!eq(op, "try_wait"), [true, false], [false]) in {
+          defvar base_args = [llvm_shared_ptr_ty];
+          defvar state_args = !if(parity, [llvm_i32_ty], [llvm_i64_ty]);
+          defvar tl_args = !if(time_limit, [llvm_i32_ty], []<LLVMType>);
+          defvar args = !listconcat(base_args, state_args, tl_args);
+          defvar ret = !if(!eq(phase, "primary"),
+                          [llvm_i1_ty, llvm_i1_ty, llvm_i32_ty], [llvm_i1_ty]);
+          defvar name = StrJoin<"_", [op,
+                            !if(parity, "parity", ""),
+                            !if(time_limit, "tl", ""), phase]>.ret;
+          defvar suffix = scope # "_space_cta";
+          def int_nvvm_mbarrier_ # name # "_" # suffix :
+              Intrinsic<ret, args,
+              [IntrConvergent, IntrNoCallback, NoCapture<ArgIndex<0>>]>;
+          def int_nvvm_mbarrier_ # name # "_relaxed_" # suffix :
+              Intrinsic<ret, args,
+              [IntrConvergent, IntrNoCallback, NoCapture<ArgIndex<0>>,
+               IntrArgMemOnly, IntrReadMem]>;
+        } // time_limit
+      } // parity
+    } // phase
+  } // scope
+} // op
+
 // Generated within nvvm. Use for ldu on sm_20 or later.  Second arg is the
 // pointer's alignment.
 let IntrProperties = [IntrReadMem, IntrArgMemOnly, IntrNoCallback, IntrWillReturn, NoCapture<ArgIndex<0>>] in {
@@ -2896,6 +2932,13 @@ def int_nvvm_read_ptx_sreg_aggr_smem_size :
 def int_nvvm_read_ptx_sreg_dynamic_smem_size :
     PTXReadSRegIntrinsicNB_r32<name = "dynamic_smem_size">;
 
+// sm100+, PTX9.5+
+def int_nvvm_read_ptx_sreg_locality_domain_id :
+    PTXReadSRegIntrinsicNB_r32<name = "locality_domain_id">;
+def int_nvvm_read_ptx_sreg_locality_domain_supplemental_sm :
+    PTXReadSRegIntrinsicNB_r32<[Range<RetIndex, 0, 2>],
+                               name = "locality_domain_supplemental_sm">;
+
 //
 // SHUFFLE
 //
@@ -3052,7 +3095,7 @@ foreach layout = ["row", "col"] in {
 class NVVM_MMA<WMMA_REGS A, WMMA_REGS B, WMMA_REGS C, WMMA_REGS D>
   : Intrinsic<D.regs,
               !listconcat(A.regs, B.regs, C.regs),
-              [IntrNoMem, IntrNoCallback]>;
+              [IntrNoMem, IntrNoCallback, IntrConvergent]>;
 
 foreach layout_a = ["row", "col"] in {
   foreach layout_b = ["row", "col"] in {
@@ -3098,7 +3141,7 @@ class NVVM_MMA_BLOCK_SCALE<WMMA_REGS A, WMMA_REGS B, WMMA_REGS C, WMMA_REGS D>
                 llvm_i32_ty,              // scale-b-data,
                 llvm_i16_ty, llvm_i16_ty, // byte-id-b, thread-id-b
               ]),
-              [IntrNoMem, IntrNoCallback]>;
+              [IntrNoMem, IntrNoCallback, IntrConvergent]>;
 
 foreach kind = ["mxf4", "mxf4nvf4", "mxf8f6f4"] in {
   foreach scale_vec_size = ["", ".scale_1x", ".scale_2x", ".scale_4x"] in {
@@ -3143,7 +3186,8 @@ class NVVM_MMA_SP<WMMA_REGS A, WMMA_REGS B, WMMA_REGS C, WMMA_REGS D>
                                        !or(!eq(A.ptx_elt_type, "s4"),
                                            !eq(A.ptx_elt_type, "u4"))),
                                   1, 4)));
-    let IntrProperties = [IntrNoMem, IntrNoCallback, ImmArg<ArgIndex<pos>>,
+    let IntrProperties = [IntrNoMem, IntrNoCallback, IntrConvergent,
+                          ImmArg<ArgIndex<pos>>,
                           Range<ArgIndex<pos>, 0, num_threads>];
 }
 
@@ -3180,7 +3224,8 @@ class NVVM_MMA_SP_BLOCK_SCALE<WMMA_REGS A, WMMA_REGS B, WMMA_REGS C, WMMA_REGS D
     // According to PTX ISA 9.0, the sparsity selector is always 0
     // for sparse MMA block scale instructions
     int num_threads = 1;
-    let IntrProperties = [IntrNoMem, IntrNoCallback, ImmArg<ArgIndex<pos>>,
+    let IntrProperties = [IntrNoMem, IntrNoCallback, IntrConvergent,
+                          ImmArg<ArgIndex<pos>>,
                           Range<ArgIndex<pos>, 0, num_threads>];
 }
 

@@ -589,10 +589,18 @@ unsigned MipsInstrInfo::getEquivalentCompactForm(
 }
 
 bool MipsInstrInfo::SafeAfterMflo(const MachineInstr &MI) const {
-  if (IsDIVMULT(MI.getOpcode()))
+  if (MI.isInlineAsm())
     return false;
 
-  return true;
+  // Any instruction that writes HI or LO, such as mult, multu, div, divu,
+  // their 64-bit forms, mthi and mtlo. Register masks on calls are not
+  // writes of HI or LO.
+  const TargetRegisterInfo &TRI = getRegisterInfo();
+  return llvm::none_of(MI.operands(), [&](const MachineOperand &MO) {
+    return MO.isReg() && MO.isDef() && MO.getReg() &&
+           (TRI.regsOverlap(MO.getReg(), Mips::HI0) ||
+            TRI.regsOverlap(MO.getReg(), Mips::LO0));
+  });
 }
 
 /// Predicate for distingushing between control transfer instructions and all
@@ -610,9 +618,6 @@ bool MipsInstrInfo::SafeInFPUDelaySlot(const MachineInstr &MIInSlot,
   if (MIInSlot.isInlineAsm())
     return false;
 
-  if (HasFPUDelaySlot(MIInSlot))
-    return false;
-
   switch (MIInSlot.getOpcode()) {
   case Mips::BC1F:
   case Mips::BC1FL:
@@ -621,20 +626,30 @@ bool MipsInstrInfo::SafeInFPUDelaySlot(const MachineInstr &MIInSlot,
     return false;
   }
 
+  // Like GNU as, only an access to a register that the FPU instruction writes
+  // is a hazard. Another coprocessor move, for example, is fine as long as it
+  // uses other registers.
   const TargetRegisterInfo &TRI = getRegisterInfo();
-  for (const MachineOperand &Def : FPUMI.defs()) {
-    if (!Def.isReg())
+  for (const MachineOperand &Def : FPUMI.all_defs()) {
+    if (!Def.getReg())
       continue;
 
     for (const MachineOperand &MO : MIInSlot.operands()) {
       if (!MO.isReg() || !MO.getReg())
         continue;
+      if (MO.isImplicit()) {
+        // The implicit operands of a call or return, such as the arguments
+        // or the return value, are not read by the jump itself, and the
+        // delay slot comes before the code that reads them.
+        if (MIInSlot.isCall() || MIInSlot.isReturn() || MIInSlot.isBranch())
+          continue;
+        if (MO.getReg() == Def.getReg())
+          return false;
+        continue;
+      }
       // An explicit operand may only overlap the register written by the FPU
-      // instruction, for example a use of $d1 after a write of $f3. Implicit
-      // operands, such as the return value on a return, only count when they
-      // are the same register.
-      if (MO.isImplicit() ? MO.getReg() == Def.getReg()
-                          : TRI.regsOverlap(MO.getReg(), Def.getReg()))
+      // instruction, for example a use of $d1 after a write of $f3.
+      if (TRI.regsOverlap(MO.getReg(), Def.getReg()))
         return false;
     }
   }
@@ -649,16 +664,26 @@ bool MipsInstrInfo::SafeInLoadDelaySlot(const MachineInstr &MIInSlot,
   if (MIInSlot.isInlineAsm())
     return false;
 
+  // lwl and lwr merge into rt, and the processor forwards rt from a load just
+  // before them, so the two halves of an unaligned load can be back to back.
+  // GNU as does not count this use either.
+  bool IsPartialLoad =
+      MIInSlot.getOpcode() == Mips::LWL || MIInSlot.getOpcode() == Mips::LWR;
+
   // Check the explicit uses for any overlap with the loaded register, for
   // example a use of $d1 after a load of $f3.
   const TargetRegisterInfo &TRI = getRegisterInfo();
   for (const MachineOperand &Def : LoadMI.defs()) {
     if (!Def.isReg())
       continue;
-    for (const MachineOperand &MO : MIInSlot.explicit_uses())
-      if (MO.isReg() && MO.getReg() &&
-          TRI.regsOverlap(MO.getReg(), Def.getReg()))
-        return false;
+    for (const MachineOperand &MO : MIInSlot.explicit_uses()) {
+      if (!MO.isReg() || !MO.getReg() ||
+          !TRI.regsOverlap(MO.getReg(), Def.getReg()))
+        continue;
+      if (IsPartialLoad && MO.isTied() && MO.getReg() == Def.getReg())
+        continue;
+      return false;
+    }
   }
 
   return true;

@@ -47,8 +47,8 @@
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Pass.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/DivisionByConstantInfo.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
@@ -66,26 +66,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "hwloops"
 
-#ifndef NDEBUG
-static cl::opt<int> HWLoopLimit("hexagon-max-hwloop", cl::Hidden, cl::init(-1));
-
-// Option to create preheader only for a specific function.
-static cl::opt<std::string> PHFn("hexagon-hwloop-phfn", cl::Hidden,
-                                 cl::init(""));
-#endif
-
-// Option to create a preheader if one doesn't exist.
-static cl::opt<bool> HWCreatePreheader("hexagon-hwloop-preheader",
-    cl::Hidden, cl::init(true),
-    cl::desc("Add a preheader to a hardware loop if one doesn't exist"));
-
-// Turn it off by default. If a preheader block is not created here, the
-// software pipeliner may be unable to find a block suitable to serve as
-// a preheader. In that case SWP will not run.
-static cl::opt<bool> SpecPreheader("hwloop-spec-preheader", cl::Hidden,
-                                   cl::desc("Allow speculation of preheader "
-                                            "instructions"));
-
 STATISTIC(NumHWLoops, "Number of loops converted to hardware loops");
 
 namespace {
@@ -99,6 +79,7 @@ namespace {
     const HexagonInstrInfo     *TII;
     const HexagonRegisterInfo  *TRI;
     MachineOptimizationRemarkEmitter *MORE;
+    const HexagonOptions *CLOpts = nullptr;
 #ifndef NDEBUG
     static int Counter;
 #endif
@@ -394,6 +375,7 @@ bool HexagonHardwareLoops::runOnMachineFunction(MachineFunction &MF) {
   const HexagonSubtarget &HST = MF.getSubtarget<HexagonSubtarget>();
   TII = HST.getInstrInfo();
   TRI = HST.getRegisterInfo();
+  CLOpts = &HST.getCLOpts();
 
   MORE = &getAnalysis<MachineOptimizationRemarkEmitterPass>().getORE();
 
@@ -442,7 +424,8 @@ bool HexagonHardwareLoops::findInductionRegister(MachineLoop *L,
                                                  MachineInstr *&IVOp
                                                  ) const {
   MachineBasicBlock *Header = L->getHeader();
-  MachineBasicBlock *Preheader = MLI->findLoopPreheader(L, SpecPreheader);
+  MachineBasicBlock *Preheader =
+      MLI->findLoopPreheader(L, CLOpts->hwloop_spec_preheader);
   MachineBasicBlock *Latch = L->getLoopLatch();
   MachineBasicBlock *ExitingBlock = L->findLoopControlBlock();
   if (!Header || !Preheader || !Latch || !ExitingBlock)
@@ -643,7 +626,8 @@ CountValue *HexagonHardwareLoops::getLoopTripCount(MachineLoop *L,
   if (!FoundIV)
     return nullptr;
 
-  MachineBasicBlock *Preheader = MLI->findLoopPreheader(L, SpecPreheader);
+  MachineBasicBlock *Preheader =
+      MLI->findLoopPreheader(L, CLOpts->hwloop_spec_preheader);
 
   MachineOperand *InitialValue = nullptr;
   MachineInstr *IV_Phi = MRI->getVRegDef(IVReg);
@@ -872,12 +856,8 @@ CountValue *HexagonHardwareLoops::computeCount(MachineLoop *Loop,
   // iteration count may not be available.  If it is not, insert
   // a computation of it into the preheader.
 
-  // If the induction variable bump is not a power of 2, quit.
-  // Otherwise we'd need a general integer division.
-  if (!isPowerOf2_64(std::abs(IVBump)))
-    return nullptr;
-
-  MachineBasicBlock *PH = MLI->findLoopPreheader(Loop, SpecPreheader);
+  MachineBasicBlock *PH =
+      MLI->findLoopPreheader(Loop, CLOpts->hwloop_spec_preheader);
   assert (PH && "Should have a preheader by now");
   MachineBasicBlock::iterator InsertPos = PH->getFirstTerminator();
   DebugLoc DL;
@@ -1021,9 +1001,9 @@ CountValue *HexagonHardwareLoops::computeCount(MachineLoop *Loop,
   if (IVBump == 1) {
     CountR = AdjR;
     CountSR = AdjSR;
-  } else {
+  } else if (isPowerOf2_64(std::abs(IVBump))) {
     // The IV bump is a power of two. Log_2(IV bump) is the shift amount.
-    unsigned Shift = Log2_32(IVBump);
+    unsigned Shift = Log2_32(std::abs(IVBump));
 
     // Generate NormR = LSR DistR, Shift.
     Register LsrR = MRI->createVirtualRegister(IntRC);
@@ -1033,6 +1013,69 @@ CountValue *HexagonHardwareLoops::computeCount(MachineLoop *Loop,
         .addImm(Shift);
 
     CountR = LsrR;
+    CountSR = 0;
+  } else {
+    // FIXME: Have some profitability check based on loop structure and
+    // trip counts.
+    // The IV bump is not a power of two. We compute the trip count using
+    // "division by invariant multiplication" (Magic Number Division).
+    // This avoids generating a slow runtime integer division.
+    //
+    // The math is: Count = (AdjR * Magic) >> (32 + PostShift)
+    // When the ideal multiplier exceeds 32 bits (IsAdd = true), we use
+    // the 32-bit multiplier and add a correction to avoid overflow:
+    // Count = (HighReg + ((AdjR - HighReg) >> 1)) >> PostShift
+
+    uint32_t D = std::abs(IVBump);
+    UnsignedDivisionByConstantInfo Mag = UnsignedDivisionByConstantInfo::get(
+        APInt(32, D), /*LeadingZeros=*/0,
+        /*AllowEvenDivisorOptimization=*/false);
+
+    // 1. Load the 32-bit magic multiplier.
+    Register MagicReg = MRI->createVirtualRegister(IntRC);
+    BuildMI(*PH, InsertPos, DL, TII->get(Hexagon::A2_tfrsi), MagicReg)
+        .addImm(Mag.Magic.getZExtValue());
+
+    // 2. Multiply AdjR by the magic number. M2_mpyu_up keeps the upper
+    //    32 bits of the 64-bit unsigned product (effectively >> 32).
+    Register HighReg = MRI->createVirtualRegister(IntRC);
+    BuildMI(*PH, InsertPos, DL, TII->get(Hexagon::M2_mpyu_up), HighReg)
+        .addReg(AdjR, {}, AdjSR)
+        .addReg(MagicReg);
+
+    Register TmpR = HighReg;
+
+    // 3. Apply the overflow correction if the ideal magic number needed
+    //    33 bits (i.e., IsAdd is true).
+    if (Mag.IsAdd) {
+      Register SubR = MRI->createVirtualRegister(IntRC);
+      BuildMI(*PH, InsertPos, DL, TII->get(Hexagon::A2_sub), SubR)
+          .addReg(AdjR, {}, AdjSR)
+          .addReg(HighReg);
+
+      Register LsrR = MRI->createVirtualRegister(IntRC);
+      BuildMI(*PH, InsertPos, DL, TII->get(Hexagon::S2_lsr_i_r), LsrR)
+          .addReg(SubR)
+          .addImm(1);
+
+      Register AddR = MRI->createVirtualRegister(IntRC);
+      BuildMI(*PH, InsertPos, DL, TII->get(Hexagon::A2_add), AddR)
+          .addReg(HighReg)
+          .addReg(LsrR);
+
+      TmpR = AddR;
+    }
+
+    // 4. Apply the final PostShift to get the exact division result.
+    Register ResReg = TmpR;
+    if (Mag.PostShift > 0) {
+      ResReg = MRI->createVirtualRegister(IntRC);
+      BuildMI(*PH, InsertPos, DL, TII->get(Hexagon::S2_lsr_i_r), ResReg)
+          .addReg(TmpR)
+          .addImm(Mag.PostShift);
+    }
+
+    CountR = ResReg;
     CountSR = 0;
   }
 
@@ -1252,9 +1295,9 @@ bool HexagonHardwareLoops::convertToHardwareLoop(MachineLoop *L,
 
 #ifndef NDEBUG
   // Stop trying after reaching the limit (if any).
-  int Limit = HWLoopLimit;
+  int Limit = CLOpts->max_hwloop;
   if (Limit >= 0) {
-    if (Counter >= HWLoopLimit)
+    if (Counter >= CLOpts->max_hwloop)
       return false;
     Counter++;
   }
@@ -1313,7 +1356,8 @@ bool HexagonHardwareLoops::convertToHardwareLoop(MachineLoop *L,
 
   // Ensure the loop has a preheader: the loop instruction will be
   // placed there.
-  MachineBasicBlock *Preheader = MLI->findLoopPreheader(L, SpecPreheader);
+  MachineBasicBlock *Preheader =
+      MLI->findLoopPreheader(L, CLOpts->hwloop_spec_preheader);
   if (!Preheader) {
     Preheader = createPreheaderForLoop(L);
     if (!Preheader)
@@ -1975,9 +2019,10 @@ bool HexagonHardwareLoops::fixupInductionVariable(MachineLoop *L) {
 /// createPreheaderForLoop - Create a preheader for a given loop.
 MachineBasicBlock *HexagonHardwareLoops::createPreheaderForLoop(
       MachineLoop *L) {
-  if (MachineBasicBlock *TmpPH = MLI->findLoopPreheader(L, SpecPreheader))
+  if (MachineBasicBlock *TmpPH =
+          MLI->findLoopPreheader(L, CLOpts->hwloop_spec_preheader))
     return TmpPH;
-  if (!HWCreatePreheader)
+  if (!CLOpts->hwloop_preheader)
     return nullptr;
 
   MachineBasicBlock *Header = L->getHeader();
@@ -1987,7 +2032,7 @@ MachineBasicBlock *HexagonHardwareLoops::createPreheaderForLoop(
   DebugLoc DL;
 
 #ifndef NDEBUG
-  if ((!PHFn.empty()) && (PHFn != MF->getName()))
+  if (!CLOpts->hwloop_phfn.empty() && CLOpts->hwloop_phfn != MF->getName())
     return nullptr;
 #endif
 
