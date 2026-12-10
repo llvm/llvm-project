@@ -678,6 +678,7 @@ struct __make_transparent<_Key, __map_value_compare<_Key, _MapValueT, _Compare> 
   using type _LIBCPP_NODEBUG = __map_value_compare<_Key, _MapValueT, __make_transparent_t<_Key, _Compare> >;
 };
 
+#  ifndef _LIBCPP_CXX03_LANG
 template <class _MapValueT, class _Key, class _Compare>
 struct __lazy_synth_three_way_comparator<__map_value_compare<_Key, _MapValueT, _Compare>, _MapValueT, _MapValueT> {
   __lazy_synth_three_way_comparator<_Compare, _Key, _Key> __comp_;
@@ -722,6 +723,7 @@ struct __lazy_synth_three_way_comparator<__map_value_compare<_Key, _MapValueT, _
     return __comp_(__lhs.first, __rhs);
   }
 };
+#  endif // _LIBCPP_CXX03_LANG
 
 template <class _Key, class _CP, class _Compare>
 inline _LIBCPP_CONSTEXPR_SINCE_CXX26 void
