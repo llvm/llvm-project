@@ -61,12 +61,15 @@ define <4 x float> @call_scale(<4 x float> %x) {
   ret <4 x float> %d
 }
 
-; No bitcast of the value is needed: it is read lane by lane (lshr, trunc), and
-; only the lanes are bitcast. Lane reads are not integer arithmetic.
+; The value is read lane by lane (lshr, trunc), and only the lanes are bitcast
+; to float. It is not bitcast to or from a vector anywhere, so it is not
+; retyped.
+; TODO: Retype values that are only split into floating-point lanes: they are
+; floating-point data, and the lanes are cheaper to read out of a vector
+; register on targets where those hold the scalar FP registers (AArch64, X86).
 define internal float @lanes(i128 %v) {
 ; CHECK-LABEL: define internal float @lanes(
-; CHECK-SAME: <2 x i64> [[V_RETYPED:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = bitcast <2 x i64> [[V_RETYPED]] to i128
+; CHECK-SAME: i128 [[V:%.*]]) {
 ; CHECK-NEXT:    [[T0:%.*]] = trunc i128 [[V]] to i32
 ; CHECK-NEXT:    [[F0:%.*]] = bitcast i32 [[T0]] to float
 ; CHECK-NEXT:    [[S:%.*]] = lshr i128 [[V]], 64
@@ -88,8 +91,7 @@ define float @call_lanes(ptr %p) {
 ; CHECK-LABEL: define float @call_lanes(
 ; CHECK-SAME: ptr [[P:%.*]]) {
 ; CHECK-NEXT:    [[V:%.*]] = load i128, ptr [[P]], align 16
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i128 [[V]] to <2 x i64>
-; CHECK-NEXT:    [[R:%.*]] = call float @lanes(<2 x i64> [[TMP1]])
+; CHECK-NEXT:    [[R:%.*]] = call float @lanes(i128 [[V]])
 ; CHECK-NEXT:    ret float [[R]]
 ;
   %v = load i128, ptr %p
@@ -97,10 +99,12 @@ define float @call_lanes(ptr %p) {
   ret float %r
 }
 
-; The other direction: the returned value is built from lanes (zext, shl, or),
-; and is never bitcast either.
+; The other direction: the returned value is built from floating-point lanes
+; (zext, shl, or), and is never bitcast to or from a vector either.
+; TODO: Retype values that are only built from floating-point lanes (see
+; @lanes).
 define internal i128 @build_lanes(float %x, float %y) {
-; CHECK-LABEL: define internal <2 x i64> @build_lanes(
+; CHECK-LABEL: define internal i128 @build_lanes(
 ; CHECK-SAME: float [[X:%.*]], float [[Y:%.*]]) {
 ; CHECK-NEXT:    [[BX:%.*]] = bitcast float [[X]] to i32
 ; CHECK-NEXT:    [[BY:%.*]] = bitcast float [[Y]] to i32
@@ -108,8 +112,7 @@ define internal i128 @build_lanes(float %x, float %y) {
 ; CHECK-NEXT:    [[ZY:%.*]] = zext i32 [[BY]] to i128
 ; CHECK-NEXT:    [[SY:%.*]] = shl i128 [[ZY]], 64
 ; CHECK-NEXT:    [[R:%.*]] = or disjoint i128 [[ZX]], [[SY]]
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i128 [[R]] to <2 x i64>
-; CHECK-NEXT:    ret <2 x i64> [[TMP1]]
+; CHECK-NEXT:    ret i128 [[R]]
 ;
   %bx = bitcast float %x to i32
   %by = bitcast float %y to i32
@@ -123,8 +126,7 @@ define internal i128 @build_lanes(float %x, float %y) {
 define void @call_build_lanes(float %x, float %y, ptr %q) {
 ; CHECK-LABEL: define void @call_build_lanes(
 ; CHECK-SAME: float [[X:%.*]], float [[Y:%.*]], ptr [[Q:%.*]]) {
-; CHECK-NEXT:    [[R:%.*]] = call <2 x i64> @build_lanes(float [[X]], float [[Y]])
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <2 x i64> [[R]] to i128
+; CHECK-NEXT:    [[TMP1:%.*]] = call i128 @build_lanes(float [[X]], float [[Y]])
 ; CHECK-NEXT:    store i128 [[TMP1]], ptr [[Q]], align 16
 ; CHECK-NEXT:    ret void
 ;
@@ -133,14 +135,12 @@ define void @call_build_lanes(float %x, float %y, ptr %q) {
   ret void
 }
 
-; No cast at all is needed: a value that is only loaded, passed and stored is
-; retyped too.
+; Not retyped: a value that is only loaded, passed and stored, and that no
+; function bitcasts to or from a vector, may be a genuine integer.
 define internal i128 @forward(i128 %v) {
-; CHECK-LABEL: define internal <2 x i64> @forward(
-; CHECK-SAME: <2 x i64> [[V_RETYPED:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = bitcast <2 x i64> [[V_RETYPED]] to i128
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i128 [[V]] to <2 x i64>
-; CHECK-NEXT:    ret <2 x i64> [[TMP1]]
+; CHECK-LABEL: define internal i128 @forward(
+; CHECK-SAME: i128 [[V:%.*]]) {
+; CHECK-NEXT:    ret i128 [[V]]
 ;
   ret i128 %v
 }
@@ -149,9 +149,7 @@ define void @call_forward(ptr %p, ptr %q) {
 ; CHECK-LABEL: define void @call_forward(
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) {
 ; CHECK-NEXT:    [[V:%.*]] = load i128, ptr [[P]], align 16
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i128 [[V]] to <2 x i64>
-; CHECK-NEXT:    [[R:%.*]] = call <2 x i64> @forward(<2 x i64> [[TMP1]])
-; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <2 x i64> [[R]] to i128
+; CHECK-NEXT:    [[TMP2:%.*]] = call i128 @forward(i128 [[V]])
 ; CHECK-NEXT:    store i128 [[TMP2]], ptr [[Q]], align 16
 ; CHECK-NEXT:    ret void
 ;
@@ -161,14 +159,12 @@ define void @call_forward(ptr %p, ptr %q) {
   ret void
 }
 
-; A constant argument does not count as integer use, even if the same constant
-; is compared elsewhere in the module.
+; Not retyped: a constant argument and a value that is only passed and stored
+; give no evidence of a vector (see @const_arg_vec for the retyped case).
 define internal i128 @const_arg(i128 %v) {
-; CHECK-LABEL: define internal <2 x i64> @const_arg(
-; CHECK-SAME: <2 x i64> [[V_RETYPED:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = bitcast <2 x i64> [[V_RETYPED]] to i128
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i128 [[V]] to <2 x i64>
-; CHECK-NEXT:    ret <2 x i64> [[TMP1]]
+; CHECK-LABEL: define internal i128 @const_arg(
+; CHECK-SAME: i128 [[V:%.*]]) {
+; CHECK-NEXT:    ret i128 [[V]]
 ;
   ret i128 %v
 }
@@ -176,8 +172,7 @@ define internal i128 @const_arg(i128 %v) {
 define void @call_const_arg(ptr %q) {
 ; CHECK-LABEL: define void @call_const_arg(
 ; CHECK-SAME: ptr [[Q:%.*]]) {
-; CHECK-NEXT:    [[R:%.*]] = call <2 x i64> @const_arg(<2 x i64> bitcast (<1 x i128> splat (i128 42) to <2 x i64>))
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <2 x i64> [[R]] to i128
+; CHECK-NEXT:    [[TMP1:%.*]] = call i128 @const_arg(i128 42)
 ; CHECK-NEXT:    store i128 [[TMP1]], ptr [[Q]], align 16
 ; CHECK-NEXT:    ret void
 ;
@@ -502,14 +497,72 @@ define i128 @call_attrs(ptr %p) {
   ret i128 %m
 }
 
+; A constant argument does not count as integer use, even if the same constant
+; is compared elsewhere in the module.
+define internal i128 @const_arg_vec(i128 %v) {
+; CHECK-LABEL: define internal <4 x float> @const_arg_vec(
+; CHECK-SAME: <4 x float> [[V_RETYPED:%.*]]) {
+; CHECK-NEXT:    [[V:%.*]] = bitcast <4 x float> [[V_RETYPED]] to i128
+; CHECK-NEXT:    [[F:%.*]] = bitcast i128 [[V]] to <4 x float>
+; CHECK-NEXT:    store <4 x float> [[F]], ptr @g, align 16
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i128 [[V]] to <4 x float>
+; CHECK-NEXT:    ret <4 x float> [[TMP1]]
+;
+  %f = bitcast i128 %v to <4 x float>
+  store <4 x float> %f, ptr @g
+  ret i128 %v
+}
+
+define void @call_const_arg_vec(ptr %q) {
+; CHECK-LABEL: define void @call_const_arg_vec(
+; CHECK-SAME: ptr [[Q:%.*]]) {
+; CHECK-NEXT:    [[R:%.*]] = call <4 x float> @const_arg_vec(<4 x float> bitcast (<1 x i128> splat (i128 42) to <4 x float>))
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <4 x float> [[R]] to i128
+; CHECK-NEXT:    store i128 [[TMP1]], ptr [[Q]], align 16
+; CHECK-NEXT:    ret void
+;
+  %r = call i128 @const_arg_vec(i128 42)
+  store i128 %r, ptr %q
+  ret void
+}
+
 ; A 'range' on a retyped return value is dropped too, on the function and on
 ; the call.
+define internal range(i128 0, 8) i128 @ret_range_vec(i128 %v) {
+; CHECK-LABEL: define internal <4 x float> @ret_range_vec(
+; CHECK-SAME: <4 x float> [[V_RETYPED:%.*]]) {
+; CHECK-NEXT:    [[V:%.*]] = bitcast <4 x float> [[V_RETYPED]] to i128
+; CHECK-NEXT:    [[F:%.*]] = bitcast i128 [[V]] to <4 x float>
+; CHECK-NEXT:    store <4 x float> [[F]], ptr @g, align 16
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i128 [[V]] to <4 x float>
+; CHECK-NEXT:    ret <4 x float> [[TMP1]]
+;
+  %f = bitcast i128 %v to <4 x float>
+  store <4 x float> %f, ptr @g
+  ret i128 %v
+}
+
+define void @call_ret_range_vec(ptr %p, ptr %q) {
+; CHECK-LABEL: define void @call_ret_range_vec(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) {
+; CHECK-NEXT:    [[V:%.*]] = load i128, ptr [[P]], align 16
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i128 [[V]] to <4 x float>
+; CHECK-NEXT:    [[R:%.*]] = call <4 x float> @ret_range_vec(<4 x float> [[TMP1]])
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <4 x float> [[R]] to i128
+; CHECK-NEXT:    store i128 [[TMP2]], ptr [[Q]], align 16
+; CHECK-NEXT:    ret void
+;
+  %v = load i128, ptr %p
+  %r = call range(i128 0, 8) i128 @ret_range_vec(i128 %v)
+  store i128 %r, ptr %q
+  ret void
+}
+
+; Not retyped: no vector bitcast (see @ret_range_vec for the retyped case).
 define internal range(i128 0, 8) i128 @ret_range(i128 %v) {
-; CHECK-LABEL: define internal <2 x i64> @ret_range(
-; CHECK-SAME: <2 x i64> [[V_RETYPED:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = bitcast <2 x i64> [[V_RETYPED]] to i128
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i128 [[V]] to <2 x i64>
-; CHECK-NEXT:    ret <2 x i64> [[TMP1]]
+; CHECK-LABEL: define internal range(i128 0, 8) i128 @ret_range(
+; CHECK-SAME: i128 [[V:%.*]]) {
+; CHECK-NEXT:    ret i128 [[V]]
 ;
   ret i128 %v
 }
@@ -518,9 +571,7 @@ define void @call_ret_range(ptr %p, ptr %q) {
 ; CHECK-LABEL: define void @call_ret_range(
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) {
 ; CHECK-NEXT:    [[V:%.*]] = load i128, ptr [[P]], align 16
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i128 [[V]] to <2 x i64>
-; CHECK-NEXT:    [[R:%.*]] = call <2 x i64> @ret_range(<2 x i64> [[TMP1]])
-; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <2 x i64> [[R]] to i128
+; CHECK-NEXT:    [[TMP2:%.*]] = call range(i128 0, 8) i128 @ret_range(i128 [[V]])
 ; CHECK-NEXT:    store i128 [[TMP2]], ptr [[Q]], align 16
 ; CHECK-NEXT:    ret void
 ;
@@ -530,11 +581,132 @@ define void @call_ret_range(ptr %p, ptr %q) {
   ret void
 }
 
+; Not retyped: the value goes through memory and is read and written as
+; floats there, so no vector bitcast is visible (as for a union of a float
+; array, before SROA can split it).
+; TODO: Retype values whose memory is accessed as floating-point elements or
+; vectors.
+define internal i128 @float_array_through_memory(i128 %a, float %s) {
+; CHECK-LABEL: define internal i128 @float_array_through_memory(
+; CHECK-SAME: i128 [[A:%.*]], float [[S:%.*]]) {
+; CHECK-NEXT:    [[M:%.*]] = alloca i128, align 16
+; CHECK-NEXT:    store i128 [[A]], ptr [[M]], align 16
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[M]], i64 4
+; CHECK-NEXT:    [[X:%.*]] = load float, ptr [[M]], align 16
+; CHECK-NEXT:    [[Y:%.*]] = load float, ptr [[P1]], align 4
+; CHECK-NEXT:    [[X2:%.*]] = fmul float [[X]], [[S]]
+; CHECK-NEXT:    [[Y2:%.*]] = fmul float [[Y]], [[S]]
+; CHECK-NEXT:    store float [[X2]], ptr [[M]], align 16
+; CHECK-NEXT:    store float [[Y2]], ptr [[P1]], align 4
+; CHECK-NEXT:    [[R:%.*]] = load i128, ptr [[M]], align 16
+; CHECK-NEXT:    ret i128 [[R]]
+;
+  %m = alloca i128, align 16
+  store i128 %a, ptr %m, align 16
+  %p1 = getelementptr inbounds i8, ptr %m, i64 4
+  %x = load float, ptr %m, align 16
+  %y = load float, ptr %p1, align 4
+  %x2 = fmul float %x, %s
+  %y2 = fmul float %y, %s
+  store float %x2, ptr %m, align 16
+  store float %y2, ptr %p1, align 4
+  %r = load i128, ptr %m, align 16
+  ret i128 %r
+}
+
+define void @call_float_array_through_memory(ptr %p, float %s) {
+; CHECK-LABEL: define void @call_float_array_through_memory(
+; CHECK-SAME: ptr [[P:%.*]], float [[S:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = load i128, ptr [[P]], align 16
+; CHECK-NEXT:    [[R:%.*]] = call i128 @float_array_through_memory(i128 [[A]], float [[S]])
+; CHECK-NEXT:    store i128 [[R]], ptr [[P]], align 16
+; CHECK-NEXT:    ret void
+;
+  %a = load i128, ptr %p
+  %r = call i128 @float_array_through_memory(i128 %a, float %s)
+  store i128 %r, ptr %p
+  ret void
+}
+
+; Not retyped: the returned value is built as a vector in memory and loaded
+; back as an integer, and the caller only reads floating-point lanes of it, so
+; no vector bitcast is visible.
+; TODO: Retype values whose memory is accessed as floating-point elements or
+; vectors (and see @lanes).
+define internal i128 @vector_through_memory(float %x, float %y) {
+; CHECK-LABEL: define internal i128 @vector_through_memory(
+; CHECK-SAME: float [[X:%.*]], float [[Y:%.*]]) {
+; CHECK-NEXT:    [[M:%.*]] = alloca <4 x float>, align 16
+; CHECK-NEXT:    [[V0:%.*]] = insertelement <4 x float> zeroinitializer, float [[X]], i64 0
+; CHECK-NEXT:    [[V1:%.*]] = insertelement <4 x float> [[V0]], float [[Y]], i64 1
+; CHECK-NEXT:    store <4 x float> [[V1]], ptr [[M]], align 16
+; CHECK-NEXT:    [[R:%.*]] = load i128, ptr [[M]], align 16
+; CHECK-NEXT:    ret i128 [[R]]
+;
+  %m = alloca <4 x float>, align 16
+  %v0 = insertelement <4 x float> zeroinitializer, float %x, i64 0
+  %v1 = insertelement <4 x float> %v0, float %y, i64 1
+  store <4 x float> %v1, ptr %m, align 16
+  %r = load i128, ptr %m, align 16
+  ret i128 %r
+}
+
+define float @call_vector_through_memory(float %x, float %y) {
+; CHECK-LABEL: define float @call_vector_through_memory(
+; CHECK-SAME: float [[X:%.*]], float [[Y:%.*]]) {
+; CHECK-NEXT:    [[R:%.*]] = call i128 @vector_through_memory(float [[X]], float [[Y]])
+; CHECK-NEXT:    [[T0:%.*]] = trunc i128 [[R]] to i32
+; CHECK-NEXT:    [[F0:%.*]] = bitcast i32 [[T0]] to float
+; CHECK-NEXT:    [[S:%.*]] = lshr i128 [[R]], 32
+; CHECK-NEXT:    [[T1:%.*]] = trunc i128 [[S]] to i32
+; CHECK-NEXT:    [[F1:%.*]] = bitcast i32 [[T1]] to float
+; CHECK-NEXT:    [[SUM:%.*]] = fadd float [[F0]], [[F1]]
+; CHECK-NEXT:    ret float [[SUM]]
+;
+  %r = call i128 @vector_through_memory(float %x, float %y)
+  %t0 = trunc i128 %r to i32
+  %f0 = bitcast i32 %t0 to float
+  %s = lshr i128 %r, 32
+  %t1 = trunc i128 %s to i32
+  %f1 = bitcast i32 %t1 to float
+  %sum = fadd float %f0, %f1
+  ret float %sum
+}
+
+; Not retyped: the dominant bitcast type is not legal. A bitset bitcast to a
+; mask of i1s is a genuine integer.
+define internal i32 @mask(i128 %m) {
+; CHECK-LABEL: define internal i32 @mask(
+; CHECK-SAME: i128 [[M:%.*]]) {
+; CHECK-NEXT:    [[B:%.*]] = bitcast i128 [[M]] to <128 x i1>
+; CHECK-NEXT:    [[E:%.*]] = extractelement <128 x i1> [[B]], i64 5
+; CHECK-NEXT:    [[Z:%.*]] = zext i1 [[E]] to i32
+; CHECK-NEXT:    ret i32 [[Z]]
+;
+  %b = bitcast i128 %m to <128 x i1>
+  %e = extractelement <128 x i1> %b, i64 5
+  %z = zext i1 %e to i32
+  ret i32 %z
+}
+
+define i32 @call_mask(ptr %p) {
+; CHECK-LABEL: define i32 @call_mask(
+; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:    [[M:%.*]] = load i128, ptr [[P]], align 16
+; CHECK-NEXT:    [[R:%.*]] = call i32 @mask(i128 [[M]])
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %m = load i128, ptr %p
+  %r = call i32 @mask(i128 %m)
+  ret i32 %r
+}
+
+; Not retyped: the i128s are only split into i64 halves for integer
+; multiplies (reduced from compiler-rt's wideMultiply), and never bitcast to or
+; from a vector.
 define internal void @split_halves(i128 noundef %a, i128 noundef range(i128 0, -32767) %b, ptr %hi, ptr %lo) {
 ; CHECK-LABEL: define internal void @split_halves(
-; CHECK-SAME: <2 x i64> noundef [[A_RETYPED:%.*]], <2 x i64> noundef [[B_RETYPED:%.*]], ptr [[HI:%.*]], ptr [[LO:%.*]]) {
-; CHECK-NEXT:    [[B:%.*]] = bitcast <2 x i64> [[B_RETYPED]] to i128
-; CHECK-NEXT:    [[A:%.*]] = bitcast <2 x i64> [[A_RETYPED]] to i128
+; CHECK-SAME: i128 noundef [[A:%.*]], i128 noundef range(i128 0, -32767) [[B:%.*]], ptr [[HI:%.*]], ptr [[LO:%.*]]) {
 ; CHECK-NEXT:    [[A_HI_S:%.*]] = lshr i128 [[A]], 64
 ; CHECK-NEXT:    [[A_HI:%.*]] = trunc i128 [[A_HI_S]] to i64
 ; CHECK-NEXT:    [[A_LO:%.*]] = trunc i128 [[A]] to i64
@@ -566,9 +738,7 @@ define void @call_split_halves(ptr %p, ptr %hi, ptr %lo) {
 ; CHECK-NEXT:    [[A:%.*]] = load i128, ptr [[P]], align 16
 ; CHECK-NEXT:    [[Q:%.*]] = getelementptr i8, ptr [[P]], i64 16
 ; CHECK-NEXT:    [[B:%.*]] = load i128, ptr [[Q]], align 16
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i128 [[A]] to <2 x i64>
-; CHECK-NEXT:    [[TMP2:%.*]] = bitcast i128 [[B]] to <2 x i64>
-; CHECK-NEXT:    call void @split_halves(<2 x i64> noundef [[TMP1]], <2 x i64> noundef [[TMP2]], ptr [[HI]], ptr [[LO]])
+; CHECK-NEXT:    call void @split_halves(i128 noundef [[A]], i128 noundef range(i128 0, -32767) [[B]], ptr [[HI]], ptr [[LO]])
 ; CHECK-NEXT:    ret void
 ;
   %a = load i128, ptr %p
@@ -579,22 +749,61 @@ define void @call_split_halves(ptr %p, ptr %hi, ptr %lo) {
 }
 
 ; Self-recursion.
-define internal i128 @rec(i128 %v, i32 %n) {
-; CHECK-LABEL: define internal <2 x i64> @rec(
-; CHECK-SAME: <2 x i64> [[V_RETYPED:%.*]], i32 [[N:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = bitcast <2 x i64> [[V_RETYPED]] to i128
+define internal i128 @rec_vec(i128 %v, i32 %n) {
+; CHECK-LABEL: define internal <4 x float> @rec_vec(
+; CHECK-SAME: <4 x float> [[V_RETYPED:%.*]], i32 [[N:%.*]]) {
+; CHECK-NEXT:    [[V:%.*]] = bitcast <4 x float> [[V_RETYPED]] to i128
 ; CHECK-NEXT:    [[C:%.*]] = icmp eq i32 [[N]], 0
 ; CHECK-NEXT:    br i1 [[C]], label %[[DONE:.*]], label %[[MORE:.*]]
 ; CHECK:       [[MORE]]:
 ; CHECK-NEXT:    [[N1:%.*]] = sub i32 [[N]], 1
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i128 [[V]] to <2 x i64>
-; CHECK-NEXT:    [[R:%.*]] = call <2 x i64> @rec(<2 x i64> [[TMP1]], i32 [[N1]])
-; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <2 x i64> [[R]] to i128
-; CHECK-NEXT:    [[TMP3:%.*]] = bitcast i128 [[TMP2]] to <2 x i64>
-; CHECK-NEXT:    ret <2 x i64> [[TMP3]]
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i128 [[V]] to <4 x float>
+; CHECK-NEXT:    [[R:%.*]] = call <4 x float> @rec_vec(<4 x float> [[TMP1]], i32 [[N1]])
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <4 x float> [[R]] to i128
+; CHECK-NEXT:    [[TMP3:%.*]] = bitcast i128 [[TMP2]] to <4 x float>
+; CHECK-NEXT:    ret <4 x float> [[TMP3]]
 ; CHECK:       [[DONE]]:
-; CHECK-NEXT:    [[TMP4:%.*]] = bitcast i128 [[V]] to <2 x i64>
-; CHECK-NEXT:    ret <2 x i64> [[TMP4]]
+; CHECK-NEXT:    [[F:%.*]] = bitcast i128 [[V]] to <4 x float>
+; CHECK-NEXT:    store <4 x float> [[F]], ptr @g, align 16
+; CHECK-NEXT:    [[TMP4:%.*]] = bitcast i128 [[V]] to <4 x float>
+; CHECK-NEXT:    ret <4 x float> [[TMP4]]
+;
+  %c = icmp eq i32 %n, 0
+  br i1 %c, label %done, label %more
+more:
+  %n1 = sub i32 %n, 1
+  %r = call i128 @rec_vec(i128 %v, i32 %n1)
+  ret i128 %r
+done:
+  %f = bitcast i128 %v to <4 x float>
+  store <4 x float> %f, ptr @g
+  ret i128 %v
+}
+
+define i128 @call_rec_vec(i128 %v) {
+; CHECK-LABEL: define i128 @call_rec_vec(
+; CHECK-SAME: i128 [[V:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i128 [[V]] to <4 x float>
+; CHECK-NEXT:    [[R:%.*]] = call <4 x float> @rec_vec(<4 x float> [[TMP1]], i32 3)
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <4 x float> [[R]] to i128
+; CHECK-NEXT:    ret i128 [[TMP2]]
+;
+  %r = call i128 @rec_vec(i128 %v, i32 3)
+  ret i128 %r
+}
+
+; Self-recursion, without a vector bitcast: not retyped (see @rec_vec).
+define internal i128 @rec(i128 %v, i32 %n) {
+; CHECK-LABEL: define internal i128 @rec(
+; CHECK-SAME: i128 [[V:%.*]], i32 [[N:%.*]]) {
+; CHECK-NEXT:    [[C:%.*]] = icmp eq i32 [[N]], 0
+; CHECK-NEXT:    br i1 [[C]], label %[[DONE:.*]], label %[[MORE:.*]]
+; CHECK:       [[MORE]]:
+; CHECK-NEXT:    [[N1:%.*]] = sub i32 [[N]], 1
+; CHECK-NEXT:    [[R:%.*]] = call i128 @rec(i128 [[V]], i32 [[N1]])
+; CHECK-NEXT:    ret i128 [[R]]
+; CHECK:       [[DONE]]:
+; CHECK-NEXT:    ret i128 [[V]]
 ;
   %c = icmp eq i32 %n, 0
   br i1 %c, label %done, label %more
@@ -609,9 +818,7 @@ done:
 define i128 @call_rec(i128 %v) {
 ; CHECK-LABEL: define i128 @call_rec(
 ; CHECK-SAME: i128 [[V:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i128 [[V]] to <2 x i64>
-; CHECK-NEXT:    [[R:%.*]] = call <2 x i64> @rec(<2 x i64> [[TMP1]], i32 3)
-; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <2 x i64> [[R]] to i128
+; CHECK-NEXT:    [[TMP2:%.*]] = call i128 @rec(i128 [[V]], i32 3)
 ; CHECK-NEXT:    ret i128 [[TMP2]]
 ;
   %r = call i128 @rec(i128 %v, i32 3)
@@ -619,10 +826,48 @@ define i128 @call_rec(i128 %v) {
 }
 
 ; The result of an invoke keeps its type (its argument is still retyped).
+define internal i128 @inv_vec(i128 %v) {
+; CHECK-LABEL: define internal i128 @inv_vec(
+; CHECK-SAME: <4 x float> [[V_RETYPED:%.*]]) {
+; CHECK-NEXT:    [[V:%.*]] = bitcast <4 x float> [[V_RETYPED]] to i128
+; CHECK-NEXT:    [[F:%.*]] = bitcast i128 [[V]] to <4 x float>
+; CHECK-NEXT:    store <4 x float> [[F]], ptr @g, align 16
+; CHECK-NEXT:    ret i128 [[V]]
+;
+  %f = bitcast i128 %v to <4 x float>
+  store <4 x float> %f, ptr @g
+  ret i128 %v
+}
+
+define void @call_inv_vec(ptr %p, ptr %q) personality ptr null {
+; CHECK-LABEL: define void @call_inv_vec(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) personality ptr null {
+; CHECK-NEXT:    [[V:%.*]] = load i128, ptr [[P]], align 16
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i128 [[V]] to <4 x float>
+; CHECK-NEXT:    [[R:%.*]] = invoke i128 @inv_vec(<4 x float> [[TMP1]])
+; CHECK-NEXT:            to label %[[OK:.*]] unwind label %[[LP:.*]]
+; CHECK:       [[OK]]:
+; CHECK-NEXT:    store i128 [[R]], ptr [[Q]], align 16
+; CHECK-NEXT:    ret void
+; CHECK:       [[LP]]:
+; CHECK-NEXT:    [[L:%.*]] = landingpad { ptr, i32 }
+; CHECK-NEXT:            cleanup
+; CHECK-NEXT:    ret void
+;
+  %v = load i128, ptr %p
+  %r = invoke i128 @inv_vec(i128 %v) to label %ok unwind label %lp
+ok:
+  store i128 %r, ptr %q
+  ret void
+lp:
+  %l = landingpad { ptr, i32 } cleanup
+  ret void
+}
+
+; An invoke, without a vector bitcast: not retyped (see @inv_vec).
 define internal i128 @inv(i128 %v) {
 ; CHECK-LABEL: define internal i128 @inv(
-; CHECK-SAME: <2 x i64> [[V_RETYPED:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = bitcast <2 x i64> [[V_RETYPED]] to i128
+; CHECK-SAME: i128 [[V:%.*]]) {
 ; CHECK-NEXT:    ret i128 [[V]]
 ;
   ret i128 %v
@@ -632,8 +877,7 @@ define void @call_inv(ptr %p, ptr %q) personality ptr null {
 ; CHECK-LABEL: define void @call_inv(
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) personality ptr null {
 ; CHECK-NEXT:    [[V:%.*]] = load i128, ptr [[P]], align 16
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i128 [[V]] to <2 x i64>
-; CHECK-NEXT:    [[R:%.*]] = invoke i128 @inv(<2 x i64> [[TMP1]])
+; CHECK-NEXT:    [[R:%.*]] = invoke i128 @inv(i128 [[V]])
 ; CHECK-NEXT:            to label %[[OK:.*]] unwind label %[[LP:.*]]
 ; CHECK:       [[OK]]:
 ; CHECK-NEXT:    store i128 [[R]], ptr [[Q]], align 16
@@ -720,10 +964,40 @@ define void @call_arith_kinds(ptr %p, ptr %q) {
 
 ; Not retyped: the return value, because a caller does integer arithmetic on
 ; the result. The argument has no integer use and is still retyped.
+define internal i128 @result_used_as_int_vec(i128 %v) {
+; CHECK-LABEL: define internal i128 @result_used_as_int_vec(
+; CHECK-SAME: <4 x float> [[V_RETYPED:%.*]]) {
+; CHECK-NEXT:    [[V:%.*]] = bitcast <4 x float> [[V_RETYPED]] to i128
+; CHECK-NEXT:    [[F:%.*]] = bitcast i128 [[V]] to <4 x float>
+; CHECK-NEXT:    store <4 x float> [[F]], ptr @g, align 16
+; CHECK-NEXT:    ret i128 [[V]]
+;
+  %f = bitcast i128 %v to <4 x float>
+  store <4 x float> %f, ptr @g
+  ret i128 %v
+}
+
+define i128 @call_result_used_as_int_vec(ptr %p) {
+; CHECK-LABEL: define i128 @call_result_used_as_int_vec(
+; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:    [[V:%.*]] = load i128, ptr [[P]], align 16
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i128 [[V]] to <4 x float>
+; CHECK-NEXT:    [[R:%.*]] = call i128 @result_used_as_int_vec(<4 x float> [[TMP1]])
+; CHECK-NEXT:    [[M:%.*]] = mul i128 [[R]], [[R]]
+; CHECK-NEXT:    ret i128 [[M]]
+;
+  %v = load i128, ptr %p
+  %r = call i128 @result_used_as_int_vec(i128 %v)
+  %m = mul i128 %r, %r
+  ret i128 %m
+}
+
+; Not retyped: the return value because a caller does integer arithmetic on
+; the result, and the argument because it is never bitcast to or from a vector
+; (see @result_used_as_int_vec).
 define internal i128 @result_used_as_int(i128 %v) {
 ; CHECK-LABEL: define internal i128 @result_used_as_int(
-; CHECK-SAME: <2 x i64> [[V_RETYPED:%.*]]) {
-; CHECK-NEXT:    [[V:%.*]] = bitcast <2 x i64> [[V_RETYPED]] to i128
+; CHECK-SAME: i128 [[V:%.*]]) {
 ; CHECK-NEXT:    ret i128 [[V]]
 ;
   ret i128 %v
@@ -733,8 +1007,7 @@ define i128 @call_result_used_as_int(ptr %p) {
 ; CHECK-LABEL: define i128 @call_result_used_as_int(
 ; CHECK-SAME: ptr [[P:%.*]]) {
 ; CHECK-NEXT:    [[V:%.*]] = load i128, ptr [[P]], align 16
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i128 [[V]] to <2 x i64>
-; CHECK-NEXT:    [[R:%.*]] = call i128 @result_used_as_int(<2 x i64> [[TMP1]])
+; CHECK-NEXT:    [[R:%.*]] = call i128 @result_used_as_int(i128 [[V]])
 ; CHECK-NEXT:    [[M:%.*]] = mul i128 [[R]], [[R]]
 ; CHECK-NEXT:    ret i128 [[M]]
 ;

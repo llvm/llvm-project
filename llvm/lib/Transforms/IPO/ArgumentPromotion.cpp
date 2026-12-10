@@ -32,12 +32,6 @@
 //   register, which is then split across several integer registers, so every
 //   call boundary costs moves between register files.
 //
-//   Currently, this only retypes:
-//   - integers (that the target cannot keep in one register) into vectors
-//
-//   - TODO: also retype from and into arrays, structs and fp
-//   - TODO: also retype between vector types (e.g. into a legal one)
-//
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/IPO/ArgumentPromotion.h"
@@ -902,7 +896,7 @@ static bool isUsedAsInteger(Value *V) {
          (I && any_of(I->operands(), IsArith));
 }
 
-static Type *getDominantBitcastType(ArrayRef<Value *> Vals) {
+static Type *getDominantVectorBitcastType(ArrayRef<Value *> Vals) {
   SmallVector<std::pair<Type *, unsigned>, 4> Votes;
   auto Vote = [&](Type *T) {
     for (auto &[VT, N] : Votes)
@@ -933,15 +927,32 @@ static Type *getDominantBitcastType(ArrayRef<Value *> Vals) {
   return Best;
 }
 
-/// Argument/retval retyping policy: Currently, only integers that don't fit a
-/// register of the target, while a vector of the same size does. We find the
-/// dominant bitcast type, and re-type into that, with a fallback of the
-/// target's largest legal int.
+/// Argument/retval retyping policy/heuristic is implemented in
+/// - isRetypingCandidate: quick cheap check on the original type alone
+/// - chooseRetypedType: find (possibly more expensively) the best
+///   replacement type
 ///
-/// TODO: Take the cost of reading lanes into account. E.g. on RISC-V, reading
-///       a lane from a vector reg is more expensive than reading it from a GPR.
+/// The retyping is target specific, and the heuristics are tuned to target type
+/// lowering, because backends need to always lower types the same way, even
+/// with fastcc without ABI constraints. So the main goals of the heuristics are
+/// to pick a type that is cheaper to pass (to move into the registers the
+/// calling convention assigns to it at a call, and to use from them in the
+/// callee), and to simplify the IR (remove casts, lane extracts and inserts,
+/// shuffles, etc.).
+///
+/// Current heuristics:
+/// - (1) large int -> vector
+///   - integers that don't fit a register of the target, and
+///   - a vector of the same size does, and
+///   - the values are bitcast to or from a vector somewhere, then:
+///   - we find the dominant bitcast vector type (int or fp elements), and
+///     re-type into that if it is legal
+/// 
+/// TODO: retype (legal) int -> float if that saves enough casts
+/// TODO: retype from and into arrays, structs and fp
+/// TODO: retype between vector types (e.g. into a legal one)
+/// TODO: retype tuple of vector into a larger vector
 
-/// Cheap check on the type alone.
 static bool isRetypingCandidate(Type *Ty, const DataLayout &DL,
                                 const TargetTransformInfo &TTI) {
   auto *IntTy = dyn_cast<IntegerType>(Ty);
@@ -961,32 +972,24 @@ static bool isRetypingCandidate(Type *Ty, const DataLayout &DL,
 static Type *chooseRetypedType(Type *Ty, ArrayRef<Value *> Vals,
                                const Function &F,
                                const TargetTransformInfo &TTI) {
-  const DataLayout &DL = F.getDataLayout();
-  assert(isRetypingCandidate(Ty, DL, TTI) && "not a retyping candidate");
+  assert(isRetypingCandidate(Ty, F.getDataLayout(), TTI) &&
+         "not a retyping candidate");
 
   // Used for arithmetics? If yes, don't re-type.
   if (any_of(Vals, isUsedAsInteger))
     return nullptr;
 
-  // Explicitly do not detect presence of bitcasts or other casts as signal for
-  // whether to re-type or not. Values worth retyping often don't have them -- a
-  // function may only forward the value (the casts are in its callers or
-  // callees), only load and store it, or split it into lanes with shifts and
-  // truncations, so that only the lanes are cast.
+  // Only retype values that are bitcast to or from a vector, i.e. that are
+  // vectors in disguise. An integer that is never seen as a vector is most
+  // likely a genuine integer (e.g. a 128-bit integer or bitset, or a pair of
+  // integers), even if it is only moved around or split into halves; retyping
+  // it would only add casts.
   //
-  // Once nothing does integer arithmetic on the values, passing them
-  // as a vector costs nothing extra anyway.
-
   // The vector type that the values are mostly bitcast to or from.
-  Type *NewTy = getDominantBitcastType(Vals);
-  if (!NewTy || !TTI.isTypeLegal(NewTy)) {
-    // Fall back to a vector of the target's largest legal integer lanes.
-    Type *LaneTy = DL.getLargestLegalIntType(Ty->getContext());
-    unsigned NumLanes = Ty->getIntegerBitWidth() / LaneTy->getIntegerBitWidth();
-    NewTy = FixedVectorType::get(LaneTy, NumLanes);
-  }
+  Type *NewTy = getDominantVectorBitcastType(Vals);
+  if (!NewTy || !TTI.isTypeLegal(NewTy))
+    return nullptr;
 
-  assert(TTI.isTypeLegal(NewTy) && "retyped vector type is not legal");
   if (!areTypesABICompatible(NewTy, F, TTI))
     return nullptr;
 
