@@ -1553,100 +1553,103 @@ static void createFiles(const InputArgList &args) {
 #endif
 }
 
+namespace {
+struct SecSpan {
+  uint32_t end;
+  uint32_t osecId;
+};
+
+struct GatherChunk {
+  std::vector<ConcatInputSection *> concats;
+  std::vector<SecSpan> spans;
+  std::vector<ConcatInputSection *> osecExemplars;
+  std::vector<ConcatOutputSection *> osecs;
+  std::vector<std::pair<ConcatInputSection *, uint32_t>> methLists;
+  std::vector<ConcatInputSection *> initOffsets;
+  std::vector<std::pair<InputSection *, uint32_t>> otherSecs;
+  std::vector<const InputFile *> objcImageFiles;
+  size_t dstOffset = 0;
+  uint32_t orderBase = 0;
+  uint32_t localOrder = 0;
+};
+} // namespace
+
+static void gatherChunk(ArrayRef<InputFile *> files, GatherChunk &chunk) {
+  DenseMap<NamePair, uint32_t> nameToId;
+  for (const InputFile *file : files) {
+    for (const Section *section : file->sections) {
+      // Compact unwind entries require special handling elsewhere. (In
+      // contrast, EH frames are handled like regular ConcatInputSections.)
+      if (section->name == section_names::compactUnwind)
+        continue;
+      // Addrsig sections contain metadata only needed at link time.
+      if (section->name == section_names::addrSig)
+        continue;
+      if (section->subsections.empty())
+        continue;
+      if (isa<ConcatInputSection>(section->subsections[0].isec)) {
+        bool isInitOffsets =
+            config->emitInitOffsets &&
+            sectionType(section->flags) == S_MOD_INIT_FUNC_POINTERS;
+        bool checkMethodList = config->emitRelativeMethodLists &&
+                               section->name == section_names::objcConst;
+        uint32_t spanBegin = chunk.concats.size();
+        for (const Subsection &subsection : section->subsections) {
+          auto *isec = cast<ConcatInputSection>(subsection.isec);
+          if (isec->isCoalescedWeak())
+            continue;
+          if (checkMethodList && ObjCMethListSection::isMethodList(isec)) {
+            chunk.methLists.push_back({isec, chunk.localOrder++});
+            continue;
+          }
+          if (isInitOffsets) {
+            chunk.initOffsets.push_back(isec);
+            continue;
+          }
+          isec->outSecOff = chunk.localOrder++;
+          chunk.concats.push_back(isec);
+        }
+        uint32_t spanEnd = chunk.concats.size();
+        if (spanEnd > spanBegin) {
+          ConcatInputSection *first = chunk.concats[spanBegin];
+          auto [it, inserted] = nameToId.try_emplace(
+              {first->getSegName(), first->getName()},
+              static_cast<uint32_t>(chunk.osecExemplars.size()));
+          if (inserted)
+            chunk.osecExemplars.push_back(first);
+          chunk.spans.push_back({spanEnd, it->second});
+        }
+      } else {
+        for (const Subsection &subsection : section->subsections)
+          chunk.otherSecs.push_back({subsection.isec, chunk.localOrder++});
+      }
+    }
+    if (!file->objCImageInfo.empty())
+      chunk.objcImageFiles.push_back(file);
+  }
+}
+
 static void gatherInputSections() {
   TimeTraceScope timeScope("Gathering input sections");
   ArrayRef<InputFile *> files = inputFiles.getArrayRef();
   if (files.empty())
     return;
 
-  struct SecSpan {
-    uint32_t begin;
-    uint32_t count;
-    uint32_t osecId;
-  };
-  struct Chunk {
-    std::vector<ConcatInputSection *> concats;
-    std::vector<SecSpan> spans;
-    std::vector<ConcatInputSection *> osecExemplars;
-    std::vector<ConcatOutputSection *> osecs;
-    std::vector<std::pair<ConcatInputSection *, uint32_t>> methLists;
-    std::vector<ConcatInputSection *> initOffsets;
-    std::vector<std::pair<InputSection *, uint32_t>> otherSecs;
-    std::vector<const InputFile *> objcImageFiles;
-    uint32_t localOrder = 0;
-  };
-
   size_t numChunks = std::min<size_t>(
       files.size(),
       std::max<size_t>(1, parallel::strategy.compute_thread_count() * 2));
-  std::vector<Chunk> chunks(numChunks);
+  std::vector<GatherChunk> chunks(numChunks);
   parallelFor(0, numChunks, [&](size_t c) {
     size_t begin = files.size() * c / numChunks;
     size_t end = files.size() * (c + 1) / numChunks;
-    Chunk &chunk = chunks[c];
-    DenseMap<NamePair, uint32_t> nameToId;
-    for (size_t i = begin; i < end; ++i) {
-      const InputFile *file = files[i];
-      for (const Section *section : file->sections) {
-        // Compact unwind entries require special handling elsewhere. (In
-        // contrast, EH frames are handled like regular ConcatInputSections.)
-        if (section->name == section_names::compactUnwind)
-          continue;
-        // Addrsig sections contain metadata only needed at link time.
-        if (section->name == section_names::addrSig)
-          continue;
-        if (section->subsections.empty())
-          continue;
-        if (isa<ConcatInputSection>(section->subsections[0].isec)) {
-          bool isInitOffsets =
-              config->emitInitOffsets &&
-              sectionType(section->flags) == S_MOD_INIT_FUNC_POINTERS;
-          bool checkMethodList = config->emitRelativeMethodLists &&
-                                 section->name == section_names::objcConst;
-          uint32_t spanBegin = chunk.concats.size();
-          for (const Subsection &subsection : section->subsections) {
-            auto *isec = cast<ConcatInputSection>(subsection.isec);
-            if (isec->isCoalescedWeak())
-              continue;
-            if (checkMethodList && ObjCMethListSection::isMethodList(isec)) {
-              chunk.methLists.push_back({isec, chunk.localOrder++});
-              continue;
-            }
-            if (isInitOffsets) {
-              chunk.initOffsets.push_back(isec);
-              continue;
-            }
-            isec->outSecOff = chunk.localOrder++;
-            chunk.concats.push_back(isec);
-          }
-          uint32_t spanCount = chunk.concats.size() - spanBegin;
-          if (spanCount > 0) {
-            ConcatInputSection *first = chunk.concats[spanBegin];
-            auto [it, inserted] = nameToId.try_emplace(
-                {first->getSegName(), first->getName()},
-                static_cast<uint32_t>(chunk.osecExemplars.size()));
-            if (inserted)
-              chunk.osecExemplars.push_back(first);
-            chunk.spans.push_back({spanBegin, spanCount, it->second});
-          }
-        } else {
-          for (const Subsection &subsection : section->subsections)
-            chunk.otherSecs.push_back({subsection.isec, chunk.localOrder++});
-        }
-      }
-      if (!file->objCImageInfo.empty())
-        chunk.objcImageFiles.push_back(file);
-    }
+    gatherChunk(files.slice(begin, end - begin), chunks[c]);
   });
 
-  std::vector<size_t> baseIdx(numChunks);
-  std::vector<uint32_t> baseOrder(numChunks);
   size_t totalConcats = 0;
-  for (size_t c = 0; c < numChunks; ++c) {
-    Chunk &chunk = chunks[c];
+  for (GatherChunk &chunk : chunks) {
     uint32_t orderBase = inputSectionsOrder;
-    baseIdx[c] = inputSections.size() + totalConcats;
-    baseOrder[c] = orderBase;
+    chunk.dstOffset = inputSections.size() + totalConcats;
+    chunk.orderBase = orderBase;
     chunk.osecs.resize(chunk.osecExemplars.size());
     for (size_t k = 0, ke = chunk.osecExemplars.size(); k < ke; ++k)
       chunk.osecs[k] =
@@ -1672,12 +1675,13 @@ static void gatherInputSections() {
 
   inputSections.resize(inputSections.size() + totalConcats);
   parallelFor(0, numChunks, [&](size_t c) {
-    const Chunk &chunk = chunks[c];
-    size_t dst = baseIdx[c];
-    uint32_t orderBase = baseOrder[c];
+    const GatherChunk &chunk = chunks[c];
+    size_t dst = chunk.dstOffset;
+    uint32_t orderBase = chunk.orderBase;
+    uint32_t j = 0;
     for (const SecSpan &span : chunk.spans) {
       ConcatOutputSection *osec = chunk.osecs[span.osecId];
-      for (uint32_t j = span.begin, e = span.begin + span.count; j < e; ++j) {
+      for (; j < span.end; ++j) {
         ConcatInputSection *isec = chunk.concats[j];
         isec->outSecOff += orderBase;
         isec->parent = osec;
