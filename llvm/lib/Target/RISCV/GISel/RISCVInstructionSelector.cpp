@@ -146,6 +146,28 @@ private:
     return selectZExtBits(Root, Bits);
   }
 
+  ComplexRendererFns selectRVVSimm5(MachineOperand &Root, unsigned Width) const;
+  template <unsigned Width>
+  ComplexRendererFns selectRVVSimm5(MachineOperand &Root) const {
+    return selectRVVSimm5(Root, Width);
+  }
+
+  ComplexRendererFns
+  selectVSplatImmHelper(MachineOperand &Root,
+                        function_ref<bool(int64_t)> ValidateImm,
+                        bool Decrement = false, bool Negate = false) const;
+  ComplexRendererFns selectVSplatSimm5(MachineOperand &Root) const;
+  ComplexRendererFns selectVSplatSimm5Plus1(MachineOperand &Root) const;
+  ComplexRendererFns selectVSplatSimm5Plus1NonZero(MachineOperand &Root) const;
+  ComplexRendererFns selectVSplatNegSimm5Plus1(MachineOperand &Root) const;
+  ComplexRendererFns selectVSplatUimm(MachineOperand &Root,
+                                      unsigned Bits) const;
+  template <unsigned Bits>
+  ComplexRendererFns selectVSplatUimmBits(MachineOperand &Root) const {
+    return selectVSplatUimm(Root, Bits);
+  }
+  ComplexRendererFns selectVSplat(MachineOperand &Root) const;
+
   ComplexRendererFns selectSHXADDOp(MachineOperand &Root, unsigned ShAmt) const;
   template <unsigned ShAmt>
   ComplexRendererFns selectSHXADDOp(MachineOperand &Root) const {
@@ -420,6 +442,104 @@ RISCVInstructionSelector::selectZExtBits(MachineOperand &Root,
     return {{[=](MachineInstrBuilder &MIB) { MIB.add(Root); }}};
 
   return std::nullopt;
+}
+
+InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectRVVSimm5(MachineOperand &Root,
+                                         unsigned Width) const {
+  if (!Root.isReg())
+    return std::nullopt;
+
+  std::optional<int64_t> CstVal = getIConstantVRegSExtVal(Root.getReg(), *MRI);
+  if (!CstVal)
+    return std::nullopt;
+
+  int64_t ImmVal = SignExtend64(*CstVal, Width);
+  if (!isInt<5>(ImmVal))
+    return std::nullopt;
+
+  return {{[=](MachineInstrBuilder &MIB) { MIB.addImm(ImmVal); }}};
+}
+
+InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectVSplatImmHelper(
+    MachineOperand &Root, function_ref<bool(int64_t)> ValidateImm,
+    bool Decrement, bool Negate) const {
+  if (!Root.isReg())
+    return std::nullopt;
+
+  // Instructions are selected bottom-up, so a splat used by the instruction
+  // being selected is still a G_SPLAT_VECTOR.
+  int64_t CstVal;
+  if (!mi_match(Root.getReg(), *MRI, m_GSplatVector(m_ICst(CstVal))))
+    return std::nullopt;
+
+  // The scalar is truncated to the element width, so sign-extend from there.
+  unsigned EltSize = MRI->getType(Root.getReg()).getScalarSizeInBits();
+  int64_t ImmVal = SignExtend64(CstVal, EltSize);
+  if (!ValidateImm(ImmVal))
+    return std::nullopt;
+
+  // The plus1 patterns encode the immediate minus one, e.g. x < C as
+  // vmsle.vi with C - 1.
+  if (Decrement)
+    --ImmVal;
+
+  if (Negate)
+    ImmVal = -ImmVal;
+
+  return {{[=](MachineInstrBuilder &MIB) { MIB.addImm(ImmVal); }}};
+}
+
+InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectVSplatUimm(MachineOperand &Root,
+                                           unsigned Bits) const {
+  return selectVSplatImmHelper(
+      Root, [Bits](int64_t Imm) { return isUIntN(Bits, Imm); });
+}
+
+InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectVSplatSimm5(MachineOperand &Root) const {
+  return selectVSplatImmHelper(Root, [](int64_t Imm) { return isInt<5>(Imm); });
+}
+
+InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectVSplatSimm5Plus1(MachineOperand &Root) const {
+  return selectVSplatImmHelper(
+      Root, [](int64_t Imm) { return Imm >= -15 && Imm <= 16; },
+      /*Decrement=*/true);
+}
+
+InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectVSplatSimm5Plus1NonZero(
+    MachineOperand &Root) const {
+  return selectVSplatImmHelper(
+      Root, [](int64_t Imm) { return Imm != 0 && Imm >= -15 && Imm <= 16; },
+      /*Decrement=*/true);
+}
+
+InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectVSplatNegSimm5Plus1(
+    MachineOperand &Root) const {
+  return selectVSplatImmHelper(
+      Root, [](int64_t Imm) { return Imm >= -15 && Imm <= 16; },
+      /*Decrement=*/false, /*Negate=*/true);
+}
+
+InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectVSplat(MachineOperand &Root) const {
+  if (!Root.isReg())
+    return std::nullopt;
+
+  Register ScalarReg;
+  if (!mi_match(Root.getReg(), *MRI, m_GSplatVector(m_Reg(ScalarReg))))
+    return std::nullopt;
+
+  // Only integer splats. FP splats are matched by the .vf patterns.
+  if (RBI.getRegBank(ScalarReg, *MRI, TRI)->getID() != RISCV::GPRBRegBankID)
+    return std::nullopt;
+
+  return {{[=](MachineInstrBuilder &MIB) { MIB.addReg(ScalarReg); }}};
 }
 
 InstructionSelector::ComplexRendererFns

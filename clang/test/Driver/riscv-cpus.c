@@ -493,7 +493,7 @@
 // MCPU-SIFIVE-P670-SAME: "-target-feature" "+zvkt"
 // MCPU-SIFIVE-P670-SAME: "-target-abi" "lp64d"
 
-// RUN: %clang -target riscv64 -### -c %s 2>&1 -mcpu=sifive-p870-d | FileCheck -check-prefix=MCPU-SIFIVE-P870-D %s
+// RUN: %clang -target riscv64 -### -c %s 2>&1 -menable-experimental-extensions -mcpu=sifive-p870-d | FileCheck -check-prefix=MCPU-SIFIVE-P870-D %s
 // MCPU-SIFIVE-P870-D: "-target-cpu" "sifive-p870-d"
 // COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-sifive-p870-d.c`
 // MCPU-SIFIVE-P870-D-SAME: "-target-abi" "lp64d"
@@ -701,6 +701,16 @@
 // COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c920v2.c`
 // MCPU-XT-C920V2: "-target-cpu" "xt-c920v2"
 // MCPU-XT-C920V2-SAME: "-target-abi" "lp64d"
+
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -menable-experimental-extensions -mcpu=xt-c9501fdvt | FileCheck -check-prefix=MCPU-XT_C9501FDVT %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9501fdvt.c`
+// MCPU-XT_C9501FDVT: "-target-cpu" "xt-c9501fdvt"
+// MCPU-XT_C9501FDVT-SAME: "-target-abi" "lp64d"
+
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -menable-experimental-extensions -mcpu=xt-c9501fdvkt | FileCheck -check-prefix=MCPU-XT_C9501FDVKT %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9501fdvkt.c`
+// MCPU-XT_C9501FDVKT: "-target-cpu" "xt-c9501fdvkt"
+// MCPU-XT_C9501FDVKT-SAME: "-target-abi" "lp64d"
 
 // RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=gaisler-gr765 | FileCheck -check-prefix=MCPU-GAISLER-GR765 %s
 // COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-gaisler-gr765.c`

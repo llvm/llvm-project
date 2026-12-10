@@ -402,17 +402,12 @@ PotentialSpillSection::PotentialSpillSection(const InputSectionBase &source,
                    source.addralign, source.addralign, {}, SectionBase::Spill),
       isd(&isd) {}
 
-InputSection InputSection::discarded(nullptr, "", 0, 0, 0, 0,
-                                     ArrayRef<uint8_t>());
-
 InputSection::InputSection(InputFile *f, StringRef name, uint32_t type,
                            uint64_t flags, uint32_t addralign, uint32_t entsize,
                            ArrayRef<uint8_t> data, Kind k)
     : InputSectionBase(f, name, type, flags,
                        /*link=*/0, /*info=*/0, addralign, /*entsize=*/entsize,
-                       data, k) {
-  assert(f || this == &InputSection::discarded);
-}
+                       data, k) {}
 
 template <class ELFT>
 InputSection::InputSection(ObjFile<ELFT> &f, const typename ELFT::Shdr &header,

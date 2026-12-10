@@ -10,6 +10,44 @@ specifically, it is a snapshot of the MLIR development at the time of the releas
 
 ## LLVM 24
 
+### CMake generated-header dependencies
+
+Object libraries used to wait for their public link providers as whole
+targets. They now wait for generated headers published by the providers.
+On a clean parallel build, a header generated outside the owning library's
+`DEPENDS` can be missing when a consumer compiles. List the custom generator
+in the owner's `DEPENDS`. Custom targets are published by default. Set
+`LLVM_GENERATED_HEADER_TARGET` to `FALSE` for source-only generators.
+
+`mlir_target_link_libraries` no longer links `obj.<target>`, so compile
+definitions and options of its listed targets no longer reach the object
+library.
+
+Add compile-only links through `LINK_LIBS`. For raw `target_link_libraries`
+calls, wrap the link in `$<BUILD_LOCAL_INTERFACE:...>` to keep it out of
+exports. Libraries created by `llvm_add_library` also order generation for
+compile-only dependencies inherited through another target's link interface.
+
+The `add_mlir_dialect_library`, `add_mlir_conversion_library`,
+`add_mlir_extension_library`, and `add_mlir_translation_library` helpers no
+longer depend on `mlir-headers` by default. `add_mlir_library` and
+`add_mlir_example_library` no longer depend on `mlir-generic-headers` by
+default. This breaks downstream builds that relied on either implicit
+dependency. Clean parallel builds can fail with missing generated headers.
+
+To migrate, list each library's own generators in `DEPENDS` and link the
+libraries that own the other generated headers it uses. If a consumer needs
+another library's headers without linking its implementation, use
+`"$<COMPILE_ONLY:Lib>"` in `LINK_LIBS`. If a generator has no owning library,
+list it in the consumer's `DEPENDS`.
+
+Both aggregate targets remain available. When building against MLIR from
+source, downstream projects can temporarily restore the old ordering by
+adding `mlir-headers` or `mlir-generic-headers` to `DEPENDS`, as appropriate.
+See the [generated-header dependency guide][generated-header guide].
+
+[generated-header guide]: CMakeInfrastructure.md#generated-header-dependencies
+
 ### Context Locking Without Parallel Execution
 
 Clients that access an `MLIRContext` from their own threads can enable
@@ -118,6 +156,13 @@ themselves, e.g. with `mlirRegisterAllLLVMTranslations`. Python packages built
 with `_mlirRegisterEverything` are unaffected since it registers all LLVM
 translations for every context; custom site initializers must register the
 OpenMP translation themselves.
+
+### LLVM Dialect Inline Memory Intrinsics
+
+`llvm.intr.memcpy.inline` and `llvm.intr.memset.inline` take their length as an
+SSA integer operand, matching LLVM IR's support for runtime lengths. This
+prevents failures when importing LLVM IR that uses runtime lengths in these
+intrinsics. `isVolatile` remains an immediate attribute.
 
 ## LLVM 21
 

@@ -76,23 +76,23 @@ struct float_float_float_float {
 // GPR32-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 4
 // GPR32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 4
 // GPR32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
-// GPR32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 0
 // GPR32-NEXT:    [[ARGP_CUR_REAL:%.*]] = load i8, ptr [[ARGP_CUR_REALP]], align 4
-// GPR32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 1
 // GPR32-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load i8, ptr [[ARGP_CUR_IMAGP]], align 1
-// GPR32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[X]], i32 0, i32 0
-// GPR32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
+// GPR32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 1
 // GPR32-NEXT:    store i8 [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 1
 // GPR32-NEXT:    store i8 [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 1
-// GPR32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[X]], i32 0, i32 0
+// GPR32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR32-NEXT:    [[X_REAL:%.*]] = load i8, ptr [[X_REALP1]], align 1
-// GPR32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 1
 // GPR32-NEXT:    [[X_IMAG:%.*]] = load i8, ptr [[X_IMAGP2]], align 1
-// GPR32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[COERCE]], i32 0, i32 0
-// GPR32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[COERCE]], i32 0, i32 1
+// GPR32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
+// GPR32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 1
 // GPR32-NEXT:    store i8 [[X_REAL]], ptr [[COERCE_REALP]], align 1
 // GPR32-NEXT:    store i8 [[X_IMAG]], ptr [[COERCE_IMAGP]], align 1
-// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i16 }, ptr [[COERCE]], i32 0, i32 0
+// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
 // GPR32-NEXT:    [[TMP2:%.*]] = load i16, ptr [[TMP1]], align 1
 // GPR32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i16 inreg noundef [[TMP2]])
 // GPR32-NEXT:    ret void
@@ -108,23 +108,23 @@ struct float_float_float_float {
 // GPR64N32-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 4
 // GPR64N32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 8
 // GPR64N32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
-// GPR64N32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR64N32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 0
 // GPR64N32-NEXT:    [[ARGP_CUR_REAL:%.*]] = load i8, ptr [[ARGP_CUR_REALP]], align 8
-// GPR64N32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR64N32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 1
 // GPR64N32-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load i8, ptr [[ARGP_CUR_IMAGP]], align 1
-// GPR64N32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[X]], i32 0, i32 0
-// GPR64N32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[X]], i32 0, i32 1
+// GPR64N32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
+// GPR64N32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 1
 // GPR64N32-NEXT:    store i8 [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 1
 // GPR64N32-NEXT:    store i8 [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 1
-// GPR64N32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[X]], i32 0, i32 0
+// GPR64N32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR64N32-NEXT:    [[X_REAL:%.*]] = load i8, ptr [[X_REALP1]], align 1
-// GPR64N32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[X]], i32 0, i32 1
+// GPR64N32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 1
 // GPR64N32-NEXT:    [[X_IMAG:%.*]] = load i8, ptr [[X_IMAGP2]], align 1
-// GPR64N32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
+// GPR64N32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 1
 // GPR64N32-NEXT:    store i8 [[X_REAL]], ptr [[COERCE_REALP]], align 1
 // GPR64N32-NEXT:    store i8 [[X_IMAG]], ptr [[COERCE_IMAGP]], align 1
-// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i16 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
 // GPR64N32-NEXT:    [[TMP2:%.*]] = load i16, ptr [[TMP1]], align 1
 // GPR64N32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i16 inreg noundef [[TMP2]])
 // GPR64N32-NEXT:    ret void
@@ -140,23 +140,23 @@ struct float_float_float_float {
 // GPR64N64BE-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 8
 // GPR64N64BE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 8
 // GPR64N64BE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
-// GPR64N64BE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 0
 // GPR64N64BE-NEXT:    [[ARGP_CUR_REAL:%.*]] = load i8, ptr [[ARGP_CUR_REALP]], align 8
-// GPR64N64BE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 1
 // GPR64N64BE-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load i8, ptr [[ARGP_CUR_IMAGP]], align 1
-// GPR64N64BE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[X]], i32 0, i32 0
-// GPR64N64BE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
+// GPR64N64BE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 1
 // GPR64N64BE-NEXT:    store i8 [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 1
 // GPR64N64BE-NEXT:    store i8 [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 1
-// GPR64N64BE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[X]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64BE-NEXT:    [[X_REAL:%.*]] = load i8, ptr [[X_REALP1]], align 1
-// GPR64N64BE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 1
 // GPR64N64BE-NEXT:    [[X_IMAG:%.*]] = load i8, ptr [[X_IMAGP2]], align 1
-// GPR64N64BE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N64BE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
+// GPR64N64BE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 1
 // GPR64N64BE-NEXT:    store i8 [[X_REAL]], ptr [[COERCE_REALP]], align 1
 // GPR64N64BE-NEXT:    store i8 [[X_IMAG]], ptr [[COERCE_IMAGP]], align 1
-// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i16 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
 // GPR64N64BE-NEXT:    [[TMP2:%.*]] = load i16, ptr [[TMP1]], align 1
 // GPR64N64BE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i16 inreg noundef [[TMP2]])
 // GPR64N64BE-NEXT:    ret void
@@ -172,23 +172,23 @@ struct float_float_float_float {
 // GPR64N64LE-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 8
 // GPR64N64LE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 8
 // GPR64N64LE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
-// GPR64N64LE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 0
 // GPR64N64LE-NEXT:    [[ARGP_CUR_REAL:%.*]] = load i8, ptr [[ARGP_CUR_REALP]], align 8
-// GPR64N64LE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 1
 // GPR64N64LE-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load i8, ptr [[ARGP_CUR_IMAGP]], align 1
-// GPR64N64LE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[X]], i32 0, i32 0
-// GPR64N64LE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
+// GPR64N64LE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 1
 // GPR64N64LE-NEXT:    store i8 [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 1
 // GPR64N64LE-NEXT:    store i8 [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 1
-// GPR64N64LE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[X]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64LE-NEXT:    [[X_REAL:%.*]] = load i8, ptr [[X_REALP1]], align 1
-// GPR64N64LE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 1
 // GPR64N64LE-NEXT:    [[X_IMAG:%.*]] = load i8, ptr [[X_IMAGP2]], align 1
-// GPR64N64LE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N64LE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { i8, i8 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
+// GPR64N64LE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 1
 // GPR64N64LE-NEXT:    store i8 [[X_REAL]], ptr [[COERCE_REALP]], align 1
 // GPR64N64LE-NEXT:    store i8 [[X_IMAG]], ptr [[COERCE_IMAGP]], align 1
-// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i16 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
 // GPR64N64LE-NEXT:    [[TMP2:%.*]] = load i16, ptr [[TMP1]], align 1
 // GPR64N64LE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i16 inreg noundef [[TMP2]])
 // GPR64N64LE-NEXT:    ret void
@@ -209,7 +209,7 @@ void test_complex_char(va_list *ap) {
 // GPR32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 4
 // GPR32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 1 [[X]], ptr align 4 [[ARGP_CUR]], i32 2, i1 false)
-// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i16 }, ptr [[X]], i32 0, i32 0
+// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR32-NEXT:    [[TMP2:%.*]] = load i16, ptr [[TMP1]], align 1
 // GPR32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i16 inreg [[TMP2]])
 // GPR32-NEXT:    ret void
@@ -225,7 +225,7 @@ void test_complex_char(va_list *ap) {
 // GPR64N32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 8
 // GPR64N32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR64N32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 1 [[X]], ptr align 8 [[ARGP_CUR]], i32 2, i1 false)
-// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i16 }, ptr [[X]], i32 0, i32 0
+// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR64N32-NEXT:    [[TMP2:%.*]] = load i16, ptr [[TMP1]], align 1
 // GPR64N32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i16 inreg [[TMP2]])
 // GPR64N32-NEXT:    ret void
@@ -241,7 +241,7 @@ void test_complex_char(va_list *ap) {
 // GPR64N64BE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 8
 // GPR64N64BE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64BE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[X]], ptr align 8 [[ARGP_CUR]], i64 2, i1 false)
-// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i16 }, ptr [[X]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64BE-NEXT:    [[TMP2:%.*]] = load i16, ptr [[TMP1]], align 1
 // GPR64N64BE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i16 inreg [[TMP2]])
 // GPR64N64BE-NEXT:    ret void
@@ -257,7 +257,7 @@ void test_complex_char(va_list *ap) {
 // GPR64N64LE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 8
 // GPR64N64LE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64LE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[X]], ptr align 8 [[ARGP_CUR]], i64 2, i1 false)
-// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i16 }, ptr [[X]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64LE-NEXT:    [[TMP2:%.*]] = load i16, ptr [[TMP1]], align 1
 // GPR64N64LE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i16 inreg [[TMP2]])
 // GPR64N64LE-NEXT:    ret void
@@ -278,23 +278,23 @@ void test_char_char(va_list *ap) {
 // GPR32-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 4
 // GPR32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 4
 // GPR32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
-// GPR32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 0
 // GPR32-NEXT:    [[ARGP_CUR_REAL:%.*]] = load i16, ptr [[ARGP_CUR_REALP]], align 4
-// GPR32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 2
 // GPR32-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load i16, ptr [[ARGP_CUR_IMAGP]], align 2
-// GPR32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[X]], i32 0, i32 0
-// GPR32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
+// GPR32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 2
 // GPR32-NEXT:    store i16 [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 2
 // GPR32-NEXT:    store i16 [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 2
-// GPR32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[X]], i32 0, i32 0
+// GPR32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR32-NEXT:    [[X_REAL:%.*]] = load i16, ptr [[X_REALP1]], align 2
-// GPR32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 2
 // GPR32-NEXT:    [[X_IMAG:%.*]] = load i16, ptr [[X_IMAGP2]], align 2
-// GPR32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[COERCE]], i32 0, i32 0
-// GPR32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[COERCE]], i32 0, i32 1
+// GPR32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
+// GPR32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 2
 // GPR32-NEXT:    store i16 [[X_REAL]], ptr [[COERCE_REALP]], align 2
 // GPR32-NEXT:    store i16 [[X_IMAG]], ptr [[COERCE_IMAGP]], align 2
-// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i32 }, ptr [[COERCE]], i32 0, i32 0
+// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
 // GPR32-NEXT:    [[TMP2:%.*]] = load i32, ptr [[TMP1]], align 2
 // GPR32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 inreg noundef [[TMP2]])
 // GPR32-NEXT:    ret void
@@ -310,23 +310,23 @@ void test_char_char(va_list *ap) {
 // GPR64N32-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 4
 // GPR64N32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 8
 // GPR64N32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
-// GPR64N32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR64N32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 0
 // GPR64N32-NEXT:    [[ARGP_CUR_REAL:%.*]] = load i16, ptr [[ARGP_CUR_REALP]], align 8
-// GPR64N32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR64N32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 2
 // GPR64N32-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load i16, ptr [[ARGP_CUR_IMAGP]], align 2
-// GPR64N32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[X]], i32 0, i32 0
-// GPR64N32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[X]], i32 0, i32 1
+// GPR64N32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
+// GPR64N32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 2
 // GPR64N32-NEXT:    store i16 [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 2
 // GPR64N32-NEXT:    store i16 [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 2
-// GPR64N32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[X]], i32 0, i32 0
+// GPR64N32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR64N32-NEXT:    [[X_REAL:%.*]] = load i16, ptr [[X_REALP1]], align 2
-// GPR64N32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[X]], i32 0, i32 1
+// GPR64N32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 2
 // GPR64N32-NEXT:    [[X_IMAG:%.*]] = load i16, ptr [[X_IMAGP2]], align 2
-// GPR64N32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
+// GPR64N32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 2
 // GPR64N32-NEXT:    store i16 [[X_REAL]], ptr [[COERCE_REALP]], align 2
 // GPR64N32-NEXT:    store i16 [[X_IMAG]], ptr [[COERCE_IMAGP]], align 2
-// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i32 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
 // GPR64N32-NEXT:    [[TMP2:%.*]] = load i32, ptr [[TMP1]], align 2
 // GPR64N32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 inreg noundef [[TMP2]])
 // GPR64N32-NEXT:    ret void
@@ -342,23 +342,23 @@ void test_char_char(va_list *ap) {
 // GPR64N64BE-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 8
 // GPR64N64BE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 8
 // GPR64N64BE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
-// GPR64N64BE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 0
 // GPR64N64BE-NEXT:    [[ARGP_CUR_REAL:%.*]] = load i16, ptr [[ARGP_CUR_REALP]], align 8
-// GPR64N64BE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 2
 // GPR64N64BE-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load i16, ptr [[ARGP_CUR_IMAGP]], align 2
-// GPR64N64BE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[X]], i32 0, i32 0
-// GPR64N64BE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
+// GPR64N64BE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 2
 // GPR64N64BE-NEXT:    store i16 [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 2
 // GPR64N64BE-NEXT:    store i16 [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 2
-// GPR64N64BE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[X]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64BE-NEXT:    [[X_REAL:%.*]] = load i16, ptr [[X_REALP1]], align 2
-// GPR64N64BE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 2
 // GPR64N64BE-NEXT:    [[X_IMAG:%.*]] = load i16, ptr [[X_IMAGP2]], align 2
-// GPR64N64BE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N64BE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
+// GPR64N64BE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 2
 // GPR64N64BE-NEXT:    store i16 [[X_REAL]], ptr [[COERCE_REALP]], align 2
 // GPR64N64BE-NEXT:    store i16 [[X_IMAG]], ptr [[COERCE_IMAGP]], align 2
-// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i32 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
 // GPR64N64BE-NEXT:    [[TMP2:%.*]] = load i32, ptr [[TMP1]], align 2
 // GPR64N64BE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 inreg noundef [[TMP2]])
 // GPR64N64BE-NEXT:    ret void
@@ -374,23 +374,23 @@ void test_char_char(va_list *ap) {
 // GPR64N64LE-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 8
 // GPR64N64LE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 8
 // GPR64N64LE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
-// GPR64N64LE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 0
 // GPR64N64LE-NEXT:    [[ARGP_CUR_REAL:%.*]] = load i16, ptr [[ARGP_CUR_REALP]], align 8
-// GPR64N64LE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 2
 // GPR64N64LE-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load i16, ptr [[ARGP_CUR_IMAGP]], align 2
-// GPR64N64LE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[X]], i32 0, i32 0
-// GPR64N64LE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
+// GPR64N64LE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 2
 // GPR64N64LE-NEXT:    store i16 [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 2
 // GPR64N64LE-NEXT:    store i16 [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 2
-// GPR64N64LE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[X]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64LE-NEXT:    [[X_REAL:%.*]] = load i16, ptr [[X_REALP1]], align 2
-// GPR64N64LE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 2
 // GPR64N64LE-NEXT:    [[X_IMAG:%.*]] = load i16, ptr [[X_IMAGP2]], align 2
-// GPR64N64LE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N64LE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { i16, i16 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
+// GPR64N64LE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 2
 // GPR64N64LE-NEXT:    store i16 [[X_REAL]], ptr [[COERCE_REALP]], align 2
 // GPR64N64LE-NEXT:    store i16 [[X_IMAG]], ptr [[COERCE_IMAGP]], align 2
-// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i32 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
 // GPR64N64LE-NEXT:    [[TMP2:%.*]] = load i32, ptr [[TMP1]], align 2
 // GPR64N64LE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 inreg noundef [[TMP2]])
 // GPR64N64LE-NEXT:    ret void
@@ -411,7 +411,7 @@ void test_complex_short(va_list *ap) {
 // GPR32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 4
 // GPR32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 2 [[X]], ptr align 4 [[ARGP_CUR]], i32 4, i1 false)
-// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i32 }, ptr [[X]], i32 0, i32 0
+// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR32-NEXT:    [[TMP2:%.*]] = load i32, ptr [[TMP1]], align 2
 // GPR32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 inreg [[TMP2]])
 // GPR32-NEXT:    ret void
@@ -427,7 +427,7 @@ void test_complex_short(va_list *ap) {
 // GPR64N32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 8
 // GPR64N32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR64N32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 2 [[X]], ptr align 8 [[ARGP_CUR]], i32 4, i1 false)
-// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i32 }, ptr [[X]], i32 0, i32 0
+// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR64N32-NEXT:    [[TMP2:%.*]] = load i32, ptr [[TMP1]], align 2
 // GPR64N32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 inreg [[TMP2]])
 // GPR64N32-NEXT:    ret void
@@ -443,7 +443,7 @@ void test_complex_short(va_list *ap) {
 // GPR64N64BE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 8
 // GPR64N64BE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64BE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 2 [[X]], ptr align 8 [[ARGP_CUR]], i64 4, i1 false)
-// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i32 }, ptr [[X]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64BE-NEXT:    [[TMP2:%.*]] = load i32, ptr [[TMP1]], align 2
 // GPR64N64BE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 inreg [[TMP2]])
 // GPR64N64BE-NEXT:    ret void
@@ -459,7 +459,7 @@ void test_complex_short(va_list *ap) {
 // GPR64N64LE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 8
 // GPR64N64LE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64LE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 2 [[X]], ptr align 8 [[ARGP_CUR]], i64 4, i1 false)
-// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i32 }, ptr [[X]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64LE-NEXT:    [[TMP2:%.*]] = load i32, ptr [[TMP1]], align 2
 // GPR64N64LE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 inreg [[TMP2]])
 // GPR64N64LE-NEXT:    ret void
@@ -480,25 +480,25 @@ void test_short_short(va_list *ap) {
 // GPR32-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 4
 // GPR32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 8
 // GPR32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
-// GPR32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 0
 // GPR32-NEXT:    [[ARGP_CUR_REAL:%.*]] = load i32, ptr [[ARGP_CUR_REALP]], align 4
-// GPR32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 4
 // GPR32-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load i32, ptr [[ARGP_CUR_IMAGP]], align 4
-// GPR32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 0
-// GPR32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
+// GPR32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 4
 // GPR32-NEXT:    store i32 [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 4
 // GPR32-NEXT:    store i32 [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 4
-// GPR32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 0
+// GPR32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR32-NEXT:    [[X_REAL:%.*]] = load i32, ptr [[X_REALP1]], align 4
-// GPR32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 4
 // GPR32-NEXT:    [[X_IMAG:%.*]] = load i32, ptr [[X_IMAGP2]], align 4
-// GPR32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[COERCE]], i32 0, i32 0
-// GPR32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[COERCE]], i32 0, i32 1
+// GPR32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
+// GPR32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 4
 // GPR32-NEXT:    store i32 [[X_REAL]], ptr [[COERCE_REALP]], align 4
 // GPR32-NEXT:    store i32 [[X_IMAG]], ptr [[COERCE_IMAGP]], align 4
-// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[COERCE]], i32 0, i32 0
+// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
 // GPR32-NEXT:    [[TMP2:%.*]] = load i32, ptr [[TMP1]], align 4
-// GPR32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[COERCE]], i32 0, i32 1
+// GPR32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 4
 // GPR32-NEXT:    [[TMP4:%.*]] = load i32, ptr [[TMP3]], align 4
 // GPR32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 inreg noundef [[TMP2]], i32 inreg noundef [[TMP4]])
 // GPR32-NEXT:    ret void
@@ -514,23 +514,23 @@ void test_short_short(va_list *ap) {
 // GPR64N32-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 4
 // GPR64N32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 8
 // GPR64N32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
-// GPR64N32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR64N32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 0
 // GPR64N32-NEXT:    [[ARGP_CUR_REAL:%.*]] = load i32, ptr [[ARGP_CUR_REALP]], align 8
-// GPR64N32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR64N32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 4
 // GPR64N32-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load i32, ptr [[ARGP_CUR_IMAGP]], align 4
-// GPR64N32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 0
-// GPR64N32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 1
+// GPR64N32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
+// GPR64N32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 4
 // GPR64N32-NEXT:    store i32 [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 4
 // GPR64N32-NEXT:    store i32 [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 4
-// GPR64N32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 0
+// GPR64N32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR64N32-NEXT:    [[X_REAL:%.*]] = load i32, ptr [[X_REALP1]], align 4
-// GPR64N32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 1
+// GPR64N32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 4
 // GPR64N32-NEXT:    [[X_IMAG:%.*]] = load i32, ptr [[X_IMAGP2]], align 4
-// GPR64N32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
+// GPR64N32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 4
 // GPR64N32-NEXT:    store i32 [[X_REAL]], ptr [[COERCE_REALP]], align 4
 // GPR64N32-NEXT:    store i32 [[X_IMAG]], ptr [[COERCE_IMAGP]], align 4
-// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
 // GPR64N32-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 4
 // GPR64N32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg noundef [[TMP2]])
 // GPR64N32-NEXT:    ret void
@@ -546,23 +546,23 @@ void test_short_short(va_list *ap) {
 // GPR64N64BE-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 8
 // GPR64N64BE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 8
 // GPR64N64BE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
-// GPR64N64BE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 0
 // GPR64N64BE-NEXT:    [[ARGP_CUR_REAL:%.*]] = load i32, ptr [[ARGP_CUR_REALP]], align 8
-// GPR64N64BE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 4
 // GPR64N64BE-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load i32, ptr [[ARGP_CUR_IMAGP]], align 4
-// GPR64N64BE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 0
-// GPR64N64BE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
+// GPR64N64BE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 4
 // GPR64N64BE-NEXT:    store i32 [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 4
 // GPR64N64BE-NEXT:    store i32 [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 4
-// GPR64N64BE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64BE-NEXT:    [[X_REAL:%.*]] = load i32, ptr [[X_REALP1]], align 4
-// GPR64N64BE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 4
 // GPR64N64BE-NEXT:    [[X_IMAG:%.*]] = load i32, ptr [[X_IMAGP2]], align 4
-// GPR64N64BE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N64BE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
+// GPR64N64BE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 4
 // GPR64N64BE-NEXT:    store i32 [[X_REAL]], ptr [[COERCE_REALP]], align 4
 // GPR64N64BE-NEXT:    store i32 [[X_IMAG]], ptr [[COERCE_IMAGP]], align 4
-// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
 // GPR64N64BE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 4
 // GPR64N64BE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg noundef [[TMP2]])
 // GPR64N64BE-NEXT:    ret void
@@ -578,23 +578,23 @@ void test_short_short(va_list *ap) {
 // GPR64N64LE-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 8
 // GPR64N64LE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 8
 // GPR64N64LE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
-// GPR64N64LE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 0
 // GPR64N64LE-NEXT:    [[ARGP_CUR_REAL:%.*]] = load i32, ptr [[ARGP_CUR_REALP]], align 8
-// GPR64N64LE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 4
 // GPR64N64LE-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load i32, ptr [[ARGP_CUR_IMAGP]], align 4
-// GPR64N64LE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 0
-// GPR64N64LE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
+// GPR64N64LE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 4
 // GPR64N64LE-NEXT:    store i32 [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 4
 // GPR64N64LE-NEXT:    store i32 [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 4
-// GPR64N64LE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64LE-NEXT:    [[X_REAL:%.*]] = load i32, ptr [[X_REALP1]], align 4
-// GPR64N64LE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 4
 // GPR64N64LE-NEXT:    [[X_IMAG:%.*]] = load i32, ptr [[X_IMAGP2]], align 4
-// GPR64N64LE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N64LE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
+// GPR64N64LE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 4
 // GPR64N64LE-NEXT:    store i32 [[X_REAL]], ptr [[COERCE_REALP]], align 4
 // GPR64N64LE-NEXT:    store i32 [[X_IMAG]], ptr [[COERCE_IMAGP]], align 4
-// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
 // GPR64N64LE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 4
 // GPR64N64LE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg noundef [[TMP2]])
 // GPR64N64LE-NEXT:    ret void
@@ -615,9 +615,9 @@ void test_complex_int(va_list *ap) {
 // GPR32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 8
 // GPR32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[X]], ptr align 4 [[ARGP_CUR]], i32 8, i1 false)
-// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 0
+// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR32-NEXT:    [[TMP2:%.*]] = load i32, ptr [[TMP1]], align 4
-// GPR32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 4
 // GPR32-NEXT:    [[TMP4:%.*]] = load i32, ptr [[TMP3]], align 4
 // GPR32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 inreg [[TMP2]], i32 inreg [[TMP4]])
 // GPR32-NEXT:    ret void
@@ -633,7 +633,7 @@ void test_complex_int(va_list *ap) {
 // GPR64N32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 8
 // GPR64N32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR64N32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[X]], ptr align 8 [[ARGP_CUR]], i32 8, i1 false)
-// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR64N32-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 4
 // GPR64N32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg [[TMP2]])
 // GPR64N32-NEXT:    ret void
@@ -649,7 +649,7 @@ void test_complex_int(va_list *ap) {
 // GPR64N64BE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 8
 // GPR64N64BE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64BE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[X]], ptr align 8 [[ARGP_CUR]], i64 8, i1 false)
-// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64BE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 4
 // GPR64N64BE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg [[TMP2]])
 // GPR64N64BE-NEXT:    ret void
@@ -665,7 +665,7 @@ void test_complex_int(va_list *ap) {
 // GPR64N64LE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 8
 // GPR64N64LE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64LE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[X]], ptr align 8 [[ARGP_CUR]], i64 8, i1 false)
-// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64LE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 4
 // GPR64N64LE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg [[TMP2]])
 // GPR64N64LE-NEXT:    ret void
@@ -686,25 +686,25 @@ void test_int_int(va_list *ap) {
 // GPR32-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 4
 // GPR32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 8
 // GPR32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
-// GPR32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 0
 // GPR32-NEXT:    [[ARGP_CUR_REAL:%.*]] = load i32, ptr [[ARGP_CUR_REALP]], align 4
-// GPR32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 4
 // GPR32-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load i32, ptr [[ARGP_CUR_IMAGP]], align 4
-// GPR32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 0
-// GPR32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
+// GPR32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 4
 // GPR32-NEXT:    store i32 [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 4
 // GPR32-NEXT:    store i32 [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 4
-// GPR32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 0
+// GPR32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR32-NEXT:    [[X_REAL:%.*]] = load i32, ptr [[X_REALP1]], align 4
-// GPR32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 4
 // GPR32-NEXT:    [[X_IMAG:%.*]] = load i32, ptr [[X_IMAGP2]], align 4
-// GPR32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[COERCE]], i32 0, i32 0
-// GPR32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[COERCE]], i32 0, i32 1
+// GPR32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
+// GPR32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 4
 // GPR32-NEXT:    store i32 [[X_REAL]], ptr [[COERCE_REALP]], align 4
 // GPR32-NEXT:    store i32 [[X_IMAG]], ptr [[COERCE_IMAGP]], align 4
-// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[COERCE]], i32 0, i32 0
+// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
 // GPR32-NEXT:    [[TMP2:%.*]] = load i32, ptr [[TMP1]], align 4
-// GPR32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[COERCE]], i32 0, i32 1
+// GPR32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 4
 // GPR32-NEXT:    [[TMP4:%.*]] = load i32, ptr [[TMP3]], align 4
 // GPR32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 inreg noundef [[TMP2]], i32 inreg noundef [[TMP4]])
 // GPR32-NEXT:    ret void
@@ -720,23 +720,23 @@ void test_int_int(va_list *ap) {
 // GPR64N32-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 4
 // GPR64N32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 8
 // GPR64N32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
-// GPR64N32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR64N32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 0
 // GPR64N32-NEXT:    [[ARGP_CUR_REAL:%.*]] = load i32, ptr [[ARGP_CUR_REALP]], align 8
-// GPR64N32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR64N32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 4
 // GPR64N32-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load i32, ptr [[ARGP_CUR_IMAGP]], align 4
-// GPR64N32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 0
-// GPR64N32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 1
+// GPR64N32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
+// GPR64N32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 4
 // GPR64N32-NEXT:    store i32 [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 4
 // GPR64N32-NEXT:    store i32 [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 4
-// GPR64N32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 0
+// GPR64N32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR64N32-NEXT:    [[X_REAL:%.*]] = load i32, ptr [[X_REALP1]], align 4
-// GPR64N32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 1
+// GPR64N32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 4
 // GPR64N32-NEXT:    [[X_IMAG:%.*]] = load i32, ptr [[X_IMAGP2]], align 4
-// GPR64N32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
+// GPR64N32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 4
 // GPR64N32-NEXT:    store i32 [[X_REAL]], ptr [[COERCE_REALP]], align 4
 // GPR64N32-NEXT:    store i32 [[X_IMAG]], ptr [[COERCE_IMAGP]], align 4
-// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
 // GPR64N32-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 4
 // GPR64N32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg noundef [[TMP2]])
 // GPR64N32-NEXT:    ret void
@@ -752,25 +752,25 @@ void test_int_int(va_list *ap) {
 // GPR64N64BE-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 8
 // GPR64N64BE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 16
 // GPR64N64BE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
-// GPR64N64BE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 0
 // GPR64N64BE-NEXT:    [[ARGP_CUR_REAL:%.*]] = load i64, ptr [[ARGP_CUR_REALP]], align 8
-// GPR64N64BE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 8
 // GPR64N64BE-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load i64, ptr [[ARGP_CUR_IMAGP]], align 8
-// GPR64N64BE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
-// GPR64N64BE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
+// GPR64N64BE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64BE-NEXT:    store i64 [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 8
 // GPR64N64BE-NEXT:    store i64 [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 8
-// GPR64N64BE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64BE-NEXT:    [[X_REAL:%.*]] = load i64, ptr [[X_REALP1]], align 8
-// GPR64N64BE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64BE-NEXT:    [[X_IMAG:%.*]] = load i64, ptr [[X_IMAGP2]], align 8
-// GPR64N64BE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N64BE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
+// GPR64N64BE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 8
 // GPR64N64BE-NEXT:    store i64 [[X_REAL]], ptr [[COERCE_REALP]], align 8
 // GPR64N64BE-NEXT:    store i64 [[X_IMAG]], ptr [[COERCE_IMAGP]], align 8
-// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
 // GPR64N64BE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 8
-// GPR64N64BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 8
 // GPR64N64BE-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 8
 // GPR64N64BE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg noundef [[TMP2]], i64 inreg noundef [[TMP4]])
 // GPR64N64BE-NEXT:    ret void
@@ -786,25 +786,25 @@ void test_int_int(va_list *ap) {
 // GPR64N64LE-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 8
 // GPR64N64LE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 16
 // GPR64N64LE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
-// GPR64N64LE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 0
 // GPR64N64LE-NEXT:    [[ARGP_CUR_REAL:%.*]] = load i64, ptr [[ARGP_CUR_REALP]], align 8
-// GPR64N64LE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 8
 // GPR64N64LE-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load i64, ptr [[ARGP_CUR_IMAGP]], align 8
-// GPR64N64LE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
-// GPR64N64LE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
+// GPR64N64LE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64LE-NEXT:    store i64 [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 8
 // GPR64N64LE-NEXT:    store i64 [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 8
-// GPR64N64LE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64LE-NEXT:    [[X_REAL:%.*]] = load i64, ptr [[X_REALP1]], align 8
-// GPR64N64LE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64LE-NEXT:    [[X_IMAG:%.*]] = load i64, ptr [[X_IMAGP2]], align 8
-// GPR64N64LE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N64LE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
+// GPR64N64LE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 8
 // GPR64N64LE-NEXT:    store i64 [[X_REAL]], ptr [[COERCE_REALP]], align 8
 // GPR64N64LE-NEXT:    store i64 [[X_IMAG]], ptr [[COERCE_IMAGP]], align 8
-// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
 // GPR64N64LE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 8
-// GPR64N64LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 8
 // GPR64N64LE-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 8
 // GPR64N64LE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg noundef [[TMP2]], i64 inreg noundef [[TMP4]])
 // GPR64N64LE-NEXT:    ret void
@@ -825,9 +825,9 @@ void test_complex_long(va_list *ap) {
 // GPR32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 8
 // GPR32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[X]], ptr align 4 [[ARGP_CUR]], i32 8, i1 false)
-// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 0
+// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR32-NEXT:    [[TMP2:%.*]] = load i32, ptr [[TMP1]], align 4
-// GPR32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 4
 // GPR32-NEXT:    [[TMP4:%.*]] = load i32, ptr [[TMP3]], align 4
 // GPR32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 inreg [[TMP2]], i32 inreg [[TMP4]])
 // GPR32-NEXT:    ret void
@@ -843,7 +843,7 @@ void test_complex_long(va_list *ap) {
 // GPR64N32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 8
 // GPR64N32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR64N32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[X]], ptr align 8 [[ARGP_CUR]], i32 8, i1 false)
-// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR64N32-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 4
 // GPR64N32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg [[TMP2]])
 // GPR64N32-NEXT:    ret void
@@ -859,9 +859,9 @@ void test_complex_long(va_list *ap) {
 // GPR64N64BE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 16
 // GPR64N64BE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64BE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[X]], ptr align 8 [[ARGP_CUR]], i64 16, i1 false)
-// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64BE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 8
-// GPR64N64BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64BE-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 8
 // GPR64N64BE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg [[TMP2]], i64 inreg [[TMP4]])
 // GPR64N64BE-NEXT:    ret void
@@ -877,9 +877,9 @@ void test_complex_long(va_list *ap) {
 // GPR64N64LE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 16
 // GPR64N64LE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64LE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[X]], ptr align 8 [[ARGP_CUR]], i64 16, i1 false)
-// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64LE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 8
-// GPR64N64LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64LE-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 8
 // GPR64N64LE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg [[TMP2]], i64 inreg [[TMP4]])
 // GPR64N64LE-NEXT:    ret void
@@ -902,29 +902,29 @@ void test_long_long(va_list *ap) {
 // GPR32-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = call ptr @llvm.ptrmask.p0.i32(ptr [[TMP1]], i32 -8)
 // GPR32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR_ALIGNED]], i32 16
 // GPR32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
-// GPR32-NEXT:    [[ARGP_CUR_ALIGNED_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[ARGP_CUR_ALIGNED]], i32 0, i32 0
+// GPR32-NEXT:    [[ARGP_CUR_ALIGNED_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i32 0
 // GPR32-NEXT:    [[ARGP_CUR_ALIGNED_REAL:%.*]] = load i64, ptr [[ARGP_CUR_ALIGNED_REALP]], align 8
-// GPR32-NEXT:    [[ARGP_CUR_ALIGNED_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[ARGP_CUR_ALIGNED]], i32 0, i32 1
+// GPR32-NEXT:    [[ARGP_CUR_ALIGNED_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i32 8
 // GPR32-NEXT:    [[ARGP_CUR_ALIGNED_IMAG:%.*]] = load i64, ptr [[ARGP_CUR_ALIGNED_IMAGP]], align 8
-// GPR32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
-// GPR32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
+// GPR32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR32-NEXT:    store i64 [[ARGP_CUR_ALIGNED_REAL]], ptr [[X_REALP]], align 8
 // GPR32-NEXT:    store i64 [[ARGP_CUR_ALIGNED_IMAG]], ptr [[X_IMAGP]], align 8
-// GPR32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR32-NEXT:    [[X_REAL:%.*]] = load i64, ptr [[X_REALP1]], align 8
-// GPR32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR32-NEXT:    [[X_IMAG:%.*]] = load i64, ptr [[X_IMAGP2]], align 8
-// GPR32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 0
-// GPR32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 1
+// GPR32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
+// GPR32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 8
 // GPR32-NEXT:    store i64 [[X_REAL]], ptr [[COERCE_REALP]], align 8
 // GPR32-NEXT:    store i64 [[X_IMAG]], ptr [[COERCE_IMAGP]], align 8
-// GPR32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[COERCE]], i32 0, i32 0
+// GPR32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
 // GPR32-NEXT:    [[TMP3:%.*]] = load i32, ptr [[TMP2]], align 8
-// GPR32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[COERCE]], i32 0, i32 1
+// GPR32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 4
 // GPR32-NEXT:    [[TMP5:%.*]] = load i32, ptr [[TMP4]], align 4
-// GPR32-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[COERCE]], i32 0, i32 2
+// GPR32-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 8
 // GPR32-NEXT:    [[TMP7:%.*]] = load i32, ptr [[TMP6]], align 8
-// GPR32-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[COERCE]], i32 0, i32 3
+// GPR32-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 12
 // GPR32-NEXT:    [[TMP9:%.*]] = load i32, ptr [[TMP8]], align 4
 // GPR32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 undef, i32 inreg noundef [[TMP3]], i32 inreg noundef [[TMP5]], i32 inreg noundef [[TMP7]], i32 inreg noundef [[TMP9]])
 // GPR32-NEXT:    ret void
@@ -940,25 +940,25 @@ void test_long_long(va_list *ap) {
 // GPR64N32-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 4
 // GPR64N32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 16
 // GPR64N32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
-// GPR64N32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR64N32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 0
 // GPR64N32-NEXT:    [[ARGP_CUR_REAL:%.*]] = load i64, ptr [[ARGP_CUR_REALP]], align 8
-// GPR64N32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR64N32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 8
 // GPR64N32-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load i64, ptr [[ARGP_CUR_IMAGP]], align 8
-// GPR64N32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
-// GPR64N32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
+// GPR64N32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR64N32-NEXT:    store i64 [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 8
 // GPR64N32-NEXT:    store i64 [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 8
-// GPR64N32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR64N32-NEXT:    [[X_REAL:%.*]] = load i64, ptr [[X_REALP1]], align 8
-// GPR64N32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR64N32-NEXT:    [[X_IMAG:%.*]] = load i64, ptr [[X_IMAGP2]], align 8
-// GPR64N32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
+// GPR64N32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 8
 // GPR64N32-NEXT:    store i64 [[X_REAL]], ptr [[COERCE_REALP]], align 8
 // GPR64N32-NEXT:    store i64 [[X_IMAG]], ptr [[COERCE_IMAGP]], align 8
-// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
 // GPR64N32-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 8
-// GPR64N32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 8
 // GPR64N32-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 8
 // GPR64N32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg noundef [[TMP2]], i64 inreg noundef [[TMP4]])
 // GPR64N32-NEXT:    ret void
@@ -974,25 +974,25 @@ void test_long_long(va_list *ap) {
 // GPR64N64BE-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 8
 // GPR64N64BE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 16
 // GPR64N64BE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
-// GPR64N64BE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 0
 // GPR64N64BE-NEXT:    [[ARGP_CUR_REAL:%.*]] = load i64, ptr [[ARGP_CUR_REALP]], align 8
-// GPR64N64BE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 8
 // GPR64N64BE-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load i64, ptr [[ARGP_CUR_IMAGP]], align 8
-// GPR64N64BE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
-// GPR64N64BE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
+// GPR64N64BE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64BE-NEXT:    store i64 [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 8
 // GPR64N64BE-NEXT:    store i64 [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 8
-// GPR64N64BE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64BE-NEXT:    [[X_REAL:%.*]] = load i64, ptr [[X_REALP1]], align 8
-// GPR64N64BE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64BE-NEXT:    [[X_IMAG:%.*]] = load i64, ptr [[X_IMAGP2]], align 8
-// GPR64N64BE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N64BE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
+// GPR64N64BE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 8
 // GPR64N64BE-NEXT:    store i64 [[X_REAL]], ptr [[COERCE_REALP]], align 8
 // GPR64N64BE-NEXT:    store i64 [[X_IMAG]], ptr [[COERCE_IMAGP]], align 8
-// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
 // GPR64N64BE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 8
-// GPR64N64BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 8
 // GPR64N64BE-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 8
 // GPR64N64BE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg noundef [[TMP2]], i64 inreg noundef [[TMP4]])
 // GPR64N64BE-NEXT:    ret void
@@ -1008,25 +1008,25 @@ void test_long_long(va_list *ap) {
 // GPR64N64LE-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 8
 // GPR64N64LE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 16
 // GPR64N64LE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
-// GPR64N64LE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 0
 // GPR64N64LE-NEXT:    [[ARGP_CUR_REAL:%.*]] = load i64, ptr [[ARGP_CUR_REALP]], align 8
-// GPR64N64LE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 8
 // GPR64N64LE-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load i64, ptr [[ARGP_CUR_IMAGP]], align 8
-// GPR64N64LE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
-// GPR64N64LE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
+// GPR64N64LE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64LE-NEXT:    store i64 [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 8
 // GPR64N64LE-NEXT:    store i64 [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 8
-// GPR64N64LE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64LE-NEXT:    [[X_REAL:%.*]] = load i64, ptr [[X_REALP1]], align 8
-// GPR64N64LE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64LE-NEXT:    [[X_IMAG:%.*]] = load i64, ptr [[X_IMAGP2]], align 8
-// GPR64N64LE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N64LE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
+// GPR64N64LE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 8
 // GPR64N64LE-NEXT:    store i64 [[X_REAL]], ptr [[COERCE_REALP]], align 8
 // GPR64N64LE-NEXT:    store i64 [[X_IMAG]], ptr [[COERCE_IMAGP]], align 8
-// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
 // GPR64N64LE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 8
-// GPR64N64LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 8
 // GPR64N64LE-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 8
 // GPR64N64LE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg noundef [[TMP2]], i64 inreg noundef [[TMP4]])
 // GPR64N64LE-NEXT:    ret void
@@ -1049,13 +1049,13 @@ void test_complex_long_long(va_list *ap) {
 // GPR32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR_ALIGNED]], i32 16
 // GPR32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 8 [[X]], ptr align 8 [[ARGP_CUR_ALIGNED]], i32 16, i1 false)
-// GPR32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 0
+// GPR32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR32-NEXT:    [[TMP3:%.*]] = load i32, ptr [[TMP2]], align 8
-// GPR32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 4
 // GPR32-NEXT:    [[TMP5:%.*]] = load i32, ptr [[TMP4]], align 4
-// GPR32-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 2
+// GPR32-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR32-NEXT:    [[TMP7:%.*]] = load i32, ptr [[TMP6]], align 8
-// GPR32-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 3
+// GPR32-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 12
 // GPR32-NEXT:    [[TMP9:%.*]] = load i32, ptr [[TMP8]], align 4
 // GPR32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 undef, i32 inreg [[TMP3]], i32 inreg [[TMP5]], i32 inreg [[TMP7]], i32 inreg [[TMP9]])
 // GPR32-NEXT:    ret void
@@ -1071,9 +1071,9 @@ void test_complex_long_long(va_list *ap) {
 // GPR64N32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 16
 // GPR64N32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR64N32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 8 [[X]], ptr align 8 [[ARGP_CUR]], i32 16, i1 false)
-// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR64N32-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 8
-// GPR64N32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR64N32-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 8
 // GPR64N32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg [[TMP2]], i64 inreg [[TMP4]])
 // GPR64N32-NEXT:    ret void
@@ -1089,9 +1089,9 @@ void test_complex_long_long(va_list *ap) {
 // GPR64N64BE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 16
 // GPR64N64BE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64BE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[X]], ptr align 8 [[ARGP_CUR]], i64 16, i1 false)
-// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64BE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 8
-// GPR64N64BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64BE-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 8
 // GPR64N64BE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg [[TMP2]], i64 inreg [[TMP4]])
 // GPR64N64BE-NEXT:    ret void
@@ -1107,9 +1107,9 @@ void test_complex_long_long(va_list *ap) {
 // GPR64N64LE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 16
 // GPR64N64LE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64LE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[X]], ptr align 8 [[ARGP_CUR]], i64 16, i1 false)
-// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64LE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 8
-// GPR64N64LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64LE-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 8
 // GPR64N64LE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg [[TMP2]], i64 inreg [[TMP4]])
 // GPR64N64LE-NEXT:    ret void
@@ -1131,25 +1131,25 @@ void test_long_long_long_long(va_list *ap) {
 // GPR32-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 4
 // GPR32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 8
 // GPR32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
-// GPR32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 0
 // GPR32-NEXT:    [[ARGP_CUR_REAL:%.*]] = load float, ptr [[ARGP_CUR_REALP]], align 4
-// GPR32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 4
 // GPR32-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load float, ptr [[ARGP_CUR_IMAGP]], align 4
-// GPR32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[X]], i32 0, i32 0
-// GPR32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
+// GPR32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 4
 // GPR32-NEXT:    store float [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 4
 // GPR32-NEXT:    store float [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 4
-// GPR32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[X]], i32 0, i32 0
+// GPR32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR32-NEXT:    [[X_REAL:%.*]] = load float, ptr [[X_REALP1]], align 4
-// GPR32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 4
 // GPR32-NEXT:    [[X_IMAG:%.*]] = load float, ptr [[X_IMAGP2]], align 4
-// GPR32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[COERCE]], i32 0, i32 0
-// GPR32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[COERCE]], i32 0, i32 1
+// GPR32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
+// GPR32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 4
 // GPR32-NEXT:    store float [[X_REAL]], ptr [[COERCE_REALP]], align 4
 // GPR32-NEXT:    store float [[X_IMAG]], ptr [[COERCE_IMAGP]], align 4
-// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[COERCE]], i32 0, i32 0
+// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
 // GPR32-NEXT:    [[TMP2:%.*]] = load i32, ptr [[TMP1]], align 4
-// GPR32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[COERCE]], i32 0, i32 1
+// GPR32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 4
 // GPR32-NEXT:    [[TMP4:%.*]] = load i32, ptr [[TMP3]], align 4
 // GPR32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 inreg noundef [[TMP2]], i32 inreg noundef [[TMP4]])
 // GPR32-NEXT:    ret void
@@ -1165,23 +1165,23 @@ void test_long_long_long_long(va_list *ap) {
 // GPR64N32-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 4
 // GPR64N32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 8
 // GPR64N32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
-// GPR64N32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR64N32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 0
 // GPR64N32-NEXT:    [[ARGP_CUR_REAL:%.*]] = load float, ptr [[ARGP_CUR_REALP]], align 8
-// GPR64N32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR64N32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 4
 // GPR64N32-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load float, ptr [[ARGP_CUR_IMAGP]], align 4
-// GPR64N32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[X]], i32 0, i32 0
-// GPR64N32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[X]], i32 0, i32 1
+// GPR64N32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
+// GPR64N32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 4
 // GPR64N32-NEXT:    store float [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 4
 // GPR64N32-NEXT:    store float [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 4
-// GPR64N32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[X]], i32 0, i32 0
+// GPR64N32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR64N32-NEXT:    [[X_REAL:%.*]] = load float, ptr [[X_REALP1]], align 4
-// GPR64N32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[X]], i32 0, i32 1
+// GPR64N32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 4
 // GPR64N32-NEXT:    [[X_IMAG:%.*]] = load float, ptr [[X_IMAGP2]], align 4
-// GPR64N32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
+// GPR64N32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 4
 // GPR64N32-NEXT:    store float [[X_REAL]], ptr [[COERCE_REALP]], align 4
 // GPR64N32-NEXT:    store float [[X_IMAG]], ptr [[COERCE_IMAGP]], align 4
-// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
 // GPR64N32-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 4
 // GPR64N32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg noundef [[TMP2]])
 // GPR64N32-NEXT:    ret void
@@ -1197,23 +1197,23 @@ void test_long_long_long_long(va_list *ap) {
 // GPR64N64BE-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 8
 // GPR64N64BE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 8
 // GPR64N64BE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
-// GPR64N64BE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 0
 // GPR64N64BE-NEXT:    [[ARGP_CUR_REAL:%.*]] = load float, ptr [[ARGP_CUR_REALP]], align 8
-// GPR64N64BE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 4
 // GPR64N64BE-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load float, ptr [[ARGP_CUR_IMAGP]], align 4
-// GPR64N64BE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[X]], i32 0, i32 0
-// GPR64N64BE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
+// GPR64N64BE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 4
 // GPR64N64BE-NEXT:    store float [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 4
 // GPR64N64BE-NEXT:    store float [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 4
-// GPR64N64BE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[X]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64BE-NEXT:    [[X_REAL:%.*]] = load float, ptr [[X_REALP1]], align 4
-// GPR64N64BE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 4
 // GPR64N64BE-NEXT:    [[X_IMAG:%.*]] = load float, ptr [[X_IMAGP2]], align 4
-// GPR64N64BE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N64BE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
+// GPR64N64BE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 4
 // GPR64N64BE-NEXT:    store float [[X_REAL]], ptr [[COERCE_REALP]], align 4
 // GPR64N64BE-NEXT:    store float [[X_IMAG]], ptr [[COERCE_IMAGP]], align 4
-// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
 // GPR64N64BE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 4
 // GPR64N64BE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg noundef [[TMP2]])
 // GPR64N64BE-NEXT:    ret void
@@ -1229,23 +1229,23 @@ void test_long_long_long_long(va_list *ap) {
 // GPR64N64LE-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 8
 // GPR64N64LE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 8
 // GPR64N64LE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
-// GPR64N64LE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 0
 // GPR64N64LE-NEXT:    [[ARGP_CUR_REAL:%.*]] = load float, ptr [[ARGP_CUR_REALP]], align 8
-// GPR64N64LE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 4
 // GPR64N64LE-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load float, ptr [[ARGP_CUR_IMAGP]], align 4
-// GPR64N64LE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[X]], i32 0, i32 0
-// GPR64N64LE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
+// GPR64N64LE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 4
 // GPR64N64LE-NEXT:    store float [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 4
 // GPR64N64LE-NEXT:    store float [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 4
-// GPR64N64LE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[X]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64LE-NEXT:    [[X_REAL:%.*]] = load float, ptr [[X_REALP1]], align 4
-// GPR64N64LE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 4
 // GPR64N64LE-NEXT:    [[X_IMAG:%.*]] = load float, ptr [[X_IMAGP2]], align 4
-// GPR64N64LE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N64LE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
+// GPR64N64LE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 4
 // GPR64N64LE-NEXT:    store float [[X_REAL]], ptr [[COERCE_REALP]], align 4
 // GPR64N64LE-NEXT:    store float [[X_IMAG]], ptr [[COERCE_IMAGP]], align 4
-// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
 // GPR64N64LE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 4
 // GPR64N64LE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg noundef [[TMP2]])
 // GPR64N64LE-NEXT:    ret void
@@ -1266,9 +1266,9 @@ void test_complex_float(va_list *ap) {
 // GPR32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 8
 // GPR32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[X]], ptr align 4 [[ARGP_CUR]], i32 8, i1 false)
-// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 0
+// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR32-NEXT:    [[TMP2:%.*]] = load i32, ptr [[TMP1]], align 4
-// GPR32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i32, i32 }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 4
 // GPR32-NEXT:    [[TMP4:%.*]] = load i32, ptr [[TMP3]], align 4
 // GPR32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 inreg [[TMP2]], i32 inreg [[TMP4]])
 // GPR32-NEXT:    ret void
@@ -1284,7 +1284,7 @@ void test_complex_float(va_list *ap) {
 // GPR64N32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 8
 // GPR64N32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR64N32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[X]], ptr align 8 [[ARGP_CUR]], i32 8, i1 false)
-// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR64N32-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 4
 // GPR64N32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg [[TMP2]])
 // GPR64N32-NEXT:    ret void
@@ -1300,7 +1300,7 @@ void test_complex_float(va_list *ap) {
 // GPR64N64BE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 8
 // GPR64N64BE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64BE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[X]], ptr align 8 [[ARGP_CUR]], i64 8, i1 false)
-// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64BE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 4
 // GPR64N64BE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg [[TMP2]])
 // GPR64N64BE-NEXT:    ret void
@@ -1316,7 +1316,7 @@ void test_complex_float(va_list *ap) {
 // GPR64N64LE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 8
 // GPR64N64LE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64LE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[X]], ptr align 8 [[ARGP_CUR]], i64 8, i1 false)
-// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64LE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 4
 // GPR64N64LE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg [[TMP2]])
 // GPR64N64LE-NEXT:    ret void
@@ -1339,29 +1339,29 @@ void test_float_float(va_list *ap) {
 // GPR32-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = call ptr @llvm.ptrmask.p0.i32(ptr [[TMP1]], i32 -8)
 // GPR32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR_ALIGNED]], i32 16
 // GPR32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
-// GPR32-NEXT:    [[ARGP_CUR_ALIGNED_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[ARGP_CUR_ALIGNED]], i32 0, i32 0
+// GPR32-NEXT:    [[ARGP_CUR_ALIGNED_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i32 0
 // GPR32-NEXT:    [[ARGP_CUR_ALIGNED_REAL:%.*]] = load double, ptr [[ARGP_CUR_ALIGNED_REALP]], align 8
-// GPR32-NEXT:    [[ARGP_CUR_ALIGNED_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[ARGP_CUR_ALIGNED]], i32 0, i32 1
+// GPR32-NEXT:    [[ARGP_CUR_ALIGNED_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i32 8
 // GPR32-NEXT:    [[ARGP_CUR_ALIGNED_IMAG:%.*]] = load double, ptr [[ARGP_CUR_ALIGNED_IMAGP]], align 8
-// GPR32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 0
-// GPR32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
+// GPR32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR32-NEXT:    store double [[ARGP_CUR_ALIGNED_REAL]], ptr [[X_REALP]], align 8
 // GPR32-NEXT:    store double [[ARGP_CUR_ALIGNED_IMAG]], ptr [[X_IMAGP]], align 8
-// GPR32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 0
+// GPR32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR32-NEXT:    [[X_REAL:%.*]] = load double, ptr [[X_REALP1]], align 8
-// GPR32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR32-NEXT:    [[X_IMAG:%.*]] = load double, ptr [[X_IMAGP2]], align 8
-// GPR32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[COERCE]], i32 0, i32 0
-// GPR32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[COERCE]], i32 0, i32 1
+// GPR32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
+// GPR32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 8
 // GPR32-NEXT:    store double [[X_REAL]], ptr [[COERCE_REALP]], align 8
 // GPR32-NEXT:    store double [[X_IMAG]], ptr [[COERCE_IMAGP]], align 8
-// GPR32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[COERCE]], i32 0, i32 0
+// GPR32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
 // GPR32-NEXT:    [[TMP3:%.*]] = load i32, ptr [[TMP2]], align 8
-// GPR32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[COERCE]], i32 0, i32 1
+// GPR32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 4
 // GPR32-NEXT:    [[TMP5:%.*]] = load i32, ptr [[TMP4]], align 4
-// GPR32-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[COERCE]], i32 0, i32 2
+// GPR32-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 8
 // GPR32-NEXT:    [[TMP7:%.*]] = load i32, ptr [[TMP6]], align 8
-// GPR32-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[COERCE]], i32 0, i32 3
+// GPR32-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 12
 // GPR32-NEXT:    [[TMP9:%.*]] = load i32, ptr [[TMP8]], align 4
 // GPR32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 undef, i32 inreg noundef [[TMP3]], i32 inreg noundef [[TMP5]], i32 inreg noundef [[TMP7]], i32 inreg noundef [[TMP9]])
 // GPR32-NEXT:    ret void
@@ -1377,25 +1377,25 @@ void test_float_float(va_list *ap) {
 // GPR64N32-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 4
 // GPR64N32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 16
 // GPR64N32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
-// GPR64N32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR64N32-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 0
 // GPR64N32-NEXT:    [[ARGP_CUR_REAL:%.*]] = load double, ptr [[ARGP_CUR_REALP]], align 8
-// GPR64N32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR64N32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i32 8
 // GPR64N32-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load double, ptr [[ARGP_CUR_IMAGP]], align 8
-// GPR64N32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 0
-// GPR64N32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 1
+// GPR64N32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
+// GPR64N32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR64N32-NEXT:    store double [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 8
 // GPR64N32-NEXT:    store double [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 8
-// GPR64N32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 0
+// GPR64N32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR64N32-NEXT:    [[X_REAL:%.*]] = load double, ptr [[X_REALP1]], align 8
-// GPR64N32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 1
+// GPR64N32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR64N32-NEXT:    [[X_IMAG:%.*]] = load double, ptr [[X_IMAGP2]], align 8
-// GPR64N32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
+// GPR64N32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 8
 // GPR64N32-NEXT:    store double [[X_REAL]], ptr [[COERCE_REALP]], align 8
 // GPR64N32-NEXT:    store double [[X_IMAG]], ptr [[COERCE_IMAGP]], align 8
-// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
 // GPR64N32-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 8
-// GPR64N32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 8
 // GPR64N32-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 8
 // GPR64N32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg noundef [[TMP2]], i64 inreg noundef [[TMP4]])
 // GPR64N32-NEXT:    ret void
@@ -1411,25 +1411,25 @@ void test_float_float(va_list *ap) {
 // GPR64N64BE-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 8
 // GPR64N64BE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 16
 // GPR64N64BE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
-// GPR64N64BE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 0
 // GPR64N64BE-NEXT:    [[ARGP_CUR_REAL:%.*]] = load double, ptr [[ARGP_CUR_REALP]], align 8
-// GPR64N64BE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 8
 // GPR64N64BE-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load double, ptr [[ARGP_CUR_IMAGP]], align 8
-// GPR64N64BE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 0
-// GPR64N64BE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
+// GPR64N64BE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64BE-NEXT:    store double [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 8
 // GPR64N64BE-NEXT:    store double [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 8
-// GPR64N64BE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64BE-NEXT:    [[X_REAL:%.*]] = load double, ptr [[X_REALP1]], align 8
-// GPR64N64BE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64BE-NEXT:    [[X_IMAG:%.*]] = load double, ptr [[X_IMAGP2]], align 8
-// GPR64N64BE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N64BE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
+// GPR64N64BE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 8
 // GPR64N64BE-NEXT:    store double [[X_REAL]], ptr [[COERCE_REALP]], align 8
 // GPR64N64BE-NEXT:    store double [[X_IMAG]], ptr [[COERCE_IMAGP]], align 8
-// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
 // GPR64N64BE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 8
-// GPR64N64BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 8
 // GPR64N64BE-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 8
 // GPR64N64BE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg noundef [[TMP2]], i64 inreg noundef [[TMP4]])
 // GPR64N64BE-NEXT:    ret void
@@ -1445,25 +1445,25 @@ void test_float_float(va_list *ap) {
 // GPR64N64LE-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 8
 // GPR64N64LE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 16
 // GPR64N64LE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
-// GPR64N64LE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[ARGP_CUR]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[ARGP_CUR_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 0
 // GPR64N64LE-NEXT:    [[ARGP_CUR_REAL:%.*]] = load double, ptr [[ARGP_CUR_REALP]], align 8
-// GPR64N64LE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[ARGP_CUR]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR]], i64 8
 // GPR64N64LE-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load double, ptr [[ARGP_CUR_IMAGP]], align 8
-// GPR64N64LE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 0
-// GPR64N64LE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
+// GPR64N64LE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64LE-NEXT:    store double [[ARGP_CUR_REAL]], ptr [[X_REALP]], align 8
 // GPR64N64LE-NEXT:    store double [[ARGP_CUR_IMAG]], ptr [[X_IMAGP]], align 8
-// GPR64N64LE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64LE-NEXT:    [[X_REAL:%.*]] = load double, ptr [[X_REALP1]], align 8
-// GPR64N64LE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64LE-NEXT:    [[X_IMAG:%.*]] = load double, ptr [[X_IMAGP2]], align 8
-// GPR64N64LE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N64LE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
+// GPR64N64LE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 8
 // GPR64N64LE-NEXT:    store double [[X_REAL]], ptr [[COERCE_REALP]], align 8
 // GPR64N64LE-NEXT:    store double [[X_IMAG]], ptr [[COERCE_IMAGP]], align 8
-// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
 // GPR64N64LE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 8
-// GPR64N64LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 8
 // GPR64N64LE-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 8
 // GPR64N64LE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg noundef [[TMP2]], i64 inreg noundef [[TMP4]])
 // GPR64N64LE-NEXT:    ret void
@@ -1486,13 +1486,13 @@ void test_complex_double(va_list *ap) {
 // GPR32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR_ALIGNED]], i32 16
 // GPR32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 8 [[X]], ptr align 8 [[ARGP_CUR_ALIGNED]], i32 16, i1 false)
-// GPR32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 0
+// GPR32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR32-NEXT:    [[TMP3:%.*]] = load i32, ptr [[TMP2]], align 8
-// GPR32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 4
 // GPR32-NEXT:    [[TMP5:%.*]] = load i32, ptr [[TMP4]], align 4
-// GPR32-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 2
+// GPR32-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR32-NEXT:    [[TMP7:%.*]] = load i32, ptr [[TMP6]], align 8
-// GPR32-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 3
+// GPR32-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 12
 // GPR32-NEXT:    [[TMP9:%.*]] = load i32, ptr [[TMP8]], align 4
 // GPR32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 undef, i32 inreg [[TMP3]], i32 inreg [[TMP5]], i32 inreg [[TMP7]], i32 inreg [[TMP9]])
 // GPR32-NEXT:    ret void
@@ -1508,9 +1508,9 @@ void test_complex_double(va_list *ap) {
 // GPR64N32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 16
 // GPR64N32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR64N32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 8 [[X]], ptr align 8 [[ARGP_CUR]], i32 16, i1 false)
-// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 0
+// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR64N32-NEXT:    [[TMP2:%.*]] = load double, ptr [[TMP1]], align 8
-// GPR64N32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 1
+// GPR64N32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR64N32-NEXT:    [[TMP4:%.*]] = load double, ptr [[TMP3]], align 8
 // GPR64N32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, double inreg [[TMP2]], double inreg [[TMP4]])
 // GPR64N32-NEXT:    ret void
@@ -1526,9 +1526,9 @@ void test_complex_double(va_list *ap) {
 // GPR64N64BE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 16
 // GPR64N64BE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64BE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[X]], ptr align 8 [[ARGP_CUR]], i64 16, i1 false)
-// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64BE-NEXT:    [[TMP2:%.*]] = load double, ptr [[TMP1]], align 8
-// GPR64N64BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64BE-NEXT:    [[TMP4:%.*]] = load double, ptr [[TMP3]], align 8
 // GPR64N64BE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, double inreg [[TMP2]], double inreg [[TMP4]])
 // GPR64N64BE-NEXT:    ret void
@@ -1544,9 +1544,9 @@ void test_complex_double(va_list *ap) {
 // GPR64N64LE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 16
 // GPR64N64LE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64LE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[X]], ptr align 8 [[ARGP_CUR]], i64 16, i1 false)
-// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64LE-NEXT:    [[TMP2:%.*]] = load double, ptr [[TMP1]], align 8
-// GPR64N64LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64LE-NEXT:    [[TMP4:%.*]] = load double, ptr [[TMP3]], align 8
 // GPR64N64LE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, double inreg [[TMP2]], double inreg [[TMP4]])
 // GPR64N64LE-NEXT:    ret void
@@ -1569,29 +1569,29 @@ void test_double_double(va_list *ap) {
 // GPR32-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = call ptr @llvm.ptrmask.p0.i32(ptr [[TMP1]], i32 -8)
 // GPR32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR_ALIGNED]], i32 16
 // GPR32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
-// GPR32-NEXT:    [[ARGP_CUR_ALIGNED_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[ARGP_CUR_ALIGNED]], i32 0, i32 0
+// GPR32-NEXT:    [[ARGP_CUR_ALIGNED_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i32 0
 // GPR32-NEXT:    [[ARGP_CUR_ALIGNED_REAL:%.*]] = load double, ptr [[ARGP_CUR_ALIGNED_REALP]], align 8
-// GPR32-NEXT:    [[ARGP_CUR_ALIGNED_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[ARGP_CUR_ALIGNED]], i32 0, i32 1
+// GPR32-NEXT:    [[ARGP_CUR_ALIGNED_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i32 8
 // GPR32-NEXT:    [[ARGP_CUR_ALIGNED_IMAG:%.*]] = load double, ptr [[ARGP_CUR_ALIGNED_IMAGP]], align 8
-// GPR32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 0
-// GPR32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
+// GPR32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR32-NEXT:    store double [[ARGP_CUR_ALIGNED_REAL]], ptr [[X_REALP]], align 8
 // GPR32-NEXT:    store double [[ARGP_CUR_ALIGNED_IMAG]], ptr [[X_IMAGP]], align 8
-// GPR32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 0
+// GPR32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR32-NEXT:    [[X_REAL:%.*]] = load double, ptr [[X_REALP1]], align 8
-// GPR32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR32-NEXT:    [[X_IMAG:%.*]] = load double, ptr [[X_IMAGP2]], align 8
-// GPR32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[COERCE]], i32 0, i32 0
-// GPR32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[COERCE]], i32 0, i32 1
+// GPR32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
+// GPR32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 8
 // GPR32-NEXT:    store double [[X_REAL]], ptr [[COERCE_REALP]], align 8
 // GPR32-NEXT:    store double [[X_IMAG]], ptr [[COERCE_IMAGP]], align 8
-// GPR32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[COERCE]], i32 0, i32 0
+// GPR32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
 // GPR32-NEXT:    [[TMP3:%.*]] = load i32, ptr [[TMP2]], align 8
-// GPR32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[COERCE]], i32 0, i32 1
+// GPR32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 4
 // GPR32-NEXT:    [[TMP5:%.*]] = load i32, ptr [[TMP4]], align 4
-// GPR32-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[COERCE]], i32 0, i32 2
+// GPR32-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 8
 // GPR32-NEXT:    [[TMP7:%.*]] = load i32, ptr [[TMP6]], align 8
-// GPR32-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[COERCE]], i32 0, i32 3
+// GPR32-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 12
 // GPR32-NEXT:    [[TMP9:%.*]] = load i32, ptr [[TMP8]], align 4
 // GPR32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 undef, i32 inreg noundef [[TMP3]], i32 inreg noundef [[TMP5]], i32 inreg noundef [[TMP7]], i32 inreg noundef [[TMP9]])
 // GPR32-NEXT:    ret void
@@ -1609,29 +1609,29 @@ void test_double_double(va_list *ap) {
 // GPR64N32-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = call ptr @llvm.ptrmask.p0.i32(ptr [[TMP1]], i32 -16)
 // GPR64N32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR_ALIGNED]], i32 32
 // GPR64N32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
-// GPR64N32-NEXT:    [[ARGP_CUR_ALIGNED_REALP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[ARGP_CUR_ALIGNED]], i32 0, i32 0
+// GPR64N32-NEXT:    [[ARGP_CUR_ALIGNED_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i32 0
 // GPR64N32-NEXT:    [[ARGP_CUR_ALIGNED_REAL:%.*]] = load fp128, ptr [[ARGP_CUR_ALIGNED_REALP]], align 16
-// GPR64N32-NEXT:    [[ARGP_CUR_ALIGNED_IMAGP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[ARGP_CUR_ALIGNED]], i32 0, i32 1
+// GPR64N32-NEXT:    [[ARGP_CUR_ALIGNED_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i32 16
 // GPR64N32-NEXT:    [[ARGP_CUR_ALIGNED_IMAG:%.*]] = load fp128, ptr [[ARGP_CUR_ALIGNED_IMAGP]], align 16
-// GPR64N32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[X]], i32 0, i32 0
-// GPR64N32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[X]], i32 0, i32 1
+// GPR64N32-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
+// GPR64N32-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 16
 // GPR64N32-NEXT:    store fp128 [[ARGP_CUR_ALIGNED_REAL]], ptr [[X_REALP]], align 16
 // GPR64N32-NEXT:    store fp128 [[ARGP_CUR_ALIGNED_IMAG]], ptr [[X_IMAGP]], align 16
-// GPR64N32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[X]], i32 0, i32 0
+// GPR64N32-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR64N32-NEXT:    [[X_REAL:%.*]] = load fp128, ptr [[X_REALP1]], align 16
-// GPR64N32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[X]], i32 0, i32 1
+// GPR64N32-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 16
 // GPR64N32-NEXT:    [[X_IMAG:%.*]] = load fp128, ptr [[X_IMAGP2]], align 16
-// GPR64N32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N32-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
+// GPR64N32-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 16
 // GPR64N32-NEXT:    store fp128 [[X_REAL]], ptr [[COERCE_REALP]], align 16
 // GPR64N32-NEXT:    store fp128 [[X_IMAG]], ptr [[COERCE_IMAGP]], align 16
-// GPR64N32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 0
 // GPR64N32-NEXT:    [[TMP3:%.*]] = load i64, ptr [[TMP2]], align 16
-// GPR64N32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 8
 // GPR64N32-NEXT:    [[TMP5:%.*]] = load i64, ptr [[TMP4]], align 8
-// GPR64N32-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[COERCE]], i32 0, i32 2
+// GPR64N32-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 16
 // GPR64N32-NEXT:    [[TMP7:%.*]] = load i64, ptr [[TMP6]], align 16
-// GPR64N32-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[COERCE]], i32 0, i32 3
+// GPR64N32-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i32 24
 // GPR64N32-NEXT:    [[TMP9:%.*]] = load i64, ptr [[TMP8]], align 8
 // GPR64N32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 undef, i64 inreg noundef [[TMP3]], i64 inreg noundef [[TMP5]], i64 inreg noundef [[TMP7]], i64 inreg noundef [[TMP9]])
 // GPR64N32-NEXT:    ret void
@@ -1645,33 +1645,33 @@ void test_double_double(va_list *ap) {
 // GPR64N64BE-NEXT:    store ptr [[AP]], ptr [[AP_ADDR]], align 8
 // GPR64N64BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[AP_ADDR]], align 8
 // GPR64N64BE-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 8
-// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 15
+// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 15
 // GPR64N64BE-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = call ptr @llvm.ptrmask.p0.i64(ptr [[TMP1]], i64 -16)
 // GPR64N64BE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR_ALIGNED]], i64 32
 // GPR64N64BE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
-// GPR64N64BE-NEXT:    [[ARGP_CUR_ALIGNED_REALP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[ARGP_CUR_ALIGNED]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[ARGP_CUR_ALIGNED_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i64 0
 // GPR64N64BE-NEXT:    [[ARGP_CUR_ALIGNED_REAL:%.*]] = load fp128, ptr [[ARGP_CUR_ALIGNED_REALP]], align 16
-// GPR64N64BE-NEXT:    [[ARGP_CUR_ALIGNED_IMAGP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[ARGP_CUR_ALIGNED]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[ARGP_CUR_ALIGNED_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i64 16
 // GPR64N64BE-NEXT:    [[ARGP_CUR_ALIGNED_IMAG:%.*]] = load fp128, ptr [[ARGP_CUR_ALIGNED_IMAGP]], align 16
-// GPR64N64BE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[X]], i32 0, i32 0
-// GPR64N64BE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
+// GPR64N64BE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 16
 // GPR64N64BE-NEXT:    store fp128 [[ARGP_CUR_ALIGNED_REAL]], ptr [[X_REALP]], align 16
 // GPR64N64BE-NEXT:    store fp128 [[ARGP_CUR_ALIGNED_IMAG]], ptr [[X_IMAGP]], align 16
-// GPR64N64BE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[X]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64BE-NEXT:    [[X_REAL:%.*]] = load fp128, ptr [[X_REALP1]], align 16
-// GPR64N64BE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 16
 // GPR64N64BE-NEXT:    [[X_IMAG:%.*]] = load fp128, ptr [[X_IMAGP2]], align 16
-// GPR64N64BE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N64BE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
+// GPR64N64BE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 16
 // GPR64N64BE-NEXT:    store fp128 [[X_REAL]], ptr [[COERCE_REALP]], align 16
 // GPR64N64BE-NEXT:    store fp128 [[X_IMAG]], ptr [[COERCE_IMAGP]], align 16
-// GPR64N64BE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
 // GPR64N64BE-NEXT:    [[TMP3:%.*]] = load i64, ptr [[TMP2]], align 16
-// GPR64N64BE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 8
 // GPR64N64BE-NEXT:    [[TMP5:%.*]] = load i64, ptr [[TMP4]], align 8
-// GPR64N64BE-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[COERCE]], i32 0, i32 2
+// GPR64N64BE-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 16
 // GPR64N64BE-NEXT:    [[TMP7:%.*]] = load i64, ptr [[TMP6]], align 16
-// GPR64N64BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[COERCE]], i32 0, i32 3
+// GPR64N64BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 24
 // GPR64N64BE-NEXT:    [[TMP9:%.*]] = load i64, ptr [[TMP8]], align 8
 // GPR64N64BE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 undef, i64 inreg noundef [[TMP3]], i64 inreg noundef [[TMP5]], i64 inreg noundef [[TMP7]], i64 inreg noundef [[TMP9]])
 // GPR64N64BE-NEXT:    ret void
@@ -1685,33 +1685,33 @@ void test_double_double(va_list *ap) {
 // GPR64N64LE-NEXT:    store ptr [[AP]], ptr [[AP_ADDR]], align 8
 // GPR64N64LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[AP_ADDR]], align 8
 // GPR64N64LE-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 8
-// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 15
+// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 15
 // GPR64N64LE-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = call ptr @llvm.ptrmask.p0.i64(ptr [[TMP1]], i64 -16)
 // GPR64N64LE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR_ALIGNED]], i64 32
 // GPR64N64LE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
-// GPR64N64LE-NEXT:    [[ARGP_CUR_ALIGNED_REALP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[ARGP_CUR_ALIGNED]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[ARGP_CUR_ALIGNED_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i64 0
 // GPR64N64LE-NEXT:    [[ARGP_CUR_ALIGNED_REAL:%.*]] = load fp128, ptr [[ARGP_CUR_ALIGNED_REALP]], align 16
-// GPR64N64LE-NEXT:    [[ARGP_CUR_ALIGNED_IMAGP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[ARGP_CUR_ALIGNED]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[ARGP_CUR_ALIGNED_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i64 16
 // GPR64N64LE-NEXT:    [[ARGP_CUR_ALIGNED_IMAG:%.*]] = load fp128, ptr [[ARGP_CUR_ALIGNED_IMAGP]], align 16
-// GPR64N64LE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[X]], i32 0, i32 0
-// GPR64N64LE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[X_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
+// GPR64N64LE-NEXT:    [[X_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 16
 // GPR64N64LE-NEXT:    store fp128 [[ARGP_CUR_ALIGNED_REAL]], ptr [[X_REALP]], align 16
 // GPR64N64LE-NEXT:    store fp128 [[ARGP_CUR_ALIGNED_IMAG]], ptr [[X_IMAGP]], align 16
-// GPR64N64LE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[X]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[X_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64LE-NEXT:    [[X_REAL:%.*]] = load fp128, ptr [[X_REALP1]], align 16
-// GPR64N64LE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[X_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 16
 // GPR64N64LE-NEXT:    [[X_IMAG:%.*]] = load fp128, ptr [[X_IMAGP2]], align 16
-// GPR64N64LE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[COERCE]], i32 0, i32 0
-// GPR64N64LE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw { fp128, fp128 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[COERCE_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
+// GPR64N64LE-NEXT:    [[COERCE_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 16
 // GPR64N64LE-NEXT:    store fp128 [[X_REAL]], ptr [[COERCE_REALP]], align 16
 // GPR64N64LE-NEXT:    store fp128 [[X_IMAG]], ptr [[COERCE_IMAGP]], align 16
-// GPR64N64LE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[COERCE]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 0
 // GPR64N64LE-NEXT:    [[TMP3:%.*]] = load i64, ptr [[TMP2]], align 16
-// GPR64N64LE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[COERCE]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 8
 // GPR64N64LE-NEXT:    [[TMP5:%.*]] = load i64, ptr [[TMP4]], align 8
-// GPR64N64LE-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[COERCE]], i32 0, i32 2
+// GPR64N64LE-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 16
 // GPR64N64LE-NEXT:    [[TMP7:%.*]] = load i64, ptr [[TMP6]], align 16
-// GPR64N64LE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[COERCE]], i32 0, i32 3
+// GPR64N64LE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[COERCE]], i64 24
 // GPR64N64LE-NEXT:    [[TMP9:%.*]] = load i64, ptr [[TMP8]], align 8
 // GPR64N64LE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 undef, i64 inreg noundef [[TMP3]], i64 inreg noundef [[TMP5]], i64 inreg noundef [[TMP7]], i64 inreg noundef [[TMP9]])
 // GPR64N64LE-NEXT:    ret void
@@ -1734,13 +1734,13 @@ void test_complex_long_double(va_list *ap) {
 // GPR32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR_ALIGNED]], i32 16
 // GPR32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 8 [[X]], ptr align 8 [[ARGP_CUR_ALIGNED]], i32 16, i1 false)
-// GPR32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 0
+// GPR32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR32-NEXT:    [[TMP3:%.*]] = load i32, ptr [[TMP2]], align 8
-// GPR32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 4
 // GPR32-NEXT:    [[TMP5:%.*]] = load i32, ptr [[TMP4]], align 4
-// GPR32-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 2
+// GPR32-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR32-NEXT:    [[TMP7:%.*]] = load i32, ptr [[TMP6]], align 8
-// GPR32-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 3
+// GPR32-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 12
 // GPR32-NEXT:    [[TMP9:%.*]] = load i32, ptr [[TMP8]], align 4
 // GPR32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 undef, i32 inreg [[TMP3]], i32 inreg [[TMP5]], i32 inreg [[TMP7]], i32 inreg [[TMP9]])
 // GPR32-NEXT:    ret void
@@ -1758,13 +1758,13 @@ void test_complex_long_double(va_list *ap) {
 // GPR64N32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR_ALIGNED]], i32 32
 // GPR64N32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR64N32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 16 [[X]], ptr align 16 [[ARGP_CUR_ALIGNED]], i32 32, i1 false)
-// GPR64N32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR64N32-NEXT:    [[TMP3:%.*]] = load i64, ptr [[TMP2]], align 16
-// GPR64N32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR64N32-NEXT:    [[TMP5:%.*]] = load i64, ptr [[TMP4]], align 8
-// GPR64N32-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[X]], i32 0, i32 2
+// GPR64N32-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 16
 // GPR64N32-NEXT:    [[TMP7:%.*]] = load i64, ptr [[TMP6]], align 16
-// GPR64N32-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[X]], i32 0, i32 3
+// GPR64N32-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 24
 // GPR64N32-NEXT:    [[TMP9:%.*]] = load i64, ptr [[TMP8]], align 8
 // GPR64N32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 undef, i64 inreg [[TMP3]], i64 inreg [[TMP5]], i64 inreg [[TMP7]], i64 inreg [[TMP9]])
 // GPR64N32-NEXT:    ret void
@@ -1777,18 +1777,18 @@ void test_complex_long_double(va_list *ap) {
 // GPR64N64BE-NEXT:    store ptr [[AP]], ptr [[AP_ADDR]], align 8
 // GPR64N64BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[AP_ADDR]], align 8
 // GPR64N64BE-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 8
-// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 15
+// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 15
 // GPR64N64BE-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = call ptr @llvm.ptrmask.p0.i64(ptr [[TMP1]], i64 -16)
 // GPR64N64BE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR_ALIGNED]], i64 32
 // GPR64N64BE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64BE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 16 [[X]], ptr align 16 [[ARGP_CUR_ALIGNED]], i64 32, i1 false)
-// GPR64N64BE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64BE-NEXT:    [[TMP3:%.*]] = load i64, ptr [[TMP2]], align 16
-// GPR64N64BE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64BE-NEXT:    [[TMP5:%.*]] = load i64, ptr [[TMP4]], align 8
-// GPR64N64BE-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[X]], i32 0, i32 2
+// GPR64N64BE-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 16
 // GPR64N64BE-NEXT:    [[TMP7:%.*]] = load i64, ptr [[TMP6]], align 16
-// GPR64N64BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[X]], i32 0, i32 3
+// GPR64N64BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 24
 // GPR64N64BE-NEXT:    [[TMP9:%.*]] = load i64, ptr [[TMP8]], align 8
 // GPR64N64BE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 undef, i64 inreg [[TMP3]], i64 inreg [[TMP5]], i64 inreg [[TMP7]], i64 inreg [[TMP9]])
 // GPR64N64BE-NEXT:    ret void
@@ -1801,18 +1801,18 @@ void test_complex_long_double(va_list *ap) {
 // GPR64N64LE-NEXT:    store ptr [[AP]], ptr [[AP_ADDR]], align 8
 // GPR64N64LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[AP_ADDR]], align 8
 // GPR64N64LE-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 8
-// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 15
+// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 15
 // GPR64N64LE-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = call ptr @llvm.ptrmask.p0.i64(ptr [[TMP1]], i64 -16)
 // GPR64N64LE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR_ALIGNED]], i64 32
 // GPR64N64LE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64LE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 16 [[X]], ptr align 16 [[ARGP_CUR_ALIGNED]], i64 32, i1 false)
-// GPR64N64LE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64LE-NEXT:    [[TMP3:%.*]] = load i64, ptr [[TMP2]], align 16
-// GPR64N64LE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64LE-NEXT:    [[TMP5:%.*]] = load i64, ptr [[TMP4]], align 8
-// GPR64N64LE-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[X]], i32 0, i32 2
+// GPR64N64LE-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 16
 // GPR64N64LE-NEXT:    [[TMP7:%.*]] = load i64, ptr [[TMP6]], align 16
-// GPR64N64LE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr [[X]], i32 0, i32 3
+// GPR64N64LE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 24
 // GPR64N64LE-NEXT:    [[TMP9:%.*]] = load i64, ptr [[TMP8]], align 8
 // GPR64N64LE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 undef, i64 inreg [[TMP3]], i64 inreg [[TMP5]], i64 inreg [[TMP7]], i64 inreg [[TMP9]])
 // GPR64N64LE-NEXT:    ret void
@@ -1836,13 +1836,13 @@ void test_long_double_long_double(va_list *ap) {
 // GPR32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR_ALIGNED]], i32 16
 // GPR32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 16 [[X]], ptr align 8 [[ARGP_CUR_ALIGNED]], i32 16, i1 false)
-// GPR32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 0
+// GPR32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR32-NEXT:    [[TMP3:%.*]] = load i32, ptr [[TMP2]], align 16
-// GPR32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 4
 // GPR32-NEXT:    [[TMP5:%.*]] = load i32, ptr [[TMP4]], align 4
-// GPR32-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 2
+// GPR32-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR32-NEXT:    [[TMP7:%.*]] = load i32, ptr [[TMP6]], align 8
-// GPR32-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 3
+// GPR32-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 12
 // GPR32-NEXT:    [[TMP9:%.*]] = load i32, ptr [[TMP8]], align 4
 // GPR32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 undef, i32 inreg [[TMP3]], i32 inreg [[TMP5]], i32 inreg [[TMP7]], i32 inreg [[TMP9]])
 // GPR32-NEXT:    ret void
@@ -1860,9 +1860,9 @@ void test_long_double_long_double(va_list *ap) {
 // GPR64N32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR_ALIGNED]], i32 16
 // GPR64N32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR64N32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 16 [[X]], ptr align 16 [[ARGP_CUR_ALIGNED]], i32 16, i1 false)
-// GPR64N32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR64N32-NEXT:    [[TMP3:%.*]] = load i64, ptr [[TMP2]], align 16
-// GPR64N32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR64N32-NEXT:    [[TMP5:%.*]] = load i64, ptr [[TMP4]], align 8
 // GPR64N32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 undef, i64 inreg [[TMP3]], i64 inreg [[TMP5]])
 // GPR64N32-NEXT:    ret void
@@ -1875,14 +1875,14 @@ void test_long_double_long_double(va_list *ap) {
 // GPR64N64BE-NEXT:    store ptr [[AP]], ptr [[AP_ADDR]], align 8
 // GPR64N64BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[AP_ADDR]], align 8
 // GPR64N64BE-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 8
-// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 15
+// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 15
 // GPR64N64BE-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = call ptr @llvm.ptrmask.p0.i64(ptr [[TMP1]], i64 -16)
 // GPR64N64BE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR_ALIGNED]], i64 16
 // GPR64N64BE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64BE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 16 [[X]], ptr align 16 [[ARGP_CUR_ALIGNED]], i64 16, i1 false)
-// GPR64N64BE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64BE-NEXT:    [[TMP3:%.*]] = load i64, ptr [[TMP2]], align 16
-// GPR64N64BE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64BE-NEXT:    [[TMP5:%.*]] = load i64, ptr [[TMP4]], align 8
 // GPR64N64BE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 undef, i64 inreg [[TMP3]], i64 inreg [[TMP5]])
 // GPR64N64BE-NEXT:    ret void
@@ -1895,14 +1895,14 @@ void test_long_double_long_double(va_list *ap) {
 // GPR64N64LE-NEXT:    store ptr [[AP]], ptr [[AP_ADDR]], align 8
 // GPR64N64LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[AP_ADDR]], align 8
 // GPR64N64LE-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 8
-// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 15
+// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 15
 // GPR64N64LE-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = call ptr @llvm.ptrmask.p0.i64(ptr [[TMP1]], i64 -16)
 // GPR64N64LE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR_ALIGNED]], i64 16
 // GPR64N64LE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64LE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 16 [[X]], ptr align 16 [[ARGP_CUR_ALIGNED]], i64 16, i1 false)
-// GPR64N64LE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64LE-NEXT:    [[TMP3:%.*]] = load i64, ptr [[TMP2]], align 16
-// GPR64N64LE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64LE-NEXT:    [[TMP5:%.*]] = load i64, ptr [[TMP4]], align 8
 // GPR64N64LE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 undef, i64 inreg [[TMP3]], i64 inreg [[TMP5]])
 // GPR64N64LE-NEXT:    ret void
@@ -1925,13 +1925,13 @@ void test_aligned_int(va_list *ap) {
 // GPR32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR_ALIGNED]], i32 16
 // GPR32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 16 [[X]], ptr align 8 [[ARGP_CUR_ALIGNED]], i32 16, i1 false)
-// GPR32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 0
+// GPR32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR32-NEXT:    [[TMP3:%.*]] = load i32, ptr [[TMP2]], align 16
-// GPR32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 4
 // GPR32-NEXT:    [[TMP5:%.*]] = load i32, ptr [[TMP4]], align 4
-// GPR32-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 2
+// GPR32-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR32-NEXT:    [[TMP7:%.*]] = load i32, ptr [[TMP6]], align 8
-// GPR32-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 3
+// GPR32-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 12
 // GPR32-NEXT:    [[TMP9:%.*]] = load i32, ptr [[TMP8]], align 4
 // GPR32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 undef, i32 inreg [[TMP3]], i32 inreg [[TMP5]], i32 inreg [[TMP7]], i32 inreg [[TMP9]])
 // GPR32-NEXT:    ret void
@@ -1949,9 +1949,9 @@ void test_aligned_int(va_list *ap) {
 // GPR64N32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR_ALIGNED]], i32 16
 // GPR64N32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR64N32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 16 [[X]], ptr align 16 [[ARGP_CUR_ALIGNED]], i32 16, i1 false)
-// GPR64N32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR64N32-NEXT:    [[TMP3:%.*]] = load i64, ptr [[TMP2]], align 16
-// GPR64N32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N32-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR64N32-NEXT:    [[TMP5:%.*]] = load i64, ptr [[TMP4]], align 8
 // GPR64N32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 undef, i64 inreg [[TMP3]], i64 inreg [[TMP5]])
 // GPR64N32-NEXT:    ret void
@@ -1964,14 +1964,14 @@ void test_aligned_int(va_list *ap) {
 // GPR64N64BE-NEXT:    store ptr [[AP]], ptr [[AP_ADDR]], align 8
 // GPR64N64BE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[AP_ADDR]], align 8
 // GPR64N64BE-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 8
-// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 15
+// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 15
 // GPR64N64BE-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = call ptr @llvm.ptrmask.p0.i64(ptr [[TMP1]], i64 -16)
 // GPR64N64BE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR_ALIGNED]], i64 16
 // GPR64N64BE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64BE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 16 [[X]], ptr align 16 [[ARGP_CUR_ALIGNED]], i64 16, i1 false)
-// GPR64N64BE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64BE-NEXT:    [[TMP3:%.*]] = load i64, ptr [[TMP2]], align 16
-// GPR64N64BE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64BE-NEXT:    [[TMP5:%.*]] = load i64, ptr [[TMP4]], align 8
 // GPR64N64BE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 undef, i64 inreg [[TMP3]], i64 inreg [[TMP5]])
 // GPR64N64BE-NEXT:    ret void
@@ -1984,14 +1984,14 @@ void test_aligned_int(va_list *ap) {
 // GPR64N64LE-NEXT:    store ptr [[AP]], ptr [[AP_ADDR]], align 8
 // GPR64N64LE-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[AP_ADDR]], align 8
 // GPR64N64LE-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[TMP0]], align 8
-// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 15
+// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 15
 // GPR64N64LE-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = call ptr @llvm.ptrmask.p0.i64(ptr [[TMP1]], i64 -16)
 // GPR64N64LE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR_ALIGNED]], i64 16
 // GPR64N64LE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64LE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 16 [[X]], ptr align 16 [[ARGP_CUR_ALIGNED]], i64 16, i1 false)
-// GPR64N64LE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64LE-NEXT:    [[TMP3:%.*]] = load i64, ptr [[TMP2]], align 16
-// GPR64N64LE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64LE-NEXT:    [[TMP5:%.*]] = load i64, ptr [[TMP4]], align 8
 // GPR64N64LE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 undef, i64 inreg [[TMP3]], i64 inreg [[TMP5]])
 // GPR64N64LE-NEXT:    ret void
@@ -2012,13 +2012,13 @@ void test_aligned_float(va_list *ap) {
 // GPR32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 16
 // GPR32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[X]], ptr align 4 [[ARGP_CUR]], i32 16, i1 false)
-// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 0
+// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR32-NEXT:    [[TMP2:%.*]] = load i32, ptr [[TMP1]], align 4
-// GPR32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 4
 // GPR32-NEXT:    [[TMP4:%.*]] = load i32, ptr [[TMP3]], align 4
-// GPR32-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 2
+// GPR32-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR32-NEXT:    [[TMP6:%.*]] = load i32, ptr [[TMP5]], align 4
-// GPR32-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 3
+// GPR32-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 12
 // GPR32-NEXT:    [[TMP8:%.*]] = load i32, ptr [[TMP7]], align 4
 // GPR32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 inreg [[TMP2]], i32 inreg [[TMP4]], i32 inreg [[TMP6]], i32 inreg [[TMP8]])
 // GPR32-NEXT:    ret void
@@ -2034,9 +2034,9 @@ void test_aligned_float(va_list *ap) {
 // GPR64N32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 16
 // GPR64N32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR64N32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[X]], ptr align 8 [[ARGP_CUR]], i32 16, i1 false)
-// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR64N32-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 4
-// GPR64N32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR64N32-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 4
 // GPR64N32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg [[TMP2]], i64 inreg [[TMP4]])
 // GPR64N32-NEXT:    ret void
@@ -2052,9 +2052,9 @@ void test_aligned_float(va_list *ap) {
 // GPR64N64BE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 16
 // GPR64N64BE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64BE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[X]], ptr align 8 [[ARGP_CUR]], i64 16, i1 false)
-// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64BE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 4
-// GPR64N64BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64BE-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 4
 // GPR64N64BE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg [[TMP2]], i64 inreg [[TMP4]])
 // GPR64N64BE-NEXT:    ret void
@@ -2070,9 +2070,9 @@ void test_aligned_float(va_list *ap) {
 // GPR64N64LE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 16
 // GPR64N64LE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64LE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[X]], ptr align 8 [[ARGP_CUR]], i64 16, i1 false)
-// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64LE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 4
-// GPR64N64LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64LE-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 4
 // GPR64N64LE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg [[TMP2]], i64 inreg [[TMP4]])
 // GPR64N64LE-NEXT:    ret void
@@ -2093,13 +2093,13 @@ void test_int_int_int_int(va_list *ap) {
 // GPR32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 16
 // GPR32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[X]], ptr align 4 [[ARGP_CUR]], i32 16, i1 false)
-// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 0
+// GPR32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR32-NEXT:    [[TMP2:%.*]] = load i32, ptr [[TMP1]], align 4
-// GPR32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 1
+// GPR32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 4
 // GPR32-NEXT:    [[TMP4:%.*]] = load i32, ptr [[TMP3]], align 4
-// GPR32-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 2
+// GPR32-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR32-NEXT:    [[TMP6:%.*]] = load i32, ptr [[TMP5]], align 4
-// GPR32-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw { i32, i32, i32, i32 }, ptr [[X]], i32 0, i32 3
+// GPR32-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 12
 // GPR32-NEXT:    [[TMP8:%.*]] = load i32, ptr [[TMP7]], align 4
 // GPR32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i32 inreg [[TMP2]], i32 inreg [[TMP4]], i32 inreg [[TMP6]], i32 inreg [[TMP8]])
 // GPR32-NEXT:    ret void
@@ -2115,9 +2115,9 @@ void test_int_int_int_int(va_list *ap) {
 // GPR64N32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 16
 // GPR64N32-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 4
 // GPR64N32-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[X]], ptr align 8 [[ARGP_CUR]], i32 16, i1 false)
-// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N32-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 0
 // GPR64N32-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 4
-// GPR64N32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N32-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i32 8
 // GPR64N32-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 4
 // GPR64N32-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg [[TMP2]], i64 inreg [[TMP4]])
 // GPR64N32-NEXT:    ret void
@@ -2133,9 +2133,9 @@ void test_int_int_int_int(va_list *ap) {
 // GPR64N64BE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 16
 // GPR64N64BE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64BE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[X]], ptr align 8 [[ARGP_CUR]], i64 16, i1 false)
-// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N64BE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64BE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 4
-// GPR64N64BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N64BE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64BE-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 4
 // GPR64N64BE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg [[TMP2]], i64 inreg [[TMP4]])
 // GPR64N64BE-NEXT:    ret void
@@ -2151,9 +2151,9 @@ void test_int_int_int_int(va_list *ap) {
 // GPR64N64LE-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 16
 // GPR64N64LE-NEXT:    store ptr [[ARGP_NEXT]], ptr [[TMP0]], align 8
 // GPR64N64LE-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[X]], ptr align 8 [[ARGP_CUR]], i64 16, i1 false)
-// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 0
+// GPR64N64LE-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 0
 // GPR64N64LE-NEXT:    [[TMP2:%.*]] = load i64, ptr [[TMP1]], align 4
-// GPR64N64LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw { i64, i64 }, ptr [[X]], i32 0, i32 1
+// GPR64N64LE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[X]], i64 8
 // GPR64N64LE-NEXT:    [[TMP4:%.*]] = load i64, ptr [[TMP3]], align 4
 // GPR64N64LE-NEXT:    call void (i32, ...) @sink(i32 noundef signext 0, i64 inreg [[TMP2]], i64 inreg [[TMP4]])
 // GPR64N64LE-NEXT:    ret void

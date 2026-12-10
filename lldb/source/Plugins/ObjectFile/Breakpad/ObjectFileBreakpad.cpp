@@ -139,7 +139,8 @@ bool ObjectFileBreakpad::ParseHeader() {
 void ObjectFileBreakpad::ParseSymtab(Symtab &symtab) {
   // Nothing to do for breakpad files, all information is parsed as debug info
   // which means "lldb_private::Function" objects are used, or symbols are added
-  // by the SymbolFileBreakpad::AddSymbols(...) function in the symbol file.
+  // by the SymbolFileBreakpad::AddOrModifySymbols(...) function in the symbol
+  // file.
 }
 
 void ObjectFileBreakpad::CreateSections(SectionList &unified_section_list) {

@@ -263,11 +263,12 @@ mlir::Value createIgnoredValue(mlir::OpBuilder &builder, mlir::Location loc,
 /// least a byte wide, not its power-of-two size.
 static bool isCoercionWiderThanMemory(mlir::Type origTy, mlir::Type coercedTy,
                                       const mlir::DataLayout &dl) {
-  uint64_t memoryBits = dl.getTypeSizeInBits(origTy).getFixedValue();
-  if (auto vecTy = mlir::dyn_cast<cir::VectorType>(origTy);
-      vecTy && mlir::isa<cir::BoolType>(vecTy.getElementType()))
-    memoryBits = vecTy.getBoolStorageWidth();
-  return dl.getTypeSizeInBits(coercedTy).getFixedValue() > memoryBits;
+  auto origVecTy = mlir::dyn_cast<cir::VectorType>(origTy);
+  llvm::TypeSize memoryBits = dl.getTypeSizeInBits(origTy);
+  if (origVecTy && !origVecTy.isScalable() &&
+      mlir::isa<cir::BoolType>(origVecTy.getElementType()))
+    memoryBits = llvm::TypeSize::getFixed(origVecTy.getBoolStorageWidth());
+  return llvm::TypeSize::isKnownGT(dl.getTypeSizeInBits(coercedTy), memoryBits);
 }
 
 /// Whether updateArgAttrs has anything to change: an arg that is Ignore (its
@@ -483,7 +484,8 @@ emitViewAtOffset(mlir::OpBuilder &builder, mlir::Location loc,
     auto strideVal = cir::ConstantOp::create(
         builder, loc, cir::IntAttr::get(strideTy, offset));
     createdOps.insert(strideVal);
-    view = cir::PtrStrideOp::create(builder, loc, u8PtrTy, u8Base, strideVal);
+    view = cir::PtrStrideOp::create(builder, loc, u8PtrTy, u8Base, strideVal,
+                                    /*in_bounds=*/true);
     createdOps.insert(view.getDefiningOp());
   }
   auto typedView = cir::CastOp::create(builder, loc,
@@ -620,10 +622,39 @@ emitAddrSpaceCoercion(mlir::OpBuilder &builder, mlir::Location loc,
   return cast;
 }
 
+/// Cast between the fixed-length source-language representation of an SVE
+/// vector and its scalable ABI representation, in either direction. A data
+/// vector keeps its element type. A predicate changes between its fixed i8
+/// and scalable i1 representations. Returns null for other coercions.
+static mlir::Value
+emitFixedScalableVectorCoercion(mlir::OpBuilder &builder, mlir::Location loc,
+                                mlir::Type dstTy, mlir::Value src,
+                                SmallPtrSetImpl<mlir::Operation *> &createdOps,
+                                unsigned offset) {
+  auto srcVecTy = mlir::dyn_cast<cir::VectorType>(src.getType());
+  auto dstVecTy = mlir::dyn_cast<cir::VectorType>(dstTy);
+  if (offset || !srcVecTy || !dstVecTy ||
+      srcVecTy.isScalable() == dstVecTy.isScalable())
+    return {};
+  assert(srcVecTy.isSVE() && srcVecTy.getKind() == dstVecTy.getKind() &&
+         "fixed/scalable coercion must be between SVE vectors of the same "
+         "kind");
+  // The type verifier enforces element type restrictions for predicate vectors.
+  assert((srcVecTy.getKind() == cir::VectorAbiKind::SVEPredicate ||
+          srcVecTy.getElementType() == dstVecTy.getElementType()) &&
+         "fixed/scalable SVE data coercion must keep the element type");
+
+  auto cast =
+      cir::CastOp::create(builder, loc, dstTy, cir::CastKind::bitcast, src);
+  createdOps.insert(cast);
+  return cast;
+}
+
 /// Coerce \p src to type \p dstTy by going through memory and load the whole
 /// coerced value back out.  Builds on emitCoercionToMemory, adding the final
 /// load of the destination-typed view.  A pointer that only changes address
-/// space is cast instead.
+/// space or a vector that changes between fixed and scalable form is cast
+/// instead.
 mlir::Value emitCoercion(mlir::OpBuilder &builder, mlir::Location loc,
                          mlir::Type dstTy, mlir::Value src,
                          mlir::Block *slotBlock, const mlir::DataLayout &dl,
@@ -631,6 +662,9 @@ mlir::Value emitCoercion(mlir::OpBuilder &builder, mlir::Location loc,
                          unsigned offset) {
   if (mlir::Value cast =
           emitAddrSpaceCoercion(builder, loc, dstTy, src, createdOps, offset))
+    return cast;
+  if (mlir::Value cast = emitFixedScalableVectorCoercion(
+          builder, loc, dstTy, src, createdOps, offset))
     return cast;
 
   mlir::Value dstSlot = emitCoercionToMemory(builder, loc, dstTy, src,
@@ -940,8 +974,8 @@ replaceUsesFromSlot(mlir::OpBuilder &builder, mlir::Location loc,
 /// the uses of \p val outside \p createdOps at the result with
 /// replaceUsesFromSlot.  A direct \p offset lands on the coerced side, so the
 /// view of \p origTy starts at the slot.  A pointer that only changes address
-/// space is cast instead.  The coercion's operations are added to
-/// \p createdOps.
+/// space is cast instead.  We also insert a cast for fixed/scalable SVE
+/// vectors conversions.  The coercion's operations are added to \p createdOps.
 static mlir::LogicalResult
 emitCoercionAndReplaceUses(mlir::OpBuilder &builder, mlir::Location loc,
                            mlir::Type origTy, mlir::Value src, mlir::Value val,
@@ -950,6 +984,11 @@ emitCoercionAndReplaceUses(mlir::OpBuilder &builder, mlir::Location loc,
                            unsigned offset) {
   if (mlir::Value cast = emitAddrSpaceCoercion(builder, loc, origTy, src,
                                                createdOps, offset)) {
+    val.replaceAllUsesExcept(cast, createdOps);
+    return mlir::success();
+  }
+  if (mlir::Value cast = emitFixedScalableVectorCoercion(
+          builder, loc, origTy, src, createdOps, offset)) {
     val.replaceAllUsesExcept(cast, createdOps);
     return mlir::success();
   }
@@ -1689,11 +1728,8 @@ static void prependIndirectCallee(cir::CallOp call,
   cir::FuncType calleeFnTy = getIndirectCalleeType(call);
   assert((calleeFnTy.isVarArg() || numEllipsisArgs == 0) &&
          "only a variadic callee takes arguments through an ellipsis");
-  auto newPtrTy = cir::PointerType::get(
-      cir::FuncType::get(paramTypes, retTy, calleeFnTy.isVarArg()));
-  if (calleePtr.getType() != newPtrTy)
-    calleePtr = cir::CastOp::create(builder, call.getLoc(), newPtrTy,
-                                    cir::CastKind::bitcast, calleePtr);
+  calleePtr = CIRBaseBuilderTy(builder).createPtrBitcast(
+      calleePtr, cir::FuncType::get(paramTypes, retTy, calleeFnTy.isVarArg()));
   args.insert(args.begin(), calleePtr);
 }
 
@@ -2817,7 +2853,8 @@ mlir::Value buildSlotAddrAndAdvance(CIRBaseBuilderTy &b, mlir::Location loc,
   uint64_t stride =
       llvm::alignTo(dl.getTypeAllocSize(resultTy).getFixedValue(), slotSize);
   mlir::Value next =
-      b.createPtrStride(loc, bytePtr, b.getSignedInt(loc, stride, 32));
+      b.createPtrStride(loc, bytePtr, b.getSignedInt(loc, stride, 32),
+                        cir::PtrOffsetFlags::InBounds);
   b.createStore(loc, b.createBitcast(next, cur.getType()), valist);
   return bytePtr;
 }
@@ -3037,7 +3074,8 @@ mlir::Value CIRABIRewriteContext::roundPointerUpToAlignment(
   assert(llvm::isPowerOf2_64(align) &&
          "mask rounding needs a power-of-two alignment");
   mlir::Value bumped =
-      b.createPtrStride(loc, bytePtr, b.getSignedInt(loc, align - 1, 32));
+      b.createPtrStride(loc, bytePtr, b.getSignedInt(loc, align - 1, 32),
+                        cir::PtrOffsetFlags::InBounds);
   std::optional<uint64_t> indexWidth =
       dl.getTypeIndexBitwidth(bytePtr.getType());
   assert(indexWidth && "a pointer in the argument area has an index width");
