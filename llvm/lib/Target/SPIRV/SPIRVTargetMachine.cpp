@@ -296,9 +296,7 @@ void SPIRVPassConfig::addISelPrepare() {
   addPass(createSPIRVCBufferAccessLegacyPass());
   addPass(createSPIRVPushConstantAccessLegacyPass(&TM));
   if (TM.getSubtargetImpl()->isShader())
-    addPass(createSPIRVLowerByteAddressBufferLegacyPass(
-        TM.getSubtargetImpl()->canUseUntypedPointers(
-            SPIRV::StorageClass::StorageBuffer)));
+    addPass(createSPIRVLowerByteAddressBufferLegacyPass(&TM));
   addPass(createSPIRVEmitIntrinsicsPass(TM));
   if (TM.getSubtargetImpl()->isLogicalSPIRV())
     addPass(createSPIRVLegalizePointerCastPass(&TM));

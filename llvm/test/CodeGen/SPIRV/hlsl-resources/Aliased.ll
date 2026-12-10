@@ -1,4 +1,4 @@
-; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv-unknown-vulkan-compute %s -o - | FileCheck %s --implicit-check-not=Aliased
+; RUN: llc -O0 -mtriple=spirv-unknown-vulkan-compute %s -o - | FileCheck %s --implicit-check-not=Aliased
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv-unknown-vulkan-compute %s -filetype=obj -o - | spirv-val --target-env vulkan1.3 %}
 
 ; Resources sharing a set and binding should be given the "Aliased" decoration

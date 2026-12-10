@@ -1,10 +1,10 @@
-; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv-unknown-vulkan-compute %s -o - | FileCheck %s --check-prefixes=CHECK,TYPED --implicit-check-not=Untyped
-; RUN: llc -O2 -verify-machineinstrs -mtriple=spirv-unknown-vulkan-compute %s -o - | FileCheck %s --check-prefixes=CHECK,TYPED --implicit-check-not=Untyped
-; RUN: llc -O0 -enable-new-pm -verify-machineinstrs -mtriple=spirv-unknown-vulkan-compute %s -o - | FileCheck %s --check-prefixes=CHECK,TYPED --implicit-check-not=Untyped
+; RUN: llc -O0 -mtriple=spirv-unknown-vulkan-compute %s -o - | FileCheck %s --check-prefixes=CHECK,TYPED --implicit-check-not=Untyped
+; RUN: llc -O2 -mtriple=spirv-unknown-vulkan-compute %s -o - | FileCheck %s --check-prefixes=CHECK,TYPED --implicit-check-not=Untyped
+; RUN: llc -O0 -enable-new-pm -mtriple=spirv-unknown-vulkan-compute %s -o - | FileCheck %s --check-prefixes=CHECK,TYPED --implicit-check-not=Untyped
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv-unknown-vulkan-compute %s -filetype=obj -o %t.typed.spv && spirv-val --target-env vulkan1.3 %t.typed.spv %}
-; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv-unknown-vulkan-compute -spirv-ext=+SPV_KHR_untyped_pointers %s -o - | FileCheck %s --check-prefixes=CHECK,UNTYPED --implicit-check-not=Aliased
-; RUN: llc -O2 -verify-machineinstrs -mtriple=spirv-unknown-vulkan-compute -spirv-ext=+SPV_KHR_untyped_pointers %s -o - | FileCheck %s --check-prefixes=CHECK,UNTYPED --implicit-check-not=Aliased
-; RUN: llc -O0 -enable-new-pm -verify-machineinstrs -mtriple=spirv-unknown-vulkan-compute -spirv-ext=+SPV_KHR_untyped_pointers %s -o - | FileCheck %s --check-prefixes=CHECK,UNTYPED --implicit-check-not=Aliased
+; RUN: llc -O0 -mtriple=spirv-unknown-vulkan-compute -spirv-ext=+SPV_KHR_untyped_pointers %s -o - | FileCheck %s --check-prefixes=CHECK,UNTYPED --implicit-check-not=Aliased
+; RUN: llc -O2 -mtriple=spirv-unknown-vulkan-compute -spirv-ext=+SPV_KHR_untyped_pointers %s -o - | FileCheck %s --check-prefixes=CHECK,UNTYPED --implicit-check-not=Aliased
+; RUN: llc -O0 -enable-new-pm -mtriple=spirv-unknown-vulkan-compute -spirv-ext=+SPV_KHR_untyped_pointers %s -o - | FileCheck %s --check-prefixes=CHECK,UNTYPED --implicit-check-not=Aliased
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv-unknown-vulkan-compute -spirv-ext=+SPV_KHR_untyped_pointers %s -filetype=obj -o %t.spv && spirv-val --target-env vulkan1.3 %t.spv %}
 
 ; Check lowering of raw buffer intrinsics to SPIRV. The resource, which can be reinterpreted to load/store

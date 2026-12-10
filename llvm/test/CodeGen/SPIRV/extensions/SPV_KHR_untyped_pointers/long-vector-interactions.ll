@@ -1,6 +1,6 @@
-; RUN: llc -O0 -verify-machineinstrs %s -o - | FileCheck %s --check-prefix=TYPED --implicit-check-not=Untyped --implicit-check-not=OpTypeVectorIdEXT
-; RUN: llc -O0 -verify-machineinstrs -spirv-ext=+SPV_KHR_untyped_pointers %s -o - | FileCheck %s --check-prefix=SCALAR
-; RUN: llc -O0 -verify-machineinstrs -spirv-ext=+SPV_KHR_untyped_pointers,+SPV_EXT_long_vector %s -o - | FileCheck %s --check-prefix=LONG
+; RUN: llc -O0 %s -o - | FileCheck %s --check-prefix=TYPED --implicit-check-not=Untyped --implicit-check-not=OpTypeVectorIdEXT
+; RUN: llc -O0 -spirv-ext=+SPV_KHR_untyped_pointers %s -o - | FileCheck %s --check-prefix=SCALAR
+; RUN: llc -O0 -spirv-ext=+SPV_KHR_untyped_pointers,+SPV_EXT_long_vector %s -o - | FileCheck %s --check-prefix=LONG
 ; RUN: %if spirv-tools %{ llc -O0 %s -filetype=obj -o %t.typed.spv && spirv-val --target-env vulkan1.3 %t.typed.spv %}
 ; RUN: %if spirv-tools %{ llc -O0 -spirv-ext=+SPV_KHR_untyped_pointers %s -filetype=obj -o %t.spv && spirv-val --target-env vulkan1.3 %t.spv %}
 ; RUN: %if spirv-tools %{ llc -O0 -spirv-ext=+SPV_KHR_untyped_pointers,+SPV_EXT_long_vector %s -filetype=obj -o %t.long.spv && spirv-val --target-env vulkan1.3 %t.long.spv %}

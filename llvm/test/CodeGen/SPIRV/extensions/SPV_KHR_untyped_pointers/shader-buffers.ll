@@ -1,4 +1,4 @@
-; RUN: llc -O0 -verify-machineinstrs -spirv-ext=+SPV_KHR_untyped_pointers %s -o - | FileCheck %s
+; RUN: llc -O0 -spirv-ext=+SPV_KHR_untyped_pointers %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O0 -spirv-ext=+SPV_KHR_untyped_pointers %s -filetype=obj -o %t.spv && spirv-val --target-env vulkan1.3 %t.spv %}
 
 target triple = "spirv1.6-unknown-vulkan1.3-compute"

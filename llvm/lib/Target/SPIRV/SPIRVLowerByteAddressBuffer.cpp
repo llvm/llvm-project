@@ -1,5 +1,4 @@
-//===- SPIRVLowerByteAddressBuffer.cpp - Lower raw buffer accesses
-//-----------===//
+//===- SPIRVLowerByteAddressBuffer.cpp - Lower raw buffer accesses --------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -10,16 +9,18 @@
 // Lower typed raw-buffer accesses to load/stores. If SPIRV untyped pointers are
 // supported, emit them directly at the specified byte offset with appropriate
 // alignment.
-// When untyped pointers aren't supported, for some load/store,
-// create an alias of the resource treating it as a runtime-sized array of
-// the given type. For now, scalarize vector types, although if we do analysis
-// of the byte offset and it's divisible by the vector size, we could use
-// an array of vectors.
+//
+// When untyped pointers aren't supported, for some load/store, create an alias
+// of the resource treating it as a runtime-sized array of the given type. For
+// now, scalarize vector types, although if we do analysis of the byte offset
+// and it's divisible by the vector size, we could use an array of vectors.
 //
 //===----------------------------------------------------------------------===//
 
 #include "MCTargetDesc/SPIRVBaseInfo.h"
 #include "SPIRV.h"
+#include "SPIRVSubtarget.h"
+#include "SPIRVTargetMachine.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/InstIterator.h"
@@ -157,23 +158,28 @@ public:
 };
 } // namespace
 
+static bool useUntypedPointers(const SPIRVTargetMachine &TM) {
+  return TM.getSubtargetImpl()->canUseUntypedPointers(
+      SPIRV::StorageClass::StorageBuffer);
+}
+
 PreservedAnalyses
 SPIRVLowerByteAddressBufferPass::run(Module &M, ModuleAnalysisManager &) {
-  return LowerByteAddressBuffer(M, UseUntypedPointers).run()
+  return LowerByteAddressBuffer(M, useUntypedPointers(TM)).run()
              ? PreservedAnalyses::none()
              : PreservedAnalyses::all();
 }
 
 namespace {
 class SPIRVLowerByteAddressBufferLegacy : public ModulePass {
-  bool UseUntypedPointers;
+  const SPIRVTargetMachine *TM = nullptr;
 
 public:
   static char ID;
-  SPIRVLowerByteAddressBufferLegacy(bool UseUntypedPointers = false)
-      : ModulePass(ID), UseUntypedPointers(UseUntypedPointers) {}
+  SPIRVLowerByteAddressBufferLegacy(const SPIRVTargetMachine *TM = nullptr)
+      : ModulePass(ID), TM(TM) {}
   bool runOnModule(Module &M) override {
-    return LowerByteAddressBuffer(M, UseUntypedPointers).run();
+    return LowerByteAddressBuffer(M, useUntypedPointers(*TM)).run();
   }
 };
 char SPIRVLowerByteAddressBufferLegacy::ID = 0;
@@ -182,7 +188,7 @@ char SPIRVLowerByteAddressBufferLegacy::ID = 0;
 INITIALIZE_PASS(SPIRVLowerByteAddressBufferLegacy, DEBUG_TYPE,
                 "SPIRV Lower ByteAddressBuffer", false, false)
 
-ModulePass *
-llvm::createSPIRVLowerByteAddressBufferLegacyPass(bool UseUntypedPointers) {
-  return new SPIRVLowerByteAddressBufferLegacy(UseUntypedPointers);
+ModulePass *llvm::createSPIRVLowerByteAddressBufferLegacyPass(
+    const SPIRVTargetMachine *TM) {
+  return new SPIRVLowerByteAddressBufferLegacy(TM);
 }

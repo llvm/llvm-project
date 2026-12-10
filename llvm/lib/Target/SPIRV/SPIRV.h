@@ -96,16 +96,16 @@ ModulePass *createSPIRVLegalizeResourceBindingPass();
 
 class SPIRVLowerByteAddressBufferPass
     : public RequiredPassInfoMixin<SPIRVLowerByteAddressBufferPass> {
-  bool UseUntypedPointers;
+  const SPIRVTargetMachine &TM;
 
 public:
-  explicit SPIRVLowerByteAddressBufferPass(bool UseUntypedPointers = false)
-      : UseUntypedPointers(UseUntypedPointers) {}
+  explicit SPIRVLowerByteAddressBufferPass(const SPIRVTargetMachine &TM)
+      : TM(TM) {}
   PreservedAnalyses run(Module &M, ModuleAnalysisManager &AM);
 };
 
 ModulePass *
-createSPIRVLowerByteAddressBufferLegacyPass(bool UseUntypedPointers = false);
+createSPIRVLowerByteAddressBufferLegacyPass(const SPIRVTargetMachine *TM);
 
 class SPIRVLegalizeZeroSizeArraysPass
     : public RequiredPassInfoMixin<SPIRVLegalizeZeroSizeArraysPass> {
