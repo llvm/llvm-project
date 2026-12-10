@@ -227,6 +227,65 @@ inline StringRef getInstrProfNameSeparator() { return "\01"; }
 /// instrumentation
 LLVM_ABI bool isGPUProfTarget(const Module &M);
 
+/// The target-dependent capabilities that profile instrumentation lowering
+/// depends on, derived once from the target triple. Generic lowering code
+/// queries these rather than testing for individual targets.
+struct InstrProfTargetPolicy {
+  /// A profiling runtime library can be linked in. Without one there is
+  /// nothing to reference from the runtime hook, no atexit to flush from and
+  /// no filesystem to write to, so the runtime hook and the profile filename
+  /// variable are not emitted, and value profiling, timestamps and runtime
+  /// counter relocation are unavailable and their instrumentation is dropped.
+  /// Temporal profiling, which relies on timestamps, is rejected.
+  bool HasRuntime = true;
+
+  /// Counter updates must be atomic irrespective of the profile options,
+  /// because the instrumented code can run concurrently on several CPUs.
+  /// Counter promotion therefore never applies: it only acts on non-atomic
+  /// counter updates. Single-byte coverage stores are exempt: their only
+  /// transition, from 0xFF to 0, is idempotent, so a racing store cannot lose
+  /// an update.
+  bool RequiresAtomicCounterUpdate = false;
+
+  /// Instrumentation sampling is usable. Sampling keeps its sampling counter
+  /// in thread-local storage.
+  bool SupportsSampling = true;
+
+  /// Lowered profile globals may be placed in COMDAT groups.
+  bool SupportsProfileComdat = true;
+
+  /// MC/DC test vector bitmaps can be lowered. The bitmap update is a
+  /// non-atomic byte-wide read-modify-write in its own section.
+  bool SupportsMCDC = true;
+
+  /// Data records may refer to their counters with a label difference, which
+  /// requires a PC-relative data relocation. Otherwise a data record holds the
+  /// absolute address of its counters.
+  bool SupportsRelativeProfileDataPointers = true;
+
+  /// Counters must carry debug info so the backend can describe their type.
+  bool RequiresCounterDebugInfo = false;
+
+  /// Counters must be externally visible so that the loader can bind them.
+  bool RequiresExternalCounterLinkage = false;
+
+  /// Profile metadata that is only read back out of the object file -- data
+  /// records, coverage function records and the profile version variable --
+  /// must have local linkage.
+  bool RequiresLocalProfileMetadata = false;
+
+  /// Section to place counters in, overriding the object-format default.
+  /// Empty means use the default. Zero- and non-zero-initialized counters are
+  /// separate because a SHT_NOBITS section cannot carry an initializer.
+  /// Profile correlation is not supported with an override, since the
+  /// correlators look for the counters in the default counter section.
+  StringRef ZeroInitCounterSection;
+  StringRef NonZeroInitCounterSection;
+
+  LLVM_ABI static InstrProfTargetPolicy get(const Triple &T);
+  LLVM_ABI static InstrProfTargetPolicy get(const Module &M);
+};
+
 /// Please use getIRPGOObjectName for LLVM IR instrumentation. This function is
 /// for front-end (Clang, etc) instrumentation.
 /// Return the modified name for function \c F suitable to be

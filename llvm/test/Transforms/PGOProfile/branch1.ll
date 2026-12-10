@@ -1,5 +1,7 @@
 ; RUN: opt < %s -passes=pgo-instr-gen -S | FileCheck %s --check-prefix=GEN --check-prefix=GEN-COMDAT
 ; RUN: opt < %s -mtriple=x86_64-apple-darwin -passes=pgo-instr-gen -S | FileCheck %s --check-prefix=GEN --check-prefix=GEN-DARWIN-LINKONCE
+; RUN: opt < %s -mtriple=bpf -passes=pgo-instr-gen -S | FileCheck %s --check-prefixes=GEN,GEN-BPF
+; RUN: opt < %s -mtriple=bpf -passes=pgo-instr-gen,globaldce -S | FileCheck %s --check-prefix=GEN-BPF
 
 ; RUN: llvm-profdata merge %S/Inputs/branch1.proftext -o %t.profdata
 ; RUN: llvm-profdata merge %S/Inputs/branch1_large_count.proftext -o %t.l.profdata
@@ -15,7 +17,10 @@ target triple = "x86_64-unknown-linux-gnu"
 
 ; GEN-COMDAT: $__llvm_profile_raw_version = comdat any
 ; GEN-COMDAT: @__llvm_profile_raw_version = hidden constant i64 {{[0-9]+}}, comdat
+; GEN-COMDAT-NOT: @llvm.compiler.used
 ; GEN-LINKONCE: @__llvm_profile_raw_version = linkonce constant i64 {{[0-9]+}}
+; GEN-BPF: @__llvm_profile_raw_version = internal constant i64 {{[0-9]+}}{{$}}
+; GEN-BPF: @llvm.compiler.used = appending global [1 x ptr] [ptr @__llvm_profile_raw_version]
 ; GEN: @__profn_test_br_1 = private constant [9 x i8] c"test_br_1"
 
 define i32 @test_br_1(i32 %i) {
