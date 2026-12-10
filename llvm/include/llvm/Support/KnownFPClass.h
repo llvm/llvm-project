@@ -312,16 +312,15 @@ public:
   LLVM_ABI static KnownFPClass applyOutputDenormalMode(const KnownFPClass &Src,
                                                        DenormalMode Mode);
 
-  KnownFPClass intersectWith(const KnownFPClass &RHS) const {
-    return KnownFPClass(KnownFPMask | RHS.KnownFPMask);
-  }
-
-  KnownFPClass unionWith(const KnownFPClass &RHS) const {
-    return KnownFPClass(KnownFPMask & RHS.KnownFPMask);
-  }
-
+  /// The value may be any class possible in either this or RHS.
   KnownFPClass &operator|=(const KnownFPClass &RHS) {
     KnownFPMask |= RHS.KnownFPMask;
+    return *this;
+  }
+
+  /// The value must be a class possible in both this and RHS.
+  KnownFPClass &operator&=(const KnownFPClass &RHS) {
+    KnownFPMask &= RHS.KnownFPMask;
     return *this;
   }
 
@@ -680,6 +679,16 @@ inline KnownFPClass operator|(KnownFPClass LHS, const KnownFPClass &RHS) {
 
 inline KnownFPClass operator|(const KnownFPClass &LHS, KnownFPClass &&RHS) {
   RHS |= LHS;
+  return std::move(RHS);
+}
+
+inline KnownFPClass operator&(KnownFPClass LHS, const KnownFPClass &RHS) {
+  LHS &= RHS;
+  return LHS;
+}
+
+inline KnownFPClass operator&(const KnownFPClass &LHS, KnownFPClass &&RHS) {
+  RHS &= LHS;
   return std::move(RHS);
 }
 
