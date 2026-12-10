@@ -280,9 +280,21 @@ MemDepResult MemoryDependenceResults::getPointerDependencyFrom(
 MemDepResult
 MemoryDependenceResults::getInvariantGroupPointerDependency(LoadInst *LI,
                                                             BasicBlock *BB) {
-
-  if (!LI->hasMetadata(LLVMContext::MD_invariant_group))
+  Instruction *ClosestDependency = getInvariantGroupDependencyInst(LI);
+  if (!ClosestDependency)
     return MemDepResult::getUnknown();
+  if (ClosestDependency->getParent() == BB)
+    return MemDepResult::getDef(ClosestDependency);
+  // Def(U) can't be returned here because it is non-local. If local
+  // dependency won't be found then return nonLocal counting that the
+  // user will call getNonLocalPointerDependency, which recomputes it.
+  return MemDepResult::getNonLocal();
+}
+
+Instruction *
+MemoryDependenceResults::getInvariantGroupDependencyInst(LoadInst *LI) {
+  if (!LI->hasMetadata(LLVMContext::MD_invariant_group))
+    return nullptr;
 
   // Take the ptr operand after all casts and geps 0. This way we can search
   // cast graph down only.
@@ -293,18 +305,11 @@ MemoryDependenceResults::getInvariantGroupPointerDependency(LoadInst *LI,
   // FIXME: this could be fixed by filtering instructions from outside
   // of current function.
   if (isa<Constant>(LoadOperand))
-    return MemDepResult::getUnknown();
+    return nullptr;
 
   Instruction *ClosestDependency = nullptr;
   // Order of instructions in uses list is unpredictible. In order to always
   // get the same result, we will look for the closest dominance.
-  auto GetClosestDependency = [this](Instruction *Best, Instruction *Other) {
-    assert(Other && "Must call it with not null instruction");
-    if (Best == nullptr || DT.dominates(Best, Other))
-      return Other;
-    return Best;
-  };
-
   for (const Use &Us : LoadOperand->uses()) {
     auto *U = dyn_cast<Instruction>(Us.getUser());
     if (!U || U == LI || !DT.dominates(U, LI))
@@ -316,23 +321,12 @@ MemoryDependenceResults::getInvariantGroupPointerDependency(LoadInst *LI,
     if ((isa<LoadInst>(U) ||
          (isa<StoreInst>(U) &&
           cast<StoreInst>(U)->getPointerOperand() == LoadOperand)) &&
-        U->hasMetadata(LLVMContext::MD_invariant_group))
-      ClosestDependency = GetClosestDependency(ClosestDependency, U);
+        U->hasMetadata(LLVMContext::MD_invariant_group) &&
+        (!ClosestDependency || DT.dominates(ClosestDependency, U)))
+      ClosestDependency = U;
   }
 
-  if (!ClosestDependency)
-    return MemDepResult::getUnknown();
-  if (ClosestDependency->getParent() == BB)
-    return MemDepResult::getDef(ClosestDependency);
-  // Def(U) can't be returned here because it is non-local. If local
-  // dependency won't be found then return nonLocal counting that the
-  // user will call getNonLocalPointerDependency, which will return cached
-  // result.
-  NonLocalDefsCache.try_emplace(
-      LI, NonLocalDepResult(ClosestDependency->getParent(),
-                            MemDepResult::getDef(ClosestDependency), nullptr));
-  ReverseNonLocalDefsCache[ClosestDependency].insert(LI);
-  return MemDepResult::getNonLocal();
+  return ClosestDependency;
 }
 
 MemDepResult MemoryDependenceResults::getSimplePointerDependencyFrom(
@@ -813,15 +807,11 @@ void MemoryDependenceResults::getNonLocalPointerDependency(
   assert(Loc.Ptr->getType()->isPointerTy() &&
          "Can't get pointer deps of a non-pointer!");
   Result.clear();
-  {
-    // Check if there is cached Def with invariant.group.
-    auto NonLocalDefIt = NonLocalDefsCache.find(QueryInst);
-    if (NonLocalDefIt != NonLocalDefsCache.end()) {
-      Result.push_back(NonLocalDefIt->second);
-      RemoveFromReverseMap<const Value *>(
-          ReverseNonLocalDefsCache, NonLocalDefIt->second.getResult().getInst(),
-          QueryInst);
-      NonLocalDefsCache.erase(NonLocalDefIt);
+  if (auto *LI = dyn_cast<LoadInst>(QueryInst)) {
+    Instruction *Dep = getInvariantGroupDependencyInst(LI);
+    if (Dep && Dep->getParent() != FromBB) {
+      Result.push_back(NonLocalDepResult(Dep->getParent(),
+                                         MemDepResult::getDef(Dep), nullptr));
       return;
     }
   }
@@ -924,8 +914,8 @@ MemDepResult MemoryDependenceResults::getNonLocalInfoForBlock(
   }
 
   // Scan the block for the dependency.
-  MemDepResult Dep = getPointerDependencyFrom(Loc, isLoad, ScanPos, BB,
-                                              QueryInst, nullptr, BatchAA);
+  MemDepResult Dep = getSimplePointerDependencyFrom(
+      Loc, isLoad, ScanPos, BB, QueryInst, nullptr, BatchAA);
 
   // Don't cache results for invariant load.
   if (isInvariantLoad)
@@ -1451,30 +1441,9 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
   return true;
 }
 
-/// If P exists in CachedNonLocalPointerInfo or NonLocalDefsCache, remove it.
+/// If P exists in CachedNonLocalPointerInfo, remove it.
 void MemoryDependenceResults::removeCachedNonLocalPointerDependencies(
     ValueIsLoadPair P) {
-
-  // Most of the time this cache is empty.
-  if (!NonLocalDefsCache.empty()) {
-    auto it = NonLocalDefsCache.find(P.getPointer());
-    if (it != NonLocalDefsCache.end()) {
-      RemoveFromReverseMap(ReverseNonLocalDefsCache,
-                           it->second.getResult().getInst(), P.getPointer());
-      NonLocalDefsCache.erase(it);
-    }
-
-    if (auto *I = dyn_cast<Instruction>(P.getPointer())) {
-      auto toRemoveIt = ReverseNonLocalDefsCache.find(I);
-      if (toRemoveIt != ReverseNonLocalDefsCache.end()) {
-        for (const auto *Entry : toRemoveIt->second) {
-          [[maybe_unused]] bool Removed = NonLocalDefsCache.erase(Entry);
-          assert(Removed && "Reverse non-local def map out of sync?");
-        }
-        ReverseNonLocalDefsCache.erase(toRemoveIt);
-      }
-    }
-  }
 
   CachedNonLocalPointerInfo::iterator It = NonLocalPointerDeps.find(P);
   if (It == NonLocalPointerDeps.end())
@@ -1545,27 +1514,6 @@ void MemoryDependenceResults::removeInstruction(Instruction *RemInst) {
   if (RemInst->getType()->isPointerTy()) {
     removeCachedNonLocalPointerDependencies(ValueIsLoadPair(RemInst, false));
     removeCachedNonLocalPointerDependencies(ValueIsLoadPair(RemInst, true));
-  } else {
-    // Otherwise, if the instructions is in the map directly, it must be a load.
-    // Remove it.
-    auto toRemoveIt = NonLocalDefsCache.find(RemInst);
-    if (toRemoveIt != NonLocalDefsCache.end()) {
-      assert(isa<LoadInst>(RemInst) &&
-             "only load instructions should be added directly");
-      Instruction *DepV = toRemoveIt->second.getResult().getInst();
-      RemoveFromReverseMap<const Value *>(ReverseNonLocalDefsCache, DepV,
-                                          RemInst);
-      NonLocalDefsCache.erase(toRemoveIt);
-    }
-  }
-
-  auto ReverseNonLocalDefIt = ReverseNonLocalDefsCache.find(RemInst);
-  if (ReverseNonLocalDefIt != ReverseNonLocalDefsCache.end()) {
-    for (const Value *QueryInst : ReverseNonLocalDefIt->second) {
-      [[maybe_unused]] bool Removed = NonLocalDefsCache.erase(QueryInst);
-      assert(Removed && "Reverse non-local def map out of sync?");
-    }
-    ReverseNonLocalDefsCache.erase(ReverseNonLocalDefIt);
   }
 
   // Loop over all of the things that depend on the instruction we're removing.

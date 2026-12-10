@@ -137,7 +137,8 @@ static bool isSupportedType(mlir::Type ty, const DataLayout &dl,
     assert(!cir::MissingFeatures::addressSpace());
     return true;
   }
-  if (isa<cir::VoidType, cir::BoolType, cir::MFloat8Type>(ty))
+  if (isa<cir::VoidType, cir::BoolType, cir::MFloat8Type, cir::SveCountType>(
+          ty))
     return true;
   // Every CIR floating-point type carries the semantics the classifier
   // switches on, so all of them are handled.
@@ -288,6 +289,9 @@ static mlir::Type abiTypeToCIR(const llvm::abi::Type *ty, MLIRContext *ctx) {
       .Case([&](const llvm::abi::FloatType *fltTy) {
         return cir::getFloatingPointType(*fltTy->getSemantics(), ctx);
       })
+      .Case([&](const llvm::abi::SveCountType *) {
+        return cir::SveCountType::get(ctx);
+      })
       .Case([&](const llvm::abi::PointerType *ptrTy) {
         auto voidTy = cir::VoidType::get(ctx);
         if (unsigned as = ptrTy->getAddrSpace())
@@ -401,6 +405,10 @@ static const llvm::abi::Type *mapCIRType(mlir::Type type,
       })
       .Case([&](cir::MFloat8Type) {
         return tb.getOpaqueFloat8Type(
+            llvm::Align(cirDL.getTypeLanguageAlignment(type)));
+      })
+      .Case([&](cir::SveCountType) {
+        return tb.getSveCountType(
             llvm::Align(cirDL.getTypeLanguageAlignment(type)));
       })
       .Case([&](cir::ComplexType complexTy) {
@@ -802,7 +810,8 @@ CIRABIClassifierCommon::classifySignature(
 
   auto reject = [&](mlir::Type t) -> bool {
     auto vecTy = dyn_cast<cir::VectorType>(t);
-    if (vecTy && vecTy.isScalable() && !targetSupportsScalableVectors()) {
+    if (((vecTy && vecTy.isScalable()) || isa<cir::SveCountType>(t)) &&
+        !targetSupportsScalableVectors()) {
       emitError() << "scalable vector type " << t
                   << " is not supported by the target";
       return true;
@@ -874,6 +883,8 @@ CIRABIClassifierCommon::classifySignature(
 
 /// FIXME: Implement proper support for other calling conventions.
 llvm::CallingConv::ID cir::convertCallingConv(cir::CallingConv cc) {
+  if (cc == cir::CallingConv::PreserveNone)
+    return llvm::CallingConv::PreserveNone;
   if (cc == cir::CallingConv::AMDGPUKernel)
     return llvm::CallingConv::AMDGPU_KERNEL;
   if (cc == cir::CallingConv::SpirKernel)
@@ -943,13 +954,12 @@ CIRABIClassifierCommon::classifyIndirectCall(cir::CIRCallOpInterface call) {
   cir::FuncType funcTy = getIndirectCalleeType(call);
   const llvm::abi::TargetInfo &targetInfo =
       getTargetInfo(call->getParentOfType<cir::FuncOp>());
-  // An indirect callee is an ordinary function pointer, so it uses the C
-  // convention.
+  llvm::CallingConv::ID callConv = convertCallingConv(call.getCallingConv());
   if (call.getNumArgOperands() > funcTy.getNumInputs())
-    return classifyVariadicCall(call, funcTy, targetInfo, llvm::CallingConv::C);
-  return classifySignature(
-      funcTy.getReturnType(), funcTy.getInputs(), requiredArgs(funcTy),
-      targetInfo, llvm::CallingConv::C, [&]() { return call->emitOpError(); });
+    return classifyVariadicCall(call, funcTy, targetInfo, callConv);
+  return classifySignature(funcTy.getReturnType(), funcTy.getInputs(),
+                           requiredArgs(funcTy), targetInfo, callConv,
+                           [&]() { return call->emitOpError(); });
 }
 
 /// Record on \p fc whether \p returnType is CIR's void.  classifySignature

@@ -169,6 +169,14 @@ parser.add_argument(
     help="Specify the C/C++ standard.",
 )
 
+parser.add_argument(
+    "--test-target-triple",
+    metavar="test_target_triple",
+    dest="test_target_triple",
+    required=False,
+    help="Specify the LLDB test triple.",
+)
+
 
 args = parser.parse_args(args=sys.argv[1:])
 
@@ -311,6 +319,7 @@ class Builder(object):
         self.obj_ext = obj_ext
         self.lib_paths = args.libs_dir
         self.std = args.std
+        self.test_target_triple = args.test_target_triple
         assert (
             not args.objc_gnustep or args.objc_gnustep_dir
         ), "--objc-gnustep specified without path to libobjc2"
@@ -791,6 +800,9 @@ class GccBuilder(Builder):
         if self.std:
             args.append("-std={0}".format(self.std))
 
+        if self.test_target_triple and self.toolchain_type == "clang":
+            args.append("--target={0}".format(self.test_target_triple))
+
         args.extend(["-o", obj])
         args.append(source)
 
@@ -837,6 +849,9 @@ class GccBuilder(Builder):
                 )
         elif self.sysroot:
             args.extend(["--sysroot", self.sysroot])
+
+        if self.test_target_triple and self.toolchain_type == "clang":
+            args.append("--target={0}".format(self.test_target_triple))
 
         return ("linking", self._obj_file_names(), self._exe_file_name(), None, args)
 

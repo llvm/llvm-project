@@ -648,45 +648,43 @@ e:
 define i32 @loop_bz_h(ptr %p, i32 %n) {
 ; LA64-LABEL: loop_bz_h:
 ; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    move $a2, $zero
+; LA64-NEXT:    move $a2, $a0
+; LA64-NEXT:    move $a0, $zero
 ; LA64-NEXT:    addi.w $a1, $a1, 0
 ; LA64-NEXT:    .p2align 4, , 16
 ; LA64-NEXT:  .LBB21_1: # %loop
 ; LA64-NEXT:    # =>This Inner Loop Header: Depth=1
-; LA64-NEXT:    vld $vr0, $a0, 0
+; LA64-NEXT:    vld $vr0, $a2, 0
 ; LA64-NEXT:    vsetanyeqz.h $fcc0, $vr0
 ; LA64-NEXT:    bcnez $fcc0, .LBB21_4
 ; LA64-NEXT:  # %bb.2: # %next
 ; LA64-NEXT:    # in Loop: Header=BB21_1 Depth=1
-; LA64-NEXT:    addi.w $a2, $a2, 1
-; LA64-NEXT:    addi.d $a0, $a0, 16
-; LA64-NEXT:    bltu $a2, $a1, .LBB21_1
+; LA64-NEXT:    addi.w $a0, $a0, 1
+; LA64-NEXT:    addi.d $a2, $a2, 16
+; LA64-NEXT:    bltu $a0, $a1, .LBB21_1
 ; LA64-NEXT:  # %bb.3: # %done
 ; LA64-NEXT:    addi.w $a0, $zero, -1
-; LA64-NEXT:    ret
 ; LA64-NEXT:  .LBB21_4: # %found
-; LA64-NEXT:    move $a0, $a2
 ; LA64-NEXT:    ret
 ;
 ; LA32-LABEL: loop_bz_h:
 ; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    move $a2, $zero
+; LA32-NEXT:    move $a2, $a0
+; LA32-NEXT:    move $a0, $zero
 ; LA32-NEXT:    .p2align 4, , 16
 ; LA32-NEXT:  .LBB21_1: # %loop
 ; LA32-NEXT:    # =>This Inner Loop Header: Depth=1
-; LA32-NEXT:    vld $vr0, $a0, 0
+; LA32-NEXT:    vld $vr0, $a2, 0
 ; LA32-NEXT:    vsetanyeqz.h $fcc0, $vr0
 ; LA32-NEXT:    bcnez $fcc0, .LBB21_4
 ; LA32-NEXT:  # %bb.2: # %next
 ; LA32-NEXT:    # in Loop: Header=BB21_1 Depth=1
-; LA32-NEXT:    addi.w $a2, $a2, 1
-; LA32-NEXT:    addi.w $a0, $a0, 16
-; LA32-NEXT:    bltu $a2, $a1, .LBB21_1
+; LA32-NEXT:    addi.w $a0, $a0, 1
+; LA32-NEXT:    addi.w $a2, $a2, 16
+; LA32-NEXT:    bltu $a0, $a1, .LBB21_1
 ; LA32-NEXT:  # %bb.3: # %done
 ; LA32-NEXT:    addi.w $a0, $zero, -1
-; LA32-NEXT:    ret
 ; LA32-NEXT:  .LBB21_4: # %found
-; LA32-NEXT:    move $a0, $a2
 ; LA32-NEXT:    ret
 entry:
   br label %loop
