@@ -13,6 +13,7 @@
 #include "lldb/Interpreter/CommandInterpreter.h"
 #include "lldb/Interpreter/CommandReturnObject.h"
 #include "lldb/Protocol/MCP/Protocol.h"
+#include "lldb/Target/Target.h"
 #include "lldb/Utility/FileSpec.h"
 #include "lldb/Utility/UriParser.h"
 #include "llvm/ADT/StringRef.h"
@@ -90,6 +91,14 @@ CommandTool::Call(const lldb_protocol::mcp::ToolArguments &args) {
 
   if (!debugger_sp)
     return createStringError("no debugger found");
+
+  TargetAPIMutex api_lock;
+  std::unique_lock<TargetAPIMutex> guard;
+  if (TargetSP target_sp =
+          debugger_sp->GetCommandInterpreter().GetSelectedTarget()) {
+    api_lock = TargetAPIMutex(target_sp->GetAPIMutex());
+    guard = std::unique_lock<TargetAPIMutex>(api_lock);
+  }
 
   // FIXME: Disallow certain commands and their aliases.
   CommandReturnObject result(/*colors=*/false);

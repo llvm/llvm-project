@@ -20,6 +20,8 @@
 #include "lldb/Host/FileSystem.h"
 #include "lldb/Host/HostInfo.h"
 #include "lldb/Host/Socket.h"
+#include "lldb/Interpreter/CommandInterpreter.h"
+#include "lldb/Interpreter/CommandObject.h"
 #include "lldb/Protocol/MCP/MCPError.h"
 #include "lldb/Target/Platform.h"
 #include "lldb/Target/Target.h"
@@ -36,6 +38,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace llvm;
@@ -87,6 +90,19 @@ public:
     return target_sp;
   }
 };
+
+/// Tries the API mutex from another thread, since a recursive mutex never
+/// refuses its owner.
+bool IsAPIMutexLocked(const TargetSP &target_sp) {
+  bool locked = false;
+  std::thread([&] {
+    TargetAPIMutex api_lock = target_sp->GetAPIMutex();
+    locked = !api_lock.try_lock();
+    if (!locked)
+      api_lock.unlock();
+  }).join();
+  return locked;
+}
 
 void ExpectUnsupportedURI(Expected<ReadResourceResult> result) {
   ASSERT_FALSE(static_cast<bool>(result));
@@ -336,6 +352,36 @@ TEST_F(MCPPluginTest, CommandToolSchema) {
   ASSERT_NE(obj, nullptr);
   EXPECT_EQ(obj->getString("type"), "object");
   EXPECT_NE(obj->getObject("properties"), nullptr);
+}
+
+TEST_F(MCPPluginTest, CommandToolHoldsTargetAPIMutex) {
+  struct Probe {
+    TargetSP target_sp;
+    bool locked_during_call = false;
+  };
+  Probe probe{CreateTarget()};
+  CommandInterpreter &interpreter = m_debugger_sp->GetCommandInterpreter();
+  ASSERT_EQ(interpreter.GetSelectedTarget(), probe.target_sp);
+
+  // An override callback runs before the command can lock the API mutex
+  // itself.
+  CommandObject *command = interpreter.GetCommandObject("version");
+  ASSERT_NE(command, nullptr);
+  command->SetOverrideCallback(
+      [](void *baton, const char **) {
+        Probe &probe = *static_cast<Probe *>(baton);
+        probe.locked_during_call = IsAPIMutexLocked(probe.target_sp);
+        return true;
+      },
+      &probe);
+
+  CommandTool tool("command", "Run an lldb command.");
+  ToolArguments args = json::Value(
+      json::Object{{"debugger", std::to_string(m_debugger_sp->GetID())},
+                   {"command", "version"}});
+  ASSERT_THAT_EXPECTED(tool.Call(args), Succeeded());
+  EXPECT_TRUE(probe.locked_during_call);
+  EXPECT_FALSE(IsAPIMutexLocked(probe.target_sp));
 }
 
 //===----------------------------------------------------------------------===//
