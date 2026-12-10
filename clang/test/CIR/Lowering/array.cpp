@@ -51,10 +51,10 @@ void func() {
 // CHECK-NEXT: %[[ARR_ALLOCA:.*]] = alloca [10 x i32], align 16
 // CHECK-NEXT: %[[INIT:.*]] = alloca i32, align 4
 // CHECK-NEXT: %[[INIT_2:.*]] = alloca i32, align 4
-// CHECK-NEXT: %[[ELE_PTR:.*]] = getelementptr inbounds [10 x i32], ptr %[[ARR_ALLOCA]], i64 0, i64 0
+// CHECK-NEXT: %[[ELE_PTR:.*]] = getelementptr inbounds i8, ptr %[[ARR_ALLOCA]], i64 0
 // CHECK-NEXT: %[[TMP:.*]] = load i32, ptr %[[ELE_PTR]], align 16
 // CHECK-NEXT: store i32 %[[TMP]], ptr %[[INIT]], align 4
-// CHECK-NEXT: %[[ELE_PTR:.*]] = getelementptr inbounds [10 x i32], ptr %[[ARR_ALLOCA]], i64 0, i64 1
+// CHECK-NEXT: %[[ELE_PTR:.*]] = getelementptr inbounds i8, ptr %[[ARR_ALLOCA]], i64 4
 // CHECK-NEXT: %[[TMP:.*]] = load i32, ptr %[[ELE_PTR]], align 4
 // CHECK-NEXT: store i32 %[[TMP]], ptr %[[INIT_2]], align 4
 
@@ -82,8 +82,8 @@ void func4() {
 // CHECK:  %[[ARR_ALLOCA:.*]] = alloca [2 x [1 x i32]], align 4
 // CHECK:  %[[INIT:.*]] = alloca i32, align 4
 // CHECK:  call void @llvm.memcpy{{.*}}(ptr align 4 %[[ARR_ALLOCA]], ptr align 4 @[[FUNC4_ARR]], i64 8, i1 false)
-// CHECK:  %[[ARR_1:.*]] = getelementptr inbounds [2 x [1 x i32]], ptr %[[ARR_ALLOCA]], i64 0, i64 1
-// CHECK:  %[[ELE_PTR:.*]] = getelementptr inbounds [1 x i32], ptr %[[ARR_1]], i64 0, i64 0
+// CHECK:  %[[ARR_1:.*]] = getelementptr inbounds i8, ptr %[[ARR_ALLOCA]], i64 4
+// CHECK:  %[[ELE_PTR:.*]] = getelementptr inbounds i8, ptr %[[ARR_1]], i64 0
 // CHECK:  %[[TMP:.*]] = load i32, ptr %[[ELE_PTR]], align 4
 // CHECK:  store i32 %[[TMP]], ptr %[[INIT]], align 4
 
@@ -103,10 +103,10 @@ void func6() {
 // CHECK:  %[[VAR:.*]] = alloca i32, align 4
 // CHECK:  %[[ARR:.*]] = alloca [2 x i32], align 4
 // CHECK:  store i32 4, ptr %[[VAR]], align 4
-// CHECK:  %[[ELE_0:.*]] = getelementptr i32, ptr %[[ARR]], i32 0
+// CHECK:  %[[ELE_0:.*]] = getelementptr i8, ptr %[[ARR]], i64 0
 // CHECK:  %[[TMP:.*]] = load i32, ptr %[[VAR]], align 4
 // CHECK:  store i32 %[[TMP]], ptr %[[ELE_0]], align 4
-// CHECK:  %[[ELE_1:.*]] = getelementptr inbounds i32, ptr %[[ELE_0]], i64 1
+// CHECK:  %[[ELE_1:.*]] = getelementptr inbounds i8, ptr %[[ELE_0]], i64 4
 // CHECK:  store i32 5, ptr %[[ELE_1]], align 4
 
 void func7() {

@@ -394,9 +394,17 @@ void ScheduleDAGInstrs::addVRegDefDeps(SUnit *SU, unsigned OperIdx) {
           KillLaneMask &= ~getLaneMaskForMO(OtherMO);
     }
 
-    // Clear undef flag, we'll re-add it later once we know which subregister
-    // Def is first.
+    // Clear the undef flag. It is restored later once the first subregister def
+    // is known. Only this header operand is cleared, because the flags of later
+    // operands are still read above. Register pressure tracking also reads the
+    // defs inside a bundle, which this walk never visits, so clear them here.
     MO.setIsUndef(false);
+    if (MI->isBundle()) {
+      MachineBasicBlock::instr_iterator It = MI->getIterator();
+      for (MachineInstr &BundledMI :
+           make_range(std::next(It), getBundleEnd(It)))
+        BundledMI.setRegisterDefReadUndef(Reg, /*IsUndef=*/false);
+    }
   } else {
     DefLaneMask = LaneBitmask::getAll();
     KillLaneMask = LaneBitmask::getAll();

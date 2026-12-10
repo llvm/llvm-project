@@ -144,7 +144,6 @@ define void @store_align4(ptr %p, double %d) {
 ; MIPS2-LABEL: store_align4:
 ; MIPS2:       # %bb.0:
 ; MIPS2-NEXT:    mtc1 $6, $f0
-; MIPS2-NEXT:    nop
 ; MIPS2-NEXT:    mtc1 $7, $f1
 ; MIPS2-NEXT:    nop
 ; MIPS2-NEXT:    swc1 $f1, 4($4)
@@ -194,7 +193,6 @@ define void @store_align8(ptr %p, double %d) {
 ; MIPS2-LABEL: store_align8:
 ; MIPS2:       # %bb.0:
 ; MIPS2-NEXT:    mtc1 $6, $f0
-; MIPS2-NEXT:    nop
 ; MIPS2-NEXT:    mtc1 $7, $f1
 ; MIPS2-NEXT:    jr $ra
 ; MIPS2-NEXT:    sdc1 $f0, 0($4)
@@ -229,7 +227,6 @@ define void @store_align2(ptr %p, double %d) {
 ; MIPS2-NEXT:    addiu $sp, $sp, -8
 ; MIPS2-NEXT:    .cfi_def_cfa_offset 8
 ; MIPS2-NEXT:    mtc1 $6, $f0
-; MIPS2-NEXT:    nop
 ; MIPS2-NEXT:    mtc1 $7, $f1
 ; MIPS2-NEXT:    nop
 ; MIPS2-NEXT:    sdc1 $f0, 0($sp)

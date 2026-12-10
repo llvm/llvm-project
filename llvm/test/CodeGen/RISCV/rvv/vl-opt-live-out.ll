@@ -4,21 +4,21 @@
 define i32 @loop_live_out(ptr %p, i64 %n) {
 ; CHECK-LABEL: loop_live_out:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    mv a2, a0
+; CHECK-NEXT:    mv a3, a0
 ; CHECK-NEXT:  .LBB0_1: # %loop
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    vsetvli a3, a1, e32, m2, ta, ma
-; CHECK-NEXT:    vle32.v v8, (a2)
+; CHECK-NEXT:    vsetvli a2, a1, e32, m2, ta, ma
+; CHECK-NEXT:    vle32.v v8, (a3)
 ; CHECK-NEXT:    vadd.vi v8, v8, 1
-; CHECK-NEXT:    sub a1, a1, a3
-; CHECK-NEXT:    slli a4, a3, 2
-; CHECK-NEXT:    vse32.v v8, (a2)
-; CHECK-NEXT:    add a2, a0, a4
+; CHECK-NEXT:    sub a1, a1, a2
+; CHECK-NEXT:    slli a4, a2, 2
+; CHECK-NEXT:    vse32.v v8, (a3)
+; CHECK-NEXT:    add a3, a0, a4
 ; CHECK-NEXT:    bnez a1, .LBB0_1
 ; CHECK-NEXT:  # %bb.2: # %exit
-; CHECK-NEXT:    addi a3, a3, -1
+; CHECK-NEXT:    addi a2, a2, -1
 ; CHECK-NEXT:    vsetivli zero, 1, e32, m2, ta, ma
-; CHECK-NEXT:    vslidedown.vx v8, v8, a3
+; CHECK-NEXT:    vslidedown.vx v8, v8, a2
 ; CHECK-NEXT:    vmv.x.s a0, v8
 ; CHECK-NEXT:    ret
 entry:

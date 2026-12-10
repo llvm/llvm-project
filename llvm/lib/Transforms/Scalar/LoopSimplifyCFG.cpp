@@ -512,9 +512,15 @@ private:
       for (auto *Succ : successors(BB))
         if (Succ != TheOnlySucc) {
           DeadSuccessors.insert(Succ);
-          // If our successor lies in a different loop, we don't want to remove
-          // the one-input Phi because it is a LCSSA Phi.
-          bool PreserveLCSSAPhi = !L.contains(Succ);
+          // If another predecessor needs an LCSSA PHI node, preserve it.
+          bool PreserveLCSSAPhi =
+              any_of(predecessors(Succ), [&](BasicBlock *Pred) {
+                if (Pred == BB)
+                  return false;
+
+                Loop *PredLoop = LI.getLoopFor(Pred);
+                return PredLoop && !PredLoop->contains(Succ);
+              });
           Succ->removePredecessor(BB, PreserveLCSSAPhi);
           if (MSSAU)
             MSSAU->removeEdge(BB, Succ);
@@ -525,9 +531,8 @@ private:
       // If TheOnlySucc was BB's successor more than once, after transform it
       // will be its successor only once. Remove redundant inputs from
       // TheOnlySucc's Phis.
-      bool PreserveLCSSAPhi = !L.contains(TheOnlySucc);
       for (unsigned Dup = 1; Dup < TheOnlySuccDuplicates; ++Dup)
-        TheOnlySucc->removePredecessor(BB, PreserveLCSSAPhi);
+        TheOnlySucc->removePredecessor(BB);
       if (MSSAU && TheOnlySuccDuplicates > 1)
         MSSAU->removeDuplicatePhiEdgesBetween(BB, TheOnlySucc);
 
