@@ -579,11 +579,7 @@ namespace std {
     class Allocator {};
 
   public:
-#if __cplusplus >= 201103L
-    basic_string() : basic_string(Allocator()) {}
-#else
     basic_string();
-#endif
     explicit basic_string(const Allocator &alloc);
     basic_string(size_type count, CharT ch,
                  const Allocator &alloc = Allocator());
