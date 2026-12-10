@@ -318,6 +318,17 @@ struct LLVMTypeRestorer {
     return false;
   }
 
+  bool isPushConstantBlock(const MachineInstr &MI) const {
+    if (!hasDecoration(MI, SPIRV::Decoration::Block))
+      return false;
+    for (const MachineInstr &Use :
+         MRI.use_nodbg_instructions(MI.getOperand(0).getReg()))
+      if (Use.getOpcode() == SPIRV::OpTypePointer &&
+          Use.getOperand(1).getImm() == SPIRV::StorageClass::PushConstant)
+        return true;
+    return false;
+  }
+
   // Matches the decorations ExplicitLayoutRequired makes the registry emit.
   bool hasExplicitLayout(const MachineInstr &MI) const {
     return hasDecoration(MI, SPIRV::Decoration::Offset) ||
@@ -466,16 +477,22 @@ struct LLVMTypeRestorer {
         }
       }
       std::optional<bool> Packed = isPacked(MI, Elems);
-      // Type lookups never reach Block structs: buffer blocks wrap their
-      // element in StructType::create and push constant blocks are rekeyed by
-      // their vkbuffer handle.
+      // Buffer blocks wrap their element in StructType::create, so type
+      // lookups never reach them. Push constant blocks keep the IR struct.
+      bool IsPushConstant = isPushConstantBlock(MI);
       Type *STy = nullptr;
-      if (!hasDecoration(MI, SPIRV::Decoration::Block)) {
+      if (IsPushConstant || !hasDecoration(MI, SPIRV::Decoration::Block)) {
         if (StructType *Named = getNamedStruct(MI, Elems.size()))
           STy = Named;
         else if (Packed)
           STy = StructType::get(Ctx, Elems, *Packed);
       }
+      // The push constant block has a vkbuffer key and takes no type key.
+      if (IsPushConstant)
+        return TargetExtType::get(
+            Ctx, "spirv.PushConstant",
+            STy ? STy
+                : StructType::create(Ctx, Elems, "", Packed.value_or(true)));
       // Distinct OpTypeStructs may share members, keep their keys apart.
       if (!STy || !StructTypes.insert({STy, hasExplicitLayout(MI)}).second)
         STy = StructType::create(Ctx, Elems, "", Packed.value_or(true));
@@ -582,6 +599,32 @@ void SPIRVGlobalRegistry::restoreFromMIR(const MachineFunction &MF) {
     case SPIRV::OpTypeDeviceEvent:
       add(SPIRV::irhandle_event(), MI);
       break;
+    // The vkbuffer key replaces the type key, as add keeps one key per MI.
+    case SPIRV::OpTypeStruct:
+      if (auto *PushConstantTy = dyn_cast<TargetExtType>(Ty))
+        add(SPIRV::irhandle_vkbuffer(PushConstantTy->getTypeParameter(0),
+                                     SPIRV::StorageClass::PushConstant,
+                                     /*IsWriteable=*/false),
+            MI);
+      else
+        addTypeKey(Ty, Restorer.hasExplicitLayout(*MI), MI, MF);
+      break;
+    case SPIRV::OpTypePointer: {
+      const MachineInstr *Block =
+          MF.getRegInfo().getVRegDef(MI->getOperand(2).getReg());
+      auto *BlockTy =
+          dyn_cast<StructType>(cast<TypedPointerType>(Ty)->getElementType());
+      if (BlockTy && BlockTy->getNumElements() == 1 &&
+          Restorer.hasDecoration(*Block, SPIRV::Decoration::Block))
+        add(SPIRV::irhandle_vkbuffer(
+                BlockTy->getElementType(0), getPointerStorageClass(MI),
+                !Restorer.hasDecoration(*Block,
+                                        SPIRV::Decoration::NonWritable)),
+            MI);
+      else
+        addTypeKey(Ty, Restorer.hasExplicitLayout(*MI), MI, MF);
+      break;
+    }
     default:
       addTypeKey(Ty, Restorer.hasExplicitLayout(*MI), MI, MF);
     }

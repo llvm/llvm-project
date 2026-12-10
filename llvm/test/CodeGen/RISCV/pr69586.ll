@@ -46,31 +46,31 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    addi a2, a0, 512
 ; NOREMAT-NEXT:    vle32.v v10, (a2)
 ; NOREMAT-NEXT:    addi a2, a0, 1024
-; NOREMAT-NEXT:    vle32.v v12, (a2)
 ; NOREMAT-NEXT:    vle32.v v14, (a2)
+; NOREMAT-NEXT:    vle32.v v12, (a2)
 ; NOREMAT-NEXT:    addi a2, a0, 1536
-; NOREMAT-NEXT:    vle32.v v16, (a2)
 ; NOREMAT-NEXT:    vle32.v v18, (a2)
+; NOREMAT-NEXT:    vle32.v v16, (a2)
 ; NOREMAT-NEXT:    li a2, 1
 ; NOREMAT-NEXT:    slli a2, a2, 11
 ; NOREMAT-NEXT:    sd a2, 224(sp) # 8-byte Folded Spill
 ; NOREMAT-NEXT:    add a2, a0, a2
-; NOREMAT-NEXT:    vle32.v v20, (a2)
 ; NOREMAT-NEXT:    vle32.v v22, (a2)
-; NOREMAT-NEXT:    li a3, 5
-; NOREMAT-NEXT:    slli a2, a3, 9
-; NOREMAT-NEXT:    sd a2, 216(sp) # 8-byte Folded Spill
-; NOREMAT-NEXT:    add a2, a0, a2
-; NOREMAT-NEXT:    vle32.v v24, (a2)
-; NOREMAT-NEXT:    vle32.v v26, (a2)
+; NOREMAT-NEXT:    vle32.v v20, (a2)
+; NOREMAT-NEXT:    li a2, 5
+; NOREMAT-NEXT:    slli a3, a2, 9
+; NOREMAT-NEXT:    sd a3, 216(sp) # 8-byte Folded Spill
+; NOREMAT-NEXT:    add a3, a0, a3
+; NOREMAT-NEXT:    vle32.v v24, (a3)
+; NOREMAT-NEXT:    vle32.v v26, (a3)
 ; NOREMAT-NEXT:    li a4, 3
-; NOREMAT-NEXT:    slli a2, a4, 10
-; NOREMAT-NEXT:    sd a2, 208(sp) # 8-byte Folded Spill
-; NOREMAT-NEXT:    add a2, a0, a2
-; NOREMAT-NEXT:    vle32.v v28, (a2)
-; NOREMAT-NEXT:    vle32.v v30, (a2)
-; NOREMAT-NEXT:    li a2, 7
-; NOREMAT-NEXT:    slli a5, a2, 9
+; NOREMAT-NEXT:    slli a3, a4, 10
+; NOREMAT-NEXT:    sd a3, 208(sp) # 8-byte Folded Spill
+; NOREMAT-NEXT:    add a3, a0, a3
+; NOREMAT-NEXT:    vle32.v v28, (a3)
+; NOREMAT-NEXT:    vle32.v v30, (a3)
+; NOREMAT-NEXT:    li a3, 7
+; NOREMAT-NEXT:    slli a5, a3, 9
 ; NOREMAT-NEXT:    sd a5, 200(sp) # 8-byte Folded Spill
 ; NOREMAT-NEXT:    add a5, a0, a5
 ; NOREMAT-NEXT:    vle32.v v6, (a5)
@@ -122,19 +122,19 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    slli a5, a3, 10
+; NOREMAT-NEXT:    slli a5, a2, 10
 ; NOREMAT-NEXT:    sd a5, 184(sp) # 8-byte Folded Spill
 ; NOREMAT-NEXT:    add a5, a0, a5
 ; NOREMAT-NEXT:    vle32.v v6, (a5)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a6, 184
+; NOREMAT-NEXT:    li a6, 182
 ; NOREMAT-NEXT:    mul a1, a1, a6
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; NOREMAT-NEXT:    vle32.v v6, (a5)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a5, 182
+; NOREMAT-NEXT:    li a5, 184
 ; NOREMAT-NEXT:    mul a1, a1, a5
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
@@ -145,14 +145,14 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    add a5, a0, a5
 ; NOREMAT-NEXT:    vle32.v v6, (a5)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a6, 180
+; NOREMAT-NEXT:    li a6, 178
 ; NOREMAT-NEXT:    mul a1, a1, a6
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; NOREMAT-NEXT:    vle32.v v6, (a5)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a5, 178
+; NOREMAT-NEXT:    li a5, 180
 ; NOREMAT-NEXT:    mul a1, a1, a5
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
@@ -162,20 +162,20 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    add a4, a0, a4
 ; NOREMAT-NEXT:    vle32.v v6, (a4)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a5, 176
+; NOREMAT-NEXT:    li a5, 174
 ; NOREMAT-NEXT:    mul a1, a1, a5
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; NOREMAT-NEXT:    vle32.v v6, (a4)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a4, 174
+; NOREMAT-NEXT:    li a4, 176
 ; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    li t4, 13
-; NOREMAT-NEXT:    slli a4, t4, 9
+; NOREMAT-NEXT:    li t5, 13
+; NOREMAT-NEXT:    slli a4, t5, 9
 ; NOREMAT-NEXT:    sd a4, 160(sp) # 8-byte Folded Spill
 ; NOREMAT-NEXT:    add a4, a0, a4
 ; NOREMAT-NEXT:    vle32.v v6, (a4)
@@ -192,7 +192,7 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    slli a4, a2, 10
+; NOREMAT-NEXT:    slli a4, a3, 10
 ; NOREMAT-NEXT:    sd a4, 152(sp) # 8-byte Folded Spill
 ; NOREMAT-NEXT:    add a4, a0, a4
 ; NOREMAT-NEXT:    vle32.v v6, (a4)
@@ -268,14 +268,14 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    add a4, a0, a4
 ; NOREMAT-NEXT:    vle32.v v6, (a4)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a5, 152
+; NOREMAT-NEXT:    li a5, 150
 ; NOREMAT-NEXT:    mul a1, a1, a5
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; NOREMAT-NEXT:    vle32.v v6, (a4)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a4, 150
+; NOREMAT-NEXT:    li a4, 152
 ; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
@@ -287,577 +287,576 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    add a4, a0, a4
 ; NOREMAT-NEXT:    vle32.v v6, (a4)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a7, 148
+; NOREMAT-NEXT:    li a7, 146
 ; NOREMAT-NEXT:    mul a1, a1, a7
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; NOREMAT-NEXT:    vle32.v v6, (a4)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a4, 146
+; NOREMAT-NEXT:    li a4, 148
 ; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    slli a3, a3, 11
-; NOREMAT-NEXT:    sd a3, 112(sp) # 8-byte Folded Spill
-; NOREMAT-NEXT:    add a3, a0, a3
-; NOREMAT-NEXT:    vle32.v v6, (a3)
+; NOREMAT-NEXT:    slli a2, a2, 11
+; NOREMAT-NEXT:    sd a2, 112(sp) # 8-byte Folded Spill
+; NOREMAT-NEXT:    add a2, a0, a2
+; NOREMAT-NEXT:    vle32.v v6, (a2)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a4, 144
+; NOREMAT-NEXT:    li a4, 142
 ; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a3)
+; NOREMAT-NEXT:    vle32.v v6, (a2)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 142
-; NOREMAT-NEXT:    mul a1, a1, a3
+; NOREMAT-NEXT:    li a2, 144
+; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; NOREMAT-NEXT:    li s4, 21
-; NOREMAT-NEXT:    slli a3, s4, 9
-; NOREMAT-NEXT:    sd a3, 104(sp) # 8-byte Folded Spill
-; NOREMAT-NEXT:    add a3, a0, a3
-; NOREMAT-NEXT:    vle32.v v6, (a3)
+; NOREMAT-NEXT:    slli a2, s4, 9
+; NOREMAT-NEXT:    sd a2, 104(sp) # 8-byte Folded Spill
+; NOREMAT-NEXT:    add a2, a0, a2
+; NOREMAT-NEXT:    vle32.v v6, (a2)
 ; NOREMAT-NEXT:    csrr a1, vlenb
 ; NOREMAT-NEXT:    li a4, 140
 ; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a3)
+; NOREMAT-NEXT:    vle32.v v6, (a2)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 138
-; NOREMAT-NEXT:    mul a1, a1, a3
+; NOREMAT-NEXT:    li a2, 138
+; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    slli a3, s2, 10
-; NOREMAT-NEXT:    sd a3, 96(sp) # 8-byte Folded Spill
-; NOREMAT-NEXT:    add a3, a0, a3
-; NOREMAT-NEXT:    vle32.v v6, (a3)
+; NOREMAT-NEXT:    slli a2, s2, 10
+; NOREMAT-NEXT:    sd a2, 96(sp) # 8-byte Folded Spill
+; NOREMAT-NEXT:    add a2, a0, a2
+; NOREMAT-NEXT:    vle32.v v6, (a2)
 ; NOREMAT-NEXT:    csrr a1, vlenb
 ; NOREMAT-NEXT:    li a4, 136
 ; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a3)
+; NOREMAT-NEXT:    vle32.v v6, (a2)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 134
-; NOREMAT-NEXT:    mul a1, a1, a3
+; NOREMAT-NEXT:    li a2, 134
+; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; NOREMAT-NEXT:    li s1, 23
-; NOREMAT-NEXT:    slli a3, s1, 9
-; NOREMAT-NEXT:    sd a3, 88(sp) # 8-byte Folded Spill
-; NOREMAT-NEXT:    add a3, a0, a3
-; NOREMAT-NEXT:    vle32.v v6, (a3)
+; NOREMAT-NEXT:    slli a2, s1, 9
+; NOREMAT-NEXT:    sd a2, 88(sp) # 8-byte Folded Spill
+; NOREMAT-NEXT:    add a2, a0, a2
+; NOREMAT-NEXT:    vle32.v v6, (a2)
 ; NOREMAT-NEXT:    csrr a1, vlenb
 ; NOREMAT-NEXT:    li a4, 132
 ; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a3)
+; NOREMAT-NEXT:    vle32.v v6, (a2)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 130
-; NOREMAT-NEXT:    mul a1, a1, a3
+; NOREMAT-NEXT:    li a2, 130
+; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    lui a3, 3
-; NOREMAT-NEXT:    add a3, a0, a3
-; NOREMAT-NEXT:    vle32.v v6, (a3)
+; NOREMAT-NEXT:    lui a2, 3
+; NOREMAT-NEXT:    add a2, a0, a2
+; NOREMAT-NEXT:    vle32.v v6, (a2)
 ; NOREMAT-NEXT:    csrr a1, vlenb
 ; NOREMAT-NEXT:    li a4, 126
 ; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a3)
+; NOREMAT-NEXT:    vle32.v v6, (a2)
 ; NOREMAT-NEXT:    csrr a1, vlenb
 ; NOREMAT-NEXT:    slli a1, a1, 7
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; NOREMAT-NEXT:    li t6, 25
-; NOREMAT-NEXT:    slli a3, t6, 9
-; NOREMAT-NEXT:    sd a3, 80(sp) # 8-byte Folded Spill
-; NOREMAT-NEXT:    add a3, a0, a3
-; NOREMAT-NEXT:    vle32.v v6, (a3)
+; NOREMAT-NEXT:    slli a2, t6, 9
+; NOREMAT-NEXT:    sd a2, 80(sp) # 8-byte Folded Spill
+; NOREMAT-NEXT:    add a2, a0, a2
+; NOREMAT-NEXT:    vle32.v v6, (a2)
 ; NOREMAT-NEXT:    csrr a1, vlenb
 ; NOREMAT-NEXT:    li a4, 124
 ; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a3)
+; NOREMAT-NEXT:    vle32.v v6, (a2)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 122
-; NOREMAT-NEXT:    mul a1, a1, a3
+; NOREMAT-NEXT:    li a2, 122
+; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    slli a3, t4, 10
-; NOREMAT-NEXT:    sd a3, 72(sp) # 8-byte Folded Spill
-; NOREMAT-NEXT:    add a3, a0, a3
-; NOREMAT-NEXT:    vle32.v v6, (a3)
+; NOREMAT-NEXT:    slli a2, t5, 10
+; NOREMAT-NEXT:    sd a2, 72(sp) # 8-byte Folded Spill
+; NOREMAT-NEXT:    add a2, a0, a2
+; NOREMAT-NEXT:    vle32.v v6, (a2)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a4, 120
+; NOREMAT-NEXT:    li a4, 118
 ; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a3)
+; NOREMAT-NEXT:    vle32.v v6, (a2)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 118
-; NOREMAT-NEXT:    mul a1, a1, a3
+; NOREMAT-NEXT:    li a2, 120
+; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    li t3, 27
-; NOREMAT-NEXT:    slli a3, t3, 9
-; NOREMAT-NEXT:    sd a3, 64(sp) # 8-byte Folded Spill
-; NOREMAT-NEXT:    add a3, a0, a3
-; NOREMAT-NEXT:    vle32.v v6, (a3)
+; NOREMAT-NEXT:    li a2, 27
+; NOREMAT-NEXT:    slli a4, a2, 9
+; NOREMAT-NEXT:    sd a4, 64(sp) # 8-byte Folded Spill
+; NOREMAT-NEXT:    add a4, a0, a4
+; NOREMAT-NEXT:    vle32.v v6, (a4)
+; NOREMAT-NEXT:    csrr a1, vlenb
+; NOREMAT-NEXT:    li a7, 114
+; NOREMAT-NEXT:    mul a1, a1, a7
+; NOREMAT-NEXT:    add a1, sp, a1
+; NOREMAT-NEXT:    addi a1, a1, 240
+; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
+; NOREMAT-NEXT:    vle32.v v6, (a4)
 ; NOREMAT-NEXT:    csrr a1, vlenb
 ; NOREMAT-NEXT:    li a4, 116
 ; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
+; NOREMAT-NEXT:    slli a3, a3, 11
+; NOREMAT-NEXT:    sd a3, 56(sp) # 8-byte Folded Spill
+; NOREMAT-NEXT:    add a3, a0, a3
 ; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 114
-; NOREMAT-NEXT:    mul a1, a1, a3
+; NOREMAT-NEXT:    li a4, 110
+; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    slli a2, a2, 11
-; NOREMAT-NEXT:    sd a2, 56(sp) # 8-byte Folded Spill
-; NOREMAT-NEXT:    add a2, a0, a2
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
 ; NOREMAT-NEXT:    li a3, 112
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    li t0, 29
+; NOREMAT-NEXT:    slli a3, t0, 9
+; NOREMAT-NEXT:    sd a3, 48(sp) # 8-byte Folded Spill
+; NOREMAT-NEXT:    add a3, a0, a3
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 110
-; NOREMAT-NEXT:    mul a1, a1, a2
+; NOREMAT-NEXT:    li a4, 108
+; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    li t1, 29
-; NOREMAT-NEXT:    slli a2, t1, 9
-; NOREMAT-NEXT:    sd a2, 48(sp) # 8-byte Folded Spill
-; NOREMAT-NEXT:    add a2, a0, a2
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 108
+; NOREMAT-NEXT:    li a3, 106
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    slli a3, a6, 10
+; NOREMAT-NEXT:    sd a3, 40(sp) # 8-byte Folded Spill
+; NOREMAT-NEXT:    add a3, a0, a3
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 106
-; NOREMAT-NEXT:    mul a1, a1, a2
+; NOREMAT-NEXT:    li a4, 104
+; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    slli a2, a6, 10
-; NOREMAT-NEXT:    li a4, 15
-; NOREMAT-NEXT:    sd a2, 40(sp) # 8-byte Folded Spill
-; NOREMAT-NEXT:    add a2, a0, a2
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 104
+; NOREMAT-NEXT:    li a3, 102
 ; NOREMAT-NEXT:    mul a1, a1, a3
-; NOREMAT-NEXT:    add a1, sp, a1
-; NOREMAT-NEXT:    addi a1, a1, 240
-; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
-; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 102
-; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; NOREMAT-NEXT:    li ra, 31
 ; NOREMAT-NEXT:    slli ra, ra, 9
-; NOREMAT-NEXT:    add a2, a0, ra
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    add a3, a0, ra
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 100
+; NOREMAT-NEXT:    li a4, 100
+; NOREMAT-NEXT:    mul a1, a1, a4
+; NOREMAT-NEXT:    add a1, sp, a1
+; NOREMAT-NEXT:    addi a1, a1, 240
+; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
+; NOREMAT-NEXT:    vle32.v v6, (a3)
+; NOREMAT-NEXT:    csrr a1, vlenb
+; NOREMAT-NEXT:    li a3, 98
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
-; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 98
-; NOREMAT-NEXT:    mul a1, a1, a2
-; NOREMAT-NEXT:    add a1, sp, a1
-; NOREMAT-NEXT:    addi a1, a1, 240
-; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    lui a3, 4
-; NOREMAT-NEXT:    add a2, a0, a3
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    lui a4, 4
+; NOREMAT-NEXT:    add a3, a0, a4
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
 ; NOREMAT-NEXT:    li a6, 94
 ; NOREMAT-NEXT:    mul a1, a1, a6
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 96
-; NOREMAT-NEXT:    mul a1, a1, a2
+; NOREMAT-NEXT:    li a3, 96
+; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    addi s11, a3, 512
-; NOREMAT-NEXT:    add a2, a0, s11
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    addi s11, a4, 512
+; NOREMAT-NEXT:    add a3, a0, s11
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a6, 92
+; NOREMAT-NEXT:    li a6, 90
 ; NOREMAT-NEXT:    mul a1, a1, a6
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 90
-; NOREMAT-NEXT:    mul a1, a1, a2
+; NOREMAT-NEXT:    li a3, 92
+; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; NOREMAT-NEXT:    slli s10, s10, 10
-; NOREMAT-NEXT:    add a2, a0, s10
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    add a3, a0, s10
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a6, 88
+; NOREMAT-NEXT:    li a6, 86
 ; NOREMAT-NEXT:    mul a1, a1, a6
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 86
-; NOREMAT-NEXT:    mul a1, a1, a2
+; NOREMAT-NEXT:    li a3, 88
+; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    addi s9, a3, 1536
-; NOREMAT-NEXT:    add a2, a0, s9
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    addi s9, a4, 1536
+; NOREMAT-NEXT:    add a3, a0, s9
+; NOREMAT-NEXT:    vle32.v v6, (a3)
+; NOREMAT-NEXT:    csrr a1, vlenb
+; NOREMAT-NEXT:    li a4, 82
+; NOREMAT-NEXT:    mul a1, a1, a4
+; NOREMAT-NEXT:    add a1, sp, a1
+; NOREMAT-NEXT:    addi a1, a1, 240
+; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
 ; NOREMAT-NEXT:    li a3, 84
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    slli s8, s7, 11
+; NOREMAT-NEXT:    add a3, a0, s8
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 82
-; NOREMAT-NEXT:    mul a1, a1, a2
+; NOREMAT-NEXT:    li a4, 78
+; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    slli s8, s7, 11
-; NOREMAT-NEXT:    add a2, a0, s8
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
 ; NOREMAT-NEXT:    li a3, 80
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    lui t3, 5
+; NOREMAT-NEXT:    addi a3, t3, -1536
+; NOREMAT-NEXT:    add a3, a0, a3
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 78
-; NOREMAT-NEXT:    mul a1, a1, a2
+; NOREMAT-NEXT:    li a4, 76
+; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    lui t2, 5
-; NOREMAT-NEXT:    addi a2, t2, -1536
-; NOREMAT-NEXT:    add a2, a0, a2
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 76
+; NOREMAT-NEXT:    li a3, 74
 ; NOREMAT-NEXT:    mul a1, a1, a3
-; NOREMAT-NEXT:    add a1, sp, a1
-; NOREMAT-NEXT:    addi a1, a1, 240
-; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
-; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 74
-; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; NOREMAT-NEXT:    slli s7, a5, 10
-; NOREMAT-NEXT:    add a2, a0, s7
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    add a3, a0, s7
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 72
+; NOREMAT-NEXT:    li a4, 72
+; NOREMAT-NEXT:    mul a1, a1, a4
+; NOREMAT-NEXT:    add a1, sp, a1
+; NOREMAT-NEXT:    addi a1, a1, 240
+; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
+; NOREMAT-NEXT:    vle32.v v6, (a3)
+; NOREMAT-NEXT:    csrr a1, vlenb
+; NOREMAT-NEXT:    li a3, 70
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    addi a3, t3, -512
+; NOREMAT-NEXT:    add a3, a0, a3
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 70
-; NOREMAT-NEXT:    mul a1, a1, a2
+; NOREMAT-NEXT:    li a4, 68
+; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    addi a2, t2, -512
-; NOREMAT-NEXT:    add a2, a0, a2
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 68
+; NOREMAT-NEXT:    li a3, 66
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    add a3, a0, t3
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 66
-; NOREMAT-NEXT:    mul a1, a1, a2
+; NOREMAT-NEXT:    li a4, 62
+; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    add a2, a0, t2
-; NOREMAT-NEXT:    vle32.v v6, (a2)
-; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 62
-; NOREMAT-NEXT:    mul a1, a1, a3
-; NOREMAT-NEXT:    add a1, sp, a1
-; NOREMAT-NEXT:    addi a1, a1, 240
-; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
 ; NOREMAT-NEXT:    slli a1, a1, 6
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    addi s6, t2, 512
-; NOREMAT-NEXT:    add a2, a0, s6
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    addi s6, t3, 512
+; NOREMAT-NEXT:    add a3, a0, s6
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 60
+; NOREMAT-NEXT:    li a4, 60
+; NOREMAT-NEXT:    mul a1, a1, a4
+; NOREMAT-NEXT:    add a1, sp, a1
+; NOREMAT-NEXT:    addi a1, a1, 240
+; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
+; NOREMAT-NEXT:    vle32.v v6, (a3)
+; NOREMAT-NEXT:    csrr a1, vlenb
+; NOREMAT-NEXT:    li a3, 58
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    slli s5, s4, 10
+; NOREMAT-NEXT:    add a3, a0, s5
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 58
-; NOREMAT-NEXT:    mul a1, a1, a2
+; NOREMAT-NEXT:    li a4, 54
+; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    slli s5, s4, 10
-; NOREMAT-NEXT:    add a2, a0, s5
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
 ; NOREMAT-NEXT:    li a3, 56
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    addi s4, t3, 1536
+; NOREMAT-NEXT:    add a3, a0, s4
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 54
-; NOREMAT-NEXT:    mul a1, a1, a2
+; NOREMAT-NEXT:    li a4, 50
+; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    addi s4, t2, 1536
-; NOREMAT-NEXT:    add a2, a0, s4
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
 ; NOREMAT-NEXT:    li a3, 52
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    slli s3, s2, 11
+; NOREMAT-NEXT:    add a3, a0, s3
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 50
-; NOREMAT-NEXT:    mul a1, a1, a2
+; NOREMAT-NEXT:    li a4, 46
+; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    slli s3, s2, 11
-; NOREMAT-NEXT:    add a2, a0, s3
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
 ; NOREMAT-NEXT:    li a3, 48
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    lui t1, 6
+; NOREMAT-NEXT:    addi a3, t1, -1536
+; NOREMAT-NEXT:    add a3, a0, a3
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 46
-; NOREMAT-NEXT:    mul a1, a1, a2
+; NOREMAT-NEXT:    li a4, 44
+; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    lui t0, 6
-; NOREMAT-NEXT:    addi a2, t0, -1536
-; NOREMAT-NEXT:    add a2, a0, a2
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 44
+; NOREMAT-NEXT:    li a3, 42
 ; NOREMAT-NEXT:    mul a1, a1, a3
-; NOREMAT-NEXT:    add a1, sp, a1
-; NOREMAT-NEXT:    addi a1, a1, 240
-; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
-; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 42
-; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; NOREMAT-NEXT:    slli s2, s1, 10
-; NOREMAT-NEXT:    add a2, a0, s2
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    add a3, a0, s2
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 40
+; NOREMAT-NEXT:    li a4, 40
+; NOREMAT-NEXT:    mul a1, a1, a4
+; NOREMAT-NEXT:    add a1, sp, a1
+; NOREMAT-NEXT:    addi a1, a1, 240
+; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
+; NOREMAT-NEXT:    vle32.v v6, (a3)
+; NOREMAT-NEXT:    csrr a1, vlenb
+; NOREMAT-NEXT:    li a3, 38
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    addi a3, t1, -512
+; NOREMAT-NEXT:    add a3, a0, a3
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 38
-; NOREMAT-NEXT:    mul a1, a1, a2
+; NOREMAT-NEXT:    li a4, 36
+; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    addi a2, t0, -512
-; NOREMAT-NEXT:    add a2, a0, a2
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 36
+; NOREMAT-NEXT:    li a3, 34
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    add a3, a0, t1
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 34
-; NOREMAT-NEXT:    mul a1, a1, a2
+; NOREMAT-NEXT:    li a4, 30
+; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    add a2, a0, t0
-; NOREMAT-NEXT:    vle32.v v6, (a2)
-; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 30
-; NOREMAT-NEXT:    mul a1, a1, a3
-; NOREMAT-NEXT:    add a1, sp, a1
-; NOREMAT-NEXT:    addi a1, a1, 240
-; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
 ; NOREMAT-NEXT:    slli a1, a1, 5
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    addi s1, t0, 512
-; NOREMAT-NEXT:    add a2, a0, s1
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    addi s1, t1, 512
+; NOREMAT-NEXT:    add a3, a0, s1
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 28
+; NOREMAT-NEXT:    li a4, 28
+; NOREMAT-NEXT:    mul a1, a1, a4
+; NOREMAT-NEXT:    add a1, sp, a1
+; NOREMAT-NEXT:    addi a1, a1, 240
+; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
+; NOREMAT-NEXT:    vle32.v v6, (a3)
+; NOREMAT-NEXT:    csrr a1, vlenb
+; NOREMAT-NEXT:    li a3, 26
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    slli s0, t6, 10
+; NOREMAT-NEXT:    add a3, a0, s0
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 26
-; NOREMAT-NEXT:    mul a1, a1, a2
+; NOREMAT-NEXT:    li a4, 22
+; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    slli s0, t6, 10
-; NOREMAT-NEXT:    add a2, a0, s0
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
 ; NOREMAT-NEXT:    li a3, 24
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    addi t6, t1, 1536
+; NOREMAT-NEXT:    add a3, a0, t6
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 22
-; NOREMAT-NEXT:    mul a1, a1, a2
+; NOREMAT-NEXT:    li a4, 18
+; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    addi t6, t0, 1536
-; NOREMAT-NEXT:    add a2, a0, t6
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
 ; NOREMAT-NEXT:    li a3, 20
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    slli t5, t5, 11
+; NOREMAT-NEXT:    add a3, a0, t5
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 18
-; NOREMAT-NEXT:    mul a1, a1, a2
+; NOREMAT-NEXT:    li a4, 14
+; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    slli t5, t4, 11
-; NOREMAT-NEXT:    add a2, a0, t5
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
 ; NOREMAT-NEXT:    slli a1, a1, 4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    lui a7, 7
+; NOREMAT-NEXT:    addi a3, a7, -1536
+; NOREMAT-NEXT:    add a3, a0, a3
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 14
-; NOREMAT-NEXT:    mul a1, a1, a2
+; NOREMAT-NEXT:    li a4, 12
+; NOREMAT-NEXT:    mul a1, a1, a4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    lui a6, 7
-; NOREMAT-NEXT:    addi a2, a6, -1536
-; NOREMAT-NEXT:    add a2, a0, a2
-; NOREMAT-NEXT:    vle32.v v6, (a2)
+; NOREMAT-NEXT:    vle32.v v6, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 12
+; NOREMAT-NEXT:    li a3, 10
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    vle32.v v6, (a2)
-; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 10
-; NOREMAT-NEXT:    mul a1, a1, a2
-; NOREMAT-NEXT:    add a1, sp, a1
-; NOREMAT-NEXT:    addi a1, a1, 240
-; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    slli t4, t3, 10
+; NOREMAT-NEXT:    slli t4, a2, 10
 ; NOREMAT-NEXT:    add a2, a0, t4
 ; NOREMAT-NEXT:    vle32.v v6, (a2)
 ; NOREMAT-NEXT:    csrr a1, vlenb
@@ -872,7 +871,7 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    addi a2, a6, -512
+; NOREMAT-NEXT:    addi a2, a7, -512
 ; NOREMAT-NEXT:    add a2, a0, a2
 ; NOREMAT-NEXT:    vle32.v v6, (a2)
 ; NOREMAT-NEXT:    csrr a1, vlenb
@@ -886,19 +885,19 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
-; NOREMAT-NEXT:    add a2, a0, a6
+; NOREMAT-NEXT:    add a2, a0, a7
 ; NOREMAT-NEXT:    vle32.v v4, (a2)
 ; NOREMAT-NEXT:    vle32.v v6, (a2)
 ; NOREMAT-NEXT:    addi a1, sp, 240
 ; NOREMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; NOREMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
-; NOREMAT-NEXT:    sf.vc.vv 3, 0, v10, v12
-; NOREMAT-NEXT:    addi t3, a6, 512
-; NOREMAT-NEXT:    sf.vc.vv 3, 0, v14, v16
-; NOREMAT-NEXT:    add a2, a0, t3
-; NOREMAT-NEXT:    sf.vc.vv 3, 0, v18, v20
+; NOREMAT-NEXT:    sf.vc.vv 3, 0, v10, v14
+; NOREMAT-NEXT:    addi t2, a7, 512
+; NOREMAT-NEXT:    sf.vc.vv 3, 0, v12, v18
+; NOREMAT-NEXT:    add a2, a0, t2
+; NOREMAT-NEXT:    sf.vc.vv 3, 0, v16, v22
 ; NOREMAT-NEXT:    vle32.v v6, (a2)
-; NOREMAT-NEXT:    sf.vc.vv 3, 0, v22, v24
+; NOREMAT-NEXT:    sf.vc.vv 3, 0, v20, v24
 ; NOREMAT-NEXT:    sf.vc.vv 3, 0, v26, v28
 ; NOREMAT-NEXT:    csrr a1, vlenb
 ; NOREMAT-NEXT:    li a3, 196
@@ -941,35 +940,35 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 184
+; NOREMAT-NEXT:    li a2, 182
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v10, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
-; NOREMAT-NEXT:    slli t1, t1, 10
+; NOREMAT-NEXT:    slli t0, t0, 10
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 182
+; NOREMAT-NEXT:    li a2, 184
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 180
+; NOREMAT-NEXT:    li a2, 178
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v10, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
-; NOREMAT-NEXT:    add a2, a0, t1
+; NOREMAT-NEXT:    add a2, a0, t0
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 178
+; NOREMAT-NEXT:    li a3, 180
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 176
+; NOREMAT-NEXT:    li a3, 174
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
@@ -977,7 +976,7 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
 ; NOREMAT-NEXT:    vle32.v v28, (a2)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 174
+; NOREMAT-NEXT:    li a3, 176
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
@@ -1049,35 +1048,35 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 152
+; NOREMAT-NEXT:    li a2, 150
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v10, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
-; NOREMAT-NEXT:    addi a7, a6, 1536
+; NOREMAT-NEXT:    addi a6, a7, 1536
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 150
+; NOREMAT-NEXT:    li a2, 152
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 148
+; NOREMAT-NEXT:    li a2, 146
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v10, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
-; NOREMAT-NEXT:    add a2, a0, a7
+; NOREMAT-NEXT:    add a2, a0, a6
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 146
+; NOREMAT-NEXT:    li a3, 148
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 144
+; NOREMAT-NEXT:    li a3, 142
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
@@ -1085,7 +1084,7 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
 ; NOREMAT-NEXT:    vle32.v v24, (a2)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 142
+; NOREMAT-NEXT:    li a3, 144
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
@@ -1156,21 +1155,22 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 120
+; NOREMAT-NEXT:    li a2, 118
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v10, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
-; NOREMAT-NEXT:    slli a5, a4, 11
+; NOREMAT-NEXT:    li a5, 15
+; NOREMAT-NEXT:    slli a5, a5, 11
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 118
+; NOREMAT-NEXT:    li a2, 120
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 116
+; NOREMAT-NEXT:    li a2, 114
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
@@ -1178,13 +1178,13 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
 ; NOREMAT-NEXT:    add a2, a0, a5
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 114
+; NOREMAT-NEXT:    li a3, 116
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 112
+; NOREMAT-NEXT:    li a3, 110
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
@@ -1192,7 +1192,7 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
 ; NOREMAT-NEXT:    vle32.v v20, (a2)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 110
+; NOREMAT-NEXT:    li a3, 112
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
@@ -1251,7 +1251,7 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 92
+; NOREMAT-NEXT:    li a2, 90
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
@@ -1259,13 +1259,13 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
 ; NOREMAT-NEXT:    lui a2, 8
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 90
+; NOREMAT-NEXT:    li a3, 92
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a3, 88
+; NOREMAT-NEXT:    li a3, 86
 ; NOREMAT-NEXT:    mul a1, a1, a3
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
@@ -1273,13 +1273,13 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
 ; NOREMAT-NEXT:    addi a3, a2, -1536
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 86
+; NOREMAT-NEXT:    li a2, 88
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 84
+; NOREMAT-NEXT:    li a2, 82
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
@@ -1287,13 +1287,13 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
 ; NOREMAT-NEXT:    add a3, a0, a3
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 82
+; NOREMAT-NEXT:    li a2, 84
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 80
+; NOREMAT-NEXT:    li a2, 78
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
@@ -1301,7 +1301,7 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
 ; NOREMAT-NEXT:    vle32.v v16, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 78
+; NOREMAT-NEXT:    li a2, 80
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
@@ -1372,7 +1372,7 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 56
+; NOREMAT-NEXT:    li a2, 54
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
@@ -1382,13 +1382,13 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    slli a3, a4, 10
 ; NOREMAT-NEXT:    sd a3, 32(sp) # 8-byte Folded Spill
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 54
+; NOREMAT-NEXT:    li a2, 56
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 52
+; NOREMAT-NEXT:    li a2, 50
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
@@ -1396,13 +1396,13 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
 ; NOREMAT-NEXT:    add a3, a0, a3
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 50
+; NOREMAT-NEXT:    li a2, 52
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 48
+; NOREMAT-NEXT:    li a2, 46
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
@@ -1410,7 +1410,7 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
 ; NOREMAT-NEXT:    vle32.v v12, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 46
+; NOREMAT-NEXT:    li a2, 48
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
@@ -1481,7 +1481,7 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 24
+; NOREMAT-NEXT:    li a2, 22
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
@@ -1491,13 +1491,13 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    addi a3, a4, -512
 ; NOREMAT-NEXT:    sd a3, 24(sp) # 8-byte Folded Spill
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 22
+; NOREMAT-NEXT:    li a2, 24
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 20
+; NOREMAT-NEXT:    li a2, 18
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
@@ -1505,21 +1505,21 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    sf.vc.vv 3, 0, v8, v0
 ; NOREMAT-NEXT:    add a3, a0, a3
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 18
+; NOREMAT-NEXT:    li a2, 20
 ; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    slli a1, a1, 4
+; NOREMAT-NEXT:    li a2, 14
+; NOREMAT-NEXT:    mul a1, a1, a2
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v0, (a1) # vscale x 16-byte Folded Reload
 ; NOREMAT-NEXT:    sf.vc.vv 3, 0, v8, v0
 ; NOREMAT-NEXT:    vle32.v v8, (a3)
 ; NOREMAT-NEXT:    csrr a1, vlenb
-; NOREMAT-NEXT:    li a2, 14
-; NOREMAT-NEXT:    mul a1, a1, a2
+; NOREMAT-NEXT:    slli a1, a1, 4
 ; NOREMAT-NEXT:    add a1, sp, a1
 ; NOREMAT-NEXT:    addi a1, a1, 240
 ; NOREMAT-NEXT:    vl2r.v v0, (a1) # vscale x 16-byte Folded Reload
@@ -1709,19 +1709,19 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    add s8, a1, s8
 ; NOREMAT-NEXT:    vse32.v v8, (s8)
 ; NOREMAT-NEXT:    sf.vc.v.i 2, 0, v8, 0
-; NOREMAT-NEXT:    addi a0, t2, -1536
+; NOREMAT-NEXT:    addi a0, t3, -1536
 ; NOREMAT-NEXT:    add a0, a1, a0
 ; NOREMAT-NEXT:    vse32.v v8, (a0)
 ; NOREMAT-NEXT:    sf.vc.v.i 2, 0, v8, 0
 ; NOREMAT-NEXT:    add s7, a1, s7
 ; NOREMAT-NEXT:    vse32.v v8, (s7)
 ; NOREMAT-NEXT:    sf.vc.v.i 2, 0, v8, 0
-; NOREMAT-NEXT:    addi a0, t2, -512
+; NOREMAT-NEXT:    addi a0, t3, -512
 ; NOREMAT-NEXT:    add a0, a1, a0
 ; NOREMAT-NEXT:    vse32.v v8, (a0)
 ; NOREMAT-NEXT:    sf.vc.v.i 2, 0, v8, 0
-; NOREMAT-NEXT:    add t2, a1, t2
-; NOREMAT-NEXT:    vse32.v v8, (t2)
+; NOREMAT-NEXT:    add t3, a1, t3
+; NOREMAT-NEXT:    vse32.v v8, (t3)
 ; NOREMAT-NEXT:    sf.vc.v.i 2, 0, v8, 0
 ; NOREMAT-NEXT:    add s6, a1, s6
 ; NOREMAT-NEXT:    vse32.v v8, (s6)
@@ -1735,19 +1735,19 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    add s3, a1, s3
 ; NOREMAT-NEXT:    vse32.v v8, (s3)
 ; NOREMAT-NEXT:    sf.vc.v.i 2, 0, v8, 0
-; NOREMAT-NEXT:    addi a0, t0, -1536
+; NOREMAT-NEXT:    addi a0, t1, -1536
 ; NOREMAT-NEXT:    add a0, a1, a0
 ; NOREMAT-NEXT:    vse32.v v8, (a0)
 ; NOREMAT-NEXT:    sf.vc.v.i 2, 0, v8, 0
 ; NOREMAT-NEXT:    add s2, a1, s2
 ; NOREMAT-NEXT:    vse32.v v8, (s2)
 ; NOREMAT-NEXT:    sf.vc.v.i 2, 0, v8, 0
-; NOREMAT-NEXT:    addi a0, t0, -512
+; NOREMAT-NEXT:    addi a0, t1, -512
 ; NOREMAT-NEXT:    add a0, a1, a0
 ; NOREMAT-NEXT:    vse32.v v8, (a0)
 ; NOREMAT-NEXT:    sf.vc.v.i 2, 0, v8, 0
-; NOREMAT-NEXT:    add t0, a1, t0
-; NOREMAT-NEXT:    vse32.v v8, (t0)
+; NOREMAT-NEXT:    add t1, a1, t1
+; NOREMAT-NEXT:    vse32.v v8, (t1)
 ; NOREMAT-NEXT:    sf.vc.v.i 2, 0, v8, 0
 ; NOREMAT-NEXT:    add s1, a1, s1
 ; NOREMAT-NEXT:    vse32.v v8, (s1)
@@ -1761,28 +1761,28 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; NOREMAT-NEXT:    add t5, a1, t5
 ; NOREMAT-NEXT:    vse32.v v8, (t5)
 ; NOREMAT-NEXT:    sf.vc.v.i 2, 0, v8, 0
-; NOREMAT-NEXT:    addi a0, a6, -1536
+; NOREMAT-NEXT:    addi a0, a7, -1536
 ; NOREMAT-NEXT:    add a0, a1, a0
 ; NOREMAT-NEXT:    vse32.v v8, (a0)
 ; NOREMAT-NEXT:    sf.vc.v.i 2, 0, v8, 0
 ; NOREMAT-NEXT:    add t4, a1, t4
 ; NOREMAT-NEXT:    vse32.v v8, (t4)
 ; NOREMAT-NEXT:    sf.vc.v.i 2, 0, v8, 0
-; NOREMAT-NEXT:    addi a0, a6, -512
+; NOREMAT-NEXT:    addi a0, a7, -512
 ; NOREMAT-NEXT:    add a0, a1, a0
 ; NOREMAT-NEXT:    vse32.v v8, (a0)
 ; NOREMAT-NEXT:    sf.vc.v.i 2, 0, v8, 0
-; NOREMAT-NEXT:    add a6, a1, a6
-; NOREMAT-NEXT:    vse32.v v8, (a6)
-; NOREMAT-NEXT:    sf.vc.v.i 2, 0, v8, 0
-; NOREMAT-NEXT:    add t3, a1, t3
-; NOREMAT-NEXT:    vse32.v v8, (t3)
-; NOREMAT-NEXT:    sf.vc.v.i 2, 0, v8, 0
-; NOREMAT-NEXT:    add t1, a1, t1
-; NOREMAT-NEXT:    vse32.v v8, (t1)
-; NOREMAT-NEXT:    sf.vc.v.i 2, 0, v8, 0
 ; NOREMAT-NEXT:    add a7, a1, a7
 ; NOREMAT-NEXT:    vse32.v v8, (a7)
+; NOREMAT-NEXT:    sf.vc.v.i 2, 0, v8, 0
+; NOREMAT-NEXT:    add t2, a1, t2
+; NOREMAT-NEXT:    vse32.v v8, (t2)
+; NOREMAT-NEXT:    sf.vc.v.i 2, 0, v8, 0
+; NOREMAT-NEXT:    add t0, a1, t0
+; NOREMAT-NEXT:    vse32.v v8, (t0)
+; NOREMAT-NEXT:    sf.vc.v.i 2, 0, v8, 0
+; NOREMAT-NEXT:    add a6, a1, a6
+; NOREMAT-NEXT:    vse32.v v8, (a6)
 ; NOREMAT-NEXT:    sf.vc.v.i 2, 0, v8, 0
 ; NOREMAT-NEXT:    add a5, a1, a5
 ; NOREMAT-NEXT:    vse32.v v8, (a5)
@@ -1949,16 +1949,16 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    addi a2, a0, 512
 ; REMAT-NEXT:    vle32.v v10, (a2)
 ; REMAT-NEXT:    addi a2, a0, 1024
-; REMAT-NEXT:    vle32.v v12, (a2)
 ; REMAT-NEXT:    vle32.v v14, (a2)
+; REMAT-NEXT:    vle32.v v12, (a2)
 ; REMAT-NEXT:    addi a2, a0, 1536
-; REMAT-NEXT:    vle32.v v16, (a2)
 ; REMAT-NEXT:    vle32.v v18, (a2)
+; REMAT-NEXT:    vle32.v v16, (a2)
 ; REMAT-NEXT:    li a2, 1
 ; REMAT-NEXT:    slli a2, a2, 11
 ; REMAT-NEXT:    add a2, a0, a2
-; REMAT-NEXT:    vle32.v v20, (a2)
 ; REMAT-NEXT:    vle32.v v22, (a2)
+; REMAT-NEXT:    vle32.v v20, (a2)
 ; REMAT-NEXT:    li a2, 5
 ; REMAT-NEXT:    slli a2, a2, 9
 ; REMAT-NEXT:    add a2, a0, a2
@@ -2025,14 +2025,14 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    add a2, a0, a2
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 184
+; REMAT-NEXT:    li a3, 182
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 182
+; REMAT-NEXT:    li a2, 184
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2042,14 +2042,14 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    add a2, a0, a2
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 180
+; REMAT-NEXT:    li a3, 178
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 178
+; REMAT-NEXT:    li a2, 180
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2059,14 +2059,14 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    add a2, a0, a2
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 176
+; REMAT-NEXT:    li a3, 174
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 174
+; REMAT-NEXT:    li a2, 176
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2160,14 +2160,14 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    add a2, a0, a2
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 152
+; REMAT-NEXT:    li a3, 150
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 150
+; REMAT-NEXT:    li a2, 152
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2177,14 +2177,14 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    add a2, a0, a2
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 148
+; REMAT-NEXT:    li a3, 146
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 146
+; REMAT-NEXT:    li a2, 148
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2194,14 +2194,14 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    add a2, a0, a2
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 144
+; REMAT-NEXT:    li a3, 142
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 142
+; REMAT-NEXT:    li a2, 144
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2294,14 +2294,14 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    add a2, a0, a2
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 120
+; REMAT-NEXT:    li a3, 118
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 118
+; REMAT-NEXT:    li a2, 120
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2311,14 +2311,14 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    add a2, a0, a2
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 116
+; REMAT-NEXT:    li a3, 114
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 114
+; REMAT-NEXT:    li a2, 116
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2328,14 +2328,14 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    add a2, a0, a2
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 112
+; REMAT-NEXT:    li a3, 110
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 110
+; REMAT-NEXT:    li a2, 112
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2429,14 +2429,14 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    add a2, a0, a2
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 88
+; REMAT-NEXT:    li a3, 86
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 86
+; REMAT-NEXT:    li a2, 88
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2446,14 +2446,14 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    add a2, a0, a2
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 84
+; REMAT-NEXT:    li a3, 82
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 82
+; REMAT-NEXT:    li a2, 84
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2463,14 +2463,14 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    add a2, a0, a2
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 80
+; REMAT-NEXT:    li a3, 78
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 78
+; REMAT-NEXT:    li a2, 80
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2564,14 +2564,14 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    add a2, a0, s9
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 56
+; REMAT-NEXT:    li a3, 54
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 54
+; REMAT-NEXT:    li a2, 56
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2581,14 +2581,14 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    add a2, a0, s8
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 52
+; REMAT-NEXT:    li a3, 50
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 50
+; REMAT-NEXT:    li a2, 52
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2598,14 +2598,14 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    add a2, a0, s7
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 48
+; REMAT-NEXT:    li a3, 46
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 46
+; REMAT-NEXT:    li a2, 48
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2698,14 +2698,14 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    add a2, a0, s1
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 24
+; REMAT-NEXT:    li a3, 22
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 22
+; REMAT-NEXT:    li a2, 24
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2715,14 +2715,14 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    add a2, a0, s0
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 20
+; REMAT-NEXT:    li a3, 18
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 18
+; REMAT-NEXT:    li a2, 20
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2732,14 +2732,14 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    add a2, a0, t6
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    slli a1, a1, 4
+; REMAT-NEXT:    li a3, 14
+; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; REMAT-NEXT:    vle32.v v6, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 14
-; REMAT-NEXT:    mul a1, a1, a2
+; REMAT-NEXT:    slli a1, a1, 4
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
@@ -2798,14 +2798,14 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    addi a1, sp, 32
 ; REMAT-NEXT:    vs2r.v v6, (a1) # vscale x 16-byte Folded Spill
 ; REMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
-; REMAT-NEXT:    sf.vc.vv 3, 0, v10, v12
+; REMAT-NEXT:    sf.vc.vv 3, 0, v10, v14
 ; REMAT-NEXT:    lui t1, 7
 ; REMAT-NEXT:    addi t1, t1, 512
-; REMAT-NEXT:    sf.vc.vv 3, 0, v14, v16
+; REMAT-NEXT:    sf.vc.vv 3, 0, v12, v18
 ; REMAT-NEXT:    add a2, a0, t1
-; REMAT-NEXT:    sf.vc.vv 3, 0, v18, v20
+; REMAT-NEXT:    sf.vc.vv 3, 0, v16, v22
 ; REMAT-NEXT:    vle32.v v6, (a2)
-; REMAT-NEXT:    sf.vc.vv 3, 0, v22, v24
+; REMAT-NEXT:    sf.vc.vv 3, 0, v20, v24
 ; REMAT-NEXT:    sf.vc.vv 3, 0, v26, v28
 ; REMAT-NEXT:    csrr a1, vlenb
 ; REMAT-NEXT:    li a3, 196
@@ -2848,7 +2848,7 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 184
+; REMAT-NEXT:    li a2, 182
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2857,13 +2857,13 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    li t0, 29
 ; REMAT-NEXT:    slli t0, t0, 10
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 182
+; REMAT-NEXT:    li a2, 184
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 180
+; REMAT-NEXT:    li a2, 178
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2871,13 +2871,13 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
 ; REMAT-NEXT:    add a2, a0, t0
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 178
+; REMAT-NEXT:    li a3, 180
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 176
+; REMAT-NEXT:    li a3, 174
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2885,7 +2885,7 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
 ; REMAT-NEXT:    vle32.v v28, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 174
+; REMAT-NEXT:    li a3, 176
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2957,7 +2957,7 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 152
+; REMAT-NEXT:    li a2, 150
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2966,13 +2966,13 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    lui a7, 7
 ; REMAT-NEXT:    addi a7, a7, 1536
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 150
+; REMAT-NEXT:    li a2, 152
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 148
+; REMAT-NEXT:    li a2, 146
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2980,13 +2980,13 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
 ; REMAT-NEXT:    add a2, a0, a7
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 146
+; REMAT-NEXT:    li a3, 148
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 144
+; REMAT-NEXT:    li a3, 142
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -2994,7 +2994,7 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
 ; REMAT-NEXT:    vle32.v v24, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 142
+; REMAT-NEXT:    li a3, 144
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -3065,7 +3065,7 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 120
+; REMAT-NEXT:    li a2, 118
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -3074,13 +3074,13 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    li a6, 15
 ; REMAT-NEXT:    slli a6, a6, 11
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 118
+; REMAT-NEXT:    li a2, 120
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 116
+; REMAT-NEXT:    li a2, 114
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -3088,13 +3088,13 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
 ; REMAT-NEXT:    add a2, a0, a6
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 114
+; REMAT-NEXT:    li a3, 116
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 112
+; REMAT-NEXT:    li a3, 110
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -3102,7 +3102,7 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
 ; REMAT-NEXT:    vle32.v v20, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 110
+; REMAT-NEXT:    li a3, 112
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -3174,7 +3174,7 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 88
+; REMAT-NEXT:    li a2, 86
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -3183,13 +3183,13 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    lui a5, 8
 ; REMAT-NEXT:    addi a5, a5, -1536
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 86
+; REMAT-NEXT:    li a2, 88
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 84
+; REMAT-NEXT:    li a2, 82
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -3197,13 +3197,13 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
 ; REMAT-NEXT:    add a2, a0, a5
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 82
+; REMAT-NEXT:    li a3, 84
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 80
+; REMAT-NEXT:    li a3, 78
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -3211,7 +3211,7 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
 ; REMAT-NEXT:    vle32.v v16, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 78
+; REMAT-NEXT:    li a3, 80
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -3282,7 +3282,7 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 56
+; REMAT-NEXT:    li a2, 54
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -3291,13 +3291,13 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    li a4, 31
 ; REMAT-NEXT:    slli a4, a4, 10
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 54
+; REMAT-NEXT:    li a2, 56
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 52
+; REMAT-NEXT:    li a2, 50
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -3305,13 +3305,13 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
 ; REMAT-NEXT:    add a2, a0, a4
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 50
+; REMAT-NEXT:    li a3, 52
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 48
+; REMAT-NEXT:    li a3, 46
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -3319,7 +3319,7 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    sf.vc.vv 3, 0, v8, v10
 ; REMAT-NEXT:    vle32.v v12, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a3, 46
+; REMAT-NEXT:    li a3, 48
 ; REMAT-NEXT:    mul a1, a1, a3
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -3390,7 +3390,7 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 24
+; REMAT-NEXT:    li a2, 22
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -3399,13 +3399,13 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    lui a3, 8
 ; REMAT-NEXT:    addi a3, a3, -512
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 22
+; REMAT-NEXT:    li a2, 24
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li a2, 20
+; REMAT-NEXT:    li a2, 18
 ; REMAT-NEXT:    mul a1, a1, a2
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
@@ -3413,21 +3413,21 @@ define void @test(ptr %0, ptr %1, i64 %2) {
 ; REMAT-NEXT:    sf.vc.vv 3, 0, v8, v0
 ; REMAT-NEXT:    add a2, a0, a3
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li ra, 18
+; REMAT-NEXT:    li ra, 20
 ; REMAT-NEXT:    mul a1, a1, ra
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vl2r.v v8, (a1) # vscale x 16-byte Folded Reload
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    slli a1, a1, 4
+; REMAT-NEXT:    li ra, 14
+; REMAT-NEXT:    mul a1, a1, ra
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vl2r.v v0, (a1) # vscale x 16-byte Folded Reload
 ; REMAT-NEXT:    sf.vc.vv 3, 0, v8, v0
 ; REMAT-NEXT:    vle32.v v8, (a2)
 ; REMAT-NEXT:    csrr a1, vlenb
-; REMAT-NEXT:    li ra, 14
-; REMAT-NEXT:    mul a1, a1, ra
+; REMAT-NEXT:    slli a1, a1, 4
 ; REMAT-NEXT:    add a1, sp, a1
 ; REMAT-NEXT:    addi a1, a1, 32
 ; REMAT-NEXT:    vl2r.v v0, (a1) # vscale x 16-byte Folded Reload

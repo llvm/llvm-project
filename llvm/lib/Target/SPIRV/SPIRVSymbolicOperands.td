@@ -419,7 +419,8 @@ defm SPV_INTEL_bfloat16_arithmetic : ExtensionOperand<146, [EnvOpenCL]>;
 defm SPV_INTEL_device_barrier : ExtensionOperand<147, [EnvOpenCL]>;
 // TODO: add support for shader env as well
 defm SPV_INTEL_rounded_divide_sqrt : ExtensionOperand<148, [EnvOpenCL]>;
-defm SPV_EXT_float8 : ExtensionOperand<149, [EnvVulkan, EnvOpenCL]>;
+defm SPV_INTEL_sigmoid : ExtensionOperand<149, [EnvOpenCL]>;
+defm SPV_EXT_float8 : ExtensionOperand<150, [EnvVulkan, EnvOpenCL]>;
 
 //===----------------------------------------------------------------------===//
 // Multiclass used to define Capabilities enum values and at the same time
@@ -678,6 +679,7 @@ defm PoisonFreezeKHR : CapabilityOperand<5156, 0, 0, [SPV_KHR_poison_freeze], []
 defm UntypedPointersKHR : CapabilityOperand<4473, 0, 0, [SPV_KHR_untyped_pointers], []>;
 defm UntypedVariableLengthArrayINTEL : CapabilityOperand<6243, 0, 0, [SPV_INTEL_variable_length_array], [VariableLengthArrayINTEL, UntypedPointersKHR]>;
 defm LongVectorEXT : CapabilityOperand<5425, 0, 0, [SPV_EXT_long_vector], []>;
+defm SigmoidINTEL : CapabilityOperand<6167, 0, 0, [SPV_INTEL_sigmoid], []>;
 defm Float8EXT : CapabilityOperand<4212, 0, 0, [SPV_EXT_float8], []>;
 defm Float8CooperativeMatrixEXT : CapabilityOperand<4213, 0, 0, [SPV_EXT_float8], [Float8EXT, CooperativeMatrixKHR]>;
 

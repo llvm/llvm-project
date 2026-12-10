@@ -70,9 +70,34 @@ public:
     return FirstPhysicalReg <= Reg && Reg <= LastPhysicalReg;
   }
 
+  /// Return true if the specified register number is in
+  /// the target virtual register namespace.
+  static constexpr bool isTargetVirtualRegister(unsigned Reg) {
+    return Reg & MCRegister::TargetVirtualRegFlag;
+  }
+
+  /// Convert a 0-based index to a target virtual register number.
+  static MCRegister index2TargetVirtReg(unsigned Index) {
+    assert(Index < MCRegister::TargetVirtualRegFlag &&
+           "Index too large for virtual register range.");
+    return Index | MCRegister::TargetVirtualRegFlag;
+  }
+
   /// Return true if the specified register number is in the physical register
   /// namespace.
   constexpr bool isPhysical() const { return isPhysicalRegister(Reg); }
+
+  /// Return true if the specified register number is in the target virtual
+  /// register namespace.
+  constexpr bool isTargetVirtual() const {
+    return isTargetVirtualRegister(Reg);
+  }
+
+  /// Convert a target virtual register number to a 0-based index.
+  unsigned virtRegIndex() const {
+    assert(isTargetVirtual() && "Not a virtual register");
+    return Reg & ~MCRegister::TargetVirtualRegFlag;
+  }
 
   constexpr operator unsigned() const { return Reg; }
 

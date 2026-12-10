@@ -59,11 +59,11 @@ void test1(int x) {
 // CHECK-NEXT:    [[Y_ADDR:%.*]] = alloca i64, align 8
 // CHECK-NEXT:    [[S:%.*]] = alloca [[STRUCT_S1:%.*]], align 8
 // CHECK-NEXT:    store i64 [[Y]], ptr [[Y_ADDR]], align 8
-// CHECK-NEXT:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_S1]], ptr [[S]], i32 0, i32 0
+// CHECK-NEXT:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[S]], i64 0
 // CHECK-NEXT:    store i32 0, ptr [[X]], align 8
 // CHECK-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[S]], i64 4
 // CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 4 [[TMP0]], i8 0, i64 4, i1 false)
-// CHECK-NEXT:    [[Y1:%.*]] = getelementptr inbounds nuw [[STRUCT_S1]], ptr [[S]], i32 0, i32 1
+// CHECK-NEXT:    [[Y1:%.*]] = getelementptr inbounds nuw i8, ptr [[S]], i64 8
 // CHECK-NEXT:    [[TMP1:%.*]] = load i64, ptr [[Y_ADDR]], align 8
 // CHECK-NEXT:    store i64 [[TMP1]], ptr [[Y1]], align 8
 // CHECK-NEXT:    ret void
@@ -97,7 +97,7 @@ void test2(long long y) {
 // CHECK-NEXT:    store i16 [[BF_SET6]], ptr [[S]], align 4
 // CHECK-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[S]], i64 2
 // CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 2 [[TMP2]], i8 0, i64 2, i1 false)
-// CHECK-NEXT:    [[I:%.*]] = getelementptr inbounds nuw [[STRUCT_S2]], ptr [[S]], i32 0, i32 1
+// CHECK-NEXT:    [[I:%.*]] = getelementptr inbounds nuw i8, ptr [[S]], i64 4
 // CHECK-NEXT:    store i32 0, ptr [[I]], align 4
 // CHECK-NEXT:    ret void
 //
@@ -112,7 +112,7 @@ void test3(unsigned char b) {
 // CHECK-NEXT:    [[X_ADDR:%.*]] = alloca i32, align 4
 // CHECK-NEXT:    [[S:%.*]] = alloca [[STRUCT_S3:%.*]], align 8
 // CHECK-NEXT:    store i32 [[X]], ptr [[X_ADDR]], align 4
-// CHECK-NEXT:    [[X1:%.*]] = getelementptr inbounds nuw [[STRUCT_S3]], ptr [[S]], i32 0, i32 0
+// CHECK-NEXT:    [[X1:%.*]] = getelementptr inbounds nuw i8, ptr [[S]], i64 0
 // CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[X_ADDR]], align 4
 // CHECK-NEXT:    store i32 [[TMP0]], ptr [[X1]], align 8
 // CHECK-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[S]], i64 4
@@ -132,10 +132,10 @@ void test4(int x) {
 // CHECK-NEXT:    [[S:%.*]] = alloca [[STRUCT_S4:%.*]], align 4
 // CHECK-NEXT:    store i32 [[A]], ptr [[A_ADDR]], align 4
 // CHECK-NEXT:    store i32 [[B]], ptr [[B_ADDR]], align 4
-// CHECK-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw [[STRUCT_S4]], ptr [[S]], i32 0, i32 0
+// CHECK-NEXT:    [[A1:%.*]] = getelementptr inbounds nuw i8, ptr [[S]], i64 0
 // CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[A_ADDR]], align 4
 // CHECK-NEXT:    store i32 [[TMP0]], ptr [[A1]], align 4
-// CHECK-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw [[STRUCT_S4]], ptr [[S]], i32 0, i32 1
+// CHECK-NEXT:    [[B2:%.*]] = getelementptr inbounds nuw i8, ptr [[S]], i64 4
 // CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[B_ADDR]], align 4
 // CHECK-NEXT:    store i32 [[TMP1]], ptr [[B2]], align 4
 // CHECK-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[B2]], i64 4
@@ -152,17 +152,17 @@ void test5(int a, int b) {
 // CHECK-NEXT:    [[X_ADDR:%.*]] = alloca i8, align 1
 // CHECK-NEXT:    [[S:%.*]] = alloca [[STRUCT_S5:%.*]], align 1
 // CHECK-NEXT:    store i8 [[X]], ptr [[X_ADDR]], align 1
-// CHECK-NEXT:    [[X1:%.*]] = getelementptr inbounds nuw [[STRUCT_S5]], ptr [[S]], i32 0, i32 0
+// CHECK-NEXT:    [[X1:%.*]] = getelementptr inbounds nuw i8, ptr [[S]], i64 0
 // CHECK-NEXT:    [[TMP0:%.*]] = load i8, ptr [[X_ADDR]], align 1
 // CHECK-NEXT:    store i8 [[TMP0]], ptr [[X1]], align 1
 // CHECK-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[S]], i64 1
 // CHECK-NEXT:    store i16 0, ptr [[TMP1]], align 1
-// CHECK-NEXT:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_S5]], ptr [[S]], i32 0, i32 1
+// CHECK-NEXT:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[S]], i64 1
 // CHECK-NEXT:    [[BF_LOAD:%.*]] = load i16, ptr [[Y]], align 1
 // CHECK-NEXT:    [[BF_CLEAR:%.*]] = and i16 [[BF_LOAD]], -16
 // CHECK-NEXT:    [[BF_SET:%.*]] = or i16 [[BF_CLEAR]], 0
 // CHECK-NEXT:    store i16 [[BF_SET]], ptr [[Y]], align 1
-// CHECK-NEXT:    [[Z:%.*]] = getelementptr inbounds nuw [[STRUCT_S5]], ptr [[S]], i32 0, i32 1
+// CHECK-NEXT:    [[Z:%.*]] = getelementptr inbounds nuw i8, ptr [[S]], i64 1
 // CHECK-NEXT:    [[BF_LOAD2:%.*]] = load i16, ptr [[Z]], align 1
 // CHECK-NEXT:    [[BF_CLEAR3:%.*]] = and i16 [[BF_LOAD2]], -2033
 // CHECK-NEXT:    [[BF_SET4:%.*]] = or i16 [[BF_CLEAR3]], 0

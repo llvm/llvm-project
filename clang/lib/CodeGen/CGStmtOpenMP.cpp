@@ -6388,6 +6388,27 @@ void CodeGenFunction::EmitOMPTaskgroupDirective(
   CGM.getOpenMPRuntime().emitTaskgroupRegion(*this, CodeGen, S.getBeginLoc());
 }
 
+/// Returns the memory scope given by the 'memscope' clause of \p S, or the
+/// device scope that applies when there is no such clause.
+static llvm::AtomicScope getOMPMemscope(const OMPExecutableDirective &S) {
+  const auto *C = S.getSingleClause<OMPMemscopeClause>();
+  if (!C)
+    return llvm::AtomicScope::Device;
+  switch (C->getMemscopeKind()) {
+  case OMPC_MEMSCOPE_all:
+    return llvm::AtomicScope::System;
+  case OMPC_MEMSCOPE_cgroup:
+    // A contention group is the threads of one team, and clang maps each
+    // team to one workgroup on a GPU.
+    return llvm::AtomicScope::Workgroup;
+  case OMPC_MEMSCOPE_device:
+    return llvm::AtomicScope::Device;
+  case OMPC_MEMSCOPE_unknown:
+    break;
+  }
+  llvm_unreachable("Unexpected memscope clause kind.");
+}
+
 void CodeGenFunction::EmitOMPFlushDirective(const OMPFlushDirective &S) {
   // A flush with no list and no memory-order clause is seq_cst, except in
   // OpenMP 5.0 (2.17.8), where it behaves as acq_rel. Before 5.0 there were no
@@ -6418,11 +6439,15 @@ void CodeGenFunction::EmitOMPFlushDirective(const OMPFlushDirective &S) {
     case OMPC_seq_cst:
       AO = llvm::AtomicOrdering::SequentiallyConsistent;
       break;
+    case OMPC_memscope:
+      // Handled by getOMPMemscope.
+      break;
     default:
       llvm_unreachable("unexpected clause on flush");
     }
   }
-  CGM.getOpenMPRuntime().emitFlush(*this, List, S.getBeginLoc(), AO);
+  CGM.getOpenMPRuntime().emitFlush(*this, List, S.getBeginLoc(), AO,
+                                   getOMPMemscope(S));
 }
 
 void CodeGenFunction::EmitOMPDepobjDirective(const OMPDepobjDirective &S) {
@@ -6683,14 +6708,19 @@ void CodeGenFunction::EmitOMPDistributeLoop(const OMPLoopDirective &S,
     emitAlignedClause(*this, S);
     // Emit 'then' code.
     {
+      const bool NoLoopKernel = RT.canPromoteToNoLoop(S);
+      // A promoted 'teams loop' has the effective kind 'teams distribute', but
+      // its inner parallel region reads the combined bounds.
+      const bool UseCombinedBounds =
+          isOpenMPLoopBoundSharingDirective(EKind) || NoLoopKernel;
       // Emit helper vars inits.
 
       LValue LB = EmitOMPHelperVar(
-          *this, cast<DeclRefExpr>(isOpenMPLoopBoundSharingDirective(EKind)
+          *this, cast<DeclRefExpr>(UseCombinedBounds
                                        ? S.getCombinedLowerBoundVariable()
                                        : S.getLowerBoundVariable()));
       LValue UB = EmitOMPHelperVar(
-          *this, cast<DeclRefExpr>(isOpenMPLoopBoundSharingDirective(EKind)
+          *this, cast<DeclRefExpr>(UseCombinedBounds
                                        ? S.getCombinedUpperBoundVariable()
                                        : S.getUpperBoundVariable()));
       LValue ST =
@@ -6713,7 +6743,6 @@ void CodeGenFunction::EmitOMPDistributeLoop(const OMPLoopDirective &S,
           !isOpenMPTeamsDirective(S.getDirectiveKind()))
         EmitOMPReductionClauseInit(S, LoopScope);
 
-      const bool NoLoopKernel = CGM.getOpenMPRuntime().canPromoteToNoLoop(S);
       if (!NoLoopKernel)
         HasLastprivateClause = EmitOMPLastprivateClauseInit(S, LoopScope);
 
@@ -7075,22 +7104,53 @@ convertToComplexValue(CodeGenFunction &CGF, RValue Val, QualType SrcType,
   return ComplexVal;
 }
 
+/// Return the synchronization scope of an atomic operation for an 'atomic'
+/// construct whose binding thread set is given by \p Scope (the memscope
+/// clause, or device scope without one).
+static llvm::SyncScope::ID getOMPAtomicSyncScope(CodeGenFunction &CGF,
+                                                 llvm::AtomicOrdering AO,
+                                                 llvm::AtomicScope Scope) {
+  if (!CGF.getLangOpts().OpenMPIsTargetDevice)
+    return llvm::SyncScope::System;
+  SyncScope SS;
+  switch (Scope) {
+  case llvm::AtomicScope::Workgroup:
+    SS = SyncScope::WorkgroupScope;
+    break;
+  case llvm::AtomicScope::Device:
+    SS = SyncScope::DeviceScope;
+    break;
+  case llvm::AtomicScope::System:
+    SS = SyncScope::SystemScope;
+    break;
+  default:
+    llvm_unreachable("Unexpected memscope.");
+  }
+  return CGF.getTargetHooks().getLLVMSyncScopeID(CGF.getLangOpts(), SS, AO,
+                                                 CGF.getLLVMContext());
+}
+
 static void emitSimpleAtomicStore(CodeGenFunction &CGF, llvm::AtomicOrdering AO,
-                                  LValue LVal, RValue RVal) {
+                                  llvm::AtomicScope Scope, LValue LVal,
+                                  RValue RVal) {
   if (LVal.isGlobalReg())
     CGF.EmitStoreThroughGlobalRegLValue(RVal, LVal);
   else
-    CGF.EmitAtomicStore(RVal, LVal, AO, LVal.isVolatile(), /*isInit=*/false);
+    CGF.EmitAtomicStore(RVal, LVal, AO, LVal.isVolatile(), /*isInit=*/false,
+                        getOMPAtomicSyncScope(CGF, AO, Scope));
 }
 
 static RValue emitSimpleAtomicLoad(CodeGenFunction &CGF,
-                                   llvm::AtomicOrdering AO, LValue LVal,
+                                   llvm::AtomicOrdering AO,
+                                   llvm::AtomicScope Scope, LValue LVal,
                                    SourceLocation Loc) {
   if (LVal.isGlobalReg())
     return CGF.EmitLoadOfLValue(LVal, Loc);
-  return CGF.EmitAtomicLoad(
-      LVal, Loc, llvm::AtomicCmpXchgInst::getStrongestFailureOrdering(AO),
-      LVal.isVolatile());
+  llvm::AtomicOrdering LoadAO =
+      llvm::AtomicCmpXchgInst::getStrongestFailureOrdering(AO);
+  return CGF.EmitAtomicLoad(LVal, Loc, LoadAO, LVal.isVolatile(),
+                            AggValueSlot::ignored(),
+                            getOMPAtomicSyncScope(CGF, LoadAO, Scope));
 }
 
 void CodeGenFunction::emitOMPSimpleStore(LValue LVal, RValue RVal,
@@ -7112,32 +7172,32 @@ void CodeGenFunction::emitOMPSimpleStore(LValue LVal, RValue RVal,
 }
 
 static void emitOMPAtomicReadExpr(CodeGenFunction &CGF, llvm::AtomicOrdering AO,
-                                  const Expr *X, const Expr *V,
-                                  SourceLocation Loc) {
+                                  llvm::AtomicScope Scope, const Expr *X,
+                                  const Expr *V, SourceLocation Loc) {
   // v = x;
   assert(V->isLValue() && "V of 'omp atomic read' is not lvalue");
   assert(X->isLValue() && "X of 'omp atomic read' is not lvalue");
   LValue XLValue = CGF.EmitLValue(X);
   LValue VLValue = CGF.EmitLValue(V);
-  RValue Res = emitSimpleAtomicLoad(CGF, AO, XLValue, Loc);
+  RValue Res = emitSimpleAtomicLoad(CGF, AO, Scope, XLValue, Loc);
   CGF.emitOMPSimpleStore(VLValue, Res, X->getType().getNonReferenceType(), Loc);
   CGF.CGM.getOpenMPRuntime().checkAndEmitLastprivateConditional(CGF, V);
 }
 
 static void emitOMPAtomicWriteExpr(CodeGenFunction &CGF,
-                                   llvm::AtomicOrdering AO, const Expr *X,
+                                   llvm::AtomicOrdering AO,
+                                   llvm::AtomicScope Scope, const Expr *X,
                                    const Expr *E) {
   // x = expr;
   assert(X->isLValue() && "X of 'omp atomic write' is not lvalue");
-  emitSimpleAtomicStore(CGF, AO, CGF.EmitLValue(X), CGF.EmitAnyExpr(E));
+  emitSimpleAtomicStore(CGF, AO, Scope, CGF.EmitLValue(X), CGF.EmitAnyExpr(E));
   CGF.CGM.getOpenMPRuntime().checkAndEmitLastprivateConditional(CGF, X);
 }
 
-static std::pair<bool, RValue> emitOMPAtomicRMW(CodeGenFunction &CGF, LValue X,
-                                                RValue Update,
-                                                BinaryOperatorKind BO,
-                                                llvm::AtomicOrdering AO,
-                                                bool IsXLHSInRHSPart) {
+static std::pair<bool, RValue>
+emitOMPAtomicRMW(CodeGenFunction &CGF, LValue X, RValue Update,
+                 BinaryOperatorKind BO, llvm::AtomicOrdering AO,
+                 llvm::AtomicScope Scope, bool IsXLHSInRHSPart) {
   ASTContext &Context = CGF.getContext();
   // Allow atomicrmw only if 'x' and 'update' are integer values, lvalue for 'x'
   // expression is simple and atomic is allowed for the given type for the
@@ -7247,21 +7307,23 @@ static std::pair<bool, RValue> emitOMPAtomicRMW(CodeGenFunction &CGF, LValue X,
                                          X.getAddress().getElementType());
   }
   llvm::AtomicRMWInst *Res =
-      CGF.emitAtomicRMWInst(RMWOp, X.getAddress(), UpdateVal, AO);
+      CGF.emitAtomicRMWInst(RMWOp, X.getAddress(), UpdateVal, AO,
+                            getOMPAtomicSyncScope(CGF, AO, Scope));
   return std::make_pair(true, RValue::get(Res));
 }
 
 std::pair<bool, RValue> CodeGenFunction::EmitOMPAtomicSimpleUpdateExpr(
     LValue X, RValue E, BinaryOperatorKind BO, bool IsXLHSInRHSPart,
     llvm::AtomicOrdering AO, SourceLocation Loc,
-    const llvm::function_ref<RValue(RValue)> CommonGen) {
+    const llvm::function_ref<RValue(RValue)> CommonGen,
+    llvm::AtomicScope Scope) {
   // Update expressions are allowed to have the following forms:
   // x binop= expr; -> xrval + expr;
   // x++, ++x -> xrval + 1;
   // x--, --x -> xrval - 1;
   // x = x binop expr; -> xrval binop expr
   // x = expr Op x; - > expr binop xrval;
-  auto Res = emitOMPAtomicRMW(*this, X, E, BO, AO, IsXLHSInRHSPart);
+  auto Res = emitOMPAtomicRMW(*this, X, E, BO, AO, Scope, IsXLHSInRHSPart);
   if (!Res.first) {
     if (X.isGlobalReg()) {
       // Emit an update expression: 'xrval' binop 'expr' or 'expr' binop
@@ -7269,14 +7331,16 @@ std::pair<bool, RValue> CodeGenFunction::EmitOMPAtomicSimpleUpdateExpr(
       EmitStoreThroughLValue(CommonGen(EmitLoadOfLValue(X, Loc)), X);
     } else {
       // Perform compare-and-swap procedure.
-      EmitAtomicUpdate(X, AO, CommonGen, X.getType().isVolatileQualified());
+      EmitAtomicUpdate(X, AO, CommonGen, X.getType().isVolatileQualified(),
+                       getOMPAtomicSyncScope(*this, AO, Scope));
     }
   }
   return Res;
 }
 
 static void emitOMPAtomicUpdateExpr(CodeGenFunction &CGF,
-                                    llvm::AtomicOrdering AO, const Expr *X,
+                                    llvm::AtomicOrdering AO,
+                                    llvm::AtomicScope Scope, const Expr *X,
                                     const Expr *E, const Expr *UE,
                                     bool IsXLHSInRHSPart, SourceLocation Loc) {
   assert(isa<BinaryOperator>(UE->IgnoreImpCasts()) &&
@@ -7300,8 +7364,9 @@ static void emitOMPAtomicUpdateExpr(CodeGenFunction &CGF,
     CodeGenFunction::OpaqueValueMapping MapX(CGF, XRValExpr, XRValue);
     return CGF.EmitAnyExpr(UE);
   };
-  (void)CGF.EmitOMPAtomicSimpleUpdateExpr(
-      XLValue, ExprRValue, BOUE->getOpcode(), IsXLHSInRHSPart, AO, Loc, Gen);
+  (void)CGF.EmitOMPAtomicSimpleUpdateExpr(XLValue, ExprRValue,
+                                          BOUE->getOpcode(), IsXLHSInRHSPart,
+                                          AO, Loc, Gen, Scope);
   CGF.CGM.getOpenMPRuntime().checkAndEmitLastprivateConditional(CGF, X);
 }
 
@@ -7322,12 +7387,10 @@ static RValue convertToType(CodeGenFunction &CGF, RValue Value,
   llvm_unreachable("Must be a scalar or complex.");
 }
 
-static void emitOMPAtomicCaptureExpr(CodeGenFunction &CGF,
-                                     llvm::AtomicOrdering AO,
-                                     bool IsPostfixUpdate, const Expr *V,
-                                     const Expr *X, const Expr *E,
-                                     const Expr *UE, bool IsXLHSInRHSPart,
-                                     SourceLocation Loc) {
+static void emitOMPAtomicCaptureExpr(
+    CodeGenFunction &CGF, llvm::AtomicOrdering AO, llvm::AtomicScope Scope,
+    bool IsPostfixUpdate, const Expr *V, const Expr *X, const Expr *E,
+    const Expr *UE, bool IsXLHSInRHSPart, SourceLocation Loc) {
   assert(X->isLValue() && "X of 'omp atomic capture' is not lvalue");
   assert(V->isLValue() && "V of 'omp atomic capture' is not lvalue");
   RValue NewVVal;
@@ -7360,7 +7423,8 @@ static void emitOMPAtomicCaptureExpr(CodeGenFunction &CGF,
       return Res;
     };
     auto Res = CGF.EmitOMPAtomicSimpleUpdateExpr(
-        XLValue, ExprRValue, BOUE->getOpcode(), IsXLHSInRHSPart, AO, Loc, Gen);
+        XLValue, ExprRValue, BOUE->getOpcode(), IsXLHSInRHSPart, AO, Loc, Gen,
+        Scope);
     CGF.CGM.getOpenMPRuntime().checkAndEmitLastprivateConditional(CGF, X);
     if (Res.first) {
       // 'atomicrmw' instruction was generated.
@@ -7387,7 +7451,7 @@ static void emitOMPAtomicCaptureExpr(CodeGenFunction &CGF,
     // Try to perform atomicrmw xchg, otherwise simple exchange.
     auto Res = CGF.EmitOMPAtomicSimpleUpdateExpr(
         XLValue, ExprRValue, /*BO=*/BO_Assign, /*IsXLHSInRHSPart=*/false, AO,
-        Loc, Gen);
+        Loc, Gen, Scope);
     CGF.CGM.getOpenMPRuntime().checkAndEmitLastprivateConditional(CGF, X);
     if (Res.first) {
       // 'atomicrmw' instruction was generated.
@@ -7401,9 +7465,9 @@ static void emitOMPAtomicCaptureExpr(CodeGenFunction &CGF,
 
 static void emitOMPAtomicCompareExpr(
     CodeGenFunction &CGF, llvm::AtomicOrdering AO, llvm::AtomicOrdering FailAO,
-    const Expr *X, const Expr *V, const Expr *R, const Expr *E, const Expr *D,
-    const Expr *CE, bool IsXBinopExpr, bool IsPostfixUpdate, bool IsFailOnly,
-    SourceLocation Loc) {
+    llvm::AtomicScope Scope, const Expr *X, const Expr *V, const Expr *R,
+    const Expr *E, const Expr *D, const Expr *CE, bool IsXBinopExpr,
+    bool IsPostfixUpdate, bool IsFailOnly, SourceLocation Loc) {
   llvm::OpenMPIRBuilder &OMPBuilder =
       CGF.CGM.getOpenMPRuntime().getOMPBuilder();
 
@@ -7475,42 +7539,44 @@ static void emitOMPAtomicCompareExpr(
   AC.FineGrainedMemory =
       AtomicOpts.getOption(AtomicOptionKind::FineGrainedMemory);
   AC.RemoteMemory = AtomicOpts.getOption(AtomicOptionKind::RemoteMemory);
+  llvm::SyncScope::ID SSID = getOMPAtomicSyncScope(CGF, AO, Scope);
   if (FailAO == llvm::AtomicOrdering::NotAtomic) {
     // fail clause was not mentioned on the
     // "#pragma omp atomic compare" construct.
     CGF.Builder.restoreIP(OMPBuilder.createAtomicCompare(
         CGF.Builder, XOpVal, VOpVal, ROpVal, EVal, DVal, AO, Op, IsXBinopExpr,
-        IsPostfixUpdate, IsFailOnly, /*IsWeak=*/false, AC));
+        IsPostfixUpdate, IsFailOnly, /*IsWeak=*/false, AC, SSID));
   } else
     CGF.Builder.restoreIP(OMPBuilder.createAtomicCompare(
         CGF.Builder, XOpVal, VOpVal, ROpVal, EVal, DVal, AO, Op, IsXBinopExpr,
-        IsPostfixUpdate, IsFailOnly, FailAO, /*IsWeak=*/false, AC));
+        IsPostfixUpdate, IsFailOnly, FailAO, /*IsWeak=*/false, AC, SSID));
 }
 
 static void emitOMPAtomicExpr(CodeGenFunction &CGF, OpenMPClauseKind Kind,
                               llvm::AtomicOrdering AO,
-                              llvm::AtomicOrdering FailAO, bool IsPostfixUpdate,
+                              llvm::AtomicOrdering FailAO,
+                              llvm::AtomicScope Scope, bool IsPostfixUpdate,
                               const Expr *X, const Expr *V, const Expr *R,
                               const Expr *E, const Expr *UE, const Expr *D,
                               const Expr *CE, bool IsXLHSInRHSPart,
                               bool IsFailOnly, SourceLocation Loc) {
   switch (Kind) {
   case OMPC_read:
-    emitOMPAtomicReadExpr(CGF, AO, X, V, Loc);
+    emitOMPAtomicReadExpr(CGF, AO, Scope, X, V, Loc);
     break;
   case OMPC_write:
-    emitOMPAtomicWriteExpr(CGF, AO, X, E);
+    emitOMPAtomicWriteExpr(CGF, AO, Scope, X, E);
     break;
   case OMPC_unknown:
   case OMPC_update:
-    emitOMPAtomicUpdateExpr(CGF, AO, X, E, UE, IsXLHSInRHSPart, Loc);
+    emitOMPAtomicUpdateExpr(CGF, AO, Scope, X, E, UE, IsXLHSInRHSPart, Loc);
     break;
   case OMPC_capture:
-    emitOMPAtomicCaptureExpr(CGF, AO, IsPostfixUpdate, V, X, E, UE,
+    emitOMPAtomicCaptureExpr(CGF, AO, Scope, IsPostfixUpdate, V, X, E, UE,
                              IsXLHSInRHSPart, Loc);
     break;
   case OMPC_compare: {
-    emitOMPAtomicCompareExpr(CGF, AO, FailAO, X, V, R, E, D, CE,
+    emitOMPAtomicCompareExpr(CGF, AO, FailAO, Scope, X, V, R, E, D, CE,
                              IsXLHSInRHSPart, IsPostfixUpdate, IsFailOnly, Loc);
     break;
   }
@@ -7530,7 +7596,7 @@ static void emitOMPAtomicExpr(CodeGenFunction &CGF, OpenMPClauseKind Kind,
   // emitted here.
   if (CGF.getLangOpts().OpenMP < 50 &&
       AO == llvm::AtomicOrdering::SequentiallyConsistent)
-    CGF.CGM.getOpenMPRuntime().emitFlush(CGF, {}, Loc, AO);
+    CGF.CGM.getOpenMPRuntime().emitFlush(CGF, {}, Loc, AO, Scope);
 }
 
 void CodeGenFunction::EmitOMPAtomicDirective(const OMPAtomicDirective &S) {
@@ -7564,7 +7630,8 @@ void CodeGenFunction::EmitOMPAtomicDirective(const OMPAtomicDirective &S) {
     if (K == OMPC_weak)
       return;
     if (K == OMPC_seq_cst || K == OMPC_acq_rel || K == OMPC_acquire ||
-        K == OMPC_release || K == OMPC_relaxed || K == OMPC_hint)
+        K == OMPC_release || K == OMPC_relaxed || K == OMPC_hint ||
+        K == OMPC_memscope)
       continue;
     Kind = K;
     KindsEncountered.insert(K);
@@ -7628,10 +7695,10 @@ void CodeGenFunction::EmitOMPAtomicDirective(const OMPAtomicDirective &S) {
 
   LexicalScope Scope(*this, S.getSourceRange());
   EmitStopPoint(S.getAssociatedStmt());
-  emitOMPAtomicExpr(*this, Kind, AO, FailAO, S.isPostfixUpdate(), S.getX(),
-                    S.getV(), S.getR(), S.getExpr(), S.getUpdateExpr(),
-                    S.getD(), S.getCondExpr(), S.isXLHSInRHSPart(),
-                    S.isFailOnly(), S.getBeginLoc());
+  emitOMPAtomicExpr(*this, Kind, AO, FailAO, getOMPMemscope(S),
+                    S.isPostfixUpdate(), S.getX(), S.getV(), S.getR(),
+                    S.getExpr(), S.getUpdateExpr(), S.getD(), S.getCondExpr(),
+                    S.isXLHSInRHSPart(), S.isFailOnly(), S.getBeginLoc());
 }
 
 static void emitCommonOMPTargetDirective(CodeGenFunction &CGF,
@@ -9079,30 +9146,6 @@ void CodeGenFunction::EmitOMPParallelGenericLoopDirective(
   checkForLastprivateConditionalUpdate(*this, S);
 }
 
-void CodeGenFunction::EmitOMPTeamsGenericLoopDirective(
-    const OMPTeamsGenericLoopDirective &S) {
-  // To be consistent with current behavior of 'target teams loop', emit
-  // 'teams loop' as if its constituent constructs are 'teams' and 'distribute'.
-  auto &&CodeGenDistribute = [&S](CodeGenFunction &CGF, PrePostActionTy &) {
-    CGF.EmitOMPDistributeLoop(S, emitOMPLoopBodyWithStopPoint, S.getInc());
-  };
-
-  // Emit teams region as a standalone region.
-  auto &&CodeGen = [&S, &CodeGenDistribute](CodeGenFunction &CGF,
-                                            PrePostActionTy &Action) {
-    Action.Enter(CGF);
-    OMPPrivateScope PrivateScope(CGF);
-    CGF.EmitOMPReductionClauseInit(S, PrivateScope);
-    (void)PrivateScope.Privatize();
-    CGF.CGM.getOpenMPRuntime().emitInlinedDirective(CGF, OMPD_distribute,
-                                                    CodeGenDistribute);
-    CGF.EmitOMPReductionClauseFinal(S, /*ReductionKind=*/OMPD_teams);
-  };
-  emitCommonOMPTeamsDirective(*this, S, OMPD_distribute, CodeGen);
-  emitPostUpdateForReductionClause(*this, S,
-                                   [](CodeGenFunction &) { return nullptr; });
-}
-
 #ifndef NDEBUG
 static void emitTargetTeamsLoopCodegenStatus(CodeGenFunction &CGF,
                                              std::string StatusMsg,
@@ -9122,10 +9165,9 @@ static void emitTargetTeamsLoopCodegenStatus(CodeGenFunction &CGF,
 }
 #endif
 
-static void emitTargetTeamsGenericLoopRegionAsParallel(
-    CodeGenFunction &CGF, PrePostActionTy &Action,
-    const OMPTargetTeamsGenericLoopDirective &S) {
-  Action.Enter(CGF);
+static void
+emitTeamsGenericLoopAsDistributeParallelFor(CodeGenFunction &CGF,
+                                            const OMPLoopDirective &S) {
   // Emit 'teams loop' as if its constituent constructs are 'distribute,
   // 'parallel, and 'for'.
   auto &&CodeGenDistribute = [&S](CodeGenFunction &CGF, PrePostActionTy &) {
@@ -9151,6 +9193,42 @@ static void emitTargetTeamsGenericLoopRegionAsParallel(
                               CodeGenTeams);
   emitPostUpdateForReductionClause(CGF, S,
                                    [](CodeGenFunction &) { return nullptr; });
+}
+
+void CodeGenFunction::EmitOMPTeamsGenericLoopDirective(
+    const OMPTeamsGenericLoopDirective &S) {
+  if (CGM.getOpenMPRuntime().canPromoteToNoLoop(S)) {
+    emitTeamsGenericLoopAsDistributeParallelFor(*this, S);
+    return;
+  }
+
+  // To be consistent with current behavior of 'target teams loop', emit
+  // 'teams loop' as if its constituent constructs are 'teams' and 'distribute'.
+  auto &&CodeGenDistribute = [&S](CodeGenFunction &CGF, PrePostActionTy &) {
+    CGF.EmitOMPDistributeLoop(S, emitOMPLoopBodyWithStopPoint, S.getInc());
+  };
+
+  // Emit teams region as a standalone region.
+  auto &&CodeGen = [&S, &CodeGenDistribute](CodeGenFunction &CGF,
+                                            PrePostActionTy &Action) {
+    Action.Enter(CGF);
+    OMPPrivateScope PrivateScope(CGF);
+    CGF.EmitOMPReductionClauseInit(S, PrivateScope);
+    (void)PrivateScope.Privatize();
+    CGF.CGM.getOpenMPRuntime().emitInlinedDirective(CGF, OMPD_distribute,
+                                                    CodeGenDistribute);
+    CGF.EmitOMPReductionClauseFinal(S, /*ReductionKind=*/OMPD_teams);
+  };
+  emitCommonOMPTeamsDirective(*this, S, OMPD_distribute, CodeGen);
+  emitPostUpdateForReductionClause(*this, S,
+                                   [](CodeGenFunction &) { return nullptr; });
+}
+
+static void emitTargetTeamsGenericLoopRegionAsParallel(
+    CodeGenFunction &CGF, PrePostActionTy &Action,
+    const OMPTargetTeamsGenericLoopDirective &S) {
+  Action.Enter(CGF);
+  emitTeamsGenericLoopAsDistributeParallelFor(CGF, S);
 }
 
 static void emitTargetTeamsGenericLoopRegionAsDistribute(

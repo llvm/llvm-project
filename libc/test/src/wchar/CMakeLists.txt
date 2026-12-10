@@ -399,8 +399,10 @@ add_libc_test(
   SRCS
     wcslcat_test.cpp
   DEPENDS
-    libc.src.wchar.wcslcat
+    libc.hdr.stdint_proxy
     libc.hdr.types.size_t
+    libc.hdr.types.wchar_t
+    libc.src.wchar.wcslcat
 )
 
 add_libc_test(

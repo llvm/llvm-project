@@ -6,7 +6,7 @@
 ; The i8 phi keeps these masks narrow until instruction selection. Fold a
 ; one-use mask and zero-extension into one 32-bit AND. Do not duplicate a shared
 ; mask or change the narrow sign-bit test.
-define i32 @parse(ptr %p) {
+define i32 @parse(ptr %p) nounwind {
 ; X64-LABEL: parse:
 ; X64:       # %bb.0: # %entry
 ; X64-NEXT:    movzbl (%rdi), %ecx
@@ -30,8 +30,6 @@ define i32 @parse(ptr %p) {
 ; X86-LABEL: parse:
 ; X86:       # %bb.0: # %entry
 ; X86-NEXT:    pushl %ebx
-; X86-NEXT:    .cfi_def_cfa_offset 8
-; X86-NEXT:    .cfi_offset %ebx, -8
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movzbl (%ecx), %edx
 ; X86-NEXT:    incl %ecx
@@ -50,7 +48,6 @@ define i32 @parse(ptr %p) {
 ; X86-NEXT:    jb .LBB0_1
 ; X86-NEXT:  # %bb.2: # %exit
 ; X86-NEXT:    popl %ebx
-; X86-NEXT:    .cfi_def_cfa_offset 4
 ; X86-NEXT:    retl
 ;
 ; APX-LABEL: parse:
@@ -92,7 +89,7 @@ exit:
   ret i32 %result
 }
 
-define i32 @parse_mask128(ptr %p) {
+define i32 @parse_mask128(ptr %p) nounwind {
 ; X64-LABEL: parse_mask128:
 ; X64:       # %bb.0: # %entry
 ; X64-NEXT:    movzbl (%rdi), %ecx
@@ -116,8 +113,6 @@ define i32 @parse_mask128(ptr %p) {
 ; X86-LABEL: parse_mask128:
 ; X86:       # %bb.0: # %entry
 ; X86-NEXT:    pushl %ebx
-; X86-NEXT:    .cfi_def_cfa_offset 8
-; X86-NEXT:    .cfi_offset %ebx, -8
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movzbl (%ecx), %edx
 ; X86-NEXT:    incl %ecx
@@ -136,7 +131,6 @@ define i32 @parse_mask128(ptr %p) {
 ; X86-NEXT:    jb .LBB1_1
 ; X86-NEXT:  # %bb.2: # %exit
 ; X86-NEXT:    popl %ebx
-; X86-NEXT:    .cfi_def_cfa_offset 4
 ; X86-NEXT:    retl
 ;
 ; APX-LABEL: parse_mask128:
@@ -178,7 +172,7 @@ exit:
   ret i32 %result
 }
 
-define i32 @parse_mask_live(ptr %p, ptr %out) {
+define i32 @parse_mask_live(ptr %p, ptr %out) nounwind {
 ; X64-LABEL: parse_mask_live:
 ; X64:       # %bb.0: # %entry
 ; X64-NEXT:    movzbl (%rdi), %ecx
@@ -204,11 +198,7 @@ define i32 @parse_mask_live(ptr %p, ptr %out) {
 ; X86-LABEL: parse_mask_live:
 ; X86:       # %bb.0: # %entry
 ; X86-NEXT:    pushl %ebx
-; X86-NEXT:    .cfi_def_cfa_offset 8
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 12
-; X86-NEXT:    .cfi_offset %esi, -12
-; X86-NEXT:    .cfi_offset %ebx, -8
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
 ; X86-NEXT:    movzbl (%edx), %ebx
@@ -230,9 +220,7 @@ define i32 @parse_mask_live(ptr %p, ptr %out) {
 ; X86-NEXT:    jb .LBB2_1
 ; X86-NEXT:  # %bb.2: # %exit
 ; X86-NEXT:    popl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 8
 ; X86-NEXT:    popl %ebx
-; X86-NEXT:    .cfi_def_cfa_offset 4
 ; X86-NEXT:    retl
 ;
 ; APX-LABEL: parse_mask_live:
@@ -277,7 +265,7 @@ exit:
   ret i32 %result
 }
 
-define i32 @parse_source_live(ptr %p) {
+define i32 @parse_source_live(ptr %p) nounwind {
 ; X64-LABEL: parse_source_live:
 ; X64:       # %bb.0: # %entry
 ; X64-NEXT:    movzbl (%rdi), %ecx
@@ -304,11 +292,7 @@ define i32 @parse_source_live(ptr %p) {
 ; X86-LABEL: parse_source_live:
 ; X86:       # %bb.0: # %entry
 ; X86-NEXT:    pushl %ebx
-; X86-NEXT:    .cfi_def_cfa_offset 8
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 12
-; X86-NEXT:    .cfi_offset %esi, -12
-; X86-NEXT:    .cfi_offset %ebx, -8
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movzbl (%ecx), %edx
 ; X86-NEXT:    incl %ecx
@@ -329,9 +313,7 @@ define i32 @parse_source_live(ptr %p) {
 ; X86-NEXT:    jb .LBB3_1
 ; X86-NEXT:  # %bb.2: # %exit
 ; X86-NEXT:    popl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 8
 ; X86-NEXT:    popl %ebx
-; X86-NEXT:    .cfi_def_cfa_offset 4
 ; X86-NEXT:    retl
 ;
 ; APX-LABEL: parse_source_live:
@@ -377,7 +359,7 @@ exit:
   ret i32 %result
 }
 
-define i32 @parse_flags(ptr %p) {
+define i32 @parse_flags(ptr %p) nounwind {
 ; X64-LABEL: parse_flags:
 ; X64:       # %bb.0: # %entry
 ; X64-NEXT:    movzbl (%rdi), %edx

@@ -2002,15 +2002,19 @@ LoadCommands:
 }
 
 // A process that opts some of its addresses out of the memory cache, the way a
-// plugin with a non-cacheable address space does.
+// plugin with a non-cacheable address space does. It also has an address space
+// next to the default one, which is never cached.
 class SelectivelyCachedProcess : public Process {
 public:
   static constexpr lldb::addr_t g_cached_addr = 0x1000;
   static constexpr lldb::addr_t g_uncached_addr = 0x2000;
+  static constexpr lldb::addr_space_t g_addr_space = 1;
 
   SelectivelyCachedProcess(lldb::TargetSP target_sp,
                            lldb::ListenerSP listener_sp)
-      : Process(target_sp, listener_sp) {}
+      : Process(target_sp, listener_sp) {
+    m_address_spaces.push_back({"other", g_addr_space});
+  }
 
   bool ShouldUseMemoryCache(const ProcessAddress &process_addr) override {
     return process_addr.GetValue() != g_uncached_addr;
@@ -2018,7 +2022,8 @@ public:
 
   size_t DoReadMemory(const ProcessAddress &process_addr, void *buf,
                       size_t size, Status &) override {
-    m_reads.emplace_back(process_addr.GetValue(), size);
+    m_reads.emplace_back(process_addr, size);
+    size = std::min(size, m_max_read_size);
     memset(buf, 'B', size);
     return size;
   }
@@ -2031,7 +2036,10 @@ public:
   bool DoUpdateThreadList(ThreadList &, ThreadList &) override { return false; }
   llvm::StringRef GetPluginName() override { return "selectively-cached"; }
 
-  std::vector<std::pair<lldb::addr_t, size_t>> m_reads;
+  /// The address and the size of each read that reached DoReadMemory.
+  std::vector<std::pair<ProcessAddress, size_t>> m_reads;
+  /// The most bytes a single DoReadMemory serves.
+  size_t m_max_read_size = SIZE_MAX;
 };
 
 // Test that a read the process doesn't want cached reaches the plugin
@@ -2058,7 +2066,7 @@ TEST_F(MemoryTest, TestShouldUseMemoryCache) {
             sizeof(buf));
   EXPECT_TRUE(error.Success()) << error.AsCString();
   ASSERT_EQ(process_sp->m_reads.size(), 1u);
-  EXPECT_EQ(process_sp->m_reads[0].first,
+  EXPECT_EQ(process_sp->m_reads[0].first.GetValue(),
             SelectivelyCachedProcess::g_cached_addr);
   EXPECT_GT(process_sp->m_reads[0].second, sizeof(buf));
 
@@ -2069,7 +2077,51 @@ TEST_F(MemoryTest, TestShouldUseMemoryCache) {
             sizeof(buf));
   EXPECT_TRUE(error.Success()) << error.AsCString();
   ASSERT_EQ(process_sp->m_reads.size(), 1u);
-  EXPECT_EQ(process_sp->m_reads[0].first,
+  EXPECT_EQ(process_sp->m_reads[0].first.GetValue(),
             SelectivelyCachedProcess::g_uncached_addr);
   EXPECT_EQ(process_sp->m_reads[0].second, sizeof(buf));
+}
+
+// Test that a read that bypasses the memory cache is completed when the
+// process serves fewer bytes at a time than it is asked for.
+TEST_F(MemoryTest, TestUncachedReadServedInPieces) {
+  ArchSpec arch("x86_64-apple-macosx-");
+  Platform::SetHostPlatform(PlatformRemoteMacOSX::CreateInstance(true, &arch));
+
+  DebuggerSP debugger_sp = Debugger::CreateInstance();
+  ASSERT_TRUE(debugger_sp);
+
+  TargetSP target_sp = CreateTarget(debugger_sp, arch);
+  ASSERT_TRUE(target_sp);
+
+  ListenerSP listener_sp(Listener::MakeListener("dummy"));
+  auto process_sp =
+      std::make_shared<SelectivelyCachedProcess>(target_sp, listener_sp);
+  process_sp->m_max_read_size = 4;
+
+  const ProcessAddress addrs[] = {
+      SelectivelyCachedProcess::g_uncached_addr,
+      ProcessAddress(0x3000, SelectivelyCachedProcess::g_addr_space)};
+  for (const ProcessAddress &addr : addrs) {
+    SCOPED_TRACE(addr.GetAddressSpace());
+    process_sp->m_reads.clear();
+
+    char buf[10] = {};
+    Status error;
+    EXPECT_EQ(process_sp->ReadMemory(addr, buf, sizeof(buf), error),
+              sizeof(buf));
+    EXPECT_TRUE(error.Success()) << error.AsCString();
+    EXPECT_EQ(llvm::StringRef(buf, sizeof(buf)), "BBBBBBBBBB");
+
+    // Each read asks for what is left, where the previous one ended.
+    ASSERT_EQ(process_sp->m_reads.size(), 3u);
+    for (size_t i = 0; i < 3; ++i) {
+      const size_t offset = i * process_sp->m_max_read_size;
+      EXPECT_EQ(process_sp->m_reads[i].first.GetValue(),
+                addr.GetValue() + offset);
+      EXPECT_EQ(process_sp->m_reads[i].first.GetAddressSpace(),
+                addr.GetAddressSpace());
+      EXPECT_EQ(process_sp->m_reads[i].second, sizeof(buf) - offset);
+    }
+  }
 }

@@ -18,6 +18,7 @@
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Config/llvm-config.h" // for LLVM_HOST_TRIPLE
+#include "llvm/Object/OffloadBinary.h"
 #include "llvm/Option/ArgList.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
@@ -531,20 +532,27 @@ void NVPTX::Assembler::ConstructJob(Compilation &C, const JobAction &JA,
       Exec, CmdArgs, Inputs, Output));
 }
 
-static bool shouldIncludePTX(const ArgList &Args, StringRef InputArch) {
-  bool includePTX = false;
+/// \return true if PTX for \p InputArch, compiled for offload kind \p Kind,
+/// should be included in the fat binary. --[no-]offload-embed-virtual-arch
+/// works like --[no-]cuda-include-ptx=all, and the last option that applies to
+/// \p InputArch wins.
+static bool shouldIncludePTX(const ArgList &Args, StringRef InputArch,
+                             Action::OffloadKind Kind) {
+  bool IncludePTX = llvm::object::embedsVirtualArchByDefault(
+      llvm::object::getOffloadKind(Action::GetOffloadKindName(Kind)));
   for (Arg *A : Args.filtered(options::OPT_cuda_include_ptx_EQ,
-                              options::OPT_no_cuda_include_ptx_EQ)) {
+                              options::OPT_no_cuda_include_ptx_EQ,
+                              options::OPT_offload_embed_virtual_arch,
+                              options::OPT_no_offload_embed_virtual_arch)) {
     A->claim();
-    const StringRef ArchStr = A->getValue();
-    if (A->getOption().matches(options::OPT_cuda_include_ptx_EQ) &&
-        (ArchStr == "all" || ArchStr == InputArch))
-      includePTX = true;
-    else if (A->getOption().matches(options::OPT_no_cuda_include_ptx_EQ) &&
-             (ArchStr == "all" || ArchStr == InputArch))
-      includePTX = false;
+    // --[no-]offload-embed-virtual-arch has no value and applies to all GPUs.
+    StringRef Arch = A->getNumValues() ? A->getValue() : "all";
+    if (Arch == "all" || Arch == InputArch)
+      IncludePTX =
+          A->getOption().matches(options::OPT_cuda_include_ptx_EQ) ||
+          A->getOption().matches(options::OPT_offload_embed_virtual_arch);
   }
-  return includePTX;
+  return IncludePTX;
 }
 
 // All inputs to this linker must be from CudaDeviceActions, as we need to look
@@ -578,8 +586,12 @@ void NVPTX::FatBinary::ConstructJob(Compilation &C, const JobAction &JA,
     assert(!GpuArch.empty() &&
            "Device action expected to have associated a GPU architecture!");
 
+    // Read the PTX options from this GPU's own arguments, so that
+    // -Xarch_<arch> --[no-]offload-embed-virtual-arch applies to it only.
+    Action::OffloadKind DeviceKind = A->getOffloadingDeviceKind();
     if (II.getType() == types::TY_PP_Asm &&
-        !shouldIncludePTX(Args, GpuArch.ArchName))
+        !shouldIncludePTX(C.getArgsForToolChain(&TC, GpuArch, DeviceKind),
+                          GpuArch.ArchName, DeviceKind))
       continue;
     StringRef Kind = (II.getType() == types::TY_PP_Asm) ? "ptx" : "elf";
     CmdArgs.push_back(Args.MakeArgString(

@@ -19,6 +19,7 @@
 ! RUN:     -fno-strict-overflow \
 ! RUN:     -fomit-frame-pointer \
 ! RUN:     -fpass-plugin=Bye%pluginext \
+! RUN:     -fpass-plugin-arg=Bye,-wave-goodbye \
 ! RUN:     -fversion-loops-for-stride \
 ! RUN:     -fno-ppc-native-vector-element-order \
 ! RUN:     -fppc-native-vector-element-order \
@@ -50,6 +51,7 @@
 ! CHECK: "-freciprocal-math"
 ! CHECK: "-fconvert=little-endian"
 ! CHECK: "-fpass-plugin=Bye
+! CHECK: "-fpass-plugin-arg=Bye,-wave-goodbye"
 ! CHECK: "-fversion-loops-for-stride"
 ! CHECK: "-fno-ppc-native-vector-element-order"
 ! CHECK: "-fppc-native-vector-element-order"
