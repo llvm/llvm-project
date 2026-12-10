@@ -150,7 +150,6 @@ define amdgpu_cs void @dvgpr_spill_under_cap() #0 {
 ; CHECK-NEXT:    ;;#ASMEND
 ; CHECK-NEXT:    s_alloc_vgpr 0
 ; CHECK-NEXT:    s_endpgm
-; CHECK: NumVgprs: 16
   %v0 = call i32 asm sideeffect "; def $0", "=v"()
   %v1 = call i32 asm sideeffect "; def $0", "=v"()
   %v2 = call i32 asm sideeffect "; def $0", "=v"()

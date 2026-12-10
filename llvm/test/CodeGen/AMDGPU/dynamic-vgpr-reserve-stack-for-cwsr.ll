@@ -182,7 +182,7 @@ define amdgpu_cs void @with_chain_call_dyn_local(i32 %count) #0 {
 ; CHECK-TRUE16:       ; %bb.0:
 ; CHECK-TRUE16-NEXT:    v_lshl_add_u32 v0, v0, 2, 15
 ; CHECK-TRUE16-NEXT:    s_getreg_b32 s33, hwreg(HW_REG_WAVE_HW_ID2, 8, 2)
-; CHECK-TRUE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; CHECK-TRUE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
 ; CHECK-TRUE16-NEXT:    s_cmp_lg_u32 0, s33
 ; CHECK-TRUE16-NEXT:    s_cmovk_i32 s33, 0x1c0
 ; CHECK-TRUE16-NEXT:    s_cselect_b32 s32, 0x1d0, 16
@@ -222,7 +222,7 @@ define amdgpu_cs void @with_chain_call_dyn_local(i32 %count) #0 {
 ; CHECK-FAKE16:       ; %bb.0:
 ; CHECK-FAKE16-NEXT:    v_lshl_add_u32 v0, v0, 2, 15
 ; CHECK-FAKE16-NEXT:    s_getreg_b32 s33, hwreg(HW_REG_WAVE_HW_ID2, 8, 2)
-; CHECK-FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; CHECK-FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
 ; CHECK-FAKE16-NEXT:    s_cmp_lg_u32 0, s33
 ; CHECK-FAKE16-NEXT:    s_cmovk_i32 s33, 0x1c0
 ; CHECK-FAKE16-NEXT:    s_cselect_b32 s32, 0x1d0, 16

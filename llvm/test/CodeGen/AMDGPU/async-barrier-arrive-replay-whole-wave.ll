@@ -358,7 +358,7 @@ define amdgpu_gfx_whole_wave i32 @whole_wave_divergent(i1 %active) {
 ; ON-NEXT:    scratch_store_b32 off, v0, s32 nv ; 4-byte Folded Spill
 ; ON-NEXT:    s_wait_xcnt 0x0
 ; ON-NEXT:    s_mov_b32 exec_lo, -1
-; ON-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_1) 
+; ON-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
 ; ON-NEXT:    v_mbcnt_lo_u32_b32 v0, -1, 0
 ; ON-NEXT:    s_mov_b32 s1, exec_lo
 ; ON-NEXT:    v_and_b32_e32 v0, 1, v0

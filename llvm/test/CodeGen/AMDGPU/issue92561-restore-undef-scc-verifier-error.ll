@@ -112,7 +112,6 @@ define void @issue92561(ptr addrspace(1) %arg) {
 ; GISEL-NEXT:    ; implicit-def: $vgpr6_vgpr7_vgpr8_vgpr9
 ; GISEL-NEXT:    ; implicit-def: $vgpr0
 ; GISEL-NEXT:    s_xor_b32 exec_lo, exec_lo, s0
-; GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GISEL-NEXT:    s_cbranch_execnz .LBB0_1
 ; GISEL-NEXT:  ; %bb.2:
 ; GISEL-NEXT:    s_mov_b32 exec_lo, s3

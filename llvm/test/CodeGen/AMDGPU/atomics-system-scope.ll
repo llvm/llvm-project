@@ -372,7 +372,6 @@ define i16 @global_one_as_atomic_min_i16(ptr addrspace(1) %ptr, i16 %val) {
 ; FAKE16-NEXT:    s_or_b32 s0, vcc_lo, s0
 ; FAKE16-NEXT:    s_wait_xcnt 0x0
 ; FAKE16-NEXT:    s_and_not1_b32 exec_lo, exec_lo, s0
-; FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; FAKE16-NEXT:    s_cbranch_execnz .LBB28_1
 ; FAKE16-NEXT:  ; %bb.2: ; %atomicrmw.end
 ; FAKE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
@@ -413,7 +412,6 @@ define i16 @global_one_as_atomic_min_i16(ptr addrspace(1) %ptr, i16 %val) {
 ; REAL16-NEXT:    s_or_b32 s0, vcc_lo, s0
 ; REAL16-NEXT:    s_wait_xcnt 0x0
 ; REAL16-NEXT:    s_and_not1_b32 exec_lo, exec_lo, s0
-; REAL16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; REAL16-NEXT:    s_cbranch_execnz .LBB28_1
 ; REAL16-NEXT:  ; %bb.2: ; %atomicrmw.end
 ; REAL16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
@@ -458,7 +456,6 @@ define i16 @global_one_as_atomic_umin_i16(ptr addrspace(1) %ptr, i16 %val) {
 ; FAKE16-NEXT:    s_or_b32 s0, vcc_lo, s0
 ; FAKE16-NEXT:    s_wait_xcnt 0x0
 ; FAKE16-NEXT:    s_and_not1_b32 exec_lo, exec_lo, s0
-; FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; FAKE16-NEXT:    s_cbranch_execnz .LBB29_1
 ; FAKE16-NEXT:  ; %bb.2: ; %atomicrmw.end
 ; FAKE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
@@ -499,7 +496,6 @@ define i16 @global_one_as_atomic_umin_i16(ptr addrspace(1) %ptr, i16 %val) {
 ; REAL16-NEXT:    s_or_b32 s0, vcc_lo, s0
 ; REAL16-NEXT:    s_wait_xcnt 0x0
 ; REAL16-NEXT:    s_and_not1_b32 exec_lo, exec_lo, s0
-; REAL16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; REAL16-NEXT:    s_cbranch_execnz .LBB29_1
 ; REAL16-NEXT:  ; %bb.2: ; %atomicrmw.end
 ; REAL16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
@@ -544,7 +540,6 @@ define i16 @global_one_as_atomic_max_i16(ptr addrspace(1) %ptr, i16 %val) {
 ; FAKE16-NEXT:    s_or_b32 s0, vcc_lo, s0
 ; FAKE16-NEXT:    s_wait_xcnt 0x0
 ; FAKE16-NEXT:    s_and_not1_b32 exec_lo, exec_lo, s0
-; FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; FAKE16-NEXT:    s_cbranch_execnz .LBB30_1
 ; FAKE16-NEXT:  ; %bb.2: ; %atomicrmw.end
 ; FAKE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
@@ -585,7 +580,6 @@ define i16 @global_one_as_atomic_max_i16(ptr addrspace(1) %ptr, i16 %val) {
 ; REAL16-NEXT:    s_or_b32 s0, vcc_lo, s0
 ; REAL16-NEXT:    s_wait_xcnt 0x0
 ; REAL16-NEXT:    s_and_not1_b32 exec_lo, exec_lo, s0
-; REAL16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; REAL16-NEXT:    s_cbranch_execnz .LBB30_1
 ; REAL16-NEXT:  ; %bb.2: ; %atomicrmw.end
 ; REAL16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
@@ -630,7 +624,6 @@ define i16 @global_one_as_atomic_umax_i16(ptr addrspace(1) %ptr, i16 %val) {
 ; FAKE16-NEXT:    s_or_b32 s0, vcc_lo, s0
 ; FAKE16-NEXT:    s_wait_xcnt 0x0
 ; FAKE16-NEXT:    s_and_not1_b32 exec_lo, exec_lo, s0
-; FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; FAKE16-NEXT:    s_cbranch_execnz .LBB31_1
 ; FAKE16-NEXT:  ; %bb.2: ; %atomicrmw.end
 ; FAKE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
@@ -671,7 +664,6 @@ define i16 @global_one_as_atomic_umax_i16(ptr addrspace(1) %ptr, i16 %val) {
 ; REAL16-NEXT:    s_or_b32 s0, vcc_lo, s0
 ; REAL16-NEXT:    s_wait_xcnt 0x0
 ; REAL16-NEXT:    s_and_not1_b32 exec_lo, exec_lo, s0
-; REAL16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; REAL16-NEXT:    s_cbranch_execnz .LBB31_1
 ; REAL16-NEXT:  ; %bb.2: ; %atomicrmw.end
 ; REAL16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
@@ -1552,7 +1544,6 @@ define i16 @flat_one_as_atomic_min_i16(ptr %ptr, i16 %val) {
 ; FAKE16-NEXT:    s_or_b32 s0, vcc_lo, s0
 ; FAKE16-NEXT:    s_wait_xcnt 0x0
 ; FAKE16-NEXT:    s_and_not1_b32 exec_lo, exec_lo, s0
-; FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; FAKE16-NEXT:    s_cbranch_execnz .LBB60_1
 ; FAKE16-NEXT:  ; %bb.2: ; %atomicrmw.end
 ; FAKE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
@@ -1593,7 +1584,6 @@ define i16 @flat_one_as_atomic_min_i16(ptr %ptr, i16 %val) {
 ; REAL16-NEXT:    s_or_b32 s0, vcc_lo, s0
 ; REAL16-NEXT:    s_wait_xcnt 0x0
 ; REAL16-NEXT:    s_and_not1_b32 exec_lo, exec_lo, s0
-; REAL16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; REAL16-NEXT:    s_cbranch_execnz .LBB60_1
 ; REAL16-NEXT:  ; %bb.2: ; %atomicrmw.end
 ; REAL16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
@@ -1638,7 +1628,6 @@ define i16 @flat_one_as_atomic_umin_i16(ptr %ptr, i16 %val) {
 ; FAKE16-NEXT:    s_or_b32 s0, vcc_lo, s0
 ; FAKE16-NEXT:    s_wait_xcnt 0x0
 ; FAKE16-NEXT:    s_and_not1_b32 exec_lo, exec_lo, s0
-; FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; FAKE16-NEXT:    s_cbranch_execnz .LBB61_1
 ; FAKE16-NEXT:  ; %bb.2: ; %atomicrmw.end
 ; FAKE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
@@ -1679,7 +1668,6 @@ define i16 @flat_one_as_atomic_umin_i16(ptr %ptr, i16 %val) {
 ; REAL16-NEXT:    s_or_b32 s0, vcc_lo, s0
 ; REAL16-NEXT:    s_wait_xcnt 0x0
 ; REAL16-NEXT:    s_and_not1_b32 exec_lo, exec_lo, s0
-; REAL16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; REAL16-NEXT:    s_cbranch_execnz .LBB61_1
 ; REAL16-NEXT:  ; %bb.2: ; %atomicrmw.end
 ; REAL16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
@@ -1724,7 +1712,6 @@ define i16 @flat_one_as_atomic_max_i16(ptr %ptr, i16 %val) {
 ; FAKE16-NEXT:    s_or_b32 s0, vcc_lo, s0
 ; FAKE16-NEXT:    s_wait_xcnt 0x0
 ; FAKE16-NEXT:    s_and_not1_b32 exec_lo, exec_lo, s0
-; FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; FAKE16-NEXT:    s_cbranch_execnz .LBB62_1
 ; FAKE16-NEXT:  ; %bb.2: ; %atomicrmw.end
 ; FAKE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
@@ -1765,7 +1752,6 @@ define i16 @flat_one_as_atomic_max_i16(ptr %ptr, i16 %val) {
 ; REAL16-NEXT:    s_or_b32 s0, vcc_lo, s0
 ; REAL16-NEXT:    s_wait_xcnt 0x0
 ; REAL16-NEXT:    s_and_not1_b32 exec_lo, exec_lo, s0
-; REAL16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; REAL16-NEXT:    s_cbranch_execnz .LBB62_1
 ; REAL16-NEXT:  ; %bb.2: ; %atomicrmw.end
 ; REAL16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
@@ -1810,7 +1796,6 @@ define i16 @flat_one_as_atomic_umax_i16(ptr %ptr, i16 %val) {
 ; FAKE16-NEXT:    s_or_b32 s0, vcc_lo, s0
 ; FAKE16-NEXT:    s_wait_xcnt 0x0
 ; FAKE16-NEXT:    s_and_not1_b32 exec_lo, exec_lo, s0
-; FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; FAKE16-NEXT:    s_cbranch_execnz .LBB63_1
 ; FAKE16-NEXT:  ; %bb.2: ; %atomicrmw.end
 ; FAKE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0
@@ -1851,7 +1836,6 @@ define i16 @flat_one_as_atomic_umax_i16(ptr %ptr, i16 %val) {
 ; REAL16-NEXT:    s_or_b32 s0, vcc_lo, s0
 ; REAL16-NEXT:    s_wait_xcnt 0x0
 ; REAL16-NEXT:    s_and_not1_b32 exec_lo, exec_lo, s0
-; REAL16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; REAL16-NEXT:    s_cbranch_execnz .LBB63_1
 ; REAL16-NEXT:  ; %bb.2: ; %atomicrmw.end
 ; REAL16-NEXT:    s_or_b32 exec_lo, exec_lo, s0

@@ -675,7 +675,7 @@ define amdgpu_cs void @cs_with_dyn_frame_to_chain(<3 x i32> inreg %a, <3 x i32> 
 ; GISEL-GFX11-NEXT:    ds_swizzle_b32 v5, v4 offset:swizzle(BROADCAST,32,15)
 ; GISEL-GFX11-NEXT:    s_waitcnt lgkmcnt(0)
 ; GISEL-GFX11-NEXT:    v_max_u32_e32 v4, v4, v5
-; GISEL-GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GISEL-GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
 ; GISEL-GFX11-NEXT:    v_readlane_b32 s6, v4, 31
 ; GISEL-GFX11-NEXT:    s_mov_b32 exec_lo, s4
 ; GISEL-GFX11-NEXT:    v_dual_mov_b32 v3, 42 :: v_dual_mov_b32 v8, v0

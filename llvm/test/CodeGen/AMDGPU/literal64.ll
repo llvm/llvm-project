@@ -150,7 +150,7 @@ define void @v_mov_b64_double(ptr addrspace(1) %ptr) {
 ; GFX13-NEXT:    v_cmp_eq_u64_e32 vcc_lo, v[2:3], v[4:5]
 ; GFX13-NEXT:    v_dual_mov_b32 v5, v3 :: v_dual_mov_b32 v4, v2
 ; GFX13-NEXT:    s_or_b32 s0, vcc_lo, s0
-; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_not1_b32 exec_lo, exec_lo, s0
 ; GFX13-NEXT:    s_cbranch_execnz .LBB6_1
 ; GFX13-NEXT:  ; %bb.2: ; %atomicrmw.end

@@ -442,7 +442,7 @@ define amdgpu_ps void @tensor_load_to_lds_two_asyncmarks(<4 x i32> inreg %D0a, <
 ; GFX1250-NEXT:    s_and_b32 s1, s24, s16
 ; GFX1250-NEXT:    s_cmp_eq_u32 s0, 0xffff
 ; GFX1250-NEXT:    ; asyncmark(stages=all)
-; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
+; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1250-NEXT:    s_cselect_b32 s16, s1, s16
 ; GFX1250-NEXT:    s_wait_tensorcnt 0xa
 ; GFX1250-NEXT:    tensor_load_to_lds s[12:15], s[16:23]
@@ -545,7 +545,7 @@ define void @tensor_or_async_lds_diamonds(i32 inreg %cond1, i32 inreg %cond2, <4
 ; GFX1250-SDAG-NEXT:    s_and_b32 s2, s2, s18
 ; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s3, 0xffff
 ; GFX1250-SDAG-NEXT:    s_cselect_b32 s4, s2, s18
-; GFX1250-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1250-SDAG-NEXT:    tensor_load_to_lds s[12:15], s[4:11]
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s1, 0
@@ -561,7 +561,6 @@ define void @tensor_or_async_lds_diamonds(i32 inreg %cond1, i32 inreg %cond2, <4
 ; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s1, 0xffff
 ; GFX1250-SDAG-NEXT:    s_cselect_b32 s4, s0, s18
 ; GFX1250-SDAG-NEXT:    s_wait_tensorcnt 0xa
-; GFX1250-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1250-SDAG-NEXT:    tensor_load_to_lds s[12:15], s[4:11]
 ; GFX1250-SDAG-NEXT:    ; asyncmark(stages=all)
 ; GFX1250-SDAG-NEXT:    ; wait_asyncmark(1, stages=all)
@@ -573,7 +572,6 @@ define void @tensor_or_async_lds_diamonds(i32 inreg %cond1, i32 inreg %cond2, <4
 ; GFX1250-SDAG-NEXT:    global_load_async_to_lds_b32 v2, v[0:1], off
 ; GFX1250-SDAG-NEXT:    s_cmp_eq_u32 s1, 0
 ; GFX1250-SDAG-NEXT:    ; asyncmark(stages=all)
-; GFX1250-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1250-SDAG-NEXT:    s_cbranch_scc0 .LBB14_2
 ; GFX1250-SDAG-NEXT:  .LBB14_4: ; %g2
 ; GFX1250-SDAG-NEXT:    global_load_async_to_lds_b32 v2, v[0:1], off
@@ -610,7 +608,7 @@ define void @tensor_or_async_lds_diamonds(i32 inreg %cond1, i32 inreg %cond2, <4
 ; GFX1250-GISEL-NEXT:    s_and_b32 s2, s2, s18
 ; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s3, 0xffff
 ; GFX1250-GISEL-NEXT:    s_cselect_b32 s4, s2, s18
-; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1250-GISEL-NEXT:    tensor_load_to_lds s[12:15], s[4:11]
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s1, 0
@@ -626,7 +624,6 @@ define void @tensor_or_async_lds_diamonds(i32 inreg %cond1, i32 inreg %cond2, <4
 ; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s1, 0xffff
 ; GFX1250-GISEL-NEXT:    s_cselect_b32 s4, s0, s18
 ; GFX1250-GISEL-NEXT:    s_wait_tensorcnt 0xa
-; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1250-GISEL-NEXT:    tensor_load_to_lds s[12:15], s[4:11]
 ; GFX1250-GISEL-NEXT:    ; asyncmark(stages=all)
 ; GFX1250-GISEL-NEXT:    ; wait_asyncmark(1, stages=all)
@@ -638,7 +635,6 @@ define void @tensor_or_async_lds_diamonds(i32 inreg %cond1, i32 inreg %cond2, <4
 ; GFX1250-GISEL-NEXT:    global_load_async_to_lds_b32 v2, v[0:1], off
 ; GFX1250-GISEL-NEXT:    s_cmp_eq_u32 s1, 0
 ; GFX1250-GISEL-NEXT:    ; asyncmark(stages=all)
-; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1250-GISEL-NEXT:    s_cbranch_scc0 .LBB14_2
 ; GFX1250-GISEL-NEXT:  .LBB14_4: ; %g2
 ; GFX1250-GISEL-NEXT:    global_load_async_to_lds_b32 v2, v[0:1], off

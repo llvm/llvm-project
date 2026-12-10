@@ -797,7 +797,6 @@ define amdgpu_kernel void @loop_wait_then_mark_same_stage(<4 x i32> %sd, <8 x i3
 ; GISEL-NEXT:    v_readfirstlane_b32 s7, v1
 ; GISEL-NEXT:    s_add_co_i32 s4, s4, s7
 ; GISEL-NEXT:    s_cmp_lt_u32 s5, s3
-; GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GISEL-NEXT:    s_cbranch_scc1 .LBB8_1
 ; GISEL-NEXT:  ; %bb.2: ; %exit
 ; GISEL-NEXT:    s_add_co_u32 s2, s2, -4
@@ -878,7 +877,7 @@ define amdgpu_kernel void @loop_wait_then_mark_other_stage(ptr addrspace(1) %glb
 ; SDAG-NEXT:    global_store_async_from_lds_b32 v0, v1, s[0:1] offset:8
 ; SDAG-NEXT:    s_add_co_i32 s2, s2, 1
 ; SDAG-NEXT:    ; asyncmark(stages=GLOBAL_STORE_ASYNC_FROM_LDS)
-; SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; SDAG-NEXT:    s_cmp_lt_u32 s2, s3
 ; SDAG-NEXT:    s_cbranch_scc1 .LBB9_1
 ; SDAG-NEXT:  ; %bb.2: ; %exit
@@ -905,7 +904,7 @@ define amdgpu_kernel void @loop_wait_then_mark_other_stage(ptr addrspace(1) %glb
 ; GISEL-NEXT:    global_store_async_from_lds_b32 v1, v0, s[0:1] offset:8
 ; GISEL-NEXT:    s_add_co_i32 s2, s2, 1
 ; GISEL-NEXT:    ; asyncmark(stages=GLOBAL_STORE_ASYNC_FROM_LDS)
-; GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GISEL-NEXT:    s_cmp_lt_u32 s2, s3
 ; GISEL-NEXT:    s_cbranch_scc1 .LBB9_1
 ; GISEL-NEXT:  ; %bb.2: ; %exit

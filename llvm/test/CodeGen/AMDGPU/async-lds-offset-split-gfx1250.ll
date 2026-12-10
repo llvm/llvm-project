@@ -166,6 +166,7 @@ define amdgpu_ps void @cluster_load_b32_offset_0x10000(ptr addrspace(1) %gaddr, 
 ; SDAG-NEXT:    s_and_b32 s2, s0, 0xffff
 ; SDAG-NEXT:    s_and_b32 s1, s1, s0
 ; SDAG-NEXT:    s_cmp_eq_u32 s2, 0xffff
+; SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; SDAG-NEXT:    s_cselect_b32 m0, s1, s0
 ; SDAG-NEXT:    cluster_load_async_to_lds_b32 v2, v[0:1], off
 ; SDAG-NEXT:    s_endpgm
@@ -186,6 +187,7 @@ define amdgpu_ps void @cluster_load_b32_offset_0x10000(ptr addrspace(1) %gaddr, 
 ; GISEL-NEXT:    s_and_b32 s1, s1, s0
 ; GISEL-NEXT:    v_add_nc_u32_e32 v2, 0x10000, v2
 ; GISEL-NEXT:    s_cmp_eq_u32 s2, 0xffff
+; GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GISEL-NEXT:    s_cselect_b32 m0, s1, s0
 ; GISEL-NEXT:    cluster_load_async_to_lds_b32 v2, v[0:1], off
 ; GISEL-NEXT:    s_endpgm
