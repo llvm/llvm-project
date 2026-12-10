@@ -97,3 +97,43 @@ subroutine where_rhs_pointer_no_target(msk, x)
 end subroutine
 !CHECK-LABEL: ------------ scheduling where in _QPwhere_rhs_pointer_no_target ------------
 !CHECK-NEXT: run 1 evaluate: where/region_assign1
+
+! Distinct TARGET variables that are not accessed via a POINTER do not
+! conflict if one of them is local.
+subroutine where_local_targets()
+  integer, target :: a(4), b(4), c(4)
+  where (a > 0) b = c
+end subroutine
+!CHECK-LABEL: ------------ scheduling where in _QPwhere_local_targets ------------
+!CHECK-NEXT: run 1 evaluate: where/region_assign1
+
+subroutine where_local_and_dummy_targets(msk, d)
+  logical :: msk(4)
+  integer, target :: t(4), d(4)
+  where (msk) t = d
+end subroutine
+!CHECK-LABEL: ------------ scheduling where in _QPwhere_local_and_dummy_targets ------------
+!CHECK-NEXT: run 1 evaluate: where/region_assign1
+
+subroutine where_local_and_saved_targets(msk)
+  logical :: msk(4)
+  integer, target :: t(4)
+  integer, target, save :: s(4)
+  where (msk) t = s
+end subroutine
+!CHECK-LABEL: ------------ scheduling where in _QPwhere_local_and_saved_targets ------------
+!CHECK-NEXT: run 1 evaluate: where/region_assign1
+
+subroutine where_local_and_host_targets()
+  integer, target :: h(4)
+  logical :: m(4)
+  call inner(m)
+contains
+  subroutine inner(msk)
+    logical :: msk(4)
+    integer, target :: t(4)
+    where (msk) t = h
+  end subroutine
+end subroutine
+!CHECK-LABEL: ------------ scheduling where in _QFwhere_local_and_host_targetsPinner ------------
+!CHECK-NEXT: run 1 evaluate: where/region_assign1
