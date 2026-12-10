@@ -16,6 +16,7 @@
 // XFAIL: windows
 // XFAIL: glibc-no-char8_t-support
 // XFAIL: LIBCXX-PICOLIBC-FIXME
+// XFAIL: LLVM-LIBC-FIXME
 
 // <cuchar>
 
