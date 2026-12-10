@@ -1,4 +1,4 @@
-// RUN: mlir-opt -spirv-lower-abi-attrs -verify-diagnostics %s -o - | FileCheck %s
+// RUN: mlir-opt --spirv-lower-abi-attrs --verify-diagnostics %s -o - | FileCheck %s
 
 module attributes {
   spirv.target_env = #spirv.target_env<

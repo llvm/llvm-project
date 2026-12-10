@@ -2126,17 +2126,18 @@ static PredefinedIdentKind getPredefinedExprKind(tok::TokenKind Kind) {
 /// to determine the value of a PredefinedExpr. This can be either a
 /// block, lambda, captured statement, function, otherwise a nullptr.
 static Decl *getPredefinedExprDecl(Sema &S, DeclContext *DC) {
-  auto LSI = S.FunctionScopes.rbegin();
-
-  auto tryAdjustLambdaContext = [&S, &LSI](DeclContext *&DC) {
+  auto tryAdjustLambdaContext = [&S](DeclContext *&DC) {
     if (isLambdaCallOperator(DC)) {
-      auto E = S.FunctionScopes.rend();
-      while (LSI != E && !isa<LambdaScopeInfo>(*LSI))
-        ++LSI;
-      assert(LSI != E && "Should be in a lambda scope info");
-      if (dyn_cast<LambdaScopeInfo>(*LSI)->BeforeCompoundStatement)
-        DC = DC->getParent();
-      ++LSI;
+      for (auto FS : llvm::reverse(S.FunctionScopes)) {
+        if (auto *LSI = dyn_cast<LambdaScopeInfo>(FS); LSI != nullptr) {
+          assert(LSI->CallOperator != nullptr &&
+                 "A LambdaScopeInfo should have the call operator");
+          if (LSI->CallOperator == DC && LSI->BeforeCompoundStatement) {
+            DC = DC->getParent();
+            return;
+          }
+        }
+      }
     }
   };
 
@@ -19269,7 +19270,8 @@ HandleImmediateInvocations(Sema &SemaRef,
   if (SemaRef.getLangOpts().CPlusPlus23 &&
       Rec.ExprContext ==
           Sema::ExpressionEvaluationContextRecord::EK_VariableInit) {
-    auto *VD = dyn_cast<VarDecl>(Rec.ManglingContextDecl);
+    // The declaration is null if the declarator was invalid.
+    auto *VD = dyn_cast_if_present<VarDecl>(Rec.ManglingContextDecl);
     if (VD && (VD->isUsableInConstantExpressions(SemaRef.Context) ||
                VD->hasConstantInitialization())) {
       // An expression or conversion is in an 'immediate function context' if it
@@ -19946,7 +19948,7 @@ MarkVarDeclODRUsed(ValueDecl *V, SourceLocation Loc, Sema &SemaRef,
                 (VarTarget == SemaCUDA::CVT_Both &&
                  Var->hasAttr<CUDADeviceAttr>() &&
                  !Var->getAttr<CUDADeviceAttr>()->isImplicit())) &&
-               !Var->hasAttr<CUDASharedAttr>() &&
+               !Var->hasAttr<CUDASharedAttr>() && !Var->isStaticLocal() &&
                (UserTarget == CUDAFunctionTarget::Host ||
                 UserTarget == CUDAFunctionTarget::HostDevice)) {
       // Record a CUDA/HIP device side variable if it is ODR-used
@@ -21260,6 +21262,14 @@ ExprResult Sema::ActOnConstantExpression(ExprResult Res) {
   // lvalue-to-rvalue conversion.  In the one case where this doesn't happen
   // (a non-type template argument), we have special handling anyway.
   return CheckLValueToRValueConversionOperand(Res.get());
+}
+
+ExprResult Sema::ActOnArrayBound(ExprResult Bound) {
+  // Wrap now, before the bound's context drops the cleanups, with the lvalue
+  // conversion inside the wrapper.
+  if (!Bound.isUsable())
+    return Bound;
+  return MaybeCreateExprWithCleanups(DefaultLvalueConversion(Bound.get()));
 }
 
 void Sema::CleanupVarDeclMarking() {

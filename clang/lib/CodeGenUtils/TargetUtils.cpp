@@ -7,8 +7,10 @@
 //===----------------------------------------------------------------------===//
 
 #include "clang/CodeGenUtils/TargetUtils.h"
+#include "clang/AST/ASTContext.h"
 #include "clang/AST/Attr.h"
 #include "clang/AST/Decl.h"
+#include "clang/AST/Expr.h"
 #include "clang/AST/Type.h"
 #include "clang/Basic/AddressSpaces.h"
 #include "clang/Basic/Builtins.h"
@@ -223,6 +225,17 @@ bool spirNullPointerNeedsGenericCast(QualType QT, const llvm::Triple &Triple) {
   // function pointers to/from the generic AS.
   return !(Triple.isSPIRV() && isTargetAddressSpace(AS) &&
            toTargetAddressSpace(AS) == SPIRVCodeSectionINTELAddrSpace);
+}
+
+unsigned getAMDGCNSPIRVMaxWorkGroupSize(const FunctionDecl *FD) {
+  const ASTContext &Ctx = FD->getASTContext();
+  if (const auto *FlatWGS = FD->getAttr<AMDGPUFlatWorkGroupSizeAttr>())
+    return FlatWGS->getMax()->EvaluateKnownConstInt(Ctx).getExtValue();
+  if (const auto *LB = FD->getAttr<CUDALaunchBoundsAttr>())
+    if (uint64_t MaxThreads =
+            LB->getMaxThreads()->EvaluateKnownConstInt(Ctx).getExtValue())
+      return MaxThreads;
+  return Ctx.getLangOpts().GPUMaxThreadsPerBlock;
 }
 
 } // namespace clang::CodeGenUtils

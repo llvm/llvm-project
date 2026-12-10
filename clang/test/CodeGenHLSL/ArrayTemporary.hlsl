@@ -89,14 +89,14 @@ void template_call(float FA2[2], float FA4[4], int IA3[3]) {
 // CHECK-LABEL: define hidden void {{.*}}element_access{{.*}}(ptr
 // CHECK-SAME: noundef byval([2 x float]) align 4 [[FA2:%[0-9A-Z]+]]
 
-// CHECK: [[Addr:%.*]] = getelementptr inbounds [2 x float], ptr [[FA2]], i32 0, i32 0
+// CHECK: [[Addr:%.*]] = getelementptr inbounds i8, ptr [[FA2]], i32 0
 // CHECK: [[Tmp:%.*]] = load float, ptr [[Addr]]
 // CHECK: call void @_Z11template_fnIfEvT_(float noundef nofpclass(nan inf) [[Tmp]])
 
-// CHECK: [[Idx0:%.*]] = getelementptr inbounds [2 x float], ptr [[FA2]], i32 0, i32 0
+// CHECK: [[Idx0:%.*]] = getelementptr inbounds i8, ptr [[FA2]], i32 0
 // CHECK: [[Val0:%.*]] = load float, ptr [[Idx0]]
 // CHECK: [[Sum:%.*]] = fadd fast float [[Val0]], 5.000000e+00
-// CHECK: [[Idx1:%.*]] = getelementptr inbounds [2 x float], ptr [[FA2]], i32 0, i32 1
+// CHECK: [[Idx1:%.*]] = getelementptr inbounds i8, ptr [[FA2]], i32 4
 // CHECK: store float [[Sum]], ptr [[Idx1]]
 
 void element_access(float FA2[2]) {

@@ -1,6 +1,9 @@
 # RUN: not llc -mtriple=x86_64-pc-windows-msvc -o /dev/null %s \
 # RUN:    -run-pass=x86-wineh-unwindv3 2>&1 | FileCheck %s
 
+# RUN: not llc -mtriple=x86_64-pc-windows-msvc -o /dev/null %s \
+# RUN:    -passes=x86-wineh-unwindv3 2>&1 | FileCheck %s
+
 # Exceeding the V3 epilog op limit (31 ops in a single epilog) is a
 # recoverable diagnostic - llc exits non-zero but does not crash or produce
 # a stack trace.

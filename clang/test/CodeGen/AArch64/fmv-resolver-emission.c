@@ -322,16 +322,16 @@ __attribute__((target_clones("aes"))) void clones_without_default(void) {}
 // CHECK-NEXT:    ret ptr @indirect_use.default
 //
 //
-// CHECK: Function Attrs: likely_module_local noinline nounwind optnone
+// CHECK: Function Attrs: noinline nounwind optnone
 // CHECK-LABEL: define {{[^@]+}}@internal_func._Maes
-// CHECK-SAME: () #[[ATTR6:[0-9]+]] {
+// CHECK-SAME: () #[[ATTR0]] {
 // CHECK-NEXT:  entry:
 // CHECK-NEXT:    ret void
 //
 //
-// CHECK: Function Attrs: likely_module_local noinline nounwind optnone
+// CHECK: Function Attrs: noinline nounwind optnone
 // CHECK-LABEL: define {{[^@]+}}@internal_func.default
-// CHECK-SAME: () #[[ATTR7:[0-9]+]] {
+// CHECK-SAME: () #[[ATTR2]] {
 // CHECK-NEXT:  entry:
 // CHECK-NEXT:    ret void
 //
@@ -354,14 +354,14 @@ __attribute__((target_clones("aes"))) void clones_without_default(void) {}
 //
 // CHECK: Function Attrs: likely_module_local noinline nounwind optnone
 // CHECK-LABEL: define {{[^@]+}}@linkonce_func._Maes
-// CHECK-SAME: () #[[ATTR6]] {
+// CHECK-SAME: () #[[ATTR6:[0-9]+]] {
 // CHECK-NEXT:  entry:
 // CHECK-NEXT:    ret void
 //
 //
 // CHECK: Function Attrs: likely_module_local noinline nounwind optnone
 // CHECK-LABEL: define {{[^@]+}}@linkonce_func.default
-// CHECK-SAME: () #[[ATTR7]] {
+// CHECK-SAME: () #[[ATTR7:[0-9]+]] {
 // CHECK-NEXT:  entry:
 // CHECK-NEXT:    ret void
 //
