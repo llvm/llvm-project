@@ -72,17 +72,22 @@ program t
   call acc_set_device_num(0, def)
   call expect('device number after reset', acc_get_device_num(def) == 0)
 
-  ! acc_device_none selects the device number for all device types that have
-  ! devices, and does not change the device type. A number that is a device of
-  ! every one of them is the last one of the type with the fewest devices.
-  nmin = acc_get_num_devices(def)
+  ! acc_device_none selects the device number for all accelerator device types
+  ! that have devices, and does not change the device type. A number that is a
+  ! device of every one of them is the last one of the type with the fewest
+  ! devices.
+  nmin = huge(nmin)
   do i = 1, size(types)
-    if (acc_get_num_devices(types(i)) > 0) &
+    if (types(i) /= acc_device_host .and. acc_get_num_devices(types(i)) > 0) &
       nmin = min(nmin, acc_get_num_devices(types(i)))
   end do
+  if (nmin == huge(nmin)) nmin = 1
   call acc_set_device_num(nmin - 1, acc_device_none)
   do i = 1, size(types)
-    if (acc_get_num_devices(types(i)) > 0) then
+    if (types(i) == acc_device_host) then
+      call expect('host device number after selecting all types', &
+                  acc_get_device_num(types(i)) == 0)
+    else if (acc_get_num_devices(types(i)) > 0) then
       call expect('device number of a type after selecting all types', &
                   acc_get_device_num(types(i)) == nmin - 1)
     else

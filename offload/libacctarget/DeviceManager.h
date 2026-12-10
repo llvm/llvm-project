@@ -10,6 +10,7 @@
 #define LLVM_ACC_OFFLOAD_DEVICE_MANAGER_H_
 
 #include "Shared/Debug.h"
+#include "Shared/EnvironmentVar.h"
 #include "omptarget.h"
 #include "openacc.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -79,6 +80,10 @@ private:
       std::array<SingleDeviceTypeMapTy, NumConcreteDeviceTypes>;
   AllDeviceTypeMap PMDeviceMap;
 
+  /// The environment variables that select the initial device.
+  StringEnvar AccDeviceTypeEnv = StringEnvar("ACC_DEVICE_TYPE");
+  StringEnvar AccDeviceNumEnv = StringEnvar("ACC_DEVICE_NUM");
+
   SingleDeviceTypeMapTy &getSingleDeviceTypeMap(ConcreteDeviceType Type);
 
   /// Set the current device number of \p DeviceType. If \p IgnoreNonExistent is
@@ -91,7 +96,8 @@ private:
   /// if the current device number is not a device of \p Type.
   int getPMDeviceId(ConcreteDeviceType Type);
 
-  /// Set the current device number of every device type that has devices.
+  /// Set the current device number of every accelerator device type that has
+  /// devices.
   void setAllDeviceNum(int DeviceNum);
 
   /// Print the ICVs of the calling thread, and the default device type.
@@ -146,7 +152,7 @@ extern DeviceManagerTy *DM;
 
 inline DeviceManagerTy &getDM() {
   if (!DM)
-    REPORT_FATAL() << "The OpenACC device manager was uninitialized.";
+    REPORT_FATAL() << "The OpenACC device manager is not initialized.";
   return *DM;
 }
 } // namespace llvm::acc::target

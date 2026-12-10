@@ -16,7 +16,7 @@ extern PluginManager *PM;
 
 inline PluginManager &getPM() {
   if (!PM)
-    REPORT_FATAL() << "The OpenACC plugin manager was uninitialized.";
+    REPORT_FATAL() << "The OpenACC plugin manager is not initialized.";
   return *PM;
 }
 
