@@ -52,9 +52,13 @@ FunctionLifetimeInfo::FunctionLifetimeInfo(
   llvm::uninitialized_copy(Args, getTrailingObjects<LifetimeArg>());
 }
 
-bool FunctionLifetimeInfo::isCanonical() const {
-  return !HasNames && llvm::none_of(getArgs(), [](LifetimeArg Arg) {
-    return Arg.getName() != nullptr;
+bool FunctionLifetimeInfo::refersToOuterLifetimes() const {
+  // A function type with no lifetime parameters is not a binder, so depth 0
+  // already names an enclosing function type's parameters.
+  unsigned OwnDepths = NumParams ? 1 : 0;
+  return llvm::any_of(getArgs(), [&](LifetimeArg Arg) {
+    return Arg.getKind() == LifetimeArg::FunctionParam &&
+           Arg.getDepth() >= OwnDepths;
   });
 }
 

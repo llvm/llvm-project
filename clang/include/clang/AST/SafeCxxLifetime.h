@@ -147,7 +147,8 @@ struct LifetimeConstraint {
 /// 'void/(a)(int^/a, int^/a)' different types: lifetime arguments are sugar
 /// on the parameter types themselves.
 ///
-/// Instances are uniqued by ASTContext. A canonical instance has no names.
+/// Instances are uniqued by ASTContext. The canonical form is described at
+/// ASTContext::getCanonicalFunctionLifetimeInfo.
 class FunctionLifetimeInfo final
     : public llvm::FoldingSetNode,
       private llvm::TrailingObjects<FunctionLifetimeInfo,
@@ -194,7 +195,9 @@ public:
     return getTrailingObjects<LifetimeArg>(NumArgs);
   }
 
-  bool isCanonical() const;
+  /// Whether any lifetime argument in the fingerprint refers to a lifetime
+  /// parameter of an enclosing function type rather than of this one.
+  bool refersToOuterLifetimes() const;
 
   void Profile(llvm::FoldingSetNodeID &ID) const {
     Profile(ID, getParamNames(), NumParams, getConstraints(), getArgs());

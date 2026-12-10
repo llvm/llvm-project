@@ -71,6 +71,7 @@
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/APSInt.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/FoldingSet.h"
@@ -4278,15 +4279,158 @@ const FunctionLifetimeInfo *ASTContext::getFunctionLifetimeInfo(
   return New;
 }
 
+/// Whether a function type nested in \p T refers to lifetime parameters
+/// outside itself. Walks the types that can hold a function type in a
+/// signature: pointers, references, borrows, arrays, member pointers,
+/// function types and the type arguments of class template specializations.
+static bool hasOuterLifetimeRefs(QualType T,
+                                 llvm::SmallPtrSetImpl<const Type *> &Seen) {
+  if (T.isNull())
+    return false;
+  const Type *Ty = T.getCanonicalType().getTypePtr();
+  if (!Seen.insert(Ty).second)
+    return false;
+  if (const auto *PT = dyn_cast<PointerType>(Ty))
+    return hasOuterLifetimeRefs(PT->getPointeeType(), Seen);
+  if (const auto *RT = dyn_cast<ReferenceType>(Ty))
+    return hasOuterLifetimeRefs(RT->getPointeeType(), Seen);
+  if (const auto *BT = dyn_cast<BorrowType>(Ty))
+    return hasOuterLifetimeRefs(BT->getPointeeType(), Seen);
+  if (const auto *AT = dyn_cast<ArrayType>(Ty))
+    return hasOuterLifetimeRefs(AT->getElementType(), Seen);
+  if (const auto *MPT = dyn_cast<MemberPointerType>(Ty))
+    return hasOuterLifetimeRefs(MPT->getPointeeType(), Seen);
+  if (const auto *FT = dyn_cast<FunctionType>(Ty)) {
+    if (const auto *FPT = dyn_cast<FunctionProtoType>(FT)) {
+      // Any reference out of a nested binder is conservatively treated as a
+      // reference to the function being canonicalized.
+      if (const FunctionLifetimeInfo *Info = FPT->getLifetimeInfo())
+        if (Info->refersToOuterLifetimes())
+          return true;
+      for (QualType P : FPT->getParamTypes())
+        if (hasOuterLifetimeRefs(P, Seen))
+          return true;
+    }
+    return hasOuterLifetimeRefs(FT->getReturnType(), Seen);
+  }
+  if (const auto *Spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+          Ty->getAsCXXRecordDecl())) {
+    for (const TemplateArgument &Arg : Spec->getTemplateArgs().asArray()) {
+      if (Arg.getKind() == TemplateArgument::Type &&
+          hasOuterLifetimeRefs(Arg.getAsType(), Seen))
+        return true;
+      if (Arg.getKind() == TemplateArgument::Pack)
+        for (const TemplateArgument &P : Arg.pack_elements())
+          if (P.getKind() == TemplateArgument::Type &&
+              hasOuterLifetimeRefs(P.getAsType(), Seen))
+            return true;
+    }
+  }
+  return false;
+}
+
 const FunctionLifetimeInfo *ASTContext::getCanonicalFunctionLifetimeInfo(
-    const FunctionLifetimeInfo *Info) const {
-  if (!Info || Info->isCanonical())
-    return Info;
+    const FunctionLifetimeInfo *Info, QualType ResultTy,
+    ArrayRef<QualType> ParamTys) const {
+  if (!Info)
+    return nullptr;
+
+  auto StripNames = [&] {
+    SmallVector<LifetimeArg, 8> Args;
+    for (LifetimeArg Arg : Info->getArgs())
+      Args.push_back(Arg.withoutName());
+    return getFunctionLifetimeInfo({}, Info->getNumParams(),
+                                   Info->getConstraints(), Args);
+  };
+
+  unsigned N = Info->getNumParams();
+  if (N == 0) {
+    // An empty parameter list, '/()', with no lifetime arguments doesn't
+    // change the type.
+    if (llvm::all_of(Info->getArgs(),
+                     [](LifetimeArg Arg) { return Arg.isUnbound(); }))
+      return nullptr;
+    return StripNames();
+  }
+  if (Info->refersToOuterLifetimes())
+    return StripNames();
+  {
+    llvm::SmallPtrSet<const Type *, 16> Seen;
+    if (hasOuterLifetimeRefs(ResultTy, Seen) ||
+        llvm::any_of(ParamTys, [&](QualType P) {
+          return hasOuterLifetimeRefs(P, Seen);
+        }))
+      return StripNames();
+  }
+
+  // Reachability over the parameters and 'static' (node N): an edge runs
+  // from each lifetime to every lifetime it outlives.
+  unsigned NumNodes = N + 1;
+  std::vector<llvm::BitVector> Reach(NumNodes, llvm::BitVector(NumNodes));
+  for (unsigned I = 0; I != NumNodes; ++I)
+    Reach[I].set(I);
+  for (unsigned I = 0; I != N; ++I)
+    Reach[N].set(I);
+  for (const LifetimeConstraint &C : Info->getConstraints())
+    Reach[C.Longer].set(C.Shorter == LifetimeConstraint::Static ? N
+                                                                : C.Shorter);
+  for (unsigned K = 0; K != NumNodes; ++K)
+    for (unsigned I = 0; I != NumNodes; ++I)
+      if (Reach[I].test(K))
+        Reach[I] |= Reach[K];
+
+  // The representative of each parameter's component is its lowest member.
+  auto Component = [&](unsigned I) {
+    for (unsigned J = 0; J != NumNodes; ++J)
+      if (Reach[I].test(J) && Reach[J].test(I))
+        return J;
+    llvm_unreachable("a lifetime reaches itself");
+  };
+
+  // Number the components in order of first use, mapping the one that holds
+  // 'static' to 'static'.
+  unsigned StaticComponent = Component(N);
+  llvm::SmallDenseMap<unsigned, unsigned, 8> CanonicalIndex;
+  SmallVector<unsigned, 8> Used;
   SmallVector<LifetimeArg, 8> Args;
-  for (LifetimeArg Arg : Info->getArgs())
-    Args.push_back(Arg.withoutName());
-  return getFunctionLifetimeInfo({}, Info->getNumParams(),
-                                 Info->getConstraints(), Args);
+  for (LifetimeArg Arg : Info->getArgs()) {
+    if (Arg.getKind() != LifetimeArg::FunctionParam) {
+      Args.push_back(Arg.withoutName());
+      continue;
+    }
+    unsigned C = Component(Arg.getIndex());
+    if (C == StaticComponent) {
+      Args.push_back(LifetimeArg::getStatic());
+      continue;
+    }
+    auto [It, Inserted] = CanonicalIndex.try_emplace(C, Used.size());
+    if (Inserted)
+      Used.push_back(C);
+    Args.push_back(LifetimeArg::getFunctionParam(0, It->second, nullptr));
+  }
+
+  // The transitive reduction between the used components: an edge U : V
+  // stays unless it follows from U : W and W : V through another used W.
+  SmallVector<LifetimeConstraint, 8> Constraints;
+  for (unsigned U = 0; U != Used.size(); ++U)
+    for (unsigned V = 0; V != Used.size(); ++V) {
+      if (U == V || !Reach[Used[U]].test(Used[V]))
+        continue;
+      bool Implied = false;
+      for (unsigned W = 0; W != Used.size() && !Implied; ++W)
+        Implied = W != U && W != V && Reach[Used[U]].test(Used[W]) &&
+                  Reach[Used[W]].test(Used[V]);
+      if (!Implied)
+        Constraints.push_back({U, V});
+    }
+
+  // A parameterization with no parameters, no constraints and no lifetime
+  // arguments doesn't change the type.
+  if (Used.empty() && llvm::all_of(Args, [](LifetimeArg Arg) {
+        return Arg.isUnbound();
+      }))
+    return nullptr;
+  return getFunctionLifetimeInfo({}, Used.size(), Constraints, Args);
 }
 
 void ASTContext::setClassLifetimeParams(const CXXRecordDecl *RD,
@@ -5389,9 +5533,12 @@ QualType ASTContext::getFunctionTypeInternal(
       isCanonicalExceptionSpecification(EPI.ExceptionSpec, NoexceptInType);
 
   // Determine whether the type being created is already canonical or not.
-  bool isCanonical = !Unique && IsCanonicalExceptionSpec &&
-                     isCanonicalResultType(ResultTy) && !EPI.HasTrailingReturn &&
-                     (!EPI.LifetimeInfo || EPI.LifetimeInfo->isCanonical());
+  bool isCanonical =
+      !Unique && IsCanonicalExceptionSpec && isCanonicalResultType(ResultTy) &&
+      !EPI.HasTrailingReturn &&
+      (!EPI.LifetimeInfo ||
+       getCanonicalFunctionLifetimeInfo(EPI.LifetimeInfo, ResultTy,
+                                        ArgArray) == EPI.LifetimeInfo);
   for (unsigned i = 0; i != NumArgs && isCanonical; ++i)
     if (!ArgArray[i].isCanonicalAsParam())
       isCanonical = false;
@@ -5413,7 +5560,7 @@ QualType ASTContext::getFunctionTypeInternal(
     FunctionProtoType::ExtProtoInfo CanonicalEPI = EPI;
     CanonicalEPI.HasTrailingReturn = false;
     CanonicalEPI.LifetimeInfo =
-        getCanonicalFunctionLifetimeInfo(EPI.LifetimeInfo);
+        getCanonicalFunctionLifetimeInfo(EPI.LifetimeInfo, ResultTy, ArgArray);
 
     if (IsCanonicalExceptionSpec) {
       // Exception spec is already OK.

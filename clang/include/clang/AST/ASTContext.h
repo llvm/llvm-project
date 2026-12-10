@@ -1516,9 +1516,27 @@ public:
                           ArrayRef<LifetimeConstraint> Constraints,
                           ArrayRef<LifetimeArg> Args) const;
 
-  /// Safe C++: the canonical form of \p Info, without spelled names.
+  /// Safe C++: the canonical form of the lifetime parameterization \p Info of
+  /// a function type with return type \p ResultTy and parameter types
+  /// \p ParamTys, or null when the parameterization has no effect on the
+  /// type.
+  ///
+  /// The outlives-constraints form a graph over the lifetime parameters and
+  /// 'static', which outlives every parameter. Each strongly connected
+  /// component becomes one canonical parameter, or 'static' if it contains
+  /// 'static'. Canonical parameters are numbered in order of first use in the
+  /// signature, parameters the signature doesn't use are dropped, and the
+  /// constraints are reduced to the transitive reduction between the
+  /// remaining parameters. The canonical form has no spelled names.
+  ///
+  /// A nested function type in the signature that refers to lifetimes outside
+  /// itself identifies them by position, and canonical parameter types are
+  /// not rewritten; in that case, and when \p Info itself refers to outer
+  /// lifetimes, the canonical form only drops the names.
   const FunctionLifetimeInfo *
-  getCanonicalFunctionLifetimeInfo(const FunctionLifetimeInfo *Info) const;
+  getCanonicalFunctionLifetimeInfo(const FunctionLifetimeInfo *Info,
+                                   QualType ResultTy,
+                                   ArrayRef<QualType> ParamTys) const;
 
   /// Map of SYCL kernels indexed by the unique type used to name the kernel.
   /// Entries are not serialized but are recreated on deserialization of a
