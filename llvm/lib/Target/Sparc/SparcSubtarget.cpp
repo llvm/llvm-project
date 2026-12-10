@@ -12,9 +12,12 @@
 
 #include "SparcSubtarget.h"
 #include "SparcSelectionDAGInfo.h"
+#include "SparcTargetMachine.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/MC/TargetRegistry.h"
+#include "llvm/Option/LibraryOptions.h"
 #include "llvm/Support/MathExtras.h"
+#include "llvm/TargetParser/SparcTargetParser.h"
 
 using namespace llvm;
 
@@ -24,15 +27,17 @@ using namespace llvm;
 #define GET_SUBTARGETINFO_CTOR
 #include "SparcGenSubtargetInfo.inc"
 
+#define OPTIONS_STRUCT_DEFS
+#include "SparcOptions.inc"
+
 void SparcSubtarget::anchor() { }
 
 SparcSubtarget &SparcSubtarget::initializeSubtargetDependencies(
     StringRef CPU, StringRef TuneCPU, StringRef FS) {
   const Triple &TT = getTargetTriple();
   // Determine default and user specified characteristics
-  std::string CPUName = std::string(CPU);
-  if (CPUName.empty())
-    CPUName = TT.isSPARC64() ? "v9" : "v8";
+  std::string CPUName =
+      std::string(Sparc::getNormalizedSparcTargetCPU(TT, CPU));
 
   if (TuneCPU.empty())
     TuneCPU = CPUName;
@@ -54,8 +59,10 @@ SparcSubtarget &SparcSubtarget::initializeSubtargetDependencies(
 }
 
 SparcSubtarget::SparcSubtarget(const StringRef &CPU, const StringRef &TuneCPU,
-                               const StringRef &FS, const TargetMachine &TM)
+                               const StringRef &FS,
+                               const SparcTargetMachine &TM)
     : SparcGenSubtargetInfo(TM.getTargetTriple(), CPU, TuneCPU, FS),
+      CLOpts(TM.getCLOpts()),
       ReserveRegister(TM.getMCRegisterInfo().getNumRegs()),
       InstrInfo(initializeSubtargetDependencies(CPU, TuneCPU, FS)),
       TLInfo(TM, *this), FrameLowering(*this) {
@@ -91,7 +98,9 @@ void SparcSubtarget::initLibcallLoweringInfo(LibcallLoweringInfo &Info) const {
     Info.setLibcallImpl(RTLIB::FPEXT_F64_F128, RTLIB::impl__Qp_dtoq);
     Info.setLibcallImpl(RTLIB::FPROUND_F128_F32, RTLIB::impl__Qp_qtos);
     Info.setLibcallImpl(RTLIB::FPROUND_F128_F64, RTLIB::impl__Qp_qtod);
-  } else if (!useSoftFloat()) {
+  } else if (!is64Bit()) {
+    // These names are part of the 32-bit ABI, so they are used with soft-float
+    // too, as in GCC.
     Info.setLibcallImpl(RTLIB::ADD_F128, RTLIB::impl__Q_add);
     Info.setLibcallImpl(RTLIB::SUB_F128, RTLIB::impl__Q_sub);
     Info.setLibcallImpl(RTLIB::MUL_F128, RTLIB::impl__Q_mul);

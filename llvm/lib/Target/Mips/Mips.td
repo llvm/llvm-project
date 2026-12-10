@@ -63,6 +63,9 @@ def FeaturePTR64Bit    : SubtargetFeature<"ptr64", "IsPTR64bit", "true",
                                 "Pointers are 64-bit wide">;
 def FeatureGP64Bit     : SubtargetFeature<"gp64", "IsGP64bit", "true",
                                 "General Purpose Registers are 64-bit wide">;
+// MIPS III and later, and MIPS32r6, default to 64-bit FP registers. They do
+// not imply this feature, since -fp64 would then turn them off as well. See
+// MIPS_MC::setDefaultFP64().
 def FeatureFP64Bit     : SubtargetFeature<"fp64", "IsFP64bit", "true",
                                 "Support 64-bit FP registers">;
 def FeatureFPXX        : SubtargetFeature<"fpxx", "IsFPXX", "true",
@@ -81,9 +84,9 @@ def FeatureNoOddSPReg  : SubtargetFeature<"nooddspreg", "UseOddSPReg", "false",
 def FeatureVFPU        : SubtargetFeature<"vfpu", "HasVFPU",
                                 "true", "Enable vector FPU instructions">;
 def FeatureMips1       : SubtargetFeature<"mips1", "MipsArchVersion", "Mips1",
-                                "Mips I ISA Support [highly experimental]">;
+                                "Mips I ISA Support">;
 def FeatureMips2       : SubtargetFeature<"mips2", "MipsArchVersion", "Mips2",
-                                "Mips II ISA Support [highly experimental]",
+                                "Mips II ISA Support",
                                 [FeatureMips1]>;
 def FeatureMips3_32    : SubtargetFeature<"mips3_32", "HasMips3_32", "true",
                                 "Subset of MIPS-III that is also in MIPS32 "
@@ -92,10 +95,9 @@ def FeatureMips3_32r2  : SubtargetFeature<"mips3_32r2", "HasMips3_32r2", "true",
                                 "Subset of MIPS-III that is also in MIPS32r2 "
                                 "[highly experimental]">;
 def FeatureMips3       : SubtargetFeature<"mips3", "MipsArchVersion", "Mips3",
-                                "MIPS III ISA Support [highly experimental]",
+                                "MIPS III ISA Support",
                                 [FeatureMips2, FeatureMips3_32,
-                                 FeatureMips3_32r2, FeatureGP64Bit,
-                                 FeatureFP64Bit]>;
+                                 FeatureMips3_32r2, FeatureGP64Bit]>;
 def FeatureMips4_32    : SubtargetFeature<"mips4_32", "HasMips4_32", "true",
                                 "Subset of MIPS-IV that is also in MIPS32 "
                                 "[highly experimental]">;
@@ -129,8 +131,8 @@ def FeatureMips32r5    : SubtargetFeature<"mips32r5", "MipsArchVersion",
 def FeatureMips32r6    : SubtargetFeature<"mips32r6", "MipsArchVersion",
                                 "Mips32r6",
                                 "Mips32r6 ISA Support [experimental]",
-                                [FeatureMips32r5, FeatureFP64Bit,
-                                 FeatureNaN2008, FeatureAbs2008]>;
+                                [FeatureMips32r5, FeatureNaN2008,
+                                 FeatureAbs2008]>;
 def FeatureMips64      : SubtargetFeature<"mips64", "MipsArchVersion",
                                 "Mips64", "Mips64 ISA Support",
                                 [FeatureMips5, FeatureMips32]>;
@@ -148,6 +150,10 @@ def FeatureMips64r6    : SubtargetFeature<"mips64r6", "MipsArchVersion",
                                 "Mips64r6 ISA Support [experimental]",
                                 [FeatureMips32r6, FeatureMips64r5,
                                  FeatureNaN2008, FeatureAbs2008]>;
+def FeatureNanoMips    : SubtargetFeature<"nanomips", "MipsArchVersion",
+                                "NanoMips",
+                                "NanoMips ISA Support [experimental]",
+                                [FeatureNoABICalls]>;
 def FeatureSym32       : SubtargetFeature<"sym32", "HasSym32", "true",
                                           "Symbols are 32 bit on Mips64">;
 
@@ -194,6 +200,14 @@ def FeatureR5900 : SubtargetFeature<"r5900", "IsR5900", "true",
                                     [FeatureMips3, FeatureSingleFloat,
                                      FeatureFixR5900]>;
 
+def FeatureLoongson2E : SubtargetFeature<"loongson2e", "IsLoongson2E", "true",
+                                         "Loongson 2E Support",
+                                         [FeatureMips3]>;
+
+def FeatureLoongson2F : SubtargetFeature<"loongson2f", "IsLoongson2F", "true",
+                                         "Loongson 2F Support",
+                                         [FeatureMips3]>;
+
 def FeatureUseTCCInDIV : SubtargetFeature<
                                "use-tcc-in-div",
                                "UseTCCInDIV", "false",
@@ -231,9 +245,10 @@ def FeatureUseCompactBranches
 def IsPTR64bit    :   Predicate<"Subtarget->isABI_N64()">,
                       AssemblerPredicate<(all_of FeaturePTR64Bit)>;
 def IsPTR32bit    :   Predicate<"!Subtarget->isABI_N64()">,
-                      AssemblerPredicate<(all_of (not FeaturePTR64Bit))>;
+                      AssemblerPredicate<(none_of FeaturePTR64Bit)>;
 def UseCompactBranches : Predicate<"Subtarget->useCompactBranches()">,
                          AssemblerPredicate<(all_of FeatureUseCompactBranches)>;
+def NotUseCompactBranches : Predicate<"!Subtarget->useCompactBranches()">;
 
 //===----------------------------------------------------------------------===//
 // HwModes
@@ -290,7 +305,10 @@ class Proc<string Name, list<SubtargetFeature> Features>
 
 def : Proc<"generic", [FeatureMips32]>;
 def : Proc<"mips1", [FeatureMips1]>;
+def : Proc<"r2000", [FeatureMips1]>;
+def : Proc<"r3000", [FeatureMips1]>;
 def : Proc<"mips2", [FeatureMips2]>;
+def : Proc<"r6000", [FeatureMips2]>;
 def : Proc<"mips32", [FeatureMips32]>;
 def : Proc<"mips32r2", [FeatureMips32r2]>;
 def : Proc<"mips32r3", [FeatureMips32r3]>;
@@ -298,6 +316,14 @@ def : Proc<"mips32r5", [FeatureMips32r5]>;
 def : Proc<"mips32r6", [FeatureMips32r6]>;
 
 def : Proc<"mips3", [FeatureMips3]>;
+def : Proc<"r4000", [FeatureMips3]>;
+def : Proc<"r4400", [FeatureMips3]>;
+def : Proc<"r4600", [FeatureMips3]>;
+def : Proc<"orion", [FeatureMips3]>;
+def : Proc<"r4700", [FeatureMips3]>;
+def : Proc<"vr4300", [FeatureMips3]>;
+def : Proc<"loongson2e", [FeatureLoongson2E]>;
+def : Proc<"loongson2f", [FeatureLoongson2F]>;
 def : Proc<"mips4", [FeatureMips4]>;
 def : Proc<"mips5", [FeatureMips5]>;
 def : Proc<"mips64", [FeatureMips64]>;
@@ -311,9 +337,11 @@ def : ProcessorModel<"p5600", MipsP5600Model, [ImplP5600]>;
 def : Proc<"r5900", [FeatureR5900]>;
 def : ProcessorModel<"i6400", MipsI6400Model, [ImplI6400]>;
 def : ProcessorModel<"i6500", MipsI6400Model, [ImplI6500]>;
+def : Proc<"nanomips", [FeatureNanoMips]>;
 
 def MipsAsmParser : AsmParser {
-  let ShouldEmitMatchRegisterName = 0;
+  let ShouldEmitMatchRegisterAltNameWithIndex = 1;
+  let AllowDuplicateRegisterNames = 1;
 }
 
 def MipsAsmParserVariant : AsmParserVariant {

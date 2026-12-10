@@ -35,7 +35,7 @@ struct ConditionInfo {
   /// AddRec llvm value
   Value *AddRecValue = nullptr;
   /// Non PHI AddRec llvm value
-  Value *NonPHIAddRecValue;
+  Value *NonPHIAddRecValue = nullptr;
   /// Bound llvm value
   Value *BoundValue = nullptr;
   /// AddRec SCEV
@@ -46,35 +46,6 @@ struct ConditionInfo {
   ConditionInfo() = default;
 };
 } // namespace
-
-static void analyzeICmp(ScalarEvolution &SE, ICmpInst *ICmp,
-                        ConditionInfo &Cond, const Loop &L) {
-  Cond.ICmp = ICmp;
-  if (match(ICmp, m_ICmp(Cond.Pred, m_Value(Cond.AddRecValue),
-                         m_Value(Cond.BoundValue)))) {
-    const SCEV *AddRecSCEV = SE.getSCEV(Cond.AddRecValue);
-    const SCEV *BoundSCEV = SE.getSCEV(Cond.BoundValue);
-    const SCEVAddRecExpr *LHSAddRecSCEV = dyn_cast<SCEVAddRecExpr>(AddRecSCEV);
-    const SCEVAddRecExpr *RHSAddRecSCEV = dyn_cast<SCEVAddRecExpr>(BoundSCEV);
-    // Locate AddRec in LHSSCEV and Bound in RHSSCEV.
-    if (!LHSAddRecSCEV && RHSAddRecSCEV) {
-      std::swap(Cond.AddRecValue, Cond.BoundValue);
-      std::swap(AddRecSCEV, BoundSCEV);
-      Cond.Pred = ICmpInst::getSwappedPredicate(Cond.Pred);
-    }
-
-    Cond.AddRecSCEV = dyn_cast<SCEVAddRecExpr>(AddRecSCEV);
-    Cond.BoundSCEV = BoundSCEV;
-    Cond.NonPHIAddRecValue = Cond.AddRecValue;
-
-    // If the Cond.AddRecValue is PHI node, update Cond.NonPHIAddRecValue with
-    // value from backedge.
-    if (Cond.AddRecSCEV && isa<PHINode>(Cond.AddRecValue)) {
-      PHINode *PN = cast<PHINode>(Cond.AddRecValue);
-      Cond.NonPHIAddRecValue = PN->getIncomingValueForBlock(L.getLoopLatch());
-    }
-  }
-}
 
 static bool calculateUpperBound(const Loop &L, ScalarEvolution &SE,
                                 ConditionInfo &Cond, bool IsExitCond) {
@@ -121,30 +92,53 @@ static bool calculateUpperBound(const Loop &L, ScalarEvolution &SE,
   return false;
 }
 
+/// Check whether \p ICmp compares an induction variable of \p L against a
+/// bound this pass can split on, and describe it in \p Cond if so.
 static bool hasProcessableCondition(const Loop &L, ScalarEvolution &SE,
                                     ICmpInst *ICmp, ConditionInfo &Cond,
                                     bool IsExitCond) {
-  analyzeICmp(SE, ICmp, Cond, L);
-
-  // The BoundSCEV should be evaluated at loop entry.
-  if (!SE.isAvailableAtLoopEntry(Cond.BoundSCEV, &L))
+  Cond.ICmp = ICmp;
+  if (!match(ICmp, m_ICmp(Cond.Pred, m_Value(Cond.AddRecValue),
+                          m_Value(Cond.BoundValue))))
     return false;
 
+  const SCEV *AddRecSCEV = SE.getSCEV(Cond.AddRecValue);
+  const SCEV *BoundSCEV = SE.getSCEV(Cond.BoundValue);
+  // Locate the recurrence in AddRecSCEV and the bound in BoundSCEV.
+  if (!isa<SCEVAddRecExpr>(AddRecSCEV) && isa<SCEVAddRecExpr>(BoundSCEV)) {
+    std::swap(Cond.AddRecValue, Cond.BoundValue);
+    std::swap(AddRecSCEV, BoundSCEV);
+    Cond.Pred = ICmpInst::getSwappedPredicate(Cond.Pred);
+  }
+
   // Allowed AddRec as induction variable.
+  Cond.AddRecSCEV = dyn_cast<SCEVAddRecExpr>(AddRecSCEV);
   if (!Cond.AddRecSCEV)
+    return false;
+
+  // If the induction variable is a PHI node, the value from the backedge is
+  // used instead.
+  Cond.NonPHIAddRecValue = Cond.AddRecValue;
+  if (auto *PN = dyn_cast<PHINode>(Cond.AddRecValue))
+    Cond.NonPHIAddRecValue = PN->getIncomingValueForBlock(L.getLoopLatch());
+
+  // The BoundSCEV should be evaluated at loop entry.
+  Cond.BoundSCEV = BoundSCEV;
+  if (!SE.isAvailableAtLoopEntry(Cond.BoundSCEV, &L))
     return false;
 
   if (!Cond.AddRecSCEV->isAffine())
     return false;
 
-  const SCEV *StepRecSCEV = Cond.AddRecSCEV->getStepRecurrence(SE);
   // Allowed constant step.
-  if (!isa<SCEVConstant>(StepRecSCEV))
+  const auto *StepRecSCEV =
+      dyn_cast<SCEVConstant>(Cond.AddRecSCEV->getStepRecurrence(SE));
+  if (!StepRecSCEV)
     return false;
 
-  ConstantInt *StepCI = cast<SCEVConstant>(StepRecSCEV)->getValue();
   // Allowed positive step for now.
   // TODO: Support negative step.
+  ConstantInt *StepCI = StepRecSCEV->getValue();
   if (StepCI->isNegative() || StepCI->isZero())
     return false;
 
@@ -284,7 +278,8 @@ static CondBrInst *findSplitCandidate(const Loop &L, ScalarEvolution &SE,
 }
 
 static bool splitLoopBound(Loop &L, DominatorTree &DT, LoopInfo &LI,
-                           ScalarEvolution &SE, LPMUpdater &U) {
+                           ScalarEvolution &SE, AssumptionCache &AC,
+                           LPMUpdater &U) {
   ConditionInfo SplitCandidateCond;
   ConditionInfo ExitingCond;
 
@@ -351,7 +346,7 @@ static bool splitLoopBound(Loop &L, DominatorTree &DT, LoopInfo &LI,
   BasicBlock *SplitLoopPH = SplitEdge(PreHeader, L.getHeader(), &DT, &LI);
   PostLoop = cloneLoopWithPreheader(L.getExitBlock(), SplitLoopPH, &L, VMap,
                                     ".split", &LI, &DT, PostLoopBlocks);
-  remapInstructionsInBlocks(PostLoopBlocks, VMap);
+  remapInstructionsInBlocks(PostLoopBlocks, VMap, &AC);
 
   BasicBlock *PostLoopPreHeader = PostLoop->getLoopPreheader();
   IRBuilder<> Builder(&PostLoopPreHeader->front());
@@ -444,7 +439,7 @@ static bool splitLoopBound(Loop &L, DominatorTree &DT, LoopInfo &LI,
   ClonedSplitCandidateBI->setCondition(ConstantInt::getFalse(Context));
 
   // Update phi node in exit block of post-loop.
-  Builder.SetInsertPoint(PostLoopPreHeader, PostLoopPreHeader->begin());
+  Builder.SetInsertPoint(PostLoopPreHeader->begin());
   for (PHINode &PN : PostLoop->getExitBlock()->phis()) {
     for (auto i : seq<int>(0, PN.getNumOperands())) {
       // Check incoming block is pre-loop's exiting block.
@@ -488,7 +483,7 @@ PreservedAnalyses LoopBoundSplitPass::run(Loop &L, LoopAnalysisManager &AM,
   LLVM_DEBUG(dbgs() << "Spliting bound of loop in " << F.getName() << ": " << L
                     << "\n");
 
-  if (!splitLoopBound(L, AR.DT, AR.LI, AR.SE, U))
+  if (!splitLoopBound(L, AR.DT, AR.LI, AR.SE, AR.AC, U))
     return PreservedAnalyses::all();
 
   assert(AR.DT.verify(DominatorTree::VerificationLevel::Fast));

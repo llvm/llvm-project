@@ -469,7 +469,7 @@ struct InternalSubprogram {
   UNION_CLASS_BOILERPLATE(InternalSubprogram);
   std::variant<common::Indirection<FunctionSubprogram>,
       common::Indirection<SubroutineSubprogram>,
-      common::Indirection<CompilerDirective>>
+      common::Indirection<CompilerDirective>, ErrorRecovery>
       u;
 };
 
@@ -580,7 +580,7 @@ struct ProgramUnit {
       common::Indirection<SubroutineSubprogram>, common::Indirection<Module>,
       common::Indirection<Submodule>, common::Indirection<BlockData>,
       common::Indirection<CompilerDirective>,
-      common::Indirection<OpenACCRoutineConstruct>>
+      common::Indirection<OpenACCRoutineConstruct>, ErrorRecovery>
       u;
 };
 
@@ -999,10 +999,21 @@ struct ComponentArraySpec {
 EMPTY_CLASS(Allocatable);
 EMPTY_CLASS(Pointer);
 EMPTY_CLASS(Contiguous);
+// CUDA-data-attr [( IMPLICIT )]
+// The (IMPLICIT) qualifier marks an attribute that the compiler applied on the
+// user's behalf (e.g. an unattributed ALLOCATABLE under -gpu=mem:managed)
+// rather than one the user wrote. It exists so that module files can carry
+// that distinction; user code is not expected to spell it.
+struct CUDADataAttrSpec {
+  TUPLE_CLASS_BOILERPLATE(CUDADataAttrSpec);
+  EMPTY_CLASS(Implicit);
+  std::tuple<common::CUDADataAttr, std::optional<Implicit>> t;
+};
+
 struct ComponentAttrSpec {
   UNION_CLASS_BOILERPLATE(ComponentAttrSpec);
   std::variant<AccessSpec, Allocatable, CoarraySpec, Contiguous,
-      ComponentArraySpec, Pointer, common::CUDADataAttr, ErrorRecovery>
+      ComponentArraySpec, Pointer, CUDADataAttrSpec, ErrorRecovery>
       u;
 };
 
@@ -1412,7 +1423,7 @@ struct AttrSpec {
   std::variant<AccessSpec, Allocatable, Asynchronous, CoarraySpec, Contiguous,
       ArraySpec, External, IntentSpec, Intrinsic, LanguageBindingSpec, Optional,
       Parameter, Pointer, Protected, RankClause, Save, Target, Value, Volatile,
-      common::CUDADataAttr>
+      CUDADataAttrSpec>
       u;
 };
 
@@ -1981,9 +1992,37 @@ struct AllocateCoarraySpec {
 // R932 allocation ->
 //        allocate-object [( allocate-shape-spec-list )]
 //        [lbracket allocate-coarray-spec rbracket]
+// F2023 R933 adds a second form, in which the bounds of all of the dimensions
+// are given by rank-1 integer array expressions:
+//        allocate-object ( [lower-bounds-expr :] upper-bounds-expr )
+//        [lbracket allocate-coarray-spec rbracket]
+// (The standard's text of that rule omits the allocate-object, which is a
+// typo.)  Unlike R815 array-spec, the standard has no named rule for the
+// bounds form, so these are used here:
+//   allocation ->
+//        allocate-object [( allocate-shape-spec-list-or-bounds )]
+//        [lbracket allocate-coarray-spec rbracket]
+//   allocate-shape-spec-list-or-bounds ->
+//        allocate-shape-spec-list | allocate-shape-bounds-spec
+//   allocate-shape-bounds-spec -> [lower-bounds-expr :] upper-bounds-expr
+// F2023 R937 lower-bounds-expr -> int-expr
+// F2023 R939 upper-bounds-expr -> int-expr
+// The two forms can't be distinguished without knowing the ranks of the
+// bounds, so the parser always produces an allocate-shape-spec-list, and
+// expression semantics rewrites it into an allocate-shape-bounds-spec.
+struct AllocateShapeBoundsSpec {
+  TUPLE_CLASS_BOILERPLATE(AllocateShapeBoundsSpec);
+  std::tuple<std::optional<IntExpr>, IntExpr> t;
+};
+
+struct AllocateShapeSpecListOrBounds {
+  UNION_CLASS_BOILERPLATE(AllocateShapeSpecListOrBounds);
+  std::variant<std::list<AllocateShapeSpec>, AllocateShapeBoundsSpec> u;
+};
+
 struct Allocation {
   TUPLE_CLASS_BOILERPLATE(Allocation);
-  std::tuple<AllocateObject, std::list<AllocateShapeSpec>,
+  std::tuple<AllocateObject, AllocateShapeSpecListOrBounds,
       std::optional<AllocateCoarraySpec>>
       t;
 };
@@ -2989,7 +3028,7 @@ struct ModuleSubprogram {
       common::Indirection<SubroutineSubprogram>,
       common::Indirection<SeparateModuleSubprogram>,
       common::Indirection<OpenACCRoutineConstruct>,
-      common::Indirection<CompilerDirective>>
+      common::Indirection<CompilerDirective>, ErrorRecovery>
       u;
 };
 
@@ -3246,7 +3285,7 @@ struct InterfaceSpecification {
   UNION_CLASS_BOILERPLATE(InterfaceSpecification);
   std::variant<InterfaceBody, Statement<ProcedureStmt>,
       common::Indirection<CompilerDirective>,
-      common::Indirection<OpenACCRoutineConstruct>>
+      common::Indirection<OpenACCRoutineConstruct>, ErrorRecovery>
       u;
 };
 
@@ -3429,6 +3468,8 @@ struct StmtFunctionStmt {
 // !DIR$ INLINEALWAYS
 // !DIR$ IVDEP
 // !DIR$ SIMD
+// !DIR$ ALIGN(n) [::] name-list
+// !DIR$ ATTRIBUTES ALIGN : n [::] name-list
 // !DIR$ <anything else>
 struct CompilerDirective {
   UNION_CLASS_BOILERPLATE(CompilerDirective);
@@ -3442,6 +3483,12 @@ struct CompilerDirective {
   struct AssumeAligned {
     TUPLE_CLASS_BOILERPLATE(AssumeAligned);
     std::tuple<common::Indirection<Designator>, uint64_t> t;
+  };
+  // !DIR$ ALIGN(n) [::] name-list, also spelled
+  // !DIR$ ATTRIBUTES ALIGN : n [::] name-list
+  struct Align {
+    TUPLE_CLASS_BOILERPLATE(Align);
+    std::tuple<std::uint64_t, std::list<Name>> t;
   };
   EMPTY_CLASS(VectorAlways);
   struct VectorLength {
@@ -3480,7 +3527,7 @@ struct CompilerDirective {
   std::variant<std::list<IgnoreTKR>, LoopCount, std::list<AssumeAligned>,
       VectorAlways, VectorLength, std::list<NameValue>, Unroll, UnrollAndJam,
       Unrecognized, NoVector, NoUnroll, NoUnrollAndJam, ForceInline, Inline,
-      NoInline, InlineAlways, Prefetch, IVDep, Simd>
+      NoInline, InlineAlways, Prefetch, IVDep, Simd, Align>
       u;
 };
 
@@ -4650,6 +4697,7 @@ struct OmpIterationOffset {
 // iteration ->
 //    induction-variable [iteration-offset]         // since 4.5
 struct OmpIteration {
+  CharBlock source;
   TUPLE_CLASS_BOILERPLATE(OmpIteration);
   std::tuple<Name, std::optional<OmpIterationOffset>> t;
 };
@@ -4983,10 +5031,12 @@ EMPTY_CLASS(OmpNoOpenMPClause);
 // no_openmp_routines_clause -> NO_OPENMP_ROUTINES
 EMPTY_CLASS(OmpNoOpenMPRoutinesClause);
 
-// Ref: [5.2: 214]
+// Ref: [5.2:214], [6.0:367]
 //
-// no_parallelism_clause -> NO_PARALELISM
-EMPTY_CLASS(OmpNoParallelismClause);
+// no_parallelism_clause -> NO_PARALLELISM [(scalar-logical-const-expr)]
+struct OmpNoParallelismClause {
+  WRAPPER_CLASS_BOILERPLATE(OmpNoParallelismClause, ScalarLogicalConstantExpr);
+};
 
 // Ref: [4.5:87-91], [5.0:140-146], [5.1:166-171], [5.2:270]
 //
@@ -5816,6 +5866,25 @@ struct AccGangArg {
 
 struct AccGangArgList {
   WRAPPER_CLASS_BOILERPLATE(AccGangArgList, std::list<AccGangArg>);
+};
+
+// [length:]int-expr, static:size-expr, unroll:size-expr
+struct AccVectorArg {
+  UNION_CLASS_BOILERPLATE(AccVectorArg);
+  WRAPPER_CLASS(Length, ScalarIntExpr);
+  WRAPPER_CLASS(Static, AccSizeExpr);
+  WRAPPER_CLASS(Unroll, AccSizeExpr);
+  std::variant<Length, Static, Unroll> u;
+  CharBlock source;
+};
+
+struct AccVectorArgList {
+  WRAPPER_CLASS_BOILERPLATE(AccVectorArgList, std::list<AccVectorArg>);
+};
+
+// unroll:size-expr
+struct AccSeqArg {
+  WRAPPER_CLASS_BOILERPLATE(AccSeqArg, AccSizeExpr);
 };
 
 struct AccCollapseArg {

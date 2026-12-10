@@ -273,7 +273,7 @@ void Preprocessor::dumpMacroInfo(const IdentifierInfo *II) {
   for (auto *MD = State ? State->getLatest() : nullptr; MD;
        MD = MD->getPrevious()) {
     llvm::errs() << " ";
-    MD->dump();
+    MD->dump(&SourceMgr);
   }
 
   // Dump module macros.
@@ -307,7 +307,7 @@ void Preprocessor::dumpMacroInfo(const IdentifierInfo *II) {
     llvm::errs() << "\n";
     if (auto *MI = MM->getMacroInfo()) {
       llvm::errs() << "  ";
-      MI->dump();
+      MI->dump(&SourceMgr);
       llvm::errs() << "\n";
     }
   }
@@ -395,7 +395,7 @@ void Preprocessor::RegisterBuiltinMacros() {
 static bool isTrivialSingleTokenExpansion(const MacroInfo *MI,
                                           const IdentifierInfo *MacroIdent,
                                           Preprocessor &PP) {
-  IdentifierInfo *II = MI->getReplacementToken(0).getIdentifierInfo();
+  IdentifierInfo *II = MI->tokens().front().getIdentifierInfo();
 
   // If the token isn't an identifier, it's always literally expanded.
   if (!II) return true;
@@ -433,7 +433,8 @@ bool Preprocessor::HandleMacroExpandedIdentifier(Token &Identifier,
   // If this is a macro expansion in the "#if !defined(x)" line for the file,
   // then the macro could expand to different things in other contexts, we need
   // to disable the optimization in this case.
-  if (CurPPLexer) CurPPLexer->MIOpt.ExpandedMacro();
+  if (CurLexer)
+    CurLexer->MIOpt.ExpandedMacro();
 
   // If this is a builtin macro, like __LINE__ or _Pragma, handle it specially.
   if (MI->isBuiltinMacro()) {
@@ -517,10 +518,11 @@ bool Preprocessor::HandleMacroExpandedIdentifier(Token &Identifier,
   }
 
   // If we started lexing a macro, enter the macro expansion body.
+  ArrayRef<Token> Replacement = MI->tokens();
 
   // If this macro expands to no tokens, don't bother to push it onto the
   // expansion stack, only to take it right back off.
-  if (MI->getNumTokens() == 0) {
+  if (Replacement.empty()) {
     // No need for arg info.
     if (Args) Args->destroy(*this);
 
@@ -530,7 +532,7 @@ bool Preprocessor::HandleMacroExpandedIdentifier(Token &Identifier,
     PropagateLineStartLeadingSpaceInfo(Identifier);
     ++NumFastMacroExpanded;
     return false;
-  } else if (MI->getNumTokens() == 1 &&
+  } else if (Replacement.size() == 1 &&
              isTrivialSingleTokenExpansion(MI, Identifier.getIdentifierInfo(),
                                            *this)) {
     // Otherwise, if this macro expands into a single trivially-expanded
@@ -546,7 +548,7 @@ bool Preprocessor::HandleMacroExpandedIdentifier(Token &Identifier,
     bool hasLeadingSpace = Identifier.hasLeadingSpace();
 
     // Replace the result token.
-    Identifier = MI->getReplacementToken(0);
+    Identifier = Replacement.front();
 
     // Restore the StartOfLine/LeadingSpace markers.
     Identifier.setFlagValue(Token::StartOfLine , isAtStartOfLine);
@@ -676,10 +678,8 @@ static bool GenerateNewArgTokens(Preprocessor &PP,
 
         // Add left paren
         if (FoundSeparatorToken) {
-          TempToken.startToken();
-          TempToken.setKind(tok::l_paren);
-          TempToken.setLocation(ArgStartIterator->getLocation());
-          TempToken.setLength(0);
+          TempToken =
+              Token::create(tok::l_paren, ArgStartIterator->getLocation());
           NewTokens.push_back(TempToken);
         }
 
@@ -689,10 +689,7 @@ static bool GenerateNewArgTokens(Preprocessor &PP,
         // Add right paren and store the paren locations in ParenHints
         if (FoundSeparatorToken) {
           SourceLocation Loc = PP.getLocForEndOfToken((I - 1)->getLocation());
-          TempToken.startToken();
-          TempToken.setKind(tok::r_paren);
-          TempToken.setLocation(Loc);
-          TempToken.setLength(0);
+          TempToken = Token::create(tok::r_paren, Loc);
           NewTokens.push_back(TempToken);
           ParenHints.push_back(SourceRange(ArgStartIterator->getLocation(),
                                            Loc));
@@ -856,11 +853,7 @@ MacroArgs *Preprocessor::ReadMacroCallArgumentList(Token &MacroName,
     }
 
     // Add a marker EOF token to the end of the token list for this argument.
-    Token EOFTok;
-    EOFTok.startToken();
-    EOFTok.setKind(tok::eof);
-    EOFTok.setLocation(Tok.getLocation());
-    EOFTok.setLength(0);
+    Token EOFTok = Token::createEof(Tok.getLocation());
     ArgTokens.push_back(EOFTok);
     ++NumActuals;
     if (!ContainsCodeCompletionTok && NumFixedArgsLeft != 0)
@@ -917,11 +910,7 @@ MacroArgs *Preprocessor::ReadMacroCallArgumentList(Token &MacroName,
 
   if (ContainsCodeCompletionTok) {
     // Recover from not-fully-formed macro invocation during code-completion.
-    Token EOFTok;
-    EOFTok.startToken();
-    EOFTok.setKind(tok::eof);
-    EOFTok.setLocation(Tok.getLocation());
-    EOFTok.setLength(0);
+    Token EOFTok = Token::createEof(Tok.getLocation());
     for (; NumActuals < MinArgsExpected; ++NumActuals)
       ArgTokens.push_back(EOFTok);
   }
@@ -980,10 +969,7 @@ MacroArgs *Preprocessor::ReadMacroCallArgumentList(Token &MacroName,
 
     // Add a marker EOF token to the end of the token list for this argument.
     SourceLocation EndLoc = Tok.getLocation();
-    Tok.startToken();
-    Tok.setKind(tok::eof);
-    Tok.setLocation(EndLoc);
-    Tok.setLength(0);
+    Tok = Token::createEof(EndLoc);
     ArgTokens.push_back(Tok);
 
     // If we expect two arguments, add both as empty.
@@ -1327,28 +1313,11 @@ EmbedResult Preprocessor::EvaluateHasEmbed(Token &Tok, IdentifierInfo *II) {
   if (!MaybeFileEntry)
     return EmbedResult::NotFound;
 
-  size_t FileSize = MaybeFileEntry->getSize();
-  // First, "offset" into the file (this reduces the amount of data we can read
-  // from the file).
-  if (Params->MaybeOffsetParam) {
-    if (Params->MaybeOffsetParam->Offset > FileSize)
-      FileSize = 0;
-    else
-      FileSize -= Params->MaybeOffsetParam->Offset;
-  }
+  // The size of a __has_embed'd file affects the value, so record it.
 
-  // Second, limit the data from the file (this also reduces the amount of data
-  // we can read from the file).
-  if (Params->MaybeLimitParam) {
-    if (Params->MaybeLimitParam->Limit > FileSize)
-      FileSize = 0;
-    else
-      FileSize = Params->MaybeLimitParam->Limit;
-  }
+  EmbeddedFiles.insert(*MaybeFileEntry);
 
-  // If we have no data left to read, the file is empty, otherwise we have the
-  // expected resource.
-  if (FileSize == 0)
+  if (Params->getEffectiveOffsetAndSize(MaybeFileEntry->getSize()).second == 0)
     return EmbedResult::Empty;
   return EmbedResult::Found;
 }
@@ -1634,6 +1603,16 @@ void Preprocessor::ExpandBuiltinMacro(Token &Tok) {
   Tok.clearFlag(Token::NeedsCleaning);
   bool IsAtStartOfLine = Tok.isAtStartOfLine();
   bool HasLeadingSpace = Tok.hasLeadingSpace();
+
+  auto EvaluateTargetCheck = [&](auto CheckTarget) {
+    EvaluateFeatureLikeBuiltinMacro(
+        OS, Tok, II, *this, /*ExpandArgs=*/false,
+        [this, CheckTarget](Token &ArgTok, bool &) -> int {
+          IdentifierInfo *Arg = ExpectFeatureIdentifierInfo(
+              ArgTok, *this, diag::err_feature_check_malformed);
+          return Arg && CheckTarget(getTargetInfo(), Arg);
+        });
+  };
 
   if (II == Ident__LINE__) {
     // C99 6.10.8: "__LINE__: The presumed line number (within the current
@@ -2034,63 +2013,29 @@ void Preprocessor::ExpandBuiltinMacro(Token &Tok) {
     }
 
     // Discard the ')', preserving 'Tok' as our result.
-    Token RParen;
-    LexNonComment(RParen);
-    if (RParen.isNot(tok::r_paren)) {
+    Token Next;
+    LexNonComment(Next);
+    if (Next.isNot(tok::r_paren)) {
       Diag(getLocForEndOfToken(Tok.getLocation()), diag::err_pp_expected_after)
         << Tok.getKind() << tok::r_paren;
       Diag(LParenLoc, diag::note_matching) << tok::l_paren;
+      if (Next.isOneOf(tok::eof, tok::eod) || Next.isAnnotation())
+        Tok = Next;
     }
     return;
-  } else if (II == Ident__is_target_arch) {
-    EvaluateFeatureLikeBuiltinMacro(
-        OS, Tok, II, *this, false,
-        [this](Token &Tok, bool &HasLexedNextToken) -> int {
-          IdentifierInfo *II = ExpectFeatureIdentifierInfo(
-              Tok, *this, diag::err_feature_check_malformed);
-          return II && isTargetArch(getTargetInfo(), II);
-        });
-  } else if (II == Ident__is_target_vendor) {
-    EvaluateFeatureLikeBuiltinMacro(
-        OS, Tok, II, *this, false,
-        [this](Token &Tok, bool &HasLexedNextToken) -> int {
-          IdentifierInfo *II = ExpectFeatureIdentifierInfo(
-              Tok, *this, diag::err_feature_check_malformed);
-          return II && isTargetVendor(getTargetInfo(), II);
-        });
-  } else if (II == Ident__is_target_os) {
-    EvaluateFeatureLikeBuiltinMacro(
-        OS, Tok, II, *this, false,
-        [this](Token &Tok, bool &HasLexedNextToken) -> int {
-          IdentifierInfo *II = ExpectFeatureIdentifierInfo(
-              Tok, *this, diag::err_feature_check_malformed);
-          return II && isTargetOS(getTargetInfo(), II);
-        });
-  } else if (II == Ident__is_target_environment) {
-    EvaluateFeatureLikeBuiltinMacro(
-        OS, Tok, II, *this, false,
-        [this](Token &Tok, bool &HasLexedNextToken) -> int {
-          IdentifierInfo *II = ExpectFeatureIdentifierInfo(
-              Tok, *this, diag::err_feature_check_malformed);
-          return II && isTargetEnvironment(getTargetInfo(), II);
-        });
-  } else if (II == Ident__is_target_variant_os) {
-    EvaluateFeatureLikeBuiltinMacro(
-        OS, Tok, II, *this, false,
-        [this](Token &Tok, bool &HasLexedNextToken) -> int {
-          IdentifierInfo *II = ExpectFeatureIdentifierInfo(
-              Tok, *this, diag::err_feature_check_malformed);
-          return II && isTargetVariantOS(getTargetInfo(), II);
-        });
-  } else if (II == Ident__is_target_variant_environment) {
-    EvaluateFeatureLikeBuiltinMacro(
-        OS, Tok, II, *this, false,
-        [this](Token &Tok, bool &HasLexedNextToken) -> int {
-          IdentifierInfo *II = ExpectFeatureIdentifierInfo(
-              Tok, *this, diag::err_feature_check_malformed);
-          return II && isTargetVariantEnvironment(getTargetInfo(), II);
-        });
-  } else {
+  } else if (II == Ident__is_target_arch)
+    EvaluateTargetCheck(isTargetArch);
+  else if (II == Ident__is_target_vendor)
+    EvaluateTargetCheck(isTargetVendor);
+  else if (II == Ident__is_target_os)
+    EvaluateTargetCheck(isTargetOS);
+  else if (II == Ident__is_target_environment)
+    EvaluateTargetCheck(isTargetEnvironment);
+  else if (II == Ident__is_target_variant_os)
+    EvaluateTargetCheck(isTargetVariantOS);
+  else if (II == Ident__is_target_variant_environment)
+    EvaluateTargetCheck(isTargetVariantEnvironment);
+  else {
     llvm_unreachable("Unknown identifier!");
   }
   CreateString(OS.str(), Tok, MacroNameLoc, Tok.getLocation());

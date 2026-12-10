@@ -43,6 +43,7 @@
 #include "lldb/Target/MemoryRegionInfoCache.h"
 #include "lldb/Target/MemoryTagManager.h"
 #include "lldb/Target/QueueList.h"
+#include "lldb/Target/StackID.h"
 #include "lldb/Target/ThreadList.h"
 #include "lldb/Target/ThreadPlanStack.h"
 #include "lldb/Target/Trace.h"
@@ -53,6 +54,7 @@
 #include "lldb/Utility/Broadcaster.h"
 #include "lldb/Utility/Event.h"
 #include "lldb/Utility/Listener.h"
+#include "lldb/Utility/Locked.h"
 #include "lldb/Utility/NameMatches.h"
 #include "lldb/Utility/Policy.h"
 #include "lldb/Utility/ProcessAddress.h"
@@ -66,6 +68,7 @@
 
 #include "llvm/ADT/AddressRanges.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/Threading.h"
 #include "llvm/Support/VersionTuple.h"
@@ -99,6 +102,7 @@ public:
   void SetVirtualAddressableBits(uint32_t bits);
   uint32_t GetHighmemVirtualAddressableBits() const;
   void SetHighmemVirtualAddressableBits(uint32_t bits);
+  void AddressMaskChangedCallback();
   void SetPythonOSPluginPath(const FileSpec &file);
   bool GetIgnoreBreakpointsInExpressions() const;
   void SetIgnoreBreakpointsInExpressions(bool ignore);
@@ -219,8 +223,8 @@ protected:
 
 // This class tracks the Modification state of the process.  Things that can
 // currently modify the program are running the program (which will up the
-// StopID) and writing memory (which will up the MemoryID.)
-// FIXME: Should we also include modification of register states?
+// StopID), writing memory (which will up the MemoryID) and writing a register
+// (which will up the RegisterID.)
 
 class ProcessModID {
   friend bool operator==(const ProcessModID &lhs, const ProcessModID &rhs);
@@ -229,12 +233,14 @@ public:
   ProcessModID() = default;
 
   ProcessModID(const ProcessModID &rhs)
-      : m_stop_id(rhs.m_stop_id), m_memory_id(rhs.m_memory_id) {}
+      : m_stop_id(rhs.m_stop_id), m_memory_id(rhs.m_memory_id),
+        m_register_id(rhs.m_register_id) {}
 
   const ProcessModID &operator=(const ProcessModID &rhs) {
     if (this != &rhs) {
       m_stop_id = rhs.m_stop_id;
       m_memory_id = rhs.m_memory_id;
+      m_register_id = rhs.m_register_id;
     }
     return *this;
   }
@@ -249,6 +255,8 @@ public:
   }
 
   void BumpMemoryID() { m_memory_id++; }
+
+  void BumpRegisterID() { ++m_register_id; }
 
   void BumpResumeID() {
     m_resume_id++;
@@ -270,6 +278,10 @@ public:
 
   bool MemoryIDEqual(const ProcessModID &compare) const {
     return m_memory_id == compare.m_memory_id;
+  }
+
+  bool RegisterIDEqual(const ProcessModID &compare) const {
+    return m_register_id == compare.m_register_id;
   }
 
   bool StopIDEqual(const ProcessModID &compare) const {
@@ -328,12 +340,13 @@ public:
     stream.Format("ProcessModID:\n"
                   "  m_stop_id: {0}\n  m_last_natural_stop_id: {1}\n"
                   "  m_resume_id: {2}\n  m_memory_id: {3}\n"
-                  "  m_last_user_expression_resume: {4}\n"
-                  "  m_running_user_expression: {5}\n"
-                  "  m_running_utility_function: {6}\n",
+                  "  m_register_id: {4}\n"
+                  "  m_last_user_expression_resume: {5}\n"
+                  "  m_running_user_expression: {6}\n"
+                  "  m_running_utility_function: {7}\n",
                   m_stop_id, m_last_natural_stop_id, m_resume_id, m_memory_id,
-                  m_last_user_expression_resume, m_running_user_expression,
-                  m_running_utility_function);
+                  m_register_id, m_last_user_expression_resume,
+                  m_running_user_expression, m_running_utility_function);
   }
 
 private:
@@ -341,6 +354,7 @@ private:
   uint32_t m_last_natural_stop_id = 0;
   uint32_t m_resume_id = 0;
   uint32_t m_memory_id = 0;
+  uint32_t m_register_id = 0;
   uint32_t m_last_user_expression_resume = 0;
   uint32_t m_running_user_expression = false;
   uint32_t m_running_utility_function = 0;
@@ -348,14 +362,16 @@ private:
 };
 
 inline bool operator==(const ProcessModID &lhs, const ProcessModID &rhs) {
-  if (lhs.StopIDEqual(rhs) && lhs.MemoryIDEqual(rhs))
+  if (lhs.StopIDEqual(rhs) && lhs.MemoryIDEqual(rhs) &&
+      lhs.RegisterIDEqual(rhs))
     return true;
   else
     return false;
 }
 
 inline bool operator!=(const ProcessModID &lhs, const ProcessModID &rhs) {
-  return (!lhs.StopIDEqual(rhs) || !lhs.MemoryIDEqual(rhs));
+  return (!lhs.StopIDEqual(rhs) || !lhs.MemoryIDEqual(rhs) ||
+          !lhs.RegisterIDEqual(rhs));
 }
 
 /// \class Process Process.h "lldb/Target/Process.h"
@@ -373,6 +389,7 @@ class Process : public std::enable_shared_from_this<Process>,
   friend class Target;
   friend class ThreadList;
   friend class MemoryCache;
+  friend class ThreadPlanSingleThreadTimeout;
 
 public:
   /// Broadcaster event bits definitions.
@@ -665,11 +682,12 @@ public:
   ///     been initialized yet.
   ///
   /// \return
-  ///     The cached utility function or null if the platform is not the
-  ///     same as the target's platform.
-  UtilityFunction *GetLoadImageUtilityFunction(
+  ///     The cached utility function, or an Error if the platform is not
+  ///     the same as the target's platform, or if it could not be created.
+  llvm::Expected<UtilityFunction &> GetLoadImageUtilityFunction(
       Platform *platform,
-      llvm::function_ref<std::unique_ptr<UtilityFunction>()> factory);
+      llvm::function_ref<llvm::Expected<std::unique_ptr<UtilityFunction>>()>
+          factory);
 
   /// Get the dynamic loader plug-in for this process.
   ///
@@ -1292,7 +1310,7 @@ public:
 
   lldb::ExpressionResults
   RunThreadPlan(ExecutionContext &exe_ctx, lldb::ThreadPlanSP &thread_plan_sp,
-                const EvaluateExpressionOptions &options,
+                const EvaluateExpressionOptions &requested_options,
                 DiagnosticManager &diagnostic_manager);
 
   void GetStatus(Stream &ostrm, bool is_verbose = false);
@@ -1315,6 +1333,10 @@ public:
   // If subclasses override this method, they must call this version before
   // doing anything in the subclass version of the function.
   virtual void ModulesDidLoad(ModuleList &module_list);
+
+  /// Called after symbols are loaded for the modules in \a module_list, so
+  /// that the process and its plugins can react to them.
+  void SymbolsDidLoad(ModuleList &module_list);
 
   /// Retrieve the list of shared libraries that are loaded for this process
   /// This method is used on pre-macOS 10.12, pre-iOS 10, pre-tvOS 10, pre-
@@ -1395,10 +1417,9 @@ public:
 
   // Get information about the library shared cache, if that exists
   //
-  // On macOS 10.12, tvOS 10, iOS 10, watchOS 3 and newer, debugserver can
-  // return information about the library shared cache (a set of standard
-  // libraries that are loaded at the same location for all processes on a
-  // system) in use.
+  // On Darwin systems, debugserver can return information about the library
+  // shared cache (a set of standard libraries that are loaded at the same
+  // location for all processes on a system) in use.
   virtual lldb_private::StructuredData::ObjectSP GetSharedCacheInfo() {
     return StructuredData::ObjectSP();
   }
@@ -1502,6 +1523,15 @@ public:
   /// platforms where there is a difference (only Arm Thumb at this time).
   lldb::addr_t FixAnyAddress(lldb::addr_t pc);
 
+  /// Compares the call frame addresses of two frames.
+  ///
+  /// \return
+  ///     Younger if \p lhs is younger than \p rhs, Older if it is older, and
+  ///     NoOpinion if the process does not order the frames.
+  virtual CFAComparison CompareCFAs(const StackID &lhs, const StackID &rhs) {
+    return CFAComparison::NoOpinion;
+  }
+
   /// Get the Modification ID of the process.
   ///
   /// \return
@@ -1511,6 +1541,11 @@ public:
   const ProcessModID &GetModIDRef() const { return m_mod_id; }
 
   uint32_t GetStopID() const { return m_mod_id.GetStopID(); }
+
+  /// Record that a register of one of the process's threads was written.
+  /// Every ValueObject then computes its value again when it is next used, as
+  /// after a memory write.
+  void BumpRegisterID() { m_mod_id.BumpRegisterID(); }
 
   uint32_t GetResumeID() const { return m_mod_id.GetResumeID(); }
 
@@ -1610,13 +1645,15 @@ public:
   /// This function will read memory from the current process's address space
   /// and remove any traps that may have been inserted into the memory.
   ///
-  /// This function is not meant to be overridden by Process subclasses, the
-  /// subclasses should implement Process::DoReadMemory(const ProcessAddress &,
-  /// void *, size_t, Status &).
+  /// Process subclasses implement Process::DoReadMemory(const ProcessAddress &,
+  /// void *, size_t, Status &) instead of this function, and override
+  /// Process::ShouldUseMemoryCache to keep their reads out of the memory cache.
   ///
-  /// \param[in] vm_addr
+  /// \param[in] process_addr
   ///     A virtual load address that indicates where to start reading
-  ///     memory from.
+  ///     memory from. It does not need to be fixed: this function removes any
+  ///     non-address bits (see Process::FixAnyAddress) before the address
+  ///     reaches Process::DoReadMemory.
   ///
   /// \param[out] buf
   ///     A byte buffer that is at least \a size bytes long that
@@ -1629,16 +1666,16 @@ public:
   ///     An error that indicates the success or failure of this
   ///     operation. If error indicates success (error.Success()),
   ///     then the value returned can be trusted, otherwise zero
-  ///     will be returned.
+  ///     will be returned. Any previous contents of \a error are cleared.
   ///
   /// \return
   ///     The number of bytes that were actually read into \a buf. If
   ///     the returned number is greater than zero, yet less than \a
   ///     size, then this function will get called again with \a
-  ///     vm_addr, \a buf, and \a size updated appropriately. Zero is
+  ///     process_addr, \a buf, and \a size updated appropriately. Zero is
   ///     returned in the case of an error.
-  virtual size_t ReadMemory(const ProcessAddress &process_addr, void *buf,
-                            size_t size, Status &error);
+  size_t ReadMemory(const ProcessAddress &process_addr, void *buf, size_t size,
+                    Status &error);
 
   /// Read from multiple memory ranges and write the results into buffer.
   ///
@@ -1664,7 +1701,7 @@ public:
   /// This function has the same semantics of ReadMemory except that it
   /// bypasses caching.
   ///
-  /// \param[in] vm_addr
+  /// \param[in] process_addr
   ///     A virtual load address that indicates where to start reading
   ///     memory from.
   ///
@@ -1685,64 +1722,18 @@ public:
   ///     The number of bytes that were actually read into \a buf. If
   ///     the returned number is greater than zero, yet less than \a
   ///     size, then this function will get called again with \a
-  ///     vm_addr, \a buf, and \a size updated appropriately. Zero is
+  ///     process_addr, \a buf, and \a size updated appropriately. Zero is
   ///     returned in the case of an error.
-  size_t ReadMemoryFromInferior(lldb::addr_t vm_addr, void *buf, size_t size,
-                                Status &error);
+  size_t ReadMemoryFromInferior(const ProcessAddress &process_addr, void *buf,
+                                size_t size, Status &error);
 
-  // Callback definition for read Memory in chunks
-  //
-  // Status, the status returned from ReadMemoryFromInferior
-  // addr_t, the bytes_addr, start + bytes read so far.
-  // void*, pointer to the bytes read
-  // bytes_size, the count of bytes read for this chunk
-  typedef std::function<IterationAction(
-      lldb_private::Status &error, lldb::addr_t bytes_addr, const void *bytes,
-      lldb::offset_t bytes_size)>
-      ReadMemoryChunkCallback;
-
-  /// Read of memory from a process in discrete chunks, terminating
-  /// either when all bytes are read, or the supplied callback returns
-  /// IterationAction::Stop
+  /// Read a null-terminated C string from memory
   ///
-  /// \param[in] vm_addr
-  ///     A virtual load address that indicates where to start reading
-  ///     memory from.
-  ///
-  /// \param[in] buf
-  ///    If NULL, a buffer of \a chunk_size will be created and used for the
-  ///    callback. If non NULL, this buffer must be at least \a chunk_size bytes
-  ///    and will be used for storing chunked memory reads.
-  ///
-  /// \param[in] chunk_size
-  ///     The minimum size of the byte buffer, and the chunk size of memory
-  ///     to read.
-  ///
-  /// \param[in] total_size
-  ///     The total number of bytes to read.
-  ///
-  /// \param[in] callback
-  ///     The callback to invoke when a chunk is read from memory.
-  ///
-  /// \return
-  ///     The number of bytes that were actually read into \a buf and
-  ///     written to the provided callback.
-  ///     If the returned number is greater than zero, yet less than \a
-  ///     size, then this function will get called again with \a
-  ///     vm_addr, \a buf, and \a size updated appropriately. Zero is
-  ///     returned in the case of an error.
-  lldb::offset_t ReadMemoryInChunks(lldb::addr_t vm_addr, void *buf,
-                                    lldb::addr_t chunk_size,
-                                    lldb::offset_t total_size,
-                                    ReadMemoryChunkCallback callback);
-
-  /// Read a NULL terminated C string from memory
-  ///
-  /// This function will read a cache page at a time until the NULL
-  /// C string terminator is found. It will stop reading if the NULL
-  /// termination byte isn't found before reading \a cstr_max_len bytes, and
-  /// the results are always guaranteed to be NULL terminated (at most
-  /// cstr_max_len - 1 bytes will be read).
+  /// This function will read a cache page at a time until the null
+  /// terminator is found. It will stop reading if the null terminator isn't
+  /// found before reading \a cstr_max_len bytes, and the results are always
+  /// guaranteed to be null-terminated (at most cstr_max_len - 1 bytes will be
+  /// read).
   size_t ReadCStringFromMemory(lldb::addr_t vm_addr, char *cstr,
                                size_t cstr_max_len, Status &error);
 
@@ -1908,6 +1899,10 @@ public:
         GetPluginName());
     return LLDB_INVALID_ADDRESS;
   }
+
+  /// Determines whether DoAllocateMemory is expected to succeed, without
+  /// running code in the process.
+  virtual bool DoCanAllocateMemory() { return false; }
 
   virtual Status WriteObjectFile(std::vector<ObjectFile::LoadableData> entries);
 
@@ -2116,6 +2111,14 @@ public:
   llvm::Expected<lldb::ModuleSP>
   ReadModuleFromMemory(const FileSpec &file_spec, lldb::addr_t header_addr,
                        size_t size_to_read = 512);
+
+  /// Read the DataFileCache 'headerbytes' cache before creating an
+  /// ObjectFile from live memory, if it is cached on the debug host
+  /// already.  Create the 'headerbytes' cache file if it did not exist
+  /// yet.
+  llvm::Expected<lldb::ModuleSP> ReadModuleFromMemoryWithCachedHeader(
+      const FileSpec &file_spec, const UUID &uuid, lldb::addr_t header_addr,
+      size_t size_to_read = 512);
 
   /// Attempt to get the attributes for a region of memory in the process.
   ///
@@ -2332,6 +2335,15 @@ protected:
   UpdateBreakpointSites(const BreakpointSiteToActionMap &site_to_action);
 
 public:
+  using InferiorInterruptGuard = std::shared_ptr<void>;
+
+  /// Interrupt the inferior and return a guard that lets it resume when the
+  /// last reference is released. Use it to send multiple requests during one
+  /// interruption. Release the last reference on the thread that acquired the
+  /// guard.
+  /// Returns an empty guard if interruption is unnecessary or unsupported.
+  virtual InferiorInterruptGuard InterruptInferior() { return {}; }
+
   /// Performs `action` on `site`. If `forbid_delay` is true, the action is
   /// performed immediately, otherwise the method will delay the breakpoint if
   /// it is correct to do so.
@@ -2708,10 +2720,27 @@ void PruneThreadPlans();
   ///     assumed to be valid and will be managed by the newly created
   ///     connection.
   ///
+  /// \param[in] secondary_fd A descriptor for the secondary side of that same
+  ///     terminal as file_descriptor. This is used to keep the terminal (and
+  ///     its output buffer alive). The process takes ownership of it and keeps
+  ///     it open until it stops monitoring fd.
+  ///
+  ///     Pass std::nullopt if fd is not a pseudo terminal or no such
+  ///     descriptor is available.
+  ///
   /// \see lldb_private::Process::STDIOReadThreadBytesReceived()
   /// \see lldb_private::IOHandlerProcessSTDIO
   /// \see lldb_private::ConnectionFileDescriptor
-  void SetSTDIOFileDescriptor(int file_descriptor);
+  void SetSTDIOFileDescriptor(int file_descriptor,
+                              std::optional<int> secondary_fd = std::nullopt);
+
+#if !defined(_WIN32)
+  /// Associates the primary side of \a pty with the process' STDIO handling.
+  /// The process takes ownership of both of \a pty's descriptors.
+  ///
+  /// \see SetSTDIOFileDescriptor()
+  void SetSTDIOPseudoTerminal(PseudoTerminal &pty);
+#endif
 
   // Add a permanent region of memory that should never be read or written to.
   // This can be used to ensure that memory reads or writes to certain areas of
@@ -3039,15 +3068,25 @@ protected:
   virtual bool DoUpdateThreadList(ThreadList &old_thread_list,
                                   ThreadList &new_thread_list) = 0;
 
+  /// Whether ReadMemory should serve reads of \a process_addr out of the
+  /// memory cache.
+  virtual bool ShouldUseMemoryCache(const ProcessAddress &process_addr) {
+    return true;
+  }
+
   /// Actually do the reading of memory from a process.
   ///
   /// Subclasses must override this function and can return fewer bytes than
   /// requested when memory requests are too large. This class will break up
   /// the memory requests and keep advancing the arguments along as needed.
   ///
-  /// \param[in] vm_addr
-  ///     A virtual load address that indicates where to start reading
-  ///     memory from.
+  /// \param[in] process_addr
+  ///     A fixed virtual load address that indicates where to start reading
+  ///     memory from. Unlike the address passed to ReadMemory, which may
+  ///     carry non-address bits, ReadMemory has already removed them (see
+  ///     Process::FixAnyAddress) before calling this function. The exception
+  ///     is an address in a non-default address space, which is passed
+  ///     through unchanged.
   ///
   /// \param[in] size
   ///     The number of bytes to read.
@@ -3060,7 +3099,8 @@ protected:
   ///     An error that indicates the success or failure of this
   ///     operation. If error indicates success (error.Success()),
   ///     then the value returned can be trusted, otherwise zero
-  ///     will be returned.
+  ///     will be returned. ReadMemory clears \a error before calling this
+  ///     function.
   ///
   /// \return
   ///     The number of bytes that were actually read into \a buf.
@@ -3205,6 +3245,29 @@ protected:
   }
 
   void ForceNextEventDelivery() { m_force_next_event_delivery = true; }
+
+  /// Construct a key for headerbyte files in the DataFileCache.
+  ///
+  /// \param[in] file_spec
+  ///     The base filename is included in the key for ease of
+  ///     understanding what files generated headerbyte files in
+  ///     the DataFileCache.
+  ///
+  /// \param[in] uuid
+  ///     The UUID of the binary, caller must check that uuid.IsValid()
+  ///     so the headerbytes key is unique to this build of this file.
+  ///
+  /// \param[in] header_addr
+  ///     The starting load address of the binary.  On a target using a
+  ///     system shared cache, the key includes the shared cache UUID for
+  ///     binaries inside the shared cache region.
+  ///
+  /// \return
+  ///     The DataFileCache filename to use, or std::nullopt if a unique
+  ///     key can't be constructed.
+  std::optional<std::string> GetHeaderBytesCacheKey(const FileSpec &file_spec,
+                                                    const UUID &uuid,
+                                                    lldb::addr_t header_addr);
 
   /// Loads any plugins associated with asynchronous structured data and maps
   /// the relevant supported type name to the plugin.
@@ -3565,6 +3628,9 @@ protected:
   mutable std::mutex m_process_input_reader_mutex;
   ThreadedCommunication m_stdio_communication;
   std::recursive_mutex m_stdio_communication_mutex;
+  /// The secondary side of the pseudo terminal the inferior uses for stdio.
+  /// std::nullopt if no pseudo terminal is open.
+  Guarded<std::optional<int>, std::mutex> m_stdio_secondary_fd;
   bool m_stdin_forward; /// Remember if stdin must be forwarded to remote debug
                         /// server
   std::string m_stdout_data;
@@ -3579,6 +3645,15 @@ protected:
                         /// with an explicit call to Kill or Detach?
   LanguageRuntimeCollection m_language_runtimes;
   std::recursive_mutex m_language_runtimes_mutex;
+  /// Languages that GetLanguageRuntime found no runtime for. It doesn't search
+  /// for them again until new modules or symbols are loaded.
+  llvm::DenseSet<lldb::LanguageType> m_missing_languages;
+  /// This variable holds the version of the language runtime plugin list that
+  /// m_missing_languages was built against. PluginManager changes the version
+  /// whenever a language runtime plugin is added, removed, enabled or
+  /// disabled. When it no longer matches, GetLanguageRuntime clears
+  /// m_missing_languages.
+  uint32_t m_missing_languages_plugin_generation = 0;
   InstrumentationRuntimeCollection m_instrumentation_runtimes;
   std::unique_ptr<NextEventAction> m_next_event_action_up;
   std::vector<PreResumeCallbackAndBaton> m_pre_resume_actions;
@@ -3635,6 +3710,9 @@ protected:
 
   std::unique_ptr<UtilityFunction> m_dlopen_utility_func_up;
   llvm::once_flag m_dlopen_utility_func_flag_once;
+  /// The error from the one attempt to create m_dlopen_utility_func_up,
+  /// set only if that attempt failed.
+  Status m_dlopen_utility_func_error;
 
   /// Per process source file cache.
   SourceManager::SourceFileCache m_source_file_cache;
@@ -3661,6 +3739,10 @@ protected:
   void RemoveBreakpointOpcodesFromBuffer(lldb::addr_t addr, size_t size,
                                          uint8_t *buf) const;
 
+  /// Cache memory, restoring the original bytes under any breakpoint.
+  void AddCacheData(lldb::addr_t addr,
+                    const lldb::WritableDataBufferSP &data_buffer_sp);
+
   void SynchronouslyNotifyStateChanged(lldb::StateType state);
 
   void SetPublicState(lldb::StateType new_state, bool restarted);
@@ -3683,6 +3765,16 @@ protected:
   void PausePrivateStateThread();
 
   void ResumePrivateStateThread();
+
+  /// Publish eStateAttaching for a process whose private state thread is
+  /// already running.
+  ///
+  /// \return The previous public state if eStateAttaching was published,
+  ///     or std::nullopt if the private state thread still has to be started.
+  std::optional<lldb::StateType> PublishAttachingState();
+
+  /// Undo PublishAttachingState after a failed attach request.
+  void UnpublishAttachingState(lldb::StateType previous_state);
 
 private:
   // Starts up the private state thread that will watch for events from the
@@ -3721,6 +3813,15 @@ protected:
   static void STDIOReadThreadBytesReceived(void *baton, const void *src,
                                            size_t src_len);
 
+  /// Stop monitoring the process' stdio.
+  ///
+  /// \param drain
+  ///     Whether to read any remaining stdio buffers before.
+  void StopSTDIOMonitoring(bool drain);
+
+  /// Close m_stdio_secondary_fd if it is still open.
+  void CloseSTDIOSecondaryFileDescriptor();
+
   bool PushProcessIOHandler();
 
   bool PopProcessIOHandler();
@@ -3750,6 +3851,12 @@ protected:
 private:
   Status DestroyImpl(bool force_kill);
 
+  /// Clears the list of languages that GetLanguageRuntime found no runtime for,
+  /// so that the next call for each of them searches again. ModulesDidLoad,
+  /// SymbolsDidLoad and LoadCore call this, because loaded modules and symbols
+  /// can bring a language runtime.
+  void ClearMissingLanguageRuntimes();
+
 #ifndef NDEBUG
   /// Re-read \a size bytes at \a addr and assert they match the cache.
   void VerifyMemoryRead(lldb::addr_t addr, const void *cache_buf,
@@ -3778,6 +3885,13 @@ private:
                        lldb::EventSP &event_sp);
 
   lldb::EventSP CreateEventFromProcessState(uint32_t event_type);
+
+  /// Load the header bytes of an in-memory binary from the DataFileCache
+  /// 'headerbytes' file into the memory cache.  Returns false if there is
+  /// no usable cache entry; a too-small entry is removed.
+  bool LoadHeaderBytesFromCache(lldb_private::DataFileCache &cache,
+                                llvm::StringRef cache_key,
+                                lldb::addr_t header_addr, size_t size_to_read);
 
   Process(const Process &) = delete;
   const Process &operator=(const Process &) = delete;

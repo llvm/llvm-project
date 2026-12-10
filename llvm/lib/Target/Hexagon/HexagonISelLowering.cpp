@@ -49,7 +49,6 @@
 #include "llvm/IR/Value.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/CodeGen.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MathExtras.h"
@@ -64,32 +63,6 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "hexagon-lowering"
-
-static cl::opt<bool> EmitJumpTables("hexagon-emit-jump-tables",
-  cl::init(true), cl::Hidden,
-  cl::desc("Control jump table emission on Hexagon target"));
-
-static cl::opt<bool>
-    EnableHexSDNodeSched("enable-hexagon-sdnode-sched", cl::Hidden,
-                         cl::desc("Enable Hexagon SDNode scheduling"));
-
-static cl::opt<int> MinimumJumpTables("minimum-jump-tables", cl::Hidden,
-                                      cl::init(5),
-                                      cl::desc("Set minimum jump tables"));
-
-static cl::opt<bool>
-    ConstantLoadsToImm("constant-loads-to-imm", cl::Hidden, cl::init(true),
-                       cl::desc("Convert constant loads to immediate values."));
-
-static cl::opt<bool> AlignLoads("hexagon-align-loads",
-  cl::Hidden, cl::init(false),
-  cl::desc("Rewrite unaligned loads as a pair of aligned loads"));
-
-static cl::opt<bool>
-    DisableArgsMinAlignment("hexagon-disable-args-min-alignment", cl::Hidden,
-                            cl::init(false),
-                            cl::desc("Disable minimum alignment of 1 for "
-                                     "arguments passed by value on stack"));
 
 // Implement calling convention for Hexagon.
 
@@ -111,6 +84,29 @@ static bool CC_SkipOdd(unsigned &ValNo, MVT &ValVT, MVT &LocVT,
   // unallocated register has an even register number and does not actually
   // allocate a register for the current argument.
   return false;
+}
+
+// HLX vectors that do not fit in registers are passed on the VTCM stack.
+// CCState only tracks the scalar stack, so add a custom memory location here
+// and let assignVTCMStackOffsets set its offset.
+static bool CC_Hexagon_VTCM_Stack(unsigned &ValNo, MVT &ValVT, MVT &LocVT,
+                                  CCValAssign::LocInfo &LocInfo,
+                                  ISD::ArgFlagsTy &ArgFlags, CCState &State) {
+  State.addLoc(CCValAssign::getCustomMem(ValNo, ValVT, 0, LocVT, LocInfo));
+  return true;
+}
+
+// Assign VTCM stack offsets to the HLX arguments, in argument order, and
+// return the size of the VTCM argument area.
+static unsigned assignVTCMStackOffsets(SmallVectorImpl<CCValAssign> &ArgLocs) {
+  unsigned Size = 0;
+  for (CCValAssign &VA : ArgLocs) {
+    if (!VA.isMemLoc() || !VA.needsCustom())
+      continue;
+    VA.convertToMem(Size);
+    Size += VA.getLocVT().getStoreSize();
+  }
+  return Size;
 }
 
 #define GET_CALLING_CONV_IMPL
@@ -231,8 +227,6 @@ HexagonTargetLowering::CanLowerReturn(
   SmallVector<CCValAssign, 16> RVLocs;
   CCState CCInfo(CallConv, IsVarArg, MF, RVLocs, Context);
 
-  if (MF.getSubtarget<HexagonSubtarget>().useHVXOps())
-    return CCInfo.CheckReturn(Outs, RetCC_Hexagon_HVX);
   return CCInfo.CheckReturn(Outs, RetCC_Hexagon);
 }
 
@@ -253,10 +247,7 @@ HexagonTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
                  *DAG.getContext());
 
   // Analyze return values of ISD::RET
-  if (Subtarget.useHVXOps())
-    CCInfo.AnalyzeReturn(Outs, RetCC_Hexagon_HVX);
-  else
-    CCInfo.AnalyzeReturn(Outs, RetCC_Hexagon);
+  CCInfo.AnalyzeReturn(Outs, RetCC_Hexagon);
 
   SDValue Glue;
   SmallVector<SDValue, 4> RetOps(1, Chain);
@@ -396,10 +387,7 @@ SDValue HexagonTargetLowering::LowerCallResult(
   CCState CCInfo(CallConv, IsVarArg, DAG.getMachineFunction(), RVLocs,
                  *DAG.getContext());
 
-  if (Subtarget.useHVXOps())
-    CCInfo.AnalyzeCallResult(Ins, RetCC_Hexagon_HVX);
-  else
-    CCInfo.AnalyzeCallResult(Ins, RetCC_Hexagon);
+  CCInfo.AnalyzeCallResult(Ins, RetCC_Hexagon);
 
   // Copy all of the result registers out of their specified physreg.
   for (unsigned i = 0; i != RVLocs.size(); ++i) {
@@ -455,6 +443,7 @@ HexagonTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
   bool IsStructRet    = Outs.empty() ? false : Outs[0].Flags.isSRet();
   MachineFunction &MF = DAG.getMachineFunction();
   MachineFrameInfo &MFI = MF.getFrameInfo();
+  auto &HMFI = *MF.getInfo<HexagonMachineFunctionInfo>();
   auto PtrVT = getPointerTy(MF.getDataLayout());
 
   if (GlobalAddressSDNode *GAN = dyn_cast<GlobalAddressSDNode>(Callee))
@@ -467,12 +456,11 @@ HexagonTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
   SmallVector<CCValAssign, 16> ArgLocs;
   CCState CCInfo(CallConv, TreatAsVarArg, MF, ArgLocs, *DAG.getContext());
 
-  if (Subtarget.useHVXOps())
-    CCInfo.AnalyzeCallOperands(Outs, CC_Hexagon_HVX);
-  else if (DisableArgsMinAlignment)
+  if (!Subtarget.getCLOpts().args_min_alignment)
     CCInfo.AnalyzeCallOperands(Outs, CC_Hexagon_Legacy);
   else
     CCInfo.AnalyzeCallOperands(Outs, CC_Hexagon);
+  unsigned NumVTCMBytes = assignVTCMStackOffsets(ArgLocs);
 
   if (CLI.IsTailCall) {
     bool StructAttrFlag = MF.getFunction().hasStructRetAttr();
@@ -497,6 +485,12 @@ HexagonTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
   const HexagonRegisterInfo &HRI = *Subtarget.getRegisterInfo();
   SDValue StackPtr =
       DAG.getCopyFromReg(Chain, dl, HRI.getStackRegister(), PtrVT);
+  SDValue VTCMStackPtr;
+  if (NumVTCMBytes) {
+    VTCMStackPtr =
+        DAG.getCopyFromReg(Chain, dl, HRI.getVTCMStackRegister(), PtrVT);
+    HMFI.reserveVTCMCallFrame(NumVTCMBytes);
+  }
 
   bool NeedsArgAlign = false;
   Align LargestAlignSeen;
@@ -532,13 +526,15 @@ HexagonTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
 
     if (VA.isMemLoc()) {
       unsigned LocMemOffset = VA.getLocMemOffset();
-      SDValue MemAddr = DAG.getConstant(LocMemOffset, dl,
-                                        StackPtr.getValueType());
-      MemAddr = DAG.getNode(ISD::ADD, dl, MVT::i32, StackPtr, MemAddr);
+      SDValue BasePtr = VA.needsCustom() ? VTCMStackPtr : StackPtr;
+      SDValue MemAddr =
+          DAG.getConstant(LocMemOffset, dl, BasePtr.getValueType());
+      MemAddr = DAG.getNode(ISD::ADD, dl, MVT::i32, BasePtr, MemAddr);
       if (ArgAlign)
         LargestAlignSeen = std::max(
             LargestAlignSeen, Align(VA.getLocVT().getStoreSizeInBits() / 8));
       if (Flags.isByVal()) {
+        HMFI.ensureOutgoingArgAlign(Flags.getNonZeroByValAlign());
         // The argument is a struct passed by value. According to LLVM, "Arg"
         // is a pointer.
         MemOpChains.push_back(CreateCopyOfByValArgument(Arg, MemAddr, Chain,
@@ -546,8 +542,13 @@ HexagonTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
       } else {
         MachinePointerInfo LocPI = MachinePointerInfo::getStack(
             DAG.getMachineFunction(), LocMemOffset);
-        SDValue S = DAG.getStore(Chain, dl, Arg, MemAddr, LocPI);
-        MemOpChains.push_back(S);
+        if (isHlxPairTy(VA.getLocVT())) {
+          splitHlxPairArgStore(DAG, dl, Chain, Arg, MemAddr, VA.getLocVT(),
+                               LocPI, MemOpChains);
+        } else {
+          SDValue S = DAG.getStore(Chain, dl, Arg, MemAddr, LocPI);
+          MemOpChains.push_back(S);
+        }
       }
       continue;
     }
@@ -563,6 +564,7 @@ HexagonTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
     Align VecAlign = HRI.getSpillAlign(Hexagon::HvxVRRegClass);
     LargestAlignSeen = std::max(LargestAlignSeen, VecAlign);
     MFI.ensureMaxAlignment(LargestAlignSeen);
+    HMFI.ensureOutgoingArgAlign(LargestAlignSeen);
   }
   // Transform all store nodes into one single node because all store
   // nodes are independent of each other.
@@ -626,7 +628,19 @@ HexagonTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
   for (const auto &R : RegsToPass)
     Ops.push_back(DAG.getRegister(R.first, R.second.getValueType()));
 
-  const uint32_t *Mask = HRI.getCallPreservedMask(MF, CallConv);
+  // Callees that take or return HLX values preserve L12-L15.
+  bool HasHLXLocs =
+      any_of(ArgLocs,
+             [](const CCValAssign &VA) {
+               return VA.isRegLoc() &&
+                      (Hexagon::HlxLRRegClass.contains(VA.getLocReg()) ||
+                       Hexagon::HlxLLRRegClass.contains(VA.getLocReg()));
+             }) ||
+      any_of(Ins, [this](const ISD::InputArg &In) {
+        return Subtarget.isHLXVectorType(In.VT);
+      });
+  const uint32_t *Mask = HasHLXLocs ? HRI.getHLXCallPreservedMask()
+                                    : HRI.getCallPreservedMask(MF, CallConv);
   assert(Mask && "Missing call preserved mask for calling convention");
   Ops.push_back(DAG.getRegisterMask(Mask));
 
@@ -758,6 +772,63 @@ SDValue HexagonTargetLowering::LowerPREFETCH(SDValue Op,
   return DAG.getNode(HexagonISD::DCFETCH, DL, MVT::Other, Chain, Addr, Zero);
 }
 
+// i64 carry-less multiply.  The low 64 bits of the 128-bit product are
+//   pmpyw(al, bl) ^ ((pmpyw(al, bh) ^ pmpyw(ah, bl)) << 32),
+// so one full 32x32 product supplies the low word, and the high word is its
+// high half XOR the low words of the two cross products.  The second cross
+// product accumulates into the first with pmpyw_acc (Rxx ^= pmpyw).
+SDValue HexagonTargetLowering::LowerCLMUL(SDValue Op, SelectionDAG &DAG) const {
+  const SDLoc &dl(Op);
+  MVT VecTy = ty(Op);
+  SDValue A = Op.getOperand(0), B = Op.getOperand(1);
+  if (VecTy.isVector()) {
+    MVT ElemTy = VecTy.getVectorElementType();
+    if (ElemTy == MVT::i32) {
+      // v2i32: the low word of each 32x32 product.
+      auto Lane = [&](unsigned I) {
+        return DAG.getNode(ISD::CLMUL, dl, MVT::i32,
+                           DAG.getExtractVectorElt(dl, MVT::i32, A, I),
+                           DAG.getExtractVectorElt(dl, MVT::i32, B, I));
+      };
+      return DAG.getBuildVector(VecTy, dl, {Lane(0), Lane(1)});
+    }
+    if (ElemTy == MVT::i16) {
+      // v4i16: two v2i16 halves, each one vpmpyh.
+      auto [AL, AH] = opSplit(A, dl, DAG);
+      auto [BL, BH] = opSplit(B, dl, DAG);
+      SDValue Lo = DAG.getNode(ISD::CLMUL, dl, MVT::v2i16, AL, BL);
+      SDValue Hi = DAG.getNode(ISD::CLMUL, dl, MVT::v2i16, AH, BH);
+      return DAG.getNode(ISD::CONCAT_VECTORS, dl, VecTy, Lo, Hi);
+    }
+    assert(ElemTy == MVT::i8 && "Unexpected CLMUL type");
+    // Byte lanes: zero-extend each group of four bytes to v4i16, multiply
+    // with vpmpyh (an 8x8 product fits in 15 bits), and truncate back.
+    auto Quad = [&](SDValue X, SDValue Y) {
+      SDValue XE = DAG.getZExtOrTrunc(X, dl, MVT::v4i16);
+      SDValue YE = DAG.getZExtOrTrunc(Y, dl, MVT::v4i16);
+      SDValue P = DAG.getNode(ISD::CLMUL, dl, MVT::v4i16, XE, YE);
+      return DAG.getNode(ISD::TRUNCATE, dl, MVT::v4i8, P);
+    };
+    if (VecTy == MVT::v4i8)
+      return Quad(A, B);
+    auto [AL, AH] = opSplit(A, dl, DAG);
+    auto [BL, BH] = opSplit(B, dl, DAG);
+    return DAG.getNode(ISD::CONCAT_VECTORS, dl, VecTy, Quad(AL, BL),
+                       Quad(AH, BH));
+  }
+  auto Half = [&](unsigned SubIdx, SDValue V) {
+    return DAG.getTargetExtractSubreg(SubIdx, dl, MVT::i32, V);
+  };
+  SDValue AL = Half(Hexagon::isub_lo, A), AH = Half(Hexagon::isub_hi, A);
+  SDValue BL = Half(Hexagon::isub_lo, B), BH = Half(Hexagon::isub_hi, B);
+  SDValue LL = getInstr(Hexagon::M4_pmpyw, dl, MVT::i64, {AL, BL}, DAG);
+  SDValue X = getInstr(Hexagon::M4_pmpyw, dl, MVT::i64, {AL, BH}, DAG);
+  X = getInstr(Hexagon::M4_pmpyw_acc, dl, MVT::i64, {X, AH, BL}, DAG);
+  SDValue Hi = DAG.getNode(ISD::XOR, dl, MVT::i32, Half(Hexagon::isub_hi, LL),
+                           Half(Hexagon::isub_lo, X));
+  return getCombine(Hi, Half(Hexagon::isub_lo, LL), dl, MVT::i64, DAG);
+}
+
 SDValue HexagonTargetLowering::LowerINTRINSIC_VOID(SDValue Op,
                                                    SelectionDAG &DAG) const {
   SDValue Chain = Op.getOperand(0);
@@ -857,12 +928,11 @@ SDValue HexagonTargetLowering::LowerFormalArguments(
   SmallVector<CCValAssign, 16> ArgLocs;
   CCState CCInfo(CallConv, TreatAsVarArg, MF, ArgLocs, *DAG.getContext());
 
-  if (Subtarget.useHVXOps())
-    CCInfo.AnalyzeFormalArguments(Ins, CC_Hexagon_HVX);
-  else if (DisableArgsMinAlignment)
+  if (!Subtarget.getCLOpts().args_min_alignment)
     CCInfo.AnalyzeFormalArguments(Ins, CC_Hexagon_Legacy);
   else
     CCInfo.AnalyzeFormalArguments(Ins, CC_Hexagon);
+  assignVTCMStackOffsets(ArgLocs);
 
   // For LLVM, in the case when returning a struct by value (>8byte),
   // the first argument is a pointer that points to the location on caller's
@@ -880,6 +950,10 @@ SDValue HexagonTargetLowering::LowerFormalArguments(
       return Reg - Hexagon::V0 + 1;
     case Hexagon::HvxWRRegClassID:
       return (Reg - Hexagon::W0 + 1) * 2;
+    case Hexagon::HlxLRRegClassID:
+      return Reg - Hexagon::L0 + 1;
+    case Hexagon::HlxLLRRegClassID:
+      return (Reg - Hexagon::LL0 + 1) * 2;
     }
     llvm_unreachable("Unexpected register class");
   };
@@ -895,7 +969,7 @@ SDValue HexagonTargetLowering::LowerFormalArguments(
     bool ByVal = Flags.isByVal();
 
     // Arguments passed in registers:
-    // 1. 32- and 64-bit values and HVX vectors are passed directly,
+    // 1. 32- and 64-bit values and HVX/HLX vectors are passed directly,
     // 2. Large structs are passed via an address, and the address is
     //    passed in a register.
     if (VA.isRegLoc() && ByVal && Flags.getByValSize() <= 8)
@@ -926,7 +1000,8 @@ SDValue HexagonTargetLowering::LowerFormalArguments(
 #ifndef NDEBUG
         unsigned RegSize = RegVT.getSizeInBits();
         assert(RegSize == 32 || RegSize == 64 ||
-               Subtarget.isHVXVectorType(RegVT));
+               Subtarget.isHVXVectorType(RegVT) ||
+               Subtarget.isHLXVectorType(RegVT));
 #endif
       }
       InVals.push_back(Copy);
@@ -941,9 +1016,16 @@ SDValue HexagonTargetLowering::LowerFormalArguments(
                             ? Flags.getByValSize()
                             : VA.getLocVT().getStoreSizeInBits() / 8;
 
-      // Create the frame index object for this incoming parameter.
-      int Offset = HEXAGON_LRFP_SIZE + VA.getLocMemOffset();
+      // Create the frame index object for this incoming parameter. HLX
+      // arguments are in the caller's VTCM argument area, not on the scalar
+      // stack. Mark them NoAlloc so that the scalar frame layout skips them;
+      // computeVTCMStackOffsets moves every NoAlloc fixed object to the VTCM
+      // frame. Hexagon uses NoAlloc only for these objects.
+      int Offset = VA.needsCustom() ? VA.getLocMemOffset()
+                                    : HEXAGON_LRFP_SIZE + VA.getLocMemOffset();
       int FI = MFI.CreateFixedObject(ObjSize, Offset, true);
+      if (VA.needsCustom())
+        MFI.setStackID(FI, TargetStackID::NoAlloc);
       SDValue FIN = DAG.getFrameIndex(FI, MVT::i32);
 
       if (Flags.isByVal()) {
@@ -951,6 +1033,10 @@ SDValue HexagonTargetLowering::LowerFormalArguments(
         // location. Instead, we should generate a reference to the stack
         // location.
         InVals.push_back(FIN);
+      } else if (isHlxPairTy(VA.getValVT())) {
+        InVals.push_back(
+            splitHlxPairArgLoad(DAG, dl, Chain, FIN, VA.getValVT(),
+                                MachinePointerInfo::getFixedStack(MF, FI, 0)));
       } else {
         SDValue L = DAG.getLoad(VA.getValVT(), dl, Chain, FIN,
                                 MachinePointerInfo::getFixedStack(MF, FI, 0));
@@ -1100,7 +1186,7 @@ SDValue HexagonTargetLowering::LowerSETCC(SDValue Op, SelectionDAG &DAG) const {
   const SDLoc &dl(Op);
   SDValue LHS = Op.getOperand(0);
   SDValue RHS = Op.getOperand(1);
-  ISD::CondCode CC = cast<CondCodeSDNode>(Op.getOperand(2))->get();
+  ISD::CondCode CC = Op.getOperandCondCode(2);
   MVT ResTy = ty(Op);
   MVT OpTy = ty(LHS);
 
@@ -1182,6 +1268,31 @@ HexagonTargetLowering::LowerVSELECT(SDValue Op, SelectionDAG &DAG) const {
   return SDValue();
 }
 
+// Lower SELECT with a scalar condition and a predicate-vector result.
+// Such a vector cannot be promoted to a vector of i32 the way the wider vector
+// types are, because v2i1/v4i1/v8i1 are only 2/4/8 bits wide.
+SDValue HexagonTargetLowering::LowerBoolVectorSelect(SDValue Op,
+                                                     SelectionDAG &DAG) const {
+  MVT ResTy = ty(Op);
+  if (ResTy != MVT::v2i1 && ResTy != MVT::v4i1 && ResTy != MVT::v8i1)
+    return SDValue();
+
+  const SDLoc &dl(Op);
+  // Each of these vectors occupies all 8 bits of a predicate register, with
+  // every element repeated over 8/NumElts of them (see extractVectorPred).
+  // The condition is a scalar, so the same source is picked for every element
+  // and the whole 8-bit pattern can be selected at once -- no per-element mask
+  // arithmetic is needed here, unlike in LowerBUILD_VECTOR.  Move both
+  // predicates into general-purpose registers, select there, and move the
+  // result back, as insertVectorPred does.
+  SDValue T =
+      getInstr(Hexagon::C2_tfrpr, dl, MVT::i32, {Op.getOperand(1)}, DAG);
+  SDValue F =
+      getInstr(Hexagon::C2_tfrpr, dl, MVT::i32, {Op.getOperand(2)}, DAG);
+  SDValue S = DAG.getSelect(dl, MVT::i32, Op.getOperand(0), T, F);
+  return getInstr(Hexagon::C2_tfrrp, dl, ResTy, {S}, DAG);
+}
+
 SDValue
 HexagonTargetLowering::LowerConstantPool(SDValue Op, SelectionDAG &DAG) const {
   EVT ValTy = Op.getValueType();
@@ -1190,13 +1301,13 @@ HexagonTargetLowering::LowerConstantPool(SDValue Op, SelectionDAG &DAG) const {
   bool isVTi1Type = false;
   if (auto *CV = dyn_cast<ConstantVector>(CPN->getConstVal())) {
     if (cast<VectorType>(CV->getType())->getElementType()->isIntegerTy(1)) {
-      IRBuilder<> IRB(CV->getContext());
       SmallVector<Constant*, 128> NewConst;
       unsigned VecLen = CV->getNumOperands();
       assert(isPowerOf2_32(VecLen) &&
              "conversion only supported for pow2 VectorSize");
       for (unsigned i = 0; i < VecLen; ++i)
-        NewConst.push_back(IRB.getInt8(CV->getOperand(i)->isNullValue()));
+        NewConst.push_back(ConstantInt::get(Type::getInt8Ty(CV->getContext()),
+                                            CV->getOperand(i)->isNullValue()));
 
       CVal = ConstantVector::get(NewConst);
       isVTi1Type = true;
@@ -1517,7 +1628,7 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
   setMaxAtomicSizeInBitsSupported(64);
   setMinCmpXchgSizeInBits(32);
 
-  if (EnableHexSDNodeSched)
+  if (ST.getCLOpts().sdnode_sched)
     setSchedulingPreference(Sched::VLIW);
   else
     setSchedulingPreference(Sched::Source);
@@ -1579,6 +1690,7 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::READSTEADYCOUNTER, MVT::i64, Legal);
   setOperationAction(ISD::INTRINSIC_WO_CHAIN, MVT::Other, Custom);
   setOperationAction(ISD::INTRINSIC_VOID,       MVT::Other, Custom);
+  setOperationAction(ISD::INTRINSIC_W_CHAIN, MVT::Other, Custom);
   setOperationAction(ISD::EH_RETURN,            MVT::Other, Custom);
   setOperationAction(ISD::GLOBAL_OFFSET_TABLE,  MVT::i32,   Custom);
   setOperationAction(ISD::GlobalTLSAddress,     MVT::i32,   Custom);
@@ -1608,8 +1720,8 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::STACKRESTORE, MVT::Other, Expand);
   setOperationAction(ISD::DYNAMIC_STACKALLOC, MVT::i32, Custom);
 
-  if (EmitJumpTables)
-    setMinimumJumpTableEntries(MinimumJumpTables);
+  if (ST.getCLOpts().emit_jump_tables)
+    setMinimumJumpTableEntries(ST.getCLOpts().minimum_jump_tables);
   else
     setMinimumJumpTableEntries(std::numeric_limits<unsigned>::max());
   setOperationAction(ISD::BR_JT, MVT::Other, Expand);
@@ -1619,6 +1731,26 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
     setOperationAction(LegalIntOp, MVT::i32, Legal);
     setOperationAction(LegalIntOp, MVT::i64, Legal);
   }
+
+  // Carry-less multiply: pmpyw is a full 32x32->64 polynomial product and
+  // vpmpyh is two independent 16x16->32 products.  Narrower scalar types are
+  // promoted to i32 (the high bits of a promoted CLMUL are discarded), and i64
+  // is custom-lowered to three pmpyw products (see LowerCLMUL).  CLMULH and
+  // CLMULR are only provided for i32 and v2i16; other types use the generic
+  // expansion.
+  setOperationAction(ISD::CLMUL, MVT::i32, Legal);
+  setOperationAction(ISD::CLMULH, MVT::i32, Legal);
+  setOperationAction(ISD::CLMULR, MVT::i32, Legal);
+  setOperationAction(ISD::CLMUL, MVT::i64, Custom);
+  // Wider scalar-core vectors: one pmpyw per 32-bit lane, one vpmpyh per
+  // pair of 16-bit lanes (see LowerCLMUL).  v4i8/v8i8 have no byte-lane
+  // polynomial multiply;
+  // promoting each byte pair to a vpmpyh halfword lane is still far cheaper
+  // than the generic bit-by-bit expansion.
+  for (MVT VT : {MVT::v2i32, MVT::v4i16, MVT::v4i8, MVT::v8i8})
+    setOperationAction(ISD::CLMUL, VT, Custom);
+  setOperationAction(ISD::CLMUL, MVT::v2i16, Legal);
+  setOperationAction(ISD::CLMULH, MVT::v2i16, Legal);
 
   // Hexagon has A4_addp_c and A4_subp_c that take and generate a carry bit,
   // but they only operate on i64.
@@ -1743,11 +1875,21 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
       setTruncStoreAction(VT, TargetVT, Expand);
     }
 
-    // Normalize all inputs to SELECT to be vectors of i32.
+    // Normalize inputs to SELECT to be vectors of i32 if the vector is an
+    // exact, non-zero multiple of 32 bits wide. For anything narrower the
+    // element count below truncates to zero and MVT::getVectorVT would
+    // build an invalid type. The types that actually reach this are the
+    // vXi1 predicate vectors (v2i1/v4i1/v8i1); they are given a Custom
+    // action further down.
     if (VT.getVectorElementType() != MVT::i32) {
-      MVT VT32 = MVT::getVectorVT(MVT::i32, VT.getSizeInBits()/32);
-      setOperationAction(ISD::SELECT, VT, Promote);
-      AddPromotedToType(ISD::SELECT, VT, VT32);
+      unsigned Width = VT.getSizeInBits();
+      if (Width >= 32 && Width % 32 == 0) {
+        MVT VT32 = MVT::getVectorVT(MVT::i32, VT.getSizeInBits() / 32);
+        setOperationAction(ISD::SELECT, VT, Promote);
+        AddPromotedToType(ISD::SELECT, VT, VT32);
+      } else {
+        setOperationAction(ISD::SELECT, VT, Expand);
+      }
     }
     setOperationAction(ISD::SRA, VT, Custom);
     setOperationAction(ISD::SHL, VT, Custom);
@@ -1791,6 +1933,10 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
       setOperationAction(ISD::SPLAT_VECTOR, NativeVT, Legal);
       setOperationAction(ISD::BSWAP,        NativeVT, Legal);
       setOperationAction(ISD::BITREVERSE,   NativeVT, Legal);
+    } else {
+      // A predicate vector is too narrow to promote SELECT to a vector of i32
+      // (see above), so lower it directly.
+      setOperationAction(ISD::SELECT, NativeVT, Custom);
     }
   }
 
@@ -1800,6 +1946,23 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::UMIN, VT, Legal);
     setOperationAction(ISD::UMAX, VT, Legal);
   }
+
+  // Vector average (halving add).  Marking AVGFLOOR*/AVGCEIL* Legal lets the
+  // generic DAGCombiner canonicalize (a+b)>>1 into AVGFLOOR* and (a+b+1)>>1
+  // into AVGCEIL* (the ':rnd' instruction form), which the .td patterns then
+  // select to vavg* / vavg*:rnd.  Signed halfword/word and unsigned
+  // byte/halfword/word have scalar-SIMD instructions; the 32-bit-wide v2i16
+  // signed form has its own A2_sv* encoding.
+  for (MVT VT : {MVT::v4i16, MVT::v2i32}) {
+    setOperationAction(ISD::AVGFLOORS, VT, Legal);
+    setOperationAction(ISD::AVGCEILS, VT, Legal);
+  }
+  for (MVT VT : {MVT::v8i8, MVT::v4i16, MVT::v2i32}) {
+    setOperationAction(ISD::AVGFLOORU, VT, Legal);
+    setOperationAction(ISD::AVGCEILU, VT, Legal);
+  }
+  setOperationAction(ISD::AVGFLOORS, MVT::v2i16, Legal);
+  setOperationAction(ISD::AVGCEILS, MVT::v2i16, Legal);
 
   // Custom lower unaligned loads.
   // Also, for both loads and stores, verify the alignment of the address
@@ -1928,6 +2091,9 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
   if (Subtarget.useHVXOps())
     initializeHVXLowering();
 
+  if (Subtarget.useHLXOps())
+    initializeHLXLowering();
+
   computeRegisterProperties(&HRI);
 }
 
@@ -1939,7 +2105,7 @@ HexagonTargetLowering::validateConstPtrAlignment(SDValue Ptr, Align NeedAlign,
     return true;
   unsigned Addr = CA->getZExtValue();
   Align HaveAlign =
-      Addr != 0 ? Align(1ull << llvm::countr_zero(Addr)) : NeedAlign;
+      Addr != 0 ? Align::fromLog2(llvm::countr_zero(Addr)) : NeedAlign;
   if (HaveAlign >= NeedAlign)
     return true;
 
@@ -2087,6 +2253,26 @@ static Value *getUnderLyingObjectForBrevLdIntr(Value *V, int &Offset,
     return V;
 }
 
+/// Infer IntrinsicInfo for an HLX memory intrinsic from its IR signature.
+/// Loads return a vector type; stores have a void return and pass the vector
+/// as an argument.
+static void getHlxMemIntrinsicInfo(const CallBase &I,
+                                   const HexagonSubtarget &ST,
+                                   TargetLowering::IntrinsicInfo &Info) {
+  Type *RetTy = I.getCalledFunction()->getReturnType();
+  bool IsLoad = RetTy->isVectorTy();
+  Type *VecTy = IsLoad ? RetTy : I.getArgOperand(1)->getType();
+  assert(VecTy->isVectorTy() && ST.isHLXVectorType(MVT::getVT(VecTy)) &&
+         "Expected HLX vector type in HLX intrinsic");
+
+  Info.opc = IsLoad ? ISD::INTRINSIC_W_CHAIN : ISD::INTRINSIC_VOID;
+  Info.memVT = MVT::getVT(VecTy);
+  Info.ptrVal = I.getArgOperand(0);
+  Info.offset = 0;
+  Info.align = Align(ST.getHLXVectorLength());
+  Info.flags = IsLoad ? MachineMemOperand::MOLoad : MachineMemOperand::MOStore;
+}
+
 /// Given an intrinsic, checks if on the target the intrinsic will need to map
 /// to a MemIntrinsicNode (touches memory). If this is the case, it stores
 /// the intrinsic information into the Infos vector.
@@ -2095,6 +2281,13 @@ void HexagonTargetLowering::getTgtMemIntrinsic(
     MachineFunction &MF, unsigned Intrinsic) const {
   IntrinsicInfo Info;
   switch (Intrinsic) {
+  case Intrinsic::hexagon_LX_L16b_tmp:
+  case Intrinsic::hexagon_LX_LL16b_tmp:
+  case Intrinsic::hexagon_LX_S16b_new:
+  case Intrinsic::hexagon_LX_SS16b_new:
+    getHlxMemIntrinsicInfo(I, Subtarget, Info);
+    Infos.push_back(Info);
+    return;
   case Intrinsic::hexagon_L2_loadrd_pbr:
   case Intrinsic::hexagon_L2_loadri_pbr:
   case Intrinsic::hexagon_L2_loadrh_pbr:
@@ -2178,6 +2371,13 @@ bool HexagonTargetLowering::isTruncateFree(EVT VT1, EVT VT2) const {
   if (!VT1.isSimple() || !VT2.isSimple())
     return false;
   return VT1.getSimpleVT() == MVT::i64 && VT2.getSimpleVT() == MVT::i32;
+}
+
+unsigned HexagonTargetLowering::combineRepeatedFPDivisors() const {
+  // Combine multiple FDIVs with the same divisor into multiple FMULs by the
+  // reciprocal. This is performed if the optimization is enabled (e.g.
+  // -ffast-math) and there are at least 2 divisions with the same divisor.
+  return 2;
 }
 
 bool HexagonTargetLowering::isFMAFasterThanFMulAndFAdd(
@@ -2998,23 +3198,50 @@ HexagonTargetLowering::LowerBUILD_VECTOR(SDValue Op, SelectionDAG &DAG) const {
     if (All1)
       return DAG.getNode(HexagonISD::PTRUE, dl, VecTy);
 
-    // For each i1 element in the resulting predicate register, put 1
-    // shifted by the index of the element into a general-purpose register,
-    // then or them together and transfer it back into a predicate register.
-    SDValue Rs[8];
+    // The basic idea is to construct the predicate register value by simpler
+    // integer operations. A vector of i1 is effectively a bitfield.
+    // For example, for v2i1, we have 2 elements. In the predicate register,
+    // each element of v2i1 corresponds to 4 bits (8/2).
+    // If the element is true, we want those 4 bits to be 1s (i.e., 0xF).
+    // If the element is false, we want those 4 bits to be 0s.
+    //
+    // Optimized approach: Generate a select for each vector element.
+    // For v2i1:
+    //   Element 0: Select (Op[0], 0x0F, 0x00)
+    //   Element 1: Select (Op[1], 0xF0, 0x00)
+    //   Result = Element 0 | Element 1
+    //
+    // This logic applies similarly to v4i1 (2 bits per element, 4 selects)
+    // and v8i1 (1 bit per element, 8 selects).
+
     SDValue Z = getZero(dl, MVT::i32, DAG);
     // Always produce 8 bits, repeat inputs if necessary.
-    unsigned Rep = 8 / VecTy.getVectorNumElements();
-    for (unsigned i = 0; i != 8; ++i) {
-      SDValue S = DAG.getConstant(1ull << i, dl, MVT::i32);
-      Rs[i] = DAG.getSelect(dl, MVT::i32, Ops[i/Rep], S, Z);
+    // NumElts is the number of elements in the boolean vector (2, 4, or 8).
+    unsigned NumElts = VecTy.getVectorNumElements();
+    // Rep is the number of bits each boolean element occupies in the 8-bit
+    // predicate. v2i1 -> 4 bits; v4i1 -> 2 bits; v8i1 -> 1 bit
+    unsigned Rep = 8 / NumElts;
+    SmallVector<SDValue, 8> Sels;
+    for (unsigned i = 0; i != NumElts; ++i) {
+      // Calculate the mask for the i-th element.
+      // The mask has 'Rep' consecutive 1s, shifted by 'i * Rep'.
+      // e.g. for v2i1, i=0: Mask = 0x0F << 0 = 0x0F
+      //                i=1: Mask = 0x0F << 4 = 0xF0
+      unsigned Mask = ((1 << Rep) - 1) << (i * Rep);
+      SDValue S = DAG.getConstant(Mask, dl, MVT::i32);
+      // Generate the select instruction:
+      // If Ops[i] is true, select the Mask.
+      // If Ops[i] is false, select Zero.
+      Sels.push_back(DAG.getSelect(dl, MVT::i32, Ops[i], S, Z));
     }
-    for (ArrayRef<SDValue> A(Rs); A.size() != 1; A = A.drop_back(A.size()/2)) {
-      for (unsigned i = 0, e = A.size()/2; i != e; ++i)
-        Rs[i] = DAG.getNode(ISD::OR, dl, MVT::i32, Rs[2*i], Rs[2*i+1]);
+    for (ArrayRef<SDValue> A(Sels); A.size() != 1;
+         A = A.drop_back(A.size() / 2)) {
+      for (unsigned i = 0, e = A.size() / 2; i != e; ++i)
+        Sels[i] =
+            DAG.getNode(ISD::OR, dl, MVT::i32, Sels[2 * i], Sels[2 * i + 1]);
     }
     // Move the value directly to a predicate register.
-    return getInstr(Hexagon::C2_tfrrp, dl, VecTy, {Rs[0]}, DAG);
+    return getInstr(Hexagon::C2_tfrrp, dl, VecTy, {Sels[0]}, DAG);
   }
 
   return SDValue();
@@ -3213,7 +3440,7 @@ HexagonTargetLowering::LowerUnalignedLoad(SDValue Op, SelectionDAG &DAG)
   if (!LN->isUnindexed())
     DoDefault = true;
 
-  if (!AlignLoads) {
+  if (!Subtarget.getCLOpts().align_loads) {
     if (allowsMemoryAccessForAlignment(Ctx, DL, LN->getMemoryVT(),
                                        *LN->getMemOperand()))
       return Op;
@@ -3369,7 +3596,11 @@ HexagonTargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
   if (Opc == ISD::INLINEASM || Opc == ISD::INLINEASM_BR)
     return LowerINLINEASM(Op, DAG);
 
-  if (isHvxOperation(Op.getNode(), DAG)) {
+  if (isHlxOperation(Op.getNode(), DAG)) {
+    // If HLX lowering returns nothing, try the default lowering.
+    if (SDValue V = LowerHlxOperation(Op, DAG))
+      return V;
+  } else if (isHvxOperation(Op.getNode(), DAG)) {
     // If HVX lowering returns nothing, try the default lowering.
     if (SDValue V = LowerHvxOperation(Op, DAG))
       return V;
@@ -3417,10 +3648,19 @@ HexagonTargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
     case ISD::DYNAMIC_STACKALLOC:   return LowerDYNAMIC_STACKALLOC(Op, DAG);
     case ISD::SETCC:                return LowerSETCC(Op, DAG);
     case ISD::VSELECT:              return LowerVSELECT(Op, DAG);
+    case ISD::SELECT:
+      return LowerBoolVectorSelect(Op, DAG);
     case ISD::INTRINSIC_WO_CHAIN:   return LowerINTRINSIC_WO_CHAIN(Op, DAG);
     case ISD::INTRINSIC_VOID:       return LowerINTRINSIC_VOID(Op, DAG);
+    // INTRINSIC_W_CHAIN is marked Custom only so HLX memory intrinsics can be
+    // lowered (handled above via LowerHlxOperation). Any other W_CHAIN
+    // intrinsic is left unchanged for normal instruction selection.
+    case ISD::INTRINSIC_W_CHAIN:
+      return Op;
     case ISD::PREFETCH:
       return LowerPREFETCH(Op, DAG);
+    case ISD::CLMUL:
+      return LowerCLMUL(Op, DAG);
     case ISD::FMAXIMUM:
     case ISD::FMINIMUM:
       return LowerFMINFMAX(Op, DAG);
@@ -3502,6 +3742,11 @@ HexagonTargetLowering::PerformDAGCombine(SDNode *N,
   if (DCI.isBeforeLegalizeOps()) {
     switch (Opc) {
     case ISD::VECREDUCE_ADD:
+      // vraddh/vradduh: full v4i16 reduce-add, one scalar-SIMD instruction.
+      if (SDValue V = matchScalarVReduceAddHalf(N, DCI.DAG))
+        return V;
+      // splitVecReduceAdd detects an extending-multiply feeding the reduction
+      // and rewrites it to an HVX partial-reduce MLA; it is add-specific.
       if (SDValue V = splitVecReduceAdd(N, DCI.DAG))
         return V;
       if (SDValue V = expandVecReduceAdd(N, DCI.DAG))
@@ -3709,19 +3954,18 @@ HexagonTargetLowering::getRegForInlineAsmConstraint(
   return TargetLowering::getRegForInlineAsmConstraint(TRI, Constraint, VT);
 }
 
-/// isFPImmLegal - Returns true if the target can instruction select the
-/// specified FP immediate natively. If false, the legalizer will
-/// materialize the FP immediate as a load from a constant pool.
-bool HexagonTargetLowering::isFPImmLegal(const APFloat &Imm, EVT VT,
-                                         bool ForCodeSize) const {
-  return true;
+/// Returns how to materialize the specified FP immediate.
+TargetLowering::FPImmAction
+HexagonTargetLowering::getFPImmAction(const APFloat &Imm, EVT VT,
+                                      bool ForCodeSize) const {
+  return FPImmAction::Legal;
 }
 
 /// Returns true if it is beneficial to convert a load of a constant
 /// to just the constant itself.
 bool HexagonTargetLowering::shouldConvertConstantLoadToIntImm(const APInt &Imm,
                                                               Type *Ty) const {
-  if (!ConstantLoadsToImm)
+  if (!Subtarget.getCLOpts().constant_loads_to_imm)
     return false;
 
   assert(Ty->isIntegerTy());
@@ -3931,12 +4175,53 @@ SDValue HexagonTargetLowering::expandVecReduceAdd(SDNode *N,
   return getOrderedReduction(Input, ISD::ADD, DAG);
 }
 
+// Match VECREDUCE_ADD whose input is (add (ext A), (ext B)) where A and B are
+// v4i16 extended (both signed or both unsigned) to v4i32, and select the
+// scalar-SIMD vraddh / vradduh instruction:
+//   Rd = sum over i in 0..3 of (A.h[i] + B.h[i])   (signed  -> vraddh)
+//   Rd = sum over i in 0..3 of (A.uh[i] + B.uh[i]) (unsigned -> vradduh)
+// This one instruction replaces the generic sequence of two vsxthw/vzxthw
+// widenings, three vaddw, and a scalar add.  Must run before
+// expandVecReduceAdd, which would otherwise rewrite the reduction into a
+// shuffle ladder.
+SDValue
+HexagonTargetLowering::matchScalarVReduceAddHalf(SDNode *N,
+                                                 SelectionDAG &DAG) const {
+  // Result must be i32 (the vraddh/vradduh destination).
+  if (N->getValueType(0) != MVT::i32)
+    return SDValue();
+
+  SDValue Add = N->getOperand(0);
+  if (Add.getOpcode() != ISD::ADD || Add.getValueType() != MVT::v4i32)
+    return SDValue();
+
+  SDValue E0 = Add.getOperand(0);
+  SDValue E1 = Add.getOperand(1);
+  unsigned Ext = E0.getOpcode();
+  if ((Ext != ISD::SIGN_EXTEND && Ext != ISD::ZERO_EXTEND) ||
+      E1.getOpcode() != Ext)
+    return SDValue();
+
+  // Both extends must come from v4i16.
+  SDValue A = E0.getOperand(0);
+  SDValue B = E1.getOperand(0);
+  if (A.getValueType() != MVT::v4i16 || B.getValueType() != MVT::v4i16)
+    return SDValue();
+
+  SDLoc DL(N);
+  unsigned Opc =
+      (Ext == ISD::SIGN_EXTEND) ? Hexagon::M2_vraddh : Hexagon::M2_vradduh;
+  return SDValue(DAG.getMachineNode(Opc, DL, MVT::i32, A, B), 0);
+}
+
 bool HexagonTargetLowering::allowsMemoryAccess(
     LLVMContext &Context, const DataLayout &DL, EVT VT, unsigned AddrSpace,
     Align Alignment, MachineMemOperand::Flags Flags, unsigned *Fast) const {
   if (!VT.isSimple())
     return false;
   MVT SVT = VT.getSimpleVT();
+  if (Subtarget.isHLXVectorType(SVT))
+    return allowsHlxMemoryAccess(SVT, Flags, Fast);
   if (Subtarget.isHVXVectorType(SVT, true))
     return allowsHvxMemoryAccess(SVT, Flags, Fast);
   return TargetLoweringBase::allowsMemoryAccess(
@@ -4039,7 +4324,7 @@ Value *HexagonTargetLowering::emitStoreConditional(IRBuilderBase &Builder,
 }
 
 TargetLowering::AtomicExpansionKind
-HexagonTargetLowering::shouldExpandAtomicLoadInIR(LoadInst *LI) const {
+HexagonTargetLowering::shouldExpandAtomicLoadInIR(const LoadInst *LI) const {
   // Do not expand loads and stores that don't exceed 64 bits.
   return LI->getType()->getPrimitiveSizeInBits() > 64
              ? AtomicExpansionKind::LLOnly
@@ -4047,7 +4332,7 @@ HexagonTargetLowering::shouldExpandAtomicLoadInIR(LoadInst *LI) const {
 }
 
 TargetLowering::AtomicExpansionKind
-HexagonTargetLowering::shouldExpandAtomicStoreInIR(StoreInst *SI) const {
+HexagonTargetLowering::shouldExpandAtomicStoreInIR(const StoreInst *SI) const {
   // Do not expand loads and stores that don't exceed 64 bits.
   return SI->getValueOperand()->getType()->getPrimitiveSizeInBits() > 64
              ? AtomicExpansionKind::Expand

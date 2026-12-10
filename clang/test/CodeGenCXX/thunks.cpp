@@ -40,7 +40,7 @@ struct C : A, B {
 //
 // WIN64-LABEL: define dso_local void @"?f@C@Test1@@UEAAXXZ"(
 // WIN64-LABEL: define linkonce_odr dso_local void @"?f@C@Test1@@W7EAAXXZ"(
-// WIN64: getelementptr i8, ptr {{.*}}, i32 -8
+// WIN64: getelementptr i8, ptr {{.*}}, i64 -8
 // WIN64: ret void
 void C::f() { }
 
@@ -334,7 +334,7 @@ namespace Test11 {
   //
   // Match the vbtable return adjustment.
   // WIN64: load ptr, ptr %{{[^,]*}}, align 8
-  // WIN64: getelementptr inbounds i32, ptr %{{[^,]*}}, i32 1
+  // WIN64: getelementptr inbounds i8, ptr %{{[^,]*}}, i64 4
   // WIN64: load i32, ptr %{{[^,]*}}, align 4
 }
 
@@ -377,11 +377,11 @@ namespace Test12 {
   // This thunk needs return adjustment, clone.
   // WIN64-LABEL: define weak_odr dso_local {{.*}} @"?f@C@Test12@@W7EAAPEAUB@2@HZZ"(
   // WIN64: call noundef ptr @"?makeC@Test12@@YAPEAUC@1@XZ"()
-  // WIN64: getelementptr inbounds i8, ptr %{{.*}}, i32 8
+  // WIN64: getelementptr inbounds i8, ptr %{{.*}}, i64 8
   //
   // Musttail call back to the A implementation after this adjustment from B to A.
   // WIN64-LABEL: define linkonce_odr dso_local noundef ptr @"?f@C@Test12@@W7EAAPEAU12@HZZ"(
-  // WIN64: getelementptr i8, ptr %{{[^,]*}}, i32 -8
+  // WIN64: getelementptr i8, ptr %{{[^,]*}}, i64 -8
   // WIN64: musttail call {{.*}} @"?f@C@Test12@@UEAAPEAU12@HZZ"(
   C c;
 }
@@ -419,9 +419,9 @@ namespace Test13 {
   // WIN64: call {{.*}} @"?foo1@D@Test13@@UEAAAEAU12@XZ"(ptr {{.*}})
   //    Virtual + nonvirtual return adjustment.
   // WIN64: load ptr, ptr %{{[^,]*}}, align 8
-  // WIN64: getelementptr inbounds i32, ptr %{{[^,]*}}, i32 1
+  // WIN64: getelementptr inbounds i8, ptr %{{[^,]*}}, i64 4
   // WIN64: load i32, ptr %{{[^,]*}}, align 4
-  // WIN64: getelementptr inbounds i8, ptr %{{[^,]*}}, i32 %{{[^,]*}}
+  // WIN64: getelementptr inbounds i8, ptr %{{[^,]*}}, i64 %{{[^,]*}}
 }
 
 namespace Test14 {
@@ -440,6 +440,92 @@ namespace Test14 {
   // CHECK-DBG-NOT: dbg.declare
   // CHECK: ret void
 }
+
+namespace Test18 {
+struct VBase {
+  virtual void f();
+  virtual void g(int x, ...);
+};
+struct alignas(64) Derived : virtual VBase {
+  void f() override;
+  void g(int x, ...) override;
+};
+void Derived::f() {}
+void Derived::g(int x, ...) {}
+// CHECK-LABEL: define{{.*}} void @_ZTv0_n24_N6Test187Derived1fEv(
+// CHECK: %[[THIS:.*]] = load ptr, ptr %{{.*}}, align 8
+// CHECK-NEXT: load ptr, ptr %[[THIS]], align 8
+// CHECK: ret void
+// CHECK-CLONE-LABEL: define{{.*}} void @_ZTv0_n32_N6Test187Derived1gEiz(
+// CHECK-CLONE: load ptr, ptr %{{.*}}, align 8
+// CHECK-CLONE-NEXT: getelementptr inbounds i8, ptr %{{.*}}, i64 -32
+// CHECK-TAIL-LABEL: define{{.*}} void @_ZTv0_n32_N6Test187Derived1gEiz(
+// CHECK-TAIL: %[[THIS:.*]] = load ptr, ptr %{{.*}}, align 8
+// CHECK-TAIL-NEXT: load ptr, ptr %[[THIS]], align 8
+}
+
+// Like Test18, but the thunk is created while building the vtable for an
+// overaligned base B whose primary base is A. The vptr load should use the
+// alignment of the class that introduced the vtable slot (A), not of the class
+// whose vtable entry it overrode (B). StealA takes A as its primary base, so A
+// is not B's primary base in D.
+namespace Test19 {
+struct A { virtual int f(); };
+struct alignas(32) B : virtual A { int f() override; };
+struct C : virtual B { int f() override; };
+struct StealA : virtual A {};
+struct D : virtual StealA, C { int f() override; };
+int D::f() { return 0; }
+// CHECK-LABEL: define{{.*}} @_ZTv0_n24_N6Test191D1fEv(
+// CHECK: %[[THIS:.*]] = load ptr, ptr %{{.*}}, align 8
+// CHECK-NEXT: load ptr, ptr %[[THIS]], align 8
+// CHECK: ret i32
+}  // namespace Test19
+
+// Same, for a variadic thunk.
+namespace Test20 {
+struct A { virtual void f(const char *, ...); };
+struct alignas(32) B : virtual A { void f(const char *, ...) override; };
+struct C : virtual B { void f(const char *, ...) override; };
+struct StealA : virtual A {};
+struct D : virtual StealA, C { void f(const char *, ...) override; };
+void D::f(const char *, ...) {}
+// CHECK-CLONE-LABEL: define{{.*}} @_ZTv0_n24_N6Test201D1fEPKcz(ptr noundef %this,
+// CHECK-CLONE: load ptr, ptr %this, align 8
+// CHECK-CLONE: ret void
+// CHECK-TAIL-LABEL: define{{.*}} @_ZTv0_n24_N6Test201D1fEPKcz(
+// CHECK-TAIL: %[[THIS:.*]] = load ptr, ptr %{{.*}}, align 8
+// CHECK-TAIL-NEXT: load ptr, ptr %[[THIS]], align 8
+// CHECK-TAIL: musttail call
+}  // namespace Test20
+
+// A variadic thunk with a return adjustment is always emitted by cloning. The
+// clone should not inherit the callee's attributes on 'this' or on the
+// returned reference, which describe a Derived rather than a Base.
+namespace Test22 {
+struct V { virtual void v(); };
+struct Base { virtual Base &f(const char *, ...); };
+struct alignas(32) Derived : V, Base { Derived &f(const char *, ...) override; };
+Derived &Derived::f(const char *, ...) { return *this; }
+// CHECK-LABEL: define{{.*}} noundef nonnull align 32 dereferenceable(16) ptr @_ZN6Test227Derived1fEPKcz(ptr noundef nonnull align 32 dereferenceable(16) %this,
+// CHECK-LABEL: define{{.*}} noundef ptr @_ZTchn8_h8_N6Test227Derived1fEPKcz(ptr noundef %this,
+// WIN64-LABEL: define{{.*}} noundef ptr @"?f@Derived@Test22@@QEAAAEAUBase@2@PEBDZZ"(ptr noundef %this,
+}  // namespace Test22
+
+// If a declaration of the thunk with the wrong type already exists, we replace
+// it. The replacement should not get 'this' or reference-return attributes
+// that only hold for the target method.
+namespace Test21 {
+struct A { virtual int &f(); };
+struct alignas(32) B : virtual A { int &f() override; };
+void fake() __asm__("_ZTv0_n24_N6Test211B1fEv");
+void use() { fake(); }
+int &B::f() { static int n; return n; }
+// CHECK-LABEL: define{{.*}} noundef ptr @_ZTv0_n24_N6Test211B1fEv(ptr noundef %this)
+// CHECK: %[[THIS:.*]] = load ptr, ptr %{{.*}}, align 8
+// CHECK-NEXT: load ptr, ptr %[[THIS]], align 8
+// CHECK: ret ptr
+}  // namespace Test21
 
 // Varargs non-covariant thunk test.
 // PR18098

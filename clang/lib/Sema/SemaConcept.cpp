@@ -25,6 +25,7 @@
 #include "clang/Sema/ScopeInfo.h"
 #include "clang/Sema/Sema.h"
 #include "clang/Sema/SemaInternal.h"
+#include "clang/Sema/SemaProxy.h"
 #include "clang/Sema/Template.h"
 #include "clang/Sema/TemplateDeduction.h"
 #include "llvm/ADT/DenseMap.h"
@@ -68,27 +69,6 @@ public:
 
   const Expr *getLHS() const { return LHS; }
   const Expr *getRHS() const { return RHS; }
-  OverloadedOperatorKind getOp() const { return Op; }
-
-  ExprResult recreateBinOp(Sema &SemaRef, ExprResult LHS) const {
-    return recreateBinOp(SemaRef, LHS, const_cast<Expr *>(getRHS()));
-  }
-
-  ExprResult recreateBinOp(Sema &SemaRef, ExprResult LHS,
-                           ExprResult RHS) const {
-    assert((isAnd() || isOr()) && "Not the right kind of op?");
-    assert((!LHS.isInvalid() && !RHS.isInvalid()) && "not good expressions?");
-
-    if (!LHS.isUsable() || !RHS.isUsable())
-      return ExprEmpty();
-
-    // We should just be able to 'normalize' these to the builtin Binary
-    // Operator, since that is how they are evaluated in constriant checks.
-    return BinaryOperator::Create(SemaRef.Context, LHS.get(), RHS.get(),
-                                  BinaryOperator::getOverloadedOpcode(Op),
-                                  SemaRef.Context.BoolTy, VK_PRValue,
-                                  OK_Ordinary, Loc, FPOptionsOverride{});
-  }
 };
 } // namespace
 
@@ -293,10 +273,7 @@ public:
 
     assert(E->getTemplateArgs() == nullptr &&
            "Template arguments for NTTP decl?");
-    auto *TSI = inherited::TransformType(NTTP->getTypeSourceInfo());
-    if (!TSI)
-      return ExprError();
-
+    auto *TSI = NTTP->getTypeSourceInfo();
     auto *D = NonTypeTemplateParmDecl::Create(
         SemaRef.getASTContext(), NTTP->getDeclContext(),
         NTTP->getInnerLocStart(), NTTP->getLocation(),
@@ -402,6 +379,15 @@ public:
 
   bool VisitTypedefType(TypedefType *TT) {
     return inherited::TraverseType(TT->desugar());
+  }
+
+  bool TraversePackIndexingType(PackIndexingType *T, bool TraverseQualifier) {
+    {
+      Sema::ArgPackSubstIndexRAII _(SemaRef, std::nullopt);
+      if (!TraverseType(T->getPattern()))
+        return false;
+    }
+    return TraverseStmt(T->getIndexExpr());
   }
 
   bool TraverseDecl(Decl *D) {
@@ -566,7 +552,7 @@ class ConstraintSatisfactionChecker {
 
   // This is for TemplateInstantiator to not instantiate the same template
   // parameter mapping many times, in order to improve substitution performance.
-  llvm::DenseMap<llvm::FoldingSetNodeID, TemplateArgumentLoc>
+  llvm::DenseMap<llvm::FoldingSetNodeIDRef, TemplateArgumentLoc>
       CachedTemplateArgs;
 
 private:
@@ -597,9 +583,11 @@ private:
       auto &Cached = Iter->second.Satisfaction;
       Satisfaction.ContainsErrors = Cached.ContainsErrors;
       Satisfaction.IsSatisfied = Cached.IsSatisfied;
-      Satisfaction.Details.insert(Satisfaction.Details.begin() +
-                                      PreviousDetailsSize,
-                                  Cached.Details.begin(), Cached.Details.end());
+      SmallVector<UnsatisfiedConstraintRecord, 1> Details(
+          Satisfaction.Details.begin(),
+          Satisfaction.Details.begin() + PreviousDetailsSize);
+      Details.append(Cached.Details.begin(), Cached.Details.end());
+      std::swap(Details, Satisfaction.Details);
       return &Iter->second;
     }
 
@@ -613,8 +601,8 @@ private:
                                             PreviousDetailsSize,
                                         Satisfaction.Details.end());
       Cache.SubstExpr = E;
-      Checker.S.UnsubstitutedConstraintSatisfactionCache.insert(
-          {ID, std::move(Cache)});
+      Checker.S.UnsubstitutedConstraintSatisfactionCache.try_emplace(
+          ID.Intern(Checker.S.BumpAlloc), std::move(Cache));
       return E;
     }
   };
@@ -712,7 +700,7 @@ ExprResult ConstraintSatisfactionChecker::EvaluateAtomicConstraint(
   SatisfactionStackRAII StackRAII(S, Template, ID);
 
   // Atomic constraint - substitute arguments and check satisfaction.
-  ExprResult SubstitutedExpression = const_cast<Expr *>(AtomicExpr);
+  ExprResult SubstitutedExpression;
   {
     TemplateDeductionInfo Info(TemplateNameLoc);
     Sema::InstantiatingTemplate Inst(
@@ -798,9 +786,11 @@ ConstraintSatisfactionChecker::SubstitutionInTemplateArguments(
 
   // We don't want the template argument substitution into parameter
   // mappings to preserve the outer depths.
+  // Note that sometimes the substitution succeeds even with a SFINAE failure.
   if (S.SubstTemplateArgumentsInParameterMapping(
           Constraint.getParameterMapping(), Constraint.getBeginLoc(), MLTAL,
-          SubstArgs)) {
+          SubstArgs) ||
+      Trap.hasErrorOccurred()) {
     Satisfaction.IsSatisfied = false;
     if (Trap.hasErrorOccurred())
       consumeSFINAEFailure(Info, Satisfaction);
@@ -911,8 +901,9 @@ ExprResult ConstraintSatisfactionChecker::EvaluateSlow(
   SmallVector<PartialDiagnosticAt, 2> EvaluationDiags;
   Expr::EvalResult EvalResult;
   EvalResult.Diag = &EvaluationDiags;
-  if (!SubstitutedAtomicExpr.get()->EvaluateAsConstantExpr(EvalResult,
-                                                           S.Context) ||
+  EvalProxy SProxy(S);
+  if (!SubstitutedAtomicExpr.get()->EvaluateAsMandatedConstantExpr(
+          EvalResult, S.Context, SProxy) ||
       !EvaluationDiags.empty()) {
     // C++2a [temp.constr.atomic]p1
     //   ...E shall be a constant expression of type bool.
@@ -1255,7 +1246,7 @@ static bool CheckConstraintSatisfaction(
     SynthesisContext.emplace(S, const_cast<NamedDecl *>(Template), Args,
                              TemplateIDRange);
 
-  const NormalizedConstraint *C =
+  NormalizedConstraint *C =
       S.getNormalizedAssociatedConstraints(Template, AssociatedConstraints);
   if (!C) {
     Satisfaction.IsSatisfied = false;
@@ -1263,8 +1254,7 @@ static bool CheckConstraintSatisfaction(
   }
 
   if (TopLevelConceptId)
-    C = ConceptIdConstraint::Create(S.getASTContext(), TopLevelConceptId,
-                                    const_cast<NormalizedConstraint *>(C),
+    C = ConceptIdConstraint::Create(S.getASTContext(), TopLevelConceptId, C,
                                     Template, /*CSE=*/nullptr,
                                     S.ArgPackSubstIndex);
 
@@ -1295,7 +1285,7 @@ bool Sema::CheckConstraintSatisfaction(
     OutSatisfaction.IsSatisfied = true;
     return false;
   }
-  const auto *Template = Entity.dyn_cast<const NamedDecl *>();
+  const auto *Template = dyn_cast_if_present<const NamedDecl *>(Entity);
   if (!Template) {
     return ::CheckConstraintSatisfaction(
         *this, nullptr, AssociatedConstraints, TemplateArgsLists,
@@ -1323,14 +1313,12 @@ bool Sema::CheckConstraintSatisfaction(
 
   llvm::FoldingSetNodeID ID;
   ConstraintSatisfaction::Profile(ID, Context, Owner, FlattenedArgs);
-  llvm::FoldingSetInsertToken Token;
-  if (auto *Cached = SatisfactionCache.lookup(ID, Token)) {
+  if (auto *Cached = SatisfactionCache.lookup(ID)) {
     OutSatisfaction = *Cached;
     return false;
   }
 
-  auto Satisfaction =
-      std::make_unique<ConstraintSatisfaction>(Owner, FlattenedArgs);
+  auto Satisfaction = std::make_unique<ConstraintSatisfaction>();
   if (::CheckConstraintSatisfaction(
           *this, Template, AssociatedConstraints, TemplateArgsLists,
           TemplateIDRange, *Satisfaction, ConvertedExpr, TopLevelConceptId)) {
@@ -1338,23 +1326,13 @@ bool Sema::CheckConstraintSatisfaction(
     return true;
   }
 
-  if (auto *Cached = SatisfactionCache.lookup(ID, Token)) {
-    // The evaluation of this constraint resulted in us trying to re-evaluate it
-    // recursively. This isn't really possible, except we try to form a
-    // RecoveryExpr as a part of the evaluation.  If this is the case, just
-    // return the 'cached' version (which will have the same result), and save
-    // ourselves the extra-insert. If it ever becomes possible to legitimately
-    // recursively check a constraint, we should skip checking the 'inner' one
-    // above, and replace the cached version with this one, as it would be more
-    // specific.
-    OutSatisfaction = *Cached;
-    return false;
-  }
-
   // Else we can simply add this satisfaction to the list.
   OutSatisfaction = *Satisfaction;
   // Note that entries of SatisfactionCache are deleted in Sema's destructor.
-  SatisfactionCache.insert(Satisfaction.release());
+  auto [Iter, Inserted] =
+      SatisfactionCache.try_emplace(ID.Intern(BumpAlloc), nullptr);
+  if (Inserted)
+    Iter->second = Satisfaction.release();
   return false;
 }
 
@@ -1362,16 +1340,7 @@ static ExprResult
 SubstituteConceptsInConstraintExpression(Sema &S, const NamedDecl *D,
                                          const ConceptSpecializationExpr *CSE,
                                          UnsignedOrNone SubstIndex) {
-  Sema::SFINAETrap Trap(S);
-  // [C++2c] [temp.constr.normal]
-  // Otherwise, to form CE, any non-dependent concept template argument Ai
-  // is substituted into the constraint-expression of C.
-  // If any such substitution results in an invalid concept-id,
-  // the program is ill-formed; no diagnostic is required.
-
   ConceptDecl *Concept = CSE->getConceptDecl()->getCanonicalDecl();
-  Sema::ArgPackSubstIndexRAII _(S, SubstIndex);
-
   const ASTTemplateArgumentListInfo *ArgsAsWritten =
       CSE->getTemplateArgsAsWritten();
   if (llvm::none_of(
@@ -1381,6 +1350,13 @@ SubstituteConceptsInConstraintExpression(Sema &S, const NamedDecl *D,
           })) {
     return Concept->getConstraintExpr();
   }
+  // [C++2c] [temp.constr.normal]
+  // Otherwise, to form CE, any non-dependent concept template argument Ai
+  // is substituted into the constraint-expression of C.
+  // If any such substitution results in an invalid concept-id,
+  // the program is ill-formed; no diagnostic is required.
+  Sema::SFINAETrap Trap(S);
+  Sema::ArgPackSubstIndexRAII _(S, SubstIndex);
 
   MultiLevelTemplateArgumentList MLTAL = S.getTemplateInstantiationArgs(
       Concept, Concept->getLexicalDeclContext(),
@@ -1390,98 +1366,6 @@ SubstituteConceptsInConstraintExpression(Sema &S, const NamedDecl *D,
       /*ForConstraintInstantiation=*/true);
   return S.SubstConceptTemplateArguments(CSE, Concept->getConstraintExpr(),
                                          MLTAL);
-}
-
-bool Sema::SetupConstraintScope(
-    FunctionDecl *FD, std::optional<ArrayRef<TemplateArgument>> TemplateArgs,
-    const MultiLevelTemplateArgumentList &MLTAL,
-    LocalInstantiationScope &Scope) {
-  assert(!isLambdaCallOperator(FD) &&
-         "Use LambdaScopeForCallOperatorInstantiationRAII to handle lambda "
-         "instantiations");
-  if (FD->isTemplateInstantiation() && FD->getPrimaryTemplate()) {
-    FunctionTemplateDecl *PrimaryTemplate = FD->getPrimaryTemplate();
-    InstantiatingTemplate Inst(
-        *this, FD->getPointOfInstantiation(),
-        Sema::InstantiatingTemplate::ConstraintsCheck{}, PrimaryTemplate,
-        TemplateArgs ? *TemplateArgs : ArrayRef<TemplateArgument>{},
-        SourceRange());
-    if (Inst.isInvalid())
-      return true;
-
-    // addInstantiatedParametersToScope creates a map of 'uninstantiated' to
-    // 'instantiated' parameters and adds it to the context. For the case where
-    // this function is a template being instantiated NOW, we also need to add
-    // the list of current template arguments to the list so that they also can
-    // be picked out of the map.
-    if (auto *SpecArgs = FD->getTemplateSpecializationArgs()) {
-      MultiLevelTemplateArgumentList JustTemplArgs(FD, SpecArgs->asArray(),
-                                                   /*Final=*/false);
-      if (addInstantiatedParametersToScope(
-              FD, PrimaryTemplate->getTemplatedDecl(), Scope, JustTemplArgs))
-        return true;
-    }
-
-    // If this is a member function, make sure we get the parameters that
-    // reference the original primary template.
-    if (FunctionTemplateDecl *FromMemTempl =
-            PrimaryTemplate->getInstantiatedFromMemberTemplate()) {
-      if (addInstantiatedParametersToScope(FD, FromMemTempl->getTemplatedDecl(),
-                                           Scope, MLTAL))
-        return true;
-    }
-
-    return false;
-  }
-
-  if (FD->getTemplatedKind() == FunctionDecl::TK_MemberSpecialization ||
-      FD->getTemplatedKind() == FunctionDecl::TK_DependentNonTemplate) {
-    FunctionDecl *InstantiatedFrom =
-        FD->getTemplatedKind() == FunctionDecl::TK_MemberSpecialization
-            ? FD->getInstantiatedFromMemberFunction()
-            : FD->getInstantiatedFromDecl();
-
-    InstantiatingTemplate Inst(
-        *this, FD->getPointOfInstantiation(),
-        Sema::InstantiatingTemplate::ConstraintsCheck{}, InstantiatedFrom,
-        TemplateArgs ? *TemplateArgs : ArrayRef<TemplateArgument>{},
-        SourceRange());
-    if (Inst.isInvalid())
-      return true;
-
-    // Case where this was not a template, but instantiated as a
-    // child-function.
-    if (addInstantiatedParametersToScope(FD, InstantiatedFrom, Scope, MLTAL))
-      return true;
-  }
-
-  return false;
-}
-
-// This function collects all of the template arguments for the purposes of
-// constraint-instantiation and checking.
-std::optional<MultiLevelTemplateArgumentList>
-Sema::SetupConstraintCheckingTemplateArgumentsAndScope(
-    FunctionDecl *FD, std::optional<ArrayRef<TemplateArgument>> TemplateArgs,
-    LocalInstantiationScope &Scope) {
-  MultiLevelTemplateArgumentList MLTAL;
-
-  // Collect the list of template arguments relative to the 'primary' template.
-  // We need the entire list, since the constraint is completely uninstantiated
-  // at this point.
-  MLTAL =
-      getTemplateInstantiationArgs(FD, FD->getLexicalDeclContext(),
-                                   /*Final=*/false, /*Innermost=*/std::nullopt,
-                                   /*RelativeToPrimary=*/true,
-                                   /*Pattern=*/nullptr,
-                                   /*ForConstraintInstantiation=*/true);
-  // Lambdas are handled by LambdaScopeForCallOperatorInstantiationRAII.
-  if (isLambdaCallOperator(FD))
-    return MLTAL;
-  if (SetupConstraintScope(FD, TemplateArgs, MLTAL, Scope))
-    return std::nullopt;
-
-  return MLTAL;
 }
 
 bool Sema::CheckFunctionConstraints(const FunctionDecl *FD,
@@ -1507,7 +1391,7 @@ bool Sema::CheckFunctionConstraints(const FunctionDecl *FD,
   // LocalInstantiationScope not looking into its parents, but we can still
   // access Decls from the parents while building a lambda RAII scope later.
   if (const auto *MD = dyn_cast<CXXConversionDecl>(FD);
-      MD && isLambdaConversionOperator(const_cast<CXXConversionDecl *>(MD)))
+      isLambdaConversionOperator(MD))
     return CheckFunctionConstraints(MD->getParent()->getLambdaCallOperator(),
                                     Satisfaction, UsageLoc,
                                     /*ShouldAddDeclsFromParentScope=*/true);
@@ -1523,12 +1407,15 @@ bool Sema::CheckFunctionConstraints(const FunctionDecl *FD,
 
   ContextRAII SavedContext{*this, CtxToSave};
   LocalInstantiationScope Scope(*this, !ForOverloadResolution);
-  std::optional<MultiLevelTemplateArgumentList> MLTAL =
-      SetupConstraintCheckingTemplateArgumentsAndScope(
-          const_cast<FunctionDecl *>(FD), {}, Scope);
-
-  if (!MLTAL)
-    return true;
+  // Collect the list of template arguments relative to the 'primary' template.
+  // We need the entire list, since the constraint is completely uninstantiated
+  // at this point.
+  MultiLevelTemplateArgumentList MLTAL =
+      getTemplateInstantiationArgs(FD, FD->getLexicalDeclContext(),
+                                   /*Final=*/false, /*Innermost=*/std::nullopt,
+                                   /*RelativeToPrimary=*/true,
+                                   /*Pattern=*/nullptr,
+                                   /*ForConstraintInstantiation=*/true);
 
   Qualifiers ThisQuals;
   CXXRecordDecl *Record = nullptr;
@@ -1539,11 +1426,11 @@ bool Sema::CheckFunctionConstraints(const FunctionDecl *FD,
   CXXThisScopeRAII ThisScope(*this, Record, ThisQuals, Record != nullptr);
 
   LambdaScopeForCallOperatorInstantiationRAII LambdaScope(
-      *this, const_cast<FunctionDecl *>(FD), *MLTAL, Scope,
+      *this, const_cast<FunctionDecl *>(FD), MLTAL, Scope,
       ForOverloadResolution);
 
   return CheckConstraintSatisfaction(
-      FD, FD->getTrailingRequiresClause(), *MLTAL,
+      FD, FD->getTrailingRequiresClause(), MLTAL,
       SourceRange(UsageLoc.isValid() ? UsageLoc : FD->getLocation()),
       Satisfaction);
 }
@@ -1693,16 +1580,14 @@ bool Sema::EnsureTemplateArgumentListConstraints(
   if (CheckConstraintSatisfaction(TD, AssociatedConstraints, TemplateArgsLists,
                                   TemplateIDRange, Satisfaction) ||
       !Satisfaction.IsSatisfied) {
-    SmallString<128> TemplateArgString;
-    TemplateArgString = " ";
-    TemplateArgString += getTemplateArgumentBindingsText(
-        TD->getTemplateParameters(), TemplateArgsLists.getInnermost().data(),
-        TemplateArgsLists.getInnermost().size());
-
     Diag(TemplateIDRange.getBegin(),
          diag::err_template_arg_list_constraints_not_satisfied)
         << (int)getTemplateNameKindForDiagnostics(TemplateName(TD)) << TD
-        << TemplateArgString << TemplateIDRange;
+        << getTemplateArgumentBindingsText(
+               TD->getTemplateParameters(),
+               TemplateArgsLists.getInnermost().data(),
+               TemplateArgsLists.getInnermost().size())
+        << TemplateIDRange;
     DiagnoseUnsatisfiedConstraint(Satisfaction);
     return true;
   }
@@ -1776,12 +1661,15 @@ bool Sema::CheckFunctionTemplateConstraints(
   Sema::ContextRAII savedContext(*this, Decl);
   LocalInstantiationScope Scope(*this);
 
-  std::optional<MultiLevelTemplateArgumentList> MLTAL =
-      SetupConstraintCheckingTemplateArgumentsAndScope(Decl, TemplateArgs,
-                                                       Scope);
-
-  if (!MLTAL)
-    return true;
+  // Collect the list of template arguments relative to the 'primary' template.
+  // We need the entire list, since the constraint is completely uninstantiated
+  // at this point.
+  MultiLevelTemplateArgumentList MLTAL =
+      getTemplateInstantiationArgs(Decl, Decl->getLexicalDeclContext(),
+                                   /*Final=*/false, /*Innermost=*/std::nullopt,
+                                   /*RelativeToPrimary=*/true,
+                                   /*Pattern=*/nullptr,
+                                   /*ForConstraintInstantiation=*/true);
 
   Qualifiers ThisQuals;
   CXXRecordDecl *Record = nullptr;
@@ -1791,10 +1679,10 @@ bool Sema::CheckFunctionTemplateConstraints(
   }
 
   CXXThisScopeRAII ThisScope(*this, Record, ThisQuals, Record != nullptr);
-  LambdaScopeForCallOperatorInstantiationRAII LambdaScope(*this, Decl, *MLTAL,
+  LambdaScopeForCallOperatorInstantiationRAII LambdaScope(*this, Decl, MLTAL,
                                                           Scope);
 
-  return CheckConstraintSatisfaction(Template, TemplateAC, *MLTAL,
+  return CheckConstraintSatisfaction(Template, TemplateAC, MLTAL,
                                      PointOfInstantiation, Satisfaction);
 }
 
@@ -2009,9 +1897,7 @@ static void diagnoseWellFormedUnsatisfiedConstraintExpr(Sema &S,
 static void diagnoseUnsatisfiedConstraintExpr(
     Sema &S, const UnsatisfiedConstraintRecord &Record, SourceLocation Loc,
     bool First, concepts::NestedRequirement *Req) {
-  if (auto *Diag =
-          Record
-              .template dyn_cast<const ConstraintSubstitutionDiagnostic *>()) {
+  if (auto *Diag = dyn_cast<const ConstraintSubstitutionDiagnostic *>(Record)) {
     if (Req)
       S.Diag(Diag->first, diag::note_nested_requirement_substitution_error)
           << (int)First << Req->getInvalidConstraintEntity() << Diag->second;
@@ -2060,7 +1946,7 @@ void Sema::DiagnoseUnsatisfiedConstraint(
   const ASTConstraintSatisfaction &Satisfaction =
       ConstraintExpr->getSatisfaction();
 
-  assert(!Satisfaction.IsSatisfied &&
+  assert(!Satisfaction.isSatisfied() &&
          "Attempted to diagnose a satisfied constraint");
 
   ::DiagnoseUnsatisfiedConstraint(*this, Satisfaction.records(),
@@ -2460,16 +2346,17 @@ NormalizedConstraint *NormalizedConstraint::fromConstraintExpr(
     // constraint. If any such substitution results in an invalid type or
     // expression, the program is ill-formed; no diagnostic is required.
     // [...]
-    NormalizedConstraint *SubNF;
-    if (ExprResult Res =
-            SubstituteConceptsInConstraintExpression(S, D, CSE, SubstIndex);
-        Res.isUsable())
-      // Use canonical declarations to merge ConceptDecls across different
-      // modules.
-      SubNF = NormalizedConstraint::fromAssociatedConstraints(
-          S, CSE->getConceptDecl()->getCanonicalDecl(),
-          AssociatedConstraint(Res.get(), SubstIndex));
-    else
+    ExprResult Res =
+        SubstituteConceptsInConstraintExpression(S, D, CSE, SubstIndex);
+    if (!Res.isUsable())
+      return nullptr;
+    // Use canonical declarations to merge ConceptDecls across different
+    // modules.
+    NormalizedConstraint *SubNF =
+        NormalizedConstraint::fromAssociatedConstraints(
+            S, CSE->getConceptDecl()->getCanonicalDecl(),
+            AssociatedConstraint(Res.get(), SubstIndex));
+    if (!SubNF)
       return nullptr;
     return ConceptIdConstraint::Create(S.getASTContext(),
                                        CSE->getConceptReference(), SubNF, D,
@@ -2515,7 +2402,7 @@ NormalizedConstraint *NormalizedConstraint::fromConstraintExpr(
   return AtomicConstraint::Create(S.getASTContext(), E, D, SubstIndex);
 }
 
-const NormalizedConstraint *Sema::getNormalizedAssociatedConstraints(
+NormalizedConstraint *Sema::getNormalizedAssociatedConstraints(
     ConstrainedDeclOrNestedRequirement ConstrainedDeclOrNestedReq,
     ArrayRef<AssociatedConstraint> AssociatedConstraints) {
   if (!ConstrainedDeclOrNestedReq) {
@@ -2529,25 +2416,35 @@ const NormalizedConstraint *Sema::getNormalizedAssociatedConstraints(
   }
 
   // FIXME: ConstrainedDeclOrNestedReq is never a NestedRequirement!
-  const NamedDecl *ND =
-      ConstrainedDeclOrNestedReq.dyn_cast<const NamedDecl *>();
-  auto CacheEntry = NormalizationCache.find(ConstrainedDeclOrNestedReq);
-  if (CacheEntry == NormalizationCache.end()) {
-    auto *Normalized = NormalizedConstraint::fromAssociatedConstraints(
-        *this, ND, AssociatedConstraints);
-    if (!Normalized) {
-      NormalizationCache.try_emplace(ConstrainedDeclOrNestedReq, nullptr);
-      return nullptr;
+  const NamedDecl *ND = dyn_cast<const NamedDecl *>(ConstrainedDeclOrNestedReq);
+  // The normal form only depends on the constraint expressions, and the
+  // members of all specializations of a class template share the
+  // (uninstantiated) constraint expressions of the member they were
+  // instantiated from. Cache the normal form of each expression to not
+  // normalize the same expression once per class template specialization.
+  NormalizedConstraint *Normalized = nullptr;
+  for (const AssociatedConstraint &AC : AssociatedConstraints) {
+    std::pair<const Expr *, unsigned> Key(
+        AC.ConstraintExpr, AC.ArgPackSubstIndex.toInternalRepresentation());
+    NormalizedConstraint *Next;
+    if (auto It = NormalizedConstraintExprCache.find(Key);
+        It != NormalizedConstraintExprCache.end()) {
+      Next = It->second;
+    } else {
+      Next = NormalizedConstraint::fromAssociatedConstraints(*this, ND, AC);
+      // substitute() can invalidate iterators of NormalizedConstraintExprCache.
+      if (Next && SubstituteParameterMappings(*this).substitute(*Next))
+        Next = nullptr;
+      NormalizedConstraintExprCache.try_emplace(Key, Next);
     }
-    // substitute() can invalidate iterators of NormalizationCache.
-    bool Failed = SubstituteParameterMappings(*this).substitute(*Normalized);
-    CacheEntry =
-        NormalizationCache.try_emplace(ConstrainedDeclOrNestedReq, Normalized)
-            .first;
-    if (Failed)
+    if (!Next)
       return nullptr;
+    Normalized =
+        Normalized
+            ? CompoundConstraint::CreateConjunction(Context, Normalized, Next)
+            : Next;
   }
-  return CacheEntry->second;
+  return Normalized;
 }
 
 bool FoldExpandedConstraint::AreCompatibleForSubsumption(
@@ -2586,7 +2483,10 @@ bool Sema::IsAtLeastAsConstrained(const NamedDecl *D1,
     auto IsExpectedEntity = [](const FunctionDecl *FD) {
       FunctionDecl::TemplatedKind Kind = FD->getTemplatedKind();
       return Kind == FunctionDecl::TK_NonTemplate ||
-             Kind == FunctionDecl::TK_FunctionTemplate;
+             Kind == FunctionDecl::TK_FunctionTemplate ||
+             (Kind == FunctionDecl::TK_MemberSpecialization &&
+              FD->getInstantiatedFromMemberFunction()
+                      ->getOverloadedOperator() == OO_Spaceship);
     };
     const auto *FD2 = dyn_cast<FunctionDecl>(D2);
     assert(IsExpectedEntity(FD1) && FD2 && IsExpectedEntity(FD2) &&
@@ -2630,15 +2530,7 @@ bool Sema::IsAtLeastAsConstrained(const NamedDecl *D1,
   }
 
   SubsumptionChecker SC(*this);
-  // Associated declarations are used as a cache key in the event they were
-  // normalized earlier during concept checking. However we cannot reuse these
-  // cached results if any of the template depths have been adjusted.
-  const NamedDecl *DeclAC1 = D1, *DeclAC2 = D2;
-  if (Depth2 > Depth1)
-    DeclAC1 = nullptr;
-  else if (Depth1 > Depth2)
-    DeclAC2 = nullptr;
-  std::optional<bool> Subsumes = SC.Subsumes(DeclAC1, AC1, DeclAC2, AC2);
+  std::optional<bool> Subsumes = SC.Subsumes(D1, AC1, D2, AC2);
   if (!Subsumes) {
     // Normalization failed
     return true;
@@ -2811,13 +2703,6 @@ template <typename FormulaType>
 FormulaType SubsumptionChecker::Normalize(const NormalizedConstraint &NC) {
   FormulaType Res;
 
-  auto Add = [&, this](Clause C) {
-    // Sort each clause and remove duplicates for faster comparisons.
-    llvm::sort(C);
-    C.erase(llvm::unique(C), C.end());
-    AddUniqueClauseToFormula(Res, std::move(C));
-  };
-
   switch (NC.getKind()) {
   case NormalizedConstraint::ConstraintKind::Atomic:
     return {{find(&static_cast<const AtomicConstraint &>(NC))}};
@@ -2841,8 +2726,9 @@ FormulaType SubsumptionChecker::Normalize(const NormalizedConstraint &NC) {
       unsigned SizeLeft = Left.size();
       Res = std::move(Left);
       Res.reserve(SizeLeft + Right.size());
-      std::for_each(std::make_move_iterator(Right.begin()),
-                    std::make_move_iterator(Right.end()), Add);
+      llvm::move(Right, std::back_inserter(Res));
+      llvm::sort(Res);
+      Res.erase(llvm::unique(Res), Res.end());
       return Res;
     }
 
@@ -2851,23 +2737,18 @@ FormulaType SubsumptionChecker::Normalize(const NormalizedConstraint &NC) {
       for (const auto &RTransform : Right) {
         Clause Combined;
         Combined.reserve(LTransform.size() + RTransform.size());
-        llvm::copy(LTransform, std::back_inserter(Combined));
-        llvm::copy(RTransform, std::back_inserter(Combined));
-        Add(std::move(Combined));
+        std::set_union(LTransform.begin(), LTransform.end(), RTransform.begin(),
+                       RTransform.end(), std::back_inserter(Combined));
+        Res.push_back(std::move(Combined));
       }
     }
+    llvm::sort(Res);
+    Res.erase(llvm::unique(Res), Res.end());
+
     return Res;
   }
   }
   llvm_unreachable("Unknown ConstraintKind enum");
-}
-
-void SubsumptionChecker::AddUniqueClauseToFormula(Formula &F, Clause C) {
-  for (auto &Other : F) {
-    if (llvm::equal(C, Other))
-      return;
-  }
-  F.push_back(C);
 }
 
 std::optional<bool> SubsumptionChecker::Subsumes(

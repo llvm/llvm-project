@@ -15,13 +15,29 @@
 
 #include "LoongArchSubtarget.h"
 #include "llvm/CodeGen/CodeGenTargetMachineImpl.h"
+#include "llvm/Target/LastSubtargetCache.h"
 #include <optional>
 
 namespace llvm {
 
 class LoongArchTargetMachine : public CodeGenTargetMachineImpl {
+  const LoongArchOptions &CLOpts;
   std::unique_ptr<TargetLoweringObjectFile> TLOF;
   mutable StringMap<std::unique_ptr<LoongArchSubtarget>> SubtargetMap;
+
+  /// The attributes that select a subtarget.
+  struct SubtargetAttrs {
+    Attribute TargetCPU, TuneCPU, TargetFeatures;
+    StringRef TargetABI;
+
+    bool operator==(const SubtargetAttrs &RHS) const {
+      return TargetCPU == RHS.TargetCPU && TuneCPU == RHS.TuneCPU &&
+             TargetFeatures == RHS.TargetFeatures && TargetABI == RHS.TargetABI;
+    }
+
+    bool operator!=(const SubtargetAttrs &RHS) const { return !(*this == RHS); }
+  };
+  mutable LastSubtargetCache<LoongArchSubtarget, SubtargetAttrs> LastSubtarget;
 
 public:
   LoongArchTargetMachine(const Target &T, const Triple &TT, StringRef CPU,
@@ -30,6 +46,11 @@ public:
                          std::optional<CodeModel::Model> CM, CodeGenOptLevel OL,
                          bool JIT);
   ~LoongArchTargetMachine() override;
+
+  /// Reset internal state.
+  void reset() override;
+
+  const LoongArchOptions &getCLOpts() const { return CLOpts; }
 
   TargetTransformInfo getTargetTransformInfo(const Function &F) const override;
   const LoongArchSubtarget *getSubtargetImpl(const Function &F) const override;
@@ -47,9 +68,18 @@ public:
                             const TargetSubtargetInfo *STI) const override;
 
   // Addrspacecasts are always noops.
-  bool isNoopAddrSpaceCast(unsigned SrcAS, unsigned DestAS) const override {
+  bool isNoopAddrSpaceCast(const DataLayout &, unsigned SrcAS,
+                           unsigned DestAS) const override {
     return true;
   }
+
+  void registerPassBuilderCallbacks(PassBuilder &PB) override;
+
+  Error buildCodeGenPipeline(ModulePassManager &MPM, ModuleAnalysisManager &MAM,
+                             raw_pwrite_stream &Out, raw_pwrite_stream *DwoOut,
+                             CodeGenFileType FileType,
+                             const CGPassBuilderOption &Opt, MCContext &Ctx,
+                             PassInstrumentationCallbacks *PIC) override;
 };
 
 } // end namespace llvm

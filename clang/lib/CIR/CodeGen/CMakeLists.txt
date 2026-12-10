@@ -17,6 +17,7 @@ add_clang_library(clangCIR
   CIRGenBuiltinNVPTX.cpp
   CIRGenAMDGPU.cpp
   CIRGenBuiltinRISCV.cpp
+  CIRGenBuiltinSPIRV.cpp
   CIRGenBuiltinX86.cpp
   CIRGenCall.cpp
   CIRGenClass.cpp
@@ -39,6 +40,7 @@ add_clang_library(clangCIR
   CIRGenExprScalar.cpp
   CIRGenFunction.cpp
   CIRGenItaniumCXXABI.cpp
+  CIRGenMicrosoftCXXABI.cpp
   CIRGenModule.cpp
   CIRGenOpenACC.cpp
   CIRGenOpenACCClause.cpp
@@ -52,17 +54,20 @@ add_clang_library(clangCIR
   CIRGenStmtOpenACCLoop.cpp
   CIRGenStmtOpenMP.cpp
   CIRGenSYCL.cpp
+  CIRGenTBAA.cpp
   CIRGenTypes.cpp
   CIRGenVTables.cpp
+  SanitizerMetadata.cpp
   TargetInfo.cpp
   Targets/AArch64.cpp
   Targets/AMDGPU.cpp
   Targets/NVPTX.cpp
   Targets/SPIRV.cpp
+  Targets/SystemZ.cpp
 
-  DEPENDS
-  MLIRCIR
-  MLIRCIROpInterfacesIncGen
+  DISABLE_PCH_REUSE # PCH contains private headers
+  PRECOMPILE_HEADERS
+  [["pch.h"]]
 
   LINK_LIBS
   clangAST
@@ -83,3 +88,11 @@ add_clang_library(clangCIR
   MLIRPtrMemorySpaceInterfaces
   MLIRTargetLLVMIRImport
 )
+
+# MSVC treats the anonymous namespace forward declaration of ScalarExprEmitter
+# in CIRGenFunction.h (compiled into the PCH) as distinct from the one in
+# CIRGenExprScalar.cpp, causing error C2872 ('ScalarExprEmitter': ambiguous
+# symbol).
+if (MSVC)
+  set_source_files_properties(CIRGenExprScalar.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+endif()

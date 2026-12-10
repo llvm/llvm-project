@@ -453,30 +453,17 @@ e:
 }
 
 define <32 x i8> @tv32i8(i1 %c, ptr %p, <32 x i8> %a, <32 x i8> %b) {
-; CHECK-SD-LABEL: tv32i8:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    tbz w0, #0, .LBB15_2
-; CHECK-SD-NEXT:  // %bb.1: // %t
-; CHECK-SD-NEXT:    mov v2.16b, v0.16b
-; CHECK-SD-NEXT:    mov v3.16b, v1.16b
-; CHECK-SD-NEXT:    str wzr, [x1]
-; CHECK-SD-NEXT:  .LBB15_2: // %e
-; CHECK-SD-NEXT:    mov v0.16b, v2.16b
-; CHECK-SD-NEXT:    mov v1.16b, v3.16b
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: tv32i8:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    mov v4.16b, v0.16b
-; CHECK-GI-NEXT:    mov v0.16b, v2.16b
-; CHECK-GI-NEXT:    tbz w0, #0, .LBB15_2
-; CHECK-GI-NEXT:  // %bb.1: // %t
-; CHECK-GI-NEXT:    mov v0.16b, v4.16b
-; CHECK-GI-NEXT:    mov v3.16b, v1.16b
-; CHECK-GI-NEXT:    str wzr, [x1]
-; CHECK-GI-NEXT:  .LBB15_2: // %e
-; CHECK-GI-NEXT:    mov v1.16b, v3.16b
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: tv32i8:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    tbz w0, #0, .LBB15_2
+; CHECK-NEXT:  // %bb.1: // %t
+; CHECK-NEXT:    mov v2.16b, v0.16b
+; CHECK-NEXT:    mov v3.16b, v1.16b
+; CHECK-NEXT:    str wzr, [x1]
+; CHECK-NEXT:  .LBB15_2: // %e
+; CHECK-NEXT:    mov v0.16b, v2.16b
+; CHECK-NEXT:    mov v1.16b, v3.16b
+; CHECK-NEXT:    ret
 entry:
     br i1 %c, label %t, label %e
 t:
@@ -581,30 +568,17 @@ e:
 }
 
 define <16 x i16> @tv16i16(i1 %c, ptr %p, <16 x i16> %a, <16 x i16> %b) {
-; CHECK-SD-LABEL: tv16i16:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    tbz w0, #0, .LBB20_2
-; CHECK-SD-NEXT:  // %bb.1: // %t
-; CHECK-SD-NEXT:    mov v2.16b, v0.16b
-; CHECK-SD-NEXT:    mov v3.16b, v1.16b
-; CHECK-SD-NEXT:    str wzr, [x1]
-; CHECK-SD-NEXT:  .LBB20_2: // %e
-; CHECK-SD-NEXT:    mov v0.16b, v2.16b
-; CHECK-SD-NEXT:    mov v1.16b, v3.16b
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: tv16i16:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    mov v4.16b, v0.16b
-; CHECK-GI-NEXT:    mov v0.16b, v2.16b
-; CHECK-GI-NEXT:    tbz w0, #0, .LBB20_2
-; CHECK-GI-NEXT:  // %bb.1: // %t
-; CHECK-GI-NEXT:    mov v0.16b, v4.16b
-; CHECK-GI-NEXT:    mov v3.16b, v1.16b
-; CHECK-GI-NEXT:    str wzr, [x1]
-; CHECK-GI-NEXT:  .LBB20_2: // %e
-; CHECK-GI-NEXT:    mov v1.16b, v3.16b
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: tv16i16:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    tbz w0, #0, .LBB20_2
+; CHECK-NEXT:  // %bb.1: // %t
+; CHECK-NEXT:    mov v2.16b, v0.16b
+; CHECK-NEXT:    mov v3.16b, v1.16b
+; CHECK-NEXT:    str wzr, [x1]
+; CHECK-NEXT:  .LBB20_2: // %e
+; CHECK-NEXT:    mov v0.16b, v2.16b
+; CHECK-NEXT:    mov v1.16b, v3.16b
+; CHECK-NEXT:    ret
 entry:
     br i1 %c, label %t, label %e
 t:
@@ -676,30 +650,17 @@ e:
 }
 
 define <8 x i32> @tv8i32(i1 %c, ptr %p, <8 x i32> %a, <8 x i32> %b) {
-; CHECK-SD-LABEL: tv8i32:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    tbz w0, #0, .LBB24_2
-; CHECK-SD-NEXT:  // %bb.1: // %t
-; CHECK-SD-NEXT:    mov v2.16b, v0.16b
-; CHECK-SD-NEXT:    mov v3.16b, v1.16b
-; CHECK-SD-NEXT:    str wzr, [x1]
-; CHECK-SD-NEXT:  .LBB24_2: // %e
-; CHECK-SD-NEXT:    mov v0.16b, v2.16b
-; CHECK-SD-NEXT:    mov v1.16b, v3.16b
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: tv8i32:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    mov v4.16b, v0.16b
-; CHECK-GI-NEXT:    mov v0.16b, v2.16b
-; CHECK-GI-NEXT:    tbz w0, #0, .LBB24_2
-; CHECK-GI-NEXT:  // %bb.1: // %t
-; CHECK-GI-NEXT:    mov v0.16b, v4.16b
-; CHECK-GI-NEXT:    mov v3.16b, v1.16b
-; CHECK-GI-NEXT:    str wzr, [x1]
-; CHECK-GI-NEXT:  .LBB24_2: // %e
-; CHECK-GI-NEXT:    mov v1.16b, v3.16b
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: tv8i32:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    tbz w0, #0, .LBB24_2
+; CHECK-NEXT:  // %bb.1: // %t
+; CHECK-NEXT:    mov v2.16b, v0.16b
+; CHECK-NEXT:    mov v3.16b, v1.16b
+; CHECK-NEXT:    str wzr, [x1]
+; CHECK-NEXT:  .LBB24_2: // %e
+; CHECK-NEXT:    mov v0.16b, v2.16b
+; CHECK-NEXT:    mov v1.16b, v3.16b
+; CHECK-NEXT:    ret
 entry:
     br i1 %c, label %t, label %e
 t:
@@ -789,30 +750,17 @@ e:
 }
 
 define <4 x i64> @tv4i64(i1 %c, ptr %p, <4 x i64> %a, <4 x i64> %b) {
-; CHECK-SD-LABEL: tv4i64:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    tbz w0, #0, .LBB27_2
-; CHECK-SD-NEXT:  // %bb.1: // %t
-; CHECK-SD-NEXT:    mov v2.16b, v0.16b
-; CHECK-SD-NEXT:    mov v3.16b, v1.16b
-; CHECK-SD-NEXT:    str wzr, [x1]
-; CHECK-SD-NEXT:  .LBB27_2: // %e
-; CHECK-SD-NEXT:    mov v0.16b, v2.16b
-; CHECK-SD-NEXT:    mov v1.16b, v3.16b
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: tv4i64:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    mov v4.16b, v0.16b
-; CHECK-GI-NEXT:    mov v0.16b, v2.16b
-; CHECK-GI-NEXT:    tbz w0, #0, .LBB27_2
-; CHECK-GI-NEXT:  // %bb.1: // %t
-; CHECK-GI-NEXT:    mov v0.16b, v4.16b
-; CHECK-GI-NEXT:    mov v3.16b, v1.16b
-; CHECK-GI-NEXT:    str wzr, [x1]
-; CHECK-GI-NEXT:  .LBB27_2: // %e
-; CHECK-GI-NEXT:    mov v1.16b, v3.16b
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: tv4i64:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    tbz w0, #0, .LBB27_2
+; CHECK-NEXT:  // %bb.1: // %t
+; CHECK-NEXT:    mov v2.16b, v0.16b
+; CHECK-NEXT:    mov v3.16b, v1.16b
+; CHECK-NEXT:    str wzr, [x1]
+; CHECK-NEXT:  .LBB27_2: // %e
+; CHECK-NEXT:    mov v0.16b, v2.16b
+; CHECK-NEXT:    mov v1.16b, v3.16b
+; CHECK-NEXT:    ret
 entry:
     br i1 %c, label %t, label %e
 t:
@@ -845,13 +793,13 @@ define <2 x i128> @tv2i128(i1 %c, ptr %p, <2 x i128> %a, <2 x i128> %b) {
 ; CHECK-GI:       // %bb.0: // %entry
 ; CHECK-GI-NEXT:    tbz w0, #0, .LBB28_2
 ; CHECK-GI-NEXT:  // %bb.1: // %t
-; CHECK-GI-NEXT:    mov x9, x2
-; CHECK-GI-NEXT:    mov x10, x3
+; CHECK-GI-NEXT:    mov x8, x2
+; CHECK-GI-NEXT:    mov x9, x3
 ; CHECK-GI-NEXT:    mov x2, x4
 ; CHECK-GI-NEXT:    mov x3, x5
 ; CHECK-GI-NEXT:    str wzr, [x1]
-; CHECK-GI-NEXT:    mov x0, x9
-; CHECK-GI-NEXT:    mov x1, x10
+; CHECK-GI-NEXT:    mov x0, x8
+; CHECK-GI-NEXT:    mov x1, x9
 ; CHECK-GI-NEXT:    ret
 ; CHECK-GI-NEXT:  .LBB28_2:
 ; CHECK-GI-NEXT:    ldp x2, x3, [sp]
@@ -947,30 +895,17 @@ e:
 }
 
 define <4 x ptr> @tv4p0(i1 %c, ptr %p, <4 x ptr> %a, <4 x ptr> %b) {
-; CHECK-SD-LABEL: tv4p0:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    tbz w0, #0, .LBB31_2
-; CHECK-SD-NEXT:  // %bb.1: // %t
-; CHECK-SD-NEXT:    mov v2.16b, v0.16b
-; CHECK-SD-NEXT:    mov v3.16b, v1.16b
-; CHECK-SD-NEXT:    str wzr, [x1]
-; CHECK-SD-NEXT:  .LBB31_2: // %e
-; CHECK-SD-NEXT:    mov v0.16b, v2.16b
-; CHECK-SD-NEXT:    mov v1.16b, v3.16b
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: tv4p0:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    mov v4.16b, v0.16b
-; CHECK-GI-NEXT:    mov v0.16b, v2.16b
-; CHECK-GI-NEXT:    tbz w0, #0, .LBB31_2
-; CHECK-GI-NEXT:  // %bb.1: // %t
-; CHECK-GI-NEXT:    mov v0.16b, v4.16b
-; CHECK-GI-NEXT:    mov v3.16b, v1.16b
-; CHECK-GI-NEXT:    str wzr, [x1]
-; CHECK-GI-NEXT:  .LBB31_2: // %e
-; CHECK-GI-NEXT:    mov v1.16b, v3.16b
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: tv4p0:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    tbz w0, #0, .LBB31_2
+; CHECK-NEXT:  // %bb.1: // %t
+; CHECK-NEXT:    mov v2.16b, v0.16b
+; CHECK-NEXT:    mov v3.16b, v1.16b
+; CHECK-NEXT:    str wzr, [x1]
+; CHECK-NEXT:  .LBB31_2: // %e
+; CHECK-NEXT:    mov v0.16b, v2.16b
+; CHECK-NEXT:    mov v1.16b, v3.16b
+; CHECK-NEXT:    ret
 entry:
     br i1 %c, label %t, label %e
 t:
@@ -1062,30 +997,17 @@ e:
 }
 
 define <16 x half> @tv16f16(i1 %c, ptr %p, <16 x half> %a, <16 x half> %b) {
-; CHECK-SD-LABEL: tv16f16:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    tbz w0, #0, .LBB36_2
-; CHECK-SD-NEXT:  // %bb.1: // %t
-; CHECK-SD-NEXT:    mov v2.16b, v0.16b
-; CHECK-SD-NEXT:    mov v3.16b, v1.16b
-; CHECK-SD-NEXT:    str wzr, [x1]
-; CHECK-SD-NEXT:  .LBB36_2: // %e
-; CHECK-SD-NEXT:    mov v0.16b, v2.16b
-; CHECK-SD-NEXT:    mov v1.16b, v3.16b
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: tv16f16:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    mov v4.16b, v0.16b
-; CHECK-GI-NEXT:    mov v0.16b, v2.16b
-; CHECK-GI-NEXT:    tbz w0, #0, .LBB36_2
-; CHECK-GI-NEXT:  // %bb.1: // %t
-; CHECK-GI-NEXT:    mov v0.16b, v4.16b
-; CHECK-GI-NEXT:    mov v3.16b, v1.16b
-; CHECK-GI-NEXT:    str wzr, [x1]
-; CHECK-GI-NEXT:  .LBB36_2: // %e
-; CHECK-GI-NEXT:    mov v1.16b, v3.16b
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: tv16f16:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    tbz w0, #0, .LBB36_2
+; CHECK-NEXT:  // %bb.1: // %t
+; CHECK-NEXT:    mov v2.16b, v0.16b
+; CHECK-NEXT:    mov v3.16b, v1.16b
+; CHECK-NEXT:    str wzr, [x1]
+; CHECK-NEXT:  .LBB36_2: // %e
+; CHECK-NEXT:    mov v0.16b, v2.16b
+; CHECK-NEXT:    mov v1.16b, v3.16b
+; CHECK-NEXT:    ret
 entry:
     br i1 %c, label %t, label %e
 t:
@@ -1157,30 +1079,17 @@ e:
 }
 
 define <8 x float> @tv8f32(i1 %c, ptr %p, <8 x float> %a, <8 x float> %b) {
-; CHECK-SD-LABEL: tv8f32:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    tbz w0, #0, .LBB40_2
-; CHECK-SD-NEXT:  // %bb.1: // %t
-; CHECK-SD-NEXT:    mov v2.16b, v0.16b
-; CHECK-SD-NEXT:    mov v3.16b, v1.16b
-; CHECK-SD-NEXT:    str wzr, [x1]
-; CHECK-SD-NEXT:  .LBB40_2: // %e
-; CHECK-SD-NEXT:    mov v0.16b, v2.16b
-; CHECK-SD-NEXT:    mov v1.16b, v3.16b
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: tv8f32:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    mov v4.16b, v0.16b
-; CHECK-GI-NEXT:    mov v0.16b, v2.16b
-; CHECK-GI-NEXT:    tbz w0, #0, .LBB40_2
-; CHECK-GI-NEXT:  // %bb.1: // %t
-; CHECK-GI-NEXT:    mov v0.16b, v4.16b
-; CHECK-GI-NEXT:    mov v3.16b, v1.16b
-; CHECK-GI-NEXT:    str wzr, [x1]
-; CHECK-GI-NEXT:  .LBB40_2: // %e
-; CHECK-GI-NEXT:    mov v1.16b, v3.16b
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: tv8f32:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    tbz w0, #0, .LBB40_2
+; CHECK-NEXT:  // %bb.1: // %t
+; CHECK-NEXT:    mov v2.16b, v0.16b
+; CHECK-NEXT:    mov v3.16b, v1.16b
+; CHECK-NEXT:    str wzr, [x1]
+; CHECK-NEXT:  .LBB40_2: // %e
+; CHECK-NEXT:    mov v0.16b, v2.16b
+; CHECK-NEXT:    mov v1.16b, v3.16b
+; CHECK-NEXT:    ret
 entry:
     br i1 %c, label %t, label %e
 t:
@@ -1270,30 +1179,17 @@ e:
 }
 
 define <4 x double> @tv4f64(i1 %c, ptr %p, <4 x double> %a, <4 x double> %b) {
-; CHECK-SD-LABEL: tv4f64:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    tbz w0, #0, .LBB43_2
-; CHECK-SD-NEXT:  // %bb.1: // %t
-; CHECK-SD-NEXT:    mov v2.16b, v0.16b
-; CHECK-SD-NEXT:    mov v3.16b, v1.16b
-; CHECK-SD-NEXT:    str wzr, [x1]
-; CHECK-SD-NEXT:  .LBB43_2: // %e
-; CHECK-SD-NEXT:    mov v0.16b, v2.16b
-; CHECK-SD-NEXT:    mov v1.16b, v3.16b
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: tv4f64:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    mov v4.16b, v0.16b
-; CHECK-GI-NEXT:    mov v0.16b, v2.16b
-; CHECK-GI-NEXT:    tbz w0, #0, .LBB43_2
-; CHECK-GI-NEXT:  // %bb.1: // %t
-; CHECK-GI-NEXT:    mov v0.16b, v4.16b
-; CHECK-GI-NEXT:    mov v3.16b, v1.16b
-; CHECK-GI-NEXT:    str wzr, [x1]
-; CHECK-GI-NEXT:  .LBB43_2: // %e
-; CHECK-GI-NEXT:    mov v1.16b, v3.16b
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: tv4f64:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    tbz w0, #0, .LBB43_2
+; CHECK-NEXT:  // %bb.1: // %t
+; CHECK-NEXT:    mov v2.16b, v0.16b
+; CHECK-NEXT:    mov v3.16b, v1.16b
+; CHECK-NEXT:    str wzr, [x1]
+; CHECK-NEXT:  .LBB43_2: // %e
+; CHECK-NEXT:    mov v0.16b, v2.16b
+; CHECK-NEXT:    mov v1.16b, v3.16b
+; CHECK-NEXT:    ret
 entry:
     br i1 %c, label %t, label %e
 t:

@@ -179,77 +179,6 @@
 // RUN: %clang --target=riscv32 -### -c %s 2>&1 -mtune=syntacore-scr1-max | FileCheck -check-prefix=MTUNE-SYNTACORE-SCR1-MAX %s
 // MTUNE-SYNTACORE-SCR1-MAX: "-tune-cpu" "syntacore-scr1-max"
 
-// RUN: %clang --target=riscv64 -### -c %s 2>&1 -mtune=tt-ascalon-x | FileCheck -check-prefix=MTUNE-TT-ASCALON-X %s
-// MTUNE-TT-ASCALON-X: "-tune-cpu" "tt-ascalon-x"
-
-// RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=tt-ascalon-x | FileCheck -check-prefix=MCPU-TT-ASCALON-X %s
-// MCPU-TT-ASCALON-X: "-target-cpu" "tt-ascalon-x"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+m"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+a"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+f"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+d"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+c"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+v"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+h"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zicbom"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zicbop"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zicboz"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zicntr"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zicond"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zicsr"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zifencei"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zihintntl"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zihintpause"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zihpm"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zimop"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zmmul"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zawrs"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zfa"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zfbfmin"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zfh"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zfhmin"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zca"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zcb"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zba"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zbb"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zbs"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zkr"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zkt"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zvbb"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zvbc"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zve32f"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zve32x"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zve64d"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zve64f"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zve64x"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zvfbfmin"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zvfbfwma"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zvfh"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zvfhmin"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zvkb"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zvkg"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zvkn"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zvknc"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zvkned"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zvkng"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zvknha"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zvknhb"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zvkt"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zvl128b"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zvl256b"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zvl32b"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+zvl64b"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+smaia"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+smmpm"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+smnpm"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+smrnmi"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+smstateen"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+sscofpmf"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+svinval"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+svnapot"
-// MCPU-TT-ASCALON-X-SAME: "-target-feature" "+svpbmt"
-// MCPU-TT-ASCALON-X-SAME: "-target-abi" "lp64d"
-
 // RUN: %clang --target=riscv64 -### -c %s 2>&1 -mtune=xiangshan-nanhu | FileCheck -check-prefix=MTUNE-XIANGSHAN-NANHU %s
 // MTUNE-XIANGSHAN-NANHU: "-tune-cpu" "xiangshan-nanhu"
 
@@ -564,7 +493,7 @@
 // MCPU-SIFIVE-P670-SAME: "-target-feature" "+zvkt"
 // MCPU-SIFIVE-P670-SAME: "-target-abi" "lp64d"
 
-// RUN: %clang -target riscv64 -### -c %s 2>&1 -mcpu=sifive-p870-d | FileCheck -check-prefix=MCPU-SIFIVE-P870-D %s
+// RUN: %clang -target riscv64 -### -c %s 2>&1 -menable-experimental-extensions -mcpu=sifive-p870-d | FileCheck -check-prefix=MCPU-SIFIVE-P870-D %s
 // MCPU-SIFIVE-P870-D: "-target-cpu" "sifive-p870-d"
 // COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-sifive-p870-d.c`
 // MCPU-SIFIVE-P870-D-SAME: "-target-abi" "lp64d"
@@ -602,6 +531,17 @@
 
 // RUN: %clang --target=riscv32 -### -c %s 2>&1 -mtune=syntacore-scr3-rv32 | FileCheck -check-prefix=MTUNE-SYNTACORE-SCR3-RV32 %s
 // MTUNE-SYNTACORE-SCR3-RV32: "-tune-cpu" "syntacore-scr3-rv32"
+
+// RUN: %clang --target=riscv32 -### -c %s 2>&1 -mcpu=chipsalliance-veer-eh1 | FileCheck -check-prefix=MCPU-CHIPSALLIANCE-VEER-EH1 %s
+// MCPU-CHIPSALLIANCE-VEER-EH1: "-target-cpu" "chipsalliance-veer-eh1"
+// MCPU-CHIPSALLIANCE-VEER-EH1-SAME: "-target-feature" "+m"
+// MCPU-CHIPSALLIANCE-VEER-EH1-SAME: "-target-feature" "+c"
+// MCPU-CHIPSALLIANCE-VEER-EH1-SAME: "-target-feature" "+zicsr"
+// MCPU-CHIPSALLIANCE-VEER-EH1-SAME: "-target-feature" "+zifencei"
+// MCPU-CHIPSALLIANCE-VEER-EH1-SAME: "-target-abi" "ilp32"
+
+// RUN: %clang --target=riscv32 -### -c %s 2>&1 -mtune=chipsalliance-veer-eh1 | FileCheck -check-prefix=MTUNE-CHIPSALLIANCE-VEER-EH1 %s
+// MTUNE-CHIPSALLIANCE-VEER-EH1: "-tune-cpu" "chipsalliance-veer-eh1"
 
 // RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=syntacore-scr3-rv64 | FileCheck -check-prefix=MCPU-SYNTACORE-SCR3-RV64 %s
 // MCPU-SYNTACORE-SCR3-RV64: "-target-cpu" "syntacore-scr3-rv64"
@@ -752,12 +692,64 @@
 // RUN: %clang --target=riscv64 -### -c %s 2>&1 -mtune=andes-ax45mpv | FileCheck -check-prefix=MTUNE-ANDES-AX45MPV %s
 // MTUNE-ANDES-AX45MPV: "-tune-cpu" "andes-ax45mpv"
 
-// RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=xt-c910v2 | FileCheck -check-prefix=MCPU-XT-C910V2 %s
-// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c910v2.c`
-// MCPU-XT-C910V2: "-target-cpu" "xt-c910v2"
-// MCPU-XT-C910V2-SAME: "-target-abi" "lp64d"
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -menable-experimental-extensions -mcpu=xt-c9501fdvt | FileCheck -check-prefix=MCPU-XT_C9501FDVT %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9501fdvt.c`
+// MCPU-XT_C9501FDVT: "-target-cpu" "xt-c9501fdvt"
+// MCPU-XT_C9501FDVT-SAME: "-target-abi" "lp64d"
 
-// RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=xt-c920v2 | FileCheck -check-prefix=MCPU-XT-C920V2 %s
-// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c920v2.c`
-// MCPU-XT-C920V2: "-target-cpu" "xt-c920v2"
-// MCPU-XT-C920V2-SAME: "-target-abi" "lp64d"
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -menable-experimental-extensions -mcpu=xt-c9501fdvkt | FileCheck -check-prefix=MCPU-XT_C9501FDVKT %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9501fdvkt.c`
+// MCPU-XT_C9501FDVKT: "-target-cpu" "xt-c9501fdvkt"
+// MCPU-XT_C9501FDVKT-SAME: "-target-abi" "lp64d"
+
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=xt-c9101fdt | FileCheck -check-prefix=MCPU-XT_C9101FDT %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9101fdt.c`
+// MCPU-XT_C9101FDT: "-target-cpu" "xt-c9101fdt"
+// MCPU-XT_C9101FDT-SAME: "-target-abi" "lp64d"
+
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=xt-c9202fdt | FileCheck -check-prefix=MCPU-XT_C9202FDT %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9202fdt.c`
+// MCPU-XT_C9202FDT: "-target-cpu" "xt-c9202fdt"
+// MCPU-XT_C9202FDT-SAME: "-target-abi" "lp64d"
+
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=xt-c9202fdvt | FileCheck -check-prefix=MCPU-XT_C9202FDVT %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9202fdvt.c`
+// MCPU-XT_C9202FDVT: "-target-cpu" "xt-c9202fdvt"
+// MCPU-XT_C9202FDVT-SAME: "-target-abi" "lp64d"
+
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=xt-c910v2 | FileCheck -check-prefix=MCPU-XT_C910V2 %s
+// COM: xt-c910v2 is an alias for xt-c9202fdt, so the list of extensions is
+// COM: tested in `test/Driver/print-enabled-extensions/riscv-xt-c9202fdt.c`
+// MCPU-XT_C910V2: "-target-cpu" "xt-c910v2"
+// MCPU-XT_C910V2-SAME: "-target-abi" "lp64d"
+
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=xt-c920v2 | FileCheck -check-prefix=MCPU-XT_C920V2 %s
+// COM: xt-c920v2 is an alias for xt-c9202fdvt, so the list of extensions is
+// COM: tested in `test/Driver/print-enabled-extensions/riscv-xt-c9202fdvt.c`
+// MCPU-XT_C920V2: "-target-cpu" "xt-c920v2"
+// MCPU-XT_C920V2-SAME: "-target-abi" "lp64d"
+
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=xt-c9203fd | FileCheck -check-prefix=MCPU-XT_C9203FD %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9203fd.c`
+// MCPU-XT_C9203FD: "-target-cpu" "xt-c9203fd"
+// MCPU-XT_C9203FD-SAME: "-target-abi" "lp64d"
+
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=xt-c9203fdt | FileCheck -check-prefix=MCPU-XT_C9203FDT %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9203fdt.c`
+// MCPU-XT_C9203FDT: "-target-cpu" "xt-c9203fdt"
+// MCPU-XT_C9203FDT-SAME: "-target-abi" "lp64d"
+
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=xt-c9203fdv | FileCheck -check-prefix=MCPU-XT_C9203FDV %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9203fdv.c`
+// MCPU-XT_C9203FDV: "-target-cpu" "xt-c9203fdv"
+// MCPU-XT_C9203FDV-SAME: "-target-abi" "lp64d"
+
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=xt-c9203fdvt | FileCheck -check-prefix=MCPU-XT_C9203FDVT %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9203fdvt.c`
+// MCPU-XT_C9203FDVT: "-target-cpu" "xt-c9203fdvt"
+// MCPU-XT_C9203FDVT-SAME: "-target-abi" "lp64d"
+
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=gaisler-gr765 | FileCheck -check-prefix=MCPU-GAISLER-GR765 %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-gaisler-gr765.c`
+// MCPU-GAISLER-GR765: "-target-cpu" "gaisler-gr765"
+// MCPU-GAISLER-GR765-SAME: "-target-abi" "lp64d"

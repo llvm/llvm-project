@@ -224,7 +224,7 @@ float32x2_t test_vfma_laneq_f32(float32x2_t a, float32x2_t b, float32x4_t v) {
 // ALL-LABEL: @test_vfma_laneq_f64(
 float64x1_t test_vfma_laneq_f64(float64x1_t a, float64x1_t b,
                                  float64x2_t v) {
-// CIR: [[LANE:%.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !u64i] : !cir.vector<2 x !cir.double>
+// CIR: [[LANE:%.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !s32i] : !cir.vector<2 x !cir.double>
 // CIR: cir.fma %{{.*}}, [[LANE]], %{{.*}} : !cir.double
 
 // LLVM-SAME: <1 x double> {{.*}} [[A:%.*]], <1 x double> {{.*}} [[B:%.*]], <2 x double> {{.*}} [[V:%.*]]) {{.*}} {
@@ -358,7 +358,7 @@ float64x2_t test_vfmaq_laneq_f64_0(float64x2_t a, float64x2_t b,
 
 // ALL-LABEL: @test_vfmas_lane_f32(
 float32_t test_vfmas_lane_f32(float32_t a, float32_t b, float32x2_t c) {
-// CIR: [[LANE:%.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !u64i] : !cir.vector<2 x !cir.float>
+// CIR: [[LANE:%.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !s32i] : !cir.vector<2 x !cir.float>
 // CIR: cir.fma %{{.*}}, [[LANE]], %{{.*}} : !cir.float
 
 // LLVM-SAME: float {{.*}} [[A:%.*]], float {{.*}} [[B:%.*]], <2 x float> {{.*}} [[C:%.*]]) {{.*}} {
@@ -370,7 +370,7 @@ float32_t test_vfmas_lane_f32(float32_t a, float32_t b, float32x2_t c) {
 
 // ALL-LABEL: @test_vfmas_laneq_f32(
 float32_t test_vfmas_laneq_f32(float32_t a, float32_t b, float32x4_t c) {
-// CIR: [[LANE:%.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !u64i] : !cir.vector<4 x !cir.float>
+// CIR: [[LANE:%.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !s32i] : !cir.vector<4 x !cir.float>
 // CIR: cir.fma %{{.*}}, [[LANE]], %{{.*}} : !cir.float
 
 // LLVM-SAME: float {{.*}} [[A:%.*]], float {{.*}} [[B:%.*]], <4 x float> {{.*}} [[C:%.*]]) {{.*}} {
@@ -382,7 +382,7 @@ float32_t test_vfmas_laneq_f32(float32_t a, float32_t b, float32x4_t c) {
 
 // ALL-LABEL: @test_vfmad_lane_f64(
 float64_t test_vfmad_lane_f64(float64_t a, float64_t b, float64x1_t c) {
-// CIR: [[LANE:%.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !u64i] : !cir.vector<1 x !cir.double>
+// CIR: [[LANE:%.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !s32i] : !cir.vector<1 x !cir.double>
 // CIR: cir.fma %{{.*}}, [[LANE]], %{{.*}} : !cir.double
 
 // LLVM-SAME: double {{.*}} [[A:%.*]], double {{.*}} [[B:%.*]], <1 x double> {{.*}} [[C:%.*]]) {{.*}} {
@@ -394,7 +394,7 @@ float64_t test_vfmad_lane_f64(float64_t a, float64_t b, float64x1_t c) {
 
 // ALL-LABEL: @test_vfmad_laneq_f64(
 float64_t test_vfmad_laneq_f64(float64_t a, float64_t b, float64x2_t c) {
-// CIR: [[LANE:%.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !u64i] : !cir.vector<2 x !cir.double>
+// CIR: [[LANE:%.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !s32i] : !cir.vector<2 x !cir.double>
 // CIR: cir.fma %{{.*}}, [[LANE]], %{{.*}} : !cir.double
 
 // LLVM-SAME: double {{.*}} [[A:%.*]], double {{.*}} [[B:%.*]], <2 x double> {{.*}} [[C:%.*]]) {{.*}} {
@@ -673,7 +673,7 @@ float32x2_t test_vfms_laneq_f32(float32x2_t a, float32x2_t b,
 float64x1_t test_vfms_laneq_f64(float64x1_t a, float64x1_t b,
                                  float64x2_t v) {
 // CIR: [[NEG:%.*]] = cir.fneg %{{.*}} : !cir.vector<1 x !cir.double>
-// CIR: [[LANE:%.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !u64i] : !cir.vector<2 x !cir.double>
+// CIR: [[LANE:%.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !s32i] : !cir.vector<2 x !cir.double>
 // CIR: cir.fma %{{.*}}, [[LANE]], %{{.*}} : !cir.double
 
 // LLVM-SAME: <1 x double> {{.*}} [[A:%.*]], <1 x double> {{.*}} [[B:%.*]], <2 x double> {{.*}} [[V:%.*]]) {{.*}} {
@@ -819,7 +819,7 @@ float64x2_t test_vfmsq_laneq_f64_0(float64x2_t a, float64x2_t b,
 // ALL-LABEL: @test_vfmss_lane_f32(
 float32_t test_vfmss_lane_f32(float32_t a, float32_t b, float32x2_t c) {
 // CIR: [[NEG:%.*]] = cir.fneg %{{.*}} : !cir.float
-// CIR: [[LANE:%.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !u64i] : !cir.vector<2 x !cir.float>
+// CIR: [[LANE:%.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !s32i] : !cir.vector<2 x !cir.float>
 // CIR: cir.fma %{{.*}}, [[LANE]], %{{.*}} : !cir.float
 
 // LLVM-SAME: float {{.*}} [[A:%.*]], float {{.*}} [[B:%.*]], <2 x float> {{.*}} [[C:%.*]]) {{.*}} {
@@ -833,7 +833,7 @@ float32_t test_vfmss_lane_f32(float32_t a, float32_t b, float32x2_t c) {
 // ALL-LABEL: @test_vfmss_laneq_f32(
 float32_t test_vfmss_laneq_f32(float32_t a, float32_t b, float32x4_t c) {
 // CIR: [[NEG:%.*]] = cir.fneg %{{.*}} : !cir.float
-// CIR: [[LANE:%.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !u64i] : !cir.vector<4 x !cir.float>
+// CIR: [[LANE:%.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !s32i] : !cir.vector<4 x !cir.float>
 // CIR: cir.fma %{{.*}}, [[LANE]], %{{.*}} : !cir.float
 
 // LLVM-SAME: float {{.*}} [[A:%.*]], float {{.*}} [[B:%.*]], <4 x float> {{.*}} [[C:%.*]]) {{.*}} {
@@ -847,7 +847,7 @@ float32_t test_vfmss_laneq_f32(float32_t a, float32_t b, float32x4_t c) {
 // ALL-LABEL: @test_vfmsd_lane_f64(
 float64_t test_vfmsd_lane_f64(float64_t a, float64_t b, float64x1_t c) {
 // CIR: [[NEG:%.*]] = cir.fneg %{{.*}} : !cir.double
-// CIR: [[LANE:%.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !u64i] : !cir.vector<1 x !cir.double>
+// CIR: [[LANE:%.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !s32i] : !cir.vector<1 x !cir.double>
 // CIR: cir.fma %{{.*}}, [[LANE]], %{{.*}} : !cir.double
 
 // LLVM-SAME: double {{.*}} [[A:%.*]], double {{.*}} [[B:%.*]], <1 x double> {{.*}} [[C:%.*]]) {{.*}} {
@@ -861,7 +861,7 @@ float64_t test_vfmsd_lane_f64(float64_t a, float64_t b, float64x1_t c) {
 // ALL-LABEL: @test_vfmsd_laneq_f64(
 float64_t test_vfmsd_laneq_f64(float64_t a, float64_t b, float64x2_t c) {
 // CIR: [[NEG:%.*]] = cir.fneg %{{.*}} : !cir.double
-// CIR: [[LANE:%.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !u64i] : !cir.vector<2 x !cir.double>
+// CIR: [[LANE:%.*]] = cir.vec.extract %{{.*}}[%{{.*}} : !s32i] : !cir.vector<2 x !cir.double>
 // CIR: cir.fma %{{.*}}, [[LANE]], %{{.*}} : !cir.double
 
 // LLVM-SAME: double {{.*}} [[A:%.*]], double {{.*}} [[B:%.*]], <2 x double> {{.*}} [[C:%.*]]) {{.*}} {

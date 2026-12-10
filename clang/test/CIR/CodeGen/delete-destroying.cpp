@@ -101,8 +101,7 @@ void test_virtual_destroying_delete(V *v) {
 // CIR:   cir.if %[[NOT_NULL]] {
 // CIR:     %[[VPTR_ADDR:.*]] = cir.vtable.get_vptr %[[V]] : !cir.ptr<!rec_V> -> !cir.ptr<!cir.vptr>
 // CIR:     %[[VPTR:.*]] = cir.load{{.*}} %[[VPTR_ADDR]] : !cir.ptr<!cir.vptr>, !cir.vptr
-// CIR:     %[[SLOT_ADDR:.*]] = cir.vtable.get_virtual_fn_addr %[[VPTR]][1]
-// CIR:     %[[SLOT:.*]] = cir.load{{.*}} %[[SLOT_ADDR]]
+// CIR:     %[[SLOT:.*]] = cir.vtable.get_virtual_fn %[[VPTR]][1]
 // CIR:     cir.call %[[SLOT]](%[[V]]){{.*}} : (!cir.ptr<!cir.func<(!cir.ptr<!rec_V>)>>, !cir.ptr<!rec_V> {{.*}}) -> ()
 // CIR-NOT: cir.call @_ZN1VdlEPS_St19destroying_delete_t
 // CIR-NOT: cir.call @_ZN1VD{{[12]}}Ev
@@ -117,7 +116,7 @@ void test_virtual_destroying_delete(V *v) {
 // LLVM:   br i1 %[[NOT_NULL]], label %[[NOTNULL:.*]], label %[[END:.*]]
 // LLVM: [[NOTNULL]]:
 // LLVM:   %[[VTABLE:.*]] = load ptr, ptr %[[V]]
-// LLVM:   %[[VFN_PTR:.*]] = getelementptr inbounds ptr, ptr %[[VTABLE]], i32 1
+// LLVM:   %[[VFN_PTR:.*]] = getelementptr inbounds i8, ptr %[[VTABLE]], i64 8
 // LLVM:   %[[VFN:.*]] = load ptr, ptr %[[VFN_PTR]]
 // LLVM:   call void %[[VFN]](ptr {{.*}} %[[V]])
 // LLVM-NOT: call void @_ZN1VdlEPS_St19destroying_delete_t
@@ -133,7 +132,7 @@ void test_virtual_destroying_delete(V *v) {
 // OGCG:   br i1 %[[ISNULL]], label %[[END:.*]], label %[[NOTNULL:.*]]
 // OGCG: [[NOTNULL]]:
 // OGCG:   %[[VTABLE:.*]] = load ptr, ptr %[[V]]
-// OGCG:   %[[VFN_PTR:.*]] = getelementptr inbounds ptr, ptr %[[VTABLE]], i64 1
+// OGCG:   %[[VFN_PTR:.*]] = getelementptr inbounds i8, ptr %[[VTABLE]], i64 8
 // OGCG:   %[[VFN:.*]] = load ptr, ptr %[[VFN_PTR]]
 // OGCG:   call void %[[VFN]](ptr {{.*}} %[[V]])
 // OGCG-NOT: call void @_ZN1VdlEPS_St19destroying_delete_t

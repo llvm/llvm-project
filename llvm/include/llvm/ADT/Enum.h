@@ -127,6 +127,8 @@ template <typename T, unsigned NumStrs = 1> class EnumStrings {
 public:
   using EnumString = ::llvm::EnumString<T, NumStrs>;
 
+  EnumStrings() = default;
+
   template <size_t N, size_t StrLen>
   EnumStrings(const EnumStringsStorage<T, NumStrs, N, StrLen> &Table)
       : EnumValues(Table.Data, N) {}
@@ -145,6 +147,17 @@ public:
     if (StringRef Str = toString(Value, StrIdx); !Str.empty())
       return Str.str();
     return utohexstr(Value, true);
+  }
+
+  /// Return first entry whose name matches Str, or null.
+  const EnumString *fromString(StringRef Str, unsigned StrIdx = 0) const {
+    // TODO: optimize with binary search when entries are sorted by name. Also
+    // decide whether to start sorting entries by name or by value as we usually
+    // can't do both at the same time.
+    for (const auto &EnumItem : EnumValues)
+      if (EnumItem.name(StrIdx) == Str)
+        return &EnumItem;
+    return nullptr;
   }
 
   size_t size() const { return EnumValues.size(); }

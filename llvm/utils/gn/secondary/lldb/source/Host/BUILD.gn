@@ -29,7 +29,6 @@ static_library("Host") {
     "common/HostProcess.cpp",
     "common/HostThread.cpp",
     "common/JSONTransport.cpp",
-    "common/LZMA.cpp",
     "common/LockFileBase.cpp",
     "common/MainLoopBase.cpp",
     "common/MemoryMonitor.cpp",
@@ -53,6 +52,7 @@ static_library("Host") {
     "common/ThreadLauncher.cpp",
     "common/UDPSocket.cpp",
     "common/XML.cpp",
+    "common/XMLParser.cpp",
     "common/ZipFileResolver.cpp",
   ]
 
@@ -104,6 +104,11 @@ static_library("Host") {
     if (current_os != "emscripten") {
       sources += [ "posix/ProcessLauncherPosixFork.cpp" ]
     }
+
+    # Darwin has its own framework-aware implementation.
+    if (current_os != "mac") {
+      sources += [ "posix/PythonRuntimeLoaderPosix.cpp" ]
+    }
   }
 
   if (current_os == "aix") {
@@ -142,7 +147,6 @@ static_library("Host") {
       "linux/Host.cpp",
       "linux/HostInfoLinux.cpp",
       "linux/LibcGlue.cpp",
-      "linux/PythonRuntimeLoaderLinux.cpp",
       "linux/Support.cpp",
     ]
   }
@@ -179,9 +183,6 @@ static_library("Host") {
   # endif()
   # if (LLDB_ENABLE_LIBEDIT)
   #   list(APPEND EXTRA_LIBS LibEdit::LibEdit)
-  # endif()
-  # if (LLDB_ENABLE_LZMA)
-  #   list(APPEND EXTRA_LIBS ${LIBLZMA_LIBRARIES})
   # endif()
   # if (WIN32)
   #   list(APPEND LLDB_SYSTEM_LIBS psapi)

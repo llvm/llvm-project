@@ -13,8 +13,8 @@ struct Pt {
 int tempObj(int i) { return Pt(i, i).v; }
 
 // CIR-LABEL: cir.func {{.*}}@_Z7tempObji(%arg0: !s32i
+// CIR:         %[[RET:.*]] = cir.alloca "" {{.*}} return_slot
 // CIR:         %[[I:.*]] = cir.alloca "i"
-// CIR:         %[[RET:.*]] = cir.alloca "__retval"
 // CIR:         %[[TMP:.*]] = cir.alloca "tmp"
 // CIR:         cir.store %arg0, %[[I]]
 // CIR:         %[[A:.*]] = cir.load align(4) %[[I]]
@@ -33,7 +33,7 @@ int tempObj(int i) { return Pt(i, i).v; }
 // LLVM:         %[[A:.*]] = load i32, ptr %[[I_ADDR]]
 // LLVM:         %[[B:.*]] = load i32, ptr %[[I_ADDR]]
 // LLVM:         call void @_ZN2PtC1Eii(ptr {{.*}} %[[TMP]], i32 {{.*}} %[[A]], i32 {{.*}} %[[B]])
-// LLVM:         %[[V:.*]] = getelementptr inbounds nuw %struct.Pt, ptr %[[TMP]], i32 0, i32 0
+// LLVM:         %[[V:.*]] = getelementptr inbounds nuw i8, ptr %[[TMP]], i64 0
 // LLVM:         %[[VAL:.*]] = load i32, ptr %[[V]]
 
 struct Conv {
@@ -44,8 +44,8 @@ struct Conv {
 int construct(int i) { return Conv(i).y; }
 
 // CIR-LABEL: cir.func {{.*}}@_Z9constructi(%arg0: !s32i
+// CIR:         %[[RET:.*]] = cir.alloca "" {{.*}} return_slot
 // CIR:         %[[I:.*]] = cir.alloca "i"
-// CIR:         %[[RET:.*]] = cir.alloca "__retval"
 // CIR:         %[[TMP:.*]] = cir.alloca "tmp"
 // CIR:         cir.store %arg0, %[[I]]
 // CIR:         %[[A:.*]] = cir.load align(4) %[[I]]
@@ -62,5 +62,5 @@ int construct(int i) { return Conv(i).y; }
 // LLVM:         store i32 %{{.*}}, ptr %[[I_ADDR]]
 // LLVM:         %[[A:.*]] = load i32, ptr %[[I_ADDR]]
 // LLVM:         call void @_ZN4ConvC1Ei(ptr {{.*}} %[[TMP]], i32 {{.*}} %[[A]])
-// LLVM:         %[[Y:.*]] = getelementptr inbounds nuw %struct.Conv, ptr %[[TMP]], i32 0, i32 0
+// LLVM:         %[[Y:.*]] = getelementptr inbounds nuw i8, ptr %[[TMP]], i64 0
 // LLVM:         %[[VAL:.*]] = load i32, ptr %[[Y]]

@@ -50,11 +50,11 @@ int foo() {
 // UDL function, and that the constexpr f1 and f2 functions both return a
 // constant value.
 
-// CHECK-NOT: define{{.*}} zeroext i8 @_ZN10Issue54578li3_UCEy
+// CHECK-NOT: define{{.*}} i8 @_ZN10Issue54578li3_UCEy
 // CHECK: define{{.*}} i32 @_ZN10Issue545783fooEv(
-// CHECK: define{{.*}} signext i8 @_ZN10Issue545782f1IcEEcT_(
+// CHECK: define{{.*}} i8 @_ZN10Issue545782f1IcEEcT_(
 // CHECK: ret i8 4
-// CHECK: define{{.*}} signext i8 @_ZN10Issue545782f2IcEEcT_(
+// CHECK: define{{.*}} i8 @_ZN10Issue545782f2IcEEcT_(
 // CHECK: ret i8 4
 }
 
@@ -106,11 +106,11 @@ struct Derived : Base {
 
 void method() {
   // CHECK: %agg.tmp.ensured = alloca %"struct.GH60166::Derived"
-  // CHECK: %0 = getelementptr inbounds nuw { ptr, ptr, ptr }, ptr %agg.tmp.ensured, i32 0, i32 0
+  // CHECK: %0 = getelementptr inbounds nuw i8, ptr %agg.tmp.ensured, i64 0
   // CHECK: store ptr null, ptr %0, align 8
-  // CHECK: %1 = getelementptr inbounds nuw { ptr, ptr, ptr }, ptr %agg.tmp.ensured, i32 0, i32 1
+  // CHECK: %1 = getelementptr inbounds nuw i8, ptr %agg.tmp.ensured, i64 8
   // CHECK: store ptr null, ptr %1, align 8
-  // CHECK: %2 = getelementptr inbounds nuw { ptr, ptr, ptr }, ptr %agg.tmp.ensured, i32 0, i32 2
+  // CHECK: %2 = getelementptr inbounds nuw i8, ptr %agg.tmp.ensured, i64 16
   // CHECK: store ptr null, ptr %2, align 8
    (void)Derived();
 }

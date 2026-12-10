@@ -20,6 +20,7 @@
 #include "llvm/ProfileData/SampleProfWriter.h"
 #include "llvm/ADT/Eytzinger.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ProfileData/MemProfYAML.h"
 #include "llvm/ProfileData/ProfileCommon.h"
 #include "llvm/ProfileData/SampleProf.h"
 #include "llvm/Support/Compression.h"
@@ -170,7 +171,49 @@ std::error_code SampleProfileWriter::write(const SampleProfileMap &ProfileMap) {
   if (std::error_code EC = writeFuncProfiles(ProfileMap))
     return EC;
 
+  if (std::error_code EC = writeDataAccessProfiles())
+    return EC;
+
   return sampleprof_error::success;
+}
+
+SmallVector<SecHdrTableEntry, 8>
+SampleProfileWriterExtBinaryBase::getExtBinaryHdrLayout(SectionLayout SL) {
+  // Note that SecFuncOffsetTable section is written after SecLBRProfile in the
+  // profile, but is put before SecLBRProfile in SectionHdrLayout. This is
+  // because sample reader follows the order in SectionHdrLayout to read each
+  // section. To read function profiles on demand, sample reader need to get the
+  // offset of each function profile first.
+  switch (SL) {
+  case DefaultLayout:
+    return {
+        {SecProfSummary, 0, 0, 0, 0},  {SecNameTable, 0, 0, 0, 0},
+        {SecCSNameTable, 0, 0, 0, 0},  {SecFuncOffsetTable, 0, 0, 0, 0},
+        {SecLBRProfile, 0, 0, 0, 0},   {SecProfileSymbolList, 0, 0, 0, 0},
+        {SecFuncMetadata, 0, 0, 0, 0}, {SecDataAccessProfile, 0, 0, 0, 0},
+    };
+  case CtxSplitLayout:
+    return {
+        {SecProfSummary, 0, 0, 0, 0},
+        {SecNameTable, 0, 0, 0, 0},
+        // profile with inlined functions
+        // for next two sections
+        {SecFuncOffsetTable, 0, 0, 0, 0},
+        {SecLBRProfile, 0, 0, 0, 0},
+        // profile without inlined functions
+        // for next two sections
+        {SecFuncOffsetTable, static_cast<uint64_t>(SecCommonFlags::SecFlagFlat),
+         0, 0, 0},
+        {SecLBRProfile, static_cast<uint64_t>(SecCommonFlags::SecFlagFlat), 0,
+         0, 0},
+        {SecProfileSymbolList, 0, 0, 0, 0},
+        {SecFuncMetadata, 0, 0, 0, 0},
+        {SecDataAccessProfile, 0, 0, 0, 0},
+    };
+  case NumOfLayout:
+    break;
+  }
+  llvm_unreachable("Unsupported layout");
 }
 
 /// Return the current position and prepare to use it as the start
@@ -617,9 +660,6 @@ std::error_code
 SampleProfileWriterExtBinaryBase::writeMD5ProfileSymbolListSection() {
   if (!ProfSymList || ProfSymList->size() == 0)
     return sampleprof_error::success;
-  assert(!ProfSymList->isMD5() &&
-         "Writing MD5 ProfileSymbolListSection from existing MD5 "
-         "table not yet implemented");
 
   auto &OS = *OutputStream;
   std::vector<uint64_t> Keys = ProfSymList->collectGUIDs();
@@ -705,6 +745,10 @@ std::error_code SampleProfileWriterExtBinaryBase::writeOneSection(
     if (auto EC = writeProfileSymbolListSection())
       return EC;
     break;
+  case SecDataAccessProfile:
+    if (std::error_code EC = writeDataAccessProfiles())
+      return EC;
+    break;
   default:
     if (auto EC = writeCustomSection(Type))
       return EC;
@@ -726,8 +770,9 @@ std::error_code SampleProfileWriterExtBinary::writeDefaultLayout(
   // ProfSection / FuncOffsetSection are SecLBR* or SecComposite* after
   // configureCompositeProfile.
   const SecType Sections[] = {
-      SecProfSummary,       SecNameTable,      SecCSNameTable,  ProfSection,
-      SecProfileSymbolList, FuncOffsetSection, SecFuncMetadata,
+      SecProfSummary,  SecNameTable,         SecCSNameTable,
+      ProfSection,     SecProfileSymbolList, FuncOffsetSection,
+      SecFuncMetadata, SecDataAccessProfile,
   };
   for (SecType Type : Sections)
     if (std::error_code EC = writeOneSection(Type, ProfileMap))
@@ -751,13 +796,14 @@ std::error_code SampleProfileWriterExtBinary::writeCtxSplitLayout(
   SampleProfileMap NestedProfileMap, FlatProfileMap;
   splitProfileMapToTwo(ProfileMap, NestedProfileMap, FlatProfileMap);
 
-  // Flat SecFlag is pre-set in ExtBinaryHdrLayoutTable; findUnwrittenEntry
+  // Flat SecFlag is pre-set in getExtBinaryHdrLayout; findUnwrittenEntry
   // picks the matching unwritten ProfSection / FuncOffsetSection slot.
   const std::pair<SecType, const SampleProfileMap &> Sections[] = {
       {SecProfSummary, ProfileMap},       {SecNameTable, ProfileMap},
       {ProfSection, NestedProfileMap},    {FuncOffsetSection, NestedProfileMap},
       {ProfSection, FlatProfileMap},      {FuncOffsetSection, FlatProfileMap},
       {SecProfileSymbolList, ProfileMap}, {SecFuncMetadata, ProfileMap},
+      {SecDataAccessProfile, ProfileMap},
   };
   for (const auto &[Type, Map] : Sections)
     if (std::error_code EC = writeOneSection(Type, Map))
@@ -888,6 +934,21 @@ std::error_code SampleProfileWriterText::writeSample(const FunctionSamples &S) {
   return sampleprof_error::success;
 }
 
+std::error_code SampleProfileWriterText::writeDataAccessProfiles() {
+  if (!DataAccessProfileData || DataAccessProfileData->empty())
+    return sampleprof_error::success;
+
+  raw_ostream &OS = *OutputStream;
+  OS << "[DataAccessProfiles]\n";
+  LineCount++;
+
+  memprof::YamlDataAccessProfData YamlData = DataAccessProfileData->toYaml();
+  yaml::Output Yout(OS);
+  Yout << YamlData;
+
+  return sampleprof_error::success;
+}
+
 std::error_code
 SampleProfileWriterBinary::writeContextIdx(const SampleContext &Context) {
   assert(!Context.hasContext() && "cs profile is not supported");
@@ -969,6 +1030,18 @@ SampleProfileWriterBinary::writeMagicIdent(SampleProfileFormat Format) {
   // Write file magic identifier.
   encodeULEB128(SPMagic(Format), OS);
   encodeULEB128(FormatVersion, OS);
+  return sampleprof_error::success;
+}
+
+std::error_code SampleProfileWriterExtBinaryBase::writeDataAccessProfiles() {
+  if (!DataAccessProfileData || DataAccessProfileData->empty())
+    return sampleprof_error::success;
+
+  if (Error E = DataAccessProfileData->serialize(*OutputStream)) {
+    consumeError(std::move(E));
+    return sampleprof_error::unsupported_writing_format;
+  }
+
   return sampleprof_error::success;
 }
 

@@ -49,7 +49,10 @@ def TestInheritanceBaseInterface : OpInterface<"TestInheritanceBaseInterface", [
       /*retTy=*/"int",
       /*methodName=*/"foo",
       /*args=*/(ins "int":$input)
-    >
+    >,
+    StaticInterfaceMethod<"", "int", "foo">,
+    // Exercise a user argument named like the generated OperationName parameter.
+    StaticInterfaceMethod<"", "int", "foo", (ins "int":$odsOpName, "int":$rhs)>
   ];
 }
 def TestInheritanceMiddleBaseInterface
@@ -88,6 +91,10 @@ def TestInheritanceZDerivedInterface
 // DECL:    }
 // DECL:    /// some function comment
 // DECL:    int foo(int input);
+// DECL:    int foo();
+// DECL:    static int foo(::mlir::OperationName odsOpName);
+// DECL:    int foo(int odsOpName, int rhs);
+// DECL:    static int foo(::mlir::OperationName odsOpName_, int odsOpName, int rhs);
 
 // DECL:    //===----------------------------------------------------------------===//
 // DECL:    // Inherited from TestInheritanceMiddleBaseInterface
@@ -100,6 +107,10 @@ def TestInheritanceZDerivedInterface
 
 // DEF: int TestInheritanceZDerivedInterface::foo(int input) {
 // DEF-NEXT:    getImpl()->implTestInheritanceBaseInterface->foo(getImpl()->implTestInheritanceBaseInterface, getOperation(), input);
+// DEF: int TestInheritanceZDerivedInterface::foo(::mlir::OperationName odsOpName) {
+// DEF-NEXT:    return getInterfaceForStaticMethod(odsOpName)->implTestInheritanceBaseInterface->foo_1();
+// DEF: int TestInheritanceZDerivedInterface::foo(::mlir::OperationName odsOpName_, int odsOpName, int rhs) {
+// DEF-NEXT:    return getInterfaceForStaticMethod(odsOpName_)->implTestInheritanceBaseInterface->foo_2(odsOpName, rhs);
 
 // DEF: int TestInheritanceZDerivedInterface::bar(int input) {
 // DEF-NEXT:   return getImpl()->implTestInheritanceMiddleBaseInterface->bar(getImpl()->implTestInheritanceMiddleBaseInterface, getOperation(), input);
@@ -120,6 +131,25 @@ def TestOpInterface : OpInterface<"TestOpInterface"> {
       /*methodName=*/"body_foo",
       /*args=*/(ins "int":$input),
       /*body=*/[{ return 0; }]
+    >,
+    InterfaceMethod<
+      /*desc=*/[{shared operation body}],
+      /*retTy=*/"int",
+      /*methodName=*/"shared_body_foo",
+      /*args=*/(ins "int":$input),
+      /*body=*/[{
+        return $_raw_op->getNumOperands() + input;
+      }],
+      /*defaultImplementation=*/[{ return input; }]
+    >,
+    InterfaceMethod<
+      /*desc=*/[{raw and concrete operation body}],
+      /*retTy=*/"int",
+      /*methodName=*/"mixed_body_foo",
+      /*args=*/(ins "int":$input),
+      /*body=*/[{
+        return ::llvm::cast<ConcreteOp>($_raw_op).getNumOperands() + input;
+      }]
     >,
     InterfaceMethod<
       /*desc=*/[{some function comment}],
@@ -163,6 +193,13 @@ def DeclareMethodsWithDefaultOp : Op<TestDialect, "declare_methods_op",
       [DeclareOpInterfaceMethods<TestOpInterface, ["default_foo"]>]>;
 
 // DECL-LABEL: TestOpInterfaceInterfaceTraits
+// DECL: static int shared_shared_body_foo(const Concept *impl, ::mlir::Operation *tablegen_opaque_val, int input);
+// DECL: class Model : public Concept
+// DECL: constexpr Model() : Concept{foo, body_foo, Concept::shared_shared_body_foo, mixed_body_foo, default_foo}
+// DECL: static inline int foo(
+// DECL: class FallbackModel : public Concept
+// DECL: constexpr FallbackModel() : Concept{foo, body_foo, shared_body_foo, mixed_body_foo, default_foo}
+// DECL: static inline int foo(
 // DECL: class TestOpInterface : public ::mlir::OpInterface<TestOpInterface, detail::TestOpInterfaceInterfaceTraits>
 
 // DECL: /// some function comment
@@ -183,6 +220,13 @@ def DeclareMethodsWithDefaultOp : Op<TestDialect, "declare_methods_op",
 // Method implementations come last, after all class definitions.
 // DECL: template<typename ConcreteOp>
 // DECL: int detail::TestOpInterfaceInterfaceTraits::Model<ConcreteOp>::foo
+// DECL: inline int detail::TestOpInterfaceInterfaceTraits::Concept::shared_shared_body_foo
+// DECL-NEXT:   return tablegen_opaque_val->getNumOperands() + input;
+// DECL: int detail::TestOpInterfaceInterfaceTraits::Model<ConcreteOp>::mixed_body_foo
+// DECL: return ::llvm::cast<ConcreteOp>(tablegen_opaque_val).getNumOperands() + input;
+// DECL: int detail::TestOpInterfaceInterfaceTraits::FallbackModel<ConcreteOp>::shared_body_foo
+// DECL: int detail::TestOpInterfaceInterfaceTraits::ExternalModel<ConcreteModel, ConcreteOp>::shared_body_foo
+// DECL: return input;
 
 // OP_DECL-LABEL: class DeclareMethodsOp : public
 // OP_DECL: int foo(int input);

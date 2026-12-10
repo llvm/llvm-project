@@ -16,8 +16,8 @@
 #include "Plugins/Process/Linux/Procfs.h"
 #include "Plugins/Process/POSIX/ProcessPOSIXLog.h"
 #include "Plugins/Process/Utility/MemoryTagManagerAArch64MTE.h"
-#include "Plugins/Process/Utility/RegisterInfoPOSIX_arm64.h"
-#include "Plugins/Process/Utility/RegisterTypeDetector_arm64.h"
+#include "Register/Common/RegisterInfo_arm64.h"
+#include "Register/Common/RegisterTypeDetector_arm64.h"
 #include "lldb/Host/HostInfo.h"
 #include "lldb/Host/common/NativeProcessProtocol.h"
 #include "lldb/Utility/DataBufferHeap.h"
@@ -70,9 +70,9 @@ using namespace lldb;
 using namespace lldb_private;
 using namespace lldb_private::process_linux;
 
-NativeRegisterContextLinux_arm64::RegisterSetType
-NativeRegisterContextLinux_arm64::GetInvalidationMask(
-    const RegisterSetType set) const {
+void NativeRegisterContextLinux_arm64::Invalidate(RegisterSetType set) {
+  RegisterSetTypeStorage to_invalidate = 0;
+
   switch (set) {
   case RegisterSetType::FPMR:
   case RegisterSetType::GPR:
@@ -81,21 +81,30 @@ NativeRegisterContextLinux_arm64::GetInvalidationMask(
   case RegisterSetType::PAC:
   case RegisterSetType::POE:
   case RegisterSetType::TLS:
-    return set;
+    to_invalidate = static_cast<RegisterSetTypeStorage>(set);
+    break;
   case RegisterSetType::SVE_HEADER:
   case RegisterSetType::SVE:
   case RegisterSetType::FPR:
-    return RegisterSetType::SVE_HEADER | RegisterSetType::SVE |
-           // SVE registers overlap FP registers in hardware.
-           RegisterSetType::FPR;
+    // SVE registers overlap FP registers in hardware.
+    to_invalidate =
+        static_cast<RegisterSetTypeStorage>(RegisterSetType::SVE_HEADER) |
+        static_cast<RegisterSetTypeStorage>(RegisterSetType::SVE) |
+        static_cast<RegisterSetTypeStorage>(RegisterSetType::FPR);
+    break;
   case RegisterSetType::ZA_HEADER:
   case RegisterSetType::ZA:
   case RegisterSetType::ZT:
     // In the Linux ptrace ABI, writes that enable ZA or ZT result in
     // both ZA and ZT being enabled.
-    return RegisterSetType::ZA_HEADER | RegisterSetType::ZA |
-           RegisterSetType::ZT;
+    to_invalidate =
+        static_cast<RegisterSetTypeStorage>(RegisterSetType::ZA_HEADER) |
+        static_cast<RegisterSetTypeStorage>(RegisterSetType::ZA) |
+        static_cast<RegisterSetTypeStorage>(RegisterSetType::ZT);
+    break;
   }
+
+  m_validity &= ~to_invalidate;
 }
 
 unsigned int NativeRegisterContextLinux_arm64::GetPtraceSet(
@@ -132,6 +141,8 @@ unsigned int NativeRegisterContextLinux_arm64::GetPtraceSet(
   case RegisterSetType::POE:
     return llvm::ELF::NT_ARM_POE;
   }
+
+  llvm_unreachable("No ptrace set for this RegisterType.");
 }
 
 size_t NativeRegisterContextLinux_arm64::GetSetSize(
@@ -139,7 +150,7 @@ size_t NativeRegisterContextLinux_arm64::GetSetSize(
   switch (set) {
   case RegisterSetType::GPR:
     // Returns sizeof arm64 GPR ptrace buffer, which is different
-    // from GetGPRSize which returns sizeof RegisterInfoPOSIX_arm64::GPR.
+    // from GetGPRSize which returns sizeof RegisterInfo_arm64::GPR.
     return sizeof(m_gpr_arm64);
   case RegisterSetType::FPR:
     return sizeof(m_fpr);
@@ -166,6 +177,8 @@ size_t NativeRegisterContextLinux_arm64::GetSetSize(
   case RegisterSetType::POE:
     return sizeof(m_poe_regs);
   }
+
+  llvm_unreachable("No set size for this RegisterType.");
 }
 
 void *NativeRegisterContextLinux_arm64::GetSetBuffer(
@@ -198,6 +211,8 @@ void *NativeRegisterContextLinux_arm64::GetSetBuffer(
   case RegisterSetType::POE:
     return &m_poe_regs;
   }
+
+  llvm_unreachable("No set buffer for this RegisterType.");
 }
 
 // A NativeRegisterContext is constructed per thread, but all threads' registers
@@ -228,7 +243,7 @@ NativeRegisterContextLinux::CreateHostNativeRegisterContextLinux(
                                           native_thread.GetID(), &regset,
                                           &ioVec, sizeof(sve_header))
             .Success())
-      opt_regsets.Set(RegisterInfoPOSIX_arm64::eRegsetMaskSVE);
+      opt_regsets.Set(RegisterInfo_arm64::eRegsetMaskSVE);
 
     // We may have the Scalable Matrix Extension (SME) which adds a
     // streaming SVE mode. Systems can have SVE and/or SME.
@@ -238,7 +253,7 @@ NativeRegisterContextLinux::CreateHostNativeRegisterContextLinux(
                                           native_thread.GetID(), &regset,
                                           &ioVec, sizeof(sve_header))
             .Success())
-      opt_regsets.Set(RegisterInfoPOSIX_arm64::eRegsetMaskSSVE);
+      opt_regsets.Set(RegisterInfo_arm64::eRegsetMaskSSVE);
 
     sve::user_za_header za_header;
     ioVec.iov_base = &za_header;
@@ -248,7 +263,7 @@ NativeRegisterContextLinux::CreateHostNativeRegisterContextLinux(
                                           native_thread.GetID(), &regset,
                                           &ioVec, sizeof(za_header))
             .Success())
-      opt_regsets.Set(RegisterInfoPOSIX_arm64::eRegsetMaskZA);
+      opt_regsets.Set(RegisterInfo_arm64::eRegsetMaskZA);
 
     // SME's ZT0 is a 512 bit register.
     std::array<uint8_t, 64> zt_reg;
@@ -259,29 +274,29 @@ NativeRegisterContextLinux::CreateHostNativeRegisterContextLinux(
                                           native_thread.GetID(), &regset,
                                           &ioVec, zt_reg.size())
             .Success())
-      opt_regsets.Set(RegisterInfoPOSIX_arm64::eRegsetMaskZT);
+      opt_regsets.Set(RegisterInfo_arm64::eRegsetMaskZT);
 
     NativeProcessLinux &process = native_thread.GetProcess();
 
     std::optional<uint64_t> auxv_at_hwcap =
         process.GetAuxValue(AuxVector::AUXV_AT_HWCAP);
     if (auxv_at_hwcap && (*auxv_at_hwcap & HWCAP_PACA))
-      opt_regsets.Set(RegisterInfoPOSIX_arm64::eRegsetMaskPAuth);
+      opt_regsets.Set(RegisterInfo_arm64::eRegsetMaskPAuth);
 
     std::optional<uint64_t> auxv_at_hwcap2 =
         process.GetAuxValue(AuxVector::AUXV_AT_HWCAP2);
     if (auxv_at_hwcap2) {
       if (*auxv_at_hwcap2 & HWCAP2_MTE)
-        opt_regsets.Set(RegisterInfoPOSIX_arm64::eRegsetMaskMTE);
+        opt_regsets.Set(RegisterInfo_arm64::eRegsetMaskMTE);
       if (*auxv_at_hwcap2 & HWCAP2_FPMR)
-        opt_regsets.Set(RegisterInfoPOSIX_arm64::eRegsetMaskFPMR);
+        opt_regsets.Set(RegisterInfo_arm64::eRegsetMaskFPMR);
       if (*auxv_at_hwcap & HWCAP_GCS)
-        opt_regsets.Set(RegisterInfoPOSIX_arm64::eRegsetMaskGCS);
+        opt_regsets.Set(RegisterInfo_arm64::eRegsetMaskGCS);
       if (*auxv_at_hwcap2 & HWCAP2_POE)
-        opt_regsets.Set(RegisterInfoPOSIX_arm64::eRegsetMaskPOE);
+        opt_regsets.Set(RegisterInfo_arm64::eRegsetMaskPOE);
     }
 
-    opt_regsets.Set(RegisterInfoPOSIX_arm64::eRegsetMaskTLS);
+    opt_regsets.Set(RegisterInfo_arm64::eRegsetMaskTLS);
 
     std::optional<uint64_t> auxv_at_hwcap3 =
         process.GetAuxValue(AuxVector::AUXV_AT_HWCAP3);
@@ -292,7 +307,7 @@ NativeRegisterContextLinux::CreateHostNativeRegisterContextLinux(
                                            auxv_at_hwcap3.value_or(0));
 
     auto register_info_up =
-        std::make_unique<RegisterInfoPOSIX_arm64>(target_arch, opt_regsets);
+        std::make_unique<RegisterInfo_arm64>(target_arch, opt_regsets);
     return std::make_unique<NativeRegisterContextLinux_arm64>(
         target_arch, native_thread, std::move(register_info_up));
   }
@@ -303,13 +318,13 @@ NativeRegisterContextLinux::CreateHostNativeRegisterContextLinux(
 
 llvm::Expected<ArchSpec>
 NativeRegisterContextLinux::DetermineArchitecture(lldb::tid_t tid) {
-  return DetermineArchitectureViaGPR(
-      tid, RegisterInfoPOSIX_arm64::GetGPRSizeStatic());
+  return DetermineArchitectureViaGPR(tid,
+                                     RegisterInfo_arm64::GetGPRSizeStatic());
 }
 
 NativeRegisterContextLinux_arm64::NativeRegisterContextLinux_arm64(
     const ArchSpec &target_arch, NativeThreadProtocol &native_thread,
-    std::unique_ptr<RegisterInfoPOSIX_arm64> register_info_up)
+    std::unique_ptr<RegisterInfo_arm64> register_info_up)
     : NativeRegisterContextRegisterInfo(native_thread,
                                         register_info_up.release()),
       NativeRegisterContextLinux(native_thread) {
@@ -331,9 +346,8 @@ NativeRegisterContextLinux_arm64::NativeRegisterContextLinux_arm64(
     m_sve_state = SVEState::Disabled;
 }
 
-RegisterInfoPOSIX_arm64 &
-NativeRegisterContextLinux_arm64::GetRegisterInfo() const {
-  return static_cast<RegisterInfoPOSIX_arm64 &>(*m_register_info_interface_up);
+RegisterInfo_arm64 &NativeRegisterContextLinux_arm64::GetRegisterInfo() const {
+  return static_cast<RegisterInfo_arm64 &>(*m_register_info_interface_up);
 }
 
 uint32_t NativeRegisterContextLinux_arm64::GetRegisterSetCount() const {
@@ -1495,7 +1509,7 @@ Status NativeRegisterContextLinux_arm64::WriteFPR() {
 }
 
 void NativeRegisterContextLinux_arm64::InvalidateAllRegisters() {
-  m_validity = static_cast<RegisterSetType>(0);
+  m_validity = 0;
 
   // Update SVE and ZA registers in case there is change in configuration.
   ConfigureRegisterContext();
@@ -1940,7 +1954,7 @@ void NativeRegisterContextLinux_arm64::ConfigureRegisterContext() {
 
       // On every stop we configure SVE vector length by calling
       // ConfigureVectorLengthSVE regardless of current SVEState of this thread.
-      uint32_t vq = RegisterInfoPOSIX_arm64::eVectorQuadwordAArch64SVE;
+      uint32_t vq = RegisterInfo_arm64::eVectorQuadwordAArch64SVE;
       if (sve::vl_valid(m_sve_header.vl))
         vq = sve::vq_from_vl(m_sve_header.vl);
 
@@ -1952,7 +1966,7 @@ void NativeRegisterContextLinux_arm64::ConfigureRegisterContext() {
   if (!IsValid(RegisterSetType::ZA_HEADER)) {
     Status error = ReadZAHeader();
     if (error.Success()) {
-      uint32_t vq = RegisterInfoPOSIX_arm64::eVectorQuadwordAArch64SVE;
+      uint32_t vq = RegisterInfo_arm64::eVectorQuadwordAArch64SVE;
       if (sve::vl_valid(m_za_header.vl))
         vq = sve::vq_from_vl(m_za_header.vl);
 

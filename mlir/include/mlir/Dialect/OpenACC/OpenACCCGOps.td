@@ -559,7 +559,8 @@ def OpenACC_GPUAsyncTokenType : Type<
 def OpenACC_ComputeRegionOp
     : OpenACC_Op<"compute_region",
                  [OffloadRegionOpInterface, AffineScope,
-                  RecursiveMemoryEffects,
+                  AutomaticAllocationScope,
+                  HasParallelRegion, RecursiveMemoryEffects,
                   SingleBlockImplicitTerminator<"YieldOp">,
                   IsolatedFromAbove, AttrSizedOperandSegments]> {
   let summary = "Compute region for GPU execution";
@@ -588,6 +589,18 @@ def OpenACC_ComputeRegionOp
     The `origin` attribute records which construct produced this compute
     region (e.g., `"acc.parallel"`, `"acc.kernels"`). This is intended to
     be solely informational.
+
+    The `par_mapping` attribute records how much of the parallel mapping
+    inside the region is fixed by its source:
+
+    - `prescriptive` (default; e.g., `acc.parallel`, `acc.serial`,
+      `acc routine`): parallel levels and launch widths already present are
+      kept. The compiler may add further levels to a loop that already has
+      one (e.g., `vector` on a `gang` loop) and may choose missing widths.
+    - `descriptive` (e.g., `acc.kernels`): parallel levels on loops are hints
+      the compiler may replace.
+    - `explicit`: the parallel levels on a loop are final and the compiler
+      adds nothing to them. It assigns levels only to loops that have none.
 
     Canonicalization may simplify `ins` captures: duplicate `ins` operands
     (same SSA value threaded more than once) are merged by reusing the first
@@ -618,7 +631,9 @@ def OpenACC_ComputeRegionOp
                        Optional<OpenACC_GPUAsyncTokenType>:$stream,
                        StrAttr:$origin,
                        OptionalAttr<FlatSymbolRefAttr>:$kernel_func_name,
-                       OptionalAttr<FlatSymbolRefAttr>:$kernel_module_name);
+                       OptionalAttr<FlatSymbolRefAttr>:$kernel_module_name,
+                       DefaultValuedAttr<OpenACC_ParMappingAttr,
+                         "::mlir::acc::ParMapping::prescriptive">:$par_mapping);
 
   let results = (outs Variadic<AnyType>:$results);
 
@@ -635,7 +650,9 @@ def OpenACC_ComputeRegionOp
     std::optional<mlir::Value> getKnownLaunchArg(
         ::mlir::acc::GPUParallelDimAttr parDim);
 
-    /// Get the known constant launch value for a dimension.
+    /// Get the known constant launch value for a dimension. Returns
+    /// std::nullopt when the value is not a constant or is negative, since a
+    /// negative value leaves the width to be chosen at launch.
     std::optional<uint64_t> getKnownConstantLaunchArg(
         ::mlir::acc::GPUParallelDimAttr parDim);
 
@@ -655,6 +672,10 @@ def OpenACC_ComputeRegionOp
 
     /// Check whether all parallel dimensions have width 1.
     bool isEffectivelySerial();
+
+    /// Check whether the launch covers more than one thread block. A width that
+    /// is not known at compile time is conservatively counted as more than one.
+    bool launchesMultipleBlocks();
 
     /// Get the block argument representing the width for a given dimension.
     ::mlir::BlockArgument parDimToWidth(
@@ -713,8 +734,8 @@ def OpenACC_PredicateRegionOp
     //   !$acc atomic update
     //   !$acc loop vector
     //     !$acc atomic update
-    %w_gang = acc.par_width %cNG {par_dim = #acc.par_dim<block_x>}
-    %w_vector = acc.par_width %cVL {par_dim = #acc.par_dim<thread_x>}
+    %w_gang = acc.par_width %cNG par_dim(#acc.par_dim<block_x>)
+    %w_vector = acc.par_width %cVL par_dim(#acc.par_dim<thread_x>)
     acc.compute_region launch(%ng = %w_gang, %vl = %w_vector)
         ins(%arg_c1 = %c1, %arg_c2 = %c2) : (memref<i32>, memref<i32>) {
       scf.parallel (%i) = (%c1) to (%cN) step (%c1) {

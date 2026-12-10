@@ -32,6 +32,7 @@
 #
 
 --- !mach-o
+IsLittleEndian:  true
 FileHeader:
   magic:      0xFEEDFACF
   cputype:    0x01000007
@@ -79,7 +80,7 @@ LoadCommands:
         reserved2: 0x00000000
         reserved3: 0x00000000
         relocations:
-          - address:         0x30
+          - address:         0x32
             symbolnum:       1
             pcrel:           true
             length:          3
@@ -87,7 +88,7 @@ LoadCommands:
             type:            0
             scattered:       false
             value:           0
-          - address:         0xc2
+          - address:         0xc4
             symbolnum:       1
             pcrel:           true
             length:          3

@@ -10,7 +10,7 @@
 #include "llvm/ADT/SetOperations.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/CodeGen/LiveRegUnits.h"
-#include "llvm/CodeGen/MachineFrameInfo.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
@@ -345,9 +345,18 @@ void ReachingDefInfo::print(raw_ostream &OS) {
   }
 }
 
-bool ReachingDefInfoWrapperPass::runOnMachineFunction(MachineFunction &mf) {
-  RDI.run(mf);
+bool ReachingDefInfoWrapperPass::runOnMachineFunction(MachineFunction &MF) {
+  RDI.releaseMemory();
+  PendingMF = &MF;
   return false;
+}
+
+ReachingDefInfo &ReachingDefInfoWrapperPass::getRDI() {
+  if (PendingMF) {
+    RDI.run(*PendingMF);
+    PendingMF = nullptr;
+  }
+  return RDI;
 }
 
 void ReachingDefInfo::releaseMemory() {
@@ -357,6 +366,7 @@ void ReachingDefInfo::releaseMemory() {
   MBBFrameObjsReachingDefs.clear();
   InstIds.clear();
   LiveRegs.clear();
+  TraversedMBBOrder.clear();
 }
 
 void ReachingDefInfo::reset() {
@@ -367,8 +377,6 @@ void ReachingDefInfo::reset() {
 
 void ReachingDefInfo::init() {
   NumRegUnits = TRI->getNumRegUnits();
-  NumStackObjects = MF->getFrameInfo().getNumObjects();
-  ObjectIndexBegin = MF->getFrameInfo().getObjectIndexBegin();
   MBBReachingDefs.init(MF->getNumBlockIDs());
   // Initialize the MBBOutRegsInfos
   MBBOutRegsInfos.resize(MF->getNumBlockIDs());
@@ -397,7 +405,7 @@ void ReachingDefInfo::traverse() {
 }
 
 int ReachingDefInfo::getReachingDef(MachineInstr *MI, Register Reg) const {
-  assert(InstIds.count(MI) && "Unexpected machine instuction.");
+  assert(InstIds.count(MI) && "Unexpected machine instruction.");
   int InstId = InstIds.lookup(MI);
   int DefRes = ReachingDefDefaultVal;
   unsigned MBBNumber = MI->getParent()->getNumber();
@@ -470,7 +478,7 @@ MachineInstr *ReachingDefInfo::getInstFromId(MachineBasicBlock *MBB,
 }
 
 int ReachingDefInfo::getClearance(MachineInstr *MI, Register Reg) const {
-  assert(InstIds.count(MI) && "Unexpected machine instuction.");
+  assert(InstIds.count(MI) && "Unexpected machine instruction.");
   return InstIds.lookup(MI) - getReachingDef(MI, Reg);
 }
 

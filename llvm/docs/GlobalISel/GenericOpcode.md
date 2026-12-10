@@ -321,6 +321,18 @@ return bits [2N-1:N]. The destination and both sources have the same type.
 %dst:_(s32) = G_CLMULH %src0:_(s32), %src1:_(s32)
 ```
 
+### G_CLMULR
+
+Perform reversed carry-less multiplication.
+For N-bit operands, compute the 2N-bit polynomial product over GF(2) and
+return bits [2N-2:N-1]. Equivalent to
+`bitreverse(clmul(bitreverse(x), bitreverse(y)))`.
+The destination and both sources have the same type.
+
+```none
+%dst:_(s32) = G_CLMULR %src0:_(s32), %src1:_(s32)
+```
+
 ### G_SDIVREM, G_UDIVREM
 
 Perform integer division and remainder thereby producing two results.
@@ -431,6 +443,15 @@ normal input. Also produce a carry output in addition to the normal result.
 
 ```none
 %4:_(s32), %5:_(s1) = G_UADDE %0, %1, %3:_(s1)
+```
+
+### G_UMULL, G_SMULL
+
+Multiply two numbers at twice the incoming bit width (unsigned or signed).
+
+```none
+  %2:_(s64) = G_SMULL %0:_(s32), %1
+  %2:_(s64) = G_UMULL %0:_(s32), %1
 ```
 
 ### G_UMULH, G_SMULH

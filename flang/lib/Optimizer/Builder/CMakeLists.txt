@@ -1,6 +1,3 @@
-get_property(dialect_libs GLOBAL PROPERTY MLIR_DIALECT_LIBS)
-get_property(extension_libs GLOBAL PROPERTY MLIR_EXTENSION_LIBS)
-
 add_flang_library(FIRBuilder
   BoxValue.cpp
   Character.cpp
@@ -22,7 +19,6 @@ add_flang_library(FIRBuilder
   Runtime/Character.cpp
   Runtime/Command.cpp
   Runtime/CUDA/Descriptor.cpp
-  Runtime/CUDA/Support.cpp
   Runtime/Derived.cpp
   Runtime/EnvironmentDefaults.cpp
   Runtime/Exceptions.cpp
@@ -40,13 +36,6 @@ add_flang_library(FIRBuilder
   Runtime/Transformational.cpp
   TemporaryStorage.cpp
 
-  DEPENDS
-  CUFAttrs
-  CUFDialect
-  FIRDialect
-  HLFIRDialect
-  MIFDialect
-
   LINK_LIBS
   CUFAttrs
   CUFDialect
@@ -58,11 +47,21 @@ add_flang_library(FIRBuilder
   HLFIRDialect
   MIFDialect
 
-  MLIR_DEPS
-  ${dialect_libs}
-  ${extension_libs}
+  LINK_COMPONENTS
+  FrontendOpenACC
 
   MLIR_LIBS
-  ${dialect_libs}
-  ${extension_libs}
+  MLIRTransformUtils
+  MLIRArithDialect
+  MLIRComplexDialect
+  MLIRFuncDialect
+  MLIRGPUDialect
+  MLIRIndexDialect
+  MLIRLLVMDialect
+  MLIRMathDialect
+  MLIRNVVMDialect
+  MLIROpenACCDialect
+  MLIROpenMPDialect
+  MLIRSCFDialect
+  MLIRVectorDialect
 )
