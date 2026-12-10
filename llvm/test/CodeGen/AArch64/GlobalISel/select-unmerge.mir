@@ -437,6 +437,82 @@ body:             |
     RET_ReallyLR implicit $x0, implicit $x1
 ...
 ---
+name:            test_4xi32_fpr_to_gpr
+alignment:       4
+legalized:       true
+regBankSelected: true
+body:             |
+  bb.1:
+    liveins: $q0
+    ; CHECK-LABEL: name: test_4xi32_fpr_to_gpr
+    ; CHECK: liveins: $q0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:fpr128 = COPY $q0
+    ; CHECK-NEXT: [[UMOVvi32_:%[0-9]+]]:gpr32 = UMOVvi32 [[COPY]], 0
+    ; CHECK-NEXT: [[UMOVvi32_1:%[0-9]+]]:gpr32 = UMOVvi32 [[COPY]], 1
+    ; CHECK-NEXT: [[UMOVvi32_2:%[0-9]+]]:gpr32 = UMOVvi32 [[COPY]], 2
+    ; CHECK-NEXT: [[UMOVvi32_3:%[0-9]+]]:gpr32 = UMOVvi32 [[COPY]], 3
+    ; CHECK-NEXT: $w0 = COPY [[UMOVvi32_]]
+    ; CHECK-NEXT: $w1 = COPY [[UMOVvi32_1]]
+    ; CHECK-NEXT: $w2 = COPY [[UMOVvi32_2]]
+    ; CHECK-NEXT: $w3 = COPY [[UMOVvi32_3]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0, implicit $w1, implicit $w2, implicit $w3
+    %0:fpr(<4 x i32>) = COPY $q0
+    %1:gpr(i32), %2:gpr(i32), %3:gpr(i32), %4:gpr(i32) = G_UNMERGE_VALUES %0(<4 x i32>)
+    $w0 = COPY %1(i32)
+    $w1 = COPY %2(i32)
+    $w2 = COPY %3(i32)
+    $w3 = COPY %4(i32)
+    RET_ReallyLR implicit $w0, implicit $w1, implicit $w2, implicit $w3
+...
+---
+name:            test_4xi8_fpr_to_gpr
+alignment:       4
+legalized:       true
+regBankSelected: true
+body:             |
+  bb.1:
+    liveins: $w0
+    ; CHECK-LABEL: name: test_4xi8_fpr_to_gpr
+    ; CHECK: liveins: $w0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr32all = COPY $w0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:fpr32 = COPY [[COPY]]
+    ; CHECK-NEXT: [[DEF:%[0-9]+]]:fpr128 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[INSERT_SUBREG:%[0-9]+]]:fpr128 = INSERT_SUBREG [[DEF]], [[COPY1]], %subreg.ssub
+    ; CHECK-NEXT: [[DEF1:%[0-9]+]]:fpr128 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[INSERT_SUBREG1:%[0-9]+]]:fpr128 = INSERT_SUBREG [[DEF1]], [[COPY1]], %subreg.ssub
+    ; CHECK-NEXT: [[DEF2:%[0-9]+]]:fpr128 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[INSERT_SUBREG2:%[0-9]+]]:fpr128 = INSERT_SUBREG [[DEF2]], [[COPY1]], %subreg.ssub
+    ; CHECK-NEXT: [[DEF3:%[0-9]+]]:fpr128 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[INSERT_SUBREG3:%[0-9]+]]:fpr128 = INSERT_SUBREG [[DEF3]], [[COPY1]], %subreg.ssub
+    ; CHECK-NEXT: [[UMOVvi8_:%[0-9]+]]:gpr32 = UMOVvi8 [[INSERT_SUBREG]], 0
+    ; CHECK-NEXT: [[UMOVvi8_1:%[0-9]+]]:gpr32 = UMOVvi8 [[INSERT_SUBREG1]], 1
+    ; CHECK-NEXT: [[UMOVvi8_2:%[0-9]+]]:gpr32 = UMOVvi8 [[INSERT_SUBREG2]], 2
+    ; CHECK-NEXT: [[UMOVvi8_3:%[0-9]+]]:gpr32 = UMOVvi8 [[INSERT_SUBREG3]], 3
+    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:gpr32all = COPY [[UMOVvi8_]]
+    ; CHECK-NEXT: [[COPY3:%[0-9]+]]:gpr32all = COPY [[UMOVvi8_1]]
+    ; CHECK-NEXT: [[COPY4:%[0-9]+]]:gpr32all = COPY [[UMOVvi8_2]]
+    ; CHECK-NEXT: [[COPY5:%[0-9]+]]:gpr32all = COPY [[UMOVvi8_3]]
+    ; CHECK-NEXT: $w0 = COPY [[COPY2]]
+    ; CHECK-NEXT: $w1 = COPY [[COPY3]]
+    ; CHECK-NEXT: $w2 = COPY [[COPY4]]
+    ; CHECK-NEXT: $w3 = COPY [[COPY5]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0, implicit $w1, implicit $w2, implicit $w3
+    %0:gpr(i32) = COPY $w0
+    %1:fpr(<4 x i8>) = G_BITCAST %0:gpr(i32)
+    %2:gpr(i8), %3:gpr(i8), %4:gpr(i8), %5:gpr(i8) = G_UNMERGE_VALUES %1(<4 x i8>)
+    %6:gpr(i32) = G_ANYEXT %2
+    %7:gpr(i32) = G_ANYEXT %3
+    %8:gpr(i32) = G_ANYEXT %4
+    %9:gpr(i32) = G_ANYEXT %5
+    $w0 = COPY %6(i32)
+    $w1 = COPY %7(i32)
+    $w2 = COPY %8(i32)
+    $w3 = COPY %9(i32)
+    RET_ReallyLR implicit $w0, implicit $w1, implicit $w2, implicit $w3
+...
+---
 name:            test_s32_to_2s16_unmerge
 alignment:       4
 legalized:       true
@@ -555,4 +631,126 @@ body:             |
     $b2 = COPY %3(i8)
     $b3 = COPY %4(i8)
     RET_ReallyLR implicit $b0, implicit $b1, implicit $b2, implicit $b3
+...
+---
+name:            test_v2s32_to_4s16_unmerge
+legalized:       true
+regBankSelected: true
+body:             |
+  bb.1:
+    liveins: $d0
+    ; CHECK-LABEL: name: test_v2s32_to_4s16_unmerge
+    ; CHECK: liveins: $d0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:fpr64 = COPY $d0
+    ; CHECK-NEXT: [[DEF:%[0-9]+]]:fpr128 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[INSERT_SUBREG:%[0-9]+]]:fpr128 = INSERT_SUBREG [[DEF]], [[COPY]], %subreg.dsub
+    ; CHECK-NEXT: [[DEF1:%[0-9]+]]:fpr128 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[INSERT_SUBREG1:%[0-9]+]]:fpr128 = INSERT_SUBREG [[DEF1]], [[COPY]], %subreg.dsub
+    ; CHECK-NEXT: [[DEF2:%[0-9]+]]:fpr128 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[INSERT_SUBREG2:%[0-9]+]]:fpr128 = INSERT_SUBREG [[DEF2]], [[COPY]], %subreg.dsub
+    ; CHECK-NEXT: [[DEF3:%[0-9]+]]:fpr128 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[INSERT_SUBREG3:%[0-9]+]]:fpr128 = INSERT_SUBREG [[DEF3]], [[COPY]], %subreg.dsub
+    ; CHECK-NEXT: [[UMOVvi16_:%[0-9]+]]:gpr32 = UMOVvi16 [[INSERT_SUBREG]], 0
+    ; CHECK-NEXT: [[UMOVvi16_1:%[0-9]+]]:gpr32 = UMOVvi16 [[INSERT_SUBREG1]], 1
+    ; CHECK-NEXT: [[UMOVvi16_2:%[0-9]+]]:gpr32 = UMOVvi16 [[INSERT_SUBREG2]], 2
+    ; CHECK-NEXT: [[UMOVvi16_3:%[0-9]+]]:gpr32 = UMOVvi16 [[INSERT_SUBREG3]], 3
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr32all = COPY [[UMOVvi16_]]
+    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:gpr32all = COPY [[UMOVvi16_1]]
+    ; CHECK-NEXT: [[COPY3:%[0-9]+]]:gpr32all = COPY [[UMOVvi16_2]]
+    ; CHECK-NEXT: [[COPY4:%[0-9]+]]:gpr32all = COPY [[UMOVvi16_3]]
+    ; CHECK-NEXT: $w0 = COPY [[COPY1]]
+    ; CHECK-NEXT: $w1 = COPY [[COPY2]]
+    ; CHECK-NEXT: $w2 = COPY [[COPY3]]
+    ; CHECK-NEXT: $w3 = COPY [[COPY4]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0, implicit $w1, implicit $w2, implicit $w3
+    %0:fpr(<2 x i32>) = COPY $d0
+    %1:gpr(i16), %2:gpr(i16), %3:gpr(i16), %4:gpr(i16) = G_UNMERGE_VALUES %0(<2 x i32>)
+    %5:gpr(i32) = G_ANYEXT %1
+    %6:gpr(i32) = G_ANYEXT %2
+    %7:gpr(i32) = G_ANYEXT %3
+    %8:gpr(i32) = G_ANYEXT %4
+    $w0 = COPY %5
+    $w1 = COPY %6
+    $w2 = COPY %7
+    $w3 = COPY %8
+    RET_ReallyLR implicit $w0, implicit $w1, implicit $w2, implicit $w3
+...
+---
+name:            test_v8s8_to_4s16_unmerge
+legalized:       true
+regBankSelected: true
+body:             |
+  bb.1:
+    liveins: $d0
+    ; CHECK-LABEL: name: test_v8s8_to_4s16_unmerge
+    ; CHECK: liveins: $d0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:fpr64 = COPY $d0
+    ; CHECK-NEXT: [[DEF:%[0-9]+]]:fpr128 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[INSERT_SUBREG:%[0-9]+]]:fpr128 = INSERT_SUBREG [[DEF]], [[COPY]], %subreg.dsub
+    ; CHECK-NEXT: [[DEF1:%[0-9]+]]:fpr128 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[INSERT_SUBREG1:%[0-9]+]]:fpr128 = INSERT_SUBREG [[DEF1]], [[COPY]], %subreg.dsub
+    ; CHECK-NEXT: [[DEF2:%[0-9]+]]:fpr128 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[INSERT_SUBREG2:%[0-9]+]]:fpr128 = INSERT_SUBREG [[DEF2]], [[COPY]], %subreg.dsub
+    ; CHECK-NEXT: [[DEF3:%[0-9]+]]:fpr128 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[INSERT_SUBREG3:%[0-9]+]]:fpr128 = INSERT_SUBREG [[DEF3]], [[COPY]], %subreg.dsub
+    ; CHECK-NEXT: [[UMOVvi16_:%[0-9]+]]:gpr32 = UMOVvi16 [[INSERT_SUBREG]], 0
+    ; CHECK-NEXT: [[UMOVvi16_1:%[0-9]+]]:gpr32 = UMOVvi16 [[INSERT_SUBREG1]], 1
+    ; CHECK-NEXT: [[UMOVvi16_2:%[0-9]+]]:gpr32 = UMOVvi16 [[INSERT_SUBREG2]], 2
+    ; CHECK-NEXT: [[UMOVvi16_3:%[0-9]+]]:gpr32 = UMOVvi16 [[INSERT_SUBREG3]], 3
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr32all = COPY [[UMOVvi16_]]
+    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:gpr32all = COPY [[UMOVvi16_1]]
+    ; CHECK-NEXT: [[COPY3:%[0-9]+]]:gpr32all = COPY [[UMOVvi16_2]]
+    ; CHECK-NEXT: [[COPY4:%[0-9]+]]:gpr32all = COPY [[UMOVvi16_3]]
+    ; CHECK-NEXT: $w0 = COPY [[COPY1]]
+    ; CHECK-NEXT: $w1 = COPY [[COPY2]]
+    ; CHECK-NEXT: $w2 = COPY [[COPY3]]
+    ; CHECK-NEXT: $w3 = COPY [[COPY4]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0, implicit $w1, implicit $w2, implicit $w3
+    %0:fpr(<8 x i8>) = COPY $d0
+    %1:gpr(i16), %2:gpr(i16), %3:gpr(i16), %4:gpr(i16) = G_UNMERGE_VALUES %0(<8 x i8>)
+    %5:gpr(i32) = G_ANYEXT %1
+    %6:gpr(i32) = G_ANYEXT %2
+    %7:gpr(i32) = G_ANYEXT %3
+    %8:gpr(i32) = G_ANYEXT %4
+    $w0 = COPY %5
+    $w1 = COPY %6
+    $w2 = COPY %7
+    $w3 = COPY %8
+    RET_ReallyLR implicit $w0, implicit $w1, implicit $w2, implicit $w3
+...
+---
+name:            test_v2s32_to_4s16_fpr_unmerge
+legalized:       true
+regBankSelected: true
+body:             |
+  bb.1:
+    liveins: $d0
+    ; CHECK-LABEL: name: test_v2s32_to_4s16_fpr_unmerge
+    ; CHECK: liveins: $d0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:fpr64 = COPY $d0
+    ; CHECK-NEXT: [[DEF:%[0-9]+]]:fpr128 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[INSERT_SUBREG:%[0-9]+]]:fpr128 = INSERT_SUBREG [[DEF]], [[COPY]], %subreg.dsub
+    ; CHECK-NEXT: [[DEF1:%[0-9]+]]:fpr128 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[INSERT_SUBREG1:%[0-9]+]]:fpr128 = INSERT_SUBREG [[DEF1]], [[COPY]], %subreg.dsub
+    ; CHECK-NEXT: [[DEF2:%[0-9]+]]:fpr128 = IMPLICIT_DEF
+    ; CHECK-NEXT: [[INSERT_SUBREG2:%[0-9]+]]:fpr128 = INSERT_SUBREG [[DEF2]], [[COPY]], %subreg.dsub
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:fpr16 = COPY [[INSERT_SUBREG]].hsub
+    ; CHECK-NEXT: [[DUPi16_:%[0-9]+]]:fpr16 = DUPi16 [[INSERT_SUBREG]], 1
+    ; CHECK-NEXT: [[DUPi16_1:%[0-9]+]]:fpr16 = DUPi16 [[INSERT_SUBREG1]], 2
+    ; CHECK-NEXT: [[DUPi16_2:%[0-9]+]]:fpr16 = DUPi16 [[INSERT_SUBREG2]], 3
+    ; CHECK-NEXT: $h0 = COPY [[COPY1]]
+    ; CHECK-NEXT: $h1 = COPY [[DUPi16_]]
+    ; CHECK-NEXT: $h2 = COPY [[DUPi16_1]]
+    ; CHECK-NEXT: $h3 = COPY [[DUPi16_2]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $h0, implicit $h1, implicit $h2, implicit $h3
+    %0:fpr(<2 x i32>) = COPY $d0
+    %1:fpr(i16), %2:fpr(i16), %3:fpr(i16), %4:fpr(i16) = G_UNMERGE_VALUES %0(<2 x i32>)
+    $h0 = COPY %1
+    $h1 = COPY %2
+    $h2 = COPY %3
+    $h3 = COPY %4
+    RET_ReallyLR implicit $h0, implicit $h1, implicit $h2, implicit $h3
 ...
