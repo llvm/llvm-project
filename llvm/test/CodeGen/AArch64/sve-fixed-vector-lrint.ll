@@ -7,15 +7,13 @@
 define <1 x iXLen> @lrint_v1f16(<1 x half> %x) nounwind {
 ; CHECK-i32-LABEL: lrint_v1f16:
 ; CHECK-i32:       // %bb.0:
-; CHECK-i32-NEXT:    frintx h0, h0
-; CHECK-i32-NEXT:    fcvtzs w8, h0
+; CHECK-i32-NEXT:    fcvtns w8, h0
 ; CHECK-i32-NEXT:    fmov s0, w8
 ; CHECK-i32-NEXT:    ret
 ;
 ; CHECK-i64-LABEL: lrint_v1f16:
 ; CHECK-i64:       // %bb.0:
-; CHECK-i64-NEXT:    frintx h0, h0
-; CHECK-i64-NEXT:    fcvtzs x8, h0
+; CHECK-i64-NEXT:    fcvtns x8, h0
 ; CHECK-i64-NEXT:    fmov d0, x8
 ; CHECK-i64-NEXT:    ret
   %a = call <1 x iXLen> @llvm.lrint.v1iXLen.v1f16(<1 x half> %x)
@@ -28,10 +26,8 @@ define <2 x iXLen> @lrint_v2f16(<2 x half> %x) nounwind {
 ; CHECK-i32:       // %bb.0:
 ; CHECK-i32-NEXT:    // kill: def $d0 killed $d0 def $q0
 ; CHECK-i32-NEXT:    mov h1, v0.h[1]
-; CHECK-i32-NEXT:    frintx h0, h0
-; CHECK-i32-NEXT:    frintx h1, h1
-; CHECK-i32-NEXT:    fcvtzs w8, h0
-; CHECK-i32-NEXT:    fcvtzs w9, h1
+; CHECK-i32-NEXT:    fcvtns w8, h0
+; CHECK-i32-NEXT:    fcvtns w9, h1
 ; CHECK-i32-NEXT:    fmov s0, w8
 ; CHECK-i32-NEXT:    mov v0.s[1], w9
 ; CHECK-i32-NEXT:    // kill: def $d0 killed $d0 killed $q0
@@ -41,10 +37,8 @@ define <2 x iXLen> @lrint_v2f16(<2 x half> %x) nounwind {
 ; CHECK-i64:       // %bb.0:
 ; CHECK-i64-NEXT:    // kill: def $d0 killed $d0 def $q0
 ; CHECK-i64-NEXT:    mov h1, v0.h[1]
-; CHECK-i64-NEXT:    frintx h0, h0
-; CHECK-i64-NEXT:    frintx h1, h1
-; CHECK-i64-NEXT:    fcvtzs x8, h0
-; CHECK-i64-NEXT:    fcvtzs x9, h1
+; CHECK-i64-NEXT:    fcvtns x8, h0
+; CHECK-i64-NEXT:    fcvtns x9, h1
 ; CHECK-i64-NEXT:    fmov d0, x8
 ; CHECK-i64-NEXT:    mov v0.d[1], x9
 ; CHECK-i64-NEXT:    ret
@@ -290,8 +284,7 @@ define <1 x iXLen> @lrint_v1f32(<1 x float> %x) nounwind {
 ; CHECK-i64-LABEL: lrint_v1f32:
 ; CHECK-i64:       // %bb.0:
 ; CHECK-i64-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-i64-NEXT:    frintx s0, s0
-; CHECK-i64-NEXT:    fcvtzs x8, s0
+; CHECK-i64-NEXT:    fcvtns x8, s0
 ; CHECK-i64-NEXT:    fmov d0, x8
 ; CHECK-i64-NEXT:    ret
   %a = call <1 x iXLen> @llvm.lrint.v1iXLen.v1f32(<1 x float> %x)
@@ -538,8 +531,7 @@ declare <32 x iXLen> @llvm.lrint.v32iXLen.v32f32(<32 x float>)
 define <1 x iXLen> @lrint_v1f64(<1 x double> %x) nounwind {
 ; CHECK-i32-LABEL: lrint_v1f64:
 ; CHECK-i32:       // %bb.0:
-; CHECK-i32-NEXT:    frintx d0, d0
-; CHECK-i32-NEXT:    fcvtzs w8, d0
+; CHECK-i32-NEXT:    fcvtns w8, d0
 ; CHECK-i32-NEXT:    fmov s0, w8
 ; CHECK-i32-NEXT:    ret
 ;

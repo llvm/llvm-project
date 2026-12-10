@@ -5979,25 +5979,46 @@ def : Pat<(v1f64 (int_aarch64_neon_frint64x (v1f64 FPR64:$Rn))),
 // not an integer the inexact exception will happen in the FRINTX but not then
 // in the FCVTZS as the output of FRINTX is an integer).
 let Predicates = [HasFullFP16] in {
-  def : Pat<(i32 (any_lrint f16:$Rn)),
+  def : Pat<(i32 (strict_lrint f16:$Rn)),
             (FCVTZSUWHr (FRINTXHr f16:$Rn))>;
-  def : Pat<(i64 (any_lrint f16:$Rn)),
+  def : Pat<(i64 (strict_lrint f16:$Rn)),
             (FCVTZSUXHr (FRINTXHr f16:$Rn))>;
-  def : Pat<(i64 (any_llrint f16:$Rn)),
+  def : Pat<(i64 (strict_llrint f16:$Rn)),
             (FCVTZSUXHr (FRINTXHr f16:$Rn))>;
 }
-def : Pat<(i32 (any_lrint f32:$Rn)),
+def : Pat<(i32 (strict_lrint f32:$Rn)),
           (FCVTZSUWSr (FRINTXSr f32:$Rn))>;
-def : Pat<(i32 (any_lrint f64:$Rn)),
+def : Pat<(i32 (strict_lrint f64:$Rn)),
           (FCVTZSUWDr (FRINTXDr f64:$Rn))>;
-def : Pat<(i64 (any_lrint f32:$Rn)),
+def : Pat<(i64 (strict_lrint f32:$Rn)),
           (FCVTZSUXSr (FRINTXSr f32:$Rn))>;
-def : Pat<(i64 (any_lrint f64:$Rn)),
+def : Pat<(i64 (strict_lrint f64:$Rn)),
           (FCVTZSUXDr (FRINTXDr f64:$Rn))>;
-def : Pat<(i64 (any_llrint f32:$Rn)),
+def : Pat<(i64 (strict_llrint f32:$Rn)),
           (FCVTZSUXSr (FRINTXSr f32:$Rn))>;
-def : Pat<(i64 (any_llrint f64:$Rn)),
+def : Pat<(i64 (strict_llrint f64:$Rn)),
           (FCVTZSUXDr (FRINTXDr f64:$Rn))>;
+
+let Predicates = [HasFullFP16] in {
+  def : Pat<(i32 (lrint f16:$Rn)),
+            (FCVTNSUWHr f16:$Rn)>;
+  def : Pat<(i64 (lrint f16:$Rn)),
+            (FCVTNSUXHr f16:$Rn)>;
+  def : Pat<(i64 (llrint f16:$Rn)),
+            (FCVTNSUXHr f16:$Rn)>;
+}
+def : Pat<(i32 (lrint f32:$Rn)),
+          (FCVTNSUWSr f32:$Rn)>;
+def : Pat<(i32 (lrint f64:$Rn)),
+          (FCVTNSUWDr f64:$Rn)>;
+def : Pat<(i64 (lrint f32:$Rn)),
+          (FCVTNSUXSr f32:$Rn)>;
+def : Pat<(i64 (lrint f64:$Rn)),
+          (FCVTNSUXDr f64:$Rn)>;
+def : Pat<(i64 (llrint f32:$Rn)),
+          (FCVTNSUXSr f32:$Rn)>;
+def : Pat<(i64 (llrint f64:$Rn)),
+          (FCVTNSUXDr f64:$Rn)>;
 
 let Predicates = [HasFullFP16] in {
   def : Pat<(bf16 (fabs (bf16 FPR16:$Rn))),
