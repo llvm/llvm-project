@@ -12,7 +12,7 @@
 
 module attributes {gpu.container_module} {
   // CHECK-LABEL: LLVM IR for module: "kernels"
-  // ISA: gpu.binary @kernels [#gpu.object<#xevm.target, properties = {O = 2 : i32, jit_options = "-ze-opt-large-register-file"}, assembly =
+  // ISA: gpu.binary @kernels [#gpu.object<#xevm.target, properties = {O = 2 : i32, jit_options = "-ze-opt-large-register-file"}, assembly = "{{.*}}SPV_EXT_shader_atomic_float_add
   gpu.module @kernels [#xevm.target] {
     // CHECK: define spir_kernel void @kernel1() !intel_reqd_sub_group_size ![[SG:[0-9]+]] {
     llvm.func spir_kernelcc @kernel1() attributes {gpu.kernel} {
@@ -24,6 +24,11 @@ module attributes {gpu.container_module} {
     }
     // CHECK: define spir_func void @helper() {
     llvm.func spir_funccc @helper() {
+      llvm.return
+    }
+    // CHECK: define spir_kernel void @atomic_fadd(ptr addrspace(1) %[[#]], float %[[#]]) !intel_reqd_sub_group_size ![[SG]] {
+    llvm.func spir_kernelcc @atomic_fadd(%ptr: !llvm.ptr<1>, %val: f32) attributes {gpu.kernel} {
+      %0 = llvm.atomicrmw fadd %ptr, %val monotonic : !llvm.ptr<1>, f32
       llvm.return
     }
   }
