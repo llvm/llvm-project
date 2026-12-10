@@ -685,6 +685,27 @@ public:
   }
 };
 
+/// Inlines the op wrapped by SPIR-V SpecConstantOperationOp, which is then
+/// converted by its own pattern.
+class SpecConstantOperationPattern
+    : public SPIRVToLLVMConversion<spirv::SpecConstantOperationOp> {
+public:
+  using SPIRVToLLVMConversion<
+      spirv::SpecConstantOperationOp>::SPIRVToLLVMConversion;
+
+  LogicalResult
+  matchAndRewrite(spirv::SpecConstantOperationOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Block &body = op.getBody().front();
+    auto yieldOp = cast<spirv::YieldOp>(body.getTerminator());
+    Value result = yieldOp.getOperand();
+    rewriter.eraseOp(yieldOp);
+    rewriter.inlineBlockBefore(&body, op);
+    rewriter.replaceOp(op, result);
+    return success();
+  }
+};
+
 class BitFieldSExtractPattern
     : public SPIRVToLLVMConversion<spirv::BitFieldSExtractOp> {
 public:
@@ -834,8 +855,8 @@ public:
     }
 
     rewriter.replaceOpWithNewOp<LLVM::CondBrOp>(
-        op, op.getCondition(), op.getTrueBlockArguments(),
-        op.getFalseBlockArguments(), branchWeights, op.getTrueBlock(),
+        op, adaptor.getCondition(), adaptor.getTrueTargetOperands(),
+        adaptor.getFalseTargetOperands(), branchWeights, op.getTrueBlock(),
         op.getFalseBlock());
     return success();
   }
@@ -2900,25 +2921,20 @@ public:
       newFuncOp.setMemoryEffectsAttr(LLVM::MemoryEffectsAttr::get(
           funcOp.getContext(), info, info, info, info, info, info));
     };
-    switch (funcOp.getFunctionControl()) {
-    case spirv::FunctionControl::Inline:
-      newFuncOp.setAlwaysInline(true);
-      break;
-    case spirv::FunctionControl::DontInline:
-      newFuncOp.setNoInline(true);
-      break;
-    case spirv::FunctionControl::Pure:
-      setMemoryEffects(LLVM::ModRefInfo::Ref);
-      break;
-    case spirv::FunctionControl::Const:
-      setMemoryEffects(LLVM::ModRefInfo::NoModRef);
-      break;
-
-    // Default: if `spirv::FunctionControl::None`, then no attributes are
-    // needed.
-    default:
-      break;
+    spirv::FunctionControl control = funcOp.getFunctionControl();
+    bool isInline =
+        spirv::bitEnumContainsAny(control, spirv::FunctionControl::Inline);
+    bool isDontInline =
+        spirv::bitEnumContainsAny(control, spirv::FunctionControl::DontInline);
+    // LLVM rejects alwaysinline together with noinline.
+    if (isInline != isDontInline) {
+      newFuncOp.setAlwaysInline(isInline);
+      newFuncOp.setNoInline(isDontInline);
     }
+    if (spirv::bitEnumContainsAny(control, spirv::FunctionControl::Const))
+      setMemoryEffects(LLVM::ModRefInfo::NoModRef);
+    else if (spirv::bitEnumContainsAny(control, spirv::FunctionControl::Pure))
+      setMemoryEffects(LLVM::ModRefInfo::Ref);
 
     rewriter.inlineRegionBefore(funcOp.getBody(), newFuncOp.getBody(),
                                 newFuncOp.end());
@@ -3151,7 +3167,8 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
 
   // Constant op
   patterns.add<ConstantCompositePattern, ConstantNullPattern,
-               ConstantScalarAndVectorPattern>(ctx, typeConverter);
+               ConstantScalarAndVectorPattern, SpecConstantOperationPattern>(
+      ctx, typeConverter);
 
   // Control Flow ops
   patterns
