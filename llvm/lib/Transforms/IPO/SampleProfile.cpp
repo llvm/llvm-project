@@ -637,7 +637,10 @@ FunctionSamples *SampleProfileLoader::prepareCoroutineSamples(Function &F) {
   // First merge the whole .ramp profile: its entry count, its name, and its
   // own samples. The entry count must come from .ramp, because the entry count
   // of .resume counts the suspend and resume dispatches, not the calls of the
-  // coroutine. The loop below adds only the body samples of .resume.
+  // coroutine. The loops below add the body and inlined callsite samples of
+  // .resume.
+  // FIXME: Preserve the .resume entry count (and other split clone counts) and
+  // apply them after CoroSplit creates the split functions.
   if (CoroRampSamples) {
     Merged.merge(*CoroRampSamples, 1);
   } else {
@@ -661,21 +664,15 @@ FunctionSamples *SampleProfileLoader::prepareCoroutineSamples(Function &F) {
     // the number of resumes, not the number of calls.
     if (Loc.LineOffset == 0 && Loc.Discriminator == 0)
       continue;
-    // Skip a record that has 0 samples and no call targets. .resume has a
-    // copy of the code after each suspend point. If the coroutine never
-    // suspends at a point, the copy of the code after it gets 0 samples. The
-    // pre-split function also runs this code when co_await does not suspend.
-    // If the merged profile keeps the record, this code becomes Known-Zero.
-    if (Rec.getSamples() == 0 && Rec.getCallTargetSum() == 0)
+    Merged.addSampleRecord(Loc, Rec, 1);
+  }
+
+  for (const auto &[Loc, CSMap] : CoroResumeSamples->getCallsiteSamples()) {
+    if (Loc.LineOffset == 0 && Loc.Discriminator == 0)
       continue;
-    if (Rec.getSamples() > 0)
-      Merged.addBodySamples(Loc.LineOffset, Loc.Discriminator,
-                            Rec.getSamples());
-    for (const auto &[Target, Count] : Rec.getCallTargets()) {
-      if (Count > 0)
-        Merged.addCalledTargetSamples(Loc.LineOffset, Loc.Discriminator, Target,
-                                      Count);
-    }
+    FunctionSamplesMap &MergedCSMap = Merged.functionSamplesAt(Loc);
+    for (const auto &[CalleeName, CalleeFS] : CSMap)
+      MergedCSMap[CalleeName].merge(CalleeFS, 1);
   }
 
   Merged.updateTotalSamples();
