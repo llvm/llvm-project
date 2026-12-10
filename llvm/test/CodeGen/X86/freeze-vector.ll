@@ -1114,4 +1114,29 @@ define void @freeze_dynamic_insertelement_chain_wide_vector(ptr %vp, i32 %x, i32
   ret void
 }
 
+define <16 x i8> @freeze_demanded_elts_packus(ptr %p, <8 x i16> %a, <8 x i16> %b) nounwind {
+; X86-LABEL: freeze_demanded_elts_packus:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    vmovdqa (%eax), %xmm2
+; X86-NEXT:    vpaddw %xmm1, %xmm0, %xmm0
+; X86-NEXT:    vpackuswb %xmm0, %xmm2, %xmm0
+; X86-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[0,1,0,1]
+; X86-NEXT:    retl
+;
+; X64-LABEL: freeze_demanded_elts_packus:
+; X64:       # %bb.0:
+; X64-NEXT:    vmovdqa (%rdi), %xmm2
+; X64-NEXT:    vpaddw %xmm1, %xmm0, %xmm0
+; X64-NEXT:    vpackuswb %xmm0, %xmm2, %xmm0
+; X64-NEXT:    vpbroadcastq %xmm0, %xmm0
+; X64-NEXT:    retq
+  %lo = load <8 x i16>, ptr %p
+  %hi = add nsw <8 x i16> %a, %b
+  %pk = call <16 x i8> @llvm.x86.sse2.packuswb.128(<8 x i16> %lo, <8 x i16> %hi)
+  %f = freeze <16 x i8> %pk
+  %r = shufflevector <16 x i8> %f, <16 x i8> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+  ret <16 x i8> %r
+}
+
 declare i32 @llvm.ctlz.i32(i32, i1)
