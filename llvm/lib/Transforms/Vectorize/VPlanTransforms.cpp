@@ -3131,8 +3131,15 @@ void VPlanTransforms::createInterleaveGroups(
   // If an applied interleave group requires a scalar epilogue, force the
   // middle block to always branch to the scalar preheader, if it still has a
   // branch to it.
-  if (RequiresScalarEpilogue)
-    vputils::forceScalarEpilogue(*Plan.getMiddleBlock());
+  VPBasicBlock *MiddleVPBB = Plan.getMiddleBlock();
+  if (RequiresScalarEpilogue && MiddleVPBB->getNumSuccessors() == 2) {
+    auto *BranchOnCond = cast<VPInstruction>(MiddleVPBB->getTerminator());
+    assert(MiddleVPBB->getSuccessors()[1] == Plan.getScalarPreheader() &&
+           "second successor must be scalar preheader");
+    assert(BranchOnCond->getOpcode() == VPInstruction::BranchOnCond &&
+           "middle block must be terminated by branch-on-cond");
+    BranchOnCond->setOperand(0, Plan.getFalse());
+  }
 }
 
 /// Matches an exit condition formed by comparing a value loaded from memory
