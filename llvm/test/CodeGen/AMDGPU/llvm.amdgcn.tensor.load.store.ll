@@ -526,14 +526,8 @@ define amdgpu_ps void @tensor_load_to_lds_two_asyncmarks(<4 x i32> inreg %D0a, <
 ; GFX1250-NEXT:    s_and_b32 s0, s16, 0xffff
 ; GFX1250-NEXT:    s_and_b32 s1, s24, s16
 ; GFX1250-NEXT:    s_cmp_eq_u32 s0, 0xffff
-; GFX1250-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250-NEXT:    ; asyncmark(stages=all)
 ; GFX1250-NEXT:    s_cselect_b32 s16, s1, s16
-; GFX1250-NEXT:    s_mov_b32 exec_lo, 63
-; GFX1250-NEXT:    v_mov_b32_e32 v1, 0
-; GFX1250-NEXT:    ds_or_b32 v1, v1
-; GFX1250-NEXT:    s_mov_b32 exec_lo, s0
-; GFX1250-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_tensorcnt 0xa
 ; GFX1250-NEXT:    tensor_load_to_lds s[12:15], s[16:23]
 ; GFX1250-NEXT:    ; asyncmark(stages=all)
@@ -590,16 +584,9 @@ define void @tensor_and_async_lds_with_asyncmark(<4 x i32> inreg %D0, <8 x i32> 
 ; GFX1250-NEXT:    v_mov_b32_e32 v3, 0
 ; GFX1250-NEXT:    ds_or_b32 v3, v3
 ; GFX1250-NEXT:    s_mov_b32 exec_lo, s5
+; GFX1250-NEXT:    s_cselect_b32 s16, s4, s16
 ; GFX1250-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-NEXT:    global_load_async_to_lds_b32 v2, v[0:1], off
-; GFX1250-NEXT:    s_cselect_b32 s16, s4, s16
-; GFX1250-NEXT:    s_mov_b32 s4, exec_lo
-; GFX1250-NEXT:    s_wait_xcnt 0x0
-; GFX1250-NEXT:    s_mov_b32 exec_lo, 63
-; GFX1250-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1250-NEXT:    ds_or_b32 v0, v0
-; GFX1250-NEXT:    s_mov_b32 exec_lo, s4
-; GFX1250-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-NEXT:    tensor_load_to_lds s[0:3], s[16:23]
 ; GFX1250-NEXT:    ; asyncmark(stages=all)
 ; GFX1250-NEXT:    ; wait_asyncmark(0, stages=all)
