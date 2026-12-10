@@ -31,6 +31,14 @@ class SPIRV_CLOp<string mnemonic, int opcode, list<Trait> traits = []> :
   ];
 }
 
+class SPIRV_StorageClassIs<string operand, list<string> values> : PredOpTrait<
+  "`" # operand # "` points to " # !interleave(values, " or ") # " storage",
+  CPred<"::llvm::is_contained({::mlir::spirv::StorageClass::" #
+          !interleave(values, ", ::mlir::spirv::StorageClass::") # "}, "
+        "::llvm::cast<::mlir::spirv::PointerType>($" # operand #
+          ".getType()).getStorageClass())">
+>;
+
 // Base class for OpenCL unary ops.
 class SPIRV_CLUnaryOp<string mnemonic, int opcode, Type resultType,
                       Type operandType, list<Trait> traits = []> :
@@ -649,6 +657,53 @@ def SPIRV_CLFmodOp : SPIRV_CLBinaryArithmeticOp<"fmod", 29, SPIRV_Float> {
     %3 = spirv.CL.fmod %0, %1 : vector<3xf16>
     ```
   }];
+}
+
+// -----
+
+def SPIRV_CLFrexpOp : SPIRV_CLOp<"frexp", 31, [
+    AllTypesMatch<["x", "result"]>,
+    SPIRV_StorageClassIs<"exp", ["CrossWorkgroup", "Workgroup", "Function",
+                                 "Generic"]>]> {
+  let summary = "Extract the mantissa and exponent from x.";
+
+  let description = [{
+    The mantissa is the return value and the exponent is written to the
+    memory that exp points to.
+
+    The operand x must be a scalar or vector whose component type is
+    floating-point.
+
+    The exp operand must be a pointer to a 32-bit integer scalar or vector
+    with the same number of components as x, in the CrossWorkgroup,
+    Workgroup, Function, or Generic storage class.
+
+    Result Type must be the same type as the type of x. Results are computed
+    per component.
+
+    #### Example:
+
+    ```mlir
+    %mant = spirv.CL.frexp %x, %exp : f32, !spirv.ptr<i32, Function> -> f32
+    %mant = spirv.CL.frexp %x, %exp : vector<3xf32>,
+              !spirv.ptr<vector<3xi32>, Function> -> vector<3xf32>
+    ```
+  }];
+
+  let arguments = (ins
+    SPIRV_ScalarOrVectorOf<SPIRV_Float>:$x,
+    Arg<SPIRV_AnyPtr, "", [MemWrite]>:$exp
+  );
+
+  let results = (outs
+    SPIRV_ScalarOrVectorOf<SPIRV_Float>:$result
+  );
+
+  let assemblyFormat = [{
+    attr-dict $x `,` $exp `:` type($x) `,` type($exp) `->` type($result)
+  }];
+
+  let hasVerifier = 1;
 }
 
 // -----
@@ -1412,7 +1467,9 @@ def SPIRV_CLSincosOp : SPIRV_CLOp<"sincos", 58, [
     TypesMatchWith<"`x` type matches pointee type of `cosval`",
                    "cosval", "x",
                    "::llvm::cast<::mlir::spirv::PointerType>($_self)"
-                     ".getPointeeType()">]> {
+                     ".getPointeeType()">,
+    SPIRV_StorageClassIs<"cosval", ["CrossWorkgroup", "Workgroup", "Function",
+                                    "Generic"]>]> {
   let summary = "Compute sine and cosine of x radians.";
 
   let description = [{
@@ -1450,7 +1507,7 @@ def SPIRV_CLSincosOp : SPIRV_CLOp<"sincos", 58, [
     attr-dict $x `,` $cosval `:` type($x) `,` type($cosval) `->` type($result)
   }];
 
-  let hasVerifier = 1;
+  let hasVerifier = 0;
 }
 
 // -----
