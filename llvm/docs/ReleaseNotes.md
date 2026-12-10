@@ -577,6 +577,11 @@ Makes programs 10x faster by doing Special New Thing.
   pointer and an integer selector (for example `{}`). Such a landingpad is now
   rejected with a clean "unsupported" diagnostic instead of an assertion
   failure.
+* SelectionDAG and GlobalISel now emit optimization remarks for tail calls.
+  Calls lowered as tail calls get a `TailCall` remark (`-pass-remarks=sdagisel`
+  or `-pass-remarks=gisel-ir-translator`; `-Rpass=isel` in Clang). Calls
+  marked `tail` that are in tail position but could not be lowered as tail
+  calls get a `NoTailCall` missed-optimization remark.
 
 ### Changes to the Metadata Info
 
@@ -645,6 +650,10 @@ Makes programs 10x faster by doing Special New Thing.
 * `llvm-exegesis` now uses `memfd_create` in subprocess mode for creating
   memory-backed files rather than shm_open. This means subprocess mode now
   requires Linux 3.17 or newer.
+
+* `llvm-profgen` now supports ARM Instrumentation Trace Macrocell (ITM) data
+  trace decoding using the OpenCSD library. The minimum required OpenCSD version
+  has been updated from 1.5.4 to 1.8.4.
 
 ### Changes to LLDB
 

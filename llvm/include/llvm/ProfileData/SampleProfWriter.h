@@ -17,6 +17,7 @@
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/IR/ProfileSummary.h"
+#include "llvm/ProfileData/DataAccessProf.h"
 #include "llvm/ProfileData/SampleProf.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/ErrorOr.h"
@@ -135,6 +136,11 @@ public:
   virtual void setUseMD5IndexedTables() {}
   virtual void setUseCompositeProfile(bool /*Enable*/) {}
 
+  void
+  setDataAccessProfData(std::unique_ptr<memprof::DataAccessProfData> Data) {
+    DataAccessProfileData = std::move(Data);
+  }
+
   void setFormatVersion(uint64_t V) {
     assert(sampleprof::formatVersionIsSupported(V) &&
            "Unsupported format version");
@@ -151,6 +157,10 @@ protected:
 
   // Write function profiles to the profile file.
   virtual std::error_code writeFuncProfiles(const SampleProfileMap &ProfileMap);
+
+  virtual std::error_code writeDataAccessProfiles() {
+    return sampleprof_error::success;
+  }
 
   std::error_code writeWithSizeLimitInternal(SampleProfileMap &ProfileMap,
                                              size_t OutputSizeLimit,
@@ -175,6 +185,8 @@ protected:
 
   /// Format version to write.
   uint64_t FormatVersion = sampleprof::DefaultVersion;
+
+  std::unique_ptr<memprof::DataAccessProfData> DataAccessProfileData;
 };
 
 /// Sample-based profile writer (text format).
@@ -190,6 +202,8 @@ protected:
     LineCount = 0;
     return sampleprof_error::success;
   }
+
+  std::error_code writeDataAccessProfiles() override;
 
   void setUseCtxSplitLayout() override { MarkFlatProfiles = true; }
 
@@ -380,6 +394,7 @@ protected:
   std::error_code writeProfileSymbolListSection();
   std::error_code writeStringBasedProfileSymbolListSection();
   std::error_code writeMD5ProfileSymbolListSection();
+  std::error_code writeDataAccessProfiles() override;
 
   SectionLayout SecLayout = DefaultLayout;
   // Specifiy the order of sections in section header table. Note
