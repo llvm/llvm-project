@@ -1333,6 +1333,7 @@ public:
 
   OpenCLOptions OpenCLFeatures;
   FPOptions CurFPFeatures;
+  FPOptions DefaultFPFeatures;
 
   const LangOptions &LangOpts;
   Preprocessor &PP;
@@ -11689,6 +11690,17 @@ public:
   void resetFPOptions(FPOptions FPO) {
     CurFPFeatures = FPO;
     FpPragmaStack.CurrentValue = FPO.getChangesFrom(FPOptions(LangOpts));
+  }
+
+  /// Returns the floating-point options in effect at the start of the
+  /// translation unit, before any pragma is applied.
+  FPOptions getDefaultFPOptions() const { return DefaultFPFeatures; }
+
+  /// Set the floating-point state to \p FPO applied to the options in effect
+  /// at the start of the translation unit.
+  void setFPOptionsFromOverrides(FPOptionsOverride FPO) {
+    CurFPFeatures = FPO.applyOverrides(DefaultFPFeatures);
+    FpPragmaStack.CurrentValue = FPO;
   }
 
   ArrayRef<InventedTemplateParameterInfo> getInventedParameterInfos() const {
