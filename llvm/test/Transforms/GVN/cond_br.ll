@@ -98,3 +98,43 @@ ibr:
 exit:
   ret void
 }
+
+define void @fold_br_to_loop_exit_with_dead_preds() {
+; CHECK-LABEL: define void @fold_br_to_loop_exit_with_dead_preds() {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    br i1 false, label %[[DEAD1:.*]], label %[[LATCH:.*]]
+; CHECK:       [[DEAD1]]:
+; CHECK-NEXT:    br i1 false, label %[[DEAD2:.*]], label %[[EXITSPLIT:.*]]
+; CHECK:       [[DEAD2]]:
+; CHECK-NEXT:    br i1 false, label %[[DEAD2_EXIT_CRIT_EDGE:.*]], label %[[DEAD2_LATCH_CRIT_EDGE:.*]]
+; CHECK:       [[DEAD2_LATCH_CRIT_EDGE]]:
+; CHECK-NEXT:    br label %[[LATCH]]
+; CHECK:       [[DEAD2_EXIT_CRIT_EDGE]]:
+; CHECK-NEXT:    br label %[[EXIT:.*]]
+; CHECK:       [[LATCH]]:
+; CHECK-NEXT:    br i1 false, label %[[EXITSPLIT]], label %[[LOOP]]
+; CHECK:       [[EXITSPLIT]]:
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  br i1 false, label %dead1, label %latch
+
+dead1:
+  br i1 false, label %dead2, label %exit
+
+dead2:
+  br i1 false, label %exit, label %latch
+
+latch:
+  br i1 false, label %exit, label %loop
+
+exit:
+  ret void
+}
