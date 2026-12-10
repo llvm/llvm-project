@@ -219,8 +219,13 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
     if (!Subtarget.isSingleFloat()) {
       setOperationAction(ISD::STRICT_FP_ROUND, MVT::f32, Legal);
       setOperationAction(ISD::STRICT_FP_EXTEND, MVT::f64, Legal);
-      if (Subtarget.isGP64bit() && Subtarget.isFP64bit())
+      if (Subtarget.isGP64bit() && Subtarget.isFP64bit()) {
         setOperationAction(ISD::STRICT_SINT_TO_FP, MVT::i64, Legal);
+        // A u32 zero extended to i64 is exactly representable as a signed
+        // value, so convert it with cvt.s.l or cvt.d.l.
+        setOperationAction(ISD::UINT_TO_FP, MVT::i32, Promote);
+        setOperationAction(ISD::STRICT_UINT_TO_FP, MVT::i32, Promote);
+      }
     }
   }
 
@@ -287,8 +292,12 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
     setOperationAction(ISD::BITCAST, MVT::i64, Custom);
   }
 
+  // Without ldc1/sdc1, or in FP32 mode, where a 4-byte aligned f64 can be
+  // loaded and stored with two lwc1/swc1.
   if (Subtarget.getCLOpts().mno_ldc1_sdc1 ||
-      (Subtarget.hasMips1() && !Subtarget.hasMips2())) {
+      (Subtarget.hasMips1() && !Subtarget.hasMips2()) ||
+      (!Subtarget.isFP64bit() && !Subtarget.isFPXX() &&
+       !Subtarget.systemSupportsUnalignedAccess())) {
     setOperationAction(ISD::LOAD, MVT::f64, Custom);
     setOperationAction(ISD::STORE, MVT::f64, Custom);
   }
@@ -374,23 +383,6 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
   }
 
   if (Subtarget.isR5900()) {
-    // R5900 FPU only supports 4 compare conditions: C.F, C.EQ, C.OLT, C.OLE
-    // (and their inversions via bc1t/bc1f). Expand all conditions that would
-    // require C.UN, C.UEQ, C.ULT, or C.ULE instructions (not available on
-    // R5900). The legalizer resolves these via operand swapping, condition
-    // inversion, and decomposition into supported conditions.
-    setCondCodeAction(ISD::SETOGT, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETOGE, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETGT, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETGE, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETULT, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETULE, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETUO, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETO, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETONE, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETUEQ, MVT::f32, Expand);
-    setCondCodeAction(ISD::SETNE, MVT::f32, Expand);
-
     // R5900 FPU does not support IEEE 754 special values (NaN, infinity). Use
     // custom lowering to decide per-instruction: hardware when nnan+ninf flags
     // guarantee no NaN or infinity, software libcall otherwise.
@@ -407,6 +399,8 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
     for (auto Op : {ISD::STRICT_FADD, ISD::STRICT_FSUB, ISD::STRICT_FMUL,
                     ISD::STRICT_FDIV, ISD::STRICT_FSQRT})
       setOperationAction(Op, MVT::f32, LibCall);
+    for (auto Op : {ISD::STRICT_SINT_TO_FP, ISD::STRICT_UINT_TO_FP})
+      setOperationAction(Op, MVT::i32, LibCall);
   }
 
   computeRegisterProperties(Subtarget.getRegisterInfo());
@@ -1378,18 +1372,38 @@ void MipsSETargetLowering::getOpndList(
                                   Chain);
 }
 
+// Whether to load or store an f64 as two halves in the FPR pair, with lwc1 and
+// swc1: on MIPS I, which has no ldc1 and sdc1, and for a 4-byte aligned f64 in
+// FP32 mode, since ldc1 and sdc1 need 8-byte alignment.
+static bool useFPRPairForF64(const MipsSubtarget &Subtarget, Align A) {
+  if (!Subtarget.hasMips2())
+    return true;
+  return A == Align(4) && !Subtarget.isFP64bit() && !Subtarget.isFPXX() &&
+         !Subtarget.systemSupportsUnalignedAccess();
+}
+
 SDValue MipsSETargetLowering::lowerLOAD(SDValue Op, SelectionDAG &DAG) const {
   LoadSDNode &Nd = *cast<LoadSDNode>(Op);
 
-  if (Nd.getMemoryVT() != MVT::f64 ||
-      (!Subtarget.getCLOpts().mno_ldc1_sdc1 && Subtarget.hasMips2()))
+  if (Nd.getMemoryVT() != MVT::f64)
     return MipsTargetLowering::lowerLOAD(Op, DAG);
 
-  // Replace a double precision load with two i32 loads and a buildpair64.
+  bool FPRPair = useFPRPairForF64(Subtarget, Nd.getAlign());
+  if (!FPRPair && !Subtarget.getCLOpts().mno_ldc1_sdc1) {
+    // A Custom load is not expanded when it is unaligned, so do that here.
+    if (!allowsMemoryAccessForAlignment(*DAG.getContext(), DAG.getDataLayout(),
+                                        MVT::f64, *Nd.getMemOperand())) {
+      auto [Value, NewChain] = expandUnalignedLoad(&Nd, DAG);
+      return DAG.getMergeValues({Value, NewChain}, SDLoc(Op));
+    }
+    return MipsTargetLowering::lowerLOAD(Op, DAG);
+  }
+
+  // Replace a double precision load with two 32-bit loads and a buildpair64.
   SDLoc DL(Op);
   SDValue Ptr = Nd.getBasePtr(), Chain = Nd.getChain();
   EVT PtrVT = Ptr.getValueType();
-  EVT VT = Subtarget.hasMips2() ? MVT::i32 : MVT::f32;
+  EVT VT = FPRPair ? MVT::f32 : MVT::i32;
 
   // i32 load from lower address.
   SDValue Lo = DAG.getLoad(VT, DL, Chain, Ptr, MachinePointerInfo(),
@@ -1405,10 +1419,10 @@ SDValue MipsSETargetLowering::lowerLOAD(SDValue Op, SelectionDAG &DAG) const {
     std::swap(Lo, Hi);
 
   SDValue BP;
-  if (Subtarget.hasMips2())
-    BP = DAG.getNode(MipsISD::BuildPairF64, DL, MVT::f64, Lo, Hi);
-  else
+  if (FPRPair)
     BP = DAG.getNode(MipsISD::BuildPairF64_FPR, DL, MVT::f64, Lo, Hi);
+  else
+    BP = DAG.getNode(MipsISD::BuildPairF64, DL, MVT::f64, Lo, Hi);
 
   SDValue Ops[2] = {BP, Hi.getValue(1)};
   return DAG.getMergeValues(Ops, DL);
@@ -1417,18 +1431,27 @@ SDValue MipsSETargetLowering::lowerLOAD(SDValue Op, SelectionDAG &DAG) const {
 SDValue MipsSETargetLowering::lowerSTORE(SDValue Op, SelectionDAG &DAG) const {
   StoreSDNode &Nd = *cast<StoreSDNode>(Op);
 
-  if (Nd.getMemoryVT() != MVT::f64 ||
-      (!Subtarget.getCLOpts().mno_ldc1_sdc1 && Subtarget.hasMips2()))
+  if (Nd.getMemoryVT() != MVT::f64)
     return MipsTargetLowering::lowerSTORE(Op, DAG);
 
-  // Replace a double precision store with two extractelement64s and i32 stores.
+  bool FPRPair = useFPRPairForF64(Subtarget, Nd.getAlign());
+  if (!FPRPair && !Subtarget.getCLOpts().mno_ldc1_sdc1) {
+    // A Custom store is not expanded when it is unaligned, so do that here.
+    if (!allowsMemoryAccessForAlignment(*DAG.getContext(), DAG.getDataLayout(),
+                                        MVT::f64, *Nd.getMemOperand()))
+      return expandUnalignedStore(&Nd, DAG);
+    return MipsTargetLowering::lowerSTORE(Op, DAG);
+  }
+
+  // Replace a double precision store with two extractelement64s and 32-bit
+  // stores.
   SDLoc DL(Op);
   SDValue Val = Nd.getValue(), Ptr = Nd.getBasePtr(), Chain = Nd.getChain();
   EVT PtrVT = Ptr.getValueType();
-  EVT VT = Subtarget.hasMips2() ? MVT::i32 : MVT::f32;
+  EVT VT = FPRPair ? MVT::f32 : MVT::i32;
 
-  unsigned ExtractOp = Subtarget.hasMips2() ? MipsISD::ExtractElementF64
-                                            : MipsISD::ExtractElementF64_FPR;
+  unsigned ExtractOp =
+      FPRPair ? MipsISD::ExtractElementF64_FPR : MipsISD::ExtractElementF64;
   SDValue Lo =
       DAG.getNode(ExtractOp, DL, VT, Val, DAG.getConstant(0, DL, MVT::i32));
   SDValue Hi =
@@ -3325,6 +3348,12 @@ MipsSETargetLowering::emitBPOSGE32(MachineInstr &MI,
   F->insert(It, TBB);
   F->insert(It, Sink);
 
+  // Set the call frame size on entry to the new basic blocks.
+  unsigned CallFrameSize = TII->getCallFrameSizeAt(MI);
+  FBB->setCallFrameSize(CallFrameSize);
+  TBB->setCallFrameSize(CallFrameSize);
+  Sink->setCallFrameSize(CallFrameSize);
+
   // Transfer the remainder of BB and its successor edges to Sink.
   Sink->splice(Sink->begin(), BB, std::next(MachineBasicBlock::iterator(MI)),
                BB->end());
@@ -3395,6 +3424,12 @@ MachineBasicBlock *MipsSETargetLowering::emitMSACBranchPseudo(
   F->insert(It, FBB);
   F->insert(It, TBB);
   F->insert(It, Sink);
+
+  // Set the call frame size on entry to the new basic blocks.
+  unsigned CallFrameSize = TII->getCallFrameSizeAt(MI);
+  FBB->setCallFrameSize(CallFrameSize);
+  TBB->setCallFrameSize(CallFrameSize);
+  Sink->setCallFrameSize(CallFrameSize);
 
   // Transfer the remainder of BB and its successor edges to Sink.
   Sink->splice(Sink->begin(), BB, std::next(MachineBasicBlock::iterator(MI)),

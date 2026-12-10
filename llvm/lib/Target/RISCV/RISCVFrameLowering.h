@@ -36,6 +36,8 @@ public:
   StackOffset getFrameIndexReference(const MachineFunction &MF, int FI,
                                      Register &FrameReg) const override;
 
+  DwarfFrameBase getDwarfFrameBase(const MachineFunction &MF) const override;
+
   void determineCalleeSaves(MachineFunction &MF, BitVector &SavedRegs,
                             RegScavenger *RS) const override;
 
@@ -103,8 +105,7 @@ protected:
 private:
   void determineFrameLayout(MachineFunction &MF) const;
   void emitCalleeSavedRVVPrologCFI(MachineBasicBlock &MBB,
-                                   MachineBasicBlock::iterator MI,
-                                   bool HasFP) const;
+                                   MachineBasicBlock::iterator MI) const;
   void emitCalleeSavedRVVEpilogCFI(MachineBasicBlock &MBB,
                                    MachineBasicBlock::iterator MI) const;
   void deallocateStack(MachineFunction &MF, MachineBasicBlock &MBB,

@@ -43,12 +43,12 @@ std::optional<DataLayout> getDataLayout(Operation *op,
 
 /// Build an `acc.compute_region` operation by cloning a source region.
 ///
-/// Creates a new `acc.compute_region` with the given launch arguments and
-/// origin string, then clones the operations from `regionToClone` into its
-/// body. Launch operands should be `acc.par_width` results (`index`); the
-/// region entry block gets matching `index` block arguments first, then
-/// arguments for each `ins` operand. Multi-block regions are wrapped with
-/// `scf.execute_region`.
+/// Creates a new `acc.compute_region` with the given launch arguments, origin
+/// string, and parallel mapping mode, then clones the operations from
+/// `regionToClone` into its body. Launch operands should be `acc.par_width`
+/// results (`index`); the region entry block gets matching `index` block
+/// arguments first, then arguments for each `ins` operand. Multi-block regions
+/// are wrapped with `scf.execute_region`.
 ///
 /// The `mapping` is used and updated during cloning, allowing callers to
 /// track value correspondences. Optional `output`, `kernelFuncName`,
@@ -61,7 +61,7 @@ std::optional<DataLayout> getDataLayout(Operation *op,
 /// `inputArgsToMap` must have the same size as `inputArgs` when provided.
 ComputeRegionOp buildComputeRegion(Location loc, ValueRange launchArgs,
                                    ValueRange inputArgs, llvm::StringRef origin,
-                                   Region &regionToClone,
+                                   ParMapping parMapping, Region &regionToClone,
                                    RewriterBase &rewriter, IRMapping &mapping,
                                    ValueRange output = {},
                                    FlatSymbolRefAttr kernelFuncName = {},

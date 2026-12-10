@@ -2114,6 +2114,18 @@ add_header_library(
 )
 
 add_header_library(
+  renameat2
+  HDRS
+    renameat2.h
+  DEPENDS
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+    libc.include.sys_syscall
+)
+
+add_header_library(
   lseek
   HDRS
     lseek.h
@@ -2256,6 +2268,7 @@ add_header_library(
   HDRS
     ppoll.h
   DEPENDS
+    libc.hdr.errno_macros
     libc.hdr.signal_macros
     libc.hdr.types.nfds_t
     libc.hdr.types.sigset_t
@@ -2649,18 +2662,6 @@ add_header_library(
 )
 
 add_header_library(
-  pause
-  HDRS
-    pause.h
-  DEPENDS
-    libc.include.sys_syscall
-    libc.src.__support.common
-    libc.src.__support.error_or
-    libc.src.__support.macros.config
-    libc.src.__support.OSUtil.osutil
-)
-
-add_header_library(
   pselect6
   HDRS
     pselect6.h
@@ -2867,6 +2868,20 @@ add_header_library(
   HDRS
     syslog.h
   DEPENDS
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  tee
+  HDRS
+    tee.h
+  DEPENDS
+    libc.hdr.types.size_t
+    libc.hdr.types.ssize_t
     libc.include.sys_syscall
     libc.src.__support.OSUtil.osutil
     libc.src.__support.common

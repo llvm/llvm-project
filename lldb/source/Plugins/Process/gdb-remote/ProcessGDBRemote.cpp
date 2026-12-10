@@ -537,6 +537,8 @@ void ProcessGDBRemote::BuildDynamicRegisterInfo(bool force) {
         llvm::StringRef name;
         llvm::StringRef value;
         DynamicRegisterInfo::Register reg_info;
+        // A skipped register must not renumber the registers after it.
+        reg_info.regnum_remote = reg_num;
 
         while (response.GetNameColonValue(name, value)) {
           if (name == "name") {
@@ -614,7 +616,10 @@ void ProcessGDBRemote::BuildDynamicRegisterInfo(bool force) {
         }
 
         assert(reg_info.byte_size != 0);
-        registers.push_back(reg_info);
+        if (reg_info.byte_size > RegisterValue::kMaxRegisterByteSize)
+          LLDB_LOG(log, "Skipping oversized register {0}", reg_info.name);
+        else
+          registers.push_back(reg_info);
       } else {
         // Only warn if we were offered Target XML and could not use it, and
         // the qRegisterInfo fallback failed. This is something a user could
@@ -6082,6 +6087,9 @@ bool ParseRegisters(
         if (reg_info.byte_size == 0) {
           LLDB_LOG(log,
                    "ProcessGDBRemote::{0} Skipping zero bitsize register {1}",
+                   __FUNCTION__, reg_info.name);
+        } else if (reg_info.byte_size > RegisterValue::kMaxRegisterByteSize) {
+          LLDB_LOG(log, "ProcessGDBRemote::{0} Skipping oversized register {1}",
                    __FUNCTION__, reg_info.name);
         } else
           registers.push_back(reg_info);

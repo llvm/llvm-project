@@ -380,6 +380,26 @@ LogicalResult OptInfoAttr::verify(function_ref<InFlightDiagnostic()> emitError,
 }
 
 //===----------------------------------------------------------------------===//
+// VScaleRangeAttr definitions
+//===----------------------------------------------------------------------===//
+
+LogicalResult
+VScaleRangeAttr::verify(function_ref<InFlightDiagnostic()> emitError,
+                        uint32_t min, uint32_t max) {
+  if (min == 0)
+    return emitError() << "vscale_range minimum must be greater than 0";
+  if (!llvm::isPowerOf2_32(min))
+    return emitError() << "vscale_range minimum must be a power of two";
+  if (max == 0)
+    return success();
+  if (min > max)
+    return emitError() << "vscale_range minimum cannot be greater than maximum";
+  if (!llvm::isPowerOf2_32(max))
+    return emitError() << "vscale_range maximum must be a power of two";
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // ConstPtrAttr definitions
 //===----------------------------------------------------------------------===//
 
@@ -1074,11 +1094,23 @@ LogicalResult cir::VTableAttr::verify(
     auto arrayElts = mlir::cast<ArrayAttr>(constArrayAttr.getElts());
     arrayElts.walkImmediateSubElements(
         [&](mlir::Attribute attr) {
-          if (mlir::isa<ConstPtrAttr, GlobalViewAttr>(attr))
+          // An offset is of the type of an entry by construction.
+          if (mlir::isa<VTableOffsetAttr>(attr))
             return;
+          if (auto view = mlir::dyn_cast<GlobalViewAttr>(attr)) {
+            if (!mlir::isa<VTableEntryType>(view.getType())) {
+              eltTypeCheck = emitError() << "expected !cir.vtable_entry, got "
+                                         << view.getType();
+              return;
+            }
+            if (view.getIndices())
+              eltTypeCheck = emitError()
+                             << "a vtable entry cannot refer into a symbol";
+            return;
+          }
 
           eltTypeCheck = emitError()
-                         << "expected GlobalViewAttr or ConstPtrAttr";
+                         << "expected GlobalViewAttr or VTableOffsetAttr";
         },
         [&](mlir::Type type) {});
     if (eltTypeCheck.failed())

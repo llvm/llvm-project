@@ -277,6 +277,62 @@ bool SIInstrInfo::isSrc1DPPRevOpcode(const GCNSubtarget &ST, uint32_t Opcode) {
   }
 }
 
+bool SIInstrInfo::isBRMSG(const MachineInstr &MI) {
+  if (isSOPP(MI) && MI.isBranch())
+    return true;
+
+  switch (MI.getOpcode()) {
+  case AMDGPU::S_SENDMSG:
+  case AMDGPU::S_SENDMSGHALT:
+  case AMDGPU::S_SENDMSG_RTN_B32:
+  case AMDGPU::S_SENDMSG_RTN_B64:
+  case AMDGPU::S_ENDPGM:
+  case AMDGPU::S_ENDPGM_SAVED:
+  case AMDGPU::S_ENDPGM_ORDERED_PS_DONE:
+  case AMDGPU::S_INCPERFLEVEL:
+  case AMDGPU::S_DECPERFLEVEL:
+  case AMDGPU::S_TTRACEDATA:
+  case AMDGPU::S_TTRACEDATA_IMM:
+  case AMDGPU::S_WAKEUP:
+  case AMDGPU::S_BARRIER_SIGNAL_M0:
+  case AMDGPU::S_BARRIER_SIGNAL_IMM:
+  case AMDGPU::S_BARRIER_SIGNAL_ISFIRST_M0:
+  case AMDGPU::S_BARRIER_SIGNAL_ISFIRST_IMM:
+  case AMDGPU::S_GET_BARRIER_STATE_M0:
+  case AMDGPU::S_GET_BARRIER_STATE_IMM:
+  case AMDGPU::S_BARRIER_INIT_M0:
+  case AMDGPU::S_BARRIER_INIT_IMM:
+  case AMDGPU::S_BARRIER_JOIN_M0:
+  case AMDGPU::S_BARRIER_JOIN_IMM:
+  case AMDGPU::S_WAKEUP_BARRIER_M0:
+  case AMDGPU::S_WAKEUP_BARRIER_IMM:
+  case AMDGPU::S_BARRIER_LEAVE:
+  case AMDGPU::S_BARRIER_LEAVE_IMM:
+    return true;
+  default:
+    return false;
+  }
+}
+
+bool SIInstrInfo::isHWSALU(const MachineInstr &MI) {
+  if (!isSALU(MI) || isBRMSG(MI) || MI.getOpcode() == AMDGPU::S_VERSION)
+    return false;
+
+  if (!isSOPP(MI))
+    return true;
+
+  // Most SOPP instructions are handled by the sequencer without going through
+  // the scalar ALU.
+  switch (MI.getOpcode()) {
+  case AMDGPU::S_TRAP:
+  case AMDGPU::S_ROUND_MODE:
+  case AMDGPU::S_DENORM_MODE:
+    return true;
+  default:
+    return false;
+  }
+}
+
 // Returns true if the result of a VALU instruction depends on exec.
 bool SIInstrInfo::resultDependsOnExec(const MachineInstr &MI) const {
   assert(isVALU(MI, /*AllowLDSDMA=*/true));
@@ -4002,17 +4058,19 @@ int64_t SIInstrInfo::getImmOperandBits(uint8_t OpType, int64_t Imm) const {
       return SignExtend64<32>(Lo_32(Imm) << 16);
     break;
   case AMDGPU::OPERAND_REG_IMM_BF16:
-  case AMDGPU::OPERAND_REG_INLINE_C_BF16:
+  case AMDGPU::OPERAND_REG_INLINE_C_BF16: {
     if (!ST.hasBF16InlineConstFromUpperFP32())
       break;
 
-    // Integer inline constants are sign extended, and literals only encode
-    // the low 16 bits.
-    if (isBF16FPInlineConstant(Imm, ST.hasInv2PiInlineImm()))
+    // Only the low 16 bits are encoded, as an inline constant if possible.
+    // Integer inline constants are sign extended.
+    int64_t Lo16 = SignExtend64<16>(Imm);
+    if (isBF16FPInlineConstant(Lo16, ST.hasInv2PiInlineImm()))
       return SignExtend64<32>((Imm & 0xffff) << 16);
-    if (isInlineConstant(Imm, OpType))
-      return SignExtend64<16>(Imm);
+    if (isInlineConstant(Lo16, OpType))
+      return Lo16;
     return Imm & 0xffff;
+  }
   default:
     break;
   }
@@ -6097,22 +6155,16 @@ bool SIInstrInfo::verifyInstruction(const MachineInstr &MI,
 
     int DstIdx = AMDGPU::getNamedOperandIdx(Opcode, AMDGPU::OpName::vdst);
 
-    for (int OpIdx : {DstIdx, Src0Idx, Src1Idx, Src2Idx}) {
-      if (OpIdx == -1)
-        continue;
-      const MachineOperand &MO = MI.getOperand(OpIdx);
+    if (!ST.hasSDWAScalar()) {
+      for (int OpIdx : {DstIdx, Src0Idx, Src1Idx, Src2Idx}) {
+        if (OpIdx == -1)
+          continue;
+        const MachineOperand &MO = MI.getOperand(OpIdx);
 
-      if (!ST.hasSDWAScalar()) {
         // Only VGPRS on VI
-        if (!MO.isReg() || !RI.hasVGPRs(RI.getRegClassForReg(MRI, MO.getReg()))) {
+        if (!MO.isReg() ||
+            !RI.hasVGPRs(RI.getRegClassForReg(MRI, MO.getReg()))) {
           ErrInfo = "Only VGPRs allowed as operands in SDWA instructions on VI";
-          return false;
-        }
-      } else {
-        // No immediates on GFX9
-        if (!MO.isReg()) {
-          ErrInfo =
-            "Only reg allowed as operands in SDWA instructions on GFX9+";
           return false;
         }
       }
@@ -9421,7 +9473,8 @@ void SIInstrInfo::moveToVALUImpl(
         MRI.replaceRegWith(DstReg, NewDstReg);
         addUsersToMoveToVALUWorklist(NewDstReg, MRI, Worklist);
         return;
-      } else if (RI.getMatchingSuperRegClass(SrcRegRC, NewDstRC,
+      } else if (!Inst.getOperand(1).getSubReg() &&
+                 RI.getMatchingSuperRegClass(SrcRegRC, NewDstRC,
                                              AMDGPU::lo16)) {
         Inst.getOperand(1).setSubReg(AMDGPU::lo16);
         Register NewDstReg = MRI.createVirtualRegister(NewDstRC);

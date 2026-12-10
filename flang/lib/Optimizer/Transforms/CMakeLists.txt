@@ -65,12 +65,7 @@ add_flang_library(FIRTransforms
   VScaleAttr.cpp
 
   DEPENDS
-  CUFAttrs
-  CUFDialect
-  FIRDialect
   FIROptTransformsPassIncGen
-  HLFIROpsIncGen
-  MIFDialect
 
   LINK_LIBS
   CUFAttrs

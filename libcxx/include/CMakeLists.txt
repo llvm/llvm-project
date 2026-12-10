@@ -693,7 +693,7 @@ set(files
   __ostream/put_character_sequence.h
   __pstl/backend.h
   __pstl/backend_fwd.h
-  __pstl/backends/default.h
+  __pstl/backends/composition.h
   __pstl/backends/serial.h
   __pstl/backends/statpart.h
   __pstl/backends/statpart/any_of.h
@@ -812,6 +812,8 @@ set(files
   __ranges/views.h
   __ranges/zip_transform_view.h
   __ranges/zip_view.h
+  __rcu/rcu_domain.h
+  __rcu/rcu_obj_base.h
   __split_buffer
   __std_mbstate_t.h
   __stop_token/atomic_unique_lock.h
@@ -1117,6 +1119,7 @@ set(files
   random
   ranges
   ratio
+  rcu
   regex
   scoped_allocator
   semaphore

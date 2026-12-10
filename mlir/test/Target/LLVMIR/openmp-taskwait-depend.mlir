@@ -36,13 +36,13 @@ llvm.func @taskwait_depend_iterator(%x: !llvm.ptr) {
 //
 // CHECK: omp_dep_iterator.body:
 // CHECK: %[[idx:.*]] = add i64 0, %[[iv]]
-// CHECK: %[[entry:.*]] = getelementptr inbounds %struct.kmp_dep_info, ptr %[[dep_arr_addr]], i64 %[[idx]]
-// CHECK: %[[base_gep:.*]] = getelementptr inbounds nuw %struct.kmp_dep_info, ptr %[[entry]], i32 0, i32 0
+// CHECK: %[[entry:.*]] = getelementptr inbounds [20 x i8], ptr %[[dep_arr_addr]], i64 %[[idx]]
+// CHECK: %[[base_gep:.*]] = getelementptr inbounds nuw i8, ptr %[[entry]], i64 0
 // CHECK: %[[ptrint:.*]] = ptrtoint ptr[[xaddr]] to i64
 // CHECK: store i64 %[[ptrint]], ptr %[[base_gep]]
-// CHECK: %[[len_gep:.*]] = getelementptr inbounds nuw %struct.kmp_dep_info, ptr %[[entry]], i32 0, i32 1
+// CHECK: %[[len_gep:.*]] = getelementptr inbounds nuw i8, ptr %[[entry]], i64 8
 // CHECK: store i64 8, ptr %[[len_gep]]
-// CHECK: %[[flags_gep:.*]] = getelementptr inbounds nuw %struct.kmp_dep_info, ptr %[[entry]], i32 0, i32 2
+// CHECK: %[[flags_gep:.*]] = getelementptr inbounds nuw i8, ptr %[[entry]], i64 16
 // CHECK: store i8 1, ptr %[[flags_gep]]
 //
 // CHECK: omp_dep_iterator.inc:
