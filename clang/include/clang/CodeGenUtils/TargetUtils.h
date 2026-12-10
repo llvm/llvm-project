@@ -155,6 +155,11 @@ bool requiresAMDGPUProtectedVisibility(const Decl *D, bool HasHiddenVisibility);
 /// non-generic address spaces is unspecified.
 bool spirNullPointerNeedsGenericCast(QualType QT, const llvm::Triple &Triple);
 
+/// Returns the maximum workgroup size of the HIP kernel \p FD on AMDGCN
+/// SPIR-V. amdgpu_flat_work_group_size takes precedence over a nonzero
+/// __launch_bounds__ max threads, falling back to --gpu-max-threads-per-block.
+unsigned getAMDGCNSPIRVMaxWorkGroupSize(const FunctionDecl *FD);
+
 } // namespace clang::CodeGenUtils
 
 #endif // LLVM_CLANG_CODEGENUTILS_TARGETUTILS_H

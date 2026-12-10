@@ -22,6 +22,7 @@
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/CycleInfo.h"
 #include "llvm/IR/Dominators.h"
+#include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
 #include "llvm/Support/SourceMgr.h"
@@ -68,6 +69,59 @@ bb2:
   EXPECT_TRUE(Result);
   EXPECT_EQ(F->size(), (size_t)3);
   EXPECT_TRUE(DT.verify());
+}
+
+TEST(BasicBlockUtils, ComputeReachableBlocks) {
+  LLVMContext C;
+  std::unique_ptr<Module> M = parseIR(C, R"IR(
+define i32 @f(i1 %cond) {
+entry:
+  br label %bb0
+dead:
+  br label %bb1
+bb0:
+  br i1 %cond, label %bb1, label %bb2
+bb1:
+  br label %bb0
+bb2:
+  ret i32 0
+}
+)IR");
+  Function *F = M->getFunction("f");
+  BasicBlock *Entry = getBasicBlockByName(*F, "entry");
+  BasicBlock *Dead = getBasicBlockByName(*F, "dead");
+  BasicBlock *BB0 = getBasicBlockByName(*F, "bb0");
+  BasicBlock *BB1 = getBasicBlockByName(*F, "bb1");
+  BasicBlock *BB2 = getBasicBlockByName(*F, "bb2");
+
+  SmallVector<bool> Reachable = computeReachableBlocks(*Entry);
+  EXPECT_EQ(Reachable.size(), F->getMaxBlockNumber());
+  EXPECT_TRUE(Reachable[Entry->getNumber()]);
+  EXPECT_FALSE(Reachable[Dead->getNumber()]);
+  EXPECT_TRUE(Reachable[BB0->getNumber()]);
+  EXPECT_TRUE(Reachable[BB1->getNumber()]);
+  EXPECT_TRUE(Reachable[BB2->getNumber()]);
+
+  BasicBlock *New0 = BasicBlock::Create(C, "new0", F);
+  BasicBlock *New1 = BasicBlock::Create(C, "new1", F);
+  BasicBlock *NewDead = BasicBlock::Create(C, "newdead", F);
+  BasicBlock *New2 = BasicBlock::Create(C, "new2", F);
+  IRBuilder<> Builder(New0);
+  Builder.CreateCondBr(F->getArg(0), New1, New2);
+  Builder.SetInsertPoint(New1);
+  Builder.CreateBr(New0);
+  Builder.SetInsertPoint(NewDead);
+  Builder.CreateBr(New1);
+  Builder.SetInsertPoint(New2);
+  Builder.CreateRet(Builder.getInt32(0));
+
+  Reachable = computeReachableBlocks(*New0);
+  EXPECT_EQ(Reachable.size(), F->getMaxBlockNumber());
+  EXPECT_EQ(count(Reachable, true), 3);
+  EXPECT_TRUE(Reachable[New0->getNumber()]);
+  EXPECT_TRUE(Reachable[New1->getNumber()]);
+  EXPECT_FALSE(Reachable[NewDead->getNumber()]);
+  EXPECT_TRUE(Reachable[New2->getNumber()]);
 }
 
 TEST(BasicBlockUtils, SplitEdge_ex1) {

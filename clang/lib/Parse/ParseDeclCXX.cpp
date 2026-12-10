@@ -1077,9 +1077,7 @@ SourceLocation Parser::ParseDecltypeSpecifier(DeclSpec &DS) {
     DS.setTypeArgumentRange(T.getRange());
     if (T.getCloseLocation().isInvalid()) {
       DS.SetTypeSpecError();
-      // FIXME: this should return the location of the last token
-      //        that was consumed (by "consumeClose()")
-      return T.getCloseLocation();
+      return Tok.getLocation();
     }
 
     if (Result.isInvalid()) {
@@ -1112,6 +1110,13 @@ void Parser::AnnotateExistingDecltypeSpecifier(const DeclSpec &DS,
   // make sure we have a token we can turn into an annotation token
   if (PP.isBacktrackEnabled()) {
     PP.RevertCachedTokens(1);
+    if (DS.getTypeSpecType() == TST_error) {
+      // We encountered an error in parsing 'decltype(...)' so lets annotate all
+      // the tokens in the backtracking cache - that we likely had to skip over
+      // to get to a token that allows us to resume parsing, such as a
+      // semi-colon.
+      EndLoc = PP.getLastCachedTokenLocation();
+    }
   } else
     PP.EnterToken(Tok, /*IsReinject*/ true);
 
@@ -3246,21 +3251,31 @@ Parser::DeclGroupPtrTy Parser::ParseCXXClassMemberDeclaration(
           ThisDecl->setInvalidDecl();
       } else
         ParseCXXNonStaticMemberInitializer(ThisDecl);
-    } else if (HasStaticInitializer) {
-      // Normal initializer.
-      ExprResult Init = ParseCXXMemberInitializer(
-          ThisDecl, DeclaratorInfo.isDeclarationOfFunction(), EqualLoc);
+    } else if (HasStaticInitializer ||
+               (ThisDecl && DeclaratorInfo.isStaticMember())) {
+      // The evaluation context must outlive the call to AddInitializerToDecl
+      // or ActOnUninitializedDecl, to determine whether the initialization is
+      // manifestly constant-evaluated.
+      EnterExpressionEvaluationContext InitContext(
+          Actions, Sema::ExpressionEvaluationContext::PotentiallyEvaluated,
+          ThisDecl, Sema::ExpressionEvaluationContextRecord::EK_VariableInit);
+      if (HasStaticInitializer) {
+        // Normal initializer.
+        ExprResult Init = ParseCXXMemberInitializer(
+            ThisDecl, DeclaratorInfo.isDeclarationOfFunction(), EqualLoc);
 
-      if (Init.isInvalid()) {
-        if (ThisDecl)
-          Actions.ActOnUninitializedDecl(ThisDecl);
-        SkipUntil(tok::comma, StopAtSemi | StopBeforeMatch);
-      } else if (ThisDecl)
-        Actions.AddInitializerToDecl(ThisDecl, Init.get(),
-                                     EqualLoc.isInvalid());
-    } else if (ThisDecl && DeclaratorInfo.isStaticMember())
-      // No initializer.
-      Actions.ActOnUninitializedDecl(ThisDecl);
+        if (Init.isInvalid()) {
+          if (ThisDecl)
+            Actions.ActOnUninitializedDecl(ThisDecl);
+          SkipUntil(tok::comma, StopAtSemi | StopBeforeMatch);
+        } else if (ThisDecl)
+          Actions.AddInitializerToDecl(ThisDecl, Init.get(),
+                                       EqualLoc.isInvalid());
+      } else {
+        // No initializer.
+        Actions.ActOnUninitializedDecl(ThisDecl);
+      }
+    }
 
     if (ThisDecl) {
       if (!ThisDecl->isInvalidDecl()) {
@@ -3352,11 +3367,9 @@ ExprResult Parser::ParseCXXMemberInitializer(Decl *D, bool IsFunction,
   bool IsFieldInitialization = isa_and_present<FieldDecl>(D);
 
   EnterExpressionEvaluationContext Context(
-      Actions,
-      IsFieldInitialization
-          ? Sema::ExpressionEvaluationContext::PotentiallyEvaluatedIfUsed
-          : Sema::ExpressionEvaluationContext::PotentiallyEvaluated,
-      D);
+      Actions, Sema::ExpressionEvaluationContext::PotentiallyEvaluatedIfUsed, D,
+      Sema::ExpressionEvaluationContextRecord::EK_Other,
+      /*ShouldEnter=*/IsFieldInitialization);
 
   // CWG2760
   // Default member initializers used to initialize a base or member subobject

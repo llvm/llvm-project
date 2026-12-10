@@ -681,12 +681,9 @@ void PlistDiagnostics::FlushDiagnosticsImpl(
   o << " <key>diagnostics</key>\n"
        " <array>\n";
 
-  for (std::vector<const PathDiagnostic*>::iterator DI=Diags.begin(),
-       DE = Diags.end(); DI!=DE; ++DI) {
-
+  for (const PathDiagnostic *D : Diags) {
     o << "  <dict>\n";
 
-    const PathDiagnostic *D = *DI;
     printBugPath(o, FM, D->path);
 
     // Output the bug type and bug category.
@@ -778,9 +775,7 @@ void PlistDiagnostics::FlushDiagnosticsImpl(
       StringRef lastName;
       PDFileEntry::ConsumerFiles *files = filesMade->getFiles(*D);
       if (files) {
-        for (PDFileEntry::ConsumerFiles::const_iterator CI = files->begin(),
-                CE = files->end(); CI != CE; ++CI) {
-          StringRef newName = CI->first;
+        for (const auto &[newName, fileName] : *files) {
           if (newName != lastName) {
             if (!lastName.empty()) {
               o << "  </array>\n";
@@ -789,7 +784,7 @@ void PlistDiagnostics::FlushDiagnosticsImpl(
             o <<  "  <key>" << lastName << "_files</key>\n";
             o << "  <array>\n";
           }
-          o << "   <string>" << CI->second << "</string>\n";
+          o << "   <string>" << fileName << "</string>\n";
         }
         o << "  </array>\n";
       }
