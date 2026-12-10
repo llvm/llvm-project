@@ -82,13 +82,11 @@ ErrorOr<CallableTool> ToolSession::findTool(StringRef Name) const {
 
 ToolContext ToolSession::makeContext(StringRef RegisteredName,
                                      const char *PrependArg) {
-  ErrorOr<CallableTool> ExecutableTool = findTool(PImpl->ExecutablePath);
-  bool NeedsPrependArg =
-      !ExecutableTool ||
-      !ExecutableTool->Name.equals_insensitive(RegisteredName);
   ToolContext Context(PImpl->ExecutablePath.c_str(), PrependArg,
-                      NeedsPrependArg);
+                      /*NeedsPrependArg=*/false);
   Context.Session = this;
+  Context.ToolName = RegisteredName;
+  Context.NeedsPrependArg = Context.needsPrependArgFor(PImpl->ExecutablePath);
   return Context;
 }
 
@@ -119,6 +117,13 @@ ErrorOr<int> ToolSession::callTool(ArrayRef<const char *> Args) {
     MutableArgs.push_back(const_cast<char *>(Arg));
   MutableArgs.push_back(nullptr);
   return Tool->Main(Args.size(), MutableArgs.data(), Context);
+}
+
+bool ToolContext::needsPrependArgFor(StringRef ExecPath) const {
+  if (!Session)
+    return false;
+  ErrorOr<CallableTool> Tool = Session->findTool(ExecPath);
+  return !Tool || !Tool->Name.equals_insensitive(ToolName);
 }
 
 ErrorOr<CallableTool> ToolContext::getCallableTool(StringRef Name) const {

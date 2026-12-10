@@ -26,7 +26,7 @@ using LIBC_NAMESPACE::testing::tlog;
 namespace mpfr = LIBC_NAMESPACE::testing::mpfr;
 
 TEST_F(LlvmLibcAtan2fTest, TrickyInputs) {
-  constexpr int N = 17;
+  constexpr int N = 18;
   mpfr::BinaryInput<float> INPUTS[N] = {
       {0x1.0cb3a4p+20f, 0x1.4ebacp+22f},   {0x1.12215p+1f, 0x1.4fabfcp+22f},
       {-0x1.13baaep+41f, 0x1.5bd22ep+23f}, {0x1.1ff7dcp+41f, 0x1.aec0a6p+23f},
@@ -36,7 +36,7 @@ TEST_F(LlvmLibcAtan2fTest, TrickyInputs) {
       {0x1.69fb0cp+21f, 0x1.39e4c4p+23f},  {0x1.8eb24cp+11f, 0x1.36518p+23f},
       {0x1.9e7ebp+30f, 0x1.d80522p+23f},   {0x1.b4bdeep+19f, 0x1.c19b4p+23f},
       {0x1.bc201p+43f, 0x1.617346p+23f},   {0x1.c96c3cp+20f, 0x1.c01d1ep+23f},
-      {0x1.781fcp+28f, 0x1.dcb3cap+23f},
+      {0x1.781fcp+28f, 0x1.dcb3cap+23f},   {0x1.d66278p+0f, 0x1.040e42p+23f},
   };
 
   for (int i = 0; i < N; ++i) {
@@ -79,7 +79,7 @@ TEST_F(LlvmLibcAtan2fTest, InFloatRange) {
     uint64_t fails = 0;
     uint64_t finite_count = 0;
     uint64_t total_count = 0;
-    float failed_x, failed_y, failed_r = 0.0;
+    float failed_x = 0.0f, failed_y = 0.0f, failed_r = 0.0f;
     double tol = 0.5;
 
     for (uint32_t i = 0, v = X_START; i <= X_COUNT; ++i, v += X_STEP) {

@@ -20,7 +20,6 @@
 #include "lldb/Target/StackFrame.h"
 #include "lldb/Target/Target.h"
 #include "lldb/Target/Thread.h"
-#include "lldb/Utility/ConstString.h"
 #include "lldb/Utility/DataExtractor.h"
 #include "lldb/Utility/Log.h"
 #include "lldb/Utility/RegisterValue.h"
@@ -1321,6 +1320,6 @@ ABISysV_hexagon::GetReturnValueObjectImpl(lldb_private::Thread &thread,
 
   // pack the value into a ValueObjectSP
   vObjSP = ValueObjectConstResult::Create(thread.GetStackFrameAtIndex(0).get(),
-                                          value, ConstString(""));
+                                          value, "");
   return vObjSP;
 }

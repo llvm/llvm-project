@@ -21,7 +21,7 @@ def ACCEmitNYIFlang
 }
 
 def ACCInitializeFIRAnalyses
-    : Pass<"acc-initialize-fir-analyses", "mlir::ModuleOp"> {
+    : Pass<"acc-initialize-fir-analyses"> {
   let summary = "Initialize FIR analyses for OpenACC passes";
   let description = [{
     This pass initializes analyses that can be used by subsequent OpenACC passes
@@ -129,6 +129,16 @@ def ACCOptimizeFirstprivateMap
   }];
   let dependentDialects = ["mlir::acc::OpenACCDialect", "fir::FIROpsDialect",
                            "mlir::arith::ArithDialect"];
+}
+
+def ACCOptimizeDataMapping
+    : Pass<"acc-optimize-data-mapping", "mlir::ModuleOp"> {
+  let summary = "Change an implicit copy to a copyin";
+  let description = [{
+    Changes an implicit copy to a copyin for named constants and for
+    variables that are not modified inside the compute region.
+  }];
+  let dependentDialects = ["mlir::acc::OpenACCDialect", "fir::FIROpsDialect"];
 }
 
 def ACCMapInfoPrep

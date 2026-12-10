@@ -285,7 +285,7 @@ define i64 @convert_float_to_u64(float %a) nounwind {
 ; LA64D:       # %bb.0:
 ; LA64D-NEXT:    fcvt.d.s $fa0, $fa0
 ; LA64D-NEXT:    vftintrz.lu.d $vr0, $vr0
-; LA64D-NEXT:    vpickve2gr.d $a0, $vr0, 0
+; LA64D-NEXT:    movfr2gr.d $a0, $fa0
 ; LA64D-NEXT:    ret
   %1 = fptoui float %a to i64
   ret i64 %1
