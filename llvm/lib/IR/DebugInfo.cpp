@@ -1018,10 +1018,11 @@ bool llvm::stripNonLineTableDebugInfo(Module &M) {
           InlinedAt = remap(InlinedAt);
           // Layers need no remapping (Mapper maps them to themselves), but they
           // do need carrying over -- they are line-table data.
-          return DILocation::get(M.getContext(), DL.getLine(), DL.getCol(),
-                                 Scope, InlinedAt, /*ImplicitCode=*/false,
-                                 /*AtomGroup=*/0, /*AtomRank=*/0,
-                                 DL.getRawIRLayers());
+          return DILocation::get(
+              M.getContext(), DL.getLine(), DL.getCol(), Scope,
+              DebugLoc::getFromMDNode(cast_or_null<DILocation>(InlinedAt)),
+              /*ImplicitCode=*/false,
+              /*AtomGroup=*/0, /*AtomRank=*/0, DL.getRawIRLayers());
         };
 
         if (I.getDebugLoc() != DebugLoc())
@@ -1030,7 +1031,7 @@ bool llvm::stripNonLineTableDebugInfo(Module &M) {
         // Remap DILocations in llvm.loop attachments.
         updateLoopMetadataDebugLocations(I, [&](Metadata *MD) -> Metadata * {
           if (auto *Loc = dyn_cast_or_null<DILocation>(MD))
-            return remapDebugLoc(Loc).get();
+            return remapDebugLoc(DebugLoc::getFromMDNode(Loc)).getAsMDNode();
           return MD;
         });
 
@@ -1909,7 +1910,8 @@ LLVMDbgRecordRef LLVMDIBuilderInsertDeclareRecordBefore(
     LLVMMetadataRef Expr, LLVMMetadataRef DL, LLVMValueRef Instr) {
   DbgRecord *DbgInst = unwrap(Builder)->insertDeclare(
       unwrap(Storage), unwrap<DILocalVariable>(VarInfo),
-      unwrap<DIExpression>(Expr), unwrap<DILocation>(DL),
+      unwrap<DIExpression>(Expr),
+      DebugLoc::getFromMDNode(unwrap<DILocation>(DL)),
       Instr ? InsertPosition(unwrap<Instruction>(Instr)->getIterator())
             : nullptr);
   return wrap(DbgInst);
@@ -1920,7 +1922,8 @@ LLVMDbgRecordRef LLVMDIBuilderInsertDeclareRecordAtEnd(
     LLVMMetadataRef Expr, LLVMMetadataRef DL, LLVMBasicBlockRef Block) {
   DbgRecord *DbgInst = unwrap(Builder)->insertDeclare(
       unwrap(Storage), unwrap<DILocalVariable>(VarInfo),
-      unwrap<DIExpression>(Expr), unwrap<DILocation>(DL), unwrap(Block));
+      unwrap<DIExpression>(Expr),
+      DebugLoc::getFromMDNode(unwrap<DILocation>(DL)), unwrap(Block));
   return wrap(DbgInst);
 }
 
@@ -1929,7 +1932,7 @@ LLVMDbgRecordRef LLVMDIBuilderInsertDbgValueRecordBefore(
     LLVMMetadataRef Expr, LLVMMetadataRef DebugLoc, LLVMValueRef Instr) {
   DbgRecord *DbgInst = unwrap(Builder)->insertDbgValue(
       unwrap(Val), unwrap<DILocalVariable>(VarInfo), unwrap<DIExpression>(Expr),
-      unwrap<DILocation>(DebugLoc),
+      DebugLoc::getFromMDNode(unwrap<DILocation>(DebugLoc)),
       Instr ? InsertPosition(unwrap<Instruction>(Instr)->getIterator())
             : nullptr);
   return wrap(DbgInst);
@@ -1940,7 +1943,7 @@ LLVMDbgRecordRef LLVMDIBuilderInsertDbgValueRecordAtEnd(
     LLVMMetadataRef Expr, LLVMMetadataRef DebugLoc, LLVMBasicBlockRef Block) {
   DbgRecord *DbgInst = unwrap(Builder)->insertDbgValue(
       unwrap(Val), unwrap<DILocalVariable>(VarInfo), unwrap<DIExpression>(Expr),
-      unwrap<DILocation>(DebugLoc),
+      DebugLoc::getFromMDNode(unwrap<DILocation>(DebugLoc)),
       Block ? InsertPosition(unwrap(Block)->end()) : nullptr);
   return wrap(DbgInst);
 }
@@ -2001,7 +2004,8 @@ LLVMMetadataRef LLVMInstructionGetDebugLoc(LLVMValueRef Inst) {
 
 void LLVMInstructionSetDebugLoc(LLVMValueRef Inst, LLVMMetadataRef Loc) {
   if (Loc)
-    unwrap<Instruction>(Inst)->setDebugLoc(DebugLoc(unwrap<DILocation>(Loc)));
+    unwrap<Instruction>(Inst)->setDebugLoc(
+        DebugLoc::getFromMDNode(unwrap<DILocation>(Loc)));
   else
     unwrap<Instruction>(Inst)->setDebugLoc(DebugLoc());
 }
@@ -2022,7 +2026,8 @@ LLVMDbgRecordRef LLVMDIBuilderInsertLabelBefore(LLVMDIBuilderRef Builder,
                                                 LLVMMetadataRef Location,
                                                 LLVMValueRef InsertBefore) {
   DbgRecord *DbgInst = unwrap(Builder)->insertLabel(
-      unwrapDI<DILabel>(LabelInfo), unwrapDI<DILocation>(Location),
+      unwrapDI<DILabel>(LabelInfo),
+      DebugLoc::getFromMDNode(unwrapDI<DILocation>(Location)),
       InsertBefore
           ? InsertPosition(unwrap<Instruction>(InsertBefore)->getIterator())
           : nullptr);
@@ -2034,7 +2039,8 @@ LLVMDbgRecordRef LLVMDIBuilderInsertLabelAtEnd(LLVMDIBuilderRef Builder,
                                                LLVMMetadataRef Location,
                                                LLVMBasicBlockRef InsertAtEnd) {
   DbgRecord *DbgInst = unwrap(Builder)->insertLabel(
-      unwrapDI<DILabel>(LabelInfo), unwrapDI<DILocation>(Location),
+      unwrapDI<DILabel>(LabelInfo),
+      DebugLoc::getFromMDNode(unwrapDI<DILocation>(Location)),
       InsertAtEnd ? InsertPosition(unwrap(InsertAtEnd)->end()) : nullptr);
   return wrap(DbgInst);
 }
