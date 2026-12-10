@@ -422,9 +422,11 @@ func.func @forall_pattern_in_workshare(%shared: !fir.ref<i32>) {
 // so the counter must be broadcast with copyprivate. Otherwise the threads
 // which did not execute the omp.single keep a stale counter and fetch the
 // wrong element on the following iterations. See issue #209942.
+// Use a store with known effects to consume the fetched index, so unknown
+// effects cannot independently force the counter to be broadcast.
 
 // CHECK-LABEL: func.func @forall_fetch_counter_in_workshare
-func.func @forall_fetch_counter_in_workshare(%stack: !fir.ref<i32>) {
+func.func @forall_fetch_counter_in_workshare(%stack: !fir.ref<i64>, %output: !fir.ref<!fir.array<4xi64>>) {
   omp.parallel {
     %counter = fir.alloca i64 {pinned}
     omp.workshare {
@@ -437,10 +439,12 @@ func.func @forall_fetch_counter_in_workshare(%stack: !fir.ref<i32>) {
         %idx = fir.load %counter : !fir.ref<i64>
         %next = arith.addi %idx, %c1_i64 : i64
         fir.store %next to %counter : !fir.ref<i64>
-        "test.fetch"(%stack, %idx) : (!fir.ref<i32>, i64) -> ()
+        fir.store %idx to %stack : !fir.ref<i64>
         omp.workshare.loop_wrapper {
           omp.loop_nest (%j) : index = (%c1) to (%c3) inclusive step (%c1) {
-            "test.inner"(%j) : (index) -> ()
+            %element = fir.coordinate_of %output, %j : (!fir.ref<!fir.array<4xi64>>, index) -> !fir.ref<i64>
+            %value = fir.convert %j : (index) -> i64
+            fir.store %value to %element : !fir.ref<i64>
             omp.yield
           }
         }
@@ -462,7 +466,7 @@ func.func @forall_fetch_counter_in_workshare(%stack: !fir.ref<i32>) {
 // CHECK:             %[[IDX:.*]] = fir.load %[[COUNTER]] : !fir.ref<i64>
 // CHECK:             %[[NEXT:.*]] = arith.addi %[[IDX]], %{{.*}} : i64
 // CHECK:             fir.store %[[NEXT]] to %[[COUNTER]] : !fir.ref<i64>
-// CHECK:             "test.fetch"
+// CHECK:             fir.store %[[IDX]] to %{{.*}} : !fir.ref<i64>
 // CHECK:             omp.terminator
 // CHECK-NEXT:      }
 // The increment must not be repeated outside the single.
@@ -782,3 +786,103 @@ func.func @taskgroup_forces_broadcast(%shared: !fir.ref<i32>) {
 // CHECK:       omp.single copyprivate(%[[LOCAL]] -> @_workshare_copy_i32 : !fir.ref<i32>) {
 // CHECK:         fir.store %{{.*}} to %[[LOCAL]] : !fir.ref<i32>
 // CHECK:       omp.taskgroup {
+
+
+// -----
+
+// An unregistered operation has unknown effects and may read any thread-local
+// value, a copyprivate clause must be emitted and all values broadcast.
+
+// CHECK-LABEL: func.func @unknown_effects_force_broadcast
+func.func @unknown_effects_force_broadcast(%shared: !fir.ref<i32>) {
+  omp.parallel {
+    %local = fir.alloca i32
+    %local2 = fir.alloca i32
+    omp.workshare {
+      %v = fir.load %shared : !fir.ref<i32>
+      fir.store %v to %local : !fir.ref<i32>
+      fir.store %v to %local2 : !fir.ref<i32>
+      omp.terminator
+    }
+    "test.unknown_effects"() : () -> ()
+    omp.terminator
+  }
+  return
+}
+
+// CHECK:       omp.parallel {
+// CHECK-NEXT:    %[[LOCAL:.*]] = fir.alloca i32
+// CHECK-NEXT:    %[[LOCAL2:.*]] = fir.alloca i32
+// CHECK-NEXT:    omp.single copyprivate(%[[LOCAL]] -> @_workshare_copy_i32 : !fir.ref<i32>, %[[LOCAL2]] -> @_workshare_copy_i32 : !fir.ref<i32>) {
+// CHECK-NEXT:      %[[V:.*]] = fir.load %{{.*}} : !fir.ref<i32>
+// CHECK-NEXT:      fir.store %[[V]] to %[[LOCAL]] : !fir.ref<i32>
+// CHECK-NEXT:      fir.store %[[V]] to %[[LOCAL2]] : !fir.ref<i32>
+// CHECK-NEXT:      omp.terminator
+// CHECK-NEXT:    }
+// CHECK-NEXT:    omp.barrier
+// CHECK-NEXT:    "test.unknown_effects"() : () -> ()
+// CHECK-NEXT:    omp.terminator
+
+
+// -----
+
+// A barrier synchronises memory but does not represent a thread local read.
+// A copyprivate clause need not be emitted.
+
+// CHECK-LABEL: func.func @barrier_does_not_force_broadcast
+func.func @barrier_does_not_force_broadcast(%shared: !fir.ref<i32>) {
+  omp.parallel {
+    %local = fir.alloca i32
+    omp.workshare {
+      %v = fir.load %shared : !fir.ref<i32>
+      fir.store %v to %local : !fir.ref<i32>
+      omp.terminator
+    }
+    omp.barrier
+    omp.terminator
+  }
+  return
+}
+
+// CHECK:       omp.parallel {
+// CHECK-NEXT:    %[[LOCAL:.*]] = fir.alloca i32
+// CHECK-NEXT:    omp.single nowait {
+// CHECK-NEXT:      %[[V:.*]] = fir.load %{{.*}} : !fir.ref<i32>
+// CHECK-NEXT:      fir.store %[[V]] to %[[LOCAL]] : !fir.ref<i32>
+// CHECK-NEXT:      omp.terminator
+// CHECK-NEXT:    }
+// CHECK-NEXT:    omp.barrier
+// CHECK-NEXT:    omp.barrier
+// CHECK-NEXT:    omp.terminator
+
+
+// -----
+
+// A flush synchronises memory but does not represent a thread local read.
+// A copyprivate clause need not be emitted.
+
+// CHECK-LABEL: func.func @flush_does_not_force_broadcast
+func.func @flush_does_not_force_broadcast(%shared: !fir.ref<i32>) {
+  omp.parallel {
+    %local = fir.alloca i32
+    omp.workshare {
+      %v = fir.load %shared : !fir.ref<i32>
+      fir.store %v to %local : !fir.ref<i32>
+      omp.terminator
+    }
+    omp.flush
+    omp.terminator
+  }
+  return
+}
+
+// CHECK:       omp.parallel {
+// CHECK-NEXT:    %[[LOCAL:.*]] = fir.alloca i32
+// CHECK-NEXT:    omp.single nowait {
+// CHECK-NEXT:      %[[V:.*]] = fir.load %{{.*}} : !fir.ref<i32>
+// CHECK-NEXT:      fir.store %[[V]] to %[[LOCAL]] : !fir.ref<i32>
+// CHECK-NEXT:      omp.terminator
+// CHECK-NEXT:    }
+// CHECK-NEXT:    omp.barrier
+// CHECK-NEXT:    omp.flush
+// CHECK-NEXT:    omp.terminator
