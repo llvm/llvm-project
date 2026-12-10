@@ -349,6 +349,16 @@ inline void write64(Ctx &ctx, void *p, uint64_t v) {
   llvm::support::endian::write64(p, v, ctx.arg.endianness);
 }
 
+// Read the relocation addend, including implicit (in-place) addends for REL
+// relocations.
+template <class RelTy>
+inline int64_t getAddend(Ctx &ctx, const InputSectionBase &sec,
+                         const RelTy &rel) {
+  if constexpr (RelTy::HasAddend)
+    return rel.r_addend;
+  return ctx.target->getImplicitAddend(sec.content().data() + rel.r_offset,
+                                       rel.getType(ctx.arg.isMips64EL));
+}
 } // namespace elf
 } // namespace lld
 

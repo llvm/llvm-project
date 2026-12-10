@@ -92,15 +92,6 @@ private:
 };
 } // namespace
 
-template <class RelTy>
-static int64_t getAddend(Ctx &ctx, InputSectionBase &sec, const RelTy &rel) {
-  if constexpr (RelTy::HasAddend)
-    return rel.r_addend;
-  else
-    return ctx.target->getImplicitAddend(sec.content().begin() + rel.r_offset,
-                                         rel.getType(ctx.arg.isMips64EL));
-}
-
 template <class ELFT, bool TrackWhyLive>
 template <class RelTy>
 void MarkLive<ELFT, TrackWhyLive>::resolveReloc(InputSectionBase &sec,

@@ -238,19 +238,6 @@ static Defined *getComparableDef(Symbol &sym) {
   return d && !d->scriptDefined && !d->isPreemptible ? d : nullptr;
 }
 
-// Read the relocation addend, including implicit (in-place) addends for REL
-// relocations. Only used for MergeInputSection targets, as identical implicit
-// addends in the input sections are insufficient: identical addends may map
-// to different deduplicated offsets in the MergeInputSection.
-template <class RelTy>
-static uint64_t getRelocAddend(Ctx &ctx, const InputSection &sec,
-                               const RelTy &rel) {
-  if constexpr (RelTy::HasAddend)
-    return rel.r_addend;
-  return ctx.target->getImplicitAddend(sec.content().data() + rel.r_offset,
-                                       rel.getType(ctx.arg.isMips64EL));
-}
-
 // A section symbol's addend is not validated until getSymVA. Return nullopt
 // to conservatively disable folding for such an out-of-range offset.
 static std::optional<uint64_t> getMergeOffset(const Defined &d,
@@ -315,8 +302,11 @@ bool ICF<ELFT>::constantEq(const InputSection *secA, Relocs<RelTy> ra,
     if (x->getParent() != y->getParent())
       return false;
 
-    auto offA = getMergeOffset(*da, getRelocAddend(ctx, *secA, *rai));
-    if (!offA || offA != getMergeOffset(*db, getRelocAddend(ctx, *secB, *rbi)))
+    // Read implicit addends for REL relocations, as identical implicit addends
+    // in the input sections are insufficient: identical addends may map to
+    // different deduplicated offsets in the MergeInputSection.
+    auto offA = getMergeOffset(*da, getAddend(ctx, *secA, *rai));
+    if (!offA || offA != getMergeOffset(*db, getAddend(ctx, *secB, *rbi)))
       return false;
   }
 
@@ -342,8 +332,7 @@ void ICF<ELFT>::hashRelocs(const InputSection &sec, uint64_t &h,
       continue;
     }
     if (isa_and_nonnull<MergeInputSection>(d->section)) {
-      h = mix(h,
-              getMergeOffset(*d, getRelocAddend(ctx, sec, rel)).value_or(-1));
+      h = mix(h, getMergeOffset(*d, getAddend(ctx, sec, rel)).value_or(-1));
       continue;
     }
     h = mix(h, d->value + addend);
