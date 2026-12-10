@@ -38,6 +38,7 @@
   !18 = !DIBasicType(name: "int", size: 32, encoding: DW_ATE_signed)
   !19 = !DILocalVariable(name: "x", scope: !14, file: !1, line: 3, type: !18)
   !20 = !DILocalVariable(name: "y", scope: !14, file: !1, line: 3, type: !18)
+  !21 = !DILocalVariable(name: "z", scope: !14, file: !1, line: 3, type: !18)
 ...
 ---
 name:            li8_dbg_value
@@ -87,12 +88,15 @@ body:             |
     ; CHECK: liveins: $r5
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: DBG_VALUE 7, $noreg, !15, !DIExpression(), debug-location !14
-    ; CHECK-NEXT: DBG_VALUE_LIST !16, !DIExpression(DW_OP_LLVM_arg, 0, DW_OP_LLVM_arg, 1, DW_OP_plus, DW_OP_stack_value), 7, $r5, debug-location !14
+    ; CHECK-NEXT: DBG_VALUE $noreg, 0, !16, !DIExpression(), debug-location !14
+    ; CHECK-NEXT: DBG_VALUE_LIST !17, !DIExpression(DW_OP_LLVM_arg, 0, DW_OP_LLVM_arg, 1, DW_OP_plus, DW_OP_stack_value), 7, $r5, debug-location !14
     ; CHECK-NEXT: renamable $r3 = nsw ADDI killed renamable $r5, 7, debug-location !14
     ; CHECK-NEXT: BLR8 implicit $lr8, implicit $rm, implicit killed $r3, debug-location !14
     renamable $r8 = LI 7
     DBG_VALUE $r8, $noreg, !19, !DIExpression(), debug-location !17
+    DBG_VALUE $r8, 0, !21, !DIExpression(), debug-location !17
     DBG_VALUE_LIST !20, !DIExpression(DW_OP_LLVM_arg, 0, DW_OP_LLVM_arg, 1, DW_OP_plus, DW_OP_stack_value), $r8, $r5, debug-location !17
+    DBG_PHI $r8, 0
     renamable $r3 = nsw ADD4 killed renamable $r8, killed renamable $r5, debug-location !17
     BLR8 implicit $lr8, implicit $rm, implicit killed $r3, debug-location !17
 ...
