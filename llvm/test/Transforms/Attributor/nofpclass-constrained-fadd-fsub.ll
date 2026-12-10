@@ -1104,6 +1104,90 @@ define float @fsub_dyn__nextup_threshold(float noundef %arg) #0 strictfp {
 }
 
 ;-------------------------------------------------------------------------------
+; Handle NSZ.
+;-------------------------------------------------------------------------------
+
+define float @fadd_rtn_nsz__qnan_zero__qnan_nzero(float nofpclass(snan inf sub norm) %lhs, float nofpclass(snan inf pzero sub norm) %rhs) #0 strictfp {
+; CHECK-LABEL: define nofpclass(snan inf pzero sub norm) float @fadd_rtn_nsz__qnan_zero__qnan_nzero(
+; CHECK-SAME: float nofpclass(snan inf sub norm) [[LHS:%.*]], float nofpclass(snan inf pzero sub norm) [[RHS:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[FADD:%.*]] = call nsz nofpclass(snan inf pzero sub norm) float @llvm.experimental.constrained.fadd.f32(float nofpclass(snan inf sub norm) [[LHS]], float nofpclass(snan inf pzero sub norm) [[RHS]], metadata !"round.downward", metadata !"fpexcept.strict") #[[ATTR8]]
+; CHECK-NEXT:    ret float [[FADD]]
+;
+  %fadd = call nsz float @llvm.experimental.constrained.fadd.f32(float %lhs, float %rhs, metadata !"round.downward", metadata !"fpexcept.strict")
+  ret float %fadd
+}
+
+define float @fadd_dyn_nsz__qnan_psub__qnan_psub__ieee_dynamic(float nofpclass(snan inf zero nsub norm) %lhs, float nofpclass(snan inf zero nsub norm) %rhs) #4 strictfp {
+; CHECK-LABEL: define nofpclass(snan inf nzero nsub nnorm) float @fadd_dyn_nsz__qnan_psub__qnan_psub__ieee_dynamic(
+; CHECK-SAME: float nofpclass(snan inf zero nsub norm) [[LHS:%.*]], float nofpclass(snan inf zero nsub norm) [[RHS:%.*]]) #[[ATTR4]] {
+; CHECK-NEXT:    [[FADD:%.*]] = call nsz nofpclass(snan inf nzero nsub nnorm) float @llvm.experimental.constrained.fadd.f32(float nofpclass(snan inf zero nsub norm) [[LHS]], float nofpclass(snan inf zero nsub norm) [[RHS]], metadata !"round.dynamic", metadata !"fpexcept.strict") #[[ATTR8]]
+; CHECK-NEXT:    ret float [[FADD]]
+;
+  %fadd = call nsz float @llvm.experimental.constrained.fadd.f32(float %lhs, float %rhs, metadata !"round.dynamic", metadata !"fpexcept.strict")
+  ret float %fadd
+}
+
+define float @fsub_dyn_nsz__qnan_psub__qnan_nsub__ieee_daz(float nofpclass(snan inf zero nsub norm) %lhs, float nofpclass(snan inf zero psub norm) %rhs) #5 strictfp {
+; CHECK-LABEL: define nofpclass(snan inf nzero nsub nnorm) float @fsub_dyn_nsz__qnan_psub__qnan_nsub__ieee_daz(
+; CHECK-SAME: float nofpclass(snan inf zero nsub norm) [[LHS:%.*]], float nofpclass(snan inf zero psub norm) [[RHS:%.*]]) #[[ATTR5]] {
+; CHECK-NEXT:    [[FSUB:%.*]] = call nsz nofpclass(snan inf nzero nsub nnorm) float @llvm.experimental.constrained.fsub.f32(float nofpclass(snan inf zero nsub norm) [[LHS]], float nofpclass(snan inf zero psub norm) [[RHS]], metadata !"round.dynamic", metadata !"fpexcept.strict") #[[ATTR8]]
+; CHECK-NEXT:    ret float [[FSUB]]
+;
+  %fsub = call nsz float @llvm.experimental.constrained.fsub.f32(float %lhs, float %rhs, metadata !"round.dynamic", metadata !"fpexcept.strict")
+  ret float %fsub
+}
+
+define float @fadd_rtp_self_nsz__qnan_psub__ieee_dynamic(float noundef nofpclass(snan inf zero nsub norm) %arg) #4 strictfp {
+; CHECK-LABEL: define nofpclass(snan inf nzero nsub nnorm) float @fadd_rtp_self_nsz__qnan_psub__ieee_dynamic(
+; CHECK-SAME: float noundef nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR4]] {
+; CHECK-NEXT:    [[FADD:%.*]] = call nsz nofpclass(snan inf nzero nsub nnorm) float @llvm.experimental.constrained.fadd.f32(float noundef nofpclass(snan inf zero nsub norm) [[ARG]], float noundef nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.upward", metadata !"fpexcept.strict") #[[ATTR8]]
+; CHECK-NEXT:    ret float [[FADD]]
+;
+  %fadd = call nsz float @llvm.experimental.constrained.fadd.f32(float %arg, float %arg, metadata !"round.upward", metadata !"fpexcept.strict")
+  ret float %fadd
+}
+
+define float @fadd_rtn_self_nsz__qnan_psub__ieee_dynamic(float noundef nofpclass(snan inf zero nsub norm) %arg) #4 strictfp {
+; CHECK-LABEL: define nofpclass(snan inf nzero nsub nnorm) float @fadd_rtn_self_nsz__qnan_psub__ieee_dynamic(
+; CHECK-SAME: float noundef nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR4]] {
+; CHECK-NEXT:    [[FADD:%.*]] = call nsz nofpclass(snan inf nzero nsub nnorm) float @llvm.experimental.constrained.fadd.f32(float noundef nofpclass(snan inf zero nsub norm) [[ARG]], float noundef nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.downward", metadata !"fpexcept.strict") #[[ATTR8]]
+; CHECK-NEXT:    ret float [[FADD]]
+;
+  %fadd = call nsz float @llvm.experimental.constrained.fadd.f32(float %arg, float %arg, metadata !"round.downward", metadata !"fpexcept.strict")
+  ret float %fadd
+}
+
+define float @fsub_rtp_self_nsz__qnan_psub__ieee_dynamic(float noundef nofpclass(snan inf zero nsub norm) %arg) #4 strictfp {
+; CHECK-LABEL: define nofpclass(snan inf nzero norm) float @fsub_rtp_self_nsz__qnan_psub__ieee_dynamic(
+; CHECK-SAME: float noundef nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR4]] {
+; CHECK-NEXT:    [[FSUB:%.*]] = call nsz nofpclass(snan inf nzero norm) float @llvm.experimental.constrained.fsub.f32(float noundef nofpclass(snan inf zero nsub norm) [[ARG]], float noundef nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.upward", metadata !"fpexcept.strict") #[[ATTR8]]
+; CHECK-NEXT:    ret float [[FSUB]]
+;
+  %fsub = call nsz float @llvm.experimental.constrained.fsub.f32(float %arg, float %arg, metadata !"round.upward", metadata !"fpexcept.strict")
+  ret float %fsub
+}
+
+define float @fsub_rtn_self_nsz__qnan_psub__ieee_dynamic(float noundef nofpclass(snan inf zero nsub norm) %arg) #4 strictfp {
+; CHECK-LABEL: define nofpclass(snan inf pzero norm) float @fsub_rtn_self_nsz__qnan_psub__ieee_dynamic(
+; CHECK-SAME: float noundef nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR4]] {
+; CHECK-NEXT:    [[FSUB:%.*]] = call nsz nofpclass(snan inf pzero norm) float @llvm.experimental.constrained.fsub.f32(float noundef nofpclass(snan inf zero nsub norm) [[ARG]], float noundef nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.downward", metadata !"fpexcept.strict") #[[ATTR8]]
+; CHECK-NEXT:    ret float [[FSUB]]
+;
+  %fsub = call nsz float @llvm.experimental.constrained.fsub.f32(float %arg, float %arg, metadata !"round.downward", metadata !"fpexcept.strict")
+  ret float %fsub
+}
+
+define float @fsub_rtn_self_nsz__norm(float noundef nofpclass(nan inf zero sub) %arg) #0 strictfp {
+; CHECK-LABEL: define nofpclass(nan pinf pzero) float @fsub_rtn_self_nsz__norm(
+; CHECK-SAME: float noundef nofpclass(nan inf zero sub) [[ARG:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[FSUB:%.*]] = call nsz nofpclass(nan pinf pzero) float @llvm.experimental.constrained.fsub.f32(float noundef nofpclass(nan inf zero sub) [[ARG]], float noundef nofpclass(nan inf zero sub) [[ARG]], metadata !"round.downward", metadata !"fpexcept.strict") #[[ATTR8]]
+; CHECK-NEXT:    ret float [[FSUB]]
+;
+  %fsub = call nsz float @llvm.experimental.constrained.fsub.f32(float %arg, float %arg, metadata !"round.downward", metadata !"fpexcept.strict")
+  ret float %fsub
+}
+
+;-------------------------------------------------------------------------------
 
 attributes #0 = { denormal_fpenv(ieee) }
 attributes #1 = { denormal_fpenv(dynamic) }
